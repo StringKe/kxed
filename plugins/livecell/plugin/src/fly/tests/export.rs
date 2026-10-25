@@ -189,6 +189,32 @@ async fn export_and_import_routes_follow_the_panel_csrf_and_tenant() {
     running.shutdown().await.unwrap();
 }
 
+/// 导入页的基础样式与 Panel 页同样经 Layout 链接：`livecell.assets.local_dir` 覆盖的 `tokens.css` 按覆盖后的 hash 引用，不内联编译期那一份。
+#[tokio::test]
+async fn the_import_page_links_the_layout_styles_with_local_overrides() {
+    let dir = std::env::temp_dir().join(format!("kxed-fly-import-theme-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let theme = ".ops-theme{color:red}";
+    std::fs::write(dir.join("tokens.css"), theme).unwrap();
+    let notes = Notes::default();
+    let harness = database().config_override("livecell.assets.local_dir", dir.to_str().unwrap());
+    let (mut running, mut browser) = signed_in_on(harness, &notes).await;
+    let page = browser.get("/t/acme/notes/import").await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.html);
+    let href = format!("{:016x}/tokens.css", kxed_livecell::content_hash(theme));
+    assert!(page.html.contains(&href), "{}", page.html);
+    assert!(!page.html.contains(theme), "{}", page.html);
+    assert!(
+        !page.html.contains(kxed_livecell::STYLE_CSS),
+        "{}",
+        page.html
+    );
+    let served = browser.get(&format!("/_livecell/assets/{href}")).await;
+    assert_eq!(served.html, theme);
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// 文件本身在 2 MiB 以内，加上 multipart 分隔与 CSRF 字段后请求体超过缺省的 2 MiB 上限：仍是 Fly 的结果页，不是裸 413。
 #[tokio::test]
 async fn an_import_over_the_request_body_limit_gets_the_fly_result_page() {

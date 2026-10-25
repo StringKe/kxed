@@ -836,7 +836,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 | 路由 | 行为 |
 | --- | --- |
 | `GET {list}/export?<列表查询串>` | 用 `R::table` 的声明解出与列表页相同的筛选、排序、搜索与列显隐，按 100 条一页逐页调 `list`，每页先重查列表级 `access`，每行按 `access(viewer, Some(id))` 要求 `View`，不放行的行不写出；列与列表页同一个判定（`Table::visible_column_names(viewer)`）：每列的 `visible`、`hidden` 按这个 viewer 求值，URL 的列显隐只能在可见列里挑，列顺序按 URL，对这个 viewer 隐藏的列不会导出；单元格取记录值的文本（对象与数组写 JSON，以 `=`、`+`、`-`、`@` 开头的非数值文本前补 `'`）。响应是 `text/csv; charset=utf-8`、UTF-8 BOM 开头、`attachment; filename="<表格 key>.csv"`，边取数边发送，不落对象存储 |
-| `GET {list}/import` | Panel 外壳里的导入页（侧栏导航、顶栏与面包屑「所属列表 -> 导入 X」）：说明列名要写的字段（`form()` 的顶层字段）、上限与逐行写入，表单是原生 multipart，带 session CSRF 令牌。页面不经 Livecell 连接，外壳在服务端渲染，Panel 准入与侧栏导航同一次裁决，没有全局搜索与通知中心；页面按 Livecell 的脚本顺序加载主题脚本、runtime 与 Alpine（URL 跟随 endpoint、本地覆盖与资产前缀），配色偏好、账户菜单、侧栏折叠与分组照常可用；导入结果页、422 与 413 结果页同样带外壳，Panel 准入就被拒绝的 403 结果页不带 |
+| `GET {list}/import` | Panel 外壳里的导入页（侧栏导航、顶栏与面包屑「所属列表 -> 导入 X」）：说明列名要写的字段（`form()` 的顶层字段）、上限与逐行写入，表单是原生 multipart，带 session CSRF 令牌。页面不经 Livecell 连接，外壳在服务端渲染，Panel 准入与侧栏导航同一次裁决，没有全局搜索与通知中心；页面与 Panel 页一样经 Layout 的 head 链接基础样式，并按 Livecell 的脚本顺序加载主题脚本、runtime 与 Alpine（URL 跟随 endpoint、`livecell.assets.local_dir` 本地覆盖与资产前缀），组件样式内联，配色偏好、账户菜单、侧栏折叠与分组照常可用；导入结果页、422 与 413 结果页同样带外壳，Panel 准入就被拒绝的 403 结果页不带 |
 | `POST {list}/import` | 核对 CSRF 后读文件，至多读到 2 MiB 加一个字节；解析、逐行写入后返回结果页。请求体在读完之前超过 `server.http.max_body_bytes`（文件加上 multipart 分隔与 CSRF 字段后超过）时不导入任何行，回 413 结果页「上传的内容超过了服务器可接收的上限」（`fly-import-upload-too-large`），出口是再导入一个文件；这个结果页不写入数据，Panel 准入与权限照常核对，不要求 CSRF 已读到。注册了 `SecurityPlugin` 时，`security.max_body_bytes` 同样在读请求体时截断，超限得到同一个 413 结果页 |
 
 | 条件 | 结果 |

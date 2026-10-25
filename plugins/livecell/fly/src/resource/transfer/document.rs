@@ -12,7 +12,7 @@ use kxed_livecell_sdui::elements::{
 };
 use kxed_livecell_sdui::{
     AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, Color, HeadTag, Html, Language,
-    Link, ResultStatus, ResultView, Schema, Style, STYLE_CSS,
+    Link, ResultStatus, ResultView, Schema, Style,
 };
 
 /// 一个出口：主操作在前，其余是 default 按钮。
@@ -42,8 +42,8 @@ pub(super) fn page(
     }
 }
 
-/// Panel 外壳里的页面：没有 Livecell 页面连接，样式全部内联（页面 CSP 放行内联样式）；脚本按 host 交来的 head 元素同源外链，
-/// 主题脚本先于 runtime 与 Alpine，外壳的账户菜单、侧栏与配色切换才能工作。
+/// Panel 外壳里的页面：没有 Livecell 页面连接。基础样式与脚本按 host 交来的 Layout head 元素同源外链，与 Panel 页一样跟随本地覆盖；
+/// 组件样式内联。主题脚本先于 runtime 与 Alpine，外壳的账户菜单、侧栏与配色切换才能工作。
 fn framed(language: &Language, title: &str, frame: &PanelFrame, blocks: Vec<Html>) -> String {
     let content = HtmlDiv::new()
         .class("kxed-fly-transfer")
@@ -58,16 +58,22 @@ fn framed(language: &Language, title: &str, frame: &PanelFrame, blocks: Vec<Html
                 .name("viewport")
                 .content("width=device-width,initial-scale=1"),
         )
-        .child(HtmlTitle::new().child(Html::text(title)))
-        .child(HtmlStyle::new().child(Html::dangerously_from_raw(STYLE_CSS)));
+        .child(HtmlTitle::new().child(Html::text(title)));
+    let layout = |wanted: fn(&HeadTag) -> bool| {
+        frame
+            .head()
+            .iter()
+            .filter(move |tag| wanted(tag))
+            .filter_map(|tag| tag.to_html().ok())
+            .map(Html::dangerously_from_raw)
+    };
+    head = head.children(layout(|tag| {
+        matches!(tag, HeadTag::Link(_) | HeadTag::Style { .. })
+    }));
     for css in inline_styles(&assets) {
         head = head.child(HtmlStyle::new().child(Html::dangerously_from_raw(css)));
     }
-    for tag in frame.head() {
-        if let (HeadTag::Script { .. }, Ok(script)) = (tag, tag.to_html()) {
-            head = head.child(Html::dangerously_from_raw(script));
-        }
-    }
+    head = head.children(layout(|tag| matches!(tag, HeadTag::Script { .. })));
     let html = HtmlHtml::new()
         .attr("lang", language.locale().to_string())
         .child(head)

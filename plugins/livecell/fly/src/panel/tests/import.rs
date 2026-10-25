@@ -138,7 +138,7 @@ async fn the_import_page_and_its_result_sit_in_the_panel_shell() {
     assert_in_shell(&route.import_too_large(request()).await.document);
 }
 
-/// host 交来的 Layout head：脚本按主题脚本、Morph、runtime、Alpine 的顺序外链到 endpoint 下，样式仍然内联，不另外链样式表。
+/// host 交来的 Layout head：脚本按主题脚本、Morph、runtime、Alpine 的顺序外链到 endpoint 下，基础样式同样经 Layout 外链，组件样式内联。
 #[tokio::test]
 async fn the_shell_loads_the_layout_scripts_in_order() {
     let head = Layout::new().with_endpoint("/live").head_tags();
@@ -167,7 +167,13 @@ async fn the_shell_loads_the_layout_scripts_in_order() {
         at("alpine-csp.min.js"),
     ];
     assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
-    assert!(!page.contains("rel=\"stylesheet\""), "{page}");
+    let tokens = page
+        .find("/tokens.css\" rel=\"stylesheet\"")
+        .expect("layout stylesheet");
+    let href = page[..tokens].rfind("href=\"/live/assets/");
+    assert!(href.is_some_and(|start| tokens - start < 40), "{page}");
+    assert!(!page.contains(kxed_livecell_sdui::STYLE_CSS), "{page}");
+    assert!(page.contains("<style"), "{page}");
     assert_in_shell(&route.import_too_large(request()).await.document);
     assert!(route
         .import_too_large(request())
