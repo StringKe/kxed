@@ -108,7 +108,7 @@ printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/fabric.toml
 ```
 
-同一执行面的全部实例必须写入同一个 PSK。轮换时在同一个 `fabric.toml` 里另写只用于接收的 `psk_accept`，按 [Fabric 密钥轮换](../../docs/FABRIC-TRANSPORT.md#密钥轮换) 的三阶段逐台重启，不必整批停机。unit 的文件检查只保证 Task 与 auth 配置存在，不验证 `fabric.toml`；N>1 文件的 Fabric 端点不是 loopback，缺失 Fabric PSK 时进程启动即失败，报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
+同一执行面的全部实例必须写入同一个 PSK。轮换时在同一个 `fabric.toml` 里另写只用于接收的 `psk_accept`，按 [Fabric 密钥轮换](../../docs/FABRIC-TRANSPORT.md#密钥轮换) 的三阶段逐台重启，不必整批停机。unit 的文件检查只保证 Task 与 auth 配置存在，不验证 `fabric.toml`；N>1 文件的 Fabric 端点不是 loopback，缺失 Fabric PSK 时进程启动即失败，报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。`cargo xtask ec2-env-contract` 拒绝 env 文件里出现 `KXED__FABRIC__PSK` 与 [加密配置文件](../../docs/CONFIGURATION.md#加密配置文件) 的密钥 `KXED_CREDENTIALS_KEY`：env 文件随 preset 入库，密钥由部署平台的 secret 注入进程环境。
 
 全部 preset 都设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，`/healthz`、`/readyz`、`/metrics` 只在这个 loopback 运维端口应答，业务端口 `8080` 对它们返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 绑在 loopback 并同样提供这三个路径。本机 Prometheus agent 抓 `9090`。Prometheus（含 agent 模式）默认在 `0.0.0.0:9090` 监听自身的 web 端口，同机运行时必须用 `--web.listen-address` 换到其他端口（例如 `127.0.0.1:9091`），否则后启动的一方绑定失败退出。load balancer 到不了 loopback，因此公网代理在 `80` 端口把 `/readyz` 转到 `127.0.0.1:9090`，所有 preset 的 target group 都用代理的 `/readyz`。
 

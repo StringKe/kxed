@@ -106,7 +106,7 @@ fn a_split_role_declares_a_mounted_secret_directory_and_a_loopback_operations_po
 
 #[test]
 fn accepts_every_process_bootstrap_variable_and_rejects_other_single_underscore_names() {
-    background_check("KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\nKXED_CREDENTIALS_KEY=q+8/Zm9v=\nKXED_LOG_FORMAT=json\n").unwrap();
+    background_check("KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\nKXED_LOG_FORMAT=json\n").unwrap();
     let error =
         background_check("KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\nKXED_APP_KEY=base64-key\n")
             .unwrap_err();
@@ -129,6 +129,23 @@ fn rejects_a_literal_psk_in_the_environment_file() {
     let env = parse(&source).unwrap();
     let error = validate(&env, &preset(Network::Distributed, Workload::Background)).unwrap_err();
     assert!(error.to_string().contains("KXED__FABRIC__PSK"), "{error}");
+}
+
+#[test]
+fn rejects_a_literal_credentials_key_in_the_environment_file() {
+    let error = background_check(
+        "KXED__FABRIC__PLACEMENT__EXPECTED_NODES=4\nKXED_CREDENTIALS_KEY=c2VjcmV0LWtleQ\n",
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("KXED_CREDENTIALS_KEY"),
+        "{error}"
+    );
+    let error = parse("KXED_CREDENTIALS_KEY=q+8/Zm9v=\n").unwrap_err();
+    assert!(
+        error.to_string().contains("strict KEY=value subset"),
+        "{error}"
+    );
 }
 
 #[test]

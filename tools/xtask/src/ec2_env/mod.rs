@@ -137,8 +137,7 @@ fn valid_key(key: &str) -> bool {
 
 fn valid_value(value: &str) -> bool {
     value.bytes().all(|byte| {
-        byte.is_ascii_alphanumeric()
-            || matches!(byte, b'.' | b'_' | b':' | b'-' | b'/' | b',' | b'+' | b'=')
+        byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-' | b'/' | b',')
     })
 }
 
@@ -156,11 +155,12 @@ fn validate(env: &Environment, preset: &Preset) -> Result<()> {
     Ok(())
 }
 
-/// PSK 是全 mesh 共享密钥，写进 `EnvironmentFile` 会同时落进仓库和 `/proc/<pid>/environ`；
-/// N>1 preset 因此只声明挂载目录，由运维在 `/etc/kxed/config/environments/production/fabric.toml` 里提供取值。
+/// PSK 与加密配置文件的密钥写进 `EnvironmentFile` 会同时落进仓库和 `/proc/<pid>/environ`；
+/// PSK 由运维写进挂载目录的 `environments/production/fabric.toml`，`KXED_CREDENTIALS_KEY` 由部署平台的 secret 注入。
 /// 每个 preset 都把 ops endpoint 放到只监听 loopback 的运维端口，代理与 liveness 脚本只认这一个地址。
 fn validate_operations(env: &Environment, preset: &Preset) -> Result<()> {
     absent(env, "KXED__FABRIC__PSK")?;
+    absent(env, "KXED_CREDENTIALS_KEY")?;
     expect(env, "KXED_CONFIG_DIR", "/etc/kxed/config")?;
     expect(env, "KXED__SERVER__MANAGEMENT__BIND", "127.0.0.1:9090")?;
     validate_resources(env, preset)
