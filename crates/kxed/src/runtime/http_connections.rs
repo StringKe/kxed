@@ -208,12 +208,21 @@ impl Runtime {
         self.http_lingers.wait().await;
     }
 
+    /// 关闭的 tracker 一时为空 `wait` 就返回，连接 future 析构时仍会往 lingers 与 after_response spawn；
+    /// 每轮之后按连接、lingers、after_response 的顺序重查，连接清空后才不会再有新任务落进另两个。
     async fn settled_http_sockets(&self) {
-        tokio::join!(
-            self.http_connections.wait(),
-            self.http_lingers.wait(),
-            self.http_after_response.wait()
-        );
+        let settled =
+            |tracker: &tokio_util::task::TaskTracker| tracker.is_closed() && tracker.is_empty();
+        while !(settled(&self.http_connections)
+            && settled(&self.http_lingers)
+            && settled(&self.http_after_response))
+        {
+            tokio::join!(
+                self.http_connections.wait(),
+                self.http_lingers.wait(),
+                self.http_after_response.wait()
+            );
+        }
     }
 
     /// 取消等价于在同一个 await 点 drop 连接 future：socket 关闭，handler 与 body 一起释放。

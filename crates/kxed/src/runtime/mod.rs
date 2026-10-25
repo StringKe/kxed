@@ -42,7 +42,7 @@ pub use config::{
     MIN_TASK_CRON_RESUME_FENCE,
 };
 #[cfg(test)]
-pub(crate) use http_connections::HTTP_HEADER_READ_TIMEOUT;
+pub(crate) use http_connections::{HttpConnectionDrain, HTTP_HEADER_READ_TIMEOUT};
 pub(crate) use http_connections::{
     HttpConnectionLimit, HttpConnectionPermit, HttpListener, HttpTimeouts,
     HTTP_CONNECTION_BUFFER_BYTES,

@@ -67,6 +67,7 @@ mod http_inspect;
 mod http_request_abandon;
 mod http_request_log;
 mod http_shutdown;
+mod http_shutdown_after_response;
 mod http_shutdown_upgrade;
 mod http_trace;
 mod kernel;
