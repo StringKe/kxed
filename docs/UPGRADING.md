@@ -14464,7 +14464,7 @@ let http = HttpClient::new(&HttpClientConfig::default().with_timeout(Duration::f
 
 ## locale-tag-characters
 
-引入提交：Unreleased
+引入提交：`8b43b35e`（2026-10-25）
 
 `Locale::parse` 原来直接交给 `unic-langid` 0.9：它对首位是数字的 4 字符 variant 不检查其余字符，`zha-1;q=` 这样含 `;`、`=`、空格或引号的值被当作合法标签，也接受 `_` 分隔。现在标签只能由 ASCII 字母数字与 `-` 组成，variant 按 BCP 47 是 5 到 8 个字母数字，或数字开头的 4 个字符。`kxed_locale` cookie、账户偏好与 `Accept-Language` 里的这类值一律不参与协商，落到下一个来源，最后是默认语言。
 
