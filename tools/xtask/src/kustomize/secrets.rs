@@ -46,6 +46,14 @@ pub(super) fn validate(documents: &[Value]) -> Result<()> {
 }
 
 fn validate_env(container: &Value, kind: &str, name: &str) -> Result<()> {
+    // envFrom 加 prefix 能把 ConfigMap 里的短键拼成密钥名，按键名查不出来，只放行整体引用 Secret。
+    let sources = container.get("envFrom").and_then(Value::as_sequence);
+    for source in sources.into_iter().flatten() {
+        contract(
+            source.get("secretRef").is_some(),
+            format!("{kind}/{name} must not read environment variables from envFrom other than a Secret; a prefixed ConfigMap can assemble a secret key"),
+        )?;
+    }
     let entries = container.get("env").and_then(Value::as_sequence);
     for entry in entries.into_iter().flatten() {
         let Some(key) = text(entry, &["name"]).filter(|key| is_secret(key)) else {
@@ -158,6 +166,20 @@ mod tests {
             );
             assert!(!error.contains("c2VjcmV0"), "{error}");
         }
+    }
+
+    #[test]
+    fn env_from_only_reads_whole_secrets() {
+        let mut documents = deployment(json!([]));
+        let sidecar = json!([{"name": "app"}, {"name": "sidecar", "envFrom": [{"prefix": "KXED__APP__", "configMapRef": {"name": "kxed-x"}}]}]);
+        documents[0]["spec"]["template"]["spec"]["containers"] =
+            serde_norway::to_value(sidecar).unwrap();
+        let error = validate(&documents).unwrap_err().to_string();
+        assert!(error.contains("envFrom other than a Secret"), "{error}");
+        let secret = json!([{"name": "app", "envFrom": [{"secretRef": {"name": "kxed-secrets"}}]}]);
+        documents[0]["spec"]["template"]["spec"]["containers"] =
+            serde_norway::to_value(secret).unwrap();
+        validate(&documents).unwrap();
     }
 
     #[test]
