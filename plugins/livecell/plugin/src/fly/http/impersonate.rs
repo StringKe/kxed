@@ -56,7 +56,7 @@ pub(super) async fn confirm(
     .primary()
     .hidden("user", id.to_string());
     let hint = words.t_with("fly-account-impersonate-hint", &name);
-    let back = pages::back_link(&accounts, &words, &viewer, target.return_to.as_deref());
+    let back = operator_back_link(&accounts, &words, target.return_to.as_deref());
     let page = status::page(&words, "fly-account-impersonate-title", None)
         .child(HtmlP::new().child(Content::text(&hint)).to_html())
         .form(form)
@@ -95,7 +95,7 @@ pub(super) async fn confirm_stop(
         return Ok(pages::sign_in_again(&accounts, target.return_to.as_deref()));
     };
     if viewer.impersonator().is_none() {
-        return Ok(redirect(&accounts.home(viewer.tenant())));
+        return Ok(redirect(&accounts.home(None)));
     }
     let form = AccountForm::new(
         accounts.path("stop-impersonating"),
@@ -109,7 +109,8 @@ pub(super) async fn confirm_stop(
     pages::render(page, &session).await
 }
 
-/// 换回操作者原来所在的租户；操作者在模拟期间被停用或改密时这次登录结束，要重新登录。
+/// 换回操作者原来所在的租户并回到不带租户的后台首页：退出前的页面属于被模拟的账户，操作者租户的 home 也常是他无权的业务页。
+/// 操作者在模拟期间被停用或改密时这次登录结束，要重新登录。
 pub(super) async fn stop(
     State(accounts): State<Arc<FlyAccounts>>,
     session: Session,
@@ -122,10 +123,17 @@ pub(super) async fn stop(
         .stop_impersonating(&session)
         .await
     {
-        Ok(info) => Ok(redirect(&accounts.home(info.tenant.as_deref()))),
-        Err(AuthError::Invalid) => Ok(redirect(&accounts.home(None))),
+        Ok(_) | Err(AuthError::Invalid) => Ok(redirect(&accounts.home(None))),
         Err(error) => Err(error.into()),
     }
+}
+
+/// 运维所在租户的 home 常常是他无权的业务页，没有 `return_to` 时回到不带租户的后台首页，与模拟成功后的落点相同。
+fn operator_back_link(accounts: &FlyAccounts, words: &Words, return_to: Option<&str>) -> Content {
+    let href = return_to
+        .and_then(|path| accounts.return_path(path))
+        .unwrap_or_else(|| accounts.home(None));
+    pages::link(href, &words.t("fly-account-back-to-panel"))
 }
 
 /// 账户 id 的写法是公开的，写错不透露账户在不在。

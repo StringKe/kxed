@@ -98,9 +98,18 @@ async fn profile_page(
     };
     let profile = accounts.service()?.profile(&viewer).await?;
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
+    let mut page = super::status::blank(words, "fly-account-title");
+    if viewer.impersonator().is_some() {
+        let stop = accounts.path("stop-impersonating");
+        let name = match profile.display_name.trim() {
+            "" => &profile.username,
+            _ => &profile.display_name,
+        };
+        page = super::status::impersonating(page, words, name, stop);
+    }
     let page = match (error, notice) {
-        (None, Some(notice)) => super::status::notice_page(words, "fly-account-title", &notice),
-        _ => super::status::page(words, "fly-account-title", error),
+        (None, Some(notice)) => super::status::with_notice(page, words, &notice),
+        _ => super::status::with_error(page, words, error),
     };
     let display_name = display_name.unwrap_or(&profile.display_name);
     let mut page = page

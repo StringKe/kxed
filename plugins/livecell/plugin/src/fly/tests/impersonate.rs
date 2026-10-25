@@ -56,15 +56,15 @@ async fn acting(Extension(request): Extension<RequestContext>) -> Json<Value> {
     }))
 }
 
-struct Fixture {
-    running: RunningPluginHarness,
-    root: i64,
-    alice: i64,
+pub(super) struct Fixture {
+    pub(super) running: RunningPluginHarness,
+    pub(super) root: i64,
+    pub(super) alice: i64,
     targets: Targets,
 }
 
 impl Fixture {
-    async fn boot() -> Self {
+    pub(super) async fn boot() -> Self {
         let harness = database()
             .config_override("fly.accounts.totp_key", TOTP_KEY)
             .plugin(plugin());
@@ -114,7 +114,7 @@ impl Fixture {
         }
     }
 
-    async fn signed_in(&self, username: &str) -> Browser {
+    pub(super) async fn signed_in(&self, username: &str) -> Browser {
         let mut browser = Browser {
             router: self.running.http().unwrap(),
             cookie: None,

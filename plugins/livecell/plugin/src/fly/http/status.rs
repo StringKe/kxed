@@ -2,7 +2,7 @@
 //! 回不到表单的终局失败由 `StatusView` 换成 `ResultView`，并给出恢复入口。
 
 use super::words::Words;
-use kxed_livecell::{AssetSource, Html, Style};
+use kxed_livecell::{AssetSource, Html, MessageArg, Style};
 use kxed_livecell_fly::account::{AccountError, AccountPage};
 use kxed_livecell_sdui::{
     Alert, Color, Link, ResultStatus, ResultView, Schema, StatusView, ViewState,
@@ -10,16 +10,50 @@ use kxed_livecell_sdui::{
 
 /// 带服务端结论的表单页。文案只取 `AccountError` 的公开描述，不区分账户是否存在。
 pub(super) fn page(words: &Words, title: &str, error: Option<AccountError>) -> AccountPage {
-    let page = AccountPage::new(words.t(title)).lang(words.locale().to_string());
+    with_error(blank(words, title), words, error)
+}
+
+pub(super) fn notice_page(words: &Words, title: &str, notice: &str) -> AccountPage {
+    with_notice(blank(words, title), words, notice)
+}
+
+pub(super) fn blank(words: &Words, title: &str) -> AccountPage {
+    AccountPage::new(words.t(title)).lang(words.locale().to_string())
+}
+
+pub(super) fn with_error(
+    page: AccountPage,
+    words: &Words,
+    error: Option<AccountError>,
+) -> AccountPage {
     match error {
         Some(error) => with(page, alert(words, error)),
         None => page,
     }
 }
 
-pub(super) fn notice_page(words: &Words, title: &str, notice: &str) -> AccountPage {
-    let page = AccountPage::new(words.t(title)).lang(words.locale().to_string());
+pub(super) fn with_notice(page: AccountPage, words: &Words, notice: &str) -> AccountPage {
     with(page, Alert::success(words.t(notice)).render())
+}
+
+/// 模拟期间账户页同样带 Panel 页首的横幅：模拟成功后落在这里，操作者要一眼看出正以谁的身份操作并能退出。
+pub(super) fn impersonating(
+    page: AccountPage,
+    words: &Words,
+    user: &str,
+    stop: String,
+) -> AccountPage {
+    let title = words.t_with(
+        "fly-panel-impersonating",
+        &[("user", MessageArg::from(user.to_owned()))],
+    );
+    let exit = Link::make(words.t("fly-account-stop-impersonating-title"), stop)
+        .external()
+        .button();
+    with(
+        page,
+        Alert::warning(title).banner().actions([exit]).render(),
+    )
 }
 
 fn alert(words: &Words, error: AccountError) -> Html {

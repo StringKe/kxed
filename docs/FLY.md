@@ -245,8 +245,8 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 | `/totp-confirm` | POST | 验证代码后启用 TOTP，撤销全部 token 与 session |
 | `/totp-disable` | POST | 验证密码和代码后关闭 TOTP，撤销全部 token 与 session |
 | `/logout` | GET、POST | GET `?return_to=<站内地址>` 是退出确认页（未登录时转到带 `return_to` 的登录页），「Back to panel」回到 `return_to`，供后台顶栏菜单链接；POST 先撤销当前认证记录，再删除 cookie session，返回登录页 |
-| `/impersonate` | GET、POST | GET `?user=<账户 id>` 是「以此用户身份」的确认页，用户管理页的行动作链到这里；POST 经 `AuthSessions::impersonate` 换成目标账户，见[模拟登录](#模拟登录) |
-| `/stop-impersonating` | GET、POST | GET `?return_to=<站内地址>` 是退出模拟的确认页，页头横幅链到这里，不在模拟时回到后台；POST 经 `stop_impersonating` 换回操作者的登录与租户 |
+| `/impersonate` | GET、POST | GET `?user=<账户 id>` 是「以此用户身份」的确认页，用户管理页的行动作链到这里，「返回后台」回到 `return_to`，没有时回到不带租户的后台首页；POST 经 `AuthSessions::impersonate` 换成目标账户，见[模拟登录](#模拟登录) |
+| `/stop-impersonating` | GET、POST | GET `?return_to=<站内地址>` 是退出模拟的确认页，页头横幅链到这里，不在模拟时回到不带租户的后台首页；POST 经 `stop_impersonating` 换回操作者的登录与租户，再回到不带租户的后台首页 |
 
 改密与启停 TOTP 由 service 提交并原子更新安全戳，旧 session 从这一刻起验证失败（见 [Auth](AUTH.md) 的撤销合同）；之后的撤销与登出只是清理，认证存储失败时记 warn，页面仍按成功转到登录页。转到的登录页按变更显示一次结果提示，经退出后的 session 带过去，读出即删：改密是「密码已修改，请用新密码登录」（`fly-account-password-changed`），启用两步验证是「两步验证已启用，请重新登录并输入验证器中的验证码」（`fly-account-totp-enabled`），停用两步验证是「两步验证已停用，请重新登录」（`fly-account-totp-disabled`），主动退出是「已退出登录」（`fly-account-signed-out-by-you`）。重新生成恢复码只有运维命令，账户页没有这一项。
 
@@ -623,8 +623,8 @@ App::new().policy::<AuthPrincipal>(Impersonation(staff));
 | Policy 放行 | 提交后换成目标账户，回到不带租户的后台首页，目标从这里选自己的租户 |
 | Policy 拒绝、当前已在模拟、目标是自己 | 403 结论页，登录不变；确认页、提交与 `AuthSessions::impersonate` 的判定拿到同一个 target：带目标当前安全戳的 `AuthPrincipal`，目标不存在或已停用时只带账户 id。结局按判定先给出，无权的人无论 id 是否存在都得到 403，不能按 404 枚举账户 |
 | Policy 放行，目标不存在或已停用 | 404 |
-| 模拟期间 | 每个 Panel 页面内容区最上方有警示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，带「退出模拟」链到 `{base}/stop-impersonating` 的确认页；`AccountLinks::stop_impersonating` 是它的地址 |
-| 退出模拟 | 撤销模拟记录，把进入模拟前操作者自己的那条认证记录绑回这个 cookie，租户、到期时刻、「记住我」与 abilities 都不变，不签发新记录；那条记录已被撤销、过期，或操作者被停用、改密时这次登录结束，要重新登录 |
+| 模拟期间 | 每个 Panel 页面内容区最上方与账户页页首有警示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，带「退出模拟」链到 `{base}/stop-impersonating` 的确认页；`AccountLinks::stop_impersonating` 是它的地址 |
+| 退出模拟 | 撤销模拟记录，把进入模拟前操作者自己的那条认证记录绑回这个 cookie，租户、到期时刻、「记住我」与 abilities 都不变，不签发新记录，然后回到不带租户的后台首页：退出前的页面属于被模拟的账户，操作者租户的 home 也常是他无权的业务页（如运维租户里的业务列表）；那条记录已被撤销、过期，或操作者被停用、改密时这次登录结束，要重新登录 |
 
 模拟期间授权按目标账户判定。审计列、认证事件与 Fly 资源写入记的操作者是真实操作者：HTTP 请求经 `Identity::impersonator()`，Livecell 页面经 `Viewer::impersonator()`，跨节点转发随头部带过去。成员页与用户管理页写的 `kxed::livecell::admin` 日志按页面上的调用者记 `actor`，模拟期间是被模拟的账户，另带 `impersonator` 记真实操作者。目标或操作者改密、停用，目标被撤销，或操作者被 `revoke`（含 `fly user delete` 的撤销）后，模拟会话在下一次检查时结束，合同见 [AUTH 的模拟登录](AUTH.md#模拟登录)。
 
