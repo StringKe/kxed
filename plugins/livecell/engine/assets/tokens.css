@@ -126,7 +126,7 @@
   --kxed-press-tint: color-mix(in srgb, currentcolor 10%, transparent);
 
   /* 层级：锚点浮层高于 Modal 与 Drawer；Modal 面板不裁切，Drawer 整块面板滚动，里面的下拉不被正文区截断。会话过期提示压住一切。
-     顶栏是 sticky 叠放上下文，里面的通知抽屉与用户菜单随它定层，所以它高于表格从 z-sticky 起叠的全部层级、低于窄屏侧栏。 */
+     顶栏是 sticky 叠放上下文，里面的通知抽屉与用户菜单随它定层，所以它高于表格从 z-sticky 起叠的层级、低于窄屏侧栏；固定格里展开的浮层期间格子抬到 z-dropdown，压过顶栏。 */
   --kxed-z-sticky: 10;
   --kxed-z-topbar: 50;
   --kxed-z-sidebar: 100;

@@ -119,7 +119,7 @@ button.kxed-table-tree-toggle:hover {
   background: var(--kxed-surface);
 }
 
-/* 表内层级都从 z-sticky 起算：固定列、展开浮层的固定格、固定表头、两者的交角、刷新遮罩依次叠高一层。 */
+/* 表内层级都从 z-sticky 起算：固定列、固定表头、两者的交角、刷新遮罩依次叠高；展开浮层的固定格例外，见下。 */
 .kxed-table-fixed-start,
 .kxed-table-fixed-end {
   position: sticky;
@@ -132,9 +132,9 @@ button.kxed-table-tree-toggle:hover {
   z-index: calc(var(--kxed-z-sticky) + 3);
 }
 
-/* 固定列自成叠放上下文，格子里展开的确认框与菜单要压过后面行与合计行的固定格，否则提交按钮被盖住。 */
+/* 固定列自成叠放上下文，格子里展开的确认框与菜单困在格子里：展开期间把格子抬到浮层层级，才压得过后面行、合计行与 sticky 顶栏。 */
 .kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end):has([aria-expanded="true"]) {
-  z-index: calc(var(--kxed-z-sticky) + 1);
+  z-index: var(--kxed-z-dropdown);
 }
 
 /* 格子里的 Modal 是 fixed 层，却困在格子的叠放上下文里：显示期间（含离场过渡）把格子抬到 Modal 层，遮罩才盖得住顶栏与固定表头。 */
