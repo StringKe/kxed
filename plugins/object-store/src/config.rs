@@ -9,7 +9,8 @@ use std::time::Duration;
 
 /// `object_store.disks.<name>.s3` 不经 section 合并缺省值，没写的键由 `serde(default)` 取 [`ConfigSection::defaults`]。
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields, default = "unset")]
+#[serde(deny_unknown_fields, default)]
+#[non_exhaustive]
 pub struct S3Config {
     pub bucket: String,
     pub region: String,
@@ -74,16 +75,61 @@ impl ConfigSection for S3Config {
 }
 
 /// 取值与 [`ConfigSection::defaults`] 相同；serde 每次反序列化 `S3Config` 都先调用它，不能再经反序列化构造。
-fn unset() -> S3Config {
-    S3Config {
-        bucket: String::new(),
-        region: "us-east-1".to_owned(),
-        endpoint: String::new(),
-        access_key_id: SecretString::from(""),
-        secret_access_key: SecretString::from(""),
-        allow_http: false,
-        virtual_hosted_style: false,
-        timeout: Duration::from_secs(10),
+impl Default for S3Config {
+    fn default() -> Self {
+        Self {
+            bucket: String::new(),
+            region: "us-east-1".to_owned(),
+            endpoint: String::new(),
+            access_key_id: SecretString::from(""),
+            secret_access_key: SecretString::from(""),
+            allow_http: false,
+            virtual_hosted_style: false,
+            timeout: Duration::from_secs(10),
+        }
+    }
+}
+
+/// 不读配置直接构造 [`ObjectStoreClient::s3`](crate::ObjectStoreClient::s3) 的参数；构造出的值未经 `validate`。
+impl S3Config {
+    pub fn with_bucket(mut self, bucket: impl Into<String>) -> Self {
+        self.bucket = bucket.into();
+        self
+    }
+
+    pub fn with_region(mut self, region: impl Into<String>) -> Self {
+        self.region = region.into();
+        self
+    }
+
+    pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
+        self.endpoint = endpoint.into();
+        self
+    }
+
+    pub fn with_access_key_id(mut self, access_key_id: impl Into<SecretString>) -> Self {
+        self.access_key_id = access_key_id.into();
+        self
+    }
+
+    pub fn with_secret_access_key(mut self, secret_access_key: impl Into<SecretString>) -> Self {
+        self.secret_access_key = secret_access_key.into();
+        self
+    }
+
+    pub fn with_allow_http(mut self, allow_http: bool) -> Self {
+        self.allow_http = allow_http;
+        self
+    }
+
+    pub fn with_virtual_hosted_style(mut self, virtual_hosted_style: bool) -> Self {
+        self.virtual_hosted_style = virtual_hosted_style;
+        self
+    }
+
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
     }
 }
 
@@ -96,13 +142,13 @@ fn invalid(message: &str) -> ConfigError {
 
 #[cfg(test)]
 mod tests {
-    use super::{unset, S3Config};
+    use super::S3Config;
     use kxed_core::{ConfigSection, ExposeSecret};
 
     #[test]
     fn the_serde_default_matches_the_section_defaults() {
         let parsed: S3Config = serde_json::from_value(S3Config::defaults()).unwrap();
-        let unset = unset();
+        let unset = S3Config::default();
         assert_eq!(
             (&parsed.bucket, &parsed.region, &parsed.endpoint),
             (&unset.bucket, &unset.region, &unset.endpoint)

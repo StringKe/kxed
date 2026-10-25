@@ -15,6 +15,7 @@ const DERIVED_PURPOSE: &str = "livecell upload token";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct ObjectStoreUploadConfig {
     /// 对象 key 的前缀段，上传落在 `<prefix>/<page>/<uuid>-<name>`。
     pub prefix: String,

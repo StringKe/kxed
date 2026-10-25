@@ -85,6 +85,7 @@ impl<'de> Deserialize<'de> for LivecellSwitchMode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RecoveryConfig {
     pub enabled: LivecellSwitchMode,
     pub max_store_bytes: usize,

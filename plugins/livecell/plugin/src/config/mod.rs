@@ -45,6 +45,7 @@ const DEFAULT_STORE_BYTES: usize = 256 * 1024;
 const DEFAULT_STREAM_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[non_exhaustive]
 pub struct ForwardConfig {
     #[serde(default)]
     pub enabled: LivecellSwitchMode,
@@ -84,6 +85,7 @@ impl Default for ForwardConfig {
 /// `kxed_livecell_session` cookie 的属性：默认 Secure，与 `session.cookie.secure` 的默认一致；
 /// 只在明文 HTTP 开发环境关闭。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[non_exhaustive]
 pub struct LivecellCookieConfig {
     pub secure: bool,
 }

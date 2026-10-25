@@ -12,6 +12,7 @@ const MAX_BATCH_BYTES: u64 = 256 * 1024 * 1024;
 
 /// `search.clickhouse` 配置段，由 `search.engine = "clickhouse"` 选用；`url` 与 `password` 是 secret。
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct ClickHouseConfig {
     pub url: SecretString,
     pub user: String,

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct HttpClientConfig {
     /// 一次尝试从建连到读完回包的上限。
     #[serde(with = "humantime_serde")]
@@ -97,5 +98,40 @@ impl Default for HttpClientConfig {
             max_in_flight_response_bytes: DEFAULT_MAX_IN_FLIGHT_RESPONSE_BYTES,
             only_public_targets: false,
         }
+    }
+}
+
+impl HttpClientConfig {
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
+    pub fn with_connect_timeout(mut self, connect_timeout: Duration) -> Self {
+        self.connect_timeout = connect_timeout;
+        self
+    }
+
+    pub fn with_user_agent(mut self, user_agent: impl Into<String>) -> Self {
+        self.user_agent = user_agent.into();
+        self
+    }
+
+    pub fn with_max_in_flight(mut self, max_in_flight: usize) -> Self {
+        self.max_in_flight = max_in_flight;
+        self
+    }
+
+    pub fn with_max_in_flight_response_bytes(
+        mut self,
+        max_in_flight_response_bytes: usize,
+    ) -> Self {
+        self.max_in_flight_response_bytes = max_in_flight_response_bytes;
+        self
+    }
+
+    pub fn with_only_public_targets(mut self, only_public_targets: bool) -> Self {
+        self.only_public_targets = only_public_targets;
+        self
     }
 }

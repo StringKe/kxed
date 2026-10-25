@@ -10,6 +10,7 @@ const MAX_BATCH_BYTES: u64 = 256 * 1024 * 1024;
 
 /// `search.elasticsearch` 与 `search.opensearch` 配置段；`url`、`password` 与 `api_key` 是 secret。
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct ClusterConfig {
     pub url: SecretString,
     pub user: String,

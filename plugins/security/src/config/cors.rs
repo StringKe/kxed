@@ -10,6 +10,7 @@ const MAX_CORS_HEADERS: usize = 64;
 const MAX_ORIGIN_BYTES: usize = 2_048;
 
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct CorsConfig {
     #[serde(default)]
     pub allow_origins: Vec<String>,

@@ -12,6 +12,7 @@ const MAX_WAIT: Duration = Duration::from_secs(3_600);
 
 /// `search.sync` 配置段。
 #[derive(Clone, Debug, Deserialize)]
+#[non_exhaustive]
 pub struct SyncConfig {
     pub enabled: bool,
     pub batch_size: u32,

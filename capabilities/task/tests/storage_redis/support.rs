@@ -23,11 +23,9 @@ impl Fixture {
     }
 
     pub async fn at(url: String) -> Self {
-        let config = RedisTaskStoreConfig {
-            url: url.clone().into(),
-            namespace: format!("test-{}", uuid::Uuid::new_v4()),
-            ..Default::default()
-        };
+        let config = RedisTaskStoreConfig::default()
+            .with_url(url.clone())
+            .with_namespace(format!("test-{}", uuid::Uuid::new_v4()));
         let store = RedisTaskStore::connect(config.clone()).await.unwrap();
         let url = url
             .replacen("valkey://", "redis://", 1)

@@ -114,13 +114,11 @@ impl Server {
     }
 
     pub async fn pool(&self, tune: impl Fn(&mut ConnectOptions) + Clone) -> DatabaseConnection {
-        let config = SqlTaskStoreConfig {
-            url: self.engine.url(&self.address).into(),
-            max_connections: 1,
-            connect_timeout: PROBE_LIMIT,
-            startup_timeout: Duration::from_secs(5),
-            ..Default::default()
-        };
+        let config = SqlTaskStoreConfig::default()
+            .with_url(self.engine.url(&self.address))
+            .with_max_connections(1)
+            .with_connect_timeout(PROBE_LIMIT)
+            .with_startup_timeout(Duration::from_secs(5));
         let started = Instant::now();
         loop {
             let tune = tune.clone();

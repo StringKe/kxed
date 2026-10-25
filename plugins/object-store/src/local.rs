@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 /// 不再读 `object_store.s3`；两段同时配置时预检与 build 同样失败。
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct LocalStoreConfig {
     /// 对象根目录，相对路径按进程工作目录解析，start 时不存在就创建。
     pub root: String,

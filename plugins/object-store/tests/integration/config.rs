@@ -96,16 +96,15 @@ fn s3_client_never_echoes_the_credentials(config: &S3Config) {
         !debug.contains(SECRET) && !debug.contains("AKIAEXAMPLE"),
         "{debug}"
     );
-    let unvalidated = S3Config {
-        bucket: String::new(),
-        region: "us-east-1".to_string(),
-        endpoint: String::new(),
-        access_key_id: "AKIAEXAMPLE".into(),
-        secret_access_key: SECRET.into(),
-        allow_http: false,
-        virtual_hosted_style: false,
-        timeout: Duration::from_secs(10),
-    };
+    let unvalidated = S3Config::default()
+        .with_bucket("")
+        .with_region("us-east-1")
+        .with_endpoint("")
+        .with_access_key_id("AKIAEXAMPLE")
+        .with_secret_access_key(SECRET)
+        .with_allow_http(false)
+        .with_virtual_hosted_style(false)
+        .with_timeout(Duration::from_secs(10));
     let error = ObjectStoreClient::s3(&unvalidated).unwrap_err().to_string();
     assert!(
         error.contains("bucket is required") && !error.contains(SECRET),

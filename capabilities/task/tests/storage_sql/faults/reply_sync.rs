@@ -107,11 +107,9 @@ async fn cancel_then_reuse<F: Future>(cancelled: impl FnOnce(DatabaseConnection)
     );
     let _slot = crate::support::DATABASE_SLOTS.acquire().await.unwrap();
     let proxy = Proxy::start(&url).await;
-    let config = SqlTaskStoreConfig {
-        url: proxy.url.clone().into(),
-        max_connections: 1,
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default()
+        .with_url(proxy.url.clone())
+        .with_max_connections(1);
     let pool = SqlTaskStore::__connect_pool(&config, |options| {
         options.min_connections(0);
     })

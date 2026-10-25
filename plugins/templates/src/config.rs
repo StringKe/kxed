@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 #[derive(Clone, Debug, Deserialize)]
+#[non_exhaustive]
 pub struct TemplatesConfig {
     /// 相对路径按进程工作目录解析，start 时规范化为绝对路径。
     pub dir: PathBuf,

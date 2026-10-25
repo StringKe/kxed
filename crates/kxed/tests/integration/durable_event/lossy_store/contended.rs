@@ -23,10 +23,7 @@ async fn a_contended_empty_claim_is_retried_after_the_storage_backoff_not_the_id
     let log = directory.path().join("durable.log");
     use_log(log.clone());
     let db = directory.path().join("tasks.sqlite");
-    let store_config = kxed::task::storage::SqlTaskStoreConfig {
-        url: sqlite_url(&db).into(),
-        ..Default::default()
-    };
+    let store_config = kxed::task::storage::SqlTaskStoreConfig::default().with_url(sqlite_url(&db));
     let inner = kxed::task::storage::SqlTaskStore::connect(&store_config)
         .await
         .expect("connect store");

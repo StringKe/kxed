@@ -7,14 +7,15 @@ use std::sync::Arc;
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "child process entry of the storage_redis cron process tests"]
 async fn worker_entry() {
-    let config = RedisTaskStoreConfig {
-        url: std::env::var("KXED_TEST_TASK_REDIS_URL")
-            .expect("KXED_TEST_TASK_REDIS_URL is inherited from the test process")
-            .into(),
-        namespace: std::env::var("KXED_TEST_TASK_CHILD_WORKER_NAMESPACE")
-            .expect("KXED_TEST_TASK_CHILD_WORKER_NAMESPACE is set by Backend::command"),
-        ..Default::default()
-    };
+    let config = RedisTaskStoreConfig::default()
+        .with_url(
+            std::env::var("KXED_TEST_TASK_REDIS_URL")
+                .expect("KXED_TEST_TASK_REDIS_URL is inherited from the test process"),
+        )
+        .with_namespace(
+            std::env::var("KXED_TEST_TASK_CHILD_WORKER_NAMESPACE")
+                .expect("KXED_TEST_TASK_CHILD_WORKER_NAMESPACE is set by Backend::command"),
+        );
     let store = RedisTaskStore::connect(config).await.unwrap();
     scenario::serve(Arc::new(store)).await;
 }

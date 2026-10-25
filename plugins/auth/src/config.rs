@@ -12,6 +12,7 @@ const MAX_ARGON2_TOTAL_MEMORY_KIB: u64 = 524_288;
 const MAX_ARGON2_TOTAL_WORK_KIB_PASSES: u64 = 4_194_304;
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct AuthConfig {
     pub default_guard: GuardName,
     pub default_policy: AuthPolicy,
@@ -32,12 +33,14 @@ pub struct AuthConfig {
 
 /// 路径前缀对应的 primary guard，最长前缀优先；未匹配的路径使用 `default_guard`。
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct GuardPathConfig {
     pub prefix: String,
     pub guard: GuardName,
 }
 
 #[derive(Clone, Copy, Default, Deserialize)]
+#[non_exhaustive]
 pub struct AuthGuardConfig {
     /// 整体覆盖 `auth.stateful`，未写的字段取内置默认值。
     #[serde(default)]
@@ -103,6 +106,7 @@ pub enum AuthPolicy {
 }
 
 #[derive(Clone, Copy, Deserialize)]
+#[non_exhaustive]
 pub struct PasswordConfig {
     pub max_concurrency: usize,
     pub max_password_bytes: usize,

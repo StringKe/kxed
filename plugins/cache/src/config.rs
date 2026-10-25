@@ -15,6 +15,7 @@ const MIN_GENERATION_REFRESH: Duration = Duration::from_millis(100);
 const MAX_GENERATION_REFRESH: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct CacheConfig {
     pub backend: CacheBackendKind,
     pub max_capacity_bytes: u64,
@@ -36,6 +37,7 @@ pub enum CacheBackendKind {
 
 /// 只被 Redis 后端读取；容量由 Redis 的 `maxmemory` 承担，`max_capacity_bytes` 与 `max_entries` 只约束 Moka。
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct CacheRedisConfig {
     pub prefix: String,
     pub max_value_bytes: u64,

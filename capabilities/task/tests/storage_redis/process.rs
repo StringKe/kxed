@@ -14,11 +14,9 @@ async fn worker_entry() {
         .expect("KXED_TEST_TASK_CHILD_REDIS_NAMESPACE is set by Worker::start");
     let directory =
         std::path::PathBuf::from(std::env::var_os("KXED_TEST_TASK_CHILD_REDIS_DIRECTORY").unwrap());
-    let config = kxed_task::storage::RedisTaskStoreConfig {
-        url: std::env::var("KXED_TEST_TASK_REDIS_URL").unwrap().into(),
-        namespace,
-        ..Default::default()
-    };
+    let config = kxed_task::storage::RedisTaskStoreConfig::default()
+        .with_url(std::env::var("KXED_TEST_TASK_REDIS_URL").unwrap())
+        .with_namespace(namespace);
     let store = RedisTaskStore::connect(config).await.unwrap();
     if std::env::var_os("KXED_TEST_TASK_CHILD_REDIS_GRAPH").is_some() {
         let host = GraphHost::new(Arc::new(store), 1, settings()).await;

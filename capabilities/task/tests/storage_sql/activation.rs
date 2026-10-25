@@ -206,11 +206,9 @@ async fn storage_health_and_lease_timing_fail_closed_before_starting_execution()
 async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback() {
     for fail_ready in [false, true] {
         let fixture = DatabaseFixture::new().await;
-        let config = kxed_task::storage::SqlTaskStoreConfig {
-            url: fixture.url.clone().into(),
-            namespace: fixture.namespace.clone(),
-            ..Default::default()
-        };
+        let config = kxed_task::storage::SqlTaskStoreConfig::default()
+            .with_url(fixture.url.clone())
+            .with_namespace(fixture.namespace.clone());
         let mut manager = PluginManager::new();
         manager.provide_framework_state(configuration()).unwrap();
         manager.provide(ProbeState::new(1)).unwrap();
@@ -310,11 +308,9 @@ async fn start_past_the_control_timeout(fixture: &DatabaseFixture) {
         started.elapsed() > settings.control_timeout() * 5,
         "the health scan must outlast the control timeout"
     );
-    let config = kxed_task::storage::SqlTaskStoreConfig {
-        url: fixture.url.clone().into(),
-        namespace: fixture.namespace.clone(),
-        ..Default::default()
-    };
+    let config = kxed_task::storage::SqlTaskStoreConfig::default()
+        .with_url(fixture.url.clone())
+        .with_namespace(fixture.namespace.clone());
     let injected: Arc<dyn TaskStore> = Arc::new(fixture.store.clone());
     for plugin in [
         TaskPlugin::new(settings.clone()).with_sql_storage(config),

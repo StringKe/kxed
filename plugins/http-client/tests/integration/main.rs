@@ -69,10 +69,10 @@ pub async fn refused_url() -> String {
 }
 
 pub fn client(timeout: Duration) -> HttpClient {
-    HttpClient::new(&HttpClientConfig {
-        timeout,
-        connect_timeout: timeout,
-        ..HttpClientConfig::default()
-    })
+    HttpClient::new(
+        &HttpClientConfig::default()
+            .with_timeout(timeout)
+            .with_connect_timeout(timeout),
+    )
     .unwrap()
 }

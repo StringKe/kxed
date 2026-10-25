@@ -38,6 +38,7 @@ pub enum ActorIdType {
 }
 
 #[derive(Clone, Debug, Deserialize)]
+#[non_exhaustive]
 pub struct AuditConfig {
     pub actor_id_type: ActorIdType,
     pub actor_id_length: u16,

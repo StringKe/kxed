@@ -63,10 +63,7 @@ async fn scenario(fault: Fault) {
     })
     .await;
     let store = SqlAuthStore::new(database.clone(), "outage").await.unwrap();
-    let config = StatefulAuthConfig {
-        operation_timeout: OPERATION_TIMEOUT,
-        ..StatefulAuthConfig::default()
-    };
+    let config = StatefulAuthConfig::default().with_operation_timeout(OPERATION_TIMEOUT);
     let guard = GuardName::new("user").unwrap();
     let auth = AuthSessions::new(guard, store, Accepting, config, ACTOR_IDS).unwrap();
 

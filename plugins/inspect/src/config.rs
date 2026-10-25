@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 pub const MAX_ENTRIES: usize = 10_000;
 
 #[derive(Clone, Debug, Deserialize)]
+#[non_exhaustive]
 pub struct InspectConfig {
     /// 不设时 debug 构建记录、release 构建不记录；release 要记录必须写 `true`。
     pub enabled: Option<bool>,

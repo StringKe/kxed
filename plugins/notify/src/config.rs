@@ -13,6 +13,7 @@ const DAY: Duration = Duration::from_secs(86_400);
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct NotifyConfig {
     /// 一轮至多领取的待投递行数。
     pub batch_size: u32,

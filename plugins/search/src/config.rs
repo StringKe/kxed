@@ -32,6 +32,7 @@ pub enum SearchEngineKind {
 }
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct SearchConfig {
     pub engine: SearchEngineKind,
     pub default_limit: u32,
@@ -60,6 +61,7 @@ pub struct SearchConfig {
 }
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct AnalyticsConfig {
     /// 为空时分析查询复用 SeaORM 连接；设置后指向只读副本或分析集群，建议使用只读账户。
     pub url: SecretString,

@@ -9,6 +9,7 @@ const MAX_URL_BYTES: u64 = 8_192;
 
 /// `search.meilisearch` 配置段，由 `search.engine = "meilisearch"` 选用；`url` 与 `api_key` 是 secret。
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct MeilisearchConfig {
     pub url: SecretString,
     pub api_key: SecretString,

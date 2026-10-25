@@ -1,9 +1,7 @@
 use super::super::support::{admission, claim, Fixture};
 use super::{audit, creator, schedule, task_key};
 use kxed_core::audit::{Actor, ActorIdKind};
-use kxed_task::storage::{
-    CronStore, RedisTaskStore, RedisTaskStoreConfig, TaskStore, TaskStoreError,
-};
+use kxed_task::storage::{CronStore, RedisTaskStore, TaskStore, TaskStoreError};
 use kxed_task::TaskStatus;
 use serde_json::json;
 use std::time::Duration;
@@ -29,10 +27,7 @@ async fn uuid_and_varchar_actor_ids_store_canonical_text_and_reject_other_forms(
     ];
     for (kind, subject, rejected) in cases {
         let fixture = Fixture::new().await;
-        let config = RedisTaskStoreConfig {
-            actor_id: kind,
-            ..fixture.config.clone()
-        };
+        let config = fixture.config.clone().with_actor_id(kind);
         let store = RedisTaskStore::connect(config).await.unwrap();
         let actor = Actor::new("admin", subject).unwrap();
         let mut task = admission();

@@ -37,14 +37,12 @@ impl StorageSection {
             #[cfg(feature = "task-redis")]
             {
                 return Ok(TaskStorageBackend::Redis(
-                    kxed_task::storage::RedisTaskStoreConfig {
-                        url: url.clone(),
-                        namespace: self.namespace.clone(),
-                        max_connections: self.max_connections,
-                        startup_timeout: self.startup_timeout,
-                        connect_timeout: self.connect_timeout,
-                        ..Default::default()
-                    },
+                    kxed_task::storage::RedisTaskStoreConfig::default()
+                        .with_url(url.clone())
+                        .with_namespace(self.namespace.clone())
+                        .with_max_connections(self.max_connections)
+                        .with_startup_timeout(self.startup_timeout)
+                        .with_connect_timeout(self.connect_timeout),
                 ));
             }
             #[cfg(not(feature = "task-redis"))]
@@ -53,14 +51,14 @@ impl StorageSection {
                 "storage.url requires the task-redis feature",
             ));
         }
-        Ok(TaskStorageBackend::Sql(SqlTaskStoreConfig {
-            url: url.clone(),
-            namespace: self.namespace.clone(),
-            max_connections: self.max_connections,
-            startup_timeout: self.startup_timeout,
-            connect_timeout: self.connect_timeout,
-            ..Default::default()
-        }))
+        Ok(TaskStorageBackend::Sql(
+            SqlTaskStoreConfig::default()
+                .with_url(url.clone())
+                .with_namespace(self.namespace.clone())
+                .with_max_connections(self.max_connections)
+                .with_startup_timeout(self.startup_timeout)
+                .with_connect_timeout(self.connect_timeout),
+        ))
     }
 
     pub(super) fn validate(&self) -> Result<(), ConfigError> {
@@ -107,11 +105,9 @@ pub(super) fn business_database(
         .iter()
         .any(|scheme| url.expose_secret().starts_with(scheme));
     // 内存 SQLite 每个连接池各是一个库，与业务库同 URL 也不是同一个库。
-    let memory = SqlTaskStoreConfig {
-        url: url.clone(),
-        ..Default::default()
-    }
-    .is_default_or_memory();
+    let memory = SqlTaskStoreConfig::default()
+        .with_url(url.clone())
+        .is_default_or_memory();
     Ok((sql && !memory).then_some(url))
 }
 

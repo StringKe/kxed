@@ -55,12 +55,9 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
         .id();
     first.shutdown().await.unwrap();
     // 关闭执行的进程已经整个退出，Task 仍未被领取。
-    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
-        url: url.clone().into(),
-        ..Default::default()
-    })
-    .await
-    .unwrap();
+    let store = SqlTaskStore::connect(&SqlTaskStoreConfig::default().with_url(url.clone()))
+        .await
+        .unwrap();
     let queued = store.inspect(normal).await.unwrap().found().unwrap();
     assert_eq!(queued.status, TaskStatus::Queued);
     store.close().await.unwrap();
@@ -114,14 +111,10 @@ async fn facade_recovers_tasks_graphs_and_cron_after_restarting_the_same_applica
 #[tokio::test]
 async fn facade_uses_injected_storage_without_closing_the_callers_pool() {
     let directory = tempfile::tempdir().unwrap();
-    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
-        url: format!(
-            "sqlite://{}?mode=rwc",
-            directory.path().join("tasks.sqlite").display()
-        )
-        .into(),
-        ..Default::default()
-    })
+    let store = SqlTaskStore::connect(&SqlTaskStoreConfig::default().with_url(format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("tasks.sqlite").display()
+    )))
     .await
     .unwrap();
     let running = App::new()

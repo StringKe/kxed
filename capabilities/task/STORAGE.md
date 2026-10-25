@@ -34,7 +34,7 @@ facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分
 
 ## TaskService 接入
 
-独立 assembly 可使用 `TaskPlugin::with_sql_storage(SqlTaskStoreConfig)` 或 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)`，由 TaskPlugin 初始化并关闭连接。Redis/Valkey 配置、运行要求和持久化边界见 [Redis/Valkey Task 存储](REDIS.md)。应用也可管理一个专用于 Task 的 SeaORM 连接池，先运行 `SqlTaskStore::migrate`，再通过 `with_storage` 注入唯一的 TaskPlugin。`migrate` 与 `new` 的 `ActorIdKind` 取应用 `[audit]` 配置的 `AuditConfig::actor_id_kind()`，两者必须相同，见[审计列](#审计列)。连接池必须保留到 TaskPlugin 完成 drain 和 shutdown。
+独立 assembly 可使用 `TaskPlugin::with_sql_storage(SqlTaskStoreConfig)` 或 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)`，由 TaskPlugin 初始化并关闭连接；两种配置都用 `X::default()` 加逐字段的 `with_<字段>` 构造。Redis/Valkey 配置、运行要求和持久化边界见 [Redis/Valkey Task 存储](REDIS.md)。应用也可管理一个专用于 Task 的 SeaORM 连接池，先运行 `SqlTaskStore::migrate`，再通过 `with_storage` 注入唯一的 TaskPlugin。`migrate` 与 `new` 的 `ActorIdKind` 取应用 `[audit]` 配置的 `AuditConfig::actor_id_kind()`，两者必须相同，见[审计列](#审计列)。连接池必须保留到 TaskPlugin 完成 drain 和 shutdown。
 
 ```rust
 use kxed_core::audit::ActorIdKind;
@@ -478,7 +478,7 @@ PostgreSQL 与 TiDB 上带期限的接纳另经一道接纳许可，同时至多
 
 ## 审计列
 
-五张表都带[审计字段](../../docs/AUDIT.md)定义的九个审计列，id 列类型由 `SqlTaskStoreConfig.actor_id` 决定。这个字段不属于 `tasks.storage`，TaskPlugin 在连接前用 `[audit]` 配置覆盖它；直接构造 `SqlTaskStore` 时由调用方传入同一个值。存储只写入参数与记录中携带的操作者，不读取当前异步作用域，SQLite 与 MySQL 的 group commit 在独立 task 中执行也不影响写入的操作者。
+五张表都带[审计字段](../../docs/AUDIT.md)定义的九个审计列，id 列类型由 `SqlTaskStoreConfig.actor_id` 决定。这个字段不属于 `tasks.storage`，TaskPlugin 在连接前用 `[audit]` 配置覆盖它；直接构造 `SqlTaskStore` 时由调用方传入同一个值：`SqlTaskStoreConfig::default().with_url(..).with_actor_id(kind)`。存储只写入参数与记录中携带的操作者，不读取当前异步作用域，SQLite 与 MySQL 的 group commit 在独立 task 中执行也不影响写入的操作者。
 
 | 写入 | `created_*` | `updated_*` | `deleted_*` |
 | --- | --- | --- | --- |

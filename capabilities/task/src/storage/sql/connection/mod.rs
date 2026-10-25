@@ -13,6 +13,7 @@ mod tests;
 const DEFAULT_FILE: &str = "kxed-tasks.sqlite";
 
 #[derive(Clone, serde::Deserialize)]
+#[non_exhaustive]
 pub struct SqlTaskStoreConfig {
     pub url: SecretString,
     pub namespace: String,
@@ -65,6 +66,36 @@ pub(super) fn control_reads(max_connections: u32) -> usize {
 }
 
 impl SqlTaskStoreConfig {
+    pub fn with_url(mut self, url: impl Into<SecretString>) -> Self {
+        self.url = url.into();
+        self
+    }
+
+    pub fn with_namespace(mut self, namespace: impl Into<String>) -> Self {
+        self.namespace = namespace.into();
+        self
+    }
+
+    pub fn with_max_connections(mut self, max_connections: u32) -> Self {
+        self.max_connections = max_connections;
+        self
+    }
+
+    pub fn with_startup_timeout(mut self, startup_timeout: Duration) -> Self {
+        self.startup_timeout = startup_timeout;
+        self
+    }
+
+    pub fn with_connect_timeout(mut self, connect_timeout: Duration) -> Self {
+        self.connect_timeout = connect_timeout;
+        self
+    }
+
+    pub fn with_actor_id(mut self, actor_id: ActorIdKind) -> Self {
+        self.actor_id = actor_id;
+        self
+    }
+
     /// 连接串指向缺省的 Task 存储文件或进程内存库：两者都不会是应用自己的业务库。
     /// 文件按路径判定，`./kxed-tasks.sqlite`、指向工作目录的绝对路径与不同的查询参数都算缺省文件。
     pub fn is_default_or_memory(&self) -> bool {

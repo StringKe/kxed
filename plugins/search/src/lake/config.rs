@@ -9,6 +9,7 @@ const MAX_URL_BYTES: usize = 8_192;
 
 /// `search.lake` 配置段。`url` 非空时 plugin 额外发布只读的 `Search<LakeEngine>`，与主引擎并存。
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct LakeConfig {
     /// `lake://user:password@host:443/database?warehouse=name`，是 secret。
     pub url: SecretString,

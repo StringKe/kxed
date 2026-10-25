@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct FlyAccountConfig {
     /// 密码通过后等待两步验证码的有效期。
     #[serde(with = "humantime_serde")]

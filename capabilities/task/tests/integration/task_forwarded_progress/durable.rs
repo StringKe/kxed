@@ -55,11 +55,11 @@ async fn host(
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_durable_forwarded_attempt_writes_progress_through_the_lease_and_reads_it_back() {
     let directory = tempfile::tempdir().unwrap();
-    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
-        url: sqlite_url(&directory).into(),
-        namespace: uuid::Uuid::new_v4().to_string(),
-        ..Default::default()
-    })
+    let store = SqlTaskStore::connect(
+        &SqlTaskStoreConfig::default()
+            .with_url(sqlite_url(&directory))
+            .with_namespace(uuid::Uuid::new_v4().to_string()),
+    )
     .await
     .unwrap();
     let control = Arc::new(BackToCoordinator::default());

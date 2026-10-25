@@ -64,12 +64,10 @@ async fn a_start_cancelled_while_redis_is_silent_releases_every_connection_and_t
         }
     });
     let baseline = alive_tasks();
-    let config = RedisTaskStoreConfig {
-        url: format!("redis://{address}/0").into(),
-        max_connections: 2,
-        startup_timeout: UNTESTED_DEADLINE,
-        ..Default::default()
-    };
+    let config = RedisTaskStoreConfig::default()
+        .with_url(format!("redis://{address}/0"))
+        .with_max_connections(2)
+        .with_startup_timeout(UNTESTED_DEADLINE);
     let mut manager = manager(TaskPlugin::new(TaskSettings::default()).with_redis_storage(config));
     let connected = eventually("every pooled client to connect", || {
         accepted.lock().unwrap().len() >= 2
@@ -113,11 +111,9 @@ async fn a_start_cancelled_while_sqlite_is_locked_restarts_with_the_same_configu
         .await
         .unwrap();
     let holders = open_descriptors(&file);
-    let config = SqlTaskStoreConfig {
-        url: url.clone().into(),
-        startup_timeout: UNTESTED_DEADLINE,
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default()
+        .with_url(url.clone())
+        .with_startup_timeout(UNTESTED_DEADLINE);
     let plugin = || TaskPlugin::new(TaskSettings::default()).with_sql_storage(config.clone());
     let baseline = alive_tasks();
     let mut cancelled = manager(plugin());

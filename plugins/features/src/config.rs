@@ -7,6 +7,7 @@ use std::time::Duration;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct FeaturesConfig {
     /// 服务进程重读 `kxed_features` 的间隔，也是别的进程写下的覆盖在本进程生效的最长延迟。
     #[serde(with = "humantime_serde")]

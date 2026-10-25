@@ -7,6 +7,7 @@ const MAX_LIFETIME: Duration = Duration::from_secs(31_536_000);
 
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
+#[non_exhaustive]
 pub struct StatefulAuthConfig {
     #[serde(with = "humantime_serde")]
     pub token_lifetime: Duration,
@@ -48,6 +49,56 @@ impl Default for StatefulAuthConfig {
 }
 
 impl StatefulAuthConfig {
+    pub fn with_token_lifetime(mut self, token_lifetime: Duration) -> Self {
+        self.token_lifetime = token_lifetime;
+        self
+    }
+
+    pub fn with_session_lifetime(mut self, session_lifetime: Duration) -> Self {
+        self.session_lifetime = session_lifetime;
+        self
+    }
+
+    pub fn with_session_idle_timeout(mut self, session_idle_timeout: Duration) -> Self {
+        self.session_idle_timeout = session_idle_timeout;
+        self
+    }
+
+    pub fn with_remember_lifetime(mut self, remember_lifetime: Duration) -> Self {
+        self.remember_lifetime = remember_lifetime;
+        self
+    }
+
+    pub fn with_max_sessions_per_subject(mut self, max_sessions_per_subject: usize) -> Self {
+        self.max_sessions_per_subject = max_sessions_per_subject;
+        self
+    }
+
+    pub fn with_operation_timeout(mut self, operation_timeout: Duration) -> Self {
+        self.operation_timeout = operation_timeout;
+        self
+    }
+
+    pub fn with_cleanup_interval(mut self, cleanup_interval: Duration) -> Self {
+        self.cleanup_interval = cleanup_interval;
+        self
+    }
+
+    pub fn with_cleanup_batch_size(mut self, cleanup_batch_size: usize) -> Self {
+        self.cleanup_batch_size = cleanup_batch_size;
+        self
+    }
+
+    pub fn with_health_check_failure_threshold(mut self, threshold: u32) -> Self {
+        self.health_check_failure_threshold = threshold;
+        self
+    }
+
+    pub fn with_revoked_retention(mut self, revoked_retention: Duration) -> Self {
+        self.revoked_retention = revoked_retention;
+        self
+    }
+
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
         let range = |name: &str, value, min, max| {
             ConfigError::ensure_duration_range(AuthConfig::NAMESPACE, name, value, min, max)

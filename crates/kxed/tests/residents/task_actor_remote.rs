@@ -222,12 +222,9 @@ async fn run_affine(ctx: &AppCtx, key: String) -> Result<Seen, TaskOutputError<S
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_task_executed_on_another_fabric_node_runs_as_its_submitter() {
     let store = Arc::new(
-        SqlTaskStore::connect(&SqlTaskStoreConfig {
-            url: "sqlite::memory:".to_owned().into(),
-            ..Default::default()
-        })
-        .await
-        .unwrap(),
+        SqlTaskStore::connect(&SqlTaskStoreConfig::default().with_url("sqlite::memory:"))
+            .await
+            .unwrap(),
     );
     let executor = start_executor(0xC1, store.clone()).await;
     let app = App::new()

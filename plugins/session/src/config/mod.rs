@@ -22,6 +22,7 @@ pub(crate) const DEFAULT_BACKEND_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct SessionConfig {
     /// 只有 `new()` 按此项选后端；`sql` 与 `backend` 自带 store，写了任何值（含 `memory`）都启动失败。
     pub backend: SessionBackendKind,
@@ -48,6 +49,7 @@ pub enum SessionBackendKind {
 
 /// 两个容量各自约束 memory backend 的一个池：匿名请求只能挤占匿名池。
 #[derive(Clone, Copy, Deserialize)]
+#[non_exhaustive]
 pub struct SessionMemoryConfig {
     pub max_entries: u64,
     pub max_anonymous_entries: u64,
@@ -55,6 +57,7 @@ pub struct SessionMemoryConfig {
 
 /// 未带登录标记的 record 在任何 backend 中的存活上限，取它与 `session.expiry` 的较早者。
 #[derive(Clone, Copy, Deserialize)]
+#[non_exhaustive]
 pub struct SessionAnonymousConfig {
     #[serde(with = "humantime_serde")]
     pub ttl: Duration,

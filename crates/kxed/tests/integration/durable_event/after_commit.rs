@@ -178,10 +178,7 @@ async fn a_dispatch_that_loses_its_lease_before_settling_runs_again_and_settles(
     let log = directory.path().join("durable.log");
     use_log(log.clone());
     let db = directory.path().join("tasks.sqlite");
-    let config = kxed::task::storage::SqlTaskStoreConfig {
-        url: sqlite_url(&db).into(),
-        ..Default::default()
-    };
+    let config = kxed::task::storage::SqlTaskStoreConfig::default().with_url(sqlite_url(&db));
     let inner = kxed::task::storage::SqlTaskStore::connect(&config)
         .await
         .expect("connect store");

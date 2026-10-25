@@ -9,6 +9,7 @@ const MAX_URL_BYTES: u64 = 8_192;
 
 /// `search.typesense` 配置段，由 `search.engine = "typesense"` 选用；`url` 与 `api_key` 是 secret。
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct TypesenseConfig {
     pub url: SecretString,
     pub api_key: SecretString,

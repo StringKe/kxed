@@ -127,12 +127,8 @@ async fn an_unparsable_connection_url_is_rejected_without_logging_credentials() 
     let logs = Logs::new(STORAGE);
     let _scope = tracing::subscriber::set_default(logs.clone());
     kxed_core::testing::pin_callsite_interest();
-    let config = SqlTaskStoreConfig {
-        url: "postgres://app:p#ss/sentinel-password@db:5432/app"
-            .to_owned()
-            .into(),
-        ..Default::default()
-    };
+    let config =
+        SqlTaskStoreConfig::default().with_url("postgres://app:p#ss/sentinel-password@db:5432/app");
     let error = SqlTaskStore::connect(&config).await.err();
     let logged = logs.take();
     assert!(

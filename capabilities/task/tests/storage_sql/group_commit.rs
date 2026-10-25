@@ -18,12 +18,12 @@ const ADMIT_DEADLINE: Duration = Duration::from_secs(1);
 
 /// 有行锁的后端都满足这些合同；MySQL 经 group commit 执行，PostgreSQL 与 TiDB 逐项提交。
 async fn store(fixture: &DatabaseFixture, max_connections: u32) -> SqlTaskStore {
-    SqlTaskStore::connect(&SqlTaskStoreConfig {
-        url: fixture.url.clone().into(),
-        namespace: fixture.namespace.clone(),
-        max_connections,
-        ..Default::default()
-    })
+    SqlTaskStore::connect(
+        &SqlTaskStoreConfig::default()
+            .with_url(fixture.url.clone())
+            .with_namespace(fixture.namespace.clone())
+            .with_max_connections(max_connections),
+    )
     .await
     .unwrap()
 }

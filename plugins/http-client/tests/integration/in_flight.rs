@@ -34,12 +34,12 @@ async fn a_full_client_reports_busy_without_sending_and_frees_the_slot_after_the
         }),
     ))
     .await;
-    let http = HttpClient::new(&HttpClientConfig {
-        timeout: GENEROUS,
-        connect_timeout: GENEROUS,
-        max_in_flight: 1,
-        ..HttpClientConfig::default()
-    })
+    let http = HttpClient::new(
+        &HttpClientConfig::default()
+            .with_timeout(GENEROUS)
+            .with_connect_timeout(GENEROUS)
+            .with_max_in_flight(1),
+    )
     .unwrap();
 
     let first = tokio::spawn({
@@ -110,12 +110,12 @@ async fn responses_wait_for_the_process_response_budget() {
     let release = Arc::new(Notify::new());
     let big = stalled_upstream(release.clone()).await;
     let base = serve(Router::new().route("/small", get(|| async { "ok" }))).await;
-    let http = HttpClient::new(&HttpClientConfig {
-        timeout: GENEROUS,
-        connect_timeout: GENEROUS,
-        max_in_flight_response_bytes: MAX_RESPONSE_BYTES,
-        ..HttpClientConfig::default()
-    })
+    let http = HttpClient::new(
+        &HttpClientConfig::default()
+            .with_timeout(GENEROUS)
+            .with_connect_timeout(GENEROUS)
+            .with_max_in_flight_response_bytes(MAX_RESPONSE_BYTES),
+    )
     .unwrap();
     let first = tokio::spawn({
         let http = http.clone();

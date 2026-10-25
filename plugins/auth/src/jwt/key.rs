@@ -10,6 +10,7 @@ const MAX_HMAC_BASE64_BYTES: usize = 8_192;
 const MAX_PEM_BYTES: usize = 65_536;
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct JwtKeyConfig {
     #[serde(default)]
     pub kid: Option<String>,

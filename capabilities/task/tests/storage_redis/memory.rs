@@ -18,11 +18,9 @@ const FILLERS: [usize; 4] = [1 << 20, 1 << 16, 1 << 12, 64];
 #[ignore = "requires KXED_TEST_TASK_REDIS_CONTAINER (task-kv round)"]
 async fn an_evicting_server_is_refused_at_connect_and_by_health() {
     let server = Server::start(&round_image(), &["--maxmemory-policy", "allkeys-lru"]);
-    let config = RedisTaskStoreConfig {
-        url: server.url.clone().into(),
-        namespace: "evicting".into(),
-        ..Default::default()
-    };
+    let config = RedisTaskStoreConfig::default()
+        .with_url(server.url.clone())
+        .with_namespace("evicting");
     assert_eq!(
         RedisTaskStore::connect(config.clone()).await.err(),
         Some(MISCONFIGURED)

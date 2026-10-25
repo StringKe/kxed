@@ -10,42 +10,33 @@ fn configuration_rejects_unsupported_schemes_and_redacts_credentials() {
         "postgres://user:sentinel-password@localhost/tasks",
         "redis-cluster://localhost:6379",
     ] {
-        let config = RedisTaskStoreConfig {
-            url: url.to_owned().into(),
-            ..Default::default()
-        };
+        let config = RedisTaskStoreConfig::default().with_url(url);
         let error = config.validate().unwrap_err().to_string();
         assert!(!error.contains("sentinel-password"));
         assert!(!error.contains(url));
     }
     for namespace in ["", "space name", "{cross-slot}", "\n"] {
         assert_eq!(
-            RedisTaskStoreConfig {
-                namespace: namespace.into(),
-                ..Default::default()
-            }
-            .validate(),
+            RedisTaskStoreConfig::default()
+                .with_namespace(namespace)
+                .validate(),
             Err(TaskStoreError::InvalidConfig(
                 "namespace must be 1..=128 ASCII letters, digits or ._-"
             ))
         );
     }
     assert_eq!(
-        RedisTaskStoreConfig {
-            connect_timeout: Duration::ZERO,
-            ..Default::default()
-        }
-        .validate(),
+        RedisTaskStoreConfig::default()
+            .with_connect_timeout(Duration::ZERO)
+            .validate(),
         Err(TaskStoreError::InvalidConfig(
             "connect_timeout must be greater than 0 and at most 300s"
         ))
     );
-    assert!(RedisTaskStoreConfig {
-        url: "valkey://127.0.0.1:6379/0".to_owned().into(),
-        ..Default::default()
-    }
-    .validate()
-    .is_ok());
+    assert!(RedisTaskStoreConfig::default()
+        .with_url("valkey://127.0.0.1:6379/0")
+        .validate()
+        .is_ok());
 }
 
 #[tokio::test]

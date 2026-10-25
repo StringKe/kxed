@@ -91,10 +91,7 @@ async fn an_injected_sql_store_joins_the_caller_transaction() {
     let log = directory.path().join("durable.log");
     use_log(log.clone());
     let db = directory.path().join("tasks.sqlite");
-    let config = kxed::task::storage::SqlTaskStoreConfig {
-        url: sqlite_url(&db).into(),
-        ..Default::default()
-    };
+    let config = kxed::task::storage::SqlTaskStoreConfig::default().with_url(sqlite_url(&db));
     let store = kxed::task::storage::SqlTaskStore::connect(&config)
         .await
         .expect("connect store");

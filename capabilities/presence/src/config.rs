@@ -5,6 +5,7 @@ use serde::Deserialize;
 /// `presence` 配置段。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct PresenceConfig {
     /// 单登录的集群级开关：每个进程在 `start` 时按它打开，同一份配置保证全部进程一致。
     pub single_connection: bool,

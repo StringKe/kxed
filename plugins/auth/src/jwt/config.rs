@@ -13,6 +13,7 @@ const MAX_VALUE_BYTES: usize = 512;
 const MAX_KID_BYTES: usize = 128;
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct JwtConfig {
     pub enabled: bool,
     /// JWT 身份所属的 guard，省略时为 `auth.default_guard`。
@@ -43,6 +44,7 @@ pub struct JwtConfig {
 }
 
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct IdentityClaimConfig {
     pub name: String,
     pub claim: String,

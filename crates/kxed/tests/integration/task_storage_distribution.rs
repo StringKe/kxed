@@ -103,10 +103,7 @@ async fn start_remote_executor(
 }
 
 async fn task_store() -> Arc<SqlTaskStore> {
-    let config = SqlTaskStoreConfig {
-        url: "sqlite::memory:".to_owned().into(),
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default().with_url("sqlite::memory:");
     Arc::new(SqlTaskStore::connect(&config).await.unwrap())
 }
 

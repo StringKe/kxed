@@ -28,12 +28,10 @@ fn untimed_single_slot() -> TaskSettings {
 async fn concurrent_graphs_make_progress_with_one_database_connection() {
     use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig};
     let fixture = DatabaseFixture::new().await;
-    let config = SqlTaskStoreConfig {
-        url: fixture.url.clone().into(),
-        namespace: fixture.namespace.clone(),
-        max_connections: 1,
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default()
+        .with_url(fixture.url.clone())
+        .with_namespace(fixture.namespace.clone())
+        .with_max_connections(1);
     let store = SqlTaskStore::connect(&config).await.unwrap();
     let mut settings = super::service_support::settings();
     settings.concurrency = 4;

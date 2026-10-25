@@ -14,6 +14,7 @@ const MAX_OBJECT_BYTES: usize = 512;
 const MAX_ACTION_BYTES: usize = 32;
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct AuthorizationConfig {
     #[serde(default)]
     pub policies: Vec<PolicyRule>,

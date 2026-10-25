@@ -12,11 +12,11 @@ pub struct Fixture {
 impl Fixture {
     pub async fn new(url: &str) -> Result<Self, String> {
         let namespace = format!("kxed-bench-{}", uuid::Uuid::new_v4());
-        let store = RedisTaskStore::connect(RedisTaskStoreConfig {
-            url: url.to_owned().into(),
-            namespace: namespace.clone(),
-            ..Default::default()
-        })
+        let store = RedisTaskStore::connect(
+            RedisTaskStoreConfig::default()
+                .with_url(url)
+                .with_namespace(namespace.clone()),
+        )
         .await
         .map_err(|error| error.to_string())?;
         store.close().await.map_err(|error| error.to_string())?;

@@ -50,10 +50,7 @@ async fn only_the_format_scan_uses_the_format_index_and_tables_missing_added_ind
         "sqlite://{}?mode=rwc",
         directory.path().join("tasks.sqlite").display()
     );
-    let config = SqlTaskStoreConfig {
-        url: url.clone().into(),
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default().with_url(url.clone());
     SqlTaskStore::connect(&config)
         .await
         .unwrap()
@@ -111,10 +108,7 @@ async fn task_tables_index_only_leased_records_and_a_table_missing_that_index_ga
         "sqlite://{}?mode=rwc",
         directory.path().join("tasks.sqlite").display()
     );
-    let config = SqlTaskStoreConfig {
-        url: url.clone().into(),
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default().with_url(url.clone());
     SqlTaskStore::connect(&config)
         .await
         .unwrap()
@@ -159,10 +153,7 @@ async fn a_table_with_full_lease_and_expiry_indexes_is_served_without_index_ddl(
         "sqlite://{}?mode=rwc",
         directory.path().join("tasks.sqlite").display()
     );
-    let config = SqlTaskStoreConfig {
-        url: url.clone().into(),
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default().with_url(url.clone());
     SqlTaskStore::connect(&config)
         .await
         .unwrap()

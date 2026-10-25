@@ -11,10 +11,7 @@ const NAMESPACE: &str = "partition";
 
 async fn instance(database: DatabaseConnection) -> AuthSessions {
     let store = SqlAuthStore::new(database, NAMESPACE).await.unwrap();
-    let config = StatefulAuthConfig {
-        operation_timeout: OPERATION_TIMEOUT,
-        ..StatefulAuthConfig::default()
-    };
+    let config = StatefulAuthConfig::default().with_operation_timeout(OPERATION_TIMEOUT);
     let guard = GuardName::new("user").unwrap();
     AuthSessions::new(guard, store, Accepting, config, ACTOR_IDS).unwrap()
 }

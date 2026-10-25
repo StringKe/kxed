@@ -40,11 +40,9 @@ async fn format_index_valid(database: &sea_orm::DatabaseConnection) -> bool {
 }
 
 async fn cut_off_build_completes(url: String, disconnect_window: Duration) {
-    let config = SqlTaskStoreConfig {
-        url: url.clone().into(),
-        namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default()
+        .with_url(url.clone())
+        .with_namespace(format!("t{}", uuid::Uuid::new_v4().simple()));
     SqlTaskStore::connect(&config)
         .await
         .unwrap()
@@ -61,10 +59,7 @@ async fn cut_off_build_completes(url: String, disconnect_window: Duration) {
         .execute_unprepared("LOCK TABLE kxed_task_records IN ROW EXCLUSIVE MODE")
         .await
         .unwrap();
-    let truncated = SqlTaskStoreConfig {
-        startup_timeout: Duration::from_secs(1),
-        ..config.clone()
-    };
+    let truncated = config.clone().with_startup_timeout(Duration::from_secs(1));
     assert!(SqlTaskStore::connect(&truncated).await.is_err());
     tokio::time::sleep(disconnect_window).await;
     assert!(!format_index_valid(&database).await);
@@ -124,11 +119,9 @@ async fn a_cut_off_postgres_index_build_completes_even_when_connections_check_fo
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL)"]
 async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone() {
     let url = postgres_url("manual").await;
-    let config = SqlTaskStoreConfig {
-        url: url.clone().into(),
-        namespace: format!("t{}", uuid::Uuid::new_v4().simple()),
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default()
+        .with_url(url.clone())
+        .with_namespace(format!("t{}", uuid::Uuid::new_v4().simple()));
     SqlTaskStore::connect(&config)
         .await
         .unwrap()
@@ -168,10 +161,7 @@ async fn a_startup_during_a_manual_postgres_index_build_leaves_that_build_alone(
     let manual_index = scalar(&database, &oid).await;
     assert!(!format_index_valid(&database).await);
 
-    let truncated = SqlTaskStoreConfig {
-        startup_timeout: Duration::from_secs(1),
-        ..config.clone()
-    };
+    let truncated = config.clone().with_startup_timeout(Duration::from_secs(1));
     assert!(matches!(
         SqlTaskStore::connect(&truncated).await,
         Err(TaskStoreError::Unavailable)

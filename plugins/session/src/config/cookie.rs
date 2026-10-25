@@ -13,6 +13,7 @@ const MAX_COOKIE_KEY_BASE64_BYTES: usize = 4_096;
 const MAX_PREVIOUS_KEYS: usize = 8;
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct SessionCookieConfig {
     pub name: String,
     pub domain: Option<String>,

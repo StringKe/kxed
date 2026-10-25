@@ -3,6 +3,7 @@ use kxed_core::ConfigError;
 use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct SecurityHeadersConfig {
     pub hsts: String,
     pub content_security_policy: String,

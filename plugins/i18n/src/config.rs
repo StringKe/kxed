@@ -7,6 +7,7 @@ use std::path::PathBuf;
 /// `i18n.*`：请求语言的唯一一份协商设置，owner 是 `I18nPlugin` 与 `LivecellPlugin`，`dir` 只归 `I18nPlugin`。
 /// 本 crate 不能引用 `LivecellPlugin`，它那一份 owner 由 `kxed-plugin-livecell` 为同一类型再登记一次。
 #[derive(Clone, Debug, Deserialize)]
+#[non_exhaustive]
 pub struct I18nConfig {
     /// `<dir>/<locale>/*.ftl`；相对路径按进程工作目录解析。
     pub dir: PathBuf,

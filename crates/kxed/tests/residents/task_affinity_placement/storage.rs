@@ -4,10 +4,7 @@ use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed_task::{RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter};
 
 pub(crate) async fn new() -> Arc<SqlTaskStore> {
-    let config = SqlTaskStoreConfig {
-        url: "sqlite::memory:".to_owned().into(),
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default().with_url("sqlite::memory:");
     Arc::new(SqlTaskStore::connect(&config).await.unwrap())
 }
 

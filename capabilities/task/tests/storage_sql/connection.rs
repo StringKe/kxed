@@ -12,12 +12,9 @@ async fn sqlite_writer_can_admit_while_another_connection_keeps_a_read_snapshot(
         "sqlite://{}?mode=rwc",
         directory.path().join("tasks.sqlite").display()
     );
-    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
-        url: url.clone().into(),
-        ..Default::default()
-    })
-    .await
-    .unwrap();
+    let store = SqlTaskStore::connect(&SqlTaskStoreConfig::default().with_url(url.clone()))
+        .await
+        .unwrap();
     let reader = sea_orm::Database::connect(url).await.unwrap();
     let transaction = reader.begin().await.unwrap();
     transaction
@@ -49,12 +46,10 @@ async fn concurrent_startup_initializes_one_schema_and_reconnects_to_accepted_wo
             directory.path().join("tasks.sqlite").display()
         )
     });
-    let config = SqlTaskStoreConfig {
-        url: url.into(),
-        namespace: uuid::Uuid::new_v4().to_string(),
-        max_connections: 1,
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default()
+        .with_url(url)
+        .with_namespace(uuid::Uuid::new_v4().to_string())
+        .with_max_connections(1);
     let mut attempts = tokio::task::JoinSet::new();
     for _ in 0..6 {
         let config = config.clone();
@@ -97,12 +92,12 @@ async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_tra
     );
     let _slot = super::support::DATABASE_SLOTS.acquire().await.unwrap();
     let namespace = uuid::Uuid::new_v4().to_string();
-    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
-        url: url.clone().into(),
-        namespace: namespace.clone(),
-        max_connections: 1,
-        ..Default::default()
-    })
+    let store = SqlTaskStore::connect(
+        &SqlTaskStoreConfig::default()
+            .with_url(url.clone())
+            .with_namespace(namespace.clone())
+            .with_max_connections(1),
+    )
     .await
     .unwrap();
     let task = admission();
@@ -140,31 +135,16 @@ async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_tra
     holder.close().await.unwrap();
 }
 
+const ABOVE_CONNECT_TIMEOUT_LIMIT: Duration = Duration::from_secs(301);
+
 #[tokio::test]
 async fn invalid_connection_configuration_and_connection_errors_are_redacted() {
     for config in [
-        SqlTaskStoreConfig {
-            url: "unsupported://sentinel-password@localhost/tasks"
-                .to_owned()
-                .into(),
-            ..Default::default()
-        },
-        SqlTaskStoreConfig {
-            namespace: "sentinel-password/invalid".to_owned(),
-            ..Default::default()
-        },
-        SqlTaskStoreConfig {
-            max_connections: 0,
-            ..Default::default()
-        },
-        SqlTaskStoreConfig {
-            startup_timeout: Duration::ZERO,
-            ..Default::default()
-        },
-        SqlTaskStoreConfig {
-            connect_timeout: Duration::from_secs(301),
-            ..Default::default()
-        },
+        SqlTaskStoreConfig::default().with_url("unsupported://sentinel-password@localhost/tasks"),
+        SqlTaskStoreConfig::default().with_namespace("sentinel-password/invalid"),
+        SqlTaskStoreConfig::default().with_max_connections(0),
+        SqlTaskStoreConfig::default().with_startup_timeout(Duration::ZERO),
+        SqlTaskStoreConfig::default().with_connect_timeout(ABOVE_CONNECT_TIMEOUT_LIMIT),
     ] {
         let error = SqlTaskStore::connect(&config)
             .await
@@ -173,14 +153,10 @@ async fn invalid_connection_configuration_and_connection_errors_are_redacted() {
         assert!(!error.to_string().contains("sentinel-password"));
     }
     let directory = tempfile::tempdir().unwrap();
-    let config = SqlTaskStoreConfig {
-        url: format!(
-            "sqlite://{}/missing/sentinel-password.sqlite?mode=rw",
-            directory.path().display()
-        )
-        .into(),
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default().with_url(format!(
+        "sqlite://{}/missing/sentinel-password.sqlite?mode=rw",
+        directory.path().display()
+    ));
     let error = SqlTaskStore::connect(&config)
         .await
         .err()

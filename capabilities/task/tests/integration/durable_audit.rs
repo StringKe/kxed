@@ -196,11 +196,9 @@ async fn plugin_with_audit(url: &str, actor_id_type: &str) -> PluginManager {
         .unwrap()
         .load()
         .unwrap();
-    let storage = SqlTaskStoreConfig {
-        url: url.to_owned().into(),
-        namespace: PLUGIN_NAMESPACE.to_owned(),
-        ..Default::default()
-    };
+    let storage = SqlTaskStoreConfig::default()
+        .with_url(url)
+        .with_namespace(PLUGIN_NAMESPACE);
     let mut manager = PluginManager::new();
     manager.provide_framework_state(config).unwrap();
     manager

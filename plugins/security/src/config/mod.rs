@@ -42,6 +42,7 @@ pub struct HttpsRedirectConfig {
 
 /// 非安全方法的跨站拒绝：先看 `Sec-Fetch-Site`，再看 `Origin` 与 `Host`，两者都缺时只放行不带 `Cookie` 的请求。
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct CsrfConfig {
     pub enabled: bool,
 }

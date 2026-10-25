@@ -1,6 +1,6 @@
 use super::support::{admission, claim, Fixture};
 use kxed_core::ExposeSecret;
-use kxed_task::storage::{RedisTaskStore, RedisTaskStoreConfig, TaskStore, TaskStoreError};
+use kxed_task::storage::{RedisTaskStore, TaskStore, TaskStoreError};
 use kxed_task::TaskStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -63,12 +63,12 @@ async fn proxied(fixture: &Fixture) -> (Proxy, RedisTaskStore) {
     let rest = rest.rsplit_once('@').map_or(rest, |(_, rest)| rest);
     let authority = rest.split('/').next().unwrap().to_owned();
     let proxy = Proxy::start(authority.clone()).await;
-    let config = RedisTaskStoreConfig {
-        url: url.replacen(&authority, &proxy.address, 1).into(),
-        max_connections: 1,
-        connect_timeout: COMMAND_TIMEOUT,
-        ..fixture.config.clone()
-    };
+    let config = fixture
+        .config
+        .clone()
+        .with_url(url.replacen(&authority, &proxy.address, 1))
+        .with_max_connections(1)
+        .with_connect_timeout(COMMAND_TIMEOUT);
     let store = RedisTaskStore::connect(config).await.unwrap();
     store.inspect(admission().id).await.unwrap();
     (proxy, store)

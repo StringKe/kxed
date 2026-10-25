@@ -36,11 +36,11 @@ pub async fn durable() -> Durable {
     let url =
         std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap_or_else(|_| sqlite_url(&directory));
     let namespace = uuid::Uuid::new_v4().to_string();
-    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
-        url: url.clone().into(),
-        namespace: namespace.clone(),
-        ..Default::default()
-    })
+    let store = SqlTaskStore::connect(
+        &SqlTaskStoreConfig::default()
+            .with_url(url.clone())
+            .with_namespace(namespace.clone()),
+    )
     .await
     .unwrap();
     let service =

@@ -14,6 +14,7 @@ const MAX_PATH_PREFIX_BYTES: usize = 256;
 const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct RateLimitConfig {
     pub backend: RateLimitBackendKind,
     pub requests_per_second: u32,
@@ -36,6 +37,7 @@ pub enum RateLimitBackendKind {
 /// 按路径前缀叠加在全局限额之上的一档；请求只命中最长匹配的一档。
 /// 速率在 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 中恰好写一个。
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct RouteRateLimitConfig {
     pub path_prefix: String,
     #[serde(default)]
@@ -48,6 +50,7 @@ pub struct RouteRateLimitConfig {
 }
 
 #[derive(Clone, Deserialize)]
+#[non_exhaustive]
 pub struct TrustedProxyConfig {
     pub policy: TrustedProxyPolicy,
     pub rate_key_buckets: u32,

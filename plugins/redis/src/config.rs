@@ -22,6 +22,7 @@ const KEEPALIVE_IDLE: Duration = Duration::from_secs(15);
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(5);
 
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct RedisConfig {
     pub url: SecretString,
     pub pool_size: usize,
@@ -51,6 +52,7 @@ pub struct RedisConfig {
 // replicas feature 只解锁 Pool::replicas() 的读入口，读偏好本身必须由配置决定，否则运维无法关掉 lazy 连接或 primary fallback
 #[cfg(feature = "replicas")]
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct RedisReplicaConfig {
     pub lazy_connections: bool,
     pub primary_fallback: bool,

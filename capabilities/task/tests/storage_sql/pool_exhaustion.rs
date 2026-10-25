@@ -64,11 +64,11 @@ async fn admission_and_cancel_expiring_while_waiting_for_a_pool_connection_are_o
 async fn lease_renewals_meet_control_timeout_under_an_admission_flood() {
     let url = server_url();
     let fixture = DatabaseFixture::new().await;
-    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
-        url: url.clone().into(),
-        namespace: fixture.namespace.clone(),
-        ..Default::default()
-    })
+    let store = SqlTaskStore::connect(
+        &SqlTaskStoreConfig::default()
+            .with_url(url.clone())
+            .with_namespace(fixture.namespace.clone()),
+    )
     .await
     .unwrap();
     store.admit(admission()).await.unwrap();
@@ -139,12 +139,12 @@ async fn status_under_progress_polling(max_connections: u32, roots: usize) {
     let _slot = DATABASE_SLOTS.acquire().await.unwrap();
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("tasks.sqlite");
-    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
-        url: format!("sqlite://{}?mode=rwc", path.display()).into(),
-        namespace: uuid::Uuid::new_v4().to_string(),
-        max_connections,
-        ..Default::default()
-    })
+    let store = SqlTaskStore::connect(
+        &SqlTaskStoreConfig::default()
+            .with_url(format!("sqlite://{}?mode=rwc", path.display()))
+            .with_namespace(uuid::Uuid::new_v4().to_string())
+            .with_max_connections(max_connections),
+    )
     .await
     .unwrap();
     let deadline = Duration::from_secs(1);

@@ -38,11 +38,9 @@ async fn try_boot(
     if acknowledged {
         topology.allow_process_local(ProcessLocalSurface::TaskStorage);
     }
-    let config = SqlTaskStoreConfig {
-        url: url.to_owned().into(),
-        namespace: uuid::Uuid::new_v4().to_string(),
-        ..Default::default()
-    };
+    let config = SqlTaskStoreConfig::default()
+        .with_url(url)
+        .with_namespace(uuid::Uuid::new_v4().to_string());
     let mut manager = PluginManager::new();
     manager
         .provide_framework_state(ConfigLoader::testing().load().unwrap())
@@ -77,10 +75,7 @@ fn the_reported_surface_follows_the_storage_url() {
             .collect::<Vec<_>>()
     };
     let sql = |url: &str| {
-        TaskPlugin::new(settings()).with_sql_storage(SqlTaskStoreConfig {
-            url: url.to_owned().into(),
-            ..Default::default()
-        })
+        TaskPlugin::new(settings()).with_sql_storage(SqlTaskStoreConfig::default().with_url(url))
     };
     for url in ["sqlite::memory:", "sqlite://tasks.sqlite?mode=rwc"] {
         assert_eq!(

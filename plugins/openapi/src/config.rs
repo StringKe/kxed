@@ -3,6 +3,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 #[derive(Clone, Debug, Deserialize)]
+#[non_exhaustive]
 pub struct OpenApiConfig {
     /// 文档 JSON 的路径。
     pub path: String,
