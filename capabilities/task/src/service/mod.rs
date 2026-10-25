@@ -1,15 +1,10 @@
 use crate::durable::DurableRuntime;
-use crate::entry::Entry;
-use crate::handle::TaskControl;
 use crate::registry::Registry;
 use crate::runtime::{run_scheduler, RuntimeShared};
 use crate::{
-    CronPlacement, LocalCronPlacement, LocalTaskControlAdapter, MapReduceTask, MapTask, NormalTask,
-    TaskControlAdapter, TaskHandle, TaskId, TaskLookupError, TaskRegisterError, TaskRegistryError,
-    TaskSettings, TaskSettingsError, TaskSpec, TaskSubmitError,
+    CronPlacement, LocalCronPlacement, LocalTaskControlAdapter, TaskControlAdapter, TaskId,
+    TaskSettings, TaskSubmitError,
 };
-use std::any::TypeId;
-use std::marker::PhantomData;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::task::JoinHandle;
 
@@ -20,11 +15,14 @@ mod chain;
 mod control;
 mod cron;
 mod dead;
+mod error;
+mod handle;
 mod inspect;
 mod lifecycle;
 #[cfg(feature = "storage-sql")]
 mod outbox;
 mod persistence;
+mod register;
 mod remote;
 mod submit_all;
 #[cfg(test)]
@@ -35,13 +33,13 @@ pub use control::maintenance::{Maintenance, MaintenanceError, MaintenanceSnapsho
 pub use control::pending::PendingCancelReport;
 pub(crate) use control::pending::MAX_PENDING_CANCEL;
 pub use control::queues::{QueueControlError, QueueState};
-use control::LocalControl;
 #[cfg(feature = "fuzz")]
 pub(crate) use control::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};
 pub use dead::{
     DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
     DeadLetterReplay, ParseDeadLetterCursorError,
 };
+pub use error::TaskServiceError;
 pub use inspect::TaskInfo;
 #[cfg(test)]
 pub(crate) use lifecycle::SupervisorProbe;
@@ -241,110 +239,8 @@ impl TaskService {
         self.inner.runtime.metrics.record_reject(&error);
         error
     }
-
-    fn check_storage<T: TaskSpec>(&self) -> Result<(), TaskRegisterError> {
-        match T::storage_refusal() {
-            Some(refused) if !self.inner.durable_storage => Err(refused),
-            _ => Ok(()),
-        }
-    }
-
-    pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegisterError> {
-        self.check_storage::<T>()?;
-        self.inner.registry.register_normal::<T>()?;
-        let queue = self.inner.settings.routed_queue(T::NAME, T::QUEUE);
-        if queue != crate::DEFAULT_TASK_QUEUE {
-            let concurrency = self.inner.settings.queue_concurrency(queue);
-            self.inner.runtime.queue_slots.declare(queue, concurrency);
-        }
-        Ok(())
-    }
-
-    pub fn register_map<T: MapTask>(&self) -> Result<(), TaskRegisterError> {
-        self.check_storage::<T>()?;
-        self.inner.registry.register_map::<T>()
-    }
-
-    pub fn register_map_reduce<T: MapReduceTask>(&self) -> Result<(), TaskRegisterError> {
-        self.check_storage::<T>()?;
-        self.inner.registry.register_map_reduce::<T>()
-    }
-
-    /// 不经 `AppCtx` 直接持有 service 的独立 assembly 用它提交，builder 与 `ctx.submit` 相同。
-    pub fn submit<T: TaskSpec>(&self, task: T) -> crate::Submit<'static, T> {
-        crate::Submit::new(Some(Arc::new(self.clone())), task)
-    }
-
-    /// 本进程不是 coordinator 时向其余成员问一轮，业务因此在任何进程上都用同
-    /// 一个 `lookup_task` 拿到可用的 `TaskHandle`，而不是只能在接纳进程上读结果。
-    pub async fn lookup_task<T: TaskSpec>(
-        &self,
-        id: impl crate::IntoTaskId,
-    ) -> Result<TaskHandle<T>, TaskLookupError> {
-        let id = id.into_task_id().map_err(TaskLookupError::InvalidId)?;
-        if let Some(durable) = self.inner.durable.get() {
-            return self.lookup_stored::<T>(durable, id).await;
-        }
-        let Some(entry) = self.inner.runtime.get(id) else {
-            return self.lookup_remote::<T>(id).await;
-        };
-        if entry.kind != T::KEY || entry.type_id != TypeId::of::<T>() {
-            return Err(TaskLookupError::TypeMismatch {
-                expected_kind: T::KEY,
-                actual_kind: entry.kind,
-            });
-        }
-        if entry.name != T::NAME || entry.version != T::VERSION {
-            return Err(TaskLookupError::SchemaMismatch {
-                expected_name: T::NAME,
-                actual_name: entry.name.to_owned(),
-            });
-        }
-        Ok(self.make_handle(entry))
-    }
-
-    fn make_handle<T: TaskSpec>(&self, entry: Arc<Entry>) -> TaskHandle<T> {
-        let id = entry.id;
-        let control: Arc<dyn TaskControl<T>> = Arc::new(LocalControl::<T> {
-            owner: self.inner.clone(),
-            entry,
-            marker: PhantomData,
-        });
-        TaskHandle::new(id, control)
-    }
 }
 
 pub(crate) fn next_id() -> TaskId {
     TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes())
-}
-
-#[non_exhaustive]
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum TaskServiceError {
-    #[error("{0}")]
-    Settings(#[source] TaskSettingsError),
-    #[error("{0}")]
-    Registry(#[source] TaskRegistryError),
-    #[error("TaskService requires a Tokio runtime")]
-    RuntimeUnavailable,
-    #[error("{0}")]
-    Storage(#[source] crate::storage::TaskStoreError),
-    /// 配置了却没有任何 `#[task(queue = ..)]` 用到的队列，多半是拼错了名字。
-    #[error("tasks.queues configures queue `{0}`, but no #[task(queue = \"{0}\")] declares it; fix the name or remove the entry")]
-    UndeclaredQueue(String),
-    /// `tasks.routes` 的声明名不是本 binary 的 Normal `#[task]`，或目标队列没有任何声明用到。
-    #[error("tasks.routes routes `{task}` to queue `{queue}`, but `{task}` must name a Normal #[task] in this binary and `{queue}` must be `default` or a queue some #[task(queue = \"..\")] declares; fix the entry or remove it")]
-    UndeclaredRoute { task: String, queue: String },
-}
-
-impl From<TaskSettingsError> for TaskServiceError {
-    fn from(error: TaskSettingsError) -> Self {
-        Self::Settings(error)
-    }
-}
-
-impl From<TaskRegistryError> for TaskServiceError {
-    fn from(error: TaskRegistryError) -> Self {
-        Self::Registry(error)
-    }
 }
