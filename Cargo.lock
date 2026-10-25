@@ -4046,6 +4046,7 @@ dependencies = [
  "garde",
  "http-body-util",
  "kxed-core",
+ "kxed-plugin-security",
  "minijinja",
  "minijinja-autoreload",
  "serde",
