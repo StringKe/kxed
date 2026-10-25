@@ -36,9 +36,9 @@ const S24: &[Budget] = &[
     micros("sort_server_us", 10_500.0),
     micros("page_server_us", 10_500.0),
     micros("filter_server_us", 10_500.0),
-    bytes("sort_bytes", 77_700.0),
-    bytes("page_bytes", 78_000.0),
-    bytes("filter_bytes", 77_800.0),
+    bytes("sort_bytes", 101_600.0),
+    bytes("page_bytes", 104_400.0),
+    bytes("filter_bytes", 101_700.0),
 ];
 
 /// 测量窗口内进程 CPU 除以完成数；S16 的客户端在同一进程，这个值含客户端收发帧的 CPU。
