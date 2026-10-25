@@ -1,4 +1,4 @@
-//! 真实 `SecurityPlugin` 在 `Security` stage 拒绝的 429 与 CSRF 403，经外层 `ErrorPages` 换成模板页，`Retry-After` 保留。
+//! 真实 `SecurityPlugin` 在 `Security` stage 拒绝的 429、CSRF 403 与请求体超限 413，经外层 `ErrorPages` 换成模板页，`Retry-After` 保留。
 
 use crate::support::Fixture;
 use axum::body::Body;
@@ -26,7 +26,10 @@ async fn boot(overrides: &[(&str, serde_json::Value)]) -> (Fixture, RunningPlugi
     for (path, value) in overrides {
         harness = harness.config_override(path, value.clone());
     }
-    let routes = Router::new().route("/", get(|| async { "read" }).post(|| async { "written" }));
+    let routes = Router::new().route(
+        "/",
+        get(|| async { "read" }).post(|body: String| async move { body }),
+    );
     let running = harness
         .plugin(SecurityPlugin::new())
         .plugin(TemplatesPlugin::new().with_error_pages("errors"))
@@ -91,4 +94,22 @@ async fn a_security_csrf_rejection_renders_the_page() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(headers[CONTENT_TYPE], "text/html; charset=utf-8");
     assert!(page.starts_with("<h1>403 page</h1>"), "{page}");
+}
+
+/// `security.max_body_bytes` 的 413 出自 Security stage 之内，与 host 准入层的 413 不同，同样换页。
+#[tokio::test]
+async fn a_security_body_limit_rejection_renders_the_page() {
+    let (_fixture, mut running) = boot(&[("security.max_body_bytes", json!(8))]).await;
+
+    let request = browser(Method::POST)
+        .body(Body::from("a body longer than eight bytes"))
+        .unwrap();
+    let rejected = send(&running, request).await;
+    let (status, headers) = (rejected.status(), rejected.headers().clone());
+    let page = body(rejected).await;
+    running.shutdown().await.unwrap();
+
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(headers[CONTENT_TYPE], "text/html; charset=utf-8");
+    assert!(page.starts_with("<h1>413 page</h1>"), "{page}");
 }
