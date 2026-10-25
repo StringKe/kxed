@@ -41,7 +41,7 @@ cargo xtask help
 | `mixed-cluster` | 全能力混合负载下逐一 SIGSTOP 与 SIGKILL 每个进程，检查 Task、Event、跨进程 push、TCP、UDP 与房间的恢复 |
 | `fly-cluster` | Fly 多租户后台：登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等 |
 | `db-outage [pg\|mysql\|tidb\|redis\|valkey]...` | 数据源 stop、pause 与黑洞下的有界失败、readiness 翻转与无重启恢复；不传参数时跑全部格子 |
-| `disk-full [sqlite\|pg\|mysql\|redis\|valkey]...` | 单进程 full-backend 的 Task 存储所在卷写满时的有界失败与恢复；`sqlite` 在 Linux 挂 16 MiB tmpfs（非 root 时用 `sudo -n`），macOS 建 16 MiB RAM disk，其余后端起数据目录挂限容量 tmpfs 的专用容器；不传参数时跑全部后端 |
+| `disk-full [sqlite\|pg\|mysql\|mysql-binlog\|tidb\|redis\|valkey]...` | 单进程 full-backend 的 Task 存储所在卷写满时的有界失败与恢复；`sqlite` 在 Linux 挂 16 MiB tmpfs（非 root 时用 `sudo -n`），macOS 建 16 MiB RAM disk，其余后端起数据目录挂限容量 tmpfs 的专用容器；`mysql-binlog` 与 `tidb`（PD、TiKV、TiDB 三个容器）的写入等空间，由 admission 期限截断，判据见 [RELIABILITY 的 C5b](../../docs/RELIABILITY.md#c5b-磁盘写满)；不传参数时跑全部后端 |
 | `slow-disk` | N=1 与 N=3 下 SQLite Task 所在 loop ext4 卷周期 fsfreeze 时的有界失败与恢复；只在 Linux root 下运行，其余环境跳过 |
 | `ec2-env-contract` | 校验 `deploy/ec2` 的环境变量契约 |
 | `kustomize-contract <overlay>` | 校验 `deploy/k8s` 指定 overlay 渲染结果 |
