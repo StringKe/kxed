@@ -51,5 +51,3 @@
 | --- | --- | --- |
 | `cargo xtask services rounds` | SKIP | 本记录只运行 db-outage 与两项 Linux 用例，改动只在 `tools/xtask/`、fixture 与文档 |
 | gate 与 release | SKIP | 只跑了 `cargo test --locked -p xtask`、`code-shape`、`manifest-check` 与 `docs-check` |
-</content>
-</invoke>

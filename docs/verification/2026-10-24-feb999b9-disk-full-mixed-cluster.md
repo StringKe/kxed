@@ -9,7 +9,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 代码 | main 上的 `feb999b996`（disk-full）与它的父提交 `c71bb833c7`（mixed-cluster）。运行在拣选前的分支提交 `254898757a` 上（rebase 到本地 main `92636e0c` 之后，工作区干净），它的 `tools/xtask/src/disk_full`、`db_outage/docker` 与 `mixed_cluster` 与 `feb999b996` 相同，只差合入时并进 `c71bb833c7` 的一处 clippy `manual_inspect` 改写（持锁等待改用 `inspect`），改写之后场景未重跑；`mixed-cluster` 另在 rebase 之前、基点为 `99c55eb2` 的分支提交上连续运行两次，那时的 `tools/xtask/` 与 `254898757a` 相同 |
+| 代码 | main 上的 `feb999b996`（disk-full）与它的父提交 `c71bb833c7`（mixed-cluster）。「结果」一节运行在拣选前的分支提交 `254898757a` 上（rebase 到本地 main `92636e0c` 之后，工作区干净），它的 `tools/xtask/src/disk_full`、`db_outage/docker` 与 `mixed_cluster` 与 `feb999b996` 相同，只差合入时并进 `c71bb833c7` 的一处 clippy `manual_inspect` 改写（持锁等待改用 `inspect`），改写之后的代码见「复跑」一节；`mixed-cluster` 另在 rebase 之前、基点为 `99c55eb2` 的分支提交上连续运行两次，那时的 `tools/xtask/` 与 `254898757a` 相同 |
 | 主机 | macOS 27.0.1，Apple M5 Max，18 逻辑核，128 GiB；其他会话同时编译并运行真实库轮次与 db-outage |
 | 容器 | OrbStack 2.2.4，Docker 29.8.2；`postgres:18.6-alpine`、`mysql:8.4.11`、`pingcap/pd:v8.5.8`、`pingcap/tikv:v8.5.8`、`pingcap/tidb:v8.5.8`、`redis:8.10.1-alpine`、`valkey/valkey:8.1.10-alpine` 经 `KXED_SERVICES_REGISTRY` 镜像源 |
 | 工具 | `sqlite3` 3.54.1（Homebrew） |
@@ -39,5 +39,12 @@
 | --- | --- | --- |
 | `cargo xtask services rounds` | SKIP | 改动只在 `tools/xtask/` 的 `disk_full`、`db_outage/docker` 与 `mixed_cluster` 和文档 |
 | gate 与 release | SKIP | 只跑了 `cargo test --locked -p xtask`、`code-shape` 与 `docs-check` |
-</content>
-</invoke>
+
+## 复跑
+
+2026-10-25 在 main 的 `9cedcefb3b` 上复跑，工作区干净，`tools/xtask/src/disk_full`、`db_outage/docker` 与 `mixed_cluster` 与 `feb999b996` 相同；开跑前 1 分钟负载低于 9。
+
+| 命令 | 结果 | 说明 |
+| --- | --- | --- |
+| `cargo xtask mixed-cluster` | PASS，317s | N=1 写锁检查 `resent=2 rejected_empty=12`，N=3 为 `resent=3 rejected_empty=56`；两段写锁检查 Cron 6s 内各 6 次，之后的 SIGSTOP 与 SIGKILL 各段 PASS |
+| `cargo xtask disk-full` | PASS，215s | 7 个后端依次 PASS：pg 吸收 12 次、mysql 吸收 30 次后 3 次 503；sqlite、redis、valkey 3 次带 TaskId 的 504 全部 replaced；`mysql-binlog` 每次拒绝 5003ms，44953ms 恢复，`landed=3`；`tidb` 吸收 501 次后每次 5002ms，45098ms 恢复，`landed=3` |
