@@ -55,8 +55,9 @@
   min-width: 0;
 }
 
-/* 表单页单列阅读：限宽让标签、输入与提交区落在同一条视线上，长表单靠分组而不是加列。 */
-.kxed-fly .kxed-resource-page-body > .kxed-resource-form {
+/* 表单页单列阅读：限宽让标签、输入与提交区落在同一条视线上，长表单靠分组而不是加列；紧贴表单上方的提示与表单同宽。 */
+.kxed-fly .kxed-resource-page-body > :is(.kxed-resource-form, .kxed-alert:has(+ .kxed-resource-form)) {
+  box-sizing: border-box;
   inline-size: 100%;
   max-inline-size: var(--kxed-fly-form-width);
 }
