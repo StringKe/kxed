@@ -29,9 +29,9 @@ pub trait SettingsGroup: Serialize + DeserializeOwned + Default + Send + Sync + 
 pub struct SettingsField {
     name: &'static str,
     label: &'static str,
-    pub(crate) label_key: Option<&'static str>,
+    label_key: Option<&'static str>,
     help: Option<&'static str>,
-    pub(crate) help_key: Option<&'static str>,
+    help_key: Option<&'static str>,
     kind: SettingsFieldKind,
     optional: bool,
 }
@@ -99,11 +99,40 @@ impl SettingsField {
         self.help
     }
 
+    /// `label_key` 设的应用目录 key；没有时设置页显示 `label()`。
+    pub const fn label_catalog_key(&self) -> Option<&'static str> {
+        self.label_key
+    }
+
+    /// `help_key` 设的应用目录 key；没有时设置页显示 `help_text()`。
+    pub const fn help_catalog_key(&self) -> Option<&'static str> {
+        self.help_key
+    }
+
     pub const fn kind(&self) -> SettingsFieldKind {
         self.kind
     }
 
     pub const fn is_optional(&self) -> bool {
         self.optional
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SettingsField, SettingsFieldKind};
+
+    #[test]
+    fn catalog_keys_read_back_what_the_builders_set() {
+        let plain = SettingsField::new("days", "Days", SettingsFieldKind::Integer);
+        assert_eq!(plain.label_catalog_key(), None);
+        assert_eq!(plain.help_catalog_key(), None);
+        let keyed = plain
+            .label_key("settings-days")
+            .help("Payment term")
+            .help_key("settings-days-help");
+        assert_eq!(keyed.label_catalog_key(), Some("settings-days"));
+        assert_eq!(keyed.help_catalog_key(), Some("settings-days-help"));
+        assert_eq!(keyed.help_text(), Some("Payment term"));
     }
 }

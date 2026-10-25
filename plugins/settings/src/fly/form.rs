@@ -10,8 +10,8 @@ pub(super) fn schema(fields: &[SettingsField]) -> Schema {
         let required = !field.is_optional() && field.kind() != SettingsFieldKind::Bool;
         macro_rules! dress {
             ($input:expr) => {{
-                let mut input = $input.label(text(field.label_key, field.label()));
-                if let Some(help) = field.help_key.map(Text::msg) {
+                let mut input = $input.label(text(field.label_catalog_key(), field.label()));
+                if let Some(help) = field.help_catalog_key().map(Text::msg) {
                     input = input.helper_text(help);
                 } else if let Some(help) = field.help_text() {
                     input = input.helper_text(help);
