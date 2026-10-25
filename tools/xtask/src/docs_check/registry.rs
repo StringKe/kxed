@@ -148,8 +148,8 @@ pub const RULES: &[Rule] = &[
         text: "the package tables in plugins/README.md link exactly the packages under plugins",
     },
     Rule {
-        modules: &["non_exhaustive.rs"],
-        text: "the non_exhaustive list in docs/DESIGN.md matches the public #[non_exhaustive] types",
+        modules: &["non_exhaustive.rs", "config_fields.rs"],
+        text: "the non_exhaustive list in docs/DESIGN.md matches the public #[non_exhaustive] types, and public config structs with only public fields carry the attribute",
     },
     Rule {
         modules: &["enum_tables.rs"],

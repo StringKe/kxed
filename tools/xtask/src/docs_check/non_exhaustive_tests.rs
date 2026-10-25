@@ -1,5 +1,6 @@
 use super::non_exhaustive::{check, listed, Marked, EXEMPT};
 
+const PATH: &str = "plugins/demo/src/lib.rs";
 const SOURCE: &str = r#"
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -27,9 +28,9 @@ pub struct TopicMembers {}
 
 fn marked_with_exemptions(source: &str) -> Marked {
     let mut marked = Marked::default();
-    marked.scan(source);
+    marked.scan(PATH, source);
     for name in EXEMPT {
-        marked.scan(&format!("#[non_exhaustive]\npub enum {name} {{}}\n"));
+        marked.scan(PATH, &format!("#[non_exhaustive]\npub enum {name} {{}}\n"));
     }
     marked
 }
@@ -41,7 +42,7 @@ fn design(listed: &str, exempt: &str) -> String {
 #[test]
 fn the_scan_reads_public_items_after_stacked_attributes() {
     let mut marked = Marked::default();
-    marked.scan(SOURCE);
+    marked.scan(PATH, SOURCE);
     assert_eq!(marked.enums.iter().collect::<Vec<_>>(), ["PushError"]);
     assert_eq!(
         marked.structs.iter().collect::<Vec<_>>(),
@@ -92,7 +93,7 @@ fn a_matching_list_passes() {
 #[test]
 fn an_unlisted_enum_and_a_stale_entry_are_reported() {
     let mut marked = marked_with_exemptions(SOURCE);
-    marked.scan("#[non_exhaustive]\npub enum BroadcastError {}\n");
+    marked.scan(PATH, "#[non_exhaustive]\npub enum BroadcastError {}\n");
     let text = design(
         "`PushError`、`ResidentSettingsError`、`RetiredError`",
         "`TaskOutcome` ",
@@ -124,7 +125,7 @@ fn an_exempt_entry_that_carries_the_attribute_is_reported() {
 #[test]
 fn exemptions_must_name_unlisted_marked_enums() {
     let mut marked = Marked::default();
-    marked.scan(SOURCE);
+    marked.scan(PATH, SOURCE);
     let text = design("`PushError`、`ResidentSettingsError`", "");
     let failures = check(&text, &marked);
     assert_eq!(failures.len(), EXEMPT.len(), "{failures:?}");
@@ -139,8 +140,11 @@ fn exemptions_must_name_unlisted_marked_enums() {
 #[test]
 fn a_public_error_enum_without_the_attribute_must_be_listed_as_left_without_it() {
     let mut marked = marked_with_exemptions(SOURCE);
-    marked.scan("#[derive(Debug)]\npub enum OutboundErr {}\npub enum Plain {}\n#[non_exhaustive]\npub enum ConfigError {}\n");
-    marked.scan("/// Fabric 内部\npub enum ConfigError {}\npub(crate) enum LocalError {}\n");
+    marked.scan(PATH, "#[derive(Debug)]\npub enum OutboundErr {}\npub enum Plain {}\n#[non_exhaustive]\npub enum ConfigError {}\n");
+    marked.scan(
+        PATH,
+        "/// Fabric 内部\npub enum ConfigError {}\npub(crate) enum LocalError {}\n",
+    );
     assert_eq!(
         marked.unmarked.iter().collect::<Vec<_>>(),
         ["ConfigError", "OutboundErr"]
@@ -168,7 +172,7 @@ fn a_public_error_enum_without_the_attribute_must_be_listed_as_left_without_it()
 #[test]
 fn error_structs_follow_the_same_rules_as_error_enums() {
     let mut marked = marked_with_exemptions(SOURCE);
-    marked.scan("#[derive(Debug)]\npub struct ParseIdError;\npub struct Plain;\n#[non_exhaustive]\npub struct CallErr {\n    message: String,\n}\n");
+    marked.scan(PATH, "#[derive(Debug)]\npub struct ParseIdError;\npub struct Plain;\n#[non_exhaustive]\npub struct CallErr {\n    message: String,\n}\n");
     assert_eq!(marked.unmarked.iter().collect::<Vec<_>>(), ["ParseIdError"]);
     let failures = check(
         &design("`PushError`、`ResidentSettingsError`", "`TaskOutcome` "),
@@ -193,6 +197,18 @@ fn error_structs_follow_the_same_rules_as_error_enums() {
         &marked,
     );
     assert_eq!(failures, Vec::<String>::new());
+}
+
+#[test]
+fn the_design_check_also_reports_unmarked_configs() {
+    let mut marked = marked_with_exemptions(SOURCE);
+    marked.scan(PATH, "pub struct OpenConfig {\n    pub a: u8,\n}\n");
+    let failures = check(
+        &design("`PushError`、`ResidentSettingsError`", "`TaskOutcome` "),
+        &marked,
+    );
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0].contains("`OpenConfig`"), "{failures:?}");
 }
 
 #[test]

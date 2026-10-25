@@ -25,6 +25,9 @@ mod commits_tests;
 mod config_defaults;
 #[cfg(test)]
 mod config_defaults_tests;
+mod config_fields;
+#[cfg(test)]
+mod config_fields_tests;
 mod config_keys;
 #[cfg(test)]
 mod config_keys_tests;

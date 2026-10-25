@@ -103,7 +103,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 引用的报错原文 | `diagnostics.rs` |
 | repo fixture 清单 | `fixtures.rs` |
 | 官方 plugin 索引 | `plugin_index.rs` |
-| `non_exhaustive` 清单 | `non_exhaustive.rs` |
+| `non_exhaustive` 清单 | `non_exhaustive.rs`、`config_fields.rs` |
 | SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表、SPEC 的根路径表与模块表、CHANGELOG 新增名字的出处、prelude、`kxed::plugins`、facade 与 kxed-core 的根（含内联主题模块）及 plugins、capabilities 各 crate 根导出的类型在术语表里有条目 | `enum_tables.rs`、`prelude.rs`、`spec_modules.rs`、`changelog_names.rs`、`glossary_coverage.rs` |
 | 段落重复、细节归属、段落上限、教程页结构 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs` |
 | 故障矩阵的证据格、验收记录里没有结论的行到已知问题的链接、验收记录索引与矩阵链到的记录、记录的代码身份与提交标题里的哈希可达、首跑失败的写法、已知问题的行锚点 | `fault_matrix.rs`、`verification_unknowns.rs`、`verification_index.rs`、`verification_counts.rs`、`verification_claims.rs`、`known_issues.rs` |

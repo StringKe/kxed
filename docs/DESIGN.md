@@ -68,6 +68,8 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - Task 与 Mesh 的 SPI 错误 `RemoteExecuteError`、`CronHandoffError`、`MeshHandlerError`、`MeshAskError`
 - Fabric 内部 crate 的 `CodecError`、`AskError`、`AckError`、`AskHandlerError`、`FabricConfigError` 与 `LocalPushError`（`kxed-fabric`，应用不直接依赖，facade 只在宏私有路径再导出 `AskHandlerError`）
 
+`crates/`、`capabilities/`、`plugins/` 下字段全部公开的 `pub struct *Config` 同样带 `#[non_exhaustive]`，新增配置键不破坏应用代码。配置段类型只经配置加载构造；交给公开构造器的 `SqlTaskStoreConfig`、`RedisTaskStoreConfig`、`StatefulAuthConfig`、`HttpClientConfig` 与 `S3Config` 用 `Default` 加 `with_<字段>` 构造。刻意不加属性的类型按文件路径连同理由登记在 docs-check 的 `non_exhaustive.rs` 的 `CONFIG_EXEMPT`。
+
 `kxed::prelude` 只导出写 handler、Task、Resident 与监听服务时常用的名字，名单见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)；扩展 trait 以 `as _` 匿名引入，只带方法、不占用户命名空间。名单收窄是有意的：prelude 名字一多就会与应用自己的类型撞名，冷门名字从对应主题模块引入不增加成本。`AppCtxAccess` 也以 `as _` 引入，`Ws`、`TaskCtx`、`ResidentCtx` 等全部上下文因此直接写 `ctx.state`、`ctx.require_state`、`ctx.config`；它是对 `AsRef<AppCtx>` 的 blanket impl 而不是 `Deref<Target = AppCtx>`，因为 `TaskCtx` 与 `ResidentCtx` 里的 `AppCtx` 不带请求，`Deref` 会让 `ctx.identity()` 在 Task 里编译通过却静默返回 `None`。它明确不导出 `NodeId`、`Dest`、`Envelope`、`tell`、`ask` 或 steal API，`prelude_no_internal` trybuild 用例锁住这一点。`kxed::Result` 也不进入 prelude，避免覆盖标准 Result。
 
 `kxed::plugin` 与 `kxed::plugins::*` 分别 re-export `kxed-core` contract 和官方 `kxed-plugin-*` 类型，不创建新类型。应用可以改用原 package path；Cargo package 门禁同时编译并运行 facade consumer 与 direct plugin consumer，禁止把依赖拓扑当成产品限制。

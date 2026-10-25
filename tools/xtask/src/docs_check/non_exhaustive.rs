@@ -1,6 +1,8 @@
 //! SPEC 指定 DESIGN 第 3 节的 `#[non_exhaustive]` 清单是唯一来源；与生产代码里带属性的公开类型逐名对齐，
 //! 没带属性的公开错误枚举与 struct 必须列在「不加属性」一段，漏列或漏写属性都会让读者按清单误判能否穷尽 `match`。
+//! 字段全部公开的 `pub struct *Config` 也要带属性，否则新增一个配置键就破坏跨 crate 的字面量构造。
 
+use super::config_fields::{code, public_fields};
 use super::{read, sources, Tracked};
 use anyhow::Result;
 use std::collections::BTreeSet;
@@ -37,20 +39,24 @@ pub const EXEMPT: &[&str] = &[
     "TokenScope",
     "UnavailableCause",
 ];
+/// 字段全部公开却刻意不带属性的 `*Config`，按（文件路径、类型名、理由）登记；该文件里必须真有这样一个类型，理由不能为空。
+pub const CONFIG_EXEMPT: &[(&str, &str, &str)] = &[];
 const ITEM: &str = "- ";
 const LOOKAHEAD: usize = 12;
 
 /// 源码里带 `#[non_exhaustive]` 的 `pub enum` 与 `pub struct` 名；`pub(crate)` 等受限可见性不算公开。
 /// `unmarked` 是同一文件里没带属性、名字以 `Error` 或 `Err` 结尾的 `pub enum` 与 `pub struct`，按文件判定，别的 crate 的同名类型带属性不能替它过关。
+/// `configs` 是没带属性、字段全部公开的 `pub struct *Config`，按（路径、名字、行号）逐个记下，不同文件的同名类型各报一次。
 #[derive(Debug, Default)]
 pub struct Marked {
     pub enums: BTreeSet<String>,
     pub structs: BTreeSet<String>,
     pub unmarked: BTreeSet<String>,
+    pub configs: BTreeSet<(String, String, usize)>,
 }
 
 impl Marked {
-    pub fn scan(&mut self, source: &str) {
+    pub fn scan(&mut self, path: &str, source: &str) {
         let lines: Vec<&str> = source.lines().collect();
         let mut here = BTreeSet::new();
         for (index, line) in lines.iter().enumerate() {
@@ -65,11 +71,19 @@ impl Marked {
                 };
             }
         }
-        for line in &lines {
-            if let Some((_, name)) = declared(line.trim()) {
-                if is_error(name) && !here.contains(name) {
-                    self.unmarked.insert(name.to_owned());
-                }
+        for (index, line) in lines.iter().enumerate() {
+            let Some((kind, name)) = declared(line.trim()) else {
+                continue;
+            };
+            if here.contains(name) {
+                continue;
+            }
+            if is_error(name) {
+                self.unmarked.insert(name.to_owned());
+            }
+            if kind == "struct" && name.ends_with("Config") && public_fields(&lines[index..]) {
+                self.configs
+                    .insert((path.to_owned(), name.to_owned(), index + 1));
             }
         }
     }
@@ -82,7 +96,7 @@ impl Marked {
 /// 跳过其余属性（含跨行属性）与注释，取紧随其后的 item；变体上的属性后面不是 item，返回 None。
 fn item<'a>(lines: &[&'a str]) -> Option<(&'static str, &'a str)> {
     let mut in_attribute = false;
-    for line in lines.iter().take(LOOKAHEAD).map(|line| line.trim()) {
+    for line in lines.iter().take(LOOKAHEAD).map(|line| code(line)) {
         if in_attribute {
             in_attribute = !line.ends_with(']');
             continue;
@@ -199,6 +213,32 @@ pub fn check(design: &str, marked: &Marked) -> Vec<String> {
             failures.push(format!("{at}: docs_check/non_exhaustive.rs exempts `{name}`, but it is not an unlisted public #[non_exhaustive] enum; drop the exemption"));
         }
     }
+    failures.extend(check_configs(marked, CONFIG_EXEMPT));
+    failures
+}
+
+pub fn check_configs(marked: &Marked, exempt: &[(&str, &str, &str)]) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (path, name, line) in &marked.configs {
+        if !exempt
+            .iter()
+            .any(|(at, exempted, _)| at == path && exempted == name)
+        {
+            failures.push(format!("{path}:{line}: `{name}` has only public fields but no #[non_exhaustive]; add the attribute and construct it through config loading or `Default` plus `with_*`, or exempt it with its path and a reason in CONFIG_EXEMPT of docs_check/non_exhaustive.rs"));
+        }
+    }
+    for (at, name, reason) in exempt {
+        if !marked
+            .configs
+            .iter()
+            .any(|(path, found, _)| path == at && found == name)
+        {
+            failures.push(format!("docs_check/non_exhaustive.rs exempts `{name}` in {at} in CONFIG_EXEMPT, but that file has no public config struct of that name with only public fields lacking #[non_exhaustive]; drop the exemption"));
+        }
+        if reason.trim().is_empty() {
+            failures.push(format!("docs_check/non_exhaustive.rs exempts `{name}` in {at} in CONFIG_EXEMPT without a reason; write why it stays without #[non_exhaustive]"));
+        }
+    }
     failures
 }
 
@@ -208,7 +248,7 @@ pub fn run(root: &std::path::Path, tracked: &Tracked) -> Result<Vec<String>> {
     }
     let mut marked = Marked::default();
     for path in tracked.files().filter(|path| sources::is_production(path)) {
-        marked.scan(&read(root, path)?);
+        marked.scan(path, &read(root, path)?);
     }
     Ok(check(&read(root, DESIGN)?, &marked))
 }
