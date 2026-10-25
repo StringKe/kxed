@@ -103,7 +103,7 @@ tcp_length_prefix = 70000
 [dependencies]
 bytes = "1"
 ciborium = "0.2.2"
-kxed ={ path = "../crates/kxed", features = ["fuzz"] }
+kxed = { path = "../crates/kxed", features = ["fuzz"] }
 kxed-core = { path = "../crates/core", features = ["fuzz", "multipart"] }
 kxed-event = { path = "../capabilities/event" }
 kxed-fabric = { path = "../crates/fabric", features = ["fuzz"] }
