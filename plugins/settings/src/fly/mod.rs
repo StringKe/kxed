@@ -6,7 +6,6 @@ mod form;
 use crate::{AppCtxSettings, SettingsGroup};
 use kxed_core::AppCtx;
 use kxed_livecell_fly::account::{Operators, OperatorsError};
-use kxed_livecell_fly::sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_fly::sdui::i18n::Builtin;
 use kxed_livecell_fly::sdui::{
     render_form, Alert, Button, Color, ComponentEvent, ComponentFuture, ComponentOperation,
@@ -274,8 +273,9 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
         }
     }
 
+    /// 提示与表单直接放进页体，表单因此与 Fly 新建、编辑页同样限宽。
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let mut body = HtmlDiv::new();
+        let mut body = Vec::new();
         if let Some(error) = &self.error {
             let mut alert = Alert::error(error.clone());
             if self.conflict {
@@ -283,15 +283,15 @@ impl<T: SettingsGroup> LiveComponent for SettingsPage<T> {
                     Link::make(text(&ctx, "settings-reload"), self.location.clone()).button(),
                 ));
             }
-            body = body.child(ctx.render(alert));
+            body.push(ctx.render(alert));
         }
         let save = kxed_livecell_fly::i18n::builtin().text(&ctx, "fly-save");
         let submit = Button::make(save).action(SAVE).color(Color::Primary);
-        body = body.child(render_form(&ctx, form::schema(T::FIELDS), submit, None));
+        body.push(render_form(&ctx, form::schema(T::FIELDS), submit, None));
         let label = group_label::<T>(&ctx);
         ResourcePage::make(label.clone())
             .title(label)
-            .render(&ctx, body.to_html())
+            .render(&ctx, Html::fragment(body))
     }
 
     fn schema_state(&self) -> Value {
