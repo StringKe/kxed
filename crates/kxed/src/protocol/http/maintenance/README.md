@@ -57,7 +57,7 @@ App::new().maintenance_page(|message: Option<&str>| {
 | `/healthz`、`/readyz`、`/metrics`、management 端口 | 照常应答，`/readyz` 保持 200 |
 | Task、Cron、业务 TCP、业务 UDP | 照常运行 |
 
-这一层套在 Security、Session、Authentication、Authorization 与 ApplicationHooks 这些固定 pipeline stage 的外侧，所以维护响应不经过认证，放行入口也不受 Security 限流约束，只有上面这道按来源计、计数表有上限的入口限流。secret 因此要求至少 32 个字符，N 个进程合计每分钟至多 10000×N 次猜测（1000 个来源各 10 次），一个来源至多 10×N 次。
+这一层套在 ErrorPages、Security、Session、Authentication、Authorization 与 ApplicationHooks 这些固定 pipeline stage 的外侧，所以维护响应不经过认证，也不会被换成 HTML 错误页，放行入口也不受 Security 限流约束，只有上面这道按来源计、计数表有上限的入口限流。secret 因此要求至少 32 个字符，N 个进程合计每分钟至多 10000×N 次猜测（1000 个来源各 10 次），一个来源至多 10×N 次。
 
 ## 状态来源与多进程
 
