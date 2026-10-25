@@ -155,6 +155,9 @@ fn scroll_region(frame: &Frame<'_>) -> Html {
             .attr("x-on:resize.window", "sync($el)")
             .attr("x-bind:data-shadow-start", "start")
             .attr("x-bind:data-shadow-end", "end");
+        if frame.has_content_sized_actions() {
+            region = region.attr("x-bind:style", "actions");
+        }
     }
     region.child(table_element(frame)).to_html()
 }

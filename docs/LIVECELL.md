@@ -124,7 +124,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 | `kxedHover` | 悬停卡片与 tooltip 的延时开合 |
 | `kxedNotification` | 通知自动消失，到点点击通知里的 `[data-kxed-notification-dismiss]` |
 | `kxedCountdown` | 读 `data-kxed-deadline`、`data-kxed-format`、`data-kxed-finish` 的倒计时 |
-| `kxedScrollShadow`、`kxedSpoiler` | 滚动阴影、折叠展开 |
+| `kxedScrollShadow`、`kxedSpoiler` | 滚动阴影与表格行动作列实测宽度、折叠展开 |
 | `kxedSidebar` | 侧栏开合，读写 localStorage 键 `kxed-sidebar` |
 | `kxedSearch` | 搜索候选的键盘选择 |
 | `kxedUploadStatus` | 字段上传状态与进度 |

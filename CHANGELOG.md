@@ -1213,6 +1213,7 @@
 
 - 停机的 HTTP drain 在三个 tracker 都关闭且为空时才算收敛：drain 开始时 `ctx.after_response` tracker 常是空的，之后在途请求写完响应才登记的任务以前不被等待，plugin `shutdown` 可能在它跑完前执行；连接结束时才落进的 lingering close 同理。
 - 业务 TCP 首帧期限不再被细流顺延：期限到期后读到残帧再读时只 poll 一次、不给复查窗口，对端每隔不到 100ms 送 1 字节不能让连接一直停在首帧等待里（`server.tcp.first_frame_timeout`）。
+- SDUI 表格的固定列偏移只累加数值宽度：行动作列用 `fixed_actions("max-content")`（Fly 的 Resource 列表与回收站都这样设）时，`fixed_end()` 列的偏移原来拼成无效的 `calc(0px + max-content)` 而失去固定，现在读 runtime 实测后写在滚动区上的 `--kxed-table-actions-width`，横向滚动时贴在行动作列左侧；固定列写 `auto` 这类关键字宽度时不再让后面固定列的偏移整条失效。见 [SDUI 的表格](docs/SDUI.md#表格)。
 - Fly 模拟登录的确认页在目标是自己时与提交一样回 403 结论页，此前确认页先给出 200 表单、提交才 403。见 [FLY 的模拟登录](docs/FLY.md#模拟登录)。
 - Fly 设置页拒绝非运维时的 403 原因与运维角色读不出时的 503 原因按页面语言显示（`settings-operators-only`、`settings-role-unavailable`），zh-CN 下不再显示写死的英文。
 - Fly 模拟登录的落点：确认页的「返回后台」在没有 `return_to` 时、退出模拟提交后以及不在模拟时打开退出确认页，都回到不带租户的后台首页，不再落到运维租户的 home（常是运维无权的业务页，如 fly-tenant 的 `/t/ops/orders`）；进入模拟后落在账户页，账户页页首同样显示模拟横幅与「退出模拟」。见 [FLY 的模拟登录](docs/FLY.md#模拟登录)。

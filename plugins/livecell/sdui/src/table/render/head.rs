@@ -48,11 +48,13 @@ fn header_row(frame: &Frame<'_>) -> Html {
     }
     if frame.table.rows.actions.is_some() {
         let label = frame.table.rows.actions_label.get(&frame.ctx);
-        row = row.child(
-            plain_header(&frame.actions_sticky())
-                .scope("col")
-                .child(sr_only(&label)),
-        );
+        let mut cell = plain_header(&frame.actions_sticky())
+            .scope("col")
+            .child(sr_only(&label));
+        if frame.has_content_sized_actions() {
+            cell = cell.data("kxed-table-actions", "");
+        }
+        row = row.child(cell);
     }
     row.to_html()
 }

@@ -73,6 +73,30 @@ test('kxedScrollShadow and kxedSpoiler measure overflow after init', async () =>
   })
 })
 
+const ACTIONS_TABLE = `
+  <div id="region" style="width:200px;overflow:auto" x-data="kxedScrollShadow()" x-on:scroll.passive="sync($el)" x-bind:style="actions">
+    <table style="min-width:600px"><thead><tr><th>Name</th><th id="end" style="position:sticky;inset-inline-end:calc(0px + var(--kxed-table-actions-width, 0px))">Total</th><th id="actions" data-kxed-table-actions style="position:sticky;inset-inline-end:calc(0px);width:max-content">Actions</th></tr></thead>
+    <tbody><tr><td>a</td><td>1</td><td style="width:max-content"><button id="grow" type="button" style="width:60px">Edit</button></td></tr></tbody></table>
+  </div>`
+
+test('kxedScrollShadow writes the measured row actions width for end-fixed columns', async () => {
+  await within(ACTIONS_TABLE, async (page) => {
+    const offsets = () => page.evaluate(() => [document.getElementById('actions').getBoundingClientRect().width, parseFloat(getComputedStyle(document.getElementById('end')).insetInlineEnd)])
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('region')).getPropertyValue('--kxed-table-actions-width') !== '')
+    const [width, inset] = await offsets()
+    assert.ok(width >= 60, `actions column ${width}`)
+    assert.ok(Math.abs(inset - width) < 0.5, `${inset} beside ${width}`)
+    await page.evaluate(() => (document.getElementById('grow').style.width = '700px'))
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.getElementById('end')).insetInlineEnd) >= 700)
+    const [grown, moved] = await offsets()
+    assert.ok(Math.abs(moved - grown) < 0.5, `${moved} beside ${grown}`)
+    await page.evaluate((html) => window.Alpine.morph(document.getElementById('region'), html.replace('width:60px', 'width:700px')), ACTIONS_TABLE.trim())
+    await nextFrame(page)
+    const [morphed, kept] = await offsets()
+    assert.ok(Math.abs(kept - morphed) < 0.5 && kept >= 700, `${kept} beside ${morphed} after morph`)
+  })
+})
+
 const SIDEBAR = `
   <div id="layout" data-kxed-sidebar="open" x-data="kxedSidebar()" x-on:keydown.escape="close()" x-on:keydown.tab="trap($event)" x-bind:data-kxed-sidebar="sidebar ? 'open' : 'collapsed'">
     <button id="toggle" type="button" x-ref="toggle" x-on:click="toggle()">menu</button>

@@ -3,7 +3,7 @@ use crate::table::query::{TableDensity, TableQuery};
 use crate::table::records::{record_loader, MemoryRecords, RecordError, RecordPage, RecordSource};
 use crate::table::state::{TableEvent, TableState};
 use crate::table::{Table, TextColumn};
-use crate::{Html, Link, SchemaComponent, Size};
+use crate::{Button, Html, Link, SchemaComponent, Size};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -159,6 +159,48 @@ async fn fixed_columns_stick_with_accumulated_offsets_inside_a_scrolling_region(
     assert!(page.contains("inset-inline-end:calc(0px)"));
     assert!(page.contains("kxed-table-fixed-start kxed-table-fixed-start-edge"));
     assert!(page.contains("kxed-table-lead kxed-table-fixed-start"));
+}
+
+/// 行动作列按内容定宽时末端固定列读 runtime 实测的 `--kxed-table-actions-width`；关键字宽度从不进 `calc()`。
+#[tokio::test]
+async fn end_fixed_columns_sit_beside_a_content_sized_actions_column() {
+    let state = located(None).await;
+    let table = |actions: &str| {
+        html(
+            Table::make(&state)
+                .column(TextColumn::make("name").width("auto").fixed_start())
+                .column(TextColumn::make("id").fixed_start())
+                .column(TextColumn::make("status"))
+                .column(TextColumn::make("team.name").width("6rem").fixed_end())
+                .row_actions([Button::make("Edit").action("edit")])
+                .fixed_actions(actions),
+        )
+    };
+    let measured = table("max-content");
+    assert!(!measured.contains("+ max-content"), "{measured}");
+    assert!(!measured.contains("+ auto"), "{measured}");
+    assert!(
+        measured.contains("inset-inline-end:calc(0px + var(--kxed-table-actions-width, 0px))"),
+        "{measured}"
+    );
+    assert!(measured.contains("x-bind:style=\"actions\""), "{measured}");
+    assert!(measured.contains("data-kxed-table-actions"), "{measured}");
+    assert!(measured.contains("width:max-content"), "{measured}");
+    assert!(
+        measured.contains("inset-inline-start:calc(var(--kxed-table-lead) * 0)"),
+        "{measured}"
+    );
+
+    let declared = table("7rem");
+    assert!(
+        declared.contains("inset-inline-end:calc(0px + 7rem)"),
+        "{declared}"
+    );
+    assert!(
+        !declared.contains("--kxed-table-actions-width"),
+        "{declared}"
+    );
+    assert!(!declared.contains("x-bind:style"), "{declared}");
 }
 
 #[tokio::test]

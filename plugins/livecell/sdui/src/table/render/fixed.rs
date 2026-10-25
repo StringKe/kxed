@@ -11,6 +11,7 @@ pub(super) const FIXED_START_EDGE: &str = "kxed-table-fixed-start-edge";
 pub(super) const FIXED_END: &str = "kxed-table-fixed-end";
 pub(super) const FIXED_END_EDGE: &str = "kxed-table-fixed-end-edge";
 const LEAD: &str = "kxed-table-lead";
+const ACTIONS_WIDTH: &str = "--kxed-table-actions-width";
 
 /// 一个单元格的固定列装饰：追加的 class 与 style 声明。
 #[derive(Default)]
@@ -94,7 +95,7 @@ impl Frame<'_> {
             Some(ColumnFixed::End) => {
                 let mut parts = vec!["0px".to_string()];
                 if self.table.rows.actions.is_some() {
-                    parts.extend(width(self.table.view.fixed_actions.as_deref()));
+                    parts.extend(self.actions_offset());
                 }
                 parts.extend(
                     self.columns[position + 1..]
@@ -127,10 +128,35 @@ impl Frame<'_> {
             "inset-inline-end",
             &["0px".to_string()],
         );
-        if let Some(width) = width(self.table.view.fixed_actions.as_deref()) {
+        if let Some(width) = self
+            .table
+            .view
+            .fixed_actions
+            .as_deref()
+            .and_then(css_length)
+        {
             sticky.style.push(format!("width:{width}"));
         }
         sticky
+    }
+
+    /// 固定行动作列的宽度是 `max-content` 这类关键字时，`calc()` 里不能直接累加，
+    /// 末端固定列改读 runtime 实测后写在滚动区上的 `--kxed-table-actions-width`。
+    pub fn has_content_sized_actions(&self) -> bool {
+        self.table.rows.actions.is_some()
+            && self
+                .table
+                .view
+                .fixed_actions
+                .as_deref()
+                .is_some_and(|raw| css_length(raw).is_some() && width(Some(raw)).is_none())
+    }
+
+    fn actions_offset(&self) -> Option<String> {
+        if self.has_content_sized_actions() {
+            return Some(format!("var({ACTIONS_WIDTH}, 0px)"));
+        }
+        width(self.table.view.fixed_actions.as_deref())
     }
 }
 
@@ -151,6 +177,9 @@ fn sticky(
     }
 }
 
+/// 只有数值长度能进偏移的 `calc()`；`auto`、`max-content` 这类关键字写进去整条声明失效。
 fn width(raw: Option<&str>) -> Option<String> {
-    raw.and_then(css_length).map(str::to_string)
+    raw.and_then(css_length)
+        .filter(|length| length.starts_with(|first: char| first.is_ascii_digit() || first == '.'))
+        .map(str::to_string)
 }

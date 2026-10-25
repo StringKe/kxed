@@ -3,24 +3,46 @@ import { focusWhenShown, type AlpineMagics, type Component } from './alpine'
 interface ScrollShadowState {
   start: boolean
   end: boolean
+  actions: Record<string, string>
   init(): void
+  destroy(): void
   sync(element: Element): void
 }
 
 // 横向滚动容器两端是否还有被遮住的内容；scrollLeft 取绝对值，RTL 下同样成立。
+// 行动作列按内容定宽时，实测宽度经 x-bind:style 写成 --kxed-table-actions-width，morph 后由绑定重新写回。
 export function scrollShadow(): Component<ScrollShadowState> {
   let self: ScrollShadowState & AlpineMagics
+  let observer: ResizeObserver | null = null
+  const measure = (element: Element) => {
+    const cell = element.querySelector<HTMLElement>('th[data-kxed-table-actions]')
+    if (!cell) return
+    const width = `${cell.getBoundingClientRect().width}px`
+    if (self.actions['--kxed-table-actions-width'] !== width) self.actions = { '--kxed-table-actions-width': width }
+  }
   return {
     start: false,
     end: false,
+    actions: {},
     init() {
       self = this
-      self.sync(this.$el)
+      const element = this.$el
+      self.sync(element)
+      const cell = element.querySelector('th[data-kxed-table-actions]')
+      if (!cell) return
+      observer = new ResizeObserver(() => measure(element))
+      observer.observe(cell)
+      const table = element.querySelector('table')
+      if (table) observer.observe(table)
+    },
+    destroy() {
+      observer?.disconnect()
     },
     sync(element) {
       const left = Math.abs(element.scrollLeft)
       self.start = left > 0
       self.end = left + element.clientWidth < element.scrollWidth - 1
+      measure(element)
     },
   }
 }
