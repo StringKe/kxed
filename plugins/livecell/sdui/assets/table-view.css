@@ -132,8 +132,9 @@ button.kxed-table-tree-toggle:hover {
   z-index: calc(var(--kxed-z-sticky) + 3);
 }
 
-/* 固定列自成叠放上下文，格子里展开的确认框与菜单困在格子里：展开期间把格子抬到浮层层级，才压得过后面行、合计行与 sticky 顶栏。 */
-.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end):has([aria-expanded="true"]) {
+/* 固定列自成叠放上下文，格子里展开的确认框与菜单困在格子里：展开期间把格子抬到浮层层级，才压得过后面行、合计行与 sticky 顶栏。
+   只认带 aria-haspopup 的浮层触发器；树节点与行详情的展开按钮常驻 aria-expanded="true"，命中会让格子一直盖住顶栏、侧栏与遮罩。 */
+.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end):has([aria-haspopup][aria-expanded="true"]) {
   z-index: var(--kxed-z-dropdown);
 }
 

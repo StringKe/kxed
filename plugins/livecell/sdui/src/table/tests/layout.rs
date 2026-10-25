@@ -1,4 +1,4 @@
-use super::support::{rows, update, Render};
+use super::support::{expanded_tags, rows, update, Render};
 use crate::table::query::{TableDensity, TableQuery};
 use crate::table::records::{record_loader, MemoryRecords, RecordError, RecordPage, RecordSource};
 use crate::table::state::{TableEvent, TableState};
@@ -273,7 +273,7 @@ async fn expandable_rows_prefetch_their_detail_and_expand_all_round_trips() {
     let table = |state: &TableState| {
         html(
             Table::make(state)
-                .column(TextColumn::make("name"))
+                .column(TextColumn::make("name").fixed_start())
                 .expandable(|row| {
                     let text = row.detail["orders"][0]
                         .as_str()
@@ -296,6 +296,19 @@ async fn expandable_rows_prefetch_their_detail_and_expand_all_round_trips() {
     assert!(open.contains("data-livecell-key=\"detail:2\""));
     assert!(open.contains(">2 / order of 2</td>"));
     assert!(!open.contains("order of 1"));
+    // 展开按钮落在固定的前导格里，常驻展开态但不是浮层触发器，不把格子抬到浮层层级。
+    let toggle = open.find("aria-expanded=\"true\"").expect("open toggle");
+    let cell = open[..toggle].rfind("<td").expect("lead cell");
+    assert!(
+        open[cell..toggle].contains("kxed-table-fixed-start"),
+        "{open}"
+    );
+    let expanded = expanded_tags(&open);
+    assert!(!expanded.is_empty(), "{open}");
+    assert!(
+        expanded.iter().all(|tag| !tag.contains("aria-haspopup")),
+        "{expanded:?}"
+    );
 
     state
         .handle_event(&update(&target, json!({"$all": true})))

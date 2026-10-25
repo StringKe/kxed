@@ -1,9 +1,10 @@
-use super::support::{update, Render};
+use super::support::{expanded_tags, update, Render};
+use crate::overlay::Popconfirm;
 use crate::table::query::TableQuery;
 use crate::table::records::{tree_records, MemoryRecords};
 use crate::table::state::{TableEvent, TableState};
 use crate::table::{RowCheckState, Table, TextColumn};
-use crate::SchemaComponent;
+use crate::{Closure, SchemaComponent};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -118,6 +119,45 @@ async fn expanding_a_node_loads_its_children_lazily_and_renders_them_indented() 
         .await;
     assert!(!state.is_expanded("1"));
     assert!(!html(&state, &render).contains("child 11"));
+}
+
+/// 固定格只在浮层触发器展开时抬到浮层层级：树节点展开按钮常驻展开态，却不是浮层触发器。
+#[tokio::test]
+async fn an_expanded_tree_toggle_in_a_fixed_cell_is_not_a_popup_trigger() {
+    let mut state = tree(10, false).await;
+    let target = state.expanded_target();
+    state
+        .handle_event(&update(&target, json!({"$toggle": "1"})))
+        .await;
+    let page = Table::make(&state)
+        .column(TextColumn::make("name").fixed_start())
+        .row_actions([Popconfirm::make("delete")
+            .label("Delete")
+            .key(Closure::new(|ctx| {
+                ctx.get("id").map(Value::to_string).unwrap_or_default()
+            }))])
+        .render_schema(&Render::empty().ctx())
+        .into_string();
+    let toggle = page
+        .find("aria-expanded=\"true\"")
+        .expect("expanded toggle");
+    let cell = page[..toggle].rfind("<td").expect("toggle cell");
+    assert!(
+        page[cell..toggle].contains("kxed-table-fixed-start"),
+        "{page}"
+    );
+    let expanded = expanded_tags(&page);
+    assert!(!expanded.is_empty(), "{page}");
+    assert!(
+        expanded.iter().all(|tag| !tag.contains("aria-haspopup")),
+        "{expanded:?}"
+    );
+    let trigger = page
+        .find("aria-haspopup=\"dialog\"")
+        .expect("popconfirm trigger");
+    let start = page[..trigger].rfind('<').expect("trigger tag");
+    let end = trigger + page[trigger..].find('>').expect("trigger end");
+    assert!(page[start..end].contains("x-bind:aria-expanded="), "{page}");
 }
 
 #[tokio::test]

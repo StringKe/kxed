@@ -6,23 +6,29 @@ use kxed::plugins::livecell::elements::{HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     record_loader, Action, ActionGroup, Autocomplete, AutocompleteOption, Button, Card, Closure,
     ComponentEvent, DeleteAction, Drawer, EventCtx, FilterOption, FiltersLayout, Html, Infolist,
-    LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, OverlaySize, RecordSource,
-    RenderCtx, Schema, SchemaRender, Select, SelectFilter, SelectOption, SharedRecordSource, Table,
-    TableEvent, TableQuery, TableState, TextColumn, TextEntry, TextInput,
+    LiveComponent, LiveError, LiveResult, MemoryRecords, MountCtx, OverlayPlacement, OverlaySize,
+    Popconfirm, RecordSource, RenderCtx, Schema, SchemaRender, Select, SelectFilter, SelectOption,
+    SharedRecordSource, Table, TableEvent, TableQuery, TableState, TextColumn, TextEntry,
+    TextInput,
 };
 use kxed::serde_json::{json, Value};
 
 const CARRIERS: &[&str] = &["DHL", "FedEx", "UPS", "Royal Mail", "SF Express", "Aramex"];
 const SERVICES: &[(&str, &str)] = &[("express", "Express"), ("economy", "Economy")];
 const EXPORT_SHIPMENTS: &str = "export_shipments";
+const DELETE_WAREHOUSE: &str = "delete_warehouse";
 
 pub struct OverlaysPage {
     table: TableState,
     rates: TableState,
+    warehouses: TableState,
 }
 
 impl Default for OverlaysPage {
     fn default() -> Self {
+        let warehouses = TableState::new("warehouses", warehouses())
+            .with_defaults(TableQuery::new().with_tree("parent_id"));
+        let warehouse_capabilities = warehouses_table(&warehouses).capabilities();
         let table = TableState::new("shipments", shipments())
             .with_defaults(TableQuery::new().with_per_page(10));
         let capabilities = shipments_table(&table).capabilities();
@@ -32,6 +38,7 @@ impl Default for OverlaysPage {
         Self {
             table: table.declare(capabilities),
             rates: rates.declare(rate_capabilities),
+            warehouses: warehouses.declare(warehouse_capabilities),
         }
     }
 }
@@ -126,6 +133,32 @@ fn summary_card() -> Card {
         )
 }
 
+fn warehouses() -> SharedRecordSource {
+    let rows = vec![
+        json!({"id": 1, "name": "North hub", "parent_id": null}),
+        json!({"id": 2, "name": "South hub", "parent_id": null}),
+        json!({"id": 11, "name": "Dock A", "parent_id": 1}),
+        json!({"id": 12, "name": "Dock B", "parent_id": 1}),
+    ];
+    std::sync::Arc::new(MemoryRecords::new(rows)).into()
+}
+
+/// 树形表格的节点列固定在行首，删除确认在固定的行尾：展开过的节点格不抬到浮层层级，打开删除确认的格子才抬。
+fn warehouses_table(state: &TableState) -> Table {
+    Table::make(state)
+        .caption("Warehouses")
+        .column(TextColumn::make("name").fixed_start())
+        .column(TextColumn::make("id"))
+        .row_actions([Popconfirm::make(DELETE_WAREHOUSE)
+            .label("Delete warehouse")
+            .placement(OverlayPlacement::Start)
+            .key(Closure::new(|ctx| {
+                let id = ctx.get("id").map(Value::to_string).unwrap_or_default();
+                format!("{DELETE_WAREHOUSE}-{id}")
+            }))])
+        .fixed_actions("max-content")
+}
+
 /// 两个都不写标题的对话框：删除预设取缺省确认标题，表单对话框取按钮文字作标题。
 fn dispatch_card() -> Card {
     let export = Action::make(EXPORT_SHIPMENTS)
@@ -198,6 +231,7 @@ impl LiveComponent for OverlaysPage {
         self.table.read_location(ctx.path(), ctx.query());
         self.table.load().await;
         self.rates.load().await;
+        self.warehouses.load().await;
         Ok(())
     }
 
@@ -205,6 +239,7 @@ impl LiveComponent for OverlaysPage {
         let done = match event.target.as_str() {
             EXPORT_SHIPMENTS => Some("Export queued"),
             "delete" => Some("Shipment deleted"),
+            DELETE_WAREHOUSE => Some("Warehouse deleted"),
             _ => None,
         };
         if let Some(message) = done {
@@ -219,8 +254,11 @@ impl LiveComponent for OverlaysPage {
             TableEvent::Unchanged => return Ok(()),
             TableEvent::Ignored => {}
         }
-        // Drawer 里的表格只在面板内筛选，查询不写回地址。
-        match self.rates.handle(&event, ctx).await {
+        // Drawer 里的表格只在面板内筛选，树形表格只展开节点，查询都不写回地址。
+        if !matches!(self.rates.handle(&event, ctx).await, TableEvent::Ignored) {
+            return Ok(());
+        }
+        match self.warehouses.handle(&event, ctx).await {
             TableEvent::Reload | TableEvent::Unchanged => Ok(()),
             TableEvent::Ignored => Err(LiveError::not_found(format!(
                 "unknown event {}",
@@ -236,6 +274,7 @@ impl LiveComponent for OverlaysPage {
             .child(ctx.render(dispatch_card()))
             .child(ctx.render(shipment_facts()))
             .child(ctx.render(shipments_table(&self.table)))
+            .child(ctx.render(warehouses_table(&self.warehouses)))
             .child(ctx.render(shipment_drawer(&self.rates)))
             .to_html()
     }

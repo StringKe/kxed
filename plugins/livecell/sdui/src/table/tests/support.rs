@@ -65,3 +65,11 @@ impl Render {
         )
     }
 }
+
+/// 展开态的开始标签；table-view.css 只在 `[aria-haspopup][aria-expanded="true"]` 时把固定格抬到浮层层级。
+pub fn expanded_tags(html: &str) -> Vec<&str> {
+    html.split('<')
+        .filter_map(|part| part.split_once('>').map(|(tag, _)| tag))
+        .filter(|tag| tag.contains("aria-expanded=\"true\""))
+        .collect()
+}

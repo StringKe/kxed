@@ -246,6 +246,26 @@ test('a row menu in a scrolling table reaches past the scroll area and shows who
   })
 })
 
+// 树节点展开按钮常驻 aria-expanded="true"，所在固定格留在 z-sticky；只有打开删除确认的固定格抬到 z-dropdown。
+test('an expanded tree node keeps its fixed cell at the sticky layer, an open delete confirmation lifts its cell to the dropdown layer', async () => {
+  await within(await open(browser, '/overlays', LIGHT), async (page) => {
+    const table = page.locator('table', { has: page.locator('caption', { hasText: 'Warehouses' }) })
+    const cellOf = (locator) => locator.locator('xpath=ancestor::td[1]')
+    await table.locator('button.kxed-table-tree-toggle').first().click()
+    await table.getByText('Dock A').waitFor()
+    const toggle = table.locator('button.kxed-table-tree-toggle[aria-expanded="true"]')
+    assert.match(await cellOf(toggle).getAttribute('class'), /kxed-table-fixed-start/)
+    assert.equal(await zIndex(cellOf(toggle)), await zToken(page, '--kxed-z-sticky'))
+
+    const trigger = table.getByRole('button', { name: 'Delete warehouse' }).first()
+    await trigger.click()
+    await page.getByRole('alertdialog').filter({ visible: true }).waitFor()
+    assert.match(await cellOf(trigger).getAttribute('class'), /kxed-table-fixed-end/)
+    assert.equal(await zIndex(cellOf(trigger)), await zToken(page, '--kxed-z-dropdown'))
+    assert.equal(await zIndex(cellOf(toggle)), await zToken(page, '--kxed-z-sticky'))
+  })
+})
+
 // 浮层压在吸底操作区上方：面板滚到底之后，浮层的下沿两角仍是浮层，不是 Save shipment 所在的操作区。
 test('a suggestion popup at the bottom of a drawer is reachable by scrolling and not covered by the footer', async () => {
   await within(await open(browser, '/overlays', LIGHT), async (page) => {

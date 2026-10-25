@@ -49,7 +49,7 @@ data-livecell-page="<32 个十六进制字符>"
 | `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑，顶栏用户菜单与导航式租户切换器（选中整页打开 `/panel?tenant=<id>`，示例没有身份体系，租户只写在查询串里） |
 | `/widgets` | `widgets::WidgetsPage` | 自动消失的通知、快捷键、可关闭页签、Spoiler、倒计时、全局搜索、live 折叠面板、复制按钮、图片与头像失败占位 |
 | `/components` | `components::ComponentsPage` | Rating 的整星、半星、清零与只读展示，PinInput 的逐格读屏名称，DatePicker 月历与 TreeSelect 的三个档位、三个档位的多选已选项，Chip、ChipGroup 与 CheckboxList 的档位字号，可折叠的 Repeater 与 Builder，禁用与只读的集合字段、TextInput、MarkdownEditor 与 RichText，widget 卡片的加载中、暂无数据、读取失败、无权、不存在与过期读数，带总数、能翻页的独立 Pagination |
-| `/overlays` | `overlays::OverlaysPage` | Card 底部的动作菜单、带边框横排 Infolist 首行值上的 Tooltip、区域滚动表格的行内菜单与 Drawer 底部的建议浮层都伸出所在容器完整显示；lg Drawer 里带搜索与筛选的表格工具条与页面控件同高；Dispatch 卡片的 Delete 与 Export shipments 都不写标题，确认框标题分别是缺省的「Delete this record?」与按钮文字「Export shipments」 |
+| `/overlays` | `overlays::OverlaysPage` | Card 底部的动作菜单、带边框横排 Infolist 首行值上的 Tooltip、区域滚动表格的行内菜单与 Drawer 底部的建议浮层都伸出所在容器完整显示；lg Drawer 里带搜索与筛选的表格工具条与页面控件同高；Dispatch 卡片的 Delete 与 Export shipments 都不写标题，确认框标题分别是缺省的「Delete this record?」与按钮文字「Export shipments」；Warehouses 树形表格展开节点后，节点所在的固定格仍在 `--kxed-z-sticky`，打开行尾的删除确认时那一格抬到 `--kxed-z-dropdown` |
 | `/plan` | `plan::PlanPage` | 树形表格的展开与父子联动勾选、行拖拽重排 |
 | `/sizes` | `sizes::SizesPage` | Badge、Tag、Avatar、Spin、Progress、RingProgress、Descriptions、Tabs、Collapse、Menu、Card、Timeline，以及 Button、TextInput、Pagination、Wizard、Skeleton、SegmentedControl 与 Rating 的 xs、sm、md、lg 四档 |
 | `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | Fly `Panel` 与四种 CRUD 页面 | 管理应用主题、页面注册、导航和 Resource 四页契约 |
@@ -149,7 +149,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 - [src/pages/widgets/mod.rs](src/pages/widgets/mod.rs) 与 [parts.rs](src/pages/widgets/parts.rs)：交互组件的声明与事件处理，render 与 event 读同一份声明。
 - [src/pages/components.rs](src/pages/components.rs)：Rating、PinInput、三个档位的 DatePicker 月历与 TreeSelect、Chip 与勾选项的档位字号、可折叠的 Repeater 与 Builder、一组非就绪 widget 与带总数的独立 Pagination，浏览器回归核对可访问名、计算样式、过渡、卡片状态与翻页后的区间。
 - [src/pages/locked.rs](src/pages/locked.rs)：组件页的禁用与只读字段，含带已有文件的锁定上传，浏览器回归核对锁定外观与没有可点的集合按钮。
-- [src/pages/overlays.rs](src/pages/overlays.rs)：放在 Card、带边框 Infolist、区域滚动表格与 Drawer 里的浮层，以及不写标题的删除确认与表单对话框，浏览器回归核对浮层不被容器裁切、两个对话框的缺省标题。
+- [src/pages/overlays.rs](src/pages/overlays.rs)：放在 Card、带边框 Infolist、区域滚动表格与 Drawer 里的浮层，以及不写标题的删除确认与表单对话框和带行尾删除确认的树形表格，浏览器回归核对浮层不被容器裁切、两个对话框的缺省标题与固定格的层级。
 - [src/pages/plan.rs](src/pages/plan.rs)：一次取回的树形数据源与按 key 顺序持久化的重排。
 - [src/pages/sizes.rs](src/pages/sizes.rs)：接受 `Size` 的组件各渲染四档，浏览器回归量出实际尺寸，核对 xs 不大于 sm，读控件高度的组件另与 SDUI 尺寸表逐档相等。
 - [src/notes/mod.rs](src/notes/mod.rs)：显式的 Resource 页面定义、权限和数据操作，不从模型元数据推断。
