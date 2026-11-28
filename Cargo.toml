@@ -18,6 +18,7 @@ members = [
     "capabilities/procedure",
     "capabilities/resident",
     "plugins/cache",
+    "plugins/consensus",
     "plugins/device-lease",
     "plugins/draw",
     "plugins/features",
@@ -28,6 +29,7 @@ members = [
     "plugins/i18n/catalog",
     "plugins/inspect",
     "plugins/ip",
+    "plugins/ledger",
     "plugins/object-store",
     "plugins/reliable-push",
     "plugins/redis",
@@ -45,6 +47,7 @@ members = [
     "plugins/settings",
     "plugins/settings/macros",
     "plugins/security",
+    "plugins/state-machine",
     "plugins/templates",
     "plugins/livecell/engine",
     "plugins/livecell/sdui",
@@ -52,6 +55,7 @@ members = [
     "plugins/livecell/plugin",
     "benchmark",
     "examples/hello",
+    "examples/consensus-ledger",
     "examples/rpc-clients",
     "examples/full-backend",
     "examples/custom-tcp-framer",
@@ -90,6 +94,7 @@ default-members = [
     "capabilities/procedure",
     "capabilities/resident",
     "plugins/cache",
+    "plugins/consensus",
     "plugins/device-lease",
     "plugins/draw",
     "plugins/features",
@@ -100,6 +105,7 @@ default-members = [
     "plugins/i18n/catalog",
     "plugins/inspect",
     "plugins/ip",
+    "plugins/ledger",
     "plugins/object-store",
     "plugins/reliable-push",
     "plugins/redis",
@@ -117,6 +123,7 @@ default-members = [
     "plugins/settings",
     "plugins/settings/macros",
     "plugins/security",
+    "plugins/state-machine",
     "plugins/templates",
     "plugins/livecell/engine",
     "plugins/livecell/sdui",
@@ -124,6 +131,7 @@ default-members = [
     "plugins/livecell/plugin",
     "benchmark",
     "examples/hello",
+    "examples/consensus-ledger",
     "examples/rpc-clients",
     "examples/full-backend",
     "examples/custom-tcp-framer",
@@ -179,6 +187,7 @@ kxed-macros = { version = "0.0.1-alpha", path = "crates/macros" }
 kxed-plugin-auth = { version = "0.0.1-alpha", path = "plugins/auth" }
 kxed-plugin-authz = { version = "0.0.1-alpha", path = "plugins/authz" }
 kxed-plugin-cache = { version = "0.0.1-alpha", path = "plugins/cache" }
+kxed-plugin-consensus = { version = "0.0.1-alpha", path = "plugins/consensus" }
 kxed-plugin-device-lease = { version = "0.0.1-alpha", path = "plugins/device-lease" }
 kxed-plugin-draw = { version = "0.0.1-alpha", path = "plugins/draw" }
 kxed-plugin-features = { version = "0.0.1-alpha", path = "plugins/features" }
@@ -186,6 +195,7 @@ kxed-plugin-http-client = { version = "0.0.1-alpha", path = "plugins/http-client
 kxed-plugin-i18n = { version = "0.0.1-alpha", path = "plugins/i18n" }
 kxed-plugin-inspect = { version = "0.0.1-alpha", path = "plugins/inspect" }
 kxed-plugin-ip = { version = "0.0.1-alpha", path = "plugins/ip" }
+kxed-plugin-ledger = { version = "0.0.1-alpha", path = "plugins/ledger" }
 kxed-plugin-livecell = { version = "0.0.1-alpha", path = "plugins/livecell/plugin" }
 kxed-plugin-notify = { version = "0.0.1-alpha", path = "plugins/notify" }
 kxed-plugin-object-store = { version = "0.0.1-alpha", path = "plugins/object-store" }
@@ -204,6 +214,7 @@ kxed-plugin-security = { version = "0.0.1-alpha", path = "plugins/security" }
 kxed-plugin-session = { version = "0.0.1-alpha", path = "plugins/session", default-features = false }
 kxed-plugin-settings = { version = "0.0.1-alpha", path = "plugins/settings" }
 kxed-plugin-settings-macros = { version = "0.0.1-alpha", path = "plugins/settings/macros" }
+kxed-plugin-state-machine = { version = "0.0.1-alpha", path = "plugins/state-machine", default-features = false }
 kxed-plugin-templates = { version = "0.0.1-alpha", path = "plugins/templates" }
 kxed-presence = { version = "0.0.1-alpha", path = "capabilities/presence" }
 kxed-procedure = { version = "0.0.1-alpha", path = "capabilities/procedure" }

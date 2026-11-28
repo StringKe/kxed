@@ -1,0 +1,28 @@
+[package]
+name = "kxed-example-consensus-ledger"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "TigerBeetle-inspired distributed double-entry ledger built on kxed-plugin-consensus"
+readme = "README.md"
+publish = false
+
+[dependencies]
+kxed = { workspace = true, features = ["consensus"] }
+postcard.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["consensus", "testing"] }
+reqwest = { workspace = true, features = ["json"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "time", "net"] }
+
+[lints]
+workspace = true

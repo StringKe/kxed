@@ -58,8 +58,8 @@ flowchart LR
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityRejectReason`、`RateLimitError`、`RateQuotaError`
-- plugin（存储、认证与外呼）：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`DeviceLeaseError`、`DrawError`
-- plugin（开关、检索与会话）：`FeaturesError`、`IpError`、`RedisError`、`SearchError`、`NotifyError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`、`SettingsError`、`SettingsFieldKind`
+- plugin（存储、认证与外呼）：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`DeviceLeaseError`、`DrawError`、`LedgerError`
+- plugin（开关、检索与会话）：`FeaturesError`、`IpError`、`RedisError`、`SearchError`、`NotifyError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`、`SettingsError`、`SettingsFieldKind`、`StateMachineError`、`StoreError`、`ConsensusError`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`AttributeNameError`、`RuntimeError`（应用只按 `LIVECELL.md` 列出的变体判断），host adapter 的 `PageCallError` 与 `FlyAccountResourceError`
 - SDUI：`RecordError`、`TreeError`、`GlobalSearchError`
 - i18n：`I18nError`（`kxed-i18n`）
@@ -292,7 +292,9 @@ flowchart LR
 
 ## 14. Fabric 成员和 mesh
 
-chitchat gossip 成员投影与全网状加密 TCP 会话管理见 [FABRIC 第 2 节](../crates/fabric/docs/FABRIC.md#2-成员和-mesh)。
+节点组网与状态复制采用四层可插拔抽象：第 1 层 `PeerDiscovery` 负责产出与刷新候选对端地址（内置静态 seeds/DNS、UDP 组播与共享存储心跳，允许自定义注入）；第 2 层 `MembershipBackend` 维护集群存活视图（默认 `ChitchatMembership` 加密 UDP gossip，另提供无 UDP 的 `StaticMembership` 与自定义实现接口）；第 3 层 `ConsensusPlugin` 作为可选官方插件提供复制状态机与 Raft 共识（单机 `StandaloneEngine` 直通、多节点 `RaftEngine` 复制，并抽象 `ConsensusEngine`、`ConsensusTransport`、`LogStore` 与 `StateMachine`）；第 4 层由业务基于共识状态机实现分布式账本等强一致服务。
+
+chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管理见 [FABRIC 第 2 节](../crates/fabric/docs/FABRIC.md#2-成员和-mesh)。
 
 ## 15. Fabric frame 和队列
 

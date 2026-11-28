@@ -61,9 +61,11 @@ flowchart LR
     notify["kxed-plugin-notify"] --> seaorm
     notify --> http_client["kxed-plugin-http-client"]
     ip["kxed-plugin-ip"] -->|"可选"| http_client
+    ledger["kxed-plugin-ledger"] -->|"可选"| seaorm
+    consensus["kxed-plugin-consensus"] --> core["kxed-core"]
     seaorm --> seaorm_macros["kxed-plugin-seaorm-macros"]
     settings --> settings_macros["kxed-plugin-settings-macros"]
-    procedure --> core["kxed-core"]
+    procedure --> core
     redis --> core
     cache --> core
     seaorm --> core
@@ -128,6 +130,7 @@ plugins/                   通过可选 feature 接入的官方插件包
   auth/                    可撤销 token 与会话认证、JWT、Argon2 密码与内置账户表
   authz/                   按 guard 隔离的多域 RBAC 路径与动作授权
   cache/                   Moka 内存与 Redis 双后端缓存及分布式互斥锁
+  consensus/               复制状态机与 Raft 共识插件、WAL 顺序日志、快照压缩与线性一致读
   device-lease/            多端唯一操作权租约与跨端接管踢出
   draw/                    无偏随机洗牌、不放回抽取与 blake3 承诺揭示见证工具包
   features/                功能开关百分比放量、作用域覆盖表、路由守卫与运维命令
@@ -139,6 +142,7 @@ plugins/                   通过可选 feature 接入的官方插件包
     tests/                 多语言协商与生命周期集成测试
   inspect/                 进程内最近请求与 SQL 形状环形缓冲及运维端口 /inspect/requests 与 /inspect/mcp
   ip/                      本地 MMDB 国家与 ASN 查询、国家路由守卫及后台热更新
+  ledger/                  Sans-I/O 复式账本内核、分片攒批运行时、WAL/SQL 存储与局内子账本
   reliable-push/           delivery = reliable 订阅的序号分配与重放日志（内存与 Redis）
   notify/                  站内信、在线推送与外部通道的事务 outbox 投递与死信管理
   object-store/            S3 兼容与本地目录对象存储、流式缓冲配额、签名 URL 与图片变体
@@ -154,6 +158,7 @@ plugins/                   通过可选 feature 接入的官方插件包
   security/                安全头、CORS、无状态 CSRF、WS Origin、可信代理与多档限流
   session/                 摘要落库的内存、Redis 与 SQL 会话存储及同步器令牌 CSRF
   settings/                带版本并发控制的运行期设置组、自动刷新与 Fly 设置页；macros/ 为派生宏
+  state-machine/           扁平持久化业务状态机，支持 Guard、异步回调、CAS 并发、幂等重放与 Memory/SQL/Redis 存储适配器
   templates/               MiniJinja 服务端自动转义模板渲染与开发态热重载
   livecell/                服务端驱动 UI 框架及其 kxed 宿主集成层
     engine/                组件运行时、类型化 HTML、wire 协议、morph 与浏览器脚本构建
@@ -167,6 +172,7 @@ examples/                  覆盖各能力组合的可运行后端应用示例
   http-features/           SSE、multipart、静态文件、TLS、HTTP/2、多语言、校验与模板
   grpc/                    tonic gRPC 服务与 HTTP 路由共用公网端口及错误状态码映射
   custom-tcp-framer/       自定义换行定界 TCP 编解码器与半包粘包回归示例
+  consensus-ledger/        基于 ConsensusPlugin 与 FileWalLogStore 的分布式账本、切主容错与快照恢复示例
   plugin-lifecycle/        自定义 Plugin 声明、状态注入、受管任务与逆序停机
   plugin-stack/            官方安全、会话、认证、授权、缓存与数据库插件完整组合
   livecell-foundation/     Livecell 与 SDUI 全组件、表格、仪表盘与交互演示
@@ -285,6 +291,7 @@ crates/fabric/src/
   ask_table/               跨节点 ask/ack 等待槽、应答通道与超时管理
   codec/                   Envelope 帧编解码与协议头校验
   config/                  fabric 配置段、种子地址解析与参数校验
+  discovery/               可插拔 PeerDiscovery 抽象与静态 seeds/DNS、UDP 组播、共享存储心跳实现
   fuzz_entry/              fuzz feature 下的帧、Noise 握手、加密记录、Hello 与 gossip 解码入口
   handle/                  FabricHandle 所有权与运行状态管理
     delivery/              本机与跨节点 tell、ask、用户及主题投递
@@ -292,7 +299,7 @@ crates/fabric/src/
     mesh/                  连接接纳、种子拨号、会话切换与成员快照发布
     placement/             放置候选集计算、quorum 一致性判定与周期探针
     tests/                 句柄投递、会话汇合与放置行为测试
-  membership/              基于 chitchat 的存活成员视图、AEAD 报文封装与重放滑动窗口
+  membership/              可插拔 MembershipBackend 抽象、chitchat gossip 实现（AEAD 与重放窗口）及 StaticMembership
   placement/               HRW 哈希打分、Pinned 归址与多数派裁决算法
   session/                 点对点加密会话状态机
     hello/                 Hello 协议版本核验、准入确认与 wire 形状表交换

@@ -39,6 +39,7 @@ auth-mysql = ["auth", "kxed-plugin-auth/storage-mysql"]
 authz = ["auth", "dep:kxed-plugin-authz", "kxed-plugin-livecell?/authz"]
 cache = ["dep:kxed-plugin-cache"]
 cache-redis = ["cache", "redis", "kxed-plugin-cache/storage-redis"]
+consensus = ["dep:kxed-plugin-consensus"]
 device-lease = ["cache", "dep:kxed-plugin-device-lease"]
 draw = ["dep:kxed-plugin-draw"]
 http-client = ["dep:kxed-plugin-http-client", "kxed-plugin-notify?/http"]
@@ -46,8 +47,10 @@ i18n = ["dep:kxed-plugin-i18n"]
 inspect = ["dep:kxed-plugin-inspect"]
 ip = ["dep:kxed-plugin-ip"]
 ip-update = ["ip", "http-client", "kxed-plugin-ip/update"]
+ledger = ["dep:kxed-plugin-ledger"]
+ledger-sql = ["ledger", "kxed-plugin-ledger/storage-sql"]
 features = ["dep:kxed-plugin-features"]
-cluster-backends =["redis", "task-redis", "kxed-plugin-session?/storage-redis", "kxed-plugin-cache?/storage-redis", "kxed-plugin-security?/storage-redis", "kxed-plugin-reliable-push?/storage-redis"]
+cluster-backends =["redis", "task-redis", "kxed-plugin-session?/storage-redis", "kxed-plugin-cache?/storage-redis", "kxed-plugin-security?/storage-redis", "kxed-plugin-reliable-push?/storage-redis", "kxed-plugin-state-machine?/storage-redis"]
 livecell = ["dep:kxed-plugin-livecell", "i18n"]
 livecell-sdui = ["livecell", "kxed-plugin-livecell/sdui"]
 livecell-fly = ["livecell-sdui", "auth-session", "session", "dep:kxed-livecell-fly", "kxed-plugin-livecell/fly", "kxed-plugin-settings?/fly"]
@@ -75,9 +78,11 @@ security-redis = ["security", "redis", "kxed-plugin-security/storage-redis"]
 session = ["dep:kxed-plugin-session"]
 settings = ["dep:kxed-plugin-settings"]
 session-redis = ["session", "redis", "kxed-plugin-session/storage-redis"]
-seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "task-postgres", "kxed-plugin-auth?/storage-postgres", "kxed-plugin-session?/storage-postgres", "kxed-livecell-fly?/storage-postgres"]
-seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "task-mysql", "kxed-plugin-auth?/storage-mysql", "kxed-plugin-session?/storage-mysql", "kxed-livecell-fly?/storage-mysql"]
-seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite", "task-sqlite", "kxed-plugin-auth?/storage-sqlite", "kxed-plugin-session?/storage-sqlite", "kxed-livecell-fly?/storage-sqlite"]
+state-machine = ["dep:kxed-plugin-state-machine"]
+state-machine-redis = ["state-machine", "redis", "kxed-plugin-state-machine/storage-redis"]
+seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "task-postgres", "kxed-plugin-auth?/storage-postgres", "kxed-plugin-session?/storage-postgres", "kxed-plugin-state-machine?/storage-postgres", "kxed-livecell-fly?/storage-postgres"]
+seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "task-mysql", "kxed-plugin-auth?/storage-mysql", "kxed-plugin-session?/storage-mysql", "kxed-plugin-state-machine?/storage-mysql", "kxed-livecell-fly?/storage-mysql"]
+seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite", "task-sqlite", "kxed-plugin-auth?/storage-sqlite", "kxed-plugin-session?/storage-sqlite", "kxed-plugin-state-machine?/storage-sqlite", "kxed-livecell-fly?/storage-sqlite"]
 seaorm-migration = ["kxed-plugin-seaorm?/migration"]
 seaorm-object-store = ["object-store", "multipart", "kxed-plugin-seaorm?/object-store"]
 seaorm-decimal = ["kxed-plugin-seaorm?/decimal"]
@@ -113,6 +118,7 @@ kxed-procedure.workspace = true
 kxed-resident.workspace = true
 kxed-task.workspace = true
 kxed-plugin-cache = { workspace = true, optional = true }
+kxed-plugin-consensus = { workspace = true, optional = true }
 kxed-plugin-device-lease = { workspace = true, optional = true }
 kxed-plugin-draw = { workspace = true, optional = true }
 kxed-plugin-features = { workspace = true, optional = true }
@@ -122,6 +128,7 @@ kxed-plugin-authz = { workspace = true, optional = true }
 kxed-plugin-i18n = { workspace = true, optional = true }
 kxed-plugin-inspect = { workspace = true, optional = true }
 kxed-plugin-ip = { workspace = true, optional = true }
+kxed-plugin-ledger = { workspace = true, optional = true }
 kxed-plugin-livecell = { workspace = true, optional = true }
 kxed-livecell-fly = { workspace = true, optional = true }
 kxed-plugin-notify = { workspace = true, optional = true }
@@ -139,6 +146,7 @@ kxed-plugin-seaorm = { workspace = true, optional = true }
 kxed-plugin-search = { workspace = true, optional = true }
 kxed-plugin-session = { workspace = true, optional = true }
 kxed-plugin-settings = { workspace = true, optional = true }
+kxed-plugin-state-machine = { workspace = true, optional = true }
 kxed-plugin-templates = { workspace = true, optional = true }
 futures-util = { workspace = true, default-features = true }
 http-body = { workspace = true, default-features = true }

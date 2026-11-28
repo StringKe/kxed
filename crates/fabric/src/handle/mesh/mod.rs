@@ -2,7 +2,7 @@ use super::{
     peer_is_current_and_allowed, retire_session, session_departure_hook, FabricHandle, Inner,
     MembershipProjection,
 };
-use crate::membership::{key, LivePeer, Membership};
+use crate::membership::{key, LivePeer, MembershipBackend};
 use crate::session::{PeerHello, PeerSession};
 use crate::types::{NodeId, MAX_NODES};
 use std::collections::HashMap;
@@ -15,7 +15,7 @@ pub(super) mod backoff;
 mod consistent;
 mod dial;
 mod members;
-pub(super) mod multicast;
+#[cfg(test)]
 pub(super) mod seed;
 mod socket;
 
@@ -36,7 +36,7 @@ pub(super) fn gossip_ticks(interval: Duration) -> u64 {
     (ticks as u64).max(1)
 }
 
-pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>) {
+pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<dyn MembershipBackend>) {
     let mut interval = tokio::time::interval(MESH_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut membership_tick = 0u64;
@@ -60,8 +60,8 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
         introduced.retain(|node, _| peers.contains_key(node));
         for peer in peers.values() {
             if introduced.insert(peer.id, peer.generation) != Some(peer.generation) {
-                if let Err(error) = membership.gossip(peer.gossip_addr).await {
-                    tracing::error!(peer = %peer.id, error = %error, "fabric gossip failed");
+                if let Err(error) = membership.hint_peer(peer.gossip_addr).await {
+                    tracing::error!(peer = %peer.id, error = %error, "fabric membership peer hint failed");
                     return;
                 }
             }
@@ -76,18 +76,20 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             let peer = next_gossip_peer(&peers, gossip_cursor);
             if let Some(peer) = peer {
                 gossip_cursor = gossip_cursor.wrapping_add(1);
-                if let Err(error) = membership.gossip(peer.gossip_addr).await {
-                    tracing::error!(peer = %peer.id, error = %error, "fabric gossip failed");
+                if let Err(error) = membership.hint_peer(peer.gossip_addr).await {
+                    tracing::error!(peer = %peer.id, error = %error, "fabric membership peer hint failed");
                     return;
                 }
             }
         }
-        membership
-            .set_kv(key::QUEUE_DEPTH, &handle.queue_depth().to_string())
-            .await;
-        membership
-            .set_kv(key::CONN_COUNT, &handle.connection_count().to_string())
-            .await;
+        if membership.supports_ephemeral_kv() {
+            membership
+                .set_kv(key::QUEUE_DEPTH, &handle.queue_depth().to_string())
+                .await;
+            membership
+                .set_kv(key::CONN_COUNT, &handle.connection_count().to_string())
+                .await;
+        }
         membership
             .set_kv(key::ACCEPTING, &handle.is_accepting().to_string())
             .await;

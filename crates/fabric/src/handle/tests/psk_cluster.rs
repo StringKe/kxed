@@ -194,7 +194,14 @@ async fn a_peer_without_the_psk_learns_no_member_state_from_gossip() {
         membership.foreign_datagrams() >= 3
     })
     .await;
-    assert_eq!(membership.live_peers().gossip_accepts, [0, 0]);
+    assert_eq!(
+        membership
+            .live_peers()
+            .gossip_stats
+            .expect("chitchat gossip stats")
+            .gossip_accepts,
+        [0, 0]
+    );
     let known = outsider.chitchat().lock().await.node_states().len();
     assert_eq!(
         known, 1,

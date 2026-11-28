@@ -1,4 +1,8 @@
 use super::*;
+use crate::config::FabricSettings;
+use chitchat::{
+    spawn_chitchat, ChitchatConfig, ChitchatId, FailureDetectorConfig, NodeState, ProtocolVersion,
+};
 use std::net::{Ipv4Addr, SocketAddrV4};
 
 #[tokio::test(start_paused = true)]
@@ -241,4 +245,48 @@ fn chitchat_wire_decoder_rejects_zstd_bombs_and_oversized_identifiers() {
     "c".repeat(MAX_CLUSTER_ID_BYTES + 1)
         .serialize(&mut long_cluster_syn);
     assert!(ChitchatEnvelope::deserialize(&mut &long_cluster_syn[..]).is_err());
+}
+
+#[tokio::test]
+async fn static_membership_backend_filters_self_tracks_kvs_and_shuts_down() {
+    let local = NodeId(1);
+    let peer_addr: SocketAddr = "127.0.0.1:7900".parse().unwrap();
+    let backend = StaticMembership::new(
+        local,
+        [
+            StaticPeer::new(local, "127.0.0.1:7899".parse().unwrap()),
+            StaticPeer::new(NodeId(2), peer_addr)
+                .with_generation(3)
+                .with_resident_hosting(true),
+        ],
+    );
+
+    assert_eq!(backend.name(), "static");
+    assert_eq!(backend.local_id(), local);
+
+    let snapshot = backend.live_peers();
+    assert_eq!(snapshot.observed_nodes, 2);
+    assert!(snapshot.gossip_stats.is_none());
+    assert_eq!(snapshot.peers.len(), 1);
+    assert_eq!(snapshot.peers[0].id, NodeId(2));
+    assert_eq!(snapshot.peers[0].generation, 3);
+    assert_eq!(snapshot.peers[0].fabric_addr, peer_addr);
+    assert!(snapshot.peers[0].resident_hosting);
+
+    backend.set_kv("accepting", "true").await;
+    assert_eq!(backend.local_kv("accepting").as_deref(), Some("true"));
+
+    let hinted: SocketAddr = "127.0.0.1:7905".parse().unwrap();
+    backend.hint_peer(hinted).await.unwrap();
+    assert_eq!(backend.hinted_peers(), vec![hinted]);
+
+    assert!(backend.remove_peer(NodeId(2)).is_some());
+    assert_eq!(backend.live_peers().peers.len(), 0);
+
+    let (res, graceful) = backend
+        .shutdown_by(std::time::Instant::now() + Duration::from_secs(1))
+        .await;
+    assert!(res.is_ok());
+    assert!(graceful);
+    assert!(backend.hint_peer(hinted).await.is_err());
 }

@@ -187,6 +187,7 @@ order  7
 | `auth totp reset` | `AuthPlugin::with_accounts()` | 清除用户绑定的两步验证器与恢复码，用于用户遗失手机后重置 |
 | `auth totp rekey` | `AuthPlugin::with_accounts()` | 轮换 `app.key` 后重加密库中已存的 TOTP 密钥，输出 `unreadable 0` 后可移除旧密钥 |
 | `session stat` | `SessionPlugin` | 查看 Cookie 会话存储后端类型与当前未过期会话总数 |
+| `consensus status` | `ConsensusPlugin` | 查看共识节点 ID、运行模式、角色、任期、Leader、commit/applied 索引、写准入与成员列表 |
 | `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 创建 Fly 管理后台租户与管理员账号 |
 | `fly user show`、`fly user list` | `FlyAccountPlugin` | 按用户名或 `--id` 查询及分页列出 Fly 后台账号 |
 | `fly user password`、`fly user disable`、`fly user enable`、`fly user delete` | `FlyAccountPlugin` | 重置密码、停用、启用或删除 Fly 后台账号及租户成员关系 |

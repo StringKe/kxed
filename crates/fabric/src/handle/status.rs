@@ -132,10 +132,10 @@ impl FabricHandle {
         self.inner.bound.get().map(|(cluster, _)| *cluster)
     }
 
-    /// 实际绑定的 gossip UDP 地址，含义同 `cluster_bound`。
+    /// 实际绑定的 gossip UDP 地址，含义同 `cluster_bound`；无 UDP 成员后端或 local-only 为 None。
     #[doc(hidden)]
     pub fn gossip_bound(&self) -> Option<SocketAddr> {
-        self.inner.bound.get().map(|(_, gossip)| *gossip)
+        self.inner.bound.get().and_then(|(_, gossip)| *gossip)
     }
 
     pub fn is_running(&self) -> bool {

@@ -184,6 +184,17 @@ pub mod dispatch {
     pub use crate::mailbox::DispatchError;
 }
 
+/// 底层多进程组网与成员发现扩展点：应用可通过 [`App::fabric_discovery`] 与 [`App::fabric_membership`] 注入自定义发现源或成员面后端。
+pub mod fabric {
+    pub use kxed_fabric::{
+        ChitchatMembership, DiscoveryCancel, DiscoveryCtx, FabricDiscoveryMode,
+        FabricMembershipBackend, GossipMetricsSnapshot, LivePeer, LivePeerSnapshot,
+        MembershipBackend, MembershipTermination, MulticastDiscovery, NodeId, PeerDiscovery,
+        PeerSink, ProcessCapabilities, SeedDiscovery, StaticMembership, StaticPeer,
+        StaticPeerDiscovery, StorageDiscovery, StorageDiscoveryClient, TaskAdmissionGates,
+    };
+}
+
 /// 面向 uid 与 topic 的推送、广播和在线查询。
 pub mod presence {
     pub use crate::context::Broadcast;

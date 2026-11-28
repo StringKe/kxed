@@ -164,6 +164,8 @@ features!(
     "inspect",
     "ip",
     "ip-update",
+    "ledger",
+    "ledger-sql",
     "cluster-backends",
     "livecell",
     "livecell-sdui",

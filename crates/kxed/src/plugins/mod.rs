@@ -12,6 +12,10 @@ pub mod authz;
 #[cfg_attr(docsrs, doc(cfg(feature = "cache")))]
 pub mod cache;
 
+#[cfg(feature = "consensus")]
+#[cfg_attr(docsrs, doc(cfg(feature = "consensus")))]
+pub mod consensus;
+
 #[cfg(feature = "device-lease")]
 #[cfg_attr(docsrs, doc(cfg(feature = "device-lease")))]
 pub mod device_lease;
@@ -39,6 +43,10 @@ pub mod inspect;
 #[cfg(feature = "ip")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ip")))]
 pub mod ip;
+
+#[cfg(feature = "ledger")]
+#[cfg_attr(docsrs, doc(cfg(feature = "ledger")))]
+pub mod ledger;
 
 #[cfg(feature = "reliable-push")]
 #[cfg_attr(docsrs, doc(cfg(feature = "reliable-push")))]
@@ -95,6 +103,10 @@ pub mod session;
 #[cfg(feature = "settings")]
 #[cfg_attr(docsrs, doc(cfg(feature = "settings")))]
 pub mod settings;
+
+#[cfg(feature = "state-machine")]
+#[cfg_attr(docsrs, doc(cfg(feature = "state-machine")))]
+pub mod state_machine;
 
 #[cfg(feature = "templates")]
 #[cfg_attr(docsrs, doc(cfg(feature = "templates")))]

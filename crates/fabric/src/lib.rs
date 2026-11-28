@@ -7,13 +7,14 @@ mod auth;
 mod budget;
 mod codec;
 mod config;
+pub mod discovery;
 mod executor;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
 mod handle;
 mod inbound;
-mod membership;
+pub mod membership;
 mod metrics;
 mod parts;
 pub mod placement;
@@ -26,17 +27,24 @@ mod wire_shape;
 
 pub use config::{
     allowed_process_local, cluster_consistent_digest, cluster_consistent_fingerprints,
-    configures_cluster, FabricConfigError, FabricDetector, FabricDiscoveryMode, FabricPsk,
-    FabricSettings, DEFAULT_MULTICAST_ADDR, MIN_PSK_BYTES,
+    configures_cluster, FabricConfigError, FabricDetector, FabricDiscoveryMode,
+    FabricMembershipBackend, FabricPsk, FabricSettings, DEFAULT_MULTICAST_ADDR, MIN_PSK_BYTES,
 };
-pub use handle::FabricHandle;
-pub use handle::PLACEMENT_PROBE_TTL;
+pub use discovery::{
+    DiscoveryCancel, DiscoveryCtx, MulticastDiscovery, PeerDiscovery, PeerSink, SeedDiscovery,
+    StaticPeerDiscovery, StorageDiscovery, StorageDiscoveryClient,
+};
+pub use handle::{FabricBuilder, FabricHandle, PLACEMENT_PROBE_TTL};
 #[cfg(any(test, feature = "testing"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use handle::{tcp_pair, CountingHandler, EchoHandler};
 pub use handle::{
     DegradedReason, LocalPushError, PlacementAgreement, ResidentHosts, SchedulerPlacement, Traced,
     UserPushError,
+};
+pub use membership::{
+    ChitchatMembership, GossipMetricsSnapshot, LivePeer, LivePeerSnapshot, MembershipBackend,
+    MembershipTermination, StaticMembership, StaticPeer,
 };
 pub use metrics::Metrics;
 pub use parts::{EnvelopeParts, ReplyParts};

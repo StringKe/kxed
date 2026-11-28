@@ -10,6 +10,7 @@ mod config_check_tests;
 mod config_report;
 mod cron;
 mod deferred;
+mod fabric;
 pub(crate) mod health_check;
 mod listeners;
 mod log_setup;

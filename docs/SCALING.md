@@ -62,7 +62,7 @@ flowchart LR
 
 ## 进程内数据的判定
 
-配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode` 时，下表列出的 8 个数据面若仍停留在单机内存或本地目录实现，启动预检会直接报错拦截。部署方必须将其切换为共享后端，或在 `fabric.allow_process_local` 数组中显式写入对应名字承认按进程分裂：
+配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode` 时，下表列出的 9 个数据面若仍停留在单机内存或本地目录实现，启动预检会直接报错拦截。部署方必须将其切换为共享后端，或在 `fabric.allow_process_local` 数组中显式写入对应名字承认按进程分裂：
 
 | 名字 | 进程内实现 | 按进程分裂的后果 | 生产共享方案 |
 | --- | --- | --- | --- |
@@ -74,6 +74,7 @@ flowchart LR
 | `auth` | `MemoryAuthStore` 或连内存 SQLite 的 `SqlAuthStore` | 跨节点不认已签发 Token，吊销仅在本机生效 | 开 `auth` + `seaorm-postgres` / `seaorm-mysql`，用 `AuthPlugin::new().with_database(accounts)`（或 `FlyAccountPlugin::seaorm`）连接共享数据库 |
 | `object_store` | `ObjectStorePlugin::memory()` 或本机 `object_store.local.root` | 上传文件在其他节点读取 404，且无法签发 S3 `signed_url` | 使用 `ObjectStorePlugin::new()` 配置 `object_store.s3.*` 连接 S3 兼容对象存储（见 [对象存储](../plugins/object-store/README.md)） |
 | `reliable_push` | `ReliablePushPlugin::new()` 进程内存重放缓冲 | 客户端断线重连到另一节点时无法按 `resume_from` 补发漏帧 | 开 `reliable-push-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `reliable_push.backend = "redis"`（见 [可靠推送](../plugins/reliable-push/README.md)） |
+| `ledger` | `LedgerPlugin::new()` 的 `memory` 内存存储或 `wal` 本机日志目录 | 跨节点无法共享账本状态，切主后无法恢复历史余额与流水 | 开 `ledger-sql` 与 `seaorm-postgres` / `seaorm-sqlite`，注册 `SeaOrmPlugin` 并设 `ledger.backend = "sql"`（见 [复式账本](../plugins/ledger/README.md)） |
 
 未配置 `fabric.seeds` 且未开启 `fabric.discovery.mode` 的独立节点（注意：充当其他节点 seed 的首节点必须显式固定 `fabric.cluster.bind` 端口）若在运行期被其他节点拉入集群且未声明承认，进程保持在线但会打 warn 日志并将 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded` 等降级指标置 `1`（即使列入 `fabric.allow_process_local` 豁免，限流指标 `kxed_security_rate_limit_process_local_clustered` 仍保持 `1` 以提示 N 倍配额）。
 

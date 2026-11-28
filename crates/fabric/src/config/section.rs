@@ -14,6 +14,8 @@ pub(super) struct FabricConfig {
     pub(super) advertise_cidr: Option<String>,
     #[serde(default)]
     pub(super) discovery: Discovery,
+    #[serde(default)]
+    pub(super) membership: MembershipSection,
     pub(super) node_id: Option<Scalar>,
     pub(super) generation: Option<Scalar>,
     #[serde(default)]
@@ -41,6 +43,19 @@ impl Default for Discovery {
         Self {
             mode: "none".to_owned(),
             multicast_addr: super::discovery::DEFAULT_MULTICAST_ADDR.to_owned(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+pub(super) struct MembershipSection {
+    pub(super) backend: String,
+}
+
+impl Default for MembershipSection {
+    fn default() -> Self {
+        Self {
+            backend: "chitchat".to_owned(),
         }
     }
 }
@@ -153,6 +168,7 @@ kxed_core::config_section!(
         "cluster.id",
         "discovery.mode",
         "discovery.multicast_addr",
+        "membership.backend",
         "placement.quorum",
         "placement.expected_nodes"
     ],
@@ -172,6 +188,9 @@ impl ConfigSection for FabricConfig {
             "discovery": {
                 "mode": "none",
                 "multicast_addr": "239.255.77.88:7901"
+            },
+            "membership": {
+                "backend": "chitchat"
             },
             "node_id": null,
             "generation": null,

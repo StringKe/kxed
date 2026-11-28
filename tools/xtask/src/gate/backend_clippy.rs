@@ -52,6 +52,16 @@ pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
         "kxed-livecell-fly",
         &["storage-postgres", "storage-mysql", "storage-sqlite"],
     ),
+    (
+        "plugins/state-machine",
+        "kxed-plugin-state-machine",
+        &[
+            "storage-postgres",
+            "storage-mysql",
+            "storage-sqlite",
+            "storage-redis",
+        ],
+    ),
 ];
 
 pub(super) fn args(package: &str, feature: &str) -> Vec<String> {

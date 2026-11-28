@@ -7,6 +7,8 @@ mod fly_inspect;
 mod fly_notifications;
 #[cfg(feature = "livecell-fly")]
 mod fly_queue_admin;
+#[cfg(feature = "ledger")]
+mod ledger_placement;
 #[cfg(feature = "livecell")]
 mod livecell_mesh;
 mod mailbox;
@@ -34,6 +36,8 @@ pub(crate) use fly_inspect::FlyInspectPlugin;
 pub(crate) use fly_notifications::FlyNotificationsPlugin;
 #[cfg(feature = "livecell-fly")]
 pub(crate) use fly_queue_admin::FlyQueueAdminPlugin;
+#[cfg(feature = "ledger")]
+pub(crate) use ledger_placement::installed_ledger_placement;
 #[cfg(feature = "livecell")]
 pub(crate) use livecell_mesh::installed_livecell_mesh;
 #[cfg(test)]

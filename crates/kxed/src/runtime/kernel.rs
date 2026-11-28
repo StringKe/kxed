@@ -2,13 +2,23 @@ use super::types::Runtime;
 use crate::mailbox::HandlerSlot;
 use crate::plugin::{PluginManager, PluginReadiness, PluginResult};
 use crate::Result;
-use kxed_fabric::{FabricHandle, FabricSettings as InternalFabricConfig};
+use kxed_fabric::{
+    FabricHandle, FabricSettings as InternalFabricConfig, MembershipBackend, MembershipTermination,
+    PeerDiscovery,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Fabric final shutdown 在 plugin 窗口之后的独立窗口。
 pub(crate) const FABRIC_SHUTDOWN_DEADLINE: Duration = Duration::from_secs(3);
+
+#[derive(Default)]
+pub(crate) struct FabricKernelOptions {
+    pub(crate) discoveries: Vec<Arc<dyn PeerDiscovery>>,
+    pub(crate) membership: Option<Arc<dyn MembershipBackend>>,
+    pub(crate) membership_termination: Option<MembershipTermination>,
+}
 
 #[derive(Clone)]
 pub(crate) struct FabricState {
@@ -25,19 +35,34 @@ pub(crate) struct FabricKernel {
 }
 
 impl FabricKernel {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) async fn boot(
         config: InternalFabricConfig,
         readiness: PluginReadiness,
     ) -> Result<Self> {
+        Self::boot_with_options(config, readiness, FabricKernelOptions::default()).await
+    }
+
+    pub(crate) async fn boot_with_options(
+        config: InternalFabricConfig,
+        readiness: PluginReadiness,
+        options: FabricKernelOptions,
+    ) -> Result<Self> {
         let handler = Arc::new(HandlerSlot::new());
         let admission = readiness.clone();
-        let fabric = FabricHandle::boot_gated_with_wire_shapes(
-            config,
-            handler.clone(),
-            move || admission.is_ready(),
-            super::wire_shapes::declared(),
-        )
-        .await?;
+        let mut builder = FabricHandle::builder(config, handler.clone())
+            .accepting(move || admission.is_ready())
+            .wire_shapes(super::wire_shapes::declared());
+        for discovery in options.discoveries {
+            builder = builder.with_discovery_arc(discovery);
+        }
+        if let Some(membership) = options.membership {
+            builder = match options.membership_termination {
+                Some(termination) => builder.with_membership_and_termination(membership, termination),
+                None => builder.with_membership_arc(membership),
+            };
+        }
+        let fabric = builder.boot().await?;
         // 摘流段开始或 begin_shutdown 翻 draining 的同一刻，本机退出新 dispatch 与 Task 执行候选并经 gossip 通告；
         // accepting 仍留到 drain 结束，Resident 放置与已接纳工作不受影响。
         let retiring = Arc::new(AtomicBool::new(false));

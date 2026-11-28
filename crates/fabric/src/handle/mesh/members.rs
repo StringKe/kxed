@@ -21,18 +21,20 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         .metrics
         .live_nodes
         .store(observed.observed_nodes as u64, Ordering::Relaxed);
-    handle
-        .inner
-        .metrics
-        .gossip_auth_reject
-        .store(observed.auth_rejects, Ordering::Relaxed);
-    gossip_version_mismatch(&handle.inner, observed.version_mismatches);
+    if let Some(stats) = observed.gossip_stats {
+        handle
+            .inner
+            .metrics
+            .gossip_auth_reject
+            .store(stats.auth_rejects, Ordering::Relaxed);
+        gossip_version_mismatch(&handle.inner, stats.version_mismatches);
+        handle
+            .inner
+            .metrics
+            .keys
+            .store_gossip_accepts(stats.gossip_accepts);
+    }
     super::consistent::compare(&handle.inner, &next);
-    handle
-        .inner
-        .metrics
-        .keys
-        .store_gossip_accepts(observed.gossip_accepts);
     if !next.peers.is_empty() && !handle.inner.observed_peers.swap(true, Ordering::AcqRel) {
         warn_first_peer(&handle.inner);
     }

@@ -202,7 +202,7 @@ Plugin 身份由 `PluginId::of::<P>()` 唯一标识，同一类型在一个组�
 
 静态预检、复合插件与错误处理细则：
 
-- **只读预检方法**：`process_local_surfaces` 报告选用的进程内后端（覆盖 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push` 八个 `ProcessLocalSurface`，供 `N>1` 拦截未在 `fabric.allow_process_local` 承认的本地实现）；`check_config` 与无 `self` 的 `check_type_config` 在 `build` 前与离线 `config check` 执行配置校验。
+- **只读预检方法**：`process_local_surfaces` 报告选用的进程内后端（覆盖 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger` 九个 `ProcessLocalSurface`，供 `N>1` 拦截未在 `fabric.allow_process_local` 承认的本地实现）；`check_config` 与无 `self` 的 `check_type_config` 在 `build` 前与离线 `config check` 执行配置校验。
 - **配置错误归类**：`build`、`check_config`、`process_local_surfaces` 及 `ctx.config::<T>()?` 自动归为配置错误（退出码见 [配置预检](../../../docs/CONFIGURATION.md#配置预检)）；`start` 内判定的配置错误须显式调 `PluginError::config("..")` 或 `.map_err(PluginError::into_config)?`，否则按外部连接失败处理（`serve` 退出 1，启动档命令退出 69）。
 - **复合插件转发**：组合其他插件的复合插件通过 `embedded_plugins()` 声明内嵌 `PluginId`，并必须在全部钩子中完整转发内嵌插件的同名钩子（参考 [`FlyDatabaseAccountPlugin`](../../../plugins/livecell/plugin/src/fly/database.rs)）。
 - **上下文时效与脱敏**：`PluginRun` 仅在当次钩子内有效，运行期派生任务须在 `start` 保存 `ctx.tasks()?`；SeaORM `DbErr` 可直接 `?` 自动脱敏，切勿将含连接串或 SQL 的原始 `DbErr` 传给 `PluginError::context` 拼接；重复注入同类型状态返回 `DuplicateState`。

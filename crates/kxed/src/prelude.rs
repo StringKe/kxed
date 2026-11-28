@@ -28,6 +28,8 @@ pub use crate::plugins::http_client::AppCtxHttp as _;
 pub use crate::plugins::i18n::AppCtxI18n as _;
 #[cfg(feature = "ip")]
 pub use crate::plugins::ip::AppCtxIp as _;
+#[cfg(feature = "ledger")]
+pub use crate::plugins::ledger::AppCtxLedger as _;
 #[cfg(feature = "livecell")]
 pub use crate::plugins::livecell::AppCtxLivecell as _;
 #[cfg(feature = "notify")]
@@ -70,6 +72,8 @@ pub use crate::plugins::security::AppCtxRateLimiter as _;
 pub use crate::plugins::session::AppCtxSession as _;
 #[cfg(feature = "settings")]
 pub use crate::plugins::settings::AppCtxSettings as _;
+#[cfg(feature = "state-machine")]
+pub use crate::plugins::state_machine::AppCtxStateMachine as _;
 #[cfg(feature = "templates")]
 pub use crate::plugins::templates::AppCtxTemplates as _;
 pub use crate::procedure::{

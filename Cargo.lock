@@ -2966,6 +2966,7 @@ dependencies = [
  "kxed-plugin-auth",
  "kxed-plugin-authz",
  "kxed-plugin-cache",
+ "kxed-plugin-consensus",
  "kxed-plugin-device-lease",
  "kxed-plugin-draw",
  "kxed-plugin-features",
@@ -2973,6 +2974,7 @@ dependencies = [
  "kxed-plugin-i18n",
  "kxed-plugin-inspect",
  "kxed-plugin-ip",
+ "kxed-plugin-ledger",
  "kxed-plugin-livecell",
  "kxed-plugin-notify",
  "kxed-plugin-object-store",
@@ -2989,6 +2991,7 @@ dependencies = [
  "kxed-plugin-security",
  "kxed-plugin-session",
  "kxed-plugin-settings",
+ "kxed-plugin-state-machine",
  "kxed-plugin-templates",
  "kxed-presence",
  "kxed-procedure",
@@ -3158,6 +3161,19 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "kxed-example-consensus-ledger"
+version = "0.0.1-alpha"
+dependencies = [
+ "kxed",
+ "postcard",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -3589,6 +3605,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-plugin-consensus"
+version = "0.0.1-alpha"
+dependencies = [
+ "async-trait",
+ "blake3",
+ "bytes",
+ "kxed-core",
+ "kxed-duration",
+ "metrics",
+ "parking_lot 0.13.0",
+ "postcard",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "kxed-plugin-device-lease"
 version = "0.0.1-alpha"
 dependencies = [
@@ -3696,6 +3734,25 @@ dependencies = [
  "tempfile",
  "tokio",
  "tower",
+ "tracing",
+]
+
+[[package]]
+name = "kxed-plugin-ledger"
+version = "0.0.1-alpha"
+dependencies = [
+ "blake3",
+ "kxed-core",
+ "kxed-duration",
+ "kxed-plugin-seaorm",
+ "metrics",
+ "parking_lot 0.13.0",
+ "postcard",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 
@@ -4055,6 +4112,23 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "kxed-plugin-state-machine"
+version = "0.0.1-alpha"
+dependencies = [
+ "kxed-core",
+ "kxed-duration",
+ "kxed-plugin-redis",
+ "kxed-plugin-seaorm",
+ "kxed-sea-orm",
+ "parking_lot 0.13.0",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

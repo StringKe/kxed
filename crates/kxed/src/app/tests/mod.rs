@@ -193,3 +193,61 @@ async fn app_run_exits_with_an_error_after_a_fabric_task_fails() {
     assert!(message.contains("failed terminally"), "{message}");
     assert!(message.contains(FAILURE), "{message}");
 }
+
+#[tokio::test]
+async fn app_injects_custom_fabric_discovery_and_static_membership() {
+    use crate::fabric::{MembershipBackend, NodeId, StaticMembership, StaticPeerDiscovery};
+    use std::net::SocketAddr;
+    use std::sync::Arc;
+
+    let hinted: SocketAddr = "127.0.0.1:19876".parse().unwrap();
+    let backend = Arc::new(StaticMembership::new(NodeId(42), []));
+    assert!(!backend.supports_ephemeral_kv());
+    let discovery = Arc::new(
+        StaticPeerDiscovery::new([hinted]).with_refresh_interval(Duration::from_millis(15)),
+    );
+
+    let running = App::new()
+        .config(ephemeral())
+        .fabric_discovery(discovery)
+        .fabric_membership(backend.clone())
+        .start()
+        .await
+        .expect("app with custom fabric discovery and membership starts");
+
+    assert!(running.runtime.fabric.gossip_bound().is_none());
+    running.runtime.fabric.set_queue_depth(12);
+    running.runtime.fabric.set_connection_count(5);
+
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+        while !backend.hinted_peers().contains(&hinted)
+            || backend.local_kv("accepting").as_deref() != Some("true")
+        {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    })
+    .await
+    .expect("custom discovery hint and control-plane kv did not reach StaticMembership");
+
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    assert_eq!(backend.local_kv("queue_depth"), None);
+    assert_eq!(backend.local_kv("conn_count"), None);
+
+    running.shutdown().await.expect("app shutdown");
+    assert!(backend.is_closed());
+}
+
+#[tokio::test]
+async fn repeated_fabric_membership_fails_start() {
+    use crate::fabric::{NodeId, StaticMembership};
+    use std::sync::Arc;
+
+    let app = App::new()
+        .fabric_membership(Arc::new(StaticMembership::new(NodeId(1), [])))
+        .fabric_membership(Arc::new(StaticMembership::new(NodeId(2), [])));
+    let message = start_error(app).await;
+    assert!(
+        message.contains("App::fabric_membership"),
+        "expected App::fabric_membership error, got: {message}"
+    );
+}

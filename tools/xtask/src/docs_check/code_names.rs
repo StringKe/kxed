@@ -12,12 +12,12 @@ use std::path::Path;
 /// 域词；多段域词与单段域词并列，按最长前缀匹配。
 #[rustfmt::skip]
 pub const DOMAINS: &[&str] = &[
-    "auth", "authentication", "authorization", "cache", "channel", "command", "component", "cookies", "csrf", "database", "device_lease", "dispatch", "event", "feature", "fly", "http", "http_client", "inspect", "ip", "livecell", "maintenance", "migration", "notify", "object_store", "password", "policy", "presence", "push", "rate_limit", "redis", "resident", "rpc", "search", "seeder", "session", "settings", "signature", "task", "tenant", "topic", "totp", "webhook",
+    "auth", "authentication", "authorization", "cache", "channel", "command", "component", "consensus", "cookies", "csrf", "database", "device_lease", "dispatch", "event", "feature", "fly", "http", "http_client", "inspect", "ip", "ledger", "livecell", "maintenance", "migration", "notify", "object_store", "password", "policy", "presence", "push", "rate_limit", "redis", "resident", "rpc", "search", "seeder", "session", "settings", "signature", "task", "tenant", "topic", "totp", "webhook",
 ];
 /// 情形词，写在 code 末尾；多段情形词按整段匹配。`no_<物>` 与 `un<动词>able` 是另外两种固定写法。
 #[rustfmt::skip]
 pub const SITUATIONS: &[&str] = &[
-    "unavailable", "not_found", "not_registered", "not_declared", "missing", "required", "taken", "mismatch", "too_large", "too_long", "too_short", "exceeded", "exhausted", "timeout", "conflict", "violation", "failed", "panic", "internal", "busy", "rate_limited", "closed", "cancelled", "interrupted", "superseded", "expired", "stale", "lagged", "lost", "denied", "forbidden", "rejected", "unsupported", "unconfirmed", "indeterminate", "unknown", "not_executed", "partially_admitted", "settled", "business",
+    "unavailable", "not_found", "not_registered", "not_declared", "not_leader", "not_started", "missing", "required", "taken", "mismatch", "too_large", "too_long", "too_short", "exceeded", "exhausted", "timeout", "conflict", "violation", "failed", "panic", "internal", "busy", "draining", "rate_limited", "closed", "cancelled", "interrupted", "superseded", "expired", "stale", "lagged", "lost", "denied", "forbidden", "rejected", "unsupported", "unconfirmed", "indeterminate", "unknown", "not_executed", "partially_admitted", "settled", "business",
 ];
 /// HTTP 通用白名单。
 #[rustfmt::skip]

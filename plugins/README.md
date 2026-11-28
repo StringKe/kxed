@@ -56,6 +56,7 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 | [kxed-plugin-auth](auth/README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 服务端可撤销 token 与 cookie session、内建账户表、两步验证、可选 JWT 与有界 Argon2id |
 | [kxed-plugin-authz](authz/README.md) | `authz` | 按 guard 隔离的多租户路径级 RBAC，支持 default deny 与 deny 优先覆盖 |
 | [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | 统一 `Cache` 句柄，支持 Moka 进程内缓存或 Redis 集群共享缓存、标签失效、有序集合与互斥锁 |
+| [kxed-plugin-consensus](consensus/README.md) | `consensus` | 复制状态机与 Raft 共识插件，支持单机直通与多节点 Raft 集群、顺序追加 WAL、快照压缩、ReadIndex 线性一致读与平滑切主 |
 | [kxed-plugin-device-lease](device-lease/README.md) | `device-lease` | 单账号多端排他操作权租约，支持获取、续期与抢占踢下线 |
 | [kxed-plugin-draw](draw/README.md) | `draw` | 无状态公平随机工具库：操作系统随机源无偏洗牌、不放回抽取与 blake3 承诺揭示（commit-reveal） |
 | [kxed-plugin-features](features/README.md) | `features`（驱动由 `seaorm-*` 选择） | 功能开关与灰度放量，支持按主体稳定分桶、数据库动态覆盖与路由门禁 |
@@ -63,6 +64,7 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 | [kxed-plugin-i18n](i18n/README.md) | `i18n` | HTTP 多语言协商与校验错误翻译；底层 Fluent 目录库 [kxed-i18n](i18n/catalog/README.md) 与 Livecell 共用 |
 | [kxed-plugin-inspect](inspect/README.md) | `inspect` | 最近请求摘要、SQL 形状耗时与告警日志的进程内环形缓冲，支持运维端口查询、`POST /inspect/mcp` 自省与 Fly 面板展示 |
 | [kxed-plugin-ip](ip/README.md) | `ip`、`ip-update` | 本地 MMDB 库的国家、地区与 ASN 查询、国家路由门禁，以及校验后原子热更新 |
+| [kxed-plugin-ledger](ledger/README.md) | `ledger`、`ledger-sql` | 面向金融、游戏与虚拟币的 Sans-I/O 复式账本引擎、分片攒批运行时、多后端存储与局内子账本 |
 | [kxed-plugin-notify](notify/README.md) | `notify`（驱动由 `seaorm-*` 选择） | 业务同事务站内信与 outbox 异步多通道投递，带租约抢占、死信队列与运维命令 |
 | [kxed-plugin-object-store](object-store/README.md) | `object-store` | S3 兼容存储与本地目录客户端，支持流式上传、签名 URL、分段读写、多盘镜像与图片变体 |
 | [kxed-plugin-openapi](openapi/README.md) | `openapi` | 自动导出对外 Procedure 的 OpenAPI 3.1 与 AsyncAPI 文档，可合入原生路由并挂载在线调试页 |
@@ -78,6 +80,7 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 | [kxed-plugin-security](security/README.md) | `security`、`security-redis` | Host 白名单、HTTPS 跳转、请求体上限、CORS、CSRF、WebSocket Origin 与全局/路由/主体限流 |
 | [kxed-plugin-session](session/README.md) | `session`、`session-redis`（数据库存储由 `seaorm-*` 选择） | Cookie 会话管理、闪存回显、同步器 CSRF 令牌与会话并发锁，服务端仅存会话 ID 摘要 |
 | [kxed-plugin-settings](settings/README.md) | `settings`（驱动由 `seaorm-*` 选择；同开 `livecell-fly` 带设置页） | 乐观锁持久化的运行期动态设置组与多进程定期刷新；派生宏由 [kxed-plugin-settings-macros](settings/macros/README.md) 提供 |
+| [kxed-plugin-state-machine](state-machine/README.md) | `state-machine`、`state-machine-redis`（数据库存储由 `seaorm-*` 选择） | 扁平持久化业务状态机，支持 Guard、异步回调、CAS 并发控制、幂等重放、审计历史与可插拔存储适配器 |
 | [kxed-plugin-templates](templates/README.md) | `templates`、`templates-autoreload` | MiniJinja 服务端 HTML 模板渲染、错误页定制与开发期热重载 |
 | [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | Livecell 页面 HTTP/WebSocket 传输、跨节点转发、多语言、静态资产与 Fly 账户路由宿主 |
 

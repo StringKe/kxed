@@ -1,20 +1,23 @@
 pub(super) mod local;
+mod network;
 pub(super) mod shutdown;
 pub(super) mod tasks;
 pub(super) mod warnings;
 
 use super::{
-    accept_loop, bind_multicast_socket, gossip_ticks, mesh_loop, multicast_discovery_loop,
-    seed_refresh_loop, system_seed_lookup, AcceptingCheck, DialBackoff, FabricHandle, FabricOwner,
+    accept_loop, gossip_ticks, mesh_loop, AcceptingCheck, DialBackoff, FabricHandle, FabricOwner,
     InboundWarnings, Inner, LocalMsg, MembershipProjection, PeakLiveNodes, PlacementProbeHandler,
     PlacementProbes,
 };
 use crate::ask_table::{AckTable, AskTable};
 use crate::auth::FabricKeyring;
 use crate::budget::{Budgeted, LeaseBudget};
-use crate::config::{FabricConfigError, FabricDiscoveryMode, FabricSettings};
+use crate::config::{FabricConfigError, FabricMembershipBackend, FabricSettings};
+use crate::discovery::PeerDiscovery;
+#[cfg(test)]
+use crate::discovery::SeedDiscovery;
 use crate::inbound::InboundTracker;
-use crate::membership::Membership;
+use crate::membership::{MembershipBackend, MembershipTermination, StaticMembership};
 use crate::metrics::Metrics;
 use crate::session::PresenceTable;
 use crate::types::{MailboxHandler, ASK_SLOTS, HANDSHAKE_SLOTS, LOCAL_MAILBOX_BYTES};
@@ -23,8 +26,10 @@ use crate::TaskAdmissionGates;
 use arc_swap::ArcSwap;
 use flume::bounded;
 use local::local_worker;
+use network::{register_discoveries, spawn_chitchat_backend};
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
+#[cfg(test)]
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8};
@@ -32,10 +37,20 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tasks::{
     advertised_with_actual_port, busy_ratio_monitor, deadline_wheel, register_required_task,
-    reserve_gossip_addr,
 };
 use tokio::net::TcpListener;
 use tokio::sync::{watch, Mutex as TokioMutex, Notify, Semaphore};
+
+pub(in crate::handle) struct BootOptions {
+    pub(in crate::handle) allow_network: bool,
+    pub(in crate::handle) accepting: AcceptingCheck,
+    pub(in crate::handle) wire_shapes: WireShapes,
+    pub(in crate::handle) seed_refresh_interval: Duration,
+    pub(in crate::handle) extra_discoveries: Vec<Arc<dyn PeerDiscovery>>,
+    pub(in crate::handle) custom_membership: Option<Arc<dyn MembershipBackend>>,
+    pub(in crate::handle) custom_membership_termination: Option<MembershipTermination>,
+    pub(in crate::handle) seed_discovery_override: Option<Arc<dyn PeerDiscovery>>,
+}
 
 pub(super) async fn boot_inner(
     config: FabricSettings,
@@ -61,14 +76,19 @@ pub(super) async fn boot_inner_with_shapes(
     wire_shapes: WireShapes,
 ) -> Result<FabricHandle, FabricConfigError> {
     let seed_refresh_interval = config.detector.gossip_interval;
-    boot_with(
+    boot_with_options(
         config,
         handler,
-        allow_network,
-        accepting,
-        seed_refresh_interval,
-        system_seed_lookup,
-        wire_shapes,
+        BootOptions {
+            allow_network,
+            accepting,
+            wire_shapes,
+            seed_refresh_interval,
+            extra_discoveries: Vec::new(),
+            custom_membership: None,
+            custom_membership_termination: None,
+            seed_discovery_override: None,
+        },
     )
     .await
 }
@@ -86,31 +106,35 @@ where
     Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
     LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
 {
-    boot_with(
+    let seed_discovery = (!config.seeds.is_empty()).then(|| {
+        Arc::new(SeedDiscovery::with_lookup(
+            config.seeds.clone(),
+            seed_refresh_interval,
+            seed_lookup,
+        )) as Arc<dyn PeerDiscovery>
+    });
+    boot_with_options(
         config,
         handler,
-        allow_network,
-        accepting,
-        seed_refresh_interval,
-        seed_lookup,
-        WireShapes::default(),
+        BootOptions {
+            allow_network,
+            accepting,
+            wire_shapes: WireShapes::default(),
+            seed_refresh_interval,
+            extra_discoveries: Vec::new(),
+            custom_membership: None,
+            custom_membership_termination: None,
+            seed_discovery_override: seed_discovery,
+        },
     )
     .await
 }
 
-async fn boot_with<Lookup, LookupFuture>(
+pub(in crate::handle) async fn boot_with_options(
     mut config: FabricSettings,
     handler: Arc<dyn MailboxHandler>,
-    allow_network: bool,
-    accepting: AcceptingCheck,
-    seed_refresh_interval: Duration,
-    seed_lookup: Lookup,
-    wire_shapes: WireShapes,
-) -> Result<FabricHandle, FabricConfigError>
-where
-    Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
-    LookupFuture: Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static,
-{
+    options: BootOptions,
+) -> Result<FabricHandle, FabricConfigError> {
     config.validate_for_boot()?;
     let (local_tx, local_rx) = bounded::<Budgeted<LocalMsg>>(crate::types::LOCAL_MAILBOX_ITEMS);
     let metrics = Arc::new(Metrics::default());
@@ -130,6 +154,7 @@ where
         generation: config.generation,
         cluster_id: config.cluster_id.clone(),
         discovery_mode: config.discovery_mode,
+        membership_backend: config.membership_backend,
         capabilities: config.capabilities,
         task_gates: AtomicU8::new(TaskAdmissionGates::OPEN.bits()),
         resident_hosting: AtomicBool::new(false),
@@ -141,7 +166,7 @@ where
         explicit_identity: config.explicit_identity,
         gossip_ticks: gossip_ticks(config.detector.gossip_interval),
         retire_timeout: config.retire_timeout,
-        accepting,
+        accepting: options.accepting,
         work_intake: OnceLock::new(),
         handler: handler.clone(),
         local_tx,
@@ -165,7 +190,7 @@ where
         queue_depth: AtomicU32::new(0),
         connection_count: AtomicU64::new(0),
         fabric_keys,
-        wire_shapes,
+        wire_shapes: options.wire_shapes,
         closed: AtomicBool::new(false),
         shutdown_done: AtomicBool::new(false),
         shutdown_graceful: AtomicBool::new(false),
@@ -205,7 +230,7 @@ where
     };
     let task_handle = handle.detached();
 
-    if !allow_network {
+    if !options.allow_network {
         register_required_task(
             &inner,
             "local-mailbox",
@@ -231,44 +256,37 @@ where
         advertised_with_actual_port(config.cluster_advertise, actual_cluster);
     *inner.listener.lock() = Some(config.cluster_advertise);
 
-    let (membership, membership_termination, gossip_listen) = {
-        let mut attempts = 0;
-        loop {
-            attempts += 1;
-            let gossip_listen = reserve_gossip_addr(config.gossip_bind)?;
-            let mut trial_config = config.clone();
-            trial_config.gossip_advertise =
-                advertised_with_actual_port(trial_config.gossip_advertise, gossip_listen);
-            trial_config.gossip_bind = gossip_listen;
-
-            match Membership::spawn(
-                &trial_config,
-                gossip_listen,
-                handle.is_accepting(),
-                handle.task_admission_gates(),
-            )
-            .await
-            {
-                Ok((m, term)) => break (m, term, gossip_listen),
-                Err(_error) if attempts < 10 && config.gossip_bind.port() == 0 => {
-                    tokio::time::sleep(Duration::from_millis(5 * attempts)).await;
-                    continue;
-                }
-                Err(error) => return Err(membership_spawn_error(error)),
+    let (membership, membership_termination, bound_gossip): (
+        Arc<dyn MembershipBackend>,
+        Option<MembershipTermination>,
+        Option<SocketAddr>,
+    ) = if let Some(custom) = options.custom_membership {
+        (custom, options.custom_membership_termination, None)
+    } else {
+        match config.membership_backend {
+            FabricMembershipBackend::Chitchat => {
+                let (m, term, gossip_listen) = spawn_chitchat_backend(&config, &handle).await?;
+                config.gossip_advertise =
+                    advertised_with_actual_port(config.gossip_advertise, gossip_listen);
+                config.gossip_bind = gossip_listen;
+                *inner.gossip_addr.lock() = Some(config.gossip_advertise);
+                (Arc::new(m), Some(term), Some(gossip_listen))
+            }
+            FabricMembershipBackend::Static => {
+                let m = StaticMembership::from_settings(&config);
+                (Arc::new(m), None, None)
             }
         }
     };
-    config.gossip_advertise = advertised_with_actual_port(config.gossip_advertise, gossip_listen);
-    config.gossip_bind = gossip_listen;
-    *inner.gossip_addr.lock() = Some(config.gossip_advertise);
-    let _ = inner.bound.set((actual_cluster, gossip_listen));
-    let membership = Arc::new(membership);
+
+    let _ = inner.bound.set((actual_cluster, bound_gossip));
     *inner.membership.lock() = Some(membership.clone());
 
     tracing::info!(
         capabilities = %config.capabilities,
+        backend = membership.name(),
         fabric = %config.cluster_advertise,
-        gossip = %config.gossip_advertise,
+        gossip = ?bound_gossip.map(|_| config.gossip_advertise),
         "fabric network ready"
     );
     register_required_task(
@@ -286,11 +304,13 @@ where
         "busy-ratio",
         busy_ratio_monitor(task_handle.clone()),
     )?;
-    register_required_task(&inner, "membership", async move {
-        if let Err(error) = membership_termination.await {
-            tracing::error!(error = %error, "fabric membership task terminated");
-        }
-    })?;
+    if let Some(membership_termination) = membership_termination {
+        register_required_task(&inner, "membership", async move {
+            if let Err(error) = membership_termination.await {
+                tracing::error!(error = %error, "fabric membership task terminated");
+            }
+        })?;
+    }
     register_required_task(
         &inner,
         "accept-loop",
@@ -299,42 +319,17 @@ where
     register_required_task(
         &inner,
         "mesh-loop",
-        mesh_loop(task_handle.clone(), membership.clone()),
+        mesh_loop(task_handle.clone(), membership),
     )?;
-    if !config.seeds.is_empty() {
-        register_required_task(
-            &inner,
-            "seed-refresh",
-            seed_refresh_loop(
-                task_handle.clone(),
-                membership,
-                config.seeds.clone(),
-                seed_refresh_interval,
-                seed_lookup,
-            ),
-        )?;
-    }
-    if config.discovery_mode == FabricDiscoveryMode::Multicast {
-        let multicast_socket =
-            bind_multicast_socket(config.multicast_addr, config.gossip_advertise)?;
-        register_required_task(
-            &inner,
-            "multicast-discovery",
-            multicast_discovery_loop(
-                task_handle,
-                multicast_socket,
-                config.multicast_addr,
-                seed_refresh_interval,
-            ),
-        )?;
-    }
-    Ok(handle)
-}
 
-/// 配置已在 `validate_for_boot` 通过，走到这里的只有 gossip socket 的运行期 I/O 失败。
-fn membership_spawn_error(error: anyhow::Error) -> FabricConfigError {
-    let kind = error
-        .downcast_ref::<std::io::Error>()
-        .map_or(std::io::ErrorKind::Other, std::io::Error::kind);
-    FabricConfigError::Io(std::io::Error::new(kind, format!("{error:#}")))
+    register_discoveries(
+        &inner,
+        &task_handle,
+        &config,
+        bound_gossip,
+        options.seed_refresh_interval,
+        options.seed_discovery_override,
+        options.extra_discoveries,
+    )?;
+    Ok(handle)
 }

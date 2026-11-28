@@ -185,7 +185,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 
 只要配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode`，节点启动时就按多进程集群成员做严格检查。单机内存存储各进程互不相通，未在 `fabric.allow_process_local` 中显式放行时，预检与启动都会直接报错拦截：
 
-- 受控的 8 个本地数据面：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`。
+- 受控的 9 个本地数据面：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`。
 - 判定方式：各插件根据当前配置汇报自己是否落在了单机内存或本地目录上（例如 `session.backend` 默认是 `memory`，仅注册 `RedisPlugin` 而不改 `session.backend = "redis"` 仍算本地数据面）。
 - 运行期动态入网例外：启动时未配 `fabric.seeds` 且未开启 `fabric.discovery.mode`、运行中途才被其他节点拉进集群的进程不在启动预检范围内，入网后会打印 warn 日志并置降级指标。
 
@@ -223,6 +223,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 |---|---|
 | `fabric.cluster.id` | 节点之间拒绝互相入网 |
 | `fabric.discovery.mode`、`fabric.discovery.multicast_addr` | 部分节点按不同自动发现方式或监听不同组播地址寻址，无法自动汇合进同一成员视图 |
+| `fabric.membership.backend` | 部分节点走 chitchat UDP gossip、部分节点走静态成员列表，节点间无法收敛出一致的成员视图 |
 | `fabric.placement.quorum`、`fabric.placement.expected_nodes` | 各节点按不同多数派计算放置视图，网络分区时两侧可能同时选出主节点（各节点须统一只写 `expected_nodes` 或同时写 `quorum`） |
 | `residents.placement.lease_renew_interval`、`residents.placement.lease_duration`、`residents.placement.claim_grace`、`residents.placement.release_timeout`、`residents.placement.max_redirects`、`residents.placement.claim_concurrency`、`residents.call_timeout`、`residents.capacity.instances` | 故障接管等待窗口计算不一致，可能导致同一有状态实体在两台机器上同时激活，见 [RESIDENT 第 6 节](../capabilities/resident/docs/RESIDENT.md#6-接管门控) |
 | `app.key`、`app.previous_keys`、`app.url` | 一台节点签发的 Token、签名 URL、加密数据与 Cookie 在另一台节点验签或解密失败 |
@@ -524,7 +525,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；多进程组网时允许继续使用单机本地实现的白名单（可选值：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`，见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)） |
+| `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；多进程组网时允许继续使用单机本地实现的白名单（可选值：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`，见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)） |
 | `fabric.cluster.id` | `KXED__FABRIC__CLUSTER__ID` | `kxed`；集群标识名，名字相同的节点才会互相组网，集群内必须一致 |
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：单机无 `seeds` 时绑 `127.0.0.1:0`，配置了 `seeds` 时默认绑 `127.0.0.1:7900` |
 | `fabric.cluster.advertise` | `KXED__FABRIC__CLUSTER__ADVERTISE` | 默认按 `bind`、`pod_ip` 或 `advertise_cidr` 推导；监听 `0.0.0.0` 时须由三者之一给出单播地址 |
@@ -535,6 +536,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `fabric.advertise_cidr` | `KXED__FABRIC__ADVERTISE_CIDR` | `null`；填入 `"private"`（匹配 RFC 1918 / RFC 4193 唯一私网地址）或子网 CIDR（如 `"10.0.0.0/8"`）后，监听 `0.0.0.0` 时自动从本机启用网卡选取唯一匹配单播地址作为 `advertise`，命中零个或多个地址时拒绝启动 |
 | `fabric.discovery.mode` | `KXED__FABRIC__DISCOVERY__MODE` | `"none"`；自动节点发现方式：`"none"`（仅用 `seeds`）、`"multicast"`（本机多进程与二层局域网经加密 UDP 组播信标自动发现）、`"storage"`（云 VPC 跨子网复用共享 SQL 或 Redis 控制表登记心跳自动发现），集群内必须一致 |
 | `fabric.discovery.multicast_addr` | `KXED__FABRIC__DISCOVERY__MULTICAST_ADDR` | `"239.255.77.88:7901"`；`discovery.mode = "multicast"` 使用的组播地址与非零端口，集群内必须一致 |
+| `fabric.membership.backend` | `KXED__FABRIC__MEMBERSHIP__BACKEND` | `"chitchat"`；成员面实现后端：`"chitchat"`（默认，加密 UDP gossip）或 `"static"`（固定节点列表、无 UDP，适合受限网络与 StatefulSet），集群内必须一致 |
 | `fabric.node_id` | `KXED__FABRIC__NODE_ID` | 空；稳定节点标识，须与 `fabric.generation` 同时省略或同时设置 |
 | `fabric.generation` | `KXED__FABRIC__GENERATION` | 空；正整数，配置固定 `node_id` 时每次进程重启必须严格递增 |
 | `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；部署的目标节点总数（配置 `fabric.seeds` 或开启 `fabric.discovery.mode` 时必填，用于推导多数派 quorum），集群内必须一致 |
@@ -620,7 +622,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `livecell.uploads.token_key` | `KXED__LIVECELL__UPLOADS__TOKEN_KEY` | 可选（base64，至少 32 字节），省略时从 `app.key` 派生；上传令牌签名密钥，集群内必须一致 |
 | `livecell.uploads.previous_token_keys` | `KXED__LIVECELL__UPLOADS__PREVIOUS_TOKEN_KEYS` | `[]`；显式 `token_key` 轮换前的旧密钥列表，仅用于验签旧令牌，集群内必须一致 |
 
-### 存储与集成（`object_store.*`、`http_client.*`、`notify.*`、`features.*`、`settings.*`、`ip.*`、`reliable_push.*`）
+### 存储与集成（`object_store.*`、`http_client.*`、`notify.*`、`features.*`、`settings.*`、`ip.*`、`reliable_push.*`、`ledger.*`）
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
@@ -660,6 +662,12 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `reliable_push.backend` | `KXED__RELIABLE_PUSH__BACKEND` | `memory`（单机内存）或 `redis`（跨节点与重启后仍可断线续传，需 `reliable-push-redis` feature） |
 | `reliable_push.retention` | `KXED__RELIABLE_PUSH__RETENTION` | `1024`，范围 `1..=100000`；每个订阅主题缓存的最近事件条数，供客户端断线重连按序号补发 |
 | `reliable_push.key_prefix` | `KXED__RELIABLE_PUSH__KEY_PREFIX` | `kxed:push:`（非空）；Redis 后端键前缀 |
+| `ledger.backend` | `KXED__LEDGER__BACKEND` | `memory`（默认）、`wal`（本机日志与快照）或 `sql`（需 `ledger-sql` feature 与 `SeaOrmPlugin`） |
+| `ledger.wal_dir` | `KXED__LEDGER__WAL_DIR` | `./data/ledger-wal`；`ledger.backend = "wal"` 时的本地目录，不可为空 |
+| `ledger.batch_size` | `KXED__LEDGER__BATCH_SIZE` | `64`，范围 `1..=4096`；单分片攒批提交的请求批数上限 |
+| `ledger.batch_wait` | `KXED__LEDGER__BATCH_WAIT` | `2ms`，范围 `0ms..=5s`；攒批等待窗口时长 |
+| `ledger.hot_window_limit` | `KXED__LEDGER__HOT_WINDOW_LIMIT` | `100000`，范围 `0..=10000000`；单分片热窗口保留单据上限，`0` 为不限 |
+| `ledger.max_linked_chain` | `KXED__LEDGER__MAX_LINKED_CHAIN` | `64`，范围 `1..=1024`；单条 `LINKED` 原子链最大笔数 |
 
 重点配置项补充说明：
 
@@ -773,6 +781,26 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `i18n.dir` | `locales`；存放 `<locale>/*.ftl` 翻译文件的根目录（仅注册 `I18nPlugin` 时生效；只用 `LivecellPlugin` 时请勿配置此项，改用 `with_messages`），集群内必须一致 |
 | `i18n.default_locale` | `en`；请求语言未命中支持列表时的回退默认语言，集群内必须一致 |
 | `i18n.supported` | `["en"]`；全应用统一支持的语言标签列表（必须包含 `default_locale`），集群内必须一致 |
+
+**复制状态机与共识插件（feature `consensus`，见 [`plugins/consensus/README.md`](../plugins/consensus/README.md)）：**
+
+| Config key | 默认值或合同 |
+|---|---|
+| `consensus.mode` | `"standalone"`；运行模式：`"standalone"`（单机零配置直通）或 `"cluster"`（多节点 Raft 集群） |
+| `consensus.node_id` | `1`；本节点稳定数字 ID（必须 `>= 1`） |
+| `consensus.listen_addr` | `null`；共识节点间私网 TCP 监听地址，`cluster` 模式必填 |
+| `consensus.peers` | `[]`；对等节点列表 `[{ id, addr }]`，不可包含自身或重复 ID |
+| `consensus.data_dir` | `null`；顺序追加 WAL 与快照目录；`cluster` 模式未注入自定义 `LogStore` 时必填 |
+| `consensus.psk` | `null`；可选共识传输层预共享密钥（`SecretString`，`config show` 自动脱敏） |
+| `consensus.heartbeat_interval` | `"100ms"`；Leader 心跳发送间隔（必须 `> 0`） |
+| `consensus.election_timeout_min` | `"300ms"`；最小随机选举超时（必须大于 `heartbeat_interval`） |
+| `consensus.election_timeout_max` | `"600ms"`；最大随机选举超时（必须 `>= election_timeout_min`） |
+| `consensus.snapshot_threshold` | `1000`；触发自动快照压缩的已应用日志条数（`0` 关闭自动快照） |
+| `consensus.snapshot_chunk_bytes` | `262144`；大快照流式传输分片大小，范围 `1..=8388608` |
+| `consensus.max_batch_size` | `256`；单次批量日志复制与组提交条数上限，范围 `1..=65536` |
+| `consensus.rpc_timeout` | `"1s"`；单次节点间共识 RPC 超时（必须 `> 0`） |
+| `consensus.proposal_timeout` | `"5s"`；客户端写提案与 ReadIndex 线性一致读超时（必须 `> 0`） |
+| `consensus.dedup_capacity` | `10000`；客户端 `(client_id, request_seq)` 幂等去重表容量上限（最大 `1000000`） |
 
 ## 资产与代理
 

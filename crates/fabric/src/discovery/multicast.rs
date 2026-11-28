@@ -1,8 +1,9 @@
-//! 同集群加密 UDP 组播信标：本机多进程与二层局域网无需手写 `fabric.seeds`，靠 `cluster_id` 派生的 AEAD 密钥相互认证并交换 `gossip_advertise`。
+//! 同集群加密 UDP 组播信标发现器（第 1 层 `PeerDiscovery` 实现）：本机多进程与二层局域网无需手写 `fabric.seeds`，靠 `cluster_id` 派生的 AEAD 密钥相互认证并交换 `gossip_advertise`。
 
+use super::{DiscoveryCtx, PeerDiscovery, PeerSink};
 use crate::auth::{FabricKey, FabricKeyring, KEY_ID_LEN};
-use crate::handle::FabricHandle;
 use crate::types::NodeId;
+use async_trait::async_trait;
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, CHACHA20_POLY1305};
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use std::io;
@@ -101,7 +102,7 @@ impl BeaconKeys {
     }
 }
 
-pub(in crate::handle) fn bind_multicast_socket(
+pub(crate) fn bind_multicast_socket(
     multicast_addr: SocketAddr,
     gossip_advertise: SocketAddr,
 ) -> io::Result<UdpSocket> {
@@ -144,47 +145,83 @@ pub(in crate::handle) fn bind_multicast_socket(
     UdpSocket::from_std(socket.into())
 }
 
-pub(in crate::handle) async fn multicast_discovery_loop(
-    handle: FabricHandle,
+/// 基于加密 UDP 组播信标的第 1 层发现器。
+pub struct MulticastDiscovery {
     socket: UdpSocket,
     multicast_addr: SocketAddr,
     bootstrap_interval: Duration,
-) {
-    let keys = BeaconKeys::new(&handle.inner.fabric_keys, &handle.inner.cluster_id);
-    let Some(local_gossip) = handle.gossip_advertise() else {
-        return;
-    };
-    let mut tick = tokio::time::interval(bootstrap_interval);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let mut last_sent = None::<tokio::time::Instant>;
-    let mut buf = [0u8; MAX_DATAGRAM];
-    loop {
-        tokio::select! {
-            _ = handle.inner.close_notify.notified() => return,
-            received = socket.recv_from(&mut buf) => {
-                let Ok((len, _)) = received else {
-                    continue;
-                };
-                if let Some((peer_id, peer_addr)) = keys.open(&buf[..len]) {
-                    if peer_id != handle.local_id() {
-                        handle.discover_peers([peer_addr]).await;
+    keys: BeaconKeys,
+}
+
+impl MulticastDiscovery {
+    pub(crate) fn bind(
+        multicast_addr: SocketAddr,
+        gossip_advertise: SocketAddr,
+        keyring: &FabricKeyring,
+        cluster_id: &str,
+        bootstrap_interval: Duration,
+    ) -> io::Result<Self> {
+        let socket = bind_multicast_socket(multicast_addr, gossip_advertise)?;
+        let keys = BeaconKeys::new(keyring, cluster_id);
+        Ok(Self {
+            socket,
+            multicast_addr,
+            bootstrap_interval,
+            keys,
+        })
+    }
+}
+
+#[async_trait]
+impl PeerDiscovery for MulticastDiscovery {
+    fn name(&self) -> &'static str {
+        "multicast-discovery"
+    }
+
+    async fn discover(&self, _ctx: &DiscoveryCtx) -> anyhow::Result<Vec<SocketAddr>> {
+        Ok(Vec::new())
+    }
+
+    fn refresh_interval(&self, _ctx: &DiscoveryCtx) -> Option<Duration> {
+        None
+    }
+
+    async fn run(&self, ctx: DiscoveryCtx, sink: PeerSink) {
+        let Some(local_gossip) = ctx.local_gossip_addr() else {
+            return;
+        };
+        let mut tick = tokio::time::interval(self.bootstrap_interval);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut last_sent = None::<tokio::time::Instant>;
+        let mut buf = [0u8; MAX_DATAGRAM];
+        loop {
+            tokio::select! {
+                () = ctx.cancelled() => return,
+                received = self.socket.recv_from(&mut buf) => {
+                    let Ok((len, _)) = received else {
+                        continue;
+                    };
+                    if let Some((peer_id, peer_addr)) = self.keys.open(&buf[..len]) {
+                        if peer_id != ctx.local_id() {
+                            sink.report([peer_addr]).await;
+                        }
                     }
                 }
-            }
-            _ = tick.tick() => {
-                let live_peers = handle.inner.members.load().len();
-                let formed = live_peers + 1 >= handle.inner.placement_quorum;
-                let due = match last_sent {
-                    None => true,
-                    Some(at) if !formed => at.elapsed() >= bootstrap_interval,
-                    Some(at) => at.elapsed() >= STEADY_BEACON_INTERVAL,
-                };
-                if !due {
-                    continue;
-                }
-                last_sent = Some(tokio::time::Instant::now());
-                if let Some(packet) = keys.seal(handle.local_id(), local_gossip) {
-                    let _ = socket.send_to(&packet, multicast_addr).await;
+                _ = tick.tick() => {
+                    let live_peers = ctx.live_peer_count();
+                    let formed = live_peers + 1 >= ctx.placement_quorum();
+                    let due = match last_sent {
+                        None => true,
+                        Some(at) if !formed => at.elapsed() >= self.bootstrap_interval,
+                        Some(at) => at.elapsed() >= STEADY_BEACON_INTERVAL,
+                    };
+                    if !due {
+                        continue;
+                    }
+                    last_sent = Some(tokio::time::Instant::now());
+                    if let Some(packet) = self.keys.seal(ctx.local_id(), local_gossip) {
+                        let _ = self.socket.send_to(&packet, self.multicast_addr).await;
+                    }
                 }
             }
         }

@@ -1,7 +1,7 @@
 use crate::ask_table::{AckTable, AskTable};
 use crate::budget::{Budgeted, LeaseBudget};
 use crate::inbound::{InboundLease, InboundTracker};
-use crate::membership::Membership;
+use crate::membership::MembershipBackend;
 use crate::metrics::Metrics;
 use crate::session::{PeerSession, PresenceTable};
 use crate::types::{EnvelopeParts, MailboxHandler, NodeId, ProcessCapabilities, Reject, Uid};
@@ -97,6 +97,7 @@ struct Inner {
     generation: u64,
     cluster_id: String,
     discovery_mode: crate::config::FabricDiscoveryMode,
+    membership_backend: crate::config::FabricMembershipBackend,
     capabilities: ProcessCapabilities,
     task_gates: AtomicU8,
     /// Resident 放置候选资格位，独立于 capability bit：对端未发布该 kv 时握手与成员解析仍正常保留该节点。
@@ -157,13 +158,13 @@ struct Inner {
     task_failure_count: AtomicU64,
     task_failures: Mutex<Vec<String>>,
     close_notify: Notify,
-    membership: Mutex<Option<Arc<Membership>>>,
+    membership: Mutex<Option<Arc<dyn MembershipBackend>>>,
     membership_epoch: AtomicU64,
     membership_epoch_tx: Mutex<Option<watch::Sender<u64>>>,
     listener: Mutex<Option<SocketAddr>>,
     gossip_addr: Mutex<Option<SocketAddr>>,
-    /// 实际绑定的 (cluster, gossip) 地址；端口 0 时与配置值不同，只在网络启动后写一次。
-    bound: OnceLock<(SocketAddr, SocketAddr)>,
+    /// 实际绑定的 (cluster, gossip) 地址；端口 0 时与配置值不同，只在网络启动后写一次。无 UDP 后端时 gossip 为 None。
+    bound: OnceLock<(SocketAddr, Option<SocketAddr>)>,
     local_push: OnceLock<LocalPushFn>,
     user_fanout: delivery::user_fanout::UserFanout,
     dialing: Mutex<HashSet<NodeId>>,
@@ -223,6 +224,7 @@ fn session_accepting(inner: &Arc<Inner>) -> Arc<dyn Fn(u16) -> bool + Send + Syn
     })
 }
 
+mod builder;
 mod delivery;
 #[cfg(any(test, feature = "testing"))]
 mod direct;
@@ -237,6 +239,7 @@ mod results;
 mod status;
 mod wire_shapes;
 
+pub use builder::FabricBuilder;
 pub(crate) use delivery::user_fanout::NoRouteConfirmations;
 pub use delivery::{Traced, UserPushError};
 #[cfg(any(test, feature = "testing"))]
@@ -255,8 +258,6 @@ use lifecycle::{boot_inner, boot_inner_with_shapes};
 use membership_projection::{allowed_peers, peer_is_current_and_allowed, MembershipProjection};
 use mesh::accept::accept_loop;
 use mesh::backoff::{DialBackoff, InboundWarnings};
-use mesh::multicast::{bind_multicast_socket, multicast_discovery_loop};
-use mesh::seed::{seed_refresh_loop, system_seed_lookup};
 use mesh::{
     departed_in_view, gossip_ticks, install_session, mesh_loop, session_admissible,
     ClusterConsistent,

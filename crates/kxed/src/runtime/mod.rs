@@ -52,7 +52,7 @@ pub(crate) use http_connections::{
 };
 #[cfg(test)]
 pub(crate) use kernel::FABRIC_SHUTDOWN_DEADLINE;
-pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
+pub(crate) use kernel::{FabricKernel, FabricKernelOptions, FabricState, RuntimeOwner};
 pub(crate) use metrics::build_info::MAX_APP_VERSION_BYTES;
 pub(crate) use metrics::http_latency::UNMATCHED_ROUTE;
 pub(crate) use public_config::{RuntimeConfig, RuntimeConfigParts};

@@ -83,9 +83,7 @@ pub(super) fn update_test_members(handle: &FabricHandle, peers: &[LivePeer]) {
         &LivePeerSnapshot {
             peers: peers.to_vec(),
             observed_nodes: peers.len() + 1,
-            auth_rejects: 0,
-            version_mismatches: 0,
-            gossip_accepts: [0; 2],
+            gossip_stats: Some(crate::membership::GossipMetricsSnapshot::default()),
         },
     );
 }

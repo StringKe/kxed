@@ -1,255 +1,87 @@
-use crate::auth::FabricKeyring;
-use crate::config::FabricSettings;
+//! 第 2 层：成员面抽象（`MembershipBackend`）及其内置实现（`ChitchatMembership`、`StaticMembership`）。
+
 use crate::placement::MemberFacts;
 use crate::types::{NodeId, ProcessCapabilities, MAX_NODES};
 use crate::TaskAdmissionGates;
-use chitchat::{
-    spawn_chitchat, Chitchat, ChitchatConfig, ChitchatHandle, ChitchatId, FailureDetectorConfig,
-    NodeState, ProtocolVersion,
-};
-use parking_lot::Mutex;
-use std::collections::BTreeMap;
+use async_trait::async_trait;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{watch, Mutex as TokioMutex};
+
+mod chitchat_backend;
+mod gossip_values;
+mod static_backend;
+#[cfg(test)]
+mod tests;
+mod transport;
+
+pub use chitchat_backend::ChitchatMembership;
+#[cfg(test)]
+pub(crate) use chitchat_backend::ChitchatMembership as Membership;
+pub use static_backend::{StaticMembership, StaticPeer};
 
 /// 重放窗口表项在 `dead_node_grace` 之后再留的时间：表项逐出前 chitchat 已删掉对应成员。
 pub(crate) const REPLAY_RETENTION_MARGIN: Duration = Duration::from_secs(600);
 
 pub type MembershipTermination = Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send + 'static>>;
 
-/// 同时持有 chitchat task 和单独 clone 的 state view。
-pub struct Membership {
-    handle: Mutex<Option<ChitchatHandle>>,
-    state: Arc<TokioMutex<Chitchat>>,
-    live_nodes: watch::Receiver<BTreeMap<ChitchatId, NodeState>>,
-    pub node_id: NodeId,
-    gossip_auth: Arc<GossipAuthCounters>,
-}
+/// 第 2 层：集群成员视图与键值元数据同步后端抽象。
+///
+/// 负责维护集群内活跃成员视图、同步本机键值状态（如 `accepting`、`queue_depth`、`placement_view`）并接收来自第 1 层发现器的候选对端提示。
+#[async_trait]
+pub trait MembershipBackend: Send + Sync + 'static {
+    /// 后端名称（例如 `"chitchat"`、`"static"`）。
+    fn name(&self) -> &'static str;
 
-impl Membership {
-    pub async fn spawn(
-        cfg: &FabricSettings,
-        gossip_listen: SocketAddr,
-        accepting: bool,
-        task_gates: TaskAdmissionGates,
-    ) -> anyhow::Result<(Self, MembershipTermination)> {
-        let chitchat_id = ChitchatId::new(cfg.node_id.hex(), cfg.generation, cfg.gossip_advertise);
-        let fd = FailureDetectorConfig {
-            phi_threshold: cfg.detector.phi_threshold,
-            sampling_window_size: 1000,
-            max_interval: cfg.detector.max_interval(),
-            initial_interval: cfg.detector.initial_interval(),
-            dead_node_grace_period: cfg.detector.dead_node_grace,
-        };
-        let keys = GossipKeys::new(
-            &FabricKeyring::for_config(cfg.psk.as_ref()),
-            &cfg.cluster_id,
-        );
-        let gossip_auth = Arc::new(GossipAuthCounters::default());
-        let config = ChitchatConfig {
-            chitchat_id,
-            cluster_id: cfg.cluster_id.clone(),
-            extra_cluster_ids: Default::default(),
-            gossip_interval: cfg.detector.gossip_interval,
-            listen_addr: gossip_listen,
-            // hostname seed 由 seed_refresh_loop 解析，避免 chitchat 在 boot 中同步查 DNS；字面量本机地址在共享配置文件中跳过。
-            seed_nodes: cfg
-                .seeds
-                .iter()
-                .filter(|seed| {
-                    seed.parse::<SocketAddr>()
-                        .is_ok_and(|addr| addr != cfg.gossip_advertise)
-                })
-                .cloned()
-                .collect(),
-            failure_detector_config: fd,
-            marked_for_deletion_grace_period: cfg.detector.deletion_grace,
-            catchup_callback: None,
-            extra_liveness_predicate: Some(Box::new(gossip_liveness)),
-            protocol_version: ProtocolVersion::V0,
-        };
-        let kvs = [
-            (key::FABRIC_ADDR, cfg.cluster_advertise.to_string()),
-            (key::CAPABILITIES, capability_gossip_value(cfg.capabilities)),
-            (key::QUEUE_DEPTH, "0".to_string()),
-            (key::CONN_COUNT, "0".to_string()),
-            (key::ACCEPTING, accepting.to_string()),
-            (key::TASK_GATES, task_gate_gossip_value(task_gates)),
-        ]
-        .into_iter()
-        .map(|(key, value)| (key.to_string(), value))
-        .collect();
-        let transport = GossipTransport {
-            keys,
-            counters: gossip_auth.clone(),
-            retention: cfg.detector.dead_node_grace + REPLAY_RETENTION_MARGIN,
-        };
-        let handle = spawn_chitchat(config, kvs, &transport).await?;
-        let state = handle.chitchat();
-        let live_nodes = state.lock().await.live_nodes_watcher();
-        let termination = Box::pin(handle.termination_watcher());
-        Ok((
-            Self {
-                handle: Mutex::new(Some(handle)),
-                state,
-                live_nodes,
-                node_id: cfg.node_id,
-                gossip_auth,
-            },
-            termination,
-        ))
+    /// 本机逻辑节点 ID。
+    fn local_id(&self) -> NodeId;
+
+    /// 返回当前存活对端快照（不含本机，受 `MAX_NODES` 上界约束）。
+    fn live_peers(&self) -> LivePeerSnapshot;
+
+    /// 该后端是否适合高频瞬时 KV 写入（如 `queue_depth`、`conn_count`）。
+    ///
+    /// Gossip 最终一致后端返回 `true`；静态列表或强一致后端（如 Raft/etcd）应返回 `false`，避免每 tick 的负载上报造成 WAL 写放大。
+    fn supports_ephemeral_kv(&self) -> bool {
+        true
     }
 
-    /// 统计每个有效 logical node，但只保留最小的有界 projection。
-    pub fn live_peers(&self) -> LivePeerSnapshot {
-        let live_nodes = self.live_nodes.borrow();
-        let mut newest = None::<LivePeer>;
-        let mut peers = Vec::with_capacity(MAX_NODES);
-        let mut observed_nodes = 1usize;
-        for (id, state) in live_nodes.iter() {
-            let Some(candidate) = parse_live_peer(id, state) else {
-                continue;
-            };
-            if candidate.id == self.node_id {
-                continue;
-            }
-            match newest.as_mut() {
-                Some(current) if current.id == candidate.id => {
-                    if candidate.generation > current.generation {
-                        *current = candidate;
-                    }
-                }
-                Some(_) => {
-                    retain_peer(newest.replace(candidate).expect("live peer"), &mut peers);
-                    observed_nodes += 1;
-                }
-                None => newest = Some(candidate),
-            }
-        }
-        if let Some(candidate) = newest {
-            retain_peer(candidate, &mut peers);
-            observed_nodes += 1;
-        }
-        LivePeerSnapshot {
-            peers,
-            observed_nodes,
-            auth_rejects: self.gossip_auth.rejects.load(Ordering::Relaxed),
-            version_mismatches: self.gossip_auth.version_mismatches.load(Ordering::Relaxed),
-            gossip_accepts: self
-                .gossip_auth
-                .accepts
-                .each_ref()
-                .map(|count| count.load(Ordering::Relaxed)),
-        }
+    /// 发布或更新本机键值状态。
+    async fn set_kv(&self, key: &str, value: &str);
+
+    /// 向发现层上报的候选对端地址发起一次成员面探测或握手提示（例如 gossip Syn）。
+    async fn hint_peer(&self, addr: SocketAddr) -> anyhow::Result<()>;
+
+    /// 在指定截止时间前优雅关闭后端；返回 `(结果, 是否在期限内优雅结束)`。
+    async fn shutdown_by(&self, deadline: std::time::Instant) -> (anyhow::Result<()>, bool);
+
+    /// 无期限优雅关闭后端。
+    async fn shutdown(&self) -> anyhow::Result<()> {
+        let (result, _) = self
+            .shutdown_by(std::time::Instant::now() + Duration::from_secs(30))
+            .await;
+        result
     }
+
+    /// 立即中止后端，不等待优雅退出。
+    fn abort(&self);
 
     #[cfg(test)]
-    pub(crate) fn foreign_datagrams(&self) -> u64 {
-        self.gossip_auth.foreign.load(Ordering::Relaxed)
-    }
-
-    pub async fn set_kv(&self, key: &str, value: &str) {
-        self.state.lock().await.self_node_state().set(key, value);
-    }
-
-    pub async fn gossip(&self, addr: SocketAddr) -> anyhow::Result<()> {
-        self.handle
-            .lock()
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("chitchat handle is closed"))?
-            .gossip(addr)
-    }
-
-    pub async fn shutdown(&self) -> anyhow::Result<()> {
-        let handle = self.handle.lock().take().map(OwnedChitchat::new);
-        if let Some(handle) = handle {
-            handle.shutdown().await?;
-        }
-        Ok(())
-    }
-
-    pub(crate) async fn shutdown_by(
-        &self,
-        deadline: std::time::Instant,
-    ) -> (anyhow::Result<()>, bool) {
-        let handle = self.handle.lock().take().map(OwnedChitchat::new);
-        match handle {
-            Some(handle) => handle.shutdown_until(deadline).await,
-            None => (Ok(()), true),
-        }
-    }
-
-    pub fn abort(&self) {
-        if let Some(handle) = self.handle.lock().take() {
-            handle.abort();
-        }
+    fn foreign_datagrams(&self) -> u64 {
+        0
     }
 }
 
-impl Drop for Membership {
-    fn drop(&mut self) {
-        if let Some(handle) = self.handle.get_mut().take() {
-            handle.abort();
-        }
-    }
-}
-
-struct OwnedChitchat {
-    handle: Option<ChitchatHandle>,
-}
-
-impl OwnedChitchat {
-    fn new(handle: ChitchatHandle) -> Self {
-        Self {
-            handle: Some(handle),
-        }
-    }
-
-    async fn shutdown(mut self) -> anyhow::Result<()> {
-        let handle = self.handle.as_ref().expect("owned chitchat handle");
-        let _ = handle.initiate_shutdown();
-        let termination = handle.termination_watcher().await;
-        let joined = self
-            .handle
-            .take()
-            .expect("owned chitchat handle")
-            .shutdown()
-            .await;
-        joined.and(termination)
-    }
-
-    async fn shutdown_until(mut self, deadline: std::time::Instant) -> (anyhow::Result<()>, bool) {
-        let handle = self.handle.as_ref().expect("owned chitchat handle");
-        let _ = handle.initiate_shutdown();
-        let termination =
-            tokio::time::timeout_at(deadline.into(), handle.termination_watcher()).await;
-        if termination.is_err() {
-            handle.abort();
-        }
-        let joined = self
-            .handle
-            .take()
-            .expect("owned chitchat handle")
-            .shutdown()
-            .await;
-        match termination {
-            Ok(termination) => (joined.and(termination), true),
-            Err(_) => (Ok(()), false),
-        }
-    }
-}
-
-impl Drop for OwnedChitchat {
-    fn drop(&mut self) {
-        if let Some(handle) = &self.handle {
-            handle.abort();
-        }
-    }
+/// Gossip / Chitchat 后端专属的认证与版本校验累计计数。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GossipMetricsSnapshot {
+    /// 集群名相同、密钥不同而被丢弃的 gossip datagram 累计数。
+    pub auth_rejects: u64,
+    /// 集群名相同、`HELLO_VERSION` 不同而被丢弃的 gossip datagram 累计数。
+    pub version_mismatches: u64,
+    /// 本集群 gossip datagram 认证通过的累计数，按 `KeySlot` 下标。
+    pub gossip_accepts: [u64; 2],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -289,34 +121,27 @@ impl LivePeer {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LivePeerSnapshot {
     pub peers: Vec<LivePeer>,
     pub observed_nodes: usize,
-    /// 集群名相同、密钥不同而被丢弃的 gossip datagram 累计数。
-    pub auth_rejects: u64,
-    /// 集群名相同、`HELLO_VERSION` 不同而被丢弃的 gossip datagram 累计数。
-    pub version_mismatches: u64,
-    /// 本集群 gossip datagram 认证通过的累计数，按 `KeySlot` 下标。
-    pub gossip_accepts: [u64; 2],
+    /// Chitchat/Gossip 后端专属认证与版本指标；非 gossip 后端为 `None`。
+    pub gossip_stats: Option<GossipMetricsSnapshot>,
 }
 
-fn retain_peer(peer: LivePeer, peers: &mut Vec<LivePeer>) {
+pub(super) fn retain_peer(peer: LivePeer, peers: &mut Vec<LivePeer>) {
     if peers.len() < MAX_NODES {
         peers.push(peer);
     }
 }
 
-mod gossip_values;
-#[cfg(test)]
-mod tests;
-mod transport;
-
 #[cfg(any(test, feature = "fuzz"))]
-pub(crate) use gossip_values::parse_capabilities;
+pub(crate) use gossip_values::{capability_gossip_value, parse_capabilities};
 pub(crate) use gossip_values::{
-    capability_gossip_value, cluster_consistent_gossip_value, key, placement_silent_gossip_value,
+    cluster_consistent_gossip_value, key, placement_silent_gossip_value,
     placement_view_gossip_value, task_gate_gossip_value,
 };
+#[cfg(test)]
 use gossip_values::{gossip_liveness, parse_live_peer};
 #[cfg(feature = "fuzz")]
 pub(crate) use gossip_values::{
@@ -325,6 +150,7 @@ pub(crate) use gossip_values::{
 };
 #[cfg(test)]
 pub(crate) use transport::write_header;
+#[cfg(any(test, feature = "fuzz"))]
 pub(crate) use transport::GossipKeys;
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use transport::HEADER_LEN as GOSSIP_HEADER_LEN;
@@ -333,4 +159,3 @@ pub(crate) use transport::{
     open as open_gossip, Dropped, GossipSealer, ReplayWindow, OVERHEAD as GOSSIP_OVERHEAD,
     WINDOW as REPLAY_WINDOW,
 };
-use transport::{GossipAuthCounters, GossipTransport};

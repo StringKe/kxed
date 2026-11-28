@@ -1,6 +1,7 @@
+use crate::membership::StaticPeer;
 use crate::types::{NodeId, ProcessCapabilities};
 use std::net::{IpAddr, SocketAddr};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use thiserror::Error;
 
 mod boot;
@@ -8,6 +9,8 @@ mod consistent;
 mod detector;
 mod discovery;
 mod endpoint;
+mod identity;
+mod membership;
 mod placement;
 mod process_local;
 mod psk;
@@ -22,6 +25,9 @@ use detector::{detector, validate_detector};
 use discovery::{parse_advertise_cidr, parse_discovery_mode, parse_multicast_addr};
 pub use discovery::{FabricDiscoveryMode, DEFAULT_MULTICAST_ADDR};
 use endpoint::{cluster_bind, gossip_bind, resolve_advertise, Endpoint};
+use identity::identity;
+use membership::parse_membership_backend;
+pub use membership::FabricMembershipBackend;
 use placement::placement_quorum;
 pub use process_local::{allowed_process_local, configures_cluster};
 use psk::{require_psk_off_loopback, standalone_default};
@@ -55,6 +61,10 @@ pub struct FabricSettings {
     pub seeds: Vec<String>,
     pub discovery_mode: FabricDiscoveryMode,
     pub multicast_addr: SocketAddr,
+    /// 成员面后端类型：`chitchat`（默认）或 `static`（无 UDP 固定节点列表）。
+    pub membership_backend: FabricMembershipBackend,
+    /// `membership_backend = Static` 时预置的静态对端列表；也可配合 `FabricBuilder::with_membership` 覆写。
+    pub static_peers: Vec<StaticPeer>,
     pub psk: Option<FabricPsk>,
     /// 放置视图一致性 quorum：与本机发布相同视图指纹的成员数（含本机）低于它时，本机的 Resident/Cron 放置一律 degraded。配置了 seeds 或 discovery 时必须 >= 2，否则孤立进程会自认 owner。
     pub placement_quorum: u16,
@@ -67,9 +77,9 @@ pub struct FabricSettings {
 }
 
 impl FabricSettings {
-    /// 配置了 seeds 或开启了自动发现的进程启动即按集群成员判定；其余进程要等运行期被别人加入。
+    /// 配置了 seeds、自动发现或静态对端的进程启动即按集群成员判定；其余进程要等运行期被别人加入。
     pub fn starts_clustered(&self) -> bool {
-        !self.seeds.is_empty() || self.discovery_mode.is_enabled()
+        !self.seeds.is_empty() || self.discovery_mode.is_enabled() || !self.static_peers.is_empty()
     }
 
     pub fn from_env() -> Result<Self, FabricConfigError> {
@@ -101,6 +111,7 @@ impl FabricSettings {
         let seeds = parse_seed_list(get("SEEDS")?)?;
         let discovery_mode = parse_discovery_mode(get("DISCOVERY_MODE")?.as_deref())?;
         let multicast_addr = parse_multicast_addr(get("DISCOVERY_MULTICAST_ADDR")?.as_deref())?;
+        let membership_backend = parse_membership_backend(get("MEMBERSHIP_BACKEND")?.as_deref())?;
         let clustered = !seeds.is_empty() || discovery_mode.is_enabled();
         let pod_ip = get("POD_IP")?;
         let advertise_cidr = parse_advertise_cidr(get("ADVERTISE_CIDR")?.as_deref())?;
@@ -168,6 +179,8 @@ impl FabricSettings {
             seeds,
             discovery_mode,
             multicast_addr,
+            membership_backend,
+            static_peers: Vec::new(),
             psk,
             placement_quorum,
             explicit_identity,
@@ -181,6 +194,7 @@ impl FabricSettings {
         let seeds = parse_seed_list(settings.seeds.as_text())?;
         let discovery_mode = parse_discovery_mode(Some(&settings.discovery.mode))?;
         let multicast_addr = parse_multicast_addr(Some(&settings.discovery.multicast_addr))?;
+        let membership_backend = parse_membership_backend(Some(&settings.membership.backend))?;
         let clustered = !seeds.is_empty() || discovery_mode.is_enabled();
         let advertise_cidr = parse_advertise_cidr(settings.advertise_cidr.as_deref())?;
         let cluster_bind = cluster_bind(settings.cluster.bind.as_deref(), &seeds)?;
@@ -250,6 +264,8 @@ impl FabricSettings {
             seeds,
             discovery_mode,
             multicast_addr,
+            membership_backend,
+            static_peers: Vec::new(),
             psk,
             placement_quorum,
             explicit_identity,
@@ -273,35 +289,6 @@ impl FabricSettings {
     }
 }
 
-fn identity(
-    node_id: Option<&str>,
-    generation: Option<&str>,
-) -> Result<(NodeId, u64), FabricConfigError> {
-    match (node_id, generation) {
-        (None, None) => Ok((NodeId(fresh_id()), current_generation())),
-        (Some(node_id), Some(generation)) => {
-            let node_id = NodeId::from_hex(node_id)
-                .or_else(|| node_id.parse::<u128>().ok().map(NodeId))
-                .ok_or_else(|| {
-                    FabricConfigError::Invalid(
-                        "fabric.node_id must be 32 hexadecimal digits or a decimal u128".into(),
-                    )
-                })?;
-            let generation = generation
-                .parse::<u64>()
-                .ok()
-                .filter(|value| *value != 0)
-                .ok_or_else(|| {
-                    FabricConfigError::Invalid("fabric.generation must be an integer >= 1".into())
-                })?;
-            Ok((node_id, generation))
-        }
-        _ => Err(FabricConfigError::Invalid(
-            "fabric.node_id and fabric.generation must be configured together".into(),
-        )),
-    }
-}
-
 pub fn parse_addr(s: &str) -> Result<SocketAddr, FabricConfigError> {
     s.parse()
         .map_err(|e| FabricConfigError::Invalid(format!("addr {s}: {e}")))
@@ -319,25 +306,6 @@ pub fn socket_addr(pod_ip: &str, port: u16) -> Result<SocketAddr, FabricConfigEr
     };
     text.parse()
         .map_err(|e| FabricConfigError::Invalid(format!("fabric.pod_ip: {e}")))
-}
-
-fn fresh_id() -> u128 {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(1);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    nanos
-        ^ ((std::process::id() as u128) << 96)
-        ^ ((SEQ.fetch_add(1, Ordering::Relaxed) as u128) << 64)
-}
-
-fn current_generation() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use crate::plugin::{PluginError, PluginManager, PluginRegistry};
 use crate::runtime::RuntimeConfig;
 use crate::runtime::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, FabricKernel,
-    RuntimeConfigParts, RuntimeOwner, TransportLimits, APP_SLOT,
+    FabricKernelOptions, RuntimeConfigParts, RuntimeOwner, TransportLimits, APP_SLOT,
 };
 use crate::Result;
 use kxed_core::crypto::WebhookSources;
@@ -119,10 +119,19 @@ impl App {
         plugins.provide_framework_state(kxed_core::HttpBodyLimit::new(
             transport.http_max_body_bytes,
         ))?;
+        let (membership, membership_termination) = match self.fabric_membership.take() {
+            Some((membership, termination)) => (Some(membership), termination),
+            None => (None, None),
+        };
+        let fabric_options = FabricKernelOptions {
+            discoveries: std::mem::take(&mut self.fabric_discoveries),
+            membership,
+            membership_termination,
+        };
         let kernel = tokio::select! {
             biased;
             _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),
-            kernel = FabricKernel::boot(config, plugins.readiness()) => kernel?,
+            kernel = FabricKernel::boot_with_options(config, plugins.readiness(), fabric_options) => kernel?,
         };
         let fabric = kernel.state().fabric;
         fabric.publish_cluster_consistent(consistent);

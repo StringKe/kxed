@@ -80,3 +80,31 @@ fn discovery_mode_requires_expected_nodes_and_enables_clustered_startup() {
     assert!(parse_multicast_addr(Some("10.0.0.1:7901")).is_err());
     assert!(parse_multicast_addr(Some("239.255.77.88:0")).is_err());
 }
+
+#[test]
+fn membership_backend_defaults_to_chitchat_and_parses_static() {
+    let default_cfg = FabricSettings::from_vars(|_| None).unwrap();
+    assert_eq!(
+        default_cfg.membership_backend,
+        FabricMembershipBackend::Chitchat
+    );
+
+    let static_cfg = FabricSettings::from_vars(|key| match key {
+        "MEMBERSHIP_BACKEND" => Some("static".to_owned()),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(
+        static_cfg.membership_backend,
+        FabricMembershipBackend::Static
+    );
+    assert_eq!(static_cfg.membership_backend.as_str(), "static");
+
+    let err = FabricSettings::from_vars(|key| match key {
+        "MEMBERSHIP_BACKEND" => Some("etcd".to_owned()),
+        _ => None,
+    })
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("fabric.membership.backend"), "{err}");
+}

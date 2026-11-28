@@ -1,5 +1,5 @@
 use crate::plugin::PluginError;
-use crate::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use crate::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use crate::sync::Mutex;
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
@@ -16,7 +16,7 @@ pub struct ProcessTopology {
 #[derive(Default)]
 struct Latch {
     clustered: AtomicBool,
-    process_local: AtomicU8,
+    process_local: AtomicU16,
     hooks: Mutex<Vec<ClusteredHook>>,
 }
 
@@ -31,10 +31,11 @@ pub enum ProcessLocalSurface {
     Auth,
     ObjectStore,
     ReliablePush,
+    Ledger,
 }
 
 impl ProcessLocalSurface {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Session,
         Self::Cache,
         Self::RateLimit,
@@ -43,6 +44,7 @@ impl ProcessLocalSurface {
         Self::Auth,
         Self::ObjectStore,
         Self::ReliablePush,
+        Self::Ledger,
     ];
 
     /// 配置里的写法。
@@ -56,6 +58,7 @@ impl ProcessLocalSurface {
             Self::Auth => "auth",
             Self::ObjectStore => "object_store",
             Self::ReliablePush => "reliable_push",
+            Self::Ledger => "ledger",
         }
     }
 
@@ -63,8 +66,8 @@ impl ProcessLocalSurface {
         Self::ALL.into_iter().find(|surface| surface.name() == name)
     }
 
-    const fn bit(self) -> u8 {
-        1 << self as u8
+    const fn bit(self) -> u16 {
+        1 << self as u16
     }
 }
 

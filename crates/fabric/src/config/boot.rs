@@ -3,6 +3,7 @@
 use super::detector::{validate_detector, FabricDetector};
 use super::discovery::{check_multicast_addr, FabricDiscoveryMode};
 use super::endpoint::{check_advertise, Endpoint};
+use super::membership::FabricMembershipBackend;
 use super::placement::{reject_isolated_quorum, reject_unreachable_quorum};
 use super::session::validate_retire_timeout;
 use super::{psk, FabricConfigError, FabricSettings};
@@ -26,6 +27,8 @@ impl FabricSettings {
             seeds: Vec::new(),
             discovery_mode: FabricDiscoveryMode::None,
             multicast_addr: SocketAddr::from(([239, 255, 77, 88], 7901)),
+            membership_backend: FabricMembershipBackend::Chitchat,
+            static_peers: Vec::new(),
             psk: None,
             placement_quorum: 1,
             explicit_identity: false,

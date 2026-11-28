@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+- **复式账本官方插件（`kxed-plugin-ledger`，facade feature `ledger` / `ledger-sql`）**：新增面向金融、游戏与虚拟币场景的 Sans-I/O 复式账本状态机 `LedgerEngine`、局内子账本 `SessionLedger`、分片攒批运行时 `LedgerService` 与内存/本地 WAL/SeaORM SQL 三类存储后端，接入 `AppCtxLedger` 与集群 Fabric HRW 分片放置。
+
 ## [0.0.1-alpha]
 
 kxed 首个公开开源与 crates.io Alpha 预发布版本：写一份 Rust 业务代码，构建成一个独立二进制，既可零外部依赖单机启动，也可原样运行多个进程组成对等集群。完整文档见 [文档索引](docs/README.md) 与 [https://kxed.dev/docs](https://kxed.dev/docs)。

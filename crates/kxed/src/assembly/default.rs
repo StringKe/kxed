@@ -161,6 +161,10 @@ impl DefaultAssembly {
         let lifecycle = plugins.lifecycle();
         let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric.clone()));
         let control = std::sync::Arc::new(super::FabricTaskControlAdapter::new(fabric.clone()));
+        #[cfg(feature = "ledger")]
+        plugins
+            .provide(super::installed_ledger_placement(fabric.clone()))
+            .map(drop)?;
         let cron_placement = std::sync::Arc::new(super::FabricCronPlacement::new(fabric));
         if app.task_store.is_none()
             && matches!(task_storage, crate::runtime::TaskStorageBackend::Memory)
