@@ -1,0 +1,206 @@
+name: Publish
+
+on:
+  push:
+    tags:
+      - "v0.0.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Git tag to publish (supports v0.0.<N>-alpha, v0.0.<N>-beta, v0.0.<N>; gate currently locked to alpha)"
+        required: true
+        type: string
+      dry_run:
+        description: "Run packaging and preflight checks only without uploading to crates.io"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: publish-crates
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  id-token: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_STAGE_GATE: alpha
+
+jobs:
+  publish:
+    name: Publish 0.0.x Release to crates.io & GitHub
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Classify 0.0.x tier and enforce Release Stage Gate
+        id: stage_guard
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "${REF_TYPE}" == "tag" ]]; then
+            TAG="${REF_NAME}"
+          else
+            TAG="${INPUT_TAG}"
+          fi
+
+          if [[ "${TAG}" =~ ^v0\.0\.[1-9][0-9]*-alpha$ ]]; then
+            STAGE="alpha"
+            PRERELEASE="true"
+            TITLE_SUFFIX=" (Alpha)"
+          elif [[ "${TAG}" =~ ^v0\.0\.[1-9][0-9]*-beta$ ]]; then
+            STAGE="beta"
+            PRERELEASE="true"
+            TITLE_SUFFIX=" (Beta)"
+          elif [[ "${TAG}" =~ ^v0\.0\.[1-9][0-9]*$ ]]; then
+            STAGE="stable"
+            PRERELEASE="false"
+            TITLE_SUFFIX=""
+          else
+            echo "::error::Invalid release tag '${TAG}'. Must match v0.0.<N>-alpha, v0.0.<N>-beta, or v0.0.<N> (N >= 1, no leading zero)." >&2
+            exit 1
+          fi
+
+          if [[ "${STAGE}" != "${RELEASE_STAGE_GATE}" ]]; then
+            echo "::error::Release Stage Gate is locked to '${RELEASE_STAGE_GATE}': refusing '${STAGE}' release tag '${TAG}'." >&2
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "stage=${STAGE}" >> "${GITHUB_OUTPUT}"
+          echo "prerelease=${PRERELEASE}" >> "${GITHUB_OUTPUT}"
+          echo "title_suffix=${TITLE_SUFFIX}" >> "${GITHUB_OUTPUT}"
+          echo "RELEASE_TAG=${TAG}" >> "${GITHUB_ENV}"
+          echo "RELEASE_STAGE=${STAGE}" >> "${GITHUB_ENV}"
+          echo "RELEASE_PRERELEASE=${PRERELEASE}" >> "${GITHUB_ENV}"
+
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.stage_guard.outputs.tag }}
+
+      - name: Enforce Cargo.toml version and stage match
+        run: |
+          set -euo pipefail
+          VERSION="$(awk '
+            /^\[workspace\.package\]$/ { in_pkg = 1; next }
+            /^\[/ { in_pkg = 0 }
+            in_pkg && /^version[[:space:]]*=/ {
+              gsub(/.*=[[:space:]]*"|"[[:space:]]*$/, "")
+              print
+              exit
+            }
+          ' Cargo.toml)"
+          if [[ "v${VERSION}" != "${RELEASE_TAG}" ]]; then
+            echo "::error::Tag '${RELEASE_TAG}' does not match Cargo.toml version 'v${VERSION}'." >&2
+            exit 1
+          fi
+          case "${RELEASE_STAGE}" in
+            alpha)
+              [[ "${VERSION}" =~ ^0\.0\.[1-9][0-9]*-alpha$ ]] || { echo "::error::Cargo.toml '${VERSION}' is not a valid 0.0.x-alpha version." >&2; exit 1; }
+              ;;
+            beta)
+              [[ "${VERSION}" =~ ^0\.0\.[1-9][0-9]*-beta$ ]] || { echo "::error::Cargo.toml '${VERSION}' is not a valid 0.0.x-beta version." >&2; exit 1; }
+              ;;
+            stable)
+              [[ "${VERSION}" =~ ^0\.0\.[1-9][0-9]*$ ]] || { echo "::error::Cargo.toml '${VERSION}' is not a valid 0.0.x stable version." >&2; exit 1; }
+              ;;
+            *)
+              echo "::error::Unsupported stage '${RELEASE_STAGE}'." >&2
+              exit 1
+              ;;
+          esac
+          echo "Verified ${RELEASE_STAGE} version ${VERSION} (prerelease=${RELEASE_PRERELEASE}) under gate=${RELEASE_STAGE_GATE}"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+          components: clippy, rustfmt
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run release preflight checks
+        env:
+          KXED_RELEASE_STAGE_GATE: ${{ env.RELEASE_STAGE_GATE }}
+        run: |
+          cargo fmt --all -- --check
+          cargo test --locked -p xtask
+          cargo xtask code-shape
+          cargo xtask manifest-check
+          cargo xtask docs-check
+          cargo xtask publish-plan
+
+      - name: Dry-run topological packaging
+        if: ${{ inputs.dry_run == true }}
+        env:
+          KXED_RELEASE_STAGE_GATE: ${{ env.RELEASE_STAGE_GATE }}
+        run: cargo xtask publish --stage "${RELEASE_STAGE}" --dry-run --tag "${RELEASE_TAG}"
+
+      - name: Authenticate with crates.io via OIDC Trusted Publishing
+        id: crates_oidc
+        if: ${{ inputs.dry_run != true }}
+        continue-on-error: true
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Resolve crates.io registry token (OIDC or secret fallback)
+        if: ${{ inputs.dry_run != true }}
+        env:
+          OIDC_TOKEN: ${{ steps.crates_oidc.outputs.token }}
+          SECRET_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${OIDC_TOKEN}" ]]; then
+            echo "Using short-lived OIDC token from crates.io Trusted Publishing"
+            echo "::add-mask::${OIDC_TOKEN}"
+            echo "CARGO_REGISTRY_TOKEN=${OIDC_TOKEN}" >> "${GITHUB_ENV}"
+          elif [[ -n "${SECRET_TOKEN}" ]]; then
+            echo "Using CARGO_REGISTRY_TOKEN repository secret"
+            echo "::add-mask::${SECRET_TOKEN}"
+            echo "CARGO_REGISTRY_TOKEN=${SECRET_TOKEN}" >> "${GITHUB_ENV}"
+          else
+            echo "::error::Neither crates.io OIDC Trusted Publishing nor secrets.CARGO_REGISTRY_TOKEN provided a token." >&2
+            exit 1
+          fi
+
+      - name: Publish crates in topological order (layers 0..=10)
+        if: ${{ inputs.dry_run != true }}
+        env:
+          KXED_RELEASE_STAGE_GATE: ${{ env.RELEASE_STAGE_GATE }}
+        run: cargo xtask publish --stage "${RELEASE_STAGE}" --tag "${RELEASE_TAG}"
+
+      - name: Create GitHub Release
+        if: ${{ inputs.dry_run != true }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TITLE_SUFFIX: ${{ steps.stage_guard.outputs.title_suffix }}
+        run: |
+          set -euo pipefail
+          if [[ "${RELEASE_STAGE}" != "${RELEASE_STAGE_GATE}" ]]; then
+            echo "::error::Release Stage Gate '${RELEASE_STAGE_GATE}' blocked GitHub Release creation for '${RELEASE_STAGE}'." >&2
+            exit 1
+          fi
+          if [[ "${RELEASE_PRERELEASE}" == "true" ]]; then
+            RELEASE_FLAGS=(--prerelease --latest=false)
+          else
+            RELEASE_FLAGS=(--latest)
+          fi
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release edit "${RELEASE_TAG}" "${RELEASE_FLAGS[@]}"
+          else
+            gh release create "${RELEASE_TAG}" \
+              --verify-tag \
+              "${RELEASE_FLAGS[@]}" \
+              --title "kxed ${RELEASE_TAG}${TITLE_SUFFIX}" \
+              --generate-notes
+          fi
+          IS_PRERELEASE="$(gh release view "${RELEASE_TAG}" --json isPrerelease --jq '.isPrerelease')"
+          if [[ "${IS_PRERELEASE}" != "${RELEASE_PRERELEASE}" ]]; then
+            echo "::error::GitHub Release '${RELEASE_TAG}' isPrerelease=${IS_PRERELEASE} did not match expected ${RELEASE_PRERELEASE}." >&2
+            exit 1
+          fi
