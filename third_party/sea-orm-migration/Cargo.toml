@@ -107,7 +107,7 @@ package = "kxed-sea-orm"
 version = "=0.0.1-alpha"
 path = "../sea-orm"
 default-features = false
-features = ["schema-sync"]
+features = ["macros", "schema-sync"]
 
 [dependencies.sea-schema]
 version = "0.18.1"

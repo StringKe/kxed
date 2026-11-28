@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 use tungstenite::{Message, WebSocket};
 
 const HANDSHAKE_WITHIN: Duration = Duration::from_secs(5);
-const READ_BUDGET: Duration = Duration::from_millis(200);
+const READ_BUDGET: Duration = Duration::from_millis(400);
 const HEARTBEAT_EVERY: Duration = Duration::from_millis(20);
 const DELAYED_FRAME: Duration = Duration::from_secs(1);
 const IN_BUDGET_FRAME: Duration = Duration::from_millis(140);
-const TRICKLE_STEP: Duration = Duration::from_millis(70);
+const TRICKLE_STEP: Duration = Duration::from_millis(120);
 
 fn server(
     run: impl FnOnce(WebSocket<TcpStream>, Receiver<()>) + Send + 'static,
