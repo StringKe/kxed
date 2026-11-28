@@ -183,6 +183,7 @@ fn await_end_does_not_change_the_next_recv_budget() {
     let (mut client, stop, server) = server(|mut socket, stopped| {
         if heartbeat_until(&mut socket, &stopped, Instant::now() + IN_BUDGET_FRAME) {
             let _ = socket.send(Message::text("still available"));
+            let _ = stopped.recv_timeout(DELAYED_FRAME);
         }
     });
     client.set_read_timeout(READ_BUDGET).unwrap();
