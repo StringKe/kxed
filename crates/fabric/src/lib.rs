@@ -34,7 +34,6 @@ pub use discovery::{
     DiscoveryCancel, DiscoveryCtx, MulticastDiscovery, PeerDiscovery, PeerSink, SeedDiscovery,
     StaticPeerDiscovery, StorageDiscovery, StorageDiscoveryClient,
 };
-pub use handle::{FabricBuilder, FabricHandle, PLACEMENT_PROBE_TTL};
 #[cfg(any(test, feature = "testing"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use handle::{tcp_pair, CountingHandler, EchoHandler};
@@ -42,6 +41,7 @@ pub use handle::{
     DegradedReason, LocalPushError, PlacementAgreement, ResidentHosts, SchedulerPlacement, Traced,
     UserPushError,
 };
+pub use handle::{FabricBuilder, FabricHandle, PLACEMENT_PROBE_TTL};
 pub use membership::{
     ChitchatMembership, GossipMetricsSnapshot, LivePeer, LivePeerSnapshot, MembershipBackend,
     MembershipTermination, StaticMembership, StaticPeer,

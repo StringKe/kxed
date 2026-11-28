@@ -1,5 +1,7 @@
 # Fly 后台应用层
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-livecell-fly` 是构建在 `kxed-livecell-sdui` 之上的企业管理后台应用层，提供 `Panel` 面板、声明式 `Resource` 增删改查四页、关联管理、自定义动作、仪表盘以及后台登录与多租户流程。在 `kxed` 主包中启用 `livecell-fly`（搭配关系库时启用 `livecell-fly-seaorm` 与对应 `seaorm-*`）后，直接从 `kxed::plugins::livecell::fly` 导入全部接口。
 
 ## 快速上手

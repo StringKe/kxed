@@ -1,5 +1,7 @@
 # Resident 能力（`kxed-resident`）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-resident` 提供按业务 ID 在全集群单实例串行执行的有状态常驻实体（Resident）：如游戏房间、实时协作文档或账户内存账本。在 `kxed` 主包中已默认装配本能力，直接通过 `use kxed::prelude::*;` 即可用 `#[resident]` 声明并用 `ctx.resident::<R>(id).call(msg).await?` 跨进程透明调用。
 
 深入合同见 [RESIDENT 合同与放置实现](docs/RESIDENT.md) 与 [有状态实体教程](../../docs/guide/06-residents.md)。

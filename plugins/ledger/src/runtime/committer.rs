@@ -72,12 +72,10 @@ impl GroupCommitter {
                 "ledger committer poisoned; shard must rebuild".to_owned(),
             ));
         }
-        let sender = self
-            .tx
-            .lock()
-            .as_ref()
-            .cloned()
-            .ok_or_else(|| StoreError::Unavailable("ledger committer is draining".to_owned()))?;
+        let sender =
+            self.tx.lock().as_ref().cloned().ok_or_else(|| {
+                StoreError::Unavailable("ledger committer is draining".to_owned())
+            })?;
         let (reply_tx, reply_rx) = oneshot::channel();
         sender
             .send(CommitterMsg::Commit {
@@ -96,20 +94,18 @@ impl GroupCommitter {
                 "ledger committer poisoned; shard must rebuild".to_owned(),
             ));
         }
-        let sender = self
-            .tx
-            .lock()
-            .as_ref()
-            .cloned()
-            .ok_or_else(|| StoreError::Unavailable("ledger committer is draining".to_owned()))?;
+        let sender =
+            self.tx.lock().as_ref().cloned().ok_or_else(|| {
+                StoreError::Unavailable("ledger committer is draining".to_owned())
+            })?;
         let (reply_tx, reply_rx) = oneshot::channel();
         sender
             .send(CommitterMsg::Flush { reply: reply_tx })
             .await
             .map_err(|_| StoreError::Unavailable("ledger committer closed".to_owned()))?;
-        reply_rx
-            .await
-            .map_err(|_| StoreError::Unavailable("ledger committer terminated during flush".to_owned()))?
+        reply_rx.await.map_err(|_| {
+            StoreError::Unavailable("ledger committer terminated during flush".to_owned())
+        })?
     }
 
     /// 关闭入口并等待所有在途批次完成落盘，确保优雅停机零丢账。
@@ -140,7 +136,11 @@ async fn run_committer(
             CommitterMsg::Flush { reply } => flushes.push(reply),
         }
 
-        if !items.is_empty() && flushes.is_empty() && items.len() < batch_size && !batch_wait.is_zero() {
+        if !items.is_empty()
+            && flushes.is_empty()
+            && items.len() < batch_size
+            && !batch_wait.is_zero()
+        {
             let deadline = Instant::now() + batch_wait;
             while items.len() < batch_size {
                 match rx.try_recv() {
@@ -227,7 +227,10 @@ fn drain_pending_with_error(rx: &mut mpsc::Receiver<CommitterMsg>, err: &StoreEr
 }
 
 fn merge_committed_batches(
-    items: &[(CommittedBatch, oneshot::Sender<Result<CommitReceipt, StoreError>>)],
+    items: &[(
+        CommittedBatch,
+        oneshot::Sender<Result<CommitReceipt, StoreError>>,
+    )],
 ) -> CommittedBatch {
     let mut merged = CommittedBatch::default();
     let mut accounts: BTreeMap<u128, Account> = BTreeMap::new();

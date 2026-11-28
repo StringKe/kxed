@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 async fn static_peer_discovery_reports_configured_addresses() {
     let addr_a: SocketAddr = "127.0.0.1:7901".parse().unwrap();
     let addr_b: SocketAddr = "127.0.0.1:7902".parse().unwrap();
-    let discovery = StaticPeerDiscovery::new([addr_a, addr_b])
-        .with_refresh_interval(Duration::from_millis(10));
+    let discovery =
+        StaticPeerDiscovery::new([addr_a, addr_b]).with_refresh_interval(Duration::from_millis(10));
     let (ctx, cancel) = DiscoveryCtx::standalone(
         NodeId(1),
         "test-cluster",
@@ -136,8 +136,8 @@ async fn storage_discovery_syncs_peers_and_cleans_up_on_cancel() {
 async fn custom_discovery_injected_via_builder_feeds_membership_hints() {
     let hinted_addr: SocketAddr = "127.0.0.1:19999".parse().unwrap();
     let backend = Arc::new(StaticMembership::new(NodeId(10), []));
-    let discovery = StaticPeerDiscovery::new([hinted_addr])
-        .with_refresh_interval(Duration::from_millis(15));
+    let discovery =
+        StaticPeerDiscovery::new([hinted_addr]).with_refresh_interval(Duration::from_millis(15));
 
     let mut cfg = FabricSettings::with_ephemeral_ports().unwrap();
     cfg.node_id = NodeId(10);
@@ -298,9 +298,7 @@ impl crate::membership::MembershipBackend for EphemeralKvRecordingBackend {
     }
 
     async fn set_kv(&self, key: &str, value: &str) {
-        self.kvs
-            .write()
-            .insert(key.to_owned(), value.to_owned());
+        self.kvs.write().insert(key.to_owned(), value.to_owned());
     }
 
     async fn hint_peer(&self, _addr: SocketAddr) -> anyhow::Result<()> {

@@ -10,7 +10,9 @@ pub type Term = u64;
 pub type LogIndex = u64;
 
 /// 日志坐标，由 `(term, index)` 唯一确定一条日志条目。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub struct LogId {
     pub term: Term,
     pub index: LogIndex,

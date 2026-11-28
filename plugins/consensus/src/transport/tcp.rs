@@ -45,9 +45,8 @@ impl TcpConsensusTransport {
         psk: Option<&SecretString>,
         rpc_timeout: Duration,
     ) -> Self {
-        let psk_key = psk.map(|secret| {
-            blake3::derive_key(PSK_CONTEXT, secret.expose_secret().as_bytes())
-        });
+        let psk_key =
+            psk.map(|secret| blake3::derive_key(PSK_CONTEXT, secret.expose_secret().as_bytes()));
         Self {
             local_id,
             listen_addr,
@@ -97,12 +96,10 @@ impl ConsensusTransport for TcpConsensusTransport {
         target: NodeId,
         request: ConsensusRpc,
     ) -> Result<ConsensusRpcResponse, ConsensusError> {
-        let addr = self
-            .peers
-            .read()
-            .get(&target)
-            .copied()
-            .ok_or_else(|| ConsensusError::transport(format!("unknown peer node_id {target}")))?;
+        let addr =
+            self.peers.read().get(&target).copied().ok_or_else(|| {
+                ConsensusError::transport(format!("unknown peer node_id {target}"))
+            })?;
 
         let wire = WireRequest {
             from: self.local_id,
@@ -121,9 +118,9 @@ impl ConsensusTransport for TcpConsensusTransport {
                 }
             }
 
-            let mut stream = TcpStream::connect(addr)
-                .await
-                .map_err(|err| ConsensusError::transport(format!("connect peer {target} ({addr}): {err}")))?;
+            let mut stream = TcpStream::connect(addr).await.map_err(|err| {
+                ConsensusError::transport(format!("connect peer {target} ({addr}): {err}"))
+            })?;
             let _ = stream.set_nodelay(true);
             let result = self.send_once(&mut stream, &wire).await;
             if result.is_ok() {
@@ -145,9 +142,9 @@ impl ConsensusTransport for TcpConsensusTransport {
         let listener = TcpListener::bind(self.listen_addr).await.map_err(|err| {
             ConsensusError::transport(format!("bind consensus tcp {}: {err}", self.listen_addr))
         })?;
-        let local_addr = listener.local_addr().map_err(|err| {
-            ConsensusError::transport(format!("read bound tcp addr: {err}"))
-        })?;
+        let local_addr = listener
+            .local_addr()
+            .map_err(|err| ConsensusError::transport(format!("read bound tcp addr: {err}")))?;
         *self.bound_addr.write() = Some(local_addr);
         tracing::info!(node_id = self.local_id, %local_addr, "consensus tcp transport listening");
 

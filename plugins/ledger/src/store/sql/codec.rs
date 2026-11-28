@@ -9,11 +9,7 @@ use crate::core::{PendingState, TransferStatus};
 use super::super::error::StoreError;
 
 /// 将 `?` 占位符按方言转换为 PostgreSQL `$1..$N` 或保留 SQLite `?`。
-pub(super) fn sql_stmt(
-    backend: DbBackend,
-    template: &str,
-    values: Vec<Value>,
-) -> Statement {
+pub(super) fn sql_stmt(backend: DbBackend, template: &str, values: Vec<Value>) -> Statement {
     if backend != DbBackend::Postgres {
         return Statement::from_sql_and_values(backend, template, values);
     }

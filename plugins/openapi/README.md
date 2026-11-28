@@ -1,5 +1,7 @@
 # OpenAPI 与 AsyncAPI 文档（kxed-plugin-openapi）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 自动将所有对外 `#[query]`、`#[mutation]` 契约投影为 OpenAPI 3.1 文档（同时包含 REST 路径与 `POST /_rpc/{name}`），将 `#[subscription]` 实时订阅导出为 `/asyncapi.json`（AsyncAPI 3），支持合入手写原生 HTTP 路由并一键挂载离线同源的 Scalar API 在线调试页。实战演示见 [JSON API 教程](../../docs/guide/19-api.md)。
 
 ## 快速接入

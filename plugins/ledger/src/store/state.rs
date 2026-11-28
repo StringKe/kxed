@@ -169,11 +169,7 @@ impl GroupProjection {
     pub(super) fn lookup_transfer(&self, transfer_id: u128) -> ColdTransferLookup {
         let transfer = self.transfers.get(&transfer_id).copied();
         let pending_state = transfer.map(|tx| tx.pending_state);
-        let refunded_amount = self
-            .refunded_totals
-            .get(&transfer_id)
-            .copied()
-            .unwrap_or(0);
+        let refunded_amount = self.refunded_totals.get(&transfer_id).copied().unwrap_or(0);
         let tombstone = self.tombstones.get(&transfer_id).copied();
         ColdTransferLookup {
             transfer,

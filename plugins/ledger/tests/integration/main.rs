@@ -1,19 +1,18 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+mod placement;
+
 use std::sync::Arc;
 
 use kxed_core::testing::PluginHarness;
-use kxed_core::{ProcessLocalSurface, ProcessTopology};
 use kxed_plugin_ledger::{
     Account, AccountFlags, AppCtxLedger, CreateAccountResult, CreateTransferResult,
-    InstalledLedgerPlacement, LedgerBackendKind, LedgerConfig, LedgerError, LedgerOwnership,
-    LedgerPlacement, LedgerPlugin, LedgerService, MemoryLedgerStore, Transfer, TransferFlags,
+    LedgerBackendKind, LedgerConfig, LedgerPlugin, LedgerService, Transfer, TransferFlags,
 };
 use tempfile::TempDir;
 
 const LEDGER_USD: u32 = 1;
 const LEDGER_GOLD: u32 = 2;
 
-fn make_account(id: u128, ledger: u32, code: u16, flags: AccountFlags) -> Account {
+pub(crate) fn make_account(id: u128, ledger: u32, code: u16, flags: AccountFlags) -> Account {
     Account::new(id, ledger, code, flags)
 }
 
@@ -45,13 +44,33 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
     // 创建资金池、用户、商户、平台抽佣、外汇对手与游戏托管账户。
     let accounts = vec![
         make_account(1, LEDGER_USD, 100, AccountFlags::NONE),
-        make_account(2, LEDGER_USD, 101, AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS),
+        make_account(
+            2,
+            LEDGER_USD,
+            101,
+            AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS,
+        ),
         make_account(3, LEDGER_USD, 102, AccountFlags::NONE),
         make_account(4, LEDGER_USD, 103, AccountFlags::NONE),
         make_account(5, LEDGER_GOLD, 200, AccountFlags::NONE),
-        make_account(6, LEDGER_GOLD, 201, AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS),
-        make_account(7, LEDGER_GOLD, 202, AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS),
-        make_account(8, LEDGER_GOLD, 203, AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS),
+        make_account(
+            6,
+            LEDGER_GOLD,
+            201,
+            AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS,
+        ),
+        make_account(
+            7,
+            LEDGER_GOLD,
+            202,
+            AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS,
+        ),
+        make_account(
+            8,
+            LEDGER_GOLD,
+            203,
+            AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS,
+        ),
     ];
     let created = service
         .create_accounts(group, accounts)
@@ -95,8 +114,12 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
         assert_eq!(
             res,
             vec![
-                CreateTransferResult::Ok { effective_amount: 80 },
-                CreateTransferResult::Ok { effective_amount: 20 },
+                CreateTransferResult::Ok {
+                    effective_amount: 80
+                },
+                CreateTransferResult::Ok {
+                    effective_amount: 20
+                },
             ]
         );
     }
@@ -115,7 +138,10 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
     assert!(swap.iter().all(|r| r.is_committed()));
 
     // 3. 冷单退款：手动淘汰原单 1_000，再发起部分退款 30 与超额退款 60。
-    assert!(service.evict_hot_transfer(group, 1_000).await.expect("evict"));
+    assert!(service
+        .evict_hot_transfer(group, 1_000)
+        .await
+        .expect("evict"));
     let mut refund_ok = Transfer::new(3_000, 3, 2, 30, LEDGER_USD, 30, TransferFlags::REFUND);
     refund_ok.pending_id = 1_000;
     let mut refund_over = Transfer::new(3_001, 3, 2, 60, LEDGER_USD, 30, TransferFlags::REFUND);
@@ -127,13 +153,23 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
     assert_eq!(
         refund_res,
         vec![
-            CreateTransferResult::Ok { effective_amount: 30 },
+            CreateTransferResult::Ok {
+                effective_amount: 30
+            },
             CreateTransferResult::ExceedsRefundableAmount,
         ]
     );
 
     // 4. 游戏空回滚：对未到达的扣款单 4_000 发起 VOID_OR_TOMBSTONE，随后迟到扣款被墓碑拦截。
-    let mut void_noop = Transfer::new(4_001, 0, 0, 1, LEDGER_GOLD, 40, TransferFlags::VOID_OR_TOMBSTONE);
+    let mut void_noop = Transfer::new(
+        4_001,
+        0,
+        0,
+        1,
+        LEDGER_GOLD,
+        40,
+        TransferFlags::VOID_OR_TOMBSTONE,
+    );
     void_noop.pending_id = 4_000;
     let late_debit = Transfer::new(4_000, 6, 5, 100, LEDGER_GOLD, 40, TransferFlags::NONE);
     let void_res = service
@@ -182,17 +218,44 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
     let tail = service
         .create_transfers(
             group,
-            vec![Transfer::new(6_000, 2, 3, 50, LEDGER_USD, 10, TransferFlags::NONE)],
+            vec![Transfer::new(
+                6_000,
+                2,
+                3,
+                50,
+                LEDGER_USD,
+                10,
+                TransferFlags::NONE,
+            )],
         )
         .await
         .expect("tail transfer");
-    assert_eq!(tail, vec![CreateTransferResult::Ok { effective_amount: 50 }]);
+    assert_eq!(
+        tail,
+        vec![CreateTransferResult::Ok {
+            effective_amount: 50
+        }]
+    );
 
-    let usd_before = service.trial_balance(group, LEDGER_USD).await.expect("tb usd");
-    let gold_before = service.trial_balance(group, LEDGER_GOLD).await.expect("tb gold");
+    let usd_before = service
+        .trial_balance(group, LEDGER_USD)
+        .await
+        .expect("tb usd");
+    let gold_before = service
+        .trial_balance(group, LEDGER_GOLD)
+        .await
+        .expect("tb gold");
     assert!(usd_before.balanced && gold_before.balanced);
-    let user2_before = service.account(group, 2).await.expect("acc 2").expect("exists");
-    let seat7_before = service.account(group, 7).await.expect("acc 7").expect("exists");
+    let user2_before = service
+        .account(group, 2)
+        .await
+        .expect("acc 2")
+        .expect("exists");
+    let seat7_before = service
+        .account(group, 7)
+        .await
+        .expect("acc 7")
+        .expect("exists");
 
     // 优雅 drain + shutdown，再重启新实例验证零丢账。
     harness.shutdown().await.expect("shutdown wal plugin");
@@ -205,18 +268,32 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
         .expect("reboot wal plugin");
     let recovered = restarted.app().ledger().expect("recovered service");
 
-    let user2_after = recovered.account(group, 2).await.expect("acc 2").expect("exists");
-    let seat7_after = recovered.account(group, 7).await.expect("acc 7").expect("exists");
+    let user2_after = recovered
+        .account(group, 2)
+        .await
+        .expect("acc 2")
+        .expect("exists");
+    let seat7_after = recovered
+        .account(group, 7)
+        .await
+        .expect("acc 7")
+        .expect("exists");
     assert_eq!(user2_after.credits_posted, user2_before.credits_posted);
     assert_eq!(user2_after.debits_posted, user2_before.debits_posted);
     assert_eq!(seat7_after.credits_posted, seat7_before.credits_posted);
     assert_eq!(seat7_after.debits_posted, seat7_before.debits_posted);
     assert_eq!(
-        recovered.trial_balance(group, LEDGER_USD).await.expect("tb"),
+        recovered
+            .trial_balance(group, LEDGER_USD)
+            .await
+            .expect("tb"),
         usd_before
     );
     assert_eq!(
-        recovered.trial_balance(group, LEDGER_GOLD).await.expect("tb"),
+        recovered
+            .trial_balance(group, LEDGER_GOLD)
+            .await
+            .expect("tb"),
         gold_before
     );
 
@@ -229,94 +306,4 @@ async fn plugin_lifecycle_wal_recovery_and_business_scenarios() {
         .expect("post-restart refund check");
     assert_eq!(res, vec![CreateTransferResult::ExceedsRefundableAmount]);
     restarted.shutdown().await.expect("shutdown restarted");
-}
-
-struct SwitchablePlacement {
-    mode: AtomicU64,
-}
-
-impl SwitchablePlacement {
-    fn new(fence: u64) -> Self {
-        Self {
-            mode: AtomicU64::new(fence),
-        }
-    }
-
-    fn set_foreign(&self) {
-        self.mode.store(0, Ordering::Release);
-    }
-
-    fn set_fence(&self, fence: u64) {
-        self.mode.store(fence, Ordering::Release);
-    }
-}
-
-impl LedgerPlacement for SwitchablePlacement {
-    fn ownership(&self, _group_id: &str) -> LedgerOwnership {
-        match self.mode.load(Ordering::Acquire) {
-            0 => LedgerOwnership::Foreign,
-            fence => LedgerOwnership::Owned { fence },
-        }
-    }
-}
-
-#[tokio::test]
-async fn cluster_topology_fail_closed_and_fence_eviction() {
-    // 集群模式未放行 ledger 时，memory 后端必须 fail-closed 拒绝启动。
-    let clustered = ProcessTopology::default();
-    clustered.mark_clustered();
-    let denied = PluginHarness::new()
-        .topology(clustered.clone())
-        .plugin(LedgerPlugin::new())
-        .boot()
-        .await;
-    assert!(denied.is_err(), "clustered memory ledger must fail closed");
-
-    // 显式放行 ProcessLocalSurface::Ledger 后可正常启动，且优先使用宿主注入的 InstalledLedgerPlacement。
-    clustered.allow_process_local(ProcessLocalSurface::Ledger);
-    let placement = Arc::new(SwitchablePlacement::new(10));
-    let store = Arc::new(MemoryLedgerStore::new());
-    let mut harness = PluginHarness::new()
-        .topology(clustered)
-        .state(InstalledLedgerPlacement::new(placement.clone()))
-        .plugin(LedgerPlugin::new().with_store(store.clone()))
-        .boot()
-        .await
-        .expect("boot with acknowledged topology");
-
-    let service = harness.app().ledger().expect("service");
-    let group = "shard-1";
-    service
-        .create_accounts(group, vec![make_account(1, 1, 10, AccountFlags::NONE)])
-        .await
-        .expect("create account under fence 10");
-
-    // 模拟外部抢占更高 fence=20，使当前分片落盘触发 FenceStale 并被驱逐。
-    use kxed_plugin_ledger::LedgerStore;
-    store.claim_group(group, 20).await.expect("external claim");
-    let stale_err = service
-        .create_accounts(group, vec![make_account(2, 1, 10, AccountFlags::NONE)])
-        .await
-        .expect_err("stale fence must fail and evict shard");
-    assert!(matches!(stale_err, LedgerError::FenceStale { .. }));
-
-    // 归属切换为 Foreign 时拒绝写入。
-    placement.set_foreign();
-    let foreign_err = service
-        .create_accounts(group, vec![make_account(2, 1, 10, AccountFlags::NONE)])
-        .await
-        .expect_err("foreign must reject");
-    assert!(matches!(foreign_err, LedgerError::ForeignGroup { .. }));
-
-    // 重新拿到更高 fence=30 后自动从存储重建并恢复服务。
-    placement.set_fence(30);
-    let ok = service
-        .create_accounts(group, vec![make_account(2, 1, 10, AccountFlags::NONE)])
-        .await
-        .expect("rebuild under fence 30");
-    assert_eq!(ok, vec![CreateAccountResult::Ok]);
-    assert!(service.account(group, 1).await.expect("acc 1").is_some());
-    assert!(service.account(group, 2).await.expect("acc 2").is_some());
-
-    harness.shutdown().await.expect("shutdown");
 }

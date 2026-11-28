@@ -125,7 +125,11 @@ pub(super) async fn commit_batch(
         .await
         .map_err(map_db_err)?
         .ok_or_else(|| StoreError::Corrupted(format!("group '{group_id}' disappeared")))?;
-    let commit_seq = from_i64(seq_row.try_get::<i64>("", "commit_seq").map_err(map_db_err)?)?;
+    let commit_seq = from_i64(
+        seq_row
+            .try_get::<i64>("", "commit_seq")
+            .map_err(map_db_err)?,
+    )?;
     let seq_i64 = to_i64(commit_seq)?;
 
     let batch_blob = encode_postcard(batch)?;

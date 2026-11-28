@@ -1,6 +1,6 @@
 use crate::{
-    EventKey, FireOptions, MachineDefinition, MemoryStateMachineStore, StateKey,
-    StateMachineError, StateMachineHandle,
+    EventKey, FireOptions, MachineDefinition, MemoryStateMachineStore, StateKey, StateMachineError,
+    StateMachineHandle,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -71,7 +71,11 @@ pub(super) fn order_definition(
     hook_hits: Arc<AtomicUsize>,
 ) -> MachineDefinition<OrderState, OrderEvent, OrderData> {
     MachineDefinition::<OrderState, OrderEvent, OrderData>::builder("order", OrderState::Draft)
-        .transition(OrderState::Draft, OrderEvent::Submit, OrderState::PendingPayment)
+        .transition(
+            OrderState::Draft,
+            OrderEvent::Submit,
+            OrderState::PendingPayment,
+        )
         .guarded_transition(
             OrderState::PendingPayment,
             OrderEvent::Pay,
@@ -84,7 +88,11 @@ pub(super) fn order_definition(
                 }
             },
         )
-        .transition(OrderState::PendingPayment, OrderEvent::Cancel, OrderState::Cancelled)
+        .transition(
+            OrderState::PendingPayment,
+            OrderEvent::Cancel,
+            OrderState::Cancelled,
+        )
         .on_after_transition(move |_| {
             let hits = Arc::clone(&hook_hits);
             Box::pin(async move {
@@ -99,7 +107,11 @@ pub(super) fn order_definition(
 #[test]
 fn duplicate_transition_rule_is_rejected() {
     let err = MachineDefinition::<OrderState, OrderEvent, ()>::builder("order", OrderState::Draft)
-        .transition(OrderState::Draft, OrderEvent::Submit, OrderState::PendingPayment)
+        .transition(
+            OrderState::Draft,
+            OrderEvent::Submit,
+            OrderState::PendingPayment,
+        )
         .transition(OrderState::Draft, OrderEvent::Submit, OrderState::Cancelled)
         .build()
         .err()

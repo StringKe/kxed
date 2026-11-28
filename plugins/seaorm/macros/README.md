@@ -1,5 +1,7 @@
 # SeaORM 实体属性宏（kxed-plugin-seaorm-macros）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 提供 `#[audit]`、`#[tenant]` 与 `#[lock_version]` 三个 SeaORM 实体过程宏。本 crate 由主包自动引入，业务应用无需直接依赖它，只需在 `Cargo.toml` 开启 `kxed` 的任一 `seaorm-*` 特性，直接使用 `#[kxed::audit]`、`#[kxed::tenant]` 与 `#[kxed::lock_version]` 即可。
 
 ## 快速接入

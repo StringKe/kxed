@@ -34,7 +34,10 @@ impl LogStore for DynLogStore {
         self.0.first_log_index()
     }
 
-    fn entry_term(&self, index: crate::LogIndex) -> Result<Option<crate::Term>, crate::ConsensusError> {
+    fn entry_term(
+        &self,
+        index: crate::LogIndex,
+    ) -> Result<Option<crate::Term>, crate::ConsensusError> {
         self.0.entry_term(index)
     }
 

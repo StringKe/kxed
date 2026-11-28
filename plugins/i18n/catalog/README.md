@@ -1,5 +1,7 @@
 # 文案目录与语言协商核心（kxed-i18n）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 不依赖 kxed 运行时的轻量级 [Fluent](https://projectfluent.org/)（`.ftl`）文案目录、BCP 47 语言协商与 ICU4X 本地化格式化库。HTTP 层的 [`kxed-plugin-i18n`](../README.md) 与服务端驱动界面 `kxed-livecell` 共用同一份 `Catalog`、`Locale` 与回退实现（在线文档见 [https://kxed.dev/docs](https://kxed.dev/docs)）。
 
 ## 快速接入

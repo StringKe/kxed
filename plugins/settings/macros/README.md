@@ -1,5 +1,7 @@
 # 设置组派生宏（kxed-plugin-settings-macros）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 提供 `#[derive(SettingsGroup)]` 过程宏，将普通 Rust 结构体生成为可持久化存储并可自动渲染 Fly 后台表单的运行期设置组。应用无需直接依赖本子 crate，在 `Cargo.toml` 开启主包 `kxed` 的 `settings` 特性后直接使用 `kxed::plugins::settings::SettingsGroup` 即可（在线文档见 [https://kxed.dev/docs](https://kxed.dev/docs)）。
 
 ## 快速用法

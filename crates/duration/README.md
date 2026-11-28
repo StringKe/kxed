@@ -1,5 +1,7 @@
 # 时长与时刻文本（`kxed-duration`）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-duration` 提供人类可读时长字符串（如 `1h 30m`、`500ms`）与 RFC 3339 时刻的对称解析和格式化实现。在 `kxed` 主包中，所有内置配置项与 `#[task]`、`#[resident]` 等宏属性均已内置这套语法（在线文档见 [https://kxed.dev/docs](https://kxed.dev/docs)）。
 
 ## 快速接入

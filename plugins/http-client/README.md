@@ -1,5 +1,7 @@
 # 出站 HTTP 客户端（kxed-plugin-http-client）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 管理全进程共享的出站 HTTP 连接池，自动继承当前请求或后台 Task 的剩余截止时间并透传 `x-request-id` 与 W3C `traceparent` 链路追踪头，内置幂等安全重试、SSRF 内网地址拦截、有界并发回包内存预算以及零网络单测替身 `HttpFake`。实战示例见 [JSON API 教程](../../docs/guide/19-api.md)。
 
 ## 快速接入

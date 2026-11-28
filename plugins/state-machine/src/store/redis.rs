@@ -54,7 +54,11 @@ pub struct RedisStateMachineStore {
 
 impl RedisStateMachineStore {
     /// 使用给定 [`RedisPool`]、键前缀与单实体历史上限构造 Redis 适配器。
-    pub fn new(pool: RedisPool, key_prefix: impl Into<String>, max_history_per_entity: usize) -> Self {
+    pub fn new(
+        pool: RedisPool,
+        key_prefix: impl Into<String>,
+        max_history_per_entity: usize,
+    ) -> Self {
         Self {
             pool,
             key_prefix: key_prefix.into(),
@@ -73,10 +77,8 @@ impl RedisStateMachineStore {
     }
 
     async fn eval_cas(&self, request: &CommitRequest) -> Result<CommitResult, StoreError> {
-        let (inst_key, hist_key, idem_key) = self.keys(
-            &request.next_record.machine,
-            &request.next_record.entity_id,
-        );
+        let (inst_key, hist_key, idem_key) =
+            self.keys(&request.next_record.machine, &request.next_record.entity_id);
         let next_json = serde_json::to_string(&request.next_record)
             .map_err(|error| StoreError::Corrupted(error.to_string()))?;
         let trans_json = serde_json::to_string(&request.transition)
@@ -167,7 +169,9 @@ impl StateMachineStore for RedisStateMachineStore {
                 .load(&record.machine, &record.entity_id)
                 .await?
                 .ok_or_else(|| {
-                    StoreError::Unavailable("instance disappeared during create_if_absent".to_owned())
+                    StoreError::Unavailable(
+                        "instance disappeared during create_if_absent".to_owned(),
+                    )
                 })?;
             Ok(CreateResult::AlreadyExists(existing))
         })
@@ -219,11 +223,7 @@ impl StateMachineStore for RedisStateMachineStore {
     ) -> StoreFuture<'a, Result<Option<TransitionRecord>, StoreError>> {
         Box::pin(async move {
             let (_, _, idem_key) = self.keys(machine, entity_id);
-            let raw: Option<String> = self
-                .pool
-                .hget(idem_key, key)
-                .await
-                .map_err(backend_error)?;
+            let raw: Option<String> = self.pool.hget(idem_key, key).await.map_err(backend_error)?;
             let Some(raw) = raw else {
                 return Ok(None);
             };

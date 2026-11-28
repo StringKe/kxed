@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-/// 账本账户记录（类 TigerBeetle 双边记账模型）。
+/// 账本账户记录（双边复式记账模型）。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Account {
     pub id: u64,

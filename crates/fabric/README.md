@@ -1,5 +1,7 @@
 # Fabric 多进程传输层（`kxed-fabric`）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-fabric` 是单进程（`N=1`）与多进程（`N>1`）共用的有界通信与放置运行时，提供 gossip 成员发现、Noise 加密 TCP 会话、信用流控、ask / ack 槽位与 HRW 放置计算。日常使用 `kxed` 主包开发时，Fabric 在 `PluginManager` 启动前自动就绪并在所有插件停止后最后关闭，业务代码无需直接调用（上层用法见 [Result dispatch 教程](../../docs/guide/11-dispatch.md)，底层设计见 [FABRIC 实现设计](docs/FABRIC.md) 与 [传输选型](docs/FABRIC-TRANSPORT.md)）。
 
 ## 独立引入

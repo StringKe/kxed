@@ -58,7 +58,9 @@ impl FabricKernel {
         }
         if let Some(membership) = options.membership {
             builder = match options.membership_termination {
-                Some(termination) => builder.with_membership_and_termination(membership, termination),
+                Some(termination) => {
+                    builder.with_membership_and_termination(membership, termination)
+                }
                 None => builder.with_membership_arc(membership),
             };
         }

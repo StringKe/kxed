@@ -19,7 +19,11 @@ pub struct TestCluster {
 }
 
 impl TestCluster {
-    pub async fn start(node_ids: &[NodeId], snapshot_threshold: u64, snapshot_chunk_bytes: usize) -> Self {
+    pub async fn start(
+        node_ids: &[NodeId],
+        snapshot_threshold: u64,
+        snapshot_chunk_bytes: usize,
+    ) -> Self {
         let network = FaultNetwork::new(42);
         let mut engines = HashMap::new();
         let mut stops = HashMap::new();
@@ -31,7 +35,10 @@ impl TestCluster {
                 .copied()
                 .filter(|&other| other != id)
                 .map(|other| {
-                    PeerConfig::new(other, SocketAddr::from(([127, 0, 0, 1], 10000 + other as u16)))
+                    PeerConfig::new(
+                        other,
+                        SocketAddr::from(([127, 0, 0, 1], 10000 + other as u16)),
+                    )
                 })
                 .collect();
             let mut cfg = ConsensusConfig::cluster(

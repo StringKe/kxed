@@ -1,5 +1,7 @@
 # Task 能力（`kxed-task`）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-task` 提供持久后台任务（`Normal`、`Map`、`MapReduce`）与 `Cron` 周期调度，负责任务准入、队列消费、失败重试、死信留存与停机排空。在 `kxed` 主包中已默认装配本能力，直接通过 `use kxed::prelude::*;` 即可用 `#[task]` 声明并用 `ctx.submit` 提交任务。
 
 深入合同见 [TASK 合同](docs/TASK.md)、[存储协议](docs/STORAGE.md)、[Redis/Valkey 存储](docs/REDIS.md) 与 [后台任务教程](../../docs/guide/04-tasks.md)。

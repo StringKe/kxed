@@ -1,6 +1,8 @@
 //! 金融场景测试：分账、预授权超时与部分/多次退款防超退。
 
-use super::super::{Account, AccountFlags, CreateTransferResult, LedgerEngine, Transfer, TransferFlags};
+use super::super::{
+    Account, AccountFlags, CreateTransferResult, LedgerEngine, Transfer, TransferFlags,
+};
 use super::{
     assert_balanced, fund_account, must_create_accounts, user_account, CODE_FEE, CODE_MERCHANT,
     CODE_TREASURY, LEDGER_USD, TX_AUTH, TX_CAPTURE, TX_FEE, TX_PAY, TX_REFUND, TX_VOID,
@@ -75,7 +77,15 @@ fn pending_partial_capture_and_deterministic_timeout() {
     );
     fund_account(&mut engine, 100, 1, 10, 1_000, LEDGER_USD, 1_001);
 
-    let mut auth1 = Transfer::new(201, 10, 20, 400, LEDGER_USD, TX_AUTH, TransferFlags::PENDING);
+    let mut auth1 = Transfer::new(
+        201,
+        10,
+        20,
+        400,
+        LEDGER_USD,
+        TX_AUTH,
+        TransferFlags::PENDING,
+    );
     auth1.timeout_ms = 5_000;
     let (res, _) = engine.create_transfers(&[auth1], 2_000);
     assert_eq!(
@@ -110,7 +120,15 @@ fn pending_partial_capture_and_deterministic_timeout() {
     assert_eq!(engine.account(20).unwrap().credits_posted, 260);
 
     // 第二笔预授权超时后禁止核销，但允许 VOID_PENDING 释放挂账。
-    let mut auth2 = Transfer::new(203, 10, 20, 300, LEDGER_USD, TX_AUTH, TransferFlags::PENDING);
+    let mut auth2 = Transfer::new(
+        203,
+        10,
+        20,
+        300,
+        LEDGER_USD,
+        TX_AUTH,
+        TransferFlags::PENDING,
+    );
     auth2.timeout_ms = 1_000;
     engine.create_transfers(&[auth2], 5_000);
 
@@ -175,13 +193,45 @@ fn partial_refunds_prevent_over_refund_and_block_full_void() {
         1_002,
     );
 
-    let mut r1 = Transfer::new(301, 20, 10, 200, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
+    let mut r1 = Transfer::new(
+        301,
+        20,
+        10,
+        200,
+        LEDGER_USD,
+        TX_REFUND,
+        TransferFlags::REFUND,
+    );
     r1.pending_id = 300;
-    let mut r2 = Transfer::new(302, 20, 10, 250, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
+    let mut r2 = Transfer::new(
+        302,
+        20,
+        10,
+        250,
+        LEDGER_USD,
+        TX_REFUND,
+        TransferFlags::REFUND,
+    );
     r2.pending_id = 300;
-    let mut r3_over = Transfer::new(303, 20, 10, 51, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
+    let mut r3_over = Transfer::new(
+        303,
+        20,
+        10,
+        51,
+        LEDGER_USD,
+        TX_REFUND,
+        TransferFlags::REFUND,
+    );
     r3_over.pending_id = 300;
-    let mut r4_exact = Transfer::new(304, 20, 10, 50, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
+    let mut r4_exact = Transfer::new(
+        304,
+        20,
+        10,
+        50,
+        LEDGER_USD,
+        TX_REFUND,
+        TransferFlags::REFUND,
+    );
     r4_exact.pending_id = 300;
 
     let (res, batch) = engine.create_transfers(&[r1, r2, r3_over, r4_exact], 2_000);

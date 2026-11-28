@@ -182,7 +182,10 @@ impl Account {
         let Some(total_debits) = self.total_debits() else {
             return None;
         };
-        if self.flags.contains(AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS) {
+        if self
+            .flags
+            .contains(AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS)
+        {
             Some(total_debits > self.credits_posted)
         } else {
             Some(false)
@@ -194,7 +197,10 @@ impl Account {
         let Some(total_credits) = self.total_credits() else {
             return None;
         };
-        if self.flags.contains(AccountFlags::CREDITS_MUST_NOT_EXCEED_DEBITS) {
+        if self
+            .flags
+            .contains(AccountFlags::CREDITS_MUST_NOT_EXCEED_DEBITS)
+        {
             Some(total_credits > self.debits_posted)
         } else {
             Some(false)

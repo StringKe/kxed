@@ -78,10 +78,11 @@ impl From<StateMachineError> for AppErr {
                 AppErr::new(StatusCode::CONFLICT, "state_machine_invalid_transition")
                     .with_detail("reason", error.to_string())
             }
-            StateMachineError::GuardRejected { .. } => {
-                AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "state_machine_guard_rejected")
-                    .with_detail("reason", error.to_string())
-            }
+            StateMachineError::GuardRejected { .. } => AppErr::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "state_machine_guard_rejected",
+            )
+            .with_detail("reason", error.to_string()),
             StateMachineError::VersionConflict { .. } => {
                 AppErr::new(StatusCode::CONFLICT, "state_machine_version_conflict")
                     .with_detail("reason", error.to_string())

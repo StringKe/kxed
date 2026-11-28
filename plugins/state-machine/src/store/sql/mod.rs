@@ -169,7 +169,11 @@ impl SqlStateMachineStore {
             .and_where(Expr::col("entity_id").eq(entity_id.as_str()))
             .and_where(Expr::col("version").eq(to_i64(request.expected_version)?))
             .to_owned();
-        let affected = conn.execute(&update).await.map_err(unavailable)?.rows_affected();
+        let affected = conn
+            .execute(&update)
+            .await
+            .map_err(unavailable)?
+            .rows_affected();
         if affected == 0 {
             return match Self::load_on(conn, machine, entity_id).await? {
                 None => Ok(CommitResult::NotFound),

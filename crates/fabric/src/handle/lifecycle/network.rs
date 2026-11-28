@@ -1,8 +1,6 @@
 use super::tasks::{advertised_with_actual_port, register_required_task, reserve_gossip_addr};
 use crate::config::{FabricConfigError, FabricDiscoveryMode, FabricSettings};
-use crate::discovery::{
-    DiscoveryCtx, MulticastDiscovery, PeerDiscovery, PeerSink, SeedDiscovery,
-};
+use crate::discovery::{DiscoveryCtx, MulticastDiscovery, PeerDiscovery, PeerSink, SeedDiscovery};
 use crate::handle::{FabricHandle, Inner};
 use crate::membership::{ChitchatMembership, MembershipTermination};
 use std::net::SocketAddr;

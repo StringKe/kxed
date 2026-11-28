@@ -1,5 +1,7 @@
 # Event 能力（`kxed-event`）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-event` 提供服务端进程内与跨进程的类型化领域事件扇出能力：应用用 `#[event]` 声明事件载荷，用 `#[on(T)]` 声明订阅函数。在 `kxed` 主包中已默认装配本能力，业务代码直接通过 `use kxed::prelude::*;` 引入并用 `ctx.emit(event).await?` 发布事件。
 
 深入合同见 [EVENT 合同](docs/EVENT.md)、[Event 订阅教程](../../docs/guide/07-events.md) 与 [产品规格第 1.1 节](../../docs/SPEC.md#11-能力边界)。

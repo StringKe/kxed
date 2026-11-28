@@ -1,5 +1,7 @@
 # 认证（kxed-plugin-auth）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 为应用提供服务端可撤销 Bearer token、Cookie 会话登录、内建用户与两步验证表、可选无状态 JWT 验签以及有界 Argon2id 密码哈希。完整安全协议见 [认证合同](docs/AUTH.md)，分步实战见 [认证教程](../../docs/guide/13-auth.md)。
 
 ## 快速接入

@@ -1,5 +1,7 @@
 # Procedure 的 gRPC 导出（kxed-plugin-rpc-grpc）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 无需手写 `.proto` 文件或维护第二套代码生成流程，自动根据应用的对外 Procedure 契约动态生成 Protobuf 描述符并在 `POST /kxed.rpc.Kxed/{Method}` 上提供标准 gRPC 服务（复用同一套认证、授权、参数校验、限流与幂等流水线）。
 
 ## 快速接入

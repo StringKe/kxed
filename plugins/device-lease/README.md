@@ -1,5 +1,7 @@
 # 单账号多端排他操作权（kxed-plugin-device-lease）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 确保同一登录用户（`Uid`）名下的多台设备在同一时刻只有一台持有排他操作权（如答题交卷、单机存档同步、云端控台独占），其余设备可查询当前持有者或主动发起接管踢下线。底层租约存于 `CachePlugin` 选中的后端。
 
 ## 快速接入

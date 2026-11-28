@@ -1,5 +1,7 @@
 # 会话管理（kxed-plugin-session）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 为 HTTP 管线提供安全的服务端 Cookie 会话存储（存储层仅落盘会话 ID 的 SHA-256 摘要），内置一次性闪存（Flash）、表单校验失败回显、同步器 CSRF 令牌与并发会话锁。实战配合见 [认证教程](../../docs/guide/13-auth.md)。
 
 ## 快速接入

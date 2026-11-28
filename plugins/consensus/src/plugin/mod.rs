@@ -104,9 +104,9 @@ impl<SM: StateMachine> ConsensusPlugin<SM> {
         if let Some(ref custom) = self.custom_transport {
             return Ok(Arc::new(DynTransport(Arc::clone(custom))));
         }
-        let listen_addr = config
-            .listen_addr
-            .ok_or_else(|| PluginError::config("consensus.listen_addr is required in cluster mode"))?;
+        let listen_addr = config.listen_addr.ok_or_else(|| {
+            PluginError::config("consensus.listen_addr is required in cluster mode")
+        })?;
         let peers: HashMap<_, _> = config.peers.iter().map(|p| (p.id, p.addr)).collect();
         let tcp = TcpConsensusTransport::new(
             config.node_id,

@@ -17,7 +17,5 @@ pub use result::{
     CommittedBatch, CommittedTransfer, CreateAccountResult, CreateTransferResult, RefundDelta,
     ResolvedPending, TombstoneRecord, TrialBalance,
 };
-pub use session::{
-    SeatBalance, SessionCheckpoint, SessionError, SessionLedger, SettlementEntry,
-};
+pub use session::{SeatBalance, SessionCheckpoint, SessionError, SessionLedger, SettlementEntry};
 pub use transfer::{Transfer, TransferFlags, TransferStatus};

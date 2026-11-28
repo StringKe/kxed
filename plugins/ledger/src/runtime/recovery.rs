@@ -253,7 +253,10 @@ mod tests {
             ],
             100,
         );
-        store.commit_batch("g1", 1, &acc_batch).await.expect("commit acc");
+        store
+            .commit_batch("g1", 1, &acc_batch)
+            .await
+            .expect("commit acc");
         let (_, seed_batch) = engine.create_transfers(
             &[
                 Transfer::new(10, 1, 2, 100, 1, 1, TransferFlags::NONE),
@@ -261,7 +264,10 @@ mod tests {
             ],
             101,
         );
-        store.commit_batch("g1", 1, &seed_batch).await.expect("commit seed");
+        store
+            .commit_batch("g1", 1, &seed_batch)
+            .await
+            .expect("commit seed");
         assert!(engine.evict_transfer_from_hot_window(11).is_some());
 
         // 不走 preload，直接触发链 A 失败与链 B NeedColdLoad(11) 共存。
@@ -282,16 +288,28 @@ mod tests {
                 CreateTransferResult::NeedColdLoad(11),
             ]
         );
-        retry_cold_transfers(&mut engine, &store, "g1", &batch, 102, &mut results, &mut committed)
-            .await
-            .expect("retry");
+        retry_cold_transfers(
+            &mut engine,
+            &store,
+            "g1",
+            &batch,
+            102,
+            &mut results,
+            &mut committed,
+        )
+        .await
+        .expect("retry");
         assert_eq!(
             results,
             vec![
                 CreateTransferResult::LinkedEventFailed,
                 CreateTransferResult::ExceedsCredits,
-                CreateTransferResult::Ok { effective_amount: 5 },
-                CreateTransferResult::Ok { effective_amount: 20 },
+                CreateTransferResult::Ok {
+                    effective_amount: 5
+                },
+                CreateTransferResult::Ok {
+                    effective_amount: 20
+                },
             ]
         );
         assert_eq!(engine.account(3).expect("acc3").credits_posted, 50);

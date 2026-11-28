@@ -45,6 +45,9 @@ flowchart LR
 - [有状态房间](06-residents.md)：按房间或账号 ID 在集群中保活唯一实例，无需外部锁即可串行读写内存状态
 - [等待函数结果](11-dispatch.md)：把计算函数分发到工作节点执行并等待返回值，自动区分网络故障与业务报错
 - [跑多进程](10-cluster.md)：不改一行代码启动第二个节点组成无主集群，观察房间与后台任务自动分担负载
+- [持久化状态机](26-state-machine.md)：用 `StateMachinePlugin` 实现声明式状态转移、幂等重放与内存/SQL/Redis 持久化
+- [复式账本](27-ledger.md)：用 `LedgerPlugin` 创建双边账户、执行零浮点复式转账并实时核验试算平衡
+- [共识与复制状态机](28-consensus.md)：用 `ConsensusPlugin` 挂载确定性状态机，零代码改动从单机直通切到多节点 Raft 共识集群
 
 ## 5. 管理后台与测试
 

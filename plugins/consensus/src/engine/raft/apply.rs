@@ -137,9 +137,7 @@ where
         self.drain_applied_reads();
 
         if self.config.snapshot_threshold > 0
-            && self
-                .last_applied
-                .saturating_sub(self.last_snapshot_index)
+            && self.last_applied.saturating_sub(self.last_snapshot_index)
                 >= self.config.snapshot_threshold
         {
             if let Err(err) = self.create_snapshot() {

@@ -51,7 +51,9 @@ async fn plugin_custom_adapter_works_and_rejects_backend_config_conflict() {
     // 显式注入自定义适配器时，配置文件不得再设置 state_machine.backend。
     let err = PluginHarness::new()
         .config_override("state_machine.backend", "memory")
-        .plugin(StateMachinePlugin::adapter(MemoryStateMachineStore::default()))
+        .plugin(StateMachinePlugin::adapter(
+            MemoryStateMachineStore::default(),
+        ))
         .boot()
         .await
         .err()

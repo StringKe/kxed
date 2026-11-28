@@ -10,6 +10,4 @@ mod spi;
 pub use committer::GroupCommitter;
 pub use error::LedgerError;
 pub use service::{LedgerRuntimeConfig, LedgerService};
-pub use spi::{
-    InstalledLedgerPlacement, LedgerOwnership, LedgerPlacement, LocalLedgerPlacement,
-};
+pub use spi::{InstalledLedgerPlacement, LedgerOwnership, LedgerPlacement, LocalLedgerPlacement};

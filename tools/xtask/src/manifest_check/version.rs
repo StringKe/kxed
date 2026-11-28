@@ -1,7 +1,7 @@
 //! 公开包三段式版本体系（`0.0.x-alpha` -> `0.0.x-beta` -> `0.0.x` 正式版）与一致性守卫。
 //! 代码模型完整支持 Alpha / Beta / Stable 三档演进，当前阶段门禁（Release Stage Gate）默认锁定仅放行 `0.0.x-alpha`。
 
-use super::metadata::check_published_package;
+use super::metadata::{check_package_readme_on_disk, check_published_package};
 use anyhow::{bail, Context, Result};
 use serde_json::Value as Json;
 use std::path::Path;
@@ -118,6 +118,38 @@ pub fn violations(root: &Path, root_manifest: &str, metadata: &Json) -> Result<V
         &layer_zero,
         allowed_stage,
     )?);
+    for (name, dir) in LAYER_ZERO_DIRS {
+        let manifest_path = root.join(dir).join("Cargo.toml");
+        let text = std::fs::read_to_string(&manifest_path)
+            .with_context(|| format!("reading {}", manifest_path.display()))?;
+        let table: Table = text
+            .parse()
+            .with_context(|| format!("{dir}/Cargo.toml is not valid TOML"))?;
+        check_package_readme_on_disk(name, &manifest_path, &table, &mut found);
+    }
+    let members = metadata["workspace_members"]
+        .as_array()
+        .context("cargo metadata omitted workspace_members")?;
+    for package in metadata["packages"]
+        .as_array()
+        .context("cargo metadata omitted packages")?
+    {
+        if !members.contains(&package["id"]) || !package["publish"].is_null() {
+            continue;
+        }
+        let name = package["name"].as_str().unwrap_or("<unnamed>");
+        let manifest_path = Path::new(
+            package["manifest_path"]
+                .as_str()
+                .context("cargo metadata omitted manifest_path")?,
+        );
+        let text = std::fs::read_to_string(manifest_path)
+            .with_context(|| format!("reading {}", manifest_path.display()))?;
+        let table: Table = text
+            .parse()
+            .with_context(|| format!("{} is not valid TOML", manifest_path.display()))?;
+        check_package_readme_on_disk(name, manifest_path, &table, &mut found);
+    }
     Ok(found)
 }
 

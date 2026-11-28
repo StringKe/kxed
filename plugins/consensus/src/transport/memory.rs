@@ -39,7 +39,11 @@ impl Default for FaultNetwork {
 
 impl FaultNetwork {
     pub fn new(seed: u64) -> Arc<Self> {
-        let initial = if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed };
+        let initial = if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        };
         Arc::new(Self {
             state: RwLock::new(NetworkState::default()),
             rng_state: AtomicU64::new(initial),

@@ -61,8 +61,6 @@ impl FabricHandle {
 
     #[cfg(test)]
     pub(crate) fn record_seed_refresh_tick(&self) {
-        self.inner
-            .seed_refresh_ticks
-            .fetch_add(1, Ordering::SeqCst);
+        self.inner.seed_refresh_ticks.fetch_add(1, Ordering::SeqCst);
     }
 }

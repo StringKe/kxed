@@ -32,9 +32,7 @@ impl StoreError {
                 AppErr::invariant(msg.clone()).with_code("ledger_store_internal")
             }
             Self::Io(msg) => AppErr::internal(msg.clone()).with_code("ledger_store_failed"),
-            Self::Conflict(msg) => {
-                AppErr::conflict(msg.clone()).with_code("ledger_store_conflict")
-            }
+            Self::Conflict(msg) => AppErr::conflict(msg.clone()).with_code("ledger_store_conflict"),
         }
     }
 }

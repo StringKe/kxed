@@ -157,8 +157,9 @@ impl StateMachine for KvStateMachine {
             self.store.clear();
             return Ok(());
         }
-        let restored: BTreeMap<Vec<u8>, Vec<u8>> = postcard::from_bytes(data)
-            .map_err(|err| ConsensusError::snapshot(format!("decode KvStateMachine snapshot: {err}")))?;
+        let restored: BTreeMap<Vec<u8>, Vec<u8>> = postcard::from_bytes(data).map_err(|err| {
+            ConsensusError::snapshot(format!("decode KvStateMachine snapshot: {err}"))
+        })?;
         self.store = restored;
         Ok(())
     }

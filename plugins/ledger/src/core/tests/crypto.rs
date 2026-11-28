@@ -27,15 +27,7 @@ fn u128_18_decimals_precision_and_overflow_guard() {
     assert_eq!(engine.account(10).unwrap().available_credit_balance(), huge);
 
     // 接近 u128::MAX 的转账必须被 checked_add 拦截为 Overflow。
-    let overflow_tx = Transfer::new(
-        2,
-        1,
-        10,
-        u128::MAX,
-        LEDGER_ETH,
-        TX_PAY,
-        TransferFlags::NONE,
-    );
+    let overflow_tx = Transfer::new(2, 1, 10, u128::MAX, LEDGER_ETH, TX_PAY, TransferFlags::NONE);
     assert_eq!(
         engine.create_transfers(&[overflow_tx], 1_002).0,
         vec![CreateTransferResult::Overflow]
@@ -59,7 +51,15 @@ fn cross_ledger_linked_atomic_swap_and_rollback() {
         1_000,
     );
     // 用户 A 有 3500 USDT，做市商 B 有 2 ETH。
-    fund_account(&mut engine, 10, 1, 10, 3_500 * WEI_PER_ETH, LEDGER_USDT, 1_001);
+    fund_account(
+        &mut engine,
+        10,
+        1,
+        10,
+        3_500 * WEI_PER_ETH,
+        LEDGER_USDT,
+        1_001,
+    );
     fund_account(&mut engine, 11, 2, 21, 2 * WEI_PER_ETH, LEDGER_ETH, 1_001);
 
     // 跨币种原子闪兑：A 付 3000 USDT 给 B，同时 B 付 1 ETH 给 A。

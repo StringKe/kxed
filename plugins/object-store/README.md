@@ -1,5 +1,7 @@
 # 对象存储（kxed-plugin-object-store）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 提供统一的 `ObjectStoreClient` 文件存储客户端：开发环境一行配置写入本机目录，生产环境无缝切换至 AWS S3、MinIO、Cloudflare R2 或 RustFS 等兼容存储，内置 Multipart 流式直传、安全下载与内联预览、签名 URL、大文件分段读写、缩略图变体、多盘路由与双盘同步镜像。实战用法见 [HTTP 扩展教程](../../docs/guide/14-http-extras.md)。
 
 ## 快速接入

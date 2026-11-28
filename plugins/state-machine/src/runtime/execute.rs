@@ -51,7 +51,10 @@ where
     }
 
     /// 加载实例当前状态快照。
-    pub async fn load(&self, entity_id: &str) -> Result<Option<TypedRecord<S, C>>, StateMachineError> {
+    pub async fn load(
+        &self,
+        entity_id: &str,
+    ) -> Result<Option<TypedRecord<S, C>>, StateMachineError> {
         let machine = self.definition.name();
         let raw = with_timeout(self.backend_timeout, self.store.load(machine, entity_id)).await?;
         raw.map(|record| self.decode_record(record)).transpose()
@@ -75,12 +78,13 @@ where
                 return self.outcome_from_replay(replayed);
             }
         }
-        let current = self.load(entity_id).await?.ok_or_else(|| {
-            StateMachineError::NotFound {
+        let current = self
+            .load(entity_id)
+            .await?
+            .ok_or_else(|| StateMachineError::NotFound {
                 machine: machine.to_owned(),
                 entity_id: entity_id.to_owned(),
-            }
-        })?;
+            })?;
         let prepared = self.prepare_commit(&current, event, options).await?;
         let commit_res = with_timeout(
             self.backend_timeout,
@@ -190,8 +194,8 @@ where
         let next_version = expected_version.saturating_add(1);
         let now = now_unix_ms();
         let next_data = options.next_data.unwrap_or_else(|| current.data.clone());
-        let next_data_json =
-            serde_json::to_value(&next_data).map_err(|e| StateMachineError::Codec(e.to_string()))?;
+        let next_data_json = serde_json::to_value(&next_data)
+            .map_err(|e| StateMachineError::Codec(e.to_string()))?;
         let next_record = MachineRecord {
             machine: machine.to_owned(),
             entity_id: current.entity_id.clone(),
@@ -286,16 +290,20 @@ where
         &self,
         record: TransitionRecord,
     ) -> Result<TransitionOutcome<S, E, C>, StateMachineError> {
-        let from = S::from_str(&record.from_state).ok_or_else(|| StateMachineError::UnknownState {
-            machine: record.machine.clone(),
-            state: record.from_state.clone(),
-        })?;
+        let from =
+            S::from_str(&record.from_state).ok_or_else(|| StateMachineError::UnknownState {
+                machine: record.machine.clone(),
+                state: record.from_state.clone(),
+            })?;
         let to = S::from_str(&record.to_state).ok_or_else(|| StateMachineError::UnknownState {
             machine: record.machine.clone(),
             state: record.to_state.clone(),
         })?;
         let event = E::from_str(&record.event).ok_or_else(|| {
-            StateMachineError::Codec(format!("unknown event `{}` in transition log", record.event))
+            StateMachineError::Codec(format!(
+                "unknown event `{}` in transition log",
+                record.event
+            ))
         })?;
         let data: C = serde_json::from_value(record.data)
             .map_err(|e| StateMachineError::Codec(e.to_string()))?;

@@ -1,5 +1,7 @@
 # Redis 与 Valkey（kxed-plugin-redis）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 管理基于 Fred 的 Redis / Valkey 连接池、命令超时、断线自动重连、健康检查与优雅关闭，同时为 Session、Cache、安全限流、可靠推送及业务自定义命令提供共享连接池。多进程部署指南见 [跑多进程教程](../../docs/guide/10-cluster.md)。
 
 ## 快速接入

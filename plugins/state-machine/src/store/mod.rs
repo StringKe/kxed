@@ -41,14 +41,16 @@ pub enum StoreError {
 impl From<StoreError> for AppErr {
     fn from(error: StoreError) -> Self {
         match error {
-            StoreError::Unavailable(detail) => {
-                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "state_machine_store_unavailable")
-                    .with_detail("reason", detail)
-            }
-            StoreError::Corrupted(detail) => {
-                AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "state_machine_store_corrupted")
-                    .with_detail("reason", detail)
-            }
+            StoreError::Unavailable(detail) => AppErr::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "state_machine_store_unavailable",
+            )
+            .with_detail("reason", detail),
+            StoreError::Corrupted(detail) => AppErr::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "state_machine_store_corrupted",
+            )
+            .with_detail("reason", detail),
         }
     }
 }

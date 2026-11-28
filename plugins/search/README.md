@@ -1,5 +1,7 @@
 # 检索与分析（kxed-plugin-search）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 为 SeaORM 业务数据提供统一的全文检索、聚合分析与异步索引同步接口。业务代码只面向类型化的 `Search` 句柄编写，底层可在数据库原生全文索引、Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 之间仅靠配置切换。同步协议细节见 [搜索同步机制](docs/SYNC.md)，实战步骤见 [全文检索教程](../../docs/guide/12-search.md)。
 
 ## 快速接入

@@ -1,5 +1,7 @@
 # Procedure 能力（`kxed-procedure`）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-procedure` 是 kxed 的类型化业务接口引擎，将 `#[query]`、`#[mutation]`、`#[subscription]` 函数统一纳入固定 8 步安全流水线，并同时暴露标准 REST 路由、`/_rpc` HTTP/SSE 接口与 `/_rpc/ws` 多路复用长连接。日常使用 `kxed` 主包开发时，直接通过 `use kxed::prelude::*;` 即可声明与调用，详见 [Procedure 参考](../../docs/PROCEDURE.md) 与 [产品规格第 4 节](../../docs/SPEC.md#4-入站执行模型)。
 
 ## 快速上手

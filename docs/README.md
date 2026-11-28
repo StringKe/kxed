@@ -17,7 +17,7 @@ flowchart LR
 | 了解 kxed 核心特性并 3 步跑通最小服务 | [仓库 README](../README.md) |
 | 搞懂 Procedure、Task、Event、Resident 各自适用什么业务场景 | [运行模型](MODEL.md) |
 | 编写 `#[query]`、`#[mutation]`、`#[subscription]` 业务契约与生成客户端 | [Procedure 指南](PROCEDURE.md) |
-| 动手跟随 25 篇独立可运行工程学会全部常用功能 | [上手教程](guide/README.md) |
+| 动手跟随 28 篇独立可运行工程学会全部常用功能 | [上手教程](guide/README.md) |
 | 用 `ai create` 生成定制 `AGENTS.md`，用 `ai describe` 导出应用契约图谱给 AI 代理 | [运维命令的 AI 辅助开发](guide/09-commands.md#ai-辅助开发ai-describe-与-ai-create)、[Inspect 插件](../plugins/inspect/README.md) |
 | 用 `TestApp` 编写无需外部端口的 HTTP、Procedure、WebSocket、Task 与快照集成测试 | [HTTP 路由的自动化测试](guide/02-http.md#自动化测试)、[快照测试](guide/25-snapshot-tests.md)、[testing 说明](../crates/kxed/src/testing/README.md) |
 | 查找倒计时、跨时区整点开赛、Webhook 去重、单设备互斥与双人复核写法 | [场景配方](COOKBOOK.md) |
@@ -43,6 +43,7 @@ flowchart LR
 | 九个标准审计列、操作者 `Actor` 传播、`kxed_audit_log` 历史与软删除清理 | [审计字段](AUDIT.md) |
 | Livecell 服务端组件、SDUI 通用组件与 Fly 多租户 CRUD 管理后台 | [Livecell](../plugins/livecell/engine/docs/LIVECELL.md)、[SDUI](../plugins/livecell/sdui/docs/SDUI.md)、[Fly 应用层](../plugins/livecell/fly/docs/FLY.md) |
 | 全文检索、分析查询与业务表 Outbox 增量同步 | [检索与分析](../plugins/search/README.md)、[Search 同步](../plugins/search/docs/SYNC.md) |
+| 持久化状态机、Sans-I/O 复式账本与 Raft 复制状态机 | [持久化状态机](../plugins/state-machine/README.md)、[复式账本](../plugins/ledger/README.md)、[共识插件](../plugins/consensus/README.md)、[共识账本示例](../examples/consensus-ledger/README.md) |
 | 系统队列、报文与生命周期硬上限清单 | [容量与期限上限](LIMITS.md) |
 | 安全防线、可信代理、密钥轮换、Webhook 验签与漏洞响应 | [安全说明](../SECURITY.md) |
 

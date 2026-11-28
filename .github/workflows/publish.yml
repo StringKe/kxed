@@ -15,6 +15,16 @@ on:
         required: false
         type: boolean
         default: false
+      max_runtime_minutes:
+        description: "Maximum runtime budget per batch job in minutes (default: 300)"
+        required: false
+        type: string
+        default: "300"
+      max_new_crates:
+        description: "Optional cap on newly published crates per batch job (leave empty for unlimited)"
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: publish-crates
@@ -26,13 +36,24 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
   RELEASE_STAGE_GATE: alpha
 
 jobs:
-  publish:
-    name: Publish 0.0.x Release to crates.io & GitHub
+  verify-and-publish-1:
+    name: Verify & Publish Batch 1
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 350
+    outputs:
+      tag: ${{ steps.stage_guard.outputs.tag }}
+      stage: ${{ steps.stage_guard.outputs.stage }}
+      prerelease: ${{ steps.stage_guard.outputs.prerelease }}
+      title_suffix: ${{ steps.stage_guard.outputs.title_suffix }}
+      release_version: ${{ steps.version_check.outputs.release_version }}
+      all_published: ${{ steps.batch.outputs.all_published }}
+      next_retry_epoch: ${{ steps.batch.outputs.next_retry_epoch }}
     steps:
       - name: Classify 0.0.x tier and enforce Release Stage Gate
         id: stage_guard
@@ -84,6 +105,7 @@ jobs:
           ref: ${{ steps.stage_guard.outputs.tag }}
 
       - name: Enforce Cargo.toml version and stage match
+        id: version_check
         run: |
           set -euo pipefail
           VERSION="$(awk '
@@ -114,71 +136,117 @@ jobs:
               exit 1
               ;;
           esac
+          echo "release_version=${VERSION}" >> "${GITHUB_OUTPUT}"
           echo "Verified ${RELEASE_STAGE} version ${VERSION} (prerelease=${RELEASE_PRERELEASE}) under gate=${RELEASE_STAGE_GATE}"
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+      - name: Run preflight and publish batch 1
+        id: batch
+        uses: ./.github/actions/publish-batch
         with:
-          toolchain: 1.98.1
-          components: clippy, rustfmt
+          tag: ${{ steps.stage_guard.outputs.tag }}
+          stage: ${{ steps.stage_guard.outputs.stage }}
+          release_stage_gate: ${{ env.RELEASE_STAGE_GATE }}
+          dry_run: ${{ inputs.dry_run == true && 'true' || 'false' }}
+          run_preflight: "true"
+          max_runtime_minutes: ${{ inputs.max_runtime_minutes || '300' }}
+          max_new_crates: ${{ inputs.max_new_crates }}
+          cargo_registry_token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-      - name: Cache Cargo registry and build artifacts
-        uses: Swatinem/rust-cache@v2
+  publish-2:
+    name: Publish Batch 2
+    needs: verify-and-publish-1
+    if: ${{ always() && needs.verify-and-publish-1.result == 'success' && needs.verify-and-publish-1.outputs.all_published != 'true' && inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      all_published: ${{ steps.batch.outputs.all_published }}
+      next_retry_epoch: ${{ steps.batch.outputs.next_retry_epoch }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify-and-publish-1.outputs.tag }}
 
-      - name: Run release preflight checks
-        env:
-          KXED_RELEASE_STAGE_GATE: ${{ env.RELEASE_STAGE_GATE }}
-        run: |
-          cargo fmt --all -- --check
-          cargo test --locked -p xtask
-          cargo xtask code-shape
-          cargo xtask manifest-check
-          cargo xtask docs-check
-          cargo xtask publish-plan
+      - name: Publish batch 2
+        id: batch
+        uses: ./.github/actions/publish-batch
+        with:
+          tag: ${{ needs.verify-and-publish-1.outputs.tag }}
+          stage: ${{ needs.verify-and-publish-1.outputs.stage }}
+          release_stage_gate: ${{ env.RELEASE_STAGE_GATE }}
+          max_runtime_minutes: ${{ inputs.max_runtime_minutes || '300' }}
+          max_new_crates: ${{ inputs.max_new_crates }}
+          start_after_epoch: ${{ needs.verify-and-publish-1.outputs.next_retry_epoch }}
+          cargo_registry_token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-      - name: Dry-run topological packaging
-        if: ${{ inputs.dry_run == true }}
-        env:
-          KXED_RELEASE_STAGE_GATE: ${{ env.RELEASE_STAGE_GATE }}
-        run: cargo xtask publish --stage "${RELEASE_STAGE}" --dry-run --tag "${RELEASE_TAG}"
+  publish-3:
+    name: Publish Batch 3
+    needs: [verify-and-publish-1, publish-2]
+    if: ${{ always() && needs.verify-and-publish-1.result == 'success' && needs.publish-2.result == 'success' && needs.publish-2.outputs.all_published != 'true' && inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      all_published: ${{ steps.batch.outputs.all_published }}
+      next_retry_epoch: ${{ steps.batch.outputs.next_retry_epoch }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify-and-publish-1.outputs.tag }}
 
-      - name: Authenticate with crates.io via OIDC Trusted Publishing
-        id: crates_oidc
-        if: ${{ inputs.dry_run != true }}
-        continue-on-error: true
-        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish batch 3
+        id: batch
+        uses: ./.github/actions/publish-batch
+        with:
+          tag: ${{ needs.verify-and-publish-1.outputs.tag }}
+          stage: ${{ needs.verify-and-publish-1.outputs.stage }}
+          release_stage_gate: ${{ env.RELEASE_STAGE_GATE }}
+          max_runtime_minutes: ${{ inputs.max_runtime_minutes || '300' }}
+          max_new_crates: ${{ inputs.max_new_crates }}
+          start_after_epoch: ${{ needs.publish-2.outputs.next_retry_epoch }}
+          cargo_registry_token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-      - name: Resolve crates.io registry token (OIDC or secret fallback)
-        if: ${{ inputs.dry_run != true }}
-        env:
-          OIDC_TOKEN: ${{ steps.crates_oidc.outputs.token }}
-          SECRET_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [[ -n "${OIDC_TOKEN}" ]]; then
-            echo "Using short-lived OIDC token from crates.io Trusted Publishing"
-            echo "::add-mask::${OIDC_TOKEN}"
-            echo "CARGO_REGISTRY_TOKEN=${OIDC_TOKEN}" >> "${GITHUB_ENV}"
-          elif [[ -n "${SECRET_TOKEN}" ]]; then
-            echo "Using CARGO_REGISTRY_TOKEN repository secret"
-            echo "::add-mask::${SECRET_TOKEN}"
-            echo "CARGO_REGISTRY_TOKEN=${SECRET_TOKEN}" >> "${GITHUB_ENV}"
-          else
-            echo "::error::Neither crates.io OIDC Trusted Publishing nor secrets.CARGO_REGISTRY_TOKEN provided a token." >&2
-            exit 1
-          fi
+  publish-4:
+    name: Publish Batch 4
+    needs: [verify-and-publish-1, publish-2, publish-3]
+    if: ${{ always() && needs.verify-and-publish-1.result == 'success' && needs.publish-2.result == 'success' && needs.publish-3.result == 'success' && needs.publish-3.outputs.all_published != 'true' && inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      all_published: ${{ steps.batch.outputs.all_published }}
+      next_retry_epoch: ${{ steps.batch.outputs.next_retry_epoch }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify-and-publish-1.outputs.tag }}
 
-      - name: Publish crates in topological order (layers 0..=10)
-        if: ${{ inputs.dry_run != true }}
-        env:
-          KXED_RELEASE_STAGE_GATE: ${{ env.RELEASE_STAGE_GATE }}
-        run: cargo xtask publish --stage "${RELEASE_STAGE}" --tag "${RELEASE_TAG}"
+      - name: Publish batch 4
+        id: batch
+        uses: ./.github/actions/publish-batch
+        with:
+          tag: ${{ needs.verify-and-publish-1.outputs.tag }}
+          stage: ${{ needs.verify-and-publish-1.outputs.stage }}
+          release_stage_gate: ${{ env.RELEASE_STAGE_GATE }}
+          max_runtime_minutes: ${{ inputs.max_runtime_minutes || '300' }}
+          max_new_crates: ${{ inputs.max_new_crates }}
+          start_after_epoch: ${{ needs.publish-3.outputs.next_retry_epoch }}
+          cargo_registry_token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-      - name: Create GitHub Release
-        if: ${{ inputs.dry_run != true }}
+  create-release:
+    name: Create GitHub Release
+    needs: [verify-and-publish-1, publish-2, publish-3, publish-4]
+    if: ${{ always() && inputs.dry_run != true && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && (needs.verify-and-publish-1.outputs.all_published == 'true' || needs.publish-2.outputs.all_published == 'true' || needs.publish-3.outputs.all_published == 'true' || needs.publish-4.outputs.all_published == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TITLE_SUFFIX: ${{ steps.stage_guard.outputs.title_suffix }}
+          RELEASE_TAG: ${{ needs.verify-and-publish-1.outputs.tag }}
+          RELEASE_STAGE: ${{ needs.verify-and-publish-1.outputs.stage }}
+          RELEASE_PRERELEASE: ${{ needs.verify-and-publish-1.outputs.prerelease }}
+          TITLE_SUFFIX: ${{ needs.verify-and-publish-1.outputs.title_suffix }}
         run: |
           set -euo pipefail
           if [[ "${RELEASE_STAGE}" != "${RELEASE_STAGE_GATE}" ]]; then

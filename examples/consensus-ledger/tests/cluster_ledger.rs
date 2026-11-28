@@ -1,8 +1,6 @@
 mod common;
 
-use common::{
-    boot_cluster_node, lookup_account_linearizable, reserve_local_addr, wait_for_leader,
-};
+use common::{boot_cluster_node, lookup_account_linearizable, reserve_local_addr, wait_for_leader};
 use kxed::plugins::consensus::{ClientRequestId, ConsensusConfig, NodeId, NodeRole};
 use kxed::testing::TestApp;
 use kxed_example_consensus_ledger::ledger::{
@@ -107,7 +105,10 @@ async fn three_node_cluster_atomic_transfers_and_linearizable_reads() {
 
     let mut nodes = HashMap::new();
     for id in [1, 2, 3] {
-        nodes.insert(id, boot_cluster_node(id, &addrs, dirs[&id].path(), 1_000).await);
+        nodes.insert(
+            id,
+            boot_cluster_node(id, &addrs, dirs[&id].path(), 1_000).await,
+        );
     }
 
     let leader_id = wait_for_leader(&nodes, None, Duration::from_secs(5)).await;

@@ -91,7 +91,10 @@ async fn three_node_election_batch_commit_forwarding_and_idempotency() {
         })
         .await
         .unwrap();
-    assert_eq!(val_on_follower, KvQueryResponse::Value(Some(b"v2".to_vec())));
+    assert_eq!(
+        val_on_follower,
+        KvQueryResponse::Value(Some(b"v2".to_vec()))
+    );
 
     let cas_val = cluster.engines[&leader_id]
         .linearizable_read(KvQuery::Get {
@@ -156,10 +159,7 @@ async fn leader_crash_failover_and_minority_partition_rejection() {
         })
         .await
         .unwrap();
-    assert_eq!(
-        preserved,
-        KvQueryResponse::Value(Some(b"durable".to_vec()))
-    );
+    assert_eq!(preserved, KvQueryResponse::Value(Some(b"durable".to_vec())));
 
     cluster.engines[&new_leader]
         .propose(

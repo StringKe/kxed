@@ -118,7 +118,9 @@ impl LogStore for MemoryLogStore {
 
     fn save_snapshot(&self, snapshot: &Snapshot) -> Result<(), ConsensusError> {
         if !snapshot.is_valid() {
-            return Err(ConsensusError::snapshot("snapshot checksum verification failed"));
+            return Err(ConsensusError::snapshot(
+                "snapshot checksum verification failed",
+            ));
         }
         self.inner.write().snapshot = Some(snapshot.clone());
         Ok(())

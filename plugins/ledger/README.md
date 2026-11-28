@@ -1,5 +1,7 @@
 # kxed-plugin-ledger
 
+> 属于 [kxed](https://crates.io/crates/kxed) 复式账本组件（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
+
 面向金融、游戏与虚拟币场景的 Sans-I/O 复式账本与局内结算官方插件。
 
 ## 核心能力

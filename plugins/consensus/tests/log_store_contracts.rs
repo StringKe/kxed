@@ -1,6 +1,6 @@
 use kxed_plugin_consensus::{
-    log_store_contract_tests, FileWalLogStore, LogEntry, LogId, LogStore, MemoryLogStore,
-    Snapshot, VoteState,
+    log_store_contract_tests, FileWalLogStore, LogEntry, LogId, LogStore, MemoryLogStore, Snapshot,
+    VoteState,
 };
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -83,7 +83,10 @@ fn file_wal_recovers_from_partial_and_corrupted_tail_frames() {
     }
 
     let recovered_again = FileWalLogStore::open(dir.path()).unwrap();
-    assert_eq!(recovered_again.read_vote().unwrap(), VoteState::new(2, Some(1)));
+    assert_eq!(
+        recovered_again.read_vote().unwrap(),
+        VoteState::new(2, Some(1))
+    );
     assert_eq!(recovered_again.last_log_id().unwrap(), LogId::new(2, 3));
     assert_eq!(recovered_again.read_range(1, 5).unwrap().len(), 3);
 }

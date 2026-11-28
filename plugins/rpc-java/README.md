@@ -1,5 +1,7 @@
 # Java 客户端生成（kxed-plugin-rpc-java）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 为应用注册 `./app rpc java` 命令行生成器，从后端契约描述文件生成单文件 Java 21 类型化客户端（基于 Jackson 3 与 JDK 内置 `HttpClient` 虚拟线程流处理）。本 crate 仅注册 CLI 子命令，无需在 `App` 上调用 `.plugin(..)`。
 
 ## 快速接入

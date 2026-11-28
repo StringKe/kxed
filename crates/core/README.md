@@ -1,5 +1,7 @@
 # 契约内核（`kxed-core`）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-core` 是 kxed 的最底层契约内核，定义配置仓库、`Plugin` 生命周期 SPI、应用上下文 `AppCtx`、统一错误 `AppErr`、HTTP 请求流水线与 WebSocket 传输接口。日常开发业务应用时通过 `kxed` 主包与 `kxed::plugin` 直接使用这些类型；编写不依赖主包的独立插件时直接依赖本 crate（完整教程见 [Plugin 指南](docs/PLUGIN.md) 与 [运维命令](../../docs/guide/09-commands.md)）。
 
 ## 快速接入

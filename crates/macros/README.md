@@ -1,5 +1,7 @@
 # 过程宏（`kxed-macros`）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-macros` 实现 `kxed` 主包与 `kxed-core` 的全部属性宏与派生宏。业务应用无需直接依赖本 crate，在 `Cargo.toml` 引入 `kxed = "0.0.1-alpha"` 并使用 `use kxed::prelude::*;` 即可获得常用宏；宏展开会根据调用方 `Cargo.toml` 自动定位 `kxed::__private` 或对应底层 crate 路径（在线文档见 [https://kxed.dev/docs](https://kxed.dev/docs)）。
 
 ```toml

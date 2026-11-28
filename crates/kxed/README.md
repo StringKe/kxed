@@ -1,5 +1,7 @@
 # kxed 应用主包（Facade）
 
+> [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架主包：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [crates.io](https://crates.io/crates/kxed)
+
 `kxed` 是全栈 Rust 后端框架的官方主包。应用只需通过 crates.io 引入单一依赖 `kxed = "0.0.1-alpha"` 与 `use kxed::prelude::*;`，即可在同一套代码中声明双模 Procedure 接口、原生协议路由、持久后台任务、领域事件、有状态常驻实体与服务端驱动界面。
 
 > [!IMPORTANT]

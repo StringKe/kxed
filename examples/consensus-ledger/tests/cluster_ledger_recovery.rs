@@ -1,12 +1,9 @@
 mod common;
 
-use common::{
-    boot_cluster_node, lookup_account_linearizable, reserve_local_addr, wait_for_leader,
-};
+use common::{boot_cluster_node, lookup_account_linearizable, reserve_local_addr, wait_for_leader};
 use kxed::plugins::consensus::NodeId;
 use kxed_example_consensus_ledger::ledger::{
-    CreateAccountRequest, LedgerCommand, LedgerQuery, LedgerQueryResponse, LedgerResponse,
-    Transfer,
+    CreateAccountRequest, LedgerCommand, LedgerQuery, LedgerQueryResponse, LedgerResponse, Transfer,
 };
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -28,7 +25,10 @@ async fn three_node_cluster_leader_failover_preserves_all_entries() {
 
     let mut nodes = HashMap::new();
     for id in [1, 2, 3] {
-        nodes.insert(id, boot_cluster_node(id, &addrs, dirs[&id].path(), 1_000).await);
+        nodes.insert(
+            id,
+            boot_cluster_node(id, &addrs, dirs[&id].path(), 1_000).await,
+        );
     }
 
     let old_leader = wait_for_leader(&nodes, None, Duration::from_secs(5)).await;

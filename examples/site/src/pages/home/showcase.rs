@@ -47,14 +47,14 @@ const CAPABILITIES: [Capability; 6] = [
         ],
     },
     Capability {
-        title: "数据存储与检索",
+        title: "数据、账本与状态机",
         icon: icons::DATABASE,
-        text: "SeaORM 连接池与串行迁移、审计软删除、多租户作用域、乐观锁、Redis 缓存锁、全文检索与 S3 对象存储。",
+        text: "SeaORM 连接池与串行迁移、多租户作用域、持久化状态机、Sans-I/O 复式账本、Redis 缓存锁与全文检索。",
         pages: &[
             "docs/guide/16-database.md",
-            "docs/guide/20-migrations.md",
+            "docs/guide/26-state-machine.md",
+            "docs/guide/27-ledger.md",
             "docs/guide/12-search.md",
-            "plugins/object-store/README.md",
         ],
     },
     Capability {
@@ -69,14 +69,14 @@ const CAPABILITIES: [Capability; 6] = [
         ],
     },
     Capability {
-        title: "配置、部署与扩容",
+        title: "集群、共识与部署",
         icon: icons::SERVER,
-        text: "强类型配置与 config check 启动预检，同一个 binary 加进程只改配置，提供 Compose、K8s、EC2 与 Cloudflare 清单。",
+        text: "强类型配置与 config check 启动预检，支持多进程横向扩容与可插拔 Raft 复制状态机，提供 Compose、K8s 与 EC2 编排清单。",
         pages: &[
             "docs/CONFIGURATION.md",
+            "docs/guide/28-consensus.md",
             "docs/SCALING.md",
             "deploy/README.md",
-            "deploy/k8s/README.md",
         ],
     },
 ];

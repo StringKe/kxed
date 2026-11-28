@@ -13,7 +13,10 @@ const HEADER_LEN: usize = 4 + 1 + 1 + 4;
 const CHECKSUM_LEN: usize = 32;
 const MAX_WAL_FRAME_BYTES: usize = 64 * 1024 * 1024;
 
-pub(super) fn encode_wal_frame(kind: RecordKind, payload: &[u8]) -> Result<Vec<u8>, ConsensusError> {
+pub(super) fn encode_wal_frame(
+    kind: RecordKind,
+    payload: &[u8],
+) -> Result<Vec<u8>, ConsensusError> {
     if payload.len() > MAX_WAL_FRAME_BYTES {
         return Err(ConsensusError::storage(format!(
             "wal frame payload {} exceeds max {}",
@@ -32,7 +35,11 @@ pub(super) fn encode_wal_frame(kind: RecordKind, payload: &[u8]) -> Result<Vec<u
     Ok(buf)
 }
 
-pub(super) fn append_wal_frame(file: &mut File, kind: RecordKind, payload: &[u8]) -> Result<usize, ConsensusError> {
+pub(super) fn append_wal_frame(
+    file: &mut File,
+    kind: RecordKind,
+    payload: &[u8],
+) -> Result<usize, ConsensusError> {
     let frame = encode_wal_frame(kind, payload)?;
     file.write_all(&frame)
         .map_err(|err| ConsensusError::storage(format!("write wal frame: {err}")))?;
@@ -180,8 +187,9 @@ pub(super) fn write_atomic_file<T: Serialize>(
     magic: [u8; 4],
     value: &T,
 ) -> Result<(), ConsensusError> {
-    let payload = postcard::to_stdvec(value)
-        .map_err(|err| ConsensusError::codec(format!("encode atomic file {}: {err}", path.display())))?;
+    let payload = postcard::to_stdvec(value).map_err(|err| {
+        ConsensusError::codec(format!("encode atomic file {}: {err}", path.display()))
+    })?;
     let mut buf = Vec::with_capacity(4 + 4 + payload.len() + CHECKSUM_LEN);
     buf.extend_from_slice(&magic);
     buf.extend_from_slice(&(payload.len() as u32).to_le_bytes());
@@ -195,15 +203,24 @@ pub(super) fn write_atomic_file<T: Serialize>(
         .truncate(true)
         .write(true)
         .open(&tmp_path)
-        .map_err(|err| ConsensusError::storage(format!("open tmp {}: {err}", tmp_path.display())))?;
-    file.write_all(&buf)
-        .map_err(|err| ConsensusError::storage(format!("write tmp {}: {err}", tmp_path.display())))?;
-    file.sync_data()
-        .map_err(|err| ConsensusError::storage(format!("sync tmp {}: {err}", tmp_path.display())))?;
+        .map_err(|err| {
+            ConsensusError::storage(format!("open tmp {}: {err}", tmp_path.display()))
+        })?;
+    file.write_all(&buf).map_err(|err| {
+        ConsensusError::storage(format!("write tmp {}: {err}", tmp_path.display()))
+    })?;
+    file.sync_data().map_err(|err| {
+        ConsensusError::storage(format!("sync tmp {}: {err}", tmp_path.display()))
+    })?;
     drop(file);
 
-    fs::rename(&tmp_path, path)
-        .map_err(|err| ConsensusError::storage(format!("rename {} -> {}: {err}", tmp_path.display(), path.display())))?;
+    fs::rename(&tmp_path, path).map_err(|err| {
+        ConsensusError::storage(format!(
+            "rename {} -> {}: {err}",
+            tmp_path.display(),
+            path.display()
+        ))
+    })?;
     if let Some(parent) = path.parent() {
         sync_dir(parent)?;
     }

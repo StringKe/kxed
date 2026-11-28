@@ -149,10 +149,7 @@ impl Plugin for LedgerPlugin {
     }
 }
 
-async fn build_store(
-    config: &LedgerConfig,
-    ctx: &PluginRun,
-) -> PluginResult<Arc<dyn LedgerStore>> {
+async fn build_store(config: &LedgerConfig, ctx: &PluginRun) -> PluginResult<Arc<dyn LedgerStore>> {
     match config.backend {
         LedgerBackendKind::Memory => Ok(Arc::new(MemoryLedgerStore::new())),
         LedgerBackendKind::Wal => {

@@ -67,12 +67,13 @@ where
                 });
             }
         }
-        let current = self.load_in_tx(tx, entity_id).await?.ok_or_else(|| {
-            StateMachineError::NotFound {
-                machine: machine.to_owned(),
-                entity_id: entity_id.to_owned(),
-            }
-        })?;
+        let current =
+            self.load_in_tx(tx, entity_id)
+                .await?
+                .ok_or_else(|| StateMachineError::NotFound {
+                    machine: machine.to_owned(),
+                    entity_id: entity_id.to_owned(),
+                })?;
         let prepared = self.prepare_commit(&current, event, options).await?;
         let commit_res = SqlStateMachineStore::compare_and_swap_on(tx, &prepared.request).await?;
         let finalized = self.finalize_commit(commit_res, prepared)?;

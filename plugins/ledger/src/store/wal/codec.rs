@@ -159,8 +159,8 @@ pub(super) fn decode_wal_frames(bytes: &[u8]) -> Result<(Vec<WalRecord>, usize, 
             )));
         }
 
-        let record: WalRecord = postcard::from_bytes(&bytes[pos + HEADER_LEN..body_end])
-            .map_err(|err| {
+        let record: WalRecord =
+            postcard::from_bytes(&bytes[pos + HEADER_LEN..body_end]).map_err(|err| {
                 StoreError::Corrupted(format!("decode wal payload at offset {pos} failed: {err}"))
             })?;
         records.push(record);

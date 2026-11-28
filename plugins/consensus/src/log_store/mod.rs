@@ -122,7 +122,10 @@ pub mod log_store_contract_tests {
         let remaining = reopened.read_range(3, 4).unwrap();
         assert_eq!(remaining.len(), 1);
         assert_eq!(remaining[0].term, 4);
-        let snap = reopened.load_snapshot().unwrap().expect("snapshot persisted");
+        let snap = reopened
+            .load_snapshot()
+            .unwrap()
+            .expect("snapshot persisted");
         assert!(snap.is_valid());
         assert_eq!(snap.meta.last_included_index, 2);
         assert_eq!(snap.data, b"snap-at-2");

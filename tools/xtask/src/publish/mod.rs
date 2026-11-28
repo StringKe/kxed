@@ -1,90 +1,29 @@
+mod options;
+mod rate_limit;
+#[cfg(test)]
+mod rate_limit_tests;
+mod registry;
+mod summary;
 pub mod topology;
 
-use crate::manifest_check::version::{active_stage_gate, ReleaseStage};
+use crate::manifest_check::version::active_stage_gate;
 use crate::{package, support};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{bail, ensure, Result};
+pub use options::USAGE;
+use options::{parse, Options};
+use rate_limit::{
+    compute_retry_wait, decide_after_rate_limit, start_after_wait, BatchAction, PacingState,
+};
+use registry::{
+    publish_crate_once, query_crate_index_state, wait_for_sparse_index, CrateIndexState,
+    PublishAttempt,
+};
 use std::path::Path;
-use std::process::Command;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
+use summary::{emit_ci_outputs, finish_graceful_stop, BatchCounts, PublishSummary, StopDetail};
 use topology::{verify_tag, PlannedCrate, PublishPlan};
 
-pub const USAGE: &str =
-    "publish (--alpha | --beta | --stable | --stage <stage>) [--dry-run] [--from-layer <0..=10>] [--only <crate>] [--tag <v0.0.x[-stage]>]";
 const MAX_CRATE_ARCHIVE_BYTES: u64 = 10 * 1024 * 1024;
-const INDEX_WAIT_TIMEOUT: Duration = Duration::from_secs(120);
-const INDEX_POLL_INTERVAL: Duration = Duration::from_secs(3);
-
-struct Options {
-    stage: Option<ReleaseStage>,
-    dry_run: bool,
-    plan_only: bool,
-    from_layer: usize,
-    only: Option<String>,
-    tag: Option<String>,
-}
-
-fn parse(args: &[String]) -> Result<Options> {
-    let mut options = Options {
-        stage: None,
-        dry_run: false,
-        plan_only: false,
-        from_layer: 0,
-        only: None,
-        tag: None,
-    };
-    let mut set_stage = |target: ReleaseStage| -> Result<()> {
-        if let Some(existing) = options.stage {
-            ensure!(
-                existing == target,
-                "conflicting release stage flags (`{}` vs `{}`)",
-                existing.as_str(),
-                target.as_str()
-            );
-        }
-        options.stage = Some(target);
-        Ok(())
-    };
-    let mut iter = args.iter();
-    while let Some(flag) = iter.next() {
-        match flag.as_str() {
-            "--alpha" => set_stage(ReleaseStage::Alpha)?,
-            "--beta" => set_stage(ReleaseStage::Beta)?,
-            "--stable" => set_stage(ReleaseStage::Stable)?,
-            "--stage" => {
-                let raw = iter
-                    .next()
-                    .with_context(|| format!("usage: cargo xtask {USAGE}"))?;
-                set_stage(ReleaseStage::from_name(raw)?)?;
-            }
-            "--dry-run" => options.dry_run = true,
-            "--plan" => options.plan_only = true,
-            "--from-layer" => {
-                let raw = iter
-                    .next()
-                    .with_context(|| format!("usage: cargo xtask {USAGE}"))?;
-                options.from_layer = raw
-                    .parse()
-                    .with_context(|| format!("invalid --from-layer `{raw}`"))?;
-            }
-            "--only" => {
-                options.only = Some(
-                    iter.next()
-                        .cloned()
-                        .with_context(|| format!("usage: cargo xtask {USAGE}"))?,
-                );
-            }
-            "--tag" => {
-                options.tag = Some(
-                    iter.next()
-                        .cloned()
-                        .with_context(|| format!("usage: cargo xtask {USAGE}"))?,
-                );
-            }
-            other => bail!("unknown publish option `{other}`; usage: cargo xtask {USAGE}"),
-        }
-    }
-    Ok(options)
-}
 
 pub fn plan() -> Result<()> {
     let root = support::workspace_root();
@@ -150,7 +89,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
         return Ok(());
     }
 
-    publish_selected(&root, &selected, plan.stage)
+    publish_selected(&root, &plan, &selected, &options)
 }
 
 fn env_git_tag() -> Option<String> {
@@ -181,156 +120,198 @@ fn print_plan(root: &Path, plan: &PublishPlan) {
     }
 }
 
-fn publish_selected(root: &Path, selected: &[&PlannedCrate], stage: ReleaseStage) -> Result<()> {
+fn publish_selected(
+    root: &Path,
+    plan: &PublishPlan,
+    selected: &[&PlannedCrate],
+    options: &Options,
+) -> Result<()> {
     let total = selected.len();
+    let started = Instant::now();
+    let max_runtime = (options.max_runtime_minutes > 0)
+        .then(|| Duration::from_secs(options.max_runtime_minutes * 60));
+    let mut published_count = 0usize;
+    let mut skipped_count = 0usize;
+    let mut pacing = PacingState::default();
+
+    if let Some(initial_wait) = start_after_wait(options.start_after_epoch, SystemTime::now()) {
+        match decide_after_rate_limit(started.elapsed(), max_runtime, &initial_wait) {
+            BatchAction::WaitAndRetry { wait, retry_after } => {
+                println!(
+                    "WAIT: honoring --start-after-epoch; sleeping {}s until {}",
+                    wait.as_secs(),
+                    retry_after
+                );
+                std::thread::sleep(wait);
+            }
+            BatchAction::StopGracefully {
+                reason,
+                retry_after,
+                retry_epoch,
+            } => {
+                return finish_graceful_stop(
+                    plan,
+                    selected,
+                    BatchCounts {
+                        published: 0,
+                        skipped: 0,
+                    },
+                    StopDetail {
+                        reason,
+                        retry_after,
+                        retry_epoch,
+                    },
+                    options,
+                );
+            }
+        }
+    }
+
     for (index, item) in selected.iter().enumerate() {
-        if crates_io_has_version(&item.name, &item.version)? {
-            println!(
-                "SKIP [{}/{total}] {}@{} (already published on crates.io)",
-                index + 1,
-                item.name,
-                item.version
-            );
-            continue;
-        }
-        println!(
-            "=== [{}/{total}] layer {} {}@{} (stage = {}) ===",
-            index + 1,
-            item.layer,
-            item.name,
-            item.version,
-            stage.as_str()
-        );
-        let mut cmd = Command::new("cargo");
-        if item.is_layer_zero {
-            cmd.current_dir(&item.dir).args(["publish"]);
-        } else {
-            cmd.current_dir(root)
-                .args(["publish", "--locked", "-p", &item.name]);
-        }
-        support::run(&mut cmd)?;
-        wait_for_sparse_index(&item.name, &item.version)?;
-    }
-    println!(
-        "PASS: published {total} crates in topological {} order (prerelease = {})",
-        stage.as_str(),
-        stage.is_prerelease()
-    );
-    Ok(())
-}
-
-fn sparse_index_url(name: &str) -> String {
-    let lower = name.to_ascii_lowercase();
-    match lower.len() {
-        1 => format!("https://index.crates.io/1/{lower}"),
-        2 => format!("https://index.crates.io/2/{lower}"),
-        3 => format!("https://index.crates.io/3/{}/{lower}", &lower[..1]),
-        _ => format!(
-            "https://index.crates.io/{}/{}/{lower}",
-            &lower[..2],
-            &lower[2..4]
-        ),
-    }
-}
-
-fn crates_io_has_version(name: &str, version: &str) -> Result<bool> {
-    let url = sparse_index_url(name);
-    let output = Command::new("curl")
-        .args([
-            "--silent",
-            "--show-error",
-            "--location",
-            "--max-time",
-            "15",
-            "--write-out",
-            "\n%{http_code}",
-            &url,
-        ])
-        .output()
-        .context("failed to invoke curl against index.crates.io")?;
-    if !output.status.success() {
-        bail!(
-            "curl against {url} failed: {}",
-            String::from_utf8_lossy(&output.stderr).trim()
-        );
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let (body, status) = text.rsplit_once('\n').unwrap_or(("", text.trim()));
-    match status.trim() {
-        "404" => Ok(false),
-        "200" => {
-            for line in body.lines().filter(|line| !line.trim().is_empty()) {
-                let entry: serde_json::Value = serde_json::from_str(line)
-                    .with_context(|| format!("invalid sparse index JSON line for {name}"))?;
-                if entry["vers"].as_str() == Some(version) {
-                    return Ok(true);
+        loop {
+            let is_new = match query_crate_index_state(&item.name, &item.version)? {
+                CrateIndexState::PublishedTargetVersion => {
+                    skipped_count += 1;
+                    println!(
+                        "SKIP [{}/{total}] {}@{} (already published on crates.io)",
+                        index + 1,
+                        item.name,
+                        item.version
+                    );
+                    break;
+                }
+                CrateIndexState::NotFound => true,
+                CrateIndexState::ExistingOtherVersion => false,
+            };
+            if let Some(limit) = options.max_new_crates {
+                if published_count >= limit {
+                    return finish_graceful_stop(
+                        plan,
+                        &selected[index..],
+                        BatchCounts {
+                            published: published_count,
+                            skipped: skipped_count,
+                        },
+                        StopDetail {
+                            reason: format!("reached --max-new-crates limit ({limit})"),
+                            retry_after: None,
+                            retry_epoch: None,
+                        },
+                        options,
+                    );
                 }
             }
-            Ok(false)
+            if let Some(pace) = pacing.pacing_wait(is_new, SystemTime::now()) {
+                match decide_after_rate_limit(started.elapsed(), max_runtime, &pace) {
+                    BatchAction::WaitAndRetry { wait, retry_after } => {
+                        println!(
+                            "PACE: waiting {}s before {}@{} ({})",
+                            wait.as_secs(),
+                            item.name,
+                            item.version,
+                            retry_after
+                        );
+                        std::thread::sleep(wait);
+                    }
+                    BatchAction::StopGracefully {
+                        reason,
+                        retry_after,
+                        retry_epoch,
+                    } => {
+                        return finish_graceful_stop(
+                            plan,
+                            &selected[index..],
+                            BatchCounts {
+                                published: published_count,
+                                skipped: skipped_count,
+                            },
+                            StopDetail {
+                                reason,
+                                retry_after,
+                                retry_epoch,
+                            },
+                            options,
+                        );
+                    }
+                }
+            }
+            println!(
+                "=== [{}/{total}] layer {} {}@{} (stage = {}, new_crate = {is_new}) ===",
+                index + 1,
+                item.layer,
+                item.name,
+                item.version,
+                plan.stage.as_str()
+            );
+            match publish_crate_once(root, item)? {
+                PublishAttempt::Published => {
+                    wait_for_sparse_index(&item.name, &item.version)?;
+                    published_count += 1;
+                    pacing.record_success(is_new, SystemTime::now());
+                    break;
+                }
+                PublishAttempt::AlreadyUploaded => {
+                    wait_for_sparse_index(&item.name, &item.version)?;
+                    skipped_count += 1;
+                    break;
+                }
+                PublishAttempt::RateLimited(output) => {
+                    pacing.record_rate_limit(is_new);
+                    let retry = compute_retry_wait(&output, SystemTime::now());
+                    match decide_after_rate_limit(started.elapsed(), max_runtime, &retry) {
+                        BatchAction::WaitAndRetry { wait, retry_after } => {
+                            println!(
+                                "WAIT: crates.io rate limit on {}@{}; sleeping {}s until {} before retry",
+                                item.name,
+                                item.version,
+                                wait.as_secs(),
+                                retry_after
+                            );
+                            std::thread::sleep(wait);
+                        }
+                        BatchAction::StopGracefully {
+                            reason,
+                            retry_after,
+                            retry_epoch,
+                        } => {
+                            return finish_graceful_stop(
+                                plan,
+                                &selected[index..],
+                                BatchCounts {
+                                    published: published_count,
+                                    skipped: skipped_count,
+                                },
+                                StopDetail {
+                                    reason,
+                                    retry_after,
+                                    retry_epoch,
+                                },
+                                options,
+                            );
+                        }
+                    }
+                }
+                PublishAttempt::Failed(message) => bail!("{message}"),
+            }
         }
-        code => bail!("unexpected HTTP {code} from {url}"),
-    }
-}
-
-fn wait_for_sparse_index(name: &str, version: &str) -> Result<()> {
-    let started = Instant::now();
-    while started.elapsed() < INDEX_WAIT_TIMEOUT {
-        if crates_io_has_version(name, version)? {
-            return Ok(());
-        }
-        std::thread::sleep(INDEX_POLL_INTERVAL);
-    }
-    bail!(
-        "timed out after {}s waiting for {name}@{version} to appear in index.crates.io",
-        INDEX_WAIT_TIMEOUT.as_secs()
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{parse, sparse_index_url};
-    use crate::manifest_check::version::ReleaseStage;
-
-    #[test]
-    fn sparse_index_urls_follow_cargo_prefix_rules() {
-        assert_eq!(
-            sparse_index_url("kxed"),
-            "https://index.crates.io/kx/ed/kxed"
-        );
-        assert_eq!(
-            sparse_index_url("kxed-core"),
-            "https://index.crates.io/kx/ed/kxed-core"
-        );
     }
 
-    #[test]
-    fn options_parse_all_three_stages_and_reject_conflicts() {
-        let to_args = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
-        let alpha = parse(&to_args(&[
-            "--alpha",
-            "--dry-run",
-            "--from-layer",
-            "3",
-            "--tag",
-            "v0.0.1-alpha",
-        ]))
-        .unwrap();
-        assert_eq!(alpha.stage, Some(ReleaseStage::Alpha));
-        assert!(alpha.dry_run);
-        assert_eq!(alpha.from_layer, 3);
-
-        assert_eq!(
-            parse(&to_args(&["--beta"])).unwrap().stage,
-            Some(ReleaseStage::Beta)
-        );
-        assert_eq!(
-            parse(&to_args(&["--stable"])).unwrap().stage,
-            Some(ReleaseStage::Stable)
-        );
-        assert_eq!(
-            parse(&to_args(&["--stage", "beta"])).unwrap().stage,
-            Some(ReleaseStage::Beta)
-        );
-        assert!(parse(&to_args(&["--alpha", "--stable"])).is_err());
-    }
+    let summary = PublishSummary {
+        version: plan.version.clone(),
+        stage: plan.stage.as_str().to_owned(),
+        all_published: true,
+        published_count,
+        skipped_count,
+        remaining: Vec::new(),
+        stop_reason: None,
+        next_retry_after: None,
+        next_retry_epoch: None,
+    };
+    emit_ci_outputs(options, &summary)?;
+    println!(
+        "PASS: all {total} crates published for {} (newly published = {published_count}, skipped = {skipped_count}, prerelease = {})",
+        plan.version,
+        plan.stage.is_prerelease()
+    );
+    Ok(())
 }

@@ -1,5 +1,7 @@
 # Livecell 宿主接入插件
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-plugin-livecell` 将 `kxed-livecell` 组件运行时接入 `kxed` 进程的生命周期、HTTP 路由、WebSocket 通道、权限复核与多进程转发网格。日常使用 `kxed` 主包开发时，开启 `livecell`、`livecell-sdui` 或 `livecell-fly` feature 后直接从 `kxed::plugins::livecell` 导入全部入口。
 
 ## 快速上手

@@ -1,5 +1,7 @@
 # 功能开关与灰度放量（kxed-plugin-features）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 在代码中声明功能开关与默认灰度放量比例（支持基于 `blake3` 的跨进程稳定分桶），并通过 CLI 运维命令或 API 在运行期按具体用户/租户或全局紧急开启、关闭覆盖（持久化在业务库 `kxed_features` 表中，多进程自动同步）。
 
 ## 快速接入

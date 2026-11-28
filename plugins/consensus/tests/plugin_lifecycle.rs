@@ -23,7 +23,12 @@ async fn standalone_plugin_full_lifecycle_and_state_machine_ops() {
 
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Ready);
     assert!(running.readiness().is_ready());
-    assert!(running.status::<ConsensusPlugin<KvStateMachine>>().unwrap().ready);
+    assert!(
+        running
+            .status::<ConsensusPlugin<KvStateMachine>>()
+            .unwrap()
+            .ready
+    );
 
     let handle = running
         .require_state::<ConsensusHandle<KvStateMachine>>()
@@ -96,7 +101,10 @@ async fn cluster_config_without_persistent_store_or_invalid_node_id_fails_closed
     let missing_store = ConsensusConfig::cluster(
         1,
         SocketAddr::from(([127, 0, 0, 1], 19001)),
-        vec![PeerConfig::new(2, SocketAddr::from(([127, 0, 0, 1], 19002)))],
+        vec![PeerConfig::new(
+            2,
+            SocketAddr::from(([127, 0, 0, 1], 19002)),
+        )],
         None,
     );
     let err = PluginHarness::new()
@@ -132,12 +140,7 @@ async fn cluster_config_without_persistent_store_or_invalid_node_id_fails_closed
 #[tokio::test]
 async fn cluster_plugin_with_custom_memory_store_and_transport_lifecycle() {
     let network = FaultNetwork::new(7);
-    let cfg = ConsensusConfig::cluster(
-        1,
-        SocketAddr::from(([127, 0, 0, 1], 19101)),
-        vec![],
-        None,
-    );
+    let cfg = ConsensusConfig::cluster(1, SocketAddr::from(([127, 0, 0, 1], 19101)), vec![], None);
 
     let mut running = PluginHarness::new()
         .plugin(

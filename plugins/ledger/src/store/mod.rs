@@ -21,9 +21,7 @@ pub use memory::MemoryLedgerStore;
 #[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use sql::SqlLedgerStore;
-pub use types::{
-    ColdTransferLookup, CommitReceipt, GroupSnapshot, GroupState, LedgerCommitEvent,
-};
+pub use types::{ColdTransferLookup, CommitReceipt, GroupSnapshot, GroupState, LedgerCommitEvent};
 pub use wal::LocalWalStore;
 
 /// Object-safe 异步返回类型，允许运行时以 `Arc<dyn LedgerStore>` 统一持有任意后端。

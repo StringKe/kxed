@@ -16,7 +16,8 @@ const FORMED_SEED_REFRESH: Duration = Duration::from_secs(60);
 /// 系统 resolver 挂起可达 30 秒；单次限时到点即跳过该 seed，留待下个周期继续轮询。
 const SEED_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 
-type LookupFuture = Pin<Box<dyn Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static>>;
+type LookupFuture =
+    Pin<Box<dyn Future<Output = std::io::Result<Vec<SocketAddr>>> + Send + 'static>>;
 type LookupFn = Arc<dyn Fn(String) -> LookupFuture + Send + Sync>;
 
 /// 系统 resolver 不可取消：放在独立 OS 线程上，挂起的解析不占 tokio blocking 池，runtime 退出也不等它。
@@ -134,8 +135,9 @@ impl PeerDiscovery for SeedDiscovery {
                         continue;
                     }
                 };
-                addresses
-                    .retain(|address| Some(*address) != local && !ctx.is_known_gossip_addr(*address));
+                addresses.retain(|address| {
+                    Some(*address) != local && !ctx.is_known_gossip_addr(*address)
+                });
                 addresses.sort_unstable();
                 addresses.dedup();
                 let Some(address) = addresses.get(cursor % addresses.len().max(1)).copied() else {
@@ -152,9 +154,7 @@ impl PeerDiscovery for SeedDiscovery {
 type Resolved = Option<std::io::Result<Vec<SocketAddr>>>;
 type Pending<F> = Pin<Box<F>>;
 type RoundLookup<F> = Pin<
-    Box<
-        dyn Future<Output = (String, Result<std::io::Result<Vec<SocketAddr>>, Pending<F>>)> + Send,
-    >,
+    Box<dyn Future<Output = (String, Result<std::io::Result<Vec<SocketAddr>>, Pending<F>>)> + Send>,
 >;
 pub(crate) type Round<F> = FuturesUnordered<RoundLookup<F>>;
 

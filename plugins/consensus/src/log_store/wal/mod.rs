@@ -70,8 +70,9 @@ impl FileWalLogStore {
         compact_threshold_bytes: u64,
     ) -> Result<Self, ConsensusError> {
         let dir = dir.as_ref().to_path_buf();
-        fs::create_dir_all(&dir)
-            .map_err(|err| ConsensusError::storage(format!("create wal dir {}: {err}", dir.display())))?;
+        fs::create_dir_all(&dir).map_err(|err| {
+            ConsensusError::storage(format!("create wal dir {}: {err}", dir.display()))
+        })?;
 
         let vote_path = dir.join("vote.bin");
         let snapshot_path = dir.join("snapshot.bin");
@@ -264,7 +265,9 @@ impl LogStore for FileWalLogStore {
 
     fn save_snapshot(&self, snapshot: &Snapshot) -> Result<(), ConsensusError> {
         if !snapshot.is_valid() {
-            return Err(ConsensusError::snapshot("snapshot checksum verification failed"));
+            return Err(ConsensusError::snapshot(
+                "snapshot checksum verification failed",
+            ));
         }
         let mut guard = self.state.lock();
         let snap_path = guard.dir.join("snapshot.bin");

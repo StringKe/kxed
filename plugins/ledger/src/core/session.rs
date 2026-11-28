@@ -119,7 +119,10 @@ impl SessionLedger {
             buy_in: 0,
             current: 0,
         });
-        let new_buy_in = entry.buy_in.checked_add(amount).ok_or(SessionError::Overflow)?;
+        let new_buy_in = entry
+            .buy_in
+            .checked_add(amount)
+            .ok_or(SessionError::Overflow)?;
         let new_current = entry
             .current
             .checked_add(amount)
@@ -190,7 +193,9 @@ impl SessionLedger {
         if effective == 0 {
             return Ok(0);
         }
-        let new_to = to_cur.checked_add(effective).ok_or(SessionError::Overflow)?;
+        let new_to = to_cur
+            .checked_add(effective)
+            .ok_or(SessionError::Overflow)?;
         self.seats.get_mut(&from).expect("checked").current = from_cur - effective;
         self.seats.get_mut(&to).expect("checked").current = new_to;
         self.seq = self.seq.saturating_add(1);
@@ -254,12 +259,7 @@ impl SessionLedger {
         code: u16,
     ) -> Result<Vec<Transfer>, SessionError> {
         let mut transfers = Vec::new();
-        for (idx, seat) in self
-            .seats
-            .values()
-            .filter(|s| s.current > 0)
-            .enumerate()
-        {
+        for (idx, seat) in self.seats.values().filter(|s| s.current > 0).enumerate() {
             let transfer_id = base_transfer_id
                 .checked_add(idx as u128)
                 .ok_or(SessionError::Overflow)?;

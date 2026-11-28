@@ -1,7 +1,5 @@
 use crate::config::ConsensusConfig;
-use crate::engine::{
-    decode_engine_snapshot, encode_engine_snapshot, ConsensusEngine, DedupTable,
-};
+use crate::engine::{decode_engine_snapshot, encode_engine_snapshot, ConsensusEngine, DedupTable};
 use crate::error::ConsensusError;
 use crate::log_store::LogStore;
 use crate::state_machine::StateMachine;
@@ -83,10 +81,7 @@ where
         &self,
         guard: &mut StandaloneState<SM>,
     ) -> Result<SnapshotMeta, ConsensusError> {
-        let term: Term = self
-            .log_store
-            .entry_term(guard.last_applied)?
-            .unwrap_or(1);
+        let term: Term = self.log_store.entry_term(guard.last_applied)?.unwrap_or(1);
         let bytes = encode_engine_snapshot(&guard.sm, &guard.dedup)?;
         let snapshot = Snapshot::build(guard.last_applied, term, bytes);
         self.log_store.save_snapshot(&snapshot)?;
@@ -140,7 +135,8 @@ where
         }
 
         if !to_append.is_empty() {
-            let log_entries: Vec<LogEntry> = to_append.iter().map(|(_, e, _, _)| e.clone()).collect();
+            let log_entries: Vec<LogEntry> =
+                to_append.iter().map(|(_, e, _, _)| e.clone()).collect();
             self.log_store.append_batch(&log_entries)?;
 
             let mut positions = Vec::with_capacity(to_append.len());
@@ -175,9 +171,7 @@ where
             guard.last_applied = next_index;
 
             if self.snapshot_threshold > 0
-                && guard
-                    .last_applied
-                    .saturating_sub(guard.last_snapshot_index)
+                && guard.last_applied.saturating_sub(guard.last_snapshot_index)
                     >= self.snapshot_threshold
             {
                 let _ = self.take_snapshot_locked(&mut guard)?;
@@ -260,7 +254,10 @@ fn apply_entries_to_sm<SM: StateMachine>(
                 }
             }
             let decoded: SM::Command = postcard::from_bytes(command).map_err(|err| {
-                ConsensusError::codec(format!("decode recovered command at {}: {err}", entry.index))
+                ConsensusError::codec(format!(
+                    "decode recovered command at {}: {err}",
+                    entry.index
+                ))
             })?;
             batch.push(CommittedEntry {
                 index: entry.index,
@@ -276,8 +273,9 @@ fn apply_entries_to_sm<SM: StateMachine>(
     let responses = sm.apply_batch(&batch);
     for (req_id, resp) in req_ids.into_iter().zip(responses) {
         if let Some(id) = req_id {
-            let encoded = postcard::to_stdvec(&resp)
-                .map_err(|err| ConsensusError::codec(format!("encode recovered response: {err}")))?;
+            let encoded = postcard::to_stdvec(&resp).map_err(|err| {
+                ConsensusError::codec(format!("encode recovered response: {err}"))
+            })?;
             dedup.insert(id, encoded);
         }
     }

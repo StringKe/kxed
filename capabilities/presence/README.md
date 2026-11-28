@@ -1,5 +1,7 @@
 # Presence 能力（`kxed-presence`）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-presence` 负责维护全集群在线连接与用户 `Uid` 的定位路由表，提供零网络开销的在线状态查询、房间成员去重汇总以及实时成员元数据同步。在 `kxed` 主包中已默认装配本能力，应用直接通过 `ctx.is_online`、`ctx.online_count`、`ctx.topic_members` 以及 `Socket` 的 `presence` 频道使用（详见 [PRESENCE 合同](docs/PRESENCE.md) 与 [WebSocket 教程](../../docs/guide/03-websocket.md)）。
 
 ## 快速上手与独立组装

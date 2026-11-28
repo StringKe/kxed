@@ -19,8 +19,12 @@ pub(super) fn validate_account_create(account: &Account) -> Result<(), CreateAcc
     if account.flags.has_unknown_bits() {
         return Err(CreateAccountResult::InvalidFlags);
     }
-    if account.flags.contains(AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS)
-        && account.flags.contains(AccountFlags::CREDITS_MUST_NOT_EXCEED_DEBITS)
+    if account
+        .flags
+        .contains(AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS)
+        && account
+            .flags
+            .contains(AccountFlags::CREDITS_MUST_NOT_EXCEED_DEBITS)
     {
         return Err(CreateAccountResult::MutuallyExclusiveFlags);
     }
@@ -186,12 +190,16 @@ pub(super) fn resolve_balancing_amount(
 ) -> u128 {
     let mut effective = requested;
     if flags.contains(TransferFlags::BALANCING_DEBIT)
-        && debit.flags.contains(AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS)
+        && debit
+            .flags
+            .contains(AccountFlags::DEBITS_MUST_NOT_EXCEED_CREDITS)
     {
         effective = effective.min(debit.available_credit_balance());
     }
     if flags.contains(TransferFlags::BALANCING_CREDIT)
-        && credit.flags.contains(AccountFlags::CREDITS_MUST_NOT_EXCEED_DEBITS)
+        && credit
+            .flags
+            .contains(AccountFlags::CREDITS_MUST_NOT_EXCEED_DEBITS)
     {
         effective = effective.min(credit.available_debit_balance());
     }

@@ -1,5 +1,7 @@
 # 服务端模板（kxed-plugin-templates）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 基于 MiniJinja 提供服务端 HTML / XML / 文本模板渲染，默认对 `.html`、`.htm` 与 `.xml` 开启防 XSS 自动转义，支持定制全站浏览器 4xx/5xx 错误页、表单校验失败回显以及开发期目录热重载。实战配合见 [HTTP 扩展教程](../../docs/guide/14-http-extras.md)。
 
 ## 快速接入

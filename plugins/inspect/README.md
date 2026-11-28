@@ -1,5 +1,7 @@
 # 请求调试记录（kxed-plugin-inspect）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 在进程内有界环形缓冲区中记录最近业务请求的路由、状态码、微秒级耗时、执行的 SeaORM SQL 语句形状/次数/耗时以及处理期间触发的 `WARN`/`ERROR` 日志，通过内网运维端口 `GET /inspect/requests`、开发态 Streamable HTTP MCP 端点 `POST /inspect/mcp` 或 Fly 后台请求记录页快速定位慢接口、N+1 查询与报错现场。
 
 ## 快速接入

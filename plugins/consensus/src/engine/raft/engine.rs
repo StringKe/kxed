@@ -174,12 +174,10 @@ where
             self.request_read_index_local().await?
         } else if let Some(leader_id) = st.leader_id {
             let rpc = ConsensusRpc::ReadIndex(ReadIndexReq { from: self.node_id });
-            let resp = tokio::time::timeout(
-                self.rpc_timeout,
-                self.transport.send_rpc(leader_id, rpc),
-            )
-            .await
-            .map_err(|_| ConsensusError::Timeout)??;
+            let resp =
+                tokio::time::timeout(self.rpc_timeout, self.transport.send_rpc(leader_id, rpc))
+                    .await
+                    .map_err(|_| ConsensusError::Timeout)??;
             match resp {
                 ConsensusRpcResponse::ReadIndex(ReadIndexResp::Ready(idx)) => idx,
                 ConsensusRpcResponse::ReadIndex(ReadIndexResp::NotLeader { leader_id }) => {
@@ -272,11 +270,14 @@ where
     }
 }
 
-fn decode_responses<SM: StateMachine>(raw: &[Vec<u8>]) -> Result<Vec<SM::Response>, ConsensusError> {
+fn decode_responses<SM: StateMachine>(
+    raw: &[Vec<u8>],
+) -> Result<Vec<SM::Response>, ConsensusError> {
     let mut out = Vec::with_capacity(raw.len());
     for bytes in raw {
-        let resp: SM::Response = postcard::from_bytes(bytes)
-            .map_err(|err| ConsensusError::codec(format!("decode state machine response: {err}")))?;
+        let resp: SM::Response = postcard::from_bytes(bytes).map_err(|err| {
+            ConsensusError::codec(format!("decode state machine response: {err}"))
+        })?;
         out.push(resp);
     }
     Ok(out)

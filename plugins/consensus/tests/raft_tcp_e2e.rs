@@ -1,8 +1,8 @@
 use kxed_core::SecretString;
 use kxed_plugin_consensus::{
-    ConsensusConfig, ConsensusEngine, ConsensusRpc, ConsensusTransport, FileWalLogStore,
-    KvCommand, KvQuery, KvQueryResponse, KvStateMachine, NodeId, NodeRole, PeerConfig,
-    RaftEngine, TcpConsensusTransport,
+    ConsensusConfig, ConsensusEngine, ConsensusRpc, ConsensusTransport, FileWalLogStore, KvCommand,
+    KvQuery, KvQueryResponse, KvStateMachine, NodeId, NodeRole, PeerConfig, RaftEngine,
+    TcpConsensusTransport,
 };
 use std::collections::HashMap;
 use std::net::{SocketAddr, TcpListener};
@@ -66,10 +66,7 @@ fn spawn_tcp_node(
     NodeRuntime { engine, stop, task }
 }
 
-async fn wait_for_tcp_leader(
-    nodes: &HashMap<NodeId, NodeRuntime>,
-    timeout: Duration,
-) -> NodeId {
+async fn wait_for_tcp_leader(nodes: &HashMap<NodeId, NodeRuntime>, timeout: Duration) -> NodeId {
     let deadline = tokio::time::Instant::now() + timeout;
     loop {
         for (&id, rt) in nodes {
@@ -99,7 +96,12 @@ async fn three_node_tcp_wal_e2e_and_node_restart_recovery() {
 
     let mut nodes: HashMap<NodeId, NodeRuntime> = [1, 2, 3]
         .into_iter()
-        .map(|id| (id, spawn_tcp_node(id, &addrs, dirs[&id].path(), psk.clone())))
+        .map(|id| {
+            (
+                id,
+                spawn_tcp_node(id, &addrs, dirs[&id].path(), psk.clone()),
+            )
+        })
         .collect();
 
     let leader_id = wait_for_tcp_leader(&nodes, Duration::from_secs(5)).await;

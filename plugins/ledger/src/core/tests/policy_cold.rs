@@ -132,7 +132,15 @@ fn idempotency_policy_restriction_and_cold_load_collaboration() {
 
     // 淘汰热窗口后，退款触发 NeedColdLoad(502)，冷加载注入后重试成功。
     let evicted = engine.evict_transfer_from_hot_window(502).unwrap();
-    let mut refund = Transfer::new(504, 20, 10, 100, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
+    let mut refund = Transfer::new(
+        504,
+        20,
+        10,
+        100,
+        LEDGER_USD,
+        TX_REFUND,
+        TransferFlags::REFUND,
+    );
     refund.pending_id = 502;
     assert_eq!(
         engine.create_transfers(&[refund], 1_006).0,

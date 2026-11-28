@@ -1,5 +1,7 @@
 # SDUI 组件库
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-livecell-sdui` 是通用的服务端驱动 UI 组件库，提供声明式 `Schema`、表单字段、校验规则、数据表格、只读详情、统计图表、弹窗抽屉与导航外壳。在 `kxed` 主包中启用 `livecell-sdui` feature 后，直接从 `kxed::plugins::livecell::sdui` 导入全部组件与底层 `kxed-livecell` 类型。
 
 ## 快速上手

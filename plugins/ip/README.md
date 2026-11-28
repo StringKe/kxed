@@ -1,5 +1,7 @@
 # IP 地理与自治系统查询（kxed-plugin-ip）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 启动时加载本地 MaxMind DB（`.mmdb`）格式地址库，提供零网络延迟的国家、一级行政区与自治系统号（ASN）查询、客户端地址自动提取器 `IpInfo`、按国家放行的路由门禁中间件 `require_country`，以及可选的后台定时下载校验与原子热替换。
 
 ## 快速接入

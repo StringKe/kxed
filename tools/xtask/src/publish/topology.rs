@@ -257,4 +257,28 @@ mod tests {
         let summary: Vec<(&str, usize)> = plan.iter().map(|c| (c.name.as_str(), c.layer)).collect();
         assert_eq!(summary, [("kxed-macros", 1), ("kxed-core", 2), ("kxed", 3)]);
     }
+
+    #[test]
+    fn live_workspace_plan_includes_all_50_crates_with_new_plugins_before_facade() {
+        let root = crate::support::workspace_root();
+        let plan = super::load(&root).unwrap();
+        assert_eq!(plan.crates.len(), 50);
+        let pos = |name: &str| {
+            plan.crates
+                .iter()
+                .position(|c| c.name == name)
+                .unwrap_or_else(|| panic!("missing {name} in publish plan"))
+        };
+        let facade = pos("kxed");
+        for plugin in [
+            "kxed-plugin-ledger",
+            "kxed-plugin-state-machine",
+            "kxed-plugin-consensus",
+        ] {
+            assert!(
+                pos(plugin) < facade,
+                "{plugin} must be published before kxed facade"
+            );
+        }
+    }
 }

@@ -1,5 +1,7 @@
 # Livecell 组件运行时
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 `kxed-livecell` 是服务端驱动界面（Server-Driven UI）的组件运行时：页面结构与交互逻辑用 Rust 编写，浏览器回传事件并按增量 DOM morph 局部更新页面。在 `kxed` 主包中启用 `livecell` feature 后，直接从 `kxed::plugins::livecell` 导入本运行时的全部公开类型与宿主插件 `LivecellPlugin`。
 
 ## 快速上手

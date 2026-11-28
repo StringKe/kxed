@@ -125,7 +125,10 @@ where
                 data: finished.buffer,
             };
             if !snapshot.is_valid() {
-                tracing::warn!(node_id = self.node_id, "received corrupted snapshot checksum");
+                tracing::warn!(
+                    node_id = self.node_id,
+                    "received corrupted snapshot checksum"
+                );
                 return (
                     InstallSnapshotChunkResp {
                         term: self.current_term,
@@ -134,7 +137,8 @@ where
                     true,
                 );
             }
-            if let Err(err) = decode_engine_snapshot(&mut self.sm, &mut self.dedup, &snapshot.data) {
+            if let Err(err) = decode_engine_snapshot(&mut self.sm, &mut self.dedup, &snapshot.data)
+            {
                 tracing::error!(node_id = self.node_id, error = %err, "install snapshot to state machine failed");
                 return (
                     InstallSnapshotChunkResp {
@@ -174,10 +178,10 @@ where
                     true,
                 );
             }
-            if let Err(err) = self
-                .log_store
-                .purge_up_to(snapshot.meta.last_included_index, snapshot.meta.last_included_term)
-            {
+            if let Err(err) = self.log_store.purge_up_to(
+                snapshot.meta.last_included_index,
+                snapshot.meta.last_included_term,
+            ) {
                 tracing::error!(node_id = self.node_id, error = %err, "purge log after snapshot failed");
             }
             self.last_snapshot_index = snapshot.meta.last_included_index;
@@ -298,7 +302,10 @@ where
 
     pub(super) fn create_snapshot(&mut self) -> Result<SnapshotMeta, ConsensusError> {
         let index = self.last_applied;
-        let term = self.log_store.entry_term(index)?.unwrap_or(self.current_term);
+        let term = self
+            .log_store
+            .entry_term(index)?
+            .unwrap_or(self.current_term);
         let data = encode_engine_snapshot(&self.sm, &self.dedup)?;
         let snapshot = Snapshot::build(index, term, data);
         self.log_store.save_snapshot(&snapshot)?;

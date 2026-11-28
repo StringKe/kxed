@@ -1,5 +1,7 @@
 # Procedure 的 MCP 工具导出（kxed-plugin-rpc-mcp）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 无需手写任何胶水层，自动将应用的对外 `#[query]` 与 `#[mutation]` 契约暴露为符合 Model Context Protocol（MCP）规范的 Streamable HTTP 工具服务端（默认挂载 `POST /mcp`），让 Claude、Cursor 等 AI 客户端直接发现并安全调用业务接口。
 
 ## 快速接入

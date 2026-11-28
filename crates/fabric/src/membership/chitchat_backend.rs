@@ -3,8 +3,8 @@ use super::gossip_values::{
 };
 use super::transport::{GossipAuthCounters, GossipKeys, GossipTransport};
 use super::{
-    retain_peer, GossipMetricsSnapshot, LivePeer, LivePeerSnapshot, MembershipBackend, MembershipTermination,
-    REPLAY_RETENTION_MARGIN,
+    retain_peer, GossipMetricsSnapshot, LivePeer, LivePeerSnapshot, MembershipBackend,
+    MembershipTermination, REPLAY_RETENTION_MARGIN,
 };
 use crate::auth::FabricKeyring;
 use crate::config::FabricSettings;

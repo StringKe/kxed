@@ -19,7 +19,7 @@
 | [result-dispatch](result-dispatch/README.md) | 网关向计算节点同步派发实时报价；通过 `#[dispatch]` 与 `CallFailure` 跨进程取回强类型结果并按错误分类退避重发 | 8080、8081 | `cargo run --locked -p kxed-example-result-dispatch` |
 | [procedure-cluster](procedure-cluster/README.md) | 跨进程任务接管与有状态房间计数；将 procedure 声明到 `task` 与 `resident` 位置，演示崩溃接管与 quorum 保护 | 8080、8081 | `cargo test --locked -p kxed-example-procedure-cluster`（双节点手工命令见详情页） |
 | [resident-sql](resident-sql/README.md) | 有状态计数器落盘 SQL 防脑裂；用单调递增 `fence` 条件写拦截前任实例迟到写入，数据库中断时有界返回 | 8080 | `cargo run --locked -p kxed-example-resident-sql` |
-| [consensus-ledger](consensus-ledger/README.md) | 类 TigerBeetle 分布式账本服务；基于 `ConsensusPlugin` 与 `FileWalLogStore` 实现批量原子转账、线性一致读、切主容错与快照恢复 | 8080 | `cargo run --locked -p kxed-example-consensus-ledger` |
+| [consensus-ledger](consensus-ledger/README.md) | 分布式复式账本服务；基于 `ConsensusPlugin` 与 `FileWalLogStore` 实现批量原子转账、线性一致读、切主容错与快照恢复 | 8080 | `cargo run --locked -p kxed-example-consensus-ledger` |
 | [search](search/README.md) | 文章库经事务 outbox 同步全文检索；权威数据留在 SQL 表，按引擎主键顺序回表，零代码改动切换内存、数据库或外部引擎 | 8080 | `cargo run --locked -p kxed-example-search` |
 
 ## 插件集成与外部协议

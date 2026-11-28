@@ -1,6 +1,8 @@
 //! SQL 账本存储幂等建表脚本，兼容 SQLite 与 PostgreSQL。
 
-use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait};
+use kxed_plugin_seaorm::sea_orm::{
+    ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait,
+};
 use kxed_plugin_seaorm::{lock_for_ddl, schema_current};
 
 use super::super::error::StoreError;
@@ -36,10 +38,7 @@ pub(super) async fn ensure_schema(database: &DatabaseConnection) -> Result<(), S
     txn.commit().await.map_err(map_db_err)
 }
 
-async fn create_tables(
-    conn: &impl ConnectionTrait,
-    backend: DbBackend,
-) -> Result<(), StoreError> {
+async fn create_tables(conn: &impl ConnectionTrait, backend: DbBackend) -> Result<(), StoreError> {
     let blob = if backend == DbBackend::Postgres {
         "BYTEA"
     } else {

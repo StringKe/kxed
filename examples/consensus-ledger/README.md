@@ -1,6 +1,8 @@
 # consensus-ledger
 
-基于 `kxed-plugin-consensus` 构建的类 TigerBeetle 分布式双边账本服务示例，演示如何在 `kxed` 上实现确定性复制状态机、批量原子转账、线性一致读、Leader 切主容错与 WAL 快照恢复。
+> [kxed](https://crates.io/crates/kxed) 共识账本示例工程（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
+
+基于 `kxed-plugin-consensus` 构建的分布式复式账本服务示例，演示如何在 `kxed` 上实现确定性复制状态机、批量原子转账、线性一致读、Leader 切主容错与 WAL 快照恢复。
 
 ## 核心看点
 

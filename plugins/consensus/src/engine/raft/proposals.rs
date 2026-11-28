@@ -18,7 +18,10 @@ where
 {
     /// 组提交优化：合并通道中已就绪的多个 `ProposeRaw` 为单次 `LogStore::append_batch`。
     pub(super) fn drain_queued_proposals(&mut self) {
-        if self.role != NodeRole::Leader || !self.accepting_writes || self.pending_transfer.is_some() {
+        if self.role != NodeRole::Leader
+            || !self.accepting_writes
+            || self.pending_transfer.is_some()
+        {
             return;
         }
         let mut batched = Vec::new();

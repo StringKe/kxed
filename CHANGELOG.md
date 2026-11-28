@@ -4,7 +4,7 @@
 
 ## [Unreleased]
 
-- **复式账本官方插件（`kxed-plugin-ledger`，facade feature `ledger` / `ledger-sql`）**：新增面向金融、游戏与虚拟币场景的 Sans-I/O 复式账本状态机 `LedgerEngine`、局内子账本 `SessionLedger`、分片攒批运行时 `LedgerService` 与内存/本地 WAL/SeaORM SQL 三类存储后端，接入 `AppCtxLedger` 与集群 Fabric HRW 分片放置。
+暂无未发布变更。
 
 ## [0.0.1-alpha]
 
@@ -36,6 +36,7 @@ kxed 首个公开开源与 crates.io Alpha 预发布版本：写一份 Rust 业�
 - **关系数据库与企业级实体宏（`kxed-plugin-seaorm`）**：管理主从读写分离与具名连接池、分布式锁串行迁移、冲突自动重放事务、`Found<E>` 安全模型绑定、`ListSpec` 分页白名单、`Encrypted<T>` 字段级加密与对象存储附件列；提供 `#[kxed::audit]`（9 个审计与软删除列、只追加 `kxed_audit_log` 变更历史）、`#[kxed::tenant]`（编译期强制租户隔离）与 `#[kxed::lock_version]`（乐观锁）。
 - **认证、RBAC 授权、会话与 Web 防护（`auth`、`authz`、`session`、`security`）**：提供服务端可吊销 Token/Cookie 会话、内建账户与 TOTP 两步验证表、无状态 JWT、有界并发 Argon2id 密码哈希升级、多租户路径与 Procedure 级 RBAC、SHA-256 摘要落库会话（含 Flash 与并发会话锁），以及 Host 白名单、HTTPS 跳转、CORS、无状态 CSRF、WebSocket Origin、可信代理 IP 还原与内存/Redis 限流。
 - **缓存、检索、通知、对象存储与业务工具插件**：内置 Moka/Redis 统一 `Cache`（含标签失效、互斥锁与排行榜 `SortedSet`）、`RedisPlugin` 连接池、多后端全文检索与 Outbox 同步 `SearchPlugin`（支持关系库、Elasticsearch、OpenSearch、ClickHouse、Meilisearch、Typesense 与只读 Lake）、同事务站内信与多通道 `NotifyPlugin`、S3/本地 `ObjectStorePlugin`（流式分片、Range 下载、签名 URL、缩略图变体与双盘镜像）、防 SSRF 出站 `HttpClientPlugin`（含单测替身 `HttpFake`）、Fluent + ICU4X 多语言 `I18nPlugin`、MiniJinja `TemplatesPlugin`、动态功能开关 `FeaturesPlugin`、乐观锁运行期设置 `SettingsPlugin`、单账号多端排他租约 `DeviceLeasePlugin`、本地 MMDB 地理查询与热更新 `IpPlugin` 以及密码学公平洗牌与 Commit-Reveal 抽签库 `kxed-plugin-draw`。
+- **持久化状态机、复式账本与分布式共识（`kxed-plugin-state-machine`、`kxed-plugin-ledger`、`kxed-plugin-consensus`）**：提供面向订单与审批流的声明式持久化状态机 `StateMachinePlugin`（支持守卫、后置回调、乐观锁 CAS、幂等重放与内存/SQL/Redis 适配器及外部 SQL 事务协同）、面向金融与虚拟币结算的 Sans-I/O 复式账本 `LedgerPlugin`（含 `LedgerEngine`、`SessionLedger`、`GroupCommitter` 与内存/WAL/SQL 后端），以及可插拔的 Raft 复制状态机与共识插件 `ConsensusPlugin`（含 `RaftEngine`、`StandaloneEngine`、`FileWalLogStore`、`TcpConsensusTransport`、ReadIndex 线性一致读与内置 `KvStateMachine`）。
 
 ### 服务端驱动界面（Livecell / SDUI / Fly）与桌面端
 
@@ -45,4 +46,4 @@ kxed 首个公开开源与 crates.io Alpha 预发布版本：写一份 Rust 业�
 ### CLI 运维、AI 自省、集成测试与部署资产
 
 - **内建运维命令与 AI 自省诊断（`InspectPlugin`）**：应用二进制自带 `routes`、`rpc`、`config check`、`down`/`up`、`task`、`cron`、`migrate`、`auth`、`fly` 等全套 CLI 子命令；`./app ai create` 与 `./app ai describe --json` 导出定制开发规则与全量契约图谱，`InspectPlugin` 在运维端口提供最近请求环形缓冲、脱敏慢 SQL 统计与 `POST /inspect/mcp` 实时诊断。
-- **零外部端口测试工具与生产编排模板**：`kxed::testing` 提供 `TestApp`、`PluginHarness`、虚拟时钟 `TestClock`、`LiveTest` 与 `LiveBrowser` 端到端测试驱动；仓库配套 25 篇可执行渐进式教程、22 个完整示例工程（含 [https://kxed.dev](https://kxed.dev) 官网源码），以及 Docker Compose、EC2 systemd、Kubernetes Kustomize 与 Prometheus + Grafana 可观测性生产部署模板。
+- **零外部端口测试工具与生产编排模板**：`kxed::testing` 提供 `TestApp`、`PluginHarness`、虚拟时钟 `TestClock`、`LiveTest` 与 `LiveBrowser` 端到端测试驱动；仓库配套 28 篇可执行渐进式教程、23 个完整示例工程（含 `examples/consensus-ledger` 与 [https://kxed.dev](https://kxed.dev) 官网源码），以及 Docker Compose、EC2 systemd、Kubernetes Kustomize 与 Prometheus + Grafana 可观测性生产部署模板。

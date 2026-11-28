@@ -1,0 +1,148 @@
+name: Publish kxed crates batch
+description: Free runner disk space, install Rust 1.98.1, authenticate with crates.io, and publish kxed crates with leaky-bucket pacing and runtime budget handoff.
+
+inputs:
+  tag:
+    description: Release tag (e.g. v0.0.1-alpha)
+    required: true
+  stage:
+    description: Release stage (alpha, beta, or stable)
+    required: true
+  release_stage_gate:
+    description: Active Release Stage Gate value
+    required: false
+    default: alpha
+  dry_run:
+    description: Run dry-run packaging only without uploading
+    required: false
+    default: "false"
+  run_preflight:
+    description: Run workspace preflight checks before publishing
+    required: false
+    default: "false"
+  max_runtime_minutes:
+    description: Maximum runtime budget in minutes before clean exit
+    required: false
+    default: "300"
+  max_new_crates:
+    description: Optional cap on newly published crates per batch
+    required: false
+    default: ""
+  start_after_epoch:
+    description: Optional Unix epoch seconds to wait for before starting
+    required: false
+    default: ""
+  cargo_registry_token:
+    description: Optional crates.io registry token fallback when OIDC is unavailable
+    required: false
+    default: ""
+
+outputs:
+  all_published:
+    description: Whether every crate in the release plan is published on crates.io
+    value: ${{ steps.publish_crates.outputs.all_published }}
+  published_count:
+    description: Number of crates newly published during this batch
+    value: ${{ steps.publish_crates.outputs.published_count }}
+  skipped_count:
+    description: Number of crates already published and skipped during this batch
+    value: ${{ steps.publish_crates.outputs.skipped_count }}
+  remaining_count:
+    description: Number of crates still remaining after this batch
+    value: ${{ steps.publish_crates.outputs.remaining_count }}
+  next_retry_after:
+    description: Human-readable next retry timestamp when stopped cleanly on rate limit
+    value: ${{ steps.publish_crates.outputs.next_retry_after }}
+  next_retry_epoch:
+    description: Unix epoch seconds for seamless next-job handoff
+    value: ${{ steps.publish_crates.outputs.next_retry_epoch }}
+
+runs:
+  using: composite
+  steps:
+    - name: Free runner disk space
+      shell: bash
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        df -h
+
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@master
+      with:
+        toolchain: 1.98.1
+        components: clippy, rustfmt
+
+    - name: Cache Cargo registry and build artifacts
+      uses: Swatinem/rust-cache@v2
+
+    - name: Run release preflight checks
+      if: ${{ inputs.run_preflight == 'true' }}
+      shell: bash
+      env:
+        KXED_RELEASE_STAGE_GATE: ${{ inputs.release_stage_gate }}
+      run: |
+        set -euo pipefail
+        cargo fmt --all -- --check
+        cargo test --locked -p xtask
+        cargo xtask code-shape
+        cargo xtask manifest-check
+        cargo xtask docs-check
+        cargo xtask publish-plan
+
+    - name: Dry-run topological packaging
+      if: ${{ inputs.dry_run == 'true' }}
+      shell: bash
+      env:
+        KXED_RELEASE_STAGE_GATE: ${{ inputs.release_stage_gate }}
+        RELEASE_STAGE: ${{ inputs.stage }}
+        RELEASE_TAG: ${{ inputs.tag }}
+      run: cargo xtask publish --stage "${RELEASE_STAGE}" --dry-run --tag "${RELEASE_TAG}"
+
+    - name: Authenticate with crates.io via OIDC Trusted Publishing
+      id: crates_oidc
+      if: ${{ inputs.dry_run != 'true' }}
+      continue-on-error: true
+      uses: rust-lang/crates-io-auth-action@v1
+
+    - name: Resolve crates.io registry token (OIDC or secret fallback)
+      if: ${{ inputs.dry_run != 'true' }}
+      shell: bash
+      env:
+        OIDC_TOKEN: ${{ steps.crates_oidc.outputs.token }}
+        SECRET_TOKEN: ${{ inputs.cargo_registry_token }}
+      run: |
+        set -euo pipefail
+        if [[ -n "${OIDC_TOKEN}" ]]; then
+          echo "Using short-lived OIDC token from crates.io Trusted Publishing"
+          echo "::add-mask::${OIDC_TOKEN}"
+          echo "CARGO_REGISTRY_TOKEN=${OIDC_TOKEN}" >> "${GITHUB_ENV}"
+        elif [[ -n "${SECRET_TOKEN}" ]]; then
+          echo "Using CARGO_REGISTRY_TOKEN repository secret"
+          echo "::add-mask::${SECRET_TOKEN}"
+          echo "CARGO_REGISTRY_TOKEN=${SECRET_TOKEN}" >> "${GITHUB_ENV}"
+        else
+          echo "::error::Neither crates.io OIDC Trusted Publishing nor CARGO_REGISTRY_TOKEN provided a token." >&2
+          exit 1
+        fi
+
+    - name: Publish crates batch in topological order (layers 0..=10)
+      id: publish_crates
+      if: ${{ inputs.dry_run != 'true' }}
+      shell: bash
+      env:
+        KXED_RELEASE_STAGE_GATE: ${{ inputs.release_stage_gate }}
+        RELEASE_STAGE: ${{ inputs.stage }}
+        RELEASE_TAG: ${{ inputs.tag }}
+        MAX_RUNTIME_MINUTES: ${{ inputs.max_runtime_minutes }}
+        MAX_NEW_CRATES: ${{ inputs.max_new_crates }}
+        START_AFTER_EPOCH: ${{ inputs.start_after_epoch }}
+      run: |
+        set -euo pipefail
+        EXTRA_ARGS=(--max-runtime-minutes "${MAX_RUNTIME_MINUTES}")
+        if [[ -n "${MAX_NEW_CRATES}" ]]; then
+          EXTRA_ARGS+=(--max-new-crates "${MAX_NEW_CRATES}")
+        fi
+        if [[ -n "${START_AFTER_EPOCH}" ]]; then
+          EXTRA_ARGS+=(--start-after-epoch "${START_AFTER_EPOCH}")
+        fi
+        cargo xtask publish --stage "${RELEASE_STAGE}" --tag "${RELEASE_TAG}" "${EXTRA_ARGS[@]}"

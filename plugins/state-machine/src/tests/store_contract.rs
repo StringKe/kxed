@@ -37,16 +37,17 @@ async fn assert_store_contract(store: Arc<dyn StateMachineStore>) {
         .fire("e-1", OrderEvent::Pay, FireOptions::new())
         .await
         .unwrap_err();
-    assert!(matches!(invalid, StateMachineError::InvalidTransition { .. }));
+    assert!(matches!(
+        invalid,
+        StateMachineError::InvalidTransition { .. }
+    ));
 
     // 正常流转 Draft -> PendingPayment (v1)。
     let t1 = sm
         .fire(
             "e-1",
             OrderEvent::Submit,
-            FireOptions::new()
-                .with_actor("alice")
-                .with_key("k-submit"),
+            FireOptions::new().with_actor("alice").with_key("k-submit"),
         )
         .await
         .unwrap();
@@ -89,11 +90,7 @@ async fn assert_store_contract(store: Arc<dyn StateMachineStore>) {
 
     // 幂等重放命中并返回原版本结果。
     let replay = sm
-        .fire(
-            "e-1",
-            OrderEvent::Pay,
-            FireOptions::new().with_key("k-pay"),
-        )
+        .fire("e-1", OrderEvent::Pay, FireOptions::new().with_key("k-pay"))
         .await
         .unwrap();
     assert!(replay.idempotent_replay);

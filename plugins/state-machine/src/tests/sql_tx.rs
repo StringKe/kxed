@@ -10,11 +10,9 @@ async fn sql_external_transaction_rolls_back_and_commits_atomically() {
 
     let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     SqlStateMachineStore::migrate(&db).await.unwrap();
-    db.execute_unprepared(
-        "CREATE TABLE demo_orders (id TEXT PRIMARY KEY, status TEXT NOT NULL)",
-    )
-    .await
-    .unwrap();
+    db.execute_unprepared("CREATE TABLE demo_orders (id TEXT PRIMARY KEY, status TEXT NOT NULL)")
+        .await
+        .unwrap();
 
     let hits = Arc::new(AtomicUsize::new(0));
     let store = SqlStateMachineStore::new(db.clone()).unwrap();

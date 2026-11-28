@@ -30,12 +30,11 @@ impl LedgerError {
     /// 将运行时错误映射为 HTTP / RPC 可直接返回的 [`AppErr`]。
     pub fn to_app_err(&self) -> AppErr {
         match self {
-            Self::ForeignGroup { group_id } => AppErr::new(
-                StatusCode::MISDIRECTED_REQUEST,
-                self.to_string(),
-            )
-            .with_code("ledger_foreign_rejected")
-            .with_detail("group_id", group_id.clone()),
+            Self::ForeignGroup { group_id } => {
+                AppErr::new(StatusCode::MISDIRECTED_REQUEST, self.to_string())
+                    .with_code("ledger_foreign_rejected")
+                    .with_detail("group_id", group_id.clone())
+            }
             Self::PlacementUnavailable { group_id } => {
                 AppErr::new(StatusCode::SERVICE_UNAVAILABLE, self.to_string())
                     .with_code("ledger_placement_unavailable")
@@ -55,10 +54,8 @@ impl LedgerError {
                     .with_code("ledger_commit_indeterminate")
                     .with_detail("group_id", group_id.clone())
             }
-            Self::Shutdown => {
-                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, self.to_string())
-                    .with_code("ledger_closed")
-            }
+            Self::Shutdown => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, self.to_string())
+                .with_code("ledger_closed"),
             Self::Store(err) => err.to_app_err(),
         }
     }

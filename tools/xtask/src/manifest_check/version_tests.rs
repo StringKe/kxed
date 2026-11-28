@@ -1,8 +1,10 @@
+use super::metadata::check_package_readme;
 use super::version::{
     check_manifests, check_version_against_gate, parse_release_version, ReleaseStage,
     ACTIVE_RELEASE_STAGE,
 };
 use serde_json::json;
+use toml::Table;
 
 #[test]
 fn three_tier_release_model_recognizes_alpha_beta_and_stable_while_locking_gate_to_alpha() {
@@ -64,4 +66,68 @@ fn non_alpha_or_mismatched_versions_and_invalid_metadata_fail() {
             "missing {expected} in {found:#?}"
         );
     }
+}
+
+#[test]
+fn publishable_package_readme_checks_manifest_packaging_and_kxed_links() {
+    let valid_readme = "Part of kxed: https://kxed.dev | https://github.com/StringKe/kxed | https://crates.io/crates/kxed\n";
+    let valid_manifest: Table =
+        "[package]\nname = \"kxed-demo\"\nreadme = \"README.md\"\nexclude = [\"tests/**\"]\n"
+            .parse()
+            .unwrap();
+    let mut ok_found = Vec::new();
+    check_package_readme(
+        "kxed-demo",
+        &valid_manifest,
+        Some(valid_readme),
+        &mut ok_found,
+    );
+    assert!(ok_found.is_empty(), "{ok_found:#?}");
+
+    let include_manifest: Table =
+        "[package]\nname = \"kxed-rpc-ts\"\nreadme = \"README.md\"\ninclude = [\"src/**\", \"README.md\", \"Cargo.toml\"]\n"
+            .parse()
+            .unwrap();
+    let mut include_ok = Vec::new();
+    check_package_readme(
+        "kxed-rpc-ts",
+        &include_manifest,
+        Some(valid_readme),
+        &mut include_ok,
+    );
+    assert!(include_ok.is_empty(), "{include_ok:#?}");
+
+    let bad_manifest: Table =
+        "[package]\nname = \"kxed-bad\"\nreadme = false\nexclude = [\"*.md\"]\ninclude = [\"src/**\", \"Cargo.toml\"]\n"
+            .parse()
+            .unwrap();
+    let mut bad_found = Vec::new();
+    check_package_readme(
+        "kxed-bad",
+        &bad_manifest,
+        Some("standalone crate"),
+        &mut bad_found,
+    );
+    for expected in [
+        "kxed-bad: package.readme must be \"README.md\"",
+        "kxed-bad: package.exclude `*.md` must not exclude README.md",
+        "kxed-bad: package.include must include README.md",
+        "kxed-bad: README.md must link to `https://kxed.dev`",
+        "kxed-bad: README.md must link to `https://github.com/StringKe/kxed`",
+        "kxed-bad: README.md must link to `https://crates.io/crates/kxed`",
+    ] {
+        assert!(
+            bad_found.iter().any(|line| line.contains(expected)),
+            "missing {expected} in {bad_found:#?}"
+        );
+    }
+
+    let mut missing_readme = Vec::new();
+    check_package_readme("kxed-missing", &valid_manifest, None, &mut missing_readme);
+    assert!(
+        missing_readme
+            .iter()
+            .any(|line| line.contains("kxed-missing: README.md is missing or empty")),
+        "{missing_readme:#?}"
+    );
 }

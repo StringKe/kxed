@@ -1,4 +1,4 @@
-//! 示例栏目：顶部置顶三个在线可交互演示站，下方按 `examples/README.md` 的场景分类列出全部 22 个独立工程；
+//! 示例栏目：顶部置顶三个在线可交互演示站，下方按 `examples/README.md` 的场景分类列出全部 23 个独立工程；
 //! 单个示例详情页配备左栏目录、位置面包屑与结构化元信息头卡。
 
 mod card;
@@ -17,7 +17,7 @@ use kxed::plugins::livecell::sdui::{
     MountCtx, RenderCtx,
 };
 
-const LEAD: &str = "全部 22 个示例均只调用公开 API，涵盖接口契约、持久队列、实时状态、插件组合与纯 Rust 管理后台。带在线演示的工程可直接在浏览器中登录操作。";
+const LEAD: &str = "全部 23 个示例均只调用公开 API，涵盖接口契约、持久队列、实时状态、复式账本与分布式共识集群、插件组合与纯 Rust 管理后台。带在线演示的工程可直接在浏览器中登录操作。";
 const RUN_NOTE: &str = "示例共享本仓库的 Cargo workspace，首次在本地试跑前先克隆仓库并进入根目录：";
 
 pub struct ExamplesPage {

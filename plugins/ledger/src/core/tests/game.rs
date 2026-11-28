@@ -44,7 +44,10 @@ fn single_step_bet_win_and_jackpot_atomic_chain() {
             },
         ]
     );
-    assert_eq!(engine.account(10).unwrap().available_credit_balance(), 1_150);
+    assert_eq!(
+        engine.account(10).unwrap().available_credit_balance(),
+        1_150
+    );
     assert_eq!(engine.account(70).unwrap().credits_posted, 5);
     assert_balanced(&engine, LEDGER_GOLD);
 }
@@ -272,9 +275,33 @@ fn session_ledger_multiplayer_settlement_round_trip() {
 
     // 三人各带入 500 到房间托管户 50。
     let buy_ins = [
-        Transfer::new(10, 101, 50, 500, LEDGER_GOLD, TX_SETTLE, TransferFlags::LINKED),
-        Transfer::new(11, 102, 50, 500, LEDGER_GOLD, TX_SETTLE, TransferFlags::LINKED),
-        Transfer::new(12, 103, 50, 500, LEDGER_GOLD, TX_SETTLE, TransferFlags::NONE),
+        Transfer::new(
+            10,
+            101,
+            50,
+            500,
+            LEDGER_GOLD,
+            TX_SETTLE,
+            TransferFlags::LINKED,
+        ),
+        Transfer::new(
+            11,
+            102,
+            50,
+            500,
+            LEDGER_GOLD,
+            TX_SETTLE,
+            TransferFlags::LINKED,
+        ),
+        Transfer::new(
+            12,
+            103,
+            50,
+            500,
+            LEDGER_GOLD,
+            TX_SETTLE,
+            TransferFlags::NONE,
+        ),
     ];
     engine.create_transfers(&buy_ins, 1_002);
 
@@ -310,7 +337,13 @@ fn session_ledger_multiplayer_settlement_round_trip() {
     assert!(res.iter().all(CreateTransferResult::is_committed));
     assert_eq!(engine.account(50).unwrap().posted_credit_balance(), 0);
     assert_eq!(engine.account(101).unwrap().available_credit_balance(), 500);
-    assert_eq!(engine.account(102).unwrap().available_credit_balance(), 1_450);
-    assert_eq!(engine.account(103).unwrap().available_credit_balance(), 1_050);
+    assert_eq!(
+        engine.account(102).unwrap().available_credit_balance(),
+        1_450
+    );
+    assert_eq!(
+        engine.account(103).unwrap().available_credit_balance(),
+        1_050
+    );
     assert_balanced(&engine, LEDGER_GOLD);
 }

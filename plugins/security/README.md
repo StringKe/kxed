@@ -1,5 +1,7 @@
 # 安全防护（kxed-plugin-security）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 统一提供请求体大小限制、全局与路由分档限流、Procedure 主体限流、Host 白名单、HTTPS 跳转、CORS、无状态 CSRF、WebSocket Origin 校验与安全响应头。
 
 ## 快速接入

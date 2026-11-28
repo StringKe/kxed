@@ -1,5 +1,7 @@
 # 缓存（kxed-plugin-cache）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 提供统一的 `Cache` 句柄，底层通过配置 `cache.backend` 在进程内有界 Moka 缓存与全集群共享 Redis 缓存之间无缝切换，内置 JSON 读穿、后台旧值刷新（SWR）、按标签批量失效、跨进程互斥锁、表单/Webhook 去重与排行榜有序集合。实战用法见 [HTTP 扩展教程](../../docs/guide/14-http-extras.md)。
 
 ## 快速接入

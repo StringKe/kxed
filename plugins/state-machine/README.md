@@ -1,5 +1,7 @@
 # 持久化状态机（kxed-plugin-state-machine）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 状态机组件（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
+
 面向订单、支付、工单与审批流等业务实体的扁平持久化有限状态机插件。提供声明式转移表校验、同步/异步守卫（Guard）、后置异步回调（Hook）、乐观锁 CAS 并发控制、幂等重放、转移历史审计以及可插拔的存储适配器（Adapter 模式）。
 
 ## 快速接入

@@ -36,9 +36,8 @@ pub struct AfterTransitionEvent<S, E, C> {
 }
 
 /// 同步或异步守卫判定函数；返回 `Err(reason)` 表示拒绝流转。
-pub type TransitionGuard<S, E, C> = Arc<
-    dyn for<'a> Fn(GuardCtx<'a, S, E, C>) -> BoxFuture<'a, Result<(), String>> + Send + Sync,
->;
+pub type TransitionGuard<S, E, C> =
+    Arc<dyn for<'a> Fn(GuardCtx<'a, S, E, C>) -> BoxFuture<'a, Result<(), String>> + Send + Sync>;
 
 /// 状态成功落盘后触发的异步副作用回调。
 pub type AfterTransitionHook<S, E, C> = Arc<

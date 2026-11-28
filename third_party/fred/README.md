@@ -1,3 +1,7 @@
+> **kxed 专用发布包**：`kxed-fred` 是为 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架维护的专用发布包（基于上游 [aembke/fred.rs](https://github.com/aembke/fred.rs) `10.1.0`，保留上游 MIT 许可与出处）。业务应用请直接使用主包 [`kxed`](https://crates.io/crates/kxed)（[官网](https://kxed.dev) | [源码仓库](https://github.com/StringKe/kxed) | [补丁说明](https://github.com/StringKe/kxed/blob/main/third_party/README.md)）。
+
+---
+
 Fred
 ====
 

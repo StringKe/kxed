@@ -1,3 +1,7 @@
+> **kxed 专用发布包**：`kxed-sea-orm` 是为 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架维护的专用发布包（基于上游 [SeaQL/sea-orm](https://github.com/SeaQL/sea-orm) `2.0.4`，保留上游 MIT OR Apache-2.0 许可与出处）。业务应用请直接使用主包 [`kxed`](https://crates.io/crates/kxed)（[官网](https://kxed.dev) | [源码仓库](https://github.com/StringKe/kxed) | [补丁说明](https://github.com/StringKe/kxed/blob/main/third_party/README.md)）。
+
+---
+
 <div align="center">
 
   <img alt="SeaORM" src="https://www.sea-ql.org/blog/img/SeaORM 2.0 Banner.png"/>

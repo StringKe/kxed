@@ -122,7 +122,10 @@ async fn follower_heartbeat_does_not_commit_unverified_tail_and_snapshot_bounds_
     let mut cfg = ConsensusConfig::cluster(
         2,
         SocketAddr::from(([127, 0, 0, 1], 12002)),
-        vec![PeerConfig::new(1, SocketAddr::from(([127, 0, 0, 1], 12001)))],
+        vec![PeerConfig::new(
+            1,
+            SocketAddr::from(([127, 0, 0, 1], 12001)),
+        )],
         None,
     );
     cfg.election_timeout_min = Duration::from_secs(5);
@@ -218,9 +221,11 @@ async fn follower_heartbeat_does_not_commit_unverified_tail_and_snapshot_bounds_
         .append_batch(&[LogEntry::normal(3, 1, b"stale-suffix".to_vec(), None)])
         .unwrap();
     let empty_sm = KvStateMachine::new();
-    let snap_envelope =
-        postcard::to_stdvec(&(empty_sm.snapshot(), Vec::<(ClientRequestId, Vec<u8>)>::new()))
-            .unwrap();
+    let snap_envelope = postcard::to_stdvec(&(
+        empty_sm.snapshot(),
+        Vec::<(ClientRequestId, Vec<u8>)>::new(),
+    ))
+    .unwrap();
     let snap = kxed_plugin_consensus::Snapshot::build(2, 2, snap_envelope);
     let snap_resp = leader_transport
         .send_rpc(

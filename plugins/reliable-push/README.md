@@ -1,5 +1,7 @@
 # 可靠订阅补发（kxed-plugin-reliable-push）
 
+> 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
+
 为声明了 `delivery = reliable` 的流式 `#[subscription]` 契约提供单调递增序号分配与有界历史事件保留日志，支持客户端网络闪断重连后按 `resume_from` 序号无损补发漏掉的事件帧。协议规范见 [产品规格第 4.2 节](../../docs/SPEC.md#42-对外传输-_rpc)。
 
 ## 快速接入

@@ -26,7 +26,15 @@ fn zero_account_pending_and_void_replays_stay_idempotent() {
     // POST_PENDING 传入 0 账户，落盘为真实账户、原样重放返回 Exists、错账户重放报错、后续可退款与冲正。
     let p1 = Transfer::new(10, 10, 20, 200, LEDGER_USD, TX_AUTH, TransferFlags::PENDING);
     engine.create_transfers(&[p1], 1_002);
-    let mut cap = Transfer::new(11, 0, 0, 150, LEDGER_USD, TX_CAPTURE, TransferFlags::POST_PENDING);
+    let mut cap = Transfer::new(
+        11,
+        0,
+        0,
+        150,
+        LEDGER_USD,
+        TX_CAPTURE,
+        TransferFlags::POST_PENDING,
+    );
     cap.pending_id = 10;
     let (res, batch) = engine.create_transfers(&[cap], 1_003);
     assert_eq!(
@@ -47,7 +55,8 @@ fn zero_account_pending_and_void_replays_stay_idempotent() {
         engine.create_transfers(&[bad_cap], 1_004).0,
         vec![CreateTransferResult::ExistsWithDifferentPayload]
     );
-    let mut refund_cap = Transfer::new(16, 20, 10, 50, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
+    let mut refund_cap =
+        Transfer::new(16, 20, 10, 50, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
     refund_cap.pending_id = 11;
     assert_eq!(
         engine.create_transfers(&[refund_cap], 1_004).0,
@@ -58,7 +67,15 @@ fn zero_account_pending_and_void_replays_stay_idempotent() {
     // 另一笔零账户 POST_PENDING 后直接 VOID_OR_TOMBSTONE 冲正成功。
     let p1b = Transfer::new(17, 10, 20, 100, LEDGER_USD, TX_AUTH, TransferFlags::PENDING);
     engine.create_transfers(&[p1b], 1_004);
-    let mut cap_b = Transfer::new(18, 0, 0, 100, LEDGER_USD, TX_CAPTURE, TransferFlags::POST_PENDING);
+    let mut cap_b = Transfer::new(
+        18,
+        0,
+        0,
+        100,
+        LEDGER_USD,
+        TX_CAPTURE,
+        TransferFlags::POST_PENDING,
+    );
     cap_b.pending_id = 17;
     engine.create_transfers(&[cap_b], 1_004);
     let mut void_cap_b = Transfer::new(
@@ -81,7 +98,15 @@ fn zero_account_pending_and_void_replays_stay_idempotent() {
     // VOID_PENDING 传入 0 账户，重放必须返回 Exists。
     let p2 = Transfer::new(12, 10, 20, 100, LEDGER_USD, TX_AUTH, TransferFlags::PENDING);
     engine.create_transfers(&[p2], 1_005);
-    let mut void_p = Transfer::new(13, 0, 0, 0, LEDGER_USD, TX_VOID, TransferFlags::VOID_PENDING);
+    let mut void_p = Transfer::new(
+        13,
+        0,
+        0,
+        0,
+        LEDGER_USD,
+        TX_VOID,
+        TransferFlags::VOID_PENDING,
+    );
     void_p.pending_id = 12;
     assert_eq!(
         engine.create_transfers(&[void_p], 1_006).0,
@@ -146,7 +171,15 @@ fn cold_absent_cleared_on_commit_and_eviction_cleans_refunds() {
             effective_amount: 100
         }]
     );
-    let mut r1 = Transfer::new(901, 20, 10, 40, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
+    let mut r1 = Transfer::new(
+        901,
+        20,
+        10,
+        40,
+        LEDGER_USD,
+        TX_REFUND,
+        TransferFlags::REFUND,
+    );
     r1.pending_id = 900;
     engine.create_transfers(&[r1], 1_003);
     assert_eq!(engine.refunded_amount(900), 40);
@@ -290,7 +323,15 @@ fn session_total_buy_in_overflow_and_batch_refund_deltas_dedup() {
         )],
         1_002,
     );
-    let mut r1 = Transfer::new(51, 20, 10, 100, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
+    let mut r1 = Transfer::new(
+        51,
+        20,
+        10,
+        100,
+        LEDGER_USD,
+        TX_REFUND,
+        TransferFlags::REFUND,
+    );
     r1.pending_id = 50;
     let mut r2 = Transfer::new(52, 20, 10, 80, LEDGER_USD, TX_REFUND, TransferFlags::REFUND);
     r2.pending_id = 50;

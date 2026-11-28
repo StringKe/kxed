@@ -2,10 +2,10 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use kxed_plugin_ledger::{
-    Account, AccountFlags, ColdTransferLookup, CommitReceipt, CommittedBatch,
-    CreateTransferResult, GroupSnapshot, GroupState, LedgerCommitEvent, LedgerOwnership,
-    LedgerPlacement, LedgerRuntimeConfig, LedgerService, LedgerStore, LocalLedgerPlacement,
-    MemoryLedgerStore, StoreError, StoreFuture, Transfer, TransferFlags,
+    Account, AccountFlags, ColdTransferLookup, CommitReceipt, CommittedBatch, CreateTransferResult,
+    GroupSnapshot, GroupState, LedgerCommitEvent, LedgerOwnership, LedgerPlacement,
+    LedgerRuntimeConfig, LedgerService, LedgerStore, LocalLedgerPlacement, MemoryLedgerStore,
+    StoreError, StoreFuture, Transfer, TransferFlags,
 };
 
 struct CountingClaimStore {
@@ -130,11 +130,17 @@ async fn concurrent_fence_change_spawns_single_shard_actor() {
     for task in tasks {
         assert_eq!(
             task.await.expect("join"),
-            vec![CreateTransferResult::Ok { effective_amount: 10 }]
+            vec![CreateTransferResult::Ok {
+                effective_amount: 10
+            }]
         );
     }
     assert_eq!(store.claim_count(), 2);
-    let acc2 = service.account(group, 2).await.expect("acc2").expect("exists");
+    let acc2 = service
+        .account(group, 2)
+        .await
+        .expect("acc2")
+        .expect("exists");
     assert_eq!(acc2.credits_posted, 160);
     service.shutdown().await.expect("shutdown");
 }
@@ -185,12 +191,20 @@ async fn failed_linked_chain_never_merges_with_cold_retry_chain() {
         vec![
             CreateTransferResult::LinkedEventFailed,
             CreateTransferResult::ExceedsCredits,
-            CreateTransferResult::Ok { effective_amount: 5 },
-            CreateTransferResult::Ok { effective_amount: 20 },
+            CreateTransferResult::Ok {
+                effective_amount: 5
+            },
+            CreateTransferResult::Ok {
+                effective_amount: 20
+            },
         ]
     );
     // 确认链 A 的 tx0 绝对未入账：账户 3 仅在 seed 收到 50、被链 B 退款 20，净额仍为 30。
-    let acc3 = service.account(group, 3).await.expect("acc3").expect("exists");
+    let acc3 = service
+        .account(group, 3)
+        .await
+        .expect("acc3")
+        .expect("exists");
     assert_eq!(acc3.credits_posted, 50);
     assert_eq!(acc3.debits_posted, 20);
     service.shutdown().await.expect("shutdown");
