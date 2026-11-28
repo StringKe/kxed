@@ -1,0 +1,53 @@
+/* 批量操作条。底部形态用 sticky 贴住视口底边而不脱离文档流：数据区整体滚出视口时它随之离开，不会盖住页面上其他区域。窄屏下动作区换到独立一行，数量与清除始终在首行。 */
+
+.kxed-action-bar {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+  min-height: calc(var(--kxed-control-height-md) + 2 * var(--kxed-space-1));
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-text);
+  animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+.kxed-action-bar-count {
+  margin-inline-end: var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+}
+
+.kxed-action-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  margin-inline-start: auto;
+}
+
+.kxed-action-bar-bottom {
+  position: sticky;
+  z-index: var(--kxed-z-sticky);
+  inset-block-end: var(--kxed-space-3);
+  border: 1px solid var(--kxed-border);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-md);
+}
+
+/* 吸底条自成叠放上下文，条上动作的 Modal 显示期间把它抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
+.kxed-action-bar-bottom:has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
+  z-index: var(--kxed-z-overlay);
+}
+
+@media (max-width: 30rem) {
+  .kxed-action-bar-actions {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}

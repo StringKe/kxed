@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>kxed desktop example</title>
+</head>
+<body>
+<pre id="log">running</pre>
+<script>
+const { invoke, Channel } = window.__TAURI__.core
+const { mode } = window.__DESK__
+const checks = []
+const check = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail })
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+let seq = 0
+
+async function call(name, input = null) {
+  try {
+    return { ok: true, value: await invoke('kxed_rpc', { name, input, callId: `c${++seq}`, onFrame: null }) }
+  } catch (error) {
+    return { ok: false, error }
+  }
+}
+
+function stream(name, stopAfter) {
+  const callId = `s${++seq}`
+  const frames = []
+  let cancelledAt = null
+  return new Promise((resolve) => {
+    const channel = new Channel()
+    channel.onmessage = (frame) => {
+      frames.push(frame)
+      if (frame.kind !== 'item') return resolve({ frames, cancelledAt })
+      if (stopAfter && frames.length === stopAfter && cancelledAt === null) {
+        cancelledAt = frames.length
+        // 取消前已在 IPC 里的帧会晚到：先等它们落地，再看流是否真的停了（没停的话 300ms 会多出约 15 帧）。
+        invoke('kxed_rpc_cancel', { callId })
+          .then(() => sleep(100))
+          .then(() => {
+            const settled = frames.length
+            return sleep(300).then(() => resolve({ frames, cancelledAt, settled }))
+          })
+      }
+    }
+    invoke('kxed_rpc', { name, input: null, callId, onFrame: channel }).catch((error) => resolve({ frames: [{ kind: 'ipc', error }], cancelledAt }))
+  })
+}
+
+async function suite(prefix, expectedProcess, signedIn) {
+  const echo = await call(`${prefix}echo`, { text: 'hi' })
+  check(`${prefix}echo query`, echo.ok && echo.value === 'hi', echo)
+  const add = await call(`${prefix}add`, { a: 2, b: 3 })
+  check(`${prefix}add mutation`, add.ok && add.value === 5, add)
+  const count = await stream(`${prefix}count`)
+  const counted = count.frames.map((frame) => frame.kind).join(',')
+  check(`${prefix}count mutation stream`, counted === 'item,item,item,done', counted)
+  const ticks = await stream(`${prefix}ticks`, 3)
+  check(`${prefix}ticks subscription cancel`, ticks.cancelledAt === 3 && ticks.frames.length === ticks.settled && ticks.frames.every((frame) => frame.kind === 'item'), { received: ticks.frames.length, settled: ticks.settled, cancelledAt: ticks.cancelledAt })
+  const big = await stream(`${prefix}big`)
+  const sizes = big.frames.filter((frame) => frame.kind === 'item').map((frame) => (typeof frame.payload === 'string' ? frame.payload.length : -1))
+  const letters = big.frames.filter((frame) => frame.kind === 'item').map((frame) => String(frame.payload).slice(0, 1)).join('')
+  check(`${prefix}big frames over 8192 bytes`, big.frames.at(-1)?.kind === 'done' && letters === 'abc' && sizes.every((size) => size === 16384), { sizes, letters, last: big.frames.at(-1)?.kind })
+  const placed = await call(`${prefix}where`)
+  check(`${prefix}where placement`, placed.ok && placed.value === expectedProcess, placed)
+  const who = await call(`${prefix}whoami`)
+  check(`${prefix}whoami identity`, signedIn ? who.ok && who.value === 'ann' : !who.ok && who.error.status === 401, who)
+}
+
+async function main() {
+  const remote = mode !== 'local'
+  if (remote) {
+    const signed = await call('desk.login', { subject: 'ann' })
+    check('desk.login keeps the token in Rust', signed.ok && signed.value.subject === 'ann' && !('token' in signed.value), signed)
+  }
+  await suite('desk.', remote ? 'remote' : 'desktop', remote)
+  await suite('desk.local.', mode === 'remote' ? 'remote' : 'desktop', mode !== 'local')
+}
+
+main()
+  .catch((error) => check('main finished', false, String(error)))
+  .finally(() => {
+    document.getElementById('log').textContent = JSON.stringify(checks, null, 2)
+    location.href = `https://report.invalid/?from=main&checks=${encodeURIComponent(JSON.stringify(checks))}`
+  })
+</script>
+</body>
+</html>

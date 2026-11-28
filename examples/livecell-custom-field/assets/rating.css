@@ -1,0 +1,20 @@
+.demo-rating {
+  display: flex;
+  gap: var(--kxed-space-2);
+  align-items: center;
+}
+
+.demo-rating-option {
+  display: inline-flex;
+  gap: var(--kxed-space-1);
+  align-items: center;
+  cursor: pointer;
+}
+
+.demo-rating-star {
+  accent-color: currentColor;
+}
+
+.demo-rating-option:has(.demo-rating-star:checked) {
+  font-weight: 600;
+}

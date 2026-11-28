@@ -1,0 +1,227 @@
+//! 流式 procedure 的生命周期：有界通道的背压、流期间的授权复查与 mutation 只复查身份。
+
+use super::guard;
+use crate::{
+    find, mutation, subscription, Caller, ProcedureBind, Streamed, WireOutput, AUTHZ_RECHECK_EVERY,
+    STREAM_BUFFER,
+};
+use futures_util::stream::{BoxStream, StreamExt};
+use kxed_core::access::{
+    AccessError, Decision, Grants, GuardAccess, GuardAccessRegistry, Policy, PolicyRegistry,
+    SharedGuardAccess,
+};
+use kxed_core::plugin::AppState;
+use kxed_core::stream_guard::REVALIDATE_INTERVAL;
+use kxed_core::{AppCtx, AppErr, Identity, RequestContext};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+static REVOKED: Mutex<BTreeSet<&'static str>> = Mutex::new(BTreeSet::new());
+static DELETED: Mutex<BTreeSet<u64>> = Mutex::new(BTreeSet::new());
+static PRODUCED: AtomicUsize = AtomicUsize::new(0);
+static GRANT_READS: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+static DOC_READS: Mutex<BTreeMap<u64, usize>> = Mutex::new(BTreeMap::new());
+const IMPORTED: u32 = 40;
+
+pub(super) struct Doc;
+
+/// 与 seaorm 的 `Found<E>` 同名同形的测试绑定，记录被删除后取不到。
+#[derive(Debug)]
+pub(super) struct Found<T>(u64, std::marker::PhantomData<T>);
+
+impl ProcedureBind for Found<Doc> {
+    type Key = u64;
+    type Resource = u64;
+
+    async fn bind(_ctx: &AppCtx, key: u64) -> Result<Self, AppErr> {
+        *DOC_READS.lock().unwrap().entry(key).or_default() += 1;
+        if DELETED.lock().unwrap().contains(&key) {
+            return Err(AppErr::not_found());
+        }
+        Ok(Self(key, std::marker::PhantomData))
+    }
+
+    fn resource(&self) -> &u64 {
+        &self.0
+    }
+}
+
+struct DocPolicy;
+
+impl Policy<u64> for DocPolicy {
+    async fn check(&self, _: &Identity, _: &Grants, _: &str, _: &u64) -> Decision {
+        Decision::Allow
+    }
+}
+
+struct Readers;
+
+impl GuardAccess for Readers {
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        *GRANT_READS
+            .lock()
+            .unwrap()
+            .entry(identity.subject().to_owned())
+            .or_default() += 1;
+        let revoked = REVOKED.lock().unwrap().contains(identity.subject());
+        let permissions: &[&str] = if revoked { &[] } else { &["doc.read"] };
+        Ok(Grants::permissions_only(permissions.iter().copied()).unwrap())
+    }
+}
+
+#[subscription(name = "test.doc_ticks", permission = "doc.read")]
+async fn doc_ticks(_ctx: &AppCtx) -> Result<Streamed<u32>, AppErr> {
+    Ok(Streamed::new(futures_util::stream::pending()))
+}
+
+#[subscription(name = "test.doc_watch", can = "view")]
+async fn doc_watch(_ctx: &AppCtx, _doc: Found<Doc>) -> Result<Streamed<u32>, AppErr> {
+    Ok(Streamed::new(futures_util::stream::pending()))
+}
+
+#[mutation(name = "test.doc_import", permission = "doc.read")]
+async fn doc_import(_ctx: &AppCtx) -> Result<Streamed<u32>, AppErr> {
+    let rows = futures_util::stream::iter(0..IMPORTED).map(|row| {
+        PRODUCED.fetch_add(1, Ordering::SeqCst);
+        Ok(row)
+    });
+    Ok(Streamed::new(rows))
+}
+
+fn ctx(subject: &'static str) -> AppCtx {
+    let state = AppState::default();
+    let mut policies = PolicyRegistry::new();
+    assert!(policies.register(DocPolicy));
+    state.insert("test", policies).unwrap();
+    let mut access = GuardAccessRegistry::new();
+    assert!(access.register(
+        guard(),
+        SharedGuardAccess::new(Readers),
+        kxed_core::testing::UNTESTED_DEADLINE
+    ));
+    state.insert("test", access).unwrap();
+    let request = RequestContext::new("request", state);
+    let identity = Identity::new(guard(), subject, "session").unwrap();
+    request.set_identity(Arc::new(identity)).unwrap();
+    AppCtx::with_request(request)
+}
+
+async fn open(ctx: &AppCtx, name: &str, input: Value) -> BoxStream<'static, Result<Value, AppErr>> {
+    let registration = find(name).expect("registered");
+    match (registration.call)(ctx.clone(), Caller::in_process(), input).await {
+        Ok(WireOutput::Stream(stream)) => stream.map(|item| item.map(|item| item.value)).boxed(),
+        other => panic!("{name} did not open a stream: {:?}", other.err()),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_revoked_permission_closes_a_subscription_within_the_recheck_period() {
+    let ctx = ctx("ivy");
+    let mut stream = open(&ctx, "test.doc_ticks", Value::Null).await;
+    let started = tokio::time::Instant::now();
+    REVOKED.lock().unwrap().insert("ivy");
+    let closed = stream.next().await.expect("an error frame").unwrap_err();
+    assert_eq!(closed.code(), Some("forbidden"));
+    assert!(started.elapsed() <= REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY);
+    assert!(stream.next().await.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_deleted_record_closes_a_bound_subscription_with_not_found() {
+    let ctx = ctx("joe");
+    let mut stream = open(&ctx, "test.doc_watch", json!({ "id": 71 })).await;
+    let started = tokio::time::Instant::now();
+    DELETED.lock().unwrap().insert(71);
+    let closed = stream.next().await.expect("an error frame").unwrap_err();
+    assert_eq!(closed.code(), Some("not_found"));
+    assert!(started.elapsed() <= REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY);
+}
+
+/// 同一会话同一个不绑定记录的 procedure 的多条流相位相同，一个复查周期里 `GuardAccess` 只被读一次；换一个会话照常各读各的。
+#[tokio::test(start_paused = true)]
+async fn streams_of_one_session_on_one_procedure_share_one_recheck() {
+    let reads = |subject: &str| {
+        GRANT_READS
+            .lock()
+            .unwrap()
+            .get(subject)
+            .copied()
+            .unwrap_or(0)
+    };
+    let ctx = ctx("mia");
+    let mut streams = Vec::new();
+    for _ in 0..4 {
+        streams.push(open(&ctx, "test.doc_ticks", Value::Null).await);
+    }
+    let opened = reads("mia");
+    let watching = tokio::spawn(async move {
+        let mut streams = streams;
+        let mut pending: Vec<_> = streams.iter_mut().map(StreamExt::next).collect();
+        futures_util::future::join_all(pending.drain(..)).await
+    });
+    tokio::time::sleep(REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY + REVALIDATE_INTERVAL).await;
+    assert_eq!(
+        reads("mia") - opened,
+        1,
+        "four streams, one session, one record: one read"
+    );
+    watching.abort();
+
+    let other = self::ctx("nat");
+    let mut left = open(&other, "test.doc_ticks", Value::Null).await;
+    let mut right = open(&other, "test.doc_watch", json!({ "id": 5 })).await;
+    let before = reads("nat");
+    let both = tokio::spawn(async move { tokio::join!(left.next(), right.next()) });
+    tokio::time::sleep(REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY + REVALIDATE_INTERVAL).await;
+    assert_eq!(reads("nat") - before, 2, "two procedures are two reads");
+    both.abort();
+}
+
+/// 同一会话对同一条记录开多条绑定流：一个复查周期里按主键取数与 `grants` 各只一次；另一条记录各自取数。
+#[tokio::test(start_paused = true)]
+async fn streams_of_one_session_on_one_bound_record_read_the_record_once_per_recheck() {
+    let doc = |id: u64| DOC_READS.lock().unwrap().get(&id).copied().unwrap_or(0);
+    let grants = || GRANT_READS.lock().unwrap().get("oli").copied().unwrap_or(0);
+    let ctx = ctx("oli");
+    let mut streams = Vec::new();
+    for _ in 0..4 {
+        streams.push(open(&ctx, "test.doc_watch", json!({ "id": 9 })).await);
+    }
+    streams.push(open(&ctx, "test.doc_watch", json!({ "id": 10 })).await);
+    let (nine, ten, granted) = (doc(9), doc(10), grants());
+    assert_eq!((nine, ten), (4, 1), "each open binds its record once");
+    let watching = tokio::spawn(async move {
+        let mut streams = streams;
+        let mut pending: Vec<_> = streams.iter_mut().map(StreamExt::next).collect();
+        futures_util::future::join_all(pending.drain(..)).await
+    });
+    tokio::time::sleep(REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY + REVALIDATE_INTERVAL).await;
+    assert_eq!(
+        doc(9) - nine,
+        1,
+        "four streams on record 9: one primary-key read"
+    );
+    assert_eq!(doc(10) - ten, 1, "record 10 is read on its own");
+    assert_eq!(grants() - granted, 2, "one grants read per record");
+    watching.abort();
+}
+
+/// 消费端不读时生产端停在通道容量处；权限在流期间被撤销，mutation 流照样把已开始的导入交付完。
+#[tokio::test(start_paused = true)]
+async fn a_streaming_mutation_waits_for_its_reader_and_is_not_rechecked() {
+    let ctx = ctx("kim");
+    let mut stream = open(&ctx, "test.doc_import", Value::Null).await;
+    assert_eq!(stream.next().await.unwrap().unwrap(), json!(0));
+    REVOKED.lock().unwrap().insert("kim");
+    tokio::time::sleep(REVALIDATE_INTERVAL * AUTHZ_RECHECK_EVERY * 2).await;
+    let produced = PRODUCED.load(Ordering::SeqCst);
+    assert!(
+        produced <= STREAM_BUFFER + 2,
+        "the producer ran {produced} rows ahead of a stalled reader"
+    );
+    let rest: Vec<_> = stream.collect().await;
+    assert_eq!(rest.len() + 1, IMPORTED as usize);
+    assert!(rest.iter().all(Result::is_ok));
+}

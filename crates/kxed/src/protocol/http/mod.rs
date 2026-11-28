@@ -1,0 +1,84 @@
+mod admission;
+mod admitted;
+mod after_response;
+mod body_budget;
+mod client_source;
+pub(crate) mod compression;
+mod deadline;
+mod drive;
+pub(crate) mod error_report;
+mod etag;
+#[cfg(feature = "http2")]
+mod executor;
+pub(crate) mod grpc_stream;
+mod handler_deadline;
+mod linger;
+mod long_response;
+pub(crate) mod maintenance;
+mod negotiate;
+mod server;
+mod signals;
+pub mod sse;
+pub(crate) mod stat;
+pub(crate) mod static_files;
+pub(crate) mod trace;
+mod write_deadline;
+
+pub(crate) use admission::track_http_requests;
+pub(crate) use body_budget::BodyBudget;
+pub use etag::Etagged;
+pub(crate) use server::{serve, ConnectionScope, ServeOptions};
+#[cfg(feature = "otel")]
+pub(crate) use trace::TraceParent;
+#[cfg(feature = "fuzz")]
+pub(crate) use trace::{inbound_request_id, trace_parent};
+
+use axum::extract::State;
+use axum::response::IntoResponse;
+use axum::routing::get;
+use axum::Router;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use tokio::net::TcpListener;
+
+pub(crate) type MetricsRenderer = Arc<dyn Fn() -> String + Send + Sync>;
+/// 返回未就绪原因，空表示就绪。
+type ReadinessCheck = Arc<dyn Fn() -> Vec<String> + Send + Sync>;
+
+#[derive(Clone)]
+pub(crate) struct HttpState {
+    pub(crate) readiness: ReadinessCheck,
+    pub(crate) metrics: MetricsRenderer,
+}
+
+pub(crate) fn health_router(state: HttpState) -> Router {
+    Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .route("/readyz", get(readyz))
+        .route("/metrics", get(metrics))
+        .with_state(state)
+}
+
+async fn readyz(State(state): State<HttpState>) -> impl IntoResponse {
+    let reasons = (state.readiness)();
+    if reasons.is_empty() {
+        return (axum::http::StatusCode::OK, String::from("ready"));
+    }
+    let mut body = String::from("not ready\n");
+    for reason in reasons {
+        body.push_str("reason: ");
+        body.push_str(&reason);
+        body.push('\n');
+    }
+    (axum::http::StatusCode::SERVICE_UNAVAILABLE, body)
+}
+
+async fn metrics(State(state): State<HttpState>) -> impl IntoResponse {
+    (axum::http::StatusCode::OK, (state.metrics)())
+}
+
+pub(crate) async fn bind(addr: SocketAddr) -> std::io::Result<(TcpListener, SocketAddr)> {
+    let listener = TcpListener::bind(addr).await?;
+    let local = listener.local_addr()?;
+    Ok((listener, local))
+}

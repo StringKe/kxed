@@ -1,0 +1,265 @@
+//! 字段值存储：wire 侧 `$field.*` 操作名、store 写入判定与敏感路径登记。
+//! runtime 只认识路径与 JSON 值，字段与布局类型属于上层 schema crate。
+
+mod address;
+mod budget;
+mod collection;
+mod cursor;
+mod date;
+mod duplicate;
+mod identity;
+mod item_paths;
+mod locked;
+mod merge;
+mod merged_ids;
+mod options;
+mod path;
+mod reference;
+pub mod rendered;
+pub mod sensitive;
+#[cfg(test)]
+mod tests;
+mod view;
+
+use crate::{ComponentEvent, ComponentOperation, MAX_FIELD_PATH_SEGMENTS};
+pub use address::item_path;
+use budget::{index, Meter};
+pub(crate) use budget::{json_len, try_json_len, FieldLimit, EMPTY_STORE_BYTES};
+use collection::apply_collection;
+pub use identity::{item_identities, item_keys, ITEM_SEGMENT};
+pub use item_paths::ItemPaths;
+pub use merge::merge_schema;
+pub(crate) use merge::CollectionBase;
+pub use path::get_path;
+use path::{get_path_mut, path_fits_limits, write_path};
+pub(crate) use reference::snapshot;
+use serde_json::{json, Value};
+use std::borrow::Cow;
+pub use view::FieldView;
+
+pub const FIELD_ADD: &str = "$field.add";
+pub const FIELD_APPEND: &str = "$field.append";
+pub const FIELD_REMOVE: &str = "$field.remove";
+pub const FIELD_REORDER: &str = "$field.reorder";
+pub const FIELD_SELECT: &str = "$field.select";
+pub const FIELD_TOGGLE: &str = "$field.toggle";
+pub const FIELD_DUPLICATE: &str = "$field.duplicate";
+pub const FIELD_DATE: &str = "$field.date";
+pub const FIELD_NEXT: &str = "$field.next";
+pub const FIELD_PREV: &str = "$field.prev";
+pub const FIELD_LOAD_MORE: &str = "$field.loadMore";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FieldApply {
+    Ignored,
+    Written,
+    Consumed,
+    /// 路径超出结构上限或数组已满，store 未被改写：必须在任何扩容之前判定，否则 `field:a.100000000.b` 这样的短路径会在校验前就把进程撑爆。
+    Rejected,
+    /// 写入依赖的组件条目已不匹配、目标是页面没有按视图渲染的组件 state 数组，或调用参数不成立（例如解析不了或带前导零的下标），或浏览器写入落在按禁用、只读渲染的字段上：store 未被改写，页面继续显示原值。
+    Dropped,
+}
+
+pub fn apply_field_operation(store: &mut Value, event: &ComponentEvent) -> FieldApply {
+    apply_field_operation_with(store, event, &CollectionBase::empty())
+}
+
+/// 与 `apply_field_operation` 相同，但下标写入与集合操作之前先按 `base` 建立 store 里缺的数组。
+pub(crate) fn apply_field_operation_with(
+    store: &mut Value,
+    event: &ComponentEvent,
+    base: &CollectionBase<'_>,
+) -> FieldApply {
+    let mut event = event.clone();
+    addressed_apply(store, &mut event, base, &mut Meter::unbounded())
+        .unwrap_or(FieldApply::Rejected)
+}
+
+/// page store 的计账写入：`used` 是当前 store 的账面长度（`budget::charged_len`），写入后仍不超过 `limit` 才落地；数组元素数另受 `MAX_FIELD_INDEX` 约束。
+/// 操作被拒时只保留已物化的数组，它不改变渲染视图。名字里的身份段在这里换成应用时的位置，`event` 随之改写，交给组件的是按位置的名字。
+pub(crate) fn apply_field_operation_capped(
+    store: &mut Value,
+    used: &mut usize,
+    limit: usize,
+    event: &mut ComponentEvent,
+    base: &CollectionBase<'_>,
+) -> Result<FieldApply, FieldLimit> {
+    addressed_apply(store, event, base, &mut Meter::bounded(used, limit))
+}
+
+fn addressed_apply(
+    store: &mut Value,
+    event: &mut ComponentEvent,
+    base: &CollectionBase<'_>,
+    meter: &mut Meter<'_>,
+) -> Result<FieldApply, FieldLimit> {
+    // 先于身份解析判定：解析途中会物化数组、补 id，非规范下标不能借它改动 store。
+    if write_target(event).is_some_and(|(path, _)| path.split('.').any(budget::noncanonical_index))
+    {
+        return Ok(FieldApply::Dropped);
+    }
+    if !address::resolve_event(store, event, base, meter)? {
+        return Ok(FieldApply::Dropped);
+    }
+    let applied = apply(store, event, base, meter)?;
+    if applied == FieldApply::Consumed && event.target == FIELD_LOAD_MORE {
+        return Ok(load_more_update(store, event));
+    }
+    Ok(applied)
+}
+
+/// 页计数写完后交给组件一条 `field:<name>:page` 更新，远程选项据此取下一页。
+fn load_more_update(store: &Value, event: &mut ComponentEvent) -> FieldApply {
+    let Some((path, _)) = write_target(event) else {
+        return FieldApply::Consumed;
+    };
+    let path = path.into_owned();
+    let value = get_path(store, &path).cloned().unwrap_or(Value::Null);
+    event.target = format!("field:{path}");
+    event.payload = json!({ "value": value });
+    event.operation = ComponentOperation::Update { value };
+    FieldApply::Written
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Write {
+    /// `field:` 路径：沿用浏览器 setPath 合同，下标越界时补齐。
+    Value,
+    Collection,
+    /// 条目内控件的写入：名字里的下标都来自渲染过的条目，不允许补出新条目。
+    Scoped,
+}
+
+/// 每种字段操作实际写入的 store 路径，集合物化与下标判定都以它为准。
+fn write_target(event: &ComponentEvent) -> Option<(Cow<'_, str>, Write)> {
+    let params = match &event.operation {
+        ComponentOperation::Update { .. } => {
+            return field_path(&event.target).map(|path| (Cow::Borrowed(path), Write::Value))
+        }
+        ComponentOperation::Call { params, .. } => params,
+    };
+    let name = params
+        .first()
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())?;
+    match event.target.as_str() {
+        FIELD_ADD | FIELD_APPEND | FIELD_REMOVE | FIELD_REORDER | FIELD_TOGGLE
+        | FIELD_DUPLICATE => Some((Cow::Borrowed(name), Write::Collection)),
+        FIELD_SELECT | FIELD_NEXT | FIELD_PREV | FIELD_DATE => {
+            Some((Cow::Borrowed(name), Write::Scoped))
+        }
+        FIELD_LOAD_MORE => Some((Cow::Owned(format!("{name}:page")), Write::Scoped)),
+        _ => None,
+    }
+}
+
+fn apply(
+    store: &mut Value,
+    event: &ComponentEvent,
+    base: &CollectionBase<'_>,
+    meter: &mut Meter<'_>,
+) -> Result<FieldApply, FieldLimit> {
+    let Some((path, write)) = write_target(event) else {
+        return Ok(FieldApply::Ignored);
+    };
+    // 段数先于一切按路径逐段的计算：`call` 的名字只受整条消息的字节上限约束。
+    if path.split('.').count() > MAX_FIELD_PATH_SEGMENTS {
+        return Err(FieldLimit::Path);
+    }
+    // 禁用与只读的字段没有可编辑控件，绕过页面直接发来的写入同样不落地，判定见 `locked::check`。
+    let unpinned = match base.locked() {
+        Some(paths) => {
+            let collection = write == Write::Collection;
+            match locked::check(paths, store, &path, base, !collection, collection) {
+                Some(unpinned) => unpinned,
+                None => return Ok(FieldApply::Dropped),
+            }
+        }
+        None => Vec::new(),
+    };
+    if let ComponentOperation::Call { params, .. } = &event.operation {
+        if !collection::params_valid(&event.target, params) {
+            return Ok(FieldApply::Dropped);
+        }
+    }
+    if !merge::materialize(store, &path, write == Write::Collection, base, meter)? {
+        return Ok(FieldApply::Dropped);
+    }
+    if write == Write::Scoped {
+        let segments: Vec<&str> = path.split('.').collect();
+        if segments.len() > 1 && !path_fits_limits(&segments) {
+            return Err(FieldLimit::Path);
+        }
+        if !merge::indices_exist(store, &segments) {
+            return Ok(FieldApply::Dropped);
+        }
+    }
+    for prefix in &unpinned {
+        collection::pin(store, prefix, base, meter)?;
+    }
+    match &event.operation {
+        ComponentOperation::Update { value } => {
+            let value =
+                options::replace(store, &path, value, base).unwrap_or_else(|| value.clone());
+            let Some(value) = rebind(store, &path, value, base) else {
+                return Ok(FieldApply::Dropped);
+            };
+            write_path(store, &path, value, meter)?;
+            Ok(FieldApply::Written)
+        }
+        ComponentOperation::Call { params, .. } => {
+            apply_call(store, &event.target, &path, params, base, meter)
+        }
+    }
+}
+
+fn apply_call(
+    store: &mut Value,
+    target: &str,
+    path: &str,
+    params: &[Value],
+    base: &CollectionBase<'_>,
+    meter: &mut Meter<'_>,
+) -> Result<FieldApply, FieldLimit> {
+    match target {
+        FIELD_ADD | FIELD_APPEND | FIELD_REMOVE | FIELD_REORDER => {
+            return apply_collection(store, target, path, params, base, meter)
+        }
+        FIELD_TOGGLE => return collection::toggle(store, path, params, base, meter),
+        FIELD_DUPLICATE => return duplicate::apply(store, path, params, base, meter),
+        FIELD_DATE => date::pick(store, path, params, base, meter)?,
+        FIELD_SELECT => {
+            let value = params.get(1).cloned().unwrap_or(Value::Null);
+            let Some(value) = rebind(store, path, value, base) else {
+                return Ok(FieldApply::Dropped);
+            };
+            write_path(store, path, value, meter)?
+        }
+        FIELD_NEXT => cursor::step(store, path, 1, base, meter)?,
+        FIELD_PREV => cursor::step(store, path, -1, base, meter)?,
+        FIELD_LOAD_MORE => {
+            let page = get_path(store, path).and_then(Value::as_u64).unwrap_or(0);
+            write_path(store, path, json!(page.saturating_add(1)), meter)?;
+        }
+        _ => return Ok(FieldApply::Ignored),
+    }
+    Ok(FieldApply::Consumed)
+}
+
+fn field_path(target: &str) -> Option<&str> {
+    target.strip_prefix("field:")
+}
+
+/// 客户端值里的引用按写入位置重新绑定。整元素写入会换掉数组里的一项，旁边的引用是否重复只有整份数组能判定，因此那里的引用一律不成立。
+fn rebind(store: &Value, path: &str, value: Value, base: &CollectionBase<'_>) -> Option<Value> {
+    if !reference::contains_marker(&value) {
+        return Some(value);
+    }
+    let segments: Vec<&str> = path.split('.').collect();
+    let element = segments.last().and_then(|last| index(last)).is_some();
+    let state = (!element)
+        .then(|| merge::base_at(base.state(), store, &segments))
+        .flatten();
+    let allows = |path: &str| base.allows_references(path);
+    reference::Rebind { allows: &allows }.value(value, state, path)
+}

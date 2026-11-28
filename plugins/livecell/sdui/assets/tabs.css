@@ -1,0 +1,335 @@
+/* 页签的唯一样式定义：底线画成 inset 阴影而不是边框，避免横向可滚动容器裁掉负外边距压线。 */
+.kxed-tabs,
+.kxed-tab-panel {
+  display: grid;
+  gap: var(--kxed-space-4);
+}
+
+.kxed-tab-panel {
+  animation: kxed-fade var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 类选择器的 display 会盖过 UA 的 [hidden]，URL 页签的未选面板因此要显式收起。 */
+.kxed-tab-panel[hidden] {
+  display: none;
+}
+
+/* 档位只写在页签条上，面板正文不继承：高度与同档按钮同读 --kxed-control-height-*，xs 与 sm 取 12 号字，lg 取 16 号字。 */
+.kxed-tab-list {
+  --kxed-tab-height: var(--kxed-control-height-md);
+  --kxed-tab-px: var(--kxed-space-4);
+  --kxed-tab-font-size: var(--kxed-font-size-sm);
+  position: relative;
+  display: flex;
+  gap: 0;
+  overflow-x: auto;
+  border-bottom: 0;
+  box-shadow: inset 0 -2px 0 var(--kxed-divider);
+}
+
+.kxed-tab-list[data-kxed-size="xs"] {
+  --kxed-tab-height: var(--kxed-control-height-xs);
+  --kxed-tab-px: var(--kxed-space-2);
+  --kxed-tab-font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-tab-list[data-kxed-size="sm"] {
+  --kxed-tab-height: var(--kxed-control-height-sm);
+  --kxed-tab-px: var(--kxed-space-3);
+  --kxed-tab-font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-tab-list[data-kxed-size="lg"] {
+  --kxed-tab-height: var(--kxed-control-height-lg);
+  --kxed-tab-px: var(--kxed-space-5);
+  --kxed-tab-font-size: var(--kxed-font-size-md);
+}
+
+.kxed-tab {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--kxed-tab-height);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-start-start-radius: var(--kxed-radius);
+  border-start-end-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-tab-px);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-tab-font-size);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-tab:hover:not(:disabled) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-tab:hover:not(:disabled):not([aria-selected="true"]) {
+  border-color: var(--kxed-divider);
+}
+
+.kxed-tab[aria-selected="true"] {
+  border-color: var(--kxed-primary);
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-tab:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-tab:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+/* 页签链接与页签按钮共用 .kxed-tab，链接另需去掉下划线。 */
+a.kxed-tab-link {
+  text-decoration: none;
+}
+
+/* ink 由 tabs 扩展写入位置后才出现，同时收起选中页签自己的底线；没有脚本时仍靠底线标出选中项。 */
+.kxed-tab-ink {
+  display: none;
+}
+
+.kxed-tab-list[data-kxed-ink] > .kxed-tab-ink {
+  display: block;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 2px;
+  background: var(--kxed-primary);
+  pointer-events: none;
+  transform-origin: left center;
+  transform: translateX(var(--kxed-ink-left, 0)) scaleX(var(--kxed-ink-width, 0));
+  transition: transform var(--kxed-duration-slow) var(--kxed-ease-in-out);
+}
+
+.kxed-tab-list[data-kxed-ink] > .kxed-tab[aria-selected="true"] {
+  border-color: transparent;
+}
+
+.kxed-tab-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  box-shadow: inset 0 -2px 0 var(--kxed-divider);
+}
+
+.kxed-tab-bar > .kxed-tab-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  align-self: stretch;
+}
+
+.kxed-tab-extra {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+/* 卡片形态：未选中页签没有外框，选中页签三边描框、底边露出正文底色，与下方内容连成一块。 */
+.kxed-tabs-card .kxed-tab-list,
+.kxed-tabs-card .kxed-tab-bar {
+  box-shadow: inset 0 -1px 0 var(--kxed-divider);
+}
+
+.kxed-tabs-card .kxed-tab {
+  border: 1px solid transparent;
+  border-bottom: 0;
+}
+
+.kxed-tabs-card .kxed-tab:hover:not(:disabled):not([aria-selected="true"]) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--kxed-bright);
+}
+
+.kxed-tabs-card .kxed-tab[aria-selected="true"] {
+  border-color: var(--kxed-divider);
+  background: var(--kxed-body);
+}
+
+/* 可编辑卡片把关闭按钮放在页签旁边，外框因此挂到包住两者的 .kxed-tab-item 上。 */
+.kxed-tab-item {
+  display: inline-flex;
+  align-items: center;
+}
+
+.kxed-tabs-editable .kxed-tab-item {
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-start-start-radius: var(--kxed-radius);
+  border-start-end-radius: var(--kxed-radius);
+  padding-inline-end: var(--kxed-space-2);
+}
+
+.kxed-tabs-editable .kxed-tab-item > .kxed-tab {
+  border: 0;
+}
+
+.kxed-tabs-editable .kxed-tab-item:has(> [aria-selected="true"]) {
+  border-color: var(--kxed-divider);
+  background: var(--kxed-body);
+}
+
+.kxed-tab-close,
+.kxed-tab-add {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-icon-button-sm);
+  height: var(--kxed-icon-button-sm);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-tab-add {
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
+  font-size: var(--kxed-font-size-md);
+}
+
+.kxed-tab-close:hover,
+.kxed-tab-add:hover {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+.kxed-tab-close:focus-visible,
+.kxed-tab-add:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: 0;
+}
+
+/* 四种位置：底部把线挪到上沿，左右两侧改成竖线，当前线与 ink 跟着换边。 */
+.kxed-tabs-bottom {
+  display: flex;
+  flex-direction: column-reverse;
+}
+
+.kxed-tabs-bottom .kxed-tab-list {
+  box-shadow: inset 0 2px 0 var(--kxed-divider);
+}
+
+.kxed-tabs-bottom .kxed-tab {
+  border-bottom: 0;
+  border-top: 2px solid transparent;
+  border-radius: 0;
+  border-end-start-radius: var(--kxed-radius);
+  border-end-end-radius: var(--kxed-radius);
+}
+
+.kxed-tabs-bottom .kxed-tab-list[data-kxed-ink] > .kxed-tab-ink {
+  top: 0;
+  bottom: auto;
+}
+
+.kxed-tabs-start,
+.kxed-tabs-end {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--kxed-space-5);
+}
+
+.kxed-tabs-end {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.kxed-tabs-start .kxed-tab-list,
+.kxed-tabs-end .kxed-tab-list {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.kxed-tabs-start .kxed-tab,
+.kxed-tabs-end .kxed-tab {
+  justify-content: flex-start;
+  border-bottom: 0;
+}
+
+.kxed-tabs-start .kxed-tab-list {
+  box-shadow: inset -2px 0 0 var(--kxed-divider);
+}
+
+.kxed-tabs-start .kxed-tab {
+  border-inline-end: 2px solid transparent;
+  border-radius: 0;
+  border-start-start-radius: var(--kxed-radius);
+  border-end-start-radius: var(--kxed-radius);
+}
+
+.kxed-tabs-end .kxed-tab-list {
+  box-shadow: inset 2px 0 0 var(--kxed-divider);
+}
+
+.kxed-tabs-end .kxed-tab {
+  border-inline-start: 2px solid transparent;
+  border-radius: 0;
+  border-start-end-radius: var(--kxed-radius);
+  border-end-end-radius: var(--kxed-radius);
+}
+
+[dir="rtl"] .kxed-tabs-start .kxed-tab-list {
+  box-shadow: inset 2px 0 0 var(--kxed-divider);
+}
+
+[dir="rtl"] .kxed-tabs-end .kxed-tab-list {
+  box-shadow: inset -2px 0 0 var(--kxed-divider);
+}
+
+:is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-list[data-kxed-ink] > .kxed-tab-ink {
+  top: 0;
+  bottom: auto;
+  left: auto;
+  width: 2px;
+  height: 1px;
+  transform-origin: center top;
+  transform: translateY(var(--kxed-ink-top, 0)) scaleY(var(--kxed-ink-height, 0));
+}
+
+.kxed-tabs-start .kxed-tab-list[data-kxed-ink] > .kxed-tab-ink {
+  inset-inline-end: 0;
+}
+
+.kxed-tabs-end .kxed-tab-list[data-kxed-ink] > .kxed-tab-ink {
+  inset-inline-start: 0;
+}
+
+/* 同一时刻只有一个面板可见，全部面板叠在第一行的面板列里。 */
+.kxed-tabs-start > *,
+.kxed-tabs-end > * {
+  grid-row: 1;
+}
+
+.kxed-tabs-start > .kxed-tab-panel {
+  grid-column: 2;
+}
+
+.kxed-tabs-end > :first-child {
+  grid-column: 2;
+}
+
+.kxed-tabs-end > .kxed-tab-panel {
+  grid-column: 1;
+}

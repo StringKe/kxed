@@ -1,0 +1,183 @@
+import type { KxedBrowser } from '../extensions/hooks'
+import type { AlpineMagics, Component } from './alpine'
+
+export interface HoverOptions {
+  openDelay?: number
+  closeDelay?: number
+}
+
+interface HoverState {
+  open: boolean
+  init(): void
+  destroy(): void
+  enter(): void
+  leave(): void
+  focusIn(): void
+  focusOut(event: FocusEvent): void
+  escape(event: Event): void
+}
+
+// Tooltip 与 HoverCard：指针进入按 openDelay 延时显示、离开按 closeDelay 延时收起，聚焦立即显示。
+// 没传的延时读 --kxed-delay-hover-open/close，主题改 token 即可统一调整；token 在第一次指针进出时才读并留在实例上，一页几十个 Tooltip 的 init 不各做一次样式计算，两个延时都显式传入的实例完全不读。
+export function hover(options: HoverOptions = {}): Component<HoverState> {
+  let self: HoverState & AlpineMagics
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let tokens: { open: number; close: number } | undefined
+  const delays = () => {
+    if (tokens) return tokens
+    const style = options.openDelay === undefined || options.closeDelay === undefined ? getComputedStyle(self.$el) : null
+    tokens = {
+      open: options.openDelay ?? cssMilliseconds(style!, '--kxed-delay-hover-open'),
+      close: options.closeDelay ?? cssMilliseconds(style!, '--kxed-delay-hover-close'),
+    }
+    return tokens
+  }
+  const schedule = (open: boolean, delay: number) => {
+    clearTimeout(timer)
+    if (delay <= 0) self.open = open
+    else timer = setTimeout(() => (self.open = open), delay)
+  }
+  return {
+    open: false,
+    init() {
+      self = this
+    },
+    destroy() {
+      clearTimeout(timer)
+    },
+    enter() {
+      schedule(true, delays().open)
+    },
+    leave() {
+      schedule(false, delays().close)
+    },
+    focusIn() {
+      schedule(true, 0)
+    },
+    focusOut(event) {
+      if (!(event.currentTarget as Element).contains(event.relatedTarget as Node | null)) schedule(false, 0)
+    },
+    escape(event) {
+      if (!self.open) return
+      // 被样式藏起的说明（展开侧栏里的导航名称）不拦 Escape，外层侧栏与对话框照常收起。
+      if (shown(self.$el)) event.stopPropagation()
+      schedule(false, 0)
+    },
+  }
+}
+
+// Tooltip 与 HoverCard 的根先放目标、后放面板，面板有布局盒才算用户看得见。
+function shown(root: Element): boolean {
+  return Array.from(root.children)
+    .slice(1)
+    .some((panel) => panel.getClientRects().length > 0)
+}
+
+// CSS 时间值 0.1s 或 100ms 换成毫秒；变量缺失或写错时按 0 处理，即不延时。
+export function cssMilliseconds(style: CSSStyleDeclaration, name: string) {
+  const value = style.getPropertyValue(name).trim()
+  const amount = Number.parseFloat(value)
+  if (!Number.isFinite(amount)) return 0
+  return value.endsWith('ms') ? amount : amount * 1000
+}
+
+export interface NotificationOptions {
+  ms: number
+}
+
+interface NotificationState {
+  left: number
+  init(): void
+  destroy(): void
+  start(): void
+  stop(): void
+}
+
+const TICK_MS = 250
+
+// 自动消失的通知：悬停与聚焦停表，离开后按剩余时长续上；到点点击通知里的关闭按钮，关闭走同一条 delegated click。
+export function notification(options: NotificationOptions): Component<NotificationState> {
+  let self: NotificationState & AlpineMagics
+  let root: HTMLElement
+  let timer: ReturnType<typeof setInterval> | undefined
+  const tick = () => {
+    if (!root.isConnected) return self.stop()
+    self.left -= TICK_MS
+    if (self.left > 0) return
+    self.stop()
+    root.querySelector<HTMLElement>('[data-kxed-notification-dismiss]')?.click()
+  }
+  return {
+    left: options.ms,
+    init() {
+      self = this
+      root = this.$el
+      self.start()
+    },
+    destroy() {
+      self.stop()
+    },
+    start() {
+      self.stop()
+      if (self.left > 0) timer = setInterval(tick, TICK_MS)
+    },
+    stop() {
+      clearInterval(timer)
+      timer = undefined
+    },
+  }
+}
+
+interface CountdownState {
+  text: string
+  init(): void
+  destroy(): void
+}
+
+// 截止时刻与格式读 data-kxed-deadline 与 data-kxed-format，morph 换掉截止时刻后下一秒即按新值计算；
+// 归零时发一次 data-kxed-finish 声明的动作。
+export function countdown(kxed: KxedBrowser): Component<CountdownState> {
+  let self: CountdownState & AlpineMagics
+  let root: HTMLElement
+  let timer: ReturnType<typeof setInterval> | undefined
+  const tick = () => {
+    const deadline = Number(root.dataset.kxedDeadline)
+    if (!Number.isFinite(deadline)) return
+    const left = Math.max(0, deadline - Date.now())
+    self.text = formatRemaining(left, root.dataset.kxedFormat || 'HH:mm:ss')
+    if (left > 0 || timer === undefined) return
+    clearInterval(timer)
+    timer = undefined
+    const action = root.dataset.kxedFinish
+    if (action) void kxed.send(action).catch(() => {})
+  }
+  return {
+    text: '',
+    init() {
+      self = this
+      root = this.$el
+      self.text = root.textContent || ''
+      tick()
+      timer = setInterval(tick, 1000)
+    },
+    destroy() {
+      clearInterval(timer)
+    },
+  }
+}
+
+// 与 sdui 的 format_remaining 同一套规则：出现 D 时 HH 只取一天之内的小时，否则 HH 累计全部小时。
+export function formatRemaining(left: number, pattern: string) {
+  const total = Math.floor(left / 1000)
+  const pad = (value: number) => (value < 10 ? '0' : '') + value
+  const hours = pattern.indexOf('D') >= 0 ? Math.floor((total % 86400) / 3600) : Math.floor(total / 3600)
+  return pattern
+    .split('HH')
+    .join(pad(hours))
+    .split('mm')
+    .join(pad(Math.floor((total % 3600) / 60)))
+    .split('ss')
+    .join(pad(total % 60))
+    .split('D')
+    .join(String(Math.floor(total / 86400)))
+}

@@ -1,0 +1,23 @@
+[package]
+name = "kxed-example-result-dispatch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "kxed cross-process function dispatch example with typed results and classified retries"
+readme = "README.md"
+publish = false
+
+[dependencies]
+kxed.workspace = true
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,22 @@
+[package]
+name = "kxed-example-task-queues"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "kxed task queue example covering priorities, cron, transactional submission, and dead letters"
+readme = "README.md"
+publish = false
+
+[dependencies]
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-migration"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

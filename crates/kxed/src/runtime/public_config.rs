@@ -1,0 +1,107 @@
+use super::config::{
+    process_capabilities, DispatchConfig, ResidentsConfig, ServerBindings, ServerConfig,
+    StaticFilesConfig, TaskStorageBackend, TasksConfig,
+};
+use crate::Result;
+#[cfg(any(test, feature = "testing"))]
+use kxed_core::ConfigLoader;
+use kxed_core::ConfigRepository;
+use kxed_fabric::FabricSettings as InternalFabricConfig;
+use kxed_resident::ResidentSettings;
+use kxed_task::TaskSettings;
+
+/// 框架 section 一次读全后的进程配置；应用只经 [`crate::App::config`] 传入 `ConfigLoader`。
+#[derive(Clone)]
+pub(crate) struct RuntimeConfig {
+    pub(crate) inner: InternalFabricConfig,
+    repository: ConfigRepository,
+    server: ServerBindings,
+    task: TaskSettings,
+    task_storage: TaskStorageBackend,
+    resident: ResidentSettings,
+}
+
+pub(crate) struct RuntimeConfigParts {
+    pub(crate) fabric: InternalFabricConfig,
+    pub(crate) repository: ConfigRepository,
+    pub(crate) server: ServerBindings,
+    pub(crate) task: TaskSettings,
+    pub(crate) task_storage: TaskStorageBackend,
+    pub(crate) resident: ResidentSettings,
+}
+
+impl RuntimeConfig {
+    pub(crate) fn from_repository(repository: ConfigRepository) -> Result<Self> {
+        let server = repository.config::<ServerConfig>()?;
+        let tasks = repository.config::<TasksConfig>()?;
+        let residents = repository.config::<ResidentsConfig>()?;
+        let dispatch = repository.config::<DispatchConfig>()?;
+        // 审计 id 类型决定认证与各表写入的列值，配置错误要在任何 plugin 启动前失败。
+        repository.config::<kxed_core::audit::AuditConfig>()?;
+        let mut inner = InternalFabricConfig::from_repository(&repository)?;
+        inner.capabilities = process_capabilities(&server, &tasks);
+        let mut server = ServerBindings::try_from(server.as_ref())?;
+        server.limits.dispatch_timeout = dispatch.timeout();
+        if !inner.seeds.is_empty() {
+            server.limits.dispatch_expected_nodes = repository
+                .get::<Option<u16>>("fabric.placement.expected_nodes")
+                .ok()
+                .flatten()
+                .map_or(0, usize::from);
+        }
+        server.serve.static_mounts = repository.config::<StaticFilesConfig>()?.mounts()?;
+        repository.config::<crate::telemetry::TelemetryConfig>()?;
+        let task_storage = tasks.storage(&repository)?;
+        Ok(Self {
+            inner,
+            repository,
+            server,
+            task: tasks.settings()?,
+            task_storage,
+            resident: residents.settings()?,
+        })
+    }
+
+    /// 测试场景的配置：loopback listener、临时内部 runtime port；Task 存储什么都没写时有 `task-sqlite` 就是内存 SQLite 而不是缺省文件。
+    #[cfg(test)]
+    pub(crate) fn ephemeral() -> Result<ConfigLoader> {
+        Self::ephemeral_on(ConfigLoader::testing())
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn ephemeral_on(loader: ConfigLoader) -> Result<ConfigLoader> {
+        let loader = loader
+            .with_override("fabric.cluster.bind", "127.0.0.1:0")?
+            .with_override("fabric.gossip.bind", "127.0.0.1:0")?
+            .with_override("server.http.bind", "127.0.0.1:0")?
+            .with_override("server.tcp.bind", "127.0.0.1:0")?
+            .with_override("server.udp.bind", "127.0.0.1:0")?;
+        #[cfg(feature = "task-sqlite")]
+        let loader = loader.with_section_default("tasks.storage.url", "sqlite::memory:")?;
+        Ok(loader)
+    }
+
+    pub(crate) fn repository(&self) -> &ConfigRepository {
+        &self.repository
+    }
+
+    pub(crate) fn listener_binds(&self) -> (&super::ListenerBinds, &super::ListenerBinds) {
+        (&self.server.tcp, &self.server.udp)
+    }
+
+    pub(crate) fn into_parts(self) -> RuntimeConfigParts {
+        RuntimeConfigParts {
+            fabric: self.inner,
+            repository: self.repository,
+            server: self.server,
+            task: self.task,
+            task_storage: self.task_storage,
+            resident: self.resident,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn into_inner(self) -> InternalFabricConfig {
+        self.inner
+    }
+}

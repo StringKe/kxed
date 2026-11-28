@@ -1,0 +1,17 @@
+.kxed-simple-page {
+  align-content: start;
+  background: radial-gradient(ellipse at 50% 0, var(--kxed-primary-light), transparent 70%), var(--kxed-body);
+}
+
+.kxed-simple-page-panel {
+  margin-block: var(--kxed-space-6);
+}
+
+/* 同一行的布局卡片说明行数不同：正文吃掉多出的高度，「进入」按钮贴底，同一行的按钮对齐。 */
+.kxed-grid > .kxed-card {
+  grid-template-rows: auto 1fr;
+}
+
+.kxed-grid > .kxed-card > .kxed-card-body {
+  align-content: space-between;
+}

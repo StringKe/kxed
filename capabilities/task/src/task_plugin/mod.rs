@@ -1,0 +1,157 @@
+use crate::{
+    CronPlacement, LocalCronPlacement, LocalTaskControlAdapter, TaskControlAdapter,
+    TaskRouteAdapter, TaskService, TaskSettings,
+};
+use std::sync::Arc;
+
+mod budget;
+mod encryption;
+mod lifecycle;
+mod maintenance;
+mod middleware;
+mod scope;
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod tests;
+
+/// 后台任务与 Cron 定时调度的生命周期插件，负责存储连接、声明校验、调度器监管与停机排空。
+pub struct TaskPlugin {
+    settings: TaskSettings,
+    adapter: Arc<dyn TaskRouteAdapter>,
+    cron_placement: Arc<dyn CronPlacement>,
+    control: Arc<dyn TaskControlAdapter>,
+    service: Option<TaskService>,
+    supervisor_draining: tokio_util::sync::CancellationToken,
+    store: Option<Arc<dyn crate::storage::TaskStore>>,
+    maintenance: maintenance::Fallback,
+    middleware: Vec<Arc<dyn crate::TaskMiddleware>>,
+    #[cfg(feature = "storage-sql")]
+    sql: Option<crate::storage::SqlTaskStoreConfig>,
+    #[cfg(feature = "storage-sql")]
+    owned_store: Option<crate::storage::SqlTaskStore>,
+    #[cfg(feature = "storage-redis")]
+    redis: Option<crate::storage::RedisTaskStoreConfig>,
+    #[cfg(feature = "storage-redis")]
+    owned_redis: Option<crate::storage::RedisTaskStore>,
+}
+
+impl TaskPlugin {
+    /// 使用给定的 [`TaskSettings`] 创建默认运行于进程内的 `TaskPlugin`。
+    pub fn new(settings: TaskSettings) -> Self {
+        Self {
+            settings,
+            adapter: crate::InstalledTaskAdapter::local().inner(),
+            cron_placement: Arc::new(LocalCronPlacement),
+            control: Arc::new(LocalTaskControlAdapter),
+            service: None,
+            supervisor_draining: tokio_util::sync::CancellationToken::new(),
+            store: None,
+            maintenance: maintenance::Fallback::None,
+            middleware: Vec::new(),
+            #[cfg(feature = "storage-sql")]
+            sql: None,
+            #[cfg(feature = "storage-sql")]
+            owned_store: None,
+            #[cfg(feature = "storage-redis")]
+            redis: None,
+            #[cfg(feature = "storage-redis")]
+            owned_redis: None,
+        }
+    }
+
+    /// 注入跨进程任务执行路由适配器。
+    pub fn with_adapter(mut self, adapter: Arc<dyn TaskRouteAdapter>) -> Self {
+        self.adapter = adapter;
+        self
+    }
+
+    /// 注入自定义持久化 [`TaskStore`](crate::storage::TaskStore) 实例。
+    pub fn with_storage(mut self, store: Arc<dyn crate::storage::TaskStore>) -> Self {
+        #[cfg(feature = "storage-sql")]
+        {
+            self.sql = None;
+        }
+        #[cfg(feature = "storage-redis")]
+        {
+            self.redis = None;
+        }
+        self.store = Some(store);
+        self
+    }
+
+    /// 配置由插件托管连接生命周期的 SQL 任务存储。
+    #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+    pub fn with_sql_storage(mut self, config: crate::storage::SqlTaskStoreConfig) -> Self {
+        #[cfg(feature = "storage-redis")]
+        {
+            self.redis = None;
+        }
+        self.sql = Some(config);
+        self.store = None;
+        self
+    }
+
+    /// 配置由插件托管连接生命周期的 Redis 任务存储。
+    #[cfg(feature = "storage-redis")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-redis")))]
+    pub fn with_redis_storage(mut self, config: crate::storage::RedisTaskStoreConfig) -> Self {
+        #[cfg(feature = "storage-sql")]
+        {
+            self.sql = None;
+        }
+        self.redis = Some(config);
+        self.store = None;
+        self
+    }
+
+    /// 注入显式内存模式下的 Cron 计划归属判定器；持久化模式下由存储事务协调归属。
+    pub fn with_cron_placement(mut self, cron_placement: Arc<dyn CronPlacement>) -> Self {
+        self.cron_placement = cron_placement;
+        self
+    }
+
+    /// 注入跨进程任务控制与存储变更通知适配器。
+    pub fn with_control_adapter(mut self, control: Arc<dyn TaskControlAdapter>) -> Self {
+        self.control = control;
+        self
+    }
+
+    /// 自建 SQL 存储已在 `connect` 阶段按 `startup_timeout` 完成全表探活，`start` 跳过重复扫描。
+    fn checked_on_connect(&self) -> bool {
+        #[cfg(feature = "storage-sql")]
+        {
+            self.owned_store.is_some()
+        }
+        #[cfg(not(feature = "storage-sql"))]
+        {
+            false
+        }
+    }
+
+    /// 校验运行配置与全局任务声明表，供 `build` 与配置预检共用。
+    fn check_settings(&self) -> kxed_core::plugin::PluginResult {
+        if self.durable() {
+            self.settings.validate_durable()
+        } else {
+            self.settings.validate()
+        }
+        .map_err(|error| error.to_string())?;
+        #[cfg(feature = "storage-sql")]
+        if let Some(config) = &self.sql {
+            config.validate().map_err(|error| error.to_string())?;
+        }
+        #[cfg(feature = "storage-redis")]
+        if let Some(config) = &self.redis {
+            config.validate().map_err(|error| error.to_string())?;
+        }
+        let tasks = crate::validate_registry().map_err(|error| error.to_string())?;
+        if !self.durable() {
+            tasks
+                .refuse_without_storage()
+                .map_err(|error| error.to_string())?;
+        }
+        tasks
+            .check_queues(&self.settings)
+            .map_err(|error| error.to_string().into())
+    }
+}

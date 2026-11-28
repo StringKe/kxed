@@ -1,0 +1,16 @@
+{
+    "name": "kxed/rpc-clients-sample",
+    "description": "Calls kxed-example-rpc-clients through the generated PHP client",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.2",
+        "guzzlehttp/guzzle": "^8.5",
+        "psr/http-client": "^1.0",
+        "psr/http-factory": "^1.1"
+    },
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true
+    }
+}

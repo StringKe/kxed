@@ -1,0 +1,57 @@
+[package]
+name = "kxed-plugin-search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["search", "elasticsearch", "opensearch", "meilisearch", "clickhouse"]
+categories = ["database", "asynchronous"]
+description = "Full-text search and analytics indexing synchronization over SeaORM entities for kxed"
+documentation = "https://docs.rs/kxed-plugin-search"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+default = []
+http = ["dep:reqwest", "dep:base64", "dep:percent-encoding"]
+elasticsearch = ["http"]
+opensearch = ["http"]
+clickhouse = ["http", "dep:form_urlencoded"]
+meilisearch = ["http"]
+typesense = ["http"]
+lake = ["http"]
+fuzz =["meilisearch", "typesense", "lake"]
+
+[dependencies]
+base64 = { workspace = true, default-features = true, optional = true }
+form_urlencoded = { workspace = true, default-features = true, optional = true }
+percent-encoding = { workspace = true, default-features = true, optional = true }
+reqwest = { workspace = true, features = ["rustls", "http2", "query"], optional = true }
+jiff = { workspace = true, default-features = true, features = ["std"] }
+time = { workspace = true, default-features = true, features = ["formatting", "macros", "parsing"] }
+futures-util = { workspace = true, default-features = true }
+kxed-duration = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-plugin-seaorm = { workspace = true, features = ["stream"] }
+metrics = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-seaorm = { workspace = true, features = ["sqlite", "postgres", "mysql"] }
+axum = { workspace = true, default-features = true }
+metrics-exporter-prometheus.workspace = true
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "net", "rt-multi-thread", "time"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

@@ -1,0 +1,23 @@
+[package]
+name = "kxed-example-resident-sql"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "kxed SQL-backed resident example with activation fencing and storage failure handling"
+readme = "README.md"
+publish = false
+
+[dependencies]
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

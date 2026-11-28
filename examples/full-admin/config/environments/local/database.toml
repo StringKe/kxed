@@ -1,0 +1,2 @@
+# 服务进程与运维命令同时打开这个文件，WAL 避免读事务让写入持续 BUSY；只接受 sqlite: 地址。
+sqlite_journal_mode = "wal"

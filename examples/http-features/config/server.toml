@@ -1,0 +1,3 @@
+[http.h2]
+enabled = true
+h2c = true

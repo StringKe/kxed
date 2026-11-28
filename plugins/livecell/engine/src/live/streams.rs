@@ -1,0 +1,85 @@
+//! 组件声明的流：`LiveComponent::streams` 给出本页应有的订阅与流式 query，`EventCtx::start_stream` 启动只属于本次事件的流式 mutation。
+//! 元素按流进本页收件箱，由 `on_stream` 在页锁内消费，合同见 `plugins/livecell/engine/docs/LIVECELL.md`。
+
+use super::{EventCtx, LiveResult};
+use futures_util::Stream;
+use serde_json::Value;
+use std::pin::Pin;
+
+/// 流的元素序列；`Err` 之后不再读取。
+pub type LiveStream = Pin<Box<dyn Stream<Item = LiveResult<Value>> + Send>>;
+
+/// 一条流的声明：key 在本页内唯一，元素与 `Reset` 都带着它。
+pub struct StreamSpec {
+    pub(crate) key: String,
+    pub(crate) source: StreamSource,
+}
+
+pub(crate) enum StreamSource {
+    Procedure {
+        name: &'static str,
+        input: Value,
+    },
+    /// `Mutex` 只为让 `EventCtx` 保持 `Sync`，流从不被共享读取。
+    Custom(std::sync::Mutex<LiveStream>),
+}
+
+impl StreamSpec {
+    /// 以本页 viewer 调用流式 procedure；宿主经 `ProcedureRunner::stream` 走完整流水线。
+    pub fn procedure(key: impl Into<String>, name: impl Into<&'static str>, input: Value) -> Self {
+        Self {
+            key: key.into(),
+            source: StreamSource::Procedure {
+                name: name.into(),
+                input,
+            },
+        }
+    }
+
+    /// 不经 procedure 的流，例如组件自己的计时器；授权由组件负责。
+    pub fn new(
+        key: impl Into<String>,
+        stream: impl Stream<Item = LiveResult<Value>> + Send + 'static,
+    ) -> Self {
+        Self {
+            key: key.into(),
+            source: StreamSource::Custom(std::sync::Mutex::new(Box::pin(stream))),
+        }
+    }
+
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+}
+
+/// `on_stream` 收到的一项：某条流的元素，`key` 是声明时的 key。
+#[derive(Clone, Debug, PartialEq)]
+pub struct StreamItem {
+    key: String,
+    value: Value,
+}
+
+impl StreamItem {
+    pub(crate) fn new(key: String, value: Value) -> Self {
+        Self { key, value }
+    }
+
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    pub fn value(&self) -> &Value {
+        &self.value
+    }
+
+    pub fn into_parts(self) -> (String, Value) {
+        (self.key, self.value)
+    }
+}
+
+impl EventCtx<'_> {
+    /// 只属于本次事件的流，典型是流式 mutation：不进对账表，事件返回后启动，页面重挂后不重启。
+    pub fn start_stream(&mut self, spec: StreamSpec) {
+        self.streams.push(spec);
+    }
+}

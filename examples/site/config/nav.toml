@@ -1,0 +1,268 @@
+# 文档站目录：[[section]] 是顶栏与左栏的大区，其下的 [[section.group]] 是左栏的分组，条目顺序即阅读顺序；页面地址是 /docs/<大区的 prefix，缺省取 key>/<slug>，slug 是小写短名，页面名字一律取文档自己的一级标题。
+# contract 的大区是合同与设计文档，搜索时它们的小节命中排在教程与概念的正文命中之后；每个大区都有站点生成的总览页（lede、阅读路径与带说明的目录），landing 只用来改总览页地址。
+# summary 与 outcome 只在总览页里用：这一篇讲什么、读完得到什么。不在这里的 Markdown 不发布，站内指向它们的链接改指 GitHub 原文件。
+
+[[section]]
+key = "tutorial"
+prefix = "guide"
+title = "教程"
+summary = "从零开始的可运行工程：5 分钟写出第一个业务接口，再接数据库、登录、实时推送、后台任务与多进程集群。"
+lede = "每篇教程都是一个能独立编译运行的完整工程，先给代码，再给终端验证命令。第一次接触请从第 1 篇往下做；已有项目的可在下方选一条场景路线直达目标。"
+
+[[section.path]]
+title = "5 分钟快速上手"
+text = "跑起最小服务 -> 用 #[query] 与 #[mutation] 写出 REST + RPC 接口 -> 掌握配置与 CLI 命令。"
+steps = ["docs/guide/01-start.md", "docs/guide/23-procedures.md", "docs/guide/08-config.md", "docs/guide/09-commands.md"]
+
+[[section.path]]
+title = "做完整的业务后端"
+text = "从类型化业务接口出发，接上关系数据库、表结构迁移与登录权限控制。"
+steps = ["docs/guide/01-start.md", "docs/guide/23-procedures.md", "docs/guide/16-database.md", "docs/guide/20-migrations.md", "docs/guide/13-auth.md"]
+
+[[section.path]]
+title = "做带界面的管理后台"
+text = "用纯服务端 Rust 搭出包含 CRUD 表格、表单、登录与多租户的 Fly 后台。"
+steps = ["docs/guide/01-start.md", "docs/guide/16-database.md", "docs/guide/13-auth.md", "plugins/livecell/fly/docs/FLY-GUIDE.md"]
+
+[[section.path]]
+title = "从单进程扩到多进程集群"
+text = "加上持久后台任务与单实例有状态房间，再把同一个 binary 扩成双节点集群。"
+steps = ["docs/guide/01-start.md", "docs/guide/04-tasks.md", "docs/guide/06-residents.md", "docs/guide/10-cluster.md"]
+
+[[section.group]]
+title = "1. 快速上手"
+pages = [
+  { path = "docs/guide/01-start.md", slug = "start", summary = "新建 Cargo.toml 与 src/main.rs，跑起最小 kxed 应用。", outcome = "一个监听 8080 端口、自带 /healthz 与 /readyz 的可执行文件。" },
+  { path = "docs/guide/23-procedures.md", slug = "procedures", summary = "用 #[query] 与 #[mutation] 写业务函数，同时获得标准 REST 路由与 /_rpc 接口。", outcome = "自带参数校验、记录绑定与对象级权限判定的类型化业务 API。" },
+  { path = "docs/guide/08-config.md", slug = "config", summary = "声明强类型配置结构、理解文件与环境变量优先级，并用 config check 预检。", outcome = "按环境切换端口和业务参数，在启动前拦截写错的配置。" },
+  { path = "docs/guide/09-commands.md", slug = "commands", summary = "使用 routes、rpc list 等内建 CLI，并用 #[derive(Command)] 添加自定义运维命令。", outcome = "同一个 binary 既能作为服务常驻，也能执行一次性运维子命令。" },
+]
+
+[[section.group]]
+title = "2. 数据与认证"
+pages = [
+  { path = "docs/guide/16-database.md", slug = "database", summary = "接入 SeaORM 连接池，实现分页列表、增删改查、租户隔离、审计列与乐观锁。", outcome = "连接关系数据库的完整 CRUD 服务。" },
+  { path = "docs/guide/20-migrations.md", slug = "migrations", summary = "编写可回滚的表结构迁移，配合 Seeder、Factory 与独立测试库。", outcome = "受锁保护的启动迁移、migrate 回滚命令与测试造数工具。" },
+  { path = "docs/guide/13-auth.md", slug = "auth", summary = "接入账户登录、凭据撤销、TOTP 两步验证、角色权限与 Policy 对象级授权。", outcome = "具备完整身份认证与细粒度权限防线的业务接口。" },
+  { path = "docs/guide/12-search.md", slug = "search", summary = "在业务表之上配置 SearchPlugin，实现数据同步与全文检索。", outcome = "支持关键词检索与回表查询的搜索接口。" },
+]
+
+[[section.group]]
+title = "3. 实时流与原生协议"
+pages = [
+  { path = "docs/guide/24-procedure-streams.md", slug = "procedure-streams", summary = "用 Streamed 做流式导入导出，用 #[subscription] 推送带首帧快照的实时看板。", outcome = "基于 SSE 与 /_rpc/ws 的流式接口和断线可恢复的实时订阅。" },
+  { path = "docs/guide/02-http.md", slug = "http", summary = "用原生 App::routes 编写 axum handler，读取配置、返回 AppErr 并用 TestApp 测试。", outcome = "直接控制 HTTP 请求与响应细节的路由及自动化测试。" },
+  { path = "docs/guide/21-routing.md", slug = "routing", summary = "命名路由与反向生成 URL、资源式路由与 API 弃用响应头。", outcome = "不硬编码路径字符串的路由表组织方式。" },
+  { path = "docs/guide/22-responses.md", slug = "responses", summary = "JSON 响应自动计算 ETag 返回 304，以及响应发出后的异步收尾动作。", outcome = "支持客户端缓存协商与响应后异步处理的接口。" },
+  { path = "docs/guide/14-http-extras.md", slug = "http-extras", summary = "原生 SSE、multipart 文件上传、静态资源、多语言文案、HTML 模板、缓存与对象存储。", outcome = "覆盖常见 Web 协议细节与附件读写的处理入口。" },
+  { path = "docs/guide/19-api.md", slug = "api", summary = "游标与页码分页、原生路由挂载 OpenAPI 文档、调用第三方 HTTP API 与账户注册。", outcome = "带 /openapi.json 文档与出站重试策略的 HTTP 服务。" },
+  { path = "docs/guide/18-signing-webhooks.md", slug = "signing", summary = "配置 app.key 实现加解密、限时签名 URL、加密 Cookie 与第三方 Webhook 验签去重。", outcome = "防篡改的下载链接与安全的 Stripe / GitHub 回调入口。" },
+  { path = "docs/guide/03-websocket.md", slug = "websocket", summary = "用原始 Ws 连接收发帧、加入房间 topic 广播消息，并用 TestWs 验证。", outcome = "支持多连接实时互发消息的自定义协议聊天室。" },
+  { path = "docs/guide/15-tls-grpc.md", slug = "tls-grpc", summary = "开启 HTTP/2、进程内证书热加载 TLS、反向代理真实客户端 IP 还原与原生 tonic gRPC。", outcome = "同一端口同时承载 HTTPS、HTTP/2 与自有 .proto gRPC 服务。" },
+]
+
+[[section.group]]
+title = "4. 后台任务与多进程"
+pages = [
+  { path = "docs/guide/04-tasks.md", slug = "tasks", summary = "用 #[task] 声明后台任务，支持异步排队、失败重试、任务链、死信重放与队列限速。", outcome = "进程重启不丢失、失败可自动退避重试的持久任务队列。" },
+  { path = "docs/guide/05-cron.md", slug = "cron", summary = "配置周期定时计划、错过触发的补跑策略、防重叠执行与自定义指标。", outcome = "多实例下只触发一份、停机恢复可补跑的定时调度。" },
+  { path = "docs/guide/07-events.md", slug = "events", summary = "用 ctx.emit 发布领域事件，按本机、每进程或 durable 持久任务三种语义订阅。", outcome = "模块间解耦的事件扇出与至少投递一次的可靠副作用。" },
+  { path = "docs/guide/17-notifications.md", slug = "notifications", summary = "站内信随业务事务原子落库，同时向在线连接实时推送，支持已读标记与死信重放。", outcome = "落库持久与在线即时兼备的用户通知中心。" },
+  { path = "docs/guide/06-residents.md", slug = "residents", summary = "按房间或账号等业务 ID 定位全集群唯一实例，所有调用在该实例上串行执行。", outcome = "无需分布式锁即可串行读写内存状态的业务实体。" },
+  { path = "docs/guide/11-dispatch.md", slug = "dispatch", summary = "把计算函数分发到有执行资格的工作进程运行，并同步等待类型化返回值。", outcome = "跨进程透明转发计算并区分瞬时故障与业务错误的调用。" },
+  { path = "docs/guide/10-cluster.md", slug = "cluster", summary = "业务代码一行不改，仅靠环境变量启动第二个进程，观察房间与任务自动分担。", outcome = "同一个 binary 组成的无主多进程集群。" },
+]
+
+[[section.group]]
+title = "5. 管理后台与测试"
+pages = [
+  { path = "plugins/livecell/fly/docs/FLY-GUIDE.md", slug = "fly", summary = "用服务端 Rust 声明 Resource、表格、表单与侧栏面板，接入登录与多租户。", outcome = "零前端构建步骤的完整 CRUD 管理后台。" },
+  { path = "docs/guide/25-snapshot-tests.md", slug = "snapshot-tests", summary = "用 json_redacted 脱敏动态时间戳与随机 ID，配合 insta 断言接口响应快照。", outcome = "稳定不抖动的接口 JSON 快照回归测试。" },
+]
+
+[[section]]
+key = "concepts"
+title = "概念"
+summary = "先看全局大图：单 binary 到多进程的运行模型，以及 Procedure、Task、Event、Resident、Presence 各自解决什么问题。"
+lede = "概念区不堆配置表，只讲清架构全貌与能力选型边界。建议先读「运行模型」与「Procedure」，用 10 分钟建立完整心智模型。"
+
+[[section.path]]
+title = "10 分钟看懂 kxed 全貌"
+text = "先看请求、任务与多进程怎么协同，再看日常业务接口怎么写，遇到陌生词随时查术语表。"
+steps = ["docs/MODEL.md", "docs/PROCEDURE.md", "docs/GLOSSARY.md"]
+
+[[section.group]]
+title = "全局心智模型"
+pages = [
+  { path = "docs/MODEL.md", slug = "model", summary = "一张表选对执行能力，三张图看懂 HTTP、WebSocket、Task 与 Resident 在单进程和多进程里怎么流转。" },
+  { path = "docs/GLOSSARY.md", slug = "glossary", summary = "按主题速查文档里的全部核心概念与类型，每个词一句话。" },
+]
+
+[[section.group]]
+title = "五大内置能力"
+pages = [
+  { path = "docs/PROCEDURE.md", slug = "procedure", summary = "#[query]、#[mutation]、#[subscription] 三类业务契约、原生 REST 路由投影、/_rpc 传输、8 步安全流水线与多端客户端生成。" },
+  { path = "capabilities/task/docs/TASK.md", slug = "task", summary = "持久后台任务、Cron 周期调度、Map / MapReduce 分片计算、重试状态机与死信队列。" },
+  { path = "capabilities/event/docs/EVENT.md", slug = "event", summary = "本机、全进程广播与 durable 持久任务三种事件订阅语义及事务同提交。" },
+  { path = "capabilities/resident/docs/RESIDENT.md", slug = "resident", summary = "按业务 ID 单实例串行执行的有状态实体、HRW 放置、quorum 接管门控与存储 fence。" },
+  { path = "capabilities/presence/docs/PRESENCE.md", slug = "presence", summary = "全集群在线连接定位、按用户 push 推送、按主题 broadcast 广播与房间成员查询。" },
+  { path = "capabilities/presence/README.md", slug = "presence-guide", summary = "在线查询、房间成员跟踪与进出通知的快速接入写法。" },
+]
+
+[[section]]
+key = "reference"
+title = "参考"
+contract = true
+summary = "写代码时随时翻查的速查手册：配置键表、协议 API、场景配方与全部官方插件说明。"
+lede = "这里按业务领域分类列出精确的 API 签名、配置键默认值、HTTP 状态码与全部官方插件手册。无需从头通读，按左侧分组直接查当前用到的模块。"
+
+[[section.group]]
+title = "配置、规格与场景配方"
+pages = [
+  { path = "docs/CONFIGURATION.md", slug = "configuration", summary = "全部框架与插件配置键、默认值、环境变量映射规则与 config check 预检项。" },
+  { path = "docs/COOKBOOK.md", slug = "cookbook", summary = "常见业务场景的组合方案：倒计时、整点开赛、Webhook 去重、实时榜单与双人复核。" },
+  { path = "docs/SPEC.md", slug = "spec", summary = "完整产品规格合同：能力边界总表、prelude 导出清单、入站模型、错误分类与生命周期。" },
+  { path = "docs/LIMITS.md", slug = "limits", summary = "所有队列、连接、帧大小与停机超时的硬上限数值及超限行为。" },
+  { path = "docs/NAMING.md", slug = "naming", summary = "配置键、错误码、Prometheus 指标、日志 target 与上下文扩展 trait 的命名规范。" },
+]
+
+[[section.group]]
+title = "原生协议与内置工具"
+pages = [
+  { path = "docs/HTTP.md", slug = "http", summary = "原生 App::routes 路由表、AppErr 错误构造、分组中间件、AppCtx 方法与 TestApp 客户端。" },
+  { path = "docs/WEBSOCKET.md", slug = "websocket", summary = "原始 Ws 帧读写、Socket::relay 透传通道、topic 广播、presence 成员表与连接心跳。" },
+  { path = "crates/core/src/handler/pagination/README.md", slug = "pagination", summary = "PageQuery 页码分页与 CursorQuery 游标分页响应格式及排序列约束。" },
+  { path = "crates/core/src/handler/multipart/README.md", slug = "multipart", summary = "Multipart 流式文件上传、MIME 魔数检测与字节数预算控制。" },
+  { path = "crates/core/src/crypto/README.md", slug = "crypto", summary = "app.key 密钥派生、AES-256-GCM 加解密、签名 URL、Cookie 保护与 Webhook 验签。" },
+  { path = "crates/kxed/src/protocol/http/maintenance/README.md", slug = "maintenance", summary = "全集群维护模式 down / up 切换、Retry-After 响应与绕过密钥签发。" },
+  { path = "crates/core/src/report/README.md", slug = "error-reporting", summary = "统一错误上报接口 ErrorReporter、脱敏载荷、错误码过滤与采样率。" },
+  { path = "docs/AUDIT.md", slug = "audit", summary = "#[audit] 自动维护的创建、修改与软删除审计列及操作者身份来源。" },
+]
+
+[[section.group]]
+title = "插件：数据存储与缓存"
+pages = [
+  { path = "plugins/README.md", slug = "plugins", summary = "全部官方插件总表、Facade Feature 对照、密码学后端与导入路径转换规则。" },
+  { path = "plugins/seaorm/README.md", slug = "seaorm", summary = "关系数据库集成：连接池、串行迁移、多租户作用域、分页、乐观锁与加密列。" },
+  { path = "plugins/search/README.md", slug = "search", summary = "全文检索与分析查询（SQL 内置及 Elasticsearch、Meilisearch、ClickHouse 等引擎）。" },
+  { path = "plugins/redis/README.md", slug = "redis", summary = "共享 Redis / Valkey 连接池与健康检查。" },
+  { path = "plugins/cache/README.md", slug = "cache", summary = "统一缓存句柄（内存 Moka / Redis）、读穿计算、标签失效与分布式互斥锁。" },
+  { path = "plugins/object-store/README.md", slug = "object-store", summary = "S3 兼容对象存储与本地磁盘存储：流式上传下载、Range 请求与预签名 URL。" },
+  { path = "plugins/settings/README.md", slug = "settings", summary = "存储在数据库中、无需重启即可热更新的运行期业务设置。" },
+  { path = "plugins/features/README.md", slug = "features", summary = "功能开关与按用户、租户或比例灰度放量。" },
+]
+
+[[section.group]]
+title = "插件：认证、权限与安全"
+pages = [
+  { path = "plugins/auth/README.md", slug = "auth-plugin", summary = "认证插件快速接入：SeaORM 内建账户表、AccountApiPlugin、密码确认与 TOTP 管理。" },
+  { path = "plugins/auth/docs/AUTH.md", slug = "auth", summary = "认证底层合同：可撤销 Token、Session 绑定、JWT、多用户体系与活动续期。" },
+  { path = "plugins/authz/README.md", slug = "authz", summary = "集中式路径与方法 RBAC 授权策略插件。" },
+  { path = "plugins/security/README.md", slug = "security", summary = "安全防护：安全响应头、CORS、无状态 CSRF、可信代理 IP 与 GCRA 分档限流。" },
+  { path = "plugins/session/README.md", slug = "session", summary = "Cookie 会话存储（内存、Redis、SQL）、CSRF 令牌与表单闪存回显。" },
+  { path = "SECURITY.md", slug = "security-model", summary = "安全边界总纲：公网暴露启动检查、可信代理客户端 IP 还原、无状态 CSRF 与密钥轮换。" },
+]
+
+[[section.group]]
+title = "插件：多端客户端与协议桥"
+pages = [
+  { path = "plugins/openapi/README.md", slug = "openapi", summary = "从 Procedure 与原生路由自动生成 OpenAPI 3.1、AsyncAPI 3 与 Scalar 文档页。" },
+  { path = "plugins/rpc-ts/README.md", slug = "rpc-ts", summary = "生成零依赖 TypeScript 客户端，支持 Fetch、/_rpc/ws 多路复用与 Tauri IPC。" },
+  { path = "plugins/rpc-java/README.md", slug = "rpc-java", summary = "生成基于 Java 21 HttpClient 与 Record 的单文件强类型 RPC 客户端。" },
+  { path = "plugins/rpc-php/README.md", slug = "rpc-php", summary = "生成基于 PHP 8.2 Readonly Class 与 cURL 的单文件强类型 RPC 客户端。" },
+  { path = "plugins/rpc-grpc/README.md", slug = "rpc-grpc", summary = "把已登记的对外 Procedure 自动桥接为 tonic gRPC 服务并导出 .proto。" },
+  { path = "plugins/rpc-mcp/README.md", slug = "rpc-mcp", summary = "把已登记的对外 Procedure 自动暴露为 Model Context Protocol (MCP) 工具端点。" },
+  { path = "desktop/README.md", slug = "tauri-desktop", summary = "Tauri 桌面端宿主：本机与远程混合放置 Procedure、系统钥匙串与离线快照鉴权。" },
+]
+
+[[section.group]]
+title = "服务端界面（Livecell / Fly）"
+pages = [
+  { path = "plugins/livecell/fly/docs/FLY.md", slug = "fly", summary = "Fly 后台应用层：Panel、Resource、CRUD、关联页面、导入导出、队列看板与账户管理。" },
+  { path = "plugins/livecell/fly/docs/FLY-DESIGN.md", slug = "fly-design", summary = "管理后台页面布局、信息密度、表单编排与交互设计规范。" },
+  { path = "plugins/livecell/sdui/docs/SDUI.md", slug = "sdui", summary = "通用服务端 UI 组件库：表格、表单字段、弹窗抽屉、数据展示与多语言。" },
+  { path = "plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md", slug = "components", summary = "扩展自定义字段、表格列、详情卡片与浏览器端 Alpine 组件。" },
+  { path = "plugins/livecell/engine/docs/LIVECELL.md", slug = "livecell", summary = "Livecell 运行时底层合同：组件挂载、DOM morph、事件传输、断线重挂与多进程转发。" },
+]
+
+[[section.group]]
+title = "插件：业务扩展、调试与测试"
+pages = [
+  { path = "crates/core/docs/PLUGIN.md", slug = "plugin", summary = "5 分钟编写自定义 Plugin：注册配置、注入业务 State、后台常驻协程与就绪检查。" },
+  { path = "plugins/notify/README.md", slug = "notify", summary = "站内信持久化与在线实时推送通知。" },
+  { path = "plugins/reliable-push/README.md", slug = "reliable-push", summary = "带序号缓冲与断线补发的可靠实时消息推送。" },
+  { path = "plugins/device-lease/README.md", slug = "device-lease", summary = "单账号多设备互斥操作权租约管理。" },
+  { path = "plugins/http-client/README.md", slug = "http-client", summary = "带超时、重试分类、链路追踪与测试替身 HttpFake 的出站 HTTP 客户端。" },
+  { path = "plugins/i18n/README.md", slug = "i18n", summary = "基于 Fluent 的多语言文案协商、数字货币日期格式化与校验消息本地化。" },
+  { path = "plugins/templates/README.md", slug = "templates", summary = "基于 MiniJinja 的服务端 HTML 模板渲染与表单错误回显。" },
+  { path = "plugins/ip/README.md", slug = "ip", summary = "离线 MaxMind 库查询客户端 IP 的国家、地区与 ASN。" },
+  { path = "plugins/draw/README.md", slug = "draw", summary = "可验证公平随机抽取与 commit-reveal 见证。" },
+  { path = "plugins/inspect/README.md", slug = "inspect", summary = "开发期请求、SQL 与事件调试记录面板。" },
+  { path = "crates/kxed/src/testing/README.md", slug = "testing", summary = "TestApp 集成测试客户端：免开公网端口测 HTTP、Procedure、WebSocket、Task 与虚拟时钟。" },
+]
+
+[[section]]
+key = "architecture"
+title = "架构"
+contract = true
+summary = "深入框架内部：crate 依赖方向、设计取舍、Fabric 集群通信协议与 Task 存储引擎。"
+lede = "要参与框架开发、评审底层机制或排查跨节点极端边界时阅读本区；日常写业务应用不需要先读这里。"
+
+[[section.group]]
+title = "整体设计"
+pages = [
+  { path = "docs/LAYOUT.md", slug = "layout", summary = "仓库目录结构、core -> capabilities -> plugins -> kxed 单向依赖图与测试归属。" },
+  { path = "docs/DESIGN.md", slug = "design", summary = "各子系统的实现机制与为什么这样取舍。" },
+]
+
+[[section.group]]
+title = "Fabric 与存储协议"
+pages = [
+  { path = "crates/fabric/docs/FABRIC.md", slug = "fabric", summary = "进程内零拷贝路径、gossip 成员视图、TCP session 网格与有界帧队列。" },
+  { path = "crates/fabric/docs/FABRIC-TRANSPORT.md", slug = "fabric-transport", summary = "跨机加密握手、PSK 轮换与滚动发布期间的跨版本协议兼容。" },
+  { path = "capabilities/task/docs/STORAGE.md", slug = "task-storage", summary = "SQL 存储表结构、租约抢占、持久 Cron 协调、图执行与故障恢复协议。" },
+  { path = "capabilities/task/docs/REDIS.md", slug = "task-redis", summary = "Redis / Valkey Task 存储的键布局、Lua 原子脚本与持久化要求。" },
+  { path = "plugins/search/docs/SYNC.md", slug = "search-sync", summary = "业务表经事务 outbox 同步到外部检索引擎、全量重建与防乱序机制。" },
+]
+
+[[section]]
+key = "operations"
+title = "运维"
+summary = "把应用推上生产：Docker 镜像打包、Compose / EC2 / K8s 部署拓扑、单机扩集群核对表与监控告警。"
+lede = "同一个应用 binary 在所有部署环境下保持不变。按「部署指南 -> 对应平台手册 -> 扩容指南」的顺序即可完成上线与横向扩容。"
+
+[[section.path]]
+title = "首次上线与横向扩容"
+text = "打包镜像并配好探针 -> 选择目标环境启动 -> 从单进程平滑扩到多进程集群 -> 接入 Prometheus 告警。"
+steps = ["deploy/README.md", "deploy/compose/README.md", "docs/SCALING.md", "deploy/observability/README.md"]
+
+[[section.group]]
+title = "打包与环境部署"
+pages = [
+  { path = "deploy/README.md", slug = "deploy", summary = "通用上线清单：自有应用 Dockerfile 模板、运维探针端口隔离、滚动升级与运维子命令。" },
+  { path = "deploy/compose/README.md", slug = "compose", summary = "单机与双节点 Docker Compose 五种现成拓扑（含 Nginx / Caddy 反向代理）。" },
+  { path = "deploy/k8s/README.md", slug = "k8s", summary = "Kubernetes 清单、Gateway API / Traefik 路由与不中断回滚步骤。" },
+  { path = "deploy/ec2/README.md", slug = "ec2", summary = "Linux / EC2 systemd 常驻服务与私有 VPC 组网配置。" },
+  { path = "deploy/observability/README.md", slug = "observability", summary = "Prometheus 指标抓取、OpenTelemetry 导出、内置 Grafana 面板与告警规则。" },
+  { path = "deploy/cloudflare/README.md", slug = "cloudflare", summary = "kxed.dev 官网演示站自身的 Cloudflare Containers 部署说明。" },
+]
+
+[[section.group]]
+title = "扩容、性能与可靠性"
+pages = [
+  { path = "docs/SCALING.md", slug = "scaling", summary = "从 N=1 扩到 N>1 的必改配置清单：替换进程内后端、连接池估算与按进程放大的订阅。" },
+  { path = "docs/RELIABILITY.md", slug = "reliability", summary = "节点崩溃、进程假死、网络分区与数据库闪断时的框架恢复行为与判据。" },
+  { path = "docs/PERFORMANCE.md", slug = "performance", summary = "各协议与任务场景最近一次实测的吞吐、延迟分位数与内存开销。" },
+]
+
+[[section]]
+key = "faq"
+title = "常见问题"
+summary = "遇到报错先查这里：按终端错误原文或运行现象快速定位原因与修复命令。"
+lede = "按「现象 -> 先看什么 -> 怎么处理」组织成速查表，覆盖端口占用、配置未生效、编译报错、/readyz 503 与集群预检拦截。"
+
+[[section.group]]
+title = "排错速查"
+pages = [
+  { path = "docs/guide/troubleshooting.md", slug = "troubleshooting", summary = "启动失败、配置拼写、宏编译报错、就绪探针 503 与日志错误上报排查手册。" },
+]

@@ -1,0 +1,251 @@
+//! 表头：列标题、排序链接、单列搜索、整页选择与全部展开。排序状态写在 `<th>` 的 `aria-sort` 上，屏幕阅读器与 CSS 三角读同一个来源。
+
+use super::fixed::Sticky;
+use super::Frame;
+use crate::overlay::hashed_key;
+use crate::schema::{ElementKind, SchemaComponent};
+use crate::table::column::Column;
+use crate::table::inline::inline_button;
+use crate::table::query::SortDirection;
+use crate::table::state::{SELECT_PAGE, SET_ALL};
+use crate::{
+    Html, HtmlA, HtmlAttributes, HtmlButton, HtmlInput, HtmlSpan, HtmlTh, HtmlThead, HtmlTr,
+    OverlayPlacement, ToHtml, Tooltip,
+};
+use serde_json::json;
+
+pub(super) fn render(frame: &Frame<'_>) -> Html {
+    let mut head = HtmlThead::new()
+        .class(ElementKind::TABLE_HEAD.default_classes())
+        .child(header_row(frame));
+    if let Some(row) = search_row(frame) {
+        head = head.child(row);
+    }
+    head.to_html()
+}
+
+fn header_row(frame: &Frame<'_>) -> Html {
+    let mut row = HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes());
+    let mut lead = 0;
+    if frame.reorderable {
+        row = row.child(labelled_header(
+            frame,
+            lead,
+            &frame.table.rows.reorder_label.get(&frame.ctx),
+        ));
+        lead += 1;
+    }
+    if frame.is_expandable() {
+        row = row.child(expand_all(frame, lead));
+        lead += 1;
+    }
+    if frame.table.rows.selectable {
+        row = row.child(select_all(frame, lead));
+    }
+    for (position, column) in frame.columns.iter().enumerate() {
+        row = row.child(header_cell(frame, position, column.column()));
+    }
+    if frame.table.rows.actions.is_some() {
+        let label = frame.table.rows.actions_label.get(&frame.ctx);
+        let mut cell = plain_header(&frame.actions_sticky())
+            .scope("col")
+            .child(Html::text(&label));
+        if frame.has_content_sized_actions() {
+            cell = cell.data("kxed-table-actions", "");
+        }
+        row = row.child(cell);
+    }
+    row.to_html()
+}
+
+fn plain_header(sticky: &Sticky) -> HtmlTh {
+    HtmlTh::new().with_attributes(
+        sticky
+            .styled(HtmlAttributes::new().class(ElementKind::TABLE_HEADER_CELL.default_classes())),
+    )
+}
+
+/// 单列搜索独占表头第二行：它属于列，放进第一行会挤掉列标题与排序链接。
+fn search_row(frame: &Frame<'_>) -> Option<Html> {
+    if !frame
+        .columns
+        .iter()
+        .any(|column| column.column().searchable)
+    {
+        return None;
+    }
+    let mut row = HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes());
+    for index in 0..frame.leading() {
+        row = row.child(
+            HtmlTh::new()
+                .with_attributes(frame.lead(index, ElementKind::TABLE_HEADER_CELL))
+                .to_html(),
+        );
+    }
+    for (position, column) in frame.columns.iter().enumerate() {
+        let chrome = column.column();
+        let mut cell = plain_header(&frame.sticky(position));
+        if chrome.searchable {
+            cell = cell.child(search_input(frame, chrome));
+        }
+        row = row.child(cell.to_html());
+    }
+    if frame.table.rows.actions.is_some() {
+        row = row.child(plain_header(&frame.actions_sticky()).to_html());
+    }
+    Some(row.to_html())
+}
+
+fn search_input(frame: &Frame<'_>, column: &Column) -> Html {
+    let key = column.search_key();
+    let label = column.header_label(&frame.ctx);
+    HtmlInput::new()
+        .class(ElementKind::TABLE_SEARCH.default_classes())
+        .r#type("search")
+        .value(frame.state.query().column_search(key).unwrap_or_default())
+        .aria("label", label)
+        .data("livecell-model", frame.state.column_search_target(key))
+        .data("livecell-events", "input")
+        .data(
+            "livecell-debounce",
+            frame
+                .table
+                .toolbar
+                .column_search_debounce
+                .as_millis()
+                .to_string(),
+        )
+        .to_html()
+}
+
+fn header_cell(frame: &Frame<'_>, position: usize, column: &Column) -> Html {
+    let label = column.header_label(&frame.ctx);
+    let sticky = frame.sticky(position);
+    let cell = HtmlTh::new()
+        .with_attributes(sticky.apply(column.header_attributes_with(&frame.ctx, &sticky.style)))
+        .scope("col");
+    if !column.sortable {
+        return cell.child(Html::text(&label)).to_html();
+    }
+    let key = column.sort_key();
+    let direction = frame.state.query().sort_direction(key);
+    // 排序走链接而不是按钮：排序键是可分享、可回退、可粘贴的状态，一次点击换一个地址，浏览器回退与换进程重挂之后都能从 URL 重建出同一个排序。
+    let link = HtmlA::new()
+        .class(ElementKind::TABLE_SORT.default_classes())
+        .href(frame.state.sort_url(key))
+        .data("livecell-navigate", "")
+        .child(Html::text(&label));
+    cell.aria("sort", direction.map_or("none", SortDirection::aria_sort))
+        .child(link)
+        .to_html()
+}
+
+fn sr_only(label: &str) -> Html {
+    HtmlSpan::new()
+        .class("kxed-sr-only")
+        .child(Html::text(label))
+        .to_html()
+}
+
+fn labelled_header(frame: &Frame<'_>, lead: u32, label: &str) -> Html {
+    HtmlTh::new()
+        .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
+        .scope("col")
+        .child(sr_only(label))
+        .to_html()
+}
+
+/// 全部展开发意图 `{"$all": true}`，在应用时取当时这一页全部行；全部收起发空数组。
+fn expand_all(frame: &Frame<'_>, lead: u32) -> Html {
+    let loaded = frame.state.loaded_records();
+    let all_open = !loaded.is_empty()
+        && loaded
+            .iter()
+            .all(|record| frame.state.is_detail_open(record.key()));
+    let (next, label) = if all_open {
+        (json!([]), &frame.table.view.collapse_all_label)
+    } else {
+        (json!({ SET_ALL: true }), &frame.table.view.expand_all_label)
+    };
+    let target = frame.state.details_target();
+    HtmlTh::new()
+        .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
+        .scope("col")
+        .child(intent_button(
+            &label.get(&frame.ctx),
+            all_open,
+            &target,
+            &next,
+        ))
+        .to_html()
+}
+
+/// 全选需要通知 TableState 解除失效标记，不能使用只写 store 的框架字段动作。全选发意图 `{"$page": true}`，TableState 在应用时取那一刻已经取回的全部行（树形表格含子行）；清空发空数组。
+fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
+    let records = frame.state.loaded_records();
+    let all_selected = !records.is_empty()
+        && records
+            .iter()
+            .all(|record| frame.selected.iter().any(|key| key == record.key()));
+    let next = if all_selected {
+        json!([])
+    } else {
+        json!({ SELECT_PAGE: true })
+    };
+    let label = if all_selected {
+        frame.table.rows.clear_selection_label.get(&frame.ctx)
+    } else {
+        frame.table.rows.select_all_label.get(&frame.ctx)
+    };
+    let partial = !all_selected
+        && records
+            .iter()
+            .any(|record| frame.selected.iter().any(|key| key == record.key()));
+    let state = if all_selected {
+        "true"
+    } else if partial {
+        "mixed"
+    } else {
+        "false"
+    };
+    let control = HtmlButton::new()
+        .class("kxed-table-select-all")
+        .r#type("button")
+        .attr("role", "checkbox")
+        .aria("checked", state)
+        .aria("label", label.as_str())
+        .data("livecell-update", frame.state.selected_target())
+        .data("livecell-update-value", next.to_string())
+        .data("livecell-optimistic", "false")
+        .child(
+            HtmlSpan::new()
+                .class("kxed-sr-only")
+                .child(Html::text(&label)),
+        );
+    HtmlTh::new()
+        .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
+        .scope("col")
+        .child(
+            Tooltip::html(label, control.to_html())
+                .key(format!("select-all-{}", hashed_key(&frame.field_root)))
+                .placement(OverlayPlacement::End)
+                .render_schema(&frame.ctx),
+        )
+        .to_html()
+}
+
+/// 发一次字段意图的按钮。意图经 `data-livecell-update` 送到组件 event，由 TableState 在应用时解析。
+pub(super) fn intent_button(
+    label: &str,
+    pressed: bool,
+    target: &str,
+    value: &serde_json::Value,
+) -> Html {
+    inline_button()
+        .aria("pressed", if pressed { "true" } else { "false" })
+        .data("livecell-update", target)
+        .data("livecell-update-value", value.to_string())
+        .data("livecell-optimistic", "false")
+        .child(Html::text(label))
+        .to_html()
+}

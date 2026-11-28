@@ -1,0 +1,17 @@
+error: #[task] queue applies to NormalTask only; put it on the child task or remove it
+  --> tests/ui/fail/task_queue.rs:17:16
+   |
+17 | #[task(queue = "reports")]
+   |                ^^^^^^^^^
+
+error: task queue must be 1..=64 ASCII letters, digits, '-', '_' or '.'; write queue = "reports"
+  --> tests/ui/fail/task_queue.rs:29:16
+   |
+29 | #[task(queue = "two words")]
+   |                ^^^^^^^^^^^
+
+error: duplicate #[task] argument `queue`; keep a single `queue = ..`
+  --> tests/ui/fail/task_queue.rs:39:21
+   |
+39 | #[task(queue = "a", queue = "b")]
+   |                     ^^^^^^^^^^^

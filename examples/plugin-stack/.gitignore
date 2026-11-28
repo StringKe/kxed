@@ -1,0 +1,9 @@
+/target
+# 只有 local 与 test 的演示 key 进版本库，其他环境挂载的 secret 文件不能被 git add 带入。
+/config/environments/*/app.toml
+/config/environments/*/auth.toml
+/config/environments/*/session.toml
+!/config/environments/local/auth.toml
+!/config/environments/local/session.toml
+!/config/environments/test/auth.toml
+!/config/environments/test/session.toml

@@ -1,0 +1,47 @@
+error: #[event] name must be 1..=256 visible ASCII characters without spaces, for example name = "orders.created"
+ --> tests/ui/fail/wire_names.rs:3:16
+  |
+3 | #[event(name = "")]
+  |                ^^
+
+error: #[event] name must be 1..=256 visible ASCII characters without spaces, for example name = "orders.created"
+ --> tests/ui/fail/wire_names.rs:6:16
+  |
+6 | #[event(name = "a b")]
+  |                ^^^^^
+
+error: duplicate #[event] argument `name`; keep a single `name = ..`
+ --> tests/ui/fail/wire_names.rs:9:23
+  |
+9 | #[event(name = "one", name = "two")]
+  |                       ^^^^^^^^^^^^
+
+error: #[task] name must be 1..=256 visible ASCII characters without spaces, for example name = "reports.generate"
+  --> tests/ui/fail/wire_names.rs:15:15
+   |
+15 | #[task(name = "")]
+   |               ^^
+
+error: #[task] aliases must be 1..=256 visible ASCII characters without spaces, for example aliases = ["reports.generate"]
+  --> tests/ui/fail/wire_names.rs:25:19
+   |
+25 | #[task(aliases = ["old task"])]
+   |                   ^^^^^^^^^^
+
+error: #[dispatch] name must be 1..=256 visible ASCII characters without spaces, for example name = "pricing.quote"
+  --> tests/ui/fail/wire_names.rs:32:19
+   |
+32 | #[dispatch(name = "dispatch id")]
+   |                   ^^^^^^^^^^^^^
+
+error: #[resident] name must be 1..=256 visible ASCII characters without spaces, for example name = "chat.room"
+  --> tests/ui/fail/wire_names.rs:39:19
+   |
+39 | #[resident(name = "chat room")]
+   |                   ^^^^^^^^^^^
+
+error: #[handles] name must be 1..=256 visible ASCII characters without spaces, for example name = "room.score"
+  --> tests/ui/fail/wire_names.rs:54:18
+   |
+54 | #[handles(name = "")]
+   |                  ^^

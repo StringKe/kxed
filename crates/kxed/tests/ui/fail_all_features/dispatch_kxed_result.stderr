@@ -1,0 +1,13 @@
+error[E0277]: `Result<u32, Box<(dyn StdError + Send + std::marker::Sync + 'static)>>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize
+ --> tests/ui/fail_all_features/dispatch_kxed_result.rs:5:34
+  |
+5 | async fn count(_ctx: &AppCtx) -> Result<u32> {
+  |                                  ^^^^^^ write `Result<T, AppErr>` here, or derive Serialize and Deserialize on the error type
+  |
+  = help: the trait `DispatchReplyCrossesProcesses` is not implemented for `Result<u32, Box<(dyn StdError + Send + std::marker::Sync + 'static)>>`
+  = note: `kxed::Result` boxes `dyn Error` and is only for `main`; a #[dispatch] function returns `Result<T, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`
+note: required by a bound in `DispatchReplyMustCrossProcesses`
+ --> tests/ui/fail_all_features/dispatch_kxed_result.rs:5:34
+  |
+5 | async fn count(_ctx: &AppCtx) -> Result<u32> {
+  |                                  ^^^^^^ required by this bound in `DispatchReplyMustCrossProcesses`

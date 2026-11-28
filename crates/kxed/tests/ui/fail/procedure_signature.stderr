@@ -1,0 +1,77 @@
+error: #[query] requires an async function; write `async fn`
+ --> tests/ui/fail/procedure_signature.rs:4:1
+  |
+4 | fn not_async(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[query] does not support generic parameters
+ --> tests/ui/fail/procedure_signature.rs:9:17
+  |
+9 | async fn generic<T>(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |                 ^^^
+
+error: #[query] returns `Result<O, AppErr>`; write the return type
+  --> tests/ui/fail/procedure_signature.rs:14:10
+   |
+14 | async fn no_return(_ctx: &AppCtx) {}
+   |          ^^^^^^^^^
+
+error: #[query] arguments must use simple identifier patterns
+  --> tests/ui/fail/procedure_signature.rs:17:39
+   |
+17 | async fn tuple_pattern(_ctx: &AppCtx, (_a, _b): (u32, u32)) -> Result<u32, AppErr> {
+   |                                       ^^^^^^^^
+
+error: #[query] is only supported on free functions without self
+  --> tests/ui/fail/procedure_signature.rs:25:24
+   |
+25 |     async fn with_self(&self, _ctx: &AppCtx) -> Result<u32, AppErr> {
+   |                        ^^^^^
+
+error: #[query] requires the first parameter to be `ctx: &AppCtx`
+  --> tests/ui/fail/procedure_signature.rs:31:10
+   |
+31 | async fn no_context() -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^
+
+error: #[query] requires the first parameter to be `ctx: &AppCtx`
+  --> tests/ui/fail/procedure_signature.rs:36:10
+   |
+36 | async fn wrong_context(_label: &String) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^
+
+error: #[query] takes `AppCtx` by shared reference; write `ctx: &AppCtx`
+  --> tests/ui/fail/procedure_signature.rs:41:29
+   |
+41 | async fn ctx_by_value(_ctx: AppCtx) -> Result<u32, AppErr> {
+   |                             ^^^^^^
+
+error: #[mutation] takes at most one `Found<..>`, right after `&AppCtx`
+  --> tests/ui/fail/procedure_signature.rs:59:65
+   |
+59 | async fn two_found(_ctx: &AppCtx, _first: Found<Note>, _second: Found<Note>) -> Result<u32, AppErr> {
+   |                                                                 ^^^^^^^^^^^
+
+error: #[mutation] takes at most one `Found<..>`, right after `&AppCtx`
+  --> tests/ui/fail/procedure_signature.rs:64:65
+   |
+64 | async fn found_after_input(_ctx: &AppCtx, _input: Visit, _note: Found<Note>) -> Result<u32, AppErr> {
+   |                                                                 ^^^^^^^^^^^
+
+error: #[mutation] takes at most one input parameter; put the fields in one input type
+  --> tests/ui/fail/procedure_signature.rs:69:60
+   |
+69 | async fn two_inputs(_ctx: &AppCtx, _first: Visit, _second: Visit) -> Result<u32, AppErr> {
+   |                                                            ^^^^^
+
+error: #[mutation(resident(..))] takes the resident as `&mut Type` right after `&AppCtx`
+  --> tests/ui/fail/procedure_signature.rs:74:10
+   |
+74 | async fn resident_by_ref(_ctx: &AppCtx, _room: &Room, _input: Visit) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^
+
+error: #[mutation(resident(..))] takes the resident as `&mut Type` right after `&AppCtx`
+  --> tests/ui/fail/procedure_signature.rs:79:10
+   |
+79 | async fn resident_by_value(_ctx: &AppCtx, _room: Room, _input: Visit) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^^^

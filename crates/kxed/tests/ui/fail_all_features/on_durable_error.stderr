@@ -1,0 +1,19 @@
+error[E0277]: `std::string::String` does not implement `CallFailure`, so its failure class is unknown
+ --> tests/ui/fail_all_features/on_durable_error.rs:9:29
+  |
+9 | async fn ship(_event: Paid) -> std::result::Result<(), String> {
+  |                             ^ `std::string::String` has no failure class
+  |
+  = help: the trait `CallFailure` is not implemented for `std::string::String`
+  = note: add `#[derive(kxed::CallFailure)]` to the error enum to declare code and class per variant, or convert the error into `AppErr`
+  = help: the following other types implement trait `CallFailure`:
+            AppErr
+            AuditError
+            AuthError
+            AuthorizationError
+            BroadcastError
+            CacheError
+            CronControlError
+            CronLookupError
+          and $N others
+  = note: required for the cast from `&std::string::String` to `&dyn CallFailure`

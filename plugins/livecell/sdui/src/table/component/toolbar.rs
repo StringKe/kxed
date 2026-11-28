@@ -1,0 +1,184 @@
+//! 工具栏构造项：全局搜索、筛选区与其排布、列显隐、每页条数与分组下拉。
+
+use super::Table;
+use crate::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
+use crate::table::filter::{FilterTexts, FiltersLayout, TableFilter, DEFAULT_VISIBLE_FILTERS};
+use crate::table::query::MAX_PER_PAGE;
+use crate::Size;
+use std::time::Duration;
+
+const SEARCH_DEBOUNCE: Duration = Duration::from_millis(300);
+
+pub(crate) struct TableToolbar {
+    pub searchable: bool,
+    pub search_placeholder: Closure<String>,
+    pub search_debounce: Duration,
+    pub column_search_debounce: Duration,
+    /// 工具条内置控件的尺寸档；密度只管行高，两者不联动。
+    pub size: Size,
+    pub extra: Option<SchemaSource>,
+    pub filters: Vec<Box<dyn TableFilter>>,
+    pub filters_layout: FiltersLayout,
+    pub visible_filter_count: usize,
+    pub filter_texts: FilterTexts,
+    pub columns_label: Closure<String>,
+    pub per_page_options: Vec<u32>,
+    pub per_page_label: Closure<String>,
+    pub groups: Vec<(String, Closure<String>)>,
+    pub group_label: Closure<String>,
+    pub group_none_label: Closure<String>,
+}
+
+impl TableToolbar {
+    pub(super) fn new() -> Self {
+        Self {
+            searchable: false,
+            search_placeholder: crate::i18n::msg("sdui-search"),
+            search_debounce: SEARCH_DEBOUNCE,
+            column_search_debounce: SEARCH_DEBOUNCE,
+            size: Size::Md,
+            extra: None,
+            filters: Vec::new(),
+            filters_layout: FiltersLayout::Panel,
+            visible_filter_count: DEFAULT_VISIBLE_FILTERS,
+            filter_texts: FilterTexts::default(),
+            columns_label: crate::i18n::msg("sdui-table-columns"),
+            per_page_options: Vec::new(),
+            per_page_label: crate::i18n::msg("sdui-per-page"),
+            groups: Vec::new(),
+            group_label: crate::i18n::msg("sdui-table-group-by"),
+            group_none_label: crate::i18n::msg("sdui-table-no-grouping"),
+        }
+    }
+}
+
+impl Table {
+    /// 在工具条里放一个搜索框，输入静默后回传到 `field:$table.<表>.search`。要让搜索词同样进入 URL，在事件被本表接下之后调用 `TableState::sync_url`。
+    pub fn searchable(mut self) -> Self {
+        self.toolbar.searchable = true;
+        self
+    }
+
+    pub fn search_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
+        self.toolbar.search_placeholder = placeholder.into_closure();
+        self
+    }
+
+    pub fn search_debounce(mut self, delay: Duration) -> Self {
+        self.toolbar.search_debounce = delay;
+        self
+    }
+
+    /// 单列搜索框的静默期，默认与全局搜索一致。
+    pub fn column_search_debounce(mut self, delay: Duration) -> Self {
+        self.toolbar.column_search_debounce = delay;
+        self
+    }
+
+    /// 工具条里搜索框、筛选与列设置 summary、LightFilter 触发器和下拉的尺寸档，缺省 `Md`。
+    /// 放进 `toolbar(..)` 的自定义按钮按同一档写 `size`。
+    pub fn toolbar_size(mut self, size: Size) -> Self {
+        self.toolbar.size = size;
+        self
+    }
+
+    /// 工具条里的自定义控件。控件名用 `TableState::filter_path` 取，一条更新因此既写进 store 又落到查询的同一维筛选上。
+    pub fn toolbar(mut self, schema: impl IntoSchema) -> Self {
+        self.toolbar.extra = Some(schema.into_schema());
+        self
+    }
+
+    /// 追加一个筛选器。面板与「已生效筛选」指示条都按登记顺序渲染。
+    pub fn filter(mut self, filter: impl TableFilter) -> Self {
+        self.toolbar.filters.push(Box::new(filter));
+        self
+    }
+
+    pub fn filters<F>(mut self, filters: impl IntoIterator<Item = F>) -> Self
+    where
+        F: TableFilter,
+    {
+        self.toolbar.filters.extend(
+            filters
+                .into_iter()
+                .map(|filter| Box::new(filter) as Box<dyn TableFilter>),
+        );
+        self
+    }
+
+    pub fn filters_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.filter_texts.label = label.into_closure();
+        self
+    }
+
+    pub fn clear_filters_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.filter_texts.clear_all = label.into_closure();
+        self
+    }
+
+    /// 筛选区排布，缺省是折叠面板。三种排布共用同一组筛选器、URL 键与 wire 路径。
+    pub fn filters_layout(mut self, layout: FiltersLayout) -> Self {
+        self.toolbar.filters_layout = layout;
+        self
+    }
+
+    /// 查询表单折叠时显示前几个筛选项，其余收进「展开」。只对 `FiltersLayout::Query` 生效。
+    pub fn visible_filter_count(mut self, count: usize) -> Self {
+        self.toolbar.visible_filter_count = count;
+        self
+    }
+
+    /// 整组替换筛选区文案，包括 `filters_label` 与 `clear_filters_label` 设置的两项。
+    pub fn filter_texts(mut self, texts: FilterTexts) -> Self {
+        self.toolbar.filter_texts = texts;
+        self
+    }
+
+    /// 列显隐面板的标题。面板只列出声明了 `toggleable` 的列。
+    pub fn columns_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.columns_label = label.into_closure();
+        self
+    }
+
+    /// 每页条数可选项。取值一律被夹在 1..=MAX_PER_PAGE，超出的选项被丢弃。
+    pub fn per_page_options(mut self, options: impl IntoIterator<Item = u32>) -> Self {
+        self.toolbar.per_page_options = options
+            .into_iter()
+            .filter(|option| *option >= 1 && *option <= MAX_PER_PAGE)
+            .collect();
+        self
+    }
+
+    /// 应用没有声明每页条数可选项时用这一组，已声明的保持不变。宿主给全部列表统一的缺省用它，不覆盖单表的选择。
+    pub fn per_page_options_or(self, options: impl IntoIterator<Item = u32>) -> Self {
+        if self.toolbar.per_page_options.is_empty() {
+            self.per_page_options(options)
+        } else {
+            self
+        }
+    }
+
+    pub fn per_page_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.per_page_label = label.into_closure();
+        self
+    }
+
+    /// 可选的分组列。选中之后 `RecordSource` 会收到分组维度，并负责返回按组排好序的记录。
+    pub fn group(mut self, column: impl Into<String>, label: impl IntoClosure<String>) -> Self {
+        self.toolbar
+            .groups
+            .push((column.into(), label.into_closure()));
+        self
+    }
+
+    pub fn group_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.group_label = label.into_closure();
+        self
+    }
+
+    /// 「不分组」那一项的文字。
+    pub fn group_none_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.group_none_label = label.into_closure();
+        self
+    }
+}

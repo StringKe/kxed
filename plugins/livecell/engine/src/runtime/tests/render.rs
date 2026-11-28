@@ -1,0 +1,185 @@
+use super::connection::connect_attached;
+use super::*;
+use crate::elements::{HtmlDiv, ToHtml};
+use crate::{
+    AssetDescriptor, AssetDescriptorSource, ComponentCall, Html, NotificationRenderer, ScriptOrder,
+};
+use serde_json::json;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+struct PatchPage {
+    renders: Arc<AtomicUsize>,
+}
+
+impl LiveComponent for PatchPage {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> crate::LiveResult {
+        ctx.subscribe("public:patches");
+        Ok(())
+    }
+
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> crate::LiveResult {
+        let region = HtmlDiv::new()
+            .id("lc-region")
+            .data("livecell-id", "region")
+            .child(Html::text("patched"))
+            .to_html()
+            .style(crate::style!(file: "tests/fixtures/plugin.css"));
+        ctx.patch("region", region);
+        if event.target == "invalid" {
+            ctx.add_error("name", "invalid");
+        }
+        Ok(())
+    }
+
+    fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+        self.renders.fetch_add(1, Ordering::AcqRel);
+        HtmlDiv::new()
+            .id("lc-region")
+            .data("livecell-id", "region")
+            .child(Html::text("full"))
+            .to_html()
+    }
+}
+
+#[tokio::test]
+async fn explicit_patch_skips_full_render_but_validation_forces_authoritative_page() {
+    let runtime = LivecellRuntime::default();
+    let renders = Arc::new(AtomicUsize::new(0));
+    runtime
+        .page("/patch", {
+            let renders = renders.clone();
+            move || PatchPage {
+                renders: renders.clone(),
+            }
+        })
+        .unwrap();
+    // 注册时为收集 procedure 名字渲染过一次探测实例，下面只数挂载之后的渲染。
+    let probed = renders.load(Ordering::Acquire);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/patch", None, viewer.clone()).await.unwrap();
+    assert_eq!(renders.load(Ordering::Acquire), probed + 1);
+
+    let patched = runtime
+        .handle(command(&mounted, "patch", "patch-1", 0), &viewer)
+        .await
+        .unwrap();
+    assert_eq!(renders.load(Ordering::Acquire), probed + 1);
+    assert!(
+        matches!(&patched.effects[..], [Effect::Morph { target, html }] if target == "region" && html.contains("patched"))
+    );
+    assert_eq!(patched.assets.len(), 1);
+    assert_file_asset_is_registered(&runtime, &patched.assets[0]);
+
+    let invalid = runtime
+        .handle(command(&mounted, "invalid", "invalid-1", 1), &viewer)
+        .await
+        .unwrap();
+    assert_eq!(renders.load(Ordering::Acquire), probed + 2);
+    assert!(
+        matches!(&invalid.effects[0], Effect::Morph { target, html } if target == &mounted.page && html.contains("full"))
+    );
+    assert!(!invalid
+        .effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Morph { target, .. } if target == "region")));
+}
+
+#[tokio::test]
+async fn notification_and_realtime_html_deliver_their_assets() {
+    let runtime = LivecellRuntime::default();
+    runtime.set_notification_renderer(NotificationRenderer::new(|_| {
+        Html::text("custom notification").style(crate::style!(file: "tests/fixtures/plugin.css"))
+    }));
+    runtime
+        .page("/push", || PatchPage {
+            renders: Arc::new(AtomicUsize::new(0)),
+        })
+        .unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/push", None, viewer.clone()).await.unwrap();
+    let mut connected = connect_attached(
+        &runtime,
+        connect_command(&mounted, "connect-assets"),
+        &viewer,
+    )
+    .await;
+
+    runtime
+        .notify_session(&mounted.session, "info", "saved")
+        .unwrap();
+    let notification = connected.receiver.recv().await.unwrap();
+    let response = runtime
+        .push_response(&connected.session, &connected.page, &viewer, &notification)
+        .await
+        .unwrap();
+    assert_eq!(response.assets.len(), 1);
+    assert_file_asset_is_registered(&runtime, &response.assets[0]);
+
+    runtime
+        .realtime(
+            "public:patches",
+            "region",
+            HtmlDiv::new()
+                .id("lc-region")
+                .data("livecell-id", "region")
+                .child(Html::text("realtime"))
+                .to_html()
+                .script(crate::script!(remote: "https://example.test/region.js")),
+        )
+        .await
+        .unwrap();
+    let realtime = connected.receiver.recv().await.unwrap();
+    let response = runtime
+        .push_response(&connected.session, &connected.page, &viewer, &realtime)
+        .await
+        .unwrap();
+    assert!(matches!(
+        &response.assets[..],
+        [AssetDescriptor::Script {
+            source: AssetDescriptorSource::Remote { url },
+            order: ScriptOrder::Application,
+            ..
+        }] if url == "https://example.test/region.js"
+    ));
+}
+
+fn command(mounted: &MountedPage, method: &str, event_id: &str, revision: u64) -> ClientMessage {
+    ClientMessage {
+        version: PROTOCOL_VERSION,
+        connection: mounted.connection.clone(),
+        page: mounted.page.clone(),
+        guard: None,
+        csrf: mounted.csrf.clone(),
+        revision,
+        event_id: event_id.to_string(),
+        kind: ClientKind::Event,
+        target: method.to_string(),
+        payload: json!({}),
+        updates: Vec::new(),
+        calls: vec![ComponentCall {
+            method: method.to_string(),
+            params: Vec::new(),
+            metadata: json!({}),
+        }],
+    }
+}
+
+fn connect_command(mounted: &MountedPage, event_id: &str) -> ClientMessage {
+    let mut message = command(mounted, "connect", event_id, mounted.revision);
+    message.kind = ClientKind::Connect;
+    message.calls.clear();
+    message
+}
+
+fn assert_file_asset_is_registered(runtime: &LivecellRuntime, asset: &AssetDescriptor) {
+    let AssetDescriptor::Style {
+        source: AssetDescriptorSource::File { url },
+        ..
+    } = asset
+    else {
+        panic!("expected file style asset");
+    };
+    assert!(runtime
+        .asset(url.strip_prefix("assets/").unwrap())
+        .is_some());
+}

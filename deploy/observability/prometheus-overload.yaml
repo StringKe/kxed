@@ -1,0 +1,282 @@
+groups:
+  - name: kxed-overload
+    rules:
+      # 单次 busy 是有界队列在正常工作；连续 10 分钟仍在拒绝说明容量长期低于负载。closed 只在停机时出现，不计入。
+      - alert: KxedHttpAdmissionSaturated
+        expr: (sum without (reason) (rate(kxed_http_request_admission_reject_total{reason="busy"}[5m])) > 0) or (sum without (protocol, reason) (rate(kxed_connection_admission_reject_total{reason="busy"}[5m])) > 0)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps shedding HTTP requests or connections at admission
+          description: The HTTP request budget or the TCP and HTTP connection admission has rejected work as busy in every five-minute window for ten minutes. Clients receive 503 or a closed connection. Compare kxed_http_request_admission_reject_total and kxed_connection_admission_reject_total to find the saturated budget, then scale out or raise the runtime admission limits within the memory budget.
+
+      # handler_capacity 是在途 handler 满 256 后丢弃；too_large 是发送方问题，not_accepting 只在停机时出现。
+      - alert: KxedUdpHandlerSaturated
+        expr: sum without (reason) (rate(kxed_udp_drop_total{reason="handler_capacity"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps dropping UDP datagrams because every handler slot is busy
+          description: Inbound UDP datagrams have been dropped with reason handler_capacity in every five-minute window for ten minutes. Compare kxed_udp_handler_in_flight with the handler limit, look for a slow business handler or a datagram flood, and scale out. UDP delivery is at-most-once, so the dropped datagrams are lost.
+
+      - alert: KxedPresenceAdmissionSaturated
+        expr: rate(kxed_presence_admission_reject_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Presence keeps refusing user binds for lack of route slots or uid bytes
+          description: Presence has refused routes because its route slots or uid byte budget ran out in every five-minute window for ten minutes, so the affected binds return Busy and pushes to those users find no route. Compare kxed_presence_uids and kxed_presence_uid_bytes with the per-process table limits of 262144 routes and 64 MiB of uid bytes, then look for unusually long uids and for binds that are never released when their connection ends.
+
+      # EMFILE、ENFILE、ENOBUFS 一类本端错误；listener 退避 1 秒后重试而不退出，readiness 不因此转红。
+      - alert: KxedListenerFailed
+        expr: increase(kxed_listener_error_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: a kxed public listener hit a local accept or receive error ({{ $labels.protocol }})
+          description: The HTTP, TCP or UDP listener on this process failed to accept a connection or receive a datagram with a local error such as EMFILE, ENFILE or ENOBUFS in the last ten minutes. The listener backs off one second and retries, so new clients wait or time out while readiness stays green. Read the error log "listener I/O failed; retrying after backoff" for the error, compare open file descriptors with the process and host limits, and look for leaked connections or file handles.
+
+      - alert: KxedResidentMailboxSaturated
+        expr: sum without (reason) (rate(kxed_resident_mailbox_reject_total[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Resident mailboxes keep rejecting calls
+          description: Resident mailboxes have rejected calls (reason full, bytes or closed) in every five-minute window for ten minutes, and callers get Busy. Check kxed_resident_mailbox_depth for the hot entity, kxed_resident_handle_in_flight and kxed_resident_handle_seconds_total for a slow handler, and whether one key receives disproportionate traffic. Closed rejections also follow an entity that is being deactivated or relocated repeatedly.
+
+      # 与 deactivate panic 后果相同：状态可能没落盘，接管方从上一次成功写入重建；后者在 KxedRuntimePanicked 里是 critical，这里同级。
+      - alert: KxedResidentDeactivateForced
+        expr: increase(kxed_resident_deactivate_force_total[10m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: a kxed Resident deactivate exceeded residents.deactivate_timeout and was cancelled
+          description: A Resident deactivate callback ran past residents.deactivate_timeout in the last ten minutes and was cancelled, so the entity state it was persisting may not have been written and the next activation rebuilds from the last successful write. The warn log "resident deactivate exceeded deactivate_timeout" names the namespace and the deactivate reason. Inspect the store the deactivate writes to and kxed_resident_deactivate_in_flight with kxed_resident_deactivate_seconds_total, then verify the business state of the affected entities.
+
+      # 超时是终局且可能已部分执行；最小速率让低流量下零星的一两次超时不触发，按执行回调的 owner 进程聚合。
+      - alert: KxedResidentTimeoutRatioHigh
+        expr: |
+          (
+            sum without (outcome) (rate(kxed_resident_activate_total{outcome="timeout"}[5m]))
+            / sum without (outcome) (rate(kxed_resident_activate_total[5m])) > 0.05
+            and sum without (outcome) (rate(kxed_resident_activate_total[5m])) > 0.05
+          )
+          or
+          (
+            sum without (source, outcome) (rate(kxed_resident_handle_total{outcome="timeout"}[5m]))
+            / sum without (source, outcome) (rate(kxed_resident_handle_total[5m])) > 0.05
+            and sum without (source, outcome) (rate(kxed_resident_handle_total[5m])) > 0.05
+          )
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Resident activate or handle callbacks keep timing out
+          description: More than 5 percent of Resident activate callbacks exceeded residents.activate_timeout, or more than 5 percent of handle callbacks exceeded residents.call_timeout, on this owner process for ten minutes. Callers receive Timeout, which is terminal, and a timed-out handle may have partially updated the entity. Compare kxed_resident_activate_in_flight, kxed_resident_handle_in_flight and their *_seconds_total counters to find the slow callback, then inspect the store or downstream service it waits on.
+
+      # tick 没有执行时限，卡住只表现为在途数不归零而完成数不再增长。
+      - alert: KxedResidentTickStuck
+        expr: (kxed_resident_tick_in_flight > 0) and on (job, instance) (increase(kxed_resident_tick_total[10m]) == 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: a kxed Resident tick has not finished for fifteen minutes
+          description: kxed_resident_tick_in_flight stayed above zero while kxed_resident_tick_total did not grow for fifteen minutes, so a tick on this process is stuck and no other tick has finished. A tick has no time limit and blocks the calls of its entity, so callers of that entity receive Timeout. Find the blocking await in the tick handler and move long or externally bound work into a Task or a background task spawned from activate.
+
+      # #[on] handler 没有执行时限，卡住只表现为同一 Event 的在途数不归零而完成数不再增长。
+      - alert: KxedEventHandlerStuck
+        expr: (kxed_event_handler_in_flight > 0) and on (job, instance, name) (increase(kxed_event_handler_total[10m]) == 0)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: a kxed Event handler has not finished for fifteen minutes ({{ $labels.name }})
+          description: kxed_event_handler_in_flight for this Event name stayed above zero while kxed_event_handler_total did not grow for fifteen minutes, so its handler is stuck. Deliveries to one subscriber run serially, so its queue fills and later events are dropped for capacity (kxed_event_drop_total). Find the blocking await in the handler, wrap external calls in tokio::time::timeout, or move the work into a Task.
+
+      # 计数记在 runtime 停顿过的进程自己身上；对端在同一时段把它报成 silent，所以它是 silent 回收的首要排查点。
+      - alert: KxedFabricMeshTickStalled
+        expr: increase(kxed_fabric_mesh_tick_stall_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed runtime stalled longer than the placement probe TTL
+          description: The Fabric mesh tick on this process ran later than the placement probe TTL in the last ten minutes, so its async runtime was blocked by SIGSTOP, CPU throttling or starvation, or blocking code on a runtime worker. During the stall peers saw no placement probe from this process, which explains KxedPlacementPeerSilent and KxedFabricSilentSessionReaped on other instances without any network fault. Inspect CPU limits and throttling, host steal time, and handlers that block the runtime.
+
+      # 阈值取每秒 1 次：公网上零星的限流拒绝是常态，只有持续的高比率才需要调整限额或排查来源。
+      - alert: KxedSecurityRateLimitSustained
+        expr: rate(kxed_security_reject_total{reason="rate_limit"}[5m]) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps rejecting requests at the security rate limit
+          description: The public HTTP rate limit has rejected more than one request per second on average for ten minutes. Either a client is abusive, in which case block it at the edge, or security.rate_limit is lower than legitimate demand, in which case raise requests_per_second and burst.
+
+      # 计数没有零值序列，首次满额时序列才出现、首个样本就非零而 increase 为 0，由 unless offset 分支覆盖。
+      - alert: KxedFlyLoginLimitSaturated
+        expr: increase(kxed_fly_login_limit_saturation_total[5m]) > 0 or (kxed_fly_login_limit_saturation_total > 0 unless kxed_fly_login_limit_saturation_total offset 5m)
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fly login limit is saturated
+          description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
+
+      # 与 KxedFlyLoginLimitSaturated 同一写法：AuthPlugin 启动即导出零值，进程重启后首个样本已非零时由 unless offset 分支覆盖。
+      - alert: KxedAuthLoginLimitSaturated
+        expr: increase(kxed_auth_login_limit_saturation_total[5m]) > 0 or (kxed_auth_login_limit_saturation_total > 0 unless kxed_auth_login_limit_saturation_total offset 5m)
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed auth account table login limit is saturated
+          description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the two-factor failure limit TWO_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=two_factor the warn log "two-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
+
+      # 共享限流后端失败时 fail-closed，公开路由全部 503；Redis 只是变慢时 readiness 仍为绿。每个 reason 都有零值序列，rate 不会误报。
+      - alert: KxedSecurityRateBackendFailing
+        expr: rate(kxed_security_reject_total{reason="rate_backend"}[5m]) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed shared rate limit backend keeps failing and public routes answer 503
+          description: The Redis rate limit backend of SecurityPlugin could not reach Redis or exceeded security.rate_limit.backend_timeout in every five-minute window for five minutes, so rate-limited public routes answer 503 with Retry-After 1 instead of letting each process run without a limit. kxed_plugin_ready for redis can stay 1 and readiness green when Redis is only slow, so this alert is the only signal. Check Redis reachability, credentials, latency and connection count, and whether backend_timeout leaves room for the Redis round trip. The same reason also counts in-process per-route counters that are full because many sources filled a low-rate tier such as /login.
+
+      # 计数在业务池取不到应答连接、独立探测池仍正常时加一，readiness 不因此转红，只有这条能看到池被占满。
+      - alert: KxedDatabasePoolSaturated
+        expr: rate(kxed_database_pool_exhaustion_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed database business pool is exhausted
+          description: The health probe found no responsive connection in the business pool for ten minutes while the dedicated probe pool still answered, so the database is up but every pooled connection is busy. Look for slow queries and lock waits, raise the database max_connections within the server limit, or scale out. Requests queue and time out on the pool before they fail.
+
+      # transaction 与 read_only 是归还检查发现残留事务或只读节点后的正常关闭，不计入。
+      - alert: KxedDatabaseReleaseCheckFailing
+        expr: sum without (reason) (rate(kxed_database_release_close_total{reason=~"timeout|error"}[5m])) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps hard-closing database connections whose release check timed out or failed
+          description: The check that runs when a connection returns to the pool has timed out or failed in every five-minute window for ten minutes, so those connections were hard-closed on the client side. The database keeps running a cancelled statement until it finishes or notices the disconnect, so the server can hold more connections than database.max_connections. Statements are often cancelled mid-flight on a slow database; raise database.release_ping_timeout or lower database.statement_timeout (30s by default; statement_timeout on PostgreSQL, max_execution_time on MySQL and TiDB), and reserve server-side connection headroom for the hard-closed connections.
+
+      # gauge 是健康探测每个周期读一次的采样值；连续 10 分钟的采样都在九成以上才算接近上限，短暂的高峰不触发。
+      - alert: KxedDatabasePoolNearLimit
+        expr: kxed_database_pool_connections{state="in_use"} / ignoring (state) kxed_database_pool_connection_limit >= 0.9
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed database business pool is close to database.max_connections
+          description: At least 90 percent of database.max_connections were held by business code at every health probe for ten minutes. The next step is KxedDatabasePoolSaturated, where requests queue on the pool until database.acquire_timeout. Read kxed_database_query_duration_seconds by operation and the slow statement log (database.slow_statement_threshold) to find statements and transactions that hold connections, then raise database.max_connections within the server limit or scale out.
+
+      # 按语句类别取成功与失败合计的平均耗时；每秒不到 0.05 条的类别样本太少，不参与判定。
+      - alert: KxedDatabaseQueryLatencyHigh
+        expr: |
+          sum without (outcome) (rate(kxed_database_query_duration_seconds_sum[5m]))
+          / sum without (outcome) (rate(kxed_database_query_duration_seconds_count[5m])) > 1
+          and sum without (outcome) (rate(kxed_database_query_duration_seconds_count[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed database statements are slow ({{ $labels.operation }})
+          description: The average wall time of statements of this operation has stayed above one second for ten minutes on this process. Set database.slow_statement_threshold to log the statements that exceed it (SQL text without bound parameters, target sqlx::query), then inspect missing indexes, lock waits and database load. Slow statements hold pooled connections, so KxedDatabasePoolNearLimit and KxedDatabasePoolSaturated usually follow.
+
+      - alert: KxedSearchSyncLagHigh
+        expr: kxed_search_sync_lag_seconds > 300
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed search index is more than five minutes behind its outbox
+          description: The oldest unprocessed search outbox row of one index has been older than five minutes for ten minutes, so search results miss recent writes. Check kxed_search_sync_relay_round_failure_total and kxed_search_sync_relay_last_success_timestamp_seconds for a stalled relay, the engine availability, and kxed_search_sync_pending_rows for a backlog that outpaces the relay.
+
+      # 轮次失败时 lag gauge 冻结在旧值，上一条看不到停滞；从未成功过的 relay 没有 last_success 序列，由 unless 分支覆盖。
+      - alert: KxedSearchSyncRelayStalled
+        expr: ((increase(kxed_search_sync_relay_round_failure_total[5m]) > 0) and on (job, instance) (time() - kxed_search_sync_relay_last_success_timestamp_seconds > 300)) or ((increase(kxed_search_sync_relay_round_failure_total[5m]) > 0) unless on (job, instance) kxed_search_sync_relay_last_success_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed search sync relay keeps failing and has not completed a round for five minutes
+          description: Search sync relay rounds have been failing and no round has succeeded for more than five minutes, sustained for ten minutes. kxed_search_sync_lag_seconds stays frozen at its last value while rounds fail, so it understates the backlog. Check the outbox database availability and credentials, then the relay warn logs; indexed search results miss every write made since the last successful round.
+
+      # 积压统计失败时 lag 与 pending 冻结而 relay 轮次照常成功，上两条都不成立；relay 停滞由上一条覆盖，因此前置条件是 relay 最近成功过。
+      - alert: KxedSearchSyncStatusStalled
+        expr: |
+          (
+            (time() - kxed_search_sync_status_last_success_timestamp_seconds > 300)
+            or
+            ((increase(kxed_search_sync_status_failure_total[5m]) > 0) unless on (job, instance) kxed_search_sync_status_last_success_timestamp_seconds)
+          )
+          and on (job, instance) (time() - kxed_search_sync_relay_last_success_timestamp_seconds < 300)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed search sync backlog statistics have not refreshed for five minutes
+          description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending_rows stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
+
+      - alert: KxedSearchDeadLettered
+        expr: increase(kxed_search_dead_letters_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed search sync moved rows to the dead letter table
+          description: A search sync row exhausted its retries and was moved to kxed_search_dead_letter in the last ten minutes, so that document stays missing or stale in the index. Read the entry error, fix the cause (mapping conflict, oversized document, document that cannot be serialized), then replay the dead letters. Credential or authorization failures do not dead-letter; they show up as KxedSearchSyncLagHigh and engine error logs.
+
+      # 认证、授权来源与 session 存储故障让请求 503，但 readiness 可能仍为绿（custom session backend 没有探测，auth 要等一次清理）；零值序列恒在，rate 不会误报。
+      - alert: KxedAuthSessionStoreFailing
+        expr: (sum without (reason) (rate(kxed_auth_unavailable_total[5m])) > 0) or (sum without (guard, outcome) (rate(kxed_authz_decisions_total{outcome="unavailable"}[5m])) > 0) or (sum without (operation) (rate(kxed_session_backend_error_total[5m])) > 0)
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed authentication or session storage keeps failing
+          description: The authentication store or validator, an authorization grants source, or the HTTP session backend has failed in every five-minute window for five minutes, so the affected requests end in 503 with Retry-After although readiness may stay green. Read kxed_auth_unavailable_total by reason, kxed_auth_store_timeout_total by guard and source, kxed_authz_decisions_total with outcome unavailable and kxed_session_backend_error_total by operation to find the failing store, then check its database or Redis availability, credentials and latency.
+
+      # 三个计数都是 Livecell 的有界资源拒绝：page 容量、命令排队与上传字节预算，任一持续拒绝都影响用户操作。
+      - alert: KxedLivecellAdmissionSaturated
+        expr: (rate(kxed_livecell_mount_capacity_reject_total[5m]) > 0) or (rate(kxed_livecell_command_busy_reject_total[5m]) > 0) or (rate(kxed_livecell_upload_budget_reject_total[5m]) > 0)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Livecell keeps rejecting mounts, commands or uploads
+          description: Livecell has rejected page mounts for capacity, commands for a full page queue, or uploads for the in-flight byte budget in every five-minute window for ten minutes. Compare the three kxed_livecell_*_reject_total counters to find the exhausted bound, then scale out or raise the matching livecell limit within the memory budget.
+
+      # 分母只取 ok 与 failed，invalid（描述符不合法）是应用缺陷，混入会稀释存储故障的比值；最小速率让低流量下的单次失败不触发。
+      - alert: KxedLivecellUploadFailing
+        expr: |
+          sum without (outcome) (rate(kxed_livecell_upload_handler_total{outcome="failed"}[5m]))
+          / sum without (outcome) (rate(kxed_livecell_upload_handler_total{outcome=~"ok|failed"}[5m])) > 0.1
+          and sum without (outcome) (rate(kxed_livecell_upload_handler_total{outcome=~"ok|failed"}[5m])) > 0.01
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Livecell upload handler failure ratio exceeds 10 percent
+          description: More than 10 percent of Livecell UploadHandler runs failed for ten minutes. The browser receives the upload as rejected with 422, which does not appear in 5xx metrics. Typical causes are a full or read-only shared upload volume, revoked object store credentials, or an unreachable object store. Inspect the storage behind the UploadHandler, its free space and permissions, and the application error logs.
+
+      - alert: KxedLivecellUploadDiscardFailed
+        expr: sum without (outcome) (increase(kxed_livecell_upload_discard_total{outcome="failed"}[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Livecell could not delete an orphaned upload
+          description: The on_discard callback of the UploadHandler failed in the last ten minutes, so an uploaded file that never reached the page stays on the upload storage and is left to the storage reclamation policy. Inspect the coalesced warn log of the discard callback and the delete permissions of the upload storage.
+
+      - alert: KxedLivecellUploadStoreProcessLocal
+        expr: kxed_livecell_upload_store_degraded == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Livecell uploads are stored local to one process in a cluster
+          description: This process joined a multi-node mesh while its Livecell UploadHandler declares ProcessLocal or no UploadLocality, so files it stores are invisible to the other processes and pages served elsewhere cannot read them. Write uploads to storage that every process can read and declare UploadLocality Shared on the handler.

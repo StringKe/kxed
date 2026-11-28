@@ -1,0 +1,319 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/duration",
+    "crates/fabric",
+    "crates/macros",
+    "crates/macros/tests/fixtures/renamed-event",
+    "crates/macros/tests/fixtures/renamed-facade",
+    "crates/macros/tests/fixtures/renamed-procedure",
+    "crates/macros/tests/fixtures/renamed-resident",
+    "crates/macros/tests/fixtures/renamed-task",
+    "crates/kxed",
+    "crates/smoke",
+    "capabilities/task",
+    "capabilities/event",
+    "capabilities/presence",
+    "capabilities/procedure",
+    "capabilities/resident",
+    "plugins/cache",
+    "plugins/device-lease",
+    "plugins/draw",
+    "plugins/features",
+    "plugins/http-client",
+    "plugins/auth",
+    "plugins/authz",
+    "plugins/i18n",
+    "plugins/i18n/catalog",
+    "plugins/inspect",
+    "plugins/ip",
+    "plugins/object-store",
+    "plugins/reliable-push",
+    "plugins/redis",
+    "plugins/rpc-java",
+    "plugins/rpc-php",
+    "plugins/rpc-ts",
+    "plugins/rpc-grpc",
+    "plugins/rpc-mcp",
+    "plugins/seaorm",
+    "plugins/seaorm/macros",
+    "plugins/notify",
+    "plugins/openapi",
+    "plugins/search",
+    "plugins/session",
+    "plugins/settings",
+    "plugins/settings/macros",
+    "plugins/security",
+    "plugins/templates",
+    "plugins/livecell/engine",
+    "plugins/livecell/sdui",
+    "plugins/livecell/fly",
+    "plugins/livecell/plugin",
+    "benchmark",
+    "examples/hello",
+    "examples/rpc-clients",
+    "examples/full-backend",
+    "examples/custom-tcp-framer",
+    "examples/plugin-lifecycle",
+    "examples/livecell-foundation",
+    "examples/livecell-custom-field",
+    "examples/plugin-stack",
+    "examples/livecell-cluster",
+    "examples/fly-tenant",
+    "examples/full-admin",
+    "examples/resident-sql",
+    "examples/result-dispatch",
+    "examples/search",
+    "examples/task-queues",
+    "examples/http-features",
+    "examples/grpc",
+    "examples/mailer",
+    "examples/mcp",
+    "examples/procedure-cluster",
+    "examples/webhook",
+    "examples/site",
+    "tools/xtask",
+    "tools/xtask/tests/fixtures/fly-dashboard",
+]
+
+default-members = [
+    "crates/core",
+    "crates/duration",
+    "crates/fabric",
+    "crates/macros",
+    "crates/kxed",
+    "crates/smoke",
+    "capabilities/task",
+    "capabilities/event",
+    "capabilities/presence",
+    "capabilities/procedure",
+    "capabilities/resident",
+    "plugins/cache",
+    "plugins/device-lease",
+    "plugins/draw",
+    "plugins/features",
+    "plugins/http-client",
+    "plugins/auth",
+    "plugins/authz",
+    "plugins/i18n",
+    "plugins/i18n/catalog",
+    "plugins/inspect",
+    "plugins/ip",
+    "plugins/object-store",
+    "plugins/reliable-push",
+    "plugins/redis",
+    "plugins/rpc-java",
+    "plugins/rpc-php",
+    "plugins/rpc-ts",
+    "plugins/rpc-grpc",
+    "plugins/rpc-mcp",
+    "plugins/seaorm",
+    "plugins/seaorm/macros",
+    "plugins/notify",
+    "plugins/openapi",
+    "plugins/search",
+    "plugins/session",
+    "plugins/settings",
+    "plugins/settings/macros",
+    "plugins/security",
+    "plugins/templates",
+    "plugins/livecell/engine",
+    "plugins/livecell/sdui",
+    "plugins/livecell/fly",
+    "plugins/livecell/plugin",
+    "benchmark",
+    "examples/hello",
+    "examples/rpc-clients",
+    "examples/full-backend",
+    "examples/custom-tcp-framer",
+    "examples/plugin-lifecycle",
+    "examples/livecell-foundation",
+    "examples/livecell-custom-field",
+    "examples/plugin-stack",
+    "examples/livecell-cluster",
+    "examples/fly-tenant",
+    "examples/full-admin",
+    "examples/resident-sql",
+    "examples/result-dispatch",
+    "examples/search",
+    "examples/task-queues",
+    "examples/http-features",
+    "examples/grpc",
+    "examples/mailer",
+    "examples/mcp",
+    "examples/procedure-cluster",
+    "examples/webhook",
+    "examples/site",
+]
+exclude = [".claude", "desktop", "fuzz", "third_party/chitchat", "third_party/fred", "third_party/object_store", "third_party/sea-orm", "third_party/sea-orm-migration", "third_party/sqlx-core", "third_party/sqlx-sqlite"]
+
+[patch.crates-io]
+sqlx-core = { path = "third_party/sqlx-core" }
+sqlx-sqlite = { path = "third_party/sqlx-sqlite" }
+object_store = { path = "third_party/object_store" }
+
+[workspace.package]
+version = "0.0.1-alpha"
+edition = "2021"
+rust-version = "1.98.1"
+license = "MIT OR Apache-2.0"
+description = "Rust backend framework unifying HTTP, WebSocket, TCP, UDP, Task, Cron, Event, and Resident from single process to multi-node cluster"
+repository = "https://github.com/StringKe/kxed"
+homepage = "https://kxed.dev"
+readme = "README.md"
+keywords = ["backend", "framework", "async", "websocket", "rpc"]
+categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
+
+[workspace.dependencies]
+kxed = { version = "0.0.1-alpha", path = "crates/kxed" }
+kxed-core = { version = "0.0.1-alpha", path = "crates/core" }
+kxed-duration = { version = "0.0.1-alpha", path = "crates/duration" }
+kxed-event = { version = "0.0.1-alpha", path = "capabilities/event" }
+kxed-fabric = { version = "0.0.1-alpha", path = "crates/fabric" }
+kxed-i18n = { version = "0.0.1-alpha", path = "plugins/i18n/catalog" }
+kxed-livecell = { version = "0.0.1-alpha", path = "plugins/livecell/engine" }
+kxed-livecell-fly = { version = "0.0.1-alpha", path = "plugins/livecell/fly" }
+kxed-livecell-sdui = { version = "0.0.1-alpha", path = "plugins/livecell/sdui" }
+kxed-macros = { version = "0.0.1-alpha", path = "crates/macros" }
+kxed-plugin-auth = { version = "0.0.1-alpha", path = "plugins/auth" }
+kxed-plugin-authz = { version = "0.0.1-alpha", path = "plugins/authz" }
+kxed-plugin-cache = { version = "0.0.1-alpha", path = "plugins/cache" }
+kxed-plugin-device-lease = { version = "0.0.1-alpha", path = "plugins/device-lease" }
+kxed-plugin-draw = { version = "0.0.1-alpha", path = "plugins/draw" }
+kxed-plugin-features = { version = "0.0.1-alpha", path = "plugins/features" }
+kxed-plugin-http-client = { version = "0.0.1-alpha", path = "plugins/http-client" }
+kxed-plugin-i18n = { version = "0.0.1-alpha", path = "plugins/i18n" }
+kxed-plugin-inspect = { version = "0.0.1-alpha", path = "plugins/inspect" }
+kxed-plugin-ip = { version = "0.0.1-alpha", path = "plugins/ip" }
+kxed-plugin-livecell = { version = "0.0.1-alpha", path = "plugins/livecell/plugin" }
+kxed-plugin-notify = { version = "0.0.1-alpha", path = "plugins/notify" }
+kxed-plugin-object-store = { version = "0.0.1-alpha", path = "plugins/object-store" }
+kxed-plugin-openapi = { version = "0.0.1-alpha", path = "plugins/openapi" }
+kxed-plugin-rpc-java = { version = "0.0.1-alpha", path = "plugins/rpc-java" }
+kxed-plugin-rpc-php = { version = "0.0.1-alpha", path = "plugins/rpc-php" }
+kxed-plugin-rpc-ts = { version = "0.0.1-alpha", path = "plugins/rpc-ts" }
+kxed-plugin-rpc-grpc = { version = "0.0.1-alpha", path = "plugins/rpc-grpc" }
+kxed-plugin-rpc-mcp = { version = "0.0.1-alpha", path = "plugins/rpc-mcp" }
+kxed-plugin-reliable-push = { version = "0.0.1-alpha", path = "plugins/reliable-push" }
+kxed-plugin-redis = { version = "0.0.1-alpha", path = "plugins/redis" }
+kxed-plugin-seaorm = { version = "0.0.1-alpha", path = "plugins/seaorm", default-features = false }
+kxed-plugin-seaorm-macros = { version = "0.0.1-alpha", path = "plugins/seaorm/macros" }
+kxed-plugin-search = { version = "0.0.1-alpha", path = "plugins/search" }
+kxed-plugin-security = { version = "0.0.1-alpha", path = "plugins/security" }
+kxed-plugin-session = { version = "0.0.1-alpha", path = "plugins/session", default-features = false }
+kxed-plugin-settings = { version = "0.0.1-alpha", path = "plugins/settings" }
+kxed-plugin-settings-macros = { version = "0.0.1-alpha", path = "plugins/settings/macros" }
+kxed-plugin-templates = { version = "0.0.1-alpha", path = "plugins/templates" }
+kxed-presence = { version = "0.0.1-alpha", path = "capabilities/presence" }
+kxed-procedure = { version = "0.0.1-alpha", path = "capabilities/procedure" }
+kxed-resident = { version = "0.0.1-alpha", path = "capabilities/resident" }
+kxed-task = { version = "0.0.1-alpha", path = "capabilities/task" }
+anstream = { version = "1.0.0", default-features = false }
+anstyle = { version = "1.0.14", default-features = false }
+anyhow = { version = "1.0.104", default-features = false }
+arc-swap = { version = "1.9.5", default-features = false }
+argon2 = { version = "0.6.0", default-features = false, features = ["zeroize"] }
+async-stream = { version = "0.3.6", default-features = false }
+async-trait = { version = "0.1.92", default-features = false }
+axum = { version = "0.8.9", default-features = false }
+base64 = { version = "0.23.1", default-features = false }
+blake3 = { version = "1.8.7", default-features = false }
+bytes = { version = "1.12.1", default-features = false }
+chitchat = { package = "kxed-chitchat", version = "=0.0.1-alpha", path = "third_party/chitchat", default-features = false }
+ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
+ciborium-ll = { version = "0.2.2", default-features = false, features = ["std"] }
+clap = { version = "4.6.7", default-features = false }
+comfy-table = { version = "8.0.1", default-features = false }
+const-hex = { version = "1.19.3", default-features = false }
+form_urlencoded = { version = "1.2.2", default-features = false }
+fred = { package = "kxed-fred", version = "=0.0.1-alpha", path = "third_party/fred", default-features = false }
+futures-util = { version = "0.3.34", default-features = false }
+garde = { version = "0.23.0", default-features = false, features = ["derive"] }
+heck = { version = "0.5.0", default-features = false }
+html5ever = { version = "0.40.1", default-features = false }
+http-body = { version = "1.1.0", default-features = false }
+http-body-util = { version = "0.1.5", default-features = false }
+http-range-header = { version = "1.1.0", default-features = false }
+icu_calendar = { version = "2.4.0", default-features = false }
+icu_datetime = { version = "2.4.0", default-features = false }
+icu_decimal = { version = "2.4.0", default-features = false }
+icu_experimental = { version = "0.7.0", default-features = false }
+icu_locale_core = { version = "2.4.0", default-features = false }
+icu_provider = { version = "2.4.0", default-features = false }
+image = { version = "0.25.10", default-features = false }
+insta = { version = "1.49.0", default-features = false }
+inventory = { version = "0.3.25", default-features = false }
+ipnet = { version = "2.12.2", default-features = false }
+jiff = { version = "1.0.0", default-features = false }
+libc = { version = "0.2.191", default-features = false }
+loom = { version = "0.7.3", default-features = false }
+matchit = { version = "0.9.2", default-features = false }
+maxminddb = { version = "0.33.0", default-features = false }
+metrics = { version = "0.24.6", default-features = false }
+metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
+moka = { version = "0.12.16", default-features = false, features = ["future"] }
+nix = { version = "0.32.0", default-features = false }
+object_store = { version = "0.14.2", default-features = false }
+parking_lot = { version = "0.13.0", default-features = false }
+percent-encoding = { version = "2.3.2", default-features = false }
+postcard = { version = "1.1.3", default-features = false, features = ["use-std"] }
+proc-macro-crate = { version = "3.5.0", default-features = false }
+proc-macro2 = { version = "1.0.107", default-features = false }
+proptest = { version = "1.12.0", default-features = false }
+prost = { version = "0.14.6", default-features = false }
+prost-reflect = { version = "0.16.5", default-features = false, features = ["serde"] }
+prost-types = { version = "0.14.6", default-features = false }
+protox = { version = "0.10.0", default-features = false }
+pulldown-cmark = { version = "0.13.6", default-features = false }
+quote = { version = "1.0.47", default-features = false }
+reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
+ring = { version = "0.17.14", default-features = false }
+sea-orm = { package = "kxed-sea-orm", version = "=0.0.1-alpha", path = "third_party/sea-orm", default-features = false }
+sea-orm-migration = { package = "kxed-sea-orm-migration", version = "=0.0.1-alpha", path = "third_party/sea-orm-migration", default-features = false, features = ["runtime-tokio-rustls"] }
+serde = { version = "1.0.229", default-features = false }
+serde_json = { version = "1.0.154", default-features = false }
+subtle = { version = "2.6.1", default-features = false }
+syn = { version = "3.0.10", default-features = false, features = ["full"] }
+tempfile = { version = "3.27.0", default-features = false }
+thiserror = { version = "2.0.21", default-features = false }
+time = { version = "0.3.55", default-features = false }
+tokio = { version = "1.54.1", default-features = false }
+tokio-tungstenite = { version = "0.30.0", default-features = false }
+tokio-util = { version = "0.7.20", default-features = false }
+toml = { version = "1.2.1", default-features = false }
+tonic = { version = "0.14.9", default-features = false }
+tonic-prost = { version = "0.14.9", default-features = false }
+tonic-prost-build = { version = "0.14.9", default-features = false }
+tower = { version = "0.5.3", default-features = false }
+tower-http = { version = "0.7.1", default-features = false }
+tracing = { version = "0.1.44", default-features = false }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }
+trybuild = { version = "1.0.125", default-features = false }
+url = { version = "2.5.8", default-features = false }
+utoipa = { version = "6.0.0", default-features = false }
+utoipa-axum = { version = "0.3.0", default-features = false }
+uuid = { version = "1.29.2", default-features = false }
+walkdir = { version = "2.5.0", default-features = false }
+zeroize = { version = "1.9.1", default-features = false }
+
+# unsafe 只允许出现在带 `#[allow(unsafe_code)]` 与 SAFETY 说明的 FFI 调用点；rustdoc 断链在 release 的 rustdoc 步失败。
+[workspace.lints.rust]
+unsafe_code = "deny"
+# tokio 在 `cfg(loom)` 下会关掉 `net`，依赖图里的 tokio-tungstenite 随之编译失败，所以 loom 模型用自己的 cfg 名。
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kxed_loom)"] }
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+# 门禁在 --all-targets --all-features 下链接约一百个测试二进制：关掉外部依赖 debug info 并为工作区保留行号表，降低链接与磁盘开销。
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "packed"
+
+[profile.dev.package."*"]
+debug = false
+
+# 测试二进制不带 debug info，macOS 上每个二进制省掉一次 dsymutil；断言与 panic 的 file:line 来自 Location，不受影响。
+[profile.test]
+debug = false

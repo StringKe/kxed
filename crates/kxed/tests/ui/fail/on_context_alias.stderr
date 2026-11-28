@@ -1,0 +1,5 @@
+error: #[on(Notice)] first parameter must be `&AppCtx`, or `&TaskCtx` in a durable subscriber, found `&Ctx`; the type path must end in `AppCtx` or `TaskCtx`, a type alias is not accepted
+ --> tests/ui/fail/on_context_alias.rs:9:30
+  |
+9 | async fn through_alias(_ctx: &Ctx, _event: Notice) {}
+  |                              ^^^^

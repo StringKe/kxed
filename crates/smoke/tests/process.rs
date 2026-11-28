@@ -1,0 +1,283 @@
+#![cfg(unix)]
+
+use kxed::testing::EVENT_LIMIT;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::time::{Duration, Instant};
+
+const SHUTDOWN: Duration = Duration::from_secs(20);
+/// 远小于 plugin 默认 12 秒的停机 deadline：只有第二个信号的强制出口能在这之内退出。
+const FORCED_EXIT: Duration = Duration::from_secs(5);
+
+struct SmokeProcess {
+    child: Child,
+    log: PathBuf,
+    addr_file: PathBuf,
+}
+
+impl Drop for SmokeProcess {
+    fn drop(&mut self) {
+        if matches!(self.child.try_wait(), Ok(None)) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+        if std::thread::panicking() {
+            let output = std::fs::read_to_string(&self.log).unwrap_or_default();
+            eprintln!("kxed-smoke output:\n{output}");
+        }
+    }
+}
+
+#[test]
+fn the_binary_serves_its_route_and_probes_then_exits_zero_on_sigterm() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let (mut process, http) = start_ready(workdir.path(), None);
+    assert_eq!(
+        get(http, "/healthz").expect("GET /healthz"),
+        (200, b"ok".to_vec())
+    );
+    assert_eq!(
+        get(http, "/hi").expect("GET /hi"),
+        (200, b"hello-kxed".to_vec())
+    );
+    assert_eq!(get(http, "/missing").expect("GET /missing").0, 404);
+
+    terminate(&process.child);
+    let status = wait_for_exit(&mut process.child, SHUTDOWN);
+    assert!(
+        status.success(),
+        "kxed-smoke exited with {status} after SIGTERM"
+    );
+}
+
+#[test]
+fn sigterm_during_startup_rolls_back_and_exits_zero() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let http = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let mut process = spawn(workdir.path().to_path_buf(), http, Some("start"));
+    wait_for_log(&mut process, "start stalled");
+
+    terminate(&process.child);
+    let status = wait_for_exit(&mut process.child, SHUTDOWN);
+    assert!(
+        status.success(),
+        "kxed-smoke exited with {status} after SIGTERM during startup"
+    );
+}
+
+#[test]
+fn a_second_signal_forces_a_stalled_shutdown_to_exit_nonzero() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let (mut process, _http) = start_ready(workdir.path(), Some("drain"));
+    terminate(&process.child);
+    wait_for_log(&mut process, "drain stalled");
+
+    terminate(&process.child);
+    let status = wait_for_exit(&mut process.child, FORCED_EXIT);
+    assert!(
+        !status.success(),
+        "kxed-smoke exited with {status} after a forced shutdown"
+    );
+}
+
+#[test]
+fn a_terminal_plugin_failure_shuts_down_and_exits_nonzero_on_its_own() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let http = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let mut process = spawn(workdir.path().to_path_buf(), http, Some("fail"));
+
+    let status = wait_for_exit(&mut process.child, SHUTDOWN);
+    assert!(
+        !status.success(),
+        "kxed-smoke exited with {status} after a terminal failure"
+    );
+    let output = std::fs::read_to_string(&process.log).expect("read process log");
+    assert!(output.contains("plugin failed terminally"), "{output}");
+}
+
+#[test]
+fn one_signal_during_terminal_failure_shutdown_does_not_force_exit() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let http = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let mut process = spawn(workdir.path().to_path_buf(), http, Some("fail-drain"));
+    wait_for_log(&mut process, "drain stalled");
+
+    terminate(&process.child);
+    std::thread::sleep(FORCED_EXIT);
+    assert!(
+        matches!(process.child.try_wait(), Ok(None)),
+        "the first signal during a terminal-failure shutdown forced an exit"
+    );
+    let status = wait_for_exit(&mut process.child, SHUTDOWN);
+    assert!(!status.success(), "kxed-smoke exited with {status}");
+    let output = std::fs::read_to_string(&process.log).expect("read process log");
+    assert!(output.contains("plugin failed terminally"), "{output}");
+}
+
+fn terminate(child: &Child) {
+    let pid = child.id().to_string();
+    let signalled = Command::new("kill")
+        .args(["-TERM", &pid])
+        .status()
+        .expect("run kill");
+    assert!(signalled.success(), "kill -TERM {pid} returned {signalled}");
+}
+
+fn wait_for_log(process: &mut SmokeProcess, marker: &str) {
+    let deadline = Instant::now() + EVENT_LIMIT;
+    loop {
+        if std::fs::read_to_string(&process.log).is_ok_and(|output| output.contains(marker)) {
+            return;
+        }
+        if let Some(status) = process.child.try_wait().expect("poll kxed-smoke") {
+            panic!("kxed-smoke exited with {status} before logging {marker:?}");
+        }
+        assert!(
+            Instant::now() < deadline,
+            "kxed-smoke did not log {marker:?} within {EVENT_LIMIT:?}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[cfg(feature = "fabric-failure")]
+#[test]
+fn a_fabric_task_failure_shuts_down_and_exits_nonzero_on_its_own() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let http = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    let failure = "injected Fabric mesh-loop exit";
+    let mut process = spawn_with(
+        workdir.path().to_path_buf(),
+        http,
+        &[("SMOKE_FABRIC_FAILURE", failure)],
+    );
+
+    let status = wait_for_exit(&mut process.child, SHUTDOWN);
+    assert!(!status.success(), "kxed-smoke exited with {status}");
+    let output = std::fs::read_to_string(&process.log).expect("read process log");
+    assert!(output.contains("plugin failed terminally"), "{output}");
+    assert!(output.contains(&format!("fabric: {failure}")), "{output}");
+}
+
+fn spawn(workdir: PathBuf, http: SocketAddr, stall: Option<&str>) -> SmokeProcess {
+    spawn_with(
+        workdir,
+        http,
+        stall.map(|phase| ("SMOKE_STALL", phase)).as_slice(),
+    )
+}
+
+fn spawn_with(workdir: PathBuf, http: SocketAddr, env: &[(&str, &str)]) -> SmokeProcess {
+    let log = workdir.join("process.log");
+    let addr_file = workdir.join("addr.json");
+    let stdout = std::fs::File::create(&log).expect("create process log");
+    let stderr = stdout.try_clone().expect("share process log");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kxed-smoke"));
+    command.env_clear().envs(env.iter().copied());
+    let child = command
+        .current_dir(&workdir)
+        .env("KXED__SERVER__HTTP__BIND", http.to_string())
+        .env("KXED__SERVER__ADDR_FILE", &addr_file)
+        .env("KXED__SERVER__TCP__BIND", "127.0.0.1:0")
+        .env("KXED__SERVER__UDP__BIND", "127.0.0.1:0")
+        .env("KXED__FABRIC__CLUSTER__BIND", "127.0.0.1:0")
+        .env("KXED__FABRIC__GOSSIP__BIND", "127.0.0.1:0")
+        .stdout(Stdio::from(stdout))
+        .stderr(Stdio::from(stderr))
+        .spawn()
+        .expect("spawn kxed-smoke");
+    SmokeProcess {
+        child,
+        log,
+        addr_file,
+    }
+}
+
+#[test]
+fn an_occupied_http_port_fails_startup_with_the_bind_error() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let occupied = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("occupy a port");
+    let http = occupied.local_addr().expect("occupied port address");
+    let mut process = spawn(workdir.path().to_path_buf(), http, None);
+
+    let status = wait_for_exit(&mut process.child, SHUTDOWN);
+    drop(occupied);
+
+    assert!(!status.success(), "kxed-smoke exited with {status}");
+    let output = std::fs::read_to_string(&process.log).expect("read process log");
+    assert!(output.contains("Address already in use"), "{output}");
+}
+
+/// HTTP 绑定 `127.0.0.1:0`，实际端口从子进程就绪后写出的地址文件读回。
+fn start_ready(workdir: &Path, stall: Option<&str>) -> (SmokeProcess, SocketAddr) {
+    let mut process = spawn(
+        workdir.to_path_buf(),
+        SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+        stall,
+    );
+    let deadline = Instant::now() + EVENT_LIMIT;
+    let addrs = loop {
+        if let Some(status) = process.child.try_wait().expect("poll kxed-smoke") {
+            panic!("kxed-smoke exited before readiness with {status}");
+        }
+        if let Ok(addrs) = kxed::app::AddrFile::read(&process.addr_file) {
+            break addrs;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "kxed-smoke wrote no address file within {EVENT_LIMIT:?}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(addrs.pid, process.child.id());
+    assert_eq!(
+        get(addrs.http, "/readyz").expect("readiness probe"),
+        (200, b"ready".to_vec())
+    );
+    (process, addrs.http)
+}
+
+fn wait_for_exit(child: &mut Child, limit: Duration) -> ExitStatus {
+    let deadline = Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait().expect("poll kxed-smoke") {
+            return status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "kxed-smoke did not exit within {limit:?}"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn get(addr: SocketAddr, path: &str) -> std::io::Result<(u16, Vec<u8>)> {
+    let mut stream = TcpStream::connect_timeout(&addr, EVENT_LIMIT)?;
+    stream.set_read_timeout(Some(EVENT_LIMIT))?;
+    write!(
+        stream,
+        "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+    )?;
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response)?;
+    let invalid = |message: &str| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("{path}: {message}"),
+        )
+    };
+    let split = response
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .ok_or_else(|| invalid("response has no header terminator"))?;
+    let head = std::str::from_utf8(&response[..split])
+        .map_err(|_| invalid("response header is not UTF-8"))?;
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .ok_or_else(|| invalid("malformed status line"))?;
+    Ok((status, response[split + 4..].to_vec()))
+}

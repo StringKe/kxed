@@ -1,0 +1,218 @@
+[package]
+name = "kxed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description.workspace = true
+documentation = "https://docs.rs/kxed"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+default = []
+testing = ["kxed-core/testing", "kxed-procedure/testing", "kxed-task/testing", "kxed-event/testing", "dep:reqwest", "reqwest/cookies", "reqwest/form", "reqwest/query", "dep:tokio-tungstenite", "dep:tempfile", "dep:libc", "kxed-plugin-http-client?/testing", "kxed-plugin-seaorm?/testing", "kxed-plugin-livecell?/testing"]
+fuzz = []
+tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
+tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
+http2 = ["hyper/http2", "hyper-util/http2"]
+grpc = ["http2", "dep:tonic", "tonic/router"]
+compression = ["tower-http/compression-gzip", "tower-http/compression-br", "tower-http/compression-zstd"]
+static-files = ["tower-http/fs", "tower-http/set-header"]
+multipart = ["kxed-core/multipart", "kxed-plugin-object-store?/multipart"]
+otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:opentelemetry-proto", "dep:prost", "dep:reqwest", "reqwest/blocking", "dep:opentelemetry-appender-tracing", "dep:tracing-opentelemetry", "tracing-subscriber/registry"]
+task-sql = ["dep:sea-orm", "kxed-core/sea-orm", "kxed-task/storage-sql"]
+task-sqlite = ["task-sql", "kxed-task/storage-sqlite"]
+task-postgres = ["task-sql", "kxed-task/storage-postgres"]
+task-mysql = ["task-sql", "kxed-task/storage-mysql"]
+task-redis = ["kxed-task/storage-redis"]
+task-redis-tls = ["task-redis", "kxed-task/storage-redis-tls"]
+auth = ["dep:kxed-plugin-auth", "kxed-plugin-livecell?/auth"]
+auth-session = ["auth", "session", "kxed-plugin-auth/session"]
+auth-sqlite = ["auth", "kxed-plugin-auth/storage-sqlite"]
+auth-postgres = ["auth", "kxed-plugin-auth/storage-postgres"]
+auth-mysql = ["auth", "kxed-plugin-auth/storage-mysql"]
+authz = ["auth", "dep:kxed-plugin-authz", "kxed-plugin-livecell?/authz"]
+cache = ["dep:kxed-plugin-cache"]
+cache-redis = ["cache", "redis", "kxed-plugin-cache/storage-redis"]
+device-lease = ["cache", "dep:kxed-plugin-device-lease"]
+draw = ["dep:kxed-plugin-draw"]
+http-client = ["dep:kxed-plugin-http-client", "kxed-plugin-notify?/http"]
+i18n = ["dep:kxed-plugin-i18n"]
+inspect = ["dep:kxed-plugin-inspect"]
+ip = ["dep:kxed-plugin-ip"]
+ip-update = ["ip", "http-client", "kxed-plugin-ip/update"]
+features = ["dep:kxed-plugin-features"]
+cluster-backends =["redis", "task-redis", "kxed-plugin-session?/storage-redis", "kxed-plugin-cache?/storage-redis", "kxed-plugin-security?/storage-redis", "kxed-plugin-reliable-push?/storage-redis"]
+livecell = ["dep:kxed-plugin-livecell", "i18n"]
+livecell-sdui = ["livecell", "kxed-plugin-livecell/sdui"]
+livecell-fly = ["livecell-sdui", "auth-session", "session", "dep:kxed-livecell-fly", "kxed-plugin-livecell/fly", "kxed-plugin-settings?/fly"]
+livecell-fly-seaorm = ["livecell-fly", "kxed-livecell-fly/seaorm", "kxed-plugin-livecell/fly-seaorm"]
+livecell-object-store = ["livecell", "object-store", "kxed-plugin-livecell/object-store"]
+notify = ["dep:kxed-plugin-notify"]
+object-store = ["dep:kxed-plugin-object-store"]
+openapi = ["dep:kxed-plugin-openapi"]
+procedure-client = ["kxed-procedure/client"]
+reliable-push = ["dep:kxed-plugin-reliable-push"]
+reliable-push-redis = ["reliable-push", "redis", "kxed-plugin-reliable-push/storage-redis"]
+redis = ["dep:kxed-plugin-redis"]
+rpc-java = ["dep:kxed-plugin-rpc-java"]
+rpc-php = ["dep:kxed-plugin-rpc-php"]
+rpc-ts = ["dep:kxed-plugin-rpc-ts"]
+rpc-grpc = ["dep:kxed-plugin-rpc-grpc"]
+rpc-mcp = ["dep:kxed-plugin-rpc-mcp"]
+redis-tls = ["redis", "kxed-plugin-redis/tls"]
+redis-tls-ring = ["redis", "kxed-plugin-redis/tls-ring"]
+redis-sentinel = ["redis", "kxed-plugin-redis/sentinel"]
+redis-replicas = ["redis", "kxed-plugin-redis/replicas"]
+redis-unix-sockets = ["redis", "kxed-plugin-redis/unix-sockets"]
+security = ["dep:kxed-plugin-security", "kxed-plugin-livecell?/security"]
+security-redis = ["security", "redis", "kxed-plugin-security/storage-redis"]
+session = ["dep:kxed-plugin-session"]
+settings = ["dep:kxed-plugin-settings"]
+session-redis = ["session", "redis", "kxed-plugin-session/storage-redis"]
+seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "task-postgres", "kxed-plugin-auth?/storage-postgres", "kxed-plugin-session?/storage-postgres", "kxed-livecell-fly?/storage-postgres"]
+seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "task-mysql", "kxed-plugin-auth?/storage-mysql", "kxed-plugin-session?/storage-mysql", "kxed-livecell-fly?/storage-mysql"]
+seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite", "task-sqlite", "kxed-plugin-auth?/storage-sqlite", "kxed-plugin-session?/storage-sqlite", "kxed-livecell-fly?/storage-sqlite"]
+seaorm-migration = ["kxed-plugin-seaorm?/migration"]
+seaorm-object-store = ["object-store", "multipart", "kxed-plugin-seaorm?/object-store"]
+seaorm-decimal = ["kxed-plugin-seaorm?/decimal"]
+seaorm-time = ["kxed-plugin-seaorm?/time"]
+search = ["dep:kxed-plugin-search"]
+search-elasticsearch = ["search", "kxed-plugin-search/elasticsearch"]
+search-opensearch = ["search", "kxed-plugin-search/opensearch"]
+search-clickhouse = ["search", "kxed-plugin-search/clickhouse"]
+search-lake = ["search", "kxed-plugin-search/lake"]
+search-meilisearch = ["search", "kxed-plugin-search/meilisearch"]
+search-typesense = ["search", "kxed-plugin-search/typesense"]
+templates = ["dep:kxed-plugin-templates"]
+templates-autoreload = ["templates", "kxed-plugin-templates/autoreload"]
+
+[dependencies]
+anstream = { workspace = true, features = ["auto"] }
+anstyle = { workspace = true, features = ["std"] }
+arc-swap = { workspace = true, default-features = true }
+axum = { workspace = true, default-features = true, features = ["ws"] }
+blake3 = { workspace = true, default-features = true }
+bytes = { workspace = true, default-features = true }
+ciborium.workspace = true
+clap = { workspace = true, features = ["std", "help", "usage", "error-context", "suggestions", "color", "string"] }
+comfy-table.workspace = true
+const-hex = { workspace = true, default-features = true }
+inventory = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-event.workspace = true
+kxed-fabric.workspace = true
+kxed-macros.workspace = true
+kxed-presence.workspace = true
+kxed-procedure.workspace = true
+kxed-resident.workspace = true
+kxed-task.workspace = true
+kxed-plugin-cache = { workspace = true, optional = true }
+kxed-plugin-device-lease = { workspace = true, optional = true }
+kxed-plugin-draw = { workspace = true, optional = true }
+kxed-plugin-features = { workspace = true, optional = true }
+kxed-plugin-http-client = { workspace = true, optional = true }
+kxed-plugin-auth = { workspace = true, optional = true }
+kxed-plugin-authz = { workspace = true, optional = true }
+kxed-plugin-i18n = { workspace = true, optional = true }
+kxed-plugin-inspect = { workspace = true, optional = true }
+kxed-plugin-ip = { workspace = true, optional = true }
+kxed-plugin-livecell = { workspace = true, optional = true }
+kxed-livecell-fly = { workspace = true, optional = true }
+kxed-plugin-notify = { workspace = true, optional = true }
+kxed-plugin-object-store = { workspace = true, optional = true }
+kxed-plugin-openapi = { workspace = true, optional = true }
+kxed-plugin-rpc-java = { workspace = true, optional = true }
+kxed-plugin-rpc-php = { workspace = true, optional = true }
+kxed-plugin-rpc-ts = { workspace = true, optional = true }
+kxed-plugin-rpc-grpc = { workspace = true, optional = true }
+kxed-plugin-rpc-mcp = { workspace = true, optional = true }
+kxed-plugin-reliable-push = { workspace = true, optional = true }
+kxed-plugin-redis = { workspace = true, optional = true }
+kxed-plugin-security = { workspace = true, optional = true }
+kxed-plugin-seaorm = { workspace = true, optional = true }
+kxed-plugin-search = { workspace = true, optional = true }
+kxed-plugin-session = { workspace = true, optional = true }
+kxed-plugin-settings = { workspace = true, optional = true }
+kxed-plugin-templates = { workspace = true, optional = true }
+futures-util = { workspace = true, default-features = true }
+http-body = { workspace = true, default-features = true }
+httpdate = "1.0.3"
+kxed-duration = { workspace = true, default-features = true }
+hyper = { version = "1", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1", features = ["service", "tokio", "client-legacy", "http1"] }
+ipnet = { workspace = true, default-features = true }
+matchit = { workspace = true, default-features = true }
+metrics = { workspace = true, default-features = true }
+metrics-exporter-prometheus.workspace = true
+opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }
+opentelemetry-appender-tracing = { version = "0.33", default-features = false, optional = true }
+opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }
+opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "http-json", "reqwest-blocking-client", "trace", "metrics", "logs"], optional = true }
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "metrics", "with-serde"], optional = true }
+parking_lot = { workspace = true, default-features = true }
+postcard.workspace = true
+prost = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"], optional = true }
+sea-orm = { workspace = true, optional = true }
+serde ={ workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+socket2 = { version = "0.6", features = ["all"] }
+tempfile = { workspace = true, default-features = true, optional = true }
+tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "logging"], optional = true }
+tokio-tungstenite = { workspace = true, default-features = true, optional = true }
+tokio-util = { workspace = true, default-features = true, features = ["codec", "rt"] }
+tonic = { workspace = true, optional = true }
+tower-http = { workspace = true, default-features = true, features = ["limit", "timeout", "trace"] }
+tower-layer = "0.3"
+tower-service = "0.3"
+tracing = { workspace = true, default-features = true }
+tracing-appender = "0.2.5"
+tracing-opentelemetry = { version = "0.34", default-features = false, optional = true }
+tracing-subscriber = { workspace = true, features = ["json"] }
+x509-parser = { version = "0.18", default-features = false, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true, default-features = true, optional = true }
+
+[dev-dependencies]
+base64 = { workspace = true, default-features = true }
+ciborium = { workspace = true, default-features = true }
+garde = { workspace = true, default-features = true }
+insta = { workspace = true, features = ["json"] }
+# 本 crate 的测试带持久 Task 存储运行；缺省构建没有 SQL，由 manifest-check 核对依赖树。不带 version，cargo package 才会剥掉它
+kxed = { path = ".", features = ["task-sqlite", "testing", "procedure-client", "auth"] }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-procedure = { workspace = true, features = ["host", "testing"] }
+kxed-event = { workspace = true, features = ["testing"] }
+kxed-fabric = { workspace = true, features = ["testing"] }
+rcgen = "0.14"
+reqwest = { workspace = true, features = ["rustls", "http2", "gzip", "brotli", "zstd", "multipart"] }
+sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
+tempfile = { workspace = true, default-features = true }
+tonic = { workspace = true, features = ["channel", "router"] }
+tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
+tokio-tungstenite = { workspace = true, default-features = true }
+futures-util = { workspace = true, default-features = true }
+trybuild = { workspace = true, default-features = true }
+utoipa = { workspace = true, default-features = true }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = { workspace = true, default-features = true }
+
+[target.'cfg(kxed_loom)'.dependencies]
+loom = { workspace = true, features = ["futures"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

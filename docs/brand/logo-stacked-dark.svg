@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 168" width="180" height="168" fill="none">
+  <defs>
+    <linearGradient id="kxed-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#228be6"/>
+      <stop offset="52%" stop-color="#1971c2"/>
+      <stop offset="100%" stop-color="#145594"/>
+    </linearGradient>
+    <linearGradient id="kxed-rim" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="kxed-facet" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e7f5ff"/>
+      <stop offset="100%" stop-color="#a5d8ff"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(42, 8) scale(1.5)">
+    <rect width="64" height="64" rx="15" fill="url(#kxed-bg)"/>
+    <rect x="0.5" y="0.5" width="63" height="63" rx="14.5" stroke="url(#kxed-rim)" stroke-width="1"/>
+    <rect x="15.5" y="13" width="8.5" height="38" rx="1.5" fill="#ffffff"/>
+    <path d="M38 13 H50 L27 36 V24 Z" fill="#ffffff"/>
+    <path d="M33 34 L50 51 H38 L27 40 Z" fill="url(#kxed-facet)"/>
+  </g>
+  <g transform="translate(31.35, 110)" fill="#ffffff">
+    <path d="M0 12 H6.2 V31.2 L16.8 21 H24.5 L13.4 31.8 L25.2 46 H17.4 L9.1 35.6 L6.2 38.3 V46 H0 Z"/>
+    <path d="M28.0 21 H35.2 L40.6 28.9 L46.0 21 H53.1 L44.3 33.1 L53.6 46 H46.3 L40.5 37.5 L34.7 46 H27.5 L36.8 33.2 Z"/>
+    <path fill-rule="evenodd" d="M71.0 20.4 C79.0 20.4 84.2 25.8 84.2 33.4 V35.2 H63.5 C64.0 39.2 66.9 41.6 71.5 41.6 C74.6 41.6 77.0 40.4 78.7 38.5 L82.9 42.1 C80.2 45.1 76.3 46.6 71.2 46.6 C62.8 46.6 57.2 41.2 57.2 33.5 C57.2 25.7 62.8 20.4 71.0 20.4 Z M63.6 30.8 H78.0 C77.7 27.3 75.0 25.1 71.0 25.1 C67.0 25.1 64.3 27.3 63.6 30.8 Z"/>
+    <path fill-rule="evenodd" d="M111.1 12 H117.3 V46 H111.3 V42.2 C109.3 44.9 106.0 46.6 101.8 46.6 C94.4 46.6 89.2 41.1 89.2 33.5 C89.2 25.9 94.4 20.4 101.8 20.4 C105.9 20.4 109.1 22.0 111.1 24.6 V12 Z M103.2 25.5 C98.5 25.5 95.5 28.8 95.5 33.5 C95.5 38.2 98.5 41.5 103.2 41.5 C108.0 41.5 111.1 38.2 111.1 33.5 C111.1 28.8 108.0 25.5 103.2 25.5 Z"/>
+  </g>
+</svg>

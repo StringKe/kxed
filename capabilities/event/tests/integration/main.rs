@@ -1,0 +1,13 @@
+mod capability;
+mod codec_rejection;
+mod durable_skip;
+mod frame_preflight;
+mod handler_timeout;
+mod lifecycle_boundary;
+mod log_capture;
+mod once_delivery;
+mod panic_scope;
+mod partial_busy;
+mod payload_compat;
+mod reject_log;
+mod remote_copy;

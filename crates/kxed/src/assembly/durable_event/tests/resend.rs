@@ -1,0 +1,163 @@
+//! 两个 durable 订阅者时，部分接纳后以同一 key 重发只补投其余订阅者；事务内带 key 的发布整笔重做也只投递一次。
+
+use super::super::publication::{prepare, submit_each};
+use super::super::EmitError;
+use super::keyed::runtime;
+use crate::ctx::AppCtxEvent;
+use crate::{event, on, App, AppCtx, AppErr};
+use kxed_core::testing::EVENT_LIMIT;
+use kxed_task::storage::BeginWrite as _;
+use kxed_task::{AppCtxTasks as _, IdempotencyKey, TaskId, TaskSubmitError};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+
+static DELIVERED: Mutex<Vec<(&'static str, u64)>> = Mutex::new(Vec::new());
+
+fn log() -> MutexGuard<'static, Vec<(&'static str, u64)>> {
+    DELIVERED.lock().expect("delivery log")
+}
+
+#[event]
+struct Paired {
+    n: u64,
+}
+
+#[on(Paired, durable)]
+async fn paired_audit(event: Paired) -> Result<(), AppErr> {
+    log().push(("audit", event.n));
+    Ok(())
+}
+
+#[on(Paired, durable)]
+async fn paired_mail(event: Paired) -> Result<(), AppErr> {
+    log().push(("mail", event.n));
+    Ok(())
+}
+
+fn count(subscriber: &str, n: u64) -> usize {
+    log()
+        .iter()
+        .filter(|(seen, value)| *seen == subscriber && *value == n)
+        .count()
+}
+
+async fn wait_for_both(n: u64) {
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while count("audit", n) == 0 || count("mail", n) == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("both subscribers of {n} run; delivered: {:?}", *log()));
+}
+
+/// 不经发布入口直接提交同一组投递：同 key 时存储按幂等键返回已接纳的那条 Task。
+async fn admitted_ids(app: &AppCtx, event: &Paired, key: &IdempotencyKey) -> Vec<(String, TaskId)> {
+    let deliveries = prepare(app, event, Some(key)).expect("prepare");
+    let mut ids = Vec::new();
+    for (task, key) in deliveries {
+        let handler = task.handler.clone();
+        let handle = app.submit(task).key(key).await.expect("admit");
+        ids.push((handler, handle.id()));
+    }
+    ids
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_keyed_resend_after_partial_admission_admits_only_the_rest() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let running = App::new()
+        .config(runtime(&directory.path().join("tasks.sqlite")))
+        .start()
+        .await
+        .expect("start");
+    let app = running.app();
+    let order = IdempotencyKey::new("order-partial").expect("key");
+    let event = Paired { n: 1 };
+
+    let deliveries = prepare(app, &event, Some(&order)).expect("prepare");
+    assert_eq!(deliveries.len(), 2, "two durable subscribers");
+    let first = Mutex::new(None);
+    let mut calls = 0;
+    let error = submit_each(deliveries, |task, key| {
+        calls += 1;
+        let (call, first) = (calls, &first);
+        async move {
+            if call > 1 {
+                return Err(TaskSubmitError::Closed);
+            }
+            let handler = task.handler.clone();
+            let handle = app.submit(task).key(key).await?;
+            *first.lock().expect("first") = Some((handler, handle.id()));
+            Ok(())
+        }
+    })
+    .await
+    .expect_err("the second subscriber is not admitted");
+    let first = first.into_inner().expect("first");
+    let (first_handler, first_id) = first.expect("one subscriber is admitted");
+    let EmitError::PartiallyAdmitted { admitted, .. } = &error else {
+        panic!("expected PartiallyAdmitted, got {error:?}");
+    };
+    assert_eq!(admitted, std::slice::from_ref(&first_handler));
+
+    app.emit(Paired { n: 1 })
+        .key("order-partial")
+        .await
+        .expect("a resend with the same key admits the rest");
+    wait_for_both(1).await;
+    assert_eq!(count("audit", 1), 1);
+    assert_eq!(count("mail", 1), 1);
+
+    let ids = admitted_ids(app, &event, &order).await;
+    let reused = ids
+        .iter()
+        .find(|(handler, _)| *handler == first_handler)
+        .map(|(_, id)| *id);
+    assert_eq!(
+        reused,
+        Some(first_id),
+        "the admitted subscriber keeps its first Task"
+    );
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_redone_keyed_transaction_delivers_once() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let db = directory.path().join("tasks.sqlite");
+    let running = App::new()
+        .config(runtime(&db))
+        .start()
+        .await
+        .expect("start");
+    let app = running.app();
+    let url = format!("sqlite://{}?mode=rwc", db.display());
+    let connection = sea_orm::Database::connect(url).await.expect("connect");
+
+    let rolled_back = connection.begin_write().await.expect("begin");
+    app.emit(Paired { n: 2 })
+        .key("order-in-txn")
+        .within(&rolled_back)
+        .await
+        .expect("emit inside the transaction");
+    rolled_back.rollback().await.expect("rollback");
+
+    for round in ["first commit", "redo after an unknown commit"] {
+        let transaction = connection.begin_write().await.expect("begin");
+        app.emit(Paired { n: 2 })
+            .key("order-in-txn")
+            .within(&transaction)
+            .await
+            .unwrap_or_else(|error| panic!("{round}: {error}"));
+        transaction.commit().await.expect("commit");
+    }
+
+    app.emit(Paired { n: 3 }).await.expect("emit");
+    // 之后提交的事件已经执行完，redo 若多建了记录也早已轮到。
+    wait_for_both(3).await;
+    wait_for_both(2).await;
+    assert_eq!(count("audit", 2), 1);
+    assert_eq!(count("mail", 2), 1);
+    running.shutdown().await.expect("shutdown");
+}

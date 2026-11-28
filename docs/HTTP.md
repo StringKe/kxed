@@ -1,0 +1,170 @@
+# HTTP 参考
+
+本文是原生 HTTP 路由层（`App::routes`）的速查手册，涵盖路由挂载、`AppErr` 错误映射、分组中间件、上下文方法、幂等键提取器与 `TestApp` 集成测试。常规业务 JSON 接口优先写成 [Procedure](PROCEDURE.md)；处理第三方 Webhook 原始字节验签、multipart 流式上传、HTML 模板、静态目录或自定义 Axum 中间件时使用本文接口（入门步骤见 [HTTP 路由教程](guide/02-http.md)）。
+
+```mermaid
+flowchart LR
+    req["入站 HTTP 请求"] --> admit["连接准入与 ClientIp 还原"]
+    admit --> sec["Security 与 Auth 管线"]
+    sec --> hit{"命中业务路由?"}
+    hit -- "否" --> fb["fallback 或 404"]
+    hit -- "是" --> mw["范围 layer（顶层 -> group -> 单路由）"]
+    mw --> ext["提取器解析与 Valid 校验"]
+    ext --> h["执行 Handler 返回 Result"]
+```
+
+## 路由与错误写法
+
+`App::routes` 将 `&mut kxed::http::Router` 传给闭包配置路由与中间件：
+
+<!-- 不编译：示意顶层中间件、普通路由与 /admin 路由分组组合，index 与 stats 由应用定义 -->
+```rust,ignore
+use kxed::axum::extract::Request;
+use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::response::Response;
+
+async fn no_store(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.headers_mut().insert(
+        kxed::axum::http::header::CACHE_CONTROL,
+        kxed::axum::http::HeaderValue::from_static("no-store"),
+    );
+    response
+}
+
+App::new().routes(|router| {
+    router
+        .layer(from_fn(no_store))
+        .route("/", get(index))
+        .group("/admin", |admin| {
+            admin.route("/stats", get(stats));
+        });
+});
+```
+
+`kxed::http::Router` 常用挂载方法速查：
+
+| 场景需求 | `Router` 写法 | 说明 |
+| --- | --- | --- |
+| 注册单方法或多方法路由 | `route("/items", get(list).post(create))` | 接收 prelude 的 `get`、`post` 等返回的 `MethodRoute`（简写 `router.get(path, h)` 等价）；`./app routes` 自动列出全部方法，转原生写 `.into_axum()` |
+| 同步登记 OpenAPI（`openapi` feature） | `api(routes!(h))` | handler 标 `#[utoipa::path]`，单次 `routes!` 仅放同一路径上的 handler，见 [OpenAPI 文档](guide/19-api.md#openapi-文档) |
+| 不限方法或指定方法集合 | `any(path, h)` / `route(path, kxed::http::on(filter, h))` | `any` 同时接收 `GET`，读 Cookie 且有写副作用的回调请限定 `post` |
+| 接入现成 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))` | 直接传 `MethodRouter` 会编译报错并提示该转换写法 |
+| 路由分组与局部中间件 | `group("/admin", \|g\| { g.layer(..).route(..); })` | 组内路径拼接在前缀后，`g.layer(..)` 仅作用于该组 |
+| 挂载或合并现成 `axum::Router` | `nest_axum(prefix, r)` / `merge_axum(r)` / `map_axum(\|r\| ..)` | `App::axum_router(r)` 会丢弃传入 Router 自带的 fallback（如 tonic 的 `UNIMPLEMENTED`），`merge_axum` 则保留它作为全局兜底 |
+| 注册 WebSocket 或未匹配兜底 | `ws(path, handler)` / `fallback(handler)` | `ws` 等价于 `App::ws`；`fallback` 处理未命中任何路由的请求 |
+
+> [!IMPORTANT]
+> 重复挂载相同 `(path, method)` 或同位置路径参数名不一致（如 `/notes/{id}` 与 `/notes/{note}`）会在启动与 `config check` 时报 `conflicting HTTP route <path>: ..`；原生路由合并冲突报 `conflicting axum router: ..`。所有 handler 与 Fabric 内部通信共享 Tokio 工作线程，同步 I/O、重计算或长耗时阻塞锁必须放入 `tokio::task::spawn_blocking`（或 `PluginTasks::spawn_blocking`），否则会卡死同线程心跳与其他连接。
+
+进阶扩展见 [HTTP 扩展（SSE、上传、静态目录）](guide/14-http-extras.md)、[TLS 与 gRPC](guide/15-tls-grpc.md) 及 [路由进阶](guide/21-routing.md)。
+
+### 返回错误
+
+handler 统一返回 `Result<T, AppErr>`，框架自动序列化为标准 JSON `ErrorBody`；Task、Resident、Event、`CacheError`、`AuthError`、`ObjectStoreError`、`SessionError` 与 SeaORM `DbErr` 均可直接用 `?` 传播（映射规则见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) 与 [第 12 节](SPEC.md#12-有界接纳和错误语义)）。
+
+| 错误构造或输入异常 | HTTP 状态码与错误码 | 响应与重试语义 |
+| --- | --- | --- |
+| `AppErr::bad_request(m)` / `conflict(m)` / `unprocessable(m)` | `400` / `409` / `422` | 原样向客户端输出消息 `m` |
+| `AppErr::unauthorized()` / `AppErr::forbidden()` | `401 unauthorized` / `403 forbidden` | 业务「未登录」与「无权限」标准响应 |
+| `AppErr::not_found()` | `404 not_found` | 消息固定为 `not found`（与 `Decision::NotFound` 逐字节一致）；需自定义文案写 `AppErr::new(StatusCode::NOT_FOUND, m)` |
+| `AppErr::internal(d)` / `?` 传播 `io::Error` 等 | `500`（消息固定 `internal error`） | 详细原因 `d` 仅写服务端日志；分类为结果未知，幂等调用与持久订阅会触发重试 |
+| `AppErr::wiring(d)` / `AppErr::invariant(d)` | `500`（消息固定 `internal error`） | 分别表示「缺少插件/接线错误」与「库内数据违反不变量」；重试结果不变，分类为已决（不重发） |
+| `.with_code(c)` / `.with_detail(k, v)` / `.with_field_error(f, m)` / `.with_retry_after(d)` | 保持原状态码 | 附加机器错误码、`details` 扩展键值、字段级错误映射或 `Retry-After` 响应头 |
+| 请求提取失败（JSON / Form / Query / Path） | `400`（缺对应 `Content-Type` 返 `415 unsupported_media_type`） | 进入 handler 前直接拦截，分别返回 `invalid_json`、`invalid_form`、`invalid_query` 或 `invalid_path` |
+| `kxed::http::extract::Valid<Json<T>>` 校验未通过 | `422 validation_failed` | `T` 派生 `Validate` 并标 `#[garde(..)]`（仅用自定义 `Context`/`inner` 写 `#[derive(garde::Validate)]` 时才需显式依赖 `garde 0.23`） |
+
+动态查库字段校验（如邮箱已注册）在 handler 内构造 `FieldViolation` 传给 `ValidationRejection::new_localized`（配合 `HeaderMap` 与 `i18n` 插件自动按语言翻译 `validation-<rule>`，见 [i18n 校验文案](../plugins/i18n/README.md#校验文案)）；SSR 表单失败回显见 [模板重渲染](../plugins/templates/README.md#表单校验失败后重渲染) 与 [Session 闪存](../plugins/session/README.md#闪存与表单回显)。
+
+> [!WARNING]
+> **产生数据库写入等副作用后，切勿直接用 `?` 传播可能返回 503 的调用**（如 `ctx.emit` 队列满返回 `Reject::Busy`）：HTTP 503 代表「请求确定未执行」，网关或客户端自动重发会导致重复下单。请把可能过载的调用移到落库前，或在落库后改写 `.after_side_effect()?` 将 503 转为 500：
+
+<!-- 不编译：示意落库后通过 after_side_effect 防止 503 触发客户端重复下单 -->
+```rust,ignore
+async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<OrderId>, AppErr> {
+    let id = orders::insert(&ctx, &order).await?;
+    ctx.emit(OrderPlaced { id }).await.after_side_effect()?;
+    Ok(Json(id))
+}
+```
+
+## 路由分组与局部中间件
+
+通过 `layer` 在顶层、分组或单条路由三个粒度挂载中间件（外层先于内层执行，同层按书写顺序执行；`require_role` 与 `require_permission` 已在 prelude 导出，在解析请求体前拦截未授权访问）：
+
+<!-- 不编译：示意单条路由 layer 与分组角色守卫组合 -->
+```rust,ignore
+use kxed::axum::middleware::from_fn;
+
+App::new().routes(|router| {
+    router
+        .route("/", get(index))
+        .route("/export", get(export).layer(from_fn(no_store)))
+        .group("/admin", |admin| {
+            admin
+                .layer(require_role("admin"))
+                .route("/stats", get(stats))
+                .route("/users", get(users));
+        });
+});
+```
+
+| 挂载位置 | 代码写法 | 作用边界与启动预检约束 |
+| --- | --- | --- |
+| 全部业务 HTTP 路由 | `router.layer(..)` | 包裹整张表内的全部业务 HTTP 路由（与书写行序无关）；表内含 `ws` 或无任何 HTTP 路由时启动直接报错 |
+| 指定前缀路由组 | `router.group("/admin", \|g\| { g.layer(..); })` | 仅包裹该组（纯共享中间件前缀可写 `""`）；组可嵌套，但不可在组内调顶层专用的 `map_axum` / `merge_axum` / `fallback` |
+| 单条路径路由 | `get(a).layer(x).post(b)` | 挂在 `MethodRoute` 上，包裹该路径下的全部 HTTP 方法（`GET` 与 `POST` 均经过 `x`） |
+
+`layer` 仅在命中了具体业务 HTTP 路由后运行（不会把未匹配路径的 `404` 变成 `401`，也不作用于 `fallback`、插件自带路由与 WebSocket）。若应用同时有全局 HTTP 中间件与 WebSocket 路由，请把 HTTP 路由与 `layer` 放进 `router.group("", ..)`，将 `ws` 留在顶层。
+
+## 上下文的方法
+
+`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx` 与 `ResidentCtx` 共用同一套扩展方法（Livecell 页面动作先调 `LivecellPlugin::app_ctx()` 获取上下文，见 [页面动作调用能力](../plugins/livecell/engine/docs/LIVECELL.md#页面动作调用-kxed-能力)）：
+
+| 上下文方法 | 返回类型 | 用途说明 |
+| --- | --- | --- |
+| `require_state::<T>()` / `state::<T>()` | `Result<Arc<T>, AppErr>` / `Option<Arc<T>>` | 读取 `App::provide`、`provide_with` 或插件注入的共享依赖（缺失返 500 `state_not_registered`；路由表不使用 axum `State`） |
+| `config::<T>()` / `environment()` | `Result<Arc<T>, ConfigError>` / `Result<String, ConfigError>` | 读取按类型缓存的 `ConfigSection` 配置段与当前 `KXED_ENV` 环境名 |
+| `app()` | `&AppCtx` | 转为 `&AppCtx` 引用，便于编写跨 HTTP / Task / WS 通用的业务辅助函数 |
+| `client_ip()` | `Option<IpAddr>` | 按 `security.trusted_proxy` 还原后的真实客户端 IP（HTTP handler 也可直接提取 `ClientIp`，切勿手读 `X-Forwarded-For`；TCP/UDP/Task/Resident 中为 `None`） |
+| `require_identity().await` / `grants().await` | `Result<Arc<Identity>, AppErr>` / `Result<Grants, AppErr>` | 获取已登录身份与权限集（未登录 401，认证存储暂不可用返带 `Retry-After` 的 503；Task 与 Resident 不继承请求身份，调用恒返 401） |
+| `require_role(r).await` / `require_permission(p).await` | `Result<(), AppErr>` | 校验角色或权限，缺失返 `403 forbidden`（支持 `*_of(guard)` 多域变体） |
+| `authorize(action, &obj).await` / `can(action, &obj).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | 执行 `App::policy` 注册的对象级授权判定（见 [认证教程](guide/13-auth.md#对象级授权)） |
+| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 基于 `app.key` 加解密数据、签发防篡改 URL 与令牌（见 [加密与签名](guide/18-signing-webhooks.md#加密与签名)） |
+| `http_drain_signal()` | `Result<Arc<HttpDrainSignal>, AppErr>` | 自定义 SSE 或长轮询监听 `draining()` 在停机排空时主动收尾（见 [SPEC 长响应](SPEC.md#server-sent-events-与长响应)） |
+| 内置能力与官方插件句柄 | 对应句柄结果 | 内置 `submit`、`emit`、`resident`、`push`、`broadcast`、`disconnect_user`；开启插件后直接调 `db()`、`cache()`、`http()`、`notify(..)`、`render_template(..)`、`i18n()`、`accounts()` 等（见 [SPEC 公开名字](SPEC.md#公开名字与-prelude)） |
+
+HTTP 请求上 `require_identity` 直接读取准入阶段已验明的身份；而在 WebSocket 连接上调用 `require_*` 会复查服务端认证记录，确保登出或吊销后及时拦截（详见 [认证撤销合同](../plugins/auth/docs/AUTH.md#撤销与活动)）。纯内存或配置构造的单例用 `App::provide` / `provide_with` 注入；带连接池与停机排空的资源封装为 [Plugin](../crates/core/docs/PLUGIN.md#1-五分钟跑通一个-plugin)。
+
+## 幂等键请求头
+
+接收客户端重试请求的写接口可直接提取 `IdempotencyKeyHeader`（或可选的 `Option<IdempotencyKeyHeader>`），传给 Task 或 Event 的 `.maybe_key(..)`：
+
+<!-- 不编译：示意提取 Idempotency-Key 请求头并绑定到后台任务提交 -->
+```rust,ignore
+use kxed::http::extract::IdempotencyKeyHeader;
+use kxed::task::TaskId;
+
+async fn submit_order(
+    ctx: AppCtx,
+    key: Option<IdempotencyKeyHeader>,
+    Json(order): Json<NewOrder>,
+) -> Result<Json<TaskId>, AppErr> {
+    let handle = ctx.submit(PlaceOrder::from(order)).maybe_key(key).await?;
+    Ok(Json(handle.id()))
+}
+```
+
+- **格式校验**：参数写成必填 `IdempotencyKeyHeader` 时缺头、空值、含不可见 ASCII 或拼接作用域后超出 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 均返回 `400 task_invalid_idempotency_key`。
+- **按用户自动隔离作用域**：已登录请求自动绑定当前用户作用域；匿名请求共享匿名作用域（客户端应传随机 UUID）。手工拼键可调 `IdempotencyKeyHeader::scope(ctx.request_context(), &raw_key)?` 复用同一隔离规则（详见 [Task 幂等合同](../capabilities/task/docs/TASK.md#4-deadlineretry-和幂等)）。
+
+## TestApp 方法
+
+启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用（默认使用内存 SQLite 且隔离外部环境变量，详见 [testing 说明](../crates/kxed/src/testing/README.md) 与 [快照测试教程](guide/25-snapshot-tests.md)）：
+
+| 类别 | 常用方法 | 说明 |
+| --- | --- | --- |
+| 启动、配置与停机 | `TestApp::start(app)`、`shutdown()`、`url(path)` | 覆盖单键配置传 `kxed::testing::config().with_override(k, v)?` 给 `App::config`；需读本地配置文件用 `kxed::testing::ephemeral(loader)` |
+| 构造请求与身份 | `get` / `post` / `get_json` / `post_json`、`acting_as(p).await`、`session_client()`、`with_header(k, v)` | 返回 `TestRequest`（支持链式 `.header(..)`、`.with_token(..)`、`.idempotency_key(..)`、`.query(..)`、`.json(..)`）；`session_client()` 自动维护 Cookie 与同源 `Origin` |
+| 响应断言与提取 | `assert_status`、`assert_success`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_validation_error`、`assert_header`、`assert_header_present`、`assert_no_header`、`assert_redirect`、`header`、`json_path::<T>`、`diagnosis` | `assert_json` 执行子集匹配；断言失败自动附 `diagnosis` 归因；含动态字段的响应配合 `json_redacted` 做快照比对 |
+| 异步任务、事件与命令 | `drain_tasks()`、`submissions::<T>()`、`emitted::<E>()`、`broadcasts::<E>(t)`、`clock()`、`ws(path)`、`App::call(argv)` | 等待后台 Task 跑完、断言任务与事件、拨动虚拟时钟；`App::call` 返回 `CommandOutcome`（含 `assert_success`、`assert_code`、`assert_stdout_contains`、`assert_stderr_contains`、`json::<T>`）；多进程测试用 `TestCluster` |

@@ -1,0 +1,105 @@
+use super::support::{admission, Fixture};
+use fred::interfaces::{ClientLike, LuaInterface};
+use kxed_task::storage::{RedisTaskStore, RedisTaskStoreConfig, TaskStore, TaskStoreError};
+use std::time::Duration;
+
+#[test]
+fn configuration_rejects_unsupported_schemes_and_redacts_credentials() {
+    for url in [
+        "redis://user:sentinel-password@/0",
+        "postgres://user:sentinel-password@localhost/tasks",
+        "redis-cluster://localhost:6379",
+    ] {
+        let config = RedisTaskStoreConfig::default().with_url(url);
+        let error = config.validate().unwrap_err().to_string();
+        assert!(!error.contains("sentinel-password"));
+        assert!(!error.contains(url));
+    }
+    for namespace in ["", "space name", "{cross-slot}", "\n"] {
+        assert_eq!(
+            RedisTaskStoreConfig::default()
+                .with_namespace(namespace)
+                .validate(),
+            Err(TaskStoreError::InvalidConfig(
+                "namespace must be 1..=128 ASCII letters, digits or ._-"
+            ))
+        );
+    }
+    assert_eq!(
+        RedisTaskStoreConfig::default()
+            .with_connect_timeout(Duration::ZERO)
+            .validate(),
+        Err(TaskStoreError::InvalidConfig(
+            "connect_timeout must be greater than 0 and at most 300s"
+        ))
+    );
+    assert!(RedisTaskStoreConfig::default()
+        .with_url("valkey://127.0.0.1:6379/0")
+        .validate()
+        .is_ok());
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn unsupported_namespace_format_fails_health_and_reconnect_without_replacing_data() {
+    let fixture = Fixture::new().await;
+    fixture.store.admit(admission()).await.unwrap();
+    let _: String = fixture
+        .client
+        .eval(
+            "return redis.call('SET', KEYS[1], '2')",
+            vec![format!("{}:format", fixture.base())],
+            Vec::<String>::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        fixture.store.health().await,
+        Err(TaskStoreError::CorruptRecord)
+    );
+    assert!(matches!(
+        RedisTaskStore::connect(fixture.config.clone()).await,
+        Err(TaskStoreError::CorruptRecord)
+    ));
+    fixture.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn connection_ownership_closes_all_clients_and_closed_store_rejects_writes() {
+    let fixture = Fixture::new().await;
+    let info: String = fixture
+        .client
+        .info(Some(fred::types::InfoKind::Clients))
+        .await
+        .unwrap();
+    let clients = count(&info);
+    let store = fixture.reconnect().await;
+    let connected: String = fixture
+        .client
+        .info(Some(fred::types::InfoKind::Clients))
+        .await
+        .unwrap();
+    assert!(count(&connected) >= clients + 4);
+    store.close().await.unwrap();
+    assert_eq!(store.health().await, Err(TaskStoreError::Unavailable));
+    assert!(matches!(
+        store.admit(admission()).await,
+        Err(TaskStoreError::CommitUnknown(_))
+    ));
+    let closed: String = fixture
+        .client
+        .info(Some(fred::types::InfoKind::Clients))
+        .await
+        .unwrap();
+    assert_eq!(count(&closed), clients);
+    fixture.close().await;
+}
+
+fn count(info: &str) -> usize {
+    info.lines()
+        .find_map(|line| line.strip_prefix("connected_clients:"))
+        .unwrap()
+        .parse()
+        .unwrap()
+}

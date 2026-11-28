@@ -1,0 +1,155 @@
+rule_files:
+  - prometheus-overload.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # app-1 出现一次强制取消；app-2 没有，必须静默；10 分钟窗口过后告警熄灭。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_resident_deactivate_force_total{job="kxed",instance="app-1"}'
+        values: '0 0 0 1 1x40'
+      - series: 'kxed_resident_deactivate_force_total{job="kxed",instance="app-2"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedResidentDeactivateForced
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed Resident deactivate exceeded residents.deactivate_timeout and was cancelled
+              description: A Resident deactivate callback ran past residents.deactivate_timeout in the last ten minutes and was cancelled, so the entity state it was persisting may not have been written and the next activation rebuilds from the last successful write. The warn log "resident deactivate exceeded deactivate_timeout" names the namespace and the deactivate reason. Inspect the store the deactivate writes to and kxed_resident_deactivate_in_flight with kxed_resident_deactivate_seconds_total, then verify the business state of the affected entities.
+      - eval_time: 20m
+        alertname: KxedResidentDeactivateForced
+        exp_alerts: []
+
+  # app-1 的 activate 与 app-2 的 handle 持续超时；app-3 全部超时但每分钟只有一次，app-4 是常态的零星超时，app-5 只超时 3 分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_resident_activate_total{job="kxed",instance="app-1",outcome="timeout"}'
+        values: '0+6x40'
+      - series: 'kxed_resident_activate_total{job="kxed",instance="app-1",outcome="ok"}'
+        values: '0+54x40'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="app-2",source="call",outcome="timeout"}'
+        values: '0+12x40'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="app-2",source="call",outcome="ok"}'
+        values: '0+24x40'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="app-2",source="notify",outcome="ok"}'
+        values: '0+24x40'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="app-3",source="call",outcome="timeout"}'
+        values: '0+1x40'
+      - series: 'kxed_resident_activate_total{job="kxed",instance="app-4",outcome="timeout"}'
+        values: '0+1x40'
+      - series: 'kxed_resident_activate_total{job="kxed",instance="app-4",outcome="ok"}'
+        values: '0+60x40'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="app-5",source="call",outcome="timeout"}'
+        values: '0 30 60 90 90x40'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="app-5",source="call",outcome="ok"}'
+        values: '0+60x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedResidentTimeoutRatioHigh
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedResidentTimeoutRatioHigh
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Resident activate or handle callbacks keep timing out
+              description: More than 5 percent of Resident activate callbacks exceeded residents.activate_timeout, or more than 5 percent of handle callbacks exceeded residents.call_timeout, on this owner process for ten minutes. Callers receive Timeout, which is terminal, and a timed-out handle may have partially updated the entity. Compare kxed_resident_activate_in_flight, kxed_resident_handle_in_flight and their *_seconds_total counters to find the slow callback, then inspect the store or downstream service it waits on.
+          - exp_labels:
+              instance: app-2
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Resident activate or handle callbacks keep timing out
+              description: More than 5 percent of Resident activate callbacks exceeded residents.activate_timeout, or more than 5 percent of handle callbacks exceeded residents.call_timeout, on this owner process for ten minutes. Callers receive Timeout, which is terminal, and a timed-out handle may have partially updated the entity. Compare kxed_resident_activate_in_flight, kxed_resident_handle_in_flight and their *_seconds_total counters to find the slow callback, then inspect the store or downstream service it waits on.
+
+  # app-1 的 tick 第 6 分钟后卡住；app-2 一直有在途 tick 但持续完成，app-3 空闲，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_resident_tick_in_flight{job="kxed",instance="app-1"}'
+        values: '0x5 1x40'
+      - series: 'kxed_resident_tick_total{job="kxed",instance="app-1"}'
+        values: '0+1x5 6x40'
+      - series: 'kxed_resident_tick_in_flight{job="kxed",instance="app-2"}'
+        values: '1x40'
+      - series: 'kxed_resident_tick_total{job="kxed",instance="app-2"}'
+        values: '0+1x40'
+      - series: 'kxed_resident_tick_in_flight{job="kxed",instance="app-3"}'
+        values: '0x40'
+      - series: 'kxed_resident_tick_total{job="kxed",instance="app-3"}'
+        values: '5x40'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: KxedResidentTickStuck
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: KxedResidentTickStuck
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: a kxed Resident tick has not finished for fifteen minutes
+              description: kxed_resident_tick_in_flight stayed above zero while kxed_resident_tick_total did not grow for fifteen minutes, so a tick on this process is stuck and no other tick has finished. A tick has no time limit and blocks the calls of its entity, so callers of that entity receive Timeout. Find the blocking await in the tick handler and move long or externally bound work into a Task or a background task spawned from activate.
+
+  # app-1 的 OrderCreated 卡住；同进程的 OrderPaid 持续完成，app-2 空闲，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_event_handler_in_flight{job="kxed",instance="app-1",name="OrderCreated"}'
+        values: '0x5 1x40'
+      - series: 'kxed_event_handler_total{job="kxed",instance="app-1",name="OrderCreated"}'
+        values: '0+1x5 6x40'
+      - series: 'kxed_event_handler_in_flight{job="kxed",instance="app-1",name="OrderPaid"}'
+        values: '1x40'
+      - series: 'kxed_event_handler_total{job="kxed",instance="app-1",name="OrderPaid"}'
+        values: '0+1x40'
+      - series: 'kxed_event_handler_in_flight{job="kxed",instance="app-2",name="OrderCreated"}'
+        values: '0x40'
+      - series: 'kxed_event_handler_total{job="kxed",instance="app-2",name="OrderCreated"}'
+        values: '3x40'
+    alert_rule_test:
+      - eval_time: 18m
+        alertname: KxedEventHandlerStuck
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: KxedEventHandlerStuck
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              name: OrderCreated
+              severity: warning
+            exp_annotations:
+              summary: a kxed Event handler has not finished for fifteen minutes (OrderCreated)
+              description: kxed_event_handler_in_flight for this Event name stayed above zero while kxed_event_handler_total did not grow for fifteen minutes, so its handler is stuck. Deliveries to one subscriber run serially, so its queue fills and later events are dropped for capacity (kxed_event_drop_total). Find the blocking await in the handler, wrap external calls in tokio::time::timeout, or move the work into a Task.
+
+  # app-1 停顿过一次；app-2 没有，必须静默；10 分钟窗口过后告警熄灭。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_mesh_tick_stall_total{job="kxed",instance="app-1"}'
+        values: '0 0 0 1 1x40'
+      - series: 'kxed_fabric_mesh_tick_stall_total{job="kxed",instance="app-2"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedFabricMeshTickStalled
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed runtime stalled longer than the placement probe TTL
+              description: The Fabric mesh tick on this process ran later than the placement probe TTL in the last ten minutes, so its async runtime was blocked by SIGSTOP, CPU throttling or starvation, or blocking code on a runtime worker. During the stall peers saw no placement probe from this process, which explains KxedPlacementPeerSilent and KxedFabricSilentSessionReaped on other instances without any network fault. Inspect CPU limits and throttling, host steal time, and handlers that block the runtime.
+      - eval_time: 20m
+        alertname: KxedFabricMeshTickStalled
+        exp_alerts: []

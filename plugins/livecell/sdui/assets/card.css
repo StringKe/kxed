@@ -1,0 +1,138 @@
+/* Card：内容卡片容器。外框（白底、分隔线色描边、xs 阴影、md 圆角）由 engine components.css 的 data-kxed-surface 规则给，这里只负责 16px 内边距、分区与 hover 抬升；plain 与嵌套的 auto 没有外框，内边距归零。加载态复用 Skeleton 自己的样式。 */
+
+/* 列宽下限取 0：单行截断的长标题不把卡片撑宽，卡片宽度只由所在容器决定。 */
+.kxed-card {
+  --kxed-card-pad: var(--kxed-space-4);
+  display: grid;
+  /* 被栅格拉到与同行等高时，头部与正文各留自身高度，不把多出的高度分摊给每一行。 */
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--kxed-text);
+}
+
+/* 档位写在卡片根上，只改头部高度、标题字号与内边距，xs 与 sm 同档；livecell.css 在根的直接子元素上把控件变量重置回 md。 */
+.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-card-pad: var(--kxed-space-3);
+}
+
+.kxed-card[data-kxed-size="lg"] {
+  --kxed-card-pad: var(--kxed-space-5);
+}
+
+.kxed-card:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) {
+  --kxed-card-pad: 0;
+}
+
+.kxed-card-hoverable {
+  transition: box-shadow var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+.kxed-card-hoverable:hover {
+  box-shadow: var(--kxed-shadow-md);
+}
+
+.kxed-card-cover {
+  display: block;
+}
+
+/* 不用 overflow: hidden 裁圆角：正文与底部里的下拉、菜单与确认弹窗会被一起裁掉，改由封面自己带上方圆角。 */
+.kxed-card-cover img {
+  display: block;
+  width: 100%;
+  border-start-start-radius: var(--kxed-radius-md);
+  border-start-end-radius: var(--kxed-radius-md);
+}
+
+/* border-box 让外框正好等于档位 token，块方向不留内边距、内容靠 align-items 居中：sm 档 40px 扣掉 1px 底边后，extra 里的 md 控件（36px）仍放得下。标题因此只能占一行，超长时截断，全文在 title 属性里。 */
+.kxed-card-header {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-3);
+  min-height: var(--kxed-card-header-height-md);
+  border-block-end: 1px solid var(--kxed-divider);
+  padding-inline: var(--kxed-card-pad);
+}
+
+.kxed-card-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header {
+  min-height: var(--kxed-card-header-height-sm);
+}
+
+.kxed-card[data-kxed-size="lg"] > .kxed-card-header {
+  min-height: var(--kxed-card-header-height-lg);
+}
+
+.kxed-card:is([data-kxed-size="xs"], [data-kxed-size="sm"]) > .kxed-card-header > .kxed-card-title {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-card[data-kxed-size="lg"] > .kxed-card-header > .kxed-card-title {
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+}
+
+/* 只写 extra 不写标题时头部只有它一个子元素，自动外边距把它推到行尾（RTL 下是左端），与带标题时同一位置。 */
+.kxed-card-extra {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-card-body {
+  display: grid;
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-card-pad);
+}
+
+/* 正文由 gap 分隔：段落不叠浏览器默认外边距，按自身宽度排版的组件靠起点，不被 grid 拉成通栏。 */
+.kxed-card-body > p {
+  margin: 0;
+}
+
+.kxed-card-body > :is(a, button, .kxed-button, .kxed-overlay-anchor, .kxed-avatar-group, .kxed-indicator) {
+  justify-self: start;
+}
+
+/* 正文里的 ghost 按钮抵掉自身内边距与描边，文字与正文左缘对齐。 */
+.kxed-card-body > .kxed-button-ghost {
+  margin-inline-start: calc(-1 * (var(--kxed-button-px) + 1px));
+}
+
+.kxed-card-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  border-block-start: 1px solid var(--kxed-divider);
+  padding: var(--kxed-space-3) var(--kxed-card-pad);
+}
+
+/* 负外边距抵消 .kxed-card-body 的内边距，让分区贴满卡片宽度；inherit_padding 取消这层抵消。 */
+.kxed-card-section {
+  margin-inline: calc(-1 * var(--kxed-card-pad));
+  padding-inline: var(--kxed-card-pad);
+}
+
+.kxed-card-section-inset {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.kxed-card-section-divided {
+  border-block: 1px solid var(--kxed-divider);
+  padding-block: var(--kxed-space-3);
+}

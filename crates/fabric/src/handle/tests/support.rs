@@ -1,0 +1,149 @@
+use super::*;
+
+pub(super) use kxed_core::testing::EVENT_LIMIT;
+
+pub(super) async fn connect_direct(
+    left: &FabricHandle,
+    right: &FabricHandle,
+) -> std::io::Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let right_inner = right.inner.clone();
+    let accept = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await?;
+        let (stream, remote, shapes) = exchange_hello(
+            stream,
+            local_hello(&right_inner),
+            &right_inner.wire_shapes,
+            &right_inner.fabric_keys,
+            HandshakeRole::Responder,
+        )
+        .await?;
+        let session = start_session(&right_inner, remote, &shapes, stream);
+        install_direct_session(&right_inner, session);
+        Ok::<_, std::io::Error>(())
+    });
+    let stream = TcpStream::connect(address).await?;
+    let (stream, remote, shapes) = exchange_hello(
+        stream,
+        local_hello(&left.inner),
+        &left.inner.wire_shapes,
+        &left.inner.fabric_keys,
+        HandshakeRole::Initiator,
+    )
+    .await?;
+    let session = start_session(&left.inner, remote, &shapes, stream);
+    install_direct_session(&left.inner, session);
+    accept.await.expect("direct mesh accept task")?;
+    wait_credit(left, right.local_id()).await;
+    wait_credit(right, left.local_id()).await;
+    Ok(())
+}
+
+pub(super) async fn local_with_capabilities(
+    capabilities: ProcessCapabilities,
+    handler: Arc<dyn MailboxHandler>,
+) -> FabricHandle {
+    let mut config = FabricSettings::with_ephemeral_ports().expect("capabilities config");
+    config.capabilities = capabilities;
+    boot_inner(config, handler, false, Arc::new(|| true))
+        .await
+        .expect("capability fabric")
+}
+
+pub(super) fn live_peer(id: u128, generation: u64, capabilities: ProcessCapabilities) -> LivePeer {
+    LivePeer {
+        id: NodeId(id),
+        generation,
+        gossip_addr: "127.0.0.1:1".parse().unwrap(),
+        fabric_addr: "127.0.0.1:2".parse().unwrap(),
+        capabilities,
+        accepting: true,
+        task_gates: TaskAdmissionGates::OPEN,
+        queue_depth: id as u32,
+        conn_count: id as u64,
+        resident_hosting: true,
+        work_intake: true,
+        placement_view: None,
+        placement_silent: Vec::new(),
+        cluster_consistent: None,
+    }
+}
+
+pub(super) fn reporting(peer: &LivePeer, silent: &[NodeId]) -> LivePeer {
+    LivePeer {
+        placement_silent: silent.to_vec(),
+        ..peer.clone()
+    }
+}
+
+pub(super) fn update_test_members(handle: &FabricHandle, peers: &[LivePeer]) {
+    update_members(
+        handle,
+        &LivePeerSnapshot {
+            peers: peers.to_vec(),
+            observed_nodes: peers.len() + 1,
+            auth_rejects: 0,
+            version_mismatches: 0,
+            gossip_accepts: [0; 2],
+        },
+    );
+}
+
+pub(super) fn controlled_config(node: u128, cluster: &str) -> FabricSettings {
+    let mut config = FabricSettings::with_ephemeral_ports().unwrap();
+    config.node_id = NodeId(node);
+    config.generation = 1;
+    config.cluster_id = cluster.to_string();
+    config
+}
+
+pub(super) async fn boot_controlled_pair(cluster: &str) -> (FabricHandle, FabricHandle) {
+    let larger = FabricHandle::boot(controlled_config(200, cluster), CountingHandler::new())
+        .await
+        .unwrap();
+    let mut smaller_config = controlled_config(100, cluster);
+    smaller_config.seeds = vec![larger.gossip_advertise().unwrap().to_string()];
+    smaller_config.placement_quorum = 2;
+    let smaller = FabricHandle::boot(smaller_config, CountingHandler::new())
+        .await
+        .unwrap();
+    wait_for_pair(&smaller, &larger).await;
+    (smaller, larger)
+}
+
+pub(super) async fn wait_for_pair(smaller: &FabricHandle, larger: &FabricHandle) {
+    let expected = vec![smaller.local_id(), larger.local_id()];
+    tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            if smaller.live_nodes() == expected
+                && larger.live_nodes() == expected
+                && smaller.session_count() == 1
+                && larger.session_count() == 1
+                && smaller.outbound_credit(larger.local_id()) > 0
+                && larger.outbound_credit(smaller.local_id()) > 0
+                && smaller.is_peer_accepting(larger.local_id())
+                && larger.is_peer_accepting(smaller.local_id())
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("controlled Fabric pair did not converge");
+}
+
+pub(super) fn current_session(handle: &FabricHandle, peer: NodeId) -> Option<Arc<PeerSession>> {
+    handle.inner.sessions.lock().get(&peer).cloned()
+}
+
+pub(super) async fn wait_for_tells(handler: &CountingHandler, expected: u64) {
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while handler.tells.load(Ordering::Relaxed) < expected {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("remote User delivery");
+}

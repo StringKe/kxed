@@ -1,0 +1,5 @@
+error: #[on] takes the event type, for example #[on(Notice)]
+ --> tests/ui/fail/on_invalid_event.rs:3:6
+  |
+3 | #[on("Notice")]
+  |      ^^^^^^^^

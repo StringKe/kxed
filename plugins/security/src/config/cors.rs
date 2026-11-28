@@ -1,0 +1,117 @@
+use super::{section_error, validate_header};
+use axum::http::HeaderName;
+use kxed_core::ConfigError;
+use serde::Deserialize;
+use std::collections::HashSet;
+use url::Url;
+
+const MAX_CORS_ORIGINS: usize = 128;
+const MAX_CORS_HEADERS: usize = 64;
+const MAX_ORIGIN_BYTES: usize = 2_048;
+
+/// `security.cors` 配置：控制允许跨源访问的 `Origin` 列表、凭据携带、请求头白名单与 WebSocket 握手同源校验。
+#[derive(Clone, Deserialize)]
+#[non_exhaustive]
+pub struct CorsConfig {
+    /// 允许跨源访问的 WHATWG 规范化 `Origin` 列表（最多 128 项；`["*"]` 不可与 `allow_credentials` 或显式源混用）。
+    #[serde(default)]
+    pub allow_origins: Vec<String>,
+    /// 是否允许跨源请求携带 Cookie 与认证头（默认 `false`）。
+    pub allow_credentials: bool,
+    /// 是否强制校验 WebSocket 握手 `Origin` 必须同源或命中 `allow_origins`（默认 `true`）。
+    pub enforce_websocket_origin: bool,
+    /// 跨源预检允许的请求头名称列表（不支持 `*`，最多 64 项）。
+    pub allow_headers: Vec<String>,
+}
+
+impl CorsConfig {
+    pub(super) fn validate(&self) -> Result<(), ConfigError> {
+        self.header_names()?;
+        if self.allow_origins.len() > MAX_CORS_ORIGINS {
+            return Err(section_error(format!(
+                "cors.allow_origins must contain at most {MAX_CORS_ORIGINS} entries"
+            )));
+        }
+        let wildcard = self.allow_origins.iter().any(|origin| origin == "*");
+        if wildcard && self.allow_credentials {
+            return Err(section_error(
+                "cors wildcard origin cannot be combined with credentials",
+            ));
+        }
+        if wildcard && self.allow_origins.len() != 1 {
+            return Err(section_error(
+                "cors wildcard origin cannot be combined with explicit origins",
+            ));
+        }
+        let mut unique = HashSet::with_capacity(self.allow_origins.len());
+        for origin in &self.allow_origins {
+            validate_origin(origin)?;
+            if !unique.insert(origin) {
+                return Err(section_error("cors.allow_origins contains a duplicate"));
+            }
+        }
+        Ok(())
+    }
+
+    /// 提取排除 `"*"` 后的显式 `Origin` 白名单，供 WebSocket 握手与无状态 CSRF 判定共享。
+    pub(crate) fn explicit_origins(&self) -> Vec<String> {
+        self.allow_origins
+            .iter()
+            .filter(|origin| origin.as_str() != "*")
+            .cloned()
+            .collect()
+    }
+
+    pub(crate) fn header_names(&self) -> Result<Vec<HeaderName>, ConfigError> {
+        if self.allow_headers.len() > MAX_CORS_HEADERS {
+            return Err(section_error(format!(
+                "cors.allow_headers must contain at most {MAX_CORS_HEADERS} entries"
+            )));
+        }
+        let mut names = Vec::with_capacity(self.allow_headers.len());
+        for (index, raw) in self.allow_headers.iter().enumerate() {
+            let name = HeaderName::from_bytes(raw.as_bytes())
+                .ok()
+                .filter(|_| raw != "*")
+                .ok_or_else(|| {
+                    section_error(format!(
+                        "cors.allow_headers[{index}] must be an HTTP header name token; `*` is not accepted"
+                    ))
+                })?;
+            if names.contains(&name) {
+                return Err(section_error(format!(
+                    "cors.allow_headers[{index}] duplicates `{}`",
+                    name.as_str()
+                )));
+            }
+            names.push(name);
+        }
+        Ok(names)
+    }
+}
+
+fn validate_origin(origin: &str) -> Result<(), ConfigError> {
+    if origin == "*" {
+        return Ok(());
+    }
+    if origin.len() > MAX_ORIGIN_BYTES {
+        return Err(section_error(
+            "cors.allow_origins entries must not exceed 2048 bytes",
+        ));
+    }
+    let url = Url::parse(origin)
+        .map_err(|_| section_error("cors.allow_origins contains an invalid origin"))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err(section_error(
+            "cors.allow_origins entries must use the http or https scheme",
+        ));
+    }
+    // 要求配置项与浏览器发送的 WHATWG ASCII Origin 序列化形式完全一致，以支持运行期逐字节精确匹配。
+    let serialized = url.origin().ascii_serialization();
+    if serialized != origin {
+        return Err(section_error(format!(
+            "cors.allow_origins entries must be serialized HTTP origins without path, query, fragment, user info, default port, or uppercase letters; write `{serialized}`"
+        )));
+    }
+    validate_header("cors.allow_origins", origin)
+}

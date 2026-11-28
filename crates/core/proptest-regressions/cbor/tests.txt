@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4af055b5fcc2c5a88cfb2290f5aa540609bd9b72cef0ef01ab6873b1ea85aacb # shrinks to plain = Plain { id: 0, name: "", flag: false, ratio: 0.0, narrow: 0.0, opt: None, list: [], map: {}, raw: b"", pair: (0, 0), letter: '¡', nothing: (), wrapped: Wrapped(0), signed: 0 }, shape = Struct { wide: 0, big: Some(18446744073709551616) }

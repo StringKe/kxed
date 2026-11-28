@@ -1,0 +1,166 @@
+//! 确认弹窗：一个 action 的第二步。表单字段写在独立的 `$modal:<key>` 命名空间下，两个 modal 用同名字段不会共用一份状态；开合是纯客户端状态，服务端只收提交那一次调用。
+
+mod render;
+
+use crate::schema::{
+    field_api::component_asset_builders, Closure, ClosureCtx, Color, IntoClosure, IntoSchema,
+    Schema, SchemaSource,
+};
+use crate::{Assets, Html, OverlaySize};
+
+/// modal 表单在 field store 里的顶层命名空间。它与页面字段分处不同顶层键，modal 内的 `reason` 因此不会覆盖页面上的 `reason`。
+pub const MODAL_FIELD_ROOT: &str = "$modal";
+
+/// 一个 modal 的 field path 前缀，形如 `$modal:deleteUser`。整体是单个路径段，数字 key 因此不会被 store 当成数组下标而按下标扩容。
+pub fn modal_scope(key: &str) -> String {
+    format!("{MODAL_FIELD_ROOT}:{}", crate::table::escape_segment(key))
+}
+
+/// modal 内某个字段的完整 field path，handler 用它从 store 读这次提交的输入。
+pub fn modal_field(key: &str, field: &str) -> String {
+    format!("{}.{}", modal_scope(key), field)
+}
+
+/// action 外壳的 Alpine 组件：开合状态、聚焦面板、焦点陷阱与把焦点还给触发按钮。
+pub(crate) const SCOPE_STATE: &str =
+    "kxedDisclosure({trigger: 'kxedActionTrigger', panel: 'kxedModalPanel'})";
+
+/// 触发按钮的点击表达式：打开对话框并把焦点移进面板，键盘用户不会停在被遮住的页面上。
+pub(crate) const OPEN_EXPRESSION: &str = "show('panel')";
+
+/// 关闭表达式：收起对话框并把焦点还给触发按钮。
+pub(crate) const CLOSE_EXPRESSION: &str = "dismiss()";
+
+#[derive(Clone)]
+pub struct Modal {
+    heading: Option<Closure<String>>,
+    form: bool,
+    description: Option<Closure<String>>,
+    icon: Option<Closure<Html>>,
+    schema: SchemaSource,
+    submit_label: Closure<String>,
+    cancel_label: Closure<String>,
+    close_label: Closure<String>,
+    color: Closure<Color>,
+    close_on_escape: Closure<bool>,
+    closable: Closure<bool>,
+    size: Closure<OverlaySize>,
+    assets: Assets,
+}
+
+/// 没写标题时，纯确认框的标题是「执行这个操作？」，带 `schema` 的表单对话框取 action 的按钮文字。
+impl Default for Modal {
+    fn default() -> Self {
+        Self {
+            heading: None,
+            form: false,
+            description: None,
+            icon: None,
+            schema: Schema::new().into_schema(),
+            submit_label: crate::i18n::msg("sdui-confirm"),
+            cancel_label: crate::i18n::msg("sdui-cancel"),
+            close_label: crate::i18n::msg("sdui-close"),
+            color: Closure::value(Color::Primary),
+            close_on_escape: Closure::value(true),
+            closable: Closure::value(true),
+            size: Closure::value(OverlaySize::default()),
+            assets: Assets::default(),
+        }
+    }
+}
+
+impl Modal {
+    pub fn make(heading: impl IntoClosure<String>) -> Self {
+        Self::default().heading(heading)
+    }
+
+    component_asset_builders!(assets);
+
+    pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
+        self.heading = Some(heading.into_closure());
+        self
+    }
+
+    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
+        self.description = Some(description.into_closure());
+        self
+    }
+
+    /// 标题左侧的图标，通常配合 `color` 表达危险程度。
+    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+        self.icon = Some(icon.into_closure());
+        self
+    }
+
+    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
+        self.schema = schema.into_schema();
+        self.form = true;
+        self
+    }
+
+    pub(crate) fn schema_source(&self) -> &SchemaSource {
+        &self.schema
+    }
+
+    pub fn submit_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.submit_label = label.into_closure();
+        self
+    }
+
+    pub fn cancel_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.cancel_label = label.into_closure();
+        self
+    }
+
+    /// 关闭按钮的可访问名，默认 `Close`。
+    pub fn close_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.close_label = label.into_closure();
+        self
+    }
+
+    /// 提交按钮的颜色，删除这类动作用 `Color::Danger`。
+    pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
+        self.color = color.into_closure();
+        self
+    }
+
+    /// 按 Escape 不关闭对话框，默认关闭；与 `Drawer::without_close_on_escape` 同名同义。
+    pub fn without_close_on_escape(self) -> Self {
+        self.without_close_on_escape_if(true)
+    }
+
+    pub fn without_close_on_escape_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.close_on_escape = Closure::new(move |ctx| !off.get(ctx));
+        self
+    }
+
+    /// 面板宽度，与 Drawer 共用一套阶梯，默认 `Md`。
+    pub fn size(mut self, size: impl IntoClosure<OverlaySize>) -> Self {
+        self.size = size.into_closure();
+        self
+    }
+
+    /// 去掉右上角关闭按钮。取消按钮与 Escape 仍然可用。
+    pub fn without_close_button(mut self) -> Self {
+        self.closable = Closure::value(false);
+        self
+    }
+
+    pub(crate) fn render_with_context(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        key: &str,
+        action: &str,
+        label: &str,
+        arguments: Vec<serde_json::Value>,
+        metadata: serde_json::Value,
+    ) -> Html {
+        let heading = match &self.heading {
+            Some(heading) => heading.get(ctx),
+            None if self.form => label.to_owned(),
+            None => ctx.sdui("sdui-modal-heading"),
+        };
+        render::render(self, ctx, key, action, &heading, arguments, metadata)
+    }
+}

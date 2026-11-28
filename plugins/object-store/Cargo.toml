@@ -1,0 +1,54 @@
+[package]
+name = "kxed-plugin-object-store"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["s3", "object-storage", "upload", "multipart", "async"]
+categories = ["asynchronous", "web-programming::http-server"]
+description = "Bounded S3-compatible and local-directory object storage plugin with streaming transfers and image variants for kxed"
+documentation = "https://docs.rs/kxed-plugin-object-store"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+default = ["s3"]
+fuzz = []
+multipart = ["kxed-core/multipart"]
+s3 = ["object_store/aws"]
+
+[dependencies]
+async-trait = { workspace = true, default-features = true }
+axum.workspace = true
+bytes = { workspace = true, default-features = true }
+futures-util = { workspace = true, default-features = true }
+http-range-header.workspace = true
+kxed-duration = { workspace = true, default-features = true }
+image = { workspace = true, features = ["gif", "jpeg", "png", "webp"] }
+kxed-core.workspace = true
+metrics = { workspace = true, default-features = true }
+object_store = { workspace = true, features = ["cloud-base", "fs"] }
+percent-encoding = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+walkdir.workspace = true
+
+[dev-dependencies]
+axum ={ workspace = true, default-features = true }
+http-body-util = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["multipart", "testing"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

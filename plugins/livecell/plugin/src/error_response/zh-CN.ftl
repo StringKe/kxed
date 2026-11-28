@@ -1,0 +1,11 @@
+livecell-failure-forbidden = 无权访问
+livecell-failure-forbidden-detail = 你没有打开此页面的权限。
+livecell-failure-not-found = 页面不存在
+livecell-failure-not-found-detail = 链接可能已经失效，或者地址输入有误。
+livecell-failure-unavailable = 服务暂不可用
+livecell-failure-unavailable-detail = 服务繁忙，请稍后刷新页面。
+livecell-failure = 页面无法打开
+livecell-failure-detail = 打开页面时出错，请刷新后重试。
+livecell-failure-home = 返回首页
+livecell-failure-account = 去账户页切换租户
+livecell-failure-sign-in = 登录后继续

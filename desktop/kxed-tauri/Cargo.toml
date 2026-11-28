@@ -1,0 +1,45 @@
+[package]
+name = "kxed-tauri"
+description = "Tauri glue for kxed procedures: IPC commands, placement, keychain token, and the embedded kxed process."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+keyring-core = "1.0.1"
+kxed = { path = "../../crates/kxed", features = ["procedure-client", "task-sqlite"] }
+kxed-core = { path = "../../crates/core" }
+kxed-procedure = { path = "../../capabilities/procedure", features = ["client", "host"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tauri = { version = "2.12.7", default-features = false }
+tauri-plugin-single-instance = "2.5.5"
+tokio = { version = "1.54.1", features = ["sync", "time", "macros"] }
+tokio-util = { version = "0.7.20", default-features = false }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }
+uuid = { version = "1.29.2", features = ["v4"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1.0.2", features = ["keychain"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSProcessInfo"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1.1.0"
+
+[dev-dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+garde = { version = "0.23.0", features = ["derive"] }
+kxed = { path = "../../crates/kxed", features = ["procedure-client", "auth", "livecell"] }
+kxed-core = { path = "../../crates/core", features = ["testing"] }
+kxed-procedure = { path = "../../capabilities/procedure", features = ["client", "host", "testing"] }
+tauri = { version = "2.12.7", default-features = false, features = ["test"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util"] }
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+utoipa = "6.0.0"

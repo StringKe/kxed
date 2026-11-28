@@ -1,0 +1,6 @@
+/* 折行的 Split 在 md 断点起按权重总数分列，更窄时沿用 layout.css 的单列。 */
+@media (min-width: 48rem) {
+  .kxed-infolist-split {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+}

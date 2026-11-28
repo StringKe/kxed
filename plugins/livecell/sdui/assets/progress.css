@@ -1,0 +1,216 @@
+/* 度量与加载指示：百分比由服务端夹好后写进 --kxed-progress 与 SVG 属性，这里只负责绘制。 */
+
+.kxed-progress,
+.kxed-ring-progress,
+.kxed-semi-circle-progress {
+  --kxed-progress-track: var(--kxed-gray-2);
+  --kxed-progress-track: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+}
+
+.kxed-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  color: var(--kxed-text);
+}
+
+.kxed-progress-track {
+  display: flex;
+  flex: 1;
+  gap: var(--kxed-space-half);
+  height: var(--kxed-space-2);
+  overflow: hidden;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-progress-track);
+}
+
+.kxed-progress:is([data-kxed-size="xs"], [data-kxed-size="sm"]) .kxed-progress-track {
+  height: var(--kxed-space-1);
+}
+
+.kxed-progress[data-kxed-size="lg"] .kxed-progress-track {
+  height: var(--kxed-space-3);
+}
+
+.kxed-progress-bar {
+  flex: none;
+  width: var(--kxed-progress, 0%);
+  background: var(--kxed-role-bg, var(--kxed-primary));
+  transition: width var(--kxed-duration-slow) var(--kxed-ease-in-out);
+}
+
+/* 进行中用斜纹流动表达进度推进；时长读 --kxed-loop-stripes，减少动态效果时为 0s。 */
+.kxed-progress[data-status="active"] .kxed-progress-bar {
+  background-image: linear-gradient(45deg, color-mix(in srgb, var(--kxed-white) 15%, transparent) 25%, transparent 25%, transparent 50%, color-mix(in srgb, var(--kxed-white) 15%, transparent) 50%, color-mix(in srgb, var(--kxed-white) 15%, transparent) 75%, transparent 75%, transparent);
+  background-size: var(--kxed-stripe-size) var(--kxed-stripe-size);
+  animation: kxed-stripes var(--kxed-loop-stripes) linear infinite;
+}
+
+.kxed-progress-steps {
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
+
+.kxed-progress-step {
+  flex: 1;
+  border-radius: var(--kxed-radius-xs);
+  background: var(--kxed-progress-track);
+}
+
+.kxed-progress-step[data-filled] {
+  background: var(--kxed-role-bg, var(--kxed-primary));
+}
+
+.kxed-progress-info {
+  flex: none;
+  min-width: var(--kxed-space-7);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.kxed-progress[data-kind="circle"],
+.kxed-progress[data-kind="dashboard"],
+.kxed-ring-progress {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: var(--kxed-ring-size-md);
+}
+
+.kxed-progress:is([data-kind="circle"], [data-kind="dashboard"]):is([data-kxed-size="xs"], [data-kxed-size="sm"]),
+.kxed-ring-progress:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  width: var(--kxed-ring-size-sm);
+}
+
+.kxed-progress[data-kind="circle"][data-kxed-size="lg"],
+.kxed-progress[data-kind="dashboard"][data-kxed-size="lg"],
+.kxed-ring-progress[data-kxed-size="lg"] {
+  width: var(--kxed-ring-size-lg);
+}
+
+.kxed-progress-dial,
+.kxed-ring-progress-svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
+}
+
+.kxed-progress-dial {
+  stroke-linecap: round;
+}
+
+.kxed-progress:not([data-kind="line"]) .kxed-progress-info,
+.kxed-ring-progress-center {
+  grid-area: 1 / 1;
+  min-width: 0;
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+  text-align: center;
+}
+
+.kxed-progress-rail {
+  stroke: var(--kxed-progress-track);
+}
+
+.kxed-progress-arc {
+  stroke: var(--kxed-role-bg, var(--kxed-primary));
+  transition: stroke-dasharray var(--kxed-duration-slow) var(--kxed-ease-in-out);
+}
+
+/* SemiCircleProgress 的主题入口；变量只在 var() 回退里给默认值，主题在祖先上声明即可覆盖。 */
+.kxed-semi-circle-progress {
+  color: var(--kxed-semi-circle-label, var(--kxed-text));
+}
+
+.kxed-semi-circle-progress .kxed-progress-rail {
+  stroke: var(--kxed-semi-circle-rail, var(--kxed-progress-track));
+}
+
+.kxed-semi-circle-progress .kxed-progress-arc {
+  stroke-linecap: var(--kxed-semi-circle-linecap, butt);
+}
+
+.kxed-semi-circle-progress-label {
+  font-weight: var(--kxed-semi-circle-label-weight, var(--kxed-font-weight-semibold));
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-spin-host {
+  display: inline-flex;
+}
+
+.kxed-spin {
+  --kxed-spin-size: var(--kxed-spin-size-md);
+  display: inline-grid;
+  justify-items: center;
+  gap: var(--kxed-space-2);
+  color: var(--kxed-primary);
+}
+
+.kxed-spin:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-spin-size: var(--kxed-spin-size-sm);
+}
+
+.kxed-spin[data-kxed-size="lg"] {
+  --kxed-spin-size: var(--kxed-spin-size-lg);
+}
+
+/* 环宽取尺寸的 1/8，缺口为透明边；减少动态效果时 --kxed-loop-spin 放慢而不停，保持加载态可辨认。 */
+.kxed-spin-dot {
+  width: var(--kxed-spin-size);
+  height: var(--kxed-spin-size);
+  border: calc(var(--kxed-spin-size) / 8) solid currentcolor;
+  border-inline-start-color: transparent;
+  border-radius: 50%;
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+
+.kxed-spin-tip {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-spin-container,
+.kxed-loading-container {
+  position: relative;
+}
+
+.kxed-spin-content {
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+.kxed-spin-container[data-spinning] > .kxed-spin-content {
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+}
+
+.kxed-spin-overlay,
+.kxed-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: var(--kxed-z-sticky);
+  display: grid;
+  place-items: center;
+  animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+.kxed-spin-host[hidden],
+.kxed-spin-overlay[hidden],
+.kxed-loading-overlay[hidden] {
+  display: none;
+}
+
+.kxed-loading-overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--kxed-body) 75%, transparent);
+}
+
+.kxed-loading-overlay > .kxed-spin {
+  position: relative;
+}

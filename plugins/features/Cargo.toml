@@ -1,0 +1,40 @@
+[package]
+name = "kxed-plugin-features"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["feature-flags", "rollout", "seaorm", "config", "backend"]
+categories = ["config", "database"]
+description = "Declared percentage rollouts and database-backed per-scope feature flag overrides for kxed"
+documentation = "https://docs.rs/kxed-plugin-features"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[dependencies]
+axum = { workspace = true, default-features = true }
+blake3 = { workspace = true, default-features = true }
+kxed-duration = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-plugin-seaorm = { workspace = true, features = ["migration"] }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tower = { workspace = true, default-features = true }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-seaorm = { workspace = true, features = ["sqlite", "postgres", "mysql"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

@@ -1,0 +1,95 @@
+# 只构建不启动的辅助镜像（profile tools），用例自己按镜像起停专用容器；pg-clusters 两台由轮次起停。由 compose.yaml 经 include 引入。
+# faketime 镜像经 libfaketime 读偏移文件，运行中改 /var/lib/faketime/offset 就是服务器墙钟跳变，monotonic 时钟不受影响。
+services:
+  netfilter:
+    profiles: ["tools"]
+    image: kxed-test-netfilter:local
+    build:
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/library/alpine:3.24.2
+        RUN apk add --no-cache iptables
+
+  valkey-faketime:
+    profiles: ["tools"]
+    image: kxed-test-valkey-faketime:local
+    build:
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/valkey/valkey:9.0.4-alpine
+        RUN apk add --no-cache libfaketime && mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
+        ENV LD_PRELOAD=/usr/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
+
+  # 与 compose.yaml 的 task-redis 同版本：`--kv redis` 的 Task 墙钟用例与 `security-shared` 的 Redis 目标用它。
+  redis-faketime:
+    profiles: ["tools"]
+    image: kxed-test-redis-faketime:local
+    build:
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:8.10.1-alpine
+        RUN apk add --no-cache libfaketime && mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
+        ENV LD_PRELOAD=/usr/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
+
+  postgres-faketime:
+    profiles: ["tools"]
+    image: kxed-test-postgres-faketime:local
+    build:
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/library/postgres:18.6-alpine
+        RUN apk add --no-cache libfaketime && mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
+        ENV LD_PRELOAD=/usr/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
+
+  # 偏移保持 +0 的两台独立 PostgreSQL（profile pg-clusters），pg 的 task-sql、auth、fly 轮次每轮重建匿名卷拿到刚 initdb 的一对：
+  # 同名库里按同样顺序建表后表 OID 相同，只剩 system_identifier 能区分，验证另一集群上同名库的拒绝。
+  pg-cluster-a: &pg-cluster
+    profiles: ["pg-clusters"]
+    image: kxed-test-postgres-faketime:local
+    pull_policy: never
+    environment:
+      POSTGRES_USER: kxed
+      POSTGRES_PASSWORD: ${KXED_SERVICES_PG_PASSWORD:?set in .env}
+      POSTGRES_DB: kxed_cross_cluster
+    ports: ["127.0.0.1:25435:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kxed", "-d", "kxed_cross_cluster"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  pg-cluster-b:
+    <<: *pg-cluster
+    ports: ["127.0.0.1:25436:5432"]
+
+  # mysql 镜像基于 Oracle Linux，没有 libfaketime 包，按 release tag 取源码并校验 sha256 后编译。
+  mysql-faketime:
+    profiles: ["tools"]
+    image: kxed-test-mysql-faketime:local
+    build:
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/library/mysql:8.4.11 AS build
+        RUN microdnf install -y gcc make tar gzip
+        ADD --checksum=sha256:8e56deeb805682b025107e095f1d94a6ea677472f05824cd475f5c5e6e1a5ddf https://github.com/wolfcw/libfaketime/archive/refs/tags/v0.9.13.tar.gz /tmp/libfaketime.tar.gz
+        RUN tar -xzf /tmp/libfaketime.tar.gz -C /tmp && make -C /tmp/libfaketime-0.9.13/src PREFIX=/usr/local install
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/library/mysql:8.4.11
+        COPY --from=build /usr/local/lib/faketime /usr/local/lib/faketime
+        RUN mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
+        ENV LD_PRELOAD=/usr/local/lib/faketime/libfaketimeMT.so.1 FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset FAKETIME_NO_CACHE=1 FAKETIME_DONT_FAKE_MONOTONIC=1
+
+  # tidb-server 是静态链接的 Go 程序，时间走 vDSO，libfaketime 无效：构建时改掉 vDSO 符号名让 Go 回退到真实 clock_gettime 系统调用，
+  # 启动器用 seccomp user notification 截获 CLOCK_REALTIME 并加上偏移文件里的秒数，monotonic 时钟照常放行。
+  tidb-faketime:
+    profiles: ["tools"]
+    image: kxed-test-tidb-faketime:local
+    build:
+      context: tools/tidb-faketime
+      dockerfile_inline: |
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/pingcap/tidb:v8.5.8 AS build
+        RUN dnf install -y gcc glibc-devel
+        COPY faketime.c /src/faketime.c
+        RUN gcc -O2 -o /faketime-go /src/faketime.c
+        RUN LC_ALL=C sed 's/__kernel_clock_gettime/__kernel_clock_gettimf/g; s/__vdso_clock_gettime/__vdso_clock_gettimf/g' /tidb-server > /tidb-server.patched && chmod +x /tidb-server.patched
+        FROM ${KXED_SERVICES_REGISTRY:-docker.io}/pingcap/tidb:v8.5.8
+        COPY --from=build /tidb-server.patched /tidb-server
+        COPY --from=build /faketime-go /usr/local/bin/faketime-go
+        RUN mkdir -p /var/lib/faketime && echo +0 > /var/lib/faketime/offset && chmod 644 /var/lib/faketime/offset
+        ENV FAKETIME_TIMESTAMP_FILE=/var/lib/faketime/offset
+        ENTRYPOINT ["/usr/local/bin/faketime-go", "/tidb-server"]
+        CMD ["--lease=3s"]

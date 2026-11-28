@@ -1,0 +1,16 @@
+[package]
+name = "kxed-renamed-event"
+version = "0.0.0"
+edition = "2021"
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme.workspace = true
+description = "Compilation fixture for Event macros with a renamed capability dependency"
+
+[dependencies]
+events = { package = "kxed-event", path = "../../../../../capabilities/event" }

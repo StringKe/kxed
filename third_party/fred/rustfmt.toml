@@ -1,0 +1,3 @@
+# kxed patch: 上游源码保持原样，kxed 的 cargo fmt --all 经 path 依赖走到这里时不改写也不报差异。
+# 上游的 nightly 格式选项已删去，stable rustfmt 读到它们只会逐文件告警。
+disable_all_formatting = true

@@ -1,0 +1,77 @@
+error: command path segment `Orders` must be lowercase kebab-case starting with a letter, for example name = "orders retry"
+ --> tests/ui/fail/command_registration.rs:6:18
+  |
+6 | #[command(name = "Orders replay")]
+  |                  ^^^^^^^^^^^^^^^
+
+error: command path segment `dead_letters` must be lowercase kebab-case starting with a letter, for example name = "orders retry"
+  --> tests/ui/fail/command_registration.rs:10:18
+   |
+10 | #[command(name = "orders dead_letters")]
+   |                  ^^^^^^^^^^^^^^^^^^^^^
+
+error: command path cannot start with `serve`: `serve` starts the server and `help` prints usage; pick another first segment
+  --> tests/ui/fail/command_registration.rs:14:18
+   |
+14 | #[command(name = "serve now")]
+   |                  ^^^^^^^^^^^
+
+error: #[derive(Command)] needs the command path: #[command(name = "orders retry")]
+  --> tests/ui/fail/command_registration.rs:18:8
+   |
+18 | struct MissingName;
+   |        ^^^^^^^^^^^
+
+error: `json` is a global option of every command (--json, --color, --env, --verbose, --help, --version); give the field and its long name another word
+  --> tests/ui/fail/command_registration.rs:24:5
+   |
+24 |     json: bool,
+   |     ^^^^
+
+error: -v is reserved for the global -v, -h and -V; write #[arg(short = '..')] with another letter
+  --> tests/ui/fail/command_registration.rs:31:5
+   |
+31 |     verbose_rows: bool,
+   |     ^^^^^^^^^^^^
+
+error: a destructive command gets --force from kxed; rename this field
+  --> tests/ui/fail/command_registration.rs:38:5
+   |
+38 |     force: bool,
+   |     ^^^^^
+
+error: fields `output` and `target` both use --out; give one of them #[arg(long = "..")]
+  --> tests/ui/fail/command_registration.rs:47:5
+   |
+47 |     target: Option<String>,
+   |     ^^^^^^
+
+error: fields `output` and `offset` both use -o; give one of them #[arg(short = '..')]
+  --> tests/ui/fail/command_registration.rs:56:5
+   |
+56 |     offset: Option<u64>,
+   |     ^^^^^^
+
+error: `ids` is not another field of this command; conflicts_with takes the name of another field
+  --> tests/ui/fail/command_registration.rs:62:34
+   |
+62 |     #[arg(long, conflicts_with = "ids")]
+   |                                  ^^^^^
+
+error: #[derive(Command)] needs named fields or a unit struct; each field name becomes the argument name
+  --> tests/ui/fail/command_registration.rs:68:19
+   |
+68 | struct TupleFields(u64);
+   |                   ^^^^^
+
+error: #[derive(Command)] requires a non-generic struct; the command is built from command-line text, so every field type must be concrete
+  --> tests/ui/fail/command_registration.rs:72:15
+   |
+72 | struct Generic<T> {
+   |               ^^^
+
+error: #[command] takes owners = [PluginType] like #[config]; rewrite plugin = P as owners = [P] and list every owner in one list
+  --> tests/ui/fail/command_registration.rs:77:34
+   |
+77 | #[command(name = "orders retry", plugin = Billing)]
+   |                                  ^^^^^^

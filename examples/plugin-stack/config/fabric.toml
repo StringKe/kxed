@@ -1,0 +1,8 @@
+seeds = []
+
+[cluster]
+id = "kxed-plugin-stack"
+bind = "127.0.0.1:17900"
+
+[gossip]
+bind = "127.0.0.1:17901"

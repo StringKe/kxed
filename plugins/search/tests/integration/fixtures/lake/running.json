@@ -1,0 +1,12 @@
+{
+  "_source": "Hand-built after https://docs.databend.com/developer/apis/http; a Running page without rows that keeps pointing at the next page",
+  "id": "q-slow",
+  "node_id": "node-a",
+  "schema": [],
+  "data": [],
+  "state": "Running",
+  "error": null,
+  "final_uri": "/v1/query/q-slow/final",
+  "next_uri": "/v1/query/q-slow/page/1",
+  "kill_uri": "/v1/query/q-slow/kill"
+}

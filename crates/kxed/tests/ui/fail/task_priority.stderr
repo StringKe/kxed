@@ -1,0 +1,17 @@
+error: task priority must be high, normal or low; write priority = "high", "normal" or "low"
+ --> tests/ui/fail/task_priority.rs:6:19
+  |
+6 | #[task(priority = "urgent")]
+  |                   ^^^^^^^^
+
+error: duplicate #[task] argument `priority`; keep a single `priority = ..`
+  --> tests/ui/fail/task_priority.rs:16:26
+   |
+16 | #[task(priority = "low", priority = "high")]
+   |                          ^^^^^^^^^^^^^^^^^
+
+error: task retry must be at_least_once or none; write retry = "at_least_once" and set other policies at the submit site with .retry(RetryPolicy::..)
+  --> tests/ui/fail/task_priority.rs:26:16
+   |
+26 | #[task(retry = "forever")]
+   |                ^^^^^^^^^

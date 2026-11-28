@@ -1,0 +1,323 @@
+/* 按钮几何、尺寸与状态；配色与 hover 在 color.css。高度读 --kxed-control-height-*，同一行的按钮、输入与分页因此同高。这份文件排在 color.css 之前加载，状态选择器靠更高的特异度覆盖 color.css 的 hover。 */
+
+.kxed-button {
+  --kxed-button-height: var(--kxed-control-height-md);
+  --kxed-button-px: var(--kxed-button-px-md);
+  --kxed-button-spinner: var(--kxed-icon-size-md);
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-button-height);
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-button-px);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.kxed-button[data-kxed-size="xs"] {
+  --kxed-button-height: var(--kxed-control-height-xs);
+  --kxed-button-px: var(--kxed-button-px-sm);
+  --kxed-button-spinner: var(--kxed-icon-size-sm);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-button[data-kxed-size="sm"] {
+  --kxed-button-height: var(--kxed-control-height-sm);
+  --kxed-button-px: var(--kxed-button-px-sm);
+  --kxed-button-spinner: var(--kxed-icon-size-sm);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-button[data-kxed-size="lg"] {
+  --kxed-button-height: var(--kxed-control-height-lg);
+  --kxed-button-px: var(--kxed-button-px-lg);
+  --kxed-button-spinner: var(--kxed-icon-size-lg);
+  font-size: var(--kxed-font-size-md);
+}
+
+.kxed-button.kxed-button-light {
+  background: var(--kxed-role-light, var(--kxed-primary-light));
+  color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+}
+
+.kxed-button.kxed-button-light:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--kxed-role-light-hover, var(--kxed-primary-light-hover));
+}
+
+/* 按下比 hover 深一级并下移 1px：实心在 hover 底上混黑，描边、幽灵、浅底与中性按钮叠当前文字色。 */
+.kxed-button:active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--kxed-role-hover, var(--kxed-subtle)) 88%, black);
+  transform: translateY(1px);
+}
+
+.kxed-button:is(.kxed-button-outlined, .kxed-button-ghost):active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.kxed-button.kxed-button-light:active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.kxed-button.kxed-color-default:not(.kxed-button-ghost):active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--kxed-default-hover), currentColor 8%);
+}
+
+/* 其余可点控件的按下反馈：图标键、触发器、分页、页签、分段、日历格下移 1px，菜单项、选项、树行、导航项这类条目行只叠底色；选择器里带一条两级 class，抬高整组特异度，压过各组件的 hover 底色。禁用与只读写在 label 里的 input 上时，按 input 排除。位移组另声明与 Button 同档的过渡（fast、ease-out），压过各组件自带的 transition；分段项不在其中，选中与取消共用 segmented.css 的过渡。 */
+:is(
+  .kxed-close-button,
+  .kxed-tag-close,
+  .kxed-alert-close,
+  .kxed-tags-clear,
+  .kxed-light-filter-clear,
+  .kxed-panel-toggle,
+  .kxed-panel-sidebar-close,
+  .kxed-pagination-item:not([aria-current="page"]),
+  .kxed-user-menu-trigger,
+  .kxed-tenant-switcher-trigger,
+  .kxed-tab,
+  .kxed-tab-close,
+  .kxed-tab-add,
+  .kxed-date-trigger,
+  button.kxed-calendar-title,
+  .kxed-calendar-nav,
+  .kxed-calendar-day,
+  .kxed-date-range-clear,
+  label.kxed-toggle-button > input:not(:disabled) + span,
+  .kxed-transfer-remove,
+  .kxed-transfer-actions button,
+  .kxed-file-action,
+  .kxed-repeater-actions button,
+  .kxed-repeater-toggle,
+  .kxed-repeater-add,
+  .kxed-key-value-reorder,
+  .kxed-key-value-delete,
+  .kxed-key-value-add,
+  .kxed-builder-actions button,
+  .kxed-builder-types button,
+  .kxed-builder-toggle,
+  .kxed-copy-button,
+  .kxed-field-copy,
+  .kxed-infolist-copy,
+  .kxed-table-sort,
+  button.kxed-table-tree-toggle,
+  .kxed-spoiler-toggle,
+  .kxed-rich-text-button,
+  .kxed-markdown-toolbar button:not(.kxed-button),
+  label.kxed-chip-field:not(:has(> input:disabled)),
+  .kxed-chip-single:not(:has(> input:disabled)) > .kxed-label,
+  .kxed-chip-single:not(:has(> input:disabled)) > .kxed-field-title > .kxed-label
+):not(:disabled, [aria-disabled="true"], [aria-readonly="true"], [data-kxed-readonly="true"]) {
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+:is(
+  .kxed-close-button,
+  .kxed-tag-close,
+  .kxed-alert-close,
+  .kxed-tags-clear,
+  .kxed-light-filter-clear,
+  .kxed-panel-toggle,
+  .kxed-panel-sidebar-close,
+  .kxed-pagination-item:not([aria-current="page"]),
+  .kxed-user-menu-trigger,
+  .kxed-tenant-switcher-trigger,
+  .kxed-tab,
+  .kxed-tab-close,
+  .kxed-tab-add,
+  .kxed-segmented input:not(:checked, :disabled) + .kxed-segmented-item,
+  .kxed-date-trigger,
+  button.kxed-calendar-title,
+  .kxed-calendar-nav,
+  .kxed-calendar-day,
+  .kxed-date-range-clear,
+  label.kxed-toggle-button > input:not(:disabled) + span,
+  .kxed-transfer-remove,
+  .kxed-transfer-actions button,
+  .kxed-file-action,
+  .kxed-repeater-actions button,
+  .kxed-repeater-toggle,
+  .kxed-repeater-add,
+  .kxed-key-value-reorder,
+  .kxed-key-value-delete,
+  .kxed-key-value-add,
+  .kxed-builder-actions button,
+  .kxed-builder-types button,
+  .kxed-builder-toggle,
+  .kxed-copy-button,
+  .kxed-field-copy,
+  .kxed-infolist-copy,
+  .kxed-table-sort,
+  button.kxed-table-tree-toggle,
+  .kxed-spoiler-toggle,
+  .kxed-rich-text-button,
+  .kxed-markdown-toolbar button:not(.kxed-button),
+  label.kxed-chip-field:not(:has(> input:disabled)),
+  .kxed-chip-single:not(:has(> input:disabled)) > .kxed-label,
+  .kxed-chip-single:not(:has(> input:disabled)) > .kxed-field-title > .kxed-label
+):active:not(:disabled, [aria-disabled="true"], [aria-readonly="true"], [data-kxed-readonly="true"]) {
+  background-image: linear-gradient(var(--kxed-press-tint), var(--kxed-press-tint));
+  transform: translateY(var(--kxed-press-shift));
+}
+
+:is(
+  .kxed-menu-panel .kxed-menu-item,
+  .kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"],
+  .kxed-tenant-switcher-item,
+  .kxed-select-option,
+  .kxed-picker-option,
+  .kxed-transfer-list li:has(> label > input:enabled),
+  .kxed-tree-item:not([aria-disabled="true"]) > .kxed-tree-row,
+  button.kxed-nav-group-header,
+  a.kxed-nav-item,
+  a.kxed-sub-nav-item,
+  .kxed-global-search-result,
+  .kxed-collapse-panel > .kxed-collapse-header
+):active:not(:disabled, [aria-disabled="true"], [aria-readonly="true"], [data-kxed-readonly="true"]) {
+  background-image: linear-gradient(var(--kxed-press-tint), var(--kxed-press-tint));
+  transform: none;
+}
+
+.kxed-button:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-button:disabled {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+/* 忙碌：runtime 立即写 aria-busy 与 aria-disabled，往返超过 --kxed-delay-busy 才在文字左侧出现旋转指示，边长随按钮尺寸取 --kxed-button-spinner，底色与文字不变，结束立即恢复。指示器平时宽 0 并用负外边距抵消 gap，因此不忙时不占位。 */
+.kxed-button::before {
+  content: "";
+  flex: none;
+  box-sizing: border-box;
+  width: 0;
+  height: var(--kxed-button-spinner);
+  margin-inline-end: calc(var(--kxed-space-2) * -1);
+  border: 0 solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  visibility: hidden;
+}
+
+.kxed-button[aria-busy="true"],
+:where([data-kxed-busy="true"]):not(:disabled, input, select, textarea) {
+  cursor: progress;
+}
+
+.kxed-button[aria-busy="true"]::before {
+  width: var(--kxed-button-spinner);
+  margin-inline-end: 0;
+  border-width: 2px;
+  visibility: visible;
+  transition: width 0s var(--kxed-delay-busy), margin-inline-end 0s var(--kxed-delay-busy), border-width 0s var(--kxed-delay-busy), visibility 0s var(--kxed-delay-busy);
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+
+/* 关闭与移除键的叉号：两条 currentcolor 细线交叉，边长取 --kxed-close-icon-size，粗细取 --kxed-icon-stroke。 */
+.kxed-close-icon {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  width: var(--kxed-close-icon-size, var(--kxed-icon-size-sm));
+  height: var(--kxed-close-icon-size, var(--kxed-icon-size-sm));
+}
+
+.kxed-close-icon::before,
+.kxed-close-icon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  height: var(--kxed-icon-stroke);
+  margin: auto 0;
+  border-radius: var(--kxed-radius-pill);
+  background: currentcolor;
+  transform: rotate(45deg);
+}
+
+.kxed-close-icon::after {
+  transform: rotate(-45deg);
+}
+
+/* Modal、Drawer 与通知共用的关闭键：透明底、次要文字色的方形图标按钮，hover 取 default-hover。焦点偏移由所在容器改写，通知贴边裁切，焦点画在内侧。 */
+.kxed-close-button {
+  --kxed-close-icon-size: var(--kxed-icon-size-md);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-close-button:hover {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+.kxed-close-button:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 标签上的移除键：Tag、TagsInput、Cascader 与 TreeSelect 的已选项共用，可以 Tab 聚焦，颜色跟随标签文字。 */
+.kxed-tag:has(> .kxed-tag-close) {
+  gap: var(--kxed-space-half);
+  padding-inline-end: var(--kxed-space-half);
+}
+
+.kxed-tag-close {
+  --kxed-close-icon-size: var(--kxed-icon-size-sm);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--kxed-icon-button-xs);
+  height: var(--kxed-icon-button-xs);
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-tag-close:hover {
+  background: color-mix(in srgb, currentcolor 18%, transparent);
+}
+
+.kxed-tag-close:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-link {
+  font-weight: inherit;
+  text-decoration: none;
+  text-underline-offset: 0.15em;
+}
+
+.kxed-link:hover {
+  text-decoration: underline;
+}

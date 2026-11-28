@@ -1,0 +1,5 @@
+error: #[dispatch] does not support generic parameters; use concrete argument and return types
+ --> tests/ui/fail/dispatch_generic.rs:4:17
+  |
+4 | async fn compute<T>(value: T) -> std::result::Result<T, AppErr> {
+  |                 ^^^

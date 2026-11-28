@@ -1,0 +1,110 @@
+/* Resource 页面骨架：页头、页体、表单动作条与仪表盘三段。栅格列数复用 layout.css 的 --kxed-cols* 链，这里不另定第二套断点。 */
+
+.kxed-resource-page {
+  display: grid;
+  gap: var(--kxed-space-5);
+  align-content: start;
+  min-width: 0;
+}
+
+.kxed-resource-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-3) var(--kxed-space-4);
+}
+
+/* 标题与状态标记同行，副标题另起一行横跨两列。 */
+.kxed-resource-page-headings {
+  display: grid;
+  flex: 1 1 16rem;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--kxed-space-1) var(--kxed-space-3);
+  min-width: 0;
+}
+
+.kxed-resource-page-heading {
+  margin: 0;
+  font-size: var(--kxed-font-size-xl);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-xl);
+  overflow-wrap: anywhere;
+}
+
+.kxed-resource-page-subheading {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-resource-page-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-resource-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-resource-page-body {
+  display: grid;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+}
+
+.kxed-resource-page-message {
+  margin: 0;
+  padding: var(--kxed-space-5);
+  border: 1px dashed var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  color: var(--kxed-muted);
+  text-align: center;
+}
+
+/* 直接放在表单里的字段与分节内的字段同为 16；相邻两个分节是区块，补到 24。 */
+.kxed-resource-form {
+  display: grid;
+  gap: var(--kxed-space-4);
+  min-width: 0;
+}
+
+.kxed-resource-form > :is(.kxed-section, .kxed-fieldset) + :is(.kxed-section, .kxed-fieldset) {
+  margin-block-start: var(--kxed-space-2);
+}
+
+/* 主按钮在前、取消在后，从左起排，与字段左缘对齐，阅读路径的终点就是提交。 */
+.kxed-resource-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  padding-top: var(--kxed-space-4);
+  border-top: 1px solid var(--kxed-divider);
+}
+
+.kxed-resource-dashboard {
+  display: grid;
+  gap: var(--kxed-space-5);
+  min-width: 0;
+}
+
+/* 三段各自是一张栅格，空段不渲染任何节点，因此这里不需要 :empty 兜底。 */
+.kxed-resource-dashboard-header,
+.kxed-resource-dashboard-body,
+.kxed-resource-dashboard-footer {
+  align-content: start;
+}
+
+.kxed-resource-dashboard-footer {
+  padding-top: var(--kxed-space-4);
+  border-top: 1px solid var(--kxed-divider);
+}

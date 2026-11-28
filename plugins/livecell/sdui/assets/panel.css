@@ -1,0 +1,344 @@
+/* Admin 面板骨架：服务端先写 data-kxed-sidebar 默认值、Alpine 接管后改同一属性；不写 container-type 以免改变子树 Modal 的 fixed 包含块。 */
+.kxed-panel {
+  --kxed-sidebar-width: 16rem;
+  --kxed-sidebar-collapsed: 4rem;
+  --kxed-panel-gap: var(--kxed-space-5);
+  display: grid;
+  grid-template-columns: var(--kxed-sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--kxed-body);
+  color: var(--kxed-text);
+  font-family: var(--kxed-font);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-panel[data-kxed-sidebar='collapsed'] {
+  grid-template-columns: var(--kxed-sidebar-collapsed) minmax(0, 1fr);
+}
+
+/* 过渡只在 Alpine 接管之后生效，没有脚本的首帧直接落在服务端给的宽度上。 */
+.kxed-panel[data-kxed-sidebar-ready='true'] {
+  transition: grid-template-columns var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+/* border-box 让 max-height 连上下内边距一起算：content-box 会让侧栏比视口高出两倍 padding，内部滚到底的最后一项落在屏外，页底滚动时粘性侧栏被顶起、logo 被切。 */
+.kxed-panel-sidebar {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-space-4);
+  padding: var(--kxed-space-3);
+  overflow: hidden auto;
+  border-inline-end: 1px solid var(--kxed-divider);
+  background: var(--kxed-body);
+  position: sticky;
+  top: 0;
+  z-index: calc(var(--kxed-z-topbar) - 1);
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
+/* 头部高度扣掉侧栏上下内边距后正好等于顶栏高度，品牌位与顶栏控件中线对齐。 */
+.kxed-panel-sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: calc(var(--kxed-topbar-height) - 2 * var(--kxed-space-3));
+  min-width: 0;
+}
+
+.kxed-panel-sidebar-header > .kxed-brand {
+  min-height: 0;
+}
+
+.kxed-panel-sidebar-section {
+  min-width: 0;
+  padding-inline: var(--kxed-space-3);
+  overflow: hidden;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+}
+
+.kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar-section {
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out) var(--kxed-duration-mid);
+}
+
+.kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar-section {
+  opacity: 0;
+  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-panel-sidebar-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.kxed-panel-sidebar-footer {
+  padding-top: var(--kxed-space-3);
+  border-top: 1px solid var(--kxed-divider);
+}
+
+.kxed-panel-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* border-box 让外框正好等于 --kxed-topbar-height：扣掉上下 8px 与 1px 底边仍放得下 36px 的控件，窄屏换行时各行也保留这层内边距。 */
+.kxed-panel-topbar {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-4);
+  min-height: var(--kxed-topbar-height);
+  padding: var(--kxed-space-2) var(--kxed-space-4);
+  border-bottom: 1px solid var(--kxed-divider);
+  background: var(--kxed-body);
+  position: sticky;
+  top: 0;
+  z-index: var(--kxed-z-topbar);
+}
+
+.kxed-panel-topbar-start,
+.kxed-panel-topbar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  min-width: 0;
+}
+
+/* 右侧控件宽度固定，宽屏时由左侧的面包屑截断让出空间，窄屏换行见下方断点。 */
+.kxed-panel-topbar-end {
+  flex: none;
+}
+
+/* 顶栏只有一行高：面包屑不折行，上级保持原宽，当前页放不下时省略。 */
+.kxed-panel-topbar-start > nav {
+  min-width: 0;
+}
+
+.kxed-panel-topbar-start .kxed-breadcrumbs {
+  flex-wrap: nowrap;
+}
+
+.kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child) {
+  flex-shrink: 0;
+}
+
+.kxed-panel-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-control-height-md);
+  height: var(--kxed-control-height-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-panel-toggle:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-panel-toggle:focus-visible,
+.kxed-panel-sidebar-close:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-panel-backdrop,
+.kxed-panel-sidebar-close {
+  display: none;
+}
+
+/* 折叠键与主题切换、抽屉关闭键是同一套 2px 线框图标，同为 16px。 */
+.kxed-panel-toggle-icon {
+  display: inline-flex;
+  font-size: var(--kxed-icon-size-md);
+}
+
+/* 抽屉关闭键是与折叠键同形的 subtle 图标按钮，在侧栏头部行尾，与品牌位同一行。 */
+.kxed-panel-sidebar-close {
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--kxed-control-height-md);
+  height: var(--kxed-control-height-md);
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-icon-size-md);
+  cursor: pointer;
+}
+
+.kxed-panel-sidebar-close:hover {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+/* Side 布局顶栏的品牌位只在窄屏出现：侧栏收进抽屉后，顶栏左端仍看得到是哪个产品。 */
+.kxed-panel-topbar-brand {
+  display: none;
+}
+
+.kxed-panel-topbar-brand > .kxed-brand {
+  padding-inline: 0;
+}
+
+.kxed-panel-content {
+  flex: 1 1 auto;
+  padding: var(--kxed-panel-gap);
+}
+
+.kxed-panel-content-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-panel-gap);
+  max-width: var(--kxed-content-max, 72rem);
+  margin-inline: auto;
+}
+
+.kxed-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--kxed-space-4);
+  flex-wrap: wrap;
+}
+
+.kxed-panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  flex-wrap: wrap;
+}
+
+.kxed-panel-heading {
+  margin: 0;
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-panel-subheading {
+  margin: var(--kxed-space-1) 0 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+/* Panel 页面的通知栈从顶栏下沿起排，不压住顶栏右端的用户菜单与主题切换；40rem 以下通知栈在视口底部，见 notification.css。 */
+@media (width > 40rem) {
+  body:has(.kxed-panel-topbar) .kxed-notifications {
+    top: calc(var(--kxed-topbar-height) + var(--kxed-space-3));
+  }
+}
+
+/* 手机宽度的顶栏只放一段：当前页名称已是页头标题，有上级时只留上级作返回链接，长记录名不再被截成半截。 */
+@media (max-width: 40rem) {
+  .kxed-panel-topbar-start .kxed-breadcrumb-item:not(:last-child) {
+    display: none;
+  }
+
+  .kxed-panel-topbar-start .kxed-breadcrumbs:has(> :nth-child(2)) > .kxed-breadcrumb-item:nth-last-child(2) {
+    display: flex;
+  }
+
+  .kxed-panel-topbar-start .kxed-breadcrumbs:has(> :nth-child(2)) > .kxed-breadcrumb-item:last-child,
+  .kxed-panel-topbar-start .kxed-breadcrumbs:has(> :nth-child(2)) .kxed-breadcrumb-separator {
+    display: none;
+  }
+}
+
+/* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
+@media (max-width: 48rem) {
+  .kxed-panel-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--kxed-z-sidebar) - 1);
+    background: var(--kxed-overlay);
+  }
+
+  .kxed-panel-sidebar-close,
+  .kxed-panel-topbar-brand {
+    display: inline-flex;
+  }
+
+  .kxed-panel,
+  .kxed-panel[data-kxed-sidebar='collapsed'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kxed-panel {
+    --kxed-panel-gap: var(--kxed-space-4);
+  }
+
+  /* 窄屏顶栏保持单行：左端放折叠键、logo 与可截断面包屑，右端只放图标按钮。 */
+  .kxed-panel-topbar {
+    gap: var(--kxed-space-2);
+    padding-inline: var(--kxed-space-3);
+  }
+
+  .kxed-panel-topbar-start {
+    flex: 1 1 0;
+    gap: var(--kxed-space-2);
+  }
+
+  .kxed-panel-topbar-end {
+    gap: var(--kxed-space-1);
+  }
+
+  .kxed-panel-sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: min(80vw, var(--kxed-sidebar-width));
+    z-index: var(--kxed-z-sidebar);
+    box-shadow: var(--kxed-shadow-md);
+  }
+
+  /* 抽屉开合写在 data-kxed-drawer 上，与桌面折叠偏好 data-kxed-sidebar 分开：视口跨过断点时桌面偏好不变。 */
+  .kxed-panel[data-kxed-drawer='open'] .kxed-panel-sidebar {
+    transform: translateX(0);
+    visibility: visible;
+  }
+
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar {
+    transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  }
+  .kxed-panel[data-kxed-sidebar-ready='true']:not([data-kxed-drawer='open']) .kxed-panel-sidebar {
+    transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out), visibility var(--kxed-duration-mid);
+  }
+  .kxed-panel[data-kxed-sidebar-collapsible='true']:not([data-kxed-drawer='open']) .kxed-panel-sidebar {
+    transform: translateX(-100%);
+    visibility: hidden;
+  }
+  [dir='rtl'] .kxed-panel[data-kxed-sidebar-collapsible='true']:not([data-kxed-drawer='open']) .kxed-panel-sidebar {
+    transform: translateX(100%);
+  }
+  .kxed-panel[data-kxed-sidebar-collapsible='true']:not([data-kxed-sidebar-ready='true'], [data-kxed-drawer='open']) .kxed-panel-sidebar {
+    visibility: hidden;
+  }
+
+  .kxed-panel:not([data-kxed-sidebar-collapsible]) .kxed-panel-sidebar {
+    position: static;
+    width: auto;
+    max-height: none;
+  }
+}

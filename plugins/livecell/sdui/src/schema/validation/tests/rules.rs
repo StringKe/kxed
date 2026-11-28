@@ -1,0 +1,281 @@
+//! 逐条规则的判定样例：每条内置规则各有一个通过与一个失败例子。判定走 `Field::validate`，与渲染共用同一条路径，因此空值放行、文案插值与去重都按真实字段语义生效。
+
+use crate::schema::validation::Rule;
+use crate::schema::{ClosureCtx, ElementKind, Field};
+use crate::{RenderOperation, Viewer};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+/// 用一条规则判定 state 里名为 `name` 的字段，返回按声明顺序排列的失败文案。
+fn judge(name: &str, state: Value, rule: Rule) -> Vec<String> {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Event, false);
+    let mut field = Field::new(name.to_string(), ElementKind::TEXT_INPUT);
+    field.rules.push(rule);
+    field.validate(&ctx)
+}
+
+fn accepts(name: &str, state: Value, rule: Rule) -> bool {
+    judge(name, state, rule).is_empty()
+}
+
+fn rejects(name: &str, state: Value, rule: Rule) -> bool {
+    !judge(name, state, rule).is_empty()
+}
+#[test]
+fn the_required_family_decides_emptiness_against_its_companion_field() {
+    assert!(accepts("name", json!({"name": "kxed"}), Rule::required()));
+    assert!(rejects("name", json!({"name": "   "}), Rule::required()));
+
+    let cn = json!({"country": "CN", "province": ""});
+    let us = json!({"country": "US", "province": ""});
+    assert!(rejects(
+        "province",
+        cn.clone(),
+        Rule::required_if_equals("country", "CN")
+    ));
+    assert!(accepts(
+        "province",
+        us.clone(),
+        Rule::required_if_equals("country", "CN")
+    ));
+
+    assert!(rejects(
+        "province",
+        us,
+        Rule::required_unless_equals("country", "CN")
+    ));
+    assert!(accepts(
+        "province",
+        cn,
+        Rule::required_unless_equals("country", "CN")
+    ));
+}
+
+#[test]
+fn consent_rules_read_the_checkbox_vocabulary_in_both_directions() {
+    assert!(accepts("terms", json!({"terms": true}), Rule::accepted()));
+    assert!(accepts("terms", json!({"terms": "on"}), Rule::accepted()));
+    assert!(rejects("terms", json!({"terms": false}), Rule::accepted()));
+    assert!(rejects("terms", json!({}), Rule::accepted()));
+
+    assert!(accepts("ads", json!({"ads": "0"}), Rule::declined()));
+    assert!(rejects("ads", json!({"ads": "1"}), Rule::declined()));
+}
+
+#[test]
+fn length_rules_count_characters_for_text_and_elements_for_collections() {
+    assert!(accepts("code", json!({"code": "abc"}), Rule::min_length(3)));
+    assert!(rejects("code", json!({"code": "ab"}), Rule::min_length(3)));
+
+    assert!(accepts("code", json!({"code": "abc"}), Rule::max_length(3)));
+    assert!(rejects(
+        "code",
+        json!({"code": "abcd"}),
+        Rule::max_length(3)
+    ));
+
+    assert!(accepts("pin", json!({"pin": "1234"}), Rule::size(4)));
+    assert!(rejects("pin", json!({"pin": "123"}), Rule::size(4)));
+    assert!(accepts("pin", json!({"pin": 4}), Rule::size(4)));
+    assert!(accepts(
+        "roles",
+        json!({"roles": ["a", "b"]}),
+        Rule::size(2)
+    ));
+    assert!(rejects("roles", json!({"roles": ["a"]}), Rule::size(2)));
+    // 多字节文本按码位计数，一个中文字符不能算成三个。
+    assert!(accepts(
+        "note",
+        json!({"note": "中文"}),
+        Rule::max_length(2)
+    ));
+}
+
+#[test]
+fn numeric_rules_parse_the_store_text_before_comparing() {
+    assert!(accepts("age", json!({"age": "18"}), Rule::min_value(18.0)));
+    assert!(rejects("age", json!({"age": "17"}), Rule::min_value(18.0)));
+
+    assert!(accepts("age", json!({"age": 60}), Rule::max_value(60.0)));
+    assert!(rejects("age", json!({"age": 61}), Rule::max_value(60.0)));
+
+    assert!(accepts(
+        "age",
+        json!({"age": "30"}),
+        Rule::between(18.0, 60.0)
+    ));
+    assert!(rejects(
+        "age",
+        json!({"age": "70"}),
+        Rule::between(18.0, 60.0)
+    ));
+
+    assert!(accepts(
+        "price",
+        json!({"price": "1.5"}),
+        Rule::multiple_of(0.5)
+    ));
+    assert!(rejects(
+        "price",
+        json!({"price": "1.2"}),
+        Rule::multiple_of(0.5)
+    ));
+
+    assert!(accepts("age", json!({"age": "1.5"}), Rule::numeric()));
+    assert!(rejects("age", json!({"age": "1x"}), Rule::numeric()));
+
+    assert!(accepts("age", json!({"age": "12"}), Rule::integer()));
+    assert!(rejects("age", json!({"age": "1.5"}), Rule::integer()));
+}
+
+#[test]
+fn shape_rules_agree_with_the_html_pattern_they_publish() {
+    assert!(accepts(
+        "mail",
+        json!({"mail": "a@kxed.test"}),
+        Rule::email()
+    ));
+    assert!(rejects("mail", json!({"mail": "a@kxed"}), Rule::email()));
+
+    assert!(accepts(
+        "site",
+        json!({"site": "https://kxed.test/docs"}),
+        Rule::url()
+    ));
+    assert!(rejects("site", json!({"site": "kxed.test"}), Rule::url()));
+
+    let regex = || Rule::regex("[A-Z]{2}-\\d{4}", "两位字母加四位数字");
+    assert!(accepts("code", json!({"code": "AB-1234"}), regex()));
+    assert!(rejects("code", json!({"code": "ab-1234"}), regex()));
+
+    assert!(accepts("word", json!({"word": "kxed"}), Rule::alpha()));
+    assert!(rejects("word", json!({"word": "kxed1"}), Rule::alpha()));
+
+    assert!(accepts("slug", json!({"slug": "kxed1"}), Rule::alpha_num()));
+    assert!(rejects(
+        "slug",
+        json!({"slug": "kxed-1"}),
+        Rule::alpha_num()
+    ));
+
+    assert!(accepts(
+        "slug",
+        json!({"slug": "kxed_1-a"}),
+        Rule::alpha_dash()
+    ));
+    assert!(rejects(
+        "slug",
+        json!({"slug": "kxed 1"}),
+        Rule::alpha_dash()
+    ));
+}
+
+#[test]
+fn affix_and_set_rules_compare_the_textual_value() {
+    assert!(accepts(
+        "key",
+        json!({"key": "sk_live_1"}),
+        Rule::starts_with("sk_")
+    ));
+    assert!(rejects(
+        "key",
+        json!({"key": "pk_live_1"}),
+        Rule::starts_with("sk_")
+    ));
+
+    assert!(accepts(
+        "file",
+        json!({"file": "a.csv"}),
+        Rule::ends_with(".csv")
+    ));
+    assert!(rejects(
+        "file",
+        json!({"file": "a.tsv"}),
+        Rule::ends_with(".csv")
+    ));
+
+    let allowed = || Rule::in_values(["open", "closed"]);
+    assert!(accepts("status", json!({"status": "open"}), allowed()));
+    assert!(rejects("status", json!({"status": "draft"}), allowed()));
+
+    let denied = || Rule::not_in(["root", "admin"]);
+    assert!(accepts("user", json!({"user": "ops"}), denied()));
+    assert!(rejects("user", json!({"user": "admin"}), denied()));
+}
+
+#[test]
+fn cross_field_rules_resolve_their_companion_by_name() {
+    let matched = json!({"password": "a", "password_confirmation": "a"});
+    let mismatched = json!({"password": "a", "password_confirmation": "b"});
+    assert!(accepts("password", matched.clone(), Rule::confirmed()));
+    assert!(rejects("password", mismatched.clone(), Rule::confirmed()));
+
+    assert!(accepts(
+        "password",
+        matched.clone(),
+        Rule::same("password_confirmation")
+    ));
+    assert!(rejects(
+        "password",
+        mismatched.clone(),
+        Rule::same("password_confirmation")
+    ));
+
+    assert!(accepts(
+        "password",
+        mismatched,
+        Rule::different("password_confirmation")
+    ));
+    assert!(rejects(
+        "password",
+        matched,
+        Rule::different("password_confirmation")
+    ));
+}
+
+#[test]
+fn custom_rules_are_judged_on_empty_values_too_and_carry_their_own_key() {
+    fn reserved(value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Result<(), String> {
+        let owner = ctx.get("owner").and_then(Value::as_str).unwrap_or_default();
+        match value.and_then(Value::as_str) {
+            Some(text) if text == owner => Err("不能与 owner 相同".to_string()),
+            _ => Ok(()),
+        }
+    }
+    assert!(accepts(
+        "team",
+        json!({"team": "ops", "owner": "root"}),
+        Rule::custom(reserved)
+    ));
+    assert_eq!(
+        judge(
+            "team",
+            json!({"team": "root", "owner": "root"}),
+            Rule::custom(reserved)
+        ),
+        vec!["不能与 owner 相同"]
+    );
+
+    // custom 属于隐含必填家族：空值也要进判定，否则「必须填点什么」这类规则会被跳过。
+    assert_eq!(
+        judge(
+            "team",
+            json!({}),
+            Rule::custom_with_key("team_shape", missing_is_an_error)
+        ),
+        vec!["team 缺席"]
+    );
+    assert_eq!(
+        Rule::custom_with_key("team_shape", missing_is_an_error).key(),
+        "team_shape"
+    );
+}
+
+fn missing_is_an_error(value: Option<&Value>, _: &ClosureCtx<'_>) -> Result<(), String> {
+    match value {
+        None => Err(":attribute 缺席".to_string()),
+        Some(_) => Ok(()),
+    }
+}

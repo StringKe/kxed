@@ -1,0 +1,85 @@
+use axum::http::header::{ACCESS_CONTROL_REQUEST_METHOD, ORIGIN};
+use axum::http::{Method, Request, Response};
+use std::future::Future;
+use std::pin::Pin;
+use std::task::{Context, Poll};
+use tower::{Layer, Service};
+use tower_http::cors::{Cors, CorsLayer, ResponseFuture};
+
+/// 仅将同时携带 `Origin` 与 `Access-Control-Request-Method` 的预检请求交由 CORS 层直接应答，普通 `OPTIONS` 请求继续进入限流与业务路由。
+#[derive(Clone)]
+pub(crate) struct PreflightLayer(CorsLayer);
+
+impl PreflightLayer {
+    pub(crate) fn new(cors: CorsLayer) -> Self {
+        Self(cors)
+    }
+}
+
+impl<S: Clone> Layer<S> for PreflightLayer {
+    type Service = PreflightSwitch<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        PreflightSwitch {
+            cors: self.0.layer(inner.clone()),
+            inner,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct PreflightSwitch<S> {
+    cors: Cors<S>,
+    inner: S,
+}
+
+impl<S, ReqBody, ResBody> Service<Request<ReqBody>> for PreflightSwitch<S>
+where
+    S: Service<Request<ReqBody>, Response = Response<ResBody>>,
+    S::Future: Unpin,
+    ResBody: Default,
+{
+    type Response = Response<ResBody>;
+    type Error = S::Error;
+    type Future = PreflightFuture<ResponseFuture<S::Future>, S::Future>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        match self.cors.poll_ready(cx) {
+            Poll::Ready(Ok(())) => self.inner.poll_ready(cx),
+            pending_or_error => pending_or_error,
+        }
+    }
+
+    fn call(&mut self, request: Request<ReqBody>) -> Self::Future {
+        if request.method() == Method::OPTIONS && !is_preflight(&request) {
+            PreflightFuture::Route(self.inner.call(request))
+        } else {
+            PreflightFuture::Cors(self.cors.call(request))
+        }
+    }
+}
+
+fn is_preflight<B>(request: &Request<B>) -> bool {
+    let headers = request.headers();
+    headers.contains_key(ORIGIN) && headers.contains_key(ACCESS_CONTROL_REQUEST_METHOD)
+}
+
+pub(crate) enum PreflightFuture<C, R> {
+    Cors(C),
+    Route(R),
+}
+
+impl<C, R, T> Future for PreflightFuture<C, R>
+where
+    C: Future<Output = T> + Unpin,
+    R: Future<Output = T> + Unpin,
+{
+    type Output = T;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T> {
+        match self.get_mut() {
+            PreflightFuture::Cors(future) => Pin::new(future).poll(cx),
+            PreflightFuture::Route(future) => Pin::new(future).poll(cx),
+        }
+    }
+}

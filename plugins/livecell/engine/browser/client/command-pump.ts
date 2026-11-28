@@ -1,0 +1,336 @@
+import { BusyState } from '../dom'
+import { KxedHooks } from '../extensions'
+import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } from '../protocol'
+import { rejectionRetryDelay, type TransportManager } from '../transports'
+import { claimPostReplay, CommandDeadline, COMMAND_TIMEOUT_MS, LivecellTimeoutError } from './command-deadline'
+import { CommandQueue } from './command-queue'
+import { LivecellDisconnectedError, reportError, serializationError } from './errors'
+import { LivecellPageState } from './page-state'
+
+// 握手声明本 runtime 识别接收确认帧；未启用接收确认的对端忽略 connect 的 payload。
+const CONNECT_PAYLOAD = Object.freeze({ ack: true })
+const MAX_CONNECT_RETRIES = 3
+
+type Envelope = (command: Command, id?: string) => WireMessage
+
+// 承载命令队列的发送、超时重放与连接握手推进，不解读响应内容（响应解码与 effect 派发属于 ResponseApply）。
+// paused 三态：false 正常；'remount' 只放行 kind === 'remount' 的命令；'fatal' 冻结整条队列，由 WS 重连握手（completeHandshake）或 WS 退避耗尽后的 HTTP-only 降级（resumeDegraded）解除。
+export class CommandPump {
+  private readonly commands = new CommandQueue()
+  private readonly busy = new BusyState()
+  private readonly deadline = new CommandDeadline(() => this.transports.capabilities())
+  private paused: false | 'remount' | 'fatal' = false
+  private closed = false
+  private connectDeferred = false
+  private connectRevision = 0
+  private connectRetries = 0
+  connectEventId = ''
+
+  constructor(
+    private readonly hooks: KxedHooks,
+    private readonly transports: TransportManager,
+    private readonly state: LivecellPageState,
+    private readonly envelope: Envelope,
+    private readonly onFailed: (command: ActiveCommand, error: unknown) => void = () => {},
+    private readonly attach: () => Promise<boolean> = () => Promise.resolve(false),
+  ) {}
+
+  setClosed() {
+    this.closed = true
+  }
+
+  enqueue(command: Command): Promise<KxedResult> {
+    // 关闭后的泵不会再发送：排进队列只会让调用方永远等不到结果。
+    if (this.closed) return Promise.reject(new Error('Livecell page closed'))
+    if (this.state.detached && command.kind !== 'remount') return this.afterAttach(command)
+    return new Promise((resolve, reject) => {
+      this.hooks.emit('message.enqueued', { kind: command.kind, target: command.target, scope: command.scope })
+      this.commands.enqueue(command, { resolve, reject }, (target, loading) => this.busy.set(target, loading))
+      this.pump()
+    })
+  }
+
+  // 可缓存首屏在读者第一次交互时才有服务端 page：先挂载，再用新 page 重新排队这条命令。
+  private async afterAttach(command: Command): Promise<KxedResult> {
+    const detached = this.state.page
+    if (!(await this.attach())) throw new Error('Livecell page could not be mounted')
+    return this.enqueue(command.scope === detached ? { ...command, scope: this.state.page } : command)
+  }
+
+  pump() {
+    for (;;) {
+      if (this.closed || this.paused === 'fatal' || this.commands.active() || this.commands.empty() || !this.state.read()) return
+      const command = this.commands.next(this.state.page, (stale) => this.rejectCommand(stale, new Error('Livecell page changed')))
+      if (!command) return
+      if (this.paused === 'remount' && command.kind !== 'remount') {
+        this.rejectCommand(command, new Error('Livecell page is remounting'))
+        continue
+      }
+      const outgoing = this.envelope(command, command.resendEventId)
+      // 序列化失败是调用方的数据错误：交给 transport 会被当成断线处理，关掉健康的 WS 并拖到超时进 'fatal'。
+      const invalid = serializationError(outgoing)
+      if (invalid) {
+        this.rejectCommand(command, invalid)
+        reportError(invalid)
+        continue
+      }
+      const timer = window.setTimeout(() => this.commandTimeout(outgoing.event_id), COMMAND_TIMEOUT_MS)
+      const socketReady = this.transports.websocketReady()
+      if (command.preferredTransport === 'websocket' && !socketReady) {
+        window.clearTimeout(timer)
+        this.busy.set(command.loading, false)
+        ;(command.waiters || []).forEach((waiter) => waiter.reject(new Error('Livecell WebSocket is unavailable')))
+        continue
+      }
+      const transport = command.preferredTransport === 'query' ? 'query' : command.preferredTransport === 'post' || !socketReady ? 'http' : 'websocket'
+      const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport, sentAt: this.deadline.started(), busyRetries: 0 }
+      this.deadline.prepare()
+      this.commands.activate(active)
+      this.hooks.emit('message.sent', outgoing)
+      if (active.transport === 'websocket') this.transports.websocketSend(outgoing)
+      else if (active.transport === 'query') void this.transports.query(outgoing)
+      else void this.transports.post(outgoing)
+      return
+    }
+  }
+
+  private commandTimeout(id: string) {
+    const active = this.commands.active()
+    if (active?.eventId !== id) return
+    const remaining = this.deadline.remaining(active)
+    // 8s 内连接收确认都没有，或确认后过了服务端预算仍无回执：socket 已半开，close 事件不会来。
+    // 改用同一 event_id 走 POST，服务端按 event_id 去重；同时弃掉半开 socket 按断线重连。
+    if (active.transport === 'websocket' && active.preferredTransport !== 'websocket') {
+      this.hooks.emit('message.retrying', active.outgoing)
+      // 先改 transport：弃掉 socket 会同步走 transportDisconnected，不能让它再发一次 POST。
+      active.transport = 'http'
+      this.transports.websocketAbandon()
+      this.postInstead(active)
+      return
+    }
+    if (claimPostReplay(active)) {
+      this.rearm(active, Math.max(COMMAND_TIMEOUT_MS, remaining ?? 0))
+      this.hooks.emit('message.retrying', active.outgoing)
+      void this.transports.replayPost(active.outgoing)
+      return
+    }
+    // QUERY 不能重放、重放过的 POST 不再重发：等满服务端预算，服务端仍在执行时不判超时。
+    if (active.transport !== 'websocket' && remaining !== null && remaining > 0) {
+      this.rearm(active, remaining)
+      return
+    }
+    this.paused = 'fatal'
+    const error = new LivecellTimeoutError()
+    if (active.transport === 'http') this.transports.cancelPost(id)
+    this.failActive(id, error, false)
+    this.commands.drain((queued) => this.rejectCommand(queued, error))
+    this.restartTransports()
+  }
+
+  // 改走 POST 的命令重新计一整段期限：沿用 WS 段的剩余时间会让 POST 首段刚发出就被重放中止。
+  private postInstead(active: ActiveCommand) {
+    active.transport = 'http'
+    this.rearm(active, COMMAND_TIMEOUT_MS)
+    void this.transports.post(active.outgoing)
+  }
+
+  private rearm(active: ActiveCommand, ms: number) {
+    window.clearTimeout(active.timer)
+    active.timer = window.setTimeout(() => this.commandTimeout(active.eventId), ms)
+  }
+
+  // 'fatal' 后必须重启 transport：stop() 把 WS 置为 'stopped'，不补 start() 页面与连接一起永久冻结。
+  // WS 已判定不可用时重启只是再探一次，队列立即走 HTTP-only，不等注定失败的握手或下一轮退避耗尽。
+  private restartTransports() {
+    this.transports.stop()
+    this.transports.start()
+    if (this.transports.websocketDegraded()) this.resumeDegraded()
+  }
+
+  failActive(id: string, error: unknown, continueQueue = true) {
+    const entry = this.commands.finish(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    this.busy.set(entry.loading, false)
+    ;(entry.waiters || []).forEach((waiter) => waiter.reject(error))
+    reportError(error)
+    this.hooks.emit('message.failed', { eventId: id, target: entry.target, error })
+    this.onFailed(entry, error)
+    this.resumeConnect()
+    if (continueQueue) this.pump()
+  }
+
+  // 服务端已收到 WS 命令，socket 不是半开：改等服务端预算，慢命令不再断线改走 POST。
+  acknowledged(id: string) {
+    const active = this.commands.active()
+    if (active?.eventId !== id || active.transport !== 'websocket' || active.acked || active.received) return
+    active.acked = true
+    this.rearm(active, Math.max(COMMAND_TIMEOUT_MS, this.deadline.remaining(active) ?? 0))
+  }
+
+  commandInFlight() {
+    const active = this.commands.active()
+    return Boolean(active && !active.received)
+  }
+
+  // busy 回执表示命令在执行前被拒、连接仍可用：按 POST 遇 503 的退避节拍在原连接上重发同一 event_id。
+  // 重试用尽，或剩余命令预算容不下退避加服务端再等一轮页锁时返回 false，由调用方按命令错误结算，不等计时器到期弃掉连接。
+  // 命令已以同一 event_id 改走 POST 时这条回执作废，结果由 POST 结算。
+  retryBusy(id: string | undefined) {
+    const active = this.commands.active()
+    if (active?.eventId !== id) return false
+    if (active.transport !== 'websocket') return true
+    const wait = rejectionRetryDelay(active.busyRetries++, 0, Math.random)
+    const left = this.deadline.remaining(active, 1)
+    if (!wait || (left !== null && left < wait)) return false
+    window.setTimeout(() => {
+      if (this.commands.active() !== active || active.transport !== 'websocket') return
+      this.hooks.emit('message.retrying', active.outgoing)
+      this.transports.websocketSend(active.outgoing)
+    }, wait)
+    return true
+  }
+
+  // deadline 覆盖传输往返与资产下载，之后等 morph 帧的时间不计入：隐藏标签页暂停 rAF 时不能把服务端已执行的命令判为超时、重放或因断线改走 POST。
+  received(id: string) {
+    const entry = this.commands.pending(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    entry.received = true
+  }
+
+  complete(id: string, response: WireResponse) {
+    const entry = this.commands.finish(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    this.busy.set(entry.loading, false)
+    const returns = response.returns
+    const result = { value: returns.length ? returns[0] : null, returns, revision: response.revision }
+    ;(entry.waiters || []).forEach((waiter) => waiter.resolve(result))
+    const valid = !response.effects.some((effect) => effect.kind === 'validation')
+    this.hooks.emit('message.completed', { eventId: id, target: entry.target, result, valid })
+    this.resumeConnect()
+    this.pump()
+  }
+
+  transportOpened() {
+    if (this.closed || !this.state.read()) return
+    this.connectRetries = 0
+    this.sendConnect()
+  }
+
+  // 断线时改走 POST 的在途命令会推进服务端 revision：此刻握手必然 revision_conflict，等它结算后再带最新 revision 握手，已执行的命令不被误判为需要重挂。
+  private sendConnect() {
+    this.connectEventId = ''
+    this.connectDeferred = this.inFlightOverHttp()
+    if (this.connectDeferred) return
+    this.connectRevision = this.state.revision
+    this.connectEventId = this.hooks.eventId()
+    this.transports.websocketSend(this.envelope({ scope: this.state.page, target: 'connect', payload: CONNECT_PAYLOAD, kind: 'connect', loading: null, replace: false, operation: 'none' }, this.connectEventId))
+  }
+
+  // connect 回 revision_conflict：分叉来自握手期间经 HTTP 结算的命令时重新握手，只有真正的分叉才重挂。
+  retryConnect() {
+    if (this.closed || this.connectRetries >= MAX_CONNECT_RETRIES) return false
+    if (!this.inFlightOverHttp() && this.state.revision === this.connectRevision) return false
+    this.connectRetries += 1
+    this.sendConnect()
+    return true
+  }
+
+  private inFlightOverHttp() {
+    const active = this.commands.active()
+    return Boolean(active && active.transport !== 'websocket' && active.kind !== 'query')
+  }
+
+  private resumeConnect() {
+    if (this.connectDeferred && !this.closed && !this.inFlightOverHttp()) this.sendConnect()
+  }
+
+  transportDisconnected() {
+    if (this.closed) return
+    this.connectDeferred = false
+    const active = this.commands.active()
+    if (active?.transport === 'websocket' && !active.received) {
+      if (active.preferredTransport === 'websocket') {
+        this.failActive(active.eventId, new LivecellDisconnectedError())
+      } else {
+        this.postInstead(active)
+      }
+    }
+    window.dispatchEvent(new CustomEvent('livecell:disconnected'))
+  }
+
+  completeHandshake() {
+    if (!this.transports.websocketMarkReady()) {
+      reportError(new Error('Livecell WebSocket handshake completed in an invalid state'))
+      return
+    }
+    this.paused = false
+    this.connectEventId = ''
+    window.dispatchEvent(new CustomEvent('livecell:connected'))
+    // 断线期间漏掉的推送由重连回执里的整页 HTML 追平，不再单独通知落后。
+    this.pump()
+  }
+
+  pending(eventId: string) {
+    return this.commands.pending(eventId)
+  }
+
+  activeEventId() {
+    return this.commands.active()?.eventId || ''
+  }
+
+  finished(eventId: string) {
+    return this.commands.finished(eventId)
+  }
+
+  has(eventId: string) {
+    return this.commands.has(eventId)
+  }
+
+  abortForRecovery(command: ActiveCommand, error: Error) {
+    this.paused = 'fatal'
+    this.failActive(command.eventId, error, false)
+    this.commands.drain((queued) => this.rejectCommand(queued, error))
+    this.restartTransports()
+  }
+
+  // WS 在该部署里根本连不上（企业代理/CDN 屏蔽 Upgrade）时的 'fatal' 出口：退避耗尽即降级为 HTTP-only 继续发命令，绝不让一次超时永久冻结页面。
+  resumeDegraded() {
+    if (this.closed || this.paused !== 'fatal') return
+    this.paused = false
+    this.pump()
+  }
+
+  // 重挂入口把泵切到 'remount' 态：只有 remount 命令可以发出，其余排队命令被就地拒绝。
+  pauseForRemount() {
+    this.paused = 'remount'
+  }
+
+  // 重挂成功或失败后解除 'remount' 态并重启 transport：当前 WS 绑定重挂前的 page token，必须重连才能用新 token 完成握手。
+  resumeFromRemount() {
+    if (this.paused !== 'remount') return
+    this.paused = false
+    // 重挂后的 page 按服务端当前状态新挂载，重挂前连接的推送缺口无需告知。
+    this.pushGap = false
+    this.transports.stop()
+    // 挂载失败时仍是占位 page：连接它只会换来一条重挂信号，等下一次挂载成功再连。
+    if (!this.state.detached) this.transports.start()
+    this.pump()
+  }
+
+  transitionCommands(from: string, to: string) {
+    this.commands.transition(from, to, (command) => this.rejectCommand(command, new Error('Livecell page changed')))
+  }
+
+  drain(error: Error) {
+    this.commands.drain((command) => this.rejectCommand(command, error))
+  }
+
+  rejectCommand(command: Command, error: Error) {
+    if ('timer' in command && typeof command.timer === 'number') window.clearTimeout(command.timer)
+    this.busy.set(command.loading, false)
+    ;(command.waiters || []).forEach((waiter) => waiter.reject(error))
+  }
+}

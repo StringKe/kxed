@@ -1,0 +1,3 @@
+# 便签导出 Task 只在本进程内演示，重启后不保留。
+[storage]
+url = "sqlite::memory:"

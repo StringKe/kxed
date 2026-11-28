@@ -1,0 +1,17 @@
+error: #[task] dead_letter applies to standalone NormalTask only; Map and MapReduce graphs never enter dead letters, a failed child is counted in the graph report and a child declaring dead_letter is rejected at registration; remove dead_letter
+  --> tests/ui/fail/task_dead_letter.rs:17:8
+   |
+17 | #[task(dead_letter)]
+   |        ^^^^^^^^^^^
+
+error: #[task] dead_letter takes no value; write dead_letter
+  --> tests/ui/fail/task_dead_letter.rs:29:8
+   |
+29 | #[task(dead_letter = true)]
+   |        ^^^^^^^^^^^
+
+error: duplicate #[task] argument `dead_letter`; keep a single `dead_letter`
+  --> tests/ui/fail/task_dead_letter.rs:39:21
+   |
+39 | #[task(dead_letter, dead_letter)]
+   |                     ^^^^^^^^^^^

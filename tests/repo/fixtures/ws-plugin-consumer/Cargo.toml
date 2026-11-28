@@ -1,0 +1,21 @@
+[package]
+name = "kxed-ws-plugin-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Tests standalone WebSocket plugin integration through kxed-core."
+repository = "https://github.com/StringKe/kxed"
+homepage = "https://kxed.dev"
+keywords = ["backend", "framework", "async", "websocket", "cluster"]
+categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+bytes = "1"
+futures-util = "0.3"
+http-body-util = "0.1"
+kxed-core = { version = "=0.0.1-alpha", features = ["testing"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-tungstenite = "0.30"
+tower = { version = "0.5", features = ["util"] }

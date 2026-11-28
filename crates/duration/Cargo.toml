@@ -1,0 +1,27 @@
+[package]
+name = "kxed-duration"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["duration", "timestamp", "rfc3339", "serde", "config"]
+categories = ["date-and-time", "config"]
+description = "Human-readable duration literals and RFC 3339 timestamp formatting for kxed"
+documentation = "https://docs.rs/kxed-duration"
+readme = "README.md"
+
+[dependencies]
+jiff = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+
+[dev-dependencies]
+serde_json = { workspace = true, features = ["std"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

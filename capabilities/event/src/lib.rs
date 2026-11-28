@@ -1,0 +1,59 @@
+//! 服务端类型化事件能力：提供编译期校验的事件注册表、有界进程内与跨节点扇出队列、超时与 panic 隔离及运行指标。
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+mod codec;
+mod config;
+mod contract;
+mod ctx;
+mod fanout;
+mod handler;
+mod log_gate;
+mod metrics;
+mod plugin;
+mod registry;
+mod service;
+#[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub mod testing;
+mod wire;
+
+pub use bytes::Bytes;
+pub use config::EventConfig;
+pub use contract::{EncodedEvent, Event, EventJsonError};
+pub use ctx::AppCtxEventFanout;
+#[doc(hidden)]
+pub use handler::{invoke_durable, is_in_event_handler};
+pub use kxed_fabric::Reject;
+pub use kxed_macros::{event, on};
+pub use metrics::EventMetricsSnapshot;
+pub use plugin::{EventCapability, EventPlugin};
+pub use service::EventService;
+
+#[doc(hidden)]
+pub use codec::{
+    decode_payload, encode_event, event_json_result, payload_bytes, payload_bytes_capped,
+    postcard_bytes, postcard_from,
+};
+#[doc(hidden)]
+pub use registry::{
+    __event_codec, declared_event, durable_handler, durable_name, durable_subscribers,
+    event_json_from_parts, has_durable_subscribers, DeliveryTask, DurableOnName,
+    EventCodecRegistration, EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery, OnFuture,
+};
+#[doc(hidden)]
+pub use wire::{
+    decode_event_frame, encode_event_frame, event_payload_limit, EventFrame, EventWireError,
+    EVENT_FRAME_OVERHEAD,
+};
+
+#[doc(hidden)]
+pub use inventory as __inventory;
+#[doc(hidden)]
+pub use kxed_core::{AppCtx as __AppCtx, WireShape as __WireShape, WireSurface as __WireSurface};
+#[doc(hidden)]
+pub use serde as __serde;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}

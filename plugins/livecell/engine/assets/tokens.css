@@ -1,0 +1,316 @@
+/* 设计系统唯一来源，分基础、语义、组件三层，组件 CSS 只读语义层与 data-kxed-size 赋值的组件层（docs/SDUI.md#设计系统）。实心与文字均取满足 WCAG AA 对比度的最浅档位；每条随配色变化的 token 先写纯 light 值，再写 light-dark()，由 color-scheme 与 data-kxed-theme 选档。 */
+:root {
+  color-scheme: light dark;
+
+  --kxed-white: #fff;
+  --kxed-black: #000;
+
+  --kxed-dark-0: #c9c9c9; --kxed-dark-1: #b8b8b8; --kxed-dark-2: #828282; --kxed-dark-3: #696969; --kxed-dark-4: #424242;
+  --kxed-dark-5: #3b3b3b; --kxed-dark-6: #2e2e2e; --kxed-dark-7: #242424; --kxed-dark-8: #1f1f1f; --kxed-dark-9: #141414;
+  --kxed-gray-0: #f8f9fa; --kxed-gray-1: #f1f3f5; --kxed-gray-2: #e9ecef; --kxed-gray-3: #dee2e6; --kxed-gray-4: #ced4da;
+  --kxed-gray-5: #adb5bd; --kxed-gray-6: #868e96; --kxed-gray-7: #495057; --kxed-gray-8: #343a40; --kxed-gray-9: #212529;
+  --kxed-red-0: #fff5f5; --kxed-red-1: #ffe3e3; --kxed-red-2: #ffc9c9; --kxed-red-3: #ffa8a8; --kxed-red-4: #ff8787;
+  --kxed-red-5: #ff6b6b; --kxed-red-6: #fa5252; --kxed-red-7: #f03e3e; --kxed-red-8: #e03131; --kxed-red-9: #c92a2a;
+  --kxed-pink-0: #fff0f6; --kxed-pink-1: #ffdeeb; --kxed-pink-2: #fcc2d7; --kxed-pink-3: #faa2c1; --kxed-pink-4: #f783ac;
+  --kxed-pink-5: #f06595; --kxed-pink-6: #e64980; --kxed-pink-7: #d6336c; --kxed-pink-8: #c2255c; --kxed-pink-9: #a61e4d;
+  --kxed-grape-0: #f8f0fc; --kxed-grape-1: #f3d9fa; --kxed-grape-2: #eebefa; --kxed-grape-3: #e599f7; --kxed-grape-4: #da77f2;
+  --kxed-grape-5: #cc5de8; --kxed-grape-6: #be4bdb; --kxed-grape-7: #ae3ec9; --kxed-grape-8: #9c36b5; --kxed-grape-9: #862e9c;
+  --kxed-violet-0: #f3f0ff; --kxed-violet-1: #e5dbff; --kxed-violet-2: #d0bfff; --kxed-violet-3: #b197fc; --kxed-violet-4: #9775fa;
+  --kxed-violet-5: #845ef7; --kxed-violet-6: #7950f2; --kxed-violet-7: #7048e8; --kxed-violet-8: #6741d9; --kxed-violet-9: #5f3dc4;
+  --kxed-indigo-0: #edf2ff; --kxed-indigo-1: #dbe4ff; --kxed-indigo-2: #bac8ff; --kxed-indigo-3: #91a7ff; --kxed-indigo-4: #748ffc;
+  --kxed-indigo-5: #5c7cfa; --kxed-indigo-6: #4c6ef5; --kxed-indigo-7: #4263eb; --kxed-indigo-8: #3b5bdb; --kxed-indigo-9: #364fc7;
+  --kxed-blue-0: #e7f5ff; --kxed-blue-1: #d0ebff; --kxed-blue-2: #a5d8ff; --kxed-blue-3: #74c0fc; --kxed-blue-4: #4dabf7;
+  --kxed-blue-5: #339af0; --kxed-blue-6: #228be6; --kxed-blue-7: #1c7ed6; --kxed-blue-8: #1971c2; --kxed-blue-9: #1864ab;
+  --kxed-cyan-0: #e3fafc; --kxed-cyan-1: #c5f6fa; --kxed-cyan-2: #99e9f2; --kxed-cyan-3: #66d9e8; --kxed-cyan-4: #3bc9db;
+  --kxed-cyan-5: #22b8cf; --kxed-cyan-6: #15aabf; --kxed-cyan-7: #1098ad; --kxed-cyan-8: #0c8599; --kxed-cyan-9: #0b7285;
+  --kxed-teal-0: #e6fcf5; --kxed-teal-1: #c3fae8; --kxed-teal-2: #96f2d7; --kxed-teal-3: #63e6be; --kxed-teal-4: #38d9a9;
+  --kxed-teal-5: #20c997; --kxed-teal-6: #12b886; --kxed-teal-7: #0ca678; --kxed-teal-8: #099268; --kxed-teal-9: #087f5b;
+  --kxed-green-0: #ebfbee; --kxed-green-1: #d3f9d8; --kxed-green-2: #b2f2bb; --kxed-green-3: #8ce99a; --kxed-green-4: #69db7c;
+  --kxed-green-5: #51cf66; --kxed-green-6: #40c057; --kxed-green-7: #37b24d; --kxed-green-8: #2f9e44; --kxed-green-9: #2b8a3e;
+  --kxed-lime-0: #f4fce3; --kxed-lime-1: #e9fac8; --kxed-lime-2: #d8f5a2; --kxed-lime-3: #c0eb75; --kxed-lime-4: #a9e34b;
+  --kxed-lime-5: #94d82d; --kxed-lime-6: #82c91e; --kxed-lime-7: #74b816; --kxed-lime-8: #66a80f; --kxed-lime-9: #5c940d;
+  --kxed-yellow-0: #fff9db; --kxed-yellow-1: #fff3bf; --kxed-yellow-2: #ffec99; --kxed-yellow-3: #ffe066; --kxed-yellow-4: #ffd43b;
+  --kxed-yellow-5: #fcc419; --kxed-yellow-6: #fab005; --kxed-yellow-7: #f59f00; --kxed-yellow-8: #f08c00; --kxed-yellow-9: #e67700;
+  --kxed-orange-0: #fff4e6; --kxed-orange-1: #ffe8cc; --kxed-orange-2: #ffd8a8; --kxed-orange-3: #ffc078; --kxed-orange-4: #ffa94d;
+  --kxed-orange-5: #ff922b; --kxed-orange-6: #fd7e14; --kxed-orange-7: #f76707; --kxed-orange-8: #e8590c; --kxed-orange-9: #d9480f;
+
+  /* 语义色的档位规则与 color.css 命名色相同：文字与实心都取满足 WCAG AA 的最浅档，成功与警告按 autoContrast 用深色字。 */
+  --kxed-primary: var(--kxed-blue-8);
+  --kxed-primary-hover: var(--kxed-blue-9);
+  --kxed-primary-fg: var(--kxed-white);
+  --kxed-primary-light: color-mix(in srgb, var(--kxed-blue-6) 10%, transparent); --kxed-primary-light: light-dark(color-mix(in srgb, var(--kxed-blue-6) 10%, transparent), color-mix(in srgb, var(--kxed-blue-6) 15%, transparent));
+  --kxed-primary-light-hover: color-mix(in srgb, var(--kxed-blue-6) 12%, transparent); --kxed-primary-light-hover: light-dark(color-mix(in srgb, var(--kxed-blue-6) 12%, transparent), color-mix(in srgb, var(--kxed-blue-6) 20%, transparent));
+  --kxed-primary-light-color: var(--kxed-blue-9); --kxed-primary-light-color: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
+  --kxed-primary-text: var(--kxed-blue-9); --kxed-primary-text: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
+  --kxed-primary-outline-hover: color-mix(in srgb, var(--kxed-blue-6) 5%, transparent); --kxed-primary-outline-hover: light-dark(color-mix(in srgb, var(--kxed-blue-6) 5%, transparent), color-mix(in srgb, var(--kxed-blue-4) 5%, transparent));
+
+  --kxed-danger: var(--kxed-red-8);
+  --kxed-danger-hover: var(--kxed-red-9);
+  --kxed-danger-fg: var(--kxed-white);
+  --kxed-danger-light: color-mix(in srgb, var(--kxed-red-6) 10%, transparent); --kxed-danger-light: light-dark(color-mix(in srgb, var(--kxed-red-6) 10%, transparent), color-mix(in srgb, var(--kxed-red-6) 15%, transparent));
+  --kxed-danger-light-hover: color-mix(in srgb, var(--kxed-red-6) 12%, transparent); --kxed-danger-light-hover: light-dark(color-mix(in srgb, var(--kxed-red-6) 12%, transparent), color-mix(in srgb, var(--kxed-red-6) 20%, transparent));
+  --kxed-danger-light-color: var(--kxed-red-9); --kxed-danger-light-color: light-dark(var(--kxed-red-9), var(--kxed-red-3));
+  --kxed-danger-text: var(--kxed-red-9); --kxed-danger-text: light-dark(var(--kxed-red-9), var(--kxed-red-4));
+  --kxed-danger-outline-hover: color-mix(in srgb, var(--kxed-red-6) 5%, transparent); --kxed-danger-outline-hover: light-dark(color-mix(in srgb, var(--kxed-red-6) 5%, transparent), color-mix(in srgb, var(--kxed-red-4) 5%, transparent));
+
+  --kxed-success: var(--kxed-green-6);
+  --kxed-success-hover: var(--kxed-green-7);
+  --kxed-success-fg: var(--kxed-gray-9);
+  --kxed-success-light: color-mix(in srgb, var(--kxed-green-6) 10%, transparent); --kxed-success-light: light-dark(color-mix(in srgb, var(--kxed-green-6) 10%, transparent), color-mix(in srgb, var(--kxed-green-6) 15%, transparent));
+  --kxed-success-light-hover: color-mix(in srgb, var(--kxed-green-6) 12%, transparent); --kxed-success-light-hover: light-dark(color-mix(in srgb, var(--kxed-green-6) 12%, transparent), color-mix(in srgb, var(--kxed-green-6) 20%, transparent));
+  --kxed-success-light-color: color-mix(in srgb, var(--kxed-green-9) 90%, black); --kxed-success-light-color: light-dark(color-mix(in srgb, var(--kxed-green-9) 90%, black), var(--kxed-green-3));
+  --kxed-success-text: color-mix(in srgb, var(--kxed-green-9) 90%, black); --kxed-success-text: light-dark(color-mix(in srgb, var(--kxed-green-9) 90%, black), var(--kxed-green-4));
+  --kxed-success-outline-hover: color-mix(in srgb, var(--kxed-green-6) 5%, transparent); --kxed-success-outline-hover: light-dark(color-mix(in srgb, var(--kxed-green-6) 5%, transparent), color-mix(in srgb, var(--kxed-green-4) 5%, transparent));
+
+  --kxed-warning: var(--kxed-orange-6);
+  --kxed-warning-hover: var(--kxed-orange-7);
+  --kxed-warning-fg: var(--kxed-gray-9);
+  --kxed-warning-light: color-mix(in srgb, var(--kxed-orange-6) 10%, transparent); --kxed-warning-light: light-dark(color-mix(in srgb, var(--kxed-orange-6) 10%, transparent), color-mix(in srgb, var(--kxed-orange-6) 15%, transparent));
+  --kxed-warning-light-hover: color-mix(in srgb, var(--kxed-orange-6) 12%, transparent); --kxed-warning-light-hover: light-dark(color-mix(in srgb, var(--kxed-orange-6) 12%, transparent), color-mix(in srgb, var(--kxed-orange-6) 20%, transparent));
+  --kxed-warning-light-color: color-mix(in srgb, var(--kxed-orange-9) 90%, black); --kxed-warning-light-color: light-dark(color-mix(in srgb, var(--kxed-orange-9) 90%, black), var(--kxed-orange-3));
+  --kxed-warning-text: color-mix(in srgb, var(--kxed-orange-9) 90%, black); --kxed-warning-text: light-dark(color-mix(in srgb, var(--kxed-orange-9) 90%, black), var(--kxed-orange-4));
+  --kxed-warning-outline-hover: color-mix(in srgb, var(--kxed-orange-6) 5%, transparent); --kxed-warning-outline-hover: light-dark(color-mix(in srgb, var(--kxed-orange-6) 5%, transparent), color-mix(in srgb, var(--kxed-orange-4) 5%, transparent));
+
+  --kxed-info: var(--kxed-cyan-9);
+  --kxed-info-hover: color-mix(in srgb, var(--kxed-cyan-9) 88%, black);
+  --kxed-info-fg: var(--kxed-white);
+  --kxed-info-light: color-mix(in srgb, var(--kxed-cyan-6) 10%, transparent); --kxed-info-light: light-dark(color-mix(in srgb, var(--kxed-cyan-6) 10%, transparent), color-mix(in srgb, var(--kxed-cyan-6) 15%, transparent));
+  --kxed-info-light-hover: color-mix(in srgb, var(--kxed-cyan-6) 12%, transparent); --kxed-info-light-hover: light-dark(color-mix(in srgb, var(--kxed-cyan-6) 12%, transparent), color-mix(in srgb, var(--kxed-cyan-6) 20%, transparent));
+  --kxed-info-light-color: var(--kxed-cyan-9); --kxed-info-light-color: light-dark(var(--kxed-cyan-9), var(--kxed-cyan-3));
+  --kxed-info-text: var(--kxed-cyan-9); --kxed-info-text: light-dark(var(--kxed-cyan-9), var(--kxed-cyan-4));
+  --kxed-info-outline-hover: color-mix(in srgb, var(--kxed-cyan-6) 5%, transparent); --kxed-info-outline-hover: light-dark(color-mix(in srgb, var(--kxed-cyan-6) 5%, transparent), color-mix(in srgb, var(--kxed-cyan-4) 5%, transparent));
+
+  /* 命名色的文字档位：亮色取在白底与 10% 浅底上都不低于 4.6 的最浅一档，缺档时在 9 档上混黑；暗色取 3 或 4 档。 */
+  --kxed-dark-text: var(--kxed-dark-6); --kxed-dark-text: light-dark(var(--kxed-dark-6), var(--kxed-dark-0));
+  --kxed-gray-text: var(--kxed-gray-7); --kxed-gray-text: light-dark(var(--kxed-gray-7), var(--kxed-gray-4));
+  --kxed-red-text: var(--kxed-red-9); --kxed-red-text: light-dark(var(--kxed-red-9), var(--kxed-red-4));
+  --kxed-pink-text: var(--kxed-pink-8); --kxed-pink-text: light-dark(var(--kxed-pink-8), var(--kxed-pink-4));
+  --kxed-grape-text: var(--kxed-grape-8); --kxed-grape-text: light-dark(var(--kxed-grape-8), var(--kxed-grape-3));
+  --kxed-violet-text: var(--kxed-violet-7); --kxed-violet-text: light-dark(var(--kxed-violet-7), var(--kxed-violet-3));
+  --kxed-indigo-text: var(--kxed-indigo-8); --kxed-indigo-text: light-dark(var(--kxed-indigo-8), var(--kxed-indigo-3));
+  --kxed-blue-text: var(--kxed-blue-9); --kxed-blue-text: light-dark(var(--kxed-blue-9), var(--kxed-blue-3));
+  --kxed-cyan-text: var(--kxed-cyan-9); --kxed-cyan-text: light-dark(var(--kxed-cyan-9), var(--kxed-cyan-4));
+  --kxed-teal-text: color-mix(in srgb, var(--kxed-teal-9) 95%, black); --kxed-teal-text: light-dark(color-mix(in srgb, var(--kxed-teal-9) 95%, black), var(--kxed-teal-4));
+  --kxed-green-text: color-mix(in srgb, var(--kxed-green-9) 90%, black); --kxed-green-text: light-dark(color-mix(in srgb, var(--kxed-green-9) 90%, black), var(--kxed-green-4));
+  --kxed-lime-text: color-mix(in srgb, var(--kxed-lime-9) 80%, black); --kxed-lime-text: light-dark(color-mix(in srgb, var(--kxed-lime-9) 80%, black), var(--kxed-lime-4));
+  --kxed-yellow-text: color-mix(in srgb, var(--kxed-yellow-9) 75%, black); --kxed-yellow-text: light-dark(color-mix(in srgb, var(--kxed-yellow-9) 75%, black), var(--kxed-yellow-4));
+  --kxed-orange-text: color-mix(in srgb, var(--kxed-orange-9) 90%, black); --kxed-orange-text: light-dark(color-mix(in srgb, var(--kxed-orange-9) 90%, black), var(--kxed-orange-4));
+
+  --kxed-body: var(--kxed-white); --kxed-body: light-dark(var(--kxed-white), var(--kxed-dark-7));
+  --kxed-surface: var(--kxed-white); --kxed-surface: light-dark(var(--kxed-white), var(--kxed-dark-6));
+  --kxed-subtle: var(--kxed-gray-1); --kxed-subtle: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
+  --kxed-text: var(--kxed-black); --kxed-text: light-dark(var(--kxed-black), var(--kxed-dark-0));
+  --kxed-bright: var(--kxed-black); --kxed-bright: light-dark(var(--kxed-black), var(--kxed-white));
+  --kxed-muted: color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)); --kxed-muted: light-dark(color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)), var(--kxed-dark-1));
+  --kxed-placeholder: var(--kxed-gray-5); --kxed-placeholder: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
+  --kxed-border: var(--kxed-gray-4); --kxed-border: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
+  --kxed-border-hover: var(--kxed-gray-5); --kxed-border-hover: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
+  --kxed-divider: var(--kxed-gray-3); --kxed-divider: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  --kxed-skeleton: var(--kxed-gray-4); --kxed-skeleton: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
+  --kxed-skeleton-glow: var(--kxed-gray-3); --kxed-skeleton-glow: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
+  --kxed-default-hover: var(--kxed-gray-1); --kxed-default-hover: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
+  --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-6));
+  --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
+  --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  --kxed-readonly: var(--kxed-gray-3); --kxed-readonly: light-dark(var(--kxed-gray-3), var(--kxed-dark-9));
+  --kxed-overlay: rgb(0 0 0 / 0.6);
+
+  /* 焦点环取主色实线 outline 加 2px 偏移；会裁切的容器里改用向内偏移。 */
+  --kxed-ring: var(--kxed-primary);
+  --kxed-focus-width: 2px;
+  --kxed-focus-outline: var(--kxed-focus-width) solid var(--kxed-ring);
+  --kxed-focus-offset: 2px;
+  --kxed-focus-offset-inset: -2px;
+
+  /* 按下反馈：控件下移 1px，条目行不位移；两者都在底色上叠一层当前文字色。 */
+  --kxed-press-shift: 1px;
+  --kxed-press-tint: color-mix(in srgb, currentcolor 10%, transparent);
+
+  /* 层级：锚点浮层高于 Modal 与 Drawer；Modal 面板不裁切，Drawer 整块面板滚动，里面的下拉不被正文区截断。会话过期提示压住一切。顶栏是 sticky 叠放上下文，里面的通知抽屉与用户菜单随它定层，所以它高于表格从 z-sticky 起叠的层级、低于窄屏侧栏；固定格里展开的浮层期间格子抬到 z-dropdown，压过顶栏。 */
+  --kxed-z-sticky: 10;
+  --kxed-z-topbar: 50;
+  --kxed-z-sidebar: 100;
+  --kxed-z-overlay: 1000;
+  --kxed-z-dropdown: 1100;
+  --kxed-z-notification: 1200;
+  --kxed-z-tooltip: 1300;
+  --kxed-z-expired: 2147483000;
+
+  --kxed-shadow-xs: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), 0 0.0625rem 0.125rem rgb(0 0 0 / 0.1);
+  --kxed-shadow-sm: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.05) 0 0.625rem 0.9375rem -0.3125rem, rgb(0 0 0 / 0.04) 0 0.4375rem 0.4375rem -0.3125rem;
+  --kxed-shadow-md: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.05) 0 1.25rem 1.5625rem -0.3125rem, rgb(0 0 0 / 0.04) 0 0.625rem 0.625rem -0.3125rem;
+  --kxed-shadow-lg: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.05) 0 1.75rem 1.4375rem -0.4375rem, rgb(0 0 0 / 0.04) 0 0.75rem 0.75rem -0.4375rem;
+  --kxed-shadow-xl: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.05) 0 2.25rem 1.75rem -0.4375rem, rgb(0 0 0 / 0.04) 0 1.0625rem 1.0625rem -0.4375rem;
+  --kxed-shadow: var(--kxed-shadow-xs);
+
+  --kxed-radius-xs: 0.125rem;
+  --kxed-radius-sm: 0.25rem;
+  --kxed-radius-md: 0.5rem;
+  --kxed-radius-xl: 2rem;
+  --kxed-radius: var(--kxed-radius-sm);
+  --kxed-radius-pill: 999px;
+
+  --kxed-font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --kxed-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  --kxed-font-size-xs: 0.75rem;
+  --kxed-font-size-sm: 0.875rem;
+  --kxed-font-size-md: 1rem;
+  --kxed-font-size-lg: 1.25rem;
+  --kxed-font-size-xl: 1.5rem;
+  --kxed-font-size-h2: 1.875rem;
+  --kxed-font-size-h1: 2.375rem;
+  --kxed-line-height-xs: calc(20 / 12);
+  --kxed-line-height-sm: calc(22 / 14);
+  --kxed-line-height-md: calc(24 / 16);
+  --kxed-line-height-lg: calc(28 / 20);
+  --kxed-line-height-xl: calc(32 / 24);
+  --kxed-line-height-h2: calc(38 / 30);
+  --kxed-line-height-h1: calc(46 / 38);
+  /* 行高是无单位数，calc 里与长度相加减会让整条声明失效；要与长度运算时读行盒高度。 */
+  --kxed-line-box-xs: calc(var(--kxed-font-size-xs) * var(--kxed-line-height-xs));
+  --kxed-line-box-sm: calc(var(--kxed-font-size-sm) * var(--kxed-line-height-sm));
+  --kxed-line-box-md: calc(var(--kxed-font-size-md) * var(--kxed-line-height-md));
+  --kxed-font-weight-regular: 400;
+  --kxed-font-weight-medium: 500;
+  --kxed-font-weight-semibold: 600;
+
+  --kxed-space-half: 0.125rem;
+  --kxed-space-1: 0.25rem;
+  --kxed-space-2: 0.5rem;
+  --kxed-space-3: 0.75rem;
+  --kxed-space-4: 1rem;
+  --kxed-space-5: 1.5rem;
+  --kxed-space-6: 2rem;
+  --kxed-space-7: 3rem;
+  --kxed-space-8: 4rem;
+
+  /* 控件尺寸 xs/sm/md/lg，md 是默认档；同一行、同一工具条的控件取同一档。 */
+  --kxed-control-height-compact: 1.375rem;
+  --kxed-control-height-xs: 1.5rem;
+  --kxed-control-height-sm: 1.875rem;
+  --kxed-control-height-md: 2.25rem;
+  --kxed-control-height-lg: 2.625rem;
+  --kxed-button-px-sm: 0.75rem;
+  --kxed-button-px-md: 1.125rem;
+  --kxed-button-px-lg: 1.375rem;
+  --kxed-input-px-sm: 0.625rem;
+  --kxed-input-px-md: 0.75rem;
+  --kxed-input-px-lg: 1rem;
+  --kxed-icon-button-xs: 1.125rem;
+  --kxed-icon-button-sm: 1.375rem;
+  --kxed-icon-button-md: 1.75rem;
+  --kxed-pill-height-sm: 1.125rem;
+  --kxed-pill-height-md: 1.375rem;
+  --kxed-pill-height-lg: 1.625rem;
+  --kxed-check-size-sm: 1rem;
+  --kxed-check-size-md: 1.25rem;
+  --kxed-check-size-lg: 1.5rem;
+  --kxed-switch-width-sm: 2rem;
+  --kxed-switch-width-md: 2.375rem;
+  --kxed-switch-width-lg: 2.875rem;
+  --kxed-icon-size-sm: 0.875rem;
+  --kxed-icon-size-md: 1rem;
+  --kxed-icon-size-lg: 1.25rem;
+  --kxed-icon-size-xl: 3rem;
+  /* 菜单项、选项与导航项的行高；表格行高由 table-view.css 的 data-density 决定，不读这组。 */
+  --kxed-row-height-dense: 2rem;
+  --kxed-row-height-default: 2.5rem;
+  --kxed-row-height-comfortable: 3rem;
+  /* 折角、圆点、勾与叉号这类 CSS 画的小图形；同一种图形全仓一个边长，线条图形同一个粗细。 */
+  --kxed-chevron-size: 0.4375rem;
+  --kxed-icon-stroke: 1.5px;
+  /* 光学对齐的位移：旋转后的折角向开口方向回拉的量，行内色块相对文字基线的下沉量。 */
+  --kxed-chevron-nudge: 0.1rem;
+  --kxed-inline-icon-baseline: -0.15rem;
+  /* 边框画的实心三角：表头排序与树形表格展开取 caret，统计趋势取更大的 trend-arrow；half 是底边的一半。 */
+  --kxed-caret-half: 0.25rem;
+  --kxed-caret-height: 0.3rem;
+  --kxed-trend-arrow-half: 0.35rem;
+  --kxed-trend-arrow-height: 0.5rem;
+  --kxed-dot-size-sm: 0.375rem;
+  --kxed-dot-size-md: 0.625rem;
+  --kxed-dot-size-lg: 0.75rem;
+  --kxed-notification-bar-width: 0.375rem;
+  --kxed-avatar-size-sm: 1.625rem;
+  --kxed-avatar-size-md: 2.375rem;
+  --kxed-avatar-size-lg: 3.5rem;
+  --kxed-thumb-size-sm: 2.75rem;
+  --kxed-thumb-size-md: 4.5rem;
+  --kxed-thumb-size-lg: 6rem;
+  --kxed-qr-size: 11rem;
+  --kxed-kbd-min-width: 1.125rem;
+  --kxed-stripe-size: 1.25rem;
+  /* 组件的固定几何：面板顶栏、卡片与抽屉头部、加载环、环形进度、步骤序号、时间线圆点与空态插图，按档位取值的由组件按 data-kxed-size 选档。 */
+  --kxed-topbar-height: 3.5rem;
+  --kxed-card-header-height-sm: 2.5rem;
+  --kxed-card-header-height-md: 3rem;
+  --kxed-card-header-height-lg: 3.5rem;
+  --kxed-drawer-header-height: 3.75rem;
+  --kxed-ring-size-sm: 5rem;
+  --kxed-ring-size-md: 7.5rem;
+  --kxed-ring-size-lg: 10rem;
+  --kxed-spin-size-sm: 1.375rem;
+  --kxed-spin-size-md: 2.25rem;
+  --kxed-spin-size-lg: 2.75rem;
+  --kxed-step-icon-sm: 1.5rem;
+  --kxed-step-icon-md: 2rem;
+  --kxed-step-icon-lg: 2.5rem;
+  --kxed-timeline-bullet-size-sm: 1rem;
+  --kxed-timeline-bullet-size-md: 1.25rem;
+  --kxed-timeline-bullet-size-lg: 1.5rem;
+  --kxed-empty-icon-sm: 2.5rem;
+  --kxed-empty-icon-md: 4rem;
+  /* 可滚动区域的高度上限：下拉列表、浮层面板与多行编辑器。 */
+  --kxed-dropdown-max-height: 16rem;
+  --kxed-panel-max-height: 24rem;
+  --kxed-editor-min-height: 10rem;
+  --kxed-editor-max-height: 32rem;
+  /* 跨页导航占位里指标卡与图表卡的最小高度，输入框与指标卡的最小宽度，表单占位的限宽（与 Fly 表单页同宽）。 */
+  --kxed-skeleton-stat-height: 5rem;
+  --kxed-skeleton-chart-height: 14rem;
+  --kxed-skeleton-min-width: 12rem;
+  --kxed-skeleton-form-width: 56rem;
+
+  --kxed-duration-fast: 0.1s;
+  --kxed-duration-mid: 0.2s;
+  --kxed-duration-slow: 0.3s;
+  --kxed-delay-busy: 0.1s;
+  --kxed-delay-progress: 0.15s;
+  --kxed-duration-progress: 8s;
+  --kxed-delay-hover-open: 0.1s;
+  --kxed-delay-hover-close: 0.1s;
+  --kxed-ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);
+  --kxed-ease-in: cubic-bezier(0.55, 0.055, 0.675, 0.19);
+  --kxed-ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
+  --kxed-ease-out-circ: cubic-bezier(0.08, 0.82, 0.17, 1);
+  --kxed-ease-in-back: cubic-bezier(0.71, -0.46, 0.88, 0.6);
+  --kxed-ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --kxed-ease-out-back: cubic-bezier(0.12, 0.4, 0.29, 1.46);
+  --kxed-motion-scale-from: 0.96;
+  --kxed-motion-scale-y-from: 0.8;
+  --kxed-motion-shift: 0.5rem;
+  --kxed-motion-shift-lg: 2rem;
+  --kxed-loop-spin: 0.8s;
+  --kxed-loop-pulse: 1.5s;
+  --kxed-loop-shimmer: 1.4s;
+  --kxed-loop-stripes: 1s;
+}
+
+/* 减少动态效果只靠 token 归零；旋转指示保留 1.6s 慢转，加载态仍可辨认。忙碌延时不归零，短往返照样不闪。 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --kxed-duration-fast: 0s;
+    --kxed-duration-mid: 0s;
+    --kxed-duration-slow: 0s;
+    --kxed-duration-progress: 0s;
+    --kxed-motion-scale-from: 1;
+    --kxed-motion-scale-y-from: 1;
+    --kxed-motion-shift: 0;
+    --kxed-motion-shift-lg: 0;
+    --kxed-loop-pulse: 0s;
+    --kxed-loop-shimmer: 0s;
+    --kxed-loop-spin: 1.6s;
+    --kxed-loop-stripes: 0s;
+  }
+}

@@ -1,0 +1,2 @@
+# 公开的本机演示密钥，只在 local 环境读取；部署设 KXED_ENV 后由 KXED__APP__KEY 给出各环境自己生成的密钥。
+key = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhOTg3NjU0MzIxMA=="

@@ -1,0 +1,96 @@
+[package]
+name = "kxed-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["backend", "runtime", "plugin", "http", "websocket"]
+categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous"]
+description = "Core runtime contracts for kxed configuration, lifecycle, health, capabilities, handler context, and WebSocket transport"
+documentation = "https://docs.rs/kxed-core"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+default = []
+fuzz = []
+multipart = ["axum/multipart", "dep:infer"]
+sea-orm = ["dep:sea-orm"]
+testing = ["dep:http-body"]
+
+[dependencies]
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
+axum = { workspace = true, features = ["ws", "json", "form", "query", "original-uri"] }
+base64 = { workspace = true, default-features = true }
+bitflags = "2"
+blake3 = { workspace = true }
+bytes = { workspace = true, default-features = true, features = ["serde"] }
+ciborium.workspace = true
+ciborium-ll.workspace = true
+const-hex = { workspace = true, default-features = true }
+cookie = { version = "0.18.2", default-features = false, features = ["percent-encode"] }
+dotenvy = "0.15"
+config = { version = "0.15", default-features = false, features = ["toml"] }
+form_urlencoded = { workspace = true, default-features = true }
+futures-util = { workspace = true, default-features = true }
+garde = { workspace = true, default-features = true }
+getrandom = "0.4.3"
+hmac = "0.13.0"
+kxed-duration = { workspace = true, default-features = true }
+http-body = { workspace = true, default-features = true, optional = true }
+infer = { version = "0.22", default-features = false, optional = true }
+inventory = { workspace = true, default-features = true }
+kxed-macros = { workspace = true }
+metrics = { workspace = true, default-features = true }
+parking_lot = { workspace = true, default-features = true }
+percent-encoding = { workspace = true, default-features = true }
+pin-project-lite = "0.2"
+# sqlx-dep 让 core 看到 RuntimeErr::SqlxError；按错误码分类，不跟随具体 driver feature。
+sea-orm = { workspace = true, optional = true, features = ["sqlx-dep"] }
+secrecy = { version = "0.10", features = ["serde"] }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_ignored = "0.1"
+serde_json = { workspace = true, default-features = true }
+serde_path_to_error = "0.1"
+sha2 = "0.11.1"
+subtle = { workspace = true }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tokio-util = { workspace = true, default-features = true }
+toml = { workspace = true, default-features = true }
+tower = { workspace = true, default-features = true, features = ["util"] }
+tracing = { workspace = true, default-features = true }
+# 必须与 axum 内部 tokio-tungstenite 用的 tungstenite 同版本，否则 transport/ws 对 axum::Error source 的 downcast 落空。
+tungstenite = { version = "0.29", default-features = false }
+utoipa = { workspace = true, features = ["macros"] }
+url = { workspace = true, default-features = true }
+uuid = { workspace = true, default-features = true }
+walkdir.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true, default-features = true }
+nix = { workspace = true, features = ["term"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+nix = { workspace = true, features = ["fs", "term"] }
+
+[dev-dependencies]
+async-stream = { workspace = true, default-features = true }
+http-body = { workspace = true, default-features = true }
+proptest = { workspace = true, default-features = true }
+# 只为本 crate 的测试打开 testing；不带 version，cargo package 才会剥掉它，带 version 的自依赖打包时解析不到
+kxed-core = { path = ".", features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["test-util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[target.'cfg(kxed_loom)'.dependencies]
+loom = { workspace = true }
+
+[lints]
+workspace = true

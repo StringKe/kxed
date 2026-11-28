@@ -1,0 +1,228 @@
+/* 锚点浮层：Popconfirm、Popover、HoverCard、Tooltip 与 Affix。开合由 Alpine 的 x-show 加 x-transition 控制，进入与离开都按 motion.css 的 zoom、fade 一对播放；锚点型浮层以 .kxed-overlay-anchor 为定位上下文。Drawer 样式在 drawer.css。 */
+
+.kxed-overlay-anchor {
+  position: relative;
+  display: inline-block;
+}
+
+/* 锚点浮层常挂在不折行的表格行操作与按钮里，面板正文不继承 nowrap。 */
+.kxed-overlay-panel {
+  position: absolute;
+  z-index: var(--kxed-z-dropdown);
+  white-space: normal;
+}
+
+.kxed-tooltip-panel {
+  position: absolute;
+  z-index: var(--kxed-z-tooltip);
+  white-space: normal;
+}
+
+/* 说明包住整个下拉菜单或带对话框的 action：菜单或对话框打开后说明收起，不压在菜单与遮罩上。 */
+.kxed-action-tooltip:has([aria-expanded='true']) > .kxed-tooltip-panel {
+  display: none;
+}
+
+/* 上下方向按物理 left 居中，与书写方向无关；左右方向用逻辑属性跟随书写方向。缩放原点指向触发器。 */
+.kxed-overlay-panel[data-placement="bottom"],
+.kxed-tooltip-panel[data-placement="bottom"] {
+  top: calc(100% + var(--kxed-space-2));
+  left: 50%;
+  translate: -50% 0;
+  transform-origin: top center;
+}
+
+.kxed-overlay-panel[data-placement="top"],
+.kxed-tooltip-panel[data-placement="top"] {
+  bottom: calc(100% + var(--kxed-space-2));
+  left: 50%;
+  translate: -50% 0;
+  transform-origin: bottom center;
+}
+
+.kxed-overlay-panel[data-placement="start"],
+.kxed-overlay-panel[data-placement="end"],
+.kxed-tooltip-panel[data-placement="start"],
+.kxed-tooltip-panel[data-placement="end"] {
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.kxed-overlay-panel[data-placement="start"],
+.kxed-tooltip-panel[data-placement="start"] {
+  inset-inline-end: calc(100% + var(--kxed-space-2));
+  transform-origin: center right;
+}
+
+.kxed-overlay-panel[data-placement="end"],
+.kxed-tooltip-panel[data-placement="end"] {
+  inset-inline-start: calc(100% + var(--kxed-space-2));
+  transform-origin: center left;
+}
+
+/* transform-origin 没有逻辑方向关键字，从右到左书写时左右两向的原点对调，仍指向触发器。 */
+[dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="start"] {
+  transform-origin: center left;
+}
+
+[dir="rtl"] :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="end"] {
+  transform-origin: center right;
+}
+
+/* 支持 anchor positioning 时面板在任何视口下都改为 fixed 并锚定所在的 .kxed-overlay-anchor，贴视口边时按 position-try-fallbacks 先贴着触发器一端铺开、再翻到另一侧；不支持时沿用上面的绝对定位。margin 四边同值，换位后与触发器、视口边都隔一段间距。 */
+@supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
+  .kxed-overlay-anchor {
+    anchor-name: --kxed-overlay-anchor;
+    anchor-scope: --kxed-overlay-anchor;
+  }
+
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement] {
+    position: fixed;
+    position-anchor: --kxed-overlay-anchor;
+    inset: auto;
+    margin: var(--kxed-space-2);
+    translate: none;
+  }
+
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="top"] {
+    position-area: top;
+    position-try-fallbacks: top span-right, top span-left, bottom, bottom span-right, bottom span-left;
+  }
+
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="bottom"] {
+    position-area: bottom;
+    position-try-fallbacks: bottom span-right, bottom span-left, top, top span-right, top span-left;
+  }
+
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="start"] {
+    position-area: inline-start;
+    position-try-fallbacks: inline-end, top, bottom;
+  }
+
+  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement="end"] {
+    position-area: inline-end;
+    position-try-fallbacks: inline-start, top, bottom;
+  }
+}
+
+.kxed-overlay-panel {
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 2 * var(--kxed-space-4)));
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-md);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  text-align: start;
+  outline: none;
+}
+
+/* 锚点浮层进入 mid、离开 fast，Tooltip 两头都是 fast；无论 motion.css 用 transition 还是 animation 实现都按这里定档。 */
+.kxed-overlay-panel.kxed-motion-zoom-enter {
+  transition-duration: var(--kxed-duration-mid);
+  animation-duration: var(--kxed-duration-mid);
+}
+
+.kxed-overlay-panel.kxed-motion-zoom-leave,
+.kxed-tooltip-panel.kxed-motion-zoom-enter,
+.kxed-tooltip-panel.kxed-motion-zoom-leave {
+  transition-duration: var(--kxed-duration-fast);
+  animation-duration: var(--kxed-duration-fast);
+}
+
+/* 不支持 anchor positioning 时纯 CSS 无法判断碰撞，窄屏一律贴视口底部左右留白展开，触发按钮在哪都不越出视口。 */
+@supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
+  @media (max-width: 40rem) {
+    .kxed-overlay-panel[data-placement] {
+      position: fixed;
+      inset: auto var(--kxed-space-4) var(--kxed-space-4);
+      width: auto;
+      max-width: none;
+      translate: none;
+      transform-origin: bottom center;
+    }
+  }
+}
+
+.kxed-popover-heading,
+.kxed-popconfirm-title {
+  margin: 0;
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-popover-heading + .kxed-popover-body {
+  margin-top: var(--kxed-space-2);
+}
+
+.kxed-popconfirm-description {
+  margin: var(--kxed-space-1) 0 0;
+  color: var(--kxed-muted);
+}
+
+.kxed-popconfirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-3);
+}
+
+.kxed-hover-card-target {
+  display: inline-block;
+}
+
+/* 浅色方案深底白字，深色方案浅底黑字，保证与页面底色的对比度。 */
+.kxed-tooltip-panel {
+  width: max-content;
+  max-width: 18rem;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+  background: var(--kxed-gray-9);
+  background: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
+  color: var(--kxed-white);
+  color: light-dark(var(--kxed-white), var(--kxed-black));
+  box-shadow: var(--kxed-shadow-md);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  pointer-events: none;
+}
+
+.kxed-tooltip-target {
+  display: inline-block;
+}
+
+/* class 名与输入框前后缀的 .kxed-affix 分开，吸附内容不会带上前后缀的底色与内边距。 */
+.kxed-affix-container {
+  z-index: var(--kxed-z-sticky);
+}
+
+/* 吸附内容里动作的 Modal 显示期间抬到 Modal 层，遮罩才盖得住顶栏，理由同表格固定格。 */
+.kxed-affix-container:has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
+  z-index: var(--kxed-z-overlay);
+}
+
+.kxed-affix-container[data-affix="sticky-top"] {
+  position: sticky;
+  top: var(--kxed-affix-offset, 0);
+}
+
+.kxed-affix-container[data-affix="sticky-bottom"] {
+  position: sticky;
+  bottom: var(--kxed-affix-offset, 0);
+}
+
+.kxed-affix-container[data-affix="fixed-end"],
+.kxed-affix-container[data-affix="fixed-start"] {
+  position: fixed;
+  bottom: var(--kxed-affix-offset, 0);
+}
+
+.kxed-affix-container[data-affix="fixed-end"] {
+  inset-inline-end: var(--kxed-affix-offset, 0);
+}
+
+.kxed-affix-container[data-affix="fixed-start"] {
+  inset-inline-start: var(--kxed-affix-offset, 0);
+}

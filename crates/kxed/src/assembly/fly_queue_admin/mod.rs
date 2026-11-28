@@ -1,0 +1,185 @@
+//! Fly 队列页与死信页的数据面。Fly 不依赖 kxed-task，只认识 `QueueAdmin`；这里用 `TaskService` 实现它，在 Task 之后、应用 plugin 之前启动，以 `Arc<dyn QueueAdmin>` 放进 AppState，应用 plugin 的 start 里就能取到。
+
+use crate::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
+use kxed_core::CallFailure;
+use kxed_livecell_fly::ops::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
+use kxed_livecell_fly::sdui::{ComponentFuture, WarnWindow};
+use kxed_livecell_fly::{ResourceError, ResourceErrorKind};
+use kxed_task::{
+    DeadLetterCursor, DeadLetterQuery, QueueControlError, QueueState, TaskBacklog,
+    TaskControlError, TaskService,
+};
+use std::sync::{Arc, LazyLock};
+
+#[cfg(test)]
+mod tests;
+
+pub(crate) struct FlyQueueAdminPlugin;
+
+impl Plugin for FlyQueueAdminPlugin {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.require::<kxed_task::TaskPlugin>();
+    }
+
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        let service = ctx.require_state::<TaskService>()?;
+        let admin: Arc<dyn QueueAdmin> = Arc::new(TaskQueueAdmin { service });
+        ctx.provide(admin)?;
+        Ok(())
+    }
+}
+
+struct TaskQueueAdmin {
+    service: Arc<TaskService>,
+}
+
+impl QueueAdmin for TaskQueueAdmin {
+    fn queues(&self) -> ComponentFuture<'_, Result<Vec<QueueStatus>, ResourceError>> {
+        Box::pin(async move {
+            let states = self.service.queue_states().await.map_err(queue_error)?;
+            let backlog = self.service.backlog().await.map_err(control_error)?;
+            Ok(merge(states, backlog, |name| {
+                declared_queue(&self.service, name)
+            }))
+        })
+    }
+
+    fn pause<'a>(&'a self, queue: &'a str) -> ComponentFuture<'a, Result<(), ResourceError>> {
+        Box::pin(async move { self.service.pause_queue(queue).await.map_err(queue_error) })
+    }
+
+    fn resume<'a>(&'a self, queue: &'a str) -> ComponentFuture<'a, Result<(), ResourceError>> {
+        Box::pin(async move { self.service.resume_queue(queue).await.map_err(queue_error) })
+    }
+
+    fn dead_letters<'a>(
+        &'a self,
+        after: Option<&'a str>,
+        limit: usize,
+    ) -> ComponentFuture<'a, Result<DeadLetterPage, ResourceError>> {
+        Box::pin(async move {
+            let after = after.map(str::parse::<DeadLetterCursor>).transpose();
+            let after = after.map_err(|_| ResourceError::operation(ResourceErrorKind::Invalid))?;
+            let query = DeadLetterQuery {
+                after,
+                limit,
+                ..DeadLetterQuery::default()
+            };
+            let page = self
+                .service
+                .dead_letters(query)
+                .await
+                .map_err(control_error)?;
+            let letters = page.letters.into_iter().map(|letter| {
+                let (failure_code, failure) = match letter.failure {
+                    Some(failure) => (Some(failure.code.to_owned()), Some(failure.message)),
+                    None => (None, None),
+                };
+                DeadLetter {
+                    id: letter.id.to_string(),
+                    name: letter.name,
+                    failed_at: letter.failed_at,
+                    failure_code,
+                    failure,
+                }
+            });
+            Ok(DeadLetterPage {
+                letters: letters.collect(),
+                next: page.next.map(|cursor| cursor.to_string()),
+            })
+        })
+    }
+
+    fn replay<'a>(&'a self, id: &'a str) -> ComponentFuture<'a, Result<String, ResourceError>> {
+        Box::pin(async move {
+            let replaced = self.service.requeue_dead(id).await.map_err(control_error)?;
+            Ok(replaced.to_string())
+        })
+    }
+
+    fn purge<'a>(&'a self, ids: &'a [String]) -> ComponentFuture<'a, Result<u64, ResourceError>> {
+        let ids = ids.iter().map(String::as_str);
+        Box::pin(async move { self.service.purge_dead(ids).await.map_err(control_error) })
+    }
+}
+
+/// 别名名下的记录仍由当前声明领取，计入当前声明的队列（`tasks.routes` 改投过的按改投后的队列）；
+/// 没有声明认领的名字不归任何队列，不计入。
+fn declared_queue(service: &TaskService, name: &str) -> Option<String> {
+    let tasks = kxed_task::validate_registry().ok()?;
+    let declaration = tasks.get_by_name(name)?;
+    let routed = service.settings().routes.get(declaration.name);
+    Some(routed.map_or(declaration.queue, String::as_str).to_owned())
+}
+
+fn merge<Q: AsRef<str>>(
+    states: Vec<QueueState>,
+    backlog: Vec<TaskBacklog>,
+    queue_of: impl Fn(&str) -> Option<Q>,
+) -> Vec<QueueStatus> {
+    let mut queues: Vec<QueueStatus> = states
+        .into_iter()
+        .map(|state| QueueStatus {
+            name: state.name,
+            paused: state.paused,
+            paused_until: state.paused_until,
+            ..QueueStatus::default()
+        })
+        .collect();
+    for counts in backlog {
+        let Some(queue) = queue_of(&counts.name) else {
+            continue;
+        };
+        let queue = queue.as_ref();
+        let at = match queues.iter().position(|row| row.name == queue) {
+            Some(at) => at,
+            None => {
+                queues.push(QueueStatus {
+                    name: queue.to_owned(),
+                    ..QueueStatus::default()
+                });
+                queues.len() - 1
+            }
+        };
+        let row = &mut queues[at];
+        row.scheduled += counts.scheduled;
+        row.queued += counts.queued;
+        row.running += counts.running;
+        row.waiting += counts.mapping + counts.waiting_children + counts.reducing;
+    }
+    queues.sort_by(|left, right| left.name.cmp(&right.name));
+    queues
+}
+
+/// 存储不可用时每次打开页面都会走到这里，按时间窗口合并。
+static UNAVAILABLE: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
+
+/// 页面只显示通用的读取失败，存储错误的原文可能带连接信息，日志只记错误码。
+fn failed(code: &'static str) -> ResourceError {
+    if let Some(suppressed) = UNAVAILABLE.admit() {
+        tracing::warn!(target: "kxed::livecell", code, suppressed, "the Fly queues or dead letters page could not reach the Task storage");
+    }
+    ResourceError::operation(ResourceErrorKind::Failed)
+}
+
+fn control_error(error: TaskControlError) -> ResourceError {
+    match error {
+        TaskControlError::NotFound => ResourceError::operation(ResourceErrorKind::NotFound),
+        TaskControlError::InvalidId(_) | TaskControlError::InvalidLimit => {
+            ResourceError::operation(ResourceErrorKind::Invalid)
+        }
+        other => failed(other.code()),
+    }
+}
+
+fn queue_error(error: QueueControlError) -> ResourceError {
+    match error {
+        QueueControlError::UnknownQueue { .. } => {
+            ResourceError::operation(ResourceErrorKind::NotFound)
+        }
+        QueueControlError::InvalidConcurrency { .. } | QueueControlError::InvalidDuration => {
+            ResourceError::operation(ResourceErrorKind::Invalid)
+        }
+        other => failed(other.code()),
+    }
+}

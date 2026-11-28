@@ -1,0 +1,17 @@
+[package]
+name = "kxed-direct-plugin-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Tests direct consumption of kxed-core, Livecell, and the cache plugin without the facade."
+repository = "https://github.com/StringKe/kxed"
+homepage = "https://kxed.dev"
+keywords = ["backend", "framework", "async", "websocket", "cluster"]
+categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
+
+[dependencies]
+kxed-core = { version = "=0.0.1-alpha" }
+kxed-livecell = { version = "=0.0.1-alpha" }
+kxed-plugin-cache = { version = "=0.0.1-alpha" }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

@@ -1,0 +1,184 @@
+use crate::address::PageAddressing;
+use crate::{ClientKind, ComponentBox, MountReason, NotificationRenderer, ServerMessage, Viewer};
+use std::collections::{BTreeSet, HashMap};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+#[cfg(test)]
+use crate::{
+    ClientMessage, ComponentEvent, Effect, EventCtx, Html, MountCtx, RenderCtx, PROTOCOL_VERSION,
+};
+
+mod authorize;
+mod budget;
+mod cacheable;
+mod configuration;
+mod counters;
+mod credentials;
+mod delivery;
+mod dispatch;
+mod frames;
+mod i18n;
+mod lifecycle;
+mod limits;
+mod metrics_snapshot;
+mod model;
+mod mount;
+mod navigation;
+mod notification;
+mod outbound;
+mod page_cell;
+mod page_render;
+mod procedure_uses;
+mod publish;
+mod push_response;
+mod realtime;
+mod relay;
+mod remount;
+mod replay;
+mod retired;
+mod retiring;
+mod routes;
+mod session;
+mod topics;
+mod unwind;
+mod upload;
+pub use authorize::{
+    AuthorizeReason, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
+};
+pub use cacheable::DETACHED_PAGE;
+pub use delivery::EffectDelivery;
+pub use dispatch::EncodedResponse;
+pub(crate) use frames::FrameSink;
+pub use limits::LivecellLimits;
+pub use metrics_snapshot::LivecellMetricsSnapshot;
+use model::navigation_target;
+pub(crate) use model::opaque_token;
+pub use model::{MountError, MountedPage, RuntimeError};
+use page_cell::PageCell;
+use page_render::{render_page, HostLimits, Snapshot};
+pub use procedure_uses::{
+    is_recording_procedure_uses, probe_page_uses, record_procedure_use, ProcedureUsage,
+};
+#[cfg(test)]
+pub(crate) use publish::STREAM_INBOX;
+pub use publish::{TopicMessage, MAX_TOPIC_MESSAGE_BYTES};
+pub use relay::{ClusterRelay, RelayFrame, RelayTarget, SessionFuture, SessionRelay};
+pub use remount::Remounted;
+use routes::RouteRegistry;
+use session::SessionTable;
+pub use session::{ConnectOutcome, ConnectedPage, SessionPush};
+pub use upload::{UploadCredentials, UploadReservation, UploadTokenKey};
+
+type ComponentFactory = Arc<dyn Fn() -> ComponentBox + Send + Sync>;
+
+#[derive(Clone)]
+pub struct LivecellRuntime {
+    inner: Arc<RuntimeInner>,
+}
+
+impl LivecellRuntime {
+    pub(crate) fn page_component(&self, page: &str) -> Option<&'static str> {
+        self.inner
+            .pages
+            .lock()
+            .expect("Livecell page table")
+            .get(page)
+            .map(|cell| cell.component_name())
+    }
+}
+
+struct RuntimeInner {
+    config: LivecellLimits,
+    /// 宿主在 start 期才拿得到的两个限额（recovery.max_store_bytes 与 forward.max_pending_uploads）：构造期的 LivecellLimits 承载不了它们。
+    host_limits: Mutex<HostLimits>,
+    accepting: AtomicBool,
+    /// recovery 开关：关闭时不渲染 store 块与 restore 标记，死 page 保持 404，N=1 的 HTML 与响应不含恢复元数据。
+    recovery: AtomicBool,
+    /// page 与 session token 的归址策略；默认 LocalAddressing，宿主在集群转发开启时注入。
+    addressing: Mutex<Arc<dyn PageAddressing>>,
+    /// 宿主集群扇出回调；未注入时 push/realtime/broadcast 只做本地投递。
+    cluster_relay: Mutex<Option<relay::ClusterRelay>>,
+    /// 宿主注入的目标路径裁决；未注入时 navigate 与 remount 的目标不额外复核，与不装 authz 的单机部署行为一致。
+    navigation_authorizer: Mutex<Option<Arc<dyn authorize::ErasedNavigationAuthorizer>>>,
+    routes: Mutex<RouteRegistry>,
+    pages: Mutex<HashMap<String, Arc<PageCell>>>,
+    /// 已预留名额、尚未登记进 `pages` 的在途 mount 数；只在持 `pages` 锁时递增，与 `pages.len()` 一并对照 `max_pages`。
+    mounting: AtomicUsize,
+    /// 已摘除、等待 `drop_component` 的组件，由周期 sweep 与 shutdown 执行。
+    retiring: Mutex<Vec<retiring::Retiring>>,
+    /// 命令结束后才摘除被替换页面的后台任务：shutdown 在窗口内等它们，窗口结束时取消。
+    deferred_retirements: Mutex<tokio::task::JoinSet<()>>,
+    counters: counters::RuntimeCounters,
+    /// 与 pages 同步增删；加锁顺序固定为 pages -> topics。
+    topics: Mutex<topics::TopicIndex>,
+    sessions: Mutex<SessionTable>,
+    pending_uploads: Mutex<upload::PendingUploads>,
+    notification_renderer: Mutex<NotificationRenderer>,
+    upload_handler: Mutex<Option<crate::UploadHandler>>,
+    upload_store_degraded: AtomicBool,
+    i18n: std::sync::OnceLock<crate::i18n::I18nSetup>,
+    procedures: std::sync::OnceLock<Arc<dyn crate::ProcedureRunner>>,
+    procedure_uses: Mutex<Vec<procedure_uses::ProcedureUse>>,
+    assets: Mutex<crate::Assets>,
+    retired: Mutex<replay::ReplayRing<replay::PageEvent, retired::RetiredEvent>>,
+    /// 重挂产物的回放环：浏览器超时后会以同一 event_id 重放同一条 POST，不回放就每次净多建一个 page 并占住 max_pages_per_session。
+    remounts: Mutex<replay::ReplayRing<replay::PageEvent, remount::RemountEcho>>,
+    mount_capacity_reject_total: AtomicU64,
+    capacity_warnings: crate::WarnWindow,
+}
+
+impl RuntimeInner {
+    pub(super) fn is_recovery_enabled(&self) -> bool {
+        self.recovery.load(Ordering::Acquire)
+    }
+}
+
+struct PageState {
+    connection: String,
+    csrf: String,
+    revision: u64,
+    viewer: Viewer,
+    session: String,
+    /// mount 时协商出的语言，此后每次 render 都用它；导航沿用，重挂按请求重新协商。
+    locale: crate::Locale,
+    topics: Vec<String>,
+    component: ComponentBox,
+    /// 组件处理事件时经 `EventCtx::field_store` 共享同一份 store。
+    field_store: std::sync::Arc<serde_json::Value>,
+    /// `field_store` 当前的序列化字节数，写入前据此判定 `max_field_store_bytes`。
+    store_bytes: usize,
+    /// 跨渲染累积的敏感字段路径：只用本次渲染收集到的标记，未渲染分支的明文会回到快照里。
+    sensitive: BTreeSet<String>,
+    /// 最近一次渲染登记的集合：写入前据此在 `field_store` 里建立数组，组件经 `EventCtx::fields` 据此得到页面展示的取值。
+    collections: std::sync::Arc<crate::store::rendered::RenderedCollections>,
+    /// 键是 event_id。
+    processed: replay::ReplayRing<String, ProcessedOutcome>,
+    /// 已在持锁状态下摘除：排在锁后面的请求据此判定 page 已死，而不是在已 drop 的组件上继续执行。
+    retired: bool,
+    /// 本条命令待输出的告警，命令释放页锁后才写日志，慢日志端不拖住同页排队者。
+    written_failure: Option<dispatch::WrittenFieldFailure>,
+    loads: publish::PageLoads,
+}
+
+impl PageState {
+    fn ensure_live(&self) -> Result<(), RuntimeError> {
+        if self.retired {
+            return Err(RuntimeError::PageNotFound);
+        }
+        Ok(())
+    }
+}
+
+struct ProcessedOutcome {
+    revision: u64,
+    kind: ClientKind,
+    target: String,
+    payload: serde_json::Value,
+    updates: Vec<crate::ComponentUpdate>,
+    calls: Vec<crate::ComponentCall>,
+    outcome: Arc<ServerMessage>,
+}
+
+#[cfg(test)]
+mod tests;

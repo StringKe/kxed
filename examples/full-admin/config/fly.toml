@@ -1,0 +1,3 @@
+# 验证器 App 里显示的服务名。TOTP 加密密钥从 app.key 派生。
+[accounts]
+totp_issuer = "kxed-full-admin"

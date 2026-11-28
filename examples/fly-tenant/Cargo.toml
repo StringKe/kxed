@@ -1,0 +1,28 @@
+[package]
+name = "kxed-example-fly-tenant"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Multi-tenant Fly administration example with authenticated accounts and row-level authorization"
+
+[dependencies]
+futures-util.workspace = true
+garde ={ workspace = true, default-features = true, features = ["regex"] }
+kxed = { workspace = true, features = ["inspect", "livecell-fly-seaorm", "notify", "seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration", "security", "settings"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+
+[target.'cfg(unix)'.dev-dependencies]
+nix = { workspace = true, features = ["fs", "term"] }
+
+[lints]
+workspace = true

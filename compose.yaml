@@ -1,0 +1,329 @@
+name: kxed-test
+
+include:
+  - compose.tools.yaml
+  - compose.replica.yaml
+
+configs:
+  pg-databases:
+    content: |
+      CREATE DATABASE kxed_search_test;
+      CREATE DATABASE kxed_seaorm_test;
+      CREATE DATABASE kxed_auth_test;
+      CREATE DATABASE kxed_plugin_stack_test;
+      CREATE DATABASE kxed_bench;
+  mysql-databases:
+    content: |
+      CREATE DATABASE IF NOT EXISTS kxed_search_test;
+      CREATE DATABASE IF NOT EXISTS kxed_seaorm_test;
+      CREATE DATABASE IF NOT EXISTS kxed_auth_test;
+      CREATE DATABASE IF NOT EXISTS kxed_plugin_stack_test;
+      CREATE DATABASE IF NOT EXISTS kxed_bench;
+
+# cluster 与 sentinel 拓扑的进程共享 *-net 容器的 network namespace：节点、bus、复制与 sentinel 都公布 127.0.0.1:<真实端口>，
+# 宿主机测试进程按公布的地址直连；*-net 只负责发布端口，故障转移用例停掉任意节点都不影响其余端口。
+x-redis-topology: &redis-topology
+  image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:${KXED_SERVICES_REDIS_TAG:-8.10.1-alpine}
+  healthcheck:
+    test: ["CMD-SHELL", "redis-cli -p \"$$PORT\" ping | grep -q PONG"]
+    interval: 1s
+    timeout: 3s
+    retries: 30
+
+x-redis-cluster-node: &redis-cluster-node
+  <<: *redis-topology
+  profiles: ["redis-cluster"]
+  network_mode: service:redis-cluster-net
+  command: ["sh", "-c", "exec redis-server --port \"$$PORT\" --bind 0.0.0.0 --save '' --appendonly no --maxmemory-policy noeviction --requirepass \"$$REDISCLI_AUTH\" --masterauth \"$$REDISCLI_AUTH\" --cluster-enabled yes --cluster-node-timeout 2000 --cluster-announce-ip 127.0.0.1"]
+
+x-redis-sentinel-node: &redis-sentinel-node
+  <<: *redis-topology
+  profiles: ["redis-sentinel"]
+  network_mode: service:redis-sentinel-net
+  command: ["sh", "-c", "exec redis-server --port \"$$PORT\" --bind 0.0.0.0 --save '' --appendonly no --maxmemory-policy noeviction --requirepass \"$$REDISCLI_AUTH\" --masterauth \"$$REDISCLI_AUTH\" --replica-announce-ip 127.0.0.1 $$REPLICA_OF"]
+
+x-redis-sentinel: &redis-sentinel
+  <<: *redis-topology
+  profiles: ["redis-sentinel"]
+  network_mode: service:redis-sentinel-net
+  command:
+    - sh
+    - -ec
+    - |
+      printf '%s\n' "port $$PORT" "bind 0.0.0.0" "sentinel announce-ip 127.0.0.1" "requirepass $$REDISCLI_AUTH" "sentinel sentinel-pass $$REDISCLI_AUTH" \
+        "sentinel monitor kxed 127.0.0.1 25382 2" "sentinel auth-pass kxed $$REDISCLI_AUTH" "sentinel down-after-milliseconds kxed 1000" \
+        "sentinel failover-timeout kxed 5000" > /data/sentinel.conf
+      exec redis-sentinel /data/sentinel.conf
+
+services:
+  pg:
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/postgres:${KXED_SERVICES_PG_TAG:-18.6-alpine}
+    container_name: kxed-test-pg
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=100"]
+    environment:
+      POSTGRES_USER: kxed
+      POSTGRES_PASSWORD: ${KXED_SERVICES_PG_PASSWORD:?set in .env}
+      POSTGRES_DB: kxed_task_test
+    configs:
+      - source: pg-databases
+        target: /docker-entrypoint-initdb.d/10-databases.sql
+    ports: ["127.0.0.1:25432:5432"]
+    volumes: ["pg-data:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "kxed", "-d", "kxed_task_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mysql:
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/mysql:${KXED_SERVICES_MYSQL_TAG:-8.4.11}
+    container_name: kxed-test-mysql
+    command:
+      - --innodb-buffer-pool-size=134217728
+      - --max-connections=151
+      - --innodb-flush-log-at-trx-commit=1
+      - --sync-binlog=1
+    environment:
+      MYSQL_ROOT_PASSWORD: ${KXED_SERVICES_MYSQL_ROOT_PASSWORD:?set in .env}
+      MYSQL_DATABASE: kxed_task_test
+    configs:
+      - source: mysql-databases
+        target: /docker-entrypoint-initdb.d/10-databases.sql
+    ports: ["127.0.0.1:25306:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+      start_period: 30s
+
+  redis:
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:${KXED_SERVICES_REDIS_TAG:-8.10.1-alpine}
+    container_name: kxed-test-redis
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction", "--save", "", "--requirepass", "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}"]
+    environment:
+      REDISCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD}
+    ports: ["127.0.0.1:25379:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  task-redis:
+    profiles: ["task"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:${KXED_SERVICES_REDIS_TAG:-8.10.1-alpine}
+    container_name: kxed-task-test-redis
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction", "--save", "", "--requirepass", "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}"]
+    environment:
+      REDISCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD}
+    ports: ["127.0.0.1:25380:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  task-valkey:
+    profiles: ["task"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/valkey/valkey:${KXED_SERVICES_VALKEY_TAG:-9.0.4-alpine}
+    container_name: kxed-task-test-valkey
+    command: ["valkey-server", "--appendonly", "yes", "--appendfsync", "always", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction", "--save", "", "--requirepass", "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}"]
+    environment:
+      VALKEYCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD}
+      REDISCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD}
+    ports: ["127.0.0.1:25381:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis-cluster-net:
+    profiles: ["redis-cluster"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:${KXED_SERVICES_REDIS_TAG:-8.10.1-alpine}
+    container_name: kxed-test-redis-cluster-net
+    command: ["sleep", "infinity"]
+    ports: ["127.0.0.1:25391-25396:25391-25396"]
+
+  redis-cluster-1: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25391, environment: { PORT: "25391", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-2: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25392, environment: { PORT: "25392", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-3: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25393, environment: { PORT: "25393", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-4: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25394, environment: { PORT: "25394", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-5: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25395, environment: { PORT: "25395", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-cluster-6: { <<: *redis-cluster-node, container_name: kxed-test-redis-cluster-25396, environment: { PORT: "25396", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+
+  # 一次性：建 3 主 3 从并等到每个节点 cluster_state:ok、每个从节点复制链路 up；只对新建的空节点有效。
+  redis-cluster-init:
+    profiles: ["redis-cluster"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:${KXED_SERVICES_REDIS_TAG:-8.10.1-alpine}
+    container_name: kxed-test-redis-cluster-init
+    network_mode: service:redis-cluster-net
+    restart: "no"
+    environment:
+      REDISCLI_AUTH: ${KXED_SERVICES_REDIS_PASSWORD:?set in .env}
+    command:
+      - sh
+      - -ec
+      - |
+        ports="25391 25392 25393 25394 25395 25396"
+        redis-cli --cluster create $$(for port in $$ports; do printf '127.0.0.1:%s ' "$$port"; done) --cluster-replicas 1 --cluster-yes
+        for port in $$ports; do
+          until redis-cli -p "$$port" cluster info | grep -q cluster_state:ok; do sleep 0.2; done
+          until redis-cli -p "$$port" info replication | grep -q -e role:master -e master_link_status:up; do sleep 0.2; done
+        done
+
+  redis-sentinel-net:
+    profiles: ["redis-sentinel"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/redis:${KXED_SERVICES_REDIS_TAG:-8.10.1-alpine}
+    container_name: kxed-test-redis-sentinel-net
+    command: ["sleep", "infinity"]
+    ports: ["127.0.0.1:25382-25386:25382-25386"]
+
+  redis-sentinel-master: { <<: *redis-sentinel-node, container_name: kxed-test-redis-sentinel-25382, environment: { PORT: "25382", REPLICA_OF: "", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-sentinel-replica: { <<: *redis-sentinel-node, container_name: kxed-test-redis-sentinel-25383, environment: { PORT: "25383", REPLICA_OF: "--replicaof 127.0.0.1 25382", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-sentinel-1: { <<: *redis-sentinel, container_name: kxed-test-redis-sentinel-25384, environment: { PORT: "25384", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-sentinel-2: { <<: *redis-sentinel, container_name: kxed-test-redis-sentinel-25385, environment: { PORT: "25385", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+  redis-sentinel-3: { <<: *redis-sentinel, container_name: kxed-test-redis-sentinel-25386, environment: { PORT: "25386", REDISCLI_AUTH: "${KXED_SERVICES_REDIS_PASSWORD:?set in .env}" } }
+
+  tidb:
+    profiles: ["tidb"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/pingcap/tidb:${KXED_SERVICES_TIDB_TAG:-v8.5.8}
+    container_name: kxed-test-tidb
+    command: ["--store=unistore", "--path=/data/tidb"]
+    ports: ["127.0.0.1:25400:4000"]
+    volumes: ["tidb-data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:10080/status"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  tidb-init:
+    profiles: ["tidb"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/mysql:8.4.11
+    container_name: kxed-test-tidb-init
+    depends_on:
+      tidb: { condition: service_healthy }
+    restart: "no"
+    entrypoint: ["mysql", "-h", "tidb", "-P", "4000", "-uroot", "-e"]
+    command: ["CREATE DATABASE IF NOT EXISTS kxed_task_test; CREATE DATABASE IF NOT EXISTS kxed_search_test; CREATE DATABASE IF NOT EXISTS kxed_seaorm_test; CREATE DATABASE IF NOT EXISTS kxed_auth_test; CREATE DATABASE IF NOT EXISTS kxed_plugin_stack_test; CREATE DATABASE IF NOT EXISTS kxed_bench;"]
+
+  meili:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/getmeili/meilisearch:${KXED_SERVICES_MEILI_TAG:-v1.54.3}
+    container_name: kxed-test-meili
+    environment:
+      MEILI_MASTER_KEY: ${KXED_SERVICES_MEILI_MASTER_KEY:?set in .env}
+      MEILI_ENV: development
+      MEILI_NO_ANALYTICS: "true"
+    ports: ["127.0.0.1:25700:7700"]
+    volumes: ["meili-data:/meili_data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  typesense:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/typesense/typesense:${KXED_SERVICES_TYPESENSE_TAG:-30.2}
+    container_name: kxed-test-typesense
+    command: ["--data-dir", "/data", "--api-key", "${KXED_SERVICES_TYPESENSE_API_KEY:?set in .env}"]
+    ports: ["127.0.0.1:25108:8108"]
+    volumes: ["typesense-data:/data"]
+
+  clickhouse:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/clickhouse/clickhouse-server:${KXED_SERVICES_CLICKHOUSE_TAG:-26.8.15.10}
+    container_name: kxed-test-clickhouse
+    environment:
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: ${KXED_SERVICES_CLICKHOUSE_PASSWORD:?set in .env}
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    ports: ["127.0.0.1:25123:8123"]
+    volumes: ["clickhouse-data:/var/lib/clickhouse"]
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+  elasticsearch:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/library/elasticsearch:${KXED_SERVICES_ELASTICSEARCH_TAG:-9.5.3}
+    container_name: kxed-test-elasticsearch
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    ports: ["127.0.0.1:25920:9200"]
+    volumes: ["elasticsearch-data:/usr/share/elasticsearch/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s'"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  opensearch:
+    profiles: ["search"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/opensearchproject/opensearch:${KXED_SERVICES_OPENSEARCH_TAG:-3.9.0}
+    container_name: kxed-test-opensearch
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    ports: ["127.0.0.1:25921:9200"]
+    volumes: ["opensearch-data:/usr/share/opensearch/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s'"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  # S3 兼容对象存储；MinIO 已不再发布官方镜像。密钥只在 storage 轮次需要，未设置时其余服务照常启动。
+  rustfs:
+    profiles: ["storage"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/rustfs/rustfs:1.0.1
+    container_name: kxed-test-rustfs
+    environment:
+      RUSTFS_ACCESS_KEY: kxed-test
+      RUSTFS_SECRET_KEY: ${KXED_SERVICES_S3_SECRET_KEY:-}
+      RUSTFS_VOLUMES: /data
+    ports: ["127.0.0.1:25900:9000"]
+    volumes: ["rustfs-data:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # 一次性：建上传用例要求已存在的 bucket；对已有 bucket 重复 PUT 同样返回成功。
+  rustfs-init:
+    profiles: ["storage"]
+    image: ${KXED_SERVICES_REGISTRY:-docker.io}/rustfs/rustfs:1.0.1
+    container_name: kxed-test-rustfs-init
+    depends_on:
+      rustfs: { condition: service_healthy }
+    restart: "no"
+    entrypoint: ["curl", "-fsS", "--aws-sigv4", "aws:amz:us-east-1:s3", "--user", "kxed-test:${KXED_SERVICES_S3_SECRET_KEY:-}", "-X", "PUT", "http://rustfs:9000/kxed-test"]
+
+volumes:
+  pg-data:
+  mysql-data:
+  redis-data:
+  tidb-data:
+  meili-data:
+  typesense-data:
+  clickhouse-data:
+  elasticsearch-data:
+  opensearch-data:
+  rustfs-data:

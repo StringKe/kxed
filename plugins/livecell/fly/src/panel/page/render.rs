@@ -1,0 +1,149 @@
+//! Panel 页面的外壳：侧栏导航、面包屑、顶栏（全局搜索、应用条目与账户菜单）与内层页面内容。
+
+use super::{PanelPage, ACCESS_DENIED};
+use crate::panel::{search, Shared, TopbarCtx};
+use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
+use kxed_livecell_sdui::LiveComponent;
+use kxed_livecell_sdui::{
+    Breadcrumb, Html, OfflineNotice, PanelLayout, RenderCtx, ResolvedNavigation, ResultView,
+    SchemaRender, ViewerProfile,
+};
+
+impl PanelPage {
+    /// 详情、编辑与新建页不在侧栏里，只借所属列表的条目激活。面包屑补上当前页标题，所属列表那一段因此成为可点的返回路径。
+    fn nested_heading(&self) -> Option<String> {
+        let trail = self.navigation.active_trail();
+        let owner = trail.last()?;
+        if owner.url_path().trim_end_matches('/') == self.path.trim_end_matches('/') {
+            return None;
+        }
+        self.inner.as_ref().and_then(|inner| inner.heading())
+    }
+
+    /// 本页 `return_to` 记着的所属列表地址，面包屑的列表段据此带回列表原有的筛选、排序与分页。
+    fn list_return(&self) -> Option<String> {
+        let trail = self.navigation.active_trail();
+        let owner = trail.last()?.url_path();
+        let (_, query) = self.return_to.split_once('?')?;
+        crate::resource::return_to_list(query, owner)
+    }
+
+    fn breadcrumb(&self) -> Breadcrumb {
+        let mut breadcrumb = Breadcrumb::from_navigation(&self.navigation);
+        if let Some(current) = self.nested_heading() {
+            if let (Some(list), Some(owner)) = (self.list_return(), breadcrumb.len().checked_sub(1))
+            {
+                breadcrumb = breadcrumb.link_at(owner, list);
+            }
+            if let Some((label, url)) = &self.middle {
+                breadcrumb = breadcrumb.item(label.clone(), url.clone());
+            }
+            breadcrumb = breadcrumb.text(current);
+        }
+        breadcrumb
+    }
+
+    pub(super) fn render_shell(&self, ctx: RenderCtx<'_>) -> Html {
+        let ctx = ctx.with_viewer_profile(&self.profile);
+        let content = self.inner.as_ref().map_or_else(
+            || ctx.render(ResultView::forbidden().subtitle(crate::i18n::msg(ACCESS_DENIED))),
+            |inner| inner.render(ctx),
+        );
+        let mut live = Vec::new();
+        if ctx.viewer().is_some() {
+            live.extend(
+                self.search
+                    .as_ref()
+                    .map(|state| search::render(&ctx, state)),
+            );
+            live.extend(self.inbox.as_ref().map(|inbox| inbox.render(&ctx)));
+        }
+        Shell {
+            shared: &self.shared,
+            navigation: &self.navigation,
+            profile: &self.profile,
+            return_to: &self.return_to,
+            breadcrumb: self.breadcrumb(),
+            heading: None,
+            tab_title: self.inner.as_ref().and_then(|inner| inner.heading()),
+            tracked: self.status() != Some(404),
+            live: Some(live),
+        }
+        .render(&ctx, content)
+    }
+}
+
+/// 侧栏、面包屑与顶栏。Livecell 页面带断线提示与 `live` 里的全局搜索、通知中心；
+/// 不经 Livecell 连接的页面（导入页）没有它们，标题由外壳给出。
+pub(in crate::panel) struct Shell<'a> {
+    pub shared: &'a Shared,
+    pub navigation: &'a ResolvedNavigation,
+    pub profile: &'a ViewerProfile,
+    pub return_to: &'a str,
+    pub breadcrumb: Breadcrumb,
+    pub heading: Option<String>,
+    /// 多标签页栏里的标题：内层页面的页头，页头由内层组件自己渲染，外壳拿不到它的 `heading`。
+    pub tab_title: Option<String>,
+    /// `false` 的页面（记录不存在）不带多标签页栏，打开它不会在栏里留下标签。
+    pub tracked: bool,
+    pub live: Option<Vec<Html>>,
+}
+
+impl Shell<'_> {
+    pub(in crate::panel) fn render(self, ctx: &RenderCtx<'_>, content: Html) -> Html {
+        let topbar = ctx.viewer().map(|viewer| TopbarCtx {
+            viewer,
+            profile: self.profile,
+            return_to: self.return_to,
+            links: self.shared.account_links.as_ref(),
+            access: &*self.shared.access,
+        });
+        let content = match topbar
+            .as_ref()
+            .and_then(|topbar| topbar.impersonation_banner(ctx))
+        {
+            Some(banner) => HtmlDiv::new()
+                .class("kxed-fly-impersonating")
+                .child(banner)
+                .child(content)
+                .to_html(),
+            None => content,
+        };
+        let layout = PanelLayout::make()
+            .brand(self.shared.brand.clone())
+            .navigation(self.navigation.clone())
+            .child(content);
+        let mut layout = self
+            .shared
+            .layout
+            .apply(layout, &self.shared.id, self.tracked);
+        if let Some(heading) = self.heading {
+            layout = layout.heading(heading);
+        }
+        if let Some(title) = self.tab_title {
+            layout = layout.tab_title(title);
+        }
+        if self.breadcrumb.len() > 1 {
+            layout = layout.breadcrumb(self.breadcrumb);
+        }
+        let offline_notice = self.live.is_some();
+        if let Some(topbar) = topbar {
+            for item in self.live.into_iter().flatten() {
+                layout = layout.topbar_end(item);
+            }
+            for item in &self.shared.topbar_items {
+                layout = layout.topbar_end(item(ctx, &topbar));
+            }
+            if self.shared.account_menu {
+                for slot in topbar.account_menu(ctx) {
+                    layout = layout.topbar_end(slot);
+                }
+            }
+        }
+        let mut shell = HtmlDiv::new().class("kxed-fly");
+        if offline_notice {
+            shell = shell.child(ctx.render(OfflineNotice::make()));
+        }
+        shell.child(ctx.render(layout)).to_html()
+    }
+}

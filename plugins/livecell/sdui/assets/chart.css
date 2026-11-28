@@ -1,0 +1,45 @@
+/* 刻度文字的 font-size 落在 640 宽 viewBox 的用户单位里，随图形等比缩放：屏上字号 = 用户单位 × 容器宽 ÷ 640。按容器宽度分档，让各种卡片宽度下的屏上字号都落在 12px 上下，宽卡片里的轴文字不会比卡片标题还大。 */
+.kxed-chart {
+  container: kxed-chart / inline-size;
+  --kxed-chart-axis-scale: 1.14;
+}
+
+.kxed-chart-axis {
+  font-size: calc(var(--kxed-font-size-xs) * var(--kxed-chart-axis-scale));
+}
+
+@container kxed-chart (min-width: 40rem) {
+  .kxed-chart-axis {
+    --kxed-chart-axis-scale: 0.87;
+  }
+}
+
+@container kxed-chart (min-width: 52rem) {
+  .kxed-chart-axis {
+    --kxed-chart-axis-scale: 0.67;
+  }
+}
+
+@container kxed-chart (min-width: 68rem) {
+  .kxed-chart-axis {
+    --kxed-chart-axis-scale: 0.51;
+  }
+}
+
+@container kxed-chart (min-width: 90rem) {
+  .kxed-chart-axis {
+    --kxed-chart-axis-scale: 0.4;
+  }
+}
+
+@container kxed-chart (max-width: 30rem) {
+  .kxed-chart-axis {
+    --kxed-chart-axis-scale: 1.43;
+  }
+}
+
+@container kxed-chart (max-width: 22rem) {
+  .kxed-chart-axis {
+    --kxed-chart-axis-scale: 2;
+  }
+}

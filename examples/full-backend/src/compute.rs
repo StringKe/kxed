@@ -1,0 +1,226 @@
+use super::ClientMessage;
+use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue};
+use kxed::http::extract::IdempotencyKeyHeader;
+use kxed::plugins::openapi::utoipa;
+use kxed::prelude::*;
+use kxed::task::{
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapTask, ReduceCtx, TaskOutcome, TaskStatus,
+};
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+const MIN_PARTITIONS: usize = 64;
+/// 与 `config/tasks.toml` 的 `map.per_root_children` 一致，每个字符占一个 child。
+const MAX_PARTITIONS: usize = 1024;
+const MAPPER_DELAY: Duration = Duration::from_millis(15);
+const PID_HEADER: HeaderName = HeaderName::from_static("x-kxed-mapper-pids");
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct ComputeOutput {
+    sequence: usize,
+    segment: String,
+    pid: u32,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct ComputeResult {
+    text: String,
+    pids: usize,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ComputeChild {
+    sequence: usize,
+    character: Option<char>,
+}
+
+#[task(max_input = 256, max_result = 256)]
+impl NormalTask for ComputeChild {
+    async fn run(self, _: &TaskCtx) -> Result<ComputeOutput, AppErr> {
+        tokio::time::sleep(MAPPER_DELAY).await;
+        Ok(ComputeOutput {
+            sequence: self.sequence,
+            segment: self
+                .character
+                .map(|character| character.to_uppercase().collect())
+                .unwrap_or_default(),
+            pid: std::process::id(),
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct ComputeFanout {
+    text: String,
+}
+
+#[task(max_input = 8192, max_result = 256)]
+impl MapTask for ComputeFanout {
+    type Child = ComputeChild;
+
+    async fn map(self, ctx: &MapCtx<Self::Child>) -> Result<(), AppErr> {
+        emit_partitions(ctx, &self.text).await
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct ComputeJob {
+    text: String,
+}
+
+#[task(max_input = 8192, max_result = 8192)]
+impl MapReduceTask for ComputeJob {
+    type Child = ComputeChild;
+
+    async fn map(&mut self, ctx: &MapCtx<Self::Child>) -> Result<(), AppErr> {
+        emit_partitions(ctx, &self.text).await
+    }
+
+    async fn reduce(
+        self,
+        ctx: &ReduceCtx<ChildOutcomeOf<Self::Child>>,
+    ) -> Result<ComputeResult, AppErr> {
+        let mut slots: Vec<Option<ComputeOutput>> = Vec::new();
+        let mut pids = BTreeSet::new();
+        while let Some(child) = ctx.next().await? {
+            match child.outcome.as_ref() {
+                TaskOutcome::Succeeded(output) => {
+                    pids.insert(output.pid);
+                    if slots.len() <= output.sequence {
+                        slots.resize_with(output.sequence + 1, || None);
+                    }
+                    slots[output.sequence] = Some(output.clone());
+                }
+                other => return Err(AppErr::internal(format!("compute child failed: {other:?}"))),
+            }
+        }
+        let mut text = String::new();
+        for output in slots.into_iter().flatten() {
+            text.push_str(&output.segment);
+        }
+        Ok(ComputeResult {
+            text,
+            pids: pids.len(),
+        })
+    }
+}
+
+/// 超限在提交前按字符数判 413：图容量与编码上限都按 `MAX_PARTITIONS` 推导，等到 Task 内部才失败只能变成 500。两次提交共用客户端的幂等键，键按声明分域。
+#[utoipa::path(
+    post, path = "/compute", tag = "tasks", request_body = ClientMessage,
+    summary = "Uppercase text with a map Task", description = "Splits the text into one child Task per character across the cluster and joins the results.",
+    params(("idempotency-key" = Option<String>, Header, description = "Client idempotency key shared by both submissions")),
+    responses(
+        (status = 200, description = "Uppercased text; x-kxed-mapper-pids lists the executing processes", body = String),
+        (status = 413, description = "Text exceeds 1024 characters"),
+    ),
+)]
+pub(super) async fn compute_report(
+    key: Option<IdempotencyKeyHeader>,
+    ctx: AppCtx,
+    Json(message): Json<ClientMessage>,
+) -> Result<(HeaderMap, String), AppErr> {
+    let text = message.text.trim().to_owned();
+    check_budget(&text)?;
+    let map = ctx
+        .submit(ComputeFanout { text: text.clone() })
+        .maybe_key(key.clone());
+    let reduce = ctx.submit(ComputeJob { text }).maybe_key(key);
+    let mapped = map.await?.outcome().await?;
+    if !matches!(mapped.as_ref(), TaskOutcome::Succeeded(_)) {
+        return Err(unfinished("map", mapped.status()));
+    }
+    let outcome = reduce.await?.outcome().await?;
+    let TaskOutcome::Succeeded(result) = outcome.as_ref() else {
+        return Err(unfinished("reduce", outcome.status()));
+    };
+    let mut response = HeaderMap::new();
+    response.insert(
+        PID_HEADER,
+        HeaderValue::from_str(&result.pids.to_string()).map_err(AppErr::internal)?,
+    );
+    Ok((response, format!("{}\n", result.text)))
+}
+
+async fn emit_partitions(ctx: &MapCtx<ComputeChild>, text: &str) -> Result<(), AppErr> {
+    let mut children = Vec::with_capacity(MIN_PARTITIONS);
+    for child in partitions(text)? {
+        children.push((ChildKey::new(child.sequence.to_string())?, child));
+    }
+    ctx.emit_children(children).await?;
+    Ok(ctx.seal().await?)
+}
+
+/// 响应体只给阶段与终态名：失败原因来自 Task 内部，不进 HTTP。
+fn unfinished(stage: &str, status: TaskStatus) -> AppErr {
+    let message = format!("{stage} ended as {status}");
+    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, message).with_code("compute_unfinished")
+}
+
+fn check_budget(text: &str) -> Result<(), AppErr> {
+    if text.chars().nth(MAX_PARTITIONS).is_some() {
+        return Err(AppErr::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!("compute text exceeds {MAX_PARTITIONS} characters"),
+        ));
+    }
+    Ok(())
+}
+
+fn partitions(text: &str) -> Result<Vec<ComputeChild>, AppErr> {
+    let text = text.trim();
+    check_budget(text)?;
+    let mut inputs = Vec::with_capacity(MIN_PARTITIONS);
+    for (sequence, character) in text.chars().enumerate() {
+        inputs.push(ComputeChild {
+            sequence,
+            character: Some(character),
+        });
+    }
+    inputs.extend((inputs.len()..MIN_PARTITIONS).map(|sequence| ComputeChild {
+        sequence,
+        character: None,
+    }));
+    Ok(inputs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed::task::TaskSpec;
+
+    #[test]
+    fn partitions_preserve_unicode_and_supply_parallel_work() {
+        let inputs = partitions("  Straße  ").unwrap();
+        assert_eq!(inputs.len(), MIN_PARTITIONS);
+        let text = inputs
+            .iter()
+            .filter_map(|partition| partition.character)
+            .collect::<String>();
+        assert_eq!(text, "Straße");
+    }
+
+    /// 载荷是带字段名的 CBOR：每个结构体多出 map 头与字段名，字符串头最多 3 字节，整数最多 9 字节。
+    #[test]
+    fn encoded_limits_cover_the_widest_accepted_input() {
+        let widest_upper = (0..=char::MAX as u32)
+            .filter_map(char::from_u32)
+            .map(|character| character.to_uppercase().map(char::len_utf8).sum::<usize>())
+            .max()
+            .unwrap();
+        let input = 4 * MAX_PARTITIONS + 9;
+        assert!(input <= ComputeFanout::MAX_ENCODED_INPUT_BYTES);
+        assert!(input <= ComputeJob::MAX_ENCODED_INPUT_BYTES);
+        assert!(widest_upper * MAX_PARTITIONS + 23 <= ComputeJob::MAX_ENCODED_RESULT_BYTES);
+        assert!(widest_upper + 40 <= ComputeChild::MAX_ENCODED_RESULT_BYTES);
+    }
+
+    #[test]
+    fn partitions_reject_work_beyond_the_operation_budget() {
+        let text = "x".repeat(MAX_PARTITIONS + 1);
+        assert_eq!(
+            partitions(&text).unwrap_err().status(),
+            StatusCode::PAYLOAD_TOO_LARGE
+        );
+    }
+}

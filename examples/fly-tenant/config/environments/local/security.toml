@@ -1,0 +1,3 @@
+# 本机直连取连接对端；部署由清单按拓扑写 policy，同机反向代理之后写 "forwarded_headers"，否则全部登录共用代理 IP 的失败计数。
+[trusted_proxy]
+policy = "peer"

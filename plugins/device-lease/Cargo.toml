@@ -1,0 +1,36 @@
+[package]
+name = "kxed-plugin-device-lease"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["lease", "device", "session", "concurrency", "cache"]
+categories = ["authentication", "asynchronous"]
+description = "Single-active-device operation lease and takeover plugin for kxed"
+documentation = "https://docs.rs/kxed-plugin-device-lease"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[dependencies]
+const-hex = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-plugin-cache.workspace = true
+serde_json = { workspace = true, default-features = true }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+bytes = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-cache.workspace = true
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

@@ -1,0 +1,37 @@
+# 本机直连取连接对端；部署在反向代理之后由环境变量改成 forwarded_headers。
+[trusted_proxy]
+policy = "peer"
+
+# Livecell 的挂载、事件与 WebSocket 升级都走 /_livecell，挂载与事件处理拿不到来源地址，按来源的限额只能落在这一档：
+# 每个来源每分钟至多 60 次挂载与事件命令，演示的每页额度乘上这里的挂载数就是单个来源的上界。
+[[rate_limit.routes]]
+path_prefix = "/_livecell"
+requests_per_minute = 60
+burst = 20
+
+# runtime、样式与资产是可缓存的静态文件，同一出口 IP 后面的读者共用来源：最长前缀的一档取代上面那档，只受全局限流约束。
+[[rate_limit.routes]]
+path_prefix = "/_livecell/runtime.js"
+requests_per_second = 1000000
+burst = 1000000
+
+[[rate_limit.routes]]
+path_prefix = "/_livecell/style.css"
+requests_per_second = 1000000
+burst = 1000000
+
+[[rate_limit.routes]]
+path_prefix = "/_livecell/assets/"
+requests_per_second = 1000000
+burst = 1000000
+
+# 类型化 RPC 示例与 REST 搜索端点 `docs.search` 对外公开，直接调用均按来源限频。
+[[rate_limit.routes]]
+path_prefix = "/_rpc"
+requests_per_minute = 30
+burst = 10
+
+[[rate_limit.routes]]
+path_prefix = "/api/docs/search"
+requests_per_minute = 30
+burst = 10

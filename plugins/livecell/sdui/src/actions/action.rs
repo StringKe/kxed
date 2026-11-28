@@ -1,0 +1,207 @@
+//! action：一次命名调用加上它的全部外观、授权与确认配置。渲染成一个按钮，需要 modal 开合状态时再套一层 Alpine 作用域，把确认框与触发点放进同一个 `$refs` 域。
+
+use super::builders::action_builders;
+use super::chrome::ActionChrome;
+use super::keybinding::TRIGGER_REF;
+use super::modal::{Modal, OPEN_EXPRESSION, SCOPE_STATE};
+use super::scope::Scope;
+use crate::schema::{Closure, ClosureCtx, IntoClosure, SchemaSource};
+use crate::{Button, Html};
+use serde_json::Value;
+
+#[derive(Clone)]
+pub struct Action {
+    name: Closure<String>,
+    chrome: ActionChrome,
+    modal: Option<Modal>,
+    key: Option<Closure<String>>,
+    arguments: Closure<Vec<Value>>,
+    metadata: Closure<Value>,
+    pub(super) call: Option<ProcedureCall>,
+    /// 写过 `.arguments` 或 `.metadata`：与 `.run` 互斥，`ActionSet` 收入时拒绝。
+    pub(super) wired: bool,
+}
+
+/// `.run` 绑定的 procedure 与页面动作的 input、成功文案。
+#[derive(Clone)]
+pub(crate) struct ProcedureCall {
+    pub(crate) procedure: &'static str,
+    pub(crate) input: Option<Closure<Value>>,
+    pub(crate) success: Option<Closure<String>>,
+}
+
+impl Action {
+    pub fn make(name: impl IntoClosure<String>) -> Self {
+        Self {
+            name: name.into_closure(),
+            chrome: ActionChrome::new(crate::i18n::msg("sdui-action")),
+            modal: None,
+            key: None,
+            arguments: Closure::value(Vec::new()),
+            metadata: Closure::value(Value::Object(Default::default())),
+            call: None,
+            wired: false,
+        }
+    }
+
+    /// 点击时经 [`crate::ActionSet`] 调用这个 procedure：能不能做、input 是否合法与写什么都由它决定，没有权限的行不渲染按钮；行 key 与 modal 字段并入 input，不采信按钮上的参数。
+    pub fn run(mut self, procedure: impl Into<&'static str>) -> Self {
+        self.refuse_mixing(".run");
+        let procedure = procedure.into();
+        crate::record_procedure_use(procedure, crate::ProcedureUsage::Action);
+        self.call = Some(ProcedureCall {
+            procedure,
+            input: None,
+            success: None,
+        });
+        self
+    }
+
+    /// `.run` 的 input 由 `ActionSet` 构造，与按钮自带的 `.arguments`、`.metadata` 是两条互斥的路，同时写在构造时就失败。
+    fn refuse_mixing(&self, adding: &str) {
+        let mixed = match adding {
+            ".run" => self.wired,
+            _ => self.call.is_some(),
+        };
+        if mixed {
+            panic!(
+                "action `{}` mixes .run with .arguments or .metadata (adding {adding})",
+                self.name.get(&ClosureCtx::empty())
+            );
+        }
+    }
+
+    /// 页面动作的 input，缺省空对象；行动作与批量动作的 input 由 `ActionSet` 构造。
+    pub fn input(mut self, input: impl IntoClosure<Value>) -> Self {
+        if let Some(call) = &mut self.call {
+            call.input = Some(input.into_closure());
+        }
+        self
+    }
+
+    /// 成功通知的文案，缺省是「`<label>`已完成」。
+    pub fn success(mut self, text: impl IntoClosure<String>) -> Self {
+        if let Some(call) = &mut self.call {
+            call.success = Some(text.into_closure());
+        }
+        self
+    }
+
+    pub(crate) fn name_with(&self, ctx: &ClosureCtx<'_>) -> String {
+        self.name.get(ctx)
+    }
+
+    pub(crate) fn chrome(&self) -> &ActionChrome {
+        &self.chrome
+    }
+
+    pub(crate) fn chrome_mut(&mut self) -> &mut ActionChrome {
+        &mut self.chrome
+    }
+
+    /// 应用层组合动作时绑定实际事件，外观与 modal 配置可以独立复用。
+    pub fn action(mut self, name: impl IntoClosure<String>) -> Self {
+        self.name = name.into_closure();
+        self
+    }
+
+    /// 本 action 在页面上的唯一标识，同时是 modal 表单的 store 命名段。默认取动作名，同一个动作在一页里出现多次时必须给出不同的 key。
+    pub fn key(mut self, key: impl IntoClosure<String>) -> Self {
+        self.key = Some(key.into_closure());
+        self
+    }
+
+    pub fn arguments(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
+        self.refuse_mixing(".arguments");
+        self.arguments = arguments.into_closure();
+        self.wired = true;
+        self
+    }
+
+    pub fn metadata(mut self, metadata: impl IntoClosure<Value>) -> Self {
+        self.refuse_mixing(".metadata");
+        self.metadata = metadata.into_closure();
+        self.wired = true;
+        self
+    }
+
+    /// `ActionSet` 给行动作写入行 key 参数，不算应用自己的 `.arguments`。
+    pub(crate) fn row_arguments(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
+        self.arguments = arguments.into_closure();
+        self
+    }
+
+    /// 本 action 的 key。handler 用它配合 `modal_field` 拼出 modal 表单的 field path。
+    pub fn resolved_key(&self, ctx: &ClosureCtx<'_>) -> String {
+        match &self.key {
+            Some(key) => key.get(ctx),
+            None => self.name.get(ctx),
+        }
+    }
+
+    /// modal 表单的 schema，没有 modal 时为 `None`。handler 据此派生 `Validator` 与 `Dehydrator`。
+    pub fn modal_form(&self) -> Option<SchemaSource> {
+        self.modal
+            .as_ref()
+            .map(|modal| modal.schema_source().clone())
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_with_context(&ClosureCtx::empty())
+    }
+
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        if !self.chrome.is_rendered(ctx) {
+            return Html::default();
+        }
+        let name = self.name.get(ctx);
+        let arguments = self.arguments.get(ctx);
+        let metadata = self.metadata.get(ctx);
+        let shortcut = self.chrome.shortcut_bindings();
+        let hint = shortcut.as_ref().and(self.chrome.keybinding_hint());
+        let mut trigger = Button::from_chrome(self.chrome.clone());
+        if let Some(bindings) = &shortcut {
+            trigger = trigger.extra_attribute("data-livecell-shortcut", bindings.clone());
+        }
+        let Some(modal) = &self.modal else {
+            let button = trigger
+                .action(name)
+                .arguments(arguments)
+                .metadata(metadata)
+                .render_with_context(ctx);
+            if hint.is_none() {
+                return button;
+            }
+            return Scope::new(None).keyboard(hint).wrap(button);
+        };
+        let key = self.resolved_key(ctx);
+        let tooltip_key = format!("action-{key}");
+        let mut trigger = trigger
+            .alpine("x-ref", TRIGGER_REF)
+            .alpine("x-on:click", OPEN_EXPRESSION);
+        // 对话框开着时说明由 overlay.css 按 aria-expanded 藏起，不压在遮罩上。
+        if let Some(id) = self.chrome.dropdown_tooltip_id(ctx, &tooltip_key) {
+            trigger = trigger
+                .extra_attribute("aria-describedby", id)
+                .alpine("x-bind:aria-expanded", "open ? 'true' : 'false'");
+        }
+        let body = Html::fragment([
+            trigger.render_control(ctx),
+            modal.render_with_context(
+                ctx,
+                &key,
+                &name,
+                &self.chrome.label_text(ctx),
+                arguments,
+                metadata,
+            ),
+        ]);
+        let scope = Scope::new(Some(SCOPE_STATE.to_string()))
+            .key(&key)
+            .keyboard(hint)
+            .wrap(body);
+        self.chrome.wrap_dropdown_tooltip(ctx, &tooltip_key, scope)
+    }
+}
+
+action_builders!(Action);

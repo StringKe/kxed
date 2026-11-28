@@ -1,0 +1,31 @@
+[package]
+name = "kxed-example-grpc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Tonic gRPC example sharing kxed HTTP admission, application state, and shutdown"
+
+[dependencies]
+futures-util.workspace = true
+kxed = { workspace = true, features = ["grpc", "task-sqlite"] }
+prost = { workspace = true, features = ["std", "derive"] }
+tonic = { workspace = true, features = ["codegen"] }
+tonic-prost.workspace = true
+
+[build-dependencies]
+protox.workspace = true
+tonic-prost-build.workspace = true
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+tonic = { workspace = true, features = ["channel"] }
+
+[lints]
+workspace = true

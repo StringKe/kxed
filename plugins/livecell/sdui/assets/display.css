@@ -1,0 +1,205 @@
+/* 统计块的扩展形态（前后缀、趋势、骨架、倒计时）与行内小组件（Kbd、Highlight、Spoiler）。颜色只取主题变量，趋势方向由 CSS 三角表达，文字说明在 .kxed-sr-only 里。 */
+
+.kxed-stat-value-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--kxed-space-1);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-stat-prefix,
+.kxed-stat-suffix {
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-stat-trend {
+  display: inline-block;
+  align-self: center;
+  width: 0;
+  height: 0;
+  border-inline: var(--kxed-trend-arrow-half) solid transparent;
+}
+
+.kxed-stat-trend-up {
+  border-block-end: var(--kxed-trend-arrow-height) solid currentcolor;
+}
+
+.kxed-stat-trend-down {
+  border-block-start: var(--kxed-trend-arrow-height) solid currentcolor;
+}
+
+.kxed-stat-trend-flat {
+  width: var(--kxed-dot-size-md);
+  height: 2px;
+  border: 0;
+  background: currentcolor;
+}
+
+/* 对比行：三角与文字取趋势色，数值保持正文色。 */
+.kxed-stat-compare {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 表格里没有值的徽章列只留一个淡色占位符。 */
+.kxed-cell-empty {
+  color: var(--kxed-muted);
+}
+
+/* 没有整块语义色的指标，迷你图取主色，不随正文变成黑线。 */
+.kxed-stat:not([style]) .kxed-stat-foot {
+  color: var(--kxed-primary);
+}
+
+/* 迷你图与页脚收进底栏并贴着卡片底边：同一排的指标卡按最高的一张等高，每张的底栏都在同一条线上，不留空白。 */
+.kxed-stat:has(> .kxed-stat-foot) {
+  display: flex;
+  flex-direction: column;
+}
+
+.kxed-stat-foot {
+  display: grid;
+  gap: var(--kxed-space-2);
+  margin-top: auto;
+  padding-top: var(--kxed-space-2);
+}
+
+.kxed-stat-foot > .kxed-stat-chart {
+  margin-block: 0;
+}
+
+.kxed-stat-area {
+  fill: currentcolor;
+  fill-opacity: 0.14;
+}
+
+.kxed-stat-bar {
+  fill: currentcolor;
+  fill-opacity: 0.85;
+}
+
+.kxed-stat-meter {
+  height: var(--kxed-space-2);
+  overflow: hidden;
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-divider);
+}
+
+.kxed-stat-meter > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: currentcolor;
+}
+
+.kxed-stat-footer {
+  border-top: 1px solid var(--kxed-divider);
+  padding-top: var(--kxed-space-2);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 骨架呼吸复用全局 kxed-pulse，reduced-motion 下由 loop token 停掉。 */
+.kxed-stat-skeleton {
+  display: block;
+  width: 6rem;
+  max-width: 100%;
+  height: calc(var(--kxed-font-size-xl) * var(--kxed-line-height-xl));
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-divider);
+  animation: kxed-pulse var(--kxed-loop-pulse) var(--kxed-ease-in-out) infinite;
+}
+
+.kxed-stat-countdown {
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-kbd {
+  display: inline-block;
+  min-width: var(--kxed-kbd-min-width);
+  border: 1px solid var(--kxed-divider);
+  border-block-end-width: 3px;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-1);
+  background: var(--kxed-gray-0);
+  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+  color: var(--kxed-text);
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-xs);
+  text-align: center;
+}
+
+.kxed-kbd-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-half);
+  font-family: inherit;
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-highlight {
+  border-radius: var(--kxed-radius-xs);
+  padding-inline: var(--kxed-space-half);
+  background: var(--kxed-yellow-2);
+  background: light-dark(var(--kxed-yellow-2), color-mix(in srgb, var(--kxed-yellow-5) 40%, transparent));
+  color: inherit;
+}
+
+.kxed-spoiler {
+  display: grid;
+  justify-items: start;
+  gap: var(--kxed-space-1);
+}
+
+/* 展开与收起在 max-height 上过渡：max-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合；overflow 随过渡离散切换，收起的过程中内容不溢出，展开结束后正文里的浮层不被裁掉。 */
+.kxed-spoiler-body {
+  justify-self: stretch;
+  min-width: 0;
+  max-height: max-content;
+  interpolate-size: allow-keywords;
+  transition: max-height var(--kxed-duration-mid) var(--kxed-ease-in-out), overflow var(--kxed-duration-mid) allow-discrete;
+}
+
+.kxed-spoiler-clipped {
+  max-height: var(--kxed-spoiler-max);
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, var(--kxed-black) 60%, transparent);
+}
+
+.kxed-spoiler-toggle {
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-primary-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  cursor: pointer;
+}
+
+@media (max-width: 40rem) {
+  .kxed-spoiler-toggle {
+    min-height: var(--kxed-control-height-md);
+  }
+}
+
+.kxed-spoiler-toggle:hover {
+  text-decoration: underline;
+}
+
+.kxed-spoiler-toggle:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}

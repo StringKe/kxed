@@ -1,0 +1,23 @@
+[package]
+name = "kxed-example-mailer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Transactional email example using durable Event, Task, and application-defined notification channels"
+
+[dependencies]
+kxed = { workspace = true, features = ["auth", "notify", "seaorm-sqlite", "seaorm-migration"] }
+lettre = { version = "0.11.24", default-features = false, features = ["builder", "smtp-transport", "tokio1"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

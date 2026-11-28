@@ -1,0 +1,33 @@
+/* GaugeChart：几何与语义色由服务端写进 SVG，轨道与指针颜色在内联 style 里读 --kxed-gauge-rail 与 --kxed-gauge-ink。变量不在 .kxed-gauge 上声明，否则会遮住主题在祖先上给的取值。 */
+
+.kxed-gauge {
+  justify-items: center;
+}
+
+/* Gauge 的 viewBox 只有 200 宽，比常规图表窄得多：常规图表的下限会顶掉这里的 max-width，所以要在这个更具体的选择器里把下限收回去。 */
+.kxed-gauge > .kxed-chart-svg {
+  min-width: 0;
+  max-width: var(--kxed-gauge-size, 16rem);
+}
+
+.kxed-gauge-value-arc,
+.kxed-gauge-segment {
+  stroke-linecap: var(--kxed-gauge-linecap, butt);
+}
+
+.kxed-gauge-value {
+  font-weight: var(--kxed-gauge-value-weight, var(--kxed-font-weight-semibold));
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-gauge-value tspan {
+  fill: var(--kxed-gauge-unit, var(--kxed-muted));
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+/* 常规图表的刻度字号是按 640 宽 viewBox 配的，Gauge 的 viewBox 只有 200 宽、画面最宽 16rem：按这个缩放比（约 1.3）折算，屏上字号与常规图表的刻度一样落在 12px 上下。 */
+.kxed-gauge .kxed-chart-axis {
+  --kxed-chart-axis-scale: 0.8;
+  fill: var(--kxed-gauge-axis, var(--kxed-muted));
+  font-size: calc(var(--kxed-font-size-xs) * var(--kxed-chart-axis-scale));
+}

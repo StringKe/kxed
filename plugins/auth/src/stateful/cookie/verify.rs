@@ -1,0 +1,74 @@
+use super::rebind::cookie_key;
+use super::{cookie_store_broken, cookie_store_failed};
+use crate::{AuthError, AuthKind, AuthSessions, StoredAuthSession, UnavailableCause};
+use kxed_core::Identity;
+use kxed_plugin_session::{Session, SessionKey};
+
+impl AuthSessions {
+    /// 校验当前 HTTP 请求 `session` 上绑定的本 guard 登录记录并返回认证身份；未登录或记录已失效时返回 `Ok(None)`。
+    pub async fn authenticate_session(
+        &self,
+        session: &Session,
+    ) -> Result<Option<Identity>, AuthError> {
+        match self.session_record(session).await? {
+            Some(record) => record.identity().map(Some),
+            None => Ok(None),
+        }
+    }
+
+    pub(super) async fn session_record(
+        &self,
+        session: &Session,
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        let binding = self.binding()?;
+        let Some(id) = session
+            .get::<String>(&binding.key)
+            .await
+            .map_err(cookie_store_failed)?
+        else {
+            return Ok(None);
+        };
+        let Some(record) = self.load_record(&id).await? else {
+            self.unbind(session).await?;
+            return Ok(None);
+        };
+        // 请求内已直接从当前 `session` 读出记录 ID，核对 `cookie_id` 摘要与重读存储即可证明绑定有效且未被并发撤销。
+        if !self.is_owned_and_valid(&record).await? {
+            return Ok(None);
+        }
+        let Some(record) = self.reread(record, true).await? else {
+            return Ok(None);
+        };
+        if record.info.kind != AuthKind::Session || record.cookie_id != session.id().map(cookie_key)
+        {
+            return Ok(None);
+        }
+        Ok(Some(record))
+    }
+
+    /// 长连接复查无请求 Cookie 原值，按认证记录保存的 `SessionKey` 摘要回读会话存储核对指向一致。
+    pub(in crate::stateful) async fn is_cookie_valid(
+        &self,
+        record: &StoredAuthSession,
+    ) -> Result<bool, AuthError> {
+        let binding = self.binding()?;
+        let Some(cookie) = record
+            .cookie_id
+            .as_deref()
+            .and_then(|cookie| cookie.parse::<SessionKey>().ok())
+        else {
+            return Err(AuthError::unavailable_detailed(
+                UnavailableCause::StoreCorrupt,
+                "session record has no valid cookie key",
+            ));
+        };
+        let value = tokio::time::timeout(
+            self.config.operation_timeout,
+            binding.store.read(cookie, &binding.key),
+        )
+        .await
+        .map_err(|_| cookie_store_broken("session store read timed out"))?
+        .map_err(cookie_store_failed)?;
+        Ok(value.as_ref().and_then(|value| value.as_str()) == Some(record.info.id.as_str()))
+    }
+}

@@ -1,0 +1,23 @@
+error: #[query] reads without side effects, so its HTTP route takes `get = "/..."`, not `post`; use #[mutation] for writes
+ --> tests/ui/fail/procedure_http_invalid.rs:3:16
+  |
+3 | #[query(post = "/items")]
+  |                ^^^^^^^^
+
+error: #[mutation] mutates state, so its HTTP route takes post, put, patch or delete, not get
+ --> tests/ui/fail/procedure_http_invalid.rs:8:18
+  |
+8 | #[mutation(get = "/items")]
+  |                  ^^^^^^^^
+
+error: #[query(internal)] runs only in-process and cannot bind an HTTP route
+  --> tests/ui/fail/procedure_http_invalid.rs:13:25
+   |
+13 | #[query(internal, get = "/items")]
+   |                         ^^^^^^^^
+
+error: #[query(get = ..)] cannot bind framework reserved path `/_rpc/items`
+  --> tests/ui/fail/procedure_http_invalid.rs:18:15
+   |
+18 | #[query(get = "/_rpc/items")]
+   |               ^^^^^^^^^^^^^

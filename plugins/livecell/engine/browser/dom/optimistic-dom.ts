@@ -1,0 +1,122 @@
+const STATE_ATTRIBUTES = ['aria-selected', 'aria-checked', 'aria-pressed']
+
+type FormControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+
+interface Entry {
+  attributes: Map<string, string | null>
+  control?: { value: string; checked: boolean; selected: boolean[] }
+  text?: string
+}
+
+const isControl = (element: Element): element is FormControl => element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement
+
+// 乐观写入之前的现场：每个元素的每个字段只记第一次见到的值，回滚时按它还原。
+export class Snapshot {
+  private readonly entries = new Map<Element, Entry>()
+
+  attribute(element: Element, name: string) {
+    const entry = this.entry(element)
+    if (!entry.attributes.has(name)) entry.attributes.set(name, element.getAttribute(name))
+  }
+
+  content(element: Element) {
+    const entry = this.entry(element)
+    if (entry.control || entry.text !== undefined) return
+    if (isControl(element)) {
+      entry.control = {
+        value: element.value,
+        checked: element instanceof HTMLInputElement && element.checked,
+        selected: element instanceof HTMLSelectElement ? Array.from(element.options, (option) => option.selected) : [],
+      }
+    } else entry.text = element.textContent ?? ''
+  }
+
+  // 前一条操作失败而后一条还在途时，后一条的回滚点退回前一条之前的状态。
+  inherit(older: Snapshot) {
+    for (const [element, old] of older.entries) {
+      const entry = this.entry(element)
+      for (const [name, value] of old.attributes) entry.attributes.set(name, value)
+      if (old.control) entry.control = old.control
+      if (old.text !== undefined) entry.text = old.text
+    }
+  }
+
+  restore() {
+    for (const [element, entry] of this.entries) {
+      if (!element.isConnected) continue
+      for (const [name, value] of entry.attributes) {
+        if (value === null) element.removeAttribute(name)
+        else element.setAttribute(name, value)
+      }
+      if (entry.text !== undefined) element.textContent = entry.text
+      if (entry.control && isControl(element)) restoreControl(element, entry.control)
+    }
+  }
+
+  private entry(element: Element): Entry {
+    let entry = this.entries.get(element)
+    if (!entry) this.entries.set(element, (entry = { attributes: new Map() }))
+    return entry
+  }
+}
+
+function restoreControl(element: FormControl, state: NonNullable<Entry['control']>) {
+  if (element instanceof HTMLSelectElement) {
+    for (let index = 0; index < element.options.length; index += 1) element.options[index].selected = state.selected[index] ?? false
+  } else if (element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio')) element.checked = state.checked
+  else element.value = state.value
+}
+
+export function setSelected(peer: HTMLElement, selected: boolean, snapshot: Snapshot | null) {
+  const text = String(selected)
+  for (const name of STATE_ATTRIBUTES) {
+    if (!peer.hasAttribute(name)) continue
+    snapshot?.attribute(peer, name)
+    peer.setAttribute(name, text)
+  }
+  snapshot?.attribute(peer, 'data-livecell-selected')
+  peer.setAttribute('data-livecell-selected', text)
+}
+
+export function writeLabel(element: HTMLElement, label: string, snapshot: Snapshot | null) {
+  snapshot?.content(element)
+  if (isControl(element)) element.value = label
+  else element.textContent = label
+}
+
+export function labelOf(element: HTMLElement): string {
+  return element.dataset.livecellLabel ?? (element.textContent || '').trim()
+}
+
+export function labelElements(path: string): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-livecell-selected-label]')).filter((element) => element.getAttribute('data-livecell-selected-label') === path)
+}
+
+// 与被点元素触发同一动作、作用在同一字段上的全部选项，连同各自的 params[1]。
+export function clickPeers(method: string, path: string): Array<[HTMLElement, unknown]> {
+  const peers: Array<[HTMLElement, unknown]> = []
+  for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-livecell-click]'))) {
+    if (element.getAttribute('data-livecell-click') !== method) continue
+    try {
+      const params: unknown = JSON.parse(element.getAttribute('data-livecell-params') || '[]')
+      if (Array.isArray(params) && params[0] === path) peers.push([element, params[1]])
+    } catch {
+      continue
+    }
+  }
+  return peers
+}
+
+// 页面里同一 data-livecell-update 路径的元素，连同各自声明的值。
+export function updatePeers(target: string): Array<[HTMLElement, unknown]> {
+  const peers: Array<[HTMLElement, unknown]> = []
+  for (const element of Array.from(document.querySelectorAll<HTMLElement>('[data-livecell-update]'))) {
+    if (element.getAttribute('data-livecell-update') !== target) continue
+    try {
+      peers.push([element, JSON.parse(element.getAttribute('data-livecell-update-value') ?? 'null')])
+    } catch {
+      continue
+    }
+  }
+  return peers
+}

@@ -1,0 +1,31 @@
+{
+	grace_period 15s
+}
+
+{$CADDY_SITE_ADDRESS:http://localhost} {
+	# HTML 不压缩：页面同时含反射输入与 CSRF、会话文本时压缩长度会泄露密文（BREACH），与应用侧压缩默认关闭一致。
+	encode zstd gzip {
+		match {
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type text/plain*
+			header Content-Type application/javascript*
+			header Content-Type application/json*
+			header Content-Type application/xml*
+			header Content-Type application/wasm*
+			header Content-Type image/svg+xml*
+		}
+	}
+	route {
+		@metrics path /metrics
+		respond @metrics 404
+		@ready path /readyz
+		reverse_proxy @ready 127.0.0.1:9090
+		reverse_proxy 127.0.0.1:8080 {
+			# 短于应用 30s 的读头时限：应用先关的空闲连接被复用时，非幂等请求不重试而回 502。
+			transport http {
+				keepalive 20s
+			}
+		}
+	}
+}

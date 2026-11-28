@@ -1,0 +1,208 @@
+/* 只读详情用 <dl> 语义，两列铺开条目；窄屏折成一列，避免长值被挤成竖排单字。 */
+.kxed-infolist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--kxed-space-4) var(--kxed-space-5);
+  margin: 0;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+@media (max-width: 40rem) {
+  .kxed-infolist {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 单列轨道写成 minmax(0, 1fr)：缺省的 auto 轨道按最长不折行内容撑开，代码块的长行会把条目连同整页撑出横向滚动。 */
+.kxed-infolist-entry {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--kxed-space-1);
+  min-width: 0;
+}
+
+.kxed-infolist-entry-label {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+.kxed-infolist-entry-value {
+  min-width: 0;
+  margin: 0;
+  color: var(--kxed-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* inline 标签布局是 flex：anywhere 让值的最小宽度趋近 0，不给伸展就会被挤成逐字竖排。 */
+.kxed-infolist-entry-value {
+  flex: 1 1 8rem;
+}
+
+/* 可复制的值与「复制」按钮同排时留出间距。 */
+.kxed-infolist-entry-value:has(> .kxed-infolist-copy) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-infolist-entry-helper {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-infolist-placeholder {
+  color: var(--kxed-muted);
+}
+
+/* 值上的徽章是 light variant 的 .kxed-badge，没有语义色时继承 <dd> 的角色变量，再回退中性底色。 */
+.kxed-infolist-entry-value .kxed-badge:not([class*="kxed-color-"]) {
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
+.kxed-infolist-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  color: var(--kxed-muted);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.kxed-infolist-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  object-fit: cover;
+}
+
+.kxed-infolist-image-circle {
+  border-radius: var(--kxed-radius-pill);
+}
+
+.kxed-infolist-color {
+  display: inline-block;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  vertical-align: var(--kxed-inline-icon-baseline);
+}
+
+.kxed-infolist-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kxed-infolist-copy {
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-1);
+  background: transparent;
+  color: var(--kxed-primary-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xs);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+@media (max-width: 40rem) {
+  .kxed-infolist-copy {
+    min-height: var(--kxed-control-height-md);
+    padding-inline: var(--kxed-space-2);
+  }
+}
+
+.kxed-infolist-copy:hover {
+  background: var(--kxed-primary-light-hover);
+}
+
+.kxed-infolist-copy:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 对象数组嵌套一层，条目之间用边框分隔，避免与外层 entry 的 label 混读。 */
+.kxed-infolist-repeatable {
+  display: grid;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-infolist-repeatable-item {
+  display: grid;
+  gap: var(--kxed-space-2);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-surface);
+}
+
+.kxed-infolist-boolean {
+  display: inline-flex;
+  align-items: center;
+  color: var(--kxed-role, var(--kxed-text));
+}
+
+.kxed-infolist-url {
+  color: var(--kxed-role, var(--kxed-primary-text));
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.kxed-infolist-url:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* 长行保留原样，在代码块自身里横向滚动，不撑宽页面。 */
+.kxed-infolist-code {
+  margin: 0;
+  overflow-x: auto;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  background: var(--kxed-gray-0);
+  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-infolist-key-values {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--kxed-space-1) var(--kxed-space-3);
+  margin: 0;
+}
+
+.kxed-infolist-key-values > dt {
+  color: var(--kxed-muted);
+}
+
+.kxed-infolist-key-values > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* entry 的 tooltip 是包在值外的 SDUI Tooltip，外观与开合由 overlay.css 给出；这里只让锚点不改变值的排版。 */
+.kxed-infolist-entry-tooltip {
+  max-width: 100%;
+}

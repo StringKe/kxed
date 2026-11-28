@@ -1,0 +1,105 @@
+/* 卡片外壳与嵌套指标块。Stat 放进已有外框的容器（Widget、Card 与 data-kxed-surface）时转为无框指标块；StatWidget 外壳不画外框，内部的 Stat 保持贴地卡片。 */
+:is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+}
+
+:is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-icon {
+  top: 0;
+  right: 0;
+}
+
+/* 无框指标块没有可着色的底面，可点的指标在悬停时只把标签换成链接色。 */
+:is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat:has(> .kxed-stat-label > .kxed-stat-link):hover {
+  background: none;
+}
+
+:is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat:hover > .kxed-stat-label > .kxed-stat-link {
+  color: var(--kxed-primary-text);
+}
+
+/* 可点的指标在标签后带一个右指向的箭头，数字可以点这件事一眼可见。 */
+.kxed-stat-link::after {
+  content: "›";
+  margin-inline-start: var(--kxed-space-1);
+  color: var(--kxed-muted);
+}
+
+/* 并排的图形：组名靠起点，图形在列内居中，高矮不同的两张图落在同一条水平中线上。 */
+.kxed-widget-figure {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-widget-figure > .kxed-widget-group-label {
+  justify-self: start;
+}
+
+/* 图表根是 inline-size 容器，按内容收缩会塌成 0 宽，所以在列内占满列宽，图形自己再居中。 */
+.kxed-widget-figure > .kxed-chart {
+  justify-self: stretch;
+}
+
+/* 卡片正文里并列的几组内容：组名是辅助标签，组与组之间用分隔线隔开，各组各用同一套栅格才读得出整齐。 */
+.kxed-widget-group {
+  display: grid;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-widget-group + .kxed-widget-group {
+  border-top: 1px solid var(--kxed-divider);
+  padding-top: var(--kxed-space-4);
+}
+
+.kxed-widget-group-label {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-sm);
+}
+
+/* 卡片头只有一套：Widget 的标题行与 Card 的头部同样通栏、底边一条分隔线，负外边距抵掉 Widget 自身的内边距。指标卡组的外壳没有外框，不画分隔线。 */
+.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) > .kxed-widget-header {
+  margin-inline: calc(-1 * var(--kxed-space-4));
+  margin-block-start: calc(-1 * var(--kxed-space-4));
+  border-block-end: 1px solid var(--kxed-divider);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+}
+
+/* 标题行宽度不够时 extra 整体换到标题下方，标题不被挤成竖排；描述总在最后独占一行。 */
+.kxed-widget-header:has(> .kxed-widget-extra) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.kxed-widget-header:has(> .kxed-widget-extra) > .kxed-widget-heading {
+  flex: 1 1 8rem;
+}
+
+.kxed-widget-header:has(> .kxed-widget-extra) > .kxed-widget-extra {
+  flex-wrap: wrap;
+  order: 1;
+}
+
+.kxed-widget-header:has(> .kxed-widget-extra) > .kxed-widget-description {
+  flex-basis: 100%;
+  order: 2;
+}
+
+/* 更新时间是标题行右侧的次要文字，不占独立页脚。 */
+.kxed-widget-extra > .kxed-widget-updated {
+  margin-inline-start: 0;
+  color: var(--kxed-muted);
+  white-space: nowrap;
+}
+
+/* 正文里的 ghost 按钮抵掉自身内边距与描边，文字与正文左缘对齐。 */
+.kxed-widget-body > .kxed-button-ghost {
+  margin-inline-start: calc(-1 * (var(--kxed-button-px) + 1px));
+}

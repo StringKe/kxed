@@ -1,0 +1,23 @@
+[package]
+name = "kxed-example-livecell-cluster"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Multi-process Livecell example with page routing, shared uploads, and snapshot recovery"
+
+[features]
+object-store = ["kxed/livecell-object-store"]
+
+[dependencies]
+kxed = { workspace = true, features = ["livecell-sdui", "auth", "task-sqlite"] }
+subtle = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,75 @@
+import type { WireMessage } from '../protocol'
+
+export class LivecellHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfter = false,
+    readonly code = '',
+    readonly retryAfterMs = 0,
+  ) {
+    super('Livecell HTTP ' + status)
+    this.name = 'LivecellHttpError'
+  }
+}
+
+// 429 与 503 + Retry-After 是服务端在执行前拒绝的暂时状态：重发安全，也不代表请求本身有缺陷。
+export function rejectedBeforeExecution(error: unknown): error is LivecellHttpError {
+  return error instanceof LivecellHttpError && (error.status === 429 || (error.status === 503 && error.retryAfter))
+}
+
+// 2xx 却不是 JSON（登录网关页、代理错误页）是确定性失败，重放只会拿到同一页。
+export class LivecellResponseFormatError extends Error {
+  constructor(
+    readonly status: number,
+    readonly contentType: string,
+  ) {
+    super(`Livecell HTTP ${status} response is not JSON (${contentType || 'no content-type'})`)
+    this.name = 'LivecellResponseFormatError'
+  }
+}
+
+export class HttpChannel {
+  constructor(private readonly endpoint: () => string) {}
+
+  get(signal?: AbortSignal) {
+    return this.request({ method: 'GET', credentials: 'same-origin', signal })
+  }
+
+  async send(method: 'POST' | 'QUERY', message: WireMessage, signal?: AbortSignal) {
+    return this.request({ method, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': message.csrf }, body: JSON.stringify(message), signal })
+  }
+
+  private async request(init: RequestInit) {
+    const response = await fetch(this.endpoint(), init)
+    if (!response.ok) {
+      const retryAfter = response.headers.get('retry-after')
+      throw new LivecellHttpError(response.status, retryAfter !== null, await errorCode(response), retryAfterMs(retryAfter))
+    }
+    try {
+      return (await response.json()) as unknown
+    } catch (error) {
+      // 只改写解析失败；读 body 时的 abort 与网络中断仍按原错误交给重放与超时路径。
+      if (error instanceof SyntaxError) throw new LivecellResponseFormatError(response.status, response.headers.get('content-type') || '')
+      throw error
+    }
+  }
+}
+
+// Retry-After 可以是秒数或 HTTP 日期；解析不了按 0，退回客户端自己的退避。
+export function retryAfterMs(value: string | null): number {
+  if (value === null || value.trim() === '') return 0
+  const seconds = Number(value)
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)
+  const date = Date.parse(value)
+  return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now())
+}
+
+// 同一个状态码有多种成因（404 既是 page 已回收也是通知不存在），恢复动作只认服务端给的稳定 code。
+async function errorCode(response: Response) {
+  try {
+    const body = (await response.json()) as { error?: unknown } | null
+    return typeof body?.error === 'string' ? body.error : ''
+  } catch {
+    return ''
+  }
+}

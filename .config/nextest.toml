@@ -1,0 +1,48 @@
+nextest-version = { required = "0.9.91" }
+
+# 单个用例超过 120s 即判失败并终止；全量并发运行约八千项用例时浏览器与流式用例耗时上升，放宽阈值避免误判。
+[profile.default]
+slow-timeout = { period = "40s", terminate-after = 3 }
+
+# 耗时 10s 以上的长用例优先调度启动，缩短整体墙钟耗时。
+[[profile.default.overrides]]
+filter = '''
+(package(kxed-resident) & binary(claim))
+| (package(kxed-example-full-backend) & test(compute_serves))
+| (package(kxed) & binary(macro_ui) & test(macro_contract_diagnostics))
+| (package(kxed-plugin-seaorm) & binary(audit_ui) & test(audit_and_tenant_macro_contract))
+| (package(kxed) & binary(integration) & (test(/^livecell_socket_detach::/) | test(/^runtime_surface::peer_departure::/)))
+| (package(kxed-resident) & binary(inbound_saturation))
+| (package(kxed-smoke) & binary(process) & test(one_signal_during_terminal_failure_shutdown_does_not_force_exit))
+| (package(kxed) & binary(residents) & (test(/^resident_shutdown_result::/) | test(/^shutdown_budget_matrix::/)))
+| (package(kxed) & kind(lib) & test(an_affine_retry_recomputes_the_owner))
+| (package(kxed-smoke) & binary(cli) & (test(/^dead_letters::/) | test(/^stat::/) | test(/^tasks::/)))
+'''
+priority = 100
+
+# trybuild 在同一个用例里逐个编译全部 UI fixture：本机全量运行约 20s，冷缓存时数分钟，单用例上限 180s。
+[[profile.default.overrides]]
+filter = '(package(kxed) & binary(macro_ui)) | (package(kxed-plugin-seaorm) & binary(audit_ui))'
+slow-timeout = { period = "60s", terminate-after = 3 }
+
+# event-durable 的中断用例要等存储容器重启，MySQL 冷启动可达 20s。
+[[profile.default.overrides]]
+filter = 'package(kxed) & binary(integration) & test(/^durable_event::backends::/)'
+slow-timeout = { period = "30s", terminate-after = 3 }
+
+# search 的两组共享库用例在同一个测试库里重建同一批表：nextest 每个用例一个进程，进程内的锁拦不住，所以同组串行。
+[[profile.default.overrides]]
+filter = 'package(kxed-plugin-search) & binary(integration) & test(/^sync::shared_database_/)'
+test-group = "search-sync-db"
+
+# 连真实 SQL 服务器的轮次用 `--profile sql`：nextest 每个用例一个进程，同库并发由 task-sql 组限制。
+# gate 的 SQLite 运行每个用例一个临时文件，不限并发。
+[profile.sql]
+
+[[profile.sql.overrides]]
+filter = 'package(kxed-task) & binary(storage_sql)'
+test-group = "task-sql"
+
+[test-groups]
+task-sql = { max-threads = 6 }
+search-sync-db = { max-threads = 1 }

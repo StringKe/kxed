@@ -1,0 +1,76 @@
+error[E0530]: let bindings cannot shadow unit structs
+  --> tests/ui/fail/procedure_name_collision.rs:14:13
+   |
+ 3 | #[query]
+   | -------- the unit struct `total` is defined here
+...
+14 |     let mut total = 1u32;
+   |             ^^^^^ cannot be named the same as a unit struct
+
+error[E0308]: mismatched types
+ --> tests/ui/fail/procedure_name_collision.rs:9:9
+  |
+3 | #[query]
+  | -------- unit struct defined here
+...
+9 |     let total = 1u32;
+  |         ^^^^^   ---- this expression has type `u32`
+  |         |
+  |         expected `u32`, found `total`
+  |         `total` is interpreted as a unit struct, not a new binding
+  |
+help: introduce a new binding instead
+  |
+9 |     let other_total = 1u32;
+  |         ++++++
+
+error[E0308]: mismatched types
+  --> tests/ui/fail/procedure_name_collision.rs:10:5
+   |
+ 8 | fn shadow_with_let() -> u32 {
+   |                         --- expected `u32` because of return type
+ 9 |     let total = 1u32;
+10 |     total
+   |     ^^^^^ expected `u32`, found `total`
+
+error[E0308]: mismatched types
+  --> tests/ui/fail/procedure_name_collision.rs:19:26
+   |
+ 3 | #[query]
+   | -------- unit struct defined here
+...
+19 | fn shadow_with_parameter(total: u32) -> u32 {
+   |                          ^^^^^  --- expected due to this
+   |                          |
+   |                          expected `u32`, found `total`
+   |                          `total` is interpreted as a unit struct, not a new binding
+   |
+help: introduce a new binding instead
+   |
+19 | fn shadow_with_parameter(other_total: u32) -> u32 {
+   |                          ++++++
+
+error[E0308]: mismatched types
+  --> tests/ui/fail/procedure_name_collision.rs:20:5
+   |
+19 | fn shadow_with_parameter(total: u32) -> u32 {
+   |                                         --- expected `u32` because of return type
+20 |     total
+   |     ^^^^^ expected `u32`, found `total`
+
+error[E0308]: mismatched types
+  --> tests/ui/fail/procedure_name_collision.rs:24:17
+   |
+ 3 | #[query]
+   | -------- unit struct defined here
+...
+24 |     let pass = |total: u32| -> u32 { 0 };
+   |                 ^^^^^  --- expected due to this
+   |                 |
+   |                 expected `u32`, found `total`
+   |                 `total` is interpreted as a unit struct, not a new binding
+   |
+help: introduce a new binding instead
+   |
+24 |     let pass = |other_total: u32| -> u32 { 0 };
+   |                 ++++++

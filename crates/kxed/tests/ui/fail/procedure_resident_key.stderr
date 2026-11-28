@@ -1,0 +1,11 @@
+error: #[mutation(resident(Type, key = "field"))] names the input field that picks the resident
+  --> tests/ui/fail/procedure_resident_key.rs:12:27
+   |
+12 | #[mutation(resident(Room, field = "room"))]
+   |                           ^^^^^
+
+error: resident key must be an input field name
+  --> tests/ui/fail/procedure_resident_key.rs:17:33
+   |
+17 | #[mutation(resident(Room, key = "room id"))]
+   |                                 ^^^^^^^^^

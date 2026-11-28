@@ -1,0 +1,168 @@
+/* 分页：页码按钮等宽，省略号占一个按钮位，翻页时按钮位置不跳动；方向图标是两条边框旋转出的折角，RTL 下镜像。Pagination、表格分页条与列表翻页共用这一份。 */
+
+.kxed-pagination {
+  --kxed-pagination-size: var(--kxed-control-height-md);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2) var(--kxed-space-4);
+  min-width: 0;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-pagination-total {
+  color: var(--kxed-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-pagination-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kxed-pagination-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: var(--kxed-pagination-size);
+  height: var(--kxed-pagination-size);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-2);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-pagination-item:hover:not(:disabled):not([aria-current="page"]) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-pagination-item[aria-current="page"] {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+  font-weight: var(--kxed-font-weight-medium);
+  cursor: default;
+}
+
+.kxed-pagination-item:disabled {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-pagination-item:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-pagination-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--kxed-pagination-size);
+  height: var(--kxed-pagination-size);
+  color: var(--kxed-muted);
+  letter-spacing: 0.1em;
+  user-select: none;
+}
+
+.kxed-pagination-simple-pager {
+  padding: 0 var(--kxed-space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-pagination-icon {
+  position: relative;
+  display: inline-block;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
+  border-bottom: var(--kxed-icon-stroke) solid currentColor;
+  border-left: var(--kxed-icon-stroke) solid currentColor;
+  transform: translateX(var(--kxed-chevron-nudge)) rotate(45deg);
+}
+
+.kxed-pagination-icon[data-icon="next"],
+.kxed-pagination-icon[data-icon="last"] {
+  transform: translateX(calc(-1 * var(--kxed-chevron-nudge))) rotate(-135deg);
+}
+
+.kxed-pagination-icon[data-icon="first"],
+.kxed-pagination-icon[data-icon="last"] {
+  margin-inline: var(--kxed-space-1);
+}
+
+.kxed-pagination-icon[data-icon="first"]::after,
+.kxed-pagination-icon[data-icon="last"]::after {
+  position: absolute;
+  top: var(--kxed-space-1);
+  left: calc(-1 * (var(--kxed-space-1) + var(--kxed-space-half)));
+  width: 100%;
+  height: 100%;
+  border-bottom: var(--kxed-icon-stroke) solid currentColor;
+  border-left: var(--kxed-icon-stroke) solid currentColor;
+  content: "";
+}
+
+.kxed-pagination-icon:dir(rtl) {
+  scale: -1 1;
+}
+
+.kxed-pagination-size {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 条数下拉跟页码同档：外框读 --kxed-pagination-size，不另写一套尺寸。 */
+.kxed-pagination .kxed-pagination-select {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 6.5rem;
+  height: var(--kxed-pagination-size);
+  min-height: 0;
+}
+
+/* sm 是表格分页条与列表翻页的固定档，同一行的页码、下拉与跳页输入一起变矮；xs 只再压低高度，间距与 sm 同档。 */
+.kxed-pagination:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-pagination-size: var(--kxed-control-height-sm);
+  gap: var(--kxed-space-1) var(--kxed-space-2);
+}
+
+.kxed-pagination[data-kxed-size="xs"] {
+  --kxed-pagination-size: var(--kxed-control-height-xs);
+}
+
+.kxed-pagination:is([data-kxed-size="xs"], [data-kxed-size="sm"]) .kxed-pagination-list {
+  gap: var(--kxed-space-1);
+}
+
+.kxed-pagination[data-kxed-size="lg"] {
+  --kxed-pagination-size: var(--kxed-control-height-lg);
+}
+
+.kxed-pagination[data-disabled] .kxed-pagination-item[aria-current="page"] {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+}
+
+/* 触屏上紧凑档分页也不小于 md 控件高度，否则页码难以点准。 */
+@media (max-width: 40rem) {
+  .kxed-pagination:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+    --kxed-pagination-size: var(--kxed-control-height-md);
+  }
+}

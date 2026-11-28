@@ -1,0 +1,22 @@
+error: #[resident] no longer lists messages; annotate each `impl Handles<Message> for Type` with #[kxed::handles]
+  --> tests/ui/fail/resident_messages.rs:12:12
+   |
+12 | #[resident(messages = [Ping => u64])]
+   |            ^^^^^^^^
+
+error: #[handles] requires `type Reply = ..;` in the impl block
+  --> tests/ui/fail/resident_messages.rs:28:1
+   |
+28 | / /// `#[handles]` 从 `type Reply` 读出 reply 类型，缺了它无法登记消息形状。
+29 | | #[handles]
+30 | | impl Handles<Ping> for Lobby {
+31 | |     async fn handle(&mut self, _: Ping, _ctx: &ResidentCtx) -> Result<u32, AppErr> {
+...  |
+34 | | }
+   | |_^
+
+error: #[handles] needs a plain message type name to derive the message key; write #[handles(name = "Name")]
+  --> tests/ui/fail/resident_messages.rs:38:14
+   |
+38 | impl Handles<Option<Pong>> for Lobby {
+   |              ^^^^^^

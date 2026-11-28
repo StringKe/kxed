@@ -1,0 +1,53 @@
+error: #[query(public)] has no caller to carry to another process; drop public or the execution position
+ --> tests/ui/fail/procedure_position.rs:4:10
+  |
+4 | async fn public_dispatch(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^^^^^^^^^^
+
+error: #[mutation(public)] has no caller to carry to another process; drop public or the execution position
+ --> tests/ui/fail/procedure_position.rs:9:10
+  |
+9 | async fn public_task(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^^^^^^
+
+error: #[mutation] takes one execution position; dispatch, task and resident are mutually exclusive
+  --> tests/ui/fail/procedure_position.rs:13:22
+   |
+13 | #[mutation(dispatch, task)]
+   |                      ^^^^
+
+error: #[mutation(task(..))] accepts queue, retry, unique, unique_until, unique_period, unique_on_conflict, exclusive, exclusive_policy, rate, global_concurrency, encrypted; for name, aliases, priority, dead_letter, limits, hooks, Map or MapReduce write a #[task] and submit it from the body
+  --> tests/ui/fail/procedure_position.rs:18:17
+   |
+18 | #[mutation(task(priority = "high"))]
+   |                 ^^^^^^^^
+
+error: #[mutation(public)] has no caller to carry to another process; drop public or the execution position
+  --> tests/ui/fail/procedure_position.rs:27:10
+   |
+27 | async fn public_resident(_ctx: &AppCtx, _room: &mut Room) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^
+
+error: #[query] reads and has no side effect to persist; a durable job is a #[mutation(task)]. A query that computes elsewhere takes dispatch
+  --> tests/ui/fail/procedure_position.rs:32:10
+   |
+32 | async fn query_task(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^
+
+error: #[query] returns Streamed<T>, which stays in the receiving process and is pushed to the caller as it is produced; drop dispatch, task and resident, and run the work behind the stream in the body (for a job that must survive a disconnect, return its TaskRef from a #[mutation(task)] instead)
+  --> tests/ui/fail/procedure_position.rs:37:10
+   |
+37 | async fn stream_dispatch(_ctx: &AppCtx) -> Result<Streamed<u32>, AppErr> {
+   |          ^^^^^^^^^^^^^^^
+
+error: #[mutation] returns Streamed<T>, which stays in the receiving process and is pushed to the caller as it is produced; drop dispatch, task and resident, and run the work behind the stream in the body (for a job that must survive a disconnect, return its TaskRef from a #[mutation(task)] instead)
+  --> tests/ui/fail/procedure_position.rs:42:10
+   |
+42 | async fn stream_task(_ctx: &AppCtx) -> Result<Streamed<u32>, AppErr> {
+   |          ^^^^^^^^^^^
+
+error: #[mutation] returns Streamed<T>, which stays in the receiving process and is pushed to the caller as it is produced; drop dispatch, task and resident, and run the work behind the stream in the body (for a job that must survive a disconnect, return its TaskRef from a #[mutation(task)] instead)
+  --> tests/ui/fail/procedure_position.rs:47:10
+   |
+47 | async fn stream_resident(_ctx: &AppCtx, _room: &mut Room, _input: Visit) -> Result<Streamed<u32>, AppErr> {
+   |          ^^^^^^^^^^^^^^^

@@ -1,0 +1,20 @@
+{
+  "name": "@kxed/livecell-runtime",
+  "version": "0.0.1-alpha",
+  "private": true,
+  "description": "Browser runtime for kxed Livecell server-driven UI, DOM morphing, and event transport",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "vp run bundle",
+    "check": "vp check",
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.0",
+    "playwright-core": "1.65.1",
+    "typescript": "7.0.2",
+    "vite-plus": "1.6.0"
+  },
+  "packageManager": "npm@12.2.2"
+}

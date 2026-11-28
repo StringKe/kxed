@@ -1,0 +1,53 @@
+/* 断线提示条是视口底部居中的覆盖层：不占文档流，出现与收起时页面不跳动，也不挡顶栏；滚到任何位置都看得到。显隐跟随 hidden 淡入淡出，减少动态效果时时长 token 归零，过渡随之消失。 */
+.kxed-offline-notice {
+  position: fixed;
+  z-index: var(--kxed-z-notification);
+  inset-inline: 0;
+  bottom: var(--kxed-space-5);
+  inline-size: min(36rem, calc(100vw - 2 * var(--kxed-space-5)));
+  margin-inline: auto;
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), translate var(--kxed-duration-mid) var(--kxed-ease-out), display var(--kxed-duration-mid) allow-discrete;
+}
+
+.kxed-offline-notice[hidden] {
+  display: none;
+  opacity: 0;
+  translate: 0 var(--kxed-motion-shift);
+}
+
+@starting-style {
+  .kxed-offline-notice:not([hidden]) {
+    opacity: 0;
+    translate: 0 var(--kxed-motion-shift);
+  }
+}
+
+/* 窄屏的通知栈也在底部：断线条显示期间通知栈的底边让出断线条的高度，两者上下排开，失败通知不回到顶部盖住顶栏。断线条在窄屏固定为标题与说明各一行、超出省略，高度只由 token 算出，不依赖 anchor 定位或运行时量高，各浏览器同一种排法。 */
+@media (max-width: 40rem) {
+  :root {
+    --kxed-offline-notice-block-size: calc(2 * var(--kxed-space-3) + 2 * var(--kxed-font-size-sm) * var(--kxed-line-height-sm) + var(--kxed-space-1) + 2px);
+  }
+
+  .kxed-offline-notice {
+    bottom: var(--kxed-space-3);
+    inline-size: calc(100vw - 2 * var(--kxed-space-3));
+  }
+
+  .kxed-offline-notice .kxed-alert {
+    box-sizing: border-box;
+    block-size: var(--kxed-offline-notice-block-size);
+    padding: var(--kxed-space-3);
+    overflow: hidden;
+  }
+
+  .kxed-offline-notice .kxed-alert-title,
+  .kxed-offline-notice .kxed-alert-description {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  body:has(.kxed-offline-notice:not([hidden])) .kxed-notifications {
+    bottom: calc(2 * var(--kxed-space-3) + var(--kxed-offline-notice-block-size));
+  }
+}

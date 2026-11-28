@@ -1,0 +1,2 @@
+SELECT CAST("id" AS STRING) AS "kxed_search_key", SCORE() FROM "analytics"."orders_v2" WHERE ("tenant_id" = 7) AND ("status" IN ('paid', 'sent')) AND (MATCH('title, body', 'Rust O Brien', 'operator=AND;lenient=true')) ORDER BY "views" DESC, SCORE() DESC, "id" ASC LIMIT 2 OFFSET 0
+SELECT COUNT(*) AS "kxed_search_total" FROM "analytics"."orders_v2" WHERE ("tenant_id" = 7) AND ("status" IN ('paid', 'sent')) AND (MATCH('title, body', 'Rust O Brien', 'operator=AND;lenient=true'))

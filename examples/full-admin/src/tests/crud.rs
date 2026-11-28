@@ -1,0 +1,97 @@
+//! 商品的增删改查：经店铺 service 写入，再从登录后的列表与详情页读回；有库存流水的商品只能下架。
+
+use super::{runtime, Demo};
+use crate::shop::catalog::{ProductDraft, SkuDraft};
+use crate::shop::Shop;
+use kxed::plugins::livecell::fly::ResourceErrorKind;
+use kxed::plugins::seaorm::AppCtxDatabase;
+use kxed::serde_json::{json, Map};
+
+fn draft(name: &str, price: i64) -> ProductDraft {
+    ProductDraft {
+        code: "P9001".to_owned(),
+        name: name.to_owned(),
+        category_id: 2,
+        status: "draft".to_owned(),
+        description: "测试商品".to_owned(),
+        image: "/media/products/1.svg".to_owned(),
+        attributes: Map::from_iter([("材质".to_owned(), json!("铝合金"))]),
+        tags: vec!["新品".to_owned()],
+        low_stock: 5,
+        skus: vec![SkuDraft {
+            id: None,
+            code: "P9001-01".to_owned(),
+            spec: "银色".to_owned(),
+            price,
+            stock: 0,
+        }],
+    }
+}
+
+#[test]
+fn a_product_is_created_listed_updated_and_deleted() {
+    runtime().block_on(async {
+        let demo = Demo::start().await;
+        let shop = Shop::new(demo.app.app().db().unwrap().as_ref().clone());
+        let client = demo.signed_in().await;
+
+        let id = shop
+            .create_product(&draft("铝合金桌面支架", 12_900), "测试")
+            .await
+            .unwrap();
+        client
+            .get("/admin/products?search=P9001")
+            .await
+            .assert_status(200)
+            .assert_see("铝合金桌面支架");
+        let taken = shop
+            .create_product(&draft("重复编码", 100), "测试")
+            .await
+            .unwrap_err();
+        assert_eq!(
+            (taken.kind(), taken.field()),
+            (ResourceErrorKind::Conflict, Some("code"))
+        );
+        let mut uncoded = draft("没有规格编码", 100);
+        uncoded.code = "P9002".to_owned();
+        uncoded.skus[0].code = String::new();
+        let uncoded = shop.create_product(&uncoded, "测试").await.unwrap_err();
+        assert_eq!(uncoded.field(), Some("skus"));
+
+        let mut renamed = draft("铝合金折叠支架", 13_900);
+        let stored = shop.product(id).await.unwrap().unwrap();
+        renamed.skus[0].id = stored["skus"][0]["sku_id"].as_i64();
+        shop.update_product(id, &renamed).await.unwrap();
+        let detail = client.get(&format!("/admin/products/{id}")).await;
+        detail
+            .assert_status(200)
+            .assert_see("铝合金折叠支架")
+            .assert_see("¥139.00");
+
+        // 编辑表单里已有规格的编码禁用、不进提交面，两个已有规格都以空编码提交。
+        let seeded = shop.product(1).await.unwrap().unwrap();
+        let mut edited = draft("改名后的商品", 9_900);
+        edited.skus = seeded["skus"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|sku| SkuDraft {
+                id: sku["sku_id"].as_i64(),
+                code: String::new(),
+                spec: sku["spec"].as_str().unwrap().to_owned(),
+                price: 9_900,
+                stock: 0,
+            })
+            .collect();
+        assert!(edited.skus.len() > 1);
+        shop.update_product(1, &edited).await.unwrap();
+        let renamed = shop.product(1).await.unwrap().unwrap();
+        assert_eq!(renamed["name"], "改名后的商品");
+
+        shop.delete_product(id).await.unwrap();
+        assert!(shop.product(id).await.unwrap().is_none());
+        let seeded = shop.delete_product(1).await.unwrap_err();
+        assert_eq!(seeded.kind(), ResourceErrorKind::Conflict);
+        demo.shutdown().await;
+    });
+}

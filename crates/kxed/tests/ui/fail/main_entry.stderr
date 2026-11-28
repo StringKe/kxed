@@ -1,0 +1,23 @@
+error: #[kxed::main] requires `async fn main`; add `async`
+ --> tests/ui/fail/main_entry.rs:3:5
+  |
+3 |     fn main() -> kxed::Result<()> {
+  |     ^^
+
+error: #[kxed::main] takes no arguments; write #[kxed::main]
+ --> tests/ui/fail/main_entry.rs:9:18
+  |
+9 |     #[kxed::main(flavor = "current_thread")]
+  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[kxed::main] requires `async fn main()` without parameters or generics; read configuration through App instead
+  --> tests/ui/fail/main_entry.rs:17:5
+   |
+17 |     async fn main(_args: Vec<String>) -> kxed::Result<()> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[kxed::main] requires `async fn main() -> kxed::Result<()>`; return the result of App::run
+  --> tests/ui/fail/main_entry.rs:24:5
+   |
+24 |     async fn main() {}
+   |     ^^^^^^^^^^^^^^^

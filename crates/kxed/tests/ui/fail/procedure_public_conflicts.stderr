@@ -1,0 +1,23 @@
+error: #[query(public)] allows anonymous callers, so it cannot also require role, permission or can
+ --> tests/ui/fail/procedure_public_conflicts.rs:4:10
+  |
+4 | async fn public_role(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^^^^^^
+
+error: #[query(public)] allows anonymous callers, so it cannot also require role, permission or can
+ --> tests/ui/fail/procedure_public_conflicts.rs:9:10
+  |
+9 | async fn public_permission(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^^^^^^^^^^^^
+
+error: #[query(public)] allows anonymous callers, so it cannot also require role, permission or can
+  --> tests/ui/fail/procedure_public_conflicts.rs:14:10
+   |
+14 | async fn public_can(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^
+
+error: #[mutation] cannot be both public and internal
+  --> tests/ui/fail/procedure_public_conflicts.rs:19:10
+   |
+19 | async fn public_internal(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^

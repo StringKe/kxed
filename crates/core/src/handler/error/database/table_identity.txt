@@ -1,0 +1,5 @@
+postgres SELECT concat(current_database(), '/', (SELECT system_identifier FROM pg_control_system()), '/', to_regclass($1)::oid)
+tidb SELECT CAST(CONCAT('tidb:', DATABASE(), '/', TIDB_TABLE_ID) AS CHAR) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
+mysql SELECT CAST(CONCAT('mysql:', @@server_uuid, '/', DATABASE()) AS CHAR)
+sqlite SELECT file FROM pragma_database_list WHERE name = 'main'
+version SELECT CAST(VERSION() AS CHAR)

@@ -1,0 +1,10 @@
+seeds = []
+# 缺省的限流按进程计数，示例在集群中承认这一点，整体上限是配置值乘以进程数。
+allow_process_local = ["rate_limit"]
+
+[cluster]
+id = "kxed-full-backend"
+bind = "127.0.0.1:7900"
+
+[gossip]
+bind = "127.0.0.1:7901"

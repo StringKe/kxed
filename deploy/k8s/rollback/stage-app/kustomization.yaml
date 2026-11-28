@@ -1,0 +1,42 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kxed
+resources:
+  - ../../base
+  - ../../template/workload
+components:
+  - ../../full-backend
+patches:
+  - target:
+      kind: Deployment
+      name: kxed
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: kxed
+      spec:
+        replicas: 1
+        strategy:
+          rollingUpdate:
+            maxUnavailable: 1
+            maxSurge: 0
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  - name: KXED__FABRIC__SEEDS
+                    value: ""
+                  - name: KXED__FABRIC__PLACEMENT__EXPECTED_NODES
+                    value: "1"
+  - target:
+      kind: PodDisruptionBudget
+      name: kxed
+    patch: |-
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata:
+        name: kxed
+      spec:
+        minAvailable: 1

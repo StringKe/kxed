@@ -1,0 +1,42 @@
+[package]
+name = "kxed-plugin-settings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["settings", "config", "seaorm", "database", "backend"]
+categories = ["config", "database"]
+description = "Typed runtime setting groups persisted in SeaORM with optimistic concurrency control for kxed"
+documentation = "https://docs.rs/kxed-plugin-settings"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+default = []
+fly = ["dep:kxed-livecell-fly"]
+
+[dependencies]
+kxed-duration = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-livecell-fly = { workspace = true, optional = true }
+kxed-plugin-seaorm = { workspace = true, features = ["migration"] }
+kxed-plugin-settings-macros.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-seaorm = { workspace = true, features = ["sqlite", "postgres", "mysql"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

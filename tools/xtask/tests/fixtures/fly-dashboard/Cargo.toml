@@ -1,0 +1,19 @@
+[package]
+name = "kxed-fly-dashboard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme.workspace = true
+description = "Real Fly dashboard fixture for repository browser and application checks"
+
+[dependencies]
+kxed = { workspace = true, features = ["livecell-fly-seaorm", "seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration"] }
+
+[lints]
+workspace = true

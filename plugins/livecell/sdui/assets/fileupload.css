@@ -1,0 +1,196 @@
+/* 已上传文件列表的样式契约：.kxed-file-upload 依次包住 file input、上传进度条与 ul.kxed-file-list。条目结构在三种排布下一致，Grid 与 Compact 只换列表容器的 class，.kxed-file-avatar 把预览裁成方形缩略图。 */
+
+.kxed-file-upload {
+  display: grid;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-file-upload > input[type="file"] {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px dashed var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-surface);
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  cursor: pointer;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-file-upload > input[type="file"]:hover:not(:disabled) {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary-light);
+}
+
+.kxed-file-upload > input[type="file"]:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-file-upload > input[type="file"]:disabled {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-field-invalid .kxed-file-upload > input[type="file"] {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-file-upload > input[type="file"]::file-selector-button {
+  margin-inline-end: var(--kxed-space-3);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-button-px);
+  min-height: var(--kxed-input-height);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-semibold);
+  cursor: inherit;
+}
+
+.kxed-file-list {
+  display: grid;
+  gap: var(--kxed-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kxed-file-list-grid {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+
+.kxed-file-list-grid .kxed-file-item {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.kxed-file-list-compact {
+  grid-template-columns: minmax(0, max-content);
+}
+
+.kxed-file-item {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  min-width: 0;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  background: var(--kxed-surface);
+}
+
+.kxed-file-preview {
+  flex: none;
+  width: var(--kxed-thumb-size-sm);
+  height: var(--kxed-thumb-size-sm);
+  border-radius: var(--kxed-radius-xs);
+  object-fit: cover;
+  background: var(--kxed-subtle);
+}
+
+.kxed-file-list-grid .kxed-file-preview {
+  width: 100%;
+  height: var(--kxed-thumb-size-lg);
+}
+
+.kxed-file-avatar .kxed-file-preview {
+  width: var(--kxed-thumb-size-md);
+  height: var(--kxed-thumb-size-md);
+}
+
+.kxed-file-info {
+  display: grid;
+  gap: var(--kxed-space-half);
+  flex: 1;
+  min-width: 0;
+}
+
+.kxed-file-name {
+  overflow: hidden;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+a.kxed-file-name {
+  color: var(--kxed-primary-text);
+  text-decoration: none;
+}
+
+a.kxed-file-name:hover {
+  text-decoration: underline;
+}
+
+.kxed-file-meta {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-file-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-file-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-2);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-semibold);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+@media (max-width: 40rem) {
+  .kxed-file-action {
+    min-height: var(--kxed-control-height-md);
+  }
+}
+
+.kxed-file-action:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-file-action.kxed-file-delete {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-file-action.kxed-file-delete:hover {
+  border-color: var(--kxed-danger);
+  background: var(--kxed-danger-light-hover);
+}
+
+.kxed-file-action:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-file-rejected {
+  border-color: var(--kxed-danger);
+  background: var(--kxed-danger-light);
+}
+
+.kxed-file-rejected .kxed-file-meta {
+  color: var(--kxed-danger-text);
+  font-weight: var(--kxed-font-weight-medium);
+}

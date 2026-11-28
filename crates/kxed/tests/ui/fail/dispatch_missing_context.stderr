@@ -1,0 +1,11 @@
+error: #[dispatch] requires the first parameter to be the context; write ctx: &AppCtx
+ --> tests/ui/fail/dispatch_missing_context.rs:4:10
+  |
+4 | async fn ping() -> std::result::Result<u32, AppErr> {
+  |          ^^^^
+
+error: #[dispatch] first parameter must be `&AppCtx`, found `u32`; the first parameter is the context, write `ctx: &AppCtx` before the other arguments
+ --> tests/ui/fail/dispatch_missing_context.rs:9:26
+  |
+9 | async fn price(quantity: u32) -> std::result::Result<u32, AppErr> {
+  |                          ^^^

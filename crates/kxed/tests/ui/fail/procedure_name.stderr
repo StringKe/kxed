@@ -1,0 +1,71 @@
+error: procedure name `` must be 1..=128 bytes
+ --> tests/ui/fail/procedure_name.rs:4:10
+  |
+4 | async fn empty_name(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^^^^^
+
+error: procedure name `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` must be 1..=128 bytes
+ --> tests/ui/fail/procedure_name.rs:9:10
+  |
+9 | async fn long_name(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^^^^
+
+error: procedure name `Orders`: each dot-separated segment starts with a lowercase letter
+  --> tests/ui/fail/procedure_name.rs:14:10
+   |
+14 | async fn uppercase_start(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^
+
+error: procedure name `orders._describe`: each dot-separated segment starts with a lowercase letter
+  --> tests/ui/fail/procedure_name.rs:19:10
+   |
+19 | async fn underscore_segment(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^^^^
+
+error: procedure name `a-b` may only contain a-z, 0-9, `_` and `.`
+  --> tests/ui/fail/procedure_name.rs:24:10
+   |
+24 | async fn hyphen(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^
+
+error: procedure name `orderCreate` may only contain a-z, 0-9, `_` and `.`
+  --> tests/ui/fail/procedure_name.rs:29:10
+   |
+29 | async fn camel_case(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^
+
+error: procedure name `a__b`: `_` must be followed by a lowercase letter so the TypeScript name converts back
+  --> tests/ui/fail/procedure_name.rs:34:10
+   |
+34 | async fn double_underscore(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^^^
+
+error: procedure name `a_1`: `_` must be followed by a lowercase letter so the TypeScript name converts back
+  --> tests/ui/fail/procedure_name.rs:39:10
+   |
+39 | async fn digit_after_underscore(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^^^^^^^^
+
+error: procedure name `a_`: `_` must be followed by a lowercase letter so the TypeScript name converts back
+  --> tests/ui/fail/procedure_name.rs:44:10
+   |
+44 | async fn trailing_underscore(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^^^^^
+
+error: procedure name `task.status` uses the reserved prefix `task.`; pick another name
+  --> tests/ui/fail/procedure_name.rs:49:10
+   |
+49 | async fn reserved_task(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^
+
+error: procedure name `session.refresh` uses the reserved prefix `session.`; pick another name
+  --> tests/ui/fail/procedure_name.rs:54:10
+   |
+54 | async fn reserved_session(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^^
+
+error: procedure name `upload.init` uses the reserved prefix `upload.`; pick another name
+  --> tests/ui/fail/procedure_name.rs:59:10
+   |
+59 | async fn reserved_upload(_ctx: &AppCtx) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^

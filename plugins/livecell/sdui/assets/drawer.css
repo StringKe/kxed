@@ -1,0 +1,151 @@
+/* Drawer：overlay 遮罩加 shadow-xl 面板，宽度阶梯 --kxed-overlay-size 由 engine 的 actions.css 按 data-kxed-overlay-size 给出。 */
+
+.kxed-drawer-scope {
+  display: contents;
+}
+
+.kxed-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--kxed-z-overlay);
+  pointer-events: none;
+}
+
+.kxed-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--kxed-overlay);
+  pointer-events: auto;
+}
+
+.kxed-drawer-panel {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--kxed-body);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-xl);
+  pointer-events: auto;
+  outline: none;
+}
+
+.kxed-drawer[data-placement="start"] .kxed-drawer-panel,
+.kxed-drawer[data-placement="end"] .kxed-drawer-panel {
+  inset-block: 0;
+  width: var(--kxed-overlay-size);
+}
+
+.kxed-drawer[data-placement="start"] .kxed-drawer-panel {
+  inset-inline-start: 0;
+  border-inline-end: 1px solid var(--kxed-divider);
+}
+
+.kxed-drawer[data-placement="end"] .kxed-drawer-panel {
+  inset-inline-end: 0;
+  border-inline-start: 1px solid var(--kxed-divider);
+}
+
+.kxed-drawer[data-placement="top"] .kxed-drawer-panel,
+.kxed-drawer[data-placement="bottom"] .kxed-drawer-panel {
+  inset-inline: 0;
+  height: var(--kxed-overlay-size);
+}
+
+.kxed-drawer[data-placement="top"] .kxed-drawer-panel {
+  inset-block-start: 0;
+  border-block-end: 1px solid var(--kxed-divider);
+}
+
+.kxed-drawer[data-placement="bottom"] .kxed-drawer-panel {
+  inset-block-end: 0;
+  border-block-start: 1px solid var(--kxed-divider);
+}
+
+/* x-show 在根上，Alpine 按根的 transition-duration 结束阶段；根自身不变色，只承载与面板同档的时长。 */
+.kxed-drawer-enter,
+.kxed-drawer-enter > .kxed-drawer-backdrop,
+.kxed-drawer-enter > .kxed-drawer-panel {
+  transition: opacity var(--kxed-duration-slow) var(--kxed-ease-out), translate var(--kxed-duration-slow) var(--kxed-ease-out);
+}
+
+.kxed-drawer-leave,
+.kxed-drawer-leave > .kxed-drawer-backdrop,
+.kxed-drawer-leave > .kxed-drawer-panel {
+  transition: opacity var(--kxed-duration-slow) var(--kxed-ease-in), translate var(--kxed-duration-slow) var(--kxed-ease-in);
+}
+
+.kxed-drawer-hidden > .kxed-drawer-backdrop {
+  opacity: 0;
+}
+
+/* 面板从所在边进出：start 与 end 跟随书写方向，RTL 下位移方向互换。 */
+.kxed-drawer-hidden[data-placement="start"] > .kxed-drawer-panel,
+[dir="rtl"] .kxed-drawer-hidden[data-placement="end"] > .kxed-drawer-panel {
+  translate: -100% 0;
+}
+
+.kxed-drawer-hidden[data-placement="end"] > .kxed-drawer-panel,
+[dir="rtl"] .kxed-drawer-hidden[data-placement="start"] > .kxed-drawer-panel {
+  translate: 100% 0;
+}
+
+.kxed-drawer-hidden[data-placement="top"] > .kxed-drawer-panel {
+  translate: 0 -100%;
+}
+
+.kxed-drawer-hidden[data-placement="bottom"] > .kxed-drawer-panel {
+  translate: 0 100%;
+}
+
+/* 滚动在整块面板上，正文区不裁切里面的下拉；标题栏与操作区吸在面板两端。border-box 让标题栏外框等于 --kxed-drawer-header-height，扣掉上下 16px 正好放下 28px 的关闭键。 */
+.kxed-drawer-header {
+  box-sizing: border-box;
+  position: sticky;
+  top: 0;
+  z-index: var(--kxed-z-sticky);
+  background: var(--kxed-body);
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-drawer-header-height);
+  padding: var(--kxed-space-4) var(--kxed-space-5);
+}
+
+.kxed-drawer-heading {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-drawer-description {
+  margin: 0;
+  padding: 0 var(--kxed-space-5);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-drawer-body {
+  flex: 1 0 auto;
+  padding: var(--kxed-space-4) var(--kxed-space-5) var(--kxed-space-5);
+}
+
+/* 操作区与内容分隔，内容滚动时按钮始终在视口内。 */
+.kxed-drawer-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--kxed-z-sticky);
+  background: var(--kxed-body);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  border-top: 1px solid var(--kxed-divider);
+  padding: var(--kxed-space-3) var(--kxed-space-5);
+}

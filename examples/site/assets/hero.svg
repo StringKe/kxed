@@ -1,0 +1,75 @@
+<svg class="site-art" viewBox="0 0 520 424" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="site-hero-title site-hero-desc">
+  <title id="site-hero-title">一个 binary 起成多个进程</title>
+  <desc id="site-hero-desc">同一份代码编译成一个 binary，运行出进程 A、B、C。请求进入进程 A，房间 lobby 的 owner 是进程 B，A 经 Fabric 把调用交给 B。三个进程经 Fabric 互联，没有主节点。</desc>
+  <defs>
+    <marker id="site-art-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="site-art-head" d="M1 1L9 5L1 9Z"/>
+    </marker>
+  </defs>
+
+  <g>
+    <rect class="site-art-binary" x="0" y="125" width="104" height="120" rx="16"/>
+    <g class="site-art-glyph" transform="translate(22 133) scale(0.95)">
+      <rect x="15.5" y="13" width="8.5" height="38" rx="1.5"/>
+      <path d="M38 13H50L27 36V24Z"/>
+      <path d="M33 34L50 51H38L27 40Z" opacity="0.8"/>
+    </g>
+    <text class="site-art-binary-title" x="52" y="219" text-anchor="middle" font-size="15">一个 binary</text>
+    <text class="site-art-binary-note" x="52" y="237" text-anchor="middle" font-size="12">cargo build</text>
+  </g>
+
+  <g class="site-art-link" fill="none">
+    <path d="M104 185C136 185 136 65 168 65" marker-end="url(#site-art-arrow)"/>
+    <path d="M104 185H166" marker-end="url(#site-art-arrow)"/>
+    <path d="M104 185C136 185 136 305 168 305" marker-end="url(#site-art-arrow)"/>
+  </g>
+
+  <g class="site-art-request">
+    <path class="site-art-ask-line" d="M262 0V17" marker-end="url(#site-art-arrow)"/>
+    <text x="272" y="13" font-size="12">请求</text>
+  </g>
+
+  <g>
+    <rect class="site-art-process" x="168" y="20" width="322" height="90" rx="14"/>
+    <text class="site-art-name" x="188" y="50" font-size="16">进程 A</text>
+    <g class="site-art-pill">
+      <rect x="258" y="34" width="54" height="24" rx="12"/><text x="285" y="50.5" text-anchor="middle" font-size="12">HTTP</text>
+      <rect x="320" y="34" width="54" height="24" rx="12"/><text x="347" y="50.5" text-anchor="middle" font-size="12">Task</text>
+      <rect x="382" y="34" width="88" height="24" rx="12"/><text x="426" y="50.5" text-anchor="middle" font-size="12">Resident</text>
+    </g>
+    <text class="site-art-note" x="188" y="88" font-size="13">接入请求，handler 在这里执行</text>
+  </g>
+
+  <g>
+    <rect class="site-art-process site-art-owner" x="168" y="140" width="322" height="90" rx="14"/>
+    <text class="site-art-name" x="188" y="170" font-size="16">进程 B</text>
+    <g class="site-art-pill">
+      <rect x="258" y="154" width="54" height="24" rx="12"/><text x="285" y="170.5" text-anchor="middle" font-size="12">HTTP</text>
+      <rect x="320" y="154" width="54" height="24" rx="12"/><text x="347" y="170.5" text-anchor="middle" font-size="12">Task</text>
+      <rect class="site-art-pill-owner" x="382" y="154" width="88" height="24" rx="12"/><text class="site-art-pill-owner-text" x="426" y="170.5" text-anchor="middle" font-size="12">Resident</text>
+    </g>
+    <text class="site-art-note" x="188" y="208" font-size="13">lobby 房间的 owner，调用在这里串行执行</text>
+  </g>
+
+  <g>
+    <rect class="site-art-process" x="168" y="260" width="322" height="90" rx="14"/>
+    <text class="site-art-name" x="188" y="290" font-size="16">进程 C</text>
+    <g class="site-art-pill">
+      <rect x="258" y="274" width="54" height="24" rx="12"/><text x="285" y="290.5" text-anchor="middle" font-size="12">HTTP</text>
+      <rect x="320" y="274" width="54" height="24" rx="12"/><text x="347" y="290.5" text-anchor="middle" font-size="12">Task</text>
+      <rect x="382" y="274" width="88" height="24" rx="12"/><text x="426" y="290.5" text-anchor="middle" font-size="12">Resident</text>
+    </g>
+    <text class="site-art-note" x="188" y="328" font-size="13">同一份代码，没有特殊角色</text>
+  </g>
+
+  <g class="site-art-ask">
+    <path class="site-art-ask-line" d="M430 110V138" marker-end="url(#site-art-arrow)"/>
+    <text x="440" y="129" font-size="12">Fabric ask</text>
+  </g>
+
+  <g class="site-art-rail" fill="none">
+    <path d="M490 65H506V394H490M490 185H506M490 305H506"/>
+  </g>
+  <rect class="site-art-bar" x="168" y="376" width="322" height="36" rx="10"/>
+  <text class="site-art-bar-text" x="329" y="399" text-anchor="middle" font-size="13">Fabric：进程互联，没有主节点</text>
+</svg>

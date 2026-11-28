@@ -1,0 +1,17 @@
+[package]
+name = "kxed-renamed-task"
+version = "0.0.0"
+edition = "2021"
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme.workspace = true
+description = "Compilation fixture for Task macros with a renamed capability dependency"
+
+[dependencies]
+serde = { workspace = true, default-features = true, features = ["derive"] }
+task_runtime = { package = "kxed-task", path = "../../../../../capabilities/task" }

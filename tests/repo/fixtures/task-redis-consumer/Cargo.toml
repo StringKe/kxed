@@ -1,0 +1,14 @@
+[package]
+name = "kxed-task-redis-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Tests standalone consumption of kxed Task with Redis storage."
+repository = "https://github.com/StringKe/kxed"
+homepage = "https://kxed.dev"
+keywords = ["backend", "framework", "async", "websocket", "cluster"]
+categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
+
+[dependencies]
+kxed = { version = "=0.0.1-alpha", features = ["task-redis"] }
+kxed-task = { version = "=0.0.1-alpha", features = ["storage-redis"] }

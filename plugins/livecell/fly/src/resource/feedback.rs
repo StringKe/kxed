@@ -1,0 +1,152 @@
+//! 页面反馈：终局失败按种类换成 SDUI 的结果页，删除统一用贴着触发按钮的 Popconfirm。
+//! 无权、不存在与读取失败各有自己的状态码和出路，不会互相冒充，也不会伪装成空列表。
+
+use super::{ResourceError, ResourceErrorKind, ACTION_DELETE};
+use crate::i18n::{msg, msg_with};
+use kxed_livecell_sdui::{
+    Closure, Color, EventCtx, Link, OverlayPlacement, Popconfirm, ResultView, Schema, StatusView,
+    ViewState,
+};
+
+/// 终局失败的页面主体。`back` 回到允许访问的上一级，`retry` 重新进入当前地址。
+pub(crate) fn failure_view(error: &ResourceError, back: Option<Link>, retry: String) -> StatusView {
+    let message = error.message().to_string();
+    let shown = error.clone();
+    let subtitle = Closure::new(move |ctx| shown.localized_message(ctx));
+    let title = msg(error.status_heading());
+    let back = back.map(Link::button);
+    let mut extra = Schema::new();
+    match error.kind() {
+        ResourceErrorKind::Denied => {
+            extra = extra.components(back);
+            let result = ResultView::forbidden()
+                .title(title)
+                .subtitle(subtitle)
+                .extra(extra);
+            StatusView::make(ViewState::Forbidden).forbidden(result)
+        }
+        // 与 Panel 的 404 结果页同一个主按钮：这一页唯一的出路。
+        ResourceErrorKind::NotFound => {
+            extra = extra.components(back.map(|link| link.color(Color::Primary)));
+            let result = ResultView::not_found()
+                .title(title)
+                .subtitle(subtitle)
+                .extra(extra);
+            StatusView::make(ViewState::NotFound).not_found(result)
+        }
+        // 原样重进只会得到同样的结果，因此只给返回。
+        ResourceErrorKind::Invalid => {
+            extra = extra.components(back);
+            let result = ResultView::error()
+                .title(title)
+                .subtitle(subtitle)
+                .extra(extra);
+            StatusView::make(ViewState::Error(message)).error(result)
+        }
+        _ => {
+            extra = extra
+                .component(
+                    Link::make(msg("fly-try-again"), retry)
+                        .color(Color::Primary)
+                        .button(),
+                )
+                .components(back);
+            let result = ResultView::error()
+                .title(title)
+                .subtitle(subtitle)
+                .extra(extra);
+            StatusView::make(ViewState::Error(message)).error(result)
+        }
+    }
+}
+
+/// 失败通知，文案按事件的 page locale 与应用目录解析。
+pub(crate) fn notify_error(ctx: &mut EventCtx<'_>, error: &ResourceError) {
+    let message = error.localized_message(&ctx);
+    ctx.notify(error.level(), message);
+}
+
+/// 表单写入失败的反馈只落一处：标了字段的错误不分种类落在字段下方，返回 `None`；
+/// 其余错误返回文案，由页面常驻在提交区上方，不发会自动消失的通知。
+pub(crate) fn form_write_error(ctx: &mut EventCtx<'_>, error: &ResourceError) -> Option<String> {
+    let message = error.localized_message(&ctx);
+    match error.field() {
+        Some(field) => {
+            add_field_errors(ctx, error, |name| name.to_string(), field, message);
+            None
+        }
+        None => Some(message),
+    }
+}
+
+/// 多字段校验结果逐条落到各自字段，单字段错误落到 `field`；`path` 把字段名换成页面上的字段路径。
+pub(crate) fn add_field_errors(
+    ctx: &mut EventCtx<'_>,
+    error: &ResourceError,
+    path: impl Fn(&str) -> String,
+    field: &str,
+    message: String,
+) {
+    if error.field_errors().is_empty() {
+        ctx.add_error(path(field), message);
+        return;
+    }
+    for (name, messages) in error.field_errors() {
+        for message in messages {
+            ctx.add_error(path(name), message.clone());
+        }
+    }
+}
+
+/// 资源名放进句中时的写法：首字母大写、其余小写的单词改小写，缩写与混合大小写（API、iPhone）保持原样。
+pub(crate) fn inline_name(name: &str) -> String {
+    name.split(' ')
+        .map(|word| {
+            let mut chars = word.chars();
+            match chars.next() {
+                Some(first) if first.is_uppercase() && chars.clone().all(|c| !c.is_uppercase()) => {
+                    first.to_lowercase().chain(chars).collect()
+                }
+                _ => word.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub(crate) fn back_link(plural: String, url: String) -> Link {
+    Link::make(
+        msg_with("fly-back-to", vec![("resource", plural.into())]),
+        url,
+    )
+    .skeleton(kxed_livecell_sdui::RouteSkeleton::List)
+}
+
+/// 单条记录的删除。确认按钮才带 wire 调用，焦点先落在取消上，回车不会直接删除。
+/// 触发按钮的 variant 由所在位置决定：页头描边，行内 ghost。
+/// `recoverable` 是 viewer 能在回收站恢复它：说明写成可以恢复，不承诺做不到的事，也不吓唬能撤回的删除。
+pub(crate) fn delete_confirm(label: String, recoverable: bool) -> Popconfirm {
+    let consequence = match recoverable {
+        true => "fly-delete-recoverable",
+        false => "fly-delete-irreversible",
+    };
+    Popconfirm::make(ACTION_DELETE)
+        .label(msg("fly-delete"))
+        .color(Color::Danger)
+        .title(msg_with(
+            "fly-delete-confirm",
+            vec![
+                ("resource_inline", inline_name(&label).into()),
+                ("resource", label.into()),
+            ],
+        ))
+        .description(msg(consequence))
+        .confirm_label(msg("fly-delete"))
+}
+
+/// 页头的删除贴在页面顶部，向下展开才不会被视口上沿截掉。
+pub(crate) fn header_delete(label: String, recoverable: bool) -> Popconfirm {
+    delete_confirm(label, recoverable)
+        .outlined()
+        .placement(OverlayPlacement::Bottom)
+}

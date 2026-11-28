@@ -1,0 +1,22 @@
+[package]
+name = "kxed-example-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Streamable HTTP MCP example sharing kxed authentication and business services"
+
+[dependencies]
+kxed = { workspace = true, features = ["auth", "rpc-mcp"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,67 @@
+/* 可搜索单选 Select 与多选筛选的下拉：触发器与 TreeSelect 同形，外框与聚焦态取 pickers.css 的 kxed-picker-root，浮层里是搜索框加选项列表，或一列勾选项。 */
+
+/* 触发器与原生 select 同一个下拉箭头，页面上同类控件不分两种外观。 */
+.kxed-select-trigger,
+.kxed-picker-root > .kxed-select-trigger {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - var(--kxed-input-px) - var(--kxed-space-1)) calc(50% - var(--kxed-space-half)), calc(100% - var(--kxed-input-px)) calc(50% - var(--kxed-space-half));
+  background-size: var(--kxed-space-1) var(--kxed-space-1), var(--kxed-space-1) var(--kxed-space-1);
+  background-repeat: no-repeat;
+  padding-inline-end: calc(var(--kxed-input-px) + var(--kxed-space-4));
+  text-align: start;
+  cursor: pointer;
+}
+
+.kxed-picker-root > .kxed-select-trigger[aria-disabled="true"] {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-select-dropdown {
+  position: absolute;
+  z-index: var(--kxed-z-dropdown);
+  top: calc(100% + var(--kxed-space-1));
+  inset-inline-start: 0;
+  min-width: 100%;
+  max-width: calc(100vw - 2 * var(--kxed-space-4));
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--kxed-space-2);
+  transform-origin: top;
+  padding: var(--kxed-space-1);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-md);
+}
+
+.kxed-select-dropdown[data-kxed-align="end"] {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.kxed-select-check {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-row-height-dense);
+  border-radius: var(--kxed-radius);
+  padding-inline: var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
+  cursor: pointer;
+}
+
+.kxed-select-check:hover {
+  background: var(--kxed-default-hover);
+}
+
+@media (max-width: 40rem) {
+  .kxed-select-check {
+    min-height: var(--kxed-control-height-md);
+  }
+}

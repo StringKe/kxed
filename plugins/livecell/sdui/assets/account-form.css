@@ -1,0 +1,95 @@
+/* 原生账户表单：字段沿用 SDUI 的 .kxed-field 外壳与输入框规则，这里只排分组。每个表单是一个带标题的分组，分组之间用顶边线分隔，提交按钮在分组末尾左对齐。单表单页（登录、TOTP 校验）的主按钮撑满宽度。 */
+
+.kxed-account-form {
+  display: grid;
+  gap: var(--kxed-space-4);
+  margin: 0;
+  padding-block: var(--kxed-space-5);
+  border-top: 1px solid var(--kxed-divider);
+}
+
+.kxed-account-form:first-of-type {
+  border-top: 0;
+  padding-block-start: 0;
+}
+
+/* 同组的后续表单（逐个租户的切换按钮）紧跟上一张，不画分隔线。 */
+.kxed-account-form:has(+ .kxed-account-form-continued) {
+  padding-block-end: 0;
+}
+
+.kxed-account-form-continued {
+  border-top: 0;
+  padding-block-start: var(--kxed-space-2);
+}
+
+.kxed-account-note {
+  margin: 0;
+  color: var(--kxed-muted);
+}
+
+.kxed-account-form > h2 {
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-account-form button[type="submit"] {
+  justify-self: start;
+  margin-top: var(--kxed-space-2);
+}
+
+.kxed-account-form:only-of-type button[type="submit"].kxed-color-primary {
+  justify-self: stretch;
+}
+
+.kxed-account-page {
+  min-height: 100dvh;
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-account-page .kxed-simple-page {
+  box-sizing: border-box;
+  min-height: 100dvh;
+}
+
+.kxed-account-page .kxed-simple-page-panel {
+  box-sizing: border-box;
+  width: min(28rem, 100%);
+  padding: var(--kxed-space-6) var(--kxed-space-5);
+}
+
+.kxed-account-page .kxed-simple-page-heading {
+  font-weight: var(--kxed-font-weight-semibold);
+  text-align: start;
+}
+
+/* 整页结果（403、404、500）在账户页的面板里只占自身高度，不按后台内容区的视口高度撑开。 */
+.kxed-account-page .kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"]) {
+  min-height: 0;
+}
+
+.kxed-account-error,
+.kxed-account-notice {
+  margin: 0;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  overflow-wrap: anywhere;
+}
+
+.kxed-account-error {
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-light-color);
+}
+
+.kxed-account-page pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

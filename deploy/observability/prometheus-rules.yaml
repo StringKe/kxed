@@ -1,0 +1,343 @@
+groups:
+  - name: kxed-runtime
+    rules:
+      - alert: KxedNotReady
+        expr: kxed_ready == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed process is not ready
+          description: The runtime has rejected readiness for 30 seconds. First find the unready plugin with kxed_plugin_ready{name} == 0 (KxedPluginNotReady), then read the reason lines in the /readyz 503 body, then inspect lifecycle, Fabric task, and cluster capacity logs.
+
+      - alert: KxedTaskStorageFailing
+        expr: (sum without (operation) (rate(kxed_task_storage_error_total[2m])) > 0) or (sum without (scope, reason) (rate(kxed_task_reject_total{reason="storage"}[2m])) > 0)
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Task storage operations are failing
+          description: Task storage errors or submissions rejected for storage have remained in the two-minute window for three minutes. Inspect database availability, free disk space, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
+
+      # 分子含失败与超时调用，分母只含成功调用；分母为 0 时由 KxedTaskStorageFailing 覆盖。
+      - alert: KxedTaskStorageLatencyHigh
+        expr: (rate(kxed_task_storage_operation_seconds_total[5m]) / rate(kxed_task_storage_operation_total[5m]) > 0.5) and (rate(kxed_task_storage_operation_total[5m]) > 0)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Task storage calls are slow
+          description: The average wall time of successful Task storage calls in one operation label has stayed above half a second for ten minutes. Inspect database load, lock waits, connection pool saturation, disk latency and network latency to the database. Slow claim and renew calls shorten the remaining lease and end in lease loss and duplicate attempts.
+
+      - alert: KxedFabricLiveNodesDeclined
+        expr: max_over_time(kxed_fabric_live_nodes[5m]) - kxed_fabric_live_nodes > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed live-node view declined
+          description: The process has observed fewer live nodes than its five-minute maximum for 30 seconds. Confirm that the removal was planned and that the remaining mesh converged.
+
+      - alert: KxedFabricSessionMismatch
+        expr: kxed_fabric_sessions != clamp_min(kxed_fabric_live_nodes - 1, 0)
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric session count does not match the live-node view
+          description: A full mesh process should have one session for every other live process. Inspect gossip convergence, advertise addresses, NetworkPolicy, and Security Group rules.
+
+      # is_accepting 不检查节点上限，节点数超限不触发 /readyz 503，由本条告警暴露。
+      - alert: KxedFabricOverCapacity
+        expr: kxed_fabric_over_capacity == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed cluster exceeded the 32 live-node ceiling
+          description: This process observes more than 32 live nodes, so its allowed projection is truncated and HRW placement is no longer consistent across the cluster. Placement is fail-closed while the connection surface keeps serving, so readiness does not report this. Scale the cluster back under 32 processes.
+
+      - alert: KxedFabricSilentSessionReaped
+        expr: increase(kxed_fabric_silent_session_reap_total[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric tore down a silently dead mesh session
+          description: A mesh session stopped answering placement probes and was closed so that the mesh can redial. An idle blackholed TCP session produces no other signal. Inspect middlebox idle timeouts, NAT tables, and Security Group or NetworkPolicy changes on the Fabric cluster port.
+
+      - alert: KxedFabricDialFailed
+        expr: increase(kxed_fabric_dial_failure_total[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric could not dial a mesh peer
+          description: This process failed to establish a mesh session with a peer that gossip still reports as live for five minutes. Placement keeps that peer in the candidate set, so roughly one Nth of the entities are assigned to a node this process cannot reach. Inspect advertise addresses, the Fabric cluster port, and PSK agreement.
+
+      - alert: KxedFabricSeedResolveFailed
+        expr: increase(kxed_fabric_seed_resolve_failure_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric cannot resolve its seeds
+          description: Seed lookups have kept failing, timing out, or resolving to no address for ten minutes. An isolated process stays at one live node and is not ready; a formed cluster cannot merge partitions through its hostname seeds. The process log names the seed and the resolver error. Inspect fabric.seeds, the headless Service name, and cluster DNS.
+
+      - alert: KxedFabricBusyRatioHigh
+        expr: |
+          sum by (job) (rate(kxed_fabric_tell_busy_total[1m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_fabric_tell_ok_total[1m]))
+            + sum by (job) (rate(kxed_fabric_tell_busy_total[1m])),
+            0.000001
+          ) > 0.1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric Busy ratio exceeds 10 percent
+          description: Bounded Fabric admission has rejected more than 10 percent of attempted tells for one minute. Inspect queue depth, peer credit, inbound drops, and workload fan-out.
+
+      - alert: KxedFabricInboundDropped
+        expr: increase(kxed_fabric_inbound_drop_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric dropped an inbound frame
+          description: A bounded remote mailbox replaced or rejected work, or a mesh session closed while admitted frames were still queued, in the last five minutes. Treat the affected at-most-once operation as potentially lost. The reason label separates capacity drops from session_closed, which follows a peer crash or a torn-down session.
+
+      # 每次 bind 到 Presence Put 之间都会产生一次 fallback，所以判据是比例而不是出现与否。
+      - alert: KxedFabricUserConvergenceFanoutRatioHigh
+        expr: |
+          sum by (job) (rate(kxed_fabric_user_convergence_fanout_total[5m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_fabric_tell_ok_total{target="user"}[5m]))
+            + sum by (job) (rate(kxed_fabric_tell_busy_total{target="user"}[5m])),
+            0.000001
+          ) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric user push convergence fallback exceeds 10 percent
+          description: More than 10 percent of Dest::User deliveries found no canonical Presence route for ten minutes, so those pushes cost N-1 frames instead of 1. A low steady share is the normal bind to Presence Put window; this ratio means Presence reconciliation is not converging after a member left or changed generation. Inspect kxed_presence_sync_failure_total by reason and kxed_presence_sync_failing_peers for failing snapshot sync, then gossip convergence and the connection ownership of the affected users.
+
+      - alert: KxedRuntimePanicked
+        expr: |
+          increase(kxed_event_panic_total[5m]) > 0
+          or increase(kxed_handler_panic_total[5m]) > 0
+          or increase(kxed_resident_deactivate_panic_total[5m]) > 0
+          or sum without (source, outcome) (increase(kxed_resident_handle_total{outcome="panic"}[5m])) > 0
+          or sum without (outcome) (increase(kxed_resident_activate_total{outcome="panic"}[5m])) > 0
+          or sum without (phase) (increase(kxed_task_panic_total[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: a kxed application handler panicked
+          description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
+
+      - alert: KxedLivecellForwardFailing
+        expr: |
+          sum by (job) (rate(kxed_livecell_forward_total{outcome!="ok"}[2m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_livecell_forward_total[2m])),
+            0.000001
+          ) > 0.05
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Livecell forwarding failure ratio exceeds 5 percent
+          description: More than 5 percent of forwarded Livecell HTTP or WebSocket operations failed in the last minute. Inspect peer liveness, cluster mesh, and admission budgets.
+
+      - alert: KxedFabricForeignSettled
+        expr: increase(kxed_fabric_foreign_settle_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed Fabric discarded a settlement from the wrong session
+          description: An inbound Reply, Reject, or AckBatch referenced a correlation id that was not registered on the session it arrived on. Treat this as a protocol violation or a forged settlement attempt and inspect the peer that sent it.
+
+      - alert: KxedFabricGossipAuthRejected
+        expr: increase(kxed_fabric_gossip_auth_reject_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed Fabric rejected unauthenticated gossip
+          description: This process dropped gossip datagrams for its own cluster name that were sealed with a different fabric.psk in the last five minutes. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
+
+      - alert: KxedFabricAuthRejected
+        expr: increase(kxed_fabric_auth_reject_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed Fabric rejected an unauthenticated cluster connection
+          description: A Fabric TCP Noise handshake on the cluster port failed because the two sides hold different fabric.psk values in the last five minutes, on either the accepting or the dialling side. Inspect for a PSK mismatch during rollout, or for an unauthorised process that can reach the Fabric cluster port through NetworkPolicy or Security Group rules.
+
+      - alert: KxedPlacementQuorumUndersized
+        expr: kxed_fabric_placement_quorum_undersized == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed placement quorum is not a majority
+          description: fabric.placement.quorum is not greater than half of the highest live-node count this process has ever observed, so a symmetric partition can elect two owners for the same entity. The criterion uses that high-water mark rather than the current count, so the alert keeps firing on the minority side of a partition. Raise fabric.placement.quorum above half of the deployed replica count. The high-water mark drops by itself when a peer departs gracefully (Departing on SIGTERM), so rollouts and planned scale-downs follow the new size; after a crash, SIGKILL or a partition it stays put until the process restarts or the application calls Running::reset_fabric_peak_live_nodes.
+
+      # 静默排除生效之前候选集只读 gossip，多数派的放置面保持非 degraded，其他放置告警都不触发。
+      - alert: KxedPlacementPeerSilent
+        expr: kxed_fabric_placement_silent_peers > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed placement candidates are unreachable over Fabric
+          description: Gossip still reports {{ $value }} member(s) as live, but no placement probe has arrived from them over the Fabric session for more than three seconds. Until a quorum of members has reported them silent for fifteen seconds they stay in the HRW candidate set, so the entities they own are unavailable from this process while its own placement view stays healthy; after that kxed_fabric_placement_excluded_peers rises and their entities move to the remaining members. Inspect the Fabric cluster port, NetworkPolicy or Security Group rules, and one-way packet loss between the processes.
+
+      - alert: KxedPlacementUnavailable
+        expr: kxed_placement_readiness == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed placement surface is unavailable
+          description: This process hosts residents and its placement view has been degraded past the readiness window, so every Resident call returns Unavailable. Inspect fabric.psk agreement, placement quorum, tasks.execution, and gossip convergence.
+
+      # reason 标签是处置入口，所以告警建在 _reason 序列上而不是 kxed_placement_degraded。
+      - alert: KxedPlacementDegraded
+        expr: kxed_placement_degraded_reason == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed placement view has been degraded for two minutes ({{ $labels.reason }})
+          description: 'Every Resident call on this process returns Unavailable and its in-memory HRW Cron schedules stop creating occurrences. Persistent Cron uses database coordination and does not depend on this placement view. reason=quorum means fewer members publish this projection digest than fabric.placement.quorum requires, so inspect gossip convergence, fabric.psk agreement, and the replica count behind the quorum. reason=empty means no live member advertises both resident hosting and tasks.execution. reason=over_limit means the cluster exceeded the 32 node ceiling.'
+
+      # 冷启动到第一次租约刷新之间 primed 本来就是 0，所以判据是「持续为 0」而不是「等于 0」。
+      - alert: KxedPlacementNeverPrimed
+        expr: kxed_placement_primed == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed placement has never primed on this process
+          description: This process has not refreshed its placement lease once since start, so every Resident call returns Unavailable and every notify is dropped with reason=bootstrapping. The Fabric view can still look healthy while this is true, so KxedPlacementUnavailable does not cover it. Inspect the placement watch task, fabric.psk agreement, gossip reachability, and whether this process advertises both resident hosting and tasks.execution.
+
+      # 计数来源包括前任回报的 fence，偏斜的时钟可能在任一主机上，不一定是告警所在主机。
+      - alert: KxedPlacementFenceSkewed
+        expr: increase(kxed_placement_fence_skew_total[15m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed saw a resident fence ahead of the local wall clock
+          description: 'This process saw a resident fence whose second base is ahead of its local wall clock: either a fence it issued after its own wall clock moved backwards, or a fence a predecessor reported in a release reply, so the skewed clock can be on this host or on any predecessor host. Fence monotonicity across a takeover assumes the cluster clock skew stays inside one takeover window, so a business store using WHERE fence <= $fence can reject the new owner or accept a late write from the previous owner. A predecessor fence more than 24 hours ahead is rejected and the takeover handshake is abandoned on every attempt while that predecessor stays reachable, so its keys keep returning Unavailable and kxed_placement_claim_total{outcome="timeout"} grows. Inspect NTP or chrony on every cluster host and compare kxed_placement_fence_skew_max_seconds with the takeover window.'
+
+      # 成员变化窗口里框架本来就会重试，判据是每次调用的平均重试次数；分子按重试计数，比值可以超过 1。
+      - alert: KxedResidentCallRetryRatioHigh
+        expr: |
+          sum by (job) (rate(kxed_resident_call_retry_total[5m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_resident_call_total[5m])),
+            0.000001
+          ) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Resident calls average more than 0.2 framework retries
+          description: Resident calls averaged more than 0.2 framework retries per call for ten minutes. Every retry is counted, so one call that retried three times contributes three and the ratio can exceed 1. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_renew_interval, and whether one process keeps losing its lease.
+
+      # 分母只取逐次 release 应答计数的结果；skipped、lease_wait、timeout、stale 的计数粒度不同，混入会稀释比值。
+      - alert: KxedPlacementClaimBackpressureRatioHigh
+        expr: |
+          sum by (job) (rate(kxed_placement_claim_total{outcome="backpressure"}[5m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_placement_claim_total{outcome=~"released|absent|retained|backpressure"}[5m])),
+            0.000001
+          ) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed takeover release probes are answered with peer backpressure
+          description: More than 10 percent of release probe replies were transport backpressure (Busy or Overloaded) for ten minutes, so the predecessor was too loaded to accept the probe, the handshake backs off, and callers observe Unavailable for longer. A burst during a rebalance is expected. Inspect the predecessors' Busy ratio, inbound drops, and kxed_fabric_credit. Lowering residents.placement.claim_concurrency reduces the per-key fan-out; raising it adds load to peers that are already refusing probes.
+
+      # tick 是周期结算的唯一触发点，失败率而不是单次失败才说明结算面真的停了。
+      - alert: KxedResidentTickFailing
+        expr: |
+          sum by (job) (rate(kxed_resident_tick_error_total[5m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_resident_tick_total[5m])),
+            0.000001
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Resident tick failure ratio exceeds 5 percent
+          description: More than 5 percent of periodic Resident callbacks returned an error for five minutes, so whatever the tick settles is not being settled. The framework does not retry a tick; the next interval simply runs again. Inspect the handler error, the stores it writes, and the Task submission it performs.
+
+      # 滚动升级期间新旧构建共存可能短暂解不开对端载荷，所以判据是「升级窗口之后仍在增长」。
+      - alert: KxedEventDecodeRejected
+        expr: increase(kxed_event_decode_reject_total[10m]) > 0
+        for: 20m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed dropped cross-process events whose payload subscribers could not decode
+          description: 'Subscribers on this process kept failing to decode inbound Event payloads for twenty minutes past the rolling-upgrade window, and those deliveries were dropped without running the handler. Payloads are encoded by field name, so adding a #[serde(default)] field or removing a field stays compatible; changing a field type or adding an enum variant breaks builds that still run the old code. Confirm the rollout finished, then replay the affected business operations according to their idempotency.'
+
+      # 满载时淘汰最久未访问的 session，偶发一次是容量边缘的正常现象，持续淘汰才说明容量不足。
+      - alert: KxedSessionEvictionSustained
+        expr: increase(kxed_session_evict_total[10m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed memory session store keeps evicting live sessions
+          description: The in-process session store has evicted sessions for capacity in every ten-minute window for fifteen minutes, so users holding the least recently used cookies are signed out before their expiry. Raise session.memory.max_entries within the session.max_record_bytes budget, shorten the session expiry, or move to a shared store such as Redis.
+
+      - alert: KxedSessionRecordRejected
+        expr: sum without (operation) (increase(kxed_session_record_reject_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed rejected a session record over session.max_record_bytes
+          description: A session write exceeded session.max_record_bytes and the request failed with 500 without a cookie, or the store returned an oversized record (operation=load) that kxed deleted, so that user continues with a new empty session and loses the stored session data including the sign-in. Load rejections usually follow a lowered session.max_record_bytes or a rolling upgrade with mixed limits; decide whether to restore the previous limit. Inspect which handler stores large values in the session and move them to server-side storage keyed by the session.
+
+  - name: kxed-availability
+    rules:
+      # 卡死的进程不再应答抓取，只有 up 能看见；kxed_* 指标在失败抓取后立即过期，其他规则都不会成立。
+      - alert: KxedTargetDown
+        expr: up{job="kxed"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed scrape target is down
+          description: Prometheus could not scrape this kxed target for one minute, so the process is hung, exited, or unreachable, and every kxed_* rule for it is blind. At N=1 there is no peer to notice. Check the process state, the loopback or Pod metrics port, and journalctl or Pod logs; a hung process needs a restart.
+
+      # 整个 job 消失时没有 up 序列，KxedTargetDown 不会成立。
+      - alert: KxedTargetAbsent
+        expr: absent(up{job="kxed"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: no kxed scrape target exists
+          description: Prometheus has had no up series with job="kxed" for five minutes, so service discovery lost every target or the scrape job was renamed or removed. Every other kxed alert is silent in this state. Verify scrape configuration, service discovery, and that the job label is kxed.
+
+      # 永远成立；Alertmanager 把它路由到外部心跳接收方，接收方停止收到才说明告警链路本身断了。
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: alerting pipeline heartbeat
+          description: This alert always fires. Route it to an external dead-man's-switch receiver with a short repeat_interval; the receiver alerting on its absence is the only signal that Prometheus, Alertmanager, or their network path has stopped delivering.

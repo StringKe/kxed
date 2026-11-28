@@ -1,0 +1,54 @@
+# 单进程通用模板：只带框架自己的 section，不带任何 plugin 的取值，自有应用设 KXED_IMAGE 后直接运行。
+# 注册了 SecurityPlugin 的应用在 override 里写 security.trusted_proxy.policy，image 不给缺省；full-backend 的构建、具名监听、JWT、session 与 policy 在同目录 full-backend.yaml。
+name: kxed-n1
+
+services:
+  app:
+    image: ${KXED_IMAGE:-kxed-full-backend:local}
+    mem_limit: 512m
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    volumes:
+      - tasks:/var/lib/kxed
+    environment:
+      KXED_ENV: production
+      KXED__SERVER__PUBLIC__ENABLED: "true"
+      KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
+      KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
+      # 没有注册 SecurityPlugin 的应用要在 override 里显式写这一项才能启动；带 cookie 会话的应用改为注册 SecurityPlugin。
+      # KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY: "true"
+      KXED__TASKS__EXECUTION__ENABLED: "true"
+      KXED__TASKS__CONCURRENCY: "256"
+      KXED__TASKS__SCHEDULING__ENABLED: "true"
+      KXED__TASKS__STORAGE__URL: sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc
+      KXED__FABRIC__SEEDS: ""
+    ports:
+      - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
+      - "127.0.0.1:${KXED_MANAGEMENT_PORT:-9090}:9090/tcp"
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - http://127.0.0.1:9090/readyz
+      interval: 5s
+      timeout: 2s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+volumes:
+  tasks:

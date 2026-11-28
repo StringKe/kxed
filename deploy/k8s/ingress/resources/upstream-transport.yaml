@@ -1,0 +1,8 @@
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: kxed-upstream
+spec:
+  forwardingTimeouts:
+    # 应用关闭空闲 30s 仍未发出下一个请求头的 keep-alive 连接，上游空闲上限必须更短，否则请求会写到正在关闭的连接上。
+    idleConnTimeout: 20s

@@ -1,0 +1,147 @@
+import type { KxedHooks } from '../extensions'
+import type { KxedFieldState } from '../extensions'
+import type { AlpineRuntime } from '../globals'
+import type { WireUpdate } from '../protocol'
+import { clearStagedFields, stageField } from './deferred-fields'
+import { FIELD_PREFIX, fieldPathSegments, holdsReference, readFieldPath } from './field-path'
+import { fieldValue, type BindableElement } from './field-value'
+import { writeFieldValue } from './field-write'
+
+// 浏览器侧的 field store 镜像，供 $get/$set 做零往返联动，不能当作计算新值的底（见 docs/LIVECELL.md 7.2）。
+// 读序是「已渲染控件 -> $set 暂存 -> 服务端 store 快照」，快照只含客户端写过的路径，其中仍是 `$ref` 引用的值浏览器不知道全貌，读出 undefined。
+export class KxedFieldStore implements KxedFieldState {
+  private signal: { revision: number } = { revision: 0 }
+  private index: Map<string, BindableElement[]> | null = null
+  private snapshotText = ''
+  private snapshot: Record<string, unknown> = {}
+  private readonly staged = new Map<string, unknown>()
+
+  constructor(
+    private readonly hooks: KxedHooks,
+    private readonly root: () => HTMLElement | null,
+  ) {}
+
+  start() {
+    this.hooks.core('morph.updated', () => this.invalidate())
+    this.hooks.core('page.changed', () => this.reset())
+    this.hooks.core('runtime.destroyed', () => this.reset())
+    document.addEventListener('input', () => this.touch())
+    document.addEventListener('change', () => this.touch())
+  }
+
+  // Alpine 就绪后把版本号换成 reactive 对象：没有这一步，x-show="$get('kind')==='a'" 只会在挂载时求值一次，联动表达式永远停在初始结果上。
+  attach(alpine: AlpineRuntime) {
+    if (typeof alpine.reactive !== 'function') return
+    this.signal = alpine.reactive({ revision: this.signal.revision })
+  }
+
+  get(path: string): unknown {
+    // 读一次 revision 建立 Alpine 依赖，值变化时表达式才会重算。
+    void this.signal.revision
+    const segments = fieldPathSegments(path)
+    if (!segments) return undefined
+    const controls = this.controls(path)
+    if (controls.length > 0) {
+      const value = fieldValue(controls[0])
+      if (value !== undefined) return value
+    }
+    if (this.staged.has(path)) return this.staged.get(path)
+    const stored = readFieldPath(this.readSnapshot(), segments)
+    return holdsReference(stored) ? undefined : stored
+  }
+
+  set(path: string, value: unknown): boolean {
+    if (!fieldPathSegments(path)) return false
+    writeFieldValue(this.controls(path), value)
+    this.staged.set(path, value)
+    stageField(FIELD_PREFIX + path)
+    this.touch()
+    return true
+  }
+
+  // 乐观写入直接改控件、不经 $set 暂存，写完用 bump 让依赖 $get 的联动重算。
+  carriers(path: string): BindableElement[] {
+    return fieldPathSegments(path) ? this.controls(path) : []
+  }
+
+  bump() {
+    this.touch()
+  }
+
+  // 交给命令批次与重挂抓取的暂存更新，取走即清空；`keep` 只读不清，供批次先核对上限。
+  // 已渲染控件以 DOM 当前值为准：$set 之后用户又改了同一个控件时，回传的必须是用户的值。
+  flushStaged(keep = false): WireUpdate[] {
+    const updates: WireUpdate[] = []
+    for (const [path, staged] of this.staged) {
+      const controls = this.controls(path)
+      const live = controls.length > 0 ? fieldValue(controls[0]) : undefined
+      updates.push({ path: FIELD_PREFIX + path, value: live === undefined ? staged : live })
+    }
+    if (!keep) {
+      this.staged.clear()
+      clearStagedFields()
+    }
+    return updates
+  }
+
+  private controls(path: string): BindableElement[] {
+    const marker = FIELD_PREFIX + path
+    const index = this.buildIndex()
+    const found = index.get(marker)
+    if (!found) return []
+    const connected = found.filter((element) => element.isConnected !== false)
+    if (connected.length !== found.length) index.set(marker, connected)
+    return connected
+  }
+
+  private buildIndex(): Map<string, BindableElement[]> {
+    if (this.index) return this.index
+    const index = new Map<string, BindableElement[]>()
+    const root = this.root()
+    // data-livecell-model 只有 .live() 字段才有；非 live 字段靠 data-livecell-bind 定位，Drawer 开合这类框架状态控件只带 restore。
+    const elements = root ? root.querySelectorAll<HTMLElement>('[data-livecell-model],[data-livecell-bind],[data-livecell-restore]') : []
+    for (let position = 0; position < elements.length; position += 1) {
+      const element = elements[position]
+      if (!(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
+      const marker = element.dataset.livecellModel || element.dataset.livecellBind || element.dataset.livecellRestore || ''
+      if (marker.indexOf(FIELD_PREFIX) !== 0) continue
+      const group = index.get(marker) || []
+      group.push(element)
+      index.set(marker, group)
+    }
+    this.index = index
+    return index
+  }
+
+  private readSnapshot(): Record<string, unknown> {
+    const script = this.root()?.querySelector('script[data-livecell-store]')
+    const text = script?.textContent || ''
+    if (text === this.snapshotText) return this.snapshot
+    this.snapshotText = text
+    try {
+      const value: unknown = JSON.parse(text)
+      this.snapshot = Boolean(value) && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
+    } catch {
+      this.snapshot = {}
+    }
+    return this.snapshot
+  }
+
+  private invalidate() {
+    this.index = null
+    this.touch()
+  }
+
+  private reset() {
+    this.staged.clear()
+    clearStagedFields()
+    this.index = null
+    this.snapshotText = ''
+    this.snapshot = {}
+    this.touch()
+  }
+
+  private touch() {
+    this.signal.revision += 1
+  }
+}

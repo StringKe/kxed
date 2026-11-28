@@ -1,0 +1,35 @@
+[package]
+name = "kxed-smoke"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Process smoke tests for kxed startup, transport, and operations commands"
+default-run = "kxed-smoke"
+
+[features]
+fabric-failure = ["dep:kxed-fabric"]
+# 只把网络型 Task 存储的驱动编进 binary：`tests/cli/storage_outage.rs` 验证存储连不上时命令进程以 69 结束。
+task-postgres = ["kxed/task-postgres"]
+task-mysql = ["kxed/task-mysql"]
+task-redis = ["kxed/task-redis"]
+
+[dependencies]
+# `security` 只在 `SMOKE_SECURITY` 设置时注册 SecurityPlugin：`tests/cli/config.rs` 验证官方 plugin 的配置错误以 78 结束。
+kxed = { workspace = true, features = ["security", "task-sqlite"] }
+kxed-fabric = { workspace = true, features = ["testing"], optional = true }
+
+[dev-dependencies]
+futures-util = { workspace = true, default-features = true }
+kxed = { workspace = true, features = ["testing"] }
+tokio-tungstenite = { workspace = true, default-features = true }
+tempfile = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

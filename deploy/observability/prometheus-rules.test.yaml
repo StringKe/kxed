@@ -1,0 +1,340 @@
+rule_files:
+  - prometheus-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_storage_error_total{job="kxed",instance="background-1",operation="claim"}'
+        values: '0+1x5 5+0x6'
+      - series: 'kxed_task_storage_error_total{job="kxed",instance="background-1",operation="renew"}'
+        values: '0+2x5 10+0x6'
+      - series: 'kxed_task_storage_error_total{job="kxed",instance="background-2",operation="claim"}'
+        values: '0 0 0 1+0x8'
+      - series: 'kxed_task_reject_total{job="kxed",instance="public-1",scope="admission",reason="storage"}'
+        values: '0+3x5 15+0x6'
+      - series: 'kxed_task_reject_total{job="kxed",instance="public-2",scope="admission",reason="timeout"}'
+        values: '0+3x11'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KxedTaskStorageFailing
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: KxedTaskStorageFailing
+        exp_alerts:
+          - exp_labels:
+              instance: background-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Task storage operations are failing
+              description: Task storage errors or submissions rejected for storage have remained in the two-minute window for three minutes. Inspect database availability, free disk space, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Task storage operations are failing
+              description: Task storage errors or submissions rejected for storage have remained in the two-minute window for three minutes. Inspect database availability, free disk space, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
+      - eval_time: 8m
+        alertname: KxedTaskStorageFailing
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_event_panic_total{job="kxed",instance="public-1"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="normal-1",phase="normal"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="normal-1",phase="map"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="map-1",phase="map"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="reduce-1",phase="reduce"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="healthy-1",phase="normal"}'
+        values: '0+0x6'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="owner-1",source="notify",outcome="panic"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="owner-1",source="call",outcome="panic"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="healthy-1",source="call",outcome="timeout"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_resident_activate_total{job="kxed",instance="owner-2",outcome="panic"}'
+        values: '0 0 0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedRuntimePanicked
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: normal-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: map-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: reduce-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: owner-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: owner-2
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task phase and structured logs, and verify retries and business state before replaying work.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_livecell_forward_total{job="kxed",instance="public-1",operation="message",outcome="ok"}'
+        values: '0 10 20 30 40 50 60'
+      - series: 'kxed_livecell_forward_total{job="kxed",instance="public-1",operation="message",outcome="timeout"}'
+        values: '0 2 4 6 8 10 12'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedLivecellForwardFailing
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Livecell forwarding failure ratio exceeds 5 percent
+              description: More than 5 percent of forwarded Livecell HTTP or WebSocket operations failed in the last minute. Inspect peer liveness, cluster mesh, and admission budgets.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_foreign_settle_total{job="kxed",instance="public-1"}'
+        values: '0 0 0 0 0 3 3'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedFabricForeignSettled
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed Fabric discarded a settlement from the wrong session
+              description: An inbound Reply, Reject, or AckBatch referenced a correlation id that was not registered on the session it arrived on. Treat this as a protocol violation or a forged settlement attempt and inspect the peer that sent it.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_placement_quorum_undersized{job="kxed",instance="public-1"}'
+        values: '0 0 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedPlacementQuorumUndersized
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed placement quorum is not a majority
+              description: fabric.placement.quorum is not greater than half of the highest live-node count this process has ever observed, so a symmetric partition can elect two owners for the same entity. The criterion uses that high-water mark rather than the current count, so the alert keeps firing on the minority side of a partition. Raise fabric.placement.quorum above half of the deployed replica count. The high-water mark drops by itself when a peer departs gracefully (Departing on SIGTERM), so rollouts and planned scale-downs follow the new size; after a crash, SIGKILL or a partition it stays put until the process restarts or the application calls Running::reset_fabric_peak_live_nodes.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_over_capacity{job="kxed",instance="public-1"}'
+        values: '0 0 1 1 1 1 1'
+      - series: 'kxed_ready{job="kxed",instance="public-1"}'
+        values: '1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedFabricOverCapacity
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed cluster exceeded the 32 live-node ceiling
+              description: This process observes more than 32 live nodes, so its allowed projection is truncated and HRW placement is no longer consistent across the cluster. Placement is fail-closed while the connection surface keeps serving, so readiness does not report this. Scale the cluster back under 32 processes.
+      # 超限进程仍然 ready，KxedNotReady 不会替这条告警兜底。
+      - eval_time: 6m
+        alertname: KxedNotReady
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_silent_session_reap_total{job="kxed",instance="public-1"}'
+        values: '0 0 0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedFabricSilentSessionReaped
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Fabric tore down a silently dead mesh session
+              description: A mesh session stopped answering placement probes and was closed so that the mesh can redial. An idle blackholed TCP session produces no other signal. Inspect middlebox idle timeouts, NAT tables, and Security Group or NetworkPolicy changes on the Fabric cluster port.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_dial_failure_total{job="kxed",instance="public-1"}'
+        values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
+      - series: 'kxed_fabric_seed_resolve_failure_total{job="kxed",instance="public-1"}'
+        values: '0 120 240 360 480 600 720 840 960 1080 1200 1320 1440'
+      - series: 'kxed_fabric_seed_resolve_failure_total{job="kxed",instance="public-2"}'
+        values: '0 1 1 1 1 1 1 1 1 1 1 1 1'
+      - series: 'kxed_fabric_user_convergence_fanout_total{job="kxed",instance="public-1"}'
+        values: '0 4 8 12 16 20 24 28 32 36 40 44 48'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="public-1",target="user"}'
+        values: '0 10 20 30 40 50 60 70 80 90 100 110 120'
+      - series: 'kxed_fabric_tell_busy_total{job="kxed",instance="public-1",target="user"}'
+        values: '0 0 0 0 0 0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KxedFabricDialFailed
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Fabric could not dial a mesh peer
+              description: This process failed to establish a mesh session with a peer that gossip still reports as live for five minutes. Placement keeps that peer in the candidate set, so roughly one Nth of the entities are assigned to a node this process cannot reach. Inspect advertise addresses, the Fabric cluster port, and PSK agreement.
+      - eval_time: 12m
+        alertname: KxedFabricSeedResolveFailed
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Fabric cannot resolve its seeds
+              description: Seed lookups have kept failing, timing out, or resolving to no address for ten minutes. An isolated process stays at one live node and is not ready; a formed cluster cannot merge partitions through its hostname seeds. The process log names the seed and the resolver error. Inspect fabric.seeds, the headless Service name, and cluster DNS.
+      - eval_time: 12m
+        alertname: KxedFabricUserConvergenceFanoutRatioHigh
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Fabric user push convergence fallback exceeds 10 percent
+              description: More than 10 percent of Dest::User deliveries found no canonical Presence route for ten minutes, so those pushes cost N-1 frames instead of 1. A low steady share is the normal bind to Presence Put window; this ratio means Presence reconciliation is not converging after a member left or changed generation. Inspect kxed_presence_sync_failure_total by reason and kxed_presence_sync_failing_peers for failing snapshot sync, then gossip convergence and the connection ownership of the affected users.
+      # 一次孤立的 fanout 不会持续满足 for: 10m，避免把正常的 bind 传播窗口报成故障。
+      - eval_time: 4m
+        alertname: KxedFabricUserConvergenceFanoutRatioHigh
+        exp_alerts: []
+
+  # 常态 bind 传播窗口下 fallback 只占少数，比例判据必须让它保持静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_user_convergence_fanout_total{job="kxed",instance="public-1"}'
+        values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="public-1",target="user"}'
+        values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KxedFabricUserConvergenceFanoutRatioHigh
+        exp_alerts: []
+
+  # 对端重启或短暂不可达只留下几次 dial 失败，持续不满 5 分钟不得告警。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_dial_failure_total{job="kxed",instance="public-1"}'
+        values: '0 3 3 3 3 3 3 3 3 3 3 3 3'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedFabricDialFailed
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: KxedFabricDialFailed
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_placement_readiness{job="kxed",instance="public-1"}'
+        values: '1 1 0 0 0 0 0'
+      - series: 'kxed_fabric_gossip_auth_reject_total{job="kxed",instance="public-1"}'
+        values: '0 0 2 2 2 2 2 2 2 2 2 2'
+      - series: 'kxed_fabric_auth_reject_total{job="kxed",instance="public-1"}'
+        values: '0 0 0 3 3 3 3 3 3 3 3 3'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedPlacementUnavailable
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed placement surface is unavailable
+              description: This process hosts residents and its placement view has been degraded past the readiness window, so every Resident call returns Unavailable. Inspect fabric.psk agreement, placement quorum, tasks.execution, and gossip convergence.
+      - eval_time: 4m
+        alertname: KxedFabricGossipAuthRejected
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed Fabric rejected unauthenticated gossip
+              description: This process dropped gossip datagrams for its own cluster name that were sealed with a different fabric.psk in the last five minutes. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
+      # 计数停止增长即轮换窗口结束，告警必须熄灭，后续新的拒绝才能再次触发。
+      - eval_time: 11m
+        alertname: KxedFabricGossipAuthRejected
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: KxedFabricAuthRejected
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed Fabric rejected an unauthenticated cluster connection
+              description: A Fabric TCP Noise handshake on the cluster port failed because the two sides hold different fabric.psk values in the last five minutes, on either the accepting or the dialling side. Inspect for a PSK mismatch during rollout, or for an unauthorised process that can reach the Fabric cluster port through NetworkPolicy or Security Group rules.
+      - eval_time: 11m
+        alertname: KxedFabricAuthRejected
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_placement_degraded_reason{job="kxed",instance="background-1",reason="quorum"}'
+        values: '0 0 1 1 1 1 1'
+      - series: 'kxed_placement_degraded_reason{job="kxed",instance="background-1",reason="empty"}'
+        values: '0 0 0 0 0 0 0'
+      - series: 'kxed_placement_degraded_reason{job="kxed",instance="background-1",reason="over_limit"}'
+        values: '0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedPlacementDegraded
+        exp_alerts:
+          - exp_labels:
+              instance: background-1
+              job: kxed
+              reason: quorum
+              severity: warning
+            exp_annotations:
+              summary: kxed placement view has been degraded for two minutes (quorum)
+              description: 'Every Resident call on this process returns Unavailable and its in-memory HRW Cron schedules stop creating occurrences. Persistent Cron uses database coordination and does not depend on this placement view. reason=quorum means fewer members publish this projection digest than fabric.placement.quorum requires, so inspect gossip convergence, fabric.psk agreement, and the replica count behind the quorum. reason=empty means no live member advertises both resident hosting and tasks.execution. reason=over_limit means the cluster exceeded the 32 node ceiling.'

@@ -1,0 +1,228 @@
+//! 统计块扩展形态与行内小组件：数字格式、趋势色、加载态、倒计时截止时间下发、Kbd、Highlight、Spoiler。
+
+use crate::widgets::{
+    css_length, format_remaining, highlight, iso_utc, Highlight, Kbd, Spoiler, Stat, StatTrend,
+    StatWidget,
+};
+use crate::{Color, Html};
+use std::time::{Duration, UNIX_EPOCH};
+
+fn markup(stat: Stat) -> String {
+    StatWidget::make().stat(stat).render().into_string()
+}
+
+#[test]
+fn numbers_use_precision_grouping_and_custom_separators() {
+    let html = markup(
+        Stat::number("Revenue", 1_234_567.891)
+            .precision(2)
+            .prefix("$")
+            .suffix("USD"),
+    );
+    assert!(html.contains("<span class=\"kxed-stat-value\">1,234,567.89</span>"));
+    assert!(html.contains("<span class=\"kxed-stat-prefix\">$</span>"));
+    assert!(html.contains("<span class=\"kxed-stat-suffix\">USD</span>"));
+    assert!(html.contains("class=\"kxed-stat-value-row\""));
+
+    let european = markup(
+        Stat::number("Total", -9876.5)
+            .precision(1)
+            .group_separator(".")
+            .decimal_separator(","),
+    );
+    assert!(european.contains(">-9.876,5</span>"));
+
+    let plain = markup(Stat::number("Count", 999.0).group_separator(""));
+    assert!(plain.contains("<span class=\"kxed-stat-value\">999</span>"));
+    assert!(!plain.contains("kxed-stat-value-row"));
+
+    let broken = markup(Stat::number("Ratio", f64::NAN));
+    assert!(broken.contains("<span class=\"kxed-stat-value\">-</span>"));
+    assert!(!broken.contains("NaN"));
+}
+
+/// 金额与 `NumberColumn::currency`、`NumberEntry::currency` 同一个字符串：符号进数值文本，负号在符号前。
+#[test]
+fn currency_stats_print_the_same_text_as_currency_columns_and_entries() {
+    let revenue = markup(Stat::number("Revenue", 1_234_567.0).currency("¥"));
+    assert!(revenue.contains("<span class=\"kxed-stat-value\">¥1,234,567.00</span>"));
+    assert!(!revenue.contains("kxed-stat-prefix"));
+
+    let refund = markup(Stat::number("Refund", -12.5).currency("USD "));
+    assert!(refund.contains(">-USD 12.50</span>"), "{refund}");
+    let yuan = markup(Stat::number("Refund", -345.0).currency("¥"));
+    assert!(yuan.contains(">-¥345.00</span>"), "{yuan}");
+
+    let entry = crate::Infolist::make(serde_json::json!({"amount": -12.5}))
+        .entry(crate::NumberEntry::make("amount").currency("USD "))
+        .render()
+        .into_string();
+    assert!(entry.contains(">-USD 12.50<"), "{entry}");
+    let formatter = crate::NumberFormatter::make(-12.5)
+        .currency("USD ")
+        .render()
+        .into_string();
+    assert!(formatter.contains(">-USD 12.50<"), "{formatter}");
+}
+
+#[test]
+fn trends_pick_semantic_colors_unless_the_stat_has_its_own() {
+    let up = markup(Stat::make("Signups", "12").trend(StatTrend::Up));
+    assert!(up.contains("style=\"color:var(--kxed-success-text)\""));
+    assert!(up.contains("class=\"kxed-stat-trend kxed-stat-trend-up\""));
+    assert!(up.contains("<span class=\"kxed-sr-only\">Up</span>"));
+
+    let latency = markup(
+        Stat::make("Latency", "80ms")
+            .trend(StatTrend::Up)
+            .trend_inverse()
+            .trend_label("Slower"),
+    );
+    assert!(latency.contains("color:var(--kxed-danger-text)"));
+    assert!(latency.contains(">Slower</span>"));
+
+    let pinned = markup(
+        Stat::make("Churn", "2%")
+            .trend(StatTrend::Down)
+            .color(Color::Info),
+    );
+    assert!(pinned.contains("color:var(--kxed-info-text)"));
+
+    let compared = markup(
+        Stat::make("Orders", "56")
+            .trend(StatTrend::Down)
+            .trend_label("vs last week -8%"),
+    );
+    assert!(
+        compared.contains("<div class=\"kxed-stat\"><"),
+        "{compared}"
+    );
+    assert!(compared.contains("<span class=\"kxed-stat-value\">56</span><span class=\"kxed-stat-compare\" style=\"color:var(--kxed-danger-text)\"><span class=\"kxed-stat-trend kxed-stat-trend-down\" aria-hidden=\"true\"></span>vs last week -8%</span>"), "{compared}");
+
+    let flat = markup(Stat::make("Churn", "2%").trend(StatTrend::Flat));
+    assert!(flat.contains("style=\"color:var(--kxed-text)\""));
+    assert!(flat.contains("<span class=\"kxed-sr-only\">No change</span>"));
+}
+
+#[test]
+fn loading_stats_replace_the_value_with_a_busy_skeleton() {
+    let html = markup(
+        Stat::make("Revenue", "$ 10")
+            .loading(true)
+            .loading_label("Loading revenue")
+            .chart([1.0, 2.0]),
+    );
+    assert!(html.contains("aria-busy=\"true\""));
+    assert!(html.contains("kxed-stat-skeleton"));
+    assert!(html.contains("Loading revenue"));
+    assert!(!html.contains("$ 10"));
+    assert!(!html.contains("<svg"));
+}
+
+#[test]
+fn countdowns_ship_only_the_deadline_and_let_the_browser_tick() {
+    let deadline_ms = 1_790_000_000_000_u64;
+    let deadline = UNIX_EPOCH + Duration::from_millis(deadline_ms);
+    let html = markup(
+        Stat::countdown("Sale ends", deadline)
+            .countdown_format("D HH:mm:ss")
+            .countdown_finish("saleEnded"),
+    );
+
+    assert!(html.contains("role=\"timer\""));
+    assert!(html.contains(&format!("data-kxed-deadline=\"{deadline_ms}\"")));
+    assert!(html.contains("datetime=\"2026-09-21T14:13:20Z\""), "{html}");
+    assert!(html.contains("data-kxed-format=\"D HH:mm:ss\""));
+    assert!(html.contains("data-kxed-finish=\"saleEnded\""));
+    assert!(html.contains("x-text=\"text\""));
+    assert!(html.contains("x-data=\"kxedCountdown()\""));
+    crate::csp_subset::assert_csp_subset(&html);
+
+    let expired = markup(Stat::countdown("Done", UNIX_EPOCH));
+    assert!(expired.contains(">00:00:00</time>"));
+    assert!(!expired.contains("data-kxed-finish"));
+}
+
+#[test]
+fn remaining_time_and_deadlines_format_without_a_clock_dependency() {
+    assert_eq!(format_remaining(90_061_000, "D HH:mm:ss"), "1 01:01:01");
+    assert_eq!(format_remaining(90_061_000, "HH:mm:ss"), "25:01:01");
+    assert_eq!(format_remaining(-5, "mm:ss"), "00:00");
+    assert_eq!(iso_utc(UNIX_EPOCH), "1970-01-01T00:00:00Z");
+    assert_eq!(
+        iso_utc(UNIX_EPOCH + Duration::from_secs(951_782_400)),
+        "2000-02-29T00:00:00Z"
+    );
+    assert_eq!(
+        iso_utc(UNIX_EPOCH - Duration::from_secs(1)),
+        "1969-12-31T23:59:59Z"
+    );
+}
+
+#[test]
+fn kbd_nests_keys_of_a_combination() {
+    assert_eq!(
+        Kbd::make("Esc").render().__rendered(),
+        "<kbd class=\"kxed-kbd\">Esc</kbd>"
+    );
+    let combo = Kbd::keys(["Ctrl", "<K>"]).render().into_string();
+    assert_eq!(combo, "<kbd class=\"kxed-kbd-combo\"><kbd class=\"kxed-kbd\">Ctrl</kbd>+<kbd class=\"kxed-kbd\">&lt;K&gt;</kbd></kbd>");
+}
+
+#[test]
+fn highlight_marks_case_insensitive_matches_and_escapes_everything() {
+    let html = highlight("Kxed <b>kxed</b> Rust", &["KXED", "rust", ""]).into_string();
+    assert_eq!(
+        html,
+        "<mark class=\"kxed-highlight\">Kxed</mark> &lt;b&gt;<mark class=\"kxed-highlight\">kxed</mark>&lt;/b&gt; <mark class=\"kxed-highlight\">Rust</mark>"
+    );
+    assert_eq!(highlight("nothing", &["zzz"]).into_string(), "nothing");
+
+    let longest = Highlight::make("abcd")
+        .terms(vec!["ab".to_string(), "abc".to_string()])
+        .render()
+        .into_string();
+    assert_eq!(longest, "<mark class=\"kxed-highlight\">abc</mark>d");
+}
+
+#[test]
+fn spoiler_clips_long_content_behind_an_accessible_toggle() {
+    let html = Spoiler::make("bio")
+        .max_height("8rem")
+        .content(Html::text("long text"))
+        .render()
+        .into_string();
+    assert!(html.contains("style=\"--kxed-spoiler-max:8rem\""));
+    assert!(html.contains("id=\"bio-spoiler\" class=\"kxed-spoiler-body kxed-spoiler-clipped\""));
+    assert!(html.contains("aria-controls=\"bio-spoiler\""));
+    assert!(html.contains("aria-expanded=\"false\""));
+    assert!(html.contains(">Show more</button>"));
+
+    let open = Spoiler::make("bio")
+        .expanded(true)
+        .max_height("1rem;position:fixed")
+        .render()
+        .into_string();
+    assert!(open.contains("--kxed-spoiler-max:6rem"));
+    assert!(!open.contains("position:fixed"));
+    assert!(open.contains("aria-expanded=\"true\""));
+    assert!(open.contains(">Show less</button>"));
+    assert!(!open.contains("class=\"kxed-spoiler-body kxed-spoiler-clipped\""));
+}
+
+#[test]
+fn css_lengths_only_accept_plain_numbers_with_units() {
+    assert_eq!(css_length(" 12.5rem "), Some("12.5rem"));
+    assert_eq!(css_length("40%"), Some("40%"));
+    for rejected in [
+        "",
+        "rem",
+        "1..2px",
+        "-1px",
+        "1px;color:red",
+        "calc(1px)",
+        "1e3px",
+    ] {
+        assert_eq!(css_length(rejected), None, "{rejected}");
+    }
+}

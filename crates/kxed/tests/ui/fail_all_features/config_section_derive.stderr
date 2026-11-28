@@ -1,0 +1,145 @@
+error: `usize` field takes a number literal; write default = 50 without quotes
+ --> tests/ui/fail_all_features/config_section_derive.rs:6:24
+  |
+6 |     #[config(default = "many")]
+  |                        ^^^^^^
+
+error: unsupported #[config] argument on a field; expected default = value or secret
+  --> tests/ui/fail_all_features/config_section_derive.rs:19:14
+   |
+19 |     #[config(required)]
+   |              ^^^^^^^^
+
+error: unsupported #[config] argument on the struct; expected namespace = "..", check = function, owners = [PluginType], cluster_consistent = ["key"] or secret_keys = ["nested.key"]
+  --> tests/ui/fail_all_features/config_section_derive.rs:24:10
+   |
+24 | #[config(prefix = "mail")]
+   |          ^^^^^^
+
+error: #[config] uses plural `owners = [PluginType]`
+  --> tests/ui/fail_all_features/config_section_derive.rs:32:10
+   |
+32 | #[config(owner = DummyPlugin)]
+   |          ^^^^^
+
+error: #[config(owners = [PluginType])] requires square brackets around plugin types
+  --> tests/ui/fail_all_features/config_section_derive.rs:38:10
+   |
+38 | #[config(owners = DummyPlugin)]
+   |          ^^^^^^^^
+
+error: #[config] namespace must be dot-separated lowercase ASCII letters, digits or '_', for example namespace = "billing"
+  --> tests/ui/fail_all_features/config_section_derive.rs:44:22
+   |
+44 | #[config(namespace = "Mail-Box")]
+   |                      ^^^^^^^^^^
+
+error: #[derive(ConfigSection)] keys are the snake_case field names; remove #[serde(rename_all)] and rename single fields with #[serde(rename = "..")]
+  --> tests/ui/fail_all_features/config_section_derive.rs:50:9
+   |
+50 | #[serde(rename_all = "camelCase")]
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[derive(ConfigSection)] supports structs with named fields only; each field is a key under the namespace
+  --> tests/ui/fail_all_features/config_section_derive.rs:56:19
+   |
+56 | struct TupleConfig(usize);
+   |                   ^^^^^^^
+
+error[E0277]: #[derive(ConfigSection)] needs `PlainConfig` to implement `Deserialize`
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:8
+   |
+12 | struct PlainConfig {
+   |        ^^^^^^^^^^^ add `Deserialize` next to `ConfigSection`: `#[derive(Deserialize, ConfigSection)]`
+   |
+help: the trait `_::ConfigSectionIsDeserializable` is not implemented for `PlainConfig`
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:1
+   |
+12 | struct PlainConfig {
+   | ^^^^^^^^^^^^^^^^^^
+   = note: the section is read from the config sources with serde; the following 2 E0277 errors about `Deserialize<'de>` and `DeserializeOwned` have the same cause
+note: required by a bound in `_::ConfigSectionMustDeserialize`
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:8
+   |
+12 | struct PlainConfig {
+   |        ^^^^^^^^^^^ required by this bound in `ConfigSectionMustDeserialize`
+
+error[E0277]: the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:8
+   |
+12 | struct PlainConfig {
+   |        ^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `for<'de> kxed::prelude::Deserialize<'de>` is not implemented for `PlainConfig`
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:1
+   |
+12 | struct PlainConfig {
+   | ^^^^^^^^^^^^^^^^^^
+   = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `PlainConfig` type
+   = note: for types from other crates check whether the crate offers a `serde` feature flag
+   = help: the following other types implement trait `kxed::prelude::Deserialize<'de>`:
+             `&'a JsonRawValue` implements `kxed::prelude::Deserialize<'de>`
+             `&'a [u8]` implements `kxed::prelude::Deserialize<'de>`
+             `&'a std::path::Path` implements `kxed::prelude::Deserialize<'de>`
+             `&'a str` implements `kxed::prelude::Deserialize<'de>`
+             `()` implements `kxed::prelude::Deserialize<'de>`
+             `(T,)` implements `kxed::prelude::Deserialize<'de>`
+             `(T0, T1)` implements `kxed::prelude::Deserialize<'de>`
+             `(T0, T1, T2)` implements `kxed::prelude::Deserialize<'de>`
+           and $N others
+   = note: required for `PlainConfig` to implement `DeserializeOwned`
+note: required by a bound in `kxed_core::ConfigSection`
+  --> $WORKSPACE/crates/core/src/config/repository.rs
+   |
+   | pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
+   |                          ^^^^^^^^^^^^^^^^ required by this bound in `ConfigSection`
+
+error[E0277]: the trait bound `PlainConfig: serde::de::DeserializeOwned` is not satisfied
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:8
+   |
+12 | struct PlainConfig {
+   |        ^^^^^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `for<'de> kxed::prelude::Deserialize<'de>` is not implemented for `PlainConfig`
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:1
+   |
+12 | struct PlainConfig {
+   | ^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `kxed::prelude::Deserialize<'de>`:
+             `&'a JsonRawValue` implements `kxed::prelude::Deserialize<'de>`
+             `&'a [u8]` implements `kxed::prelude::Deserialize<'de>`
+             `&'a std::path::Path` implements `kxed::prelude::Deserialize<'de>`
+             `&'a str` implements `kxed::prelude::Deserialize<'de>`
+             `()` implements `kxed::prelude::Deserialize<'de>`
+             `(T,)` implements `kxed::prelude::Deserialize<'de>`
+             `(T0, T1)` implements `kxed::prelude::Deserialize<'de>`
+             `(T0, T1, T2)` implements `kxed::prelude::Deserialize<'de>`
+           and $N others
+   = note: required for `PlainConfig` to implement `DeserializeOwned`
+note: required by a bound in `NAMESPACE`
+  --> $WORKSPACE/crates/core/src/config/repository.rs
+   |
+   | pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
+   |                          ^^^^^^^^^^^^^^^^ required by this bound in `ConfigSection::NAMESPACE`
+   |     const NAMESPACE: &'static str;
+   |           --------- required by a bound in this associated constant
+
+error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display`, but the check function returns `bool`
+  --> tests/ui/fail_all_features/config_section_derive.rs:60:18
+   |
+59 | #[derive(Deserialize, ConfigSection)]
+   |                       ------------- required by a bound introduced by this call
+60 | #[config(check = check_mailbox)]
+   |                  ^^^^^^^^^^^^^ this check function must return `Result<(), E>` where `E` implements `Display`, such as `String` or `AppErr`
+   |
+   = help: the trait `kxed_core::ConfigCheckOutcome` is not implemented for `bool`
+   = note: return `Err(message)` to reject the section; the message is reported under the section namespace
+
+error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display`, but the check function returns `Result<(), ()>`
+  --> tests/ui/fail_all_features/config_section_derive.rs:71:18
+   |
+71 | #[config(check = check_relay)]
+   |                  ^^^^^^^^^^^ this check function must return `Result<(), E>` where `E` implements `Display`, such as `String` or `AppErr`
+   |
+   = help: the trait `kxed_core::ConfigCheckOutcome` is not implemented for `Result<(), ()>`
+   = note: return `Err(message)` to reject the section; the message is reported under the section namespace

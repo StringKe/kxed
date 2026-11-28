@@ -1,0 +1,46 @@
+# Changelog
+
+本文件记录 kxed 面向使用者的公开功能与行为变化，格式遵循 [Keep a Changelog 1.1.0](https://keepachangelog.com/zh-CN/1.1.0/)。版本号采用三段结构（第 1 位大版本、第 2 位小版本、第 3 位日常发布递增序号及 `-alpha` / `-beta` 阶段标识），发布流程见 [发布流程](docs/RELEASING.md)。
+
+## [Unreleased]
+
+## [0.0.1-alpha]
+
+kxed 首个公开开源与 crates.io Alpha 预发布版本：写一份 Rust 业务代码，构建成一个独立二进制，既可零外部依赖单机启动，也可原样运行多个进程组成对等集群。完整文档见 [文档索引](docs/README.md) 与 [https://kxed.dev/docs](https://kxed.dev/docs)。
+
+### 核心运行时与双模 Procedure 契约
+
+- **应用宿主与插件生命周期（`kxed`、`kxed-core`）**：提供统一入口 `#[kxed::main]`、`App` 构建器、`ConfigRepository` 分层配置仓库与 `Plugin` 拓扑生命周期（`declare -> build -> start -> ready -> begin_drain -> drain -> shutdown`），支持有界协程与阻塞工作池、优雅排空及 `/healthz`、`/readyz`、`/metrics` 运维探针。
+- **双模 Procedure 契约引擎（`kxed-procedure`）**：用 `#[query]`、`#[mutation]`、`#[subscription]` 声明强类型业务函数，统一经过固定 8 步安全流水线（认证、角色/权限、参数校验、`Found<E>` 对象级授权、限流、近期密码确认、幂等键与业务执行），同时暴露标准 REST 路由、`POST /_rpc/{name}`（含 SSE 流）与 `/_rpc/ws` 单连接多路复用长连接（支持并发调用、`cancel` 取消与连接内凭据轮换）。
+- **零样板参数校验与统一错误模型**：`kxed::prelude::Validate` 内置 `#[garde(..)]` 字段校验派生（未标规则字段默认放行，无需额外引入 `garde` 依赖）；`AppErr`、`ErrorBody`、`error_code!` 与 `#[derive(CallFailure)]` 在全部传输层提供一致的 JSON 错误载荷、字段违例明细与重试分类（`NotExecuted`、`Indeterminate`、`Settled`）。
+- **实时流与可靠订阅补发（`kxed-plugin-reliable-push`）**：`#[subscription]` 支持 `snapshot` 首帧快照、`topic` 类型化事件合成以及 `ordered`、`lossy`、`reliable` 三档投递语义；配合 `ReliablePushPlugin`（内存或 Redis 后端）实现按单调序号 `resume_from` / `Last-Event-ID` 断线无损补发。
+
+### 多协议路由与跨语言客户端生态
+
+- **原生多协议监听**：内置 HTTP/1、HTTP/2、证书热重载 TLS、全双工 `Ws` 与 `Socket::relay` 透传通道、带自定义分帧器的业务 `TcpService`、防反射放大的业务 `UdpService`（含 CBOR Procedure 适配器）、流式 `Multipart` 文件魔数校验上传，以及常量时间 HMAC 验签的 `VerifiedWebhook`（支持 Stripe、GitHub、Standard Webhooks、SharedToken 与默认格式）。
+- **OpenAPI 3.1 与 AsyncAPI 3 自动导出（`kxed-plugin-openapi`）**：自动从对外 Procedure 生成 `/openapi.json`（同时覆盖 REST 路由与 `/_rpc`）与 `/asyncapi.json` 实时频道规范，支持合入手写原生路由并挂载离线同源 Scalar 在线调试页。
+- **多语言类型化客户端生成（`rpc-ts`、`rpc-java`、`rpc-php`）**：内建 CLI 生成零依赖 TypeScript 客户端 `kxed-rpc.ts`（含 `fetchTransport`、`wsTransport`、`autoTransport` 与 `tauriTransport`）、单文件 Java 21 客户端（基于 Record、Sealed Interface 与虚拟线程 `Flow.Publisher`）及 PHP 8.2 PSR-18 客户端。
+- **动态 gRPC 与 AI MCP 桥接（`rpc-grpc`、`rpc-mcp`）**：`GrpcProceduresPlugin` 根据契约 Schema 动态构建 Protobuf 描述符并在 `POST /kxed.rpc.Kxed/{Method}` 提供标准 gRPC 服务；`McpPlugin` 在 `POST /mcp` 将对外查询与写契约自动暴露为 Streamable HTTP Model Context Protocol（MCP）工具服务。
+
+### 持久队列、领域事件、有状态实体与 Fabric 集群
+
+- **持久 Task 与 Cron 调度（`kxed-task`）**：支持 `NormalTask`、`MapTask` 分片与 `MapReduceTask` 流式归约，内置延时触发、日历 `CronSchedule`、业务 SQL 事务同提交 `.within(&txn)`、阶段检查点 `checkpoint`、退避重试、任务串联（`.then` / `.catch`）、死信队列及全集群唯一键/互斥键/速率控制，提供 SQLite、PostgreSQL、MySQL、TiDB 与 Redis/Valkey 存储后端。
+- **领域事件、远程派发与在线定位（`kxed-event`、`kxed-presence`）**：`#[event]` 与 `#[on]` 支持本机单次、`every_process` 全节点广播与 `durable` 持久任务投递；`#[dispatch]` 支持将重计算函数透明派发至工作节点并取回强类型结果；Presence 维护全集群在线用户路由表、房间成员汇总及跨节点 `push` 单播与 `broadcast` 广播。
+- **全集群单实例有状态实体（`kxed-resident`）**：`#[resident]` 与 `#[handles]` 按业务 ID 在集群内定位唯一内存实例串行处理消息，内置 Rendezvous Hashing（HRW）放置、多数派接管门控、`resident_roster` 预热及单调递增存储 `fence()` 防脑裂令牌。
+- **零配置加密组网（`kxed-fabric`）**：单集群支持最多 32 个活进程对等互联，提供 `Noise_NNpsk0` 握手、AES-256-GCM 传输加密、支持不停机轮换的 `fabric.psk` / `psk_accept`，以及静态 `seeds`、局域网加密组播（`multicast`）与共享数据库/Redis 控制表（`storage`）三种自动发现模式，并在启动期自动拦截未声明的进程内数据面。
+
+### 数据存储、安全防线与官方插件体系
+
+- **关系数据库与企业级实体宏（`kxed-plugin-seaorm`）**：管理主从读写分离与具名连接池、分布式锁串行迁移、冲突自动重放事务、`Found<E>` 安全模型绑定、`ListSpec` 分页白名单、`Encrypted<T>` 字段级加密与对象存储附件列；提供 `#[kxed::audit]`（9 个审计与软删除列、只追加 `kxed_audit_log` 变更历史）、`#[kxed::tenant]`（编译期强制租户隔离）与 `#[kxed::lock_version]`（乐观锁）。
+- **认证、RBAC 授权、会话与 Web 防护（`auth`、`authz`、`session`、`security`）**：提供服务端可吊销 Token/Cookie 会话、内建账户与 TOTP 两步验证表、无状态 JWT、有界并发 Argon2id 密码哈希升级、多租户路径与 Procedure 级 RBAC、SHA-256 摘要落库会话（含 Flash 与并发会话锁），以及 Host 白名单、HTTPS 跳转、CORS、无状态 CSRF、WebSocket Origin、可信代理 IP 还原与内存/Redis 限流。
+- **缓存、检索、通知、对象存储与业务工具插件**：内置 Moka/Redis 统一 `Cache`（含标签失效、互斥锁与排行榜 `SortedSet`）、`RedisPlugin` 连接池、多后端全文检索与 Outbox 同步 `SearchPlugin`（支持关系库、Elasticsearch、OpenSearch、ClickHouse、Meilisearch、Typesense 与只读 Lake）、同事务站内信与多通道 `NotifyPlugin`、S3/本地 `ObjectStorePlugin`（流式分片、Range 下载、签名 URL、缩略图变体与双盘镜像）、防 SSRF 出站 `HttpClientPlugin`（含单测替身 `HttpFake`）、Fluent + ICU4X 多语言 `I18nPlugin`、MiniJinja `TemplatesPlugin`、动态功能开关 `FeaturesPlugin`、乐观锁运行期设置 `SettingsPlugin`、单账号多端排他租约 `DeviceLeasePlugin`、本地 MMDB 地理查询与热更新 `IpPlugin` 以及密码学公平洗牌与 Commit-Reveal 抽签库 `kxed-plugin-draw`。
+
+### 服务端驱动界面（Livecell / SDUI / Fly）与桌面端
+
+- **Livecell 实时组件引擎与 SDUI 组件库（`kxed-livecell`、`kxed-livecell-sdui`）**：纯服务端 Rust 编写响应式交互页面，内置增量 DOM Morph、本地乐观字段更新、浏览器与服务端同源校验规则、`visible_when` 条件显隐、双主题 CSS 令牌、方向键无障碍浮层导航、表单、URL 同步数据表格、内联 SVG 图表及跨节点透明转发与断线快照重挂，内置 `en`、`zh-CN`、`hi` 多语文案。
+- **Fly 企业级管理后台（`kxed-livecell-fly`）与桌面端桥接（`kxed-tauri`）**：声明式 `Panel` 与 `ResourceContract` 开箱生成列表、新建、详情、编辑四页、关联子表、批量事务操作、并发仪表盘、多租户切换、模拟登录及队列/死信/请求记录运维页；`kxed-tauri` 为 Tauri 2 桌面应用提供内嵌/混合/远程三模式 IPC 路由与系统钥匙串凭据托管。
+
+### CLI 运维、AI 自省、集成测试与部署资产
+
+- **内建运维命令与 AI 自省诊断（`InspectPlugin`）**：应用二进制自带 `routes`、`rpc`、`config check`、`down`/`up`、`task`、`cron`、`migrate`、`auth`、`fly` 等全套 CLI 子命令；`./app ai create` 与 `./app ai describe --json` 导出定制开发规则与全量契约图谱，`InspectPlugin` 在运维端口提供最近请求环形缓冲、脱敏慢 SQL 统计与 `POST /inspect/mcp` 实时诊断。
+- **零外部端口测试工具与生产编排模板**：`kxed::testing` 提供 `TestApp`、`PluginHarness`、虚拟时钟 `TestClock`、`LiveTest` 与 `LiveBrowser` 端到端测试驱动；仓库配套 25 篇可执行渐进式教程、22 个完整示例工程（含 [https://kxed.dev](https://kxed.dev) 官网源码），以及 Docker Compose、EC2 systemd、Kubernetes Kustomize 与 Prometheus + Grafana 可观测性生产部署模板。

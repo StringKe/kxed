@@ -1,0 +1,21 @@
+# 账户名拒绝的不显示字符：双向控制符加 Unicode Default_Ignorable_Code_Point，十六进制码位，区间写成 起..止（含两端）。
+# Fly 的 is_valid_account_name 与 auth with_accounts() 的用户名校验各有一份 matches!，两侧的用例逐码位与这份清单核对。
+00AD
+034F
+061C
+115F
+1160
+17B4
+17B5
+180B..180F
+200B..200F
+202A..202E
+2060..206F
+3164
+FE00..FE0F
+FEFF
+FFA0
+FFF0..FFF8
+1BCA0..1BCA3
+1D173..1D17A
+E0000..E0FFF

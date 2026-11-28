@@ -1,0 +1,15 @@
+error[E0277]: the trait bound `std::net::SocketAddr: From<&str>` is not satisfied
+ --> tests/ui/fail_all_features/config_section_default_type.rs:7:24
+  |
+5 | #[derive(Deserialize, ConfigSection)]
+  |                       ------------- required by a bound introduced by this call
+6 | struct ListenConfig {
+7 |     #[config(default = "127.0.0.1:8080")]
+  |                        ^^^^^^^^^^^^^^^^ the trait `From<&str>` is not implemented for `std::net::SocketAddr`
+  |
+  = help: `std::net::SocketAddr` implements trait `From<T>`:
+            From<(I, u16)>
+            From<SocketAddrV4>
+            From<SocketAddrV6>
+            From<nix::sys::socket::addr::SockaddrIn6>
+            From<nix::sys::socket::addr::SockaddrIn>

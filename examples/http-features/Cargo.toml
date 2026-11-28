@@ -1,0 +1,26 @@
+[package]
+name = "kxed-example-http-features"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "kxed HTTP example covering streaming, uploads, TLS, templates, localization, and validation"
+readme = "README.md"
+publish = false
+
+[dependencies]
+futures-util.workspace = true
+kxed = { workspace = true, features = ["multipart", "static-files", "tls", "http2", "i18n", "templates"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+rcgen = "0.14"
+reqwest = { workspace = true, features = ["rustls", "http2", "multipart"] }
+tempfile = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

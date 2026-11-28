@@ -1,0 +1,112 @@
+/* 字段内容槽与通用装饰件。八个槽都渲染成 .kxed-field 里的扁平兄弟节点，因此 above/below 在块流方向另起一行，before/after 只把自身内容排成一行。 */
+
+.kxed-slot-above-label,
+.kxed-slot-below-label,
+.kxed-slot-above-content,
+.kxed-slot-below-content {
+  display: block;
+  min-width: 0;
+}
+
+.kxed-slot-before-label,
+.kxed-slot-after-label,
+.kxed-slot-before-content,
+.kxed-slot-after-content {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-slot-above-label,
+.kxed-slot-before-label,
+.kxed-slot-after-label,
+.kxed-slot-below-label {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+/* 复制按钮由字段外壳渲染，取值来自自己的 data-copy，不依赖相邻节点。 */
+.kxed-field-copy,
+.kxed-copy-button,
+.kxed-infolist-copy {
+  justify-self: start;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-half) var(--kxed-space-2);
+  background: var(--kxed-surface);
+  color: var(--kxed-role, var(--kxed-text));
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-field-copy:hover,
+.kxed-copy-button:hover,
+.kxed-infolist-copy:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-field-copy:focus-visible,
+.kxed-copy-button:focus-visible,
+.kxed-infolist-copy:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* runtime 每帧用 hidden 属性收起指示器，因此 display 必须让位给 hidden。 */
+.kxed-loading-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-loading-indicator[hidden] {
+  display: none;
+}
+
+/* 多个控件熔接成一个视觉整体：只留外缘圆角，相邻边框合并成一条。 */
+.kxed-fused-group {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.kxed-fused-group > * {
+  border-radius: 0;
+  min-width: 0;
+}
+
+.kxed-fused-group > *:first-child {
+  border-start-start-radius: var(--kxed-radius);
+  border-end-start-radius: var(--kxed-radius);
+}
+
+.kxed-fused-group > *:last-child {
+  border-start-end-radius: var(--kxed-radius);
+  border-end-end-radius: var(--kxed-radius);
+}
+
+.kxed-fused-group > * + * {
+  margin-inline-start: -1px;
+}
+
+/* 开关两端的文案。兄弟选择器只能向后看，因此两段文案都排在 .kxed-toggle 之后。 */
+.kxed-toggle-on,
+.kxed-toggle-off {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-toggle:checked ~ .kxed-toggle-on,
+.kxed-toggle:not(:checked) ~ .kxed-toggle-off {
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-medium);
+}

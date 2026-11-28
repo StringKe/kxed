@@ -1,0 +1,3 @@
+# 演示库是一个 SQLite 文件，服务进程每次启动都迁移并重写演示数据；部署时用 KXED__DATABASE__URL 换路径。
+url = "sqlite:///tmp/kxed-full-admin.sqlite?mode=rwc"
+max_connections = 8

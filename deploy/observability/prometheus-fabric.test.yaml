@@ -1,0 +1,110 @@
+rule_files:
+  - prometheus-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_live_nodes{job="kxed",instance="node-1"}'
+        values: '3x5 2x10'
+      - series: 'kxed_fabric_live_nodes{job="kxed",instance="node-2"}'
+        values: '3x15'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedFabricLiveNodesDeclined
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: KxedFabricLiveNodesDeclined
+        exp_alerts:
+          - exp_labels:
+              instance: node-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed live-node view declined
+              description: The process has observed fewer live nodes than its five-minute maximum for 30 seconds. Confirm that the removal was planned and that the remaining mesh converged.
+      - eval_time: 13m
+        alertname: KxedFabricLiveNodesDeclined
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_live_nodes{job="kxed",instance="full-1"}'
+        values: '3x8'
+      - series: 'kxed_fabric_sessions{job="kxed",instance="full-1"}'
+        values: '2x8'
+      - series: 'kxed_fabric_live_nodes{job="kxed",instance="partial-1"}'
+        values: '3x8'
+      - series: 'kxed_fabric_sessions{job="kxed",instance="partial-1"}'
+        values: '2 2 2 1 1 1 2 2 2'
+      - series: 'kxed_fabric_live_nodes{job="kxed",instance="single-1"}'
+        values: '1x8'
+      - series: 'kxed_fabric_sessions{job="kxed",instance="single-1"}'
+        values: '0x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KxedFabricSessionMismatch
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: KxedFabricSessionMismatch
+        exp_alerts:
+          - exp_labels:
+              instance: partial-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Fabric session count does not match the live-node view
+              description: A full mesh process should have one session for every other live process. Inspect gossip convergence, advertise addresses, NetworkPolicy, and Security Group rules.
+      - eval_time: 7m
+        alertname: KxedFabricSessionMismatch
+        exp_alerts: []
+
+  - interval: 15s
+    input_series:
+      - series: 'kxed_fabric_tell_ok_total{job="kxed",instance="node-1",target="local"}'
+        values: '0+9x40'
+      - series: 'kxed_fabric_tell_busy_total{job="kxed",instance="node-1",target="local"}'
+        values: '0+2x40'
+      - series: 'kxed_fabric_tell_ok_total{job="healthy",instance="node-2",target="local"}'
+        values: '0+10x40'
+      - series: 'kxed_fabric_tell_busy_total{job="healthy",instance="node-2",target="local"}'
+        values: '0+0x40'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: KxedFabricBusyRatioHigh
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: KxedFabricBusyRatioHigh
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Fabric Busy ratio exceeds 10 percent
+              description: Bounded Fabric admission has rejected more than 10 percent of attempted tells for one minute. Inspect queue depth, peer credit, inbound drops, and workload fan-out.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_inbound_drop_total{job="kxed",instance="node-1",reason="session_closed"}'
+        values: '0 0 0 1+0x10'
+      - series: 'kxed_fabric_inbound_drop_total{job="kxed",instance="node-2",reason="busy"}'
+        values: '0+0x13'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KxedFabricInboundDropped
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: KxedFabricInboundDropped
+        exp_alerts:
+          - exp_labels:
+              instance: node-1
+              job: kxed
+              reason: session_closed
+              severity: warning
+            exp_annotations:
+              summary: kxed Fabric dropped an inbound frame
+              description: A bounded remote mailbox replaced or rejected work, or a mesh session closed while admitted frames were still queued, in the last five minutes. Treat the affected at-most-once operation as potentially lost. The reason label separates capacity drops from session_closed, which follows a peer crash or a torn-down session.
+      - eval_time: 10m
+        alertname: KxedFabricInboundDropped
+        exp_alerts: []

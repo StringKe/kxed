@@ -1,0 +1,28 @@
+call_timeout = "5s"
+activate_timeout = "5s"
+deactivate_timeout = "2s"
+idle_timeout = "5m"
+
+[hosting]
+enabled = true
+
+[capacity]
+instances = 16384
+mailbox = 64
+mailbox_bytes = 67108864
+id_bytes = 8388608
+
+[placement]
+lease_renew_interval = "500ms"
+lease_duration = "3s"
+claim_grace = "1s"
+release_timeout = "1s"
+max_redirects = 3
+# 再平衡会让大量房间同时冷激活，每个房间又向全部前任扇出 release 探测。
+claim_concurrency = 4
+
+# 调用方不写重试循环：成员变化窗口里的 Unavailable 与 Busy 由这份预算在同一个 call_timeout 内吸收。
+[call_retry]
+max_attempts = 3
+initial_backoff = "50ms"
+max_backoff = "400ms"

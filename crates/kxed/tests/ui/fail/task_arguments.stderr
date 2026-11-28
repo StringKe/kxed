@@ -1,0 +1,75 @@
+error: #[task] moved to the impl block: derive Serialize and Deserialize on the struct and write #[task] on `impl NormalTask for T`
+  --> tests/ui/fail/task_arguments.rs:16:8
+   |
+16 | struct OnStruct;
+   |        ^^^^^^^^
+
+error: #[task] `mode` comes from the impl block: mode from the trait name, output and error from the `Result` returned by run, map or reduce, child from `type Child`; remove it
+  --> tests/ui/fail/task_arguments.rs:21:8
+   |
+21 | #[task(mode = "normal")]
+   |        ^^^^
+
+error: #[task] `output` comes from the impl block: mode from the trait name, output and error from the `Result` returned by run, map or reduce, child from `type Child`; remove it
+  --> tests/ui/fail/task_arguments.rs:31:8
+   |
+31 | #[task(output = u32, error = String, child = Line)]
+   |        ^^^^^^
+
+error: #[task] map needs `type Child = MyChild;` in the impl block
+  --> tests/ui/fail/task_arguments.rs:42:1
+   |
+42 | / impl MapTask for MapWithoutChild {
+43 | |     async fn map(self, _ctx: &MapCtx<Line>) -> Result<(), AppErr> {
+44 | |         Ok(())
+45 | |     }
+46 | | }
+   | |_^
+
+error: duplicate #[task] argument `max_input`; keep a single `max_input = ..`
+  --> tests/ui/fail/task_arguments.rs:51:24
+   |
+51 | #[task(max_input = 64, max_input = 128)]
+   |                        ^^^^^^^^^^^^^^^
+
+error: unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, encrypted, priority, queue, retry, exclusive, exclusive_policy, unique, unique_until, unique_period, unique_on_conflict, rate, global_concurrency or slow
+  --> tests/ui/fail/task_arguments.rs:61:8
+   |
+61 | #[task(retries = 3)]
+   |        ^^^^^^^
+
+error: invalid #[task] max_input integer; write an unsigned decimal that fits in usize
+  --> tests/ui/fail/task_arguments.rs:71:20
+   |
+71 | #[task(max_input = -1)]
+   |                    ^
+
+error: #[task] requires a non-generic impl block; move the type parameter into a concrete field type
+  --> tests/ui/fail/task_arguments.rs:81:5
+   |
+81 | impl<T: Send + Sync + 'static> NormalTask for Generic<T> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[task] no longer accepts version; payloads are self-describing and `version` is removed; give a new field #[serde(default)] so old and new processes interoperate
+  --> tests/ui/fail/task_arguments.rs:90:8
+   |
+90 | #[task(version = 2)]
+   |        ^^^^^^^
+
+error: #[task] reads output and error from `async fn run`; write it as `async fn`
+   --> tests/ui/fail/task_arguments.rs:102:5
+    |
+102 |     fn run(self, _ctx: &TaskCtx) -> impl std::future::Future<Output = Result<(), AppErr>> + Send {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: #[task] reads output and error from the return type of `run`; write `-> Result<Output, Error>`
+   --> tests/ui/fail/task_arguments.rs:112:40
+    |
+112 |     async fn run(self, _ctx: &TaskCtx) -> u32 {
+    |                                        ^^^^^^
+
+error: #[task] takes Output and Error from this signature; write the concrete types, for example `Result<u32, AppErr>`
+   --> tests/ui/fail/task_arguments.rs:122:50
+    |
+122 |     async fn run(self, _ctx: &TaskCtx) -> Result<Self::Output, AppErr> {
+    |                                                  ^^^^^^^^^^^^

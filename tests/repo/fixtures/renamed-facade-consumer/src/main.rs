@@ -1,0 +1,97 @@
+use backend::prelude::*;
+use backend::task::TaskService;
+use backend::testing::TestApp;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+static EVENT_VALUE: AtomicU32 = AtomicU32::new(0);
+static TASK_VALUE: AtomicU32 = AtomicU32::new(0);
+
+#[event]
+struct Notice {
+    value: u32,
+}
+
+#[on(Notice)]
+async fn observe(ctx: &AppCtx, event: Notice) {
+    if ctx.state::<TaskService>().is_some() {
+        EVENT_VALUE.store(event.value, Ordering::Release);
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Work {
+    value: u32,
+}
+
+#[task(max_input = 64, max_result = 64)]
+impl NormalTask for Work {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
+        TASK_VALUE.store(self.value, Ordering::Release);
+        Ok(())
+    }
+}
+
+#[dispatch]
+async fn add_one(_ctx: &AppCtx, value: u32) -> Result<u32, AppErr> {
+    Ok(value + 1)
+}
+
+#[dispatch]
+async fn add_with_state(ctx: &AppCtx, value: u32) -> Result<u32, AppErr> {
+    let present = ctx.state::<TaskService>().is_some();
+    Ok(value + u32::from(present))
+}
+
+async fn wait_for(value: &AtomicU32, expected: u32) {
+    backend::tokio::time::timeout(Duration::from_secs(2), async {
+        while value.load(Ordering::Acquire) != expected {
+            backend::tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "handler value remained {} instead of {expected}",
+            value.load(Ordering::Acquire)
+        )
+    });
+}
+
+#[backend::main]
+async fn main() -> backend::Result<()> {
+    let running = TestApp::start(App::new()).await?;
+    let ctx = running.app().clone();
+
+    ctx.emit(Notice { value: 7 }).await.expect("event admission");
+    ctx.submit(Work { value: 11 })
+        .await
+        .expect("task admission")
+        .output()
+        .await
+        .expect("task output");
+    assert_eq!(add_one(&ctx, 41).await?, 42);
+    assert_eq!(add_with_state(&ctx, 8).await?, 9);
+    wait_for(&EVENT_VALUE, 7).await;
+    wait_for(&TASK_VALUE, 11).await;
+    ctx.submit(Work { value: 12 })
+        .after(Duration::from_millis(1))
+        .await
+        .expect("delayed task admission")
+        .output()
+        .await
+        .expect("delayed output");
+    wait_for(&TASK_VALUE, 12).await;
+    ctx.submit(Work { value: 13 })
+        .at(std::time::SystemTime::now() + Duration::from_millis(1))
+        .await
+        .expect("scheduled task admission")
+        .output()
+        .await
+        .expect("scheduled output");
+    wait_for(&TASK_VALUE, 13).await;
+
+    running.shutdown().await?;
+    println!("PASS: renamed kxed facade macros execute all capability bridges");
+    Ok(())
+}

@@ -1,0 +1,71 @@
+error: duplicate #[resident] argument `max_call`; keep a single `max_call = ..`
+ --> tests/ui/fail/resident_arguments.rs:8:27
+  |
+8 | #[resident(max_call = 64, max_call = 64)]
+  |                           ^^^^^^^^^^^^^
+
+error: unsupported #[resident] argument; expected name, error, max_call, max_reply, idle or tick
+  --> tests/ui/fail/resident_arguments.rs:11:12
+   |
+11 | #[resident(owner = "x")]
+   |            ^^^^^
+
+error: invalid #[resident] max_call integer; write an unsigned decimal that fits in usize
+  --> tests/ui/fail/resident_arguments.rs:14:23
+   |
+14 | #[resident(max_call = -1)]
+   |                       ^
+
+error: #[resident] must be applied to `impl Resident for Type { .. }`
+  --> tests/ui/fail/resident_arguments.rs:18:1
+   |
+18 | impl Room {}
+   | ^^^^^^^^^^^^
+
+error: #[resident] must be applied to `impl Resident for Type { .. }`
+  --> tests/ui/fail/resident_arguments.rs:21:6
+   |
+21 | impl Clone for Room {}
+   |      ^^^^^
+
+error: #[resident] requires a non-generic impl block; implement Resident for a concrete type
+  --> tests/ui/fail/resident_arguments.rs:24:5
+   |
+24 | impl<T> Resident for Wrapper<T> {}
+   |     ^^^
+
+error: #[resident] no longer accepts version; payloads are self-describing and `version` is removed; give a new field #[serde(default)] so old and new processes interoperate
+  --> tests/ui/fail/resident_arguments.rs:26:12
+   |
+26 | #[resident(version = 2)]
+   |            ^^^^^^^
+
+error: #[resident] no longer accepts namespace; `namespace` is renamed to `name`; write name = ".."
+  --> tests/ui/fail/resident_arguments.rs:29:12
+   |
+29 | #[resident(namespace = "chat.room")]
+   |            ^^^^^^^^^
+
+error: #[resident] no longer lists messages; annotate each `impl Handles<Message> for Type` with #[kxed::handles]
+  --> tests/ui/fail/resident_arguments.rs:32:12
+   |
+32 | #[resident(call = (), reply = ())]
+   |            ^^^^
+
+error: #[resident] generates Call, Reply and handle; annotate each `impl Handles<Message> for Type` with #[kxed::handles] instead
+  --> tests/ui/fail/resident_arguments.rs:37:14
+   |
+37 |     async fn handle(&mut self, call: u8, _ctx: &ResidentCtx) -> Result<u8, AppErr> {
+   |              ^^^^^^
+
+error: #[resident] goes on `impl Resident for Type { .. }`, not on the struct definition
+  --> tests/ui/fail/resident_arguments.rs:43:8
+   |
+43 | struct OnStruct;
+   |        ^^^^^^^^
+
+error: #[resident] uses `idle = "5m"` instead of `idle_timeout`
+  --> tests/ui/fail/resident_arguments.rs:45:12
+   |
+45 | #[resident(idle_timeout = "5m")]
+   |            ^^^^^^^^^^^^

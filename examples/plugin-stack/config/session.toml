@@ -1,0 +1,21 @@
+always_save = false
+max_record_bytes = 16384
+
+[memory]
+max_entries = 12288
+max_anonymous_entries = 4096
+
+[anonymous]
+ttl = "30m"
+
+[cookie]
+name = "kxed_plugin_stack"
+path = "/"
+same_site = "lax"
+secure = false
+http_only = true
+protection = { mode = "signed", key = "" }
+
+[expiry]
+kind = "on_inactivity"
+duration = "1h"

@@ -1,0 +1,85 @@
+[package]
+name = "kxed-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Performance, capacity, reliability, and multi-process workloads for kxed"
+
+[[bin]]
+name = "kxed-gates"
+path = "src/bin/gates/main.rs"
+
+[[bin]]
+name = "kxed-fabric-node"
+path = "src/bin/fabric_node/main.rs"
+
+[[bin]]
+name = "kxed-fabric-orchestrator"
+path = "src/bin/fabric_orchestrator/main.rs"
+
+[[bin]]
+name = "kxed-resident-node"
+path = "src/bin/resident_node/main.rs"
+
+[[bin]]
+name = "kxed-resident-orchestrator"
+path = "src/bin/resident_orchestrator/main.rs"
+
+[[bin]]
+name = "kxed-task-orchestrator"
+path = "src/bin/task_orchestrator/main.rs"
+
+[[bin]]
+name = "kxed-event-orchestrator"
+path = "src/bin/event_orchestrator/main.rs"
+
+[[bin]]
+name = "kxed-saturate"
+path = "src/bin/saturate/main.rs"
+
+[[bin]]
+name = "kxed-surfaces"
+path = "src/bin/surfaces/main.rs"
+
+[[bin]]
+name = "kxed-livecell-browser"
+path = "src/bin/livecell_browser/main.rs"
+
+[[bin]]
+name = "kxed-dispatch-orchestrator"
+path = "src/bin/dispatch_orchestrator/main.rs"
+
+[[bin]]
+name = "kxed-bench-compare"
+path = "src/bin/bench_compare/main.rs"
+
+[dependencies]
+bytes = { workspace = true, default-features = true, features = ["serde"] }
+futures-util = { workspace = true, default-features = true }
+fred = { workspace = true, features = ["i-scripts"] }
+kxed = { workspace = true, features = ["auth-session", "authz", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-clickhouse", "search-meilisearch", "search-typesense", "security", "session", "task-postgres", "task-mysql", "task-redis"] }
+kxed-fabric = { workspace = true, features = ["testing"] }
+kxed-event.workspace = true
+kxed-presence.workspace = true
+kxed-task.workspace = true
+moka = { workspace = true, default-features = true }
+sea-orm = { workspace = true, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql", "sqlx-sqlite"] }
+sha2 = "0.11"
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "time", "process", "io-util", "io-std", "sync", "signal"] }
+tokio-tungstenite = { workspace = true, default-features = true }
+tracing-subscriber.workspace = true
+uuid = { workspace = true, default-features = true, features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

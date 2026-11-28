@@ -1,0 +1,47 @@
+//! 表格：查询状态、URL 往返、数据源、筛选器、列与渲染。可分享、可回退、可粘贴的状态进 URL，一次性状态留在 server component，表格因此在换进程重挂后仍停在同一页。
+
+pub mod column;
+mod component;
+pub mod filter;
+mod inline;
+pub mod query;
+pub mod records;
+mod render;
+pub mod state;
+#[cfg(test)]
+mod tests;
+pub mod url;
+pub mod wire;
+
+pub use column::{
+    cell_text, column_style, escape_segment, unescape_segment, BadgeColumn, CheckboxColumn,
+    ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnOption, DateColumn,
+    IconColumn, ImageColumn, NumberColumn, PreparedColumn, ProgressColumn, RatingColumn,
+    RecordLink, SelectColumn, TableColumn, TextColumn, TextInputColumn, ToggleColumn, EDIT_SEGMENT,
+};
+pub use component::{ExpandRender, ExpandedRow, Table};
+pub use filter::{
+    filter_layout_style, CustomFilter, DateRangeFilter, FilterOption, FilterState, FilterTexts,
+    FiltersLayout, LightFilter, PreparedFilter, QueryFilter, SelectFilter, TableFilter,
+    TernaryFilter, DEFAULT_VISIBLE_FILTERS,
+};
+pub use query::{
+    SortDirection, TableCapabilities, TableDensity, TableGroup, TablePagination, TableQuery,
+    TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE, MAX_SEARCH_CHARS,
+};
+pub use records::{
+    list_input, record_failure, record_loader, record_page, tree_records, MemoryRecords,
+    PageCursors, ProcedureRecords, ProcedureRecordsExt, Record, RecordError, RecordGroup,
+    RecordLoader, RecordPage, RecordSource, SharedRecordSource,
+};
+pub(crate) use render::table_view_style;
+pub use state::{
+    LoadStatus, RowCheckState, TableEvent, TableState, COLUMN_MOVE, DRAFT_PREFIX, FILTERS_SEGMENT,
+    FILTER_RESET, FILTER_SUBMIT, KEY_DETAILS, KEY_EXPANDED, KEY_FILTERS_OPEN, KEY_SELECTED,
+    REORDER_SEGMENT, SELECT_PAGE, SET_ALL, SET_TOGGLE, TABLE_FIELD_ROOT,
+};
+pub use url::{
+    TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_DIRECTION, KEY_GROUP,
+    KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, SEARCH_PREFIX,
+};
+pub use wire::{selected_keys, TableEdit, TableReorder};

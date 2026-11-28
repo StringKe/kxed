@@ -1,0 +1,44 @@
+[package]
+name = "kxed-presence"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["presence", "websocket", "rooms", "fanout", "cluster"]
+categories = ["web-programming::websocket", "asynchronous", "network-programming"]
+description = "Connection presence tracking, topic rooms, and cluster fan-out capability for kxed"
+documentation = "https://docs.rs/kxed-presence"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+fuzz = []
+
+[dependencies]
+bytes = { workspace = true, default-features = true, features = ["serde"] }
+futures-util = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-fabric.workspace = true
+parking_lot = { workspace = true, default-features = true }
+postcard.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-fabric = { workspace = true, features = ["testing"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[target.'cfg(kxed_loom)'.dependencies]
+loom = { workspace = true }
+
+[lints]
+workspace = true

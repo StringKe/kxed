@@ -1,0 +1,84 @@
+/* 骨架的三种导航布局（side、top、mix）与固定顶栏开关，读根节点的 data-kxed-layout 与 data-kxed-header。Top 与 Mix 的顶栏横跨整行，侧栏与主列排在下方。 */
+
+/* 没有侧栏的骨架只有主列一列：Side 的 without_sidebar、Top 的桌面态与当前一级没有条目的 Mix。 */
+.kxed-panel:not([data-kxed-sidebar]),
+.kxed-panel[data-kxed-layout='top'][data-kxed-sidebar] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: start;
+}
+
+.kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) > .kxed-panel-topbar {
+  grid-column: 1 / -1;
+}
+
+/* 品牌位在顶栏左端，名字不截成省略号之外的样子；横排导航占满品牌与工具区之间的空间。 */
+.kxed-panel-topbar > .kxed-panel-topbar-start > .kxed-brand {
+  flex: none;
+  padding-inline: 0;
+}
+
+/* Mix 侧栏在顶栏下沿起排，固定顶栏时自己滚动且不钻到顶栏下面。 */
+.kxed-panel[data-kxed-layout='mix'] > .kxed-panel-sidebar {
+  top: var(--kxed-topbar-height);
+  max-height: calc(100dvh - var(--kxed-topbar-height));
+}
+
+.kxed-panel[data-kxed-layout='mix'][data-kxed-header='static'] > .kxed-panel-sidebar {
+  top: 0;
+  max-height: 100dvh;
+}
+
+.kxed-panel[data-kxed-header='static'] .kxed-panel-topbar {
+  position: relative;
+}
+
+/* 桌面上品牌位与工具区都不收缩，横排导航只拿它们之间剩下的宽度，放不下的入口进「更多」，不再压到 logo 上。 */
+@media (width > 48rem) {
+  .kxed-panel:is([data-kxed-layout='top'], [data-kxed-layout='mix']) .kxed-panel-topbar-start {
+    flex: none;
+  }
+}
+
+/* Top 的侧栏只是窄屏抽屉，桌面上不出现，折叠键随之隐藏。 */
+@media (width > 48rem) {
+  .kxed-panel[data-kxed-layout='top'] > .kxed-panel-sidebar,
+  .kxed-panel[data-kxed-layout='top'] .kxed-panel-toggle {
+    display: none;
+  }
+}
+
+/* 窄屏：Top 的横排导航收进抽屉；Mix 的一级入口换到顶栏第二行，放不下时在行内横向滚动，侧栏照常是抽屉。 */
+@media (max-width: 48rem) {
+  .kxed-panel[data-kxed-layout='top'] .kxed-panel-topbar > .kxed-topnav {
+    display: none;
+  }
+
+  .kxed-panel[data-kxed-layout='mix'] .kxed-panel-topbar {
+    flex-wrap: wrap;
+  }
+
+  /* 顶栏左端只留 logo，品牌名改为仅读屏可见，把一行让给右侧图标按钮。 */
+  .kxed-panel-topbar > .kxed-panel-topbar-start > .kxed-brand .kxed-brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .kxed-panel[data-kxed-layout='mix'] .kxed-panel-topbar > .kxed-topnav {
+    order: 1;
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+
+  .kxed-panel[data-kxed-layout='mix'] > .kxed-panel-sidebar {
+    top: 0;
+    max-height: 100dvh;
+  }
+}

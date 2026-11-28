@@ -1,0 +1,19 @@
+[package]
+name = "kxed-example-hello"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Minimal zero-configuration HTTP application built with kxed"
+readme = "README.md"
+publish = false
+
+[dependencies]
+kxed.workspace = true
+
+[lints]
+workspace = true

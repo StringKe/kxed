@@ -1,0 +1,10 @@
+{
+  "_source": "Hand-built after https://docs.databend.com/developer/apis/http (Finalize Query)",
+  "id": "q-search",
+  "schema": [],
+  "data": [],
+  "state": "Succeeded",
+  "error": null,
+  "stats": { "running_time_ms": 6.8 },
+  "next_uri": null
+}

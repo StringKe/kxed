@@ -1,0 +1,16 @@
+error[E0277]: `ReplayOrder` derives Command but does not implement it
+ --> tests/ui/fail/command_missing_impl.rs:6:8
+  |
+6 | struct ReplayOrder {
+  |        ^^^^^^^^^^^ add `impl Command for ReplayOrder { async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> { .. } }`
+  |
+help: the trait `kxed_core::command::Command` is not implemented for `ReplayOrder`
+ --> tests/ui/fail/command_missing_impl.rs:6:1
+  |
+6 | struct ReplayOrder {
+  | ^^^^^^^^^^^^^^^^^^
+note: required by a bound in `kxed_core::command::erased_entry`
+ --> $WORKSPACE/crates/core/src/command/mod.rs
+  |
+  | pub const fn erased_entry<T: Command>() -> ErasedCommand {
+  |                              ^^^^^^^ required by this bound in `erased_entry`

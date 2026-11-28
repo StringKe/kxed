@@ -1,0 +1,33 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kxed
+resources:
+  - ../app
+  - ../../ingress/resources
+components:
+  - ../../forwarded-headers
+patches:
+  - target:
+      kind: Service
+      name: kxed-http
+    patch: |-
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: kxed-http
+        annotations:
+          traefik.ingress.kubernetes.io/service.serverstransport: kxed-kxed-upstream@kubernetescrd
+  - target:
+      kind: Service
+      name: kxed-tcp
+    patch: |-
+      - op: add
+        path: /spec/type
+        value: LoadBalancer
+  - target:
+      kind: Service
+      name: kxed-udp
+    patch: |-
+      - op: add
+        path: /spec/type
+        value: LoadBalancer

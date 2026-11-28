@@ -1,0 +1,3 @@
+# 入口页 / 与商品图片匿名可读，四个后台布局的前缀要求登录；账户路由由 FlyAccountPlugin 自己登记为匿名。
+default_policy = "anonymous"
+required_paths = ["/admin", "/top", "/mix", "/compact"]

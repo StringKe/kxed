@@ -1,0 +1,38 @@
+[package]
+name = "kxed-i18n"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["i18n", "fluent", "bcp47", "icu", "localization"]
+categories = ["internationalization", "localization"]
+description = "Fluent message catalogs, ICU formatting, and BCP 47 locale negotiation without runtime coupling"
+documentation = "https://docs.rs/kxed-i18n"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[dependencies]
+fluent-bundle = "0.16"
+fluent-langneg = { version = "0.14.2", features = ["cldr"] }
+icu_calendar = { workspace = true, features = ["compiled_data"] }
+icu_datetime = { workspace = true, features = ["compiled_data", "ixdtf"] }
+icu_decimal = { workspace = true, features = ["compiled_data"] }
+icu_experimental = { workspace = true, features = ["compiled_data"] }
+icu_locale_core = { workspace = true }
+icu_provider = { workspace = true }
+intl-memoizer = "0.5"
+thiserror = { workspace = true, default-features = true }
+tracing = { workspace = true, default-features = true }
+unic-langid = "0.9"
+
+[dev-dependencies]
+tempfile = { workspace = true, default-features = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

@@ -1,0 +1,5 @@
+error[E0599]: no method named `map_axum` found for mutable reference `&mut kxed::http::Router<Grouped>` in the current scope
+ --> tests/ui/fail/route_layer_scope.rs:7:15
+  |
+7 |         admin.map_axum(|routes| routes);
+  |               ^^^^^^^^ method not found in `&mut kxed::http::Router<Grouped>`

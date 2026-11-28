@@ -1,0 +1,18 @@
+# Tauri 2 的传递依赖约 1000 个，独立成 workspace 以免进入根 gate 的 all-features 构建；锁由 `cargo xtask desktop lock` 从根锁派生并由 `desktop-check` 核对。
+[workspace]
+members = ["kxed-tauri", "example"]
+resolver = "2"
+
+[workspace.package]
+version = "0.0.1-alpha"
+edition = "2021"
+rust-version = "1.98.1"
+license = "MIT OR Apache-2.0"
+publish = false
+repository = "https://github.com/StringKe/kxed"
+homepage = "https://kxed.dev"
+
+# kxed-tauri 开 `task-sqlite` 存 Task 记录，sqlx 随之进入依赖图，补丁与根 Cargo.toml 一致。
+[patch.crates-io]
+sqlx-core = { path = "../third_party/sqlx-core" }
+sqlx-sqlite = { path = "../third_party/sqlx-sqlite" }

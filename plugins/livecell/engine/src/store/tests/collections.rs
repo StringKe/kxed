@@ -1,0 +1,231 @@
+use super::*;
+use crate::store::budget::charged_len;
+use crate::store::merge::merged_array;
+use crate::store::rendered::{RenderedCollection, RenderedCollections};
+
+fn record() -> Value {
+    json!({
+        "profile": {"name": "Ada", "team": "core"},
+        "members": [
+            {"id": "a", "email": "x", "cost": 10, "phones": ["p1", "p2"]},
+            {"id": "b", "email": "y", "cost": 20},
+        ],
+    })
+}
+
+/// 页面按视图渲染了 members 与每个成员的 phones。
+fn rendered() -> RenderedCollections {
+    [
+        ("members".to_string(), RenderedCollection::View),
+        ("members.0.phones".to_string(), RenderedCollection::View),
+    ]
+    .into()
+}
+
+fn key(id: &str) -> Value {
+    json!({"$ref": {"key": id}})
+}
+
+#[test]
+fn the_merged_view_keeps_sibling_fields_under_a_partially_written_object() {
+    let store = json!({"profile": {"name": "Grace"}, "members": [{"id": "a"}]});
+    assert_eq!(
+        merge_schema(record(), &store),
+        json!({
+            "profile": {"name": "Grace", "team": "core"},
+            "members": [{"id": "a"}],
+        })
+    );
+    assert_eq!(merge_schema(record(), &Value::Null), record());
+}
+
+#[test]
+fn references_bind_by_item_key_not_by_position() {
+    let store = json!({"members": [
+        {"$ref": {"key": "b"}, "email": "z"},
+        {"$ref": {"key": "a"}, "phones": [{"$ref": {"key": "missing"}}]},
+        {"id": "1"},
+    ]});
+    let view = merge_schema(record(), &store);
+    // 嵌套数组的引用绑不上时只有这份数组让位给组件 state。
+    assert_eq!(
+        view["members"],
+        json!([
+            {"id": "b", "email": "z", "cost": 20},
+            {"id": "a", "email": "x", "cost": 10, "phones": ["p1", "p2"]},
+            {"id": "1"},
+        ])
+    );
+    assert_eq!(
+        merged_array(&record(), &store, "members.1.phones"),
+        Some(vec![json!("p1"), json!("p2")])
+    );
+}
+
+#[test]
+fn an_overlay_whose_item_is_gone_or_referenced_twice_is_dropped_whole() {
+    for store in [
+        json!({"members": [key("a"), {"$ref": {"key": "c"}, "email": "z"}]}),
+        json!({"members": [key("a"), key("a")]}),
+        json!({"members": [key("a"), {"$ref": 1}]}),
+    ] {
+        assert_eq!(merge_schema(record(), &store), record(), "{store}");
+    }
+}
+
+#[test]
+fn indexed_writes_reference_rendered_items_without_copying_them() {
+    let load = record;
+    let collections = rendered();
+    let base = CollectionBase::lazy(&load).with_collections(&collections);
+    let mut store = json!({});
+    assert_eq!(
+        apply_field_operation_with(
+            &mut store,
+            &update("field:members.0.email", json!("z")),
+            &base
+        ),
+        FieldApply::Written
+    );
+    let snapshot = crate::store::snapshot(&store).expect("references carry a size");
+    assert_eq!(
+        snapshot,
+        json!({"members": [{"$ref": {"key": "a"}, "email": "z"}, key("b")]})
+    );
+    let view = merge_schema(record(), &store);
+    assert_eq!(view["members"][0]["email"], json!("z"));
+    assert_eq!(view["members"][0]["cost"], json!(10));
+    assert_eq!(view["members"][1], record()["members"][1]);
+
+    // 标量条目就是集合字段渲染出来的取值，按值拷入。
+    assert_eq!(
+        apply_field_operation_with(
+            &mut store,
+            &update("field:members.0.phones.1", json!("q")),
+            &base
+        ),
+        FieldApply::Written
+    );
+    assert_eq!(store["members"][0]["phones"], json!(["p1", "q"]));
+}
+
+#[test]
+fn arrays_the_page_did_not_render_are_neither_referenced_nor_truncated() {
+    let load = || json!({"audit": [{"id": "hidden", "note": "n"}], "members": []});
+    let collections = rendered();
+    let base = CollectionBase::lazy(&load).with_collections(&collections);
+    let mut store = json!({});
+    for event in [
+        update("field:audit.0.note", json!("x")),
+        call(FIELD_REMOVE, vec![json!("audit"), json!(0)]),
+        update("field:audit", json!([{"$ref": {"key": "hidden"}}])),
+    ] {
+        assert_eq!(
+            apply_field_operation_with(&mut store, &event, &base),
+            FieldApply::Dropped
+        );
+        assert_eq!(store, json!({}));
+    }
+}
+
+#[test]
+fn client_references_are_rebound_once_per_item_and_charged_their_resolved_size() {
+    let big = "n".repeat(4096);
+    let load = || json!({"members": [{"id": "a", "note": big.clone()}, {"id": "b"}]});
+    let collections = rendered();
+    let base = CollectionBase::lazy(&load).with_collections(&collections);
+
+    let mut store = json!({});
+    let mut used = EMPTY_STORE_BYTES;
+    let mut forged = update("field:members", json!([key("a"), key("a"), key("a")]));
+    assert_eq!(
+        apply_field_operation_capped(&mut store, &mut used, 1 << 20, &mut forged, &base),
+        Ok(FieldApply::Dropped)
+    );
+    assert_eq!((store.clone(), used), (json!({}), EMPTY_STORE_BYTES));
+
+    let reference = update("field:members", json!([{"$ref": {"key": "a", "bytes": 1}}]));
+    assert_eq!(
+        apply_field_operation_capped(&mut store, &mut used, 1024, &mut reference.clone(), &base),
+        Err(FieldLimit::Bytes(1024))
+    );
+    assert_eq!(store, json!({}));
+    assert_eq!(
+        apply_field_operation_capped(
+            &mut store,
+            &mut used,
+            1 << 20,
+            &mut reference.clone(),
+            &base
+        ),
+        Ok(FieldApply::Written)
+    );
+    assert!(
+        used > big.len(),
+        "the reference is charged the item it expands to"
+    );
+    assert_eq!(used, charged_len(&store));
+    assert_eq!(
+        merge_schema(load(), &store)["members"],
+        json!([load()["members"][0]])
+    );
+
+    for mut step in [
+        call(
+            FIELD_ADD,
+            vec![json!("members"), json!({"$ref": {"key": "b"}})],
+        ),
+        update("field:members.1.$ref.bytes", json!(0)),
+        call(FIELD_REMOVE, vec![json!("members"), json!(0)]),
+    ] {
+        let _ = apply_field_operation_capped(&mut store, &mut used, 1 << 20, &mut step, &base);
+        assert_eq!(
+            used,
+            charged_len(&store),
+            "{} drifted the account",
+            step.target
+        );
+    }
+    assert_eq!(store, json!({"members": [{"id": "1"}]}));
+}
+
+#[test]
+fn collection_calls_start_from_the_referenced_array() {
+    let load = record;
+    let collections = rendered();
+    let base = CollectionBase::lazy(&load).with_collections(&collections);
+    let mut store = json!({});
+    assert_eq!(
+        apply_field_operation_with(&mut store, &call(FIELD_ADD, vec![json!("members")]), &base),
+        FieldApply::Consumed
+    );
+    assert_eq!(
+        crate::store::snapshot(&store).expect("references")["members"],
+        json!([key("a"), key("b"), {"id": "1"}])
+    );
+
+    let mut store = json!({});
+    apply_field_operation_with(
+        &mut store,
+        &call(FIELD_REMOVE, vec![json!("members"), json!(0)]),
+        &base,
+    );
+    assert_eq!(
+        merge_schema(record(), &store)["members"],
+        json!([record()["members"][1]])
+    );
+
+    let mut collections = rendered();
+    collections.insert(
+        "labels".to_string(),
+        RenderedCollection::Declared(vec![json!("a"), json!("b")]),
+    );
+    let base = CollectionBase::lazy(&load).with_collections(&collections);
+    let mut store = json!({});
+    apply_field_operation_with(
+        &mut store,
+        &call(FIELD_REMOVE, vec![json!("labels"), json!(0)]),
+        &base,
+    );
+    assert_eq!(store["labels"], json!(["b"]));
+}

@@ -1,0 +1,46 @@
+[package]
+name = "kxed-plugin-templates"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["templates", "minijinja", "jinja", "html", "ssr"]
+categories = ["template-engine", "web-programming::http-server"]
+description = "Server-side MiniJinja HTML template rendering and hot-reload plugin for kxed"
+documentation = "https://docs.rs/kxed-plugin-templates"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+autoreload = ["dep:tokio"]
+
+[dependencies]
+axum.workspace = true
+kxed-core.workspace = true
+minijinja = { version = "3.1.0", features = ["serde"] }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt"], optional = true }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+axum = { workspace = true, default-features = true }
+garde = { workspace = true, default-features = true }
+http-body-util = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugin-security.workspace = true
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[target.'cfg(kxed_loom)'.dependencies]
+loom = { workspace = true }
+
+[lints]
+workspace = true

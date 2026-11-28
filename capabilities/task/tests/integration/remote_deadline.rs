@@ -1,0 +1,230 @@
+use crate::support;
+
+use bytes::Bytes;
+use kxed_task::{
+    InstanceTrigger, RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest, RetryPolicy,
+    TaskAffinity, TaskId, TaskOrigin, TaskRoute, TaskRouteAdapter, TaskService, TaskSettings,
+    TaskSpec, TaskStatus,
+};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use support::{gate, wait_for, EchoTask, GateTask};
+
+type Captured = Arc<Mutex<Option<(Duration, Option<u64>)>>>;
+
+/// 只捕获 execute_remote 收到的 deadline 与请求里的 attempt 期限，不真正转发执行，用于断言远端超时预算的计算来源。
+struct CapturingAdapter {
+    captured: Captured,
+}
+
+impl TaskRouteAdapter for CapturingAdapter {
+    fn route(&self, _affinity: Option<&TaskAffinity>) -> TaskRoute {
+        TaskRoute::Remote
+    }
+
+    fn execute_remote(
+        &self,
+        request: Bytes,
+        deadline: Duration,
+        _affinity: Option<TaskAffinity>,
+    ) -> RemoteExecuteFuture {
+        let request = postcard::from_bytes::<RemoteExecuteRequest>(&request).unwrap();
+        *self
+            .captured
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some((deadline, request.attempt_deadline_unix_ms));
+        let reply = RemoteExecuteReply::Success(Bytes::from_static(b"ok"));
+        Box::pin(async move { Ok(Bytes::from(postcard::to_allocvec(&reply).unwrap())) })
+    }
+}
+
+#[tokio::test]
+async fn attempt_timeout_becomes_the_remote_deadline() {
+    let captured = Arc::new(Mutex::new(None));
+    let service = TaskService::with_adapter(
+        TaskSettings::default(),
+        Arc::new(CapturingAdapter {
+            captured: captured.clone(),
+        }),
+    )
+    .unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    let retry = RetryPolicy::none().with_attempt_timeout(Duration::from_millis(100));
+    let before = unix_ms(SystemTime::now());
+    let handle = service
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
+        .retry(retry)
+        .await
+        .unwrap();
+    wait_for(&handle, TaskStatus::Succeeded).await;
+    let after = unix_ms(SystemTime::now());
+    let (deadline, attempt_deadline) = captured
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .expect("execute_remote should have been called");
+    assert_eq!(deadline, Duration::from_millis(100));
+    let attempt_deadline = attempt_deadline.expect("the frame carries the attempt deadline");
+    assert!((before + 100..=after + 100).contains(&attempt_deadline));
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn undeclared_timeout_falls_back_to_settings_default() {
+    let captured = Arc::new(Mutex::new(None));
+    let settings = TaskSettings::default();
+    assert_eq!(settings.remote_execute_timeout, Duration::from_secs(5));
+    let service = TaskService::with_adapter(
+        settings,
+        Arc::new(CapturingAdapter {
+            captured: captured.clone(),
+        }),
+    )
+    .unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    let handle = service
+        .submit(EchoTask(vec![2]))
+        .max_result(128)
+        .await
+        .unwrap();
+    wait_for(&handle, TaskStatus::Succeeded).await;
+    let (deadline, attempt_deadline) = captured
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .expect("execute_remote should have been called");
+    assert_eq!(deadline, Duration::from_secs(5));
+    assert_eq!(attempt_deadline, None);
+    service.shutdown().await.unwrap();
+}
+
+fn unix_ms(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH).unwrap().as_millis() as u64
+}
+
+/// 直接构造入站请求：这几条用例断言的是接收侧的寿命与预算，不需要 coordinator。
+fn execute_request(
+    id: u64,
+    deadline_unix_ms: Option<u64>,
+    attempt_deadline_unix_ms: Option<u64>,
+) -> Bytes {
+    let task = GateTask {
+        id,
+        padding: Vec::new(),
+        cooperative: false,
+    };
+    let request = RemoteExecuteRequest {
+        kind: GateTask::KEY,
+        name: GateTask::NAME.to_owned(),
+        version: GateTask::VERSION,
+        task_id: TaskId::from_bytes([9; 16]),
+        attempt: 0,
+        origin: TaskOrigin::Instance(InstanceTrigger::Now),
+        context_deadline_unix_ms: deadline_unix_ms,
+        idempotency_key: None,
+        result_limit: 128,
+        payload: crate::support::payload(&task),
+        affinity: None,
+        actor: None,
+        attempt_deadline_unix_ms,
+        trace: None,
+        progress: None,
+    };
+    Bytes::from(postcard::to_allocvec(&request).unwrap())
+}
+
+/// 入站远端执行计入排空在途计数，handler 仍在运行时 `drain_for` 不会提前返回 `Ok`。
+#[tokio::test]
+async fn drain_waits_for_an_inbound_remote_handler() {
+    let service = Arc::new(TaskService::new(TaskSettings::default()).unwrap());
+    service.register_normal::<GateTask>().unwrap();
+    let executor = service.clone();
+    let running = tokio::spawn(async move {
+        executor
+            .accept_remote_execution(execute_request(9_401, None, None))
+            .await
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    let drained = service.drain_for(Duration::from_millis(200)).await;
+
+    assert!(drained.is_err(), "handler 仍在跑时 drain 不得报告已排空");
+    gate(9_401).open();
+    let reply = running.await.unwrap().unwrap();
+    assert!(matches!(
+        postcard::from_bytes::<RemoteExecuteReply>(&reply).unwrap(),
+        RemoteExecuteReply::Success(_)
+    ));
+    service.as_ref().shutdown().await.unwrap();
+}
+
+/// 未携带上下文截止时刻的入站请求受 `remote_execute_timeout` 约束，防止协调方失联后 handler 长期占用运行配额。
+#[tokio::test]
+async fn an_inbound_request_without_a_context_deadline_is_bounded_by_settings() {
+    let mut bounded = TaskSettings::default();
+    bounded.remote_execute_timeout = Duration::from_millis(100);
+    let service = TaskService::new(bounded).unwrap();
+    service.register_normal::<GateTask>().unwrap();
+
+    let reply = service
+        .accept_remote_execution(execute_request(9_402, None, None))
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(
+            postcard::from_bytes::<RemoteExecuteReply>(&reply).unwrap(),
+            RemoteExecuteReply::Aborted
+        ),
+        "兜底时限到期必须回一个「已开始执行、结果未知」的结构化 reply"
+    );
+    gate(9_402).open();
+    service.shutdown().await.unwrap();
+}
+
+/// 携带 attempt 期限的入站请求按该期限计时，handler 运行超过 `remote_execute_timeout` 仍在 attempt 期限内完成。
+#[tokio::test]
+async fn an_inbound_attempt_deadline_replaces_the_settings_budget() {
+    let mut bounded = TaskSettings::default();
+    bounded.remote_execute_timeout = Duration::from_millis(100);
+    let service = Arc::new(TaskService::new(bounded).unwrap());
+    service.register_normal::<GateTask>().unwrap();
+    let attempt = unix_ms(SystemTime::now() + Duration::from_secs(5));
+    let executor = service.clone();
+    let running = tokio::spawn(async move {
+        executor
+            .accept_remote_execution(execute_request(9_403, None, Some(attempt)))
+            .await
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    gate(9_403).open();
+
+    let reply = running.await.unwrap().unwrap();
+    assert!(matches!(
+        postcard::from_bytes::<RemoteExecuteReply>(&reply).unwrap(),
+        RemoteExecuteReply::Success(_)
+    ));
+    service.as_ref().shutdown().await.unwrap();
+}
+
+/// context deadline 早于 attempt 期限时仍以 context deadline 截断。
+#[tokio::test]
+async fn the_earlier_of_context_and_attempt_deadline_bounds_the_handler() {
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    service.register_normal::<GateTask>().unwrap();
+    let now = SystemTime::now();
+    let context = unix_ms(now + Duration::from_millis(100));
+    let attempt = unix_ms(now + Duration::from_secs(30));
+
+    let reply = service
+        .accept_remote_execution(execute_request(9_404, Some(context), Some(attempt)))
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        postcard::from_bytes::<RemoteExecuteReply>(&reply).unwrap(),
+        RemoteExecuteReply::Aborted
+    ));
+    gate(9_404).open();
+    service.shutdown().await.unwrap();
+}

@@ -1,0 +1,61 @@
+pub(crate) mod health;
+pub(crate) mod identity;
+pub(crate) mod memory;
+pub(crate) mod query_metrics;
+pub(crate) mod relative;
+pub(crate) mod release;
+
+#[cfg(all(test, feature = "sqlite"))]
+mod query_metrics_tests;
+#[cfg(all(test, feature = "sqlite"))]
+mod release_tests;
+
+use crate::DatabaseConfig;
+use kxed_core::ExposeSecret;
+use sea_orm::{Database, DatabaseConnection, DbErr};
+use std::time::{Duration, Instant};
+
+const BUSY_RETRY: Duration = Duration::from_millis(20);
+
+impl DatabaseConfig {
+    /// 按配置建立连接池并挂载 `kxed_database_query_duration_seconds` 耗时指标；多进程并发首次切换 SQLite WAL 触发的 BUSY/LOCKED 在 `startup_timeout` 内自动重试。
+    pub async fn connect(&self) -> Result<DatabaseConnection, DbErr> {
+        let deadline = Instant::now() + self.startup_timeout;
+        let sqlite = self.url.expose_secret().starts_with("sqlite:");
+        loop {
+            match Database::connect(self.connect_options()).await {
+                Err(error) if sqlite && busy(&error) && Instant::now() + BUSY_RETRY < deadline => {
+                    tokio::time::sleep(BUSY_RETRY).await;
+                }
+                Ok(mut connection) => {
+                    self::query_metrics::install(&mut connection);
+                    return Ok(connection);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    /// 判断 `url` 是否指向进程内 SQLite 内存库。
+    pub fn is_process_local(&self) -> bool {
+        self::memory::is_sqlite_memory(self.url.expose_secret())
+    }
+}
+
+/// SQLite 扩展错误码低 8 位主码：5 为 SQLITE_BUSY，6 为 SQLITE_LOCKED。
+#[cfg(feature = "sqlite")]
+fn busy(error: &DbErr) -> bool {
+    let DbErr::Conn(sea_orm::RuntimeErr::SqlxError(error)) = error else {
+        return false;
+    };
+    error
+        .as_database_error()
+        .and_then(|error| error.code())
+        .and_then(|code| code.parse::<u32>().ok())
+        .is_some_and(|code| matches!(code & 0xff, 5 | 6))
+}
+
+#[cfg(not(feature = "sqlite"))]
+fn busy(_: &DbErr) -> bool {
+    false
+}

@@ -1,0 +1,3 @@
+# 示例的业务文案只有简体中文，框架内置文案同样取 zh-CN。
+default_locale = "zh-CN"
+supported = ["zh-CN"]

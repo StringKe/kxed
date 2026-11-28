@@ -1,0 +1,150 @@
+use super::redact::{cell, flatten, is_under, key_path as path, overlay, Leaf, REDACTED};
+use super::{config_error, flag, load, optional, ready, Builtin, BuiltinOutcome, CONFIG_CHECK};
+use crate::app::cli::exit::CONFIG as EX_CONFIG;
+use crate::app::App;
+use futures_util::future::BoxFuture;
+use kxed_core::command::{usage_error, ArgKind, Cell, CommandTier, Output, ParsedArgs, Table};
+use kxed_core::AppErr;
+use serde_json::Value;
+
+pub(super) const CHECK: Builtin = Builtin {
+    path: &CONFIG_CHECK,
+    about: "Check the configuration that serve uses without binding ports or connecting to services; exits 0 on PASS and 78 on FAIL",
+    args: &[],
+    optional_values: &[],
+    tier: CommandTier::Offline,
+    run: run_check,
+};
+
+pub(super) const SHOW: Builtin = Builtin {
+    path: &["config", "show"],
+    about: "List the effective configuration values; secrets show as <redacted> and credentials inside values are removed",
+    args: &[
+        optional(
+            "namespace",
+            ArgKind::Positional,
+            "Only list this namespace or key prefix",
+            "NAMESPACE",
+        ),
+        flag("all", "Also list keys that are not configured and only have defaults"),
+    ],
+    optional_values: &[],
+    tier: CommandTier::Offline,
+    run: run_show,
+};
+
+/// 未认领的 namespace 没有 schema，判断不了哪些键是 secret，只列键名。
+const UNCLAIMED: &str = "<unclaimed>";
+
+fn run_check(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {
+    ready(check(&app, &args))
+}
+
+fn check(app: &App, args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
+    // `config.strict = false` 下只告警不报错的项经线程内 subscriber 写到 stderr；它不读环境变量，日志变量写错时照样能用。
+    // tracing 把线程内 subscriber 也算作「已安装」，日志变量的判定因此要先于它求值，再并进报告。
+    let logging_error = app.logging_error();
+    let warnings = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .with_writer(std::io::stderr)
+        .finish();
+    let mut report = tracing::subscriber::with_default(warnings, || app.check_config());
+    report.push_unique(logging_error);
+    let code = if report.is_ok() { 0 } else { EX_CONFIG };
+    let output = if args.has_flag("json") {
+        Output::value(&report)?
+    } else {
+        Output::text(report.to_string().trim_end())
+    };
+    Ok(BuiltinOutcome::with_code(output, code))
+}
+
+fn run_show(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {
+    ready(show(&app, &args).map(BuiltinOutcome::ok))
+}
+
+fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
+    let only: Option<String> = args
+        .value("namespace")
+        .map_err(|error| usage_error(error.to_string()))?;
+    let all = args.has_flag("all");
+    let repository = load(app)?;
+    // `get` 会把读过的路径记成已认领，未认领清单要在读取之前取。
+    let unclaimed = repository.unclaimed_namespaces();
+    let sources = repository.sources();
+    let readers = app.command_readers();
+    let checks = kxed_core::section_checks();
+    let namespaces: Vec<&str> = checks.iter().map(|check| check.namespace).collect();
+    // 参数可以是 namespace，也可以是它下面的键前缀或它上面的一段。
+    let related = |namespace: &str| {
+        only.as_deref()
+            .is_none_or(|only| is_under(namespace, only) || is_under(only, namespace))
+    };
+    let selected = |leaf: &Leaf, namespace: &str| {
+        only.as_deref()
+            .is_none_or(|only| is_under(&path(namespace, leaf), only))
+    };
+    if let Some(only) = only.as_deref() {
+        let known = namespaces
+            .iter()
+            .copied()
+            .chain(unclaimed.iter().map(String::as_str));
+        if !known.clone().any(&related) {
+            let known: Vec<&str> = known.collect();
+            return Err(usage_error(format!(
+                "no configuration namespace matches {only}; namespaces: {}",
+                known.join(", ")
+            )));
+        }
+    }
+    let mut table = Table::new(["key", "value"]).empty("No configured values.");
+    for check in checks.iter().filter(|check| related(check.namespace)) {
+        let configured = if repository.contains(check.namespace).map_err(config_error)? {
+            Some(
+                repository
+                    .get::<Value>(check.namespace)
+                    .map_err(config_error)?,
+            )
+        } else {
+            None
+        };
+        let value = match configured {
+            Some(value) if all => overlay((check.defaults)(), value),
+            Some(value) => value,
+            None if all && check.is_read_by(&readers) => (check.defaults)(),
+            None => continue,
+        };
+        // 嵌套 section 的键由它自己那一轮按自己的 secret_keys 输出，父 section 这里不重复也不泄露。
+        let nested = |leaf: &Leaf| {
+            let path = path(check.namespace, leaf);
+            namespaces.iter().any(|other| {
+                *other != check.namespace
+                    && is_under(other, check.namespace)
+                    && is_under(&path, other)
+            })
+        };
+        for leaf in flatten(check.namespace, &value) {
+            if !nested(&leaf) && selected(&leaf, check.namespace) {
+                // 写进加密配置文件的值不论键名都按 secret 处理，那是运维表明它保密的方式。
+                let value = if sources.is_credential(&path(check.namespace, &leaf)) {
+                    Cell::from(REDACTED)
+                } else {
+                    cell(&leaf, check.secret_keys)
+                };
+                table.push([Cell::from(leaf.key.clone()), value]);
+            }
+        }
+    }
+    for namespace in unclaimed
+        .iter()
+        .filter(|namespace| related(namespace.as_str()))
+    {
+        let value = repository.get::<Value>(namespace).map_err(config_error)?;
+        for leaf in flatten(namespace, &value) {
+            if selected(&leaf, namespace) {
+                table.push([Cell::from(leaf.key), Cell::from(UNCLAIMED)]);
+            }
+        }
+    }
+    Ok(table)
+}

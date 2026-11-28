@@ -1,0 +1,235 @@
+import { finishLeaveIfStalled, finishStalledAnimations, focusWhenShown, nextFrame, scheduleScrollLock, type AlpineMagics, type Component } from './alpine'
+
+interface ScrollShadowState {
+  start: boolean
+  end: boolean
+  actions: Record<string, string>
+  init(): void
+  destroy(): void
+  sync(element: Element): void
+}
+
+// 横向滚动容器两端是否还有被遮住的内容；scrollLeft 取绝对值，RTL 下同样成立。
+// 行动作列按内容定宽时，实测宽度经 x-bind:style 写成 --kxed-table-actions-width，morph 后由绑定重新写回。
+export function scrollShadow(): Component<ScrollShadowState> {
+  let self: ScrollShadowState & AlpineMagics
+  let observer: ResizeObserver | null = null
+  const measure = (element: Element) => {
+    const cell = element.querySelector<HTMLElement>('th[data-kxed-table-actions]')
+    if (!cell) return
+    const width = `${cell.getBoundingClientRect().width}px`
+    if (self.actions['--kxed-table-actions-width'] !== width) self.actions = { '--kxed-table-actions-width': width }
+  }
+  return {
+    start: false,
+    end: false,
+    actions: {},
+    init() {
+      self = this
+      const element = this.$el
+      self.sync(element)
+      // 图片、字体晚到会改变表格宽度：只在滚动与窗口缩放时重算，初始瞬间溢出的 end 会一直停在 true，固定列无端出阴影。
+      observer = new ResizeObserver(() => self.sync(element))
+      observer.observe(element)
+      for (const child of Array.from(element.children)) observer.observe(child)
+      const cell = element.querySelector('th[data-kxed-table-actions]')
+      if (cell) observer.observe(cell)
+      const table = element.querySelector('table')
+      if (table && table.parentElement !== element) observer.observe(table)
+    },
+    destroy() {
+      observer?.disconnect()
+    },
+    sync(element) {
+      const left = Math.abs(element.scrollLeft)
+      self.start = left > 0
+      self.end = left + element.clientWidth < element.scrollWidth - 1
+      measure(element)
+    },
+  }
+}
+
+export interface SpoilerOptions {
+  open?: boolean
+}
+
+interface SpoilerState {
+  open: boolean
+  overflow: boolean
+  init(): void
+}
+
+// 折叠时内容没有溢出就不显示展开按钮；测量推迟到 $nextTick，此刻 body 的 x-ref 已登记。
+export function spoiler(options: SpoilerOptions = {}): Component<SpoilerState> {
+  return {
+    open: options.open === true,
+    overflow: true,
+    init() {
+      const self = this as SpoilerState & AlpineMagics
+      self.$nextTick(() => {
+        const body = self.$refs.body
+        self.overflow = self.open || (!!body && body.scrollHeight > body.clientHeight + 1)
+      })
+    },
+  }
+}
+
+interface SidebarState {
+  sidebar: boolean
+  desktop: boolean
+  narrow: boolean
+  ready: boolean
+  init(): void
+  destroy(): void
+  toggle(): void
+  close(): void
+  closeOnLink(event: Event): void
+  trap(event: KeyboardEvent): void
+}
+
+const NARROW_QUERY = '(max-width: 48rem)'
+const SIDEBAR_STORAGE_KEY = 'kxed-sidebar'
+
+// 面板骨架的侧栏：宽屏的折叠偏好（desktop，写在 data-kxed-sidebar，读不到时用其服务端默认值）与窄屏的抽屉（sidebar，写在 data-kxed-drawer）分开，跨断点不互相当成折叠。
+// ready 经 x-bind 绑到 data-kxed-sidebar-ready 打开宽度过渡，morph 换掉根节点属性后由绑定写回；
+// 推迟一帧，首帧从服务端默认值切到本地偏好时不播动画。
+export function sidebar(): Component<SidebarState> {
+  let self: SidebarState & AlpineMagics
+  let media: MediaQueryList | null = null
+  // 视口跨过窄屏断点是自动换形态，不是用户折叠：关过渡两帧，侧栏与分组标题直接落在新形态，不播收窄动画。
+  const resized = (event: MediaQueryListEvent) => {
+    self.ready = false
+    self.narrow = event.matches
+    self.sidebar = !self.narrow && self.desktop
+    scheduleScrollLock()
+    nextFrame(() =>
+      nextFrame(() => {
+        self.ready = true
+      }),
+    )
+  }
+  return {
+    sidebar: true,
+    desktop: true,
+    narrow: false,
+    ready: false,
+    init() {
+      self = this
+      const root = this.$el
+      media = window.matchMedia(NARROW_QUERY)
+      self.narrow = media.matches
+      self.desktop = (readPreference(storageKey(root)) || root.dataset.kxedSidebar) !== 'collapsed'
+      self.sidebar = !self.narrow && self.desktop
+      nextFrame(() => {
+        self.ready = true
+      })
+      media.addEventListener('change', resized)
+    },
+    destroy() {
+      media?.removeEventListener('change', resized)
+      scheduleScrollLock()
+    },
+    toggle() {
+      self.sidebar = !self.sidebar
+      if (!self.narrow) {
+        self.desktop = self.sidebar
+        writePreference(storageKey(self.$el), self.sidebar ? 'open' : 'collapsed')
+      } else {
+        const backdrop = self.$el.querySelector('.kxed-panel-backdrop')
+        finishStalledAnimations(self.$refs.sidebar)
+        finishLeaveIfStalled(backdrop)
+        if (self.sidebar) {
+          queueMicrotask(() => focusWhenShown(() => self.$refs.sidebar?.querySelector<HTMLElement>('button, a[href]')))
+        }
+        queueMicrotask(scheduleScrollLock)
+      }
+    },
+    close() {
+      if (!self.narrow || !self.sidebar) return
+      self.sidebar = false
+      finishStalledAnimations(self.$refs.sidebar)
+      finishLeaveIfStalled(self.$el.querySelector('.kxed-panel-backdrop'))
+      queueMicrotask(() => {
+        self.$refs.toggle?.focus()
+        scheduleScrollLock()
+      })
+    },
+    closeOnLink(event) {
+      if (event.target instanceof Element && event.target.closest('a[href]')) self.close()
+    },
+    trap(event) {
+      const panel = self.$refs.sidebar
+      if (!self.narrow || !self.sidebar || !panel) return
+      const controls = Array.from(panel.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]')).filter((element) => !(element as HTMLButtonElement).disabled && element.tabIndex >= 0 && element.getClientRects().length > 0 && !element.closest('[inert]'))
+      const first = controls[0]
+      const last = controls[controls.length - 1]
+      if (!first) return
+      const active = document.activeElement
+      if (event.shiftKey && (active === first || !panel.contains(active))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (active === last || !panel.contains(active))) {
+        event.preventDefault()
+        first.focus()
+      }
+    },
+  }
+}
+
+// 服务端按面板写 data-kxed-sidebar-key，缺省面板与几套面板共域名时各记各的折叠偏好。
+const storageKey = (root: HTMLElement) => root.dataset.kxedSidebarKey || SIDEBAR_STORAGE_KEY
+const groupsKey = (group: HTMLElement) => `${storageKey(group.closest<HTMLElement>('[data-kxed-sidebar-key]') ?? group)}-groups`
+
+function readGroups(group: HTMLElement): Record<string, boolean> {
+  try {
+    return JSON.parse(readPreference(groupsKey(group)) || '{}') as Record<string, boolean>
+  } catch {
+    return {}
+  }
+}
+
+interface NavGroupState {
+  expanded: boolean
+  init(): void
+  toggle(): void
+}
+
+// 侧栏分组的开合按面板记在本地：导航树随页面 morph 重建，不记就回到服务端默认。
+// 含当前页的分组总是展开，否则用户点开的页面会藏在收起的分组里。
+export function navGroup(): Component<NavGroupState> {
+  // 开合由分组头里的按钮触发，那时 $el 是按钮而不是分组根，所以根在 init 时留下。
+  let group: HTMLElement
+  const name = () => group.dataset.kxedGroup || ''
+  return {
+    expanded: true,
+    init() {
+      const self = this as NavGroupState & AlpineMagics
+      group = self.$el
+      const stored = readGroups(group)[name()]
+      const holdsCurrent = !!group.querySelector('[aria-current="page"], [data-kxed-trail]')
+      self.expanded = holdsCurrent || (typeof stored === 'boolean' ? stored : group.dataset.kxedGroupOpen !== 'false')
+    },
+    toggle() {
+      const self = this as NavGroupState
+      self.expanded = !self.expanded
+      writePreference(groupsKey(group), JSON.stringify({ ...readGroups(group), [name()]: self.expanded }))
+    },
+  }
+}
+
+// localStorage 在隐私模式与沙箱 iframe 里访问即抛；侧栏开合是纯 UI 偏好，读写失败时退回默认值。
+function readPreference(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writePreference(key: string, value: string) {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // 存不下时只是刷新后回到默认开合。
+  }
+}

@@ -1,0 +1,97 @@
+/* SegmentedControl 字段：共享底槽包住一组原生 radio，选中态靠 `input:checked + span` 相邻兄弟选择器点亮。 */
+
+.kxed-segmented {
+  --kxed-segmented-root: var(--kxed-gray-1);
+  --kxed-segmented-root: light-dark(var(--kxed-gray-1), var(--kxed-dark-8));
+  --kxed-segmented-indicator: var(--kxed-white);
+  --kxed-segmented-indicator: light-dark(var(--kxed-white), var(--kxed-dark-5));
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: stretch;
+  gap: var(--kxed-space-half);
+  height: var(--kxed-input-height);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-1);
+  background: var(--kxed-segmented-root);
+}
+
+/* 字段外壳是单列栅格：不铺满时按选项宽度靠起点。 */
+.kxed-segmented:not(.kxed-segmented-full-width) {
+  justify-self: start;
+}
+
+.kxed-segmented-full-width {
+  display: flex;
+}
+
+.kxed-segmented-full-width label {
+  flex: 1 1 0;
+}
+
+.kxed-segmented label {
+  display: inline-flex;
+}
+
+/* 指示块比外壳矮上下两份内边距，外壳与同一行的输入框等高。 */
+.kxed-segmented-item {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-2);
+  width: 100%;
+  height: calc(var(--kxed-input-height) - 2 * var(--kxed-space-1));
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-input-px);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-input-line-height);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-mid) var(--kxed-ease-in-out), color var(--kxed-duration-mid) var(--kxed-ease-in-out), box-shadow var(--kxed-duration-mid) var(--kxed-ease-in-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-segmented input:not(:checked):not(:disabled) + .kxed-segmented-item:hover {
+  color: var(--kxed-text);
+}
+
+.kxed-segmented input:checked + .kxed-segmented-item {
+  background: var(--kxed-segmented-indicator);
+  color: var(--kxed-bright);
+  box-shadow: var(--kxed-shadow-xs);
+}
+
+.kxed-segmented input:disabled:not([data-kxed-readonly="true"]) + .kxed-segmented-item {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+/* 整个字段禁用时底槽与选中项都取 disabled token，选中项靠描边区分；只禁用单个选项时底槽不变。 */
+.kxed-segmented:has(input):not(:has(input:enabled, input[data-kxed-readonly="true"])) {
+  background: var(--kxed-disabled);
+}
+
+.kxed-segmented input:checked:disabled:not([data-kxed-readonly="true"]) + .kxed-segmented-item {
+  background: var(--kxed-disabled);
+  box-shadow: inset 0 0 0 1px var(--kxed-disabled-border);
+}
+
+/* 只读渲染为 disabled 加 data-kxed-readonly：底槽换 --kxed-readonly，保留选中指示块与文字色，光标不显示为可点。 */
+.kxed-segmented:has(input[data-kxed-readonly="true"]) {
+  background: var(--kxed-readonly);
+}
+
+.kxed-segmented input[data-kxed-readonly="true"] + .kxed-segmented-item {
+  cursor: default;
+}
+
+.kxed-segmented input:focus-visible + .kxed-segmented-item {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-segmented-icon {
+  display: inline-flex;
+  align-items: center;
+}

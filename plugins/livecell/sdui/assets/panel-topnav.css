@@ -1,0 +1,209 @@
+/* 顶栏横排导航：Top 布局的一级入口与下拉，Mix 布局的一级入口。当前页读 data-kxed-active，所在分支读 data-kxed-trail。 */
+
+/* 基准宽度取 0，可用宽度就是品牌位与工具区之间剩下的空间，runtime 据此量出放得下几个入口。 */
+.kxed-topnav {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 条目不折行。桌面上放不下的入口由 runtime 收进「更多」；窄屏的 Mix 入口行在行内横向滚动，两端有渐隐与箭头提示。 */
+.kxed-topnav-list {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+@media (max-width: 48rem) {
+  .kxed-topnav-list {
+    overflow-x: auto;
+  }
+}
+
+.kxed-topnav-entry {
+  position: relative;
+  flex: none;
+}
+
+.kxed-topnav-link,
+.kxed-topnav-trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-control-height-md);
+  padding: 0 var(--kxed-space-3);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+span.kxed-topnav-link {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+a.kxed-topnav-link:hover,
+.kxed-topnav-trigger:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-topnav-link:focus-visible,
+.kxed-topnav-trigger:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-topnav-trigger[data-kxed-trail='true'],
+.kxed-topnav-link[data-kxed-trail='true'] {
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-topnav-link[data-kxed-active='true'] {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-topnav-link[data-kxed-active='true']:hover {
+  background: var(--kxed-primary-light-hover);
+}
+
+/* 展开指示与侧栏分组头同一个折角：收起朝下，展开朝上。 */
+.kxed-topnav-trigger::after {
+  content: '';
+  flex: none;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  rotate: 45deg;
+  translate: 0 calc(var(--kxed-chevron-nudge) * -1);
+  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-topnav-trigger[aria-expanded='true']::after {
+  rotate: -135deg;
+  translate: 0 var(--kxed-chevron-nudge);
+}
+
+.kxed-topnav-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  align-items: center;
+  justify-content: center;
+}
+
+.kxed-topnav-link > .kxed-badge {
+  flex: none;
+  justify-content: center;
+  min-width: var(--kxed-pill-height-sm);
+}
+
+/* 下拉面板与 Menu 同一种外观：4px 内距、md 阴影，条目占满面板宽度。 */
+.kxed-topnav-panel {
+  position: absolute;
+  top: calc(100% + var(--kxed-space-1));
+  inset-inline-start: 0;
+  z-index: var(--kxed-z-dropdown);
+  display: grid;
+  gap: 0;
+  min-width: 11rem;
+  max-width: min(20rem, calc(100vw - 2 * var(--kxed-space-4)));
+  margin: 0;
+  padding: var(--kxed-space-1);
+  list-style: none;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-md);
+  transform-origin: top;
+}
+
+.kxed-topnav-panel.kxed-motion-slide-enter {
+  transition-duration: var(--kxed-duration-mid);
+  animation-duration: var(--kxed-duration-mid);
+}
+
+.kxed-topnav-panel.kxed-motion-slide-leave {
+  transition-duration: var(--kxed-duration-fast);
+  animation-duration: var(--kxed-duration-fast);
+}
+
+.kxed-topnav-panel .kxed-topnav-link {
+  display: flex;
+  width: 100%;
+  min-height: var(--kxed-row-height-dense);
+}
+
+.kxed-topnav-panel .kxed-topnav-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 「更多」里分组与带子项入口的小标题：不可点，只起分隔作用。面板放在行尾，绝对定位的退路向内展开。 */
+.kxed-topnav-heading {
+  display: block;
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-topnav-more > .kxed-topnav-panel {
+  inset-inline: auto 0;
+}
+
+/* 面板里的第二层每深一层缩进 24px，与侧栏一致。 */
+.kxed-topnav-children {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  padding-inline-start: var(--kxed-space-5);
+  list-style: none;
+}
+
+@supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
+  /* 面板 fixed 定位不受裁切，入口列表在 runtime 量宽之前超出的部分直接裁掉，不压到工具区。 */
+  .kxed-topnav {
+    overflow-x: clip;
+  }
+
+  .kxed-topnav-entry {
+    anchor-name: --kxed-topnav;
+    anchor-scope: --kxed-topnav;
+  }
+
+  .kxed-topnav-panel,
+  .kxed-topnav-more > .kxed-topnav-panel {
+    position: fixed;
+    position-anchor: --kxed-topnav;
+    inset: auto;
+    margin-block: var(--kxed-space-1);
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline;
+  }
+}
+
+/* 不支持 anchor positioning 时绝对定位的面板会被滚动容器裁切，条目改为折行。 */
+@supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
+  .kxed-topnav-list {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}

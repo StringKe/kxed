@@ -1,0 +1,205 @@
+//! 组件库的悬停说明只有 SDUI Tooltip 一种：每个收说明文字的公开 builder 渲染出 `role="tooltip"` 面板，不写原生 `title`。新组件加了说明 builder 就在这里登记一行；原生 `title` 只留给 `<option>` 与 SVG 图形，判据见 SDUI.md 的「反馈」。
+
+use crate::*;
+use serde_json::json;
+
+fn assert_sdui_tooltip(html: &str, text: &str) {
+    assert!(!html.contains(" title="), "native title: {html}");
+    assert!(html.contains("role=\"tooltip\""), "no SDUI Tooltip: {html}");
+    assert!(
+        html.contains(&format!(">{text}</span>")),
+        "missing text: {html}"
+    );
+    assert!(
+        html.contains("aria-describedby=\"kxed-tooltip-"),
+        "nothing described: {html}"
+    );
+    crate::csp_subset::assert_csp_subset(html);
+}
+
+fn schema(component: impl SchemaComponent) -> String {
+    component.render_schema(&ClosureCtx::empty()).into_string()
+}
+
+#[test]
+fn every_action_shaped_component_explains_itself_through_the_sdui_tooltip() {
+    let more = || Action::make("archive").label("Archive");
+    let rendered = [
+        Button::make("Delete").tooltip("Explain").render(),
+        Link::make("Docs", "/docs").tooltip("Explain").render(),
+        Action::make("save").tooltip("Explain").render(),
+        Action::make("rename")
+            .tooltip("Explain")
+            .modal(Modal::make("Rename"))
+            .render(),
+        ActionGroup::make([more()])
+            .label("More")
+            .tooltip("Explain")
+            .render(),
+        Menu::make("More")
+            .tooltip("Explain")
+            .items([MenuItem::action(more())])
+            .render(),
+        UserMenu::make("Ada")
+            .tooltip("Explain")
+            .link(Link::make("Profile", "/me"))
+            .render(),
+        TenantSwitcher::make([TenantChoice::new("acme", "Acme")])
+            .tooltip("Explain")
+            .render(),
+    ];
+    for html in rendered {
+        assert_sdui_tooltip(&html.into_string(), "Explain");
+    }
+    assert_sdui_tooltip(&schema(Popover::make("Help").tooltip("Explain")), "Explain");
+    assert_sdui_tooltip(
+        &schema(
+            Popconfirm::make("delete")
+                .label("Delete")
+                .tooltip("Explain"),
+        ),
+        "Explain",
+    );
+}
+
+#[test]
+fn fields_media_entries_and_navigation_explain_themselves_through_the_sdui_tooltip() {
+    assert_sdui_tooltip(
+        &TextInput::make("motto")
+            .tooltip("Explain")
+            .render()
+            .into_string(),
+        "Explain",
+    );
+    assert_sdui_tooltip(
+        &Checkbox::make("terms")
+            .tooltip("Explain")
+            .render()
+            .into_string(),
+        "Explain",
+    );
+    assert_sdui_tooltip(
+        &schema(
+            ToggleButtons::make("state")
+                .options([ToggleButtonOption::new("open", "Open")])
+                .tooltips([("open", "Explain")]),
+        ),
+        "Explain",
+    );
+    let group = AvatarGroup::make()
+        .avatars([Avatar::make("Ada"), Avatar::make("Bob")])
+        .max(1)
+        .render()
+        .into_string();
+    assert_sdui_tooltip(&group, "+1 more: Bob");
+    let entry = Infolist::make(json!({"email": "a@b.c"}))
+        .entry(TextEntry::make("email").tooltip("Explain"))
+        .render()
+        .into_string();
+    assert_sdui_tooltip(&entry, "Explain");
+    let navigation = Navigation::new()
+        .items([NavigationItem::make("Orders", "/orders")
+            .badge(NavigationBadge::make("3").tooltip("Explain"))])
+        .resolve_public("/");
+    let html =
+        crate::panel::navigation::render_navigation(&navigation, &ClosureCtx::empty(), "Main")
+            .into_string();
+    assert_sdui_tooltip(&html, "Explain");
+}
+
+#[tokio::test]
+async fn table_cells_explain_truncated_values_and_column_tooltips_through_the_sdui_tooltip() {
+    let rows = vec![json!({"id": 1, "note": "a long note that gets cut"})];
+    let mut state = TableState::new("notes", std::sync::Arc::new(MemoryRecords::new(rows)));
+    state.load().await;
+    let errors = std::collections::BTreeMap::new();
+    let store = json!({});
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &store, &viewer, RenderOperation::Direct, true);
+    let truncated = Table::make(&state)
+        .column(TextColumn::make("note").limit(6))
+        .selectable()
+        .render_schema(&ctx)
+        .into_string();
+    assert_sdui_tooltip(&truncated, "a long note that gets cut");
+    let explained = Table::make(&state)
+        .column(TextColumn::make("note").tooltip("Explain"))
+        .render_schema(&ctx)
+        .into_string();
+    assert_sdui_tooltip(&explained, "Explain");
+}
+
+fn duplicate_ids(html: &str) -> Vec<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut duplicates = Vec::new();
+    for chunk in html.split(" id=\"").skip(1) {
+        let id = chunk.split('"').next().unwrap_or_default().to_string();
+        if !seen.insert(id.clone()) {
+            duplicates.push(id);
+        }
+    }
+    duplicates
+}
+
+#[test]
+fn a_page_with_two_avatar_groups_calendars_and_editor_toolbars_has_no_duplicate_ids() {
+    let mut page = String::new();
+    for (visible, date, rich, markdown) in [
+        ("Ada", "starts", "body", "notes"),
+        ("Eve", "ends", "summary", "remarks"),
+    ] {
+        let group = AvatarGroup::make()
+            .avatars([Avatar::make(visible), Avatar::make("Bob")])
+            .max(1);
+        page.push_str(&group.render().into_string());
+        page.push_str(&DatePicker::make(date).render().into_string());
+        page.push_str(&RichText::make(rich).render().into_string());
+        page.push_str(&MarkdownEditor::make(markdown).render().into_string());
+    }
+    assert_eq!(page.matches(">+1 more: Bob</span>").count(), 2, "{page}");
+    assert!(page.matches("role=\"tooltip\"").count() >= 8, "{page}");
+    assert_eq!(duplicate_ids(&page), Vec::<String>::new(), "{page}");
+    for chunk in page.split("aria-describedby=\"kxed-tooltip-").skip(1) {
+        let id = chunk.split('"').next().unwrap_or_default();
+        let panel = format!(" id=\"kxed-tooltip-{id}\"");
+        assert_eq!(page.matches(&panel).count(), 1, "{id}: {page}");
+    }
+}
+
+#[tokio::test]
+async fn a_page_repeating_one_explanation_across_rows_tables_and_entries_has_no_duplicate_ids() {
+    let rows = || {
+        vec![
+            json!({"id": 1, "note": "same long note", "status": "open"}),
+            json!({"id": 2, "note": "same long note", "status": "open"}),
+            json!({"id": 3, "note": "other long note", "status": "done"}),
+        ]
+    };
+    let errors = std::collections::BTreeMap::new();
+    let store = json!({});
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &store, &viewer, RenderOperation::Direct, true);
+    let mut page = String::new();
+    for name in ["notes", "archive"] {
+        let mut state = TableState::new(name, std::sync::Arc::new(MemoryRecords::new(rows())));
+        state.load().await;
+        let table = Table::make(&state)
+            .column(TextColumn::make("note").limit(4))
+            .column(TextColumn::make("status").tooltip("Explain"))
+            .selectable()
+            .row_actions([Button::make("Edit")
+                .action("edit")
+                .tooltip("Explain")
+                .arguments(|ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or_default()])]);
+        page.push_str(&table.render_schema(&ctx).into_string());
+    }
+    let entries = Infolist::make(json!({"email": "a@b.c", "phone": "1"}))
+        .entry(TextEntry::make("email").tooltip("Explain"))
+        .entry(TextEntry::make("phone").tooltip("Explain"))
+        .render()
+        .into_string();
+    page.push_str(&entries);
+    assert!(page.matches("role=\"tooltip\"").count() >= 20, "{page}");
+    assert_eq!(duplicate_ids(&page), Vec::<String>::new(), "{page}");
+    crate::csp_subset::assert_csp_subset(&page);
+}

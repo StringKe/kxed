@@ -1,0 +1,64 @@
+error[E0425]: cannot find type `NodeId` in this scope
+ --> tests/ui/fail/prelude_no_internal.rs:5:19
+  |
+5 |     let _: Option<NodeId> = None;
+  |                   ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `FabricHandle` in this scope
+ --> tests/ui/fail/prelude_no_internal.rs:6:19
+  |
+6 |     let _: Option<FabricHandle> = None;
+  |                   ^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find value `DISPATCH_KIND` in this scope
+ --> tests/ui/fail/prelude_no_internal.rs:7:13
+  |
+7 |     let _ = DISPATCH_KIND;
+  |             ^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find value `dispatch_request` in this scope
+ --> tests/ui/fail/prelude_no_internal.rs:8:13
+  |
+8 |     let _ = dispatch_request;
+  |             ^^^^^^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `Reject` in this scope
+ --> tests/ui/fail/prelude_no_internal.rs:9:19
+  |
+9 |     let _: Option<Reject> = None;
+  |                   ^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `MapCtx` in this scope
+  --> tests/ui/fail/prelude_no_internal.rs:10:19
+   |
+10 |     let _: Option<MapCtx<()>> = None;
+   |                   ^^^^^^
+   |
+  ::: $WORKSPACE/crates/core/src/handler/context/mod.rs
+   |
+   | pub struct AppCtx {
+   | ----------------- similarly named struct `AppCtx` defined here
+   |
+help: a struct with a similar name exists
+   |
+10 -     let _: Option<MapCtx<()>> = None;
+10 +     let _: Option<AppCtx<()>> = None;
+   |
+
+error[E0425]: cannot find type `TaskOptions` in this scope
+  --> tests/ui/fail/prelude_no_internal.rs:11:19
+   |
+11 |     let _: Option<TaskOptions> = None;
+   |                   ^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `TaskOutcome` in this scope
+  --> tests/ui/fail/prelude_no_internal.rs:12:19
+   |
+12 |     let _: Option<TaskOutcome<()>> = None;
+   |                   ^^^^^^^^^^^ not found in this scope
+
+error[E0425]: cannot find type `RuntimeConfig` in this scope
+  --> tests/ui/fail/prelude_no_internal.rs:13:19
+   |
+13 |     let _: Option<RuntimeConfig> = None;
+   |                   ^^^^^^^^^^^^^ not found in this scope

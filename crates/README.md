@@ -1,0 +1,30 @@
+# 内核、传输层与应用主包（Crates）
+
+本目录存放 kxed 的底层契约内核、过程宏、多进程传输层与应用主包（facade）。日常开发业务应用时只需依赖 `kxed` 主包；编写独立插件或底层扩展时按需依赖 `kxed-core`。
+
+默认必装的五大业务能力位于 [`capabilities/`](../capabilities/README.md)，按 feature 选装的官方集成插件与服务端 UI 位于 [`plugins/`](../plugins/README.md)。
+
+## 依赖方向
+
+```mermaid
+flowchart LR
+    app["业务应用 / 示例"] -->|"日常开发"| facade["kxed 主包"]
+    facade --> caps["内置能力包 (capabilities/*)"]
+    app -->|"编写独立插件"| direct["kxed-core · 官方与第三方插件"]
+```
+
+## 子包职责一览
+
+| 目录 | Package | 核心职责 |
+| --- | --- | --- |
+| [`kxed`](kxed/README.md) | `kxed` | 应用主包：导出 `App`、`Running`、`prelude`、协议 API 与官方插件重导出，完成默认能力装配 |
+| [`core`](core/README.md) | `kxed-core` | 契约内核：配置仓库、`Plugin` 生命周期 SPI、HTTP / WebSocket 请求流水线、健康度与测试夹具 |
+| [`fabric`](fabric/README.md) | `kxed-fabric` | 传输运行时：`N=1` 本机与 `N>1` 多进程共用的成员发现、加密 TCP 会话、信用流控、ask/ack 与 HRW 放置内核 |
+| [`macros`](macros/README.md) | `kxed-macros` | 过程宏实现：`#[kxed::main]`、Procedure / Task / Event / Resident 属性宏及 `Validate`、`ConfigSection`、`CallFailure`、`Command` 派生宏 |
+| [`duration`](duration/README.md) | `kxed-duration` | 时长与时刻文本编解码：供编译期宏属性与运行期配置共用 `1h 30m`、`500ms` 等对称解析与格式化 |
+| [`smoke`](smoke/README.md) | `kxed-smoke` | 真实子进程冒烟套件：验证信号停机、故障回滚、配置预检与 CLI 退出码（不对外发布） |
+
+架构与组装边界：
+
+- **默认装配与统一生命周期**：`kxed` 主包默认挂载五大内置能力包（见 [SPEC 第 3.1 节](../docs/SPEC.md#31-plugin-系统)），并在 `topic/` 与 `events.rs` 中基于 `kxed-presence` 实现 `push` 与 `broadcast`；业务与官方插件通过 `App::plugin(..)` 接入同一张依赖图与逆序停机流程。
+- **插件与性能门禁位置**：数据库、缓存、认证授权、检索与 Livecell / SDUI / Fly 位于 [`plugins/`](../plugins/README.md)；全链路性能门禁位于 [`benchmark/`](../benchmark/README.md)。完整目录规范见 [`LAYOUT.md`](../docs/LAYOUT.md)。

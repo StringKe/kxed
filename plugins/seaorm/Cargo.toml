@@ -1,0 +1,60 @@
+[package]
+name = "kxed-plugin-seaorm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["seaorm", "database", "sql", "migration", "orm"]
+categories = ["database", "asynchronous"]
+description = "Managed SeaORM connection lifecycle, migrations, keyset cursors, optimistic locks, and audit columns for kxed"
+documentation = "https://docs.rs/kxed-plugin-seaorm"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+default = ["postgres"]
+postgres = ["sea-orm/sqlx-postgres", "sea-orm-migration?/sqlx-postgres"]
+mysql = ["sea-orm/sqlx-mysql", "sea-orm-migration?/sqlx-mysql"]
+sqlite = ["sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35", "sea-orm-migration?/sqlx-sqlite"]
+migration = ["dep:sea-orm-migration"]
+decimal = ["sea-orm/with-rust_decimal"]
+time = ["sea-orm/with-time"]
+stream = ["sea-orm/stream"]
+object-store = ["dep:kxed-plugin-object-store", "kxed-plugin-object-store/multipart", "kxed-core/multipart"]
+testing = ["tokio/rt"]
+fuzz = []
+
+[dependencies]
+axum.workspace = true
+kxed-duration = { workspace = true, default-features = true }
+inventory = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["sea-orm"] }
+kxed-procedure.workspace = true
+kxed-plugin-object-store = { workspace = true, optional = true }
+kxed-plugin-seaorm-macros.workspace = true
+log = "0.4.34"
+metrics = { workspace = true, default-features = true }
+sea-orm = { workspace = true, features = ["macros", "runtime-tokio-rustls", "with-time", "with-json", "with-uuid"] }
+sea-orm-migration = { workspace = true, optional = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+time = { workspace = true, default-features = true, features = ["formatting", "macros"] }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+utoipa = { workspace = true, features = ["macros"] }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+trybuild = { workspace = true, default-features = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

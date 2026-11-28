@@ -1,0 +1,42 @@
+[Unit]
+Description=kxed full backend
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=kxed
+Group=kxed
+StateDirectory=kxed
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/kxed
+Environment=MALLOC_ARENA_MAX=2
+EnvironmentFile=/etc/kxed/kxed.env
+ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256
+ExecStartPre=/usr/bin/test -r ${KXED_CONFIG_DIR}/environments/${KXED_ENV}/tasks.toml
+ExecStartPre=/usr/bin/test -r ${KXED_CONFIG_DIR}/environments/${KXED_ENV}/auth.toml
+# 预检放在主进程里：RestartPreventExitStatus 只看主进程的退出码，ExecStartPre 以 78 退出时照样每 2 秒重跑。
+ExecStart=/bin/sh -c '/opt/kxed/bin/kxed-example-full-backend config check && exec /opt/kxed/bin/kxed-example-full-backend'
+Restart=on-failure
+RestartSec=2s
+RestartPreventExitStatus=78
+LimitNOFILE=65536
+MemoryMax=512M
+KillSignal=SIGTERM
+TimeoutStopSec=30s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

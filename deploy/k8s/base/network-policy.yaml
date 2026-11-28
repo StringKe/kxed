@@ -1,0 +1,72 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kxed-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kxed-app
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kxed-app
+      ports:
+        - port: 7900
+          protocol: TCP
+        - port: 7901
+          protocol: UDP
+    # HTTP 单独成条且固定在下标 1：forwarded-headers component 按下标给它加 from。
+    - ports:
+        - port: 8080
+          protocol: TCP
+    # 运维端口只接受打了抓取标签的 namespace；kubelet 探针来自 Pod 所在 node，NetworkPolicy 始终放行。
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kxed.io/metrics-scraper: "true"
+      ports:
+        - port: 9090
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kxed-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: kxed-app
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: kxed-app
+      ports:
+        - port: 7900
+          protocol: TCP
+        - port: 7901
+          protocol: UDP
+    # 数据库与 Redis 地址由部署方的 Secret 决定，这里只按端口放行；部署方应把 to 收窄到实际地址。
+    - ports:
+        - port: 5432
+          protocol: TCP
+        - port: 3306
+          protocol: TCP
+        - port: 4000
+          protocol: TCP
+        - port: 6379
+          protocol: TCP

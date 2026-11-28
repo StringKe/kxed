@@ -1,0 +1,50 @@
+[package]
+name = "kxed-livecell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["sdui", "ssr", "websocket", "ui", "html"]
+categories = ["web-programming", "web-programming::websocket"]
+description = "Server-driven reactive HTML component engine and DOM diff runtime for kxed"
+documentation = "https://docs.rs/kxed-livecell"
+readme = "README.md"
+exclude = ["browser/**", "e2e/**", "package.json", "package-lock.json", "tests/**"]
+
+[features]
+default = []
+testing = ["dep:tempfile", "dep:tokio-tungstenite", "futures-util/sink"]
+
+[dependencies]
+blake3.workspace = true
+fnv = "1"
+futures-util = { workspace = true, features = ["std"] }
+getrandom = "0.4.3"
+html5ever.workspace = true
+inventory = { workspace = true, default-features = true }
+kxed-i18n.workspace = true
+percent-encoding = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true, features = ["float_roundtrip"] }
+subtle = { workspace = true, default-features = true }
+tempfile = { workspace = true, default-features = true, optional = true }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tokio-tungstenite = { workspace = true, default-features = true, optional = true }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[target.'cfg(kxed_loom)'.dependencies]
+loom = { workspace = true }
+
+[lints]
+workspace = true

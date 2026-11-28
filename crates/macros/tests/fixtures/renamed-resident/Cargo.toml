@@ -1,0 +1,19 @@
+[package]
+name = "kxed-renamed-resident"
+version = "0.0.0"
+edition = "2021"
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme.workspace = true
+description = "Compilation fixture for Resident macros with a renamed capability dependency"
+
+[dependencies]
+resident_runtime = { package = "kxed-resident", path = "../../../../../capabilities/resident" }
+kxed-task.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt"] }

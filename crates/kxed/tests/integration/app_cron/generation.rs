@@ -1,0 +1,109 @@
+use super::{every_second, hourly, names, Digest};
+use kxed::app::Running;
+use kxed::prelude::*;
+use kxed::task::TaskSpec;
+
+/// 部署配置 `tasks.cron.generation` 覆盖构建时刻，同一个 binary 换代次不需要重新构建。
+pub(super) fn storage(directory: &tempfile::TempDir, generation: u64) -> ConfigLoader {
+    let tasks = directory.path().join("tasks.sqlite");
+    let mut loader = ConfigLoader::testing()
+        .with_override(
+            "tasks.storage.url",
+            format!("sqlite://{}?mode=rwc", tasks.display()),
+        )
+        .unwrap()
+        .with_override("tasks.cron.generation", generation.to_string())
+        .unwrap();
+    for key in [
+        "fabric.cluster.bind",
+        "fabric.gossip.bind",
+        "server.http.bind",
+        "server.tcp.bind",
+        "server.udp.bind",
+    ] {
+        loader = loader.with_override(key, "127.0.0.1:0").unwrap();
+    }
+    loader
+}
+
+/// 第 2 版把 `Digest` 改成每秒一次并新加 `weekly`，其余版本每小时一次。
+async fn start(directory: &tempfile::TempDir, generation: u64, release: u8) -> Running {
+    let schedule = if release == 2 {
+        every_second()
+    } else {
+        hourly()
+    };
+    let mut app = App::new()
+        .config(storage(directory, generation))
+        .cron(schedule, Digest);
+    if release == 2 {
+        app = app.cron_named("weekly", hourly(), Digest);
+    }
+    app.start().await.unwrap()
+}
+
+async fn digest_expression(running: &Running) -> String {
+    running
+        .app()
+        .cron_schedules::<Digest>(None, 256)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|schedule| schedule.name.as_deref() == Some(Digest::NAME))
+        .expect("App::cron(Digest) is declared by every release")
+        .expression
+}
+
+/// 滚动发布期间低代次节点重启既不撤销也不覆盖高代次注册的 `App::cron`；回退部署时显式配置更高代次后该声明重新生效。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn an_older_cron_generation_keeps_plans_added_by_a_newer_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let identity = Some(Digest::NAME.to_owned());
+    let mut both = vec![identity.clone(), Some("weekly".to_owned())];
+    both.sort();
+
+    let v1 = start(&directory, 1, 1).await;
+    let v1_expression = digest_expression(&v1).await;
+    v1.shutdown().await.unwrap();
+    let v2 = start(&directory, 2, 2).await;
+    assert_eq!(names(&v2).await, both);
+    let v2_expression = digest_expression(&v2).await;
+    assert_ne!(v2_expression, v1_expression);
+    v2.shutdown().await.unwrap();
+
+    let restarted = start(&directory, 1, 1).await;
+    assert_eq!(
+        names(&restarted).await,
+        both,
+        "generation 1 must not retire a plan declared by generation 2"
+    );
+    assert_eq!(
+        digest_expression(&restarted).await,
+        v2_expression,
+        "generation 1 must not overwrite a plan declared by generation 2"
+    );
+    restarted.shutdown().await.unwrap();
+
+    let rollback = start(&directory, 3, 1).await;
+    assert_eq!(names(&rollback).await, vec![identity]);
+    assert_eq!(digest_expression(&rollback).await, v1_expression);
+    rollback.shutdown().await.unwrap();
+}
+
+/// 代次不是 u64、宽限期为零时在预检里 fail-closed，错误指名公开键且不回显输入值。
+#[test]
+fn invalid_cron_config_fails_closed_by_public_key() {
+    for (key, value, named) in [
+        ("tasks.cron.generation", "release-7", "generation"),
+        ("tasks.cron.misfire_grace", "0s", "cron.misfire_grace"),
+    ] {
+        let loader = ConfigLoader::testing().with_override(key, value).unwrap();
+        let report = App::new().config(loader).check_config();
+        let error = report
+            .errors
+            .iter()
+            .find(|error| error.contains(named))
+            .unwrap_or_else(|| panic!("{key}={value} must fail closed: {report}"));
+        assert!(!error.contains("release-7"), "{key}: {error}");
+    }
+}

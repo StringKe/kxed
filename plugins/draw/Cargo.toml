@@ -1,0 +1,27 @@
+[package]
+name = "kxed-plugin-draw"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["random", "shuffle", "blake3", "commit-reveal", "fairness"]
+categories = ["cryptography"]
+description = "Unbiased OS-seeded shuffles, weighted draws, and BLAKE3 commit-reveal witnesses for kxed"
+documentation = "https://docs.rs/kxed-plugin-draw"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[dependencies]
+blake3 = { workspace = true, default-features = true }
+const-hex = { workspace = true, default-features = true }
+getrandom = "0.4.3"
+thiserror = { workspace = true, default-features = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

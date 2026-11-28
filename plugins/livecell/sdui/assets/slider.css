@@ -1,0 +1,89 @@
+/* Slider：白底主色描边拇指，拇指与同档勾选框等大，轨道高是拇指的 3/10（md 6px），随字段档位一起变化；填充轨道按服务端写入的百分比画出已选段。 */
+input.kxed-slider {
+  --kxed-slider-rail: var(--kxed-gray-2);
+  --kxed-slider-rail: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+  --kxed-slider-track: var(--kxed-slider-rail);
+  --kxed-slider-track-height: calc(var(--kxed-check-size) * 0.3);
+  appearance: none;
+  width: 100%;
+  height: var(--kxed-check-size);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input.kxed-slider.kxed-slider-filled {
+  --kxed-slider-direction: to right;
+  --kxed-slider-track: linear-gradient(var(--kxed-slider-direction), var(--kxed-primary) var(--kxed-slider-fill, 0%), var(--kxed-slider-rail) var(--kxed-slider-fill, 0%));
+}
+
+/* 原生 range 在 RTL 下从右侧起算，已选段跟着从右画。 */
+input.kxed-slider.kxed-slider-filled:dir(rtl) {
+  --kxed-slider-direction: to left;
+}
+
+input.kxed-slider:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+input.kxed-slider::-webkit-slider-runnable-track {
+  height: var(--kxed-slider-track-height);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-slider-track);
+}
+
+input.kxed-slider::-moz-range-track {
+  height: var(--kxed-slider-track-height);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-slider-track);
+}
+
+input.kxed-slider::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--kxed-check-size);
+  height: var(--kxed-check-size);
+  margin-top: calc((var(--kxed-slider-track-height) - var(--kxed-check-size)) / 2);
+  border: var(--kxed-space-1) solid var(--kxed-primary);
+  border-radius: 50%;
+  background: var(--kxed-white);
+}
+
+input.kxed-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--kxed-check-size);
+  height: var(--kxed-check-size);
+  border: var(--kxed-space-1) solid var(--kxed-primary);
+  border-radius: 50%;
+  background: var(--kxed-white);
+}
+
+input.kxed-slider:disabled:not([data-kxed-readonly="true"]) {
+  --kxed-slider-track: var(--kxed-disabled);
+  cursor: not-allowed;
+}
+
+/* 只读渲染为 disabled 加 data-kxed-readonly：只换未填充的底轨，主色填充段与滑块保留，光标不显示为可点。 */
+input.kxed-slider[data-kxed-readonly="true"] {
+  --kxed-slider-rail: var(--kxed-readonly);
+  cursor: default;
+}
+
+input.kxed-slider:disabled:not([data-kxed-readonly="true"])::-webkit-slider-thumb {
+  border-color: var(--kxed-disabled-color);
+  background: var(--kxed-disabled);
+}
+
+input.kxed-slider:disabled:not([data-kxed-readonly="true"])::-moz-range-thumb {
+  border-color: var(--kxed-disabled-color);
+  background: var(--kxed-disabled);
+}
+
+.kxed-slider-pips {
+  display: flex;
+  justify-content: space-between;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}

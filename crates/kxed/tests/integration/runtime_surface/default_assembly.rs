@@ -1,0 +1,121 @@
+use super::*;
+
+#[derive(Clone)]
+struct DefaultLifecycleProbe {
+    phases: std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>,
+}
+
+impl kxed::plugin::Plugin for DefaultLifecycleProbe {
+    async fn start(&mut self, _ctx: kxed::plugin::PluginRun) -> kxed::plugin::PluginResult {
+        self.phases.lock().unwrap().push("start");
+        Ok(())
+    }
+
+    async fn ready(&mut self, _ctx: kxed::plugin::PluginRun) -> kxed::plugin::PluginResult {
+        self.phases.lock().unwrap().push("ready");
+        Ok(())
+    }
+
+    async fn drain(&mut self, _ctx: kxed::plugin::PluginStop) -> kxed::plugin::PluginResult {
+        self.phases.lock().unwrap().push("drain");
+        Ok(())
+    }
+
+    async fn shutdown(&mut self, _ctx: kxed::plugin::PluginStop) -> kxed::plugin::PluginResult {
+        self.phases.lock().unwrap().push("shutdown");
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn default_assembly_and_custom_plugin_share_one_lifecycle() {
+    use kxed::plugin::PluginId;
+
+    let phases = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let running = App::new()
+        .config(test_config(true, true, true))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .plugin(DefaultLifecycleProbe {
+            phases: phases.clone(),
+        })
+        .start()
+        .await
+        .expect("default assembly");
+
+    let statuses = running.plugin_statuses();
+    assert!(statuses.iter().all(|status| status.ready));
+    let names = statuses
+        .iter()
+        .map(|status| status.plugin)
+        .collect::<Vec<_>>();
+    status_position(&names, PluginId::of::<DefaultLifecycleProbe>().name());
+
+    running.shutdown().await.expect("default set shutdown");
+    assert_eq!(
+        *phases.lock().unwrap(),
+        ["start", "ready", "drain", "shutdown"]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn scheduling_without_execution_still_starts_task_plugin() {
+    let running = App::new()
+        .config(test_config(true, false, true))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .start()
+        .await
+        .expect("scheduling-only default set");
+    running.state::<TaskService>().expect("TaskService");
+    running.shutdown().await.expect("scheduling-only shutdown");
+}
+
+fn status_position(names: &[&'static str], expected: &'static str) -> usize {
+    names
+        .iter()
+        .position(|name| *name == expected)
+        .unwrap_or_else(|| panic!("missing plugin status for {expected}"))
+}
+
+#[derive(Serialize, Deserialize)]
+struct DrainOrderTask(u32);
+
+#[task(max_input = 64, max_result = 64)]
+impl NormalTask for DrainOrderTask {
+    async fn run(self, _: &TaskCtx) -> Result<u32, String> {
+        Ok(self.0)
+    }
+}
+
+struct TaskBarrierProbe {
+    observed: std::sync::Arc<std::sync::Mutex<Option<bool>>>,
+}
+
+impl kxed::plugin::Plugin for TaskBarrierProbe {
+    async fn drain(&mut self, ctx: kxed::plugin::PluginStop) -> kxed::plugin::PluginResult {
+        ctx.require_state::<TaskService>()?;
+        let submitted = AppCtx::new(ctx.app_state())
+            .submit(DrainOrderTask(1))
+            .max_result(64)
+            .await;
+        let closed = matches!(submitted, Err(kxed::task::TaskSubmitError::Closed));
+        *self.observed.lock().unwrap() = Some(closed);
+        Ok(())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_task_barrier_closes_external_admission_before_custom_plugins_drain() {
+    let observed = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let running = App::new()
+        .config(test_config(true, true, true))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .plugin(TaskBarrierProbe {
+            observed: observed.clone(),
+        })
+        .start()
+        .await
+        .expect("default assembly");
+
+    running.shutdown().await.expect("shutdown");
+    assert_eq!(*observed.lock().unwrap(), Some(true));
+}

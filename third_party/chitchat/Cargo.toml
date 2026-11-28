@@ -1,0 +1,104 @@
+[package]
+edition = "2024"
+rust-version = "1.87"
+name = "kxed-chitchat"
+version = "0.0.1-alpha"
+authors = ["Quickwit, Inc. <hello@quickwit.io>"]
+build = false
+exclude = ["tests/**"]
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "Hardened Scuttlebutt gossip membership runtime fork maintained for kxed"
+homepage = "https://kxed.dev"
+documentation = "https://docs.rs/kxed-chitchat"
+readme = false
+keywords = ["gossip", "cluster", "membership", "async", "udp"]
+categories = ["network-programming", "asynchronous"]
+license = "MIT"
+repository = "https://github.com/StringKe/kxed"
+
+[package.metadata.kxed]
+upstream = "chitchat"
+upstream-version = "0.14.0"
+
+[workspace]
+
+[features]
+testsuite = ["tracing-subscriber"]
+
+[lib]
+name = "chitchat"
+path = "src/lib.rs"
+
+[dependencies.anyhow]
+version = "1"
+
+[dependencies.async-trait]
+version = "0.1"
+
+[dependencies.bytes]
+version = "1"
+
+[dependencies.itertools]
+version = "0.15"
+
+[dependencies.lru]
+version = "0.18"
+
+[dependencies.rand]
+version = "0.10"
+
+[dependencies.serde]
+version = "1"
+features = [
+    "derive",
+    "rc",
+]
+
+[dependencies.tokio]
+version = "1.53"
+features = [
+    "net",
+    "sync",
+    "rt-multi-thread",
+    "macros",
+    "time",
+]
+
+[dependencies.tokio-stream]
+version = "0.1"
+features = ["sync"]
+
+[dependencies.tracing]
+version = "0.1"
+
+[dependencies.tracing-subscriber]
+version = "0.3"
+optional = true
+
+[dependencies.zstd]
+version = "0.14"
+
+[dev-dependencies.assert-json-diff]
+version = "2"
+
+[dev-dependencies.proptest]
+version = "1.11"
+
+[dev-dependencies.tokio]
+version = "1.53"
+features = [
+    "net",
+    "sync",
+    "rt-multi-thread",
+    "macros",
+    "test-util",
+    "time",
+]
+
+# kxed patch: 保持 crates.io 构建时的 --cap-lints allow 行为。
+[lints.rust]
+warnings = "allow"

@@ -1,0 +1,17 @@
+error: #[query] is already safe to repeat; idempotent only marks a #[mutation]
+ --> tests/ui/fail/procedure_contract_attributes.rs:4:10
+  |
+4 | async fn listed(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^
+
+error: #[mutation(recent_auth = ..)] checks a signed-in caller's password confirmation, so it cannot be public or internal
+ --> tests/ui/fail/procedure_contract_attributes.rs:9:10
+  |
+9 | async fn anonymous_change(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^^^^^^^^^^^
+
+error: #[mutation(recent_auth = ..)] takes whole seconds such as "900s" or "15m"
+  --> tests/ui/fail/procedure_contract_attributes.rs:13:26
+   |
+13 | #[mutation(recent_auth = "1500ms")]
+   |                          ^^^^^^^^

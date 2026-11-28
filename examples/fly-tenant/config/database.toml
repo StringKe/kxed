@@ -1,0 +1,2 @@
+# url 没有默认值，由 KXED__DATABASE__URL 给出；所有进程指向同一个库。
+max_connections = 8

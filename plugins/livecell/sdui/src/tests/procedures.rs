@@ -1,0 +1,309 @@
+use crate::{
+    list_input, record_failure, record_page, ComponentEvent, ComponentFuture, Effect, EventCtx,
+    FormState, Html, LiveComponent, LiveError, LiveResult, LivecellRuntime, MountCtx,
+    ProcedureInfo, ProcedureKind, ProcedureRecordsExt, ProcedureRunner, RenderCtx, Schema,
+    SchemaRender, Select, SortDirection, Table, TableDensity, TableQuery, TableSort, TableState,
+    TextColumn, TextInput, Viewer,
+};
+use serde_json::{json, Value};
+use std::any::Any;
+use std::sync::{Arc, Mutex};
+
+/// `t.save` 与 `t.check` 对空标题和非法优先级都给字段错误；`t.countries` 每页 2 条，共 3 条；`t.list` 返回两行。
+#[derive(Default)]
+pub(super) struct Runner {
+    pub(super) calls: Mutex<Vec<(String, Value)>>,
+}
+
+impl ProcedureRunner for Runner {
+    fn call<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        name: &'a str,
+        input: Value,
+    ) -> ComponentFuture<'a, LiveResult<Value>> {
+        Box::pin(async move {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((name.to_owned(), input.clone()));
+            match name {
+                "t.save" if input["title"] == json!("") => Err(invalid()),
+                "t.countries" => {
+                    let all = [("no", "Norway"), ("nz", "New Zealand"), ("np", "Nepal")];
+                    let page = input["page"].as_u64().unwrap() as usize;
+                    let rows: Vec<_> = all
+                        .iter()
+                        .filter(|(_, label)| label.contains(input["search"].as_str().unwrap()))
+                        .collect();
+                    let data: Vec<_> = rows
+                        .iter()
+                        .skip((page - 1) * 2)
+                        .take(2)
+                        .map(|(value, label)| json!({"value": value, "label": label}))
+                        .collect();
+                    Ok(
+                        json!({"data": data, "meta": {"limit": 2, "next_cursor": null, "has_more": rows.len() > page * 2}}),
+                    )
+                }
+                "t.list" => Ok(
+                    json!({"data": [{"id": 1, "title": "One"}, {"id": 2, "title": "Two"}], "meta": {"page": 1, "per_page": 25, "total": 2, "last_page": 1}}),
+                ),
+                "t.denied" => Err(LiveError::forbidden("no")),
+                _ => Ok(json!({"id": 9})),
+            }
+        })
+    }
+
+    fn admit_many<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        _name: &'a str,
+        keys: Vec<Value>,
+    ) -> ComponentFuture<'a, LiveResult<Vec<bool>>> {
+        Box::pin(async move { Ok(vec![true; keys.len().max(1)]) })
+    }
+
+    fn validate<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        _name: &'a str,
+        input: Value,
+    ) -> ComponentFuture<'a, LiveResult> {
+        Box::pin(async move {
+            match input["title"] == json!("") {
+                true => Err(invalid()),
+                false => Ok(()),
+            }
+        })
+    }
+
+    /// 页面注册时核对字面量名字：读的两个是 query，其余是 mutation。
+    fn describe(&self, name: &str) -> Option<ProcedureInfo> {
+        let kind = match name {
+            "t.list" | "t.countries" => ProcedureKind::Query,
+            _ => ProcedureKind::Mutation,
+        };
+        Some(ProcedureInfo::new(kind, false, false))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+fn invalid() -> LiveError {
+    let fields = [
+        ("title".to_owned(), vec!["Title is required".to_owned()]),
+        ("priority".to_owned(), vec!["Pick 1 to 5".to_owned()]),
+    ]
+    .into();
+    LiveError::invalid("Check the highlighted fields.").with_fields(fields)
+}
+
+struct Editor {
+    form: FormState,
+    table: Option<TableState>,
+}
+
+impl Editor {
+    fn schema(&self) -> Schema {
+        Schema::bind("t.save")
+            .component(TextInput::make("title"))
+            .component(TextInput::make("priority"))
+            .component(Select::make("country").remote("t.countries"))
+    }
+}
+
+impl LiveComponent for Editor {
+    async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        let mut table = TableState::new("notes", ctx.records("t.list")?);
+        table.load().await;
+        self.table = Some(table);
+        Ok(())
+    }
+
+    async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        let schema = self.schema();
+        if self.form.options(&schema, &event, ctx).await? {
+            return Ok(());
+        }
+        if self.form.apply(&event) {
+            return self.form.validate(&schema, ctx).await;
+        }
+        if let Some(saved) = self.form.call(&schema, ctx).await? {
+            ctx.notify("success", saved["id"].to_string());
+        }
+        Ok(())
+    }
+
+    fn schema_state(&self) -> Value {
+        self.form.state()
+    }
+
+    fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        let table = self
+            .table
+            .as_ref()
+            .map(|table| ctx.render(Table::make(table).column(TextColumn::make("title"))));
+        Html::fragment([ctx.render(self.schema())].into_iter().chain(table))
+    }
+}
+
+fn runtime() -> (LivecellRuntime, Arc<Runner>) {
+    let runtime = LivecellRuntime::default();
+    let runner = Arc::new(Runner::default());
+    assert!(runtime.set_procedure_runner(runner.clone()));
+    runtime
+        .page("/edit", move || Editor {
+            form: FormState::new(),
+            table: None,
+        })
+        .unwrap();
+    (runtime, runner)
+}
+
+fn errors(effects: &[Effect]) -> Vec<String> {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Validation { errors } => Some(
+                errors
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(key, _)| key.clone())
+                    .collect(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn a_bound_form_submits_through_its_procedure_and_lands_every_field_error() {
+    let (runtime, runner) = runtime();
+    let mut page = runtime
+        .test("/edit", Viewer::authenticated("ann"))
+        .await
+        .unwrap();
+    page.set("field:title", "");
+    page.call("save", []).await.unwrap();
+    assert_eq!(errors(page.effects()), ["priority", "title"]);
+    page.set("field:title", "Lamp").set("field:priority", "3");
+    page.call("save", []).await.unwrap();
+    let calls = runner.calls.lock().unwrap();
+    let (name, input) = calls
+        .iter()
+        .rev()
+        .find(|(name, _)| name == "t.save")
+        .unwrap();
+    assert_eq!(
+        (name.as_str(), &input["title"], &input["priority"]),
+        ("t.save", &json!("Lamp"), &json!("3"))
+    );
+}
+
+#[tokio::test]
+async fn live_validation_only_reports_the_fields_the_user_touched() {
+    let (runtime, _) = runtime();
+    let mut page = runtime
+        .test("/edit", Viewer::authenticated("ann"))
+        .await
+        .unwrap();
+    page.set("field:title", "");
+    page.sync().await.unwrap();
+    assert_eq!(errors(page.effects()), ["title"]);
+}
+
+#[tokio::test]
+async fn remote_options_search_replaces_and_load_more_appends() {
+    let (runtime, runner) = runtime();
+    let mut page = runtime
+        .test("/edit", Viewer::authenticated("ann"))
+        .await
+        .unwrap();
+    page.set("field:country:search", "N");
+    page.sync().await.unwrap();
+    page.call("$field.loadMore", [json!("country"), json!("N")])
+        .await
+        .unwrap();
+    let pages: Vec<_> = runner
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name == "t.countries")
+        .map(|(_, input)| (input["search"].clone(), input["page"].clone()))
+        .collect();
+    assert_eq!(pages, [(json!("N"), json!(1)), (json!("N"), json!(2))]);
+    let html = runtime
+        .test("/edit", Viewer::authenticated("ann"))
+        .await
+        .unwrap()
+        .html()
+        .to_owned();
+    assert!(
+        html.contains("One") && html.contains("Two"),
+        "ctx.records loads the list procedure: {html}"
+    );
+}
+
+#[test]
+fn every_table_query_field_maps_to_the_list_input_or_is_left_out_on_purpose() {
+    let query = TableQuery::new()
+        .with_tree("parent_id")
+        .with_search("lamp")
+        .with_column_search("sku", "L-1")
+        .with_sort(TableSort::new("created_at", SortDirection::Descending))
+        .with_group(crate::TableGroup::ascending("status"))
+        .with_filter("status", json!(["open"]))
+        .with_visible_columns(["title"])
+        .with_column_order(["title", "sku"])
+        .with_density(TableDensity::Small)
+        .with_per_page(50)
+        .with_page(3)
+        .with_capabilities(crate::TableCapabilities::new().sortable(["created_at"]));
+    let input = Value::Object(list_input(&query));
+    let expected = json!({
+        "search": "lamp",
+        "col_search": {"sku": "L-1"},
+        "sort": [{"column": "created_at", "direction": "desc"}],
+        "group": "status",
+        "filters": {"status": ["open"]},
+        "parent": "parent_id",
+        "page": 3,
+        "per_page": 50,
+    });
+    assert_eq!(input, expected);
+    let cursor = TableQuery::new().cursor_pagination();
+    let mut after = cursor.clone();
+    after.set_cursor(Some("c-2".into()));
+    assert_eq!(Value::Object(list_input(&cursor)), json!({"per_page": 25}));
+    assert_eq!(Value::Object(list_input(&after))["after"], json!("c-2"));
+}
+
+#[test]
+fn collections_and_failures_become_record_pages_and_the_four_load_states() {
+    let offset = record_page(json!({"data": [{"id": 4}], "meta": {"page": 1, "per_page": 1, "total": 7, "last_page": 7}}), "id").unwrap();
+    assert_eq!((offset.records()[0].key(), offset.total()), ("4", Some(7)));
+    let cursor = record_page(
+        json!({"data": [], "meta": {"limit": 5, "next_cursor": "n", "has_more": true}}),
+        "id",
+    )
+    .unwrap();
+    assert!(cursor.has_more());
+    assert!(record_page(json!([1]), "id").is_err());
+    assert!(record_failure(LiveError::forbidden("x"))
+        .unwrap_err()
+        .is_forbidden());
+    assert!(record_failure(LiveError::not_found("x"))
+        .unwrap()
+        .is_empty());
+    assert!(!record_failure(LiveError::invalid("x"))
+        .unwrap_err()
+        .is_retryable());
+    assert!(record_failure(LiveError::unavailable("x"))
+        .unwrap_err()
+        .is_retryable());
+}

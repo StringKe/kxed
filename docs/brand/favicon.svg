@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="32" height="32" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#228be6"/>
+      <stop offset="52%" stop-color="#1971c2"/>
+      <stop offset="100%" stop-color="#145594"/>
+    </linearGradient>
+    <linearGradient id="fc" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e7f5ff"/>
+      <stop offset="100%" stop-color="#a5d8ff"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .rim { stroke: #ffffff; stroke-opacity: 0.22; }
+    @media (prefers-color-scheme: dark) {
+      .rim { stroke: #74c0fc; stroke-opacity: 0.32; }
+    }
+  </style>
+  <rect width="64" height="64" rx="15" fill="url(#bg)"/>
+  <rect class="rim" x="1" y="1" width="62" height="62" rx="14" stroke-width="2"/>
+  <rect x="15.5" y="13" width="8.5" height="38" rx="1.5" fill="#ffffff"/>
+  <path d="M38 13 H50 L27 36 V24 Z" fill="#ffffff"/>
+  <path d="M33 34 L50 51 H38 L27 40 Z" fill="url(#fc)"/>
+</svg>

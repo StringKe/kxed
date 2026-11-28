@@ -1,0 +1,13 @@
+[package]
+name = "kxed-redis-tls-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Tests standalone consumption of the kxed Redis TLS feature."
+repository = "https://github.com/StringKe/kxed"
+homepage = "https://kxed.dev"
+keywords = ["backend", "framework", "async", "websocket", "cluster"]
+categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
+
+[dependencies]
+kxed = { version = "=0.0.1-alpha", features = ["redis-tls", "task-sqlite"] }

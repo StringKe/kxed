@@ -1,0 +1,79 @@
+/* 容器外观：Section、Fieldset、Card、Collapse、Tabs 与 Infolist 的根元素都写 data-kxed-surface，外框只在这里画一份。card 是描边、md 圆角、xs 阴影；filled 是浅底与圆角；plain 什么都不画；auto 在最外层等于 card，嵌在 card、filled 或 auto 容器里等于 plain。选择器只给「最外层的 auto」加外框，嵌套的 auto 不需要重置规则，直接落回各组件的无框基础样式。这个文件必须排在 components.css 之后。 */
+.kxed-section,
+.kxed-fieldset {
+  --kxed-surface-pad: var(--kxed-space-5);
+}
+
+.kxed-tabs {
+  --kxed-surface-pad: var(--kxed-space-4);
+}
+
+.kxed-infolist {
+  --kxed-surface-pad: var(--kxed-space-5);
+}
+
+[data-kxed-surface="card"],
+[data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *) {
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-xs);
+}
+
+[data-kxed-surface="filled"] {
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-subtle);
+}
+
+/* 根元素自带内边距的容器：有外框时才留白，各组件用 --kxed-surface-pad 调整。 */
+:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist):is(
+    [data-kxed-surface="card"],
+    [data-kxed-surface="filled"],
+    [data-kxed-surface="auto"]:not(:is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) *)
+  ) {
+  padding: var(--kxed-surface-pad);
+}
+
+/* 没有外框的相邻分组之间用细分隔线区分。 */
+:is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"])
+  + :is(.kxed-section, .kxed-fieldset):is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) {
+  border-block-start: 1px solid var(--kxed-divider);
+  padding-block-start: var(--kxed-space-4);
+}
+
+::selection {
+  background: var(--kxed-primary-light-hover);
+  color: inherit;
+}
+
+.kxed-error[hidden] {
+  display: none;
+}
+
+.kxed-error {
+  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+@starting-style {
+  .kxed-error:not([hidden]) {
+    opacity: 0;
+  }
+}
+
+@media (hover: hover) {
+  :where(.kxed-input-wrap, div.kxed-tags-input, .kxed-markdown-wrap, .kxed-rich-text-editor):hover:not(:focus-within, .kxed-field-invalid *),
+  :is(
+    :is(.kxed-field, .kxed-pagination-size) > .kxed-select:not(:disabled, [data-kxed-readonly="true"]),
+    .kxed-select-panel .kxed-select:not(:disabled, [data-kxed-readonly="true"]),
+    .kxed-options-search:not(:disabled, [readonly]),
+    .kxed-table-search:not(:disabled, [readonly]),
+    .kxed-picker-root > .kxed-input:not(:disabled, [readonly], [aria-disabled="true"], [aria-readonly="true"]),
+    .kxed-global-search > .kxed-global-search-input:not(:disabled),
+    .kxed-key-value-row input:not(:disabled, [readonly]),
+    .kxed-pin-input > .kxed-pin-cell:not(:disabled, [readonly]),
+    input.kxed-checkbox:not(:checked, :disabled, [data-kxed-readonly="true"]),
+    input.kxed-radio:not(:checked, :disabled, [data-kxed-readonly="true"])
+  ):hover:not(:focus, .kxed-field-invalid *) {
+    border-color: var(--kxed-border-hover);
+  }
+}

@@ -1,0 +1,126 @@
+/* 只读 JSON 树。等宽排版，嵌套层靠左侧缩进与细线区分；复制按钮平时淡出，悬停或键盘聚焦到该行时完整显示，Tab 顺序不受影响。取值颜色读语义 text token。 */
+
+.kxed-json {
+  position: relative;
+  display: grid;
+  gap: var(--kxed-space-1);
+  min-width: 0;
+  padding-inline-end: calc(5em + var(--kxed-space-2));
+  overflow-x: auto;
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-json-tree {
+  display: grid;
+  gap: var(--kxed-space-half);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kxed-json-tree .kxed-json-tree {
+  margin-inline-start: var(--kxed-space-2);
+  border-inline-start: 1px solid var(--kxed-divider);
+  padding-inline-start: var(--kxed-space-3);
+}
+
+.kxed-json-node {
+  display: block;
+}
+
+.kxed-json-line {
+  min-width: 0;
+}
+
+.kxed-json-line > details > summary {
+  cursor: pointer;
+}
+
+/* 展开收起与 Collapse 同一套高度过渡，渐进增强；只在收起时裁切。 */
+.kxed-json-line > details {
+  interpolate-size: allow-keywords;
+}
+
+.kxed-json-line > details::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in-out), content-visibility var(--kxed-duration-mid) allow-discrete, overflow var(--kxed-duration-mid) allow-discrete;
+}
+
+.kxed-json-line > details[open]::details-content {
+  height: auto;
+  overflow: visible;
+  opacity: 1;
+}
+
+.kxed-json-line > details > summary:focus-visible,
+.kxed-json-copy:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-json-key {
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-json-key::after {
+  content: ": ";
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+.kxed-json-meta,
+.kxed-json-null,
+.kxed-json-note {
+  color: var(--kxed-muted);
+}
+
+.kxed-json-note {
+  margin: 0;
+  margin-inline-start: var(--kxed-space-2);
+  font-family: var(--kxed-font);
+}
+
+.kxed-json-string {
+  color: var(--kxed-success-text);
+  overflow-wrap: anywhere;
+}
+
+.kxed-json-number {
+  color: var(--kxed-info-text, var(--kxed-primary-text));
+}
+
+.kxed-json-boolean {
+  color: var(--kxed-warning-text);
+}
+
+@media (max-width: 40rem) {
+  .kxed-json-copy {
+    min-height: var(--kxed-control-height-md);
+  }
+}
+
+.kxed-json-copy {
+  position: absolute;
+  inset-inline-end: 0;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-1);
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-family: var(--kxed-font);
+  font-size: var(--kxed-font-size-xs);
+  cursor: pointer;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 复制键常显：触屏没有悬停，平时取正文对比度达标的 muted，悬停所在节点或聚焦时换主色文字，不用透明度表达状态。 */
+.kxed-json-node:hover > .kxed-json-copy,
+.kxed-json-copy:is(:hover, :focus-visible) {
+  color: var(--kxed-primary-text);
+}

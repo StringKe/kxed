@@ -1,0 +1,57 @@
+/* 主题切换是与折叠键同形的 subtle 图标按钮，与用户菜单、租户切换同高；面板沿用 menu.css，当前档在菜单里用主色与勾标出。 */
+.kxed-theme-switch {
+  display: inline-flex;
+  flex: none;
+}
+
+.kxed-theme-switch-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-control-height-md);
+  height: var(--kxed-control-height-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-theme-switch-trigger:hover,
+.kxed-theme-switch-trigger[aria-expanded='true'] {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-theme-switch-trigger:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-theme-switch-icon {
+  display: inline-flex;
+  flex: none;
+  font-size: var(--kxed-icon-size-md);
+}
+
+.kxed-theme-switch-panel {
+  min-width: 9rem;
+}
+
+.kxed-theme-switch-panel .kxed-theme-switch-option[aria-current='true'] {
+  color: var(--kxed-primary-light-color);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-theme-switch-option[aria-current='true']::after {
+  content: '';
+  flex: none;
+  width: var(--kxed-chevron-size);
+  height: calc(var(--kxed-chevron-size) * 2);
+  margin-inline-end: var(--kxed-space-1);
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  rotate: 45deg;
+  translate: 0 calc(var(--kxed-chevron-nudge) * -1);
+}

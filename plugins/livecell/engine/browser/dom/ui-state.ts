@@ -1,0 +1,196 @@
+import { scheduleScrollLock, syncScrollLock } from '../components/alpine'
+import { KxedHooks } from '../extensions'
+import type { WireMessage } from '../protocol'
+import { ModalDialog } from './modal-dialog'
+import { noticeText } from './notice-text'
+
+const CONFIRM_LEAVE = '[data-livecell-confirm-leave]'
+const FIELD = '[data-livecell-model],[data-livecell-bind]'
+// 断开超过这么久才显示断线提示：重连握手通常在这之内完成，短暂断线不让提示条闪一下。
+export const OFFLINE_DELAY_MS = 1000
+
+export class KxedUiState {
+  private readonly pending = new Map<string, string>()
+  // 非 live 字段随动作批次送达，回执时按批次里的路径清掉它们的未保存标记。
+  private readonly carried = new Map<string, string[]>()
+  private readonly dirty = new Set<string>()
+  // 离开前确认的表单里尚未回执的输入；回执之后由服务端的 data-kxed-unsaved 接着表达未保存。
+  private readonly unconfirmed = new Set<string>()
+  // 只在已建立的连接断开后成立：首屏握手之前不算断线，断线提示不会在每次加载时闪一下。
+  private offline = false
+  private offlineTimer = 0
+  private leaveGuarded = false
+  private leaveConfirmed = false
+  private readonly leaveDialog = new ModalDialog('lc-livecell-leave')
+  private readonly beforeUnload = (event: BeforeUnloadEvent) => {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+
+  constructor(private readonly hooks: KxedHooks) {}
+
+  start() {
+    this.hooks.core('message.sent', (detail) => this.sent(detail as WireMessage))
+    this.hooks.core('message.received', (detail) => this.finished(detail as { event_id?: string }))
+    this.hooks.core('message.failed', (detail) => this.failed((detail as { eventId: string }).eventId))
+    this.hooks.core('page.changed', () => this.resetPage())
+    this.hooks.core('runtime.destroyed', () => this.resetPage())
+    window.addEventListener('livecell:connected', () => this.connection(false))
+    window.addEventListener('livecell:disconnected', () => this.connection(true))
+    document.addEventListener('input', (event) => this.markDirty(event))
+    document.addEventListener('click', (event) => this.confirmLeave(event), true)
+    this.render()
+  }
+
+  /** 页面声明了离开前确认，且有未保存的输入。 */
+  private unsaved() {
+    const form = document.querySelector<HTMLElement>(CONFIRM_LEAVE)
+    if (!form || this.leaveConfirmed) return false
+    return this.unconfirmed.size > 0 || form.hasAttribute('data-kxed-unsaved')
+  }
+
+  // 捕获阶段先于站内导航与默认跳转：先作废这次点击再问；选择离开后重放同一个链接，这时本页已不拦截，站内导航照常接手。
+  private confirmLeave(event: Event) {
+    if (!(event.target instanceof Element) || event.defaultPrevented) return
+    const link = event.target.closest<HTMLAnchorElement>('a[href]')
+    if (!link || !this.leaves(link, event as MouseEvent) || !this.unsaved()) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const text = noticeText('leave', document.querySelector(CONFIRM_LEAVE))
+    this.leaveDialog.show(
+      text.title,
+      text.message,
+      [
+        { label: text.discard, className: 'kxed-color-default kxed-button-outlined', run: () => this.leave(link) },
+        { label: text.stay, className: 'kxed-color-primary' },
+      ],
+      link,
+    )
+  }
+
+  private leave(link: HTMLAnchorElement) {
+    this.leaveConfirmed = true
+    this.syncLeaveGuard(false)
+    if (link.isConnected) link.click()
+    else window.location.assign(link.href)
+  }
+
+  private leaves(link: HTMLAnchorElement, event: MouseEvent) {
+    if (link.download || (link.target && link.target.toLowerCase() !== '_self')) return false
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return false
+    const url = new URL(link.href, window.location.href)
+    return !(url.pathname === window.location.pathname && url.search === window.location.search && url.hash)
+  }
+
+  private syncLeaveGuard(active: boolean) {
+    if (active === this.leaveGuarded) return
+    this.leaveGuarded = active
+    if (active) window.addEventListener('beforeunload', this.beforeUnload)
+    else window.removeEventListener('beforeunload', this.beforeUnload)
+  }
+
+  private sent(message: WireMessage) {
+    this.pending.set(message.event_id, message.target)
+    if (message.updates?.length)
+      this.carried.set(
+        message.event_id,
+        message.updates.map((update) => update.path),
+      )
+    this.render()
+  }
+
+  private finished(response: { event_id?: string }) {
+    if (typeof document !== 'undefined' && document.documentElement?.hasAttribute('data-kxed-scroll-lock')) scheduleScrollLock()
+    if (!response.event_id) return
+    const target = this.pending.get(response.event_id)
+    const paths = this.carried.get(response.event_id) ?? []
+    this.pending.delete(response.event_id)
+    this.carried.delete(response.event_id)
+    for (const path of target ? [target, ...paths] : paths) {
+      this.dirty.delete(path)
+      this.unconfirmed.delete(path)
+    }
+    this.render()
+  }
+
+  // 超时、断线与 fatal 时服务端没收到这些值：失败不算回执，只撤 loading，未保存标记留到同一路径的后续批次回执。
+  private failed(eventId: string) {
+    this.pending.delete(eventId)
+    this.carried.delete(eventId)
+    this.render()
+  }
+
+  private markDirty(event: Event) {
+    if (!(event.target instanceof Element)) return
+    const input = event.target.closest<HTMLElement>(FIELD)
+    if (!input) return
+    const model = input.dataset.livecellModel || input.dataset.livecellBind || ''
+    this.dirty.add(model)
+    if (input.closest(CONFIRM_LEAVE)) {
+      this.unconfirmed.add(model)
+      this.leaveConfirmed = false
+    }
+    this.render()
+  }
+
+  private connection(offline: boolean) {
+    window.clearTimeout(this.offlineTimer)
+    if (offline) {
+      this.offlineTimer = window.setTimeout(() => {
+        this.offline = true
+        this.render()
+      }, OFFLINE_DELAY_MS)
+      return
+    }
+    this.offline = false
+    this.render()
+  }
+
+  private resetPage() {
+    this.pending.clear()
+    this.carried.clear()
+    this.dirty.clear()
+    this.unconfirmed.clear()
+    this.leaveConfirmed = false
+    this.leaveDialog.close(false)
+    this.syncLeaveGuard(false)
+    syncScrollLock()
+    scheduleScrollLock()
+    this.hooks.cancelFrame('ui')
+    this.render()
+  }
+
+  private render() {
+    this.hooks.frame('ui', () => this.flush())
+  }
+
+  private flush() {
+    const pending = new Set(this.pending.values())
+    this.toggle('[data-livecell-loading]', (element) => this.matches(element, pending))
+    this.toggle('[data-livecell-dirty]', (element) => this.matches(element, this.dirty))
+    this.toggle('[data-livecell-offline]', () => this.offline)
+    this.syncLeaveGuard(this.unsaved())
+    if (typeof document !== 'undefined' && document.documentElement?.hasAttribute('data-kxed-scroll-lock')) syncScrollLock()
+  }
+
+  private matches(element: HTMLElement, active: Set<string>) {
+    const targets = (element.dataset.livecellTarget || '')
+      .split(',')
+      .map((target) => target.trim())
+      .filter(Boolean)
+    if (targets.length === 0) return active.size > 0
+    return targets.some((target) => active.has(target) || active.has('field:' + target))
+  }
+
+  private toggle(selector: string, visible: (element: HTMLElement) => boolean) {
+    const elements = document.querySelectorAll<HTMLElement>(selector)
+    for (let index = 0; index < elements.length; index += 1) {
+      const element = elements[index]
+      const active = visible(element)
+      element.hidden = !active
+      element.setAttribute('aria-hidden', active ? 'false' : 'true')
+      const className = element.dataset.livecellClass
+      if (className) for (const token of className.split(/\s+/).filter(Boolean)) element.classList.toggle(token, active)
+    }
+  }
+}

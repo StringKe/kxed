@@ -1,0 +1,119 @@
+/* 布局组件的补充样式。基础形态在 engine 的 components.css、collections.css 与 slots.css 里；这里只写分节与分组的紧凑形态、<details> 折叠壳与熔接控件组的控件层选择器。页签在 tabs.css，向导在 wizard.css。断点复用 layout.css 的 30rem / 48rem / 64rem。 */
+
+.kxed-section.kxed-section-compact,
+.kxed-fieldset.kxed-fieldset-compact {
+  --kxed-surface-pad: var(--kxed-space-3) var(--kxed-space-4);
+  gap: var(--kxed-space-3);
+}
+
+.kxed-section-compact > .kxed-section-header,
+.kxed-section-compact > .kxed-section-toggle,
+.kxed-fieldset-compact > legend {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-section-compact > .kxed-section-body,
+.kxed-fieldset-compact > .kxed-fieldset-body {
+  gap: var(--kxed-space-3);
+}
+
+/* <details> 保持默认的 block 盒。把它改成 grid 或 flex 会让部分浏览器不再隐藏收起时的内容，折叠因此失效；间距改由内部盒自己承担。选择器带上元素名，取值因此不依赖本表与 components.css 的加载先后。 */
+details.kxed-section-collapsible {
+  display: block;
+}
+
+/* Collapse 与可折叠分节共用的高度过渡：::details-content 加 interpolate-size 是渐进增强，不支持的浏览器直接开合。只在收起时裁切，展开后正文里的下拉与浮层不会被裁掉；reduced-motion 下时长 token 归零。 */
+:is(details.kxed-collapse-panel, details.kxed-section-collapsible) {
+  interpolate-size: allow-keywords;
+}
+
+:is(details.kxed-collapse-panel, details.kxed-section-collapsible)::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in-out), content-visibility var(--kxed-duration-mid) allow-discrete, overflow var(--kxed-duration-mid) allow-discrete;
+}
+
+:is(details.kxed-collapse-panel, details.kxed-section-collapsible)[open]::details-content {
+  height: auto;
+  overflow: visible;
+  opacity: 1;
+}
+
+/* 用内边距而不是外边距隔开标题：外边距会从高度过渡中的 ::details-content 顶部塌出去。 */
+.kxed-section-collapsible > .kxed-section-body {
+  display: grid;
+  gap: var(--kxed-space-4);
+  padding-block-start: var(--kxed-space-4);
+}
+
+.kxed-section-compact.kxed-section-collapsible > .kxed-section-body {
+  gap: var(--kxed-space-3);
+  padding-block-start: var(--kxed-space-3);
+}
+
+.kxed-section-toggle {
+  cursor: pointer;
+  list-style: none;
+}
+
+.kxed-section-toggle::-webkit-details-marker {
+  display: none;
+}
+
+/* 与折叠面板、导航分组同一个折角：收起朝下，展开朝上，只随状态转动。 */
+.kxed-section-toggle::after {
+  content: "";
+  position: absolute;
+  inset-block-start: calc(var(--kxed-space-1) + var(--kxed-space-half));
+  inset-inline-end: var(--kxed-space-half);
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  color: var(--kxed-muted);
+  rotate: 45deg;
+  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-section-collapsible > .kxed-section-toggle {
+  position: relative;
+  padding-inline-end: var(--kxed-space-5);
+}
+
+.kxed-section-collapsible[open] > .kxed-section-toggle::after {
+  inset-block-start: calc(var(--kxed-space-2) + var(--kxed-space-half));
+  rotate: 225deg;
+}
+
+.kxed-section-toggle:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+  border-radius: var(--kxed-radius);
+}
+
+/* 熔接：边框与圆角都长在 .kxed-input-wrap 上，子字段外壳本身没有边框，因此熔接选择器必须落到控件层，只留整组外缘的圆角。 */
+.kxed-fused-group > * {
+  flex: 1 1 auto;
+}
+
+.kxed-fused-group .kxed-input-wrap {
+  border-radius: 0;
+}
+
+.kxed-fused-group > :first-child .kxed-input-wrap {
+  border-start-start-radius: var(--kxed-radius);
+  border-end-start-radius: var(--kxed-radius);
+}
+
+.kxed-fused-group > :last-child .kxed-input-wrap {
+  border-start-end-radius: var(--kxed-radius);
+  border-end-end-radius: var(--kxed-radius);
+}
+
+/* 焦点环画在边框外侧，被后一个控件盖住就看不见了，聚焦时抬到同级之上。 */
+.kxed-fused-group .kxed-input-wrap:focus-within {
+  position: relative;
+  z-index: 1;
+}

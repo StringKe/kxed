@@ -1,0 +1,232 @@
+//! 唯一键控制行以 `(namespace, UNIQUE, 摘要)` 为主键并在 `payload` 记录持有者 `TaskId`；准入阻塞仅由持有者当前状态与窗口截止时刻决定，结算或取消无需回写控制行。
+
+use super::{COLUMNS, CONTROL, KEY};
+use crate::storage::sql::audit::UpdatedBy;
+use crate::storage::sql::outbox::On;
+use crate::storage::sql::{SqlTaskStore, FORMAT, TABLE};
+use crate::storage::{cancelled_result, TaskAdmission, TaskStoreError, UniqueKey};
+use crate::{TaskId, TaskStatus};
+use kxed_core::audit::Stamp;
+use sea_orm::sea_query::{Expr, ExprTrait, OnConflict, Order, Query};
+use sea_orm::{ConnectionTrait, DbErr};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+pub(in crate::storage::sql) const UNIQUE: i64 = 5;
+/// 并发接纳轮流接管同一行时的重读上限；每一轮要么读到挡住的持有者，要么由本次接纳接管。
+const ATTEMPTS: usize = 4;
+
+fn corrupt<E>(_: E) -> TaskStoreError {
+    TaskStoreError::CorruptRecord
+}
+
+impl SqlTaskStore {
+    /// 若同键持有者仍处于阻塞阶段且窗口未到期则返回其 `TaskId`；否则将控制行更新为 `task` 持有（`UniqueConflict::Replace` 会先取消待执行的原持有者）。
+    pub(in crate::storage::sql) async fn take_unique<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        task: &TaskAdmission,
+        unique: &UniqueKey,
+        by: &Stamp,
+        on: On,
+    ) -> Result<Option<TaskId>, TaskStoreError> {
+        let failed = |error: DbErr| on.failed(error, |error| self.acquire_or_unavailable(error));
+        let name = const_hex::encode(unique.digest);
+        let row = self.control_row(UNIQUE, &name);
+        let own = task.id.to_string();
+        let until = || match unique.period {
+            None => Ok(Expr::val(0_i64)),
+            Some(period) => i64::try_from(period.as_millis())
+                .map(|millis| self.now().add(millis))
+                .map_err(|_| TaskStoreError::InvalidRecord),
+        };
+        for _ in 0..ATTEMPTS {
+            let values: [Expr; 6] = [
+                self.namespace.clone().into(),
+                UNIQUE.into(),
+                name.clone().into(),
+                0_i64.into(),
+                until()?,
+                own.clone().into(),
+            ];
+            let insert = Query::insert()
+                .into_table(CONTROL)
+                .columns(COLUMNS)
+                .values(values)
+                .map_err(|_| TaskStoreError::InvalidRecord)?
+                .on_conflict(OnConflict::new().do_nothing_on(KEY).to_owned())
+                .to_owned();
+            connection.execute(&insert).await.map_err(failed)?;
+            let read = Query::select()
+                .columns(["payload", "until_unix_ms"])
+                .expr_as(self.now(), "clock")
+                .from(CONTROL)
+                .cond_where(row.clone())
+                .to_owned();
+            let Some(found) = connection.query_one(&read).await.map_err(failed)? else {
+                continue;
+            };
+            let holder: String = found.try_get("", "payload").map_err(corrupt)?;
+            if holder == own {
+                return Ok(None);
+            }
+            let window: i64 = found.try_get("", "until_unix_ms").map_err(corrupt)?;
+            let clock: i64 = found.try_get("", "clock").map_err(corrupt)?;
+            if window == 0 || window > clock {
+                let replaced = match unique.replace {
+                    Some(retention) => {
+                        self.replace_pending(connection, task, &holder, retention, by, on)
+                            .await?
+                    }
+                    None => false,
+                };
+                let blocking = Query::select()
+                    .expr(Expr::val(1_i64))
+                    .from(TABLE)
+                    .cond_where(self.scope())
+                    .and_where(Expr::col("id").eq(holder.clone()))
+                    .and_where(Expr::col("format_version").eq(FORMAT))
+                    .and_where(Expr::col("state").lte(i64::from(unique.last_blocking_code())))
+                    .to_owned();
+                if !replaced
+                    && connection
+                        .query_one(&blocking)
+                        .await
+                        .map_err(failed)?
+                        .is_some()
+                {
+                    return holder.parse().map(Some).map_err(corrupt);
+                }
+            }
+            let take = Query::update()
+                .table(CONTROL)
+                .value("payload", own.clone())
+                .value("until_unix_ms", until()?)
+                .cond_where(row.clone())
+                .and_where(Expr::col("payload").eq(holder))
+                .to_owned();
+            connection.execute(&take).await.map_err(failed)?;
+        }
+        Err(TaskStoreError::Unavailable)
+    }
+
+    /// 持有者还是 `Scheduled` 或 `Queued` 时取消它并返回 true；状态码在这条语句里核对，已被领取的不受影响。
+    /// 图 root 在这两个状态下也可能已有 child，一并关闭。
+    async fn replace_pending<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        task: &TaskAdmission,
+        holder: &str,
+        retention: Duration,
+        by: &Stamp,
+        on: On,
+    ) -> Result<bool, TaskStoreError> {
+        let failed = |error: DbErr| on.failed(error, |error| self.acquire_or_unavailable(error));
+        let id: TaskId = holder.parse().map_err(corrupt)?;
+        let cancel = self
+            .terminal(
+                TaskStatus::Cancelled,
+                cancelled_result(&task.task_type)?,
+                retention,
+                UpdatedBy::Actor(by),
+            )?
+            .cond_where(self.by_id(id))
+            .and_where(Expr::col("format_version").eq(FORMAT))
+            .and_where(Expr::col("state").is_in(0_i64..2))
+            .to_owned();
+        if connection
+            .execute(&cancel)
+            .await
+            .map_err(failed)?
+            .rows_affected()
+            != 1
+        {
+            return Ok(false);
+        }
+        let incarnation = Query::select()
+            .column("incarnation")
+            .from(TABLE)
+            .cond_where(self.by_id(id))
+            .to_owned();
+        let row = connection
+            .query_one(&incarnation)
+            .await
+            .map_err(failed)?
+            .ok_or(TaskStoreError::CorruptRecord)?;
+        self.close_graph_children(
+            connection,
+            id,
+            crate::storage::sql::record::incarnation(&row)?,
+            TaskStatus::Cancelled,
+            retention,
+            UpdatedBy::Actor(by),
+        )
+        .await?;
+        Ok(true)
+    }
+
+    /// 按主键升序每轮至多扫描 `limit` 行，分页删除持有者已进入终态或已物理清理的唯一键控制行。
+    pub(in crate::storage::sql) async fn prune_unique(&self, limit: usize) {
+        if let Err(error) = self.prune_unique_page(limit).await {
+            let _ = self.acquire_or_unavailable(error);
+        }
+    }
+
+    async fn prune_unique_page(&self, limit: usize) -> Result<(), DbErr> {
+        let after = self.unique_cursor.get();
+        let mut page = Query::select()
+            .column("name")
+            .from(CONTROL)
+            .and_where(Expr::col("namespace").eq(self.namespace.clone()))
+            .and_where(Expr::col("kind").eq(UNIQUE))
+            .order_by("name", Order::Asc)
+            .to_owned();
+        if let Some(after) = after {
+            page.and_where(Expr::col("name").gt(after));
+        }
+        let names: Vec<String> = self
+            .database
+            .query_all_raw(self.limited(&page, limit as u64))
+            .await?
+            .into_iter()
+            .filter_map(|row| row.try_get::<String>("", "name").ok())
+            .collect();
+        self.unique_cursor
+            .set(names.last().filter(|_| names.len() >= limit).cloned());
+        if names.is_empty() {
+            return Ok(());
+        }
+        let live = Query::select()
+            .expr(Expr::val(1_i64))
+            .from(TABLE)
+            .and_where(Expr::col((TABLE, "namespace")).equals((CONTROL, "namespace")))
+            .and_where(Expr::col((TABLE, "id")).equals((CONTROL, "payload")))
+            .and_where(Expr::col((TABLE, "state")).lte(5_i64))
+            .to_owned();
+        let delete = Query::delete()
+            .from_table(CONTROL)
+            .and_where(Expr::col("namespace").eq(self.namespace.clone()))
+            .and_where(Expr::col("kind").eq(UNIQUE))
+            .and_where(Expr::col("name").is_in(names))
+            .and_where(Expr::exists(live).not())
+            .to_owned();
+        self.execute_write(&delete).await.map(drop)
+    }
+}
+
+/// 唯一键清理的翻页位置，clone 出的 store 共用同一个。
+#[derive(Clone, Default)]
+pub(in crate::storage::sql) struct PruneCursor(Arc<Mutex<Option<String>>>);
+
+impl PruneCursor {
+    fn get(&self) -> Option<String> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn set(&self, after: Option<String>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = after;
+    }
+}

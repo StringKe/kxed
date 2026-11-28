@@ -1,0 +1,287 @@
+/* 侧栏导航族：侧栏导航、导航 badge 与桌面折叠态；分组标题的折叠态在 panel-navigation-groups.css，品牌位在 panel-brand.css，面包屑与二级导航在 panel-page-nav.css。当前页读 data-kxed-active，所在分支的祖先读 data-kxed-trail；aria-current 留给辅助技术。 */
+
+.kxed-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-space-4);
+}
+
+/* 可折叠分组渲染成 button、不可折叠的是 div，border-box 让两者同高同宽。标题定高且文字不换行：折叠收窄途中也只裁切、不会被挤成竖排。 */
+.kxed-nav-group-header {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  width: 100%;
+  height: var(--kxed-row-height-dense);
+  overflow: hidden;
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: none;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  text-align: start;
+}
+
+.kxed-nav-group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.kxed-nav-group-header {
+  cursor: pointer;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+button.kxed-nav-group-header:hover {
+  color: var(--kxed-text);
+}
+
+button.kxed-nav-group-header:focus-visible,
+.kxed-nav-item:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+/* 展开指示是两条边旋转出的折角：展开朝下，收起朝行尾，只随状态轻轻转动。 */
+button.kxed-nav-group-header::after {
+  content: '';
+  flex: none;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
+  margin-inline-start: auto;
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  rotate: 45deg;
+  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+button.kxed-nav-group-header[aria-expanded='false']::after {
+  rotate: -45deg;
+}
+
+[dir='rtl'] button.kxed-nav-group-header[aria-expanded='false']::after {
+  rotate: 135deg;
+}
+
+.kxed-nav-group-items,
+.kxed-nav-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-nav-group-items {
+  margin-top: var(--kxed-space-1);
+}
+
+/* 每深一层缩进 24px，层级只靠缩进表达，不再叠竖线。 */
+.kxed-nav-children {
+  margin-top: var(--kxed-space-1);
+  padding-inline-start: var(--kxed-space-5);
+}
+
+.kxed-nav-item {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  min-height: var(--kxed-row-height-default);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-radius: var(--kxed-radius);
+  color: var(--kxed-text);
+  text-decoration: none;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  min-width: 0;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+span.kxed-nav-item {
+  color: var(--kxed-muted);
+}
+
+/* 没有目标也没有子项的条目点不动，按禁用态呈现；带子项的容器条目仍是普通的次要文字。 */
+li:not(:has(> .kxed-nav-children)) > .kxed-nav-tooltip > span.kxed-nav-item {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+a.kxed-nav-item:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-nav-item[data-kxed-trail='true'] {
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-nav-item[data-kxed-active='true'] {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-nav-item[data-kxed-active='true']:hover {
+  background: var(--kxed-primary-light-hover);
+}
+
+.kxed-nav-item-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  align-items: center;
+  justify-content: center;
+}
+
+.kxed-nav-item-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 条目与分组头外层的 Tooltip 占满整行；说明只在桌面折叠态显示，展开时名称已经可见。 */
+.kxed-overlay-anchor.kxed-nav-tooltip {
+  display: block;
+}
+
+.kxed-nav-tooltip > .kxed-tooltip-panel {
+  display: none;
+}
+
+/* 带说明的徽章外面多一层锚点，它代替徽章成为条目里的弹性项。 */
+.kxed-nav-item > .kxed-tooltip {
+  flex: 0 0 auto;
+}
+
+/* 首字徽记只在折叠态出现，展开时条目照常只有图标与文字。 */
+.kxed-nav-initial {
+  display: none;
+}
+
+/* 侧栏自己滚动并裁切溢出，栏内的说明改为锚定触发器的 fixed 定位，越过侧栏右缘完整显示；不支持 anchor positioning 的浏览器保留绝对定位，折叠条目仍有读屏可读的名称。 */
+@supports (anchor-name: --kxed-nav-tip) {
+  .kxed-panel-sidebar .kxed-tooltip {
+    anchor-name: --kxed-nav-tip;
+    anchor-scope: --kxed-nav-tip;
+  }
+
+  .kxed-panel-sidebar .kxed-tooltip > .kxed-tooltip-panel[data-placement] {
+    position: fixed;
+    position-anchor: --kxed-nav-tip;
+  }
+
+  /* 说明与条目中线对齐；position-area 与 margin 归零，避免与通用浮层的定位叠加。 */
+  .kxed-panel-sidebar .kxed-tooltip > .kxed-tooltip-panel[data-placement="end"] {
+    position-area: none;
+    margin: 0;
+    top: anchor(center);
+    inset-inline-start: calc(anchor(end) + var(--kxed-space-2));
+    translate: 0 -50%;
+  }
+
+  .kxed-panel-sidebar .kxed-tooltip > .kxed-tooltip-panel[data-placement="top"] {
+    bottom: calc(anchor(top) + var(--kxed-space-2));
+    left: anchor(center);
+  }
+}
+
+/* 几何与配色来自 .kxed-badge 的 filled sm 档，这里只让一位数计数保持圆形。 */
+.kxed-nav-badge {
+  flex: 0 0 auto;
+  justify-content: center;
+  min-width: var(--kxed-pill-height-sm);
+}
+
+/* 延迟 badge 的空壳先隐藏，推送端 morph 进数字后属性消失，它自己就出现了。 */
+.kxed-nav-badge[aria-hidden='true'] {
+  display: none;
+}
+
+/* 桌面折叠只留图标列：图标按 12px 内边距落在 64px 栏正中，展开与折叠同一列，收窄途中不跳动；文字先淡出再被侧栏裁掉，展开时等宽度到位才淡入，仍留在可访问树里提供链接名称。 */
+@media (width > 48rem) {
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-item-label {
+    transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out) var(--kxed-duration-mid);
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-item-label {
+    opacity: 0;
+    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item {
+    position: relative;
+  }
+
+  /* 没有图标的条目展开时没有标记列，折叠后首字徽记宽度随字数变，只能整体居中，文字改为仅读屏可见。 */
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-item:has(> .kxed-nav-initial) {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-initial + .kxed-nav-item-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  /* 折叠后徽章收成条目右上角圆点，文字仍可读屏，计数写进条目的名称说明；外层锚点不做定位上下文，圆点直接对齐条目。 */
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item > .kxed-tooltip {
+    position: static;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-badge {
+    position: absolute;
+    top: var(--kxed-space-1);
+    inset-inline-end: var(--kxed-space-2);
+    width: var(--kxed-dot-size-sm);
+    min-width: 0;
+    height: var(--kxed-dot-size-sm);
+    padding: 0;
+    overflow: hidden;
+    border-radius: var(--kxed-radius-pill);
+    color: transparent;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-children {
+    padding-inline-start: 0;
+  }
+
+  /* 首字重复时徽记是两个字，宽度随字数放开，高度仍与图标同档。 */
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-initial {
+    display: inline-flex;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    min-width: var(--kxed-icon-size-md);
+    height: var(--kxed-icon-size-md);
+    padding-inline: var(--kxed-space-1);
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--kxed-radius);
+    background: var(--kxed-subtle);
+    font-size: var(--kxed-font-size-xs);
+    line-height: 1;
+    font-weight: var(--kxed-font-weight-semibold);
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-tooltip > .kxed-tooltip-panel {
+    display: block;
+  }
+
+  /* 折叠后徽章只剩圆点，它自己的说明不再出现，带计数的条目名称说明代替它。 */
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item .kxed-tooltip-panel {
+    display: none;
+  }
+}

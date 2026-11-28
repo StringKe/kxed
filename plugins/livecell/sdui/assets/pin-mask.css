@@ -1,0 +1,48 @@
+.kxed-pin-input {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-pin-input > .kxed-pin-cell {
+  box-sizing: border-box;
+  width: var(--kxed-input-height);
+  height: var(--kxed-input-height);
+  padding: 0;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  color: inherit;
+  font-size: var(--kxed-input-font-size);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-pin-input > .kxed-pin-cell::placeholder {
+  color: var(--kxed-placeholder);
+}
+
+.kxed-pin-input > .kxed-pin-cell[readonly]:not(:disabled) {
+  background: var(--kxed-readonly);
+}
+
+.kxed-pin-input > .kxed-pin-cell:disabled {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-field-invalid .kxed-pin-input > .kxed-pin-cell {
+  border-color: var(--kxed-danger);
+}
+
+input[data-kxed-carrier] {
+  display: none;
+}
+
+.kxed-mask-input {
+  font-variant-numeric: tabular-nums;
+}

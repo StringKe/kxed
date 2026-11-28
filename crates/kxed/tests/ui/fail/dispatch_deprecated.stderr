@@ -1,0 +1,11 @@
+error: use of deprecated function `legacy_call`: use current_call
+  --> tests/ui/fail/dispatch_deprecated.rs:13:13
+   |
+13 |     let _ = legacy_call(&ctx, 1);
+   |             ^^^^^^^^^^^
+   |
+note: the lint level is defined here
+  --> tests/ui/fail/dispatch_deprecated.rs:1:9
+   |
+ 1 | #![deny(deprecated)]
+   |         ^^^^^^^^^^

@@ -1,0 +1,23 @@
+[package]
+name = "kxed-example-procedure-cluster"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "kxed procedures placed on a Task worker and a Resident across real processes"
+readme = "README.md"
+publish = false
+
+[dependencies]
+kxed = { workspace = true, features = ["auth"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

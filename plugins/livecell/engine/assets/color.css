@@ -1,0 +1,265 @@
+/* 语义色。Color::class() 产出 .kxed-color-<name>，角色外观由 --kxed-role-* 决定，因此 button、badge、icon、链接与筛选指示条共用同一份语义色，新增语义色只要补一条 .kxed-color-<name> 变量块。 */
+
+/* --kxed-role-* 有意不在 :root 声明。自定义属性一旦在 :root 有值，消费处 var(--kxed-role, fallback) 的回退分支就永远不会命中，没有语义色 class 的元素会被角色值污染。 */
+
+/* data-kxed-theme 覆盖 color-scheme，light-dark() 因此整页换档，不必为组件写第二套 class。属性缺席时 tokens.css 在 :root 声明的 color-scheme 生效，跟随操作系统。 */
+:root[data-kxed-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-kxed-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-kxed-theme="system"] {
+  color-scheme: light dark;
+}
+
+/* 角色变量分档：role-bg/hover/fg 用于实心填充，role-light* 用于浅底，role-outline* 用于描边，role 用于前景色。 */
+.kxed-color-primary,
+.kxed-color-danger,
+.kxed-color-success,
+.kxed-color-warning,
+.kxed-color-info,
+.kxed-color-default,
+.kxed-color-dark,
+.kxed-color-gray,
+.kxed-color-red,
+.kxed-color-pink,
+.kxed-color-grape,
+.kxed-color-violet,
+.kxed-color-indigo,
+.kxed-color-blue,
+.kxed-color-cyan,
+.kxed-color-teal,
+.kxed-color-green,
+.kxed-color-lime,
+.kxed-color-yellow,
+.kxed-color-orange {
+  --kxed-role-border: var(--kxed-role-outline);
+  --kxed-role-soft: var(--kxed-role-light);
+}
+
+.kxed-color-primary {
+  --kxed-role: var(--kxed-primary-text);
+  --kxed-role-bg: var(--kxed-primary);
+  --kxed-role-hover: var(--kxed-primary-hover);
+  --kxed-role-fg: var(--kxed-primary-fg);
+  --kxed-role-light: var(--kxed-primary-light);
+  --kxed-role-light-hover: var(--kxed-primary-light-hover);
+  --kxed-role-light-color: var(--kxed-primary-light-color);
+  --kxed-role-outline: var(--kxed-primary-text);
+  --kxed-role-outline-hover: var(--kxed-primary-outline-hover);
+}
+
+.kxed-color-danger {
+  --kxed-role: var(--kxed-danger-text);
+  --kxed-role-bg: var(--kxed-danger);
+  --kxed-role-hover: var(--kxed-danger-hover);
+  --kxed-role-fg: var(--kxed-danger-fg);
+  --kxed-role-light: var(--kxed-danger-light);
+  --kxed-role-light-hover: var(--kxed-danger-light-hover);
+  --kxed-role-light-color: var(--kxed-danger-light-color);
+  --kxed-role-outline: var(--kxed-danger-text);
+  --kxed-role-outline-hover: var(--kxed-danger-outline-hover);
+}
+
+.kxed-color-success {
+  --kxed-role: var(--kxed-success-text);
+  --kxed-role-bg: var(--kxed-success);
+  --kxed-role-hover: var(--kxed-success-hover);
+  --kxed-role-fg: var(--kxed-success-fg);
+  --kxed-role-light: var(--kxed-success-light);
+  --kxed-role-light-hover: var(--kxed-success-light-hover);
+  --kxed-role-light-color: var(--kxed-success-light-color);
+  --kxed-role-outline: var(--kxed-success-text);
+  --kxed-role-outline-hover: var(--kxed-success-outline-hover);
+}
+
+.kxed-color-warning {
+  --kxed-role: var(--kxed-warning-text);
+  --kxed-role-bg: var(--kxed-warning);
+  --kxed-role-hover: var(--kxed-warning-hover);
+  --kxed-role-fg: var(--kxed-warning-fg);
+  --kxed-role-light: var(--kxed-warning-light);
+  --kxed-role-light-hover: var(--kxed-warning-light-hover);
+  --kxed-role-light-color: var(--kxed-warning-light-color);
+  --kxed-role-outline: var(--kxed-warning-text);
+  --kxed-role-outline-hover: var(--kxed-warning-outline-hover);
+}
+
+.kxed-color-info {
+  --kxed-role: var(--kxed-info-text);
+  --kxed-role-bg: var(--kxed-info);
+  --kxed-role-hover: var(--kxed-info-hover);
+  --kxed-role-fg: var(--kxed-info-fg);
+  --kxed-role-light: var(--kxed-info-light);
+  --kxed-role-light-hover: var(--kxed-info-light-hover);
+  --kxed-role-light-color: var(--kxed-info-light-color);
+  --kxed-role-outline: var(--kxed-info-text);
+  --kxed-role-outline-hover: var(--kxed-info-outline-hover);
+}
+
+.kxed-color-default {
+  --kxed-role: var(--kxed-text);
+  --kxed-role-bg: var(--kxed-surface);
+  --kxed-role-hover: var(--kxed-default-hover);
+  --kxed-role-fg: var(--kxed-text);
+  --kxed-role-light: var(--kxed-subtle);
+  --kxed-role-light-hover: var(--kxed-default-hover);
+  --kxed-role-light-color: var(--kxed-text);
+  --kxed-role-outline: var(--kxed-border);
+  --kxed-role-outline-hover: var(--kxed-default-hover);
+}
+
+/* 命名色登记满足 WCAG AA 的档位：文字取 tokens.css 的 --kxed-<色>-text；实心取白字对比度不低于 4.5 的最浅一档，绿、黄绿、黄、橙保留 6 档并配深色字。比值与判定见 docs/SDUI.md 的配色节。 */
+.kxed-color-dark { --kxed-tone-6: var(--kxed-dark-6); --kxed-tone-text: var(--kxed-dark-text); --kxed-tone-fill: var(--kxed-dark-6); --kxed-tone-fill-hover: var(--kxed-dark-7); --kxed-tone-fill-dark: var(--kxed-dark-5); --kxed-tone-fill-dark-hover: var(--kxed-dark-4); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-gray { --kxed-tone-6: var(--kxed-gray-6); --kxed-tone-text: var(--kxed-gray-text); --kxed-tone-fill: var(--kxed-gray-7); --kxed-tone-fill-hover: var(--kxed-gray-8); --kxed-tone-fill-dark: var(--kxed-gray-8); --kxed-tone-fill-dark-hover: var(--kxed-gray-9); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-red { --kxed-tone-6: var(--kxed-red-6); --kxed-tone-text: var(--kxed-red-text); --kxed-tone-fill: var(--kxed-red-8); --kxed-tone-fill-hover: var(--kxed-red-9); --kxed-tone-fill-dark: var(--kxed-red-8); --kxed-tone-fill-dark-hover: var(--kxed-red-9); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-pink { --kxed-tone-6: var(--kxed-pink-6); --kxed-tone-text: var(--kxed-pink-text); --kxed-tone-fill: var(--kxed-pink-7); --kxed-tone-fill-hover: var(--kxed-pink-8); --kxed-tone-fill-dark: var(--kxed-pink-8); --kxed-tone-fill-dark-hover: var(--kxed-pink-9); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-grape { --kxed-tone-6: var(--kxed-grape-6); --kxed-tone-text: var(--kxed-grape-text); --kxed-tone-fill: var(--kxed-grape-7); --kxed-tone-fill-hover: var(--kxed-grape-8); --kxed-tone-fill-dark: var(--kxed-grape-8); --kxed-tone-fill-dark-hover: var(--kxed-grape-9); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-violet { --kxed-tone-6: var(--kxed-violet-6); --kxed-tone-text: var(--kxed-violet-text); --kxed-tone-fill: var(--kxed-violet-6); --kxed-tone-fill-hover: var(--kxed-violet-7); --kxed-tone-fill-dark: var(--kxed-violet-8); --kxed-tone-fill-dark-hover: var(--kxed-violet-9); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-indigo { --kxed-tone-6: var(--kxed-indigo-6); --kxed-tone-text: var(--kxed-indigo-text); --kxed-tone-fill: var(--kxed-indigo-7); --kxed-tone-fill-hover: var(--kxed-indigo-8); --kxed-tone-fill-dark: var(--kxed-indigo-8); --kxed-tone-fill-dark-hover: var(--kxed-indigo-9); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-blue { --kxed-tone-6: var(--kxed-blue-6); --kxed-tone-text: var(--kxed-blue-text); --kxed-tone-fill: var(--kxed-blue-8); --kxed-tone-fill-hover: var(--kxed-blue-9); --kxed-tone-fill-dark: var(--kxed-blue-8); --kxed-tone-fill-dark-hover: var(--kxed-blue-9); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-cyan { --kxed-tone-6: var(--kxed-cyan-6); --kxed-tone-text: var(--kxed-cyan-text); --kxed-tone-fill: var(--kxed-cyan-9); --kxed-tone-fill-hover: color-mix(in srgb, var(--kxed-cyan-9) 88%, black); --kxed-tone-fill-dark: var(--kxed-cyan-9); --kxed-tone-fill-dark-hover: color-mix(in srgb, var(--kxed-cyan-9) 88%, black); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-teal { --kxed-tone-6: var(--kxed-teal-6); --kxed-tone-text: var(--kxed-teal-text); --kxed-tone-fill: var(--kxed-teal-9); --kxed-tone-fill-hover: color-mix(in srgb, var(--kxed-teal-9) 88%, black); --kxed-tone-fill-dark: var(--kxed-teal-9); --kxed-tone-fill-dark-hover: color-mix(in srgb, var(--kxed-teal-9) 88%, black); --kxed-tone-fill-fg: var(--kxed-white); }
+.kxed-color-green { --kxed-tone-6: var(--kxed-green-6); --kxed-tone-text: var(--kxed-green-text); --kxed-tone-fill: var(--kxed-green-6); --kxed-tone-fill-hover: var(--kxed-green-7); --kxed-tone-fill-dark: var(--kxed-green-6); --kxed-tone-fill-dark-hover: var(--kxed-green-7); --kxed-tone-fill-fg: var(--kxed-gray-9); }
+.kxed-color-lime { --kxed-tone-6: var(--kxed-lime-6); --kxed-tone-text: var(--kxed-lime-text); --kxed-tone-fill: var(--kxed-lime-6); --kxed-tone-fill-hover: var(--kxed-lime-7); --kxed-tone-fill-dark: var(--kxed-lime-6); --kxed-tone-fill-dark-hover: var(--kxed-lime-7); --kxed-tone-fill-fg: var(--kxed-gray-9); }
+.kxed-color-yellow { --kxed-tone-6: var(--kxed-yellow-6); --kxed-tone-text: var(--kxed-yellow-text); --kxed-tone-fill: var(--kxed-yellow-6); --kxed-tone-fill-hover: var(--kxed-yellow-7); --kxed-tone-fill-dark: var(--kxed-yellow-6); --kxed-tone-fill-dark-hover: var(--kxed-yellow-7); --kxed-tone-fill-fg: var(--kxed-gray-9); }
+.kxed-color-orange { --kxed-tone-6: var(--kxed-orange-6); --kxed-tone-text: var(--kxed-orange-text); --kxed-tone-fill: var(--kxed-orange-6); --kxed-tone-fill-hover: var(--kxed-orange-7); --kxed-tone-fill-dark: var(--kxed-orange-6); --kxed-tone-fill-dark-hover: var(--kxed-orange-7); --kxed-tone-fill-fg: var(--kxed-gray-9); }
+
+.kxed-color-dark,
+.kxed-color-gray,
+.kxed-color-red,
+.kxed-color-pink,
+.kxed-color-grape,
+.kxed-color-violet,
+.kxed-color-indigo,
+.kxed-color-blue,
+.kxed-color-cyan,
+.kxed-color-teal,
+.kxed-color-green,
+.kxed-color-lime,
+.kxed-color-yellow,
+.kxed-color-orange {
+  --kxed-role: var(--kxed-tone-text);
+  --kxed-role-bg: var(--kxed-tone-fill); --kxed-role-bg: light-dark(var(--kxed-tone-fill), var(--kxed-tone-fill-dark));
+  --kxed-role-hover: var(--kxed-tone-fill-hover); --kxed-role-hover: light-dark(var(--kxed-tone-fill-hover), var(--kxed-tone-fill-dark-hover));
+  --kxed-role-fg: var(--kxed-tone-fill-fg);
+  --kxed-role-light: color-mix(in srgb, var(--kxed-tone-6) 10%, transparent); --kxed-role-light: light-dark(color-mix(in srgb, var(--kxed-tone-6) 10%, transparent), color-mix(in srgb, var(--kxed-tone-6) 15%, transparent));
+  --kxed-role-light-hover: color-mix(in srgb, var(--kxed-tone-6) 12%, transparent); --kxed-role-light-hover: light-dark(color-mix(in srgb, var(--kxed-tone-6) 12%, transparent), color-mix(in srgb, var(--kxed-tone-6) 20%, transparent));
+  --kxed-role-light-color: var(--kxed-tone-text);
+  --kxed-role-outline: var(--kxed-tone-text);
+  --kxed-role-outline-hover: color-mix(in srgb, var(--kxed-tone-text) 5%, transparent);
+}
+
+.kxed-button {
+  background: var(--kxed-role-bg, var(--kxed-subtle));
+  color: var(--kxed-role-fg, var(--kxed-text));
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-button:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--kxed-role-hover, var(--kxed-subtle));
+}
+
+/* 描边与幽灵按钮只取角色前景色，底色留空。选择器与上面的填充规则特指度相同，靠先后顺序决定，因此必须写在它之后。 */
+.kxed-button-outlined,
+.kxed-button-ghost {
+  background: transparent;
+}
+
+.kxed-button-outlined {
+  border-color: var(--kxed-role-outline, var(--kxed-border));
+  color: var(--kxed-role-outline, var(--kxed-text));
+}
+
+.kxed-button-ghost {
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
+.kxed-button-outlined:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--kxed-role-outline-hover, var(--kxed-default-hover));
+}
+
+.kxed-button-ghost:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--kxed-role-light-hover, var(--kxed-default-hover));
+}
+
+/* default 的 outline 色是边框灰，不能兼作文字色；实心 default 同样保留外边框。这条比 buttons.css 的 :disabled 特异度高，必须排除禁用态，否则禁用的 default 按钮仍是正常外观。 */
+.kxed-button.kxed-color-default:not(.kxed-button-ghost, :disabled) {
+  border-color: var(--kxed-border);
+  color: var(--kxed-text);
+}
+
+/* 链接缺省是中性色，正文里仍显示为主色文字；按钮区里按按钮呈现的链接由所在主题改写。 */
+.kxed-link {
+  color: var(--kxed-role, var(--kxed-primary-text));
+}
+
+.kxed-link.kxed-color-default {
+  color: var(--kxed-primary-text);
+}
+
+/* 禁用的 Link 没有 href，按 data-kxed-disabled 画禁用外观：忙碌态也写 aria-disabled，外观却保持不变。写在颜色与 variant 规则之后，同特异度时靠先后顺序盖过它们。 */
+.kxed-link[data-kxed-disabled],
+.kxed-link.kxed-color-default[data-kxed-disabled] {
+  color: var(--kxed-disabled-color);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+.kxed-button[data-kxed-disabled],
+.kxed-button.kxed-color-default[data-kxed-disabled] {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-action-badge {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: var(--kxed-pill-height-sm);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 calc(var(--kxed-space-1) + var(--kxed-space-half));
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
+}
+
+/* 只有图标的按钮（hidden_label 写出 aria-label）放不下并排的徽标：按钮取正方形，与其他图标按钮同宽，徽标以实心角标叠在图标右上角。 */
+.kxed-button[aria-label]:has(> .kxed-action-icon + .kxed-action-badge) {
+  position: relative;
+  width: var(--kxed-button-height);
+  padding: 0;
+}
+
+.kxed-button[aria-label] > .kxed-action-icon + .kxed-action-badge {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  justify-content: center;
+  min-width: var(--kxed-pill-height-sm);
+  height: var(--kxed-pill-height-sm);
+  border: 2px solid var(--kxed-surface);
+  padding: 0 var(--kxed-space-1);
+  background: var(--kxed-role-bg, var(--kxed-danger));
+  color: var(--kxed-role-fg, var(--kxed-danger-fg));
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.kxed-action-icon,
+.kxed-infolist-entry-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.kxed-infolist-entry-value {
+  color: var(--kxed-role, var(--kxed-text));
+}

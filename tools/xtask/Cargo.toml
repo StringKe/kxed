@@ -1,0 +1,38 @@
+[package]
+name = "xtask"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Repository verification, packaging, deployment contracts, and test orchestration for kxed"
+
+[dependencies]
+aho-corasick = "1"
+anyhow = { workspace = true, default-features = true }
+base64 = { workspace = true, default-features = true }
+const-hex = { workspace = true, default-features = true }
+flate2 = "1"
+getrandom = "0.4.3"
+hmac = "0.13.0"
+ipnet = { workspace = true, default-features = true }
+libc = { workspace = true, default-features = true }
+percent-encoding = { workspace = true, default-features = true }
+pulldown-cmark.workspace = true
+serde = { workspace = true, default-features = true }
+serde_json = { workspace = true, default-features = true }
+serde_norway = "0.9"
+sha1 = "0.11.0"
+sha2 = "0.11.1"
+tar = "0.4"
+tempfile = { workspace = true, default-features = true }
+toml = { workspace = true, default-features = true }
+tungstenite = "0.30"
+
+[lints]
+workspace = true

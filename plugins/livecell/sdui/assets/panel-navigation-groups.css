@@ -1,0 +1,80 @@
+/* 侧栏分组标题的桌面折叠态：文字与折角淡出，非首组收成一条细分隔线；窄屏侧栏是覆盖层，无折叠态。展开态样式在 panel-navigation.css。 */
+@media (width > 48rem) {
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-group-label {
+    transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out) var(--kxed-duration-mid);
+  }
+
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-group-header::before {
+    transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  }
+
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-navigation {
+    transition: gap var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  }
+
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-group-header {
+    transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), padding var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  }
+
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-group-items {
+    transition: margin-top var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  }
+
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar button.kxed-nav-group-header::after {
+    transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  }
+
+  .kxed-panel-sidebar .kxed-nav-group-header {
+    position: relative;
+  }
+
+  .kxed-panel-sidebar .kxed-nav-group:not(:first-child) .kxed-nav-group-header::before {
+    content: '';
+    position: absolute;
+    inset-inline: var(--kxed-space-2);
+    top: 50%;
+    border-top: 1px solid var(--kxed-divider);
+    opacity: 0;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-navigation {
+    gap: 0;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-group-header {
+    height: var(--kxed-space-2);
+    padding-block: 0;
+    pointer-events: none;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-group:first-child .kxed-nav-group-header {
+    height: 0;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-group:not(:first-child):not(:has(.kxed-nav-group-header)) {
+    margin-top: var(--kxed-space-2);
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-group-label,
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-group-header::after {
+    opacity: 0;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-group-label {
+    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-group-header::before {
+    opacity: 1;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-group > .kxed-nav-tooltip > .kxed-tooltip-panel {
+    display: none;
+  }
+
+  /* 分组标题没了，收起的分组无从展开，折叠态一律露出条目；important 压过 x-show 写的行内 display。 */
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-group-items {
+    display: flex !important;
+    margin-top: 0;
+  }
+}

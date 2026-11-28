@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { bundle, launchBrowser, openPage } from './support/real-browser.mjs'
+
+let browser
+
+beforeAll(async () => {
+  browser = await launchBrowser()
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+}, 30_000)
+
+async function within(body, run) {
+  const entry = await bundle('browser/tests/support/local-first-entry.mjs')
+  const opened = await openPage(browser, body, { runtime: false, application: '<script defer src="/local.js"></script>', files: { '/local.js': { type: 'text/javascript', body: entry } } })
+  try {
+    await opened.page.waitForFunction(() => window.kxedLocal !== undefined)
+    await run(opened.page)
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+}
+
+const rules = (list) => JSON.stringify(list).replaceAll("'", '&#39;')
+const required = (message) => ({ rule: 'required', message })
+
+const form = (extra = '') => `
+  <form>
+    <div data-livecell-field id="name-field">
+      <input id="name" type="text" data-livecell-bind="field:name" aria-describedby="hint" data-livecell-rules='${rules([required('Name required'), { rule: 'min_length', value: 3, message: 'Too short' }])}'>
+      <p id="name-error" data-livecell-error-for="name" hidden></p>
+    </div>
+    <div data-livecell-field id="role-field">
+      <input id="role" type="hidden" data-livecell-bind="field:role" value="" data-livecell-rules='${rules([required('Role required')])}'>
+      <button id="trigger" type="button" data-livecell-invalid-for="role">pick</button>
+      <button id="admin" type="button" data-livecell-click="$field.select" data-livecell-params='["role","admin"]'>admin</button>
+      <p id="role-error" data-livecell-error-for="role" hidden></p>
+    </div>
+    <div data-livecell-field id="later-field" style="display:none">
+      <input id="later" type="text" data-livecell-bind="field:later" data-livecell-rules='${rules([required('Later required')])}'>
+      <p id="later-error" data-livecell-error-for="later" hidden></p>
+    </div>
+    ${extra}
+    <button id="save" type="button" data-livecell-click="save" data-livecell-validate>save</button>
+  </form>`
+
+const error = (page, id) =>
+  page.evaluate((name) => {
+    const element = document.getElementById(name + '-error')
+    const target = document.getElementById(name)
+    return { text: element.textContent, hidden: element.hidden, client: element.dataset.livecellClientError ?? null, invalid: target.getAttribute('aria-invalid'), field: target.closest('[data-livecell-field]').dataset.livecellInvalid ?? null }
+  }, id)
+
+const calls = (page) => page.evaluate(() => window.kxedLocal.calls.map((call) => call.target))
+
+test('a field is judged when it loses focus after an edit and cleared as soon as the value passes', async () => {
+  await within(form(), async (page) => {
+    await page.focus('#name')
+    await page.locator('#name').blur()
+    assert.equal((await error(page, 'name')).hidden, true, 'a field nobody edited stays quiet')
+    await page.fill('#name', 'ab')
+    assert.equal((await error(page, 'name')).hidden, true, 'no error while still typing a field that had none')
+    await page.locator('#name').blur()
+    assert.deepEqual(await error(page, 'name'), { text: 'Too short', hidden: false, client: 'true', invalid: 'true', field: 'true' })
+    assert.equal(await page.getAttribute('#name', 'aria-describedby'), 'hint name-error')
+    assert.equal(await page.evaluate(() => document.getElementById('name-field').classList.contains('kxed-field-invalid')), true, 'the field root carries the same class the server error uses')
+    await page.fill('#name', 'abc')
+    assert.equal(await page.evaluate(() => document.getElementById('name-field').classList.contains('kxed-field-invalid')), false)
+    assert.deepEqual(await error(page, 'name'), { text: '', hidden: true, client: null, invalid: null, field: null })
+    assert.equal(await page.getAttribute('#name', 'aria-describedby'), 'hint')
+  })
+})
+
+test('a validated action stops at the first error, shows every visible one and focuses the first field', async () => {
+  await within(form(), async (page) => {
+    await page.click('#save')
+    assert.deepEqual(await calls(page), [])
+    assert.equal((await error(page, 'name')).text, 'Name required')
+    assert.equal((await error(page, 'role')).text, 'Role required')
+    assert.equal(await page.evaluate(() => document.getElementById('later-error').hidden), true, 'a field that is not displayed is skipped')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'name')
+    assert.equal(await page.getAttribute('#trigger', 'aria-invalid'), 'true')
+
+    await page.fill('#name', 'Ada')
+    await page.click('#admin')
+    assert.equal((await error(page, 'role')).hidden, true, 'an optimistic pick passes the rule at once')
+    assert.equal(await page.getAttribute('#trigger', 'aria-invalid'), null)
+    await page.click('#save')
+    assert.deepEqual(await calls(page), ['$field.select', 'save'])
+  })
+})
+
+test('a server rendered error is never overwritten or cleared by the client', async () => {
+  const taken = `<div data-livecell-field><input id="mail" type="text" data-livecell-bind="field:mail" value="nope" data-livecell-rules='${rules([{ rule: 'email', message: 'Not an email' }])}'><p id="mail-error" data-livecell-error-for="mail">Already taken</p></div>`
+  await within(form(taken), async (page) => {
+    await page.fill('#name', 'Ada')
+    await page.click('#admin')
+    await page.click('#save')
+    assert.deepEqual(await calls(page), ['$field.select'], 'the client rule still blocks the send')
+    assert.deepEqual(await error(page, 'mail'), { text: 'Already taken', hidden: false, client: null, invalid: null, field: null })
+    await page.fill('#mail', 'ada@example.test')
+    assert.equal((await error(page, 'mail')).text, 'Already taken')
+    assert.equal(await page.evaluate(() => document.getElementById('mail').closest('[data-livecell-field]').classList.contains('kxed-field-invalid')), false, 'a server error leaves the field class to the server')
+  })
+})
+
+test('client errors survive a morph that redraws the error slot', async () => {
+  await within(form(), async (page) => {
+    await page.click('#save')
+    await page.evaluate(() => {
+      const slot = document.getElementById('name-error')
+      slot.hidden = true
+      slot.textContent = ''
+      delete slot.dataset.livecellClientError
+      document.getElementById('name').removeAttribute('aria-invalid')
+      window.kxedLocal.hooks.emit('morph.updated', {})
+    })
+    assert.equal((await error(page, 'name')).text, 'Name required')
+    assert.equal((await error(page, 'name')).invalid, 'true')
+  })
+})
+
+test('a hidden text carrier is judged on submit and on blur through its visible editing cell', async () => {
+  const pin = `<div data-livecell-field id="code-field"><input id="code-cell" type="text" data-kxed-pin-index="0"><input id="code" type="text" hidden data-kxed-carrier data-livecell-model="field:code" data-livecell-rules='${rules([required('Code required')])}'><p id="code-error" data-livecell-error-for="code" hidden></p></div>`
+  await within(`<form>${pin}<button id="save" type="button" data-livecell-click="save" data-livecell-validate>save</button></form>`, async (page) => {
+    await page.click('#save')
+    assert.deepEqual(await calls(page), [])
+    assert.equal((await error(page, 'code')).text, 'Code required')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'code-cell', 'focus goes to the visible cell, not the hidden carrier')
+    await page.evaluate(() => {
+      const carrier = document.getElementById('code')
+      carrier.value = '123'
+      carrier.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    assert.equal((await error(page, 'code')).hidden, true)
+    await page.click('#save')
+    assert.deepEqual(await calls(page), ['save'])
+  })
+})
+
+test('a submit button carrying the validate marker blocks the form submit until the fields pass', async () => {
+  const body = `<form data-livecell-submit="save"><div data-livecell-field><input id="name" type="text" data-livecell-bind="field:name" data-livecell-rules='${rules([required('Name required')])}'><p id="name-error" data-livecell-error-for="name" hidden></p></div><button id="go" type="submit" data-livecell-validate>go</button></form>`
+  await within(body, async (page) => {
+    await page.click('#go')
+    assert.deepEqual(await calls(page), [])
+    assert.equal((await error(page, 'name')).text, 'Name required')
+    await page.fill('#name', 'Ada')
+    await page.click('#go')
+    assert.deepEqual(await calls(page), ['save'])
+  })
+})

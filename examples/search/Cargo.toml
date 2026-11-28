@@ -1,0 +1,23 @@
+[package]
+name = "kxed-example-search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "Search example with SQL business records, interchangeable engines, and transactional outbox indexing"
+
+[dependencies]
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-migration", "search"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

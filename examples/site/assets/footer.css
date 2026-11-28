@@ -1,0 +1,81 @@
+/* 站点页脚：左侧品牌签名与右侧三列快捷导航。 */
+.site-footer {
+  border-top: 1px solid var(--kxed-divider);
+  background: var(--site-rail-bg);
+}
+
+.site-footer-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--kxed-space-7);
+  max-width: var(--site-max);
+  margin: 0 auto;
+  padding: var(--kxed-space-7) var(--kxed-space-6) var(--kxed-space-5);
+  box-sizing: border-box;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+}
+
+.site-footer-legal {
+  max-width: var(--site-max);
+  margin: 0 auto;
+  padding: var(--kxed-space-4) var(--kxed-space-6) var(--kxed-space-6);
+  box-sizing: border-box;
+  border-top: 1px solid var(--kxed-divider);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.site-footer-tagline {
+  margin: var(--kxed-space-3) 0 0;
+  line-height: var(--kxed-line-height-sm);
+}
+
+.site-footer-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(8rem, 1fr));
+  gap: var(--kxed-space-6);
+}
+
+.site-footer-heading {
+  margin: 0 0 var(--kxed-space-2);
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.site-footer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-footer-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--kxed-control-height-sm);
+  color: var(--kxed-muted);
+  text-decoration: none;
+}
+
+.site-footer-link:hover {
+  color: var(--kxed-bright);
+}
+
+@media (max-width: 60rem) {
+  .site-footer-inner {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--kxed-space-6);
+    padding: var(--kxed-space-6) var(--kxed-space-4) var(--kxed-space-4);
+  }
+
+  .site-footer-legal {
+    padding: var(--kxed-space-4);
+  }
+
+  .site-footer-nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--kxed-space-4);
+  }
+}

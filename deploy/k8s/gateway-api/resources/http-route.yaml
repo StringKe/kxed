@@ -1,0 +1,38 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kxed-http
+  namespace: kxed
+spec:
+  parentRefs:
+    - name: kxed
+      sectionName: http
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /
+        - path:
+            type: Exact
+            value: /plugins
+        - path:
+            type: Exact
+            value: /ws
+        - path:
+            type: Exact
+            value: /audit
+        - path:
+            type: Exact
+            value: /compute
+        - path:
+            type: PathPrefix
+            value: /jobs
+        - path:
+            type: PathPrefix
+            value: /push
+        - path:
+            type: PathPrefix
+            value: /broadcast
+      backendRefs:
+        - name: kxed-http
+          port: 8080

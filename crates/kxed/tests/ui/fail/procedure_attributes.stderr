@@ -1,0 +1,53 @@
+error: unsupported #[query] argument; expected public, internal, name, get, post, put, patch, delete, status, role, permission, can, rate_limit, idempotent, recent_auth, errors, delivery, topic, emits, snapshot, dispatch, task or resident
+ --> tests/ui/fail/procedure_attributes.rs:3:9
+  |
+3 | #[query(speed = "fast")]
+  |         ^^^^^
+
+error: #[query] list must name at least one value
+ --> tests/ui/fail/procedure_attributes.rs:8:9
+  |
+8 | #[query(role = [])]
+  |         ^^^^^^^^^
+
+error: #[query] list must name at least one value
+  --> tests/ui/fail/procedure_attributes.rs:13:9
+   |
+13 | #[query(permission = [])]
+   |         ^^^^^^^^^^^^^^^
+
+error: #[mutation] list must name at least one value
+  --> tests/ui/fail/procedure_attributes.rs:18:12
+   |
+18 | #[mutation(can = [])]
+   |            ^^^^^^^^
+
+error: unsupported #[query] argument; bind an HTTP route using the method name, e.g. #[query(get = "/...")] or #[mutation(post = "/...")]
+  --> tests/ui/fail/procedure_attributes.rs:23:9
+   |
+23 | #[query(path = "/orders")]
+   |         ^^^^
+
+error: unsupported #[query] argument; write singular `role = [..]` or `permission = [..]`
+  --> tests/ui/fail/procedure_attributes.rs:28:9
+   |
+28 | #[query(roles = ["admin"])]
+   |         ^^^^^
+
+error: unsupported #[query] argument; external procedures require authentication by default (omit it, or write `public` for anonymous access)
+  --> tests/ui/fail/procedure_attributes.rs:33:9
+   |
+33 | #[query(auth)]
+   |         ^^^^
+
+error: #[mutation(resident(Type, key = "field"))] takes the resident type and input key field in parentheses
+  --> tests/ui/fail/procedure_attributes.rs:40:12
+   |
+40 | #[mutation(resident = "room")]
+   |            ^^^^^^^^
+
+error: #[mutation(resident(Type, key = "field"))] requires `, key = "<field>"` after the resident type
+  --> tests/ui/fail/procedure_attributes.rs:45:21
+   |
+45 | #[mutation(resident(Room))]
+   |                     ^^^^

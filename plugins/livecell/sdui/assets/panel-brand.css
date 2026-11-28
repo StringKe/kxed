@@ -1,0 +1,122 @@
+/* 品牌位：未配置 logo 时由首字方块代替；桌面折叠侧栏只留 logo，名称淡出后仍保留可访问名。 */
+
+.kxed-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-row-height-default);
+  padding: 0 var(--kxed-space-2);
+  border-radius: var(--kxed-radius);
+  color: var(--kxed-bright);
+  text-decoration: none;
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  min-width: 0;
+}
+
+a.kxed-brand:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-brand-logo {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: var(--kxed-row-height-dense);
+  height: var(--kxed-row-height-dense);
+  align-items: center;
+  justify-content: center;
+}
+
+.kxed-brand-logo :is(img, svg) {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.kxed-brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-brand-initial {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: var(--kxed-row-height-dense);
+  height: var(--kxed-row-height-dense);
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+  font-size: var(--kxed-font-size-md);
+  line-height: 1;
+}
+
+/* 明暗两份图片：默认显示浅色那张，暗色主题（含手动切换与跟随系统）换成深色那张；主题由 data-kxed-theme 在 <html> 上表达，没有该属性时跟随系统。 */
+.kxed-brand-dark {
+  display: none;
+}
+
+:root[data-kxed-theme='dark'] .kxed-brand-light {
+  display: none;
+}
+
+:root[data-kxed-theme='dark'] .kxed-brand-dark {
+  display: inline;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-kxed-theme='light'], [data-kxed-theme='dark']) .kxed-brand-light {
+    display: none;
+  }
+
+  :root:not([data-kxed-theme='light'], [data-kxed-theme='dark']) .kxed-brand-dark {
+    display: inline;
+  }
+}
+
+/* 横版字标：展开时代替 logo 与产品名，高度同 logo 槽，宽度随图片比例、不超出侧栏；logo 槽只在桌面折叠后出现。 */
+.kxed-brand-wordmark {
+  display: inline-flex;
+  min-width: 0;
+  height: var(--kxed-row-height-dense);
+  align-items: center;
+}
+
+.kxed-brand-wordmark img {
+  max-width: 100%;
+  height: 100%;
+}
+
+.kxed-brand[data-kxed-wordmark] .kxed-brand-logo,
+.kxed-brand[data-kxed-wordmark] .kxed-brand-initial {
+  display: none;
+}
+
+/* 侧栏里 logo 左缘留 4px，加上侧栏 12px 内边距，32px 的 logo 在 64px 折叠栏里正好居中，展开与折叠同一位置。 */
+.kxed-panel-sidebar .kxed-brand {
+  padding-inline: var(--kxed-space-1);
+}
+
+@media (width > 48rem) {
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar :is(.kxed-brand-name, .kxed-brand-wordmark) {
+    transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out) var(--kxed-duration-mid);
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-brand-name {
+    opacity: 0;
+    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-brand-wordmark {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-brand[data-kxed-wordmark] :is(.kxed-brand-logo, .kxed-brand-initial) {
+    display: inline-flex;
+  }
+}

@@ -1,0 +1,10 @@
+settings-saved = { $group } सहेजा गया
+settings-version-conflict = यह पेज खोलने के बाद किसी और ने ये सेटिंग्स सहेज दीं। उनके मान देखने के लिए रीलोड करें; आपके असहेजे बदलाव हट जाएंगे।
+settings-reload = रीलोड करें
+settings-save-unknown = सहेजते समय कनेक्शन टूट गया, इसलिए सेटिंग्स सहेजी गई हों या नहीं, पता नहीं। दोबारा बदलने से पहले रीलोड करके जाँचें।
+settings-save-failed = सेटिंग्स सहेजी नहीं जा सकीं। फिर से प्रयास करें।
+settings-invalid-integer = पूरा अंक दर्ज करें
+settings-invalid-number = संख्या दर्ज करें
+settings-invalid-value = ये मान सेटिंग्स में फ़िट नहीं होते; हर फ़ील्ड जाँचें।
+settings-operators-only = केवल ऑपरेटर ही सेटिंग्स पेज खोल सकते हैं।
+settings-role-unavailable = आपकी ऑपरेटर भूमिका अभी जाँची नहीं जा सकी। बाद में फिर से प्रयास करें।

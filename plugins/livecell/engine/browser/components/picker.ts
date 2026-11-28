@@ -1,0 +1,81 @@
+import { finishLeaveIfStalled, nextFrame, type AlpineMagics, type Component } from './alpine'
+
+export interface PickerOptions {
+  search?: string
+}
+
+interface PickerState {
+  open: boolean
+  search: string
+  init(): void
+  escape(event: KeyboardEvent): void
+}
+
+const POPUPS = '.kxed-picker-popup,.kxed-select-dropdown,.kxed-tree-select-panel,.kxed-calendar'
+const TRIGGERS = '.kxed-select-trigger,.kxed-tree-select-trigger,.kxed-date-trigger,[role="combobox"]'
+
+function alignPopup(popup: HTMLElement) {
+  popup.removeAttribute('data-kxed-align')
+  const rect = popup.getBoundingClientRect()
+  const viewport = document.documentElement.clientWidth
+  if (rect.width > 0 && rect.right > viewport - 8 && rect.left > viewport - rect.right) {
+    popup.setAttribute('data-kxed-align', 'end')
+  }
+}
+
+function whenPopupShown(popup: HTMLElement | null, done: (element: HTMLElement) => void, frames = 4) {
+  if (!popup) return
+  if (popup.getClientRects().length > 0 || frames === 0) done(popup)
+  else nextFrame(() => whenPopupShown(popup, done, frames - 1))
+}
+
+export function picker(options: PickerOptions = {}): Component<PickerState> {
+  let self: PickerState & AlpineMagics
+  return {
+    open: false,
+    search: options.search ?? '',
+    init() {
+      self = this
+      const root = this.$el
+      self.$watch('open', (value) => {
+        const popup = root.querySelector<HTMLElement>(POPUPS)
+        if (value) {
+          const textInput = root.querySelector<HTMLElement>('.kxed-input-wrap > input.kxed-input')
+          const fromTextInput = !!textInput && document.activeElement === textInput
+          const enterPopup = (panel: HTMLElement) => {
+            if (!self.open || panel.getClientRects().length === 0) return
+            alignPopup(panel)
+            const searchInput = panel.querySelector<HTMLInputElement>('.kxed-options-search')
+            if (searchInput) return searchInput.focus()
+            if (panel.classList.contains('kxed-tree-select-panel')) {
+              return (panel.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') || panel.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))?.focus()
+            }
+            if (!fromTextInput && panel.classList.contains('kxed-calendar')) {
+              const day = panel.querySelector<HTMLElement>('.kxed-calendar-day[aria-selected="true"]:not(:disabled)') || panel.querySelector<HTMLElement>('.kxed-calendar-day:not(:disabled)')
+              day?.focus()
+            }
+          }
+          queueMicrotask(() => {
+            whenPopupShown(popup, enterPopup)
+            finishLeaveIfStalled(popup, () => popup && enterPopup(popup))
+          })
+          return
+        }
+        popup?.removeAttribute('data-kxed-align')
+        for (const control of Array.from(root.querySelectorAll('[aria-activedescendant]'))) control.removeAttribute('aria-activedescendant')
+        for (const item of Array.from(root.querySelectorAll('[data-kxed-active]'))) item.removeAttribute('data-kxed-active')
+        const active = document.activeElement
+        if (!active || active === document.body || popup?.contains(active)) {
+          root.querySelector<HTMLElement>(TRIGGERS)?.focus()
+        }
+        finishLeaveIfStalled(popup)
+      })
+    },
+    escape(event) {
+      if (!self.open) return
+      event.stopPropagation()
+      if (event.target instanceof HTMLInputElement && event.target.type === 'search') event.preventDefault()
+      self.open = false
+    },
+  }
+}

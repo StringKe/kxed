@@ -1,0 +1,276 @@
+.kxed-table-wrap {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--kxed-space-4);
+}
+
+.kxed-table-scroll {
+  position: relative;
+  min-width: 0;
+}
+
+.kxed-table-scroll:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+@media (max-width: 48rem) {
+  .kxed-table-scroll {
+    overflow-x: auto;
+  }
+
+  .kxed-table-cell {
+    min-width: 8ch;
+  }
+}
+
+/* 控件读工具条 data-kxed-size 给出的 --kxed-input-*，同取一档并按顶端对齐；筛选与列显示面板展开后只向下长，同行控件留在原位。 */
+.kxed-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--kxed-space-2) var(--kxed-space-4);
+}
+
+/* 产品动作按钮没有自己的档位时随工具条取档，与搜索框和筛选入口同高；显式写了 size 的按钮保留自己的档。 */
+.kxed-table-toolbar .kxed-button:not([data-kxed-size]) {
+  --kxed-button-height: var(--kxed-input-height);
+  --kxed-button-px: inherit;
+  font-size: var(--kxed-input-font-size);
+}
+
+.kxed-table-toolbar-search,
+.kxed-table-toolbar-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-table-toolbar-search {
+  flex: 1 1 18rem;
+}
+
+.kxed-table-toolbar-options {
+  margin-inline-start: auto;
+}
+
+.kxed-table-search {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 22rem;
+  box-sizing: border-box;
+  height: var(--kxed-input-height);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-input-px);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  line-height: var(--kxed-input-line-height);
+  outline: none;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-table-search::placeholder {
+  color: var(--kxed-placeholder);
+}
+
+/* 桌面保留单元格弹层的溢出空间，窄屏由外层提供局部滚动。数字统一等宽，纵向可比。单元格内边距只来自 table-view.css 的密度变量。 */
+.kxed-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.kxed-table > caption {
+  padding-block-end: var(--kxed-space-2);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
+  text-align: start;
+}
+
+.kxed-table-header-cell {
+  border-bottom: 1px solid var(--kxed-divider);
+  color: var(--kxed-text);
+  font-weight: var(--kxed-font-weight-semibold);
+  text-align: inherit;
+  white-space: nowrap;
+}
+
+.kxed-table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+@media (max-width: 40rem) {
+  .kxed-table-sort {
+    min-height: var(--kxed-control-height-md);
+  }
+}
+
+.kxed-table-sort:hover {
+  color: var(--kxed-bright);
+}
+
+.kxed-table-sort:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 排序方向用 CSS 三角表示，不依赖字体里的箭头字形。未排序时只露淡色提示。 */
+.kxed-table-sort::after {
+  content: "";
+  width: 0;
+  height: 0;
+  border-right: var(--kxed-caret-half) solid transparent;
+  border-bottom: var(--kxed-caret-height) solid currentcolor;
+  border-left: var(--kxed-caret-half) solid transparent;
+  color: var(--kxed-placeholder);
+  transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-table-header-cell[aria-sort="ascending"] .kxed-table-sort::after,
+.kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
+  color: var(--kxed-primary-text);
+}
+
+.kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
+  transform: rotate(180deg);
+}
+
+.kxed-table-cell {
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.kxed-table-row + .kxed-table-row .kxed-table-cell {
+  border-top: 1px solid var(--kxed-divider);
+}
+
+.kxed-table-body .kxed-table-row .kxed-table-cell {
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 行本身不进 tab 序，键盘焦点落在行内控件上时整行取 hover 底色，焦点所在的记录一眼可辨。 */
+.kxed-table-body .kxed-table-row:is(:hover, :has(:focus-visible)) .kxed-table-cell {
+  background: var(--kxed-default-hover);
+}
+
+/* 选中行叠一层主色 light 底，再垫上 surface，固定列在横向滚动时不会透出下面的内容；悬停时仍是选中色，只加深一档。 */
+.kxed-table-body .kxed-table-row[aria-selected="true"] .kxed-table-cell {
+  background: linear-gradient(var(--kxed-primary-light), var(--kxed-primary-light)) var(--kxed-surface);
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-table-body .kxed-table-row[aria-selected="true"]:is(:hover, :has(:focus-visible)) .kxed-table-cell {
+  background: linear-gradient(var(--kxed-primary-light-hover), var(--kxed-primary-light-hover)) var(--kxed-surface);
+}
+
+.kxed-table-cell > time,
+.kxed-table-cell > .kxed-tag {
+  white-space: nowrap;
+}
+
+/* 没有映射到语义色的徽章继承 <td> 上的角色变量，两者都没有时回退中性底色而不是主色。 */
+.kxed-table-cell .kxed-badge:not([class*="kxed-color-"]) {
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
+.kxed-table-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  white-space: nowrap;
+}
+
+/* 包着按钮的 Popconfirm、Menu 与动作锚点是 inline-block，行盒按基线多出 3px，改成 flex 才与无操作的行同高。 */
+.kxed-table-row-actions > :is(.kxed-overlay-anchor, .kxed-menu, .kxed-action) {
+  display: flex;
+}
+
+/* 行内操作与 SDUI 自带的行内控件取 compact 档，有操作的行与无操作的行同高；行内浮层与菜单面板里的按钮保持自己的档位。 */
+.kxed-table-row-actions .kxed-button:not(.kxed-overlay-panel *, .kxed-menu-panel *),
+.kxed-button.kxed-table-inline-action {
+  height: var(--kxed-control-height-compact);
+  min-height: 0;
+  padding-inline: var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
+}
+
+/* 新增的行铺一层主色 light 底，按 slow 淡回透明一次；把手等 lead 列也是 <td>，固定列本身是定位容器。 */
+.kxed-table-row[data-livecell-added] > td:not(.kxed-table-fixed-start, .kxed-table-fixed-end) {
+  position: relative;
+}
+
+.kxed-table-row[data-livecell-added] > td::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--kxed-primary-light);
+  opacity: 0;
+  pointer-events: none;
+  animation: kxed-fade var(--kxed-duration-slow) var(--kxed-ease-out) reverse;
+}
+
+.kxed-table-empty,
+.kxed-table-error {
+  padding: var(--kxed-space-6) var(--kxed-space-4);
+  text-align: center;
+}
+
+.kxed-table-empty {
+  color: var(--kxed-muted);
+}
+
+.kxed-table-error {
+  color: var(--kxed-danger-text);
+}
+
+/* 空态与读取失败的动作按自身档位显示，不受行内操作的 compact 规则影响。 */
+.kxed-table-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-2);
+  margin-block-start: var(--kxed-space-3);
+}
+
+/* 分页条的页码与下拉由 SDUI pagination.css 提供，这里只把它摆到末尾侧。 */
+.kxed-table-pagination {
+  justify-content: flex-end;
+}
+
+/* 工具条里的下拉是「label + select」同一行，不按表单字段纵向堆叠。 */
+.kxed-table-toolbar-options > .kxed-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-table-toolbar-options > .kxed-field > .kxed-label {
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-regular);
+  white-space: nowrap;
+}

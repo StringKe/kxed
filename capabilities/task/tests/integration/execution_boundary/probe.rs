@@ -1,0 +1,111 @@
+use kxed_task::{
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, NormalTask, ReduceCtx, TaskCtx, TaskMode,
+    TaskSpec,
+};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
+use tokio::sync::Notify;
+
+#[derive(Default)]
+pub struct Observed {
+    pub started: Notify,
+    pub release: Notify,
+    pub effects: AtomicUsize,
+}
+
+impl Observed {
+    async fn wait_then_apply(&self) {
+        self.started.notify_one();
+        self.release.notified().await;
+        self.effects.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+pub fn observed(id: u64) -> Arc<Observed> {
+    static OBSERVED: LazyLock<Mutex<HashMap<u64, Arc<Observed>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    OBSERVED.lock().unwrap().entry(id).or_default().clone()
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Probe {
+    pub id: u64,
+    pub wait: bool,
+    pub record: bool,
+}
+
+impl TaskSpec for Probe {
+    type Output = u64;
+    type Error = String;
+    const KEY: u64 = 45_206;
+    const NAME: &'static str = "test.execution-deadline.probe";
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl NormalTask for Probe {
+    async fn run(self, _: &TaskCtx) -> Result<u64, String> {
+        if self.wait {
+            observed(self.id).wait_then_apply().await;
+        } else if self.record {
+            observed(self.id).effects.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(self.id)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Stage {
+    Mapper,
+    Child,
+    Reducer,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct GraphProbe {
+    pub id: u64,
+    pub stage: Stage,
+}
+
+impl TaskSpec for GraphProbe {
+    type Output = u64;
+    type Error = String;
+    const KEY: u64 = 45_207;
+    const NAME: &'static str = "test.execution-deadline.graph";
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::MapReduce;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl MapReduceTask for GraphProbe {
+    type Child = Probe;
+
+    async fn map(&mut self, ctx: &MapCtx<Probe>) -> Result<(), String> {
+        if self.stage == Stage::Mapper {
+            observed(self.id).wait_then_apply().await;
+        }
+        ctx.emit_child(
+            ChildKey::new("child").unwrap(),
+            Probe {
+                id: self.id,
+                wait: self.stage == Stage::Child,
+                record: false,
+            },
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+        ctx.seal().await.map_err(|error| error.to_string())
+    }
+
+    async fn reduce(self, _: &ReduceCtx<ChildOutcomeOf<Probe>>) -> Result<u64, String> {
+        if self.stage == Stage::Reducer {
+            observed(self.id).wait_then_apply().await;
+        }
+        Ok(self.id)
+    }
+}

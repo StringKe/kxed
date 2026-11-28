@@ -1,0 +1,205 @@
+//! 列表页的回收站：同一地址加 `trashed=1`，取数改走 `list_deleted`，行操作只有恢复。
+//! 列表级与每一行都要放行 `Restore`；批量恢复在写入前逐条重新裁决，任一条不放行整批不执行。
+
+use super::ListPage;
+use crate::i18n::{self, msg, msg_with};
+use crate::resource::access::{authorize, authorize_bounded};
+use crate::resource::actions::ROW_ACTIONS_WIDTH;
+use crate::resource::feedback::notify_error;
+use crate::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation};
+use kxed_livecell_sdui::table::MAX_PER_PAGE;
+use kxed_livecell_sdui::{
+    cell_text, Action, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, Html, Link,
+    LiveError, LiveResult, MessageArg, RouteSkeleton, SchemaComponent, Size, Table,
+};
+use serde_json::Value;
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+/// 回收站开关的查询键，不带表格前缀，翻页与筛选写回地址时原样保留。
+const TRASHED: &str = "trashed";
+const ACTION_RESTORE: &str = "$resource.restore";
+
+pub(super) fn requested(query: Option<&str>) -> bool {
+    query.is_some_and(|query| {
+        query
+            .split('&')
+            .any(|pair| pair == format!("{TRASHED}=1").as_str())
+    })
+}
+
+impl<R: ResourceContract> ListPage<R> {
+    /// 回收站与列表互相切换的页头链接；进出回收站都从第一页、无筛选开始。
+    pub(super) fn trash_toggle(&self) -> Option<Link> {
+        let index = self.routes.index();
+        if self.trash {
+            let label = msg_with("fly-back-to", vec![("resource", self.plural())]);
+            return Some(Link::make(label, index).skeleton(RouteSkeleton::List));
+        }
+        self.access.allows(ResourceOperation::Restore).then(|| {
+            Link::make(msg("fly-trash-open"), format!("{index}?{TRASHED}=1"))
+                .skeleton(RouteSkeleton::List)
+        })
+    }
+
+    fn plural(&self) -> MessageArg {
+        MessageArg::from(R::localized_plural_label(&self.language))
+    }
+
+    pub(super) fn trash_heading(&self) -> String {
+        i18n::text(
+            &self.language,
+            "fly-trash-heading",
+            &[("resource", self.plural())],
+        )
+    }
+
+    /// 回收站里没有整行链接与删除：已删除的记录没有详情页，行操作只有放行了 `Restore` 的恢复。
+    pub(super) fn trash_table(&self, table: Table) -> Table {
+        let allowed: BTreeSet<String> = self
+            .row_access
+            .iter()
+            .filter(|(_, access)| access.allows(ResourceOperation::Restore))
+            .map(|(key, _)| key.clone())
+            .collect();
+        let allowed = Arc::new(allowed);
+        let table = table
+            .empty_heading(msg("fly-trash-empty"))
+            .empty_description(msg("fly-trash-empty-description"));
+        if allowed.is_empty() {
+            return table;
+        }
+        table
+            .row_action(RestoreRow {
+                allowed: allowed.clone(),
+                key_field: R::key_field(),
+            })
+            .fixed_actions(ROW_ACTIONS_WIDTH)
+            .selectable()
+            .bulk_action(RestoreSelection { allowed })
+    }
+
+    /// 回收站只认恢复事件：带一个 id 是行内恢复，不带参数是对当前选中的批量恢复。
+    pub(super) async fn trash_event(
+        &mut self,
+        event: &ComponentEvent,
+        ctx: &mut EventCtx<'_>,
+    ) -> LiveResult {
+        let ComponentOperation::Call { params, .. } = &event.operation else {
+            return Ok(());
+        };
+        if event.target != ACTION_RESTORE {
+            return Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            )));
+        }
+        let keys = match params.as_slice() {
+            [] => self.table.selection(ctx.field_store()),
+            [id] => vec![cell_text(Some(id))],
+            _ => Vec::new(),
+        };
+        match self.restore_keys(&keys, ctx).await {
+            Ok(count) => {
+                self.reload(ctx).await;
+                self.table.clear_selection();
+                let resource = R::localized_label(&ctx).into();
+                let count = MessageArg::from(i64::try_from(count).unwrap_or_default());
+                let done = i18n::text(
+                    &ctx,
+                    "fly-restored",
+                    &[("resource", resource), ("count", count)],
+                );
+                ctx.notify("success", done);
+            }
+            Err(error) => {
+                self.reload(ctx).await;
+                notify_error(ctx, &error);
+            }
+        }
+        Ok(())
+    }
+
+    async fn restore_keys(
+        &self,
+        keys: &[String],
+        ctx: &EventCtx<'_>,
+    ) -> Result<usize, ResourceError> {
+        let denied = || ResourceError::builtin(ResourceErrorKind::Denied, "fly-action-denied");
+        let unique: BTreeSet<&String> = keys.iter().collect();
+        if keys.is_empty() || keys.len() > MAX_PER_PAGE as usize || unique.len() != keys.len() {
+            return Err(denied());
+        }
+        let loaded: BTreeSet<String> = self
+            .table
+            .loaded_records()
+            .iter()
+            .map(|row| cell_text(row.value().get(R::key_field())))
+            .collect();
+        let mut ids = Vec::with_capacity(keys.len());
+        for key in keys {
+            let id = key.parse::<R::Id>().map_err(|_| denied())?;
+            if !loaded.contains(key) || id.to_string() != *key {
+                return Err(denied());
+            }
+            ids.push(id);
+        }
+        let (resource, viewer) = (self.resource.as_ref(), ctx.viewer());
+        authorize(resource, viewer, None, ResourceOperation::List)
+            .await?
+            .require(ResourceOperation::Restore)?;
+        let checks = ids.iter().map(|id| async move {
+            authorize(resource, viewer, Some(id), ResourceOperation::Restore).await
+        });
+        authorize_bounded(checks).await?;
+        for id in &ids {
+            resource.restore(viewer, id).await?;
+        }
+        Ok(ids.len())
+    }
+}
+
+/// 一行的恢复按钮，与行内删除同一种 compact subtle 外观；恢复不毁数据，不要确认。
+struct RestoreRow {
+    allowed: Arc<BTreeSet<String>>,
+    key_field: &'static str,
+}
+
+impl SchemaComponent for RestoreRow {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let id = cell_text(ctx.get(self.key_field));
+        if id.is_empty() || !self.allowed.contains(&id) {
+            return Html::default();
+        }
+        Action::make(ACTION_RESTORE)
+            .label(msg("fly-restore"))
+            .ghost()
+            .size(Size::Sm)
+            .key(format!("{ACTION_RESTORE}:{id}"))
+            .arguments([Value::String(id)])
+            .render_schema(ctx)
+    }
+}
+
+/// 选中的每一行都放行了恢复才出现批量按钮；执行时按表格当下的选中集合逐条重新裁决。
+struct RestoreSelection {
+    allowed: Arc<BTreeSet<String>>,
+}
+
+impl SchemaComponent for RestoreSelection {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let Some(ids) = ctx.get("selected").and_then(Value::as_array) else {
+            return Html::default();
+        };
+        let granted = ids
+            .iter()
+            .all(|id| id.as_str().is_some_and(|id| self.allowed.contains(id)));
+        if ids.is_empty() || !granted {
+            return Html::default();
+        }
+        Action::make(ACTION_RESTORE)
+            .label(msg("fly-restore-selected"))
+            .key(ACTION_RESTORE)
+            .render_schema(ctx)
+    }
+}

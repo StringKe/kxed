@@ -1,0 +1,19 @@
+[package]
+name = "kxed-example-livecell-custom-field"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "kxed Livecell example defining custom SDUI fields and theme slots through public extension points"
+readme = "README.md"
+publish = false
+
+[dependencies]
+kxed = { workspace = true, features = ["livecell-sdui"] }
+
+[lints]
+workspace = true

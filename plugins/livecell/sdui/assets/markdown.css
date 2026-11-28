@@ -1,0 +1,286 @@
+/* Markdown 字段外观。DOM 是 .kxed-markdown-wrap 容器依次放 .kxed-markdown-toolbar、<textarea class="kxed-input kxed-markdown-editor"> 与 .kxed-markdown-preview，预览内容挂在 .kxed-markdown-body 上，只读展示可以单独用这一个 class。 */
+
+.kxed-markdown-wrap {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-markdown-wrap:focus-within {
+  border-color: var(--kxed-primary);
+}
+
+.kxed-field-invalid .kxed-markdown-wrap,
+.kxed-field-invalid .kxed-markdown-wrap:focus-within {
+  border-color: var(--kxed-danger);
+}
+
+/* 锁定外观与 TextInput 同源：禁用取三个 disabled token，只读只换 --kxed-readonly 底色；工具栏与预览区跟着外框换底。 */
+.kxed-markdown-wrap:has(> textarea:disabled) {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+}
+
+.kxed-markdown-wrap:has(> textarea[readonly]:not(:disabled)) {
+  background: var(--kxed-readonly);
+}
+
+.kxed-markdown-wrap:has(> textarea:is(:disabled, [readonly])) :is(.kxed-markdown-toolbar, .kxed-markdown-preview) {
+  background: transparent;
+}
+
+.kxed-markdown-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  padding: var(--kxed-space-2);
+  border-bottom: 1px solid var(--kxed-border);
+  background: var(--kxed-surface);
+}
+
+/* 工具栏允许直接放 .kxed-button，这里只补裸 button 的外观，避免和既有按钮样式互相覆盖。高度与字段内小按钮同一规则：所在字段外壳的 --kxed-input-height 减 --kxed-space-2，随字段档位变化。 */
+.kxed-markdown-toolbar button:not(.kxed-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(var(--kxed-input-height) - var(--kxed-space-2));
+  height: calc(var(--kxed-input-height) - var(--kxed-space-2));
+  padding: 0 var(--kxed-space-2);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+@media (max-width: 40rem) {
+  .kxed-markdown-toolbar button:not(.kxed-button) {
+    min-width: var(--kxed-control-height-md);
+    height: var(--kxed-control-height-md);
+  }
+}
+
+.kxed-markdown-toolbar button:not(.kxed-button):hover:not([disabled]) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-markdown-toolbar button:not(.kxed-button):disabled {
+  border-color: var(--kxed-disabled-border);
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-markdown-toolbar button:not(.kxed-button):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-markdown-toolbar button[aria-pressed="true"] {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+}
+
+textarea.kxed-markdown-editor {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--kxed-editor-min-height);
+  max-height: var(--kxed-editor-max-height);
+  margin: 0;
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  tab-size: 2;
+  resize: vertical;
+  outline: none;
+}
+
+.kxed-markdown-preview {
+  padding: var(--kxed-space-3);
+  border-top: 1px solid var(--kxed-border);
+  background: var(--kxed-subtle);
+}
+
+.kxed-markdown-preview:empty {
+  display: none;
+}
+
+.kxed-markdown-body {
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  overflow-wrap: break-word;
+}
+
+.kxed-markdown-body > *:first-child {
+  margin-top: 0;
+}
+
+.kxed-markdown-body > *:last-child {
+  margin-bottom: 0;
+}
+
+.kxed-markdown-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: var(--kxed-space-5) 0 var(--kxed-space-2);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-markdown-body h1 {
+  padding-bottom: var(--kxed-space-1);
+  border-bottom: 1px solid var(--kxed-divider);
+  font-size: var(--kxed-font-size-xl);
+  line-height: var(--kxed-line-height-xl);
+}
+
+.kxed-markdown-body h2 {
+  padding-bottom: var(--kxed-space-1);
+  border-bottom: 1px solid var(--kxed-divider);
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+}
+
+/* 详情卡片里的正文挂在分节标题之下，正文自己的一二级标题不能比卡片标题大。 */
+.kxed-infolist .kxed-markdown-body :is(h1, h2) {
+  border-bottom: 0;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-markdown-body h3 {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-markdown-body :is(h4, h5, h6) {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-markdown-body :is(h5, h6) {
+  color: var(--kxed-muted);
+}
+
+.kxed-markdown-body p {
+  margin: 0 0 var(--kxed-space-3);
+}
+
+.kxed-markdown-body a {
+  color: var(--kxed-primary-text);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.kxed-markdown-body :is(ul, ol) {
+  margin: 0 0 var(--kxed-space-3);
+  padding-inline-start: var(--kxed-space-5);
+}
+
+.kxed-markdown-body ul {
+  list-style: disc;
+}
+
+.kxed-markdown-body ol {
+  list-style: decimal;
+}
+
+.kxed-markdown-body li {
+  margin: var(--kxed-space-1) 0;
+}
+
+.kxed-markdown-body li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+
+.kxed-markdown-body li > input[type="checkbox"] {
+  margin-inline-end: var(--kxed-space-2);
+  accent-color: var(--kxed-primary);
+}
+
+.kxed-markdown-body blockquote {
+  margin: 0 0 var(--kxed-space-3);
+  padding-block: var(--kxed-space-1);
+  padding-inline-start: var(--kxed-space-4);
+  border-inline-start: 2px solid var(--kxed-divider);
+  color: var(--kxed-muted);
+}
+
+.kxed-markdown-body code {
+  padding: var(--kxed-space-half) var(--kxed-space-1);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-markdown-body pre {
+  margin: 0 0 var(--kxed-space-3);
+  overflow-x: auto;
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-markdown-body pre code {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--kxed-font-size-xs);
+  white-space: pre;
+}
+
+.kxed-markdown-body table {
+  width: 100%;
+  margin: 0 0 var(--kxed-space-3);
+  border-collapse: collapse;
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-markdown-body :is(th, td) {
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border: 1px solid var(--kxed-divider);
+  text-align: start;
+  vertical-align: top;
+}
+
+.kxed-markdown-body th {
+  background: var(--kxed-subtle);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-markdown-body hr {
+  margin: var(--kxed-space-4) 0;
+  border: 0;
+  border-top: 1px solid var(--kxed-divider);
+}
+
+.kxed-markdown-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--kxed-radius);
+}
+
+.kxed-markdown-body del {
+  color: var(--kxed-muted);
+}
+
+.kxed-markdown-body :is(sup.footnote-reference, .footnote-definition) {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+}

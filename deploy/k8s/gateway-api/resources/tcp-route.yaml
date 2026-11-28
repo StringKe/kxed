@@ -1,0 +1,13 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: TCPRoute
+metadata:
+  name: kxed-tcp
+  namespace: kxed
+spec:
+  parentRefs:
+    - name: kxed
+      sectionName: business-tcp
+  rules:
+    - backendRefs:
+        - name: kxed-tcp
+          port: 9443

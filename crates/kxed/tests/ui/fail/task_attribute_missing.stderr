@@ -1,0 +1,19 @@
+error[E0277]: `Work` is not a task
+  --> tests/ui/fail/task_attribute_missing.rs:10:16
+   |
+10 |     ctx.submit(Work { value: 1 }).await?;
+   |         ------ ^^^^^^^^^^^^^^^^^ `Work` is not declared with `#[kxed::task]`
+   |         |
+   |         required by a bound introduced by this call
+   |
+help: the trait `TaskSpec` is not implemented for `Work`
+  --> tests/ui/fail/task_attribute_missing.rs:4:1
+   |
+ 4 | struct Work {
+   | ^^^^^^^^^^^
+   = note: derive `Serialize` and `Deserialize` on `Work` and write `#[kxed::task]` on its `impl NormalTask for Work` block
+note: required by a bound in `submit`
+  --> $WORKSPACE/capabilities/task/src/ctx.rs
+   |
+   |     fn submit<T: TaskSpec>(&self, task: T) -> Submit<'_, T>;
+   |                  ^^^^^^^^ required by this bound in `AppCtxTasks::submit`

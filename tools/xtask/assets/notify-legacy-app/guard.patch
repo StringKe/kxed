@@ -1,0 +1,133 @@
+diff --git a/examples/full-backend/Cargo.toml b/examples/full-backend/Cargo.toml
+index a525924a6..80495d22a 100644
+--- a/examples/full-backend/Cargo.toml
++++ b/examples/full-backend/Cargo.toml
+@@ -7,7 +7,7 @@ license.workspace = true
+ publish = false
+ 
+ [dependencies]
+-kxed = { workspace = true, features = ["auth", "cache-redis", "http-client", "openapi", "redis", "seaorm-mysql", "seaorm-postgres", "seaorm-sqlite", "security-redis", "session-redis", "task-redis"] }
++kxed = { workspace = true, features = ["auth", "cache-redis", "http-client", "notify", "openapi", "redis", "seaorm-mysql", "seaorm-postgres", "seaorm-sqlite", "security-redis", "seaorm-migration", "session-redis", "task-redis"] }
+ 
+ [dev-dependencies]
+ kxed = { workspace = true, features = ["testing"] }
+diff --git a/examples/full-backend/src/main.rs b/examples/full-backend/src/main.rs
+index 59375d8af..bf9f422ef 100644
+--- a/examples/full-backend/src/main.rs
++++ b/examples/full-backend/src/main.rs
+@@ -3,6 +3,7 @@ mod compute;
+ mod cron_api;
+ mod jobs;
+ mod ledger;
++mod notice;
+ mod openapi;
+ mod rates;
+ mod reports;
+@@ -80,6 +81,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
+                     .api(routes!(ledger::cron_runs))
+                     .api(routes!(rooms::snapshot))
+                     .api(routes!(rooms::score))
++                    .api(routes!(notice::notify_user, notice::inbox))
+                     .api(routes!(push_to_user))
+                     .api(routes!(broadcast_to_topic));
+             });
+diff --git a/examples/full-backend/src/notice.rs b/examples/full-backend/src/notice.rs
+new file mode 100644
+index 000000000..446e80cd5
+--- /dev/null
++++ b/examples/full-backend/src/notice.rs
+@@ -0,0 +1,74 @@
++//! 升级演练补进 guard 引入后 revision 的通知路由：收件人带 guard，与 HEAD 的 `/notify/{subject}` 同路径。
++
++use super::ClientMessage;
++use kxed::plugins::auth::AppCtxAuth;
++use kxed::plugins::notify::{AppCtxNotify, Channels, Notification, NotifyStore, Recipient};
++use kxed::plugins::openapi::utoipa;
++use kxed::plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
++use kxed::plugins::seaorm::{async_trait, MigrationLock};
++use kxed::prelude::*;
++use kxed::serde_json::{json, Value};
++
++pub(super) struct Migrator;
++
++#[async_trait]
++impl MigratorTrait for Migrator {
++    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
++        NotifyStore::migrations()
++    }
++}
++
++pub(super) fn lock() -> MigrationLock {
++    MigrationLock::new("full-backend.migrations")
++}
++
++struct Notice {
++    text: String,
++}
++
++impl Notification for Notice {
++    const NAME: &'static str = "full_backend.notice";
++
++    fn via(&self, _to: &Recipient) -> Channels {
++        Channels::new().database().push()
++    }
++
++    fn to_database(&self) -> Value {
++        json!({ "text": self.text })
++    }
++}
++
++#[utoipa::path(
++    post, path = "/notify/{subject}", tag = "events", request_body = ClientMessage,
++    params(("subject" = String, Path, description = "Subject of the recipient in the default guard")),
++    responses((status = 200, description = "Notification id", body = String)),
++)]
++pub(super) async fn notify_user(
++    Path(subject): Path<String>,
++    ctx: AppCtx,
++    Json(message): Json<ClientMessage>,
++) -> Result<String, AppErr> {
++    let to = Recipient::user_of(&ctx.default_guard()?, &subject);
++    let transaction = ctx.db()?.begin_write().await?;
++    let sent = ctx
++        .notify(&to, Notice { text: message.text })
++        .within(&transaction)
++        .await?;
++    transaction.commit().await?;
++    Ok(sent.id)
++}
++
++#[utoipa::path(
++    get, path = "/notify/{subject}", tag = "events",
++    params(("subject" = String, Path, description = "Subject of the recipient in the default guard")),
++    responses((status = 200, description = "Recipient inbox page", body = Value)),
++)]
++pub(super) async fn inbox(
++    Path(subject): Path<String>,
++    ctx: AppCtx,
++    query: CursorQuery,
++) -> Result<Json<Value>, AppErr> {
++    let to = Recipient::user_of(&ctx.default_guard()?, &subject);
++    let page = ctx.notifications(&to).page(&query).await?;
++    Ok(Json(json!(page)))
++}
+diff --git a/examples/full-backend/src/resources.rs b/examples/full-backend/src/resources.rs
+index 1f6c58b0e..6640d55ba 100644
+--- a/examples/full-backend/src/resources.rs
++++ b/examples/full-backend/src/resources.rs
+@@ -1,4 +1,5 @@
+ use kxed::plugins::cache::{CacheLocality, CachePlugin};
++use kxed::plugins::notify::NotifyPlugin;
+ use kxed::plugins::openapi::{routes, utoipa};
+ use kxed::plugins::redis::RedisPlugin;
+ use kxed::plugins::seaorm::SeaOrmPlugin;
+@@ -25,7 +26,8 @@ pub(super) fn install(app: App) -> App {
+         router.api(routes!(status));
+     })
+     .plugin(RedisPlugin::new())
+-    .plugin(SeaOrmPlugin::new())
++    .plugin(SeaOrmPlugin::new().migrate::<super::notice::Migrator>(super::notice::lock()))
++    .plugin(NotifyPlugin::new())
+     .plugin(SecurityPlugin::new())
+     .plugin(CachePlugin::new())
+     .plugin(SessionPlugin::new())

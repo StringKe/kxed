@@ -1,0 +1,33 @@
+mod api;
+mod capability;
+mod context;
+mod error;
+mod graph;
+mod health;
+mod lifecycle;
+mod probe;
+mod state;
+mod status;
+mod task_group;
+mod tasks;
+mod trace;
+
+pub use crate::request::{HttpStage, PublicHttpGraphs, SealedHttpPipeline};
+pub use api::{Plugin, PluginDeclaration, PluginId, PluginResult};
+pub use capability::{PluginCapability, PluginCapabilityId};
+pub use context::{PluginBuild, PluginRun, PluginStop};
+pub use error::{PluginError, PluginPhase};
+pub use graph::{CleanupBarrier, PluginRegistry};
+pub use health::{
+    HealthGate, HealthVerdict, PluginActivation, PluginHealth, PluginReadiness, PluginStatus,
+};
+pub use lifecycle::{PluginManager, PLUGIN_SHUTDOWN_DEADLINE};
+pub(crate) use probe::RegisteredPlugins;
+pub use probe::{ProcessLocalProbe, Published};
+pub use state::AppState;
+pub use status::{LifecyclePhase, PluginLifecycle};
+pub use task_group::{PluginBlockingTask, PluginDetachable, PluginTaskAborted, PluginTasks};
+#[cfg(any(test, feature = "testing"))]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub use tasks::PluginStopSignal;
+pub use tasks::PluginStopToken;

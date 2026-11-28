@@ -1,0 +1,27 @@
+error[E0277]: `handle` returns `Result<Charged, OrderError>`, the Resident requires `Result<Charged, LedgerError>`
+  --> tests/ui/fail/resident_error_mismatch.rs:28:70
+   |
+28 |     async fn handle(&mut self, _call: Charge, _ctx: &ResidentCtx) -> Result<Charged, OrderError> {
+   |                                                                      ^^^^^^ change the return type to `Result<Charged, LedgerError>`
+   |
+   = help: the trait `HandleReturnIs<Result<Charged, LedgerError>>` is not implemented for `Result<Charged, OrderError>`
+   = note: every `handle` of a Resident returns `Result<Reply, E>` with the error declared by `#[resident]` (`error = ..`, or the `E` of `activate`'s `Result<Self, E>`); `kxed::Result` is only for `main`; convert other errors with `map_err` or a `From` impl and `?`; the following E0271 has the same cause
+note: required by a bound in `HandleMustReturnDeclared`
+  --> tests/ui/fail/resident_error_mismatch.rs:28:70
+   |
+28 |     async fn handle(&mut self, _call: Charge, _ctx: &ResidentCtx) -> Result<Charged, OrderError> {
+   |                                                                      ^^^^^^ required by this bound in `HandleMustReturnDeclared`
+
+error[E0271]: expected `impl Future<Output = Result<Charged, OrderError>>` to be a future that resolves to `Result<Charged, LedgerError>`, but it resolves to `Result<Charged, OrderError>`
+  --> tests/ui/fail/resident_error_mismatch.rs:28:70
+   |
+28 |     async fn handle(&mut self, _call: Charge, _ctx: &ResidentCtx) -> Result<Charged, OrderError> {
+   |                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Charged, LedgerError>`, found `Result<Charged, OrderError>`
+   |
+   = note: expected enum `Result<Charged, LedgerError>`
+              found enum `Result<Charged, OrderError>`
+note: required by a bound in `kxed_resident::Handles::handle::{anon_assoc#0}`
+  --> $WORKSPACE/capabilities/resident/src/message/mod.rs
+   |
+   |     ) -> impl Future<Output = Result<<Self as Handles<M>>::Reply, Self::Error>> + Send;
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Handles::handle::{anon_assoc#0}`

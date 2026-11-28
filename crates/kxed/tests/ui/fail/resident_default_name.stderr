@@ -1,0 +1,11 @@
+error: #[resident] default name requires a plain type name without generic arguments; write `name = "..."`
+  --> tests/ui/fail/resident_default_name.rs:10:19
+   |
+10 | impl Resident for Room<Lobby> {}
+   |                   ^^^^^^^^^^^
+
+error: #[resident] default name requires an ASCII type name; write `name = "..."`
+  --> tests/ui/fail/resident_default_name.rs:13:19
+   |
+13 | impl Resident for 房间 {}
+   |                   ^^^^

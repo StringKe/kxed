@@ -1,0 +1,11 @@
+error: #[mutation(resident(..))] takes `ctx: &AppCtx, state: &mut Type, input: Input` and picks the resident by the input field named in key
+  --> tests/ui/fail/procedure_resident_shape.rs:15:10
+   |
+15 | async fn resident_found(_ctx: &AppCtx, _room: &mut Room, _note: Found<Room>, _input: Visit) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^
+
+error: #[mutation(resident(..))] takes `ctx: &AppCtx, state: &mut Type, input: Input` and picks the resident by the input field named in key
+  --> tests/ui/fail/procedure_resident_shape.rs:20:10
+   |
+20 | async fn resident_without_input(_ctx: &AppCtx, _room: &mut Room) -> Result<u32, AppErr> {
+   |          ^^^^^^^^^^^^^^^^^^^^^^

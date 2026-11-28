@@ -1,0 +1,15 @@
+# docs_root 缺省是本仓库根目录；镜像里由 KXED__SITE__DOCS_ROOT 指向随镜像复制的 Markdown 目录。
+# 在线演示按示例目录名登记，示例页据此给出演示地址。
+[[demos]]
+example = "full-admin"
+url = "https://admin.kxed.dev"
+note = "演示账户 demo，密码 kxed-demo-2026。服务每次启动都重写演示数据。"
+
+[[demos]]
+example = "livecell-foundation"
+url = "https://foundation.kxed.dev"
+
+[[demos]]
+example = "fly-tenant"
+url = "https://tenant.kxed.dev"
+note = "演示账户 alice（acme 租户管理员），密码 tenant-demo-2026。容器休眠后数据回到种子状态。"

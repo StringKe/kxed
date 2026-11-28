@@ -1,0 +1,154 @@
+.kxed-select-list {
+  display: grid;
+  gap: var(--kxed-space-half);
+  max-height: var(--kxed-dropdown-max-height);
+  overflow: auto;
+}
+
+.kxed-select-option {
+  box-sizing: border-box;
+  min-height: var(--kxed-row-height-dense);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-3);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-regular);
+  line-height: var(--kxed-line-height-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+/* 触屏上每个选项按 md 控件高度给出点按区域。 */
+@media (max-width: 40rem) {
+  .kxed-select-option {
+    min-height: var(--kxed-control-height-md);
+  }
+}
+
+.kxed-select-option:hover:not(:disabled, [aria-selected="true"]) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-select-option:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-select-option[aria-selected="true"] {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-select-option:disabled {
+  background: transparent;
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-wizard,
+.kxed-wizard-list {
+  display: grid;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-wizard-list {
+  grid-auto-flow: column;
+  justify-content: start;
+}
+
+.kxed-wizard-panel {
+  display: grid;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-builder {
+  display: grid;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-builder-block {
+  display: grid;
+  gap: var(--kxed-space-3);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-surface);
+}
+
+.kxed-builder-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-3);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-builder-actions,
+.kxed-builder-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1);
+}
+
+/* 块操作按钮高度与字号随字段档位，与 Repeater 行内按钮同一档。 */
+.kxed-builder-actions button,
+.kxed-builder-types button,
+.kxed-builder-toggle {
+  min-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-2);
+  background: transparent;
+  color: var(--kxed-primary-text);
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+@media (max-width: 40rem) {
+  .kxed-builder-actions button,
+  .kxed-builder-types button,
+  .kxed-builder-toggle {
+    min-height: var(--kxed-control-height-md);
+  }
+}
+
+.kxed-builder-actions button:hover:not(:disabled),
+.kxed-builder-types button:hover:not(:disabled) {
+  background: var(--kxed-primary-light-hover);
+}
+
+/* 折叠键与 Repeater 的折叠键同为正文色，块操作才用主色。 */
+.kxed-builder-toggle {
+  color: var(--kxed-text);
+}
+
+.kxed-builder-toggle:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-builder-actions button:focus-visible,
+.kxed-builder-types button:focus-visible,
+.kxed-builder-toggle:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* Repeater 与 Builder 条目体的折叠：与 Collapse 同为 mid ease-in-out 的高度与透明度过渡，只在过渡中裁切。height 在 auto 与 0 之间靠 interpolate-size，不支持的浏览器只淡入淡出；reduced-motion 下时长 token 归零。 */
+.kxed-item-body-enter,
+.kxed-item-body-leave {
+  overflow: clip;
+  interpolate-size: allow-keywords;
+  transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-item-body-hidden {
+  height: 0;
+  opacity: 0;
+}

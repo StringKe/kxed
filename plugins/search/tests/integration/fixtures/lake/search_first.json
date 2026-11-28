@@ -1,0 +1,25 @@
+{
+  "_source": "Hand-built after the HTTP handler examples at https://docs.databend.com/developer/apis/http and the QueryResponse fields of https://docs.rs/lake-client/latest/src/lake_client/response.rs.html; ids and node names are illustrative",
+  "id": "q-search",
+  "node_id": "node-a",
+  "session_id": "s-1",
+  "session": { "database": "sales" },
+  "schema": [
+    { "name": "kxed_search_key", "type": "String" },
+    { "name": "score()", "type": "Float32" }
+  ],
+  "data": [["3", "2.1"]],
+  "state": "Running",
+  "error": null,
+  "warnings": [],
+  "stats": {
+    "scan_progress": { "rows": 3, "bytes": 90 },
+    "write_progress": { "rows": 0, "bytes": 0 },
+    "result_progress": { "rows": 1, "bytes": 8 },
+    "running_time_ms": 4.2
+  },
+  "stats_uri": "/v1/query/q-search",
+  "final_uri": "/v1/query/q-search/final",
+  "next_uri": "/v1/query/q-search/page/1",
+  "kill_uri": "/v1/query/q-search/kill"
+}

@@ -1,0 +1,17 @@
+[package]
+name = "kxed-renamed-procedure"
+version = "0.0.0"
+edition = "2021"
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme.workspace = true
+description = "Compilation fixture for Procedure macros with a renamed capability dependency"
+
+[dependencies]
+kxed-core = { workspace = true }
+proc_runtime = { package = "kxed-procedure", path = "../../../../../capabilities/procedure" }

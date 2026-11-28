@@ -1,0 +1,97 @@
+//! 只 `use kxed::prelude::*`：Task、Resident 与连接上下文都直接调用 `submit`、`emit`、`resident`、`push`，不必先取 `.app()`。
+
+use kxed::net::Ws;
+use kxed::prelude::*;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+static SEEN: AtomicU32 = AtomicU32::new(0);
+
+#[event]
+struct Greeted {
+    times: u32,
+}
+
+#[on(Greeted)]
+async fn count(event: Greeted) {
+    SEEN.store(event.times, Ordering::SeqCst);
+}
+
+#[derive(Serialize, Deserialize)]
+struct Greet;
+
+struct Greeter {
+    times: u32,
+}
+
+#[kxed::resident(name = "kxed.tests.direct-greeter", error = String, max_call = 64, max_reply = 64, idle = "0s")]
+impl Resident for Greeter {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
+        Ok(Greeter { times: 0 })
+    }
+}
+
+#[handles]
+impl Handles<Greet> for Greeter {
+    type Reply = u32;
+
+    async fn handle(&mut self, _: Greet, ctx: &ResidentCtx) -> Result<u32, String> {
+        self.times += 1;
+        ctx.emit(Greeted { times: self.times })
+            .await
+            .map_err(|error| error.to_string())?;
+        Ok(self.times)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct GreetTwice;
+
+#[task(max_input = 64, max_result = 64)]
+impl NormalTask for GreetTwice {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        let greeter = ctx.resident::<Greeter>("greeter");
+        for _ in 0..2 {
+            greeter.call(Greet).await.map_err(AppErr::internal)?;
+        }
+        Ok(())
+    }
+}
+
+/// 连接上下文同样直接取能力；这里只证明编译通过，WebSocket 往返由其他用例覆盖。
+#[allow(dead_code)]
+async fn from_a_connection(ctx: Ws) -> Result<(), String> {
+    ctx.submit(GreetTwice)
+        .await
+        .map_err(|error| error.to_string())?;
+    ctx.emit(Greeted { times: 0 })
+        .await
+        .map_err(|error| error.to_string())?;
+    let _ = ctx.resident::<Greeter>("greeter");
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn task_and_resident_contexts_reach_capabilities_without_app() {
+    let running = App::new()
+        .config(crate::support::ephemeral())
+        .start()
+        .await
+        .unwrap();
+    running
+        .submit(GreetTwice)
+        .await
+        .expect("submit")
+        .output()
+        .await
+        .expect("the task succeeds");
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    while SEEN.load(Ordering::SeqCst) != 2 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the resident never emitted"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    running.shutdown().await.unwrap();
+}

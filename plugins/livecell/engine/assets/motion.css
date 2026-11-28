@@ -1,0 +1,132 @@
+/* 全仓唯一的 @keyframes 与 x-transition class 对，组件只引用这里的名字与 tokens.css 的时长、曲线，不另建关键帧。class 对用于 Alpine CSP 的 class 写法 x-transition:enter="kxed-motion-zoom-enter"；Alpine 先读 transition-duration，所以 class 里写 transition: none，让它按动画时长收尾。 */
+
+@keyframes kxed-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes kxed-zoom {
+  from {
+    opacity: 0;
+    transform: scale(var(--kxed-motion-scale-from));
+  }
+}
+
+/* 起点的纵向缩放由使用方的 --kxed-motion-from-scale-y 给出，下拉面板与树的子层都取 --kxed-motion-scale-y-from。 */
+@keyframes kxed-slide {
+  from {
+    opacity: 0;
+    transform: scaleY(var(--kxed-motion-from-scale-y, 1));
+  }
+}
+
+@keyframes kxed-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes kxed-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* 斜纹平移一个周期：使用方的 background-size 取 --kxed-stripe-size，两倍正好是两个斜纹宽度，首尾衔接无跳变。 */
+@keyframes kxed-stripes {
+  to {
+    background-position: calc(var(--kxed-stripe-size) * 2) 0;
+  }
+}
+
+@keyframes kxed-shimmer {
+  from {
+    background-position: 100% 50%;
+  }
+
+  to {
+    background-position: 0 50%;
+  }
+}
+
+/* 进度只增不减，越往后越慢，停在 90% 等响应；终点由 forwards 保持。 */
+@keyframes kxed-progress {
+  from {
+    transform: scaleX(0.08);
+  }
+
+  to {
+    transform: scaleX(0.9);
+  }
+}
+
+.kxed-motion-fade-enter,
+.kxed-motion-fade-leave,
+.kxed-motion-zoom-enter,
+.kxed-motion-zoom-leave,
+.kxed-motion-slide-enter,
+.kxed-motion-slide-leave {
+  transition: none;
+}
+
+.kxed-motion-fade-enter {
+  animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) both;
+}
+
+/* 离开反向播放同一关键帧，曲线随之倒转：写进入方向的 out 曲线，看到的就是 in 曲线，ease-out-back 倒放恰为 ease-in-back。 */
+.kxed-motion-fade-leave {
+  animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) reverse both;
+}
+
+.kxed-motion-zoom-enter {
+  animation: kxed-zoom var(--kxed-duration-mid) var(--kxed-ease-out-circ) both;
+}
+
+.kxed-motion-zoom-leave {
+  animation: kxed-zoom var(--kxed-duration-fast) var(--kxed-ease-out-back) reverse both;
+}
+
+.kxed-motion-slide-enter,
+.kxed-motion-slide-leave {
+  --kxed-motion-from-scale-y: var(--kxed-motion-scale-y-from);
+  transform-origin: top;
+}
+
+.kxed-motion-slide-enter {
+  animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-out-quint) both;
+}
+
+.kxed-motion-slide-leave {
+  animation: kxed-slide var(--kxed-duration-fast) var(--kxed-ease-out-quint) reverse both;
+}
+
+/* 跨页导航在途超过 --kxed-delay-progress 后 runtime 在 body 末尾放这条视口顶端的主色进度条。它是真实元素而不是页面根的伪元素：页面根被 morph 时它不受影响。响应到达后 runtime 先把当前进度写进行内 transform 再写 data-done，从原位补满整行并淡出。 */
+.kxed-route-progress {
+  position: fixed;
+  z-index: var(--kxed-z-notification);
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--kxed-primary);
+  transform-origin: left;
+  pointer-events: none;
+  animation: kxed-progress var(--kxed-duration-progress) var(--kxed-ease-out-circ) forwards;
+}
+
+.kxed-route-progress[data-done] {
+  animation: none;
+  transform: scaleX(1);
+  opacity: 0;
+  transition: transform var(--kxed-duration-fast) var(--kxed-ease-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in) var(--kxed-duration-fast);
+}
+
+/* 导航的 morph 提交后 runtime 写一次 data-kxed-entering：只淡入 main 内容区，侧栏与顶栏不动；页面里没有 main 地标时淡入整页。 */
+[data-livecell-page][data-kxed-entering] main,
+[data-livecell-page][data-kxed-entering]:not(:has(main)) > * {
+  animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
+}

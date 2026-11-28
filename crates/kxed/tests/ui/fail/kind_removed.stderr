@@ -1,0 +1,17 @@
+error: #[task] no longer accepts kind; the 64-bit key is derived from `name`; keep the old name with name = "OldName" when renaming the type or function
+ --> tests/ui/fail/kind_removed.rs:8:8
+  |
+8 | #[task(kind = 40)]
+  |        ^^^^
+
+error: #[dispatch] no longer accepts kind; the 64-bit key is derived from `name`; keep the old name with name = "OldName" when renaming the type or function
+  --> tests/ui/fail/kind_removed.rs:15:12
+   |
+15 | #[dispatch(kind = 40)]
+   |            ^^^^
+
+error: #[resident] no longer accepts kind; the 64-bit key is derived from `name`; keep the old name with name = "OldName" when renaming the type or function
+  --> tests/ui/fail/kind_removed.rs:22:12
+   |
+22 | #[resident(kind = 40)]
+   |            ^^^^

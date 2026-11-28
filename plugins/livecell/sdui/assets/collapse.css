@@ -1,0 +1,134 @@
+/* 折叠面板：外框由 surface.css 的 data-kxed-surface 规则提供，plain 与嵌套的 auto 去掉外框并在每个条目下方画分隔线。每个 <details> 保持 block 盒，额外操作区浮在标题行末端，不进 summary。 */
+.kxed-collapse {
+  display: grid;
+}
+
+/* 不用 overflow: hidden 裁圆角：面板正文里的下拉与浮层会被一起裁掉，改由首尾标题行自己带圆角。 */
+.kxed-collapse-item {
+  position: relative;
+}
+
+.kxed-collapse-item:first-child .kxed-collapse-header {
+  border-start-start-radius: var(--kxed-radius-md);
+  border-start-end-radius: var(--kxed-radius-md);
+}
+
+.kxed-collapse-item:last-child .kxed-collapse-panel:not([open]) > .kxed-collapse-header {
+  border-end-start-radius: var(--kxed-radius-md);
+  border-end-end-radius: var(--kxed-radius-md);
+}
+
+.kxed-collapse-item + .kxed-collapse-item {
+  border-block-start: 1px solid var(--kxed-divider);
+}
+
+details.kxed-collapse-panel {
+  display: block;
+}
+
+/* 标题行与额外操作区按自身的 data-kxed-size 取档，面板正文不继承：xs 与 sm 取 --kxed-control-height-sm 与 12/20 字阶，md 是条目行的 --kxed-row-height-dense，lg 取 --kxed-row-height-default 与 16/24 字阶。 */
+.kxed-collapse-header,
+.kxed-collapse-extra {
+  --kxed-collapse-row: var(--kxed-row-height-dense);
+}
+
+:is(.kxed-collapse-header, .kxed-collapse-extra):is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-collapse-row: var(--kxed-control-height-sm);
+}
+
+:is(.kxed-collapse-header, .kxed-collapse-extra)[data-kxed-size="lg"] {
+  --kxed-collapse-row: var(--kxed-row-height-default);
+}
+
+.kxed-collapse-header {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  min-height: var(--kxed-collapse-row);
+  padding: var(--kxed-space-1) var(--kxed-space-4);
+  line-height: var(--kxed-line-height-sm);
+  color: var(--kxed-bright);
+  font-weight: var(--kxed-font-weight-medium);
+  cursor: pointer;
+  list-style: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-collapse-header:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-collapse-header[data-kxed-size="lg"] {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-collapse-header::-webkit-details-marker {
+  display: none;
+}
+
+.kxed-collapse-panel:not(.kxed-collapse-disabled) > .kxed-collapse-header:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-collapse-has-extra .kxed-collapse-header {
+  padding-inline-end: calc(var(--kxed-space-8) + var(--kxed-space-7));
+}
+
+.kxed-collapse-header:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+/* 折角：收起朝行尾，展开朝下，与正文的高度过渡同用 mid 时长。 */
+.kxed-collapse-icon {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
+  margin-inline: var(--kxed-space-half);
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  color: var(--kxed-muted);
+  rotate: -45deg;
+  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+[dir="rtl"] .kxed-collapse-icon {
+  rotate: 135deg;
+}
+
+.kxed-collapse-panel[open] > .kxed-collapse-header .kxed-collapse-icon {
+  rotate: 45deg;
+}
+
+.kxed-collapse-body {
+  display: grid;
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-space-1) var(--kxed-space-4) var(--kxed-space-4);
+}
+
+.kxed-collapse-extra {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: var(--kxed-space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-collapse-row);
+}
+
+.kxed-collapse-disabled > .kxed-collapse-header {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-collapse:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > .kxed-collapse-item {
+  border-block-end: 1px solid var(--kxed-divider);
+}
+
+.kxed-collapse:is([data-kxed-surface="plain"], :is([data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) [data-kxed-surface="auto"]) > .kxed-collapse-item + .kxed-collapse-item {
+  border-block-start: 0;
+}

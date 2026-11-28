@@ -1,0 +1,52 @@
+.kxed-notifications.kxed-notification-stack { gap: 0; }
+.kxed-notification-region { display: grid; gap: var(--kxed-space-3); }
+.kxed-notification-region + .kxed-notification-region:not(:empty) { margin-top: var(--kxed-space-3); }
+.kxed-notifications .kxed-notification.kxed-notification-themed {
+  --kxed-notification-accent: var(--kxed-role-bg, var(--kxed-primary));
+  --kxed-notification-fg: var(--kxed-role-fg, var(--kxed-primary-fg));
+}
+.kxed-notifications .kxed-notification.kxed-notification-themed:has(.kxed-notification-icon) {
+  padding-inline-start: var(--kxed-space-3);
+}
+.kxed-notification-themed:has(.kxed-notification-icon)::before { display: none; }
+.kxed-notification-main {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: var(--kxed-space-3);
+}
+/* 图标前景按级别取 --kxed-*-fg：success 与 warning 的实心底上是 gray-9，对比满足 3:1。 */
+.kxed-notification-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-icon-button-md);
+  height: var(--kxed-icon-button-md);
+  border-radius: 50%;
+  background: var(--kxed-notification-accent);
+  color: var(--kxed-notification-fg);
+}
+.kxed-notification-icon > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); }
+.kxed-notification-content { display: grid; min-width: 0; gap: var(--kxed-space-half); padding-block: var(--kxed-space-1); }
+.kxed-notification-title {
+  margin: 0;
+  color: var(--kxed-bright);
+  font-weight: var(--kxed-font-weight-medium);
+  overflow-wrap: anywhere;
+}
+.kxed-notification-body {
+  margin: 0;
+  color: var(--kxed-text);
+  overflow-wrap: anywhere;
+}
+.kxed-notification-title + .kxed-notification-body { color: var(--kxed-muted); }
+/* 已读的标题与正文同取次要文字色，靠颜色而不是透明度降级，对比度不低于 4.5:1。 */
+.kxed-notification[data-read="true"] :is(.kxed-notification-title, .kxed-notification-body) { color: var(--kxed-muted); }
+.kxed-notification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-2);
+}
+.kxed-notification-close { align-self: start; }

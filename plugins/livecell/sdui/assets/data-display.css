@@ -1,0 +1,192 @@
+/* Badge、Tag、Indicator、Divider、Code 与 NumberFormatter 的展示样式。颜色一律读 .kxed-color-* 写出的 --kxed-role-* 变量，深浅主题因此不需要第二套规则。 */
+
+/* Badge 高度、内边距与字号读 livecell.css 按档位赋值的 --kxed-pill-*，与 Tag 同源；xs、sm 与 md 只靠高度区分。 */
+.kxed-badge {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  height: var(--kxed-pill-height);
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-pill-px);
+  font-size: var(--kxed-pill-font-size);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.kxed-badge[data-variant="filled"] {
+  background: var(--kxed-role-bg, var(--kxed-primary));
+  color: var(--kxed-role-fg, var(--kxed-primary-fg));
+}
+
+.kxed-badge[data-variant="light"] {
+  background: var(--kxed-role-light, var(--kxed-primary-light));
+  color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
+}
+
+.kxed-badge[data-variant="outline"] {
+  background: transparent;
+  border-color: var(--kxed-role-outline, var(--kxed-primary-text));
+  color: var(--kxed-role-outline, var(--kxed-primary-text));
+}
+
+.kxed-badge[data-variant="dot"] {
+  border-color: var(--kxed-border);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+}
+
+.kxed-badge-dot {
+  width: var(--kxed-dot-size-sm);
+  height: var(--kxed-dot-size-sm);
+  border-radius: 50%;
+  background: var(--kxed-role-bg, var(--kxed-primary));
+  flex: none;
+}
+
+/* .kxed-tag 的底色写死在 components.css，这里靠更高特指度的组合选择器覆盖成 light variant。 */
+.kxed-tag[class*="kxed-color-"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  background: var(--kxed-role-light, var(--kxed-subtle));
+  color: var(--kxed-role-light-color, var(--kxed-text));
+}
+
+.kxed-indicator {
+  position: relative;
+  display: inline-flex;
+}
+
+.kxed-indicator-badge {
+  position: absolute;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--kxed-pill-height-sm);
+  height: var(--kxed-pill-height-sm);
+  border: 2px solid var(--kxed-surface);
+  border-radius: var(--kxed-radius-pill);
+  padding: 0 var(--kxed-space-1);
+  background: var(--kxed-role-bg, var(--kxed-danger));
+  color: var(--kxed-role-fg, var(--kxed-danger-fg));
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.kxed-indicator-dot {
+  min-width: 0;
+  width: var(--kxed-dot-size-md);
+  height: var(--kxed-dot-size-md);
+  padding: 0;
+}
+
+.kxed-indicator-badge[data-placement="top-end"] {
+  top: 0;
+  right: 0;
+  transform: translate(35%, -35%);
+}
+
+.kxed-indicator-badge[data-placement="top-start"] {
+  top: 0;
+  left: 0;
+  transform: translate(-35%, -35%);
+}
+
+.kxed-indicator-badge[data-placement="bottom-end"] {
+  bottom: 0;
+  right: 0;
+  transform: translate(35%, 35%);
+}
+
+.kxed-indicator-badge[data-placement="bottom-start"] {
+  bottom: 0;
+  left: 0;
+  transform: translate(-35%, 35%);
+}
+
+.kxed-divider {
+  margin: 0;
+  border: 0;
+  border-block-start: 1px solid var(--kxed-divider);
+}
+
+.kxed-divider-vertical {
+  align-self: stretch;
+  width: 1px;
+  min-height: var(--kxed-space-4);
+  border-block-start: 0;
+  border-inline-start: 1px solid var(--kxed-divider);
+}
+
+.kxed-divider-labelled {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  border-block-start: 0;
+}
+
+.kxed-divider-line {
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--kxed-divider);
+}
+
+.kxed-divider[data-label-position="left"] .kxed-divider-line:first-child {
+  flex-grow: 0.15;
+}
+
+.kxed-divider[data-label-position="right"] .kxed-divider-line:last-child {
+  flex-grow: 0.15;
+}
+
+.kxed-divider-text {
+  flex: none;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-code,
+.kxed-code-pre {
+  background: var(--kxed-gray-0);
+  background: light-dark(var(--kxed-gray-0), var(--kxed-dark-6));
+  color: var(--kxed-text);
+  font-family: var(--kxed-font-mono);
+}
+
+.kxed-code {
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-half) var(--kxed-space-1);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-code-block {
+  position: relative;
+  display: grid;
+}
+
+.kxed-code-pre {
+  margin: 0;
+  overflow-x: auto;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-code-block > .kxed-copy-button {
+  position: absolute;
+  top: var(--kxed-space-2);
+  right: var(--kxed-space-2);
+}
+
+.kxed-number {
+  font-variant-numeric: tabular-nums;
+}

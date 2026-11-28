@@ -1,0 +1,181 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kxed
+  labels:
+    app.kubernetes.io/name: kxed-app
+    app.kubernetes.io/component: app
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kxed-app
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kxed-app
+        app.kubernetes.io/component: app
+      annotations:
+        prometheus.io/path: /metrics
+        prometheus.io/port: "9090"
+        prometheus.io/scrape: "true"
+    spec:
+      # 两个副本落在同一节点时，这个节点故障会同时带走放置面的多数派；PDB 只约束自愿驱逐，防不住这种情况。
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: kxed-app
+              app.kubernetes.io/component: app
+          matchLabelKeys:
+            - pod-template-hash
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: kxed-app
+              app.kubernetes.io/component: app
+          matchLabelKeys:
+            - pod-template-hash
+      serviceAccountName: kxed
+      automountServiceAccountToken: false
+      # 进程收到 SIGTERM 后先撤回 readiness 等 server.shutdown.drain_delay（5s），再走 22s 的收尾，不需要 preStop sleep。
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: kxed-app:local
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: KXED_ENV
+              value: production
+            - name: KXED__TASKS__STORAGE__URL
+              valueFrom:
+                secretKeyRef:
+                  name: kxed-task-storage
+                  key: url
+            - name: KXED__TASKS__STORAGE__NAMESPACE
+              value: kxed-production
+            - name: KXED__FABRIC__CLUSTER__ID
+              value: kxed-production
+            - name: KXED__FABRIC__POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: KXED__FABRIC__CLUSTER__BIND
+              value: 0.0.0.0:7900
+            - name: KXED__FABRIC__GOSSIP__BIND
+              value: 0.0.0.0:7901
+            - name: KXED__FABRIC__SEEDS
+              value: kxed-mesh.kxed.svc.cluster.local:7901
+            # 稳态副本数；放置 quorum 由它推出（expected / 2 + 1），扩缩容只改 replicas 与这一项。
+            - name: KXED__FABRIC__PLACEMENT__EXPECTED_NODES
+              value: "3"
+            # PSK 只能来自集群外部创建的 Secret；写进 manifest 就等于把共享密钥提交进仓库。
+            - name: KXED__FABRIC__PSK
+              valueFrom:
+                secretKeyRef:
+                  name: kxed-fabric
+                  key: psk
+            # 轮换期间只用于接收的第二把钥；Secret 没有这个键时不注入。
+            - name: KXED__FABRIC__PSK_ACCEPT
+              valueFrom:
+                secretKeyRef:
+                  name: kxed-fabric
+                  key: psk_accept
+                  optional: true
+            # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；这三个值只能按机房实际抖动定，下面写的是框架默认值。
+            - name: KXED__FABRIC__DETECTOR__PHI_THRESHOLD
+              value: "8"
+            - name: KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL
+              value: 500ms
+            - name: KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE
+              value: 1h
+            # 被替换 session 的 drain 上界只约束运行期，不参与关停。
+            - name: KXED__FABRIC__SESSION__RETIRE_TIMEOUT
+              value: 3s
+            # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
+            - name: KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY
+              value: "4"
+            # N>1 下进程内 cache、session 与限流计数在每个进程各存一份，必须显式声明这是不是预期语义。
+            # 注册了 SecurityPlugin 或 SessionPlugin 时只写 cache 会启动失败：改用共享 Redis，或在自己的 component 里覆盖本变量补上 rate_limit、session（见 deploy/README.md「进程内数据面」）。
+            - name: KXED__FABRIC__ALLOW_PROCESS_LOCAL
+              value: cache
+            - name: KXED__SERVER__MANAGEMENT__BIND
+              value: 0.0.0.0:9090
+            # 没有注册 SecurityPlugin 的应用要在自己的 overlay 里加 KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true 才能启动；带 cookie 会话的应用改为注册 SecurityPlugin。
+            - name: KXED__SERVER__HTTP__BIND
+              value: 0.0.0.0:8080
+            - name: KXED__TASKS__CONCURRENCY
+              value: "256"
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: management
+              containerPort: 9090
+              protocol: TCP
+            - name: fabric
+              containerPort: 7900
+              protocol: TCP
+            - name: gossip
+              containerPort: 7901
+              protocol: UDP
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: management
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: management
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: "2"
+              memory: 512Mi
+          volumeMounts:
+            - name: resources
+              mountPath: /etc/kxed/environments/production
+              readOnly: true
+      volumes:
+        - name: resources
+          secret:
+            secretName: kxed-resources
+            defaultMode: 0440

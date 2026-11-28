@@ -1,0 +1,131 @@
+use kxed::plugin::{Plugin, PluginResult, PluginRun};
+use kxed::prelude::*;
+use kxed::task::{TaskService, TaskSubmitError};
+use std::net::SocketAddr;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+#[derive(Serialize, Deserialize)]
+struct HealthTask;
+
+#[task(max_input = 64, max_result = 64)]
+impl NormalTask for HealthTask {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+async fn ready_status(address: SocketAddr) -> u16 {
+    let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
+    stream
+        .write_all(b"GET /readyz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).await.unwrap();
+    String::from_utf8(bytes)
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap()
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_stopped_task_service_cannot_leave_the_app_ready() {
+    let running = App::new()
+        .config(crate::ephemeral::config())
+        .start()
+        .await
+        .unwrap();
+    let service = running.state::<TaskService>().unwrap();
+    let ctx = running.app().clone();
+    assert_eq!(ready_status(running.http).await, 200);
+    let first = ctx.submit(HealthTask).await.unwrap();
+    first.output().await.unwrap();
+    service.shutdown().await.unwrap();
+    let closed = matches!(ctx.submit(HealthTask).await, Err(TaskSubmitError::Closed));
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    let status = loop {
+        let status = ready_status(running.http).await;
+        if status == 503 || tokio::time::Instant::now() >= deadline {
+            break status;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    let failures =
+        tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, running.terminal_failure())
+            .await
+            .expect("a stopped Task service is a terminal plugin failure");
+    let shutdown = running.shutdown().await;
+    assert!(closed, "the Task execution surface must already be closed");
+    assert!(
+        !failures.is_empty(),
+        "terminal_failure must report the failed plugin"
+    );
+    assert_eq!(
+        status, 503,
+        "App still advertised readiness after its Task service stopped; shutdown={shutdown:?}"
+    );
+    assert!(
+        shutdown.is_err(),
+        "the unexpected Task shutdown must be reported by App cleanup"
+    );
+}
+
+struct StopTaskAfterReady;
+
+impl Plugin for StopTaskAfterReady {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
+        let service = ctx.require_state::<TaskService>()?;
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            let _ = service.shutdown().await;
+        });
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn app_run_exits_with_an_error_after_a_plugin_fails_terminally() {
+    let run = App::new()
+        .config(crate::ephemeral::config())
+        .plugin(StopTaskAfterReady)
+        .run();
+    let result = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, run)
+        .await
+        .expect("App::run must stop instead of serving 503 forever");
+    let error = result.expect_err("a terminal plugin failure must fail the process");
+    assert!(
+        error.to_string().contains("plugin failed terminally"),
+        "{error}"
+    );
+}
+
+struct StopTaskDuringReady;
+
+impl Plugin for StopTaskDuringReady {
+    async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
+        ctx.require_state::<TaskService>()?
+            .shutdown()
+            .await
+            .map_err(|error| error.to_string().into())
+    }
+}
+
+#[tokio::test]
+async fn app_start_rejects_a_task_scheduler_that_stopped_before_activation() {
+    let result = App::new()
+        .config(crate::ephemeral::config())
+        .plugin(StopTaskDuringReady)
+        .start()
+        .await;
+    if let Ok(running) = result {
+        let shutdown = running.shutdown().await;
+        panic!("App started with its Task scheduler already stopped; shutdown={shutdown:?}");
+    }
+}

@@ -1,0 +1,231 @@
+name: kxed-split
+
+services:
+  public:
+    image: ${KXED_IMAGE:-kxed-full-backend:local}
+    mem_limit: 512m
+    build:
+      context: ../../..
+      dockerfile: examples/full-backend/Dockerfile
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    environment:
+      KXED_ENV: production
+      KXED__SESSION__COOKIE__SECURE: "false"
+      KXED__SERVER__PUBLIC__ENABLED: "true"
+      KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
+      # 客户端直连本进程，限流按连接对端计 key，客户端自带的转发头不可信。
+      KXED__SECURITY__TRUSTED_PROXY__POLICY: peer
+      KXED__SERVER__TCP__LISTENERS__MAIN__BIND: 0.0.0.0:9443
+      KXED__SERVER__UDP__LISTENERS__MAIN__BIND: 0.0.0.0:9444
+      KXED__TASKS__EXECUTION__ENABLED: "false"
+      KXED__TASKS__SCHEDULING__ENABLED: "false"
+      # residents.hosting 默认 true 但要求本进程具备 TASK_EXECUTION；这个 preset 把 public 进程的 execution 关掉，声明了 #[resident] 的应用必须不把它放在此进程。
+      KXED__RESIDENTS__HOSTING__ENABLED: "false"
+      KXED__FABRIC__CLUSTER__ID: kxed-compose
+      KXED__FABRIC__CLUSTER__BIND: 0.0.0.0:7900
+      KXED__FABRIC__CLUSTER__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7900
+      KXED__FABRIC__GOSSIP__BIND: 0.0.0.0:7901
+      KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7901
+      KXED__FABRIC__SEEDS: background:7901
+      KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"
+      # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；这三个值只能按机房实际抖动定，下面写的是框架默认值。
+      KXED__FABRIC__DETECTOR__PHI_THRESHOLD: "8"
+      KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL: 500ms
+      KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE: 1h
+      # 被替换 session 的 drain 上界只约束运行期，不参与关停。
+      KXED__FABRIC__SESSION__RETIRE_TIMEOUT: 3s
+      # N>1 下进程内 cache、session store 与限流计数在每个进程各存一份，必须显式声明这是不是预期语义。
+      # 这个 preset 没有 Redis，只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
+      KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit
+      KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
+    secrets:
+      - source: fabric_config
+        target: /etc/kxed/environments/production/fabric.toml
+      - source: tasks_config
+        target: /etc/kxed/environments/production/tasks.toml
+      - source: database_config
+        target: /etc/kxed/environments/production/database.toml
+      - source: session_config
+        target: /etc/kxed/environments/production/session.toml
+      - source: auth_config
+        target: /etc/kxed/environments/production/auth.toml
+      - source: app_config
+        target: /etc/kxed/environments/production/app.toml
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
+      - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"
+      - "127.0.0.1:${KXED_UDP_PORT:-9444}:9444/udp"
+      - "127.0.0.1:${KXED_MANAGEMENT_PORT:-9090}:9090/tcp"
+    networks:
+      data:
+      fabric:
+        ipv4_address: ${KXED_PUBLIC_IP:-172.31.0.10}
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - http://127.0.0.1:9090/readyz
+      interval: 5s
+      timeout: 2s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  background:
+    image: ${KXED_IMAGE:-kxed-full-backend:local}
+    mem_limit: 512m
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    environment:
+      KXED_ENV: production
+      KXED__SESSION__COOKIE__SECURE: "false"
+      KXED__SERVER__PUBLIC__ENABLED: "false"
+      # 公开连接关闭后 8080 只剩无认证的运维 endpoint，只绑 loopback，运维面只经 9090 进入。
+      KXED__SERVER__HTTP__BIND: 127.0.0.1:8080
+      KXED__SECURITY__TRUSTED_PROXY__POLICY: peer
+      KXED__TASKS__EXECUTION__ENABLED: "true"
+      KXED__TASKS__CONCURRENCY: "256"
+      KXED__TASKS__SCHEDULING__ENABLED: "true"
+      KXED__FABRIC__CLUSTER__ID: kxed-compose
+      KXED__FABRIC__CLUSTER__BIND: 0.0.0.0:7900
+      KXED__FABRIC__CLUSTER__ADVERTISE: ${KXED_BACKGROUND_IP:-172.31.0.11}:7900
+      KXED__FABRIC__GOSSIP__BIND: 0.0.0.0:7901
+      KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_BACKGROUND_IP:-172.31.0.11}:7901
+      KXED__FABRIC__SEEDS: public:7901
+      KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"
+      # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；这三个值只能按机房实际抖动定，下面写的是框架默认值。
+      KXED__FABRIC__DETECTOR__PHI_THRESHOLD: "8"
+      KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL: 500ms
+      KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE: 1h
+      # 被替换 session 的 drain 上界只约束运行期，不参与关停。
+      KXED__FABRIC__SESSION__RETIRE_TIMEOUT: 3s
+      # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
+      KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY: "4"
+      # N>1 下进程内 cache、session store 与限流计数在每个进程各存一份，必须显式声明这是不是预期语义。
+      # 这个 preset 没有 Redis，只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
+      KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit
+      KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
+    secrets:
+      - source: fabric_config
+        target: /etc/kxed/environments/production/fabric.toml
+      - source: tasks_config
+        target: /etc/kxed/environments/production/tasks.toml
+      - source: database_config
+        target: /etc/kxed/environments/production/database.toml
+      - source: session_config
+        target: /etc/kxed/environments/production/session.toml
+      - source: auth_config
+        target: /etc/kxed/environments/production/auth.toml
+      - source: app_config
+        target: /etc/kxed/environments/production/app.toml
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      data:
+      fabric:
+        ipv4_address: ${KXED_BACKGROUND_IP:-172.31.0.11}
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - http://127.0.0.1:9090/readyz
+      interval: 5s
+      timeout: 2s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    mem_limit: 512m
+    init: true
+    user: "70:70"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 30s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+      - /var/run/postgresql:rw,nosuid,nodev,uid=70,gid=70,mode=0770,size=16m
+    # PostgreSQL 18 的数据目录是挂载点下按大版本分的子目录，升级大版本时新旧目录可以并存。
+    volumes:
+      - postgres:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: kxed
+      POSTGRES_USER: kxed
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    networks:
+      - data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready --quiet --username kxed --dbname kxed
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+secrets:
+  fabric_config:
+    file: ./secrets/fabric.toml
+  tasks_config:
+    file: ./secrets/tasks.toml
+  database_config:
+    file: ./secrets/database.toml
+  session_config:
+    file: ./secrets/session.toml
+  auth_config:
+    file: ./secrets/auth.toml
+  app_config:
+    file: ./secrets/app.toml
+  postgres_password:
+    file: ./secrets/postgres_password
+
+networks:
+  data:
+    internal: true
+  fabric:
+    ipam:
+      config:
+        - subnet: ${KXED_COMPOSE_SUBNET:-172.31.0.0/24}
+
+volumes:
+  postgres:

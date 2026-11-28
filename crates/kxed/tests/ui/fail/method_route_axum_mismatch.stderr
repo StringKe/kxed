@@ -1,0 +1,20 @@
+error[E0277]: `Router::route` takes a kxed `MethodRoute`, not `MethodRouter<_>`
+  --> tests/ui/fail/method_route_axum_mismatch.rs:11:28
+   |
+11 |     router.route("/notes", get(list));
+   |            -----           ^^^^^^^^^ build this route with `get` or `post` from `kxed::prelude`, or `kxed::http::any` or `kxed::http::on`
+   |            |
+   |            required by a bound introduced by this call
+   |
+   = help: the trait `IntoMethodRoute` is not implemented for `MethodRouter<_>`
+   = note: `kxed::axum::routing::get` builds an axum `MethodRouter`; use `kxed::prelude::get` instead, or wrap an existing axum route as `kxed::http::MethodRoute::from_axum(route)`
+help: the trait `IntoMethodRoute` is implemented for `MethodRoute`
+  --> src/protocol/methods.rs
+   |
+   | impl IntoMethodRoute for MethodRoute {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `kxed::http::Router::<Scope>::route`
+  --> src/protocol/router/mod.rs
+   |
+   |     pub fn route(&mut self, path: &str, route: impl IntoMethodRoute) -> &mut Self {
+   |                                                     ^^^^^^^^^^^^^^^ required by this bound in `Router::<Scope>::route`

@@ -1,0 +1,47 @@
+[package]
+name = "kxed-event"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["event", "pubsub", "cluster", "async", "backend"]
+categories = ["asynchronous", "network-programming"]
+description = "Typed bounded in-process and cluster-wide event bus capability for kxed"
+documentation = "https://docs.rs/kxed-event"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+default = []
+testing = []
+
+[dependencies]
+bytes = { workspace = true, default-features = true }
+kxed-duration.workspace = true
+inventory = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-fabric.workspace = true
+kxed-macros.workspace = true
+parking_lot = { workspace = true, default-features = true }
+postcard.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+thiserror = { workspace = true, default-features = true }
+serde_json = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+ciborium.workspace = true
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-fabric = { workspace = true, features = ["testing"] }
+proptest = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

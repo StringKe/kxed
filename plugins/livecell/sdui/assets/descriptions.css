@@ -1,0 +1,103 @@
+/* Infolist 的 Descriptions 形态。基础排版在 engine 的 infolist.css；这里只写边框、横排、尺寸与按断点的列数，列数复用 --kxed-cols* 与 layout.css 同一套 30rem / 48rem / 64rem。 */
+
+.kxed-infolist.kxed-infolist-columns {
+  grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+}
+
+@media (min-width: 30rem) {
+  .kxed-infolist.kxed-infolist-columns {
+    grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 48rem) {
+  .kxed-infolist.kxed-infolist-columns {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .kxed-infolist.kxed-infolist-columns {
+    grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
+  }
+}
+
+/* 带文字的状态图标：图标是装饰，文字取正文色，两者同一条基线。 */
+.kxed-infolist-icon:has(> .kxed-infolist-icon-label) {
+  gap: var(--kxed-space-2);
+}
+
+.kxed-infolist-icon > span[aria-hidden="true"] {
+  display: inline-flex;
+}
+
+.kxed-infolist-icon-label {
+  color: var(--kxed-text);
+}
+
+.kxed-infolist-horizontal > .kxed-infolist-entry {
+  grid-template-columns: var(--kxed-infolist-label-width, 8rem) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--kxed-space-3);
+}
+
+/* 外观 card 外框画上、左两边，每个格子画右、下两边，相邻格子之间只留一条线；外框直角且不裁切，首行条目的 Tooltip 与值里的浮层能伸出外框，因此不用 data-kxed-surface 通用规则的圆角、底色与阴影。filled 只给 label 浅底，不画线。两者的格子内边距读 table-view.css 的表格密度变量。 */
+.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]) {
+  --kxed-surface-pad: 0;
+  --kxed-infolist-pad: var(--kxed-table-cell-y) var(--kxed-table-cell-x);
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.kxed-infolist[data-kxed-surface="card"] {
+  border-block-start: 1px solid var(--kxed-divider);
+  border-inline-start: 1px solid var(--kxed-divider);
+}
+
+.kxed-infolist[data-kxed-surface="card"] > .kxed-infolist-entry {
+  border-block-end: 1px solid var(--kxed-divider);
+  border-inline-end: 1px solid var(--kxed-divider);
+}
+
+.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]) > .kxed-infolist-entry {
+  padding: var(--kxed-infolist-pad);
+}
+
+.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal > .kxed-infolist-entry {
+  padding: 0;
+  column-gap: 0;
+  align-items: stretch;
+}
+
+.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal .kxed-infolist-entry-label,
+.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal .kxed-infolist-entry-value {
+  padding: var(--kxed-infolist-pad);
+}
+
+.kxed-infolist[data-kxed-surface="card"].kxed-infolist-horizontal .kxed-infolist-entry-label {
+  border-inline-end: 1px solid var(--kxed-divider);
+}
+
+.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"]).kxed-infolist-horizontal .kxed-infolist-entry-label {
+  background: var(--kxed-subtle);
+}
+
+.kxed-infolist[data-kxed-surface="filled"]:not(.kxed-infolist-horizontal) > .kxed-infolist-entry {
+  background: var(--kxed-subtle);
+}
+
+/* 无格子时 size 只调条目间距，xs 与 sm 同档；card 与 filled 的格子没有间距，疏密由 data-density 决定。 */
+.kxed-infolist:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  gap: var(--kxed-space-2) var(--kxed-space-4);
+}
+
+.kxed-infolist[data-kxed-size="lg"] {
+  gap: var(--kxed-space-5) var(--kxed-space-6);
+}
+
+.kxed-infolist:is([data-kxed-surface="card"], [data-kxed-surface="filled"])[data-kxed-size] {
+  gap: 0;
+}

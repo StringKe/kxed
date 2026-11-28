@@ -1,0 +1,209 @@
+use kxed_core::{ConfigError, ExposeSecret, SecretString};
+#[cfg(feature = "task-sql")]
+use kxed_task::storage::SqlTaskStoreConfig;
+use std::time::Duration;
+
+#[derive(serde::Deserialize)]
+pub(super) struct StorageSection {
+    /// 只在 `task-sqlite` 编入时有缺省值（工作目录下的 SQLite 文件）；没有 URL 时 Task 在进程内存里运行。
+    url: Option<SecretString>,
+    namespace: String,
+    max_connections: u32,
+    #[serde(with = "kxed_duration")]
+    pub startup_timeout: Duration,
+    #[serde(with = "kxed_duration")]
+    connect_timeout: Duration,
+    #[serde(with = "kxed_duration")]
+    pub lease_duration: Duration,
+    #[serde(default, with = "kxed_duration")]
+    poll_interval: Option<Duration>,
+}
+
+impl StorageSection {
+    /// 未配置时由 `TaskSettings::storage_poll_interval` 按租期推导。
+    pub(super) fn poll_interval(&self) -> Option<Duration> {
+        self.poll_interval
+    }
+
+    pub(super) fn backend(&self) -> Result<TaskStorageBackend, ConfigError> {
+        match &self.url {
+            Some(url) => self.backend_at(url),
+            None => Ok(TaskStorageBackend::Memory),
+        }
+    }
+
+    /// `tasks.storage.url` 没写时 Task 存储与业务库同库，其余字段照常取 `tasks.storage`。
+    pub(super) fn backend_at(&self, url: &SecretString) -> Result<TaskStorageBackend, ConfigError> {
+        let scheme = url
+            .expose_secret()
+            .split_once("://")
+            .map(|(scheme, _)| scheme);
+        if matches!(scheme, Some("redis" | "rediss" | "valkey" | "valkeys")) {
+            #[cfg(feature = "task-redis")]
+            {
+                return Ok(TaskStorageBackend::Redis(
+                    kxed_task::storage::RedisTaskStoreConfig::default()
+                        .with_url(url.clone())
+                        .with_namespace(self.namespace.clone())
+                        .with_max_connections(self.max_connections)
+                        .with_startup_timeout(self.startup_timeout)
+                        .with_connect_timeout(self.connect_timeout),
+                ));
+            }
+            #[cfg(not(feature = "task-redis"))]
+            return Err(super::config_error(
+                "tasks",
+                "storage.url requires the task-redis feature",
+            ));
+        }
+        #[cfg(feature = "task-sql")]
+        return Ok(TaskStorageBackend::Sql(
+            SqlTaskStoreConfig::default()
+                .with_url(url.clone())
+                .with_namespace(self.namespace.clone())
+                .with_max_connections(self.max_connections)
+                .with_startup_timeout(self.startup_timeout)
+                .with_connect_timeout(self.connect_timeout),
+        ));
+        #[cfg(not(feature = "task-sql"))]
+        Err(super::config_error(
+            "tasks",
+            match scheme {
+                Some("sqlite") => "storage.url requires the task-sqlite feature".to_owned(),
+                Some("postgres" | "postgresql") => {
+                    "storage.url requires the task-postgres feature".to_owned()
+                }
+                Some("mysql") => "storage.url requires the task-mysql feature".to_owned(),
+                _ => "storage.url scheme is not supported".to_owned(),
+            },
+        ))
+    }
+
+    pub(super) fn validate(&self) -> Result<(), ConfigError> {
+        kxed_task::storage::validate_connection_fields(
+            &self.namespace,
+            self.max_connections,
+            self.startup_timeout,
+            self.connect_timeout,
+        )
+        .map_err(storage_error)?;
+        Self::validate_backend(self.backend()?)
+    }
+
+    pub(super) fn validate_backend(backend: TaskStorageBackend) -> Result<(), ConfigError> {
+        match backend {
+            TaskStorageBackend::Memory => Ok(()),
+            #[cfg(feature = "task-sql")]
+            TaskStorageBackend::Sql(config) | TaskStorageBackend::Business(config) => {
+                config.validate().map_err(storage_error)
+            }
+            #[cfg(feature = "task-redis")]
+            TaskStorageBackend::Redis(config) => config.validate().map_err(storage_error),
+        }
+    }
+}
+
+fn storage_error(error: kxed_task::storage::TaskStoreError) -> ConfigError {
+    let message = match error {
+        kxed_task::storage::TaskStoreError::InvalidConfig(rule) => format!("storage.{rule}"),
+        error => format!("storage configuration is invalid: {error}"),
+    };
+    super::config_error("tasks", message)
+}
+
+/// 没编入 SQL Task 存储时没有业务库可沿用。
+#[cfg(not(feature = "task-sql"))]
+pub(super) fn business_database(
+    _: &kxed_core::ConfigRepository,
+) -> Result<Option<SecretString>, ConfigError> {
+    Ok(None)
+}
+
+/// 业务库是 SQL 库时 `.within(&txn)` 不必把同一个 URL 写两遍。
+#[cfg(feature = "task-sql")]
+pub(super) fn business_database(
+    repository: &kxed_core::ConfigRepository,
+) -> Result<Option<SecretString>, ConfigError> {
+    let seaorm = cfg!(any(
+        feature = "seaorm-sqlite",
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql"
+    ));
+    if !seaorm
+        || repository.contains("tasks.storage.url")?
+        || !repository.contains("database.url")?
+    {
+        return Ok(None);
+    }
+    let url: SecretString = repository.get("database.url")?;
+    let sql = ["sqlite:", "postgres:", "postgresql:", "mysql:"]
+        .iter()
+        .any(|scheme| url.expose_secret().starts_with(scheme));
+    // 内存 SQLite 每个连接池各是一个库，与业务库同 URL 也不是同一个库。
+    let memory = SqlTaskStoreConfig::default()
+        .with_url(url.clone())
+        .is_default_or_memory();
+    Ok((sql && !memory).then_some(url))
+}
+
+#[derive(Clone)]
+pub(crate) enum TaskStorageBackend {
+    /// 没有 `tasks.storage.url`，也没有 `task-sqlite` 提供的缺省文件：Task 在进程内存里运行，重启即丢。
+    Memory,
+    #[cfg(feature = "task-sql")]
+    Sql(SqlTaskStoreConfig),
+    /// 没写 `tasks.storage.url` 时沿用的 SQL 业务库；没有 Task 声明与 durable 订阅者的应用不在业务库里建 Task 表。
+    #[cfg(feature = "task-sql")]
+    Business(SqlTaskStoreConfig),
+    #[cfg(feature = "task-redis")]
+    Redis(kxed_task::storage::RedisTaskStoreConfig),
+}
+
+impl TaskStorageBackend {
+    pub(crate) fn configure(self, plugin: kxed_task::TaskPlugin) -> kxed_task::TaskPlugin {
+        match self {
+            Self::Memory => plugin,
+            #[cfg(feature = "task-sql")]
+            Self::Sql(config) | Self::Business(config) => plugin.with_sql_storage(config),
+            #[cfg(feature = "task-redis")]
+            Self::Redis(config) => plugin.with_redis_storage(config),
+        }
+    }
+
+    /// `tasks.storage.url` 显式指向内存 SQLite：Task 状态与维护状态都只在本进程。
+    #[cfg(feature = "task-sql")]
+    pub(crate) fn is_memory(&self) -> bool {
+        matches!(self, Self::Sql(config) if config.is_memory())
+    }
+
+    /// 只给 URL 的 scheme，凭据与主机不出现在命令输出里。
+    pub(crate) fn scheme(&self) -> &str {
+        let url: &str = match self {
+            Self::Memory => "memory",
+            #[cfg(feature = "task-sql")]
+            Self::Sql(config) | Self::Business(config) => config.url.expose_secret(),
+            #[cfg(feature = "task-redis")]
+            Self::Redis(config) => config.url.expose_secret(),
+        };
+        url.split_once(':').map_or(url, |(scheme, _)| scheme)
+    }
+}
+
+pub(super) fn defaults() -> serde_json::Value {
+    #[cfg(feature = "task-sqlite")]
+    let url = Some(SqlTaskStoreConfig::default().url.expose_secret().to_owned());
+    #[cfg(not(feature = "task-sqlite"))]
+    let url: Option<String> = None;
+    serde_json::json!({
+        "url": url,
+        "namespace": "kxed",
+        "max_connections": 4,
+        "startup_timeout": "10s",
+        "connect_timeout": "5s",
+        "lease_duration": "30s",
+        "poll_interval": null
+    })
+}
+
+#[cfg(test)]
+mod tests;

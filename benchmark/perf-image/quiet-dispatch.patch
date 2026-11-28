@@ -1,0 +1,13 @@
+diff --git a/benchmark/src/bin/dispatch_orchestrator/worker.rs b/benchmark/src/bin/dispatch_orchestrator/worker.rs
+index b36ae9b4e..1ca2a36de 100644
+--- a/benchmark/src/bin/dispatch_orchestrator/worker.rs
++++ b/benchmark/src/bin/dispatch_orchestrator/worker.rs
+@@ -34,6 +34,8 @@ pub async fn run() -> Result<(), String> {
+         .and_then(|loader| loader.with_override("server.public.enabled", false))
+         .and_then(|loader| loader.with_override("server.http.bind", ephemeral.as_str()))
+         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
++        .and_then(|loader| loader.with_override("tasks.storage.lease_duration", "3h"))
++        .and_then(|loader| loader.with_override("tasks.storage.poll_interval", "1h"))
+         .and_then(ConfigLoader::load)
+         .map_err(|error| error.to_string())?;
+     let running = App::new()

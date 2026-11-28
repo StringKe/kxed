@@ -1,0 +1,5 @@
+error: unsupported #[dispatch] argument; expected name = ".."
+ --> tests/ui/fail/dispatch_arguments.rs:3:12
+  |
+3 | #[dispatch(unexpected)]
+  |            ^^^^^^^^^^

@@ -1,0 +1,104 @@
+/* 列装饰与展示型列的样式，随用到的列一起发布，不进页面基础样式表。图标契约：<span class="kxed-table-cell-icon" aria-hidden="true">，与取值同处一个 <td>。药丸契约：<span class="kxed-badge kxed-color-*" data-variant="light">，语义色也可由 <td> 继承。 */
+/* 进度条契约：<span class="kxed-table-progress" role="progressbar" style="--kxed-progress:<百分比>%"> 包住 <span class="kxed-table-progress-bar">，读数是它的兄弟节点 .kxed-table-progress-value。 */
+/* 星级契约：<span class="kxed-table-rating" role="img"> 包住 N 个 <span class="kxed-table-rating-star">，点亮的星带 data-filled。 */
+
+.kxed-table-cell-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  vertical-align: middle;
+}
+
+/* 数值与金额列：右对齐由列声明写进 style，这里保证等宽数字与整段不折行。 */
+.kxed-table-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kxed-table-progress {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 3rem;
+  max-width: 12rem;
+  height: var(--kxed-space-2);
+  overflow: hidden;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-gray-2);
+  background: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+  vertical-align: middle;
+}
+
+/* 宽度只读 --kxed-progress，取值由服务端算成纯数字百分比，记录内容进不了这条声明。 */
+.kxed-table-progress-bar {
+  width: var(--kxed-progress, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--kxed-role-bg, var(--kxed-primary));
+  transition: width var(--kxed-duration-slow) var(--kxed-ease-out);
+}
+
+.kxed-table-progress-value {
+  margin-inline-start: var(--kxed-space-2);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-table-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-half);
+  vertical-align: middle;
+}
+
+/* 星形用 clip-path 绘制，不依赖图标集或外部字体。 */
+.kxed-table-rating-star {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+  background: var(--kxed-gray-3);
+  background: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+
+.kxed-table-rating-star[data-filled] {
+  background: var(--kxed-role-bg, var(--kxed-yellow-6));
+}
+
+/* 行内编辑控件：静止时就有描边，读者看得出这一格能改；宽度跟内容走，下拉箭头紧贴文字而不是甩到列尾。 */
+.kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input) {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 5rem;
+  max-width: min(100%, 10rem);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background-color: var(--kxed-surface);
+}
+
+.kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input):hover {
+  border-color: var(--kxed-primary);
+}
+
+/* 开关列：滑块旁写出当前状态的文字，两段文案按 :checked 只留一段。 */
+.kxed-toggle-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-toggle-cell > .kxed-toggle:checked ~ .kxed-toggle-off,
+.kxed-toggle-cell > .kxed-toggle:not(:checked) ~ .kxed-toggle-on {
+  display: none;
+}
+
+/* 列上声明了语义色（`.class(Color::Warning.class())`）时，单元格的文字与描边图标取这个角色色。 */
+.kxed-table-cell[class*="kxed-color-"] {
+  color: var(--kxed-role);
+}
+
+/* 单元格里的复制按钮跟着取值走，不占满整格。 */
+.kxed-table-cell > .kxed-copy-button {
+  margin-inline-start: var(--kxed-space-2);
+  vertical-align: middle;
+}

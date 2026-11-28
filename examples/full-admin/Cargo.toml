@@ -1,0 +1,23 @@
+[package]
+name = "kxed-example-full-admin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+description = "E-commerce Fly admin on SQLite covering every admin layout, page type and SDUI component"
+
+[dependencies]
+kxed = { workspace = true, features = ["livecell-fly-seaorm", "seaorm-sqlite", "seaorm-migration", "security"] }
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+
+[lints]
+workspace = true

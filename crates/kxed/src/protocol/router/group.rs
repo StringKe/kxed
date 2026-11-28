@@ -1,0 +1,206 @@
+//! 路由分组：一组路由共用路径前缀与中间件，逐条进路由表，`routes` 命令照常列出方法与完整路径。
+
+use super::Router;
+use axum::extract::Request;
+use axum::response::IntoResponse;
+use axum::routing::Route;
+use axum::Router as AxumRouter;
+use kxed_core::catch_route_conflict;
+use kxed_core::command::RouteKind;
+use std::convert::Infallible;
+use tower_layer::Layer;
+use tower_service::Service;
+
+pub(super) type GroupLayer = Box<dyn FnOnce(AxumRouter) -> AxumRouter + Send + Sync>;
+
+/// 顶层路由表的标记，见 [`Router`]。
+pub enum TopLevel {}
+
+/// 组内路由表的标记，见 [`RouteGroup`]。
+pub enum Grouped {}
+
+/// [`Router::group`] 的闭包拿到的路由表。登记路由与 [`Router::layer`] 的写法与顶层相同；
+/// `map_axum`、`merge_axum` 与 `fallback` 作用于整张路由表，只在顶层的 [`Router`] 上。
+pub type RouteGroup = Router<Grouped>;
+
+impl<Scope> Router<Scope> {
+    /// 一组路由共用前缀与中间件：`group("/admin", |admin| { admin.layer(from_fn(audit)).route("/users", get(users)); })`。
+    /// 路径接在 `prefix` 之后，组里的 `"/"` 就是 `prefix` 本身；只为共用中间件时 `prefix` 写 `""`。组可以嵌套。
+    pub fn group(&mut self, prefix: &str, configure: impl FnOnce(&mut RouteGroup)) -> &mut Self {
+        if !(prefix.is_empty() || (prefix.starts_with('/') && !prefix.ends_with('/'))) {
+            self.startup_errors.push(format!(
+                "route group prefix {prefix:?} must be empty or start with '/' and not end with '/', for example \"/admin\""
+            ));
+            return self;
+        }
+        let mut group = RouteGroup::scoped(format!("{}{prefix}", self.prefix));
+        match catch_route_conflict(|| configure(&mut group)) {
+            Ok(()) => self.absorb(group),
+            Err(reason) => {
+                self.startup_errors
+                    .push(format!("route group {} panicked: {reason}", group.label()));
+                self
+            }
+        }
+    }
+
+    /// 路径一律以 `/` 开头；组内的 `"/"` 与空串指组的根，即前缀本身。
+    /// 漏写前导 `/` 时组里拼上前缀后 axum 不会拒绝，顶层则由 axum panic 成一条冲突报错：两处在这里收成同一句启动错误并返回 `None`。
+    pub(super) fn full_path(&mut self, path: &str) -> Option<String> {
+        let grouped = !self.prefix.is_empty();
+        if grouped && (path.is_empty() || path == "/") {
+            return Some(self.prefix.clone());
+        }
+        if path.starts_with('/') {
+            return Some(format!("{}{path}", self.prefix));
+        }
+        let place = if grouped {
+            format!("route group {}: ", self.prefix)
+        } else {
+            String::new()
+        };
+        self.startup_errors.push(format!(
+            "{place}path {path:?} must start with '/', for example \"/{path}\""
+        ));
+        None
+    }
+
+    fn label(&self) -> String {
+        if self.prefix.is_empty() {
+            "\"\"".to_owned()
+        } else {
+            self.prefix.clone()
+        }
+    }
+
+    /// 组的中间件只包 axum 路由；WebSocket 路由另由 runtime 挂载，中间件到不了它，带 layer 的组因此拒绝登记 WebSocket。
+    /// 顶层同一条规则，见 [`Router::top_level_layer_error`]。
+    fn absorb(&mut self, #[allow(unused_mut)] mut group: RouteGroup) -> &mut Self {
+        let label = group.label();
+        #[cfg(feature = "openapi")]
+        let api_docs = std::mem::take(&mut group.api_docs);
+        let Router {
+            inner,
+            ws,
+            startup_errors,
+            mut table,
+            mut layers,
+            deprecation,
+            ..
+        } = group;
+        let registered_cleanly = startup_errors.is_empty();
+        self.startup_errors.extend(startup_errors);
+        for info in &table {
+            if let Some(error) = info
+                .name
+                .as_deref()
+                .and_then(|name| self.name_error(name, &info.path))
+            {
+                self.startup_errors.push(error);
+            }
+        }
+        if deprecation.is_set() {
+            if !ws.is_empty() {
+                self.startup_errors.push(format!(
+                    "route group {label} is deprecated and has WebSocket routes, and the Deprecation and Sunset headers never reach a WebSocket route; register the WebSocket route outside the group"
+                ));
+                return self;
+            }
+            if table.is_empty() {
+                if registered_cleanly {
+                    self.startup_errors.push(format!(
+                        "route group {label} is deprecated but has no routes; add routes to the group or remove deprecated and sunset"
+                    ));
+                }
+                return self;
+            }
+            match deprecation.layer() {
+                // 排在最前就套在最外层：组内中间件的拒绝响应同样带弃用头。
+                Ok(layer) => layers.insert(0, layer),
+                Err(reason) => {
+                    self.startup_errors
+                        .push(format!("route group {label}: {reason}"));
+                    return self;
+                }
+            }
+        }
+        if !layers.is_empty() && !ws.is_empty() {
+            self.startup_errors.push(format!(
+                "route group {label} has a layer and WebSocket routes, and a group layer never runs on a WebSocket route; register the WebSocket route outside the group and check access in its handler"
+            ));
+            return self;
+        }
+        // axum 对没有路由的 route_layer 以 panic 拒绝，这里提前拦截并仅在组内路由注册无错时追加诊断，避免重复报错。
+        if !layers.is_empty() && table.is_empty() {
+            if registered_cleanly {
+                self.startup_errors.push(format!(
+                    "route group {label} has a layer but no routes; add routes to the group or remove the layer"
+                ));
+            }
+            return self;
+        }
+        for route in ws {
+            if self.ws.iter().any(|known| known.path == route.path) {
+                self.startup_errors
+                    .push(format!("duplicate WebSocket route {}", route.path));
+                table.retain(|info| info.kind != RouteKind::Ws || info.path != route.path);
+            } else {
+                self.ws.push(route);
+            }
+        }
+        let current = self.inner.clone();
+        // 后套的 layer 在外层先执行，逆序套上之后先写的先执行。
+        let merged = catch_route_conflict(move || {
+            let wrapped = layers
+                .into_iter()
+                .rev()
+                .fold(inner, |router, layer| layer(router));
+            current.merge(wrapped)
+        });
+        match merged {
+            Ok(router) => {
+                self.inner = router;
+                self.table.extend(table);
+                #[cfg(feature = "openapi")]
+                self.api_docs.merge(api_docs);
+            }
+            Err(reason) => self
+                .startup_errors
+                .push(format!("conflicting route group {label}: {reason}")),
+        }
+        self
+    }
+}
+
+impl<Scope> Router<Scope> {
+    /// 中间件包住整个范围：组里是这一组的全部 HTTP 路由（含嵌套的组），顶层是全部业务 HTTP 路由，与写在哪一行无关，多个 `layer` 按书写顺序执行。
+    /// 顶层的先于组的执行；它不在未匹配的请求、`fallback` 与 plugin 注册的路由上运行，同一张表里登记了 WebSocket 路由或没有 HTTP 路由时启动失败。按角色放行用 [`crate::access::require_role`]，`from_fn` 中间件的参数里可以直接取 `AppCtx`：
+    /// ```
+    /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
+    /// use kxed::prelude::*;
+    ///
+    /// async fn audit(request: Request, next: Next) -> Response {
+    ///     next.run(request).await
+    /// }
+    ///
+    /// let mut router = kxed::http::Router::new();
+    /// router.layer(from_fn(audit)).group("/admin", |admin| {
+    ///     admin
+    ///         .layer(require_role("admin"))
+    ///         .route("/users", get(|| async { "users" }));
+    /// });
+    /// ```
+    pub fn layer<L>(&mut self, layer: L) -> &mut Self
+    where
+        L: Layer<Route> + Clone + Send + Sync + 'static,
+        L::Service: Service<Request> + Clone + Send + Sync + 'static,
+        <L::Service as Service<Request>>::Response: IntoResponse + 'static,
+        <L::Service as Service<Request>>::Error: Into<Infallible> + 'static,
+        <L::Service as Service<Request>>::Future: Send + 'static,
+    {
+        self.layers.push(Box::new(move |router: AxumRouter| {
+            router.route_layer(layer)
+        }));
+        self
+    }
+}

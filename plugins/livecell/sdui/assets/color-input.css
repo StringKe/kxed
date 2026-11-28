@@ -1,0 +1,19 @@
+/* 取色器在字段外壳里只露出一块圆角色块：去掉原生的内填充与黑色描边，边框与圆角和同表单的输入框同取。 */
+.kxed-color-input {
+  appearance: none;
+  border-radius: var(--kxed-radius);
+}
+
+.kxed-color-input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.kxed-color-input::-webkit-color-swatch {
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+}
+
+.kxed-color-input::-moz-color-swatch {
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+}

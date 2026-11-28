@@ -1,0 +1,20 @@
+[package]
+name = "kxed-example-rpc-clients"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Procedures served on /_rpc and called from the generated TypeScript, Java and PHP clients"
+readme = "README.md"
+publish = false
+
+[dependencies]
+futures-util = { workspace = true, default-features = true }
+kxed = { workspace = true, features = ["rpc-ts", "rpc-java", "rpc-php", "openapi"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,40 @@
+# 公网 HTTP 只经 Ingress 或 Gateway 进入时，限流 key 取代理追加在 X-Forwarded-For 最右侧的客户端地址；
+# 按连接对端计 key 会把全部客户端算成代理 Pod 的少数地址。不对外服务 HTTP 的 background 不受影响。
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Deployment
+      labelSelector: app.kubernetes.io/component in (app,public)
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: selected-by-target
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
+                    value: forwarded_headers
+                  # 全部 HTTP 与 WS 都从 controller 或 Envoy Pod 进来，豁免 Pod 网段（kind 默认值，按集群覆盖）；单客户端上限在代理上做。
+                  - name: KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES
+                    value: 10.244.0.0/16,127.0.0.0/8,::1/128
+  # 直连 Pod 的来源能自己写 X-Forwarded-For 最右项，8080 只放行打了标签的 controller 或 Envoy proxy namespace。
+  - target:
+      kind: NetworkPolicy
+      name: kxed-ingress
+    patch: |-
+      - op: test
+        path: /spec/ingress/1/ports
+        value:
+          - port: 8080
+            protocol: TCP
+      - op: add
+        path: /spec/ingress/1/from
+        value:
+          - namespaceSelector:
+              matchLabels:
+                kxed.io/http-ingress: "true"

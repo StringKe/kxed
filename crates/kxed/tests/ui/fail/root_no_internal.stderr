@@ -1,0 +1,58 @@
+error[E0433]: cannot find `config_section` in `kxed`
+  --> tests/ui/fail/root_no_internal.rs:10:11
+   |
+10 |     kxed::config_section!(Settings);
+   |           ^^^^^^^^^^^^^^ could not find `config_section` in `kxed`
+
+error[E0425]: cannot find value `key_of` in crate `kxed`
+ --> tests/ui/fail/root_no_internal.rs:3:19
+  |
+3 |     let _ = kxed::key_of;
+  |                   ^^^^^^ not found in `kxed`
+
+error[E0425]: cannot find value `DEFAULT_TASK_INPUT_BYTES` in crate `kxed`
+ --> tests/ui/fail/root_no_internal.rs:4:19
+  |
+4 |     let _ = kxed::DEFAULT_TASK_INPUT_BYTES;
+  |                   ^^^^^^^^^^^^^^^^^^^^^^^^ not found in `kxed`
+
+error[E0405]: cannot find trait `HandlesAttribute` in module `kxed::resident`
+ --> tests/ui/fail/root_no_internal.rs:5:40
+  |
+5 |     let _: Option<&dyn kxed::resident::HandlesAttribute<u8>> = None;
+  |                                        ^^^^^^^^^^^^^^^^ not found in `kxed::resident`
+
+error[E0425]: cannot find type `TaskRegistration` in module `kxed::task`
+ --> tests/ui/fail/root_no_internal.rs:6:31
+  |
+6 |     let _: Option<kxed::task::TaskRegistration> = None;
+  |                               ^^^^^^^^^^^^^^^^ not found in `kxed::task`
+
+error[E0425]: cannot find type `TaskOptions` in module `kxed::task`
+ --> tests/ui/fail/root_no_internal.rs:7:31
+  |
+7 |     let _: Option<kxed::task::TaskOptions> = None;
+  |                               ^^^^^^^^^^^ not found in `kxed::task`
+
+error[E0425]: cannot find type `TaskPlugin` in module `kxed::task`
+ --> tests/ui/fail/root_no_internal.rs:8:31
+  |
+8 |     let _: Option<kxed::task::TaskPlugin> = None;
+  |                               ^^^^^^^^^^
+  |
+ ::: $WORKSPACE/capabilities/task/src/context/origin.rs
+  |
+  | pub enum TaskOrigin {
+  | ------------------- similarly named enum `TaskOrigin` defined here
+  |
+help: an enum with a similar name exists
+  |
+8 -     let _: Option<kxed::task::TaskPlugin> = None;
+8 +     let _: Option<kxed::task::TaskOrigin> = None;
+  |
+
+error[E0425]: cannot find type `EventJsonError` in module `kxed::event`
+ --> tests/ui/fail/root_no_internal.rs:9:32
+  |
+9 |     let _: Option<kxed::event::EventJsonError> = None;
+  |                                ^^^^^^^^^^^^^^ not found in `kxed::event`

@@ -1,0 +1,221 @@
+/* 月历模式的样式契约：.kxed-date-picker 包住 .kxed-input-wrap 与 .kxed-calendar 两个兄弟节点。面板绝对定位挂在容器下方，因此月历不能放进 .kxed-input-wrap，那一层会裁掉溢出内容。单个原生控件不用这份样式，它完全走字段外壳；RangePicker 的两段式外壳在文件末尾。 */
+
+.kxed-date-picker {
+  position: relative;
+  display: block;
+}
+
+.kxed-date-picker > .kxed-input-wrap {
+  width: 100%;
+}
+
+.kxed-date-trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  border: 0;
+  padding: 0 var(--kxed-input-px);
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: var(--kxed-font-size-md);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-date-trigger:hover {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+/* 面板宽度由七个日格（字段高度加格内边距）定出，整行宽的触发框不会把日格拉宽。 */
+.kxed-calendar {
+  position: absolute;
+  z-index: var(--kxed-z-dropdown);
+  inset-inline-start: 0;
+  transform-origin: top;
+  inset-block-start: calc(100% + var(--kxed-space-1));
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 17.5rem;
+  max-width: calc(100vw - 2 * var(--kxed-space-4));
+  overflow-x: auto;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-md);
+}
+
+.kxed-calendar[data-kxed-align="end"] {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.kxed-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-1);
+  margin-block-end: var(--kxed-space-2);
+}
+
+.kxed-calendar-title {
+  flex: 1;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  text-align: center;
+}
+
+/* 可点标题外包着 Tooltip 锚点，锚点代替标题占住中间的弹性宽度。 */
+.kxed-overlay-anchor.kxed-calendar-title-tooltip {
+  display: flex;
+  flex: 1;
+}
+
+/* 月历的导航、标题与日期格子跟字段外壳取同一档高度，sm 字段弹出的面板不比触发框大一档。 */
+button.kxed-calendar-title,
+.kxed-calendar-nav {
+  min-height: var(--kxed-input-height);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+button.kxed-calendar-title {
+  padding: 0 var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-calendar-nav {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  padding: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-md);
+}
+
+button.kxed-calendar-title:hover,
+.kxed-calendar-nav:hover {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+.kxed-calendar-grid {
+  width: calc(7 * (var(--kxed-input-height) + 2 * var(--kxed-space-half)));
+  min-width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.kxed-calendar-weekday {
+  padding-block-end: var(--kxed-space-1);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+.kxed-calendar-cell {
+  padding: var(--kxed-space-half);
+  text-align: center;
+}
+
+.kxed-calendar-day {
+  display: block;
+  width: 100%;
+  min-height: var(--kxed-input-height);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-calendar-day:hover:not(:disabled):not([aria-selected="true"]) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-calendar-day[aria-selected="true"] {
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-calendar-day:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-calendar-period {
+  padding: var(--kxed-space-3) 0;
+}
+
+.kxed-calendar-period[data-kxed-outside="true"]:not([aria-selected="true"]) {
+  color: var(--kxed-muted);
+}
+
+:is(.kxed-date-trigger, button.kxed-calendar-title, .kxed-calendar-nav, .kxed-calendar-day, .kxed-date-range-clear):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+/* RangePicker：两个原生日期控件共用一个 .kxed-input-wrap 边框，控件自身不再画边框。 */
+.kxed-date-range {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+}
+
+.kxed-date-range > input[data-kxed-range-part] {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+}
+
+.kxed-date-range-separator {
+  flex: none;
+  padding: 0 var(--kxed-space-1);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-date-range-clear {
+  flex: none;
+  border: 0;
+  padding: 0 var(--kxed-input-px);
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.kxed-date-range-clear:hover {
+  color: var(--kxed-text);
+}
+
+/* 表格筛选的日期区间：两个月历选择器并排，中间一个分隔符，各自带完整的输入外框与月历面板。 */
+.kxed-filter-date-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--kxed-space-1);
+  min-width: 0;
+}
+
+.kxed-filter-date-range > * {
+  min-width: 0;
+}

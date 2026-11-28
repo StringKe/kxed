@@ -1,0 +1,14 @@
+# 上游空闲连接默认保留 1h，长于应用 30s 的读头时限：应用先关、Envoy 复用到正在关闭的连接时回 503。
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: kxed-backend-idle
+  namespace: kxed
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: kxed-http
+  timeout:
+    http:
+      connectionIdleTimeout: 20s

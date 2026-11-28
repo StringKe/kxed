@@ -1,0 +1,15 @@
+[package]
+name = "kxed-fly-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Tests standalone consumption of the Fly application framework."
+repository = "https://github.com/StringKe/kxed"
+homepage = "https://kxed.dev"
+keywords = ["backend", "framework", "async", "websocket", "cluster"]
+categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
+
+[dependencies]
+kxed-livecell-fly = "=0.0.1-alpha"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }

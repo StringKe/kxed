@@ -1,0 +1,199 @@
+rule_files:
+  - prometheus-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'kxed_placement_primed{job="kxed",instance="background-1"}'
+        values: '0 0 0 0 0 0 0 1 1 1'
+      - series: 'kxed_placement_readiness{job="kxed",instance="background-1"}'
+        values: '1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedPlacementNeverPrimed
+        exp_alerts:
+          - exp_labels:
+              instance: background-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: 'kxed placement has never primed on this process'
+              description: 'This process has not refreshed its placement lease once since start, so every Resident call returns Unavailable and every notify is dropped with reason=bootstrapping. The Fabric view can still look healthy while this is true, so KxedPlacementUnavailable does not cover it. Inspect the placement watch task, fabric.psk agreement, gossip reachability, and whether this process advertises both resident hosting and tasks.execution.'
+      # Fabric 视图健康时 readiness 保持 1，这条告警不会被 KxedPlacementUnavailable 兜底。
+      - eval_time: 6m
+        alertname: KxedPlacementUnavailable
+        exp_alerts: []
+      # 第一次租约刷新之后立刻熄灭，正常冷启动窗口不告警。
+      - eval_time: 9m
+        alertname: KxedPlacementNeverPrimed
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_placement_silent_peers{job="kxed",instance="background-1"}'
+        values: '0 0 1 1 1 1 0 0'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedPlacementPeerSilent
+        exp_alerts:
+          - exp_labels:
+              instance: background-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: 'kxed placement candidates are unreachable over Fabric'
+              description: 'Gossip still reports 1 member(s) as live, but no placement probe has arrived from them over the Fabric session for more than three seconds. Until a quorum of members has reported them silent for fifteen seconds they stay in the HRW candidate set, so the entities they own are unavailable from this process while its own placement view stays healthy; after that kxed_fabric_placement_excluded_peers rises and their entities move to the remaining members. Inspect the Fabric cluster port, NetworkPolicy or Security Group rules, and one-way packet loss between the processes.'
+      # 探针恢复后立刻熄灭。
+      - eval_time: 7m
+        alertname: KxedPlacementPeerSilent
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_placement_fence_skew_total{job="kxed",instance="background-1"}'
+        values: '0 0 0 0 0 2 2 2'
+      - series: 'kxed_placement_fence_skew_max_seconds{job="kxed",instance="background-1"}'
+        values: '0 0 0 0 0 4 4 4'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: KxedPlacementFenceSkewed
+        exp_alerts:
+          - exp_labels:
+              instance: background-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: 'kxed saw a resident fence ahead of the local wall clock'
+              description: 'This process saw a resident fence whose second base is ahead of its local wall clock: either a fence it issued after its own wall clock moved backwards, or a fence a predecessor reported in a release reply, so the skewed clock can be on this host or on any predecessor host. Fence monotonicity across a takeover assumes the cluster clock skew stays inside one takeover window, so a business store using WHERE fence <= $fence can reject the new owner or accept a late write from the previous owner. A predecessor fence more than 24 hours ahead is rejected and the takeover handshake is abandoned on every attempt while that predecessor stays reachable, so its keys keep returning Unavailable and kxed_placement_claim_total{outcome="timeout"} grows. Inspect NTP or chrony on every cluster host and compare kxed_placement_fence_skew_max_seconds with the takeover window.'
+
+  # 常态零回拨：计数器一直不动，判据必须保持静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_placement_fence_skew_total{job="kxed",instance="background-1"}'
+        values: '0 0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: KxedPlacementFenceSkewed
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_resident_call_retry_total{job="kxed",instance="background-1"}'
+        values: '0 30 60 90 120 150 180 210 240 270 300 330 360'
+      - series: 'kxed_resident_call_total{job="kxed",instance="background-1",outcome="ok"}'
+        values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KxedResidentCallRetryRatioHigh
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: 'kxed Resident calls average more than 0.2 framework retries'
+              description: 'Resident calls averaged more than 0.2 framework retries per call for ten minutes. Every retry is counted, so one call that retried three times contributes three and the ratio can exceed 1. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_renew_interval, and whether one process keeps losing its lease.'
+      # 一次成员变化只会短暂抬高比例，for: 10m 之内不成立。
+      - eval_time: 5m
+        alertname: KxedResidentCallRetryRatioHigh
+        exp_alerts: []
+
+  # 常态收敛：重试只占少数调用，比例判据必须全程静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_resident_call_retry_total{job="kxed",instance="background-1"}'
+        values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
+      - series: 'kxed_resident_call_total{job="kxed",instance="background-1",outcome="ok"}'
+        values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KxedResidentCallRetryRatioHigh
+        exp_alerts: []
+
+  # skipped 按冷激活计数，数量再大也不稀释 release 应答里的背压占比。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_placement_claim_total{job="kxed",instance="background-1",outcome="backpressure"}'
+        values: '0 20 40 60 80 100 120 140 160 180 200 220 240'
+      - series: 'kxed_placement_claim_total{job="kxed",instance="background-1",outcome="released"}'
+        values: '0 30 60 90 120 150 180 210 240 270 300 330 360'
+      - series: 'kxed_placement_claim_total{job="kxed",instance="background-1",outcome="skipped"}'
+        values: '0 1000 2000 3000 4000 5000 6000 7000 8000 9000 10000 11000 12000'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KxedPlacementClaimBackpressureRatioHigh
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: 'kxed takeover release probes are answered with peer backpressure'
+              description: 'More than 10 percent of release probe replies were transport backpressure (Busy or Overloaded) for ten minutes, so the predecessor was too loaded to accept the probe, the handshake backs off, and callers observe Unavailable for longer. A burst during a rebalance is expected. Inspect the predecessors'' Busy ratio, inbound drops, and kxed_fabric_credit. Lowering residents.placement.claim_concurrency reduces the per-key fan-out; raising it adds load to peers that are already refusing probes.'
+
+  # 再平衡里的一小段背压：占比低于阈值，判据必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_placement_claim_total{job="kxed",instance="background-1",outcome="backpressure"}'
+        values: '0 1 2 3 4 5 6 7 8 9 10 11 12'
+      - series: 'kxed_placement_claim_total{job="kxed",instance="background-1",outcome="released"}'
+        values: '0 100 200 300 400 500 600 700 800 900 1000 1100 1200'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: KxedPlacementClaimBackpressureRatioHigh
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_resident_tick_error_total{job="kxed",instance="background-1"}'
+        values: '0 10 20 30 40 50 60 70 80'
+      - series: 'kxed_resident_tick_total{job="kxed",instance="background-1"}'
+        values: '0 60 120 180 240 300 360 420 480'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedResidentTickFailing
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: 'kxed Resident tick failure ratio exceeds 5 percent'
+              description: 'More than 5 percent of periodic Resident callbacks returned an error for five minutes, so whatever the tick settles is not being settled. The framework does not retry a tick; the next interval simply runs again. Inspect the handler error, the stores it writes, and the Task submission it performs.'
+
+  # 全部 tick 成功：error 序列存在但不动，比例判据必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_resident_tick_error_total{job="kxed",instance="background-1"}'
+        values: '0 0 0 0 0 0 0 0 0'
+      - series: 'kxed_resident_tick_total{job="kxed",instance="background-1"}'
+        values: '0 60 120 180 240 300 360 420 480'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedResidentTickFailing
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_event_decode_reject_total{job="kxed",instance="public-1"}'
+        values: '0+3x40'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: KxedEventDecodeRejected
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: 'kxed dropped cross-process events whose payload subscribers could not decode'
+              description: 'Subscribers on this process kept failing to decode inbound Event payloads for twenty minutes past the rolling-upgrade window, and those deliveries were dropped without running the handler. Payloads are encoded by field name, so adding a #[serde(default)] field or removing a field stays compatible; changing a field type or adding an enum variant breaks builds that still run the old code. Confirm the rollout finished, then replay the affected business operations according to their idempotency.'
+
+  # 滚动升级窗口：解码失败只在前几分钟出现，此后计数器不动，for: 20m 因此不成立。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_event_decode_reject_total{job="kxed",instance="public-1"}'
+        values: '0 3 6 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: KxedEventDecodeRejected
+        exp_alerts: []

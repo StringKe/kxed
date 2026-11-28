@@ -1,0 +1,109 @@
+/* 首页主视觉与 404 插图：SVG 里只写几何与文字，颜色一律取设计 token，明暗两套配色随主题切换。 */
+.site-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: inherit;
+}
+
+.site-art-process {
+  fill: var(--kxed-surface);
+  stroke: var(--kxed-border);
+  stroke-width: 1.5;
+}
+
+.site-art-process.site-art-owner {
+  fill: var(--kxed-primary-light);
+  stroke: var(--kxed-primary);
+  stroke-width: 2;
+}
+
+.site-art-dashed {
+  stroke-dasharray: 6 5;
+}
+
+.site-art-process.site-art-dashed {
+  fill: none;
+}
+
+.site-art-name {
+  fill: var(--kxed-bright);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.site-art-note {
+  fill: var(--kxed-muted);
+}
+
+.site-art-pill rect {
+  fill: var(--kxed-primary-light);
+}
+
+.site-art-pill text {
+  fill: var(--kxed-primary-light-color);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.site-art-pill rect.site-art-pill-owner {
+  fill: var(--kxed-primary);
+}
+
+.site-art-pill text.site-art-pill-owner-text {
+  fill: var(--kxed-primary-fg);
+}
+
+.site-art-binary {
+  fill: var(--kxed-primary);
+}
+
+.site-art-glyph,
+.site-art-binary-title,
+.site-art-binary-note {
+  fill: var(--kxed-primary-fg);
+}
+
+.site-art-binary-title {
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.site-art-link path,
+.site-art-ask-line {
+  stroke: var(--kxed-primary);
+  stroke-width: 2;
+}
+
+.site-art-link path.site-art-dashed {
+  stroke: var(--kxed-border);
+}
+
+.site-art-head {
+  fill: var(--kxed-primary);
+}
+
+.site-art-ask text,
+.site-art-request text {
+  fill: var(--kxed-primary-text);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.site-art-rail path {
+  stroke: var(--kxed-border);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.site-art-bar {
+  fill: var(--kxed-subtle);
+  stroke: var(--kxed-border);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+
+.site-art-bar-text {
+  fill: var(--kxed-bright);
+}
+
+.site-art-code {
+  fill: var(--kxed-primary);
+  font-weight: var(--kxed-font-weight-semibold);
+}

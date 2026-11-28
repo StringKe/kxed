@@ -1,0 +1,151 @@
+/* 时间线：每项是三列栅格，时间标签、圆点轨道与内容。内容在轴的结束侧（end）或开始侧（start），标签总在另一侧；交替布局把两侧宽度设成相等，轴线因此居中。 */
+
+.kxed-timeline {
+  --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-md);
+  --kxed-timeline-line: var(--kxed-space-1);
+  --kxed-timeline-row: var(--kxed-row-height-default);
+  --kxed-timeline-gap: var(--kxed-space-5);
+  --kxed-timeline-label-size: var(--kxed-font-size-xs);
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+/* 档位写在 <ol> 上，只改圆点、字号与条目间距，xs 与 sm 同档；livecell.css 在条目上把控件变量重置回 md。 */
+.kxed-timeline:is([data-kxed-size="xs"], [data-kxed-size="sm"]) {
+  --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-sm);
+  --kxed-timeline-row: var(--kxed-row-height-dense);
+  --kxed-timeline-gap: var(--kxed-space-4);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-timeline[data-kxed-size="lg"] {
+  --kxed-timeline-bullet: var(--kxed-timeline-bullet-size-lg);
+  --kxed-timeline-row: var(--kxed-row-height-comfortable);
+  --kxed-timeline-gap: var(--kxed-space-6);
+  --kxed-timeline-label-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-timeline-item {
+  display: grid;
+  grid-template-areas: "label rail content";
+  grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);
+  column-gap: var(--kxed-space-3);
+  min-height: var(--kxed-timeline-row);
+}
+
+.kxed-timeline-item-start {
+  grid-template-areas: "content rail label";
+  grid-template-columns: minmax(0, 1fr) var(--kxed-timeline-bullet) auto;
+}
+
+.kxed-timeline-item-start > .kxed-timeline-content {
+  text-align: end;
+}
+
+.kxed-timeline-alternate > .kxed-timeline-item {
+  grid-template-columns: minmax(0, 1fr) var(--kxed-timeline-bullet) minmax(0, 1fr);
+}
+
+.kxed-timeline-alternate > .kxed-timeline-item-end > .kxed-timeline-label {
+  text-align: end;
+}
+
+.kxed-timeline-label {
+  grid-area: label;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-timeline-label-size);
+  line-height: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kxed-timeline-rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 轴线画在轨道里，最后一项没有后继，不画。 */
+.kxed-timeline-rail::after {
+  content: "";
+  flex: 1 1 auto;
+  width: var(--kxed-timeline-line);
+  margin-block: var(--kxed-space-1);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-divider);
+}
+
+.kxed-timeline-item:last-child > .kxed-timeline-rail::after {
+  display: none;
+}
+
+.kxed-timeline-dot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--kxed-timeline-bullet);
+  height: var(--kxed-timeline-bullet);
+  margin-block-start: calc(var(--kxed-space-half) / 2);
+  border: var(--kxed-timeline-line) solid var(--kxed-dot, var(--kxed-role-bg, var(--kxed-primary)));
+  border-radius: 50%;
+  background: var(--kxed-surface);
+  color: var(--kxed-dot, var(--kxed-role-bg, var(--kxed-primary)));
+}
+
+/* 色阶色（Gray、Red 等）的 filled 底色在暗色下压到 8、9 档，落在深色卡片上看不见；圆点只描边，改取中间的 6 档。语义色没有 tone-6，--kxed-dot 在那里无效，落回 role-bg。 */
+.kxed-timeline-dot {
+  --kxed-dot: var(--kxed-tone-6);
+}
+
+.kxed-timeline-dot-custom {
+  border: 0;
+  background: transparent;
+  line-height: 1;
+}
+
+/* 旋转用全局 kxed-spin；reduced-motion 下 loop token 放慢而不停，加载态仍可辨认。 */
+.kxed-timeline-spinner {
+  border-color: var(--kxed-divider);
+  border-block-start-color: var(--kxed-primary);
+  animation: kxed-spin var(--kxed-loop-spin) linear infinite;
+}
+
+.kxed-timeline-content {
+  grid-area: content;
+  display: grid;
+  align-content: start;
+  gap: var(--kxed-space-1);
+  min-width: 0;
+  padding-block-end: var(--kxed-timeline-gap);
+  overflow-wrap: anywhere;
+}
+
+.kxed-timeline-title {
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-timeline-pending > .kxed-timeline-content {
+  color: var(--kxed-muted);
+}
+
+/* 窄屏交替布局放不下两栏，全部回到内容在结束侧的单栏形态。 */
+@media (max-width: 30rem) {
+  .kxed-timeline-alternate > .kxed-timeline-item {
+    grid-template-areas: "label rail content";
+    grid-template-columns: auto var(--kxed-timeline-bullet) minmax(0, 1fr);
+  }
+
+  .kxed-timeline-alternate > .kxed-timeline-item > .kxed-timeline-content {
+    text-align: start;
+  }
+}

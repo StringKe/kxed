@@ -1,0 +1,202 @@
+mod binaries;
+mod comments;
+mod copies;
+mod css_calc;
+mod css_tokens;
+mod layout;
+mod limits;
+pub(crate) mod naming;
+mod waits;
+mod wire_names;
+
+use crate::support;
+use anyhow::{bail, Context, Result};
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const MAX_FILE_LINES: usize = 350;
+/// 通过时列出达到这个行数的文件，下一次加几行就要拆分，提前按职责规划。
+const NEAR_FILE_LINES: usize = 340;
+const MAX_COMMENT_LINES: usize = 3;
+const SOURCE_SUFFIXES: &[&str] = &[
+    "c", "cc", "cpp", "css", "cjs", "cts", "env", "go", "h", "hpp", "java", "js", "jsx", "json",
+    "kt", "less", "lua", "mjs", "mts", "py", "rb", "rs", "scss", "sh", "swift", "toml", "ts",
+    "tsx", "yaml", "yml", "conf", "service",
+];
+const SOURCE_NAMES: &[&str] = &[
+    ".dockerignore",
+    "Caddyfile",
+    "Containerfile",
+    "Dockerfile",
+    "Justfile",
+    "Makefile",
+];
+const GENERATED_NAMES: &[&str] = &["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml"];
+/// 打过补丁的上游 crate 与 vendor 的浏览器构建保持上游原样，形状由上游维护；
+/// vendor 文件逐字节等于上游发布物，校验值记在同目录 README。
+const THIRD_PARTY: &str = "third_party/";
+const VENDORED_ASSETS: &str = "/assets/vendor/";
+/// 客户端生成器的 golden 产物逐字节等于生成器输出，由生成器的测试比对，形状跟随生成器。
+const GENERATED_CLIENTS: &str = "/tests/generated/";
+
+pub fn run(args: Vec<String>) -> Result<()> {
+    validate_args(&args)?;
+    let root = support::workspace_root();
+    let files = repository_files(&root)?;
+    let mut failures = Vec::new();
+    let mut sizes = Vec::new();
+    for path in &files {
+        let (lines, found) = audit_path(path)?;
+        failures.extend(found);
+        sizes.push((shown(path), lines));
+    }
+    let names: Vec<String> = files
+        .iter()
+        .filter_map(|path| path.strip_prefix(&root).ok())
+        .filter_map(|path| path.to_str().map(str::to_owned))
+        .collect();
+    failures.extend(layout::paired_failures(&names));
+    failures.extend(naming::path_failures(&names));
+    failures.extend(copies::failures(&root));
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).ok();
+    failures.extend(wire_names::failures(
+        &binaries::binaries(&names, &read),
+        &read,
+    ));
+    failures.extend(wire_names::stale_exemptions(&read));
+    if failures.is_empty() {
+        println!(
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, facade/xtask copies are byte-identical, no binary declares a Task or Event name twice, names follow docs/NAMING.md and Livecell CSS reads design tokens",
+            files.len()
+        );
+        let near = near_limit(sizes);
+        if !near.is_empty() {
+            println!("NOTE: {} code files have {NEAR_FILE_LINES} lines or more; split them by responsibility before they pass {MAX_FILE_LINES}:", near.len());
+            for (path, lines) in near {
+                println!("  {}: {lines} lines", path.display());
+            }
+        }
+        return Ok(());
+    }
+    for failure in failures {
+        eprintln!("FAIL: {failure}");
+    }
+    anyhow::bail!("code shape contract failed")
+}
+
+fn validate_args(args: &[String]) -> Result<()> {
+    if args.is_empty() {
+        return Ok(());
+    }
+    bail!("code-shape accepts no arguments")
+}
+
+fn repository_files(root: &Path) -> Result<Vec<PathBuf>> {
+    let output = support::output(
+        Command::new("git")
+            .args([
+                "ls-files",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "-z",
+            ])
+            .current_dir(root),
+    )?;
+    let names = output.stdout.split(|byte| *byte == 0);
+    let mut files = Vec::new();
+    for name in names.filter(|name| !name.is_empty()) {
+        let name = std::str::from_utf8(name).context("git returned a non-UTF-8 path")?;
+        let path = root.join(Path::new(name));
+        if is_owned(name) && path.is_file() && is_source_file(&path) {
+            files.push(path);
+        }
+    }
+    Ok(files)
+}
+
+fn is_owned(name: &str) -> bool {
+    !name.starts_with(THIRD_PARTY)
+        && !name.contains(VENDORED_ASSETS)
+        && !name.contains(GENERATED_CLIENTS)
+}
+
+fn is_source_file(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
+    if GENERATED_NAMES.contains(&name) {
+        return false;
+    }
+    if SOURCE_NAMES.contains(&name)
+        || name.starts_with("Containerfile.")
+        || name.starts_with("Dockerfile.")
+    {
+        return true;
+    }
+    if let Some(extension) = path.extension().and_then(|value| value.to_str()) {
+        return SOURCE_SUFFIXES.contains(&extension);
+    }
+    let Ok(mut source) = File::open(path) else {
+        return false;
+    };
+    let mut prefix = [0_u8; 256];
+    let Ok(length) = source.read(&mut prefix) else {
+        return false;
+    };
+    prefix[..length].starts_with(b"#!")
+}
+
+/// 没超限、行数达到 [`NEAR_FILE_LINES`] 的文件，按行数从多到少，同行数按路径。
+fn near_limit(mut sizes: Vec<(PathBuf, usize)>) -> Vec<(PathBuf, usize)> {
+    sizes.retain(|(_, lines)| (NEAR_FILE_LINES..=MAX_FILE_LINES).contains(lines));
+    sizes.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(&right.0)));
+    sizes
+}
+
+fn shown(path: &Path) -> PathBuf {
+    path.strip_prefix(support::workspace_root())
+        .unwrap_or(path)
+        .to_path_buf()
+}
+
+/// 返回物理行数与违反的规则。
+fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
+    let source = std::fs::read_to_string(path)
+        .with_context(|| format!("could not read {}", path.display()))?;
+    let lines: Vec<_> = source.lines().collect();
+    let shown = shown(path);
+    let mut failures = Vec::new();
+    if lines.len() > MAX_FILE_LINES {
+        failures.push(format!(
+            "{}:1: code file has {} lines",
+            shown.display(),
+            lines.len()
+        ));
+    }
+    failures.extend(comments::failures(&shown, &lines, MAX_COMMENT_LINES));
+    failures.extend(limits::failures(&shown, &lines));
+    failures.extend(waits::failures(&shown, &lines));
+    failures.extend(css_tokens::failures(&shown, &lines));
+    failures.extend(layout::renamed_path_modules(&shown, &lines));
+    failures.extend(naming::file_failures(&shown, &lines));
+    Ok((lines.len(), failures))
+}
+
+#[cfg(test)]
+mod copies_tests;
+#[cfg(test)]
+mod css_calc_tests;
+#[cfg(test)]
+mod css_tokens_tests;
+#[cfg(test)]
+mod layout_tests;
+#[cfg(test)]
+mod tests;
+#[cfg(test)]
+mod waits_tests;
+#[cfg(test)]
+mod wire_names_tests;

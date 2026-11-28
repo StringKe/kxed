@@ -1,0 +1,3 @@
+# 本机直连取连接对端；部署在反向代理之后由清单写 "forwarded_headers"。
+[trusted_proxy]
+policy = "peer"

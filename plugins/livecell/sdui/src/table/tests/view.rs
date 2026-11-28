@@ -1,0 +1,237 @@
+use super::support::{users, Render};
+use crate::table::{Table, TextColumn, TextInputColumn};
+use crate::{RouteSkeleton, SchemaComponent};
+
+async fn render(build: impl FnOnce(Table) -> Table) -> String {
+    let state = users(2).await;
+    let context = Render::empty();
+    build(Table::make(&state))
+        .render_schema(&context.ctx())
+        .into_string()
+}
+
+#[tokio::test]
+async fn width_alignment_and_wrapping_share_one_style_declaration() {
+    let html =
+        render(|table| table.column(TextColumn::make("name").align_end().width("10rem").wrap()))
+            .await;
+    assert!(html.contains("style=\"text-align:end;width:10rem;white-space:normal\""));
+    assert_eq!(html.matches("style=").count(), 3, "一个表头加两行单元格");
+
+    let grown = render(|table| table.column(TextColumn::make("name").grow())).await;
+    assert!(grown.contains("style=\"width:100%\""));
+}
+
+#[tokio::test]
+async fn a_minimum_width_keeps_the_main_column_readable_and_is_filtered_like_a_width() {
+    let html = render(|table| table.column(TextColumn::make("name").min_width("9rem"))).await;
+    assert!(html.contains("style=\"min-width:9rem\""));
+    assert_eq!(
+        html.matches("min-width:9rem").count(),
+        3,
+        "一个表头加两行单元格"
+    );
+
+    let smuggled =
+        render(|table| table.column(TextColumn::make("name").min_width("9rem;position:fixed")))
+            .await;
+    assert!(!smuggled.contains("position:fixed"));
+}
+
+#[tokio::test]
+async fn a_column_hidden_on_narrow_screens_is_marked_in_header_and_cells_alike() {
+    let html = render(|table| {
+        table
+            .column(TextColumn::make("name").hidden_on_narrow())
+            .column(TextColumn::make("team"))
+    })
+    .await;
+    assert_eq!(
+        html.matches("kxed-col-narrow-hidden").count(),
+        3,
+        "一个表头加两行单元格，另一列不带标记"
+    );
+}
+
+/// 编号列不在词中间断开：`nowrap` 同时关掉单元格缺省的任意位置断词，`wrap` 撤销它。
+#[tokio::test]
+async fn a_nowrap_column_keeps_its_cells_on_one_line() {
+    let html = render(|table| table.column(TextColumn::make("name").nowrap())).await;
+    assert!(html.contains("style=\"white-space:nowrap;overflow-wrap:normal\""));
+    assert_eq!(
+        html.matches("white-space:nowrap").count(),
+        3,
+        "一个表头加两行单元格"
+    );
+
+    let undone = render(|table| table.column(TextColumn::make("name").nowrap().wrap())).await;
+    assert!(!undone.contains("nowrap"), "{undone}");
+}
+
+#[tokio::test]
+async fn a_width_that_could_smuggle_a_declaration_is_dropped() {
+    let html = render(|table| {
+        table.column(
+            TextColumn::make("name")
+                .width("10px;position:fixed")
+                .align_center(),
+        )
+    })
+    .await;
+    assert!(!html.contains("position:fixed"));
+    assert!(html.contains("style=\"text-align:center\""));
+}
+
+#[tokio::test]
+async fn cell_descriptions_wrap_the_value_above_and_below() {
+    let html = render(|table| {
+        table.column(
+            TextColumn::make("name")
+                .description_above("Owner")
+                .description_below(|_: &crate::ClosureCtx| String::new()),
+        )
+    })
+    .await;
+    assert!(html.contains("<div class=\"kxed-table-description\">Owner</div>row 1</td>"));
+    assert_eq!(html.matches("kxed-table-description").count(), 2);
+}
+
+#[tokio::test]
+async fn a_record_url_wraps_display_cells_but_never_an_editable_control() {
+    let html = render(|table| {
+        table
+            .record_url("/users/current")
+            .column(TextColumn::make("name"))
+            .column(TextInputColumn::make("status"))
+    })
+    .await;
+    assert!(html.contains(
+        "<a class=\"kxed-link\" data-livecell-navigate=\"\" href=\"/users/current\">row 1</a>"
+    ));
+    assert!(!html.contains("href=\"/users/current\"><input"));
+    assert!(html.contains("data-livecell-model=\"field:$table.users.$edit.status:1\""));
+}
+
+/// 同一张表里不同的行进不同的页面（能编辑的进表单，只读的进详情），占位按行取形状。
+#[tokio::test]
+async fn a_record_skeleton_can_differ_per_row() {
+    let html = render(|table| {
+        table
+            .record_url("/users/current")
+            .record_skeleton(RouteSkeleton::Detail)
+            .record_skeleton_by(|ctx| match ctx.get("status") {
+                Some(status) if status == "open" => RouteSkeleton::Form,
+                _ => RouteSkeleton::Detail,
+            })
+            .column(TextColumn::make("name"))
+    })
+    .await;
+    let skeleton_of = |row: &str| {
+        let at = html.find(&format!(">{row}</a>")).expect(row);
+        let tag = &html[html[..at].rfind("<a ").unwrap()..at];
+        tag.contains("data-kxed-skeleton=\"form\"")
+    };
+    assert!(skeleton_of("row 1"), "{html}");
+    assert!(!skeleton_of("row 2"), "{html}");
+    assert!(html.contains("data-kxed-skeleton=\"detail\""), "{html}");
+}
+
+#[tokio::test]
+async fn a_record_action_sends_the_row_key_and_yields_to_a_record_url() {
+    let clicked =
+        render(|table| table.record_action("open").column(TextColumn::make("name"))).await;
+    assert!(clicked.contains("data-livecell-click=\"open\""));
+    assert!(clicked.contains("data-livecell-params=\"[&quot;1&quot;]\""));
+
+    let navigated = render(|table| {
+        table
+            .record_action("open")
+            .record_url("/users/current")
+            .column(TextColumn::make("name"))
+    })
+    .await;
+    assert!(!navigated.contains("data-livecell-click=\"open\""));
+    assert!(navigated.contains("href=\"/users/current\""));
+}
+
+#[tokio::test]
+async fn a_column_hidden_by_default_still_offers_its_toggle() {
+    let html = render(|table| {
+        table
+            .column(TextColumn::make("name").toggleable())
+            .column(TextColumn::make("status").toggleable_hidden())
+    })
+    .await;
+
+    assert!(html.contains(">Name</th>"));
+    assert!(!html.contains(">Status</th>"));
+    assert!(html.contains("data-livecell-field=\"$table.users.cols\""));
+    assert!(html.contains("checked data-livecell-debounce=\"0\" data-livecell-events=\"change\" data-livecell-model=\"field:$table.users.cols\" data-livecell-value=\"array\" type=\"checkbox\" value=\"name\""));
+    assert!(html.contains("data-livecell-value=\"array\" type=\"checkbox\" value=\"status\""));
+    assert!(!html.contains("checked data-livecell-debounce=\"0\" data-livecell-events=\"change\" data-livecell-model=\"field:$table.users.cols\" data-livecell-value=\"array\" type=\"checkbox\" value=\"status\""));
+}
+
+#[tokio::test]
+async fn a_searchable_column_gets_its_own_header_row_input() {
+    let html = render(|table| {
+        table
+            .column(TextColumn::make("name").searchable())
+            .column(TextColumn::make("status"))
+    })
+    .await;
+    assert!(html.contains("data-livecell-model=\"field:$table.users.s_name\""));
+    assert!(!html.contains("field:$table.users.s_status"));
+    assert_eq!(html.matches("<tr class=\"kxed-table-row\">").count(), 2);
+}
+
+#[tokio::test]
+async fn per_page_options_render_a_bound_select_with_the_current_value() {
+    let html = render(|table| {
+        table
+            .per_page_options([2, 5, 500])
+            .column(TextColumn::make("name"))
+    })
+    .await;
+    assert!(html.contains("data-livecell-model=\"field:$table.users.per_page\""));
+    assert!(html.contains("selected value=\"2\">2 / page</option>"));
+    assert!(html.contains("value=\"5\">5 / page</option>"));
+    assert!(
+        !html.contains(">500 / page</option>"),
+        "超出上限的选项被丢弃"
+    );
+    assert!(
+        html.contains("<label class=\"kxed-pagination-size\"><select class=\"kxed-input kxed-select kxed-pagination-select\" aria-label=\"Per page\" data-kxed-size=\"sm\""),
+        "条数下拉与独立 Pagination 同一 DOM，并与页码同取 sm 档：{html}"
+    );
+    let pagination = html
+        .split("kxed-table-pagination")
+        .nth(1)
+        .expect("pagination bar");
+    assert!(
+        pagination.contains("field:$table.users.per_page"),
+        "每页条数随分页条渲染在页码之后"
+    );
+}
+
+/// 列表工具栏：搜寻在起始侧，产品动作、密度与列设置在末尾侧。
+#[tokio::test]
+async fn the_toolbar_puts_search_first_and_settings_last() {
+    let html = render(|table| {
+        table
+            .searchable()
+            .with_density_select()
+            .column(TextColumn::make("name").toggleable())
+    })
+    .await;
+    let search = html
+        .find("kxed-table-toolbar-search")
+        .expect("search group");
+    let options = html
+        .find("kxed-table-toolbar-options")
+        .expect("options group");
+    assert!(search < options, "{html}");
+    let (_, settings) = html.split_at(options);
+    assert!(settings.contains("field:$table.users.density"), "{html}");
+    assert!(settings.contains("field:$table.users.cols"), "{html}");
+    assert!(!html[search..options].contains("field:$table.users.density"));
+}

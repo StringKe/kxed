@@ -1,0 +1,212 @@
+use super::{document, http, rest, summary, RpcConfig};
+use crate::{
+    has_user_external_procedures, procedures, rest_route_infos, validate_error_codes,
+    verify_recent_auth, Delivery, ProcedureLayers, RecentAuthVerifier, RpcEndpoint,
+    SharedReliablePush, RPC_CLIENT_PATH, RPC_WS_PATH,
+};
+use axum::http::Method;
+use kxed_core::command::RouteInfo;
+use kxed_core::plugin::{
+    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult,
+    PluginRun, ProcessLocalProbe,
+};
+use kxed_core::{AllowedOrigins, ConfigRepository, WsRoutes};
+use std::sync::Arc;
+
+/// 当前进程是否启用对外 procedure 传输（`/_rpc`、`/_rpc/ws` 与 REST 投影）。
+pub fn has_external_transport(
+    config: &RpcConfig,
+    explicit_api_version: Option<u32>,
+    plugin_builtins: bool,
+) -> bool {
+    has_user_external_procedures()
+        || plugin_builtins
+        || config.remote.is_some()
+        || explicit_api_version.is_some()
+}
+
+/// 离线 `routes` 命令与 `Plugin::routes` 共用的路由表。
+pub fn route_table(
+    repository: &ConfigRepository,
+    explicit_api_version: Option<u32>,
+    plugin_builtins: bool,
+) -> PluginResult<Vec<RouteInfo>> {
+    let config = repository.config::<RpcConfig>()?;
+    if !has_external_transport(&config, explicit_api_version, plugin_builtins) {
+        return Ok(Vec::new());
+    }
+    let mut routes = rest_route_infos();
+    routes.push(RouteInfo::http([Method::POST], "/_rpc/{name}"));
+    routes.push(RouteInfo::http([Method::GET], "/_rpc/_describe"));
+    routes.push(RouteInfo::http([Method::GET], RPC_CLIENT_PATH));
+    routes.push(RouteInfo::ws(RPC_WS_PATH));
+    Ok(routes)
+}
+
+/// 内置的 procedure 能力插件：核对入口层、近期认证、错误码表与 schema，并在存在对外 procedure 时挂载 REST、`/_rpc` 与 `/_rpc/ws`。
+pub struct ProcedurePlugin {
+    api_version: u32,
+    explicit_api_version: Option<u32>,
+    plugin_builtins: bool,
+    after: Vec<PluginId>,
+}
+
+impl Default for ProcedurePlugin {
+    fn default() -> Self {
+        super::builtins::ensure_linked();
+        Self {
+            api_version: 1,
+            explicit_api_version: None,
+            plugin_builtins: false,
+            after: Vec::new(),
+        }
+    }
+}
+
+impl ProcedurePlugin {
+    /// 创建默认 `api_version = 1` 的 procedure 能力插件实例。
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 破坏性改动递增世代，新增字段不递增。客户端带生成时的世代，低于 `rpc.min_api_version` 时返回 426。
+    #[must_use]
+    pub fn with_api_version(mut self, version: u32) -> Self {
+        self.api_version = version;
+        self.explicit_api_version = Some(version);
+        self
+    }
+
+    /// 已注册自带对外内置 procedure 的官方插件（如 `AuthPlugin`）时一并挂载 `/_rpc`。
+    #[must_use]
+    pub fn with_plugin_builtins(mut self, enabled: bool) -> Self {
+        self.plugin_builtins = enabled;
+        self
+    }
+
+    /// 指定本插件必须在给定插件集合之后启动。
+    #[must_use]
+    pub fn with_after_plugins(mut self, after: Vec<PluginId>) -> Self {
+        self.after = after;
+        self
+    }
+
+    /// 返回当前服务端声明的 API 世代号。
+    pub fn version(&self) -> u32 {
+        self.api_version
+    }
+
+    #[cfg(feature = "client")]
+    fn provide_router(&self, ctx: &mut PluginBuild) -> PluginResult {
+        let config = ctx.config::<RpcConfig>()?;
+        if config.remote.is_none() {
+            return Ok(());
+        }
+        let router =
+            super::RpcRouter::new(&config, self.api_version).map_err(PluginError::config)?;
+        router.check_local().map_err(summary::startup_conflict)?;
+        let router = ctx.provide(router)?;
+        ctx.provide(crate::ProcedurePlacement(router))?;
+        Ok(())
+    }
+}
+
+impl Plugin for ProcedurePlugin {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        for plugin in &self.after {
+            dependencies.after_id(*plugin);
+        }
+    }
+
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        probe.config::<RpcConfig>().map(drop)
+    }
+
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
+        if self.api_version == 0 {
+            return Err(PluginError::config("rpc: api_version must be at least 1"));
+        }
+        let config = probe.config::<RpcConfig>()?;
+        if config.remote.is_some() && cfg!(not(feature = "client")) {
+            return Err(PluginError::config(
+                "rpc.remote needs the `procedure-client` feature on `kxed` (or `client` on `kxed-procedure`)",
+            ));
+        }
+        #[cfg(feature = "client")]
+        if config.remote.is_some() {
+            let router =
+                super::RpcRouter::new(&config, self.api_version).map_err(PluginError::config)?;
+            router.check_local().map_err(summary::startup_conflict)?;
+        }
+        validate_error_codes().map_err(PluginError::config)?;
+        document::validate().map_err(PluginError::config)
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        let config = ctx.config::<RpcConfig>()?;
+        #[cfg(feature = "client")]
+        self.provide_router(ctx)?;
+        if !has_external_transport(&config, self.explicit_api_version, self.plugin_builtins) {
+            return Ok(());
+        }
+        ctx.provide(RpcEndpoint {
+            api_version: self.api_version,
+        })?;
+        if let Ok(ws_routes) = ctx.require_state::<WsRoutes>() {
+            crate::ws::mount(&ws_routes)?;
+        }
+        for registration in procedures() {
+            let descriptor = registration.descriptor;
+            if descriptor.internal {
+                continue;
+            }
+            for path in document::wide_integers(descriptor) {
+                tracing::warn!(
+                    procedure = descriptor.name,
+                    field = %path,
+                    "this int64 field of the input or output has no maximum or one above 2^53, so a JavaScript client cannot represent every value exactly; write the value as a String when it can exceed 2^53"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn routes(&self, config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
+        route_table(config, self.explicit_api_version, self.plugin_builtins)
+    }
+
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        let layers = ctx.require_state::<ProcedureLayers>().ok();
+        ProcedureLayers::verify(layers.as_deref())?;
+        let verifier = ctx.require_state::<Arc<dyn RecentAuthVerifier>>().is_ok();
+        verify_recent_auth(verifier)?;
+        validate_error_codes().map_err(PluginError::config)?;
+        let reliable =
+            procedures().any(|registration| registration.descriptor.delivery == Delivery::Reliable);
+        if reliable && ctx.require_state::<SharedReliablePush>().is_err() {
+            return Err(PluginError::config(
+                "a `delivery = reliable` subscription needs the ReliablePush plugin; register `ReliablePushPlugin`",
+            ));
+        }
+        let config = ctx.config::<RpcConfig>()?;
+        let origins = ctx
+            .require_state::<AllowedOrigins>()
+            .map(|origins| origins.as_ref().clone())
+            .unwrap_or_default();
+        let active =
+            has_external_transport(&config, self.explicit_api_version, self.plugin_builtins);
+        if active {
+            summary::log_startup(&config);
+        }
+        let state = http::state_for(self.api_version, config.as_ref().clone(), origins);
+        ctx.provide(state.clone())?;
+        if !active {
+            return Ok(());
+        }
+        let mounted = http::router(state.clone()).merge(rest::router(state));
+        ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
+            graphs.merge_main(mounted)
+        })
+    }
+}

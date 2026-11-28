@@ -1,0 +1,111 @@
+/* Rating 字段：星形是文本字符，靠倒序 flex 让 DOM 顺序与视觉顺序相反，因此某颗星被选中或悬停时，它自己与它之后的全部兄弟（视觉上分值更低的星）都能被一条通用兄弟选择器一次点亮，不依赖 JS。 */
+
+/* 星号字号与 livecell.css 的控件档位同一写法：变量写在带 data-kxed-size 的元素自身，靠继承让最近的一层生效，md 不写属性，字段外壳回到 md，lg 容器里的 sm 字段因此仍是 sm。 */
+:root,
+.kxed-field {
+  --kxed-rating-size: var(--kxed-font-size-lg);
+  --kxed-rating-half-size: var(--kxed-font-size-sm);
+}
+
+[data-kxed-size="xs"],
+[data-kxed-size="sm"] {
+  --kxed-rating-size: var(--kxed-font-size-md);
+  --kxed-rating-half-size: var(--kxed-font-size-xs);
+}
+
+[data-kxed-size="lg"] {
+  --kxed-rating-size: var(--kxed-font-size-xl);
+  --kxed-rating-half-size: var(--kxed-font-size-md);
+}
+
+.kxed-rating {
+  --kxed-rating-empty: var(--kxed-gray-3);
+  --kxed-rating-empty: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
+  --kxed-rating-fill: var(--kxed-rating-color, var(--kxed-yellow-6));
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  /* 字段外壳是 grid，不收窄时倒序 flex 会把星星推到行尾。 */
+  justify-self: start;
+  gap: var(--kxed-space-half);
+}
+
+.kxed-rating:has(:disabled) {
+  --kxed-rating-empty: var(--kxed-disabled-border);
+  --kxed-rating-fill: var(--kxed-disabled-color);
+}
+
+.kxed-rating-star,
+.kxed-rating-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kxed-rating-empty);
+  font-size: var(--kxed-rating-size);
+  line-height: 1;
+  cursor: pointer;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-rating-star::before {
+  content: "\2605" / "";
+}
+
+/* 半星取比整星低两级的字阶，与整星拼在一起读出「N 又半颗」的层级，不拆分单个字形。 */
+.kxed-rating-star-half::before {
+  font-size: var(--kxed-rating-half-size);
+}
+
+.kxed-rating-clear::before {
+  content: "\2715" / "";
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-rating-input:checked ~ .kxed-rating-star {
+  color: var(--kxed-rating-fill);
+}
+
+/* 悬停预览：先把全部星退回空色，再点亮悬停星及其视觉左侧的星，松开鼠标恢复已选分值。 */
+.kxed-rating:not(:has(:disabled)):hover .kxed-rating-star {
+  color: var(--kxed-rating-empty);
+}
+
+.kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover,
+.kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover ~ .kxed-rating-star {
+  color: var(--kxed-rating-fill);
+}
+
+.kxed-rating:not(:has(:disabled)) .kxed-rating-star:hover {
+  transform: scale(1.15);
+}
+
+.kxed-rating-input:disabled + .kxed-rating-star,
+.kxed-rating-input:disabled + .kxed-rating-clear {
+  cursor: not-allowed;
+}
+
+.kxed-rating-input:focus-visible + .kxed-rating-star,
+.kxed-rating-input:focus-visible + .kxed-rating-clear {
+  border-radius: var(--kxed-radius-xs);
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-rating-display {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-half);
+  color: var(--kxed-gray-3);
+  color: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
+  font-size: var(--kxed-rating-size);
+  line-height: 1;
+}
+
+.kxed-rating-display-star::before {
+  content: "\2605" / "";
+}
+
+.kxed-rating-display-star[data-filled] {
+  color: var(--kxed-rating-color, var(--kxed-yellow-6));
+}

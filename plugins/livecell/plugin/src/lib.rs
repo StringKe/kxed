@@ -1,0 +1,126 @@
+//! kxed Livecell plugin：把 SDUI runtime 接进 kxed 进程的 lifecycle、HTTP 面与 WebSocket 面。
+//! 跨进程投递经 `mesh` 的 SPI 由 host 反向注入，本 package 不认识 Fabric，也不反向依赖 facade。
+
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
+#[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub use kxed_livecell::LiveBrowser;
+pub use kxed_livecell::{elements, html, i18n::negotiate, script, store, style};
+pub use kxed_livecell::{
+    AddressError, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
+    AssetPublishReport, AssetSource, Assets, AuthorizeReason, ClientKind, ClientMessage,
+    CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture, ComponentOperation,
+    ComponentUpdate, ConnectOutcome, ConnectedPage, Dispatch, Document, DocumentError, Effect,
+    EventCtx, HeadTag, Html, Layout, LiveComponent, LiveError, LiveErrorKind, LiveNotice,
+    LiveResult, LiveResultExt, LiveTest, LivecellLimits, LivecellMetricsSnapshot, LivecellRuntime,
+    LocalAddressing, MountCtx, MountError, MountReason, MountedPage, NoticeCopy,
+    NotificationRecord, NotificationRenderer, PageAddressing, PageChrome, ProcedureUsage, QueryCtx,
+    RenderCtx, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, StreamAt,
+    Style, TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
+    UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant, ALPINE_VERSION,
+    ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE,
+    FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
+    MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE,
+    THEME_STORAGE_KEY,
+};
+pub use kxed_livecell::{
+    Catalog, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage, Text,
+    LOCALE_COOKIE,
+};
+/// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，因此产品页面只从这一个 module 取类型。
+#[cfg(feature = "sdui")]
+#[cfg_attr(docsrs, doc(cfg(feature = "sdui")))]
+pub mod sdui {
+    pub use kxed_livecell_sdui::*;
+}
+
+mod app_ctx;
+mod assembly;
+mod assets;
+mod builder;
+mod capability;
+mod cluster;
+mod commands;
+mod config;
+mod ctx;
+mod error_response;
+#[cfg(feature = "fly")]
+mod fly;
+#[cfg(feature = "fly")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
+pub use fly::{
+    into_resource_error, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts,
+    FlyActor, FlyAdmin, FlyRecordAudit, FlyTwoFactor, USERNAME_TAKEN_CODE,
+};
+#[cfg(feature = "fly-seaorm")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
+pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, TotpVault};
+pub(crate) mod fanout;
+mod forward;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
+mod hardening;
+mod http;
+mod lifecycle;
+mod live_error;
+mod locale;
+pub mod mesh;
+mod metrics;
+pub(crate) mod notify;
+#[cfg(feature = "object-store")]
+mod object_upload;
+#[cfg(feature = "object-store")]
+#[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
+pub use object_upload::{ObjectStoreUploadConfig, ObjectStoreUploads};
+mod placement;
+mod policy;
+#[cfg(test)]
+mod policy_tests;
+mod procedures;
+mod request_viewer;
+mod route_authz;
+mod session_cookie;
+mod shutdown;
+mod socket;
+mod sweep;
+mod sync;
+#[cfg(all(test, feature = "fly"))]
+mod tests;
+mod upload_scope;
+mod viewer_identity;
+#[cfg(test)]
+mod warn_count;
+
+pub use app_ctx::{LivecellAppCtx, PageCallError};
+pub use config::{
+    AssetConfig, ForwardConfig, LivecellConfig, LivecellCookieConfig, LivecellSwitchMode,
+    RecoveryConfig,
+};
+pub use ctx::{AppCtxLivecell, Livecell};
+pub use error_response::runtime_error_of;
+pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
+pub use http::not_found_page;
+pub use kxed_plugin_i18n::RequestLanguage;
+pub use live_error::into_live_error;
+pub use metrics::{idle_metrics, runtime_metrics};
+pub use procedures::LiveProcedures;
+pub use request_viewer::RequestViewer;
+
+pub(crate) use assembly::{
+    as_checked_viewer, as_viewer, ctx_viewer, guard_viewer, identity_unavailable, page_guard,
+};
+pub(crate) use commands::{handle_detached, remount_detached, CommandTasks};
+use error_response::{reject_app_error, runtime_app_error, runtime_error_response};
+
+pub struct LivecellPlugin {
+    endpoint: String,
+    runtime: LivecellRuntime,
+    layout: Layout,
+    catalog: Option<Catalog>,
+    app: LivecellAppCtx,
+    cache_max_age: std::time::Duration,
+    #[cfg(feature = "object-store")]
+    object_store_uploads: bool,
+}

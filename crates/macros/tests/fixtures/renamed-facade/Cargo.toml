@@ -1,0 +1,16 @@
+[package]
+name = "kxed-renamed-facade"
+version = "0.0.0"
+edition = "2021"
+rust-version.workspace = true
+publish = false
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme.workspace = true
+description = "Compilation fixture for kxed macros with a renamed facade dependency"
+
+[dependencies]
+backend = { package = "kxed", path = "../../../../kxed" }

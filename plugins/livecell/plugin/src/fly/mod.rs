@@ -1,0 +1,242 @@
+mod account_error;
+mod admin;
+mod audit;
+mod call_failure;
+mod commands;
+mod config;
+#[cfg(feature = "fly-seaorm")]
+mod database;
+#[cfg(feature = "fly-seaorm")]
+mod export;
+mod grants;
+pub(crate) mod http;
+mod proxy_notice;
+mod public_paths;
+mod record_access;
+mod resources;
+#[cfg(feature = "fly-seaorm")]
+mod seaorm;
+mod session;
+#[cfg(test)]
+mod tests;
+#[cfg(feature = "fly-seaorm")]
+mod totp_vault;
+mod two_factor;
+
+pub(crate) use account_error::account_error_of;
+pub use account_error::USERNAME_TAKEN_CODE;
+pub use admin::FlyAdmin;
+pub use audit::FlyRecordAudit;
+pub use call_failure::into_resource_error;
+pub use config::FlyAccountConfig;
+#[cfg(feature = "fly-seaorm")]
+pub use database::FlyDatabaseAccountPlugin;
+#[cfg(feature = "fly-seaorm")]
+pub(crate) use export::LayoutHead;
+pub use resources::FlyAccountResourceError;
+#[cfg(feature = "fly-seaorm")]
+pub use seaorm::FlyPanels;
+pub use session::{FlyAccounts, FlyActor};
+#[cfg(feature = "fly-seaorm")]
+pub use totp_vault::TotpVault;
+pub use two_factor::FlyTwoFactor;
+
+#[cfg(feature = "fly-seaorm")]
+use kxed_core::access::PolicyRegistry;
+use kxed_core::command::RouteInfo;
+use kxed_core::plugin::{
+    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
+};
+#[cfg(feature = "fly-seaorm")]
+use kxed_plugin_auth::AuthPrincipal;
+use kxed_plugin_auth::{AnonymousPaths, AuthCapability, AuthGuards};
+use kxed_plugin_session::SessionCapability;
+use std::sync::Arc;
+
+/// Fly 账户路由。常用入口是 [`FlyAccountPlugin::seaorm`]；`new` 只注册账户路由，`SessionPlugin` 与带 session 的 `AuthPlugin` 由应用另行注册，用于自选认证存储或 session 后端。
+pub struct FlyAccountPlugin {
+    accounts: Arc<FlyAccounts>,
+    bound_guard: Option<String>,
+    /// `with_panels` 回调交出的导出与导入路由，随账户路由的 transform 一起并入主 router。
+    transfers: Arc<std::sync::Mutex<Option<axum::Router>>>,
+}
+
+impl FlyAccountPlugin {
+    pub fn new(accounts: Arc<FlyAccounts>) -> Self {
+        Self {
+            accounts,
+            bound_guard: None,
+            transfers: Arc::default(),
+        }
+    }
+
+    #[cfg(feature = "fly-seaorm")]
+    pub(super) fn transfer_slot(&self) -> Arc<std::sync::Mutex<Option<axum::Router>>> {
+        self.transfers.clone()
+    }
+
+    /// 应用自己构造 `AccountService` 时的入口，其余与 [`FlyAccountPlugin::seaorm`] 相同：认证记录与 session 存进 `SeaOrmPlugin` 连接的库，start 时建表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。
+    #[cfg(feature = "fly-seaorm")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly-seaorm")))]
+    pub fn database(accounts: Arc<FlyAccounts>) -> FlyDatabaseAccountPlugin {
+        FlyDatabaseAccountPlugin::new(Self::new(accounts), false)
+    }
+
+    /// 打开 `{base}/register` 自助注册页，缺省关闭（没有这条路由）：用户名、密码与确认密码，提交经 [`FlyAccounts::register`] 占登录同一份来源额度、开户并登录，新账户不加入任何租户。
+    /// 开户经 `AccountService::register`，没有覆写它的 service 上注册一律 403 `fly_account_denied`。
+    pub fn with_registration(mut self) -> Self {
+        let accounts = Arc::make_mut(&mut self.accounts);
+        *accounts = accounts.clone().open_registration();
+        self
+    }
+
+    /// 登录页标题下的一段说明，例如演示账号或「忘记密码请联系管理员」；`Text::msg` 按登录页协商出的语言取应用目录。
+    pub fn with_login_subheading(mut self, text: impl Into<kxed_livecell::Text>) -> Self {
+        let accounts = Arc::make_mut(&mut self.accounts);
+        *accounts = accounts.clone().with_login_subheading(text.into());
+        self
+    }
+
+    /// 账户页与登录页的品牌标识：账户页写在顶栏左侧，登录页写在面板顶部。应用的品牌位用的什么，这里给同一份。
+    pub fn with_account_brand(mut self, brand: kxed_livecell::Html) -> Self {
+        let accounts = Arc::make_mut(&mut self.accounts);
+        *accounts = accounts.clone().with_account_brand(brand);
+        self
+    }
+
+    /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。
+    pub(crate) fn route_table(&self) -> Vec<RouteInfo> {
+        http::route_table(&self.accounts)
+    }
+
+    /// 账户路由自身的声明；数据库入口自己提供 Session 与 Auth，不经这里。
+    fn declare_after_security(dependencies: &mut PluginDeclaration) {
+        #[cfg(feature = "security")]
+        dependencies.after::<kxed_plugin_security::SecurityPlugin>();
+        #[cfg(not(feature = "security"))]
+        let _ = dependencies;
+    }
+}
+
+impl Plugin for FlyAccountPlugin {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.require_capability::<SessionCapability>();
+        dependencies.require_capability::<AuthCapability>();
+        dependencies.publish(public_paths::login_page(&self.accounts));
+        Self::declare_after_security(dependencies);
+    }
+
+    fn routes(&self, _config: &kxed_core::ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
+        Ok(self.route_table())
+    }
+
+    /// 按精确路径登记 Fly 自己挂载的账户路由（它们自行校验 session），账户路由之下与前缀下应用的路由仍按 `auth.default_policy` 判定；登录页另在 `declare` 里发布为账户所属 guard 的登录页，这个 guard 下要求身份的 Panel 地址据此带着 `return_to` 302 到登录页。
+    fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
+        let paths = context
+            .require_state::<AnonymousPaths>()
+            .map_err(|_| "Fly accounts require AuthPlugin to provide AuthCapability")?;
+        self.accounts
+            .route_paths()
+            .try_for_each(|path| paths.register_exact(&path))
+    }
+
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        config::check_session_cookie(probe)
+    }
+
+    /// `with_roles` 与 `with_operators` 的核对不读配置，与 start 同一个判定，`config check` 不必执行 `with_panels` 回调就能报出。
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
+        public_paths::check(&self.accounts, probe)?;
+        self.accounts
+            .check_registration()
+            .map_err(PluginError::config)
+    }
+
+    async fn start(&mut self, context: PluginRun) -> PluginResult {
+        self.accounts
+            .check_registration()
+            .map_err(PluginError::config)?;
+        let config = context.config::<FlyAccountConfig>()?;
+        let guards = context.require_state::<AuthGuards>()?;
+        let guard = self
+            .accounts
+            .guard()
+            .unwrap_or_else(|| guards.default_guard());
+        let sessions = guards
+            .get(guard.as_str())
+            .cloned()
+            .filter(|sessions| sessions.supports_sessions());
+        let Some(sessions) = sessions else {
+            return Err(PluginError::config(format!(
+                "Fly accounts require AuthPlugin session authentication on guard `{guard}`"
+            )));
+        };
+        let service = self.accounts.service().map_err(|error| error.to_string())?;
+        proxy_notice::warn_if_login_source_is_undeclared(&context.app_state());
+        let livecell = context.config::<crate::LivecellConfig>()?;
+        let csp = crate::hardening::csp_layer(&livecell)?;
+        // runtime 在 LivecellPlugin 的 build 里装进 app state，全部 build 先于任何 start。
+        let runtime = context.app_state().get::<crate::LivecellRuntime>();
+        self.accounts.install(session::Installed {
+            auth: sessions,
+            config: config.clone(),
+            runtime,
+            theme: context
+                .app_state()
+                .get::<crate::assets::ThemeScript>()
+                .and_then(|theme| theme.0.clone()),
+            #[cfg(feature = "fly-seaorm")]
+            impersonation: context
+                .app_state()
+                .get::<PolicyRegistry>()
+                .is_some_and(|policies| policies.contains::<AuthPrincipal>()),
+        })?;
+        if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
+            self.accounts
+                .uninstall()
+                .map_err(|error| error.to_string())?;
+            return Err(error);
+        }
+        let router = http::router(self.accounts.clone(), config.max_form_bytes).layer(csp);
+        let transfers = self.transfers.clone();
+        let result = context
+            .http_transform(HttpStage::ApplicationHooks, move |graphs| {
+                let taken = transfers.lock().ok().and_then(|mut slot| slot.take());
+                match taken {
+                    Some(extra) => graphs.merge_main(router.merge(extra)),
+                    None => graphs.merge_main(router),
+                }
+            })
+            .and_then(|()| {
+                // 绑定放在最后，失败时这里不必撤回；只撤回自己成立的绑定，别的 FlyAccounts 占着的不动。
+                service.set_guard(guard.as_str()).then_some(()).ok_or_else(|| {
+                    PluginError::config(format!("the Fly account service is already bound to another guard than `{guard}`; FlyAccounts binds it at start, so give each FlyAccounts its own service"))
+                })
+            });
+        match result {
+            Ok(()) => self.bound_guard = Some(guard.to_string()),
+            Err(_) => self
+                .accounts
+                .uninstall()
+                .map_err(|error| error.to_string())?,
+        }
+        result
+    }
+
+    /// 卸载与撤回绑定各自执行，一步失败不跳过另一步；两步都失败时报卸载的错误。
+    async fn shutdown(&mut self, _context: PluginStop) -> PluginResult {
+        let uninstalled = self.accounts.uninstall();
+        let released = match self.bound_guard.take() {
+            Some(guard) => self
+                .accounts
+                .service()
+                .map(|service| service.clear_guard(&guard)),
+            None => Ok(()),
+        };
+        uninstalled
+            .and(released)
+            .map_err(|error| error.to_string().into())
+    }
+}

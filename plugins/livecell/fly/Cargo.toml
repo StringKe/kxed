@@ -1,0 +1,57 @@
+[package]
+name = "kxed-livecell-fly"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["admin", "panel", "sdui", "crud", "dashboard"]
+categories = ["web-programming", "database"]
+description = "Multi-panel admin application layer with resources, dashboards, accounts, and SeaORM adapters for kxed-livecell"
+documentation = "https://docs.rs/kxed-livecell-fly"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+default = []
+fuzz = ["seaorm"]
+seaorm = ["dep:sea-orm", "dep:sea-orm-migration", "dep:metrics", "dep:argon2", "dep:const-hex", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle", "dep:unicode-normalization"]
+storage-postgres = ["seaorm", "sea-orm/sqlx-postgres", "sea-orm-migration/sqlx-postgres"]
+storage-mysql = ["seaorm", "sea-orm/sqlx-mysql", "sea-orm-migration/sqlx-mysql"]
+storage-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35", "sea-orm-migration/sqlx-sqlite"]
+
+[dependencies]
+argon2 = { workspace = true, default-features = true, optional = true }
+const-hex = { workspace = true, default-features = true, optional = true }
+csv = "1.4"
+data-encoding = "2"
+getrandom = { version = "0.4.3", optional = true }
+hmac = { version = "0.13.0", optional = true }
+sha1 = { version = "0.11.0", optional = true }
+sha2 = { version = "0.11.1", optional = true }
+subtle = { workspace = true, default-features = true, optional = true }
+futures-util = { workspace = true, features = ["alloc"] }
+kxed-livecell-sdui.workspace = true
+metrics = { workspace = true, default-features = true, optional = true }
+percent-encoding = { workspace = true, default-features = true }
+serde_json = { workspace = true, default-features = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+sea-orm = { workspace = true, features = ["macros", "runtime-tokio-rustls", "with-json", "with-time", "with-uuid"], optional = true }
+sea-orm-migration = { workspace = true, optional = true }
+time = { workspace = true, default-features = true, features = ["formatting", "macros", "parsing"] }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+unicode-normalization = { version = "0.1", optional = true }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+metrics-exporter-prometheus.workspace = true
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "test-util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

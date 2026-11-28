@@ -1,0 +1,24 @@
+[package]
+name = "kxed-official-plugin-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Tests standalone consumption and integration of official kxed plugins."
+repository = "https://github.com/StringKe/kxed"
+homepage = "https://kxed.dev"
+keywords = ["backend", "framework", "async", "websocket", "cluster"]
+categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
+
+[dependencies]
+axum = "0.8"
+http-body-util = "0.1"
+kxed-core = { version = "=0.0.1-alpha", features = ["testing"] }
+kxed-plugin-auth = { version = "=0.0.1-alpha", features = ["session", "storage-sqlite"] }
+kxed-plugin-authz = { version = "=0.0.1-alpha" }
+kxed-plugin-cache = { version = "=0.0.1-alpha" }
+kxed-plugin-redis = { version = "=0.0.1-alpha" }
+kxed-plugin-seaorm = { version = "=0.0.1-alpha" }
+kxed-plugin-security = { version = "=0.0.1-alpha" }
+kxed-plugin-session = { version = "=0.0.1-alpha" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }

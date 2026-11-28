@@ -1,0 +1,140 @@
+//! 顶层 `layer` 与组的 `layer` 同一条规则：包住整个范围，与书写位置无关，多个按书写顺序执行。
+
+mod deprecation;
+mod names;
+mod resource;
+
+use super::Router;
+use crate::protocol::get;
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{from_fn, Next};
+use axum::response::{IntoResponse, Response};
+
+async fn deny(_request: Request, _next: Next) -> Response {
+    StatusCode::IM_A_TEAPOT.into_response()
+}
+
+async fn mark(name: &'static str, mut request: Request, next: Next) -> Response {
+    request
+        .headers_mut()
+        .append("x-seen", HeaderValue::from_static(name));
+    next.run(request).await
+}
+
+async fn outer(request: Request, next: Next) -> Response {
+    mark("outer", request, next).await
+}
+
+async fn later(request: Request, next: Next) -> Response {
+    mark("later", request, next).await
+}
+
+async fn grouped(request: Request, next: Next) -> Response {
+    mark("grouped", request, next).await
+}
+
+async fn routed(request: Request, next: Next) -> Response {
+    mark("routed", request, next).await
+}
+
+async fn seen(headers: HeaderMap) -> String {
+    let marks: Vec<&str> = headers
+        .get_all("x-seen")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .collect();
+    marks.join(",")
+}
+
+async fn send(router: Router, path: &str) -> (StatusCode, String) {
+    let mut service = router.into_axum().expect("router has no startup errors");
+    let request = axum::http::Request::get(path).body(Body::empty()).unwrap();
+    let response = tower_service::Service::call(&mut service, request)
+        .await
+        .expect("infallible");
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    (status, String::from_utf8_lossy(&body).into_owned())
+}
+
+/// 写在全部登记之前的顶层 layer 也包住之后的路由、组与 `merge_axum` 合入的路由；未匹配的路径不经过它。
+fn guarded() -> Router {
+    let mut router = Router::new();
+    router
+        .layer(from_fn(deny))
+        .get("/plain", || async { "plain" })
+        .group("/admin", |admin| {
+            admin.get("/users", || async { "users" });
+        })
+        .merge_axum(
+            axum::Router::new().route("/merged", axum::routing::get(|| async { "merged" })),
+        );
+    router
+}
+
+#[tokio::test]
+async fn a_top_level_layer_wraps_routes_registered_after_it() {
+    for path in ["/plain", "/admin/users", "/merged"] {
+        assert_eq!(
+            send(guarded(), path).await.0,
+            StatusCode::IM_A_TEAPOT,
+            "{path}"
+        );
+    }
+    assert_eq!(send(guarded(), "/missing").await.0, StatusCode::NOT_FOUND);
+}
+
+/// 顶层先于组、组先于单条路由；同一范围内的多个 layer 按书写顺序执行。
+#[tokio::test]
+async fn layers_run_from_the_widest_scope_in_written_order() {
+    let mut router = Router::new();
+    router
+        .layer(from_fn(outer))
+        .group("", |group| {
+            group
+                .route("/order", get(seen).layer(from_fn(routed)))
+                .layer(from_fn(grouped));
+        })
+        .layer(from_fn(later));
+    assert_eq!(
+        send(router, "/order").await,
+        (StatusCode::OK, "outer,later,grouped,routed".to_owned())
+    );
+}
+
+/// 与组同一条规则：顶层 layer 到不了 WebSocket 路由，也不能写在没有 HTTP 路由的表上，写在哪一行都报错。
+#[test]
+fn a_top_level_layer_refuses_websocket_routes_and_an_empty_table() {
+    let mut router = Router::new();
+    router.layer(from_fn(deny));
+    let error = router.top_level_layer_error().expect("no HTTP routes");
+    assert!(error.contains("no HTTP routes"), "{error}");
+    assert!(router.into_axum().is_err());
+
+    let mut router = Router::new();
+    router
+        .ws("/admin/ws", |_ws| async { Ok(()) })
+        .get("/plain", || async { "plain" })
+        .layer(from_fn(deny));
+    let error = router.top_level_layer_error().expect("WebSocket route");
+    assert!(error.contains("App::ws or Router::ws"), "{error}");
+
+    let mut grouped = Router::new();
+    grouped
+        .ws("/admin/ws", |_ws| async { Ok(()) })
+        .group("", |group| {
+            group
+                .layer(from_fn(deny))
+                .get("/plain", || async { "plain" });
+        });
+    assert_eq!(grouped.top_level_layer_error(), None);
+    assert!(
+        grouped.startup_errors.is_empty(),
+        "{:?}",
+        grouped.startup_errors
+    );
+}

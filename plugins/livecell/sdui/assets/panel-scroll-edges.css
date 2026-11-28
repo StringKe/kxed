@@ -1,0 +1,97 @@
+/* 横向可滚动条的溢出提示：runtime 的 scrollEdges 把两端是否仍有溢出内容写在宿主的 data-kxed-edge-start 与 data-kxed-edge-end 上，按需显示渐隐边缘与滚动按钮。 */
+
+.kxed-scroll-edges {
+  position: relative;
+}
+
+.kxed-scroll-edges::before,
+.kxed-scroll-edges::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: var(--kxed-space-6);
+  z-index: var(--kxed-z-sticky);
+  background: linear-gradient(to right, var(--kxed-body), transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-scroll-edges::before {
+  inset-inline-start: 0;
+}
+
+.kxed-scroll-edges::after {
+  inset-inline-end: 0;
+  background: linear-gradient(to left, var(--kxed-body), transparent);
+}
+
+.kxed-scroll-edges:dir(rtl)::before {
+  background: linear-gradient(to left, var(--kxed-body), transparent);
+}
+
+.kxed-scroll-edges:dir(rtl)::after {
+  background: linear-gradient(to right, var(--kxed-body), transparent);
+}
+
+.kxed-scroll-edges[data-kxed-edge-start='true']::before,
+.kxed-scroll-edges[data-kxed-edge-end='true']::after {
+  opacity: 1;
+}
+
+.kxed-scroll-arrow {
+  position: absolute;
+  inset-block: 0;
+  z-index: calc(var(--kxed-z-sticky) + 1);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-control-height-sm);
+  margin-block: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-body);
+  color: var(--kxed-muted);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-scroll-arrow:hover {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+.kxed-scroll-arrow[data-kxed-scroll='start'] {
+  inset-inline-start: 0;
+}
+
+.kxed-scroll-arrow[data-kxed-scroll='end'] {
+  inset-inline-end: 0;
+}
+
+.kxed-scroll-edges[data-kxed-edge-start='true'] > .kxed-scroll-arrow[data-kxed-scroll='start'],
+.kxed-scroll-edges[data-kxed-edge-end='true'] > .kxed-scroll-arrow[data-kxed-scroll='end'] {
+  display: inline-flex;
+}
+
+/* 箭头是两条 currentcolor 边画的折角，起点侧朝内，终点侧朝外，从右到左的文字方向镜像。 */
+.kxed-scroll-arrow::before {
+  content: '';
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+}
+
+.kxed-scroll-arrow[data-kxed-scroll='start']::before,
+.kxed-scroll-edges:dir(rtl) > .kxed-scroll-arrow[data-kxed-scroll='end']::before {
+  rotate: 135deg;
+}
+
+.kxed-scroll-arrow[data-kxed-scroll='end']::before,
+.kxed-scroll-edges:dir(rtl) > .kxed-scroll-arrow[data-kxed-scroll='start']::before {
+  rotate: -45deg;
+}

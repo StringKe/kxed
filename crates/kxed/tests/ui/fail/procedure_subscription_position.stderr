@@ -1,0 +1,17 @@
+error: #[subscription] streams stay in the receiving process; drop the execution position
+ --> tests/ui/fail/procedure_subscription_position.rs:4:10
+  |
+4 | async fn feed_dispatch(_ctx: &AppCtx) -> Result<Streamed<u32>, AppErr> {
+  |          ^^^^^^^^^^^^^
+
+error: #[subscription] streams stay in the receiving process; drop the execution position
+ --> tests/ui/fail/procedure_subscription_position.rs:9:10
+  |
+9 | async fn feed_task(_ctx: &AppCtx) -> Result<Streamed<u32>, AppErr> {
+  |          ^^^^^^^^^
+
+error: #[subscription] streams stay in the receiving process; drop the execution position
+  --> tests/ui/fail/procedure_subscription_position.rs:17:10
+   |
+17 | async fn feed_resident(_ctx: &AppCtx, _room: &mut Room, _input: Visit) -> Result<Streamed<u32>, AppErr> {
+   |          ^^^^^^^^^^^^^

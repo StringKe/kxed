@@ -1,0 +1,37 @@
+[package]
+name = "kxed-plugin-authz"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["authorization", "rbac", "permissions", "security", "backend"]
+categories = ["authentication", "web-programming::http-server"]
+description = "Guard-indexed domain role-based access control plugin for kxed"
+documentation = "https://docs.rs/kxed-plugin-authz"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[dependencies]
+axum = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-procedure.workspace = true
+kxed-plugin-auth.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tower = { workspace = true, default-features = true }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+http-body-util = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

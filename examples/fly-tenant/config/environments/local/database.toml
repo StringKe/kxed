@@ -1,0 +1,2 @@
+# 本机多个进程共用一个 SQLite 文件，WAL 避免一个进程的读事务让其他进程的写入持续 BUSY；只接受 sqlite: 地址，部署环境不读 local 目录，换成 PostgreSQL 或 MySQL 时不会带上它。
+sqlite_journal_mode = "wal"

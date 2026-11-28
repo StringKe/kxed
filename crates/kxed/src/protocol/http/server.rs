@@ -1,0 +1,204 @@
+use super::drive::{drive, Connection};
+use super::linger::LingeringClose;
+use super::negotiate::{sniff_h2c, Protocol};
+use crate::protocol::tls::TlsHandshake;
+use crate::runtime::{wait_for_watch, H2Settings, HttpConnectionLimit, HttpConnectionPermit};
+use axum::extract::ConnectInfo;
+use axum::http::uri::Scheme;
+use axum::response::IntoResponse;
+use axum::Extension;
+use axum::Router as AxumRouter;
+use hyper_util::service::TowerToHyperService;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+use tower_layer::Layer;
+
+/// listener 级的协议选项：TLS 握手入口与 HTTP/2 设置；management 与独立 WebSocket 端口不开 HTTP/2。
+#[derive(Clone, Default)]
+pub(crate) struct ServeOptions {
+    pub(crate) tls: Option<TlsHandshake>,
+    pub(crate) h2: Option<H2Settings>,
+    /// 取消时已建连接开始收口，早于整体停机信号。
+    pub(crate) goaway: Option<CancellationToken>,
+}
+
+/// 每条连接 task 共用的归属：连接与 h2 stream 归 `connections`，lingering close 归 `lingers`。
+#[derive(Clone)]
+pub(crate) struct ConnectionScope {
+    pub(crate) connections: TaskTracker,
+    pub(crate) lingers: TaskTracker,
+    pub(crate) cancel: CancellationToken,
+}
+
+/// 返回的 JoinHandle 只拥有 accept 循环与 listener；每条连接由 `connections` tracker 拥有，因此停掉这个 task 不等于请求已经退出，停机必须另外 drain tracker。
+/// 响应结束后的 lingering close 归 `lingers`：drain 等它但不把它计为被取消的连接。
+pub(crate) fn serve(
+    listener: TcpListener,
+    router: AxumRouter,
+    shutdown: watch::Receiver<bool>,
+    scope: ConnectionScope,
+    limit: HttpConnectionLimit,
+    options: ServeOptions,
+) -> tokio::task::JoinHandle<std::io::Result<()>> {
+    tokio::spawn(accept_loop(
+        listener,
+        router,
+        shutdown,
+        scope,
+        limit,
+        Arc::new(options),
+    ))
+}
+
+async fn accept_loop(
+    listener: TcpListener,
+    router: AxumRouter,
+    mut shutdown: watch::Receiver<bool>,
+    scope: ConnectionScope,
+    limit: HttpConnectionLimit,
+    options: Arc<ServeOptions>,
+) -> std::io::Result<()> {
+    // 未经 with_state 的 handler 在每个请求里重新转换成 Route，并重放全部 layer 闭包。
+    let router = router.with_state(());
+    // 进程内终止 TLS 的 listener 给每个请求写 `Scheme::HTTPS`，SecurityPlugin 的 HTTPS 跳转据此放行。
+    let router = if options.tls.is_some() {
+        router.layer(Extension(Scheme::HTTPS))
+    } else {
+        router
+    };
+    let probe_router = probe_only(router.clone(), limit.busy_counter());
+    // 连接只等这一个收口 token：drain 的 goaway 是它的父 token；本循环只在停机时退出，退出或被 abort 时 guard 取消它。
+    let closing = options
+        .goaway
+        .as_ref()
+        .map_or_else(CancellationToken::new, CancellationToken::child_token);
+    let _closing_on_exit = closing.clone().drop_guard();
+    loop {
+        let accepted = tokio::select! {
+            biased;
+            () = wait_for_watch(&mut shutdown) => break,
+            accepted = listener.accept() => accepted,
+        };
+        match accepted {
+            Ok((stream, peer)) => {
+                // 满载时立即关闭而不是停止 accept：客户端与负载均衡器马上看到失败并换后端，不在 backlog 里等到超时。
+                let Some(permit) = limit.try_admit() else {
+                    drop(stream);
+                    continue;
+                };
+                crate::protocol::accept::enable_liveness_bounds(&stream, "http");
+                let router = if permit.probe_only() {
+                    probe_router.clone()
+                } else {
+                    router.clone()
+                };
+                let connection = Connection {
+                    service: TowerToHyperService::new(Extension(ConnectInfo(peer)).layer(router)),
+                    closing: closing.clone(),
+                    scope: scope.clone(),
+                    timeouts: (limit.header_read_timeout(), limit.write_idle_timeout()),
+                };
+                scope.connections.spawn(serve_connection(
+                    stream,
+                    connection,
+                    permit,
+                    options.clone(),
+                ));
+            }
+            Err(error) => {
+                if !crate::protocol::accept::retry_after(&error, "http", &mut shutdown).await {
+                    break;
+                }
+            }
+        }
+    }
+    // 循环退出即 drop listener，端口在停机的第一段就释放；已建连接继续由 tracker 拥有到 drain。
+    drop(listener);
+    Ok(())
+}
+
+/// 探针预留名额上的连接不能被业务请求借用来绕过连接上限，`/metrics` 的慢读 body 也不能占住它。
+fn probe_only(router: AxumRouter, busy: Arc<AtomicU64>) -> AxumRouter {
+    router.layer(axum::middleware::from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let busy = busy.clone();
+            async move {
+                if matches!(request.uri().path(), "/healthz" | "/readyz") {
+                    return next.run(request).await;
+                }
+                busy.fetch_add(1, Ordering::Relaxed);
+                crate::AppErr::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, "").into_response()
+            }
+        },
+    ))
+}
+
+/// 连接 permit 由这个 future 持有，握手、协议探测与服务结束时随之交回。
+async fn serve_connection(
+    stream: TcpStream,
+    connection: Connection,
+    permit: HttpConnectionPermit,
+    options: Arc<ServeOptions>,
+) {
+    // 探针预留连接只服务 HTTP/1 的 /healthz 与 /readyz，不给它多路复用的 stream。
+    let h2 = options.h2.filter(|_| !permit.probe_only());
+    let keep_alive = !permit.probe_only();
+    let cancel = connection.scope.cancel.clone();
+    if let Some(tls) = &options.tls {
+        let lingering =
+            LingeringClose::new(stream, connection.scope.lingers.clone(), cancel.clone());
+        tokio::select! {
+            biased;
+            () = cancel.cancelled() => {}
+            () = serve_tls(lingering, tls, h2, keep_alive, connection) => {}
+        }
+        return;
+    }
+    let protocol = match h2 {
+        Some(settings) if settings.h2c => {
+            let sniffed = tokio::select! {
+                biased;
+                () = cancel.cancelled() => None,
+                sniffed = sniff_h2c(&stream, connection.timeouts.0) => sniffed,
+            };
+            let Some(protocol) = sniffed else {
+                return;
+            };
+            protocol
+        }
+        _ => Protocol::Http1,
+    };
+    let io = LingeringClose::new(stream, connection.scope.lingers.clone(), cancel);
+    let h2 = h2.filter(|_| protocol == Protocol::Http2);
+    drive(io, h2, keep_alive, connection).await;
+}
+
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+async fn serve_tls(
+    io: LingeringClose,
+    tls: &TlsHandshake,
+    h2: Option<H2Settings>,
+    keep_alive: bool,
+    connection: Connection,
+) {
+    let Some(stream) = tls.accept(io, tls.timeout()).await else {
+        return;
+    };
+    let h2 = h2.filter(|_| crate::protocol::tls::negotiated_h2(&stream));
+    drive(stream, h2, keep_alive, connection).await;
+}
+
+#[cfg(not(any(feature = "tls", feature = "tls-ring")))]
+async fn serve_tls(
+    _io: LingeringClose,
+    tls: &TlsHandshake,
+    _h2: Option<H2Settings>,
+    _keep_alive: bool,
+    _connection: Connection,
+) {
+    match *tls {}
+}

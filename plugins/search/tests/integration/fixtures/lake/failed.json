@@ -1,0 +1,16 @@
+{
+  "_source": "Hand-built after the ErrorCode shape of https://docs.rs/lake-client/latest/src/lake_client/error_code.rs.html; HTTP 200 carries query-level errors per https://docs.databend.com/developer/apis/http; the code value is illustrative",
+  "id": "q-bad",
+  "node_id": "node-a",
+  "schema": [],
+  "data": [],
+  "state": "Failed",
+  "error": {
+    "code": 1005,
+    "message": "error: unexpected `secret_token` near SELECT",
+    "detail": ""
+  },
+  "final_uri": "/v1/query/q-bad/final",
+  "next_uri": null,
+  "kill_uri": "/v1/query/q-bad/kill"
+}

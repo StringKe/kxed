@@ -1,0 +1,164 @@
+use crate::plugin::{PluginError, PluginResult};
+use axum::response::IntoResponse;
+use axum::routing::Route;
+use axum::Router;
+use parking_lot::Mutex;
+use std::convert::Infallible;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
+use tower::{Layer, Service};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum HttpStage {
+    /// 套在 `Security` 外侧，让 Security、认证与授权在外层返回的 4xx 也能被改写成错误页。
+    ErrorPages,
+    Security,
+    Session,
+    Authentication,
+    Authorization,
+    ApplicationHooks,
+}
+
+impl HttpStage {
+    fn is_singleton(self) -> bool {
+        self != Self::ApplicationHooks
+    }
+}
+
+pub struct PublicHttpGraphs {
+    http: Router,
+    websocket: Option<Router>,
+}
+
+impl PublicHttpGraphs {
+    /// 创建 custom host 即将交给 Plugin pipeline 的 HTTP 和 WebSocket graph。
+    pub fn new(http: Router, websocket: Option<Router>) -> Self {
+        Self { http, websocket }
+    }
+
+    pub fn layer_all<L>(self, layer: L) -> Self
+    where
+        L: Layer<Route> + Clone + Send + Sync + 'static,
+        L::Service: Service<axum::extract::Request> + Clone + Send + Sync + 'static,
+        <L::Service as Service<axum::extract::Request>>::Response: IntoResponse + 'static,
+        <L::Service as Service<axum::extract::Request>>::Error: Into<Infallible> + 'static,
+        <L::Service as Service<axum::extract::Request>>::Future: Send + 'static,
+    {
+        Self {
+            http: self.http.layer(layer.clone()),
+            websocket: self.websocket.map(|router| router.layer(layer)),
+        }
+    }
+
+    pub fn map_main(self, transform: impl FnOnce(Router) -> Router) -> Self {
+        Self {
+            http: transform(self.http),
+            websocket: self.websocket,
+        }
+    }
+
+    pub fn merge_main(self, router: Router) -> Self {
+        self.map_main(|current| current.merge(router))
+    }
+
+    /// 取回完成 Plugin transform 的两个 Router graph。
+    pub fn into_parts(self) -> (Router, Option<Router>) {
+        (self.http, self.websocket)
+    }
+}
+
+type HttpTransform = Box<dyn FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static>;
+
+struct HttpRegistration {
+    owner: &'static str,
+    rank: usize,
+    stage: HttpStage,
+    transform: HttpTransform,
+}
+
+#[derive(Default)]
+struct RegistryState {
+    sealed: bool,
+    registrations: Vec<HttpRegistration>,
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct HttpPipelineRegistry {
+    state: Arc<Mutex<RegistryState>>,
+}
+
+impl HttpPipelineRegistry {
+    pub(crate) fn register<F>(
+        &self,
+        owner: &'static str,
+        rank: usize,
+        stage: HttpStage,
+        transform: F,
+    ) -> PluginResult
+    where
+        F: FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static,
+    {
+        let mut state = self.state.lock();
+        if state.sealed {
+            return Err(PluginError::HttpPipelineSealed { plugin: owner });
+        }
+        let duplicate = state.registrations.iter().find(|registration| {
+            registration.stage == stage && (stage.is_singleton() || registration.owner == owner)
+        });
+        if let Some(previous) = duplicate {
+            return if stage.is_singleton() {
+                Err(PluginError::DuplicateHttpStage {
+                    stage,
+                    first: previous.owner,
+                    second: owner,
+                })
+            } else {
+                Err(PluginError::DuplicateHttpRegistration {
+                    plugin: owner,
+                    stage,
+                })
+            };
+        }
+        state.registrations.push(HttpRegistration {
+            owner,
+            rank,
+            stage,
+            transform: Box::new(transform),
+        });
+        Ok(())
+    }
+
+    pub(crate) fn seal(&self) -> PluginResult<SealedHttpPipeline> {
+        let mut state = self.state.lock();
+        if state.sealed {
+            return Err(PluginError::HttpPipelineAlreadySealed);
+        }
+        state.sealed = true;
+        let mut registrations = std::mem::take(&mut state.registrations);
+        registrations.sort_by_key(|registration| (registration.stage, registration.rank));
+        Ok(SealedHttpPipeline { registrations })
+    }
+}
+
+pub struct SealedHttpPipeline {
+    registrations: Vec<HttpRegistration>,
+}
+
+impl SealedHttpPipeline {
+    /// 按固定 stage 与 Plugin dependency rank 应用全部 transform。
+    pub fn apply(self, mut graphs: PublicHttpGraphs) -> PublicHttpGraphs {
+        for registration in self.registrations.into_iter().rev() {
+            let transform = registration.transform;
+            graphs = match catch_unwind(AssertUnwindSafe(move || transform(graphs))) {
+                Ok(graphs) => graphs,
+                // host 只能在整张 graph 外层捕获 axum 的冲突 panic，owner 只有这里知道。
+                Err(payload) => std::panic::panic_any(format!(
+                    "{} http_transform: {}",
+                    registration.owner,
+                    crate::transport::panic_message(payload.as_ref())
+                )),
+            };
+        }
+        graphs
+    }
+}

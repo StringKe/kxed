@@ -1,0 +1,341 @@
+:root {
+  font-family: var(--kxed-font);
+  color: var(--kxed-text);
+  background-color: var(--kxed-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 基础字号写在 body 而不是 :root，否则 rem 基准会跟着缩到 14px。 */
+body {
+  margin: 0;
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+[x-cloak] {
+  display: none !important;
+}
+
+.kxed-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* 非文本控件的缺省焦点环。:where 让特指度为 0，页签、菜单项与导航项这类组件写的内偏移总能覆盖它；文本输入、select 与 textarea 的焦点由外框换主色表达，不叠加 outline。 */
+:where(:is(button, a, summary, input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), [tabindex]:not(input, select, textarea)):focus-visible) {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+/* 控件档位：字段外壳（或 SegmentedControl 这类独立控件）的 data-kxed-size 给内部控件同一组高度、内边距与字号，md 不写属性。:root 给一份 md，不在字段外壳里的控件同样取默认档；Card 与 Timeline 的档位只管自身，直接子元素回到 md。勾选与开关档位在 components.css。 */
+:root,
+.kxed-field,
+:is(.kxed-card, .kxed-timeline)[data-kxed-size] > * {
+  --kxed-input-height: var(--kxed-control-height-md);
+  --kxed-input-px: var(--kxed-input-px-md);
+  --kxed-button-px: var(--kxed-button-px-md);
+  --kxed-input-font-size: var(--kxed-font-size-sm);
+  --kxed-input-line-height: var(--kxed-line-height-sm);
+  --kxed-pill-height: var(--kxed-pill-height-md);
+  --kxed-pill-px: var(--kxed-space-2);
+  --kxed-pill-font-size: var(--kxed-font-size-xs);
+}
+
+[data-kxed-size="xs"],
+[data-kxed-size="sm"] {
+  --kxed-input-height: var(--kxed-control-height-sm);
+  --kxed-input-px: var(--kxed-input-px-sm);
+  --kxed-button-px: var(--kxed-button-px-sm);
+  --kxed-input-font-size: var(--kxed-font-size-xs);
+  --kxed-input-line-height: var(--kxed-line-height-xs);
+  --kxed-pill-height: var(--kxed-pill-height-sm);
+  --kxed-pill-px: calc(var(--kxed-space-1) + var(--kxed-space-half));
+  --kxed-pill-font-size: var(--kxed-font-size-xs);
+}
+
+[data-kxed-size="xs"] {
+  --kxed-input-height: var(--kxed-control-height-xs);
+}
+
+[data-kxed-size="lg"] {
+  --kxed-input-height: var(--kxed-control-height-lg);
+  --kxed-input-px: var(--kxed-input-px-lg);
+  --kxed-button-px: var(--kxed-button-px-lg);
+  --kxed-input-font-size: var(--kxed-font-size-md);
+  --kxed-input-line-height: var(--kxed-line-height-md);
+  --kxed-pill-height: var(--kxed-pill-height-lg);
+  --kxed-pill-px: var(--kxed-space-3);
+  --kxed-pill-font-size: var(--kxed-font-size-sm);
+}
+
+/* 同一网格行里相邻字段带说明文字时本字段会被拉高，行轨道靠上排列，输入框才保持档位高度。 */
+.kxed-field {
+  display: grid;
+  align-content: start;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-field-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-label {
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-required {
+  color: var(--kxed-danger-text);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+/* 字段说明文字由外层 SDUI Tooltip 在悬停或聚焦问号图标时给出。 */
+.kxed-field-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-field-tooltip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: var(--kxed-radius-pill);
+  background: none;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  line-height: 1;
+  cursor: help;
+}
+
+.kxed-hint,
+.kxed-helper,
+.kxed-error {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-error {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-input-wrap {
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  min-height: var(--kxed-input-height);
+  overflow: hidden;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 文本与下拉控件聚焦只换主色边框，不叠 outline：套 .kxed-input-wrap 的看 :focus-within，外框画在自身的看 :focus。不用 :focus-visible，鼠标点开的原生 select 不匹配它。各组件的这条规则只写在这里。 */
+.kxed-input-wrap:focus-within,
+:is(.kxed-field, .kxed-pagination-size) > .kxed-select:focus,
+.kxed-select-panel .kxed-select:focus,
+.kxed-options-search:focus,
+.kxed-table-search:focus,
+.kxed-picker-root > .kxed-input:focus,
+.kxed-global-search > .kxed-global-search-input:focus,
+.kxed-key-value-row input:focus,
+.kxed-pin-input > .kxed-pin-cell:focus {
+  border-color: var(--kxed-primary);
+}
+
+.kxed-field-invalid .kxed-input-wrap,
+.kxed-field-invalid .kxed-input-wrap:focus-within {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-affix {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--kxed-input-px);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-input-font-size);
+  white-space: nowrap;
+}
+
+/* 前后缀里没有自身档位的按钮（PasswordInput 的显示键）随字段档位取字号与内边距，比输入框矮一个 space-2，留在外框里。 */
+.kxed-affix > .kxed-button:not([data-kxed-size]) {
+  --kxed-button-height: calc(var(--kxed-input-height) - var(--kxed-space-2));
+  --kxed-button-px: var(--kxed-input-px);
+  font-size: var(--kxed-input-font-size);
+}
+
+.kxed-input,
+.kxed-select,
+.kxed-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0 var(--kxed-input-px);
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  line-height: var(--kxed-input-line-height);
+  background: transparent;
+  color: inherit;
+  outline: none;
+}
+
+:is(.kxed-input, .kxed-select, .kxed-textarea, .kxed-options-search):focus-visible {
+  outline: none;
+}
+
+/* 多行输入的首行与单行输入的文字基线对齐：上下留白 = (控件高 - 两条边框 - 一行) / 2。 */
+.kxed-textarea {
+  padding-block: calc((var(--kxed-input-height) - 2px - 1lh) / 2);
+  resize: vertical;
+}
+
+.kxed-select {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - var(--kxed-input-px) - var(--kxed-space-1)) calc(50% - var(--kxed-space-half)), calc(100% - var(--kxed-input-px)) calc(50% - var(--kxed-space-half));
+  background-size: var(--kxed-space-1) var(--kxed-space-1), var(--kxed-space-1) var(--kxed-space-1);
+  background-repeat: no-repeat;
+  padding-inline-end: calc(var(--kxed-input-px) + var(--kxed-space-4));
+}
+
+/* 表格工具条、筛选面板与分页条数的下拉不套 .kxed-input-wrap，外框画在 select 自己身上，与同档按钮同高。 */
+:is(.kxed-field, .kxed-pagination-size) > .kxed-select {
+  min-height: var(--kxed-input-height);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background-color: var(--kxed-surface);
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-select-panel {
+  display: grid;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-select-panel .kxed-select {
+  min-height: var(--kxed-input-height);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background-color: var(--kxed-surface);
+}
+
+.kxed-select-status {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+}
+
+.kxed-select-more {
+  justify-self: start;
+  border: 0;
+  padding: var(--kxed-space-1) 0;
+  background: transparent;
+  color: var(--kxed-primary-text);
+  font: inherit;
+  font-weight: var(--kxed-font-weight-semibold);
+  cursor: pointer;
+}
+
+/* 布尔字段与选项组的排布在 components.css。 */
+.kxed-field-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-options-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--kxed-input-height);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-input-px);
+  background: var(--kxed-surface);
+  color: inherit;
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  line-height: var(--kxed-input-line-height);
+  outline: none;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-expired {
+  position: fixed;
+  inset: 0;
+  z-index: var(--kxed-z-expired);
+  display: grid;
+  place-items: center;
+  padding: var(--kxed-space-4);
+  background: var(--kxed-overlay);
+  transition: opacity var(--kxed-duration-slow) var(--kxed-ease-out-circ);
+}
+
+.kxed-expired-panel {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--kxed-space-3);
+  width: 100%;
+  max-width: 26rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-5);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-xl);
+  transition: scale var(--kxed-duration-slow) var(--kxed-ease-out-circ);
+}
+
+/* 过期提示只进不出（出口是重新加载）：进场与 Modal 同档，遮罩淡入、面板从 0.96 放大。 */
+@starting-style {
+  .kxed-expired {
+    opacity: 0;
+  }
+
+  .kxed-expired-panel {
+    scale: var(--kxed-motion-scale-from);
+  }
+}
+
+.kxed-expired-title {
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-md);
+}
+
+.kxed-expired-message {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-expired-reload {
+  justify-self: end;
+}
+
+.kxed-select-more:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}

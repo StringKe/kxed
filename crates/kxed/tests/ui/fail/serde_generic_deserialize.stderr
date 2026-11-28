@@ -1,0 +1,5 @@
+error: kxed Deserialize derive does not support generic types; derive kxed::serde::Deserialize and add #[serde(crate = "kxed::serde")]
+ --> tests/ui/fail/serde_generic_deserialize.rs:4:16
+  |
+4 | struct Envelope<T> {
+  |                ^^^

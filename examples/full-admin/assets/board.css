@@ -1,0 +1,4 @@
+/* 工作台各卡的正文已编排成相近高度，同一行的卡片拉到等高，底边对齐。 */
+.kxed-widgets:has(.board-notice) {
+  align-items: stretch;
+}

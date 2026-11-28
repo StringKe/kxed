@@ -1,0 +1,151 @@
+//! 顶栏末端：`Panel::topbar_item` 追加的条目与缺省账户菜单。用户菜单链到账户页与退出确认页，成员租户多于一个时另挂租户切换器。
+//! Livecell 页面拿不到账户表单的 session CSRF 令牌，切换与退出都落到账户页的确认表单上，由那里的 POST 完成。
+
+use super::access::ErasedPanelAccess;
+use super::AccountLinks;
+use kxed_livecell_sdui::{
+    Alert, Html, Link, MessageArg, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu,
+    Viewer, ViewerProfile, ViewerTenant,
+};
+use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+
+const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+/// 顶栏切换器最多列出的租户数，含当前租户；更多的租户经「查看全部」到账户页选择。
+/// `PanelAccess::profile` 只需给出当前租户与另外至多这么多个，多出的一个说明还有更多。
+pub const MENU_TENANT_LIMIT: usize = 5;
+
+/// `Panel::topbar_item` 闭包的上下文：页面 viewer、mount 时取到的展示资料（与 `ctx.viewer_profile()` 同一份）与带查询串的本页地址。
+pub struct TopbarCtx<'a> {
+    pub(super) viewer: &'a Viewer,
+    pub(super) profile: &'a ViewerProfile,
+    pub(super) return_to: &'a str,
+    pub(super) links: Option<&'a AccountLinks>,
+    pub(super) access: &'a dyn ErasedPanelAccess,
+}
+
+impl<'a> TopbarCtx<'a> {
+    pub fn viewer(&self) -> &'a Viewer {
+        self.viewer
+    }
+
+    pub fn profile(&self) -> &'a ViewerProfile {
+        self.profile
+    }
+
+    /// 本页地址，确认页的「返回」据此回到原页；自己的链接要带回原页时用它。
+    pub fn return_to(&self) -> &'a str {
+        self.return_to
+    }
+
+    pub fn account_links(&self) -> Option<&'a AccountLinks> {
+        self.links
+    }
+
+    /// 缺省账户菜单的各个顶栏槽位：租户切换器（成员租户多于一个时）与用户菜单，链接都带回本页地址。
+    /// `without_account_menu()` 之后自己在 `topbar_item` 里组合菜单时用它；没有账户地址或 viewer 未登录时为空。
+    pub fn account_menu(&self, ctx: &RenderCtx<'_>) -> Vec<Html> {
+        match self.links {
+            Some(links) if self.viewer.is_authenticated() => {
+                links.menu(ctx, &self.labelled_profile(ctx), self.return_to)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// 菜单头显示角色的称呼：`PanelAccess::role_label` 给了文案时按页面语言解析，没给时是存下的角色名。
+    fn labelled_profile(&self, ctx: &RenderCtx<'_>) -> ViewerProfile {
+        let mut profile = self.profile.clone();
+        for role in &mut profile.roles {
+            if let Some(label) = self.access.role_label(role) {
+                *role = crate::i18n::label(ctx, &label);
+            }
+        }
+        profile
+    }
+
+    /// 模拟登录期间放在内容区最上方的横幅：写出正在以谁的身份操作，带「退出模拟」链到确认页；不在模拟或没有账户地址时为 `None`。
+    pub(super) fn impersonation_banner(&self, ctx: &RenderCtx<'_>) -> Option<Html> {
+        let links = self
+            .links
+            .filter(|_| self.viewer.impersonator().is_some())?;
+        let name = self
+            .profile
+            .display_name
+            .clone()
+            .or_else(|| self.viewer.subject().map(str::to_owned))
+            .unwrap_or_default();
+        let back = utf8_percent_encode(self.return_to, QUERY_VALUE);
+        let stop = format!("{}?return_to={back}", links.stop_impersonating);
+        let args = vec![("user", MessageArg::from(name))];
+        let title = crate::i18n::msg_with("fly-panel-impersonating", args);
+        let exit = link("fly-account-stop-impersonating-title", stop).button();
+        Some(ctx.render(Alert::warning(title).banner().actions([exit])))
+    }
+}
+
+impl AccountLinks {
+    fn menu(&self, ctx: &RenderCtx<'_>, profile: &ViewerProfile, return_to: &str) -> Vec<Html> {
+        let back = format!("return_to={}", utf8_percent_encode(return_to, QUERY_VALUE));
+        let mut slots = Vec::new();
+        let mut menu = UserMenu::from_profile(profile)
+            .key("fly-account")
+            .align_end();
+        if profile.menu_tenants.len() > 1 {
+            slots.push(ctx.render(self.tenant_switcher(profile, &back)));
+        } else if let Some(tenant) = profile.current_tenant() {
+            menu = menu.subtitle(tenant.name.clone());
+        }
+        let menu = menu
+            .link(link(
+                "fly-account-title",
+                format!("{}?{back}", self.profile),
+            ))
+            .divider()
+            .link(link(
+                "fly-account-sign-out",
+                format!("{}?{back}", self.logout),
+            ));
+        slots.push(ctx.render(menu));
+        slots
+    }
+
+    /// 当前租户排在最前，其余按资料里的顺序取到上限为止；超出上限时末项链到账户页的完整租户列表。
+    fn tenant_switcher(&self, profile: &ViewerProfile, back: &str) -> TenantSwitcher {
+        let current = profile.menu_tenants.iter().filter(|tenant| tenant.current);
+        let others = profile.menu_tenants.iter().filter(|tenant| !tenant.current);
+        let shown = current
+            .take(1)
+            .chain(others)
+            .take(MENU_TENANT_LIMIT)
+            .map(choice);
+        let confirm = self.tenant.clone();
+        let back = back.to_string();
+        let all = format!("{}?{back}", self.profile);
+        let mut switcher = TenantSwitcher::make(shown)
+            .key("fly-tenant")
+            .heading(crate::i18n::msg("fly-account-tenants"))
+            .align_end()
+            .external()
+            .url_using(move |tenant| {
+                let tenant = utf8_percent_encode(tenant.id(), QUERY_VALUE);
+                format!("{confirm}?tenant={tenant}&{back}")
+            });
+        if profile.menu_tenants.len() > MENU_TENANT_LIMIT {
+            switcher = switcher.more(link("fly-account-all-tenants", all));
+        }
+        switcher
+    }
+}
+
+fn choice(tenant: &ViewerTenant) -> TenantChoice {
+    TenantChoice::new(tenant.id.clone(), tenant.name.clone()).with_current(tenant.current)
+}
+
+fn link(label: &'static str, url: String) -> Link {
+    Link::make(crate::i18n::msg(label), url).external()
+}

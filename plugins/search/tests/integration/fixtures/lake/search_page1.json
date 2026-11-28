@@ -1,0 +1,23 @@
+{
+  "_source": "Hand-built after https://docs.databend.com/developer/apis/http (Get Next Page); the last page points next_uri at final_uri",
+  "id": "q-search",
+  "node_id": "node-a",
+  "session_id": "s-1",
+  "schema": [
+    { "name": "kxed_search_key", "type": "String" },
+    { "name": "score()", "type": "Float32" }
+  ],
+  "data": [["1", "1.4"]],
+  "state": "Succeeded",
+  "error": null,
+  "stats": {
+    "scan_progress": { "rows": 3, "bytes": 90 },
+    "write_progress": { "rows": 0, "bytes": 0 },
+    "result_progress": { "rows": 2, "bytes": 16 },
+    "running_time_ms": 6.8
+  },
+  "stats_uri": "/v1/query/q-search",
+  "final_uri": "/v1/query/q-search/final",
+  "next_uri": "/v1/query/q-search/final",
+  "kill_uri": "/v1/query/q-search/kill"
+}

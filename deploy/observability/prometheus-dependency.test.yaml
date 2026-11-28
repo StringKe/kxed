@@ -1,0 +1,345 @@
+rule_files:
+  - prometheus-overload.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # app-1 归还检查持续超时；app-2 只有 transaction 与 read_only 的正常关闭，app-3 只出错 3 分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_database_release_close_total{job="kxed",instance="app-1",reason="timeout"}'
+        values: '0+1x40'
+      - series: 'kxed_database_release_close_total{job="kxed",instance="app-2",reason="transaction"}'
+        values: '0+1x40'
+      - series: 'kxed_database_release_close_total{job="kxed",instance="app-2",reason="read_only"}'
+        values: '0+1x40'
+      - series: 'kxed_database_release_close_total{job="kxed",instance="app-3",reason="error"}'
+        values: '0 1 2 3 3x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedDatabaseReleaseCheckFailing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedDatabaseReleaseCheckFailing
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed keeps hard-closing database connections whose release check timed out or failed
+              description: The check that runs when a connection returns to the pool has timed out or failed in every five-minute window for ten minutes, so those connections were hard-closed on the client side. The database keeps running a cancelled statement until it finishes or notices the disconnect, so the server can hold more connections than database.max_connections. Statements are often cancelled mid-flight on a slow database; raise database.release_ping_timeout or lower database.statement_timeout (30s by default; statement_timeout on PostgreSQL, max_execution_time on MySQL and TiDB), and reserve server-side connection headroom for the hard-closed connections.
+
+  # time() 是从 0 起算的评估秒数。app-1 的 relay 持续成功而统计冻结，app-4 的统计从未成功，都必须告警；
+  # app-2 的 relay 也停了（由 KxedSearchSyncRelayStalled 覆盖），app-3 统计正常，app-5 没有 relay 序列，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-1"}'
+        values: '0+60x40'
+      - series: 'kxed_search_sync_status_last_success_timestamp_seconds{job="kxed",instance="app-1"}'
+        values: '60x40'
+      - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-2"}'
+        values: '60x40'
+      - series: 'kxed_search_sync_status_last_success_timestamp_seconds{job="kxed",instance="app-2"}'
+        values: '60x40'
+      - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-3"}'
+        values: '0+60x40'
+      - series: 'kxed_search_sync_status_last_success_timestamp_seconds{job="kxed",instance="app-3"}'
+        values: '0+60x40'
+      - series: 'kxed_search_sync_relay_last_success_timestamp_seconds{job="kxed",instance="app-4"}'
+        values: '0+60x40'
+      - series: 'kxed_search_sync_status_failure_total{job="kxed",instance="app-4"}'
+        values: '0+12x40'
+      - series: 'kxed_search_sync_status_failure_total{job="kxed",instance="app-5"}'
+        values: '0+12x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: KxedSearchSyncStatusStalled
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedSearchSyncStatusStalled
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed search sync backlog statistics have not refreshed for five minutes
+              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending_rows stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
+          - exp_labels:
+              instance: app-4
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed search sync backlog statistics have not refreshed for five minutes
+              description: Search sync relay rounds keep succeeding, but the backlog statistics query has not succeeded for more than five minutes (or never since start), sustained for five minutes. kxed_search_sync_lag_seconds and kxed_search_sync_pending_rows stay frozen at their last values, so KxedSearchSyncLagHigh cannot fire. Check kxed_search_sync_status_failure_total and the warn log "search sync status refresh failed", then the outbox table size, its indexes and the database latency of the GROUP BY scan.
+
+  # app-1 一半上传失败，app-6 失败比相同但另有大量 invalid，都必须告警；
+  # app-2 全部失败但每分钟不到 1 次，app-3 是常态的零星失败，app-5 只失败 3 分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-1",outcome="failed"}'
+        values: '0+6x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-1",outcome="ok"}'
+        values: '0+6x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-2",outcome="failed"}'
+        values: '0+0.5x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-3",outcome="failed"}'
+        values: '0+1x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-3",outcome="ok"}'
+        values: '0+60x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-3",outcome="invalid"}'
+        values: '0+5x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-5",outcome="failed"}'
+        values: '0 30 60 90 90x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-5",outcome="ok"}'
+        values: '0+30x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-6",outcome="failed"}'
+        values: '0+6x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-6",outcome="ok"}'
+        values: '0+6x40'
+      - series: 'kxed_livecell_upload_handler_total{job="kxed",instance="app-6",outcome="invalid"}'
+        values: '0+600x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedLivecellUploadFailing
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedLivecellUploadFailing
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Livecell upload handler failure ratio exceeds 10 percent
+              description: More than 10 percent of Livecell UploadHandler runs failed for ten minutes. The browser receives the upload as rejected with 422, which does not appear in 5xx metrics. Typical causes are a full or read-only shared upload volume, revoked object store credentials, or an unreachable object store. Inspect the storage behind the UploadHandler, its free space and permissions, and the application error logs.
+          - exp_labels:
+              instance: app-6
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Livecell upload handler failure ratio exceeds 10 percent
+              description: More than 10 percent of Livecell UploadHandler runs failed for ten minutes. The browser receives the upload as rejected with 422, which does not appear in 5xx metrics. Typical causes are a full or read-only shared upload volume, revoked object store credentials, or an unreachable object store. Inspect the storage behind the UploadHandler, its free space and permissions, and the application error logs.
+
+  # app-1 删除回调失败一次；app-2 只有成功，必须静默；10 分钟窗口过后告警熄灭。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_livecell_upload_discard_total{job="kxed",instance="app-1",outcome="failed"}'
+        values: '0 0 0 1 1x40'
+      - series: 'kxed_livecell_upload_discard_total{job="kxed",instance="app-1",outcome="ok"}'
+        values: '0+1x40'
+      - series: 'kxed_livecell_upload_discard_total{job="kxed",instance="app-2",outcome="failed"}'
+        values: '0x40'
+      - series: 'kxed_livecell_upload_discard_total{job="kxed",instance="app-2",outcome="ok"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedLivecellUploadDiscardFailed
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Livecell could not delete an orphaned upload
+              description: The on_discard callback of the UploadHandler failed in the last ten minutes, so an uploaded file that never reached the page stays on the upload storage and is left to the storage reclamation policy. Inspect the coalesced warn log of the discard callback and the delete permissions of the upload storage.
+      - eval_time: 20m
+        alertname: KxedLivecellUploadDiscardFailed
+        exp_alerts: []
+
+  # app-1 共享限流后端持续失败；app-2 只有 rate_limit 拒绝，app-3 只失败 2 分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_security_reject_total{job="kxed",instance="app-1",reason="rate_backend"}'
+        values: '0+20x40'
+      - series: 'kxed_security_reject_total{job="kxed",instance="app-2",reason="rate_backend"}'
+        values: '0x40'
+      - series: 'kxed_security_reject_total{job="kxed",instance="app-2",reason="rate_limit"}'
+        values: '0+300x40'
+      - series: 'kxed_security_reject_total{job="kxed",instance="app-3",reason="rate_backend"}'
+        values: '0 50 100 100x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: KxedSecurityRateBackendFailing
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: KxedSecurityRateBackendFailing
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              reason: rate_backend
+              severity: critical
+            exp_annotations:
+              summary: kxed shared rate limit backend keeps failing and public routes answer 503
+              description: The Redis rate limit backend of SecurityPlugin could not reach Redis or exceeded security.rate_limit.backend_timeout in every five-minute window for five minutes, so rate-limited public routes answer 503 with Retry-After 1 instead of letting each process run without a limit. kxed_plugin_ready for redis can stay 1 and readiness green when Redis is only slow, so this alert is the only signal. Check Redis reachability, credentials, latency and connection count, and whether backend_timeout leaves room for the Redis round trip. The same reason also counts in-process per-route counters that are full because many sources filled a low-rate tier such as /login.
+
+  # app-1 Presence 持续拒绝；app-2 从不拒绝，app-3 只拒绝 2 分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_presence_admission_reject_total{job="kxed",instance="app-1"}'
+        values: '0+5x40'
+      - series: 'kxed_presence_admission_reject_total{job="kxed",instance="app-2"}'
+        values: '0x40'
+      - series: 'kxed_presence_admission_reject_total{job="kxed",instance="app-3"}'
+        values: '0 5 10 10x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedPresenceAdmissionSaturated
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedPresenceAdmissionSaturated
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Presence keeps refusing user binds for lack of route slots or uid bytes
+              description: Presence has refused routes because its route slots or uid byte budget ran out in every five-minute window for ten minutes, so the affected binds return Busy and pushes to those users find no route. Compare kxed_presence_uids and kxed_presence_uid_bytes with the per-process table limits of 262144 routes and 64 MiB of uid bytes, then look for unusually long uids and for binds that are never released when their connection ends.
+
+  # app-1 的 tcp listener 出错一次；其余协议与 app-2 恒为 0，必须静默；10 分钟窗口过后告警熄灭。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_listener_error_total{job="kxed",instance="app-1",protocol="tcp"}'
+        values: '0 0 0 3 3x40'
+      - series: 'kxed_listener_error_total{job="kxed",instance="app-1",protocol="http"}'
+        values: '0x40'
+      - series: 'kxed_listener_error_total{job="kxed",instance="app-2",protocol="udp"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedListenerFailed
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              protocol: tcp
+              severity: warning
+            exp_annotations:
+              summary: a kxed public listener hit a local accept or receive error (tcp)
+              description: The HTTP, TCP or UDP listener on this process failed to accept a connection or receive a datagram with a local error such as EMFILE, ENFILE or ENOBUFS in the last ten minutes. The listener backs off one second and retries, so new clients wait or time out while readiness stays green. Read the error log "listener I/O failed; retrying after backoff" for the error, compare open file descriptors with the process and host limits, and look for leaked connections or file handles.
+      - eval_time: 20m
+        alertname: KxedListenerFailed
+        exp_alerts: []
+
+  # app-1 上传存储持续按进程分裂；app-2 为 0，app-3 只置 1 两分钟，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_livecell_upload_store_degraded{job="kxed",instance="app-1"}'
+        values: '1x40'
+      - series: 'kxed_livecell_upload_store_degraded{job="kxed",instance="app-2"}'
+        values: '0x40'
+      - series: 'kxed_livecell_upload_store_degraded{job="kxed",instance="app-3"}'
+        values: '1 1 0x40'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: KxedLivecellUploadStoreProcessLocal
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: KxedLivecellUploadStoreProcessLocal
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Livecell uploads are stored local to one process in a cluster
+              description: This process joined a multi-node mesh while its Livecell UploadHandler declares ProcessLocal or no UploadLocality, so files it stores are invisible to the other processes and pages served elsewhere cannot read them. Write uploads to storage that every process can read and declare UploadLocality Shared on the handler.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-1",limit="two_factor"}'
+        values: '0 0 0 2 2 2 2 2 2 2 2 2 2'
+      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-2",limit="account"}'
+        values: '0+0x12'
+      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-3",limit="account"}'
+        values: '_x3 1x10'
+      - series: 'kxed_fly_login_limit_saturation_total{job="kxed",instance="app-4",limit="two_factor"}'
+        values: '_x3 1 3x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KxedFlyLoginLimitSaturated
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: KxedFlyLoginLimitSaturated
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              limit: two_factor
+              severity: warning
+            exp_annotations:
+              summary: kxed Fly login limit is saturated
+              description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
+          - exp_labels:
+              instance: app-3
+              job: kxed
+              limit: account
+              severity: warning
+            exp_annotations:
+              summary: kxed Fly login limit is saturated
+              description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
+          - exp_labels:
+              instance: app-4
+              job: kxed
+              limit: two_factor
+              severity: warning
+            exp_annotations:
+              summary: kxed Fly login limit is saturated
+              description: An account reached its account-wide login failure limit (limit=account) or its two-factor failure limit (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The warn log is merged to one line per minute per process, so find the accounts in the account-prefixed bucket rows of fly_login_limits and in fly_users.challenge_failures. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting the two-factor limit.
+      - eval_time: 12m
+        alertname: KxedFlyLoginLimitSaturated
+        exp_alerts: []
+
+  # AuthPlugin 启动即导出 limit 两个取值的零值。app-1 的账户维度从零值涨到 2 后停住，5 分钟后熄灭；app-2 两个取值一直是零值；
+  # app-3 的账户维度重启后首个样本已非零，由 unless offset 分支报出；app-4 只有两步验证额度满额，同一条规则照样报出。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-1",limit="account"}'
+        values: '0 0 0 2 2 2 2 2 2 2 2 2 2'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-2",limit="account"}'
+        values: '0+0x12'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-2",limit="two_factor"}'
+        values: '0+0x12'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-3",limit="account"}'
+        values: '_x3 1x10'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-4",limit="account"}'
+        values: '0+0x12'
+      - series: 'kxed_auth_login_limit_saturation_total{job="kxed",instance="app-4",limit="two_factor"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KxedAuthLoginLimitSaturated
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: KxedAuthLoginLimitSaturated
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              limit: account
+              severity: warning
+            exp_annotations:
+              summary: kxed auth account table login limit is saturated
+              description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the two-factor failure limit TWO_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=two_factor the warn log "two-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
+          - exp_labels:
+              instance: app-3
+              job: kxed
+              limit: account
+              severity: warning
+            exp_annotations:
+              summary: kxed auth account table login limit is saturated
+              description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the two-factor failure limit TWO_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=two_factor the warn log "two-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
+          - exp_labels:
+              instance: app-4
+              job: kxed
+              limit: two_factor
+              severity: warning
+            exp_annotations:
+              summary: kxed auth account table login limit is saturated
+              description: An account reached the account-wide login failure limit ACCOUNT_LOGIN_QUOTA of the AuthPlugin with_accounts() table (limit=account) or the two-factor failure limit TWO_FACTOR_QUOTA of a two-step login or TOTP confirmation (limit=two_factor) in the last five minutes, which usually means password guessing from many sources or a leaked password. The counts live in the rate limiter, not in a table. For limit=account the warn log "account-wide login failures reached the limit" names the guard and account id in its bucket field and each source is still admitted once per window; for limit=two_factor the warn log "two-factor failures reached the limit" names the guard and account id in its user field. Both are merged to one line per minute per process. Throttle the attacking address ranges at the ingress; force a password change for accounts that keep hitting either limit.
+      - eval_time: 12m
+        alertname: KxedAuthLoginLimitSaturated
+        exp_alerts: []

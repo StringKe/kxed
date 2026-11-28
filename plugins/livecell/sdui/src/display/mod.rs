@@ -1,0 +1,22 @@
+//! 独立展示组件：Badge、Tag、Indicator、Divider、Code 与 NumberFormatter。都是无状态的纯展示 `SchemaComponent`，不取数、不轮询，服务端预先算好文本与颜色。
+
+mod badge;
+mod code;
+mod divider;
+mod indicator;
+mod number;
+mod tag;
+#[cfg(test)]
+mod tests;
+
+pub use badge::{Badge, BadgeVariant};
+pub use code::Code;
+pub use divider::{Divider, DividerLabelPosition, DividerOrientation};
+pub use indicator::{Indicator, IndicatorPosition};
+pub(crate) use number::{currency_text, viewer_locale_text, CURRENCY_PRECISION};
+pub use number::{format_number, NumberFormatter};
+pub use tag::Tag;
+
+pub(crate) fn display_style() -> crate::Style {
+    crate::style!(file: "assets/data-display.css")
+}

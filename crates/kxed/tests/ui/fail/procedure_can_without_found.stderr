@@ -1,0 +1,11 @@
+error: #[query(can = ..)] judges a bound record; add a `Found<E>` parameter right after `&AppCtx`
+ --> tests/ui/fail/procedure_can_without_found.rs:4:10
+  |
+4 | async fn can_alone(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^^^^
+
+error: #[mutation(can = ..)] judges a bound record; add a `Found<E>` parameter right after `&AppCtx`
+ --> tests/ui/fail/procedure_can_without_found.rs:9:10
+  |
+9 | async fn can_list_alone(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |          ^^^^^^^^^^^^^^

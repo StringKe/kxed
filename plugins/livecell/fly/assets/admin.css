@@ -1,0 +1,348 @@
+/* Fly 后台页面结构层：定义页面模板布局、宽度、密度与字阶，颜色、阴影、圆角与明暗切换均读取 tokens.css。 */
+:where(.kxed-fly) {
+  --kxed-fly-form-width: 56rem;
+  --kxed-fly-canvas: color-mix(in srgb, var(--kxed-subtle) 55%, var(--kxed-surface));
+  --kxed-fly-canvas: light-dark(color-mix(in srgb, var(--kxed-subtle) 55%, var(--kxed-surface)), var(--kxed-body));
+  --kxed-gauge-rail: var(--kxed-gray-2); --kxed-gauge-rail: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+  --kxed-gauge-ink: var(--kxed-text);
+  --kxed-gauge-axis: var(--kxed-muted);
+  --kxed-gauge-linecap: round;
+  --kxed-gauge-value-weight: var(--kxed-font-weight-semibold);
+  --kxed-semi-circle-rail: var(--kxed-gauge-rail);
+  --kxed-semi-circle-label: var(--kxed-text);
+  --kxed-semi-circle-linecap: round;
+  font-family: var(--kxed-font);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  color: var(--kxed-text);
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--kxed-primary);
+  text-underline-offset: 0.2em;
+}
+
+.kxed-fly ::selection {
+  background: color-mix(in srgb, var(--kxed-primary) 20%, transparent);
+  color: var(--kxed-text);
+}
+
+/* 侧栏与顶栏取面板表面色，主工作区垫一层微弱中性底色，卡片、表格与表单纸面的边界自然浮现。 */
+.kxed-fly .kxed-panel { background: var(--kxed-fly-canvas); }
+.kxed-fly :is(.kxed-panel-sidebar, .kxed-panel-topbar) { background: var(--kxed-surface); }
+.kxed-fly .kxed-panel-content-inner { min-width: 0; }
+
+/* 侧栏图标在未激活态退后半档，当前激活项与祖先分支提亮为主色，扫读时视线直接落在当前位置。 */
+.kxed-fly .kxed-nav-item-icon {
+  color: var(--kxed-muted);
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+.kxed-fly a.kxed-nav-item:hover .kxed-nav-item-icon { color: var(--kxed-text); }
+.kxed-fly .kxed-nav-item:is([data-kxed-active="true"], [data-kxed-trail="true"]) .kxed-nav-item-icon {
+  color: var(--kxed-primary-light-color);
+}
+
+/* 顶栏租户切换器补齐轻量外框与下拉折角，窄屏截断超长租户名，避免挤压搜索框与头像按钮。 */
+.kxed-fly .kxed-tenant-switcher-trigger {
+  max-inline-size: 12rem;
+  border-color: var(--kxed-divider);
+  padding-inline: var(--kxed-space-3);
+  background: var(--kxed-subtle);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-fly .kxed-tenant-switcher-trigger::after {
+  content: "";
+  flex: none;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
+  margin-top: calc(-1 * var(--kxed-chevron-nudge));
+  border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
+  border-bottom: var(--kxed-icon-stroke) solid var(--kxed-muted);
+  rotate: 45deg;
+  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-fly .kxed-tenant-switcher-trigger[aria-expanded="true"]::after {
+  margin-top: var(--kxed-chevron-nudge);
+  rotate: -135deg;
+}
+
+/* 后台卡片只画一层 1px 边线，不叠阴影；可下钻指标卡用 ::before 铺满热区，让 ::after 的箭头留在标签右侧。 */
+.kxed-fly :is(.kxed-widget, .kxed-table-wrap, [data-kxed-surface="card"], [data-kxed-surface="auto"]) { box-shadow: none; }
+.kxed-fly .kxed-stat-link::before { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.kxed-fly .kxed-stat-link::after { position: static; inset: auto; outline: none; }
+.kxed-fly .kxed-stat-link:focus-visible::before { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+.kxed-fly :is(.kxed-section, .kxed-section-body, .kxed-infolist, .kxed-infolist-item) { min-width: 0; }
+.kxed-fly .kxed-infolist .kxed-table-header-cell { position: static; }
+@media not all and (max-width: 40rem) {
+  .kxed-fly .kxed-infolist .kxed-table-cell:has(> .kxed-infolist-code) { width: 100%; max-inline-size: 0; }
+  .kxed-fly .kxed-infolist .kxed-table td:not(:has(> .kxed-infolist-code)) { white-space: nowrap; }
+}
+
+/* 标准页头在标题与操作区下方画通栏分割线，明确切分页面头部与下方查询、表格或表单主体。 */
+.kxed-fly .kxed-resource-page-header {
+  padding-bottom: var(--kxed-space-4);
+  border-bottom: 1px solid var(--kxed-divider);
+}
+
+/* 后台页只用四档字阶：页面标题 20、区块标题 16、正文 14、辅助 12。 */
+.kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading, .kxed-result-title) {
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+.kxed-fly :is(.kxed-resource-page-subheading, .kxed-panel-subheading) {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+}
+.kxed-fly :is(.kxed-section-header, .kxed-fieldset legend, .kxed-account-form > h2) {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+/* 模拟登录横幅落在内容栅格与账户页内，配圆角与警告色细描边，与卡片纸面对齐。 */
+.kxed-fly .kxed-fly-impersonating { display: grid; gap: var(--kxed-space-4); min-width: 0; }
+.kxed-fly :is(.kxed-fly-impersonating, .kxed-account-intro, .kxed-simple-page-body) > .kxed-alert-banner {
+  align-items: center;
+  border-color: color-mix(in srgb, var(--kxed-warning) 35%, transparent);
+  border-radius: var(--kxed-radius-md);
+}
+
+/* 列表页独立表格收进带圆角的纸面外框，不设 overflow: hidden 以免裁切行内菜单与确认浮层；首尾行单元格补齐内圆角防直角底色刺出。 */
+.kxed-fly .kxed-resource-page-body .kxed-table-wrap:not(:is(.kxed-widget, .kxed-section, .kxed-infolist) *) > .kxed-table-scroll {
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface);
+}
+.kxed-fly .kxed-resource-page-body .kxed-table-scroll > .kxed-table { border-radius: var(--kxed-radius-md); }
+.kxed-fly .kxed-resource-page-body .kxed-table > .kxed-table-head > tr:first-child > :first-child { border-start-start-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-fly .kxed-resource-page-body .kxed-table > .kxed-table-head > tr:first-child > :last-child { border-start-end-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-fly .kxed-resource-page-body .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :first-child { border-end-start-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-fly .kxed-resource-page-body .kxed-table:not(:has(> tfoot)) > tbody > tr:last-child > :last-child { border-end-end-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-fly .kxed-resource-page-body .kxed-table > tfoot > tr:last-child { border-end-start-radius: calc(var(--kxed-radius-md) - 1px); border-end-end-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-fly .kxed-resource-page-body .kxed-table > tfoot > tr:last-child > :first-child { border-end-start-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-fly .kxed-resource-page-body .kxed-table > tfoot > tr:last-child > :last-child { border-end-end-radius: calc(var(--kxed-radius-md) - 1px); }
+.kxed-fly .kxed-table-pagination:has(.kxed-pagination-total) { justify-content: space-between; }
+.kxed-fly .kxed-table-pagination .kxed-pagination-total { margin-inline-end: auto; }
+
+/* 表单页单列阅读：限宽让标签、输入与提交区落在同一条视线上，并在内容区居中；紧贴表单上方的提示与容器同宽。 */
+.kxed-fly .kxed-resource-page-body > :is(.kxed-resource-form, .kxed-alert:has(+ .kxed-resource-form), :not(.kxed-resource-form):has(> .kxed-resource-form)) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: var(--kxed-fly-form-width);
+}
+
+/* 含表单的页面整页限宽居中，页头标题与表单落在同一条左边线上。 */
+.kxed-fly .kxed-resource-page:has(.kxed-resource-form) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: var(--kxed-fly-form-width);
+  margin-inline: auto;
+}
+
+.kxed-fly .kxed-resource-page:has(.kxed-resource-form > .kxed-wizard) {
+  max-inline-size: calc(var(--kxed-fly-form-width) + 2 * var(--kxed-space-6));
+}
+
+/* 只有裸字段的表单放进与分组同样的纸面，页面上不出现一块没有边界的字段。 */
+.kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard))) {
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-6);
+  background: var(--kxed-surface);
+}
+
+/* 分步表单：步骤条与表单同放一张纸面里，居中，提交区贴住视口底边，长步骤不必滚到底才看到「下一步」。 */
+.kxed-fly .kxed-resource-page-body > .kxed-resource-form:has(> .kxed-wizard) {
+  justify-self: start;
+  max-inline-size: calc(var(--kxed-fly-form-width) + 2 * var(--kxed-space-6));
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-fly-form-pad) var(--kxed-fly-form-pad) 0;
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-xs);
+}
+
+/* 向导拆进表单栅格：上一步、下一步与表单的保存、取消排进同一条底栏。 */
+.kxed-fly .kxed-resource-form:has(> .kxed-wizard) {
+  --kxed-fly-form-pad: var(--kxed-space-6);
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--kxed-space-5) 0;
+}
+
+.kxed-fly .kxed-resource-form:has(> .kxed-wizard) > *,
+.kxed-fly .kxed-resource-form > .kxed-wizard > * {
+  grid-column: 1 / -1;
+}
+
+.kxed-fly .kxed-resource-form > .kxed-wizard {
+  display: contents;
+}
+
+.kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-actions {
+  grid-column: 1;
+  justify-content: flex-start;
+  margin-inline-start: calc(-1 * var(--kxed-fly-form-pad));
+  padding: var(--kxed-space-3) var(--kxed-space-2) var(--kxed-space-3) var(--kxed-fly-form-pad);
+}
+
+.kxed-fly .kxed-resource-form:has(> .kxed-wizard) > .kxed-resource-form-actions {
+  grid-column: 2;
+  margin-inline-end: calc(-1 * var(--kxed-fly-form-pad));
+  border-top: 0;
+  padding: var(--kxed-space-3) var(--kxed-fly-form-pad) var(--kxed-space-3) 0;
+}
+
+.kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-actions:empty + .kxed-resource-form-actions,
+.kxed-fly .kxed-resource-form > .kxed-wizard:has(> .kxed-wizard-actions:empty) + .kxed-resource-form-actions {
+  grid-column: 1 / -1;
+  margin-inline-start: calc(-1 * var(--kxed-fly-form-pad));
+  padding-inline-start: var(--kxed-fly-form-pad);
+}
+
+.kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-actions:empty {
+  display: none;
+}
+
+.kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-list {
+  padding-block-end: var(--kxed-space-5);
+  border-bottom: 1px solid var(--kxed-divider);
+}
+
+.kxed-fly .kxed-resource-form > .kxed-wizard > .kxed-wizard-actions,
+.kxed-fly .kxed-resource-form:has(> .kxed-wizard) > .kxed-resource-form-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--kxed-z-sticky);
+  align-self: end;
+  border-top: 1px solid var(--kxed-divider);
+  background: var(--kxed-surface);
+}
+
+.kxed-fly .kxed-action-bar {
+  gap: var(--kxed-space-2) var(--kxed-space-4);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-2) var(--kxed-space-4);
+}
+.kxed-fly .kxed-action-bar-count { font-weight: var(--kxed-font-weight-medium); }
+
+/* 登录、注册、两步验证与确认页只有一个表单：去掉顶部分隔线，主提交按钮占满宽度，单列账户页补齐首字头像行样式。 */
+.kxed-fly .kxed-account-form:only-of-type { padding-top: 0; border-top: 0; }
+.kxed-fly .kxed-account-form:only-of-type button[type="submit"] { justify-self: stretch; }
+.kxed-fly .kxed-simple-page .kxed-account-user { display: flex; align-items: center; gap: var(--kxed-space-2); margin: 0; color: var(--kxed-muted); }
+.kxed-fly .kxed-simple-page .kxed-account-user-name { color: var(--kxed-text); font-weight: var(--kxed-font-weight-medium); }
+.kxed-fly .kxed-simple-page .kxed-account-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: var(--kxed-avatar-size-md);
+  height: var(--kxed-avatar-size-md);
+  border-radius: 50%;
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-fly.kxed-account-page pre {
+  margin: 0;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3);
+  background: var(--kxed-subtle);
+  font-family: var(--kxed-font-mono);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-fly .kxed-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-2);
+}
+
+.kxed-fly .kxed-account-actions > button[type="submit"] {
+  margin-top: 0;
+}
+
+.kxed-fly .kxed-fly-transfer {
+  display: grid;
+  gap: var(--kxed-space-4);
+  inline-size: 100%;
+  max-inline-size: var(--kxed-fly-form-width);
+}
+
+.kxed-fly .kxed-fly-transfer .kxed-account-form {
+  display: grid;
+  gap: var(--kxed-space-4);
+  margin: 0;
+  padding: var(--kxed-space-5);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface);
+}
+
+.kxed-fly .kxed-fly-transfer .kxed-account-note {
+  margin: 0;
+  color: var(--kxed-muted);
+}
+
+/* 通知 Drawer 时间叠在标题上方，内容独占圆点右侧整列，首个动作按钮与正文左缘对齐。 */
+.kxed-fly .kxed-fly-inbox .kxed-timeline-item {
+  grid-template-areas: "rail label" "rail content";
+  grid-template-columns: var(--kxed-timeline-bullet) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+}
+
+.kxed-fly .kxed-fly-inbox .kxed-timeline-rail {
+  grid-row: 1 / -1;
+}
+
+.kxed-fly .kxed-fly-inbox-entry {
+  display: grid;
+  justify-items: start;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-fly .kxed-fly-inbox-entry > p {
+  margin: 0;
+}
+
+.kxed-fly .kxed-fly-inbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  margin-inline-start: calc(var(--kxed-button-px-sm) * -1);
+}
+
+@media (max-width: 48rem) {
+  .kxed-fly :is(input, select, textarea, .kxed-input, .kxed-select, .kxed-textarea) { font-size: var(--kxed-font-size-md); }
+  .kxed-fly .kxed-panel { --kxed-panel-gap: var(--kxed-space-4); }
+  .kxed-fly .kxed-account-nav { scrollbar-width: none; }
+  .kxed-fly .kxed-tenant-switcher-trigger { max-inline-size: 8rem; padding-inline: var(--kxed-space-2); }
+  .kxed-fly .kxed-resource-page-body > .kxed-resource-form:not(:has(> :is(.kxed-section, .kxed-fieldset, .kxed-wizard))) { padding: var(--kxed-space-4); }
+  .kxed-fly .kxed-resource-form:has(> .kxed-wizard) { --kxed-fly-form-pad: var(--kxed-space-4); }
+  .kxed-fly .kxed-resource-page-body > .kxed-infolist:is([data-kxed-surface="auto"], [data-kxed-surface="plain"]) { --kxed-surface-pad: var(--kxed-space-4); }
+}
+
+@media (max-width: 40rem) {
+  .kxed-fly :is(.kxed-fly-impersonating, .kxed-account-intro, .kxed-simple-page-body) > .kxed-alert-banner { align-items: flex-start; }
+  .kxed-fly .kxed-table[data-stack="narrow"] > tbody > .kxed-table-row:first-child { border-start-start-radius: calc(var(--kxed-radius-md) - 1px); border-start-end-radius: calc(var(--kxed-radius-md) - 1px); }
+  .kxed-fly .kxed-table[data-stack="narrow"]:not(:has(> tfoot)) > tbody > .kxed-table-row:last-child { border-bottom: 0; border-end-start-radius: calc(var(--kxed-radius-md) - 1px); border-end-end-radius: calc(var(--kxed-radius-md) - 1px); }
+  .kxed-fly .kxed-table[data-stack="narrow"]:has(> tfoot) > tbody > .kxed-table-row:last-child { border-bottom: 0; }
+  .kxed-fly .kxed-table[data-stack="narrow"] .kxed-table-cell:has(> .kxed-table-row-actions) { width: 100% !important; }
+  .kxed-fly .kxed-table[data-stack="narrow"] > tfoot { display: block; }
+  .kxed-fly .kxed-table[data-stack="narrow"] > tfoot > .kxed-table-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--kxed-space-2) var(--kxed-space-4);
+    padding: var(--kxed-space-3) var(--kxed-space-4);
+    border-top: 1px solid var(--kxed-divider);
+    border-end-start-radius: calc(var(--kxed-radius-md) - 1px);
+    border-end-end-radius: calc(var(--kxed-radius-md) - 1px);
+  }
+  .kxed-fly .kxed-table[data-stack="narrow"] .kxed-table-summary-cell { border: 0; padding: 0; }
+  .kxed-fly .kxed-table[data-stack="narrow"] .kxed-table-summary-cell:empty { display: none; }
+}

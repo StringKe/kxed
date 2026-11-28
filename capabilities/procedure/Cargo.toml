@@ -1,0 +1,60 @@
+[package]
+name = "kxed-procedure"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["rpc", "rest", "sse", "websocket", "api"]
+categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous"]
+description = "Typed query, mutation, and subscription procedures with REST projection, HTTP/SSE, and WebSocket transports for kxed"
+documentation = "https://docs.rs/kxed-procedure"
+readme = "README.md"
+exclude = ["tests/**"]
+
+[features]
+default = []
+# 只给宿主 adapter 用：构造对外与凭据调用方。启用方受 manifest-check 限制。
+host = []
+# 混合部署与桌面场景经 `RpcRouter` 将远程 procedure 转发到 `rpc.remote`。
+client = ["dep:reqwest", "dep:url"]
+testing = ["kxed-core/testing"]
+
+[dependencies]
+axum = { workspace = true, features = ["json", "query", "ws"] }
+bytes = { workspace = true, default-features = true }
+form_urlencoded = { workspace = true, default-features = true }
+futures-util = { workspace = true, default-features = true }
+garde = { workspace = true, default-features = true }
+inventory = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-duration = { workspace = true, default-features = true }
+kxed-macros.workspace = true
+matchit = { workspace = true, default-features = true }
+metrics = { workspace = true, default-features = true }
+reqwest = { workspace = true, default-features = true, features = ["json", "stream", "rustls"], optional = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+url = { workspace = true, default-features = true, optional = true }
+utoipa = { workspace = true, features = ["macros"] }
+
+[dev-dependencies]
+async-stream = { workspace = true, default-features = true }
+axum = { workspace = true, features = ["http1", "tokio"] }
+http-body-util = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-procedure = { path = ".", features = ["client", "host", "testing"] }
+proptest = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "sync", "test-util", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+trybuild = { workspace = true, default-features = true }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

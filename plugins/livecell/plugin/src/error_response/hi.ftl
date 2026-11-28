@@ -1,0 +1,11 @@
+livecell-failure-forbidden = पहुँच अस्वीकृत
+livecell-failure-forbidden-detail = आपके पास यह पेज खोलने की अनुमति नहीं है।
+livecell-failure-not-found = पेज नहीं मिला
+livecell-failure-not-found-detail = लिंक पुराना हो सकता है, या पता गलत लिखा गया होगा।
+livecell-failure-unavailable = सेवा अभी उपलब्ध नहीं है
+livecell-failure-unavailable-detail = सेवा व्यस्त है। कुछ देर में पेज रीफ़्रेश करें।
+livecell-failure = पेज नहीं खुल सका
+livecell-failure-detail = यह पेज खोलते समय कुछ गड़बड़ हुई। दोबारा कोशिश करने के लिए रीफ़्रेश करें।
+livecell-failure-home = वापस होम पर जाएं
+livecell-failure-account = टेनेंट बदलने के लिए अपने खाते पर जाएं
+livecell-failure-sign-in = जारी रखने के लिए साइन इन करें

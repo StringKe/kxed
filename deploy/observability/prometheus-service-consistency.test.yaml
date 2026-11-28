@@ -1,0 +1,27 @@
+rule_files:
+  - prometheus-service.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # app-1 只在一次滚动中短暂看到不同摘要；app-2 的对端一直按另一份配置运行。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_cluster_consistent_mismatch_total{job="kxed",instance="app-1"}'
+        values: '0 600 1200 1200x20'
+      - series: 'kxed_fabric_cluster_consistent_mismatch_total{job="kxed",instance="app-2"}'
+        values: '0+600x25'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: KxedFabricClusterConsistentMismatched
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: KxedFabricClusterConsistentMismatched
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-2
+              severity: warning
+            exp_annotations:
+              summary: kxed peers keep running with different cluster-consistent configuration
+              description: For fifteen minutes this process has seen members whose digest of the cluster-consistent keys differs from its own, such as residents.placement.*, fabric.placement.quorum, app.key or tasks.storage.namespace. Peers stay in the mesh, but placement, signatures and shared storage can disagree between processes. Run config check on every host, compare the cluster_consistent lines and redeploy the odd ones with the same configuration and build.

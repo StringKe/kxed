@@ -1,0 +1,317 @@
+/* 查询表单与浮层筛选。查询表单按列宽自动铺开，操作区贴在最后一行末尾；折叠的筛选项带 hidden 留在 DOM 里，这里保证语义 class 的 display 不会把它们重新显示出来。窄屏同一份表单收成底部抽屉，工具条里只留带已生效条数的「筛选」按钮，首屏留给数据。 */
+
+.kxed-query-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: var(--kxed-space-4) var(--kxed-space-5);
+  align-items: end;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-5);
+  background: var(--kxed-surface);
+}
+
+.kxed-query-filter {
+  container: kxed-query-filter / inline-size;
+}
+
+.kxed-query-filter > [hidden] {
+  display: none;
+}
+
+/* 日期区间是起止两个选择器，放得下两列时占两列，不把占位符挤断。 */
+@container kxed-query-filter (min-width: 30rem) {
+  .kxed-query-filter .kxed-field:has(.kxed-filter-date-range) {
+    grid-column: span 2;
+  }
+}
+
+/* 抽屉的开合由 x-show 写 inline display，宽屏下表单是行内常显的。 */
+@media (min-width: 40.0625rem) {
+  .kxed-query-filter {
+    display: grid !important;
+  }
+}
+
+/* 宽屏下查询表单与紧随其后的关键字搜索合成一张卡片；列设置、密度与分组单独成行贴在表格上方右侧，不并入查询卡片。 */
+@media (min-width: 40.0625rem) {
+  .kxed-table-wrap > .kxed-query-filter:has(+ .kxed-table-toolbar > .kxed-table-toolbar-search) {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    border-bottom-style: dashed;
+  }
+
+  .kxed-table-wrap > .kxed-query-filter + .kxed-table-toolbar {
+    display: contents;
+  }
+
+  .kxed-table-wrap > .kxed-query-filter + .kxed-table-toolbar > .kxed-table-toolbar-search {
+    margin-top: calc(-1 * var(--kxed-space-4));
+    border: 1px solid var(--kxed-divider);
+    border-top: 0;
+    border-end-start-radius: var(--kxed-radius-md);
+    border-end-end-radius: var(--kxed-radius-md);
+    padding: var(--kxed-space-3) var(--kxed-space-5);
+    background: var(--kxed-surface);
+  }
+
+  .kxed-table-wrap > .kxed-query-filter + .kxed-table-toolbar > .kxed-table-toolbar-options {
+    justify-self: end;
+    margin-inline-start: 0;
+  }
+}
+
+.kxed-query-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column-end: -1;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+/* 独立筛选区另包的开合作用域不参与布局。 */
+.kxed-query-filter-scope {
+  display: contents;
+}
+
+/* 抽屉专用的部件，宽屏不出现。 */
+.kxed-button.kxed-query-filter-trigger,
+.kxed-query-filter-head,
+.kxed-query-filter-backdrop {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .kxed-button.kxed-query-filter-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--kxed-space-2);
+    flex: none;
+  }
+
+  .kxed-query-filter-count {
+    display: inline-grid;
+    place-items: center;
+    min-width: var(--kxed-icon-size-lg);
+    border-radius: var(--kxed-radius-pill);
+    padding: 0 var(--kxed-space-1);
+    background: var(--kxed-primary);
+    color: var(--kxed-primary-fg);
+    font-size: var(--kxed-font-size-xs);
+    line-height: var(--kxed-line-height-xs);
+  }
+
+  /* 抽屉从底边滑入，开合由 x-show 管；宽屏下由下面的 !important 常显。 */
+  .kxed-query-filter {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: var(--kxed-z-overlay);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--kxed-space-4);
+    box-sizing: border-box;
+    max-height: 85dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: var(--kxed-radius-md) var(--kxed-radius-md) 0 0;
+    padding: var(--kxed-space-4);
+    box-shadow: var(--kxed-shadow-xl);
+  }
+
+  .kxed-query-enter {
+    transition: transform var(--kxed-duration-slow) var(--kxed-ease-out), opacity var(--kxed-duration-slow) var(--kxed-ease-out);
+  }
+
+  .kxed-query-leave {
+    transition: transform var(--kxed-duration-slow) var(--kxed-ease-in), opacity var(--kxed-duration-slow) var(--kxed-ease-in);
+  }
+
+  .kxed-query-filter.kxed-query-hidden {
+    transform: translateY(100%);
+  }
+
+  .kxed-query-filter-backdrop.kxed-query-hidden {
+    opacity: 0;
+  }
+
+  .kxed-query-filter-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--kxed-space-2);
+  }
+
+  .kxed-query-filter-title {
+    font-size: var(--kxed-font-size-md);
+    font-weight: var(--kxed-font-weight-semibold);
+    line-height: var(--kxed-line-height-md);
+  }
+
+  /* 抽屉里筛选项全部可见，折叠与展开只属于宽屏的行内表单。 */
+  .kxed-query-filter > [hidden] {
+    display: grid;
+  }
+
+  .kxed-query-filter-actions {
+    position: sticky;
+    bottom: calc(-1 * var(--kxed-space-4));
+    margin-bottom: calc(-1 * var(--kxed-space-4));
+    padding-block: var(--kxed-space-3) var(--kxed-space-4);
+    border-top: 1px solid var(--kxed-divider);
+    background: var(--kxed-surface);
+  }
+
+  .kxed-query-filter-actions > [aria-expanded] {
+    display: none;
+  }
+
+  .kxed-query-filter-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: var(--kxed-z-overlay);
+    display: block;
+    background: var(--kxed-overlay);
+  }
+
+  /* 搜索框、「筛选」与列设置并在一行。 */
+  .kxed-table-wrap > .kxed-query-filter + .kxed-table-toolbar {
+    flex-wrap: nowrap;
+  }
+
+  .kxed-table-wrap > .kxed-query-filter + .kxed-table-toolbar > .kxed-table-toolbar-search {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+  }
+}
+
+.kxed-light-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  font-size: var(--kxed-font-size-sm);
+}
+
+.kxed-light-filter-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 触发器与工具条其他控件同读 --kxed-input-height；已生效时换主色浅底，与未生效项区分。 */
+.kxed-light-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  box-sizing: border-box;
+  height: var(--kxed-input-height);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-3);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-input-font-size);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), transform var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+/* 下拉箭头是 CSS 三角，随文字色。 */
+.kxed-light-filter-trigger::after {
+  content: "";
+  border-inline: var(--kxed-caret-half) solid transparent;
+  border-block-start: var(--kxed-caret-height) solid currentcolor;
+  opacity: 0.6;
+}
+
+.kxed-light-filter-trigger:hover {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-light-filter-trigger[data-kxed-active="true"] {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-light-filter-trigger[data-kxed-active="true"]:hover {
+  background: var(--kxed-primary-light-hover);
+}
+
+/* 按下与按钮同一套下移 1px：未生效时按 subtle 按钮叠 12% 文字色，已生效时按 light 按钮叠 20%。 */
+.kxed-light-filter-trigger:active {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  transform: translateY(1px);
+}
+
+.kxed-light-filter-trigger[data-kxed-active="true"]:active {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.kxed-light-filter-trigger:focus-visible,
+.kxed-light-filter-clear:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-light-filter-trigger[data-kxed-active="true"] .kxed-light-filter-label::after {
+  content: ":";
+}
+
+.kxed-light-filter-value {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-light-filter-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: calc(-1 * var(--kxed-space-1));
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-1);
+  color: var(--kxed-muted);
+  line-height: var(--kxed-line-height-sm);
+  text-decoration: none;
+}
+
+.kxed-light-filter-clear:hover {
+  color: var(--kxed-text);
+}
+
+.kxed-light-filter-panel {
+  position: absolute;
+  top: calc(100% + var(--kxed-space-1));
+  inset-inline-start: 0;
+  z-index: var(--kxed-z-dropdown);
+  transform-origin: top;
+  display: grid;
+  gap: var(--kxed-space-3);
+  width: max-content;
+  min-width: 14rem;
+  max-width: min(22rem, calc(100vw - 2 * var(--kxed-space-4)));
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-md);
+  outline: none;
+}
+
+.kxed-light-filter-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-2);
+  border-top: 1px solid var(--kxed-divider);
+  padding-top: var(--kxed-space-3);
+}

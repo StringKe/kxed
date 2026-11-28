@@ -1,0 +1,292 @@
+import assert from 'node:assert/strict'
+import { test } from 'vite-plus/test'
+import { createRpcClient, fetchTransport, isRpcError, procedureName, RpcError, tauriTransport, type Frame, type ProcedureInfo, type TauriCore } from '../src/runtime.ts'
+
+type Sent = { url: string; init: RequestInit }
+
+function sse(frames: Frame[], options: { kind?: string; cut?: boolean } = {}): Response {
+  const encoder = new TextEncoder()
+  const pending = [...frames]
+  // 每次 pull 只交一帧，断线发生在已交出的帧被读完之后，与真实连接中途断开一致。
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const frame = pending.shift()
+      if (frame) controller.enqueue(encoder.encode(`event: ${frame.kind}\ndata: ${JSON.stringify(frame)}\n\n`))
+      else if (options.cut) controller.error(new TypeError('network error'))
+      else controller.close()
+    },
+  })
+  const headers: Record<string, string> = { 'content-type': 'text/event-stream' }
+  if (options.kind) headers['x-kxed-kind'] = options.kind
+  return new Response(body, { headers })
+}
+
+function json(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
+}
+
+function server(replies: (() => Response)[]) {
+  const sent: Sent[] = []
+  const fetch = (async (url: string, init: RequestInit) => {
+    sent.push({ url, init })
+    const reply = replies.shift()
+    if (!reply) throw new TypeError('no more replies')
+    return reply()
+  }) as unknown as typeof globalThis.fetch
+  return { sent, fetch }
+}
+
+const fast = { baseMs: 1, maxMs: 2 }
+
+async function collect(iterable: AsyncIterable<unknown>): Promise<unknown[]> {
+  const items: unknown[] = []
+  for await (const item of iterable) items.push(item)
+  return items
+}
+
+test('camelCase paths map to snake_case procedure names', () => {
+  assert.equal(procedureName(['orders', 'create']), 'orders.create')
+  assert.equal(procedureName(['createOrder']), 'create_order')
+})
+
+test('a value call posts JSON with the api version and token and resolves the body', async () => {
+  const { sent, fetch } = server([() => json({ id: 7 })])
+  const rpc = createRpcClient<any>({ apiVersion: 3, transport: fetchTransport('https://api.example.com', { fetch, token: () => 't0' }) })
+  assert.deepEqual(await rpc.orders.create({ sku: 'A-1' }), { id: 7 })
+  assert.equal(sent[0].url, 'https://api.example.com/_rpc/orders.create')
+  const headers = sent[0].init.headers as Record<string, string>
+  assert.equal(headers['x-kxed-api'], '3')
+  assert.equal(headers.authorization, 'Bearer t0')
+  assert.equal(sent[0].init.body, '{"sku":"A-1"}')
+})
+
+test('an error response becomes an RpcError with code, fields and violations', async () => {
+  const body = { error: 'validation_failed', message: 'invalid', fields: { title: ['too long'] }, violations: [{ field: 'title' }] }
+  const { fetch } = server([() => json(body, 422)])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) })
+  const error = await rpc.notes.rename({}).then(
+    () => assert.fail('expected a rejection'),
+    (error: unknown) => error,
+  )
+  assert.ok(isRpcError(error, 'validation_failed'))
+  assert.ok(isRpcError(error))
+  assert.ok(!isRpcError(error, 'other'))
+  assert.equal((error as RpcError).status, 422)
+  assert.deepEqual((error as RpcError).fields, { title: ['too long'] })
+  assert.equal((error as RpcError).violations.length, 1)
+})
+
+test('a stream yields items until done and ignores the SSE event names', async () => {
+  const { fetch } = server([() => sse([{ kind: 'item', payload: 1 }, { kind: 'item', payload: 2 }, { kind: 'done' }])])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) })
+  assert.deepEqual(await collect(rpc.orders.watch({ id: 1 })), [1, 2])
+})
+
+test('an error frame ends the stream with an RpcError', async () => {
+  const { fetch } = server([
+    () =>
+      sse([
+        { kind: 'item', payload: 1 },
+        { kind: 'error', payload: { error: 'order_gone', message: 'gone' } },
+      ]),
+  ])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) })
+  const seen: unknown[] = []
+  await assert.rejects(
+    (async () => {
+      for await (const item of rpc.orders.watch({})) seen.push(item)
+    })(),
+    (error: unknown) => isRpcError(error, 'order_gone'),
+  )
+  assert.deepEqual(seen, [1])
+})
+
+test('a subscription calls again after topic_lagged and after a dropped connection', async () => {
+  const { sent, fetch } = server([
+    () =>
+      sse(
+        [
+          { kind: 'item', payload: 'a' },
+          { kind: 'error', payload: { error: 'topic_lagged' } },
+        ],
+        { kind: 'subscription' },
+      ),
+    () => sse([{ kind: 'item', payload: 'b' }], { kind: 'subscription', cut: true }),
+    () => sse([{ kind: 'item', payload: 'c' }, { kind: 'done' }], { kind: 'subscription' }),
+  ])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }), reconnect: fast })
+  assert.deepEqual(await collect(rpc.orders.feed({})), ['a', 'b', 'c'])
+  assert.equal(sent.length, 3)
+})
+
+test('a query stream calls again after a dropped connection, a mutation stream reports it', async () => {
+  const procedures: Record<string, ProcedureInfo> = { 'orders.export': { kind: 'query', stream: true }, 'orders.import': { kind: 'mutation', stream: true } }
+  const query = server([() => sse([{ kind: 'item', payload: 1 }], { cut: true }), () => sse([{ kind: 'item', payload: 2 }, { kind: 'done' }])])
+  const reading = createRpcClient<any>({ transport: fetchTransport('', { fetch: query.fetch }), reconnect: fast }, procedures)
+  assert.deepEqual(await collect(reading.orders.export({})), [1, 2])
+
+  const mutation = server([() => sse([{ kind: 'item', payload: 1 }], { cut: true }), () => sse([{ kind: 'done' }])])
+  const writing = createRpcClient<any>({ transport: fetchTransport('', { fetch: mutation.fetch }), reconnect: fast }, procedures)
+  await assert.rejects(collect(writing.orders.import({})), (error: unknown) => isRpcError(error, 'rpc_disconnected'))
+  assert.equal(mutation.sent.length, 1, 'a mutation stream is never called twice')
+})
+
+test('a stream without done is a disconnect, and an unknown kind is not retried', async () => {
+  const { sent, fetch } = server([() => sse([{ kind: 'item', payload: 1 }]), () => sse([{ kind: 'done' }])])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }), reconnect: fast })
+  await assert.rejects(collect(rpc.orders.watch({})), (error: unknown) => isRpcError(error, 'rpc_disconnected'))
+  assert.equal(sent.length, 1)
+})
+
+test('an undescribed call sends one request and tells await from for await by the response', async () => {
+  const { sent, fetch } = server([() => sse([{ kind: 'item', payload: 1 }, { kind: 'done' }]), () => json(5)])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) })
+  await assert.rejects(rpc.orders.watch({}), (error: unknown) => isRpcError(error, 'rpc_stream_expected'))
+  assert.deepEqual(await collect(rpc.orders.count({})), [5], 'a value response iterates as one item')
+  assert.equal(sent.length, 2)
+})
+
+test('aborting ends iteration without an error and passes the signal to fetch', async () => {
+  const abort = new AbortController()
+  const { sent, fetch } = server([() => sse([{ kind: 'item', payload: 1 }, { kind: 'item', payload: 2 }, { kind: 'done' }], { kind: 'subscription' })])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) })
+  const seen: unknown[] = []
+  for await (const item of rpc.orders.feed({}, { signal: abort.signal })) {
+    seen.push(item)
+    abort.abort()
+  }
+  assert.deepEqual(seen, [1])
+  assert.equal(sent[0].init.signal, abort.signal)
+})
+
+test('a described value procedure is a plain promise and a described stream is only iterable', async () => {
+  const { fetch } = server([() => json('pong')])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) }, { ping: { kind: 'query', stream: false }, 'orders.feed': { kind: 'subscription', stream: true } })
+  const pending = rpc.ping()
+  assert.ok(pending instanceof Promise)
+  assert.equal(await pending, 'pong')
+  const feed = rpc.orders.feed({})
+  assert.equal(typeof feed.then, 'undefined')
+  assert.equal(typeof feed[Symbol.asyncIterator], 'function')
+})
+
+function fakeTauri(script: (args: Record<string, any>, channel?: { onmessage: (frame: Frame) => void }) => unknown) {
+  const calls: { command: string; args: Record<string, any> }[] = []
+  class Channel {
+    onmessage: (frame: Frame) => void = () => {}
+  }
+  const core: TauriCore = {
+    Channel,
+    async invoke(command, args = {}) {
+      calls.push({ command, args })
+      if (command !== 'kxed_rpc') return null
+      return script(args, (args.onFrame ?? undefined) as { onmessage: (frame: Frame) => void } | undefined)
+    },
+  }
+  return { calls, core }
+}
+
+test('the tauri transport resolves values through invoke and maps rejections to RpcError', async () => {
+  const { calls, core } = fakeTauri((args) => {
+    if (args.name === 'orders.fail') throw { status: 409, error: 'order_shipped', message: 'shipped' }
+    return { echoed: args.input }
+  })
+  const described: Record<string, ProcedureInfo> = { 'orders.echo': { kind: 'query', stream: false }, 'orders.fail': { kind: 'mutation', stream: false } }
+  const rpc = createRpcClient<any>({ transport: tauriTransport(core) }, described)
+  assert.deepEqual(await rpc.orders.echo({ a: 1 }), { echoed: { a: 1 } })
+  assert.equal(calls[0].args.onFrame, null)
+  assert.equal(calls[0].args.idempotencyKey, null)
+  await rpc.orders.echo({}, { headers: { 'Idempotency-Key': 'import-7' } })
+  assert.equal(calls[1].args.idempotencyKey, 'import-7', 'the header becomes the IPC argument')
+  await assert.rejects(rpc.orders.fail({}), (error: unknown) => isRpcError(error, 'order_shipped') && error.status === 409)
+})
+
+test('the tauri transport keeps the status of the rejection body, for values and for streams', async () => {
+  const body = { status: 422, error: 'validation_failed', message: 'invalid', fields: { title: ['too long'] } }
+  const { core } = fakeTauri((args, channel) => {
+    if (args.name === 'orders.rename') throw body
+    if (args.name === 'orders.denied') throw { status: 403, error: 'forbidden' }
+    if (args.name === 'orders.feed') setTimeout(() => channel?.onmessage({ kind: 'error', payload: { status: 404, error: 'order_gone' } }))
+    return null
+  })
+  const described: Record<string, ProcedureInfo> = { 'orders.rename': { kind: 'mutation', stream: false }, 'orders.denied': { kind: 'query', stream: true }, 'orders.feed': { kind: 'query', stream: true } }
+  const rpc = createRpcClient<any>({ transport: tauriTransport(core) }, described)
+  const rename = await rpc.orders.rename({}).then(
+    () => assert.fail('expected a rejection'),
+    (error: unknown) => error as RpcError,
+  )
+  assert.equal(rename.status, 422)
+  assert.deepEqual(rename.fields, { title: ['too long'] })
+  await assert.rejects(collect(rpc.orders.denied({})), (error: unknown) => isRpcError(error, 'forbidden') && error.status === 403)
+  await assert.rejects(collect(rpc.orders.feed({})), (error: unknown) => isRpcError(error, 'order_gone') && error.status === 404)
+  const bare = createRpcClient<any>({ transport: tauriTransport(fakeTauri(() => Promise.reject(new Error('ipc down'))).core) }, { ping: { kind: 'query', stream: false } })
+  await assert.rejects(bare.ping(), (error: unknown) => isRpcError(error, 'rpc_failed') && error.status === 0)
+})
+
+test('the tauri transport throws AbortError when a value call is aborted and sends kxed_rpc_cancel', async () => {
+  const abort = new AbortController()
+  const slow = fakeTauri(
+    () =>
+      new Promise((resolve) => {
+        abort.abort()
+        setTimeout(() => resolve({ late: true }))
+      }),
+  )
+  const rpc = createRpcClient<any>({ transport: tauriTransport(slow.core) }, { 'orders.echo': { kind: 'query', stream: false } })
+  await assert.rejects(rpc.orders.echo({}, { signal: abort.signal }), (error: unknown) => error instanceof DOMException && error.name === 'AbortError')
+  const cancels = slow.calls.filter((call) => call.command === 'kxed_rpc_cancel')
+  assert.equal(cancels.length, 1)
+  assert.equal(cancels[0].args.callId, slow.calls[0].args.callId)
+
+  const before = new AbortController()
+  before.abort()
+  const idle = fakeTauri(() => ({ never: true }))
+  const again = createRpcClient<any>({ transport: tauriTransport(idle.core) }, { 'orders.echo': { kind: 'query', stream: false } })
+  await assert.rejects(again.orders.echo({}, { signal: before.signal }), (error: unknown) => error instanceof DOMException && error.name === 'AbortError')
+  assert.equal(idle.calls.length, 0, 'an already aborted signal never reaches invoke')
+})
+
+test('the tauri transport reports the abort, not the cancellation error the Rust side rejects with', async () => {
+  const abort = new AbortController()
+  const cancelled = fakeTauri(
+    () =>
+      new Promise((_, reject) => {
+        abort.signal.addEventListener('abort', () => setTimeout(() => reject({ status: 499, error: 'rpc_cancelled' })), { once: true })
+      }),
+  )
+  const rpc = createRpcClient<any>({ transport: tauriTransport(cancelled.core) }, { 'orders.echo': { kind: 'query', stream: false } })
+  const pending = rpc.orders.echo({}, { signal: abort.signal })
+  abort.abort()
+  await assert.rejects(pending, (error: unknown) => error instanceof DOMException && error.name === 'AbortError')
+})
+
+test('the tauri transport streams Channel frames, acks every 32 and cancels on abort', async () => {
+  const { calls, core } = fakeTauri((_args, channel) => {
+    setTimeout(() => {
+      for (let index = 0; index < 40; index++) channel?.onmessage({ kind: 'item', payload: index })
+      channel?.onmessage({ kind: 'done' })
+    })
+    return null
+  })
+  const rpc = createRpcClient<any>({ transport: tauriTransport(core) }, { 'orders.feed': { kind: 'subscription', stream: true } })
+  const items = await collect(rpc.orders.feed({}))
+  assert.equal(items.length, 40)
+  const acks = calls.filter((call) => call.command === 'kxed_rpc_ack')
+  assert.deepEqual(
+    acks.map((call) => call.args.n),
+    [32],
+  )
+  assert.equal(acks[0].args.callId, calls[0].args.callId)
+
+  const abort = new AbortController()
+  const endless = fakeTauri((_args, channel) => {
+    setTimeout(() => channel?.onmessage({ kind: 'item', payload: 'x' }))
+    return null
+  })
+  const live = createRpcClient<any>({ transport: tauriTransport(endless.core) }, { 'orders.feed': { kind: 'subscription', stream: true } })
+  for await (const item of live.orders.feed({}, { signal: abort.signal })) {
+    assert.equal(item, 'x')
+    abort.abort()
+  }
+  assert.ok(endless.calls.some((call) => call.command === 'kxed_rpc_cancel'))
+})

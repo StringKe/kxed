@@ -1,0 +1,22 @@
+[package]
+name = "kxed-example-plugin-lifecycle"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "kxed plugin example demonstrating dependencies, managed tasks, draining, and shutdown"
+readme = "README.md"
+publish = false
+
+[dependencies]
+kxed.workspace = true
+
+[dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

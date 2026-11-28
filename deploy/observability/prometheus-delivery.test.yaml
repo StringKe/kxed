@@ -1,0 +1,218 @@
+rule_files:
+  - prometheus-delivery.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'kxed_event_durable_skip_total{job="kxed",instance="app-1",name="OrderPlaced"}'
+        values: '0x5 1x20'
+      - series: 'kxed_event_durable_skip_total{job="kxed",instance="app-2",name="OrderPlaced"}'
+        values: '0x25'
+      - series: 'kxed_task_unregistered_name_records{job="kxed",instance="app-1"}'
+        values: '3x25'
+      - series: 'kxed_task_unregistered_name_records{job="kxed",instance="app-2"}'
+        values: '0x25'
+      - series: 'kxed_http_grpc_stream_drain_cancel_total{job="kxed",instance="app-1"}'
+        values: '0x5 2x20'
+      - series: 'kxed_http_grpc_stream_drain_cancel_total{job="kxed",instance="app-2"}'
+        values: '0x25'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedEventDurableSkipped
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedEventDurableSkipped
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              name: OrderPlaced
+              severity: warning
+            exp_annotations:
+              summary: kxed skipped durable Event subscribers on a capability-layer emit
+              description: An emit that bypasses the kxed facade (kxed_event::EventService::emit or kxed_event::AppCtxEventFanout) reached an Event that has durable subscribers; that path skips them, so those subscribers did not run and nothing was persisted, while other subscribers of a mixed Event still ran. The name label names the Event. Change the emitting code to kxed's ctx.emit(event).await, which delivers every subscriber (add .within(&txn) inside a business transaction), and replay the missed events from the business record if their effects are still needed.
+      - eval_time: 10m
+        alertname: KxedTaskUnregisteredNameStuck
+        exp_alerts: []
+      - eval_time: 16m
+        alertname: KxedTaskUnregisteredNameStuck
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed Task storage holds unfinished records no declaration claims
+              description: At startup this process found unfinished stored Tasks whose name matches no registered declaration or alias, usually because a task type was renamed or removed while work was still queued. No process will run them. Add the old name to aliases on the new declaration, or cancel the records once the work is known to be obsolete; the warn log names each name and its count.
+      - eval_time: 5m
+        alertname: KxedHttpGrpcStreamDrainCancelled
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedHttpGrpcStreamDrainCancelled
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed cancelled streaming gRPC calls during shutdown
+              description: Streaming gRPC calls were still open when the drain window of this process ran out, so they ended with grpc-status 1 (CANCELLED). Clients must retry them on another process. If this follows every rollout, make clients reconnect on GOAWAY sooner or lengthen the shutdown grace period of the deployment.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_cron_reconcile_retire_total{job="kxed",instance="app-1"}'
+        values: '0x5 1x30'
+      - series: 'kxed_task_cron_reconcile_retire_total{job="kxed",instance="app-2"}'
+        values: '0x35'
+      - series: 'kxed_task_cron_reconcile_retire_total{job="kxed",instance="app-3"}'
+        values: '_x6 2x29'
+      - series: 'kxed_task_cron_reconcile_retire_total{job="kxed",instance="app-4"}'
+        values: '_x6 1 2x28'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedTaskCronReconcileRetired
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedTaskCronReconcileRetired
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed cancelled App::cron plans at startup
+              description: A starting process cancelled named App::cron plans that its build no longer declares. This is expected when a release removed those plans. If a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation; remove the override and restart a process of the newer build so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+          - exp_labels:
+              job: kxed
+              instance: app-3
+              severity: warning
+            exp_annotations:
+              summary: kxed cancelled App::cron plans at startup
+              description: A starting process cancelled named App::cron plans that its build no longer declares. This is expected when a release removed those plans. If a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation; remove the override and restart a process of the newer build so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+          - exp_labels:
+              job: kxed
+              instance: app-4
+              severity: warning
+            exp_annotations:
+              summary: kxed cancelled App::cron plans at startup
+              description: A starting process cancelled named App::cron plans that its build no longer declares. This is expected when a release removed those plans. If a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation; remove the override and restart a process of the newer build so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+      - eval_time: 30m
+        alertname: KxedTaskCronReconcileRetired
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_cron_reconcile_failure_total{job="kxed",instance="app-1"}'
+        values: '0x5 1x30'
+      - series: 'kxed_task_cron_reconcile_failure_total{job="kxed",instance="app-2"}'
+        values: '0x35'
+      - series: 'kxed_task_cron_reconcile_failure_total{job="kxed",instance="app-3"}'
+        values: '_x6 1x29'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedTaskCronReconcileFailed
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedTaskCronReconcileFailed
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed could not reconcile App::cron plans
+              description: App::cron reconciliation failed after its bounded retries, so named plans that this build no longer declares keep firing. A transient storage error is retried in the background every tasks.storage.lease_duration until it succeeds; any other error waits for the next start. The warn log gives the error. Restore the Task storage, or cancel the leftover plans with TaskService::cron_schedules and lookup_cron if they must stop now.
+          - exp_labels:
+              job: kxed
+              instance: app-3
+              severity: warning
+            exp_annotations:
+              summary: kxed could not reconcile App::cron plans
+              description: App::cron reconciliation failed after its bounded retries, so named plans that this build no longer declares keep firing. A transient storage error is retried in the background every tasks.storage.lease_duration until it succeeds; any other error waits for the next start. The warn log gives the error. Restore the Task storage, or cancel the leftover plans with TaskService::cron_schedules and lookup_cron if they must stop now.
+      - eval_time: 30m
+        alertname: KxedTaskCronReconcileFailed
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_terminal_total{job="kxed",instance="app-1",mode="normal",state="dead"}'
+        values: '0x5 1x20'
+      - series: 'kxed_task_terminal_total{job="kxed",instance="app-2",mode="normal",state="succeeded"}'
+        values: '0+10x25'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedTaskDeadLettered
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedTaskDeadLettered
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              mode: normal
+              state: dead
+              severity: warning
+            exp_annotations:
+              summary: kxed moved Tasks to the dead letters
+              description: At least one Task exhausted its retries or failed with a settled error in the last ten minutes and was kept as a dead letter; durable Event deliveries are Tasks named kxed.event.durable. List them with TaskService::dead_letters, whose failure field gives the error code and message, naming the subscriber and Event for durable deliveries. Fix the cause, then replay with TaskService::requeue_dead or drop them with purge_dead.
+      - eval_time: 20m
+        alertname: KxedTaskDeadLettered
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-1",queue="reports",name="ExportReport",le="1"}'
+        values: '0x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-1",queue="reports",name="ExportReport",le="60"}'
+        values: '0x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-1",queue="reports",name="ExportReport",le="300"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-1",queue="reports",name="ExportReport",le="+Inf"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-2",queue="default",name="ChargeCard",le="1"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-2",queue="default",name="ChargeCard",le="60"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-2",queue="default",name="ChargeCard",le="300"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-2",queue="default",name="ChargeCard",le="+Inf"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedTaskQueueWaitHigh
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedTaskQueueWaitHigh
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              queue: reports
+              severity: warning
+            exp_annotations:
+              summary: kxed Tasks wait more than a minute before they start
+              description: For ten minutes the 95th percentile of the time Tasks in this queue waited between becoming runnable and starting to execute was above 60 seconds, so work submitted now runs late. The name label of kxed_task_queue_wait_seconds tells which declarations wait. Check whether the queue is paused (task queue list), raise its concurrency at once with task queue update <queue> --concurrency <n> or lastingly with tasks.queues, add processes that consume the queue, or move slow declarations to their own queue.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_ready_items{job="kxed",instance="app-1"}'
+        values: '0+2x60'
+      - series: 'kxed_task_ready_items{job="kxed",instance="app-2"}'
+        values: '5x60'
+      - series: 'kxed_task_ready_items{job="kxed",instance="app-3"}'
+        values: '0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: KxedTaskReadyBacklogGrowing
+        exp_alerts: []
+      - eval_time: 55m
+        alertname: KxedTaskReadyBacklogGrowing
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed keeps a growing queue of Tasks waiting to execute
+              description: The ready queue of this process has not been empty for thirty minutes and is longer than it was thirty minutes earlier, continuously for fifteen minutes, so Tasks arrive faster than this process runs them. kxed_task_ready_items counts Tasks admitted or claimed by this process that wait for an execution slot; Tasks still unclaimed in shared storage are counted by TaskService::backlog and the task list command. Compare kxed_task_running_items with tasks.concurrency, look for slow handlers in kxed_task_duration_seconds, and add processes or concurrency.
