@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-commands"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["task-sqlite"] }
+kxed = { version = "0.0.2-alpha", features = ["task-sqlite"] }
 ```
 
 下面我们先写一个故意报错转入死信队列的异步扣款任务 `ChargeCard`（异步队列详解见 [后台任务](04-tasks.md)），再写一个自定义命令 `ChargeOrder` 从命令行把指定订单送入扣款队列。新建 `src/orders.rs`：

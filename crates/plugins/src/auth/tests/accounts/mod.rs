@@ -17,9 +17,9 @@ mod totp_transaction;
 mod two_factor;
 mod within;
 
-use crate::auth::{
-    AppCtxAuth, AuthPlugin, AuthSessions, LoginOptions, LoginStep, SeaOrmAccounts, LOGIN_QUOTA,
-};
+#[cfg(feature = "auth-sqlite")]
+use crate::auth::LOGIN_QUOTA;
+use crate::auth::{AppCtxAuth, AuthPlugin, AuthSessions, LoginOptions, LoginStep, SeaOrmAccounts};
 use crate::seaorm::SeaOrmPlugin;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;

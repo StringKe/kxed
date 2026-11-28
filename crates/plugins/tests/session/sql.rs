@@ -1,4 +1,4 @@
-#![cfg(feature = "session-sqlite")]
+#![cfg(all(feature = "session", feature = "seaorm-sqlite"))]
 
 use axum::body::Body;
 use axum::extract::Request;

@@ -9,12 +9,12 @@
 ```toml
 [package]
 name = "guide-events"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.1-alpha"
+kxed = "0.0.2-alpha"
 ```
 
 第 2 步：新建 `src/rooms.rs`，用房间 Resident 给每条发言分配递增序号（落盘写法见 [落盘与重建](06-residents.md#落盘与重建)）：
@@ -321,7 +321,7 @@ async fn send_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> { .
 
 ```toml
 [dev-dependencies]
-kxed = { version = "0.0.1-alpha", features = ["testing"] }
+kxed = { version = "0.0.2-alpha", features = ["testing"] }
 ```
 
 第 2 步：新建 `src/tests.rs`：

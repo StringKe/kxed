@@ -27,12 +27,12 @@ sequenceDiagram
 ```toml
 [package]
 name = "guide-cluster"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.1-alpha"
+kxed = "0.0.2-alpha"
 ```
 
 第 2 步：新建 `src/rooms.rs`（直接复用 [落盘与重建](06-residents.md#落盘与重建) 的代码）：

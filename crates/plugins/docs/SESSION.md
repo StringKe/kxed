@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `session` 特性（生产多实例共享可选 `session-redis` 或任一 `seaorm-*` 数据库特性；独立组装可依赖 `kxed-plugins = "0.0.1-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `session` 特性（生产多实例共享可选 `session-redis` 或任一 `seaorm-*` 数据库特性；独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["session", "session-redis", "redis"] }
+kxed = { version = "0.0.2-alpha", features = ["session", "session-redis", "redis"] }
 ```
 
 在应用配置文件中选择存储后端（单机开发默认 `memory`，无需额外配置；多进程切换 `backend` 即可，业务代码零改动）：

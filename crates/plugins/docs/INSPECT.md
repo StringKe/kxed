@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `inspect` 特性（独立组装可依赖 `kxed-plugins = "0.0.1-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `inspect` 特性（独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["inspect"] }
+kxed = { version = "0.0.2-alpha", features = ["inspect"] }
 ```
 
 在应用配置文件中开启内网运维监听端口（Debug 构建默认自动开启记录；生产 Release 构建需显式写 `inspect.enabled = true` 才会记录）：

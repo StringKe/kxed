@@ -27,7 +27,7 @@ const QUICK_TASKS: [(&str, &str, &str, &str); 6] = [
         icons::DATABASE,
         "读写数据库与表迁移",
         "接入 SeaORM 连接池、分页查询、事务重试、多租户作用域与串行迁移。",
-        "crates/plugins/docs/seaorm.md",
+        "crates/plugins/docs/SEAORM.md",
     ),
     (
         icons::SHIELD,

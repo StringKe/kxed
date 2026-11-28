@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-api"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["openapi"] }
+kxed = { version = "0.0.2-alpha", features = ["openapi"] }
 ```
 
 第 2 步，新建 `config/openapi.toml`：
@@ -139,12 +139,12 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 ```toml
 [package]
 name = "guide-api"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["openapi", "auth", "seaorm-sqlite", "security"] }
+kxed = { version = "0.0.2-alpha", features = ["openapi", "auth", "seaorm-sqlite", "security"] }
 ```
 
 新建 `config/database.toml`：

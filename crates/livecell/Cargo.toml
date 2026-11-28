@@ -11,49 +11,17 @@ categories = ["web-programming", "web-programming::websocket"]
 description = "Server-driven reactive HTML component engine, SDUI schema layer, and Fly admin application layer for kxed"
 documentation = "https://docs.rs/kxed-livecell"
 readme = "README.md"
-exclude = [
-    "assets/runtime.js.map",
-    "browser/**",
-    "docs/**",
-    "e2e/**",
-    "node_modules/**",
-    "package.json",
-    "package-lock.json",
-    "tests/**",
-]
+exclude = ["assets/runtime.js.map", "browser/**", "docs/**", "e2e/**", "node_modules/**", "package.json", "package-lock.json", "tests/**"]
 
 [features]
 default = []
 testing = ["dep:tempfile", "dep:tokio-tungstenite", "futures-util/sink"]
-sdui = [
-    "dep:ammonia",
-    "dep:fluent-syntax",
-    "dep:form_urlencoded",
-    "dep:pulldown-cmark",
-    "dep:regex",
-    "dep:unicase",
-]
+sdui = ["dep:ammonia", "dep:fluent-syntax", "dep:form_urlencoded", "dep:pulldown-cmark", "dep:regex", "dep:unicase"]
 fly = ["sdui", "dep:csv", "dep:data-encoding", "dep:time"]
-fly-seaorm = [
-    "fly",
-    "dep:argon2",
-    "dep:const-hex",
-    "dep:hmac",
-    "dep:metrics",
-    "dep:sea-orm",
-    "dep:sea-orm-migration",
-    "dep:sha1",
-    "dep:sha2",
-    "dep:unicode-normalization",
-]
+fly-seaorm = ["fly", "dep:argon2", "dep:const-hex", "dep:hmac", "dep:metrics", "dep:sea-orm", "dep:sea-orm-migration", "dep:sha1", "dep:sha2", "dep:unicode-normalization"]
 fly-postgres = ["fly-seaorm", "sea-orm/sqlx-postgres", "sea-orm-migration/sqlx-postgres"]
 fly-mysql = ["fly-seaorm", "sea-orm/sqlx-mysql", "sea-orm-migration/sqlx-mysql"]
-fly-sqlite = [
-    "fly-seaorm",
-    "sea-orm/sqlx-sqlite",
-    "sea-orm/sqlite-use-returning-for-3_35",
-    "sea-orm-migration/sqlx-sqlite",
-]
+fly-sqlite = ["fly-seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35", "sea-orm-migration/sqlx-sqlite"]
 fuzz = ["sdui", "fly-seaorm"]
 
 [dependencies]

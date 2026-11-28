@@ -398,16 +398,16 @@ crates/kxed/src/
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["auth", "authz", "seaorm-postgres"] }
+kxed = { version = "0.0.2-alpha", features = ["auth", "authz", "seaorm-postgres"] }
 ```
 
 ```toml
 [dependencies]
-kxed-core = "0.0.1-alpha"
-kxed-runtime = "0.0.1-alpha"
-kxed-plugins = "0.0.1-alpha"
-kxed-plugins = "0.0.1-alpha"
-kxed-plugins = { version = "0.0.1-alpha", features = ["postgres"] }
+kxed-core = "0.0.2-alpha"
+kxed-runtime = "0.0.2-alpha"
+kxed-plugins = "0.0.2-alpha"
+kxed-plugins = "0.0.2-alpha"
+kxed-plugins = { version = "0.0.2-alpha", features = ["postgres"] }
 ```
 
 ### 两套账户表对照

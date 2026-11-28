@@ -31,12 +31,12 @@ sequenceDiagram
 ```toml
 [package]
 name = "guide-websocket"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.1-alpha"
+kxed = "0.0.2-alpha"
 serde = { version = "1", features = ["derive"] }
 ```
 
@@ -268,7 +268,7 @@ fn send_members(socket: &Ws, topic: &str) -> Result<(), AppErr> {
 
 ```toml
 [dev-dependencies]
-kxed = { version = "0.0.1-alpha", features = ["testing"] }
+kxed = { version = "0.0.2-alpha", features = ["testing"] }
 ```
 
 新建 `src/tests.rs`：

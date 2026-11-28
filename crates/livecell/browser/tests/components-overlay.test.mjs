@@ -190,7 +190,7 @@ test('kxedDrawer reads and writes open through the field store and moves focus o
 
 // 阶段 class 用生产的 motion.css 与 drawer.css，只把时长 token 拉到 1s，读数落在离开动效中间。
 const asset = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
-const MOTION = `<style>:root{--kxed-duration-fast:1s;--kxed-duration-mid:1s;--kxed-duration-slow:1s;--kxed-ease-out:linear;--kxed-ease-in:linear;--kxed-ease-out-circ:linear;--kxed-ease-out-back:linear;--kxed-ease-out-quint:linear;--kxed-motion-scale-from:0.96;--kxed-motion-scale-y-from:0.8}${asset('../../assets/motion.css')}${asset('../../../sdui/assets/drawer.css')}</style>`
+const MOTION = `<style>:root{--kxed-duration-fast:1s;--kxed-duration-mid:1s;--kxed-duration-slow:1s;--kxed-ease-out:linear;--kxed-ease-in:linear;--kxed-ease-out-circ:linear;--kxed-ease-out-back:linear;--kxed-ease-out-quint:linear;--kxed-motion-scale-from:0.96;--kxed-motion-scale-y-from:0.8}${asset('../../assets/motion.css')}${asset('../../assets/drawer.css')}</style>`
 const leaving = (name) => `x-transition:leave="kxed-motion-${name}-leave"`
 
 // 关闭与读数放在同一个 evaluate 里：x-show 在关闭后的 microtask 里挂上离开 class，一个 task 之后过渡远未结束。

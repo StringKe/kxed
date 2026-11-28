@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `rpc-grpc` 特性（独立组装可依赖 `kxed-plugins = "0.0.1-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `rpc-grpc` 特性（独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["rpc-grpc", "http2"] }
+kxed = { version = "0.0.2-alpha", features = ["rpc-grpc", "http2"] }
 ```
 
 编写标准 Procedure 并在 `App` 上注册 `GrpcProceduresPlugin::new()`：

@@ -866,16 +866,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "217698eaf96b4a3f0bc4f3662aaa55bdf913cd54d7204591faa790070c6d0853"
 
 [[package]]
-name = "crc-fast"
-version = "1.10.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e75b2483e97a5a7da73ac68a05b629f9c53cff58d8ed1c77866079e18b00dba5"
-dependencies = [
- "digest 0.10.7",
- "spin 0.10.1",
-]
-
-[[package]]
 name = "crc16"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1397,7 +1387,7 @@ dependencies = [
  "fastrand",
  "futures-core",
  "futures-sink",
- "spin 0.9.9",
+ "spin",
 ]
 
 [[package]]
@@ -2662,7 +2652,7 @@ dependencies = [
 
 [[package]]
 name = "kxed"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "anstream",
  "anstyle",
@@ -2706,7 +2696,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-chitchat"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2723,7 +2713,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-core"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "aes-gcm 0.11.1",
  "axum",
@@ -2776,7 +2766,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-duration"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "jiff",
  "serde",
@@ -2784,7 +2774,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-fred"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -2827,7 +2817,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-i18n"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg 0.14.2",
@@ -2845,7 +2835,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-livecell"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "ammonia",
  "argon2",
@@ -2884,7 +2874,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-macros"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "kxed-duration",
  "proc-macro-crate",
@@ -2895,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-plugins"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "argon2",
  "async-trait",
@@ -2904,6 +2894,7 @@ dependencies = [
  "bytes",
  "const-hex",
  "data-encoding",
+ "form_urlencoded",
  "futures-util",
  "garde",
  "getrandom 0.4.3",
@@ -2928,6 +2919,7 @@ dependencies = [
  "moka",
  "object_store",
  "percent-encoding",
+ "reqwest",
  "ring",
  "serde",
  "serde_json",
@@ -2951,7 +2943,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-runtime"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -2997,7 +2989,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-sea-orm"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3030,7 +3022,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-sea-orm-migration"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "async-trait",
  "kxed-sea-orm",
@@ -3355,7 +3347,7 @@ dependencies = [
  "httparse",
  "memchr",
  "mime",
- "spin 0.9.9",
+ "spin",
  "version_check",
 ]
 
@@ -3487,10 +3479,8 @@ name = "object_store"
 version = "0.14.2"
 dependencies = [
  "async-trait",
- "aws-lc-rs",
  "base64 0.23.1",
  "bytes",
- "crc-fast",
  "form_urlencoded",
  "futures-channel",
  "futures-core",
@@ -3499,14 +3489,11 @@ dependencies = [
  "http-body-util",
  "hyper",
  "itertools 0.15.0",
- "md-5",
  "nix 0.31.3",
  "parking_lot 0.12.5",
  "percent-encoding",
  "quick-xml",
  "rand 0.10.4",
- "reqwest",
- "rustls-pki-types",
  "serde",
  "serde_json",
  "serde_urlencoded",
@@ -4239,7 +4226,6 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "futures-core",
- "futures-util",
  "h2",
  "http",
  "http-body",
@@ -4255,17 +4241,18 @@ dependencies = [
  "rustls",
  "rustls-pki-types",
  "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "serde_urlencoded",
  "sync_wrapper",
  "tokio",
  "tokio-rustls",
- "tokio-util",
  "tower",
  "tower-http 0.6.11",
  "tower-service",
  "url",
  "wasm-bindgen",
  "wasm-bindgen-futures",
- "wasm-streams",
  "web-sys",
 ]
 
@@ -4836,12 +4823,6 @@ checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
 dependencies = [
  "lock_api 0.4.14",
 ]
-
-[[package]]
-name = "spin"
-version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3"
 
 [[package]]
 name = "spinning_top"
@@ -5943,19 +5924,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "wasm-streams"
-version = "0.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d1ec4f6517c9e11ae630e200b2b65d193279042e28edd4a2cda233e46670bbb"
-dependencies = [
- "futures-util",
- "js-sys",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
 ]
 
 [[package]]

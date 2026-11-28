@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-consensus"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["consensus"] }
+kxed = { version = "0.0.2-alpha", features = ["consensus"] }
 ```
 
 第 2 步，注册 `ConsensusPlugin::new(KvStateMachine::new())` 并通过 `ConsensusHandle` 读写，写 `src/main.rs`：

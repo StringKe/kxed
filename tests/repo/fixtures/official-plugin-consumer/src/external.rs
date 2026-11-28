@@ -30,7 +30,7 @@ async fn verify_database() -> Result<(), Box<dyn std::error::Error>> {
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository)?;
     manager.register(SeaOrmPlugin::new())?;
-    assert_startup_config_failure(manager.boot().await, "kxed_plugin_seaorm");
+    assert_startup_config_failure(manager.boot().await, "kxed_plugins::seaorm");
     assert!(!manager.app_state().contains::<DatabaseConnection>());
     assert!(!manager.readiness().is_ready());
     Ok(())

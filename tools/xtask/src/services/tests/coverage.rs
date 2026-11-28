@@ -118,7 +118,7 @@ fn the_task_kv_round_splits_storage_redis_into_two_complementary_batches() {
     for kv in [Kv::Redis, Kv::Valkey] {
         let suites: Vec<_> = steps("task-kv", Target::Kv(kv))
             .into_iter()
-            .filter(|step| step.args.iter().any(|arg| arg == "storage_redis"))
+            .filter(|step| step.args.iter().any(|arg| arg == "task_storage_redis"))
             .map(|step| step.args)
             .collect();
         assert_eq!(suites.len(), 2, "{suites:?}");

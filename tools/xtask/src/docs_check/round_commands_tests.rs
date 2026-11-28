@@ -15,7 +15,7 @@ fn canonical(marker: &str) -> String {
 #[test]
 fn copies_in_inline_code_table_cells_and_fences_must_match_commands_rs() {
     let filter = canonical("!test(/^paused::/)");
-    let kv = canonical("--test storage_redis");
+    let kv = canonical("--test task_storage_redis");
     let table_cell = filter.replace('|', "\\|");
     let document = format!("| 轮次 | 命令 |\n|---|---|\n| `task-sql` | 基础筛选是 `{table_cell}` |\n\n```bash\n{kv}\n```\n\n正文 `{filter}`。\n");
     assert_eq!(
@@ -26,7 +26,7 @@ fn copies_in_inline_code_table_cells_and_fences_must_match_commands_rs() {
 
 #[test]
 fn a_stale_copy_fails_with_the_command_it_must_contain() {
-    let kv = canonical("--test storage_redis");
+    let kv = canonical("--test task_storage_redis");
     let stale = kv.replace(" --skip process::worker_entry", "");
     let document = format!(
         "说明\n\n```bash\n{stale}\n```\n\n筛选 `binary(storage_sql) & !test(/^paused::/)`。\n"

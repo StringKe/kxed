@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-routing"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.1-alpha"
+kxed = "0.0.2-alpha"
 ```
 
 第 2 步，新建 `src/posts.rs`，在 `home` 与 `index` 中通过 `ctx.route_url` 按名字生成跳转路径：

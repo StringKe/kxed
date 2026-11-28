@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `draw` 特性（或独立依赖 `kxed-plugins = "0.0.1-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `draw` 特性（或独立依赖 `kxed-plugins = "0.0.2-alpha"`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["draw"] }
+kxed = { version = "0.0.2-alpha", features = ["draw"] }
 ```
 
 在业务 Procedure 中直接从候选池公平抽取中奖名单：

@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的数据库与检索特性（默认使用关系库原生检索，无需外部引擎；接入外部引擎时加开 `search-elasticsearch`、`search-meilisearch` 等对应特性；独立组装可依赖 `kxed-plugins = "0.0.1-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的数据库与检索特性（默认使用关系库原生检索，无需外部引擎；接入外部引擎时加开 `search-elasticsearch`、`search-meilisearch` 等对应特性；独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = [
+kxed = { version = "0.0.2-alpha", features = [
     "seaorm-sqlite",
     "search",
 ] }

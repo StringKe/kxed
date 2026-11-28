@@ -236,7 +236,6 @@ notify = [
 notify-http = ["notify", "http-client"]
 
 object-store = [
-    "object-store-s3",
     "dep:async-trait",
     "dep:axum",
     "dep:bytes",

@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-responses"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.1-alpha"
+kxed = "0.0.2-alpha"
 ```
 
 第 2 步，实现价格接口 `/prices/{sku}` 与下单接口 `/orders`，写 `src/main.rs`：

@@ -65,7 +65,7 @@ const CAPABILITIES: [Capability; 6] = [
             "docs/guide/13-auth.md",
             "SECURITY.md",
             "docs/guide/18-signing-webhooks.md",
-            "crates/plugins/docs/security.md",
+            "crates/plugins/docs/SECURITY.md",
         ],
     },
     Capability {

@@ -36,12 +36,12 @@ flowchart LR
 ```toml
 [package]
 name = "newsroom"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["livecell-fly"] }
+kxed = { version = "0.0.2-alpha", features = ["livecell-fly"] }
 ```
 
 ## 2. assets/app.css
@@ -615,12 +615,12 @@ async fn refresh_orders(ctx: &AppCtx, event: OrderShipped) -> Result<(), AppErr>
 ```toml
 [package]
 name = "newsroom"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["livecell-fly-seaorm", "seaorm-sqlite", "seaorm-migration", "security"] }
+kxed = { version = "0.0.2-alpha", features = ["livecell-fly-seaorm", "seaorm-sqlite", "seaorm-migration", "security"] }
 ```
 
 第 2 步：准备配置文件。本地开发专属项放进 `config/environments/local/`，这样线上设 `KXED_ENV=production` 时不会误关 HTTPS Cookie 或误信直连 IP（见 [打包自有应用](../../../deploy/README.md#打包自有应用) 与 [Fly 账户与会话](FLY.md#账户与会话)）。

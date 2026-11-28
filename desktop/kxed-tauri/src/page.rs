@@ -196,7 +196,7 @@ fn isolate<'a, R: Runtime, M: Manager<R>>(
             id
         }
     };
-    Ok(builder.data_store_identifier(id.into_bytes()))
+    Ok(builder.profile_identifier(id.into_bytes()))
 }
 
 #[cfg(not(target_os = "macos"))]

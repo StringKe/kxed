@@ -15,7 +15,7 @@ afterAll(async () => {
 }, 30_000)
 
 const asset = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8')
-const STYLES = `<style>[x-cloak]{display:none!important}${asset('../../assets/tokens.css')}${asset('../../assets/motion.css')}${asset('../../assets/actions.css')}${asset('../../../sdui/assets/pickers.css')}${asset('../../../sdui/assets/datetime.css')}${asset('../../../sdui/assets/select-dropdown.css')}${asset('../../../sdui/assets/tree.css')}${asset('../../../sdui/assets/panel.css')}</style>`
+const STYLES = `<style>[x-cloak]{display:none!important}${asset('../../assets/tokens.css')}${asset('../../assets/motion.css')}${asset('../../assets/actions.css')}${asset('../../assets/pickers.css')}${asset('../../assets/datetime.css')}${asset('../../assets/select-dropdown.css')}${asset('../../assets/tree.css')}${asset('../../assets/panel.css')}</style>`
 
 async function within(body, run, options = {}) {
   const opened = await openPage(browser, body, { head: STYLES, ...options })

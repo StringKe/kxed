@@ -114,7 +114,7 @@ kxed = { path = "../crates/kxed", features = ["fuzz"] }
 kxed-core = { path = "../crates/core", features = ["fuzz", "multipart"] }
 kxed-i18n = { path = "../crates/i18n" }
 kxed-livecell = { path = "../crates/livecell", features = ["fly-seaorm", "fuzz", "sdui"] }
-kxed-plugins = { path = "../crates/plugins", features = ["auth", "fuzz", "livecell-fly", "object-store", "seaorm-sqlite", "search", "security", "session"] }
+kxed-plugins = { path = "../crates/plugins", features = ["auth", "fuzz", "livecell-fly", "object-store", "seaorm-sqlite", "search", "search-clickhouse", "search-elasticsearch", "search-lake", "search-meilisearch", "search-opensearch", "search-typesense", "security", "session"] }
 kxed-runtime = { path = "../crates/runtime", features = ["event", "fabric", "fuzz", "presence", "resident", "task-redis"] }
 libfuzzer-sys = "0.4.13"
 serde = "1"

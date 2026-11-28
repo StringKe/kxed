@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.2-alpha]
+
 ### 架构与依赖收敛
 
 - **12-Crate 极简包结构**：将工作区从 50 个可发布 crate 收敛为 6 层 12 个核心发布包（`kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-duration`、`kxed-i18n`、`kxed-sea-orm-migration`、`kxed-macros`、`kxed-core`、`kxed-livecell`、`kxed-runtime`、`kxed-plugins`、`kxed`），大幅简化发布拓扑与依赖管理。

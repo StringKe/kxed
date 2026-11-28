@@ -17,12 +17,12 @@ flowchart LR
 ```toml
 [package]
 name = "guide-signing-webhooks"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.1-alpha"
+kxed = "0.0.2-alpha"
 ```
 
 第 2 步，新建 `config/webhooks.toml`，配置回调共享密钥（线上通过环境变量 `KXED__WEBHOOKS__BILLING__SECRET` 注入，切勿提交真实密钥）：

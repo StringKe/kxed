@@ -1,4 +1,7 @@
-#![cfg(any(feature = "session-postgres", feature = "session-mysql"))]
+#![cfg(all(
+    feature = "session",
+    any(feature = "seaorm-postgres", feature = "seaorm-mysql")
+))]
 
 use axum::body::Body;
 use axum::http::header::{COOKIE, SET_COOKIE};

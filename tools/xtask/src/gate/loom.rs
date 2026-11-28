@@ -76,20 +76,24 @@ fn run_package(root: &Path, package: &str) -> Result<String> {
     std::fs::create_dir_all(log.parent().context("loom log has no parent")?)?;
     let file = std::fs::File::create(&log)?;
     let mut command = Command::new("cargo");
+    let mut args = vec![
+        "test",
+        "--locked",
+        "--release",
+        "--lib",
+        "-p",
+        package,
+    ];
+    if package == "kxed-runtime" {
+        args.extend(["--features", "fabric,presence,resident,task"]);
+    }
+    args.push(FILTER);
     command
         .current_dir(root)
         .env("RUSTFLAGS", format!("--cfg {CFG}"))
         .env("CARGO_TARGET_DIR", root.join(TARGET_DIR))
         .env("LOOM_MAX_PREEMPTIONS", MAX_PREEMPTIONS)
-        .args([
-            "test",
-            "--locked",
-            "--release",
-            "--lib",
-            "-p",
-            package,
-            FILTER,
-        ])
+        .args(args)
         .stdout(Stdio::from(file.try_clone()?))
         .stderr(Stdio::from(file));
     println!("+ {}", support::command_display(&command));

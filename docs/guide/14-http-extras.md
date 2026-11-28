@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-http-extras"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["multipart", "static-files", "i18n"] }
+kxed = { version = "0.0.2-alpha", features = ["multipart", "static-files", "i18n"] }
 futures-util = "0.3"
 base64 = "0.23"
 subtle = "2.6"

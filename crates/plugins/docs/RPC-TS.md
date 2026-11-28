@@ -8,11 +8,11 @@
 
 ### 第 1 步：开启特性并导出生成
 
-在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-ts` 特性（或独立依赖 `kxed-plugins = "0.0.1-alpha"`）：
+在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-ts` 特性（或独立依赖 `kxed-plugins = "0.0.2-alpha"`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.1-alpha", features = ["rpc-ts"] }
+kxed = { version = "0.0.2-alpha", features = ["rpc-ts"] }
 ```
 
 运行内置命令导出契约描述并生成前端 TypeScript 客户端（在 CI 或提交前用 `--check` 可校验已提交客户端是否与最新后端代码同步）：

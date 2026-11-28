@@ -3438,7 +3438,7 @@ dependencies = [
 
 [[package]]
 name = "kxed"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "anstream",
  "anstyle",
@@ -3484,7 +3484,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-chitchat"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3501,7 +3501,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-core"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -3555,7 +3555,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-duration"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "jiff 1.0.0",
  "serde",
@@ -3563,7 +3563,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-i18n"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg 0.14.2",
@@ -3581,7 +3581,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-livecell"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "blake3",
  "fnv",
@@ -3602,7 +3602,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-macros"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "kxed-duration",
  "proc-macro-crate",
@@ -3613,7 +3613,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-plugins"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "argon2",
  "axum",
@@ -3652,7 +3652,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-runtime"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3700,7 +3700,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-sea-orm"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3725,7 +3725,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-tauri"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "apple-native-keyring-store",
  "axum",
@@ -3752,7 +3752,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-tauri-example"
-version = "0.0.1-alpha"
+version = "0.0.2-alpha"
 dependencies = [
  "axum",
  "futures-util",
