@@ -20,10 +20,11 @@ filter = '''
 '''
 priority = 100
 
-# trybuild 在同一个用例里逐个编译全部 UI fixture：本机全量运行约 20s，冷缓存时数分钟，单用例上限 180s。
+# trybuild 在同一个用例里逐个编译全部 UI fixture：本机全量运行约 20s，CI 4 核冷缓存时多个 trybuild 并发会互相抢核超 180s，串行并放宽至 480s。
 [[profile.default.overrides]]
 filter = '(package(kxed) & binary(macro_ui)) | (package(kxed-plugin-seaorm) & binary(audit_ui))'
-slow-timeout = { period = "60s", terminate-after = 3 }
+slow-timeout = { period = "120s", terminate-after = 4 }
+test-group = "trybuild-ui"
 
 # event-durable 的中断用例要等存储容器重启，MySQL 冷启动可达 20s。
 [[profile.default.overrides]]
@@ -46,3 +47,4 @@ test-group = "task-sql"
 [test-groups]
 task-sql = { max-threads = 6 }
 search-sync-db = { max-threads = 1 }
+trybuild-ui = { max-threads = 1 }
