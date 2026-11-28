@@ -32,7 +32,7 @@ sudo sha256sum --check /etc/kxed/kxed.sha256
 sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system/
 ```
 
-需回退到已安装的上一版本时（先按 [`deploy/README.md`](../README.md#数据层运维) 核对存储与通信兼容性；若需恢复上一版 `App::cron` 声明，在环境文件临时设 `KXED__TASKS__CRON__GENERATION=$(date +%s)` 并在下次升级前移除，见 [回退到上一版 binary](../README.md#回退到上一版-binary) 与 [TASK 第 5 节](../../capabilities/task/docs/TASK.md#5-trigger-和-cron-occurrence)）：
+需回退到已安装的上一版本时（先按 [`deploy/README.md`](../README.md#数据层运维) 核对存储与通信兼容性；若需恢复上一版 `App::cron` 声明，在环境文件临时设 `KXED__TASKS__CRON__GENERATION=$(date +%s)` 并在下次升级前移除，见 [回退到上一版 binary](../README.md#回退到上一版-binary) 与 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)）：
 
 ```bash
 sudo ln -sfn "/opt/kxed/releases/$previous/kxed-example-full-backend" /opt/kxed/bin/kxed-example-full-backend
@@ -78,7 +78,7 @@ printf 'url = "%s"\n' "$REDIS_URL" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/redis.toml
 ```
 
-补充说明：受保护路由边界见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)，配置项见 [配置参考](../../docs/CONFIGURATION.md)，密钥轮换见 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换) 与 [Fabric 密钥轮换](../../crates/fabric/docs/FABRIC-TRANSPORT.md#密钥轮换)（安全边界见 [`SECURITY.md`](../../SECURITY.md)），存储连接池与 Redis 键空间见 [Task 存储合同](../../capabilities/task/docs/STORAGE.md)、[external 示例](../../examples/full-backend/config/environments/external/redis.toml) 与 [cache Redis 后端](../../plugins/cache/README.md#redis-后端)。自行组合 facade 的应用需显式开启 `task-sqlite`、`task-postgres`、`task-mysql` 或 `task-redis` feature。
+补充说明：受保护路由边界见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)，配置项见 [配置参考](../../docs/CONFIGURATION.md)，密钥轮换见 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换) 与 [Fabric 密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换)（安全边界见 [`SECURITY.md`](../../SECURITY.md)），存储连接池与 Redis 键空间见 [Task 存储合同](../../crates/runtime/docs/STORAGE.md)、[external 示例](../../examples/full-backend/config/environments/external/redis.toml) 与 [cache Redis 后端](../../crates/plugins/docs/CACHE.md#redis-后端)。自行组合 facade 的应用需显式开启 `task-sqlite`、`task-postgres`、`task-mysql` 或 `task-redis` feature。
 
 ### 4. 选择拓扑预设并启动服务
 
@@ -172,7 +172,7 @@ N>1 实例安全组最小入站白名单（N=1 仅监听回环，无需开放 `7
 
 ## 上线验证
 
-依次验证回环运维探针、公网代理 `/metrics` 拦截（必须回 `404`）、监听端口归属与代理转发的 `/readyz`（LB target group 健康检查必须配代理端口 `/readyz`，并留出 gossip 汇合加默认 7.5s Resident 接管门控余量，见 [`RESIDENT.md`](../../capabilities/resident/docs/RESIDENT.md)）：
+依次验证回环运维探针、公网代理 `/metrics` 拦截（必须回 `404`）、监听端口归属与代理转发的 `/readyz`（LB target group 健康检查必须配代理端口 `/readyz`，并留出 gossip 汇合加默认 7.5s Resident 接管门控余量，见 [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)）：
 
 ```bash
 curl --fail http://127.0.0.1:9090/healthz

@@ -7,10 +7,10 @@ use crate::plugin::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ManagementRoutes, ProcessTopology};
-use kxed_livecell_fly::ops::{InspectedRequest, RequestLog};
-use kxed_livecell_fly::sdui::ComponentFuture;
-use kxed_livecell_fly::ResourceError;
-use kxed_plugin_inspect::InspectPlugin;
+use kxed_livecell::fly::ops::{InspectedRequest, RequestLog};
+use kxed_livecell::fly::sdui::ComponentFuture;
+use kxed_livecell::fly::ResourceError;
+use kxed_plugins::inspect::InspectPlugin;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 

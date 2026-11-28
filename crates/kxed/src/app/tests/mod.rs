@@ -3,7 +3,7 @@ use crate::plugin::{Plugin, PluginResult, PluginRun};
 use crate::runtime::RuntimeConfig;
 use crate::{App, AppErr};
 use kxed_core::ConfigLoader;
-use kxed_fabric::FabricHandle;
+use kxed_runtime::fabric::FabricHandle;
 use std::time::Duration;
 
 mod graph_check;

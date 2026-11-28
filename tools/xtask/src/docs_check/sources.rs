@@ -5,7 +5,7 @@ use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const PRODUCTION_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
+const PRODUCTION_ROOTS: &[&str] = &["crates/"];
 
 pub fn is_production(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);

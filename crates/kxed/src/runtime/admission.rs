@@ -3,7 +3,7 @@ use super::metrics::shutdown::ShutdownSurface;
 use super::metrics::write_family;
 use super::source_quota::SourcePermit;
 use super::Runtime;
-use kxed_fabric::Reject;
+use kxed_runtime::fabric::Reject;
 use std::fmt::Write as _;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -266,7 +266,7 @@ impl Runtime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed_fabric::FabricSettings as InternalFabricConfig;
+    use kxed_runtime::fabric::FabricSettings as InternalFabricConfig;
     use std::time::Duration;
 
     /// 占满 operations 预算的 scrape 不能把探针一起饿死：留给 /healthz 与 /readyz 的余量必须在 scrape 被拒之后仍然可用。

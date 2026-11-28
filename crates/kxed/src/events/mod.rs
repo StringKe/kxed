@@ -6,11 +6,13 @@ use crate::topic::{send_filtered, FilteredSend, TopicFanout, TopicSnapshot};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use kxed_core::{CallFailure, PushError};
-use kxed_event::{
+use kxed_runtime::event::{
     __event_codec, encode_event, event_json_from_parts, event_json_result, Event, EventJsonError,
 };
-use kxed_fabric::{Reject, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT};
-use kxed_presence::{BroadcastError, ClientFrame, FrameJsonError, FrameSendError, FrameSink};
+use kxed_runtime::fabric::{Reject, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT};
+use kxed_runtime::presence::{
+    BroadcastError, ClientFrame, FrameJsonError, FrameSendError, FrameSink,
+};
 use std::sync::Arc;
 use std::sync::OnceLock;
 
@@ -18,14 +20,14 @@ mod contract;
 pub(crate) use contract::broadcast_named;
 
 pub(crate) fn event_frame<E: Event>(event: &E) -> std::result::Result<ClientFrame, Reject> {
-    let body = encode_event(event, kxed_fabric::MAX_PAYLOAD)?;
+    let body = encode_event(event, kxed_runtime::fabric::MAX_PAYLOAD)?;
     Ok(ClientFrame::event(__event_codec(E::NAME), body))
 }
 
 pub(crate) fn websocket_event_frame<E: Event>(
     event: &E,
 ) -> std::result::Result<ClientFrame, Reject> {
-    let body = encode_event(event, kxed_fabric::MAX_PAYLOAD)?;
+    let body = encode_event(event, kxed_runtime::fabric::MAX_PAYLOAD)?;
     let codec = __event_codec(E::NAME);
     // JSON 超限退回与 `event_frame` 相同的帧，只跳过 WebSocket sink；编码失败在任何投递之前整体返回。
     Ok(match event_json_result(E::NAME, event) {
@@ -132,7 +134,7 @@ pub(crate) fn push_with_runtime<E: Event>(
             .fabric
             .push_user(uid, KIND_CONNECTION_EVENT, codec, body)
             .await
-            .map_err(kxed_presence::push_error)
+            .map_err(kxed_runtime::presence::push_error)
         {
             Ok(()) => true,
             Err(PushError::Rejected(Reject::NoRoute)) => false,

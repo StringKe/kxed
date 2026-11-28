@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-const CLIENT: &str = "plugins/rpc-ts/client";
-const ASSETS: &str = "capabilities/procedure/assets";
+const CLIENT: &str = "crates/plugins/assets/rpc-ts/client";
+const ASSETS: &str = "crates/runtime/assets/procedure";
 const EXAMPLE: &str = "kxed-example-rpc-clients";
 
 /// 一次运行的现场：示例 binary、生成物目录与服务地址。

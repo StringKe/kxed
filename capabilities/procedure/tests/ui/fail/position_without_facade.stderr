@@ -1,7 +1,0 @@
-error: execution positions (dispatch, task, resident) need the kxed facade in [dependencies]
- --> tests/ui/fail/position_without_facade.rs:2:1
-  |
-2 | #[kxed_procedure::query(dispatch)]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-  = note: this error originates in the attribute macro `kxed_procedure::query` (in Nightly builds, run with -Z macro-backtrace for more info)

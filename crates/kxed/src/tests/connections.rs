@@ -32,7 +32,10 @@ async fn connection_count_tracks_stream_and_udp_mapping_lifecycle() {
         runtime.bind_udp(
             0,
             "127.0.0.1:31999".parse().unwrap(),
-            Uid(Bytes::from(vec![0_u8; kxed_presence::MAX_UID_BYTES + 1]))
+            Uid(Bytes::from(vec![
+                0_u8;
+                kxed_runtime::presence::MAX_UID_BYTES + 1
+            ]))
         ),
         Err(Reject::TooLarge)
     );
@@ -228,7 +231,7 @@ async fn oversized_websocket_json_only_skips_the_websocket_sink_of_a_shared_uid(
     let event = JsonExpansionProbe {
         payload: "\"\\".repeat(20_000),
     };
-    let encoded = kxed_event::payload_bytes(&event).expect("cbor");
+    let encoded = kxed_runtime::event::payload_bytes(&event).expect("cbor");
     let drops_before = runtime.presence.conns.wire_drop_total();
     assert_eq!(
         runtime

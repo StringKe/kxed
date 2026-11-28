@@ -6,11 +6,11 @@ use kxed::config::ConfigLoader;
 use kxed::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
 use kxed::resident::{Resident, ResidentCtx, ResidentId};
 use kxed::App;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler,
     NodeId, KIND_RESIDENT_CALL, KIND_RESIDENT_RELEASE,
 };
-use kxed_resident::{
+use kxed_runtime::resident::{
     decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentMessage,
     ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply, WIRE_MAX_PAYLOAD,
 };

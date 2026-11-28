@@ -4,7 +4,7 @@ use super::super::publication::submit_each;
 use super::super::EmitError;
 use super::two_subscribers;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_task::TaskSubmitError;
+use kxed_runtime::task::TaskSubmitError;
 use std::sync::Arc;
 use tokio::sync::Barrier;
 

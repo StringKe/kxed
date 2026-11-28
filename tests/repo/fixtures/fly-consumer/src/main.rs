@@ -1,8 +1,8 @@
-use kxed_livecell_fly::sdui::{
+use kxed_livecell::fly::sdui::{
     Infolist, LivecellRuntime, MemoryRecords, ResourcePage, Schema, SharedRecordSource, Table,
     TableState, TextColumn, TextEntry, Viewer,
 };
-use kxed_livecell_fly::{
+use kxed_livecell::fly::{
     ListPage, RecordTarget, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
     ResourceRoutes, ViewPage,
 };

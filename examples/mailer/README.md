@@ -4,8 +4,8 @@
 
 ## 核心看点
 
-- **三种触发路径对照**：持久事件异步解耦发信（推荐，见 [发送事务邮件](../../docs/guide/04-tasks.md#发送事务邮件)）、直接提交带死信的 Normal Task 拿回 `task_id`，以及经自定义 `NotifyChannel` 同事务写入站内信与邮件 outbox（见 [Notify 应用通道](../../plugins/notify/README.md#应用通道)）。
-- **防开放发信通道**：收件人邮箱只取自已验签 HS256 JWT 的必填 `email` claim，忽略请求体字段；强制开启 JWT 的配置覆盖手法见 [安全边界](../full-backend/README.md#安全边界)，公网限频可叠加 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
+- **三种触发路径对照**：持久事件异步解耦发信（推荐，见 [发送事务邮件](../../docs/guide/04-tasks.md#发送事务邮件)）、直接提交带死信的 Normal Task 拿回 `task_id`，以及经自定义 `NotifyChannel` 同事务写入站内信与邮件 outbox（见 [Notify 应用通道](../../crates/plugins/docs/NOTIFY.md#应用通道)）。
+- **防开放发信通道**：收件人邮箱只取自已验签 HS256 JWT 的必填 `email` claim，忽略请求体字段；强制开启 JWT 的配置覆盖手法见 [安全边界](../full-backend/README.md#安全边界)，公网限频可叠加 [handler 内按主体限流](../../crates/plugins/docs/SECURITY.md#handler-内按主体限流)。
 - **跨用户防抢占与收件端去重**：幂等键同时绑定调用者 `sub` 与订单号（如 `order:<subject>:<order>`），重发期间保持固定 `Message-ID`。
 - **SMTP 错误精准分类**：4xx 临时故障与断连按指数退避最多重试 10 次；5xx 永久拒收或非法邮箱地址首次失败立即转入死信，不浪费重试配额。
 

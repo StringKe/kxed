@@ -34,10 +34,10 @@ cargo xtask package
 | --- | --- | --- |
 | [`package-consumer`](fixtures/package-consumer) | 仅依赖 `kxed`（开启安全、授权、缓存、Redis、SeaORM、检索与 Fly 等特性） | 默认装配 `TestApp` 生命周期、HTTP 路由、`#[event]`、`#[task]`、`#[kxed::main]` 与 Fly 类型导出 |
 | [`official-plugin-consumer`](fixtures/official-plugin-consumer) | 直接依赖官方插件包（`auth`、`authz`、`cache`、`redis`、`seaorm`、`security`、`session`） | `PluginHarness` 下多插件协作，以及缺失 `redis`/`database` 配置段时的启动期 fail-closed |
-| [`direct-plugin-consumer`](fixtures/direct-plugin-consumer) | 直接依赖 `kxed-core`、`kxed-livecell` 与 `kxed-plugin-cache`（不经 facade） | 自建 `PluginManager` 注入 `ProcessTopology`、组合第三方插件，并驱动 Livecell 挂载与 morph |
+| [`direct-plugin-consumer`](fixtures/direct-plugin-consumer) | 直接依赖 `kxed-core`、`kxed-livecell` 与 `kxed-plugins`（不经 facade） | 自建 `PluginManager` 注入 `ProcessTopology`、组合第三方插件，并驱动 Livecell 挂载与 morph |
 | [`renamed-facade-consumer`](fixtures/renamed-facade-consumer) | 将 `kxed` 依赖重命名为 `backend` | 验证 `#[event]`、`#[on]`、`#[task]`、`#[dispatch]` 与 `#[backend::main]` 在包重命名后宏展开与运行正常 |
 | [`ws-plugin-consumer`](fixtures/ws-plugin-consumer) | 仅依赖最小契约内核 `kxed-core` | 第三方插件同时挂载 HTTP 路由与 `WsRoutes`、拦截保留探针路径，并接入原生 axum 服务完成 WS 往返 |
-| [`fly-consumer`](fixtures/fly-consumer) | 直接依赖 `kxed-livecell-fly` | 基于自定义只读服务挂载 Fly 列表与详情页，证明应用层包可脱离宿主独立渲染 |
-| [`fly-seaorm-consumer`](fixtures/fly-seaorm-consumer) | 直接依赖 `kxed-livecell-fly`（`storage-sqlite`） | 验证标准 CRUD、跨租户与外键篡改拦截、记录动作调用 `ProcedureRunner` 及一对多/多对多关联操作 |
-| [`task-redis-consumer`](fixtures/task-redis-consumer) | 组合 `kxed` 与 `kxed-task` 的 Redis 存储导出 | 验证 `RedisTaskStore` 契约、Valkey URL 校验及 `App::check_config()` 离线预检不发起真实网络连接 |
+| [`fly-consumer`](fixtures/fly-consumer) | 直接依赖 `kxed-livecell` | 基于自定义只读服务挂载 Fly 列表与详情页，证明应用层包可脱离宿主独立渲染 |
+| [`fly-seaorm-consumer`](fixtures/fly-seaorm-consumer) | 直接依赖 `kxed-livecell`（`storage-sqlite`） | 验证标准 CRUD、跨租户与外键篡改拦截、记录动作调用 `ProcedureRunner` 及一对多/多对多关联操作 |
+| [`task-redis-consumer`](fixtures/task-redis-consumer) | 组合 `kxed` 与 `kxed-runtime` 的 Redis 存储导出 | 验证 `RedisTaskStore` 契约、Valkey URL 校验及 `App::check_config()` 离线预检不发起真实网络连接 |
 | [`redis-tls-consumer`](fixtures/redis-tls-consumer) | 仅依赖 `kxed`（开启 `redis-tls` 混编 `ring` 与 `aws-lc-rs`） | 验证双密码学后端共存且未设全局默认 `CryptoProvider` 时，`rediss://` 连接失败正常报错而不触发 rustls panic |

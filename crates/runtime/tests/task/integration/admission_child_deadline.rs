@@ -1,0 +1,87 @@
+use crate::support;
+
+use kxed_runtime::task::{
+    task, ChildKey, MapCtx, MapEmitError, MapTask, NormalTask, TaskCtx, TaskService, TaskSettings,
+};
+use serde::{Deserialize, Serialize};
+use std::future::Future;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Mutex;
+use std::task::{Context, Waker};
+use std::time::Duration;
+use tokio::sync::Notify;
+
+static CONTEXT: Mutex<Option<MapCtx<BoundaryChild>>> = Mutex::new(None);
+static CONTEXT_READY: Notify = Notify::const_new();
+static CHILD_STARTED: Notify = Notify::const_new();
+static CHILD_COMPLETED: Notify = Notify::const_new();
+static RELEASE: Notify = Notify::const_new();
+static LAST_COMPLETED: AtomicU8 = AtomicU8::new(0);
+
+#[derive(Serialize, Deserialize)]
+struct BoundaryChild(u8);
+
+#[task(max_input = 64, max_result = 64)]
+impl NormalTask for BoundaryChild {
+    async fn run(self, _: &TaskCtx) -> Result<u8, String> {
+        if self.0 == 0 {
+            CHILD_STARTED.notify_one();
+            RELEASE.notified().await;
+        }
+        LAST_COMPLETED.store(self.0, Ordering::Relaxed);
+        CHILD_COMPLETED.notify_one();
+        Ok(self.0)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct OpenMap;
+
+#[task(max_input = 64, max_result = 512)]
+impl MapTask for OpenMap {
+    type Child = BoundaryChild;
+
+    async fn map(self, ctx: &MapCtx<Self::Child>) -> Result<(), String> {
+        *CONTEXT.lock().unwrap() = Some(ctx.clone());
+        CONTEXT_READY.notify_one();
+        std::future::pending().await
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_expired_emit_cannot_add_a_child_when_payload_capacity_is_released() {
+    let mut settings = TaskSettings::default();
+    settings.admission_timeout = Duration::from_secs(1);
+    settings.map_child_payload_bytes = 1;
+    let service = TaskService::new(settings).unwrap();
+    let root = service.submit(OpenMap).max_result(512).await.unwrap();
+    CONTEXT_READY.notified().await;
+    let context = CONTEXT.lock().unwrap().take().unwrap();
+    context
+        .emit_child(ChildKey::new("held").unwrap(), BoundaryChild(0))
+        .await
+        .unwrap();
+    CHILD_STARTED.notified().await;
+    let mut candidate =
+        Box::pin(context.emit_child(ChildKey::new("expired").unwrap(), BoundaryChild(1)));
+    assert!(candidate
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()))
+        .is_pending());
+    tokio::time::advance(Duration::from_secs(2)).await;
+    RELEASE.notify_one();
+    CHILD_COMPLETED.notified().await;
+    support::settle().await;
+    let result = candidate.await;
+    let timed_out = matches!(result, Err(MapEmitError::AdmissionTimeout));
+    context
+        .emit_child(ChildKey::new("recovery").unwrap(), BoundaryChild(2))
+        .await
+        .unwrap();
+    CHILD_COMPLETED.notified().await;
+    support::settle().await;
+    root.cancel().await.unwrap();
+    service.shutdown().await.unwrap();
+    assert!(timed_out, "expired emit accepted another child: {result:?}");
+    assert_eq!(LAST_COMPLETED.load(Ordering::Relaxed), 2);
+}

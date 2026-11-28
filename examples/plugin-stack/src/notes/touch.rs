@@ -1,8 +1,8 @@
 use super::entity;
 use kxed::command::Record;
 use kxed::prelude::*;
-use kxed_plugin_seaorm::sea_orm::IntoActiveModel;
-use kxed_plugin_seaorm::AppCtxDatabase;
+use kxed_plugins::seaorm::sea_orm::IntoActiveModel;
+use kxed_plugins::seaorm::AppCtxDatabase;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct TouchNote {

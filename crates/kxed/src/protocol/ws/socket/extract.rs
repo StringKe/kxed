@@ -4,7 +4,7 @@ use super::dispatch::Inbound;
 use super::Conn;
 use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
-use kxed_event::Event;
+use kxed_runtime::event::Event;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::future::Future;

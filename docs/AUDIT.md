@@ -53,7 +53,7 @@ flowchart LR
 
 手工读取或覆盖操作者使用四个辅助函数：`current_actor()` 读取当前操作者；`within_actor(Actor::new("webhook", "stripe"), fut)`（或 `Actor::anonymous("guest")`）在异步块内临时指定操作者（例如在 Event 或 Resident 内还原载荷携带的发起人）；自行调用 `tokio::spawn` 派生协程时须包一层 `within_current_actor(fut)` 延续上下文。
 
-业务表与内置存储统一按当前 `Actor` 落盘：SeaORM `#[kxed::audit]` 实体拦截 `ActiveModel` 写入并将删除改为 `audit::soft_delete`（批量写用 `insert_many_stamped` / `update_many_stamped`，物理删用 `force_delete`，见 [SeaORM 审计实体](../plugins/seaorm/README.md#审计实体)）；Fly 资源（`SeaOrmStore::with_audit`）、SQL/Redis Task 存储与 `SqlAuthStore` 均遵循同一套软删除与操作者印记规则。
+业务表与内置存储统一按当前 `Actor` 落盘：SeaORM `#[kxed::audit]` 实体拦截 `ActiveModel` 写入并将删除改为 `audit::soft_delete`（批量写用 `insert_many_stamped` / `update_many_stamped`，物理删用 `force_delete`，见 [SeaORM 审计实体](../crates/plugins/docs/SEAORM.md#审计实体)）；Fly 资源（`SeaOrmStore::with_audit`）、SQL/Redis Task 存储与 `SqlAuthStore` 均遵循同一套软删除与操作者印记规则。
 
 ## 变更历史
 
@@ -78,13 +78,13 @@ pub struct Model {
 let entries = audit::history::<Entity>(ctx.db()?.as_ref(), contract_id).await?;
 ```
 
-启用变更历史前，在应用 `Migrator::migrations()` 最前面依次加入 `audit::history_migrations()`（建表）与可选的 `audit::append_only_migrations()`（在 PostgreSQL / MySQL / SQLite 上装防篡改触发器拦截 `UPDATE`/`DELETE`，TiDB 请收回数据库账号对应写权限，见 [只追加的审计表](../plugins/seaorm/README.md#只追加的审计表)）。
+启用变更历史前，在应用 `Migrator::migrations()` 最前面依次加入 `audit::history_migrations()`（建表）与可选的 `audit::append_only_migrations()`（在 PostgreSQL / MySQL / SQLite 上装防篡改触发器拦截 `UPDATE`/`DELETE`，TiDB 请收回数据库账号对应写权限，见 [只追加的审计表](../crates/plugins/docs/SEAORM.md#只追加的审计表)）。
 
 `kxed_audit_log` 表结构与记录规则速查：
 
 | 字段 | 存储内容与边界约束 |
 | --- | --- |
-| `kind` | `"entity"`（实体行变更）、`"record"`（`audit::record` 自定义业务审计）、`"auth"`（`AuthPlugin::with_audit_log()` 异步写入的登录/签发/吊销事件，见 [认证事件](../plugins/auth/docs/AUTH.md#认证事件)） |
+| `kind` | `"entity"`（实体行变更）、`"record"`（`audit::record` 自定义业务审计）、`"auth"`（`AuthPlugin::with_audit_log()` 异步写入的登录/签发/吊销事件，见 [认证事件](../crates/plugins/docs/AUTH.md#认证事件)） |
 | `subject` / `subject_id` | 表名（或业务实体名）与主键文本（复合主键存 JSON 数组，超 255 字符写库报错并整事务回滚） |
 | `tenant_id` | `#[tenant]` 实体的租户 ID（非多租户实体存空串，读回为 `None`） |
 | `action` | 实体变更为 `update`、`delete`（软删除）、`restore`、`force_delete`；自定义记录为调用方传入动作名 |

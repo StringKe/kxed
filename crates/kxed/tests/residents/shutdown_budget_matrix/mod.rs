@@ -99,7 +99,7 @@ fn endless_events() -> kxed::axum::body::Body {
     ))
 }
 
-async fn start(phases: &[Phase], remote: Option<&kxed_fabric::FabricHandle>) -> Running {
+async fn start(phases: &[Phase], remote: Option<&kxed_runtime::fabric::FabricHandle>) -> Running {
     let any = "127.0.0.1:0".parse().unwrap();
     let config = match remote {
         Some(remote) => {
@@ -150,7 +150,7 @@ async fn entered(phase: Phase, before: usize) {
 async fn hang(
     running: &Running,
     phase: Phase,
-    remote: &mut Option<kxed_fabric::FabricHandle>,
+    remote: &mut Option<kxed_runtime::fabric::FabricHandle>,
 ) -> Option<Held> {
     let before = ENTERED[phase as usize].load(Ordering::Acquire);
     let held = match phase {

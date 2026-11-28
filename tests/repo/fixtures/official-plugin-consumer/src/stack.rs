@@ -6,11 +6,11 @@ use axum::Router;
 use http_body_util::BodyExt;
 use kxed_core::plugin::LifecyclePhase;
 use kxed_core::testing::PluginHarness;
-use kxed_plugin_auth::{AuthPlugin, PasswordVerifier};
-use kxed_plugin_authz::{AuthorizationPlugin, AuthorizationService};
-use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
-use kxed_plugin_security::SecurityPlugin;
-use kxed_plugin_session::{Session, SessionPlugin};
+use kxed_plugins::auth::{AuthPlugin, PasswordVerifier};
+use kxed_plugins::authz::{AuthorizationPlugin, AuthorizationService};
+use kxed_plugins::cache::{Cache, CachePlugin, CacheValue};
+use kxed_plugins::security::SecurityPlugin;
+use kxed_plugins::session::{Session, SessionPlugin};
 use std::sync::Arc;
 use tower::ServiceExt;
 

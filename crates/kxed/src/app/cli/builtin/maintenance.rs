@@ -5,7 +5,9 @@ use crate::app::command::ClusteredDeployment;
 use crate::protocol::http::maintenance::{BYPASS_PREFIX, DEFAULT_RETRY_SECS};
 use kxed_core::command::{prompt_secret, usage_error, Cell, Command, Output, Record};
 use kxed_core::{AppCtx, AppErr, ExposeSecret, StatusCode};
-use kxed_task::{maintenance_service, Maintenance, MaintenanceError, TaskPlugin, TaskService};
+use kxed_runtime::task::{
+    maintenance_service, Maintenance, MaintenanceError, TaskPlugin, TaskService,
+};
 use std::path::PathBuf;
 use std::sync::Arc;
 

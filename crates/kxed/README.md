@@ -38,9 +38,9 @@ async fn main() -> kxed::Result<()> {
 | --- | --- | --- |
 | Procedure 契约 | 用 `#[query]`、`#[mutation]`、`#[subscription]` 声明业务函数，统一经过 8 步安全流水线，同时暴露标准 REST 路由、`/_rpc`、`/_rpc/ws` 与多端客户端 | [Procedure 参考](../../docs/PROCEDURE.md) |
 | 原生协议层 | 提供 `App::routes`、`App::ws`、`Socket::relay`、`App::tcp`、`App::udp` 与 `GrpcRoutes`，处理 Webhook 原始字节验签、流式上传与自定义二进制协议 | [HTTP 参考](../../docs/HTTP.md)、[WebSocket 参考](../../docs/WEBSOCKET.md) |
-| Task / Cron / Event | 持久异步队列、周期调度、Map / MapReduce、退避重试、死信队列，以及本机、全进程与 `durable` 三种领域事件投递 | [Task 合同](../../capabilities/task/docs/TASK.md)、[Event 合同](../../capabilities/event/docs/EVENT.md) |
-| 有状态 Resident | 按业务 ID 在集群内单实例串行读写内存状态，内置 HRW 放置、quorum 接管门控、空闲回收与外部存储 `fence` | [Resident 合同](../../capabilities/resident/docs/RESIDENT.md) |
-| 官方插件与 Livecell / Fly | 关系数据库、缓存、认证授权、全文检索、对象存储、OpenAPI / MCP / gRPC，以及纯服务端 Rust 驱动的实时界面与管理后台 | [官方插件总表](../../plugins/README.md)、[Fly 应用层](../../plugins/livecell/fly/docs/FLY.md) |
+| Task / Cron / Event | 持久异步队列、周期调度、Map / MapReduce、退避重试、死信队列，以及本机、全进程与 `durable` 三种领域事件投递 | [Task 合同](../runtime/docs/TASK.md)、[Event 合同](../runtime/docs/EVENT.md) |
+| 有状态 Resident | 按业务 ID 在集群内单实例串行读写内存状态，内置 HRW 放置、quorum 接管门控、空闲回收与外部存储 `fence` | [Resident 合同](../runtime/docs/RESIDENT.md) |
+| 官方插件与 Livecell / Fly | 关系数据库、缓存、认证授权、全文检索、对象存储、OpenAPI / MCP / gRPC，以及纯服务端 Rust 驱动的实时界面与管理后台 | [官方插件总表](../plugins/docs/README.md)、[Fly 应用层](../livecell/docs/FLY.md) |
 
 ## 启动、配置与扩展要点
 
@@ -82,7 +82,7 @@ async fn main() -> kxed::Result<()> {
 | `grpc` | 隐含 `http2`，提供 `kxed::grpc::ctx(&request)` 提取 `AppCtx` 及保留重试分类的 `kxed::grpc::status` 错误转换 |
 | `compression` | 启用业务路由响应压缩（gzip、br、zstd，配置段 `server.http.compression.*`） |
 | `static-files` | 启用静态文件目录挂载（配置段 `static_files.mounts[]`） |
-| `multipart` | 导出流式上传提取器 `kxed::http::extract::Multipart`（与 `object-store` 同开时 `FilePart` 额外提供 `store`，见 [Multipart 上传](../core/src/handler/multipart/README.md) 与 [object-store README](../../plugins/object-store/README.md)） |
+| `multipart` | 导出流式上传提取器 `kxed::http::extract::Multipart`（与 `object-store` 同开时 `FilePart` 额外提供 `store`，见 [Multipart 上传](../core/src/handler/multipart/README.md) 与 [object-store README](../plugins/docs/OBJECT-STORE.md)） |
 | `procedure-client` | 在 `kxed::procedure` 下导出 Rust 远程路由类型 `Placement` 与 `RpcRouter` |
 | `otel` | 经 OTLP/HTTP 导出链路追踪、HTTP 指标与日志（`telemetry.*`）；独立程序调用 `kxed::logging::init()` 时须保留返回的 `LogGuard` 直至退出 |
 | `testing` | 导出免开公网端口的测试工具 `kxed::testing::{PluginHarness, TestApp, TestTcp, TestUdp, TestWs}` 与 `kxed::testing::reqwest` |

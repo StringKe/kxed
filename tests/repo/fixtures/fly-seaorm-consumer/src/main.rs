@@ -9,12 +9,12 @@ mod resource;
 mod tag_links;
 mod tags;
 
-use kxed_livecell_fly::sdui::{LivecellRuntime, Viewer};
-use kxed_livecell_fly::seaorm::{
+use kxed_livecell::fly::sdui::{LivecellRuntime, Viewer};
+use kxed_livecell::fly::seaorm::{
     ColumnRule, DataScope, SeaOrmStore,
     sea_orm::{ConnectionTrait, Database, Schema},
 };
-use kxed_livecell_fly::{ACTION_SAVE, EditPage, ListPage, ResourceContract, ResourceError};
+use kxed_livecell::fly::{ACTION_SAVE, EditPage, ListPage, ResourceContract, ResourceError};
 use serde_json::json;
 
 #[tokio::main(flavor = "current_thread")]

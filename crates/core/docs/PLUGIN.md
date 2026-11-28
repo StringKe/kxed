@@ -1,7 +1,7 @@
 # 编写 Plugin
 
 > [!NOTE]
-> `Plugin` 是 kxed 唯一的扩展机制，第三方插件只需依赖 `kxed-core`，无需引入 `kxed` facade，即可同时接入默认 `App` 与自定义组装宿主。放置、通信底座、产品规格与界面运行时合同分别见 [`RESIDENT.md`](../../../capabilities/resident/docs/RESIDENT.md)、[`FABRIC-TRANSPORT.md`](../../fabric/docs/FABRIC-TRANSPORT.md)、[`SPEC.md`](../../../docs/SPEC.md) 与 [`LIVECELL.md`](../../../plugins/livecell/engine/docs/LIVECELL.md)。
+> `Plugin` 是 kxed 唯一的扩展机制，第三方插件只需依赖 `kxed-core`，无需引入 `kxed` facade，即可同时接入默认 `App` 与自定义组装宿主。放置、通信底座、产品规格与界面运行时合同分别见 [`RESIDENT.md`](../../runtime/docs/RESIDENT.md)、[`FABRIC-TRANSPORT.md`](../../runtime/docs/FABRIC-TRANSPORT.md)、[`SPEC.md`](../../../docs/SPEC.md) 与 [`LIVECELL.md`](../../livecell/docs/LIVECELL.md)。
 
 编写一个生产级 `Plugin` 只需按以下四步渐进扩展：
 
@@ -117,16 +117,16 @@ App::new().plugin(GreetingPlugin)
 |---|---|---|
 | `kxed-core` | 允许 | 包含 Plugin SPI、生命周期、配置、`AppCtx` / `AppErr` 与 `Ws` / `WsRoutes` / `ConnectionSink` |
 | 生态基础库（axum、serde、tokio、tower 等） | 允许 | 插件内部实现依赖 |
-| 官方 `kxed-plugin-*` | 允许 | 单向前向复用（如 `kxed-plugin-session` 依赖 `kxed-plugin-redis`） |
-| `kxed-procedure`、`kxed-task` | 允许 | 仅依赖 `kxed-core` 与 `kxed-macros`，可用于传输适配或任务扩展插件 |
+| 官方 `kxed-plugins` 模块 | 允许 | 按 feature 单向前向复用（如 `auth` 依赖 `session`/`security`/`seaorm`） |
+| `kxed-runtime`（`procedure` / `task` feature） | 允许 | 仅依赖 `kxed-core` 与 `kxed-macros`，可用于传输适配或任务扩展插件 |
 | `kxed` facade | 禁止 | facade 依赖全部官方插件，反向依赖会产生循环 |
-| `kxed-fabric` | 禁止 | Fabric 位于插件图下方，不参与插件拓扑编排 |
-| `kxed-event`、`kxed-presence`、`kxed-resident` | 禁止 | 这些包依赖 `kxed-fabric`；有状态 `#[resident]` 声明归属业务应用层而非插件 |
+| `kxed-runtime`（`fabric` feature） | 禁止 | Fabric 位于插件图下方，不参与插件拓扑编排 |
+| `kxed-runtime`（`event` / `presence` / `resident` feature） | 禁止 | 这些模块依赖 `fabric`；有状态 `#[resident]` 声明归属业务应用层而非插件 |
 
 版本协同与建池说明：
 
 - **锁定的底层版本**：若直接依赖 `tungstenite`，须跟随 axum 内部 `tokio-tungstenite` 版本（当前 0.29）以支持错误向下转型；若直接依赖 `socket2`，须跟随 `fred` 版本（当前 0.5）以兼容 Linux `tcp-user-timeouts`。
-- **预注册建池**：需在注册前使用数据库连接池（如预执行迁移）时，可调用 `kxed_plugin_seaorm::DatabaseConfig::connect()` 复用 `database` 配置并在 `database.startup_timeout` 内自动重试 SQLite 锁繁忙。
+- **预注册建池**：需在注册前使用数据库连接池（如预执行迁移）时，可调用 `kxed_plugins::seaorm::DatabaseConfig::connect()` 复用 `database` 配置并在 `database.startup_timeout` 内自动重试 SQLite 锁繁忙。
 - **测试隔离**：`kxed-core` 的 `testing` 特性仅写入 `[dev-dependencies]`，确保 `PluginHarness` 不进入生产二进制。
 
 发布级插件的完整 `Cargo.toml` 模板：
@@ -204,7 +204,7 @@ Plugin 身份由 `PluginId::of::<P>()` 唯一标识，同一类型在一个组�
 
 - **只读预检方法**：`process_local_surfaces` 报告选用的进程内后端（覆盖 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger` 九个 `ProcessLocalSurface`，供 `N>1` 拦截未在 `fabric.allow_process_local` 承认的本地实现）；`check_config` 与无 `self` 的 `check_type_config` 在 `build` 前与离线 `config check` 执行配置校验。
 - **配置错误归类**：`build`、`check_config`、`process_local_surfaces` 及 `ctx.config::<T>()?` 自动归为配置错误（退出码见 [配置预检](../../../docs/CONFIGURATION.md#配置预检)）；`start` 内判定的配置错误须显式调 `PluginError::config("..")` 或 `.map_err(PluginError::into_config)?`，否则按外部连接失败处理（`serve` 退出 1，启动档命令退出 69）。
-- **复合插件转发**：组合其他插件的复合插件通过 `embedded_plugins()` 声明内嵌 `PluginId`，并必须在全部钩子中完整转发内嵌插件的同名钩子（参考 [`FlyDatabaseAccountPlugin`](../../../plugins/livecell/plugin/src/fly/database.rs)）。
+- **复合插件转发**：组合其他插件的复合插件通过 `embedded_plugins()` 声明内嵌 `PluginId`，并必须在全部钩子中完整转发内嵌插件的同名钩子（参考 [`FlyDatabaseAccountPlugin`](../../plugins/src/livecell/fly/database.rs)）。
 - **上下文时效与脱敏**：`PluginRun` 仅在当次钩子内有效，运行期派生任务须在 `start` 保存 `ctx.tasks()?`；SeaORM `DbErr` 可直接 `?` 自动脱敏，切勿将含连接串或 SQL 的原始 `DbErr` 传给 `PluginError::context` 拼接；重复注入同类型状态返回 `DuplicateState`。
 
 ## 4. lifecycle 与 rollback
@@ -341,7 +341,7 @@ pub async fn echo(mut socket: Ws) -> Result<(), AppErr> {
 |---|---|
 | `send_text` / `send_bytes` / `send_text_wait` | 前两者非阻塞试发（满返 `Reject::Busy`，文本收 `impl Into<Utf8Bytes>`）；`send_text_wait` 最多等 1 秒 |
 | `bind` / `unbind` / `join` / `leave` / `subscribe` / `close` | 维护在线 `Uid` 与 `topic` 订阅（`subscribe` 超限回 429 `topic_limit_exceeded`）及主动关闭连接 |
-| `identity` / `require_identity` / `grants` / `require_role` | 读取升级时身份，或异步复查认证记录与权限（撤销规则见 [AUTH 撤销与活动](../../../plugins/auth/docs/AUTH.md#撤销与活动)） |
+| `identity` / `require_identity` / `grants` / `require_role` | 读取升级时身份，或异步复查认证记录与权限（撤销规则见 [AUTH 撤销与活动](../../plugins/docs/AUTH.md#撤销与活动)） |
 | `state` / `require_state` / `config` / `app` | 经 `kxed_core::AppCtxAccess` 读取应用状态与配置 |
 
 需为同路径普通 HTTP GET 提供自定义降级响应时，使用 `ws_with_get`：
@@ -378,10 +378,10 @@ impl PluginCapability for MailCapability {}
 impl Plugin for MailPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration
-            .require::<kxed_plugin_redis::RedisPlugin>()
-            .require_capability::<kxed_plugin_authz::AuthorizationCapability>()
+            .require::<kxed_plugins::redis::RedisPlugin>()
+            .require_capability::<kxed_plugins::authz::AuthorizationCapability>()
             .provide_capability::<MailCapability>()
-            .after::<kxed_plugin_cache::CachePlugin>();
+            .after::<kxed_plugins::cache::CachePlugin>();
     }
 }
 ```
@@ -395,13 +395,13 @@ impl Plugin for MailPlugin {
 | `completion_barrier(barrier)` | 将 `Drain` 或 `Shutdown` 标为完成屏障，不按外层超时提前丢弃 future | 不适用 |
 | `publish(value)` | 发布构造期静态值，供其他插件在预检与 `start` 经 `probe.published::<T>()` 读取 | 无读者时无操作 |
 
-`publish` 常用于两类跨插件静态协作（离线 `config check` 不执行 `build`）：一是自挂登录页的插件发布 `LoginPageRegistration` 供 `AuthPlugin` 核验放行（见 [AUTH 签发与使用](../../../plugins/auth/docs/AUTH.md#签发与使用)）；二是多路 Procedure 传输插件（如 `McpPlugin`、`GrpcProceduresPlugin`）发布公共入口路径，使外层路径策略放行并交由内部 `Session` 逐调用鉴权：
+`publish` 常用于两类跨插件静态协作（离线 `config check` 不执行 `build`）：一是自挂登录页的插件发布 `LoginPageRegistration` 供 `AuthPlugin` 核验放行（见 [AUTH 签发与使用](../../plugins/docs/AUTH.md#签发与使用)）；二是多路 Procedure 传输插件（如 `McpPlugin`、`GrpcProceduresPlugin`）发布公共入口路径，使外层路径策略放行并交由内部 `Session` 逐调用鉴权：
 
 <!-- 不编译：示意多路传输插件在 declare 中发布 ProcedureTransportEndpoint -->
 ```rust,ignore
 impl Plugin for McpPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
-        declaration.publish(kxed_procedure::ProcedureTransportEndpoint::exact_post(
+        declaration.publish(kxed_runtime::procedure::ProcedureTransportEndpoint::exact_post(
             self.path.clone(),
         ));
     }
@@ -605,7 +605,7 @@ async fn shutdown_stops_and_joins_the_plugin_owned_service() {
 
 ### resident 归属
 
-仅依赖 `kxed-core` 的插件不持有 Resident 归属，本项在测试报告中明确标注 `SKIP` 与原因（应用层实体验证见 [`RESIDENT.md`](../../../capabilities/resident/docs/RESIDENT.md)）。
+仅依赖 `kxed-core` 的插件不持有 Resident 归属，本项在测试报告中明确标注 `SKIP` 与原因（应用层实体验证见 [`RESIDENT.md`](../../runtime/docs/RESIDENT.md)）。
 
 ### rollback
 
@@ -727,7 +727,7 @@ let (http, websocket) = graphs.into_parts();
 
 ## 13. 贡献运维命令
 
-使用 `#[derive(Command)]` 加 `owners = [P]` 为应用二进制贡献 CLI 子命令，命令仅在 `P` 被注册、按类型声明或内嵌时展示（属性全集见 [宏参考](../../macros/README.md#derivecommand)，官方参考见 `plugins/search/src/commands/mod.rs`）：
+使用 `#[derive(Command)]` 加 `owners = [P]` 为应用二进制贡献 CLI 子命令，命令仅在 `P` 被注册、按类型声明或内嵌时展示（属性全集见 [宏参考](../../macros/README.md#derivecommand)，官方参考见 `crates/plugins/src/search/commands/mod.rs`）：
 
 <!-- 不编译：片段，MailQueue 是本 plugin 在 start 里提供的 state -->
 ```rust,ignore
@@ -758,7 +758,7 @@ impl Command for MailPending {
 
 | 检查维度 | 准出核对项 |
 |---|---|
-| 命名与依赖 | 包名 `kxed-plugin-<domain>`、类型 `<Domain>Plugin`、配置前缀独立（如 `plugins.mail`）；`kxed-core` 用不带 `rev` 的 git 依赖，`testing` 仅放 `[dev-dependencies]`，不依赖 `kxed` 或 `kxed-fabric` |
+| 命名与依赖 | 包名 `kxed-plugin-<domain>`、类型 `<Domain>Plugin`、配置前缀独立（如 `plugins.mail`）；`kxed-core` 用不带 `rev` 的 git 依赖，`testing` 仅放 `[dev-dependencies]`，不依赖 `kxed` 或 `kxed-runtime` |
 | 配置与后台协程 | 配置全进 `ConfigSection` 且 fail-closed；后台工作全走受管任务并监听 `stop_token()`（进行中的外部 I/O 同样需 `select!` 监听取消，避免拖慢下游 Resident 停用） |
 | 资源回收与预算 | `start` 获取的资源在 `drain`/`shutdown` 幂等释放并有 `Drop` 兜底；停机超时从 `slice(fraction, floor)` 派生，不占满全部 `remaining()` |
 | 就绪与状态边界 | 外部短暂抖动用 `not_ready_soft`；不使用全局静态变量保存状态，不在请求热路径重解析配置，不占用 `/healthz`、`/readyz`、`/metrics` |

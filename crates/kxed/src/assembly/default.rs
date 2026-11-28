@@ -12,10 +12,10 @@ pub(crate) struct AssemblySettings {
     pub(crate) capabilities: kxed_core::ProcessCapabilities,
     pub(crate) transport: TransportLimits,
     pub(crate) serve: crate::runtime::HttpServeConfig,
-    pub(crate) task: kxed_task::TaskSettings,
+    pub(crate) task: kxed_runtime::task::TaskSettings,
     pub(crate) task_storage: crate::runtime::TaskStorageBackend,
-    pub(crate) resident: kxed_resident::ResidentSettings,
-    pub(crate) fabric: kxed_fabric::FabricHandle,
+    pub(crate) resident: kxed_runtime::resident::ResidentSettings,
+    pub(crate) fabric: kxed_runtime::fabric::FabricHandle,
 }
 
 impl DefaultAssembly {
@@ -24,9 +24,9 @@ impl DefaultAssembly {
         let mut ids = vec![
             PluginId::of::<PresencePlugin>(),
             PluginId::of::<EventPlugin>(),
-            PluginId::of::<kxed_resident::ResidentPlugin>(),
-            PluginId::of::<kxed_task::TaskPlugin>(),
-            PluginId::of::<kxed_procedure::ProcedurePlugin>(),
+            PluginId::of::<kxed_runtime::resident::ResidentPlugin>(),
+            PluginId::of::<kxed_runtime::task::TaskPlugin>(),
+            PluginId::of::<kxed_runtime::procedure::ProcedurePlugin>(),
             PluginId::of::<RuntimeViewPlugin>(),
             PluginId::of::<MailboxPlugin>(),
             PluginId::of::<TransportPlugin>(),
@@ -38,8 +38,8 @@ impl DefaultAssembly {
     /// 没有 Task 声明与 durable 订阅者时只有 `.within` 与维护状态用得到存储：缺省 SQLite 文件和沿用的业务库都不作 Task 存储打开，显式 `tasks.storage.url` 指向别的 SQL 库或 Redis、Valkey 时打开。
     /// `about` 用同一判定显示存储，与命令实际看到的一致。
     pub(crate) fn opens_task_storage(task_storage: &crate::runtime::TaskStorageBackend) -> bool {
-        let declared =
-            kxed_task::validate_registry().is_ok_and(super::durable_event::needs_task_storage);
+        let declared = kxed_runtime::task::validate_registry()
+            .is_ok_and(super::durable_event::needs_task_storage);
         let joinable = match task_storage {
             crate::runtime::TaskStorageBackend::Memory => false,
             #[cfg(feature = "task-sql")]
@@ -55,11 +55,11 @@ impl DefaultAssembly {
     /// `install` 与预检用同一份构造，Task 存储的进程内判定才一致。
     /// 没有打开 Task 存储时，沿用的业务库只承载维护状态的共享控制表，有 Task 声明与否都用 `database.url` 这一份配置；没有业务库时维护状态写本机文件。
     pub(crate) fn task_plugin(
-        task: kxed_task::TaskSettings,
+        task: kxed_runtime::task::TaskSettings,
         task_storage: crate::runtime::TaskStorageBackend,
-        store: Option<Arc<dyn kxed_task::storage::TaskStore>>,
-    ) -> kxed_task::TaskPlugin {
-        let plugin = kxed_task::TaskPlugin::new(task);
+        store: Option<Arc<dyn kxed_runtime::task::storage::TaskStore>>,
+    ) -> kxed_runtime::task::TaskPlugin {
+        let plugin = kxed_runtime::task::TaskPlugin::new(task);
         if let Some(store) = store {
             plugin.with_storage(store)
         } else if matches!(task_storage, crate::runtime::TaskStorageBackend::Memory) {
@@ -74,8 +74,8 @@ impl DefaultAssembly {
     #[cfg(feature = "task-sql")]
     fn unopened_storage(
         task_storage: crate::runtime::TaskStorageBackend,
-        plugin: kxed_task::TaskPlugin,
-    ) -> kxed_task::TaskPlugin {
+        plugin: kxed_runtime::task::TaskPlugin,
+    ) -> kxed_runtime::task::TaskPlugin {
         if task_storage.is_memory() {
             plugin
         } else if let crate::runtime::TaskStorageBackend::Business(config) = task_storage {
@@ -88,22 +88,22 @@ impl DefaultAssembly {
     #[cfg(not(feature = "task-sql"))]
     fn unopened_storage(
         _: crate::runtime::TaskStorageBackend,
-        plugin: kxed_task::TaskPlugin,
-    ) -> kxed_task::TaskPlugin {
+        plugin: kxed_runtime::task::TaskPlugin,
+    ) -> kxed_runtime::task::TaskPlugin {
         plugin.with_local_maintenance()
     }
 
     /// 应用 plugin 可以依赖或误重复注册的 capability plugin，`install` 与预检的依赖图用同一份构造；
     /// RuntimeView、Mailbox 与 Transport 是 crate 私有类型，应用无法依赖或重复注册它们，不进预检的图。
     pub(crate) fn capability_plugins(
-        task: kxed_task::TaskPlugin,
-        resident: kxed_resident::ResidentSettings,
+        task: kxed_runtime::task::TaskPlugin,
+        resident: kxed_runtime::resident::ResidentSettings,
     ) -> PluginRegistry {
         let mut registry = PluginRegistry::new();
         registry
             .register(PresencePlugin::new())
             .register(EventPlugin::new())
-            .register(kxed_resident::ResidentPlugin::new(resident))
+            .register(kxed_runtime::resident::ResidentPlugin::new(resident))
             .register(task);
         registry
     }
@@ -125,8 +125,8 @@ impl DefaultAssembly {
             return Err(format!("App::version must be 1..={MAX_APP_VERSION_BYTES} bytes").into());
         }
         EventPlugin::validate()?;
-        kxed_procedure::validate_registry()?;
-        kxed_procedure::check_app_route_conflicts(app.router.route_table())?;
+        kxed_runtime::procedure::validate_registry()?;
+        kxed_runtime::procedure::check_app_route_conflicts(app.router.route_table())?;
         check_kind_collision().map_err(|error| error.to_string().into())
     }
 
@@ -188,7 +188,7 @@ impl DefaultAssembly {
             .with_control_adapter(control);
         let task = std::mem::take(&mut app.task_middleware)
             .into_iter()
-            .fold(task, kxed_task::TaskPlugin::with_middleware);
+            .fold(task, kxed_runtime::task::TaskPlugin::with_middleware);
         plugins.register_all(Self::capability_plugins(task, resident))?;
         let app_version = app
             .version

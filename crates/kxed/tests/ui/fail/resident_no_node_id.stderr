@@ -1,14 +1,14 @@
-error[E0425]: cannot find type `NodeId` in crate `kxed_resident`
-  --> tests/ui/fail/resident_no_node_id.rs:16:27
+error[E0425]: cannot find type `NodeId` in module `kxed_runtime::resident`
+  --> tests/ui/fail/resident_no_node_id.rs:16:36
    |
-16 |     let _: kxed_resident::NodeId;
-   |                           ^^^^^^ not found in `kxed_resident`
+16 |     let _: kxed_runtime::resident::NodeId;
+   |                                    ^^^^^^ not found in `kxed_runtime::resident`
 
-error[E0599]: no associated function or constant named `node` found for struct `kxed_resident::ResidentCtx` in the current scope
+error[E0599]: no associated function or constant named `node` found for struct `kxed::prelude::ResidentCtx` in the current scope
   --> tests/ui/fail/resident_no_node_id.rs:14:42
    |
 14 |     let _ = kxed::resident::ResidentCtx::node;
-   |                                          ^^^^ associated function or constant not found in `kxed_resident::ResidentCtx`
+   |                                          ^^^^ associated function or constant not found in `kxed::prelude::ResidentCtx`
 
 error[E0599]: no associated function or constant named `owner` found for struct `ResidentRef<R>` in the current scope
   --> tests/ui/fail/resident_no_node_id.rs:15:51

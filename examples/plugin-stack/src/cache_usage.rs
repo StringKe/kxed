@@ -1,7 +1,7 @@
 //! `Cache` 原语的两种常见写法：按用户的固定窗口限额，与读穿缓存一个 JSON 结构。
 
 use kxed::prelude::*;
-use kxed_plugin_cache::{Cache, CacheError};
+use kxed_plugins::cache::{Cache, CacheError};
 use std::future::Future;
 use std::time::Duration;
 

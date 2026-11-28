@@ -1,4 +1,4 @@
-use kxed_task::{QueueSettings, TaskSettings};
+use kxed_runtime::task::{QueueSettings, TaskSettings};
 use std::collections::BTreeMap;
 
 /// `tasks.queues`：声明过的队列自动存在，`default_concurrency` 是它们的缺省并发，`<name>.concurrency` 单独改某个队列；名字与并发的合法性由 `TaskSettings::validate` 统一判定。
@@ -68,7 +68,7 @@ pub(super) fn apply(queues: &QueuesSection, settings: &mut TaskSettings) {
 mod tests {
     use crate::runtime::RuntimeConfig;
     use kxed_core::ConfigLoader;
-    use kxed_task::QueueSettings;
+    use kxed_runtime::task::QueueSettings;
 
     fn loaded(root: &std::path::Path, files: bool, dotenv: bool) -> Vec<QueueSettings> {
         let repository = ConfigLoader::testing()

@@ -1,11 +1,11 @@
 use crate::model;
 use crate::procedures::RENAME;
-use kxed_livecell_fly::sdui::{
+use kxed_livecell::fly::sdui::{
     Infolist, Modal, Schema, SharedRecordSource, Table, TableQuery, TableState, TextColumn,
     TextEntry, TextInput, Viewer,
 };
-use kxed_livecell_fly::seaorm::{RecordKey, SeaOrmStore, record_key};
-use kxed_livecell_fly::{
+use kxed_livecell::fly::seaorm::{RecordKey, SeaOrmStore, record_key};
+use kxed_livecell::fly::{
     ActionScope, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceErrorKind, ResourceRoutes,
 };

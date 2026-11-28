@@ -4,9 +4,9 @@
 
 ## 核心看点
 
-- 组合 `SchemaComponent` trait、`Field` 通用包装层与 `field_builders!` 宏三步完成控件封装，规范见 [SDUI 扩展指南](../../plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md) 与 [三步骨架](../../plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md#31-三步骨架)。
-- 通过 `ElementKind::input_control` 继承内置 `kxed-input` 视觉基类，并用 `style!(file: "assets/rating.css")` 按需挂载组件私有样式，见 [ElementKind 主题槽位](../../plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md#8-elementkind-主题槽位)。
-- 复用 `prepared.choice_control_attributes(ChoiceControlKind::Radio)` 自动接入 `.live()` 实时回传通道、禁用/只读锁定与 `aria-*` 关联，并用 `field_builders!(Rating)` 生成全套链式 builder，见 [控件属性与 wrap](../../plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md#34-控件属性与-wrap) 与 [builder 宏清单](../../plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md#37-builder-宏清单)。
+- 组合 `SchemaComponent` trait、`Field` 通用包装层与 `field_builders!` 宏三步完成控件封装，规范见 [SDUI 扩展指南](../../crates/livecell/docs/LIVECELL-COMPONENT.md) 与 [三步骨架](../../crates/livecell/docs/LIVECELL-COMPONENT.md#31-三步骨架)。
+- 通过 `ElementKind::input_control` 继承内置 `kxed-input` 视觉基类，并用 `style!(file: "assets/rating.css")` 按需挂载组件私有样式，见 [ElementKind 主题槽位](../../crates/livecell/docs/LIVECELL-COMPONENT.md#8-elementkind-主题槽位)。
+- 复用 `prepared.choice_control_attributes(ChoiceControlKind::Radio)` 自动接入 `.live()` 实时回传通道、禁用/只读锁定与 `aria-*` 关联，并用 `field_builders!(Rating)` 生成全套链式 builder，见 [控件属性与 wrap](../../crates/livecell/docs/LIVECELL-COMPONENT.md#34-控件属性与-wrap) 与 [builder 宏清单](../../crates/livecell/docs/LIVECELL-COMPONENT.md#37-builder-宏清单)。
 
 ## 本地运行
 
@@ -26,7 +26,7 @@ curl --fail --silent http://127.0.0.1:18081/ | grep -o 'class="demo-rating"'
 curl --fail --silent http://127.0.0.1:18081/ | grep -o 'aria-required="true"'
 ```
 
-预期依次输出 `5`、`class="demo-rating"` 与 `aria-required="true"`。运行单元级 HTML 渲染断言测试（见 [单元级直接渲染断言](../../plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md#131-单元级直接渲染断言)）：
+预期依次输出 `5`、`class="demo-rating"` 与 `aria-required="true"`。运行单元级 HTML 渲染断言测试（见 [单元级直接渲染断言](../../crates/livecell/docs/LIVECELL-COMPONENT.md#131-单元级直接渲染断言)）：
 
 ```bash
 cargo test --locked -p kxed-example-livecell-custom-field

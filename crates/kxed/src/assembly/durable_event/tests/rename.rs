@@ -4,8 +4,8 @@ use super::super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
 use super::keyed::runtime;
 use crate::{event, on, App, AppCtx, AppErr, CallFailure};
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_event::Event;
-use kxed_task::{
+use kxed_runtime::event::Event;
+use kxed_runtime::task::{
     AppCtxTasks as _, DeadLetterQuery, RetryPolicy, TaskFailure, TaskOutcome, TaskService, TaskSpec,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,7 +34,7 @@ fn record(handler: &str, n: u64) -> DurableEventDelivery {
     DurableEventDelivery {
         event: Renamed::NAME.to_owned(),
         handler: handler.to_owned(),
-        payload: kxed_event::payload_bytes(&Renamed { n }).expect("encode"),
+        payload: kxed_runtime::event::payload_bytes(&Renamed { n }).expect("encode"),
     }
 }
 
@@ -47,7 +47,7 @@ fn retried(error: &DurableDeliveryError) -> bool {
 /// 缺省持久名字是函数名，不带 crate 前缀与模块路径。
 #[tokio::test]
 async fn a_default_name_is_the_function_name() {
-    let named = kxed_event::durable_name("on_defaulted").expect("durable name");
+    let named = kxed_runtime::event::durable_name("on_defaulted").expect("durable name");
     assert!(!named.explicit);
     let app = AppCtx::new(kxed_core::plugin::AppState::default());
     deliver(record("on_defaulted", 0), app, None)
@@ -90,7 +90,7 @@ async fn the_name_aliases_and_former_default_reach_the_subscriber() {
             .await
             .unwrap_or_else(|error| panic!("{name} reaches the subscriber: {error:?}"));
     }
-    let named = kxed_event::durable_name("billing.on_renamed").expect("durable name");
+    let named = kxed_runtime::event::durable_name("billing.on_renamed").expect("durable name");
     assert!(named.explicit);
     assert_eq!(named.aliases, ["app::orders::on_renamed"]);
 

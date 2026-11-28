@@ -2,7 +2,7 @@ use super::{installed_user_push, NotificationPushed};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::UserNotice;
 use kxed_core::{PushError, Reject, Uid};
-use kxed_event::{__event_codec, encode_event, event_json_from_parts, Event};
+use kxed_runtime::event::{__event_codec, encode_event, event_json_from_parts, Event};
 use serde_json::json;
 
 fn notice() -> UserNotice {
@@ -29,7 +29,7 @@ fn the_frame_survives_the_binary_codec_and_keeps_its_json_envelope() {
         name: notice.name.clone(),
         body: notice.body.clone(),
     };
-    let binary = encode_event(&frame, kxed_fabric::MAX_PAYLOAD).unwrap();
+    let binary = encode_event(&frame, kxed_runtime::fabric::MAX_PAYLOAD).unwrap();
     let codec = __event_codec(NotificationPushed::NAME);
     let json = event_json_from_parts(&codec, &binary).unwrap();
     let envelope: serde_json::Value = serde_json::from_slice(&json).unwrap();

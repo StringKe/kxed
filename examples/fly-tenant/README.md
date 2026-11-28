@@ -4,10 +4,10 @@
 
 ## 核心看点
 
-- **开箱即用的账户与会话安全**：`FlyAccountPlugin::seaorm` 内置账户表、Cookie 会话、TOTP 两步验证与 `fly` 运维命令，见 [Fly 账户与会话](../../plugins/livecell/fly/docs/FLY.md#账户与会话) 与 [账户运维命令](../../plugins/livecell/fly/docs/FLY.md#账户运维命令)。
-- **租户与行级双重隔离**：租户身份只取自受验证会话的 `Viewer::tenant()`，订单列表、详情、回收站及条件写全程受 `DataScope` 与 `OrderPolicy` 约束，见 [租户权限与数据条件](../../plugins/livecell/fly/docs/FLY.md#租户权限与数据条件)。
-- **主从关联与实时看板**：订单 CRUD 直接绑定 `orders.*` 六个 procedure，明细子表经 `Panel::relation::<Orders>` 挂载（见 [关联 CRUD 页面](../../plugins/livecell/fly/docs/FLY.md#关联-crud-页面)），`/t/{tenant}/board` 发货台订阅 `orders.feed` 实时刷新。
-- **独立运维面板与多语言**：运维租户 `ops` 在根路径 `/` 管理租户目录、任务队列、死信、请求记录与 `OrderSettings` 动态配置页（见 [Fly 设置页](../../plugins/settings/README.md#fly-设置页)），支持中英切换、顶栏全局搜索与模拟登录。
+- **开箱即用的账户与会话安全**：`FlyAccountPlugin::seaorm` 内置账户表、Cookie 会话、TOTP 两步验证与 `fly` 运维命令，见 [Fly 账户与会话](../../crates/livecell/docs/FLY.md#账户与会话) 与 [账户运维命令](../../crates/livecell/docs/FLY.md#账户运维命令)。
+- **租户与行级双重隔离**：租户身份只取自受验证会话的 `Viewer::tenant()`，订单列表、详情、回收站及条件写全程受 `DataScope` 与 `OrderPolicy` 约束，见 [租户权限与数据条件](../../crates/livecell/docs/FLY.md#租户权限与数据条件)。
+- **主从关联与实时看板**：订单 CRUD 直接绑定 `orders.*` 六个 procedure，明细子表经 `Panel::relation::<Orders>` 挂载（见 [关联 CRUD 页面](../../crates/livecell/docs/FLY.md#关联-crud-页面)），`/t/{tenant}/board` 发货台订阅 `orders.feed` 实时刷新。
+- **独立运维面板与多语言**：运维租户 `ops` 在根路径 `/` 管理租户目录、任务队列、死信、请求记录与 `OrderSettings` 动态配置页（见 [Fly 设置页](../../crates/plugins/docs/SETTINGS.md#fly-设置页)），支持中英切换、顶栏全局搜索与模拟登录。
 
 ```mermaid
 flowchart LR
@@ -42,7 +42,7 @@ target/debug/kxed-example-fly-tenant &
 | `carol` | `globex` | `admin` | 无 TOTP；仅可见并管理 `globex` 租户数据，与 `acme` 完全隔离 |
 | `olivia` | `ops` | `operator` | 无业务租户订单权限；拥有 `/` 运维总台与全局用户管理权限 |
 
-部署在反向代理后方时须注入 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`（见 [部署到反向代理之后](../../plugins/livecell/fly/docs/FLY-GUIDE.md#部署到反向代理之后)）；多进程运行需共享数据库与 `app.key`，并配置 `security-redis` 限流或显式声明 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`。
+部署在反向代理后方时须注入 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`（见 [部署到反向代理之后](../../crates/livecell/docs/FLY-GUIDE.md#部署到反向代理之后)）；多进程运行需共享数据库与 `app.key`，并配置 `security-redis` 限流或显式声明 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`。
 
 ## 验证请求
 

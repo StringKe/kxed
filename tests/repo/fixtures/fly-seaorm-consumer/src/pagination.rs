@@ -1,5 +1,5 @@
-use kxed_livecell_fly::sdui::{LivecellRuntime, SharedRecordSource, TableQuery, TableUrl, Viewer};
-use kxed_livecell_fly::ResourceRoutes;
+use kxed_livecell::fly::sdui::{LivecellRuntime, SharedRecordSource, TableQuery, TableUrl, Viewer};
+use kxed_livecell::fly::ResourceRoutes;
 
 pub async fn verify(
     runtime: &LivecellRuntime,

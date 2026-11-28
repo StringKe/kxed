@@ -7,7 +7,7 @@ use kxed_core::access::{
 };
 use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginError, PluginResult, PluginRun};
 use kxed_core::{AppErr, GuardName, Identity, StatusCode};
-use kxed_procedure::{Credential, IdentityResolution};
+use kxed_runtime::procedure::{Credential, IdentityResolution};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::sync::{Arc, RwLock};

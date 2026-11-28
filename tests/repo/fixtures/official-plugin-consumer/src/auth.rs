@@ -1,10 +1,10 @@
 use kxed_core::{audit::AuditConfig, testing::PluginHarness, ConfigLoader, ExposeSecret};
-use kxed_plugin_auth::{
+use kxed_plugins::auth::{
     sea_orm::{ConnectOptions, Database},
     AuthError, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
     RevokeScope, SqlAuthStore, StoredAuthSession,
 };
-use kxed_plugin_session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
+use kxed_plugins::session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
 use std::sync::Arc;
 
 /// consumer 没有账户表，账户总是有效；真实应用在这里查询账户状态与安全戳。

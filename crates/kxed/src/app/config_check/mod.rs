@@ -114,8 +114,10 @@ impl Serialize for Fingerprint<'_> {
 }
 
 /// `call_timeout` 小于接管跨度时，一次调用可能落在冷接管的握手里；它是提示而不是失败。
-fn resident_call_timeout_hint(settings: &kxed_resident::ResidentSettings) -> Option<String> {
-    let span = kxed_resident::claim_span(settings);
+fn resident_call_timeout_hint(
+    settings: &kxed_runtime::resident::ResidentSettings,
+) -> Option<String> {
+    let span = kxed_runtime::resident::claim_span(settings);
     (settings.call_timeout < span).then(|| {
         format!(
             "residents.call_timeout ({:?}) is below the leave-hold window ({:?}): a cold takeover may not finish within one call",
@@ -127,7 +129,7 @@ fn resident_call_timeout_hint(settings: &kxed_resident::ResidentSettings) -> Opt
 /// 只依赖加载结果，校验失败时也给出，多机对比指纹时 FAIL 的进程同样可比。
 /// 取指纹要读各键，读过的 section 会被算作应用自用，所以要在全部判定之后调用。
 fn cluster_fingerprints(repository: &ConfigRepository) -> Vec<(String, String)> {
-    kxed_fabric::cluster_consistent_fingerprints(repository)
+    kxed_runtime::fabric::cluster_consistent_fingerprints(repository)
 }
 
 impl App {
@@ -165,7 +167,7 @@ impl App {
         report
             .errors
             .extend(listeners.into_iter().filter_map(Result::err));
-        if let Err(error) = kxed_fabric::allowed_process_local(repository) {
+        if let Err(error) = kxed_runtime::fabric::allowed_process_local(repository) {
             report.errors.push(error.to_string());
         }
         // embedded 只让 section 有读者；probe 与其余判定按 start 实际注册的条目，不含 embedded。
@@ -224,7 +226,8 @@ impl App {
             &registered,
             parts.fabric.capabilities,
         ));
-        if let Err(error) = kxed_resident::check_hosting(&parts.resident, parts.fabric.capabilities)
+        if let Err(error) =
+            kxed_runtime::resident::check_hosting(&parts.resident, parts.fabric.capabilities)
         {
             report.errors.push(error.to_string());
         }

@@ -1,0 +1,308 @@
+//! `Resident::tick` 行为测试：仅在归属节点执行、与 `handle` 互斥串行、报错不停用实体、不延长空闲寿命、让出后立即停止。
+
+use crate::fabric::NodeId;
+use crate::resident::contract::{Resident, ResidentCtx};
+use crate::resident::service::RouteTarget;
+use crate::resident::{ResidentId, ResidentService, ResidentSettings};
+use kxed_core::plugin::AppState;
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+mod callback_metrics;
+mod handle_interruption;
+mod interruption;
+mod tick_interruption;
+mod tick_metrics;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Unit;
+
+macro_rules! trivial_resident {
+    ($name:ident, $kind:expr, $resident_name:literal, $idle:expr, $tick:expr) => {
+        impl Resident for $name {
+            type Call = Unit;
+            type Reply = Unit;
+            type Error = Unit;
+            const NAME: &'static str = $resident_name;
+            const KEY: u64 = $kind;
+            const MAX_ENCODED_CALL_BYTES: usize = 64;
+            const MAX_ENCODED_REPLY_BYTES: usize = 64;
+            const IDLE_TIMEOUT: Duration = $idle;
+            const TICK_INTERVAL: Duration = $tick;
+
+            async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
+                Ok($name)
+            }
+
+            async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+                $name::on_handle();
+                Ok(Unit)
+            }
+
+            async fn tick(&mut self, _ctx: &ResidentCtx) -> Result<(), Unit> {
+                $name::on_tick().await
+            }
+        }
+    };
+}
+
+fn settings() -> ResidentSettings {
+    ResidentSettings {
+        call_timeout: Duration::from_secs(3),
+        deactivate_timeout: Duration::from_secs(1),
+        ..ResidentSettings::default()
+    }
+}
+
+fn service() -> Arc<ResidentService> {
+    Arc::new(ResidentService::new(settings(), AppState::default()).unwrap())
+}
+
+async fn wait_until(mut predicate: impl FnMut() -> bool, what: &str) {
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    while !predicate() {
+        assert!(tokio::time::Instant::now() < deadline, "{what}");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+struct Untimed;
+impl Untimed {
+    fn on_handle() {}
+    async fn on_tick() -> Result<(), Unit> {
+        Ok(())
+    }
+}
+trivial_resident!(
+    Untimed,
+    40_810,
+    "kxed.resident.tests.tick-untimed",
+    Duration::from_millis(20),
+    Duration::ZERO
+);
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_zero_tick_interval_never_calls_tick() {
+    let service = service();
+    let room = service.resident::<Untimed>(ResidentId::new("room-1").unwrap());
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    wait_until(|| service.active() == 0, "实体没有被空闲回收").await;
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.deactivate_idle, 1);
+    assert_eq!(snapshot.tick_total, 0);
+}
+
+struct Unbounded;
+impl Unbounded {
+    fn on_handle() {}
+    async fn on_tick() -> Result<(), Unit> {
+        Ok(())
+    }
+}
+trivial_resident!(
+    Unbounded,
+    40_818,
+    "kxed.resident.tests.tick-unbounded",
+    Duration::from_secs(u64::MAX),
+    Duration::from_secs(u64::MAX)
+);
+
+/// 超出 `Instant` 表示范围的 idle 与 tick 间隔等价于常驻、永不 tick，不能让 actor panic。
+/// paused time 下 sleep 只在运行时空闲后推进，窗口结束时 actor 已经停在 select 上。
+#[tokio::test(start_paused = true)]
+async fn unrepresentable_idle_and_tick_intervals_mean_never() {
+    let service = service();
+    let room = service.resident::<Unbounded>(ResidentId::new("room-1").unwrap());
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(service.active(), 1);
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.activate_ok, 1);
+    assert_eq!(snapshot.tick_total, 0);
+}
+
+struct Ticking;
+impl Ticking {
+    fn on_handle() {}
+    async fn on_tick() -> Result<(), Unit> {
+        Ok(())
+    }
+}
+trivial_resident!(
+    Ticking,
+    40_811,
+    "kxed.resident.tests.tick-ticking",
+    Duration::ZERO,
+    Duration::from_millis(20)
+);
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tick_fires_repeatedly_while_the_entity_stays_active() {
+    let service = service();
+    let room = service.resident::<Ticking>(ResidentId::new("room-1").unwrap());
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    wait_until(
+        || service.metrics_snapshot().tick_total >= 3,
+        "tick 没有按间隔重复触发",
+    )
+    .await;
+    assert_eq!(service.metrics_snapshot().tick_error_total, 0);
+}
+
+/// `tick` 与 `handle` 共用同一主循环，日志中 `handle` 绝不出现在 `tick-start` 与 `tick-end` 之间。
+static SERIAL_LOG: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+struct Serial;
+impl Serial {
+    fn on_handle() {
+        SERIAL_LOG.lock().unwrap().push("handle");
+    }
+    async fn on_tick() -> Result<(), Unit> {
+        SERIAL_LOG.lock().unwrap().push("tick-start");
+        tokio::time::sleep(Duration::from_millis(40)).await;
+        SERIAL_LOG.lock().unwrap().push("tick-end");
+        Ok(())
+    }
+}
+trivial_resident!(
+    Serial,
+    40_812,
+    "kxed.resident.tests.tick-serial",
+    Duration::ZERO,
+    Duration::from_millis(20)
+);
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn tick_and_handle_never_run_concurrently() {
+    let service = service();
+    let room = service.resident::<Serial>(ResidentId::new("room-1").unwrap());
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    for _ in 0..12 {
+        tokio::time::sleep(Duration::from_millis(15)).await;
+        assert_eq!(room.call(Unit).await, Ok(Unit));
+    }
+    let log = SERIAL_LOG.lock().unwrap().clone();
+    let mut inside_tick = false;
+    for entry in &log {
+        match *entry {
+            "tick-start" => inside_tick = true,
+            "tick-end" => inside_tick = false,
+            _ => assert!(!inside_tick, "handle 在一次 tick 执行期间被处理了: {log:?}"),
+        }
+    }
+    assert!(
+        log.iter().filter(|entry| **entry == "tick-end").count() >= 2,
+        "{log:?}"
+    );
+    assert!(service.metrics_snapshot().tick_total >= 2);
+}
+
+static FAILING_TICKS: AtomicUsize = AtomicUsize::new(0);
+
+struct Failing;
+impl Failing {
+    fn on_handle() {}
+    async fn on_tick() -> Result<(), Unit> {
+        FAILING_TICKS.fetch_add(1, Ordering::SeqCst);
+        Err(Unit)
+    }
+}
+trivial_resident!(
+    Failing,
+    40_813,
+    "kxed.resident.tests.tick-failing",
+    Duration::ZERO,
+    Duration::from_millis(20)
+);
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failing_tick_only_counts_and_never_deactivates_the_entity() {
+    let service = service();
+    let room = service.resident::<Failing>(ResidentId::new("room-1").unwrap());
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    wait_until(
+        || service.metrics_snapshot().tick_error_total >= 3,
+        "失败的 tick 没有被计数",
+    )
+    .await;
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.tick_error_total, snapshot.tick_total);
+    assert_eq!(snapshot.deactivate_relocated, 0);
+    assert_eq!(snapshot.deactivate_stopped, 0);
+    assert_eq!(service.active(), 1, "tick 失败不能让实体掉线");
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    assert!(FAILING_TICKS.load(Ordering::SeqCst) >= 3);
+}
+
+struct Reclaimed;
+impl Reclaimed {
+    fn on_handle() {}
+    async fn on_tick() -> Result<(), Unit> {
+        Ok(())
+    }
+}
+trivial_resident!(
+    Reclaimed,
+    40_814,
+    "kxed.resident.tests.tick-reclaimed",
+    Duration::from_millis(200),
+    Duration::from_millis(20)
+);
+
+/// `tick` 不重置空闲计时，配置了周期回调的实体在无外部调用达到 `IDLE_TIMEOUT` 后照常回收。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_ticking_entity_is_still_reclaimed_when_it_goes_idle() {
+    let service = service();
+    let room = service.resident::<Reclaimed>(ResidentId::new("room-1").unwrap());
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    wait_until(|| service.active() == 0, "带 tick 的实体没有被空闲回收").await;
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.deactivate_idle, 1);
+    assert!(snapshot.tick_total >= 3, "{snapshot:?}");
+}
+
+struct Yielded;
+impl Yielded {
+    fn on_handle() {}
+    async fn on_tick() -> Result<(), Unit> {
+        Ok(())
+    }
+}
+trivial_resident!(
+    Yielded,
+    40_815,
+    "kxed.resident.tests.tick-yielded",
+    Duration::ZERO,
+    Duration::from_millis(20)
+);
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_tick_runs_after_the_relocate_signal() {
+    let local = NodeId(1);
+    let (service, placement) =
+        ResidentService::for_clustered_test(settings(), AppState::default(), local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    assert_eq!(
+        service.resident::<Yielded>(id.clone()).call(Unit).await,
+        Ok(Unit)
+    );
+    wait_until(
+        || service.metrics_snapshot().tick_total >= 2,
+        "tick 没有开始触发",
+    )
+    .await;
+
+    placement.publish_single(local, NodeId(2));
+    assert!(matches!(
+        service.route::<Yielded>(&id, 0),
+        Ok(RouteTarget::Foreign(_))
+    ));
+    // active 归零发生在 actor loop 退出之后，tick 只在这个 loop 里跑，此后不会再有 tick。
+    wait_until(|| service.active() == 0, "让出信号没有让实例退出").await;
+    assert_eq!(service.metrics_snapshot().deactivate_relocated, 1);
+}

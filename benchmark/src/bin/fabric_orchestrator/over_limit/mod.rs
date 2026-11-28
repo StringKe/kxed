@@ -7,7 +7,7 @@ mod probe;
 use crate::process::{node_bin, signal, TempWorkspace};
 use kxed_bench::epoch_ms;
 use kxed_bench::launch::Launcher;
-use kxed_fabric::MAX_NODES;
+use kxed_runtime::fabric::MAX_NODES;
 use node::{wait_clean_exit, Node, Spec};
 use probe::{gauges, status, Gauges};
 use std::time::{Duration, Instant};

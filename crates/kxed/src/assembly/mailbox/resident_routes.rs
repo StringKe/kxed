@@ -2,8 +2,8 @@
 
 use super::{MailboxRouter, RuntimeViewState};
 use crate::plugin::{PluginId, PluginResult};
-use kxed_fabric::{KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY, KIND_RESIDENT_RELEASE};
-use kxed_resident::{ResidentPlugin, ResidentService};
+use kxed_runtime::fabric::{KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY, KIND_RESIDENT_RELEASE};
+use kxed_runtime::resident::{ResidentPlugin, ResidentService};
 use std::sync::Arc;
 use tracing::Instrument as _;
 
@@ -30,7 +30,7 @@ fn register_call(
         let service = service.clone();
         let span = handle_span(envelope.trace.as_ref());
         Box::pin(
-            async move { Ok(kxed_resident::dispatch_call(service, envelope.payload).await) }
+            async move { Ok(kxed_runtime::resident::dispatch_call(service, envelope.payload).await) }
                 .instrument(span),
         )
     })
@@ -52,7 +52,7 @@ fn register_notify(
     let service = service.clone();
     router.register_tell(KIND_RESIDENT_NOTIFY, owner, move |envelope| {
         handle_span(envelope.trace.as_ref())
-            .in_scope(|| kxed_resident::dispatch_notify(service.clone(), envelope.payload))
+            .in_scope(|| kxed_runtime::resident::dispatch_notify(service.clone(), envelope.payload))
     })
 }
 
@@ -65,7 +65,11 @@ fn register_release(
     router.register_ask(KIND_RESIDENT_RELEASE, owner, move |envelope| {
         let service = service.clone();
         Box::pin(async move {
-            let reply = kxed_resident::dispatch_release(service, envelope.source, envelope.payload);
+            let reply = kxed_runtime::resident::dispatch_release(
+                service,
+                envelope.source,
+                envelope.payload,
+            );
             Ok(reply.await)
         })
     })

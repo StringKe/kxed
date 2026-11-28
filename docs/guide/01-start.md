@@ -104,7 +104,7 @@ channel = "1.98.1"
 
 ## 按需开启官方插件
 
-登录、安全限流、数据库、搜索等扩展功能都做成了可选的官方插件，需要哪个就在 `Cargo.toml` 的 `features` 里填上对应名字。例如同时开启安全防护与 Cookie 会话可写 `kxed = { version = "0.0.1-alpha", features = ["security", "session"] }`，全部可选功能见 [官方插件总表](../../plugins/README.md)。
+登录、安全限流、数据库、搜索等扩展功能都做成了可选的官方插件，需要哪个就在 `Cargo.toml` 的 `features` 里填上对应名字。例如同时开启安全防护与 Cookie 会话可写 `kxed = { version = "0.0.1-alpha", features = ["security", "session"] }`，全部可选功能见 [官方插件总表](../../crates/plugins/docs/README.md)。
 
 ## 常用开发约定
 
@@ -126,4 +126,4 @@ channel = "1.98.1"
 
 - [SPEC 第 2 节](../SPEC.md#2-应用依赖和入口)：`prelude` 导出清单与各功能模块路径
 - [配置参考的进程缺省行为](../CONFIGURATION.md#进程缺省行为)：零配置下的默认端口与目录约定
-- [官方插件总表](../../plugins/README.md)：所有官方插件的 feature 名称与功能说明
+- [官方插件总表](../../crates/plugins/docs/README.md)：所有官方插件的 feature 名称与功能说明

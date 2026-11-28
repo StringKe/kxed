@@ -10,7 +10,7 @@ use std::path::Path;
 use toml::{Table, Value};
 
 pub(super) const RELEASING: &str = "docs/RELEASING.md";
-const CRATE_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
+const CRATE_ROOTS: &[&str] = &["crates/"];
 const SECTIONS: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
 const COUNT_PREFIX: &str = "没有 `publish = false` 的 ";
 const COUNT_SUFFIX: &str = " 个 crate";

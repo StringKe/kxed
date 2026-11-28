@@ -1,5 +1,5 @@
 use kxed_core::{AppCtx, AppErr};
-use proc_runtime::{find, query, HttpMethod, Procedure};
+use proc_runtime::procedure::{find, query, HttpMethod, Procedure};
 
 #[query(name = "renamed.ping", public, get = "/renamed/ping")]
 async fn renamed_ping(_ctx: &AppCtx) -> Result<u32, AppErr> {

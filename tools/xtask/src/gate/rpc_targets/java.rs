@@ -21,7 +21,7 @@ const JACKSON: &[(&str, &str)] = &[
         "e5b60c3088e0887b290ff9226394354589a1dad583743944b7f5538661056b4c",
     ),
 ];
-const GOLDEN: &str = "plugins/rpc-java/tests/generated/KxedRpc.java";
+const GOLDEN: &str = "crates/plugins/tests/rpc_java/generated/KxedRpc.java";
 const SAMPLE: &str = "examples/rpc-clients/clients/java/Sample.java";
 
 pub(super) fn run(site: &Site) -> Result<()> {

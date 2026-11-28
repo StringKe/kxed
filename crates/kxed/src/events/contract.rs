@@ -1,8 +1,8 @@
 use super::{checked_snapshot, fanout_frame};
 use crate::runtime::Runtime;
 use bytes::Bytes;
-use kxed_fabric::Reject;
-use kxed_presence::{BroadcastError, ClientFrame};
+use kxed_runtime::fabric::Reject;
+use kxed_runtime::presence::{BroadcastError, ClientFrame};
 use std::sync::Arc;
 
 /// 契约事件的发布：name 与 payload 来自 `ctx.publish::<E>`，没有编译期的 `Event::NAME`；可靠订阅的 `seq` 随帧送到客户端。
@@ -36,7 +36,7 @@ fn named_frame(
     }
     let websocket = serde_json::to_vec(&frame).map_err(|_| Reject::Encode)?;
     Ok(ClientFrame::event_with_websocket(
-        kxed_event::__event_codec(name),
+        kxed_runtime::event::__event_codec(name),
         Bytes::from(websocket.clone()),
         Bytes::from(websocket),
     ))

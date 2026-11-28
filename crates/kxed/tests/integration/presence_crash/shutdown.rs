@@ -1,7 +1,7 @@
 use super::{node_config, spawn, storage, wait_live_nodes, POLL};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_fabric::FabricHandle;
+use kxed_runtime::fabric::FabricHandle;
 
 /// 对端刚被 SIGKILL、membership 还没判死它时立即停机：最终快照对这个不应答、没宣告离开的对端到期放弃，停机成功。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

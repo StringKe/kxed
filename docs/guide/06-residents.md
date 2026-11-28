@@ -285,7 +285,7 @@ pub(crate) async fn snapshot(
 }
 ```
 
-真实数据库里把 `save` 写成带 `WHERE fence <= $fence` 的条件更新即可彻底防脑裂（完整 SQL 落地见 [examples/resident-sql](../../examples/resident-sql/README.md)，合同见 [生命周期](../../capabilities/resident/docs/RESIDENT.md#3-生命周期)）。
+真实数据库里把 `save` 写成带 `WHERE fence <= $fence` 的条件更新即可彻底防脑裂（完整 SQL 落地见 [examples/resident-sql](../../examples/resident-sql/README.md)，合同见 [生命周期](../../crates/runtime/docs/RESIDENT.md#3-生命周期)）。
 
 ## 验证
 
@@ -355,7 +355,7 @@ impl Handles<Total> for Likes {
 
 ## 声明参数
 
-`#[resident(..)]` 常用属性参数速查如下（完整定义见 [RESIDENT 声明](../../capabilities/resident/docs/RESIDENT.md#2-声明)）：
+`#[resident(..)]` 常用属性参数速查如下（完整定义见 [RESIDENT 声明](../../crates/runtime/docs/RESIDENT.md#2-声明)）：
 
 | 属性参数 | 示例 | 作用 |
 | --- | --- | --- |
@@ -365,7 +365,7 @@ impl Handles<Total> for Likes {
 | `max_call` / `max_reply` | `max_call = 16384` | 收紧单次入站消息或返回值的最大字节数（默认采用协议上限） |
 
 - 错误与改名兼容：`error` 默认取 `activate` 返回值 `Result<Self, E>` 中的 `E`（同一实体的所有 `Handles` 共用该错误类型）；重命名消息结构体时加 `#[handles(name = "旧类型名")]` 固定原名（见 [跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)），新增字段标 `#[serde(default)]`。
-- 启动自动预热：不等客户端访问就要在启动或换节点后立刻跑 `tick` 的活跃房间，可在 `App` 上登记 ID 列表（见 [周期回调 tick](../../capabilities/resident/docs/RESIDENT.md#31-周期回调-tick)）：
+- 启动自动预热：不等客户端访问就要在启动或换节点后立刻跑 `tick` 的活跃房间，可在 `App` 上登记 ID 列表（见 [周期回调 tick](../../crates/runtime/docs/RESIDENT.md#31-周期回调-tick)）：
 
 <!-- 不编译：load_room_ids 为业务自定义查库函数示意 -->
 ```rust,ignore
@@ -385,7 +385,7 @@ App::new()
 | `.call_until(msg, duration).await` | 按单次指定的超时时长等待 `Reply` |
 | `.notify(msg).await` | 只把消息投进房间队列，不等处理结果 |
 
-- 错误自动转状态码：HTTP 接口里直接用 `?` 抛出即可（非法房间 ID 转 400 `resident_invalid_id`，节点切换期间框架自动重试，未执行转带 `Retry-After: 1` 的 503，结果未知转 502/504，业务错误按原样返回，见 [调用语义](../../capabilities/resident/docs/RESIDENT.md#4-调用语义)）。
+- 错误自动转状态码：HTTP 接口里直接用 `?` 抛出即可（非法房间 ID 转 400 `resident_invalid_id`，节点切换期间框架自动重试，未执行转带 `Retry-After: 1` 的 503，结果未知转 502/504，业务错误按原样返回，见 [调用语义](../../crates/runtime/docs/RESIDENT.md#4-调用语义)）。
 - 宁停勿乱保护：多进程集群在线节点不足多数派（quorum）时，调用直接返回 503，绝不同时激活两个同名房间实例（见 [跑多进程](10-cluster.md)）。
 
 ## 常见排错
@@ -399,7 +399,7 @@ App::new()
 
 ## 参考
 
-- [`RESIDENT.md`](../../capabilities/resident/docs/RESIDENT.md)：声明、哈希放置、接管保护与容错边界
+- [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)：声明、哈希放置、接管保护与容错边界
 - [`examples/resident-sql`](../../examples/resident-sql/README.md)：将状态存入 SQL 数据库并用 `fence` 防旧节点覆盖
 - [full-backend 的游戏房间](../../examples/full-backend/README.md#游戏房间resident-tick-与放置亲和)：定时封盘与结算任务配合
 - [事件](07-events.md)：聊天发言先写房间取号再广播事件

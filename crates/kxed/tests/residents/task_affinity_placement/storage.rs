@@ -1,7 +1,9 @@
 use super::*;
 use kxed::plugin::PluginManager;
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
-use kxed_task::{RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter};
+use kxed_runtime::task::{
+    RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter,
+};
 
 pub(crate) async fn new() -> Arc<SqlTaskStore> {
     let config = SqlTaskStoreConfig::default().with_url("sqlite::memory:");

@@ -1,0 +1,38 @@
+use super::attribute;
+use crate::sdui::feedback::OfflineNotice;
+use crate::sdui::schema::OFFLINE_ATTRIBUTE;
+
+/// 断线提示条首屏隐藏、由 runtime 按 `data-livecell-offline` 显示，内容是打断播报的 warning Alert，样式随组件交付。
+#[test]
+fn the_offline_notice_starts_hidden_under_the_runtime_offline_state() {
+    let notice = OfflineNotice::make().render();
+    let descriptors = notice.assets().descriptors();
+    let html = notice.into_string();
+    let wrapper = &html[..html.find('>').unwrap()];
+    assert!(
+        wrapper.contains("class=\"kxed-offline-notice\""),
+        "{wrapper}"
+    );
+    assert!(wrapper.contains(OFFLINE_ATTRIBUTE), "{wrapper}");
+    assert!(wrapper.contains(" hidden"), "{wrapper}");
+    assert_eq!(attribute(wrapper, "aria-hidden"), Some("true"));
+    assert_eq!(attribute(&html, "data-kind"), Some("warning"));
+    assert!(html.contains("role=\"alert\""), "{html}");
+    assert!(html.contains("kxed-alert-banner"), "{html}");
+    assert!(html.contains("Connection to the server lost"), "{html}");
+    assert!(descriptors
+        .iter()
+        .any(|descriptor| descriptor.key().contains("assets/offline-notice.css")));
+}
+
+#[test]
+fn the_offline_notice_copy_can_be_replaced() {
+    let html = OfflineNotice::make()
+        .title("Offline")
+        .description("Changes will be sent when the connection returns.")
+        .render()
+        .into_string();
+    assert!(html.contains(">Offline<"), "{html}");
+    assert!(html.contains("Changes will be sent when the connection returns."));
+    assert!(!html.contains("Connection to the server lost"), "{html}");
+}

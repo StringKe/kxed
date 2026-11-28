@@ -1,0 +1,99 @@
+use super::RelayReport;
+use crate::notify::channel::Outcome;
+use crate::notify::store::dead_letter;
+use crate::notify::store::outbox::{self, Delivery};
+use crate::notify::store::sql::{millis, now_ms};
+use crate::notify::{NotifyConfig, NotifyError};
+use crate::seaorm::sea_orm::DatabaseConnection;
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+/// 一轮投递的结论，最后一次性落库：删除处理完的行、按尝试次数分组退避、移入死信。
+#[derive(Default)]
+pub(super) struct Settle {
+    done: Vec<i64>,
+    retry: BTreeMap<i64, (Vec<i64>, String)>,
+    unavailable: Vec<i64>,
+    unavailable_reason: String,
+    dead: Vec<(Delivery, String)>,
+}
+
+impl Settle {
+    /// 尝试次数已到上限的 `Retry` 改为死信。
+    pub fn record(&mut self, row: Delivery, outcome: Outcome, max: u32, report: &mut RelayReport) {
+        let label = match outcome {
+            Outcome::Done(label) => {
+                self.done.push(row.id);
+                match label {
+                    "delivered" => report.delivered += 1,
+                    "offline" => report.offline += 1,
+                    _ => report.unconfirmed += 1,
+                }
+                label
+            }
+            Outcome::Unavailable(reason) => {
+                self.unavailable.push(row.id);
+                self.unavailable_reason = reason;
+                report.unavailable += 1;
+                "unavailable"
+            }
+            Outcome::Retry(error) if row.attempts < i64::from(max) => {
+                let group = self
+                    .retry
+                    .entry(row.attempts)
+                    .or_insert_with(|| (Vec::new(), String::new()));
+                group.0.push(row.id);
+                group.1 = error;
+                report.retried += 1;
+                "retried"
+            }
+            Outcome::Retry(error) => {
+                let reason = format!("gave up after {} attempts: {error}", row.attempts);
+                return self.dead(row, reason);
+            }
+            Outcome::Dead(reason) => return self.dead(row, reason),
+        };
+        counted(&row.channel, label);
+    }
+
+    fn dead(&mut self, row: Delivery, reason: String) {
+        counted(&row.channel, "failed");
+        self.dead.push((row, reason));
+    }
+
+    pub fn has_unavailable(&self) -> bool {
+        !self.unavailable.is_empty()
+    }
+
+    /// 每条语句都带租约令牌：租约到期后被他人接手的行这里改不动，去向由接手者决定。
+    pub async fn commit(
+        self,
+        db: &DatabaseConnection,
+        token: &str,
+        settings: &NotifyConfig,
+        unavailable_backoff: Duration,
+        report: &mut RelayReport,
+    ) -> Result<(), NotifyError> {
+        outbox::delete(db, token, &self.done).await?;
+        let now = now_ms();
+        for (attempts, (ids, error)) in &self.retry {
+            let attempts = u32::try_from(*attempts).unwrap_or(u32::MAX);
+            let retry_at = now.saturating_add(millis(settings.backoff(attempts)));
+            outbox::release(db, token, ids, retry_at, error, false).await?;
+        }
+        let retry_at = now.saturating_add(millis(unavailable_backoff));
+        let reason = &self.unavailable_reason;
+        outbox::release(db, token, &self.unavailable, retry_at, reason, true).await?;
+        report.dead_lettered += dead_letter::move_claimed(db, token, &self.dead).await?;
+        Ok(())
+    }
+}
+
+fn counted(channel: &str, outcome: &'static str) {
+    metrics::counter!(
+        "kxed_notify_deliveries_total",
+        "channel" => channel.to_owned(),
+        "outcome" => outcome
+    )
+    .increment(1);
+}

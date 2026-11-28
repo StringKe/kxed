@@ -1,10 +1,10 @@
 use bytes::Bytes;
 use futures_util::stream::{Stream, StreamExt};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskError, Dest, FabricHandle, NodeId, KIND_TASK_CANCEL, KIND_TASK_PROGRESS, KIND_TASK_RESULT,
     KIND_TASK_SETTLE, KIND_TASK_STATUS,
 };
-use kxed_task::{
+use kxed_runtime::task::{
     TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOperation,
     TaskControlReply, TaskControlUnreachable, TaskOwnerTag,
 };

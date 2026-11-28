@@ -3,7 +3,7 @@
 use bytes::Bytes;
 use kxed_core::AppErr;
 use kxed_livecell::{ClientMessage, DEFAULT_MAX_OPERATIONS, MAX_CLIENT_MESSAGE_BYTES};
-use kxed_resident::{
+use kxed_runtime::resident::{
     decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame,
     ResidentReleaseReply, WIRE_MAX_PAYLOAD,
 };
@@ -15,13 +15,13 @@ use std::fmt::Debug;
 /// 解出的帧重编码后解回同一个值；postcard 的冗长 varint 让逐字节相等不成立。
 pub fn event_frame(data: &[u8]) -> bool {
     let frame = Bytes::copy_from_slice(data);
-    let Ok(decoded) = kxed_event::decode_event_frame(&frame) else {
+    let Ok(decoded) = kxed_runtime::event::decode_event_frame(&frame) else {
         return false;
     };
-    let encoded = kxed_event::encode_event_frame(decoded.name, &decoded.payload)
+    let encoded = kxed_runtime::event::encode_event_frame(decoded.name, &decoded.payload)
         .expect("a decoded frame fits the payload limit");
     assert_eq!(
-        kxed_event::decode_event_frame(&encoded).expect("re-encoded frame decodes"),
+        kxed_runtime::event::decode_event_frame(&encoded).expect("re-encoded frame decodes"),
         decoded
     );
     true
@@ -33,26 +33,26 @@ pub fn event_payload(data: &[u8]) -> bool {
     agrees_with_ciborium::<(u64, String, Option<Vec<u8>>)>(data);
     agrees_with_ciborium::<BTreeMap<String, (i128, f64, bool)>>(data);
     agrees_with_ciborium::<Vec<(char, Vec<u8>, Option<()>)>>(data);
-    let Some(value) = kxed_event::decode_payload::<ciborium::Value>(data) else {
+    let Some(value) = kxed_runtime::event::decode_payload::<ciborium::Value>(data) else {
         return false;
     };
     let mut expected = Vec::new();
     ciborium::ser::into_writer(&value, &mut expected).expect("a decoded value encodes");
     assert_eq!(
-        kxed_event::payload_bytes(&value).ok().as_deref(),
+        kxed_runtime::event::payload_bytes(&value).ok().as_deref(),
         Some(&expected[..]),
         "encoder output differs from ciborium"
     );
     let trailing = [data, &[0]].concat();
     assert!(
-        kxed_event::decode_payload::<ciborium::Value>(&trailing).is_none(),
+        kxed_runtime::event::decode_payload::<ciborium::Value>(&trailing).is_none(),
         "trailing bytes are rejected"
     );
-    let first = kxed_event::payload_bytes(&value).expect("a decoded payload re-encodes");
-    let again =
-        kxed_event::decode_payload::<ciborium::Value>(&first).expect("re-encoded payload decodes");
+    let first = kxed_runtime::event::payload_bytes(&value).expect("a decoded payload re-encodes");
+    let again = kxed_runtime::event::decode_payload::<ciborium::Value>(&first)
+        .expect("re-encoded payload decodes");
     assert_eq!(
-        kxed_event::payload_bytes(&again).ok(),
+        kxed_runtime::event::payload_bytes(&again).ok(),
         Some(first),
         "payload encoding is not idempotent"
     );
@@ -66,7 +66,7 @@ fn agrees_with_ciborium<T: DeserializeOwned + Debug>(data: &[u8]) {
     let reference =
         decoded.filter(|_| rest.is_empty() && !kxed_core::__private::has_indefinite_bignum(data));
     assert_eq!(
-        format!("{:?}", kxed_event::decode_payload::<T>(data)),
+        format!("{:?}", kxed_runtime::event::decode_payload::<T>(data)),
         format!("{reference:?}"),
         "decoder disagrees with ciborium"
     );
@@ -74,16 +74,17 @@ fn agrees_with_ciborium<T: DeserializeOwned + Debug>(data: &[u8]) {
 
 /// 冗长 varint 让逐字节相等不成立，只断言编码幂等；解出的帧带上尾随字节必须解码失败。
 pub fn presence_client_frame(data: &[u8]) -> bool {
-    let Ok(frame) = kxed_presence::ClientFrame::decode(data) else {
+    let Ok(frame) = kxed_runtime::presence::ClientFrame::decode(data) else {
         return false;
     };
     let trailing = [data, &[0]].concat();
     assert!(
-        kxed_presence::ClientFrame::decode(&trailing).is_err(),
+        kxed_runtime::presence::ClientFrame::decode(&trailing).is_err(),
         "trailing bytes are rejected"
     );
     let first = frame.encode().expect("a decoded frame re-encodes");
-    let again = kxed_presence::ClientFrame::decode(&first).expect("re-encoded frame decodes");
+    let again =
+        kxed_runtime::presence::ClientFrame::decode(&first).expect("re-encoded frame decodes");
     assert_eq!(again.encode().ok(), Some(first));
     true
 }
@@ -116,11 +117,12 @@ pub fn resident_wire(data: &[u8]) -> bool {
 /// 远端 handler 的业务错误按业务载荷的 CBOR 随 reply 回到调用方，按 HTTP 错误重建。
 /// CBOR 接受不定长与非最短整数，所以断言重编码幂等，不断言与输入逐字节相等。
 pub fn app_err_wire(data: &[u8]) -> bool {
-    let Some(error) = kxed_event::decode_payload::<AppErr>(data) else {
+    let Some(error) = kxed_runtime::event::decode_payload::<AppErr>(data) else {
         return false;
     };
-    let first = kxed_event::payload_bytes(&error).expect("a decoded error re-encodes");
-    let again = kxed_event::decode_payload::<AppErr>(&first).expect("re-encoded error decodes");
+    let first = kxed_runtime::event::payload_bytes(&error).expect("a decoded error re-encodes");
+    let again =
+        kxed_runtime::event::decode_payload::<AppErr>(&first).expect("re-encoded error decodes");
     assert_eq!(again.status(), error.status());
     assert_eq!(again.code(), error.code());
     assert_eq!(
@@ -133,13 +135,13 @@ pub fn app_err_wire(data: &[u8]) -> bool {
             kxed_core::CallFailure::may_have_executed(&error)
         )
     );
-    assert_eq!(kxed_event::payload_bytes(&again).ok(), Some(first));
+    assert_eq!(kxed_runtime::event::payload_bytes(&again).ok(), Some(first));
     true
 }
 
 /// 对端发来的 topic 成员查询与应答：解码过上限检查的值再编码后解回同一个值，应答只会被截短。
 pub fn presence_topic_members(data: &[u8]) -> bool {
-    kxed_presence::fuzz_topic_members_wire(data)
+    kxed_runtime::presence::fuzz_topic_members_wire(data)
 }
 
 /// 浏览器消息：解码按原始字节限长，`validate` 按重编码限长，两者对同一条消息必须一致。
@@ -160,19 +162,21 @@ pub fn livecell_client_message(data: &[u8]) -> bool {
 
 pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let mut seeds = Vec::new();
-    let order = kxed_event::payload_bytes(&serde_json::json!({ "id": 7 })).expect("seed payload");
+    let order =
+        kxed_runtime::event::payload_bytes(&serde_json::json!({ "id": 7 })).expect("seed payload");
     for (name, payload) in [("OrderCreated", Bytes::new()), ("orders.created", order)] {
-        let frame = kxed_event::encode_event_frame(name, &payload).expect("seed event frame");
+        let frame =
+            kxed_runtime::event::encode_event_frame(name, &payload).expect("seed event frame");
         seeds.push(("event_frame", frame.to_vec()));
     }
     let durable = serde_json::json!({ "order": 7, "amount": -12.5, "tags": ["a", null] });
     for payload in [
-        kxed_event::payload_bytes(&durable).expect("seed payload"),
-        kxed_event::payload_bytes(&(7u64, "EUR", u128::MAX)).expect("seed arguments"),
+        kxed_runtime::event::payload_bytes(&durable).expect("seed payload"),
+        kxed_runtime::event::payload_bytes(&(7u64, "EUR", u128::MAX)).expect("seed arguments"),
     ] {
         seeds.push(("event_payload", payload.to_vec()));
     }
-    let bytes_frame = kxed_presence::ClientFrame::Bytes(Bytes::from_static(b"hello"));
+    let bytes_frame = kxed_runtime::presence::ClientFrame::Bytes(Bytes::from_static(b"hello"));
     seeds.push((
         "presence_client_frame",
         bytes_frame.encode().expect("seed frame").to_vec(),
@@ -186,7 +190,7 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "presence_topic_members",
         b"\x02\x05alice\x03bob\x00".to_vec(),
     ));
-    let id = kxed_resident::ResidentId::new("cart-7").expect("seed id");
+    let id = kxed_runtime::resident::ResidentId::new("cart-7").expect("seed id");
     let call = ResidentCallFrame {
         kind: 3,
         id: id.clone(),
@@ -195,7 +199,8 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         hops: 0,
         budget_ms: 500,
     };
-    let release = ResidentReleaseReply::new(kxed_resident::ResidentReleaseOutcome::Released, 9);
+    let release =
+        ResidentReleaseReply::new(kxed_runtime::resident::ResidentReleaseOutcome::Released, 9);
     for (selector, encoded) in [
         (0u8, postcard(&call)),
         (
@@ -212,9 +217,9 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let error = AppErr::new(kxed::axum::http::StatusCode::CONFLICT, "order is locked")
         .with_code("order_locked")
         .with_detail("order", "42");
-    let error = kxed_event::payload_bytes(&error).expect("seed error encodes");
+    let error = kxed_runtime::event::payload_bytes(&error).expect("seed error encodes");
     seeds.push(("app_err_wire", error.to_vec()));
-    let quote = kxed_event::payload_bytes(&(7u64, "EUR")).expect("seed arguments");
+    let quote = kxed_runtime::event::payload_bytes(&(7u64, "EUR")).expect("seed arguments");
     for (name, payload) in [("orders::quote", quote), ("ping", Bytes::new())] {
         let frame = kxed::__private::dispatch_request_bytes(0x2a, name, 1, payload)
             .expect("seed dispatch envelope");

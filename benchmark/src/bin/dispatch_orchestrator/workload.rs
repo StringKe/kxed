@@ -2,7 +2,7 @@ use super::protocol::{Answer, Measurement, Mode, Outcome, Work};
 use kxed::__private::{DispatchReply, DISPATCH_KIND};
 use kxed::dispatch::DispatchError;
 use kxed::{dispatch, AppCtx, AppErr, CallFailure as _};
-use kxed_fabric::{Dest, FabricHandle, NodeId};
+use kxed_runtime::fabric::{Dest, FabricHandle, NodeId};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use tokio::task::JoinSet;

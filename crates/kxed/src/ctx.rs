@@ -6,9 +6,9 @@ use crate::events::push_with_runtime;
 use crate::topic::TopicSubscription;
 use crate::AppCtx;
 use kxed_core::{CloseReason, PushError};
-use kxed_event::Event;
-use kxed_fabric::{Reject, Uid};
-use kxed_presence::{TopicMembers, TopicMembersError, TopicPresence};
+use kxed_runtime::event::Event;
+use kxed_runtime::fabric::{Reject, Uid};
+use kxed_runtime::presence::{TopicMembers, TopicMembersError, TopicPresence};
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -124,7 +124,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
             let Some(runtime) = runtime else {
                 return Ok(TopicMembers::default());
             };
-            let deadline = kxed_presence::TOPIC_MEMBERS_DEADLINE;
+            let deadline = kxed_runtime::presence::TOPIC_MEMBERS_DEADLINE;
             runtime
                 .presence
                 .topic_members(topic, &*runtime, limit, deadline)

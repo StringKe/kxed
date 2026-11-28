@@ -48,7 +48,7 @@ impl Resident for AuctionRoom {
 ```
 
 - **`tick` 不延长空闲寿命**：只有外部 `call` / `cast` 才会推进空闲截止点，未设 `idle = "0s"` 的实体会在无外部请求 5 分钟后被回收。
-- **热点实体并发边界**：单个实体同时排队的远端 `call` 上限为 4 个（第 5 个立即返回 `Busy`），超高频写入请按桶分片并避免阻塞同一节点其他实体，详见 [Resident 周期回调](../capabilities/resident/docs/RESIDENT.md#31-周期回调-tick)。
+- **热点实体并发边界**：单个实体同时排队的远端 `call` 上限为 4 个（第 5 个立即返回 `Busy`），超高频写入请按桶分片并避免阻塞同一节点其他实体，详见 [Resident 周期回调](../crates/runtime/docs/RESIDENT.md#31-周期回调-tick)。
 
 ### 进程重启后自动重建
 
@@ -63,7 +63,7 @@ App::new()
     }))
 ```
 
-进程启动及每次集群放置视图变更时，框架会自动筛选出归属本机且尚未激活的 key 并调用 `ensure_active()`（失败记 warn 并在下次视图变更时重试），详见 [获得归属后重建](../capabilities/resident/docs/RESIDENT.md#54-获得归属后重建)。
+进程启动及每次集群放置视图变更时，框架会自动筛选出归属本机且尚未激活的 key 并调用 `ensure_active()`（失败记 warn 并在下次视图变更时重试），详见 [获得归属后重建](../crates/runtime/docs/RESIDENT.md#54-获得归属后重建)。
 
 ## 定时任务
 
@@ -81,7 +81,7 @@ App::new().cron(
 ```
 
 > [!IMPORTANT]
-> `CronMisfire` 默认值为 `Latest`（停机恢复后补跑最近一次错过的触发）。准点开赛或限时抢购场景务必显式设为 `Skip`，防止故障恢复后在非整点误开已过期的场次，详见 [Cron 时区与错过策略](../capabilities/task/docs/TASK.md#cron-表达式时区与-day-of-week)。
+> `CronMisfire` 默认值为 `Latest`（停机恢复后补跑最近一次错过的触发）。准点开赛或限时抢购场景务必显式设为 `Skip`，防止故障恢复后在非整点误开已过期的场次，详见 [Cron 时区与错过策略](../crates/runtime/docs/TASK.md#cron-表达式时区与-day-of-week)。
 
 ## 对外接口
 
@@ -119,7 +119,7 @@ async fn stripe_hook(ctx: AppCtx, hook: VerifiedWebhook<StripeWebhook>) -> Resul
 高频刷新的大体积排行榜切勿每次广播完整数组，应在服务端合并窗口变更后只推送增量条目或单调递增的 `state_version`：
 
 - **客户端增量追平**：客户端收到 `state_version` 连续时直接合并增量；发现版本号跳变或刚重连时再调一次 `#[query]` 拉取最新全量快照。
-- **单帧 64 KiB 硬上限**：最终编码超过 65536 字节的广播帧会被跳过该连接并累加 `kxed_connection_wire_drop_total` / `kxed_topic_wire_drop_total`，调用方收到 `TooLarge`（其余正常连接与跨节点扇出不受阻断），详见 [Presence 广播合同](../capabilities/presence/docs/PRESENCE.md#1-presencepush-和-broadcast)。
+- **单帧 64 KiB 硬上限**：最终编码超过 65536 字节的广播帧会被跳过该连接并累加 `kxed_connection_wire_drop_total` / `kxed_topic_wire_drop_total`，调用方收到 `TooLarge`（其余正常连接与跨节点扇出不受阻断），详见 [Presence 广播合同](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)。
 
 ## 多端协同
 
@@ -141,7 +141,7 @@ async fn claim_control(ctx: &AppCtx, uid: &str, device_id: &str) -> Result<(), A
 ```
 
 - **续租与崩溃释放**：主控端在心跳中调用 `renew` 续期；设备断网或崩溃后租约在 `ttl` 到期后自动释放，其他设备即可 `acquire` 接手。
-- **集群后端要求**：多进程部署必须设置 `cache.backend = "redis"`，详见 [device-lease 说明](../plugins/device-lease/README.md)。
+- **集群后端要求**：多进程部署必须设置 `cache.backend = "redis"`，详见 [device-lease 说明](../crates/plugins/docs/DEVICE-LEASE.md)。
 
 ## Fly 后台
 
@@ -155,7 +155,7 @@ flowchart LR
     p -- "审批动作：核对 viewer.id != submitted_by" --> a["approved（已生效）"]
 ```
 
-落地时守住三条服务端边界（详见 [Fly 应用层](../plugins/livecell/fly/docs/FLY.md) 与 [Fly 设计规范](../plugins/livecell/fly/docs/FLY-DESIGN.md)）：
+落地时守住三条服务端边界（详见 [Fly 应用层](../crates/livecell/docs/FLY.md) 与 [Fly 设计规范](../crates/livecell/docs/FLY-DESIGN.md)）：
 
 - **服务端强校验双人异同**：审批动作内从 `Viewer` 读取当前管理员 ID，与记录上的提交人相同则直接返回 403，切勿仅靠界面隐藏按钮。
 - **重读当前状态防并发重入**：打开抽屉与提交审批时都在事务内核对当前状态仍为 `pending`（或配合乐观锁 `#[lock_version]`），防止两人同时点通过。

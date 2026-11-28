@@ -93,18 +93,17 @@ fn the_scope_is_every_contract_in_docs_and_markdown_next_to_a_cargo_manifest() {
             "docs/LIVECELL-COMPONENT.md",
             "docs/guide/01-start.md",
             "docs/layout.txt",
-            "plugins/README.md",
-            "plugins/cache/Cargo.toml",
-            "plugins/cache/README.md",
-            "capabilities/task/Cargo.toml",
-            "capabilities/task/docs/STORAGE.md",
-            "plugins/livecell/sdui/Cargo.toml",
-            "plugins/livecell/sdui/README.md",
-            "plugins/livecell/sdui/assets/vendor/README.md",
-            "plugins/livecell/sdui/docs/SDUI.md",
-            "plugins/livecell/fly/Cargo.toml",
-            "plugins/livecell/fly/docs/FLY-GUIDE.md",
-            "plugins/docs/notes.md",
+            "crates/README.md",
+            "crates/plugins/Cargo.toml",
+            "crates/plugins/README.md",
+            "crates/runtime/Cargo.toml",
+            "crates/runtime/docs/STORAGE.md",
+            "crates/livecell/Cargo.toml",
+            "crates/livecell/README.md",
+            "crates/livecell/assets/vendor/README.md",
+            "crates/livecell/docs/SDUI.md",
+            "crates/livecell/docs/FLY-GUIDE.md",
+            "crates/docs/notes.md",
             "examples/hello/Cargo.toml",
             "examples/hello/README.md",
         ]
@@ -115,14 +114,14 @@ fn the_scope_is_every_contract_in_docs_and_markdown_next_to_a_cargo_manifest() {
     assert_eq!(
         scope,
         [
-            "capabilities/task/docs/STORAGE.md",
+            "crates/livecell/README.md",
+            "crates/livecell/docs/SDUI.md",
+            "crates/plugins/README.md",
+            "crates/runtime/docs/STORAGE.md",
             "docs/LIVECELL-COMPONENT.md",
             "docs/PLUGIN.md",
             "docs/SPEC.md",
             "examples/hello/README.md",
-            "plugins/cache/README.md",
-            "plugins/livecell/sdui/README.md",
-            "plugins/livecell/sdui/docs/SDUI.md"
         ]
     );
 }

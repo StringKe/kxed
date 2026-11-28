@@ -1,0 +1,113 @@
+[package]
+name = "kxed-livecell"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["sdui", "ssr", "websocket", "admin", "ui"]
+categories = ["web-programming", "web-programming::websocket"]
+description = "Server-driven reactive HTML component engine, SDUI schema layer, and Fly admin application layer for kxed"
+documentation = "https://docs.rs/kxed-livecell"
+readme = "README.md"
+exclude = [
+    "assets/runtime.js.map",
+    "browser/**",
+    "docs/**",
+    "e2e/**",
+    "node_modules/**",
+    "package.json",
+    "package-lock.json",
+    "tests/**",
+]
+
+[features]
+default = []
+testing = ["dep:tempfile", "dep:tokio-tungstenite", "futures-util/sink"]
+sdui = [
+    "dep:ammonia",
+    "dep:fluent-syntax",
+    "dep:form_urlencoded",
+    "dep:pulldown-cmark",
+    "dep:regex",
+    "dep:unicase",
+]
+fly = ["sdui", "dep:csv", "dep:data-encoding", "dep:time"]
+fly-seaorm = [
+    "fly",
+    "dep:argon2",
+    "dep:const-hex",
+    "dep:hmac",
+    "dep:metrics",
+    "dep:sea-orm",
+    "dep:sea-orm-migration",
+    "dep:sha1",
+    "dep:sha2",
+    "dep:unicode-normalization",
+]
+fly-postgres = ["fly-seaorm", "sea-orm/sqlx-postgres", "sea-orm-migration/sqlx-postgres"]
+fly-mysql = ["fly-seaorm", "sea-orm/sqlx-mysql", "sea-orm-migration/sqlx-mysql"]
+fly-sqlite = [
+    "fly-seaorm",
+    "sea-orm/sqlx-sqlite",
+    "sea-orm/sqlite-use-returning-for-3_35",
+    "sea-orm-migration/sqlx-sqlite",
+]
+fuzz = ["sdui", "fly-seaorm"]
+
+[dependencies]
+ammonia = { version = "4.2.5", optional = true }
+argon2 = { workspace = true, default-features = true, optional = true }
+blake3.workspace = true
+const-hex = { workspace = true, default-features = true, optional = true }
+csv = { version = "1.4", optional = true }
+data-encoding = { version = "2", optional = true }
+fluent-syntax = { version = "0.12", optional = true }
+fnv = "1"
+form_urlencoded = { workspace = true, default-features = true, optional = true }
+futures-util = { workspace = true, features = ["std"] }
+getrandom = "0.4.3"
+hmac = { version = "0.13.0", optional = true }
+html5ever.workspace = true
+inventory = { workspace = true, default-features = true }
+kxed-i18n.workspace = true
+metrics = { workspace = true, default-features = true, optional = true }
+percent-encoding = { workspace = true, default-features = true }
+pulldown-cmark = { workspace = true, features = ["html"], optional = true }
+regex = { version = "1", default-features = false, features = ["std", "perf-dfa"], optional = true }
+sea-orm = { workspace = true, features = ["macros", "runtime-tokio-rustls", "with-json", "with-time", "with-uuid"], optional = true }
+sea-orm-migration = { workspace = true, optional = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true, features = ["float_roundtrip"] }
+sha1 = { version = "0.11.0", optional = true }
+sha2 = { version = "0.11.1", optional = true }
+subtle = { workspace = true, default-features = true }
+tempfile = { workspace = true, default-features = true, optional = true }
+thiserror = { workspace = true, default-features = true }
+time = { workspace = true, default-features = true, features = ["formatting", "macros", "parsing"], optional = true }
+tokio = { workspace = true, default-features = true, features = ["rt", "sync", "time"] }
+tokio-tungstenite = { workspace = true, default-features = true, optional = true }
+tracing = { workspace = true, default-features = true }
+unicase = { version = "2.10.0", optional = true }
+unicode-normalization = { version = "0.1", optional = true }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+metrics-exporter-prometheus.workspace = true
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
+
+[[test]]
+name = "sdui_integration"
+path = "tests/sdui_integration/main.rs"
+required-features = ["sdui"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[target.'cfg(kxed_loom)'.dependencies]
+loom = { workspace = true }
+
+[lints]
+workspace = true

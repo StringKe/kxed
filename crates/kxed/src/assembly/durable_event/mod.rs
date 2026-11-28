@@ -16,9 +16,9 @@ pub use error::EmitError;
 pub(crate) use task::DURABLE_EVENT_NAME;
 
 /// 默认 assembly 只在应用真的要用 Task 时打开存储：框架自带的投递 Task 不算，durable 订阅者算。
-pub(crate) fn needs_task_storage(tasks: &kxed_task::Tasks) -> bool {
+pub(crate) fn needs_task_storage(tasks: &kxed_runtime::task::Tasks) -> bool {
     tasks
         .iter()
         .any(|declaration| declaration.name != DURABLE_EVENT_NAME)
-        || kxed_event::has_durable_subscribers()
+        || kxed_runtime::event::has_durable_subscribers()
 }

@@ -5,7 +5,7 @@ use kxed::command::{Cell, Record};
 use kxed::config::ConfigRepository;
 use kxed::prelude::*;
 use kxed::serde_json::{self, Value};
-use kxed_fabric::{FabricHandle, FabricSettings};
+use kxed_runtime::fabric::{FabricHandle, FabricSettings};
 use std::net::SocketAddr;
 use std::path::Path;
 

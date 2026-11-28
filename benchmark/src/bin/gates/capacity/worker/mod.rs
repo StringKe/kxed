@@ -3,7 +3,7 @@ mod http;
 use super::{WorkerResult, ASK_MS, CPU_MS, HTTP_MS, PHASE_GAP_MS, TELL_MS};
 use bytes::Bytes;
 use kxed_bench::{epoch_ms, small, wait_until_epoch};
-use kxed_fabric::{AskError, CountingHandler, Dest, EchoHandler, FabricHandle};
+use kxed_runtime::fabric::{AskError, CountingHandler, Dest, EchoHandler, FabricHandle};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

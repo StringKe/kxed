@@ -1,6 +1,6 @@
 use super::DispatchFuture;
 use bytes::Bytes;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     is_presence_control_kind, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
     MailboxHandler, Reject, ReplyParts,
 };
@@ -118,8 +118,8 @@ impl MailboxHandler for HandlerSlot {
 mod tests {
     use super::{DispatchFuture, HandlerSlot};
     use bytes::Bytes;
-    use kxed_fabric::Reject;
-    use kxed_fabric::{
+    use kxed_runtime::fabric::Reject;
+    use kxed_runtime::fabric::{
         Dest, Envelope, InboundMode, MailboxHandler, KIND_EVENT, KIND_PRESENCE_PUT,
         KIND_RESIDENT_RELEASE,
     };

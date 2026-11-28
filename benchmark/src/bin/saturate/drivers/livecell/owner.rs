@@ -1,7 +1,7 @@
 //! 转发回推驱动的 owner 替身：一个裸 fabric 节点，回答代理握手并记下回推通道号与接入节点 epoch。
 
 use kxed::serde_json::{json, Value};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, EnvelopeParts, FabricHandle, FabricSettings, InboundMode,
     MailboxHandler, NodeId, ProcessCapabilities, Reject, ReplyParts,
 };

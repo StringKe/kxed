@@ -62,7 +62,7 @@ pub(crate) fn marker(text: &str) {
 mod fabric_failure {
     use kxed::plugin::{Plugin, PluginResult, PluginRun};
     use kxed::tokio;
-    use kxed_fabric::FabricHandle;
+    use kxed_runtime::fabric::FabricHandle;
     use std::time::Duration;
 
     pub const ENV: &str = "SMOKE_FABRIC_FAILURE";

@@ -1,0 +1,109 @@
+use crate::sdui::schema::{ClosureCtx, SchemaComponent};
+use crate::sdui::{RenderOperation, TextInput, Viewer};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+fn render(input: &TextInput, errors: &BTreeMap<String, Vec<String>>, state: &Value) -> String {
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(errors, state, &viewer, RenderOperation::Direct, false);
+    input.render_schema(&ctx).into_string()
+}
+
+fn error_element(html: &str) -> &str {
+    let start = html
+        .find("<p ")
+        .filter(|_| html.contains("data-livecell-error-for"))
+        .expect("error element");
+    let tail = &html[start..];
+    &tail[..tail.find("</p>").expect("closing tag")]
+}
+
+#[test]
+fn the_error_slot_is_always_rendered_and_hidden_until_there_is_an_error() {
+    let input = TextInput::make("title").label("Title");
+    let quiet = render(&input, &BTreeMap::new(), &json!({}));
+    let slot = error_element(&quiet);
+    assert!(slot.contains("data-livecell-error-for=\"title\""), "{slot}");
+    assert!(slot.contains("id=\"title-error\""), "{slot}");
+    assert!(slot.contains(" hidden"), "{slot}");
+    assert!(!quiet.contains("aria-invalid"), "{quiet}");
+
+    let errors = BTreeMap::from([("title".to_string(), vec!["Too short".to_string()])]);
+    let failed = render(&input, &errors, &json!({}));
+    let slot = error_element(&failed);
+    assert!(slot.contains("Too short"), "{slot}");
+    assert!(!slot.contains(" hidden"), "{slot}");
+    assert!(failed.contains("aria-invalid=\"true\""), "{failed}");
+}
+
+#[tokio::test]
+async fn hidden_and_invisible_fields_drop_client_writes_while_preserving_server_values() {
+    use crate::sdui::{
+        ComponentEvent, Dehydrator, EventCtx, FormState, Hidden, Html, LiveComponent, LiveResult,
+        LivecellRuntime, MountCtx, RenderCtx, Schema, SchemaRender,
+    };
+    use std::sync::{Arc, Mutex};
+
+    struct Probe {
+        form: FormState,
+        submitted: Arc<Mutex<Vec<Value>>>,
+    }
+
+    impl Probe {
+        fn schema() -> Schema {
+            Schema::new()
+                .component(Hidden::make("sku_id"))
+                .component(TextInput::make("title"))
+                .component(TextInput::make("internal").visible(false))
+        }
+    }
+
+    impl LiveComponent for Probe {
+        async fn mount(&mut self, _: &mut MountCtx<'_>) -> LiveResult {
+            self.form
+                .fill(json!({"sku_id": "sku-7", "title": "Lamp", "internal": "keep"}));
+            Ok(())
+        }
+
+        async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+            if self.form.apply(&event) {
+                return Ok(());
+            }
+            let validator = crate::sdui::Validator::from_schema(Self::schema());
+            let dehydrator = Dehydrator::from_schema(Self::schema());
+            if let Some(data) = self.form.submit(&validator, &dehydrator, ctx) {
+                self.submitted.lock().unwrap().push(data);
+            }
+            Ok(())
+        }
+
+        fn schema_state(&self) -> Value {
+            self.form.state()
+        }
+
+        fn render(&self, ctx: RenderCtx<'_>) -> Html {
+            ctx.render(Self::schema())
+        }
+    }
+
+    let submitted = Arc::new(Mutex::new(Vec::new()));
+    let sink = submitted.clone();
+    let runtime = LivecellRuntime::default();
+    runtime
+        .page("/probe", move || Probe {
+            form: FormState::new(),
+            submitted: sink.clone(),
+        })
+        .unwrap();
+    let mut page = runtime.test("/probe", Viewer::anonymous()).await.unwrap();
+    page.set("field:sku_id", "sku-999")
+        .set("field:internal", "tampered")
+        .set("field:title", "Desk Lamp")
+        .call("save", [])
+        .await
+        .unwrap();
+    assert_eq!(
+        submitted.lock().unwrap().as_slice(),
+        [json!({"sku_id": "sku-7", "title": "Desk Lamp"})]
+    );
+}

@@ -6,9 +6,8 @@ kxed 不是通用 CLI 框架、代码生成器、持久消息系统或服务网�
 
 ## 结构
 
-- `crates/`：契约内核与 facade，均不实现 Plugin，含 `kxed-core`、`kxed-fabric`、`kxed-macros`、facade `kxed` 与 smoke。
-- `capabilities/`：默认 assembly 无条件注册的 capability Plugin，含 procedure、task、event、presence、resident。
-- `plugins/`：optional facade feature 选入的官方集成，含 SDUI framework `kxed-livecell`。
+- `crates/`：12-Crate 架构中的 8 个主包与冒烟测试，含 `duration`、`i18n`、`macros`、`core`、`livecell`（引擎/SDUI/Fly）、`runtime`（fabric/procedure/task/event/presence/resident）、`plugins`（30 个官方插件按 feature 隔离）、顶层 facade `kxed` 与 `smoke`。
+- `third_party/`：4 个改名直接依赖发布包（`kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-sea-orm-migration`）与 3 个 `[patch.crates-io]` 本地补丁副本。
 - `examples/`：普通 consumer。
 - `benchmark/`：唯一性能、容量与多进程资产。
 - `deploy/`：compose、ec2、k8s、observability，同一 full-backend image。

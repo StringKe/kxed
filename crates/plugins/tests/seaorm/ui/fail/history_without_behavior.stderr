@@ -1,0 +1,5 @@
+error: #[audit(history)] writes its log in the generated ActiveModelBehavior; remove `behavior = false`
+ --> tests/seaorm/ui/fail/history_without_behavior.rs:3:31
+  |
+3 | #[kxed_plugins::seaorm::audit(history, behavior = false)]
+  |                               ^^^^^^^

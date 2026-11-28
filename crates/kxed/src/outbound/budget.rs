@@ -1,7 +1,7 @@
 //! 出站帧占用的连接与进程字节预算。进程预算的许可释放时唤醒一个等预算的发送方，等待者不按固定间隔轮询。
 //! 每帧都会释放许可，没有等待者时只读一次等待计数，不碰 `Notify` 的共享状态。
 
-use kxed_presence::{ClientFrame, FrameRetentionLease, FrameSendError};
+use kxed_runtime::presence::{ClientFrame, FrameRetentionLease, FrameSendError};
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;

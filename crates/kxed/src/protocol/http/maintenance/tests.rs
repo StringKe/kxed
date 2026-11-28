@@ -8,7 +8,7 @@ use axum::http::header::{CONTENT_TYPE, COOKIE, LOCATION, SET_COOKIE};
 use axum::http::HeaderMap;
 use axum::routing::get;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_task::TaskSettings;
+use kxed_runtime::task::TaskSettings;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use tower_service::Service as _;
 

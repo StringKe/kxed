@@ -1,7 +1,9 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
-use kxed_fabric::{ConnId, CountingHandler, FabricHandle, NodeId, PresenceTable, Reject, Uid};
-use kxed_presence::{ClientFrame, PresenceRuntime};
+use kxed_runtime::fabric::{
+    ConnId, CountingHandler, FabricHandle, NodeId, PresenceTable, Reject, Uid,
+};
+use kxed_runtime::presence::{ClientFrame, PresenceRuntime};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};

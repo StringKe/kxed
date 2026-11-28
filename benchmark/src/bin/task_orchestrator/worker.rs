@@ -9,7 +9,7 @@ use kxed::config::ConfigLoader;
 use kxed::prelude::{Deserialize, Serialize};
 use kxed::task::TaskService;
 use kxed::{App, AppCtx};
-use kxed_fabric::FabricHandle;
+use kxed_runtime::fabric::FabricHandle;
 use std::io::Write;
 use tokio::io::{AsyncBufReadExt, BufReader};
 

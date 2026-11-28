@@ -111,7 +111,7 @@ impl NormalTask for Heartbeat {
 
 ## 登记计划与开关
 
-- 同一个任务排多套时间表：`App::cron(schedule, task)` 默认用任务名做计划名；同一个任务要挂多个时间表时改用 `App::cron_named(name, schedule, task)`（见 [task-queues 示例](../../examples/task-queues/README.md#声明) 与 [TASK 第 5 节](../../capabilities/task/docs/TASK.md#5-trigger-和-cron-occurrence)）。
+- 同一个任务排多套时间表：`App::cron(schedule, task)` 默认用任务名做计划名；同一个任务要挂多个时间表时改用 `App::cron_named(name, schedule, task)`（见 [task-queues 示例](../../examples/task-queues/README.md#声明) 与 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)）。
 - 按节点角色开关：多进程部署时可单独控制哪些进程负责排程、哪些负责跑任务：
 
 | 配置项 | 默认值 | 设为 `false` 后的效果 |
@@ -379,6 +379,6 @@ deleted  0
 
 ## 参考
 
-- [TASK 第 5 节](../../capabilities/task/docs/TASK.md#5-trigger-和-cron-occurrence)：定时触发、对账与代次合同
+- [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)：定时触发、对账与代次合同
 - [task-queues 示例](../../examples/task-queues/README.md#声明)：同一任务配置多份命名计划
 - [后台任务](04-tasks.md)：任务的提交、重试与持久化存储

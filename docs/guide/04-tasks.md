@@ -188,7 +188,7 @@ impl NormalTask for CountDocs {
 
 ## 声明参数与改名
 
-`#[task]` 属性参数均可省略，按需组合（完整参数表见 [封闭类型和声明](../../capabilities/task/docs/TASK.md#1-封闭类型和声明)，改名兼容见 [跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)）：
+`#[task]` 属性参数均可省略，按需组合（完整参数表见 [封闭类型和声明](../../crates/runtime/docs/TASK.md#1-封闭类型和声明)，改名兼容见 [跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)）：
 
 | 属性写法 | 作用 |
 | --- | --- |
@@ -213,11 +213,11 @@ impl NormalTask for CountDocs {
 | `.timeout(d)`、`.deadline(at)` | 限制总执行时长或最晚截止时刻 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 调整优先级、节点亲和性或绑定取消令牌 |
 | `.max_result(bytes)` | 收紧单次返回结果的字节上限 |
-| `.within(&txn)` | 与 `db.begin_write().await?` 业务事务一起提交，写库回滚则任务也不入队（见 [期限、重试和幂等](../../capabilities/task/docs/TASK.md#4-deadlineretry-和幂等)） |
+| `.within(&txn)` | 与 `db.begin_write().await?` 业务事务一起提交，写库回滚则任务也不入队（见 [期限、重试和幂等](../../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)） |
 | `.then(next)`、`.catch(fallback)` | 成功后自动接续下一任务，或失败后触发兜底任务，见 [失败钩子与任务链](#失败钩子与任务链) |
 
 - 批量提交：`ctx.submit_all(tasks).await?` 一次最多提交 1000 条同类型任务，持久化存储下整批同成同败（见 [能力边界](../SPEC.md#11-能力边界)）。
-- 允许提交的位置：HTTP、WebSocket、TCP/UDP、Task、Resident 和普通/持久事件订阅都能提交任务（Livecell 页面通过 `LivecellAppCtx::call` 提交，见 [页面动作调用 kxed 能力](../../plugins/livecell/engine/docs/LIVECELL.md#页面动作调用-kxed-能力)）；只有 `#[on(E, every_process)]` 内禁止提交。
+- 允许提交的位置：HTTP、WebSocket、TCP/UDP、Task、Resident 和普通/持久事件订阅都能提交任务（Livecell 页面通过 `LivecellAppCtx::call` 提交，见 [页面动作调用 kxed 能力](../../crates/livecell/docs/LIVECELL.md#页面动作调用-kxed-能力)）；只有 `#[on(E, every_process)]` 内禁止提交。
 
 任务函数通过 `&TaskCtx` 读取全局状态、配置或继续发事件：
 
@@ -233,7 +233,7 @@ impl NormalTask for Heartbeat {
 
 - 状态与身份隔离：用 `ctx.require_state::<T>()?` 和 `ctx.config::<C>()?` 取依赖；后台任务不自动带 HTTP 登录态，需要校验用户或租户时把标识放进任务字段，`ctx.actor()` 仅作审计记录。
 
-提交成功后拿到 `TaskHandle<T>`（完整状态说明见 [handle、状态和结果](../../capabilities/task/docs/TASK.md#2-taskidhandle状态和结果)）：
+提交成功后拿到 `TaskHandle<T>`（完整状态说明见 [handle、状态和结果](../../crates/runtime/docs/TASK.md#2-taskidhandle状态和结果)）：
 
 | 方法 | 作用 |
 |---|---|
@@ -255,7 +255,7 @@ async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskSt
 启用持久化存储只需要两步：
 
 - 打开存储特性：在依赖里启用 `task-sqlite`、`task-postgres`、`task-mysql` 或 `task-redis`；纯内存模式不支持死信、唯一键、互斥键和全局限速。
-- 选择存储库：优先读 `tasks.storage.url`；未配时默认共用业务 `database.url`；连业务库也没配时自动生成本地文件（记得把本地 `.sqlite*` 文件加入 `.gitignore`）。多进程部署只需指向同一个共享库与 `tasks.storage.namespace`（见 [Task 存储协议](../../capabilities/task/docs/STORAGE.md)）。
+- 选择存储库：优先读 `tasks.storage.url`；未配时默认共用业务 `database.url`；连业务库也没配时自动生成本地文件（记得把本地 `.sqlite*` 文件加入 `.gitignore`）。多进程部署只需指向同一个共享库与 `tasks.storage.namespace`（见 [Task 存储协议](../../crates/runtime/docs/STORAGE.md)）。
 
 ## 重试与错误分类
 
@@ -273,11 +273,11 @@ async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskSt
 
 - 错误自动归类：503 属于未执行（`NotExecuted`），两档都会重试；502/504 等属于结果未知（`Indeterminate`），仅 `at_least_once` 档重试；4xx 参数错误属于确定失败（`Settled`），直接结束不重试。自定义错误加 `#[derive(CallFailure)]` 即可声明分类。
 - 写库后的报错保护：已经改了数据库或调了外部接口后，后面的 `?` 改成 `.after_side_effect()?`（见 [返回错误](../HTTP.md#返回错误)），避免后续报 503 被当成「还没执行」而重复跑；调用第三方接口时把 `ctx.delivery_key()` 作为幂等键传给对方。
-- 断点续跑与推迟：长任务用 `ctx.checkpoint(&offset).await?` 和 `ctx.last_checkpoint::<u64>()?` 保存进度（见 [业务检查点](../../capabilities/task/README.md#业务检查点)）；外部条件未就绪时调 `ctx.snooze_for(Duration::from_secs(600))?` 并返回 `Ok`，延后重跑且不扣重试次数。
+- 断点续跑与推迟：长任务用 `ctx.checkpoint(&offset).await?` 和 `ctx.last_checkpoint::<u64>()?` 保存进度（见 [业务检查点](../../crates/runtime/docs/TASK.md)）；外部条件未就绪时调 `ctx.snooze_for(Duration::from_secs(600))?` 并返回 `Ok`，延后重跑且不扣重试次数。
 
 ## Task 中间件
 
-要在所有任务执行前后统一打日志或做检查时，实现 `TaskMiddleware` 并用 `App::task_middleware(m)` 注册（见 [Task 中间件](../../capabilities/task/README.md#task-中间件)）。中间件的 `handle(ctx, next)` 调用 `next.run().await` 执行内层逻辑；进入任务函数前报错按错误分类决定是否重试，任务函数跑完后中间件再报错则按「结果未知」处理。
+要在所有任务执行前后统一打日志或做检查时，实现 `TaskMiddleware` 并用 `App::task_middleware(m)` 注册（见 [Task 中间件](../../crates/runtime/docs/TASK.md)）。中间件的 `handle(ctx, next)` 调用 `next.run().await` 执行内层逻辑；进入任务函数前报错按错误分类决定是否重试，任务函数跑完后中间件再报错则按「结果未知」处理。
 
 ## 提交与读取结果的错误
 
@@ -322,7 +322,7 @@ ctx.submit(ImportOrders { batch })
 
 ## 去重与并发限制
 
-防重复提交、同账户串行扣款和限制并发度，按场景选对应属性或方法（依赖持久化存储，合同见 [死信、优先级与队列分组](../../capabilities/task/docs/TASK.md#8-死信优先级与队列分组)）：
+防重复提交、同账户串行扣款和限制并发度，按场景选对应属性或方法（依赖持久化存储，合同见 [死信、优先级与队列分组](../../crates/runtime/docs/TASK.md#8-死信优先级与队列分组)）：
 
 | 业务需求 | 写法 |
 |---|---|
@@ -366,7 +366,7 @@ impl NormalTask for ExportReport {
 
 - 队列并发与分流：在 `tasks` 配置里用 `[queues.reports]` 单独设并发上限，用 `[routes]` 把已有任务改派到指定队列（见 [配置参考](../CONFIGURATION.md)）；同队列内轻重缓急用 `#[task(priority = "high")]` 或 `.priority(TaskPriority::Low)` 调整。
 - 暂停与调速：运行 `./app task queue pause/resume/update/list` 或在代码里调 `ctx.tasks()?.pause_queue` 等方法，一个轮询周期内在全集群生效；慢任务超过 `tasks.slow_threshold` 会打告警日志，可用 `#[task(slow = "5m")]` 单独放宽。
-- 死信重放：加了 `dead_letter` 的任务彻底失败后进入死信（触发告警 `KxedTaskDeadLettered`），用 [运维命令](09-commands.md) `./app task dead list` 查看、`retry <id>` 重放、`purge <id>` 清理（见 [死信运维](../../examples/task-queues/README.md#死信运维)），也可在后台路由里调 `ctx.tasks()?.dead_letters` 分页管理（见 [在自己的路由里处理死信](../../capabilities/task/README.md#在自己的路由里处理死信)）。
+- 死信重放：加了 `dead_letter` 的任务彻底失败后进入死信（触发告警 `KxedTaskDeadLettered`），用 [运维命令](09-commands.md) `./app task dead list` 查看、`retry <id>` 重放、`purge <id>` 清理（见 [死信运维](../../examples/task-queues/README.md#死信运维)），也可在后台路由里调 `ctx.tasks()?.dead_letters` 分页管理（见 [在自己的路由里处理死信](../../crates/runtime/docs/TASK.md)）。
 
 ## 发送事务邮件
 
@@ -444,6 +444,6 @@ async fn main() -> kxed::Result<()> {
 
 ## 参考
 
-- [封闭类型和声明](../../capabilities/task/docs/TASK.md#1-封闭类型和声明) 与 [handle、状态和结果](../../capabilities/task/docs/TASK.md#2-taskidhandle状态和结果)
+- [封闭类型和声明](../../crates/runtime/docs/TASK.md#1-封闭类型和声明) 与 [handle、状态和结果](../../crates/runtime/docs/TASK.md#2-taskidhandle状态和结果)
 - [任务队列示例](../../examples/task-queues/README.md)：多队列、优先级、死信与命名定时计划
 - [调用第三方 HTTP API](19-api.md#调用第三方-http-api)：在后台任务里调用外部接口

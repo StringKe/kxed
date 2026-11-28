@@ -1,6 +1,6 @@
 #[cfg(feature = "session-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "session-redis")))]
-pub use kxed_plugin_session::RedisSessionStore;
+pub use kxed_plugins::session::RedisSessionStore;
 #[cfg(any(
     feature = "seaorm-sqlite",
     feature = "seaorm-postgres",
@@ -14,8 +14,8 @@ pub use kxed_plugin_session::RedisSessionStore;
         feature = "seaorm-mysql"
     )))
 )]
-pub use kxed_plugin_session::SqlSessionStore;
-pub use kxed_plugin_session::{
+pub use kxed_plugins::session::SqlSessionStore;
+pub use kxed_plugins::session::{
     clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated, mark_authenticated,
     persist_until, session_block, tower_sessions, verify_csrf, AppCtxSession, CookieProtection,
     CsrfError, CsrfToken, Expiry, FlashedInput, LoadedRecord, MemorySessionStore,

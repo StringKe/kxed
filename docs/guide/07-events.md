@@ -182,7 +182,7 @@ chat_posts_seen_total 1
 | `#[on(ChatPosted, every_process)]` | 集群里每个在线进程各跑一次 | 清理各进程本地内存缓存、更新本机指标 |
 | `#[on(ChatPosted, durable)]` | 先写入持久化任务队列，由工作进程至少执行一次 | 发邮件、调外部 Webhook 等不能丢的操作 |
 
-一次 `ctx.emit(event).await` 的分发路径如下（集群机制见 [多个进程怎样组成一个集群](../MODEL.md#多个进程怎样组成一个集群)，完整规则见 [EVENT 第 1 节](../../capabilities/event/docs/EVENT.md#1-发布与投递)）：
+一次 `ctx.emit(event).await` 的分发路径如下（集群机制见 [多个进程怎样组成一个集群](../MODEL.md#多个进程怎样组成一个集群)，完整规则见 [EVENT 第 1 节](../../crates/runtime/docs/EVENT.md#1-发布与投递)）：
 
 ```mermaid
 flowchart LR
@@ -381,6 +381,6 @@ async fn main() -> kxed::Result<()> {
 
 ## 参考
 
-- [EVENT 第 1 节](../../capabilities/event/docs/EVENT.md#1-发布与投递)：事件发布与订阅合同
+- [EVENT 第 1 节](../../crates/runtime/docs/EVENT.md#1-发布与投递)：事件发布与订阅合同
 - [mailer 示例](../../examples/mailer/README.md)：用 `durable` 订阅发送事务邮件
 - [跑多进程](10-cluster.md)：集群环境下三种订阅的执行表现

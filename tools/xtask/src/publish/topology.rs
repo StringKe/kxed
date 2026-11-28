@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
-const CRATE_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
+const CRATE_ROOTS: &[&str] = &["crates/"];
 const SECTIONS: &[&str] = &["dependencies", "dev-dependencies", "build-dependencies"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -259,10 +259,10 @@ mod tests {
     }
 
     #[test]
-    fn live_workspace_plan_includes_all_50_crates_with_new_plugins_before_facade() {
+    fn live_workspace_plan_includes_all_12_crates_with_layers_before_facade() {
         let root = crate::support::workspace_root();
         let plan = super::load(&root).unwrap();
-        assert_eq!(plan.crates.len(), 50);
+        assert_eq!(plan.crates.len(), 12);
         let pos = |name: &str| {
             plan.crates
                 .iter()
@@ -270,14 +270,23 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing {name} in publish plan"))
         };
         let facade = pos("kxed");
-        for plugin in [
-            "kxed-plugin-ledger",
-            "kxed-plugin-state-machine",
-            "kxed-plugin-consensus",
+        assert_eq!(facade, plan.crates.len() - 1, "kxed must be published last");
+        for upstream in [
+            "kxed-chitchat",
+            "kxed-fred",
+            "kxed-sea-orm",
+            "kxed-sea-orm-migration",
+            "kxed-duration",
+            "kxed-i18n",
+            "kxed-macros",
+            "kxed-core",
+            "kxed-livecell",
+            "kxed-runtime",
+            "kxed-plugins",
         ] {
             assert!(
-                pos(plugin) < facade,
-                "{plugin} must be published before kxed facade"
+                pos(upstream) < facade,
+                "{upstream} must be published before kxed facade"
             );
         }
     }

@@ -105,5 +105,5 @@ tokyo
 
 ## 参考
 
-- [共识插件参考](../../plugins/consensus/README.md)：四大正交抽象（`ConsensusEngine`、`ConsensusTransport`、`LogStore`、`StateMachine`）与完整配置键表
+- [共识插件参考](../../crates/plugins/docs/CONSENSUS.md)：四大正交抽象（`ConsensusEngine`、`ConsensusTransport`、`LogStore`、`StateMachine`）与完整配置键表
 - [consensus-ledger 示例](../../examples/consensus-ledger/README.md)：基于 `ConsensusPlugin` 构建的分布式复式账本与 3 节点集成测试

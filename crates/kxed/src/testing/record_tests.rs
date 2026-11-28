@@ -1,7 +1,7 @@
 use crate::prelude::*;
 use crate::testing::{config, TestApp};
 
-fn inputs<T: kxed_task::TaskSpec>(app: &TestApp) -> Vec<T> {
+fn inputs<T: kxed_runtime::task::TaskSpec>(app: &TestApp) -> Vec<T> {
     let submissions = app.submissions::<T>().into_iter();
     submissions.map(|submission| submission.input).collect()
 }
@@ -53,7 +53,7 @@ async fn ship(ctx: AppCtx, Path(order): Path<u64>) -> Result<StatusCode, AppErr>
 async fn refused(ctx: AppCtx) -> StatusCode {
     let note = "x".repeat(256);
     let task = ctx.submit(Audit { note }).await;
-    let body = "x".repeat(kxed_fabric::MAX_PAYLOAD + 1);
+    let body = "x".repeat(kxed_runtime::fabric::MAX_PAYLOAD + 1);
     let event = ctx.emit(Oversized { body }).await;
     if task.is_err() && event.is_err() {
         StatusCode::NO_CONTENT
@@ -67,7 +67,7 @@ async fn notify(ctx: AppCtx, Path(order): Path<u64>) -> Result<StatusCode, AppEr
     ctx.broadcast(&format!("orders:{order}"), Shipped { order })
         .await?;
     let online = ctx.push("buyer", Shipped { order }).await?;
-    let body = "x".repeat(kxed_fabric::MAX_PAYLOAD + 1);
+    let body = "x".repeat(kxed_runtime::fabric::MAX_PAYLOAD + 1);
     let oversized = ctx.broadcast("orders:big", Oversized { body }).await;
     if online || oversized.is_ok() {
         return Ok(StatusCode::INTERNAL_SERVER_ERROR);

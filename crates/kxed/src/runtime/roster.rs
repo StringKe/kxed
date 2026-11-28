@@ -4,7 +4,7 @@ use crate::app::roster::ResidentRoster;
 use crate::plugin::AppState;
 use crate::runtime::wait_for_watch;
 use crate::AppCtx;
-use kxed_resident::ResidentService;
+use kxed_runtime::resident::ResidentService;
 use tokio::sync::watch;
 
 pub(crate) fn spawn(

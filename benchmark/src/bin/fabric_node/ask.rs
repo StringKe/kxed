@@ -1,6 +1,6 @@
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use kxed_bench::{percentile_us, BenchCommand, CommandResult};
-use kxed_fabric::{AskError, Dest, FabricHandle};
+use kxed_runtime::fabric::{AskError, Dest, FabricHandle};
 use std::future::Future;
 use std::time::{Duration, Instant};
 
@@ -78,7 +78,7 @@ pub(super) async fn run_ask(fabric: FabricHandle, command: BenchCommand) -> Comm
     .into_command(command.seq)
 }
 
-async fn ask_once(fabric: FabricHandle, peer: kxed_fabric::NodeId) -> AskSample {
+async fn ask_once(fabric: FabricHandle, peer: kxed_runtime::fabric::NodeId) -> AskSample {
     let started = Instant::now();
     let result = fabric
         .ask(

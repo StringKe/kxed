@@ -157,14 +157,14 @@ pub fn http_headers(data: &[u8]) -> bool {
             .starts_with(&format!("00-{}-{}-", hex(&trace), hex(&parent))));
         accepted = true;
     }
-    if let Ok(Some(token)) = kxed_plugin_auth::fuzz_entry::bearer(&headers, max) {
+    if let Ok(Some(token)) = kxed_plugins::auth::fuzz_entry::bearer(&headers, max) {
         assert!(!token.is_empty() && token.len() <= max);
         assert!(!token.bytes().any(|byte| byte.is_ascii_whitespace()));
         accepted = true;
     }
     if let Some(origin) = headers.get("origin") {
-        accepted |= kxed_plugin_security::fuzz_entry::is_same_origin(origin, &headers, &uri);
-        let listed = kxed_plugin_security::fuzz_entry::is_listed(origin, &allowed);
+        accepted |= kxed_plugins::security::fuzz_entry::is_same_origin(origin, &headers, &uri);
+        let listed = kxed_plugins::security::fuzz_entry::is_listed(origin, &allowed);
         let exact = allowed
             .iter()
             .any(|candidate| candidate.as_bytes() == origin.as_bytes());

@@ -227,7 +227,7 @@ fn a_failed_section_names_its_cause() {
         &mut failures,
         "redis",
         "backlog",
-        Err(kxed_task::TaskControlError::Timeout),
+        Err(kxed_runtime::task::TaskControlError::Timeout),
     );
     let failed: Option<u64> = section(
         &mut failures,

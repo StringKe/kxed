@@ -64,7 +64,7 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 
 ## presence 成员表
 
-按是否需要跨节点实时确认，选择以下两种在线成员查询方式（节点崩溃后的成员清理收敛窗口见 [Presence 成员跟踪](../capabilities/presence/README.md#成员跟踪)）：
+按是否需要跨节点实时确认，选择以下两种在线成员查询方式（节点崩溃后的成员清理收敛窗口见 [Presence 成员跟踪](../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)）：
 
 | 方法 | 网络开销 | 返回内容与适用场景 |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 | `bind(uid)` / `unbind()` | 将当前连接绑定到 Presence 路由表（已登录用户传 `identity.uid()`），绑定后方可被 `ctx.push(uid, ..)` 寻址 |
 | `join(topic)` / `join_with(topic, &meta)` / `leave(topic)` | 加入或退出本机 `broadcast` 主题；`join_with` 同时以已绑定的 `uid` 写入全集群 Presence 成员表 |
 | `filter_outbound(\|topic, frame\| ..)?` | 出站广播写入该连接前按接收者脱敏改写或返回 `None` 丢弃（同步回调，panic 按丢弃处理） |
-| `identity()` / `require_identity().await?` / `require_role(r).await?` | `identity()` 为握手快照；`require_*` 默认每次核查认证存储，高频消息循环前可调 `revalidate_every(interval)` 设定复查周期（见 [认证撤销合同](../plugins/auth/docs/AUTH.md#撤销与活动)） |
+| `identity()` / `require_identity().await?` / `require_role(r).await?` | `identity()` 为握手快照；`require_*` 默认每次核查认证存储，高频消息循环前可调 `revalidate_every(interval)` 设定复查周期（见 [认证撤销合同](../crates/plugins/docs/AUTH.md#撤销与活动)） |
 | `connection_id()` / `client_ip()` / `close()` | 获取供 `.except(..)` 排除自身的连接 ID、握手客户端 IP 以及主动请求关闭连接 |
 
 ## 断开用户

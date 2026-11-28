@@ -1,10 +1,10 @@
 use crate::throttle::Throttle;
 use kxed_core::{AppCtxAccess as _, CallFailure, FailureClass};
-use kxed_event::{
+use kxed_runtime::event::{
     declared_event, durable_handler, invoke_durable, Bytes, EventOnOutcome, EventService,
 };
-use kxed_fabric::Reject;
-use kxed_task::{
+use kxed_runtime::fabric::Reject;
+use kxed_runtime::task::{
     NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskRegisterError, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
@@ -134,11 +134,11 @@ impl CallFailure for DurableDeliveryError {
 impl TaskSpec for DurableEventDelivery {
     type Output = ();
     type Error = DurableDeliveryError;
-    const KEY: u64 = kxed_task::key_of(DURABLE_EVENT_NAME);
+    const KEY: u64 = kxed_runtime::task::key_of(DURABLE_EVENT_NAME);
     const NAME: &'static str = DURABLE_EVENT_NAME;
     const MODE: TaskMode = TaskMode::Normal;
     /// 整条记录（payload 加 Event 名与订阅者名）超出时 `emit` 返回 `Encode(Reject::TooLarge)`。
-    const MAX_ENCODED_INPUT_BYTES: usize = kxed_task::MAX_TASK_INPUT_BYTES;
+    const MAX_ENCODED_INPUT_BYTES: usize = kxed_runtime::task::MAX_TASK_INPUT_BYTES;
     /// 三个截满 `FIELD_BYTES` 的字段加 CBOR 变体名与字段名仍在上限内。
     const MAX_ENCODED_RESULT_BYTES: usize = 4 * FIELD_BYTES;
     const DEAD_LETTER: bool = true;
@@ -275,8 +275,8 @@ fn storage_refusal() -> Option<TaskRegisterError> {
     None
 }
 
-kxed_task::__inventory::submit! {
-    kxed_task::TaskRegistration {
+kxed_runtime::task::__inventory::submit! {
+    kxed_runtime::task::TaskRegistration {
         key: <DurableEventDelivery as TaskSpec>::KEY,
         name: DURABLE_EVENT_NAME,
         explicit: true,
@@ -293,11 +293,11 @@ kxed_task::__inventory::submit! {
     }
 }
 
-kxed_task::__inventory::submit! {
+kxed_runtime::task::__inventory::submit! {
     kxed_core::WireShape {
         surface: kxed_core::WireSurface::Task,
         identity: DURABLE_EVENT_NAME,
         version: 1,
-        shape: kxed_task::key_of("kxed.event.durable:event:String,handler:String,payload:bytes"),
+        shape: kxed_runtime::task::key_of("kxed.event.durable:event:String,handler:String,payload:bytes"),
     }
 }

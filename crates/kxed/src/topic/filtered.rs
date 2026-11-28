@@ -6,7 +6,7 @@ use crate::connection::{validate_binary_frame, Filtered, TopicSink};
 use crate::events::{bounded_websocket_text, event_websocket_text};
 use crate::protocol::MAX_WEBSOCKET_PAYLOAD;
 use kxed_core::WsFrame;
-use kxed_presence::{ClientFrame, FrameSendError, FrameSink};
+use kxed_runtime::presence::{ClientFrame, FrameSendError, FrameSink};
 
 pub(crate) enum FilteredSend {
     Unfiltered,

@@ -4,14 +4,14 @@
 
 | 修改范围 | 主文档 |
 | --- | --- |
-| 生命周期、原生事件、wire、morph、恢复 | `plugins/livecell/engine/docs/LIVECELL.md` |
-| Schema、字段、标准与游标分页、动作、布局 | `plugins/livecell/sdui/docs/SDUI.md` |
-| Resource、CRUD、权限、关联与 SeaORM | `plugins/livecell/fly/docs/FLY.md` |
-| Panel、Dashboard、Manager、Admin 的视觉与交互 | `plugins/livecell/fly/docs/FLY-DESIGN.md` |
-| 完整 CRUD 教程 | `plugins/livecell/fly/docs/FLY-GUIDE.md` |
-| 字段、列、Entry、Widget 和浏览器扩展 | `plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md` |
-| Host SPI、HTTP/WebSocket 与 mesh | `plugins/livecell/plugin/README.md` |
-| Browser 构建与 vendor | `plugins/livecell/engine/README.md`、`plugins/livecell/engine/assets/vendor/README.md`、`plugins/livecell/sdui/assets/vendor/README.md` |
+| 生命周期、原生事件、wire、morph、恢复 | `crates/livecell/docs/LIVECELL.md` |
+| Schema、字段、标准与游标分页、动作、布局 | `crates/livecell/docs/SDUI.md` |
+| Resource、CRUD、权限、关联与 SeaORM | `crates/livecell/docs/FLY.md` |
+| Panel、Dashboard、Manager、Admin 的视觉与交互 | `crates/livecell/docs/FLY-DESIGN.md` |
+| 完整 CRUD 教程 | `crates/livecell/docs/FLY-GUIDE.md` |
+| 字段、列、Entry、Widget 和浏览器扩展 | `crates/livecell/docs/LIVECELL-COMPONENT.md` |
+| Host SPI、HTTP/WebSocket 与 mesh | `crates/plugins/docs/LIVECELL.md` |
+| Browser 构建与 vendor | `crates/livecell/README.md`、`crates/livecell/assets/vendor/README.md`、`crates/livecell/assets/vendor/README.md` |
 | typed 配置 | `docs/CONFIGURATION.md` |
 
 ## 实现约束

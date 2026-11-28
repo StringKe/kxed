@@ -53,7 +53,7 @@
 
 **补丁。** 下界改为 key 的第一个完整字符。
 
-**回归测试。** `crates/fabric/src/membership/gossip_values.rs` 的 `a_gossip_key_that_starts_with_a_multibyte_character_is_stored`，在原版 chitchat 下 panic；fuzz 样本在 `fuzz/regressions/fabric_gossip_values/`。
+**回归测试。** `crates/runtime/src/fabric/membership/gossip_values.rs` 的 `a_gossip_key_that_starts_with_a_multibyte_character_is_stored`，在原版 chitchat 下 panic；fuzz 样本在 `fuzz/regressions/fabric_gossip_values/`。
 
 ### 公开 `ChitchatEnvelope` 内存编解码、预留 AEAD 开销并限制解压流与极小 MTU
 
@@ -61,7 +61,7 @@
 
 **补丁。** 公开 `ChitchatEnvelope` 内存编解码入口供 `SealedSocket` 原地加解密，将 `MAX_UDP_DATAGRAM_PAYLOAD_SIZE` 设为 `65_507 - 60 = 65_447`；在 `deserialize_stream` 与 `Digest::deserialize_v0` 中限制单包解压后不超过 `256 KiB`、块数不超过 `1024`、条目数不超过 `4096`，并限制 `node_id` 与 `cluster_id` 不超过 `256` 字节；移除 `DeltaSerializer::with_mtu` 的 `assert!(mtu >= 100)` 改为安全钳制分块阈值，并在解码期拒绝倒退 `max_version`。
 
-**回归测试。** `crates/fabric/src/membership/transport/sealed_tests.rs` 与 `crates/fabric/src/membership/tests.rs`（覆盖单 socket 内存封包、满载 UDP 上限、zstd 压缩流炸弹拦截与极小 `delta_mtu` 无 panic 应答）。
+**回归测试。** `crates/runtime/src/fabric/membership/transport/sealed_tests.rs` 与 `crates/runtime/src/fabric/membership/tests.rs`（覆盖单 socket 内存封包、满载 UDP 上限、zstd 压缩流炸弹拦截与极小 `delta_mtu` 无 panic 应答）。
 
 **删除条件。** 触发源是 crates.io 上 chitchat 出现 0.14.0 之后的版本；逐处对照本节列出的六个模块核对是否含等价修复，满足后按下面的步骤退场，删的是最后一个副本时另见文末「删除最后一个副本」。
 
@@ -83,7 +83,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** 读到 EOF 时返回 IO 错误 `Connection closed before reply.`，`Display` 为 `IO Error: Connection closed before reply.`，按重连策略处理。RESP 的 null 回复仍以 `Some` 到达，不受影响。
 
-**回归测试。** `plugins/redis/tests/lifecycle/startup.rs` 的 `a_peer_closing_during_authentication_fails_start_as_an_io_error` 与 `a_client_without_fail_fast_reconnects_past_a_handshake_closed_by_the_peer`（FakeRedis，进 gate）：前者断言 `fail_fast` 的启动错误是 IO 错误而不是 `Expected string`，后者断言关闭 `fail_fast` 的 client 越过被关闭的握手后连上。
+**回归测试。** `crates/plugins/tests/redis/lifecycle/startup.rs` 的 `a_peer_closing_during_authentication_fails_start_as_an_io_error` 与 `a_client_without_fail_fast_reconnects_past_a_handshake_closed_by_the_peer`（FakeRedis，进 gate）：前者断言 `fail_fast` 的启动错误是 IO 错误而不是 `Expected string`，后者断言关闭 `fail_fast` 的 client 越过被关闭的握手后连上。
 
 ### Backpressure 计数泄漏
 
@@ -93,7 +93,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** 回 `Backpressure` 的分支同时回退计数，tokio 与 glommio 两个实现都改。
 
-**回归测试。** `plugins/redis/tests/lifecycle/backpressure.rs`，在原版 fred 下 FAIL。
+**回归测试。** `crates/plugins/tests/redis/lifecycle/backpressure.rs`，在原版 fred 下 FAIL。
 
 ### 调用方放弃的命令在重连后照常写出
 
@@ -101,7 +101,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** 请求 future 持有一个 drop guard，future 被丢弃或结束时置位 `timed_out`，尚未写出的命令因此不再写出。已经写进 socket 的命令不受影响。
 
-**回归测试。** `capabilities/task/tests/storage_redis/late_writes.rs` 的 `admissions_abandoned_while_redis_is_down_are_not_written_after_reconnect`，在原版 fred 下 FAIL。
+**回归测试。** `crates/runtime/tests/task/storage_redis/late_writes.rs` 的 `admissions_abandoned_while_redis_is_down_are_not_written_after_reconnect`，在原版 fred 下 FAIL。
 
 ### cluster 的 ASK 重定向发回源节点
 
@@ -109,7 +109,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** `ASKING` 成功后把命令的 `cluster_node` 设为 `ASK` 给出的节点，命令与 `ASKING` 走同一连接；`ASKING` 失败时只让这条命令失败并按重连策略 `defer_reconnection`，不结束 router task。`process_moved` 重发前清掉 `cluster_node`，`ASK` 之后又收到 `MOVED` 的命令按刷新后的 slot map 路由。
 
-**回归测试。** `plugins/redis/tests/topology/cluster/redirect.rs` 的 `ask_and_moved_redirects_follow_a_slot_migration`，由 `cargo xtask services rounds --only redis-cluster` 运行，在原版 fred 下迁移中写新 key 返回 `Max attempts reached.` 而 FAIL。
+**回归测试。** `crates/plugins/tests/redis/topology/cluster/redirect.rs` 的 `ask_and_moved_redirects_follow_a_slot_migration`，由 `cargo xtask services rounds --only redis-cluster` 运行，在原版 fred 下迁移中写新 key 返回 `Max attempts reached.` 而 FAIL。
 
 ### 形似 pubsub 帧的数组回复被吞掉，之后的回复全部错位
 
@@ -117,7 +117,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** `Connection` 记录是否写出过订阅类命令（`CommandKind::is_pubsub`）。没有订阅的连接上，RESP2 帧按结构逐层转换为 RESP3，不加 `pubsub` 前缀；`check_pubsub_message` 只把 push 帧当作带外消息，数组一律交给队首命令。发过订阅命令的 RESP2 连接保持上游判定，此时服务端只允许订阅相关命令与 PING，数组回复本来就是订阅帧。独占连接（握手与 backchannel）从不订阅，按结构转换。
 
-**回归测试。** `plugins/redis/tests/lifecycle/pairing.rs` 的 `array_replies_shaped_like_pubsub_frames_stay_paired_with_their_commands`（FakeRedis，进 gate）与 `plugins/redis/tests/real_server.rs` 的 `list_values_shaped_like_pubsub_frames_keep_replies_paired`（真实服务端，由 `cargo xtask services rounds --only redis` 运行），在原版 fred 下都 FAIL：`LRANGE` 拿到 `GET` 的回复。
+**回归测试。** `crates/plugins/tests/redis/lifecycle/pairing.rs` 的 `array_replies_shaped_like_pubsub_frames_stay_paired_with_their_commands`（FakeRedis，进 gate）与 `crates/plugins/tests/redis/real_server.rs` 的 `list_values_shaped_like_pubsub_frames_keep_replies_paired`（真实服务端，由 `cargo xtask services rounds --only redis` 运行），在原版 fred 下都 FAIL：`LRANGE` 拿到 `GET` 的回复。
 
 **删除条件。** 触发源是 #383 关闭，或 crates.io 上 fred 出现 10.1.0 之后的版本；出现后逐处对照本节列出的函数核对是否含同一修复，只修了一部分时保留副本与其余补丁，全部修了按下面的步骤退场；删的是最后一个副本时另见文末「删除最后一个副本」。
 
@@ -125,7 +125,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 2. 把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本（去掉 `package = "kxed-fred"` 与 `path`）。
 3. 运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。
 4. 副本目录删掉后同样以 `cargo xtask docs-check` 的退场报告为准，逐行改掉仍提到 `kxed-fred` 或 `third_party/fred` 的 Markdown（含发布流程的前提表与第 0 行、Redis plugin README、Task 存储合同），直到报告清空。
-5. 不含这两种写法的副本说明（SECURITY.md 供应链段落与 `capabilities/task/docs/REDIS.md` 里 Fred 补丁的散文、本文件发布包表的对应行与本节）以 `rg -n -i 'fred' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 为准一并删掉，历史记录保留原文。
+5. 不含这两种写法的副本说明（SECURITY.md 供应链段落与 `crates/runtime/docs/REDIS.md` 里 Fred 补丁的散文、本文件发布包表的对应行与本节）以 `rg -n -i 'fred' -g '*.md' -g '*.toml' -g '*.rs' -g '!third_party/**'` 为准一并删掉，历史记录保留原文。
 
 ## sqlx-core 0.9.0
 
@@ -139,7 +139,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** flush 只在 rustls 有待写数据时写出 TLS 记录，再 flush 内层 socket；shutdown 写出 close_notify 后直接关闭内层 socket。读取仍由 `poll_read_ready` 驱动 `complete_io`。
 
-**回归测试。** `capabilities/task/tests/storage_sql/faults/blackholed.rs` 的 `an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot`（维护任务按 `idle_timeout` 回收空闲连接）与 `closing_a_pool_whose_idle_connection_is_blackholed_completes`（关池），由 `cargo xtask services rounds --sql mysql --only task-sql-blackhole` 运行，需要 `kxed-test-netfilter:local` 镜像。两条都是优雅关闭路径：连接空闲在池里时服务端黑洞，关闭必须在 15s 内返回。MySQL 上用例断言连接走 TLS（官方镜像默认开启，sqlx 默认 preferred）并调大会话 `wait_timeout`，避免服务端主动断开让挂在读上的关闭读到 EOF；PostgreSQL 轮次是明文，只证明同一场景不挂起。去掉补丁、改用 crates.io 原版 sqlx-core 0.9.0 后运行同一轮次，这两条用例都 FAIL（空闲连接回收后名额一直放不出，关池超过 15s 仍不返回），带补丁时 4 条全部 PASS（2026-10-22，`359ed484`）。补丁退场时以这两条在原版上转 PASS 为判据。
+**回归测试。** `crates/runtime/tests/task/storage_sql/faults/blackholed.rs` 的 `an_idle_connection_reaped_on_a_blackholed_server_frees_the_pool_slot`（维护任务按 `idle_timeout` 回收空闲连接）与 `closing_a_pool_whose_idle_connection_is_blackholed_completes`（关池），由 `cargo xtask services rounds --sql mysql --only task-sql-blackhole` 运行，需要 `kxed-test-netfilter:local` 镜像。两条都是优雅关闭路径：连接空闲在池里时服务端黑洞，关闭必须在 15s 内返回。MySQL 上用例断言连接走 TLS（官方镜像默认开启，sqlx 默认 preferred）并调大会话 `wait_timeout`，避免服务端主动断开让挂在读上的关闭读到 EOF；PostgreSQL 轮次是明文，只证明同一场景不挂起。去掉补丁、改用 crates.io 原版 sqlx-core 0.9.0 后运行同一轮次，这两条用例都 FAIL（空闲连接回收后名额一直放不出，关池超过 15s 仍不返回），带补丁时 4 条全部 PASS（2026-10-22，`359ed484`）。补丁退场时以这两条在原版上转 PASS 为判据。
 
 ### 连接池硬关闭等写缓冲写出
 
@@ -159,7 +159,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** 三处关闭都改为直接丢弃连接（`close_hard`），由内核关闭 socket；探测通过时先核对 `is_in_transaction()` 与 `should_flush()` 均为假（若连接仍处于未闭合事务或有排队未刷出的报文则直接 `close_hard` 丢弃防跨请求泄漏），确认干净后直接回池，不再追加无期限 ping：探测本身是一次往返，已经排空被放弃语句的回复并证明连接可用；未设 `after_release` 的 `ping` 通过后同样执行该脏状态拦截。
 
-**回归测试。** `capabilities/task/tests/storage_sql/faults/blackholed.rs` 的 `an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot` 与 `an_overage_connection_with_an_abandoned_write_frees_the_pool_slot`，由 `cargo xtask services rounds --only task-sql-blackhole` 在 PostgreSQL 与 MySQL 上运行，需要 `kxed-test-netfilter:local` 镜像。去掉补丁的原版 sqlx-core 在 MySQL 上 2/2 FAIL，PostgreSQL 上本机构造不出写缓冲残留而 2/2 PASS（2026-10-06 本机运行）。
+**回归测试。** `crates/runtime/tests/task/storage_sql/faults/blackholed.rs` 的 `an_abandoned_write_on_a_blackholed_connection_frees_the_pool_slot` 与 `an_overage_connection_with_an_abandoned_write_frees_the_pool_slot`，由 `cargo xtask services rounds --only task-sql-blackhole` 在 PostgreSQL 与 MySQL 上运行，需要 `kxed-test-netfilter:local` 镜像。去掉补丁的原版 sqlx-core 在 MySQL 上 2/2 FAIL，PostgreSQL 上本机构造不出写缓冲残留而 2/2 PASS（2026-10-06 本机运行）。
 
 ### 关池等 `min_connections` 维护的建连重试跑完
 
@@ -169,7 +169,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** `connect` 的每次建连与每次退避都和关池事件竞争，关池后立即以 `PoolClosed` 放弃，归还占用的 size。建连 future 先 `pin!` 再交给 `CloseEvent::do_until`：按值传入时启动期每个执行建连的 tokio worker 线程栈多驻留约 300 KiB，S20 的空闲内存（`phys_footprint`）因此涨约 1.3 MB。
 
-**回归测试。** `plugins/seaorm/tests/pool_close.rs` 的 `closing_a_pool_abandons_the_min_connections_retry_against_a_refused_server`（进 gate）：`min_connections = 1` 的懒连接池连向拒绝连接的端口，等维护占住 size 后关池，必须在 `EVENT_LIMIT` 内返回。去掉补丁的原版在 2026-10-14 本机运行为 FAIL（等满 `EVENT_LIMIT` 55 s 超时），加上补丁 PASS。
+**回归测试。** `crates/plugins/tests/seaorm/pool_close.rs` 的 `closing_a_pool_abandons_the_min_connections_retry_against_a_refused_server`（进 gate）：`min_connections = 1` 的懒连接池连向拒绝连接的端口，等维护占住 size 后关池，必须在 `EVENT_LIMIT` 内返回。去掉补丁的原版在 2026-10-14 本机运行为 FAIL（等满 `EVENT_LIMIT` 55 s 超时），加上补丁 PASS。
 
 **删除条件。** 触发源是上面各节的上游 issue 关闭或 PR 合并后进入 crates.io 的 sqlx-core 发布版本，没有上游跟踪的一节看 0.9.0 之后的发布版本；逐处核对的规则同 fred 一节。sqlx-core 不是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，sqlx-sqlite 与 object_store 各自独立；补丁表删到空时还要按下一节改 xtask。
 
@@ -185,7 +185,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 **补丁。** 时间类型统一换成 `time::OffsetDateTime`（`ObjectMeta.last_modified`、`GetOptions` 的两处条件时刻、`Prop` 与 `BlobProperties` 的 `last_modified`）；RFC 2822 与 RFC 3339 的解析与格式化改用 `time` 的 `well_known` 格式与 `format_description!`；`ClientConfigKey` 的时长文本改用内联的 `<数字><单位>` 解析与格式化，语法与 `kxed-duration` 一致。
 
-**对 kxed 的影响。** `ObjectMeta.last_modified` 的类型从 `chrono::DateTime<Utc>` 变成 `time::OffsetDateTime`，`ObjectStoreClient` 的签名不变。仓库内读取 `last_modified` 的位置只有 `plugins/object-store/src/store/local_list.rs` 的构造处。
+**对 kxed 的影响。** `ObjectMeta.last_modified` 的类型从 `chrono::DateTime<Utc>` 变成 `time::OffsetDateTime`，`ObjectStoreClient` 的签名不变。仓库内读取 `last_modified` 的位置只有 `crates/plugins/src/object_store/store/local_list.rs` 的构造处。
 
 **删除条件。** 触发源是 crates.io 上 object_store 出现 0.14.2 之后的版本且其中不再依赖 chrono 与 humantime。满足后删除副本、根与 fuzz `Cargo.toml` 的补丁项与 `exclude` 里的对应项，运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`，再按 `cargo xtask docs-check` 的补丁退场报告改掉仍提到 `third_party/object_store` 的 Markdown。
 
@@ -201,7 +201,7 @@ fred 上游的最新发布仍是 2025-02-27 的 v10.1.0，仓库此后没有推�
 
 副本另外在 `src/value/with_time.rs` 加了 `DateTimeUtc`：`time::OffsetDateTime` 的 newtype，`DeriveValueType` 之外手写 `Serialize`/`Deserialize` 走 RFC 3339，`Display` 与 `to_rfc3339_auto_si` 写出与 SQLite 绑定值逐字一致的文本。上游 `OffsetDateTime` 默认 serde 是 9 元组、`serde-human-readable` 写成空格分隔加 `+00:00:00`，两者都不能作为对外的 RFC 3339 表示，这个类型同时承担 kxed 的审计列、Fly 的业务时刻列与游标文本。`with-time` 因此额外打开 `time/formatting`、`time/macros`、`time/parsing`，`with-json` 额外打开 `serde`。
 
-**改名。** 副本的 package 名是 `kxed-sea-orm`，`[lib] name` 仍是 `sea_orm`，根 `[workspace.dependencies]` 的 `sea-orm` 以 `package = "kxed-sea-orm"` 指向它。kxed 的 crate 直接使用只在副本里的 `DateTimeUtc`，副本若靠应用的 `[patch.crates-io]` 替换，漏写补丁的应用会在编译期失败，所以副本作直接依赖，应用不写补丁。应用经 `kxed_plugin_seaorm::sea_orm` 使用它，自己再依赖 crates.io 的 `sea-orm` 会得到另一个 crate，类型不互通。
+**改名。** 副本的 package 名是 `kxed-sea-orm`，`[lib] name` 仍是 `sea_orm`，根 `[workspace.dependencies]` 的 `sea-orm` 以 `package = "kxed-sea-orm"` 指向它。kxed 的 crate 直接使用只在副本里的 `DateTimeUtc`，副本若靠应用的 `[patch.crates-io]` 替换，漏写补丁的应用会在编译期失败，所以副本作直接依赖，应用不写补丁。应用经 `kxed_plugins::seaorm::sea_orm` 使用它，自己再依赖 crates.io 的 `sea-orm` 会得到另一个 crate，类型不互通。
 
 **删除条件。** 触发源是 crates.io 上 sea-orm 出现 2.0.4 之后的版本且把 chrono 改成可选并去掉 `sea-orm-arrow` 的强制声明，同时 kxed 把 `DateTimeUtc` 移出副本。满足后删除副本与根、fuzz `Cargo.toml` 里的对应项，`[workspace.dependencies]` 的 `sea-orm` 改回上游版本，运行 `cargo xtask fuzz lock`，再按 `cargo xtask docs-check` 的补丁退场报告改掉仍提到 `third_party/sea-orm` 的 Markdown。
 

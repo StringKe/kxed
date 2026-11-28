@@ -273,11 +273,11 @@ async fn main() -> kxed::Result<()> {
 | 查积压与重放死信 | 运行 `cargo run -- notify status` 与 `notify dead list/retry/purge` |
 
 - 站内信与实时推送搭配：`database()` 直接写入收件箱表，`push()` 先写同事务 outbox 表再由后台推给当前在线连接（离线不补发）；重要通知同时勾选两者，用户在线能秒收弹窗，离线回来打开收件箱也不会漏看。
-- 多进程自动协同：多个实例连同一个数据库即可按租约分担 outbox 投递，并自动把实时推送路由到持有该用户连接的节点（见 [Notify N>1](../../plugins/notify/README.md#n1)）。
+- 多进程自动协同：多个实例连同一个数据库即可按租约分担 outbox 投递，并自动把实时推送路由到持有该用户连接的节点（见 [Notify N>1](../../crates/plugins/docs/NOTIFY.md#n1)）。
 
 ## 应用通道
 
-要同时发邮件、短信或飞书/钉钉群机器人通知时，实现 `NotifyChannel` 并注册到 `NotifyPlugin`（纯 JSON Webhook 可直接注册内置的 `HttpChannel::post_json(url)`，见 [应用通道](../../plugins/notify/README.md#应用通道)）：
+要同时发邮件、短信或飞书/钉钉群机器人通知时，实现 `NotifyChannel` 并注册到 `NotifyPlugin`（纯 JSON Webhook 可直接注册内置的 `HttpChannel::post_json(url)`，见 [应用通道](../../crates/plugins/docs/NOTIFY.md#应用通道)）：
 
 <!-- 不编译：只示意写法，Mailer 与完整邮件通道实现见 examples/mailer/src/notice.rs -->
 ```rust,ignore
@@ -325,7 +325,7 @@ App::new().plugin(NotifyPlugin::new().with_channel("mail", MailChannel))
 
 ## 参考
 
-- [Notify plugin](../../plugins/notify/README.md)：配置项、运维命令、指标与错误码
+- [Notify plugin](../../crates/plugins/docs/NOTIFY.md)：配置项、运维命令、指标与错误码
 - [关系数据库](16-database.md)：数据库迁移、写事务与游标分页
 - [WebSocket](03-websocket.md)：连接绑定用户标识与实时推送
 - [mailer 示例](../../examples/mailer/README.md)：完整的自定义邮件通道与测试

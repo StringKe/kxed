@@ -1,6 +1,6 @@
 use super::{config_error, EnabledSection};
 use kxed_core::{ConfigError, ConfigSection};
-use kxed_task::TaskSettings;
+use kxed_runtime::task::TaskSettings;
 use std::time::Duration;
 
 mod public_keys;

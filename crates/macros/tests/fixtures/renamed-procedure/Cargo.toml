@@ -14,4 +14,4 @@ description = "Compilation fixture for Procedure macros with a renamed capabilit
 
 [dependencies]
 kxed-core = { workspace = true }
-proc_runtime = { package = "kxed-procedure", path = "../../../../../capabilities/procedure" }
+proc_runtime = { package = "kxed-runtime", path = "../../../../runtime", features = ["procedure"] }

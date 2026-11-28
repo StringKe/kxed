@@ -1,13 +1,13 @@
 use super::{config_error, EnabledSection};
 use kxed_core::{ConfigError, ConfigSection};
-use kxed_resident::{
+use kxed_runtime::resident::{
     ResidentCallRetry, ResidentSettingBound, ResidentSettingRule, ResidentSettings,
     ResidentSettingsError,
 };
 use std::time::Duration;
 
 /// `residents` namespace 的 typed 配置。字段与上下界见 docs/CONFIGURATION.md「配置键」与 capabilities/resident/docs/RESIDENT.md 第 8 节；
-/// 越界或跨字段矛盾一律由 [`kxed_resident::ResidentSettings::validate`] fail-closed 拒绝，本节只负责 source precedence 与字段拼接。
+/// 越界或跨字段矛盾一律由 [`kxed_runtime::resident::ResidentSettings::validate`] fail-closed 拒绝，本节只负责 source precedence 与字段拼接。
 #[derive(serde::Deserialize)]
 pub(crate) struct ResidentsConfig {
     hosting: EnabledSection,

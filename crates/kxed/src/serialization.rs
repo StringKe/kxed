@@ -90,7 +90,7 @@ pub fn postcard_bytes_prefixed<T>(value: &T, prefix: &[u8]) -> std::result::Resu
 where
     T: serde::Serialize + ?Sized,
 {
-    let buffer = BoundedBuffer::with_prefix(prefix, kxed_fabric::MAX_PAYLOAD)?;
+    let buffer = BoundedBuffer::with_prefix(prefix, kxed_runtime::fabric::MAX_PAYLOAD)?;
     postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, buffer)
         .map(Bytes::from)
         .map_err(|error| match error {
@@ -160,7 +160,7 @@ impl std::io::Write for LengthCounter {
 }
 
 use bytes::Bytes;
-use kxed_fabric::Reject;
+use kxed_runtime::fabric::Reject;
 
 #[cfg(test)]
 mod tests {

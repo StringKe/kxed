@@ -3,56 +3,18 @@ resolver = "2"
 members = [
     "crates/core",
     "crates/duration",
-    "crates/fabric",
+    "crates/i18n",
     "crates/macros",
     "crates/macros/tests/fixtures/renamed-event",
     "crates/macros/tests/fixtures/renamed-facade",
     "crates/macros/tests/fixtures/renamed-procedure",
     "crates/macros/tests/fixtures/renamed-resident",
     "crates/macros/tests/fixtures/renamed-task",
+    "crates/livecell",
+    "crates/runtime",
+    "crates/plugins",
     "crates/kxed",
     "crates/smoke",
-    "capabilities/task",
-    "capabilities/event",
-    "capabilities/presence",
-    "capabilities/procedure",
-    "capabilities/resident",
-    "plugins/cache",
-    "plugins/consensus",
-    "plugins/device-lease",
-    "plugins/draw",
-    "plugins/features",
-    "plugins/http-client",
-    "plugins/auth",
-    "plugins/authz",
-    "plugins/i18n",
-    "plugins/i18n/catalog",
-    "plugins/inspect",
-    "plugins/ip",
-    "plugins/ledger",
-    "plugins/object-store",
-    "plugins/reliable-push",
-    "plugins/redis",
-    "plugins/rpc-java",
-    "plugins/rpc-php",
-    "plugins/rpc-ts",
-    "plugins/rpc-grpc",
-    "plugins/rpc-mcp",
-    "plugins/seaorm",
-    "plugins/seaorm/macros",
-    "plugins/notify",
-    "plugins/openapi",
-    "plugins/search",
-    "plugins/session",
-    "plugins/settings",
-    "plugins/settings/macros",
-    "plugins/security",
-    "plugins/state-machine",
-    "plugins/templates",
-    "plugins/livecell/engine",
-    "plugins/livecell/sdui",
-    "plugins/livecell/fly",
-    "plugins/livecell/plugin",
     "benchmark",
     "examples/hello",
     "examples/consensus-ledger",
@@ -84,51 +46,13 @@ members = [
 default-members = [
     "crates/core",
     "crates/duration",
-    "crates/fabric",
+    "crates/i18n",
     "crates/macros",
+    "crates/livecell",
+    "crates/runtime",
+    "crates/plugins",
     "crates/kxed",
     "crates/smoke",
-    "capabilities/task",
-    "capabilities/event",
-    "capabilities/presence",
-    "capabilities/procedure",
-    "capabilities/resident",
-    "plugins/cache",
-    "plugins/consensus",
-    "plugins/device-lease",
-    "plugins/draw",
-    "plugins/features",
-    "plugins/http-client",
-    "plugins/auth",
-    "plugins/authz",
-    "plugins/i18n",
-    "plugins/i18n/catalog",
-    "plugins/inspect",
-    "plugins/ip",
-    "plugins/ledger",
-    "plugins/object-store",
-    "plugins/reliable-push",
-    "plugins/redis",
-    "plugins/rpc-java",
-    "plugins/rpc-php",
-    "plugins/rpc-ts",
-    "plugins/rpc-grpc",
-    "plugins/rpc-mcp",
-    "plugins/seaorm",
-    "plugins/seaorm/macros",
-    "plugins/notify",
-    "plugins/openapi",
-    "plugins/search",
-    "plugins/session",
-    "plugins/settings",
-    "plugins/settings/macros",
-    "plugins/security",
-    "plugins/state-machine",
-    "plugins/templates",
-    "plugins/livecell/engine",
-    "plugins/livecell/sdui",
-    "plugins/livecell/fly",
-    "plugins/livecell/plugin",
     "benchmark",
     "examples/hello",
     "examples/consensus-ledger",
@@ -177,49 +101,11 @@ categories = ["web-programming::http-server", "web-programming::websocket", "asy
 kxed = { version = "0.0.1-alpha", path = "crates/kxed" }
 kxed-core = { version = "0.0.1-alpha", path = "crates/core" }
 kxed-duration = { version = "0.0.1-alpha", path = "crates/duration" }
-kxed-event = { version = "0.0.1-alpha", path = "capabilities/event" }
-kxed-fabric = { version = "0.0.1-alpha", path = "crates/fabric" }
-kxed-i18n = { version = "0.0.1-alpha", path = "plugins/i18n/catalog" }
-kxed-livecell = { version = "0.0.1-alpha", path = "plugins/livecell/engine" }
-kxed-livecell-fly = { version = "0.0.1-alpha", path = "plugins/livecell/fly" }
-kxed-livecell-sdui = { version = "0.0.1-alpha", path = "plugins/livecell/sdui" }
+kxed-i18n = { version = "0.0.1-alpha", path = "crates/i18n" }
+kxed-livecell = { version = "0.0.1-alpha", path = "crates/livecell" }
 kxed-macros = { version = "0.0.1-alpha", path = "crates/macros" }
-kxed-plugin-auth = { version = "0.0.1-alpha", path = "plugins/auth" }
-kxed-plugin-authz = { version = "0.0.1-alpha", path = "plugins/authz" }
-kxed-plugin-cache = { version = "0.0.1-alpha", path = "plugins/cache" }
-kxed-plugin-consensus = { version = "0.0.1-alpha", path = "plugins/consensus" }
-kxed-plugin-device-lease = { version = "0.0.1-alpha", path = "plugins/device-lease" }
-kxed-plugin-draw = { version = "0.0.1-alpha", path = "plugins/draw" }
-kxed-plugin-features = { version = "0.0.1-alpha", path = "plugins/features" }
-kxed-plugin-http-client = { version = "0.0.1-alpha", path = "plugins/http-client" }
-kxed-plugin-i18n = { version = "0.0.1-alpha", path = "plugins/i18n" }
-kxed-plugin-inspect = { version = "0.0.1-alpha", path = "plugins/inspect" }
-kxed-plugin-ip = { version = "0.0.1-alpha", path = "plugins/ip" }
-kxed-plugin-ledger = { version = "0.0.1-alpha", path = "plugins/ledger" }
-kxed-plugin-livecell = { version = "0.0.1-alpha", path = "plugins/livecell/plugin" }
-kxed-plugin-notify = { version = "0.0.1-alpha", path = "plugins/notify" }
-kxed-plugin-object-store = { version = "0.0.1-alpha", path = "plugins/object-store" }
-kxed-plugin-openapi = { version = "0.0.1-alpha", path = "plugins/openapi" }
-kxed-plugin-rpc-java = { version = "0.0.1-alpha", path = "plugins/rpc-java" }
-kxed-plugin-rpc-php = { version = "0.0.1-alpha", path = "plugins/rpc-php" }
-kxed-plugin-rpc-ts = { version = "0.0.1-alpha", path = "plugins/rpc-ts" }
-kxed-plugin-rpc-grpc = { version = "0.0.1-alpha", path = "plugins/rpc-grpc" }
-kxed-plugin-rpc-mcp = { version = "0.0.1-alpha", path = "plugins/rpc-mcp" }
-kxed-plugin-reliable-push = { version = "0.0.1-alpha", path = "plugins/reliable-push" }
-kxed-plugin-redis = { version = "0.0.1-alpha", path = "plugins/redis" }
-kxed-plugin-seaorm = { version = "0.0.1-alpha", path = "plugins/seaorm", default-features = false }
-kxed-plugin-seaorm-macros = { version = "0.0.1-alpha", path = "plugins/seaorm/macros" }
-kxed-plugin-search = { version = "0.0.1-alpha", path = "plugins/search" }
-kxed-plugin-security = { version = "0.0.1-alpha", path = "plugins/security" }
-kxed-plugin-session = { version = "0.0.1-alpha", path = "plugins/session", default-features = false }
-kxed-plugin-settings = { version = "0.0.1-alpha", path = "plugins/settings" }
-kxed-plugin-settings-macros = { version = "0.0.1-alpha", path = "plugins/settings/macros" }
-kxed-plugin-state-machine = { version = "0.0.1-alpha", path = "plugins/state-machine", default-features = false }
-kxed-plugin-templates = { version = "0.0.1-alpha", path = "plugins/templates" }
-kxed-presence = { version = "0.0.1-alpha", path = "capabilities/presence" }
-kxed-procedure = { version = "0.0.1-alpha", path = "capabilities/procedure" }
-kxed-resident = { version = "0.0.1-alpha", path = "capabilities/resident" }
-kxed-task = { version = "0.0.1-alpha", path = "capabilities/task" }
+kxed-plugins = { version = "0.0.1-alpha", path = "crates/plugins" }
+kxed-runtime = { version = "0.0.1-alpha", path = "crates/runtime" }
 anstream = { version = "1.0.0", default-features = false }
 anstyle = { version = "1.0.14", default-features = false }
 anyhow = { version = "1.0.104", default-features = false }

@@ -1,11 +1,11 @@
 mod pool;
 
 use bytes::Bytes;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskError, Dest, FabricHandle, NodeId, ProcessCapabilities, HANDLER_PANIC_PAYLOAD,
     KIND_TASK_EXECUTE,
 };
-use kxed_task::{
+use kxed_runtime::task::{
     LocalTaskAdapter, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskRoute,
     TaskRouteAdapter, MAX_REMOTE_ENCODED_BYTES,
 };
@@ -13,7 +13,7 @@ use pool::RoutePool;
 use std::time::Duration;
 
 /// 声明期的 `MAX_REMOTE_ENCODED_BYTES` fail-closed 只有在它真的落在 Fabric 单帧上限之内时才成立；两个常量分属两个 crate，这里把它们绑在编译期。
-const _: () = assert!(MAX_REMOTE_ENCODED_BYTES < kxed_fabric::MAX_PAYLOAD);
+const _: () = assert!(MAX_REMOTE_ENCODED_BYTES < kxed_runtime::fabric::MAX_PAYLOAD);
 
 /// 发送前被拒时改投次优候选的最大轮数。选路快照按 100ms 采样再经 gossip 传播，滞后窗口内所有 Task 会打向同一个远端；轮数太多则把一次 attempt 的 deadline 切得过碎。
 const MAX_ROUTE_ATTEMPTS: usize = 3;
@@ -57,14 +57,15 @@ impl FabricTaskAdapter {
         if hosts.is_degraded() {
             return None;
         }
-        let digest = kxed_fabric::placement::key_digest(affinity.namespace(), affinity.key_str());
+        let digest =
+            kxed_runtime::fabric::placement::key_digest(affinity.namespace(), affinity.key_str());
         let nodes: Vec<NodeId> = hosts
             .as_slice()
             .iter()
             .map(|(node, _)| *node)
             .filter(|node| !excluded.contains(node) && self.fabric.is_work_intake_open_on(*node))
             .collect();
-        kxed_fabric::placement::hrw_winner(digest, &nodes)
+        kxed_runtime::fabric::placement::hrw_winner(digest, &nodes)
     }
 
     /// 放置面不可用时退回本机而不是让整条链失败：Task 自己有重试与 ledger。

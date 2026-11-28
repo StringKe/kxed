@@ -143,7 +143,7 @@ async fn panicking_reply(
 
 /// CBOR 数组头 3 字节加每个 0 各 1 字节恰好等于帧上限：参数本身可编码，放进信封后才超限。
 fn argument_filling_frame() -> Vec<u8> {
-    vec![0; kxed_fabric::MAX_PAYLOAD - 3]
+    vec![0; kxed_runtime::fabric::MAX_PAYLOAD - 3]
 }
 
 /// 帧恰好等于帧上限的 `sized_argument` 参数长度。帧依次是 8 字节键、名字、version 1、参数字节与操作者；
@@ -151,7 +151,7 @@ fn argument_filling_frame() -> Vec<u8> {
 fn envelope_filling_len(actor_wire: usize) -> usize {
     let name = "sized_argument".len();
     let name_wire = name + if name < 128 { 1 } else { 2 };
-    kxed_fabric::MAX_PAYLOAD - 8 - name_wire - 1 - 3 - 3 - actor_wire
+    kxed_runtime::fabric::MAX_PAYLOAD - 8 - name_wire - 1 - 3 - 3 - actor_wire
 }
 
 /// 信封里 `Some(("system", None))` 与 `Some(("admin", Some("42")))` 的 postcard 长度。
@@ -213,7 +213,7 @@ fn expected() -> Vec<String> {
 
 async fn observe(ctx: &AppCtx) -> Vec<String> {
     let admin = Actor::new("admin", "42").expect("actor");
-    let over_frame = kxed_fabric::MAX_PAYLOAD + 1;
+    let over_frame = kxed_runtime::fabric::MAX_PAYLOAD + 1;
     let system_fill = envelope_filling_len(SYSTEM_WIRE);
     let admin_fill = envelope_filling_len(ADMIN_WIRE);
     vec![
@@ -273,8 +273,8 @@ async fn the_dispatch_envelope_keeps_its_wire_bytes() {
         envelope,
         [2, b'i', b'd', 3, 1, b'p', 1, 4, b'u', b's', b'e', b'r', 1, 1, b'7']
     );
-    let decoded =
-        kxed_event::postcard_from::<crate::__private::DispatchRequest>(envelope).expect("decode");
+    let decoded = kxed_runtime::event::postcard_from::<crate::__private::DispatchRequest>(envelope)
+        .expect("decode");
     assert_eq!(
         (
             decoded.identity.as_str(),
@@ -288,8 +288,9 @@ async fn the_dispatch_envelope_keeps_its_wire_bytes() {
     let system =
         crate::__private::dispatch_request_bytes(7, "id", 3, Bytes::new()).expect("envelope");
     assert!(system.ends_with(&[1, 6, b's', b'y', b's', b't', b'e', b'm', 0]));
-    let decoded = kxed_event::postcard_from::<crate::__private::DispatchRequest>(&system[8..])
-        .expect("decode");
+    let decoded =
+        kxed_runtime::event::postcard_from::<crate::__private::DispatchRequest>(&system[8..])
+            .expect("decode");
     let actor = decoded.actor.expect("actor");
     assert_eq!((actor.actor_type(), actor.id()), ("system", None));
 }

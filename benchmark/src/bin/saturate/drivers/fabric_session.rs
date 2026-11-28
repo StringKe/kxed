@@ -1,6 +1,6 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     tcp_pair, AckError, AskHandlerError, CountingHandler, Dest, Envelope, FabricHandle,
     MailboxHandler, NodeId, Reject, INITIAL_CREDIT, MAX_PAYLOAD, PROBE_CREDIT_RESERVE,
 };

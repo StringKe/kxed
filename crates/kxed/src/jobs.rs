@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 /// Task、Resident 与 dispatch 各有自己的 64 位键空间：前两者由各自的注册表校验，这里校验 dispatch，碰撞诊断给出两处声明的位置。
 pub(crate) fn check_kind_collision() -> Result<()> {
-    kxed_task::validate_registry().map_err(|error| error.to_string())?;
-    kxed_resident::validate_residents().map_err(|error| error.to_string())?;
+    kxed_runtime::task::validate_registry().map_err(|error| error.to_string())?;
+    kxed_runtime::resident::validate_residents().map_err(|error| error.to_string())?;
     check_dispatches(
         inventory::iter::<DispatchRegistration>
             .into_iter()

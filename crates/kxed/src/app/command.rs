@@ -49,14 +49,14 @@ const UNSET: [&str; 6] = [
 /// seeds 为空时 quorum 只能是 1，部署配置里的 `expected_nodes` 与显式 `quorum` 要一起改成单进程。
 const SINGLE_NODE: [&str; 2] = ["fabric.placement.expected_nodes", "fabric.placement.quorum"];
 
-/// 命令进程的部署配置按多进程写（见 [`kxed_fabric::configures_cluster`]）；命令进程自己不加入集群，只能在改写配置之前记下这一点，`down` 与 `up` 据此拒绝只有本机读得到的维护文件。
+/// 命令进程的部署配置按多进程写（见 [`kxed_runtime::fabric::configures_cluster`]）；命令进程自己不加入集群，只能在改写配置之前记下这一点，`down` 与 `up` 据此拒绝只有本机读得到的维护文件。
 pub(crate) struct ClusteredDeployment;
 
 impl App {
     /// 把这个 App 改写成命令进程：不领取 Task、不扫描 Cron、不承载 Resident、不开公开连接、不加入集群，`App::cron` 不排程，plugin 经 [`CommandProcess::is_active`] 跳过会改动共享状态的后台工作。
     pub(crate) fn boot_command(&mut self) -> Result<(), ConfigError> {
         let loader = self.config_loader.take().unwrap_or_default();
-        let clustered = kxed_fabric::configures_cluster(&loader.clone().load()?)?;
+        let clustered = kxed_runtime::fabric::configures_cluster(&loader.clone().load()?)?;
         self.config_loader = Some(command_loader(loader)?);
         if clustered {
             self.provided.push(Box::new(|plugins: &mut PluginManager| {

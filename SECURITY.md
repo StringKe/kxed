@@ -19,11 +19,11 @@ kxed 通过官方插件分层提供 Web、会话、认证授权与管理后台�
 
 | 官方插件或机制 | 内置安全职责 | 详细合同 |
 | --- | --- | --- |
-| `SecurityPlugin` | 请求体大小限制、默认开启的 WebSocket Origin 校验与无状态 CSRF、CORS、安全响应头、可信代理 IP 还原及全局/路径分档限流 | [Security 说明](plugins/security/README.md) |
-| `SessionPlugin` | Cookie 仅存随机不透明 ID（服务端数据库 `kxed_session_records.id`、Redis `kxed:session:<SessionKey>` 与认证记录 `cookie_id` 仅存 SHA-256 摘要，库外泄无法反推 Cookie）；可选 `signed`/`private` 保护与 `X-CSRF-Token` 同步器令牌（失配返 `403 csrf_token_mismatch`） | [Session 说明](plugins/session/README.md#config)、[CSRF Token](plugins/session/README.md#csrf-token) |
-| `AuthPlugin` | 服务端可吊销 Token/Session、可选 JWT 验签、有界并发 Argon2id 密码哈希及 `RequestContext` 身份注入 | [认证合同](plugins/auth/docs/AUTH.md) |
-| `AuthorizationPlugin` 与路由守卫 | 多 guard 域 RBAC（deny 优先、默认拒绝，同时保护 HTTP 与 WS 握手）；路由 `.layer(require_role(..))` / `require_permission(..)` 在读请求体前拦截非法请求 | [Authz 说明](plugins/authz/README.md) |
-| `FlyAccountPlugin` | 管理后台登录、TOTP 两步验证、CSRF 与多租户切换（`seaorm` 与 `database` 入口自动建 `kxed_auth_subjects`、`kxed_auth_records`、`kxed_session_records` 表并注册 `FlyAccounts`） | [Fly 合同](plugins/livecell/fly/docs/FLY.md) |
+| `SecurityPlugin` | 请求体大小限制、默认开启的 WebSocket Origin 校验与无状态 CSRF、CORS、安全响应头、可信代理 IP 还原及全局/路径分档限流 | [Security 说明](crates/plugins/docs/SECURITY.md) |
+| `SessionPlugin` | Cookie 仅存随机不透明 ID（服务端数据库 `kxed_session_records.id`、Redis `kxed:session:<SessionKey>` 与认证记录 `cookie_id` 仅存 SHA-256 摘要，库外泄无法反推 Cookie）；可选 `signed`/`private` 保护与 `X-CSRF-Token` 同步器令牌（失配返 `403 csrf_token_mismatch`） | [Session 说明](crates/plugins/docs/SESSION.md#config)、[CSRF Token](crates/plugins/docs/SESSION.md#csrf-token) |
+| `AuthPlugin` | 服务端可吊销 Token/Session、可选 JWT 验签、有界并发 Argon2id 密码哈希及 `RequestContext` 身份注入 | [认证合同](crates/plugins/docs/AUTH.md) |
+| `AuthorizationPlugin` 与路由守卫 | 多 guard 域 RBAC（deny 优先、默认拒绝，同时保护 HTTP 与 WS 握手）；路由 `.layer(require_role(..))` / `require_permission(..)` 在读请求体前拦截非法请求 | [Authz 说明](crates/plugins/docs/AUTHZ.md) |
+| `FlyAccountPlugin` | 管理后台登录、TOTP 两步验证、CSRF 与多租户切换（`seaorm` 与 `database` 入口自动建 `kxed_auth_subjects`、`kxed_auth_records`、`kxed_session_records` 表并注册 `FlyAccounts`） | [Fly 合同](crates/livecell/docs/FLY.md) |
 
 > [!NOTE]
 > 框架内置认证聚焦用户名、密码与可选 TOTP，不内置 OIDC 第三方跳转、JWKS 自动发现、邮件发送、KMS 托管或数据库 RLS；进程内可选 TLS（`tls` / `tls-ring` feature）不含 ACME 与客户端证书，业务 UDP 加密由协议层自理。应用自身须落实参数校验、`Policy` 对象级授权、生产 `secure`/`http_only`/`same_site` Cookie 配置、密钥轮换与数据库最小权限。
@@ -66,7 +66,7 @@ flowchart TD
 ```
 
 - **防伪造与多跳代理规则**：`X-Forwarded-For` 从最右端向左跳过 `cidrs` 内的代理网段，取第一个非代理 IP 后立即停止向左读取；`X-Real-IP` 排在最后，重复或落在 `cidrs` 内均视为失败，防客户端伪造或所有用户挤占同一个代理限流桶。入口网关必须剥离或覆盖它不生成的转发头与 `X-Forwarded-Proto`。
-- **IPv6 `/64` 聚合与限流表上界**：来源限流统一经 `ClientIp::bucket()` 将 IPv6 按 `/64` 前缀归一（防轮换后缀绕过配额）。进程内全局限流哈希到 `security.trusted_proxy.rate_key_buckets`（默认 4096）桶；路径分档主表每档 65536 项，满表后按 IPv6 `/48` 或 IPv4 `/24` 溢流，再满返 `503 rate_backend`（`with_rate_limit_key` 自定义键在认证前运行且无网段溢流，切勿取客户端未验签头，详见 [Security 限流说明](plugins/security/README.md#来源-key-与限流)）。
+- **IPv6 `/64` 聚合与限流表上界**：来源限流统一经 `ClientIp::bucket()` 将 IPv6 按 `/64` 前缀归一（防轮换后缀绕过配额）。进程内全局限流哈希到 `security.trusted_proxy.rate_key_buckets`（默认 4096）桶；路径分档主表每档 65536 项，满表后按 IPv6 `/48` 或 IPv4 `/24` 溢流，再满返 `503 rate_backend`（`with_rate_limit_key` 自定义键在认证前运行且无网段溢流，切勿取客户端未验签头，详见 [Security 限流说明](crates/plugins/docs/SECURITY.md#来源-key-与限流)）。
 
 ### 公网暴露检查与运维端口隔离
 
@@ -96,8 +96,8 @@ flowchart TD
 
 ### 对象级授权与租户作用域
 
-- **单对象 `Policy` 与列表条件**：`ctx.authorize` 仅校验已加载的单条记录（未注册 `Policy` 返 `500 policy_not_registered`，防枚举主键资源应返 `Decision::NotFound`）；列表、统计与批量更新必须在 SQL 查询中显式附带权限条件（见 [对象级授权](plugins/auth/docs/AUTH.md#对象级授权)）。
-- **多租户 `#[tenant]` 边界**：`#[tenant]` 自动为 `Entity::find(&ctx)?`、`model.insert(&ctx, db)` 等常规调用注入租户过滤，配合 `tenant_route` 校验路径租户（不符返 403）；但底层 `QueryTrait::query()`、关联预加载、`audit` 泛型清理函数与原生 SQL **不会自动注入租户条件**，必须手动拼入 `Entity::tenant_condition(&ctx)?`（完整清单见 [SeaORM 多租户作用域](plugins/seaorm/README.md#多租户作用域)）。
+- **单对象 `Policy` 与列表条件**：`ctx.authorize` 仅校验已加载的单条记录（未注册 `Policy` 返 `500 policy_not_registered`，防枚举主键资源应返 `Decision::NotFound`）；列表、统计与批量更新必须在 SQL 查询中显式附带权限条件（见 [对象级授权](crates/plugins/docs/AUTH.md#对象级授权)）。
+- **多租户 `#[tenant]` 边界**：`#[tenant]` 自动为 `Entity::find(&ctx)?`、`model.insert(&ctx, db)` 等常规调用注入租户过滤，配合 `tenant_route` 校验路径租户（不符返 403）；但底层 `QueryTrait::query()`、关联预加载、`audit` 泛型清理函数与原生 SQL **不会自动注入租户条件**，必须手动拼入 `Entity::tenant_condition(&ctx)?`（完整清单见 [SeaORM 多租户作用域](crates/plugins/docs/SEAORM.md#多租户作用域)）。
 
 ### 频道订阅与维护模式
 
@@ -107,22 +107,22 @@ flowchart TD
 ### 运维命令与出站 SSRF 防护
 
 - **CLI 命令等同管理员权限**：能执行应用二进制并读取配置文件/Secret 的主体可直接运行开户改密、回滚迁移、`credentials show` 明文导出等高权命令（主机与 `docker/kubectl exec` 须按 DBA 级别管控；密码走无回显终端/stdin，表格输出自动将控制字符与双向符替换为 `U+FFFD` 防终端转义注入，非交互破坏性命令须带 `--force`，见 [执行运维命令](deploy/README.md#执行运维命令)）。
-- **出站 HTTP 防重定向穿透与防 SSRF**：`kxed-plugin-http-client` 默认仅跟随同 origin 重定向（或同 host 升 HTTPS）；访问用户提供的外部 URL 时必须调 `ctx.http()?.only_public_targets()`（返 `422 http_client_private_target_denied`）或全局设 `http_client.only_public_targets = true`（返 `500 http_client_private_upstream_denied`），在建连解析层直接封堵回环、私网、云元数据网段与 DNS rebinding（见 [http-client 说明](plugins/http-client/README.md#重定向与-ssrf)）。
+- **出站 HTTP 防重定向穿透与防 SSRF**：`kxed-plugins` 默认仅跟随同 origin 重定向（或同 host 升 HTTPS）；访问用户提供的外部 URL 时必须调 `ctx.http()?.only_public_targets()`（返 `422 http_client_private_target_denied`）或全局设 `http_client.only_public_targets = true`（返 `500 http_client_private_upstream_denied`），在建连解析层直接封堵回环、私网、云元数据网段与 DNS rebinding（见 [http-client 说明](crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)）。
 
 ### 进程内 TLS、静态文件与 Livecell
 
 - **进程内 TLS、压缩与静态目录**：TLS 证书按 `server.tls.reload_interval` 热更新（损坏证书保留当前有效证书并记 warn）；响应压缩默认关闭以防敏感动态页遭受 BREACH 侧信道攻击，且入站请求体不自动解压；静态文件服务严格拦截 `..`、`%2e%2e` 与越界符号链接（一律返 404）。
-- **Livecell 与 SDUI 安全围栏**：Livecell 页面强制附加无 `'unsafe-eval'`、禁外发 `form-action 'self'` 的 `REQUIRED_CSP`，可缓存公开首屏仅按 `Accept-Language` 协商语言防 Cookie 污染缓存；富文本经 `sanitize_html` 白名单过滤，`Hidden` 与不可见字段自动锁定防客户端篡改，上传令牌绑定 `guard`/租户/主体与实测 `(size, content_type)` 封条且直传完成强制同源与防重放，跨节点 Relay 拦截动态属性名及危险 URL 绑定（违规整帧拒绝并计 `kxed_livecell_relay_total{outcome="rejected"}`，详见 [Livecell 安全合同](plugins/livecell/engine/docs/LIVECELL.md#9-安全合同)）。
+- **Livecell 与 SDUI 安全围栏**：Livecell 页面强制附加无 `'unsafe-eval'`、禁外发 `form-action 'self'` 的 `REQUIRED_CSP`，可缓存公开首屏仅按 `Accept-Language` 协商语言防 Cookie 污染缓存；富文本经 `sanitize_html` 白名单过滤，`Hidden` 与不可见字段自动锁定防客户端篡改，上传令牌绑定 `guard`/租户/主体与实测 `(size, content_type)` 封条且直传完成强制同源与防重放，跨节点 Relay 拦截动态属性名及危险 URL 绑定（违规整帧拒绝并计 `kxed_livecell_relay_total{outcome="rejected"}`，详见 [Livecell 安全合同](crates/livecell/docs/LIVECELL.md#9-安全合同)）。
 
 ### 连接与 UDP
 
 - **长连接槽与代理豁免**：WebSocket、TCP、SSE 与流式 gRPC 共用 `server.connections.max` 与单来源 `max_per_source`（超额返 `429 source_busy` 或 `RESOURCE_EXHAUSTED`）；四层反代未开 `forwarded_headers` 时需将代理网段加入 `exempt_sources` 并在网关限并发（见 [来源地址与限流](deploy/README.md#来源地址与限流)）。
-- **请求体预算与图片解码上限**：在途请求体总内存受 `server.http.max_in_flight_body_bytes` 限制（满额返 `503 http_request_body_budget_exhausted`）；`ObjectStoreClient::variant` 限制原图 <= 32 MiB、单边 <= 16384 且总像素 <= 4000 万，超限返 `422 object_store_invalid_image`（见 [图片变体](plugins/object-store/README.md#图片变体)）。
+- **请求体预算与图片解码上限**：在途请求体总内存受 `server.http.max_in_flight_body_bytes` 限制（满额返 `503 http_request_body_budget_exhausted`）；`ObjectStoreClient::variant` 限制原图 <= 32 MiB、单边 <= 16384 且总像素 <= 4000 万，超限返 `422 object_store_invalid_image`（见 [图片变体](crates/plugins/docs/OBJECT-STORE.md#图片变体)）。
 - **UDP 防反射放大**：未 `bind` 的 UDP 来源单包累计回复不超过入站字节 3 倍（超限计 `reason="amplification"`）；公网 UDP 协议须先经随机 nonce 往返确认源地址归属后再调用 `bind(uid)`。
 
 ### Fly 账户
 
-内置 JSON 账户表（`AuthPlugin::new().with_accounts()`，见 [auth 说明](plugins/auth/README.md#seaorm-账户表)）与管理后台 `FlyAccountPlugin`（`SeaOrmAccountService`）均内置多层防撞库与会话保护：
+内置 JSON 账户表（`AuthPlugin::new().with_accounts()`，见 [auth 说明](crates/plugins/docs/AUTH-README.md#seaorm-账户表)）与管理后台 `FlyAccountPlugin`（`SeaOrmAccountService`）均内置多层防撞库与会话保护：
 
 | 防护项 | 安全策略与默认配额 |
 | --- | --- |
@@ -136,8 +136,8 @@ Fabric 集群端口（默认 `7900/tcp` 与 `7901/udp`）全程经 Noise 握手�
 
 ### `fabric.psk` 的安全属性
 
-- **非回环强制密钥**：任一 Fabric 监听或广播地址离开回环时，必须配置 >= 32 字节的 `fabric.psk`（`KXED__FABRIC__PSK`），经 `blake3::derive_key` 派生会话与 gossip 子密钥（见 [Fabric 传输](crates/fabric/docs/FABRIC-TRANSPORT.md#fabricpsk-提供什么)）；独立单机进程与命令进程自动生成随机隔离密钥并剥离外部集群配置，显式回环组网未配 PSK 时仅用回环默认密钥（多用户宿主机请显式配 PSK）。
-- **组密钥边界与不停机轮换**：同一集群共享组 PSK（任一节点失陷须按泄露轮换，Resident 释放指令另核验放置视图新 owner 身份防越权卸载）；支持通过 `fabric.psk_accept`（只收不发的第二密钥）按「旧发新收 -> 新发旧收 -> 仅留新密钥」三步无损滚动轮换（Compose 挂载 `secrets/fabric.toml`、K8s 注入 `kxed-fabric` Secret、EC2 写入 `/etc/kxed/config/environments/production/fabric.toml`）。
+- **非回环强制密钥**：任一 Fabric 监听或广播地址离开回环时，必须配置 >= 32 字节的 `fabric.psk`（`KXED__FABRIC__PSK`），经 `blake3::derive_key` 派生会话与 gossip 子密钥（见 [Fabric 传输](crates/runtime/docs/FABRIC-TRANSPORT.md#fabricpsk-提供什么)）；独立单机进程与命令进程自动生成随机隔离密钥并剥离外部集群配置，显式回环组网未配 PSK 时仅用回环默认密钥（多用户宿主机请显式配 PSK）。
+- **组密钥边界与不停机轮换**：同一集群共享组 PSK（任一节点失陷须按泄露轮换，Resident 释放指令另核验放置视图新 owner 身份防越权卸载）；支持通过 `fabric.psk_accept`（只收不发的第二密钥）按「旧发新收 -> 新发旧收 -> 仅留新密钥」三步无损滚动轮换（Compose 挂载 `secrets/fabric.toml`、K8s 注入 `kxed-runtime` Secret、EC2 写入 `/etc/kxed/config/environments/production/fabric.toml`）。
 
 ## 依赖与 advisory 门禁
 

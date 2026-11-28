@@ -140,7 +140,7 @@ order  7
 | `task list --name <task> --max <COUNT>` | 检查指定任务未完成数是否超过阈值，超过时退出码为 `1`，适合接监控脚本告警 |
 | `task show <task>`、`task cancel <task>` | 按任务 ID 查看详情或取消任务；`task cancel` 在无终端脚本里需加 `--force` |
 | `task cancel --all [--name <task>] [--queue <queue>]` | 批量取消排队中（`scheduled` 与 `queued`）的任务，不影响正在运行的任务；单次最多 10000 条，输出 `more` 为 `true` 时再跑一次继续取消 |
-| `task list --foreign-format`、`task cancel --foreign-format` | 查看或批量取消当前版本无法解析参数格式的未完成任务（取消需确认或加 `--force`），见 [TASK 第 7 节](../../capabilities/task/docs/TASK.md#7-n1n1fabric-adapter-和-durability) |
+| `task list --foreign-format`、`task cancel --foreign-format` | 查看或批量取消当前版本无法解析参数格式的未完成任务（取消需确认或加 `--force`），见 [TASK 第 7 节](../../crates/runtime/docs/TASK.md#7-n1n1fabric-adapter-和-durability) |
 | `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 分页或批量查看死信记录；`--all` 单次最多读 10000 条，带返回游标 `next` 时用 `--all --after <next>` 翻页 |
 | `task dead retry <id>...`、`task dead retry --all [--name <task>] [--after <cursor>]` | 按 ID 或批量把死信重新投递为新任务，输出 `old_id`、`new_id`、`error` 与 `retried`；单次最多 10000 条 |
 | `task dead purge <id>...`、`task dead purge --all [--name <task>]` | 按 ID 或批量永久清理死信记录（需确认或加 `--force`）；单次最多 10000 条，`more` 为 `true` 时重跑续清 |
@@ -174,11 +174,11 @@ order  7
 | `search status` | `SearchPlugin` | 查看各全文搜索索引的待同步条数、死信数与最近导入状态 |
 | `search dead list`、`search dead retry` | `SearchPlugin` | 查看搜索同步失败记录，或按 ID / `--all [--after <id>]` 重新放回同步队列重试 |
 | `search relay run` | `SearchPlugin` | 手动单次执行一批数据库到搜索引擎的增量同步 |
-| `search outbox list`、`search outbox purge` | `SearchPlugin` | 查看待同步积压，或清理已下线旧索引的残留记录（见 [SYNC.md 的改字段类型](../../plugins/search/docs/SYNC.md#改字段类型)） |
+| `search outbox list`、`search outbox purge` | `SearchPlugin` | 查看待同步积压，或清理已下线旧索引的残留记录（见 [SYNC.md 的改字段类型](../../crates/plugins/docs/SEARCH-SYNC.md#改字段类型)） |
 | `notify status` | `NotifyPlugin` | 查看各通知通道的待推送数量、最长等待秒数与失败死信数 |
 | `notify dead list`、`notify dead retry`、`notify dead purge` | `NotifyPlugin` | 查看、重投或清理通知推送死信（支持 `--channel` 按通道筛选） |
 | `notify recipient update` | `NotifyPlugin` | 带 `--guard <name>` 将缺少 guard 前缀的通知接收人字段批量升级为 `<guard>:<subject>` 格式 |
-| `feature enable`、`feature disable` | `FeaturesPlugin` | `<FEATURE> [--scope <SCOPE>]` 强制打开或关闭某个功能开关，优先级见 [features README](../../plugins/features/README.md#覆盖与命令) |
+| `feature enable`、`feature disable` | `FeaturesPlugin` | `<FEATURE> [--scope <SCOPE>]` 强制打开或关闭某个功能开关，优先级见 [features README](../../crates/plugins/docs/FEATURES.md#覆盖与命令) |
 | `feature reset` | `FeaturesPlugin` | `<FEATURE> [--scope <SCOPE>]` 清除人工开关覆盖，恢复代码里声明的灰度规则 |
 | `auth session list`、`auth session revoke`、`auth session prune` | `AuthPlugin` | 查看有效登录会话、强制踢下线或清理已过期的历史会话记录 |
 | `auth user show`、`auth user list` | `AuthPlugin::with_accounts()` | 按用户名或 `--id <ID>` 查看及分页列出 `kxed_users` 表中的账户 |
@@ -196,9 +196,9 @@ order  7
 | `fly totp import`、`fly totp reset` | `FlyAccountPlugin` | 导入外部 base32 两步验证密钥或重置 Fly 账号的两步验证 |
 | `fly totp rekey` | `FlyAccountPlugin` | 轮换加密密钥后重加密已存的 Fly 两步验证密钥 |
 | `rpc describe` | `ProcedurePlugin`（内置） | 输出对外业务接口的 JSON 结构描述文档，供多语言客户端生成工具读取 |
-| `rpc ts [--target web\|desktop] [--check] <server.json> [desktop.json] <out.ts>` | facade feature `rpc-ts`（编进 binary 就出现） | 根据接口描述文件生成 TypeScript 客户端，`--check` 用于在 CI 检查生成文件是否最新，见 [kxed-plugin-rpc-ts](../../plugins/rpc-ts/README.md) |
-| `rpc java [--package <name>] [--check] <server.json> <out/KxedRpc.java>` | facade feature `rpc-java`（编进 binary 就出现） | 根据接口描述文件生成单文件 Java 客户端，见 [kxed-plugin-rpc-java](../../plugins/rpc-java/README.md) |
-| `rpc php [--namespace <name>] [--check] <server.json> <out/KxedRpc.php>` | facade feature `rpc-php`（编进 binary 就出现） | 根据接口描述文件生成基于 PSR-18 的单文件 PHP 客户端，见 [kxed-plugin-rpc-php](../../plugins/rpc-php/README.md) |
+| `rpc ts [--target web\|desktop] [--check] <server.json> [desktop.json] <out.ts>` | facade feature `rpc-ts`（编进 binary 就出现） | 根据接口描述文件生成 TypeScript 客户端，`--check` 用于在 CI 检查生成文件是否最新，见 [kxed-plugins](../../crates/plugins/docs/RPC-TS.md) |
+| `rpc java [--package <name>] [--check] <server.json> <out/KxedRpc.java>` | facade feature `rpc-java`（编进 binary 就出现） | 根据接口描述文件生成单文件 Java 客户端，见 [kxed-plugins](../../crates/plugins/docs/RPC-JAVA.md) |
+| `rpc php [--namespace <name>] [--check] <server.json> <out/KxedRpc.php>` | facade feature `rpc-php`（编进 binary 就出现） | 根据接口描述文件生成基于 PSR-18 的单文件 PHP 客户端，见 [kxed-plugins](../../crates/plugins/docs/RPC-PHP.md) |
 | `rpc list` | `ProcedurePlugin`（内置） | 列出全部 procedure 的读写类型、暴露路径、所需角色权限与运行位置 |
 | `rpc plan` | `ProcedurePlugin`（内置） | 打印每个 procedure 在桌面端本机或远端服务的放置决策（前缀不匹配时报 `rpc_placement_conflict`，见 [配置预检](../CONFIGURATION.md#配置预检)） |
 
@@ -219,7 +219,7 @@ flowchart LR
 | --- | --- |
 | 生成项目专属 `AGENTS.md` | 运行 `cargo run -- ai create`（默认写入当前目录 `AGENTS.md`，CI 门禁可用 `ai create --check` 校验是否随 `Cargo.toml` 特性变更同步更新） |
 | 导出应用完整契约图谱 | 运行 `cargo run -- ai describe --json`，一次性拿到当前二进制的路由表、Procedure 入出参 JSON Schema、Task/Event/Resident 清单、配置预检结果与契约诊断建议 |
-| 接入开发环境只读 MCP 服务 | 开启 `inspect` 特性并在本地环境挂载 `InspectPlugin::new()`，将 AI 工具指向 `POST /inspect/mcp` 实时查询运行态信息（见 [inspect README](../../plugins/inspect/README.md)） |
+| 接入开发环境只读 MCP 服务 | 开启 `inspect` 特性并在本地环境挂载 `InspectPlugin::new()`，将 AI 工具指向 `POST /inspect/mcp` 实时查询运行态信息（见 [inspect README](../../crates/plugins/docs/INSPECT.md)） |
 | 查阅全框架公开速查索引 | 访问官网 `https://kxed.dev/llms.txt` 获取面向大语言模型排版的全框架文档入口 |
 
 在当前工程运行 `ai create --stdout` 与 `ai describe --json` 即可验证离线导出效果：
@@ -251,7 +251,7 @@ cargo run -- ai describe --json | grep -o '"ChargeCard"' | head -n 1
 | 安全读取密码或密钥 | 调 `kxed::command::prompt_password(min_chars).await?` 在终端不回显读取，不要把密码放在命令行参数里 |
 | 同时支持人类阅读与 `--json` | `run` 返回 `Record`、`Table` 或 `Output::value(&v)?`，加 `--json` 时会自动序列化为 JSON |
 
-如果某条对账或结算命令在整个集群里同一时刻只允许跑一个实例，开启 Redis 缓存后端（配置 `cache.backend = "redis"` 且内存策略设为 `noeviction`，见 [cache README](../../plugins/cache/README.md#redis-后端)）后用 `Cache::run_exclusive` 加分布式互斥锁：
+如果某条对账或结算命令在整个集群里同一时刻只允许跑一个实例，开启 Redis 缓存后端（配置 `cache.backend = "redis"` 且内存策略设为 `noeviction`，见 [cache README](../../crates/plugins/docs/CACHE.md#redis-后端)）后用 `Cache::run_exclusive` 加分布式互斥锁：
 
 <!-- 不编译：只示意写法，reconcile 由应用定义；跨进程互斥要 cache.backend = "redis"，可编译的同一写法见 cache README -->
 ```rust,ignore

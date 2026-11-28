@@ -1,7 +1,7 @@
 use super::{draft, visible, NoteView};
 use kxed::prelude::*;
-use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set};
-use kxed_plugin_seaorm::AppCtxDatabase;
+use kxed_plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set};
+use kxed_plugins::seaorm::AppCtxDatabase;
 
 const MAX_IMPORTED_NOTES: usize = 100;
 

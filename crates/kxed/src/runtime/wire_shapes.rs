@@ -2,7 +2,7 @@ use kxed_core::{fnv1a64, wire_shapes, WireShape, WireSurface};
 use std::collections::BTreeMap;
 
 /// 各面都共用 Fabric kind，按 (surface, name, version) 落在宿主命名空间，最高字节放 surface，保证落在 `u16::MAX` 之上且各面互不重叠；对端形状不同只用于诊断，载荷兼容由 serde 规则判定。
-pub(crate) fn declared() -> Vec<kxed_fabric::FabricWireShape> {
+pub(crate) fn declared() -> Vec<kxed_runtime::fabric::FabricWireShape> {
     let mut table = BTreeMap::new();
     for shape in wire_shapes() {
         let id = shape_id(shape);
@@ -10,7 +10,7 @@ pub(crate) fn declared() -> Vec<kxed_fabric::FabricWireShape> {
     }
     table
         .into_iter()
-        .map(|(id, shape)| kxed_fabric::FabricWireShape { id, shape })
+        .map(|(id, shape)| kxed_runtime::fabric::FabricWireShape { id, shape })
         .collect()
 }
 
@@ -22,7 +22,9 @@ fn host_id(surface: WireSurface, name: &str, version: u32) -> u64 {
 /// Resident 的消息由各自的 `#[handles]` 登记，宏展开 `#[resident]` 时还看不到，形状在这里按名字拼上消息表。
 fn effective_shape(shape: &WireShape) -> u64 {
     match shape.surface {
-        WireSurface::Resident => kxed_resident::resident_wire_shape(shape.identity, shape.shape),
+        WireSurface::Resident => {
+            kxed_runtime::resident::resident_wire_shape(shape.identity, shape.shape)
+        }
         _ => shape.shape,
     }
 }

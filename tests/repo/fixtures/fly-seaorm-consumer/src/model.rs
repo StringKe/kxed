@@ -1,4 +1,4 @@
-use kxed_livecell_fly::seaorm::sea_orm::{self, entity::prelude::*};
+use kxed_livecell::fly::seaorm::sea_orm::{self, entity::prelude::*};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Serialize, Deserialize)]

@@ -5,8 +5,8 @@ use super::task::{DurableDeliveryError, DurableEventDelivery, AFTER_COMMIT, DURA
 use super::tests::keyed::runtime;
 use crate::{event, on, App, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_event::Event;
-use kxed_task::{
+use kxed_runtime::event::Event;
+use kxed_runtime::task::{
     AppCtxTasks as _, DeadLetter, DeadLetterFailure, RetryPolicy, TaskId, TaskService,
 };
 use std::time::{Duration, SystemTime};
@@ -26,7 +26,7 @@ fn record(handler: &str) -> DurableEventDelivery {
     DurableEventDelivery {
         event: Scanned::NAME.to_owned(),
         handler: handler.to_owned(),
-        payload: kxed_event::payload_bytes(&Scanned { n: 1 }).expect("encode"),
+        payload: kxed_runtime::event::payload_bytes(&Scanned { n: 1 }).expect("encode"),
     }
 }
 
@@ -146,7 +146,7 @@ fn in_flight_deliveries_count_only_when_no_subscriber_takes_them() {
     let delivery = |handler: &str, event: &str| DurableEventDelivery {
         event: event.to_owned(),
         handler: handler.to_owned(),
-        payload: kxed_event::payload_bytes(&Scanned { n: 1 }).expect("encode"),
+        payload: kxed_runtime::event::payload_bytes(&Scanned { n: 1 }).expect("encode"),
     };
     assert_eq!(in_flight(&delivery(AFTER_COMMIT, Scanned::NAME)), None);
     assert_eq!(in_flight(&delivery("scan.on_scanned", Scanned::NAME)), None);

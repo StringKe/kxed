@@ -124,7 +124,7 @@ cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 ```
 
 - **可信链剥离规则**：仅当直连本进程的对端 IP 落在 `cidrs` 内（留空则只信最外层一跳代理）时，框架才依次从 `X-Forwarded-For`、`Forwarded`（`for=`）或 `X-Real-IP` 中从右向左剥离可信代理地址，取第一个非代理地址作为 `ClientIp`（入口网关必须覆盖客户端伪造的同名头）。
-- **全栈统一限流口径**：Security 限流、Fly 登录保护（见 [Fly 反向代理部署](../../plugins/livecell/fly/docs/FLY-GUIDE.md#部署到反向代理之后)）与长连接并发配额均按 `ClientIp` 统计；经代理接入的原生 TCP 需把代理网段填入 `server.connections.exempt_sources`。
+- **全栈统一限流口径**：Security 限流、Fly 登录保护（见 [Fly 反向代理部署](../../crates/livecell/docs/FLY-GUIDE.md#部署到反向代理之后)）与长连接并发配额均按 `ClientIp` 统计；经代理接入的原生 TCP 需把代理网段填入 `server.connections.exempt_sources`。
 
 ### 请求协议与对端地址
 
@@ -178,7 +178,7 @@ async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<Arc
 | 应用错误类型 | 映射的 gRPC 状态码 | 调用方处理方式 |
 | --- | --- | --- |
 | `NotExecuted` 分类（503，如存储或认证暂不可用） | `UNAVAILABLE` | 请求确定未执行，按 `retry-after` 等待后可安全原样重试 |
-| `Indeterminate` 分类（502/504）及未分类 500 / IO 错误 | `UNKNOWN` | 结果未定，先按返回的 `kxed-task-id` 等标识查询状态，勿盲目重发 |
+| `Indeterminate` 分类（502/504）及未分类 500 / IO 错误 | `UNKNOWN` | 结果未定，先按返回的 `kxed-runtime-id` 等标识查询状态，勿盲目重发 |
 | 400、422 参数或校验失败 | `INVALID_ARGUMENT` | 按 `kxed-fields` 修正请求参数 |
 | 401 未认证、403 无权限 | `UNAUTHENTICATED`、`PERMISSION_DENIED` | 刷新凭据或更换有权限的账号 |
 | 404 资源不存在 | `NOT_FOUND` | 核对目标资源标识 |

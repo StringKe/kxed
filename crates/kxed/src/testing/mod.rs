@@ -44,7 +44,7 @@ use crate::app::Running;
 use crate::runtime::RuntimeConfig;
 use crate::{App, AppErr, Result};
 use kxed_core::ConfigLoader;
-use kxed_procedure::{CallRequest, Capabilities, Origin, Session, WireItem, WireOutput};
+use kxed_runtime::procedure::{CallRequest, Capabilities, Origin, Session, WireItem, WireOutput};
 use std::ops::Deref;
 
 /// `TestApp::start` 缺省使用的测试配置：Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，不读配置文件与环境变量；Task 存储只把都没写时的缺省文件换成内存 SQLite。
@@ -105,12 +105,12 @@ impl TestApp {
 
     /// `start` 返回之后本进程经 `ctx.emit(..)` 发布成功的 `E`，按发布顺序；被拒的发布不在内。
     /// 带 `.within(..)` 的发布在事务提交、本进程执行提交后派发之后才出现；回滚的与关掉 `tasks.execution.enabled` 时都不出现。
-    pub fn emitted<E: kxed_event::Event + serde::de::DeserializeOwned>(&self) -> Vec<E> {
+    pub fn emitted<E: kxed_runtime::event::Event + serde::de::DeserializeOwned>(&self) -> Vec<E> {
         self.record.emitted::<E>()
     }
 
     /// `start` 返回之后本进程经 `ctx.broadcast(topic, ..)` 投出的 `E`，按投递顺序；没有连接加入 topic 时照常记录，被拒的不在内。
-    pub fn broadcasts<E: kxed_event::Event + serde::de::DeserializeOwned>(
+    pub fn broadcasts<E: kxed_runtime::event::Event + serde::de::DeserializeOwned>(
         &self,
         topic: &str,
     ) -> Vec<E> {
@@ -118,9 +118,9 @@ impl TestApp {
     }
 
     /// `start` 返回之后本进程经 `ctx.push(uid, ..)` 推给这个 uid 的 `E`，按推送顺序；对方离线（`Ok(false)`）也记录，被拒的不在内。
-    pub fn pushes<E: kxed_event::Event + serde::de::DeserializeOwned>(
+    pub fn pushes<E: kxed_runtime::event::Event + serde::de::DeserializeOwned>(
         &self,
-        uid: impl Into<kxed_fabric::Uid>,
+        uid: impl Into<kxed_runtime::fabric::Uid>,
     ) -> Vec<E> {
         self.record.pushes::<E>(uid.into())
     }

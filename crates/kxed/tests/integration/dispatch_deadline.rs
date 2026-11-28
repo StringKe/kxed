@@ -94,7 +94,9 @@ async fn dispatch_load_is_published_until_the_call_is_dropped() {
         .start()
         .await
         .unwrap();
-    let fabric = running.state::<kxed_fabric::FabricHandle>().unwrap();
+    let fabric = running
+        .state::<kxed_runtime::fabric::FabricHandle>()
+        .unwrap();
     let ctx = running.app().clone();
     let mut call = Box::pin(controlled_dispatch(&ctx, 2, true));
     assert!(call

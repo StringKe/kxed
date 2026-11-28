@@ -5,8 +5,8 @@ use crate::serialization::{
 use crate::AppCtx;
 use bytes::Bytes;
 use kxed_core::audit::{current_actor, within_actor, Actor};
-use kxed_fabric::AskHandlerError;
-use kxed_fabric::Reject;
+use kxed_runtime::fabric::AskHandlerError;
+use kxed_runtime::fabric::Reject;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -87,7 +87,7 @@ pub fn dispatch_request<A: Serialize + ?Sized>(
     version: u32,
     args: &A,
 ) -> std::result::Result<Bytes, DispatchError> {
-    let payload = payload_encode(args, kxed_fabric::MAX_PAYLOAD)
+    let payload = payload_encode(args, kxed_runtime::fabric::MAX_PAYLOAD)
         .map_err(|error| argument_error(identity, error))?;
     dispatch_request_bytes(key, identity, version, payload).map_err(dispatch_error_from_reject)
 }
@@ -98,7 +98,7 @@ pub(super) fn encode_argument_into<A: Serialize + ?Sized>(
     args: &A,
     buffer: Vec<u8>,
 ) -> std::result::Result<Vec<u8>, DispatchError> {
-    payload_encode_reusing(args, buffer, kxed_fabric::MAX_PAYLOAD)
+    payload_encode_reusing(args, buffer, kxed_runtime::fabric::MAX_PAYLOAD)
         .map_err(|error| argument_error(identity, error))
 }
 
@@ -125,7 +125,8 @@ pub fn dispatch_reply_bytes<T: Serialize, E: Serialize>(
     identity: &'static str,
     reply: &DispatchReply<T, E>,
 ) -> std::result::Result<Bytes, AskHandlerError> {
-    payload_encode(reply, kxed_fabric::MAX_PAYLOAD).map_err(|error| reply_error(identity, error))
+    payload_encode(reply, kxed_runtime::fabric::MAX_PAYLOAD)
+        .map_err(|error| reply_error(identity, error))
 }
 
 /// 本机选路的应答编码，结局与 `dispatch_reply_bytes` 相同，只是写进复用的缓冲区。
@@ -134,7 +135,7 @@ pub(super) fn encode_reply_into<T: Serialize, E: Serialize>(
     reply: &DispatchReply<T, E>,
     buffer: Vec<u8>,
 ) -> std::result::Result<Vec<u8>, AskHandlerError> {
-    payload_encode_reusing(reply, buffer, kxed_fabric::MAX_PAYLOAD)
+    payload_encode_reusing(reply, buffer, kxed_runtime::fabric::MAX_PAYLOAD)
         .map_err(|error| reply_error(identity, error))
 }
 
@@ -204,14 +205,14 @@ pub(crate) fn invoke_dispatch(
 }
 
 fn decode_request(envelope: &[u8]) -> Option<DispatchRequest> {
-    kxed_event::postcard_from::<DispatchRequest>(envelope)
+    kxed_runtime::event::postcard_from::<DispatchRequest>(envelope)
 }
 
 /// fuzz 入口，与执行侧同一条拆键与解码路径：解出的信封重编码后解回同一份、帧头键不变；返回是否解出。
 #[cfg(feature = "fuzz")]
 pub(crate) fn dispatch_envelope(frame: &[u8]) -> bool {
     let frame = Bytes::copy_from_slice(frame);
-    if frame.len() > kxed_fabric::MAX_PAYLOAD {
+    if frame.len() > kxed_runtime::fabric::MAX_PAYLOAD {
         return false;
     }
     let Some((key, envelope)) = split_key(&frame) else {

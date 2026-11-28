@@ -25,13 +25,17 @@ fn morph_relay(seq: u64, html: &str) -> Value {
     })
 }
 
-fn tell_relay(peer: &kxed_fabric::FabricHandle, target: kxed_fabric::NodeId, body: &Value) {
+fn tell_relay(
+    peer: &kxed_runtime::fabric::FabricHandle,
+    target: kxed_runtime::fabric::NodeId,
+    body: &Value,
+) {
     tell_relay_from(peer, target, 0, body);
 }
 
 fn tell_relay_from(
-    peer: &kxed_fabric::FabricHandle,
-    target: kxed_fabric::NodeId,
+    peer: &kxed_runtime::fabric::FabricHandle,
+    target: kxed_runtime::fabric::NodeId,
     epoch: u8,
     body: &Value,
 ) {
@@ -39,8 +43,8 @@ fn tell_relay_from(
         r#"{{"version":6,"epoch":[{epoch},0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null,"auth_session":null}}"#
     );
     peer.tell_segmented(
-        kxed_fabric::Dest::Node(target),
-        kxed_fabric::KIND_PLUGIN_SESSION,
+        kxed_runtime::fabric::Dest::Node(target),
+        kxed_runtime::fabric::KIND_PLUGIN_SESSION,
         bytes::Bytes::from(header),
         bytes::Bytes::from(serde_json::to_vec(body).unwrap()),
     )
@@ -61,7 +65,7 @@ async fn a_relay_sequence_gap_prepends_a_realtime_lagged_event() {
     let seed = peer.gossip_advertise().unwrap().to_string();
     let running = start_app(config_with(&clustered(&seed)), plugin()).await;
     let app_fabric = running
-        .state::<kxed_fabric::FabricHandle>()
+        .state::<kxed_runtime::fabric::FabricHandle>()
         .expect("app fabric")
         .as_ref()
         .clone();
@@ -103,7 +107,7 @@ async fn a_restarted_sender_is_delivered_from_its_first_sequence() {
     let seed = peer.gossip_advertise().unwrap().to_string();
     let running = start_app(config_with(&clustered(&seed)), plugin()).await;
     let app_fabric = running
-        .state::<kxed_fabric::FabricHandle>()
+        .state::<kxed_runtime::fabric::FabricHandle>()
         .expect("app fabric")
         .as_ref()
         .clone();
@@ -153,7 +157,7 @@ async fn a_retire_tell_removes_the_page_this_node_still_holds() {
     let seed = peer.gossip_advertise().unwrap().to_string();
     let running = start_app(config_with(&clustered(&seed)), plugin()).await;
     let app_fabric = running
-        .state::<kxed_fabric::FabricHandle>()
+        .state::<kxed_runtime::fabric::FabricHandle>()
         .expect("app fabric")
         .as_ref()
         .clone();
@@ -199,7 +203,7 @@ async fn a_relayed_file_asset_missing_from_the_local_registry_is_counted_not_sil
     let seed = peer.gossip_advertise().unwrap().to_string();
     let running = start_app(config_with(&clustered(&seed)), plugin()).await;
     let app_fabric = running
-        .state::<kxed_fabric::FabricHandle>()
+        .state::<kxed_runtime::fabric::FabricHandle>()
         .expect("app fabric")
         .as_ref()
         .clone();

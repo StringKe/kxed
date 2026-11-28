@@ -253,7 +253,7 @@ impl Plugin for RuntimeBarrierProbe {
             .map_err(PluginError::message)?;
         let ask = state.fabric.ask(
             Dest::Local,
-            kxed_fabric::KIND_TASK_STATUS,
+            kxed_runtime::fabric::KIND_TASK_STATUS,
             Bytes::new(),
             Duration::from_secs(30),
         );

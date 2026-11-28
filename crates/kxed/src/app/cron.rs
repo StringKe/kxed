@@ -1,5 +1,5 @@
 use super::App;
-use kxed_task::{IntoCronSchedule, TaskService, TaskSpec};
+use kxed_runtime::task::{IntoCronSchedule, TaskService, TaskSpec};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 

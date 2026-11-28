@@ -1,7 +1,7 @@
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
-pub use kxed_plugin_notify::HttpChannel;
-pub use kxed_plugin_notify::{
+pub use kxed_plugins::notify::HttpChannel;
+pub use kxed_plugins::notify::{
     AppCtxNotify, ChannelDelivery, ChannelStatus, Channels, DatabaseNotification, DeadLetter,
     DeadLetterReplay, Notification, Notifications, Notify, NotifyCapability, NotifyChannel,
     NotifyConfig, NotifyError, NotifyPlugin, NotifyRelay, NotifyStore, Recipient, RecipientUpdate,

@@ -42,7 +42,7 @@ fn every_repository_guide_parses_into_its_own_complete_project() {
 
 #[test]
 fn the_single_file_guides_rebuild_their_known_projects() {
-    let fly = parse(&read("plugins/livecell/fly/docs/FLY-GUIDE.md")).unwrap();
+    let fly = parse(&read("crates/livecell/docs/FLY-GUIDE.md")).unwrap();
     let names: Vec<&str> = fly.keys().map(String::as_str).collect();
     assert_eq!(
         names,
@@ -62,7 +62,7 @@ fn the_single_file_guides_rebuild_their_known_projects() {
             "src/store.rs"
         ]
     );
-    let document = "plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md";
+    let document = "crates/livecell/docs/LIVECELL-COMPONENT.md";
     let component = read(document);
     let files = parse(&component).unwrap();
     let names: Vec<&str> = files.keys().map(String::as_str).collect();
@@ -74,8 +74,8 @@ fn the_single_file_guides_rebuild_their_known_projects() {
 /// 只写片段的节要等到后面第一个自洽工程才能运行。
 #[test]
 fn fly_guide_verifications_run_on_the_first_complete_project_after_them() {
-    let fly = read("plugins/livecell/fly/docs/FLY-GUIDE.md");
-    let stages = plan("plugins/livecell/fly/docs/FLY-GUIDE.md", &fly).unwrap();
+    let fly = read("crates/livecell/docs/FLY-GUIDE.md");
+    let stages = plan("crates/livecell/docs/FLY-GUIDE.md", &fly).unwrap();
     let layout: Vec<(String, Vec<usize>)> = stages
         .iter()
         .map(|stage| {
@@ -83,9 +83,8 @@ fn fly_guide_verifications_run_on_the_first_complete_project_after_them() {
             (stage.label.clone(), numbers)
         })
         .collect();
-    let at = |heading: &str| {
-        format!("plugins/livecell/fly/docs/FLY-GUIDE.md at the end of `## {heading}`")
-    };
+    let at =
+        |heading: &str| format!("crates/livecell/docs/FLY-GUIDE.md at the end of `## {heading}`");
     assert_eq!(
         layout,
         [

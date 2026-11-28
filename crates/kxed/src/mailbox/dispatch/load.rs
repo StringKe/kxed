@@ -1,4 +1,4 @@
-use kxed_fabric::{NodeId, Reject, TaskLoadSnapshot, MAX_NODES};
+use kxed_runtime::fabric::{NodeId, Reject, TaskLoadSnapshot, MAX_NODES};
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;

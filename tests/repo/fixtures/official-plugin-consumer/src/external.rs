@@ -1,7 +1,7 @@
 use kxed_core::plugin::{PluginError, PluginManager, PluginPhase};
 use kxed_core::{ConfigError, ConfigLoader};
-use kxed_plugin_redis::{RedisConfig, RedisPlugin, RedisPool};
-use kxed_plugin_seaorm::{DatabaseConfig, DatabaseConnection, SeaOrmPlugin};
+use kxed_plugins::redis::{RedisConfig, RedisPlugin, RedisPool};
+use kxed_plugins::seaorm::{DatabaseConfig, DatabaseConnection, SeaOrmPlugin};
 
 pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     verify_redis().await?;

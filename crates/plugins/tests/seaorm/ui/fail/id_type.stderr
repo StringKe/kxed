@@ -1,0 +1,5 @@
+error: #[audit] id must be i64, Uuid or String
+ --> tests/seaorm/ui/fail/id_type.rs:1:36
+  |
+1 | #[kxed_plugins::seaorm::audit(id = u64)]
+  |                                    ^^^

@@ -5,7 +5,7 @@ use super::super::task::{
     DurableDeliveryError, DurableEventDelivery, AFTER_COMMIT, DURABLE_EVENT_NAME,
 };
 use kxed_core::CallFailure;
-use kxed_event::Bytes;
+use kxed_runtime::event::Bytes;
 
 const CHANGED: &str = "durable delivery bytes changed: records and dead letters written by the other release can no longer be read; keep the old layout or record in CHANGELOG.md that the durable backlog must drain before the rollout";
 

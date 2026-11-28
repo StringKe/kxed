@@ -4,7 +4,7 @@
 
 use bytes::Bytes;
 use kxed::{app::AppCtxAccess as _, app::Running, config::ConfigLoader, App};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, EnvelopeParts, FabricHandle, FabricSettings, InboundMode,
     MailboxHandler, NodeId, ProcessCapabilities, ReplyParts,
 };
@@ -167,7 +167,7 @@ impl MailboxHandler for ScriptedOwner {
         &self,
         _mode: InboundMode,
         _parts: &EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
 
@@ -175,7 +175,7 @@ impl MailboxHandler for ScriptedOwner {
         &self,
         _mode: InboundMode,
         _parts: &mut EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
 
@@ -233,7 +233,7 @@ pub(crate) fn ephemeral_loopback() -> SocketAddr {
 }
 
 pub(crate) fn peer_tag(peer: &FabricHandle) -> String {
-    let tag = kxed_fabric::placement::pinned_tag(peer.local_id(), peer.local_generation());
+    let tag = kxed_runtime::fabric::placement::pinned_tag(peer.local_id(), peer.local_generation());
     tag.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -285,7 +285,7 @@ pub(crate) async fn ask_until_ready(
     while tokio::time::Instant::now() < deadline {
         match peer
             .ask_segmented(
-                kxed_fabric::Dest::Node(dest),
+                kxed_runtime::fabric::Dest::Node(dest),
                 kind,
                 header.clone(),
                 payload.clone(),
@@ -295,10 +295,10 @@ pub(crate) async fn ask_until_ready(
         {
             Ok(reply) => return reply,
             Err(
-                error @ (kxed_fabric::AskError::PeerDead
-                | kxed_fabric::AskError::Busy
-                | kxed_fabric::AskError::Overloaded
-                | kxed_fabric::AskError::NoRoute),
+                error @ (kxed_runtime::fabric::AskError::PeerDead
+                | kxed_runtime::fabric::AskError::Busy
+                | kxed_runtime::fabric::AskError::Overloaded
+                | kxed_runtime::fabric::AskError::NoRoute),
             ) => last = format!("{error:?}"),
             Err(error) => panic!("owner answered with an unexpected failure: {error:?}"),
         }

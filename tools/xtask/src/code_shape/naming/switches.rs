@@ -4,13 +4,9 @@
 use super::exceptions::BOOL_CONDITIONS;
 use super::setters::{first_argument, takes_condition};
 
-const COMPONENT_ROOTS: &[&str] = &[
-    "plugins/livecell/sdui/",
-    "plugins/livecell/fly/",
-    "plugins/livecell/engine/",
-];
+const COMPONENT_ROOTS: &[&str] = &["crates/livecell/"];
 /// 类型化 HTML builder 照抄 HTML 布尔属性名（`hidden(bool)`、`autofocus(bool)`），不是组件开关。
-const HTML_BUILDERS: &str = "plugins/livecell/engine/src/elements/";
+const HTML_BUILDERS: &str = "crates/livecell/src/elements/";
 /// 值类型替换一个数据字段的 setter 照收 `bool`，例如 `RecordPage::with_more(bool)`。
 const VALUE_PREFIX: &str = "with_";
 /// 显示一个默认隐藏的部件写 `with_x()`，关掉一项默认行为写 `without_x()`。

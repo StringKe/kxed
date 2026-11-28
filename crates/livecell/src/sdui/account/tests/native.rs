@@ -1,0 +1,174 @@
+use crate::sdui::{AccountForm, AccountInput, AccountPage, Html};
+
+#[test]
+fn native_forms_preserve_composition_order_labels_and_safe_values() {
+    let html = AccountPage::new("Account <settings>")
+        .lang("zh-CN")
+        .child(Html::text("Before form"))
+        .form(
+            AccountForm::new("/account/profile", "Save")
+                .heading("Profile")
+                .input(AccountInput::text("display_name", "Display name", "A\"<B>"))
+                .input(AccountInput::new_password("password", "Password")),
+        )
+        .child(Html::text("After form"))
+        .error("Invalid <name>")
+        .document("csrf-token");
+    assert!(html.contains("lang=\"zh-CN\""));
+    assert!(html.contains("Account &lt;settings&gt;"));
+    assert!(html.contains("role=\"alert\""));
+    assert!(html.contains("Invalid &lt;name&gt;"));
+    assert!(html.contains("method=\"post\""));
+    let csrf = html
+        .split("<input")
+        .filter_map(|part| part.split_once('>'))
+        .map(|(tag, _)| tag)
+        .find(|tag| tag.contains("name=\"csrf\""))
+        .expect("CSRF input");
+    assert!(csrf.contains("value=\"csrf-token\""));
+    assert!(html.contains("A&quot;&lt;B&gt;"));
+    let before = html.find("Before form").unwrap();
+    let form = html.find("<form ").unwrap();
+    let after = html.find("After form").unwrap();
+    assert!(before < form && form < after);
+    let password = html
+        .split("<input ")
+        .find(|input| input.contains("name=\"password\""))
+        .unwrap()
+        .split('>')
+        .next()
+        .unwrap();
+    assert!(password.contains("autocomplete=\"new-password\""));
+    assert!(!password.contains("value="));
+    assert!(!html.contains("data-livecell-model"));
+    assert!(!html.contains("--kxed-brand"));
+    assert!(
+        html.contains("--kxed-primary:"),
+        "theme tokens ship with the page"
+    );
+    let submit = html
+        .split("<button")
+        .find(|button| button.contains(">Save<"))
+        .expect("submit button");
+    assert!(
+        submit.contains("kxed-button kxed-color-default"),
+        "{submit}"
+    );
+    assert!(!submit.contains("kxed-button-outlined"), "{submit}");
+    assert!(!submit.contains("kxed-color-primary"), "{submit}");
+}
+
+fn field_of<'a>(html: &'a str, name: &str) -> &'a str {
+    let input = html
+        .find(&format!("name=\"{name}\""))
+        .unwrap_or_else(|| panic!("{name} input"));
+    let start = html[..input]
+        .rfind("<div class=\"kxed-field")
+        .expect("field wrapper");
+    let end = start + html[start..].find("</div>").expect("wrapper end");
+    &html[start..end]
+}
+
+#[test]
+fn native_inputs_reuse_the_sdui_field_shell_and_required_mark() {
+    let html = AccountPage::new("Sign in")
+        .form(
+            AccountForm::new("/login", "Sign in")
+                .primary()
+                .input(
+                    AccountInput::text("username", "Username", "ada")
+                        .required()
+                        .error("Unknown user"),
+                )
+                .input(AccountInput::current_password("password", "Password").required())
+                .input(AccountInput::text("nickname", "Nickname", ""))
+                .input(AccountInput::checkbox("remember", "Remember me", true)),
+        )
+        .document("csrf");
+    let username = field_of(&html, "username");
+    assert!(
+        username.starts_with("<div class=\"kxed-field kxed-field-invalid\""),
+        "{username}"
+    );
+    let label = username.find("class=\"kxed-label\"").expect("label");
+    let required = username.find("class=\"kxed-required\"").expect("mark");
+    let wrap = username.find("class=\"kxed-input-wrap\"").expect("wrap");
+    let control = username.find("class=\"kxed-input\"").expect("input");
+    assert!(
+        label < required && required < wrap && wrap < control,
+        "{username}"
+    );
+    assert!(username.contains("aria-required=\"true\""), "{username}");
+    assert!(
+        username.contains("aria-describedby=\"kxed-account-0-username-error\""),
+        "{username}"
+    );
+    let error = html
+        .split("<p ")
+        .map(|rest| &rest[..rest.find('>').unwrap_or(rest.len())])
+        .find(|tag| tag.contains("id=\"kxed-account-0-username-error\""))
+        .expect("error paragraph");
+    assert!(error.contains("class=\"kxed-error\""), "{error}");
+    let wrap_at = html.find("kxed-input-wrap").expect("input wrap");
+    let error_at = html.find("Unknown user").expect("error text");
+    assert!(wrap_at < error_at, "the error sits below the control");
+
+    let password = field_of(&html, "password");
+    assert!(
+        password.contains("autocomplete=\"current-password\""),
+        "{password}"
+    );
+    assert!(password.contains("aria-required=\"true\""), "{password}");
+
+    let nickname = field_of(&html, "nickname");
+    assert!(!nickname.contains("kxed-required"), "{nickname}");
+    assert!(!nickname.contains(" required"), "{nickname}");
+
+    let remember = field_of(&html, "remember");
+    assert!(remember.contains("kxed-checkbox-field"), "{remember}");
+    let checkbox = remember.find("class=\"kxed-checkbox\"").expect("checkbox");
+    let label = remember.find("class=\"kxed-label\"").expect("label");
+    assert!(
+        checkbox < label,
+        "the box precedes its label like a SDUI Checkbox"
+    );
+    assert!(!remember.contains("kxed-required"), "{remember}");
+
+    let submit = html
+        .split("<button")
+        .skip(1)
+        .find(|button| button.contains(">Sign in<"))
+        .expect("submit button");
+    assert!(
+        submit.contains("kxed-button kxed-color-primary"),
+        "{submit}"
+    );
+}
+
+#[test]
+fn native_account_presentation_accepts_an_application_theme() {
+    let html = AccountPage::new("Profile")
+        .class("example-account")
+        .style(crate::sdui::Style {
+            source: crate::sdui::AssetSource::File {
+                logical_path: "assets/example-account.css",
+                content: ".example-account { color: navy; }",
+            },
+        })
+        .notice("Saved")
+        .document("");
+    assert!(html.contains("kxed-account-page example-account"));
+    assert!(html.contains(".example-account { color: navy; }"));
+    assert!(html.contains("role=\"status\""));
+}
+
+#[test]
+fn a_headless_page_keeps_the_document_title_without_a_visible_heading() {
+    let html = AccountPage::new("Page not found")
+        .headless()
+        .child(Html::text("result body"))
+        .document("csrf");
+    assert!(html.contains("<title>Page not found</title>"), "{html}");
+    assert!(!html.contains("<h1"), "{html}");
+    assert!(html.contains("result body"), "{html}");
+}

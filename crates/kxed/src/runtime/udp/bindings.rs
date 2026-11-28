@@ -127,8 +127,8 @@ impl BindingCount {
 }
 
 use crate::sync::atomic::{AtomicUsize, Ordering};
-use kxed_fabric::ConnId;
-use kxed_fabric::Uid;
+use kxed_runtime::fabric::ConnId;
+use kxed_runtime::fabric::Uid;
 use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::hash::BuildHasher;

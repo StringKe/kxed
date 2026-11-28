@@ -1,10 +1,12 @@
 use bytes::Bytes;
 use kxed_bench::{CommandResult, USER_GATE_PAYLOAD, USER_GATE_UID};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AckError, AskHandlerError, ConnId, CountingHandler, Dest, Envelope, FabricHandle, InboundMode,
     MailboxHandler, Reject, Uid, KIND_CONNECTION_PUSH,
 };
-use kxed_presence::{ClientFrame, FrameSendError, FrameSink, PresenceHandler, PresenceRuntime};
+use kxed_runtime::presence::{
+    ClientFrame, FrameSendError, FrameSink, PresenceHandler, PresenceRuntime,
+};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

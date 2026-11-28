@@ -1,4 +1,4 @@
-pub use kxed_plugin_security::{
+pub use kxed_plugins::security::{
     AppCtxRateLimiter, CorsConfig, CsrfConfig, HttpsRedirectConfig, RateLimitBackendKind,
     RateLimitConfig, RateLimitError, RateLimiter, RateQuota, RateQuotaError, RateStatus,
     RouteRateLimitConfig, SecurityCapability, SecurityConfig, SecurityHeadersConfig,

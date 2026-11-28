@@ -1,6 +1,6 @@
 use crate::plugin::AppState;
 use crate::runtime::wait_for_watch;
-use kxed_fabric::{DegradedReason, FabricHandle};
+use kxed_runtime::fabric::{DegradedReason, FabricHandle};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -34,7 +34,7 @@ pub(crate) fn spawn_placement_sampler(
 /// 本进程 `ResidentService` 的接管门控是否已放行；还没有注册 Resident 能力时为 `None`。
 pub(crate) fn takeover_settled(state: &AppState) -> Option<bool> {
     state
-        .get::<kxed_resident::ResidentService>()
+        .get::<kxed_runtime::resident::ResidentService>()
         .map(|service| service.placement_metrics_snapshot().takeover_settled)
 }
 
@@ -169,7 +169,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_placement_hosting_process_without_candidates_stops_declaring_readiness() {
-        use kxed_fabric::{FabricSettings as InternalFabricConfig, ProcessCapabilities};
+        use kxed_runtime::fabric::{FabricSettings as InternalFabricConfig, ProcessCapabilities};
         use std::sync::atomic::Ordering as AtomicOrdering;
 
         let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
@@ -198,7 +198,7 @@ mod tests {
     /// 两次探针之间的恢复没有被 /readyz 看到，也必须重新开始窗口，否则多段短抖动会被累计成一次长 degraded。
     #[tokio::test]
     async fn a_recovery_between_probes_restarts_the_grace_window() {
-        use kxed_fabric::{FabricSettings as InternalFabricConfig, ProcessCapabilities};
+        use kxed_runtime::fabric::{FabricSettings as InternalFabricConfig, ProcessCapabilities};
         use std::sync::atomic::Ordering as AtomicOrdering;
 
         let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");

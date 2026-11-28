@@ -8,9 +8,9 @@ use crate::topic::{TopicFanout, TOPICS_PER_CONNECTION_CAPACITY};
 use crate::AppCtx;
 use axum::extract::ws::Utf8Bytes;
 use kxed_core::RequestContext;
-use kxed_event::{event_json_result, Event, EventJsonError};
-use kxed_fabric::{ConnId, Reject, Uid};
-use kxed_presence::{ClientFrame, PresenceRuntime};
+use kxed_runtime::event::{event_json_result, Event, EventJsonError};
+use kxed_runtime::fabric::{ConnId, Reject, Uid};
+use kxed_runtime::presence::{ClientFrame, PresenceRuntime};
 use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -113,7 +113,7 @@ impl ConnInner {
         if self.termination.is_requested() {
             return Err(Reject::Closed);
         }
-        if uid.0.len() > kxed_presence::MAX_UID_BYTES {
+        if uid.0.len() > kxed_runtime::presence::MAX_UID_BYTES {
             return Err(Reject::TooLarge);
         }
         let mut current = self.uid.lock();
@@ -127,7 +127,7 @@ impl ConnInner {
             uid.clone(),
             self.id,
             self.out.clone(),
-            kxed_fabric::MAX_PAYLOAD,
+            kxed_runtime::fabric::MAX_PAYLOAD,
             self.wire.validator(),
         )?;
         let previous = current.replace(uid);
@@ -261,13 +261,13 @@ pub(crate) enum ConnectionWire {
 impl ConnectionWire {
     pub(crate) fn validate(self, frame: &ClientFrame) -> std::result::Result<usize, Reject> {
         self.validate_detailed(frame)
-            .map_err(kxed_presence::FrameDeliveryError::reject)
+            .map_err(kxed_runtime::presence::FrameDeliveryError::reject)
     }
 
     fn validate_detailed(
         self,
         frame: &ClientFrame,
-    ) -> std::result::Result<usize, kxed_presence::FrameDeliveryError> {
+    ) -> std::result::Result<usize, kxed_runtime::presence::FrameDeliveryError> {
         let payload_len = validate_binary_frame(frame)?;
         if matches!(self, Self::WebSocket) && matches!(frame, ClientFrame::Event { .. }) {
             return event_websocket_text(frame)
@@ -277,10 +277,14 @@ impl ConnectionWire {
         Ok(payload_len)
     }
 
-    fn validator(self) -> kxed_presence::FrameValidator {
+    fn validator(self) -> kxed_runtime::presence::FrameValidator {
         match self {
-            Self::Binary => kxed_presence::FrameValidator::binary(validate_presence_binary_frame),
-            Self::WebSocket => kxed_presence::FrameValidator::websocket(validate_websocket_frame),
+            Self::Binary => {
+                kxed_runtime::presence::FrameValidator::binary(validate_presence_binary_frame)
+            }
+            Self::WebSocket => {
+                kxed_runtime::presence::FrameValidator::websocket(validate_websocket_frame)
+            }
         }
     }
 }
@@ -289,7 +293,7 @@ pub(crate) fn validate_binary_frame(frame: &ClientFrame) -> std::result::Result<
     let payload_len = match frame {
         ClientFrame::Event { body, .. } | ClientFrame::Bytes(body) => body.len(),
     };
-    if payload_len > kxed_fabric::MAX_PAYLOAD {
+    if payload_len > kxed_runtime::fabric::MAX_PAYLOAD {
         Err(Reject::TooLarge)
     } else {
         Ok(payload_len)
@@ -298,13 +302,13 @@ pub(crate) fn validate_binary_frame(frame: &ClientFrame) -> std::result::Result<
 
 fn validate_websocket_frame(
     frame: &ClientFrame,
-) -> std::result::Result<usize, kxed_presence::FrameDeliveryError> {
+) -> std::result::Result<usize, kxed_runtime::presence::FrameDeliveryError> {
     ConnectionWire::WebSocket.validate_detailed(frame)
 }
 
 fn validate_presence_binary_frame(
     frame: &ClientFrame,
-) -> std::result::Result<usize, kxed_presence::FrameDeliveryError> {
+) -> std::result::Result<usize, kxed_runtime::presence::FrameDeliveryError> {
     validate_binary_frame(frame).map_err(Into::into)
 }
 

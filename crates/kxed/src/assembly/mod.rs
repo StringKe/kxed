@@ -24,8 +24,8 @@ mod transport;
 mod view;
 
 pub(crate) use default::DefaultAssembly;
-pub(crate) use kxed_event::EventPlugin;
-pub(crate) use kxed_presence::PresencePlugin;
+pub(crate) use kxed_runtime::event::EventPlugin;
+pub(crate) use kxed_runtime::presence::PresencePlugin;
 
 pub(crate) use cron_placement::FabricCronPlacement;
 pub(crate) use default::AssemblySettings;

@@ -1,0 +1,221 @@
+use super::*;
+use crate::resident::actor::{CallReply, Envelope, PendingCall};
+use crate::resident::error::ResidentCallError;
+use crate::resident::DeactivateReason;
+use kxed_core::AppCtxAccess as _;
+use std::sync::atomic::AtomicBool;
+use tokio::sync::oneshot;
+
+#[derive(Default)]
+struct ActivatingState {
+    started: AtomicBool,
+    dropped: AtomicBool,
+    deactivated: AtomicBool,
+    handled: AtomicUsize,
+}
+
+struct ActivatingGuard(Arc<ActivatingState>);
+
+impl Drop for ActivatingGuard {
+    fn drop(&mut self) {
+        self.0.dropped.store(true, Ordering::Release);
+    }
+}
+
+/// `activate` 永不自行返回，只能被让出信号取消。
+struct StuckActivate(Arc<ActivatingState>);
+
+impl Resident for StuckActivate {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAME: &'static str = "kxed.resident.tests.stuck-activate";
+    const KEY: u64 = 40_819;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
+        let state = ctx.state::<ActivatingState>().unwrap();
+        let _guard = ActivatingGuard(state.clone());
+        state.started.store(true, Ordering::Release);
+        std::future::pending::<()>().await;
+        Ok(Self(state))
+    }
+
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        self.0.handled.fetch_add(1, Ordering::SeqCst);
+        Ok(Unit)
+    }
+
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
+        self.0.deactivated.store(true, Ordering::Release);
+    }
+}
+
+/// 归属转移时丢弃在途 `activate` 且不调用 `deactivate`；未执行的排队调用退回 `Unavailable` 供调用方按新视图重试。
+#[tokio::test]
+async fn relocation_interrupts_activate_and_hands_queued_calls_back_unavailable() {
+    let state = AppState::with_framework_state(ActivatingState::default()).unwrap();
+    let observed = state.get::<ActivatingState>().unwrap();
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(settings(), state, local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("activating").unwrap();
+    let Ok(RouteTarget::Local(handle, _budget)) = service.route::<StuckActivate>(&id, 0) else {
+        panic!("本机必须是这个 key 的 owner");
+    };
+    let mut replies = Vec::new();
+    for _ in 0..2 {
+        let (reply, answered) = oneshot::channel();
+        let call = Envelope::<StuckActivate>::Call(PendingCall::new(Unit, reply));
+        handle
+            .inbox
+            .send(Box::new(call))
+            .await
+            .expect("邮箱接收投递");
+        replies.push(answered);
+    }
+    wait_until(
+        || observed.started.load(Ordering::Acquire),
+        "activate 没有开始执行",
+    )
+    .await;
+
+    placement.publish_single(local, NodeId(2));
+    assert!(matches!(
+        service.route::<StuckActivate>(&id, 0),
+        Ok(RouteTarget::Foreign(_))
+    ));
+    for answered in replies {
+        assert!(matches!(
+            answered.await.expect("actor 必须给出结论"),
+            CallReply::Returned(ResidentCallError::Unavailable, Unit)
+        ));
+    }
+    wait_until(|| service.active() == 0, "中断的激活没有移除 slot").await;
+    assert!(observed.dropped.load(Ordering::Acquire));
+    assert!(!observed.deactivated.load(Ordering::Acquire));
+    assert_eq!(observed.handled.load(Ordering::SeqCst), 0);
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.activate_interrupted, 1);
+    assert_eq!(snapshot.activate_timeout, 0);
+    assert_eq!(snapshot.deactivate_relocated, 0);
+}
+
+static LAPSED_ACTIVATIONS: AtomicUsize = AtomicUsize::new(0);
+
+struct Lapsed;
+
+impl Resident for Lapsed {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAME: &'static str = "kxed.resident.tests.lapsed-activate";
+    const KEY: u64 = 40_823;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
+        LAPSED_ACTIVATIONS.fetch_add(1, Ordering::SeqCst);
+        Ok(Lapsed)
+    }
+
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
+    }
+}
+
+/// 槽位提交后、actor 首次运行前若租约到期，直接跳过 `activate` 并将排队调用退回为 `Unavailable`。
+#[tokio::test]
+async fn a_lease_that_lapses_before_the_actor_runs_skips_activate() {
+    let local = NodeId(1);
+    let (service, placement) =
+        ResidentService::for_clustered_test(settings(), AppState::default(), local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("lapsed").unwrap();
+    let Ok(RouteTarget::Local(handle, _budget)) = service.route::<Lapsed>(&id, 0) else {
+        panic!("本机必须是这个 key 的 owner");
+    };
+    placement.expire_lease();
+    let (reply, answered) = oneshot::channel();
+    handle
+        .inbox
+        .send(Box::new(Envelope::<Lapsed>::Call(PendingCall::new(
+            Unit, reply,
+        ))))
+        .await
+        .expect("邮箱接收投递");
+
+    assert!(matches!(
+        answered.await.expect("actor 必须给出结论"),
+        CallReply::Returned(ResidentCallError::Unavailable, Unit)
+    ));
+    wait_until(|| service.active() == 0, "租约失效的激活没有移除 slot").await;
+    assert_eq!(LAPSED_ACTIVATIONS.load(Ordering::SeqCst), 0);
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.activate_interrupted, 1);
+    assert_eq!(snapshot.activate_ok, 0);
+}
+
+#[derive(Default)]
+struct DetachedState {
+    ctx: Mutex<Option<ResidentCtx>>,
+    activations: AtomicUsize,
+}
+
+/// `activate` 把 ctx 交给 actor 之外的持有者，模拟业务 spawn 的后台任务。
+struct Detached;
+
+impl Resident for Detached {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAME: &'static str = "kxed.resident.tests.detached-ctx";
+    const KEY: u64 = 40_817;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
+        let state = ctx.state::<DetachedState>().unwrap();
+        state.activations.fetch_add(1, Ordering::SeqCst);
+        *state.ctx.lock().unwrap() = Some(ctx.clone());
+        Ok(Detached)
+    }
+
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
+    }
+}
+
+#[tokio::test]
+async fn supersede_or_stop_from_outside_the_actor_ends_an_idle_activation() {
+    let state = AppState::with_framework_state(DetachedState::default()).unwrap();
+    let observed = state.get::<DetachedState>().unwrap();
+    let service = Arc::new(ResidentService::new(settings(), state).unwrap());
+    let resident = service.resident::<Detached>(ResidentId::new("detached").unwrap());
+    assert_eq!(resident.call(Unit).await, Ok(Unit));
+
+    let detached = || observed.ctx.lock().unwrap().take().unwrap();
+    detached().supersede();
+    wait_until(
+        || service.metrics_snapshot().deactivate_superseded == 1,
+        "actor 外的 supersede 没有结束本次激活",
+    )
+    .await;
+    assert_eq!(resident.call(Unit).await, Ok(Unit));
+    assert_eq!(observed.activations.load(Ordering::SeqCst), 2);
+
+    detached().stop();
+    wait_until(
+        || service.metrics_snapshot().deactivate_stopped == 1,
+        "actor 外的 stop 没有结束本次激活",
+    )
+    .await;
+    assert_eq!(resident.call(Unit).await, Ok(Unit));
+    assert_eq!(observed.activations.load(Ordering::SeqCst), 3);
+}

@@ -3,7 +3,7 @@
 
 use super::is_test_path;
 
-const ROOT: &str = "plugins/livecell/";
+const ROOT: &str = "crates/livecell/";
 const SUFFIXES: &[&str] = &[".css", ".rs", ".ts", ".mjs"];
 /// 只以 `data-kxed-<词>` 出现的词。
 const PREFIXED: &[&str] = &["active", "busy", "size", "theme"];

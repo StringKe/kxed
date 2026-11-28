@@ -10,27 +10,31 @@ const STATIC_TARGETS: &[&str] = &[
     "third_party/fred/Cargo.toml",
     "third_party/sea-orm/Cargo.toml",
     "third_party/sea-orm-migration/Cargo.toml",
-    "plugins/rpc-ts/client/package.json",
-    "plugins/rpc-ts/client/package-lock.json",
-    "plugins/livecell/engine/package.json",
-    "plugins/livecell/engine/package-lock.json",
+    "crates/plugins/assets/rpc-ts/client/package.json",
+    "crates/plugins/assets/rpc-ts/client/package-lock.json",
+    "crates/livecell/package.json",
+    "crates/livecell/package-lock.json",
     "README.md",
     "SECURITY.md",
     "desktop/README.md",
     "third_party/README.md",
-    "plugins/README.md",
     "docs/LAYOUT.md",
     "docs/SPEC.md",
     "docs/PROCEDURE.md",
     "docs/guide/README.md",
     "crates/core/docs/PLUGIN.md",
-    "capabilities/task/docs/REDIS.md",
-    "plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md",
-    "plugins/livecell/fly/docs/FLY-GUIDE.md",
+    "crates/runtime/docs/REDIS.md",
+    "crates/livecell/docs/LIVECELL-COMPONENT.md",
+    "crates/livecell/docs/FLY-GUIDE.md",
     "deploy/observability/prometheus-service.test.yaml",
 ];
 
-const README_SCAN_ROOTS: &[&str] = &["crates", "capabilities", "plugins"];
+const README_SCAN_ROOTS: &[&str] = &["crates"];
+const CRATE_DOC_DIRS: &[&str] = &[
+    "crates/runtime/docs",
+    "crates/livecell/docs",
+    "crates/plugins/docs",
+];
 const EMPTY_UNRELEASED_NOTE: &str = "暂无未发布变更。";
 
 #[derive(Debug, Default)]
@@ -124,6 +128,19 @@ fn collect_target_files(root: &Path) -> Result<Vec<String>> {
             let path = entry.path();
             if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
                 paths.insert(to_relative(root, &path));
+            }
+        }
+    }
+
+    for doc_dir in CRATE_DOC_DIRS {
+        let dir = root.join(doc_dir);
+        if dir.is_dir() {
+            for entry in fs::read_dir(&dir)? {
+                let entry = entry?;
+                let path = entry.path();
+                if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
+                    paths.insert(to_relative(root, &path));
+                }
             }
         }
     }

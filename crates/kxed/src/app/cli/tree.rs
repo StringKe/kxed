@@ -292,7 +292,7 @@ pub(super) fn migrate_note(word: &str, registered: bool, built: bool) -> Option<
     feature = "seaorm-sqlite"
 ))]
 fn registers_seaorm(readers: &[PluginId]) -> bool {
-    readers.contains(&PluginId::of::<kxed_plugin_seaorm::SeaOrmPlugin>())
+    readers.contains(&PluginId::of::<kxed_plugins::seaorm::SeaOrmPlugin>())
 }
 
 #[cfg(not(any(

@@ -3,7 +3,7 @@ use quote::quote;
 use syn::{GenericArgument, PathArguments, Type};
 
 /// utoipa 6 的泛型类型（`Collection<Order>`）在 schema 里引用类型参数，却不把类型参数登记进 components；
-/// 这里按签名语法收集出现在尖括号里的命名类型，交给 `kxed-procedure` 的 `with_generics` 补登记。类型别名里的参数看不见，规范化时以「referenced but not defined」失败，不会静默缺类型。
+/// 这里按签名语法收集出现在尖括号里的命名类型，交给 `kxed-runtime` 的 `procedure::with_generics` 补登记。类型别名里的参数看不见，规范化时以「referenced but not defined」失败，不会静默缺类型。
 pub(super) fn arguments(ty: &Type) -> Vec<Tokens> {
     let mut found = Vec::new();
     walk_arguments(ty, &mut found);

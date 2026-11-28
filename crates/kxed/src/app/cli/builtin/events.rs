@@ -1,6 +1,6 @@
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr};
-use kxed_event::{DurableOnName, EventCodecRegistration, EventOn, OnDelivery};
+use kxed_runtime::event::{DurableOnName, EventCodecRegistration, EventOn, OnDelivery};
 use std::collections::BTreeMap;
 
 kxed_core::command_group!("event", "List declared events and their subscribers");

@@ -4,7 +4,7 @@ use super::{enter, Phase};
 use bytes::Bytes;
 use kxed::app::{AppCtxAccess as _, Running};
 use kxed::AppErr;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
 };
 use std::future::Future;

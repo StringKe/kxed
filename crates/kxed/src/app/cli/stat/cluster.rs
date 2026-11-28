@@ -5,7 +5,7 @@ use crate::protocol::http::stat::ClusterStat;
 use crate::AppErr;
 
 /// 每个成员一份快照，成员数至多 `MAX_NODES`：上限按两者的乘积推导，单节点上限调大时这里跟着变。
-const CLUSTER_BODY_LIMIT: usize = kxed_fabric::MAX_NODES * NODE_BODY_LIMIT;
+const CLUSTER_BODY_LIMIT: usize = kxed_runtime::fabric::MAX_NODES * NODE_BODY_LIMIT;
 
 /// 目标节点经集群内部通道向每个成员收集快照；成员不可寻址，行首写它的节点标识。
 pub(super) async fn stat(target: &Target, json: bool) -> Result<BuiltinOutcome, AppErr> {

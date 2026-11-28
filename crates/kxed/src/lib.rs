@@ -78,7 +78,7 @@ pub use kxed_core::{access, crypto, report, AppCtx, CallFailure};
         feature = "seaorm-sqlite"
     )))
 )]
-pub use kxed_plugin_seaorm::{audit, lock_version, tenant};
+pub use kxed_plugins::seaorm::{audit, lock_version, tenant};
 /// 可信租户：`CurrentTenant` extractor、`tenant_route` layer 与 `TenantId`。开启 `seaorm-*` 后 `kxed::tenant` 同时是属性宏与 SeaORM plugin 的超集模块：
 /// 这里的条目原样保留并指向同一个定义，另加 `TenantScoped` 与 `*_in` 写入函数；未开时这些附加条目不存在，不会指向别的定义。
 #[cfg(not(any(
@@ -153,7 +153,7 @@ pub mod net {
     pub use crate::protocol::{Tcp, TcpService, Udp, UdpService, Ws, WsExt, WsFrame};
     pub use kxed_core::{ChannelParams, CloseReason, ConnectionId};
     pub use kxed_core::{ConnectionSink, WsRoutes};
-    pub use kxed_fabric::Uid;
+    pub use kxed_runtime::fabric::Uid;
 
     /// `TcpService::with_codec` 接受的 tokio-util 编解码器；默认分帧等价于 little-endian、4 字节长度的 `LengthDelimitedCodec`。
     pub mod codec {
@@ -176,7 +176,7 @@ pub mod error {
     pub use kxed_core::{
         call_failure_error_of, AfterSideEffect, CallRetry, FailureClass, Retried, SideEffectFailure,
     };
-    pub use kxed_fabric::Reject;
+    pub use kxed_runtime::fabric::Reject;
 }
 
 /// `#[dispatch]` 函数在选路、传输与超时上的失败。
@@ -186,7 +186,7 @@ pub mod dispatch {
 
 /// 底层多进程组网与成员发现扩展点：应用可通过 [`App::fabric_discovery`] 与 [`App::fabric_membership`] 注入自定义发现源或成员面后端。
 pub mod fabric {
-    pub use kxed_fabric::{
+    pub use kxed_runtime::fabric::{
         ChitchatMembership, DiscoveryCancel, DiscoveryCtx, FabricDiscoveryMode,
         FabricMembershipBackend, GossipMetricsSnapshot, LivePeer, LivePeerSnapshot,
         MembershipBackend, MembershipTermination, MulticastDiscovery, NodeId, PeerDiscovery,
@@ -201,7 +201,7 @@ pub mod presence {
     pub use crate::ctx::{AppCtxPresence, AppCtxPush};
     pub use crate::topic::{TopicEvents, TopicMessage, TopicSubscription, TOPIC_LAGGED};
     pub use kxed_core::PushError;
-    pub use kxed_presence::{
+    pub use kxed_runtime::presence::{
         BroadcastError, PresenceMember, TopicMembers, TopicMembersError, TopicPresence,
     };
 }
@@ -210,12 +210,12 @@ pub mod presence {
 pub mod event {
     pub use crate::assembly::{Emit, EmitError};
     pub use crate::ctx::AppCtxEvent;
-    pub use kxed_event::Event;
+    pub use kxed_runtime::event::Event;
 }
 
 /// Resident 能力：`ctx.resident::<R>(id)` 返回 `ResidentRef`，`call` 与 `notify` 失败返回 `ResidentCallError`，非法 id 也在这时报出。
 pub mod resident {
-    pub use kxed_resident::{
+    pub use kxed_runtime::resident::{
         AppCtxResidents, DeactivateReason, DeclaredResident, Handles, OwnershipToken,
         PlacementMetricsSnapshot, PlacementWatch, Resident, ResidentCallError, ResidentCallFuture,
         ResidentCtx, ResidentError, ResidentId, ResidentIdError, ResidentMetricsSnapshot,
@@ -225,7 +225,7 @@ pub mod resident {
 
 /// Procedure 能力：`#[query]`、`#[mutation]`、`#[subscription]` 声明的类型化契约、8 步流水线、REST 路由与 `/_rpc` 传输。
 pub mod procedure {
-    pub use kxed_procedure::{
+    pub use kxed_runtime::procedure::{
         describe_metrics, document, error_code, error_codes, find, matches_public_http,
         matches_public_rpc_or_asset, placement_conflict, procedures, public_list, public_rpc_paths,
         Access, AppCtxProcedures, AppCtxPublish, BearerResolution, CallMeta, CallRequest, Caller,
@@ -247,35 +247,35 @@ pub mod procedure {
     };
     #[cfg(feature = "procedure-client")]
     #[cfg_attr(docsrs, doc(cfg(feature = "procedure-client")))]
-    pub use kxed_procedure::{Placement, RpcRouter};
+    pub use kxed_runtime::procedure::{Placement, RpcRouter};
 }
 
 /// Task 与 Cron 能力：`ctx.submit(task)` 返回 `Submit`，`.await` 失败为 `TaskSubmitError`；`TaskHandle::output` 失败为 `TaskOutputError`，`TaskService` 的查询与控制返回 `TaskLookupError`、`TaskControlError`。
 pub mod task {
     pub use crate::position::{task_cancel, task_status, TaskRefInput, TaskView, TaskViewFailure};
-    pub use kxed_task::storage;
-    pub use kxed_task::{AfterTrigger, AtTrigger, InstanceTrigger, TriggerError};
-    pub use kxed_task::{
+    pub use kxed_runtime::task::storage;
+    pub use kxed_runtime::task::{AfterTrigger, AtTrigger, InstanceTrigger, TriggerError};
+    pub use kxed_runtime::task::{
         AppCtxTasks, CancellationToken, ChildKey, ChildOutcomeOf, IntoCronScheduleId, IntoTaskId,
         MapChildOutcome, MapCtx, MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask,
         ReduceCtx, TaskCtx, TaskFuture, TaskMiddleware, TaskMode, TaskNext, TaskOrigin, TaskSpec,
     };
-    pub use kxed_task::{BatchProgress, TaskRate, Unique, UniqueConflict, UniquePolicy};
-    pub use kxed_task::{
+    pub use kxed_runtime::task::{BatchProgress, TaskRate, Unique, UniqueConflict, UniquePolicy};
+    pub use kxed_runtime::task::{
         CancelOutcome, DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage,
         DeadLetterQuery, DeadLetterReplay, ParseDeadLetterCursorError, ParseTaskIdError,
         PendingCancelReport, ResultReadError, Submit, TaskBacklog, TaskControlError, TaskFailure,
         TaskHandle, TaskId, TaskInfo, TaskKeyError, TaskLookupError, TaskOutcome, TaskOutputError,
         TaskResult, TaskService, TaskStatus, TaskStatusError, TaskSubmitError,
     };
-    pub use kxed_task::{
+    pub use kxed_runtime::task::{
         CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronMisfire,
         CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronOverlap, CronReadError,
         CronReconcileError, CronSchedule, CronScheduleError, CronScheduleId, CronScheduleInfo,
         CronSchedulePage, CronScheduleRow, CronTriggerError, IntoCronSchedule,
         ParseCronOccurrenceIdError, ParseCronScheduleIdError,
     };
-    pub use kxed_task::{
+    pub use kxed_runtime::task::{
         Exclusive, ExclusivePolicy, IdempotencyKey, QueueControlError, QueueState,
         RetentionWarnings, RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,
     };
@@ -331,8 +331,8 @@ pub mod __private;
 #[doc = include_str!("../../core/docs/PLUGIN.md")]
 #[doc = include_str!("../../../docs/SPEC.md")]
 #[doc = include_str!("../../../docs/PROCEDURE.md")]
-#[doc = include_str!("../../../capabilities/task/docs/TASK.md")]
-#[doc = include_str!("../../../capabilities/event/docs/EVENT.md")]
-#[doc = include_str!("../../../capabilities/presence/docs/PRESENCE.md")]
-#[cfg_attr(feature = "livecell-sdui", doc = include_str!("../../../plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md"))]
+#[doc = include_str!("../../runtime/docs/TASK.md")]
+#[doc = include_str!("../../runtime/docs/EVENT.md")]
+#[doc = include_str!("../../runtime/docs/PRESENCE.md")]
+#[cfg_attr(feature = "livecell-sdui", doc = include_str!("../../livecell/docs/LIVECELL-COMPONENT.md"))]
 mod contract_examples {}

@@ -76,105 +76,59 @@ fn metadata(packages: &[Fixture]) -> Value {
 type Fixture<'a> = (&'a str, &'a str, &'a [(&'a str, Option<&'a str>, bool)]);
 
 fn layered(extra: &[Fixture]) -> Vec<String> {
-    let base: [Fixture; 19] = [
-        (
-            "kxed-core",
-            "crates/core",
-            &[("serde", None, false), ("kxed-macros", None, false)],
-        ),
+    let base: [Fixture; 9] = [
         ("kxed-duration", "crates/duration", &[]),
+        ("kxed-i18n", "crates/i18n", &[("serde", None, false)]),
         (
             "kxed-macros",
             "crates/macros",
             &[("kxed-duration", None, false)],
         ),
         (
-            "kxed-fabric",
-            "crates/fabric",
-            &[("kxed-core", None, false)],
-        ),
-        (
-            "kxed-task",
-            "capabilities/task",
-            &[("kxed-core", None, false), ("kxed-macros", None, false)],
-        ),
-        (
-            "kxed-event",
-            "capabilities/event",
-            &[("kxed-fabric", None, false)],
-        ),
-        (
-            "kxed-presence",
-            "capabilities/presence",
-            &[("kxed-fabric", None, false)],
-        ),
-        (
-            "kxed-procedure",
-            "capabilities/procedure",
-            &[("kxed-core", None, false), ("kxed-macros", None, false)],
-        ),
-        (
-            "kxed-resident",
-            "capabilities/resident",
-            &[("kxed-fabric", None, false)],
-        ),
-        (
-            "kxed-i18n",
-            "plugins/i18n/catalog",
-            &[("serde", None, false)],
-        ),
-        (
-            "kxed-plugin-i18n",
-            "plugins/i18n",
-            &[("kxed-core", None, false), ("kxed-i18n", None, false)],
+            "kxed-core",
+            "crates/core",
+            &[("serde", None, false), ("kxed-macros", None, false)],
         ),
         (
             "kxed-livecell",
-            "plugins/livecell/engine",
+            "crates/livecell",
             &[
                 ("kxed-core", Some("dev"), false),
                 ("kxed-i18n", None, false),
             ],
         ),
         (
-            "kxed-livecell-sdui",
-            "plugins/livecell/sdui",
-            &[("kxed-livecell", None, false)],
-        ),
-        (
-            "kxed-livecell-fly",
-            "plugins/livecell/fly",
-            &[("kxed-livecell-sdui", None, false)],
-        ),
-        ("kxed-plugin-seaorm-macros", "plugins/seaorm/macros", &[]),
-        (
-            "kxed-plugin-seaorm",
-            "plugins/seaorm",
+            "kxed-runtime",
+            "crates/runtime",
             &[
                 ("kxed-core", None, false),
-                ("kxed-plugin-seaorm-macros", None, false),
+                ("kxed-macros", None, true),
+                ("kxed-duration", None, true),
             ],
         ),
         (
-            "kxed-plugin-livecell",
-            "plugins/livecell/plugin",
+            "kxed-plugins",
+            "crates/plugins",
             &[
                 ("kxed-core", None, false),
-                ("kxed-livecell-fly", None, true),
+                ("kxed-runtime", None, true),
+                ("kxed-livecell", None, true),
+                ("kxed-macros", None, true),
             ],
         ),
         (
             "kxed",
             "crates/kxed",
             &[
-                ("kxed-task", None, false),
-                ("kxed-plugin-seaorm", None, true),
+                ("kxed-runtime", None, false),
+                ("kxed-plugins", None, true),
+                ("kxed-livecell", None, true),
             ],
         ),
         (
             "kxed-smoke",
             "crates/smoke",
-            &[("kxed", None, false), ("kxed-fabric", None, true)],
+            &[("kxed", None, false), ("kxed-runtime", None, true)],
         ),
     ];
     let mut packages = base.to_vec();
@@ -190,53 +144,48 @@ fn the_layout_dependency_direction_holds_and_dev_dependencies_are_exempt() {
 }
 
 #[test]
-fn plugins_that_reach_the_facade_fabric_or_another_plugins_macros_are_reported() {
-    let plugins: [Fixture; 3] = [
+fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
+    let cases: [(Fixture, &str); 7] = [
         (
-            "kxed-plugin-cache",
-            "plugins/cache",
-            &[
-                ("kxed-core", None, false),
-                ("kxed-fabric", Some("build"), false),
-            ],
+            ("kxed-macros", "crates/macros", &[("kxed-core", None, false)]),
+            "kxed-macros -> kxed-core: kxed-macros may depend only on [kxed-duration]",
         ),
         (
-            "kxed-plugin-bad",
-            "plugins/bad",
-            &[
-                ("kxed", None, true),
-                ("kxed-plugin-seaorm-macros", None, false),
-            ],
+            ("kxed-i18n", "crates/i18n", &[("kxed-core", None, false)]),
+            "kxed-i18n -> kxed-core: kxed-i18n may depend only on []",
         ),
         (
-            "kxed-plugin-redis",
-            "plugins/redis",
-            &[("serde", None, false)],
+            (
+                "kxed-livecell",
+                "crates/livecell",
+                &[("kxed-i18n", None, false), ("kxed-plugins", None, true)],
+            ),
+            "kxed-livecell -> kxed-plugins: kxed-livecell may depend only on [kxed-i18n]",
         ),
-    ];
-    let found = layered(&plugins);
-    assert_eq!(
-        found,
-        [
-            "kxed-plugin-bad -> kxed-plugin-seaorm-macros: only kxed-plugin-seaorm may depend on its proc-macro crate",
-            "kxed-plugin-bad -> kxed: official plugins depend only on kxed-core, kxed-procedure and other official plugins",
-            "kxed-plugin-cache -> kxed-fabric: official plugins depend only on kxed-core, kxed-procedure and other official plugins",
-        ]
-    );
-}
-
-#[test]
-fn reversed_layer_edges_and_a_mandatory_facade_plugin_are_reported() {
-    let cases: [(Fixture, &str); 9] = [
-        (("kxed-macros", "crates/macros", &[("kxed-core", None, false)]), "kxed-macros -> kxed-core: kxed-macros may depend only on [kxed-duration]"),
-        (("kxed-plugin-cache", "plugins/cache", &[("kxed-core", None, false), ("kxed-macros", None, false)]), "kxed-plugin-cache -> kxed-macros: official plugins depend only on kxed-core, kxed-procedure and other official plugins"),
-        (("kxed-i18n", "plugins/i18n/catalog", &[("kxed-core", None, false)]), "kxed-i18n -> kxed-core: kxed-i18n may depend only on []"),
-        (("kxed-livecell", "plugins/livecell/engine", &[("kxed-i18n", None, false), ("kxed-core", None, false)]), "kxed-livecell -> kxed-core: kxed-livecell may depend only on [kxed-i18n]"),
-        (("kxed-core", "crates/core", &[("kxed-fabric", None, false)]), "kxed-core -> kxed-fabric: kxed-core may depend only on [kxed-macros, kxed-duration]"),
-        (("kxed-fabric", "crates/fabric", &[("kxed-core", None, false), ("kxed-task", None, false)]), "kxed-fabric -> kxed-task: kxed-fabric may depend only on [kxed-core, kxed-duration]"),
-        (("kxed-task", "capabilities/task", &[("kxed-fabric", None, true)]), "kxed-task -> kxed-fabric: kxed-task may depend only on [kxed-core, kxed-macros, kxed-duration]"),
-        (("kxed-livecell-fly", "plugins/livecell/fly", &[("kxed-core", Some("build"), false)]), "kxed-livecell-fly -> kxed-core: kxed-livecell-fly may depend only on [kxed-livecell, kxed-livecell-sdui]"),
-        (("kxed", "crates/kxed", &[("kxed-plugin-seaorm", None, false)]), "kxed -> kxed-plugin-seaorm: the facade selects official plugins only through optional dependencies behind features"),
+        (
+            ("kxed-core", "crates/core", &[("kxed-runtime", None, false)]),
+            "kxed-core -> kxed-runtime: kxed-core may depend only on [kxed-macros, kxed-duration]",
+        ),
+        (
+            (
+                "kxed-runtime",
+                "crates/runtime",
+                &[("kxed-core", None, false), ("kxed-plugins", None, true)],
+            ),
+            "kxed-runtime -> kxed-plugins: kxed-runtime may depend only on [kxed-core, kxed-macros, kxed-duration]",
+        ),
+        (
+            (
+                "kxed-plugins",
+                "crates/plugins",
+                &[("kxed-core", None, false), ("kxed", None, true)],
+            ),
+            "kxed-plugins -> kxed: kxed-plugins may depend only on [kxed-core, kxed-macros, kxed-duration, kxed-i18n, kxed-livecell, kxed-runtime]",
+        ),
+        (
+            ("kxed", "crates/kxed", &[("kxed-plugins", None, false)]),
+            "kxed -> kxed-plugins: the facade selects kxed-plugins only through optional dependencies behind features",
+        ),
     ];
     for (fixture, expected) in cases {
         assert_eq!(layered(&[fixture]), [expected], "{}", fixture.0);
@@ -250,7 +199,7 @@ fn a_rule_for_a_crate_that_no_longer_exists_fails_instead_of_passing_silently() 
     let found = direction::violations(&packages);
     assert!(
         found.contains(
-            &"the dependency direction table names kxed-fabric, which is not a workspace package"
+            &"the dependency direction table names kxed-runtime, which is not a workspace package"
                 .to_owned()
         ),
         "{found:?}"

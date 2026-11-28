@@ -10,8 +10,8 @@ use crate::runtime::{
 };
 use crate::Result;
 use kxed_core::crypto::WebhookSources;
-use kxed_fabric::FabricHandle;
-use kxed_task::{TaskService, TaskSettings};
+use kxed_runtime::fabric::FabricHandle;
+use kxed_runtime::task::{TaskService, TaskSettings};
 use lifecycle::{abandon_with, running_parts, schedule_crons};
 pub(super) use lifecycle::{aborted_startup, spawn_startup};
 use tokio::sync::oneshot;
@@ -71,10 +71,10 @@ impl App {
         self.build_configured(&repository)?;
         super::config_report::check_unregistered_owners(&repository, &registered, strict_config)?;
         // 取指纹会把读到的 section 记为应用自用，必须排在未注册 owner 的判定之后。
-        let consistent = kxed_fabric::cluster_consistent_digest(
-            &kxed_fabric::cluster_consistent_fingerprints(&repository),
+        let consistent = kxed_runtime::fabric::cluster_consistent_digest(
+            &kxed_runtime::fabric::cluster_consistent_fingerprints(&repository),
         );
-        let process_local = kxed_fabric::allowed_process_local(&repository)?;
+        let process_local = kxed_runtime::fabric::allowed_process_local(&repository)?;
         self.http_addr.get_or_insert(server.http);
         if self.ws_addr.is_none() {
             self.ws_addr = server.websocket;
@@ -170,7 +170,7 @@ impl App {
         }
         // metrics recorder 在 plugin 启动期才安装，丢弃计数要等它就位再登记。
         kxed_core::report::register_metrics();
-        kxed_procedure::describe_metrics();
+        kxed_runtime::procedure::describe_metrics();
         let (runtime, transport) = match running_parts(&owner) {
             Ok(parts) => parts,
             Err(error) => return Err(abandon_with(owner, error).await),

@@ -3,14 +3,14 @@ use super::{AdmissionPhase, AdmissionStatus, MailboxRouter};
 use crate::mailbox::{AppMailbox, DispatchRegistration};
 use crate::plugin::{PluginId, PluginResult};
 use bytes::Bytes;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, InboundMode, MailboxHandler, KIND_BROADCAST, KIND_BROADCAST_EVENT,
     KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT, KIND_PRESENCE_EVICT,
     KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_CANCEL, KIND_TASK_CRON_ADMIT,
     KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_PROGRESS,
     KIND_TASK_RESULT, KIND_TASK_SETTLE, KIND_TASK_STATUS,
 };
-use kxed_task::{TaskControlOperation, TaskService};
+use kxed_runtime::task::{TaskControlOperation, TaskService};
 use std::sync::Arc;
 
 pub(super) fn build_app_mailbox(view: &RuntimeViewState) -> Arc<AppMailbox> {
@@ -60,17 +60,21 @@ pub(super) fn register_presence_routes(
         )?;
     }
     let members = mailbox.runtime.clone();
-    router.register_ask(kxed_presence::TOPIC_MEMBERS_KIND, owner, move |envelope| {
-        let runtime = members.upgrade();
-        Box::pin(async move {
-            let runtime = runtime.ok_or(AskHandlerError::Handler(Bytes::from_static(
-                b"runtime closed",
-            )))?;
-            runtime
-                .presence
-                .answer_topic_members(&envelope.payload, &*runtime)
-        })
-    })?;
+    router.register_ask(
+        kxed_runtime::presence::TOPIC_MEMBERS_KIND,
+        owner,
+        move |envelope| {
+            let runtime = members.upgrade();
+            Box::pin(async move {
+                let runtime = runtime.ok_or(AskHandlerError::Handler(Bytes::from_static(
+                    b"runtime closed",
+                )))?;
+                runtime
+                    .presence
+                    .answer_topic_members(&envelope.payload, &*runtime)
+            })
+        },
+    )?;
     for kind in [KIND_BROADCAST, KIND_BROADCAST_EVENT] {
         register_tell(router, kind, owner, mailbox)?;
     }
@@ -110,12 +114,12 @@ pub(super) fn register_task_routes(
     let Some(service) = view.runtime.plugin_state.get::<TaskService>() else {
         return Ok(());
     };
-    let owner = PluginId::of::<kxed_task::TaskPlugin>();
+    let owner = PluginId::of::<kxed_runtime::task::TaskPlugin>();
     let notification_service = service.clone();
     router.register_tell(KIND_TASK_SETTLE, owner, move |envelope| {
         notification_service
             .accept_storage_notification(&envelope.payload)
-            .map_err(|_| kxed_fabric::Reject::NoRoute)
+            .map_err(|_| kxed_runtime::fabric::Reject::NoRoute)
     })?;
     // 发帧进程就是持有这次 attempt 的进程，handler 的检查点经 `KIND_TASK_PROGRESS` 送回它。
     let execute_service = service.clone();
@@ -211,8 +215,8 @@ fn register_connection_tell(
         owner,
         move |mode, phase, envelope| {
             let accepted = match &envelope.dest {
-                kxed_fabric::Dest::User(uid) => presence.validate_local_delivery(uid),
-                _ => Err(kxed_fabric::Reject::NoRoute),
+                kxed_runtime::fabric::Dest::User(uid) => presence.validate_local_delivery(uid),
+                _ => Err(kxed_runtime::fabric::Reject::NoRoute),
             };
             if let Err(reject) = accepted {
                 if mode.is_remote() && phase == AdmissionPhase::Commit {

@@ -2,8 +2,8 @@ use super::task::DurableEventDelivery;
 use crate::CallFailure;
 use axum::http::StatusCode;
 use kxed_core::FailureClass;
-use kxed_fabric::Reject;
-use kxed_task::{TaskSpec, TaskSubmitError};
+use kxed_runtime::fabric::Reject;
+use kxed_runtime::task::{TaskSpec, TaskSubmitError};
 
 /// `ctx.emit(event).await` 的失败。`Emit` 与 `Encode` 带出 Event 自身的拒收；`Submit` 原样带出 durable 投递的 Task 接纳错误；
 /// `CommitUnknown` 与 `PartiallyAdmitted` 只有带上 `.key(..)` 用同一个 key 重发才不会让已接纳的订阅者再执行一次。

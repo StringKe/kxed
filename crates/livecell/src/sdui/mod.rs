@@ -1,0 +1,207 @@
+//! kxed Server-Driven UI framework 的 schema 层：`Schema` 声明契约、字段、布局、动作与 `ElementKind` 主题槽位。
+
+pub mod account;
+pub mod action_bar;
+pub mod actions;
+pub mod anchor;
+pub mod card;
+pub mod display;
+pub mod feedback;
+pub mod fields;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub use notification::fuzz as fuzz_entry;
+pub mod i18n;
+pub mod infolist;
+pub mod json_view;
+pub mod layouts;
+pub mod list;
+pub mod markdown;
+pub mod media;
+pub mod menu;
+pub mod notification;
+pub mod overlay;
+pub mod pagination;
+pub mod panel;
+mod render;
+pub mod resource;
+mod sanitize;
+pub mod schema;
+pub mod table;
+pub mod timeline;
+pub mod tree;
+pub mod value;
+pub mod widgets;
+
+#[cfg(test)]
+mod csp_subset;
+#[cfg(test)]
+mod tests;
+
+#[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub use crate::LiveBrowser;
+pub use crate::{
+    action_builders, action_chrome_builders, action_control_builders, action_keybinding_builders,
+    action_modal_builders, append_html, check_asset_directory, column_builders,
+    column_common_builders, column_edit_builders, column_link_builders, column_text_builders,
+    command_ack_frame, component_asset_builders, content_hash, current_procedures, elements,
+    entry_builders, entry_common_builders, entry_slot_builder, entry_slot_builders,
+    escape_attribute, escape_text, field_alpine_builders, field_asset_builders, field_builders,
+    field_class_builders, field_input_attribute_builders, field_layout_builders,
+    field_live_builders, field_slot_builder, field_slot_builders, field_state_builders,
+    field_ui_state_builders, field_validation_builders, field_visibility_builders, html,
+    is_command_ack_requested, is_recording_procedure_uses, layout_columns_builders,
+    layout_span_builders, lint, probe_frame_id, probe_page_uses, record_procedure_use, script,
+    store, style, url, widget_chrome_builders, AddressError, AssetDescriptor,
+    AssetDescriptorSource, AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource,
+    Assets, AuthorizeReason, Catalog, CatalogBuilder, ClientKind, ClientMessage, ClusterRelay,
+    CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture, ComponentOperation,
+    ComponentUpdate, ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch, Document,
+    DocumentError, DomEvent, Effect, EffectDelivery, EncodedResponse, EventAction, EventCtx,
+    FieldErrors, HeadTag, Html, I18nError, Language, Layout, LiveComponent, LiveError,
+    LiveErrorKind, LiveNotice, LiveResult, LiveResultExt, LiveStream, LiveTest, LivecellLimits,
+    LivecellMetricsSnapshot, LivecellRuntime, LocalAddressing, Locale, LocaleInputs, MessageArg,
+    MountCtx, MountError, MountReason, MountedPage, NavigationAuthorizeRequest,
+    NavigationAuthorizer, NavigationDecision, NoticeCopy, NotificationRecord, NotificationRenderer,
+    OwnedProcedures, PageAddressing, PageChrome, PageLanguage, ProcedureInfo, ProcedureKind,
+    ProcedureRunner, ProcedureUsage, Procedures, ProtocolError, QueryCtx, RelayFrame, RelayTarget,
+    RemountReason, Remounted, RenderCtx, RenderOperation, RuntimeError, Script, ScriptOrder,
+    ServerMessage, SessionFuture, SessionPush, SessionRelay, Slot, StreamAt, StreamItem,
+    StreamSpec, Style, Text, TopicMessage, UploadCredentials, UploadHandler, UploadLocality,
+    UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer, ViewerProfile,
+    ViewerTenant, WarnWindow, ALPINE_VERSION, ASSET_VERSION, DEFAULT_MAX_HTML_BYTES,
+    DEFAULT_MAX_OPERATIONS, DEFAULT_MAX_RESPONSE_BYTES, DETACHED_PAGE, FIELD_ADD, FIELD_APPEND,
+    FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE,
+    FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, MAX_BROWSER_ASSETS,
+    MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS,
+    MAX_BROWSER_EFFECTS, MAX_BROWSER_EFFECT_KIND_BYTES, MAX_BROWSER_HTML_BYTES,
+    MAX_BROWSER_JSON_ARRAY_ITEMS, MAX_BROWSER_JSON_DEPTH, MAX_BROWSER_JSON_NODES,
+    MAX_BROWSER_JSON_OBJECT_PROPERTIES, MAX_BROWSER_JSON_STRING_BYTES, MAX_BROWSER_OPERATIONS,
+    MAX_BROWSER_RESPONSE_BYTES, MAX_BROWSER_RESPONSE_CHUNKS, MAX_BROWSER_RETURNS,
+    MAX_BROWSER_SAFE_INTEGER, MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES,
+    MAX_CLIENT_MESSAGE_BYTES, MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS,
+    MAX_REMOUNT_TARGET_BYTES, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, RUNTIME_JS,
+    STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+};
+
+pub use account::{
+    search_loader, AccountForm, AccountInput, AccountPage, GlobalSearch, GlobalSearchError,
+    GlobalSearchSource, GlobalSearchState, SearchEvent, SearchLoader, SearchQuery, SearchResult,
+    SearchStatus, SimplePage, TenantChoice, TenantSubmit, TenantSwitcher, UserMenu,
+};
+pub use action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
+pub use actions::{
+    modal_field, modal_scope, Action, ActionChrome, ActionGroup, ActionGroupAlignment,
+    ActionOutcome, ActionPlacement, ActionSet, ActionTrigger, Button, CreateAction, DeleteAction,
+    EditAction, Link, Modal, ReplicateAction, ViewAction, MODAL_FIELD_ROOT,
+};
+pub use anchor::{Anchor, AnchorDirection, AnchorLink, AnchorVariant};
+pub use card::{Card, CardSection};
+pub use display::{
+    format_number, Badge, BadgeVariant, Code, Divider, DividerLabelPosition, DividerOrientation,
+    Indicator, IndicatorPosition, NumberFormatter, Tag,
+};
+pub use feedback::{
+    Alert, AlertKind, EmptyState, LoadingOverlay, OfflineNotice, Progress, ProgressKind,
+    ProgressStatus, ResultStatus, ResultView, RingProgress, RingSection, SemiCircleLabelPosition,
+    SemiCircleOrientation, SemiCircleProgress, Skeleton, SkeletonBlock, Spin, StatusView,
+    ViewState,
+};
+pub use fields::{
+    Autocomplete, AutocompleteOption, Cascader, CascaderOption, MaskInput, MentionOption,
+    MentionQuery, Mentions, PinInput, PinInputType, Transfer, TransferItem,
+};
+pub use fields::{
+    Builder, BuilderBlock, BuilderType, Checkbox, CheckboxList, CheckboxOption, CodeEditor,
+    CodeSyntax, ColorPicker, DatePicker, DateTimePicker, FilePanelLayout, FileUpload,
+    GridDirection, Hidden, KeyValue, KeyValueEntry, MarkdownButton, MarkdownEditor, NumberInput,
+    Placeholder, Radio, RadioOption, Repeater, RepeaterColumn, RepeaterItem, RichText,
+    RichTextTool, RichTextToolGroup, Select, SelectOption, Slider, TagsInput, TextInput, Textarea,
+    TimePicker, Toggle, ToggleButtonOption, ToggleButtons, TreeSelect,
+};
+pub use fields::{CalendarLevel, DateRange, RangePicker};
+pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
+pub use infolist::DescriptionsLayout;
+pub use infolist::{
+    BooleanEntry, CodeEntry, ColorEntry, Entry, EntryAlign, EntryDefault, EntryWeight, IconEntry,
+    ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, NumberEntry, PreparedEntry,
+    RepeatableEntry, Split, TextEntry, UrlEntry,
+};
+pub use json_view::{render_json, JsonColumn, JsonEntry, JsonView};
+pub use layouts::{
+    observe_wizard, tab_url_key, Fieldset, FusedGroup, Grid, GridColumns, Group, Section, Step,
+    Tab, Tabs, Wizard, WizardPosition, SECTION_FIELD_ROOT, TAB_KEY,
+};
+pub use layouts::{
+    Collapse, CollapseChange, CollapsePanel, FlowStep, FlowSteps, StepStatus, StepsVariant,
+    TabPlacement, TabsType, COLLAPSE_FIELD_ROOT,
+};
+pub use list::{List, ListPaging, ListState, ListTexts};
+pub use markdown::{markdown_body, markdown_to_html};
+pub use media::{Avatar, AvatarGroup, Image, ImageFit};
+pub use menu::{Menu, MenuItem, MenuPlacement};
+pub use notification::{
+    notification_renderer, Notification, NotificationDuration, NotificationTheme,
+    DEFAULT_NOTIFICATION_LIMIT, LEVEL_DANGER, LEVEL_INFO, LEVEL_SUCCESS, LEVEL_WARNING,
+};
+pub use overlay::{
+    drawer_field, Affix, AffixPosition, Drawer, DrawerPlacement, DrawerToggle, HoverCard,
+    OverlayPlacement, OverlaySize, Popconfirm, Popover, Tooltip, DRAWER_FIELD_ROOT,
+};
+pub use pagination::{
+    page_items, PageItem, Pagination, PaginationEvent, PaginationState, PaginationTexts,
+    PAGINATION_FIELD_ROOT,
+};
+pub use panel::{
+    navigation_access, navigation_badge_html, navigation_badge_name_html,
+    navigation_badge_name_target, navigation_badge_target, AllowAllNavigation, Brand, Breadcrumb,
+    BreadcrumbItem, ContentWidth, Navigation, NavigationAccess, NavigationAccessFn,
+    NavigationActive, NavigationBadge, NavigationGroup, NavigationItem, NavigationMode,
+    PanelLayout, ResolvedGroup, ResolvedItem, ResolvedNavigation, RouteSkeleton, SubNavigation,
+    ThemeSwitch, DEFAULT_NAVIGATION_LABEL, NAVIGATION_CONCURRENCY,
+};
+pub use render::SchemaRender;
+pub use resource::{page_message, render_form, Dashboard, FormState, ResourcePage};
+pub use sanitize::sanitize_html;
+pub use schema::dehydrate::Value;
+pub use schema::{
+    AsField, ChoiceControlKind, Closure, ClosureCtx, Color, ColumnSpan, Condition, Dehydrate,
+    Dehydrator, ElementKind, Field, FieldChrome, FieldSlots, IconPosition, IntoClosure, IntoSchema,
+    LiveBinding, PreparedField, Rule, Schema, SchemaComponent, SchemaNode, SchemaSource, Size,
+    StateAttributes, StateAttrs, StateTrigger, Surface, TextTransform, ThemeMode, Validator,
+    Variant,
+};
+pub use table::{
+    column_style, filter_layout_style, list_input, record_failure, record_loader, record_page,
+    selected_keys, BadgeColumn, CheckboxColumn, ColorColumn, Column, ColumnAlign, ColumnEdit,
+    ColumnFixed, ColumnOption, CustomFilter, DateColumn, DateRangeFilter, FilterOption,
+    FilterState, FilterTexts, FiltersLayout, IconColumn, ImageColumn, LightFilter, LoadStatus,
+    MemoryRecords, NumberColumn, PageCursors, PreparedColumn, PreparedFilter, ProcedureRecords,
+    ProcedureRecordsExt, ProgressColumn, QueryFilter, RatingColumn, Record, RecordError,
+    RecordGroup, RecordLink, RecordLoader, RecordPage, RecordSource, SelectColumn, SelectFilter,
+    SharedRecordSource, SortDirection, Table, TableCapabilities, TableColumn, TableDensity,
+    TableEdit, TableEvent, TableFilter, TableGroup, TablePagination, TableQuery, TableReorder,
+    TableSort, TableState, TableUrl, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
+    DEFAULT_PER_PAGE, DEFAULT_VISIBLE_FILTERS, DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET,
+    FILTER_SUBMIT, KEY_COLUMNS, KEY_FILTERS_OPEN, KEY_GROUP, KEY_GROUP_DIRECTION, MAX_PER_PAGE,
+    MAX_SEARCH_CHARS, REORDER_SEGMENT, SEARCH_PREFIX,
+};
+pub use timeline::{Timeline, TimelineItem, TimelineMode, TimelineSide};
+pub use tree::{
+    conduct, tree_loader, DropPosition, ShowChecked, Tree, TreeCheckState, TreeError, TreeEvent,
+    TreeLoader, TreeMove, TreeNode, TreeState, TREE_FIELD_ROOT,
+};
+pub use value::{cell_text, css_color, is_truthy, truncate};
+pub use widgets::{
+    render_widget, svg_number, tick_label, Bounds, ChartKind, ChartSeries, ChartWidget, GaugeChart,
+    GaugeIndicator, GaugeSweep, Plot, SliceLabels, Stat, StatWidget, Widget, WidgetChrome,
+    WidgetStatus, Widgets,
+};
+pub use widgets::{Highlight, Kbd, Spoiler, StatNumber, StatTrend};
+
+use crate::elements::*;
+
+#[cfg(doctest)]
+#[doc = include_str!("../../docs/SDUI.md")]
+mod sdui_guide_examples {}

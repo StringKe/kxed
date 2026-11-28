@@ -33,7 +33,7 @@ description: 测试必须证明的合同、每个用例要守住的行为、禁�
 
 自写的同步原语与无锁结构用 [loom](https://docs.rs/loom/latest/loom/) 检查线程交错下的不变量，不靠循环运行或加负载碰运气。门禁按 `LOOM_MAX_PREEMPTIONS=3` 运行，所以覆盖的是每处至多 3 次抢占的交错，不是全部交错；单个模型默认 1000 个分支上限（`LOOM_MAX_BRANCHES`），超限时 loom 自己 panic，缩小并发规模而不是放宽上限。适用范围：
 
-- 用 `compare_exchange`、`fetch_update`，或按 Acquire 与 Release 配对的计数器、额度与槽位，例如 `crates/kxed/src/runtime/operations.rs` 的连接计数与 drain 标志、`crates/kxed/src/protocol/http/body_budget.rs`、`plugins/livecell/engine/src/runtime/upload/budget.rs`。
+- 用 `compare_exchange`、`fetch_update`，或按 Acquire 与 Release 配对的计数器、额度与槽位，例如 `crates/kxed/src/runtime/operations.rs` 的连接计数与 drain 标志、`crates/kxed/src/protocol/http/body_budget.rs`、`crates/livecell/src/runtime/upload/budget.rs`。
 - 并发 flaky 的根因落在这类结构上时，先补 loom 模型复现，再修。
 
 写法：

@@ -8,7 +8,7 @@ use crate::topic::{path_of, route_of};
 use crate::AppErr;
 use axum::http::StatusCode;
 use futures_util::future::BoxFuture;
-use kxed_event::Event;
+use kxed_runtime::event::Event;
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde_json::Value;

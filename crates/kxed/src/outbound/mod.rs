@@ -13,8 +13,8 @@ use crate::connection::ConnectionTermination;
 use crate::AppErr;
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
-use kxed_fabric::Reject;
-use kxed_presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
+use kxed_runtime::fabric::Reject;
+use kxed_runtime::presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -90,13 +90,13 @@ impl ClientFrameSender {
     }
 
     /// 进程出站预算低于保留线时，积压已达公平份额的连接拒绝新帧入队，将保留区留给低积压连接，防止少数慢读连接各占满 1MiB 而饿死其余连接。
-    fn admit_fair_share(&self) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    fn admit_fair_share(&self) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         let retained =
             CONNECTION_OUTBOUND_BYTE_CAPACITY - self.connection_bytes.available_permits();
         if retained >= CONNECTION_OUTBOUND_FAIR_SHARE
             && self.process_bytes.available_permits() < PROCESS_OUTBOUND_RESERVE
         {
-            return Err(kxed_presence::FrameSendError::Full);
+            return Err(kxed_runtime::presence::FrameSendError::Full);
         }
         Ok(())
     }
@@ -105,7 +105,7 @@ impl ClientFrameSender {
         &self,
         frame: ClientFrame,
         wire_bytes: usize,
-    ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    ) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         self.admit_fair_share()?;
         let permits = BytePermits::reserve_frame(
             &self.connection_bytes,
@@ -119,7 +119,7 @@ impl ClientFrameSender {
     pub(crate) fn try_send_local_websocket_text(
         &self,
         text: Utf8Bytes,
-    ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    ) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         self.admit_fair_share()?;
         let wire_bytes = text.len();
         let permits =
@@ -130,7 +130,7 @@ impl ClientFrameSender {
     pub(crate) async fn send_local_websocket_text(
         &self,
         text: Utf8Bytes,
-    ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    ) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         let permits = BytePermits::reserve_wait(
             &self.connection_bytes,
             &self.process_bytes,
@@ -144,31 +144,33 @@ impl ClientFrameSender {
                 permits,
             ))
             .await
-            .map_err(|_| kxed_presence::FrameSendError::Closed)
+            .map_err(|_| kxed_runtime::presence::FrameSendError::Closed)
     }
 
     fn try_send_connection_frame(
         &self,
         frame: ConnectionFrame,
         permits: BytePermits,
-    ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    ) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         self.sender
             .try_send(QueuedClientFrame::new(frame, permits))
             .map_err(|error| match error {
-                mpsc::error::TrySendError::Full(_) => kxed_presence::FrameSendError::Full,
-                mpsc::error::TrySendError::Closed(_) => kxed_presence::FrameSendError::Closed,
+                mpsc::error::TrySendError::Full(_) => kxed_runtime::presence::FrameSendError::Full,
+                mpsc::error::TrySendError::Closed(_) => {
+                    kxed_runtime::presence::FrameSendError::Closed
+                }
             })
     }
 }
 
-impl kxed_presence::FrameSink for ClientFrameSender {
+impl kxed_runtime::presence::FrameSink for ClientFrameSender {
     fn try_send(
         &self,
         frame: ClientFrame,
         wire_bytes: usize,
-    ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    ) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         if self.termination.is_requested() {
-            return Err(kxed_presence::FrameSendError::Closed);
+            return Err(kxed_runtime::presence::FrameSendError::Closed);
         }
         self.try_send_admitted(frame, wire_bytes)
     }
@@ -188,10 +190,10 @@ impl kxed_presence::FrameSink for ClientFrameSender {
     }
 }
 
-pub(crate) fn frame_send_reject(error: kxed_presence::FrameSendError) -> Reject {
+pub(crate) fn frame_send_reject(error: kxed_runtime::presence::FrameSendError) -> Reject {
     match error {
-        kxed_presence::FrameSendError::Full => Reject::Busy,
-        kxed_presence::FrameSendError::Closed => Reject::Closed,
+        kxed_runtime::presence::FrameSendError::Full => Reject::Busy,
+        kxed_runtime::presence::FrameSendError::Closed => Reject::Closed,
     }
 }
 

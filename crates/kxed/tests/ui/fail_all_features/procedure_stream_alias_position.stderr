@@ -1,10 +1,10 @@
-error[E0277]: `std::result::Result<kxed_procedure::Streamed<u32>, __AppErr>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize
+error[E0277]: `Result<kxed::prelude::Streamed<u32>, kxed::AppErr>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:14:1
    |
 14 | #[query(dispatch)]
    | ^^^^^^^^^^^^^^^^^^ write `Result<T, AppErr>` here, or derive Serialize and Deserialize on the error type
    |
-   = help: the trait `DispatchReplyCrossesProcesses` is not implemented for `std::result::Result<kxed_procedure::Streamed<u32>, __AppErr>`
+   = help: the trait `DispatchReplyCrossesProcesses` is not implemented for `Result<kxed::prelude::Streamed<u32>, kxed::AppErr>`
    = note: `kxed::Result` boxes `dyn Error` and is only for `main`; a #[dispatch] function returns `Result<T, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`
 note: required by a bound in `DispatchReplyMustCrossProcesses`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:14:1
@@ -13,13 +13,13 @@ note: required by a bound in `DispatchReplyMustCrossProcesses`
    | ^^^^^^^^^^^^^^^^^^ required by this bound in `DispatchReplyMustCrossProcesses`
    = note: this error originates in the attribute macro `query` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::Deserialize<'de>` is not satisfied
+error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Deserialize<'de>` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:19:1
    |
 19 | #[mutation(task)]
-   | ^^^^^^^^^^^^^^^^^ the trait `for<'de> Deserialize<'de>` is not implemented for `kxed_procedure::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^ the trait `for<'de> Deserialize<'de>` is not implemented for `kxed::prelude::Streamed<u32>`
    |
-   = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `kxed_procedure::Streamed<u32>` type
+   = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `kxed::prelude::Streamed<u32>` type
    = note: for types from other crates check whether the crate offers a `serde` feature flag
    = help: the following other types implement trait `Deserialize<'de>`:
              `&'a JsonRawValue` implements `Deserialize<'de>`
@@ -32,20 +32,20 @@ error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::Deserialize
              `(T0, T1, T2)` implements `Deserialize<'de>`
            and $N others
    = note: required for `<__KxedTask as TaskSpec>::Output` to implement `DeserializeOwned`
-note: required by a bound in `kxed_task::TaskSpec::Output`
-  --> $WORKSPACE/capabilities/task/src/contract.rs
+note: required by a bound in `kxed::task::TaskSpec::Output`
+  --> $WORKSPACE/crates/runtime/src/task/contract.rs
    |
    |     type Output: Serialize + DeserializeOwned + Send + Sync + 'static;
    |                              ^^^^^^^^^^^^^^^^ required by this bound in `TaskSpec::Output`
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::Serialize` is not satisfied
+error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Serialize` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:19:1
    |
 19 | #[mutation(task)]
-   | ^^^^^^^^^^^^^^^^^ the trait `Serialize` is not implemented for `kxed_procedure::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^ the trait `Serialize` is not implemented for `kxed::prelude::Streamed<u32>`
    |
-   = note: for local types consider adding `#[derive(serde::Serialize)]` to your `kxed_procedure::Streamed<u32>` type
+   = note: for local types consider adding `#[derive(serde::Serialize)]` to your `kxed::prelude::Streamed<u32>` type
    = note: for types from other crates check whether the crate offers a `serde` feature flag
    = help: the following other types implement trait `Serialize`:
              &'a T
@@ -57,62 +57,62 @@ error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::Serialize` 
              (T0, T1, T2, T3)
              (T0, T1, T2, T3, T4)
            and $N others
-note: required by a bound in `kxed_task::TaskSpec::Output`
-  --> $WORKSPACE/capabilities/task/src/contract.rs
+note: required by a bound in `kxed::task::TaskSpec::Output`
+  --> $WORKSPACE/crates/runtime/src/task/contract.rs
    |
    |     type Output: Serialize + DeserializeOwned + Send + Sync + 'static;
    |                  ^^^^^^^^^ required by this bound in `TaskSpec::Output`
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: `(dyn futures_util::Stream<Item = std::result::Result<u32, __AppErr>> + std::marker::Send + 'static)` cannot be shared between threads safely
+error[E0277]: `(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)` cannot be shared between threads safely
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:19:1
    |
 19 | #[mutation(task)]
-   | ^^^^^^^^^^^^^^^^^ `(dyn futures_util::Stream<Item = std::result::Result<u32, __AppErr>> + std::marker::Send + 'static)` cannot be shared between threads safely
+   | ^^^^^^^^^^^^^^^^^ `(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)` cannot be shared between threads safely
    |
-   = help: the trait `std::marker::Sync` is not implemented for `(dyn futures_util::Stream<Item = std::result::Result<u32, __AppErr>> + std::marker::Send + 'static)`
-   = note: required for `std::ptr::Unique<(dyn futures_util::Stream<Item = std::result::Result<u32, __AppErr>> + std::marker::Send + 'static)>` to implement `std::marker::Sync`
-note: required because it appears within the type `Box<(dyn futures_util::Stream<Item = std::result::Result<u32, __AppErr>> + std::marker::Send + 'static)>`
+   = help: the trait `std::marker::Sync` is not implemented for `(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)`
+   = note: required for `std::ptr::Unique<(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>` to implement `std::marker::Sync`
+note: required because it appears within the type `Box<(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>`
   --> $RUST/alloc/src/boxed.rs
-note: required because it appears within the type `Pin<Box<(dyn futures_util::Stream<Item = std::result::Result<u32, __AppErr>> + std::marker::Send + 'static)>>`
+note: required because it appears within the type `Pin<Box<(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>>`
   --> $RUST/core/src/pin.rs
-note: required because it appears within the type `kxed_procedure::output::State<u32>`
-  --> $WORKSPACE/capabilities/procedure/src/output.rs
+note: required because it appears within the type `kxed::__private::procedure::output::State<u32>`
+  --> $WORKSPACE/crates/runtime/src/procedure/output.rs
    |
    | enum State<T> {
    |      ^^^^^
-note: required because it appears within the type `kxed_procedure::Streamed<u32>`
-  --> $WORKSPACE/capabilities/procedure/src/output.rs
+note: required because it appears within the type `kxed::prelude::Streamed<u32>`
+  --> $WORKSPACE/crates/runtime/src/procedure/output.rs
    |
    | pub struct Streamed<T> {
    |            ^^^^^^^^
-note: required by a bound in `kxed_task::TaskSpec::Output`
-  --> $WORKSPACE/capabilities/task/src/contract.rs
+note: required by a bound in `kxed::task::TaskSpec::Output`
+  --> $WORKSPACE/crates/runtime/src/task/contract.rs
    |
    |     type Output: Serialize + DeserializeOwned + Send + Sync + 'static;
    |                                                        ^^^^ required by this bound in `TaskSpec::Output`
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Room: kxed_resident::Resident` is not satisfied
+error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
-help: the trait `kxed_resident::Resident` is not implemented for `Room`
+help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::Deserialize<'de>` is not satisfied
+error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Deserialize<'de>` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `for<'de> Deserialize<'de>` is not implemented for `kxed_procedure::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `for<'de> Deserialize<'de>` is not implemented for `kxed::prelude::Streamed<u32>`
    |
-   = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `kxed_procedure::Streamed<u32>` type
+   = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `kxed::prelude::Streamed<u32>` type
    = note: for types from other crates check whether the crate offers a `serde` feature flag
    = help: the following other types implement trait `Deserialize<'de>`:
              `&'a JsonRawValue` implements `Deserialize<'de>`
@@ -125,20 +125,20 @@ error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::Deserialize
              `(T0, T1, T2)` implements `Deserialize<'de>`
            and $N others
    = note: required for `<Room as Handles<__KxedResidentCall>>::Reply` to implement `DeserializeOwned`
-note: required by a bound in `kxed_resident::Handles::Reply`
-  --> $WORKSPACE/capabilities/resident/src/message/mod.rs
+note: required by a bound in `kxed::prelude::Handles::Reply`
+  --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    |     type Reply: Serialize + DeserializeOwned + Send + 'static;
    |                             ^^^^^^^^^^^^^^^^ required by this bound in `Handles::Reply`
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::Serialize` is not satisfied
+error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Serialize` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Serialize` is not implemented for `kxed_procedure::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Serialize` is not implemented for `kxed::prelude::Streamed<u32>`
    |
-   = note: for local types consider adding `#[derive(serde::Serialize)]` to your `kxed_procedure::Streamed<u32>` type
+   = note: for local types consider adding `#[derive(serde::Serialize)]` to your `kxed::prelude::Streamed<u32>` type
    = note: for types from other crates check whether the crate offers a `serde` feature flag
    = help: the following other types implement trait `Serialize`:
              &'a T
@@ -150,80 +150,80 @@ error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::Serialize` 
              (T0, T1, T2, T3)
              (T0, T1, T2, T3, T4)
            and $N others
-note: required by a bound in `kxed_resident::Handles::Reply`
-  --> $WORKSPACE/capabilities/resident/src/message/mod.rs
+note: required by a bound in `kxed::prelude::Handles::Reply`
+  --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    |     type Reply: Serialize + DeserializeOwned + Send + 'static;
    |                 ^^^^^^^^^ required by this bound in `Handles::Reply`
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Room: kxed_resident::Resident` is not satisfied
+error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
-help: the trait `kxed_resident::Resident` is not implemented for `Room`
+help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
 
-error[E0277]: the trait bound `Room: kxed_resident::Resident` is not satisfied
+error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:21
    |
 24 | #[mutation(resident(Room, key = "room"))]
    |                     ^^^^ unsatisfied trait bound
    |
-help: the trait `kxed_resident::Resident` is not implemented for `Room`
+help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
 
-error[E0277]: the trait bound `Room: kxed_resident::Resident` is not satisfied
+error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:21
    |
 24 | #[mutation(resident(Room, key = "room"))]
    |                     ^^^^ unsatisfied trait bound
    |
-help: the trait `kxed_resident::Resident` is not implemented for `Room`
+help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
 note: required by a bound in `Handles`
-  --> $WORKSPACE/capabilities/resident/src/message/mod.rs
+  --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    | pub trait Handles<M>: Resident + HandlesAttribute<M> {
    |                       ^^^^^^^^ required by this bound in `Handles`
 
-error[E0277]: the trait bound `Room: kxed_resident::Resident` is not satisfied
+error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
-help: the trait `kxed_resident::Resident` is not implemented for `Room`
+help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
    = note: this error originates in the attribute macro `::kxed::__private::handles` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Room: kxed_resident::Resident` is not satisfied
+error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
-help: the trait `kxed_resident::Resident` is not implemented for `Room`
+help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
-note: required by a bound in `ResidentMessage`
-  --> $WORKSPACE/capabilities/resident/src/message/mod.rs
+note: required by a bound in `kxed::__private::ResidentMessage`
+  --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    | pub trait ResidentMessage<R: Resident>: Send + 'static {
    |                              ^^^^^^^^ required by this bound in `ResidentMessage`
@@ -247,11 +247,11 @@ error[E0080]: evaluation panicked: a procedure that returns Streamed<T> cannot u
 24 | #[mutation(resident(Room, key = "room"))]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `_::_` failed here
 
-error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::de::DeserializeOwned` is not satisfied
+error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::de::DeserializeOwned` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `for<'de> Deserialize<'de>` is not implemented for `kxed_procedure::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `for<'de> Deserialize<'de>` is not implemented for `kxed::prelude::Streamed<u32>`
    |
    = help: the following other types implement trait `Deserialize<'de>`:
              `&'a JsonRawValue` implements `Deserialize<'de>`
@@ -263,21 +263,21 @@ error[E0277]: the trait bound `kxed_procedure::Streamed<u32>: serde::de::Deseria
              `(T0, T1)` implements `Deserialize<'de>`
              `(T0, T1, T2)` implements `Deserialize<'de>`
            and $N others
-   = note: required for `kxed_procedure::Streamed<u32>` to implement `DeserializeOwned`
-note: required by a bound in `kxed_resident::decode_reply`
-  --> $WORKSPACE/capabilities/resident/src/message/mod.rs
+   = note: required for `kxed::prelude::Streamed<u32>` to implement `DeserializeOwned`
+note: required by a bound in `kxed::__private::decode_reply`
+  --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    | pub fn decode_reply<T: DeserializeOwned>(reply: ResidentReply) -> Option<T> {
    |                        ^^^^^^^^^^^^^^^^ required by this bound in `decode_reply`
    = note: this error originates in the attribute macro `::kxed::__private::handles` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Room: kxed_resident::Resident` is not satisfied
+error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:21
    |
 24 | #[mutation(resident(Room, key = "room"))]
    |                     ^^^^ unsatisfied trait bound
    |
-help: the trait `kxed_resident::Resident` is not implemented for `Room`
+help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
@@ -291,13 +291,13 @@ note: required by a bound in `kxed::__private::procedure_resident_call`
    |     R: Resident,
    |        ^^^^^^^^ required by this bound in `procedure_resident_call`
 
-error[E0277]: the trait bound `Room: kxed_resident::Resident` is not satisfied
+error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
    |
-help: the trait `kxed_resident::Resident` is not implemented for `Room`
+help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;

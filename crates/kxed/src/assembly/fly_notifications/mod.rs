@@ -4,12 +4,12 @@
 use crate::plugin::{Plugin, PluginResult, PluginRun};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, CursorQuery, Uid};
-use kxed_livecell_fly::sdui::{ComponentFuture, Text, Viewer, WarnWindow};
-use kxed_livecell_fly::{
+use kxed_livecell::fly::sdui::{ComponentFuture, Text, Viewer, WarnWindow};
+use kxed_livecell::fly::{
     PanelNotification, PanelNotificationPage, PanelNotificationSource, ResourceError,
     ResourceErrorKind,
 };
-use kxed_plugin_notify::{AppCtxNotify, DatabaseNotification, NotifyError};
+use kxed_plugins::notify::{AppCtxNotify, DatabaseNotification, NotifyError};
 use serde_json::Value;
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
@@ -41,7 +41,7 @@ pub(crate) fn refresh(
     uid: &Uid,
     id: &str,
 ) -> impl Future<Output = usize> + Send + 'static {
-    let runtime = state.get::<kxed_plugin_livecell::LivecellRuntime>();
+    let runtime = state.get::<kxed_plugins::livecell::LivecellRuntime>();
     let topic = uid
         .guard_and_subject()
         .map(|(guard, subject)| notification_topic(guard, subject));

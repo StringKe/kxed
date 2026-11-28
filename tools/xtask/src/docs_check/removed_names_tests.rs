@@ -227,13 +227,13 @@ fn only_the_legacy_schema_check_may_spell_old_column_names_as_whole_literals() {
     let renamed: Vec<(&str, &str)> = renames()
         .map(|(name, current, _)| (*name, *current))
         .collect();
-    let legacy = "capabilities/task/src/storage/sql/schema/catalog.rs";
+    let legacy = "crates/runtime/src/task/storage/sql/schema/catalog.rs";
     let prose = legacy_prose(legacy, source).unwrap();
     let failures = check(&renamed, &[(legacy.to_owned(), prose)]).unwrap();
     assert_eq!(names(&failures), ["due_unix_millis", "dead_unix_millis"]);
     assert!(failures[0].starts_with(&format!("{legacy}:2:")));
 
-    let other = "capabilities/task/src/storage/sql/control/schema.rs";
+    let other = "crates/runtime/src/task/storage/sql/control/schema.rs";
     assert!(legacy_prose(other, source).is_none());
     let failures = check(
         &renamed,

@@ -13,6 +13,9 @@ const LINK: &str = "](";
 const TARGET: &str = "/README.md)";
 
 pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
+    if !tracked.is_file(README) {
+        return Ok(Vec::new());
+    }
     let packages: Vec<String> = tracked
         .files()
         .filter_map(|path| path.strip_prefix(PLUGINS)?.strip_suffix("/Cargo.toml"))

@@ -8,7 +8,7 @@ use serde_json::Map;
 use serde_json::Value;
 
 /// 与成员查询共用的 topic 名上限，超长的 topic 不进规则回调。
-pub(super) const MAX_TOPIC_BYTES: usize = kxed_presence::MAX_TOPIC_NAME_BYTES;
+pub(super) const MAX_TOPIC_BYTES: usize = kxed_runtime::presence::MAX_TOPIC_NAME_BYTES;
 /// 事件名上限，与 `#[event]` 的 kind 同一数字。
 pub(super) const MAX_KIND_BYTES: usize = 256;
 /// `ref` 是客户端生成的关联串，服务端只回显。

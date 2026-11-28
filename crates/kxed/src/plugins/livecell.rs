@@ -2,16 +2,16 @@
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub mod fly {
-    pub use kxed_livecell_fly::*;
-    pub use kxed_plugin_livecell::into_resource_error;
+    pub use kxed_livecell::fly::*;
+    pub use kxed_plugins::livecell::into_resource_error;
 }
 #[cfg(feature = "livecell-sdui")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-sdui")))]
-pub use kxed_plugin_livecell::sdui;
+pub use kxed_plugins::livecell::sdui;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
-pub use kxed_plugin_livecell::LiveBrowser;
-pub use kxed_plugin_livecell::{
+pub use kxed_plugins::livecell::LiveBrowser;
+pub use kxed_plugins::livecell::{
     elements, html, idle_metrics, into_live_error, mesh, negotiate, not_found_page,
     runtime_error_of, runtime_metrics, script, store, style, AddressError, AppCtxLivecell,
     AssetConfig, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
@@ -35,13 +35,13 @@ pub use kxed_plugin_livecell::{
 };
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
-pub use kxed_plugin_livecell::{
+pub use kxed_plugins::livecell::{
     FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin,
     FlyRecordAudit, FlyTwoFactor, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-pub use kxed_plugin_livecell::{FlyDatabaseAccountPlugin, FlyPanels, TotpVault};
+pub use kxed_plugins::livecell::{FlyDatabaseAccountPlugin, FlyPanels, TotpVault};
 #[cfg(feature = "livecell-object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
-pub use kxed_plugin_livecell::{ObjectStoreUploadConfig, ObjectStoreUploads};
+pub use kxed_plugins::livecell::{ObjectStoreUploadConfig, ObjectStoreUploads};

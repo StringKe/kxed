@@ -9,7 +9,7 @@ use super::support::{
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
 };
-use kxed_fabric::{FabricHandle, NodeId, KIND_PLUGIN_SESSION};
+use kxed_runtime::fabric::{FabricHandle, NodeId, KIND_PLUGIN_SESSION};
 use serde_json::{json, Value};
 
 struct Streaming;

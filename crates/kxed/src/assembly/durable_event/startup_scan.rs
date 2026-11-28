@@ -4,8 +4,8 @@ use super::task::{DurableDeliveryError, DurableEventDelivery, AFTER_COMMIT, DURA
 use crate::plugin::{PluginResult, PluginStopToken};
 use futures_util::stream::{self, StreamExt};
 use kxed_core::CallFailure;
-use kxed_event::durable_handler;
-use kxed_task::{
+use kxed_runtime::event::durable_handler;
+use kxed_runtime::task::{
     DeadLetter, DeadLetterQuery, TaskControlError, TaskId, TaskOutcome, TaskService,
     MAX_DEAD_LETTER_PAGE,
 };

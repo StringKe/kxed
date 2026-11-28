@@ -40,10 +40,10 @@ const CAPABILITIES: [Capability; 6] = [
         icon: icons::LAYOUT,
         text: "纯服务端 Rust 声明页面结构与交互，浏览器按需增量更新 DOM；Fly 直接提供 CRUD 后台、仪表盘与多租户面板。",
         pages: &[
-            "plugins/livecell/fly/docs/FLY-GUIDE.md",
-            "plugins/livecell/fly/docs/FLY.md",
-            "plugins/livecell/sdui/docs/SDUI.md",
-            "plugins/livecell/engine/docs/LIVECELL.md",
+            "crates/livecell/docs/FLY-GUIDE.md",
+            "crates/livecell/docs/FLY.md",
+            "crates/livecell/docs/SDUI.md",
+            "crates/livecell/docs/LIVECELL.md",
         ],
     },
     Capability {
@@ -65,7 +65,7 @@ const CAPABILITIES: [Capability; 6] = [
             "docs/guide/13-auth.md",
             "SECURITY.md",
             "docs/guide/18-signing-webhooks.md",
-            "plugins/security/README.md",
+            "crates/plugins/docs/security.md",
         ],
     },
     Capability {

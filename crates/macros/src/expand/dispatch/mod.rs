@@ -2,7 +2,7 @@ mod attrs;
 mod reply;
 mod signature;
 
-use crate::support::facade_path;
+use crate::support::fabric_path;
 use crate::support::shape::{fingerprint, return_text, type_text};
 use crate::support::wire::{declaration_source, default_name};
 use attrs::{name_instrument_span, parse_attr, split_attrs};
@@ -18,11 +18,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         Ok(parsed) => parsed,
         Err(error) => return error.to_compile_error().into(),
     };
-    let facade = match facade_path() {
+    let fabric = match fabric_path() {
         Ok(path) => path,
         Err(error) => return error,
     };
-    let private = &facade.private;
+    let private = &fabric.private;
     let input = parse_macro_input!(item as ItemFn);
     let vis = &input.vis;
     let sig = &input.sig;

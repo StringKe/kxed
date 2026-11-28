@@ -1,4 +1,4 @@
-//! `kxed` 框架的过程宏实现，提供 Procedure、Task、Event、Resident、Dispatch、配置段、运维命令与校验派生宏。
+//! `kxed` 框架的过程宏实现，提供 Procedure、Task、Event、Resident、Dispatch、配置段、运维命令、校验派生，以及可选的 SeaORM 实体与 SettingsGroup 宏。
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
@@ -119,4 +119,37 @@ pub fn tokio_main(attr: TokenStream, item: TokenStream) -> TokenStream {
 #[proc_macro_attribute]
 pub fn tokio_test(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::runtime_entry(attr, item, "test")
+}
+
+/// 置于 `#[derive(DeriveEntityModel)]` 之前，为 `Model` 注入九个审计字段、登记启动检查并实现 `RouteBinding`（`Found` 排除软删除行）。
+/// `id = i64 | Uuid | String` 选择 `*_by_id` 列类型，默认 `i64`；`behavior = false` 不生成 `ActiveModelBehavior`；`param = "post"` 指定主键参数名；`history` 写入 `kxed_audit_log`，`#[audit(redact)]` 与 `Encrypted` 列仅登记列名。
+#[cfg(feature = "seaorm")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm")))]
+#[proc_macro_attribute]
+pub fn audit(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand::seaorm("audit", attr, item)
+}
+
+/// 放在 `#[derive(DeriveEntityModel)]` 之前，声明租户列（`i64`、`Uuid` 或 `String`，`column` 缺省 `"tenant_id"`），生成 `TenantScoped`、租户隔离 `RouteBinding` 与首参为租户来源的 `Entity::find`、`ActiveModel::insert` 等同名固有方法；与 `#[audit]`、`#[lock_version]` 叠加时先后不限。
+#[cfg(feature = "seaorm")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm")))]
+#[proc_macro_attribute]
+pub fn tenant(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand::seaorm("tenant", attr, item)
+}
+
+/// 放在 `#[derive(DeriveEntityModel)]` 之前，声明 `i64` 版本列并生成 `lock_version::LockVersion`（`column` 缺省 `"lock_version"`）与 `ActiveModel::update_checked`；与 `#[tenant]` 叠加时首参为租户来源，两者先后不限。
+#[cfg(feature = "seaorm")]
+#[cfg_attr(docsrs, doc(cfg(feature = "seaorm")))]
+#[proc_macro_attribute]
+pub fn lock_version(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand::seaorm("lock_version", attr, item)
+}
+
+/// 为结构体实现 `SettingsGroup`：组名缺省是结构体名的 snake_case，`#[settings(name = "billing", label = "Billing")]` 改写；字段可写 `#[settings(label = "..", help = "..")]`，不在设置页出现的字段写 `#[settings(skip)]`。
+#[cfg(feature = "settings")]
+#[cfg_attr(docsrs, doc(cfg(feature = "settings")))]
+#[proc_macro_derive(SettingsGroup, attributes(settings))]
+pub fn derive_settings_group(item: TokenStream) -> TokenStream {
+    expand::settings_group(item)
 }

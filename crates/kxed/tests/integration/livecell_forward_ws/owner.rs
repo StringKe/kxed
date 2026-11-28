@@ -1,7 +1,7 @@
 //! WS 代理用例的 owner 替身与 fabric peer：用真实 `ServerMessage` JSON 应答代理握手与消息，记录 op 次数、握手携带的回推通道号与接入节点 epoch。
 
 use super::support;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, EnvelopeParts, FabricHandle, FabricSettings, InboundMode, MailboxHandler,
     NodeId, ProcessCapabilities, ReplyParts,
 };
@@ -82,13 +82,13 @@ fn owner_frame(request: &[u8], revision: u64) -> Value {
 }
 
 impl MailboxHandler for WsOwner {
-    fn on_tell(&self, _env: kxed_fabric::Envelope) {}
+    fn on_tell(&self, _env: kxed_runtime::fabric::Envelope) {}
 
     fn admit_parts(
         &self,
         _mode: InboundMode,
         _parts: &EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
 
@@ -96,12 +96,12 @@ impl MailboxHandler for WsOwner {
         &self,
         _mode: InboundMode,
         _parts: &mut EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
     fn on_ask(
         &self,
-        _env: kxed_fabric::Envelope,
+        _env: kxed_runtime::fabric::Envelope,
     ) -> Pin<Box<dyn Future<Output = Result<bytes::Bytes, AskHandlerError>> + Send>> {
         Box::pin(async { Err(AskHandlerError::TooLarge) })
     }
@@ -140,7 +140,7 @@ impl MailboxHandler for WsOwner {
         }
     }
 
-    fn route_tell_parts(&self, parts: EnvelopeParts) -> Result<(), kxed_fabric::Reject> {
+    fn route_tell_parts(&self, parts: EnvelopeParts) -> Result<(), kxed_runtime::fabric::Reject> {
         // mesh 控制帧不带 metadata：解析失败的一律忽略。
         let Ok(header) = serde_json::from_slice::<Value>(parts.metadata()) else {
             return Ok(());

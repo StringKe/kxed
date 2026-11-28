@@ -75,7 +75,7 @@ pub(super) async fn cluster(
     plugin: LivecellPlugin,
 ) -> (
     std::sync::Arc<ScriptedPeer>,
-    kxed_fabric::FabricHandle,
+    kxed_runtime::fabric::FabricHandle,
     kxed::app::Running,
 ) {
     let handler = ScriptedPeer::new();
@@ -86,7 +86,7 @@ pub(super) async fn cluster(
     )
     .await;
     let app_fabric = running
-        .state::<kxed_fabric::FabricHandle>()
+        .state::<kxed_runtime::fabric::FabricHandle>()
         .expect("app fabric")
         .as_ref()
         .clone();
@@ -219,8 +219,8 @@ async fn a_relayed_notification_lands_on_the_recipients_local_pages() {
     let header = r#"{"version":6,"epoch":[0,0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
     let relay = json!({"notify": {"guard": "user", "subject": "alice", "level": "success", "message": "peer-hello"}});
     peer.tell_segmented(
-        kxed_fabric::Dest::Node(app_node(&peer)),
-        kxed_fabric::KIND_PLUGIN_SESSION,
+        kxed_runtime::fabric::Dest::Node(app_node(&peer)),
+        kxed_runtime::fabric::KIND_PLUGIN_SESSION,
         bytes::Bytes::from(header),
         bytes::Bytes::from(relay.to_string()),
     )
@@ -293,8 +293,8 @@ async fn an_inbound_notification_action_runs_on_the_owner() {
         json!({"session": page.session, "page": page.page, "id": "unknown", "close": true});
     let reply = peer
         .ask_segmented(
-            kxed_fabric::Dest::Node(app_node(&peer)),
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::Dest::Node(app_node(&peer)),
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             bytes::Bytes::from(header),
             bytes::Bytes::from(action.to_string()),
             Duration::from_secs(5),

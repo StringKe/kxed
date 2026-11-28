@@ -8,7 +8,7 @@ use super::support::{
     start_app, wait_convergence,
 };
 use bytes::Bytes;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, ReplyParts,
 };
 use std::future::Future;
@@ -30,7 +30,7 @@ impl MailboxHandler for SilentOwner {
         &self,
         _mode: InboundMode,
         _parts: &EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
 
@@ -38,7 +38,7 @@ impl MailboxHandler for SilentOwner {
         &self,
         _mode: InboundMode,
         _parts: &mut EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
 

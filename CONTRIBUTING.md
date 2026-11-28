@@ -3,14 +3,14 @@
 欢迎向 kxed 提交 Issue 与 Pull Request。kxed 当前处于 `0.0.x-alpha` 快速迭代阶段（版本号与 Alpha 发布规范见 [发布流程](docs/RELEASING.md)，安全漏洞私密报告见 [SECURITY.md](SECURITY.md)）。
 
 > [!NOTE]
-> 行为改动必须在同一提交内同步对应的合同、教程、示例、`CHANGELOG.md` 与部署资产。文档职责分工见 [文档索引](docs/README.md)；Plugin SPI 与 SDUI 扩展契约分别见 [Plugin 指南](crates/core/docs/PLUGIN.md) 与 [组件扩展指南](plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md)。
+> 行为改动必须在同一提交内同步对应的合同、教程、示例、`CHANGELOG.md` 与部署资产。文档职责分工见 [文档索引](docs/README.md)；Plugin SPI 与 SDUI 扩展契约分别见 [Plugin 指南](crates/core/docs/PLUGIN.md) 与 [组件扩展指南](crates/livecell/docs/LIVECELL-COMPONENT.md)。
 
 已写入合同的公开 API、生命周期、协议、配置、指标与部署矩阵均为当前交付面；缺少运行环境证据的项目显式标注 `UNKNOWN` 并写明影响与解除条件，严禁改写为延后交付。
 
 ## 产品边界
 
 - **框架定位**：kxed 是标准 Rust 后端框架，不是通用 CLI 生成器或独立中间件服务；应用二进制内置的运维命令见 [运维命令教程](docs/guide/09-commands.md)。
-- **可选组装层**：`kxed` facade 是官方便利组装而非强制依赖边界，应用可直接组合 `kxed-core`、`capabilities/*` 与 `plugins/*`。
+- **可选组装层**：`kxed` facade 是官方便利组装而非强制依赖边界，应用可直接组合 `kxed-core`、`kxed-runtime`、`kxed-livecell` 与 `kxed-plugins`。
 - **单多进程同构**：N=1 与 N>1 运行同一份源码、二进制与公开 API，业务层不操作 `NodeId`、任务窃取或选主。
 - **底座与插件启停序**：固定为 `Fabric boot -> Plugin lifecycle -> Plugin shutdown -> Fabric shutdown`。Plugin 经 `declare` 登记依赖，依次执行 `build -> start -> ready -> begin_drain -> drain -> shutdown`，其中 `begin_drain` 与 `drain` 为两轮独立逆拓扑遍历，清理子预算统一由 `PluginStop::slice` 派生。
 - **唯一配置入口**：进程执行面仅由 `server.public.enabled`、`tasks.execution.enabled` 与 `tasks.scheduling.enabled` 派生；`ConfigRepository` 是唯一配置入口，不设平行的环境变量解析。
@@ -19,11 +19,11 @@
 
 | 约束维度 | 硬性门禁规则 |
 |---|---|
-| 目录与锁文件 | `crates/` 为内核与宿主，`capabilities/` 为核心能力，`plugins/` 为可选官方插件；根 `Cargo.lock` 是唯一主锁，`fuzz/Cargo.lock` 与 `desktop/Cargo.lock` 分别用 `cargo xtask fuzz lock` 与 `cargo xtask desktop lock` 派生并同步提交 |
+| 目录与锁文件 | `crates/` 为 8 个核心与聚合包（含 `runtime`、`livecell`、`plugins` 与主包 `kxed`），`third_party/` 含 4 个改名发布包与本地补丁；根 `Cargo.lock` 是唯一主锁，`fuzz/Cargo.lock` 与 `desktop/Cargo.lock` 分别用 `cargo xtask fuzz lock` 与 `cargo xtask desktop lock` 派生并同步提交 |
 | 行数与注释上限 | 每个代码或配置文件最多 350 个物理行，连续注释块最多 3 行（rustdoc fenced 代码块、`third_party/`、`*/assets/vendor/` 与 `*/tests/generated/` 除外）；临近 340..=350 行时按职责拆分语义模块，严禁数字编号分片 |
 | 模块与共享副本 | 禁止 `<module>.rs` 与同名目录并存，有子模块统一用 `<module>/mod.rs`；`#[path]` 仅用于多测试目标共享同名测试文件。xtask 与产品代码唯一共用的冻结检测登记在 `tools/xtask/src/code_shape/copies.rs` 并强制逐字节一致 |
 | 测试期限与轮询 | `EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 只在 `crates/core/src/testing/limits.rs` 定义一次；测试文件禁止复制常量、禁止传秒级字面量给 `Instant::now() + ..` 或裸 `timeout`/`recv_timeout`/`connect_timeout`，禁止在 `while` 条件外比较 `.elapsed()` |
-| 声明重名与 CSS token | `code-shape` 静态扫描每个编译目标，拦截重复的 `#[task]` 名/别名或 `#[event]` 名；强制 Livecell/SDUI/Fly 的 CSS 只引用设计 token 且禁止无单位 token 与长度直接加减（见 [SDUI CSS token 检查](plugins/livecell/sdui/docs/SDUI.md#css-token-检查)） |
+| 声明重名与 CSS token | `code-shape` 静态扫描每个编译目标，拦截重复的 `#[task]` 名/别名或 `#[event]` 名；强制 Livecell/SDUI/Fly 的 CSS 只引用设计 token 且禁止无单位 token 与长度直接加减（见 [SDUI CSS token 检查](crates/livecell/docs/SDUI.md#css-token-检查)） |
 | 安全 lint 与提交 | 工作区统一 `unsafe_code = "deny"` 与 `broken_intra_doc_links = "deny"`（FFI 按最小范围 `#[allow(unsafe_code)]` 并写明原因）；代码注释用简体中文只写 WHY；提交格式 `type(scope): 简体中文说明`，每个提交单独检出均须通过 `docs-check` |
 
 ## 模块所有权与阅读顺序
@@ -54,7 +54,7 @@
 | 配置键与进程内数据面 | `cluster_keys.rs`、`config_keys.rs`、`config_defaults.rs`、`process_local.rs` | 集群一致键、行内 `a.b.c` 配置键、跨表缺省值与代码 `defaults()` 一致，`SCALING.md` 进程内数据面与 `ProcessLocalSurface` 一致 |
 | 指标、错误码、告警与工具 | `metrics.rs`、`codes.rs`、`sources.rs`、`alerts.rs`、`tools.rs`、`diagnostics.rs` | `kxed_*` 指标与标签在 `DESIGN` 第 18.2 节对齐源码，错误码在合同有定义，告警数与 `doctor` 工具表一致，「首行是/报」引文匹配源码或快照 |
 | 公开导出、枚举与术语覆盖 | `non_exhaustive.rs`、`config_fields.rs`、`enum_tables.rs`、`prelude.rs`、`spec_modules.rs`、`glossary_coverage.rs` | `DESIGN` 的 `#[non_exhaustive]` 清单与源码一致，`SPEC`/`DESIGN`/`SDUI` 枚举表对齐，prelude 与模块表对齐，全部公开类型在 `GLOSSARY` 有条目 |
-| 命令、打包、夹具与插件索引 | `command_names.rs`、`command_reserved.rs`、`releasing.rs`、`fixtures.rs`、`plugin_index.rs`、`round_commands.rs` | CLI 命令表、破坏性命令与保留名对齐源码，`RELEASING` 打包顺序拓扑正确，`tests/repo` 夹具、`plugins/README.md` 索引与真实库轮次命令副本对齐 |
+| 命令、打包、夹具与插件索引 | `command_names.rs`、`command_reserved.rs`、`releasing.rs`、`fixtures.rs`、`plugin_index.rs`、`round_commands.rs` | CLI 命令表、破坏性命令与保留名对齐源码，`RELEASING` 打包顺序拓扑正确，`tests/repo` 夹具、`crates/plugins/docs/README.md` 索引与真实库轮次命令副本对齐 |
 | 旧名拦截与命名规范 | `removed_names.rs`、`code_identifiers.rs`、`naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` | 拦截文档、配置与代码中的已废弃旧名；核对 `NAMING` 例外表、文件名、环境变量、配置键、错误码词表、指标词形与命令末段动词 |
 | 散文去重、归属、篇幅与规则表 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs`、`rule_tables.rs` | 散文连续重复不超过 50 字，登记细节不越出主参考，段落与单元格字数不超上限，教程结构合规，三处规则清单与模块文件严格一一对应 |
 
@@ -80,7 +80,7 @@
 | cargo-xwin | gate 的 `windows-check` 交叉检查 | `cargo install --locked cargo-xwin`（首次自动缓存 MSVC SDK） | 该步 FAIL |
 | cargo-fuzz | `fuzz run/replay/cmin` | `cargo install cargo-fuzz --version 0.13.2 --locked` | fuzz 命令 FAIL |
 | fuzz nightly | gate 的 `fuzz-check` 编译检查 | `rustup toolchain install nightly-2026-10-01 --profile minimal` | 该步 FAIL |
-| vp（Vite+） | 浏览器脚本检查、单测、打包与回归 | `curl -fsSL https://vite.plus \| bash`，并在 `plugins/livecell/engine` 与 `plugins/rpc-ts/client` 执行 `npm ci` | 该步 FAIL |
+| vp（Vite+） | 浏览器脚本检查、单测、打包与回归 | `curl -fsSL https://vite.plus \| bash`，并在 `crates/livecell` 与 `crates/plugins/assets/rpc-ts/client` 执行 `npm ci` | 该步 FAIL |
 | npx | OpenAPI `redocly` 校验与 wrangler 部署 | Node.js 22.12+（随 `vp` 提供） | 该步 FAIL |
 | JDK | 编译并运行生成的 Java 21 客户端样例 | JDK 21+（`javac` 与 `java` 在 PATH） | 该步 FAIL |
 | curl | `rpc-targets` 抓取 `/openapi.json` | 系统自带 | 该步 FAIL |
@@ -140,11 +140,11 @@ cargo xtask gate
 
 ### 宏诊断快照
 
-过程宏与 `on_unimplemented` 的编译报错快照位于四组 `tests/ui/fail*` 目录（`crates/kxed`、`capabilities/procedure` 与 `plugins/seaorm`）。调整报错文案后用 `TRYBUILD=overwrite` 刷新快照并逐行审查 `git diff`，最后去掉变量重跑确认：
+过程宏与 `on_unimplemented` 的编译报错快照位于四组 `tests/ui/fail*` 目录（`crates/kxed`、`crates/runtime/src/procedure` 与 `crates/plugins/src/seaorm`）。调整报错文案后用 `TRYBUILD=overwrite` 刷新快照并逐行审查 `git diff`，最后去掉变量重跑确认：
 
 ```bash
 TRYBUILD=overwrite cargo test --locked -p kxed --all-features --test macro_ui
-TRYBUILD=overwrite cargo test --locked -p kxed-plugin-seaorm --test audit_ui
+TRYBUILD=overwrite cargo test --locked -p kxed-plugins --test audit_ui
 ```
 
 ### README consumer
@@ -189,18 +189,18 @@ TRYBUILD=overwrite cargo test --locked -p kxed-plugin-seaorm --test audit_ui
 
 | 轮次 | 后端 | 执行命令与覆盖要点 |
 |---|---|---|
-| `task-sql` | pg、mysql、tidb | `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选为 `(binary(storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) \| (kind(lib) & test(/^storage::sql::transaction::tests::/))`（pg 另先起 `pg-clusters` 验证跨集群同名库拒绝） |
-| `task-sql-pause` | pg、mysql、tidb | `cargo test --locked -p kxed-task --all-features --test storage_sql paused:: -- --include-ignored`（独立串行暂停容器） |
+| `task-sql` | pg、mysql、tidb | `cargo nextest run --profile sql --locked -p kxed-runtime --all-features --run-ignored all --lib --test task_storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选为 `(binary(task_storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) \| (kind(lib) & test(/^task::storage::sql::transaction::tests::/))`（pg 另先起 `pg-clusters` 验证跨集群同名库拒绝） |
+| `task-sql-pause` | pg、mysql、tidb | `cargo test --locked -p kxed-runtime --all-features --test storage_sql paused:: -- --include-ignored`（独立串行暂停容器） |
 | `task-sql-clock` | pg、mysql、tidb | 同上 nextest 筛选 `binary(storage_sql) & test(/^server_clock::<postgres\|mysql\|tidb>::/)`（自起 faketime 容器跳变服务端墙钟） |
 | `task-sql-blackhole` | pg、mysql、tidb | 同上 nextest 筛选 `binary(storage_sql) & test(/^faults::blackholed::/)`（自起容器注入黑洞，含 MySQL TLS 关池回归） |
 | `resident-sql` | pg、mysql、tidb | `cargo test --locked -p kxed-example-resident-sql -- --ignored --test-threads=1`（验证断连、冻结与黑洞下 fence 单调与 CAS 防覆盖） |
 | `seaorm` | pg、mysql、tidb | 按后端开启 `postgres` 或 `mysql` 特性运行 `--lib --test audit --test tenant`（mysql 另加 `--test proxy_topology`，跳过子进程入口 `migration_process::holder_entry`） |
-| `seaorm-replica` | pg | 重建 `replica` 主从容器后运行 `cargo test --locked -p kxed-plugin-seaorm --features postgres --test read_replica -- --ignored` |
-| `auth` / `fly` | pg、mysql、tidb | 分别运行 `kxed-plugin-auth` 与 `kxed-livecell-fly` 的 `--lib -- --ignored`（非 pg 加 `--skip postgres_`，覆盖跨库事务删除拦截） |
-| `auth-sql-pause` / `auth-sql-blackhole` | pg、mysql、tidb | 运行 `kxed-plugin-auth --all-features --test outage_sql` 的 `paused::` 与 `blackholed::` 用例，验证 1s 超时封顶与撤销一致性 |
-| `search-db` / `search-sync` | pg、mysql、tidb | 运行 `kxed-plugin-search --test integration` 的 `shared_database_contract`（含方言全文检索）与 `shared_database_sync`（tidb 跳过触发器用例） |
+| `seaorm-replica` | pg | 重建 `replica` 主从容器后运行 `cargo test --locked -p kxed-plugins --features postgres --test read_replica -- --ignored` |
+| `auth` / `fly` | pg、mysql、tidb | 分别运行 `kxed-plugins` 与 `kxed-livecell` 的 `--lib -- --ignored`（非 pg 加 `--skip postgres_`，覆盖跨库事务删除拦截） |
+| `auth-sql-pause` / `auth-sql-blackhole` | pg、mysql、tidb | 运行 `kxed-plugins --all-features --test outage_sql` 的 `paused::` 与 `blackholed::` 用例，验证 1s 超时封顶与撤销一致性 |
+| `search-db` / `search-sync` | pg、mysql、tidb | 运行 `kxed-plugins --test integration` 的 `shared_database_contract`（含方言全文检索）与 `shared_database_sync`（tidb 跳过触发器用例） |
 | `notify` / `features` / `settings` | pg、mysql、tidb | 分别运行三个插件的 `--test integration shared_database_contract -- --ignored`，验证方言迁移、并发冲突与多进程收敛 |
-| `session-sql` / `plugin-stack` | pg、mysql、tidb（stack 随 pg） | 按后端特性运行 `kxed-plugin-session --test sql_shared`；`kxed-example-plugin-stack --test integration notes_schema` |
+| `session-sql` / `plugin-stack` | pg、mysql、tidb（stack 随 pg） | 按后端特性运行 `kxed-plugins --test sql_shared`；`kxed-example-plugin-stack --test integration notes_schema` |
 
 `task-sql` 按引擎特性自动排除专属用例（完整筛选逻辑见 `tools/xtask/src/services/commands.rs`）。
 
@@ -208,15 +208,15 @@ TRYBUILD=overwrite cargo test --locked -p kxed-plugin-seaorm --test audit_ui
 
 | 轮次 | 后端 | 执行命令与覆盖要点 |
 |---|---|---|
-| `task-kv` | redis、valkey | 先运行 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey`，再分常规批与容器故障批运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`，最后跑 `kxed-smoke` 跨进程控制测试 |
+| `task-kv` | redis、valkey | 先运行 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey`，再分常规批与容器故障批运行 `cargo test --locked -p kxed-runtime --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`，最后跑 `kxed-smoke` 跨进程控制测试 |
 | `event-durable` | pg、mysql、tidb、redis、valkey | 用 nextest 分非中断与 `outage_` 两步运行 `kxed --all-features --run-ignored only --test integration` 下的 `durable_event::backends::*` |
-| `cache` | redis、valkey | 依次运行 `kxed` 的 `webhook_replay::`、`cli_exclusive_redis` 与 `kxed-plugin-cache --features storage-redis --lib --test redis` |
-| `session` | 随 `--sql pg` | `cargo test --locked -p kxed-plugin-session --features storage-redis -- --ignored --skip cluster::` |
-| `redis` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugin-redis --all-features --test real_server`，黑洞换连用例单独串行执行 |
-| `security-shared` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugin-security --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis`（含墙钟跳变用例） |
+| `cache` | redis、valkey | 依次运行 `kxed` 的 `webhook_replay::`、`cli_exclusive_redis` 与 `kxed-plugins --features storage-redis --lib --test redis` |
+| `session` | 随 `--sql pg` | `cargo test --locked -p kxed-plugins --features storage-redis -- --ignored --skip cluster::` |
+| `redis` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugins --all-features --test real_server`，黑洞换连用例单独串行执行 |
+| `security-shared` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugins --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis`（含墙钟跳变用例） |
 | `redis-cluster` / `redis-sentinel` | `--only` 或 `verify-all` | 重建对应集群或哨兵拓扑后，依次运行 `redis`、`cache`、`security`（cluster 另含 `session`）的 `--test topology` 故障切换与分区用例 |
-| `search-engines` | pg、mysql、tidb（`--only`） | 拉起五个外部检索引擎后运行 `kxed-plugin-search` 全引擎读写、进程同步与容器停机暂停恢复测试 |
-| `upload-s3` | rustfs | 拉起 `rustfs` 初始化桶后，依次运行 `kxed-plugin-object-store --test s3` 与 `kxed-plugin-livecell --test upload_s3` |
+| `search-engines` | pg、mysql、tidb（`--only`） | 拉起五个外部检索引擎后运行 `kxed-plugins` 全引擎读写、进程同步与容器停机暂停恢复测试 |
+| `upload-s3` | rustfs | 拉起 `rustfs` 初始化桶后，依次运行 `kxed-plugins --test s3` 与 `kxed-plugins --test upload_s3` |
 
 ## 部署和性能验证
 

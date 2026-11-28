@@ -1,0 +1,11 @@
+error: duplicate #[audit] argument `id`; keep a single `id = ..`
+ --> tests/seaorm/ui/fail/duplicate_argument.rs:2:45
+  |
+2 |     #[kxed_plugins::seaorm::audit(id = i64, id = Uuid)]
+  |                                             ^^
+
+error: duplicate #[audit] argument `behavior`; keep a single `behavior = ..`
+  --> tests/seaorm/ui/fail/duplicate_argument.rs:11:52
+   |
+11 |     #[kxed_plugins::seaorm::audit(behavior = true, behavior = false)]
+   |                                                    ^^^^^^^^

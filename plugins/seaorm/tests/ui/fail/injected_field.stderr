@@ -1,5 +1,0 @@
-error: #[audit] injects `deleted_at`; remove this field
- --> tests/ui/fail/injected_field.rs:7:9
-  |
-7 |     pub deleted_at: Option<i64>,
-  |         ^^^^^^^^^^

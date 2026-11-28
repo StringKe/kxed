@@ -52,18 +52,18 @@ fn variables_read_by_tests_and_child_handoffs_lead_with_test() {
         "    .env(\"KXED_ENV\", \"production\")",
         "    assert_eq!(cookie_locale(\"KXED_LOCALE=zh-CN\"), None);",
     ];
-    assert!(env_failures("plugins/auth/src/tests/sql.rs", &good).is_empty());
+    assert!(env_failures("crates/plugins/src/auth/tests/sql.rs", &good).is_empty());
     let bad = [
         "const CHILD: &str = \"KXED_AUTH_CHILD_TOKEN\";",
         "    let namespace = std::env::var(\"KXED_REDIS_WORKER_NAMESPACE\");",
     ];
-    assert!(env_failures("plugins/auth/src/sql.rs", &bad).is_empty());
+    assert!(env_failures("crates/plugins/src/auth/sql.rs", &bad).is_empty());
     assert!(env_failures("tools/xtask/src/docs_check/tests/naming.rs", &bad).is_empty());
     assert_eq!(
-        env_failures("capabilities/task/tests/storage_redis/process.rs", &bad),
+        env_failures("crates/runtime/tests/task_storage_redis/process.rs", &bad),
         [
-            "capabilities/task/tests/storage_redis/process.rs:1: `KXED_AUTH_CHILD_TOKEN` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`",
-            "capabilities/task/tests/storage_redis/process.rs:2: `KXED_REDIS_WORKER_NAMESPACE` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`",
+            "crates/runtime/tests/task_storage_redis/process.rs:1: `KXED_AUTH_CHILD_TOKEN` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`",
+            "crates/runtime/tests/task_storage_redis/process.rs:2: `KXED_REDIS_WORKER_NAMESPACE` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`",
         ]
     );
 }
@@ -88,8 +88,8 @@ fn shell_scripts_and_browser_suites_read_only_test_tool_or_host_variables() {
         "const url = process.env.KXED_BROWSER_BASE_URL",
     ];
     assert_eq!(
-        env_failures("plugins/livecell/engine/e2e/support.mjs", &suite),
-        ["plugins/livecell/engine/e2e/support.mjs:3: `KXED_BROWSER_BASE_URL` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"]
+        env_failures("crates/livecell/e2e/support.mjs", &suite),
+        ["crates/livecell/e2e/support.mjs:3: `KXED_BROWSER_BASE_URL` is a test variable; name it `KXED_TEST_<domain>_*`, and a child-process handoff `KXED_TEST_<domain>_CHILD_*`"]
     );
 }
 

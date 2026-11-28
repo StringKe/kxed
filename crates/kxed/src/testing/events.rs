@@ -1,6 +1,6 @@
 use super::TestApp;
-use kxed_event::Event;
-use kxed_fabric::Uid;
+use kxed_runtime::event::Event;
+use kxed_runtime::fabric::Uid;
 use serde::de::DeserializeOwned;
 
 impl TestApp {

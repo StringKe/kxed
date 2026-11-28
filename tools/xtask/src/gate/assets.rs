@@ -3,7 +3,7 @@ use anyhow::{ensure, Result};
 use std::path::Path;
 use std::process::Command;
 
-const BROWSER_ASSETS: &str = "plugins/livecell/engine/assets";
+const BROWSER_ASSETS: &str = "crates/livecell/assets";
 
 pub fn browser_assets_clean() -> Result<()> {
     assets_clean(&support::workspace_root(), BROWSER_ASSETS)

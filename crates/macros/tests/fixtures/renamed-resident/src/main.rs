@@ -1,4 +1,6 @@
-use resident_runtime::{handles, resident, Handles, Resident, ResidentCtx, ResidentRegistration};
+use resident_runtime::resident::{
+    self as res, handles, resident, Handles, Resident, ResidentCtx, ResidentRegistration,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Serialize, Deserialize)]
@@ -54,13 +56,13 @@ async fn main() {
         std::time::Duration::from_secs(5)
     );
     // KEY 仅从显式 `name` 派生且与 `#[task]` 共享哈希算法，与声明所在的 module path 无关。
+    assert_eq!(<Room as Resident>::KEY, res::key_of("chat.room"));
     assert_eq!(
         <Room as Resident>::KEY,
-        resident_runtime::key_of("chat.room")
+        resident_runtime::task::key_of("chat.room")
     );
-    assert_eq!(<Room as Resident>::KEY, kxed_task::key_of("chat.room"));
 
-    let registered = resident_runtime::__inventory::iter::<ResidentRegistration>
+    let registered = res::__inventory::iter::<ResidentRegistration>
         .into_iter()
         .any(|registration| {
             registration.key == <Room as Resident>::KEY && registration.name == "chat.room"
@@ -69,16 +71,12 @@ async fn main() {
         registered,
         "ResidentRegistration must be submitted to the inventory registry"
     );
-    assert!(
-        resident_runtime::__inventory::iter::<resident_runtime::__WireShape>
-            .into_iter()
-            .any(
-                |shape| shape.surface == resident_runtime::__WireSurface::Resident
-                    && shape.identity == "chat.room"
-                    && shape.version == 1
-                    && shape.shape == Room::__KXED_RESIDENT_SHAPE
-            )
-    );
+    assert!(res::__inventory::iter::<res::__WireShape>
+        .into_iter()
+        .any(|shape| shape.surface == res::__WireSurface::Resident
+            && shape.identity == "chat.room"
+            && shape.version == 1
+            && shape.shape == Room::__KXED_RESIDENT_SHAPE));
 }
 
 #[test]

@@ -11,7 +11,7 @@ use std::path::Path;
 
 pub const GLOSSARY: &str = "docs/GLOSSARY.md";
 
-const ROOTS: &[&str] = &["plugins/", "capabilities/"];
+const ROOTS: &[&str] = &["crates/"];
 const CRATE_ROOTS: &[&str] = &[
     PRELUDE,
     "crates/kxed/src/lib.rs",

@@ -1,5 +1,5 @@
 use super::App;
-use kxed_task::TaskMiddleware;
+use kxed_runtime::task::TaskMiddleware;
 use std::sync::Arc;
 
 impl App {

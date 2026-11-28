@@ -156,7 +156,7 @@ sunset: Fri, 01 Jan 2027 00:00:00 GMT
 同一浏览器并发发起多个读写 Session 的请求（如快速连点「加入购物车」）时，后结束的请求可能覆盖先写入的数据。开启 `session` 特性后，可在需要串行化的路由上挂载 `session_block(lease_duration, wait)`：
 
 - **按会话排队**：例如 `post(add_to_cart).layer(session_block(Duration::from_secs(10), Duration::from_secs(5)))` 会让同一 Session 的请求依次执行，等待超过 `5` 秒仍未拿到锁时返回 429 `session_busy`。
-- **租约与后端**：`lease_duration` 应大于该接口的最长处理耗时，锁到期自动释放；内置的 memory、redis、database 会话后端均已支持，详见 [Session 会话锁](../../plugins/session/README.md#会话锁)。
+- **租约与后端**：`lease_duration` 应大于该接口的最长处理耗时，锁到期自动释放；内置的 memory、redis、database 会话后端均已支持，详见 [Session 会话锁](../../crates/plugins/docs/SESSION.md#会话锁)。
 
 ## 常见排错
 
@@ -170,4 +170,4 @@ sunset: Fri, 01 Jan 2027 00:00:00 GMT
 
 - [SPEC 第 1.1 节](../SPEC.md#11-能力边界)：命名路由、资源路由与 API 弃用响应头的规格定义
 - [HTTP 路由](02-http.md)：`Router`、`MethodRoute` 与分组路由基础
-- [Session 会话锁](../../plugins/session/README.md#会话锁)：`session_block` 的租约参数与错误码说明
+- [Session 会话锁](../../crates/plugins/docs/SESSION.md#会话锁)：`session_block` 的租约参数与错误码说明

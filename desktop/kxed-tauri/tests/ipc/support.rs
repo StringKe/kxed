@@ -7,7 +7,7 @@ use axum::response::Response;
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
-use kxed_procedure::ProcedurePlugin;
+use kxed_runtime::procedure::ProcedurePlugin;
 use kxed_tauri::{Desktop, DesktopOptions, Keychain, SnapshotPlugin, Source};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

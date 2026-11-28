@@ -8,8 +8,8 @@ use super::keyed::runtime;
 use crate::{event, on, App, AppCtx, AppErr, CallFailure};
 use axum::http::StatusCode;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_event::Event;
-use kxed_task::{
+use kxed_runtime::event::Event;
+use kxed_runtime::task::{
     AppCtxTasks as _, DeadLetterQuery, RetryPolicy, TaskFailure, TaskOutcome, TaskService, TaskSpec,
 };
 use std::time::Duration;
@@ -48,7 +48,7 @@ async fn deliver_status(status: u16) -> Result<(), DurableDeliveryError> {
     let record = DurableEventDelivery {
         event: DurableOutcome::NAME.to_owned(),
         handler: "answer".to_owned(),
-        payload: kxed_event::payload_bytes(&DurableOutcome { status }).expect("encode"),
+        payload: kxed_runtime::event::payload_bytes(&DurableOutcome { status }).expect("encode"),
     };
     let app = AppCtx::new(kxed_core::plugin::AppState::default());
     deliver(record, app, None).await
@@ -102,7 +102,7 @@ async fn a_failure_longer_than_the_field_limit_is_clipped() {
     let record = DurableEventDelivery {
         event: LongFailure::NAME.to_owned(),
         handler: "long_failure".to_owned(),
-        payload: kxed_event::payload_bytes(&LongFailure { bytes: 5000 }).expect("encode"),
+        payload: kxed_runtime::event::payload_bytes(&LongFailure { bytes: 5000 }).expect("encode"),
     };
     let app = AppCtx::new(kxed_core::plugin::AppState::default());
     let error = deliver(record, app, None)
@@ -131,7 +131,7 @@ async fn a_long_failure_retries_by_policy_and_the_dead_letter_names_it() {
     let record = DurableEventDelivery {
         event: LongFailure::NAME.to_owned(),
         handler: "long_failure".to_owned(),
-        payload: kxed_event::payload_bytes(&LongFailure { bytes: 200 }).expect("encode"),
+        payload: kxed_runtime::event::payload_bytes(&LongFailure { bytes: 200 }).expect("encode"),
     };
     let handle = app
         .submit(record)

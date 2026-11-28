@@ -42,7 +42,7 @@
 "文件形状与发布门禁" = "file-shape-gates"
 "教程的归属模块" = "tutorial-ownership"
 
-[names."capabilities/task/docs/STORAGE.md"]
+[names."crates/runtime/docs/STORAGE.md"]
 "facade 配置" = "facade-config"
 "GraphStore 协议" = "graphstore"
 "TaskService 接入" = "taskservice"
@@ -74,7 +74,7 @@
 "平行类型" = "parallel-types"
 "应用开发" = "application"
 
-[names."capabilities/resident/docs/RESIDENT.md"]
+[names."crates/runtime/docs/RESIDENT.md"]
 "公开面与边界" = "public-surface"
 "声明" = "declaration"
 "生命周期" = "lifecycle"
@@ -87,7 +87,7 @@
 "容量与验证" = "capacity"
 "放置与接管实现" = "placement-implementation"
 
-[names."capabilities/task/docs/TASK.md"]
+[names."crates/runtime/docs/TASK.md"]
 "封闭类型和声明" = "closed-types"
 "TaskId、handle、状态和结果" = "handles-results"
 "Normal、Map 和 MapReduce" = "task-kinds"
@@ -98,7 +98,7 @@
 "死信、优先级与队列分组" = "dead-letters-priority"
 "实现" = "implementation"
 
-[names."plugins/livecell/fly/docs/FLY-GUIDE.md"]
+[names."crates/livecell/docs/FLY-GUIDE.md"]
 "工程骨架" = "skeleton"
 "assets/app.css" = "styles"
 "文章、首页与入口" = "articles"
@@ -108,7 +108,7 @@
 "登录、账户与租户" = "accounts"
 "下一步" = "next-steps"
 
-[names."plugins/auth/docs/AUTH.md"]
+[names."crates/plugins/docs/AUTH.md"]
 "不提供的能力" = "not-provided"
 "撤销与活动" = "revocation"
 "存储与生命周期" = "storage-lifecycle"
@@ -137,7 +137,7 @@
 "资产与代理" = "assets-proxy"
 "最少配置" = "minimal"
 
-[names."plugins/livecell/fly/docs/FLY.md"]
+[names."crates/livecell/docs/FLY.md"]
 "Resource 与页面" = "resource-pages"
 "导出与导入" = "export-import"
 "队列页与死信页" = "queue-pages"
@@ -151,7 +151,7 @@
 "自定义动作" = "custom-actions"
 "租户与页面恢复" = "tenants-recovery"
 
-[names."plugins/livecell/engine/docs/LIVECELL.md"]
+[names."crates/livecell/docs/LIVECELL.md"]
 "定位" = "scope"
 "所有权边界" = "ownership"
 "HTML 与浏览器运行时" = "html-runtime"
@@ -164,7 +164,7 @@
 "kxed 通用接缝" = "seams"
 "底座验收" = "acceptance"
 
-[names."plugins/livecell/sdui/docs/SDUI.md"]
+[names."crates/livecell/docs/SDUI.md"]
 "Schema 与求值" = "schema-evaluation"
 "编辑器字段" = "editor-fields"
 "表单和动作状态" = "forms-actions"
@@ -184,7 +184,7 @@
 "只读详情与仪表盘" = "details-dashboards"
 "字段事件" = "field-events"
 
-[names."plugins/seaorm/README.md"]
+[names."crates/plugins/docs/SEAORM.md"]
 "State 与 lifecycle" = "state-lifecycle"
 "测试数据" = "test-data"
 "多租户作用域" = "tenancy"

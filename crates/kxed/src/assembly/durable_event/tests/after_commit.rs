@@ -11,7 +11,8 @@ struct Committed {
 
 async fn not_accepted(event: &str) -> DurableDeliveryError {
     let payload =
-        kxed_event::encode_event(&Committed { n: 1 }, kxed_fabric::MAX_PAYLOAD).expect("encode");
+        kxed_runtime::event::encode_event(&Committed { n: 1 }, kxed_runtime::fabric::MAX_PAYLOAD)
+            .expect("encode");
     let record = DurableEventDelivery {
         event: event.to_owned(),
         handler: AFTER_COMMIT.to_owned(),
@@ -33,13 +34,13 @@ async fn an_undeclared_committed_event_is_retried_as_not_executed() {
     assert!(reason.contains("not declared"), "{reason}");
     assert_eq!(error.code(), "event_committed_not_executed");
     assert_eq!(error.class(), FailureClass::NotExecuted);
-    let policy = <DurableEventDelivery as kxed_task::TaskSpec>::RETRY;
+    let policy = <DurableEventDelivery as kxed_runtime::task::TaskSpec>::RETRY;
     assert!(error.class().can_retry(policy.is_idempotent()));
 }
 
 #[tokio::test]
 async fn a_committed_event_without_an_event_service_is_retried() {
-    let name = <Committed as kxed_event::Event>::NAME;
+    let name = <Committed as kxed_runtime::event::Event>::NAME;
     let error = not_accepted(name).await;
     assert!(
         matches!(&error, DurableDeliveryError::NotAccepted { event, .. } if event == name),

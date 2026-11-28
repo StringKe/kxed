@@ -5,13 +5,13 @@ pub mod notes;
 mod settings;
 
 use kxed::prelude::*;
-use kxed_plugin_auth::AuthPlugin;
-use kxed_plugin_authz::AuthorizationPlugin;
-use kxed_plugin_cache::CachePlugin;
-use kxed_plugin_redis::RedisPlugin;
-use kxed_plugin_seaorm::SeaOrmPlugin;
-use kxed_plugin_security::SecurityPlugin;
-use kxed_plugin_session::SessionPlugin;
+use kxed_plugins::auth::AuthPlugin;
+use kxed_plugins::authz::AuthorizationPlugin;
+use kxed_plugins::cache::CachePlugin;
+use kxed_plugins::redis::RedisPlugin;
+use kxed_plugins::seaorm::SeaOrmPlugin;
+use kxed_plugins::security::SecurityPlugin;
+use kxed_plugins::session::SessionPlugin;
 
 pub use settings::StackConfig;
 

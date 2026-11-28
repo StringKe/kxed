@@ -91,17 +91,15 @@ fn a_type_missing_from_the_glossary_is_reported_once() {
 fn crate_roots_are_the_prelude_and_lib_files_next_to_a_manifest() {
     let tracked = Tracked::new(
         [
-            "plugins/cache/Cargo.toml",
-            "plugins/cache/src/lib.rs",
-            "plugins/cache/tests/fixtures/app/src/lib.rs",
-            "plugins/livecell/sdui/Cargo.toml",
-            "plugins/livecell/sdui/src/lib.rs",
-            "capabilities/task/Cargo.toml",
-            "capabilities/task/src/lib.rs",
+            "crates/plugins/Cargo.toml",
+            "crates/plugins/src/lib.rs",
+            "crates/plugins/tests/fixtures/app/src/lib.rs",
+            "crates/livecell/Cargo.toml",
+            "crates/livecell/src/lib.rs",
+            "crates/runtime/Cargo.toml",
+            "crates/runtime/src/lib.rs",
             "crates/core/Cargo.toml",
             "crates/core/src/lib.rs",
-            "crates/fabric/Cargo.toml",
-            "crates/fabric/src/lib.rs",
             "crates/kxed/Cargo.toml",
             "crates/kxed/src/lib.rs",
             "crates/kxed/src/plugins/mod.rs",
@@ -116,13 +114,13 @@ fn crate_roots_are_the_prelude_and_lib_files_next_to_a_manifest() {
     assert_eq!(
         roots,
         [
-            "capabilities/task/src/lib.rs",
             "crates/core/src/lib.rs",
             "crates/kxed/src/lib.rs",
             "crates/kxed/src/plugins/mod.rs",
             "crates/kxed/src/prelude.rs",
-            "plugins/cache/src/lib.rs",
-            "plugins/livecell/sdui/src/lib.rs"
+            "crates/livecell/src/lib.rs",
+            "crates/plugins/src/lib.rs",
+            "crates/runtime/src/lib.rs",
         ]
     );
 }

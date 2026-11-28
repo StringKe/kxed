@@ -1,7 +1,7 @@
 /// 名字缺省取函数名；每段以小写字母开头，字符集 `[a-z0-9_.]`，不超过 128 字节，下划线后必须是小写字母，这样 `create_order` 与 `rpc.createOrder` 能来回转换；以 `_` 开头的段留给内置路径。
 const MAX_NAME_BYTES: usize = 128;
 const RESERVED: [&str; 3] = ["task.", "session.", "upload."];
-const BUILTIN_OWNERS: [&str; 2] = ["kxed", "kxed-procedure"];
+const BUILTIN_OWNERS: [&str; 2] = ["kxed", "kxed-runtime"];
 
 pub(super) fn check(name: &str) -> Result<(), String> {
     if name.is_empty() || name.len() > MAX_NAME_BYTES {

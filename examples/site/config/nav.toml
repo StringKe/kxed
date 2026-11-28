@@ -22,7 +22,7 @@ steps = ["docs/guide/01-start.md", "docs/guide/23-procedures.md", "docs/guide/16
 [[section.path]]
 title = "做带界面的管理后台"
 text = "用纯服务端 Rust 搭出包含 CRUD 表格、表单、登录与多租户的 Fly 后台。"
-steps = ["docs/guide/01-start.md", "docs/guide/16-database.md", "docs/guide/13-auth.md", "plugins/livecell/fly/docs/FLY-GUIDE.md"]
+steps = ["docs/guide/01-start.md", "docs/guide/16-database.md", "docs/guide/13-auth.md", "crates/livecell/docs/FLY-GUIDE.md"]
 
 [[section.path]]
 title = "从单进程扩到多进程集群"
@@ -79,7 +79,7 @@ pages = [
 [[section.group]]
 title = "5. 管理后台与测试"
 pages = [
-  { path = "plugins/livecell/fly/docs/FLY-GUIDE.md", slug = "fly", summary = "用服务端 Rust 声明 Resource、表格、表单与侧栏面板，接入登录与多租户。", outcome = "零前端构建步骤的完整 CRUD 管理后台。" },
+  { path = "crates/livecell/docs/FLY-GUIDE.md", slug = "fly", summary = "用服务端 Rust 声明 Resource、表格、表单与侧栏面板，接入登录与多租户。", outcome = "零前端构建步骤的完整 CRUD 管理后台。" },
   { path = "docs/guide/25-snapshot-tests.md", slug = "snapshot-tests", summary = "用 json_redacted 脱敏动态时间戳与随机 ID，配合 insta 断言接口响应快照。", outcome = "稳定不抖动的接口 JSON 快照回归测试。" },
 ]
 
@@ -105,11 +105,11 @@ pages = [
 title = "五大内置能力"
 pages = [
   { path = "docs/PROCEDURE.md", slug = "procedure", summary = "#[query]、#[mutation]、#[subscription] 三类业务契约、原生 REST 路由投影、/_rpc 传输、8 步安全流水线与多端客户端生成。" },
-  { path = "capabilities/task/docs/TASK.md", slug = "task", summary = "持久后台任务、Cron 周期调度、Map / MapReduce 分片计算、重试状态机与死信队列。" },
-  { path = "capabilities/event/docs/EVENT.md", slug = "event", summary = "本机、全进程广播与 durable 持久任务三种事件订阅语义及事务同提交。" },
-  { path = "capabilities/resident/docs/RESIDENT.md", slug = "resident", summary = "按业务 ID 单实例串行执行的有状态实体、HRW 放置、quorum 接管门控与存储 fence。" },
-  { path = "capabilities/presence/docs/PRESENCE.md", slug = "presence", summary = "全集群在线连接定位、按用户 push 推送、按主题 broadcast 广播与房间成员查询。" },
-  { path = "capabilities/presence/README.md", slug = "presence-guide", summary = "在线查询、房间成员跟踪与进出通知的快速接入写法。" },
+  { path = "crates/runtime/docs/TASK.md", slug = "task", summary = "持久后台任务、Cron 周期调度、Map / MapReduce 分片计算、重试状态机与死信队列。" },
+  { path = "crates/runtime/docs/EVENT.md", slug = "event", summary = "本机、全进程广播与 durable 持久任务三种事件订阅语义及事务同提交。" },
+  { path = "crates/runtime/docs/RESIDENT.md", slug = "resident", summary = "按业务 ID 单实例串行执行的有状态实体、HRW 放置、quorum 接管门控与存储 fence。" },
+  { path = "crates/runtime/docs/PRESENCE.md", slug = "presence", summary = "全集群在线连接定位、按用户 push 推送、按主题 broadcast 广播与房间成员查询。" },
+  { path = "crates/runtime/docs/PRESENCE-GUIDE.md", slug = "presence-guide", summary = "在线查询、房间成员跟踪与进出通知的快速接入写法。" },
 ]
 
 [[section]]
@@ -145,65 +145,65 @@ pages = [
 [[section.group]]
 title = "插件：数据存储与缓存"
 pages = [
-  { path = "plugins/README.md", slug = "plugins", summary = "全部官方插件总表、Facade Feature 对照、密码学后端与导入路径转换规则。" },
-  { path = "plugins/seaorm/README.md", slug = "seaorm", summary = "关系数据库集成：连接池、串行迁移、多租户作用域、分页、乐观锁与加密列。" },
-  { path = "plugins/search/README.md", slug = "search", summary = "全文检索与分析查询（SQL 内置及 Elasticsearch、Meilisearch、ClickHouse 等引擎）。" },
-  { path = "plugins/redis/README.md", slug = "redis", summary = "共享 Redis / Valkey 连接池与健康检查。" },
-  { path = "plugins/cache/README.md", slug = "cache", summary = "统一缓存句柄（内存 Moka / Redis）、读穿计算、标签失效与分布式互斥锁。" },
-  { path = "plugins/object-store/README.md", slug = "object-store", summary = "S3 兼容对象存储与本地磁盘存储：流式上传下载、Range 请求与预签名 URL。" },
-  { path = "plugins/settings/README.md", slug = "settings", summary = "存储在数据库中、无需重启即可热更新的运行期业务设置。" },
-  { path = "plugins/features/README.md", slug = "features", summary = "功能开关与按用户、租户或比例灰度放量。" },
-  { path = "plugins/state-machine/README.md", slug = "state-machine", summary = "声明式持久化有限状态机：守卫、后置回调、乐观锁 CAS、幂等重放与内存/SQL/Redis 适配器。" },
-  { path = "plugins/ledger/README.md", slug = "ledger", summary = "Sans-I/O 复式账本与局内子账本：u128 四元余额、LINKED 原子链、两阶段预留与内存/WAL/SQL 后端。" },
-  { path = "plugins/consensus/README.md", slug = "consensus", summary = "可插拔 Raft 复制状态机与共识插件：WAL 日志存储、私网 TCP 传输、快照流式安装与 ReadIndex 线性一致读。" },
+  { path = "crates/plugins/docs/README.md", slug = "plugins", summary = "全部官方插件总表、Facade Feature 对照、密码学后端与导入路径转换规则。" },
+  { path = "crates/plugins/docs/SEAORM.md", slug = "seaorm", summary = "关系数据库集成：连接池、串行迁移、多租户作用域、分页、乐观锁与加密列。" },
+  { path = "crates/plugins/docs/SEARCH.md", slug = "search", summary = "全文检索与分析查询（SQL 内置及 Elasticsearch、Meilisearch、ClickHouse 等引擎）。" },
+  { path = "crates/plugins/docs/REDIS.md", slug = "redis", summary = "共享 Redis / Valkey 连接池与健康检查。" },
+  { path = "crates/plugins/docs/CACHE.md", slug = "cache", summary = "统一缓存句柄（内存 Moka / Redis）、读穿计算、标签失效与分布式互斥锁。" },
+  { path = "crates/plugins/docs/OBJECT-STORE.md", slug = "object-store", summary = "S3 兼容对象存储与本地磁盘存储：流式上传下载、Range 请求与预签名 URL。" },
+  { path = "crates/plugins/docs/SETTINGS.md", slug = "settings", summary = "存储在数据库中、无需重启即可热更新的运行期业务设置。" },
+  { path = "crates/plugins/docs/FEATURES.md", slug = "features", summary = "功能开关与按用户、租户或比例灰度放量。" },
+  { path = "crates/plugins/docs/STATE-MACHINE.md", slug = "state-machine", summary = "声明式持久化有限状态机：守卫、后置回调、乐观锁 CAS、幂等重放与内存/SQL/Redis 适配器。" },
+  { path = "crates/plugins/docs/LEDGER.md", slug = "ledger", summary = "Sans-I/O 复式账本与局内子账本：u128 四元余额、LINKED 原子链、两阶段预留与内存/WAL/SQL 后端。" },
+  { path = "crates/plugins/docs/CONSENSUS.md", slug = "consensus", summary = "可插拔 Raft 复制状态机与共识插件：WAL 日志存储、私网 TCP 传输、快照流式安装与 ReadIndex 线性一致读。" },
 ]
 
 [[section.group]]
 title = "插件：认证、权限与安全"
 pages = [
-  { path = "plugins/auth/README.md", slug = "auth-plugin", summary = "认证插件快速接入：SeaORM 内建账户表、AccountApiPlugin、密码确认与 TOTP 管理。" },
-  { path = "plugins/auth/docs/AUTH.md", slug = "auth", summary = "认证底层合同：可撤销 Token、Session 绑定、JWT、多用户体系与活动续期。" },
-  { path = "plugins/authz/README.md", slug = "authz", summary = "集中式路径与方法 RBAC 授权策略插件。" },
-  { path = "plugins/security/README.md", slug = "security", summary = "安全防护：安全响应头、CORS、无状态 CSRF、可信代理 IP 与 GCRA 分档限流。" },
-  { path = "plugins/session/README.md", slug = "session", summary = "Cookie 会话存储（内存、Redis、SQL）、CSRF 令牌与表单闪存回显。" },
+  { path = "crates/plugins/docs/AUTH-README.md", slug = "auth-plugin", summary = "认证插件快速接入：SeaORM 内建账户表、AccountApiPlugin、密码确认与 TOTP 管理。" },
+  { path = "crates/plugins/docs/AUTH.md", slug = "auth", summary = "认证底层合同：可撤销 Token、Session 绑定、JWT、多用户体系与活动续期。" },
+  { path = "crates/plugins/docs/AUTHZ.md", slug = "authz", summary = "集中式路径与方法 RBAC 授权策略插件。" },
+  { path = "crates/plugins/docs/SECURITY.md", slug = "security", summary = "安全防护：安全响应头、CORS、无状态 CSRF、可信代理 IP 与 GCRA 分档限流。" },
+  { path = "crates/plugins/docs/SESSION.md", slug = "session", summary = "Cookie 会话存储（内存、Redis、SQL）、CSRF 令牌与表单闪存回显。" },
   { path = "SECURITY.md", slug = "security-model", summary = "安全边界总纲：公网暴露启动检查、可信代理客户端 IP 还原、无状态 CSRF 与密钥轮换。" },
 ]
 
 [[section.group]]
 title = "插件：多端客户端与协议桥"
 pages = [
-  { path = "plugins/openapi/README.md", slug = "openapi", summary = "从 Procedure 与原生路由自动生成 OpenAPI 3.1、AsyncAPI 3 与 Scalar 文档页。" },
-  { path = "plugins/rpc-ts/README.md", slug = "rpc-ts", summary = "生成零依赖 TypeScript 客户端，支持 Fetch、/_rpc/ws 多路复用与 Tauri IPC。" },
-  { path = "plugins/rpc-java/README.md", slug = "rpc-java", summary = "生成基于 Java 21 HttpClient 与 Record 的单文件强类型 RPC 客户端。" },
-  { path = "plugins/rpc-php/README.md", slug = "rpc-php", summary = "生成基于 PHP 8.2 Readonly Class 与 cURL 的单文件强类型 RPC 客户端。" },
-  { path = "plugins/rpc-grpc/README.md", slug = "rpc-grpc", summary = "把已登记的对外 Procedure 自动桥接为 tonic gRPC 服务并导出 .proto。" },
-  { path = "plugins/rpc-mcp/README.md", slug = "rpc-mcp", summary = "把已登记的对外 Procedure 自动暴露为 Model Context Protocol (MCP) 工具端点。" },
+  { path = "crates/plugins/docs/OPENAPI.md", slug = "openapi", summary = "从 Procedure 与原生路由自动生成 OpenAPI 3.1、AsyncAPI 3 与 Scalar 文档页。" },
+  { path = "crates/plugins/docs/RPC-TS.md", slug = "rpc-ts", summary = "生成零依赖 TypeScript 客户端，支持 Fetch、/_rpc/ws 多路复用与 Tauri IPC。" },
+  { path = "crates/plugins/docs/RPC-JAVA.md", slug = "rpc-java", summary = "生成基于 Java 21 HttpClient 与 Record 的单文件强类型 RPC 客户端。" },
+  { path = "crates/plugins/docs/RPC-PHP.md", slug = "rpc-php", summary = "生成基于 PHP 8.2 Readonly Class 与 cURL 的单文件强类型 RPC 客户端。" },
+  { path = "crates/plugins/docs/RPC-GRPC.md", slug = "rpc-grpc", summary = "把已登记的对外 Procedure 自动桥接为 tonic gRPC 服务并导出 .proto。" },
+  { path = "crates/plugins/docs/RPC-MCP.md", slug = "rpc-mcp", summary = "把已登记的对外 Procedure 自动暴露为 Model Context Protocol (MCP) 工具端点。" },
   { path = "desktop/README.md", slug = "tauri-desktop", summary = "Tauri 桌面端宿主：本机与远程混合放置 Procedure、系统钥匙串与离线快照鉴权。" },
 ]
 
 [[section.group]]
 title = "服务端界面（Livecell / Fly）"
 pages = [
-  { path = "plugins/livecell/fly/docs/FLY.md", slug = "fly", summary = "Fly 后台应用层：Panel、Resource、CRUD、关联页面、导入导出、队列看板与账户管理。" },
-  { path = "plugins/livecell/fly/docs/FLY-DESIGN.md", slug = "fly-design", summary = "管理后台页面布局、信息密度、表单编排与交互设计规范。" },
-  { path = "plugins/livecell/sdui/docs/SDUI.md", slug = "sdui", summary = "通用服务端 UI 组件库：表格、表单字段、弹窗抽屉、数据展示与多语言。" },
-  { path = "plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md", slug = "components", summary = "扩展自定义字段、表格列、详情卡片与浏览器端 Alpine 组件。" },
-  { path = "plugins/livecell/engine/docs/LIVECELL.md", slug = "livecell", summary = "Livecell 运行时底层合同：组件挂载、DOM morph、事件传输、断线重挂与多进程转发。" },
+  { path = "crates/livecell/docs/FLY.md", slug = "fly", summary = "Fly 后台应用层：Panel、Resource、CRUD、关联页面、导入导出、队列看板与账户管理。" },
+  { path = "crates/livecell/docs/FLY-DESIGN.md", slug = "fly-design", summary = "管理后台页面布局、信息密度、表单编排与交互设计规范。" },
+  { path = "crates/livecell/docs/SDUI.md", slug = "sdui", summary = "通用服务端 UI 组件库：表格、表单字段、弹窗抽屉、数据展示与多语言。" },
+  { path = "crates/livecell/docs/LIVECELL-COMPONENT.md", slug = "components", summary = "扩展自定义字段、表格列、详情卡片与浏览器端 Alpine 组件。" },
+  { path = "crates/livecell/docs/LIVECELL.md", slug = "livecell", summary = "Livecell 运行时底层合同：组件挂载、DOM morph、事件传输、断线重挂与多进程转发。" },
 ]
 
 [[section.group]]
 title = "插件：业务扩展、调试与测试"
 pages = [
   { path = "crates/core/docs/PLUGIN.md", slug = "plugin", summary = "5 分钟编写自定义 Plugin：注册配置、注入业务 State、后台常驻协程与就绪检查。" },
-  { path = "plugins/notify/README.md", slug = "notify", summary = "站内信持久化与在线实时推送通知。" },
-  { path = "plugins/reliable-push/README.md", slug = "reliable-push", summary = "带序号缓冲与断线补发的可靠实时消息推送。" },
-  { path = "plugins/device-lease/README.md", slug = "device-lease", summary = "单账号多设备互斥操作权租约管理。" },
-  { path = "plugins/http-client/README.md", slug = "http-client", summary = "带超时、重试分类、链路追踪与测试替身 HttpFake 的出站 HTTP 客户端。" },
-  { path = "plugins/i18n/README.md", slug = "i18n", summary = "基于 Fluent 的多语言文案协商、数字货币日期格式化与校验消息本地化。" },
-  { path = "plugins/templates/README.md", slug = "templates", summary = "基于 MiniJinja 的服务端 HTML 模板渲染与表单错误回显。" },
-  { path = "plugins/ip/README.md", slug = "ip", summary = "离线 MaxMind 库查询客户端 IP 的国家、地区与 ASN。" },
-  { path = "plugins/draw/README.md", slug = "draw", summary = "可验证公平随机抽取与 commit-reveal 见证。" },
-  { path = "plugins/inspect/README.md", slug = "inspect", summary = "开发期请求、SQL 与事件调试记录面板。" },
+  { path = "crates/plugins/docs/NOTIFY.md", slug = "notify", summary = "站内信持久化与在线实时推送通知。" },
+  { path = "crates/plugins/docs/RELIABLE-PUSH.md", slug = "reliable-push", summary = "带序号缓冲与断线补发的可靠实时消息推送。" },
+  { path = "crates/plugins/docs/DEVICE-LEASE.md", slug = "device-lease", summary = "单账号多设备互斥操作权租约管理。" },
+  { path = "crates/plugins/docs/HTTP-CLIENT.md", slug = "http-client", summary = "带超时、重试分类、链路追踪与测试替身 HttpFake 的出站 HTTP 客户端。" },
+  { path = "crates/plugins/docs/I18N.md", slug = "i18n", summary = "基于 Fluent 的多语言文案协商、数字货币日期格式化与校验消息本地化。" },
+  { path = "crates/plugins/docs/TEMPLATES.md", slug = "templates", summary = "基于 MiniJinja 的服务端 HTML 模板渲染与表单错误回显。" },
+  { path = "crates/plugins/docs/IP.md", slug = "ip", summary = "离线 MaxMind 库查询客户端 IP 的国家、地区与 ASN。" },
+  { path = "crates/plugins/docs/DRAW.md", slug = "draw", summary = "可验证公平随机抽取与 commit-reveal 见证。" },
+  { path = "crates/plugins/docs/INSPECT.md", slug = "inspect", summary = "开发期请求、SQL 与事件调试记录面板。" },
   { path = "crates/kxed/src/testing/README.md", slug = "testing", summary = "TestApp 集成测试客户端：免开公网端口测 HTTP、Procedure、WebSocket、Task 与虚拟时钟。" },
 ]
 
@@ -217,18 +217,18 @@ lede = "要参与框架开发、评审底层机制或排查跨节点极端边界
 [[section.group]]
 title = "整体设计"
 pages = [
-  { path = "docs/LAYOUT.md", slug = "layout", summary = "仓库目录结构、core -> capabilities -> plugins -> kxed 单向依赖图与测试归属。" },
+  { path = "docs/LAYOUT.md", slug = "layout", summary = "仓库目录结构、12 个聚合 crate 的单向依赖图与测试归属。" },
   { path = "docs/DESIGN.md", slug = "design", summary = "各子系统的实现机制与为什么这样取舍。" },
 ]
 
 [[section.group]]
 title = "Fabric 与存储协议"
 pages = [
-  { path = "crates/fabric/docs/FABRIC.md", slug = "fabric", summary = "进程内零拷贝路径、gossip 成员视图、TCP session 网格与有界帧队列。" },
-  { path = "crates/fabric/docs/FABRIC-TRANSPORT.md", slug = "fabric-transport", summary = "跨机加密握手、PSK 轮换与滚动发布期间的跨版本协议兼容。" },
-  { path = "capabilities/task/docs/STORAGE.md", slug = "task-storage", summary = "SQL 存储表结构、租约抢占、持久 Cron 协调、图执行与故障恢复协议。" },
-  { path = "capabilities/task/docs/REDIS.md", slug = "task-redis", summary = "Redis / Valkey Task 存储的键布局、Lua 原子脚本与持久化要求。" },
-  { path = "plugins/search/docs/SYNC.md", slug = "search-sync", summary = "业务表经事务 outbox 同步到外部检索引擎、全量重建与防乱序机制。" },
+  { path = "crates/runtime/docs/FABRIC.md", slug = "fabric", summary = "进程内零拷贝路径、gossip 成员视图、TCP session 网格与有界帧队列。" },
+  { path = "crates/runtime/docs/FABRIC-TRANSPORT.md", slug = "fabric-transport", summary = "跨机加密握手、PSK 轮换与滚动发布期间的跨版本协议兼容。" },
+  { path = "crates/runtime/docs/STORAGE.md", slug = "task-storage", summary = "SQL 存储表结构、租约抢占、持久 Cron 协调、图执行与故障恢复协议。" },
+  { path = "crates/runtime/docs/REDIS.md", slug = "task-redis", summary = "Redis / Valkey Task 存储的键布局、Lua 原子脚本与持久化要求。" },
+  { path = "crates/plugins/docs/SEARCH-SYNC.md", slug = "search-sync", summary = "业务表经事务 outbox 同步到外部检索引擎、全量重建与防乱序机制。" },
 ]
 
 [[section]]

@@ -1,7 +1,7 @@
 use super::TasksConfig;
 use crate::runtime::config::config_error;
 use kxed_core::{ConfigError, ConfigSection};
-use kxed_task::{TaskSettingRule, TaskSettings, TaskSettingsError};
+use kxed_runtime::task::{TaskSettingRule, TaskSettings, TaskSettingsError};
 
 /// facade 始终以持久存储契约校验配置（含 `App::task_concurrency` 覆盖后的组合），诊断消息映射为对外公开的 `tasks.*` 键名。
 pub(crate) fn validate_task_settings(settings: &TaskSettings) -> Result<(), ConfigError> {

@@ -6,7 +6,7 @@ use kxed::http::RequestContext;
 use kxed::identity::{GuardName, Identity};
 use kxed::prelude::*;
 use kxed::testing::{TestApp, UNTESTED_DEADLINE};
-use kxed_procedure::{find, Caller, WireOutput};
+use kxed_runtime::procedure::{find, Caller, WireOutput};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 

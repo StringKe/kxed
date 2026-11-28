@@ -1,5 +1,5 @@
 use super::{AdmissionPhase, AdmissionStatus, MailboxRouter};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     is_presence_control_kind, is_resident_kind, Envelope, InboundMode, Reject, KIND_PLUGIN_SESSION,
     KIND_TASK_EXECUTE,
 };
@@ -11,14 +11,14 @@ impl MailboxRouter {
         !self.open.load(Ordering::Acquire)
             && !is_presence_control_kind(kind)
             && !is_resident_kind(kind)
-            && kind != kxed_fabric::KIND_NODE_STAT
+            && kind != kxed_runtime::fabric::KIND_NODE_STAT
     }
 
     /// drain 开始后新的远端 dispatch 与 Task 执行在 handler 之前以 Closed 拒绝：Closed 证明没有执行，发起方据此改投别的候选；gossip 通告到达之前的滞后选路也不会再落到本机。
     pub(super) fn intake_closed_to(&self, mode: InboundMode, kind: u16) -> bool {
         mode.is_remote()
             && mode.is_ask()
-            && (kind == KIND_TASK_EXECUTE || kind > kxed_fabric::KIND_RESERVED)
+            && (kind == KIND_TASK_EXECUTE || kind > kxed_runtime::fabric::KIND_RESERVED)
             && !(self.work_intake)()
     }
 
@@ -50,7 +50,8 @@ impl MailboxRouter {
         }
         .ok_or(Reject::NoRoute)?;
         if !self.task_eligible
-            && (envelope.kind == KIND_TASK_EXECUTE || envelope.kind > kxed_fabric::KIND_RESERVED)
+            && (envelope.kind == KIND_TASK_EXECUTE
+                || envelope.kind > kxed_runtime::fabric::KIND_RESERVED)
         {
             if mode.is_remote() {
                 self.remote_task_rejects.record(Reject::Busy);

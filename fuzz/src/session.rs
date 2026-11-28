@@ -1,9 +1,9 @@
 //! session backend 读回的记录字节。共享存储可能被外部进程或不可信输入写入损坏字节，解码失败或超限的记录必须按不存在处理并删除，不得令 `load` 报错；合法记录重新保存后读回保持一致。
 
-use kxed_plugin_session::tower_sessions::cookie::time::{Duration, OffsetDateTime};
-use kxed_plugin_session::tower_sessions::session::{Id, Record};
-use kxed_plugin_session::tower_sessions::session_store::Result;
-use kxed_plugin_session::{
+use kxed_plugins::session::tower_sessions::cookie::time::{Duration, OffsetDateTime};
+use kxed_plugins::session::tower_sessions::session::{Id, Record};
+use kxed_plugins::session::tower_sessions::session_store::Result;
+use kxed_plugins::session::{
     LoadedRecord, SessionBackend, SessionKey, SessionRecords, SessionStore, StoredRecord,
     AUTHENTICATED_KEY,
 };

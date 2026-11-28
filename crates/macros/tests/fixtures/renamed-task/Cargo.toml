@@ -14,4 +14,4 @@ description = "Compilation fixture for Task macros with a renamed capability dep
 
 [dependencies]
 serde = { workspace = true, default-features = true, features = ["derive"] }
-task_runtime = { package = "kxed-task", path = "../../../../../capabilities/task" }
+task_runtime = { package = "kxed-runtime", path = "../../../../runtime", features = ["task"] }

@@ -8,7 +8,7 @@ use crate::protocol::MAX_UDP_PAYLOAD;
 use bindings::UDP_BINDING_SHARDS;
 use bindings::{UdpBinding, UdpPeer, UDP_EXPIRY_BATCH};
 use bytes::Bytes;
-use kxed_fabric::{Reject, Uid};
+use kxed_runtime::fabric::{Reject, Uid};
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -46,7 +46,7 @@ impl Runtime {
         src: SocketAddr,
         uid: Uid,
     ) -> std::result::Result<(), Reject> {
-        if uid.0.len() > kxed_presence::MAX_UID_BYTES {
+        if uid.0.len() > kxed_runtime::presence::MAX_UID_BYTES {
             self.udp_bindings.record_too_large_reject();
             return Err(Reject::TooLarge);
         }

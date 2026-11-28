@@ -16,7 +16,7 @@ mod support;
 mod window;
 
 use kxed_core::{AppCtx, AppErr};
-use kxed_procedure::{mutation, query, subscription, Streamed};
+use kxed_runtime::procedure::{mutation, query, subscription, Streamed};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -167,12 +167,12 @@ async fn watch(ctx: &AppCtx) -> Result<Streamed<u64>, AppErr> {
 /// 返回流水线交给 task 位置的作用域键：证明 IPC 的 `idempotencyKey` 到了 `Caller`。
 #[query(name = "test.local.key")]
 async fn local_key(ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-    kxed_procedure::idempotency_key(ctx)
+    kxed_runtime::procedure::idempotency_key(ctx)
 }
 
 #[query(name = "test.key")]
 async fn remote_key(ctx: &AppCtx) -> Result<Option<String>, AppErr> {
-    kxed_procedure::idempotency_key(ctx)
+    kxed_runtime::procedure::idempotency_key(ctx)
 }
 
 #[mutation(name = "test.local.internal", internal)]

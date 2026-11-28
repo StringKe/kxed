@@ -53,18 +53,21 @@ fn an_explicit_name_or_another_kind_does_not_collide() {
 
 #[test]
 fn a_rejection_test_may_collide_inside_its_own_file_only() {
-    let collision = "mod billing {\n    #[kxed_event::event]\n    pub struct Notice;\n}\nmod chat {\n    #[kxed_event::event]\n    pub struct Notice;\n}\n";
-    let manifest = ("capabilities/event/Cargo.toml", "[package]\n");
-    let alone = check(&[manifest, ("capabilities/event/tests/naming.rs", collision)]);
+    let collision = "mod billing {\n    #[kxed_runtime::event::event]\n    pub struct Notice;\n}\nmod chat {\n    #[kxed_runtime::event::event]\n    pub struct Notice;\n}\n";
+    let manifest = ("crates/runtime/Cargo.toml", "[package]\n");
+    let alone = check(&[
+        manifest,
+        ("crates/runtime/tests/event/naming.rs", collision),
+    ]);
     assert_eq!(alone, Vec::<String>::new());
     let elsewhere = "mod naming;\n#[event]\npub struct Notice;\n";
     let found = check(&[
         manifest,
-        ("capabilities/event/tests/naming.rs", collision),
-        ("capabilities/event/tests/other.rs", elsewhere),
+        ("crates/runtime/tests/event/naming.rs", collision),
+        ("crates/runtime/tests/event/main.rs", elsewhere),
     ]);
     assert_eq!(found.len(), 2, "{found:#?}");
-    assert!(found[0].starts_with("capabilities/event/tests/naming.rs:2: Event name `Notice` is already declared at capabilities/event/tests/other.rs:2"));
+    assert!(found[0].starts_with("crates/runtime/tests/event/naming.rs:2: Event name `Notice` is already declared at crates/runtime/tests/event/main.rs:2"));
 }
 
 #[test]

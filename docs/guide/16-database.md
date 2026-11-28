@@ -101,8 +101,8 @@ impl MigrationTrait for CreateNotes {
 
 处理请求时通过 `ctx.db()?` 拿到数据库连接池，数据库报错用 `?` 会自动转换成标准 HTTP 错误响应（连不上库时返回 `503`，底层 SQL 报错详情只写服务端日志不暴露给前端）。下面的 `src/notes.rs` 用到了三个省代码的提取器：
 
-- **分页参数 `PageQuery`**：自动读取 URL 里的 `?page=1&per_page=15`（默认每页 15 条，最大 100 条，越界返回 `400` `invalid_page`），配合带排序的 `.paginate_json(&db, &page)` 直接生成带 `data`、`meta` 和上下页 `links` 的标准列表响应（大表深翻页可改用 `CursorQuery` 游标分页，见 [SeaORM plugin 的分页](../../plugins/seaorm/README.md#分页)）。
-- **按路径主键查记录 `Found<note::Entity>`**：实体实现了 `RouteBinding` 后，参数写 `Found(current)` 就会自动按 URL 里的 `{id}` 查出那一行；查不到返回 `404`，传了非整数返回 `400` `invalid_path`（多参数路径绑定见 [路由模型绑定](../../plugins/seaorm/README.md#路由模型绑定)）。
+- **分页参数 `PageQuery`**：自动读取 URL 里的 `?page=1&per_page=15`（默认每页 15 条，最大 100 条，越界返回 `400` `invalid_page`），配合带排序的 `.paginate_json(&db, &page)` 直接生成带 `data`、`meta` 和上下页 `links` 的标准列表响应（大表深翻页可改用 `CursorQuery` 游标分页，见 [SeaORM plugin 的分页](../../crates/plugins/docs/SEAORM.md#分页)）。
+- **按路径主键查记录 `Found<note::Entity>`**：实体实现了 `RouteBinding` 后，参数写 `Found(current)` 就会自动按 URL 里的 `{id}` 查出那一行；查不到返回 `404`，传了非整数返回 `400` `invalid_path`（多参数路径绑定见 [路由模型绑定](../../crates/plugins/docs/SEAORM.md#路由模型绑定)）。
 - **JSON 参数校验 `Valid<Json<NoteInput>>`**：在进函数前检查标题不能为空且不超过 200 字，不满足时直接返回 `422` `validation_failed`（见 [HTTP 参考的返回错误](../HTTP.md#返回错误)）。对外单独定义 `NoteView` 返回结构体，能防止以后往表里加内部字段时不小心返回给前端。
 
 新建 `src/notes.rs`：
@@ -180,7 +180,7 @@ pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCo
 
 ## 接入登录并挂载路由
 
-为了测试写接口的角色保护，我们准备 `alice`（拥有 `editor` 角色）和 `bob`（无角色普通用户）两个账号，密码都是 `correct horse battery`（真实数据库项目在登录成功时顺手升级旧密码哈希参数的写法见 [auth README 的登录时升级哈希](../../plugins/auth/README.md#登录时升级哈希)）。新建 `src/auth.rs`：
+为了测试写接口的角色保护，我们准备 `alice`（拥有 `editor` 角色）和 `bob`（无角色普通用户）两个账号，密码都是 `correct horse battery`（真实数据库项目在登录成功时顺手升级旧密码哈希参数的写法见 [auth README 的登录时升级哈希](../../crates/plugins/docs/AUTH-README.md#登录时升级哈希)）。新建 `src/auth.rs`：
 
 ```rust
 use kxed::access::{AccessError, Grants, GuardAccess};
@@ -349,19 +349,19 @@ pub async fn store_note(ctx: &AppCtx, input: NoteInput) -> Result<NoteView, AppE
 
 ## 按租户隔离数据
 
-做多租户 SaaS 系统时，给 `Model` 加上 `#[kxed::tenant]`（默认按 `tenant_id` 列隔离）。查询与修改方法在编译期强制要求首参传入租户来源（`Entity::find(&ctx)?`、`model.insert(&ctx, &db)`），漏传直接编译失败，跨租户访问统一返回 `404`。UPSERT 请调 `.on_conflict_update([..], [..])?` 或 `.on_conflict_do_nothing()`（见 [冲突结局](../../plugins/seaorm/README.md#冲突结局)）；路径带 `{tenant}` 时在路由组加 `tenant_route("tenant")`（见 [多租户作用域](../../plugins/seaorm/README.md#多租户作用域)）。
+做多租户 SaaS 系统时，给 `Model` 加上 `#[kxed::tenant]`（默认按 `tenant_id` 列隔离）。查询与修改方法在编译期强制要求首参传入租户来源（`Entity::find(&ctx)?`、`model.insert(&ctx, &db)`），漏传直接编译失败，跨租户访问统一返回 `404`。UPSERT 请调 `.on_conflict_update([..], [..])?` 或 `.on_conflict_do_nothing()`（见 [冲突结局](../../crates/plugins/docs/SEAORM.md#冲突结局)）；路径带 `{tenant}` 时在路由组加 `tenant_route("tenant")`（见 [多租户作用域](../../crates/plugins/docs/SEAORM.md#多租户作用域)）。
 
 ## 自动审计列与软删除
 
-给 `Model` 加上 `#[kxed::audit]` 会自动生成创建人、修改人与软删除等 9 个标准列（加 `#[kxed::audit(history)]` 额外记录字段级变更历史，见 [变更历史](../AUDIT.md#变更历史)）。`insert` 与 `update` 自动填入当前操作者；直接物理 `delete` 会被禁用，改调 `audit::soft_delete::<E>(&db, cond)`、`audit::restore`、`audit::force_delete` 与 `audit::find_visible::<E>()`（详见 [审计字段](../AUDIT.md) 与 [审计实体](../../plugins/seaorm/README.md#审计实体)）。
+给 `Model` 加上 `#[kxed::audit]` 会自动生成创建人、修改人与软删除等 9 个标准列（加 `#[kxed::audit(history)]` 额外记录字段级变更历史，见 [变更历史](../AUDIT.md#变更历史)）。`insert` 与 `update` 自动填入当前操作者；直接物理 `delete` 会被禁用，改调 `audit::soft_delete::<E>(&db, cond)`、`audit::restore`、`audit::force_delete` 与 `audit::find_visible::<E>()`（详见 [审计字段](../AUDIT.md) 与 [审计实体](../../crates/plugins/docs/SEAORM.md#审计实体)）。
 
 ## 事务、第二个数据库与乐观锁
 
 | 场景需求 | 推荐写法 | 关键行为 |
 | --- | --- | --- |
-| 冲突自动重试事务 | `ctx.transaction(3, \|txn\| async move { .. })` | 死锁、序列化冲突或 SQLite 写锁繁忙（`503` `database_busy`）自动回滚重跑最多 3 次，外部调用放事务外（见 [事务与冲突重试](../../plugins/seaorm/README.md#事务与冲突重试)） |
-| 第二个库与读写分离 | `ctx.db_of("analytics")?`、`ctx.read_db()?` | 配 `database.connections.analytics` 后按名取连接（漏配返 `500` `database_connection_missing`），只读查询调 `read_db`（见 [具名连接](../../plugins/seaorm/README.md#具名连接)、[读写分离](../../plugins/seaorm/README.md#读写分离)、[第二个数据库的迁移](20-migrations.md#第二个数据库)） |
-| 乐观锁防并发覆盖 | `#[kxed::lock_version]` + `model.update_checked(&db)` | 版本号落后时返回 `409` `database_version_conflict`（多租户实体传 `(&ctx, &db)`，见 [乐观锁](../../plugins/seaorm/README.md#乐观锁)） |
+| 冲突自动重试事务 | `ctx.transaction(3, \|txn\| async move { .. })` | 死锁、序列化冲突或 SQLite 写锁繁忙（`503` `database_busy`）自动回滚重跑最多 3 次，外部调用放事务外（见 [事务与冲突重试](../../crates/plugins/docs/SEAORM.md#事务与冲突重试)） |
+| 第二个库与读写分离 | `ctx.db_of("analytics")?`、`ctx.read_db()?` | 配 `database.connections.analytics` 后按名取连接（漏配返 `500` `database_connection_missing`），只读查询调 `read_db`（见 [具名连接](../../crates/plugins/docs/SEAORM.md#具名连接)、[读写分离](../../crates/plugins/docs/SEAORM.md#读写分离)、[第二个数据库的迁移](20-migrations.md#第二个数据库)） |
+| 乐观锁防并发覆盖 | `#[kxed::lock_version]` + `model.update_checked(&db)` | 版本号落后时返回 `409` `database_version_conflict`（多租户实体传 `(&ctx, &db)`，见 [乐观锁](../../crates/plugins/docs/SEAORM.md#乐观锁)） |
 
 ## 常见排错
 
@@ -376,4 +376,4 @@ pub async fn store_note(ctx: &AppCtx, input: NoteInput) -> Result<NoteView, AppE
 
 - [Procedure](23-procedures.md)：配合 `ListSpec`、`Found<Entity>` 与 `Policy` 编写数据库业务接口
 - [迁移](20-migrations.md)：回滚重建表结构、填充初始数据与隔离测试数据库
-- [SeaORM plugin](../../plugins/seaorm/README.md) 与 [plugin-stack 示例](../../examples/plugin-stack/README.md)
+- [SeaORM plugin](../../crates/plugins/docs/SEAORM.md) 与 [plugin-stack 示例](../../examples/plugin-stack/README.md)

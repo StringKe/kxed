@@ -115,12 +115,12 @@ kxed = { version = "0.0.1-alpha", features = ["security", "auth", "session", "se
 | --- | --- | --- |
 | 双模 Procedure 与多端客户端 | 用 `#[query]`、`#[mutation]`、`#[subscription]` 编写强类型函数，经固定 8 步安全流水线同时服务 REST、`/_rpc`、`/_rpc/ws`、Tauri、gRPC 与 MCP，一键导出 OpenAPI 3.1 / AsyncAPI 3 及 TS、Java 21、PHP 8.2 客户端 | [Procedure 指南](docs/PROCEDURE.md)、[入门教程](docs/guide/23-procedures.md) |
 | 原生多协议路由（HTTP / WS / TCP / UDP） | 原生支持 HTTP/1、HTTP/2、热重载 TLS、全双工 WebSocket、自定义分帧业务 TCP、防反射放大 UDP、`.proto` gRPC、流式 Multipart 上传与第三方 Webhook 原始字节验签 | [HTTP 参考](docs/HTTP.md)、[WebSocket 参考](docs/WEBSOCKET.md) |
-| 持久 Task / Cron / Event 与算力派发 | 支持即时、延时、日历 Cron 与 `Map` / `MapReduce` 分片任务，提供 SQL 业务事务同提交 `.within(&txn)`、退避重试与死信重放；内置本机、全节点与 `durable` 领域事件及 `#[dispatch]` 跨节点计算派发 | [Task 说明](capabilities/task/README.md)、[事件教程](docs/guide/07-events.md) |
-| 单实例有状态 Resident 与在线 Presence | `#[resident]` 按房间号、对局或账户 ID 在全集群定位唯一内存实例串行处理消息，内置 HRW 一致性哈希放置、多数派接管门控与外部存储 `fence`；Presence 提供全集群在线定位、单播 `push` 与房间 `broadcast` | [Resident 合同](capabilities/resident/docs/RESIDENT.md)、[内置能力总览](capabilities/README.md) |
+| 持久 Task / Cron / Event 与算力派发 | 支持即时、延时、日历 Cron 与 `Map` / `MapReduce` 分片任务，提供 SQL 业务事务同提交 `.within(&txn)`、退避重试与死信重放；内置本机、全节点与 `durable` 领域事件及 `#[dispatch]` 跨节点计算派发 | [Task 说明](crates/runtime/docs/TASK.md)、[事件教程](docs/guide/07-events.md) |
+| 单实例有状态 Resident 与在线 Presence | `#[resident]` 按房间号、对局或账户 ID 在全集群定位唯一内存实例串行处理消息，内置 HRW 一致性哈希放置、多数派接管门控与外部存储 `fence`；Presence 提供全集群在线定位、单播 `push` 与房间 `broadcast` | [Resident 合同](crates/runtime/docs/RESIDENT.md)、[内置能力总览](crates/runtime/README.md) |
 | 零配置多进程组网 Fabric | 单机代码零改动横向扩容至最多 32 个活进程，支持局域网加密组播、共享 SQL/Redis 控制表或静态种子自动发现，节点间全程经 Noise 握手与 AES-256-GCM 加密通信 | [运行模型](docs/MODEL.md)、[扩容指南](docs/SCALING.md) |
-| 服务端驱动 UI（Livecell / SDUI）与 Fly 后台 | 纯服务端 Rust 编写实时局部更新页面，内置声明式表单、数据表格、统计图表与双主题令牌系统；Fly 提供开箱即用的多租户 RBAC、TOTP 登录与 Resource CRUD 管理后台，无需前端打包工具链 | [Livecell](plugins/livecell/engine/README.md)、[SDUI](plugins/livecell/sdui/README.md)、[Fly 后台](plugins/livecell/fly/README.md) |
+| 服务端驱动 UI（Livecell / SDUI）与 Fly 后台 | 纯服务端 Rust 编写实时局部更新页面，内置声明式表单、数据表格、统计图表与双主题令牌系统；Fly 提供开箱即用的多租户 RBAC、TOTP 登录与 Resource CRUD 管理后台，无需前端打包工具链 | [Livecell](crates/livecell/README.md)、[SDUI](crates/livecell/docs/SDUI.md)、[Fly 后台](crates/livecell/docs/FLY.md) |
 | 持久化状态机、复式账本与 Raft 共识 | 提供带守卫与幂等重放的持久化有限状态机、支持两阶段预留与借贷平衡校验的复式账本，以及内置 WAL 与快照的 Raft 复制状态机插件 | [状态机](docs/guide/26-state-machine.md)、[复式账本](docs/guide/27-ledger.md)、[Raft 共识](docs/guide/28-consensus.md) |
-| 官方插件体系（20+ 可选模块） | 通过 Cargo `features` 按需选入 Security、Auth、Authz、Session、SeaORM（审计列/多租户/乐观锁）、Redis、Cache、Search、Notify、Object Store、HTTP Client、i18n、Settings、Features、IP、Draw 等插件 | [官方插件总表](plugins/README.md)、[Plugin 开发](crates/core/docs/PLUGIN.md) |
+| 官方插件体系（20+ 可选模块） | 通过 Cargo `features` 按需选入 Security、Auth、Authz、Session、SeaORM（审计列/多租户/乐观锁）、Redis、Cache、Search、Notify、Object Store、HTTP Client、i18n、Settings、Features、IP、Draw 等插件 | [官方插件总表](crates/plugins/docs/README.md)、[Plugin 开发](crates/core/docs/PLUGIN.md) |
 | 内置运维与 AI 自省 CLI | 编译产物自带 `routes`、`rpc list/describe`、`config check`、`migrate`、`task dead` 等运维子命令；`ai create`、`ai describe --json` 与 `InspectPlugin` MCP 接口直接向 AI 编码代理输出项目契约与慢 SQL 诊断；`TestApp` 免外部端口完成全栈集成测试 | [运维命令与 AI 自省](docs/guide/09-commands.md)、[测试工具](crates/kxed/src/testing/README.md) |
 
 编译产出的应用二进制常用内建命令速查：
@@ -154,7 +154,7 @@ sequenceDiagram
 
 多节点生产上线前只需完成三项配置核对：
 
-1. **配置集群私网密钥与节点发现**：Fabric 离开回环地址监听时，必须配置至少 32 字节的共享密钥 `fabric.psk`，并按环境选择 `fabric.discovery.mode`（`"storage"` 或 `"multicast"`）或 `fabric.seeds`（见 [Fabric 传输安全](crates/fabric/docs/FABRIC-TRANSPORT.md#安全与可观测性)）。
+1. **配置集群私网密钥与节点发现**：Fabric 离开回环地址监听时，必须配置至少 32 字节的共享密钥 `fabric.psk`，并按环境选择 `fabric.discovery.mode`（`"storage"` 或 `"multicast"`）或 `fabric.seeds`（见 [Fabric 传输安全](crates/runtime/docs/FABRIC-TRANSPORT.md#安全与可观测性)）。
 2. **切换共享数据后端**：将 Task 存储、Session、Cache、限流、认证存储与对象存储指向共享 PostgreSQL / MySQL / TiDB、Redis 或 S3，未声明的进程内存储在集群启动预检时会被直接拦截（见 [扩容指南](docs/SCALING.md#进程内数据的判定)）。
 3. **隔离运维端口与公网防线**：公网监听必须注册 `SecurityPlugin`、显式指定 `security.trusted_proxy.policy`，并独立配置 `server.management.bind` 隔离 `/metrics`、`/healthz` 与 `/readyz`（见 [安全说明](SECURITY.md) 与 [多进程教程](docs/guide/10-cluster.md)）。
 
@@ -162,9 +162,8 @@ sequenceDiagram
 
 | 目录 | 职责说明 | 索引入口 |
 | --- | --- | --- |
-| `crates/` | 框架内核 `kxed-core`、集群网格 `kxed-fabric`、过程宏 `kxed-macros`、时长解析 `kxed-duration` 与官方主包 `kxed` | [仓库布局](docs/LAYOUT.md) |
-| `capabilities/` | 主包默认装配的五大核心能力：`procedure`、`task`、`event`、`resident`、`presence` | [内置能力总览](capabilities/README.md) |
-| `plugins/` | 按需选入的 20+ 官方插件及服务端驱动界面栈 `livecell`（`engine`、`sdui`、`fly`、`plugin`） | [官方插件总表](plugins/README.md) |
+| `crates/` | 8 个核心与聚合包：`duration`、`i18n`、`macros`、`core`、`livecell`（引擎/SDUI/Fly）、`runtime`（6 大运行时能力）、`plugins`（30 个官方插件）与主包 `kxed` | [仓库布局](docs/LAYOUT.md)、[内置能力总览](crates/runtime/README.md)、[官方插件总表](crates/plugins/docs/README.md) |
+| `third_party/` | 4 个第 0~1 层上游改名直接依赖发布包与本地补丁副本 | [上游副本说明](third_party/README.md) |
 | `examples/` | 23 个可独立运行的完整示例工程（含官网 `examples/site`、复式账本集群与多租户管理后台） | [示例总览](examples/README.md) |
 | `deploy/` | Docker Compose、EC2 systemd、Kubernetes Kustomize 与 Prometheus + Grafana 生产编排模板 | [部署指南](deploy/README.md) |
 | `desktop/` | Tauri 2 桌面端 IPC 桥接、系统钥匙串托管与内嵌进程运行时 `kxed-tauri` | [桌面端说明](desktop/README.md) |
@@ -195,7 +194,7 @@ cargo run --locked -p kxed-example-hello
 | 阅读目标 | 推荐入口 |
 | --- | --- |
 | 建立整体心智模型与能力选型 | [运行模型](docs/MODEL.md)、[Procedure 指南](docs/PROCEDURE.md)、[术语表](docs/GLOSSARY.md) |
-| 从零动手搭建后端 API 或管理后台 | [上手教程（28 篇）](docs/guide/README.md)、[Fly 后台教程](plugins/livecell/fly/docs/FLY-GUIDE.md) |
+| 从零动手搭建后端 API 或管理后台 | [上手教程（28 篇）](docs/guide/README.md)、[Fly 后台教程](crates/livecell/docs/FLY-GUIDE.md) |
 | 日常开发速查配置项、配方与错误码 | [场景配方](docs/COOKBOOK.md)、[配置参考](docs/CONFIGURATION.md)、[产品规格](docs/SPEC.md) |
 | 容器打包、多节点扩容、性能与排错 | [部署指南](deploy/README.md)、[扩容指南](docs/SCALING.md)、[当前性能结果](docs/PERFORMANCE.md)、[常见问题](docs/guide/troubleshooting.md) |
 

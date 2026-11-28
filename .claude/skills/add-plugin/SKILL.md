@@ -36,7 +36,7 @@ Plugin 与配置的测试覆盖项以 `testing-contract` rule 为准。使用 `k
 
 ## 文档与发布
 
-更新 plugin README、`docs/LAYOUT.md` 的官方 integration 表、`plugins/README.md` 与 `README.md` 的官方插件说明。README 的依赖写 crates.io `0.0.x-alpha` 版本号（如 `kxed = { version = "0.0.1-alpha", features = [...] }`）。每个公开 crate 必须有独立 package metadata 与 README，依赖在根 `[workspace.dependencies]` 登记时写 `workspace = true`（`cargo xtask manifest-check`）。`cargo xtask package` 的 facade consumer 与 direct plugin consumer 都必须编译并运行通过。
+更新 plugin README、`docs/LAYOUT.md` 的官方 integration 表、`crates/plugins/docs/README.md` 与 `README.md` 的官方插件说明。README 的依赖写 crates.io `0.0.x-alpha` 版本号（如 `kxed = { version = "0.0.1-alpha", features = [...] }`）。每个公开 crate 必须有独立 package metadata 与 README，依赖在根 `[workspace.dependencies]` 登记时写 `workspace = true`（`cargo xtask manifest-check`）。`cargo xtask package` 的 facade consumer 与 direct plugin consumer 都必须编译并运行通过。
 
 ## Done means
 

@@ -15,7 +15,7 @@ fn failures(prose: &str) -> Vec<String> {
 #[test]
 fn only_key_tables_in_reference_documents_define_keys() {
     assert!(is_reference("docs/CONFIGURATION.md"));
-    assert!(is_reference("plugins/auth/README.md"));
+    assert!(is_reference("crates/plugins/docs/auth-readme.md"));
     assert!(!is_reference("docs/guide/01-start.md"));
     let listed = documented(REFERENCE);
     assert!(

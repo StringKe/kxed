@@ -7,7 +7,7 @@ use kxed::config::ConfigLoader;
 use kxed::plugin::{PluginManager, PluginReadiness};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskService};
 use kxed::{App, AppCtx, AppErr};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, FabricHandle, FabricSettings, InboundMode, MailboxHandler, NodeId,
     ProcessCapabilities, Reject, KIND_RESERVED, KIND_TASK_EXECUTE,
 };
@@ -161,8 +161,8 @@ fn key_owned_by(target: NodeId, hosts: &[NodeId]) -> String {
     (0..2_000)
         .map(|index| format!("room-{index}"))
         .find(|key| {
-            let digest = kxed_fabric::placement::key_digest(NAMESPACE, key);
-            kxed_fabric::placement::hrw_winner(digest, hosts) == Some(target)
+            let digest = kxed_runtime::fabric::placement::key_digest(NAMESPACE, key);
+            kxed_runtime::fabric::placement::hrw_winner(digest, hosts) == Some(target)
         })
         .expect("an affinity key hashes to the peer")
 }

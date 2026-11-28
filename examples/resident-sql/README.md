@@ -4,9 +4,9 @@
 
 ## 核心看点
 
-- **激活认领带水位保护**：`activate` 在事务内以 `WHERE id = $id AND fence <= $fence` 认领记录并恢复计数值，发现库内已有更高 `fence` 时立即调用 `ctx.supersede()` 主动让出，见 [RESIDENT 生命周期](../../capabilities/resident/docs/RESIDENT.md#3-生命周期)。
+- **激活认领带水位保护**：`activate` 在事务内以 `WHERE id = $id AND fence <= $fence` 认领记录并恢复计数值，发现库内已有更高 `fence` 时立即调用 `ctx.supersede()` 主动让出，见 [RESIDENT 生命周期](../../crates/runtime/docs/RESIDENT.md#3-生命周期)。
 - **增量落盘精确比对 fence**：每次递增执行 `UPDATE ... SET value = $value WHERE id = $id AND fence = $fence`，影响 0 行即代表归属已转移，返回 `409` 且绝不污染新 owner 数据。
-- **启动期统一迁移建表**：由 `SeaOrmPlugin::migrate` 在多副本迁移锁下完成 DDL，`activate` 热路径零建表开销，见 [业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- **启动期统一迁移建表**：由 `SeaOrmPlugin::migrate` 在多副本迁移锁下完成 DDL，`activate` 热路径零建表开销，见 [业务表迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移)。
 - **存储故障有界返回与自愈**：数据库停机、进程暂停或网络黑洞期间所有请求在超时上限内确定性返回，数据源恢复后无需重启应用进程。
 
 ```mermaid

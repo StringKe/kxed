@@ -137,11 +137,11 @@ fn create(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     if stdout {
         return Ok(Output::text(content.trim_end()));
     }
-    kxed_procedure::description::write_or_check(&path, &content, check, "ai create")
+    kxed_runtime::procedure::description::write_or_check(&path, &content, check, "ai create")
 }
 
 fn collect_procedures() -> Vec<Value> {
-    let mut list: Vec<_> = kxed_procedure::procedures()
+    let mut list: Vec<_> = kxed_runtime::procedure::procedures()
         .map(|reg| reg.descriptor)
         .collect();
     list.sort_by_key(|desc| desc.name);
@@ -178,7 +178,7 @@ fn collect_procedures() -> Vec<Value> {
 }
 
 fn collect_tasks() -> Vec<Value> {
-    let mut list: Vec<_> = inventory::iter::<kxed_task::TaskRegistration>
+    let mut list: Vec<_> = inventory::iter::<kxed_runtime::task::TaskRegistration>
         .into_iter()
         .collect();
     list.sort_by_key(|task| task.name);
@@ -201,17 +201,17 @@ fn collect_tasks() -> Vec<Value> {
 
 fn collect_events() -> Vec<Value> {
     let mut subs: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
-    for on in inventory::iter::<kxed_event::EventOn> {
+    for on in inventory::iter::<kxed_runtime::event::EventOn> {
         let delivery = match on.delivery {
-            kxed_event::OnDelivery::Once => "once",
-            kxed_event::OnDelivery::EveryProcess => "every_process",
-            kxed_event::OnDelivery::Durable => "durable",
+            kxed_runtime::event::OnDelivery::Once => "once",
+            kxed_runtime::event::OnDelivery::EveryProcess => "every_process",
+            kxed_runtime::event::OnDelivery::Durable => "durable",
         };
         subs.entry(on.event)
             .or_default()
             .push(json!({ "handler": on.handler, "delivery": delivery }));
     }
-    let mut codecs: Vec<_> = inventory::iter::<kxed_event::EventCodecRegistration>
+    let mut codecs: Vec<_> = inventory::iter::<kxed_runtime::event::EventCodecRegistration>
         .into_iter()
         .collect();
     codecs.sort_by_key(|codec| codec.name);
@@ -230,7 +230,7 @@ fn collect_events() -> Vec<Value> {
 
 fn collect_residents() -> Vec<Value> {
     let mut messages: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for msg in inventory::iter::<kxed_resident::MessageHandlerRegistration> {
+    for msg in inventory::iter::<kxed_runtime::resident::MessageHandlerRegistration> {
         messages
             .entry(msg.resident_name)
             .or_default()
@@ -239,7 +239,7 @@ fn collect_residents() -> Vec<Value> {
     for list in messages.values_mut() {
         list.sort_unstable();
     }
-    let mut list: Vec<_> = inventory::iter::<kxed_resident::ResidentRegistration>
+    let mut list: Vec<_> = inventory::iter::<kxed_runtime::resident::ResidentRegistration>
         .into_iter()
         .collect();
     list.sort_by_key(|res| res.name);

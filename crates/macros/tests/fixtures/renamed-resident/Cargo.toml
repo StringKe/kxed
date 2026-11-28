@@ -13,7 +13,6 @@ readme.workspace = true
 description = "Compilation fixture for Resident macros with a renamed capability dependency"
 
 [dependencies]
-resident_runtime = { package = "kxed-resident", path = "../../../../../capabilities/resident" }
-kxed-task.workspace = true
+resident_runtime = { package = "kxed-runtime", path = "../../../../runtime", features = ["resident", "task"] }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt"] }

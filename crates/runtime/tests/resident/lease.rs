@@ -1,0 +1,122 @@
+//! 租约失效回收测试：降级持续超过 `lease_duration` 后立即以 `Relocated` 停用本地活跃实例，视图恢复后重新冷激活。
+//! 作为独立二进制运行以隔离进程级 `ResidentService` 单例。
+
+use kxed_core::plugin::PluginManager;
+use kxed_runtime::fabric::{CountingHandler, FabricHandle};
+use kxed_runtime::resident::{
+    Resident, ResidentCallError, ResidentCtx, ResidentId, ResidentPlugin, ResidentService,
+    ResidentSettings,
+};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+use support::wait_until;
+
+mod support;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+enum Call {
+    Increment,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+enum Reply {
+    Count(u64),
+}
+
+struct Counter {
+    count: u64,
+}
+
+impl Resident for Counter {
+    type Call = Call;
+    type Reply = Reply;
+    type Error = String;
+    const NAME: &'static str = "kxed.resident.tests.lease-counter";
+    const KEY: u64 = 40_320;
+    const MAX_ENCODED_CALL_BYTES: usize = 256;
+    const MAX_ENCODED_REPLY_BYTES: usize = 256;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
+        Ok(Counter { count: 0 })
+    }
+
+    async fn handle(&mut self, _call: Call, _ctx: &ResidentCtx) -> Result<Reply, String> {
+        self.count += 1;
+        Ok(Reply::Count(self.count))
+    }
+}
+
+inventory::submit! {
+    kxed_runtime::resident::ResidentRegistration {
+        key: Counter::KEY,
+        name: Counter::NAME,
+        type_path: concat!(module_path!(), "::Counter"),
+        max_call_bytes: Counter::MAX_ENCODED_CALL_BYTES,
+        max_reply_bytes: Counter::MAX_ENCODED_REPLY_BYTES,
+        idle_timeout: Counter::IDLE_TIMEOUT,
+        erased: kxed_runtime::resident::erased_resident::<Counter>,
+    }
+}
+
+#[tokio::test]
+async fn lease_lapse_tears_down_every_active_entity_before_the_process_serves_again() {
+    let settings = ResidentSettings {
+        placement_lease_renew_interval: Duration::from_millis(50),
+        placement_lease_duration: Duration::from_millis(200),
+        ..ResidentSettings::default()
+    };
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    fabric.set_resident_hosting(true);
+    let mut manager = PluginManager::new();
+    manager.provide(fabric.clone()).unwrap();
+    manager
+        .register(ResidentPlugin::new(settings.clone()))
+        .unwrap();
+    manager.boot().await.unwrap();
+    let service = manager.app_state().require::<ResidentService>().unwrap();
+    let counter = service.resident::<Counter>(ResidentId::new("room-1").unwrap());
+    assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(1)));
+
+    // degraded 期间租约失效：接管窗口已经对别的进程打开，本机不能继续持有实例。
+    fabric.set_resident_hosting(false);
+    wait_until(
+        || service.placement_metrics_snapshot().degraded,
+        "placement degraded",
+    )
+    .await;
+    wait_until(
+        || service.placement_metrics_snapshot().lease_teardown_total == 1,
+        "lease teardown",
+    )
+    .await;
+    wait_until(
+        || service.metrics_snapshot().deactivate_relocated == 1 && service.active() == 0,
+        "relocated deactivation",
+    )
+    .await;
+    assert!(service.placement_metrics_snapshot().degraded);
+
+    // 视图恢复：续约后的调用一律是冷激活，残留状态不会被续用。
+    fabric.set_resident_hosting(true);
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+    let reply = loop {
+        match counter.call(Call::Increment).await {
+            Err(ResidentCallError::Unavailable) if tokio::time::Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            other => break other,
+        }
+    };
+    assert_eq!(
+        reply,
+        Ok(Reply::Count(1)),
+        "续约后的调用必须来自全新激活的实例"
+    );
+    assert_eq!(service.metrics_snapshot().activate_ok, 2);
+    assert_eq!(service.placement_metrics_snapshot().lease_teardown_total, 1);
+
+    manager.begin_shutdown();
+    manager.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}

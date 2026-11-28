@@ -25,23 +25,23 @@ pub use kxed_core::{
 pub use kxed_core::{
     AppCtx as __AppCtx, AppErr as __AppErr, WireShape as __WireShape, WireSurface as __WireSurface,
 };
-pub use kxed_event::__inventory;
-pub use kxed_event::{
+pub use kxed_macros::{dispatch, handles, task};
+pub use kxed_runtime::event::__inventory;
+pub use kxed_runtime::event::{
     __event_codec, decode_payload, event_json_result, payload_bytes, postcard_from, DurableOnName,
     Event, EventCodecRegistration, EventJsonError, EventJsonResult, EventOn, EventOnOutcome,
     OnCall, OnDelivery, OnFuture,
 };
-pub use kxed_fabric::AskHandlerError;
-pub use kxed_macros::{dispatch, handles, task};
-pub use kxed_procedure as procedure;
-pub use kxed_resident::Handles;
-pub use kxed_resident::{
+pub use kxed_runtime::fabric::AskHandlerError;
+pub use kxed_runtime::procedure;
+pub use kxed_runtime::resident::Handles;
+pub use kxed_runtime::resident::{
     __ResidentResult, accepts_message, decode_reply, decodes, dispatch_message, encode_message,
     erased_handle, erased_resident, resident_wire_shape, validate_residents, HandlesAttribute,
     MessageHandlerRegistration, Resident, ResidentCall, ResidentCallError, ResidentCtx,
     ResidentMessage, ResidentRegistration, ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
 };
-pub use kxed_task::{
+pub use kxed_runtime::task::{
     __TaskResult, ExclusivePolicy, MapReduceTask, MapReport, MapTask, NormalTask, RetryPolicy,
     TaskCtx, TaskMode, TaskPriority, TaskRate, TaskRegistration, TaskSpec, UniqueConflict,
     UniquePolicy, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,

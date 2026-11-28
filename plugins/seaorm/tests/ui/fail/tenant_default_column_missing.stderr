@@ -1,7 +1,0 @@
-error: #[tenant] column `tenant_id` is not a field of this model; name the field with #[tenant(column = "<model field>")]
- --> tests/ui/fail/tenant_default_column_missing.rs:1:1
-  |
-1 | #[kxed_plugin_seaorm::tenant]
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-  = note: this error originates in the attribute macro `kxed_plugin_seaorm::tenant` (in Nightly builds, run with -Z macro-backtrace for more info)

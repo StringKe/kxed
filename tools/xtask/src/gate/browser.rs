@@ -12,7 +12,7 @@ use std::time::Duration;
 
 const EXAMPLE: &str = "kxed-example-livecell-foundation";
 const FLY_TENANT: &str = "kxed-example-fly-tenant";
-const ENGINE: &str = "plugins/livecell/engine";
+const ENGINE: &str = "crates/livecell";
 
 /// 用真实 Chrome 跑 `e2e/` 下全部 `*.test.mjs`，对象是 foundation 与 fly-tenant 两个 example；页面在亮、暗与移动三种模式下不得有脚本错误、失败请求、横向溢出与 axe 违规，交互、组件与 runtime 预算各有专门文件。
 pub fn run() -> Result<()> {

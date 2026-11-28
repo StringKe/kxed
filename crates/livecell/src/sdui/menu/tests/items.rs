@@ -1,0 +1,187 @@
+use super::attribute;
+use crate::sdui::menu::{Menu, MenuItem};
+use crate::sdui::{Action, Html, Link, Popconfirm};
+use serde_json::json;
+
+#[test]
+fn action_items_keep_their_own_visibility_authorization_and_disabled_state() {
+    let html = Menu::make("More")
+        .action(Action::make("edit").label("Edit"))
+        .action(Action::make("hide").label("Hide").visible(false))
+        .action(Action::make("purge").label("Purge").authorize(false))
+        .action(Action::make("lock").label("Lock").disabled())
+        .render()
+        .into_string();
+    assert!(html.contains("data-livecell-click=\"edit\""));
+    assert!(!html.contains("data-livecell-click=\"hide\""));
+    assert!(!html.contains("data-livecell-click=\"purge\""));
+    assert_eq!(html.matches("role=\"menuitem\"").count(), 2, "{html}");
+    let lock = &html[html.rfind("<button").unwrap()..];
+    assert!(lock.contains(" disabled"), "{html}");
+    assert!(lock.contains("data-livecell-click=\"lock\""));
+}
+
+#[test]
+fn disabled_link_items_stay_menuitems_without_a_target() {
+    let html = Menu::make("More")
+        .item(MenuItem::link(
+            Link::make("Invoice", "/orders/7/invoice").disabled(),
+        ))
+        .render()
+        .into_string();
+    let item = &html[html.rfind("<a").unwrap()..];
+    assert!(item.contains("role=\"menuitem\""), "{html}");
+    assert!(item.contains("aria-disabled=\"true\""), "{html}");
+    assert!(!item.contains("href="), "{html}");
+    assert!(!item.contains("data-livecell-navigate"), "{html}");
+}
+
+#[test]
+fn confirmed_action_item_renders_its_modal_and_stays_a_menuitem() {
+    let html = Menu::make("More")
+        .action(
+            Action::make("deleteOrder")
+                .label("Delete")
+                .key("delete-7")
+                .requires_confirmation()
+                .modal_heading("Delete order 7?"),
+        )
+        .render()
+        .into_string();
+    assert!(html.contains("class=\"kxed-action\""), "{html}");
+    assert!(html.contains("class=\"kxed-modal\""), "{html}");
+    assert!(html.contains("role=\"dialog\""));
+    assert!(html.contains("Delete order 7?"));
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+    let item = &html[html.find("role=\"menuitem\"").unwrap()..];
+    assert!(item.contains("x-ref=\"kxedActionTrigger\""), "{html}");
+    assert!(html.contains("x-on:click=\"select($event)\""), "{html}");
+}
+
+#[test]
+fn popconfirm_item_confirms_inside_the_menu_and_closes_it_after_success() {
+    let html = Menu::make("More")
+        .key("row-7")
+        .item(
+            MenuItem::popconfirm(
+                Popconfirm::make("deleteOrder")
+                    .label("Delete")
+                    .key("delete-7")
+                    .arguments([json!(7)])
+                    .title("Delete order 7?"),
+            )
+            .danger(),
+        )
+        .item(MenuItem::popconfirm(
+            Popconfirm::make("purge").authorize(false),
+        ))
+        .render()
+        .into_string();
+    assert_eq!(html.matches("role=\"menuitem\"").count(), 1, "{html}");
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+    assert!(!html.contains("popconfirm:purge"), "{html}");
+    let item = html.find("role=\"menuitem\"").unwrap();
+    let start = html[..item].rfind("<button").unwrap();
+    let trigger = &html[start..start + html[start..].find("</button>").unwrap()];
+    assert!(!trigger.contains("data-livecell-click"), "{html}");
+    assert_eq!(attribute(trigger, "aria-haspopup"), Some("dialog"));
+    let class = attribute(trigger, "class").unwrap();
+    assert!(class.contains("kxed-menu-item"), "{html}");
+    assert!(class.contains("kxed-color-danger"), "{html}");
+    let panel = html
+        .find("role=\"alertdialog\"")
+        .expect("confirmation panel");
+    let call = html
+        .find("data-livecell-click=\"deleteOrder\"")
+        .expect("confirm call");
+    assert!(call > panel, "{html}");
+    assert!(html.contains("Delete order 7?"));
+    // 菜单行收起菜单，Popconfirm 自己收起面板，两处各听一次同一动作的完成事件。
+    assert_eq!(
+        html.matches(
+            "x-on:kxed:message-completed.dot.window=\"completed($event, &quot;deleteOrder&quot;)\""
+        )
+        .count(),
+        2,
+        "{html}"
+    );
+}
+
+#[test]
+fn danger_links_shortcuts_groups_and_dividers() {
+    let html = Menu::make("More")
+        .divider()
+        .group(
+            "Order",
+            [
+                MenuItem::action(Action::make("duplicate").label("Duplicate"))
+                    .shortcut("Control+D"),
+                MenuItem::link(Link::make("Invoice", "/orders/7/invoice")),
+            ],
+        )
+        .divider()
+        .item(MenuItem::action(Action::make("hidden").visible(false)))
+        .divider()
+        .item(MenuItem::action(Action::make("delete").label("Delete")).danger())
+        .divider()
+        .render()
+        .into_string();
+    assert_eq!(html.matches("role=\"separator\"").count(), 1, "{html}");
+    let group = &html[html.find("role=\"group\"").unwrap()..];
+    let heading = attribute(group, "aria-labelledby").expect("group label");
+    assert!(html.contains(&format!("id=\"{heading}\"")), "{html}");
+    assert!(html.contains(">Order</div>"));
+    assert!(html.contains("aria-keyshortcuts=\"Control+D\""));
+    let shortcut = "<kbd class=\"kxed-menu-shortcut\" aria-hidden=\"true\">Control+D</kbd>";
+    assert!(html.contains(shortcut), "{html}");
+    assert!(html.contains("data-shortcut"));
+    let delete = &html[..html.find("data-livecell-click=\"delete\"").unwrap()];
+    let delete = &delete[delete.rfind("<button").unwrap()..];
+    assert!(
+        attribute(delete, "class")
+            .unwrap()
+            .contains("kxed-color-danger"),
+        "{html}"
+    );
+    assert!(html.contains("href=\"/orders/7/invoice\""));
+    let link = &html[html.find("<a ").unwrap()..];
+    assert!(link.contains("role=\"menuitem\""), "{html}");
+}
+
+#[test]
+fn submenu_is_a_menuitem_that_owns_a_nested_menu() {
+    let html = Menu::make("More")
+        .key("row")
+        .submenu(
+            "Move to",
+            [
+                MenuItem::action(Action::make("moveInbox").label("Inbox")),
+                MenuItem::action(Action::make("moveArchive").label("Archive")),
+            ],
+        )
+        .render()
+        .into_string();
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+    let trigger = &html[html.find("kxed-menu-subtrigger").unwrap()..];
+    assert_eq!(attribute(trigger, "role"), Some("menuitem"));
+    assert_eq!(attribute(trigger, "aria-haspopup"), Some("menu"));
+    let controls = attribute(trigger, "aria-controls").expect("submenu id");
+    assert!(html.contains(&format!("id=\"{controls}\"")));
+    assert!(trigger.contains("x-on:keydown.arrow-right.prevent="));
+    assert_eq!(html.matches("role=\"menu\"").count(), 2, "{html}");
+    assert!(html.contains("x-show=\"sub\""));
+    assert!(html.contains("x-on:keydown.arrow-left="));
+    assert!(html.contains("x-on:mouseenter=\"sub=true\""));
+    assert_eq!(html.matches("role=\"menuitem\"").count(), 3, "{html}");
+
+    let empty = Menu::make("More")
+        .action(Action::make("edit"))
+        .submenu(
+            "Move to",
+            [MenuItem::action(Action::make("moveInbox").authorize(false))],
+        )
+        .item(MenuItem::submenu("Tags", []).icon(Html::text("#")))
+        .render()
+        .into_string();
+    assert!(!empty.contains("kxed-menu-subtrigger"), "{empty}");
+}

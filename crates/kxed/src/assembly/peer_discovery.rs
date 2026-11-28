@@ -2,8 +2,8 @@
 
 use crate::plugin::{PluginError, PluginResult, PluginRun, PluginStopToken};
 use crate::runtime::TaskStorageBackend;
-use kxed_fabric::{FabricDiscoveryMode, FabricHandle};
-use kxed_task::TaskService;
+use kxed_runtime::fabric::{FabricDiscoveryMode, FabricHandle};
+use kxed_runtime::task::TaskService;
 use std::sync::Arc;
 use std::time::Duration;
 

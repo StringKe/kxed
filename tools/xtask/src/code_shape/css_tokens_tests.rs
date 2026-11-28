@@ -1,7 +1,7 @@
 use crate::code_shape::css_tokens;
 use std::path::Path;
 
-const COMPONENT: &str = "plugins/livecell/sdui/assets/pickers.css";
+const COMPONENT: &str = "crates/livecell/assets/pickers.css";
 
 fn flagged(path: &str, lines: &[&str]) -> Vec<String> {
     css_tokens::failures(Path::new(path), lines)
@@ -88,7 +88,7 @@ fn small_widths_and_custom_property_sizes_off_the_ladder_are_rejected() {
         "}",
     ];
     assert_eq!(flagged(COMPONENT, &lines), ["2", "3", "4"]);
-    assert!(flagged("plugins/livecell/engine/assets/tokens.css", &lines).is_empty());
+    assert!(flagged("crates/livecell/assets/tokens.css", &lines).is_empty());
 }
 
 #[test]
@@ -161,17 +161,17 @@ fn token_sources_vendor_files_and_other_trees_are_out_of_scope() {
         "  color: #fff;",
     ];
     for path in [
-        "plugins/livecell/engine/assets/tokens.css",
-        "plugins/livecell/engine/assets/motion.css",
-        "plugins/livecell/engine/assets/vendor/trix.css",
-        "plugins/livecell/engine/tests/fixtures/plugin.css",
+        "crates/livecell/assets/tokens.css",
+        "crates/livecell/assets/motion.css",
+        "crates/livecell/assets/vendor/trix.css",
+        "crates/livecell/tests/fixtures/plugin.css",
         "examples/livecell-custom-field/README.md",
-        "plugins/livecell/sdui/src/table/render/head.rs",
+        "crates/livecell/src/sdui/table/render/head.rs",
     ] {
         assert!(flagged(path, &lines).is_empty(), "{path}");
     }
     assert_eq!(
-        flagged("plugins/livecell/fly/assets/admin.css", &lines),
+        flagged("crates/livecell/assets/admin.css", &lines),
         ["1", "2", "3"]
     );
 }

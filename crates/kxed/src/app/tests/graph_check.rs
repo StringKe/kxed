@@ -22,7 +22,7 @@ impl Plugin for StoreUser {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration
             .require_capability::<Store>()
-            .require_capability::<kxed_event::EventCapability>();
+            .require_capability::<kxed_runtime::event::EventCapability>();
     }
 }
 
@@ -40,7 +40,7 @@ async fn the_config_check_rejects_the_plugin_graph_start_rejects() {
             app().plugin(StorePlugin).plugin(StorePlugin)
         }),
         ("duplicate plugin", || {
-            app().plugin(kxed_event::EventPlugin::new())
+            app().plugin(kxed_runtime::event::EventPlugin::new())
         }),
     ];
     for (expected, build) in cases {

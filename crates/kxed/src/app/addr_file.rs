@@ -2,7 +2,7 @@
 //! 先写同目录临时文件再 rename，读者不会看到半份内容；写不进去时启动失败，而不是带着过期文件运行。
 
 use crate::assembly::TransportState;
-use kxed_fabric::FabricHandle;
+use kxed_runtime::fabric::FabricHandle;
 use std::net::SocketAddr;
 use std::path::Path;
 

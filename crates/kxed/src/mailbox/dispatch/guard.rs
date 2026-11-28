@@ -2,7 +2,7 @@ use super::{DispatchFuture, DispatchRemoteError};
 use crate::runtime::Runtime;
 use bytes::Bytes;
 use futures_util::FutureExt;
-use kxed_fabric::AskHandlerError;
+use kxed_runtime::fabric::AskHandlerError;
 use std::future::{poll_fn, Future};
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
@@ -66,7 +66,7 @@ impl Future for ContainedDispatch {
                 self.discard();
                 self.panicked();
                 Err(AskHandlerError::from(Bytes::from_static(
-                    kxed_fabric::HANDLER_PANIC_PAYLOAD,
+                    kxed_runtime::fabric::HANDLER_PANIC_PAYLOAD,
                 )))
             }
         };

@@ -7,8 +7,8 @@ use crate::protocol::http::MetricsRenderer;
 use crate::topic::{TopicFanout, TOPIC_MEMBERSHIPS_PER_CONNECTION};
 use crate::Result;
 use kxed_core::ConfigLoader;
-use kxed_fabric::{FabricHandle, FabricSettings as InternalFabricConfig};
-use kxed_presence::PresenceRuntime;
+use kxed_runtime::fabric::{FabricHandle, FabricSettings as InternalFabricConfig};
+use kxed_runtime::presence::PresenceRuntime;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,7 +35,7 @@ pub(crate) async fn boot_runtime_with(
     let capabilities = fabric.capabilities();
     let presence = PresenceRuntime::new(fabric.clone())?;
     let topics = TopicFanout::new(transport.connections_max * TOPIC_MEMBERSHIPS_PER_CONNECTION);
-    let events = kxed_event::testing::empty_service(fabric.clone());
+    let events = kxed_runtime::event::testing::empty_service(fabric.clone());
     let remote_task_rejects = Arc::new(ReceiverRejectMetrics::default());
     let connection_push_rejects = Arc::new(ReceiverRejectMetrics::default());
     let plugin_state = AppState::with_framework_state(ConfigLoader::testing().load()?)?;

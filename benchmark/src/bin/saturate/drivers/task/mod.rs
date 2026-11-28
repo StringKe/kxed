@@ -17,7 +17,7 @@ pub(super) use scheduled::scheduled_queue;
 use crate::run::{Outcome, Report};
 use kxed::prelude::*;
 use kxed::task::{TaskHandle, TaskOutcome, TaskService, TaskSpec, TaskSubmitError};
-use kxed_task::TaskSettings;
+use kxed_runtime::task::TaskSettings;
 use std::fmt::Debug;
 use std::future::IntoFuture;
 use std::sync::atomic::{AtomicUsize, Ordering};

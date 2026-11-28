@@ -1,0 +1,91 @@
+//! Code：行内代码与代码块。块形态可选复制按钮，与 `CodeEntry`/表格列复制按钮同样用 runtime 的 `data-livecell-copy`，不实现语法高亮。
+
+use super::display_style;
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
+use crate::sdui::{Html, HtmlButton, HtmlCode, HtmlDiv, HtmlPre, ToHtml};
+
+pub struct Code {
+    text: Closure<String>,
+    block: bool,
+    syntax: Option<Closure<String>>,
+    copyable: bool,
+    copy_label: Closure<String>,
+}
+
+impl Code {
+    pub fn inline(text: impl IntoClosure<String>) -> Self {
+        Self::new(text, false)
+    }
+
+    pub fn block(text: impl IntoClosure<String>) -> Self {
+        Self::new(text, true)
+    }
+
+    fn new(text: impl IntoClosure<String>, block: bool) -> Self {
+        Self {
+            text: text.into_closure(),
+            block,
+            syntax: None,
+            copyable: false,
+            copy_label: crate::sdui::i18n::msg("sdui-copy"),
+        }
+    }
+
+    /// 代码语法名写成 `data-language`（高亮器的通行属性），只在块形态生效，schema 层不自带高亮。
+    pub fn syntax(mut self, syntax: impl IntoClosure<String>) -> Self {
+        self.syntax = Some(syntax.into_closure());
+        self
+    }
+
+    /// 复制按钮，只在块形态渲染。
+    pub fn copyable(mut self) -> Self {
+        self.copyable = true;
+        self
+    }
+
+    pub fn copy_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.copy_label = label.into_closure();
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_schema(&ClosureCtx::empty())
+    }
+
+    fn copy_button(&self, text: &str, ctx: &ClosureCtx<'_>) -> Html {
+        HtmlButton::new()
+            .r#type("button")
+            .class(ElementKind::COPY_BUTTON.default_classes())
+            .data("livecell-copy", text)
+            .child(Html::text(&self.copy_label.get(ctx)))
+            .to_html()
+    }
+}
+
+impl SchemaComponent for Code {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let text = self.text.get(ctx);
+        if !self.block {
+            return HtmlCode::new()
+                .class("kxed-code")
+                .child(Html::text(&text))
+                .to_html()
+                .style(display_style());
+        }
+        let mut pre = HtmlPre::new().class("kxed-code-pre");
+        if let Some(syntax) = &self.syntax {
+            let syntax = syntax.get(ctx);
+            if !syntax.is_empty() {
+                pre = pre.data("language", syntax);
+            }
+        }
+        let body = pre.child(HtmlCode::new().child(Html::text(&text)).to_html());
+        let mut wrapper = HtmlDiv::new()
+            .class("kxed-code-block")
+            .child(body.to_html());
+        if self.copyable && !text.is_empty() {
+            wrapper = wrapper.child(self.copy_button(&text, ctx));
+        }
+        wrapper.to_html().style(display_style())
+    }
+}

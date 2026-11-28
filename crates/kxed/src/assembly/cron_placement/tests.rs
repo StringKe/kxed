@@ -1,5 +1,5 @@
 use super::*;
-use kxed_fabric::{EchoHandler, FabricSettings, ProcessCapabilities};
+use kxed_runtime::fabric::{EchoHandler, FabricSettings, ProcessCapabilities};
 use std::sync::Arc;
 
 fn config(seeds: Vec<String>) -> FabricSettings {
@@ -187,10 +187,13 @@ async fn a_round_shares_one_deadline_across_fanout_waves() {
 /// 已建 session 却从不应答的成员（SIGSTOP 未判死）：ask 只能等满 deadline。记下每次 ask 到达的时刻。
 struct Stalled(Arc<std::sync::Mutex<Vec<std::time::Instant>>>);
 
-impl kxed_fabric::MailboxHandler for Stalled {
-    fn on_tell(&self, _envelope: kxed_fabric::Envelope) {}
+impl kxed_runtime::fabric::MailboxHandler for Stalled {
+    fn on_tell(&self, _envelope: kxed_runtime::fabric::Envelope) {}
 
-    fn on_ask(&self, _envelope: kxed_fabric::Envelope) -> crate::__private::DispatchFuture {
+    fn on_ask(
+        &self,
+        _envelope: kxed_runtime::fabric::Envelope,
+    ) -> crate::__private::DispatchFuture {
         self.0.lock().unwrap().push(std::time::Instant::now());
         Box::pin(std::future::pending())
     }
@@ -206,7 +209,7 @@ async fn announce_overlaps_stalled_members_and_still_collects_live_replies() {
     let arrivals = Arc::new(std::sync::Mutex::new(Vec::new()));
     let mut peers = Vec::new();
     for handler in [
-        Arc::new(Stalled(arrivals.clone())) as Arc<dyn kxed_fabric::MailboxHandler>,
+        Arc::new(Stalled(arrivals.clone())) as Arc<dyn kxed_runtime::fabric::MailboxHandler>,
         Arc::new(Stalled(arrivals.clone())),
         Arc::new(EchoHandler),
     ] {

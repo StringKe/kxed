@@ -137,5 +137,5 @@ paid replayed=true
 
 ## 参考
 
-- [持久化状态机插件参考](../../plugins/state-machine/README.md)：守卫、后置回调、转移历史审计与全部配置键说明
+- [持久化状态机插件参考](../../crates/plugins/docs/STATE-MACHINE.md)：守卫、后置回调、转移历史审计与全部配置键说明
 - [关系数据库](16-database.md)：接入 SeaORM 连接池与事务协同

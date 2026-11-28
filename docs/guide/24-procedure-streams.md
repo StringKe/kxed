@@ -334,7 +334,7 @@ flowchart LR
 | --- | --- | --- |
 | `topic` | `#[subscription(topic = "orders.{id}")]` | 按入参同名字段自动订阅频道，配合 `ctx.publish::<E>(key, event)` 类型化推送 |
 | `snapshot` | `#[subscription(snapshot = read_board)]` | 建流后自动先调一次 `read_board(ctx)` 作为首帧，客户端重连也会自动重拉首帧 |
-| `delivery` | `delivery = "ordered" \| "lossy" \| "reliable"` | 默认 `ordered` 保序；高频行情用 `lossy`；断线按序号补发用 `reliable`（配合 [reliable-push](../../plugins/reliable-push/README.md)） |
+| `delivery` | `delivery = "ordered" \| "lossy" \| "reliable"` | 默认 `ordered` 保序；高频行情用 `lossy`；断线按序号补发用 `reliable`（配合 [reliable-push](../../crates/plugins/docs/RELIABLE-PUSH.md)） |
 
 ## 常见排错
 
@@ -349,4 +349,4 @@ flowchart LR
 
 - [Procedure](23-procedures.md)：常规 `#[query]` / `#[mutation]` 读写契约与客户端 SDK 生成
 - [Procedure 参考](../PROCEDURE.md)：流式帧格式、`/_rpc/ws` 多路复用与 `snapshot` 属性细则
-- [reliable-push 插件](../../plugins/reliable-push/README.md)：带单调序号与断线 `resume_from` 补发的可靠订阅
+- [reliable-push 插件](../../crates/plugins/docs/RELIABLE-PUSH.md)：带单调序号与断线 `resume_from` 补发的可靠订阅

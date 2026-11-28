@@ -4,7 +4,7 @@ use super::{BoxError, Startup};
 use crate::assembly::TransportState;
 use crate::runtime::{Runtime, RuntimeOwner};
 use crate::Result;
-use kxed_task::TaskService;
+use kxed_runtime::task::TaskService;
 use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::oneshot;

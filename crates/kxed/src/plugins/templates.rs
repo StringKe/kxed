@@ -1,4 +1,4 @@
-pub use kxed_plugin_templates::{
+pub use kxed_plugins::templates::{
     minijinja, AppCtxTemplates, Rendered, Templates, TemplatesCapability, TemplatesConfig,
     TemplatesPlugin,
 };

@@ -14,7 +14,7 @@
 
 标志在 `64×64` 几何网格上以 `45°` 斜切构成 `K` 字结构：左侧垂直主干代表单一可执行文件，右侧双层等宽斜向切面代表请求、任务与有状态实体在单机及多进程集群间有序分发；字标 `kxed` 采用纯几何路径绘制，不依赖外部宿主字体。
 
-品牌色直接对齐 Livecell 设计系统（`plugins/livecell/engine/assets/tokens.css`）的蓝色色阶：
+品牌色直接对齐 Livecell 设计系统（`crates/livecell/assets/tokens.css`）的蓝色色阶：
 
 | 色彩角色 | Hex 色值 | 对应 CSS Token |
 | --- | --- | --- |

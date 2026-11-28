@@ -6,7 +6,7 @@ use crate::plugins::livecell::mesh::{
 };
 use bytes::Bytes;
 use kxed_core::Reject;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskError, AskHandlerError, Dest, EnvelopeParts, FabricHandle, NodeId, ProcessCapabilities,
     ReplyParts,
 };
@@ -19,9 +19,9 @@ mod tests;
 
 /// plugin 声明的槽位与两个容量分属两个 crate，这里把它们绑在编译期。plugin 侧的 fail-closed 校验只有在容量与传输层逐字相等时才既不放行超帧也不误拒合法帧。
 pub(crate) const SESSION_KIND: u16 = MESH_WIRE_KIND;
-const _: () = assert!(SESSION_KIND == kxed_fabric::KIND_PLUGIN_SESSION);
-const _: () = assert!(MAX_MESH_PAYLOAD == kxed_fabric::MAX_PAYLOAD);
-const _: () = assert!(MAX_MESH_HEADER == kxed_fabric::MAX_METADATA);
+const _: () = assert!(SESSION_KIND == kxed_runtime::fabric::KIND_PLUGIN_SESSION);
+const _: () = assert!(MAX_MESH_PAYLOAD == kxed_runtime::fabric::MAX_PAYLOAD);
+const _: () = assert!(MAX_MESH_HEADER == kxed_runtime::fabric::MAX_METADATA);
 
 /// facade 私有实现：把 plugin 的 `OwnerId` 与 Fabric 的 `NodeId` 直接换算，plugin 因此拿不到也不需要 `NodeId`。
 struct FabricLivecellMesh {
@@ -47,7 +47,10 @@ impl LivecellMesh for FabricLivecellMesh {
     }
 
     fn local_pinned_tag(&self) -> PinnedTag {
-        kxed_fabric::placement::pinned_tag(self.fabric.local_id(), self.fabric.local_generation())
+        kxed_runtime::fabric::placement::pinned_tag(
+            self.fabric.local_id(),
+            self.fabric.local_generation(),
+        )
     }
 
     fn live_owners(&self) -> Vec<OwnerId> {
@@ -60,7 +63,7 @@ impl LivecellMesh for FabricLivecellMesh {
             .into_iter()
             .map(|(node, generation)| {
                 (
-                    kxed_fabric::placement::pinned_tag(node, generation),
+                    kxed_runtime::fabric::placement::pinned_tag(node, generation),
                     owner_of(node),
                 )
             })

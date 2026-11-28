@@ -1,0 +1,228 @@
+use crate::security::guards::body_limit::BodyLimits;
+use crate::security::guards::client_ip::{AttachClient, ForwardedClient};
+use crate::security::guards::csrf::Csrf;
+use crate::security::guards::edge::Edge;
+use crate::security::guards::forwarded::ObserveForwarded;
+use crate::security::guards::host::{HostGuard, TrustedHosts};
+use crate::security::guards::https_redirect::HttpsRedirect;
+use crate::security::guards::origin::WebsocketOrigin;
+use crate::security::guards::preflight::PreflightLayer;
+use crate::security::guards::GuardLayer;
+use crate::security::rate::ClientKey;
+use crate::security::route_rate::{RouteLimits, RouteRate};
+use crate::security::{SecurityConfig, SecurityMetrics, TrustedProxyPolicy};
+use axum::body::Body;
+use axum::extract::DefaultBodyLimit;
+use axum::http::header::REFERRER_POLICY;
+use axum::http::{HeaderName, HeaderValue, Method};
+use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
+use std::sync::Arc;
+use std::time::Duration;
+use tower::ServiceBuilder;
+use tower_governor::governor::GovernorConfigBuilder;
+use tower_governor::GovernorLayer;
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
+
+pub(crate) struct PreparedSecurity {
+    body_limit: usize,
+    rate_period: Duration,
+    rate_burst: u32,
+    cors: Option<PreflightLayer>,
+    websocket_origins: Option<Arc<Vec<String>>>,
+    csrf_origins: Option<Arc<Vec<String>>>,
+    forwarded_ignored: bool,
+    trusted_hosts: Option<TrustedHosts>,
+    response_headers: Vec<(HeaderName, HeaderValue)>,
+    route_overridable: Vec<(HeaderName, HeaderValue)>,
+}
+
+pub(crate) enum RateStage {
+    Process(ClientKey),
+    #[cfg(feature = "security-redis")]
+    Shared(std::sync::Arc<crate::security::shared_rate::SharedLimits>),
+}
+
+/// 按由外至内的顺序叠装响应安全头、Host 白名单、HTTPS 重定向、WebSocket Origin、CORS、无状态 CSRF、可信代理识别、全局/分档限流与请求体上限。
+/// 被外层守卫拒绝的请求不消耗限流额度，且所有响应统一携带安全响应头。
+pub(crate) fn build_transform(
+    config: &SecurityConfig,
+    rate: RateStage,
+    metrics: SecurityMetrics,
+) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static> {
+    let prepared = prepare(config)?;
+    #[cfg(feature = "security-redis")]
+    let shared = match &rate {
+        RateStage::Shared(limits) => {
+            let limits = limits.clone();
+            Some(axum::middleware::from_fn(
+                move |request: axum::extract::Request, next: axum::middleware::Next| {
+                    crate::security::shared_rate::guard(limits.clone(), request, next)
+                },
+            ))
+        }
+        RateStage::Process(_) => None,
+    };
+    #[cfg(not(feature = "security-redis"))]
+    let shared: Option<tower::layer::util::Identity> = None;
+    let (routes, governor) = rate_layers(config, rate, &prepared, &metrics)?;
+    let forwarded_client =
+        (!prepared.forwarded_ignored).then(|| ForwardedClient::new(&config.trusted_proxy));
+    let https_redirect = config
+        .https_redirect
+        .enabled
+        .then(|| HttpsRedirect::new(&config.trusted_proxy));
+    let guard_metrics = || metrics.clone();
+    let stack = ServiceBuilder::new()
+        .layer(GuardLayer::new(Edge {
+            overriding: prepared.response_headers,
+            fallback: prepared.route_overridable,
+        }))
+        .option_layer(prepared.trusted_hosts.map(|hosts| {
+            GuardLayer::new(HostGuard {
+                hosts,
+                metrics: guard_metrics(),
+            })
+        }))
+        .option_layer(https_redirect.map(GuardLayer::new))
+        .option_layer(prepared.websocket_origins.map(|allowed| {
+            GuardLayer::new(WebsocketOrigin {
+                allowed,
+                scheme_resolver: forwarded_client.clone(),
+                metrics: guard_metrics(),
+            })
+        }))
+        .option_layer(prepared.cors)
+        .option_layer(prepared.csrf_origins.map(|allowed| {
+            GuardLayer::new(Csrf {
+                allowed,
+                scheme_resolver: forwarded_client.clone(),
+                metrics: guard_metrics(),
+            })
+        }))
+        .option_layer(forwarded_client.map(|client| {
+            GuardLayer::new(AttachClient {
+                client,
+                metrics: guard_metrics(),
+            })
+        }))
+        .option_layer(
+            prepared
+                .forwarded_ignored
+                .then(|| GuardLayer::new(ObserveForwarded(guard_metrics()))),
+        )
+        .option_layer(shared)
+        .option_layer(governor)
+        .option_layer(routes.map(|limits| GuardLayer::new(RouteRate(limits))))
+        .layer(DefaultBodyLimit::max(prepared.body_limit))
+        .layer(GuardLayer::new(BodyLimits {
+            max_bytes: prepared.body_limit,
+            metrics: guard_metrics(),
+        }));
+    Ok(move |graphs: PublicHttpGraphs| graphs.layer_all(stack))
+}
+
+type Governed = GovernorLayer<ClientKey, governor::middleware::NoOpMiddleware, Body>;
+
+fn rate_layers(
+    config: &SecurityConfig,
+    rate: RateStage,
+    prepared: &PreparedSecurity,
+    metrics: &SecurityMetrics,
+) -> PluginResult<(Option<Arc<RouteLimits>>, Option<Governed>)> {
+    #[cfg(feature = "security-redis")]
+    let RateStage::Process(key) = rate
+    else {
+        return Ok((None, None));
+    };
+    #[cfg(not(feature = "security-redis"))]
+    let RateStage::Process(key) = rate;
+    let routes = RouteLimits::new(&config.rate_limit.routes, key.clone(), metrics.clone())?;
+    let mut defaults = GovernorConfigBuilder::default();
+    let mut builder = defaults.key_extractor(key);
+    builder
+        .period(prepared.rate_period)
+        .burst_size(prepared.rate_burst);
+    let governor = builder
+        .finish()
+        .ok_or_else(|| PluginError::message("security rate limiter configuration is invalid"))?;
+    let metrics = metrics.clone();
+    let governor = GovernorLayer::<_, _, Body>::new(governor)
+        .error_handler(move |error| metrics.governor_response(error));
+    Ok((routes, Some(governor)))
+}
+
+pub(crate) fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
+    let cors = build_cors(config)?;
+    let headers = &config.headers;
+    let response_headers = vec![
+        header("strict-transport-security", &headers.hsts)?,
+        header("x-content-type-options", &headers.x_content_type_options)?,
+    ];
+    let route_overridable = vec![
+        header("content-security-policy", &headers.content_security_policy)?,
+        (
+            REFERRER_POLICY,
+            HeaderValue::from_str(&headers.referrer_policy).map_err(|_| invalid_config())?,
+        ),
+    ];
+    let rate_period = config.rate_limit.emission();
+    let explicit = Arc::new(config.cors.explicit_origins());
+    Ok(PreparedSecurity {
+        body_limit: config.max_body_bytes,
+        rate_period,
+        rate_burst: config.rate_limit.burst,
+        cors,
+        websocket_origins: config
+            .cors
+            .enforce_websocket_origin
+            .then(|| explicit.clone()),
+        csrf_origins: config.csrf.enabled.then_some(explicit),
+        forwarded_ignored: config.trusted_proxy.policy != TrustedProxyPolicy::ForwardedHeaders,
+        trusted_hosts: TrustedHosts::new(&config.trusted_hosts),
+        response_headers,
+        route_overridable,
+    })
+}
+
+fn build_cors(config: &SecurityConfig) -> PluginResult<Option<PreflightLayer>> {
+    if config.cors.allow_origins.is_empty() {
+        return Ok(None);
+    }
+    let origins = config
+        .cors
+        .allow_origins
+        .iter()
+        .map(|origin| HeaderValue::from_str(origin).map_err(|_| invalid_config()))
+        .collect::<PluginResult<Vec<_>>>()?;
+    let headers = config
+        .cors
+        .header_names()
+        .map_err(|error| PluginError::message(error.to_string()))?;
+    let cors = CorsLayer::new()
+        .allow_methods([
+            Method::GET,
+            Method::HEAD,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers(headers)
+        .allow_credentials(config.cors.allow_credentials);
+    let cors = if config.cors.allow_origins.as_slice() == ["*"] {
+        cors.allow_origin(Any)
+    } else {
+        cors.allow_origin(AllowOrigin::list(origins))
+    };
+    Ok(Some(PreflightLayer::new(cors)))
+}
+
+fn header(name: &'static str, value: &str) -> PluginResult<(HeaderName, HeaderValue)> {
+    let value = HeaderValue::from_str(value).map_err(|_| invalid_config())?;
+    Ok((HeaderName::from_static(name), value))
+}
+
+fn invalid_config() -> PluginError {
+    PluginError::message("security configuration contains an invalid HTTP header value")
+}

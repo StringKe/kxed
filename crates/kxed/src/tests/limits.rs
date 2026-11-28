@@ -8,14 +8,17 @@ async fn connection_payload_limit_is_checked_before_enqueue() {
         .expect("runtime");
     let (context, mut receiver) = new_connection(&runtime);
     context
-        .send_bytes(Bytes::from(vec![0_u8; kxed_fabric::MAX_PAYLOAD]))
+        .send_bytes(Bytes::from(vec![0_u8; kxed_runtime::fabric::MAX_PAYLOAD]))
         .expect("64KiB is allowed");
     assert_eq!(
         receiver.try_recv().expect("boundary frame"),
-        ClientFrame::Bytes(Bytes::from(vec![0_u8; kxed_fabric::MAX_PAYLOAD]))
+        ClientFrame::Bytes(Bytes::from(vec![0_u8; kxed_runtime::fabric::MAX_PAYLOAD]))
     );
     assert_eq!(
-        context.send_bytes(Bytes::from(vec![0_u8; kxed_fabric::MAX_PAYLOAD + 1])),
+        context.send_bytes(Bytes::from(vec![
+            0_u8;
+            kxed_runtime::fabric::MAX_PAYLOAD + 1
+        ])),
         Err(Reject::TooLarge)
     );
     assert!(receiver.try_recv().is_err());
@@ -173,15 +176,15 @@ async fn websocket_uses_final_json_size_without_restricting_tcp_or_udp() {
     let event = JsonExpansionProbe {
         payload: payload.clone(),
     };
-    let encoded = kxed_event::payload_bytes(&event).expect("cbor");
+    let encoded = kxed_runtime::event::payload_bytes(&event).expect("cbor");
     let json = serde_json::to_vec(&JsonEnvelope {
         kind: JsonExpansionProbe::NAME,
         body: &event,
     })
     .expect("unbounded JSON reference");
-    assert!(encoded.len() <= kxed_fabric::MAX_PAYLOAD);
+    assert!(encoded.len() <= kxed_runtime::fabric::MAX_PAYLOAD);
     assert!(encoded.len() <= MAX_UDP_PAYLOAD);
-    assert!(json.len() > kxed_fabric::MAX_PAYLOAD);
+    assert!(json.len() > kxed_runtime::fabric::MAX_PAYLOAD);
     assert_eq!(
         event_json_result(JsonExpansionProbe::NAME, &event),
         Err(EventJsonError::TooLarge)
@@ -300,7 +303,10 @@ async fn rejected_rebind_preserves_the_existing_uid() {
         Some(initial_route)
     );
 
-    let too_long = Uid(Bytes::from(vec![0_u8; kxed_presence::MAX_UID_BYTES + 1]));
+    let too_long = Uid(Bytes::from(vec![
+        0_u8;
+        kxed_runtime::presence::MAX_UID_BYTES + 1
+    ]));
     assert_eq!(context.bind(too_long), Err(Reject::TooLarge));
     runtime
         .presence

@@ -75,7 +75,7 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>; echo
 
 ## 分页列表、对象级授权与出站 HTTP
 
-`GET /reports` 通过 `PageQuery` 与 `Collection::paged` 输出标准分页结构，并用 `ReportPolicy` 裁剪无权记录；`GET /reports/{id}` 对他人报表返回 `Decision::NotFound`（HTTP 404）防枚举，见 [对象级授权](../../docs/guide/13-auth.md#对象级授权)。`GET /rates/usd` 用 `ctx.http()` 请求上游汇率（单测经 `HttpFake` 替身验证，见 [失败分类与状态码](../../plugins/http-client/README.md#失败分类与状态码)）：
+`GET /reports` 通过 `PageQuery` 与 `Collection::paged` 输出标准分页结构，并用 `ReportPolicy` 裁剪无权记录；`GET /reports/{id}` 对他人报表返回 `Decision::NotFound`（HTTP 404）防枚举，见 [对象级授权](../../docs/guide/13-auth.md#对象级授权)。`GET /rates/usd` 用 `ctx.http()` 请求上游汇率（单测经 `HttpFake` 替身验证，见 [失败分类与状态码](../../crates/plugins/docs/HTTP-CLIENT.md#失败分类与状态码)）：
 
 ```bash
 user="$(cargo xtask full-backend-token --user 1001)"
@@ -86,7 +86,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 
 ## 游戏房间：Resident tick 与放置亲和
 
-`GameRoom`（`src/rooms/mod.rs`）声明 `#[resident(tick = "1s")]` 每秒封盘积分，按幂等键 `settle-room:{fence}:{round}:{room}` 与 `TaskAffinity` 提交 `SettleRoom` 任务（合同见 [`RESIDENT.md`](../../capabilities/resident/docs/RESIDENT.md)）。`reconcile` 对账任务同样绑定房间亲和，跨暂停恢复后仍在同一节点续跑：
+`GameRoom`（`src/rooms/mod.rs`）声明 `#[resident(tick = "1s")]` 每秒封盘积分，按幂等键 `settle-room:{fence}:{round}:{room}` 与 `TaskAffinity` 提交 `SettleRoom` 任务（合同见 [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)）。`reconcile` 对账任务同样绑定房间亲和，跨暂停恢复后仍在同一节点续跑：
 
 ```bash
 operator="$(cargo xtask full-backend-token)"

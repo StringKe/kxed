@@ -1,5 +1,0 @@
-error: #[audit] must be placed above #[derive(DeriveEntityModel)]
- --> tests/ui/fail/missing_derive.rs:3:12
-  |
-3 | pub struct Model {
-  |            ^^^^^

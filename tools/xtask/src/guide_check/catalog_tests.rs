@@ -76,17 +76,14 @@ fn only_selects_the_named_guides_and_rejects_unknown_ones() {
             "--only",
             "./docs/guide/02-http.md",
             "--only",
-            "plugins/livecell/fly/docs/FLY-GUIDE.md",
+            "crates/livecell/docs/FLY-GUIDE.md",
         ]),
     )
     .unwrap();
     let names: Vec<&str> = one.iter().map(|guide| guide.document.as_str()).collect();
     assert_eq!(
         names,
-        [
-            "docs/guide/02-http.md",
-            "plugins/livecell/fly/docs/FLY-GUIDE.md"
-        ]
+        ["docs/guide/02-http.md", "crates/livecell/docs/FLY-GUIDE.md"]
     );
     let unknown = select(all.clone(), &arguments(&["--only", "docs/guide/09-x.md"])).unwrap_err();
     assert!(

@@ -2959,45 +2959,11 @@ dependencies = [
  "kxed",
  "kxed-core",
  "kxed-duration",
- "kxed-event",
- "kxed-fabric",
- "kxed-livecell-fly",
+ "kxed-livecell",
  "kxed-macros",
- "kxed-plugin-auth",
- "kxed-plugin-authz",
- "kxed-plugin-cache",
- "kxed-plugin-consensus",
- "kxed-plugin-device-lease",
- "kxed-plugin-draw",
- "kxed-plugin-features",
- "kxed-plugin-http-client",
- "kxed-plugin-i18n",
- "kxed-plugin-inspect",
- "kxed-plugin-ip",
- "kxed-plugin-ledger",
- "kxed-plugin-livecell",
- "kxed-plugin-notify",
- "kxed-plugin-object-store",
- "kxed-plugin-openapi",
- "kxed-plugin-redis",
- "kxed-plugin-reliable-push",
- "kxed-plugin-rpc-grpc",
- "kxed-plugin-rpc-java",
- "kxed-plugin-rpc-mcp",
- "kxed-plugin-rpc-php",
- "kxed-plugin-rpc-ts",
- "kxed-plugin-seaorm",
- "kxed-plugin-search",
- "kxed-plugin-security",
- "kxed-plugin-session",
- "kxed-plugin-settings",
- "kxed-plugin-state-machine",
- "kxed-plugin-templates",
- "kxed-presence",
- "kxed-procedure",
- "kxed-resident",
+ "kxed-plugins",
+ "kxed-runtime",
  "kxed-sea-orm",
- "kxed-task",
  "libc",
  "loom",
  "matchit 0.9.2",
@@ -3042,12 +3008,9 @@ dependencies = [
  "bytes",
  "futures-util",
  "kxed",
- "kxed-event",
- "kxed-fabric",
  "kxed-fred",
- "kxed-presence",
+ "kxed-runtime",
  "kxed-sea-orm",
- "kxed-task",
  "libc",
  "moka",
  "sha2 0.11.1",
@@ -3140,27 +3103,6 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "kxed-event"
-version = "0.0.1-alpha"
-dependencies = [
- "bytes",
- "ciborium",
- "inventory",
- "kxed-core",
- "kxed-duration",
- "kxed-fabric",
- "kxed-macros",
- "parking_lot 0.13.0",
- "postcard",
- "proptest",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -3290,13 +3232,7 @@ name = "kxed-example-plugin-stack"
 version = "0.0.1-alpha"
 dependencies = [
  "kxed",
- "kxed-plugin-auth",
- "kxed-plugin-authz",
- "kxed-plugin-cache",
- "kxed-plugin-redis",
- "kxed-plugin-seaorm",
- "kxed-plugin-security",
- "kxed-plugin-session",
+ "kxed-plugins",
  "time",
 ]
 
@@ -3365,41 +3301,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kxed-fabric"
-version = "0.0.1-alpha"
-dependencies = [
- "anyhow",
- "arc-swap",
- "async-trait",
- "blake3",
- "bytes",
- "const-hex",
- "constant_time_eq 0.6.1",
- "flume",
- "futures-util",
- "getrandom 0.4.3",
- "ipnet",
- "kxed-chitchat",
- "kxed-core",
- "kxed-duration",
- "libc",
- "loom",
- "nix 0.32.0",
- "parking_lot 0.13.0",
- "proptest",
- "ring",
- "serde",
- "serde_json",
- "snow",
- "socket2 0.6.5",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
-]
-
-[[package]]
 name = "kxed-fly-dashboard"
 version = "0.0.1-alpha"
 dependencies = [
@@ -3456,73 +3357,43 @@ dependencies = [
 name = "kxed-livecell"
 version = "0.0.1-alpha"
 dependencies = [
+ "ammonia",
+ "argon2",
  "blake3",
+ "const-hex",
+ "csv",
+ "data-encoding",
+ "fluent-syntax",
  "fnv",
+ "form_urlencoded",
  "futures-util",
  "getrandom 0.4.3",
+ "hmac 0.13.0",
  "html5ever",
  "inventory",
  "kxed-core",
  "kxed-i18n",
- "loom",
- "percent-encoding",
- "serde",
- "serde_json",
- "subtle",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-tungstenite 0.30.0",
- "tracing",
-]
-
-[[package]]
-name = "kxed-livecell-fly"
-version = "0.0.1-alpha"
-dependencies = [
- "argon2",
- "const-hex",
- "csv",
- "data-encoding",
- "futures-util",
- "getrandom 0.4.3",
- "hmac 0.13.0",
- "kxed-core",
- "kxed-livecell-sdui",
  "kxed-sea-orm",
  "kxed-sea-orm-migration",
+ "loom",
  "metrics",
  "metrics-exporter-prometheus",
  "percent-encoding",
+ "pulldown-cmark",
+ "regex",
  "serde",
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.1",
  "subtle",
+ "tempfile",
+ "thiserror 2.0.21",
  "time",
  "tokio",
- "tracing",
- "unicode-normalization",
-]
-
-[[package]]
-name = "kxed-livecell-sdui"
-version = "0.0.1-alpha"
-dependencies = [
- "ammonia",
- "blake3",
- "fluent-syntax",
- "form_urlencoded",
- "futures-util",
- "getrandom 0.4.3",
- "kxed-livecell",
- "percent-encoding",
- "pulldown-cmark",
- "regex",
- "serde_json",
- "tokio",
+ "tokio-tungstenite 0.30.0",
  "tracing",
  "unicase",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -3537,672 +3408,91 @@ dependencies = [
 ]
 
 [[package]]
-name = "kxed-plugin-auth"
-version = "0.0.1-alpha"
-dependencies = [
- "argon2",
- "axum",
- "base64 0.23.1",
- "const-hex",
- "data-encoding",
- "futures-util",
- "garde",
- "getrandom 0.4.3",
- "http-body-util",
- "jsonwebtoken",
- "kxed-core",
- "kxed-duration",
- "kxed-plugin-redis",
- "kxed-plugin-seaorm",
- "kxed-plugin-security",
- "kxed-plugin-session",
- "kxed-procedure",
- "kxed-sea-orm",
- "loom",
- "percent-encoding",
- "ring",
- "serde",
- "serde_json",
- "sha2 0.11.1",
- "subtle",
- "tokio",
- "tower",
- "tracing",
- "unicode-normalization",
- "zeroize",
-]
-
-[[package]]
-name = "kxed-plugin-authz"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "http-body-util",
- "kxed-core",
- "kxed-plugin-auth",
- "kxed-procedure",
- "serde",
- "serde_json",
- "tokio",
- "tower",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-cache"
-version = "0.0.1-alpha"
-dependencies = [
- "kxed-core",
- "kxed-duration",
- "kxed-fred",
- "kxed-plugin-redis",
- "moka",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-consensus"
-version = "0.0.1-alpha"
-dependencies = [
- "async-trait",
- "blake3",
- "bytes",
- "kxed-core",
- "kxed-duration",
- "metrics",
- "parking_lot 0.13.0",
- "postcard",
- "serde",
- "serde_json",
- "subtle",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tokio-util",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-device-lease"
-version = "0.0.1-alpha"
-dependencies = [
- "bytes",
- "const-hex",
- "kxed-core",
- "kxed-plugin-cache",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-draw"
-version = "0.0.1-alpha"
-dependencies = [
- "blake3",
- "const-hex",
- "getrandom 0.4.3",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "kxed-plugin-features"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "blake3",
- "kxed-core",
- "kxed-duration",
- "kxed-plugin-seaorm",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-http-client"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "bytes",
- "httpdate",
- "kxed-core",
- "kxed-duration",
- "parking_lot 0.13.0",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-i18n"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "http-body-util",
- "kxed-core",
- "kxed-i18n",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower",
-]
-
-[[package]]
-name = "kxed-plugin-inspect"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "form_urlencoded",
- "http-body-util",
- "kxed-core",
- "loom",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "kxed-plugin-ip"
-version = "0.0.1-alpha"
-dependencies = [
- "arc-swap",
- "axum",
- "kxed-core",
- "kxed-duration",
- "kxed-plugin-http-client",
- "maxminddb",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-ledger"
-version = "0.0.1-alpha"
-dependencies = [
- "blake3",
- "kxed-core",
- "kxed-duration",
- "kxed-plugin-seaorm",
- "metrics",
- "parking_lot 0.13.0",
- "postcard",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-livecell"
+name = "kxed-plugins"
 version = "0.0.1-alpha"
 dependencies = [
  "aes-gcm 0.11.1",
+ "arc-swap",
+ "argon2",
+ "async-trait",
  "axum",
  "base64 0.23.1",
  "blake3",
  "bytes",
  "const-hex",
+ "data-encoding",
+ "form_urlencoded",
  "futures-util",
  "garde",
- "kxed-core",
- "kxed-duration",
- "kxed-livecell",
- "kxed-livecell-fly",
- "kxed-livecell-sdui",
- "kxed-plugin-auth",
- "kxed-plugin-authz",
- "kxed-plugin-i18n",
- "kxed-plugin-object-store",
- "kxed-plugin-seaorm",
- "kxed-plugin-security",
- "kxed-plugin-session",
- "kxed-procedure",
- "loom",
- "object_store",
- "percent-encoding",
- "sea-schema",
- "serde",
- "serde_json",
- "time",
- "tokio",
- "tower",
- "tower-http 0.7.1",
- "tracing",
- "utoipa",
- "uuid",
-]
-
-[[package]]
-name = "kxed-plugin-notify"
-version = "0.0.1-alpha"
-dependencies = [
- "futures-util",
- "jiff",
- "kxed-core",
- "kxed-duration",
- "kxed-plugin-http-client",
- "kxed-plugin-seaorm",
- "metrics",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "kxed-plugin-object-store"
-version = "0.0.1-alpha"
-dependencies = [
- "async-trait",
- "axum",
- "bytes",
- "futures-util",
- "http-body-util",
- "http-range-header 1.1.0",
- "image",
- "kxed-core",
- "kxed-duration",
- "metrics",
- "object_store",
- "percent-encoding",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tower",
- "tracing",
- "walkdir",
-]
-
-[[package]]
-name = "kxed-plugin-openapi"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "futures-util",
- "garde",
- "http-body-util",
- "kxed-core",
- "kxed-procedure",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower",
- "tracing",
- "tracing-subscriber",
- "utoipa",
- "utoipa-axum",
-]
-
-[[package]]
-name = "kxed-plugin-redis"
-version = "0.0.1-alpha"
-dependencies = [
- "kxed-core",
- "kxed-duration",
- "kxed-fred",
- "serde",
- "serde_json",
- "socket2 0.5.10",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-reliable-push"
-version = "0.0.1-alpha"
-dependencies = [
- "futures-util",
- "kxed-core",
- "kxed-duration",
- "kxed-fred",
- "kxed-plugin-redis",
- "kxed-procedure",
- "parking_lot 0.13.0",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-rpc-grpc"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "bytes",
- "futures-util",
+ "getrandom 0.4.3",
+ "governor",
  "http-body",
  "http-body-util",
- "kxed-core",
- "kxed-procedure",
- "prost",
- "prost-reflect",
- "prost-types",
- "serde_json",
- "tokio",
- "tower",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-rpc-java"
-version = "0.0.1-alpha"
-dependencies = [
- "futures-util",
- "garde",
- "kxed-core",
- "kxed-procedure",
- "serde",
- "serde_json",
- "utoipa",
-]
-
-[[package]]
-name = "kxed-plugin-rpc-mcp"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "http-body-util",
- "kxed-core",
- "kxed-procedure",
- "serde_json",
- "tokio",
- "tower",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-rpc-php"
-version = "0.0.1-alpha"
-dependencies = [
- "futures-util",
- "garde",
- "kxed-core",
- "kxed-procedure",
- "serde",
- "serde_json",
- "utoipa",
-]
-
-[[package]]
-name = "kxed-plugin-rpc-ts"
-version = "0.0.1-alpha"
-dependencies = [
- "futures-util",
- "garde",
- "kxed-core",
- "kxed-procedure",
- "serde",
- "serde_json",
- "tokio",
- "utoipa",
-]
-
-[[package]]
-name = "kxed-plugin-seaorm"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
+ "http-range-header 1.1.0",
+ "httpdate",
+ "image",
  "inventory",
+ "ipnet",
+ "jiff",
+ "jsonwebtoken",
  "kxed-core",
  "kxed-duration",
- "kxed-plugin-object-store",
- "kxed-plugin-seaorm-macros",
- "kxed-procedure",
+ "kxed-fred",
+ "kxed-i18n",
+ "kxed-livecell",
+ "kxed-macros",
+ "kxed-runtime",
  "kxed-sea-orm",
  "kxed-sea-orm-migration",
  "log",
- "metrics",
- "serde",
- "serde_json",
- "tempfile",
- "time",
- "tokio",
- "tower",
- "tracing",
- "trybuild",
- "utoipa",
-]
-
-[[package]]
-name = "kxed-plugin-seaorm-macros"
-version = "0.0.1-alpha"
-dependencies = [
- "heck 0.5.0",
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "kxed-plugin-search"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "form_urlencoded",
- "futures-util",
- "jiff",
- "kxed-core",
- "kxed-duration",
- "kxed-plugin-seaorm",
+ "maxminddb",
  "metrics",
  "metrics-exporter-prometheus",
- "percent-encoding",
- "reqwest",
- "serde",
- "serde_json",
- "tempfile",
- "time",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-security"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "blake3",
- "futures-util",
- "governor",
- "http-body-util",
- "ipnet",
- "kxed-core",
- "kxed-duration",
- "kxed-fred",
- "kxed-plugin-redis",
- "kxed-procedure",
- "loom",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tokio-tungstenite 0.30.0",
- "tower",
- "tower-http 0.7.1",
- "tower_governor",
- "tracing",
- "url",
-]
-
-[[package]]
-name = "kxed-plugin-session"
-version = "0.0.1-alpha"
-dependencies = [
- "async-trait",
- "axum",
- "base64 0.23.1",
- "const-hex",
- "futures-util",
- "getrandom 0.4.3",
- "http-body-util",
- "kxed-core",
- "kxed-duration",
- "kxed-plugin-redis",
- "kxed-plugin-seaorm",
- "kxed-sea-orm",
- "loom",
+ "minijinja",
  "moka",
+ "object_store",
+ "parking_lot 0.13.0",
+ "percent-encoding",
+ "postcard",
+ "prost",
+ "prost-reflect",
+ "prost-types",
+ "reqwest",
+ "ring",
+ "sea-schema",
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "socket2 0.5.10",
  "subtle",
  "tempfile",
+ "thiserror 2.0.21",
  "time",
  "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tokio-util",
  "tower",
  "tower-cookies",
+ "tower-http 0.7.1",
  "tower-sessions",
+ "tower_governor",
  "tracing",
- "zeroize",
-]
-
-[[package]]
-name = "kxed-plugin-settings"
-version = "0.0.1-alpha"
-dependencies = [
- "kxed-core",
- "kxed-duration",
- "kxed-livecell-fly",
- "kxed-plugin-seaorm",
- "kxed-plugin-settings-macros",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-settings-macros"
-version = "0.0.1-alpha"
-dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "kxed-plugin-state-machine"
-version = "0.0.1-alpha"
-dependencies = [
- "kxed-core",
- "kxed-duration",
- "kxed-plugin-redis",
- "kxed-plugin-seaorm",
- "kxed-sea-orm",
- "parking_lot 0.13.0",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-plugin-templates"
-version = "0.0.1-alpha"
-dependencies = [
- "axum",
- "garde",
- "http-body-util",
- "kxed-core",
- "kxed-plugin-security",
- "loom",
- "minijinja",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower",
- "tracing",
-]
-
-[[package]]
-name = "kxed-presence"
-version = "0.0.1-alpha"
-dependencies = [
- "bytes",
- "futures-util",
- "kxed-core",
- "kxed-fabric",
- "loom",
- "parking_lot 0.13.0",
- "postcard",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "kxed-procedure"
-version = "0.0.1-alpha"
-dependencies = [
- "async-stream",
- "axum",
- "bytes",
- "form_urlencoded",
- "futures-util",
- "garde",
- "http-body-util",
- "inventory",
- "kxed-core",
- "kxed-duration",
- "kxed-macros",
- "kxed-procedure",
- "matchit 0.9.2",
- "metrics",
- "proptest",
- "reqwest",
- "serde",
- "serde_json",
- "tokio",
- "tower",
- "tracing",
+ "tracing-subscriber",
  "trybuild",
+ "unicode-normalization",
  "url",
  "utoipa",
+ "utoipa-axum",
+ "uuid",
+ "walkdir",
+ "zeroize",
 ]
 
 [[package]]
 name = "kxed-renamed-event"
 version = "0.0.0"
 dependencies = [
- "kxed-event",
+ "kxed-runtime",
 ]
 
 [[package]]
@@ -4217,15 +3507,14 @@ name = "kxed-renamed-procedure"
 version = "0.0.0"
 dependencies = [
  "kxed-core",
- "kxed-procedure",
+ "kxed-runtime",
 ]
 
 [[package]]
 name = "kxed-renamed-resident"
 version = "0.0.0"
 dependencies = [
- "kxed-resident",
- "kxed-task",
+ "kxed-runtime",
  "serde",
  "tokio",
 ]
@@ -4234,31 +3523,66 @@ dependencies = [
 name = "kxed-renamed-task"
 version = "0.0.0"
 dependencies = [
- "kxed-task",
+ "kxed-runtime",
  "serde",
 ]
 
 [[package]]
-name = "kxed-resident"
+name = "kxed-runtime"
 version = "0.0.1-alpha"
 dependencies = [
+ "anyhow",
+ "arc-swap",
+ "async-stream",
+ "async-trait",
+ "axum",
+ "blake3",
  "bytes",
  "ciborium",
+ "const-hex",
+ "constant_time_eq 0.6.1",
+ "flume",
+ "form_urlencoded",
  "futures-util",
+ "garde",
+ "getrandom 0.4.3",
+ "http-body-util",
  "inventory",
+ "ipnet",
+ "jiff",
+ "kxed-chitchat",
  "kxed-core",
- "kxed-fabric",
+ "kxed-duration",
+ "kxed-fred",
  "kxed-macros",
+ "kxed-sea-orm",
+ "libc",
  "loom",
+ "matchit 0.9.2",
+ "metrics",
+ "nix 0.32.0",
  "parking_lot 0.13.0",
  "postcard",
  "proptest",
+ "redis-protocol",
+ "reqwest",
+ "ring",
  "serde",
  "serde_json",
+ "snow",
+ "socket2 0.6.5",
+ "tempfile",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tokio-util",
+ "tower",
  "tracing",
+ "trybuild",
+ "twox-hash",
+ "url",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]
@@ -4311,43 +3635,9 @@ version = "0.0.1-alpha"
 dependencies = [
  "futures-util",
  "kxed",
- "kxed-fabric",
+ "kxed-runtime",
  "tempfile",
  "tokio-tungstenite 0.30.0",
-]
-
-[[package]]
-name = "kxed-task"
-version = "0.0.1-alpha"
-dependencies = [
- "blake3",
- "bytes",
- "ciborium",
- "const-hex",
- "futures-util",
- "inventory",
- "jiff",
- "kxed-core",
- "kxed-duration",
- "kxed-fred",
- "kxed-macros",
- "kxed-sea-orm",
- "loom",
- "postcard",
- "proptest",
- "redis-protocol",
- "serde",
- "serde_json",
- "socket2 0.5.10",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tokio-util",
- "tracing",
- "twox-hash",
- "url",
- "uuid",
 ]
 
 [[package]]

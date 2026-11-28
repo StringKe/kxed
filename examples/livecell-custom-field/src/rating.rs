@@ -1,4 +1,4 @@
-//! 星级评分自定义字段：在示例包内仅使用 `kxed-livecell-sdui` 的公开类型、宏与 `SchemaComponent` trait 接入。
+//! 星级评分自定义字段：在示例包内仅使用 `kxed-livecell`（`sdui` feature）的公开类型、宏与 `SchemaComponent` trait 接入。
 
 use kxed::plugins::livecell::sdui::elements::{HtmlDiv, HtmlInput, HtmlLabel, ToHtml};
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;

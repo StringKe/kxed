@@ -101,7 +101,7 @@ mod tests {
         assert!(started.elapsed() > OUTBOUND_STALL_LIMIT);
         assert_eq!(
             sender.try_send_local_websocket_text(chunk()),
-            Err(kxed_presence::FrameSendError::Closed)
+            Err(kxed_runtime::presence::FrameSendError::Closed)
         );
         assert_eq!(process.available_permits(), PROCESS_OUTBOUND_BYTE_CAPACITY);
     }
@@ -115,7 +115,7 @@ mod tests {
             while sender.try_send_local_websocket_text(chunk()).is_ok() {}
             tokio::time::advance(Duration::from_secs(5)).await;
             while receiver.try_recv_ready().is_some() {}
-            assert!(!kxed_presence::FrameSink::is_closed(&sender));
+            assert!(!kxed_runtime::presence::FrameSink::is_closed(&sender));
         }
     }
 

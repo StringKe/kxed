@@ -7,7 +7,10 @@ fn residents_defaults_match_the_crate_level_defaults() {
         .unwrap()
         .into_parts()
         .resident;
-    assert_eq!(resident, kxed_resident::ResidentSettings::default());
+    assert_eq!(
+        resident,
+        kxed_runtime::resident::ResidentSettings::default()
+    );
 }
 
 #[test]
@@ -33,7 +36,7 @@ fn residents_source_precedence_layers_defaults_file_and_env() {
             .into_parts()
             .resident
             .capacity_instances,
-        kxed_resident::ResidentSettings::default().capacity_instances
+        kxed_runtime::resident::ResidentSettings::default().capacity_instances
     );
 
     // defaults -> 文件：文件层覆盖内置默认值。
@@ -168,6 +171,6 @@ fn residents_hosting_can_be_disabled_without_touching_other_fields() {
     assert!(!resident.hosting_enabled);
     assert_eq!(
         resident.capacity_instances,
-        kxed_resident::ResidentSettings::default().capacity_instances
+        kxed_runtime::resident::ResidentSettings::default().capacity_instances
     );
 }

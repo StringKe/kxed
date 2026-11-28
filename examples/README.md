@@ -56,4 +56,4 @@
 - **本地邮件测试**：[mailer](mailer/README.md) 的自动化测试内置模拟 SMTP 服务；手工体验收信时用 Docker 启动 Mailpit（宿主机 SMTP `2525`、Web 收件箱 `8025`）。
 - **外部数据库与缓存**：[full-backend](full-backend/README.md)、[plugin-stack](plugin-stack/README.md)、[resident-sql](resident-sql/README.md) 与 [search](search/README.md) 支持通过环境变量切到 PostgreSQL、MySQL、Redis 或外部检索引擎，本地容器准备方式见 [贡献指南的本地测试服务](../CONTRIBUTING.md#本地测试服务)。
 - **多进程集群**：本机启动多个节点时，为各进程分配独立的 `server.http.bind` 并开启 `fabric.discovery.mode` 自动发现（或互指 `fabric.seeds`），完整命令见 [livecell-cluster](livecell-cluster/README.md) 与 [procedure-cluster](procedure-cluster/README.md)。
-- **进阶阅读**：从零编写应用见 [上手教程](../docs/guide/README.md)，搭建管理后台见 [Fly 教程](../plugins/livecell/fly/docs/FLY-GUIDE.md)，门禁与性能判据见 [贡献指南](../CONTRIBUTING.md#本地门禁) 与 [`benchmark/docs/BENCH.md`](../benchmark/docs/BENCH.md)。
+- **进阶阅读**：从零编写应用见 [上手教程](../docs/guide/README.md)，搭建管理后台见 [Fly 教程](../crates/livecell/docs/FLY-GUIDE.md)，门禁与性能判据见 [贡献指南](../CONTRIBUTING.md#本地门禁) 与 [`benchmark/docs/BENCH.md`](../benchmark/docs/BENCH.md)。

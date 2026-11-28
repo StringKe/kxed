@@ -73,7 +73,7 @@
 
 防重放与出站签名：
 
-- **两阶段防重放**：配合 `kxed-plugin-cache` 调用 `Cache::once(&hook, future)`，按受签名保护字节生成的 `replay_key()` 先写 60 秒处理中锁，成功后延长至 `replay_window()`（带时间戳 600 秒，无时间戳 72 小时），失败或取消立即删锁（多进程须配 Redis 缓存）。
+- **两阶段防重放**：配合 `kxed-plugins` 调用 `Cache::once(&hook, future)`，按受签名保护字节生成的 `replay_key()` 先写 60 秒处理中锁，成功后延长至 `replay_window()`（带时间戳 600 秒，无时间戳 72 小时），失败或取消立即删锁（多进程须配 Redis 缓存）。
 - **出站签名与轮换**：出站或测试造数调用 `ctx.webhook::<S>()?.sign(body)`；第三方平台换钥时将旧密钥配置在 `previous_secrets` 过渡。
 
 ## Fuzz 覆盖

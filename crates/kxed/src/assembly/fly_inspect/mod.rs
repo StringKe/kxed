@@ -2,10 +2,10 @@
 //! 全部 build 都在第一个 start 之前，所以不需要排在应用注册的 `InspectPlugin` 之后；它没注册或没开启记录时不提供，应用的 plugin 据此决定是否挂这一页。
 
 use crate::plugin::{Plugin, PluginResult, PluginRun};
-use kxed_livecell_fly::ops::{InspectedLog, InspectedRequest, InspectedStatement, RequestLog};
-use kxed_livecell_fly::sdui::ComponentFuture;
-use kxed_livecell_fly::ResourceError;
-use kxed_plugin_inspect::InspectedRequests;
+use kxed_livecell::fly::ops::{InspectedLog, InspectedRequest, InspectedStatement, RequestLog};
+use kxed_livecell::fly::sdui::ComponentFuture;
+use kxed_livecell::fly::ResourceError;
+use kxed_plugins::inspect::InspectedRequests;
 use std::sync::Arc;
 
 #[cfg(test)]
@@ -44,7 +44,7 @@ impl RequestLog for InspectedRequestLog {
     }
 }
 
-fn convert(request: kxed_plugin_inspect::InspectedRequest) -> InspectedRequest {
+fn convert(request: kxed_plugins::inspect::InspectedRequest) -> InspectedRequest {
     let statements = request
         .statements
         .into_iter()

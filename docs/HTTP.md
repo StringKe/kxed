@@ -74,7 +74,7 @@ handler 统一返回 `Result<T, AppErr>`，框架自动序列化为标准 JSON `
 | 请求提取失败（JSON / Form / Query / Path） | `400`（缺对应 `Content-Type` 返 `415 unsupported_media_type`） | 进入 handler 前直接拦截，分别返回 `invalid_json`、`invalid_form`、`invalid_query` 或 `invalid_path` |
 | `kxed::http::extract::Valid<Json<T>>` 校验未通过 | `422 validation_failed` | `T` 派生 `Validate` 并标 `#[garde(..)]`（仅用自定义 `Context`/`inner` 写 `#[derive(garde::Validate)]` 时才需显式依赖 `garde 0.23`） |
 
-动态查库字段校验（如邮箱已注册）在 handler 内构造 `FieldViolation` 传给 `ValidationRejection::new_localized`（配合 `HeaderMap` 与 `i18n` 插件自动按语言翻译 `validation-<rule>`，见 [i18n 校验文案](../plugins/i18n/README.md#校验文案)）；SSR 表单失败回显见 [模板重渲染](../plugins/templates/README.md#表单校验失败后重渲染) 与 [Session 闪存](../plugins/session/README.md#闪存与表单回显)。
+动态查库字段校验（如邮箱已注册）在 handler 内构造 `FieldViolation` 传给 `ValidationRejection::new_localized`（配合 `HeaderMap` 与 `i18n` 插件自动按语言翻译 `validation-<rule>`，见 [i18n 校验文案](../crates/plugins/docs/I18N.md#校验文案)）；SSR 表单失败回显见 [模板重渲染](../crates/plugins/docs/TEMPLATES.md#表单校验失败后重渲染) 与 [Session 闪存](../crates/plugins/docs/SESSION.md#闪存与表单回显)。
 
 > [!WARNING]
 > **产生数据库写入等副作用后，切勿直接用 `?` 传播可能返回 503 的调用**（如 `ctx.emit` 队列满返回 `Reject::Busy`）：HTTP 503 代表「请求确定未执行」，网关或客户端自动重发会导致重复下单。请把可能过载的调用移到落库前，或在落库后改写 `.after_side_effect()?` 将 503 转为 500：
@@ -119,7 +119,7 @@ App::new().routes(|router| {
 
 ## 上下文的方法
 
-`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx` 与 `ResidentCtx` 共用同一套扩展方法（Livecell 页面动作先调 `LivecellPlugin::app_ctx()` 获取上下文，见 [页面动作调用能力](../plugins/livecell/engine/docs/LIVECELL.md#页面动作调用-kxed-能力)）：
+`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx` 与 `ResidentCtx` 共用同一套扩展方法（Livecell 页面动作先调 `LivecellPlugin::app_ctx()` 获取上下文，见 [页面动作调用能力](../crates/livecell/docs/LIVECELL.md#页面动作调用-kxed-能力)）：
 
 | 上下文方法 | 返回类型 | 用途说明 |
 | --- | --- | --- |
@@ -134,7 +134,7 @@ App::new().routes(|router| {
 | `http_drain_signal()` | `Result<Arc<HttpDrainSignal>, AppErr>` | 自定义 SSE 或长轮询监听 `draining()` 在停机排空时主动收尾（见 [SPEC 长响应](SPEC.md#server-sent-events-与长响应)） |
 | 内置能力与官方插件句柄 | 对应句柄结果 | 内置 `submit`、`emit`、`resident`、`push`、`broadcast`、`disconnect_user`；开启插件后直接调 `db()`、`cache()`、`http()`、`notify(..)`、`render_template(..)`、`i18n()`、`accounts()` 等（见 [SPEC 公开名字](SPEC.md#公开名字与-prelude)） |
 
-HTTP 请求上 `require_identity` 直接读取准入阶段已验明的身份；而在 WebSocket 连接上调用 `require_*` 会复查服务端认证记录，确保登出或吊销后及时拦截（详见 [认证撤销合同](../plugins/auth/docs/AUTH.md#撤销与活动)）。纯内存或配置构造的单例用 `App::provide` / `provide_with` 注入；带连接池与停机排空的资源封装为 [Plugin](../crates/core/docs/PLUGIN.md#1-五分钟跑通一个-plugin)。
+HTTP 请求上 `require_identity` 直接读取准入阶段已验明的身份；而在 WebSocket 连接上调用 `require_*` 会复查服务端认证记录，确保登出或吊销后及时拦截（详见 [认证撤销合同](../crates/plugins/docs/AUTH.md#撤销与活动)）。纯内存或配置构造的单例用 `App::provide` / `provide_with` 注入；带连接池与停机排空的资源封装为 [Plugin](../crates/core/docs/PLUGIN.md#1-五分钟跑通一个-plugin)。
 
 ## 幂等键请求头
 
@@ -156,7 +156,7 @@ async fn submit_order(
 ```
 
 - **格式校验**：参数写成必填 `IdempotencyKeyHeader` 时缺头、空值、含不可见 ASCII 或拼接作用域后超出 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 均返回 `400 task_invalid_idempotency_key`。
-- **按用户自动隔离作用域**：已登录请求自动绑定当前用户作用域；匿名请求共享匿名作用域（客户端应传随机 UUID）。手工拼键可调 `IdempotencyKeyHeader::scope(ctx.request_context(), &raw_key)?` 复用同一隔离规则（详见 [Task 幂等合同](../capabilities/task/docs/TASK.md#4-deadlineretry-和幂等)）。
+- **按用户自动隔离作用域**：已登录请求自动绑定当前用户作用域；匿名请求共享匿名作用域（客户端应传随机 UUID）。手工拼键可调 `IdempotencyKeyHeader::scope(ctx.request_context(), &raw_key)?` 复用同一隔离规则（详见 [Task 幂等合同](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)）。
 
 ## TestApp 方法
 

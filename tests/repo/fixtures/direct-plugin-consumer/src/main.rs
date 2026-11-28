@@ -6,7 +6,7 @@ use kxed_livecell::{
     ComponentEvent, EventCtx, Html, LiveComponent, LiveError, LiveResult, LivecellRuntime,
     MountCtx, RenderCtx, Viewer,
 };
-use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
+use kxed_plugins::cache::{Cache, CachePlugin, CacheValue};
 use std::sync::Arc;
 
 struct ConsumerState {

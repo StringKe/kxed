@@ -86,7 +86,7 @@ async fn build_info_reports_the_kxed_and_application_versions() {
     let expected = format!(
         "kxed_build_info{{kxed_version=\"{}\",app_version=\"9.9.9\",hello_version=\"{}\",revision=",
         env!("CARGO_PKG_VERSION"),
-        kxed_fabric::HELLO_VERSION
+        kxed_runtime::fabric::HELLO_VERSION
     );
     let line = build_info(&metrics);
     assert!(line.starts_with(&expected), "{line}");

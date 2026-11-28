@@ -12,8 +12,8 @@ const FUZZ: &str = "fuzz";
 const BACKENDS: &[&str] = &[
     "redis", "valkey", "sql", "sqlite", "postgres", "mysql", "tidb",
 ];
-/// 数据库与 Redis 驱动 crate 的 feature 选的是驱动本身，不是某个 plugin 的存储后端。
-const DRIVERS: &[&str] = &["plugins/seaorm", "plugins/redis"];
+/// 聚合能力、插件与 UI crate 的 feature 按 `<子模块>-<后端>` 命名（如 `seaorm-postgres`、`task-postgres`、`fly-postgres`）。
+const DRIVERS: &[&str] = &["crates/plugins", "crates/runtime", "crates/livecell"];
 
 /// `manifests` 是（相对仓库根的 `Cargo.toml` 路径, 内容）；没有 `[package]` 的 workspace 根不检查。
 pub(crate) fn violations(manifests: &[(String, String)]) -> Result<Vec<String>> {
@@ -63,7 +63,7 @@ pub(crate) fn violations(manifests: &[(String, String)]) -> Result<Vec<String>> 
 }
 
 /// 目录推出的 package 名；推不出时返回 None。
-pub(crate) fn expected_package(dir: &str, has_manifest: &dyn Fn(&str) -> bool) -> Option<String> {
+pub(crate) fn expected_package(dir: &str, _has_manifest: &dyn Fn(&str) -> bool) -> Option<String> {
     if let Some((_, name)) = PACKAGES.iter().find(|(listed, _)| *listed == dir) {
         return Some((*name).to_owned());
     }
@@ -72,15 +72,7 @@ pub(crate) fn expected_package(dir: &str, has_manifest: &dyn Fn(&str) -> bool) -
         return Some(format!("kxed-{}", segments[segments.len() - 1]));
     }
     match segments.as_slice() {
-        ["crates" | "capabilities", leaf] => Some(format!("kxed-{leaf}")),
-        ["plugins", leaf] => Some(format!("kxed-plugin-{leaf}")),
-        ["plugins", family, "plugin"] if !has_manifest(&format!("plugins/{family}")) => {
-            Some(format!("kxed-plugin-{family}"))
-        }
-        ["plugins", family, layer] if has_manifest(&format!("plugins/{family}")) => {
-            Some(format!("kxed-plugin-{family}-{layer}"))
-        }
-        ["plugins", family, layer] => Some(format!("kxed-{family}-{layer}")),
+        ["crates", leaf] => Some(format!("kxed-{leaf}")),
         ["examples", leaf] => Some(format!("kxed-example-{leaf}")),
         _ => None,
     }
@@ -133,10 +125,7 @@ pub(crate) fn facade_features(features: &Table) -> Vec<String> {
                 continue;
             };
             let dependency = dependency.trim_end_matches('?');
-            let Some(short) = dependency
-                .strip_prefix("kxed-plugin-")
-                .or_else(|| dependency.strip_prefix("kxed-"))
-            else {
+            let Some(short) = dependency.strip_prefix("kxed-") else {
                 continue;
             };
             let Some(rest) = feature

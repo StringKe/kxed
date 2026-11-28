@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 const CONFIGURATION: &str = "docs/CONFIGURATION.md";
-const CONTRACT_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
+const CONTRACT_ROOTS: &[&str] = &["crates/"];
 const NAMESPACE: &str = "const NAMESPACE: &'static str = \"";
 const EXTENSIONS: &[&str] = &[
     "css", "js", "json", "md", "rs", "sqlite", "toml", "ts", "yaml", "yml",

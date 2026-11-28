@@ -17,12 +17,12 @@ flowchart LR
 | --- | --- | --- | --- |
 | 常规增删改查、分页列表与实时事件流 | `Procedure`（`#[query]` / `#[mutation]` / `#[subscription]`） | 同一函数自动暴露 REST 路由、`/_rpc` 与 `/_rpc/ws`，走完 8 步鉴权校验流水线后执行 | [Procedure 指南](PROCEDURE.md) |
 | 第三方 Webhook 验签、文件流上传、HTML 渲染或自定义二进制帧 | 原生 `HTTP` / `WebSocket` / `TCP` / `UDP` | 在接入该网络连接的进程本地直接运行 handler | [HTTP 参考](HTTP.md)、[WebSocket 参考](WEBSOCKET.md) |
-| 耗时后台处理、失败自动退避重试、进程重启不丢的任务 | `Task` / `Cron` / `Map` / `MapReduce` | `submit` 写入持久存储即返回 `TaskId`；后台空闲节点按租约领取执行，Cron 全集群防重触发 | [Task 说明](../capabilities/task/README.md)、[队列教程](guide/04-tasks.md) |
+| 耗时后台处理、失败自动退避重试、进程重启不丢的任务 | `Task` / `Cron` / `Map` / `MapReduce` | `submit` 写入持久存储即返回 `TaskId`；后台空闲节点按租约领取执行，Cron 全集群防重触发 | [Task 说明](../crates/runtime/docs/TASK.md)、[队列教程](guide/04-tasks.md) |
 | 把重 CPU 或隔离计算派发给工作节点并同步等待返回值 | `Result dispatch`（`#[dispatch]`） | 调用方阻塞等待本机或远程工作进程跑完函数并返回强类型结果 | [算力分发教程](guide/11-dispatch.md) |
-| 模块间发布领域事件解耦 | `Event`（`#[on]`） | 默认在本进程跑一次；标 `every_process` 在每个存活进程各跑一次；标 `durable` 转为持久 Task 至少执行一次 | [Event 合同](../capabilities/event/docs/EVENT.md) |
-| 同一个房间、对局或账户的内存状态严格串行读写 | `Resident`（`#[resident]`） | 按业务键哈希选出全集群唯一 owner 节点，发往同一实例的调用排队串行执行 | [Resident 合同](../capabilities/resident/docs/RESIDENT.md)、[实体教程](guide/06-residents.md) |
+| 模块间发布领域事件解耦 | `Event`（`#[on]`） | 默认在本进程跑一次；标 `every_process` 在每个存活进程各跑一次；标 `durable` 转为持久 Task 至少执行一次 | [Event 合同](../crates/runtime/docs/EVENT.md) |
+| 同一个房间、对局或账户的内存状态严格串行读写 | `Resident`（`#[resident]`） | 按业务键哈希选出全集群唯一 owner 节点，发往同一实例的调用排队串行执行 | [Resident 合同](../crates/runtime/docs/RESIDENT.md)、[实体教程](guide/06-residents.md) |
 | 向在线客户端主动单播通知或按房间主题广播 | `Presence`（`push` / `broadcast`） | 查全集群在线位置表，跨节点投递到持有目标连接的进程有界发送队列 | [WebSocket 推送](WEBSOCKET.md#推送与广播) |
-| 不用前端打包链路编写实时交互页面或完整多租户管理后台 | `Livecell` / `SDUI` / `Fly` | 服务端持有组件状态并下发增量 DOM 补丁；Fly 直接提供 CRUD、RBAC 与审计后台 | [Livecell](../plugins/livecell/engine/README.md)、[Fly 后台](../plugins/livecell/fly/README.md) |
+| 不用前端打包链路编写实时交互页面或完整多租户管理后台 | `Livecell` / `SDUI` / `Fly` | 服务端持有组件状态并下发增量 DOM 补丁；Fly 直接提供 CRUD、RBAC 与审计后台 | [Livecell](../crates/livecell/README.md)、[Fly 后台](../crates/livecell/docs/FLY.md) |
 
 > [!TIP]
 > 区分三种核心后台机制只需看一句话：要求**落盘不丢、失败重试**选 `Task`；要求**同一业务 ID 全局单实例串行改内存**选 `Resident`；只需**顺手通知当前在线进程刷新本地缓存**选 `Event`。遇到陌生概念可随时查 [术语表](GLOSSARY.md)。
@@ -45,7 +45,7 @@ flowchart TB
     node --- inside
 ```
 
-节点启动后通过 `fabric.discovery.mode`（加密组播信标或共享 SQL / Redis 心跳表）或 `fabric.seeds` 自动同步在线成员表并建立全网状加密会话。业务代码里的 `ctx.call(..)`、`ctx.resident(..).call(..)`、`ctx.submit(..)` 与 `ctx.push(..)` 在单机与多机下写法完全相同，由框架透明决定本机直跑还是跨进程转发（底层机制见 [Fabric 设计](../crates/fabric/docs/FABRIC.md)）。
+节点启动后通过 `fabric.discovery.mode`（加密组播信标或共享 SQL / Redis 心跳表）或 `fabric.seeds` 自动同步在线成员表并建立全网状加密会话。业务代码里的 `ctx.call(..)`、`ctx.resident(..).call(..)`、`ctx.submit(..)` 与 `ctx.push(..)` 在单机与多机下写法完全相同，由框架透明决定本机直跑还是跨进程转发（底层机制见 [Fabric 设计](../crates/runtime/docs/FABRIC.md)）。
 
 ### 一个 HTTP 请求怎样流转
 
@@ -149,4 +149,4 @@ sequenceDiagram
     N-->>B: 前端自动 morph 局部刷新 DOM
 ```
 
-页面内存仅保存当前视图的交互状态；需要跨节点容灾的全局唯一业务状态请放入 [Resident](../capabilities/resident/docs/RESIDENT.md)。界面层细节见 [Livecell](../plugins/livecell/engine/docs/LIVECELL.md)、[SDUI](../plugins/livecell/sdui/docs/SDUI.md) 与 [Fly](../plugins/livecell/fly/docs/FLY.md)。
+页面内存仅保存当前视图的交互状态；需要跨节点容灾的全局唯一业务状态请放入 [Resident](../crates/runtime/docs/RESIDENT.md)。界面层细节见 [Livecell](../crates/livecell/docs/LIVECELL.md)、[SDUI](../crates/livecell/docs/SDUI.md) 与 [Fly](../crates/livecell/docs/FLY.md)。

@@ -4,7 +4,7 @@ use crate::plugin::{
 };
 use crate::runtime::{FabricState, ReceiverRejectMetrics};
 use bytes::Bytes;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
 };
 use std::collections::HashMap;

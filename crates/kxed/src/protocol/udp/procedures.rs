@@ -4,7 +4,9 @@
 use super::Udp;
 use crate::AppErr;
 use bytes::Bytes;
-use kxed_procedure::{CallMeta, CallRequest, Capabilities, Frame, Origin, Session, WireOutput};
+use kxed_runtime::procedure::{
+    CallMeta, CallRequest, Capabilities, Frame, Origin, Session, WireOutput,
+};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -42,7 +44,7 @@ pub(crate) async fn serve(datagram: Udp, window: Arc<Window>) -> Result<(), AppE
         // 裸数据报不回错误，避免放大。
         return Ok(());
     };
-    if kxed_procedure::find(&call.name).is_some_and(|reg| !reg.descriptor.internal) {
+    if kxed_runtime::procedure::find(&call.name).is_some_and(|reg| !reg.descriptor.internal) {
         datagram.reserve_reply_budget(REPLY_FLOOR);
     }
     let peer = datagram.peer_addr().ip();

@@ -53,7 +53,9 @@ async fn rejected_broadcast_skips_partial_count_and_mailbox_fanout_counts_it() {
     let partial_before = runtime.fabric.metrics().topic_partial_busy_total();
     assert_eq!(
         broadcast_with_runtime(&runtime, "busy", &BroadcastProbe),
-        Err(kxed_presence::BroadcastError::Rejected(Reject::Busy))
+        Err(kxed_runtime::presence::BroadcastError::Rejected(
+            Reject::Busy
+        ))
     );
     assert!(runtime.fabric.metrics().tell_ok_total() > tell_before);
     assert_eq!(
@@ -132,7 +134,7 @@ async fn tagged_remote_events_keep_the_full_body_outside_the_codec_tag() {
         connection_push_rejects: runtime.connection_push_rejects.clone(),
         runtime: Arc::downgrade(&runtime),
     };
-    let payload = Bytes::from(vec![9_u8; kxed_fabric::MAX_PAYLOAD]);
+    let payload = Bytes::from(vec![9_u8; kxed_runtime::fabric::MAX_PAYLOAD]);
     let tag = u128::from_le_bytes([17_u8; 16]);
     mailbox.on_tell(Envelope {
         id: 1,

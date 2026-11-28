@@ -7,7 +7,11 @@ mod handles;
 mod procedure;
 mod resident;
 mod runtime_entry;
+#[cfg(feature = "seaorm")]
+mod seaorm;
 mod serde_derive;
+#[cfg(feature = "settings")]
+mod settings;
 mod task;
 mod validate_derive;
 
@@ -22,6 +26,10 @@ pub(crate) use procedure::{
 };
 pub(crate) use resident::expand as resident;
 pub(crate) use runtime_entry::{expand as runtime_entry, expand_main as main};
+#[cfg(feature = "seaorm")]
+pub(crate) use seaorm::expand as seaorm;
 pub(crate) use serde_derive::{expand as serde_derive, Direction as SerdeDirection};
+#[cfg(feature = "settings")]
+pub(crate) use settings::expand as settings_group;
 pub(crate) use task::expand as task;
 pub(crate) use validate_derive::expand as validate_derive;

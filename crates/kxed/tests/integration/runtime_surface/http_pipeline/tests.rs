@@ -197,7 +197,9 @@ async fn a_soft_unready_plugin_fails_readiness_but_keeps_admission_open() {
         .start()
         .await
         .unwrap();
-    let fabric = running.state::<kxed_fabric::FabricHandle>().unwrap();
+    let fabric = running
+        .state::<kxed_runtime::fabric::FabricHandle>()
+        .unwrap();
     let control = health.lock().unwrap().clone().unwrap();
     let kxed_ready = |metrics: &str| {
         metrics

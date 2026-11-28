@@ -62,7 +62,7 @@ dispatch key .. collision
 
 ### 按 crate 过滤日志
 
-把包名里的 `-` 换成 `_` 即可单独打开某一部分的 `debug` 日志，例如 `RUST_LOG=info,kxed_task=debug` 或 `RUST_LOG=info,kxed_plugin_auth=debug`。配置、插件生命周期和 Livecell 使用固定 target：`kxed::config`、`kxed::plugin`、`kxed::livecell`（完整列表见 [NAMING 第 7 节](../NAMING.md#7-指标告警日志与-span)）。
+把包名里的 `-` 换成 `_` 即可单独打开某一部分的 `debug` 日志，例如 `RUST_LOG=info,kxed_runtime::task=debug` 或 `RUST_LOG=info,kxed_plugins::auth=debug`。配置、插件生命周期和 Livecell 使用固定 target：`kxed::config`、`kxed::plugin`、`kxed::livecell`（完整列表见 [NAMING 第 7 节](../NAMING.md#7-指标告警日志与-span)）。
 
 ### readyz 返回 503
 
@@ -323,7 +323,7 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 
 - 配了独立的 `tasks.storage.url`：删掉它，让任务存储跟随主 `database.url`（见 [提交与结果](04-tasks.md#提交与结果)）。
 - 测试用了 `sqlite::memory:`：内存库每次打开互不相通，测试 `.within` 时把 `database.url` 指向临时 SQLite 文件。
-- 数据库连接池前挂了轮询多台 MySQL 的代理：改为直连同一台主库（见 [事务内接纳](../../capabilities/task/docs/STORAGE.md#事务内接纳)）。
+- 数据库连接池前挂了轮询多台 MySQL 的代理：改为直连同一台主库（见 [事务内接纳](../../crates/runtime/docs/STORAGE.md#事务内接纳)）。
 
 ### 400 task_invalid_exclusive_key
 
@@ -344,7 +344,7 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 | [401 `invalid_login_challenge`](#401-invalid_login_challenge) | 两步登录 challenge 已超 5 分钟、密码刚改过或多节点 `app.key` 不一致 | 退回第一步重新输密码取新 challenge，统一集群 `app.key` |
 | [401 `invalid_two_factor`](#401-invalid_two_factor) | 6 位动态码重复使用，或服务器时钟偏差超过 30 秒 | 等下一个 30 秒新码再试，校准服务器 NTP 时间 |
 | [403 `auth_password_confirmation_required`](#403-auth_password_confirmation_required) | 敏感操作缺少 `x-password-confirmation` 头或确认已超时 | 前端弹窗验证密码拿到新确认 token 后重发 |
-| 500 `auth_password_confirmation_unsupported` | 当前 JWT 既无 `exp` 也无 `jti`，无法绑定确认凭据 | 给 JWT 加上 `exp` 或 `jti`（见 [确认密码](../../plugins/auth/README.md#确认密码)） |
+| 500 `auth_password_confirmation_unsupported` | 当前 JWT 既无 `exp` 也无 `jti`，无法绑定确认凭据 | 给 JWT 加上 `exp` 或 `jti`（见 [确认密码](../../crates/plugins/docs/AUTH-README.md#确认密码)） |
 | 409 `totp_enabled_conflict` / `totp_disabled_conflict` | 账户已开启 TOTP 却重复开启，或未开启就重置恢复码 | 换绑验证器先停用再启用；先完成扫码确认再生成恢复码 |
 | [422 `totp_invalid_setup` 或 `totp_invalid_code`](#422-totp_invalid_setup-或-totp_invalid_code) | 绑定 token 超过 10 分钟过期，或扫了旧二维码 | 重新调用 `begin` 生成新二维码扫码验证 |
 
@@ -358,11 +358,11 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 
 ### 403 tenant_required
 
-检查 JWT 是否包含 `auth.jwt.tenant_claim` 指定的字段，且租户列为 `i64` 或 `Uuid` 时格式规范（如不含前导零、小写 UUID）。后台任务通过载荷里的 `TaskIdentity` 传租户；定时任务和运维命令用 `TenantId::trusted(val)`（数据库读出的值接 `.map_err(AppErr::invariant)?`，见 [按租户隔离数据](16-database.md#按租户隔离数据) 与 [认证合同的租户](../../plugins/auth/docs/AUTH.md#租户)）。
+检查 JWT 是否包含 `auth.jwt.tenant_claim` 指定的字段，且租户列为 `i64` 或 `Uuid` 时格式规范（如不含前导零、小写 UUID）。后台任务通过载荷里的 `TaskIdentity` 传租户；定时任务和运维命令用 `TenantId::trusted(val)`（数据库读出的值接 `.map_err(AppErr::invariant)?`，见 [按租户隔离数据](16-database.md#按租户隔离数据) 与 [认证合同的租户](../../crates/plugins/docs/AUTH.md#租户)）。
 
 ### 401 invalid_login_challenge
 
-两步登录第一步签发的 challenge 有效期为 5 分钟，改密或停用账户会立即令旧凭据失效。让前端退回密码登录页重取，并确认集群所有节点的 `app.key` 完全一致（见 [JSON 两步登录](../../plugins/auth/README.md#json-两步登录)）。
+两步登录第一步签发的 challenge 有效期为 5 分钟，改密或停用账户会立即令旧凭据失效。让前端退回密码登录页重取，并确认集群所有节点的 `app.key` 完全一致（见 [JSON 两步登录](../../crates/plugins/docs/AUTH-README.md#json-两步登录)）。
 
 ### 401 invalid_two_factor
 
@@ -370,11 +370,11 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 
 ### 403 auth_password_confirmation_required
 
-改密码、关闭两步验证等高危接口要求近期验证过密码。检查请求头是否带了 `x-password-confirmation`（表单应用检查 session 里的 `RECENT_AUTH_SESSION_KEY`），且未超过路由设定的 `max_age`、期间未重新登录换 token（见 [确认密码](../../plugins/auth/README.md#确认密码)）。
+改密码、关闭两步验证等高危接口要求近期验证过密码。检查请求头是否带了 `x-password-confirmation`（表单应用检查 session 里的 `RECENT_AUTH_SESSION_KEY`），且未超过路由设定的 `max_age`、期间未重新登录换 token（见 [确认密码](../../crates/plugins/docs/AUTH-README.md#确认密码)）。
 
 ### 422 totp_invalid_setup 或 totp_invalid_code
 
-`totp_invalid_setup` 表示绑定二维码已超过 10 分钟有效期或跨节点 `app.key` 不一致，重新调 `begin` 获取新码即可；`totp_invalid_code` 表示手机扫的不是本次二维码或服务器时钟不准（见 [JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)）。
+`totp_invalid_setup` 表示绑定二维码已超过 10 分钟有效期或跨节点 `app.key` 不一致，重新调 `begin` 获取新码即可；`totp_invalid_code` 表示手机扫的不是本次二维码或服务器时钟不准（见 [JSON 应用的 TOTP 管理](../../crates/plugins/docs/AUTH-README.md#json-应用的-totp-管理)）。
 
 ## 路由绑定、请求校验与限流
 
@@ -390,7 +390,7 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 
 ### Found 返回 500 invalid_path
 
-日志出现 `several path parameters` 或 `not a parameter of this route`。当路由包含多个路径参数（如 `/teams/{team}/notes/{note}`）时，必须在实体上用 `#[kxed::tenant(param = "note")]`、`#[kxed::audit(param = "note")]` 或 `RouteBinding::PARAM` 指明主键对应哪个参数（见 [路由模型绑定](../../plugins/seaorm/README.md#路由模型绑定)）。
+日志出现 `several path parameters` 或 `not a parameter of this route`。当路由包含多个路径参数（如 `/teams/{team}/notes/{note}`）时，必须在实体上用 `#[kxed::tenant(param = "note")]`、`#[kxed::audit(param = "note")]` 或 `RouteBinding::PARAM` 指明主键对应哪个参数（见 [路由模型绑定](../../crates/plugins/docs/SEAORM.md#路由模型绑定)）。
 
 ### 返回 429
 
@@ -453,11 +453,11 @@ App::webhook at <location> failed: webhooks.<name> uses scheme ...
 
 ### 500 database_backend_unsupported
 
-日志出现 `exec_with_returning on <表> is not available on MySql` 或 `BackendNotSupported`。MySQL 与 TiDB 不支持带冲突处理的 `exec_with_returning` 以及租户批量写入的 `exec_with_returning`：单行操作改为在 `ctx.transaction(3, |txn| ..)` 里先查后写，批量操作改调 `.exec(&db)` 后再用 `Entity::find(&ctx)?` 读回（见 [冲突结局](../../plugins/seaorm/README.md#冲突结局)）。
+日志出现 `exec_with_returning on <表> is not available on MySql` 或 `BackendNotSupported`。MySQL 与 TiDB 不支持带冲突处理的 `exec_with_returning` 以及租户批量写入的 `exec_with_returning`：单行操作改为在 `ctx.transaction(3, |txn| ..)` 里先查后写，批量操作改调 `.exec(&db)` 后再用 `Entity::find(&ctx)?` 读回（见 [冲突结局](../../crates/plugins/docs/SEAORM.md#冲突结局)）。
 
 ### from_connection 的应用启动失败
 
-错误含 `are not the same database` 或 `database identity check failed`。检查传入 `SeaOrmPlugin::from_connection` 的连接池与 `database.url` 是否直连同一台主库的同一个库（不要经代理随机分发到不同节点，见 [SeaORM Config](../../plugins/seaorm/README.md#config)）。
+错误含 `are not the same database` 或 `database identity check failed`。检查传入 `SeaOrmPlugin::from_connection` 的连接池与 `database.url` 是否直连同一台主库的同一个库（不要经代理随机分发到不同节点，见 [SeaORM Config](../../crates/plugins/docs/SEAORM.md#config)）。
 
 ### PostgreSQL 上 pg_control_system 被收回
 
@@ -469,15 +469,15 @@ GRANT EXECUTE ON FUNCTION pg_control_system() TO <角色>;
 
 ### 事务内删账户返回 500 account_transaction_database_mismatch
 
-调用 `delete_current_within`、`delete_user_within` 或 `FlyAdmin::delete_user_within` 时，传入的事务必须来自账户表所在的默认主库连接（`ctx.db()?.begin_write().await?`），不能用 `ctx.db_of(..)` 的副库连接或经代理分发的连接（见 [SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表) 与 [SeaOrmAccountService](../../plugins/livecell/fly/docs/FLY.md#参考实现-seaormaccountservice)）。
+调用 `delete_current_within`、`delete_user_within` 或 `FlyAdmin::delete_user_within` 时，传入的事务必须来自账户表所在的默认主库连接（`ctx.db()?.begin_write().await?`），不能用 `ctx.db_of(..)` 的副库连接或经代理分发的连接（见 [SeaORM 账户表](../../crates/plugins/docs/AUTH-README.md#seaorm-账户表) 与 [SeaOrmAccountService](../../crates/livecell/docs/FLY.md#参考实现-seaormaccountservice)）。
 
 ## WebSocket、HTTP 客户端、维护模式与运维命令
 
 | 领域 | 现象 / 错误码 | 原因与一步解决 |
 |---|---|---|
 | WebSocket | [500 `push_invalid_guard`](#push_invalid_guard) | `Uid::of` 的 guard 名含大写字母、用了保留词 `"system"` 或自定 ID 带大写前缀（如 `"Shop:42"`）。统一改用小写 guard 名或直接传 `identity.uid()`（见 [推送与广播](../WEBSOCKET.md#推送与广播)） |
-| 第三方 HTTP | 502 / 503 / 504 `http_client_*` | 上游服务出错或超时，查看同刻 `warn` 日志里的目标域名与路径（映射见 [失败分类与状态码](../../plugins/http-client/README.md#失败分类与状态码)；测试返回 500 `http_client_fake_route_not_found` 说明 `HttpFake` 漏配了桩路由） |
-| 第三方 HTTP | 422 `http_client_private_target_denied` | 调了 `.only_public_targets()` 防 SSRF，而用户传入的 URL 解析到了内网或回环 IP，按非法输入提示用户（见 [重定向与 SSRF](../../plugins/http-client/README.md#重定向与-ssrf)） |
+| 第三方 HTTP | 502 / 503 / 504 `http_client_*` | 上游服务出错或超时，查看同刻 `warn` 日志里的目标域名与路径（映射见 [失败分类与状态码](../../crates/plugins/docs/HTTP-CLIENT.md#失败分类与状态码)；测试返回 500 `http_client_fake_route_not_found` 说明 `HttpFake` 漏配了桩路由） |
+| 第三方 HTTP | 422 `http_client_private_target_denied` | 调了 `.only_public_targets()` 防 SSRF，而用户传入的 URL 解析到了内网或回环 IP，按非法输入提示用户（见 [重定向与 SSRF](../../crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)） |
 | 第三方 HTTP | 500 `http_client_private_upstream_denied` | 全局开了 `http_client.only_public_targets = true` 拦住了自己的内网微服务调用；关掉全局开关，只在用户输入的 URL 上单独调 `.only_public_targets()` |
 | 维护模式 | [业务接口全回 503 `maintenance`（`/readyz` 仍为 200）](#业务路由全部-503-maintenance) | 之前执行过 `./app down` 进入了维护状态（重启不会自动解除）；运行 `./app up` 即可立即恢复 |
 | 维护模式 | [`down`/`up` 退出码 69 `task_shared_storage_required`](#down-或-up-以-69-退出task_shared_storage_required) | 配了多进程集群但没有共享数据库或 Task 存储，无法同步维护开关；配好共享 `database.url` 或 `tasks.storage.url` |

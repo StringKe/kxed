@@ -7,7 +7,7 @@ use super::wire::{encode_reply_into, DispatchReply};
 use super::{local_handler_error, DispatchError, DispatchRoute};
 use bytes::Bytes;
 use kxed_core::audit::{current_actor, within_actor};
-use kxed_fabric::AskHandlerError;
+use kxed_runtime::fabric::AskHandlerError;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
@@ -221,8 +221,8 @@ impl ExactLocal {
         Fut: Future<Output = Result<T, E>>,
     {
         let actor = current_actor();
-        let fits =
-            envelope_len(identity, version, args.wire_len(), &actor) <= kxed_fabric::MAX_PAYLOAD;
+        let fits = envelope_len(identity, version, args.wire_len(), &actor)
+            <= kxed_runtime::fabric::MAX_PAYLOAD;
         async move {
             if !fits {
                 return Err(E::from(DispatchError::TooLarge));
@@ -230,7 +230,8 @@ impl ExactLocal {
             let execution = pin!(Some(within_actor(actor, async move {
                 match call(args).await {
                     Ok(value)
-                        if REPLY_OK_OVERHEAD + value.wire_len() <= kxed_fabric::MAX_PAYLOAD =>
+                        if REPLY_OK_OVERHEAD + value.wire_len()
+                            <= kxed_runtime::fabric::MAX_PAYLOAD =>
                     {
                         Ok(Exact::Ok(value))
                     }

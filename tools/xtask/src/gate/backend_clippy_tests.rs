@@ -12,11 +12,11 @@ fn backend_clippy_runs_after_both_workspace_clippy_steps_and_before_tests() {
 
 #[test]
 fn every_backend_is_linted_alone_with_warnings_denied() {
-    let command = args("kxed-plugin-seaorm", "mysql");
+    let command = args("kxed-plugins", "seaorm-mysql");
     let position = |value: &str| command.iter().position(|arg| arg == value).unwrap();
     assert_eq!(command[0], "clippy");
-    assert_eq!(command[position("-p") + 1], "kxed-plugin-seaorm");
-    assert_eq!(command[position("--features") + 1], "mysql");
+    assert_eq!(command[position("-p") + 1], "kxed-plugins");
+    assert_eq!(command[position("--features") + 1], "seaorm-mysql");
     assert!(command.contains(&"--no-default-features".to_owned()));
     assert!(command.contains(&"--locked".to_owned()));
     assert_eq!(command[position("--")..], ["--", "-D", "warnings"]);

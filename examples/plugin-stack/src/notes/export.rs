@@ -1,5 +1,5 @@
 use kxed::prelude::*;
-use kxed_plugin_security::RateQuota;
+use kxed_plugins::security::RateQuota;
 
 /// 每个账户每分钟补 1 次、最多攒 2 次。配额参数非法时编译失败。
 const EXPORT_QUOTA: RateQuota = RateQuota::per_minute("notes-export", 1, 2);

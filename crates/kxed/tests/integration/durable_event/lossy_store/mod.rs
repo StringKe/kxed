@@ -3,11 +3,11 @@
 
 use bytes::Bytes;
 use kxed_core::audit::Actor;
-use kxed_task::storage::{
+use kxed_runtime::task::storage::{
     ClaimedTasks, Inspection, NameCount, SqlTaskStore, StatusCount, StoredTask, TaskAdmission,
     TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
-use kxed_task::{TaskFuture, TaskId, TaskStatus};
+use kxed_runtime::task::{TaskFuture, TaskId, TaskStatus};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;

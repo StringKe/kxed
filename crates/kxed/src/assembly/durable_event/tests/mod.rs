@@ -6,8 +6,8 @@ use crate::{AppErr, CallFailure};
 use axum::http::StatusCode;
 use bytes::Bytes;
 use kxed_core::FailureClass;
-use kxed_fabric::Reject;
-use kxed_task::{IdempotencyKey, TaskSubmitError};
+use kxed_runtime::fabric::Reject;
+use kxed_runtime::task::{IdempotencyKey, TaskSubmitError};
 
 mod after_commit;
 mod concurrent;
@@ -41,7 +41,7 @@ async fn a_record_whose_handler_is_gone_retries_for_another_version_to_take_it()
             event: "Missing".to_owned(),
         }
     );
-    let policy = <DurableEventDelivery as kxed_task::TaskSpec>::RETRY;
+    let policy = <DurableEventDelivery as kxed_runtime::task::TaskSpec>::RETRY;
     let retried = |error: &DurableDeliveryError| error.class().can_retry(policy.is_idempotent());
     assert!(retried(&error));
     assert!(retried(&DurableDeliveryError::Failed {
@@ -68,7 +68,7 @@ fn named(name: &str) -> String {
 #[test]
 fn the_largest_delivery_error_fits_the_result_limit() {
     use super::task::FIELD_BYTES;
-    use kxed_task::TaskSpec;
+    use kxed_runtime::task::TaskSpec;
 
     let full = || "é".repeat(FIELD_BYTES / 2);
     let limit = DurableEventDelivery::MAX_ENCODED_RESULT_BYTES;
@@ -249,7 +249,7 @@ async fn a_failure_inside_the_transaction_keeps_the_submit_class() {
 #[test]
 fn a_delivery_record_fits_by_its_encoded_length() {
     use super::task::input_limit;
-    use kxed_task::{TaskSpec, MAX_TASK_INPUT_BYTES};
+    use kxed_runtime::task::{TaskSpec, MAX_TASK_INPUT_BYTES};
 
     assert_eq!(
         DurableEventDelivery::MAX_ENCODED_INPUT_BYTES,

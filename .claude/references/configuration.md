@@ -5,7 +5,7 @@
 | 修改范围 | 相关合同 |
 | --- | --- |
 | ConfigLoader、ConfigRepository、ConfigSection | `docs/CONFIGURATION.md`、`crates/core/docs/PLUGIN.md` |
-| Task 数据源与恢复参数 | `capabilities/task/docs/STORAGE.md` |
+| Task 数据源与恢复参数 | `crates/runtime/docs/STORAGE.md` |
 | Plugin 特有配置 | 对应 `plugins/<name>/README.md` |
 | 多实例 bind、advertise、seed 与 preset | `deploy/README.md` 和具体部署 README |
 | secret、可信代理与 PSK | `SECURITY.md` |

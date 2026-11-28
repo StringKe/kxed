@@ -231,8 +231,8 @@ async fn a_dispatch_that_loses_its_lease_before_settling_runs_again_and_settles(
 async fn within_without_sql_task_storage_is_unsupported() {
     use sea_orm::TransactionTrait;
     let mut running = kxed::testing::PluginHarness::new()
-        .plugin(kxed_task::TaskPlugin::new(
-            kxed_task::TaskSettings::default(),
+        .plugin(kxed_runtime::task::TaskPlugin::new(
+            kxed_runtime::task::TaskSettings::default(),
         ))
         .boot()
         .await

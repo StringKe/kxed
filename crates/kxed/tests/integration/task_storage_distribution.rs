@@ -5,11 +5,11 @@ use kxed::app::Running;
 use kxed::prelude::*;
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::task::{TaskHandle, TaskOutcome, TaskResult, TaskService, TaskSpec, TaskStatus};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
     ProcessCapabilities,
 };
-use kxed_task::TaskSettings;
+use kxed_runtime::task::TaskSettings;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;

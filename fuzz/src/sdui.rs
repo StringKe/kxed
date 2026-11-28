@@ -1,7 +1,7 @@
 //! SDUI 里由浏览器或用户直接决定的输入：Markdown 源文本、富文本 HTML，以及表格游标分页回传的 cursor token。
 
 use crate::markup::{check_markup, Whitelist};
-use kxed_livecell_sdui::{
+use kxed_livecell::sdui::{
     markdown_to_html, sanitize_html, MemoryRecords, RecordError, RecordPage, RecordSource,
     SortDirection, TableGroup, TableQuery, TableSort,
 };

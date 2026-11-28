@@ -8,7 +8,7 @@ use crate::protocol::{Router, TcpService, UdpService, Ws};
 use crate::runtime::ListenerBinds;
 use crate::AppErr;
 use kxed_core::ConfigLoader;
-use kxed_task::TaskService;
+use kxed_runtime::task::TaskService;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::panic::Location;
@@ -46,12 +46,12 @@ pub struct App {
     pub(crate) management_addr: Option<SocketAddr>,
     pub(crate) config_loader: Option<ConfigLoader>,
     pub(crate) task_concurrency: Option<usize>,
-    pub(crate) task_store: Option<Arc<dyn kxed_task::storage::TaskStore>>,
-    pub(crate) task_middleware: Vec<Arc<dyn kxed_task::TaskMiddleware>>,
-    pub(crate) fabric_discoveries: Vec<Arc<dyn kxed_fabric::PeerDiscovery>>,
+    pub(crate) task_store: Option<Arc<dyn kxed_runtime::task::storage::TaskStore>>,
+    pub(crate) task_middleware: Vec<Arc<dyn kxed_runtime::task::TaskMiddleware>>,
+    pub(crate) fabric_discoveries: Vec<Arc<dyn kxed_runtime::fabric::PeerDiscovery>>,
     pub(crate) fabric_membership: Option<(
-        Arc<dyn kxed_fabric::MembershipBackend>,
-        Option<kxed_fabric::MembershipTermination>,
+        Arc<dyn kxed_runtime::fabric::MembershipBackend>,
+        Option<kxed_runtime::fabric::MembershipTermination>,
     )>,
     pub(crate) udp_idle_timeout: Option<Duration>,
     pub(crate) metrics: Option<MetricsRenderer>,
@@ -234,8 +234,8 @@ impl App {
         self
     }
 
-    /// 显式注入自定义 [`TaskStore`](kxed_task::storage::TaskStore)，替代 `tasks.storage.url` 构造的默认后端；重复调用时 `start` 失败。
-    pub fn task_store(mut self, store: Arc<dyn kxed_task::storage::TaskStore>) -> Self {
+    /// 显式注入自定义 [`TaskStore`](kxed_runtime::task::storage::TaskStore)，替代 `tasks.storage.url` 构造的默认后端；重复调用时 `start` 失败。
+    pub fn task_store(mut self, store: Arc<dyn kxed_runtime::task::storage::TaskStore>) -> Self {
         set_once(
             &mut self.task_store,
             store,

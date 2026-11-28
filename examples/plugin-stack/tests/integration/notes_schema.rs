@@ -1,5 +1,5 @@
 use kxed_example_plugin_stack::notes::migrate;
-use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, Database};
+use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, Database};
 
 /// 多副本首次启动同时迁移：PostgreSQL 的 `IF NOT EXISTS` 不是原子的，没有锁时后到者报唯一冲突。
 #[test]

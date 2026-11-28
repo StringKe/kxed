@@ -16,11 +16,11 @@ const GENERATED: &[&str] = &["/assets/", "/vendor/", "-lock."];
 /// 检测未改名的旧表结构要按旧列名查目录：只放行这些文件里整个字面量就是旧列名的字符串，注释与其余字面量照常检查。
 const LEGACY_SCHEMA: &[(&str, &[&str])] = &[
     (
-        "capabilities/task/src/storage/sql/schema/catalog.rs",
+        "crates/runtime/src/task/storage/sql/schema/catalog.rs",
         &["due_unix_millis", "dead_unix_millis", "until_unix_millis"],
     ),
     (
-        "plugins/auth/src/stateful/store/sql/schema.rs",
+        "crates/plugins/src/auth/stateful/store/sql/schema.rs",
         &["idle_seconds"],
     ),
 ];

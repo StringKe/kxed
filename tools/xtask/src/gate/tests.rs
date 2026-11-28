@@ -172,12 +172,12 @@ fn the_doctest_step_runs_inside_the_all_features_block() {
 }
 
 #[test]
-fn the_doctest_step_selects_the_resident_readme_example() {
+fn the_doctest_step_selects_the_runtime_readme_example() {
     let root = crate::support::workspace_root();
     let metadata = crate::support::cargo_metadata(&root).unwrap();
     let selected = super::doctest::documented_packages(&metadata).unwrap();
     assert!(
-        selected.iter().any(|name| name == "kxed-resident"),
+        selected.iter().any(|name| name == "kxed-runtime"),
         "{selected:?}"
     );
 }

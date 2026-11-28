@@ -51,7 +51,7 @@ flowchart LR
 
 ## 5. 管理后台与测试
 
-- [后台教程](../../plugins/livecell/fly/docs/FLY-GUIDE.md)：不写前端构建工程，纯服务端 Rust 搭出带列表、表单、登录与多租户的管理后台
+- [后台教程](../../crates/livecell/docs/FLY-GUIDE.md)：不写前端构建工程，纯服务端 Rust 搭出带列表、表单、登录与多租户的管理后台
 - [快照测试](25-snapshot-tests.md)：用 `json_redacted` 屏蔽动态时间与随机 ID，配合 `insta` 校验接口 JSON 快照
 
 遇到端口占用、编译报错或返回结果与预期不一致时，请直接查阅 [常见问题](troubleshooting.md)。
@@ -62,7 +62,7 @@ flowchart LR
 | --- | --- | --- |
 | 5 分钟快速上手 | [第一个应用](01-start.md) -> [Procedure](23-procedures.md) -> [配置](08-config.md) -> [运维命令](09-commands.md) | 跑通最小服务，掌握 REST + RPC 业务接口写法、环境配置与命令行工具 |
 | 搭建完整业务后端 | [第一个应用](01-start.md) -> [Procedure](23-procedures.md) -> [关系数据库](16-database.md) -> [迁移](20-migrations.md) -> [认证](13-auth.md) | 交付带表结构迁移、分页查询、参数校验、登录认证与数据权限的后端 API |
-| 搭建管理后台 | [第一个应用](01-start.md) -> [关系数据库](16-database.md) -> [认证](13-auth.md) -> [后台教程](../../plugins/livecell/fly/docs/FLY-GUIDE.md) | 零前端打包步骤，直接用 Rust 交付多租户增删改查管理后台 |
+| 搭建管理后台 | [第一个应用](01-start.md) -> [关系数据库](16-database.md) -> [认证](13-auth.md) -> [后台教程](../../crates/livecell/docs/FLY-GUIDE.md) | 零前端打包步骤，直接用 Rust 交付多租户增删改查管理后台 |
 | 从单机扩到多节点集群 | [第一个应用](01-start.md) -> [后台任务](04-tasks.md) -> [有状态房间](06-residents.md) -> [跑多进程](10-cluster.md) | 用同一个可执行文件同时承载接口、异步队列与有状态房间，并横向扩容 |
 
 ## 怎么读
@@ -96,9 +96,9 @@ flowchart LR
 
 | 要实现的功能 | 查阅文档 |
 | --- | --- |
-| 配置数据库连接池、启动自动建表与连接多个数据库 | [关系数据库](16-database.md)、[迁移](20-migrations.md)、[SeaORM 插件](../../plugins/seaorm/README.md#state-与-lifecycle) |
+| 配置数据库连接池、启动自动建表与连接多个数据库 | [关系数据库](16-database.md)、[迁移](20-migrations.md)、[SeaORM 插件](../../crates/plugins/docs/SEAORM.md#state-与-lifecycle) |
 | 多租户同表隔离、乐观锁防并发覆盖与自动记录操作人 | [按租户隔离数据](16-database.md#按租户隔离数据)、[事务与乐观锁](16-database.md#事务第二个数据库与乐观锁)、[审计字段](../AUDIT.md) |
-| 账号密码与两步验证登录、Cookie 会话、JWT 与多进程共享登录态 | [认证](13-auth.md)、[JSON 用户账户与登录](19-api.md#用户账户与登录)、[`AUTH.md`](../../plugins/auth/docs/AUTH.md) |
+| 账号密码与两步验证登录、Cookie 会话、JWT 与多进程共享登录态 | [认证](13-auth.md)、[JSON 用户账户与登录](19-api.md#用户账户与登录)、[`AUTH.md`](../../crates/plugins/docs/AUTH.md) |
 | 判断当前登录用户能不能修改某一条具体记录 | [认证的对象级授权](13-auth.md#对象级授权)、[Procedure 参考](../PROCEDURE.md#4-固定-8-步流水线与宏属性速查) |
 | 公网部署检查项、反向代理真实客户端 IP 与集群安全配置 | [`SECURITY.md`](../../SECURITY.md)、[客户端 IP](15-tls-grpc.md#客户端-ip) |
 
@@ -107,10 +107,10 @@ flowchart LR
 | 要实现的功能 | 查阅文档 |
 | --- | --- |
 | 注册全局共享客户端（如发信服务）或编写自定义插件 | [HTTP 参考的上下文方法](../HTTP.md#上下文的方法)、[`PLUGIN.md` 第 1 节](../../crates/core/docs/PLUGIN.md#1-五分钟跑通一个-plugin) |
-| 让 AI 编码工具读取项目实时路由、Schema 与裁剪后的 `AGENTS.md` 规则 | [AI 辅助开发](09-commands.md#ai-辅助开发ai-describe-与-ai-create)、[Inspect 插件](../../plugins/inspect/README.md) |
-| 用纯服务端 Rust 编写交互式 SDUI 实时组件或自定义后台字段 | [SDUI 扩展指南](../../plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md)、[SDUI 组件参考](../../plugins/livecell/sdui/docs/SDUI.md) |
-| 查看全部官方插件的 feature 名称与配置项 | [官方插件总表](../../plugins/README.md)、[配置参考](../CONFIGURATION.md) |
+| 让 AI 编码工具读取项目实时路由、Schema 与裁剪后的 `AGENTS.md` 规则 | [AI 辅助开发](09-commands.md#ai-辅助开发ai-describe-与-ai-create)、[Inspect 插件](../../crates/plugins/docs/INSPECT.md) |
+| 用纯服务端 Rust 编写交互式 SDUI 实时组件或自定义后台字段 | [SDUI 扩展指南](../../crates/livecell/docs/LIVECELL-COMPONENT.md)、[SDUI 组件参考](../../crates/livecell/docs/SDUI.md) |
+| 查看全部官方插件的 feature 名称与配置项 | [官方插件总表](../../crates/plugins/docs/README.md)、[配置参考](../CONFIGURATION.md) |
 | 不开真实端口测试 HTTP、Procedure、WebSocket、异步任务与 JSON 快照 | [HTTP 路由的自动化测试](02-http.md#自动化测试)、[快照测试](25-snapshot-tests.md)、[testing README](../../crates/kxed/src/testing/README.md) |
-| 为服务端后台页面编写组件测试与真实 Chrome 浏览器测试 | [组件测试驱动](../../plugins/livecell/engine/docs/LIVECELL.md#组件测试驱动)、[浏览器测试驱动](../../plugins/livecell/engine/docs/LIVECELL.md#浏览器测试驱动) |
+| 为服务端后台页面编写组件测试与真实 Chrome 浏览器测试 | [组件测试驱动](../../crates/livecell/docs/LIVECELL.md#组件测试驱动)、[浏览器测试驱动](../../crates/livecell/docs/LIVECELL.md#浏览器测试驱动) |
 | 打包 Docker 镜像、上线 Compose / EC2 / K8s、切换维护模式或扩多节点 | [部署指南](../../deploy/README.md)、[内建命令 `down`/`up`](09-commands.md#内建命令)、[扩容指南](../SCALING.md) |
 | 将未捕获的 5xx 错误、panic 与失败任务上报到告警平台 | [常见问题的日志与错误上报](troubleshooting.md#日志与错误上报) |

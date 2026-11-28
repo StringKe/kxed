@@ -60,7 +60,7 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 - **密钥提供方式**：`n1`、`nginx`、`caddy` 从宿主同名环境变量读取 `KXED__AUTH__JWT__SECRET` 与 `KXED__APP__KEY`；`split` 与 `full-stack` 先运行各自的 `prepare-secrets.sh` 生成 `secrets/` 文件并挂载至 `/etc/kxed/environments/production`。
 - **禁止破坏基础配置层**：严禁设置 `KXED_CONFIG_DIR`，也严禁将卷、secret、config 或 tmpfs 挂到 `/etc/kxed` 根目录或 production overlay 之外的路径。
 - **密钥注入限制**：`KXED_CREDENTIALS_KEY`（见 [加密配置文件](../../docs/CONFIGURATION.md#加密配置文件)）、`KXED__AUTH__JWT__SECRET`、`KXED__APP__KEY`、`KXED__SESSION__COOKIE__PROTECTION__KEY` 禁止写字面量、非空默认值或经 `env_file`/入库 `.env` 赋值，Fabric PSK 仅能经挂载 `fabric.toml` 提供（由 `cargo xtask compose-contract` 强制检查）。
-- **本地明文 Cookie 与 Cron 代次**：本机演示走明文 HTTP，因此显式覆盖 `secure = false`（接入 HTTPS 入口后必须删去该覆盖）；回退上一版镜像需恢复上一版 `App::cron` 声明时临时设置 `KXED__TASKS__CRON__GENERATION` 为当前 `date +%s`，再次升级前移除，见 [回退到上一版 binary](../README.md#回退到上一版-binary) 与 [TASK 第 5 节](../../capabilities/task/docs/TASK.md#5-trigger-和-cron-occurrence)。
+- **本地明文 Cookie 与 Cron 代次**：本机演示走明文 HTTP，因此显式覆盖 `secure = false`（接入 HTTPS 入口后必须删去该覆盖）；回退上一版镜像需恢复上一版 `App::cron` 声明时临时设置 `KXED__TASKS__CRON__GENERATION` 为当前 `date +%s`，再次升级前移除，见 [回退到上一版 binary](../README.md#回退到上一版-binary) 与 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)。
 - **NGINX 与 Caddy 转发细节**：标准 Caddy 仅代理 HTTP/WS（TCP/UDP 由应用直连）；NGINX 代理全协议，开启 `so_keepalive=30s:10s:3`、`proxy_timeout 3600s` 以及 `proxy_request_buffering off`、`proxy_max_temp_file_size 0` 直通流式收发，避免慢盘落盘阻塞 worker。
 
 ## Capability 配置
@@ -98,7 +98,7 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 
 `split` 拓扑组网与门控要点：
 
-- **静态节点数与 PSK**：两个服务均设 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"`（自动推导放置 quorum 为 `2`，禁止另写 `KXED__FABRIC__PLACEMENT__QUORUM`）；`prepare-secrets.sh` 生成 32 字节 PSK 挂载至 `fabric.toml`，轮换见 [Fabric 密钥轮换](../../crates/fabric/docs/FABRIC-TRANSPORT.md#密钥轮换) 与 [`SECURITY.md`](../../SECURITY.md)。
+- **静态节点数与 PSK**：两个服务均设 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"`（自动推导放置 quorum 为 `2`，禁止另写 `KXED__FABRIC__PLACEMENT__QUORUM`）；`prepare-secrets.sh` 生成 32 字节 PSK 挂载至 `fabric.toml`，轮换见 [Fabric 密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换) 与 [`SECURITY.md`](../../SECURITY.md)。
 - **Resident 放置与就绪耗时**：`public` 设 `KXED__RESIDENTS__HOSTING__ENABLED=false` 使 Resident 落在 `background`（见 [split 拓扑里的 Resident](../README.md#split-拓扑里的-resident)）；`background` 首次就绪需等待 gossip 汇合加一个接管跨度（默认 7.5s），期间 `/readyz` 返回 503（`reason: resident takeover pending`）。
 - **进程内数据面承认**：`split` 未部署 Redis 且仅单 `public` 实例接 HTTP，两服务均显式声明 `KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit`（见 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)）。
 

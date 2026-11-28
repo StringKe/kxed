@@ -6,50 +6,35 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// 列出的 crate 只能依赖右侧的 workspace 成员。
+/// 12-Crate 极简有向无环分层规则（Layer 0->5）：列出的 workspace crate 只能依赖右侧的 workspace 成员。
 const LAYERS: &[(&str, &[&str])] = &[
     ("kxed-duration", &[]),
-    ("kxed-core", &["kxed-macros", "kxed-duration"]),
+    ("kxed-i18n", &[]),
     ("kxed-macros", &["kxed-duration"]),
-    ("kxed-fabric", &["kxed-core", "kxed-duration"]),
-    ("kxed-task", &["kxed-core", "kxed-macros", "kxed-duration"]),
+    ("kxed-core", &["kxed-macros", "kxed-duration"]),
+    ("kxed-livecell", &["kxed-i18n"]),
     (
-        "kxed-event",
-        &["kxed-core", "kxed-fabric", "kxed-macros", "kxed-duration"],
-    ),
-    ("kxed-presence", &["kxed-core", "kxed-fabric"]),
-    (
-        "kxed-procedure",
+        "kxed-runtime",
         &["kxed-core", "kxed-macros", "kxed-duration"],
     ),
     (
-        "kxed-resident",
-        &["kxed-core", "kxed-fabric", "kxed-macros"],
-    ),
-    ("kxed-i18n", &[]),
-    ("kxed-livecell", &["kxed-i18n"]),
-    ("kxed-livecell-sdui", &["kxed-livecell"]),
-    (
-        "kxed-livecell-fly",
-        &["kxed-livecell", "kxed-livecell-sdui"],
+        "kxed-plugins",
+        &[
+            "kxed-core",
+            "kxed-macros",
+            "kxed-duration",
+            "kxed-i18n",
+            "kxed-livecell",
+            "kxed-runtime",
+        ],
     ),
 ];
-/// `plugins/` 下其余 crate 是官方 plugin：只依赖 `kxed-core`、`kxed-procedure`、`kxed-duration` 与其他官方 plugin。
-const PLUGINS: &str = "plugins/";
-const PLUGIN_CORE: &str = "kxed-core";
-const PLUGIN_PROCEDURE: &str = "kxed-procedure";
-/// 时长文本与时间戳的叶子 crate：配置与命令输出共用，任何 crate 都可以依赖它。
-const DURATION: &str = "kxed-duration";
 const FACADE: &str = "kxed";
-/// plugin 自带的 proc-macro crate 只被该 plugin 依赖。
-const PRIVATE: &[(&str, &str)] = &[
-    ("kxed-plugin-seaorm-macros", "kxed-plugin-seaorm"),
-    ("kxed-plugin-settings-macros", "kxed-plugin-settings"),
-];
+/// facade 只能经可选 feature 引入聚合插件包与 Livecell UI 包，绝不可强制带入默认依赖树。
+const OPTIONAL_IN_FACADE: &[&str] = &["kxed-plugins", "kxed-livecell"];
 
 pub(crate) struct Package {
     pub name: String,
-    pub dir: String,
     pub dependencies: Vec<Dependency>,
 }
 
@@ -59,7 +44,7 @@ pub(crate) struct Dependency {
 }
 
 /// `cargo metadata --no-deps` 的 workspace 成员与它们的 normal、build 依赖。
-pub(crate) fn packages(metadata: &Value, root: &Path) -> Result<Vec<Package>> {
+pub(crate) fn packages(metadata: &Value, _root: &Path) -> Result<Vec<Package>> {
     let mut packages = Vec::new();
     for package in metadata["packages"]
         .as_array()
@@ -68,16 +53,6 @@ pub(crate) fn packages(metadata: &Value, root: &Path) -> Result<Vec<Package>> {
         let name = package["name"]
             .as_str()
             .context("cargo metadata omitted a package name")?;
-        let manifest = Path::new(
-            package["manifest_path"]
-                .as_str()
-                .context("cargo metadata omitted manifest_path")?,
-        );
-        let dir = manifest
-            .parent()
-            .and_then(|dir| dir.strip_prefix(root).ok())
-            .map(|dir| format!("{}/", dir.display()))
-            .unwrap_or_default();
         let dependencies = package["dependencies"]
             .as_array()
             .context("cargo metadata omitted dependencies")?
@@ -92,7 +67,6 @@ pub(crate) fn packages(metadata: &Value, root: &Path) -> Result<Vec<Package>> {
             .collect();
         packages.push(Package {
             name: name.to_owned(),
-            dir,
             dependencies,
         });
     }
@@ -102,11 +76,6 @@ pub(crate) fn packages(metadata: &Value, root: &Path) -> Result<Vec<Package>> {
 pub(crate) fn violations(packages: &[Package]) -> Vec<String> {
     let members: BTreeSet<&str> = packages
         .iter()
-        .map(|package| package.name.as_str())
-        .collect();
-    let plugins: BTreeSet<&str> = packages
-        .iter()
-        .filter(|package| package.dir.starts_with(PLUGINS))
         .map(|package| package.name.as_str())
         .collect();
     let mut found = BTreeSet::new();
@@ -132,23 +101,11 @@ pub(crate) fn violations(packages: &[Package]) -> Vec<String> {
                         allowed.join(", ")
                     ));
                 }
-            } else if plugins.contains(from)
-                && to != PLUGIN_CORE
-                && to != PLUGIN_PROCEDURE
-                && to != DURATION
-                && !plugins.contains(to)
-            {
-                found.insert(format!("{from} -> {to}: official plugins depend only on {PLUGIN_CORE}, {PLUGIN_PROCEDURE} and other official plugins"));
             }
-            if from == FACADE && plugins.contains(to) && !dependency.optional {
-                found.insert(format!("{from} -> {to}: the facade selects official plugins only through optional dependencies behind features"));
-            }
-            if let Some((_, owner)) = PRIVATE.iter().find(|(private, _)| *private == to) {
-                if from != *owner {
-                    found.insert(format!(
-                        "{from} -> {to}: only {owner} may depend on its proc-macro crate"
-                    ));
-                }
+            if from == FACADE && OPTIONAL_IN_FACADE.contains(&to) && !dependency.optional {
+                found.insert(format!(
+                    "{from} -> {to}: the facade selects {to} only through optional dependencies behind features"
+                ));
             }
         }
     }

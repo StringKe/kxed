@@ -1,13 +1,13 @@
-use kxed_plugin_seaorm::audit::{self, Audited, SqlDialect};
-use kxed_plugin_seaorm::sea_orm::sea_query::{
+use kxed_plugins::seaorm::audit::{self, Audited, SqlDialect};
+use kxed_plugins::seaorm::sea_orm::sea_query::{
     ColumnDef, Table, TableCreateStatement, TableDropStatement,
 };
-use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*};
 
 pub const MAX_TITLE_BYTES: u32 = 200;
 
-#[kxed_plugin_seaorm::audit]
-#[kxed_plugin_seaorm::lock_version]
+#[kxed_plugins::seaorm::audit]
+#[kxed_plugins::seaorm::lock_version]
 #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
 #[sea_orm(table_name = "notes")]
 pub struct Model {

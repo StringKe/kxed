@@ -11,13 +11,13 @@ use std::path::Path;
 
 pub const DOCUMENTS: &[&str] = &[
     "docs/SPEC.md",
-    "capabilities/task/docs/TASK.md",
-    "capabilities/event/docs/EVENT.md",
-    "capabilities/presence/docs/PRESENCE.md",
-    "capabilities/resident/docs/RESIDENT.md",
-    "plugins/livecell/engine/docs/LIVECELL.md",
-    "plugins/livecell/fly/docs/FLY.md",
-    "plugins/session/README.md",
+    "crates/runtime/docs/TASK.md",
+    "crates/runtime/docs/EVENT.md",
+    "crates/runtime/docs/PRESENCE.md",
+    "crates/runtime/docs/RESIDENT.md",
+    "crates/livecell/docs/LIVECELL.md",
+    "crates/livecell/docs/FLY.md",
+    "crates/plugins/docs/session.md",
 ];
 pub const PREFIXES: &[&str] = &["task_", "resident_", "fly_"];
 const PRODUCERS: &[&str] = &[

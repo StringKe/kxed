@@ -1,4 +1,4 @@
-use kxed_fabric::{NodeId, MAX_NODES};
+use kxed_runtime::fabric::{NodeId, MAX_NODES};
 use parking_lot::Mutex;
 use std::sync::Arc;
 

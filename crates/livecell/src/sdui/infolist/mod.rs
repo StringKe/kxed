@@ -1,0 +1,50 @@
+//! Infolist：把一条记录渲染成只读详情。它不是字段的只读模式，chrome 是 `<dl>` 语义、label 在值上方，硬套表单外壳会产出错误的 DOM；取数与写入都不在这里发生。
+
+mod boolean;
+mod builders;
+mod chrome;
+mod code;
+mod component;
+mod decorate;
+mod derived;
+mod descriptions;
+mod key_values;
+mod link;
+mod list;
+mod media;
+mod number;
+mod render;
+mod repeatable;
+mod split;
+#[cfg(test)]
+mod tests;
+mod text;
+
+pub use crate::sdui::schema::IconPosition;
+pub use boolean::BooleanEntry;
+pub use builders::{
+    entry_builders, entry_common_builders, entry_slot_builder, entry_slot_builders,
+};
+pub use chrome::{Entry, EntryDefault, PreparedEntry};
+pub use code::CodeEntry;
+pub use component::Infolist;
+pub(crate) use decorate::text_size_style;
+pub use decorate::{EntryAlign, EntryWeight};
+pub use descriptions::DescriptionsLayout;
+pub use key_values::KeyValuesEntry;
+pub use link::UrlEntry;
+pub use list::ListEntry;
+pub use media::{ColorEntry, IconEntry, ImageEntry};
+pub use number::NumberEntry;
+pub use repeatable::RepeatableEntry;
+pub use split::Split;
+pub use text::TextEntry;
+
+use crate::sdui::Html;
+
+/// 一个 entry 的合同：交出 chrome 供 `<dl>` 外壳使用，再按已解析的取值渲染值本身。第三方 entry 实现它就能与内置 entry 混排，主题槽位用 `ElementKind::new` 自行声明，链式 builder 用 `entry_builders!` 生成。
+pub trait InfolistEntry: Send + Sync + 'static {
+    fn entry(&self) -> &Entry;
+
+    fn value(&self, prepared: &PreparedEntry<'_>) -> Html;
+}

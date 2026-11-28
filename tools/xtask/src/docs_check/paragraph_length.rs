@@ -22,14 +22,7 @@ const README: &str = "README.md";
 /// 这些目录下每一层的 README 都在使用者的走读路径上。
 const README_ROOTS: &[&str] = &["deploy/", "examples/", "fuzz/", "tests/"];
 /// 内核、能力、插件、基准、桌面与自动化工具目录下的全部 Markdown 都按合同计。
-const CONTRACT_ROOTS: &[&str] = &[
-    "capabilities/",
-    "plugins/",
-    "crates/",
-    "benchmark/",
-    "desktop/",
-    "tools/",
-];
+const CONTRACT_ROOTS: &[&str] = &["crates/", "benchmark/", "desktop/", "tools/"];
 
 /// `docs/` 的直接子文档、根合同、capability 与 plugin 的全部文档和各目录 README；教程分篇另有更严的上限，历史记录不改写。
 pub(super) fn applies(document: &str) -> bool {

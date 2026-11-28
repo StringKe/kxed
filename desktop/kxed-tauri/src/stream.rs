@@ -4,7 +4,7 @@
 use crate::desktop::{Desktop, Source};
 use futures_util::StreamExt;
 use kxed_core::{AppErr, StatusCode};
-use kxed_procedure::{self as procedure, encode_frame, Frame, ProcedureKind, WireOutput};
+use kxed_runtime::procedure::{self as procedure, encode_frame, Frame, ProcedureKind, WireOutput};
 use serde_json::Value;
 use std::time::Duration;
 

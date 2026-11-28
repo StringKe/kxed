@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::__private::DispatchReply;
-use kxed_fabric::AskHandlerError;
+use kxed_runtime::fabric::AskHandlerError;
 use std::sync::atomic::AtomicUsize;
 
 #[dispatch]
@@ -36,7 +36,7 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;
     let asks = Arc::new(AtomicUsize::new(0));
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("old node config");
-    config.node_id = kxed_fabric::NodeId(1_100);
+    config.node_id = kxed_runtime::fabric::NodeId(1_100);
     config.generation = 1_100;
     let old = FabricHandle::boot(config, Arc::new(UnregisteredPeer { asks: asks.clone() }))
         .await
@@ -73,8 +73,9 @@ async fn a_call_refused_by_an_older_version_runs_on_the_caller() {
         .unwrap_or_else(|error| panic!("a refused call must be rerouted: {error:?}"));
     drop(busy);
     drop(ctx);
-    let decoded = kxed_event::decode_payload::<DispatchReply<u32, StructuredDispatchError>>(&reply)
-        .expect("reply decodes");
+    let decoded =
+        kxed_runtime::event::decode_payload::<DispatchReply<u32, StructuredDispatchError>>(&reply)
+            .expect("reply decodes");
 
     caller.shutdown().await.expect("caller shutdown");
     old.shutdown().await;

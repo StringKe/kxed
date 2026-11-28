@@ -1,7 +1,7 @@
 use crate::outbound::{frame_send_reject, BytePermits, CONNECTION_OUTBOUND_BYTE_CAPACITY};
 use bytes::Bytes;
-use kxed_fabric::Reject;
-use kxed_presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
+use kxed_runtime::fabric::Reject;
+use kxed_runtime::presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -55,9 +55,9 @@ impl DatagramSender {
         src: SocketAddr,
         bytes: Bytes,
         connection_bytes: &Arc<tokio::sync::Semaphore>,
-    ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    ) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         if self.sender.is_closed() {
-            return Err(kxed_presence::FrameSendError::Closed);
+            return Err(kxed_runtime::presence::FrameSendError::Closed);
         }
         let permits = BytePermits::reserve(connection_bytes, &self.process_bytes, bytes.len())?;
         self.try_enqueue(src, bytes, permits)
@@ -69,9 +69,9 @@ impl DatagramSender {
         frame: ClientFrame,
         wire_bytes: usize,
         connection_bytes: &Arc<tokio::sync::Semaphore>,
-    ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    ) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         if self.sender.is_closed() {
-            return Err(kxed_presence::FrameSendError::Closed);
+            return Err(kxed_runtime::presence::FrameSendError::Closed);
         }
         let permits =
             BytePermits::reserve_frame(connection_bytes, &self.process_bytes, &frame, wire_bytes)?;
@@ -87,7 +87,7 @@ impl DatagramSender {
         src: SocketAddr,
         bytes: Bytes,
         permits: BytePermits,
-    ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    ) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         self.sender
             .try_send(QueuedDatagram {
                 src,
@@ -95,8 +95,10 @@ impl DatagramSender {
                 _permits: permits,
             })
             .map_err(|error| match error {
-                mpsc::error::TrySendError::Full(_) => kxed_presence::FrameSendError::Full,
-                mpsc::error::TrySendError::Closed(_) => kxed_presence::FrameSendError::Closed,
+                mpsc::error::TrySendError::Full(_) => kxed_runtime::presence::FrameSendError::Full,
+                mpsc::error::TrySendError::Closed(_) => {
+                    kxed_runtime::presence::FrameSendError::Closed
+                }
             })
     }
 }
@@ -134,14 +136,14 @@ impl UdpFrameSink {
     }
 }
 
-impl kxed_presence::FrameSink for UdpFrameSink {
+impl kxed_runtime::presence::FrameSink for UdpFrameSink {
     fn try_send(
         &self,
         frame: ClientFrame,
         wire_bytes: usize,
-    ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+    ) -> std::result::Result<(), kxed_runtime::presence::FrameSendError> {
         if self.terminated.load(Ordering::Acquire) {
-            return Err(kxed_presence::FrameSendError::Closed);
+            return Err(kxed_runtime::presence::FrameSendError::Closed);
         }
         self.outbound
             .try_send_frame(self.src, frame, wire_bytes, &self.connection_bytes)

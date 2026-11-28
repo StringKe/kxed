@@ -8,10 +8,10 @@ pub(super) fn errors(
     registered: &[PluginId],
     capabilities: ProcessCapabilities,
 ) -> Vec<String> {
-    if !registered.contains(&PluginId::of::<kxed_plugin_livecell::LivecellPlugin>()) {
+    if !registered.contains(&PluginId::of::<kxed_plugins::livecell::LivecellPlugin>()) {
         return Vec::new();
     }
-    let Ok(section) = repository.config::<kxed_plugin_livecell::LivecellConfig>() else {
+    let Ok(section) = repository.config::<kxed_plugins::livecell::LivecellConfig>() else {
         return Vec::new();
     };
     let public = capabilities.contains(ProcessCapabilities::PUBLIC_CONNECTIONS);

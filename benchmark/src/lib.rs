@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     tcp_pair, AskError, CountingHandler, Dest, EchoHandler, FabricHandle, Reject, INITIAL_CREDIT,
     PROBE_CREDIT_RESERVE,
 };

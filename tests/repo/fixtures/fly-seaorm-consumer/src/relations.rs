@@ -1,6 +1,6 @@
 use crate::model;
-use kxed_livecell_fly::sdui::{TableQuery, Viewer};
-use kxed_livecell_fly::seaorm::{
+use kxed_livecell::fly::sdui::{TableQuery, Viewer};
+use kxed_livecell::fly::seaorm::{
     sea_orm::{self, entity::prelude::*, ConnectionTrait, DatabaseConnection, Schema},
     ColumnRule, DataScope, SeaOrmStore,
 };

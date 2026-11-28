@@ -4,7 +4,7 @@
 
 use bytes::Bytes;
 use kxed_core::audit::Actor;
-use kxed_task::{
+use kxed_runtime::task::{
     decode_remote_reply, CronOccurrenceId, CronScheduleId, IdempotencyKey, InstanceTrigger,
     RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection, TaskAffinity, TaskId, TaskOrigin,
 };
@@ -262,7 +262,7 @@ fn task_remote_wire_bytes_are_pinned_to_hello_version() {
     );
     assert_eq!(
         latest,
-        kxed_fabric::HELLO_VERSION,
+        kxed_runtime::fabric::HELLO_VERSION,
         "the newest PINNED entry must be the current HELLO_VERSION; append one when it is bumped"
     );
     let actual = samples();
@@ -273,7 +273,7 @@ fn task_remote_wire_bytes_are_pinned_to_hello_version() {
         "every sample needs a pinned encoding"
     );
     for ((name, bytes), (_, pinned)) in actual.iter().zip(pinned) {
-        assert_eq!(bytes.as_str(), *pinned, "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump kxed_fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md");
+        assert_eq!(bytes.as_str(), *pinned, "{name} wire bytes changed: mixed-version nodes can no longer decode each other; bump kxed_runtime::fabric::HELLO_VERSION, append a PINNED entry and record it in CHANGELOG.md");
     }
 }
 

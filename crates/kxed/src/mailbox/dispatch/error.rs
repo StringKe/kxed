@@ -2,7 +2,7 @@ use super::wire::{DISPATCH_TIMEOUT_PAYLOAD, SCHEMA_MISMATCH_PAYLOAD};
 use crate::{AppErr, CallFailure};
 use axum::http::StatusCode;
 use kxed_core::{call_failure_error_of, FailureClass};
-use kxed_fabric::{AskError, AskHandlerError, Reject};
+use kxed_runtime::fabric::{AskError, AskHandlerError, Reject};
 use serde::{Deserialize, Serialize};
 
 /// `#[dispatch]` 调用在选路、传输、编解码或执行侧收口时的失败；函数自己的 `Err(E)` 不经过它。

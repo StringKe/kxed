@@ -5,7 +5,7 @@ use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
 use kxed_core::command::{Cell, Output, Record};
 use kxed_core::ConfigRepository;
-use kxed_task::{TaskControlError, TaskRegistration, TaskService, MAX_CRON_SCHEDULE_PAGE};
+use kxed_runtime::task::{TaskControlError, TaskRegistration, TaskService, MAX_CRON_SCHEDULE_PAGE};
 use std::fmt::Display;
 use std::future::Future;
 use std::time::{Duration, SystemTime};
@@ -29,7 +29,7 @@ async fn collect(ctx: AppCtx, custom_store: bool, json: bool) -> Result<Output, 
     } else {
         storage_scheme(&ctx)?
     };
-    let tasks = kxed_task::command_service(&ctx)?;
+    let tasks = kxed_runtime::task::command_service(&ctx)?;
     let mut failures = Vec::new();
     let backlog = section(&mut failures, &backend, "backlog", tasks.backlog().await);
     let dead = section(
@@ -51,8 +51,8 @@ async fn collect(ctx: AppCtx, custom_store: bool, json: bool) -> Result<Output, 
             failures.join("; "),
         ));
     }
-    let total = |field: fn(&kxed_task::TaskBacklog) -> u64| {
-        let sum = |rows: &Vec<kxed_task::TaskBacklog>| {
+    let total = |field: fn(&kxed_runtime::task::TaskBacklog) -> u64| {
+        let sum = |rows: &Vec<kxed_runtime::task::TaskBacklog>| {
             rows.iter()
                 .fold(0_u64, |total, row| total.saturating_add(field(row)))
         };

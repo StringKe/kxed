@@ -6,7 +6,7 @@ use kxed::__private::{DispatchReply, DISPATCH_KIND};
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::{dispatch, App, AppErr};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
     ProcessCapabilities, TaskAdmissionGates,
 };

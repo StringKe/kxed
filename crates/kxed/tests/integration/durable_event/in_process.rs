@@ -66,8 +66,8 @@ async fn a_failed_delivery_is_retried_until_the_subscriber_succeeds() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn memory_task_mode_requires_durable_storage() {
     let mut running = kxed::testing::PluginHarness::new()
-        .plugin(kxed_task::TaskPlugin::new(
-            kxed_task::TaskSettings::default(),
+        .plugin(kxed_runtime::task::TaskPlugin::new(
+            kxed_runtime::task::TaskSettings::default(),
         ))
         .boot()
         .await

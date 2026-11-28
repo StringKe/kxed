@@ -1,17 +1,12 @@
 use super::css_calc;
 use std::path::Path;
 
-/// Livecell、SDUI 与 Fly 的组件 CSS 只读设计 token，字面量会让同一行控件高度错位、动效时长各自漂移（plugins/livecell/sdui/docs/SDUI.md#设计系统）。
-const SCOPES: &[&str] = &[
-    "plugins/livecell/engine/assets/",
-    "plugins/livecell/sdui/assets/",
-    "plugins/livecell/fly/assets/",
-    "examples/fly-tenant/",
-];
+/// Livecell、SDUI 与 Fly 的组件 CSS 只读设计 token，字面量会让同一行控件高度错位、动效时长各自漂移（crates/livecell/docs/SDUI.md#设计系统）。
+const SCOPES: &[&str] = &["crates/livecell/assets/", "examples/fly-tenant/"];
 /// token 与关键帧的唯一来源，字面量只允许出现在这两份里。
 const SOURCES: &[&str] = &[
-    "plugins/livecell/engine/assets/tokens.css",
-    "plugins/livecell/engine/assets/motion.css",
+    "crates/livecell/assets/tokens.css",
+    "crates/livecell/assets/motion.css",
 ];
 const VENDOR: &str = "/assets/vendor/";
 const HEIGHTS: &[&str] = &[

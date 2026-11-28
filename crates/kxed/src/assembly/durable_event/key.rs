@@ -1,4 +1,4 @@
-use kxed_task::IdempotencyKey;
+use kxed_runtime::task::IdempotencyKey;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;

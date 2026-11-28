@@ -5,7 +5,7 @@ use crate::support;
 use anyhow::Result;
 use std::process::Command;
 
-const GOLDEN: &str = "plugins/rpc-php/tests/generated/KxedRpc.php";
+const GOLDEN: &str = "crates/plugins/tests/rpc_php/generated/KxedRpc.php";
 const SAMPLE: &str = "examples/rpc-clients/clients/php";
 
 pub(super) fn run(site: &Site) -> Result<()> {

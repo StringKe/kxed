@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-`kxed-macros` 实现 `kxed` 主包与 `kxed-core` 的全部属性宏与派生宏。业务应用无需直接依赖本 crate，在 `Cargo.toml` 引入 `kxed = "0.0.1-alpha"` 并使用 `use kxed::prelude::*;` 即可获得常用宏；宏展开会根据调用方 `Cargo.toml` 自动定位 `kxed::__private` 或对应底层 crate 路径（在线文档见 [https://kxed.dev/docs](https://kxed.dev/docs)）。
+`kxed-macros` 实现 `kxed` 主包、`kxed-core`、`kxed-runtime` 与 `kxed-plugins` 的全部属性宏与派生宏。业务应用无需直接依赖本 crate，在 `Cargo.toml` 引入 `kxed = "0.0.1-alpha"` 并使用 `use kxed::prelude::*;` 即可获得常用宏；宏展开会根据调用方 `Cargo.toml` 自动定位 `kxed::__private`、`kxed::plugins::{seaorm,settings}` 或底层 `kxed-core`、`kxed-runtime`、`kxed-plugins` 路径（在线文档见 [https://kxed.dev/docs](https://kxed.dev/docs)）。
 
 ```toml
 [dependencies]
@@ -27,6 +27,8 @@ kxed = "0.0.1-alpha"
 | `#[derive(CallFailure)]` | 为业务错误枚举声明机器码、重试分类与 HTTP 状态码 | 变体 `#[call_failure(..)]` |
 | `#[derive(Command)]` | 将结构体注册为应用二进制的 CLI 运维子命令 | 结构体 `#[command(..)]` 与字段 `#[arg(..)]`，见下文 [`#[derive(Command)]`](#derivecommand) |
 | `#[derive(Serialize, Deserialize)]` | prelude 内置 serde 派生，自动注入 `crate = "kxed::serde"`（自定义泛型边界改用 `kxed::serde::Deserialize`，见 [第一个应用](../../docs/guide/01-start.md)） | 标准 `#[serde(..)]` |
+| `#[audit]`、`#[tenant]`、`#[lock_version]` | `seaorm` feature：SeaORM 实体审计列注入、租户作用域与乐观锁（可按任意顺序叠加） | `audit`：`id`、`behavior`、`history`、`param`、`#[audit(redact)]`；`tenant`：`column`、`param`；`lock_version`：`column` |
+| `#[derive(SettingsGroup)]` | `settings` feature：为运行期设置组生成持久化元数据与 Fly 设置页表单字段定义 | 结构体与字段 `#[settings(..)]`：`name`、`label`、`label_key`、`help`、`help_key`、`skip` |
 
 此外，`kxed::tokio::main` 与 `kxed::tokio::test` 自动注入 `crate = "kxed::tokio"` 供独立程序与测试使用。未知参数或不支持的参数名（如 `identity`、`namespace`、`message`、`version`、`once`）均在编译期拦截并提示正确写法。
 
@@ -93,7 +95,7 @@ pub struct RegisterInput {
 
 ### `#[task]` 约束
 
-参数默认值见 [TASK 第 1 节](../../capabilities/task/docs/TASK.md#1-封闭类型和声明)。任务结构体须派生 `Serialize + Deserialize`，返回错误同样必须可序列化（不可用 `kxed::Result` 的 `Box<dyn Error>`，否则报 ``cannot be a Task error: Task errors are stored with the task record and must be Serialize + Deserialize``）：
+参数默认值见 [TASK 第 1 节](../runtime/docs/TASK.md#1-封闭类型和声明)。任务结构体须派生 `Serialize + Deserialize`，返回错误同样必须可序列化（不可用 `kxed::Result` 的 `Box<dyn Error>`，否则报 ``cannot be a Task error: Task errors are stored with the task record and must be Serialize + Deserialize``）：
 
 <!-- 不编译：`run` 的函数体是省略号示意 -->
 ```rust,ignore
@@ -111,12 +113,12 @@ impl NormalTask for WordCount {
 
 ### `#[on]` 与 `#[dispatch]`
 
-- **`#[on]`**：签名为 `async fn h(event: E)` 或 `async fn h(ctx: &AppCtx, event: E)`（`durable` 首参也支持 `&TaskCtx`，错误类型 `E2` 须实现 `CallFailure`，未实现时报 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``，详见 [EVENT 第 1 节](../../capabilities/event/docs/EVENT.md#1-发布与投递)）。
+- **`#[on]`**：签名为 `async fn h(event: E)` 或 `async fn h(ctx: &AppCtx, event: E)`（`durable` 首参也支持 `&TaskCtx`，错误类型 `E2` 须实现 `CallFailure`，未实现时报 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``，详见 [EVENT 第 1 节](../runtime/docs/EVENT.md#1-发布与投递)）。
 - **`#[dispatch]`**：首参须为 `ctx: &AppCtx`（生成的公开入口泛化为 `&impl AsRef<AppCtx>`），返回值须显式写成 `Result<T, E>` 且 `T`、`E` 均可序列化（否则报 `` `Result<u32, ChargeError>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize ``），`E` 须实现 `From<kxed::dispatch::DispatchError>`。
 
 ### 跨进程名字与 64 位形状指纹
 
-跨进程声明名与 `aliases` 规则见 [SPEC 第 7.12 节](../../docs/SPEC.md#712-跨进程名字与改名)，载荷编码见 [SPEC 第 7.10 节](../../docs/SPEC.md#710-载荷编码与兼容)，Resident 声明见 [Resident 第 2 节](../../capabilities/resident/docs/RESIDENT.md#2-声明)（Resident 错误缺序列化或 `Clone` 时报 ``cannot be a Resident error: Resident errors cross processes and must be Serialize + Deserialize + Clone``）。宏在编译期按声明语法 token 计算 64 位 FNV-1a 指纹用于跨节点兼容诊断（`#[task]` 计模式与出入参，`#[event]` 计字段与 serde 属性，`#[dispatch]` 计参数与返回，`#[resident]` 计错误类型字面名，`#[handles]` 计消息与回复类型）。
+跨进程声明名与 `aliases` 规则见 [SPEC 第 7.12 节](../../docs/SPEC.md#712-跨进程名字与改名)，载荷编码见 [SPEC 第 7.10 节](../../docs/SPEC.md#710-载荷编码与兼容)，Resident 声明见 [Resident 第 2 节](../runtime/docs/RESIDENT.md#2-声明)（Resident 错误缺序列化或 `Clone` 时报 ``cannot be a Resident error: Resident errors cross processes and must be Serialize + Deserialize + Clone``）。宏在编译期按声明语法 token 计算 64 位 FNV-1a 指纹用于跨节点兼容诊断（`#[task]` 计模式与出入参，`#[event]` 计字段与 serde 属性，`#[dispatch]` 计参数与返回，`#[resident]` 计错误类型字面名，`#[handles]` 计消息与回复类型）。
 
 ## `#[derive(ConfigSection)]` 与 `#[derive(CallFailure)]`
 
@@ -163,6 +165,13 @@ impl Command for ChargeOrder {
 | 结构体 `#[command(..)]` | `name`（必填）、`about`、`long_about`、`offline`、`destructive`、`owners = [P]` | `name` 为空格分隔小写路径（禁以 `serve` / `help` 开头）；`destructive` 自动注入 `--force`（字段名禁叫 `force`） |
 | 字段 `#[arg(..)]` | `long`、`short`、`default`、`range`、`help`、`value_name`、`required`、`conflicts_with`、`requires`、`required_unless` | 未标 `long`/`short` 的非 `bool` 字段按位置解析（`Vec<T>` 排末尾）；禁占全局保留名 `json`、`color`、`env`、`verbose`、`help`、`version`（短名 `v`、`h`、`V`） |
 
+## 可选特性：`seaorm` 与 `settings`
+
+`kxed-macros` 提供两个零额外运行时依赖的可选 Cargo features：
+
+- **`seaorm`**：启用 `#[audit]`、`#[tenant]`、`#[lock_version]` 三个 SeaORM 实体属性宏，展开路径优先匹配 `kxed::plugins::seaorm`，直接依赖 `kxed-plugins` 时回退到 `kxed_plugins::seaorm`。三者可在 `#[derive(DeriveEntityModel)]` 上方按任意顺序叠加。
+- **`settings`**：启用 `#[derive(SettingsGroup)]` 派生宏，展开路径优先匹配 `kxed::plugins::settings`，直接依赖 `kxed-plugins` 时回退到 `kxed_plugins::settings`，支持 `name`、`label` / `label_key`、`help` / `help_key` 与 `skip` 属性。
+
 ## E0277 编译诊断说明
 
 常见误用均通过框架 trait 的 `on_unimplemented` 在首条报错直接给出修复指引：
@@ -172,4 +181,4 @@ impl Command for ChargeOrder {
 - `#[derive(ConfigSection)]` 的 `check` 返回错误未实现 `Display`：首行报 `` #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display` ``；数值字段把 `default` 写成字符串字面量时报 `` `usize` field takes a number literal; write default = 50 without quotes ``。
 - `#[derive(Command)]` 漏写 `impl Command`：首行报 `` `ReplayOrder` derives Command but does not implement it ``；字段类型不支持解析时报 `` `T` cannot be a command argument ``。
 
-首条诊断之后 rustc 打印的底层路径（如 `kxed_core::..`、`kxed_task::..`、`kxed_resident::..`，见 [NAMING 例外表](../../docs/NAMING.md#11-例外表)）无需理会，应用代码统一按 [SPEC 的公开名字与 prelude](../../docs/SPEC.md#公开名字与-prelude) 使用 `kxed::*` 导出路径。本地文档生成：`cargo doc --locked -p kxed-macros --open`。
+首条诊断之后 rustc 打印的底层路径（如 `kxed_core::..`、`kxed_runtime::..`、`kxed_plugins::..`，见 [NAMING 例外表](../../docs/NAMING.md#11-例外表)）无需理会，应用代码统一按 [SPEC 的公开名字与 prelude](../../docs/SPEC.md#公开名字与-prelude) 使用 `kxed::*` 导出路径。本地文档生成：`cargo doc --locked -p kxed-macros --all-features --open`。

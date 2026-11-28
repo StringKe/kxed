@@ -1,0 +1,93 @@
+//! 认证插件：提供服务端可撤销令牌与 Cookie 会话、JWT 验签、Argon2id 密码运算、两步验证以及可选的内置 SeaORM 账户表，确保 HTTP 请求与长连接的身份状态和撤销语义一致。
+
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+mod account_api;
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+mod accounts;
+mod commands;
+mod config;
+mod ctx;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
+mod guards;
+mod jwt;
+mod layer;
+mod login_page;
+mod metrics;
+mod observer;
+mod password;
+mod plugin;
+mod recent_auth;
+mod scope;
+mod stateful;
+mod sync;
+mod two_factor;
+
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+)]
+pub use account_api::{AccountApiPlugin, ACCOUNT_API_CONFIRMATION_AGE};
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+)]
+pub use accounts::{
+    user_recovery_codes, users, SeaOrmAccounts, TotpRekey, ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA,
+    MIN_PASSWORD_CHARS, SOURCE_QUOTA,
+};
+pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
+pub use ctx::AppCtxAuth;
+pub use guards::{AuthGuard, AuthGuards};
+pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};
+pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
+pub use layer::{AnonymousPaths, AnonymousRule};
+pub use login_page::{login_url, return_path};
+pub use metrics::{AuthMetrics, AuthOutcome, AuthStoreOrigin};
+pub use observer::{AuthEvent, AuthObserver};
+pub use password::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
+pub use plugin::{AuthCapability, AuthPlugin, LoginPageRegistration};
+pub use recent_auth::{
+    require_recent_auth, RecentAuth, RequireRecentAuth, RequireRecentAuthService,
+    PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_SESSION_KEY,
+};
+pub use scope::TokenScope;
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+)]
+pub use stateful::SqlAuthStore;
+pub use stateful::{
+    AuthAudit, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
+    AuthSessions, AuthStore, IssuedToken, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
+    SharedAuthStore, StatefulAuthConfig, StoredAuthSession, UnavailableCause,
+};
+pub use two_factor::setup::{
+    TotpAccounts, TotpEnrollment, TotpSetup, RECOVERY_CODE_COUNT, TOTP_SETUP_LIFETIME,
+};
+pub use two_factor::totp::{
+    hash_recovery_code, matches_recovery_code, recovery_codes, TotpError, TotpSecret,
+    TOTP_STEP_SECONDS,
+};
+pub use two_factor::{
+    LoginStep, PendingLogin, StoredTotp, TwoFactorAccounts, TwoFactorLogin,
+    LOGIN_CHALLENGE_LIFETIME, TWO_FACTOR_QUOTA,
+};
+
+pub use argon2;
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+)]
+pub use sea_orm;
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(doctest)]
+mod readme_examples {}

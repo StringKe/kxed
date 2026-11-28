@@ -9,7 +9,7 @@ use std::process::Command;
 
 /// 升级时只改这一处，npm 元数据（`npm view @redocly/cli version`）给出当前版本。
 const REDOCLY: &str = "@redocly/cli@2.82.0";
-const CONFIG: &str = "plugins/openapi/redocly.yaml";
+const CONFIG: &str = "tools/xtask/assets/redocly.yaml";
 const DOCUMENT_PATH: &str = "/openapi.json";
 
 pub(super) fn run(site: &Site) -> Result<()> {
@@ -54,7 +54,7 @@ mod tests {
     #[test]
     fn the_lint_runs_a_pinned_redocly_on_the_fetched_document_with_the_repository_config() {
         let command = lint(
-            Path::new("/repo/plugins/openapi/redocly.yaml"),
+            Path::new("/repo/tools/xtask/assets/redocly.yaml"),
             Path::new("/tmp/work/openapi.json"),
             Path::new("/tmp/work"),
         );
@@ -67,7 +67,7 @@ mod tests {
                 REDOCLY,
                 "lint",
                 "--config",
-                "/repo/plugins/openapi/redocly.yaml",
+                "/repo/tools/xtask/assets/redocly.yaml",
                 "/tmp/work/openapi.json"
             ]
         );

@@ -4,7 +4,7 @@
 
 ## 核心看点
 
-- **可缓存匿名首屏与按需挂载**：全站页面通过 `LivecellPlugin::cacheable_page` 输出带 `Cache-Control: public, max-age=300` 与 `ETag` 的无 Cookie 静态首屏（见 [LIVECELL](../../plugins/livecell/engine/docs/LIVECELL.md#可缓存的匿名首屏)）；仅当访客打开搜索框或操作实时示例时才建立 Livecell 会话，爬虫连续抓取不占页面配额。
+- **可缓存匿名首屏与按需挂载**：全站页面通过 `LivecellPlugin::cacheable_page` 输出带 `Cache-Control: public, max-age=300` 与 `ETag` 的无 Cookie 静态首屏（见 [LIVECELL](../../crates/livecell/docs/LIVECELL.md#可缓存的匿名首屏)）；仅当访客打开搜索框或操作实时示例时才建立 Livecell 会话，爬虫连续抓取不占页面配额。
 - **声明式文档导航与长文自动拆页**：启动期将 `config/nav.toml` 收录的 Markdown 与 `examples/*/README.md` 一次性编译进内存；超过 80000 字节的长合同文档按 `config/parts.toml` 自动拆成独立子页并改写跨页锚点，历史旧地址由 `src/legacy.rs` 执行 `301` / `308` 规范跳转。
 - **服务端语法高亮与内嵌前端资产**：Rust、TypeScript、Java、SQL、TOML 等代码在服务端直接着色；流程图在页面出现 `mermaid` 块时才按需加载 `/vendor/mermaid.min.js`（上游版本与许可证见 [assets/vendor/README.md](assets/vendor/README.md)）；`[http.compression]` 在进程内直接输出 br / gzip / zstd 压缩响应（见 [CONFIGURATION](../../docs/CONFIGURATION.md)）。
 - **站点自托管后端能力演示**：站点进程自身真实运行 WebSocket 在线人数、Task、Event、Cron、Resident 与只读 RPC 六项能力，并为 `404` 与 `429` / `503` 提供不消耗 Livecell 渲染容量的静态兜底页。

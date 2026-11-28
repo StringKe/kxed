@@ -112,23 +112,10 @@ bytes = "1"
 ciborium = "0.2.2"
 kxed = { path = "../crates/kxed", features = ["fuzz"] }
 kxed-core = { path = "../crates/core", features = ["fuzz", "multipart"] }
-kxed-event = { path = "../capabilities/event" }
-kxed-fabric = { path = "../crates/fabric", features = ["fuzz"] }
-kxed-i18n = { path = "../plugins/i18n/catalog" }
-kxed-livecell = { path = "../plugins/livecell/engine" }
-kxed-livecell-fly = { path = "../plugins/livecell/fly", features = ["fuzz"] }
-kxed-livecell-sdui = { path = "../plugins/livecell/sdui", features = ["fuzz"] }
-kxed-plugin-auth = { path = "../plugins/auth", features = ["fuzz"] }
-kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz", "fly"] }
-# `s3` 带进的 crc-fast 另产出 cdylib，macOS 上带 sancov 插桩链接不过；Range 解码不需要 S3。
-kxed-plugin-object-store = { path = "../plugins/object-store", default-features = false, features = ["fuzz"] }
-kxed-plugin-seaorm = { path = "../plugins/seaorm", default-features = false, features = ["fuzz", "sqlite"] }
-kxed-plugin-search = { path = "../plugins/search", features = ["fuzz"] }
-kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
-kxed-plugin-session = { path = "../plugins/session", features = ["fuzz"] }
-kxed-presence = { path = "../capabilities/presence", features = ["fuzz"] }
-kxed-resident = { path = "../capabilities/resident", features = ["fuzz"] }
-kxed-task = { path = "../capabilities/task", features = ["fuzz", "storage-redis"] }
+kxed-i18n = { path = "../crates/i18n" }
+kxed-livecell = { path = "../crates/livecell", features = ["fly-seaorm", "fuzz", "sdui"] }
+kxed-plugins = { path = "../crates/plugins", features = ["auth", "fuzz", "livecell-fly", "object-store", "seaorm-sqlite", "search", "security", "session"] }
+kxed-runtime = { path = "../crates/runtime", features = ["event", "fabric", "fuzz", "presence", "resident", "task-redis"] }
 libfuzzer-sys = "0.4.13"
 serde = "1"
 # session_record 断言重编码后 data 相等，浮点必须精确往返。

@@ -1,7 +1,9 @@
 use super::record::decoded;
 use super::{TestApp, EVENT_LIMIT};
-use kxed_task::testing::{decode_input, Submitted};
-use kxed_task::{Exclusive, TaskOutcome, TaskPriority, TaskService, TaskSpec, TaskStatus, Unique};
+use kxed_runtime::task::testing::{decode_input, Submitted};
+use kxed_runtime::task::{
+    Exclusive, TaskOutcome, TaskPriority, TaskService, TaskSpec, TaskStatus, Unique,
+};
 use std::fmt::Write as _;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, SystemTime};

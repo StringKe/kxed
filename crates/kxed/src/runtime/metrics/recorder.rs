@@ -60,7 +60,7 @@ pub(crate) fn render_into(output: &mut String) {
 #[cfg(test)]
 mod tests {
     use crate::runtime::boot_runtime;
-    use kxed_fabric::FabricSettings as InternalFabricConfig;
+    use kxed_runtime::fabric::FabricSettings as InternalFabricConfig;
     use std::sync::Arc;
     use std::time::Duration;
 

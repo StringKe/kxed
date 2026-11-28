@@ -57,7 +57,7 @@ async fn cluster_push_relays_to_live_peers() {
     )
     .await;
     let app_fabric = running
-        .state::<kxed_fabric::FabricHandle>()
+        .state::<kxed_runtime::fabric::FabricHandle>()
         .expect("app fabric")
         .as_ref()
         .clone();
@@ -118,7 +118,7 @@ async fn inbound_relay_lands_on_local_pages_without_echo() {
     )
     .await;
     let app_fabric = running
-        .state::<kxed_fabric::FabricHandle>()
+        .state::<kxed_runtime::fabric::FabricHandle>()
         .expect("app fabric")
         .as_ref()
         .clone();
@@ -139,8 +139,8 @@ async fn inbound_relay_lands_on_local_pages_without_echo() {
     });
     let header = r#"{"version":6,"epoch":[0,0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
     peer.tell_segmented(
-        kxed_fabric::Dest::Node(target),
-        kxed_fabric::KIND_PLUGIN_SESSION,
+        kxed_runtime::fabric::Dest::Node(target),
+        kxed_runtime::fabric::KIND_PLUGIN_SESSION,
         bytes::Bytes::from(header),
         bytes::Bytes::from(serde_json::to_vec(&relay).unwrap()),
     )

@@ -9,9 +9,9 @@ use crate::runtime::{
     TransportLimits,
 };
 use crate::topic::{TopicFanout, TOPIC_MEMBERSHIPS_PER_CONNECTION};
-use kxed_event::EventService;
-use kxed_fabric::FabricHandle;
-use kxed_presence::PresenceService;
+use kxed_runtime::event::EventService;
+use kxed_runtime::fabric::FabricHandle;
+use kxed_runtime::presence::PresenceService;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -47,7 +47,7 @@ impl RuntimeViewPlugin {
 /// `FabricHandle::set_queue_depth` 的唯一生产者：没有它，mesh 上每个进程的 queue_depth 恒为 0，`(depth, NodeId)` 选路退化成「最小 NodeId 通吃」。
 async fn publish_queue_depth(
     fabric: FabricHandle,
-    service: Arc<kxed_task::TaskService>,
+    service: Arc<kxed_runtime::task::TaskService>,
     dispatch: Arc<crate::mailbox::DispatchLoad>,
     stop: PluginStopToken,
 ) -> PluginResult {
@@ -70,7 +70,7 @@ impl Plugin for RuntimeViewPlugin {
         dependencies
             .require::<PresencePlugin>()
             .require::<EventPlugin>()
-            .after::<kxed_task::TaskPlugin>();
+            .after::<kxed_runtime::task::TaskPlugin>();
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
@@ -85,7 +85,7 @@ impl Plugin for RuntimeViewPlugin {
             .map_err(|error| PluginError::message(error.to_string()))?;
         let topics =
             TopicFanout::new(self.transport.connections_max * TOPIC_MEMBERSHIPS_PER_CONNECTION);
-        let task_service = ctx.require_state::<kxed_task::TaskService>().ok();
+        let task_service = ctx.require_state::<kxed_runtime::task::TaskService>().ok();
         let runtime = compose_runtime(
             RuntimeComponents {
                 fabric: kernel.fabric.clone(),
@@ -112,7 +112,9 @@ impl Plugin for RuntimeViewPlugin {
         })?;
         if let Some(service) = task_service {
             if !kxed_core::command::CommandProcess::is_active(&ctx.app_state()) {
-                if kernel.fabric.discovery_mode() == kxed_fabric::FabricDiscoveryMode::Storage {
+                if kernel.fabric.discovery_mode()
+                    == kxed_runtime::fabric::FabricDiscoveryMode::Storage
+                {
                     super::peer_discovery::spawn(&ctx, kernel.fabric.clone(), service.clone())?;
                 }
                 ctx.spawn(
@@ -139,8 +141,8 @@ impl Plugin for RuntimeViewPlugin {
 mod tests {
     use super::*;
     use crate::plugin::PluginStopSignal;
-    use kxed_fabric::{EchoHandler, FabricSettings, ProcessCapabilities};
-    use kxed_task::{
+    use kxed_runtime::fabric::{EchoHandler, FabricSettings, ProcessCapabilities};
+    use kxed_runtime::task::{
         AppCtxTasks as _, NormalTask, TaskCtx, TaskMode, TaskService, TaskSettings, TaskSpec,
     };
 

@@ -1,0 +1,5 @@
+error: #[audit(redact)] marks a column of the change history; add `history` to #[audit(..)]
+  --> tests/seaorm/ui/fail/redact_without_history.rs:10:9
+   |
+10 |     pub id_number: String,
+   |         ^^^^^^^^^

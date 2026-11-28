@@ -32,13 +32,13 @@ use dispatch::{
     invoke_dispatch, split_key, ContainedDispatch, DISPATCH_TIMEOUT_PAYLOAD,
     SCHEMA_MISMATCH_PAYLOAD,
 };
-use kxed_event::EventService;
-use kxed_fabric::{
+use kxed_runtime::event::EventService;
+use kxed_runtime::fabric::{
     AskHandlerError, Dest, Envelope, FabricHandle, MailboxHandler, ProcessCapabilities, Reject,
     KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT,
     KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
-use kxed_presence::{ClientFrame, PresenceRuntime};
+use kxed_runtime::presence::{ClientFrame, PresenceRuntime};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 

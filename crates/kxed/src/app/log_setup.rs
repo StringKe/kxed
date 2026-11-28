@@ -109,7 +109,7 @@ impl App {
         let mut layers = filtered_layers(&directives, format, std::io::stderr, layers)?;
         // 启动档命令同样启动 `InspectPlugin`，与服务进程装同一组层，它不会因找不到 Layer 而告警。
         #[cfg(feature = "inspect")]
-        layers.push(Box::new(kxed_plugin_inspect::layer()));
+        layers.push(Box::new(kxed_plugins::inspect::layer()));
         install_layers(layers)?;
         Ok(())
     }

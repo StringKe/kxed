@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 /// 专门断言重名被拒的用例文件：两处声明都在同一个文件里时放行。
 const REJECTION_TESTS: &[&str] = &[
-    "capabilities/event/tests/naming.rs",
+    "crates/runtime/tests/event/naming.rs",
     "crates/kxed/tests/ui/pass/name_collisions.rs",
 ];
 

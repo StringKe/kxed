@@ -1,10 +1,10 @@
 use super::entity;
 use kxed::plugins::seaorm::async_trait;
-use kxed_plugin_seaorm::sea_orm::{DatabaseConnection, DbErr};
-use kxed_plugin_seaorm::sea_orm_migration::{
+use kxed_plugins::seaorm::sea_orm::{DatabaseConnection, DbErr};
+use kxed_plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed_plugin_seaorm::{dialect, migrate_serialized, MigrationLock};
+use kxed_plugins::seaorm::{dialect, migrate_serialized, MigrationLock};
 
 /// 多副本同时首启时只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已记录。
 pub(crate) fn migration_lock() -> MigrationLock {

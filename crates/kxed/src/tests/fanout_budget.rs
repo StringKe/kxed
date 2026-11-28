@@ -70,7 +70,7 @@ async fn process_outbound_budget_rejects_a_fresh_connection_and_recovers_after_d
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");
-    let payload = || Bytes::from(vec![0_u8; kxed_fabric::MAX_PAYLOAD]);
+    let payload = || Bytes::from(vec![0_u8; kxed_runtime::fabric::MAX_PAYLOAD]);
     let before = runtime.process_outbound_bytes.available_permits();
     assert_eq!(before, PROCESS_OUTBOUND_BYTE_CAPACITY);
 
@@ -89,7 +89,7 @@ async fn process_outbound_budget_rejects_a_fresh_connection_and_recovers_after_d
         }
     }
     let frame_bytes = (before - runtime.process_outbound_bytes.available_permits()) / admitted;
-    assert!(frame_bytes >= kxed_fabric::MAX_PAYLOAD);
+    assert!(frame_bytes >= kxed_runtime::fabric::MAX_PAYLOAD);
     assert_eq!(admitted, PROCESS_OUTBOUND_BYTE_CAPACITY / frame_bytes);
     assert!(connections.len() > PROCESS_OUTBOUND_BYTE_CAPACITY / CONNECTION_OUTBOUND_BYTE_CAPACITY);
     let (fresh, _) = connections.last().expect("fresh connection");
@@ -125,7 +125,7 @@ async fn saturating_slow_readers_cannot_keep_a_fresh_connection_busy() {
     let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
         .await
         .expect("runtime");
-    let payload = || Bytes::from(vec![0_u8; kxed_fabric::MAX_PAYLOAD]);
+    let payload = || Bytes::from(vec![0_u8; kxed_runtime::fabric::MAX_PAYLOAD]);
     let before = runtime.process_outbound_bytes.available_permits();
 
     let (probe, mut probe_receiver) = new_connection(&runtime);

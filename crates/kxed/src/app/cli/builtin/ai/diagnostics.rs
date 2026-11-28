@@ -32,7 +32,7 @@ pub(super) fn collect(
         }
     }
     if !has_plugin("Security") {
-        let mut rate_limited: Vec<&str> = kxed_procedure::procedures()
+        let mut rate_limited: Vec<&str> = kxed_runtime::procedure::procedures()
             .map(|reg| reg.descriptor)
             .filter(|desc| desc.layers.iter().any(|layer| layer.name == "rate_limit"))
             .map(|desc| desc.name)

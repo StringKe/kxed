@@ -1,7 +1,7 @@
 use super::super::log_tell_reject;
 use crate::log_window::LogWindow;
 use crate::protocol::support::EventCount;
-use kxed_fabric::Reject;
+use kxed_runtime::fabric::Reject;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 

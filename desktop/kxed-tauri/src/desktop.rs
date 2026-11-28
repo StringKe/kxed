@@ -6,7 +6,7 @@ use crate::page::PageSessions;
 use crate::snapshot::Session;
 use crate::stream::LAG_LIMIT;
 use kxed_core::{AppCtx, AppErr, IdempotencyKeyHeader};
-use kxed_procedure::{
+use kxed_runtime::procedure::{
     self as procedure, CallMeta, CallRequest, Capabilities, Credential, Origin, Placement,
     RpcRouter, WireOutput,
 };

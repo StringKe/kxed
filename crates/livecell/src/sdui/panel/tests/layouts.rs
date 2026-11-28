@@ -1,0 +1,268 @@
+//! 三种导航摆放、固定顶栏与多标签页栏的渲染合同：根节点属性、导航落在哪一块、Mix 侧栏只含当前一级，标签栏只交出当前页的路径与标题。
+
+use super::admin_navigation;
+use crate::sdui::panel::{
+    Brand, Navigation, NavigationGroup, NavigationItem, NavigationMode, PanelLayout, RouteSkeleton,
+};
+
+/// 从含 `needle` 的开始标签起，到其后第一个 `close` 为止的片段。
+fn region<'a>(html: &'a str, needle: &str, close: &str) -> &'a str {
+    let found = html
+        .find(needle)
+        .unwrap_or_else(|| panic!("{needle} missing in {html}"));
+    let start = html[..found].rfind('<').expect("tag start");
+    let end = start
+        + html[start..]
+            .find(close)
+            .unwrap_or_else(|| panic!("{close} after {needle}"));
+    &html[start..end]
+}
+
+fn layout(mode: NavigationMode, path: &str) -> String {
+    PanelLayout::make()
+        .brand(Brand::make("Acme"))
+        .navigation(admin_navigation().resolve_public(path))
+        .navigation_mode(mode)
+        .render()
+        .into_string()
+}
+
+#[test]
+fn side_is_the_default_and_keeps_navigation_and_breadcrumb_where_they_were() {
+    let html = PanelLayout::make()
+        .navigation(admin_navigation().resolve_public("/orders"))
+        .breadcrumb_from_navigation()
+        .render()
+        .into_string();
+    assert!(html.contains("data-kxed-layout=\"side\""), "{html}");
+    assert!(html.contains("data-kxed-header=\"fixed\""), "{html}");
+    assert!(region(&html, "<aside", "</aside>").contains("href=\"/orders\""));
+    assert!(!html.contains("kxed-topnav"), "{html}");
+    assert!(region(&html, "class=\"kxed-panel-topbar\"", "</header>").contains("kxed-breadcrumbs"));
+}
+
+#[test]
+fn top_puts_every_entry_in_the_topbar_and_keeps_the_full_tree_for_the_narrow_drawer() {
+    let html = layout(NavigationMode::Top, "/admin/users/roles");
+    assert!(html.contains("data-kxed-layout=\"top\""), "{html}");
+    let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
+    assert!(topbar.contains("data-kxed-topnav=\"top\""), "{topbar}");
+    assert!(topbar.contains("class=\"kxed-brand"), "{topbar}");
+    // 有子项的一级入口是下拉：Shop 与 Admin 分组，Users 下的 Roles 也在面板里。
+    assert!(topbar.contains("x-data=\"kxedDisclosure()\""), "{topbar}");
+    for url in [
+        "/orders",
+        "/customers",
+        "/admin/users",
+        "/admin/users/roles",
+        "/admin/docs",
+    ] {
+        assert!(
+            topbar.contains(&format!("href=\"{url}\"")),
+            "{url}: {topbar}"
+        );
+    }
+    assert!(topbar.contains("aria-current=\"page\""), "{topbar}");
+    // 抽屉在窄屏才出现，默认关着，里面是整棵树。
+    assert!(html.contains("data-kxed-sidebar=\"collapsed\""), "{html}");
+    assert!(html.contains("x-data=\"kxedSidebar()\""), "{html}");
+    assert!(region(&html, "<aside", "</aside>").contains("href=\"/orders\""));
+    // 顶栏留给导航，面包屑改在内容区顶部。
+    assert!(!topbar.contains("kxed-breadcrumbs"));
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+}
+
+#[test]
+fn top_ignores_a_fixed_or_removed_sidebar_because_the_drawer_is_its_only_narrow_navigation() {
+    let html = PanelLayout::make()
+        .navigation(admin_navigation().resolve_public("/orders"))
+        .navigation_mode(NavigationMode::Top)
+        .fixed_sidebar()
+        .without_sidebar()
+        .render()
+        .into_string();
+    assert!(html.contains("<aside"), "{html}");
+    assert!(html.contains("class=\"kxed-panel-toggle\""), "{html}");
+}
+
+#[test]
+fn mix_sidebar_carries_every_section_and_hides_all_but_the_current_one() {
+    let html = layout(NavigationMode::Mix, "/admin/users");
+    let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
+    // 顶栏入口与侧栏分段共用序号：浏览器点顶栏时据此先换侧栏，不等往返。
+    let shop = region(topbar, "href=\"/customers\"", "</a>");
+    let admin = region(topbar, "href=\"/admin/users\"", "</a>");
+    assert!(shop.contains("data-kxed-section=\"0\""), "{shop}");
+    assert!(admin.contains("data-kxed-section=\"1\""), "{admin}");
+    let aside = region(&html, "<aside", "</aside>");
+    let hidden_shop = region(aside, "data-kxed-section=\"0\"", "<nav");
+    assert!(hidden_shop.contains("hidden"), "{hidden_shop}");
+    let current = region(aside, "data-kxed-section=\"1\"", "<nav");
+    assert!(!current.contains("hidden"), "{current}");
+    assert!(aside.contains("data-kxed-section-title"), "{aside}");
+}
+
+#[test]
+fn mix_section_link_declares_the_skeleton_of_its_landing_page() {
+    let navigation = Navigation::new()
+        .item(NavigationItem::make("Home", "/").skeleton(RouteSkeleton::Dashboard))
+        .group(
+            NavigationGroup::make("Shop")
+                .item(NavigationItem::make("Orders", "/orders").skeleton(RouteSkeleton::ListMedia)),
+        );
+    let html = PanelLayout::make()
+        .navigation(navigation.resolve_public("/"))
+        .navigation_mode(NavigationMode::Mix)
+        .render()
+        .into_string();
+    let shop = region(&html, "href=\"/orders\"", "</a>");
+    assert!(shop.contains("data-kxed-skeleton=\"list-media\""), "{shop}");
+}
+
+#[test]
+fn mix_shows_groups_in_the_topbar_and_only_the_current_group_in_the_sidebar() {
+    let html = layout(NavigationMode::Mix, "/admin/users");
+    assert!(html.contains("data-kxed-layout=\"mix\""), "{html}");
+    let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
+    assert!(topbar.contains("data-kxed-topnav=\"mix\""), "{topbar}");
+    // 一级入口是链接，唯一的下拉是放不下时收纳入口的「更多」。
+    assert_eq!(topbar.matches("kxedDisclosure").count(), 1, "{topbar}");
+    // 一级入口链到分组里第一个可见页面，当前分组高亮。
+    let shop = region(topbar, "href=\"/customers\"", "</a>");
+    assert!(
+        shop.contains(">Shop<") && !shop.contains("data-kxed-active"),
+        "{shop}"
+    );
+    let admin = region(topbar, "href=\"/admin/users\"", "</a>");
+    assert!(
+        admin.contains(">Admin<") && admin.contains("data-kxed-active=\"true\""),
+        "{admin}"
+    );
+    let aside = region(&html, "<aside", "</aside>");
+    assert!(
+        aside.contains("href=\"/admin/users\"") && aside.contains("href=\"/admin/docs\""),
+        "{aside}"
+    );
+    // 分组名在顶栏上，侧栏不出分组头，也不重复品牌位；分组名成了侧栏导航区的可访问名。
+    assert!(!aside.contains("kxed-nav-group-header"), "{aside}");
+    assert!(!aside.contains("kxed-brand"), "{aside}");
+    assert!(aside.contains("aria-label=\"Admin\""), "{aside}");
+}
+
+#[test]
+fn top_keeps_a_hidden_copy_of_every_entry_in_the_more_dropdown_for_the_browser_to_reveal() {
+    let html = layout(NavigationMode::Top, "/admin/users/roles");
+    let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
+    assert!(topbar.contains("x-data=\"kxedTopnav()\""), "{topbar}");
+    let more = region(topbar, "kxed-topnav-more", "</nav>");
+    assert!(more.contains("hidden"), "{more}");
+    assert!(more.contains(">More<") || more.contains("更多"), "{more}");
+    // 分组与带子项的入口以小标题加缩进子项收纳，没有子项的入口是链接。
+    for index in 0..2 {
+        let row = region(more, &format!("data-kxed-overflow=\"{index}\""), "</li><li");
+        assert!(row.contains("hidden"), "{row}");
+        assert!(row.contains("kxed-topnav-heading"), "{row}");
+    }
+    assert!(more.contains("href=\"/admin/users/roles\""), "{more}");
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+}
+
+#[test]
+fn mix_more_dropdown_keeps_the_section_index_so_a_click_still_swaps_the_sidebar_first() {
+    let html = layout(NavigationMode::Mix, "/admin/users");
+    let topbar = region(&html, "class=\"kxed-panel-topbar\"", "</header>");
+    let more = region(topbar, "kxed-topnav-more", "</nav>");
+    let row = region(more, "data-kxed-overflow=\"1\"", "</li>");
+    assert!(row.contains("data-kxed-section=\"1\""), "{row}");
+    assert!(row.contains("href=\"/admin/users\""), "{row}");
+}
+
+#[test]
+fn mix_drops_the_sidebar_when_the_current_entry_has_nothing_below_it() {
+    let navigation = Navigation::new()
+        .item(NavigationItem::make("Home", "/"))
+        .group(NavigationGroup::make("Shop").item(NavigationItem::make("Orders", "/orders")));
+    let html = PanelLayout::make()
+        .navigation(navigation.resolve_public("/"))
+        .navigation_mode(NavigationMode::Mix)
+        .render()
+        .into_string();
+    assert!(!html.contains("<aside"), "{html}");
+    assert!(!html.contains("data-kxed-sidebar"), "{html}");
+    assert!(!html.contains("kxedSidebar"), "{html}");
+    let home = region(&html, "href=\"/\"", "</a>");
+    assert!(home.contains("aria-current=\"page\""), "{home}");
+}
+
+#[test]
+fn the_sidebar_preference_key_follows_the_panel_scope() {
+    let render = |layout: PanelLayout| {
+        layout
+            .navigation(admin_navigation().resolve_public("/admin/users/roles"))
+            .render()
+            .into_string()
+    };
+    let shared = render(PanelLayout::make());
+    assert!(
+        shared.contains("data-kxed-sidebar-key=\"kxed-sidebar\""),
+        "{shared}"
+    );
+    let compact = render(PanelLayout::make().sidebar_scope("compact"));
+    assert!(
+        compact.contains("data-kxed-sidebar-key=\"kxed-sidebar:compact\""),
+        "{compact}"
+    );
+    let fixed = render(PanelLayout::make().fixed_sidebar().sidebar_scope("compact"));
+    assert!(!fixed.contains("data-kxed-sidebar-key"), "{fixed}");
+}
+
+#[test]
+fn fixed_header_can_be_switched_off() {
+    let html = PanelLayout::make()
+        .without_fixed_header()
+        .render()
+        .into_string();
+    assert!(html.contains("data-kxed-header=\"static\""), "{html}");
+}
+
+#[test]
+fn the_tabs_bar_hands_the_browser_only_the_current_page_and_its_storage_key() {
+    let html = PanelLayout::make()
+        .navigation(admin_navigation().resolve_public("/admin/users/roles"))
+        .tabs_bar()
+        .render()
+        .into_string();
+    let bar = region(&html, "class=\"kxed-panel-tabs\"", "</nav>");
+    assert!(bar.contains("x-data=\"kxedTabsBar()\""), "{bar}");
+    assert!(bar.contains("data-kxed-tabs-key=\"kxed-tabs\""), "{bar}");
+    assert!(
+        bar.contains("data-kxed-tab-path=\"/admin/users/roles\""),
+        "{bar}"
+    );
+    assert!(bar.contains("data-kxed-tab-title=\"Roles\""), "{bar}");
+    assert!(bar.contains("data-kxed-tab-home=\"/customers\""), "{bar}");
+    assert!(
+        bar.contains("data-kxed-tab-home-title=\"Customers\""),
+        "{bar}"
+    );
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+
+    let scoped = PanelLayout::make()
+        .tabs_bar_scope("admin")
+        .tab_title("Settings")
+        .heading("Ignored")
+        .render()
+        .into_string();
+    assert!(
+        scoped.contains("data-kxed-tabs-key=\"kxed-tabs:admin\""),
+        "{scoped}"
+    );
+    assert!(
+        scoped.contains("data-kxed-tab-title=\"Settings\""),
+        "{scoped}"
+    );
+    assert!(!scoped.contains("data-kxed-tab-home"), "{scoped}");
+
+    let plain = PanelLayout::make().render().into_string();
+    assert!(!plain.contains("kxed-panel-tabs"), "{plain}");
+}

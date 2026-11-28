@@ -1,0 +1,69 @@
+use kxed_core::{is_reserved_http_path, ConfigError, ConfigSection};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+#[derive(Clone, Debug, Deserialize)]
+#[non_exhaustive]
+pub struct OpenApiConfig {
+    /// 文档 JSON 的路径。
+    pub path: String,
+    /// API 参考页的路径；不设时不挂参考页。
+    pub docs_path: Option<String>,
+    /// 写进文档 `info.title`。
+    pub title: String,
+    /// 写进文档 `info.version`，是接口版本，与应用版本无关。
+    pub version: String,
+}
+
+kxed_core::config_section!(OpenApiConfig, owners = [crate::openapi::OpenApiPlugin]);
+
+impl ConfigSection for OpenApiConfig {
+    const NAMESPACE: &'static str = "openapi";
+
+    fn defaults() -> Value {
+        json!({
+            "path": "/openapi.json",
+            "title": "API",
+            "version": "1.0.0"
+        })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        route_path("path", &self.path)?;
+        if let Some(docs) = &self.docs_path {
+            route_path("docs_path", docs)?;
+            if *docs == self.path {
+                return Err(invalid("docs_path must differ from path"));
+            }
+        }
+        for (key, value) in [("title", &self.title), ("version", &self.version)] {
+            if value.trim().is_empty() {
+                return Err(invalid(format!("{key} must not be empty")));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn route_path(key: &str, path: &str) -> Result<(), ConfigError> {
+    let shaped = path.len() > 1 && path.starts_with('/') && !path.ends_with('/');
+    let literal = path
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"/._~-".contains(&byte));
+    if !shaped || !literal {
+        return Err(invalid(format!(
+            "{key} must start with '/', not end with '/' and use only letters, digits and / . _ ~ -, for example \"/openapi.json\""
+        )));
+    }
+    if is_reserved_http_path(path) {
+        return Err(invalid(format!("{key} {path} is reserved by kxed")));
+    }
+    Ok(())
+}
+
+fn invalid(message: impl Into<String>) -> ConfigError {
+    ConfigError::Section {
+        namespace: OpenApiConfig::NAMESPACE,
+        message: message.into(),
+    }
+}

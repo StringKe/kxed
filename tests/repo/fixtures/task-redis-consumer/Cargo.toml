@@ -11,4 +11,4 @@ categories = ["web-programming::http-server", "web-programming::websocket", "asy
 
 [dependencies]
 kxed = { version = "=0.0.1-alpha", features = ["task-redis"] }
-kxed-task = { version = "=0.0.1-alpha", features = ["storage-redis"] }
+kxed-runtime = { version = "=0.0.1-alpha", features = ["task-redis"] }

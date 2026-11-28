@@ -93,7 +93,7 @@ receivers:
 26. **`KxedDatabasePoolSaturated`**：业务连接池耗尽而独立健康探测池仍通（`/readyz` 保持 200）；排查慢 SQL 与长事务锁等待，在数据库上限内调大 `database.max_connections` 或扩容。
 27. **`KxedSearchSyncLagHigh`**：最旧未同步 outbox 行（`kxed_search_sync_lag_seconds`）超 5m 并持续 10m；结合 `kxed_search_sync_relay_round_failure_total`、`kxed_search_sync_relay_last_success_timestamp_seconds`、`kxed_search_sync_pending_rows` 及 `outcome="abandoned"` warn 日志排查检索引擎写入吞吐与 `timeout` 配置。
 28. **`KxedSearchSyncRelayStalled`**：relay 近 5m 有失败且超 5m 无成功轮次（持续 10m，lag 指标停滞低估积压）；排查 outbox 数据库连接、凭据与 relay warn 日志。
-29. **`KxedSearchDeadLettered`**：近 10m 有记录写入 `kxed_search_dead_letter`；读取死信错误修复 mapping 冲突或超限文档后重放（凭据错误不进死信，见 [`SYNC.md`](../../plugins/search/docs/SYNC.md)）。
+29. **`KxedSearchDeadLettered`**：近 10m 有记录写入 `kxed_search_dead_letter`；读取死信错误修复 mapping 冲突或超限文档后重放（凭据错误不进死信，见 [`SYNC.md`](../../crates/plugins/docs/SEARCH-SYNC.md)）。
 30. **`KxedAuthSessionStoreFailing`（critical）**：认证、授权或会话后端连续 5m 报错返回 503，按以下三项指标分流修复 Redis/SQL 可达性与慢查询（恢复后 5m 自动熄灭）：
     - **认证侧**：查 `kxed_auth_unavailable_total{reason}`、`kxed_auth_store_timeout_total{guard,source}` 与 warn 日志 `authentication unavailable`。
     - **授权侧**：查 `kxed_authz_decisions_total{outcome="unavailable",guard}` 与 warn 日志 `authorization unavailable`。
@@ -104,7 +104,7 @@ receivers:
 34. **`KxedResidentTickStuck` / `KxedEventHandlerStuck`**：`kxed_resident_tick_in_flight` 或 `kxed_event_handler_in_flight{name}` 大于 0 但完成计数（`kxed_resident_tick_total`、`kxed_event_handler_total`）停滞满 15m（撑满队列会计入 `kxed_event_drop_total`）；为外部 IO 补 `tokio::time::timeout`，长耗时逻辑迁入 Task。
 35. **`KxedSearchSyncStatusStalled`**：relay 正常但积压统计查询（`kxed_search_sync_status_last_success_timestamp_seconds` / `kxed_search_sync_status_failure_total`）超 5m 失败，导致 lag 指标冻结；查 warn 日志 `search sync status refresh failed` 并优化 outbox 表索引与清理。
 36. **`KxedFabricMeshTickStalled`**：本节点 `kxed_fabric_mesh_tick_stall_total` 增长（导致对端误报第 4 条静默告警）；排查容器 CPU throttling、宿主机 steal time 或 async 线程内的同步阻塞代码。
-37. **`KxedDatabaseReleaseCheckFailing`**：`kxed_database_release_close_total{reason="timeout"|"error"}` 连续 10m 增长，客户端断连后数据库仍在跑未结束语句；调大 `database.release_ping_timeout` 或调小 `database.statement_timeout`（见 [`plugins/seaorm/README.md`](../../plugins/seaorm/README.md)）。
+37. **`KxedDatabaseReleaseCheckFailing`**：`kxed_database_release_close_total{reason="timeout"|"error"}` 连续 10m 增长，客户端断连后数据库仍在跑未结束语句；调大 `database.release_ping_timeout` 或调小 `database.statement_timeout`（见 [`crates/plugins/docs/SEAORM.md`](../../crates/plugins/docs/SEAORM.md)）。
 38. **`KxedLivecellUploadFailing` / `KxedLivecellUploadDiscardFailed`**：前者为 `kxed_livecell_upload_handler_total{outcome="failed"}` 占比连续 10m 超 10%（客户端收 422），查上传卷与对象存储；后者为 `kxed_livecell_upload_discard_total{outcome="failed"}` 增长，查存储删除权限并清理残留文件。
 39. **`KxedHttp5xxRatioHigh`（>5% 满 10m） / `KxedHttp5xxRatioCritical`（>25% 满 5m）**：到 Grafana 按 `route` 定位高错误路由，排查其下游数据库、Redis 或外部服务；随新版本上线出现时立即回滚。
 40. **`KxedHttpRequestAbandonRatioHigh`**：`kxed_http_request_abandon_total{reason="client_gone"}` 占比连续 10m 超 5%，说明后端响应慢于客户端或网关超时被提前掐断；对照路由耗时优化慢接口并对齐各级网关超时。
@@ -119,7 +119,7 @@ receivers:
 49. **`KxedSecurityRateBackendFailing`（critical）**：`kxed_security_reject_total{reason="rate_backend"}` 连续 5m 增长，受保护公开路由全部回 `503`（即使 Redis `/readyz` 仍为绿）；排查限流 Redis 延迟、`security.rate_limit.backend_timeout` 或进程内低频档计数表打满。
 50. **`KxedPresenceAdmissionSaturated`**：`kxed_presence_admission_reject_total` 连续 10m 拒单（单进程上限 262144 条路由或 64MiB uid）；对照 `kxed_presence_uids` 与 `kxed_presence_uid_bytes` 排查超长 uid 或断连未释放泄漏。
 51. **`KxedListenerFailed`**：`kxed_listener_error_total{protocol}` 捕获 EMFILE/ENFILE/ENOBUFS 等套接字错误（日志 `listener I/O failed; retrying after backoff`）；调高 `LimitNOFILE` 并排查句柄泄漏。
-52. **`KxedLivecellUploadStoreProcessLocal`**：集群模式下 `kxed_livecell_upload_store_degraded == 1`；将上传改为共享存储并在 handler 标注 `UploadLocality::Shared`（见 [`LIVECELL.md`](../../plugins/livecell/engine/docs/LIVECELL.md)）。
+52. **`KxedLivecellUploadStoreProcessLocal`**：集群模式下 `kxed_livecell_upload_store_degraded == 1`；将上传改为共享存储并在 handler 标注 `UploadLocality::Shared`（见 [`LIVECELL.md`](../../crates/livecell/docs/LIVECELL.md)）。
 53. **`KxedSessionStoreProcessLocal` / `KxedCacheProcessLocal`**：运行期入网节点 `kxed_session_store_degraded` 或 `kxed_cache_degraded` 为 `1`；改配共享 `redis`（或数据库 session），确属预期时列入 `fabric.allow_process_local`。
 54. **`KxedSecurityRateLimitProcessLocal`**：集群节点 `kxed_security_rate_limit_process_local_clustered == 1`，单客户端可获 N 倍限流额度；启用 `security-redis` 并设 `security.rate_limit.backend = "redis"`，或对预期无 Redis 的拓扑配置 silence。
 55. **`KxedEventDurableSkipped`**：`kxed_event_durable_skip_total{name}` 增长，存在绕过 facade 直接调底层 `EventService::emit` 导致跳过持久订阅者的代码；改为调用 `ctx.emit(event).await` 并从业务表补发遗漏副作用。
@@ -129,7 +129,7 @@ receivers:
 59. **`KxedFlyLoginLimitSaturated`**：`kxed_fly_login_limit_saturation_total` 捕获账户或 2FA 尝试撞满限额；查询 `fly_login_limits` 与 `fly_users.challenge_failures`，在边缘网关按网段限流并要求高频撞库账户重置密码。
 60. **`KxedTaskCronReconcileRetired`**：启动对账自动取消了当前构建未声明的命名 Cron（`kxed_task_cron_reconcile_retire_total`）；若属误撤，检查是否遗留了过高的 `tasks.cron.generation` 覆盖变量，删掉后重启新构建实例恢复。
 61. **`KxedTaskCronReconcileFailed`**：启动 Cron 对账重试耗尽失败（`kxed_task_cron_reconcile_failure_total`）；恢复 Task 存储后等待下个租期自动重试，急需停用的旧计划可经 `TaskService::cron_schedules` 与 `lookup_cron` 手动 `cancel`。
-62. **`KxedTaskDeadLettered`**：`kxed_task_terminal_total{state="dead"}` 增长（含名为 `kxed.event.durable` 的持久事件投递）；列出死信核对失败码（见 [EVENT 第 1 节](../../capabilities/event/docs/EVENT.md#1-发布与投递)），修复后 `requeue_dead` 重放或 `purge_dead` 清理。
+62. **`KxedTaskDeadLettered`**：`kxed_task_terminal_total{state="dead"}` 增长（含名为 `kxed.event.durable` 的持久事件投递）；列出死信核对失败码（见 [EVENT 第 1 节](../../crates/runtime/docs/EVENT.md#1-发布与投递)），修复后 `requeue_dead` 重放或 `purge_dead` 清理。
 63. **`KxedDatabasePoolNearLimit`**：`kxed_database_pool_connections{state="in_use"}` 连续 10m 达 `kxed_database_pool_connection_limit` 的 90%；结合 `kxed_database_query_duration_seconds` 优化慢事务并扩容连接池。
 64. **`KxedDatabaseQueryLatencyHigh`**：某类 `operation` 平均 SQL 耗时连续 10m 超 1s；配置 `database.slow_statement_threshold` 输出慢查询（target `sqlx::query`），补齐索引或排查锁等待。
 65. **`KxedTaskQueueWaitHigh`**：`kxed_task_queue_wait_seconds` p95 连续 10m 超 60s；用 `task queue list` 检查是否暂停，对照 `kxed_task_running_items` 执行 `./app task queue update <queue> --concurrency <n>` 临时提并发（事后 `--reset-concurrency`），或拆分慢队列、扩容 worker。
@@ -150,7 +150,7 @@ receivers:
 | `KxedAuthSessionStoreFailing`、`KxedSecurityRateBackendFailing` | `for: 5m` | critical |
 | `KxedSearchDeadLettered`、`KxedFabricMeshTickStalled`、`KxedLivecellUploadDiscardFailed`、`KxedListenerFailed` | 无 `for`（近 10m 出现一次即触发） | warning |
 | `KxedFlyLoginLimitSaturated`、`KxedAuthLoginLimitSaturated` | 无 `for`（近 5m 出现一次即触发） | warning |
-| `KxedResidentDeactivateForced` | 无 `for`（近 10m 出现一次即触发，停机阶段另查退出码，见 [`RESIDENT.md`](../../capabilities/resident/docs/RESIDENT.md)） | critical |
+| `KxedResidentDeactivateForced` | 无 `for`（近 10m 出现一次即触发，停机阶段另查退出码，见 [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)） | critical |
 
 变更窗口内的告警静默（silence）与抑制（inhibit）规范：
 

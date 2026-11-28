@@ -180,7 +180,7 @@ async fn main() -> kxed::Result<()> {
 ```
 
 > [!IMPORTANT]
-> 如果业务里还要按账号统计密码输错次数，请把小写用户名与 `ClientIp::bucket()` 拼成组合键调用 `RateLimiter::check`（登录成功后调 `clear` 清零）。切勿单拿未登录请求传来的用户名做限流键，否则攻击者高频刷某个用户名就会把真实用户锁在门外（详见 [来源 key 与限流](../../plugins/security/README.md#来源-key-与限流) 与 [`SECURITY.md`](../../SECURITY.md#http-与-websocket-默认防线)）。
+> 如果业务里还要按账号统计密码输错次数，请把小写用户名与 `ClientIp::bucket()` 拼成组合键调用 `RateLimiter::check`（登录成功后调 `clear` 清零）。切勿单拿未登录请求传来的用户名做限流键，否则攻击者高频刷某个用户名就会把真实用户锁在门外（详见 [来源 key 与限流](../../crates/plugins/docs/SECURITY.md#来源-key-与限流) 与 [`SECURITY.md`](../../SECURITY.md#http-与-websocket-默认防线)）。
 
 ## 验证
 
@@ -233,9 +233,9 @@ reports
 
 ## 内建账户 JSON 路由与存储
 
-如果不想自己建用户表和手写登录逻辑，配合 `SeaOrmPlugin` 直接使用 `AuthPlugin::new().with_accounts()` 并挂载 `AccountApiPlugin::new("/api/auth")`，就能一键获得 `/login`、`/login/two-factor`、`/logout`、`/confirm-password`、`/totp` 和 `/totp/confirm` 标准接口（链式加 `.with_registration()` 开启注册接口，加 `.with_issuer("Books API")` 设置手机验证器显示名，详见 [账户 JSON 路由](../../plugins/auth/README.md#账户-json-路由)；需要定制路径见 [JSON API 的用户账户与登录](19-api.md#用户账户与登录)）。
+如果不想自己建用户表和手写登录逻辑，配合 `SeaOrmPlugin` 直接使用 `AuthPlugin::new().with_accounts()` 并挂载 `AccountApiPlugin::new("/api/auth")`，就能一键获得 `/login`、`/login/two-factor`、`/logout`、`/confirm-password`、`/totp` 和 `/totp/confirm` 标准接口（链式加 `.with_registration()` 开启注册接口，加 `.with_issuer("Books API")` 设置手机验证器显示名，详见 [账户 JSON 路由](../../crates/plugins/docs/AUTH-README.md#账户-json-路由)；需要定制路径见 [JSON API 的用户账户与登录](19-api.md#用户账户与登录)）。
 
-注意 `MemoryAuthStore` 只保存在单进程内存里，重启就会清空。正式上线或部署多进程时，请按下表选择合适的账户与会话接入方式（用户主键也会自动写入数据表的审计列，建议统一使用 `"1"` 这类整数文本，详见 [认证合同](../../plugins/auth/docs/AUTH.md)）：
+注意 `MemoryAuthStore` 只保存在单进程内存里，重启就会清空。正式上线或部署多进程时，请按下表选择合适的账户与会话接入方式（用户主键也会自动写入数据表的审计列，建议统一使用 `"1"` 这类整数文本，详见 [认证合同](../../crates/plugins/docs/AUTH.md)）：
 
 | 接入方式 | 适用场景 | 提供的能力 |
 | --- | --- | --- |
@@ -245,9 +245,9 @@ reports
 
 ## 确认密码与两步验证设置
 
-- **哈希生成与平滑升级**：注册和改密时调用 `ctx.password_verifier()?.hash(form.password).await?` 生成 Argon2id 哈希（配置项为 `auth.password.hash_*`；Cookie 会话登录可在 `LoginOptions` 里传 `remember` 开启 `auth.stateful.remember_lifetime`）。日后调高哈希强度参数时，旧用户登录会返回 `PasswordCheck::Rehashed(new_hash)`，顺手写回用户表即可无感升级（见 [auth README 的登录时升级哈希](../../plugins/auth/README.md#登录时升级哈希)）。
-- **二次密码确认**：未带有效确认头时返回 `403` `auth_password_confirmation_required`；确认密码输错返回 `422` `invalid_password`，300 秒内连续输错 5 次返回 `429`（见 [确认密码](../../plugins/auth/README.md#确认密码)）。
-- **TOTP 两步验证**：通过 `TotpSetup` 的 `begin`、`confirm`、`disable` 和 `regenerate_recovery_codes` 即可接入手机验证器 App（自定义账户表只需实现 `TotpAccounts`，见 [JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)）。
+- **哈希生成与平滑升级**：注册和改密时调用 `ctx.password_verifier()?.hash(form.password).await?` 生成 Argon2id 哈希（配置项为 `auth.password.hash_*`；Cookie 会话登录可在 `LoginOptions` 里传 `remember` 开启 `auth.stateful.remember_lifetime`）。日后调高哈希强度参数时，旧用户登录会返回 `PasswordCheck::Rehashed(new_hash)`，顺手写回用户表即可无感升级（见 [auth README 的登录时升级哈希](../../crates/plugins/docs/AUTH-README.md#登录时升级哈希)）。
+- **二次密码确认**：未带有效确认头时返回 `403` `auth_password_confirmation_required`；确认密码输错返回 `422` `invalid_password`，300 秒内连续输错 5 次返回 `429`（见 [确认密码](../../crates/plugins/docs/AUTH-README.md#确认密码)）。
+- **TOTP 两步验证**：通过 `TotpSetup` 的 `begin`、`confirm`、`disable` 和 `regenerate_recovery_codes` 即可接入手机验证器 App（自定义账户表只需实现 `TotpAccounts`，见 [JSON 应用的 TOTP 管理](../../crates/plugins/docs/AUTH-README.md#json-应用的-totp-管理)）。
 
 生成两步验证绑定二维码密钥的第一步写法如下：
 
@@ -262,7 +262,7 @@ async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
 
 ## 角色与权限
 
-角色和权限列表由 `AuthPlugin::with_access` 注册（如果漏注册，所有权限检查都会返回 `403` 并在日志提示 `guard has no GuardAccess source`）。权限字符串支持 `*` 全通配和 `report.*` 前缀通配（见 [认证合同的角色与权限](../../plugins/auth/docs/AUTH.md#角色与权限)）；如果要签发只允许调少数接口的受限个人访问令牌，在 `LoginOptions` 里只填部分 `abilities` 即可（见 [AUTH 签发与使用](../../plugins/auth/docs/AUTH.md#签发与使用)）。
+角色和权限列表由 `AuthPlugin::with_access` 注册（如果漏注册，所有权限检查都会返回 `403` 并在日志提示 `guard has no GuardAccess source`）。权限字符串支持 `*` 全通配和 `report.*` 前缀通配（见 [认证合同的角色与权限](../../crates/plugins/docs/AUTH.md#角色与权限)）；如果要签发只允许调少数接口的受限个人访问令牌，在 `LoginOptions` 里只填部分 `abilities` 即可（见 [AUTH 签发与使用](../../crates/plugins/docs/AUTH.md#签发与使用)）。
 
 日常业务写成 [Procedure](23-procedures.md) 时直接在函数宏上声明即可，与原生 HTTP 路由的对应关系如下：
 
@@ -275,7 +275,7 @@ async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
 | 检查能否操作某条记录 | 参数用 `Found<E>` 并标 `can = "update"` | 查出数据后调 `ctx.authorize("update", &row).await?` | `403` 或 `404` |
 | 敏感操作二次密码确认 | `recent_auth = "15m"` | `.layer(require_recent_auth(..))` | `403` `auth_password_confirmation_required` |
 
-WebSocket 长连接内可用 `socket.require_role("admin").await?` 检查角色并用 `socket.revalidate_every(..)` 定期重验令牌是否被撤销（见 [Ws 的方法](../WEBSOCKET.md#ws-的方法) 与 [撤销与活动](../../plugins/auth/docs/AUTH.md#撤销与活动)）；想把所有 URL 与 HTTP 方法的角色表集中写在一处管理时，开启 `authz` feature 并挂载 `AuthorizationPlugin::new()`（见 [authz README](../../plugins/authz/README.md)）。
+WebSocket 长连接内可用 `socket.require_role("admin").await?` 检查角色并用 `socket.revalidate_every(..)` 定期重验令牌是否被撤销（见 [Ws 的方法](../WEBSOCKET.md#ws-的方法) 与 [撤销与活动](../../crates/plugins/docs/AUTH.md#撤销与活动)）；想把所有 URL 与 HTTP 方法的角色表集中写在一处管理时，开启 `authz` feature 并挂载 `AuthorizationPlugin::new()`（见 [authz README](../../crates/plugins/docs/AUTHZ.md)）。
 
 ## 对象级授权
 
@@ -309,7 +309,7 @@ App::new()
     .gate_before(|_, grants| grants.has_role("super-admin").then_some(Decision::Allow));
 ```
 
-- **裁决响应与界面判断**：`Decision::Deny` 返回 `403`，`Decision::NotFound` 返回 `404`（用于隐藏私有记录是否存在）；只拿布尔值决定按钮显隐时调 `ctx.can("update", &post).await?`（漏注册 `App::policy` 时返回 `500` `policy_not_registered`，见 [认证合同的对象级授权](../../plugins/auth/docs/AUTH.md#对象级授权)）。
+- **裁决响应与界面判断**：`Decision::Deny` 返回 `403`，`Decision::NotFound` 返回 `404`（用于隐藏私有记录是否存在）；只拿布尔值决定按钮显隐时调 `ctx.can("update", &post).await?`（漏注册 `App::policy` 时返回 `500` `policy_not_registered`，见 [认证合同的对象级授权](../../crates/plugins/docs/AUTH.md#对象级授权)）。
 - **在后台任务里鉴权**：操作需要丢给 `#[task]` 异步运行时，在请求里调 `who.for_task()` 把身份打包进任务参数，执行任务时调 `ctx.authorize_as(&self.who, "update", &post).await?` 即可（见 [SPEC 执行位置](../SPEC.md#执行位置)）。
 
 ## 常见排错
@@ -324,6 +324,6 @@ App::new()
 ## 参考
 
 - [签名 URL、加密与 webhook](18-signing-webhooks.md)：`app.key` 主密钥、限时签名链接、加密 Cookie 与 Webhook 验签
-- [`AUTH.md`](../../plugins/auth/docs/AUTH.md)：Cookie 会话、令牌存储边界、[认证事件](../../plugins/auth/docs/AUTH.md#认证事件) 与 [模拟登录](../../plugins/auth/docs/AUTH.md#模拟登录)
-- [auth README 的未登录跳转](../../plugins/auth/README.md#服务端渲染页面的未登录跳转) 与 [JSON 两步登录](../../plugins/auth/README.md#json-两步登录)
+- [`AUTH.md`](../../crates/plugins/docs/AUTH.md)：Cookie 会话、令牌存储边界、[认证事件](../../crates/plugins/docs/AUTH.md#认证事件) 与 [模拟登录](../../crates/plugins/docs/AUTH.md#模拟登录)
+- [auth README 的未登录跳转](../../crates/plugins/docs/AUTH-README.md#服务端渲染页面的未登录跳转) 与 [JSON 两步登录](../../crates/plugins/docs/AUTH-README.md#json-两步登录)
 - [审计字段](../AUDIT.md) 与 [fly-tenant 示例](../../examples/fly-tenant/README.md)

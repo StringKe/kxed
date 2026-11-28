@@ -21,7 +21,7 @@ pub use exact::{
 };
 use guard::run_local_until;
 pub(super) use guard::ContainedDispatch;
-use kxed_fabric::{AskError, AskHandlerError, Dest, NodeId, Reject};
+use kxed_runtime::fabric::{AskError, AskHandlerError, Dest, NodeId, Reject};
 pub(crate) use load::DispatchLoad;
 use load::DispatchReservation;
 pub use local::{decode_dispatch_args, dispatch_local_until};
@@ -47,7 +47,7 @@ pub type DispatchFuture =
 pub type DispatchCall = fn(AppCtx, Bytes) -> DispatchFuture;
 
 /// 全部 `#[dispatch]` 共用的 Fabric kind；函数由帧头的 64 位键区分。
-pub const DISPATCH_KIND: u16 = kxed_fabric::KIND_RESERVED + 1;
+pub const DISPATCH_KIND: u16 = kxed_runtime::fabric::KIND_RESERVED + 1;
 
 #[doc(hidden)]
 pub struct DispatchRegistration {
@@ -218,7 +218,7 @@ pub async fn dispatch_remote_until_detailed(
     payload: Bytes,
     deadline: tokio::time::Instant,
 ) -> std::result::Result<Bytes, DispatchRemoteError> {
-    if payload.len() > kxed_fabric::MAX_PAYLOAD {
+    if payload.len() > kxed_runtime::fabric::MAX_PAYLOAD {
         return Err(DispatchRemoteError::Dispatch(DispatchError::TooLarge));
     }
     let mut rejected = Vec::new();
@@ -249,7 +249,7 @@ pub async fn dispatch_remote_until_detailed(
         {
             Ok(bytes) => return Ok(bytes),
             Err(AskError::Handler(bytes))
-                if bytes.as_ref() == kxed_fabric::HANDLER_PANIC_PAYLOAD =>
+                if bytes.as_ref() == kxed_runtime::fabric::HANDLER_PANIC_PAYLOAD =>
             {
                 return Err(DispatchRemoteError::HandlerPanic)
             }

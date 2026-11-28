@@ -38,7 +38,7 @@ selected_overlay=deploy/k8s/gateway-api/app
 kubectl kustomize "$selected_overlay" | grep 'image: .*@sha256:'
 ```
 
-`App::cron` 代次默认取二进制构建时刻（固定 `SOURCE_DATE_EPOCH` 前提见 [回退到上一版 binary](../README.md#回退到上一版-binary)），正常更新 digest 无需额外配置；`kubectl rollout undo` 回退上一版 digest 且需恢复上一版 Cron 声明时，临时注入 `KXED__TASKS__CRON__GENERATION`（取当前 `date +%s`），下次发版前移除（见 [TASK 第 5 节](../../capabilities/task/docs/TASK.md#5-trigger-和-cron-occurrence)）。
+`App::cron` 代次默认取二进制构建时刻（固定 `SOURCE_DATE_EPOCH` 前提见 [回退到上一版 binary](../README.md#回退到上一版-binary)），正常更新 digest 无需额外配置；`kubectl rollout undo` 回退上一版 digest 且需恢复上一版 Cron 声明时，临时注入 `KXED__TASKS__CRON__GENERATION`（取当前 `date +%s`），下次发版前移除（见 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)）。
 
 ## 选择一个最终 overlay
 
@@ -48,7 +48,7 @@ kubectl kustomize "$selected_overlay" | grep 'image: .*@sha256:'
 # 1. 创建命名空间与共享 Task 存储 Secret（严禁用单 Pod 临时目录或本地 SQLite）
 : "${TASK_URL_FILE:?set the protected file containing the shared Task database URL}"
 kubectl create namespace kxed --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n kxed create secret generic kxed-task-storage \
+kubectl -n kxed create secret generic kxed-runtime-storage \
   --from-file=url="$TASK_URL_FILE"
 
 # 2. 创建生产资源 overlay Secret（文件结构参考 examples/full-backend/config/environments/external）
@@ -63,7 +63,7 @@ kubectl -n kxed create secret generic kxed-resources \
   --from-file=auth.toml="$RESOURCE_CONFIG_DIR/auth.toml"
 
 # 3. 创建 Fabric 集群预共享密钥 Secret（必选，缺失会停在 CreateContainerConfigError）
-kubectl -n kxed create secret generic kxed-fabric \
+kubectl -n kxed create secret generic kxed-runtime \
   --from-literal=psk="$(openssl rand -hex 32)"
 ```
 
@@ -72,7 +72,7 @@ Secret 与配置挂载硬性约束（由 `cargo xtask kustomize-contract` 静态
 - **挂载路径边界**：`kxed-resources` 独占挂载 `/etc/kxed/environments/production`；禁止设 `KXED_CONFIG_DIR`、禁止挂载 `/etc/kxed` 根或非 production 子路径、禁止用 `envFrom` 引入 ConfigMap。
 - **密钥引用方式**：禁止用 ConfigMap 存放密钥，容器 `env` 引用 `KXED_CREDENTIALS_KEY`、`KXED__AUTH__JWT__SECRET`、`KXED__APP__KEY`、`KXED__SESSION__COOKIE__PROTECTION__KEY`、`KXED__FABRIC__PSK`、`KXED__FABRIC__PSK_ACCEPT` 时只能用 `secretKeyRef`。
 - **外部存储与主密钥**：`database.toml` 必须显式写出连接池参数（覆盖基础层单连接 SQLite 默认值）；`app.toml` 全集群共用（轮换见 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换)），`auth.toml` 提供受保护路由所需的 HS256 JWT 密钥（见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)），Deployment 强制 `KXED__SESSION__COOKIE__SECURE=true` 要求前置入口终止 TLS。
-- **Fabric 发现与 PSK 轮换**：Pod 经 downward API 注入 `KXED__FABRIC__POD_IP`，并通过 `publishNotReadyAddresses: true` 的 headless `kxed-mesh` 在就绪前完成 gossip 汇合；轮换 PSK 按 [Fabric 密钥轮换](../../crates/fabric/docs/FABRIC-TRANSPORT.md#密钥轮换) 三阶段改 `psk`/`psk_accept` 并 `rollout restart`（见 [`SECURITY.md`](../../SECURITY.md)）。
+- **Fabric 发现与 PSK 轮换**：Pod 经 downward API 注入 `KXED__FABRIC__POD_IP`，并通过 `publishNotReadyAddresses: true` 的 headless `kxed-mesh` 在就绪前完成 gossip 汇合；轮换 PSK 按 [Fabric 密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换) 三阶段改 `psk`/`psk_accept` 并 `rollout restart`（见 [`SECURITY.md`](../../SECURITY.md)）。
 - **可信代理与豁免网段**：直连 `app`/`split` 设 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`；`ingress/*` 与 `gateway-api/*` 设为 `forwarded_headers`（前置 L4 LB 须保留源 IP），并将 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` 设为真实 Pod 网段（示例为 `10.244.0.0/16`，见 [来源地址与限流](../README.md#来源地址与限流)）。
 - **入口命名空间标签**：部署前必须给网关 Pod 所在 namespace 打标签 `kubectl label namespace <ingress-namespace> kxed.io/http-ingress=true`（`hostNetwork` 控制器改为节点 `ipBlock`），否则 `8080` 流量被 NetworkPolicy 拦截超时。
 
@@ -178,9 +178,9 @@ helm install traefik traefik --repo https://traefik.github.io/charts --version 4
 
 数据面后端与容器生命周期契约：
 
-- **共享 Redis 与进程内数据面**：`app` 与 `split` 多副本同时接 HTTP，`KXED__FABRIC__ALLOW_PROCESS_LOCAL` 仅写 `cache`，并强制将 `session`、`cache`、`security.rate_limit` 后端设为 `redis`（Redis 须配 `maxmemory-policy noeviction`，见 [cache Redis 后端](../../plugins/cache/README.md#redis-后端) 与 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)）；`public` 另设 `KXED__RESIDENTS__HOSTING__ENABLED=false`（见 [split 拓扑里的 Resident](../README.md#split-拓扑里的-resident)）。
+- **共享 Redis 与进程内数据面**：`app` 与 `split` 多副本同时接 HTTP，`KXED__FABRIC__ALLOW_PROCESS_LOCAL` 仅写 `cache`，并强制将 `session`、`cache`、`security.rate_limit` 后端设为 `redis`（Redis 须配 `maxmemory-policy noeviction`，见 [cache Redis 后端](../../crates/plugins/docs/CACHE.md#redis-后端) 与 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)）；`public` 另设 `KXED__RESIDENTS__HOSTING__ENABLED=false`（见 [split 拓扑里的 Resident](../README.md#split-拓扑里的-resident)）。
 - **探针与启动预算**：`startupProbe`（`periodSeconds: 2`、`timeoutSeconds: 2`、`failureThreshold: 30`，共 60s 预算）与 `livenessProbe` 请求 `9090` 的 `/healthz`；调大数据库、Redis 或 Task 的 `startup_timeout`（默认各 10s）时必须同步调大 `failureThreshold`。
-- **就绪门控**：`readinessProbe` 请求 `9090` 的 `/readyz`；承载 Resident 的 Pod 首次就绪需等待 gossip 汇合加接管跨度（默认 7.5s，期间回 `503` `resident takeover pending`），运行期放置面连续 degraded 超 30s 也会回 `503` 摘流（见 [`RESIDENT.md`](../../capabilities/resident/docs/RESIDENT.md)）。
+- **就绪门控**：`readinessProbe` 请求 `9090` 的 `/readyz`；承载 Resident 的 Pod 首次就绪需等待 gossip 汇合加接管跨度（默认 7.5s，期间回 `503` `resident takeover pending`），运行期放置面连续 degraded 超 30s 也会回 `503` 摘流（见 [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)）。
 - **无损停机与安全加固**：收到 SIGTERM 后 `/readyz` 立即转 `503`（`draining`），继续接纳请求满 `server.shutdown.drain_delay`（默认 5s）后再停止接纳并排空，严禁配置 `preStop`，固定 `terminationGracePeriodSeconds: 30`（见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)）；容器全程非 root、只读根文件系统、禁提权、清空 Linux capabilities 且不挂 ServiceAccount token。
 
 ### 内存上限

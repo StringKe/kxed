@@ -11,7 +11,11 @@ pub(super) async fn run_task_barrier(ctx: &PluginStop) -> PluginResult {
     let Ok(view) = ctx.require_state::<RuntimeViewState>() else {
         return Ok(());
     };
-    let Some(service) = view.runtime.plugin_state.get::<kxed_task::TaskService>() else {
+    let Some(service) = view
+        .runtime
+        .plugin_state
+        .get::<kxed_runtime::task::TaskService>()
+    else {
         return Ok(());
     };
     let residual = residual(ctx);
@@ -50,8 +54,8 @@ fn shutdown_budget(remaining: Duration, residual: Duration, reserve: Duration) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed_task::TaskService;
-    use kxed_task::TaskSettings;
+    use kxed_runtime::task::TaskService;
+    use kxed_runtime::task::TaskSettings;
 
     #[test]
     fn a_timed_out_drain_still_leaves_shutdown_the_task_reserve() {

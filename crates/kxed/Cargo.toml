@@ -15,7 +15,19 @@ exclude = ["tests/**"]
 
 [features]
 default = []
-testing = ["kxed-core/testing", "kxed-procedure/testing", "kxed-task/testing", "kxed-event/testing", "dep:reqwest", "reqwest/cookies", "reqwest/form", "reqwest/query", "dep:tokio-tungstenite", "dep:tempfile", "dep:libc", "kxed-plugin-http-client?/testing", "kxed-plugin-seaorm?/testing", "kxed-plugin-livecell?/testing"]
+testing = [
+    "kxed-core/testing",
+    "kxed-runtime/testing",
+    "dep:reqwest",
+    "reqwest/cookies",
+    "reqwest/form",
+    "reqwest/query",
+    "dep:tokio-tungstenite",
+    "dep:tempfile",
+    "dep:libc",
+    "kxed-plugins?/testing",
+    "kxed-livecell?/testing",
+]
 fuzz = []
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
@@ -23,79 +35,79 @@ http2 = ["hyper/http2", "hyper-util/http2"]
 grpc = ["http2", "dep:tonic", "tonic/router"]
 compression = ["tower-http/compression-gzip", "tower-http/compression-br", "tower-http/compression-zstd"]
 static-files = ["tower-http/fs", "tower-http/set-header"]
-multipart = ["kxed-core/multipart", "kxed-plugin-object-store?/multipart"]
+multipart = ["kxed-core/multipart"]
 otel = ["dep:opentelemetry", "dep:opentelemetry_sdk", "dep:opentelemetry-otlp", "dep:opentelemetry-proto", "dep:prost", "dep:reqwest", "reqwest/blocking", "dep:opentelemetry-appender-tracing", "dep:tracing-opentelemetry", "tracing-subscriber/registry"]
-task-sql = ["dep:sea-orm", "kxed-core/sea-orm", "kxed-task/storage-sql"]
-task-sqlite = ["task-sql", "kxed-task/storage-sqlite"]
-task-postgres = ["task-sql", "kxed-task/storage-postgres"]
-task-mysql = ["task-sql", "kxed-task/storage-mysql"]
-task-redis = ["kxed-task/storage-redis"]
-task-redis-tls = ["task-redis", "kxed-task/storage-redis-tls"]
-auth = ["dep:kxed-plugin-auth", "kxed-plugin-livecell?/auth"]
-auth-session = ["auth", "session", "kxed-plugin-auth/session"]
-auth-sqlite = ["auth", "kxed-plugin-auth/storage-sqlite"]
-auth-postgres = ["auth", "kxed-plugin-auth/storage-postgres"]
-auth-mysql = ["auth", "kxed-plugin-auth/storage-mysql"]
-authz = ["auth", "dep:kxed-plugin-authz", "kxed-plugin-livecell?/authz"]
-cache = ["dep:kxed-plugin-cache"]
-cache-redis = ["cache", "redis", "kxed-plugin-cache/storage-redis"]
-consensus = ["dep:kxed-plugin-consensus"]
-device-lease = ["cache", "dep:kxed-plugin-device-lease"]
-draw = ["dep:kxed-plugin-draw"]
-http-client = ["dep:kxed-plugin-http-client", "kxed-plugin-notify?/http"]
-i18n = ["dep:kxed-plugin-i18n"]
-inspect = ["dep:kxed-plugin-inspect"]
-ip = ["dep:kxed-plugin-ip"]
-ip-update = ["ip", "http-client", "kxed-plugin-ip/update"]
-ledger = ["dep:kxed-plugin-ledger"]
-ledger-sql = ["ledger", "kxed-plugin-ledger/storage-sql"]
-features = ["dep:kxed-plugin-features"]
-cluster-backends =["redis", "task-redis", "kxed-plugin-session?/storage-redis", "kxed-plugin-cache?/storage-redis", "kxed-plugin-security?/storage-redis", "kxed-plugin-reliable-push?/storage-redis", "kxed-plugin-state-machine?/storage-redis"]
-livecell = ["dep:kxed-plugin-livecell", "i18n"]
-livecell-sdui = ["livecell", "kxed-plugin-livecell/sdui"]
-livecell-fly = ["livecell-sdui", "auth-session", "session", "dep:kxed-livecell-fly", "kxed-plugin-livecell/fly", "kxed-plugin-settings?/fly"]
-livecell-fly-seaorm = ["livecell-fly", "kxed-livecell-fly/seaorm", "kxed-plugin-livecell/fly-seaorm"]
-livecell-object-store = ["livecell", "object-store", "kxed-plugin-livecell/object-store"]
-notify = ["dep:kxed-plugin-notify"]
-object-store = ["dep:kxed-plugin-object-store"]
-openapi = ["dep:kxed-plugin-openapi"]
-procedure-client = ["kxed-procedure/client"]
-reliable-push = ["dep:kxed-plugin-reliable-push"]
-reliable-push-redis = ["reliable-push", "redis", "kxed-plugin-reliable-push/storage-redis"]
-redis = ["dep:kxed-plugin-redis"]
-rpc-java = ["dep:kxed-plugin-rpc-java"]
-rpc-php = ["dep:kxed-plugin-rpc-php"]
-rpc-ts = ["dep:kxed-plugin-rpc-ts"]
-rpc-grpc = ["dep:kxed-plugin-rpc-grpc"]
-rpc-mcp = ["dep:kxed-plugin-rpc-mcp"]
-redis-tls = ["redis", "kxed-plugin-redis/tls"]
-redis-tls-ring = ["redis", "kxed-plugin-redis/tls-ring"]
-redis-sentinel = ["redis", "kxed-plugin-redis/sentinel"]
-redis-replicas = ["redis", "kxed-plugin-redis/replicas"]
-redis-unix-sockets = ["redis", "kxed-plugin-redis/unix-sockets"]
-security = ["dep:kxed-plugin-security", "kxed-plugin-livecell?/security"]
-security-redis = ["security", "redis", "kxed-plugin-security/storage-redis"]
-session = ["dep:kxed-plugin-session"]
-settings = ["dep:kxed-plugin-settings"]
-session-redis = ["session", "redis", "kxed-plugin-session/storage-redis"]
-state-machine = ["dep:kxed-plugin-state-machine"]
-state-machine-redis = ["state-machine", "redis", "kxed-plugin-state-machine/storage-redis"]
-seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "task-postgres", "kxed-plugin-auth?/storage-postgres", "kxed-plugin-session?/storage-postgres", "kxed-plugin-state-machine?/storage-postgres", "kxed-livecell-fly?/storage-postgres"]
-seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "task-mysql", "kxed-plugin-auth?/storage-mysql", "kxed-plugin-session?/storage-mysql", "kxed-plugin-state-machine?/storage-mysql", "kxed-livecell-fly?/storage-mysql"]
-seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite", "task-sqlite", "kxed-plugin-auth?/storage-sqlite", "kxed-plugin-session?/storage-sqlite", "kxed-plugin-state-machine?/storage-sqlite", "kxed-livecell-fly?/storage-sqlite"]
-seaorm-migration = ["kxed-plugin-seaorm?/migration"]
-seaorm-object-store = ["object-store", "multipart", "kxed-plugin-seaorm?/object-store"]
-seaorm-decimal = ["kxed-plugin-seaorm?/decimal"]
-seaorm-time = ["kxed-plugin-seaorm?/time"]
-search = ["dep:kxed-plugin-search"]
-search-elasticsearch = ["search", "kxed-plugin-search/elasticsearch"]
-search-opensearch = ["search", "kxed-plugin-search/opensearch"]
-search-clickhouse = ["search", "kxed-plugin-search/clickhouse"]
-search-lake = ["search", "kxed-plugin-search/lake"]
-search-meilisearch = ["search", "kxed-plugin-search/meilisearch"]
-search-typesense = ["search", "kxed-plugin-search/typesense"]
-templates = ["dep:kxed-plugin-templates"]
-templates-autoreload = ["templates", "kxed-plugin-templates/autoreload"]
+task-sql = ["dep:sea-orm", "kxed-core/sea-orm", "kxed-runtime/task-sql"]
+task-sqlite = ["task-sql", "kxed-runtime/task-sqlite"]
+task-postgres = ["task-sql", "kxed-runtime/task-postgres"]
+task-mysql = ["task-sql", "kxed-runtime/task-mysql"]
+task-redis = ["kxed-runtime/task-redis"]
+task-redis-tls = ["task-redis", "kxed-runtime/task-redis-tls"]
+auth = ["dep:kxed-plugins", "kxed-plugins/auth"]
+auth-session = ["auth", "session", "kxed-plugins/auth-session"]
+auth-sqlite = ["auth", "kxed-plugins/auth-sqlite"]
+auth-postgres = ["auth", "kxed-plugins/auth-postgres"]
+auth-mysql = ["auth", "kxed-plugins/auth-mysql"]
+authz = ["auth", "dep:kxed-plugins", "kxed-plugins/authz"]
+cache = ["dep:kxed-plugins", "kxed-plugins/cache"]
+cache-redis = ["cache", "redis", "kxed-plugins/cache-redis"]
+consensus = ["dep:kxed-plugins", "kxed-plugins/consensus"]
+device-lease = ["cache", "dep:kxed-plugins", "kxed-plugins/device-lease"]
+draw = ["dep:kxed-plugins", "kxed-plugins/draw"]
+http-client = ["dep:kxed-plugins", "kxed-plugins/http-client"]
+i18n = ["dep:kxed-plugins", "kxed-plugins/i18n"]
+inspect = ["dep:kxed-plugins", "kxed-plugins/inspect"]
+ip = ["dep:kxed-plugins", "kxed-plugins/ip"]
+ip-update = ["ip", "http-client", "kxed-plugins/ip-update"]
+ledger = ["dep:kxed-plugins", "kxed-plugins/ledger"]
+ledger-sql = ["ledger", "kxed-plugins/ledger-sql"]
+features = ["dep:kxed-plugins", "kxed-plugins/features"]
+cluster-backends = ["redis", "task-redis"]
+livecell = ["dep:kxed-plugins", "kxed-plugins/livecell", "i18n"]
+livecell-sdui = ["livecell", "kxed-plugins/livecell-sdui"]
+livecell-fly = ["livecell-sdui", "auth-session", "session", "dep:kxed-livecell", "kxed-livecell/fly", "kxed-plugins/livecell-fly"]
+livecell-fly-seaorm = ["livecell-fly", "kxed-livecell/fly-seaorm", "kxed-plugins/livecell-fly-seaorm"]
+livecell-object-store = ["livecell", "object-store", "kxed-plugins/livecell-object-store"]
+notify = ["dep:kxed-plugins", "kxed-plugins/notify"]
+object-store = ["dep:kxed-plugins", "kxed-plugins/object-store"]
+openapi = ["dep:kxed-plugins", "kxed-plugins/openapi"]
+procedure-client = ["kxed-runtime/procedure-client"]
+reliable-push = ["dep:kxed-plugins", "kxed-plugins/reliable-push"]
+reliable-push-redis = ["reliable-push", "redis", "kxed-plugins/reliable-push-redis"]
+redis = ["dep:kxed-plugins", "kxed-plugins/redis"]
+rpc-java = ["dep:kxed-plugins", "kxed-plugins/rpc-java"]
+rpc-php = ["dep:kxed-plugins", "kxed-plugins/rpc-php"]
+rpc-ts = ["dep:kxed-plugins", "kxed-plugins/rpc-ts"]
+rpc-grpc = ["dep:kxed-plugins", "kxed-plugins/rpc-grpc"]
+rpc-mcp = ["dep:kxed-plugins", "kxed-plugins/rpc-mcp"]
+redis-tls = ["redis", "kxed-plugins/redis-tls"]
+redis-tls-ring = ["redis", "kxed-plugins/redis-tls-ring"]
+redis-sentinel = ["redis", "kxed-plugins/redis-sentinel"]
+redis-replicas = ["redis", "kxed-plugins/redis-replicas"]
+redis-unix-sockets = ["redis", "kxed-plugins/redis-unix-sockets"]
+security = ["dep:kxed-plugins", "kxed-plugins/security"]
+security-redis = ["security", "redis", "kxed-plugins/security-redis"]
+session = ["dep:kxed-plugins", "kxed-plugins/session"]
+settings = ["dep:kxed-plugins", "kxed-plugins/settings"]
+session-redis = ["session", "redis", "kxed-plugins/session-redis"]
+state-machine = ["dep:kxed-plugins", "kxed-plugins/state-machine"]
+state-machine-redis = ["state-machine", "redis", "kxed-plugins/state-machine-redis"]
+seaorm-postgres = ["dep:kxed-plugins", "kxed-plugins/seaorm-postgres", "task-postgres", "kxed-livecell?/fly-postgres"]
+seaorm-mysql = ["dep:kxed-plugins", "kxed-plugins/seaorm-mysql", "task-mysql", "kxed-livecell?/fly-mysql"]
+seaorm-sqlite = ["dep:kxed-plugins", "kxed-plugins/seaorm-sqlite", "task-sqlite", "kxed-livecell?/fly-sqlite"]
+seaorm-migration = ["kxed-plugins?/seaorm-migration"]
+seaorm-object-store = ["object-store", "multipart", "kxed-plugins?/seaorm-object-store"]
+seaorm-decimal = ["kxed-plugins?/seaorm-decimal"]
+seaorm-time = ["kxed-plugins?/seaorm-time"]
+search = ["dep:kxed-plugins", "kxed-plugins/search"]
+search-elasticsearch = ["search", "kxed-plugins/search-elasticsearch"]
+search-opensearch = ["search", "kxed-plugins/search-opensearch"]
+search-clickhouse = ["search", "kxed-plugins/search-clickhouse"]
+search-lake = ["search", "kxed-plugins/search-lake"]
+search-meilisearch = ["search", "kxed-plugins/search-meilisearch"]
+search-typesense = ["search", "kxed-plugins/search-typesense"]
+templates = ["dep:kxed-plugins", "kxed-plugins/templates"]
+templates-autoreload = ["templates", "kxed-plugins/templates-autoreload"]
 
 [dependencies]
 anstream = { workspace = true, features = ["auto"] }
@@ -110,44 +122,10 @@ comfy-table.workspace = true
 const-hex = { workspace = true, default-features = true }
 inventory = { workspace = true, default-features = true }
 kxed-core.workspace = true
-kxed-event.workspace = true
-kxed-fabric.workspace = true
 kxed-macros.workspace = true
-kxed-presence.workspace = true
-kxed-procedure.workspace = true
-kxed-resident.workspace = true
-kxed-task.workspace = true
-kxed-plugin-cache = { workspace = true, optional = true }
-kxed-plugin-consensus = { workspace = true, optional = true }
-kxed-plugin-device-lease = { workspace = true, optional = true }
-kxed-plugin-draw = { workspace = true, optional = true }
-kxed-plugin-features = { workspace = true, optional = true }
-kxed-plugin-http-client = { workspace = true, optional = true }
-kxed-plugin-auth = { workspace = true, optional = true }
-kxed-plugin-authz = { workspace = true, optional = true }
-kxed-plugin-i18n = { workspace = true, optional = true }
-kxed-plugin-inspect = { workspace = true, optional = true }
-kxed-plugin-ip = { workspace = true, optional = true }
-kxed-plugin-ledger = { workspace = true, optional = true }
-kxed-plugin-livecell = { workspace = true, optional = true }
-kxed-livecell-fly = { workspace = true, optional = true }
-kxed-plugin-notify = { workspace = true, optional = true }
-kxed-plugin-object-store = { workspace = true, optional = true }
-kxed-plugin-openapi = { workspace = true, optional = true }
-kxed-plugin-rpc-java = { workspace = true, optional = true }
-kxed-plugin-rpc-php = { workspace = true, optional = true }
-kxed-plugin-rpc-ts = { workspace = true, optional = true }
-kxed-plugin-rpc-grpc = { workspace = true, optional = true }
-kxed-plugin-rpc-mcp = { workspace = true, optional = true }
-kxed-plugin-reliable-push = { workspace = true, optional = true }
-kxed-plugin-redis = { workspace = true, optional = true }
-kxed-plugin-security = { workspace = true, optional = true }
-kxed-plugin-seaorm = { workspace = true, optional = true }
-kxed-plugin-search = { workspace = true, optional = true }
-kxed-plugin-session = { workspace = true, optional = true }
-kxed-plugin-settings = { workspace = true, optional = true }
-kxed-plugin-state-machine = { workspace = true, optional = true }
-kxed-plugin-templates = { workspace = true, optional = true }
+kxed-runtime = { workspace = true, features = ["fabric", "procedure", "task", "event", "presence", "resident"] }
+kxed-livecell = { workspace = true, optional = true }
+kxed-plugins = { workspace = true, optional = true }
 futures-util = { workspace = true, default-features = true }
 http-body = { workspace = true, default-features = true }
 httpdate = "1.0.3"
@@ -169,7 +147,7 @@ prost = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"], optional = true }
 sea-orm = { workspace = true, optional = true }
-serde ={ workspace = true, default-features = true, features = ["derive"] }
+serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
 socket2 = { version = "0.6", features = ["all"] }
 tempfile = { workspace = true, default-features = true, optional = true }
@@ -198,9 +176,7 @@ insta = { workspace = true, features = ["json"] }
 # 本 crate 的测试带持久 Task 存储运行；缺省构建没有 SQL，由 manifest-check 核对依赖树。不带 version，cargo package 才会剥掉它
 kxed = { path = ".", features = ["task-sqlite", "testing", "procedure-client", "auth"] }
 kxed-core = { workspace = true, features = ["testing"] }
-kxed-procedure = { workspace = true, features = ["host", "testing"] }
-kxed-event = { workspace = true, features = ["testing"] }
-kxed-fabric = { workspace = true, features = ["testing"] }
+kxed-runtime = { workspace = true, features = ["fabric", "procedure", "procedure-host", "event", "testing"] }
 rcgen = "0.14"
 reqwest = { workspace = true, features = ["rustls", "http2", "gzip", "brotli", "zstd", "multipart"] }
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }

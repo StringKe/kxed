@@ -6,9 +6,9 @@ use crate::Result;
 #[cfg(any(test, feature = "testing"))]
 use kxed_core::ConfigLoader;
 use kxed_core::ConfigRepository;
-use kxed_fabric::FabricSettings as InternalFabricConfig;
-use kxed_resident::ResidentSettings;
-use kxed_task::TaskSettings;
+use kxed_runtime::fabric::FabricSettings as InternalFabricConfig;
+use kxed_runtime::resident::ResidentSettings;
+use kxed_runtime::task::TaskSettings;
 
 /// 框架 section 一次读全后的进程配置；应用只经 [`crate::App::config`] 传入 `ConfigLoader`。
 #[derive(Clone)]

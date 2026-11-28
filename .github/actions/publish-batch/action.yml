@@ -125,7 +125,7 @@ runs:
           exit 1
         fi
 
-    - name: Publish crates batch in topological order (layers 0..=10)
+    - name: Publish crates batch in topological order (layers 0..=6)
       id: publish_crates
       if: ${{ inputs.dry_run != 'true' }}
       shell: bash

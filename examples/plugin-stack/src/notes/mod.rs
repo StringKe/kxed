@@ -6,9 +6,9 @@ mod touch;
 
 use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::prelude::*;
-use kxed_plugin_seaorm::audit::DateTimeUtc;
-use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
-use kxed_plugin_seaorm::AppCtxDatabase;
+use kxed_plugins::seaorm::audit::DateTimeUtc;
+use kxed_plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
+use kxed_plugins::seaorm::AppCtxDatabase;
 pub use migration::migrate;
 pub(crate) use migration::{migration_lock, Migrator};
 pub(crate) use touch::TouchNote;

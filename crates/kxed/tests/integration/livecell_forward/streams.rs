@@ -62,7 +62,7 @@ async fn owner_side_command_replies_larger_than_one_frame_come_back_as_a_stream(
     let reply = ask_until_ready(
         &peer,
         app_node,
-        kxed_fabric::KIND_PLUGIN_SESSION,
+        kxed_runtime::fabric::KIND_PLUGIN_SESSION,
         bytes::Bytes::from(header),
         bytes::Bytes::from(serde_json::to_vec(&envelope).unwrap()),
     )
@@ -88,7 +88,7 @@ async fn owner_side_command_replies_larger_than_one_frame_come_back_as_a_stream(
         let chunk = ask_until_ready(
             &peer,
             app_node,
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             bytes::Bytes::from(fetch),
             bytes::Bytes::new(),
         )

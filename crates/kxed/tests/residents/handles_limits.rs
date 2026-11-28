@@ -4,7 +4,7 @@
 
 use kxed::prelude::*;
 use kxed::resident::{ResidentCallError, ResidentService};
-use kxed_resident::{
+use kxed_runtime::resident::{
     decode_bounded, dispatch_call, encode_bounded, ResidentCallFrame, ResidentCallReply,
     ResidentId, ResidentMessage, WIRE_MAX_PAYLOAD,
 };

@@ -8,7 +8,7 @@ use kxed::prelude::*;
 use kxed::presence::TopicMembersError;
 use kxed::resident::ResidentRef;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_fabric::FabricHandle;
+use kxed_runtime::fabric::FabricHandle;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;

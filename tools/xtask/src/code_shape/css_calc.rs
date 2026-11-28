@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
-const TOKENS: &str = include_str!("../../../../plugins/livecell/engine/assets/tokens.css");
-const MOTION: &str = include_str!("../../../../plugins/livecell/engine/assets/motion.css");
+const TOKENS: &str = include_str!("../../../../crates/livecell/assets/tokens.css");
+const MOTION: &str = include_str!("../../../../crates/livecell/assets/motion.css");
 const MATH: &[&str] = &["calc", "min", "max", "clamp"];
 
 #[derive(Clone, Debug, PartialEq)]

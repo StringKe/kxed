@@ -11,7 +11,7 @@
 
 ## 声明
 
-示例定义三个后台任务，声明语法与调度规则见 [死信、优先级与队列](../../docs/guide/04-tasks.md#死信优先级与队列) 与 [TASK 第 8 节](../../capabilities/task/docs/TASK.md#8-死信优先级与队列分组)：
+示例定义三个后台任务，声明语法与调度规则见 [死信、优先级与队列](../../docs/guide/04-tasks.md#死信优先级与队列) 与 [TASK 第 8 节](../../crates/runtime/docs/TASK.md#8-死信优先级与队列分组)：
 
 | Task | 声明属性 | 职责与行为 |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ cargo run --locked -p kxed-example-task-queues -- cron list
 | `task dead purge <id>... --force` | 永久清除指定死信记录（非交互脚本须带 `--force`） |
 | `task list`、`cron list` | 查看各任务声明实时积压数与命名 Cron 下次执行时刻 |
 
-若需在自定义管理路由中处理死信，可直接调用 `TaskService` API（见 [在自己的路由里处理死信](../../capabilities/task/README.md#在自己的路由里处理死信)）。运行完整测试套件：
+若需在自定义管理路由中处理死信，可直接调用 `TaskService` API（见 [在自己的路由里处理死信](../../crates/runtime/docs/TASK.md)）。运行完整测试套件：
 
 ```bash
 cargo test --locked -p kxed-example-task-queues

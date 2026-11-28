@@ -4,10 +4,10 @@
 
 ## 核心看点
 
-- 不经全量 facade，直接按需组合 `kxed-plugin-security`、`kxed-plugin-session`、`kxed-plugin-auth`、`kxed-plugin-authz`、`kxed-plugin-cache`、`kxed-plugin-redis` 与 `kxed-plugin-seaorm`。
+- 不经全量 facade，直接按需启用 `kxed-plugins` 的 `security`、`session`、`auth`、`authz`、`cache`、`seaorm` 与 `http-client` 等 feature 组合。
 - 多环境零代码分叉：`local` 环境默认使用进程内有界 Moka 会话/缓存与内存 SQLite；切到 `KXED_ENV=external` 即改走共享 Redis 与主从 PostgreSQL。
 - `AuthPlugin` 核验 HS256 JWT 并经 `ClaimRoles` 提取角色，配合 `AuthorizationPlugin` 实施域感知 RBAC 权限拦截。
-- `notes` 表同时启用九列审计与 `lock_version` 乐观锁（见 [审计实体](../../plugins/seaorm/README.md#审计实体)、[业务表迁移](../../plugins/seaorm/README.md#业务表迁移) 与 [乐观锁](../../plugins/seaorm/README.md#乐观锁)），导出接口挂载声明式账户级限流（见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)）。
+- `notes` 表同时启用九列审计与 `lock_version` 乐观锁（见 [审计实体](../../crates/plugins/docs/SEAORM.md#审计实体)、[业务表迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移) 与 [乐观锁](../../crates/plugins/docs/SEAORM.md#乐观锁)），导出接口挂载声明式账户级限流（见 [handler 内按主体限流](../../crates/plugins/docs/SECURITY.md#handler-内按主体限流)）。
 - `#[derive(Command)]` 定义离线运维命令 `notes touch <id>`，将后台任务写入共享存储后交由在线服务进程执行，见 [运维命令教程](../../docs/guide/09-commands.md)。
 
 ## 本地运行

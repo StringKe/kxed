@@ -1,6 +1,6 @@
 use kxed_core::{ConfigError, ExposeSecret, SecretString};
 #[cfg(feature = "task-sql")]
-use kxed_task::storage::SqlTaskStoreConfig;
+use kxed_runtime::task::storage::SqlTaskStoreConfig;
 use std::time::Duration;
 
 #[derive(serde::Deserialize)]
@@ -42,7 +42,7 @@ impl StorageSection {
             #[cfg(feature = "task-redis")]
             {
                 return Ok(TaskStorageBackend::Redis(
-                    kxed_task::storage::RedisTaskStoreConfig::default()
+                    kxed_runtime::task::storage::RedisTaskStoreConfig::default()
                         .with_url(url.clone())
                         .with_namespace(self.namespace.clone())
                         .with_max_connections(self.max_connections)
@@ -80,7 +80,7 @@ impl StorageSection {
     }
 
     pub(super) fn validate(&self) -> Result<(), ConfigError> {
-        kxed_task::storage::validate_connection_fields(
+        kxed_runtime::task::storage::validate_connection_fields(
             &self.namespace,
             self.max_connections,
             self.startup_timeout,
@@ -103,9 +103,11 @@ impl StorageSection {
     }
 }
 
-fn storage_error(error: kxed_task::storage::TaskStoreError) -> ConfigError {
+fn storage_error(error: kxed_runtime::task::storage::TaskStoreError) -> ConfigError {
     let message = match error {
-        kxed_task::storage::TaskStoreError::InvalidConfig(rule) => format!("storage.{rule}"),
+        kxed_runtime::task::storage::TaskStoreError::InvalidConfig(rule) => {
+            format!("storage.{rule}")
+        }
         error => format!("storage configuration is invalid: {error}"),
     };
     super::config_error("tasks", message)
@@ -156,11 +158,14 @@ pub(crate) enum TaskStorageBackend {
     #[cfg(feature = "task-sql")]
     Business(SqlTaskStoreConfig),
     #[cfg(feature = "task-redis")]
-    Redis(kxed_task::storage::RedisTaskStoreConfig),
+    Redis(kxed_runtime::task::storage::RedisTaskStoreConfig),
 }
 
 impl TaskStorageBackend {
-    pub(crate) fn configure(self, plugin: kxed_task::TaskPlugin) -> kxed_task::TaskPlugin {
+    pub(crate) fn configure(
+        self,
+        plugin: kxed_runtime::task::TaskPlugin,
+    ) -> kxed_runtime::task::TaskPlugin {
         match self {
             Self::Memory => plugin,
             #[cfg(feature = "task-sql")]

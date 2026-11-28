@@ -5,7 +5,7 @@ use kxed::app::Running;
 use kxed::net::{Tcp, TcpService, Uid};
 use kxed::prelude::*;
 use kxed::presence::TopicMembersError;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
     ProcessCapabilities, KIND_PRESENCE_SYNC,
 };
@@ -164,7 +164,7 @@ async fn topic_members_merge_this_process_and_every_live_peer() {
             Dest::Node(app_node),
             KIND_PRESENCE_SYNC,
             Bytes::from(query),
-            kxed_presence::TOPIC_MEMBERS_DEADLINE,
+            kxed_runtime::presence::TOPIC_MEMBERS_DEADLINE,
         )
         .await
         .expect("app answers the member query");

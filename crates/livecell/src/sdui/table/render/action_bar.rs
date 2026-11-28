@@ -1,0 +1,36 @@
+//! 选中非空时的批量操作条。全选按钮与表头一样发意图 `{"$page": true}`，范围是当前页已取回的行。
+
+use super::Frame;
+use crate::sdui::action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
+use crate::sdui::table::query::MAX_PER_PAGE;
+use crate::sdui::table::state::SELECT_PAGE;
+use crate::sdui::{Html, SchemaComponent};
+use serde_json::json;
+
+pub(super) fn render(frame: &Frame<'_>, position: ActionBarPosition) -> Option<Html> {
+    let rows = &frame.table.rows;
+    if rows.action_bar != position || frame.selected.is_empty() {
+        return None;
+    }
+    if !rows.selectable && rows.bulk_actions.is_none() {
+        return None;
+    }
+    let texts = ActionBarTexts {
+        label: rows.action_bar_label.clone(),
+        selected: rows.selected_count_label.clone(),
+        clear: rows.clear_selection_label.clone(),
+        select_all: rows.select_all_label.clone(),
+    };
+    // 选中集合最多 MAX_PER_PAGE 条，可选总数取同一上限，已选满时全选按钮才会隐藏。
+    let available = frame
+        .state
+        .loaded_records()
+        .len()
+        .min(MAX_PER_PAGE as usize);
+    let bar = ActionBar::make(frame.state.selected_target(), frame.selected.clone())
+        .select_all(json!({ SELECT_PAGE: true }), available)
+        .position(position)
+        .texts(texts)
+        .with_actions(rows.bulk_actions.clone());
+    Some(bar.render_schema(&frame.ctx))
+}

@@ -6,7 +6,7 @@ use crate::runtime::{ConnectionAdmission, Runtime};
 use crate::AppErr;
 use axum::http::StatusCode;
 use kxed_core::RequestContext;
-use kxed_fabric::Reject;
+use kxed_runtime::fabric::Reject;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;

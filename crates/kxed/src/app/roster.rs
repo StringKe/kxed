@@ -13,7 +13,7 @@ impl App {
     /// 进程重启或接管后，没有调用命中的实体靠它重建。
     pub fn resident_roster<R, F, Fut>(mut self, roster: F) -> Self
     where
-        R: kxed_resident::Resident,
+        R: kxed_runtime::resident::Resident,
         F: Fn(&crate::AppCtx) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Vec<String>> + Send + 'static,
     {
@@ -21,7 +21,7 @@ impl App {
             .push(Box::new(move |ctx: crate::AppCtx| {
                 let keys = roster(&ctx);
                 Box::pin(async move {
-                    use kxed_resident::AppCtxResidents as _;
+                    use kxed_runtime::resident::AppCtxResidents as _;
                     for key in keys.await {
                         if ctx.resident::<R>(&key).ensure_active().await.is_err() {
                             tracing::warn!(

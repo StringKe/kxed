@@ -2,10 +2,10 @@
 
 use crate::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::CallFailure;
-use kxed_livecell_fly::ops::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
-use kxed_livecell_fly::sdui::{ComponentFuture, WarnWindow};
-use kxed_livecell_fly::{ResourceError, ResourceErrorKind};
-use kxed_task::{
+use kxed_livecell::fly::ops::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
+use kxed_livecell::fly::sdui::{ComponentFuture, WarnWindow};
+use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
+use kxed_runtime::task::{
     DeadLetterCursor, DeadLetterQuery, QueueControlError, QueueState, TaskBacklog,
     TaskControlError, TaskService,
 };
@@ -18,7 +18,7 @@ pub(crate) struct FlyQueueAdminPlugin;
 
 impl Plugin for FlyQueueAdminPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
-        dependencies.require::<kxed_task::TaskPlugin>();
+        dependencies.require::<kxed_runtime::task::TaskPlugin>();
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
@@ -106,7 +106,7 @@ impl QueueAdmin for TaskQueueAdmin {
 /// 别名名下的记录仍由当前声明领取，计入当前声明的队列（`tasks.routes` 改投过的按改投后的队列）；
 /// 没有声明认领的名字不归任何队列，不计入。
 fn declared_queue(service: &TaskService, name: &str) -> Option<String> {
-    let tasks = kxed_task::validate_registry().ok()?;
+    let tasks = kxed_runtime::task::validate_registry().ok()?;
     let declaration = tasks.get_by_name(name)?;
     let routed = service.settings().routes.get(declaration.name);
     Some(routed.map_or(declaration.queue, String::as_str).to_owned())

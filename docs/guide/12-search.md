@@ -227,7 +227,7 @@ pub(crate) async fn find(
 
 ## 注册同步实体并启动服务
 
-在入口先挂载 `SeaOrmPlugin` 建好 `messages` 表（锁机制说明见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)），再把 `archive::Message` 注册进 `SearchPlugin` 的 `SyncRegistry`，启动时就会自动准备好对应的搜索索引并开启后台同步协程。新建 `src/main.rs`：
+在入口先挂载 `SeaOrmPlugin` 建好 `messages` 表（锁机制说明见 [SeaORM plugin 的业务表迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移)），再把 `archive::Message` 注册进 `SearchPlugin` 的 `SyncRegistry`，启动时就会自动准备好对应的搜索索引并开启后台同步协程。新建 `src/main.rs`：
 
 ```rust
 mod archive;
@@ -296,7 +296,7 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 
 - **跑多进程集群**：默认的 `database` 搜索后端直接查询共享关系数据库（PostgreSQL 下会自动使用 `to_tsvector` 计算词频相关度排序），多个进程只要连接同一个数据库就能协同工作（见 [跑多进程](10-cluster.md)）；如果配置成了纯内存搜索后端，节点数大于 1 时启动会直接报错拦截。
 - **切换到独立搜索引擎**：开启 Elasticsearch 或 OpenSearch 对应 feature 并修改 `search.engine` 即可，上面的 `archive` 和 `find` 业务代码一行不用改。切换后调用一次 `Search::import` 导入历史存量数据（未用 `with_sync` 的实体可调 `Search::prepare::<M>()` 建索引）。
-- **变更已上线索引字段**：修改线上已有索引的字段类型时，平滑重建步骤见 [改字段类型](../../plugins/search/docs/SYNC.md#改字段类型)，完整示例见 [search 示例](../../examples/search/README.md) 与 [search 示例测试](../../examples/search/src/tests.rs)。
+- **变更已上线索引字段**：修改线上已有索引的字段类型时，平滑重建步骤见 [改字段类型](../../crates/plugins/docs/SEARCH-SYNC.md#改字段类型)，完整示例见 [search 示例](../../examples/search/README.md) 与 [search 示例测试](../../examples/search/src/tests.rs)。
 
 ## 常见排错
 
@@ -309,6 +309,6 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 
 ## 参考
 
-- [Search README](../../plugins/search/README.md)：各搜索引擎后端与全部配置键说明
+- [Search README](../../crates/plugins/docs/SEARCH.md)：各搜索引擎后端与全部配置键说明
 - [search 示例](../../examples/search/README.md)：连接外部搜索引擎、删除同步与存量全量导入
-- [SeaORM plugin](../../plugins/seaorm/README.md)：数据库连接池与启动建表迁移
+- [SeaORM plugin](../../crates/plugins/docs/SEAORM.md)：数据库连接池与启动建表迁移

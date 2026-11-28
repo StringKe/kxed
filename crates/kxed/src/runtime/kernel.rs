@@ -2,7 +2,7 @@ use super::types::Runtime;
 use crate::mailbox::HandlerSlot;
 use crate::plugin::{PluginManager, PluginReadiness, PluginResult};
 use crate::Result;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     FabricHandle, FabricSettings as InternalFabricConfig, MembershipBackend, MembershipTermination,
     PeerDiscovery,
 };

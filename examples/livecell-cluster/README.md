@@ -4,10 +4,10 @@
 
 ## 核心看点
 
-- **Pinned 归址透明代理**：48 位十六进制 page token 前 16 位编码 owner 节点标签，非 owner 节点收到请求后经 Fabric 转发给 owner 执行，见 [状态位置与 Pinned 归址](../../plugins/livecell/engine/docs/LIVECELL.md#81-状态位置与-pinned-归址)。
-- **跨进程广播与定向通知**：`broadcast`、`publish` 与按用户 `Uid` 投递的 `notify` 自动扇出到各节点上的活跃页面连接，见 [跨节点透明代理与集群扇出](../../plugins/livecell/engine/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
+- **Pinned 归址透明代理**：48 位十六进制 page token 前 16 位编码 owner 节点标签，非 owner 节点收到请求后经 Fabric 转发给 owner 执行，见 [状态位置与 Pinned 归址](../../crates/livecell/docs/LIVECELL.md#81-状态位置与-pinned-归址)。
+- **跨进程广播与定向通知**：`broadcast`、`publish` 与按用户 `Uid` 投递的 `notify` 自动扇出到各节点上的活跃页面连接，见 [跨节点透明代理与集群扇出](../../crates/livecell/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
 - **文件字节旁路集群 mesh**：默认通过跨进程文件锁写入共享目录并签发绑定租户 MAC 的上传凭据；开启 `object-store` feature 时直传 S3 兼容存储，核对项见 [Livecell 多进程部署清单](../../deploy/README.md#livecell-多进程)。
-- **Owner 崩溃无感重挂**：owner 进程被 `SIGKILL` 后，存活节点下发 `kind: "remount"` 引导客户端携带未提交表单脏值与 store 快照原地重建，见 [状态恢复](../../plugins/livecell/engine/docs/LIVECELL.md#83-状态恢复)。
+- **Owner 崩溃无感重挂**：owner 进程被 `SIGKILL` 后，存活节点下发 `kind: "remount"` 引导客户端携带未提交表单脏值与 store 快照原地重建，见 [状态恢复](../../crates/livecell/docs/LIVECELL.md#83-状态恢复)。
 
 ```mermaid
 flowchart LR

@@ -104,7 +104,7 @@ impl ClientFrameReceiver {
     #[cfg(test)]
     pub(crate) fn try_recv(
         &mut self,
-    ) -> std::result::Result<kxed_presence::ClientFrame, mpsc::error::TryRecvError> {
+    ) -> std::result::Result<kxed_runtime::presence::ClientFrame, mpsc::error::TryRecvError> {
         self.receiver
             .try_recv()
             .map(|queued| match queued.into_parts().0 {

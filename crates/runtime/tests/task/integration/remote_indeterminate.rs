@@ -1,0 +1,123 @@
+use bytes::Bytes;
+use kxed_runtime::task::{
+    NormalTask, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskCtx, TaskFailure,
+    TaskMode, TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+static LOCAL_RUNS: AtomicUsize = AtomicUsize::new(0);
+
+/// 记录本机 handler 执行次数，用于区分远端已执行与协调方在本机重跑。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct CountedTask(u8);
+
+impl TaskSpec for CountedTask {
+    type Output = u8;
+    type Error = String;
+    const KEY: u64 = 41_701;
+    const NAME: &'static str = "test.remote-counted";
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 128;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl NormalTask for CountedTask {
+    async fn run(self, _context: &TaskCtx) -> Result<u8, String> {
+        LOCAL_RUNS.fetch_add(1, Ordering::AcqRel);
+        Ok(self.0)
+    }
+}
+
+/// 模拟远端返回无法解码的应答字节。
+struct UndecodableReplyAdapter;
+
+impl TaskRouteAdapter for UndecodableReplyAdapter {
+    fn route(&self, _affinity: Option<&TaskAffinity>) -> TaskRoute {
+        TaskRoute::Remote
+    }
+
+    fn execute_remote(
+        &self,
+        _request: Bytes,
+        _deadline: Duration,
+        _affinity: Option<TaskAffinity>,
+    ) -> RemoteExecuteFuture {
+        Box::pin(async { Ok(Bytes::from_static(b"\xff\xff not a reply")) })
+    }
+}
+
+/// 本机没有 execution 资格，也没有可达的 execution peer。
+struct NoExecutorAdapter;
+
+impl TaskRouteAdapter for NoExecutorAdapter {
+    fn route(&self, _affinity: Option<&TaskAffinity>) -> TaskRoute {
+        TaskRoute::Remote
+    }
+
+    fn execute_remote(
+        &self,
+        _request: Bytes,
+        _deadline: Duration,
+        _affinity: Option<TaskAffinity>,
+    ) -> RemoteExecuteFuture {
+        Box::pin(async { Err(RemoteExecuteError::NotAttempted) })
+    }
+
+    fn allows_local_execution(&self) -> bool {
+        false
+    }
+}
+
+/// 收到远端应答但无法解码时，协调方按结果未知处理，不在同一 attempt 内回落本机重跑。
+#[tokio::test]
+async fn an_undecodable_reply_never_reruns_the_handler_locally() {
+    LOCAL_RUNS.store(0, Ordering::Release);
+    let service =
+        TaskService::with_adapter(TaskSettings::default(), Arc::new(UndecodableReplyAdapter))
+            .unwrap();
+    service.register_normal::<CountedTask>().unwrap();
+
+    let handle = service
+        .submit(CountedTask(3))
+        .max_result(128)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        handle.outcome().await.unwrap().as_ref(),
+        &TaskOutcome::Failed(TaskFailure::Indeterminate { attempt: 0 }),
+        "结果未知必须交给 RetryPolicy 收尾，不能当成远端从未尝试"
+    );
+    assert_eq!(
+        LOCAL_RUNS.load(Ordering::Acquire),
+        0,
+        "远端已应答的 attempt 不得在本机重跑"
+    );
+    service.shutdown().await.unwrap();
+}
+
+/// 无本地执行资格的进程在无可用远端执行者时直接结算为 `NoExecutor`，不在本机运行 handler。
+#[tokio::test]
+async fn a_process_without_execution_capability_never_falls_back_to_local() {
+    LOCAL_RUNS.store(0, Ordering::Release);
+    let service =
+        TaskService::with_adapter(TaskSettings::default(), Arc::new(NoExecutorAdapter)).unwrap();
+    service.register_normal::<CountedTask>().unwrap();
+
+    let handle = service
+        .submit(CountedTask(5))
+        .max_result(128)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        handle.outcome().await.unwrap().as_ref(),
+        &TaskOutcome::Failed(TaskFailure::NoExecutor)
+    );
+    assert_eq!(LOCAL_RUNS.load(Ordering::Acquire), 0);
+    service.shutdown().await.unwrap();
+}

@@ -96,7 +96,7 @@ curl --fail --silent http://127.0.0.1:8080/openapi.json | grep -o '"/books"'
 
 - **Procedure 免注解收录**：标了 `#[query]`、`#[mutation]`、`#[subscription]` 的对外接口自动生成 `/_rpc/{name}` 及绑定的 REST 路径文档，路径参数、查询参数与自定义状态码均自动推导。
 - **原生路由分组规则**：`router.api(routes!(..))` 放在 `router.group("/v1", ..)` 内会自动继承 `/v1` 前缀；单次 `routes!(..)` 只能放同一路径下的不同方法（如 `routes!(show, update, destroy)`），不同路径请拆成多次 `router.api(..)`。
-- **自定义类型与调试页**：业务结构体派生 `ToSchema`（已由 `prelude` 导出，详见 [openapi README](../../plugins/openapi/README.md)）；配置 `openapi.docs_path` 可开启 Scalar 在线调试页（若启用了 `AuthPlugin`，需将该路径加入 `auth.anonymous_paths`）。
+- **自定义类型与调试页**：业务结构体派生 `ToSchema`（已由 `prelude` 导出，详见 [openapi README](../../crates/plugins/docs/OPENAPI.md)）；配置 `openapi.docs_path` 可开启 Scalar 在线调试页（若启用了 `AuthPlugin`，需将该路径加入 `auth.anonymous_paths`）。
 
 ## 调用第三方 HTTP API
 
@@ -126,7 +126,7 @@ let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
 });
 ```
 
-- **超时、重试与错误转换**：出站调用继承当前请求或 Task 的剩余期限；连接失败与上游 503/429 转 503，超时转 504，其余上游错误转 502，`.retry(..)` 仅重发可重试故障（测试替身 `HttpFake` 见 [http-client README](../../plugins/http-client/README.md)）。
+- **超时、重试与错误转换**：出站调用继承当前请求或 Task 的剩余期限；连接失败与上游 503/429 转 503，超时转 504，其余上游错误转 502，`.retry(..)` 仅重发可重试故障（测试替身 `HttpFake` 见 [http-client README](../../crates/plugins/docs/HTTP-CLIENT.md)）。
 - **防 SSRF 保护**：默认只跟随同源重定向；请求地址包含用户可控输入时，调用 `ctx.http()?.only_public_targets()` 阻断回环、内网与云厂商元数据地址。
 
 ## 用户账户与登录
@@ -376,6 +376,6 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 
 ## 参考
 
-- [openapi README](../../plugins/openapi/README.md)：OpenAPI 配置项、Procedure 与原生路由文档合并细节
+- [openapi README](../../crates/plugins/docs/OPENAPI.md)：OpenAPI 配置项、Procedure 与原生路由文档合并细节
 - [SPEC 能力边界](../SPEC.md#11-能力边界)：分页响应字段与游标编码规格
-- [auth README 的 SeaORM 账户表](../../plugins/auth/README.md#seaorm-账户表)：登录防刷配额、账户表结构与两步验证接口
+- [auth README 的 SeaORM 账户表](../../crates/plugins/docs/AUTH-README.md#seaorm-账户表)：登录防刷配额、账户表结构与两步验证接口

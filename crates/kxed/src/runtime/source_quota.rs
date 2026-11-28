@@ -135,8 +135,9 @@ mod tests {
     #[tokio::test]
     async fn long_responses_draw_on_the_source_quota_and_the_connection_limit() {
         use crate::runtime::{ConnectionProtocol, ConnectionReject, TransportLimits};
-        let mut config = kxed_fabric::FabricSettings::with_ephemeral_ports().expect("config");
-        config.capabilities = kxed_fabric::ProcessCapabilities::PUBLIC_CONNECTIONS;
+        let mut config =
+            kxed_runtime::fabric::FabricSettings::with_ephemeral_ports().expect("config");
+        config.capabilities = kxed_runtime::fabric::ProcessCapabilities::PUBLIC_CONNECTIONS;
         let transport = TransportLimits {
             connections_max: 3,
             connections_per_source: 2,

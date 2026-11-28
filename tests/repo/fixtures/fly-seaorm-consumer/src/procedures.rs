@@ -2,10 +2,10 @@
 //! 每次调用都带本页 viewer，记录按它的租户查找，查不到即不放行。
 
 use crate::model;
-use kxed_livecell_fly::sdui::{
+use kxed_livecell::fly::sdui::{
     ComponentFuture, LiveError, LiveResult, LivecellRuntime, ProcedureInfo, ProcedureKind, ProcedureRunner, Viewer,
 };
-use kxed_livecell_fly::seaorm::SeaOrmStore;
+use kxed_livecell::fly::seaorm::SeaOrmStore;
 use serde_json::{Value, json};
 use std::any::Any;
 use std::sync::Arc;

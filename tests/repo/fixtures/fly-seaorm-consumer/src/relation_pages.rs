@@ -1,10 +1,10 @@
 use crate::{model, relations};
-use kxed_livecell_fly::sdui::{
+use kxed_livecell::fly::sdui::{
     Infolist, LivecellRuntime, Schema, SharedRecordSource, Table, TableQuery, TableState,
     TextColumn, TextEntry, TextInput, Viewer,
 };
-use kxed_livecell_fly::seaorm::{record_key, HasMany, RecordKey, SeaOrmStore};
-use kxed_livecell_fly::{
+use kxed_livecell::fly::seaorm::{record_key, HasMany, RecordKey, SeaOrmStore};
+use kxed_livecell::fly::{
     RelationPages, ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind,
     ResourceRoutes, ACTION_SAVE,
 };

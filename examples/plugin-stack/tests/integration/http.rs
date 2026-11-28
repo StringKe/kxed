@@ -1,7 +1,7 @@
 use crate::support;
 use kxed::serde_json::{json, Value};
 use kxed::testing::{TestApp, TestClient};
-use kxed_plugin_seaorm::audit::DateTimeUtc;
+use kxed_plugins::seaorm::audit::DateTimeUtc;
 
 #[test]
 fn public_http_pipeline_exercises_the_complete_local_stack() {

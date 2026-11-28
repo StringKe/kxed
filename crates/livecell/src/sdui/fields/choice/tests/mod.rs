@@ -1,0 +1,157 @@
+//! 选项类字段的合同：分组、描述、服务端截断、转义出口、多列排布、布尔取值归一与开关两端装饰。
+
+use crate::sdui::schema::ClosureCtx;
+use crate::sdui::{RenderOperation, SchemaComponent, Select, SelectOption, Viewer};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+mod controls;
+mod optimistic;
+mod search;
+mod stored;
+
+pub(super) fn render(state: Value, component: impl SchemaComponent) -> String {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    component.render_schema(&ctx).into_string()
+}
+
+#[test]
+fn native_select_folds_adjacent_groups_and_carries_descriptions_on_title() {
+    let html = render(
+        json!({}),
+        Select::make("city").options([
+            SelectOption::new("dxb", "Dubai")
+                .group("UAE")
+                .description("Emirate"),
+            SelectOption::new("auh", "Abu Dhabi").group("UAE"),
+            SelectOption::new("lon", "London").group("UK"),
+            SelectOption::new("etc", "Elsewhere"),
+        ]),
+    );
+
+    assert_eq!(html.matches("<optgroup").count(), 2, "{html}");
+    assert!(html.contains("<optgroup label=\"UAE\">"), "{html}");
+    assert!(html.contains("<optgroup label=\"UK\">"), "{html}");
+    assert!(html.contains("title=\"Emirate\""), "{html}");
+    assert!(
+        html.find("Elsewhere") > html.find("</optgroup>"),
+        "未分组的选项应该排在已关闭的分组之后\n{html}"
+    );
+}
+
+#[test]
+fn options_limit_truncates_before_the_markup_is_built() {
+    let html = render(
+        json!({}),
+        Select::make("city")
+            .options(
+                (0..5).map(|index| SelectOption::new(format!("c{index}"), format!("City {index}"))),
+            )
+            .options_limit(2usize),
+    );
+
+    assert!(html.contains("City 0") && html.contains("City 1"), "{html}");
+    assert!(!html.contains("City 2"), "{html}");
+}
+
+#[test]
+fn searchable_select_renders_group_sections_that_hide_with_their_options() {
+    let html = render(
+        json!({}),
+        Select::make("city")
+            .options([
+                SelectOption::new("dxb", "Dubai")
+                    .group("UAE")
+                    .description("Emirate"),
+                SelectOption::new("lon", "London").group("UK"),
+            ])
+            .searchable(),
+    );
+
+    assert!(html.contains("class=\"kxed-select-group\""), "{html}");
+    assert!(html.contains("kxed-select-group-label"), "{html}");
+    assert!(html.contains("kxed-option-description"), "{html}");
+    assert!(
+        html.contains("&quot;Dubai&quot;.toLowerCase().includes(search.toLowerCase())"),
+        "{html}"
+    );
+}
+
+#[test]
+fn searchable_select_names_its_listbox_after_the_field_label() {
+    let options = || [SelectOption::new("open", "Open")];
+    let labelled = render(
+        json!({}),
+        Select::make("status")
+            .label("Status")
+            .options(options())
+            .searchable(),
+    );
+    let label = "<label id=\"status-label\" class=\"kxed-label\" for=\"status\">Status</label>";
+    assert!(labelled.contains(label), "{labelled}");
+    let list = "class=\"kxed-select-list\" role=\"listbox\" aria-labelledby=\"status-label\"";
+    assert!(labelled.contains(list), "{labelled}");
+
+    let derived = render(
+        json!({}),
+        Select::make("status").options(options()).searchable(),
+    );
+    let hidden = "<label id=\"status-label\" class=\"kxed-label kxed-sr-only\" for=\"status\">";
+    assert!(derived.contains(hidden), "{derived}");
+    assert!(derived.contains(list), "{derived}");
+}
+
+#[test]
+fn option_labels_stay_escaped_until_option_html_is_asked_for_and_then_are_sanitized() {
+    let label = "<strong>Dubai</strong><b onclick=\"alert(1)\">!</b><script>alert(2)</script>";
+    let escaped = render(
+        json!({}),
+        Select::make("city")
+            .options([SelectOption::new("dxb", label)])
+            .searchable(),
+    );
+    assert!(
+        escaped.contains("&lt;strong&gt;Dubai&lt;/strong&gt;"),
+        "{escaped}"
+    );
+
+    let html = render(
+        json!({}),
+        Select::make("city")
+            .options([SelectOption::new("dxb", label)])
+            .searchable()
+            .option_html(),
+    );
+    assert!(html.contains("<strong>Dubai</strong>!"), "{html}");
+    // 搜索匹配用的转义纯文本副本仍带原文，这里只看真实标签。
+    for removed in ["<b>", "<b ", "<script"] {
+        assert!(!html.contains(removed), "{removed}: {html}");
+    }
+
+    // 原生 <option> 的内容模型不接受元素，因此 HTML 出口在这条路径上不成立。
+    let native = render(
+        json!({}),
+        Select::make("city")
+            .options([SelectOption::new("dxb", label)])
+            .option_html(),
+    );
+    assert!(
+        native.contains("&lt;strong&gt;Dubai&lt;/strong&gt;"),
+        "{native}"
+    );
+}
+
+#[test]
+fn turning_off_label_wrapping_marks_the_option_text() {
+    let html = render(
+        json!({}),
+        Select::make("city")
+            .options([SelectOption::new("dxb", "Dubai")])
+            .searchable()
+            .without_option_label_wrap(),
+    );
+
+    assert!(html.contains("kxed-option-nowrap"), "{html}");
+}

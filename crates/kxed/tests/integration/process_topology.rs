@@ -6,7 +6,7 @@ use kxed::config::ConfigLoader;
 use kxed::plugins::cache::{CachePlugin, CacheScope};
 use kxed::plugins::session::{SessionPlugin, SessionStoreScope};
 use kxed::App;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
 };
 use std::future::Future;

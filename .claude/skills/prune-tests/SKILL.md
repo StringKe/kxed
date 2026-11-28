@@ -64,7 +64,7 @@ argument-hint: "[可选：crate 或目录路径]"
 
 下面几类守的是合同，看起来像「断言字节」或「断言报错文本」，但不按第 1 步删：
 
-- wire、存储与客户端生成的 golden 字节，包括 `wire_golden`、`capabilities/task/src/durable/remote/golden.rs` 和 `*/tests/generated/`。
+- wire、存储与客户端生成的 golden 字节，包括 `wire_golden`、`crates/runtime/src/task/durable/remote/golden.rs` 和 `*/tests/generated/`。
 - trybuild 的 `.stderr`。
 - `tools/xtask` 里门禁规则自己的用例。
 - `kxed::testing`、`PluginHarness`、`TestApp`、`LiveTest` 以及各 crate 的 `testing` feature。它们是给应用用的公开测试支持，属于产品代码，不算「只为测试存在的生产代码」。

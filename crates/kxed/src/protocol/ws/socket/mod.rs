@@ -22,7 +22,7 @@ use frames::{Reply, Request};
 use futures_util::future::BoxFuture;
 use kxed_core::stream_guard::{idle_ticks, Credential, REVALIDATE_INTERVAL};
 use kxed_core::{Reject, Ws, WsFrame};
-use kxed_event::Event;
+use kxed_runtime::event::Event;
 use parking_lot::Mutex;
 use relay::{Allowed, TopicRate};
 use serde::de::DeserializeOwned;

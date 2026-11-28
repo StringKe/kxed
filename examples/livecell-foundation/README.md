@@ -4,10 +4,10 @@
 
 ## 核心看点
 
-- **实时校验与提交同源**：表单通过 `Schema::bind` 直接绑定后端 procedure，字段级 `.live()` 即时反馈与最终提交共用一套校验规则，全程运行在 `script-src 'self'` 严格 CSP 下，见 [SDUI 校验与提交面](../../plugins/livecell/sdui/docs/SDUI.md#校验与提交面)。
-- **复杂表格与树形交互**：内置查询参数与浏览器地址栏双向同步，支持多列排序、三态筛选、分组汇总、父子半选联动树形表以及行拖拽持久化重排，见 [SDUI 组件](../../plugins/livecell/sdui/docs/SDUI.md)。
-- **服务端推送局部刷新**：严格分离异步 `mount` 加载与同步 `render` 快照，`ClockPlugin` 每 2 秒向 `public:clock` 推送时间并做局部 DOM morph，见 [Livecell 运行时合同](../../plugins/livecell/engine/docs/LIVECELL.md)。
-- **双模式安全上传与后台任务**：同时演示内存文件魔数嗅探上传（`UploadHandler`）与三段式签名 URL 直传（`FileUpload::direct()`），并在 Fly 便签页经 `LivecellAppCtx` 提交持久导出任务，见 [Fly 应用层](../../plugins/livecell/fly/docs/FLY.md)。
+- **实时校验与提交同源**：表单通过 `Schema::bind` 直接绑定后端 procedure，字段级 `.live()` 即时反馈与最终提交共用一套校验规则，全程运行在 `script-src 'self'` 严格 CSP 下，见 [SDUI 校验与提交面](../../crates/livecell/docs/SDUI.md#校验与提交面)。
+- **复杂表格与树形交互**：内置查询参数与浏览器地址栏双向同步，支持多列排序、三态筛选、分组汇总、父子半选联动树形表以及行拖拽持久化重排，见 [SDUI 组件](../../crates/livecell/docs/SDUI.md)。
+- **服务端推送局部刷新**：严格分离异步 `mount` 加载与同步 `render` 快照，`ClockPlugin` 每 2 秒向 `public:clock` 推送时间并做局部 DOM morph，见 [Livecell 运行时合同](../../crates/livecell/docs/LIVECELL.md)。
+- **双模式安全上传与后台任务**：同时演示内存文件魔数嗅探上传（`UploadHandler`）与三段式签名 URL 直传（`FileUpload::direct()`），并在 Fly 便签页经 `LivecellAppCtx` 提交持久导出任务，见 [Fly 应用层](../../crates/livecell/docs/FLY.md)。
 
 | 代表路由 | 演示能力重点 |
 | --- | --- |

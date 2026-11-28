@@ -19,14 +19,12 @@ pub(crate) const TYPE_NAMES: &[&str] = &[
     "Exit",
 ];
 
-/// （manifest 所在目录, package 名）：facade 本名、benchmark 与 fuzz 的包名、xtask 惯例、livecell 四 crate 布局、Tauri 插件 `kxed-tauri` 与它的示例应用。
+/// （manifest 所在目录, package 名）：facade 本名、benchmark 与 fuzz 的包名、xtask 惯例、Tauri 插件 `kxed-tauri` 与它的示例应用。
 pub(crate) const PACKAGES: &[(&str, &str)] = &[
     ("crates/kxed", "kxed"),
     ("benchmark", "kxed-bench"),
     ("fuzz", "kxed-fuzz"),
     ("tools/xtask", "xtask"),
-    ("plugins/livecell/engine", "kxed-livecell"),
-    ("plugins/i18n/catalog", "kxed-i18n"),
     ("desktop/kxed-tauri", "kxed-tauri"),
     ("desktop/example", "kxed-tauri-example"),
 ];

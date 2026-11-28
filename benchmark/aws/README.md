@@ -49,7 +49,7 @@
 分区与凭据安全说明：
 
 - 分区注入范围：开启 `KXED_BENCH_SSH_NETFILTER=1` 时，launcher 会替换 `KXED_BENCH_SSH_HOSTS` 全部主机的 filter 表；要么在全部主机安装 `iptables-nft`，要么将 `KXED_BENCH_SSH_HOSTS` 限定为实际使用的三台（如 `10.50.0.11,10.50.0.12,10.50.0.13`）。
-- 口令隔离：用 `read -rs KXED_BENCH_AWS_DB_PASSWORD && export KXED_BENCH_AWS_DB_PASSWORD` 录入；容器经同名环境变量继承、MySQL 客户端经 `MYSQL_PWD` 继承、连接串口令经 URL 编码仅传给 `kxed-task-orchestrator`，不落盘或进入命令行参数。
+- 口令隔离：用 `read -rs KXED_BENCH_AWS_DB_PASSWORD && export KXED_BENCH_AWS_DB_PASSWORD` 录入；容器经同名环境变量继承、MySQL 客户端经 `MYSQL_PWD` 继承、连接串口令经 URL 编码仅传给 `kxed-runtime-orchestrator`，不落盘或进入命令行参数。
 
 ## 前置条件
 
@@ -96,14 +96,14 @@
 | `run.sh single all <label>` | 10 台测试机并发运行 `kxed-gates --single-process` | 3.1、3.2 单实例指标（按 3.8 汇总均值、最小与最大值） |
 | `run.sh single one <label> [args]` | 第 1 台测试机运行 `kxed-gates`（默认 `--single-process`） | 同机 A/B 对照与 `--channel-control` |
 | `run.sh multi <label> gates [args]` | `kxed-gates`（可附 `--http-control`、`--network-control`） | 3.1 至 3.3 |
-| `run.sh multi <label> orch` | `kxed-fabric-orchestrator`（自动追加控制机作晚到节点位，控制机画像记入 `late_hosts_profile`） | 3.3、3.4 |
-| `run.sh multi <label> resident [args]` | `kxed-resident-orchestrator`（启用 `KXED_BENCH_RESIDENT_READYZ=1`） | 3.5（R10/R11 需 `KXED_BENCH_SSH_NETFILTER=1`） |
-| `run.sh multi <label> event [args]` | `kxed-event-orchestrator` | 3.7 |
+| `run.sh multi <label> orch` | `kxed-runtime-orchestrator`（自动追加控制机作晚到节点位，控制机画像记入 `late_hosts_profile`） | 3.3、3.4 |
+| `run.sh multi <label> resident [args]` | `kxed-runtime-orchestrator`（启用 `KXED_BENCH_RESIDENT_READYZ=1`） | 3.5（R10/R11 需 `KXED_BENCH_SSH_NETFILTER=1`） |
+| `run.sh multi <label> event [args]` | `kxed-runtime-orchestrator` | 3.7 |
 | `run.sh multi <label> dispatch [args]` | `kxed-dispatch-orchestrator` | 调度开销诊断入口 |
 | `run.sh multi <label> surfaces [args]` | `kxed-surfaces`（外部连接串按 [benchmark README](../README.md#运行) 注入；SSH 下显式列出除 S20 外的面） | 3.9 |
 | `run.sh multi <label> saturate [args]` | `kxed-saturate` | 2.1 |
 | `run.sh db up\|down <kind>` | 启停指定数据库容器，`up` 打印生效配置 | 3.6 数据源准备 |
-| `run.sh task <kind> <label> [args]` | `kxed-task-orchestrator`（MySQL 额外采集 slow log 与行锁等待） | 3.6（四种数据源各跑一轮） |
+| `run.sh task <kind> <label> [args]` | `kxed-runtime-orchestrator`（MySQL 额外采集 slow log 与行锁等待） | 3.6（四种数据源各跑一轮） |
 | `run.sh batch [tag]` | 顺序跑完除 `surfaces`、`saturate` 外的全部门禁及四数据源 `task`（单项失败不中断，末尾汇总返回非零） | 3.1 至 3.7 完整批次 |
 | `run.sh ena <label>` / `run.sh pids` | 采集 ENA 网卡计数；设置各机互不重叠 PID 起点 | SSH 放置前提与 3.7 大载荷诊断 |
 | `run.sh drop-caches` | 全集群清理系统页缓存（`push-bin` 已自动执行一次） | 切换已有二进制目录做 A/B 前手动执行 |

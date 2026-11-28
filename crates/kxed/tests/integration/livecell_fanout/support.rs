@@ -91,14 +91,17 @@ pub(crate) async fn start_app(
         .unwrap()
 }
 
-pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fabric::FabricHandle {
+pub(crate) async fn boot_peer(
+    node: u128,
+    handler: Arc<ScriptedPeer>,
+) -> kxed_runtime::fabric::FabricHandle {
     let addr: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
-    kxed_fabric::FabricHandle::boot(
-        kxed_fabric::FabricSettings {
-            node_id: kxed_fabric::NodeId(node),
+    kxed_runtime::fabric::FabricHandle::boot(
+        kxed_runtime::fabric::FabricSettings {
+            node_id: kxed_runtime::fabric::NodeId(node),
             generation: 1,
             cluster_id: crate::support::cluster_id(),
-            capabilities: kxed_fabric::ProcessCapabilities::PUBLIC_CONNECTIONS,
+            capabilities: kxed_runtime::fabric::ProcessCapabilities::PUBLIC_CONNECTIONS,
             cluster_bind: addr,
             gossip_bind: addr,
             cluster_advertise: addr,
@@ -108,7 +111,7 @@ pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fa
             retire_timeout: std::time::Duration::from_secs(3),
             psk: None,
             explicit_identity: true,
-            ..kxed_fabric::FabricSettings::standalone_default()
+            ..kxed_runtime::fabric::FabricSettings::standalone_default()
         },
         handler,
     )
@@ -116,17 +119,17 @@ pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fa
     .expect("peer boot")
 }
 
-pub(crate) fn peer_tag(peer: &kxed_fabric::FabricHandle) -> String {
-    let tag = kxed_fabric::placement::pinned_tag(peer.local_id(), peer.local_generation());
+pub(crate) fn peer_tag(peer: &kxed_runtime::fabric::FabricHandle) -> String {
+    let tag = kxed_runtime::fabric::placement::pinned_tag(peer.local_id(), peer.local_generation());
     tag.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub(crate) async fn wait_convergence(
-    peer: &kxed_fabric::FabricHandle,
-    app: &kxed_fabric::FabricHandle,
+    peer: &kxed_runtime::fabric::FabricHandle,
+    app: &kxed_runtime::fabric::FabricHandle,
 ) {
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    let converged = |handle: &kxed_fabric::FabricHandle| {
+    let converged = |handle: &kxed_runtime::fabric::FabricHandle| {
         handle.live_nodes().len() == 2 && handle.placement_agreement().holds()
     };
     while !(converged(peer) && converged(app)) {
@@ -138,7 +141,7 @@ pub(crate) async fn wait_convergence(
     }
 }
 
-pub(crate) fn app_node(peer: &kxed_fabric::FabricHandle) -> kxed_fabric::NodeId {
+pub(crate) fn app_node(peer: &kxed_runtime::fabric::FabricHandle) -> kxed_runtime::fabric::NodeId {
     *peer
         .live_nodes()
         .iter()

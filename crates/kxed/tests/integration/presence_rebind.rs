@@ -6,7 +6,7 @@ use futures_util::{SinkExt, StreamExt};
 use kxed::net::{Uid, Ws, WsFrame};
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, ProcessCapabilities,
     KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT,
 };

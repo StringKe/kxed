@@ -5,9 +5,9 @@
 ## 核心看点
 
 - 同一组房间通知 procedure 同时暴露标准 REST / SSE 路由（`GET /rooms/{room}/events`、`POST /rooms/{room}/announce`）与 `/_rpc` 端点。
-- `I18nPlugin` 与 `RequestLanguage` 按 `kxed_locale` cookie、`Accept-Language` 顺序协商语言，配合 `Valid<Json<Signup>>` 返回本地化字段报错与稳定规则码，见 [plugins/i18n](../../plugins/i18n/README.md) 与 [校验文案](../../plugins/i18n/README.md#校验文案)。
+- `I18nPlugin` 与 `RequestLanguage` 按 `kxed_locale` cookie、`Accept-Language` 顺序协商语言，配合 `Valid<Json<Signup>>` 返回本地化字段报错与稳定规则码，见 [crates/plugins/src/i18n](../../crates/plugins/docs/I18N.md) 与 [校验文案](../../crates/plugins/docs/I18N.md#校验文案)。
 - `Multipart::next_part` 结合 `FileRule` 流式限制字段数、单文件体积（64 KiB）并按文件魔数识别真实 MIME 类型，拦截伪造扩展名文件。
-- `static_files.mounts[]` 提供带强 ETag 与 `Cache-Control` 的静态资源，`TemplatesPlugin` 渲染自动 HTML 转义的 MiniJinja 页面，见 [plugins/templates](../../plugins/templates/README.md)。
+- `static_files.mounts[]` 提供带强 ETag 与 `Cache-Control` 的静态资源，`TemplatesPlugin` 渲染自动 HTML 转义的 MiniJinja 页面，见 [crates/plugins/src/templates](../../crates/plugins/docs/TEMPLATES.md)。
 - 支持配置开启明文或加密 HTTP/2 以及证书定时热加载的进程内 TLS，协议合同见 [SPEC 第 5.1 节](../../docs/SPEC.md#51-http)。
 
 | Facade feature | 启用的能力 |

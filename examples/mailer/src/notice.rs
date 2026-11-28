@@ -1,4 +1,4 @@
-//! 通知写法：发货通知经 `kxed-plugin-notify` 写站内信，同时经应用自建的 `mail` 通道发邮件。
+//! 通知写法：发货通知经 `kxed` 的 `notify` 插件写站内信，同时经应用自建的 `mail` 通道发邮件。
 //! 邮件通道与在线推送共用 outbox：SMTP 临时故障退避重试，永久拒收进 `notify dead` 死信，`Message-ID` 取 outbox 行号。
 
 use crate::access;

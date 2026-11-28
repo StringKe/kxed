@@ -1,5 +1,5 @@
 use super::*;
-use kxed_task::AppCtxTasks as _;
+use kxed_runtime::task::AppCtxTasks as _;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 struct EventScopeTask;
@@ -103,7 +103,7 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
     let event = JsonExpansionProbe {
         payload: "\"\\".repeat(20_000),
     };
-    let encoded = kxed_event::payload_bytes(&event).expect("cbor");
+    let encoded = kxed_runtime::event::payload_bytes(&event).expect("cbor");
     let tell_before = runtime.fabric.metrics().tell_ok_total();
     let partial_before = runtime.fabric.metrics().topic_partial_busy_total();
     // 部分投递与 emit 同口径返回 Ok，被拒的部分只体现在指标与 warn 里。
@@ -212,7 +212,9 @@ async fn websocket_json_encode_failure_rejects_the_whole_topic_broadcast() {
     let event = JsonOnlyFailureProbe { fuse: JsonFuse };
     assert_eq!(
         broadcast_with_runtime(&runtime, topic, &event),
-        Err(kxed_presence::BroadcastError::Rejected(Reject::Encode))
+        Err(kxed_runtime::presence::BroadcastError::Rejected(
+            Reject::Encode
+        ))
     );
     assert!(binary_receiver.try_recv().is_err());
     assert!(ws_receiver.try_recv().is_err());

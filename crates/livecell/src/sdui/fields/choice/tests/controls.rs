@@ -1,0 +1,196 @@
+use super::super::GridDirection;
+use super::render;
+use crate::sdui::{
+    Checkbox, CheckboxList, CheckboxOption, Color, Html, Radio, RadioOption, Toggle,
+    ToggleButtonOption, ToggleButtons,
+};
+use serde_json::json;
+
+#[test]
+fn radio_boolean_selects_the_value_a_toggle_wrote() {
+    let html = render(
+        json!({"agree": true}),
+        Radio::make("agree").boolean_labels("Ja", "Nein"),
+    );
+
+    assert!(html.contains("Ja") && html.contains("Nein"), "{html}");
+    assert!(
+        html.contains(
+            "checked data-livecell-bind=\"field:agree\" data-livecell-value=\"boolean\" name=\"agree\" type=\"radio\" value=\"1\""
+        ),
+        "{html}"
+    );
+    assert!(
+        !html.contains(
+            "checked data-livecell-bind=\"field:agree\" data-livecell-value=\"boolean\" name=\"agree\" type=\"radio\" value=\"0\""
+        ),
+        "{html}"
+    );
+}
+
+#[test]
+fn form_boolean_controls_agree_with_truthy_for_every_stored_shape() {
+    for stored in [
+        json!("yes"),
+        json!(2),
+        json!(1.0),
+        json!("true"),
+        json!("no"),
+        json!(0),
+        json!("off"),
+    ] {
+        let expected = crate::sdui::is_truthy(Some(&stored));
+        let state = json!({"flag": stored});
+        let toggle = render(state.clone(), Toggle::make("flag"));
+        let checkbox = render(state.clone(), Checkbox::make("flag"));
+        let radio = render(state, Radio::make("flag").boolean());
+        assert_eq!(toggle.contains(" checked"), expected, "{stored}: {toggle}");
+        assert_eq!(
+            checkbox.contains(" checked"),
+            expected,
+            "{stored}: {checkbox}"
+        );
+        let selected = if expected { "1" } else { "0" };
+        assert!(
+            radio.contains(&format!(
+                "checked data-livecell-bind=\"field:flag\" data-livecell-value=\"boolean\" name=\"flag\" type=\"radio\" value=\"{selected}\""
+            )),
+            "{stored}: {radio}"
+        );
+    }
+}
+
+#[test]
+fn radio_columns_emit_grid_variables_and_the_requested_flow() {
+    let html = render(
+        json!({}),
+        Radio::make("plan")
+            .options([
+                RadioOption::new("a", "A"),
+                RadioOption::new("b", "B").description("Second"),
+                RadioOption::new("c", "C"),
+            ])
+            .columns(2u16)
+            .grid_direction(GridDirection::Column),
+    );
+
+    assert!(html.contains("kxed-options-grid"), "{html}");
+    assert!(html.contains("--kxed-cols:2;--kxed-rows:2"), "{html}");
+    assert!(html.contains("data-kxed-flow=\"column\""), "{html}");
+    assert!(html.contains("kxed-option-stacked"), "{html}");
+    assert!(html.contains("kxed-option-description"), "{html}");
+}
+
+#[test]
+fn a_single_column_option_list_stays_free_of_grid_attributes() {
+    let html = render(
+        json!({}),
+        Radio::make("plan").options([RadioOption::new("a", "A")]),
+    );
+
+    assert!(!html.contains("kxed-options-grid"), "{html}");
+    assert!(!html.contains("--kxed-cols"), "{html}");
+}
+
+#[test]
+fn checkbox_list_reserves_a_grid_row_for_the_search_box() {
+    let html = render(
+        json!({}),
+        CheckboxList::make("roles")
+            .options([
+                CheckboxOption::new("a", "Ops").description("On call"),
+                CheckboxOption::new("b", "Dev"),
+            ])
+            .columns(2u16)
+            .searchable(),
+    );
+
+    assert!(html.contains("--kxed-cols:2;--kxed-rows:2"), "{html}");
+    assert!(html.contains("kxed-option-description"), "{html}");
+    assert!(html.contains("kxed-options-search"), "{html}");
+}
+
+#[test]
+fn toggle_buttons_take_color_icon_and_tooltip_per_option_value() {
+    let html = render(
+        json!({}),
+        ToggleButtons::make("state")
+            .options([
+                ToggleButtonOption::new("open", "Open"),
+                ToggleButtonOption::new("shut", "Shut"),
+            ])
+            .colors([("open", Color::Success)])
+            .icons([("open", Html::dangerously_from_raw("<svg></svg>"))])
+            .tooltips([("open", "Currently open")])
+            .hidden_button_labels()
+            .grouped()
+            .columns(2u16),
+    );
+
+    assert!(html.contains("kxed-color-success"), "{html}");
+    assert!(html.contains("kxed-toggle-button-icon"), "{html}");
+    assert!(!html.contains(" title="), "{html}");
+    assert!(html.contains(">Currently open</span>"), "{html}");
+    assert!(
+        html.contains("aria-describedby=\"kxed-tooltip-state-0-tooltip\""),
+        "{html}"
+    );
+    assert_eq!(html.matches("role=\"tooltip\"").count(), 1, "{html}");
+    assert!(html.contains("kxed-sr-only"), "{html}");
+    assert!(html.contains("kxed-toggle-buttons-grouped"), "{html}");
+    assert!(html.contains("--kxed-cols:2"), "{html}");
+}
+
+#[test]
+fn toggle_buttons_boolean_normalises_a_stored_boolean_literal() {
+    let html = render(
+        json!({}),
+        ToggleButtons::make("agree").boolean().value("true"),
+    );
+
+    assert!(
+        html.contains(
+            "checked data-livecell-bind=\"field:agree\" data-livecell-value=\"boolean\" name=\"agree\" type=\"radio\" value=\"1\""
+        ),
+        "{html}"
+    );
+    assert!(html.contains("kxed-color-success"), "{html}");
+    assert!(html.contains("kxed-color-danger"), "{html}");
+}
+
+#[test]
+fn toggle_state_icons_follow_the_input_and_track_colors_become_custom_properties() {
+    let html = render(
+        json!({}),
+        Toggle::make("alerts")
+            .on_icon(Html::dangerously_from_raw("<svg></svg>"))
+            .off_icon(Html::dangerously_from_raw("<svg></svg>"))
+            .on_color(Color::Success)
+            .off_color(Color::Gray),
+    );
+
+    assert!(
+        html.contains("--kxed-toggle-on:var(--kxed-success)"),
+        "{html}"
+    );
+    assert!(
+        html.contains("--kxed-toggle-off:var(--kxed-muted)"),
+        "{html}"
+    );
+    let input = html.find("role=\"switch\"").expect("toggle input renders");
+    let on = html
+        .find("class=\"kxed-toggle-on\"")
+        .expect("on icon renders");
+    let off = html
+        .find("class=\"kxed-toggle-off\"")
+        .expect("off icon renders");
+    assert!(input < on && on < off, "{html}");
+}
+
+#[test]
+fn a_toggle_without_state_decoration_renders_a_bare_control() {
+    let html = render(json!({}), Toggle::make("alerts"));
+
+    assert!(!html.contains("kxed-toggle-on"), "{html}");
+    assert!(!html.contains("--kxed-toggle"), "{html}");
+}

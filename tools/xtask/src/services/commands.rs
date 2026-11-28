@@ -5,9 +5,9 @@ use super::{
 };
 
 /// 冻结、墙钟跳变与黑洞回池用例各自起停或暂停数据库容器，单独成轮；lib 里只有这几组用例读真实库变量。
-const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::tests::/))";
-const TASK_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E";
-const STORAGE_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --test storage_sql -E";
+const TASK_SQL_FILTER: &str = "(binary(task_storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^task::storage::sql::transaction::tests::/))";
+const TASK_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-runtime --all-features --run-ignored all --lib --test task_storage_sql -E";
+const STORAGE_SQL_NEXTEST: &str = "nextest run --profile sql --locked -p kxed-runtime --all-features --run-ignored all --test task_storage_sql -E";
 /// 只适用于部分后端的用例在其他后端上 panic，各轮按后端把它们排除，不靠打印 SKIP 计为通过。
 const SQLITE_ONLY: &str = "test(/::sqlite_/)";
 /// 这条 activation 用例在 SQLite 与 PostgreSQL 上都成立，不加后端前缀，按全名排除。
@@ -18,7 +18,7 @@ const NOT_GROUPED: &str = "test(=storage::sql::transaction::tests::admission::an
 /// TiDB 走 MySQL 协议但逐项提交，只在 MySQL group commit 下成立的放弃用例不在 TiDB 上跑。
 const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits) | test(/^group_commit::abandoned::mysql_/)";
 const TASK_KV_COMPOSE: &str = "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey";
-pub(super) const TASK_KV_TEST: &str = "test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry";
+pub(super) const TASK_KV_TEST: &str = "test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry";
 /// 这些模块暂停、杀掉、重启或黑洞轮次的专用容器，合计约占整套串行耗时的一半。
 pub(super) const TASK_KV_CONTAINER_FAULTS: [&str; 5] = [
     "paused::",
@@ -316,10 +316,10 @@ pub(crate) fn documented() -> [(&'static str, String); 4] {
     [
         ("!test(/^paused::/)", TASK_SQL_FILTER.to_owned()),
         (
-            "--lib --test storage_sql -E",
+            "--lib --test task_storage_sql -E",
             format!("cargo {TASK_SQL_NEXTEST}"),
         ),
-        ("--test storage_redis", format!("cargo {TASK_KV_TEST}")),
+        ("--test task_storage_redis", format!("cargo {TASK_KV_TEST}")),
         (
             "--renew-anon-volumes task-redis task-valkey",
             format!("docker {TASK_KV_COMPOSE}"),

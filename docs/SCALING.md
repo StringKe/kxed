@@ -36,7 +36,7 @@ flowchart LR
 | --- | --- | --- |
 | 清理或刷新各节点本机内存缓存/指标 | `#[on(E, every_process)]` | 每个存活节点各跑一次（尽力投递，单节点繁忙或失联时丢弃该份；强一致缓存请直接用 Redis `Cache`） |
 | 轻量通知，全集群只需跑一次且允许偶发丢失 | 缺省 `#[on(E)]` | 仅在调用 `emit` 的当前进程执行一次（at-most-once），不随节点数放大 |
-| 关键业务副作用（发邮件、记账、扣款），全集群必须跑且不丢 | `#[on(E, durable)]` | 自动转为持久 Task 至少执行一次；首参写 `&TaskCtx` 并用 `ctx.delivery_key()` 做幂等保护（见 [Event 合同](../capabilities/event/docs/EVENT.md#1-发布与投递)） |
+| 关键业务副作用（发邮件、记账、扣款），全集群必须跑且不丢 | `#[on(E, durable)]` | 自动转为持久 Task 至少执行一次；首参写 `&TaskCtx` 并用 `ctx.delivery_key()` 做幂等保护（见 [Event 合同](../crates/runtime/docs/EVENT.md#1-发布与投递)） |
 
 ### 跨进程才出现的结局
 
@@ -48,7 +48,7 @@ flowchart LR
 | `emit` / `broadcast` 部分节点繁忙仍返 `Ok` | 计入 `kxed_topic_partial_busy_total` / `kxed_event_drop_total` / `kxed_event_decode_reject_total` | 非错误 | 本机或任一对端收下即返 `Ok`；切勿整单重发广播以免重复投递，必达逻辑改用 `durable` 或持久存储 |
 | 空房间 `broadcast` 返 `BroadcastError::Rejected` | `503 busy` / `peer_dead` | `NotExecuted` | 本机无订阅者且远端全部拒收；查在线用 `topic_members`，handler 内直接 `?` 转 503 即可 |
 | `PushError::Unconfirmed` | `504 push_unconfirmed` | `Indeterminate` | 成员收敛期向候选节点推送时超时或断连，消息可能已送达；切勿盲目原样重发 |
-| 离线 `push` 返 `PushError::Rejected(Busy)` | `503 busy`（带 `Retry-After: 1`） | `NotExecuted` | 同一离线 `uid` 1 秒内收敛期探测满 4 次且尚未收齐 `NoRoute`；消息未发出，按退避重试（见 [Presence 合同](../capabilities/presence/docs/PRESENCE.md#1-presencepush-和-broadcast)） |
+| 离线 `push` 返 `PushError::Rejected(Busy)` | `503 busy`（带 `Retry-After: 1`） | `NotExecuted` | 同一离线 `uid` 1 秒内收敛期探测满 4 次且尚未收齐 `NoRoute`；消息未发出，按退避重试（见 [Presence 合同](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)） |
 | `disconnect_user` 计数与 `Busy` | `503 busy` | `NotExecuted` | 返回值仅统计本进程关掉的连接数；有存活节点未收下通知时返 `Busy`（本机已关，原样重试幂等，见 [断开用户](WEBSOCKET.md#断开用户)） |
 | Livecell `publish` / `broadcast` / `notify` 返回值 | 远端拒收计 `kxed_livecell_relay_total{target="notify",outcome="rejected"}` | 非错误 | 返回计数仅含本进程命中的页面或会话，其余节点异步尽力扇出；必达通知请用 `NotifyPlugin` 站内信 |
 | Livecell 通知动作跨节点转交错误 | `409 livecell_outcome_unknown` / `503 livecell_unavailable` / `404 livecell_session_not_found` | `Indeterminate` / `NotExecuted` / `Settled` | 分别对应 `OutcomeUnknown`（超时未知，先核状态）、`Addressing`（未执行，可重试）与 `SessionNotFound`（会话已失效，重挂页面） |
@@ -56,7 +56,7 @@ flowchart LR
 | 滚动升级期 `dispatch` / `Resident` 版本差异 | `503 dispatch_unavailable` / `resident_not_registered`；参数不兼容返 `500 dispatch_decode_failed` | `NotExecuted` / `Settled` | 新节点调旧节点尚未注册的名字返 503（计 `kxed_dispatch_schema_mismatch_total{reason}`，退避等升级完恢复）；新增字段漏标 `#[serde(default)]` 返 500（见 [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)） |
 | `Resident` 放置未达多数派（`Unavailable`） | `503 resident_unavailable` | `NotExecuted` | 存活同意节点低于 quorum 或总节点超 32；结合 `/readyz` 的 `placement degraded` 排查网络 |
 | Split 拓扑无执行节点（`NoExecutor`） | `503 task_no_executor` / `dispatch_no_executor` | `NotExecuted` | `public` 接入节点禁用了本机执行且当前无存活 `background` 工作节点；恢复工作节点后重提 |
-| `Task` 远端执行未知或亲和目标拒绝 | 计 `kxed_task_attempt_total{outcome="indeterminate"}` / `kxed_task_remote_execute_total{outcome="affinity_unavailable"}` | `Indeterminate` / `NotExecuted` | 默认 `RetryPolicy::none()` 不自动重试；幂等任务可配 `.idempotent()` 或 `retry = "at_least_once"`（见 [Task 第 7 节](../capabilities/task/docs/TASK.md#7-n1n1fabric-adapter-和-durability)） |
+| `Task` 远端执行未知或亲和目标拒绝 | 计 `kxed_task_attempt_total{outcome="indeterminate"}` / `kxed_task_remote_execute_total{outcome="affinity_unavailable"}` | `Indeterminate` / `NotExecuted` | 默认 `RetryPolicy::none()` 不自动重试；幂等任务可配 `.idempotent()` 或 `retry = "at_least_once"`（见 [Task 第 7 节](../crates/runtime/docs/TASK.md#7-n1n1fabric-adapter-和-durability)） |
 | 显式内存 Task / Cron 跨节点控制与格式演进 | `503 task_owner_unavailable`；旧进程遇到新格式计 `kxed_task_unexplained_records_total{outcome="foreign_format"}` | `NotExecuted` | 内存任务跨节点状态不可达时换持久存储；Cron 取消返 503 原样重试幂等；未知格式任务租约到期自动交由新节点处理（废弃格式用 `task list/cancel --foreign-format` 清理） |
 | Presence 在线查询（`topic_members` / `topic_presence`） | 繁忙返 `503 presence_topic_members_busy` | `NotExecuted` | `topic_members` 超时节点记入 `unreachable`（非离线）；`topic_presence` 副本短暂最终一致且单次上限 1024 人 |
 
@@ -72,15 +72,15 @@ flowchart LR
 | `task_storage` | 进程内存或相对路径 SQLite 文件 | 任务、结果与 Cron 在节点间不可见且随进程销毁 | 将 `tasks.storage.url`（或默认复用的 `database.url`）指向共享 PostgreSQL / MySQL / TiDB / Redis |
 | `search` | `MemoryEngine` 进程内存索引 | 索引写入仅在本进程可见 | 设 `search.engine = "database"` 或接入外部检索引擎 |
 | `auth` | `MemoryAuthStore` 或连内存 SQLite 的 `SqlAuthStore` | 跨节点不认已签发 Token，吊销仅在本机生效 | 开 `auth` + `seaorm-postgres` / `seaorm-mysql`，用 `AuthPlugin::new().with_database(accounts)`（或 `FlyAccountPlugin::seaorm`）连接共享数据库 |
-| `object_store` | `ObjectStorePlugin::memory()` 或本机 `object_store.local.root` | 上传文件在其他节点读取 404，且无法签发 S3 `signed_url` | 使用 `ObjectStorePlugin::new()` 配置 `object_store.s3.*` 连接 S3 兼容对象存储（见 [对象存储](../plugins/object-store/README.md)） |
-| `reliable_push` | `ReliablePushPlugin::new()` 进程内存重放缓冲 | 客户端断线重连到另一节点时无法按 `resume_from` 补发漏帧 | 开 `reliable-push-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `reliable_push.backend = "redis"`（见 [可靠推送](../plugins/reliable-push/README.md)） |
-| `ledger` | `LedgerPlugin::new()` 的 `memory` 内存存储或 `wal` 本机日志目录 | 跨节点无法共享账本状态，切主后无法恢复历史余额与流水 | 开 `ledger-sql` 与 `seaorm-postgres` / `seaorm-sqlite`，注册 `SeaOrmPlugin` 并设 `ledger.backend = "sql"`（见 [复式账本](../plugins/ledger/README.md)） |
+| `object_store` | `ObjectStorePlugin::memory()` 或本机 `object_store.local.root` | 上传文件在其他节点读取 404，且无法签发 S3 `signed_url` | 使用 `ObjectStorePlugin::new()` 配置 `object_store.s3.*` 连接 S3 兼容对象存储（见 [对象存储](../crates/plugins/docs/OBJECT-STORE.md)） |
+| `reliable_push` | `ReliablePushPlugin::new()` 进程内存重放缓冲 | 客户端断线重连到另一节点时无法按 `resume_from` 补发漏帧 | 开 `reliable-push-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `reliable_push.backend = "redis"`（见 [可靠推送](../crates/plugins/docs/RELIABLE-PUSH.md)） |
+| `ledger` | `LedgerPlugin::new()` 的 `memory` 内存存储或 `wal` 本机日志目录 | 跨节点无法共享账本状态，切主后无法恢复历史余额与流水 | 开 `ledger-sql` 与 `seaorm-postgres` / `seaorm-sqlite`，注册 `SeaOrmPlugin` 并设 `ledger.backend = "sql"`（见 [复式账本](../crates/plugins/docs/LEDGER.md)） |
 
 未配置 `fabric.seeds` 且未开启 `fabric.discovery.mode` 的独立节点（注意：充当其他节点 seed 的首节点必须显式固定 `fabric.cluster.bind` 端口）若在运行期被其他节点拉入集群且未声明承认，进程保持在线但会打 warn 日志并将 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded` 等降级指标置 `1`（即使列入 `fabric.allow_process_local` 豁免，限流指标 `kxed_security_rate_limit_process_local_clustered` 仍保持 `1` 以提示 N 倍配额）。
 
 ## Cache 后端对照
 
-业务代码统一调用 `Cache` 句柄，切换 `cache.backend` 无需改代码（详见 [Cache 说明](../plugins/cache/README.md#redis-后端)）：
+业务代码统一调用 `Cache` 句柄，切换 `cache.backend` 无需改代码（详见 [Cache 说明](../crates/plugins/docs/CACHE.md#redis-后端)）：
 
 | 维度 | 进程内 Moka（`"memory"`，默认） | 集群共享 Redis（`"redis"`） |
 | --- | --- | --- |

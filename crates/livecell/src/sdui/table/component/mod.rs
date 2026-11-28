@@ -1,0 +1,152 @@
+//! 表格组件：把 `TableState` 的当前一页写成 SDUI 组件。构造项按渲染区域分成工具栏、数据行、空态与分页四组，`Table` 自己只持有列与标题。
+
+mod derived;
+mod empty;
+mod rows;
+mod skeleton;
+mod toolbar;
+mod view;
+
+pub(super) use empty::{TableEmpty, TablePagination};
+pub(super) use rows::TableRows;
+pub(super) use toolbar::TableToolbar;
+pub(super) use view::TableView;
+pub use view::{ExpandRender, ExpandedRow};
+
+use super::column::{PreparedColumn, TableColumn};
+use super::query::TableCapabilities;
+use super::state::TableState;
+use super::wire::TableEdit;
+use crate::sdui::schema::{
+    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent,
+};
+use crate::sdui::{Assets, ComponentEvent, Html, RenderOperation, Viewer};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+/// 一张表格。取数发生在组件的 `mount` 与 `event` 里，渲染只读已经取回的一页记录；
+/// 排序与分页渲染成链接，是可分享、可回退、可粘贴的状态，换进程重挂时 `TableState::read_location` 从 URL 重建出同一页。
+pub struct Table {
+    pub(super) state: TableState,
+    pub(super) columns: Vec<Box<dyn TableColumn>>,
+    pub(super) caption: Option<Closure<String>>,
+    pub(super) toolbar: TableToolbar,
+    pub(super) rows: TableRows,
+    pub(super) empty: TableEmpty,
+    pub(super) pagination: TablePagination,
+    pub(super) view: TableView,
+    pub(super) assets: Assets,
+}
+
+impl Table {
+    /// 按当前状态建表。`SchemaComponent` 要求 'static，这里因此克隆一份状态；
+    /// 数据源是 `Arc`，克隆只复制当前这一页记录。
+    pub fn make(state: &TableState) -> Self {
+        Self {
+            state: state.clone(),
+            columns: Vec::new(),
+            caption: None,
+            toolbar: TableToolbar::new(),
+            rows: TableRows::new(),
+            empty: TableEmpty::new(),
+            pagination: TablePagination::new(),
+            view: TableView::new(),
+            assets: Assets::default(),
+        }
+    }
+
+    component_asset_builders!(assets);
+
+    pub fn column(mut self, column: impl TableColumn) -> Self {
+        self.columns.push(Box::new(column));
+        self
+    }
+
+    pub fn columns<C>(mut self, columns: impl IntoIterator<Item = C>) -> Self
+    where
+        C: TableColumn,
+    {
+        self.columns.extend(
+            columns
+                .into_iter()
+                .map(|column| Box::new(column) as Box<dyn TableColumn>),
+        );
+        self
+    }
+
+    /// 表格标题，渲染成 `<caption>`。
+    pub fn caption(mut self, caption: impl IntoClosure<String>) -> Self {
+        self.caption = Some(caption.into_closure());
+        self
+    }
+
+    /// 本表声明的查询能力：`sortable` 与 `searchable` 列、已登记筛选器的键、分组下拉的列与工具条搜索框，另带全部列名供列设置排序。
+    /// 交给 `TableState::declare` 后，URL 与 wire 只能驱动这些维度。
+    pub fn capabilities(&self) -> TableCapabilities {
+        let columns = self.columns.iter().map(|column| column.column());
+        let mut capabilities = TableCapabilities::new()
+            .columns(columns.clone().map(|column| column.name.clone()))
+            .sortable(
+                columns
+                    .clone()
+                    .filter(|column| column.sortable)
+                    .map(|column| column.sort_key().to_string()),
+            )
+            .searchable(
+                columns
+                    .filter(|column| column.searchable)
+                    .map(|column| column.search_key().to_string()),
+            )
+            .filters(self.toolbar.filters.iter().flat_map(|filter| filter.keys()))
+            .groups(self.toolbar.groups.iter().map(|(column, _)| column.clone()));
+        if self.toolbar.searchable {
+            capabilities = capabilities.global_search();
+        }
+        capabilities
+    }
+
+    /// 解出并复核一次行内编辑：列须是本表声明、`visible` 按表级上下文为真且接受该值的可编辑列，行须在当前页且 `disabled` 对该行求值为假，否则返回 None。浏览器的显隐与选项只是展示，不构成授权。
+    pub fn edit(&self, ctx: &ClosureCtx<'_>, event: &ComponentEvent) -> Option<TableEdit> {
+        let edit = self.state.parse_edit(event)?;
+        let record = self.state.find_record(&edit.key)?;
+        let row = ctx.for_record(record.value());
+        let field_root = self.state.field_root();
+        let accepted = self
+            .columns
+            .iter()
+            .filter(|column| {
+                column.column().name == edit.column && column.column().visible.get(ctx)
+            })
+            .any(|column| {
+                let cell = PreparedColumn::new(column.column(), row, record, &field_root);
+                column.accepts_edit(&cell, &edit.value)
+            });
+        accepted.then_some(edit)
+    }
+
+    /// 这张表对 `viewer` 显示的列名，与渲染同一个判定与顺序：列的 `visible` 按表级上下文求值，再看列显隐与列顺序。
+    /// 不经渲染的出口（例如导出）据此取列，URL 里的列选择因此选不出对这个 viewer 隐藏的列。
+    pub fn visible_column_names(&self, viewer: &Viewer) -> Vec<String> {
+        let errors = BTreeMap::new();
+        let state = Value::Object(serde_json::Map::new());
+        let ctx = ClosureCtx::for_render(&errors, &state, viewer, RenderOperation::Direct, false);
+        super::render::visible_columns(self, &ctx)
+            .into_iter()
+            .map(|column| column.column().name.clone())
+            .collect()
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_with_context(&ClosureCtx::empty())
+    }
+
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        super::render::render(self, ctx)
+    }
+}
+
+impl SchemaComponent for Table {
+    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(ctx)
+    }
+}

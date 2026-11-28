@@ -13,11 +13,11 @@
 
 | 规则 | 正例 | 反例 | 理由 |
 | --- | --- | --- | --- |
-| 包名由目录推导：`crates/<d>` 与 `capabilities/<d>` 为 `kxed-<d>`，`plugins/<d>` 为 `kxed-plugin-<d>`（私有子包加 `-<子目录>`），多包家族为 `kxed-<家族>-<层>`（`plugin` 层为 `kxed-plugin-<家族>`），示例为 `kxed-example-<d>`，夹具为 `kxed-<d>`。（机械） | `kxed-plugin-object-store`、`kxed-plugin-seaorm-macros`、`kxed-livecell-sdui` | `orders-consumer` | 从目录直接写出 `-p` 参数并识别层级 |
-| 二进制名等于包名，示例不改名 `[[bin]]`；多二进制包（benchmark）写 `kxed-<领域>-<角色>`，源码放 `src/bin/<去前缀 snake_case>/main.rs`；fuzz 放 `fuzz/fuzz_targets/<名>.rs`。（机械） | `kxed-resident-orchestrator` -> `src/bin/resident_orchestrator/main.rs` | `[[bin]] name = "kxed-orders"` | 避免示例抢占核心与插件命名空间 |
-| feature 用 kebab-case：facade 写 `<短名>-<内层名>`（内层 `storage-<db>` 在 facade 省去 `storage-`），包内存储后端统一写 `storage-<db>`，TLS 写 `tls`、`tls-ring`。（机械） | facade `task-postgres` 对应 `kxed-task/storage-postgres` | `orders_export`、包内 `seaorm-postgres` | 由 facade 特性名直推内层特性 |
+| 包名由目录推导：`crates/<d>` 为 `kxed-<d>`（顶层主包为 `kxed`），`third_party/<d>` 为 `kxed-<d>`，示例为 `kxed-example-<d>`，夹具为 `kxed-<d>`。（机械） | `kxed-plugins`、`kxed-macros`、`kxed-livecell` | `orders-consumer` | 从目录直接写出 `-p` 参数并识别层级 |
+| 二进制名等于包名，示例不改名 `[[bin]]`；多二进制包（benchmark）写 `kxed-<领域>-<角色>`，源码放 `src/bin/<去前缀 snake_case>/main.rs`；fuzz 放 `fuzz/fuzz_targets/<名>.rs`。（机械） | `kxed-runtime-orchestrator` -> `src/bin/resident_orchestrator/main.rs` | `[[bin]] name = "kxed-orders"` | 避免示例抢占核心与插件命名空间 |
+| feature 用 kebab-case：facade 写 `<短名>-<内层名>`（内层 `storage-<db>` 在 facade 省去 `storage-`），包内存储后端统一写 `storage-<db>`，TLS 写 `tls`、`tls-ring`。（机械） | facade `task-postgres` 对应 `kxed-runtime/storage-postgres` | `orders_export`、包内 `seaorm-postgres` | 由 facade 特性名直推内层特性 |
 | 模块名取主类型 snake_case 且不省下划线；组件集合用复数，单概念用单数；禁叫 `errors`、`utils`、`util`、`helpers`、`misc`、`common`。（机械） | `fields/code_editor/`、`widgets`、`mod error` | `fields/dateinput/`、`mod utils` | 按类型名即可定位源文件 |
-| 上下文扩展 trait 统一放在所属包 `src/ctx.rs`；多条运维命令集合叫 `commands`，单条或模型叫 `command` | `plugins/cache/src/ctx.rs`、`src/commands.rs` | `src/app_ext.rs` | 查找 `ctx` 方法与命令入口路径固定 |
+| 上下文扩展 trait 统一放在所属包 `src/ctx.rs`；多条运维命令集合叫 `commands`，单条或模型叫 `command` | `crates/plugins/src/cache/ctx.rs`、`src/commands.rs` | `src/app_ext.rs` | 查找 `ctx` 方法与命令入口路径固定 |
 | `desktop/kxed-tauri` 是 Tauri 宿主插件而非 kxed `Plugin`，不加 `plugin` 前缀 | `desktop/kxed-tauri` | `kxed-plugin-tauri` | 按调用方视角的真实身份命名 |
 | `xtask` 子命令用 kebab-case，以实现模块名开头，入口函数统一叫 `run`。（机械） | `code-shape` -> `code_shape::run` | `orders-smoke` -> `smoke_orders::run_cli` | 从 CLI 命令直达实现模块 |
 

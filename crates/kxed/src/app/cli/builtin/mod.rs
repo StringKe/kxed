@@ -113,7 +113,7 @@ pub(crate) fn separate_ws(
 ) -> Option<SocketAddr> {
     let has_ws_routes = || {
         !app.router.ws.is_empty()
-            || kxed_procedure::route_table(
+            || kxed_runtime::procedure::route_table(
                 repository,
                 app.api_version,
                 app.serves_plugin_procedures(),
@@ -177,7 +177,7 @@ pub(crate) const fn flag(name: &'static str, help: &'static str) -> ArgSpec {
     }
 }
 
-/// `kxed_task::task_plugin::TaskPlugin` -> `TaskPlugin`；泛型参数里的路径不拆。
+/// `kxed_runtime::task::task_plugin::TaskPlugin` -> `TaskPlugin`；泛型参数里的路径不拆。
 pub(crate) fn short_type_name(path: &str) -> &str {
     let outer = path.split('<').next().unwrap_or(path);
     let start = outer.rfind("::").map_or(0, |at| at + 2);

@@ -197,8 +197,8 @@ async fn a_relayed_message_runs_info_on_the_local_page_without_echo() {
     let body = json!({"publish": {"topic": TOPIC, "name": "added", "payload": 5}});
     peer_fabric
         .tell_segmented(
-            kxed_fabric::Dest::Node(app_node),
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::Dest::Node(app_node),
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             bytes::Bytes::from(header),
             bytes::Bytes::from(serde_json::to_vec(&body).unwrap()),
         )
@@ -230,14 +230,14 @@ async fn clustered(
     node: u128,
     peer: Arc<Peer>,
     plugin: LivecellPlugin,
-) -> (kxed_fabric::FabricHandle, kxed::app::Running) {
+) -> (kxed_runtime::fabric::FabricHandle, kxed::app::Running) {
     let addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
-    let peer_fabric = kxed_fabric::FabricHandle::boot(
-        kxed_fabric::FabricSettings {
-            node_id: kxed_fabric::NodeId(node),
+    let peer_fabric = kxed_runtime::fabric::FabricHandle::boot(
+        kxed_runtime::fabric::FabricSettings {
+            node_id: kxed_runtime::fabric::NodeId(node),
             generation: 1,
             cluster_id: crate::support::cluster_id(),
-            capabilities: kxed_fabric::ProcessCapabilities::PUBLIC_CONNECTIONS,
+            capabilities: kxed_runtime::fabric::ProcessCapabilities::PUBLIC_CONNECTIONS,
             cluster_bind: addr,
             gossip_bind: addr,
             cluster_advertise: addr,
@@ -248,7 +248,7 @@ async fn clustered(
             psk: None,
             explicit_identity: true,
             detector: Default::default(),
-            ..kxed_fabric::FabricSettings::standalone_default()
+            ..kxed_runtime::fabric::FabricSettings::standalone_default()
         },
         peer,
     )
@@ -262,12 +262,12 @@ async fn clustered(
     ];
     let running = start(&overrides, plugin).await;
     let app_fabric = running
-        .state::<kxed_fabric::FabricHandle>()
+        .state::<kxed_runtime::fabric::FabricHandle>()
         .expect("app fabric")
         .as_ref()
         .clone();
     let deadline = tokio::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
-    let converged = |handle: &kxed_fabric::FabricHandle| {
+    let converged = |handle: &kxed_runtime::fabric::FabricHandle| {
         handle.live_nodes().len() == 2 && handle.placement_agreement().holds()
     };
     while !(converged(&peer_fabric) && converged(&app_fabric)) {
@@ -297,29 +297,29 @@ impl Peer {
     }
 }
 
-impl kxed_fabric::MailboxHandler for Peer {
-    fn on_tell(&self, _env: kxed_fabric::Envelope) {}
+impl kxed_runtime::fabric::MailboxHandler for Peer {
+    fn on_tell(&self, _env: kxed_runtime::fabric::Envelope) {}
 
     fn admit_parts(
         &self,
-        _mode: kxed_fabric::InboundMode,
-        _parts: &kxed_fabric::EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+        _mode: kxed_runtime::fabric::InboundMode,
+        _parts: &kxed_runtime::fabric::EnvelopeParts,
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
 
     fn admit_envelope_parts(
         &self,
-        _mode: kxed_fabric::InboundMode,
-        _parts: &mut kxed_fabric::EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+        _mode: kxed_runtime::fabric::InboundMode,
+        _parts: &mut kxed_runtime::fabric::EnvelopeParts,
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
 
     fn route_tell_parts(
         &self,
-        parts: kxed_fabric::EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+        parts: kxed_runtime::fabric::EnvelopeParts,
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         if String::from_utf8_lossy(parts.metadata()).contains("\"Relay\"") {
             let payload = String::from_utf8_lossy(parts.envelope().payload.as_ref()).into_owned();
             self.relays.lock().unwrap().push(payload);
@@ -329,9 +329,12 @@ impl kxed_fabric::MailboxHandler for Peer {
 
     fn on_ask(
         &self,
-        _env: kxed_fabric::Envelope,
-    ) -> Pin<Box<dyn Future<Output = Result<bytes::Bytes, kxed_fabric::AskHandlerError>> + Send>>
-    {
-        Box::pin(async { Err(kxed_fabric::AskHandlerError::TooLarge) })
+        _env: kxed_runtime::fabric::Envelope,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<bytes::Bytes, kxed_runtime::fabric::AskHandlerError>> + Send,
+        >,
+    > {
+        Box::pin(async { Err(kxed_runtime::fabric::AskHandlerError::TooLarge) })
     }
 }

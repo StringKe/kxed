@@ -143,7 +143,7 @@ const REFUSED_IN_COMMAND_PROCESS: [&str; 3] = ["closed", "resident_closed", "dis
 /// 启动档命令里的出站投递与调用被拒，是因为命令进程没有连接也不在集群里，改法是提交 Task 让服务进程去做。
 fn process_note(entry: Entry, error: &AppErr) -> Option<String> {
     if error.code() == Some("rpc_placement_conflict") {
-        return kxed_procedure::placement_remediation();
+        return kxed_runtime::procedure::placement_remediation();
     }
     if !matches!(entry, Entry::Registration(_)) {
         return None;

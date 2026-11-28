@@ -6,7 +6,7 @@ use crate::events::broadcast_named;
 use futures_util::future::BoxFuture;
 use futures_util::StreamExt;
 use kxed_core::{AppCtx, AppErr};
-use kxed_procedure::{EventStream, SharedTopicBus, TopicBus, TopicEvent};
+use kxed_runtime::procedure::{EventStream, SharedTopicBus, TopicBus, TopicEvent};
 
 const PROCEDURE_TOPIC_PREFIX: &str = "\0procedure:";
 

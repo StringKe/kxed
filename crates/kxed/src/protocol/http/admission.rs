@@ -115,7 +115,7 @@ where
         let admission = match admission {
             Ok(admission) => admission,
             Err(reject) => {
-                if matches!(reject, kxed_fabric::Reject::Closed) && runtime.is_stopping() {
+                if matches!(reject, kxed_runtime::fabric::Reject::Closed) && runtime.is_stopping() {
                     runtime
                         .shutdown_metrics
                         .rejected(crate::runtime::metrics::shutdown::ShutdownSurface::Http);

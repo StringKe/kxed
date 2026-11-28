@@ -1,0 +1,116 @@
+use super::{IntoLabel, Panel};
+use crate::sdui::{ContentWidth, NavigationMode, PanelLayout, RouteSkeleton};
+
+/// Panel 外壳的布局，由应用在注册时定下，最终用户不能切换。
+/// 三种导航摆放：`side` 是侧栏导航（缺省），`top` 把导航横排在顶栏，`mix` 顶栏放一级、侧栏放当前一级下的条目，一级是 [`Panel::group`] 声明的分组与没有分组的条目。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    mode: NavigationMode,
+    collapsed_sidebar: bool,
+    fixed_header: bool,
+    tabs_bar: bool,
+    width: ContentWidth,
+}
+
+impl Layout {
+    pub const fn side() -> Self {
+        Self::with_mode(NavigationMode::Side)
+    }
+
+    pub const fn top() -> Self {
+        Self::with_mode(NavigationMode::Top)
+    }
+
+    pub const fn mix() -> Self {
+        Self::with_mode(NavigationMode::Mix)
+    }
+
+    const fn with_mode(mode: NavigationMode) -> Self {
+        Self {
+            mode,
+            collapsed_sidebar: false,
+            fixed_header: true,
+            tabs_bar: false,
+            width: ContentWidth::Wide,
+        }
+    }
+
+    /// 侧栏缺省收成图标列，用户展开后的偏好仍记在浏览器本地。`top` 没有桌面侧栏，这一项不起作用。
+    pub const fn collapsed_sidebar(mut self) -> Self {
+        self.collapsed_sidebar = true;
+        self
+    }
+
+    /// 顶栏缺省固定在视口顶部；关掉后随页面滚动。
+    pub const fn without_fixed_header(mut self) -> Self {
+        self.fixed_header = false;
+        self
+    }
+
+    /// 顶栏下放多标签页栏，记录本 Panel 打开过的页面，只切换地址，不保活页面。
+    pub const fn tabs_bar(mut self) -> Self {
+        self.tabs_bar = true;
+        self
+    }
+
+    /// 内容区最大宽度，缺省 `ContentWidth::Wide`；`ContentWidth::Full` 铺满。
+    pub const fn width(mut self, width: ContentWidth) -> Self {
+        self.width = width;
+        self
+    }
+
+    /// `tracked` 为 `false` 时本页不放多标签页栏，不被记成一个标签。
+    pub(super) fn apply(self, layout: PanelLayout, panel: &str, tracked: bool) -> PanelLayout {
+        let mut layout = layout
+            .navigation_mode(self.mode)
+            .width(self.width)
+            .sidebar_scope(panel);
+        if !self.fixed_header {
+            layout = layout.without_fixed_header();
+        }
+        if self.collapsed_sidebar {
+            layout = layout.collapsed_sidebar();
+        }
+        if self.tabs_bar && tracked {
+            layout = layout.tabs_bar_scope(panel);
+        }
+        layout
+    }
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self::side()
+    }
+}
+
+impl Panel {
+    pub fn layout(mut self, layout: Layout) -> Self {
+        self.shared.layout = layout;
+        self
+    }
+
+    /// 给刚注册的那个页面（`page`、`authorized_page`、`hidden_page`）声明导航往返时的占位形状；
+    /// Resource 与 `dashboard` 已自带声明，自定义页面按真实版式选 `Detail`、`Dashboard` 或 `TabbedForm`。
+    pub fn skeleton(mut self, skeleton: RouteSkeleton) -> Self {
+        if let Some(entry) = self.shared.entries.last_mut() {
+            entry.skeleton = Some(skeleton);
+        }
+        self
+    }
+
+    /// 把 `entries` 里注册的导航条目归进一个分组：侧栏里是带标题的一段，`mix` 布局里是顶栏的一个一级入口。
+    /// `label` 与 `page` 的名字同一种写法，可带图标；没有归组的条目在无标题的缺省组里。分组按第一次出现的位置排列。
+    pub fn group(mut self, label: impl IntoLabel, entries: impl FnOnce(Self) -> Self) -> Self {
+        self.shared.groups.push(label.into_label());
+        let outer = self.group.replace(self.shared.groups.len() - 1);
+        let mut panel = entries(self);
+        panel.group = outer;
+        panel
+    }
+}
+
+/// 分组的稳定 key，侧栏折叠状态、morph 与 `mix` 顶栏的一级入口都用它。
+pub(super) fn group_key(index: usize) -> String {
+    format!("fly-group-{index}")
+}

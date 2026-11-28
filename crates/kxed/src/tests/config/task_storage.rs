@@ -171,7 +171,7 @@ fn task_storage_connection_settings_follow_sources_and_ephemeral_only_replaces_t
 
 fn sql_storage(
     storage: crate::runtime::TaskStorageBackend,
-) -> kxed_task::storage::SqlTaskStoreConfig {
+) -> kxed_runtime::task::storage::SqlTaskStoreConfig {
     match storage {
         crate::runtime::TaskStorageBackend::Sql(config)
         | crate::runtime::TaskStorageBackend::Business(config) => config,

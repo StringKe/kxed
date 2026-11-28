@@ -13,5 +13,5 @@ impl Resident for Dummy {
 fn main() {
     let _ = kxed::resident::ResidentCtx::node;
     let _ = kxed::resident::ResidentRef::<Dummy>::owner;
-    let _: kxed_resident::NodeId;
+    let _: kxed_runtime::resident::NodeId;
 }

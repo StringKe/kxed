@@ -1,12 +1,12 @@
 # 设计与取舍
 
 > [!NOTE]
-> 本文面向框架贡献者、架构评审者与底层问题排查者，按子系统解释「为什么这样设计」。日常编写业务应用请先读 [运行模型](MODEL.md) 与 [上手教程](guide/README.md)；核对公开 API 签名、状态码与边界约束请查 [产品规格](SPEC.md)；跨机通信协议细节见 [Fabric 实现设计](../crates/fabric/docs/FABRIC.md)。
+> 本文面向框架贡献者、架构评审者与底层问题排查者，按子系统解释「为什么这样设计」。日常编写业务应用请先读 [运行模型](MODEL.md) 与 [上手教程](guide/README.md)；核对公开 API 签名、状态码与边界约束请查 [产品规格](SPEC.md)；跨机通信协议细节见 [Fabric 实现设计](../crates/runtime/docs/FABRIC.md)。
 
 ## 1. 设计目标
 
 - **设计问题**：常规后端需要同时承载 HTTP、长连接、后台队列、定时调度与跨节点协作。若按功能拼装多套运行时或引入外部消息总线，单机开发与多机部署就会分裂成两套代码与运维模型。
-- **取舍结论**：将全部网络协议、异步能力与生命周期收敛在单个 Tokio runtime 与单个二进制内。`kxed` facade 提供开箱即用的默认装配；直接组合 `capabilities/*` 与 `plugins/*` 的应用仍共享同一套 `kxed-core` 契约，不强制绑定 facade。
+- **取舍结论**：将全部网络协议、异步能力与生命周期收敛在单个 Tokio runtime 与单个二进制内。`kxed` facade 提供开箱即用的默认装配；直接组合 `kxed-runtime`、`kxed-livecell` 与 `kxed-plugins` 的应用仍共享同一套 `kxed-core` 契约，不强制绑定 facade。
 - **机制要点**：
   - HTTP、WebSocket、业务 TCP 与业务 UDP 构成对外协议面，Procedure 在其上提供统一的类型化业务契约层。
   - Task、Result dispatch 与 Event 对应三种独立的等待与重发语义；Task 严格限定三种执行模式与四种触发器。
@@ -16,7 +16,7 @@
 
 ```mermaid
 flowchart LR
-    business["业务应用 crate"] --> default_assembly["kxed 默认装配"] --> capabilities["capabilities/*"]
+    business["业务应用 crate"] --> default_assembly["kxed 默认装配"] --> runtime["kxed-runtime"]
     custom["自定义装配或第三方插件"] --> contracts["kxed-core 契约"] --> selected["按需选用的能力与插件包"]
     client["客户端"] --> listener["公开监听器"] --> handler["本机 handler / Procedure"]
     handler --> response["本机响应"]
@@ -26,11 +26,11 @@ flowchart LR
 
 ## 2. Workspace 和依赖方向
 
-- **设计问题**：若能力包或官方插件直接依赖顶层 `kxed` 或内部通信层 `kxed-fabric`，第三方插件就会被迫拉入全量依赖图甚至形成循环依赖。
-- **取舍结论**：工作区严格按「契约内核（`kxed-core`）<- 传输底座（`kxed-fabric`）/ 核心能力（`capabilities/*`）/ 官方插件（`plugins/*`）<- 顶层宿主（`kxed`）」单向分层。
+- **设计问题**：若能力包或官方插件直接依赖顶层 `kxed` 或内部通信层 `kxed-runtime`，第三方插件就会被迫拉入全量依赖图甚至形成循环依赖。
+- **取舍结论**：工作区严格按「契约内核（`kxed-core`）<- 运行时能力（`kxed-runtime`）/ 界面引擎（`kxed-livecell`）/ 官方插件（`kxed-plugins`）<- 顶层宿主（`kxed`）」单向分层。
 - **机制要点**：
-  - `kxed-task` 与 `kxed-procedure` 不依赖 `kxed-fabric`，跨进程路由由 `kxed` 私有装配经 SPI 反向注入。
-  - Livecell 运行时、SDUI 组件库与 Fly 管理后台拆成三层独立于 `kxed-core` 的包，仅通过宿主适配器 `kxed-plugin-livecell` 接入生命周期。
+  - `kxed-runtime` 的 `procedure` 与 `task` 模块不依赖 `fabric`，跨进程路由由 `kxed` 私有装配经 SPI 反向注入。
+  - Livecell 运行时、SDUI 组件库与 Fly 管理后台拆成三层独立于 `kxed-core` 的包，仅通过宿主适配器 `kxed-plugins` 接入生命周期。
   - 完整的四层 Cargo 依赖图与目录职责见 [仓库布局](LAYOUT.md)。
 
 ## 3. Facade 和 prelude
@@ -68,11 +68,11 @@ flowchart LR
 `TaskOutcome` 的五个终态、Task 取消的结局 `CancelOutcome` 与 `CronCancelOutcome`、Fabric SPI 的 wire 枚举，以及框架内部合同的错误不加属性：前两类是封闭的业务结局，wire 枚举由 wire golden 锁定。内部合同的错误包括：
 
 - livecell runtime 与 host adapter 之间的 `ProtocolError`（host adapter 穷尽匹配以免漏映射状态码）
-- 授权诊断细节 `AccessDiagnosticError`（`kxed-plugin-authz` 读 token scope 失败时按同一形状构造，再交给同一条日志路径）
+- 授权诊断细节 `AccessDiagnosticError`（`kxed-plugins` 读 token scope 失败时按同一形状构造，再交给同一条日志路径）
 - Presence 的 `FrameJsonError`、`FrameDeliveryError` 与 `FrameSink` 的 `FrameSendError`
 - `#[doc(hidden)]` 的 `EventWireError`、`HandleFailure`、`DispatchRemoteError`
 - Task 与 Mesh 的 SPI 错误 `RemoteExecuteError`、`CronHandoffError`、`MeshHandlerError`、`MeshAskError`
-- Fabric 内部 crate 的 `CodecError`、`AskError`、`AckError`、`AskHandlerError`、`FabricConfigError` 与 `LocalPushError`（`kxed-fabric`，应用不直接依赖，facade 只在宏私有路径再导出 `AskHandlerError`）
+- Fabric 内部 crate 的 `CodecError`、`AskError`、`AckError`、`AskHandlerError`、`FabricConfigError` 与 `LocalPushError`（`kxed-runtime`，应用不直接依赖，facade 只在宏私有路径再导出 `AskHandlerError`）
 
 字段全部公开的 `pub struct *Config` 同样强制带 `#[non_exhaustive]`，通过配置加载或 `Default` 加 `with_*` 构造，保证新增配置键不破坏下游编译。
 
@@ -159,7 +159,7 @@ flowchart LR
 
 ### 4.1 `#[task]`
 
-- **取舍结论**：`#[task]` 直接标注在 `impl NormalTask`、`impl MapTask` 或 `impl MapReduceTask` 块上，从 trait 签名唯一推导模式、输出、错误与子任务类型，避免结构体属性重复声明（参数见 [TASK 第 1 节](../capabilities/task/docs/TASK.md#1-封闭类型和声明)）。
+- **取舍结论**：`#[task]` 直接标注在 `impl NormalTask`、`impl MapTask` 或 `impl MapReduceTask` 块上，从 trait 签名唯一推导模式、输出、错误与子任务类型，避免结构体属性重复声明（参数见 [TASK 第 1 节](../crates/runtime/docs/TASK.md#1-封闭类型和声明)）。
 - **机制要点**：线上信封与存储记录使用 `kxed_core::key_of(name)` 派生的 64 位键替代易碰撞的 16 位手工编号；跨进程名称缺省直接取类型名（不含 crate 与模块路径），消除多二进制目标下 crate 名不同引发的漂移（见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)）。
 
 ### 4.2 `#[event]` 和 `#[on]`
@@ -180,7 +180,7 @@ flowchart LR
 ### 4.5 Procedure 流水线与 REST 投影
 
 - **设计问题**：若为 REST、RPC、WebSocket、MCP、gRPC 与桌面 IPC 分别手写 handler，鉴权、限流、参数校验与对象级权限极易在某条入口漏检。
-- **取舍结论**：`#[query]`、`#[mutation]` 与 `#[subscription]` 将函数封装为同名单元结构，隐藏裸函数体，强制所有外部适配器与进程内 `ctx.call` 汇入 `kxed_procedure::execute` 的固定 8 步安全流水线（身份解析 -> 暴露面检查 -> 角色权限 -> 近期密码确认与入口限流 -> 输入与上传令牌校验 -> `Found<E>` 记录绑定 -> `Policy` 对象授权 -> 目标位置执行）。
+- **取舍结论**：`#[query]`、`#[mutation]` 与 `#[subscription]` 将函数封装为同名单元结构，隐藏裸函数体，强制所有外部适配器与进程内 `ctx.call` 汇入 `kxed_runtime::procedure::execute` 的固定 8 步安全流水线（身份解析 -> 暴露面检查 -> 角色权限 -> 近期密码确认与入口限流 -> 输入与上传令牌校验 -> `Found<E>` 记录绑定 -> `Policy` 对象授权 -> 目标位置执行）。
 - **机制要点**：
   - **REST 输入自动合成**：启动期按输入类型的规范化 JSON Schema，将 `GET`/`DELETE` 查询串转为标量或数组，与 `POST`/`PUT`/`PATCH` 的 JSON 体合并，最后覆盖写入优先级最高的路径参数（如 `{id}`）。
   - **双模状态码**：`/_rpc` 固定返回 HTTP 200 以便生成的跨语言客户端统一解析；REST 投影支持定制 `201 Created` 或无响应体的 `204 No Content`，兼顾标准 REST 语义与零胶水代码复用（见 [Procedure 参考](PROCEDURE.md)）。
@@ -270,7 +270,7 @@ flowchart LR
 
 ## 10. Task 实现
 
-持久与显式内存 Task 的准入、租约续期、组提交、Cron 放置与子图重排实现见 [TASK 第 9 节](../capabilities/task/docs/TASK.md#9-实现)。
+持久与显式内存 Task 的准入、租约续期、组提交、Cron 放置与子图重排实现见 [TASK 第 9 节](../crates/runtime/docs/TASK.md#9-实现)。
 
 ## 11. Result dispatch 和 Event
 
@@ -284,21 +284,21 @@ flowchart LR
 
 ## 12. Resident 放置与接管
 
-候选集计算、视图一致性 quorum、进程租约、接管握手与存储条件写栅栏的实现见 [RESIDENT 第 11 节](../capabilities/resident/docs/RESIDENT.md#11-放置与接管实现)。
+候选集计算、视图一致性 quorum、进程租约、接管握手与存储条件写栅栏的实现见 [RESIDENT 第 11 节](../crates/runtime/docs/RESIDENT.md#11-放置与接管实现)。
 
 ## 13. Fabric 本机路径
 
-同进程消息免过内核协议栈的内存直通实现见 [FABRIC 第 1 节](../crates/fabric/docs/FABRIC.md#1-本机路径)。
+同进程消息免过内核协议栈的内存直通实现见 [FABRIC 第 1 节](../crates/runtime/docs/FABRIC.md#1-本机路径)。
 
 ## 14. Fabric 成员和 mesh
 
 节点组网与状态复制采用四层可插拔抽象：第 1 层 `PeerDiscovery` 负责产出与刷新候选对端地址（内置静态 seeds/DNS、UDP 组播与共享存储心跳，允许自定义注入）；第 2 层 `MembershipBackend` 维护集群存活视图（默认 `ChitchatMembership` 加密 UDP gossip，另提供无 UDP 的 `StaticMembership` 与自定义实现接口）；第 3 层 `ConsensusPlugin` 作为可选官方插件提供复制状态机与 Raft 共识（单机 `StandaloneEngine` 直通、多节点 `RaftEngine` 复制，并抽象 `ConsensusEngine`、`ConsensusTransport`、`LogStore` 与 `StateMachine`）；第 4 层由业务基于共识状态机实现分布式账本等强一致服务。
 
-chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管理见 [FABRIC 第 2 节](../crates/fabric/docs/FABRIC.md#2-成员和-mesh)。
+chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管理见 [FABRIC 第 2 节](../crates/runtime/docs/FABRIC.md#2-成员和-mesh)。
 
 ## 15. Fabric frame 和队列
 
-帧编码、分级信用窗口、优先级写出与批量确认的实现见 [FABRIC 第 3 节](../crates/fabric/docs/FABRIC.md#3-frame-和队列)。
+帧编码、分级信用窗口、优先级写出与批量确认的实现见 [FABRIC 第 3 节](../crates/runtime/docs/FABRIC.md#3-frame-和队列)。
 
 ## 16. Process capability 组合
 
@@ -317,7 +317,7 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 
 零集群配置的单机进程默认在 `127.0.0.1:0` 分配临时 Fabric 端口，同机运行多个应用互不冲突（启用 `fabric.discovery.mode` 时同样可沿用临时端口发现对端，配置 `fabric.seeds` 后默认取 `127.0.0.1:7900` 与 `7901`）。
 
-多节点部署要求 advertise 为对端可达的单播地址（通配 bind 可由 `fabric.advertise_cidr` 或 `fabric.pod_ip` 自动补齐）；`fabric.node_id` 与严格递增的 `fabric.generation` 必须成对显式配置或同时省略；`fabric.placement.quorum` 默认按 `expected_nodes / 2 + 1` 推导，详见 [Fabric 传输](../crates/fabric/docs/FABRIC-TRANSPORT.md#失效检测与-session-生命周期的配置)。
+多节点部署要求 advertise 为对端可达的单播地址（通配 bind 可由 `fabric.advertise_cidr` 或 `fabric.pod_ip` 自动补齐）；`fabric.node_id` 与严格递增的 `fabric.generation` 必须成对显式配置或同时省略；`fabric.placement.quorum` 默认按 `expected_nodes / 2 + 1` 推导，详见 [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md#失效检测与-session-生命周期的配置)。
 
 ## 18. Readiness、metrics 和日志
 

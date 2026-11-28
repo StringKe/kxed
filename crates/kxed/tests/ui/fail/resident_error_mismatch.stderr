@@ -20,8 +20,8 @@ error[E0271]: expected `impl Future<Output = Result<Charged, OrderError>>` to be
    |
    = note: expected enum `Result<Charged, LedgerError>`
               found enum `Result<Charged, OrderError>`
-note: required by a bound in `kxed_resident::Handles::handle::{anon_assoc#0}`
-  --> $WORKSPACE/capabilities/resident/src/message/mod.rs
+note: required by a bound in `kxed::prelude::Handles::handle::{anon_assoc#0}`
+  --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    |     ) -> impl Future<Output = Result<<Self as Handles<M>>::Reply, Self::Error>> + Send;
    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Handles::handle::{anon_assoc#0}`

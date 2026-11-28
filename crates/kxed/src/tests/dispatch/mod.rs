@@ -102,7 +102,7 @@ pub(super) async fn dispatch_runtime_with_capability(
     executor: bool,
 ) -> Arc<Runtime> {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("dispatch config");
-    config.node_id = kxed_fabric::NodeId(node);
+    config.node_id = kxed_runtime::fabric::NodeId(node);
     config.generation = node as u64;
     config.seeds = seed.into_iter().collect();
     // seeds 非空的进程 quorum 必须 >= 2，boot 会复核；这里只验证 dispatch 选路。
@@ -186,7 +186,7 @@ async fn structured_dispatch_error_keeps_its_type_locally_and_across_tcp() {
         })
     );
     assert_eq!(
-        structured_dispatch(&ctx, vec![0; kxed_fabric::MAX_PAYLOAD + 1], false).await,
+        structured_dispatch(&ctx, vec![0; kxed_runtime::fabric::MAX_PAYLOAD + 1], false).await,
         Err(StructuredDispatchError::Transport {
             status: StatusCode::PAYLOAD_TOO_LARGE.as_u16(),
             message: "dispatch payload is too large".to_string(),

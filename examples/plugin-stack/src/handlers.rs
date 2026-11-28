@@ -1,10 +1,10 @@
 use crate::StackConfig;
 use kxed::prelude::*;
-use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
-use kxed_plugin_auth::AuthConfig;
-use kxed_plugin_cache::AppCtxCache;
-use kxed_plugin_seaorm::AppCtxDatabase;
-use kxed_plugin_session::{AppCtxSession, Session, SessionStoreLocality};
+use kxed_plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use kxed_plugins::auth::AuthConfig;
+use kxed_plugins::cache::AppCtxCache;
+use kxed_plugins::seaorm::AppCtxDatabase;
+use kxed_plugins::session::{AppCtxSession, Session, SessionStoreLocality};
 
 #[derive(Serialize)]
 pub(crate) struct BackendInfo {
@@ -96,7 +96,7 @@ pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppE
         role: "admin",
         iss: issuer,
         aud: audience,
-        exp: kxed_plugin_auth::jsonwebtoken::get_current_timestamp() + expires_in,
+        exp: kxed_plugins::auth::jsonwebtoken::get_current_timestamp() + expires_in,
     };
     let encoding = EncodingKey::from_base64_secret(secret.expose_secret())
         .map_err(|error| AppErr::internal(format_args!("JWT signing key is invalid: {error}")))?;

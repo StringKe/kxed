@@ -1,17 +1,17 @@
-use kxed_livecell_fly::sdui::{TableQuery, Viewer};
-use kxed_livecell_fly::seaorm::{
+use kxed_livecell::fly::sdui::{TableQuery, Viewer};
+use kxed_livecell::fly::seaorm::{
     sea_orm::{entity::prelude::Uuid, ConnectionTrait, DatabaseConnection, EntityTrait, Schema},
     ColumnRule, DataScope, SeaOrmStore,
 };
-use kxed_livecell_fly::{AuditActorId, AuditStamp, RecordAudit, ResourceError};
+use kxed_livecell::fly::{AuditActorId, AuditStamp, RecordAudit, ResourceError};
 use serde_json::json;
 use std::sync::Arc;
 
 const EDITOR: &str = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";
 
 mod entry {
-    use kxed_livecell_fly::seaorm::sea_orm::prelude::DateTimeUtc;
-    use kxed_livecell_fly::seaorm::sea_orm::{self, entity::prelude::*};
+    use kxed_livecell::fly::seaorm::sea_orm::prelude::DateTimeUtc;
+    use kxed_livecell::fly::seaorm::sea_orm::{self, entity::prelude::*};
     use serde::{Deserialize, Serialize};
 
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel, Serialize, Deserialize)]

@@ -76,7 +76,7 @@ fn applies_version_bump_across_workspace_files_and_supports_dry_run() {
 
     fs::create_dir_all(root.join("third_party/sea-orm-migration")).unwrap();
     fs::create_dir_all(root.join("tests/repo/fixtures/sample-consumer")).unwrap();
-    fs::create_dir_all(root.join("plugins/ledger")).unwrap();
+    fs::create_dir_all(root.join("crates/plugins")).unwrap();
     fs::create_dir_all(root.join("docs/guide")).unwrap();
 
     fs::write(
@@ -95,7 +95,7 @@ fn applies_version_bump_across_workspace_files_and_supports_dry_run() {
     )
     .unwrap();
     fs::write(
-        root.join("plugins/ledger/README.md"),
+        root.join("crates/plugins/README.md"),
         "kxed = \"0.0.1-alpha\"\n",
     )
     .unwrap();

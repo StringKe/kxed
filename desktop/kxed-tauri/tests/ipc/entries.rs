@@ -8,7 +8,7 @@ use kxed::plugins::livecell::{
 };
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr};
-use kxed_procedure::{query, ProcedurePlugin};
+use kxed_runtime::procedure::{query, ProcedurePlugin};
 use kxed_tauri::{Desktop, DesktopOptions};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

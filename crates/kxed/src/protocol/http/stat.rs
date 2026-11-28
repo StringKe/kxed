@@ -156,7 +156,7 @@ pub(crate) fn node_stat(runtime: &Runtime, cluster_id: &str) -> NodeStat {
             online_cluster: count(runtime.presence.online_count()),
         },
         resident: state
-            .get::<kxed_resident::ResidentService>()
+            .get::<kxed_runtime::resident::ResidentService>()
             .map(|service| resident_stat(&service)),
         fabric: FabricStat {
             cluster_id: cluster_id.to_owned(),
@@ -164,7 +164,7 @@ pub(crate) fn node_stat(runtime: &Runtime, cluster_id: &str) -> NodeStat {
         },
         task: TaskStat {
             queue_depth: state
-                .get::<kxed_task::TaskService>()
+                .get::<kxed_runtime::task::TaskService>()
                 .map_or(0, |service| count(service.queue_depth())),
         },
         log: LogStat {
@@ -178,7 +178,7 @@ pub(crate) fn node_stat(runtime: &Runtime, cluster_id: &str) -> NodeStat {
     }
 }
 
-fn resident_stat(service: &kxed_resident::ResidentService) -> ResidentStat {
+fn resident_stat(service: &kxed_runtime::resident::ResidentService) -> ResidentStat {
     let metrics = service.metrics_snapshot();
     let placement = service.placement_metrics_snapshot();
     ResidentStat {

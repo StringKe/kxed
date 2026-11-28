@@ -1,0 +1,278 @@
+use crate::session::layer::announce::Announce;
+use crate::session::{LoadedRecord, SessionBackend, SessionKey, StoredRecord};
+use sea_orm::sea_query::{Expr, ExprTrait, Func, OnConflict, Query};
+use sea_orm::{
+    ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
+};
+#[cfg(not(all(kxed_loom, test)))]
+use std::sync::OnceLock;
+#[cfg(not(all(kxed_loom, test)))]
+use std::time::Instant;
+use time::OffsetDateTime;
+use tower_sessions::session_store::{self, Error};
+
+mod lease;
+mod schema;
+
+const TABLE: &str = "kxed_session_records";
+/// 每次新建会话顺带清理的过期行批次上限，避免独立后台任务或一次性锁住整张表。
+const EXPIRED_SWEEP_BATCH: u64 = 64;
+
+/// 基于 SQL 数据库（SQLite、PostgreSQL、MySQL）的会话存储后端。
+/// 表结构由 [`SqlSessionStore::migrate`] 初始化，到期判定基于应用时钟，过期行在新建会话时分批回收。
+#[derive(Clone)]
+pub struct SqlSessionStore {
+    database: DatabaseConnection,
+    process_local: bool,
+}
+
+impl std::fmt::Debug for SqlSessionStore {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SqlSessionStore")
+            .field("backend", &self.database.get_database_backend())
+            .field("process_local", &self.process_local)
+            .finish()
+    }
+}
+
+impl SqlSessionStore {
+    /// 基于已连接的 [`DatabaseConnection`] 构造存储；SQLite 连接会探测是否处于进程内内存模式。
+    pub async fn new(database: DatabaseConnection) -> session_store::Result<Self> {
+        if matches!(database.inner, DatabaseConnectionType::Disconnected) {
+            return Err(Error::Backend(
+                "session store needs a connected database".to_owned(),
+            ));
+        }
+        let process_local = match database.get_database_backend() {
+            DbBackend::Sqlite => in_memory(&database).await?,
+            _ => false,
+        };
+        Ok(Self {
+            database,
+            process_local,
+        })
+    }
+
+    /// 幂等创建会话记录表、并发租约表及其过期时间索引；PostgreSQL 下多实例并发迁移由 advisory lock 串行化。
+    pub async fn migrate(database: &DatabaseConnection) -> session_store::Result<()> {
+        schema::migrate(database).await
+    }
+
+    /// 底层连接为进程内内存 SQLite 数据库时返回 `true`。
+    pub fn is_process_local(&self) -> bool {
+        self.process_local
+    }
+
+    fn backend(&self) -> DbBackend {
+        self.database.get_database_backend()
+    }
+
+    async fn sweep(&self) -> session_store::Result<()> {
+        self.sweep_table(TABLE, "expires_at", now()).await?;
+        self.sweep_table(lease::LEASE_TABLE, "expires_unix_ms", lease::now_unix_ms())
+            .await
+    }
+
+    async fn sweep_table(&self, table: &str, column: &str, now: i64) -> session_store::Result<()> {
+        let expired = Expr::col(column.to_owned()).lte(now);
+        let mut delete = Query::delete();
+        delete.from_table(table.to_owned());
+        if self.backend() == DbBackend::MySql {
+            // MySQL 不允许在 DELETE 子查询中带 LIMIT 引用同表，直接使用原生 DELETE ... LIMIT。
+            delete.and_where(expired).limit(EXPIRED_SWEEP_BATCH);
+        } else {
+            let batch = Query::select()
+                .column("id")
+                .from(table.to_owned())
+                .and_where(expired)
+                .limit(EXPIRED_SWEEP_BATCH)
+                .to_owned();
+            delete.and_where(Expr::col("id").in_subquery(batch));
+        }
+        self.database.execute(&delete).await.map_err(unavailable)?;
+        Ok(())
+    }
+}
+
+async fn in_memory(database: &DatabaseConnection) -> session_store::Result<bool> {
+    let identity = kxed_core::database::database_identity(database)
+        .await
+        .map_err(unavailable)?;
+    Ok(identity.is_none())
+}
+
+fn now() -> i64 {
+    seconds(kxed_core::clock::now())
+}
+
+/// 将记录到期时刻换算为应用时钟（`kxed_core::clock`）时间，使测试时钟前移时 SQL 记录同步到期。
+fn stored_expiry(expiry: OffsetDateTime) -> i64 {
+    let app = kxed_core::clock::now();
+    let real = std::time::SystemTime::now();
+    let skew = match app.duration_since(real) {
+        Ok(ahead) => ahead.as_secs_f64().round() as i64,
+        Err(behind) => -(behind.duration().as_secs_f64().round() as i64),
+    };
+    expiry.unix_timestamp().saturating_add(skew)
+}
+
+fn seconds(time: std::time::SystemTime) -> i64 {
+    match time.duration_since(std::time::UNIX_EPOCH) {
+        Ok(since) => i64::try_from(since.as_secs()).unwrap_or(i64::MAX),
+        Err(before) => -i64::try_from(before.duration().as_secs()).unwrap_or(i64::MAX),
+    }
+}
+
+/// 屏蔽底层数据库驱动的 SQL 与连接串细节，仅记录故障类别并返回固定错误消息。
+fn unavailable(error: DbErr) -> Error {
+    let kind = match error {
+        DbErr::ConnectionAcquire(_) => "pool",
+        DbErr::Conn(_) => "connection",
+        DbErr::Exec(_) | DbErr::Query(_) => "statement",
+        _ => "other",
+    };
+    tracing::debug!(kind, "session store query failed");
+    Error::Backend("session store unavailable".to_owned())
+}
+
+/// 过期清理失败只计指标并按进程每 10 秒限频告警，不阻塞新会话写入。
+fn sweep_failed() {
+    crate::session::metrics::count_sweep_failure();
+    #[cfg(not(all(kxed_loom, test)))]
+    {
+        static ANCHOR: OnceLock<Instant> = OnceLock::new();
+        static ANNOUNCE: Announce = Announce::new();
+        let now = ANCHOR.get_or_init(Instant::now).elapsed().as_secs();
+        if let Some(suppressed) = ANNOUNCE.enter(now, 10) {
+            tracing::warn!(
+                suppressed,
+                "expired session sweep failed; the new session is still written"
+            );
+        }
+    }
+}
+
+impl SessionBackend for SqlSessionStore {
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
+        if self.sweep().await.is_err() {
+            sweep_failed();
+        }
+        let values = [
+            key.to_string().into(),
+            record.bytes.clone().into(),
+            stored_expiry(record.expiry).into(),
+        ];
+        let result = if self.backend() == DbBackend::MySql {
+            let statement = Statement::from_sql_and_values(
+                DbBackend::MySql,
+                "INSERT IGNORE INTO kxed_session_records (id, bytes, expires_at) VALUES (?, ?, ?)",
+                values,
+            );
+            self.database.execute_raw(statement).await
+        } else {
+            let insert = Query::insert()
+                .into_table(TABLE)
+                .columns(["id", "bytes", "expires_at"])
+                .values_panic(values.map(Expr::val))
+                .on_conflict(OnConflict::column("id").do_nothing().to_owned())
+                .to_owned();
+            self.database.execute(&insert).await
+        };
+        Ok(result.map_err(unavailable)?.rows_affected() == 1)
+    }
+
+    /// 仅更新仍未过期的记录行，防止已注销或过期会话被晚到的并发保存恢复。
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
+        let update = Query::update()
+            .table(TABLE)
+            .value("bytes", record.bytes.clone())
+            .value("expires_at", stored_expiry(record.expiry))
+            .and_where(Expr::col("id").eq(key.to_string()))
+            .and_where(Expr::col("expires_at").gt(now()))
+            .to_owned();
+        self.database.execute(&update).await.map_err(unavailable)?;
+        Ok(())
+    }
+
+    /// 在 SQL 层判断字节长度，超限记录直接返回 `NULL`，避免将大字段拉入应用内存。
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        let length = match self.backend() {
+            DbBackend::Postgres => "octet_length",
+            _ => "length",
+        };
+        let max_bytes = i64::try_from(max_bytes).unwrap_or(i64::MAX);
+        let bounded = Expr::case(
+            Func::cust(length).arg(Expr::col("bytes")).lte(max_bytes),
+            Expr::col("bytes"),
+        )
+        .finally(Expr::null());
+        let select = Query::select()
+            .expr_as(bounded, "bytes")
+            .from(TABLE)
+            .and_where(Expr::col("id").eq(key.to_string()))
+            .and_where(Expr::col("expires_at").gt(now()))
+            .to_owned();
+        let Some(row) = self
+            .database
+            .query_one(&select)
+            .await
+            .map_err(unavailable)?
+        else {
+            return Ok(LoadedRecord::Missing);
+        };
+        Ok(
+            match row
+                .try_get::<Option<Vec<u8>>>("", "bytes")
+                .map_err(unavailable)?
+            {
+                None => LoadedRecord::Oversized,
+                Some(bytes) => LoadedRecord::Encoded(bytes),
+            },
+        )
+    }
+
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
+        let delete = Query::delete()
+            .from_table(TABLE)
+            .and_where(Expr::col("id").eq(key.to_string()))
+            .to_owned();
+        self.database.execute(&delete).await.map_err(unavailable)?;
+        Ok(())
+    }
+
+    async fn count(&self) -> session_store::Result<Option<u64>> {
+        let select = Query::select()
+            .expr_as(Func::count(Expr::col("id")), "live")
+            .from(TABLE)
+            .and_where(Expr::col("expires_at").gt(now()))
+            .to_owned();
+        let row = self
+            .database
+            .query_one(&select)
+            .await
+            .map_err(unavailable)?;
+        let live = match row {
+            Some(row) => row.try_get::<i64>("", "live").map_err(unavailable)?,
+            None => 0,
+        };
+        Ok(Some(u64::try_from(live).unwrap_or_default()))
+    }
+
+    fn supports_lease(&self) -> bool {
+        true
+    }
+
+    async fn try_lease(
+        &self,
+        key: SessionKey,
+        owner: u128,
+        lease_duration: std::time::Duration,
+    ) -> session_store::Result<bool> {
+        self.insert_lease(key, owner, lease_duration).await
+    }
+
+    async fn release_lease(&self, key: SessionKey, owner: u128) -> session_store::Result<()> {
+        self.delete_lease(key, owner).await
+    }
+}

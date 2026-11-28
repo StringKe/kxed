@@ -1,7 +1,7 @@
 use super::ask_error;
 use crate::plugins::livecell::mesh::MeshAskError;
 use bytes::Bytes;
-use kxed_fabric::AskError;
+use kxed_runtime::fabric::AskError;
 
 /// 九个变体逐条钉死。漏掉一个新变体会被编译器在 `ask_error` 里挡住，但把某个变体悄悄改到另一类不会，只有这里的等值断言能拦下来。
 #[test]

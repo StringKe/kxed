@@ -4,14 +4,16 @@ use kxed::config::{ConfigError, SecretString};
 use kxed::identity::{GuardName, Identity};
 use kxed::plugin::Plugin;
 use kxed::prelude::*;
-use kxed_plugin_auth::argon2::{Argon2, PasswordHasher as _};
-use kxed_plugin_auth::{AuthPlugin, PasswordVerifier};
-use kxed_plugin_authz::{AuthorizationError, AuthorizationPlugin, AuthorizationService};
-use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
-use kxed_plugin_redis::{RedisConfig, RedisPlugin, RedisPool};
-use kxed_plugin_seaorm::{DatabaseConfig, DatabaseConnection, SeaOrmPlugin};
-use kxed_plugin_security::SecurityPlugin;
-use kxed_plugin_session::{SessionConfig, SessionPlugin, SessionStoreLocality, SessionStoreScope};
+use kxed_plugins::auth::argon2::{Argon2, PasswordHasher as _};
+use kxed_plugins::auth::{AuthPlugin, PasswordVerifier};
+use kxed_plugins::authz::{AuthorizationError, AuthorizationPlugin, AuthorizationService};
+use kxed_plugins::cache::{Cache, CachePlugin, CacheValue};
+use kxed_plugins::redis::{RedisConfig, RedisPlugin, RedisPool};
+use kxed_plugins::seaorm::{DatabaseConfig, DatabaseConnection, SeaOrmPlugin};
+use kxed_plugins::security::SecurityPlugin;
+use kxed_plugins::session::{
+    SessionConfig, SessionPlugin, SessionStoreLocality, SessionStoreScope,
+};
 use std::any::type_name;
 use std::sync::Arc;
 
@@ -98,7 +100,9 @@ fn external_config_fails_closed_without_secrets() {
         .config::<kxed_example_plugin_stack::StackConfig>()
         .unwrap();
     assert!(!app.demo_token_issuer);
-    assert!(repository.config::<kxed_plugin_auth::AuthConfig>().is_err());
+    assert!(repository
+        .config::<kxed_plugins::auth::AuthConfig>()
+        .is_err());
     assert!(repository.config::<DatabaseConfig>().is_err());
     assert!(!repository.config::<RedisConfig>().unwrap().is_configured());
     assert!(repository.config::<SessionConfig>().is_err());
@@ -107,11 +111,13 @@ fn external_config_fails_closed_without_secrets() {
 #[test]
 fn custom_environments_require_injected_secrets() {
     let repository = support::repository("staging");
-    assert!(repository.config::<kxed_plugin_auth::AuthConfig>().is_err());
+    assert!(repository
+        .config::<kxed_plugins::auth::AuthConfig>()
+        .is_err());
     assert!(repository.config::<SessionConfig>().is_err());
 
     let injected = support::injected_secrets("staging").load().unwrap();
-    let auth = injected.config::<kxed_plugin_auth::AuthConfig>().unwrap();
+    let auth = injected.config::<kxed_plugins::auth::AuthConfig>().unwrap();
     assert!(auth.jwt.secret.is_some());
     assert!(auth.jwt.keys.is_empty());
     injected.config::<SessionConfig>().unwrap();

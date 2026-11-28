@@ -1,7 +1,7 @@
 //! `docs/CONFIGURATION.md` 的 residents 表是用户读到的默认值，必须与 `ResidentSettings::default()` 一致；
 //! 新增或改名的配置项没有同步进表时也在这里失败。
 
-use kxed_resident::ResidentSettings;
+use kxed_runtime::resident::ResidentSettings;
 use std::collections::BTreeMap;
 use std::time::Duration;
 

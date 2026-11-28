@@ -6,11 +6,11 @@ use kxed::config::ConfigLoader;
 use kxed::resident::{Handles, Resident, ResidentCtx};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskService};
 use kxed::{resident, task, App, AppCtx};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
     ProcessCapabilities, KIND_TASK_EXECUTE,
 };
-use kxed_task::TaskSettings;
+use kxed_runtime::task::TaskSettings;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -177,8 +177,8 @@ async fn wait_for_hosts(fabric: &FabricHandle, expected: usize) -> Vec<NodeId> {
 }
 
 fn winner(key: &str, hosts: &[NodeId]) -> NodeId {
-    let digest = kxed_fabric::placement::key_digest(AFFINITY_NAMESPACE, key);
-    kxed_fabric::placement::hrw_winner(digest, hosts)
+    let digest = kxed_runtime::fabric::placement::key_digest(AFFINITY_NAMESPACE, key);
+    kxed_runtime::fabric::placement::hrw_winner(digest, hosts)
         .expect("a non-empty candidate set has a winner")
 }
 

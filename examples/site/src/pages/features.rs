@@ -102,7 +102,7 @@ const FEATURES: [Feature; 5] = [
                 "围绕业务实体声明列表筛选、新建编辑表单、行级动作与回收站的后台模块。",
             ),
         ],
-        link: ("阅读 Fly 后台教程", "plugins/livecell/fly/docs/FLY-GUIDE.md"),
+        link: ("阅读 Fly 后台教程", "crates/livecell/docs/FLY-GUIDE.md"),
         visual: Visual::Screen,
     },
     Feature {

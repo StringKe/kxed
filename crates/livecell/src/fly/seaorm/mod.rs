@@ -1,0 +1,163 @@
+pub mod account;
+mod audit;
+mod bulk;
+mod columns;
+mod crud;
+mod cursor;
+mod error;
+mod foreign_keys;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
+mod has_many;
+mod key;
+mod lock;
+mod many_to_many;
+mod query;
+mod scope;
+#[cfg(test)]
+mod tests;
+mod trash;
+
+pub use account::SeaOrmAccountService;
+pub use bulk::BulkWrite;
+pub use columns::ColumnRule;
+pub use error::{StoreError, StoreResult};
+pub use has_many::HasMany;
+pub use key::{record_key, RecordKey};
+pub use many_to_many::ManyToMany;
+pub use scope::DataScope;
+pub use sea_orm;
+
+use crate::fly::ResourceError;
+use crate::sdui::{record_loader, ComponentFuture, SharedRecordSource, TableQuery, Viewer};
+use audit::Audit;
+use sea_orm::{
+    ColumnTrait, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait, PrimaryKeyToColumn,
+    PrimaryKeyTrait, TransactionTrait,
+};
+use serde::Serialize;
+use serde_json::Value;
+use std::{collections::BTreeMap, future::Future, sync::Arc};
+use tokio::sync::OnceCell;
+
+pub type EntityKey<E> = <<E as EntityTrait>::PrimaryKey as PrimaryKeyTrait>::ValueType;
+type ScopeFuture<E> = ComponentFuture<'static, Result<DataScope<E>, ResourceError>>;
+type ScopeResolver<E> = Arc<dyn Fn(Viewer) -> ScopeFuture<E> + Send + Sync>;
+type Projection<E> = Arc<dyn Fn(&<E as EntityTrait>::Model) -> Value + Send + Sync>;
+
+#[derive(Clone)]
+pub struct SeaOrmStore<E: EntityTrait> {
+    db: DatabaseConnection,
+    columns: BTreeMap<String, ColumnRule<E::Column>>,
+    version: Option<E::Column>,
+    scope: ScopeResolver<E>,
+    project: Projection<E>,
+    key_field: String,
+    audit: Audit<E>,
+    tidb: Arc<OnceCell<bool>>,
+}
+
+impl<E: EntityTrait> SeaOrmStore<E> {
+    pub fn new<F, Fut, P>(
+        db: DatabaseConnection,
+        columns: impl IntoIterator<Item = ColumnRule<E::Column>>,
+        scope: F,
+        project: P,
+    ) -> Result<Self, ResourceError>
+    where
+        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<DataScope<E>, ResourceError>> + Send + 'static,
+        P: Fn(&E::Model) -> Value + Send + Sync + 'static,
+    {
+        let mut rules = BTreeMap::new();
+        let mut version = None;
+        for rule in columns {
+            if rule.update && E::PrimaryKey::from_column(rule.column).is_some() {
+                return Err(ResourceError::failed(
+                    "Primary key columns cannot be updated",
+                ));
+            }
+            if rule.version
+                && (rule.create || rule.update || version.replace(rule.column).is_some())
+            {
+                return Err(ResourceError::failed(
+                    "A store takes one lock version column and it cannot be writable",
+                ));
+            }
+            if rules
+                .insert(rule.column.json_key().to_string(), rule)
+                .is_some()
+            {
+                return Err(ResourceError::failed("Duplicate column rule"));
+            }
+        }
+        Ok(Self {
+            db,
+            version,
+            columns: rules,
+            scope: Arc::new(move |viewer| Box::pin(scope(viewer))),
+            project: Arc::new(project),
+            key_field: "id".to_string(),
+            audit: Audit::detect(),
+            tidb: Arc::new(OnceCell::new()),
+        })
+    }
+
+    /// 关联 store 与所属 store 共用连接，也共用一次后端检测。
+    fn related<R, F, Fut, P>(
+        &self,
+        columns: impl IntoIterator<Item = ColumnRule<R::Column>>,
+        scope: F,
+        project: P,
+    ) -> Result<SeaOrmStore<R>, ResourceError>
+    where
+        R: EntityTrait,
+        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<DataScope<R>, ResourceError>> + Send + 'static,
+        P: Fn(&R::Model) -> Value + Send + Sync + 'static,
+    {
+        let mut related = SeaOrmStore::new(self.db.clone(), columns, scope, project)?;
+        related.tidb = self.tidb.clone();
+        Ok(related)
+    }
+
+    pub fn with_key_field(mut self, field: impl Into<String>) -> Self {
+        self.key_field = field.into();
+        self
+    }
+
+    /// sqlx 在 BEGIN 回复前被取消时不计事务深度，连接带着服务器端事务回池：MySQL 之后的读停在先前快照，写不提交。
+    /// 独立任务让 BEGIN 总能完成，调用方已离开时事务随任务结束排队回滚。
+    async fn begin(&self) -> Result<DatabaseTransaction, DbErr> {
+        let db = self.db.clone();
+        match tokio::spawn(async move { db.begin().await }).await {
+            Ok(begun) => begun,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            Err(error) => Err(DbErr::Custom(error.to_string())),
+        }
+    }
+
+    pub fn records(&self, viewer: &Viewer) -> SharedRecordSource
+    where
+        E::Model: serde::de::DeserializeOwned
+            + Serialize
+            + sea_orm::IntoActiveModel<E::ActiveModel>
+            + Sync,
+        E::ActiveModel: sea_orm::TryIntoModel<E::Model>,
+        EntityKey<E>: Serialize,
+    {
+        let store = self.clone();
+        let viewer = viewer.clone();
+        record_loader(move |query: TableQuery| {
+            let store = store.clone();
+            let viewer = viewer.clone();
+            async move {
+                store
+                    .list(&viewer, &query)
+                    .await
+                    .map_err(|error| ResourceError::from(error).into())
+            }
+        })
+    }
+}

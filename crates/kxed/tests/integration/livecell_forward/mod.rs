@@ -239,7 +239,7 @@ async fn owner_side_inbound_serves_render_over_the_mesh() {
     let reply = ask_until_ready(
         &peer,
         app_node,
-        kxed_fabric::KIND_PLUGIN_SESSION,
+        kxed_runtime::fabric::KIND_PLUGIN_SESSION,
         bytes::Bytes::from(header),
         bytes::Bytes::from(payload),
     )

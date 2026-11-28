@@ -196,12 +196,12 @@ ctx.system().call(close_expired_orders, ()).await?;
 
 | 集成目标 | 开启 Feature 与插件 | 用法说明与文档入口 |
 | --- | --- | --- |
-| OpenAPI 3.1 文档 | `openapi` + `OpenApiPlugin::new()` | 自动将全部对外 REST 路由（含路径参数、Query、请求体与 `status`）及 `/_rpc` 收录进 `/openapi.json`，见 [kxed-plugin-openapi](../plugins/openapi/README.md) |
-| TypeScript / Web 客户端 | `rpc-ts` | 运行 `./app rpc ts server.json src/rpc.ts` 生成零依赖强类型客户端（支持 Fetch、`/_rpc/ws` 实时流与 Tauri IPC），或浏览器直引 `/_rpc/_client.js`，见 [kxed-plugin-rpc-ts](../plugins/rpc-ts/README.md) |
-| Java 21 客户端 | `rpc-java` | 运行 `./app rpc java` 生成基于标准库 `HttpClient` 与 `Record` 的单文件强类型客户端，见 [kxed-plugin-rpc-java](../plugins/rpc-java/README.md) |
-| PHP 8.2 客户端 | `rpc-php` | 运行 `./app rpc php` 生成基于 `readonly class` 与 `ext-curl` 的单文件客户端，见 [kxed-plugin-rpc-php](../plugins/rpc-php/README.md) |
-| gRPC 服务与 `.proto` | `rpc-grpc` + `GrpcProceduresPlugin::new()` | 自动挂载 `POST /kxed.rpc.Kxed/{Method}`（含服务端流订阅）并导出 `.proto` 定义，见 [kxed-plugin-rpc-grpc](../plugins/rpc-grpc/README.md) |
-| AI MCP 工具服务 | `rpc-mcp` + `McpPlugin::new()` | 在 `POST /mcp` 自动暴露 JSON-RPC `tools/list` 与 `tools/call`，供大模型安全调用，见 [kxed-plugin-rpc-mcp](../plugins/rpc-mcp/README.md) |
+| OpenAPI 3.1 文档 | `openapi` + `OpenApiPlugin::new()` | 自动将全部对外 REST 路由（含路径参数、Query、请求体与 `status`）及 `/_rpc` 收录进 `/openapi.json`，见 [kxed-plugins](../crates/plugins/docs/OPENAPI.md) |
+| TypeScript / Web 客户端 | `rpc-ts` | 运行 `./app rpc ts server.json src/rpc.ts` 生成零依赖强类型客户端（支持 Fetch、`/_rpc/ws` 实时流与 Tauri IPC），或浏览器直引 `/_rpc/_client.js`，见 [kxed-plugins](../crates/plugins/docs/RPC-TS.md) |
+| Java 21 客户端 | `rpc-java` | 运行 `./app rpc java` 生成基于标准库 `HttpClient` 与 `Record` 的单文件强类型客户端，见 [kxed-plugins](../crates/plugins/docs/RPC-JAVA.md) |
+| PHP 8.2 客户端 | `rpc-php` | 运行 `./app rpc php` 生成基于 `readonly class` 与 `ext-curl` 的单文件客户端，见 [kxed-plugins](../crates/plugins/docs/RPC-PHP.md) |
+| gRPC 服务与 `.proto` | `rpc-grpc` + `GrpcProceduresPlugin::new()` | 自动挂载 `POST /kxed.rpc.Kxed/{Method}`（含服务端流订阅）并导出 `.proto` 定义，见 [kxed-plugins](../crates/plugins/docs/RPC-GRPC.md) |
+| AI MCP 工具服务 | `rpc-mcp` + `McpPlugin::new()` | 在 `POST /mcp` 自动暴露 JSON-RPC `tools/list` 与 `tools/call`，供大模型安全调用，见 [kxed-plugins](../crates/plugins/docs/RPC-MCP.md) |
 | Tauri 2 桌面端 IPC | `kxed-tauri` + `procedure-client` | 桌面进程内嵌运行 kxed，前端同一套 TS 调用按 `rpc.local` 与 `rpc.remote` 透明分流本机能力与云端接口，见 [kxed-tauri](../desktop/README.md) |
 
 生成的 TypeScript 客户端直接按点分命名空间提供完整类型推导与异步迭代器订阅：

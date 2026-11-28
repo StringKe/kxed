@@ -6,7 +6,7 @@ use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
     ComponentEvent, EventCtx, Html, LiveComponent, LiveResult, LivecellPlugin, RenderCtx,
 };
-use kxed_fabric::{Dest, KIND_PLUGIN_SESSION};
+use kxed_runtime::fabric::{Dest, KIND_PLUGIN_SESSION};
 use owner::{ws_peer_fabric, WsOwner};
 use serde_json::{json, Value};
 use std::time::Duration;

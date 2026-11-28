@@ -56,7 +56,7 @@ impl fmt::Display for DeclaredName {
 }
 
 pub(super) fn declared_names() -> Vec<DeclaredName> {
-    let tasks = inventory::iter::<kxed_task::TaskRegistration>
+    let tasks = inventory::iter::<kxed_runtime::task::TaskRegistration>
         .into_iter()
         .map(|task| DeclaredName {
             kind: NameKind::Task,
@@ -74,7 +74,7 @@ pub(super) fn declared_names() -> Vec<DeclaredName> {
             aliases: &[],
             owner: None,
         });
-    let events = inventory::iter::<kxed_event::EventCodecRegistration>
+    let events = inventory::iter::<kxed_runtime::event::EventCodecRegistration>
         .into_iter()
         .map(|event| DeclaredName {
             kind: NameKind::Event,
@@ -96,11 +96,11 @@ pub(super) fn declared_names() -> Vec<DeclaredName> {
 
 /// 投递记录按这个名字找回订阅者；没有 `name = ".."` 时名字随函数名变化。
 fn durable_subscribers() -> impl Iterator<Item = DeclaredName> {
-    inventory::iter::<kxed_event::EventOn>
+    inventory::iter::<kxed_runtime::event::EventOn>
         .into_iter()
-        .filter(|on| on.delivery == kxed_event::OnDelivery::Durable)
+        .filter(|on| on.delivery == kxed_runtime::event::OnDelivery::Durable)
         .map(|on| {
-            let named = kxed_event::durable_name(on.handler);
+            let named = kxed_runtime::event::durable_name(on.handler);
             DeclaredName {
                 kind: NameKind::Durable,
                 name: on.handler,
@@ -113,7 +113,7 @@ fn durable_subscribers() -> impl Iterator<Item = DeclaredName> {
 
 /// 缺省名字取类型名最后一段：与它不同就是 `name = ".."` 显式写出的。
 fn residents() -> impl Iterator<Item = DeclaredName> {
-    inventory::iter::<kxed_resident::ResidentRegistration>
+    inventory::iter::<kxed_runtime::resident::ResidentRegistration>
         .into_iter()
         .map(|resident| DeclaredName {
             kind: NameKind::Resident,
@@ -130,7 +130,7 @@ fn name_is_explicit(name: &str, type_path: &str) -> bool {
 }
 
 fn messages() -> impl Iterator<Item = DeclaredName> {
-    inventory::iter::<kxed_resident::MessageHandlerRegistration>
+    inventory::iter::<kxed_runtime::resident::MessageHandlerRegistration>
         .into_iter()
         .map(|message| DeclaredName {
             kind: NameKind::Message,

@@ -3,7 +3,7 @@ use super::workload;
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::{App, AppCtx};
-use kxed_fabric::FabricHandle;
+use kxed_runtime::fabric::FabricHandle;
 use std::io::Write;
 use std::sync::atomic::Ordering;
 use tokio::io::{AsyncBufReadExt, BufReader};

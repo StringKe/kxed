@@ -3,7 +3,7 @@
 
 use super::{app, count, record, use_log, wait_for};
 use kxed::prelude::*;
-use kxed_event::EventService;
+use kxed_runtime::event::EventService;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static CACHE_ONLY_RAN: AtomicU64 = AtomicU64::new(0);
@@ -61,13 +61,16 @@ async fn one_emit_runs_durable_and_default_subscribers() {
 #[cfg(feature = "testing")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn without_durable_subscribers_emit_needs_no_task_storage() {
-    let fabric = kxed_fabric::FabricHandle::local_only(kxed_fabric::CountingHandler::new()).await;
+    let fabric = kxed_runtime::fabric::FabricHandle::local_only(
+        kxed_runtime::fabric::CountingHandler::new(),
+    )
+    .await;
     let mut running = kxed::testing::PluginHarness::new()
         .state(fabric.clone())
-        .plugin(kxed_task::TaskPlugin::new(
-            kxed_task::TaskSettings::default(),
+        .plugin(kxed_runtime::task::TaskPlugin::new(
+            kxed_runtime::task::TaskSettings::default(),
         ))
-        .plugin(kxed_event::EventPlugin::new())
+        .plugin(kxed_runtime::event::EventPlugin::new())
         .boot()
         .await
         .expect("boot");

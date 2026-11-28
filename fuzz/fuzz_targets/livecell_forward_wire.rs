@@ -1,5 +1,5 @@
 #![no_main]
 
 libfuzzer_sys::fuzz_target!(|data: &[u8]| {
-    kxed_plugin_livecell::fuzz_entry::forward(data);
+    kxed_plugins::livecell::fuzz_entry::forward(data);
 });

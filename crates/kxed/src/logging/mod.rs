@@ -211,7 +211,7 @@ impl Logging {
         let mut layers = filtered_layers(&self.filter, self.format, writer, self.layers)?;
         // 请求记录层带自己的过滤器，不受上面的日志过滤器约束；没有 `InspectPlugin` 在记录时它挡下全部事件。
         #[cfg(feature = "inspect")]
-        layers.push(Box::new(kxed_plugin_inspect::layer()));
+        layers.push(Box::new(kxed_plugins::inspect::layer()));
         #[cfg(feature = "otel")]
         if let Some(settings) = &self.telemetry {
             let telemetry = crate::telemetry::install(settings, &self.filter, layers)?;

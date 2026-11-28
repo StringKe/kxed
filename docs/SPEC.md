@@ -33,7 +33,7 @@ kxed 明确不做以下类型的产品：
 | HTTP/2 | 可选内置：`http2` feature，`server.http.h2.*` 默认关闭；TLS 下按 ALPN 协商，明文需设 `h2c = true` 且仅支持 prior knowledge | 开启 feature 与 `server.http.h2.enabled`；见[第 5.1 节](#tlshttp2-与-http-层可选能力)与 [http-features](../examples/http-features/README.md) |
 | HTTP/3（QUIC） | 不做 | 由入口反向代理（Caddy、nginx、云负载均衡）终止 HTTP/3 后转发为 HTTP/1.1 或 HTTP/2 |
 | gRPC | 可选内置：`grpc` 隐含 `http2`，提供 `GrpcRoutes`、`kxed::grpc::ctx` 与 `status`，框架托管流式限额与停机收尾，服务定义由应用接入 | 经 tonic 0.14 挂入同端口，`./app routes` 按服务列出；见[第 5.1 节 gRPC](#grpc) |
-| OpenAPI | 可选内置：`openapi` feature（utoipa 6），同时将对外 procedure 自动投影至文档并生成 `/asyncapi.json` | 路由经 `router.api(routes!(..))` 登记，`OpenApiPlugin` 默认挂载在 `openapi.path`（`/openapi.json`）；见 [openapi README](../plugins/openapi/README.md#procedure) 与 [full-backend](../examples/full-backend/README.md) |
+| OpenAPI | 可选内置：`openapi` feature（utoipa 6），同时将对外 procedure 自动投影至文档并生成 `/asyncapi.json` | 路由经 `router.api(routes!(..))` 登记，`OpenApiPlugin` 默认挂载在 `openapi.path`（`/openapi.json`）；见 [openapi README](../crates/plugins/docs/OPENAPI.md#procedure) 与 [full-backend](../examples/full-backend/README.md) |
 | MCP server | 可选内置：`rpc-mcp` 的 `McpPlugin` 在 `POST /mcp` 自动把对外 `#[query]` / `#[mutation]` 暴露为 MCP 工具 | 注册 `McpPlugin::new()` 即可同时服务 REST、`/_rpc` 与 `/mcp`；示例见 [mcp](../examples/mcp/README.md) |
 | GraphQL | 不做：无内置 feature、集成或组合验证 | 自建 axum `Router` 经 `App::axum_router` 挂入同端口，共用安全、认证与请求体上限；WebSocket 子协议见[第 5.2 节](#52-websocket) |
 | API 版本 | 由应用接入 | 使用路由分组隔离版本：`router.group("/v1", ..)` 与 `router.group("/v2", ..)` |
@@ -42,12 +42,12 @@ kxed 明确不做以下类型的产品：
 | 资源路由 | 内置：`router.resource("posts", ResourceRoutes::new()..)` 一键挂载标准 REST 路径并自动命名为 `<资源名>.<动作>` | 资源名须为单路径段，不做自动嵌套路由；父子资源用 `route` 手写，见 [资源路由](guide/21-routing.md#资源路由) |
 | 请求体结构校验 | 内置：`prelude::Validate` 默认跳过未标 `#[garde(..)]` 的字段（免单独依赖 `garde`）；`Valid<Json<T>\|Form<T>\|Query<T>>` 与 Procedure 共用校验 | 校验不通过返回 422 `validation_failed`（含 `fields` 与结构化 `violations`，类型为 `ValidationRejection`） |
 | 提前校验 | 内置：`Valid<..>` 识别请求头 `Precognition: true`，校验通过直接返回 204 加 `Precognition-Success: true` 而不执行 handler；不支持 `Precognition-Validate-Only` | 前端从 422 的 `fields` 与 `violations` 按字段过滤展示；见 [提前校验](guide/14-http-extras.md#提前校验) |
-| JSON 列表分页 | 内置：提取器 `PageQuery`（`?page=&per_page=`）或 `CursorQuery`（`?after=&limit=`）配合 `Collection<T>`，SeaORM 提供 `PaginateJson` | 单页缺省 15、上限 100，越界返回 400 `invalid_page`，响应固定为 `{data, meta, links}`；见 [SeaORM 分页](../plugins/seaorm/README.md#分页) |
+| JSON 列表分页 | 内置：提取器 `PageQuery`（`?page=&per_page=`）或 `CursorQuery`（`?after=&limit=`）配合 `Collection<T>`，SeaORM 提供 `PaginateJson` | 单页缺省 15、上限 100，越界返回 400 `invalid_page`，响应固定为 `{data, meta, links}`；见 [SeaORM 分页](../crates/plugins/docs/SEAORM.md#分页) |
 | Accept 内容协商与 406 | 内置：提取器 `Accepts` 调 `accepts.negotiate(&["application/json", "text/csv"])` 按权重选响应类型，均不匹配回 406 `not_acceptable` | 固定格式导出优先用独立路径（如 `/reports.csv`）；见 [内容协商](guide/14-http-extras.md#内容协商) |
 | 动态响应 ETag 与 304 | 内置：返回 `kxed::http::Etagged<T>` 自动计算 JSON 弱 ETag（`W/` 前缀 blake3），GET/HEAD 命中 `If-None-Match` 返回 304（序列化失败回 500 `encode_failed`） | handler 本身仍会执行；需省掉查库开销时自行比对请求头返回 `StatusCode::NOT_MODIFIED`，见 [ETag 与 304](guide/22-responses.md#etag-与-304) |
 | 响应转换层与请求类型 | 不做独立 DTO 转换层与带授权的表单请求类；procedure 自带统一校验与授权流水线 | 序列化裁剪用 `From<Model>` 与 serde 属性；procedure 用 `role`/`permission`/`can`（见 [procedure 教程](guide/23-procedures.md)），普通 HTTP 用 `Valid<..>` 加 `ctx.authorize(..)` |
 | 响应后执行 | 内置：`ctx.after_response(\|ctx\| async move { ..; Ok(()) })?` 在响应发完后本机顺序执行（每请求上限 16 个，超限回 500 `http_after_response_exceeded`，非 HTTP 上下文回 500 `http_after_response_unsupported`） | 请求返回 5xx、超时、panic 或进程崩溃时会丢弃（停机取消记 `cancelled M after_response task(s)`）；不能丢的工作改用 `ctx.submit(task).await?`，见 [响应后执行](guide/22-responses.md#响应后执行) |
-| multipart 上传 | 可选内置：`multipart` feature，提取 `Multipart` 后调用 `next_part(&FileRule)` 按体积、字段数与前 8 KiB 文件头嗅探校验 | 用 `FilePart::chunk` 流式读取或直存对象存储；见 [http-features](../examples/http-features/README.md) 与 [`LIVECELL.md`](../plugins/livecell/engine/docs/LIVECELL.md) |
+| multipart 上传 | 可选内置：`multipart` feature，提取 `Multipart` 后调用 `next_part(&FileRule)` 按体积、字段数与前 8 KiB 文件头嗅探校验 | 用 `FilePart::chunk` 流式读取或直存对象存储；见 [http-features](../examples/http-features/README.md) 与 [`LIVECELL.md`](../crates/livecell/docs/LIVECELL.md) |
 | 静态文件 | 可选内置：`static-files` feature，通过 `static_files.mounts[]` 配置目录挂载 | 位于 HTTP pipeline 之内，共用安全头与认证层；多进程各节点目录须一致，见 [http-features](../examples/http-features/README.md) |
 | 响应压缩 | 可选内置：`compression` feature，`server.http.compression.*` 默认关闭 | 仅压缩公网端口业务路由；开启前须评估 BREACH 风险，见 [`SECURITY.md`](../SECURITY.md) |
 
@@ -55,25 +55,25 @@ kxed 明确不做以下类型的产品：
 
 | 能力 | 框架支持现状 | 接入方式与参考 |
 |---|---|---|
-| 数据库连接与 ORM | 可选内置：`seaorm-postgres`、`seaorm-mysql`（含 TiDB）或 `seaorm-sqlite` 提供 `SeaOrmPlugin`（重导出 `sea_orm`），`database.*` 建池，`DbErr` 经 `?` 自动分类转 `AppErr` | 注册 `SeaOrmPlugin::new()`，调用 `ctx.db()?`、`ctx.db_of(name)?`、`ctx.transaction(attempts, work)` 与 `#[kxed::lock_version]`；见 [SeaORM plugin](../plugins/seaorm/README.md) |
-| 读写分离 | 内置显式读连接（不做 SQL 自动分流）：`database.read_connection` 指向具名只读库，`ctx.read_db()?` 读取；同一 HTTP 请求写过主库后自动粘回主库 | 只读副本配在 `database.connections.<name>`，纯读调 `ctx.read_db()?`、写后即读调 `ctx.db()?`；见 [读写分离](../plugins/seaorm/README.md#读写分离) |
-| 业务表迁移 | 可选内置：`seaorm-migration` 重导出 `sea_orm_migration` 并提供跨进程串行迁移锁 | 写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))`（或 `migrate_serialized`）；见 [SeaORM 业务表迁移](../plugins/seaorm/README.md#业务表迁移) |
+| 数据库连接与 ORM | 可选内置：`seaorm-postgres`、`seaorm-mysql`（含 TiDB）或 `seaorm-sqlite` 提供 `SeaOrmPlugin`（重导出 `sea_orm`），`database.*` 建池，`DbErr` 经 `?` 自动分类转 `AppErr` | 注册 `SeaOrmPlugin::new()`，调用 `ctx.db()?`、`ctx.db_of(name)?`、`ctx.transaction(attempts, work)` 与 `#[kxed::lock_version]`；见 [SeaORM plugin](../crates/plugins/docs/SEAORM.md) |
+| 读写分离 | 内置显式读连接（不做 SQL 自动分流）：`database.read_connection` 指向具名只读库，`ctx.read_db()?` 读取；同一 HTTP 请求写过主库后自动粘回主库 | 只读副本配在 `database.connections.<name>`，纯读调 `ctx.read_db()?`、写后即读调 `ctx.db()?`；见 [读写分离](../crates/plugins/docs/SEAORM.md#读写分离) |
+| 业务表迁移 | 可选内置：`seaorm-migration` 重导出 `sea_orm_migration` 并提供跨进程串行迁移锁 | 写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))`（或 `migrate_serialized`）；见 [SeaORM 业务表迁移](../crates/plugins/docs/SEAORM.md#业务表迁移) |
 | 迁移基线 | 不做自动折叠命令 | 将已在所有环境执行过的旧迁移手工合并为单条基线（取 `pg_dump --schema-only` 或 `mysqldump --no-data`）并补齐迁移记录 |
 | 编译期检查 SQL（sqlx `query!`） | 不做内置包装 | 直接依赖与 `Cargo.lock` 同版本的 `sqlx`，经 `ctx.db()?.get_postgres_connection_pool()` 取连接池；离线编译配 `cargo sqlx prepare` 与 `SQLX_OFFLINE=true` |
 | SQLite 存储在线备份 | 不做内置备份子命令 | 执行 `sqlite3 tasks.sqlite ".backup /backup/tasks.sqlite"` 或 `VACUUM INTO '/backup/tasks.sqlite'` 获取含 WAL 的一致性快照 |
 | 审计列 | 可选内置：开启任一 `seaorm-*` 后实体加 `#[audit]` 自动注入 9 个审计与软删除字段，自动读取当前认证身份或 `kxed::audit::Actor` | 操作者 ID 列类型由 `audit.actor_id_type` 指定，规则见 [`AUDIT.md`](AUDIT.md) |
 | 变更历史 | 内置：`#[audit(history)]` 在同连接事务/保存点内向 `kxed_audit_log` 写入修改前后 JSON 快照（自动脱敏 `#[audit(redact)]` 与 `Encrypted` 列） | 合入 `audit::history_migrations()` 建表，用 `audit::history::<E>` / `history_in::<E>` 查询，`AuthPlugin::with_audit_log()` 共用该表；见 [变更历史](AUDIT.md#变更历史) |
 | 软删除行定期清理 | 内置：`audit::prune_deleted::<E>(db, older_than, batch_size)` 按主键分批物理清理过期软删除行；无内置 `db prune` 命令 | 在 Cron Task 中定期调用 `audit::prune_deleted::<E>(&ctx.db()?, retention, 1000)`；见 [定期清理软删除行](AUDIT.md#定期清理软删除行) |
-| 共享 cache | 可选内置：`CachePlugin::new()` 按 `cache.backend` 选择进程内有界 `memory`（Moka）或集群共享 `redis`（[第 3.2 节](#32-官方插件和请求-pipeline)） | 多进程部署设 `cache.backend = "redis"` 并注册 `RedisPlugin`；见 [扩容指南](SCALING.md) 与 [cache README](../plugins/cache/README.md#cache-句柄) |
-| 缓存旧值先返与后台刷新 | 内置：`Cache::get_or_compute_stale(key, fresh, stale, compute)` 在过期窗口内秒返旧值并单飞后台重算，`Cache::touch(key, ttl)` 续期；不做请求级内存 memo | 后台重算报错仅写 `warn`；用法见 [`Cache` 句柄](../plugins/cache/README.md#cache-句柄) |
-| 缓存按标签批量失效 | 内置：`Cache::tags(&["user:7"])` 返回 `TaggedCache`，调用 `invalidate()` 递增标签代次使关联旧键立即失效 | 带标签键与普通键命名空间隔离；见 [`Cache` 句柄](../plugins/cache/README.md#cache-句柄) |
+| 共享 cache | 可选内置：`CachePlugin::new()` 按 `cache.backend` 选择进程内有界 `memory`（Moka）或集群共享 `redis`（[第 3.2 节](#32-官方插件和请求-pipeline)） | 多进程部署设 `cache.backend = "redis"` 并注册 `RedisPlugin`；见 [扩容指南](SCALING.md) 与 [cache README](../crates/plugins/docs/CACHE.md#cache-句柄) |
+| 缓存旧值先返与后台刷新 | 内置：`Cache::get_or_compute_stale(key, fresh, stale, compute)` 在过期窗口内秒返旧值并单飞后台重算，`Cache::touch(key, ttl)` 续期；不做请求级内存 memo | 后台重算报错仅写 `warn`；用法见 [`Cache` 句柄](../crates/plugins/docs/CACHE.md#cache-句柄) |
+| 缓存按标签批量失效 | 内置：`Cache::tags(&["user:7"])` 返回 `TaggedCache`，调用 `invalidate()` 递增标签代次使关联旧键立即失效 | 带标签键与普通键命名空间隔离；见 [`Cache` 句柄](../crates/plugins/docs/CACHE.md#cache-句柄) |
 | 分布式锁与跨进程互斥 | 内置两套：Task 自带集群级 `exclusive` 与 `unique` 键；Cache 提供带持有者令牌的 `try_lock`、`block` 与 `run_exclusive`（不带 fencing token） | 后台任务用 `#[task(exclusive = "..")]` / `unique`（见 [去重与并发限制](guide/04-tasks.md#去重与并发限制)）；通用锁需 `cache.backend = "redis"`，带围栏的强互斥用 Resident（[第 9 节](#9-resident有状态长期实体)）或数据库锁 |
-| 对象存储 | 可选内置：`object-store` 提供 `ObjectStorePlugin`，对接 S3 兼容存储（`object_store.s3.*`）或本地目录（`object_store.local.root`） | 注册 `ObjectStorePlugin::new()`（测试用 `memory()`，其他云用 `with_stores`），经 `ctx.object_store()?` 读写；见 [Object Store README](../plugins/object-store/README.md) |
-| 多个具名对象存储 | 可选内置：`object_store.disks.<name>.*` 可配置多块 S3 或本地盘（支持 `prefix`、`read_only`），`object_store.default` 指定默认盘 | 调 `ctx.object_store_of("archive")?` 获取句柄，写入只读盘返回 500 `object_store_write_forbidden`；见 [具名存储](../plugins/object-store/README.md#具名存储) |
-| 多存储复制 | 可选内置：`object_store.disks.<name>.mirror_to = "<other>"` 在主盘写成功后同步写镜像盘（重试 3 次），`mirror_policy = "fail"`（默认）失败回 500 `object_store_mirror_failed`（`"warn"` 仅写日志），均计 `kxed_object_store_mirror_failure_total{disk}` | 主盘已写数据不回滚且无后台异步补齐；跨区最终一致复制请用云厂商原生桶复制，见 [镜像](../plugins/object-store/README.md#镜像) |
-| 附件模型 | 可选内置：`seaorm-object-store` 提供 JSON 列类型 `Attachment { key, mime, bytes, filename }`，封装 `store` 上传与幂等 `delete` | 实体字段声明为 `Attachment` 或 `Option<Attachment>`，删行后由后台任务调 `delete` 回收对象；见 [SeaORM 附件列](../plugins/seaorm/README.md#附件列) |
-| 上传图片的变体与缩略图 | 内置：`ObjectStoreClient::variant(path, &VariantSpec)` 自动按 EXIF 转正并等比生成 `png`/`jpeg`/`webp` 缩略图至 `<path>.variants/<spec>`（超 32 MiB / 16384 像素边 / 4000 万总像素或非图片回 422 `object_store_invalid_image`） | 用 `inline(&key, spec.mime(), &headers)` 输出，高并发场景在上传后交 Task 异步预生成；见 [图片变体](../plugins/object-store/README.md#图片变体) |
-| 检索与分析 | 可选内置：`search` 提供 `SearchPlugin`，支持数据库检索及 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | 在 `SeaOrmPlugin` 之后注册 `SearchPlugin`；索引同步与聚合用法见 [Search README](../plugins/search/README.md) 与 [search 示例](../examples/search/README.md) |
+| 对象存储 | 可选内置：`object-store` 提供 `ObjectStorePlugin`，对接 S3 兼容存储（`object_store.s3.*`）或本地目录（`object_store.local.root`） | 注册 `ObjectStorePlugin::new()`（测试用 `memory()`，其他云用 `with_stores`），经 `ctx.object_store()?` 读写；见 [Object Store README](../crates/plugins/docs/OBJECT-STORE.md) |
+| 多个具名对象存储 | 可选内置：`object_store.disks.<name>.*` 可配置多块 S3 或本地盘（支持 `prefix`、`read_only`），`object_store.default` 指定默认盘 | 调 `ctx.object_store_of("archive")?` 获取句柄，写入只读盘返回 500 `object_store_write_forbidden`；见 [具名存储](../crates/plugins/docs/OBJECT-STORE.md#具名存储) |
+| 多存储复制 | 可选内置：`object_store.disks.<name>.mirror_to = "<other>"` 在主盘写成功后同步写镜像盘（重试 3 次），`mirror_policy = "fail"`（默认）失败回 500 `object_store_mirror_failed`（`"warn"` 仅写日志），均计 `kxed_object_store_mirror_failure_total{disk}` | 主盘已写数据不回滚且无后台异步补齐；跨区最终一致复制请用云厂商原生桶复制，见 [镜像](../crates/plugins/docs/OBJECT-STORE.md#镜像) |
+| 附件模型 | 可选内置：`seaorm-object-store` 提供 JSON 列类型 `Attachment { key, mime, bytes, filename }`，封装 `store` 上传与幂等 `delete` | 实体字段声明为 `Attachment` 或 `Option<Attachment>`，删行后由后台任务调 `delete` 回收对象；见 [SeaORM 附件列](../crates/plugins/docs/SEAORM.md#附件列) |
+| 上传图片的变体与缩略图 | 内置：`ObjectStoreClient::variant(path, &VariantSpec)` 自动按 EXIF 转正并等比生成 `png`/`jpeg`/`webp` 缩略图至 `<path>.variants/<spec>`（超 32 MiB / 16384 像素边 / 4000 万总像素或非图片回 422 `object_store_invalid_image`） | 用 `inline(&key, spec.mime(), &headers)` 输出，高并发场景在上传后交 Task 异步预生成；见 [图片变体](../crates/plugins/docs/OBJECT-STORE.md#图片变体) |
+| 检索与分析 | 可选内置：`search` 提供 `SearchPlugin`，支持数据库检索及 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | 在 `SeaOrmPlugin` 之后注册 `SearchPlugin`；索引同步与聚合用法见 [Search README](../crates/plugins/docs/SEARCH.md) 与 [search 示例](../examples/search/README.md) |
 | 向量检索（pgvector） | 不做：`search` 仅面向全文检索与结构化分析聚合 | 直接使用 SeaORM 原生 SQL 或 Search 的只读原生查询接口 |
 
 #### 认证、授权与安全
@@ -81,48 +81,48 @@ kxed 明确不做以下类型的产品：
 | 能力 | 框架支持现状 | 接入方式与参考 |
 |---|---|---|
 | 加密、签名 URL 与 cookie | 内置：配置 `app.key`（轮换配 `app.previous_keys`）后提供 `ctx.crypto()?`、`ctx.signer()?`、`require_signature()`、`Cookies` 与入站 Webhook 验签 `VerifiedWebhook<S>` | 集群所有节点须配相同密钥，未配返回 500 `app_key_missing`；见[第 5.1 节加密与签名](#加密与签名)与 [签名与 webhook 教程](guide/18-signing-webhooks.md#加密与签名) |
-| 加密列与 Task 输入加密 | 内置：SeaORM `Encrypted<T>` 按列用途名 `purpose` 独立加解密（密钥不符回 `decrypt_failed`，换钥跑 `db rekey <entity> <column>`）；Task 输入加 `#[task(encrypted)]` | 列用途名建议写 `"users.phone"` 防止跨列密文挪用；见 [加密列](../plugins/seaorm/README.md#加密列) 与 [TASK 第 1 节](../capabilities/task/docs/TASK.md#1-封闭类型和声明) |
+| 加密列与 Task 输入加密 | 内置：SeaORM `Encrypted<T>` 按列用途名 `purpose` 独立加解密（密钥不符回 `decrypt_failed`，换钥跑 `db rekey <entity> <column>`）；Task 输入加 `#[task(encrypted)]` | 列用途名建议写 `"users.phone"` 防止跨列密文挪用；见 [加密列](../crates/plugins/docs/SEAORM.md#加密列) 与 [TASK 第 1 节](../crates/runtime/docs/TASK.md#1-封闭类型和声明) |
 | 加密配置文件 | 内置：`<config-dir>/credentials/<environment>.toml.enc` 由环境变量 `KXED_CREDENTIALS_KEY`（AES-256-GCM）解密，优先级高于普通 TOML、低于 `.env` 与环境变量；解密失败回 `ConfigError::Credentials`，`config show` 脱敏为 `<redacted>` | 用 `credentials show` 查看、`credentials update`（换钥加 `--rekey`）从标准输入写入；见 [加密配置文件](CONFIGURATION.md#加密配置文件) |
-| CSRF | 可选内置：`SecurityPlugin` 默认开启无状态 CSRF（核验 Fetch Metadata 与 Origin）；`SessionPlugin` 提供同步器令牌 `CsrfToken`、`RequireCsrfHeader` 与 `verify_csrf` | 现代浏览器请求默认由无状态层拦截；传统表单可叠加同步器令牌（登录轮换会话时自动失效），见 [Session README](../plugins/session/README.md#csrf-token) |
-| HTTP 跳转 HTTPS | 内置：`security.https_redirect.enabled`（默认 `false`）将明文 GET/HEAD 308 重定向至 `https://`，其他方法返回 400 `http_https_required`（探针端点豁免） | 位于可信代理后按 `X-Forwarded-Proto` 判断；入口代理已做跳转时无需重复开启，见 [HTTPS 跳转](../plugins/security/README.md#https-跳转) |
-| Host 白名单 | 内置：`security.trusted_hosts` 校验精确域名、IP 或 `*.后缀`，不匹配返回 400 `http_host_denied` 并计 `kxed_security_reject_total{reason="host"}` | 匹配细节见 [Host 白名单](../plugins/security/README.md#host-白名单)；生成对外绝对链接仍以 `app.url` 为准 |
+| CSRF | 可选内置：`SecurityPlugin` 默认开启无状态 CSRF（核验 Fetch Metadata 与 Origin）；`SessionPlugin` 提供同步器令牌 `CsrfToken`、`RequireCsrfHeader` 与 `verify_csrf` | 现代浏览器请求默认由无状态层拦截；传统表单可叠加同步器令牌（登录轮换会话时自动失效），见 [Session README](../crates/plugins/docs/SESSION.md#csrf-token) |
+| HTTP 跳转 HTTPS | 内置：`security.https_redirect.enabled`（默认 `false`）将明文 GET/HEAD 308 重定向至 `https://`，其他方法返回 400 `http_https_required`（探针端点豁免） | 位于可信代理后按 `X-Forwarded-Proto` 判断；入口代理已做跳转时无需重复开启，见 [HTTPS 跳转](../crates/plugins/docs/SECURITY.md#https-跳转) |
+| Host 白名单 | 内置：`security.trusted_hosts` 校验精确域名、IP 或 `*.后缀`，不匹配返回 400 `http_host_denied` 并计 `kxed_security_reject_total{reason="host"}` | 匹配细节见 [Host 白名单](../crates/plugins/docs/SECURITY.md#host-白名单)；生成对外绝对链接仍以 `app.url` 为准 |
 | HTTP Basic 认证 | 不做：`AuthPlugin` 不解析 `Authorization: Basic` 头 | 在需要 Basic 认证的路由组挂 `axum::middleware::from_fn` 并用 `subtle` 常量时间比对，失败回 401 附 `WWW-Authenticate: Basic` |
-| 会话与认证 | 可选内置：`session`（`session.backend` 支持 `memory`/`redis`/`database`，默认 `memory`）、`auth`（可撤销令牌/会话、JWT、Argon2 与 `with_accounts()` 内建账户表）、`auth-session` | 注册 `SessionPlugin` 与 `AuthPlugin`（Fly 后台可直接用 `FlyAccountPlugin::seaorm(base, home)`）；见 [认证合同](../plugins/auth/docs/AUTH.md) 与 [SeaORM 账户表](../plugins/auth/README.md#seaorm-账户表) |
-| 会话锁 | 可选内置：`session_block(lease_duration, wait)` 串行化同一会话的并发请求，等待超时返回 429 `session_busy` 附 `Retry-After`（自定义后端不支持租约时启动报错） | 在并发写 session 的路由挂 `.layer(session_block(..))`；见 [会话锁](../plugins/session/README.md#会话锁) |
-| session 闪存 | 可选内置：`Session::flash(key, value)` 保留至下一次接触会话的请求结束，`take_flash::<T>(key)` 读后即焚（计入 `session.max_record_bytes`） | 重定向前写入提示消息，目标页读取展示；见 [闪存与表单回显](../plugins/session/README.md#闪存与表单回显) |
-| 会话来源 IP 与 UA | 内置：登录时 `LoginOptions::ip` 与 `user_agent`（`ctx.client_ip()` 及截断至 256 字节的 UA 头）落库，经 `AuthSessionInfo` 读回 | 属于个人敏感信息，仅向本人会话列表与管理员开放；见 [AUTH 签发与使用](../plugins/auth/docs/AUTH.md#签发与使用) |
-| 未登录跳转登录页 | 内置：`AuthPlugin::with_login_page("/login")` 或 `AuthGuard::with_login_page(..)`（自定义插件发 `LoginPageRegistration`）将未登录 HTML GET/HEAD 请求 302 跳转至 `login?return_to=..` | 登录后调 `take_intended` 取回原站内路径（JSON 接口与未配登录页的 guard 仍回 401 `unauthorized`）；见 [未登录跳转](../plugins/auth/README.md#服务端渲染页面的未登录跳转) |
-| 密码确认（sudo mode） | 内置：`ctx.recent_auth()?.confirm(&identity, password, stored)` 核验密码签发短期确认令牌，敏感路由挂 `require_recent_auth(max_age)` 拦截未确认请求（403 `auth_password_confirmation_required`） | 用于改密、解绑 2FA、删号等高危操作；见 [确认密码](../plugins/auth/README.md#确认密码) |
-| 模拟登录 | 内置：`AuthSessions::impersonate(&ctx, &session, target)` 经 `Policy<AuthPrincipal>` 核准 `"impersonate"` 后切换身份并保留真实操作者，`stop_impersonating` 恢复 | 越权返回 403 `auth_impersonation_denied`，审计日志通过 `Identity::impersonator()` 记录真实操作人；见 [AUTH 模拟登录](../plugins/auth/docs/AUTH.md#模拟登录) 与 [Fly 模拟登录](../plugins/livecell/fly/docs/FLY.md#模拟登录) |
-| 登录升级哈希与 TOTP 管理 | 内置：`PasswordVerifier::verify_and_upgrade` 在 `auth.password.hash_*` 参数调高后登录时透明产出新哈希；`TotpSetup` 提供 TOTP 绑定、确认、停用与恢复码重置 | 新哈希按旧哈希 CAS 写回；TOTP 管理接口挂在 `require_recent_auth` 之后，见 [登录时升级哈希](../plugins/auth/README.md#登录时升级哈希) |
-| 认证事件 | 内置：`AuthPlugin::with_observer(observer)` 异步消费容量 1024 的 `AuthEvent` 队列（溢出丢弃计 `kxed_auth_observer_drop_total`），`with_audit_log()` 自动落表 `kxed_audit_log` | 见 [AUTH 认证事件](../plugins/auth/docs/AUTH.md#认证事件)；严禁丢失的业务动作应在登录 handler 内直接写库或提 Task |
+| 会话与认证 | 可选内置：`session`（`session.backend` 支持 `memory`/`redis`/`database`，默认 `memory`）、`auth`（可撤销令牌/会话、JWT、Argon2 与 `with_accounts()` 内建账户表）、`auth-session` | 注册 `SessionPlugin` 与 `AuthPlugin`（Fly 后台可直接用 `FlyAccountPlugin::seaorm(base, home)`）；见 [认证合同](../crates/plugins/docs/AUTH.md) 与 [SeaORM 账户表](../crates/plugins/docs/AUTH-README.md#seaorm-账户表) |
+| 会话锁 | 可选内置：`session_block(lease_duration, wait)` 串行化同一会话的并发请求，等待超时返回 429 `session_busy` 附 `Retry-After`（自定义后端不支持租约时启动报错） | 在并发写 session 的路由挂 `.layer(session_block(..))`；见 [会话锁](../crates/plugins/docs/SESSION.md#会话锁) |
+| session 闪存 | 可选内置：`Session::flash(key, value)` 保留至下一次接触会话的请求结束，`take_flash::<T>(key)` 读后即焚（计入 `session.max_record_bytes`） | 重定向前写入提示消息，目标页读取展示；见 [闪存与表单回显](../crates/plugins/docs/SESSION.md#闪存与表单回显) |
+| 会话来源 IP 与 UA | 内置：登录时 `LoginOptions::ip` 与 `user_agent`（`ctx.client_ip()` 及截断至 256 字节的 UA 头）落库，经 `AuthSessionInfo` 读回 | 属于个人敏感信息，仅向本人会话列表与管理员开放；见 [AUTH 签发与使用](../crates/plugins/docs/AUTH.md#签发与使用) |
+| 未登录跳转登录页 | 内置：`AuthPlugin::with_login_page("/login")` 或 `AuthGuard::with_login_page(..)`（自定义插件发 `LoginPageRegistration`）将未登录 HTML GET/HEAD 请求 302 跳转至 `login?return_to=..` | 登录后调 `take_intended` 取回原站内路径（JSON 接口与未配登录页的 guard 仍回 401 `unauthorized`）；见 [未登录跳转](../crates/plugins/docs/AUTH-README.md#服务端渲染页面的未登录跳转) |
+| 密码确认（sudo mode） | 内置：`ctx.recent_auth()?.confirm(&identity, password, stored)` 核验密码签发短期确认令牌，敏感路由挂 `require_recent_auth(max_age)` 拦截未确认请求（403 `auth_password_confirmation_required`） | 用于改密、解绑 2FA、删号等高危操作；见 [确认密码](../crates/plugins/docs/AUTH-README.md#确认密码) |
+| 模拟登录 | 内置：`AuthSessions::impersonate(&ctx, &session, target)` 经 `Policy<AuthPrincipal>` 核准 `"impersonate"` 后切换身份并保留真实操作者，`stop_impersonating` 恢复 | 越权返回 403 `auth_impersonation_denied`，审计日志通过 `Identity::impersonator()` 记录真实操作人；见 [AUTH 模拟登录](../crates/plugins/docs/AUTH.md#模拟登录) 与 [Fly 模拟登录](../crates/livecell/docs/FLY.md#模拟登录) |
+| 登录升级哈希与 TOTP 管理 | 内置：`PasswordVerifier::verify_and_upgrade` 在 `auth.password.hash_*` 参数调高后登录时透明产出新哈希；`TotpSetup` 提供 TOTP 绑定、确认、停用与恢复码重置 | 新哈希按旧哈希 CAS 写回；TOTP 管理接口挂在 `require_recent_auth` 之后，见 [登录时升级哈希](../crates/plugins/docs/AUTH-README.md#登录时升级哈希) |
+| 认证事件 | 内置：`AuthPlugin::with_observer(observer)` 异步消费容量 1024 的 `AuthEvent` 队列（溢出丢弃计 `kxed_auth_observer_drop_total`），`with_audit_log()` 自动落表 `kxed_audit_log` | 见 [AUTH 认证事件](../crates/plugins/docs/AUTH.md#认证事件)；严禁丢失的业务动作应在登录 handler 内直接写库或提 Task |
 | 认证相关邮件与 OIDC 登录 | 不做：内建认证仅含账号密码与可选 TOTP，不发验证/找回邮件，也不内置 OIDC 跳转与 JWKS 发现 | 账号恢复走 `fly user password` / `auth user password` 等运维命令；OIDC 由独立插件接入固定认证阶段 |
-| 授权 | 可选内置两层：`auth` 提供角色权限（`GuardAccess`）与对象级 `Policy`；`authz` 提供集中式路径级 RBAC（`AuthorizationPlugin`） | 业务内调 `require_role` / `ctx.authorize`（后台任务用 `authorize_as`），网关式路径规则用 `AuthorizationPlugin`；见 [授权入口对照](../plugins/auth/docs/AUTH.md#授权入口对照) |
-| 多租户与后台 | 内置：`CurrentTenant` 与 `tenant_route` 校验租户；`#[kxed::tenant]` 实体的查询与增删改首参强制要求传入租户；`livecell-fly` 提供 `tenant_parameter` 核对 `Viewer::tenant()` | 应用层作用域隔离而非数据库 RLS：手写 `<Entity as EntityTrait>::find()`、原生 SQL 与关联查询仍须由业务自附租户条件，见 [SeaORM 多租户](../plugins/seaorm/README.md#多租户作用域) |
-| 限流 | 可选内置：`security` 提供全局与路径前缀限流，并导出 `RateLimiter` 供业务按主体限流（`security.rate_limit.backend` 选 `memory` 或 `security-redis` 的 `redis`） | 多进程生产环境配 Redis 后端或在 `fabric.allow_process_local` 显式承认 `rate_limit`；业务内调 `ctx.rate_limiter()?.check(&quota, &key).await?`，见 [Security README](../plugins/security/README.md) |
+| 授权 | 可选内置两层：`auth` 提供角色权限（`GuardAccess`）与对象级 `Policy`；`authz` 提供集中式路径级 RBAC（`AuthorizationPlugin`） | 业务内调 `require_role` / `ctx.authorize`（后台任务用 `authorize_as`），网关式路径规则用 `AuthorizationPlugin`；见 [授权入口对照](../crates/plugins/docs/AUTH.md#授权入口对照) |
+| 多租户与后台 | 内置：`CurrentTenant` 与 `tenant_route` 校验租户；`#[kxed::tenant]` 实体的查询与增删改首参强制要求传入租户；`livecell-fly` 提供 `tenant_parameter` 核对 `Viewer::tenant()` | 应用层作用域隔离而非数据库 RLS：手写 `<Entity as EntityTrait>::find()`、原生 SQL 与关联查询仍须由业务自附租户条件，见 [SeaORM 多租户](../crates/plugins/docs/SEAORM.md#多租户作用域) |
+| 限流 | 可选内置：`security` 提供全局与路径前缀限流，并导出 `RateLimiter` 供业务按主体限流（`security.rate_limit.backend` 选 `memory` 或 `security-redis` 的 `redis`） | 多进程生产环境配 Redis 后端或在 `fabric.allow_process_local` 显式承认 `rate_limit`；业务内调 `ctx.rate_limiter()?.check(&quota, &key).await?`，见 [Security README](../crates/plugins/docs/SECURITY.md) |
 | 单节点身份 | 不做：Fabric 集群内部使用共享组密钥 `fabric.psk`（支持 `fabric.psk_accept` 无损轮换），不签发逐节点证书 | 安全边界说明见 [`SECURITY.md`](../SECURITY.md) |
 
 #### 后台任务、Cron 与事件
 
 | 能力 | 框架支持现状 | 接入方式与参考 |
 |---|---|---|
-| 后台队列存储 | 内置三级优先级：`tasks.storage.url` > SQL 业务库 `database.url` > `task-sqlite` 本地 `kxed-tasks.sqlite`（均无则内存运行并写 warn）；支持 Postgres、MySQL 与 Redis（`task-redis*`） | 单机零配置；多进程选共享 SQL（已开同名 `seaorm-*` 免重复开 `task-*`）或 Redis，需 `.within(&txn)` 时选同一 SQL 库；见 [Task 存储协议](../capabilities/task/docs/STORAGE.md) 与 [Redis 存储](../capabilities/task/docs/REDIS.md) |
-| Task 与业务事务同提交 | SQL 存储内置：`ctx.submit(task).within(&txn)` 在同一 SQL 库的 SeaORM 事务内原子写入，跨库报错 500 `task_transaction_database_mismatch`（[TASK 第 4 节](../capabilities/task/docs/TASK.md#4-deadlineretry-和幂等)） | 写事务须用 `db.begin_write()` 开启；Redis 与内存模式不支持，需事务一致时由业务自建 outbox |
+| 后台队列存储 | 内置三级优先级：`tasks.storage.url` > SQL 业务库 `database.url` > `task-sqlite` 本地 `kxed-tasks.sqlite`（均无则内存运行并写 warn）；支持 Postgres、MySQL 与 Redis（`task-redis*`） | 单机零配置；多进程选共享 SQL（已开同名 `seaorm-*` 免重复开 `task-*`）或 Redis，需 `.within(&txn)` 时选同一 SQL 库；见 [Task 存储协议](../crates/runtime/docs/STORAGE.md) 与 [Redis 存储](../crates/runtime/docs/REDIS.md) |
+| Task 与业务事务同提交 | SQL 存储内置：`ctx.submit(task).within(&txn)` 在同一 SQL 库的 SeaORM 事务内原子写入，跨库报错 500 `task_transaction_database_mismatch`（[TASK 第 4 节](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)） | 写事务须用 `db.begin_write()` 开启；Redis 与内存模式不支持，需事务一致时由业务自建 outbox |
 | 批量提交 Task | 内置：`ctx.submit_all(tasks).await?` 在单事务或单脚本内原子接纳至多 1000 条同类型 Task（超限回 `TooLarge`，幂等冲突整批回 `IdempotencyConflict`） | 提交确认丢失回 `Storage(CommitUnknown(id))`；需逐条设置 `.at`/`.key` 或并入业务事务 `.within(&txn)` 时改用单条 `ctx.submit` |
-| Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（[TASK 第 1 节](../capabilities/task/docs/TASK.md#1-封闭类型和声明)），配套 `TaskService` 接口与 `task dead list/retry/purge` 命令 | 行为见 [TASK 第 8 节](../capabilities/task/docs/TASK.md#8-死信优先级与队列分组)、命令见 [运维命令教程](guide/09-commands.md)、示例见 [task-queues](../examples/task-queues/README.md) |
+| Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（[TASK 第 1 节](../crates/runtime/docs/TASK.md#1-封闭类型和声明)），配套 `TaskService` 接口与 `task dead list/retry/purge` 命令 | 行为见 [TASK 第 8 节](../crates/runtime/docs/TASK.md#8-死信优先级与队列分组)、命令见 [运维命令教程](guide/09-commands.md)、示例见 [task-queues](../examples/task-queues/README.md) |
 | Task 优先级防饿死 | 不做动态优先级老化提升，高优任务持续打满时同队列低优任务会排队等待 | 将需要保底吞吐的低优任务拆入独立队列 `#[task(queue = "..")]` 并单独配 `tasks.queues.<name>.concurrency` |
 | 按配置改队列 | 内置：集群一致键 `tasks.routes.<声明名> = "<队列名>"` 将指定 Normal Task（含别名旧记录）改投至目标队列，指向未声明名字时以 `UndeclaredRoute` 拒绝启动 | 不提供提交期动态 `.queue(..)`；同一函数需分流两个队列时声明两个 Task 外壳结构体，见 [死信、优先级与队列](guide/04-tasks.md#死信优先级与队列) |
 | 按名字或队列批量取消 Task | 内置：`TaskService::cancel_pending(name, queue, limit)` 与破坏性命令 `task cancel --all [--name <task>] [--queue <queue>]` 批量取消未开始记录（单批至多 10000 条） | 返回 `PendingCancelReport { cancelled, more }`，`more` 为真时继续执行；按业务字段精准作废请在业务表打标并在 `run` 开头跳过 |
-| Task 推迟自己 | 内置：handler 内调 `ctx.snooze_for(delay)?` 后返回 `Ok`，记录退回 `Scheduled`（上限 30 天），到期沿用原 attempt 续跑，不扣重试次数（[TASK 第 4 节](../capabilities/task/docs/TASK.md#4-deadlineretry-和幂等)） | 外部前置条件未就绪时调用；需重置重试计数或更换输入参数时改用 `ctx.submit(..).after(delay)` |
+| Task 推迟自己 | 内置：handler 内调 `ctx.snooze_for(delay)?` 后返回 `Ok`，记录退回 `Scheduled`（上限 30 天），到期沿用原 attempt 续跑，不扣重试次数（[TASK 第 4 节](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)） | 外部前置条件未就绪时调用；需重置重试计数或更换输入参数时改用 `ctx.submit(..).after(delay)` |
 | Task 业务检查点续跑 | 内置：`ctx.checkpoint(&state).await?` 在当前租约下保存阶段进度（不超过 `max_input`），重试或故障接管后通过 `ctx.last_checkpoint::<S>()?` 读回 | 长任务每跑完一段保存一次检查点；可拆分为并行独立子项的批处理优先用 `MapTask` |
 | Task 中间件 | 内置：`App::task_middleware(m)` 注册全局 `TaskMiddleware`，由外向内包裹每次 Normal Task 执行尝试；不做按单个声明挂载的中间件 | 统一日志、埋点或上下文注入写中间件；并发互斥与限速直接用声明属性 `exclusive`、`rate` |
 | Task 积压统计 | 内置：`TaskService::backlog()` 按声明 `name` 汇总共享存储中各非终态计数 `TaskBacklog`（`unfinished`、`scheduled`、`due`、`queued`、`running` 等） | 命令行查 `task list` 与 `stat`，代码调 `backlog()`（测试中 `TestApp::drain_tasks` 按 `due + queued` 判空） |
 | 积压阈值命令 | 内置：`task list --name <task> --max <COUNT>` 在该任务 `unfinished > COUNT` 时退出 1（否则退出 0；漏传 `--name` 退出 64） | 供外部监控脚本按进程退出码触发积压告警；见 [内建命令](guide/09-commands.md#内建命令) |
 | Task 标签 | 不做存储层任意键值标签检索 | 需按订单、用户反查任务时把 `TaskHandle` 的 `TaskId` 存入业务表；按任务种类看积压直接调 `backlog()` |
 | 逐次退避表与 Cron 便捷构造 | 内置：`RetryPolicy::steps(max_attempts, &[..])`（1..=16 步，单步 `<= 1h`，越界返 `TaskOptionsError`）与 UTC 构造器 `CronSchedule::hourly_at` / `daily_at` / `weekly_at` | 例如 `CronSchedule::daily_at(9, 30)?`；带本地时区的计划写 `CRON_TZ=` 表达式，见 [Cron 教程](guide/05-cron.md#表达式) |
-| Cron 本地时区与夏令时 | 内置：表达式支持 `CRON_TZ=<IANA 时区>` 前缀，时区库随二进制静态打包（[TASK 第 5 节](../capabilities/task/docs/TASK.md#5-trigger-和-cron-occurrence)） | 夏令时拨快跳过的时刻当天不跑，拨回重复的时刻只跑第一次；每日关键任务建议避开 01:00-03:00 或改用 UTC |
+| Cron 本地时区与夏令时 | 内置：表达式支持 `CRON_TZ=<IANA 时区>` 前缀，时区库随二进制静态打包（[TASK 第 5 节](../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)） | 夏令时拨快跳过的时刻当天不跑，拨回重复的时刻只跑第一次；每日关键任务建议避开 01:00-03:00 或改用 UTC |
 | Cron 错过触发与防重叠 | 持久模式内置：`CronSchedule` 支持 `.with_misfire(Latest \| CatchUp \| Skip)`（`Skip` 容忍窗为 `tasks.cron.misfire_grace`）与 `.with_overlap(Allow \| Skip \| Queue)` | 全集群按持久计划表统一协调执行；显式内存模式仅支持默认策略，落后合并计入 `skipped` |
-| Event 至少一次送达 | 内置：`ctx.emit(event).await` 为每个 `#[on(E, durable)]` 订阅者写入一条持久 Task，失败按 `CallFailure::class()` 退避重试或进死信（[EVENT 第 1 节](../capabilities/event/docs/EVENT.md#1-发布与投递)） | 需与业务写库原子同提交时调 `.within(&txn)`（要求同一 SQL 库，全部订阅者在事务提交后执行） |
+| Event 至少一次送达 | 内置：`ctx.emit(event).await` 为每个 `#[on(E, durable)]` 订阅者写入一条持久 Task，失败按 `CallFailure::class()` 退避重试或进死信（[EVENT 第 1 节](../crates/runtime/docs/EVENT.md#1-发布与投递)） | 需与业务写库原子同提交时调 `.within(&txn)`（要求同一 SQL 库，全部订阅者在事务提交后执行） |
 | Event 历史与离线补收 | 不做：普通与 `every_process` 事件是内存有界扇出，不留历史日志 | 不能丢的业务副作用标 `durable`；需要按偏移量无限回放事件流时接入专用消息队列 |
 | 模型事件 | 不做 ORM 保存时隐式派发全局事件 | 在业务写入处显式写 `ctx.emit(..).within(&txn)`；仅限同连接纯数据库附带写入且不读 `AppCtx` 时可用 SeaORM `ActiveModelBehavior::after_save`（Fly 后台不触发它） |
 | PostgreSQL `LISTEN`/`NOTIFY` | 不做内置桥接 | 应用进程间通知直接用 Event；需监听外部系统写入的 `NOTIFY` 时自写 Plugin 用同版 `sqlx` `PgListener` 并在 `drain` 退出 |
@@ -133,8 +133,8 @@ kxed 明确不做以下类型的产品：
 | 能力 | 框架支持现状 | 接入方式与参考 |
 |---|---|---|
 | Server-Sent Events | 内置：`kxed::http::sse::Sse::new(&ctx, stream)`，默认 15s 保活心跳，停机 drain 自动下发 `event: kxed.drain`，带登录态每秒至多复查一次 | 直接在 HTTP handler 返回 `Sse`；见[第 5.1 节 SSE](#server-sent-events-与长响应)与 [http-features](../examples/http-features/README.md) |
-| 在线状态与房间成员 | 内置：在线单查/计数、跨节点 topic 成员聚合查询，以及 `join_with` / presence 频道的实时进出跟踪 | 经 `AppCtxPresence` 查本机副本或跨节点聚合（不能替代实际 `push` 结局，见 [PRESENCE 第 1 节](../capabilities/presence/docs/PRESENCE.md#1-presencepush-和-broadcast) 与 [`capabilities/presence/README.md`](../capabilities/presence/README.md#topic-成员查询)） |
-| push 与 broadcast 顺序与补偿 | 不做：跨节点单播与房间广播不保证保序到达，断线期间丢帧不补发（[PRESENCE 第 1 节](../capabilities/presence/docs/PRESENCE.md#1-presencepush-和-broadcast)） | 要求严格保序或断线续传的场景使用 `delivery = "reliable"` 的 `#[subscription]`，或在载荷内自附序号由客户端回源拉取 |
+| 在线状态与房间成员 | 内置：在线单查/计数、跨节点 topic 成员聚合查询，以及 `join_with` / presence 频道的实时进出跟踪 | 经 `AppCtxPresence` 查本机副本或跨节点聚合（不能替代实际 `push` 结局，见 [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast) 与 [`crates/runtime/docs/PRESENCE-GUIDE.md`](../crates/runtime/docs/PRESENCE-GUIDE.md#topic-成员查询)） |
+| push 与 broadcast 顺序与补偿 | 不做：跨节点单播与房间广播不保证保序到达，断线期间丢帧不补发（[PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)） | 要求严格保序或断线续传的场景使用 `delivery = "reliable"` 的 `#[subscription]`，或在载荷内自附序号由客户端回源拉取 |
 | relay 通道与 topic 订阅 | 内置：`App::socket(path, Socket::new().relay::<E>("room.{id}"))` 直接透传匹配模式的客户端事件，单连接上限 256 个 topic | 透传帧不附带服务端认证身份，需鉴权或写库的交互请用 `/_rpc/ws` procedure；见 [relay 通道](WEBSOCKET.md#relay-通道) |
 | 客户端事件转发 | 内置：`Socket::relay::<E>(pattern)` 校验结构后将浏览器 `channel.emit("E", body)` 广播给同 topic 其余连接 | 单包上限 4 KiB，每连接 10 帧/s、本进程每 topic 50 帧/s（超限回 413 `body_too_large` 或 429 `rate_limited`）；见[第 5.2 节订阅帧](#订阅帧) |
 | WebSocket 出站按接收方改写 | 内置：`ws.filter_outbound(\|topic, frame\| -> Option<WsFrame>)` 在房间广播进入连接队列前同步裁剪或丢弃 | 返回 `Some` 发送、`None` 或 panic（计 `kxed_topic_outbound_filter_panic_total`）丢弃；单播 `send*` / `push` 与成员帧不经过它，见[第 5.2 节](#52-websocket) |
@@ -144,22 +144,22 @@ kxed 明确不做以下类型的产品：
 
 | 能力 | 框架支持现状 | 接入方式与参考 |
 |---|---|---|
-| 服务端驱动交互页面 | 可选内置：`livecell` 提供服务端状态组件与跨节点代理，`livecell-sdui` 提供通用组件，`livecell-fly` 与 `livecell-fly-seaorm` 提供后台 CRUD 面板与账户管理 | 注册 `LivecellPlugin`；见 [Livecell 合同](../plugins/livecell/engine/docs/LIVECELL.md)、[SDUI](../plugins/livecell/sdui/docs/SDUI.md)、[Fly 合同](../plugins/livecell/fly/docs/FLY.md) 与 [Fly 教程](../plugins/livecell/fly/docs/FLY-GUIDE.md) |
-| 服务端模板 | 可选内置：`templates` feature（MiniJinja 3.1），加载 `templates.dir` 目录模板 | 注册 `TemplatesPlugin`，调用 `AppCtxTemplates::render_template` 渲染；见 [templates README](../plugins/templates/README.md) |
-| 表单校验错误与原输入回显 | 可选内置：`Session::flash_input(&input, &error)` 与 `take_input::<T>()` 暂存原输入与字段错误，自动剔除名含 `password` 的字段（`flash_input_except` 可追加剔除项） | `Valid<Form<T>>` 固定回 422 JSON；传统服务端渲染表单提取 `Form<T>` 手动调 `validate()` 并在失败后闪存重定向，见 [表单校验失败后重渲染](../plugins/templates/README.md#表单校验失败后重渲染) |
-| 自定义 HTML 错误页 | 可选内置：`TemplatesPlugin::with_error_pages("errors")` 在 `ErrorPages` 阶段将浏览器首选 `text/html` 的非 HTML 4xx/5xx 响应渲染为 `errors/<status>.html`（回退 `4xx.html`/`5xx.html`，带 `Vary: Accept`） | 模板接收 `status`、`code`、`request_id`；底层连接准入直接生成的 408/413/500/503/504 与维护页不经过它，见 [templates 错误页](../plugins/templates/README.md#错误页) |
-| i18n（多语言本地化） | Livecell 内置语言协商（SDUI/Fly 自带 `en`、`zh-CN`）；普通 HTTP 开启 `i18n` 的 `I18nPlugin` 加载 `i18n.dir` Fluent 资源，底层共用 `kxed-i18n` | HTTP 提取 `RequestLanguage`（见 [HTTP 扩展教程](guide/14-http-extras.md) 与 [`plugins/i18n/README.md`](../plugins/i18n/README.md)）；界面组件见 [`SDUI.md`](../plugins/livecell/sdui/docs/SDUI.md#界面语言) 与 [`FLY.md`](../plugins/livecell/fly/docs/FLY.md#界面语言) |
-| Livecell 大列表差量 | 内置：`EventCtx::stream_insert(name, key, html, StreamAt)` 与 `stream_delete(name, key)` 对浏览器 `data-kxed-stream` 容器做 DOM 增量插删与 `.limit(n)` 截断 | 服务端内存无需驻留完整大列表；见 [列表差量](../plugins/livecell/engine/docs/LIVECELL.md#列表差量) |
-| Livecell mount 期异步加载 | 内置：`mount` 中调用 `ctx.load_async(key, future)` 先秒出骨架屏，异步完成后经 `info` 回调局部重绘（仅首次加载与路由跳转生效） | 首屏渲染占位态，`info` 内按 `message.is(key)` 填回数据；见 [mount 期异步加载](../plugins/livecell/engine/docs/LIVECELL.md#mount-期异步加载) |
-| Livecell 事件中途输出 | 内置：`EventCtx::append_html(target, html)` 在事件未返回前向 `lc-{target}` 实时追加流式片段（单次事件上限 256 帧）；不做轮询指令 | 流式输出结束后更新组件终态或调 `skip_render()`；见 [事件中途追加片段](../plugins/livecell/engine/docs/LIVECELL.md#事件中途追加片段) |
-| Livecell 表单直传对象存储 | 内置：`FileUpload::direct()` 引导浏览器直传 S3 兼容存储临时键，服务端复核大小复制到正式路径后签发上传令牌 | 需开启 `livecell-object-store` 并配置 CSP `connect-src` 与存储桶 CORS；见 [直传对象存储](../plugins/livecell/engine/docs/LIVECELL.md#直传对象存储) |
-| 队列看板 | 可选内置：`livecell-fly` 提供 `QueuesResource`（队列启停与积压明细）与 `DeadLettersResource`（死信重放与清空），仅对 `Operators` 开放 | 从状态取 `Arc<dyn QueueAdmin>` 与 `FlyAccounts` 挂入后台面板；见 [FLY 队列页与死信页](../plugins/livecell/fly/docs/FLY.md#队列页与死信页)，历史趋势配 `/metrics` 与 [`grafana-kxed.json`](../deploy/observability/grafana-kxed.json) |
-| Fly 跨 Resource 全局搜索 | 内置：`Panel::with_global_search()` 并发调用各资源的 `global_search(viewer, query)`（受 `AUTHORIZE_CONCURRENCY` 约束）并逐条复核 `View` 权限 | 海量文本可在实现内转调 `search` 插件；见 [FLY 全局搜索](../plugins/livecell/fly/docs/FLY.md#全局搜索) |
-| Fly 通知中心 | 内置：`Panel::database_notifications(source)` 挂载顶栏未读铃铛与通知抽屉，同开 `notify` 时用 `FlyPanels::notifications()` 一键接入并实时推送刷新 | 事务内仅选 `database` 通道的通知在下次打开抽屉时刷新；见 [FLY 通知中心](../plugins/livecell/fly/docs/FLY.md#通知中心) |
-| Fly 账户与成员管理页 | 内置：`MembersResource`（租户内成员与角色）与 `UsersResource`（全站运维用户表），底层共用保护最后一名管理员不降权/删除的 `AccountAdmin` | 登记 `with_roles::<Roles>()` 与 `with_operators(..)` 后挂入面板；见 [内置成员页与用户管理页](../plugins/livecell/fly/docs/FLY.md#内置成员页与用户管理页) 与 [fly-tenant](../examples/fly-tenant/README.md) |
-| Fly 回收站与恢复 | 内置：`access(viewer, None)` 显式放行 `ResourceOperation::Restore`（不含在 `ResourceAccess::all()` 内）后展示 `trashed=1` 视图，调用 `list_deleted` 与逐行重鉴权的 `restore` | 过期软删除物理清理仍走 Cron 任务；见 [FLY 回收站](../plugins/livecell/fly/docs/FLY.md#回收站) |
-| Fly 表格导出与导入 | 内置：资源声明 `ExportAction::make()` / `ImportAction::make()` 且授权通过时，自动挂载 `{list}/export`（上限 10000 行带 BOM CSV）与 `{list}/import`（上限 1000 行 / 2 MiB） | 仅适用于挂在 `FlyAccountPlugin::with_panels` 下的面板；超万行大表异步导出请写 [自定义动作](../plugins/livecell/fly/docs/FLY.md#自定义动作)，见 [导出与导入](../plugins/livecell/fly/docs/FLY.md#导出与导入) |
-| Fly 自助注册页 | 内置（默认关闭）：`FlyAccountPlugin::seaorm(..)?.with_registration()` 开启 `{base}/register`，与登录共用按源限流并自动轮换会话 | 自定义 JSON 注册调 `ctx.fly_accounts()?.register(..)` 并放行匿名路径；见 [自助注册](../plugins/livecell/fly/docs/FLY.md#自助注册) |
+| 服务端驱动交互页面 | 可选内置：`livecell` 提供服务端状态组件与跨节点代理，`livecell-sdui` 提供通用组件，`livecell-fly` 与 `livecell-fly-seaorm` 提供后台 CRUD 面板与账户管理 | 注册 `LivecellPlugin`；见 [Livecell 合同](../crates/livecell/docs/LIVECELL.md)、[SDUI](../crates/livecell/docs/SDUI.md)、[Fly 合同](../crates/livecell/docs/FLY.md) 与 [Fly 教程](../crates/livecell/docs/FLY-GUIDE.md) |
+| 服务端模板 | 可选内置：`templates` feature（MiniJinja 3.1），加载 `templates.dir` 目录模板 | 注册 `TemplatesPlugin`，调用 `AppCtxTemplates::render_template` 渲染；见 [templates README](../crates/plugins/docs/TEMPLATES.md) |
+| 表单校验错误与原输入回显 | 可选内置：`Session::flash_input(&input, &error)` 与 `take_input::<T>()` 暂存原输入与字段错误，自动剔除名含 `password` 的字段（`flash_input_except` 可追加剔除项） | `Valid<Form<T>>` 固定回 422 JSON；传统服务端渲染表单提取 `Form<T>` 手动调 `validate()` 并在失败后闪存重定向，见 [表单校验失败后重渲染](../crates/plugins/docs/TEMPLATES.md#表单校验失败后重渲染) |
+| 自定义 HTML 错误页 | 可选内置：`TemplatesPlugin::with_error_pages("errors")` 在 `ErrorPages` 阶段将浏览器首选 `text/html` 的非 HTML 4xx/5xx 响应渲染为 `errors/<status>.html`（回退 `4xx.html`/`5xx.html`，带 `Vary: Accept`） | 模板接收 `status`、`code`、`request_id`；底层连接准入直接生成的 408/413/500/503/504 与维护页不经过它，见 [templates 错误页](../crates/plugins/docs/TEMPLATES.md#错误页) |
+| i18n（多语言本地化） | Livecell 内置语言协商（SDUI/Fly 自带 `en`、`zh-CN`）；普通 HTTP 开启 `i18n` 的 `I18nPlugin` 加载 `i18n.dir` Fluent 资源，底层共用 `kxed-i18n` | HTTP 提取 `RequestLanguage`（见 [HTTP 扩展教程](guide/14-http-extras.md) 与 [`crates/plugins/docs/I18N.md`](../crates/plugins/docs/I18N.md)）；界面组件见 [`SDUI.md`](../crates/livecell/docs/SDUI.md#界面语言) 与 [`FLY.md`](../crates/livecell/docs/FLY.md#界面语言) |
+| Livecell 大列表差量 | 内置：`EventCtx::stream_insert(name, key, html, StreamAt)` 与 `stream_delete(name, key)` 对浏览器 `data-kxed-stream` 容器做 DOM 增量插删与 `.limit(n)` 截断 | 服务端内存无需驻留完整大列表；见 [列表差量](../crates/livecell/docs/LIVECELL.md#列表差量) |
+| Livecell mount 期异步加载 | 内置：`mount` 中调用 `ctx.load_async(key, future)` 先秒出骨架屏，异步完成后经 `info` 回调局部重绘（仅首次加载与路由跳转生效） | 首屏渲染占位态，`info` 内按 `message.is(key)` 填回数据；见 [mount 期异步加载](../crates/livecell/docs/LIVECELL.md#mount-期异步加载) |
+| Livecell 事件中途输出 | 内置：`EventCtx::append_html(target, html)` 在事件未返回前向 `lc-{target}` 实时追加流式片段（单次事件上限 256 帧）；不做轮询指令 | 流式输出结束后更新组件终态或调 `skip_render()`；见 [事件中途追加片段](../crates/livecell/docs/LIVECELL.md#事件中途追加片段) |
+| Livecell 表单直传对象存储 | 内置：`FileUpload::direct()` 引导浏览器直传 S3 兼容存储临时键，服务端复核大小复制到正式路径后签发上传令牌 | 需开启 `livecell-object-store` 并配置 CSP `connect-src` 与存储桶 CORS；见 [直传对象存储](../crates/livecell/docs/LIVECELL.md#直传对象存储) |
+| 队列看板 | 可选内置：`livecell-fly` 提供 `QueuesResource`（队列启停与积压明细）与 `DeadLettersResource`（死信重放与清空），仅对 `Operators` 开放 | 从状态取 `Arc<dyn QueueAdmin>` 与 `FlyAccounts` 挂入后台面板；见 [FLY 队列页与死信页](../crates/livecell/docs/FLY.md#队列页与死信页)，历史趋势配 `/metrics` 与 [`grafana-kxed.json`](../deploy/observability/grafana-kxed.json) |
+| Fly 跨 Resource 全局搜索 | 内置：`Panel::with_global_search()` 并发调用各资源的 `global_search(viewer, query)`（受 `AUTHORIZE_CONCURRENCY` 约束）并逐条复核 `View` 权限 | 海量文本可在实现内转调 `search` 插件；见 [FLY 全局搜索](../crates/livecell/docs/FLY.md#全局搜索) |
+| Fly 通知中心 | 内置：`Panel::database_notifications(source)` 挂载顶栏未读铃铛与通知抽屉，同开 `notify` 时用 `FlyPanels::notifications()` 一键接入并实时推送刷新 | 事务内仅选 `database` 通道的通知在下次打开抽屉时刷新；见 [FLY 通知中心](../crates/livecell/docs/FLY.md#通知中心) |
+| Fly 账户与成员管理页 | 内置：`MembersResource`（租户内成员与角色）与 `UsersResource`（全站运维用户表），底层共用保护最后一名管理员不降权/删除的 `AccountAdmin` | 登记 `with_roles::<Roles>()` 与 `with_operators(..)` 后挂入面板；见 [内置成员页与用户管理页](../crates/livecell/docs/FLY.md#内置成员页与用户管理页) 与 [fly-tenant](../examples/fly-tenant/README.md) |
+| Fly 回收站与恢复 | 内置：`access(viewer, None)` 显式放行 `ResourceOperation::Restore`（不含在 `ResourceAccess::all()` 内）后展示 `trashed=1` 视图，调用 `list_deleted` 与逐行重鉴权的 `restore` | 过期软删除物理清理仍走 Cron 任务；见 [FLY 回收站](../crates/livecell/docs/FLY.md#回收站) |
+| Fly 表格导出与导入 | 内置：资源声明 `ExportAction::make()` / `ImportAction::make()` 且授权通过时，自动挂载 `{list}/export`（上限 10000 行带 BOM CSV）与 `{list}/import`（上限 1000 行 / 2 MiB） | 仅适用于挂在 `FlyAccountPlugin::with_panels` 下的面板；超万行大表异步导出请写 [自定义动作](../crates/livecell/docs/FLY.md#自定义动作)，见 [导出与导入](../crates/livecell/docs/FLY.md#导出与导入) |
+| Fly 自助注册页 | 内置（默认关闭）：`FlyAccountPlugin::seaorm(..)?.with_registration()` 开启 `{base}/register`，与登录共用按源限流并自动轮换会话 | 自定义 JSON 注册调 `ctx.fly_accounts()?.register(..)` 并放行匿名路径；见 [自助注册](../crates/livecell/docs/FLY.md#自助注册) |
 
 #### 配置、运维与测试
 
@@ -170,17 +170,17 @@ kxed 明确不做以下类型的产品：
 | 命令单实例互斥 | 不做 `#[command(isolated)]` 属性宏 | 命令体内调 `ctx.cache()?.run_exclusive(key, ttl, ..)`（配 Redis 后端），拿不到锁返回 503 并以 69 退出；见 [写一条命令](guide/09-commands.md#写一条命令) |
 | 交互式控制台 | 不做动态语言式 REPL | 一次性线上数据修复写成启动档 `#[derive(Command)]`，执行 `./app <命令>` 跑完安全退出 |
 | 维护模式 | 内置：`./app down` 写共享存储控制行（无库写本地 `kxed-maintenance` 文件），各节点在一个 `tasks.storage.poll_interval`（默认 100ms）内对业务请求返回 503 `maintenance`；`./app up` 恢复 | `--secret`（或 `--secret-stdin`）可生成 `/_kxed/maintenance/<secret>` 预览绕过 cookie，`App::maintenance_page` 定制响应页；见 [维护模式](../crates/kxed/src/protocol/http/maintenance/README.md) |
-| 出站 HTTP 调用 | 可选内置：`http-client` 提供共享连接池 `HttpClientPlugin`，经 `ctx.http()?` 发起调用，`HttpClientError` 原生实现 `CallFailure` | 用 `.retry(attempts, backoff)` 重试、测试注入 `HttpFake`，请求外部不可信 URL 必开 `only_public_targets()` 防 SSRF；见 [http-client README](../plugins/http-client/README.md) |
-| 站内与在线推送通知 | 可选内置：`notify` 提供 `NotifyPlugin`，`Notification` 按 `via` 同时投递站内信（支持 `.within(&txn)`）、在线实时推送与自定义 `NotifyChannel` outbox | 在 `SeaOrmPlugin` 后注册并合入 `NotifyStore::migrations()`；见 [Notify README](../plugins/notify/README.md) |
-| 功能开关与运行期设置 | 可选内置：`features` 提供 `FeaturesPlugin`（`kxed_features` 动态覆盖表与 `require_feature` 路由层）；`settings` 提供版本化 `SettingsPlugin`（存 `kxed_settings`，配 Fly `SettingsPage`） | 在 `SeaOrmPlugin` 后注册并合入各自 `migrations()`；见 [features README](../plugins/features/README.md) 与 [settings README](../plugins/settings/README.md) |
+| 出站 HTTP 调用 | 可选内置：`http-client` 提供共享连接池 `HttpClientPlugin`，经 `ctx.http()?` 发起调用，`HttpClientError` 原生实现 `CallFailure` | 用 `.retry(attempts, backoff)` 重试、测试注入 `HttpFake`，请求外部不可信 URL 必开 `only_public_targets()` 防 SSRF；见 [http-client README](../crates/plugins/docs/HTTP-CLIENT.md) |
+| 站内与在线推送通知 | 可选内置：`notify` 提供 `NotifyPlugin`，`Notification` 按 `via` 同时投递站内信（支持 `.within(&txn)`）、在线实时推送与自定义 `NotifyChannel` outbox | 在 `SeaOrmPlugin` 后注册并合入 `NotifyStore::migrations()`；见 [Notify README](../crates/plugins/docs/NOTIFY.md) |
+| 功能开关与运行期设置 | 可选内置：`features` 提供 `FeaturesPlugin`（`kxed_features` 动态覆盖表与 `require_feature` 路由层）；`settings` 提供版本化 `SettingsPlugin`（存 `kxed_settings`，配 Fly `SettingsPage`） | 在 `SeaOrmPlugin` 后注册并合入各自 `migrations()`；见 [features README](../crates/plugins/docs/FEATURES.md) 与 [settings README](../crates/plugins/docs/SETTINGS.md) |
 | OpenTelemetry | 可选内置：`otel` feature，经 `telemetry.*` OTLP/HTTP 导出链路、日志与指标，跨进程自动携带 25 字节追踪上下文 | 跨节点 Event、Resident 与 Task 自动挂入父链路；Collector 对接见 [observability](../deploy/observability/README.md#经-opentelemetry-collector-汇入) |
 | 错误上报 | 内置：`App::report_errors(reporter)` 将 HTTP 5xx、被捕获 panic、失败 Task 与失败 Event 订阅统一封装为脱敏 `ErrorEvent` 回调，支持 `dont_report` 与 `report_sample` | 在回调内转发至 Sentry 或企业告警（不含业务错误原文）；见 [错误上报合同](../crates/core/src/report/README.md) |
 | 逐请求访问日志 | 内置（默认开启）：`server.http.access_log.enabled = true` 向 target `kxed::access` 输出 INFO 访问摘要（`method`、`route`、`status`、`elapsed_ms`、`request_id`、`client_ip`） | 可通过配置或 `RUST_LOG=info,kxed::access=off` 关闭；分路由耗时分位看 `kxed_http_request_duration_seconds` |
 | 日志文件滚动 | 内置按天切分：`Logging::from_env()?.file(dir, LogRotation::Daily).max_files(n)` 写 `<程序名>.<YYYY-MM-DD>.log`（默认留 7 天，满缓冲丢行计 `kxed_log_line_drop_total`） | 容器与 systemd 部署保持写标准输出；裸机无采集器时启用，按体积切分交外部 logrotate |
 | 慢请求与慢 Task 单条记录 | 内置：`server.http.slow_request_threshold`（`0s` 或 `1ms`..=`60s`）与 `tasks.slow_threshold`（`0s` 或 `1ms`..=`24h`，单任务 `#[task(slow = "5s")]` 覆盖）超阈值每 10s 限频写 WARN | 结合直方图指标定位长尾（阻塞工作线程另看 `server.slow_poll_threshold`）；见 [observability](../deploy/observability/README.md) |
-| 请求调试记录 | 可选内置：`inspect` 的 `InspectPlugin` 在内存环形缓冲保留最近 `inspect.max_entries`（默认 1000，上限 10000）条请求与脱敏 SQL 形状，在运维端口暴露 `GET /inspect/requests` | release 构建需显式设 `inspect.enabled = true`，Fly 配套提供 `ops::RequestsResource`；见 [inspect README](../plugins/inspect/README.md) |
+| 请求调试记录 | 可选内置：`inspect` 的 `InspectPlugin` 在内存环形缓冲保留最近 `inspect.max_entries`（默认 1000，上限 10000）条请求与脱敏 SQL 形状，在运维端口暴露 `GET /inspect/requests` | release 构建需显式设 `inspect.enabled = true`，Fly 配套提供 `ops::RequestsResource`；见 [inspect README](../crates/plugins/docs/INSPECT.md) |
 | 测试工具 | 可选内置：`testing` 提供随机回环端口 `TestApp`、链式响应断言、模拟身份 `acting_as`、带 Cookie 客户端 `session_client` 及后台任务/事件/推送记录器 | 同开 `seaorm-*` 附带 `Factory` / `TestDatabase`，同开 `http-client` 附带 `HttpFake`；见 [HTTP 参考](HTTP.md#testapp-方法) 与 [testing README](../crates/kxed/src/testing/README.md) |
-| 浏览器端到端测试 | 可选内置：`testing` 结合 `livecell` 提供 `LiveBrowser` 驱动本机无头 Chrome（`KXED_BROWSER_CHROME`），支持 `visit`、`click`、`fill`、`assert_see` 等交互断言 | 纯服务端组件单测优先用无浏览器的 `LiveTest`；见 [浏览器测试驱动](../plugins/livecell/engine/docs/LIVECELL.md#浏览器测试驱动) |
+| 浏览器端到端测试 | 可选内置：`testing` 结合 `livecell` 提供 `LiveBrowser` 驱动本机无头 Chrome（`KXED_BROWSER_CHROME`），支持 `visit`、`click`、`fill`、`assert_see` 等交互断言 | 纯服务端组件单测优先用无浏览器的 `LiveTest`；见 [浏览器测试驱动](../crates/livecell/docs/LIVECELL.md#浏览器测试驱动) |
 | 拨动测试时钟触发延迟 Task | 内置：`app.clock().travel(..)` 前推应用逻辑时钟以立即触发延迟 Task 与重试退避，随后调 `drain_tasks()` 等待跑完 | Redis TTL、全局限流与内存会话走单调钟或外部时钟，测试中用短窗口验证；见 [Task 的测试](guide/04-tasks.md#测试) |
 | 拨动测试时钟补跑 Cron | 内置：`TestApp::sync_cron_clock()` 按测试时钟偏移量反向搬移持久计划游标（生成新代次，原 `CronHandle` 失效） | 仅持久模式生效，显式内存模式 Cron 不跟随拨钟 |
 | 快照测试（insta） | 不做二次封装 | 直接引入 `insta`，用 `TestResponse::json_redacted(&["/id"])` 抹平动态字段后交 `assert_json_snapshot!`；见 [快照测试教程](guide/25-snapshot-tests.md) |
@@ -188,7 +188,7 @@ kxed 明确不做以下类型的产品：
 | 通用替身（Mail/Bus Fake） | 不内置抽象总线替身（HTTP 出站用 `HttpFake`，内置能力直接查 `TestApp` 记录表） | 外部 SDK 自定业务 trait（如 `Arc<dyn Mailer>`），生产与测试分别经 `App::provide` 注入真实客户端与内存替身 |
 | 开发期改代码自动重启 | 不内置文件监听热重启守护进程 | 开发期使用外部 `bacon` 或 `watchexec` 监听源码重跑 `cargo run` |
 | 超过 32 个活进程 | 不支持：32 是全网状会话与放置探针 `O(N²)` 的硬上限；超限时仅 Resident 与内存 Cron 拒绝新激活，无状态协议与持久 Task 照常运行 | 由 [BENCH O7](../benchmark/docs/BENCH.md#34-多进程-fabric-门禁) 33 节点用例验证；扩容拆分见 [扩容指南](SCALING.md#32-个活进程上限) |
-| Windows 平台 | 仅保证 `kxed-core`、`kxed`、`kxed-procedure` 与 `desktop/` 通过交叉 `cargo check`（`windows-check`），不做服务端运行验证 | 服务端运行在 Linux，macOS 供本地开发，Windows 仅支持 `kxed-tauri` 桌面客户端；见 [容量与限制](LIMITS.md#3-平台边界) |
+| Windows 平台 | 仅保证 `kxed-core`、`kxed`、`kxed-runtime` 与 `desktop/` 通过交叉 `cargo check`（`windows-check`），不做服务端运行验证 | 服务端运行在 Linux，macOS 供本地开发，Windows 仅支持 `kxed-tauri` 桌面客户端；见 [容量与限制](LIMITS.md#3-平台边界) |
 | macOS 13 及更早桌面端 | 不支持：`kxed-tauri` 的多窗口隔离依赖 macOS 14 WebKit 按 label 隔离存储 | `bundle.macOS.minimumSystemVersion` 固定要求 `14.0`；见 [desktop/README](../desktop/README.md#接入) |
 | 桌面应用代码签名 | 不做：框架不托管开发者证书，安装包签名与公证由应用发布流水线完成 | 配置指引见 [desktop/README](../desktop/README.md#发布与签名) |
 
@@ -210,10 +210,10 @@ kxed 明确不做以下类型的产品：
 
 #### 补充细则：缓存、锁、存储联动与多语言
 
-- **`Cache` 操作与分布式锁**：提供 `get`、`insert*`、`insert_if_absent`（Redis `SET NX PX`）、`compare_and_swap`、`sorted*`、`increment`、`get_or_compute*`、`touch` 与 `tags`（共用 Redis 须设 `maxmemory-policy` 为 `noeviction`，见 [Redis 后端](../plugins/cache/README.md#redis-后端)）。`CacheLock` 仅删自身持有的锁（支持 `into_owner` / `restore_lock`）；CLI 单实例互斥可用 `run_exclusive` 在未拿到锁时返回 503（如 `orders_reconcile_busy`）。
+- **`Cache` 操作与分布式锁**：提供 `get`、`insert*`、`insert_if_absent`（Redis `SET NX PX`）、`compare_and_swap`、`sorted*`、`increment`、`get_or_compute*`、`touch` 与 `tags`（共用 Redis 须设 `maxmemory-policy` 为 `noeviction`，见 [Redis 后端](../crates/plugins/docs/CACHE.md#redis-后端)）。`CacheLock` 仅删自身持有的锁（支持 `into_owner` / `restore_lock`）；CLI 单实例互斥可用 `run_exclusive` 在未拿到锁时返回 503（如 `orders_reconcile_busy`）。
 - **SeaORM 特性联动与串行迁移**：启用 `seaorm-*` 会自动为已选的 `auth`、`session`、`livecell-fly` 与同名 SQL Task 存储开启对应数据库驱动；串行迁移在 Postgres 用咨询锁、MySQL/TiDB 用 `GET_LOCK`、SQLite 用 IMMEDIATE 事务（`SeaOrmAccountService::migrations()` 须排在最前；`#[audit(history)]` 不拦截批量条件更新与 `prune_deleted`）。
 - **对象存储流式传输与积压查询期限**：`get`/`put` 适合常规小对象，大文件请用 `signed_url`、`reader`/`writer` 或支持 HTTP `Range`（206/416）的 `download`/`inline`。`TaskService::backlog()` 的超时取 `tasks.storage.startup_timeout`（默认 10s，上限 300s，超限回 `TaskControlError::Timeout`）；自建存储不支持批量写入时 `submit_all` 返回 `Storage(UnsupportedBackend)`。
-- **i18n 语言协商与 ICU4X 格式化**：HTTP `RequestLanguage` 按 `kxed_locale` cookie、账户偏好 `prefer`、`Accept-Language` 与 `i18n.default_locale` 顺序协商；数字、货币、日期及 Fluent `NUMBER` / `DATETIME` 统一由 ICU4X 按当前 `Locale` 格式化（见 [kxed-i18n README](../plugins/i18n/catalog/README.md#数字金额与日期)）。`Valid<..>` 字段校验错误依次查找 `validation-<rule>--<field>` 与 `validation-<rule>` 词条（见 [校验文案](../plugins/i18n/README.md#校验文案)）。
+- **i18n 语言协商与 ICU4X 格式化**：HTTP `RequestLanguage` 按 `kxed_locale` cookie、账户偏好 `prefer`、`Accept-Language` 与 `i18n.default_locale` 顺序协商；数字、货币、日期及 Fluent `NUMBER` / `DATETIME` 统一由 ICU4X 按当前 `Locale` 格式化（见 [kxed-i18n README](../crates/i18n/README.md#数字金额与日期)）。`Valid<..>` 字段校验错误依次查找 `validation-<rule>--<field>` 与 `validation-<rule>` 词条（见 [校验文案](../crates/plugins/docs/I18N.md#校验文案)）。
 
 #### 补充细则：账户、授权、限流、通知与内建命令
 
@@ -232,7 +232,7 @@ kxed 明确不做以下类型的产品：
 
 ## 2. 应用依赖和入口
 
-`kxed` 是提供默认组装与统一重导出的门面 crate；应用既可以只依赖 `kxed`，也可以直接依赖 `kxed-core`、`kxed-task`、`kxed-fabric`、`kxed-presence` 及各 `kxed-plugin-*` 自由组合：
+`kxed` 是提供默认组装与统一重导出的门面 crate；应用既可以只依赖 `kxed`，也可以直接依赖 `kxed-core`、`kxed-runtime`、`kxed-livecell` 与 `kxed-plugins` 自由组合：
 
 ```toml
 [dependencies]
@@ -245,7 +245,7 @@ kxed = { path = "../../crates/kxed" }
 [dependencies]
 kxed = { path = "../../crates/kxed" }
 kxed-core = { path = "../../crates/core" }
-kxed-plugin-cache = { path = "../../plugins/cache" }
+kxed-plugins = { path = "../../plugins/cache" }
 ```
 
 SemVer 兼容性承诺仅覆盖逐名列出的公开 API，以下两类不作兼容承诺：
@@ -347,11 +347,11 @@ async fn main() -> kxed::Result<()> {
 | `kxed::dispatch` | `DispatchError` |
 | `kxed::fabric` | 可插拔节点发现与成员面扩展点：`PeerDiscovery`、`StaticPeerDiscovery`、`SeedDiscovery`、`MulticastDiscovery`、`StorageDiscovery`、`StorageDiscoveryClient`、`DiscoveryCtx`、`DiscoveryCancel`、`PeerSink`、`FabricDiscoveryMode`、`MembershipBackend`、`MembershipTermination`、`ChitchatMembership`、`StaticMembership`、`StaticPeer`、`FabricMembershipBackend`、`LivePeer`、`LivePeerSnapshot`、`GossipMetricsSnapshot`、`NodeId`、`ProcessCapabilities`、`TaskAdmissionGates` |
 | `kxed::presence` | `AppCtxPush`、`AppCtxPresence`、`Broadcast`、`PushError`、`BroadcastError`、`TopicMembers`、`TopicMembersError`，服务端订阅 topic 的 `TopicSubscription`（`ctx.subscribe_topic(..)` 的返回值）、按 Event 名过滤并解码的 `TopicEvents` 与其消息 `TopicMessage`，丢帧时的码 `TOPIC_LAGGED`，成员跟踪的 `TopicPresence`（`ctx.topic_presence(..)` 的返回值）与其成员 `PresenceMember` |
-| `kxed::event` | `AppCtxEvent`、`Event`、`Emit`、`EmitError`；capability 层的 `EventService` 不经 facade 导出，自定义 assembly 直接依赖 `kxed-event` |
+| `kxed::event` | `AppCtxEvent`、`Event`、`Emit`、`EmitError`；capability 层的 `EventService` 不经 facade 导出，自定义 assembly 直接依赖 `kxed-runtime` |
 | `kxed::resident` | 声明与上下文（`Resident`、`ResidentCtx`、`Handles`、`DeclaredResident`、`DeactivateReason`、`OwnershipToken`）、调用（`AppCtxResidents`、`ResidentRef`、`ResidentId`、`ResidentCallFuture`、`ResidentNotifyFuture`）、服务与观测（`ResidentService`、`PlacementWatch`、`PlacementMetricsSnapshot`、`ResidentMetricsSnapshot`）、错误（`ResidentCallError`、`ResidentError`、`ResidentIdError`） |
 | `kxed::procedure` | 契约与登记（`Procedure`、`ProcedureDescriptor`、`ProcedureKind`、`ProcedureRegistration`、`ProcedureReturn`、`OutputShape`、`Access`、`Position`、`Delivery`、`HttpMethod`、`HttpRoute`、`LayerUse`、`LayerKey`、`ProcedureLayer`、`ProcedureLayers`、`ProcedureBind`、`ErrorCode`、`error_code`、`error_codes`、`procedures`、`public_list`、`public_rpc_paths`、`matches_public_http`、`matches_public_rpc_or_asset`、`find`、`describe_metrics`）、调用与会话（`AppCtxProcedures`、`SystemCall`、`Session`、`CallRequest`、`CallMeta`、`Caller`、`Credential`、`Origin`、`Capabilities`、`Connection`、`IdentityResolution`、`BearerResolution`、`RecentAuthVerifier`、`CONFIRMATION_HEADER`）、输入输出、错误码与上限（`Id`、`WithId`、`ListInput`、`OptionsInput`、`FilterValue`、`SortDirection`、`SortKey`、`Streamed`、`StreamElement`、`WireOutput`、`WireItem`、`Frame`、`TaskRef`、`UploadRef`、`UploadService`、`UploadTicket`、`STREAM_BUFFER`、`MAX_PER_PAGE`、`MAX_SEARCH_CHARS`、`APP_ERROR`、`AUTHENTICATION_EXPIRED`、`AUTHENTICATION_UNAVAILABLE`、`AUTHZ_RECHECK_EVERY`、`AUTH_PASSWORD_CONFIRMATION_REQUIRED`、`FORBIDDEN`、`INVALID_JSON`、`NOT_FOUND`、`RATE_LIMITED`、`TRANSPORT_UNSUPPORTED`、`UNAUTHORIZED`、`UPLOAD_INVALID`、`UPLOAD_VERIFIER_NOT_REGISTERED`、`VALIDATION_FAILED`）、订阅与可靠推送（`AppCtxPublish`、`EventName`、`EventRegistration`、`EventStream`、`SnapshotRead`、`TopicBus`、`SharedTopicBus`、`TopicEvent`、`ReliablePush`、`SharedReliablePush`、`Replay`、`REPLAY_LIMIT`、`TOPIC_LAGGED`）、内置传输与放置（`ProcedurePlugin`、`ProcedureTransportEndpoint`、`RpcConfig`、`RpcEndpoint`、`RpcState`、`ProcedurePlacement`、`RemoteProcedures`、`document`、`placement_conflict`、`CLIENT_SCRIPT`、`RPC_CLIENT_PATH`、`RPC_PREFIX`、`RPC_WS_PATH`，以及 `procedure-client` feature 下的 `Placement`、`RpcRouter`） |
 | `kxed::task` | task 位置的 procedure 的内置查询与取消（`task_status`、`task_cancel`、`TaskRefInput`、`TaskView`、`TaskViewFailure`）、上下文与声明（`TaskCtx`、`MapCtx`、`ReduceCtx`、`NormalTask`、`MapTask`、`MapReduceTask`、`TaskSpec`、`TaskMode`、`TaskOrigin`、`ChildKey`、`ChildOutcomeOf`、`MapChildOutcome`、`MapReport`）、中间件（`TaskMiddleware`、`TaskNext`、`TaskFuture`）、提交（`AppCtxTasks`、`Submit`、`RetryPolicy`、`IdempotencyKey`、`TaskPriority`、`TaskAffinity`、`CancellationToken`、`AtTrigger`、`AfterTrigger`、`InstanceTrigger`）、句柄与服务（`TaskHandle`、`TaskId`、`IntoTaskId`、`TaskStatus`、`TaskOutcome`、`TaskResult`、`TaskFailure`、`TaskInfo`、`TaskBacklog`、`TaskService`、`CancelOutcome`、`PendingCancelReport`、`RetentionWarnings`）、死信（`DeadLetter`、`DeadLetterFailure`、`DeadLetterPage`、`DeadLetterQuery`、`DeadLetterCursor`、`DeadLetterReplay`、`DeadCensus`）、队列控制、互斥、唯一键与限额（`QueueState`、`Exclusive`、`ExclusivePolicy`、`Unique`、`UniquePolicy`、`UniqueConflict`、`TaskRate`）、批次进度（`BatchProgress`）、Cron（`CronSchedule`、`IntoCronSchedule`、`CronHandle`、`CronScheduleId`、`IntoCronScheduleId`、`CronScheduleInfo`、`CronSchedulePage`、`CronScheduleRow`、`CronMisfire`、`CronOverlap`、`CronOccurrence`、`CronOccurrenceId`、`CronOccurrenceCursor`、`CronCancelOutcome`）、错误（`TaskSubmitError`、`TaskOutputError`、`TaskLookupError`、`TaskControlError`、`TaskStatusError`、`TaskKeyError`、`TaskOptionsError`、`ResultReadError`、`MapEmitError`、`QueueControlError`、`TriggerError`、`ParseTaskIdError`、`ParseDeadLetterCursorError`、`CronScheduleError`、`CronControlError`、`CronLookupError`、`CronReadError`、`CronReconcileError`、`CronTriggerError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError`），子模块 `storage` |
-| `kxed::maintenance` | 维护模式：`Maintenance`、`MaintenanceError`、`MaintenanceSnapshot`，读写经 `ctx.tasks()?` 的 `maintenance()` 与 `set_maintenance(..)`，见 [TASK 第 8 节](../capabilities/task/docs/TASK.md#8-死信优先级与队列分组) |
+| `kxed::maintenance` | 维护模式：`Maintenance`、`MaintenanceError`、`MaintenanceSnapshot`，读写经 `ctx.tasks()?` 的 `maintenance()` 与 `set_maintenance(..)`，见 [TASK 第 8 节](../crates/runtime/docs/TASK.md#8-死信优先级与队列分组) |
 | `kxed::limits` | 框架的上限、下限与缺省常量 |
 | `kxed::grpc`（feature） | `GrpcRoutes`、`ctx`、`status` |
 | `kxed::crypto` | `Crypto`、`CryptoError`、`Signer`、`SignatureError`、`AppKey`、`AppConfig`、`AppCtxCrypto`、`Cookies`、`Cookie`、`SameSite`、`CookieLayer`、`require_signature`、`VerifiedWebhook`、`Webhook`、`WebhookScheme`、`WebhookSecretError`、`WebhookConfigError`、`WebhookSource`、`WebhooksConfig`、`WEBHOOK_TOLERANCE` 等，见[加密与签名](#加密与签名) |
@@ -370,7 +370,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::plugins::i18n`（feature） | `I18nPlugin`、`I18nConfig`、`I18nCapability`、`AppCtxI18n`、`I18n`、`DateLength`、`Catalog`、`CatalogBuilder`、`Locale`、`LocaleInputs`、`LocaleCookie`、`RequestLanguage`、`LanguageSetup`、`Language`、`PageLanguage`、`MessageArg`、`I18nError`、`check_setup`、`load_dir`、`negotiate`、`cookie_locale`、`locale_set_cookie`、`render_metrics`、`LOCALE_COOKIE`、`LOCALE_COOKIE_MAX_AGE`、`MAX_ACCEPT_LANGUAGE_BYTES`、`MAX_LOCALE_BYTES` |
 | `kxed::plugins::ip`（feature） | `IpPlugin`、`IpConfig`、`IpUpdateConfig`、`AppCtxIp`、`IpDatabase`、`IpInfo`（也是提取器）、`IpError`，路由 layer（`require_country`、`RequireCountry`、`RequireCountryService`） |
 | `kxed::plugins::ledger`（feature） | 插件与服务（`LedgerPlugin`、`LedgerConfig`、`LedgerBackendKind`、`LedgerCapability`、`AppCtxLedger`、`LedgerService`、`LedgerRuntimeConfig`、`LedgerError`、`GroupCommitter`、`LedgerPlacement`、`LedgerOwnership`、`LocalLedgerPlacement`、`InstalledLedgerPlacement`）、内核与局内账本（`LedgerEngine`、`LedgerEngineConfig`、`LedgerPolicy`、`AllowAllPolicy`、`Account`、`AccountFlags`、`Transfer`、`TransferFlags`、`TransferStatus`、`CreateAccountResult`、`CreateTransferResult`、`TrialBalance`、`CommittedBatch`、`CommittedTransfer`、`PendingState`、`StoredTransfer`、`TombstoneRecord`、`RefundDelta`、`ResolvedPending`、`SessionLedger`、`SeatBalance`、`SessionCheckpoint`、`SettlementEntry`、`SessionError`）、存储契约（`LedgerStore`、`StoreFuture`、`StoreError`、`MemoryLedgerStore`、`LocalWalStore`、`GroupState`、`GroupSnapshot`、`CommitReceipt`、`ColdTransferLookup`、`LedgerCommitEvent`），另有 `ledger-sql` feature 下的 `SqlLedgerStore` |
-| `kxed::plugins::livecell`（feature） | 运行时与 Plugin（`LivecellPlugin`、`LivecellConfig`、`LivecellRuntime`、`LivecellLimits`、`LivecellMetricsSnapshot`、`LivecellAppCtx`、`AppCtxLivecell`、`Livecell`、`RecoveryConfig`、`ForwardConfig`、`LivecellSwitchMode`、`LivecellCookieConfig`、`runtime_metrics`、`idle_metrics`、`PROTOCOL_VERSION`、`not_found_page`）、组件（`LiveComponent`、`ComponentBox`、`ComponentCall`、`ComponentEvent`、`ComponentFuture`、`ComponentOperation`、`ComponentUpdate`、`MountCtx`、`MountReason`、`MountError`、`MountedPage`、`EventCtx`、`QueryCtx`、`RenderCtx`、`RenderOperation`、`Effect`、`StreamAt`、`Dispatch`、`LiveTest`、`ProcedureUsage`、`LiveProcedures`，另有 `testing` feature 下的 `LiveBrowser`）、页面与 HTML（`Document`、`DocumentError`、`Layout`、`PageChrome`、`HeadTag`、`Html`、`Text`、`Slot`、`elements`、`html`、`ConnectedPage`、`ConnectOutcome`、`PageAddressing`、`LocalAddressing`、`AddressError`、`PageCallError`、`ClientKind`、`ClientMessage`、`ServerMessage`、`NoticeCopy`）、资产（`Assets`、`AssetConfig`、`AssetSource`、`AssetDescriptor`、`AssetDescriptorSource`、`AssetDirError`、`AssetOverrideReport`、`AssetPublishReport`、`Script`、`ScriptOrder`、`Style`、`script`、`style`、`ALPINE_VERSION`、`ASSET_VERSION`、`REQUIRED_CSP`、`STYLE_CSS`、`THEME_ATTRIBUTE`、`THEME_STORAGE_KEY`）、访问者与多语言（`Viewer`、`ViewerProfile`、`ViewerTenant`、`AuthorizeReason`、`Catalog`、`Locale`、`LocaleInputs`、`MessageArg`、`PageLanguage`、`Language`、`RequestLanguage`、`RequestViewer`、`I18nError`、`negotiate`、`LOCALE_COOKIE`）、topic 与多进程（`TopicMessage`、`LivecellForward`、`LivecellInbound`、`InboxFuture`、`mesh`、`store`、`MAX_TOPIC_MESSAGE_BYTES`）、上传（`UploadHandler`、`UploadRequest`、`UploadCredentials`、`UploadLocality`、`UploadTokenKey`、`UploadedFile`，另有 `livecell-object-store` feature 下的 `ObjectStoreUploads`、`ObjectStoreUploadConfig`）、通知（`NotificationRecord`、`NotificationRenderer`、`LiveNotice`）、错误（`LiveError`、`LiveErrorKind`、`LiveResult`、`LiveResultExt`、`RuntimeError`、`CommandError`、`into_live_error`、`runtime_error_of`）、字段动作常量（`FIELD_ADD`、`FIELD_APPEND`、`FIELD_DATE`、`FIELD_DUPLICATE`、`FIELD_LOAD_MORE`、`FIELD_NEXT`、`FIELD_PREV`、`FIELD_REMOVE`、`FIELD_REORDER`、`FIELD_SELECT`、`FIELD_TOGGLE`）；子模块 `sdui`（`livecell-sdui` feature）与 `fly`（`livecell-fly` feature，整体再导出 `kxed-livecell-fly`，另有与 `ResourceError` 同处导入的 `into_resource_error`），`livecell-fly` 下另有 `FlyAccountPlugin`、`FlyAccountConfig`、`FlyAccounts`、`FlyActor`、`FlyAdmin`、`FlyRecordAudit`、`FlyTwoFactor`、`FlyAccountResourceError`、`USERNAME_TAKEN_CODE`，`livecell-fly-seaorm` 下另有 `FlyDatabaseAccountPlugin`、`FlyPanels`、`TotpVault` |
+| `kxed::plugins::livecell`（feature） | 运行时与 Plugin（`LivecellPlugin`、`LivecellConfig`、`LivecellRuntime`、`LivecellLimits`、`LivecellMetricsSnapshot`、`LivecellAppCtx`、`AppCtxLivecell`、`Livecell`、`RecoveryConfig`、`ForwardConfig`、`LivecellSwitchMode`、`LivecellCookieConfig`、`runtime_metrics`、`idle_metrics`、`PROTOCOL_VERSION`、`not_found_page`）、组件（`LiveComponent`、`ComponentBox`、`ComponentCall`、`ComponentEvent`、`ComponentFuture`、`ComponentOperation`、`ComponentUpdate`、`MountCtx`、`MountReason`、`MountError`、`MountedPage`、`EventCtx`、`QueryCtx`、`RenderCtx`、`RenderOperation`、`Effect`、`StreamAt`、`Dispatch`、`LiveTest`、`ProcedureUsage`、`LiveProcedures`，另有 `testing` feature 下的 `LiveBrowser`）、页面与 HTML（`Document`、`DocumentError`、`Layout`、`PageChrome`、`HeadTag`、`Html`、`Text`、`Slot`、`elements`、`html`、`ConnectedPage`、`ConnectOutcome`、`PageAddressing`、`LocalAddressing`、`AddressError`、`PageCallError`、`ClientKind`、`ClientMessage`、`ServerMessage`、`NoticeCopy`）、资产（`Assets`、`AssetConfig`、`AssetSource`、`AssetDescriptor`、`AssetDescriptorSource`、`AssetDirError`、`AssetOverrideReport`、`AssetPublishReport`、`Script`、`ScriptOrder`、`Style`、`script`、`style`、`ALPINE_VERSION`、`ASSET_VERSION`、`REQUIRED_CSP`、`STYLE_CSS`、`THEME_ATTRIBUTE`、`THEME_STORAGE_KEY`）、访问者与多语言（`Viewer`、`ViewerProfile`、`ViewerTenant`、`AuthorizeReason`、`Catalog`、`Locale`、`LocaleInputs`、`MessageArg`、`PageLanguage`、`Language`、`RequestLanguage`、`RequestViewer`、`I18nError`、`negotiate`、`LOCALE_COOKIE`）、topic 与多进程（`TopicMessage`、`LivecellForward`、`LivecellInbound`、`InboxFuture`、`mesh`、`store`、`MAX_TOPIC_MESSAGE_BYTES`）、上传（`UploadHandler`、`UploadRequest`、`UploadCredentials`、`UploadLocality`、`UploadTokenKey`、`UploadedFile`，另有 `livecell-object-store` feature 下的 `ObjectStoreUploads`、`ObjectStoreUploadConfig`）、通知（`NotificationRecord`、`NotificationRenderer`、`LiveNotice`）、错误（`LiveError`、`LiveErrorKind`、`LiveResult`、`LiveResultExt`、`RuntimeError`、`CommandError`、`into_live_error`、`runtime_error_of`）、字段动作常量（`FIELD_ADD`、`FIELD_APPEND`、`FIELD_DATE`、`FIELD_DUPLICATE`、`FIELD_LOAD_MORE`、`FIELD_NEXT`、`FIELD_PREV`、`FIELD_REMOVE`、`FIELD_REORDER`、`FIELD_SELECT`、`FIELD_TOGGLE`）；子模块 `sdui`（`livecell-sdui` feature）与 `fly`（`livecell-fly` feature，整体再导出 `kxed-livecell`，另有与 `ResourceError` 同处导入的 `into_resource_error`），`livecell-fly` 下另有 `FlyAccountPlugin`、`FlyAccountConfig`、`FlyAccounts`、`FlyActor`、`FlyAdmin`、`FlyRecordAudit`、`FlyTwoFactor`、`FlyAccountResourceError`、`USERNAME_TAKEN_CODE`，`livecell-fly-seaorm` 下另有 `FlyDatabaseAccountPlugin`、`FlyPanels`、`TotpVault` |
 | `kxed::plugins::notify`（feature） | `NotifyPlugin`、`NotifyConfig`、`NotifyCapability`、`AppCtxNotify`、`Notify`、`Notification`、`DatabaseNotification`、`Notifications`、`Recipient`、`RecipientUpdate`、`Channels`、`ChannelStatus`、`NotifyChannel`、`ChannelDelivery`、`HttpChannel`（另开 `http-client`）、`Sent`、`NotifyStore`、`NotifyRelay`、`RelayReport`、`DeadLetter`、`DeadLetterReplay`、`NotifyError`，表名与上限（`NOTIFICATIONS_TABLE`、`OUTBOX_TABLE`、`DEAD_LETTER_TABLE`、`MAX_BATCH_SIZE`、`MAX_BODY_BYTES`、`MAX_COUNTED_PENDING_ROWS`、`MAX_NAME_BYTES`、`MAX_PURGE_IDS`、`MAX_RECIPIENT_ID_BYTES`、`MAX_RECIPIENT_KIND_BYTES`、`MAX_REPLAY_ROWS`） |
 | `kxed::plugins::object_store`（feature） | `ObjectStorePlugin`、`S3Config`、本机目录后端的 `LocalStoreConfig`、两种后端共用的 `ObjectStoreConfig`、`ObjectStoreMirrorPolicy`、`ObjectStoreCapability`、`AppCtxObjectStore`、`ObjectStoreClient`、`ObjectPath`、`ObjectPage`、`MAX_LIST_PAGE`、`ObjectReader`、`ObjectWriter`、`VariantSpec`、`ObjectStoreError`、上游 crate `object_store`，`multipart` feature 下的 `FilePartStore`、`StoredFile` |
 | `kxed::plugins::inspect`（feature） | `InspectPlugin`、`InspectConfig`、`InspectedRequests`、`InspectedRequest`、`InspectedStatement`、`InspectedLog`、`layer`、`MAX_ENTRIES` |
@@ -405,7 +405,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 
 ### 示例与多进程验证
 
-全部可运行示例清单见 [`examples/README.md`](../examples/README.md)，界面组件行为见 [`LIVECELL.md`](../plugins/livecell/engine/docs/LIVECELL.md) 与 [`FLY.md`](../plugins/livecell/fly/docs/FLY.md)。其中三个示例直接承担真实多进程门禁验证：
+全部可运行示例清单见 [`examples/README.md`](../examples/README.md)，界面组件行为见 [`LIVECELL.md`](../crates/livecell/docs/LIVECELL.md) 与 [`FLY.md`](../crates/livecell/docs/FLY.md)。其中三个示例直接承担真实多进程门禁验证：
 
 - **[`examples/full-backend`](../examples/full-backend)（`cargo xtask task-cluster-smoke`）**：双进程 `placement.quorum=2` 验证跨节点 Task 查询/取消、亲和 Task 检查点与推迟、执行者 SIGKILL 后接管续跑，以及 Cron 跨节点取消不复活。
 - **[`examples/livecell-cluster`](../examples/livecell-cluster)（`cargo xtask livecell-cluster-smoke`）**：验证多进程 Pinned 会话归址、跨节点透明转发、共享对象存储上传与节点故障后的快照重挂。
@@ -558,7 +558,7 @@ flowchart TD
 
 ### 3.2 官方插件和请求 pipeline
 
-官方插件既可经 `kxed` feature 从 `kxed::plugins::<name>` 引入，也可直接依赖对应 `kxed-plugin-*` crate，统一用 `App::plugin(..)` 显式挂载：
+官方插件既可经 `kxed` feature 从 `kxed::plugins::<name>` 引入，也可直接依赖对应 `kxed-plugins` crate，统一用 `App::plugin(..)` 显式挂载：
 
 | Facade feature | 插件类型 | 配置段 | 核心能力摘要 |
 |---|---|---|---|
@@ -650,7 +650,7 @@ flowchart LR
 
 - **单槽位封存与上下文传递**：`ErrorPages` 到 `Authorization` 五个阶段每阶段至多注册一个提供者，ready 期封存后热路径零锁；`RequestContext` 以共享 `Arc` 贯穿全程，跨进程任务身份使用只允许在 Task/Resident 解码的 `TaskIdentity`（`identity.for_task()`）。
 
-`SecurityPlugin` 各防线的判定合同如下（完整配置见 [`plugins/security/README.md`](../plugins/security/README.md)）：
+`SecurityPlugin` 各防线的判定合同如下（完整配置见 [`crates/plugins/docs/SECURITY.md`](../crates/plugins/docs/SECURITY.md)）：
 
 | 安全检查条件 | 拦截响应与行为 | 计入指标 |
 |---|---|---|
@@ -1187,9 +1187,9 @@ WebSocket 上的强类型 `Event` 固定编码为不超过 65536 字节的 JSON 
 
 后台异步与跨节点协作按「调用方等待什么」拆为三项独立原语，不揉成大一统消息总线：
 
-- **Task**：返回可查状态、可取结果、可取消的持久生命周期句柄（完整合同见 [TASK](../capabilities/task/docs/TASK.md)，存储协议见 [Task 存储协议](../capabilities/task/docs/STORAGE.md)，并行分片汇总由 [TASK 第 3 节](../capabilities/task/docs/TASK.md#3-normalmap-和-mapreduce) 的 `MapReduceTask` 提供）。
+- **Task**：返回可查状态、可取结果、可取消的持久生命周期句柄（完整合同见 [TASK](../crates/runtime/docs/TASK.md)，存储协议见 [Task 存储协议](../crates/runtime/docs/STORAGE.md)，并行分片汇总由 [TASK 第 3 节](../crates/runtime/docs/TASK.md#3-normalmap-和-mapreduce) 的 `MapReduceTask` 提供）。
 - **Result dispatch（`#[dispatch]`）**：在线同步等待一次跨节点函数调用的返回值。
-- **Event（`#[event]` / `#[on]`）**：发布即忘的有界通知扇出（完整合同见 [EVENT](../capabilities/event/docs/EVENT.md)）。
+- **Event（`#[event]` / `#[on]`）**：发布即忘的有界通知扇出（完整合同见 [EVENT](../crates/runtime/docs/EVENT.md)）。
 
 本节以下子节定义跨这几项原语共用的门面级合同。
 
@@ -1270,7 +1270,7 @@ WebSocket 上的强类型 `Event` 固定编码为不超过 65536 字节的 JSON 
 
 ## 8. Presence、push 和 broadcast
 
-Presence 维护全集群连接位置索引，支撑单播 `ctx.push(uid, event)`、房间广播 `ctx.broadcast(topic, event)`、全端踢下线 `ctx.disconnect_user` 与在线成员查询。容量上限、混合逻辑时钟 LWW、收敛期有界扇出与权威快照自愈合同见 [PRESENCE 第 1 节](../capabilities/presence/docs/PRESENCE.md#1-presencepush-和-broadcast)。
+Presence 维护全集群连接位置索引，支撑单播 `ctx.push(uid, event)`、房间广播 `ctx.broadcast(topic, event)`、全端踢下线 `ctx.disconnect_user` 与在线成员查询。容量上限、混合逻辑时钟 LWW、收敛期有界扇出与权威快照自愈合同见 [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)。
 
 ---
 
@@ -1289,7 +1289,7 @@ stateDiagram-v2
     Deactivating --> Absent: deactivate 落盘完成或超时回收
 ```
 
-核心编程接口与一致性规则（完整细节见 [`RESIDENT.md`](../capabilities/resident/docs/RESIDENT.md)）：
+核心编程接口与一致性规则（完整细节见 [`RESIDENT.md`](../crates/runtime/docs/RESIDENT.md)）：
 
 - **声明与强类型消息分派**：在 `impl Resident for T` 上标 `#[resident(..)]` 编写 `activate`、`tick`、`deactivate`；每种消息单独实现带 `#[handles]` 的 `impl Handles<M> for T`（漏写 `#[handles]` 时首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``）。调用写一行 `ctx.resident::<R>(id).call(msg).await?`，直接拿到该消息对应的 `Reply` 类型。
 - **周期回调 `tick` 与空闲隔离**：标 `#[resident(tick = "5s")]` 开启周期回调，与 `handle` 在同一循环串行共享 `&mut self`；`tick` 不重置空闲计时（常驻实体须写 `idle = "0s"`），报错或 panic 只计 `kxed_resident_tick_error_total` 而不销毁实例。
@@ -1350,7 +1350,7 @@ stateDiagram-v2
 | `credentials/<env>.toml.enc` 存在但缺 `KXED_CREDENTIALS_KEY`、密钥错误、密文被篡改或环境名不匹配 | `ConfigError::Credentials`（报错绝不泄露明文或密钥） |
 | 存在无任何 `ConfigSection` 认领的未知顶层配置段（`config.strict` 默认 `true`） | `ConfigError::UnclaimedNamespaces`（设 `false` 降级为 warn） |
 | 为某个插件写了配置值，但当前 `App` 并未注册该插件且未调 `uses_config` 声明自用 | `ConfigError::UnregisteredOwners`，文案以 `config sections are read by plugins this App does not register: <namespace> (<plugin>)` 开头 |
-| `residents.*` 取值越界或违反跨字段时序公式 | 按公开键名报错（见 [`RESIDENT.md` 第 8 节](../capabilities/resident/docs/RESIDENT.md#8-配置)） |
+| `residents.*` 取值越界或违反跨字段时序公式 | 按公开键名报错（见 [`RESIDENT.md` 第 8 节](../crates/runtime/docs/RESIDENT.md#8-配置)） |
 
 配置加载完成后，框架向 `kxed::config` 打印一条仅含文件路径与来源（不含任何配置值）的 `configuration loaded` info 日志，代码内可调 `ConfigRepository::sources()` 审计配置来源。
 
@@ -1402,7 +1402,7 @@ kxed 全链路严禁使用无界队列掩盖背压：Fabric 本机邮箱限 4096
 | `AppCtxEvent` | `ctx.emit(event)`（链式 `.key(k)` / `.within(&txn)`）`.await`；持久订阅内 `ctx.delivery_key()` | `EmitError` |
 | `AppCtxResidents` | `ctx.resident::<R>(id).call(msg).await`、`call_until(..).await`、`notify(msg).await` | `ResidentCallError<E>` |
 | `AppCtxPush` | `ctx.push(uid, event).await`、`ctx.broadcast(topic, event).await`、`ctx.subscribe_topic(topic)` | `PushError`、`BroadcastError`、`Reject` |
-| `AppCtxPresence` | `is_online`、`is_online_local`、`online_count`、`online_count_local`、`topic_connection_count_local`、`topic_members(topic, limit).await`、`disconnect_user(uid, reason).await`（见 [PRESENCE 第 1 节](../capabilities/presence/docs/PRESENCE.md#1-presencepush-和-broadcast)） | 前五项无错（服务停止后回离线/0）；后两项回 `TopicMembersError`、`PushError` |
+| `AppCtxPresence` | `is_online`、`is_online_local`、`online_count`、`online_count_local`、`topic_connection_count_local`、`topic_members(topic, limit).await`、`disconnect_user(uid, reason).await`（见 [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)） | 前五项无错（服务停止后回离线/0）；后两项回 `TopicMembersError`、`PushError` |
 | `#[dispatch]` 函数 | `func(&ctx, arg1, arg2).await` | 业务错误 `E`（框架错误经 `From<DispatchError>` 转入） |
 
 所有框架与官方插件错误均通过 `CallFailure::class()` 汇聚为三种标准重试决策，贯穿 `CallRetry`、Task 重试、持久事件、HTTP/gRPC 状态码与 Fly 后台：
@@ -1508,7 +1508,7 @@ flowchart LR
 
 ## 15. 安全和部署示例
 
-网络加密与安全责任边界（完整威胁模型与密钥轮换见 [`SECURITY.md`](../SECURITY.md) 与 [`FABRIC-TRANSPORT.md`](../crates/fabric/docs/FABRIC-TRANSPORT.md#安全与可观测性)）：
+网络加密与安全责任边界（完整威胁模型与密钥轮换见 [`SECURITY.md`](../SECURITY.md) 与 [`FABRIC-TRANSPORT.md`](../crates/runtime/docs/FABRIC-TRANSPORT.md#安全与可观测性)）：
 
 - **集群私网双向加密**：Fabric TCP 采用 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手与前向保密记录层，gossip UDP 逐包使用 AES-256-GCM 认证防重放；监听或广播地址离开回环时强制要求配置至少 32 字节的 `fabric.psk`，部署侧同时用安全组或 NetworkPolicy 将 `7900/tcp` 与 `7901/udp` 收敛在应用私网内。
 - **应用层纵深防御分工**：框架内置配额与官方安全插件负责抵御协议洪水、CSRF、跨源劫持与暴力破解，不能替代业务自身的密钥托管、自定义 TCP/UDP 协议握手鉴权、参数语义校验与原生 SQL 租户过滤。
@@ -1528,10 +1528,10 @@ flowchart LR
 
 1. **代码形状门禁（`cargo xtask code-shape`）**：单个源码文件不超过 350 物理行，连续注释不超过 3 行，严禁在 `crates/core/src/testing/limits.rs` 之外私自重定义测试超时常量。
 2. **工作区基础编译与静态检查**：根工作区 `cargo fmt`、严格 Clippy、全量单元测试与 `rustdoc` 全部 PASS。
-3. **外部独立打包消费验证（package gate）**：全部库 crate 成功打出 `.crate` 归档，并在仓库外独立编译运行「仅依赖 `kxed = "=0.0.1-alpha"` 默认门面」与「直接组合 `kxed-core` + `kxed-plugin-*`」两类真实消费者工程。
+3. **外部独立打包消费验证（package gate）**：全部库 crate 成功打出 `.crate` 归档，并在仓库外独立编译运行「仅依赖 `kxed = "=0.0.1-alpha"` 默认门面」与「直接组合 `kxed-core` + `kxed-plugins`」两类真实消费者工程。
 4. **全量示例构建与场景覆盖**：[`examples/README.md`](../examples/README.md) 登记的所有示例全部构建通过，覆盖信号优雅退出、四大协议、三种 Task 模式、自定义分帧、插件逆序停机与缺密钥 fail-closed 拦截。
 5. **跨进程真实故障演练**：`cargo xtask task-cluster-smoke` 与三大存储适配器完整覆盖双进程跨节点查询取消、检查点续跑、SIGSTOP/SIGKILL 租约接管 fencing 与 Cron 调度移交。
-6. **前端脚本打包一致性与会话重挂**：`plugins/livecell/engine` 经 `vp check`、`vp test`、`vp run bundle` 重建后与提交的 `assets/` 逐字节一致；`livecell-cluster-smoke` 通过双进程 Pinned 转发与 owner SIGKILL 快照幂等重挂。
+6. **前端脚本打包一致性与会话重挂**：`crates/livecell` 经 `vp check`、`vp test`、`vp run bundle` 重建后与提交的 `assets/` 逐字节一致；`livecell-cluster-smoke` 通过双进程 Pinned 转发与 owner SIGKILL 快照幂等重挂。
 7. **多进程压测与延迟门禁**：release 构建下的 Fabric 门禁及 `N >= 10` 真实操作系统进程编排全面达标 [`BENCH.md`](../benchmark/docs/BENCH.md)。
 8. **部署清单静态校验与零漏洞审计**：`deploy/` 通过 Compose、EC2、Kustomize 与入口隔离静态 QA；根锁文件、`fuzz/Cargo.lock` 与 `third_party/` 补丁合成锁文件三次 `cargo audit` 零忽略、零漏洞（见 [`SECURITY.md`](../SECURITY.md)）。
 9. **文档与实现零漂移**：[`DESIGN.md`](DESIGN.md)、[`MODEL.md`](MODEL.md)、[`BENCH.md`](../benchmark/docs/BENCH.md)、[`LAYOUT.md`](LAYOUT.md) 与本规格通过 `cargo xtask docs-check` 全量核验。

@@ -1,0 +1,150 @@
+use super::render_ctx;
+use crate::sdui::layouts::{FusedGroup, Grid, Group, Section};
+use crate::sdui::schema::SchemaComponent;
+use crate::sdui::store::{apply_field_operation, FieldApply};
+use crate::sdui::{ComponentEvent, ComponentOperation, Schema, TextInput, Viewer};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+#[test]
+fn group_keeps_schema_nodes_and_visibility_until_render() {
+    let visible = Group::make()
+        .schema(Schema::new().component(TextInput::make("name").required()))
+        .render()
+        .into_string();
+    assert!(visible.contains("class=\"kxed-group\""));
+    assert!(visible.contains("name=\"name\""));
+    assert_eq!(Group::make().visible(false).render().__rendered(), "");
+}
+
+#[test]
+fn grid_writes_every_breakpoint_as_a_custom_property_and_never_a_class() {
+    let html = Grid::make(1u8)
+        .columns_sm(2u8)
+        .columns_md(3u8)
+        .columns_lg(4u8)
+        .column_span(2u16)
+        .render()
+        .into_string();
+    assert!(html.contains("--kxed-cols:1"));
+    assert!(html.contains("--kxed-cols-sm:2"));
+    assert!(html.contains("--kxed-cols-md:3"));
+    assert!(html.contains("--kxed-cols-lg:4"));
+    assert!(html.contains("--kxed-span:2"));
+    assert!(!html.contains("kxed-cols-2"));
+}
+
+#[test]
+fn plain_section_keeps_its_static_shell_and_gains_layout_modifiers() {
+    let html = Section::make("Profile")
+        .description("Account")
+        .compact()
+        .schema(Schema::new().component(TextInput::make("name")))
+        .render()
+        .into_string();
+    assert!(html.starts_with(
+        "<section class=\"kxed-section kxed-section-compact\" data-kxed-surface=\"auto\""
+    ));
+    assert!(html.contains("<p class=\"kxed-section-description\">Account</p>"));
+    assert!(!html.contains("<details"));
+}
+
+#[test]
+fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store() {
+    let closed = Section::make("Billing details")
+        .description("Cards")
+        .collapsible()
+        .render()
+        .into_string();
+    assert!(closed.contains(
+        "<details class=\"kxed-section kxed-section-collapsible\" data-kxed-surface=\"auto\""
+    ));
+    assert!(closed.contains("data-livecell-key=\"section:Billing_details\""));
+    assert!(closed.contains("x-on:toggle=\"$set(&#39;$section.Billing_details&#39;, $el.open)\""));
+    assert!(closed.contains("<summary class=\"kxed-section-header kxed-section-toggle\""));
+    assert!(closed.contains("<span class=\"kxed-section-description\">Cards</span>"));
+    assert!(closed.contains(" open "));
+
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let state = json!({"$section": {"billing": false}});
+    let ctx = render_ctx(&errors, &state, &viewer);
+    let stored = Section::make("Billing details")
+        .key("billing")
+        .collapsible()
+        .render_schema(&ctx)
+        .into_string();
+    assert!(stored.contains("$set(&#39;$section.billing&#39;"));
+    assert!(!stored.contains(" open "));
+}
+
+/// 折叠开关经 `$set` 写回 field store 再由下一次渲染读回。年份这类纯数字标题也要走通这一圈，并且不能把同页其他分节的状态一起弄丢。
+#[test]
+fn numeric_section_keys_round_trip_their_open_state_through_the_field_store() {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let render = |store: &serde_json::Value, heading: &str| {
+        let ctx = render_ctx(&errors, store, &viewer);
+        Section::make(heading)
+            .collapsible()
+            .render_schema(&ctx)
+            .into_string()
+    };
+    let mut store = json!({});
+    for heading in ["2024", "Billing"] {
+        let html = render(&store, heading);
+        let path = html
+            .split("$set(&#39;")
+            .nth(1)
+            .and_then(|rest| rest.split("&#39;").next())
+            .expect("section toggle path")
+            .to_string();
+        let event = ComponentEvent {
+            target: format!("field:{path}"),
+            payload: json!({"value": false}),
+            operation: ComponentOperation::Update {
+                value: json!(false),
+            },
+        };
+        assert_eq!(
+            apply_field_operation(&mut store, &event),
+            FieldApply::Written
+        );
+    }
+    for heading in ["2024", "Billing"] {
+        assert!(
+            !render(&store, heading).contains(" open "),
+            "{heading}: {store}"
+        );
+    }
+}
+
+#[test]
+fn collapsed_section_opens_again_when_the_store_says_so() {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let state = json!({"$section": {"notes": true}});
+    let ctx = render_ctx(&errors, &state, &viewer);
+    let html = Section::make("Notes")
+        .key("notes")
+        .collapsed()
+        .render_schema(&ctx)
+        .into_string();
+    assert!(html.contains(" open "));
+}
+
+#[test]
+fn fused_group_only_adds_a_wrapper_and_never_touches_its_children() {
+    let html = FusedGroup::make()
+        .label("Amount")
+        .column_span(2u16)
+        .schema(Schema::new().component(TextInput::make("amount")))
+        .render()
+        .into_string();
+    assert!(html.contains("class=\"kxed-fused-group\""));
+    assert!(html.contains("role=\"group\""));
+    assert!(html.contains("aria-label=\"Amount\""));
+    assert!(html.contains("--kxed-span:2"));
+    assert!(html.contains("class=\"kxed-field\""));
+    assert_eq!(FusedGroup::make().visible(false).render().__rendered(), "");
+}

@@ -3,7 +3,7 @@ use axum::http::StatusCode;
 use kxed_core::command::{CommandExit, USAGE_CODE};
 use kxed_core::plugin::PluginError;
 use kxed_core::{CallFailure, ConfigError, FailureClass};
-use kxed_fabric::FabricConfigError;
+use kxed_runtime::fabric::FabricConfigError;
 use std::error::Error;
 use std::fmt;
 use std::process::ExitCode;

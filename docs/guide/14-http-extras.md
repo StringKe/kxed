@@ -292,12 +292,12 @@ ok
 ## SSE
 
 - **Procedure 订阅**：`#[subscription]` 通过 `/_rpc` 暴露 SSE 流，事件帧格式统一为 `{"kind":"item"|"error"|"done","payload":..}`；标记 `public` 允许匿名监听，按用户隔离可在 topic 命名上区分。
-- **自定义流与登录失效**：需要完全自控帧格式时返回 `Sse::new(&ctx, stream)`（见 [SPEC 的 Server-Sent Events](../SPEC.md#server-sent-events-与长响应)）；用户登出或凭据过期后，打开的流会以 `authentication_expired` 自动结束（见 [撤销与活动](../../plugins/auth/docs/AUTH.md#撤销与活动)）。
+- **自定义流与登录失效**：需要完全自控帧格式时返回 `Sse::new(&ctx, stream)`（见 [SPEC 的 Server-Sent Events](../SPEC.md#server-sent-events-与长响应)）；用户登出或凭据过期后，打开的流会以 `authentication_expired` 自动结束（见 [撤销与活动](../../crates/plugins/docs/AUTH.md#撤销与活动)）。
 
 ## 文件上传
 
 - **大小限制与内容嗅探**：整包受 `server.http.max_body_bytes`（默认 2 MiB）限制，`FileRule` 可按字段覆盖限额（见 [multipart README](../../crates/core/src/handler/multipart/README.md)）。`mime()` 按文件头字节判定（SVG 不算 `image/*`），超限回 413，类型不符回 422 `file_type`，坏包回 400 `invalid_multipart`。
-- **流式落盘与安全下载**：同开 `object-store` 后调 `file.store(&ctx.object_store()?, &ObjectPath::from(..)).await?` 边读边写且中断不留残缺文件（见 [保存上传的文件](../../plugins/object-store/README.md#保存上传的文件)）；服务端自生存储 key，用 `download(..)` 自动附加 `attachment`、`nosniff` 与 `Range`（见 [`SECURITY.md`](../../SECURITY.md)）。
+- **流式落盘与安全下载**：同开 `object-store` 后调 `file.store(&ctx.object_store()?, &ObjectPath::from(..)).await?` 边读边写且中断不留残缺文件（见 [保存上传的文件](../../crates/plugins/docs/OBJECT-STORE.md#保存上传的文件)）；服务端自生存储 key，用 `download(..)` 自动附加 `attachment`、`nosniff` 与 `Range`（见 [`SECURITY.md`](../../SECURITY.md)）。
 
 ## 静态文件
 
@@ -306,8 +306,8 @@ ok
 
 ## 多语言文案
 
-- **语言协商顺序**：`I18nPlugin` 启动时加载 `i18n.dir`（默认 `locales`）下的 `<语言>/*.ftl`（写了 `config/i18n.toml` 必须注册 `I18nPlugin` 或 `LivecellPlugin`）。`RequestLanguage` 依次按 `kxed_locale` cookie、显式偏好、`Accept-Language` 与 `i18n.default_locale` 决定当前语言，切换语言用 `switch_cookie`（见 [i18n README](../../plugins/i18n/README.md)）。
-- **格式化与校验文案**：支持数字、金额和日期格式化（见 [数字、金额与日期](../../plugins/i18n/catalog/README.md#数字金额与日期)）；开启 `I18nPlugin` 后，`Valid<..>` 与 Procedure 的 422 校验错误会自动查找本地化字段文案（见 [校验文案](../../plugins/i18n/README.md#校验文案)）。
+- **语言协商顺序**：`I18nPlugin` 启动时加载 `i18n.dir`（默认 `locales`）下的 `<语言>/*.ftl`（写了 `config/i18n.toml` 必须注册 `I18nPlugin` 或 `LivecellPlugin`）。`RequestLanguage` 依次按 `kxed_locale` cookie、显式偏好、`Accept-Language` 与 `i18n.default_locale` 决定当前语言，切换语言用 `switch_cookie`（见 [i18n README](../../crates/plugins/docs/I18N.md)）。
+- **格式化与校验文案**：支持数字、金额和日期格式化（见 [数字、金额与日期](../../crates/i18n/README.md#数字金额与日期)）；开启 `I18nPlugin` 后，`Valid<..>` 与 Procedure 的 422 校验错误会自动查找本地化字段文案（见 [校验文案](../../crates/plugins/docs/I18N.md#校验文案)）。
 
 ## HTTP Basic
 
@@ -317,22 +317,22 @@ ok
 ## 服务端模板
 
 - **渲染 HTML 或邮件**：开启 `templates` 特性并注册 `TemplatesPlugin::new()`，启动时从 `templates.dir`（默认 `templates`）加载 MiniJinja 模板，handler 内调 `ctx.render_template("welcome.html", kxed::serde_json::json!({ "name": name }))` 直接返回页面。
-- **自动转义**：`.html`、`.htm`、`.xml` 模板默认开启 HTML 转义并设置对应 `Content-Type`；渲染出错时对外返回 500，详细原因只记入服务端日志（见 [templates README](../../plugins/templates/README.md)）。
+- **自动转义**：`.html`、`.htm`、`.xml` 模板默认开启 HTML 转义并设置对应 `Content-Type`；渲染出错时对外返回 500，详细原因只记入服务端日志（见 [templates README](../../crates/plugins/docs/TEMPLATES.md)）。
 
 ## 按账户限流
 
 - **认证后按用户计数**：全局 `security.rate_limit` 在认证前按来源 IP 限速；针对高成本接口按账户限流时，先取 `identity = ctx.require_identity().await?`，再调 `ctx.rate_limiter()?.check(&EXPORT_QUOTA, identity.subject()).await?`。
-- **超限响应与集群共享**：超出 `RateQuota` 时返回 429 `rate_limited` 与 `Retry-After` 头；多实例共享限流额度需将限流后端配置为 Redis（见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)）。
+- **超限响应与集群共享**：超出 `RateQuota` 时返回 429 `rate_limited` 与 `Retry-After` 头；多实例共享限流额度需将限流后端配置为 Redis（见 [handler 内按主体限流](../../crates/plugins/docs/SECURITY.md#handler-内按主体限流)）。
 
 ## 缓存
 
-- **读穿回填**：开启 `cache`（集群用 `cache-redis`）并注册 `CachePlugin::new()` 后，调用 `ctx.cache()?.get_or_compute_json(key, ttl, || ..).await?` 在未命中时自动计算并写回缓存（见 [cache README](../../plugins/cache/README.md#cache-句柄)）。
+- **读穿回填**：开启 `cache`（集群用 `cache-redis`）并注册 `CachePlugin::new()` 后，调用 `ctx.cache()?.get_or_compute_json(key, ttl, || ..).await?` 在未命中时自动计算并写回缓存（见 [cache README](../../crates/plugins/docs/CACHE.md#cache-句柄)）。
 - **按标签批量失效**：支持 `cache.tags(&["user:7"]).insert(..)` 与 `.invalidate()` 成组清理关联缓存，另提供 `get_or_compute_stale` 后台刷新与 `touch(key, ttl)` 续期。
 
 ## 对象存储
 
-- **统一接口跨环境切换**：开启 `object-store` 并注册 `ObjectStorePlugin::new()` 后，线上配 `object_store.s3.*`、本地配 `object_store.local.root = "storage/app"`、单测用 `ObjectStorePlugin::memory()`，业务代码均通过 `ctx.object_store()?` 读写（见 [object-store README](../../plugins/object-store/README.md)）。
-- **大文件与多存储桶**：`get` / `put` 适合小对象整读整写，大文件改用流式接口或 `signed_url` 直传；配置 `object_store.disks.<name>.*` 后可用 `ctx.object_store_of("archive")?` 访问多个存储桶（见 [具名存储](../../plugins/object-store/README.md#具名存储)）。
+- **统一接口跨环境切换**：开启 `object-store` 并注册 `ObjectStorePlugin::new()` 后，线上配 `object_store.s3.*`、本地配 `object_store.local.root = "storage/app"`、单测用 `ObjectStorePlugin::memory()`，业务代码均通过 `ctx.object_store()?` 读写（见 [object-store README](../../crates/plugins/docs/OBJECT-STORE.md)）。
+- **大文件与多存储桶**：`get` / `put` 适合小对象整读整写，大文件改用流式接口或 `signed_url` 直传；配置 `object_store.disks.<name>.*` 后可用 `ctx.object_store_of("archive")?` 访问多个存储桶（见 [具名存储](../../crates/plugins/docs/OBJECT-STORE.md#具名存储)）。
 
 ## 内容协商
 

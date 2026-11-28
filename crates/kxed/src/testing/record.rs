@@ -1,6 +1,6 @@
-use kxed_event::{Bytes, Event};
-use kxed_fabric::Uid;
-use kxed_task::testing::Submitted;
+use kxed_runtime::event::{Bytes, Event};
+use kxed_runtime::fabric::Uid;
+use kxed_runtime::task::testing::Submitted;
 use serde::de::DeserializeOwned;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 
@@ -29,8 +29,8 @@ impl Record {
         let submitted = Entries::default();
         let emitted = Entries::default();
         let delivered = Entries::default();
-        kxed_task::testing::record_submissions(Some(submission_recorder(&submitted)));
-        kxed_event::testing::record_emissions(Some(recorder(&emitted)));
+        kxed_runtime::task::testing::record_submissions(Some(submission_recorder(&submitted)));
+        kxed_runtime::event::testing::record_emissions(Some(recorder(&emitted)));
         *write_deliveries() = Some(delivered.clone());
         Self {
             submitted,
@@ -47,7 +47,12 @@ impl Record {
         lock_ignoring_poison(&self.emitted)
             .iter()
             .filter(|(name, _)| *name == E::NAME)
-            .map(|(_, payload)| decoded(E::NAME, kxed_event::decode_payload::<E>(&payload[..])))
+            .map(|(_, payload)| {
+                decoded(
+                    E::NAME,
+                    kxed_runtime::event::decode_payload::<E>(&payload[..]),
+                )
+            })
             .collect()
     }
 
@@ -63,7 +68,12 @@ impl Record {
         lock_ignoring_poison(&self.delivered)
             .iter()
             .filter(|(to, name, _)| to == target && *name == E::NAME)
-            .map(|(_, _, payload)| decoded(E::NAME, kxed_event::decode_payload::<E>(&payload[..])))
+            .map(|(_, _, payload)| {
+                decoded(
+                    E::NAME,
+                    kxed_runtime::event::decode_payload::<E>(&payload[..]),
+                )
+            })
             .collect()
     }
 
@@ -137,7 +147,7 @@ impl Record {
 }
 
 fn json(payload: &Bytes) -> String {
-    let value = kxed_event::decode_payload::<serde_json::Value>(&payload[..]);
+    let value = kxed_runtime::event::decode_payload::<serde_json::Value>(&payload[..]);
     value.map_or_else(
         || format!("<{} bytes>", payload.len()),
         |value| value.to_string(),
@@ -159,8 +169,8 @@ fn lines(entries: impl Iterator<Item = String>) -> String {
 
 impl Drop for Record {
     fn drop(&mut self) {
-        kxed_task::testing::record_submissions(None);
-        kxed_event::testing::record_emissions(None);
+        kxed_runtime::task::testing::record_submissions(None);
+        kxed_runtime::event::testing::record_emissions(None);
         *write_deliveries() = None;
     }
 }
@@ -189,14 +199,18 @@ fn write_deliveries() -> std::sync::RwLockWriteGuard<'static, Option<Entries<Del
     DELIVERIES.write().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn recorder(entries: &Entries<(&'static str, Bytes)>) -> kxed_event::testing::EmissionRecorder {
+fn recorder(
+    entries: &Entries<(&'static str, Bytes)>,
+) -> kxed_runtime::event::testing::EmissionRecorder {
     let entries = entries.clone();
     Arc::new(move |name: &'static str, payload: &Bytes| {
         lock_ignoring_poison(&entries).push((name, payload.clone()));
     })
 }
 
-fn submission_recorder(entries: &Entries<Submitted>) -> kxed_task::testing::SubmissionRecorder {
+fn submission_recorder(
+    entries: &Entries<Submitted>,
+) -> kxed_runtime::task::testing::SubmissionRecorder {
     let entries = entries.clone();
     Arc::new(move |submitted: &Submitted| {
         lock_ignoring_poison(&entries).push(submitted.clone());

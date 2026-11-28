@@ -7,7 +7,7 @@ use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::serde_json::{json, Value};
 use kxed::App;
-use kxed_fabric::{Dest, FabricHandle, NodeId, Reject, KIND_PLUGIN_SESSION};
+use kxed_runtime::fabric::{Dest, FabricHandle, NodeId, Reject, KIND_PLUGIN_SESSION};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -146,10 +146,11 @@ pub(in crate::drivers) async fn forwarded_push(window: Duration) -> Result<Repor
         .map_err(|error| error.to_string())?;
     let addr = running.http_addr();
     let app = converge(&peer, &running).await?;
-    let tag: String = kxed_fabric::placement::pinned_tag(peer.local_id(), peer.local_generation())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
+    let tag: String =
+        kxed_runtime::fabric::placement::pinned_tag(peer.local_id(), peer.local_generation())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
     let page = format!("{tag}0123456789abcdef0123456789abcdef");
     let (stalled, channel, epoch) = attach(addr, &page, &owner).await?;
     let stalled = Arc::new(Mutex::new(Some(stalled)));

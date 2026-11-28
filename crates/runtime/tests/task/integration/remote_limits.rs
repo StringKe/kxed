@@ -1,0 +1,96 @@
+use bytes::Bytes;
+use kxed_runtime::task::{
+    InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
+    TaskCtx, TaskId, TaskMode, TaskOrigin, TaskService, TaskSettings, TaskSpec, TaskSubmitError,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static RUNS: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Serialize, Deserialize)]
+struct LimitedTask(Vec<u8>);
+
+impl TaskSpec for LimitedTask {
+    type Output = Vec<u8>;
+    type Error = String;
+    const KEY: u64 = 45_201;
+    const NAME: &'static str = "test.remote-limits";
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 16;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl NormalTask for LimitedTask {
+    async fn run(self, _: &TaskCtx) -> Result<Vec<u8>, String> {
+        RUNS.fetch_add(1, Ordering::Release);
+        Ok(self.0)
+    }
+}
+
+fn request(payload: Bytes, result_limit: u32) -> Bytes {
+    Bytes::from(
+        postcard::to_allocvec(&RemoteExecuteRequest {
+            kind: LimitedTask::KEY,
+            name: LimitedTask::NAME.to_owned(),
+            version: LimitedTask::VERSION,
+            task_id: TaskId::from_bytes([1; 16]),
+            attempt: 0,
+            origin: TaskOrigin::Instance(InstanceTrigger::Now),
+            context_deadline_unix_ms: None,
+            idempotency_key: None,
+            result_limit,
+            payload,
+            affinity: None,
+            actor: None,
+            attempt_deadline_unix_ms: None,
+            trace: None,
+            progress: None,
+        })
+        .unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn remote_admission_enforces_the_receivers_declaration_before_execution() {
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    service.register_normal::<LimitedTask>().unwrap();
+    let payload = crate::support::payload(&LimitedTask(vec![1; 15]));
+    assert_eq!(payload.len(), LimitedTask::MAX_ENCODED_INPUT_BYTES);
+    let oversized = crate::support::payload(&LimitedTask(vec![1; 16]));
+    assert!(matches!(
+        service.submit(LimitedTask(vec![1; 16])).await,
+        Err(TaskSubmitError::TooLarge)
+    ));
+
+    for (input, result_limit) in [
+        (oversized, 128),
+        (payload.clone(), 129),
+        (payload.clone(), 63),
+    ] {
+        let wire = service
+            .accept_remote_execution(request(input, result_limit))
+            .await
+            .unwrap();
+        let reply: RemoteExecuteReply = postcard::from_bytes(&wire).unwrap();
+        assert!(
+            matches!(
+                reply,
+                RemoteExecuteReply::Rejected(RemoteRejection::SchemaMismatch)
+            ),
+            "{reply:?}"
+        );
+        assert_eq!(RUNS.load(Ordering::Acquire), 0);
+    }
+
+    let wire = service
+        .accept_remote_execution(request(payload.clone(), 128))
+        .await
+        .unwrap();
+    assert!(
+        matches!(postcard::from_bytes::<RemoteExecuteReply>(&wire).unwrap(), RemoteExecuteReply::Success(value) if value == payload)
+    );
+    assert_eq!(RUNS.load(Ordering::Acquire), 1);
+    service.shutdown().await.unwrap();
+}

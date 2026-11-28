@@ -5,7 +5,7 @@
 ## 核心看点
 
 - 为 SeaORM 实体实现 `Searchable`，声明全文分词字段（`title`、`body`）与精确过滤字段（`category`），权威数据只存一份在业务表。
-- 创建与删除在 `db.begin_write()` 写事务内原子提交业务行与 `Search::record` / `Search::record_change`，引擎短暂宕机也不丢增量，同步机制见 [Search 同步](../../plugins/search/docs/SYNC.md)。
+- 创建与删除在 `db.begin_write()` 写事务内原子提交业务行与 `Search::record` / `Search::record_change`，引擎短暂宕机也不丢增量，同步机制见 [Search 同步](../../crates/plugins/docs/SEARCH-SYNC.md)。
 - 查询结果一律从 SQL 表按序回填，引擎内尚未刷新的已删文档自动剔除并记入 `stale` 计数，杜绝脏数据外泄。
 - 增删查均声明为带 REST 投影的 procedure，同时暴露 HTTP 路由与 `/_rpc` 端点；内存引擎模式下由 `CatalogPlugin` 在启动期自动执行 `Search::import` 全量回填。
 
@@ -26,7 +26,7 @@ flowchart LR
 cargo run --locked -p kxed-example-search
 ```
 
-无需改动业务代码即可切换检索引擎（各后端完整参数见 [Search README](../../plugins/search/README.md)）：
+无需改动业务代码即可切换检索引擎（各后端完整参数见 [Search README](../../crates/plugins/docs/SEARCH.md)）：
 
 | 引擎取值 | 适用场景 | 启动方式 |
 | --- | --- | --- |

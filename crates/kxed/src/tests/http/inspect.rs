@@ -4,7 +4,7 @@ use super::request_log::logging_runtime;
 use super::shutdown::{read_until, serve_http_as};
 use super::*;
 use crate::runtime::HttpListener;
-use kxed_plugin_inspect::{InspectPlugin, InspectedRequests};
+use kxed_plugins::inspect::{InspectPlugin, InspectedRequests};
 use tracing_subscriber::layer::SubscriberExt as _;
 
 const SECRETS: [&str; 5] = [
@@ -31,7 +31,7 @@ async fn post(addr: SocketAddr, request_id: &str) -> String {
 /// 模拟 `kxed-plugin-seaorm` 每条语句后写的事件：手写 SQL 里内联的字面量在记录里只剩 `?`。
 async fn order(body: String) -> &'static str {
     tracing::trace!(
-        target: "kxed_plugin_seaorm::query_metrics",
+        target: "kxed_plugins::seaorm::query_metrics",
         sql = "SELECT * FROM orders WHERE id = $1 AND note = 'secret-literal'",
         backend = "postgres",
         elapsed_ms = 0.25,
@@ -44,7 +44,7 @@ async fn order(body: String) -> &'static str {
 
 #[tokio::test]
 async fn business_requests_are_recorded_without_query_credentials_or_body() {
-    let subscriber = tracing_subscriber::registry().with(kxed_plugin_inspect::layer());
+    let subscriber = tracing_subscriber::registry().with(kxed_plugins::inspect::layer());
     let _subscriber = tracing::subscriber::set_default(subscriber);
     kxed_core::testing::pin_callsite_interest();
     let mut inspect = kxed_core::testing::PluginHarness::new()

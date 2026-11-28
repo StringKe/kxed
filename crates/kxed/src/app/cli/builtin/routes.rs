@@ -74,9 +74,12 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         source: "kxed".to_owned(),
         listener: "http",
     }));
-    for info in
-        kxed_procedure::route_table(&repository, app.api_version, app.serves_plugin_procedures())
-            .map_err(config_error)?
+    for info in kxed_runtime::procedure::route_table(
+        &repository,
+        app.api_version,
+        app.serves_plugin_procedures(),
+    )
+    .map_err(config_error)?
     {
         rows.push(Row {
             listener: listener_of(info.kind),

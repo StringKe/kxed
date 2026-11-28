@@ -110,5 +110,5 @@ balanced=true credits=500
 
 ## 参考
 
-- [复式账本插件参考](../../plugins/ledger/README.md)：两阶段预留、`LINKED` 原子链、防超退与全部配置键说明
+- [复式账本插件参考](../../crates/plugins/docs/LEDGER.md)：两阶段预留、`LINKED` 原子链、防超退与全部配置键说明
 - [共识与复制状态机](28-consensus.md)：需要多节点强一致共识复制的账本部署模式

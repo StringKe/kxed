@@ -5,7 +5,7 @@ use super::Tcp;
 use crate::AppErr;
 use bytes::Bytes;
 use futures_util::StreamExt;
-use kxed_procedure::{
+use kxed_runtime::procedure::{
     BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Frame, Origin, Session,
 };
 use serde::Deserialize;
@@ -231,7 +231,7 @@ fn encode(corr: u64, frame: &Frame) -> Result<Bytes, AppErr> {
     let out = kxed_core::__private::encode_cbor_into(
         &Value::Object(body),
         Vec::new(),
-        kxed_fabric::MAX_PAYLOAD,
+        kxed_runtime::fabric::MAX_PAYLOAD,
     )
     .map_err(|_| AppErr::internal("the TCP reply exceeds the frame limit"))?;
     Ok(Bytes::from(out))

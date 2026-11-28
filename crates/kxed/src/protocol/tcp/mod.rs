@@ -10,7 +10,7 @@ pub(crate) use runtime::spawn_tcp_accept;
 pub use service::TcpService;
 pub(crate) use service::{LengthPrefix, TcpDecoder, TcpEncoder, TcpFramer};
 
-pub const MAX_TCP_PAYLOAD: usize = kxed_fabric::MAX_PAYLOAD;
+pub const MAX_TCP_PAYLOAD: usize = kxed_runtime::fabric::MAX_PAYLOAD;
 
 /// 只在 handler 等待入站数据时计时：只推送、从不调用 `recv` 的 handler 不受约束。
 #[derive(Clone, Copy, Debug)]
@@ -209,8 +209,8 @@ use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
 use bytes::{Bytes, BytesMut};
 use kxed_core::{ConnectionSink, RequestContext};
-use kxed_event::Event;
-use kxed_fabric::{Reject, Uid};
+use kxed_runtime::event::Event;
+use kxed_runtime::fabric::{Reject, Uid};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt};

@@ -26,8 +26,8 @@
 
 以下两类跨版本变更禁止滚动发布，必须先将旧实例全部停到 0，再整批启动新版本：
 
-- **跨不兼容 wire 变更**：例如 Fabric Hello version 升级（见 [Fabric 传输](../crates/fabric/docs/FABRIC-TRANSPORT.md)），新旧进程无法建立 mesh session。
-- **Task 执行信封格式变更**：`kxed_task::storage::ENVELOPE_FORMAT` 变化时，新旧进程虽能组网且 `/readyz` 返回 200，但旧进程无法解码新格式记录，只会在租约到期后反复释放，导致新任务在混跑期间一直等待。
+- **跨不兼容 wire 变更**：例如 Fabric Hello version 升级（见 [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md)），新旧进程无法建立 mesh session。
+- **Task 执行信封格式变更**：`kxed_runtime::task::storage::ENVELOPE_FORMAT` 变化时，新旧进程虽能组网且 `/readyz` 返回 200，但旧进程无法解码新格式记录，只会在租约到期后反复释放，导致新任务在混跑期间一直等待。
 
 新版本兼容前一个信封格式，升级前已入库的延迟任务可照常执行。跨越多个格式或回退后遗留的不可读记录，用 `task list --foreign-format` 查看，确认无对应版本进程后用 `task cancel --foreign-format --force` 清理。
 
@@ -124,7 +124,7 @@ sqlite3 kxed-tasks.sqlite "VACUUM INTO '/backup/kxed-tasks-$(date +%Y%m%d%H%M%S)
 - **命令选型**：两条命令均生成不含 `-wal`/`-shm` 的单文件快照；`.backup` 按页复制最快，高并发写入频繁打断复制时改用单读事务完成的 `VACUUM INTO`（目标路径须不存在，同时整理空闲页）。
 - **执行环境与恢复**：运行镜像不含 `sqlite3`，须在宿主机本地文件系统执行，严禁对网络文件系统上的 WAL 库执行；恢复前必须停掉全部进程并删除原目录残留的 `-wal` 与 `-shm`。
 
-Task 存储表结构与格式标记合同见 [Task 存储合同](../capabilities/task/docs/STORAGE.md) 与 [Redis Task 存储](../capabilities/task/docs/REDIS.md)。
+Task 存储表结构与格式标记合同见 [Task 存储合同](../crates/runtime/docs/STORAGE.md) 与 [Redis Task 存储](../crates/runtime/docs/REDIS.md)。
 
 ### 恢复
 
@@ -152,7 +152,7 @@ flowchart LR
 | 新版本变更项 | 旧 binary 的表现 | 回退前置动作 |
 | --- | --- | --- |
 | Task SQL 记录 `format_version` 变化 | 探针与领取遇到未知 `format_version` 返回 `CorruptRecord`，启动失败 | 禁止直接回退；先等新版本跑完存量记录并过保留期，或从升级前备份恢复 |
-| Task SQL 表结构新增列或新终态 | 按 [Task 存储合同](../capabilities/task/docs/STORAGE.md) 的降级与回退规则表现 | 按该合同章节要求执行清理或恢复 |
+| Task SQL 表结构新增列或新终态 | 按 [Task 存储合同](../crates/runtime/docs/STORAGE.md) 的降级与回退规则表现 | 按该合同章节要求执行清理或恢复 |
 | Durable 帧版本升级 | 高版本兼容低版本帧（如 v3 读 v1/v2），低版本无法解码高版本写出的帧 | 同 `format_version` 变化 |
 | Fabric Hello version 变化 | 新旧进程建不成 mesh session | 整批替换：全部停机后再启动上一版本，禁止滚动回退 |
 | Task 执行信封格式（`ENVELOPE_FORMAT`）变化 | 可组网就绪，但低版本领到新格式记录不执行，计入 `kxed_task_unexplained_records_total{outcome="foreign_format"}` | 整批替换；先排空在途任务，残留项用 `task list --foreign-format` 与 `task cancel --foreign-format --force` 清理 |
@@ -162,9 +162,9 @@ flowchart LR
 
 回退执行与补充约束：
 
-- **滚动与整批判定**：除上表最后一行外均不涉及时可直接滚动回退；只要 `HELLO_VERSION` 或 `ENVELOPE_FORMAT` 任一变化，一律整批替换（更早历史版本累计 5 次读到未知信封会结算为 `Failed`，见 [Task 存储合同](../capabilities/task/docs/STORAGE.md)）。
-- **内部帧 wire golden**：`AppErr`、`Uid`、Resident/Event/Presence/Task/Cron/dispatch 内部帧及 `TaskIdentity` 均受 wire golden 保护，布局变化必抬升 `HELLO_VERSION`（见 [FABRIC-TRANSPORT.md](../crates/fabric/docs/FABRIC-TRANSPORT.md#wire-golden)）。
-- **Cron 代次覆盖**：若构建设了固定 `SOURCE_DATE_EPOCH` 或回退时覆盖了 `KXED__TASKS__CRON__GENERATION`，下次正常发版前必须移除该环境变量并发布新产物，见 [TASK 第 5 节](../capabilities/task/docs/TASK.md#5-trigger-和-cron-occurrence)。
+- **滚动与整批判定**：除上表最后一行外均不涉及时可直接滚动回退；只要 `HELLO_VERSION` 或 `ENVELOPE_FORMAT` 任一变化，一律整批替换（更早历史版本累计 5 次读到未知信封会结算为 `Failed`，见 [Task 存储合同](../crates/runtime/docs/STORAGE.md)）。
+- **内部帧 wire golden**：`AppErr`、`Uid`、Resident/Event/Presence/Task/Cron/dispatch 内部帧及 `TaskIdentity` 均受 wire golden 保护，布局变化必抬升 `HELLO_VERSION`（见 [FABRIC-TRANSPORT.md](../crates/runtime/docs/FABRIC-TRANSPORT.md#wire-golden)）。
+- **Cron 代次覆盖**：若构建设了固定 `SOURCE_DATE_EPOCH` 或回退时覆盖了 `KXED__TASKS__CRON__GENERATION`，下次正常发版前必须移除该环境变量并发布新产物，见 [TASK 第 5 节](../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)。
 - **EC2 回退命令**：将 `/opt/kxed/bin/kxed-example-full-backend` 软链指回上一版 `/opt/kxed/releases/<revision>/` 二进制，同步覆盖 `/etc/kxed/kxed.sha256` 后执行 `systemctl restart kxed`，详见 [EC2 安装应用](ec2/README.md#安装应用)。
 - **Kubernetes 回退命令**：用上一版镜像 `@sha256:` digest 重新 apply overlay，或执行 `kubectl -n kxed rollout undo deployment/<name>`；需整批替换时先缩至 0，详见 [Kubernetes](k8s/README.md#副本数hpa-与滚动)。
 - **安全红线**：运维端口仅走私网；`fabric.psk` 与 `fabric.psk_accept` 严禁以明文写入任何 `deploy/` 清单，只能经挂载配置或 Secret 注入。
@@ -251,12 +251,12 @@ sudo /opt/kxed/bin/kxed-command.sh up
 
 | 配置键 | 格式与长度要求 | 生成命令 | 轮换方式 |
 | --- | --- | --- | --- |
-| `auth.jwt.secret` | 标准 base64，解码后 ≥ 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` | 改用 `auth.jwt.keys` 多密钥平滑轮换，见 [认证配置](../plugins/auth/docs/AUTH.md#配置) |
+| `auth.jwt.secret` | 标准 base64，解码后 ≥ 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` | 改用 `auth.jwt.keys` 多密钥平滑轮换，见 [认证配置](../crates/plugins/docs/AUTH.md#配置) |
 | `app.key` | 标准 base64，解码后 ≥ 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` | 经 `app.previous_keys` 三步轮换，见 [crypto 轮换](../crates/core/src/crypto/README.md#轮换) |
 | `session.cookie.protection.key` | 可选（默认从 `app.key` 派生）；显式配置时标准 base64，解码后 ≥ 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` | 派生值随 `app.key` 轮换；显式旧值放入 `previous_keys`，响应时自动用新 key 重签 |
 | `fly.accounts.totp_key` | 可选（默认从 `app.key` 派生）；显式配置时 64 位十六进制字符 | `openssl rand -hex 32` | 旧值放入 `fly.accounts.previous_totp_keys`，删旧 key 前执行 `fly totp rekey` 直至 `unreadable 0` |
 | `livecell.uploads.token_key` | 可选（默认从 `app.key` 派生）；显式配置时标准 base64，解码后 ≥ 32 字节 | `openssl rand 32 \| base64 \| tr -d '\n'` | 旧值放入 `livecell.uploads.previous_token_keys`，存量上传记录仍在引用期间保留旧 key |
-| `fabric.psk` | 至少 32 字节 | `openssl rand -hex 32` | 按三阶段滚动重启轮换，见 [Fabric 密钥轮换](../crates/fabric/docs/FABRIC-TRANSPORT.md#密钥轮换) |
+| `fabric.psk` | 至少 32 字节 | `openssl rand -hex 32` | 按三阶段滚动重启轮换，见 [Fabric 密钥轮换](../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换) |
 | `fabric.psk_accept` | 仅轮换窗口内设置，长度要求同 `fabric.psk` 且取值不同 | `openssl rand -hex 32` | 全集群切换完成后移除 |
 
 用户通过两步验证时，`fly.accounts.totp_key` 的旧密文（含历史 hex 格式，期间须保留当期 key）会自动按新 key 重加密。
@@ -336,7 +336,7 @@ sudo /opt/kxed/bin/kxed-command.sh up
 
 ### 放行键与预检行的前缀
 
-- **默认拦截裸跑**：镜像不预置 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY`；模板仅在构建期单条 `RUN ... config check` 上临时放行，无 `SecurityPlugin` 的应用运行时必须在部署清单中显式注入该变量（详见 [`SECURITY.md`](../SECURITY.md) 与 [认证应用责任](../plugins/auth/docs/AUTH.md#应用责任)）。
+- **默认拦截裸跑**：镜像不预置 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY`；模板仅在构建期单条 `RUN ... config check` 上临时放行，无 `SecurityPlugin` 的应用运行时必须在部署清单中显式注入该变量（详见 [`SECURITY.md`](../SECURITY.md) 与 [认证应用责任](../crates/plugins/docs/AUTH.md#应用责任)）。
 - **预检前缀匹配**：注册了 `SecurityPlugin` 却未改预检前缀时，构建期报 `security.trusted_proxy.policy is unset`；反之未编入 `security` 却写了该前缀时报 `have no ConfigSection`，编入但未注册时报 `this App does not register`。
 - **模板自动化验证**：`cargo xtask release --only deploy-template` 会自动按上述两条路径分别构建并验证 `9090` 端口 `/readyz`。
 
@@ -350,7 +350,7 @@ sudo /opt/kxed/bin/kxed-command.sh up
 ### 来源地址策略不进镜像
 
 - **按环境拓扑注入**：`KXED__SECURITY__TRUSTED_PROXY__POLICY` 绝不写进镜像或基础 `config/security.toml`，直连与代理拓扑在部署清单中按[来源地址与限流](#来源地址与限流)分别设置，漏写时启动即失败。
-- **本地开发配置隔离**：本机开发所需的 `peer` 写在 `config/environments/local/security.toml`，由 `.dockerignore` 自动排除在镜像之外（参考 `examples/full-backend` 与 [Fly 教程](../plugins/livecell/fly/docs/FLY-GUIDE.md)）。
+- **本地开发配置隔离**：本机开发所需的 `peer` 写在 `config/environments/local/security.toml`，由 `.dockerignore` 自动排除在镜像之外（参考 `examples/full-backend` 与 [Fly 教程](../crates/livecell/docs/FLY-GUIDE.md)）。
 
 ### 环境与配置目录
 
@@ -373,7 +373,7 @@ sudo /opt/kxed/bin/kxed-command.sh up
 | selector 标签 | 不涉及 | 单应用可保留 `kxed-app`；同 namespace 多应用时在 `labels` 设 `includeSelectors: true` 改为独立应用名 |
 | 名字与命名空间 | `docker compose --project-name my-app` | 修改 `namespace`、`namePrefix`，同步更新 `KXED__FABRIC__SEEDS`、`KXED__TASKS__STORAGE__NAMESPACE` 与 `KXED__FABRIC__CLUSTER__ID` |
 | 配置目录 | 沿用模板 `/etc/kxed` 与 `environments/production/` | `kxed-resources` Secret 挂至 `/etc/kxed/environments/production`（仅放入实际用到的插件配置文件） |
-| 数据目录与 Task 存储 | 命名卷挂 `/var/lib/kxed`（默认 SQLite），共享库在 override 覆盖 `KXED__TASKS__STORAGE__URL` | 从 `kxed-task-storage` Secret 的 `url` 读取全副本共享数据库地址 |
+| 数据目录与 Task 存储 | 命名卷挂 `/var/lib/kxed`（默认 SQLite），共享库在 override 覆盖 `KXED__TASKS__STORAGE__URL` | 从 `kxed-runtime-storage` Secret 的 `url` 读取全副本共享数据库地址 |
 | 进程内数据面 | 单进程无 seeds 且未开 `discovery.mode`，无需改动 | 模板为 3 副本且仅声明 `cache`；注册 `SecurityPlugin` 或 `SessionPlugin` 时必须按下文二选一配置，否则 CrashLoop |
 | `security.trusted_proxy.policy` | 注册 `SecurityPlugin` 时在 override 必填 `peer` 或 `forwarded_headers` | 注册 `SecurityPlugin` 时在自有 component 必填 `peer` 或 `forwarded_headers` |
 | 不注册 SecurityPlugin | 无 cookie 会话应用在 override 显式设 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY: "true"` | 同条件应用在自有 component 追加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` |
@@ -445,11 +445,11 @@ docker run --rm --env-file my-app.env my-app:local config check
 
 ## Livecell 多进程
 
-Livecell 应用以 N>1 部署前，逐项核对以下硬性条件（合同见 [LIVECELL.md 第 8 节](../plugins/livecell/engine/docs/LIVECELL.md#8-多进程与部署)，完整两进程示例见 [examples/livecell-cluster](../examples/livecell-cluster/README.md)）：
+Livecell 应用以 N>1 部署前，逐项核对以下硬性条件（合同见 [LIVECELL.md 第 8 节](../crates/livecell/docs/LIVECELL.md#8-多进程与部署)，完整两进程示例见 [examples/livecell-cluster](../examples/livecell-cluster/README.md)）：
 
-- **连接 Fabric 集群**：配置 `fabric.psk` 并开启 `fabric.discovery.mode`（或设置 `fabric.seeds`），支撑跨节点页面状态透明转发（见 [8.2 节](../plugins/livecell/engine/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)）。
-- **共享会话与认证存储**：设置 `session.backend = "redis"` 或 `"database"`，认证记录使用 `AuthPlugin::new().with_database(accounts)` 或 `FlyAccountPlugin::seaorm(base, home)` 存入共享库（见 [AUTH.md](../plugins/auth/docs/AUTH.md)）。
-- **统一上传与静态资产**：`UploadHandler` 写入共享存储并声明 `UploadLocality::Shared`；各实例 `livecell.assets.local_dir` 保持一致，或经 `livecell.assets.publish_dir` 与 `livecell.assets.base_url` 发布到共享位置（见 [8.4 节](../plugins/livecell/engine/docs/LIVECELL.md#84-部署硬约束)）。
+- **连接 Fabric 集群**：配置 `fabric.psk` 并开启 `fabric.discovery.mode`（或设置 `fabric.seeds`），支撑跨节点页面状态透明转发（见 [8.2 节](../crates/livecell/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)）。
+- **共享会话与认证存储**：设置 `session.backend = "redis"` 或 `"database"`，认证记录使用 `AuthPlugin::new().with_database(accounts)` 或 `FlyAccountPlugin::seaorm(base, home)` 存入共享库（见 [AUTH.md](../crates/plugins/docs/AUTH.md)）。
+- **统一上传与静态资产**：`UploadHandler` 写入共享存储并声明 `UploadLocality::Shared`；各实例 `livecell.assets.local_dir` 保持一致，或经 `livecell.assets.publish_dir` 与 `livecell.assets.base_url` 发布到共享位置（见 [8.4 节](../crates/livecell/docs/LIVECELL.md#84-部署硬约束)）。
 - **网关透传升级**：负载均衡器无需开启会话粘性，但必须透传 WebSocket upgrade。
 - **客户端真实 IP**：Livecell 转发准入与 Fly 登录限流复用 `SecurityPlugin` 按 `security.trusted_proxy` 还原的地址；未注册 `SecurityPlugin` 时只能取连接对端（见 [`SECURITY.md`](../SECURITY.md)）。
 
@@ -463,4 +463,4 @@ Linux glibc malloc 默认按线程创建多个内存池（arena），Tokio 任�
 
 SQL Task 存储通过 sqlx 连接 PostgreSQL 或 MySQL，默认不开启 TCP keepalive 与 `TCP_USER_TIMEOUT`。当数据库主机静默断网且不回 RST 时，在途请求需等待 Linux `net.ipv4.tcp_retries2`（默认 15，约 15 分钟）重传耗尽才报错；建议在宿主机 `/etc/sysctl.d/` 或 Pod `securityContext.sysctls` 中将其调低至 `8`（约 100 秒）。
 
-若请求已被对端确认但响应丢失，框架自建连接池对调用方超时放弃后的连接最多等待 `tasks.storage.connect_timeout`（默认 5s），归还检查超时后直接关闭连接释放名额（外部注入连接池无此截断）。Redis 与 Valkey 客户端内置心跳与 `TCP_USER_TIMEOUT`，不受该内核参数影响，见 [Redis Task 存储](../capabilities/task/docs/REDIS.md) 与 [Redis plugin](../plugins/redis/README.md)。
+若请求已被对端确认但响应丢失，框架自建连接池对调用方超时放弃后的连接最多等待 `tasks.storage.connect_timeout`（默认 5s），归还检查超时后直接关闭连接释放名额（外部注入连接池无此截断）。Redis 与 Valkey 客户端内置心跳与 `TCP_USER_TIMEOUT`，不受该内核参数影响，见 [Redis Task 存储](../crates/runtime/docs/REDIS.md) 与 [Redis plugin](../crates/plugins/docs/REDIS.md)。

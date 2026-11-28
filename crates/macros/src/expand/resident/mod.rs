@@ -48,7 +48,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     {
         Some(Ok(tokens)) => tokens,
         Some(Err(error)) => return error.to_compile_error().into(),
-        // 省略 `idle` 时写入 `Duration::MAX`（即 `kxed_resident::IDLE_TIMEOUT_UNSET`），运行期落回进程级 `residents.idle_timeout`。
+        // 省略 `idle` 时写入 `Duration::MAX`（即 `kxed_runtime::resident::IDLE_TIMEOUT_UNSET`），运行期落回进程级 `residents.idle_timeout`。
         None => quote!(::std::time::Duration::MAX),
     };
     let tick = match arguments

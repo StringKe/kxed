@@ -1,10 +1,10 @@
 use bytes::Bytes;
 use futures_util::StreamExt;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     placement, AskError, Dest, FabricHandle, NodeId, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_CANCEL,
     KIND_TASK_CRON_SEEN_HANDOFF,
 };
-use kxed_task::{
+use kxed_runtime::task::{
     CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement,
     CronRound, CronRoundFuture,
 };

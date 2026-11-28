@@ -1,7 +1,7 @@
 //! `MailboxRouter` 的 parts（segmented metadata）路由行为验证。只构造裸 router，不经过完整 runtime，专注 admission/route/ask 四个 parts 方法的表选择与拒绝语义。
 
 use super::*;
-use kxed_fabric::{Dest, MAX_METADATA};
+use kxed_runtime::fabric::{Dest, MAX_METADATA};
 use std::sync::Mutex;
 
 struct Owner;
@@ -41,7 +41,7 @@ fn registered_tell_parts_kind_receives_full_metadata_and_payload() {
     let seen_write = seen.clone();
     router
         .register_tell_parts(
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             PluginId::of::<Owner>(),
             move |parts| {
                 let (env, metadata) = parts.into_parts();
@@ -53,7 +53,7 @@ fn registered_tell_parts_kind_receives_full_metadata_and_payload() {
 
     let parts = EnvelopeParts::segmented(
         envelope(
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             Bytes::from_static(b"payload"),
         ),
         Bytes::from_static(b"metadata"),
@@ -75,7 +75,7 @@ async fn registered_ask_parts_kind_receives_full_metadata_and_payload() {
     let mut router = bare_router();
     router
         .register_ask_parts(
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             PluginId::of::<Owner>(),
             |parts| {
                 Box::pin(async move {
@@ -89,7 +89,7 @@ async fn registered_ask_parts_kind_receives_full_metadata_and_payload() {
 
     let parts = EnvelopeParts::segmented(
         envelope(
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             Bytes::from_static(b"ask-payload"),
         ),
         Bytes::from_static(b"ask-metadata"),
@@ -114,21 +114,24 @@ async fn route_handler_panics_are_caught_inside_the_handler_scope() {
     let mut router = bare_router();
     router
         .register_ask_parts(
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             PluginId::of::<Owner>(),
             |_parts| Box::pin(async { panic!("secret ask payload") }),
         )
         .expect("register ask_parts");
     router
         .register_tell_parts(
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             PluginId::of::<Owner>(),
             |_parts| panic!("secret tell payload"),
         )
         .expect("register tell_parts");
     let parts = || {
         EnvelopeParts::segmented(
-            envelope(kxed_fabric::KIND_PLUGIN_SESSION, Bytes::from_static(b"p")),
+            envelope(
+                kxed_runtime::fabric::KIND_PLUGIN_SESSION,
+                Bytes::from_static(b"p"),
+            ),
             Bytes::from_static(b"m"),
         )
         .expect("segmented parts allowed for KIND_PLUGIN_SESSION")
@@ -148,7 +151,7 @@ async fn route_handler_panics_are_caught_inside_the_handler_scope() {
 #[tokio::test]
 async fn unregistered_kind_with_metadata_keeps_original_reject_behavior() {
     let router = bare_router();
-    let kind = kxed_fabric::KIND_TASK_TIMER_HANDOFF;
+    let kind = kxed_runtime::fabric::KIND_TASK_TIMER_HANDOFF;
     let parts = EnvelopeParts::segmented(
         envelope(kind, Bytes::from_static(b"payload")),
         Bytes::from_static(b"metadata"),
@@ -182,7 +185,7 @@ async fn unregistered_kind_with_metadata_keeps_original_reject_behavior() {
 #[test]
 fn same_kind_may_register_in_both_ask_and_tell_parts_tables() {
     let mut router = bare_router();
-    let kind = kxed_fabric::KIND_PLUGIN_SESSION;
+    let kind = kxed_runtime::fabric::KIND_PLUGIN_SESSION;
     let parts = EnvelopeParts::segmented(
         envelope(kind, Bytes::from_static(b"payload")),
         Bytes::from_static(b"metadata"),
@@ -214,7 +217,7 @@ fn metadata_larger_than_max_metadata_is_rejected_before_reaching_the_router() {
     let oversized = Bytes::from(vec![0_u8; MAX_METADATA + 1]);
     let result = EnvelopeParts::segmented(
         envelope(
-            kxed_fabric::KIND_PLUGIN_SESSION,
+            kxed_runtime::fabric::KIND_PLUGIN_SESSION,
             Bytes::from_static(b"payload"),
         ),
         oversized,
@@ -230,8 +233,8 @@ fn closed_work_intake_rejects_new_remote_work_as_closed_but_keeps_resident_calls
     router.work_intake = Arc::new(move || open.load(Ordering::Acquire));
     let dispatch_kind = 4_242;
     for kind in [
-        kxed_fabric::KIND_TASK_EXECUTE,
-        kxed_fabric::KIND_RESIDENT_CALL,
+        kxed_runtime::fabric::KIND_TASK_EXECUTE,
+        kxed_runtime::fabric::KIND_RESIDENT_CALL,
         dispatch_kind,
     ] {
         router
@@ -244,12 +247,15 @@ fn closed_work_intake_rejects_new_remote_work_as_closed_but_keeps_resident_calls
     assert_eq!(admit(InboundMode::RemoteAsk, dispatch_kind), Ok(()));
 
     intake.store(false, Ordering::Release);
-    for kind in [kxed_fabric::KIND_TASK_EXECUTE, dispatch_kind] {
+    for kind in [kxed_runtime::fabric::KIND_TASK_EXECUTE, dispatch_kind] {
         assert_eq!(admit(InboundMode::RemoteAsk, kind), Err(Reject::Closed));
         assert_eq!(admit(InboundMode::LocalAsk, kind), Ok(()));
     }
     assert_eq!(
-        admit(InboundMode::RemoteAsk, kxed_fabric::KIND_RESIDENT_CALL),
+        admit(
+            InboundMode::RemoteAsk,
+            kxed_runtime::fabric::KIND_RESIDENT_CALL
+        ),
         Ok(())
     );
 }
@@ -259,10 +265,10 @@ fn a_drained_router_still_admits_presence_control_frames_but_rejects_business_te
     let mut router = bare_router();
     let applied = Arc::new(Mutex::new(Vec::new()));
     for kind in [
-        kxed_fabric::KIND_PRESENCE_PUT,
-        kxed_fabric::KIND_PRESENCE_EVICT,
-        kxed_fabric::KIND_PRESENCE_SYNC,
-        kxed_fabric::KIND_EVENT,
+        kxed_runtime::fabric::KIND_PRESENCE_PUT,
+        kxed_runtime::fabric::KIND_PRESENCE_EVICT,
+        kxed_runtime::fabric::KIND_PRESENCE_SYNC,
+        kxed_runtime::fabric::KIND_EVENT,
     ] {
         let applied = applied.clone();
         router
@@ -280,9 +286,9 @@ fn a_drained_router_still_admits_presence_control_frames_but_rejects_business_te
     router.open.store(false, Ordering::Release);
 
     for kind in [
-        kxed_fabric::KIND_PRESENCE_PUT,
-        kxed_fabric::KIND_PRESENCE_EVICT,
-        kxed_fabric::KIND_PRESENCE_SYNC,
+        kxed_runtime::fabric::KIND_PRESENCE_PUT,
+        kxed_runtime::fabric::KIND_PRESENCE_EVICT,
+        kxed_runtime::fabric::KIND_PRESENCE_SYNC,
     ] {
         let mut envelope = envelope(kind, Bytes::from_static(b"presence"));
         router
@@ -290,12 +296,18 @@ fn a_drained_router_still_admits_presence_control_frames_but_rejects_business_te
             .expect("presence control frame is applied while draining");
         assert!(envelope.route_applied);
     }
-    let mut business = envelope(kxed_fabric::KIND_EVENT, Bytes::from_static(b"event"));
+    let mut business = envelope(
+        kxed_runtime::fabric::KIND_EVENT,
+        Bytes::from_static(b"event"),
+    );
     assert_eq!(
         router.admit_envelope(InboundMode::RemoteTell, &mut business),
         Err(Reject::Busy)
     );
-    let mut session = envelope(kxed_fabric::KIND_PLUGIN_SESSION, Bytes::from_static(b"lc"));
+    let mut session = envelope(
+        kxed_runtime::fabric::KIND_PLUGIN_SESSION,
+        Bytes::from_static(b"lc"),
+    );
     assert_eq!(
         router.admit_envelope(InboundMode::RemoteAsk, &mut session),
         Err(Reject::Closed),
@@ -304,9 +316,9 @@ fn a_drained_router_still_admits_presence_control_frames_but_rejects_business_te
     assert_eq!(
         *applied.lock().unwrap(),
         vec![
-            kxed_fabric::KIND_PRESENCE_PUT,
-            kxed_fabric::KIND_PRESENCE_EVICT,
-            kxed_fabric::KIND_PRESENCE_SYNC
+            kxed_runtime::fabric::KIND_PRESENCE_PUT,
+            kxed_runtime::fabric::KIND_PRESENCE_EVICT,
+            kxed_runtime::fabric::KIND_PRESENCE_SYNC
         ]
     );
 }

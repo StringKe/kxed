@@ -1,7 +1,7 @@
 use super::support::payload;
 use crate::load::{CallFuture, Client, Outcome, Target};
 use bytes::Bytes;
-use kxed_fabric::{tcp_pair, AskError, Dest, EchoHandler, FabricHandle};
+use kxed_runtime::fabric::{tcp_pair, AskError, Dest, EchoHandler, FabricHandle};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};

@@ -4,7 +4,7 @@ use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed::task::storage::TaskStoreError;
 use kxed::task::{ResultReadError, TaskHandle, TaskOutcome, TaskService, TaskSubmitError};
-use kxed_task::TaskSettings;
+use kxed_runtime::task::TaskSettings;
 use std::sync::Arc;
 
 #[derive(Serialize, Deserialize)]

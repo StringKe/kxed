@@ -5,8 +5,8 @@ pub(crate) mod builtins;
 
 use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr};
-use kxed_resident::{AppCtxResidents, Resident, ResidentMessage};
-use kxed_task::{AppCtxTasks, TaskHandle, TaskOutputError, TaskSpec, TaskStatus};
+use kxed_runtime::resident::{AppCtxResidents, Resident, ResidentMessage};
+use kxed_runtime::task::{AppCtxTasks, TaskHandle, TaskOutputError, TaskSpec, TaskStatus};
 use std::fmt::Display;
 
 pub use builtins::{task_cancel, task_status, TaskRefInput, TaskView, TaskViewFailure};

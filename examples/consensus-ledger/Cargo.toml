@@ -8,7 +8,7 @@ repository.workspace = true
 homepage.workspace = true
 keywords.workspace = true
 categories.workspace = true
-description = "Distributed double-entry ledger cluster example built on kxed-plugin-consensus"
+description = "Distributed double-entry ledger cluster example built on kxed consensus plugin"
 readme = "README.md"
 publish = false
 

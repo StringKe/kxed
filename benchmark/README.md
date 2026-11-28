@@ -33,14 +33,14 @@
 cargo build --locked --release -p kxed-bench --bins
 export MALLOC_ARENA_MAX=2
 ./target/release/kxed-gates
-KXED_BENCH_FABRIC_N=10 ./target/release/kxed-fabric-orchestrator
-KXED_BENCH_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
-./target/release/kxed-resident-orchestrator account
-./target/release/kxed-resident-orchestrator rolling
-./target/release/kxed-resident-orchestrator storm
-./target/release/kxed-resident-orchestrator cold-start
-./target/release/kxed-event-orchestrator
-./target/release/kxed-task-orchestrator
+KXED_BENCH_FABRIC_N=10 ./target/release/kxed-runtime-orchestrator
+KXED_BENCH_RESIDENT_READYZ=1 ./target/release/kxed-runtime-orchestrator
+./target/release/kxed-runtime-orchestrator account
+./target/release/kxed-runtime-orchestrator rolling
+./target/release/kxed-runtime-orchestrator storm
+./target/release/kxed-runtime-orchestrator cold-start
+./target/release/kxed-runtime-orchestrator
+./target/release/kxed-runtime-orchestrator
 ./target/release/kxed-saturate all
 ./target/release/kxed-surfaces all
 ./target/release/kxed-surfaces soak
@@ -62,10 +62,10 @@ KXED_BENCH_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 | --- | --- | --- |
 | `cargo xtask perf-smoke` | 本机 14 分钟同轮比值冒烟（支持 `--one-vcpu` 单核容器与 `--icount` 指令计数） | [perf-smoke](docs/BENCH.md#310-perf-smoke) |
 | `kxed-gates` | 单进程微基准、框架 SQLite/内存 Task 与多进程容量 sweep | [B/F/C 门禁](docs/BENCH.md#3-release-性能门禁) |
-| `kxed-fabric-orchestrator` | 驱动 `kxed-fabric-node` 验证多节点汇合、流控、死节点摘除与 O7 超限保护 | [O 门禁](docs/BENCH.md#34-多进程-fabric-门禁) |
-| `kxed-resident-orchestrator` | 驱动 `kxed-resident-node` 验证租约、冻结、崩溃接管、分区与 C1 账号连接 | [R 门禁](docs/BENCH.md#35-resident-多进程门禁)、[C1](../docs/RELIABILITY.md#c1-账号长连接) |
-| `kxed-task-orchestrator` | 四后端共享存储下的持久 Task 与 MapReduce 扩容及 `--[datasource-]partition` | [D 门禁](docs/BENCH.md#36-共享数据源的持久-task-门禁)、[T-DS](../docs/RELIABILITY.md#t-ds-task-数据源分区) |
-| `kxed-event-orchestrator` | 本机与跨节点 Event 回调吞吐、慢消费背压隔离、崩溃重入与排空 | [E 门禁](docs/BENCH.md#37-event-分发传播与监听者性能) |
+| `kxed-runtime-orchestrator` | 驱动 `kxed-runtime-node` 验证多节点汇合、流控、死节点摘除与 O7 超限保护 | [O 门禁](docs/BENCH.md#34-多进程-fabric-门禁) |
+| `kxed-runtime-orchestrator` | 驱动 `kxed-runtime-node` 验证租约、冻结、崩溃接管、分区与 C1 账号连接 | [R 门禁](docs/BENCH.md#35-resident-多进程门禁)、[C1](../docs/RELIABILITY.md#c1-账号长连接) |
+| `kxed-runtime-orchestrator` | 四后端共享存储下的持久 Task 与 MapReduce 扩容及 `--[datasource-]partition` | [D 门禁](docs/BENCH.md#36-共享数据源的持久-task-门禁)、[T-DS](../docs/RELIABILITY.md#t-ds-task-数据源分区) |
+| `kxed-runtime-orchestrator` | 本机与跨节点 Event 回调吞吐、慢消费背压隔离、崩溃重入与排空 | [E 门禁](docs/BENCH.md#37-event-分发传播与监听者性能) |
 | `kxed-dispatch-orchestrator` | 对照 Tokio、`#[dispatch]` 与 Ask 开销（`--local-breakdown`）及 `--faults` 故障注入 | [D-F](../docs/RELIABILITY.md#d-f-dispatch-执行进程故障) |
 | `kxed-saturate` | 有界资源超限持续施压 60s 的拒绝、内存、句柄与恢复验证 | [有界资源](docs/BENCH.md#21-有界资源) |
 | `kxed-surfaces` / `kxed-livecell-browser` | 全协议与插件性能面、2 倍过载、进程成本、2h soak 及 Chrome 点击 morph 测量 | [性能面](docs/BENCH.md#39-性能面) |
@@ -79,7 +79,7 @@ KXED_BENCH_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 | `kxed-surfaces` S12b / S18 | `KXED_BENCH_SURFACES_TASK_TIDB_URL`（S12b）；`KXED_BENCH_SURFACES_REDIS_URL`（S18） |
 | `kxed-surfaces` S23 | `KXED_BENCH_SURFACES_SEARCH_PG_URL` 及 `_MEILISEARCH_URL/_KEY`、`_TYPESENSE_URL/_KEY`、`_CLICKHOUSE_URL` |
 | `kxed-saturate` L37 / L40 | `KXED_BENCH_SATURATE_REDIS_URL`（L37、L40-redis）；`KXED_BENCH_SATURATE_TASK_PG_URL`（L40-sql） |
-| `kxed-task-orchestrator` | `KXED_BENCH_TASK_DATABASE_URL`，依次指向 PG、MySQL、Redis、Valkey 各跑一轮 |
+| `kxed-runtime-orchestrator` | `KXED_BENCH_TASK_DATABASE_URL`，依次指向 PG、MySQL、Redis、Valkey 各跑一轮 |
 
 ## 实例放置
 
@@ -103,7 +103,7 @@ export KXED_BENCH_LAUNCHER=ssh
 export KXED_BENCH_SSH_HOSTS=10.50.0.11,10.50.0.12,10.50.0.13,10.50.0.14,10.50.0.15,10.50.0.16,10.50.0.17,10.50.0.18,10.50.0.19,10.50.0.20
 export KXED_BENCH_SSH_USER=ec2-user KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin KXED_BENCH_SHARED_DIR=/data/kxed-shared
 /data/kxed-ctl/kxed-gates
-KXED_BENCH_FABRIC_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-fabric-orchestrator
+KXED_BENCH_FABRIC_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-runtime-orchestrator
 ```
 
 ## 锚点交替对照
@@ -173,4 +173,4 @@ cargo xtask bench-compare old.json new.json --tolerance 0.10
 排查辅助：
 
 - `kxed-dispatch-orchestrator --local-breakdown` 拆分本机调用中 CBOR 编解码与框架调度的耗时占比。
-- `kxed-resident-orchestrator` 失败时自动保留含节点 stderr 与实体存储目录的临时路径供事后诊断。
+- `kxed-runtime-orchestrator` 失败时自动保留含节点 stderr 与实体存储目录的临时路径供事后诊断。

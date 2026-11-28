@@ -15,7 +15,7 @@ futures-util = { version = "0.3.34", default-features = false, features = ["std"
 keyring-core = "1.0.1"
 kxed = { path = "../../crates/kxed", features = ["procedure-client", "task-sqlite"] }
 kxed-core = { path = "../../crates/core" }
-kxed-procedure = { path = "../../capabilities/procedure", features = ["client", "host"] }
+kxed-runtime = { path = "../../crates/runtime", features = ["procedure-client", "procedure-host"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "2.12.7", default-features = false }
@@ -38,7 +38,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 garde = { version = "0.23.0", features = ["derive"] }
 kxed = { path = "../../crates/kxed", features = ["procedure-client", "auth", "livecell"] }
 kxed-core = { path = "../../crates/core", features = ["testing"] }
-kxed-procedure = { path = "../../capabilities/procedure", features = ["client", "host", "testing"] }
+kxed-runtime = { path = "../../crates/runtime", features = ["procedure-client", "procedure-host", "testing"] }
 tauri = { version = "2.12.7", default-features = false, features = ["test"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }

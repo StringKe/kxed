@@ -1,0 +1,159 @@
+use crate::session::cookie_keys::CookieKeys;
+use crate::session::layer::{build_transform, InstalledStore};
+use crate::session::{SessionBackendKind, SessionConfig, SessionStoreLocality};
+use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
+
+/// `SessionPlugin::new()` 根据 `session.backend` 解析出的后端及拓扑局域性。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Choice {
+    Memory,
+    Redis,
+    /// 局域性由 `database.url` 决定：内存 SQLite 仅在当前进程内可见。
+    Database(SessionStoreLocality),
+}
+
+impl Choice {
+    pub(crate) fn locality(self) -> SessionStoreLocality {
+        match self {
+            Self::Memory => SessionStoreLocality::ProcessLocal,
+            Self::Redis => SessionStoreLocality::Shared,
+            Self::Database(locality) => locality,
+        }
+    }
+}
+
+/// 同时供配置预检与运行期启动复用的后端选择逻辑。
+pub(crate) fn choose(probe: &ProcessLocalProbe, kind: SessionBackendKind) -> PluginResult<Choice> {
+    match kind {
+        SessionBackendKind::Memory => Ok(Choice::Memory),
+        SessionBackendKind::Redis if pool_provided(probe)? => Ok(Choice::Redis),
+        SessionBackendKind::Redis => Err(redis_missing()),
+        SessionBackendKind::Database => database_locality(probe).map(Choice::Database),
+    }
+}
+
+#[cfg(feature = "session-redis")]
+fn pool_provided(probe: &ProcessLocalProbe) -> PluginResult<bool> {
+    crate::redis::RedisPlugin::provides_pool(probe)
+}
+
+#[cfg(not(feature = "session-redis"))]
+fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
+    Ok(false)
+}
+
+#[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
+pub(crate) fn database_locality(probe: &ProcessLocalProbe) -> PluginResult<SessionStoreLocality> {
+    if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
+        return Err(database_missing());
+    }
+    let database = probe.config::<crate::seaorm::DatabaseConfig>()?;
+    Ok(if database.is_process_local() {
+        SessionStoreLocality::ProcessLocal
+    } else {
+        SessionStoreLocality::Shared
+    })
+}
+
+#[cfg(not(any(feature = "session-sql", all(feature = "session", feature = "seaorm"))))]
+fn database_locality(_: &ProcessLocalProbe) -> PluginResult<SessionStoreLocality> {
+    Err(database_missing())
+}
+
+/// 校验内嵌数据库会话模式：`session.backend` 仅允许省略或显式设为 `database`。
+#[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
+pub(crate) fn check_embedded_database(
+    probe: &ProcessLocalProbe,
+    kind: SessionBackendKind,
+) -> PluginResult {
+    if probe.configured("session.backend")? && kind != SessionBackendKind::Database {
+        return Err(PluginError::message(
+            "this plugin keeps sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\"",
+        ));
+    }
+    if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
+        return Err(PluginError::message(
+            "the embedded database session store requires SeaOrmPlugin: register SeaOrmPlugin (kxed::plugins::seaorm) and set database.url",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) async fn install(
+    choice: Choice,
+    ctx: &PluginRun,
+    config: &SessionConfig,
+    keys: Option<CookieKeys>,
+) -> PluginResult<InstalledStore> {
+    match choice {
+        Choice::Memory => install_memory(config, keys),
+        #[cfg(feature = "session-redis")]
+        Choice::Redis => {
+            let pool = ctx.require_state::<crate::redis::RedisPool>()?;
+            build_transform(
+                crate::session::RedisSessionStore::new(pool.as_ref().clone()),
+                config,
+                keys,
+                Default::default(),
+            )
+        }
+        #[cfg(not(feature = "session-redis"))]
+        Choice::Redis => Err(redis_missing()),
+        #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
+        Choice::Database(_) => install_database(ctx, config, keys).await,
+        #[cfg(not(any(feature = "session-sql", all(feature = "session", feature = "seaorm"))))]
+        Choice::Database(_) => {
+            let _ = (ctx, keys);
+            Err(database_missing())
+        }
+    }
+}
+
+#[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
+pub(crate) async fn install_database(
+    ctx: &PluginRun,
+    config: &SessionConfig,
+    keys: Option<CookieKeys>,
+) -> PluginResult<InstalledStore> {
+    let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
+    crate::session::SqlSessionStore::migrate(&database)
+        .await
+        .map_err(|error| PluginError::context("session table migration", error))?;
+    let store = crate::session::SqlSessionStore::new((*database).clone())
+        .await
+        .map_err(|error| PluginError::context("session store", error))?;
+    build_transform(store, config, keys, Default::default())
+}
+
+fn redis_missing() -> PluginError {
+    PluginError::message(if cfg!(feature = "session-redis") {
+        "session.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
+    } else {
+        "session.backend = \"redis\" requires the kxed feature `session-redis` (kxed-plugin-session feature `storage-redis`)"
+    })
+}
+
+fn database_missing() -> PluginError {
+    PluginError::message(
+        if cfg!(any(
+            feature = "session-sql",
+            all(feature = "session", feature = "seaorm")
+        )) {
+            "session.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin (kxed::plugins::seaorm) and set database.url"
+        } else {
+            "session.backend = \"database\" requires the kxed feature `session` together with any `seaorm-*` feature (kxed-plugin-session feature `storage-sqlite`, `storage-postgres` or `storage-mysql`) and a registered SeaOrmPlugin"
+        },
+    )
+}
+
+fn install_memory(
+    config: &SessionConfig,
+    keys: Option<CookieKeys>,
+) -> PluginResult<InstalledStore> {
+    let store = crate::session::MemorySessionStore::new(
+        config.memory.max_entries,
+        config.memory.max_anonymous_entries,
+    );
+    let evicted = store.eviction_counters();
+    build_transform(store, config, keys, evicted)
+}

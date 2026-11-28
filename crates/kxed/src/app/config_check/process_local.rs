@@ -17,7 +17,7 @@ impl App {
         } else {
             ProcessTopology::single_process()
         };
-        kxed_fabric::allowed_process_local(&parts.repository)
+        kxed_runtime::fabric::allowed_process_local(&parts.repository)
             .unwrap_or_default()
             .into_iter()
             .for_each(|surface| topology.allow_process_local(surface));

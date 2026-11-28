@@ -5,7 +5,7 @@ use kxed::app::{AppCtxAccess as _, Running};
 use kxed::config::ConfigLoader;
 use kxed::App;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_fabric::{EchoHandler, FabricHandle, FabricSettings, NodeId};
+use kxed_runtime::fabric::{EchoHandler, FabricHandle, FabricSettings, NodeId};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,9 +29,9 @@ fn cluster(overrides: &[(&str, serde_json::Value)]) -> ConfigLoader {
 
 fn digest(loader: ConfigLoader) -> u64 {
     let repository = loader.load().expect("configuration loads");
-    kxed_fabric::cluster_consistent_digest(&kxed_fabric::cluster_consistent_fingerprints(
-        &repository,
-    ))
+    kxed_runtime::fabric::cluster_consistent_digest(
+        &kxed_runtime::fabric::cluster_consistent_fingerprints(&repository),
+    )
 }
 
 fn mismatches(fabric: &FabricHandle) -> u64 {

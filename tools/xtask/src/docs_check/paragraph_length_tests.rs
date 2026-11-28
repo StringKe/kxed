@@ -89,11 +89,11 @@ fn contract_documents_and_directory_readmes_are_checked() {
         "deploy/k8s/README.md",
         "examples/full-backend/README.md",
         "crates/kxed/README.md",
-        "capabilities/task/README.md",
-        "plugins/livecell/plugin/README.md",
-        "capabilities/task/docs/STORAGE.md",
-        "capabilities/task/docs/REDIS.md",
-        "plugins/search/docs/SYNC.md",
+        "crates/runtime/README.md",
+        "crates/livecell/README.md",
+        "crates/runtime/docs/STORAGE.md",
+        "crates/runtime/docs/REDIS.md",
+        "crates/plugins/docs/SEARCH-SYNC.md",
         "third_party/README.md",
         "fuzz/README.md",
         "crates/core/docs/PLUGIN.md",
@@ -127,7 +127,7 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
         "docs/guide/01-start.md",
         "CHANGELOG.md",
         "examples/hello/README.md",
-        "plugins/search/docs/SYNC.md",
+        "crates/plugins/docs/SEARCH-SYNC.md",
         "third_party/README.md",
         "third_party/fred/README.md",
     ];
@@ -141,9 +141,9 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
         run(directory.path(), &tracked).unwrap(),
         [
             failure("README.md", 1, LIMIT + 1),
+            failure("crates/plugins/docs/SEARCH-SYNC.md", 1, LIMIT + 1),
             failure("docs/SPEC.md", 1, LIMIT + 1),
             failure("examples/hello/README.md", 1, LIMIT + 1),
-            failure("plugins/search/docs/SYNC.md", 1, LIMIT + 1),
             failure("third_party/README.md", 1, LIMIT + 1),
         ]
     );

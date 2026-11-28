@@ -10,8 +10,8 @@ pub(crate) const WEBSOCKET_READ_BUFFER: usize = 8 * 1024;
 
 use axum::extract::ws::Utf8Bytes;
 use kxed_core::ConnectionSink;
-use kxed_event::{event_json_result, Event, EventJsonError};
-use kxed_fabric::Reject;
+use kxed_runtime::event::{event_json_result, Event, EventJsonError};
+use kxed_runtime::fabric::Reject;
 
 /// `Ws` 与 `WsFrame` 由 kxed-core 拥有：只依赖 kernel 的 plugin 也能写出完整的 WebSocket handler，写入面走 `Ws` 自带的 `ConnectionSink`。
 pub use kxed_core::{Ws, WsFrame};

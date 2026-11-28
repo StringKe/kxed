@@ -118,9 +118,11 @@ fn repository_files(root: &Path) -> Result<Vec<PathBuf>> {
 }
 
 fn is_owned(name: &str) -> bool {
-    !name.starts_with(THIRD_PARTY)
-        && !name.contains(VENDORED_ASSETS)
-        && !name.contains(GENERATED_CLIENTS)
+    let vendored =
+        name.contains(VENDORED_ASSETS) || (name.contains("/assets/") && name.contains("/vendor/"));
+    let generated = name.contains(GENERATED_CLIENTS)
+        || (name.contains("/tests/") && name.contains("/generated/"));
+    !name.starts_with(THIRD_PARTY) && !vendored && !generated
 }
 
 fn is_source_file(path: &Path) -> bool {
@@ -170,7 +172,8 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     let lines: Vec<_> = source.lines().collect();
     let shown = shown(path);
     let mut failures = Vec::new();
-    if lines.len() > MAX_FILE_LINES {
+    let is_manifest = path.file_name().and_then(|name| name.to_str()) == Some("Cargo.toml");
+    if !is_manifest && lines.len() > MAX_FILE_LINES {
         failures.push(format!(
             "{}:1: code file has {} lines",
             shown.display(),

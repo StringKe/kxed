@@ -5,7 +5,7 @@ use kxed::__private::{DispatchReply, DISPATCH_KIND};
 use kxed::app::AppCtxAccess as _;
 use kxed::config::ConfigLoader;
 use kxed::{dispatch, App, AppErr};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskError, AskHandlerError, Dest, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
 };
 use std::future::Future;
@@ -259,7 +259,7 @@ async fn a_remote_dispatch_panic_is_answered_and_counted_on_the_executing_proces
     caller.shutdown().await;
 
     assert!(
-        matches!(&panicked, AskError::Handler(body) if body.as_ref() == kxed_fabric::HANDLER_PANIC_PAYLOAD),
+        matches!(&panicked, AskError::Handler(body) if body.as_ref() == kxed_runtime::fabric::HANDLER_PANIC_PAYLOAD),
         "unexpected rejection: {panicked:?}"
     );
     assert_eq!(panics, 1);

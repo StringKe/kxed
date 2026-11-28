@@ -1,0 +1,5 @@
+error: unsupported #[tenant] argument `field`; expected column or param
+ --> tests/seaorm/ui/fail/tenant_unknown_argument.rs:1:32
+  |
+1 | #[kxed_plugins::seaorm::tenant(field = "tenant_id")]
+  |                                ^^^^^

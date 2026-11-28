@@ -8,7 +8,7 @@ use kxed::plugins::auth::{
 use kxed_core::stream_guard::REVALIDATE_INTERVAL;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::HttpDrainSignal;
-use kxed_procedure::{Credential, ProcedurePlugin};
+use kxed_runtime::procedure::{Credential, ProcedurePlugin};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

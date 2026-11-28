@@ -4,10 +4,10 @@ use super::task::{input_limit, DurableEventDelivery, AFTER_COMMIT};
 use crate::AppCtx;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use kxed_core::{execution_origin, ExecutionOrigin};
-use kxed_event::{durable_subscribers, encode_event, Bytes, Event, EventService};
-use kxed_fabric::Reject;
-use kxed_task::storage::{TaskStoreError, TaskStoreLocality, TaskStoreScope};
-use kxed_task::{AppCtxTasks as _, IdempotencyKey, TaskService, TaskSubmitError};
+use kxed_runtime::event::{durable_subscribers, encode_event, Bytes, Event, EventService};
+use kxed_runtime::fabric::Reject;
+use kxed_runtime::task::storage::{TaskStoreError, TaskStoreLocality, TaskStoreScope};
+use kxed_runtime::task::{AppCtxTasks as _, IdempotencyKey, TaskService, TaskSubmitError};
 use std::future::Future;
 
 /// 每条投递记录与它的幂等键；键由事件 id 与订阅者名派生，同时是订阅者看到的投递键。
@@ -41,7 +41,8 @@ pub(super) fn publication<E: Event>(
     if execution_origin() == ExecutionOrigin::EventHandler {
         return Err(EmitError::Submit(TaskSubmitError::ForbiddenOrigin));
     }
-    let payload = encode_event(event, kxed_fabric::MAX_PAYLOAD).map_err(EmitError::Encode)?;
+    let payload =
+        encode_event(event, kxed_runtime::fabric::MAX_PAYLOAD).map_err(EmitError::Encode)?;
     let subscribers = durable_subscribers(E::NAME);
     if subscribers.is_empty() && !within {
         return Ok(Publication {

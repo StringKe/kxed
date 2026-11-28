@@ -138,9 +138,8 @@ fn a_renamed_density_variant_is_reported_however_the_list_is_punctuated() {
         "{failures:?}"
     );
     assert!(
-        failures.iter().any(|failure| failure.starts_with(
-            "plugins/livecell/sdui/docs/SDUI.md:1: `data-density::default` is listed"
-        )),
+        failures.iter().any(|failure| failure
+            .starts_with("crates/livecell/docs/SDUI.md:1: `data-density::default` is listed")),
         "{failures:?}"
     );
 }

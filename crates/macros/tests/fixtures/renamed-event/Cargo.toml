@@ -13,4 +13,4 @@ readme.workspace = true
 description = "Compilation fixture for Event macros with a renamed capability dependency"
 
 [dependencies]
-events = { package = "kxed-event", path = "../../../../../capabilities/event" }
+events = { package = "kxed-runtime", path = "../../../../runtime", features = ["event"] }

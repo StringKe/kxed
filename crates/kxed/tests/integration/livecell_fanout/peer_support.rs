@@ -28,30 +28,30 @@ impl ScriptedPeer {
     }
 }
 
-impl kxed_fabric::MailboxHandler for ScriptedPeer {
-    fn on_tell(&self, _env: kxed_fabric::Envelope) {}
+impl kxed_runtime::fabric::MailboxHandler for ScriptedPeer {
+    fn on_tell(&self, _env: kxed_runtime::fabric::Envelope) {}
 
     fn admit_parts(
         &self,
-        _mode: kxed_fabric::InboundMode,
-        _parts: &kxed_fabric::EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+        _mode: kxed_runtime::fabric::InboundMode,
+        _parts: &kxed_runtime::fabric::EnvelopeParts,
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
 
     // 默认实现对非空 metadata 一律返回 NoRoute；Relay/Notify 帧带 LcHeader，须显式放行。
     fn admit_envelope_parts(
         &self,
-        _mode: kxed_fabric::InboundMode,
-        _parts: &mut kxed_fabric::EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+        _mode: kxed_runtime::fabric::InboundMode,
+        _parts: &mut kxed_runtime::fabric::EnvelopeParts,
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         Ok(())
     }
 
     fn route_tell_parts(
         &self,
-        parts: kxed_fabric::EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
+        parts: kxed_runtime::fabric::EnvelopeParts,
+    ) -> Result<(), kxed_runtime::fabric::Reject> {
         let header = String::from_utf8_lossy(parts.metadata()).into_owned();
         let op = if header.contains("\"NotificationAction\"") {
             "NotificationAction"
@@ -72,19 +72,26 @@ impl kxed_fabric::MailboxHandler for ScriptedPeer {
 
     fn on_ask(
         &self,
-        _env: kxed_fabric::Envelope,
-    ) -> Pin<Box<dyn Future<Output = Result<bytes::Bytes, kxed_fabric::AskHandlerError>> + Send>>
-    {
-        Box::pin(async { Err(kxed_fabric::AskHandlerError::TooLarge) })
+        _env: kxed_runtime::fabric::Envelope,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<bytes::Bytes, kxed_runtime::fabric::AskHandlerError>> + Send,
+        >,
+    > {
+        Box::pin(async { Err(kxed_runtime::fabric::AskHandlerError::TooLarge) })
     }
 
     fn on_ask_parts(
         &self,
-        parts: kxed_fabric::EnvelopeParts,
+        parts: kxed_runtime::fabric::EnvelopeParts,
     ) -> Pin<
         Box<
-            dyn Future<Output = Result<kxed_fabric::ReplyParts, kxed_fabric::AskHandlerError>>
-                + Send,
+            dyn Future<
+                    Output = Result<
+                        kxed_runtime::fabric::ReplyParts,
+                        kxed_runtime::fabric::AskHandlerError,
+                    >,
+                > + Send,
         >,
     > {
         let header = String::from_utf8_lossy(parts.metadata()).into_owned();
@@ -108,7 +115,7 @@ impl kxed_fabric::MailboxHandler for ScriptedPeer {
             None => (br#"{"Inline":{"http_status":200,"session":null}}"#, b"{}"),
         };
         Box::pin(async move {
-            kxed_fabric::ReplyParts::segmented(
+            kxed_runtime::fabric::ReplyParts::segmented(
                 bytes::Bytes::from_static(reply),
                 bytes::Bytes::from_static(body),
             )

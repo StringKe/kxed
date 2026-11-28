@@ -5,34 +5,34 @@ use std::process::Command;
 /// 带后端 feature 的包与各自的后端，按 `(目录, package, 后端 feature)` 列出；workspace 里别的成员会打开 sqlite 等后端，feature 合并后只在单后端下出现的 cfg 告警，`clippy` 与 `clippy-default` 都看不到。
 pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
     (
-        "plugins/seaorm",
-        "kxed-plugin-seaorm",
-        &["postgres", "mysql", "sqlite"],
-    ),
-    (
-        "plugins/auth",
-        "kxed-plugin-auth",
-        &["storage-postgres", "storage-mysql", "storage-sqlite"],
-    ),
-    (
-        "plugins/session",
-        "kxed-plugin-session",
+        "crates/plugins",
+        "kxed-plugins",
         &[
-            "storage-postgres",
-            "storage-mysql",
-            "storage-sqlite",
-            "storage-redis",
+            "seaorm-postgres",
+            "seaorm-mysql",
+            "seaorm-sqlite",
+            "auth-postgres",
+            "auth-mysql",
+            "auth-sqlite",
+            "session-postgres",
+            "session-mysql",
+            "session-sqlite",
+            "session-redis",
+            "state-machine-postgres",
+            "state-machine-mysql",
+            "state-machine-sqlite",
+            "state-machine-redis",
         ],
     ),
     (
-        "capabilities/task",
-        "kxed-task",
-        &[
-            "storage-postgres",
-            "storage-mysql",
-            "storage-sqlite",
-            "storage-redis",
-        ],
+        "crates/runtime",
+        "kxed-runtime",
+        &["task-postgres", "task-mysql", "task-sqlite", "task-redis"],
+    ),
+    (
+        "crates/livecell",
+        "kxed-livecell",
+        &["fly-postgres", "fly-mysql", "fly-sqlite"],
     ),
     (
         "crates/kxed",
@@ -45,21 +45,6 @@ pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
             "task-postgres",
             "task-mysql",
             "task-redis",
-        ],
-    ),
-    (
-        "plugins/livecell/fly",
-        "kxed-livecell-fly",
-        &["storage-postgres", "storage-mysql", "storage-sqlite"],
-    ),
-    (
-        "plugins/state-machine",
-        "kxed-plugin-state-machine",
-        &[
-            "storage-postgres",
-            "storage-mysql",
-            "storage-sqlite",
-            "storage-redis",
         ],
     ),
 ];

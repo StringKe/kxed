@@ -11,11 +11,13 @@ use kxed::resident::{Handles, Resident, ResidentCtx};
 use kxed::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::task::{AppCtxTasks, NormalTask, TaskAffinity, TaskCtx, TaskOutputError, TaskService};
 use kxed::{resident, task, App, AppCtx};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, FabricHandle, FabricSettings, MailboxHandler, NodeId,
     ProcessCapabilities, KIND_TASK_EXECUTE,
 };
-use kxed_task::{RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter};
+use kxed_runtime::task::{
+    RemoteExecuteError, RemoteExecuteFuture, TaskPlugin, TaskRoute, TaskRouteAdapter,
+};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -203,8 +205,8 @@ fn key_owned_by(target: NodeId, hosts: &[NodeId]) -> String {
     (0..2_000)
         .map(|index| format!("room-{index}"))
         .find(|key| {
-            let digest = kxed_fabric::placement::key_digest(NAMESPACE, key);
-            kxed_fabric::placement::hrw_winner(digest, hosts) == Some(target)
+            let digest = kxed_runtime::fabric::placement::key_digest(NAMESPACE, key);
+            kxed_runtime::fabric::placement::hrw_winner(digest, hosts) == Some(target)
         })
         .unwrap_or_else(|| panic!("no affinity key hashes to {target:?}"))
 }

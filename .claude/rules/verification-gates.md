@@ -13,7 +13,7 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 - 发布前在 Linux（root 或无密码 sudo）运行 `cargo xtask reliability`（C 系列、Resident 与 Task 分区的多进程场景）。缺条件的步骤记 UNKNOWN，整体以非零退出，UNKNOWN 不算 PASS。
 - 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
 - all-features 与 default features 共用默认 `target/`，两组中间产物按哈希并存；不带哈希的最终二进制（`target/debug/<bin>` 与 `target/debug/examples/<name>`）会被另一组重新链接，所以 `smoke-build` 与三个 smoke 之间不插入 all-features 构建；examples 与 guide-check 并发运行（`examples-and-guides`），三个 smoke 由 `smoke-build` 先构建再并发运行（`cluster-smokes`），子步骤可用 `--only` 单独运行。
-- `rpc-targets` 对 `kxed-example-rpc-clients` 的 `/openapi.json` 另跑固定版本的 `npx @redocly/cli lint`，配置是 `plugins/openapi/redocly.yaml`；`npx` 与其他前置工具一样由 `cargo xtask doctor` 检查。
+- `rpc-targets` 对 `kxed-example-rpc-clients` 的 `/openapi.json` 另跑固定版本的 `npx @redocly/cli lint`，配置是 `tools/xtask/assets/redocly.yaml`；`npx` 与其他前置工具一样由 `cargo xtask doctor` 检查。
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
 - gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组构建参数（不含 `--no-fail-fast`）只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
 - `target/` 是可重建缓存。只有一个 `target/`，另有 guide-check、package-consumers 两个独立 workspace 的构建目录、`fuzz/target` 与 loom 步骤的 `target/loom`；升级 `rust-toolchain.toml` 后或占用过大时直接 `cargo clean`（或删除 `target/debug/incremental`），接受一次全量重编。不为临时实验或 worktree 新建 `CARGO_TARGET_DIR`，不为加速一轮验证修改 debug profile。
@@ -30,13 +30,13 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 Task 持久化变化还要分别使用专用 PostgreSQL、MySQL 和 TiDB 测试库：运行 `cargo xtask services rounds --sql pg --only task-sql`、`--sql mysql --only task-sql` 与 `--sql tidb --only task-sql`，冻结用例另跑 `--only task-sql-pause`，服务器时钟跳变另跑 `--only task-sql-clock`（faketime 库镜像），连接回池黑洞另跑 `--only task-sql-blackhole`（netfilter 镜像）；这三轮在 pg、mysql 与 tidb 上运行，镜像先用 `docker compose --profile tools build netfilter valkey-faketime redis-faketime postgres-faketime mysql-faketime tidb-faketime` 构建。
 
-`task-sql` 轮次的命令是 `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::tests::/))`。
+`task-sql` 轮次的命令是 `cargo nextest run --profile sql --locked -p kxed-runtime --all-features --run-ignored all --lib --test task_storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(task_storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^task::storage::sql::transaction::tests::/))`。
 
 只适用于部分后端的用例在其他后端上 panic，不打印 SKIP 后通过；各后端的排除项由 `commands.rs` 的 `task_sql_filter` 生成，清单见 `CONTRIBUTING.md`。本文与 `CONTRIBUTING.md` 里的 `task-sql`、`task-kv` 命令是 `commands.rs` 的副本，由 `docs-check` 逐字核对，改命令只改 `commands.rs`。只在一种后端上成立的用例以后端名开头（`sqlite_`、`postgres_`、`mysql_`），轮次按前缀排除。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 
-Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask services rounds --kv redis` 与 `--kv valkey`。`task-kv` 轮次先用 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建容器，再分两批运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`：第一批跳过、第二批只选 `commands.rs` 的 `TASK_KV_CONTAINER_FAULTS` 所列的容器故障模块。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
+Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask services rounds --kv redis` 与 `--kv valkey`。`task-kv` 轮次先用 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建容器，再分两批运行 `cargo test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`：第一批跳过、第二批只选 `commands.rs` 的 `TASK_KV_CONTAINER_FAULTS` 所列的容器故障模块。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
 
-Session SQL store 或 `session.backend = "database"` 变化运行 `cargo xtask services rounds --sql <pg|mysql|tidb> --only session-sql`：只开所测后端的 `storage-postgres` 或 `storage-mysql` feature，两个独立 store 实例共用一张表。Livecell 对象存储上传变化运行 `--s3 rustfs --only upload-s3`，需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY`。
+Session SQL store 或 `session.backend = "database"` 变化运行 `cargo xtask services rounds --sql <pg|mysql|tidb> --only session-sql`：只开所测后端的 `task-postgres` 或 `task-mysql` feature，两个独立 store 实例共用一张表。Livecell 对象存储上传变化运行 `--s3 rustfs --only upload-s3`，需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY`。
 
 ## 依赖 advisory
 

@@ -141,7 +141,8 @@ async fn single_process(run: &mut Run) {
     // 单次 Busy 返回只有微秒级，噪声大于任何可判定的回退幅度。
     run.metrics
         .push(Metric::info("B4 latency", "us", b4.latency_us));
-    let app_credit = kxed_fabric::INITIAL_CREDIT - kxed_fabric::PROBE_CREDIT_RESERVE;
+    let app_credit =
+        kxed_runtime::fabric::INITIAL_CREDIT - kxed_runtime::fabric::PROBE_CREDIT_RESERVE;
     if !b4.observed || b4.accepted != u64::from(app_credit) {
         failures
             .contract

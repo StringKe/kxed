@@ -279,9 +279,9 @@ flowchart TB
 
 ## 单机与多进程有哪些区别
 
-- 不用改的部分：HTTP、WebSocket、TCP/UDP 都在接到连接的节点直接处理；`ctx.broadcast` 自动向全集群在线连接扇出；`#[on(E)]` 仍在发布进程跑一次，`every_process` 在每个节点各跑一次（见 [事件](07-events.md)）；Livecell 页面自动做会话归址与跨节点透明转发（见 [LIVECELL 第 8 节](../../plugins/livecell/engine/docs/LIVECELL.md#8-多进程与部署)）。
+- 不用改的部分：HTTP、WebSocket、TCP/UDP 都在接到连接的节点直接处理；`ctx.broadcast` 自动向全集群在线连接扇出；`#[on(E)]` 仍在发布进程跑一次，`every_process` 在每个节点各跑一次（见 [事件](07-events.md)）；Livecell 页面自动做会话归址与跨节点透明转发（见 [LIVECELL 第 8 节](../../crates/livecell/docs/LIVECELL.md#8-多进程与部署)）。
 - 必须共享的数据：
-  - 任务与定时计划：单机多进程可用绝对路径 SQLite（配相同 `tasks.storage.url` 与 `tasks.storage.namespace`），跨机器必须用 PostgreSQL、MySQL/TiDB 或 Redis/Valkey（启用 `task-postgres`、`task-mysql` 或 `task-redis`，见 [Task Redis 存储](../../capabilities/task/docs/REDIS.md)，不要把 SQLite 放到网络共享盘上）。
+  - 任务与定时计划：单机多进程可用绝对路径 SQLite（配相同 `tasks.storage.url` 与 `tasks.storage.namespace`），跨机器必须用 PostgreSQL、MySQL/TiDB 或 Redis/Valkey（启用 `task-postgres`、`task-mysql` 或 `task-redis`，见 [Task Redis 存储](../../crates/runtime/docs/REDIS.md)，不要把 SQLite 放到网络共享盘上）。
   - 会话、缓存与限流：开启 `cluster-backends` 特性，注册 `RedisPlugin` 并设好 `redis.url`，再把 `session.backend`、`cache.backend`、`security.rate_limit.backend` 显式改成 `redis`（确需各进程独立计数时才写进 `fabric.allow_process_local`，见 [扩容指南](../SCALING.md#进程内数据的判定)）。
   - Resident 外部状态：像上面代码里的静态 `STORE` 只在单进程内存有效，线上要把状态存进共享数据库并配合 `ctx.fence()` 条件写入（见 [examples/resident-sql](../../examples/resident-sql/README.md)）。
 
@@ -290,7 +290,7 @@ flowchart TB
 把进程放到云 VPC 不同机器（如 `10.0.1.11` 和 `10.0.1.12`）上时，公有云网络默认禁止 UDP 组播，且离开回环网卡必须满足三项安全要求（详见 [SECURITY.md](../../SECURITY.md) 与 [配置参考](../CONFIGURATION.md#最少配置)）：
 
 - 免环境变量统一配置：全部服务器共用同一份 `config/fabric.toml`，设 `advertise_cidr = "private"`（自动读取每台机器自身的 VPC 私有网卡 IP）与 `discovery.mode = "storage"`（自动通过业务已连接的共享 PostgreSQL / MySQL 或 Redis 控制表登记心跳并发现所有对端，已有 Private DNS / Headless Service 时也可填 `seeds = ["app.internal:7901"]`）。
-- 集群通信密钥：必须设置至少 32 字节且全集群一致的 `fabric.psk`（可放入加密凭据文件 `config/credentials/production.toml.enc`，轮换方式见 [密钥轮换](../../crates/fabric/docs/FABRIC-TRANSPORT.md#密钥轮换)），安全组仅在 VPC 内网放通 `7900`（TCP）与 `7901`（UDP）。
+- 集群通信密钥：必须设置至少 32 字节且全集群一致的 `fabric.psk`（可放入加密凭据文件 `config/credentials/production.toml.enc`，轮换方式见 [密钥轮换](../../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换)），安全组仅在 VPC 内网放通 `7900`（TCP）与 `7901`（UDP）。
 - 独立管理端口与安全插件：HTTP 绑定非回环地址时必须配 `server.management.bind`（`/healthz`、`/readyz`、`/metrics` 只挂在管理端口），并注册 `SecurityPlugin`（纯内网测试可临时设 `server.http.allow_without_security = true`）。
 
 所有 VPC 机器共用的静态配置文件示例（无需按机器注入不同的 `POD_IP` 或 `SEEDS` 环境变量）：
@@ -311,7 +311,7 @@ mode = "storage"
 expected_nodes = 2
 ```
 
-- 常见集群参数速查：失联检测灵敏度调 `fabric.detector.*`（见 [配置键](../CONFIGURATION.md#配置键)）；排查 503 `resident_unavailable` 或超过 32 节点扩容见 [租约与 degraded](../../capabilities/resident/docs/RESIDENT.md#53-租约与-degraded) 与 [扩容步骤](../SCALING.md#扩容步骤)；底层一致性哈希与视图指纹见 [框架内部机制](../GLOSSARY.md#框架内部机制)。
+- 常见集群参数速查：失联检测灵敏度调 `fabric.detector.*`（见 [配置键](../CONFIGURATION.md#配置键)）；排查 503 `resident_unavailable` 或超过 32 节点扩容见 [租约与 degraded](../../crates/runtime/docs/RESIDENT.md#53-租约与-degraded) 与 [扩容步骤](../SCALING.md#扩容步骤)；底层一致性哈希与视图指纹见 [框架内部机制](../GLOSSARY.md#框架内部机制)。
 
 三种节点自动发现模式选型对照如下：
 
@@ -333,5 +333,5 @@ expected_nodes = 2
 ## 参考
 
 - [扩容指南](../SCALING.md)：从单实例升级到多节点集群的完整步骤
-- [`RESIDENT.md`](../../capabilities/resident/docs/RESIDENT.md)：节点放置、接管保护期与容错边界
-- [Fabric 传输](../../crates/fabric/docs/FABRIC-TRANSPORT.md)：跨主机加密组网与密钥轮换
+- [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)：节点放置、接管保护期与容错边界
+- [Fabric 传输](../../crates/runtime/docs/FABRIC-TRANSPORT.md)：跨主机加密组网与密钥轮换

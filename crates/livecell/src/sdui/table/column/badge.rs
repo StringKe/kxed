@@ -1,0 +1,100 @@
+//! 药丸列：取值渲染成 badge，配色按取值映射。映射目标是 `Color` 语义常量而不是任意字符串，因此不需要 CSS 白名单，外观由 `.kxed-color-*` 写出的 `--kxed-role-*` 决定。
+
+use super::builders::{column_builders, column_link_builders};
+use super::chrome::Column;
+use super::decorate::column_style;
+use super::prepared::PreparedColumn;
+use super::TableColumn;
+use crate::sdui::display::display_style;
+use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
+use crate::sdui::{Assets, Html, HtmlSpan, ToHtml};
+
+/// 药丸列。没有命中任何映射时药丸不带语义色 class，转而继承 `<td>` 上通用 `color` builder 写出的角色变量，因此「默认色加少数例外」只需要两行声明。
+pub struct BadgeColumn {
+    column: Column,
+    text: Option<Closure<String>>,
+    colors: Vec<(String, Color)>,
+    icons: Vec<(String, Closure<Html>)>,
+}
+
+impl BadgeColumn {
+    pub fn make(name: impl Into<String>) -> Self {
+        let mut column = Column::new(name, ElementKind::TABLE_CELL);
+        column.assets = Assets::default().styles([column_style(), display_style()]);
+        Self {
+            column,
+            text: None,
+            colors: Vec::new(),
+            icons: Vec::new(),
+        }
+    }
+
+    /// 自定义药丸文字。闭包上下文以整条记录为求值根，取值到展示名的映射在这里完成。
+    pub fn format_state_using(mut self, text: impl IntoClosure<String>) -> Self {
+        self.text = Some(text.into_closure());
+        self
+    }
+
+    /// 取值文本化后等于 `value` 时用这个语义色。
+    pub fn color_for(mut self, value: impl Into<String>, color: Color) -> Self {
+        self.colors.push((value.into(), color));
+        self
+    }
+
+    /// 批量登记取值到语义色的映射。
+    pub fn colors<S>(mut self, colors: impl IntoIterator<Item = (S, Color)>) -> Self
+    where
+        S: Into<String>,
+    {
+        self.colors.extend(
+            colors
+                .into_iter()
+                .map(|(value, color)| (value.into(), color)),
+        );
+        self
+    }
+
+    /// 取值文本化后等于 `value` 时在药丸里贴一个图标。schema 层不自带图标集，图标由产品提供。
+    pub fn icon_for(mut self, value: impl Into<String>, icon: impl IntoClosure<Html>) -> Self {
+        self.icons.push((value.into(), icon.into_closure()));
+        self
+    }
+}
+
+impl TableColumn for BadgeColumn {
+    fn column(&self) -> &Column {
+        &self.column
+    }
+
+    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+        let state = cell.state();
+        let text = match &self.text {
+            Some(text) => cell.decorated_text(&text.get(cell.ctx())),
+            None => cell.display_text(),
+        };
+        // 空值不套药丸：一个空药丸看起来像一处渲染故障，占位文本按普通文本出。
+        if state.is_empty() {
+            return cell.decorated(Html::text(&text));
+        }
+        let mut badge = HtmlSpan::new().class(BADGE).data("variant", "light");
+        if let Some((_, color)) = self.colors.iter().find(|(value, _)| value == &state) {
+            badge = badge.class(color.class());
+        }
+        if let Some((_, icon)) = self.icons.iter().find(|(value, _)| value == &state) {
+            badge = badge.child(
+                HtmlSpan::new()
+                    .class(ElementKind::TABLE_CELL_ICON.default_classes())
+                    .aria("hidden", "true")
+                    .child(icon.get(cell.ctx()))
+                    .to_html(),
+            );
+        }
+        cell.decorated(badge.child(Html::text(&text)).to_html())
+    }
+}
+
+/// 表格里的药丸就是 SDUI Badge 的 light variant 与 md 档，几何只在 Badge 的样式里定义一次。
+pub(crate) const BADGE: &str = "kxed-badge";
+
+column_builders!(BadgeColumn);
+column_link_builders!(BadgeColumn);

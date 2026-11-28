@@ -8,7 +8,7 @@ use crate::outbound::{ClientFrameReceiver, QueuedClientFrame};
 use crate::protocol::accept::{write_before_deadline, IDLE_LIVENESS_CHECK};
 use crate::protocol::tls::tcp_io::TcpWriteHalf;
 use crate::AppErr;
-use kxed_fabric::Reject;
+use kxed_runtime::fabric::Reject;
 use std::future::Future;
 use tokio::sync::watch;
 

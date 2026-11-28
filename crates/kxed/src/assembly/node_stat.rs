@@ -14,7 +14,7 @@ use axum::{Json, Router};
 use bytes::Bytes;
 use futures_util::future::join_all;
 use kxed_core::ConfigRepository;
-use kxed_fabric::{AskError, AskHandlerError, Dest, FabricHandle, NodeId, KIND_NODE_STAT};
+use kxed_runtime::fabric::{AskError, AskHandlerError, Dest, FabricHandle, NodeId, KIND_NODE_STAT};
 use parking_lot::Mutex;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -37,7 +37,7 @@ impl StatSource {
     fn new(runtime: &Arc<Runtime>) -> PluginResult<Self> {
         process_started();
         let repository = runtime.plugin_state.require::<ConfigRepository>()?;
-        let fabric = kxed_fabric::FabricSettings::from_repository(&repository)
+        let fabric = kxed_runtime::fabric::FabricSettings::from_repository(&repository)
             .map_err(|error| PluginError::message(error.to_string()))?;
         Ok(Self {
             runtime: Arc::downgrade(runtime),
@@ -197,7 +197,7 @@ mod tests {
     use super::*;
     use crate::runtime::boot_runtime;
     use kxed_core::testing::UNTESTED_DEADLINE;
-    use kxed_fabric::FabricSettings as InternalFabricConfig;
+    use kxed_runtime::fabric::FabricSettings as InternalFabricConfig;
 
     async fn status(source: &StatSource, cluster: Option<u8>) -> StatusCode {
         stat(State(source.clone()), Query(StatQuery { cluster }))

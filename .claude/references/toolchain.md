@@ -8,7 +8,7 @@
 | Rust 自动化子命令 | `tools/xtask/README.md`、`tools/xtask/src/main.rs` |
 | 测试归属与独立 consumer | `tests/README.md`、`tests/repo/README.md` |
 | 示例运行 | `examples/README.md` 与具体示例 README |
-| Browser 检查、测试与 bundle | `plugins/livecell/engine/README.md` |
+| Browser 检查、测试与 bundle | `crates/livecell/README.md` |
 | Release 性能与多进程测量 | `benchmark/README.md`、`benchmark/docs/BENCH.md` |
 | Compose、EC2、Kubernetes 与 image | `deploy/README.md`、`tests/deploy/README.md` |
 | 依赖与安全检查 | `SECURITY.md` |

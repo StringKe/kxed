@@ -5,7 +5,7 @@ use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::log_writer_reject;
 use axum::extract::ws::{CloseFrame, Message};
 use futures_util::{Sink, SinkExt};
-use kxed_presence::ClientFrame;
+use kxed_runtime::presence::ClientFrame;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::MissedTickBehavior;

@@ -5,7 +5,7 @@ use super::wire::{
 use super::{local_handler_error, DispatchError, DispatchRoute};
 use bytes::Bytes;
 use kxed_core::audit::{current_actor, within_actor, Actor};
-use kxed_fabric::AskHandlerError;
+use kxed_runtime::fabric::AskHandlerError;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::cell::Cell;
@@ -74,7 +74,7 @@ fn local_request_payload<A: Serialize + ?Sized>(
 ) -> std::result::Result<(Vec<u8>, Actor), DispatchError> {
     let payload = encode_argument_into(identity, args, take_buffer())?;
     let actor = current_actor();
-    if envelope_len(identity, version, payload.len(), &actor) > kxed_fabric::MAX_PAYLOAD {
+    if envelope_len(identity, version, payload.len(), &actor) > kxed_runtime::fabric::MAX_PAYLOAD {
         recycle(payload);
         return Err(DispatchError::TooLarge);
     }
@@ -102,11 +102,13 @@ pub(super) fn envelope_len(
 /// 远端执行侧的参数解码：与 Task、Resident payload 同一规则，参数里的 `TaskIdentity` 只在这里能解出。
 #[doc(hidden)]
 pub fn decode_dispatch_args<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
-    kxed_core::__private::decode_framework_payload(|| kxed_event::decode_payload::<T>(bytes))
+    kxed_core::__private::decode_framework_payload(|| {
+        kxed_runtime::event::decode_payload::<T>(bytes)
+    })
 }
 
 pub(super) fn decode_recycled<T: DeserializeOwned>(buffer: Vec<u8>) -> Option<T> {
-    let decoded = kxed_event::decode_payload::<T>(&buffer);
+    let decoded = kxed_runtime::event::decode_payload::<T>(&buffer);
     recycle(buffer);
     decoded
 }

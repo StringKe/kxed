@@ -1,0 +1,78 @@
+use kxed_runtime::resident::{
+    validate_residents, Resident, ResidentCtx, ResidentId, ResidentIdError, ResidentRegistration,
+    ResidentRegistrationError, MAX_RESIDENT_ID_BYTES,
+};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+struct Unit;
+
+/// 只用于满足 `ResidentRegistration::erased` 字段；下面两条重复 kind 的声明从不会走到擦除派发，`validate_residents()` 在那之前就已经拒绝其中一条。
+struct Dummy;
+
+impl Resident for Dummy {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAME: &'static str = "kxed.resident.tests.types-dummy";
+    const KEY: u64 = 40_101;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
+        Ok(Dummy)
+    }
+
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
+    }
+}
+
+#[test]
+fn resident_id_enforces_length_bounds() {
+    assert_eq!(ResidentId::new(""), Err(ResidentIdError::Empty));
+    assert!(ResidentId::new("room-1").is_ok());
+    let oversized = "x".repeat(MAX_RESIDENT_ID_BYTES + 1);
+    assert_eq!(
+        ResidentId::new(oversized.clone()),
+        Err(ResidentIdError::TooLong {
+            bytes: oversized.len(),
+            limit: MAX_RESIDENT_ID_BYTES,
+        })
+    );
+}
+
+// 直接经公开 inventory 类型提交声明，验证跨类型注册路径在没有 `#[resident]` 宏的情况下也能被 `validate_residents()` 正确拒绝。
+inventory::submit! {
+    ResidentRegistration {
+        key: 40_000,
+        name: "kxed.resident.tests.first-of-duplicate-kind",
+        type_path: concat!(module_path!(), "::FirstOfDuplicateKind"),
+        max_call_bytes: 1_024,
+        max_reply_bytes: 1_024,
+        idle_timeout: Duration::from_secs(60),
+        erased: kxed_runtime::resident::erased_resident::<Dummy>,
+    }
+}
+
+inventory::submit! {
+    ResidentRegistration {
+        key: 40_000,
+        name: "kxed.resident.tests.duplicate-kind",
+        type_path: concat!(module_path!(), "::DuplicateKind"),
+        max_call_bytes: 1_024,
+        max_reply_bytes: 1_024,
+        idle_timeout: Duration::from_secs(60),
+        erased: kxed_runtime::resident::erased_resident::<Dummy>,
+    }
+}
+
+#[test]
+fn validate_residents_rejects_duplicate_key_registered_via_inventory() {
+    assert!(matches!(
+        validate_residents(),
+        Err(ResidentRegistrationError::DuplicateKey { key: 40_000, .. })
+    ));
+}

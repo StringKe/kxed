@@ -1,7 +1,7 @@
 use super::builder::set_once;
 use super::App;
 use kxed_core::command::RouteNames;
-use kxed_procedure::{rest_route_infos, ProcedurePlugin};
+use kxed_runtime::procedure::{rest_route_infos, ProcedurePlugin};
 
 impl App {
     /// 对外 procedure 的当前 API 世代，缺省为 1；破坏性改动时递增，客户端带的 `X-Kxed-Api` 低于 `rpc.min_api_version` 时返回 426。

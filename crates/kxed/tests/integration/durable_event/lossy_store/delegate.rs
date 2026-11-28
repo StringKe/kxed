@@ -1,13 +1,13 @@
 use super::LossyStore;
 use kxed_core::audit::Actor;
-use kxed_task::storage::{
+use kxed_runtime::task::storage::{
     CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan,
     CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
     GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
     GraphStore, StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter, StoredGraph,
     StoredGraphChild, TaskAdmission, TaskLease, TaskStoreError,
 };
-use kxed_task::{CronScheduleId, TaskFuture, TaskId};
+use kxed_runtime::task::{CronScheduleId, TaskFuture, TaskId};
 use std::time::Duration;
 
 impl CronStore for LossyStore {

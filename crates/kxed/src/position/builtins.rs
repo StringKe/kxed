@@ -4,8 +4,8 @@ use super::{registered, status_name};
 use kxed_core::garde;
 use kxed_core::utoipa::{self, ToSchema};
 use kxed_core::{AppCtx, AppErr, CallFailure};
-use kxed_procedure::{mutation, query, verify_task_ref};
-use kxed_task::TaskStatus;
+use kxed_runtime::procedure::{mutation, query, verify_task_ref};
+use kxed_runtime::task::TaskStatus;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -78,7 +78,7 @@ pub async fn task_cancel(ctx: &AppCtx, input: TaskRefInput) -> Result<TaskView, 
 #[inline(never)]
 pub(crate) fn ensure_linked() {
     std::hint::black_box((
-        <task_status as kxed_procedure::Procedure>::descriptor(),
-        <task_cancel as kxed_procedure::Procedure>::descriptor(),
+        <task_status as kxed_runtime::procedure::Procedure>::descriptor(),
+        <task_cancel as kxed_runtime::procedure::Procedure>::descriptor(),
     ));
 }

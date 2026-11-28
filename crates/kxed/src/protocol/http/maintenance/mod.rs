@@ -21,7 +21,7 @@ use axum::Router as AxumRouter;
 use bypass::{Bypass, Open};
 use kxed_core::crypto::AppConfig;
 use kxed_core::ConfigRepository;
-use kxed_task::{Maintenance, MaintenanceSnapshot, TaskService};
+use kxed_runtime::task::{Maintenance, MaintenanceSnapshot, TaskService};
 use std::convert::Infallible;
 use std::future::Future;
 use std::pin::Pin;

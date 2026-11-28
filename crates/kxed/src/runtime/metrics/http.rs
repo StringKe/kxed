@@ -1,5 +1,5 @@
 use super::write_family;
-use kxed_fabric::Reject;
+use kxed_runtime::fabric::Reject;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 

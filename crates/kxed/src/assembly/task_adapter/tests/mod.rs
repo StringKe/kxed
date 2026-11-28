@@ -1,5 +1,5 @@
 use super::*;
-use kxed_fabric::{EchoHandler, FabricSettings};
+use kxed_runtime::fabric::{EchoHandler, FabricSettings};
 use std::sync::Arc;
 
 mod routing;

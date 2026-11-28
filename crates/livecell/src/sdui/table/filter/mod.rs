@@ -1,0 +1,151 @@
+//! 筛选器体系：每个筛选器是一个控件、一条「已生效」指示与一段值摘要，按面板、查询表单或浮层标签排布。
+//! 筛选值仍然进 URL 的 `<表>_f_<键>` 命名空间，`TableQuery` 只负责携带，判定与取数由 `RecordSource` 实现。
+
+mod custom;
+mod date_range;
+mod layout;
+mod select;
+mod standalone;
+mod ternary;
+
+pub use custom::CustomFilter;
+pub use date_range::DateRangeFilter;
+pub use layout::{filter_layout_style, FilterTexts, FiltersLayout, DEFAULT_VISIBLE_FILTERS};
+pub(crate) use layout::{
+    query_scope, render_light, render_query, render_query_trigger, FilterArea,
+};
+pub use select::{FilterOption, SelectFilter};
+pub use standalone::{FilterState, LightFilter, QueryFilter};
+pub use ternary::TernaryFilter;
+
+use super::state::TableState;
+use crate::sdui::schema::ClosureCtx;
+use crate::sdui::Html;
+use serde_json::Value;
+
+/// 一个筛选器的合同。第三方实现它就能与内置筛选器混排在同一个面板里。
+pub trait TableFilter: Send + Sync + 'static {
+    /// 本筛选器占用的筛选键。多数筛选器只占一个键，日期区间占「起」「止」两个。
+    fn keys(&self) -> Vec<String>;
+
+    /// 面板里这一格的标题。
+    fn label(&self, ctx: &ClosureCtx<'_>) -> String;
+
+    /// 面板里的控件。控件绑到 `PreparedFilter::target`，一条更新既写进 store 又落到查询。
+    fn control(&self, filter: &PreparedFilter<'_>) -> Html;
+
+    /// 已生效筛选的指示文字。返回 None 表示这一维当前没有生效，指示条上不出现。
+    fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String>;
+
+    /// 浮层筛选标签上的值摘要，不含标题。缺省从 `indicator` 去掉 `<标题>: ` 前缀得到。
+    fn summary(&self, filter: &PreparedFilter<'_>) -> Option<String> {
+        let text = self.indicator(filter)?;
+        let prefix = format!("{}: ", self.label(filter.ctx()));
+        Some(match text.strip_prefix(prefix.as_str()) {
+            Some(rest) => rest.to_string(),
+            None => text,
+        })
+    }
+}
+
+/// 一次筛选器渲染的已解析态：当前值、控件 target 与清除链接都已经按表名限定。
+pub struct PreparedFilter<'a> {
+    state: &'a TableState,
+    ctx: ClosureCtx<'a>,
+    keys: Vec<String>,
+    drafting: bool,
+}
+
+impl<'a> PreparedFilter<'a> {
+    pub fn new(state: &'a TableState, ctx: ClosureCtx<'a>, keys: Vec<String>) -> Self {
+        Self {
+            state,
+            ctx,
+            keys,
+            drafting: false,
+        }
+    }
+
+    /// 草稿模式：控件绑到 `draft_<键>`，显示草稿值，没动过的维度显示已生效的值。
+    /// 查询表单与浮层筛选用它，改动要等「查询」或「应用」才进入查询。
+    pub fn drafting(mut self) -> Self {
+        self.drafting = true;
+        self
+    }
+
+    pub const fn is_drafting(&self) -> bool {
+        self.drafting
+    }
+
+    pub const fn ctx(&self) -> &ClosureCtx<'a> {
+        &self.ctx
+    }
+
+    pub fn keys(&self) -> &[String] {
+        &self.keys
+    }
+
+    /// 某一维筛选的当前值。取自查询而不是 store：查询是从 URL 重建的那一份，让 store 决定显示什么会在重挂后显示一个并未生效的筛选。
+    pub fn value(&self, key: &str) -> Option<&'a Value> {
+        let state: &'a TableState = self.state;
+        if self.drafting {
+            if let Some(draft) = state.filter_draft(key) {
+                return (!is_blank(draft)).then_some(draft);
+            }
+        }
+        state.query().filter(key)
+    }
+
+    /// 当前值的文本化结果。数组按逗号展开，缺席是空串。
+    pub fn text(&self, key: &str) -> String {
+        crate::sdui::value::cell_text(self.value(key))
+    }
+
+    /// 控件的 wire target，例如 `field:$table.users.f_status`；草稿模式下是 `field:$table.users.draft_status`。
+    pub fn target(&self, key: &str) -> String {
+        if self.drafting {
+            self.state.draft_target(key)
+        } else {
+            self.state.filter_target(key)
+        }
+    }
+
+    /// 自定义控件的字段名，与 `target` 指向同一条路径：草稿模式下是 `$table.users.draft_status`。
+    pub fn field_name(&self, key: &str) -> String {
+        if self.drafting {
+            self.state.draft_path(key)
+        } else {
+            self.state.filter_path(key)
+        }
+    }
+
+    /// 本筛选器是否有任何一维生效。
+    pub fn is_active(&self) -> bool {
+        self.keys.iter().any(|key| self.value(key).is_some())
+    }
+
+    /// 清掉本筛选器全部维度之后的地址。清除走链接而不是按钮：它是可分享、可回退的状态。
+    pub fn clear_url(&self) -> String {
+        self.state.clear_filters_url(&self.keys)
+    }
+}
+
+fn is_blank(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(text) => text.is_empty(),
+        Value::Array(items) => items.is_empty(),
+        _ => false,
+    }
+}
+
+/// 多选值里是否包含某个选项。单值按一个元素处理。
+pub(crate) fn contains_option(value: Option<&Value>, option: &str) -> bool {
+    match value {
+        Some(Value::Array(items)) => items
+            .iter()
+            .any(|item| crate::sdui::value::cell_text(Some(item)) == option),
+        Some(other) => crate::sdui::value::cell_text(Some(other)) == option,
+        None => false,
+    }
+}

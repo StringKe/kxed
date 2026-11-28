@@ -5,7 +5,7 @@ use super::{
 };
 use crate::plugin::{PluginId, PluginResult};
 use bytes::Bytes;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
     KIND_TASK_EXECUTE,
 };
@@ -154,7 +154,9 @@ impl MailboxRouter {
                 .map(|route| route.admission.as_ref())
         }
         .ok_or(Reject::NoRoute)?;
-        if !self.task_eligible && (kind == KIND_TASK_EXECUTE || kind > kxed_fabric::KIND_RESERVED) {
+        if !self.task_eligible
+            && (kind == KIND_TASK_EXECUTE || kind > kxed_runtime::fabric::KIND_RESERVED)
+        {
             if mode.is_remote() {
                 self.remote_task_rejects.record(Reject::Busy);
             }

@@ -31,7 +31,7 @@ pub fn fly_return_to(data: &[u8]) -> bool {
     let Ok(query) = std::str::from_utf8(data) else {
         return false;
     };
-    let routes = kxed_livecell_fly::ResourceRoutes::new(FLY_LIST);
+    let routes = kxed_livecell::fly::ResourceRoutes::new(FLY_LIST);
     let index = routes.index();
     let back = routes.return_to(Some(query));
     if back == index {

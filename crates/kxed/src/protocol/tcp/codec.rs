@@ -1,5 +1,5 @@
 use bytes::{Buf, Bytes, BytesMut};
-use kxed_fabric::MAX_PAYLOAD;
+use kxed_runtime::fabric::MAX_PAYLOAD;
 use std::collections::VecDeque;
 use std::io::IoSlice;
 use tokio::io::{AsyncWrite, AsyncWriteExt};

@@ -2,7 +2,7 @@
 
 use super::Router;
 use crate::protocol::methods::MethodRoute;
-use kxed_plugin_openapi::{methods, Routes};
+use kxed_plugins::openapi::{methods, Routes};
 
 impl<Scope> Router<Scope> {
     /// 路径与方法取自 handler 上的 `#[utoipa::path]`，在 [`Router::group`] 里接在组前缀之后，文档路径与路由表一致。

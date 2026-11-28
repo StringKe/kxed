@@ -7,8 +7,8 @@ use crate::plugin::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
-use kxed_livecell_fly::sdui::{ComponentFuture, Viewer};
-use kxed_livecell_fly::{PanelNotificationPage, PanelNotificationSource, ResourceError};
+use kxed_livecell::fly::sdui::{ComponentFuture, Viewer};
+use kxed_livecell::fly::{PanelNotificationPage, PanelNotificationSource, ResourceError};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 

@@ -220,12 +220,12 @@ curl --fail --silent http://127.0.0.1:8080/notes; echo
 ## 线上改表与多实例启动规则
 
 - **已上线的迁移只追加不修改**：跑过的迁移名称会记入数据库的 `seaql_migrations` 表，下次启动自动跳过。需要加字段或建索引时请新增一条迁移，不要直接改已经上线的旧迁移代码。
-- **多进程同时启动自动加锁**：注册时传入的 `MigrationLock::new("notes.migrations")` 会在数据库上抢锁，多个容器同时启动时只有一个节点执行迁移，其余节点等它跑完再开放端口（见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)）。
+- **多进程同时启动自动加锁**：注册时传入的 `MigrationLock::new("notes.migrations")` 会在数据库上抢锁，多个容器同时启动时只有一个节点执行迁移，其余节点等它跑完再开放端口（见 [SeaORM plugin 的业务表迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移)）。
 - **子命令不会自动建表**：运行单次运维子命令时不会自动触发迁移，面对全新空库请先启动一次服务或先跑一遍 `cargo run -- migrate up`。
 
 ## 第二个数据库
 
-如果应用在 `database.connections.analytics` 配置了第二个由自己管理表结构的数据库，在 `SeaOrmPlugin` 上链式调用 `.migrate_of::<AnalyticsMigrator>("analytics", lock)` 和 `.seed_of::<VisitSeeder>("analytics")` 即可（服务启动时会先迁移主库再迁移第二个库，各自独立记录 `seaql_migrations`）。命令行操作该库时加上 `--connection analytics`（连接名未配置时返回 `422` `database_connection_missing`，详见 [具名连接的迁移与 seeder](../../plugins/seaorm/README.md#具名连接的迁移与-seeder)）：
+如果应用在 `database.connections.analytics` 配置了第二个由自己管理表结构的数据库，在 `SeaOrmPlugin` 上链式调用 `.migrate_of::<AnalyticsMigrator>("analytics", lock)` 和 `.seed_of::<VisitSeeder>("analytics")` 即可（服务启动时会先迁移主库再迁移第二个库，各自独立记录 `seaql_migrations`）。命令行操作该库时加上 `--connection analytics`（连接名未配置时返回 `422` `database_connection_missing`，详见 [具名连接的迁移与 seeder](../../crates/plugins/docs/SEAORM.md#具名连接的迁移与-seeder)）：
 
 ```bash
 cargo run -- migrate status --connection analytics
@@ -235,7 +235,7 @@ cargo run -- db seed --connection analytics --force
 
 ## 演示数据
 
-`Seeder` 通过 `seed.db().await?` 获取一个数据库写事务，如果注册了多个 seeder 且中途有一个报错，整批数据都会自动回滚。如果想支持反复运行 `db seed` 而不插入重复数据，可以在脚本里先按唯一字段查询再插入（见 [SeaORM plugin 的 Seeder](../../plugins/seaorm/README.md#seeder)）。
+`Seeder` 通过 `seed.db().await?` 获取一个数据库写事务，如果注册了多个 seeder 且中途有一个报错，整批数据都会自动回滚。如果想支持反复运行 `db seed` 而不插入重复数据，可以在脚本里先按唯一字段查询再插入（见 [SeaORM plugin 的 Seeder](../../crates/plugins/docs/SEAORM.md#seeder)）。
 
 > [!IMPORTANT]
 > 使用内建账户体系 `AuthPlugin::with_accounts()` 时，账户存在 `kxed_users` 系统表里，`migrate fresh` 重建业务表时不会清空它（且 `ctx.accounts()?` 使用独立连接，不在 `seed.db()` 事务里）。因此在 seeder 里初始化默认管理员前，请先按用户名查一下是否已存在，避免第二次运行报 `409` `username_taken`。
@@ -265,7 +265,7 @@ impl Seeder for AdminSeeder {
 在开发依赖或测试环境开启 `kxed` 的 `testing` feature 后，可以从 `kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase}` 引入测试工具：
 
 - **用 `Factory` 批量造数**：实现 `Factory::definition(n)`（`n` 为递增序号，方便拼出不重复的邮箱或标题）后，一行 `factory::<NoteFactory>().count(20).create(&db)` 就能往测试库插入 20 条记录。
-- **每个测试独占临时库**：在 PostgreSQL 或 MySQL 上跑集成测试时，调 `TestDatabase::create(&admin_url)` 会自动创建一个随机名字的干净数据库，把 `database.url()` 传给被测应用，测试函数结束时自动删库清理（完整用法见 [SeaORM plugin 的测试数据](../../plugins/seaorm/README.md#测试数据)）。
+- **每个测试独占临时库**：在 PostgreSQL 或 MySQL 上跑集成测试时，调 `TestDatabase::create(&admin_url)` 会自动创建一个随机名字的干净数据库，把 `database.url()` 传给被测应用，测试函数结束时自动删库清理（完整用法见 [SeaORM plugin 的测试数据](../../crates/plugins/docs/SEAORM.md#测试数据)）。
 
 ## 常见排错
 
@@ -279,5 +279,5 @@ impl Seeder for AdminSeeder {
 ## 参考
 
 - [关系数据库](16-database.md)：在同一张表上实现分页查询、参数校验、多租户隔离与乐观锁
-- [SeaORM plugin](../../plugins/seaorm/README.md)：连接池配置、健康探测与多库迁移细则
+- [SeaORM plugin](../../crates/plugins/docs/SEAORM.md)：连接池配置、健康探测与多库迁移细则
 - [运维命令](09-commands.md)：`migrate` 全套子命令与 `db seed` 参数说明

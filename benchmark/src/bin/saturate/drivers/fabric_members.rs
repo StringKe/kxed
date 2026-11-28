@@ -3,7 +3,7 @@
 
 use super::fabric_session::KIND;
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     DegradedReason, Dest, EchoHandler, FabricDetector, FabricHandle, FabricSettings, NodeId,
     MAX_NODES,
 };

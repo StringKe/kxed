@@ -4,7 +4,7 @@ use super::keyed::runtime;
 use crate::ctx::AppCtxEvent;
 use crate::{event, on, App, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_task::storage::BeginWrite as _;
+use kxed_runtime::task::storage::BeginWrite as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;

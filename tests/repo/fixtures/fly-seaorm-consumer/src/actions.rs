@@ -1,10 +1,10 @@
 use crate::{model, procedures, resource::Notes};
-use kxed_livecell_fly::sdui::{
+use kxed_livecell::fly::sdui::{
     modal_field, ClientKind, ClientMessage, ComponentCall, ComponentUpdate, LivecellRuntime,
     Viewer, PROTOCOL_VERSION,
 };
-use kxed_livecell_fly::seaorm::SeaOrmStore;
-use kxed_livecell_fly::{EditPage, ResourceContract};
+use kxed_livecell::fly::seaorm::SeaOrmStore;
+use kxed_livecell::fly::{EditPage, ResourceContract};
 use serde_json::json;
 
 pub async fn verify(store: &SeaOrmStore<model::Entity>, viewer: &Viewer) {

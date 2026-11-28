@@ -1,0 +1,5 @@
+error: #[mutation] binds a record with `Found<..>`, which does no authorization; add can = "<action>" so the Policy judges the record
+  --> tests/procedure/ui/fail/found_without_can.rs:13:10
+   |
+13 | async fn rename_note(
+   |          ^^^^^^^^^^^

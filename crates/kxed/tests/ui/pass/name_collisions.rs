@@ -43,7 +43,7 @@ mod archive {
 fn duplicate_event_names_report_both_declarations_and_the_fix() {
     use kxed::event::Event;
     assert_eq!(billing::Invoice::NAME, archive::Invoice::NAME);
-    let error = kxed_event::EventPlugin::validate()
+    let error = kxed_runtime::event::EventPlugin::validate()
         .expect_err("duplicate event names must be rejected")
         .to_string();
     assert!(

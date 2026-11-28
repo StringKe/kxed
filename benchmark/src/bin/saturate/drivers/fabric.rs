@@ -1,6 +1,6 @@
 use crate::run::{long_cycle, saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
-use kxed_fabric::{
+use kxed_runtime::fabric::{
     tcp_pair, AskError, AskHandlerError, CountingHandler, Dest, EchoHandler, Envelope,
     FabricHandle, MailboxHandler, Reject, MAX_PAYLOAD,
 };

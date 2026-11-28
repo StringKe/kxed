@@ -155,7 +155,7 @@ App::new()
     .await
 ```
 
-`provide_with` 在启动与 `config check` 时都会同步运行，内部不要发网络请求；需要连接数据库后才能初始化的对象请改用 `App::plugins_with`（见 [Fly 的账户与会话](../../plugins/livecell/fly/docs/FLY.md#账户与会话)）。只想做跨字段联合检查而不生成共享对象时，使用 `App::config_rule(|config| { .. Ok(()) })`。
+`provide_with` 在启动与 `config check` 时都会同步运行，内部不要发网络请求；需要连接数据库后才能初始化的对象请改用 `App::plugins_with`（见 [Fly 的账户与会话](../../crates/livecell/docs/FLY.md#账户与会话)）。只想做跨字段联合检查而不生成共享对象时，使用 `App::config_rule(|config| { .. Ok(()) })`。
 
 ## 常用配置速查
 
@@ -172,7 +172,7 @@ App::new()
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | 调用有状态房间方法的默认超时时间 |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 多进程组网时的节点地址列表（逗号分隔），见 [跑多进程](10-cluster.md) |
 | `page.size` | `KXED__PAGE__SIZE` | `20` | 本篇自定义的 `PageConfig` 字段 |
-| `database.url` | `KXED__DATABASE__URL` | 空 | `SeaOrmPlugin` 主数据库连接串，见 [SeaORM plugin](../../plugins/seaorm/README.md) |
+| `database.url` | `KXED__DATABASE__URL` | 空 | `SeaOrmPlugin` 主数据库连接串，见 [SeaORM plugin](../../crates/plugins/docs/SEAORM.md) |
 
 全部配置项与组合约束详见 [配置参考](../CONFIGURATION.md) 与 [推导默认值与键间约束](../CONFIGURATION.md#推导默认值与键间约束)。
 
@@ -207,7 +207,7 @@ App::new()
 
 TOML 文件和环境变量只在进程启动时读取一次。如果像免费试用天数、发票编号前缀这类业务参数需要运营人员在管理后台随时修改、不重启进程就生效，可以开启 `settings` feature，在 `SeaOrmPlugin` 之后挂载 `SettingsPlugin` 并把 `SettingsPlugin::migrations()` 加入数据库迁移：
 
-<!-- 不编译：本篇工程没有打开 settings feature；同样的写法由 plugins/settings/README.md 的 doctest 编译 -->
+<!-- 不编译：本篇工程没有打开 settings feature；同样的写法由 crates/plugins/docs/SETTINGS.md 的 doctest 编译 -->
 ```rust,ignore
 #[derive(SettingsGroup, Serialize, Deserialize, Default)]
 #[settings(label = "Billing")]
@@ -223,7 +223,7 @@ async fn extend_trial(ctx: AppCtx) -> Result<i64, AppErr> {
 }
 ```
 
-首次读取时返回 `Default` 默认值和版本号 `0`；保存时如果别人刚好抢先改过导致版本号对不上，会返回 `409` `settings_version_conflict` 防止互相覆盖。多进程部署时每个节点默认每 `settings.refresh_interval`（`5s`）自动刷新一次最新值；配合 Fly 后台还能直接用 `SettingsPage` 生成可视化设置表单，详见 [settings README](../../plugins/settings/README.md#fly-设置页)。
+首次读取时返回 `Default` 默认值和版本号 `0`；保存时如果别人刚好抢先改过导致版本号对不上，会返回 `409` `settings_version_conflict` 防止互相覆盖。多进程部署时每个节点默认每 `settings.refresh_interval`（`5s`）自动刷新一次最新值；配合 Fly 后台还能直接用 `SettingsPage` 生成可视化设置表单，详见 [settings README](../../crates/plugins/docs/SETTINGS.md#fly-设置页)。
 
 ## 常见排错
 

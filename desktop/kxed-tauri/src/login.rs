@@ -2,7 +2,7 @@
 
 use crate::desktop::Desktop;
 use kxed_core::{AppErr, SecretString, StatusCode};
-use kxed_procedure::{placement_conflict, RemoteProcedures, RpcRouter, WireOutput};
+use kxed_runtime::procedure::{placement_conflict, RemoteProcedures, RpcRouter, WireOutput};
 use serde_json::Value;
 use std::sync::atomic::Ordering;
 use std::time::Duration;

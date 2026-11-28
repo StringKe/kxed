@@ -20,8 +20,8 @@ error[E0271]: expected `impl Future<Output = Result<Done, Box<dyn Error + Send +
    |
    = note: expected enum `Result<Done, LedgerError>`
               found enum `Result<Done, Box<(dyn StdError + Send + std::marker::Sync + 'static)>>`
-note: required by a bound in `kxed_resident::Handles::handle::{anon_assoc#0}`
-  --> $WORKSPACE/capabilities/resident/src/message/mod.rs
+note: required by a bound in `kxed::prelude::Handles::handle::{anon_assoc#0}`
+  --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    |     ) -> impl Future<Output = Result<<Self as Handles<M>>::Reply, Self::Error>> + Send;
    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Handles::handle::{anon_assoc#0}`
@@ -48,8 +48,8 @@ error[E0271]: expected `impl Future<Output = Result<Done, OrderError>>` to be a 
    |
    = note: expected enum `Result<Done, LedgerError>`
               found enum `Result<Done, OrderError>`
-note: required by a bound in `kxed_resident::Handles::handle::{anon_assoc#0}`
-  --> $WORKSPACE/capabilities/resident/src/message/mod.rs
+note: required by a bound in `kxed::prelude::Handles::handle::{anon_assoc#0}`
+  --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    |     ) -> impl Future<Output = Result<<Self as Handles<M>>::Reply, Self::Error>> + Send;
    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Handles::handle::{anon_assoc#0}`

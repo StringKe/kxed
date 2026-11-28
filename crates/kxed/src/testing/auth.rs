@@ -1,6 +1,6 @@
 use super::{TestApp, TestClient};
 use kxed_core::ExposeSecret;
-use kxed_plugin_auth::{AuthGuards, AuthPrincipal, LoginOptions};
+use kxed_plugins::auth::{AuthGuards, AuthPrincipal, LoginOptions};
 use std::net::IpAddr;
 
 impl TestApp {
@@ -72,7 +72,7 @@ impl TestApp {
         feature = "seaorm-mysql"
     ))]
     pub async fn create_account(&self, username: &str, password: &str) -> AuthPrincipal {
-        use kxed_plugin_auth::AppCtxAuth;
+        use kxed_plugins::auth::AppCtxAuth;
         let accounts = self.running.app().accounts().unwrap_or_else(|error| {
             panic!("create_account needs AuthPlugin::new().with_accounts(): {error}")
         });

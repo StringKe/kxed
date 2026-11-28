@@ -101,8 +101,9 @@ fn env_git_tag() -> Option<String> {
 }
 
 fn print_plan(root: &Path, plan: &PublishPlan) {
+    let max_layer = plan.crates.iter().map(|c| c.layer).max().unwrap_or(0);
     println!(
-        "kxed publish plan: version = {} | stage = {} | prerelease = {} ({} crates across layers 0..=10)",
+        "kxed publish plan: version = {} | stage = {} | prerelease = {} ({} crates across layers 0..={max_layer})",
         plan.version,
         plan.stage.as_str(),
         plan.prerelease,

@@ -59,8 +59,8 @@ async fn a_relayed_notification_the_receiver_cannot_render_is_counted_as_rejecte
         "message": "x".repeat(20 * 1024),
     }});
     peer.tell_segmented(
-        kxed_fabric::Dest::Node(app_node(&peer)),
-        kxed_fabric::KIND_PLUGIN_SESSION,
+        kxed_runtime::fabric::Dest::Node(app_node(&peer)),
+        kxed_runtime::fabric::KIND_PLUGIN_SESSION,
         bytes::Bytes::from(header),
         bytes::Bytes::from(relay.to_string()),
     )

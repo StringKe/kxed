@@ -10,14 +10,8 @@ use std::path::Path;
 const DOCS: &str = "docs";
 /// FLY-GUIDE 由 guide-check 逐节重建成工程编译，`docs/guide/` 分篇不在 `docs/` 直下；
 /// LIVECELL-COMPONENT 同时挂进 rustdoc，两道都查。
-const EXEMPT: &[&str] = &["plugins/livecell/fly/docs/FLY-GUIDE.md"];
-const CRATE_ROOTS: &[&str] = &[
-    "crates/",
-    "capabilities/",
-    "plugins/",
-    "examples/",
-    "benchmark/",
-];
+const EXEMPT: &[&str] = &["crates/livecell/docs/FLY-GUIDE.md"];
+const CRATE_ROOTS: &[&str] = &["crates/", "examples/", "benchmark/"];
 const REASON_OPEN: &str = "<!-- 不编译：";
 const REASON_CLOSE: &str = "-->";
 const ATTRIBUTES: &[&str] = &[

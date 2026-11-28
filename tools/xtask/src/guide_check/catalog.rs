@@ -13,10 +13,10 @@ pub(crate) struct Guide {
 
 pub(crate) const GUIDE_DIR: &str = "docs/guide";
 pub(crate) const SINGLE: &[(&str, &str)] = &[
-    ("fly-guide", "plugins/livecell/fly/docs/FLY-GUIDE.md"),
+    ("fly-guide", "crates/livecell/docs/FLY-GUIDE.md"),
     (
         "livecell-component",
-        "plugins/livecell/sdui/docs/LIVECELL-COMPONENT.md",
+        "crates/livecell/docs/LIVECELL-COMPONENT.md",
     ),
 ];
 

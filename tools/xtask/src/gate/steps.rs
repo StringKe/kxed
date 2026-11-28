@@ -25,7 +25,7 @@ pub struct Step {
 const NO_ENV: &[(&str, &str)] = &[];
 /// HTML 只是 lint 的副产物，不发布；stable rustdoc 没有不产 HTML 的 lint 方式。
 const RUSTDOC_LINT: &[(&str, &str)] = &[("RUSTDOCFLAGS", "-D warnings")];
-const ENGINE: Option<&str> = Some("plugins/livecell/engine");
+const ENGINE: Option<&str> = Some("crates/livecell");
 
 fn spawn(
     name: &'static str,

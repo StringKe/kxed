@@ -8,13 +8,18 @@ repository.workspace = true
 homepage.workspace = true
 keywords = ["macros", "proc-macro", "rpc", "task", "backend"]
 categories = ["asynchronous", "web-programming"]
-description = "Procedural macros for kxed procedures, tasks, events, residents, commands, and configuration sections"
+description = "Procedural macros for kxed procedures, tasks, events, residents, commands, configuration sections, SeaORM entities, and settings groups"
 documentation = "https://docs.rs/kxed-macros"
 readme = "README.md"
 exclude = ["tests/**"]
 
 [lib]
 proc-macro = true
+
+[features]
+default = []
+seaorm = []
+settings = []
 
 [dependencies]
 proc-macro-crate = { workspace = true, default-features = true }

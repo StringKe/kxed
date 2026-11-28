@@ -1,6 +1,6 @@
 use super::setters::failures;
 
-const SDUI: &str = "plugins/livecell/sdui/src/lib.rs";
+const SDUI: &str = "crates/livecell/src/sdui/mod.rs";
 
 #[test]
 fn component_switches_in_the_two_shapes_pass() {
@@ -77,7 +77,7 @@ fn bare_bool_switches_display_prefixes_and_unpaired_visible_fail() {
 
 #[test]
 fn engine_value_types_take_with_prefixed_bools() {
-    let engine = "plugins/livecell/engine/src/live/viewer.rs";
+    let engine = "crates/livecell/src/live/viewer.rs";
     let source = [
         "impl ViewerTenant {",
         "    pub fn current(mut self, current: bool) -> Self {",
@@ -102,8 +102,8 @@ fn html_builders_and_code_outside_livecell_are_not_checked() {
         "}",
     ];
     for path in [
-        "plugins/livecell/engine/src/elements/attributes.rs",
-        "plugins/livecell/plugin/src/lib.rs",
+        "crates/livecell/src/elements/attributes.rs",
+        "crates/plugins/src/livecell/mod.rs",
     ] {
         assert_eq!(failures(path, &source), Vec::<String>::new());
     }

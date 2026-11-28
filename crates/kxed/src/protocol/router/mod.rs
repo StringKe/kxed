@@ -39,7 +39,7 @@ pub struct Router<Scope = TopLevel> {
     /// 只有组能设，见 `RouteGroup::deprecated`。
     deprecation: Deprecation,
     #[cfg(feature = "openapi")]
-    pub(crate) api_docs: kxed_plugin_openapi::RouteDocs,
+    pub(crate) api_docs: kxed_plugins::openapi::RouteDocs,
     scope: PhantomData<fn() -> Scope>,
 }
 

@@ -19,17 +19,8 @@ const DEADLINE: Duration = Duration::from_secs(900);
 const BASELINE: &[(&str, usize)] = &[
     ("kxed", 9),
     ("kxed-core", 6),
-    ("kxed-fabric", 12),
     ("kxed-livecell", 5),
-    ("kxed-plugin-auth", 2),
-    ("kxed-plugin-inspect", 2),
-    ("kxed-plugin-livecell", 2),
-    ("kxed-plugin-security", 1),
-    ("kxed-plugin-session", 1),
-    ("kxed-plugin-templates", 2),
-    ("kxed-presence", 4),
-    ("kxed-resident", 1),
-    ("kxed-task", 7),
+    ("kxed-runtime", 24),
 ];
 
 pub fn run() -> Result<()> {

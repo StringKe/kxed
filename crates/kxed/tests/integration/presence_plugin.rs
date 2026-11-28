@@ -1,6 +1,6 @@
 use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::App;
-use kxed_presence::{PresencePlugin, PresenceService};
+use kxed_runtime::presence::{PresencePlugin, PresenceService};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
