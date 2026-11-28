@@ -76,14 +76,7 @@ fn run_package(root: &Path, package: &str) -> Result<String> {
     std::fs::create_dir_all(log.parent().context("loom log has no parent")?)?;
     let file = std::fs::File::create(&log)?;
     let mut command = Command::new("cargo");
-    let mut args = vec![
-        "test",
-        "--locked",
-        "--release",
-        "--lib",
-        "-p",
-        package,
-    ];
+    let mut args = vec!["test", "--locked", "--release", "--lib", "-p", package];
     if package == "kxed-runtime" {
         args.extend(["--features", "fabric,presence,resident,task"]);
     }
