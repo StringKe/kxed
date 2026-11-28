@@ -4,6 +4,7 @@ pub const DEFAULT_RETRY_WAIT_SECS: u64 = 610;
 pub const RETRY_SAFETY_BUFFER_SECS: u64 = 10;
 pub const NEW_CRATE_BURST_LIMIT: usize = 5;
 pub const NEW_CRATE_PACING_SECS: u64 = 540;
+pub const EXISTING_CRATE_BURST_LIMIT: usize = 30;
 pub const EXISTING_CRATE_PACING_SECS: u64 = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +33,7 @@ pub struct PacingState {
     pub new_crates_published: usize,
     pub new_crate_throttled: bool,
     pub last_new_crate_at: Option<SystemTime>,
+    pub existing_crates_published: usize,
     pub existing_crate_throttled: bool,
     pub last_existing_crate_at: Option<SystemTime>,
 }
@@ -42,6 +44,7 @@ impl PacingState {
             self.new_crates_published += 1;
             self.last_new_crate_at = Some(now);
         } else {
+            self.existing_crates_published += 1;
             self.last_existing_crate_at = Some(now);
         }
     }
@@ -59,7 +62,10 @@ impl PacingState {
             && (self.new_crate_throttled || self.new_crates_published >= NEW_CRATE_BURST_LIMIT)
         {
             (self.last_new_crate_at?, NEW_CRATE_PACING_SECS)
-        } else if !is_new && self.existing_crate_throttled {
+        } else if !is_new
+            && (self.existing_crate_throttled
+                || self.existing_crates_published >= EXISTING_CRATE_BURST_LIMIT)
+        {
             (self.last_existing_crate_at?, EXISTING_CRATE_PACING_SECS)
         } else {
             return None;

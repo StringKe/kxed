@@ -2,8 +2,8 @@ use super::options::parse;
 use super::rate_limit::{
     compute_retry_wait, decide_after_rate_limit, is_already_uploaded, is_rate_limited,
     parse_try_again_after, start_after_wait, BatchAction, PacingState, DEFAULT_RETRY_WAIT_SECS,
-    EXISTING_CRATE_PACING_SECS, NEW_CRATE_BURST_LIMIT, NEW_CRATE_PACING_SECS,
-    RETRY_SAFETY_BUFFER_SECS,
+    EXISTING_CRATE_BURST_LIMIT, EXISTING_CRATE_PACING_SECS, NEW_CRATE_BURST_LIMIT,
+    NEW_CRATE_PACING_SECS, RETRY_SAFETY_BUFFER_SECS,
 };
 use super::registry::sparse_index_url;
 use super::summary::{write_github_output, write_github_summary, PublishSummary};
@@ -144,6 +144,24 @@ fn leaky_bucket_pacing_gates_new_and_existing_crates_and_start_after() {
     assert_eq!(
         existing_pace.wait,
         Duration::from_secs(EXISTING_CRATE_PACING_SECS - 20)
+    );
+
+    let mut existing_burst = PacingState::default();
+    for i in 0..EXISTING_CRATE_BURST_LIMIT {
+        existing_burst.record_success(false, base + Duration::from_secs(i as u64));
+        if i + 1 < EXISTING_CRATE_BURST_LIMIT {
+            assert!(existing_burst
+                .pacing_wait(false, base + Duration::from_secs(i as u64 + 1))
+                .is_none());
+        }
+    }
+    let after_existing_burst = base + Duration::from_secs(EXISTING_CRATE_BURST_LIMIT as u64);
+    let burst_pace = existing_burst
+        .pacing_wait(false, after_existing_burst + Duration::from_secs(10))
+        .unwrap();
+    assert_eq!(
+        burst_pace.wait,
+        Duration::from_secs(EXISTING_CRATE_PACING_SECS - 11)
     );
 }
 

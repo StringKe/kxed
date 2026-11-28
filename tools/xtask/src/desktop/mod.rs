@@ -34,6 +34,10 @@ pub fn run(args: Vec<String>) -> Result<()> {
 }
 
 /// 从根锁复制后让 cargo 只补 desktop 独有的包并删掉未用条目，共有包沿用根锁版本。
+pub(crate) fn sync_lock() -> Result<()> {
+    lock()
+}
+
 fn lock() -> Result<()> {
     let root = support::workspace_root();
     let lock = root.join("desktop/Cargo.lock");

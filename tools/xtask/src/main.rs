@@ -1,4 +1,5 @@
 mod bench_compare;
+mod bump_version;
 mod cloudflare;
 mod code_shape;
 mod compose;
@@ -79,6 +80,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "package" => no_arguments(&command, args, package::run),
         "publish-plan" => no_arguments(&command, args, publish_plan::run),
         "publish" => publish::run(args),
+        "bump-version" => bump_version::run(args),
         "guide-check" => guide_check::run(args),
         "readme-consumer" => readme_consumer::run(args),
         "protocol-smoke" => protocol::run(args),
@@ -154,6 +156,7 @@ fn print_help() {
            package\n\
            publish-plan\n\
            {publish}\n\
+           {bump_version}\n\
            {guide_check}\n\
            {readme_consumer}\n\
            protocol-smoke [options]\n\
@@ -186,6 +189,7 @@ fn print_help() {
         config_check = config_check::USAGE,
         verify_all = verify_all::USAGE,
         publish = publish::USAGE,
+        bump_version = bump_version::USAGE,
         guide_check = guide_check::USAGE,
         readme_consumer = readme_consumer::USAGE,
         upgrade_mix = upgrade_mix::USAGE,

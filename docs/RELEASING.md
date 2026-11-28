@@ -32,12 +32,12 @@ kxed 所有公开 crate 同步发布至 crates.io，并通过 GitHub Actions 统
 
 按顺序执行以下 6 步完成本地门禁验收与自动化发版：
 
-1. **更新版本号与变更日志**：将根 `Cargo.toml`（及第 0 层四个包）的版本号更新为目标 `0.0.<N>-alpha`，把 [CHANGELOG](../CHANGELOG.md) 中 `Unreleased` 下积累的公开变更归入 `## [0.0.<N>-alpha]` 小节，运行 `cargo xtask publish-plan` 核对 50 个可发布包的拓扑层级与版本一致性。
+1. **一键更新版本号与变更日志**：运行 `cargo xtask bump-version --next-alpha`（支持 `--dry-run` 预演或传入显式目标版本 `0.0.<N>-alpha`，受阶段门禁保护），自动同步根 `Cargo.toml`、第 0 层 4 个副本、外部消费者测试 fixture、前端配套包、教程文档、`CHANGELOG.md` 归档节以及 `Cargo.lock` / `desktop/Cargo.lock`，并自动执行 `manifest-check`；随后运行 `cargo xtask publish-plan` 核对 50 个可发布包的拓扑层级。
 2. **执行本地静态与全栈门禁**：运行 `cargo xtask gate` 确保全步骤 `PASS`；运行 `KXED_DEPLOY_DOCKER=1 cargo xtask release` 确保打包、许可证、rustdoc 与部署静态校验全部 `PASS` 且无 `SKIP`（前置工具见 [贡献指南](../CONTRIBUTING.md#本地门禁)）。
 3. **执行可靠性与全量聚合验证**：在具备 root 权限的 Linux 环境运行 `cargo xtask reliability`；收尾阶段执行统一入口 `cargo xtask verify-all`（覆盖 gate、release、基准、部署冒烟、真实数据库/KV 轮次、fuzz、reliability 与 `readme-consumer`），确保报告零 `FAIL`、零 `UNKNOWN`。
 4. **本地干跑打包与独立消费者验证**：运行 `cargo xtask publish --alpha --dry-run`（命令同时支持 `--beta`、`--stable` 或 `--stage <alpha|beta|stable>`，当前门禁仅放行 `alpha`）预检全部 50 个 crate 的可打包性，并执行 `cargo xtask readme-consumer --out <dir>` 确认根 README「快速开始」工程在零补丁下编译启动并响应 `GET / -> 200`。
 5. **单线快进推送主干**：提交版本变更并以单线历史快进（fast-forward）推送到 `main` 分支，等待 GitHub Actions 工作流 `CI`（`.github/workflows/ci.yml`）全部通过。
-6. **推送版本标签触发自动发版**：创建并推送标签 `git tag v0.0.<N>-alpha && git push origin v0.0.<N>-alpha`，触发 GitHub Actions 工作流 `Publish`（`.github/workflows/publish.yml`，监听 `v0.0.*` 标签与 `workflow_dispatch` 手动触发）。工作流核验 `RELEASE_STAGE_GATE: alpha` 与 `tag == v<version>` 通过后，经 crates.io OIDC Trusted Publishing（或 `CARGO_REGISTRY_TOKEN`）调用 `cargo xtask publish --stage alpha --tag v0.0.<N>-alpha` 按第 `0 -> 10` 层幂等发布全部 50 个包（已存在同版本自动 `SKIP` 续传；本机排障支持 `--from-layer <0..=10>` 与 `--only <crate>`），并按渠道自动创建 GitHub Release（`alpha` / `beta` 标记 `prerelease: true`）。
+6. **推送版本标签触发全自动发版**：创建并推送签名标签 `git tag -s v0.0.<N>-alpha -m "kxed v0.0.<N>-alpha" && git push origin v0.0.<N>-alpha`，触发 GitHub Actions 工作流 `Publish`（`.github/workflows/publish.yml`，监听 `v0.0.*` 标签与 `workflow_dispatch` 手动触发）。工作流核验 `RELEASE_STAGE_GATE: alpha` 与 `tag == v<version>` 通过后，通过 4 棒串行自动接力与 crates.io 漏桶感知节拍器（新 crate 5 个 burst 后每 10 分钟 1 个，已有 crate 30 个 burst 后每分钟 1 个，已上架版本自动 `SKIP`）无人值守发布全部 50 个包，并在 50/50 全部上架后自动创建 GitHub Release（`alpha` / `beta` 标记 `prerelease: true`）。
 
 ## 打包依赖顺序
 
