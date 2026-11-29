@@ -72,20 +72,32 @@ impl<Scope> Router<Scope> {
             self.prefix.clone()
         }
     }
+}
 
-    /// 组的中间件只包 axum 路由；WebSocket 路由另由 runtime 挂载，中间件到不了它，带 layer 的组因此拒绝登记 WebSocket。
-    /// 顶层同一条规则，见 [`Router::top_level_layer_error`]。
-    fn absorb(&mut self, #[allow(unused_mut)] mut group: RouteGroup) -> &mut Self {
-        let label = group.label();
-        #[cfg(feature = "openapi")]
-        let api_docs = std::mem::take(&mut group.api_docs);
+pub(super) struct FinalizedGroup {
+    pub(super) inner: AxumRouter,
+    pub(super) ws: Vec<crate::runtime::WsRoute>,
+    pub(super) table: Vec<kxed_core::command::RouteInfo>,
+    #[cfg(feature = "openapi")]
+    pub(super) api_docs: kxed_plugins::openapi::RouteDocs,
+}
+
+impl<Scope> Router<Scope> {
+    /// 校验子组内的弃用头、中间件与 WebSocket 约束并套上组级中间件；失败时把诊断写入 `startup_errors` 并返回 `None`。
+    pub(super) fn finalize_group(
+        &mut self,
+        group: RouteGroup,
+        label: &str,
+    ) -> Option<FinalizedGroup> {
         let Router {
             inner,
             ws,
             startup_errors,
-            mut table,
+            table,
             mut layers,
             deprecation,
+            #[cfg(feature = "openapi")]
+            api_docs,
             ..
         } = group;
         let registered_cleanly = startup_errors.is_empty();
@@ -104,7 +116,7 @@ impl<Scope> Router<Scope> {
                 self.startup_errors.push(format!(
                     "route group {label} is deprecated and has WebSocket routes, and the Deprecation and Sunset headers never reach a WebSocket route; register the WebSocket route outside the group"
                 ));
-                return self;
+                return None;
             }
             if table.is_empty() {
                 if registered_cleanly {
@@ -112,7 +124,7 @@ impl<Scope> Router<Scope> {
                         "route group {label} is deprecated but has no routes; add routes to the group or remove deprecated and sunset"
                     ));
                 }
-                return self;
+                return None;
             }
             match deprecation.layer() {
                 // 排在最前就套在最外层：组内中间件的拒绝响应同样带弃用头。
@@ -120,7 +132,7 @@ impl<Scope> Router<Scope> {
                 Err(reason) => {
                     self.startup_errors
                         .push(format!("route group {label}: {reason}"));
-                    return self;
+                    return None;
                 }
             }
         }
@@ -128,7 +140,7 @@ impl<Scope> Router<Scope> {
             self.startup_errors.push(format!(
                 "route group {label} has a layer and WebSocket routes, and a group layer never runs on a WebSocket route; register the WebSocket route outside the group and check access in its handler"
             ));
-            return self;
+            return None;
         }
         // axum 对没有路由的 route_layer 以 panic 拒绝，这里提前拦截并仅在组内路由注册无错时追加诊断，避免重复报错。
         if !layers.is_empty() && table.is_empty() {
@@ -137,8 +149,45 @@ impl<Scope> Router<Scope> {
                     "route group {label} has a layer but no routes; add routes to the group or remove the layer"
                 ));
             }
-            return self;
+            return None;
         }
+        // 后套的 layer 在外层先执行，逆序套上之后先写的先执行。
+        let wrapped = match catch_route_conflict(move || {
+            layers
+                .into_iter()
+                .rev()
+                .fold(inner, |router, layer| layer(router))
+        }) {
+            Ok(router) => router,
+            Err(reason) => {
+                self.startup_errors
+                    .push(format!("conflicting route group {label}: {reason}"));
+                return None;
+            }
+        };
+        Some(FinalizedGroup {
+            inner: wrapped,
+            ws,
+            table,
+            #[cfg(feature = "openapi")]
+            api_docs,
+        })
+    }
+
+    /// 组的中间件只包 axum 路由；WebSocket 路由另由 runtime 挂载，中间件到不了它，带 layer 的组因此拒绝登记 WebSocket。
+    /// 顶层同一条规则，见 [`Router::top_level_layer_error`]。
+    fn absorb(&mut self, group: RouteGroup) -> &mut Self {
+        let label = group.label();
+        let Some(finalized) = self.finalize_group(group, &label) else {
+            return self;
+        };
+        let FinalizedGroup {
+            inner,
+            ws,
+            mut table,
+            #[cfg(feature = "openapi")]
+            api_docs,
+        } = finalized;
         for route in ws {
             if self.ws.iter().any(|known| known.path == route.path) {
                 self.startup_errors
@@ -149,15 +198,7 @@ impl<Scope> Router<Scope> {
             }
         }
         let current = self.inner.clone();
-        // 后套的 layer 在外层先执行，逆序套上之后先写的先执行。
-        let merged = catch_route_conflict(move || {
-            let wrapped = layers
-                .into_iter()
-                .rev()
-                .fold(inner, |router, layer| layer(router));
-            current.merge(wrapped)
-        });
-        match merged {
+        match catch_route_conflict(move || current.merge(inner)) {
             Ok(router) => {
                 self.inner = router;
                 self.table.extend(table);

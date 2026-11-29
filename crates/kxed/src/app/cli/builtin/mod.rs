@@ -112,7 +112,7 @@ pub(crate) fn separate_ws(
     public: bool,
 ) -> Option<SocketAddr> {
     let has_ws_routes = || {
-        !app.router.ws.is_empty()
+        app.router.has_ws_routes(repository)
             || kxed_runtime::procedure::route_table(
                 repository,
                 app.api_version,

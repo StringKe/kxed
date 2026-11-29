@@ -2,6 +2,9 @@
 mod api;
 mod deprecation;
 mod group;
+mod host;
+mod host_config;
+mod host_dispatch;
 mod mount;
 mod resource;
 #[cfg(test)]
@@ -16,6 +19,7 @@ use axum::Router as AxumRouter;
 use deprecation::Deprecation;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
+pub(crate) use host_dispatch::{HostDispatch, HostDispatchSlot};
 use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 pub(crate) use mount::AxumMount;
@@ -32,6 +36,7 @@ pub struct Router<Scope = TopLevel> {
     pub(crate) ws: Vec<WsRoute>,
     pub(crate) startup_errors: Vec<String>,
     table: Vec<RouteInfo>,
+    host_entries: Vec<host::HostEntry>,
     /// 外层各组前缀的拼接，顶层为空。
     prefix: String,
     /// 组的在组的闭包返回后套上，顶层的在 [`Router::finish`] 套上，所以与书写位置无关。
@@ -50,6 +55,7 @@ impl<Scope> Router<Scope> {
             ws: Vec::new(),
             startup_errors: Vec::new(),
             table: Vec::new(),
+            host_entries: Vec::new(),
             prefix,
             layers: Vec::new(),
             deprecation: Deprecation::default(),
@@ -223,7 +229,13 @@ impl<Scope> Router<Scope> {
     /// `ctx.route_url` 按名字反查完整路径；组装时由 `App::route_names` 合并 REST 投影后放进 `AppState`。
     #[cfg(test)]
     pub(crate) fn route_names(&self) -> kxed_core::command::RouteNames {
-        kxed_core::command::RouteNames::new(&self.table)
+        kxed_core::command::RouteNames::new(
+            self.table.iter().chain(
+                self.host_entries
+                    .iter()
+                    .flat_map(|entry| entry.table.iter()),
+            ),
+        )
     }
 
     /// 名字为空或已被本表另一条路由占用时给出启动错误；组内的名字在并入外层时再与外层核对。
@@ -234,6 +246,11 @@ impl<Scope> Router<Scope> {
         let taken = self
             .table
             .iter()
+            .chain(
+                self.host_entries
+                    .iter()
+                    .flat_map(|entry| entry.table.iter()),
+            )
             .find(|info| info.name.as_deref() == Some(name))?;
         Some(format!(
             "duplicate route name {name:?}: {path} and {} both use it, and ctx.route_url needs one path per name",
@@ -259,12 +276,12 @@ impl Router {
             return Err(error);
         }
         self.finish();
-        if let Some(error) = self.startup_errors.into_iter().next() {
-            Err(error)
+        if let Some(error) = self.startup_errors.first() {
+            Err(error.clone())
         } else if !self.ws.is_empty() {
             Err("Router::into_axum cannot discard registered WebSocket routes".to_owned())
         } else {
-            Ok(self.inner)
+            self.into_static_axum()
         }
     }
 

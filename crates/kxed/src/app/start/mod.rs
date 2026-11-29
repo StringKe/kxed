@@ -67,6 +67,7 @@ impl App {
         if !section_errors.is_empty() {
             return Err(super::cli::exit::ConfigErrors(section_errors).into());
         }
+        self.router.claim_host_config_keys(&repository);
         super::config_report::check_unclaimed(&repository, strict_config)?;
         self.build_configured(&repository)?;
         super::config_report::check_unregistered_owners(&repository, &registered, strict_config)?;

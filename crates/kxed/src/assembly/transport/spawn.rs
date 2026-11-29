@@ -7,10 +7,10 @@ use crate::protocol::http::{compression, health_router, ConnectionScope, HttpSta
 use crate::protocol::tls::TlsHandshake;
 use crate::protocol::{
     mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer,
-    track_http_requests,
+    track_http_requests, HostDispatch,
 };
 use crate::protocol::{Router, TcpService, UdpService};
-use crate::runtime::{CompressionSettings, HttpListener, Runtime, RuntimeTask};
+use crate::runtime::{HttpListener, Runtime, RuntimeTask};
 use axum::http::StatusCode;
 use axum::Router as AxumRouter;
 use kxed_core::{catch_route_conflict, claims_reserved_http_path};
@@ -57,6 +57,7 @@ impl TransportPlugin {
         let PendingTransport {
             runtime,
             router,
+            ws_host_dispatch,
             sockets,
             tls,
         } = pending;
@@ -90,14 +91,13 @@ impl TransportPlugin {
         } else {
             health.clone()
         };
-        let (http_router, separate_ws_router) = merge_public_routes(
+        let (http_router, separate_ws_router) = self.merge_public_routes(
             public_health,
             router,
+            ws_host_dispatch,
             pipeline,
             runtime.clone(),
             separate_ws,
-            self.public_enabled,
-            self.serve.compression.as_ref(),
         )?;
         let public_kind = if separate_mgmt && self.public_enabled {
             HttpListener::Business
@@ -230,44 +230,51 @@ fn bound_operations(router: AxumRouter) -> AxumRouter {
         .layer(RequestBodyLimitLayer::new(OPERATIONS_BODY_LIMIT))
 }
 
-fn merge_public_routes(
-    health: AxumRouter,
-    router: Router,
-    pipeline: SealedHttpPipeline,
-    runtime: Arc<Runtime>,
-    separate_ws: bool,
-    public_enabled: bool,
-    compression: Option<&CompressionSettings>,
-) -> PluginResult<(AxumRouter, Option<AxumRouter>)> {
-    let graph_panicked = |panic: String| {
-        PluginError::message(format!(
-            "public HTTP route graph construction panicked: {panic}"
-        ))
-    };
-    let (user_router, separate) = catch_route_conflict(|| {
-        let mut user_router = router.inner;
-        if public_enabled && !separate_ws {
-            user_router = mount_ws_routes(user_router, &router.ws, runtime.clone());
+impl TransportPlugin {
+    fn merge_public_routes(
+        &self,
+        health: AxumRouter,
+        router: Router,
+        ws_host_dispatch: Option<HostDispatch>,
+        pipeline: SealedHttpPipeline,
+        runtime: Arc<Runtime>,
+        separate_ws: bool,
+    ) -> PluginResult<(AxumRouter, Option<AxumRouter>)> {
+        let graph_panicked = |panic: String| {
+            PluginError::message(format!(
+                "public HTTP route graph construction panicked: {panic}"
+            ))
+        };
+        let (user_router, separate) = catch_route_conflict(|| {
+            let mut user_router = router.inner;
+            if self.public_enabled && !separate_ws {
+                user_router = mount_ws_routes(user_router, &router.ws, runtime.clone());
+            }
+            let separate = separate_ws.then(|| {
+                let ws_router = mount_ws_routes(AxumRouter::new(), &router.ws, runtime.clone());
+                match ws_host_dispatch {
+                    Some(dispatch) => dispatch.wrap(ws_router),
+                    None => ws_router,
+                }
+            });
+            pipeline
+                .apply(PublicHttpGraphs::new(user_router, separate))
+                .into_parts()
+        })
+        .map_err(graph_panicked)?;
+        // 保留路径必须在 transform 之后的最终 graph 上单独校验：management 分离时公网侧 health 为空路由，不会在 merge 时触发路由冲突，需显式拦截占用 `/metrics` 等保留路径的 `http_transform`。
+        if claims_reserved_http_path(&user_router) {
+            return Err(PluginError::message(RESERVED_PATH_CLAIMED));
         }
-        let separate =
-            separate_ws.then(|| mount_ws_routes(AxumRouter::new(), &router.ws, runtime.clone()));
-        pipeline
-            .apply(PublicHttpGraphs::new(user_router, separate))
-            .into_parts()
-    })
-    .map_err(graph_panicked)?;
-    // 保留路径必须在 transform 之后的最终 graph 上单独校验：management 分离时公网侧 health 为空路由，不会在 merge 时触发路由冲突，需显式拦截占用 `/metrics` 等保留路径的 `http_transform`。
-    if claims_reserved_http_path(&user_router) {
-        return Err(PluginError::message(RESERVED_PATH_CLAIMED));
+        if !self.public_enabled {
+            return Ok((health, None));
+        }
+        let (user_router, separate) =
+            crate::protocol::http::maintenance::guard(&runtime.plugin_state, user_router, separate);
+        // 压缩只套在业务 graph 上，合并进来的 operations 端点不压缩。
+        let user_router = compression::layer(user_router, self.serve.compression.as_ref());
+        catch_route_conflict(|| (health.merge(user_router), separate)).map_err(graph_panicked)
     }
-    if !public_enabled {
-        return Ok((health, None));
-    }
-    let (user_router, separate) =
-        crate::protocol::http::maintenance::guard(&runtime.plugin_state, user_router, separate);
-    // 压缩只套在业务 graph 上，合并进来的 operations 端点不压缩。
-    let user_router = compression::layer(user_router, compression);
-    catch_route_conflict(|| (health.merge(user_router), separate)).map_err(graph_panicked)
 }
 
 const RESERVED_PATH_CLAIMED: &str =

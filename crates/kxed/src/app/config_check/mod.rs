@@ -178,6 +178,7 @@ impl App {
         report
             .errors
             .extend(super::config_report::claim_sections(repository, &readers));
+        self.router.claim_host_config_keys(repository);
         report.unclaimed = repository.unclaimed_namespaces();
         report
             .hints

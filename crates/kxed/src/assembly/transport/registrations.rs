@@ -1,10 +1,12 @@
 use super::MAX_TCP_FRAME_LEN;
 use crate::app::Listeners;
-use crate::plugin::PluginResult;
+use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::{Router, TcpService, UdpService};
+use kxed_core::ConfigRepository;
 
 pub(super) fn check_registrations(
     router: Option<&Router>,
+    repository: &ConfigRepository,
     tcp: &Listeners<TcpService>,
     udp: &Listeners<UdpService>,
     public_enabled: bool,
@@ -12,12 +14,13 @@ pub(super) fn check_registrations(
     if let Some(error) = router.and_then(|router| router.startup_errors.first()) {
         return Err(error.clone().into());
     }
-    check_routes_and_listeners(router, tcp, udp, public_enabled)
+    check_routes_and_listeners(router, repository, tcp, udp, public_enabled)
 }
 
 /// 预检自己列出路由表的全部 `startup_errors`，只调这一半。
 pub(super) fn check_routes_and_listeners(
     router: Option<&Router>,
+    repository: &ConfigRepository,
     tcp: &Listeners<TcpService>,
     udp: &Listeners<UdpService>,
     public_enabled: bool,
@@ -28,6 +31,11 @@ pub(super) fn check_routes_and_listeners(
     }
     if let Some(error) = router.and_then(Router::top_level_layer_error) {
         return Err(error.into());
+    }
+    if let Some(router) = router {
+        router
+            .check_host_routes(repository)
+            .map_err(PluginError::config)?;
     }
     tcp.check("tcp")?;
     udp.check("udp")?;

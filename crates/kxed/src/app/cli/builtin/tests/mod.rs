@@ -20,6 +20,7 @@ mod doctor;
 mod group;
 #[cfg(feature = "grpc")]
 mod grpc;
+mod host;
 mod resource;
 mod secret_paths;
 mod show;

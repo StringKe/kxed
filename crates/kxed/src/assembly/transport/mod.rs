@@ -137,8 +137,13 @@ impl TransportPlugin {
         app: &App,
         config: &RuntimeConfigParts,
     ) -> PluginResult {
-        let public_enabled = public_enabled(config);
-        check_routes_and_listeners(Some(&app.router), &app.tcp, &app.udp, public_enabled)
+        check_routes_and_listeners(
+            Some(&app.router),
+            &config.repository,
+            &app.tcp,
+            &app.udp,
+            public_enabled(config),
+        )
     }
 
     /// `App::check_config` 的证书、私钥与静态挂载预检，与 `start` 是同一组函数，不绑定端口。
@@ -175,6 +180,7 @@ impl Plugin for TransportPlugin {
         self.implicit_environment = implicit_environment(&repository);
         check_registrations(
             self.router.as_ref(),
+            &repository,
             &self.tcp,
             &self.udp,
             self.public_enabled,
@@ -185,6 +191,7 @@ impl Plugin for TransportPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let runtime = Self::runtime(&ctx)?;
+        let repository = ctx.config_repository()?;
         let routes = ctx.require_state::<WsRoutes>()?.seal()?;
         self.router
             .as_mut()
@@ -192,7 +199,10 @@ impl Plugin for TransportPlugin {
             .ws
             .extend(routes.into_iter().map(WsRoute::from));
         crate::protocol::http::grpc_stream::register_metrics();
-        let (addresses, pending) = self.prepare_servers(runtime.clone()).await?;
+        let (addresses, pending, host_dispatch) =
+            self.prepare_servers(runtime.clone(), &repository).await?;
+        ctx.require_state::<crate::protocol::HostDispatchSlot>()?
+            .set(host_dispatch);
         self.addresses = Some(addresses.clone());
         ctx.provide(addresses)?;
         self.runtime = Some(runtime);

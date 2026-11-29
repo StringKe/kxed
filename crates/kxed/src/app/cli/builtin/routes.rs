@@ -32,6 +32,7 @@ struct Row {
     info: RouteInfo,
     source: String,
     listener: &'static str,
+    host: Option<String>,
 }
 
 fn run(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {
@@ -59,6 +60,11 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         RouteKind::Management => "management",
         _ => "http",
     };
+    let host_routes = app
+        .router
+        .check_host_routes(&repository)
+        .map_err(config_error)?;
+    let has_hosts = host_routes.iter().any(|(_, infos)| !infos.is_empty());
     let mut rows: Vec<Row> = app
         .router
         .route_table()
@@ -67,12 +73,24 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
             listener: listener_of(info.kind),
             info: info.clone(),
             source: "app".to_owned(),
+            host: None,
         })
         .collect();
+    for (host, infos) in host_routes {
+        for info in infos {
+            rows.push(Row {
+                listener: listener_of(info.kind),
+                info,
+                source: "app".to_owned(),
+                host: Some(host.clone()),
+            });
+        }
+    }
     rows.extend(parts.server.serve.static_mounts.iter().map(|mount| Row {
         info: RouteInfo::mount(mount.route.clone()),
         source: "kxed".to_owned(),
         listener: "http",
+        host: None,
     }));
     for info in kxed_runtime::procedure::route_table(
         &repository,
@@ -85,6 +103,7 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
             listener: listener_of(info.kind),
             info,
             source: "procedure".to_owned(),
+            host: None,
         });
     }
     let mut instances = Vec::new();
@@ -99,6 +118,7 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
                 listener: listener_of(info.kind),
                 info,
                 source: source.clone(),
+                host: None,
             });
         }
     }
@@ -122,12 +142,14 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     rows.sort_by(|left, right| {
         (
             &left.info.path,
+            &left.host,
             left.listener,
             &left.source,
             &left.info.name,
         )
             .cmp(&(
                 &right.info.path,
+                &right.host,
                 right.listener,
                 &right.source,
                 &right.info.name,
@@ -136,7 +158,10 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     let mut mounts: Vec<String> = rows
         .iter()
         .filter(|row| row.info.kind == RouteKind::Mount)
-        .map(|row| row.info.path.clone())
+        .map(|row| match &row.host {
+            Some(host) => format!("{host}{}", row.info.path),
+            None => row.info.path.clone(),
+        })
         .collect();
     mounts.dedup();
     let empty_msg = match prefix.as_deref() {
@@ -146,17 +171,35 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         Some(p) => format!("No routes match prefix {p:?}."),
         None => "No routes.".to_owned(),
     };
-    let mut table =
-        Table::new(["method", "path", "name", "kind", "source", "listener"]).empty(empty_msg);
+    let mut table = if has_hosts {
+        Table::new([
+            "method", "path", "name", "kind", "source", "listener", "host",
+        ])
+        .empty(empty_msg)
+    } else {
+        Table::new(["method", "path", "name", "kind", "source", "listener"]).empty(empty_msg)
+    };
     for row in rows {
-        table.push([
-            Cell::List(methods(&row.info.methods)),
-            Cell::from(row.info.path),
-            Cell::opt(row.info.name),
-            Cell::from(kind_name(row.info.kind)),
-            Cell::from(row.source),
-            Cell::from(row.listener),
-        ]);
+        if has_hosts {
+            table.push([
+                Cell::List(methods(&row.info.methods)),
+                Cell::from(row.info.path),
+                Cell::opt(row.info.name),
+                Cell::from(kind_name(row.info.kind)),
+                Cell::from(row.source),
+                Cell::from(row.listener),
+                Cell::opt(row.host),
+            ]);
+        } else {
+            table.push([
+                Cell::List(methods(&row.info.methods)),
+                Cell::from(row.info.path),
+                Cell::opt(row.info.name),
+                Cell::from(kind_name(row.info.kind)),
+                Cell::from(row.source),
+                Cell::from(row.listener),
+            ]);
+        }
     }
     let mut unlisted: Vec<&str> = app
         .declared_plugins
@@ -201,6 +244,7 @@ fn kxed_row(path: &str, listener: &'static str) -> Row {
         info: RouteInfo::http([Method::GET], path),
         source: "kxed".to_owned(),
         listener,
+        host: None,
     }
 }
 

@@ -54,6 +54,12 @@ impl App {
     /// 合并应用 `Router` 命名的路由与 procedure REST 路由名（名字即 procedure 名），供 `AppCtx::route_url` 反查。
     pub(crate) fn route_names(&self) -> RouteNames {
         let rest = rest_route_infos();
-        RouteNames::new(self.router.route_table().iter().chain(rest.iter()))
+        RouteNames::new(
+            self.router
+                .route_table()
+                .iter()
+                .chain(self.router.host_route_infos())
+                .chain(rest.iter()),
+        )
     }
 }

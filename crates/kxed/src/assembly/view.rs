@@ -110,6 +110,16 @@ impl Plugin for RuntimeViewPlugin {
             runtime: runtime.clone(),
             command_process: kxed_core::command::CommandProcess::is_active(&ctx.app_state()),
         })?;
+        // 注册低 rank 的 ApplicationHooks 槽位，使 Host 分发卡在 Security 之内、插件默认路由 merge_main 之外；无 Host 路由时零开销透传。
+        let host_dispatch = crate::protocol::HostDispatchSlot::default();
+        ctx.provide(host_dispatch.clone())?;
+        ctx.http_transform(
+            kxed_core::plugin::HttpStage::ApplicationHooks,
+            move |graphs| match host_dispatch.take() {
+                Some(dispatch) => graphs.map_main(|main| dispatch.wrap(main)),
+                None => graphs,
+            },
+        )?;
         if let Some(service) = task_service {
             if !kxed_core::command::CommandProcess::is_active(&ctx.app_state()) {
                 if kernel.fabric.discovery_mode()
