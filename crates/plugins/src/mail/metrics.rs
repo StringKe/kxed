@@ -1,9 +1,25 @@
+use crate::mail::MailError;
 use std::time::Duration;
 
 const SEND_TOTAL: &str = "kxed_mail_send_total";
 const SEND_DURATION_SECONDS: &str = "kxed_mail_send_duration_seconds";
 const ATTACHMENT_BYTES: &str = "kxed_mail_attachment_bytes";
 const IN_FLIGHT: &str = "kxed_mail_in_flight";
+
+/// 将发信错误映射为 Prometheus `outcome` 标签取值。
+pub(crate) fn error_outcome(error: &MailError) -> &'static str {
+    match error {
+        MailError::InvalidRequest { .. } => "invalid",
+        MailError::AttachmentNotFound { .. }
+        | MailError::AttachmentUnavailable { .. }
+        | MailError::AttachmentFailed { .. } => "attachment_failed",
+        MailError::TemplateFailed { .. } => "template_failed",
+        MailError::DeadlineExceeded | MailError::Timeout { .. } => "timeout",
+        MailError::Unavailable { .. } | MailError::Transient { .. } => "transient",
+        MailError::Interrupted { .. } => "interrupted",
+        MailError::Rejected { .. } => "rejected",
+    }
+}
 
 /// 跟踪单次发信在途计数并在结束时记录耗时与结局指标。
 pub(crate) struct SendMetricGuard {

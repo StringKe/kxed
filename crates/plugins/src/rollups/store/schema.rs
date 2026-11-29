@@ -59,8 +59,8 @@ pub(super) fn create_statements(
             MYSQL_OPTIONS,
         ),
     };
-    let idx_rollup_created = format!("{marks_table}_rollup_created");
-    let idx_created = format!("{marks_table}_created");
+    let idx_rollup_created = format!("idx_{marks_table}_rollup_created");
+    let idx_created = format!("idx_{marks_table}_created");
     let inline_marks = if mysql {
         format!(
             ", INDEX {idx_rollup_created} (rollup, created_at), INDEX {idx_created} (created_at)"
@@ -130,7 +130,7 @@ mod tests {
             let statements = create_statements(dialect, "kxed_rollup_windows", "kxed_rollup_marks");
             assert_eq!(statements.len(), 2, "{dialect:?}");
             assert!(statements[1].contains("AUTO_INCREMENT"));
-            assert!(statements[1].contains("INDEX kxed_rollup_marks_rollup_created"));
+            assert!(statements[1].contains("INDEX idx_kxed_rollup_marks_rollup_created"));
         }
         for dialect in [SqlDialect::Postgres, SqlDialect::Sqlite] {
             let statements = create_statements(dialect, "kxed_rollup_windows", "kxed_rollup_marks");

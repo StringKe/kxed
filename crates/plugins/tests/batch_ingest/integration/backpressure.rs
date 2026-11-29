@@ -1,4 +1,4 @@
-//! 有界背压策略集成测试：`Reject` 立即返 503 `batch_ingest_overloaded`，`Wait` 受请求剩余期限与取消信号约束并能在水位释放后恢复。
+//! 有界背压策略集成测试：`Reject` 立即返 503 `batch_ingest_busy`，`Wait` 受请求剩余期限与取消信号约束并能在水位释放后恢复。
 
 use crate::support::{GatedSink, TrackEvent};
 use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
@@ -44,7 +44,7 @@ async fn reject_backpressure_returns_service_unavailable_when_item_or_byte_limit
     assert!(matches!(error, BatchIngestError::Overloaded { .. }));
     let http = AppErr::from(error);
     assert_eq!(http.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(http.code(), Some("batch_ingest_overloaded"));
+    assert_eq!(http.code(), Some("batch_ingest_busy"));
 
     sink.release();
     ingester.flush().await.unwrap();

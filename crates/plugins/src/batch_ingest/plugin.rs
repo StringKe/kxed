@@ -108,7 +108,7 @@ fn build_redis_pipeline<T: Clone + Send + 'static>(
     _app_ctx: AppCtx,
 ) -> PluginResult<(Arc<dyn ErasedPipeline>, BatchIngestBackendKind)> {
     Err(PluginError::config(format!(
-        "batch_ingest pipeline `{}` requires the kxed feature `batch-ingest-redis` (kxed-plugins feature `batch-ingest-redis`) for redis backend",
+        "batch_ingest pipeline `{}` requires the kxed feature `batch-ingest-redis` or `cluster-backends` (kxed-plugins feature `batch-ingest-redis`) for redis backend",
         spec.name
     )))
 }
@@ -219,7 +219,7 @@ impl Plugin for BatchIngestPlugin {
                 topology.when_clustered(move || {
                     tracing::warn!(
                         pipelines = %joined,
-                        "batch_ingest: this process is part of a cluster while pipelines use in-memory buffers; buffered items are process-local and lost on abrupt kill -9; enable feature `batch-ingest-redis` and set batch_ingest.backend = \"redis\" with RedisPlugin for crash takeover"
+                        "batch_ingest: this process is part of a cluster while pipelines use in-memory buffers; buffered items are process-local and lost on abrupt kill -9; enable feature `batch-ingest-redis` or `cluster-backends` and set batch_ingest.backend = \"redis\" with RedisPlugin for crash takeover"
                     );
                 });
             }
@@ -274,6 +274,6 @@ fn check_redis_prerequisites(probe: &ProcessLocalProbe) -> PluginResult {
 #[cfg(not(feature = "batch-ingest-redis"))]
 fn check_redis_prerequisites(_probe: &ProcessLocalProbe) -> PluginResult {
     Err(PluginError::config(
-        "batch_ingest.backend = \"redis\" requires the kxed feature `batch-ingest-redis` (kxed-plugins feature `batch-ingest-redis`)",
+        "batch_ingest.backend = \"redis\" requires the kxed feature `batch-ingest-redis` or `cluster-backends` (kxed-plugins feature `batch-ingest-redis`)",
     ))
 }

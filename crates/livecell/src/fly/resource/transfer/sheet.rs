@@ -35,6 +35,7 @@ pub struct SheetRow {
     pub cells: Vec<String>,
 }
 
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SheetError {
     TooLarge,

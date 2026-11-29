@@ -3,8 +3,7 @@
 
 use super::config_keys::normalized;
 use super::markdown::{outline, Cell, Table};
-use super::removed_names::is_production_rust;
-use super::{read, Tracked};
+use super::{read, sources, Tracked};
 use anyhow::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -19,16 +18,21 @@ pub struct Stated {
     pub value: String,
 }
 
+/// 独立示例目录（`examples/`）可声明面向本地演示的自定义配置默认值（如 Mailpit 端口），不与官方配置表比对。
+pub(super) fn is_checked_document(document: &str) -> bool {
+    !super::patch_retirement::is_history(document) && !document.starts_with("examples/")
+}
+
 pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let mut stated = Vec::new();
     for document in tracked
         .markdown()
-        .filter(|document| !super::patch_retirement::is_history(document))
+        .filter(|document| is_checked_document(document))
     {
         stated.extend(defaults(document, &read(root, document)?));
     }
     let mut coded = Vec::new();
-    for path in tracked.files().filter(|path| is_production_rust(path)) {
+    for path in tracked.files().filter(|path| sources::is_production(path)) {
         coded.extend(coded_defaults(path, &read(root, path)?));
     }
     let mut failures = check(&stated);

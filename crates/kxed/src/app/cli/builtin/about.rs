@@ -165,9 +165,13 @@ features!(
     "auth-postgres",
     "auth-mysql",
     "authz",
+    "batch-ingest",
+    "batch-ingest-redis",
     "cache",
     "cache-redis",
     "consensus",
+    "device",
+    "device-update",
     "device-lease",
     "draw",
     "features",
@@ -184,15 +188,18 @@ features!(
     "livecell-fly",
     "livecell-fly-seaorm",
     "livecell-object-store",
+    "mail",
     "notify",
     "object-store",
     "openapi",
     "procedure-client",
     "reliable-push",
     "reliable-push-redis",
+    "rollups",
     "redis",
     "rpc-grpc",
     "rpc-java",
+    "rpc-jsonrpc",
     "rpc-mcp",
     "rpc-php",
     "rpc-ts",
@@ -206,6 +213,8 @@ features!(
     "session",
     "session-redis",
     "settings",
+    "spreadsheet",
+    "spreadsheet-xlsx",
     "state-machine",
     "state-machine-redis",
     "seaorm-postgres",
@@ -224,13 +233,47 @@ features!(
     "search-typesense",
     "templates",
     "templates-autoreload",
+    "utils-compression",
+    "utils-crypto",
+    "utils-crypto-rsa",
+    "utils-id",
+    "utils-algo-graph",
+    "utils-all",
 );
 
 #[cfg(test)]
 mod tests {
-    use super::about;
+    use super::{about, FEATURES};
     use crate::app::App;
     use kxed_core::ConfigLoader;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn about_registers_every_new_facade_feature_without_duplicates() {
+        let mut seen = BTreeSet::new();
+        for (name, _) in FEATURES {
+            assert!(seen.insert(*name), "duplicate feature `{name}` in FEATURES");
+        }
+        for expected in [
+            "utils-compression",
+            "utils-crypto",
+            "utils-crypto-rsa",
+            "utils-id",
+            "utils-algo-graph",
+            "utils-all",
+            "rollups",
+            "spreadsheet",
+            "spreadsheet-xlsx",
+            "mail",
+            "rpc-jsonrpc",
+            "device",
+            "device-update",
+            "batch-ingest",
+            "batch-ingest-redis",
+        ] {
+            assert!(seen.contains(expected), "missing feature `{expected}`");
+        }
+    }
 
     #[test]
     fn about_reports_fabric_topology_discovery_mode_and_membership_backend() {

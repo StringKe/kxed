@@ -51,7 +51,7 @@ pub enum BatchIngestBackendKind {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BackpressurePolicy {
-    /// 立即拒绝并返回 503 `batch_ingest_overloaded`，保护入口不 OOM。
+    /// 立即拒绝并返回 503 `batch_ingest_busy`，保护入口不 OOM。
     #[default]
     Reject,
     /// 等待缓冲区释放空间，受请求剩余期限、取消信号或 `wait_timeout` 约束。

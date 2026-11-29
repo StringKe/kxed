@@ -296,6 +296,18 @@ fn a_current_form_that_is_itself_renamed_is_reported() {
 }
 
 #[test]
+fn task_schema_mismatch_expected_version_does_not_block_procedure_optimistic_lock() {
+    let live =
+        "MCP `execute_tools` 与 `procedure::expected_version()` 透传乐观锁 `expected_version`。\n";
+    assert_eq!(found("docs/PROCEDURE.md", live), Vec::<String>::new());
+    let stale = "旧字段 `SchemaMismatch.expected_version` 已改名。\n";
+    assert_eq!(
+        names(&found("crates/runtime/docs/TASK.md", stale)),
+        ["SchemaMismatch.expected_version"]
+    );
+}
+
+#[test]
 fn the_rename_tables_have_no_chained_entries() {
     let entries: Vec<(&str, &str)> = REMOVED
         .iter()

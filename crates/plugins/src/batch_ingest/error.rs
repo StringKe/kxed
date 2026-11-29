@@ -159,7 +159,7 @@ impl CallFailure for BatchIngestError {
             Self::NotRegistered => "state_not_registered",
             Self::PipelineNotFound { .. } => "batch_ingest_not_found",
             Self::PipelineTypeMismatch { .. } => "batch_ingest_mismatch",
-            Self::Overloaded { .. } => "batch_ingest_overloaded",
+            Self::Overloaded { .. } => "batch_ingest_busy",
             Self::Draining { .. } => "batch_ingest_draining",
             Self::DeadlineExceeded { .. } => "batch_ingest_timeout",
             Self::PayloadTooLarge { .. } => "batch_ingest_too_large",
@@ -221,7 +221,7 @@ mod tests {
             buffered_bytes: 1024,
         });
         assert_eq!(overloaded.status(), StatusCode::SERVICE_UNAVAILABLE);
-        assert_eq!(overloaded.code(), Some("batch_ingest_overloaded"));
+        assert_eq!(overloaded.code(), Some("batch_ingest_busy"));
         assert_eq!(CallFailure::class(&overloaded), FailureClass::NotExecuted);
 
         let draining = AppErr::from(BatchIngestError::Draining {

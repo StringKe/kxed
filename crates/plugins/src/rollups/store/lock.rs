@@ -62,12 +62,12 @@ impl RollupWriteLock {
     pub async fn acquire_for(
         &self,
         wait: Duration,
-        lease_ttl: Duration,
+        lease_duration: Duration,
     ) -> Result<WriteLockGuard, RollupError> {
-        let ttl = if lease_ttl.is_zero() {
+        let ttl = if lease_duration.is_zero() {
             DEFAULT_LOCK_TTL
         } else {
-            lease_ttl
+            lease_duration
         };
         let deadline = tokio::time::Instant::now() + wait;
         let local = tokio::time::timeout_at(deadline, self.local.clone().lock_owned())

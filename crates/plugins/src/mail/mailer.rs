@@ -155,13 +155,14 @@ impl Mailer {
                 }
                 Err(error) => {
                     let elapsed_ms = started.elapsed().as_millis() as u64;
+                    let outcome = crate::mail::metrics::error_outcome(&error);
                     tracing::warn!(
                         error = %error,
-                        reason = error.metric_outcome(),
+                        reason = outcome,
                         elapsed_ms,
                         "mail send failed"
                     );
-                    guard.finish(error.metric_outcome(), started.elapsed(), 0);
+                    guard.finish(outcome, started.elapsed(), 0);
                     Err(error)
                 }
             }

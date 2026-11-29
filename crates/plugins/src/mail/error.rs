@@ -88,20 +88,6 @@ impl MailError {
         self.class() == FailureClass::Settled
     }
 
-    pub(crate) fn metric_outcome(&self) -> &'static str {
-        match self {
-            Self::InvalidRequest { .. } => "invalid",
-            Self::AttachmentNotFound { .. }
-            | Self::AttachmentUnavailable { .. }
-            | Self::AttachmentFailed { .. } => "attachment_failed",
-            Self::TemplateFailed { .. } => "template_failed",
-            Self::DeadlineExceeded | Self::Timeout { .. } => "timeout",
-            Self::Unavailable { .. } | Self::Transient { .. } => "transient",
-            Self::Interrupted { .. } => "interrupted",
-            Self::Rejected { .. } => "rejected",
-        }
-    }
-
     fn http_status(&self) -> StatusCode {
         match self {
             Self::InvalidRequest { .. } => StatusCode::BAD_REQUEST,

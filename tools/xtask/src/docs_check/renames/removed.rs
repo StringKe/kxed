@@ -90,7 +90,7 @@ pub(in crate::docs_check) const REMOVED: &[(&str, &str)] = &[
     ("TaskBacklog.version", "TaskBacklog.name"),
     ("`name` 与 `version`", "the declaration `name`"),
     ("rejected by every member", "rejected by every target"),
-    ("expected_version", "TaskLookupError::SchemaMismatch.expected_name"),
+    ("SchemaMismatch.expected_version", "TaskLookupError::SchemaMismatch.expected_name"),
     ("actual_version", "TaskLookupError::SchemaMismatch.actual_name"),
     ("requeue_all_dead", "TaskService::requeue_dead_letters"),
     ("dead_at_ms", "failed_at_ms"),

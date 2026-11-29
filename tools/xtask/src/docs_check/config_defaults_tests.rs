@@ -1,4 +1,6 @@
-use super::config_defaults::{check, check_code, coded_defaults, defaults, Stated};
+use super::config_defaults::{
+    check, check_code, coded_defaults, defaults, is_checked_document, Stated,
+};
 
 const SECTION: &str = "impl ConfigSection for CacheConfig {\n    const NAMESPACE: &'static str = \"cache\";\n\n    fn defaults() -> Value {\n        json!({\n            \"backend\": \"auto\",\n            \"max_entries\": 65_536,\n            // 进程内后端的缺省；Redis 段另算。\n            \"time_to_idle\": null,\n            \"limit\": DEFAULT_LIMIT,\n            \"routes\": [],\n            \"redis\": { \"prefix\": \"default\", \"refresh\": duration_text(ONE), \"retry\": true }\n        })\n    }\n\n    fn validate(&self) -> Result<(), ConfigError> {\n        let _ = json!({ \"backend\": \"memory\" });\n        Ok(())\n    }\n}\n";
 
@@ -108,4 +110,13 @@ fn a_document_that_disagrees_with_the_code_default_fails() {
             "plugins/cache/README.md:3: `cache.backend` is documented as `memory` but defaults() in plugins/cache/src/config.rs:6 returns `auto`; correct the document or the code",
         ]
     );
+}
+
+#[test]
+fn standalone_example_readmes_are_not_checked_against_framework_defaults() {
+    assert!(is_checked_document("docs/CONFIGURATION.md"));
+    assert!(is_checked_document("crates/plugins/docs/MAIL.md"));
+    assert!(is_checked_document("docs/guide/30-rollups.md"));
+    assert!(!is_checked_document("examples/mailer/README.md"));
+    assert!(!is_checked_document("CHANGELOG.md"));
 }

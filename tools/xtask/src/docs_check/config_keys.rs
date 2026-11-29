@@ -18,6 +18,7 @@ const EXTENSIONS: &[&str] = &[
 pub const NOT_CONFIG_KEYS: &[&str] = &[
     "auth.login",
     "auth.login_two_factor",
+    "device.lease.taken",
     "event.handle",
     "fabric.tell",
     "presence.evict_generation",

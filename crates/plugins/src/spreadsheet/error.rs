@@ -4,6 +4,7 @@ use kxed_core::AppErr;
 use thiserror::Error;
 
 /// 电子表格编解码、校验、安全预检与导入导出管线的统一错误类型。
+#[non_exhaustive]
 #[derive(Debug, Error)]
 pub enum SpreadsheetError {
     #[error("unsupported spreadsheet format: {0}")]
@@ -127,7 +128,7 @@ impl SpreadsheetError {
             | Self::MalformedCsv { .. }
             | Self::WorkbookRead(_)
             | Self::RowMapping { .. }
-            | Self::InvalidInput(_) => "invalid_spreadsheet",
+            | Self::InvalidInput(_) => "spreadsheet_invalid",
             Self::WorkbookWrite(_) => "encode_failed",
             Self::Storage(_) => "object_store_unavailable",
             Self::Database(_) => "database_failed",
@@ -148,5 +149,18 @@ pub fn spreadsheet_error_of(error: SpreadsheetError) -> AppErr {
 impl From<SpreadsheetError> for AppErr {
     fn from(error: SpreadsheetError) -> Self {
         spreadsheet_error_of(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SpreadsheetError;
+    use kxed_core::{AppErr, StatusCode};
+
+    #[test]
+    fn spreadsheet_input_errors_map_to_domain_error_code() {
+        let error = AppErr::from(SpreadsheetError::EmptyHeader);
+        assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(error.code(), Some("spreadsheet_invalid"));
     }
 }
