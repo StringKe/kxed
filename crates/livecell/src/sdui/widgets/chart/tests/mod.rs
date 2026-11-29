@@ -1,5 +1,6 @@
-//! 扇区图、漏斗图、热力图与仪表盘的合同：几何边界、aria、颜色取值与文本转义。
+//! 扇区图、漏斗图、热力图、仪表盘与高级分析图谱（桑基、箱线、散点、自定义 ECharts）合同测试。
 
+mod advanced;
 mod funnel;
 mod gauge;
 mod heatmap;
@@ -9,4 +10,13 @@ fn attribute<'a>(html: &'a str, name: &str) -> Option<&'a str> {
     let marker = format!(" {name}=\"");
     let start = html.find(&marker)? + marker.len();
     html[start..].split('"').next()
+}
+
+fn island_payload(html: &str) -> serde_json::Value {
+    let tag_pos = html
+        .find("data-livecell-island-payload=\"\"")
+        .expect("island payload script");
+    let start = html[tag_pos..].find('>').expect("opening tag close") + tag_pos + 1;
+    let end = html[start..].find("</script>").expect("closing script");
+    serde_json::from_str(&html[start..start + end]).expect("valid island json payload")
 }

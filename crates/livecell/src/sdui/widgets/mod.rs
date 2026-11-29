@@ -1,4 +1,4 @@
-//! Widget 仪表盘卡片：统计概览与服务端渲染的 inline SVG 图表。widget 不取数、不轮询、不发事件，`render_schema` 是同步的，数据由调用方在 mount 或 event 里取好后传进来，刷新走 realtime 推送或用户动作。
+//! Widget 仪表盘卡片：统计概览、Apache ECharts 交互图表与原生 Canvas 热力图叠加层。widget 不取数、不轮询，数据由调用方在 mount 或 event 里取好后传进来，交互事件通过 `JsIsland` 白名单动作回传服务端。
 
 mod chart;
 mod chrome;
@@ -6,6 +6,7 @@ mod color;
 mod container;
 mod countdown;
 mod geometry;
+mod heatmap_overlay;
 mod inline;
 mod island;
 mod length;
@@ -21,12 +22,17 @@ mod tests;
 mod utc;
 
 pub use chart::{
-    ChartKind, ChartSeries, ChartWidget, GaugeChart, GaugeIndicator, GaugeSweep, SliceLabels,
+    BoxplotGroup, ChartKind, ChartRenderer, ChartSeries, ChartTheme, ChartWidget, GaugeChart,
+    GaugeIndicator, GaugeSweep, SankeyLink, SankeyNode, ScatterPoint, ScatterSeries, SliceLabels,
+    ECHARTS_VERSION,
 };
 pub use chrome::{widget_chrome_builders, WidgetChrome};
 pub use container::Widgets;
 pub use countdown::format_remaining;
 pub use geometry::{Bounds, Plot};
+pub use heatmap_overlay::{
+    HeatmapBackdrop, HeatmapOverlay, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint, ReachSegment,
+};
 pub use inline::{highlight, Highlight, Kbd};
 pub use island::JsIsland;
 pub use length::css_length;

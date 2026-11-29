@@ -1,23 +1,28 @@
-//! 图表 widget。所有图形都在服务端算好坐标写成 inline SVG，浏览器不参与绘制：页面只有一套 browser runtime，引入 JS 图表库会带来第二套 bundle，而 morph 能直接替换整段 SVG，服务端主动推送比客户端轮询更准。
+//! 图表卡片：以 Apache ECharts 6.1.0 + `JsIsland` 统一驱动全部交互图表（折线、柱状、面积、饼/环、漏斗、二维热力图、桑基、箱线、散点与原始 ECharts 选项），零业务端打包且按需加载同源脚本。
 
-mod funnel;
-mod gauge;
-mod heatmap;
+mod advanced_types;
+pub mod gauge;
+mod option;
 mod render;
-mod shapes;
-mod slices;
 #[cfg(test)]
 mod tests;
+mod types;
 
+pub use advanced_types::{BoxplotGroup, SankeyLink, SankeyNode, ScatterPoint, ScatterSeries};
 pub use gauge::{GaugeChart, GaugeIndicator, GaugeSweep};
+pub use types::{ChartRenderer, ChartSeries, ChartTheme};
 
 use super::chrome::WidgetChrome;
-use super::color::{color_variable, custom_color};
+use super::length::css_length;
 use super::Widget;
-use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::Html;
+use serde_json::Value;
 
-/// 图形种类。Bar 画 `<rect>`，Line 画 `<polyline>`，Area 画闭合填充 `<path>`，Doughnut 与 Pie 画圆弧，Funnel 画居中梯形转化漏斗，Heatmap 画二维强度色阶网格。
+/// ECharts 浏览器构建版本号，与 `assets/vendor/README.md` 同步。
+pub const ECHARTS_VERSION: &str = "6.1.0";
+
+/// 图表种类。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartKind {
     Bar,
@@ -27,9 +32,13 @@ pub enum ChartKind {
     Pie,
     Funnel,
     Heatmap,
+    Sankey,
+    Boxplot,
+    Scatter,
+    Custom,
 }
 
-/// 扇区标签。Doughnut 与 Pie 在扇区外侧写占比或原值，其他图形忽略它。
+/// 饼图与环图的扇区标签展示方式。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SliceLabels {
     #[default]
@@ -39,7 +48,6 @@ pub enum SliceLabels {
 }
 
 impl ChartKind {
-    /// 无障碍标签用的图形名。SVG 是一张图，读屏需要一句话说明它画了什么。
     pub fn label(self, ctx: &ClosureCtx<'_>) -> String {
         match self {
             Self::Bar => ctx.sdui("sdui-chart-bar"),
@@ -47,20 +55,41 @@ impl ChartKind {
             Self::Area => ctx.sdui("sdui-chart-area"),
             Self::Doughnut => ctx.sdui("sdui-chart-doughnut"),
             Self::Pie => ctx.sdui("sdui-chart-pie"),
-            Self::Funnel => {
-                localized_kind_label(ctx, "sdui-chart-funnel", "Funnel chart", "漏斗图")
+            Self::Funnel => resolve_localized(ctx, "sdui-chart-funnel", "Funnel chart", "漏斗图"),
+            Self::Heatmap => resolve_localized(ctx, "sdui-chart-heatmap", "Heatmap", "热力图"),
+            Self::Sankey => resolve_localized(ctx, "sdui-chart-sankey", "Sankey chart", "桑基图"),
+            Self::Boxplot => {
+                resolve_localized(ctx, "sdui-chart-boxplot", "Boxplot chart", "箱线图")
             }
-            Self::Heatmap => localized_kind_label(ctx, "sdui-chart-heatmap", "Heatmap", "热力图"),
+            Self::Scatter => {
+                resolve_localized(ctx, "sdui-chart-scatter", "Scatter chart", "散点图")
+            }
+            Self::Custom => resolve_localized(ctx, "sdui-chart-custom", "Chart", "图表"),
         }
     }
 
-    /// 是否从基线画起。柱与面积必须把 0 纳入取值范围，折线与其他图形不需要。
     pub const fn starts_at_baseline(self) -> bool {
         matches!(self, Self::Bar | Self::Area)
     }
+
+    pub(crate) const fn slug(self) -> &'static str {
+        match self {
+            Self::Bar => "bar",
+            Self::Line => "line",
+            Self::Area => "area",
+            Self::Doughnut => "doughnut",
+            Self::Pie => "pie",
+            Self::Funnel => "funnel",
+            Self::Heatmap => "heatmap",
+            Self::Sankey => "sankey",
+            Self::Boxplot => "boxplot",
+            Self::Scatter => "scatter",
+            Self::Custom => "custom",
+        }
+    }
 }
 
-fn localized_kind_label(ctx: &ClosureCtx<'_>, key: &str, en: &str, zh: &str) -> String {
+fn resolve_localized(ctx: &ClosureCtx<'_>, key: &str, en: &str, zh: &str) -> String {
     if crate::sdui::i18n::builtin().defines(key) {
         return ctx.sdui(key);
     }
@@ -71,92 +100,100 @@ fn localized_kind_label(ctx: &ClosureCtx<'_>, key: &str, en: &str, zh: &str) -> 
     }
 }
 
-/// 一条数据序列。取值由调用方算好，非有限取值在绘制时被跳过而不是画成 NaN 坐标。
-pub struct ChartSeries {
-    label: String,
-    points: Vec<f64>,
-    color: Option<String>,
-}
-
-impl ChartSeries {
-    pub fn new(label: impl Into<String>, points: impl IntoIterator<Item = f64>) -> Self {
-        Self {
-            label: label.into(),
-            points: points.into_iter().collect(),
-            color: None,
-        }
-    }
-
-    /// 语义色，映射到主题变量。
-    pub fn color(mut self, color: Color) -> Self {
-        self.color = Some(color_variable(color).to_string());
-        self
-    }
-
-    /// 自定义颜色，只放行 `css_color` 白名单内的值；被拒时退回按序号取色。
-    pub fn css_color(mut self, color: &str) -> Self {
-        self.color = custom_color(color);
-        self
-    }
-
-    pub fn label(&self) -> &str {
-        &self.label
-    }
-
-    pub fn points(&self) -> &[f64] {
-        &self.points
-    }
-
-    pub fn color_value(&self) -> Option<&str> {
-        self.color.as_deref()
-    }
-
-    /// 扇区大小。扇区没有负角度，负数与非有限取值都不参与求和。
-    pub fn total(&self) -> f64 {
-        self.points
-            .iter()
-            .filter(|value| value.is_finite() && **value > 0.0)
-            .sum()
-    }
-}
-
-/// 一张图表卡片。序列、x 轴标签与空态说明都由调用方给定，卡片不取数、不发事件。
+/// 一张交互式 ECharts 图表卡片，支持结构化构建与原始 `EChartsOption` 逃生舱，并可向 Livecell 回传点击与图例切换事件。
 pub struct ChartWidget {
     chrome: WidgetChrome,
-    kind: ChartKind,
-    series: Vec<ChartSeries>,
-    labels: Vec<String>,
-    empty_message: Closure<String>,
-    legend: bool,
-    slice_labels: SliceLabels,
+    pub(crate) id: Option<String>,
+    pub(crate) kind: ChartKind,
+    pub(crate) series: Vec<ChartSeries>,
+    pub(crate) labels: Vec<String>,
+    pub(crate) sankey_nodes: Vec<SankeyNode>,
+    pub(crate) sankey_links: Vec<SankeyLink>,
+    pub(crate) boxplot_groups: Vec<BoxplotGroup>,
+    pub(crate) scatter_series: Vec<ScatterSeries>,
+    pub(crate) raw_option: Option<Value>,
+    pub(crate) option_patch: Option<Value>,
+    pub(crate) x_axis_label: Option<String>,
+    pub(crate) y_axis_label: Option<String>,
+    pub(crate) inverse_y: bool,
+    pub(crate) intensity_color: bool,
+    pub(crate) height: Option<String>,
+    pub(crate) min_height: Option<String>,
+    pub(crate) renderer: ChartRenderer,
+    pub(crate) theme: ChartTheme,
+    pub(crate) on_click: Option<String>,
+    pub(crate) on_legend_change: Option<String>,
+    pub(crate) empty_message: Closure<String>,
+    pub(crate) legend: bool,
+    pub(crate) slice_labels: SliceLabels,
 }
 
 impl ChartWidget {
     pub fn make(kind: ChartKind) -> Self {
         Self {
             chrome: WidgetChrome::new(),
+            id: None,
             kind,
             series: Vec::new(),
             labels: Vec::new(),
+            sankey_nodes: Vec::new(),
+            sankey_links: Vec::new(),
+            boxplot_groups: Vec::new(),
+            scatter_series: Vec::new(),
+            raw_option: None,
+            option_patch: None,
+            x_axis_label: None,
+            y_axis_label: None,
+            inverse_y: false,
+            intensity_color: false,
+            height: None,
+            min_height: None,
+            renderer: ChartRenderer::Canvas,
+            theme: ChartTheme::Auto,
+            on_click: None,
+            on_legend_change: None,
             empty_message: crate::sdui::i18n::msg("sdui-no-data"),
             legend: true,
             slice_labels: SliceLabels::Hidden,
         }
     }
 
-    /// 实心饼图，每条序列一片。
     pub fn pie() -> Self {
         Self::make(ChartKind::Pie)
     }
 
-    /// 漏斗图，支持多条序列（每条一阶段）或单条序列配合 `labels`。
     pub fn funnel() -> Self {
         Self::make(ChartKind::Funnel)
     }
 
-    /// 二维网格热力图，每条序列代表一行，`labels` 代表列标签。
     pub fn heatmap() -> Self {
         Self::make(ChartKind::Heatmap)
+    }
+
+    pub fn sankey() -> Self {
+        Self::make(ChartKind::Sankey)
+    }
+
+    pub fn boxplot() -> Self {
+        Self::make(ChartKind::Boxplot)
+    }
+
+    pub fn scatter() -> Self {
+        Self::make(ChartKind::Scatter)
+    }
+
+    /// 原始 ECharts JSON 选项逃生舱，适合雷达、K 线、双 Y 轴或自定义复合图表。
+    pub fn echarts(option: Value) -> Self {
+        let mut chart = Self::make(ChartKind::Custom);
+        chart.raw_option = Some(option);
+        chart
+    }
+
+    /// 显式指定稳定岛屿 ID；未指定时按图表结构元数据自动生成稳定 ID 以在 morph 时保活 ECharts 实例。
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        let value = id.into();
+        self.id = (!value.is_empty()).then_some(value);
+        self
     }
 
     pub fn slice_labels(mut self, labels: SliceLabels) -> Self {
@@ -174,16 +211,102 @@ impl ChartWidget {
         self
     }
 
-    /// x 轴刻度标签。数量与序列取值个数无关，缺失的刻度不画文字。
-    pub fn labels<L>(mut self, labels: impl IntoIterator<Item = L>) -> Self
-    where
-        L: Into<String>,
-    {
+    pub fn labels<L: Into<String>>(mut self, labels: impl IntoIterator<Item = L>) -> Self {
         self.labels = labels.into_iter().map(Into::into).collect();
         self
     }
 
-    /// 没有任何可画取值时显示的说明。空数据渲染成一句话，而不是一张空 SVG。
+    pub fn sankey_nodes(mut self, nodes: impl IntoIterator<Item = SankeyNode>) -> Self {
+        self.sankey_nodes.extend(nodes);
+        self
+    }
+
+    pub fn sankey_links(mut self, links: impl IntoIterator<Item = SankeyLink>) -> Self {
+        self.sankey_links.extend(links);
+        self
+    }
+
+    pub fn boxplot_group(mut self, group: BoxplotGroup) -> Self {
+        self.boxplot_groups.push(group);
+        self
+    }
+
+    pub fn boxplot_groups(mut self, groups: impl IntoIterator<Item = BoxplotGroup>) -> Self {
+        self.boxplot_groups.extend(groups);
+        self
+    }
+
+    pub fn scatter_series(mut self, series: ScatterSeries) -> Self {
+        self.scatter_series.push(series);
+        self
+    }
+
+    pub fn all_scatter_series(mut self, series: impl IntoIterator<Item = ScatterSeries>) -> Self {
+        self.scatter_series.extend(series);
+        self
+    }
+
+    pub fn x_axis_label(mut self, label: impl Into<String>) -> Self {
+        let text = label.into();
+        self.x_axis_label = (!text.is_empty()).then_some(text);
+        self
+    }
+
+    pub fn y_axis_label(mut self, label: impl Into<String>) -> Self {
+        let text = label.into();
+        self.y_axis_label = (!text.is_empty()).then_some(text);
+        self
+    }
+
+    pub fn inverse_y(mut self) -> Self {
+        self.inverse_y = true;
+        self
+    }
+
+    pub fn intensity_color(mut self) -> Self {
+        self.intensity_color = true;
+        self
+    }
+
+    pub fn option_patch(mut self, patch: Value) -> Self {
+        self.option_patch = Some(patch);
+        self
+    }
+
+    pub fn height(mut self, height: impl Into<String>) -> Self {
+        let value = height.into();
+        self.height = css_length(&value).map(str::to_string);
+        self
+    }
+
+    pub fn min_height(mut self, min_height: impl Into<String>) -> Self {
+        let value = min_height.into();
+        self.min_height = css_length(&value).map(str::to_string);
+        self
+    }
+
+    pub fn renderer(mut self, renderer: ChartRenderer) -> Self {
+        self.renderer = renderer;
+        self
+    }
+
+    pub fn theme(mut self, theme: ChartTheme) -> Self {
+        self.theme = theme;
+        self
+    }
+
+    pub fn on_click(mut self, action: impl Into<String>) -> Self {
+        let value = action.into();
+        self.on_click = (!value.is_empty()).then_some(value);
+        self
+    }
+
+    pub fn on_legend_change(mut self, action: impl Into<String>) -> Self {
+        let value = action.into();
+        self.on_legend_change = (!value.is_empty()).then_some(value);
+        self
+    }
+
     pub fn empty_message(mut self, message: impl IntoClosure<String>) -> Self {
         self.empty_message = message.into_closure();
         self
@@ -196,6 +319,11 @@ impl ChartWidget {
 
     pub fn kind(&self) -> ChartKind {
         self.kind
+    }
+
+    /// 导出本图表生成的标准 ECharts JSON 选项；空数据时返回 `None`。
+    pub fn to_echarts_option(&self) -> Option<Value> {
+        option::build(self).map(|built| built.option)
     }
 
     pub fn render(&self) -> Html {

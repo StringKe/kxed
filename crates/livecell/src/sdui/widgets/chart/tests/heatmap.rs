@@ -1,19 +1,22 @@
-use super::attribute;
+use super::{attribute, island_payload};
 use crate::sdui::widgets::{ChartKind, ChartSeries, ChartWidget};
 use crate::sdui::{ClosureCtx, Color, Locale, RenderCtx, SchemaComponent};
+use serde_json::json;
 
 fn render(chart: ChartWidget) -> String {
     chart.render().into_string()
 }
 
 #[test]
-fn heatmap_maps_matrix_intensity_with_labels_tooltips_and_scale_legend() {
+fn heatmap_compiles_matrix_cells_visual_map_and_assets() {
     let html = ChartWidget::heatmap()
         .labels(["00h", "08h", "16h"])
         .series(ChartSeries::new("Mon", [0.0, 50.0, 100.0]))
         .series(ChartSeries::new("Tue", [25.0, 75.0, 50.0]))
         .render();
-    let css = html.assets().file("chart.css").expect("chart stylesheet");
+    assert!(html.assets().file("chart.css").is_some());
+    assert!(html.assets().file("vendor/echarts.min.js").is_some());
+    assert!(html.assets().file("echarts-driver.js").is_some());
     let markup = html.into_string();
 
     assert_eq!(ChartWidget::heatmap().kind(), ChartKind::Heatmap);
@@ -22,68 +25,52 @@ fn heatmap_maps_matrix_intensity_with_labels_tooltips_and_scale_legend() {
         attribute(&markup, "aria-label"),
         Some("Heatmap: Mon, Tue (0..100)")
     );
-    assert_eq!(markup.matches("kxed-chart-heatmap-cell").count(), 6);
-    assert!(markup.contains("<title>Mon / 00h: 0</title>"));
-    assert!(markup.contains("<title>Mon / 16h: 100</title>"));
-    assert!(markup.contains("<title>Tue / 08h: 75</title>"));
-    assert!(markup.contains("data-level=\"0\""));
-    assert!(markup.contains("data-level=\"5\""));
-    assert!(markup.contains("class=\"kxed-chart-heatmap-scale\""));
-    assert!(css.contains("var(--kxed-heatmap-color, var(--kxed-primary))"));
-    assert!(!css.contains('#'));
+    let opt = &island_payload(&markup)["option"];
+    assert_eq!(opt["series"][0]["type"], "heatmap");
+    assert_eq!(opt["xAxis"]["data"], json!(["00h", "08h", "16h"]));
+    assert_eq!(opt["yAxis"]["data"], json!(["Mon", "Tue"]));
+    assert_eq!(opt["visualMap"]["show"], true);
+    assert_eq!(opt["visualMap"]["min"], 0.0);
+    assert_eq!(opt["visualMap"]["max"], 100.0);
+    assert_eq!(opt["series"][0]["data"].as_array().unwrap().len(), 6);
+    assert_eq!(opt["series"][0]["data"][2], json!([2, 0, 100.0]));
 }
 
 #[test]
-fn heatmap_handles_all_zero_and_uniform_matrices_without_division_by_zero() {
-    let all_zero = render(
-        ChartWidget::heatmap()
-            .labels(["A", "B"])
-            .series(ChartSeries::new("Row1", [0.0, 0.0]))
-            .series(ChartSeries::new("Row2", [0.0, 0.0])),
-    );
-    assert_eq!(all_zero.matches("data-level=\"0\"").count(), 4);
-    assert!(all_zero.contains("fill-opacity:0.08"));
-    assert!(!all_zero.contains("NaN") && !all_zero.contains("inf"));
+fn heatmap_handles_uniform_matrices_and_skips_non_finite_cells() {
+    let uniform = ChartWidget::heatmap()
+        .labels(["A", "B"])
+        .series(ChartSeries::new("Row1", [42.0, 42.0]))
+        .to_echarts_option()
+        .expect("uniform option");
+    assert_eq!(uniform["visualMap"]["min"], 42.0);
+    assert_eq!(uniform["visualMap"]["max"], 43.0);
 
-    let uniform = render(
-        ChartWidget::heatmap()
-            .labels(["A", "B"])
-            .series(ChartSeries::new("Row1", [42.0, 42.0])),
-    );
-    assert_eq!(uniform.matches("data-level=\"3\"").count(), 2);
-    assert!(uniform.contains("<title>Row1 / A: 42</title>"));
-    assert!(!uniform.contains("NaN") && !uniform.contains("inf"));
+    let sparse = ChartWidget::heatmap()
+        .labels(["C1", "C2", "C3"])
+        .series(ChartSeries::new("R1", [1.0, f64::NAN, 9.0]))
+        .series(ChartSeries::new("R2", [f64::INFINITY, 5.0]))
+        .render()
+        .into_string();
+    assert!(!sparse.contains("NaN") && !sparse.contains("Infinity"));
+    let opt = &island_payload(&sparse)["option"];
+    assert_eq!(opt["series"][0]["data"].as_array().unwrap().len(), 3);
 }
 
 #[test]
-fn heatmap_renders_empty_state_for_empty_or_all_non_finite_matrices() {
+fn heatmap_renders_empty_state_when_no_finite_cells_exist() {
     let empty = render(ChartWidget::heatmap().empty_message("No matrix"));
     let non_finite =
         render(ChartWidget::heatmap().series(ChartSeries::new("Row", [f64::NAN, f64::INFINITY])));
 
     assert!(empty.contains("<p class=\"kxed-chart-empty\">No matrix</p>"));
-    assert!(!empty.contains("<svg"));
+    assert!(!empty.contains("kxed.echarts"));
     assert!(non_finite.contains("<p class=\"kxed-chart-empty\">No data</p>"));
-    assert!(!non_finite.contains("<svg"));
+    assert!(!non_finite.contains("kxed.echarts"));
 }
 
 #[test]
-fn heatmap_marks_missing_cells_and_handles_extreme_values_safely() {
-    let markup = render(
-        ChartWidget::heatmap()
-            .labels(["C1", "C2", "C3"])
-            .series(ChartSeries::new("R1", [f64::MIN, f64::NAN, f64::MAX]))
-            .series(ChartSeries::new("R2", [1.0])),
-    );
-
-    assert_eq!(markup.matches("kxed-chart-heatmap-missing").count(), 3);
-    assert!(markup.contains("<title>R1 / C2: -</title>"));
-    assert!(markup.contains("<title>R2 / C3: -</title>"));
-    assert!(!markup.contains("NaN") && !markup.contains("inf"));
-}
-
-#[test]
-fn heatmap_hides_scale_when_legend_disabled_and_escapes_labels() {
+fn heatmap_hides_visual_map_when_legend_disabled_and_escapes_labels() {
     let zh = Locale::parse("zh-CN").unwrap();
     let page = RenderCtx::new("p", 0).with_locale(&zh, None);
     let ctx = ClosureCtx::empty().with_page_language(page);
@@ -95,8 +82,11 @@ fn heatmap_hides_scale_when_legend_disabled_and_escapes_labels() {
         .into_string();
 
     assert!(markup.contains("aria-label=\"热力图: &lt;row&gt; (10..10)\""));
-    assert!(markup.contains("<title>&lt;row&gt; / &lt;col&gt;: 10</title>"));
-    assert!(markup.contains("style=\"color:var(--kxed-warning)\""));
-    assert!(!markup.contains("kxed-chart-heatmap-scale"));
+    let opt = &island_payload(&markup)["option"];
+    assert_eq!(opt["visualMap"]["show"], false);
+    assert_eq!(
+        opt["visualMap"]["inRange"]["color"],
+        json!(["var(--kxed-subtle)", "var(--kxed-warning)"])
+    );
     assert!(!markup.contains("<row>") && !markup.contains("<col>"));
 }

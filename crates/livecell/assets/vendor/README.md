@@ -30,6 +30,12 @@ Prism 1.30.0，来源 `https://cdn.jsdelivr.net/npm/prismjs@1.30.0/`：
 
 `prism.min.js` 是 core 加 markup、css、clike、javascript 四种默认语言，其余语言各是一份 component。
 
+## Apache ECharts（SDUI 图表与仪表盘）
+
+Apache ECharts 6.1.0，来源 `https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/`（与 npm 包 `echarts@6.1.0` 发布物逐字节一致），按需随图表页面经 `/_livecell/assets/` 同源加载：
+
+- `echarts.min.js`, SHA-256 `b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0`
+
 ## 许可证
 
 | 文件 | 上游 | 许可证 | 版权人 | 正文来源 |
@@ -38,6 +44,7 @@ Prism 1.30.0，来源 `https://cdn.jsdelivr.net/npm/prismjs@1.30.0/`：
 | `LICENSE-prism` | Prism，`prism*.min.js` | MIT | Lea Verou（2012） | npm 包 `prismjs@1.30.0` 的 `LICENSE` |
 | `LICENSE-trix` | Trix，`trix.umd.min.js` | MIT | 37signals, LLC | npm 包 `trix@2.1.19` 的 `LICENSE` |
 | `LICENSE-dompurify` | DOMPurify 3.4.2，打包在 `trix.umd.min.js` 里 | Apache-2.0 或 MPL-2.0 | Dr.-Ing. Mario Heiderich, Cure53 | `https://github.com/cure53/DOMPurify/blob/3.4.2/LICENSE` |
+| `LICENSE-echarts` | Apache ECharts，`echarts.min.js` | Apache-2.0 | Apache Software Foundation | npm 包 `echarts@6.1.0` 的 `LICENSE` |
 
 ## 落库要求
 

@@ -1,4 +1,4 @@
-//! 订单仪表盘：统计卡与两种图表均由同一条记录在服务端生成内联 SVG，浏览器无绘图脚本与轮询定时器。
+//! 订单仪表盘：同一条记录驱动统计卡（含行内 Sparkline）与 Apache ECharts 交互图表。
 
 use kxed::plugins::livecell::sdui::{
     ChartKind, ChartSeries, ChartWidget, Color, Html, Stat, StatWidget, Widgets,

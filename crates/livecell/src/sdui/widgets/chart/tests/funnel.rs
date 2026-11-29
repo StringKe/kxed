@@ -1,4 +1,4 @@
-use super::attribute;
+use super::{attribute, island_payload};
 use crate::sdui::widgets::{ChartKind, ChartSeries, ChartWidget};
 use crate::sdui::{ClosureCtx, Color, Locale, RenderCtx, SchemaComponent};
 
@@ -7,7 +7,7 @@ fn render(chart: ChartWidget) -> String {
 }
 
 #[test]
-fn funnel_draws_centered_trapezoids_with_step_and_overall_conversion() {
+fn funnel_compiles_multi_series_stages_in_declared_order() {
     let markup = render(
         ChartWidget::funnel()
             .series(ChartSeries::new("Visit", [1000.0]))
@@ -21,14 +21,17 @@ fn funnel_draws_centered_trapezoids_with_step_and_overall_conversion() {
         attribute(&markup, "aria-label"),
         Some("Funnel chart: Visit, Signup, Paid")
     );
-    assert_eq!(markup.matches("kxed-chart-funnel-stage").count(), 3);
-    assert!(markup.contains("<title>Visit: 1000 (100%)</title>"));
-    assert!(markup.contains("<title>Signup: 400 (step 40%, overall 40%)</title>"));
-    assert!(markup.contains("<title>Paid: 100 (step 25%, overall 10%)</title>"));
-    assert!(markup.contains(">1000 (100%)</text>"));
-    assert!(markup.contains(">400 (40% / 40%)</text>"));
-    assert!(markup.contains(">100 (25% / 10%)</text>"));
-    assert!(markup.contains("d=\"M 158 16 L 466 16 L 373.6 82.67 L 250.4 82.67 Z\""));
+    let opt = &island_payload(&markup)["option"];
+    assert_eq!(opt["series"][0]["type"], "funnel");
+    assert_eq!(opt["series"][0]["sort"], "none");
+    let data = opt["series"][0]["data"].as_array().expect("stages");
+    assert_eq!(data.len(), 3);
+    assert_eq!(data[0]["name"], "Visit");
+    assert_eq!(data[0]["value"], 1000.0);
+    assert_eq!(data[1]["name"], "Signup");
+    assert_eq!(data[1]["value"], 400.0);
+    assert_eq!(data[2]["name"], "Paid");
+    assert_eq!(data[2]["value"], 100.0);
 }
 
 #[test]
@@ -43,51 +46,36 @@ fn funnel_supports_single_series_with_stage_labels() {
         attribute(&markup, "aria-label"),
         Some("Funnel chart: View, Cart, Order")
     );
-    assert!(markup.contains(">View</text>"));
-    assert!(markup.contains(">Cart</text>"));
-    assert!(markup.contains(">Order</text>"));
-    assert!(markup.contains("<title>Order: 50 (step 20%, overall 10%)</title>"));
+    let data = island_payload(&markup)["option"]["series"][0]["data"]
+        .as_array()
+        .expect("stages")
+        .clone();
+    assert_eq!(data[0]["name"], "View");
+    assert_eq!(data[1]["name"], "Cart");
+    assert_eq!(data[2]["name"], "Order");
+    assert_eq!(data[2]["value"], 50.0);
 }
 
 #[test]
-fn funnel_handles_zero_stages_and_all_zero_data_without_division_by_zero() {
-    let trailing_zero = render(
-        ChartWidget::funnel()
-            .series(ChartSeries::new("Visit", [200.0]))
-            .series(ChartSeries::new("Paid", [0.0]))
-            .series(ChartSeries::new("Repeat", [0.0])),
-    );
-    assert!(trailing_zero.contains("<title>Paid: 0 (step 0%, overall 0%)</title>"));
-    assert!(trailing_zero.contains("<title>Repeat: 0 (step 0%, overall 0%)</title>"));
-    assert!(!trailing_zero.contains("NaN") && !trailing_zero.contains("inf"));
+fn funnel_keeps_zero_stages_and_renders_empty_state_for_invalid_data() {
+    let zero_stages = ChartWidget::funnel()
+        .series(ChartSeries::new("Step A", [0.0]))
+        .series(ChartSeries::new("Step B", [0.0]));
+    let opt = zero_stages.to_echarts_option().expect("zero funnel");
+    assert_eq!(opt["series"][0]["data"].as_array().unwrap().len(), 2);
 
-    let all_zero = render(
-        ChartWidget::funnel()
-            .series(ChartSeries::new("Step A", [0.0]))
-            .series(ChartSeries::new("Step B", [0.0])),
-    );
-    assert!(all_zero.contains("<svg "));
-    assert_eq!(all_zero.matches("kxed-chart-funnel-stage").count(), 2);
-    assert!(all_zero.contains("<title>Step A: 0 (0%)</title>"));
-    assert!(all_zero.contains("<title>Step B: 0 (step 0%, overall 0%)</title>"));
-    assert!(!all_zero.contains("NaN") && !all_zero.contains("inf"));
-}
-
-#[test]
-fn funnel_renders_empty_message_for_empty_negative_or_non_finite_data() {
     let empty = render(ChartWidget::funnel().empty_message("No funnel events"));
     let invalid = render(
         ChartWidget::funnel().series(ChartSeries::new("Bad", [f64::NAN, f64::INFINITY, -10.0])),
     );
-
     assert!(empty.contains("<p class=\"kxed-chart-empty\">No funnel events</p>"));
-    assert!(!empty.contains("<svg"));
+    assert!(!empty.contains("kxed.echarts"));
     assert!(invalid.contains("<p class=\"kxed-chart-empty\">No data</p>"));
-    assert!(!invalid.contains("<svg"));
+    assert!(!invalid.contains("kxed.echarts"));
 }
 
 #[test]
-fn funnel_escapes_labels_and_respects_color_whitelist_and_chinese_locale() {
+fn funnel_escapes_labels_respects_color_whitelist_and_chinese_locale() {
     let zh = Locale::parse("zh-CN").unwrap();
     let page = RenderCtx::new("p", 0).with_locale(&zh, None);
     let ctx = ClosureCtx::empty().with_page_language(page);
@@ -98,8 +86,12 @@ fn funnel_escapes_labels_and_respects_color_whitelist_and_chinese_locale() {
         .into_string();
 
     assert!(markup.contains("aria-label=\"漏斗图: &lt;Visit&gt;, Pay\""));
-    assert!(markup.contains("<title>&lt;Visit&gt;: 100 (100%)</title>"));
-    assert!(markup.contains("style=\"fill:currentcolor;stroke:none;color:var(--kxed-success)\""));
+    let opt = &island_payload(&markup)["option"];
+    assert_eq!(
+        opt["series"][0]["data"][0]["itemStyle"]["color"],
+        "var(--kxed-success)"
+    );
+    assert!(opt["series"][0]["data"][1].get("itemStyle").is_none());
     assert!(!markup.contains("<Visit>"));
     assert!(!markup.contains("position:fixed"));
 }

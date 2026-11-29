@@ -1,6 +1,6 @@
 //! inline SVG 基元与数值格式化。SVG 属性只接受这里格式化过的有限小数：`NaN` 与 `Infinity` 写进 viewBox、points 或 d 会让整张图静默消失，服务端也看不出异常。
 
-use crate::sdui::{Html, HtmlElement};
+use crate::sdui::HtmlElement;
 
 /// 坐标绝对值上限。viewBox 只有几百个单位，超过这个量级已经不是可读图形，夹住它比让浏览器解析一个天文数字更可预期。
 const COORD_LIMIT: f64 = 1.0e6;
@@ -54,10 +54,6 @@ pub fn root(width: f64, height: f64, preserve: &str) -> HtmlElement {
         .attr("preserveAspectRatio", preserve)
 }
 
-pub fn group() -> HtmlElement {
-    HtmlElement::new("g")
-}
-
 /// 负宽高在 SVG 里是错误值，整个元素会被丢弃；调用方算出的方向已经归一，这里只兜底。
 pub fn rect(x: f64, y: f64, width: f64, height: f64) -> HtmlElement {
     HtmlElement::new("rect")
@@ -65,14 +61,6 @@ pub fn rect(x: f64, y: f64, width: f64, height: f64) -> HtmlElement {
         .attr("y", svg_number(y))
         .attr("width", svg_number(width.max(0.0)))
         .attr("height", svg_number(height.max(0.0)))
-}
-
-pub fn line(x1: f64, y1: f64, x2: f64, y2: f64) -> HtmlElement {
-    HtmlElement::new("line")
-        .attr("x1", svg_number(x1))
-        .attr("y1", svg_number(y1))
-        .attr("x2", svg_number(x2))
-        .attr("y2", svg_number(y2))
 }
 
 pub fn circle(cx: f64, cy: f64, radius: f64) -> HtmlElement {
@@ -88,15 +76,6 @@ pub fn polyline(points: &[(f64, f64)]) -> HtmlElement {
 
 pub fn path(commands: impl Into<String>) -> HtmlElement {
     HtmlElement::new("path").attr("d", commands.into())
-}
-
-/// SVG 文本同样经 `Html::text` 转义，序列标签与刻度都可能来自记录内容。
-pub fn text(x: f64, y: f64, anchor: &str, content: &str) -> HtmlElement {
-    HtmlElement::new("text")
-        .attr("x", svg_number(x))
-        .attr("y", svg_number(y))
-        .attr("text-anchor", anchor)
-        .child(Html::text(content))
 }
 
 pub fn points_attr(points: &[(f64, f64)]) -> String {

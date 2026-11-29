@@ -194,9 +194,11 @@ pub use tree::{
 };
 pub use value::{cell_text, css_color, is_truthy, truncate};
 pub use widgets::{
-    render_widget, svg_number, tick_label, Bounds, ChartKind, ChartSeries, ChartWidget, GaugeChart,
-    GaugeIndicator, GaugeSweep, JsIsland, Plot, SliceLabels, Stat, StatWidget, Widget,
-    WidgetChrome, WidgetStatus, Widgets,
+    render_widget, svg_number, tick_label, Bounds, BoxplotGroup, ChartKind, ChartRenderer,
+    ChartSeries, ChartTheme, ChartWidget, GaugeChart, GaugeIndicator, GaugeSweep, HeatmapBackdrop,
+    HeatmapOverlay, HeatmapOverlayMode, HeatmapPalette, HeatmapPoint, JsIsland, Plot, ReachSegment,
+    SankeyLink, SankeyNode, ScatterPoint, ScatterSeries, SliceLabels, Stat, StatWidget, Widget,
+    WidgetChrome, WidgetStatus, Widgets, ECHARTS_VERSION,
 };
 pub use widgets::{Highlight, Kbd, Spoiler, StatNumber, StatTrend};
 

@@ -1,4 +1,4 @@
-//! 只读详情与仪表盘：一条记录写成 Infolist，同一条记录的汇总画成统计卡与服务端渲染的 SVG 图表。
+//! 只读详情与仪表盘：一条记录写成 Infolist，同一条记录的汇总画成统计卡与 Apache ECharts 交互图表。
 
 use super::Demo;
 use kxed::plugins::livecell::sdui::*;

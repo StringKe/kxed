@@ -1,12 +1,18 @@
-//! GaugeChart：单值仪表，半圆或 270° 表盘，区间分段着色，进度弧或指针指示当前值。取值先夹进 `min..=max` 才换算角度与 `aria-valuenow`，中心文字仍显示原值，越界时读者看得到真实读数。
-
-mod dial;
+//! GaugeChart：单值仪表盘，支持 180° 半圆与 270° 三分之四表盘、阈值分段着色、进度弧或指针指示，由 Apache ECharts 6.1.0 统一渲染。
 
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure, SchemaComponent};
-use crate::sdui::widgets::{render_widget, Widget, WidgetChrome};
+use crate::sdui::widgets::chart::option::stable_chart_id;
+use crate::sdui::widgets::chart::render::{gauge_payload, render_echarts_island};
+use crate::sdui::widgets::chart::{ChartRenderer, ChartTheme};
+use crate::sdui::widgets::color::color_variable;
+use crate::sdui::widgets::length::css_length;
+use crate::sdui::widgets::{render_widget, svg_number, Widget, WidgetChrome};
 use crate::sdui::Html;
+use serde_json::{json, Value};
 
-/// 表盘张角。`Half` 是 180° 半圆，`ThreeQuarter` 是底部留 90° 缺口的 270° 表盘。
+const DEFAULT_GAUGE_HEIGHT: &str = "220px";
+
+/// 表盘张角：`Half` 为 180° 半圆，`ThreeQuarter` 为 270° 表盘。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GaugeSweep {
     #[default]
@@ -23,7 +29,7 @@ impl GaugeSweep {
     }
 }
 
-/// 当前值的画法。`Arc` 用粗弧填到当前值，分段色画成外圈细边；`Needle` 用分段色铺满表盘，指针指向当前值。
+/// 当前值指示样式：`Arc` 为进度弧，`Needle` 为分段表盘加指针。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GaugeIndicator {
     #[default]
@@ -31,7 +37,6 @@ pub enum GaugeIndicator {
     Needle,
 }
 
-/// 刻度范围。两端非有限或上界不大于下界时退回 `0..=100`，否则角度换算会除零或反向。
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Scale {
     min: f64,
@@ -51,7 +56,6 @@ impl Scale {
         }
     }
 
-    /// 非有限取值按下界处理，与 `Progress` 把非有限百分比当 0 一致。
     fn clamp(self, value: f64) -> f64 {
         if value.is_finite() {
             value.clamp(self.min, self.max)
@@ -65,16 +69,9 @@ impl Scale {
     }
 }
 
-/// 一段区间色：从 `from` 到下一段的起点或上界。
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Segment {
-    from: f64,
-    to: f64,
-    color: Color,
-}
-
 pub struct GaugeChart {
     chrome: WidgetChrome,
+    id: Option<String>,
     value: Closure<f64>,
     min: f64,
     max: f64,
@@ -84,12 +81,16 @@ pub struct GaugeChart {
     color: Color,
     sweep: GaugeSweep,
     indicator: GaugeIndicator,
+    height: Option<String>,
+    renderer: ChartRenderer,
+    theme: ChartTheme,
 }
 
 impl GaugeChart {
     pub fn make(value: impl IntoClosure<f64>) -> Self {
         Self {
             chrome: WidgetChrome::new(),
+            id: None,
             value: value.into_closure(),
             min: 0.0,
             max: 100.0,
@@ -99,7 +100,16 @@ impl GaugeChart {
             color: Color::Primary,
             sweep: GaugeSweep::Half,
             indicator: GaugeIndicator::Arc,
+            height: None,
+            renderer: ChartRenderer::Canvas,
+            theme: ChartTheme::Auto,
         }
+    }
+
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        let value = id.into();
+        self.id = (!value.is_empty()).then_some(value);
+        self
     }
 
     pub fn range(mut self, min: f64, max: f64) -> Self {
@@ -108,25 +118,23 @@ impl GaugeChart {
         self
     }
 
-    /// 单位跟在中心数值后面，也进入 `aria-valuetext`。
     pub fn unit(mut self, unit: impl Into<String>) -> Self {
         self.unit = unit.into();
         self
     }
 
-    /// 可访问名，默认 `Gauge`。
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
         self.label = label.into_closure();
         self
     }
 
-    /// 从 `from` 起换成 `color`，直到下一段的起点。当前值落在哪段，进度弧就取哪段的颜色。
-    pub fn threshold(mut self, from: f64, color: Color) -> Self {
-        self.thresholds.push((from, color));
+    pub fn threshold(mut self, at: f64, color: Color) -> Self {
+        if at.is_finite() {
+            self.thresholds.push((at, color));
+        }
         self
     }
 
-    /// 没有分段或当前值低于第一段时的进度色，默认 `Primary`。
     pub fn color(mut self, color: Color) -> Self {
         self.color = color;
         self
@@ -142,40 +150,113 @@ impl GaugeChart {
         self
     }
 
-    pub fn render(&self) -> Html {
-        render_widget(self, &ClosureCtx::empty())
+    pub fn height(mut self, height: impl Into<String>) -> Self {
+        let value = height.into();
+        self.height = css_length(&value).map(str::to_string);
+        self
     }
 
-    /// 非有限起点丢弃，其余按起点排序并夹进刻度范围，长度为零的段不画。
-    fn segments(&self, scale: Scale) -> Vec<Segment> {
+    pub fn renderer(mut self, renderer: ChartRenderer) -> Self {
+        self.renderer = renderer;
+        self
+    }
+
+    pub fn theme(mut self, theme: ChartTheme) -> Self {
+        self.theme = theme;
+        self
+    }
+
+    pub fn to_echarts_option(&self, ctx: &ClosureCtx<'_>) -> Value {
+        let scale = Scale::new(self.min, self.max);
+        let raw_value = self.value.get(ctx);
+        let clamped = scale.clamp(raw_value);
+        let label = self.label.get(ctx);
+        let is_half = self.sweep == GaugeSweep::Half;
+        let is_needle = self.indicator == GaugeIndicator::Needle;
+        let active_color = self.active_color(scale, clamped);
+        let axis_colors = self.axis_color_stops(scale, active_color, is_needle);
+        json!({
+            "tooltip": { "trigger": "item" },
+            "series": [{
+                "type": "gauge",
+                "name": label,
+                "min": scale.min,
+                "max": scale.max,
+                "startAngle": if is_half { 180 } else { 225 },
+                "endAngle": if is_half { 0 } else { -45 },
+                "center": ["50%", if is_half { "74%" } else { "58%" }],
+                "radius": if is_half { "108%" } else { "86%" },
+                "progress": {
+                    "show": !is_needle,
+                    "width": 14,
+                    "roundCap": true,
+                    "itemStyle": { "color": active_color },
+                },
+                "pointer": { "show": is_needle, "length": "64%", "width": 5 },
+                "axisLine": { "roundCap": true, "lineStyle": { "width": 14, "color": axis_colors } },
+                "axisTick": { "show": false },
+                "splitLine": { "show": false },
+                "axisLabel": { "show": false },
+                "title": { "show": !label.is_empty(), "offsetCenter": [0, if is_half { "14%" } else { "36%" }], "fontSize": 12 },
+                "detail": {
+                    "valueAnimation": true,
+                    "offsetCenter": [0, if is_half { "-12%" } else { "12%" }],
+                    "fontSize": 22,
+                    "fontWeight": 600,
+                },
+                "data": [{ "value": clamped, "name": label }],
+            }],
+        })
+    }
+
+    fn active_color(&self, scale: Scale, value: f64) -> &'static str {
         let mut sorted: Vec<(f64, Color)> = self
             .thresholds
             .iter()
             .copied()
-            .filter(|(from, _)| from.is_finite())
+            .filter(|(at, _)| at.is_finite())
             .collect();
-        sorted.sort_by(|left, right| left.0.total_cmp(&right.0));
-        let mut segments = Vec::new();
-        for (index, (from, color)) in sorted.iter().enumerate() {
-            let next = sorted.get(index + 1).map_or(scale.max, |next| next.0);
-            let (from, to) = (scale.clamp(*from), scale.clamp(next));
-            if to > from {
-                segments.push(Segment {
-                    from,
-                    to,
-                    color: *color,
-                });
+        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut chosen = self.color;
+        for (at, color) in sorted {
+            if value >= at.clamp(scale.min, scale.max) {
+                chosen = color;
             }
         }
-        segments
+        color_variable(chosen)
     }
 
-    fn active_color(&self, segments: &[Segment], value: f64) -> Color {
-        segments
+    fn axis_color_stops(&self, scale: Scale, active_color: &str, is_needle: bool) -> Vec<Value> {
+        let mut sorted: Vec<(f64, Color)> = self
+            .thresholds
             .iter()
-            .rev()
-            .find(|segment| segment.from <= value)
-            .map_or(self.color, |segment| segment.color)
+            .copied()
+            .filter(|(at, _)| at.is_finite())
+            .collect();
+        sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
+        if sorted.is_empty() {
+            let base = if is_needle {
+                active_color
+            } else {
+                "var(--kxed-subtle)"
+            };
+            return vec![json!([1.0, base])];
+        }
+        let mut stops = Vec::new();
+        let mut current_color = color_variable(self.color);
+        for (at, color) in sorted {
+            let pos = scale.fraction(at);
+            if pos > 0.0 && pos < 1.0 {
+                stops.push(json!([pos, current_color]));
+            }
+            current_color = color_variable(color);
+        }
+        stops.push(json!([1.0, current_color]));
+        stops
+    }
+
+    pub fn render(&self) -> Html {
+        render_widget(self, &ClosureCtx::empty())
     }
 }
 
@@ -186,21 +267,46 @@ impl Widget for GaugeChart {
 
     fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
         let scale = Scale::new(self.min, self.max);
-        let raw = self.value.get(ctx);
-        let clamped = scale.clamp(raw);
-        let segments = self.segments(scale);
-        dial::Reading {
-            scale,
-            display: if raw.is_finite() { raw } else { clamped },
-            clamped,
-            color: self.active_color(&segments, clamped),
-            segments,
-            unit: &self.unit,
-            label: self.label.get(ctx),
-            sweep: self.sweep,
-            indicator: self.indicator,
-        }
-        .render()
+        let raw_value = self.value.get(ctx);
+        let clamped = scale.clamp(raw_value);
+        let shown = if raw_value.is_finite() {
+            raw_value
+        } else {
+            scale.min
+        };
+        let label = self.label.get(ctx);
+        let valuetext = if self.unit.is_empty() {
+            svg_number(shown)
+        } else {
+            format!("{} {}", svg_number(shown), self.unit)
+        };
+        let aria = format!("{label}: {valuetext}");
+        let id = self
+            .id
+            .clone()
+            .unwrap_or_else(|| stable_chart_id("gauge", &[&label, &self.unit]));
+        let option = self.to_echarts_option(ctx);
+        let payload = gauge_payload(option, &self.unit, &aria, self.renderer, self.theme);
+        let min_s = svg_number(scale.min);
+        let max_s = svg_number(scale.max);
+        let now_s = svg_number(clamped);
+        let sweep_s = svg_number(self.sweep.degrees());
+        render_echarts_island(
+            id,
+            payload,
+            self.height.as_deref().unwrap_or(DEFAULT_GAUGE_HEIGHT),
+            None,
+            &[],
+            &[
+                ("role", "meter"),
+                ("aria-label", &label),
+                ("aria-valuemin", &min_s),
+                ("aria-valuemax", &max_s),
+                ("aria-valuenow", &now_s),
+                ("aria-valuetext", &valuetext),
+                ("data-sweep", &sweep_s),
+            ],
+        )
     }
 }
 

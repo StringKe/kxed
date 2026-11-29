@@ -830,12 +830,12 @@ fn summary(trend: &[f64]) -> Widgets {
 - `StatWidget` 与迷你图：`Stat` 排布标签、`--kxed-font-size-xl` 主数值与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。
 - `Stat` 数值与趋势：`Stat::number(label, value)` 收 `impl Into<StatNumber>`，支持 `format_number`、`currency`、`prefix`/`suffix`、`trend(StatTrend)`、`trend_inverse`、`trend_label`、`url` 与 `loading(true)`。
 - 倒计时指标：`Stat::countdown(label, deadline)` 接收 `SystemTime` 输出带 `x-data="kxedCountdown()"` 的 `<time role="timer">`，支持 `countdown_format`（`D`/`HH`/`mm`/`ss`）与到期动作 `countdown_finish(action)`。
-- `ChartWidget`：支持 `Bar`、`Line`、`Area`、`Doughnut`、`Pie`、`Funnel` 与 `Heatmap`；`labels` 超 8 项自动抽稀，`without_legend()` 隐藏图例，空数据展示 `.kxed-chart-empty`（`empty_message`），坐标经 `svg_number` 过滤，颜色默认循环 12 色或走 `css_color` 白名单。
+- `ChartWidget`：统一由 Apache ECharts 6.1.0（`ECHARTS_VERSION`）经 `JsIsland` 按需驱动，支持 `Bar`、`Line`、`Area`、`Doughnut`、`Pie`、`Funnel`、`Heatmap`、`Sankey`、`Boxplot`、`Scatter` 与 `Custom`（原始选项逃生舱 `ChartWidget::echarts(option)`）；支持 `.option_patch(...)` 深合并、`.renderer(ChartRenderer::Canvas | Svg)`、`.theme(ChartTheme::Auto | Light | Dark)`（自动解析 `--kxed-*` 语义色令牌并实时跟随暗色切换）、`.on_click(...)` 与 `.on_legend_change(...)` 事件回传；`without_legend()` 隐藏图例，空数据展示 `.kxed-chart-empty`（`empty_message`）且不加载 ECharts 脚本。
 - 单卡状态与时效：支持 `state(ViewState)`（`Widget::skeleton`）、`updated_at` 与 `stale(true)`（`data-kxed-stale`）；宿主（见[仪表盘页](FLY.md#仪表盘)）可注入 `WidgetStatus::with_retry`。
 
 ### 饼图、仪表盘与半圆进度
 
-除柱线图外，SDUI 还提供实心饼图 `ChartKind::Pie`、阈值仪表盘 `GaugeChart` 与半圆进度 `SemiCircleProgress`，均在服务端渲染为无障碍 SVG。
+除柱线图外，SDUI 还提供实心饼图 `ChartKind::Pie`、阈值仪表盘 `GaugeChart`（同由 ECharts 6.1.0 渲染并附带无障碍 `role="meter"` / `aria-*` 属性）与轻量服务端 SVG 半圆进度 `SemiCircleProgress`。
 
 按阈值区间变色的 `GaugeChart`：
 
@@ -876,19 +876,23 @@ fn progress(ctx: RenderCtx<'_>) -> Html {
 
 | 组件 | 关键配置与无障碍细节 |
 | --- | --- |
-| `ChartKind::Pie` / `ChartWidget::pie()` | 仅正数占位（和为 0 显示 `empty_message`），每片含 `<title>`；`slice_labels`（`SliceLabels::Percent` 或 `Value`）为占比 >= 3% 的扇区渲染外侧标签 |
-| `GaugeChart::make(value)` | `role="meter"`；支持 `sweep`（`GaugeSweep::Half`/`ThreeQuarter`）、`range`、`unit`、`threshold` 与 `indicator`（`GaugeIndicator::Arc`/`Needle`） |
+| `ChartKind::Pie` / `ChartWidget::pie()` | 仅正数占位（和为 0 显示 `empty_message`），交互提示与图例由 ECharts 驱动；`slice_labels`（`SliceLabels::Percent` 或 `Value`）控制扇区标签格式 |
+| `GaugeChart::make(value)` | 外层带 `role="meter"` 与 `aria-valuemin/max/now/text`；支持 `sweep`（`GaugeSweep::Half`/`ThreeQuarter`）、`range`、`unit`、`threshold`、`indicator`（`GaugeIndicator::Arc`/`Needle`）、`renderer` 与 `theme` |
 | `SemiCircleProgress::make(value)` | `role="progressbar"`；支持 `orientation`（`Up`/`Down`）、`right_to_left()`、`thickness`、`width`、`fill_color`/`empty_color`、`text`、`label_position` |
 
-- 主题变量：`GaugeChart`（`gauge.css`）读取 `--kxed-gauge-rail`、`-ink`、`-size`、`-axis`、`-linecap`、`-value-weight`；`SemiCircleProgress`（`progress.css`）读取 `--kxed-semi-circle-rail`、`-label`、`-linecap`、`-label-weight`。
+- 主题变量：`ChartWidget` 与 `GaugeChart` 的 ECharts 驱动在浏览器运行时实时解析 `var(--kxed-*)` 语义令牌并随 `data-kxed-theme` 暗色切换自动重建；`SemiCircleProgress`（`progress.css`）读取 `--kxed-semi-circle-rail`、`-label`、`-linecap`、`-label-weight`。
 
-### 漏斗图、热力图与客户端岛屿（JsIsland）
+### 高级分析图谱、热力图叠加层与客户端岛屿（JsIsland）
 
-除常规柱线饼图外，`ChartWidget` 还内置服务端零 JS 渲染的转化漏斗图（`ChartKind::Funnel`）与二维强度热力图（`ChartKind::Heatmap`）；当页面需要挂载 ECharts、Canvas、富地理地图等重交互前端库时，可使用 `JsIsland` 桥接组件在不破坏 DOM morph 的前提下保活客户端实例：
+`ChartWidget` 还内置转化漏斗（`ChartKind::Funnel`）、二维热力图（`ChartKind::Heatmap`）、流向桑基图（`ChartKind::Sankey`）、分布箱线图（`ChartKind::Boxplot`，含 `BoxplotGroup::from_samples` 自动四分位与 1.5*IQR 离群点计算）、二维散点/气泡图（`ChartKind::Scatter`）以及原始 ECharts 选项逃生舱（`ChartWidget::echarts(...)`）；页面点击与滚动触达叠加层由零第三方依赖的原生 Canvas 2D 组件 `HeatmapOverlay` 承担；需要接入其他自定义前端库时，可直接使用底层 `JsIsland` 桥接组件：
 
-<!-- 不编译：参考手册片段，展示 Funnel、Heatmap 与 JsIsland 服务端声明 -->
+<!-- 不编译：参考手册片段，展示 Funnel、Sankey、Boxplot、HeatmapOverlay 与 JsIsland 服务端声明 -->
 ```rust,ignore
-use kxed_livecell::sdui::{ChartSeries, ChartWidget, Color, JsIsland, Widgets};
+use kxed_livecell::sdui::{
+    BoxplotGroup, ChartSeries, ChartWidget, Color, HeatmapBackdrop, HeatmapOverlay,
+    HeatmapOverlayMode, HeatmapPalette, HeatmapPoint, JsIsland, ReachSegment, SankeyLink,
+    SankeyNode, ScatterPoint, ScatterSeries, Widgets,
+};
 use serde_json::json;
 
 fn analytics_widgets() -> Widgets {
@@ -896,19 +900,47 @@ fn analytics_widgets() -> Widgets {
         .widget(
             ChartWidget::funnel()
                 .heading("下单转化漏斗")
+                .on_click("inspect_stage")
                 .labels(["访问", "加购", "下单", "支付"])
                 .series(ChartSeries::new("人数", [1000.0, 420.0, 180.0, 135.0]).color(Color::Primary)),
         )
         .widget(
-            ChartWidget::heatmap()
-                .heading("时段活跃热力图")
-                .labels(["00h", "06h", "12h", "18h"])
-                .series(ChartSeries::new("周一", [12.0, 35.0, 88.0, 64.0]).color(Color::Success))
-                .series(ChartSeries::new("周二", [9.0, 41.0, 96.0, 72.0]).color(Color::Success)),
+            ChartWidget::sankey()
+                .heading("用户路径流向")
+                .sankey_nodes([
+                    SankeyNode::new("home", "首页").column(0),
+                    SankeyNode::new("checkout", "结账页").column(1),
+                ])
+                .sankey_links([SankeyLink::new("home", "checkout", 420.0)]),
         )
         .widget(
-            JsIsland::make("sales-map", "echarts")
-                .heading("区域分布图")
+            ChartWidget::boxplot()
+                .heading("接口耗时分布")
+                .y_axis_label("ms")
+                .boxplot_groups(BoxplotGroup::from_samples("Checkout", &[18.0, 22.0, 25.0, 31.0, 140.0])),
+        )
+        .widget(
+            ChartWidget::scatter()
+                .heading("坐标密度分布")
+                .inverse_y()
+                .intensity_color()
+                .scatter_series(ScatterSeries::new("Clicks", [ScatterPoint::new(320.0, 180.0).weight(48.0).label("CTA")])),
+        )
+        .widget(
+            HeatmapOverlay::make("landing-clicks")
+                .heading("页面点击热力图")
+                .mode(HeatmapOverlayMode::Click)
+                .viewport(1280, 720)
+                .palette(HeatmapPalette::Thermal)
+                .fold_y(680)
+                .backdrop(HeatmapBackdrop::image("/snapshots/landing.webp", "Landing"))
+                .points([HeatmapPoint::new(420.0, 180.0, 95.0).label("Hero CTA")])
+                .segments([ReachSegment::new(0.0, 680.0, 100.0).label("首屏")])
+                .on_point_click("inspect_hotspot"),
+        )
+        .widget(
+            JsIsland::make("custom-map", "custom.map")
+                .heading("自定义交互岛屿")
                 .height("320px")
                 .payload(&json!({ "values": [120, 240, 180] }))
                 .on_event("select_region"),
@@ -918,8 +950,13 @@ fn analytics_widgets() -> Widgets {
 
 | 组件 | 数据形态与渲染行为 |
 | --- | --- |
-| `ChartKind::Funnel` / `ChartWidget::funnel()` | 支持多条序列（每条一阶段）或单条多点序列配合 `labels`；按最大值缩放居中梯形宽度，右侧自动标注绝对值、相邻步转化率与总体转化率，并附带无障碍 `<title>` 提示 |
-| `ChartKind::Heatmap` / `ChartWidget::heatmap()` | 每条 `ChartSeries` 代表一行、`labels` 代表列标签；数值安全归一化为 5 档透明度色阶与底部色阶图例条（全零或全等值矩阵零除零，缺失格以 `.kxed-chart-heatmap-missing` 占位），格子足够宽大时自动居中显示数值 |
+| `ChartKind::Funnel` / `ChartWidget::funnel()` | 支持多条序列（每条一阶段）或单条多点序列配合 `labels`；按声明顺序渲染交互漏斗与悬停提示，可绑定 `.on_click(...)` 回传点击阶段 |
+| `ChartKind::Heatmap` / `ChartWidget::heatmap()` | 每条 `ChartSeries` 代表一行、`labels` 代表列标签；自动生成交互 `visualMap` 连续色阶条并跳过非有限格 |
+| `ChartKind::Sankey` / `ChartWidget::sankey()` | 通过 `SankeyNode`（支持 `column` 固定层级与显示名映射）与 `SankeyLink` 描述有向流量，自动过滤自环与非正流量并开启邻接高亮 |
+| `ChartKind::Boxplot` / `ChartWidget::boxplot()` | 支持手填五数或 `BoxplotGroup::from_samples` 自动计算四分位并按 `1.5 * IQR` 分离离群点 |
+| `ChartKind::Scatter` / `ChartWidget::scatter()` | 通过 `ScatterSeries` / `ScatterPoint` 描述二维坐标与可选气泡权重；支持 `inverse_y()`（页面坐标系）与 `intensity_color()`（热力连续着色） |
+| `ChartWidget::echarts(option)` | 原始 ECharts JSON 选项逃生舱（雷达、K 线、双 Y 轴、地理图等），同享按需加载、令牌色解析、暗色切换、morph 保活与 `.option_patch(...)` 深合并 |
+| `HeatmapOverlay::make(id)` | 原生 Canvas 2D 页面热力图叠加层（零第三方依赖、不加载 ECharts）：支持 `Click` 径向渐变热力与 `Reach` 滚动触达色带、`fold_y` 首屏线、同源或 HTTPS 白名单底图（`HeatmapBackdrop::Iframe` / `Image` / `Blank`）、`ResizeObserver` 等比缩放、透明度/显隐控制条与 `on_point_click` 热点回传 |
 | `JsIsland::make(id, kind)` | 经 `.payload(&data)` 或 `.try_payload(&data)` 序列化防 `</script>` 注入转义的 JSON 载荷，生成确定性 FNV-1a 摘要 `data-livecell-island-hash`；支持 `.height(...)` / `.min_height(...)`（走 `css_length` 白名单）、`.on_event(...)` / `.on_events(...)` 声明允许回传的动作名与 `.script(...)` 挂载驱动脚本；内层挂载槽带 `data-livecell-ignore`，前端生命周期详见 [LIVECELL-COMPONENT 第 10.5 节](LIVECELL-COMPONENT.md#105-客户端岛屿-jsisland-与-registerisland) |
 
 ## 数据展示组件
