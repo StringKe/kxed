@@ -207,6 +207,62 @@ fn notify_plugin() -> NotifyPlugin {
 
 重试与幂等去重：`ChannelDelivery::outbox_id` 在跨进程重试期间保持不变，可传给下游网关作幂等键；返回 `NotExecuted` / `Indeterminate`（如 503、502、429、超时）自动按指数退避重试至 `notify.max_attempts` 后移入死信，返回 `Settled`（如 4xx 号码格式错误）直接移入死信。
 
+### 邮件通道与大附件
+
+同时开启主包 `notify` 与 `mail` 特性并注册 `MailPlugin` 后，可直接挂载内置的 `SmtpChannel` 经 Outbox 异步可靠发信（详见 [邮件发送插件](MAIL.md)）：
+
+<!-- 不编译：应用侧经 kxed 主包组合 NotifyPlugin 与 SmtpChannel 示例 -->
+```rust,ignore
+use kxed::plugins::mail::MailPlugin;
+use kxed::plugins::notify::{
+    Channels, Notification, NotifyPlugin, Recipient, SmtpChannel, SmtpChannelAttachment,
+    SmtpChannelMessage,
+};
+use kxed::prelude::*;
+use serde_json::{json, Value};
+
+struct InvoiceEmail {
+    email: String,
+    invoice_no: String,
+    pdf_key: String,
+}
+
+impl Notification for InvoiceEmail {
+    const NAME: &'static str = "invoice_email";
+
+    fn via(&self, _to: &Recipient) -> Channels {
+        Channels::new().database().custom("email")
+    }
+
+    fn to_database(&self) -> Value {
+        json!({ "title": "发票已生成", "invoice_no": self.invoice_no })
+    }
+
+    fn to_channel(&self, _channel: &str) -> Value {
+        SmtpChannelMessage::new(&self.email, format!("发票 {}", self.invoice_no))
+            .text("请查看附件中的电子发票。")
+            .template("mail/invoice.html", json!({ "invoice_no": self.invoice_no }))
+            .attachment(SmtpChannelAttachment::object_store(
+                None,
+                &self.pdf_key,
+                format!("invoice-{}.pdf", self.invoice_no),
+                "application/pdf",
+            ))
+            .to_value()
+    }
+}
+
+fn plugins() -> (MailPlugin, NotifyPlugin) {
+    let smtp = SmtpChannel::new()
+        .with_from("Acme Billing <billing@example.com>")
+        .with_message_id_domain("example.com");
+    (MailPlugin::new(), NotifyPlugin::new().with_channel("email", smtp))
+}
+```
+
+- **稳定幂等 `Message-ID` 与错误分级**：`SmtpChannel` 自动为每条 Outbox 记录生成 `<notify-{outbox_id}@{domain}>`（也可在 `SmtpChannelMessage::message_id(...)` 中覆写），并在多次重试时保持不变；SMTP 4xx、连接抖动与对象存储临时故障按 `NotExecuted`/`Indeterminate` 指数退避重试，5xx 拒收、非法邮箱与缺失附件按 `Settled` 直接转入死信队列。
+- **大附件走 `object-store` 最佳实践**：单条 Outbox 通道 JSON 上限为 16,384 字节，切勿把 Base64 编码的大文件直接塞入 Outbox 正文。业务侧应先将 PDF、报表或导出压缩包写入 `ObjectStorePlugin`，再通过 `SmtpChannelAttachment::object_store(disk, key, filename, content_type)` 在 Outbox 中仅存对象键引用（小段文本附件可用 `SmtpChannelAttachment::text(...)`），由 `NotifyRelay` 实际投递时再按 `mail.max_attachment_bytes` 预算分块流式拉取。
+
 ### 数据库表迁移
 
 在应用 `Migrator::migrations()` 最前面并入 `NotifyStore::migrations()`（自动建立 `kxed_notifications`、`kxed_notify_outbox` 与 `kxed_notify_dead_letter` 三张表；服务启动时自动校验表结构）：

@@ -501,6 +501,38 @@ App::new().policy::<AuthPrincipal>(Impersonation(staff));
 | 模拟操作期间 | 所有 Panel 页面与账户页顶部常驻警示横幅「你正以 {名字} 的身份操作，修改记在你自己的账户名下」，附退出链接 `{base}/stop-impersonating`（`AccountLinks::stop_impersonating`）；权限按目标账户裁决，但审计列、认证事件与资源写入统一记录真实操作者（`Identity::impersonator()` / `Viewer::impersonator()`，管理日志同时记 `actor` 与 `impersonator`） |
 | 退出模拟或凭据变更 | 撤销模拟记录并将原操作者认证记录绑回 Cookie，跳回无租户后台首页；任一方改密、停用或被 `revoke` 时模拟会话立即终止（详见 [AUTH 的模拟登录](../../plugins/docs/AUTH.md#模拟登录)） |
 
+### 个人 API Token 自助管理页
+
+后台支持可选的个人 API Token（PAT）自助签发与吊销页面，**默认关闭**。应用须显式提供允许授予的能力目录白名单 `AbilityOption` 才会挂载对应路由：
+
+<!-- 不编译：应用侧在 FlyAccountPlugin 与 Panel 上启用个人 API Token 自助管理页示例 -->
+```rust,ignore
+use kxed::plugins::livecell::fly::{AbilityOption, FlyAccountPlugin, Panel};
+
+fn token_abilities() -> Vec<AbilityOption> {
+    vec![
+        AbilityOption::new("orders:read", "读取订单", "查看订单列表与详情"),
+        AbilityOption::new("orders:write", "操作订单", "创建或更新订单状态"),
+    ]
+}
+
+// 1) 在账户中心挂载 {base}/tokens 并开启能力目录白名单与认证审计
+let fly = FlyAccountPlugin::seaorm("/account", "admin")
+    .with_api_tokens(token_abilities())
+    .with_audit_log()
+    .with_panels(|panels| {
+        // 2) 在后台面板挂载 {panel}/account/tokens（侧栏与用户菜单自动显示入口）
+        Panel::new("/admin", "控制台", panels.accounts())
+            .with_api_tokens(token_abilities())
+            .register(&panels.runtime())?;
+        Ok(())
+    });
+```
+
+- **两处挂载入口与自定义服务**：`FlyAccountPlugin::with_api_tokens(...)`（含 `FlyDatabaseAccountPlugin::with_api_tokens(...)`）启用账户中心 `{base}/tokens` 并在服务端以 `FlyAccounts` 实现 `ApiTokenService`；`Panel::with_api_tokens(...)` 挂载后台面板内嵌的 Livecell 页 `{panel}/account/tokens`（自定义后端可调 `Panel::with_api_tokens_service(abilities, service)`）。
+- **输入约束与有效期**：能力目录须为 1..=64 项且能力码唯一、非空无空白控制字符；令牌名称 1..=64 字符（<= 128 字节）；页面提供 7 / 30 / 90 / 365 天预设有效期，自动按所属 guard 的 `auth.stateful.token_lifetime` 与 `MAX_API_TOKEN_DAYS`（365 天）截断上限。
+- **核心安全护栏**：仅接受本人有效的 Cookie 会话访问（拒绝 Bearer Token 或跨 guard 调用）；**模拟登录状态下严格禁止签发**（返回 `ApiTokenError::ImpersonationForbidden`）；明文令牌仅在签发当次页面一次性展示，绝不写入列表摘要或日志；吊销按 `(guard, subject, AuthKind::Token)` 严格隔离，不能越权撤销他人令牌或普通浏览器会话；开启 `.with_audit_log()` 后，签发与吊销均在操作者审计上下文中写入 `kxed_audit_log` 与 `target = "kxed::livecell::admin"` 审计日志。
+
 ## 队列页与死信页
 
 Fly 内置两个异步任务运维 Resource：`ops::QueuesResource`（「队列」，路由 `{panel}/queues`）与 `ops::DeadLettersResource`（「死信」，路由 `{panel}/dead-letters`）。
@@ -696,17 +728,21 @@ Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在
 
 ## 导出与导入
 
-将 `ExportAction::make()` 与 `ImportAction::make()` 加入 `ResourceContract::actions()`，即可在列表页头挂载流式 CSV 导出与原生表单 CSV 导入（文件字节直走独立 HTTP 路由，不占 Livecell 连接；须在 `FlyAccountPlugin::seaorm` 或 `database` 的 `with_panels` 回调内注册 Panel 以自动收集这两条路由）：
+将 `ExportAction::make()` 与 `ImportAction::make()` 加入 `ResourceContract::actions()`，即可在列表页头挂载流式表格导出与原生表单导入（文件字节直走独立 HTTP 路由，不占 Livecell 连接；须在 `FlyAccountPlugin::seaorm` 或 `database` 的 `with_panels` 回调内注册 Panel 以自动收集这些路由）。
+
+Fly 通过可插拔的 `ExportFormat`、`ExportSession`、`ImportFormat` 与注册表 `TransferFormats` 抽象文件编解码：默认仅内置零外部重依赖的 CSV（`CsvExportFormat`、`CsvImportFormat`）；当应用同时开启 `spreadsheet-xlsx` 特性并注册 `SpreadsheetPlugin`（见 [电子表格插件](../../plugins/docs/SPREADSHEET.md#与-fly-管理后台集成)）时，自动注入 `XlsxExportFormat` 与 `XlsxImportFormat`，开箱获得 Excel（`.xlsx`）列表导出、`.xlsx/.xls/.ods` 上传解析、Excel 模板下载与失败行回执下载，也可通过 `TransferRoute::with_formats` 或 `SpreadsheetPlugin::with_fly_formats` 注册自定义格式。
 
 | 路由 | 权限要求 | 核心处理逻辑与限制 |
 | --- | --- | --- |
-| `GET {list}/export?<查询串>` | Panel 准入 + 列表级 `List` + `authorize_action(.., "export", None)` + 逐行 `View` | 沿用当前列表筛选、排序、搜索与 `Table::visible_column_names(viewer)` 可见列，以每页 100 条流式输出带 UTF-8 BOM 的 `text/csv`（防公式注入对 `=`/`+`/`-`/`@` 开头非数值补 `'`）；单次上限 **10,000 行**（页码模式超限就地提示或回 422，游标模式超限中断流使浏览器标记下载失败） |
-| `GET {list}/import` | Panel 准入 + 列表级 `Create` + `authorize_action(.., "import", None)` | 渲染带 Panel 侧栏与面包屑的原生 multipart 上传页（含 session CSRF 令牌与字段列名说明） |
-| `POST {list}/import` | 同上 + CSRF 校验 | 请求体上限受 `server.http.max_body_bytes` / `security.max_body_bytes` 约束（超限返回 413 `fly-import-upload-too-large`）；文件须 `<= 2 MiB` 且 `<= 1000` 行 UTF-8 CSV，逐行经 `R::validator()` 与 `R::dehydrator()` 校验后独立调用 `create` |
+| `GET {list}/export?format=<id>&<查询串>` | Panel 准入 + 列表级 `List` + `authorize_action(.., "export", None)` + 逐行 `View` | `format` 缺省为 `csv`，启用 XLSX 后可选 `xlsx`；沿用当前列表筛选、排序、搜索与可见列，按每页 100 条经 `ExportSession` 流式写出（默认防公式注入）；单次上限 **10,000 行**（页码模式超限回 422，游标模式中断流使浏览器标记下载失败） |
+| `GET {list}/import` | Panel 准入 + 列表级 `Create` + `authorize_action(.., "import", None)` | 渲染带 Panel 侧栏与面包屑的原生 multipart 上传页，含 CSRF 令牌、字段列名说明与各格式模板下载入口 |
+| `POST {list}/import` | 同上 + CSRF 校验 | 请求体上限受 `server.http.max_body_bytes` / `security.max_body_bytes` 约束（超限返 413 `fly-import-upload-too-large`）；文件须 `<= 2 MiB` 且 `<= 1,000` 行，按魔数与扩展名匹配 `ImportFormat`（优先匹配非 CSV 二进制容器并执行 Zip Bomb 预检），逐行校验后调用 `create` |
+| `GET {list}/import/template?format=<id>` | 同导入权限 | 按所选格式调用 `ExportFormat::render_template` 下载标准空白导入模板（包含字段键与必填定义） |
+| `POST {list}/import/errors` | 同导入权限 + CSRF 校验 | 将导入结果页中的失败行明细经 `ExportFormat::render_error_receipt` 生成带 `Row`、`Error` 与原始列的 CSV 或 XLSX 错误回执文件，修正后可直接重传 |
 
 导入容错与导出审计：
 
-- **逐行报告**：文件级格式错误（空表头、重复列名、引号未闭合、无有效表单列）整份拒绝并返回 422；单行校验或业务错误记入失败清单（「第 N 行：字段称呼：文案」，称呼取 `Schema::field_label`），其余行照常写入；若遇可重试的 `Failed` 则立即停在当前行并提示未尝试的起始行号。记录 ID 若恰为 `export` 或 `import`，详情路由会自动转义首字母避免冲突。
+- **逐行报告与错误回执**：文件级格式错误（空表头、重复列名、引号未闭合、Zip Bomb 触发或无有效表单列）整份拒绝并返回 422；单行校验或业务错误汇总为失败清单（「第 N 行：字段称呼：文案」，称呼取 `Schema::field_label`）并在页面提供一键下载失败行回执按钮，其余合法行照常写入；若遇可重试的 `Failed` 则立即停在当前行并提示未尝试的起始行号。记录 ID 若恰为 `export` 或 `import`，详情路由会自动转义首字母避免冲突。
 - **可选导出审计**：在 `FlyAccountPlugin::seaorm` 或 `database` 上链式调用 `.with_export_audit()`（需在应用 Migrator 中合入 `audit::history_migrations()` 创建 `kxed_audit_log` 表），每次完整下载后自动调用 `audit::record` 写入一条 `entity = "fly_export"` 的业务审计记录。
 
 ## 关联 CRUD 页面

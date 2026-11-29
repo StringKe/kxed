@@ -85,6 +85,7 @@ pages = [
   { path = "docs/guide/26-state-machine.md", slug = "state-machine", summary = "用 StateMachinePlugin 声明状态转移表，实现幂等重放与 SQL / Redis 持久化。", outcome = "带乐观锁与幂等保护的持久化业务状态机服务。" },
   { path = "docs/guide/27-ledger.md", slug = "ledger", summary = "用 LedgerPlugin 创建双边账户、执行复式转账并实时核验试算平衡。", outcome = "零浮点、分片攒批的复式账本服务。" },
   { path = "docs/guide/28-consensus.md", slug = "consensus", summary = "用 ConsensusPlugin 挂载确定性状态机，从单机直通平滑切换到多节点 Raft 集群。", outcome = "支持 WAL 持久化与线性一致读的复制状态机服务。" },
+  { path = "docs/guide/30-rollups.md", slug = "rollups-guide", summary = "使用 RollupsPlugin 与 SeaORM 强类型派生宏实现 5 分钟刻度增量预聚合、水位线缓存与按天回填。", outcome = "编译期类型安全、多实例防脑裂且支持每晚重扫纠偏的增量汇总服务。" },
 ]
 
 [[section.group]]
@@ -151,6 +152,7 @@ pages = [
   { path = "crates/kxed/src/protocol/http/maintenance/README.md", slug = "maintenance", summary = "全集群维护模式 down / up 切换、Retry-After 响应与绕过密钥签发。" },
   { path = "crates/core/src/report/README.md", slug = "error-reporting", summary = "统一错误上报接口 ErrorReporter、脱敏载荷、错误码过滤与采样率。" },
   { path = "docs/AUDIT.md", slug = "audit", summary = "#[audit] 自动维护的创建、修改与软删除审计列及操作者身份来源。" },
+  { path = "crates/utils/README.md", slug = "utils", summary = "零运行时依赖的通用纯算法包：编解码、有界压缩、对称与 RSA 密码学、时间分桶、安全文本、重试与脱敏。" },
 ]
 
 [[section.group]]
@@ -167,6 +169,8 @@ pages = [
   { path = "crates/plugins/docs/STATE-MACHINE.md", slug = "state-machine", summary = "声明式持久化有限状态机：守卫、后置回调、乐观锁 CAS、幂等重放与内存/SQL/Redis 适配器。" },
   { path = "crates/plugins/docs/LEDGER.md", slug = "ledger", summary = "Sans-I/O 复式账本与局内子账本：u128 四元余额、LINKED 原子链、两阶段预留与内存/WAL/SQL 后端。" },
   { path = "crates/plugins/docs/CONSENSUS.md", slug = "consensus", summary = "可插拔 Raft 复制状态机与共识插件：WAL 日志存储、私网 TCP 传输、快照流式安装与 ReadIndex 线性一致读。" },
+  { path = "crates/plugins/docs/ROLLUPS.md", slug = "rollups", summary = "基于 SeaORM 派生宏的增量预聚合引擎：5 分钟刻度重算、四库一致快照、逐格 Diff、单水位线缓存与跨服务事实流。" },
+  { path = "crates/plugins/docs/BATCH-INGEST.md", slug = "batch-ingest", summary = "高吞吐协议无关攒批管道：三触发刷批、双水位背压、毒丸二分隔离、停机零丢数排空与 Redis Streams 崩溃接管。" },
 ]
 
 [[section.group]]
@@ -188,7 +192,8 @@ pages = [
   { path = "crates/plugins/docs/RPC-JAVA.md", slug = "rpc-java", summary = "生成基于 Java 21 HttpClient 与 Record 的单文件强类型 RPC 客户端。" },
   { path = "crates/plugins/docs/RPC-PHP.md", slug = "rpc-php", summary = "生成基于 PHP 8.2 Readonly Class 与 PSR-18 / PSR-17 的单文件强类型 RPC 客户端。" },
   { path = "crates/plugins/docs/RPC-GRPC.md", slug = "rpc-grpc", summary = "把已登记的对外 Procedure 自动桥接为 tonic gRPC 服务并导出 .proto。" },
-  { path = "crates/plugins/docs/RPC-MCP.md", slug = "rpc-mcp", summary = "把已登记的对外 Procedure 自动暴露为 Model Context Protocol (MCP) 工具端点。" },
+  { path = "crates/plugins/docs/RPC-JSONRPC.md", slug = "rpc-jsonrpc", summary = "标准 JSON-RPC 2.0 双向桥接：Procedure 自动暴露批量端点与方法别名映射，附带复用 HttpClient 的出站客户端。" },
+  { path = "crates/plugins/docs/RPC-MCP.md", slug = "rpc-mcp", summary = "把已登记的对外 Procedure 暴露为 MCP 工具端点，支持平铺导出与两步权限治理模式。" },
   { path = "desktop/README.md", slug = "tauri-desktop", summary = "Tauri 桌面端宿主：本机与远程混合放置 Procedure、系统钥匙串与离线快照鉴权。" },
 ]
 
@@ -207,8 +212,11 @@ pages = [
 title = "插件：业务扩展、调试与测试"
 pages = [
   { path = "crates/core/docs/PLUGIN.md", slug = "plugin", summary = "5 分钟编写自定义 Plugin：注册配置、注入业务 State、后台常驻协程与就绪检查。" },
-  { path = "crates/plugins/docs/NOTIFY.md", slug = "notify", summary = "站内信持久化与在线实时推送通知。" },
+  { path = "crates/plugins/docs/NOTIFY.md", slug = "notify", summary = "站内信持久化与基于 Outbox 租约的在线推送、HTTP Webhook 与 SMTP 邮件通知。" },
+  { path = "crates/plugins/docs/MAIL.md", slug = "mail", summary = "异步 SMTP 连接池客户端（rustls + ring）：模板渲染、对象存储流式附件、防明文降级护栏与 MailFake 测试替身。" },
+  { path = "crates/plugins/docs/SPREADSHEET.md", slug = "spreadsheet", summary = "CSV / XLSX 表格导入导出：统一模式与模板下载、Zip Bomb 与公式注入防护、双事务回执、流式导出与 Fly 集成。" },
   { path = "crates/plugins/docs/RELIABLE-PUSH.md", slug = "reliable-push", summary = "带序号缓冲与断线补发的可靠实时消息推送。" },
+  { path = "crates/plugins/docs/DEVICE.md", slug = "device", summary = "离线 User-Agent 与 Sec-CH-UA* Client Hints 设备识别：内置预编译规则、有界 LRU 缓存与后台校验原子热更新。" },
   { path = "crates/plugins/docs/DEVICE-LEASE.md", slug = "device-lease", summary = "单账号多设备互斥操作权租约管理。" },
   { path = "crates/plugins/docs/HTTP-CLIENT.md", slug = "http-client", summary = "带超时、重试分类、链路追踪与测试替身 HttpFake 的出站 HTTP 客户端。" },
   { path = "crates/plugins/docs/I18N.md", slug = "i18n", summary = "基于 Fluent 的多语言文案协商、数字货币日期格式化与校验消息本地化。" },

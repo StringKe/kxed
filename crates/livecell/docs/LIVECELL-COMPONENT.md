@@ -869,6 +869,7 @@ let field = field.script(script!(file: "assets/acme-swatch.js"));
 | `fields` / `theme` | `fields.get(path)` / `set(path, value)` 本地读写 field store；`theme` 控制明暗配色 |
 | `hook(name, handler, options?)` | 注册生命周期钩子（`options.priority` 范围 `-100..=100`）；所有 hook 同时向 `window` 派发 `kxed:<name>` 事件 |
 | `directive(name, events, handler)` | 注册 `data-livecell-<name>` 委托指令（`name` 匹配 `^[a-z][a-z0-9-]*$`） |
+| `registerIsland(kind, driver)` | 为 `JsIsland` 注册客户端岛屿驱动（`mount` / `update` / `unmount`），在 DOM morph 刷新时保活外部 JS 实例，返回注销函数 |
 | `effect(kind, handler)` / `use(plugin)` | 处理服务端 `Effect::custom(kind, payload)`（保留 kind 会返回 `ProtocolError::ReservedEffectKind`）；安装插件 |
 
 全部 hook 名称：`message.{enqueued,sent,retrying,failed,completed,received}`、`morph.{updating,updated}`、`page.changed`、`runtime.destroyed`、`theme.changed`、`upload.{started,progress,completed,failed}`。
@@ -901,6 +902,42 @@ runtime 在 `alpine:init` 阶段注入四个全局 magic，供模板表达式在
 - 引用边界：快照中未在客户端改过的集合元素存为 `$ref` 引用（见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)），`$get` 遇到引用返回 `undefined`。
 - 读后写边界：`$get` 仅用于显隐联动，切勿读出后再拼装整组新值写回（见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)）。
 - 注入与原型链防护：表达式字符串必须由服务端生成，严禁拼接用户输入（标识符仅允许字母、数字、`-`、`_`）；含空段、`__proto__`、`constructor`、`prototype`、`$ref` 或超限路径的读写一律拒绝（`get` 回 `undefined`，`set` 回 `false`）。
+
+### 10.5 客户端岛屿 `JsIsland` 与 `registerIsland`
+
+需要嵌入 ECharts、Canvas、代码编辑器或地图等自带复杂 DOM / WebGL 状态的浏览器库时，用 SDUI 的 `JsIsland` 配合 `window.$kxed.registerIsland(kind, driver)` 实现受管生命周期桥接，无需手写 `MutationObserver` 或担心 morph 覆盖画布。
+
+服务端渲染输出两层结构：外层 `.kxed-island` 携带稳定 `data-livecell-key="island:<id>"`、`data-livecell-island-id`、`data-livecell-island-kind`、`data-livecell-island-hash`、可选事件白名单 `data-livecell-island-events` 与转义后的 `<script type="application/json" data-livecell-island-payload>`；内层 `.kxed-island-mount` 标有 `data-livecell-ignore`，morph 时直接跳过该槽位，保证第三方 DOM 与画布实例不被销毁。
+
+在组件关联的普通脚本里注册对应 `kind` 的驱动：
+
+```js
+const dispose = window.$kxed.registerIsland('echarts', {
+  mount(el, payload, ctx) {
+    const chart = window.echarts.init(el)
+    chart.setOption(payload)
+    chart.on('click', (params) => {
+      ctx.emit('select_point', { name: params.name, value: params.value })
+    })
+    return chart
+  },
+  update(chart, payload, _ctx) {
+    chart.setOption(payload)
+  },
+  unmount(chart, _el) {
+    chart.dispose()
+  },
+})
+```
+
+生命周期与安全约定：
+
+| 阶段或成员 | 运行时行为 |
+| --- | --- |
+| 首屏与动态插入 | DOM 就绪、调用 `registerIsland` 或 `morph.updated` 后自动解析载荷并调用 `mount(el, payload, ctx)`，返回值保存为实例句柄 |
+| `morph` 刷新保活 | 比对 `data-livecell-island-hash`：摘要不变则零开销跳过；摘要变化且驱动提供 `update(instance, payload, ctx)` 时原位更新（返回非 `undefined` 则替换实例句柄），未提供 `update` 或 `kind` 切换时先 `unmount` 再重新 `mount` |
+| 自动卸载 | 岛屿节点从文档移除（由 `morph.updated` 与 `MutationObserver` 联合感知）、重新注册同名 `kind`、调用返回的 `dispose()` 或触发 `runtime.destroyed` 时保证恰好执行一次 `unmount(instance, el)` |
+| `ctx.emit(eventName, detail?)` | 将交互事件以 `{ method: eventName, params: [detail], metadata: { island, kind } }` 发回当前 Livecell 服务端组件；当服务端通过 `JsIsland::on_event` 声明了事件白名单时，未声明的事件名会被客户端直接拒绝 |
 
 ## 11. 数据与生命周期
 

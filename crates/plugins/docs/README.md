@@ -55,8 +55,10 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 | --- | --- | --- |
 | [认证（`auth`）](AUTH-README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 服务端可撤销 token 与 cookie session、内建账户表、两步验证、可选 JWT 与有界 Argon2id |
 | [授权（`authz`）](AUTHZ.md) | `authz` | 按 guard 隔离的多租户路径级 RBAC，支持 default deny 与 deny 优先覆盖 |
+| [攒批管道（`batch-ingest`）](BATCH-INGEST.md) | `batch-ingest`、`batch-ingest-redis`、`cluster-backends` | 协议无关多管道有界攒批引擎，支持三触发刷批、双水位背压、毒丸二分隔离、停机零丢数排空与 Redis Streams 崩溃接管 |
 | [缓存（`cache`）](CACHE.md) | `cache`、`cache-redis` | 统一 `Cache` 句柄，支持 Moka 进程内缓存或 Redis 集群共享缓存、标签失效、有序集合与互斥锁 |
 | [分布式共识（`consensus`）](CONSENSUS.md) | `consensus` | 复制状态机与 Raft 共识插件，支持单机直通与多节点 Raft 集群、顺序追加 WAL、快照压缩、ReadIndex 线性一致读与平滑切主 |
+| [设备识别（`device`）](DEVICE.md) | `device`、`device-update` | 离线解析 `User-Agent` 与 `Sec-CH-UA*` Client Hints，内置预编译规则与有界 LRU 缓存，支持外部 JSON 规则快照校验热更新 |
 | [设备排他租约（`device-lease`）](DEVICE-LEASE.md) | `device-lease` | 单账号多端排他操作权租约，支持获取、续期与抢占踢下线 |
 | [公平随机（`draw`）](DRAW.md) | `draw` | 无状态公平随机工具库：操作系统随机源无偏洗牌、不放回抽取与 blake3 承诺揭示（commit-reveal） |
 | [功能开关（`features`）](FEATURES.md) | `features`（驱动由 `seaorm-*` 选择） | 功能开关与灰度放量，支持按主体稳定分桶、数据库动态覆盖与路由门禁 |
@@ -65,29 +67,33 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 | [请求调试（`inspect`）](INSPECT.md) | `inspect` | 最近请求摘要、SQL 形状耗时与告警日志的进程内环形缓冲，支持运维端口查询、`POST /inspect/mcp` 自省与 Fly 面板展示 |
 | [IP 查询（`ip`）](IP.md) | `ip`、`ip-update` | 本地 MMDB 库的国家、地区与 ASN 查询、国家路由门禁，以及校验后原子热更新 |
 | [复式账本（`ledger`）](LEDGER.md) | `ledger`、`ledger-sql` | 面向金融、游戏与虚拟币的 Sans-I/O 复式账本引擎、分片攒批运行时、多后端存储与局内子账本 |
-| [通知（`notify`）](NOTIFY.md) | `notify`（驱动由 `seaorm-*` 选择） | 业务同事务站内信与 outbox 异步多通道投递，带租约抢占、死信队列与运维命令 |
+| [邮件发送（`mail`）](MAIL.md) | `mail` | 异步 SMTP 连接池客户端（rustls + ring），支持模板渲染、对象存储流式附件、防明文降级护栏与 `MailFake` 测试替身 |
+| [通知（`notify`）](NOTIFY.md) | `notify`（驱动由 `seaorm-*` 选择） | 业务同事务站内信与 outbox 异步多通道投递（含内置 `HttpChannel` 与 `SmtpChannel`），带租约抢占、死信队列与运维命令 |
 | [对象存储（`object-store`）](OBJECT-STORE.md) | `object-store` | S3 兼容存储与本地目录客户端，支持流式上传、签名 URL、分段读写、多盘镜像与图片变体 |
 | [OpenAPI 文档（`openapi`）](OPENAPI.md) | `openapi` | 自动导出对外 Procedure 的 OpenAPI 3.1 与 AsyncAPI 文档，可合入原生路由并挂载在线调试页 |
 | [可靠补发（`reliable-push`）](RELIABLE-PUSH.md) | `reliable-push`、`reliable-push-redis`、`cluster-backends` | `delivery = reliable` 订阅的序号分配与断线补发日志，支持内存或 Redis 后端 |
 | [Redis（`redis`）](REDIS.md) | `redis`、`redis-tls`、`redis-tls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`、`cluster-backends` | Fred 连接池、超时控制、自动重连与健康探针，为 Session、Cache、限流与业务命令提供共享连接 |
+| [增量预聚合（`rollups`）](ROLLUPS.md) | `rollups`（驱动由 `seaorm-*` 选择） | 基于 SeaORM 派生宏的 5 分钟刻度增量预聚合引擎，支持四库一致快照、逐格 Diff、单一水位线发布、写入护栏与跨服务事实流 |
 | [Java 客户端（`rpc-java`）](RPC-JAVA.md) | `rpc-java` | 注册 `./app rpc java` 子命令，从契约描述生成单文件 Java 21 类型化客户端 |
+| [JSON-RPC 桥接（`rpc-jsonrpc`）](RPC-JSONRPC.md) | `rpc-jsonrpc` | 将对外非流式 Procedure 暴露为标准 JSON-RPC 2.0 端点（支持批量与别名映射），并附带复用 `HttpClient` 的出站 `JsonRpcClient` |
 | [PHP 客户端（`rpc-php`）](RPC-PHP.md) | `rpc-php` | 注册 `./app rpc php` 子命令，从契约描述生成单文件 PHP 8.2 PSR-18 客户端 |
 | [TypeScript 客户端（`rpc-ts`）](RPC-TS.md) | `rpc-ts` | 注册 `./app rpc ts` 子命令，从契约描述生成零依赖 TypeScript 客户端 `kxed-rpc.ts` |
 | [gRPC 桥接（`rpc-grpc`）](RPC-GRPC.md) | `rpc-grpc` | 为对外 Procedure 自动生成 protobuf 描述符并挂载动态编解码的 gRPC 服务 |
-| [MCP 桥接（`rpc-mcp`）](RPC-MCP.md) | `rpc-mcp` | 将对外查询与变更 Procedure 自动导出为 `POST /mcp` 上的 MCP 工具服务 |
+| [MCP 桥接（`rpc-mcp`）](RPC-MCP.md) | `rpc-mcp` | 将对外查询与变更 Procedure 自动导出为 `POST /mcp` 上的 MCP 工具服务，支持平铺模式与两步权限治理模式 |
 | [关系数据库（`seaorm`）](SEAORM.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-decimal`、`seaorm-object-store` | SeaORM 连接池、串行迁移、读写分离、事务重试、分页与附件列；过程宏 `#[audit]`、`#[tenant]`、`#[lock_version]` 由 [kxed-macros](../../macros/README.md) 提供 |
 | [检索与分析（`search`）](SEARCH.md) | `search`（外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-lake`、`search-meilisearch`、`search-typesense`） | 业务数据的全文检索、聚合分析与基于 outbox 的异步索引同步 |
 | [安全防护（`security`）](SECURITY.md) | `security`、`security-redis` | Host 白名单、HTTPS 跳转、请求体上限、CORS、CSRF、WebSocket Origin 与全局/路由/主体限流 |
 | [会话管理（`session`）](SESSION.md) | `session`、`session-redis`（数据库存储由 `seaorm-*` 选择） | Cookie 会话管理、闪存回显、同步器 CSRF 令牌与会话并发锁，服务端仅存会话 ID 摘要 |
 | [动态设置（`settings`）](SETTINGS.md) | `settings`（驱动由 `seaorm-*` 选择；同开 `livecell-fly` 带设置页） | 乐观锁持久化的运行期动态设置组与多实例定期刷新；派生宏由 [kxed-macros](../../macros/README.md) 提供 |
+| [电子表格（`spreadsheet`）](SPREADSHEET.md) | `spreadsheet`、`spreadsheet-xlsx` | 统一 CSV/XLSX 模式声明、标准模板下载、Zip Bomb 与公式注入防护、双事务导入回执、流式导出与 Fly 后台适配 |
 | [持久化状态机（`state-machine`）](STATE-MACHINE.md) | `state-machine`、`state-machine-redis`、`cluster-backends`（数据库存储由 `seaorm-*` 选择） | 扁平持久化业务状态机，支持 Guard、异步回调、CAS 并发控制、幂等重放、审计历史与可插拔存储适配器 |
 | [服务端模板（`templates`）](TEMPLATES.md) | `templates`、`templates-autoreload` | MiniJinja 服务端 HTML 模板渲染、错误页定制与开发期热重载 |
 | [Livecell 宿主（`livecell`）](LIVECELL.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-fly-seaorm`、`livecell-object-store` | Livecell 页面 HTTP/WebSocket 传输、跨节点转发、多语言、静态资产与 Fly 账户路由宿主 |
 
 Feature 组合与激活规则：
 
-- **自动隐含关系**：`authz` 隐含 `auth`；`auth-session` 隐含 `auth` 与 `session`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`session-redis`、`security-redis`、`cache-redis`、`reliable-push-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`device-lease` 隐含 `cache`；`ip-update` 隐含 `ip` 与 `http-client`。
-- **集群后端一键开启**：`cluster-backends` 一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis` 与 `reliable-push-redis`，解锁全部官方插件的 Redis 集群后端。
+- **自动隐含关系**：`authz` 隐含 `auth`；`auth-session` 隐含 `auth` 与 `session`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`batch-ingest-redis`、`cache-redis`、`reliable-push-redis`、`security-redis`、`session-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`device-lease` 隐含 `cache`；`device-update` 隐含 `device` 与 `http-client`；`ip-update` 隐含 `ip` 与 `http-client`；`ledger-sql` 隐含 `ledger`；`spreadsheet-xlsx` 隐含 `spreadsheet`。
+- **集群后端一键开启**：`cluster-backends` 一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis` 与 `batch-ingest-redis` 共 8 项，解锁全部官方插件的 Redis 集群后端。
 - **显式注册原则**：开启 Cargo feature 只编译代码，不会自动建连或挂载中间件，必须在 `App` 上调用 `.plugin(..)` 才会运行。完整定义见 [facade manifest](../../kxed/Cargo.toml)。
 
 部分 feature 会引入底层密码学实现，供应链审计与构建环境按下表准备：
@@ -95,6 +101,7 @@ Feature 组合与激活规则：
 | facade feature | 密码学后端 | 说明 |
 | --- | --- | --- |
 | `auth`、`auth-session`、`authz`、`livecell-fly` | ring | 为 jsonwebtoken 安装 ring `CryptoProvider`，与 TLS 共用同一套实现，见 [Auth README](AUTH-README.md#feature-与密码学后端) |
+| `mail` | ring | 随 `lettre` SMTP TLS 编入 `tokio1-rustls-tls` 与 `ring` 后端，不引入 aws-lc-rs |
 | `redis-tls` | aws-lc-rs | Redis TLS 的 rustls provider；若全栈只保留 ring 请改用 `redis-tls-ring` |
 | `redis-tls-ring` | ring | Redis TLS 的 ring provider；与 `redis-tls` 同时开启时优先使用 ring |
 | `seaorm-*` | ring | 随 sea-orm 的数据库 TLS 依赖编入 |

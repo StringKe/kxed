@@ -830,7 +830,7 @@ fn summary(trend: &[f64]) -> Widgets {
 - `StatWidget` 与迷你图：`Stat` 排布标签、`--kxed-font-size-xl` 主数值与 `kxed-stat-foot`（迷你图 `chart`/`area`/`bars`/`meter(percent)` 加 `footer`）。
 - `Stat` 数值与趋势：`Stat::number(label, value)` 收 `impl Into<StatNumber>`，支持 `format_number`、`currency`、`prefix`/`suffix`、`trend(StatTrend)`、`trend_inverse`、`trend_label`、`url` 与 `loading(true)`。
 - 倒计时指标：`Stat::countdown(label, deadline)` 接收 `SystemTime` 输出带 `x-data="kxedCountdown()"` 的 `<time role="timer">`，支持 `countdown_format`（`D`/`HH`/`mm`/`ss`）与到期动作 `countdown_finish(action)`。
-- `ChartWidget`：支持 `Bar`、`Line`、`Area`、`Doughnut`；`labels` 超 8 项自动抽稀，`without_legend()` 隐藏图例，空数据展示 `.kxed-chart-empty`（`empty_message`），坐标经 `svg_number` 过滤，颜色默认循环 12 色或走 `css_color` 白名单。
+- `ChartWidget`：支持 `Bar`、`Line`、`Area`、`Doughnut`、`Pie`、`Funnel` 与 `Heatmap`；`labels` 超 8 项自动抽稀，`without_legend()` 隐藏图例，空数据展示 `.kxed-chart-empty`（`empty_message`），坐标经 `svg_number` 过滤，颜色默认循环 12 色或走 `css_color` 白名单。
 - 单卡状态与时效：支持 `state(ViewState)`（`Widget::skeleton`）、`updated_at` 与 `stale(true)`（`data-kxed-stale`）；宿主（见[仪表盘页](FLY.md#仪表盘)）可注入 `WidgetStatus::with_retry`。
 
 ### 饼图、仪表盘与半圆进度
@@ -881,6 +881,46 @@ fn progress(ctx: RenderCtx<'_>) -> Html {
 | `SemiCircleProgress::make(value)` | `role="progressbar"`；支持 `orientation`（`Up`/`Down`）、`right_to_left()`、`thickness`、`width`、`fill_color`/`empty_color`、`text`、`label_position` |
 
 - 主题变量：`GaugeChart`（`gauge.css`）读取 `--kxed-gauge-rail`、`-ink`、`-size`、`-axis`、`-linecap`、`-value-weight`；`SemiCircleProgress`（`progress.css`）读取 `--kxed-semi-circle-rail`、`-label`、`-linecap`、`-label-weight`。
+
+### 漏斗图、热力图与客户端岛屿（JsIsland）
+
+除常规柱线饼图外，`ChartWidget` 还内置服务端零 JS 渲染的转化漏斗图（`ChartKind::Funnel`）与二维强度热力图（`ChartKind::Heatmap`）；当页面需要挂载 ECharts、Canvas、富地理地图等重交互前端库时，可使用 `JsIsland` 桥接组件在不破坏 DOM morph 的前提下保活客户端实例：
+
+<!-- 不编译：参考手册片段，展示 Funnel、Heatmap 与 JsIsland 服务端声明 -->
+```rust,ignore
+use kxed_livecell::sdui::{ChartSeries, ChartWidget, Color, JsIsland, Widgets};
+use serde_json::json;
+
+fn analytics_widgets() -> Widgets {
+    Widgets::make()
+        .widget(
+            ChartWidget::funnel()
+                .heading("下单转化漏斗")
+                .labels(["访问", "加购", "下单", "支付"])
+                .series(ChartSeries::new("人数", [1000.0, 420.0, 180.0, 135.0]).color(Color::Primary)),
+        )
+        .widget(
+            ChartWidget::heatmap()
+                .heading("时段活跃热力图")
+                .labels(["00h", "06h", "12h", "18h"])
+                .series(ChartSeries::new("周一", [12.0, 35.0, 88.0, 64.0]).color(Color::Success))
+                .series(ChartSeries::new("周二", [9.0, 41.0, 96.0, 72.0]).color(Color::Success)),
+        )
+        .widget(
+            JsIsland::make("sales-map", "echarts")
+                .heading("区域分布图")
+                .height("320px")
+                .payload(&json!({ "values": [120, 240, 180] }))
+                .on_event("select_region"),
+        )
+}
+```
+
+| 组件 | 数据形态与渲染行为 |
+| --- | --- |
+| `ChartKind::Funnel` / `ChartWidget::funnel()` | 支持多条序列（每条一阶段）或单条多点序列配合 `labels`；按最大值缩放居中梯形宽度，右侧自动标注绝对值、相邻步转化率与总体转化率，并附带无障碍 `<title>` 提示 |
+| `ChartKind::Heatmap` / `ChartWidget::heatmap()` | 每条 `ChartSeries` 代表一行、`labels` 代表列标签；数值安全归一化为 5 档透明度色阶与底部色阶图例条（全零或全等值矩阵零除零，缺失格以 `.kxed-chart-heatmap-missing` 占位），格子足够宽大时自动居中显示数值 |
+| `JsIsland::make(id, kind)` | 经 `.payload(&data)` 或 `.try_payload(&data)` 序列化防 `</script>` 注入转义的 JSON 载荷，生成确定性 FNV-1a 摘要 `data-livecell-island-hash`；支持 `.height(...)` / `.min_height(...)`（走 `css_length` 白名单）、`.on_event(...)` / `.on_events(...)` 声明允许回传的动作名与 `.script(...)` 挂载驱动脚本；内层挂载槽带 `data-livecell-ignore`，前端生命周期详见 [LIVECELL-COMPONENT 第 10.5 节](LIVECELL-COMPONENT.md#105-客户端岛屿-jsisland-与-registerisland) |
 
 ## 数据展示组件
 
