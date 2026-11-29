@@ -135,11 +135,11 @@ error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Resul
    = help: the trait `kxed_core::ConfigCheckOutcome` is not implemented for `bool`
    = note: return `Err(message)` to reject the section; the message is reported under the section namespace
 
-error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display`, but the check function returns `Result<(), ()>`
+error[E0277]: #[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display`, but the check function returns `std::result::Result<(), ()>`
   --> tests/ui/fail_all_features/config_section_derive.rs:71:18
    |
 71 | #[config(check = check_relay)]
    |                  ^^^^^^^^^^^ this check function must return `Result<(), E>` where `E` implements `Display`, such as `String` or `AppErr`
    |
-   = help: the trait `kxed_core::ConfigCheckOutcome` is not implemented for `Result<(), ()>`
+   = help: the trait `kxed_core::ConfigCheckOutcome` is not implemented for `std::result::Result<(), ()>`
    = note: return `Err(message)` to reject the section; the message is reported under the section namespace

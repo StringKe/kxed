@@ -1,10 +1,10 @@
-error[E0277]: `handle` returns `Result<Done, Box<(dyn StdError + Send + std::marker::Sync + 'static)>>`, the Resident requires `Result<Done, LedgerError>`
+error[E0277]: `handle` returns `std::result::Result<Done, Box<(dyn StdError + Send + std::marker::Sync + 'static)>>`, the Resident requires `std::result::Result<Done, LedgerError>`
   --> tests/ui/fail_all_features/resident_handle_return.rs:33:70
    |
 33 |     async fn handle(&mut self, _call: Charge, _ctx: &ResidentCtx) -> kxed::Result<Done> {
-   |                                                                      ^^^^ change the return type to `Result<Done, LedgerError>`
+   |                                                                      ^^^^ change the return type to `std::result::Result<Done, LedgerError>`
    |
-   = help: the trait `_::HandleReturnIs<Result<Done, LedgerError>>` is not implemented for `Result<Done, Box<(dyn StdError + Send + std::marker::Sync + 'static)>>`
+   = help: the trait `_::HandleReturnIs<std::result::Result<Done, LedgerError>>` is not implemented for `std::result::Result<Done, Box<(dyn StdError + Send + std::marker::Sync + 'static)>>`
    = note: every `handle` of a Resident returns `Result<Reply, E>` with the error declared by `#[resident]` (`error = ..`, or the `E` of `activate`'s `Result<Self, E>`); `kxed::Result` is only for `main`; convert other errors with `map_err` or a `From` impl and `?`; the following E0271 has the same cause
 note: required by a bound in `_::HandleMustReturnDeclared`
   --> tests/ui/fail_all_features/resident_handle_return.rs:33:70
@@ -18,21 +18,21 @@ error[E0271]: expected `impl Future<Output = Result<Done, Box<dyn Error + Send +
 33 |     async fn handle(&mut self, _call: Charge, _ctx: &ResidentCtx) -> kxed::Result<Done> {
    |                                                                      ^^^^^^^^^^^^^^^^^^ expected `Result<Done, LedgerError>`, found `Result<Done, Box<...>>`
    |
-   = note: expected enum `Result<Done, LedgerError>`
-              found enum `Result<Done, Box<(dyn StdError + Send + std::marker::Sync + 'static)>>`
+   = note: expected enum `std::result::Result<Done, LedgerError>`
+              found enum `std::result::Result<Done, Box<(dyn StdError + Send + std::marker::Sync + 'static)>>`
 note: required by a bound in `kxed::prelude::Handles::handle::{anon_assoc#0}`
   --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    |     ) -> impl Future<Output = Result<<Self as Handles<M>>::Reply, Self::Error>> + Send;
    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Handles::handle::{anon_assoc#0}`
 
-error[E0277]: `handle` returns `Result<Done, OrderError>`, the Resident requires `Result<Done, LedgerError>`
+error[E0277]: `handle` returns `std::result::Result<Done, OrderError>`, the Resident requires `std::result::Result<Done, LedgerError>`
   --> tests/ui/fail_all_features/resident_handle_return.rs:42:70
    |
 42 |     async fn handle(&mut self, _call: Refund, _ctx: &ResidentCtx) -> OrderResult<Done> {
-   |                                                                      ^^^^^^^^^^^ change the return type to `Result<Done, LedgerError>`
+   |                                                                      ^^^^^^^^^^^ change the return type to `std::result::Result<Done, LedgerError>`
    |
-   = help: the trait `_::HandleReturnIs<Result<Done, LedgerError>>` is not implemented for `Result<Done, OrderError>`
+   = help: the trait `_::HandleReturnIs<std::result::Result<Done, LedgerError>>` is not implemented for `std::result::Result<Done, OrderError>`
    = note: every `handle` of a Resident returns `Result<Reply, E>` with the error declared by `#[resident]` (`error = ..`, or the `E` of `activate`'s `Result<Self, E>`); `kxed::Result` is only for `main`; convert other errors with `map_err` or a `From` impl and `?`; the following E0271 has the same cause
 note: required by a bound in `_::HandleMustReturnDeclared`
   --> tests/ui/fail_all_features/resident_handle_return.rs:42:70
@@ -46,8 +46,8 @@ error[E0271]: expected `impl Future<Output = Result<Done, OrderError>>` to be a 
 42 |     async fn handle(&mut self, _call: Refund, _ctx: &ResidentCtx) -> OrderResult<Done> {
    |                                                                      ^^^^^^^^^^^^^^^^^ expected `Result<Done, LedgerError>`, found `Result<Done, OrderError>`
    |
-   = note: expected enum `Result<Done, LedgerError>`
-              found enum `Result<Done, OrderError>`
+   = note: expected enum `std::result::Result<Done, LedgerError>`
+              found enum `std::result::Result<Done, OrderError>`
 note: required by a bound in `kxed::prelude::Handles::handle::{anon_assoc#0}`
   --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |

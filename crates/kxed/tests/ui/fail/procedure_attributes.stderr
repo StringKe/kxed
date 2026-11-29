@@ -1,4 +1,4 @@
-error: unsupported #[query] argument; expected public, internal, name, get, post, put, patch, delete, status, role, permission, can, rate_limit, idempotent, recent_auth, errors, delivery, topic, emits, snapshot, dispatch, task or resident
+error: unsupported #[query] argument; expected public, internal, name, get, post, put, patch, delete, status, role, permission, can, rate_limit, idempotent, recent_auth, errors, delivery, topic, emits, snapshot, group, risk, dry_run, dispatch, task or resident
  --> tests/ui/fail/procedure_attributes.rs:3:9
   |
 3 | #[query(speed = "fast")]

@@ -1,19 +1,19 @@
 error: #[dispatch] returns the reply to the caller; write `-> Result<T, AppErr>`
-  --> tests/ui/fail/dispatch_reply_type.rs:19:10
+  --> tests/ui/fail_all_features/dispatch_reply_type.rs:19:10
    |
 19 | async fn ping(_ctx: &AppCtx) {}
    |          ^^^^
 
-error[E0277]: `Result<u32, ChargeError>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize
-  --> tests/ui/fail/dispatch_reply_type.rs:13:60
+error[E0277]: `std::result::Result<u32, ChargeError>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize
+  --> tests/ui/fail_all_features/dispatch_reply_type.rs:13:60
    |
 13 | async fn charge(_ctx: &AppCtx, order: u64, amount: u32) -> std::result::Result<u32, ChargeError> {
    |                                                            ^^^ write `Result<T, AppErr>` here, or derive Serialize and Deserialize on the error type
    |
-   = help: the trait `DispatchReplyCrossesProcesses` is not implemented for `Result<u32, ChargeError>`
+   = help: the trait `DispatchReplyCrossesProcesses` is not implemented for `std::result::Result<u32, ChargeError>`
    = note: `kxed::Result` boxes `dyn Error` and is only for `main`; a #[dispatch] function returns `Result<T, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`
 note: required by a bound in `DispatchReplyMustCrossProcesses`
-  --> tests/ui/fail/dispatch_reply_type.rs:13:60
+  --> tests/ui/fail_all_features/dispatch_reply_type.rs:13:60
    |
 13 | async fn charge(_ctx: &AppCtx, order: u64, amount: u32) -> std::result::Result<u32, ChargeError> {
    |                                                            ^^^ required by this bound in `DispatchReplyMustCrossProcesses`

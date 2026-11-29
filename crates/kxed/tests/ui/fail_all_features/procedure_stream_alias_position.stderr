@@ -1,10 +1,10 @@
-error[E0277]: `Result<kxed::prelude::Streamed<u32>, kxed::AppErr>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize
+error[E0277]: `std::result::Result<kxed::prelude::Streamed<u32>, kxed::AppErr>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:14:1
    |
 14 | #[query(dispatch)]
    | ^^^^^^^^^^^^^^^^^^ write `Result<T, AppErr>` here, or derive Serialize and Deserialize on the error type
    |
-   = help: the trait `DispatchReplyCrossesProcesses` is not implemented for `Result<kxed::prelude::Streamed<u32>, kxed::AppErr>`
+   = help: the trait `DispatchReplyCrossesProcesses` is not implemented for `std::result::Result<kxed::prelude::Streamed<u32>, kxed::AppErr>`
    = note: `kxed::Result` boxes `dyn Error` and is only for `main`; a #[dispatch] function returns `Result<T, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`
 note: required by a bound in `DispatchReplyMustCrossProcesses`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:14:1
@@ -17,19 +17,19 @@ error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Deserialize<
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:19:1
    |
 19 | #[mutation(task)]
-   | ^^^^^^^^^^^^^^^^^ the trait `for<'de> Deserialize<'de>` is not implemented for `kxed::prelude::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^ the trait `for<'de> _::_serde::Deserialize<'de>` is not implemented for `kxed::prelude::Streamed<u32>`
    |
    = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `kxed::prelude::Streamed<u32>` type
    = note: for types from other crates check whether the crate offers a `serde` feature flag
-   = help: the following other types implement trait `Deserialize<'de>`:
-             `&'a JsonRawValue` implements `Deserialize<'de>`
-             `&'a [u8]` implements `Deserialize<'de>`
-             `&'a std::path::Path` implements `Deserialize<'de>`
-             `&'a str` implements `Deserialize<'de>`
-             `()` implements `Deserialize<'de>`
-             `(T,)` implements `Deserialize<'de>`
-             `(T0, T1)` implements `Deserialize<'de>`
-             `(T0, T1, T2)` implements `Deserialize<'de>`
+   = help: the following other types implement trait `_::_serde::Deserialize<'de>`:
+             `&'a JsonRawValue` implements `_::_serde::Deserialize<'de>`
+             `&'a [u8]` implements `_::_serde::Deserialize<'de>`
+             `&'a std::path::Path` implements `_::_serde::Deserialize<'de>`
+             `&'a str` implements `_::_serde::Deserialize<'de>`
+             `()` implements `_::_serde::Deserialize<'de>`
+             `(T,)` implements `_::_serde::Deserialize<'de>`
+             `(T0, T1)` implements `_::_serde::Deserialize<'de>`
+             `(T0, T1, T2)` implements `_::_serde::Deserialize<'de>`
            and $N others
    = note: required for `<__KxedTask as TaskSpec>::Output` to implement `DeserializeOwned`
 note: required by a bound in `kxed::task::TaskSpec::Output`
@@ -43,11 +43,11 @@ error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Serialize` i
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:19:1
    |
 19 | #[mutation(task)]
-   | ^^^^^^^^^^^^^^^^^ the trait `Serialize` is not implemented for `kxed::prelude::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^ the trait `_::_serde::Serialize` is not implemented for `kxed::prelude::Streamed<u32>`
    |
    = note: for local types consider adding `#[derive(serde::Serialize)]` to your `kxed::prelude::Streamed<u32>` type
    = note: for types from other crates check whether the crate offers a `serde` feature flag
-   = help: the following other types implement trait `Serialize`:
+   = help: the following other types implement trait `_::_serde::Serialize`:
              &'a T
              &'a mut T
              ()
@@ -64,17 +64,17 @@ note: required by a bound in `kxed::task::TaskSpec::Output`
    |                  ^^^^^^^^^ required by this bound in `TaskSpec::Output`
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: `(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)` cannot be shared between threads safely
+error[E0277]: `(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)` cannot be shared between threads safely
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:19:1
    |
 19 | #[mutation(task)]
-   | ^^^^^^^^^^^^^^^^^ `(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)` cannot be shared between threads safely
+   | ^^^^^^^^^^^^^^^^^ `(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)` cannot be shared between threads safely
    |
-   = help: the trait `std::marker::Sync` is not implemented for `(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)`
-   = note: required for `std::ptr::Unique<(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>` to implement `std::marker::Sync`
-note: required because it appears within the type `Box<(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>`
+   = help: the trait `std::marker::Sync` is not implemented for `(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)`
+   = note: required for `std::ptr::Unique<(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>` to implement `std::marker::Sync`
+note: required because it appears within the type `Box<(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>`
   --> $RUST/alloc/src/boxed.rs
-note: required because it appears within the type `Pin<Box<(dyn futures_util::Stream<Item = Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>>`
+note: required because it appears within the type `Pin<Box<(dyn futures_util::Stream<Item = std::result::Result<u32, kxed::AppErr>> + std::marker::Send + 'static)>>`
   --> $RUST/core/src/pin.rs
 note: required because it appears within the type `kxed::__private::procedure::output::State<u32>`
   --> $WORKSPACE/crates/runtime/src/procedure/output.rs
@@ -110,19 +110,19 @@ error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Deserialize<
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `for<'de> Deserialize<'de>` is not implemented for `kxed::prelude::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `for<'de> _::_serde::Deserialize<'de>` is not implemented for `kxed::prelude::Streamed<u32>`
    |
    = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `kxed::prelude::Streamed<u32>` type
    = note: for types from other crates check whether the crate offers a `serde` feature flag
-   = help: the following other types implement trait `Deserialize<'de>`:
-             `&'a JsonRawValue` implements `Deserialize<'de>`
-             `&'a [u8]` implements `Deserialize<'de>`
-             `&'a std::path::Path` implements `Deserialize<'de>`
-             `&'a str` implements `Deserialize<'de>`
-             `()` implements `Deserialize<'de>`
-             `(T,)` implements `Deserialize<'de>`
-             `(T0, T1)` implements `Deserialize<'de>`
-             `(T0, T1, T2)` implements `Deserialize<'de>`
+   = help: the following other types implement trait `_::_serde::Deserialize<'de>`:
+             `&'a JsonRawValue` implements `_::_serde::Deserialize<'de>`
+             `&'a [u8]` implements `_::_serde::Deserialize<'de>`
+             `&'a std::path::Path` implements `_::_serde::Deserialize<'de>`
+             `&'a str` implements `_::_serde::Deserialize<'de>`
+             `()` implements `_::_serde::Deserialize<'de>`
+             `(T,)` implements `_::_serde::Deserialize<'de>`
+             `(T0, T1)` implements `_::_serde::Deserialize<'de>`
+             `(T0, T1, T2)` implements `_::_serde::Deserialize<'de>`
            and $N others
    = note: required for `<Room as Handles<__KxedResidentCall>>::Reply` to implement `DeserializeOwned`
 note: required by a bound in `kxed::prelude::Handles::Reply`
@@ -136,11 +136,11 @@ error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Serialize` i
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Serialize` is not implemented for `kxed::prelude::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `_::_serde::Serialize` is not implemented for `kxed::prelude::Streamed<u32>`
    |
    = note: for local types consider adding `#[derive(serde::Serialize)]` to your `kxed::prelude::Streamed<u32>` type
    = note: for types from other crates check whether the crate offers a `serde` feature flag
-   = help: the following other types implement trait `Serialize`:
+   = help: the following other types implement trait `_::_serde::Serialize`:
              &'a T
              &'a mut T
              ()
@@ -251,17 +251,17 @@ error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::de::Deserial
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `for<'de> Deserialize<'de>` is not implemented for `kxed::prelude::Streamed<u32>`
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `for<'de> _::_serde::Deserialize<'de>` is not implemented for `kxed::prelude::Streamed<u32>`
    |
-   = help: the following other types implement trait `Deserialize<'de>`:
-             `&'a JsonRawValue` implements `Deserialize<'de>`
-             `&'a [u8]` implements `Deserialize<'de>`
-             `&'a std::path::Path` implements `Deserialize<'de>`
-             `&'a str` implements `Deserialize<'de>`
-             `()` implements `Deserialize<'de>`
-             `(T,)` implements `Deserialize<'de>`
-             `(T0, T1)` implements `Deserialize<'de>`
-             `(T0, T1, T2)` implements `Deserialize<'de>`
+   = help: the following other types implement trait `_::_serde::Deserialize<'de>`:
+             `&'a JsonRawValue` implements `_::_serde::Deserialize<'de>`
+             `&'a [u8]` implements `_::_serde::Deserialize<'de>`
+             `&'a std::path::Path` implements `_::_serde::Deserialize<'de>`
+             `&'a str` implements `_::_serde::Deserialize<'de>`
+             `()` implements `_::_serde::Deserialize<'de>`
+             `(T,)` implements `_::_serde::Deserialize<'de>`
+             `(T0, T1)` implements `_::_serde::Deserialize<'de>`
+             `(T0, T1, T2)` implements `_::_serde::Deserialize<'de>`
            and $N others
    = note: required for `kxed::prelude::Streamed<u32>` to implement `DeserializeOwned`
 note: required by a bound in `kxed::__private::decode_reply`

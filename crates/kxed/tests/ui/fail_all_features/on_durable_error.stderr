@@ -11,9 +11,9 @@ error[E0277]: `std::string::String` does not implement `CallFailure`, so its fai
             AuditError
             AuthError
             AuthorizationError
+            BatchIngestError
             BroadcastError
             CacheError
             ConsensusError
-            CronControlError
           and $N others
   = note: required for the cast from `&std::string::String` to `&dyn CallFailure`
