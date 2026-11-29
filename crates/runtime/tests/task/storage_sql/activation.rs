@@ -1,4 +1,6 @@
-use super::service_support::{settings, settled, until_async, Host, Probe, ProbeState};
+use super::service_support::{
+    settings, settled, until_async, Host, Probe, ProbeState, UNTESTED_LEASE,
+};
 use super::support::DatabaseFixture;
 use futures_util::FutureExt;
 use kxed_core::plugin::{
@@ -24,6 +26,12 @@ fn unix_now_ms() -> i64 {
 
 fn configuration() -> kxed_core::ConfigRepository {
     kxed_core::ConfigLoader::testing().load().unwrap()
+}
+
+async fn plugin(fixture: &DatabaseFixture) -> TaskPlugin {
+    let mut config = settings();
+    config.storage_lease_duration = UNTESTED_LEASE;
+    TaskPlugin::new(config).with_storage(Arc::new(fixture.reconnect().await))
 }
 
 struct FailReadiness;
@@ -96,9 +104,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     );
     let mut manager = PluginManager::new();
     let state = manager.provide(ProbeState::new(2)).unwrap();
-    manager
-        .register(TaskPlugin::new(settings()).with_storage(Arc::new(fixture.reconnect().await)))
-        .unwrap();
+    manager.register(plugin(&fixture).await).unwrap();
     manager.register(FailReadiness).unwrap();
     manager.build().unwrap();
     manager.start().await.unwrap();
@@ -151,9 +157,7 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
         .is_none());
     let mut active = PluginManager::new();
     active.provide(ProbeState::new(3)).unwrap();
-    active
-        .register(TaskPlugin::new(settings()).with_storage(Arc::new(fixture.reconnect().await)))
-        .unwrap();
+    active.register(plugin(&fixture).await).unwrap();
     active.build().unwrap();
     active.start().await.unwrap();
     let service = active.app_state().require::<TaskService>().unwrap();

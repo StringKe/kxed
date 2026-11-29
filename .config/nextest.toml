@@ -18,6 +18,7 @@ filter = '''
 | (package(kxed) & binary(residents) & (test(/^resident_shutdown_result::/) | test(/^shutdown_budget_matrix::/)))
 | (package(kxed) & kind(lib) & test(an_affine_retry_recomputes_the_owner))
 | (package(kxed-smoke) & binary(cli) & (test(/^dead_letters::/) | test(/^stat::/) | test(/^tasks::/)))
+| (package(kxed-runtime) & binary(task_storage_sql) & test(owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_timeout))
 '''
 priority = 100
 
