@@ -1,0 +1,155 @@
+//! 多实例 Redis Streams 接管与背压测试：XADD MAXLEN ~、XGROUP CREATE、XREADGROUP、XAUTOCLAIM 崩溃接管与 XACK。
+
+use crate::support::{OrderDeadLetter, OrderEvent, OrderSink, SimulatedRedisStream};
+use kxed_core::plugin::AppState;
+use kxed_core::testing::EVENT_LIMIT;
+use kxed_core::AppCtx;
+use kxed_plugins::batch_ingest::{
+    BackpressurePolicy, BatchIngestConfig, BatchIngestError, BatchPipelineSpec, DeadLetterKind,
+    RedisStreamPipeline,
+};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+fn fast_redis_config() -> BatchIngestConfig {
+    let mut cfg = BatchIngestConfig::default();
+    cfg.max_batch_items = 4;
+    cfg.flush_interval = Duration::from_millis(20);
+    cfg.redis_poll_interval = Duration::from_millis(10);
+    cfg.redis_claim_idle_timeout = Duration::from_millis(100);
+    cfg.redis_stream_max_len = 500;
+    cfg
+}
+
+#[tokio::test]
+async fn surviving_node_autoclaims_crashed_node_pending_messages_and_acks_all() {
+    let transport = Arc::new(SimulatedRedisStream::default());
+    let sink_b = OrderSink::default();
+    let dlq_b = OrderDeadLetter::default();
+    let ctx = AppCtx::new(AppState::default());
+    let cfg = fast_redis_config();
+
+    for id in 1..=6 {
+        let payload = serde_json::to_string(&OrderEvent {
+            id,
+            poisoned: id == 4,
+        })
+        .unwrap();
+        let mut fields = BTreeMap::new();
+        fields.insert("v".to_owned(), "1".to_owned());
+        fields.insert("payload".to_owned(), payload);
+        fields.insert("bytes".to_owned(), "32".to_owned());
+        transport.inject_raw(fields);
+    }
+    let mut corrupt = BTreeMap::new();
+    corrupt.insert("v".to_owned(), "1".to_owned());
+    corrupt.insert("payload".to_owned(), "{not-json".to_owned());
+    transport.inject_raw(corrupt);
+
+    let held_by_crashed_a = transport.simulate_crashed_consumer_read("node-a-crashed", 5);
+    assert_eq!(held_by_crashed_a.len(), 5);
+    assert_eq!(transport.pending_len(), 5);
+    transport.age_pending_entries(Duration::from_secs(5));
+
+    let spec = BatchPipelineSpec::new("orders", sink_b.clone())
+        .with_json_codec()
+        .with_dead_letter(dlq_b.clone());
+    let node_b = RedisStreamPipeline::spawn_with_transport(
+        cfg,
+        transport.clone(),
+        Some("node-b-survivor".to_owned()),
+        &spec,
+        ctx,
+    )
+    .unwrap();
+
+    node_b
+        .enqueue_batch(
+            vec![OrderEvent {
+                id: 7,
+                poisoned: false,
+            }],
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(transport.last_max_len(), Some(500));
+
+    let deadline = Instant::now() + EVENT_LIMIT;
+    while transport.acked_count() < 8 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(15)).await;
+    }
+    assert!(transport.is_group_created());
+
+    node_b.begin_drain();
+    let rejected = node_b
+        .enqueue_batch(
+            vec![OrderEvent {
+                id: 8,
+                poisoned: false,
+            }],
+            None,
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(rejected, BatchIngestError::Draining { .. }));
+    node_b.drain_by(Instant::now() + EVENT_LIMIT).await.unwrap();
+
+    let mut flushed = sink_b.flushed.lock().clone();
+    flushed.sort_unstable();
+    assert_eq!(flushed, vec![1, 2, 3, 5, 6, 7]);
+    assert_eq!(*dlq_b.items.lock(), vec![(4, DeadLetterKind::Poisoned)]);
+    assert_eq!(transport.pending_len(), 0);
+    assert_eq!(transport.acked_count(), 8);
+}
+
+#[tokio::test]
+async fn redis_stream_reject_backpressure_enforces_max_stream_len() {
+    let transport = Arc::new(SimulatedRedisStream::default());
+    for id in 1..=2 {
+        let mut fields = BTreeMap::new();
+        fields.insert("v".to_owned(), "1".to_owned());
+        fields.insert(
+            "payload".to_owned(),
+            serde_json::to_string(&OrderEvent {
+                id,
+                poisoned: false,
+            })
+            .unwrap(),
+        );
+        transport.inject_raw(fields);
+    }
+
+    let mut cfg = fast_redis_config();
+    cfg.redis_stream_max_len = 2;
+    cfg.backpressure = BackpressurePolicy::Reject;
+    let spec = BatchPipelineSpec::new("orders", OrderSink::default()).with_json_codec();
+    let pipeline = RedisStreamPipeline::spawn_with_transport(
+        cfg,
+        transport,
+        Some("node-c".to_owned()),
+        &spec,
+        AppCtx::new(AppState::default()),
+    )
+    .unwrap();
+
+    let err = pipeline
+        .enqueue_batch(
+            vec![OrderEvent {
+                id: 3,
+                poisoned: false,
+            }],
+            None,
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, BatchIngestError::Overloaded { .. }));
+    pipeline
+        .drain_by(Instant::now() + EVENT_LIMIT)
+        .await
+        .unwrap();
+}

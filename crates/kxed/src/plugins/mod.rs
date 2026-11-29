@@ -8,6 +8,10 @@ pub mod auth;
 #[cfg_attr(docsrs, doc(cfg(feature = "authz")))]
 pub mod authz;
 
+#[cfg(feature = "batch-ingest")]
+#[cfg_attr(docsrs, doc(cfg(feature = "batch-ingest")))]
+pub mod batch_ingest;
+
 #[cfg(feature = "cache")]
 #[cfg_attr(docsrs, doc(cfg(feature = "cache")))]
 pub mod cache;

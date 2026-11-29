@@ -16,6 +16,8 @@ pub use crate::net::{CloseReason, Conn, Msg, Socket, Topic};
 pub use crate::plugins::auth::AppCtxAuth as _;
 #[cfg(feature = "authz")]
 pub use crate::plugins::authz::AppCtxAuthorization as _;
+#[cfg(feature = "batch-ingest")]
+pub use crate::plugins::batch_ingest::AppCtxBatchIngest as _;
 #[cfg(feature = "cache")]
 pub use crate::plugins::cache::AppCtxCache as _;
 #[cfg(feature = "device")]

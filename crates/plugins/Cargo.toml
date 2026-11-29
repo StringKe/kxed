@@ -62,6 +62,21 @@ authz = [
     "dep:tracing",
 ]
 
+batch-ingest = [
+    "dep:async-trait",
+    "dep:kxed-duration",
+    "dep:kxed-utils",
+    "dep:metrics",
+    "dep:parking_lot",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:tokio",
+    "dep:tokio-util",
+    "dep:tracing",
+]
+batch-ingest-redis = ["batch-ingest", "redis", "dep:fred", "fred/i-streams"]
+
 cache = [
     "dep:kxed-duration",
     "dep:moka",
@@ -668,6 +683,16 @@ required-features = ["auth-sql"]
 name = "auth_password_capacity"
 path = "tests/auth/password_capacity.rs"
 required-features = ["auth"]
+
+[[test]]
+name = "batch_ingest_integration"
+path = "tests/batch_ingest/integration/main.rs"
+required-features = ["batch-ingest"]
+
+[[test]]
+name = "batch_ingest_redis"
+path = "tests/batch_ingest/redis/main.rs"
+required-features = ["batch-ingest-redis"]
 
 [[test]]
 name = "cache_redis"
