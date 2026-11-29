@@ -59,14 +59,14 @@ flowchart LR
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityRejectReason`、`RateLimitError`、`RateQuotaError`
-- plugin（存储、认证与外呼）：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`DeviceLeaseError`、`DrawError`、`LedgerError`
+- plugin（存储、认证与外呼）：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`DeviceLeaseError`、`DrawError`、`LedgerError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`MailError`、`RollupError`、`SpreadsheetError`、`UnmarkedSourceWriteError`
 - plugin（开关、检索与会话）：`FeaturesError`、`IpError`、`RedisError`、`SearchError`、`NotifyError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`、`SettingsError`、`SettingsFieldKind`、`StateMachineError`、`StoreError`、`ConsensusError`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`AttributeNameError`、`RuntimeError`（应用只按 `LIVECELL.md` 列出的变体判断），host adapter 的 `PageCallError` 与 `FlyAccountResourceError`
 - SDUI：`RecordError`、`TreeError`、`GlobalSearchError`
 - i18n：`I18nError`（`kxed-i18n`）
-- Fly：`AccountError`、`StoreError`、`ResourceError`、`OperatorsError`
+- Fly：`AccountError`、`ApiTokenError`、`StoreError`、`ResourceError`、`OperatorsError`、`SheetError`
 
-`TaskOutcome` 的五个终态、Task 取消的结局 `CancelOutcome` 与 `CronCancelOutcome`、Fabric SPI 的 wire 枚举，以及框架内部合同的错误不加属性：前两类是封闭的业务结局，wire 枚举由 wire golden 锁定。内部合同的错误包括：
+`TaskOutcome` 的五个终态、Task 取消的结局 `CancelOutcome` 与 `CronCancelOutcome`、Fabric SPI 的 wire 枚举，以及框架内部合同与固定协议体的错误不加属性：前两类是封闭的业务结局，wire 枚举由 wire golden 锁定。不加属性的类型包括：
 
 - livecell runtime 与 host adapter 之间的 `ProtocolError`（host adapter 穷尽匹配以免漏映射状态码）
 - 授权诊断细节 `AccessDiagnosticError`（`kxed-plugins` 读 token scope 失败时按同一形状构造，再交给同一条日志路径）
@@ -74,6 +74,7 @@ flowchart LR
 - `#[doc(hidden)]` 的 `EventWireError`、`HandleFailure`、`DispatchRemoteError`
 - Task 与 Mesh 的 SPI 错误 `RemoteExecuteError`、`CronHandoffError`、`MeshHandlerError`、`MeshAskError`
 - Fabric 模块（`kxed-runtime`）内部的 `CodecError`、`AskError`、`AckError`、`AskHandlerError`、`FabricConfigError` 与 `LocalPushError`（应用不直接依赖，facade 只在宏私有路径再导出 `AskHandlerError`）
+- 电子表格逐行导入回执数据载体 `ImportRowError`（业务回调需字面量构造）与 JSON-RPC 2.0 固定 `{code, message, data}` 协议错误体 `JsonRpcError`
 
 字段全部公开的 `pub struct *Config` 同样强制带 `#[non_exhaustive]`，通过配置加载或 `Default` 加 `with_*` 构造，保证新增配置键不破坏下游编译。
 

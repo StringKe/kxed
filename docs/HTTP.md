@@ -51,6 +51,7 @@ App::new().routes(|router| {
 | 不限方法或指定方法集合 | `any(path, h)` / `route(path, kxed::http::on(filter, h))` | `any` 同时接收 `GET`，读 Cookie 且有写副作用的回调请限定 `post` |
 | 接入现成 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))` | 直接传 `MethodRouter` 会编译报错并提示该转换写法 |
 | 路由分组与局部中间件 | `group("/admin", \|g\| { g.layer(..).route(..); })` | 组内路径拼接在前缀后，`g.layer(..)` 仅作用于该组 |
+| 按域名隔离的路由子树 | `host("ingest.example.com", \|h\| ..)` / `host_from_config("routing.ingest_host", \|h\| ..)` | 按规范化请求 `Host` 分发独立 HTTP/WS 路由与中间件，命中域名后未匹配路由直接返 `404`，绝不回退默认路由树 |
 | 挂载或合并现成 `axum::Router` | `nest_axum(prefix, r)` / `merge_axum(r)` / `map_axum(\|r\| ..)` | `App::axum_router(r)` 会丢弃传入 Router 自带的 fallback（如 tonic 的 `UNIMPLEMENTED`），`merge_axum` 则保留它作为全局兜底 |
 | 注册 WebSocket 或未匹配兜底 | `ws(path, handler)` / `fallback(handler)` | `ws` 等价于 `App::ws`；`fallback` 处理未命中任何路由的请求 |
 
@@ -116,6 +117,33 @@ App::new().routes(|router| {
 | 单条路径路由 | `get(a).layer(x).post(b)` | 挂在 `MethodRoute` 上，包裹该路径下的全部 HTTP 方法（`GET` 与 `POST` 均经过 `x`） |
 
 `layer` 仅在命中了具体业务 HTTP 路由后运行（不会把未匹配路径的 `404` 变成 `401`，也不作用于 `fallback`、插件自带路由与 WebSocket）。若应用同时有全局 HTTP 中间件与 WebSocket 路由，请把 HTTP 路由与 `layer` 放进 `router.group("", ..)`，将 `ws` 留在顶层。
+
+### 域名隔离路由（`Router::host` 与 `Router::host_from_config`）
+
+当单个二进制需要按不同域名提供隔离入口（如采集域名 `ingest.example.com` 与主站域名隔离）时，使用 `Router::host` 或从配置读取域名的 `Router::host_from_config`：
+
+<!-- 不编译：示意静态域名路由与配置键动态绑定域名路由子树，ingest 与 metrics_ws 由应用定义 -->
+```rust,ignore
+App::new().routes(|router| {
+    router
+        .route("/", get(index))
+        .host("ingest.example.com", |ingest| {
+            ingest
+                .layer(from_fn(no_store))
+                .route("/events", post(ingest_events));
+        })
+        .host_from_config("routing.ws_host", |ws| {
+            ws.ws("/stream", stream_ws);
+        });
+});
+```
+
+域名路由遵循四条隔离不变量与预检规则：
+
+- **主机名规范化与请求校验**：绑定域名不区分大小写，IPv6 统一规范化为 `[addr]`，拒绝空串、空白、端口、协议头、路径与 `*` 通配符；入站请求同时解析 HTTP/1.1 `Host` 头与 HTTP/2 `:authority`，自动剥离合法 `:port` 与尾点，遇多个 `Host` 头、畸形值或 `Host` 与 `:authority` 不一致统一返 `400 Bad Request`。
+- **强隔离不回退**：命中已注册域名的请求只在该域名路由树内匹配，未命中直接返回 `404`，绝不回退默认路由树或插件默认路由；顶层 `router.layer(..)` 不作用于域名子树，需在闭包内对 `RouteGroup` 单独调用 `layer(..)`。
+- **配置键动态开关与冲突拦截**：`host_from_config` 启动前自动认领该精确键路径（不触发 `config.strict` 未认领报错），配置值为 `""` 或 `null` 时禁用该组，缺键、非字符串或非法域名在 `config check`、`routes` 与启动期统一报配置错误；重复绑定同一域名会自动合并路由（冲突路径、重复 WS 或抢占 `/healthz`、`/readyz`、`/metrics` 直接报错），`Router::into_axum` 仅支持静态 `Router::host`。
+- **`./app routes` 输出 `host` 列**：存在至少一条生效的域名路由时，`./app routes` 表格自动追加 `host` 列（`--json` 条目同步附带 `host` 字段），默认路由树上的条目该列为空。
 
 ## 上下文的方法
 

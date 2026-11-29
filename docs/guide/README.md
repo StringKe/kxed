@@ -8,7 +8,7 @@ flowchart LR
     s2 --> s3["3. 异步任务与消息<br/>后台任务 · 定时 · 事件 · 通知"]
     s3 --> s4["4. 有状态实体与多实例集群<br/>房间 · 结果分发 · 多实例组网"]
     s2 --> s5["5. 实时流与原生协议<br/>流式 · HTTP · 文件 · 模板 · OpenAPI · WS · gRPC"]
-    s4 --> s6["6. 领域引擎与强一致共识<br/>状态机 · 复式账本 · Raft 共识"]
+    s4 --> s6["6. 领域引擎与强一致共识<br/>状态机 · 复式账本 · 共识 · 增量预聚合"]
     s2 --> s7["7. 管理后台与测试<br/>Fly 后台 · 快照测试"]
 ```
 
@@ -57,6 +57,7 @@ flowchart LR
 - [持久化状态机](26-state-machine.md)：用 `StateMachinePlugin` 实现声明式状态转移、幂等重放与内存/SQL/Redis 持久化
 - [复式账本](27-ledger.md)：用 `LedgerPlugin` 创建双边账户、执行零浮点复式转账并实时核验试算平衡
 - [共识与复制状态机](28-consensus.md)：用 `ConsensusPlugin` 挂载确定性状态机，零代码改动从单机直通切到 3 节点 Raft 共识集群
+- [增量预聚合（Rollups）](30-rollups.md)：用 `RollupsPlugin` 与 SeaORM 强类型派生宏实现 5 分钟刻度增量预聚合、水位线缓存与按天回填
 
 ## 7. 管理后台与测试
 

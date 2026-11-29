@@ -1,6 +1,6 @@
 # Procedure：类型化契约、REST 与 RPC
 
-Procedure 是 kxed 编写业务接口的标准方式：在异步函数上标注 `#[query]`、`#[mutation]` 或 `#[subscription]`，同一份函数即可自动暴露为标准 REST 路由、`POST /_rpc/{name}`、WebSocket 多路复用 `/_rpc/ws`、Livecell、Tauri 桌面端 IPC、gRPC 与 AI MCP 工具。逐步实操教程见 [Procedure 入门](guide/02-procedures.md) 与 [流式 Procedure](guide/17-procedure-streams.md)。
+Procedure 是 kxed 编写业务接口的标准方式：在异步函数上标注 `#[query]`、`#[mutation]` 或 `#[subscription]`，同一份函数即可自动暴露为标准 REST 路由、`POST /_rpc/{name}`、WebSocket 多路复用 `/_rpc/ws`、JSON-RPC 2.0、Livecell、Tauri 桌面端 IPC、gRPC 与 AI MCP 工具。逐步实操教程见 [Procedure 入门](guide/02-procedures.md) 与 [流式 Procedure](guide/17-procedure-streams.md)。
 
 ## 1. 三个宏最小完整代码与调用方式
 
@@ -81,8 +81,8 @@ curl -N http://127.0.0.1:8080/orders/1/events
 
 | 契约宏 | 业务语义 | 允许的 REST 投影属性 | 幂等性 | 支持的传输入口 |
 | --- | --- | --- | --- | --- |
-| `#[query]` | 只读查询，返回单值或 `Streamed<T>` | `get = "/path"`；非流式可设 `status = 2xx`（默认 200） | 恒为幂等 | REST `GET`、`POST /_rpc/{name}`、`/_rpc/ws`、Livecell、Tauri、gRPC、MCP |
-| `#[mutation]` | 写操作，返回单值、`()` 或 `Streamed<T>` | `post` / `put` / `patch` / `delete = "/path"`；可设 `status = 201` / `202` / `204` | 默认非幂等；标 `idempotent` 后允许客户端自动重试 | REST 写路由、`POST /_rpc/{name}`、`/_rpc/ws`、Livecell、Tauri、gRPC、MCP |
+| `#[query]` | 只读查询，返回单值或 `Streamed<T>` | `get = "/path"`；非流式可设 `status = 2xx`（默认 200） | 恒为幂等 | REST `GET`、`POST /_rpc/{name}`、`/_rpc/ws`、JSON-RPC 2.0、Livecell、Tauri、gRPC、MCP |
+| `#[mutation]` | 写操作，返回单值、`()` 或 `Streamed<T>` | `post` / `put` / `patch` / `delete = "/path"`；可设 `status = 201` / `202` / `204` | 默认非幂等；标 `idempotent` 后允许客户端自动重试 | REST 写路由、`POST /_rpc/{name}`、`/_rpc/ws`、JSON-RPC 2.0、Livecell、Tauri、gRPC、MCP |
 | `#[subscription]` | 持续推送 `Streamed<T>` 事件流 | `get = "/path"`（固定 200 `text/event-stream`，支持 `Last-Event-ID`） | 恒为幂等，断线自动重订 | REST `GET` SSE、`POST /_rpc/{name}` SSE、`/_rpc/ws`、Livecell、Tauri、gRPC 流 |
 
 宏属性全部可选，按需组合：
@@ -99,6 +99,9 @@ curl -N http://127.0.0.1:8080/orders/1/events
 | `rate_limit = QUOTA` | 全部 | 按已登录主体（匿名按客户端 IP 前缀）扣减 `RateQuota` 配额；进程内嵌套 `ctx.call` 不重复扣减 |
 | `recent_auth = "15m"` | `query`、`mutation` | 敏感操作要求近期验证过密码，HTTP 端经 `X-Password-Confirmation` 头传确认令牌，缺失或过期返 403 `auth_password_confirmation_required` |
 | `idempotent` | `mutation` | 声明写操作具备业务幂等性，允许生成的客户端在网络闪断时自动重试 |
+| `group = "orders"` | `query`、`mutation` | 指定非空治理分组名，写入 `ProcedureDescriptor.governance` 供 MCP 治理检索按域筛选 |
+| `risk = "low" \| "medium" \| "high"` | `query`、`mutation` | 标注风险等级（默认 `low`，对应 `ProcedureRisk`），MCP 治理模式对 `high` 风险自动提示先走演练 |
+| `dry_run` | `query`、`mutation` | 声明支持演练预演（兼容别名 `supports_dry_run`，禁用于 `#[subscription]`）；函数体内调 `ctx.is_dry_run()` 判断是否跳过真实副作用 |
 | `errors = [CODE, ..]` | 全部 | 声明业务错误码常量，自动写入 `_describe` 契约与 OpenAPI 响应 Schema |
 | `dispatch` / `task(..)` / `resident(R, key = "..")` | `query`、`mutation` | 指定函数体跨进程执行位置（三者互斥，`task` 仅限非流式 `mutation`） |
 | `topic`、`emits`、`snapshot`、`delivery` | `subscription` | 声明订阅主题模板（如 `"order.{id}"`）、事件名覆盖、首帧快照函数与投递语义（省略为有序，可选 `"lossy"` 或 `"reliable"`） |
@@ -188,9 +191,31 @@ ctx.call(ship_order, WithId::new(order_id, ShipNote { tracking_no: "SF1001".into
 ctx.system().call(close_expired_orders, ()).await?;
 ```
 
+### 契约治理属性与演练上下文
+
+给 `#[query]` 或 `#[mutation]` 标注 `group`、`risk` 与 `dry_run` 后，元数据写入 `ProcedureDescriptor.governance`（`ProcedureGovernance`）并透出到契约描述与 MCP 治理目录。函数体内可直接调用 `ctx.is_dry_run()` 判断是否处于演练模式以跳过真实落库或外部副作用，嵌套 `ctx.call` 会自动继承当前请求的演练标志与乐观锁预期版本（也可在 `CallRequest` / `Caller` 上显式覆盖）。
+
+<!-- 不编译：示意标注治理属性并在函数体内经 ctx.is_dry_run() 返回预演结果 -->
+```rust,ignore
+#[mutation(
+    name = "orders.refund",
+    post = "/orders/{id}/refund",
+    role = "admin",
+    group = "orders",
+    risk = "high",
+    dry_run
+)]
+pub async fn refund_order(ctx: &AppCtx, input: Id<i64>) -> Result<String, AppErr> {
+    if ctx.is_dry_run() {
+        return Ok(format!("dry-run refund for order {}", input.into_inner()));
+    }
+    Ok(format!("refunded order {}", input.into_inner()))
+}
+```
+
 精确的传输层边界与错误码合同见 [SPEC 第 4 节](SPEC.md#4-入站执行模型)。
 
-## 5. OpenAPI、多端客户端、gRPC、MCP 与桌面端 IPC
+## 5. OpenAPI、多端客户端、gRPC、JSON-RPC、MCP 与桌面端 IPC
 
 所有对外 Procedure 共用 `./app rpc describe > server.json` 导出的同一份结构化契约，零手工同步派生全部外围生态：
 
@@ -201,7 +226,8 @@ ctx.system().call(close_expired_orders, ()).await?;
 | Java 21 客户端 | `rpc-java` | 运行 `./app rpc java` 生成基于标准库 `HttpClient` 与 `Record` 的单文件强类型客户端，见 [Java 客户端生成](../crates/plugins/docs/RPC-JAVA.md) |
 | PHP 8.2 客户端 | `rpc-php` | 运行 `./app rpc php` 生成基于 `readonly class` 与 `ext-curl` 的单文件客户端，见 [PHP 客户端生成](../crates/plugins/docs/RPC-PHP.md) |
 | gRPC 服务与 `.proto` | `rpc-grpc` + `GrpcProceduresPlugin::new()` | 自动挂载 `POST /kxed.rpc.Kxed/{Method}`（含服务端流订阅）并导出 `.proto` 定义，见 [Procedure 的 gRPC 导出](../crates/plugins/docs/RPC-GRPC.md) |
-| AI MCP 工具服务 | `rpc-mcp` + `McpPlugin::new()` | 在 `POST /mcp` 自动暴露 JSON-RPC `tools/list` 与 `tools/call`，供大模型安全调用，见 [Procedure 的 MCP 工具导出](../crates/plugins/docs/RPC-MCP.md) |
+| JSON-RPC 2.0 双向桥接 | `rpc-jsonrpc` + `JsonRpcPlugin::new()` | 默认挂载 `POST /jsonrpc`（支持单条/批量、Notification、方法别名与前缀映射），复用固定 8 步流水线；另开 `http-client` 可用 `JsonRpcClient` 发起带 SSRF 防护的出站调用，见 [JSON-RPC 2.0 桥接](../crates/plugins/docs/RPC-JSONRPC.md) |
+| AI MCP 工具服务与治理模式 | `rpc-mcp` + `McpPlugin::new()` | 在 `POST /mcp` 暴露平铺工具列表，或切至 `.with_governance_mode()` / `McpGovernanceConfig` 收敛为 `search_tools` 与 `execute_tools` 双元工具，按调用者权限过滤、高危 `risk = "high"` 引导 `dry_run` 并支持批量调用，见 [Procedure 的 MCP 工具导出](../crates/plugins/docs/RPC-MCP.md) |
 | Tauri 2 桌面端 IPC | `kxed-tauri` + `procedure-client` | 桌面进程内嵌运行 kxed，前端同一套 TS 调用按 `rpc.local` 与 `rpc.remote` 透明分流本机能力与云端接口，见 [Tauri 桌面端集成](../desktop/README.md) |
 
 生成的 TypeScript 客户端直接按点分命名空间提供完整类型推导与异步迭代器订阅：

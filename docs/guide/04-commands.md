@@ -188,6 +188,12 @@ order  7
 | `auth totp rekey` | `AuthPlugin::with_accounts()` | 轮换 `app.key` 后重加密库中已存的 TOTP 密钥，输出 `unreadable 0` 后可移除旧密钥 |
 | `session stat` | `SessionPlugin` | 查看 Cookie 会话存储后端类型与当前未过期会话总数 |
 | `consensus status` | `ConsensusPlugin` | 查看共识节点 ID、运行模式、角色、任期、Leader、commit/applied 索引、写准入与成员列表 |
+| `rollups status` | `RollupsPlugin` | 查看全局发布水位线、各汇总表代码与账本版本、重算与重扫进度及崩溃暂停状态 |
+| `rollups run` | `RollupsPlugin` | 手动执行一轮增量预聚合刻度计算并推进全局发布水位线 |
+| `rollups worker run [--max-days <n>]` | `RollupsPlugin` | 执行待处理的按天回填、升版本重建、每晚漂移重扫与过期标记清理（`--max-days` 范围 `1..=3650`） |
+| `rollups check <name> [--from <YYYY-MM-DD> --to <YYYY-MM-DD> \| --slice <JSON>]` | `RollupsPlugin` | 按当前发布水位线只读重算指定日期区间或单个切片并与库内汇总格比对，发现漂移时以非零状态退出 |
+| `rollups refresh <name> --from <YYYY-MM-DD> --to <YYYY-MM-DD>` | `RollupsPlugin` | 为指定汇总表排期整日全量重算范围（破坏性命令，与既有待重算范围自动合并） |
+| `rollups crash reset <name> [<YYYY-MM-DD>]` | `RollupsPlugin` | 清除指定汇总表的崩溃计数与 24 小时熔断暂停状态（破坏性命令，可选限定具体 UTC 日期） |
 | `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 创建 Fly 管理后台租户与管理员账号 |
 | `fly user show`、`fly user list` | `FlyAccountPlugin` | 按用户名或 `--id` 查询及分页列出 Fly 后台账号 |
 | `fly user password`、`fly user disable`、`fly user enable`、`fly user delete` | `FlyAccountPlugin` | 重置密码、停用、启用或删除 Fly 后台账号及租户成员关系 |

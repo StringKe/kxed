@@ -93,7 +93,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 
 - 纯接口服务无需 Cookie 防护时：若服务不使用 Cookie 会话且已有其他跨站防护，可设 `server.http.allow_without_security = true` 跳过 `SecurityPlugin` 检查（注意：此时不校验 CSRF 与 WebSocket Origin，详见 [运维端口](../deploy/README.md#运维端口)）。
 - Release 构建的环境检查：未设置 `KXED_ENV` 且读取了默认 `local` 环境文件时，release 构建即使绑定 `127.0.0.1`（常见于同机反向代理转发公网流量）也会拒绝启动；`cargo run` 的 debug 构建仅在监听非回环地址时拦截。
-- `cluster-backends` 包含的能力：开启该 feature 会一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis` 与 `reliable-push-redis` 全部 7 个 Redis 集群后端（也可按需单独开启其中某几项）。
+- `cluster-backends` 包含的能力：开启该 feature 会一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis` 与 `batch-ingest-redis` 全部 8 个 Redis 集群后端（也可按需单独开启其中某几项）。
 
 ## 配置预检
 
@@ -809,6 +809,102 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `consensus.rpc_timeout` | `"1s"`；单次节点间共识 RPC 超时（必须 `> 0`） |
 | `consensus.proposal_timeout` | `"5s"`；客户端写提案与 ReadIndex 线性一致读超时（必须 `> 0`） |
 | `consensus.dedup_capacity` | `10000`；客户端 `(client_id, request_seq)` 幂等去重表容量上限（最大 `1000000`） |
+
+**增量预聚合引擎（feature `rollups`，见 [`crates/plugins/docs/ROLLUPS.md`](../crates/plugins/docs/ROLLUPS.md)）：**
+
+| Config key | 默认值或合同 |
+|---|---|
+| `rollups.table_prefix` | `"kxed_"`；账本表名前缀（最多 32 字节，仅允许 `[a-z0-9_]` 且非空时以字母开头） |
+| `rollups.tick_interval` | `"5m"`；实时刻度间隔，范围 `1s..=1h` |
+| `rollups.offset_duration` | `"15s"`；刻度过后延迟开轮偏移，范围 `0s..=tick_interval` |
+| `rollups.rescan_hour` | `3`；每晚自动重扫纠偏的 UTC 小时，范围 `0..=23` |
+| `rollups.rescan_days` | `9`；每晚自动重扫覆盖的近 N 天，范围 `1..=90` |
+| `rollups.max_rows_per_tx` | `20000`；单写事务最多写入的汇总变更行数，范围 `1..=200000` |
+| `rollups.max_recompute_bytes` | `67108864`（64MiB）；单批切片重算估算内存上限，范围 `4096..=2147483648` |
+| `rollups.mark_retention` | `"48h"`；待重算切片标记的保留时长，范围 `1m..=30d` |
+| `rollups.gc_lifetime` | `"10m"`；快照 GC 保留窗口，范围 `2m..=7d` |
+| `rollups.rebuild_delay` | `"10m"`；排期按天重算时的延迟保护时长，范围 `0s..=1h` |
+| `rollups.crash_pause_duration` | `"24h"`；单日连续崩溃触发熔断后的暂停时长，范围 `1m..=7d` |
+| `rollups.crash_limit` | `3`；单日连续崩溃熔断阈值，范围 `1..=100` |
+| `rollups.write_guard_mode` | `"warn"`；来源表写入护栏模式，可选 `"off"`、`"warn"`、`"enforce"` |
+| `rollups.tidb_as_of_enabled` | `true`；TiDB 后端是否启用 `AS OF TIMESTAMP` 历史快照读 |
+| `rollups.scheduler_enabled` | `true`；服务进程是否启动后台刻度与按天工作循环 |
+
+**电子表格导入导出（feature `spreadsheet`，见 [`crates/plugins/docs/SPREADSHEET.md`](../crates/plugins/docs/SPREADSHEET.md)）：**
+
+| Config key | 默认值或合同 |
+|---|---|
+| `spreadsheet.max_sync_bytes` | `2097152`（2MiB）；同步导入允许的最大源文件字节数，范围 `1024..=67108864` |
+| `spreadsheet.max_sync_rows` | `1000`；同步导入允许的最大数据行数，范围 `1..=max_import_rows` |
+| `spreadsheet.max_decompressed_bytes` | `67108864`（64MiB）；XLSX/ODS 压缩容器解压总字节上限，范围 `65536..=1073741824` |
+| `spreadsheet.max_compression_ratio` | `100`；压缩容器允许的最大解压倍率，须 `>= 2` |
+| `spreadsheet.max_columns` | `256`；单张工作表允许读取的最大列数，范围 `1..=1024` |
+| `spreadsheet.max_import_rows` | `100000`；单次完整读取允许的最大数据行数，须 `>= max_sync_rows` |
+| `spreadsheet.max_export_rows` | `10000`；同步流式导出允许的最大行数，须 `>= 1` |
+| `spreadsheet.batch_size` | `200`；批量导入每批提交的行数，范围 `1..=10000` |
+| `spreadsheet.export_page_size` | `500`；游标分页流式导出每页拉取的记录数，范围 `1..=10000` |
+| `spreadsheet.write_bom` | `true`；CSV 输出是否写入 UTF-8 BOM |
+| `spreadsheet.sanitize_formulas` | `true`；文本单元格是否默认启用公式注入防护 |
+| `spreadsheet.download_url_lifetime` | `"1h"`；异步产物与错误回执签名下载链接有效期，范围 `1s..=7d` |
+
+**SMTP 邮件发送（feature `mail`，见 [`crates/plugins/docs/MAIL.md`](../crates/plugins/docs/MAIL.md)）：**
+
+| Config key | 默认值或合同 |
+|---|---|
+| `mail.smtp_host` | `"127.0.0.1"`；SMTP 服务器主机名或 IP（1..=255 可见 ASCII） |
+| `mail.smtp_port` | `587`；SMTP 服务器端口，范围 `1..=65535` |
+| `mail.username` | 未设置；SMTP 认证用户名，须与 `mail.password` 同设或同省 |
+| `mail.password` | 未设置；SMTP 认证密码（按 `SecretString` 脱敏，禁含 CR/LF/NUL） |
+| `mail.from_address` | 未设置；默认发件人邮箱，未设时每封 `MailMessage` 须显式指定发件人 |
+| `mail.from_name` | 未设置；默认发件人展示名，仅在同时配置 `mail.from_address` 时有效 |
+| `mail.tls_mode` | `"starttls"`；SMTP TLS 加密模式，可选 `"starttls"`、`"implicit"`、`"none"` |
+| `mail.allow_insecure_plaintext` | `false`；设为 `true` 才允许向非回环地址使用 `tls_mode = "none"` |
+| `mail.connect_timeout` | `"5s"`；建立 TCP/TLS 连接与启动探测超时，范围 `100ms..=5m` |
+| `mail.send_timeout` | `"30s"`；单封邮件发送总超时，范围 `connect_timeout..=10m` |
+| `mail.max_recipients` | `50`；单封邮件允许的最大收件人总数（`to + cc + bcc`），范围 `1..=1000` |
+| `mail.max_attachment_bytes` | `20971520`（20MiB）；单封邮件附件总字节上限，范围 `0..=104857600`（`0` 禁止附件） |
+| `mail.pool_max_connections` | `10`；SMTP 连接池最大并发连接数，范围 `1..=256` |
+| `mail.pool_min_idle_connections` | `0`；SMTP 连接池最小空闲连接数，须 `<= pool_max_connections` |
+| `mail.pool_idle_timeout` | `"60s"`；SMTP 空闲连接回收前的最长闲置时间，范围 `1s..=1h` |
+| `mail.verify_on_startup` | `false`；是否在插件 `ready` 阶段发起 SMTP NOOP 连通性校验 |
+| `mail.helo_domain` | 未设置；自定义 EHLO/HELO 域名（1..=255 非空白字符） |
+
+**设备与浏览器解析（feature `device` / `device-update`，见 [`crates/plugins/docs/DEVICE.md`](../crates/plugins/docs/DEVICE.md)）：**
+
+| Config key | 默认值或合同 |
+|---|---|
+| `device.rules_path` | 未设置；外部 JSON 规则快照文件路径，未配时仅使用内置默认规则 |
+| `device.max_ua_bytes` | `1024`；单条 User-Agent 送入正则匹配前的截断字节上限，范围 `64..=16384` |
+| `device.cache_capacity` | `16384`；进程内有界 LRU 解析缓存容量，范围 `0..=1000000`（`0` 关闭缓存） |
+| `device.builtin_fallback` | `true`；加载外部规则后未命中的维度是否回退内置默认规则 |
+| `device.update.url` | 空串；外部规则快照热更新地址（按敏感凭据脱敏，须以 `https://` 或 `http://` 开头） |
+| `device.update.interval` | `"24h"`；后台轮询拉取外部规则间隔，范围 `10ms..=365d` |
+| `device.update.timeout` | `"30s"`；单次拉取外部规则快照的 HTTP 超时，范围 `100ms..=5m` |
+| `device.update.sha256` | 未设置；可选 64 位十六进制 SHA-256 校验值，不匹配的快照将被拒绝 |
+| `device.update.max_rules_bytes` | `16777216`（16MiB）；远程规则快照允许的最大响应体字节数，范围 `1024..=16777216` |
+
+**高吞吐有界攒批写入（feature `batch-ingest` / `batch-ingest-redis`，见 [`crates/plugins/docs/BATCH-INGEST.md`](../crates/plugins/docs/BATCH-INGEST.md)）：**
+
+| Config key | 默认值或合同 |
+|---|---|
+| `batch_ingest.backend` | `"memory"`；缓冲后端，可选 `"memory"`（进程内内存）或 `"redis"`（需 `batch-ingest-redis`） |
+| `batch_ingest.max_batch_items` | `500`；单批最大条目数触发阈值，范围 `1..=100000` |
+| `batch_ingest.max_batch_bytes` | `1048576`（1MiB）；单批最大估算字节触发阈值，范围 `64..=268435456` |
+| `batch_ingest.flush_interval` | `"500ms"`；最长等待刷批周期，范围 `1ms..=5m` |
+| `batch_ingest.max_buffered_items` | `10000`；单管道有界缓冲条目上限，范围 `max_batch_items..=10000000` |
+| `batch_ingest.max_buffered_bytes` | `33554432`（32MiB）；单管道有界缓冲字节上限，范围 `max_batch_bytes..=2147483648` |
+| `batch_ingest.backpressure` | `"reject"`；队列满载背压策略，可选 `"reject"`（立即拒绝）或 `"wait"`（限时等待） |
+| `batch_ingest.wait_timeout` | `"5s"`；`backpressure = "wait"` 时的最长等待时长，范围 `1ms..=5m` |
+| `batch_ingest.max_retries` | `3`；整批落盘瞬态失败最大重试次数，范围 `0..=20` |
+| `batch_ingest.initial_backoff` | `"100ms"`；失败重试初始退避时长，范围 `0ms..=1m` |
+| `batch_ingest.max_backoff` | `"5s"`；失败重试最大退避时长，范围 `initial_backoff..=10m` |
+| `batch_ingest.isolate_poisoned` | `true`；批量永久失败时是否二分拆批隔离毒丸条目并转入死信回调 |
+| `batch_ingest.drain_timeout` | `"15s"`；停机排空阶段等待剩余内存缓冲刷盘的最大时长，范围 `100ms..=10m` |
+| `batch_ingest.redis_key_prefix` | `"kxed:batch_ingest:"`；Redis Streams 键前缀（1..=128 字节无空白） |
+| `batch_ingest.redis_stream_max_len` | `100000`；Redis Streams 近似保留条数上限，范围 `1..=10000000` |
+| `batch_ingest.redis_consumer_group` | `"kxed-batch-ingest"`；Redis Streams 消费者组名称（1..=64 字节无空白） |
+| `batch_ingest.redis_claim_idle_timeout` | `"30s"`；消费者故障后 `XAUTOCLAIM` 接管挂起消息的闲置超时，范围 `100ms..=1h` |
+| `batch_ingest.redis_poll_interval` | `"100ms"`；Redis 消费者拉取轮询间隔，范围 `10ms..=30s` |
 
 ## 资产与代理
 
