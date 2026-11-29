@@ -76,6 +76,10 @@ pub mod openapi;
 #[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
 pub mod redis;
 
+#[cfg(feature = "rollups")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rollups")))]
+pub mod rollups;
+
 #[cfg(feature = "rpc-grpc")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rpc-grpc")))]
 pub mod rpc_grpc;

@@ -3525,6 +3525,7 @@ dependencies = [
  "kxed-runtime",
  "kxed-sea-orm",
  "kxed-sea-orm-migration",
+ "kxed-utils",
  "lettre",
  "log",
  "maxminddb",

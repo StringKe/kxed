@@ -58,6 +58,9 @@ pub mod redis;
 #[cfg(feature = "reliable-push")]
 #[cfg_attr(docsrs, doc(cfg(feature = "reliable-push")))]
 pub mod reliable_push;
+#[cfg(feature = "rollups")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rollups")))]
+pub mod rollups;
 #[cfg(feature = "rpc-grpc")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rpc-grpc")))]
 pub mod rpc_grpc;

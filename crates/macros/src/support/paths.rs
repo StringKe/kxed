@@ -7,7 +7,7 @@ use syn::{Ident, LitStr};
 const FACADE_PACKAGE: &str = "kxed";
 const CORE_PACKAGE: &str = "kxed-core";
 const RUNTIME_PACKAGE: &str = "kxed-runtime";
-#[cfg(any(feature = "seaorm", feature = "settings"))]
+#[cfg(any(feature = "seaorm", feature = "settings", feature = "rollups"))]
 const PLUGINS_PACKAGE: &str = "kxed-plugins";
 
 pub(crate) struct CratePath {
@@ -116,7 +116,7 @@ fn runtime_or_facade(submodule: &str, macros: &str) -> Result<CratePath, TokenSt
 }
 
 /// 优先兼容 `kxed::plugins::<submodule>`，找不到 facade 时回退到 `kxed_plugins::<submodule>`。
-#[cfg(any(feature = "seaorm", feature = "settings"))]
+#[cfg(any(feature = "seaorm", feature = "settings", feature = "rollups"))]
 fn plugin_path(submodule: &str, macro_label: &str) -> syn::Result<TokenStream2> {
     let sub = Ident::new(submodule, Span::call_site());
     let facade_error = match dependency_path(FACADE_PACKAGE) {
@@ -138,6 +138,11 @@ fn plugin_path(submodule: &str, macro_label: &str) -> syn::Result<TokenStream2> 
             ),
         )),
     }
+}
+
+#[cfg(feature = "rollups")]
+pub(crate) fn rollups_path(label: &str) -> syn::Result<TokenStream2> {
+    plugin_path("rollups", label)
 }
 
 #[cfg(feature = "seaorm")]

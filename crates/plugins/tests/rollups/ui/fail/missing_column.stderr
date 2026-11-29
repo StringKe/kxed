@@ -1,0 +1,5 @@
+error: #[derive(RollupKey)] requires #[rollup(column = "Variant")] on field `id`
+  --> tests/rollups/ui/fail/missing_column.rs:22:5
+   |
+22 |     id: i64,
+   |     ^^

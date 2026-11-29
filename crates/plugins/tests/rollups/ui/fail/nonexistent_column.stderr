@@ -1,0 +1,10 @@
+error[E0599]: no variant, associated function, or constant named `DoesNotExist` found for enum `demo::Column` in the current scope
+  --> tests/rollups/ui/fail/nonexistent_column.rs:19:56
+   |
+ 6 |     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+   |                                       ----------------- variant, associated function, or constant `DoesNotExist` not found for this enum
+...
+19 | #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, RollupKey)]
+   |                                                        ^^^^^^^^^ variant, associated function, or constant not found in `demo::Column`
+   |
+   = note: this error originates in the derive macro `RollupKey` (in Nightly builds, run with -Z macro-backtrace for more info)

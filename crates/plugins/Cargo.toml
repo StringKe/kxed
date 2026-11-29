@@ -307,6 +307,26 @@ reliable-push = [
 ]
 reliable-push-redis = ["reliable-push", "redis", "dep:fred", "fred/i-lists", "fred/i-scripts"]
 
+rollups = [
+    "seaorm",
+    "seaorm-migration",
+    "dep:async-trait",
+    "dep:blake3",
+    "dep:jiff",
+    "dep:kxed-duration",
+    "dep:kxed-macros",
+    "kxed-macros/rollups",
+    "dep:kxed-utils",
+    "dep:metrics",
+    "dep:parking_lot",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:time",
+    "dep:tokio",
+    "dep:tracing",
+]
+
 rpc-grpc = [
     "dep:axum",
     "dep:bytes",
@@ -490,6 +510,7 @@ kxed-i18n = { workspace = true, optional = true }
 kxed-livecell = { workspace = true, optional = true }
 kxed-macros = { workspace = true, optional = true }
 kxed-runtime = { workspace = true, optional = true }
+kxed-utils = { workspace = true, optional = true }
 
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"], optional = true }
 arc-swap = { workspace = true, default-features = true, optional = true }
@@ -793,6 +814,16 @@ required-features = ["redis-sentinel"]
 name = "redis_url_features"
 path = "tests/redis/url_features.rs"
 required-features = ["redis-sentinel", "redis-tls", "redis-tls-ring", "redis-unix-sockets"]
+
+[[test]]
+name = "rollups_integration"
+path = "tests/rollups/integration/main.rs"
+required-features = ["rollups", "cache", "seaorm-sqlite"]
+
+[[test]]
+name = "rollups_macro_ui"
+path = "tests/rollups/macro_ui.rs"
+required-features = ["rollups"]
 
 [[test]]
 name = "rpc_java_integration"

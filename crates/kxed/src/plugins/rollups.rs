@@ -1,0 +1,25 @@
+#[doc(hidden)]
+pub use kxed_plugins::rollups::__private;
+pub use kxed_plugins::rollups::{
+    add_duration, build_insert_statement, compute_cell_diff, cutoff_not_published_response,
+    datetime_to_micros, elapsed_secs, floor_tick, format_sql_timestamp, into_fact_http_response,
+    is_untracked, is_within_migration, load_existing_rows, micros_to_datetime,
+    mysql_physical_clock_sql, next_tick_after, postgres_physical_clock_sql, refresh_rollup,
+    refresh_rollup_day, refresh_rollup_slices, require_published_cutoff, sub_duration,
+    tidb_as_of_sql, tidb_physical_clock_sql, tidb_session_snapshot_sql, transaction_options_for,
+    untracked, upsert_typed_rows_within, validate_table_prefix, within_marked_tx, within_migration,
+    AppCtxRollups, CheckReport, DoneDays, FactCountEntry, FactFeed, FactPage, FactPageOptions,
+    FactRecord, FactSourceSpec, GuardedConnection, GuardedTransaction, MarkRow,
+    NoopSnapshotUsageCollector, ReportCutoff, RollupClock, RollupDayValue, RollupEngine,
+    RollupError, RollupKey, RollupMeasures, RollupRow, RollupSlice, RollupSource, RollupSourceSpec,
+    RollupSpec, RollupStatusEntry, RollupStore, RollupWorkKind, RollupWriteLock, Rollups,
+    RollupsCapability, RollupsConfig, RollupsGuardMode, RollupsPlugin, RollupsStatusSnapshot,
+    SharedRollupClock, SinceCursor, SnapshotBackend, SnapshotCtx, SnapshotSession, SnapshotUsage,
+    SnapshotUsageCollector, SourceFacts, SystemRollupClock, TickReport, UnmarkedSourceWriteError,
+    UtcDay, WatchedTableRule, WindowRow, WorkReport, WriteGuard, WriteLockGuard, APP_WINDOW_KEY,
+    DEFAULT_FACT_PAGE_LIMIT, DEFAULT_MAX_RECOMPUTE_BYTES, DEFAULT_MAX_ROWS_PER_TX,
+    DEFAULT_SLICES_PER_CALL, DEFAULT_SLICE_CHUNK_SIZE, DEFAULT_TABLE_PREFIX, FACT_RETRY_AFTER_SECS,
+    MARKS_TABLE_SUFFIX, MAX_FACT_PAGE_LIMIT, MAX_TABLE_PREFIX_BYTES, METRIC_DRIFT_TOTAL,
+    METRIC_LAG_SECONDS, METRIC_ROUND_DURATION_SECONDS, METRIC_WRITTEN_ROWS_TOTAL,
+    WINDOWS_TABLE_SUFFIX,
+};

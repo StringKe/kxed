@@ -1,0 +1,5 @@
+error: #[derive(RollupKey)] requires #[rollup(entity = path::Entity)] on the struct
+ --> tests/rollups/ui/fail/missing_entity.rs:4:8
+  |
+4 | struct MissingEntityKey {
+  |        ^^^^^^^^^^^^^^^^

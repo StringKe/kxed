@@ -153,3 +153,27 @@ pub fn lock_version(attr: TokenStream, item: TokenStream) -> TokenStream {
 pub fn derive_settings_group(item: TokenStream) -> TokenStream {
     expand::settings_group(item)
 }
+
+/// 为汇总表主键结构体绑定 SeaORM `EntityTrait` 与唯一键列：`#[rollup(entity = path::Entity)]`，字段标 `#[rollup(column = "Variant")]`。
+#[cfg(feature = "rollups")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rollups")))]
+#[proc_macro_derive(RollupKey, attributes(rollup))]
+pub fn derive_rollup_key(item: TokenStream) -> TokenStream {
+    expand::rollup_key(item)
+}
+
+/// 为汇总表切片结构体生成 SeaQuery `Condition`、按 200 片自动分批与日期列提取：`#[rollup(entity = path::Entity)]`，字段标 `#[rollup(column = "Variant")]` 与可选 `day`。
+#[cfg(feature = "rollups")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rollups")))]
+#[proc_macro_derive(RollupSlice, attributes(rollup))]
+pub fn derive_rollup_slice(item: TokenStream) -> TokenStream {
+    expand::rollup_slice(item)
+}
+
+/// 为汇总表指标结构体生成默认零值、逐格差异比对与批量 Upsert 列值映射：`#[rollup(entity = path::Entity)]`，字段标 `#[rollup(column = "Variant", default = 0)]`。
+#[cfg(feature = "rollups")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rollups")))]
+#[proc_macro_derive(RollupMeasures, attributes(rollup))]
+pub fn derive_rollup_measures(item: TokenStream) -> TokenStream {
+    expand::rollup_measures(item)
+}

@@ -1,0 +1,5 @@
+error: unsupported #[rollup] argument on field; expected column = "Variant" or default = <expr>
+  --> tests/rollups/ui/fail/unknown_attr.rs:22:29
+   |
+22 |     #[rollup(column = "Id", unknown = 1)]
+   |                             ^^^^^^^

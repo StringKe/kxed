@@ -6,6 +6,8 @@ mod events;
 mod handles;
 mod procedure;
 mod resident;
+#[cfg(feature = "rollups")]
+mod rollups;
 mod runtime_entry;
 #[cfg(feature = "seaorm")]
 mod seaorm;
@@ -25,6 +27,10 @@ pub(crate) use procedure::{
     expand_mutation as mutation, expand_query as query, expand_subscription as subscription,
 };
 pub(crate) use resident::expand as resident;
+#[cfg(feature = "rollups")]
+pub(crate) use rollups::{
+    expand_key as rollup_key, expand_measures as rollup_measures, expand_slice as rollup_slice,
+};
 pub(crate) use runtime_entry::{expand as runtime_entry, expand_main as main};
 #[cfg(feature = "seaorm")]
 pub(crate) use seaorm::expand as seaorm;
