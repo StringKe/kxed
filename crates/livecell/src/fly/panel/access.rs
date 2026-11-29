@@ -83,6 +83,11 @@ pub trait PanelAccess: Send + Sync + 'static {
     fn role_label(&self, _role: &str) -> Option<Text> {
         None
     }
+
+    /// 为 [`super::Panel::with_api_tokens`] 提供个人 API Token 服务；缺省为 `None`，`FlyAccounts` 对接账户所属 guard 的 `AuthSessions`。
+    fn api_tokens(&self) -> Option<crate::fly::account::SharedApiTokenService> {
+        None
+    }
 }
 
 /// Panel 以 `Arc<dyn>` 持有裁决者，而返回 `impl Future` 的 trait 不能做成 trait object，经这一层装箱。

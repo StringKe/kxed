@@ -25,6 +25,7 @@ pub struct TopbarCtx<'a> {
     pub(super) profile: &'a ViewerProfile,
     pub(super) return_to: &'a str,
     pub(super) links: Option<&'a AccountLinks>,
+    pub(super) api_tokens_url: Option<&'a str>,
     pub(super) access: &'a dyn ErasedPanelAccess,
 }
 
@@ -50,9 +51,12 @@ impl<'a> TopbarCtx<'a> {
     /// `without_account_menu()` 之后自己在 `topbar_item` 里组合菜单时用它；没有账户地址或 viewer 未登录时为空。
     pub fn account_menu(&self, ctx: &RenderCtx<'_>) -> Vec<Html> {
         match self.links {
-            Some(links) if self.viewer.is_authenticated() => {
-                links.menu(ctx, &self.labelled_profile(ctx), self.return_to)
-            }
+            Some(links) if self.viewer.is_authenticated() => links.menu(
+                ctx,
+                &self.labelled_profile(ctx),
+                self.return_to,
+                self.api_tokens_url,
+            ),
             _ => Vec::new(),
         }
     }
@@ -89,7 +93,13 @@ impl<'a> TopbarCtx<'a> {
 }
 
 impl AccountLinks {
-    fn menu(&self, ctx: &RenderCtx<'_>, profile: &ViewerProfile, return_to: &str) -> Vec<Html> {
+    fn menu(
+        &self,
+        ctx: &RenderCtx<'_>,
+        profile: &ViewerProfile,
+        return_to: &str,
+        api_tokens_url: Option<&str>,
+    ) -> Vec<Html> {
         let back = format!("return_to={}", utf8_percent_encode(return_to, QUERY_VALUE));
         let mut slots = Vec::new();
         let mut menu = UserMenu::from_profile(profile)
@@ -100,16 +110,20 @@ impl AccountLinks {
         } else if let Some(tenant) = profile.current_tenant() {
             menu = menu.subtitle(tenant.name.clone());
         }
-        let menu = menu
-            .link(link(
-                "fly-account-title",
-                format!("{}?{back}", self.profile),
-            ))
-            .divider()
-            .link(link(
-                "fly-account-sign-out",
-                format!("{}?{back}", self.logout),
+        menu = menu.link(link(
+            "fly-account-title",
+            format!("{}?{back}", self.profile),
+        ));
+        if let Some(tokens_url) = api_tokens_url {
+            menu = menu.link(Link::make(
+                crate::fly::i18n::msg("fly-api-tokens-title"),
+                tokens_url.to_owned(),
             ));
+        }
+        let menu = menu.divider().link(link(
+            "fly-account-sign-out",
+            format!("{}?{back}", self.logout),
+        ));
         slots.push(ctx.render(menu));
         slots
     }

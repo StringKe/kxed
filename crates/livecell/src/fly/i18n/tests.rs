@@ -112,6 +112,24 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
     let invalid_name = AccountError::InvalidName;
     assert!(invalid_name.to_string().contains(&limit));
     assert!(text(&zh, invalid_name.message_key(), &[]).contains(&limit));
+
+    use crate::fly::account::ApiTokenError;
+    for error in [
+        ApiTokenError::ImpersonationForbidden,
+        ApiTokenError::InvalidName,
+        ApiTokenError::InvalidAbilities,
+        ApiTokenError::InvalidExpiry,
+        ApiTokenError::NotFound,
+        ApiTokenError::SignedOut,
+        ApiTokenError::Denied,
+        ApiTokenError::LimitReached,
+        ApiTokenError::Unavailable,
+    ] {
+        assert_eq!(text(&en, error.message_key(), &[]), error.to_string());
+        let translated = text(&zh, error.message_key(), &[]);
+        assert_ne!(translated, error.to_string());
+        assert_ne!(translated, error.message_key());
+    }
 }
 
 #[test]

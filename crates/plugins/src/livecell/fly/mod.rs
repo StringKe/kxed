@@ -1,5 +1,6 @@
 mod account_error;
 mod admin;
+mod api_tokens;
 mod audit;
 mod call_failure;
 mod commands;
@@ -88,6 +89,16 @@ impl FlyAccountPlugin {
     pub fn with_registration(mut self) -> Self {
         let accounts = Arc::make_mut(&mut self.accounts);
         *accounts = accounts.clone().open_registration();
+        self
+    }
+
+    /// 启用账户中心 `{base}/tokens` 个人 API Token 自助管理页与服务端能力目录白名单，默认关闭。
+    pub fn with_api_tokens(
+        mut self,
+        abilities: impl IntoIterator<Item = kxed_livecell::fly::account::AbilityOption>,
+    ) -> Self {
+        let accounts = Arc::make_mut(&mut self.accounts);
+        *accounts = accounts.clone().with_api_tokens(abilities);
         self
     }
 
@@ -187,14 +198,25 @@ impl Plugin for FlyAccountPlugin {
         let runtime = context
             .app_state()
             .get::<crate::livecell::LivecellRuntime>();
+        let token_lifetime = context
+            .config::<crate::auth::AuthConfig>()?
+            .stateful_of(guard.as_str())
+            .token_lifetime;
         self.accounts.install(session::Installed {
             auth: sessions,
             config: config.clone(),
+            token_lifetime,
             runtime,
             theme: context
                 .app_state()
                 .get::<crate::livecell::assets::ThemeScript>()
                 .and_then(|theme| theme.0.clone()),
+            #[cfg(feature = "livecell-fly-seaorm")]
+            layout_head: context
+                .app_state()
+                .get::<LayoutHead>()
+                .map(|head| head.0.clone())
+                .unwrap_or_default(),
             #[cfg(feature = "livecell-fly-seaorm")]
             impersonation: context
                 .app_state()

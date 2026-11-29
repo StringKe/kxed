@@ -6,6 +6,9 @@ mod admin_for;
 mod admin_log;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod admin_of;
+mod api_tokens;
+#[cfg(feature = "livecell-fly-seaorm")]
+mod api_tokens_seaorm;
 mod audit;
 mod challenge;
 #[cfg(feature = "livecell-fly-seaorm")]

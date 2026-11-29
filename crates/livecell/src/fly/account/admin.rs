@@ -214,7 +214,7 @@ pub fn is_valid_tenant_id(id: &str) -> bool {
 
 /// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，与 auth `with_accounts()` 的 `invisible` 同一份集合；
 /// 两侧的用例都逐码位核对同目录的 `invisible.txt`，改集合时先改这份清单。
-fn invisible(ch: char) -> bool {
+pub(super) fn invisible(ch: char) -> bool {
     matches!(ch,
         '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
         | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'

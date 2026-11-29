@@ -14,6 +14,10 @@ pub mod resource;
 pub mod seaorm;
 
 pub use crate::sdui;
+pub use account::{
+    AbilityOption, ApiTokenError, ApiTokenService, ApiTokenSummary, ApiTokensPage,
+    IssueApiTokenRequest, IssuedApiToken, SharedApiTokenService,
+};
 pub use audit::{AuditActorId, AuditStamp, RecordAudit};
 pub use dashboard::{
     DashboardContract, DashboardPage, DashboardWidget, DashboardWidgets, WidgetData,

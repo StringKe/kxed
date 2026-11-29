@@ -1,6 +1,6 @@
 mod render;
 
-pub(in crate::fly::panel) use render::Shell;
+pub(in crate::fly::panel) use render::{viewer_profile, Shell};
 
 use super::notifications::Inbox;
 use super::{navigation, not_found, search, Crumb, Factory, Shared};
@@ -8,16 +8,13 @@ use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, EventCtx, GlobalSearchState, Html, Language,
     LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt, MountCtx, Navigation,
     QueryCtx, RenderCtx, ResolvedNavigation, Script, StreamItem, StreamSpec, Style, TopicMessage,
-    Viewer, ViewerProfile, WarnWindow,
+    Viewer, ViewerProfile,
 };
 use serde_json::Value;
 use std::future::Future;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 
 const ACCESS_DENIED: &str = "fly-panel-denied";
-
-/// 资料来源故障时每次 mount 都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
-static PROFILE_FAILURES: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
 
 pub(super) struct PanelPage {
     shared: Arc<Shared>,
@@ -35,17 +32,14 @@ pub(super) struct PanelPage {
     /// 授权与查询入口没有 ctx，拒绝文案按 mount 存下的语言取。
     language: Language,
     profile: ViewerProfile,
-    /// `Panel::with_global_search` 开启时顶栏搜索框的状态。
     search: Option<GlobalSearchState>,
-    /// `Panel::database_notifications` 开启且 viewer 已登录时的通知中心。
     inbox: Option<Inbox>,
-    /// 内层页面报了记录不存在，主体是面板内的结果页，多标签页栏不收录它。
+    api_tokens_url: Option<String>,
     missing: bool,
     catch_all: bool,
 }
 
 impl PanelPage {
-    /// `catch_all` 是 Panel 的兜底 404 页，与记录不存在页一样不进多标签页栏。
     pub(super) fn new(
         shared: Arc<Shared>,
         factory: Factory,
@@ -68,6 +62,7 @@ impl PanelPage {
             profile: ViewerProfile::default(),
             search: None,
             inbox: None,
+            api_tokens_url: None,
             missing: false,
         }
     }
@@ -124,28 +119,6 @@ impl PanelPage {
     }
 }
 
-/// 资料只用于显示，取不到时空资料照常出页，不为它把整页变成 503。
-pub(in crate::fly::panel) async fn viewer_profile(
-    shared: &Shared,
-    viewer: &Viewer,
-) -> ViewerProfile {
-    match shared.access.profile(viewer).await {
-        Ok(profile) => profile,
-        Err(error) => {
-            if let Some(suppressed) = PROFILE_FAILURES.admit() {
-                tracing::warn!(
-                    target: "kxed::livecell",
-                    panel = %shared.id,
-                    %error,
-                    suppressed,
-                    "Fly panel viewer profile unavailable, rendering an empty profile"
-                );
-            }
-            ViewerProfile::default()
-        }
-    }
-}
-
 impl LiveComponent for PanelPage {
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         self.path = ctx.path().to_string();
@@ -161,6 +134,11 @@ impl LiveComponent for PanelPage {
             .as_ref()
             .and_then(|name| ctx.param(name))
             .map(str::to_string);
+        self.api_tokens_url = self
+            .shared
+            .api_tokens
+            .as_ref()
+            .and_then(|config| config.bound_url(|name| ctx.param(name)));
         if !self.tenant_matches(ctx.viewer()) {
             return Err(self.denied());
         }

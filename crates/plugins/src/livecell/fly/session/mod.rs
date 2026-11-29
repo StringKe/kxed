@@ -6,13 +6,16 @@ use crate::session::Session;
 use kxed_core::plugin::PluginError;
 use kxed_core::{AppErr, GuardName, GuardNameError};
 use kxed_livecell::fly::{
-    account::{AccountError, AccountService, SharedAccountService},
+    account::{
+        AbilityOption, AccountError, AccountService, SharedAccountService, SharedApiTokenService,
+    },
     authorize_bounded,
     panel::MENU_TENANT_LIMIT,
     AccountLinks, PanelAccess,
 };
 use kxed_livecell::{Html, Text, Viewer, ViewerProfile, ViewerTenant};
 use std::sync::{Arc, OnceLock, RwLock};
+use std::time::Duration;
 
 mod login;
 mod paths;
@@ -26,12 +29,15 @@ pub(super) use roles::ROLES_NOT_REGISTERED_CODE;
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const NOTICE_KEY: &str = "fly.notice";
 
-pub(super) struct Installed {
+pub(in crate::livecell::fly) struct Installed {
     pub auth: Arc<AuthSessions>,
     pub config: Arc<FlyAccountConfig>,
+    pub token_lifetime: Duration,
     /// 账户页的语言协商、文案目录与配色脚本；没有注册 `LivecellPlugin` 时两者都为 None，配色跟随操作系统。
     pub runtime: Option<Arc<crate::livecell::LivecellRuntime>>,
     pub theme: Option<kxed_livecell::HeadTag>,
+    #[cfg(feature = "livecell-fly-seaorm")]
+    pub layout_head: Vec<kxed_livecell::HeadTag>,
     /// 应用登记了 `Policy<AuthPrincipal>`：用户管理页据此才给「以此用户身份」，没登记时它的确认页只会是 500。
     #[cfg(feature = "livecell-fly-seaorm")]
     pub impersonation: bool,
@@ -45,6 +51,7 @@ pub struct FlyAccounts {
     guard: Option<GuardName>,
     registered: roles::Registration,
     self_signup: bool,
+    pub(in crate::livecell::fly) api_token_abilities: Option<Arc<[AbilityOption]>>,
     login_subheading: Option<Text>,
     /// 账户页顶栏与登录页面板上的品牌标识，应用不给时账户页不带品牌。
     account_brand: Option<Html>,
@@ -75,6 +82,7 @@ impl FlyAccounts {
             guard: None,
             registered: roles::Registration::default(),
             self_signup: false,
+            api_token_abilities: None,
             login_subheading: None,
             account_brand: None,
             service: Arc::new(OnceLock::new()),
@@ -322,5 +330,9 @@ impl PanelAccess for FlyAccounts {
 
     fn role_label(&self, role: &str) -> Option<kxed_livecell::Text> {
         self.registered_role_label(role)
+    }
+
+    fn api_tokens(&self) -> Option<SharedApiTokenService> {
+        Some(SharedApiTokenService::new(self.clone()))
     }
 }

@@ -1,0 +1,127 @@
+//! Panel 可选的个人 API Token（PAT）自助管理页：调用 `Panel::with_api_tokens` 才挂载 `{base}/account/tokens` 路由、侧栏导航与用户菜单入口，默认完全关闭。
+
+use super::{routes, Entry, Label, Panel, Visibility};
+use crate::fly::account::{
+    validate_ability_catalog, validate_issue_request, AbilityOption, ApiTokenError,
+    ApiTokenService, ApiTokenSummary, ApiTokensPage, IssueApiTokenRequest, IssuedApiToken,
+    SharedApiTokenService,
+};
+use crate::fly::ResourceRoutes;
+use crate::sdui::{ComponentBox, MountError, RouteSkeleton, Viewer};
+use std::sync::Arc;
+
+pub(super) const API_TOKENS_SUBPATH: &str = "account/tokens";
+
+pub(super) struct ApiTokensConfig {
+    abilities: Arc<[AbilityOption]>,
+    service: Option<SharedApiTokenService>,
+    pattern: String,
+}
+
+impl ApiTokensConfig {
+    pub(super) fn bound_url<'a>(&self, param: impl Fn(&str) -> Option<&'a str>) -> Option<String> {
+        Some(ResourceRoutes::new(&self.pattern).bind_with(param)?.index())
+    }
+}
+
+/// 在服务层前置能力目录白名单校验，防止任何绕过表单的非法能力码进入底层服务。
+struct CatalogCheckedService {
+    inner: SharedApiTokenService,
+    abilities: Arc<[AbilityOption]>,
+}
+
+impl ApiTokenService for CatalogCheckedService {
+    async fn list(&self, viewer: &Viewer) -> Result<Vec<ApiTokenSummary>, ApiTokenError> {
+        self.inner.list(viewer).await
+    }
+
+    async fn issue(
+        &self,
+        viewer: &Viewer,
+        request: IssueApiTokenRequest,
+    ) -> Result<IssuedApiToken, ApiTokenError> {
+        if viewer.impersonator().is_some() {
+            return Err(ApiTokenError::ImpersonationForbidden);
+        }
+        validate_issue_request(&request, &self.abilities, self.inner.max_expiry_days())?;
+        self.inner.issue(viewer, request).await
+    }
+
+    async fn revoke(&self, viewer: &Viewer, token_id: &str) -> Result<(), ApiTokenError> {
+        self.inner.revoke(viewer, token_id).await
+    }
+
+    fn max_expiry_days(&self) -> u32 {
+        self.inner.max_expiry_days()
+    }
+}
+
+impl Panel {
+    /// 启用后台个人 API Token（PAT）自助管理页（`{base}/account/tokens`），数据面取自 `PanelAccess::api_tokens()`；默认关闭。
+    pub fn with_api_tokens(mut self, abilities: impl IntoIterator<Item = AbilityOption>) -> Self {
+        let abilities: Arc<[AbilityOption]> = abilities.into_iter().collect();
+        let pattern = routes::join(&self.base, API_TOKENS_SUBPATH);
+        self.shared.api_tokens = Some(ApiTokensConfig {
+            abilities,
+            service: None,
+            pattern,
+        });
+        self
+    }
+
+    /// 启用后台个人 API Token（PAT）自助管理页并显式指定自定义 [`ApiTokenService`] 实现。
+    pub fn with_api_tokens_service(
+        mut self,
+        abilities: impl IntoIterator<Item = AbilityOption>,
+        service: impl ApiTokenService,
+    ) -> Self {
+        let abilities: Arc<[AbilityOption]> = abilities.into_iter().collect();
+        let pattern = routes::join(&self.base, API_TOKENS_SUBPATH);
+        self.shared.api_tokens = Some(ApiTokensConfig {
+            abilities,
+            service: Some(SharedApiTokenService::new(service)),
+            pattern,
+        });
+        self
+    }
+
+    pub(super) fn prepare_api_tokens(&mut self) -> Result<(), MountError> {
+        let Some(config) = &self.shared.api_tokens else {
+            return Ok(());
+        };
+        if validate_ability_catalog(&config.abilities).is_err() {
+            return Err(MountError::InvalidPath);
+        }
+        let service = config
+            .service
+            .clone()
+            .or_else(|| self.default_api_tokens.clone())
+            .ok_or(MountError::InvalidPath)?;
+        let abilities = config.abilities.clone();
+        let guarded = SharedApiTokenService::new(CatalogCheckedService {
+            inner: service,
+            abilities: abilities.clone(),
+        });
+        let label = Label::new(|page| crate::fly::i18n::text(page, "fly-api-tokens-title", &[]))
+            .icon(crate::fly::icons::key());
+        let visible: Visibility = Arc::new(|viewer, _| {
+            let signed_in = viewer.is_authenticated();
+            Box::pin(async move { Ok(signed_in) })
+        });
+        self.shared.entries.push(Entry {
+            path: config.pattern.clone(),
+            label: Some(label),
+            factory: Arc::new(move |_, _| {
+                Ok(ComponentBox::new(ApiTokensPage::new(
+                    guarded.clone(),
+                    abilities.clone(),
+                )))
+            }),
+            visible: Some(visible),
+            crumb: None,
+            group: None,
+            skeleton: Some(RouteSkeleton::Detail),
+        });
+        Ok(())
+    }
+}

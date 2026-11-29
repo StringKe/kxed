@@ -1,4 +1,5 @@
 mod access;
+mod api_tokens;
 mod dashboard;
 mod frame;
 mod label;
@@ -89,6 +90,7 @@ struct Shared {
     global_search: bool,
     searchers: Vec<search::Searcher>,
     notifications: Option<Arc<dyn PanelNotificationSource>>,
+    api_tokens: Option<api_tokens::ApiTokensConfig>,
 }
 
 /// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入与外壳后才能交给 host。
@@ -106,6 +108,7 @@ pub struct Panel {
     base: String,
     navigation_timeout: Duration,
     shared: Shared,
+    default_api_tokens: Option<crate::fly::account::SharedApiTokenService>,
     transfers: Vec<PendingTransfer>,
     /// `relation` 收到父参数不在 base 里的关联页，register 时拒绝。
     invalid_relation: bool,
@@ -122,6 +125,7 @@ impl Panel {
     ) -> Self {
         let id = id.into();
         let base = crate::fly::ResourceRoutes::new(base).index();
+        let default_api_tokens = access.api_tokens();
         Self {
             navigation_timeout: NAVIGATION_DECISION_TIMEOUT,
             shared: Shared {
@@ -143,7 +147,9 @@ impl Panel {
                 global_search: false,
                 searchers: Vec::new(),
                 notifications: None,
+                api_tokens: None,
             },
+            default_api_tokens,
             transfers: Vec::new(),
             invalid_relation: false,
             procedures: resource::ProcedureChecks::default(),
@@ -296,6 +302,7 @@ impl Panel {
 
     /// 注册失败必须终止宿主启动，不能继续使用部分注册的路由。
     pub fn register(mut self, runtime: &LivecellRuntime) -> Result<(), MountError> {
+        self.prepare_api_tokens()?;
         self.validate()?;
         if let Some(entry) = not_found::entry(&self.base, &self.shared.entries) {
             self.shared.entries.push(entry);

@@ -25,6 +25,7 @@ pub struct FlyDatabaseAccountPlugin {
     builds_service: bool,
     panels: Option<Panels>,
     export_audit: bool,
+    audit_log: bool,
 }
 
 impl FlyDatabaseAccountPlugin {
@@ -38,6 +39,7 @@ impl FlyDatabaseAccountPlugin {
             builds_service,
             panels: None,
             export_audit: false,
+            audit_log: false,
         };
         plugin.assemble();
         plugin
@@ -73,6 +75,22 @@ impl FlyDatabaseAccountPlugin {
     /// 同 [`FlyAccountPlugin::with_registration`]：打开 `{base}/register` 自助注册页。
     pub fn with_registration(self) -> Self {
         self.with_accounts(FlyAccounts::open_registration)
+    }
+
+    /// 同 [`FlyAccountPlugin::with_api_tokens`]：启用账户中心 `{base}/tokens` 个人 API Token 自助管理页与能力白名单。
+    pub fn with_api_tokens(
+        self,
+        abilities: impl IntoIterator<Item = kxed_livecell::fly::account::AbilityOption>,
+    ) -> Self {
+        let abilities: Vec<_> = abilities.into_iter().collect();
+        self.with_accounts(|accounts| accounts.with_api_tokens(abilities))
+    }
+
+    /// 同 `AuthPlugin::with_audit_log`：将登录、登出、个人 API Token 签发与吊销等认证事件写入 `kxed_audit_log` 表（`kind = "auth"`）。
+    pub fn with_audit_log(mut self) -> Self {
+        self.audit_log = true;
+        self.assemble();
+        self
     }
 
     /// 同 [`FlyAccountPlugin::with_login_subheading`]：登录页标题下的一段说明。
@@ -131,7 +149,12 @@ impl FlyDatabaseAccountPlugin {
                     .with_access(access),
             ),
         };
-        self.auth = self.guards.iter().cloned().fold(auth, AuthPlugin::guard);
+        let auth = self.guards.iter().cloned().fold(auth, AuthPlugin::guard);
+        self.auth = if self.audit_log {
+            auth.with_audit_log()
+        } else {
+            auth
+        };
     }
 }
 

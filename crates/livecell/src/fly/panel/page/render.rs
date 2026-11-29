@@ -6,8 +6,34 @@ use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::LiveComponent;
 use crate::sdui::{
     Breadcrumb, Html, OfflineNotice, PanelLayout, RenderCtx, ResolvedNavigation, ResultView,
-    SchemaRender, ViewerProfile,
+    SchemaRender, Viewer, ViewerProfile, WarnWindow,
 };
+use std::sync::LazyLock;
+
+/// 资料来源故障时每次 mount 都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
+static PROFILE_FAILURES: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
+
+/// 资料只用于显示，取不到时空资料照常出页，不为它把整页变成 503。
+pub(in crate::fly::panel) async fn viewer_profile(
+    shared: &Shared,
+    viewer: &Viewer,
+) -> ViewerProfile {
+    match shared.access.profile(viewer).await {
+        Ok(profile) => profile,
+        Err(error) => {
+            if let Some(suppressed) = PROFILE_FAILURES.admit() {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    panel = %shared.id,
+                    %error,
+                    suppressed,
+                    "Fly panel viewer profile unavailable, rendering an empty profile"
+                );
+            }
+            ViewerProfile::default()
+        }
+    }
+}
 
 impl PanelPage {
     /// 详情、编辑与新建页不在侧栏里，只借所属列表的条目激活。面包屑补上当前页标题，所属列表那一段因此成为可点的返回路径。
@@ -63,6 +89,7 @@ impl PanelPage {
             navigation: &self.navigation,
             profile: &self.profile,
             return_to: &self.return_to,
+            api_tokens_url: self.api_tokens_url.as_deref(),
             breadcrumb: self.breadcrumb(),
             heading: None,
             tab_title: self.inner.as_ref().and_then(|inner| inner.heading()),
@@ -80,6 +107,7 @@ pub(in crate::fly::panel) struct Shell<'a> {
     pub navigation: &'a ResolvedNavigation,
     pub profile: &'a ViewerProfile,
     pub return_to: &'a str,
+    pub api_tokens_url: Option<&'a str>,
     pub breadcrumb: Breadcrumb,
     pub heading: Option<String>,
     /// 多标签页栏里的标题：内层页面的页头，页头由内层组件自己渲染，外壳拿不到它的 `heading`。
@@ -96,6 +124,7 @@ impl Shell<'_> {
             profile: self.profile,
             return_to: self.return_to,
             links: self.shared.account_links.as_ref(),
+            api_tokens_url: self.api_tokens_url,
             access: &*self.shared.access,
         });
         let content = match topbar

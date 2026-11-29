@@ -1,0 +1,179 @@
+/* 个人 API Token 管理页样式：全部颜色、间距、圆角与字阶均读取 tokens.css。 */
+.kxed-fly-pat {
+  display: grid;
+  gap: var(--kxed-space-5);
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: var(--kxed-fly-form-width);
+  margin-inline: auto;
+}
+
+.kxed-fly-pat-header {
+  display: grid;
+  gap: var(--kxed-space-1);
+  padding-bottom: var(--kxed-space-4);
+  border-bottom: 1px solid var(--kxed-divider);
+}
+
+.kxed-fly-pat-heading {
+  margin: 0;
+  font-size: var(--kxed-font-size-lg);
+  line-height: var(--kxed-line-height-lg);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-fly-pat-subheading {
+  margin: 0;
+  color: var(--kxed-muted);
+}
+
+.kxed-fly-pat-card {
+  display: grid;
+  gap: var(--kxed-space-4);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-5);
+  background: var(--kxed-surface);
+}
+
+.kxed-fly-pat-card > h2 {
+  margin: 0;
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-fly-pat-reveal {
+  display: grid;
+  gap: var(--kxed-space-3);
+  border: 1px solid var(--kxed-warning);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-warning-light);
+}
+
+.kxed-fly-pat-reveal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-fly-pat-form {
+  display: grid;
+  gap: var(--kxed-space-4);
+  margin: 0;
+}
+
+.kxed-fly-pat-form .kxed-field {
+  max-inline-size: 28rem;
+}
+
+.kxed-fly-pat-abilities {
+  display: grid;
+  gap: var(--kxed-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kxed-fly-pat-abilities > legend {
+  padding: 0;
+  margin-bottom: var(--kxed-space-2);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-fly-pat-ability {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kxed-space-2);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3);
+  background: var(--kxed-subtle);
+}
+
+.kxed-fly-pat-ability-body {
+  display: grid;
+  gap: var(--kxed-space-1);
+  min-width: 0;
+}
+
+.kxed-fly-pat-ability-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-fly-pat-ability-desc {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-fly-pat-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+}
+
+.kxed-fly-pat-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.kxed-fly-pat-table th,
+.kxed-fly-pat-table td {
+  padding: var(--kxed-space-3);
+  border-bottom: 1px solid var(--kxed-divider);
+  vertical-align: top;
+}
+
+.kxed-fly-pat-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.kxed-fly-pat-table th {
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+}
+
+.kxed-fly-pat-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-fly-pat-revoke-confirm {
+  display: grid;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-fly-pat-revoke-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-fly-pat-details {
+  display: grid;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-fly-pat-details > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+@media (max-width: 48rem) {
+  .kxed-fly-pat-card {
+    padding: var(--kxed-space-4);
+  }
+}

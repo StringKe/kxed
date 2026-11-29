@@ -100,17 +100,63 @@ pub(super) fn failure(
     .render()
 }
 
-/// `AccountPage` 只内联自身样式，子块携带的反馈样式要显式挂进页首。
+/// `AccountPage` 只内联自身样式，子块携带的反馈与展示样式要显式挂进页首。
+pub(super) fn attach_styles(mut page: AccountPage, block: &Html) -> AccountPage {
+    for (file, logical_path) in [
+        ("feedback.css", "assets/feedback.css"),
+        ("display.css", "assets/display.css"),
+    ] {
+        if let Some(css) = block.assets().file(file) {
+            page = page.style(Style {
+                source: AssetSource::File {
+                    logical_path,
+                    content: css,
+                },
+            });
+        }
+    }
+    page
+}
+
+/// `AccountPage` 只内联自身样式，子块携带的反馈与展示样式要显式挂进页首。
 pub(super) fn with(page: AccountPage, block: Html) -> AccountPage {
-    let css = block.assets().file("feedback.css");
-    let page = page.child(block);
-    match css {
-        Some(css) => page.style(Style {
-            source: AssetSource::File {
-                logical_path: "assets/feedback.css",
-                content: css,
-            },
-        }),
-        None => page,
+    attach_styles(page, &block).child(block)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Failure, Words};
+    use axum::http::{header::RETRY_AFTER, StatusCode};
+    use kxed_livecell::fly::account::AccountError;
+
+    #[test]
+    fn only_transient_account_failures_carry_retry_after() {
+        for (error, expected) in [
+            (AccountError::RateLimited, Some("30")),
+            (AccountError::Unavailable, Some("1")),
+            (AccountError::Denied, None),
+            (AccountError::InvalidCredentials, None),
+        ] {
+            let response = Failure(error).page(&Words::english(), None);
+            let header = response.headers().get(RETRY_AFTER);
+            assert_eq!(header.map(|value| value.to_str().unwrap()), expected);
+        }
+    }
+
+    #[test]
+    fn account_pages_tell_apart_denied_missing_and_expired() {
+        for (error, expected) in [
+            (AccountError::InvalidCredentials, StatusCode::UNAUTHORIZED),
+            (AccountError::SignedOut, StatusCode::UNAUTHORIZED),
+            (AccountError::ChallengeInvalid, StatusCode::UNAUTHORIZED),
+            (AccountError::Denied, StatusCode::FORBIDDEN),
+            (AccountError::CsrfRejected, StatusCode::FORBIDDEN),
+            (AccountError::NotFound, StatusCode::NOT_FOUND),
+            (AccountError::NotMember, StatusCode::NOT_FOUND),
+            (AccountError::LastManager, StatusCode::CONFLICT),
+        ] {
+            let response = Failure(error).page(&Words::english(), None);
+            assert_eq!(response.status(), expected, "{error:?}");
+        }
     }
 }

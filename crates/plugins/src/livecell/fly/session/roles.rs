@@ -171,6 +171,9 @@ impl FlyAccounts {
 
     /// 预检与 start 同一个判定：登记的租户角色要有管理员角色；没有 `with_operators` 时不涉及用户管理页，不再往下查。
     pub(in crate::livecell::fly) fn check_registration(&self) -> Result<(), String> {
+        if let Some(catalog) = self.api_tokens_catalog() {
+            kxed_livecell::fly::account::validate_ability_catalog(catalog)?;
+        }
         if let Some(roles) = self.registered.roles {
             if self.registered.managers.is_empty() {
                 let names: Vec<&str> = roles.iter().map(TenantRole::name).collect();

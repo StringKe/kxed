@@ -6,6 +6,7 @@ mod profile;
 mod source;
 mod status;
 mod switch;
+mod tokens;
 mod words;
 
 use super::{session, FlyAccounts};
@@ -42,11 +43,20 @@ const REGISTER: &str = "register";
 /// 模拟登录与退出模拟，GET 是确认页，POST 才换 cookie 上的登录。
 const IMPERSONATION: [&str; 2] = ["impersonate", "stop-impersonating"];
 
+/// `with_api_tokens` 启用后的账户中心个人 API Token 管理与吊销路由。
+const API_TOKENS: [&str; 2] = ["tokens", "tokens/revoke"];
+
 /// 账户路由的唯一清单：路由表与匿名登记都从这里取，按精确路径登记，账户路由之下与前缀下应用自己挂的路由不随之放开。
 pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
+    let tokens = accounts
+        .api_tokens_enabled()
+        .then_some(API_TOKENS)
+        .into_iter()
+        .flatten();
     entry_pages(accounts)
         .chain(SESSION_ACTIONS)
         .chain(IMPERSONATION)
+        .chain(tokens)
 }
 
 fn entry_pages(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
@@ -59,12 +69,16 @@ const SESSION_PAGES: [&str; 3] = ["profile", "logout", "tenant"];
 
 /// `routes` 命令列出的账户路由，方法与 [`router`] 挂载的一致：页面 GET 加表单 POST，其余动作只有 POST。
 pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
+    let token_page = accounts.api_tokens_enabled().then_some("tokens");
+    let token_revoke = accounts.api_tokens_enabled().then_some("tokens/revoke");
     let pages = entry_pages(accounts)
         .chain(SESSION_PAGES)
-        .chain(IMPERSONATION);
+        .chain(IMPERSONATION)
+        .chain(token_page);
     let actions = SESSION_ACTIONS
         .into_iter()
-        .filter(|action| !SESSION_PAGES.contains(action));
+        .filter(|action| !SESSION_PAGES.contains(action))
+        .chain(token_revoke);
     pages
         .map(|page| RouteInfo::http([Method::GET, Method::POST], accounts.path(page)))
         .chain(actions.map(|action| RouteInfo::http([Method::POST], accounts.path(action))))
@@ -95,6 +109,17 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
     if accounts.signup_open() {
         let page = get(actions::register::page).post(actions::register::submit);
         router = router.route(&accounts.path(REGISTER), page);
+    }
+    if accounts.api_tokens_enabled() {
+        router = router
+            .route(
+                &accounts.path("tokens"),
+                get(tokens::page).post(tokens::issue),
+            )
+            .route(
+                &accounts.path("tokens/revoke"),
+                axum::routing::post(tokens::revoke),
+            );
     }
     for action in SESSION_ACTIONS {
         router = router.route(
@@ -272,8 +297,13 @@ async fn recover(
     }
 }
 
-/// 登录、两步验证与注册页各自有 GET 页面，其余动作的表单都在账户页上。
+/// 登录、两步验证、注册与令牌页各自有 GET 页面，其余动作的表单都在账户页上。
 fn form_page(accounts: &FlyAccounts, path: &str) -> String {
+    if accounts.api_tokens_enabled()
+        && (path == accounts.path("tokens") || path == accounts.path("tokens/revoke"))
+    {
+        return accounts.path("tokens");
+    }
     ["login", "challenge", REGISTER]
         .into_iter()
         .map(|page| accounts.path(page))
@@ -302,42 +332,4 @@ pub(super) async fn authenticated(
         .current(session)
         .await?
         .ok_or(Failure(AccountError::SignedOut))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::http::header::RETRY_AFTER;
-
-    #[test]
-    fn only_transient_account_failures_carry_retry_after() {
-        for (error, expected) in [
-            (AccountError::RateLimited, Some("30")),
-            (AccountError::Unavailable, Some("1")),
-            (AccountError::Denied, None),
-            (AccountError::InvalidCredentials, None),
-        ] {
-            let response = Failure(error).page(&Words::english(), None);
-            let header = response.headers().get(RETRY_AFTER);
-            assert_eq!(header.map(|value| value.to_str().unwrap()), expected);
-        }
-    }
-
-    #[test]
-    fn account_pages_tell_apart_denied_missing_and_expired() {
-        use axum::http::StatusCode;
-        for (error, expected) in [
-            (AccountError::InvalidCredentials, StatusCode::UNAUTHORIZED),
-            (AccountError::SignedOut, StatusCode::UNAUTHORIZED),
-            (AccountError::ChallengeInvalid, StatusCode::UNAUTHORIZED),
-            (AccountError::Denied, StatusCode::FORBIDDEN),
-            (AccountError::CsrfRejected, StatusCode::FORBIDDEN),
-            (AccountError::NotFound, StatusCode::NOT_FOUND),
-            (AccountError::NotMember, StatusCode::NOT_FOUND),
-            (AccountError::LastManager, StatusCode::CONFLICT),
-        ] {
-            let response = Failure(error).page(&Words::english(), None);
-            assert_eq!(response.status(), expected, "{error:?}");
-        }
-    }
 }

@@ -34,6 +34,7 @@ pub(crate) struct PanelFrame {
     navigation: ResolvedNavigation,
     profile: ViewerProfile,
     return_to: String,
+    api_tokens_url: Option<String>,
     head: Arc<[HeadTag]>,
 }
 
@@ -52,12 +53,17 @@ pub(super) fn framer(shared: Arc<Shared>) -> PanelFramer {
                 return Ok(None);
             };
             let profile = viewer_profile(&shared, &visit.viewer).await;
+            let api_tokens_url = shared
+                .api_tokens
+                .as_ref()
+                .and_then(|config| config.bound_url(param));
             Ok(Some(PanelFrame {
                 shared,
                 viewer: visit.viewer,
                 navigation,
                 profile,
                 return_to: visit.return_to,
+                api_tokens_url,
                 head: Arc::from([]),
             }))
         })
@@ -86,6 +92,7 @@ impl PanelFrame {
             navigation: &self.navigation,
             profile: &self.profile,
             return_to: &self.return_to,
+            api_tokens_url: self.api_tokens_url.as_deref(),
             breadcrumb: Breadcrumb::from_navigation(&self.navigation).text(heading.to_owned()),
             heading: Some(heading.to_owned()),
             tab_title: None,

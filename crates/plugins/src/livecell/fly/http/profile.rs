@@ -163,6 +163,10 @@ async fn profile_page(
             .heading(t("fly-account-two-factor"))
             .input(password("current_password", current, "totp-start", false))
     });
+    if accounts.api_tokens_enabled() {
+        let card = super::tokens::profile_card(accounts, words, query.return_to.as_deref());
+        page = page.card(t("fly-api-tokens-title"), card);
+    }
     page = tenant_group(accounts, words, &viewer, query, page).await?;
     let back = query
         .return_to
