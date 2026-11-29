@@ -1,0 +1,182 @@
+//! `JsonRpcPlugin` 插件配置、方法别名与前缀映射，以及 Axum 路由挂载。
+
+use super::protocol;
+use super::types::{DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH};
+use axum::http::Method;
+use axum::routing::post;
+use axum::Router;
+use kxed_core::command::RouteInfo;
+use kxed_core::plugin::{
+    HttpStage, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun,
+};
+use kxed_core::ConfigRepository;
+use kxed_runtime::procedure::ProcedureTransportEndpoint;
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// `JsonRpcPlugin::new()` 默认挂 `POST /jsonrpc`，将对外非流式 procedure 导出为标准 JSON-RPC 2.0 端点。
+pub struct JsonRpcPlugin {
+    path: String,
+    max_batch_size: usize,
+    max_body_bytes: usize,
+    aliases: BTreeMap<String, String>,
+    prefix_mappings: Vec<(String, String)>,
+}
+
+impl Default for JsonRpcPlugin {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl JsonRpcPlugin {
+    /// 创建挂载在默认路径 `/jsonrpc`、批量上限 32 条的 JSON-RPC 2.0 插件实例。
+    pub fn new() -> Self {
+        Self {
+            path: DEFAULT_PATH.to_owned(),
+            max_batch_size: DEFAULT_MAX_BATCH_SIZE,
+            max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            aliases: BTreeMap::new(),
+            prefix_mappings: Vec::new(),
+        }
+    }
+
+    /// 覆盖挂载路径，默认 `/jsonrpc`；必须以 `/` 开头、不以 `/` 结尾。
+    #[must_use]
+    pub fn with_path(mut self, path: impl Into<String>) -> Self {
+        self.path = path.into();
+        self
+    }
+
+    /// 设置批量请求允许的最大条目数，默认 32；必须大于 0。
+    #[must_use]
+    pub fn with_max_batch_size(mut self, max_batch_size: usize) -> Self {
+        self.max_batch_size = max_batch_size;
+        self
+    }
+
+    /// 设置单次 HTTP 请求体字节上限，默认 1 MiB；必须大于 0。
+    #[must_use]
+    pub fn with_max_body_bytes(mut self, max_body_bytes: usize) -> Self {
+        self.max_body_bytes = max_body_bytes;
+        self
+    }
+
+    /// 注册精确方法名别名，将外部调用名 `alias` 映射到目标 `procedure` 名，便于兼容存量 RPC 命名。
+    #[must_use]
+    pub fn with_method_alias(
+        mut self,
+        alias: impl Into<String>,
+        procedure: impl Into<String>,
+    ) -> Self {
+        self.aliases.insert(alias.into(), procedure.into());
+        self
+    }
+
+    /// 注册前缀映射，将以 `external_prefix` 开头的方法名改写为 `procedure_prefix` 开头（最长前缀优先）。
+    #[must_use]
+    pub fn with_prefix_mapping(
+        mut self,
+        external_prefix: impl Into<String>,
+        procedure_prefix: impl Into<String>,
+    ) -> Self {
+        self.prefix_mappings
+            .push((external_prefix.into(), procedure_prefix.into()));
+        self
+    }
+
+    fn validate(&self) -> PluginResult {
+        let shaped = self.path.len() > 1 && self.path.starts_with('/') && !self.path.ends_with('/');
+        if !shaped {
+            return Err(PluginError::config(
+                "jsonrpc path must start with '/' and not end with '/'",
+            ));
+        }
+        if self.max_batch_size == 0 {
+            return Err(PluginError::config(
+                "jsonrpc max_batch_size must be greater than 0",
+            ));
+        }
+        if self.max_body_bytes == 0 {
+            return Err(PluginError::config(
+                "jsonrpc max_body_bytes must be greater than 0",
+            ));
+        }
+        for (alias, procedure) in &self.aliases {
+            if alias.trim().is_empty() || procedure.trim().is_empty() {
+                return Err(PluginError::config(
+                    "jsonrpc method alias and target procedure must not be empty",
+                ));
+            }
+        }
+        for (external_prefix, _) in &self.prefix_mappings {
+            if external_prefix.is_empty() {
+                return Err(PluginError::config(
+                    "jsonrpc prefix mapping external prefix must not be empty",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn build_state(&self) -> Arc<JsonRpcState> {
+        let mut prefix_mappings = self.prefix_mappings.clone();
+        prefix_mappings.sort_by_key(|entry| std::cmp::Reverse(entry.0.len()));
+        Arc::new(JsonRpcState {
+            max_batch_size: self.max_batch_size,
+            max_body_bytes: self.max_body_bytes,
+            aliases: self.aliases.clone(),
+            prefix_mappings,
+        })
+    }
+}
+
+/// 挂入 Axum Router 的只读运行时状态。
+pub(crate) struct JsonRpcState {
+    pub(crate) max_batch_size: usize,
+    pub(crate) max_body_bytes: usize,
+    aliases: BTreeMap<String, String>,
+    prefix_mappings: Vec<(String, String)>,
+}
+
+impl JsonRpcState {
+    /// 依次按精确别名、最长前缀映射解析目标 procedure 名，未命中则保持原名。
+    pub(crate) fn resolve_method<'a>(&'a self, method: &'a str) -> Cow<'a, str> {
+        if let Some(target) = self.aliases.get(method) {
+            return Cow::Borrowed(target.as_str());
+        }
+        for (external, target) in &self.prefix_mappings {
+            if let Some(rest) = method.strip_prefix(external.as_str()) {
+                return Cow::Owned(format!("{target}{rest}"));
+            }
+        }
+        Cow::Borrowed(method)
+    }
+}
+
+impl Plugin for JsonRpcPlugin {
+    fn declare(&self, declaration: &mut PluginDeclaration) {
+        declaration.publish(ProcedureTransportEndpoint::exact_post(self.path.clone()));
+    }
+
+    fn check_config(&self, _probe: &kxed_core::plugin::ProcessLocalProbe) -> PluginResult {
+        self.validate()
+    }
+
+    fn routes(&self, _config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
+        Ok(vec![RouteInfo::http([Method::POST], self.path.as_str())])
+    }
+
+    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        self.validate()?;
+        let path = self.path.clone();
+        let state = self.build_state();
+        let mounted = Router::new()
+            .route(&path, post(protocol::handle))
+            .with_state(state);
+        ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
+            graphs.merge_main(mounted)
+        })
+    }
+}

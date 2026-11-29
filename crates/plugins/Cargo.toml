@@ -387,10 +387,21 @@ rpc-java = [
     "dep:serde_json",
 ]
 
+rpc-jsonrpc = [
+    "dep:axum",
+    "dep:kxed-runtime",
+    "kxed-runtime/procedure",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:tracing",
+]
+
 rpc-mcp = [
     "dep:axum",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
+    "dep:serde",
     "dep:serde_json",
     "dep:tracing",
 ]
@@ -913,6 +924,16 @@ required-features = ["rollups"]
 name = "rpc_java_integration"
 path = "tests/rpc_java/integration/main.rs"
 required-features = ["rpc-java"]
+
+[[test]]
+name = "rpc_jsonrpc_integration"
+path = "tests/rpc_jsonrpc/integration/main.rs"
+required-features = ["rpc-jsonrpc", "http-client", "security", "testing"]
+
+[[test]]
+name = "rpc_mcp_governance"
+path = "tests/rpc_mcp/governance/main.rs"
+required-features = ["rpc-mcp", "seaorm-sqlite"]
 
 [[test]]
 name = "rpc_php_integration"

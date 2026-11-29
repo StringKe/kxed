@@ -1,0 +1,21 @@
+//! JSON-RPC 2.0 双向桥接：服务端将对外非流式 procedure 导出为 `POST /jsonrpc`，客户端复用 `HttpClient` 调用远端 JSON-RPC 2.0 服务。
+
+#[cfg(feature = "http-client")]
+mod client;
+mod error;
+mod plugin;
+mod protocol;
+mod types;
+
+#[cfg(feature = "http-client")]
+#[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
+pub use client::{JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient};
+#[cfg(feature = "http-client")]
+#[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
+pub use error::JsonRpcClientError;
+pub use plugin::JsonRpcPlugin;
+pub use types::{
+    JsonRpcError, JsonRpcId, JsonRpcRequest, JsonRpcResponse, APP_ERROR_MAX, APP_ERROR_MIN,
+    DEFAULT_MAX_BATCH_SIZE, DEFAULT_MAX_BODY_BYTES, DEFAULT_PATH, INTERNAL_ERROR, INVALID_PARAMS,
+    INVALID_REQUEST, JSONRPC_VERSION, METHOD_NOT_FOUND, PARSE_ERROR,
+};

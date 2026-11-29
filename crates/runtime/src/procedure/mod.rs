@@ -10,6 +10,7 @@ mod endpoint;
 mod error_code;
 mod execute;
 mod frame;
+mod governance;
 mod input;
 mod layer;
 mod list;
@@ -59,6 +60,7 @@ pub fn describe_metrics() {
 }
 pub use auth::Origin;
 pub use frame::{encode as encode_frame, frames, Frame};
+pub use governance::{expected_version, is_dry_run, ProcedureGovernance, ProcedureRisk};
 pub use input::{Id, WithId};
 pub use kxed_macros::{mutation, query, subscription};
 pub use layer::{LayerKey, ProcedureLayer, ProcedureLayers};

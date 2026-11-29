@@ -13,6 +13,12 @@ pub trait AppCtxProcedures {
 
     /// Task、Cron、Event 里以系统身份调用 `internal` procedure 的唯一入口。
     fn system(&self) -> SystemCall<'_>;
+
+    /// 当前 procedure 调用是否处于 `dry_run` 演练预览模式。
+    fn is_dry_run(&self) -> bool;
+
+    /// 当前 procedure 调用透传的乐观锁期望版本号（若调用方提供）。
+    fn expected_version(&self) -> Option<i64>;
 }
 
 impl<C: AsRef<AppCtx> + Sync + ?Sized> AppCtxProcedures for C {
@@ -30,6 +36,14 @@ impl<C: AsRef<AppCtx> + Sync + ?Sized> AppCtxProcedures for C {
             tenant: None,
             on_behalf_of: None,
         }
+    }
+
+    fn is_dry_run(&self) -> bool {
+        super::governance::is_dry_run()
+    }
+
+    fn expected_version(&self) -> Option<i64> {
+        super::governance::expected_version()
     }
 }
 

@@ -94,6 +94,19 @@ pub(super) fn check(
             ));
         }
     }
+    if args.dry_run && kind == Kind::Subscription {
+        return fail(format!(
+            "#[{label}(dry_run)] only applies to #[query] and #[mutation]"
+        ));
+    }
+    if let Some(group) = &args.group {
+        if group.value().trim().is_empty() {
+            return Err(syn::Error::new_spanned(
+                group,
+                format!("#[{label}(group = ..)] must not be empty"),
+            ));
+        }
+    }
     if let Some(binding) = &args.http {
         super::http::check(
             kind,

@@ -1,6 +1,7 @@
 mod access;
 mod contract;
 mod events;
+mod governance;
 mod input;
 mod layers;
 mod pipeline;

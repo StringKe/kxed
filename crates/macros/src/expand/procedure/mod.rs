@@ -124,6 +124,7 @@ fn generate(
         None => quote!(::core::option::Option::None),
     };
     let errors = &args.errors;
+    let governance = args.governance_tokens();
     let delivery = args.delivery.clone().unwrap_or_else(|| quote!(Ordered));
     let event = match &args.topic {
         None => quote!(::core::option::Option::None),
@@ -222,6 +223,7 @@ fn generate(
                 delivery: __p::Delivery::#delivery,
                 event: #event,
                 snapshot: #snapshot,
+                governance: #governance,
             };
 
             impl __p::Procedure for #ident {

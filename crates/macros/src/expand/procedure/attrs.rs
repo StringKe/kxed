@@ -30,6 +30,12 @@ pub(super) struct Args {
     pub(super) emits: Option<syn::Path>,
     /// `snapshot = read`：订阅建立后读一次、作为流首元素发出的函数。
     pub(super) snapshot: Option<syn::Path>,
+    /// `group = "billing"`：治理分组名称。
+    pub(super) group: Option<LitStr>,
+    /// `risk = "low" | "medium" | "high"` 对应的 `ProcedureRisk` 变体名。
+    pub(super) risk: Option<proc_macro2::TokenStream>,
+    /// `dry_run`（或 `supports_dry_run`）：声明该 procedure 支持无副作用演练预览。
+    pub(super) dry_run: bool,
 }
 
 /// 函数体在哪里执行；缺省是接收请求的进程。
@@ -45,6 +51,7 @@ pub(super) fn parse(kind: Kind, attr: TokenStream) -> syn::Result<Args> {
     let mut public = None;
     let mut internal = None;
     let mut idempotent = None;
+    let mut dry_run = None;
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("public") {
             set_flag_once(label, &mut public, (), &meta)
@@ -106,6 +113,25 @@ pub(super) fn parse(kind: Kind, attr: TokenStream) -> syn::Result<Args> {
         } else if meta.path.is_ident("snapshot") {
             let value: syn::Path = meta.value()?.parse()?;
             set_once(label, &mut args.snapshot, value, &meta)
+        } else if meta.path.is_ident("group") {
+            let value: LitStr = meta.value()?.parse()?;
+            set_once(label, &mut args.group, value, &meta)
+        } else if meta.path.is_ident("risk") {
+            let value: LitStr = meta.value()?.parse()?;
+            let variant = match value.value().as_str() {
+                "low" => quote::quote!(Low),
+                "medium" => quote::quote!(Medium),
+                "high" => quote::quote!(High),
+                _ => {
+                    return Err(syn::Error::new_spanned(
+                        &value,
+                        format!("#[{label}(risk = ..)] must be \"low\", \"medium\" or \"high\""),
+                    ))
+                }
+            };
+            set_once(label, &mut args.risk, variant, &meta)
+        } else if meta.path.is_ident("dry_run") || meta.path.is_ident("supports_dry_run") {
+            set_flag_once(label, &mut dry_run, (), &meta)
         } else if meta.path.is_ident("errors") {
             let value = meta.value()?;
             let content;
@@ -135,7 +161,7 @@ pub(super) fn parse(kind: Kind, attr: TokenStream) -> syn::Result<Args> {
             )))
         } else {
             Err(meta.error(format!(
-                "unsupported #[{label}] argument; expected public, internal, name, get, post, put, patch, delete, status, role, permission, can, rate_limit, idempotent, recent_auth, errors, delivery, topic, emits, snapshot, dispatch, task or resident"
+                "unsupported #[{label}] argument; expected public, internal, name, get, post, put, patch, delete, status, role, permission, can, rate_limit, idempotent, recent_auth, errors, delivery, topic, emits, snapshot, group, risk, dry_run, dispatch, task or resident"
             )))
         }
     });
@@ -143,7 +169,26 @@ pub(super) fn parse(kind: Kind, attr: TokenStream) -> syn::Result<Args> {
     args.public = public.is_some();
     args.internal = internal.is_some();
     args.idempotent = idempotent.is_some();
+    args.dry_run = dry_run.is_some();
     Ok(args)
+}
+
+impl Args {
+    pub(super) fn governance_tokens(&self) -> proc_macro2::TokenStream {
+        let group = match &self.group {
+            Some(group) => quote::quote!(::core::option::Option::Some(#group)),
+            None => quote::quote!(::core::option::Option::None),
+        };
+        let risk = self.risk.clone().unwrap_or_else(|| quote::quote!(Low));
+        let supports_dry_run = self.dry_run;
+        quote::quote! {
+            __p::ProcedureGovernance {
+                group: #group,
+                risk: __p::ProcedureRisk::#risk,
+                supports_dry_run: #supports_dry_run,
+            }
+        }
+    }
 }
 
 /// 近期认证按整秒判定，所以只收整秒、至少 1 秒的时长。

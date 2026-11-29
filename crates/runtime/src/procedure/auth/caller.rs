@@ -1,3 +1,4 @@
+use crate::procedure::governance::CallGovernance;
 use kxed_core::{GuardName, TaskIdentity, TenantId};
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -33,9 +34,13 @@ pub struct CallMeta {
     pub transport: &'static str,
 }
 
-/// 调用方：来源、凭据与元信息。对外入口的构造在 `host` feature 下，只有宿主 adapter 能造出。
+/// 调用方：来源、凭据、元信息与调用级治理参数。对外入口的构造在 `host` feature 下，只有宿主 adapter 能造出。
 #[derive(Clone, Debug)]
-pub struct Caller(pub(crate) Source, pub(crate) CallMeta);
+pub struct Caller(
+    pub(crate) Source,
+    pub(crate) CallMeta,
+    pub(crate) CallGovernance,
+);
 
 #[derive(Clone, Debug)]
 pub(crate) enum Source {
@@ -54,7 +59,11 @@ pub(crate) enum Source {
 impl Caller {
     /// 与 [`crate::procedure::AppCtxProcedures::call`] 相同：沿用 ctx 请求上下文里的身份，接受全部 procedure，不限流。
     pub fn in_process() -> Self {
-        Self(Source::Ambient(Origin::InProcess), CallMeta::default())
+        Self(
+            Source::Ambient(Origin::InProcess),
+            CallMeta::default(),
+            CallGovernance::default(),
+        )
     }
 
     pub(crate) fn system(tenant: Option<TenantId>, on_behalf_of: Option<TaskIdentity>) -> Self {
@@ -64,11 +73,16 @@ impl Caller {
                 on_behalf_of,
             },
             CallMeta::default(),
+            CallGovernance::default(),
         )
     }
 
     pub(crate) fn delegated(who: TaskIdentity) -> Self {
-        Self(Source::Delegated { who }, CallMeta::default())
+        Self(
+            Source::Delegated { who },
+            CallMeta::default(),
+            CallGovernance::default(),
+        )
     }
 
     /// 对外入口：身份已由传输层写进 ctx（HTTP 认证层、Livecell 页面会话）。
@@ -78,6 +92,7 @@ impl Caller {
         Self(
             Source::Ambient(Origin::Remote { client_ip }),
             CallMeta::default(),
+            CallGovernance::default(),
         )
     }
 
@@ -89,7 +104,7 @@ impl Caller {
             Some(credential) => Source::Credential(origin, credential),
             None => Source::Ambient(origin),
         };
-        Self(source, CallMeta::default())
+        Self(source, CallMeta::default(), CallGovernance::default())
     }
 
     /// [`crate::procedure::Session`] 的调用方：来源已由 `Session::open` 限定为 `Remote` 或 `Local`。
@@ -98,7 +113,7 @@ impl Caller {
             Some(credential) => Source::Credential(origin, credential),
             None => Source::Ambient(origin),
         };
-        Self(source, CallMeta::default())
+        Self(source, CallMeta::default(), CallGovernance::default())
     }
 
     /// 附加调用级传输元数据。
@@ -108,9 +123,45 @@ impl Caller {
         self
     }
 
+    /// 标记本次调用是否以 `dry_run` 演练模式执行。
+    #[must_use]
+    pub fn with_dry_run(mut self, dry_run: bool) -> Self {
+        self.2.dry_run = dry_run;
+        self
+    }
+
+    /// 透传乐观锁期望版本号供业务 Procedure 校验。
+    #[must_use]
+    pub fn with_expected_version(mut self, version: Option<i64>) -> Self {
+        self.2.expected_version = version;
+        self
+    }
+
     /// 读取调用携带的传输元数据。
     pub fn meta(&self) -> &CallMeta {
         &self.1
+    }
+
+    /// 本次调用是否请求 `dry_run` 演练模式。
+    pub fn is_dry_run(&self) -> bool {
+        self.2.dry_run
+    }
+
+    /// 本次调用透传的期望版本号。
+    pub fn expected_version(&self) -> Option<i64> {
+        self.2.expected_version
+    }
+
+    pub(crate) fn effective_governance(&self) -> CallGovernance {
+        if matches!(self.origin(), Some(Origin::InProcess)) {
+            let ambient = crate::procedure::governance::current();
+            CallGovernance {
+                dry_run: self.2.dry_run || ambient.dry_run,
+                expected_version: self.2.expected_version.or(ambient.expected_version),
+            }
+        } else {
+            self.2
+        }
     }
 
     /// 指标与日志里的来源标签：对外入口按 Remote、Local 区分，进程内与系统调用各有自己的名字。

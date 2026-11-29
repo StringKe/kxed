@@ -217,6 +217,7 @@ fn descriptor(name: &'static str, source: &'static str) -> ProcedureDescriptor {
         event: None,
         snapshot: None,
         http: None,
+        governance: crate::procedure::ProcedureGovernance::DEFAULT,
     }
 }
 

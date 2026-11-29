@@ -71,7 +71,7 @@ pub(crate) async fn admit_with(
 }
 
 fn needs_transport_authz(transport: &str) -> bool {
-    matches!(transport, "ws" | "mcp" | "grpc" | "tcp" | "udp")
+    matches!(transport, "ws" | "mcp" | "grpc" | "jsonrpc" | "tcp" | "udp")
 }
 
 /// 对外入口只接受非 `internal`，系统身份只接受 `internal`；两种拒绝与未知名字都是同一个 404。

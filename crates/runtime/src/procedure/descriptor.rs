@@ -1,3 +1,4 @@
+use super::governance::ProcedureGovernance;
 use axum::http::Method;
 use kxed_core::{AppCtx, AppErr};
 use serde::{Deserialize, Serialize};
@@ -203,6 +204,8 @@ pub struct ProcedureDescriptor {
     pub event: Option<EventRegistration>,
     /// 订阅带 `snapshot` 子句：建立后先发一帧快照。
     pub snapshot: Option<SnapshotRead>,
+    /// 治理元数据：分组、风险档位与 `dry_run` 支持标记。
+    pub governance: ProcedureGovernance,
 }
 
 impl ProcedureDescriptor {
@@ -235,6 +238,7 @@ impl ProcedureDescriptor {
             "public": self.public,
             "position": self.position,
             "description": self.description,
+            "governance": self.governance,
             "input": (self.input)(),
             "output": (self.output)(),
         })

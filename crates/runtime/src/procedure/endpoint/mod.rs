@@ -1,10 +1,12 @@
 //! 传输适配器进入契约的唯一入口：适配器只负责连接、凭据、编解码、关联与背压，取出凭据后开一个 [`Session`]，每个调用经 [`Session::call`] 或 [`Session::frames`] 走同一条流水线；授权、校验、限流、幂等与流复查都在这里。
 
+mod events;
+
 use super::{find, CallMeta, Caller, Credential, Frame, IdentityResolution, Origin, WireOutput};
 use futures_util::stream::{BoxStream, StreamExt};
 use kxed_core::access::Initiator;
 use kxed_core::stream_guard::{Guarded, GuardedStream};
-use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_core::{AppCtx, AppErr};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -34,6 +36,7 @@ pub struct Capabilities {
 impl Capabilities {
     pub const HTTP: Self = Self::reliable("http", Connection::PerCall, false, true, false);
     pub const MCP: Self = Self::reliable("mcp", Connection::PerCall, false, false, false);
+    pub const JSONRPC: Self = Self::reliable("jsonrpc", Connection::PerCall, true, false, false);
     pub const GRPC: Self = Self::reliable("grpc", Connection::PerCall, true, true, false);
     pub const TAURI: Self = Self::reliable("tauri", Connection::Persistent, true, true, false);
     pub const LIVECELL: Self =
@@ -77,6 +80,8 @@ pub struct CallRequest {
     pub meta: CallMeta,
     /// `delivery = reliable` 的订阅断线重连时，客户端已经收到的最后一个序号。
     pub resume_from: Option<u64>,
+    dry_run: bool,
+    expected_version: Option<i64>,
 }
 
 impl CallRequest {
@@ -86,6 +91,8 @@ impl CallRequest {
             input,
             meta: CallMeta::default(),
             resume_from: None,
+            dry_run: false,
+            expected_version: None,
         }
     }
 
@@ -99,6 +106,30 @@ impl CallRequest {
     pub fn resume_from(mut self, seq: Option<u64>) -> Self {
         self.resume_from = seq;
         self
+    }
+
+    /// 标记本次调用在 `dry_run` 演练预览模式下执行。
+    #[must_use]
+    pub fn with_dry_run(mut self, dry_run: bool) -> Self {
+        self.dry_run = dry_run;
+        self
+    }
+
+    /// 透传调用方期望的乐观锁版本号。
+    #[must_use]
+    pub fn with_expected_version(mut self, version: Option<i64>) -> Self {
+        self.expected_version = version;
+        self
+    }
+
+    /// 读取本次调用是否请求 `dry_run` 预览。
+    pub fn is_dry_run(&self) -> bool {
+        self.dry_run
+    }
+
+    /// 读取本次调用携带的期望版本号。
+    pub fn expected_version(&self) -> Option<i64> {
+        self.expected_version
     }
 }
 
@@ -147,8 +178,10 @@ impl Session {
             .ok_or_else(AppErr::not_found)?;
         let mut meta = request.meta;
         meta.transport = self.capabilities.name;
-        let caller =
-            Caller::from_session(self.origin.clone(), self.credential.clone()).with_meta(meta);
+        let caller = Caller::from_session(self.origin.clone(), self.credential.clone())
+            .with_meta(meta)
+            .with_dry_run(request.dry_run)
+            .with_expected_version(request.expected_version);
         if let Err(error) = self.carries(registration.descriptor) {
             super::metrics::call(
                 registration.descriptor.name,
@@ -161,9 +194,14 @@ impl Session {
         let resume_from = request.resume_from;
         match (registration.call)(self.ctx.clone(), caller, request.input).await? {
             WireOutput::Stream(stream) => {
-                let stream = self
-                    .with_events(stream, registration.descriptor, &events, resume_from)
-                    .await?;
+                let stream = events::merge(
+                    &self.ctx,
+                    stream,
+                    registration.descriptor,
+                    &events,
+                    resume_from,
+                )
+                .await?;
                 Ok(WireOutput::Stream(self.guard(stream).await?))
             }
             value => Ok(value),
@@ -189,101 +227,11 @@ impl Session {
     }
 
     fn caller(&self) -> Caller {
-        Caller::from_session(self.origin.clone(), self.credential.clone())
-    }
-
-    /// 带 `topic` 声明的订阅把函数体流与该 topic 上的事件合成一条流；事件名由契约给出，投递由宿主总线完成。
-    /// 带 `snapshot` 子句时，订阅建立后读一次快照，作为合成的流的第一帧。
-    /// `delivery = reliable` 时先订阅实时事件、再补发 `resume_from` 之后的序号，补发在前、实时在后，按序号去重。
-    async fn with_events(
-        &self,
-        body: BoxStream<'static, Result<super::WireItem, AppErr>>,
-        descriptor: &super::ProcedureDescriptor,
-        input: &Value,
-        resume_from: Option<u64>,
-    ) -> Result<BoxStream<'static, Result<super::WireItem, AppErr>>, AppErr> {
-        use super::Delivery;
-        let mut stream = body;
-        if let Some(declaration) = &descriptor.event {
-            let topic = super::topic::topic_of(declaration, input)?;
-            let Some(bus) = self.ctx.state::<super::SharedTopicBus>() else {
-                return Err(AppErr::wiring(
-                    "a subscription with `topic` needs a TopicBus; the host registers one in build",
-                ));
-            };
-            let name = (declaration.name)().into_owned();
-            let live = bus
-                .inner()
-                .subscribe(self.ctx.clone(), topic.clone())
-                .await?;
-            let reliable = descriptor.delivery == Delivery::Reliable;
-            let mut after = 0u64;
-            let mut prefix = Vec::new();
-            if reliable {
-                let Some(push) = self.ctx.state::<super::SharedReliablePush>() else {
-                    return Err(AppErr::wiring(
-                        "delivery = reliable needs the `reliable-push` feature and ReliablePushPlugin",
-                    ));
-                };
-                if let Some(from) = resume_from {
-                    let replay = push
-                        .inner()
-                        .replay(
-                            self.ctx.clone(),
-                            topic.clone(),
-                            from,
-                            super::topic::REPLAY_LIMIT,
-                        )
-                        .await?;
-                    if replay.lagged {
-                        return Err(AppErr::new(
-                            StatusCode::SERVICE_UNAVAILABLE,
-                            format!("topic `{topic}` fell behind its retention window"),
-                        )
-                        .with_code(super::topic::TOPIC_LAGGED));
-                    }
-                    for event in replay.events {
-                        after = after.max(event.seq);
-                        if event.name == name {
-                            prefix.push(Ok(super::WireItem {
-                                value: event.payload,
-                                seq: event.seq,
-                            }));
-                        }
-                    }
-                }
-            }
-            let events = live.filter_map(move |item| {
-                let name = name.clone();
-                async move {
-                    match item {
-                        Ok(event) if event.name == name && (!reliable || event.seq > after) => {
-                            Some(Ok(super::WireItem {
-                                value: event.payload,
-                                seq: event.seq,
-                            }))
-                        }
-                        Ok(_) => None,
-                        Err(error) => Some(Err(error)),
-                    }
-                }
-            });
-            stream = futures_util::stream::iter(prefix)
-                .chain(futures_util::stream::select(stream, events))
-                .boxed();
-        }
-        if let Some(read) = descriptor.snapshot {
-            let snapshot = read(self.ctx.clone()).await?;
-            stream = futures_util::stream::once(async move {
-                Ok(super::WireItem {
-                    value: snapshot,
-                    seq: 0,
-                })
-            })
-            .chain(stream)
-            .boxed();
-        }
-        Ok(stream)
+        let meta = CallMeta {
+            transport: self.capabilities.name,
+            ..CallMeta::default()
+        };
+        Caller::from_session(self.origin.clone(), self.credential.clone()).with_meta(meta)
     }
 
     fn carries(&self, descriptor: &super::ProcedureDescriptor) -> Result<(), AppErr> {

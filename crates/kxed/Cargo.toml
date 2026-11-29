@@ -82,6 +82,7 @@ reliable-push-redis = ["reliable-push", "redis", "kxed-plugins/reliable-push-red
 rollups = ["dep:kxed-plugins", "kxed-plugins/rollups"]
 redis = ["dep:kxed-plugins", "kxed-plugins/redis"]
 rpc-java = ["dep:kxed-plugins", "kxed-plugins/rpc-java"]
+rpc-jsonrpc = ["dep:kxed-plugins", "kxed-plugins/rpc-jsonrpc"]
 rpc-php = ["dep:kxed-plugins", "kxed-plugins/rpc-php"]
 rpc-ts = ["dep:kxed-plugins", "kxed-plugins/rpc-ts"]
 rpc-grpc = ["dep:kxed-plugins", "kxed-plugins/rpc-grpc"]

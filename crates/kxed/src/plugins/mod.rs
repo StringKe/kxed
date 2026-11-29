@@ -94,6 +94,9 @@ pub mod rpc_grpc;
 #[cfg(feature = "rpc-java")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rpc-java")))]
 pub mod rpc_java;
+#[cfg(feature = "rpc-jsonrpc")]
+#[cfg_attr(docsrs, doc(cfg(feature = "rpc-jsonrpc")))]
+pub mod rpc_jsonrpc;
 #[cfg(feature = "rpc-mcp")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rpc-mcp")))]
 pub mod rpc_mcp;

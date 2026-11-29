@@ -63,10 +63,13 @@ async fn run<P: Procedure>(
     caller: Caller,
     input: P::Input,
 ) -> Result<(Admitted, P::Output), AppErr> {
+    let governance = caller.effective_governance();
     let admitted = admit(ctx, &caller, P::descriptor()).await?;
     check_input(&admitted, &input).await?;
     let invoke = P::invoke(&admitted.scope, input, admitted.checks);
-    let output = super::auth::delegate::with_idempotency(caller.1.idempotency_key, invoke).await?;
+    let governed = super::governance::within_governance(governance, invoke);
+    let output =
+        super::auth::delegate::with_idempotency(caller.1.idempotency_key, governed).await?;
     Ok((admitted, output))
 }
 

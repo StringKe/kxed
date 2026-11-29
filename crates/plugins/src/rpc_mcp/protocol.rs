@@ -1,27 +1,31 @@
 //! Streamable HTTP 上的 JSON-RPC：`initialize`、`ping`、`tools/list` 与 `tools/call`，无会话模式。
 
+use super::governance::{
+    execute_tools, search_tools, GovernanceOutcome, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
+};
+use super::schema::{flat_tools, governance_tools};
+use super::{McpGovernanceConfig, McpState};
 use axum::body::to_bytes;
-use axum::extract::Request;
+use axum::extract::{Request, State};
 use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use kxed_core::{
     accepts_with_scheme, AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader, RequestScheme,
 };
-use kxed_runtime::procedure::schema::{self, SchemaSet};
 use kxed_runtime::procedure::{
-    public_list, BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Origin,
-    Session, WireOutput, CONFIRMATION_HEADER,
+    BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Origin, Session, WireOutput,
+    CONFIRMATION_HEADER,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::sync::Arc;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
-const MAX_BODY_BYTES: usize = 64 * 1024;
+const MAX_BODY_BYTES: usize = 256 * 1024;
 const API_HEADER: &str = "x-kxed-api";
 const JSON_MEDIA: &str = "application/json";
 
-pub(crate) async fn handle(request: Request) -> Response {
+pub(crate) async fn handle(State(state): State<Arc<McpState>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
     if !is_json_content(&parts.headers) {
         return AppErr::new(
@@ -48,13 +52,21 @@ pub(crate) async fn handle(request: Request) -> Response {
     let outcome = match method {
         "initialize" => Ok(initialize()),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(tools()),
-        "tools/call" => {
-            match call(&parts.headers, &parts.extensions, message.get("params")).await {
-                CallOutcome::JsonRpc(result) => result,
-                CallOutcome::Http(response) => return response,
-            }
-        }
+        "tools/list" => Ok(match &state.governance {
+            Some(config) => governance_tools(config),
+            None => flat_tools(),
+        }),
+        "tools/call" => match call(
+            state.governance.as_ref(),
+            &parts.headers,
+            &parts.extensions,
+            message.get("params"),
+        )
+        .await
+        {
+            CallOutcome::JsonRpc(result) => result,
+            CallOutcome::Http(response) => return response,
+        },
         _ if id.is_none() => return StatusCode::ACCEPTED.into_response(),
         _ => Err((-32601, "method not found")),
     };
@@ -82,80 +94,6 @@ fn initialize() -> Value {
     })
 }
 
-/// 每个对外的值调用 procedure 一个 tool；subscription 不导出，`internal` 不进名单。
-fn tools() -> Value {
-    let tools: Vec<Value> = public_list()
-        .into_iter()
-        .filter(|descriptor| !descriptor.stream)
-        .map(|descriptor| {
-            json!({
-                "name": descriptor.name,
-                "description": descriptor.description.trim(),
-                "inputSchema": input_schema(descriptor.input),
-            })
-        })
-        .collect();
-    json!({ "tools": tools })
-}
-
-/// input 的 schema 原样给出，`$ref` 从 describe 的 components 改到 `$defs`。
-fn input_schema(source: fn() -> Value) -> Value {
-    match schema::normalize(&source()) {
-        Ok(set) => rewrite(set),
-        Err(_) => json!({ "type": "object" }),
-    }
-}
-
-fn rewrite(mut set: SchemaSet) -> Value {
-    let mut root = std::mem::replace(&mut set.root, Value::Null);
-    // MCP 客户端直接读 `inputSchema.properties`：根是单个 `$ref` 时把目标定义展开成根，其余类型留在 `$defs`。
-    let inlined = root
-        .get("$ref")
-        .and_then(Value::as_str)
-        .and_then(|reference| reference.strip_prefix("#/components/schemas/"))
-        .map(str::to_owned);
-    if let Some(name) = &inlined {
-        if let Some(definition) = set.types.remove(name) {
-            root = definition;
-        }
-    }
-    rewrite_refs(&mut root);
-    for definition in set.types.values_mut() {
-        rewrite_refs(definition);
-    }
-    if !set.types.is_empty() {
-        let mut defs = Map::new();
-        for (name, definition) in set.types {
-            defs.insert(name, definition);
-        }
-        if let Some(map) = root.as_object_mut() {
-            map.insert("$defs".to_owned(), Value::Object(defs));
-        }
-    }
-    root
-}
-
-fn rewrite_refs(value: &mut Value) {
-    match value {
-        Value::Object(entries) => {
-            if let Some(Value::String(reference)) = entries.get_mut("$ref") {
-                if let Some(name) = reference.strip_prefix("#/components/schemas/") {
-                    *reference = format!("#/$defs/{name}");
-                }
-            }
-            for nested in entries.values_mut() {
-                rewrite_refs(nested);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                rewrite_refs(item);
-            }
-        }
-        _ => {}
-    }
-}
-
 enum CallOutcome {
     JsonRpc(Result<Value, (i64, &'static str)>),
     Http(Response),
@@ -163,6 +101,7 @@ enum CallOutcome {
 
 /// 未认证返回 HTTP 401（触发 MCP 客户端携带凭据），其余业务错误作为 tool 结果返回（`isError: true`），协议错误走 JSON-RPC error。
 async fn call(
+    governance: Option<&McpGovernanceConfig>,
     headers: &HeaderMap,
     extensions: &axum::http::Extensions,
     params: Option<&Value>,
@@ -188,6 +127,51 @@ async fn call(
         }
         Err(error) => return CallOutcome::JsonRpc(Ok(tool_failure(&error.to_string()))),
     };
+    let session = match Session::open(
+        ctx,
+        Origin::Remote { client_ip },
+        credential,
+        Capabilities::MCP,
+    ) {
+        Ok(session) => session,
+        Err(error) => return CallOutcome::JsonRpc(Ok(tool_failure(&error.to_string()))),
+    };
+    if let Some(config) = governance {
+        return call_governed(&session, config, headers, name, arguments).await;
+    }
+    call_flat(&session, headers, name, arguments).await
+}
+
+async fn call_governed(
+    session: &Session,
+    config: &McpGovernanceConfig,
+    headers: &HeaderMap,
+    name: &str,
+    arguments: Value,
+) -> CallOutcome {
+    let outcome = match name {
+        SEARCH_TOOLS_NAME => search_tools(session, config, arguments).await,
+        EXECUTE_TOOLS_NAME => execute_tools(session, headers, config, arguments).await,
+        _ => {
+            return CallOutcome::JsonRpc(Ok(tool_failure(&format!(
+                "governance mode is enabled; use `{SEARCH_TOOLS_NAME}` to discover tools and `{EXECUTE_TOOLS_NAME}` to invoke them"
+            ))));
+        }
+    };
+    match outcome {
+        GovernanceOutcome::Tool { payload, is_error } => {
+            CallOutcome::JsonRpc(Ok(tool_structured(payload, is_error)))
+        }
+        GovernanceOutcome::Http(response) => CallOutcome::Http(response),
+    }
+}
+
+async fn call_flat(
+    session: &Session,
+    headers: &HeaderMap,
+    name: &str,
+    arguments: Value,
+) -> CallOutcome {
     let idempotency_key = match IdempotencyKeyHeader::client_key(headers) {
         Ok(key) => key.map(Into::into),
         Err(error) => return CallOutcome::JsonRpc(Ok(tool_failure(&error.to_string()))),
@@ -198,15 +182,6 @@ async fn call(
         api_version: text(API_HEADER).and_then(|value| value.trim().parse().ok()),
         confirmation: text(CONFIRMATION_HEADER).map(Into::into),
         transport: "mcp",
-    };
-    let session = match Session::open(
-        ctx,
-        Origin::Remote { client_ip },
-        credential,
-        Capabilities::MCP,
-    ) {
-        Ok(session) => session,
-        Err(error) => return CallOutcome::JsonRpc(Ok(tool_failure(&error.to_string()))),
     };
     let outcome = match session
         .call(CallRequest::new(name.to_owned(), arguments).with_meta(meta))
@@ -257,10 +232,14 @@ async fn credential(ctx: &AppCtx, headers: &HeaderMap) -> Result<Option<Credenti
 }
 
 fn tool_success(value: Value) -> Value {
+    tool_structured(value, false)
+}
+
+fn tool_structured(value: Value, is_error: bool) -> Value {
     json!({
         "content": [{ "type": "text", "text": value.to_string() }],
         "structuredContent": value,
-        "isError": false,
+        "isError": is_error,
     })
 }
 
