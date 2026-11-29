@@ -16,7 +16,7 @@
 kxed = "0.0.2-alpha"
 ```
 
-单进程（`N=1`）零外部依赖即可直接启动；横向扩容（`N>1`）只需启动更多相同二进制进程并开启 `fabric.discovery.mode` 自动发现（或配置 `fabric.seeds`），业务函数签名一行不改。底层节点 ID 与内部网格通信均封装在框架内部，不暴露到业务代码中。
+单实例（`N=1`）零外部依赖即可直接启动；横向扩容（`N>1`）只需启动更多相同二进制实例并开启 `fabric.discovery.mode` 自动发现（或配置 `fabric.seeds`），业务函数签名一行不改。底层节点 ID 与内部网格通信均封装在框架内部，不暴露到业务代码中。
 
 ```rust,no_run
 use kxed::prelude::*;
@@ -45,8 +45,8 @@ async fn main() -> kxed::Result<()> {
 ## 启动、配置与扩展要点
 
 - **零配置回环启动**：未设置环境变量时，HTTP、业务 TCP / UDP 与 Fabric 端口默认绑定本机回环地址；统一使用 `#[kxed::main]` 作为入口，停机后运行时最多再等待 2 秒阻塞任务。
-- **日志与 CLI 预检**：`run()` 自动按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 初始化日志（可用 `App::logging(..)` 自定义或 `App::without_logging()` 跳过）；运行 `./app config check` 可在不启动监听的前提下校验配置与路由冲突（见 [配置预检](../../docs/CONFIGURATION.md#配置预检) 与 [运维命令](../../docs/guide/09-commands.md)）。
-- **状态注入与插件生命周期**：普通共享对象用 `App::provide(value)` 或 `App::provide_with(|config| ..)` 注册；需管理连接池或后台常驻协程时实现 `kxed::plugin::Plugin`（见 [Plugin 指南](../core/docs/PLUGIN.md)）。多进程上线清单见 [部署指南](../../deploy/README.md)。
+- **日志与 CLI 预检**：`run()` 自动按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 初始化日志（可用 `App::logging(..)` 自定义或 `App::without_logging()` 跳过）；运行 `./app config check` 可在不启动监听的前提下校验配置与路由冲突（见 [配置预检](../../docs/CONFIGURATION.md#配置预检) 与 [运维命令](../../docs/guide/04-commands.md)）。
+- **状态注入与插件生命周期**：普通共享对象用 `App::provide(value)` 或 `App::provide_with(|config| ..)` 注册；需管理连接池或后台常驻协程时实现 `kxed::plugin::Plugin`（见 [Plugin 指南](../core/docs/PLUGIN.md)）。多实例上线清单见 [部署指南](../../deploy/README.md)。
 - **常用生态重导出**：主包直接重导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio`、`kxed::axum`、`kxed::garde` 与 `kxed::utoipa`，应用无需重复维护同版本基础依赖。
 
 ## 公开 API 导览

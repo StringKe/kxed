@@ -11,8 +11,8 @@ use kxed::plugins::livecell::sdui::Html;
 
 const START_HERE: [&str; 4] = [
     "docs/guide/01-start.md",
-    "docs/guide/23-procedures.md",
-    "docs/guide/16-database.md",
+    "docs/guide/02-procedures.md",
+    "docs/guide/05-database.md",
     "docs/MODEL.md",
 ];
 
@@ -33,13 +33,13 @@ const QUICK_TASKS: [(&str, &str, &str, &str); 6] = [
         icons::SHIELD,
         "登录认证与权限控制",
         "配置会话或 Token 登录、TOTP 两步验证、角色权限与对象级 Policy。",
-        "docs/guide/13-auth.md",
+        "docs/guide/07-auth.md",
     ),
     (
         icons::CLOCK,
         "后台任务与定时调度",
         "用 #[task] 提交持久队列任务，配置自动重试、死信重放与 Cron 计划。",
-        "docs/guide/04-tasks.md",
+        "docs/guide/10-tasks.md",
     ),
     (
         icons::LAYOUT,
@@ -49,9 +49,9 @@ const QUICK_TASKS: [(&str, &str, &str, &str); 6] = [
     ),
     (
         icons::SERVER,
-        "查配置键与上线扩容",
-        "查阅全量 TOML 配置键、环境变量覆盖规则，以及单机扩多进程核对表。",
-        "docs/CONFIGURATION.md",
+        "查配置键与多实例扩容",
+        "查阅全量 TOML 配置键、环境变量覆盖规则，以及从单实例扩到多实例集群的核对表。",
+        "docs/SCALING.md",
     ),
 ];
 
@@ -156,7 +156,7 @@ pub(super) fn section_cards(library: &Library) -> impl Iterator<Item = Html> + '
         .chain([card(
             "/examples",
             "示例与在线演示",
-            "全部 22 个只用公开 API 的独立可运行工程，附在线可登录后台演示与验证命令。",
+            "全部 23 个只用公开 API 的独立可运行工程，附在线可登录后台演示与验证命令。",
             Badge::Icon(icons::COMPASS),
         )])
 }

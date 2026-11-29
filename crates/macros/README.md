@@ -139,7 +139,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 
 ## `#[derive(Command)]`
 
-将具名字段结构体注册为应用二进制的 CLI 子命令（退出码见 [SPEC 第 2 节](../../docs/SPEC.md#2-应用依赖和入口)，实战见 [运维命令](../../docs/guide/09-commands.md)）：
+将具名字段结构体注册为应用二进制的 CLI 子命令（退出码见 [SPEC 第 2 节](../../docs/SPEC.md#2-应用依赖和入口)，实战见 [运维命令](../../docs/guide/04-commands.md)）：
 
 <!-- 不编译：`run` 的函数体是省略号示意 -->
 ```rust,ignore

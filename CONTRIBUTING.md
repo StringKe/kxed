@@ -9,9 +9,9 @@
 
 ## 产品边界
 
-- **框架定位**：kxed 是标准 Rust 后端框架，不是通用 CLI 生成器或独立中间件服务；应用二进制内置的运维命令见 [运维命令教程](docs/guide/09-commands.md)。
+- **框架定位**：kxed 是标准 Rust 后端框架，不是通用 CLI 生成器或独立中间件服务；应用二进制内置的运维命令见 [运维命令教程](docs/guide/04-commands.md)。
 - **可选组装层**：`kxed` facade 是官方便利组装而非强制依赖边界，应用可直接组合 `kxed-core`、`kxed-runtime`、`kxed-livecell` 与 `kxed-plugins`。
-- **单多进程同构**：N=1 与 N>1 运行同一份源码、二进制与公开 API，业务层不操作 `NodeId`、任务窃取或选主。
+- **单实例与多实例同构**：N=1 与 N>1 运行同一份源码、二进制与公开 API，业务层不操作 `NodeId`、任务窃取或选主。
 - **底座与插件启停序**：固定为 `Fabric boot -> Plugin lifecycle -> Plugin shutdown -> Fabric shutdown`。Plugin 经 `declare` 登记依赖，依次执行 `build -> start -> ready -> begin_drain -> drain -> shutdown`，其中 `begin_drain` 与 `drain` 为两轮独立逆拓扑遍历，清理子预算统一由 `PluginStop::slice` 派生。
 - **唯一配置入口**：进程执行面仅由 `server.public.enabled`、`tasks.execution.enabled` 与 `tasks.scheduling.enabled` 派生；`ConfigRepository` 是唯一配置入口，不设平行的环境变量解析。
 

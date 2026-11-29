@@ -29,7 +29,7 @@ Event 是有界通知 capability：发布方只管投递，不等待订阅方处
 | 订阅声明 | `OnDelivery` | 执行次数与保障 | `ctx.emit` 的投递路径 |
 |---|---|---|---|
 | `#[on(E)]` | `Once`（缺省） | 仅在 `emit` 所在进程执行 1 次，至多一次；带 `.within` 时提交后至少一次 | 进入本机 subscriber queue |
-| `#[on(E, every_process)]` | `EveryProcess` | 每个活进程各执行 1 次（N 进程跑 N 次），至多一次；带 `.within` 时同上 | 进入本机队列，并经 `KIND_EVENT` 扇出到全部活进程 |
+| `#[on(E, every_process)]` | `EveryProcess` | 每个活实例各执行 1 次（N 实例跑 N 次），至多一次；带 `.within` 时同上 | 进入本机队列，并经 `KIND_EVENT` 扇出到全部活实例 |
 | `#[on(E, durable)]` | `Durable` | 每个订阅者至少执行 1 次，失败按退避重试，用尽进死信 | 为每个订阅者向共享存储写入一条持久 Task（见[第 2 节](#2-持久订阅)） |
 
 进程 A 调用一次 `ctx.emit(event).await` 时，三类订阅各自的数据流向如下：
@@ -38,17 +38,17 @@ Event 是有界通知 capability：发布方只管投递，不等待订阅方处
 flowchart TD
     emit["进程 A：ctx.emit(event).await"] --> d{"订阅声明"}
     d -->|"on(E)，缺省"| once["进入 A 的本机队列<br/>只在 A 执行一次，不持久，至多一次"]
-    d -->|"on(E, every_process)"| every["进入 A 的本机队列，并经 session 发给每个活进程<br/>N 个进程各执行一次，不持久，至多一次"]
+    d -->|"on(E, every_process)"| every["进入 A 的本机队列，并经 session 发给每个活实例<br/>N 个实例各执行一次，不持久，至多一次"]
     d -->|"on(E, durable)"| dur["为每个订阅者写一条持久 Task 到共享存储"]
     dur --> run["任一有执行资格的进程领取并执行<br/>至少一次，失败按退避重试，用尽进死信"]
 ```
 
 选型与演进规则如下：
 
-- **缺省订阅不跨进程**：只在 `emit` 所在进程跑一次，进程数从 1 扩到 N 不会放大副作用次数；事件只有缺省订阅时根本不发跨进程帧。它不用 HRW 选进程（成员变动期会出现 0 次或 2 次），也不走 Resident 路由（不引入 quorum 依赖）。
-- **`every_process` 专用于本机状态同步**：随活进程数放大，用于刷新各进程内存缓存或本地索引；队列满或进程离线期间的事件不补收（见 [SPEC 第 1.1 节](../../../docs/SPEC.md#11-能力边界)）。
+- **缺省订阅不跨实例**：只在 `emit` 所在实例跑一次，实例数从 1 扩到 N 不会放大副作用次数；事件只有缺省订阅时根本不发跨实例帧。它不用 HRW 选实例（成员变动期会出现 0 次或 2 次），也不走 Resident 路由（不引入 quorum 依赖）。
+- **`every_process` 专用于本机状态同步**：随活实例数放大，用于刷新各实例内存缓存或本地索引；队列满或实例离线期间的事件不补收（见 [SPEC 第 1.1 节](../../../docs/SPEC.md#11-能力边界)）。
 - **属性互斥**：旧参数 `once` 编译报错并提示删除；`every_process` 与 `durable` 互斥；`name` 与 `aliases` 只能标在 `durable` 订阅上。
-- **平滑增挂 `durable` 订阅**：给既有事件新增 `durable` 订阅者无需改动发布处代码；新增后该事件的发布开始要求 Task 存储、载荷上限收紧至 Task 输入上限，详见 [Event 教程的 durable 订阅](../../../docs/guide/07-events.md#durable-订阅)。不带 `.within` 且无 `durable` 订阅者的事件不访问 `TaskService`。
+- **平滑增挂 `durable` 订阅**：给既有事件新增 `durable` 订阅者无需改动发布处代码；新增后该事件的发布开始要求 Task 存储、载荷上限收紧至 Task 输入上限，详见 [Event 教程的 durable 订阅](../../../docs/guide/12-events.md#durable-订阅与业务事务同提交)。不带 `.within` 且无 `durable` 订阅者的事件不访问 `TaskService`。
 - **底层直调边界**：facade 只导出 `ctx.emit`。直接依赖 `kxed-runtime` 调用 `EventService::emit` 或 `AppCtxEventFanout::emit_fanout` 时只投递前两类，跳过 `durable` 订阅者会累加 `kxed_event_durable_skip_total{name}` 并限频写 warn。
 
 ### 进程内队列预算与返回值
@@ -86,7 +86,7 @@ flowchart TD
 
 ### 防放大闸门
 
-`#[on(E, every_process)]` 会在 N 个活进程上各跑一次，框架在其动态作用域内拦截会产生全集群持久副作用的调用：
+`#[on(E, every_process)]` 会在 N 个活实例上各跑一次，框架在其动态作用域内拦截会产生全集群持久副作用的调用：
 
 - **拦截提交 Task 与 Cron**：调用 `TaskService::submit`、`AppCtxTasks` 或 `schedule_cron` 同步返回 500 `ForbiddenOrigin`（code `task_origin_forbidden`，`Settled`）。
 - **拦截再次 `ctx.emit`**：调用 facade `ctx.emit(..)` 同步返回 `EmitError::Submit(ForbiddenOrigin)`；底层 `emit_fanout` 触发的缺省订阅沿用同一来源标记，同样受拦。

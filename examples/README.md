@@ -1,6 +1,6 @@
 # 示例
 
-本目录收录的 23 个独立示例全部只调用 kxed 公开 API，单进程与多进程共用同一份源码与同一个 binary。首次运行请先克隆仓库并在根目录执行命令：`git clone https://github.com/StringKe/kxed.git && cd kxed`。
+本目录收录的 23 个独立示例全部只调用 kxed 公开 API，单实例与多实例共用同一份源码与同一个 binary。首次运行请先克隆仓库并在根目录执行命令：`git clone https://github.com/StringKe/kxed.git && cd kxed`。
 
 ## 入门与 API 契约
 
@@ -37,9 +37,9 @@
 
 | 示例 | 场景与演示能力 | 端口 | 一键运行 |
 | --- | --- | --- | --- |
-| [livecell-foundation](livecell-foundation/README.md) | 纯 Rust 服务端驱动界面组件全景；单进程覆盖表单即时校验、URL 同步表格、树形拖拽、SVG 图表、富编辑器与 Fly 四页 | 18082 | `cargo run --locked -p kxed-example-livecell-foundation` |
+| [livecell-foundation](livecell-foundation/README.md) | 纯 Rust 服务端驱动界面组件全景；单实例覆盖表单即时校验、URL 同步表格、树形拖拽、SVG 图表、富编辑器与 Fly 四页 | 18082 | `cargo run --locked -p kxed-example-livecell-foundation` |
 | [livecell-custom-field](livecell-custom-field/README.md) | 应用内扩展自定义星级评分表单控件；不改框架源码即可复用统一标签、必填提示、无障碍属性与链式方法 | 18081 | `cargo run --locked -p kxed-example-livecell-custom-field` |
-| [livecell-cluster](livecell-cluster/README.md) | 多进程有状态页面的透明转发与崩溃恢复；演示 Pinned 归址代理、跨节点广播、共享上传锁以及 owner 进程断连重挂 | 18181、18182 | `cargo xtask livecell-cluster-smoke`（双节点手工命令见详情页） |
+| [livecell-cluster](livecell-cluster/README.md) | 多实例有状态页面的透明转发与崩溃恢复；演示 Pinned 归址代理、跨节点广播、共享上传锁以及 owner 节点断连重挂 | 18181、18182 | `cargo xtask livecell-cluster-smoke`（双节点手工命令见详情页） |
 | [fly-tenant](fly-tenant/README.md) | 多租户订单履约与平台运维后台；支持密码加 TOTP 登录、租户及创建人行级隔离、实时发货看板与 `fly` 账户命令 | 8080 | `cargo test --locked -p kxed-example-fly-tenant`（初始化与运行步骤见详情页） |
 
 ## 完整应用与官方站点
@@ -50,10 +50,10 @@
 | [full-backend](full-backend/README.md) | 全协议与全能力综合后端服务；集成 HTTP、WebSocket、TCP/UDP、Task/MapReduce、Resident 游戏房间及主要官方插件，也是 `deploy/` 标准镜像 | 8080、TCP 9443、UDP 9444 | `cargo run --locked -p kxed-example-full-backend` |
 | [site](site/README.md) | kxed.dev 官方文档与在线交互站点；使用 Livecell 与 SDUI 渲染可缓存静态首屏、文档内嵌真实组件预览与后端能力沙盒 | 18084 | `cargo run --locked -p kxed-example-site` |
 
-## 外部依赖与多进程运行
+## 外部依赖与多实例运行
 
-- **默认零外部依赖**：绝大多数示例默认使用进程内集合或本地 SQLite 文件启动，仓库内通过编译期 `CARGO_MANIFEST_DIR` 自动定位自带的 `config/` 与静态资源（自有业务工程直接按工作目录或 `KXED_CONFIG_DIR` 读取，见 [配置教程](../docs/guide/08-config.md)）。
+- **默认零外部依赖**：绝大多数示例默认使用进程内集合或本地 SQLite 文件启动，仓库内通过编译期 `CARGO_MANIFEST_DIR` 自动定位自带的 `config/` 与静态资源（自有业务工程直接按工作目录或 `KXED_CONFIG_DIR` 读取，见 [配置教程](../docs/guide/03-config.md)）。
 - **本地邮件测试**：[mailer](mailer/README.md) 的自动化测试内置模拟 SMTP 服务；手工体验收信时用 Docker 启动 Mailpit（宿主机 SMTP `2525`、Web 收件箱 `8025`）。
 - **外部数据库与缓存**：[full-backend](full-backend/README.md)、[plugin-stack](plugin-stack/README.md)、[resident-sql](resident-sql/README.md) 与 [search](search/README.md) 支持通过环境变量切到 PostgreSQL、MySQL、Redis 或外部检索引擎，本地容器准备方式见 [贡献指南的本地测试服务](../CONTRIBUTING.md#本地测试服务)。
-- **多进程集群**：本机启动多个节点时，为各进程分配独立的 `server.http.bind` 并开启 `fabric.discovery.mode` 自动发现（或互指 `fabric.seeds`），完整命令见 [livecell-cluster](livecell-cluster/README.md) 与 [procedure-cluster](procedure-cluster/README.md)。
+- **多实例集群**：本机启动多个节点时，为各实例分配独立的 `server.http.bind` 并开启 `fabric.discovery.mode` 自动发现（或互指 `fabric.seeds`），完整命令见 [livecell-cluster](livecell-cluster/README.md) 与 [procedure-cluster](procedure-cluster/README.md)。
 - **进阶阅读**：从零编写应用见 [上手教程](../docs/guide/README.md)，搭建管理后台见 [Fly 教程](../crates/livecell/docs/FLY-GUIDE.md)，门禁与性能判据见 [贡献指南](../CONTRIBUTING.md#本地门禁) 与 [`benchmark/docs/BENCH.md`](../benchmark/docs/BENCH.md)。

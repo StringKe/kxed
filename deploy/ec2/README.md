@@ -2,7 +2,7 @@
 
 本目录在 Debian 或 Ubuntu（systemd + 私有 VPC DNS）云主机上直接部署 `kxed-example-full-backend` 二进制，同一份产物通过切换环境文件支持单机（N=1）、多机同构（`app` N>1）与执行面拆分（`split`）。
 
-自有应用复用本目录资产前请对照 [改造清单](../README.md#改造清单) 修改路径与监听名（[`kxed.service`](kxed.service) 由内建 `service add` 同一份模板生成，改动须同步模板）；若单机自有应用无需本目录的目录划分，可直接执行 `sudo ./app setup --workdir /srv/app --startup` 一键初始化并注册服务（后续用 `service status|restart|disable|remove` 管理，见 [内建命令](../../docs/guide/09-commands.md#内建命令)）。
+自有应用复用本目录资产前请对照 [改造清单](../README.md#改造清单) 修改路径与监听名（[`kxed.service`](kxed.service) 由内建 `service add` 同一份模板生成，改动须同步模板）；若单机自有应用无需本目录的目录划分，可直接执行 `sudo ./app setup --workdir /srv/app --startup` 一键初始化并注册服务（后续用 `service status|restart|disable|remove` 管理，见 [内建命令](../../docs/guide/04-commands.md#内建命令)）。
 
 ## 安装应用
 
@@ -223,7 +223,7 @@ sudo /opt/kxed/bin/kxed-command.sh cron list
 sudo /opt/kxed/bin/kxed-command.sh stat --remote
 ```
 
-先跑 `about` 确认环境为 `production`；非交互脚本或重定向管道中执行破坏性子命令须带 `--force`，完整清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
+先跑 `about` 确认环境为 `production`；非交互脚本或重定向管道中执行破坏性子命令须带 `--force`，完整清单见 [运维命令](../../docs/guide/04-commands.md#内建命令)。
 
 ## 发布和退出
 

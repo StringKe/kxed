@@ -1,6 +1,6 @@
 # HTTP 参考
 
-本文是原生 HTTP 路由层（`App::routes`）的速查手册，涵盖路由挂载、`AppErr` 错误映射、分组中间件、上下文方法、幂等键提取器与 `TestApp` 集成测试。常规业务 JSON 接口优先写成 [Procedure](PROCEDURE.md)；处理第三方 Webhook 原始字节验签、multipart 流式上传、HTML 模板、静态目录或自定义 Axum 中间件时使用本文接口（入门步骤见 [HTTP 路由教程](guide/02-http.md)）。
+本文是原生 HTTP 路由层（`App::routes`）的速查手册，涵盖路由挂载、`AppErr` 错误映射、分组中间件、上下文方法、幂等键提取器与 `TestApp` 集成测试。常规业务 JSON 接口优先写成 [Procedure](PROCEDURE.md)；处理第三方 Webhook 原始字节验签、multipart 流式上传、HTML 模板、静态目录或自定义 Axum 中间件时使用本文接口（入门步骤见 [HTTP 路由教程](guide/18-http.md)）。
 
 ```mermaid
 flowchart LR
@@ -47,7 +47,7 @@ App::new().routes(|router| {
 | 场景需求 | `Router` 写法 | 说明 |
 | --- | --- | --- |
 | 注册单方法或多方法路由 | `route("/items", get(list).post(create))` | 接收 prelude 的 `get`、`post` 等返回的 `MethodRoute`（简写 `router.get(path, h)` 等价）；`./app routes` 自动列出全部方法，转原生写 `.into_axum()` |
-| 同步登记 OpenAPI（`openapi` feature） | `api(routes!(h))` | handler 标 `#[utoipa::path]`，单次 `routes!` 仅放同一路径上的 handler，见 [OpenAPI 文档](guide/19-api.md#openapi-文档) |
+| 同步登记 OpenAPI（`openapi` feature） | `api(routes!(h))` | handler 标 `#[utoipa::path]`，单次 `routes!` 仅放同一路径上的 handler，见 [OpenAPI 文档](guide/22-openapi-http-client.md#openapi-文档) |
 | 不限方法或指定方法集合 | `any(path, h)` / `route(path, kxed::http::on(filter, h))` | `any` 同时接收 `GET`，读 Cookie 且有写副作用的回调请限定 `post` |
 | 接入现成 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))` | 直接传 `MethodRouter` 会编译报错并提示该转换写法 |
 | 路由分组与局部中间件 | `group("/admin", \|g\| { g.layer(..).route(..); })` | 组内路径拼接在前缀后，`g.layer(..)` 仅作用于该组 |
@@ -57,7 +57,7 @@ App::new().routes(|router| {
 > [!IMPORTANT]
 > 重复挂载相同 `(path, method)` 或同位置路径参数名不一致（如 `/notes/{id}` 与 `/notes/{note}`）会在启动与 `config check` 时报 `conflicting HTTP route <path>: ..`；原生路由合并冲突报 `conflicting axum router: ..`。所有 handler 与 Fabric 内部通信共享 Tokio 工作线程，同步 I/O、重计算或长耗时阻塞锁必须放入 `tokio::task::spawn_blocking`（或 `PluginTasks::spawn_blocking`），否则会卡死同线程心跳与其他连接。
 
-进阶扩展见 [HTTP 扩展（SSE、上传、静态目录）](guide/14-http-extras.md)、[TLS 与 gRPC](guide/15-tls-grpc.md) 及 [路由进阶](guide/21-routing.md)。
+进阶扩展见 [HTTP 进阶](guide/19-http-advanced.md)、[文件上传与对象存储](guide/20-files-storage.md)、[多语言、模板与 SSE](guide/21-i18n-templates.md) 及 [TLS 与 gRPC](guide/25-tls-grpc.md)。
 
 ### 返回错误
 
@@ -129,8 +129,8 @@ App::new().routes(|router| {
 | `client_ip()` | `Option<IpAddr>` | 按 `security.trusted_proxy` 还原后的真实客户端 IP（HTTP handler 也可直接提取 `ClientIp`，切勿手读 `X-Forwarded-For`；TCP/UDP/Task/Resident 中为 `None`） |
 | `require_identity().await` / `grants().await` | `Result<Arc<Identity>, AppErr>` / `Result<Grants, AppErr>` | 获取已登录身份与权限集（未登录 401，认证存储暂不可用返带 `Retry-After` 的 503；Task 与 Resident 不继承请求身份，调用恒返 401） |
 | `require_role(r).await` / `require_permission(p).await` | `Result<(), AppErr>` | 校验角色或权限，缺失返 `403 forbidden`（支持 `*_of(guard)` 多域变体） |
-| `authorize(action, &obj).await` / `can(action, &obj).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | 执行 `App::policy` 注册的对象级授权判定（见 [认证教程](guide/13-auth.md#对象级授权)） |
-| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 基于 `app.key` 加解密数据、签发防篡改 URL 与令牌（见 [加密与签名](guide/18-signing-webhooks.md#加密与签名)） |
+| `authorize(action, &obj).await` / `can(action, &obj).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | 执行 `App::policy` 注册的对象级授权判定（见 [认证教程](guide/07-auth.md#对象级授权)） |
+| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 基于 `app.key` 加解密数据、签发防篡改 URL 与令牌（见 [加密与签名](guide/23-signing-webhooks.md#加密与签名)） |
 | `http_drain_signal()` | `Result<Arc<HttpDrainSignal>, AppErr>` | 自定义 SSE 或长轮询监听 `draining()` 在停机排空时主动收尾（见 [SPEC 长响应](SPEC.md#server-sent-events-与长响应)） |
 | 内置能力与官方插件句柄 | 对应句柄结果 | 内置 `submit`、`emit`、`resident`、`push`、`broadcast`、`disconnect_user`；开启插件后直接调 `db()`、`cache()`、`http()`、`notify(..)`、`render_template(..)`、`i18n()`、`accounts()` 等（见 [SPEC 公开名字](SPEC.md#公开名字与-prelude)） |
 
@@ -160,11 +160,11 @@ async fn submit_order(
 
 ## TestApp 方法
 
-启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用（默认使用内存 SQLite 且隔离外部环境变量，详见 [testing 说明](../crates/kxed/src/testing/README.md) 与 [快照测试教程](guide/25-snapshot-tests.md)）：
+启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用（默认使用内存 SQLite 且隔离外部环境变量，详见 [testing 说明](../crates/kxed/src/testing/README.md) 与 [快照测试教程](guide/29-snapshot-tests.md)）：
 
 | 类别 | 常用方法 | 说明 |
 | --- | --- | --- |
 | 启动、配置与停机 | `TestApp::start(app)`、`shutdown()`、`url(path)` | 覆盖单键配置传 `kxed::testing::config().with_override(k, v)?` 给 `App::config`；需读本地配置文件用 `kxed::testing::ephemeral(loader)` |
 | 构造请求与身份 | `get` / `post` / `get_json` / `post_json`、`acting_as(p).await`、`session_client()`、`with_header(k, v)` | 返回 `TestRequest`（支持链式 `.header(..)`、`.with_token(..)`、`.idempotency_key(..)`、`.query(..)`、`.json(..)`）；`session_client()` 自动维护 Cookie 与同源 `Origin` |
 | 响应断言与提取 | `assert_status`、`assert_success`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_validation_error`、`assert_header`、`assert_header_present`、`assert_no_header`、`assert_redirect`、`header`、`json_path::<T>`、`diagnosis` | `assert_json` 执行子集匹配；断言失败自动附 `diagnosis` 归因；含动态字段的响应配合 `json_redacted` 做快照比对 |
-| 异步任务、事件与命令 | `drain_tasks()`、`submissions::<T>()`、`emitted::<E>()`、`broadcasts::<E>(t)`、`clock()`、`ws(path)`、`App::call(argv)` | 等待后台 Task 跑完、断言任务与事件、拨动虚拟时钟；`App::call` 返回 `CommandOutcome`（含 `assert_success`、`assert_code`、`assert_stdout_contains`、`assert_stderr_contains`、`json::<T>`）；多进程测试用 `TestCluster` |
+| 异步任务、事件与命令 | `drain_tasks()`、`submissions::<T>()`、`emitted::<E>()`、`broadcasts::<E>(t)`、`clock()`、`ws(path)`、`App::call(argv)` | 等待后台 Task 跑完、断言任务与事件、拨动虚拟时钟；`App::call` 返回 `CommandOutcome`（含 `assert_success`、`assert_code`、`assert_stdout_contains`、`assert_stderr_contains`、`json::<T>`）；多实例集群测试用 `TestCluster` |

@@ -6,7 +6,7 @@
 
 - 发货接口发布 `OrderShipped` 事件，订阅者以幂等键 `order-shipped-<order>` 提交持久 Task `DeliverWebhook`，同一订单重复触发只排队一次。
 - 每次尝试读取 `ctx.delivery_key()` 作为稳定事件 `id` 供对端去重，并用 `ctx.webhook::<Subscriber>()?.sign(&body)` 生成实时 `kxed-timestamp` 与 `kxed-signature` 请求头。
-- 可通过 `WebhookSource::SCHEME` 一行切换为 Stripe、GitHub 或 Standard Webhooks 签名格式，见 [接收 webhook](../../docs/guide/18-signing-webhooks.md#接收-webhook) 与 [crypto README](../../crates/core/src/crypto/README.md)。
+- 可通过 `WebhookSource::SCHEME` 一行切换为 Stripe、GitHub 或 Standard Webhooks 签名格式，见 [接收 webhook](../../docs/guide/23-signing-webhooks.md#接收-webhook) 与 [crypto README](../../crates/core/src/crypto/README.md)。
 - 按 `ctx.http()` 响应分类自动决策：网络中断、超时、408、429 与 5xx 按指数退避重试；401、410 等明确拒收不重试直接转入死信。若回调 URL 由外部用户填写，出站请求须加 `.only_public_targets()` 防护内网探测，见 [重定向与 SSRF](../../crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)。
 
 ```mermaid

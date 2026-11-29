@@ -17,7 +17,7 @@ kxed = { version = "0.0.2-alpha", features = [
 ] }
 ```
 
-在 `examples/hello/src/main.rs` 注册插件并在业务契约中直接取用句柄：
+在应用入口注册插件并在业务契约中直接取用句柄：
 
 <!-- 不编译：应用侧经 kxed 主包组合官方插件示例 -->
 ```rust,ignore
@@ -79,15 +79,15 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 | [检索与分析（`search`）](SEARCH.md) | `search`（外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-lake`、`search-meilisearch`、`search-typesense`） | 业务数据的全文检索、聚合分析与基于 outbox 的异步索引同步 |
 | [安全防护（`security`）](SECURITY.md) | `security`、`security-redis` | Host 白名单、HTTPS 跳转、请求体上限、CORS、CSRF、WebSocket Origin 与全局/路由/主体限流 |
 | [会话管理（`session`）](SESSION.md) | `session`、`session-redis`（数据库存储由 `seaorm-*` 选择） | Cookie 会话管理、闪存回显、同步器 CSRF 令牌与会话并发锁，服务端仅存会话 ID 摘要 |
-| [动态设置（`settings`）](SETTINGS.md) | `settings`（驱动由 `seaorm-*` 选择；同开 `livecell-fly` 带设置页） | 乐观锁持久化的运行期动态设置组与多进程定期刷新；派生宏由 [kxed-macros](../../macros/README.md) 提供 |
-| [持久化状态机（`state-machine`）](STATE-MACHINE.md) | `state-machine`、`state-machine-redis`（数据库存储由 `seaorm-*` 选择） | 扁平持久化业务状态机，支持 Guard、异步回调、CAS 并发控制、幂等重放、审计历史与可插拔存储适配器 |
+| [动态设置（`settings`）](SETTINGS.md) | `settings`（驱动由 `seaorm-*` 选择；同开 `livecell-fly` 带设置页） | 乐观锁持久化的运行期动态设置组与多实例定期刷新；派生宏由 [kxed-macros](../../macros/README.md) 提供 |
+| [持久化状态机（`state-machine`）](STATE-MACHINE.md) | `state-machine`、`state-machine-redis`、`cluster-backends`（数据库存储由 `seaorm-*` 选择） | 扁平持久化业务状态机，支持 Guard、异步回调、CAS 并发控制、幂等重放、审计历史与可插拔存储适配器 |
 | [服务端模板（`templates`）](TEMPLATES.md) | `templates`、`templates-autoreload` | MiniJinja 服务端 HTML 模板渲染、错误页定制与开发期热重载 |
-| [Livecell 宿主（`livecell`）](LIVECELL.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | Livecell 页面 HTTP/WebSocket 传输、跨节点转发、多语言、静态资产与 Fly 账户路由宿主 |
+| [Livecell 宿主（`livecell`）](LIVECELL.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-fly-seaorm`、`livecell-object-store` | Livecell 页面 HTTP/WebSocket 传输、跨节点转发、多语言、静态资产与 Fly 账户路由宿主 |
 
 Feature 组合与激活规则：
 
-- **自动隐含关系**：`authz` 隐含 `auth`；`session-redis`、`security-redis`、`cache-redis` 隐含 `redis`（`cache-redis` 另隐含 `cache`）；`auth-session` 与 `livecell-fly` 隐含 `session`。
-- **集群后端一键开启**：`cluster-backends` 同时打开 `redis` 与 `task-redis`，并为已选入的 `session`、`cache`、`security`、`reliable-push` 启用 Redis 存储后端。
+- **自动隐含关系**：`authz` 隐含 `auth`；`auth-session` 隐含 `auth` 与 `session`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`session-redis`、`security-redis`、`cache-redis`、`reliable-push-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`device-lease` 隐含 `cache`；`ip-update` 隐含 `ip` 与 `http-client`。
+- **集群后端一键开启**：`cluster-backends` 一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis` 与 `reliable-push-redis`，解锁全部官方插件的 Redis 集群后端。
 - **显式注册原则**：开启 Cargo feature 只编译代码，不会自动建连或挂载中间件，必须在 `App` 上调用 `.plugin(..)` 才会运行。完整定义见 [facade manifest](../../kxed/Cargo.toml)。
 
 部分 feature 会引入底层密码学实现，供应链审计与构建环境按下表准备：
@@ -130,11 +130,11 @@ flowchart RL
 | `kxed::plugins::<name>::X`（模块连字符换下划线，如 `kxed::plugins::object_store::ObjectStorePlugin`） | `kxed_plugins::<name>::X` |
 | `#[kxed::audit]`、`#[kxed::tenant]`、`use kxed::tenant::*` | `kxed_plugins::seaorm::{audit, tenant}` |
 | `use kxed::plugins::seaorm::sea_orm::{self, ..};` | `kxed_plugins::seaorm::sea_orm` |
-| `kxed::http::extract::{validation_error, Form}`（`validation_error` 需 `validate` feature） | `kxed_core::{validation_error, Form}` |
+| `kxed::http::extract::{validation_error, Form}`（`validation_error` 与 `Validate` 已内置，无需额外 feature） | `kxed_core::{validation_error, Form}` |
 | `[dev-dependencies]` 开启 `testing` 后的 `kxed::plugins::seaorm::testing::*`、`kxed::plugins::http_client::HttpFake` | 子 crate 开启 `testing` 后的同名模块 |
 
 主包重导出的完整符号清单见 [`crates/kxed/src/plugins/`](../../kxed/src/plugins/mod.rs)。未列入主包重导出的底层扩展接口可直接依赖对应子 crate。
 
 ## 扩展与验证
 
-官方与第三方插件只依赖 `kxed-core`，不反向依赖 `kxed` 或 `kxed-runtime`。目录分层见 [仓库布局](../../../docs/LAYOUT.md)，自定义插件开发步骤见 [Plugin 指南](../../core/docs/PLUGIN.md)，组合演示见 [plugin-stack](../../../examples/plugin-stack/README.md)。
+官方与第三方插件不反向依赖顶层 `kxed`；`kxed-plugins` 的基础插件只依赖 `kxed-core`，涉及 Procedure 契约或集群转发的插件（如 `auth`、`authz`、`livecell`、`openapi`、`reliable-push`、`rpc-*`、`seaorm`、`security`）按需通过可选 feature 依赖 `kxed-runtime`。目录分层见 [仓库布局](../../../docs/LAYOUT.md)，自定义插件开发步骤见 [Plugin 指南](../../core/docs/PLUGIN.md)，组合演示见 [plugin-stack](../../../examples/plugin-stack/README.md)。

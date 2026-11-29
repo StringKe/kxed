@@ -4,7 +4,7 @@
 
 ## 核心看点
 
-- `#[dispatch]` 函数在单进程下直接本机执行，多进程下经 Fabric 负载均衡路由至具备执行资格的 worker 节点，协议合同见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch)。
+- `#[dispatch]` 函数在单实例下直接本机执行，多实例集群下经 Fabric 负载均衡路由至具备执行资格的 worker 节点，协议合同见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch)。
 - `#[derive(CallFailure)]` 为 `QuoteError` 统一声明业务错误码、HTTP 状态码与失败分类，跨进程 CBOR 传输后仍精确还原为原始 Rust 枚举变体。
 - `CallRetry::new(3).backoff(100ms).idempotent()` 智能区分重试边界：节点缺席（`not_executed`）与幂等调用超时（`indeterminate`）自动退避重发；未知商品、非法数量等确定性业务错误（`settled`）单次直返，绝不盲目重试。
 
@@ -42,7 +42,7 @@ pub(crate) enum QuoteError {
 
 ## 本地运行
 
-单进程快速试跑时，直接启动即可（监听 `127.0.0.1:8080`，`executed_by` 与 `gateway_pid` 相同）：
+单实例快速试跑时，直接启动即可（监听 `127.0.0.1:8080`，`executed_by` 与 `gateway_pid` 相同）：
 
 ```bash
 cargo run --locked -p kxed-example-result-dispatch

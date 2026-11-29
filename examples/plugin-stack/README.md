@@ -8,7 +8,7 @@
 - 多环境零代码分叉：`local` 环境默认使用进程内有界 Moka 会话/缓存与内存 SQLite；切到 `KXED_ENV=external` 即改走共享 Redis 与主从 PostgreSQL。
 - `AuthPlugin` 核验 HS256 JWT 并经 `ClaimRoles` 提取角色，配合 `AuthorizationPlugin` 实施域感知 RBAC 权限拦截。
 - `notes` 表同时启用九列审计与 `lock_version` 乐观锁（见 [审计实体](../../crates/plugins/docs/SEAORM.md#审计实体)、[业务表迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移) 与 [乐观锁](../../crates/plugins/docs/SEAORM.md#乐观锁)），导出接口挂载声明式账户级限流（见 [handler 内按主体限流](../../crates/plugins/docs/SECURITY.md#handler-内按主体限流)）。
-- `#[derive(Command)]` 定义离线运维命令 `notes touch <id>`，将后台任务写入共享存储后交由在线服务进程执行，见 [运维命令教程](../../docs/guide/09-commands.md)。
+- `#[derive(Command)]` 定义离线运维命令 `notes touch <id>`，将后台任务写入共享存储后交由在线服务进程执行，见 [运维命令教程](../../docs/guide/04-commands.md)。
 
 ## 本地运行
 
@@ -46,7 +46,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" http://127.0.0.1:18080/private; 
 curl --fail -H "authorization: Bearer ${TOKEN}" http://127.0.0.1:18080/private/admin; echo
 ```
 
-接着在已持有 `TOKEN` 的终端依次验证审计笔记创建、查询、Task 异步触碰（支持 `Idempotency-Key`，见 [幂等键请求头](../../docs/HTTP.md#幂等键请求头) 与 [提交与读取结果的错误](../../docs/guide/04-tasks.md#提交与读取结果的错误)）、乐观锁更新、事务批量导入及导出限流：
+接着在已持有 `TOKEN` 的终端依次验证审计笔记创建、查询、Task 异步触碰（支持 `Idempotency-Key`，见 [幂等键请求头](../../docs/HTTP.md#幂等键请求头) 与 [提交与读取结果的错误](../../docs/guide/10-tasks.md#提交与读取结果的错误)）、乐观锁更新、事务批量导入及导出限流：
 
 ```bash
 curl --fail -X POST -H "authorization: Bearer ${TOKEN}" -H 'content-type: application/json' \

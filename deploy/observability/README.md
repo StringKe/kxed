@@ -117,7 +117,7 @@ receivers:
 47. **`KxedTaskUnexplainedSettled`**：`kxed_task_unexplained_records_total{outcome="settled"}` 增长，任务因载荷与当前代码类型不匹配耗尽重试被判失败；查 error 日志核对版本变更并重新提交所需任务。
 48. **`KxedTaskStorageClockJumped`**：`kxed_task_storage_clock_jump_total{direction}` 检测到存储时钟与本机单调时钟跳变超 1s；检查数据库主机 NTP 同步及主从切换机器间的时钟一致性。
 49. **`KxedSecurityRateBackendFailing`（critical）**：`kxed_security_reject_total{reason="rate_backend"}` 连续 5m 增长，受保护公开路由全部回 `503`（即使 Redis `/readyz` 仍为绿）；排查限流 Redis 延迟、`security.rate_limit.backend_timeout` 或进程内低频档计数表打满。
-50. **`KxedPresenceAdmissionSaturated`**：`kxed_presence_admission_reject_total` 连续 10m 拒单（单进程上限 262144 条路由或 64MiB uid）；对照 `kxed_presence_uids` 与 `kxed_presence_uid_bytes` 排查超长 uid 或断连未释放泄漏。
+50. **`KxedPresenceAdmissionSaturated`**：`kxed_presence_admission_reject_total` 连续 10m 拒单（单实例上限 262144 条路由或 64MiB uid）；对照 `kxed_presence_uids` 与 `kxed_presence_uid_bytes` 排查超长 uid 或断连未释放泄漏。
 51. **`KxedListenerFailed`**：`kxed_listener_error_total{protocol}` 捕获 EMFILE/ENFILE/ENOBUFS 等套接字错误（日志 `listener I/O failed; retrying after backoff`）；调高 `LimitNOFILE` 并排查句柄泄漏。
 52. **`KxedLivecellUploadStoreProcessLocal`**：集群模式下 `kxed_livecell_upload_store_degraded == 1`；将上传改为共享存储并在 handler 标注 `UploadLocality::Shared`（见 [`LIVECELL.md`](../../crates/livecell/docs/LIVECELL.md)）。
 53. **`KxedSessionStoreProcessLocal` / `KxedCacheProcessLocal`**：运行期入网节点 `kxed_session_store_degraded` 或 `kxed_cache_degraded` 为 `1`；改配共享 `redis`（或数据库 session），确属预期时列入 `fabric.allow_process_local`。

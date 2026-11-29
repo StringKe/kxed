@@ -121,4 +121,4 @@ App::new().cron("0 0 3 * * *", PruneNotes);
 ```
 
 - **短事务分批防锁表**：按主键升序每批独立事务删除至多 `batch_size` 行（仅删 `deleted_at < audit::now() - older_than` 的行，且 `DELETE` 语句二次核对条件，不会误删中途被 `restore` 恢复的行；中途失败时已提交批次保留，下次重跑继续推进）。
-- **多租户与手工触发**：`prune_deleted` 跨全表清理所有租户过期行；若只需清理指定租户，请改调 `audit::force_delete` 并传入 `Entity::tenant_condition(&ctx)?`。需命令行手动触发时可按 [运维命令教程](guide/09-commands.md#写一条命令) 封装一条子命令。
+- **多租户与手工触发**：`prune_deleted` 跨全表清理所有租户过期行；若只需清理指定租户，请改调 `audit::force_delete` 并传入 `Entity::tenant_condition(&ctx)?`。需命令行手动触发时可按 [运维命令教程](guide/04-commands.md#写一条命令) 封装一条子命令。

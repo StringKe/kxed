@@ -1,5 +1,5 @@
 <svg class="site-art" viewBox="9 0 502 250" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="site-missing-title">
-  <title id="site-missing-title">404：三个进程里的第三个没有找到</title>
+  <title id="site-missing-title">404：三个实例里的第三个没有找到</title>
   <text class="site-art-code" x="10" y="56" font-size="56">404</text>
 
   <g class="site-art-link" fill="none">
@@ -8,16 +8,16 @@
   </g>
 
   <rect class="site-art-process" x="10" y="90" width="150" height="100" rx="14"/>
-  <text class="site-art-name" x="85" y="130" text-anchor="middle" font-size="16">进程 A</text>
+  <text class="site-art-name" x="85" y="130" text-anchor="middle" font-size="16">实例 A</text>
   <text class="site-art-note" x="85" y="156" text-anchor="middle" font-size="13">HTTP · Task</text>
 
   <rect class="site-art-process" x="185" y="90" width="150" height="100" rx="14"/>
-  <text class="site-art-name" x="260" y="130" text-anchor="middle" font-size="16">进程 B</text>
+  <text class="site-art-name" x="260" y="130" text-anchor="middle" font-size="16">实例 B</text>
   <text class="site-art-note" x="260" y="156" text-anchor="middle" font-size="13">HTTP · Resident</text>
 
   <rect class="site-art-process site-art-dashed" x="360" y="90" width="150" height="100" rx="14"/>
   <text class="site-art-code" x="435" y="156" text-anchor="middle" font-size="48">?</text>
 
   <rect class="site-art-bar" x="10" y="208" width="500" height="34" rx="10"/>
-  <text class="site-art-bar-text" x="260" y="230" text-anchor="middle" font-size="13">Fabric：进程互联，没有主节点</text>
+  <text class="site-art-bar-text" x="260" y="230" text-anchor="middle" font-size="13">Fabric：实例互联，没有主节点</text>
 </svg>

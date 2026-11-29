@@ -6,7 +6,7 @@
 
 | 部署场景 | 操作手册 | 交付内容 |
 | --- | --- | --- |
-| 本机或单机快速拉起单进程与多进程 | [Compose](compose/README.md) | `n1`、`nginx`、`caddy`、`split`、`full-stack` 五套拓扑与一键启动命令 |
+| 本机或单机快速拉起单实例与多实例 | [Compose](compose/README.md) | `n1`、`nginx`、`caddy`、`split`、`full-stack` 五套拓扑与一键启动命令 |
 | 云主机直接运行二进制，不用容器编排 | [EC2](ec2/README.md) | systemd 单元、环境预设、NGINX/Caddy 代理与私有 VPC 安全组 |
 | 部署到 Kubernetes 集群 | [Kubernetes](k8s/README.md) | Kustomize overlay、Gateway API、Traefik Ingress 与两阶段回滚 |
 | 接入指标采集、告警规则与看板 | [可观测性](observability/README.md) | Prometheus 规则校验、抓取配置、Grafana 看板与告警处置步骤 |
@@ -18,7 +18,7 @@
 
 1. 先核对本页[来源地址与限流](#来源地址与限流)与[运维端口](#运维端口)两节，避免业务端口监听非回环地址时因安全门禁拒绝启动。
 2. 打开上表对应的目标环境手册，按步骤准备密钥、启动服务并验证 `/readyz` 探针。
-3. 多进程上线前核对 [扩容指南](../docs/SCALING.md) 的容量放置规则，并在每次升级前对照下文[不能滚动的升级](#不能滚动的升级)。
+3. 多实例上线前核对 [扩容指南](../docs/SCALING.md) 的容量放置规则，并在每次升级前对照下文[不能滚动的升级](#不能滚动的升级)。
 
 核心概念（N、Fabric、Resident、Task）见 [术语表](../docs/GLOSSARY.md)。本目录全部参考清单均运行 `examples/full-backend` 产出的同一份产物；`split` 拓扑仅靠配置开关把公网连接与后台执行拆到不同进程组，不引入独立 API 或节点角色代码。
 
@@ -45,7 +45,7 @@ Resident 放置候选集要求进程同时开启 `tasks.execution`。`split` 拓
 
 - **故障检测与实体迁移**：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL` 与 `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE` 控制判死速度；设得过快会把长停顿误判为节点离线并触发全量迁移，设得过慢则延长故障接管耗时。
 - **会话退役与接管并发**：`KXED__FABRIC__SESSION__RETIRE_TIMEOUT` 限制运行期被替换 mesh session 的排空时间；托管 Resident 的进程通过 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY` 限制单次接管并发探测的前任数量，避免再平衡打满对端 credit。`residents.call_retry.*` 留在应用自身配置中。
-- **进程内数据面显式声明**：组成 mesh 的清单必须设置 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，显式列出允许按进程各自保存的数据面（可选值：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`）。进程内 cache 与 session 在 N>1 下每进程各存一份，未列入该键却落回进程内实现时，带 seeds 启动会直接失败；`tests/deploy/static.sh`、`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 均强制校验该项。
+- **进程内数据面显式声明**：组成 mesh 的清单必须设置 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，显式列出允许按实例各自保存的数据面（可选值：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`）。进程内 cache 与 session 在 N>1 下每实例各存一份，未列入该键却落回进程内实现时，带 seeds 或开启 `fabric.discovery.mode` 启动会直接失败；`tests/deploy/static.sh`、`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 均强制校验该项。
 
 ## 验证
 
@@ -135,7 +135,7 @@ Task 存储表结构与格式标记合同见 [Task 存储合同](../crates/runti
 恢复后的预期运行行为：
 
 - **Task 至少一次重跑**：快照时刻后执行完的任务回到未完成状态，租约到期后重新执行，业务 handler 须保证幂等。
-- **Cron 积压处理**：持久计划按各自策略补跑，默认 `CronMisfire::Latest` 只补最近一次，`CatchUp` 每轮至多补 `TaskSettings::cron_catch_up_limit`（32 个），`Skip` 跳过超出 `tasks.cron.misfire_grace` 的积压，见 [Cron 停机积压与重叠](../docs/guide/05-cron.md#停机积压与重叠)。
+- **Cron 积压处理**：持久计划按各自策略补跑，默认 `CronMisfire::Latest` 只补最近一次，`CatchUp` 每轮至多补 `TaskSettings::cron_catch_up_limit`（32 个），`Skip` 跳过超出 `tasks.cron.misfire_grace` 的积压，见 [Cron 停机积压与重叠](../docs/guide/11-cron.md#停机积压与重叠)。
 - **Resident 按需重建**：下次调用时经 `activate` 从恢复后的业务存储加载状态，落盘继续受存储 fence 条件写保护。
 
 ### 回退到上一版 binary
@@ -215,7 +215,7 @@ flowchart LR
 
 ## 执行运维命令
 
-通过 binary 子命令执行死信查看、数据库迁移或节点状态查询（见 [运维命令](../docs/guide/09-commands.md)）时，必须复用服务进程的环境变量、工作目录与运行用户，避免直接裸跑 binary 误读缺省配置：
+通过 binary 子命令执行死信查看、数据库迁移或节点状态查询（见 [运维命令](../docs/guide/04-commands.md)）时，必须复用服务进程的环境变量、工作目录与运行用户，避免直接裸跑 binary 误读缺省配置：
 
 ```bash
 # Compose：进入运行中的 app 容器执行
@@ -228,7 +228,7 @@ sudo /opt/kxed/bin/kxed-command.sh task dead list
 docker run --rm --env-file my-app.env my-app:local task list
 ```
 
-发布期间开启与关闭全局维护模式（状态写入共享 Task 存储或 `database.url` 控制表，任一实例执行一次即全集群生效，`/readyz` 保持 200 不触发摘流，详见 [内建命令](../docs/guide/09-commands.md#内建命令)）：
+发布期间开启与关闭全局维护模式（状态写入共享 Task 存储或 `database.url` 控制表，任一实例执行一次即全集群生效，`/readyz` 保持 200 不触发摘流，详见 [内建命令](../docs/guide/04-commands.md#内建命令)）：
 
 ```bash
 docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-example-full-backend down --force --retry 60 --secret
@@ -374,7 +374,7 @@ sudo /opt/kxed/bin/kxed-command.sh up
 | 名字与命名空间 | `docker compose --project-name my-app` | 修改 `namespace`、`namePrefix`，同步更新 `KXED__FABRIC__SEEDS`、`KXED__TASKS__STORAGE__NAMESPACE` 与 `KXED__FABRIC__CLUSTER__ID` |
 | 配置目录 | 沿用模板 `/etc/kxed` 与 `environments/production/` | `kxed-resources` Secret 挂至 `/etc/kxed/environments/production`（仅放入实际用到的插件配置文件） |
 | 数据目录与 Task 存储 | 命名卷挂 `/var/lib/kxed`（默认 SQLite），共享库在 override 覆盖 `KXED__TASKS__STORAGE__URL` | 从 `kxed-task-storage` Secret 的 `url` 读取全副本共享数据库地址 |
-| 进程内数据面 | 单进程无 seeds 且未开 `discovery.mode`，无需改动 | 模板为 3 副本且仅声明 `cache`；注册 `SecurityPlugin` 或 `SessionPlugin` 时必须按下文二选一配置，否则 CrashLoop |
+| 进程内数据面 | 单实例无 seeds 且未开 `discovery.mode`，无需改动 | 模板为 3 副本且仅声明 `cache`；注册 `SecurityPlugin` 或 `SessionPlugin` 时必须按下文二选一配置，否则 CrashLoop |
 | `security.trusted_proxy.policy` | 注册 `SecurityPlugin` 时在 override 必填 `peer` 或 `forwarded_headers` | 注册 `SecurityPlugin` 时在自有 component 必填 `peer` 或 `forwarded_headers` |
 | 不注册 SecurityPlugin | 无 cookie 会话应用在 override 显式设 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY: "true"` | 同条件应用在自有 component 追加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` |
 | 自有必填项与具名监听 | 在 override 追加 `environment` 与 `ports`（参考 `compose/n1/full-backend.yaml`） | 在 component 追加 env、`containerPort`、Service 及整条 `kxed-ingress` 规则（参考 `k8s/full-backend`） |

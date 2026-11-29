@@ -1,7 +1,7 @@
 {
   "name": "kxed",
   "short_name": "kxed",
-  "description": "kxed 是 Rust backend framework。一份代码，一个 binary，一个或多个进程。",
+  "description": "kxed 是 Rust backend framework。一份代码，一个 binary，一个或多个实例。",
   "start_url": "/",
   "display": "standalone",
   "theme_color": "#1971c2",

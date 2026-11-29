@@ -7,7 +7,7 @@
 
 Fabric 是 kxed 运行时的内部通信底座，不是业务 API、Plugin 或独立中间件。`FabricKernel` 在默认装配执行任何 Plugin `build` 前启动，在全部 Plugin 完成停机后才于独立预算内最后关闭。
 
-- **单多进程透明一致**：`N=1` 直走内存 mailbox，`N>1` 经私网加密会话传输内部 wire kind；业务层不感知 `NodeId` 也不直接调用 `tell` / `ask`。
+- **单实例与多实例透明一致**：`N=1` 直走内存 mailbox，`N>1` 按 `fabric.discovery.mode`（`"multicast"` / `"storage"` / `"seeds"`）发现对端并经私网加密会话传输内部 wire kind；业务层不感知 `NodeId` 也不直接调用 `tell` / `ask`。
 - **职责分层**：Fabric 负责成员发现、加密传输、放置视图一致性与有界背压；持久任务的租约与至少一次执行由 Task 存储保证，实体串行与版本隔离由 Resident 保证，传输层严格区分「入队接纳」「执行完成」与结局未知的 `Interrupted`。
 
 ## 传输结论
@@ -57,11 +57,11 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 | kind | 值 | 语义 | 生产者 -> 消费者 | 传输原语 |
 |---|---|---|---|---|
-| `KIND_PRESENCE_PUT` / `EVICT` | 3 / 4 | Presence 路由发布与删除 | `kxed-runtime` -> 全部活进程 | `tell`，`Dest::Topic` |
-| `KIND_EVENT` | 5 | 领域事件跨进程投递 | `kxed-runtime` -> 每个活进程各一次 | `tell`，`Dest::Topic` |
+| `KIND_PRESENCE_PUT` / `EVICT` | 3 / 4 | Presence 路由发布与删除 | `kxed-runtime` -> 全部活实例 | `tell`，`Dest::Topic` |
+| `KIND_EVENT` | 5 | 领域事件跨实例投递 | `kxed-runtime` -> 每个活实例各一次 | `tell`，`Dest::Topic` |
 | `KIND_CONNECTION_PUSH` | 7 | 单连接原始推送 | `kxed-runtime` -> canonical owner | `tell`，`Dest::User` |
 | `KIND_PRESENCE_SYNC` | 8 | Presence 对账与退出同步 | `kxed-runtime` -> 指定对端 | `tell` / `tell_acked`，`Dest::Node` |
-| `KIND_BROADCAST_EVENT` | 9 | 带 Event 编码的 topic 广播 | facade -> 具备 `PUBLIC_CONNECTIONS` 的活进程 | `tell_tagged`，`Dest::Topic` |
+| `KIND_BROADCAST_EVENT` | 9 | 带 Event 编码的 topic 广播 | facade -> 具备 `PUBLIC_CONNECTIONS` 的活实例 | `tell_tagged`，`Dest::Topic` |
 | `KIND_CONNECTION_EVENT` | 10 | 带 Event 编码的单用户推送 | facade -> canonical owner | `tell_tagged`，`Dest::User` |
 | `KIND_TASK_EXECUTE` | 15 | Task 远端执行（持久任务附带完整租约） | `FabricTaskAdapter` -> 亲和或低负载执行节点 | `ask`，`Dest::Node` |
 | `KIND_TASK_SETTLE` | 16 | 持久 Task 存储变更唤醒提示 | 纯接纳轮转单节点，含结算扇出全节点 | `tell`，`Dest::Node` |
@@ -129,7 +129,7 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ### 已保留、未启用
 
-保留段内的 `1, 2, 6, 11, 12, 13, 14, 20, 23` 无生产发送方，`0` 为最后空闲保留号，绝不回收给用户声明。Livecell 多进程页面在 token 前 16 位编码 `pinned_tag(NodeId, generation)` 经 `KIND_PLUGIN_SESSION` 转发，节点下线后引导浏览器重挂（见 [Livecell 多进程合同](../../livecell/docs/LIVECELL.md#8-多进程与部署)）。
+保留段内的 `1, 2, 6, 11, 12, 13, 14, 20, 23` 无生产发送方，`0` 为最后空闲保留号，绝不回收给用户声明。Livecell 多实例页面在 token 前 16 位编码 `pinned_tag(NodeId, generation)` 经 `KIND_PLUGIN_SESSION` 转发，节点下线后引导浏览器重挂（见 [Livecell 多实例部署合同](../../livecell/docs/LIVECELL.md#8-多进程与部署)）。
 
 ## 成员面与放置视图
 
@@ -158,7 +158,7 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ### `fabric.placement.quorum` 的传输面含义
 
-- **配置推导与校验**：单进程（`fabric.seeds` 为空且未开 `fabric.discovery.mode`）时固定为 `1`；启用组网时缺省取 `fabric.placement.expected_nodes / 2 + 1`（两者均未配、最终值 `< 2` 或 `quorum * 2 <= expected_nodes` 直接拒绝启动；未开启组网的进程若运行期被连入则打 warn）。
+- **配置推导与校验**：单实例（`fabric.seeds` 为空且未开 `fabric.discovery.mode`）时固定为 `1`；启用组网时缺省取 `fabric.placement.expected_nodes / 2 + 1`（两者均未配、最终值 `< 2` 或 `quorum * 2 <= expected_nodes` 直接拒绝启动；未开启组网的实例若运行期被连入则打 warn）。
 - **3 秒探针新鲜度与隔离范围**：`PlacementAgreement` 由每 100ms 直推的 `KIND_PLACEMENT_VIEW` 双向时钟回显验证 3 秒新鲜度 TTL，`agreeing >= quorum` 才放行有状态放置（见 [BENCH 第 3.5 节](../../../benchmark/docs/BENCH.md#35-resident-多进程门禁)）；未达多数派仅使 Resident 与内存 Cron degraded，不阻断普通 `tell`/`ask` 与推送（半死节点满 15s 静默剥离，见 [`RESIDENT.md` 第 7 节](RESIDENT.md#7-容错边界)）。
 - **运行期高水位防脑裂**：未配 `expected_nodes` 时按活节点峰值检查 `peak > 1 && quorum <= peak / 2`，触发即置 `kxed_fabric_placement_quorum_undersized = 1` 并锁定 `QuorumUndersized`（优雅退出自动下调，崩溃缩容调 `reset_fabric_peak_live_nodes()`）。
 
@@ -185,7 +185,7 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ## 为什么没有直接采用 RPC 或 actor 框架
 
-多进程底座须同时满足「本机零网络栈开销、原生区分非阻塞 `tell` 与 `ask`、条数与字节双维背压、单连接多路优先级调度、以及与成员代际和停机预算合一」五项约束：
+多实例集群底座须同时满足「本机零网络栈开销、原生区分非阻塞 `tell` 与 `ask`、条数与字节双维背压、单连接多路优先级调度、以及与成员代际和停机预算合一」五项约束：
 
 | 底层或候选组件 | 处置结论与原因 |
 |---|---|

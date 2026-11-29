@@ -128,7 +128,7 @@ fn document(status: StatusCode, seconds: u64, links: &[(String, String)]) -> Str
 <p>{reason}等几秒再打开页面，这一页会在 {seconds} 秒后自动重新加载。</p>\
 <div class=\"actions\"><a class=\"button primary\" href=\"\">现在重试</a>\
 <a class=\"button\" href=\"/docs\">浏览文档</a></div></div></main>\
-<footer>一份代码，一个 binary，一个或多个进程。</footer></body></html>",
+<footer>一份代码，一个 binary，一个或多个实例。</footer></body></html>",
         code = status.as_u16()
     )
 }

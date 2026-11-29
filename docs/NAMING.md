@@ -175,7 +175,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 | --- | --- | --- | --- |
 | 测试函数名为描述可观察契约的英文短句（禁加 `test_`、`should_`、`it_`，统一拼写 `round_trip`，两词以内仅限 `<角色>_entry`）；共享真实存储用例写 `shared_<database\|redis>_*` 并标 `#[ignore]`。（机械） | `a_child_panic_is_a_typed_failure_and_does_not_break_later_work`、`shared_database_contract` | `test_orders`、`frames_roundtrip` | 测试失败报告仅凭名字即可读懂契约 |
 | 包内单测仅限 `tests.rs`、`<模块>/tests/{mod,<主题>}.rs` 或同目录 `<x>_tests.rs`；辅助模块固定叫 `support` 或 `<主题>_support`。（机械） | `check.rs` 配 `check_tests.rs`、`tls_support.rs` | `backend_tests/`、`test_utils.rs`、`helpers.rs` | 杜绝散乱的测试文件结构 |
-| 独立文档写 `UPPER-KEBAB.md`，目录入口写 `README.md`，教程写 `docs/guide/NN-<kebab-topic>.md`（索引文字严格等于 H1 或冒号前主标题），脚本写 `<kebab>.sh`。（机械） | `RELIABILITY.md`、`04-tasks.md`、`wait-app-endpoints.sh` | `reliability_notes.md`、`wait_app.sh` | 保持全站导航、编号与脚本风格统一 |
+| 独立文档写 `UPPER-KEBAB.md`，目录入口写 `README.md`，教程写 `docs/guide/NN-<kebab-topic>.md`（索引文字严格等于 H1 或冒号前主标题），脚本写 `<kebab>.sh`。（机械） | `RELIABILITY.md`、`10-tasks.md`、`wait-app-endpoints.sh` | `reliability_notes.md`、`wait_app.sh` | 保持全站导航、编号与脚本风格统一 |
 
 ## 10. 浏览器侧名字
 

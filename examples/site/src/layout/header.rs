@@ -116,7 +116,7 @@ fn site_nav(shell: &Shell<'_>) -> Html {
             in_concepts,
         ))
         .child(link(
-            "参考与插件",
+            "参考",
             route_or("reference", "/docs/reference"),
             in_reference,
         ))
@@ -157,7 +157,7 @@ fn drawer(ctx: &RenderCtx<'_>, shell: &Shell<'_>) -> Html {
 /// 搜索框空着时列出的入口：先读哪几篇，仓库路径对应发布的文档，没发布时启动即失败（见 `pages::linked`）。
 const SUGGESTED: [&str; 4] = [
     "docs/guide/01-start.md",
-    "docs/guide/23-procedures.md",
+    "docs/guide/02-procedures.md",
     "docs/MODEL.md",
     "docs/CONFIGURATION.md",
 ];

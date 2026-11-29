@@ -2,7 +2,7 @@
 
 本地开发不需要任何配置文件，直接运行 `cargo run` 即可启动服务（HTTP 默认监听 `127.0.0.1:8080`）。需要修改配置时，按配置段写入 `config/*.toml`（按环境覆盖写入 `config/environments/<环境名>/*.toml`），并用 `KXED__<段>__<键>` 环境变量覆盖。
 
-初次上手可先读 [配置教程](guide/08-config.md)，生产上线步骤见 [部署指南](../deploy/README.md)。
+初次上手可先读 [配置教程](guide/03-config.md)，生产上线步骤见 [部署指南](../deploy/README.md)。
 
 **1. 编写配置文件（文件名即顶层配置段名）：**
 
@@ -70,22 +70,30 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 
 ## 最少配置
 
-单进程本地开发零配置即可运行：HTTP 监听 `127.0.0.1:8080`，节点通信（Fabric）走本地回环，后台任务默认写入工作目录下的 SQLite 文件（若启用了 SeaORM 且 `database.url` 指向非内存 SQL 库，则自动共用业务库）。
+单实例本地开发零配置即可运行：HTTP 监听 `127.0.0.1:8080`，节点通信（Fabric）走本地回环随机端口（`fabric.discovery.mode` 省略且无 `seeds` 时归入 `"none"`），后台任务默认写入工作目录下的 SQLite 文件（若启用了 SeaORM 且 `database.url` 指向非内存 SQL 库，则自动共用业务库）。
+
+组建多实例集群时，先按部署环境在三种 Fabric 组网方式中选一种，再按拓扑配齐共享后端与密钥：
+
+| 组网方式（`fabric.discovery.mode`） | 适用环境 | 必填配套键 |
+|---|---|---|
+| `"multicast"` | 本机双实例开发或二层局域网 | `fabric.placement.expected_nodes`（跨机另配 `fabric.psk` 与 `fabric.cluster.bind`） |
+| `"storage"` | 云 VPC / EC2 / Docker Compose（复用共享 SQL 或 Redis 控制表） | `fabric.psk`、`fabric.cluster.bind = "0.0.0.0:7900"`、`fabric.advertise_cidr = "private"`、`fabric.placement.expected_nodes`、共享 `database.url` 或 `tasks.storage.url` |
+| `"seeds"` | Kubernetes Headless Service 或固定种子列表 | `fabric.seeds`、`fabric.psk`、`fabric.cluster.bind`、`fabric.pod_ip`（或 `advertise_cidr`）、`fabric.placement.expected_nodes` |
 
 上线部署时，不同拓扑只需提供下表列出的配置键，其余保持默认值即可：
 
 | 部署拓扑 | 必填配置键 | 原因 |
 |---|---|---|
-| 单进程，绑定公网地址 | `server.http.bind`、`server.management.bind`、注册 `SecurityPlugin`、设 `security.trusted_proxy.policy` 与 `KXED_ENV`（如 `production`） | 暴露非回环端口时必须隔离运维端口、开启安全插件并声明代理策略；未设 `KXED_ENV` 会误读本地开发配置而被拦截 |
-| 多进程，同机部署 | 各进程不同的 `server.http.bind`，以及同一份 `config/fabric.toml`（开启 `fabric.discovery.mode = "multicast"` 自动发现或指定 `fabric.seeds`，并设 `fabric.placement.expected_nodes`）与共享任务存储（`tasks.storage.url` 或共享 SQL `database.url`） | 组播自动发现省去逐进程手写 `cluster.bind` 与 `seeds`；必须根据 `expected_nodes` 计算多数派（quorum） |
-| 多进程，跨机器 / 云 VPC 部署 | 同一份配置文件设 `fabric.psk`（至少 32 字节）、`fabric.cluster.bind = "0.0.0.0:7900"`、`fabric.advertise_cidr`（如 `"private"` 或 `"10.0.0.0/8"` 自动选取本机私网网卡单播 IP），搭配 `fabric.discovery.mode = "storage"`（经共享 SQL / Redis 控制表自动发现）或内网域名 `fabric.seeds` | 跨机通信强制全程加密；网卡网段推导与共享存储发现消除逐台机器注入 `POD_IP` 与 `SEEDS` 环境变量 |
-| 多进程且启用了 Session、Cache 或限流 | 开启 `cluster-backends` feature，注册 `RedisPlugin` 并设 `redis.url`，把用到的 `session.backend`、`cache.backend`、`security.rate_limit.backend` 设为 `redis`（或显式写入 `fabric.allow_process_local`） | 这三项默认存在单机内存里，多进程下各节点数据不通，未切换共享后端或未显式放行时拒绝启动 |
+| 单实例，绑定公网地址 | `server.http.bind`、`server.management.bind`、注册 `SecurityPlugin`、设 `security.trusted_proxy.policy` 与 `KXED_ENV`（如 `production`） | 暴露非回环端口时必须隔离运维端口、开启安全插件并声明代理策略；未设 `KXED_ENV` 会误读本地开发配置而被拦截 |
+| 多实例，同机部署 | 各实例不同的 `server.http.bind`，以及同一份 `config/fabric.toml`（设 `fabric.discovery.mode = "multicast"` 或 `"seeds"` 搭配 `fabric.seeds`，并设 `fabric.placement.expected_nodes`）与共享任务存储（`tasks.storage.url` 或共享 SQL `database.url`） | `multicast` 省去逐实例手写 `cluster.bind` 与 `seeds`；必须根据 `expected_nodes` 计算多数派（quorum） |
+| 多实例，跨机器 / 云 VPC 部署 | 同一份配置文件设 `fabric.psk`（至少 32 字节）、`fabric.cluster.bind = "0.0.0.0:7900"`、`fabric.advertise_cidr`（如 `"private"` 或 `"10.0.0.0/8"` 自动选取本机私网网卡单播 IP），搭配 `fabric.discovery.mode = "storage"` 或 `"seeds"` + `fabric.seeds` | 跨机通信强制全程加密；网卡网段推导与共享存储发现消除逐台机器注入 `POD_IP` 与 `SEEDS` 环境变量 |
+| 多实例且启用了内存默认后端的插件 | 开启 `cluster-backends` feature，注册 `RedisPlugin` 并设 `redis.url`，把用到的 `session`、`cache`、`security.rate_limit`、`reliable_push`、`state_machine` 等 `backend` 设为 `redis`（或按需走 SQL / S3，或显式写入 `fabric.allow_process_local`） | 进程内数据面在多实例下互不相通，未切换共享后端或未显式放行时拒绝启动 |
 
 补充说明：
 
 - 纯接口服务无需 Cookie 防护时：若服务不使用 Cookie 会话且已有其他跨站防护，可设 `server.http.allow_without_security = true` 跳过 `SecurityPlugin` 检查（注意：此时不校验 CSRF 与 WebSocket Origin，详见 [运维端口](../deploy/README.md#运维端口)）。
 - Release 构建的环境检查：未设置 `KXED_ENV` 且读取了默认 `local` 环境文件时，release 构建即使绑定 `127.0.0.1`（常见于同机反向代理转发公网流量）也会拒绝启动；`cargo run` 的 debug 构建仅在监听非回环地址时拦截。
-- `cluster-backends` 包含的能力：开启该 feature 会同时引入 `redis` 与 `task-redis`，并为已启用的 `session`、`cache`、`security` 解锁 Redis 后端（也可按需单独开启 `session-redis`、`cache-redis`、`security-redis`）。
+- `cluster-backends` 包含的能力：开启该 feature 会一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis` 与 `reliable-push-redis` 全部 7 个 Redis 集群后端（也可按需单独开启其中某几项）。
 
 ## 配置预检
 
@@ -93,7 +101,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 
 - 退出码约定：预检通过退出 0，否则退出 78（`EX_CONFIG`）。正式服务启动或运行启动档命令遇到配置错误时同样以 78 退出，发布脚本可凭退出码 78 精准识别配置问题并停止盲目重启。
 - 与正式启动一致：正式启动在调用每个插件的 `build` 前会执行同一套配置校验，报错格式为 `plugin <名> failed during build: ...`，退出码 78。
-- 命令行参数与代码调用：传 `--env <name>` 指定环境，传 `--json` 输出结构化 JSON（含 `status`、`environment`、`files`、`errors`、`hints`、`unclaimed`、`cluster_consistent`、`names`）；代码中可调 `App::check_config()` 获取 `ConfigReport`（更多命令见 [运维命令教程](guide/09-commands.md)）。
+- 命令行参数与代码调用：传 `--env <name>` 指定环境，传 `--json` 输出结构化 JSON（含 `status`、`environment`、`files`、`errors`、`hints`、`unclaimed`、`cluster_consistent`、`names`）；代码中可调 `App::check_config()` 获取 `ConfigReport`（更多命令见 [运维命令教程](guide/04-commands.md)）。
 
 运行 `./app config show [<namespace>]` 可查看合并后的最终生效值（加 `--all` 连同未修改的默认值一起列出；前缀不存在时以退出码 64 报错并列出可用段名）。输出会自动遮盖敏感信息：
 
@@ -139,7 +147,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 | 插件自身配置校验 | 已注册插件实例的 `Plugin::check_config` 或按类型声明插件的 `Plugin::check_type_config` 返回错误，见 [plugin 配置错误](#plugin-配置错误) |
 | 插件依赖关系 | 同一插件注册两次；插件 `require` 的前置插件或 `require_capability` 缺失、存在多个提供者，或插件依赖成环 |
 | Resident 托管约束 | 开启了 Resident 托管（`residents.hosting.enabled = true`），却关掉了后台任务执行面（`tasks.execution.enabled = false`） |
-| 多进程本地存储拦截 | 配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode` 组网，但 Session、Cache 等仍在使用未经 `fabric.allow_process_local` 显式放行的单机内存实现 |
+| 多实例本地存储拦截 | 配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode` 组网，但 Session、Cache 等仍在使用未经 `fabric.allow_process_local` 显式放行的单机内存实现 |
 | 未知顶层配置段 | `config.strict = true`（默认）时出现任何无代码认领的配置段，防止键名拼写错误被静默忽略 |
 | 日志格式与过滤规则 | `KXED_LOG_FORMAT` 不是 `text` 或 `json`，或 `RUST_LOG` / `App::logging` 过滤表达式语法错误（使用 `App::without_logging()` 时跳过） |
 | 错误上报采样率 | `App::report_sample` 传入的采样率不在 `0..=1` 范围内或非有限浮点数 |
@@ -183,11 +191,11 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 
 ### 进程内数据面的集群判定
 
-只要配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode`，节点启动时就按多进程集群成员做严格检查。单机内存存储各进程互不相通，未在 `fabric.allow_process_local` 中显式放行时，预检与启动都会直接报错拦截：
+只要配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode`（`"seeds"` / `"multicast"` / `"storage"`），实例启动时就按多实例集群成员做严格检查。单机内存存储各实例互不相通，未在 `fabric.allow_process_local` 中显式放行时，预检与启动都会直接报错拦截：
 
-- 受控的 9 个本地数据面：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`。
+- 受控的 10 个本地数据面：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`。
 - 判定方式：各插件根据当前配置汇报自己是否落在了单机内存或本地目录上（例如 `session.backend` 默认是 `memory`，仅注册 `RedisPlugin` 而不改 `session.backend = "redis"` 仍算本地数据面）。
-- 运行期动态入网例外：启动时未配 `fabric.seeds` 且未开启 `fabric.discovery.mode`、运行中途才被其他节点拉进集群的进程不在启动预检范围内，入网后会打印 warn 日志并置降级指标。
+- 运行期动态入网例外：启动时未配 `fabric.seeds` 且未开启 `fabric.discovery.mode`、运行中途才被其他实例拉进集群的节点不在启动预检范围内，入网后会打印 warn 日志并置降级指标。
 
 ### section 的归属
 
@@ -217,12 +225,12 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 
 ### 集群一致键
 
-多进程集群中，部分配置键在每台机器上必须完全相同。`config check` 会在 `cluster_consistent:` 行打印这些键的 16 位十六进制 blake3 指纹（不暴露密钥明文；未配置时按默认值计算；带 `*` 的通配键按实际配置的条目逐项展开，未写子键按 `null` 计）：
+多实例集群中，部分配置键在每台机器上必须完全相同。`config check` 会在 `cluster_consistent:` 行打印这些键的 16 位十六进制 blake3 指纹（不暴露密钥明文；未配置时按默认值计算；带 `*` 的通配键按实际配置的条目逐项展开，未写子键按 `null` 计）：
 
 | 键 | 各节点不一致时的后果 |
 |---|---|
 | `fabric.cluster.id` | 节点之间拒绝互相入网 |
-| `fabric.discovery.mode`、`fabric.discovery.multicast_addr` | 部分节点按不同自动发现方式或监听不同组播地址寻址，无法自动汇合进同一成员视图 |
+| `fabric.discovery.mode`、`fabric.discovery.multicast_addr` | 部分实例按不同组网发现模式（`"none"` / `"seeds"` / `"multicast"` / `"storage"`）或监听不同组播地址寻址，无法汇合进同一成员视图 |
 | `fabric.membership.backend` | 部分节点走 chitchat UDP gossip、部分节点走静态成员列表，节点间无法收敛出一致的成员视图 |
 | `fabric.placement.quorum`、`fabric.placement.expected_nodes` | 各节点按不同多数派计算放置视图，网络分区时两侧可能同时选出主节点（各节点须统一只写 `expected_nodes` 或同时写 `quorum`） |
 | `residents.placement.lease_renew_interval`、`residents.placement.lease_duration`、`residents.placement.claim_grace`、`residents.placement.release_timeout`、`residents.placement.max_redirects`、`residents.placement.claim_concurrency`、`residents.call_timeout`、`residents.capacity.instances` | 故障接管等待窗口计算不一致，可能导致同一有状态实体在两台机器上同时激活，见 [RESIDENT 第 6 节](../crates/runtime/docs/RESIDENT.md#6-接管门控) |
@@ -263,7 +271,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 | `tasks.control_timeout` | min(`1s`, `tasks.storage.lease_duration` / 3) | 不得超过 `lease_duration` 的 1/3 |
 | `tasks.storage.poll_interval` | min(`100ms`, `tasks.storage.lease_duration` / 3) | 不得超过 `lease_duration` 的 1/3 |
 | `residents.deactivate_timeout` | min(`2s`, `residents.call_timeout`, 停机窗口的 80% 减 `call_timeout`) | 不大于 `call_timeout`，且 `call_timeout + deactivate_timeout` 不超过 `9s 600ms` |
-| `fabric.placement.quorum` | 未组网时取 `1`，配置了 `seeds` 或开启 `discovery.mode` 时取 `expected_nodes / 2 + 1` | 必须是 `expected_nodes` 的严格多数派 |
+| `fabric.placement.quorum` | 未组网时取 `1`，配置了 `seeds` 或开启 `discovery.mode`（`"seeds"` / `"multicast"` / `"storage"`）时取 `expected_nodes / 2 + 1` | 必须是 `expected_nodes` 的严格多数派 |
 | `fabric.gossip.bind` | 与 `fabric.cluster.bind` 同 IP，端口号加 1 | 当 cluster 端口为 `65535` 时必须手动指定 |
 | `server.connections.max_per_source` | min(`256`, `server.connections.max`) | 不得超过 `server.connections.max` |
 | `server.http.max_in_flight_body_bytes` | max(`64MiB`, `server.http.max_body_bytes`, `server.http.grpc.max_message_bytes`) | 不得小于 `max_body_bytes` 与 `grpc.max_message_bytes` |
@@ -382,7 +390,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `main` 入口 | `#[kxed::main] async fn main() -> kxed::Result<()>` 自建多线程 Tokio 运行时，退出后最多等待 2 秒回收后台阻塞线程 | 保持默认；仅不启动 `App` 的独立小工具才用 `kxed::tokio::main` |
 | `kxed::Result<T>` | 等价于 `Result<T, Box<dyn std::error::Error + Send + Sync>>`，仅用于 `main` 与组装函数，不进入 `prelude` | 业务函数照常使用标准库 `Result<T, AppErr>` |
 | 应用版本号 | 默认为空 | 写 `App::new().version(env!("CARGO_PKG_VERSION"))`，版本号会写入启动日志与 `kxed_build_info{app_version}` 指标 |
-| 默认监听端口 | HTTP 绑 `127.0.0.1:8080`；多进程组网时 Fabric 默认绑 `127.0.0.1:7900`（TCP）与 `7901`（UDP）；业务 TCP/UDP 注册后才监听 | 修改下方 [配置键](#配置键) 中的对应 `bind` 项 |
+| 默认监听端口 | HTTP 绑 `127.0.0.1:8080`；Fabric 未配 `fabric.cluster.bind` 且未配 `fabric.seeds` 时默认取 `127.0.0.1:0`（免同机端口冲突），配了 `fabric.seeds` 时默认绑 `127.0.0.1:7900`（TCP）与 `7901`（UDP）；业务 TCP/UDP 注册后才监听 | 修改下方 [配置键](#配置键) 中的对应 `bind` 项 |
 | Panic 隔离策略 | 单个请求 handler 发生 panic 时会被捕获并转为 500 响应或关闭当前连接，不会拖垮整进程 | **严禁**在 `Cargo.toml` 的 `[profile.*]` 中设置 `panic = "abort"`，否则任一 panic 会直接杀死整个进程 |
 
 日志输出、按天轮转与错误上报规则：
@@ -434,7 +442,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 |---|---|---|
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。设为 `false` 时作为纯后台 worker 运行：`server.http.bind` 仅暴露 `/healthz`、`/readyz`、`/metrics`，不挂载业务路由、WebSocket、业务 TCP/UDP 与 TLS |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
-| `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 `1..=65536`；单进程并发处理的 HTTP 请求上限（handler 等数据库或任务入队期间一直占用名额） |
+| `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 `1..=65536`；单实例并发处理的 HTTP 请求上限（handler 等数据库或任务入队期间一直占用名额） |
 | `server.http.max_body_bytes` | `KXED__SERVER__HTTP__MAX_BODY_BYTES` | `2097152`（2MiB），范围 `1..=1073741824`；HTTP 请求体上限，超限回 413；与 `security.max_body_bytes` 取较小值，且不得小于 Livecell 上传上限 |
 | `server.http.max_in_flight_body_bytes` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT_BODY_BYTES` | 未设置时取 max(`67108864`（64MiB）, `max_body_bytes`, `grpc.max_message_bytes`)，范围 `1..=68719476736`（64GiB）；全进程在途请求体内存总预算，耗尽回 503 `http_request_body_budget_exhausted` |
 | `server.http.body_idle_timeout` | `KXED__SERVER__HTTP__BODY_IDLE_TIMEOUT` | `30s`，范围 `> 0` 且 `<= 1h`，不得大于 `body_timeout` |
@@ -465,7 +473,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.shutdown.connection_drain` | `KXED__SERVER__SHUTDOWN__CONNECTION_DRAIN` | `3s`，范围 `0s..=60s`；与 `http_drain` 同时起算，等待长连接在途帧处理完后发送关闭帧的窗口 |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；不受单来源连接数配额限制的白名单网段（走四层代理且未透传真实 IP 时需把代理网段加进来） |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空；独立绑定内部运维端口以隔离 `/healthz`、`/readyz`、`/metrics`、`/stat` 与调试路由，公网暴露业务端口时必填（见 [运维端口](../deploy/README.md#运维端口)） |
-| `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms..=10m`；`#[dispatch]` 远程函数调用超时时间，集群内各进程必须一致 |
+| `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms..=10m`；`#[dispatch]` 远程函数调用超时时间，集群内必须一致 |
 | `health_checks.interval` | `KXED__HEALTH_CHECKS__INTERVAL` | `10s`，范围 `100ms..=1h`；`App::health_check` 自定义就绪探测的执行间隔 |
 | `health_checks.timeout` | `KXED__HEALTH_CHECKS__TIMEOUT` | `5s`，范围 `10ms..=interval`；单次自定义就绪探测超时上限 |
 | `health_checks.failure_threshold` | `KXED__HEALTH_CHECKS__FAILURE_THRESHOLD` | `3`，范围 `1..=100`；连续失败多少次后将 `/readyz` 置为 503（恢复只需成功一次） |
@@ -525,16 +533,16 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；多进程组网时允许继续使用单机本地实现的白名单（可选值：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`，见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)） |
+| `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；多实例组网时允许继续使用单机本地实现的白名单（可选值：`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`，见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline)） |
 | `fabric.cluster.id` | `KXED__FABRIC__CLUSTER__ID` | `kxed`；集群标识名，名字相同的节点才会互相组网，集群内必须一致 |
-| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：单机无 `seeds` 时绑 `127.0.0.1:0`，配置了 `seeds` 时默认绑 `127.0.0.1:7900` |
+| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：未配 `cluster.bind` 且未配 `seeds` 时取 `127.0.0.1:0` 免冲突，配置了 `seeds` 时默认绑 `127.0.0.1:7900` |
 | `fabric.cluster.advertise` | `KXED__FABRIC__CLUSTER__ADVERTISE` | 默认按 `bind`、`pod_ip` 或 `advertise_cidr` 推导；监听 `0.0.0.0` 时须由三者之一给出单播地址 |
 | `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `null`（默认取 `cluster.bind` 同 IP 且端口号加 1，如 `127.0.0.1:7901`；cluster 端口为 `65535` 时必填） |
 | `fabric.gossip.advertise` | `KXED__FABRIC__GOSSIP__ADVERTISE` | 默认按 `gossip.bind`、`pod_ip` 或 `advertise_cidr` 推导 |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空列表；集群内对端 gossip 地址或内网多记录域名列表（如 `["app.internal:7901"]`，静态列表含本机地址时自动跳过本机） |
 | `fabric.pod_ip` | `KXED__FABRIC__POD_IP` | 空；Kubernetes 下通过 Downward API 注入 Pod 单播 IP，自动推导两个 `advertise` 地址 |
 | `fabric.advertise_cidr` | `KXED__FABRIC__ADVERTISE_CIDR` | `null`；填入 `"private"`（匹配 RFC 1918 / RFC 4193 唯一私网地址）或子网 CIDR（如 `"10.0.0.0/8"`）后，监听 `0.0.0.0` 时自动从本机启用网卡选取唯一匹配单播地址作为 `advertise`，命中零个或多个地址时拒绝启动 |
-| `fabric.discovery.mode` | `KXED__FABRIC__DISCOVERY__MODE` | `"none"`；自动节点发现方式：`"none"`（仅用 `seeds`）、`"multicast"`（本机多进程与二层局域网经加密 UDP 组播信标自动发现）、`"storage"`（云 VPC 跨子网复用共享 SQL 或 Redis 控制表登记心跳自动发现），集群内必须一致 |
+| `fabric.discovery.mode` | `KXED__FABRIC__DISCOVERY__MODE` | `null`（省略时按 `seeds` 推导：有 `seeds` 归入 `"seeds"`，否则 `"none"`）；可选 `"none"`（显式单实例，不可配 `seeds`）、`"seeds"`（必填 `fabric.seeds`）、`"multicast"`（本机或局域网加密 UDP 组播）、`"storage"`（云 VPC 复用共享 SQL/Redis 控制表），集群内必须一致 |
 | `fabric.discovery.multicast_addr` | `KXED__FABRIC__DISCOVERY__MULTICAST_ADDR` | `"239.255.77.88:7901"`；`discovery.mode = "multicast"` 使用的组播地址与非零端口，集群内必须一致 |
 | `fabric.membership.backend` | `KXED__FABRIC__MEMBERSHIP__BACKEND` | `"chitchat"`；成员面实现后端：`"chitchat"`（默认，加密 UDP gossip）或 `"static"`（固定节点列表、无 UDP，适合受限网络与 StatefulSet），集群内必须一致 |
 | `fabric.node_id` | `KXED__FABRIC__NODE_ID` | 空；稳定节点标识，须与 `fabric.generation` 同时省略或同时设置 |
@@ -605,7 +613,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `livecell.session_cookie.secure` | `KXED__LIVECELL__SESSION_COOKIE__SECURE` | `true`；仅在本地纯 HTTP 调试时设为 `false` |
 | `livecell.recovery.enabled` | `KXED__LIVECELL__RECOVERY__ENABLED` | `auto`，可选 `true` / `false`；节点切换后浏览器携带状态快照无缝重挂页面的开关 |
 | `livecell.recovery.max_store_bytes` | `KXED__LIVECELL__RECOVERY__MAX_STORE_BYTES` | `262144`（256KiB），范围 `4096..=4194304`（4KiB..=4MiB）；单页可恢复状态快照体积上限 |
-| `livecell.forward.enabled` | `KXED__LIVECELL__FORWARD__ENABLED` | `auto`，可选 `true` / `false`；多进程下将落到非持有节点的请求透明代理到页面持有节点（见 [LIVECELL.md 第 8.2 节](../crates/livecell/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)） |
+| `livecell.forward.enabled` | `KXED__LIVECELL__FORWARD__ENABLED` | `auto`，可选 `true` / `false`；多实例下将落到非持有节点的请求透明代理到页面持有节点（见 [LIVECELL.md 第 8.2 节](../crates/livecell/docs/LIVECELL.md#82-跨节点透明代理与集群扇出)） |
 | `livecell.forward.timeout` | `KXED__LIVECELL__FORWARD__TIMEOUT` | `5s`，范围 `100ms..=30s` 且须小于前端 8s 超时 |
 | `livecell.forward.gone_grace` | `KXED__LIVECELL__FORWARD__GONE_GRACE` | `3s`，范围 `500ms..=60s` |
 | `livecell.forward.stream_window` | `KXED__LIVECELL__FORWARD__STREAM_WINDOW` | `8`，范围 `1..=32` |
@@ -632,7 +640,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `object_store.s3.access_key_id`、`secret_access_key` | `KXED__OBJECT_STORE__S3__ACCESS_KEY_ID`、`..__SECRET_ACCESS_KEY` | S3 访问密钥对（自动按 `SecretString` 脱敏） |
 | `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
 | `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s..=300s`；单次对象存储操作（含重试）的总时限 |
-| `object_store.local.root` | `KXED__OBJECT_STORE__LOCAL__ROOT` | 空；填写本地目录路径后改用本地磁盘存储（不可与 `object_store.s3` 同设；多进程使用需挂载共享盘并列入 `fabric.allow_process_local`） |
+| `object_store.local.root` | `KXED__OBJECT_STORE__LOCAL__ROOT` | 空；填写本地目录路径后改用本地磁盘存储（不可与 `object_store.s3` 同设；多实例使用需挂载共享盘并列入 `fabric.allow_process_local`） |
 | `object_store.disks.<name>.s3.*`、`object_store.disks.<name>.local.root` | `KXED__OBJECT_STORE__DISKS__<NAME>__S3__BUCKET`、`..__LOCAL__ROOT` | 无；额外配置的具名存储盘（通过 `ctx.object_store_of("<name>")?` 取用），每个盘在 `s3` 与 `local` 中二选一 |
 | `object_store.disks.<name>.mirror_to` | `KXED__OBJECT_STORE__DISKS__<NAME>__MIRROR_TO` | 空；填入另一具名盘名称后，写完本盘会同步双写到目标盘（见 [镜像](../crates/plugins/docs/OBJECT-STORE.md#镜像)），各节点须配同一值（见[集群一致键](#集群一致键)） |
 | `object_store.disks.<name>.mirror_policy` | `KXED__OBJECT_STORE__DISKS__<NAME>__MIRROR_POLICY` | `fail`，可选 `warn`；镜像写入重试 3 次仍失败时是返回 500 还是仅打印 warn（主盘均不回滚），各节点须配同一值（见[集群一致键](#集群一致键)） |
@@ -819,7 +827,7 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 - 只认 `KXED__*` 环境变量：不带前缀的普通环境变量（如 `PORT`、`POD_IP`、`NODE_ID`）一律忽略；若检测到不支持的变量 `KXED__FABRIC__ROLE`，会直接报错并提示有效配置键。
 - 拒绝未知字段与空密钥：任何被读取的配置段中出现拼错的未知字段、越界数值或空的必填密钥，立即拦截启动；错误提示只打印配置键名、文件来源与期望类型，绝不把用户填错的敏感值原样打印到日志里。
 - 自定义内部标签枚举的注意事项：Rust 的 `#[serde(tag = "...")]` 枚举反序列化时会绕过外层未知字段检查，业务自定义此类配置枚举时请加上 `#[serde(deny_unknown_fields)]`，防止枚举内部拼错字段被悄悄忽略。
-- 通配监听地址强制要求单播宣告：多进程下若 `fabric.cluster.bind` 填了 `0.0.0.0`，必须配套提供 `fabric.cluster.advertise`、`fabric.pod_ip` 或 `fabric.advertise_cidr` 之一，否则报 `fabric.cluster.bind is a wildcard address; set fabric.cluster.advertise (KXED__FABRIC__CLUSTER__ADVERTISE), fabric.pod_ip (KXED__FABRIC__POD_IP), or fabric.advertise_cidr (KXED__FABRIC__ADVERTISE_CIDR) to the unicast address peers dial`（`gossip` 同理）。
+- 通配监听地址强制要求单播宣告：多实例下若 `fabric.cluster.bind` 填了 `0.0.0.0`，必须配套提供 `fabric.cluster.advertise`、`fabric.pod_ip` 或 `fabric.advertise_cidr` 之一，否则报 `fabric.cluster.bind is a wildcard address; set fabric.cluster.advertise (KXED__FABRIC__CLUSTER__ADVERTISE), fabric.pod_ip (KXED__FABRIC__POD_IP), or fabric.advertise_cidr (KXED__FABRIC__ADVERTISE_CIDR) to the unicast address peers dial`（`gossip` 同理）。
 - 种子节点支持域名异步解析：`fabric.seeds` 填入域名时启动期只校验格式、不阻塞等 DNS；运行期后台每轮限时 5 秒并发解析（入网后每 60 秒刷新一次，解析失败计入 `kxed_fabric_seed_resolve_failure_total`）。
 - 固定常量不设开关：Cron 每轮最多推进 32 次到期触发（`cron_catch_up_limit`），`fabric.node_id` 与 `fabric.generation` 必须成对配置或成对省略。
 
@@ -847,7 +855,7 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | `database.slow_statement_level` | `warn` | 慢 SQL 日志级别（可选 `trace`、`debug`、`info`、`warn`、`error`） | [SeaORM](../crates/plugins/docs/SEAORM.md#慢语句与数据库指标) |
 | `database.connections.<name>.url` | 无 | 配置额外的具名数据库连接池（业务代码通过 `ctx.db_of(name)` 获取） | [SeaORM](../crates/plugins/docs/SEAORM.md#具名连接) |
 | `database.read_connection` | 无 | 指定某个具名连接作为只读从库（调 `ctx.read_db()` 读取；同一请求一旦调过主库 `ctx.db()` 后自动切回主库防读写延迟） | [SeaORM](../crates/plugins/docs/SEAORM.md#读写分离) |
-| `search.engine` | `database` | 全文检索引擎（设为 `memory` 且多进程部署时需列入 `fabric.allow_process_local`） | [检索与分析](../crates/plugins/docs/SEARCH.md) |
+| `search.engine` | `database` | 全文检索引擎（设为 `memory` 且多实例部署时需列入 `fabric.allow_process_local`） | [检索与分析](../crates/plugins/docs/SEARCH.md) |
 
 常见跨层配合提示：
 

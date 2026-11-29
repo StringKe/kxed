@@ -7,7 +7,7 @@
 - `#[mutation(name = "jobs.run", post = "/jobs", permission = "jobs.run", task)]` 将作业写入共享存储并返回绑定调用者的签名 `TaskRef<u32>`，执行节点在领单时重验发起人权限，规则见 [SPEC 执行位置](../../docs/SPEC.md#执行位置)。
 - `#[query(name = "jobs.status", get = "/jobs/status")]` 委托内置 `kxed::task::task_status` 查询进度，其他用户拿同一串签名引用查询一律返回 `404` 防越权探测。
 - `#[mutation(name = "rooms.hit", post = "/rooms/{room}/hit", permission = "jobs.run", resident(Room, key = "room"))]` 自动经 Fabric 路由到持有该房间实例的节点串行累加；集群存活节点跌破 `quorum` 时立即返回 503 `resident_unavailable`。
-- `AuthPlugin` 统一校验 HS256 JWT（见 [认证教程](../../docs/guide/13-auth.md)），配套离线命令 `token issue <subject>` 签发本地测试凭据。
+- `AuthPlugin` 统一校验 HS256 JWT（见 [认证教程](../../docs/guide/07-auth.md)），配套离线命令 `token issue <subject>` 签发本地测试凭据。
 
 ```mermaid
 flowchart LR

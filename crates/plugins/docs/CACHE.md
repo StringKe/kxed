@@ -2,11 +2,11 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-提供统一的 `Cache` 句柄，底层通过配置 `cache.backend` 在进程内有界 Moka 缓存与全集群共享 Redis 缓存之间无缝切换，内置 JSON 读穿、后台旧值刷新（SWR）、按标签批量失效、跨进程互斥锁、表单/Webhook 去重与排行榜有序集合。实战用法见 [HTTP 扩展教程](../../../docs/guide/14-http-extras.md)。
+提供统一的 `Cache` 句柄，底层通过配置 `cache.backend` 在进程内有界 Moka 缓存与全集群共享 Redis 缓存之间无缝切换，内置 JSON 读穿、后台旧值刷新（SWR）、按标签批量失效、跨实例互斥锁、表单/Webhook 去重与排行榜有序集合。实战用法见 [多语言、模板与 SSE 教程](../../../docs/guide/21-i18n-templates.md)。
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `cache` 特性（多进程共享 Redis 缓存时改开 `cache-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["cache"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `cache` 特性（多实例共享 Redis 缓存时改开 `cache-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["cache"] }`）：
 
 ```toml
 [dependencies]
@@ -163,10 +163,10 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 | `KeyTooLarge` / `ValueTooLarge` | 键超过 `MAX_KEY_BYTES`（1024 字节）或值超过后端容量上限 | 400 / 413，`Settled` |
 | `NotACounter` | 对普通缓存值键调用 `increment` 或 `i64` 溢出 | 409，`Settled` |
 
-### 进程内后端与多进程检查
+### 进程内后端与多实例检查
 
 - **进程内维护与锁隔离**：`memory` 后端读取零拷贝返回 `Arc<[u8]>`，后台受管任务每 300ms 推进 Moka 维护队列；互斥锁独立存放在有序到期表中，不与普通缓存争抢容量。直接基于 `kxed-core` 自建宿主（不经 `kxed` 主包）时需在启动前注入 `ProcessTopology`。
-- **集群防误配检查**：开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 启动多进程集群时，若仍为 `cache.backend = "memory"` 且未在 `fabric.allow_process_local` 显式列出 `cache`，进程启动直接报错（运行期动态组网则将 `/metrics` 中的 `kxed_cache_degraded` 置 1 并写 warn，对比见 [扩容指南](../../../docs/SCALING.md#cache-后端对照)）。
+- **集群防误配检查**：开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 启动多实例集群时，若仍为 `cache.backend = "memory"` 且未在 `fabric.allow_process_local` 显式列出 `cache`，启动直接报错（运行期动态组网则将 `/metrics` 中的 `kxed_cache_degraded` 置 1 并写 warn，对比见 [扩容指南](../../../docs/SCALING.md#cache-后端对照)）。
 
 ### Redis 后端
 

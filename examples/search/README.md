@@ -30,7 +30,7 @@ cargo run --locked -p kxed-example-search
 
 | 引擎取值 | 适用场景 | 启动方式 |
 | --- | --- | --- |
-| `memory` | 单进程本地开发与调试（多进程下拒绝启动） | 默认配置 |
+| `memory` | 单实例本地开发与调试（多实例集群下拒绝启动） | 默认配置 |
 | `database` | 零外部检索组件；PostgreSQL 走 `to_tsvector`，MySQL 走 `MATCH ... AGAINST`，SQLite 走大小写不敏感匹配 | `KXED__SEARCH__ENGINE=database cargo run --locked -p kxed-example-search` |
 | 外部引擎 | Elasticsearch、OpenSearch、ClickHouse、Meilisearch、Typesense 大规模分词与排序 | 在 `Cargo.toml` 启用对应 `search-*` feature，注入 `KXED__SEARCH__ENGINE` 与服务地址 |
 

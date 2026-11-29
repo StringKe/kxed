@@ -19,9 +19,9 @@ const CAPABILITIES: [Capability; 6] = [
         text: "#[query]、#[mutation]、#[subscription] 一处声明同时暴露标准 REST 路由、/_rpc、gRPC 与 MCP，并与原生 HTTP、WebSocket、TCP、UDP 共存。",
         pages: &[
             "docs/PROCEDURE.md",
-            "docs/guide/23-procedures.md",
-            "docs/guide/02-http.md",
-            "docs/guide/03-websocket.md",
+            "docs/guide/02-procedures.md",
+            "docs/guide/18-http.md",
+            "docs/guide/24-websocket.md",
         ],
     },
     Capability {
@@ -29,10 +29,10 @@ const CAPABILITIES: [Capability; 6] = [
         icon: icons::CLOCK,
         text: "内置持久 Task、Cron 周期计划、durable 事件订阅与全集群单实例串行的 Resident 实体，无需外部消息中间件。",
         pages: &[
-            "docs/guide/04-tasks.md",
-            "docs/guide/05-cron.md",
-            "docs/guide/07-events.md",
-            "docs/guide/06-residents.md",
+            "docs/guide/10-tasks.md",
+            "docs/guide/11-cron.md",
+            "docs/guide/12-events.md",
+            "docs/guide/14-residents.md",
         ],
     },
     Capability {
@@ -51,10 +51,10 @@ const CAPABILITIES: [Capability; 6] = [
         icon: icons::DATABASE,
         text: "SeaORM 连接池与串行迁移、多租户作用域、持久化状态机、Sans-I/O 复式账本、Redis 缓存锁与全文检索。",
         pages: &[
-            "docs/guide/16-database.md",
+            "docs/guide/05-database.md",
             "docs/guide/26-state-machine.md",
             "docs/guide/27-ledger.md",
-            "docs/guide/12-search.md",
+            "docs/guide/09-search.md",
         ],
     },
     Capability {
@@ -62,16 +62,16 @@ const CAPABILITIES: [Capability; 6] = [
         icon: icons::SHIELD,
         text: "可撤销 Session / Token、JWT、TOTP 两步验证、角色权限、Found<E> 对象级 Policy 防线、无状态 CSRF 与分档限流。",
         pages: &[
-            "docs/guide/13-auth.md",
+            "docs/guide/07-auth.md",
             "SECURITY.md",
-            "docs/guide/18-signing-webhooks.md",
+            "docs/guide/23-signing-webhooks.md",
             "crates/plugins/docs/SECURITY.md",
         ],
     },
     Capability {
         title: "集群、共识与部署",
         icon: icons::SERVER,
-        text: "强类型配置与 config check 启动预检，支持多进程横向扩容与可插拔 Raft 复制状态机，提供 Compose、K8s 与 EC2 编排清单。",
+        text: "强类型配置与 config check 启动预检，支持多实例横向扩容与可插拔 Raft 复制状态机，提供 Compose、K8s 与 EC2 编排清单。",
         pages: &[
             "docs/CONFIGURATION.md",
             "docs/guide/28-consensus.md",

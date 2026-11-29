@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-提供统一的 `ObjectStoreClient` 文件存储客户端：开发环境一行配置写入本机目录，生产环境无缝切换至 AWS S3、MinIO、Cloudflare R2 或 RustFS 等兼容存储，内置 Multipart 流式直传、安全下载与内联预览、签名 URL、大文件分段读写、缩略图变体、多盘路由与双盘同步镜像。实战用法见 [HTTP 扩展教程](../../../docs/guide/14-http-extras.md)。
+提供统一的 `ObjectStoreClient` 文件存储客户端：开发环境一行配置写入本机目录，生产环境无缝切换至 AWS S3、MinIO、Cloudflare R2 或 RustFS 等兼容存储，内置 Multipart 流式直传、安全下载与内联预览、签名 URL、大文件分段读写、缩略图变体、多盘路由与双盘同步镜像。实战用法见 [文件上传与对象存储教程](../../../docs/guide/20-files-storage.md)。
 
 ## 快速接入
 
@@ -279,11 +279,11 @@ bucket = "media-backup"
 | `object_store.read_buffer_bytes` | `268435456` | 进程内未消费分段读缓冲总上限（默认 256 MiB，范围 1 MiB..=4 GiB） |
 | `object_store.write_buffer_bytes` | `268435456` | 进程内并发分片上传写缓冲总上限（默认 256 MiB，范围 1 MiB..=4 GiB） |
 
-## 多进程与错误码速查
+## 多实例与错误码速查
 
-### 多进程
+### 多实例
 
-S3 后端天然支持多进程无状态共享，`config check` 会自动计算并核对上述 [集群一致键](../../../docs/CONFIGURATION.md#集群一致键) 的指纹。`local.root` 本机目录与 `memory()` 属于进程内数据面 `object_store`：开启了 `fabric.discovery.mode` 或配置了 `fabric.seeds` 启动集群时，除非确认挂载了共享网络文件系统并在 `fabric.allow_process_local` 显式列出 `object_store`，否则预检与启动直接拦截报错。
+S3 后端天然支持多实例无状态共享，`config check` 会自动计算并核对上述 [集群一致键](../../../docs/CONFIGURATION.md#集群一致键) 的指纹。`local.root` 本机目录与 `memory()` 属于进程内数据面 `object_store`：开启了 `fabric.discovery.mode` 或配置了 `fabric.seeds` 启动集群时，除非确认挂载了共享网络文件系统并在 `fabric.allow_process_local` 显式列出 `object_store`，否则预检与启动直接拦截报错。
 
 ### 错误状态码映射
 

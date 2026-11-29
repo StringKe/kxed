@@ -12,7 +12,7 @@
 
 | Feature | 模块路径 | 说明 |
 | --- | --- | --- |
-| `fabric` | `kxed_runtime::fabric` | 多进程加密组网底座、成员发现、点对点会话与一致性放置视图 |
+| `fabric` | `kxed_runtime::fabric` | 多实例加密组网底座、成员发现（`multicast` / `storage` / `seeds`）、点对点会话与一致性放置视图 |
 | `procedure` | `kxed_runtime::procedure` | `#[query]`、`#[mutation]`、`#[subscription]` 类型化过程调用与 HTTP/REST/SSE/WebSocket 传输 |
 | `procedure-host` | `kxed_runtime::procedure` | 宿主 adapter 构造对外与凭据调用方能力（隐式开启 `procedure`） |
 | `procedure-client` | `kxed_runtime::procedure` | 经 `RpcRouter` 将远程 procedure 转发到远端节点（隐式开启 `procedure`） |

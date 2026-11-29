@@ -279,7 +279,7 @@ sequenceDiagram
 
 存储选型、SQL 锁序与连接池健康探测机制：
 
-- **多进程集群防误配**：`MemoryAuthStore` 与内存 SQLite 在开启了 `fabric.discovery.mode` 或配置了 `fabric.seeds` 时拒绝启动，除非在 `fabric.allow_process_local` 显式列出 `auth`（见 [扩容指南](../../../docs/SCALING.md#进程内数据的判定)）。生产多实例须共享 PostgreSQL、MySQL/TiDB（TiDB Cloud 需 `ssl-mode=VERIFY_IDENTITY` 与默认悲观事务）或开启 WAL 的同机 SQLite，且 Cookie 登录须将 `session.backend` 设为 `"redis"` 或 `"database"`。
+- **多实例集群防误配**：`MemoryAuthStore` 与内存 SQLite 在开启了 `fabric.discovery.mode` 或配置了 `fabric.seeds` 时拒绝启动，除非在 `fabric.allow_process_local` 显式列出 `auth`（见 [扩容指南](../../../docs/SCALING.md#进程内数据的判定)）。生产多实例须共享 PostgreSQL、MySQL/TiDB（TiDB Cloud 需 `ssl-mode=VERIFY_IDENTITY` 与默认悲观事务）或开启 WAL 的同机 SQLite，且 Cookie 登录须将 `session.backend` 设为 `"redis"` 或 `"database"`。
 - **幂等建表与串行行锁**：`SqlAuthStore::migrate` 建立带审计列的 `kxed_auth_subjects` 与 `kxed_auth_records` 表（缺列或结构损坏按 `store_corrupt` 拒绝启动）。同一账户的签发、容量检查与撤销在 `kxed_auth_subjects` 摘要行 `FOR UPDATE` 锁下串行，杜绝并发超发与死锁。
 - **清理与探测解耦**：后台任务按 `cleanup_interval` 分批清理过期行。单次清理失败不会直接摘除就绪状态（防止业务流量高峰压满连接池时引发全集群摘流雪崩），而是转为每秒执行 `AuthStore::health` 探测，连续失败达 `health_check_failure_threshold` 次才软摘 readiness（快速拒连约 3 秒转红，完全黑洞无响应初期约 31 秒转红），任一探测恢复即重新就绪。
 - **双通道池耗尽鉴别**：`SqlAuthStore` 健康探测在 `operation_timeout` 一半时间内借不到业务池连接或遇到死连接时，自动启用单条独立探测连接复查：若独立连接正常应答，判定为业务池耗尽或旧连接断开，保持实例 Ready 并递增 `kxed_auth_store_pool_exhaustion_total`（连接层死连接不计池耗尽）；若独立连接同样失败，才判定数据库本身故障。
@@ -333,7 +333,7 @@ sequenceDiagram
 | 账户归属 | 重置密码 | 重置两步验证 | 停用账户 | 查询账户主键 `subject` |
 | --- | --- | --- | --- | --- |
 | Fly（`SeaOrmAccountService`） | `fly user password` | `fly totp reset` | `fly user disable` | `fly user show <username>`（见 [Fly 账户运维命令](../../livecell/docs/FLY.md#账户运维命令)） |
-| `AuthPlugin::with_accounts()` | `auth user password` | `auth totp reset` | `auth user disable` | `auth user show <username>`（见 [运维命令](../../../docs/guide/09-commands.md#内建命令)） |
+| `AuthPlugin::with_accounts()` | `auth user password` | `auth totp reset` | `auth user disable` | `auth user show <username>`（见 [运维命令](../../../docs/guide/04-commands.md#内建命令)） |
 | 应用自建账户表 | 自定义 `#[derive(Command)]` 写新哈希并换安全戳 | 同左，清空密钥与恢复码并换安全戳 | 同左 | 同左 |
 
 若业务需要自助邮件重置密码或邮箱验证，可在业务层用一次性摘要令牌配合 Task 发信：校验令牌后调用 `PasswordVerifier::hash` 写入新密码哈希、更新账户安全戳，并调用 `AuthSessions::revoke(subject, RevokeScope::All)` 使全端旧会话立即下线。

@@ -152,7 +152,7 @@ mod tests {
     fn llms_full_strips_internal_html_comments_and_includes_procedures_guide() {
         let library = crate::checked_in_site().library;
         let full = llms_full_txt(&library);
-        assert!(full.contains("path: docs/guide/23-procedures.md"));
+        assert!(full.contains("path: docs/guide/02-procedures.md"));
         assert!(full.contains("#[query"));
         assert!(!full.contains("<!-- 不编译："));
     }

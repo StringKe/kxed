@@ -1,6 +1,6 @@
 # Procedure：类型化契约、REST 与 RPC
 
-Procedure 是 kxed 编写业务接口的标准方式：在异步函数上标注 `#[query]`、`#[mutation]` 或 `#[subscription]`，同一份函数即可自动暴露为标准 REST 路由、`POST /_rpc/{name}`、WebSocket 多路复用 `/_rpc/ws`、Livecell、Tauri 桌面端 IPC、gRPC 与 AI MCP 工具。逐步实操教程见 [Procedure 入门](guide/23-procedures.md) 与 [流式 Procedure](guide/24-procedure-streams.md)。
+Procedure 是 kxed 编写业务接口的标准方式：在异步函数上标注 `#[query]`、`#[mutation]` 或 `#[subscription]`，同一份函数即可自动暴露为标准 REST 路由、`POST /_rpc/{name}`、WebSocket 多路复用 `/_rpc/ws`、Livecell、Tauri 桌面端 IPC、gRPC 与 AI MCP 工具。逐步实操教程见 [Procedure 入门](guide/02-procedures.md) 与 [流式 Procedure](guide/17-procedure-streams.md)。
 
 ## 1. 三个宏最小完整代码与调用方式
 

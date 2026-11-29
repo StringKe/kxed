@@ -7,7 +7,7 @@
 - `build.rs` 使用纯 Rust 的 `protox` 与 `tonic_prost_build` 编译 `proto/greeter.proto`，本机无需安装 `protoc`。
 - 启用 `grpc` feature（自动开启 `http2`），通过 `kxed::grpc::GrpcRoutes` 将生成服务并入 `App::axum_router`。
 - 在 tonic 方法内一行 `kxed::grpc::ctx(&request)?` 取出 `AppCtx`，直接读写应用状态并提交后台持久 Task。
-- 使用 `kxed::grpc::status` 将 `AppErr`、`TaskSubmitError` 等按 `CallFailure` 分类映射为标准 gRPC 状态码及 `kxed-error`、`retry-after` 响应头，规则见 [教程的 gRPC 一节](../../docs/guide/15-tls-grpc.md#grpc)。
+- 使用 `kxed::grpc::status` 将 `AppErr`、`TaskSubmitError` 等按 `CallFailure` 分类映射为标准 gRPC 状态码及 `kxed-error`、`retry-after` 响应头，规则见 [教程的 gRPC 一节](../../docs/guide/25-tls-grpc.md#grpc)。
 
 ## 本地运行
 
@@ -53,7 +53,7 @@ GrpcRoutes::new(GreeterServer::new(GreeterService))
 let ctx = kxed::grpc::ctx(&request)?;
 ```
 
-3. 流式开关与 TLS：默认 `server.http.grpc.streaming = false` 限制整包体积并计请求超时；长连接流式服务开启 `streaming = true` 改为按帧限长，见 [SPEC 第 1.1 节](../../docs/SPEC.md#11-能力边界) 与 [进程内 TLS](../../docs/guide/15-tls-grpc.md#进程内-tls)。
+3. 流式开关与 TLS：默认 `server.http.grpc.streaming = false` 限制整包体积并计请求超时；长连接流式服务开启 `streaming = true` 改为按帧限长，见 [SPEC 第 1.1 节](../../docs/SPEC.md#11-能力边界) 与 [进程内 TLS](../../docs/guide/25-tls-grpc.md#进程内-tls)。
 
 ## 关键源码
 

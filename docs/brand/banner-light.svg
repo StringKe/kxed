@@ -49,7 +49,7 @@
     <path fill-rule="evenodd" d="M71.0 20.4 C79.0 20.4 84.2 25.8 84.2 33.4 V35.2 H63.5 C64.0 39.2 66.9 41.6 71.5 41.6 C74.6 41.6 77.0 40.4 78.7 38.5 L82.9 42.1 C80.2 45.1 76.3 46.6 71.2 46.6 C62.8 46.6 57.2 41.2 57.2 33.5 C57.2 25.7 62.8 20.4 71.0 20.4 Z M63.6 30.8 H78.0 C77.7 27.3 75.0 25.1 71.0 25.1 C67.0 25.1 64.3 27.3 63.6 30.8 Z"/>
     <path fill-rule="evenodd" d="M111.1 12 H117.3 V46 H111.3 V42.2 C109.3 44.9 106.0 46.6 101.8 46.6 C94.4 46.6 89.2 41.1 89.2 33.5 C89.2 25.9 94.4 20.4 101.8 20.4 C105.9 20.4 109.1 22.0 111.1 24.6 V12 Z M103.2 25.5 C98.5 25.5 95.5 28.8 95.5 33.5 C95.5 38.2 98.5 41.5 103.2 41.5 C108.0 41.5 111.1 38.2 111.1 33.5 C111.1 28.8 108.0 25.5 103.2 25.5 Z"/>
       </g>
-      <text x="2" y="114" fill="#495057" font-family="-apple-system, BlinkMacSystemFont, 'Hiragino Sans GB', 'PingFang SC', 'Segoe UI', sans-serif" font-size="21" font-weight="500" letter-spacing="0.01em">一份代码，一个 binary，一个或多个进程</text>
+      <text x="2" y="114" fill="#495057" font-family="-apple-system, BlinkMacSystemFont, 'Hiragino Sans GB', 'PingFang SC', 'Segoe UI', sans-serif" font-size="21" font-weight="500" letter-spacing="0.01em">一份代码，一个 binary，一个或多个实例</text>
       <!-- Capability Pills with generous horizontal padding -->
       <g transform="translate(0, 142)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600">
         <rect x="0" y="0" width="174" height="32" rx="8" fill="#e7f5ff" stroke="#a5d8ff" stroke-width="1"/>

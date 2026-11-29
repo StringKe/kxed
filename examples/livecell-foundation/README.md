@@ -1,6 +1,6 @@
 # livecell-foundation
 
-单进程零前端构建工具链下，系统化演示 Livecell、SDUI 与 Fly 的全套服务端驱动界面能力：涵盖实时表单校验、URL 同步数据表、树形拖拽重排、SVG 趋势图、富文本与代码编辑器、浮层防裁切以及 Fly CRUD 四页。
+单实例零前端构建工具链下，系统化演示 Livecell、SDUI 与 Fly 的全套服务端驱动界面能力：涵盖实时表单校验、URL 同步数据表、树形拖拽重排、SVG 趋势图、富文本与代码编辑器、浮层防裁切以及 Fly CRUD 四页。
 
 ## 核心看点
 
@@ -27,7 +27,7 @@ cargo run --locked -p kxed-example-livecell-foundation
 
 ## 验证请求
 
-浏览器打开 `http://127.0.0.1:18082/` 即可逐页交互体验。也可在终端用 `curl` 核对内置静态运行时、首屏 32 位单进程 page token 与表格 URL 查询参数挂载：
+浏览器打开 `http://127.0.0.1:18082/` 即可逐页交互体验。也可在终端用 `curl` 核对内置静态运行时、首屏 32 位单实例 page token 与表格 URL 查询参数挂载：
 
 ```bash
 curl --fail --silent --output /dev/null http://127.0.0.1:18082/_livecell/runtime.js
@@ -37,7 +37,7 @@ curl --fail --silent 'http://127.0.0.1:18082/users?users_sort=name&users_dir=des
   | grep -o 'data-livecell-page="[0-9a-f]\{32\}"'
 ```
 
-运行组件单测与真实 Chrome 端到端回归套件（多进程集群与自定义控件扩展见 [livecell-cluster](../livecell-cluster/README.md) 与 [livecell-custom-field](../livecell-custom-field/README.md)）：
+运行组件单测与真实 Chrome 端到端回归套件（多实例集群与自定义控件扩展见 [livecell-cluster](../livecell-cluster/README.md) 与 [livecell-custom-field](../livecell-custom-field/README.md)）：
 
 ```bash
 cargo test --locked -p kxed-example-livecell-foundation

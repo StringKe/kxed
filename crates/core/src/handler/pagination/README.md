@@ -1,6 +1,6 @@
 # 列表分页（Pagination）
 
-本模块提供原生 HTTP JSON 列表接口的标准页码分页与游标分页提取器及响应外壳。在 `kxed` 主包中，`PageQuery`、`CursorQuery` 与 `Collection` 已由 `kxed::prelude::*` 直接导出（`Cursor`、`PageMeta`、`PageLinks` 位于 `kxed::http`），与 SeaORM 搭配查询的完整示例见 [关系数据库教程](../../../../../docs/guide/16-database.md)。
+本模块提供原生 HTTP JSON 列表接口的标准页码分页与游标分页提取器及响应外壳。在 `kxed` 主包中，`PageQuery`、`CursorQuery` 与 `Collection` 已由 `kxed::prelude::*` 直接导出（`Cursor`、`PageMeta`、`PageLinks` 位于 `kxed::http`），与 SeaORM 搭配查询的完整示例见 [关系数据库教程](../../../../../docs/guide/05-database.md)。
 
 ## 核心类型速查
 

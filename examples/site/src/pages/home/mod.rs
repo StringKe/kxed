@@ -25,7 +25,7 @@ const DESCRIPTION: &str = "kxed 是内聚型 Rust 后端框架：一份 #[query]
 const HERO_CODE: &str = "use kxed::prelude::*;\n\n#[derive(Serialize, Deserialize, Validate, ToSchema)]\npub struct CreateOrder {\n    #[garde(length(chars, min = 1, max = 64))]\n    pub sku: String,\n    #[garde(range(min = 1, max = 999))]\n    pub qty: u32,\n}\n\n/// 同时挂载 POST /orders (201)、/_rpc/orders.create 与 OpenAPI\n#[mutation(name = \"orders.create\", post = \"/orders\", status = 201)]\nasync fn create_order(\n    ctx: &AppCtx,\n    input: CreateOrder,\n) -> Result<OrderView, AppErr> {\n    orders::insert(ctx.db()?, input).await\n}";
 
 const QUICK_CMD: &str =
-    "git clone https://github.com/StringKe/kxed.git\ncd kxed && cargo run -p kxed-example-hello";
+    "cargo new my-app && cd my-app\ncargo add kxed@0.0.2-alpha # 或在 Cargo.toml 添加 kxed = \"0.0.2-alpha\"";
 
 const HERO_ART: &str = include_str!("../../../assets/hero.svg");
 
@@ -51,8 +51,8 @@ const PILLARS: [(&str, &str, &str, &str); 4] = [
     (
         icons::SERVER,
         "Fabric Mesh",
-        "单 binary 零改代码扩容",
-        "开发期零配置单机跑通，生产环境启动多个相同 binary 即可自动组网分摊任务并重平衡有状态房间。",
+        "单 binary 零改代码扩多实例",
+        "单实例零外部依赖跑通，扩到多实例集群时按环境选择组网方式（multicast / storage / seeds），分摊任务并重平衡有状态房间。",
     ),
 ];
 
@@ -87,7 +87,7 @@ impl LiveComponent for HomePage {
     }
 
     fn title(&self) -> Option<String> {
-        Some("kxed - 一份代码，一个 binary，一个或多个进程".into())
+        Some("kxed - 一份代码，一个 binary，一个或多个实例".into())
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
@@ -118,7 +118,7 @@ impl LiveComponent for HomePage {
                 .child(Html::text(label))
                 .to_html()
         };
-        let title = ["一份代码，", "一个 binary，", "一个或多个进程"].map(|phrase| {
+        let title = ["一份代码，", "一个 binary，", "一个或多个实例"].map(|phrase| {
             HtmlSpan::new()
                 .class("site-hero-phrase")
                 .child(Html::text(phrase))
@@ -264,7 +264,7 @@ fn hero_visual() -> Html {
                         .aria("label", "首屏视图切换")
                         .attr("x-on:keydown", "tabKey($event)")
                         .child(tab_btn("code", "一套契约 · 双模暴露"))
-                        .child(tab_btn("cluster", "单 binary · 多进程集群"))
+                        .child(tab_btn("cluster", "单 binary · 多实例集群"))
                         .to_html(),
                 )
                 .to_html(),

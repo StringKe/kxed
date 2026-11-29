@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-将代码里用 `#[derive(SettingsGroup)]` 声明的业务配置结构体持久化在业务数据库 `kxed_settings` 表中，支持运营人员在服务运行期随时修改、乐观锁防并发覆盖、多进程自动刷新，以及在 Fly 管理后台自动生成可视化设置表单页。
+将代码里用 `#[derive(SettingsGroup)]` 声明的业务配置结构体持久化在业务数据库 `kxed_settings` 表中，支持运营人员在服务运行期随时修改、乐观锁防并发覆盖、多实例自动刷新，以及在 Fly 管理后台自动生成可视化设置表单页。
 
 ## 快速接入
 

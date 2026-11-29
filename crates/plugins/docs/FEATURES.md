@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-在代码中声明功能开关与默认灰度放量比例（支持基于 `blake3` 的跨进程稳定分桶），并通过 CLI 运维命令或 API 在运行期按具体用户/租户或全局紧急开启、关闭覆盖（持久化在业务库 `kxed_features` 表中，多进程自动同步）。
+在代码中声明功能开关与默认灰度放量比例（支持基于 `blake3` 的跨实例稳定分桶），并通过 CLI 运维命令或 API 在运行期按具体用户/租户或全局紧急开启、关闭覆盖（持久化在业务库 `kxed_features` 表中，多实例自动同步）。
 
 ## 快速接入
 
@@ -119,7 +119,7 @@ fn routes() -> axum::Router {
 | `./app feature disable <FEATURE> [--scope <SCOPE>]` | 强制关闭某开关（优先级高于代码灰度比例，用于线上紧急止损） |
 | `./app feature reset <FEATURE> [--scope <SCOPE>]` | 删除该条动态覆盖，恢复按代码声明比例判定（破坏性命令，非交互终端带 `--force`） |
 
-容量上限与操作审计：覆盖表最多容纳 `MAX_OVERRIDES`（10,000）条记录（多进程通过 `kxed_features_write_lock` 串行校验容量，满表新增返 409 `feature_overrides_exhausted`）。链式调用 `FeaturesPlugin::new().with_audit_log()` 可将每次启停与重置操作在同一事务内记入 `kxed_audit_log`（见 [审计变更历史](../../../docs/AUDIT.md#变更历史)）。
+容量上限与操作审计：覆盖表最多容纳 `MAX_OVERRIDES`（10,000）条记录（多实例通过 `kxed_features_write_lock` 串行校验容量，满表新增返 409 `feature_overrides_exhausted`）。链式调用 `FeaturesPlugin::new().with_audit_log()` 可将每次启停与重置操作在同一事务内记入 `kxed_audit_log`（见 [审计变更历史](../../../docs/AUDIT.md#变更历史)）。
 
 ## Config
 

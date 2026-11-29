@@ -17,15 +17,15 @@ flowchart LR
 | 了解 kxed 核心特性并 3 步跑通最小服务 | [仓库 README](../README.md) |
 | 搞懂 Procedure、Task、Event、Resident 各自适用什么业务场景 | [运行模型](MODEL.md) |
 | 编写 `#[query]`、`#[mutation]`、`#[subscription]` 业务契约与生成客户端 | [Procedure 指南](PROCEDURE.md) |
-| 动手跟随 28 篇独立可运行工程学会全部常用功能 | [上手教程](guide/README.md) |
-| 用 `ai create` 生成定制 `AGENTS.md`，用 `ai describe` 导出应用契约图谱给 AI 代理 | [运维命令的 AI 辅助开发](guide/09-commands.md#ai-辅助开发ai-describe-与-ai-create)、[Inspect 插件](../crates/plugins/docs/INSPECT.md) |
-| 用 `TestApp` 编写无需外部端口的 HTTP、Procedure、WebSocket、Task 与快照集成测试 | [HTTP 路由的自动化测试](guide/02-http.md#自动化测试)、[快照测试](guide/25-snapshot-tests.md)、[testing 说明](../crates/kxed/src/testing/README.md) |
+| 动手跟随 30 篇独立可运行工程学会全部常用功能 | [上手教程](guide/README.md) |
+| 用 `ai create` 生成定制 `AGENTS.md`，用 `ai describe` 导出应用契约图谱给 AI 代理 | [运维命令的 AI 辅助开发](guide/04-commands.md#ai-辅助开发ai-describe-与-ai-create)、[Inspect 插件](../crates/plugins/docs/INSPECT.md) |
+| 用 `TestApp` 编写无需外部端口的 HTTP、Procedure、WebSocket、Task 与快照集成测试 | [HTTP 路由的自动化测试](guide/18-http.md#自动化测试)、[快照测试](guide/29-snapshot-tests.md)、[testing 说明](../crates/kxed/src/testing/README.md) |
 | 查找倒计时、跨时区整点开赛、Webhook 去重、单设备互斥与双人复核写法 | [场景配方](COOKBOOK.md) |
 | 查阅全部官方插件与内置能力的配置键、Feature 与合同索引 | [参考概览](REFERENCE.md)、[配置参考](CONFIGURATION.md) |
 | 运行单功能演示或完整后台示例工程 | [示例目录](../examples/README.md) |
 | 速查框架专有概念、类型定义与失败分类 | [术语表](GLOSSARY.md) |
 | 确认框架能力边界与进程级缺省行为 | [产品规格第 1.1 节](SPEC.md#11-能力边界)、[进程缺省行为](CONFIGURATION.md#进程缺省行为) |
-| 查阅跨进程互斥写法（命令单实例、请求去重、自定义锁、唯一任务） | [运维命令](guide/09-commands.md#写一条命令)、[任务去重](guide/04-tasks.md#去重与并发限制)、[Cache 句柄](../crates/plugins/docs/CACHE.md#cache-句柄) |
+| 查阅跨实例互斥写法（命令单实例、请求去重、自定义锁、唯一任务） | [运维命令](guide/04-commands.md#写一条命令)、[任务去重](guide/10-tasks.md#去重与并发限制)、[Cache 句柄](../crates/plugins/docs/CACHE.md#cache-句柄) |
 
 ## 核心功能合同
 
@@ -53,7 +53,7 @@ flowchart LR
 | --- | --- |
 | 部署拓扑选型、日常巡检、升级回滚与值班手册 | [运维概览](OPERATIONS.md)、[部署指南](../deploy/README.md) |
 | 环境专项部署指南（Compose / EC2 / Kubernetes / 监控告警） | [Compose](../deploy/compose/README.md)、[EC2](../deploy/ec2/README.md)、[Kubernetes](../deploy/k8s/README.md)、[可观测性](../deploy/observability/README.md) |
-| 从单进程平滑扩到多进程的配置改造与上线验收清单 | [扩容指南](SCALING.md) |
+| 从单实例平滑扩到多实例的配置改造与上线验收清单 | [扩容指南](SCALING.md) |
 | 节点崩溃、进程冻结、网络分区与存储中断的故障恢复判据 | [可靠性场景](RELIABILITY.md) |
 | 压测规范、容量门禁与最新实测吞吐延迟基线 | [性能与容量验收](../benchmark/docs/BENCH.md)、[当前性能结果](PERFORMANCE.md)、[benchmark 说明](../benchmark/README.md) |
 | 行为测试分层与版本变更记录 | [测试目录](../tests/README.md)、[变更记录](../CHANGELOG.md) |
@@ -126,9 +126,9 @@ kxed 由单人维护。接手维护或做较大改动前先按下表建立上下
 | 细节类别 | 主参考 | 其他文档的写法 |
 | --- | --- | --- |
 | 框架配置键（`server`、`dispatch`、`config`、`presence`、`tasks`、`fabric`、`residents`、`audit`，可选 feature 的 `server.*`、`static_files`、`telemetry`，以及 README 没有键表的 `livecell`、`fly`）的缺省值、环境变量与键间约束，`config check` 的报告与退出码，进程缺省行为 | [配置参考](CONFIGURATION.md) | 写键名或命令，后接「见配置参考某节」 |
-| 官方 plugin 的配置键（`session`、`cache`、`redis`、`security`、`auth`、`authorization`、`database`、`search`、`object_store`、`templates`、`openapi`、`inspect`、`i18n`、`http_client`、`notify`、`features`、`ip`） | 对应 [官方插件总表](../crates/plugins/docs/README.md) 的键表；`auth.stateful.*` 是 [认证配置](../crates/plugins/docs/AUTH.md#配置) | 配置参考里这些键的行是索引，可写缺省值与用途，完整取值、范围与校验以 README 为准；同一个键在多份键表里写出的缺省值由 `docs-check` 核对一致 |
+| 官方 plugin 的配置键（`session`、`cache`、`redis`、`security`、`auth`、`authorization`、`database`、`search`、`object_store`、`templates`、`openapi`、`inspect`、`i18n`、`http_client`、`notify`、`features`、`settings`、`ip`、`reliable_push`、`device_lease`、`state_machine`、`ledger`、`consensus`） | 对应 [官方插件总表](../crates/plugins/docs/README.md) 的键表；`auth.stateful.*` 是 [认证配置](../crates/plugins/docs/AUTH.md#配置) | 配置参考里这些键的行是索引，可写缺省值与用途，完整取值、范围与校验以 README 为准；同一个键在多份键表里写出的缺省值由 `docs-check` 核对一致 |
 | 公开 API 语义、错误、上限常量、跨进程名字与改名、失败分类与 HTTP 映射 | [产品规格](SPEC.md) | 写 API 名加一句用途，再链接 |
-| 运维命令的入口分发、两档、全局选项、输出形状与退出码，启动档改写的键与命令进程里各能力的结局 | [产品规格第 2 节](SPEC.md#2-应用依赖和入口) 与 [第 2.1 节](SPEC.md#21-命令进程) | 写命令名加一句用途，再链接；写法教程见 [运维命令](guide/09-commands.md) |
+| 运维命令的入口分发、两档、全局选项、输出形状与退出码，启动档改写的键与命令进程里各能力的结局 | [产品规格第 2 节](SPEC.md#2-应用依赖和入口) 与 [第 2.1 节](SPEC.md#21-命令进程) | 写命令名加一句用途，再链接；写法教程见 [运维命令](guide/04-commands.md) |
 | 失败分类的一句话定义与重试判定 | [术语表的失败分类](GLOSSARY.md#失败分类) | 同上 |
 | Resident 归属、fence、`max_call` 与 `max_reply` 上限 | [Resident](../crates/runtime/docs/RESIDENT.md) | 同上 |
 | 认证与撤销 | [认证](../crates/plugins/docs/AUTH.md) | 同上 |

@@ -1,6 +1,6 @@
 # 内核、传输层与应用主包（Crates）
 
-本目录存放 kxed 的底层契约内核、过程宏、多进程传输层与应用主包（facade）。日常开发业务应用时只需依赖 `kxed` 主包；编写独立插件或底层扩展时按需依赖 `kxed-core`。
+本目录存放 kxed 的底层契约内核、过程宏、多实例传输层与应用主包（facade）。日常开发业务应用时只需依赖 `kxed` 主包；编写独立插件或底层扩展时按需依赖 `kxed-core`。
 
 6 大核心运行时能力位于 [`crates/runtime/`](runtime/README.md)，30 个按 feature 选装的官方插件位于 [`crates/plugins/`](plugins/docs/README.md)，服务端驱动界面栈位于 [`crates/livecell/`](livecell/README.md)。
 
@@ -29,5 +29,5 @@ flowchart LR
 
 架构与组装边界：
 
-- **默认装配与统一生命周期**：`kxed` 主包默认挂载五大内置能力包（见 [SPEC 第 3.1 节](../docs/SPEC.md#31-plugin-系统)），并在 `topic/` 与 `events.rs` 中基于 `kxed-runtime` 实现 `push` 与 `broadcast`；业务与官方插件通过 `App::plugin(..)` 接入同一张依赖图与逆序停机流程。
+- **默认装配与统一生命周期**：`kxed` 主包默认挂载 `kxed-runtime` 内的六大核心能力（见 [SPEC 第 3.1 节](../docs/SPEC.md#31-plugin-系统)），并在 `topic/` 与 `events/` 中基于 `kxed-runtime` 实现 `push` 与 `broadcast`；业务与官方插件通过 `App::plugin(..)` 接入同一张依赖图与逆序停机流程。
 - **插件与性能门禁位置**：数据库、缓存、认证授权、检索与官方插件位于 [`crates/plugins/`](plugins/docs/README.md)，Livecell / SDUI / Fly 位于 [`crates/livecell/`](livecell/README.md)；全链路性能门禁位于 [`benchmark/`](../benchmark/README.md)。完整目录规范见 [`LAYOUT.md`](../docs/LAYOUT.md)。

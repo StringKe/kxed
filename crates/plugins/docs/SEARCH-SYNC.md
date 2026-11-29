@@ -84,7 +84,7 @@ flowchart TD
 Outbox 自增主键 `id` 即文档版本号：
 
 - **原生支持外部版本的引擎（Elasticsearch、OpenSearch、ClickHouse、`MemoryEngine`）**：引擎直接拒绝版本号不高于当前已存版本的乱序写入（返回 `Ignored`），即使两个节点并发投递同一主键也绝不会让旧数据覆盖新数据。
-- **无外部版本的引擎（Meilisearch、Typesense）**：通过「单进程串行提交 + 领取排除同键活跃租约 + 3/4 租约截止禁发 + 全量导入写后重读复核」将并发乱序窗口压缩到极窄范围；对极端网络停顿下零乱序有硬性要求的场景，请选用 Elasticsearch、OpenSearch 或 ClickHouse。
+- **无外部版本的引擎（Meilisearch、Typesense）**：通过「单实例串行提交 + 领取排除同键活跃租约 + 3/4 租约截止禁发 + 全量导入写后重读复核」将并发乱序窗口压缩到极窄范围；对极端网络停顿下零乱序有硬性要求的场景，请选用 Elasticsearch、OpenSearch 或 ClickHouse。
 
 ## 全量导入与零停机重建
 

@@ -6,6 +6,10 @@
 "/docs/reference/livecell/notifications" = "/docs/reference/livecell/realtime"
 "/docs/reference/rpc" = "/docs/concepts/procedure"
 "/docs/plugins/rpc" = "/docs/concepts/procedure"
+"/docs/guide/routing" = "/docs/guide/http-advanced"
+"/docs/guide/responses" = "/docs/guide/http-advanced"
+"/docs/guide/http-extras" = "/docs/guide/files-storage"
+"/docs/guide/api" = "/docs/guide/openapi-http-client"
 
 [names."docs/DESIGN.md"]
 "设计目标" = "goals"
@@ -34,7 +38,9 @@
 [names."docs/LAYOUT.md"]
 "分层和依赖方向" = "layering"
 "顶层目录" = "directories"
-"Event、Presence 与 Resident 能力 crate" = "capability-crates"
+"kxed-runtime（Fabric）" = "runtime-fabric"
+"kxed-runtime（Task）" = "runtime-task"
+"Procedure、Event、Presence 与 Resident 能力模块" = "capability-crates"
 "kxed facade 与默认 assembly" = "facade"
 "官方 integration plugin" = "official-plugins"
 "Examples、benchmark 与部署示例" = "examples"
@@ -106,6 +112,7 @@
 "四个页面各自要什么" = "pages"
 "生命周期与部署" = "lifecycle-deploy"
 "登录、账户与租户" = "accounts"
+"常见排错" = "troubleshooting"
 "下一步" = "next-steps"
 
 [names."crates/plugins/docs/AUTH.md"]

@@ -90,7 +90,7 @@ App::new().cron(
 将 Livecell 页面嵌入第三方宿主 WebView 或 iframe 时，需放开页面专属 CSP 的 `frame-ancestors`，并在无第三方 Cookie 环境下改用 Bearer 子协议握手：
 
 1. **放行宿主嵌入域名**：在配置中覆写 `livecell.content_security_policy` 的 `frame-ancestors` 为宿主域名（全站 `security.headers.content_security_policy` 仅在响应无 CSP 头时兜底，Livecell 页面自带策略优先，见 [配置参考](CONFIGURATION.md)）。
-2. **WebSocket 免 Cookie 鉴权**：客户端升级请求携带 `Sec-WebSocket-Protocol: bearer.<token>`，服务端验证通过后固定回显 `kxed.bearer`，详见 [WebSocket 教程](guide/03-websocket.md)。
+2. **WebSocket 免 Cookie 鉴权**：客户端升级请求携带 `Sec-WebSocket-Protocol: bearer.<token>`，服务端验证通过后固定回显 `kxed.bearer`，详见 [WebSocket 教程](guide/24-websocket.md)。
 
 ### Webhook 按业务 id 去重
 
@@ -141,7 +141,7 @@ async fn claim_control(ctx: &AppCtx, uid: &str, device_id: &str) -> Result<(), A
 ```
 
 - **续租与崩溃释放**：主控端在心跳中调用 `renew` 续期；设备断网或崩溃后租约在 `ttl` 到期后自动释放，其他设备即可 `acquire` 接手。
-- **集群后端要求**：多进程部署必须设置 `cache.backend = "redis"`，详见 [device-lease 说明](../crates/plugins/docs/DEVICE-LEASE.md)。
+- **集群后端要求**：多实例部署必须设置 `cache.backend = "redis"`，详见 [device-lease 说明](../crates/plugins/docs/DEVICE-LEASE.md)。
 
 ## Fly 后台
 

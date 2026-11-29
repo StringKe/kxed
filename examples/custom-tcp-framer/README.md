@@ -10,7 +10,7 @@
 
 ## 本地运行
 
-在仓库根目录启动服务，HTTP 默认监听 `127.0.0.1:8080`，具名 TCP `lines` 默认监听 `127.0.0.1:9443`（可用 `KXED__SERVER__TCP__LISTENERS__LINES__BIND` 覆盖，见 [配置教程](../../docs/guide/08-config.md)）：
+在仓库根目录启动服务，HTTP 默认监听 `127.0.0.1:8080`，具名 TCP `lines` 默认监听 `127.0.0.1:9443`（可用 `KXED__SERVER__TCP__LISTENERS__LINES__BIND` 覆盖，见 [配置教程](../../docs/guide/03-config.md)）：
 
 ```bash
 cargo run --locked -p kxed-example-custom-tcp-framer

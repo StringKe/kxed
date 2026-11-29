@@ -190,7 +190,7 @@ App::new()
 | 入口 | 适用场景 | 自动管理的组件与约束 |
 | --- | --- | --- |
 | `FlyAccountPlugin::seaorm(base, home)` | 标准数据库后台（推荐） | 返回依赖 `SeaOrmPlugin` 的 `FlyDatabaseAccountPlugin`；自动建 `kxed_auth_subjects`、`kxed_auth_records`、`kxed_session_records` 表（审计列随 `audit.actor_id_type`，`session.backend` 禁写 `memory`/`redis`），在 `with_panels` 的 `FlyPanels` 中交出 `accounts()`、`connection()`、`notifications()`、`queue_admin()`、`request_log()` |
-| `FlyAccountPlugin::database(accounts)` | 自定义 `AccountService`、调整 `SeaOrmAccountService::with_password_params` 或放入具名 guard | 自行构造 `Arc<FlyAccounts>`（`FlyAccounts::new(base, home, service)`，可选 `.with_guard(guard)?`），与 `seaorm` 共用数据库会话与认证表，但不读取 `fly.accounts.totp_key`；需连库构造时放入 `App::plugins_with` 闭包（详见 [运维命令教程](../../../docs/guide/09-commands.md#命令进程里各能力的结局)） |
+| `FlyAccountPlugin::database(accounts)` | 自定义 `AccountService`、调整 `SeaOrmAccountService::with_password_params` 或放入具名 guard | 自行构造 `Arc<FlyAccounts>`（`FlyAccounts::new(base, home, service)`，可选 `.with_guard(guard)?`），与 `seaorm` 共用数据库会话与认证表，但不读取 `fly.accounts.totp_key`；需连库构造时放入 `App::plugins_with` 闭包（详见 [运维命令教程](../../../docs/guide/04-commands.md#命令进程里各能力的结局)） |
 | `FlyAccountPlugin::new(accounts)` | 需要自选 Session 后端（如 Redis）或自定义认证存储 | 仅挂载账户路由；应用需自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions().with_access(accounts.clone())` |
 
 关键装配与密钥规则：
@@ -339,7 +339,7 @@ admin.remove_member(user, "acme").await?;
 
 ### 账户运维命令
 
-注册 `FlyAccountPlugin` 后，应用二进制自带 16 条 `./app fly ...` 运维子命令（底层经 `FlyAccounts::admin()` 写入，通用 `--json` / `--force` 规则见[运维命令教程](../../../docs/guide/09-commands.md)，退出码定义见 [SPEC 第 2 节](../../../docs/SPEC.md#2-应用依赖和入口)；新库首次执行命令前请先运行 `./app migrate up`）：
+注册 `FlyAccountPlugin` 后，应用二进制自带 16 条 `./app fly ...` 运维子命令（底层经 `FlyAccounts::admin()` 写入，通用 `--json` / `--force` 规则见[运维命令教程](../../../docs/guide/04-commands.md)，退出码定义见 [SPEC 第 2 节](../../../docs/SPEC.md#2-应用依赖和入口)；新库首次执行命令前请先运行 `./app migrate up`）：
 
 | 命令 | 作用说明 | 标准输入 |
 | --- | --- | --- |
@@ -573,7 +573,7 @@ panel.register(&runtime)?;
 | 列表视图 | 按时间倒序游标翻页：收到时间（本地时区）、HTTP 方法、路由模板、着色状态码、总耗时（ms）、SQL 条数、SQL 耗时（ms）与可复制 `x-request-id` |
 | 详情视图 | 请求头尾摘要、按 SQL 形状聚合的调用统计（语句模板、次数、耗时、失败数）及请求期间捕获的 warn/error 日志 |
 | 权限与脱敏 | 准入规则与队列页一致（仅限 `Operators` 运维人员，纯只读）；不记录 query string、请求头、请求体与 SQL 绑定参数（详见 [inspect README](../../plugins/docs/INSPECT.md#记录什么)） |
-| 单进程内存范围 | 仅展示当前连接落点进程内存中的近期请求（淘汰后打开详情返回 404，重启清空）；多副本全链路检索请开启 `otel` 接入 OpenTelemetry Collector |
+| 单实例内存范围 | 仅展示当前连接落点实例内存中的近期请求（淘汰后打开详情返回 404，重启清空）；多副本全链路检索请开启 `otel` 接入 OpenTelemetry Collector |
 
 ## Resource 与页面
 

@@ -31,32 +31,32 @@ const CARDS: [Card; 4] = [
         badge: "#[query]",
         title: "Procedure 双模检索",
         text: "同一个 #[query] 同时暴露 GET /api/docs/search 与 POST /_rpc/docs.search，实时检索站内文档并展示请求与响应 JSON。",
-        link: ("读 Procedure 教程", "docs/guide/23-procedures.md"),
+        link: ("读 Procedure 教程", "docs/guide/02-procedures.md"),
     },
     Card {
         demo: "resident/likes",
         badge: "#[resident]",
         title: "有状态实体计数",
         text: "点赞计数托管在单实例 Resident 中，并发点击按到达顺序串行更新内存状态并广播给所有打开的页面。",
-        link: ("读 Resident 教程", "docs/guide/06-residents.md"),
+        link: ("读 Resident 教程", "docs/guide/14-residents.md"),
     },
     Card {
         demo: "event/fan-out",
         badge: "#[event]",
         title: "事件多订阅者扇出",
         text: "调用一次 ctx.emit 发布领域事件，三个独立的 #[on] 订阅者各自异步处理并把执行记录实时推回面板。",
-        link: ("读事件教程", "docs/guide/07-events.md"),
+        link: ("读事件教程", "docs/guide/12-events.md"),
     },
     Card {
         demo: "cron/heartbeat",
         badge: "App::cron",
         title: "周期计划真实心跳",
         text: "当前站点进程内注册的每分钟 Cron 调度器，下方展示最近一次真实触发时刻与下一轮倒计时。",
-        link: ("读定时任务教程", "docs/guide/05-cron.md"),
+        link: ("读定时任务教程", "docs/guide/11-cron.md"),
     },
 ];
 
-const EXTRA_LINKS: [&str; 1] = ["docs/guide/03-websocket.md"];
+const EXTRA_LINKS: [&str; 1] = ["docs/guide/24-websocket.md"];
 
 pub fn linked() -> impl Iterator<Item = &'static str> {
     CARDS.iter().map(|card| card.link.1).chain(EXTRA_LINKS)

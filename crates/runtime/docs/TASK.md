@@ -75,7 +75,7 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 
 ### 输入与结果上限
 
-单机与多进程共用统一的编码上限常量（经 `kxed::limits` 导出，预留 1KiB wire 帧头；更大载荷应存入对象存储或数据库，Task 仅传引用）：
+单机与多实例共用统一的编码上限常量（经 `kxed::limits` 导出，预留 1KiB wire 帧头；更大载荷应存入对象存储或数据库，Task 仅传引用）：
 
 | 声明常量 | 上限 | 下限与用途 |
 |---|---|---|

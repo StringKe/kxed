@@ -36,7 +36,7 @@
 | `seaorm` | `seaorm` | SeaORM 数据库连接、审计、租户与乐观锁 | `seaorm-postgres`, `seaorm-mysql`, `seaorm-sqlite`, `seaorm-migration`, `seaorm-decimal`, `seaorm-time`, `seaorm-stream`, `seaorm-object-store`, `testing` |
 | `search` | `search` | 全文检索与同步中继 | `search-http`, `search-elasticsearch`, `search-opensearch`, `search-clickhouse`, `search-meilisearch`, `search-typesense`, `search-lake` |
 | `security` | `security` | 限流、CORS、安全头与来源校验 | `security-redis` |
-| `session` | `session` | 会话管理与吊销存储 | `session-redis`, `session-sql`, `session + seaorm-sqlite`, `session + seaorm-postgres`, `session + seaorm-mysql` |
+| `session` | `session` | 会话管理与吊销存储 | `session-redis`, `session-sql`（数据库驱动按需搭配 `seaorm-sqlite` / `seaorm-postgres` / `seaorm-mysql`） |
 | `settings` | `settings` | 强类型运行时配置分组与持久化 | `settings-fly` |
 | `state_machine` | `state-machine` | 持久化有限状态机与幂等流转 | `state-machine-redis`, `state-machine-sql`, `state-machine-sqlite`, `state-machine-postgres`, `state-machine-mysql` |
 | `templates` | `templates` | MiniJinja 服务端模板渲染 | `templates-autoreload` |

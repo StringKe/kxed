@@ -18,13 +18,13 @@ flowchart LR
 
 ## 本地运行
 
-单进程默认读写工作目录下的 `resident-sql.sqlite`，在仓库根目录一键启动并监听 `127.0.0.1:8080`：
+单实例默认读写工作目录下的 `resident-sql.sqlite`，在仓库根目录一键启动并监听 `127.0.0.1:8080`：
 
 ```bash
 cargo run --locked -p kxed-example-resident-sql
 ```
 
-多进程集群部署时，将各节点的 `KXED__DATABASE__URL` 指向同一个共享 PostgreSQL 并配置 Fabric 互联参数（见 [多进程教程](../../docs/guide/10-cluster.md)）：
+多实例集群部署时，将各节点的 `KXED__DATABASE__URL` 指向同一个共享 PostgreSQL 并配置 Fabric 互联参数（见 [多实例集群教程](../../docs/guide/16-cluster.md)）：
 
 ```bash
 KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked -p kxed-example-resident-sql

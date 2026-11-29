@@ -26,12 +26,12 @@ flowchart LR
 
 ## 2. Workspace 和依赖方向
 
-- **设计问题**：若能力包或官方插件直接依赖顶层 `kxed` 或内部通信层 `kxed-runtime`，第三方插件就会被迫拉入全量依赖图甚至形成循环依赖。
-- **取舍结论**：工作区严格按「契约内核（`kxed-core`）<- 运行时能力（`kxed-runtime`）/ 界面引擎（`kxed-livecell`）/ 官方插件（`kxed-plugins`）<- 顶层宿主（`kxed`）」单向分层。
+- **设计问题**：若能力包或官方插件反向依赖顶层 `kxed`，第三方插件就会被迫拉入全量依赖图甚至形成循环依赖。
+- **取舍结论**：工作区严格按 6 层单向无环边界划分（Layer 0 叶子包 -> Layer 1 宏与迁移 -> Layer 2 `kxed-core` 与 `kxed-livecell` -> Layer 3 `kxed-runtime` -> Layer 4 `kxed-plugins` -> Layer 5 `kxed` 顶层宿主）。
 - **机制要点**：
-  - `kxed-runtime` 的 `procedure` 与 `task` 模块不依赖 `fabric`，跨进程路由由 `kxed` 私有装配经 SPI 反向注入。
-  - Livecell 运行时、SDUI 组件库与 Fly 管理后台拆成三层独立于 `kxed-core` 的包，仅通过宿主适配器 `kxed-plugins` 接入生命周期。
-  - 完整的四层 Cargo 依赖图与目录职责见 [仓库布局](LAYOUT.md)。
+  - `kxed-runtime` 的 `procedure` 与 `task` 模块不依赖 `fabric`，跨节点路由由 `kxed` 私有装配经 SPI 反向注入；`kxed-plugins` 的基础插件只依赖 `kxed-core`，涉及 Procedure 或集群转发的插件按需通过可选 feature 依赖 `kxed-runtime`。
+  - Livecell 运行时、SDUI 组件库与 Fly 管理后台聚合在独立于 `kxed-core` 的 `kxed-livecell` 包内（按 feature 分层），通过宿主适配器 `kxed-plugins` 接入生命周期。
+  - 完整的 6 层 Cargo 依赖图与目录职责见 [仓库布局](LAYOUT.md)。
 
 ## 3. Facade 和 prelude
 
@@ -72,7 +72,7 @@ flowchart LR
 - Presence 的 `FrameJsonError`、`FrameDeliveryError` 与 `FrameSink` 的 `FrameSendError`
 - `#[doc(hidden)]` 的 `EventWireError`、`HandleFailure`、`DispatchRemoteError`
 - Task 与 Mesh 的 SPI 错误 `RemoteExecuteError`、`CronHandoffError`、`MeshHandlerError`、`MeshAskError`
-- Fabric 内部 crate 的 `CodecError`、`AskError`、`AckError`、`AskHandlerError`、`FabricConfigError` 与 `LocalPushError`（`kxed-runtime`，应用不直接依赖，facade 只在宏私有路径再导出 `AskHandlerError`）
+- Fabric 模块（`kxed-runtime`）内部的 `CodecError`、`AskError`、`AckError`、`AskHandlerError`、`FabricConfigError` 与 `LocalPushError`（应用不直接依赖，facade 只在宏私有路径再导出 `AskHandlerError`）
 
 字段全部公开的 `pub struct *Config` 同样强制带 `#[non_exhaustive]`，通过配置加载或 `Default` 加 `with_*` 构造，保证新增配置键不破坏下游编译。
 
@@ -151,7 +151,7 @@ flowchart LR
 ### 3.6 进程内状态的降级信号
 
 - **设计问题**：单机开发常用的内存缓存、内存会话或本地 SQLite 在扩到多副本后会发生状态分裂，但运行期动态入群时若直接拉低 `/readyz` 会导致全集群同时摘流下线。
-- **取舍结论**：注入只升不降的拓扑锁存器 `ProcessTopology`（兼顾静态 `fabric.seeds` 与运行期 gossip 发现）。启动时已处集群且未在 `fabric.allow_process_local` 承认的进程内后端直接拒绝启动；运行期才入群则写 warn 并将对应 `*_degraded` 指标置 1，保持 `/readyz` 可用。Livecell 本地上传不设豁免，多进程强制使用共享对象存储。
+- **取舍结论**：注入只升不降的拓扑锁存器 `ProcessTopology`（兼顾静态 `fabric.seeds`、显式 `fabric.discovery.mode` 与运行期 gossip 发现）。启动时已处集群且未在 `fabric.allow_process_local` 承认的进程内后端直接拒绝启动；运行期才入群则写 warn 并将对应 `*_degraded` 指标置 1，保持 `/readyz` 可用。Livecell 本地上传不设豁免，多实例集群强制使用共享对象存储。
 
 ## 4. 宏和 registration
 
@@ -164,7 +164,7 @@ flowchart LR
 
 ### 4.2 `#[event]` 和 `#[on]`
 
-- **取舍结论**：`#[on(E)]` 默认采用单进程本地投递 `OnDelivery::Once`，避免应用从单机扩到 N 副本后发信或写库副作用静默放大 N 倍；需全节点广播刷新本地缓存时显式声明 `every_process`。
+- **取舍结论**：`#[on(E)]` 默认采用单实例本地投递 `OnDelivery::Once`，避免应用从单实例扩到 N 副本后发信或写库副作用静默放大 N 倍；需全实例广播刷新本地缓存时显式声明 `every_process`。
 - **机制要点**：`#[on(E, durable)]` 复用持久 Task 存储，每次 `ctx.emit` 为各订阅者接纳 `kxed.event.durable` 任务（带 `.within(&txn)` 时同事务加写一条 `after commit` 记录，确保内存订阅也在提交后触发）。`every_process` 作用域内通过 task-local 禁止再次提交 Task 或 `emit`，阻断级联风暴。
 
 ### 4.3 `#[dispatch]`
@@ -315,7 +315,7 @@ chitchat gossip 成员投影、可插拔发现与全网状加密 TCP 会话管�
 
 ## 17. 配置和地址
 
-零集群配置的单机进程默认在 `127.0.0.1:0` 分配临时 Fabric 端口，同机运行多个应用互不冲突（启用 `fabric.discovery.mode` 时同样可沿用临时端口发现对端，配置 `fabric.seeds` 后默认取 `127.0.0.1:7900` 与 `7901`）。
+零集群配置的单实例默认在 `127.0.0.1:0` 分配临时 Fabric 端口，同机运行多个应用互不冲突（启用 `fabric.discovery.mode = "multicast"` 或 `"storage"` 且未配 `seeds` 时同样可沿用临时端口免冲突；配置 `fabric.seeds` 或显式 `fabric.discovery.mode = "seeds"` 时默认取 `127.0.0.1:7900` 与 `7901`）。
 
 多节点部署要求 advertise 为对端可达的单播地址（通配 bind 可由 `fabric.advertise_cidr` 或 `fabric.pod_ip` 自动补齐）；`fabric.node_id` 与严格递增的 `fabric.generation` 必须成对显式配置或同时省略；`fabric.placement.quorum` 默认按 `expected_nodes / 2 + 1` 推导，详见 [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md#失效检测与-session-生命周期的配置)。
 

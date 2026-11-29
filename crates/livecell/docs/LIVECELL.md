@@ -828,7 +828,7 @@ impl LiveComponent for Slugger {
 | `livecell.forward.enabled` 与进程形态 | 激活行为 |
 | --- | --- |
 | 非 `false` + 接公开连接 + 已启用组网（`fabric.discovery.mode` 或 `fabric.seeds`） | 启动即建立转发器并激活 pinned tag 归址、Relay 扇出、资产预热与 `recovery = auto` |
-| 非 `false` + 接公开连接 + 单进程启动 | 预建转发器并输出 forward 指标；运行期首次发现集群成员（`is_cluster_observed`）时自动激活上述能力 |
+| 非 `false` + 接公开连接 + 单实例启动 | 预建转发器并输出 forward 指标；运行期首次发现集群成员（`is_cluster_observed`）时自动激活上述能力 |
 | `false`，或 `auto` 且不接公开连接（如后台 worker） | 不建转发器，不输出 `kxed_livecell_streams` 等流指标；`recovery = auto` 单独随集群成员激活 |
 | 显式 `true` 但不接公开连接 | 服务进程在 `build` 与 `config check` 时直接报错；CLI 启动档命令（`./app <command>`）自动按 `false` 忽略，无需拆分配置文件 |
 

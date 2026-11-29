@@ -333,7 +333,7 @@ kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-example-full-backend tas
 kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-example-full-backend stat --remote 127.0.0.1:9090 --cluster
 ```
 
-不加 `-it` 时无交互终端，执行破坏性子命令须带 `--force`；`split` 拓扑下任选 `public` 或 `background` Pod 均可操作同一份共享 Task 存储，完整子命令见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
+不加 `-it` 时无交互终端，执行破坏性子命令须带 `--force`；`split` 拓扑下任选 `public` 或 `background` Pod 均可操作同一份共享 Task 存储，完整子命令见 [运维命令](../../docs/guide/04-commands.md#内建命令)。
 
 ## 验证
 

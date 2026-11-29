@@ -15,25 +15,25 @@ Fabric 的本机投递复用与 `N>1` 相同的 local mailbox、ask table、ack 
 
 ## 2. 成员和 mesh
 
-每个进程内的 Fabric 拆分为成员面（UDP gossip 维护存活视图与节点能力）与数据面（加密 TCP session 可靠传输业务帧），成员视图直接驱动数据面建拆连接：
+每个实例内的 Fabric 拆分为成员面（UDP gossip 维护存活视图与节点能力）与数据面（加密 TCP session 可靠传输业务帧），成员视图直接驱动数据面建拆连接：
 
 ```mermaid
 flowchart TB
-    subgraph A["进程 A"]
+    subgraph A["实例 A"]
         a_call["业务调用：tell、ask"] --> a_route{"目标在本机？"}
         a_route -->|"是"| a_box["本机 mailbox，不经过 socket"]
         a_route -->|"否"| a_sess["数据面：session"]
         a_mem["成员面：gossip，维护成员视图"] -.->|"决定与谁建 session"| a_sess
     end
-    subgraph B["进程 B"]
+    subgraph B["实例 B"]
         b_mem["成员面：gossip，维护成员视图"] -.->|"决定与谁建 session"| b_sess["数据面：session"]
         b_sess --> b_box["本机 mailbox，交给 handler"]
     end
     a_mem <-->|"UDP：成员、能力、放置视图指纹"| b_mem
-    a_sess <-->|"TCP：每对进程一条，Noise 握手后加密"| b_sess
+    a_sess <-->|"TCP：每对实例一条，Noise 握手后加密"| b_sess
 ```
 
-节点启动后经 `fabric.seeds`、`fabric.discovery.mode = "multicast"`（同集群 AEAD 组播信标）或宿主注入的 `FabricHandle::discover_peers`（`fabric.discovery.mode = "storage"` 共享控制表心跳）同步 `NodeId`、generation、能力位与放置指纹，存活节点间由较小 `NodeId` 一方主动建立唯一双向 TCP session；成员离开或换代时淘汰旧连接。
+节点启动后按选定的 `fabric.discovery.mode` 组网：`fabric.discovery.mode = "multicast"`（本机/局域网同集群 AEAD 组播信标）、`"storage"`（云 VPC 经宿主注入的 `FabricHandle::discover_peers` 读写共享 SQL/Redis 控制表心跳）或 `"seeds"` 搭配 `fabric.seeds`（固定种子 / K8s；省略 `mode` 且配了 `seeds` 时自动归入 `"seeds"`，未配则归入 `"none"` 单实例）。各存活实例同步 `NodeId`、generation、能力位与放置指纹，由较小 `NodeId` 一方主动建立唯一双向 TCP session；成员离开或换代时淘汰旧连接。
 
 ### 2.1 成员面
 

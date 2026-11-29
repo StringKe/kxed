@@ -92,9 +92,9 @@ fn section_switcher(library: &Library, active_key: Option<&str>) -> Html {
 pub fn docs_home_sidebar(library: &Library) -> Html {
     let quick_paths = [
         "docs/guide/01-start.md",
-        "docs/guide/23-procedures.md",
-        "docs/guide/16-database.md",
-        "docs/guide/13-auth.md",
+        "docs/guide/02-procedures.md",
+        "docs/guide/05-database.md",
+        "docs/guide/07-auth.md",
         "docs/MODEL.md",
         "docs/CONFIGURATION.md",
     ];

@@ -108,4 +108,4 @@ async fn acquire_round(ctx: &AppCtx, device: &str) -> Result<Lease, AppErr> {
 部署与容灾说明：
 
 - **失联自动释放**：持有设备断网或客户端闪退后，最多等待一个 `ttl` 自然过期，其他设备即可无阻碍 `acquire`。
-- **多进程共享要求**：多实例部署必须将 `cache.backend` 设为 `"redis"`，使租约与跨节点 WebSocket 踢线（经 Presence `SharedConnectionControl`）全集群一致生效。租约键前缀为 `device-lease:<uid_hex>`。
+- **多实例共享要求**：多实例部署必须将 `cache.backend` 设为 `"redis"`，使租约与跨节点 WebSocket 踢线（经 Presence `SharedConnectionControl`）全集群一致生效。租约键前缀为 `device-lease:<uid_hex>`。

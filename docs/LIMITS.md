@@ -1,6 +1,6 @@
 # 容量与限制
 
-本文汇总 kxed 单进程与集群内的固定容量上限、内存预算、停机超时与平台支持范围。所有队列、连接槽和缓冲区均在请求准入阶段限额：额度耗尽时立即返回明确的拒绝错误（如 503 或 429），不使用无界通道，也不静默丢弃任务。
+本文汇总 kxed 单实例与集群内的固定容量上限、内存预算、停机超时与平台支持范围。所有队列、连接槽和缓冲区均在请求准入阶段限额：额度耗尽时立即返回明确的拒绝错误（如 503 或 429），不使用无界通道，也不静默丢弃任务。
 
 可调配置项的取值范围见 [配置参考](CONFIGURATION.md)；过载压测判据见 [BENCH 第 2.1 节](../benchmark/docs/BENCH.md#21-有界资源)。
 
@@ -17,7 +17,7 @@
 | `ask` 与 `ack` 等待槽 | 各 1024 个 | 槽满返回 `Overloaded` 或 `Busy`；`crates/runtime/src/fabric/types/mod.rs` |
 | 远端 `ask` 登记表与取消队列 | 登记表 1024 个，取消队列有界 | 满额拒绝新的远端 `ask`；`crates/runtime/src/fabric/session/remote_cancel.rs`、`crates/runtime/src/fabric/session/mod.rs` |
 | 应答（Reply）队列 | 每条会话 256 条（上限约 16.5MiB） | 每槽预留 67630 字节，与信用窗口一一对应；`crates/runtime/src/fabric/types/mod.rs`、`crates/runtime/src/fabric/session/core.rs` |
-| 集群活跃节点数上限 | 32 个活进程 | 超出时仅放置面降级（`over_limit`），HTTP/WS 连接、本机任务与已收敛节点的 `/readyz` 正常服务（见 `benchmark/docs/BENCH.md` O7）；`crates/runtime/src/fabric/types/mod.rs`、`crates/runtime/src/fabric/handle/mesh/members.rs` |
+| 集群活跃节点数上限 | 32 个活实例 | 超出时仅放置面降级（`over_limit`），HTTP/WS 连接、本机任务与已收敛节点的 `/readyz` 正常服务（见 `benchmark/docs/BENCH.md` O7）；`crates/runtime/src/fabric/types/mod.rs`、`crates/runtime/src/fabric/handle/mesh/members.rs` |
 
 ### 1.2 HTTP、长连接与网络传输
 
@@ -49,10 +49,10 @@
 | 资源项 | 固定上限 | 超限行为与源码位置 |
 |---|---:|---|
 | 全集群在线用户路由表 | 262144 条，且用户 ID 总字节上限 64MiB | 满额拒绝新连接绑定用户 ID；`crates/runtime/src/fabric/session/presence/mod.rs` |
-| 单进程持有在线用户路由 | 默认 8192，范围 `1..=262144` | `presence.max_owner_routes`（集群一致键），同时限制单节点路由快照大小；`crates/runtime/src/presence/config.rs` |
-| Topic 房间订阅关系 | 单连接最多 256 个；单进程 `server.connections.max × 16`（默认 65536），键总长 16MiB | 超限返回 `Reject::Busy`；`crates/kxed/src/topic/mod.rs` |
+| 单实例持有在线用户路由 | 默认 8192，范围 `1..=262144` | `presence.max_owner_routes`（集群一致键），同时限制单节点路由快照大小；`crates/runtime/src/presence/config.rs` |
+| Topic 房间订阅关系 | 单连接最多 256 个；单实例 `server.connections.max × 16`（默认 65536），键总长 16MiB | 超限返回 `Reject::Busy`；`crates/kxed/src/topic/mod.rs` |
 | 跨节点查询 Topic 在线成员 | 全进程跨节点并发查询最多 64 个 | 占 Fabric `ask` 槽位的 1/16，剩余名额不足 `min(对端节点数, 8)` 时立即回 503 `Busy`；`crates/runtime/src/presence/runtime/members.rs` |
-| Presence 房间成员实时跟踪 | 单进程 16384 条 `(topic, 连接)`，单条元数据上限 512B | 单次最多读 1024 名成员；变更队列上限 16384 条，溢出时丢弃积压并全量重同步对应 topic（见 [成员跟踪](../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)）；`crates/runtime/src/presence/tracking.rs` |
+| Presence 房间成员实时跟踪 | 单实例 16384 条 `(topic, 连接)`，单条元数据上限 512B | 单次最多读 1024 名成员；变更队列上限 16384 条，溢出时丢弃积压并全量重同步对应 topic（见 [成员跟踪](../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪)）；`crates/runtime/src/presence/tracking.rs` |
 | Event 内存订阅者队列 | 每个订阅函数 256 项且 1MiB；全进程总计 64MiB | 队列满时丢弃事件并累加 `kxed_event_drop_total`；`crates/runtime/src/event/fanout/mod.rs` |
 | 流式 Procedure 与权限复查 | 流缓冲 16 项（`STREAM_BUFFER`）；Livecell 页收件箱 32 项 | 缓冲满时生产端背压等待；同一会话多条流合并为每秒最多 1 次认证库查询，每 15s 复查一次角色权限与 `Policy`；`crates/runtime/src/procedure/output.rs`、`crates/runtime/src/procedure/recheck.rs` |
 | 长连接登录态定期复查 | 带身份 `Socket`、SSE 与 Livecell 连接每秒最多复查 1 次 | 空闲连接按会话哈希错峰查询（N 个活跃会话约每秒 N 次查询）；原生 `Ws` 按业务调用频次与 [AUTH 撤销与活动](../crates/plugins/docs/AUTH.md#撤销与活动) 复查；`crates/core/src/stream_guard/credential.rs` |
@@ -75,7 +75,7 @@
 | SQL 任务速率限制与进度查询 | 无待跑任务时零查询；有候选任务时每项限额最多 2 次读 | 唯一键随终态清理批次回收；`TaskHandle::progress()` 按子任务数走索引统计；`crates/runtime/src/task/storage/sql` |
 | 任务与业务共用单个 SQLite 文件 | 业务池（默认 20）+ 健康探测 1 + 任务池（默认 4）争用单文件写锁 | 按 `busy_timeout`（默认 5s）排队等锁，高频提交任务会推高业务写入尾延迟（见 [S27](../benchmark/docs/BENCH.md#39-性能面)），重度写入建议配独立 `tasks.storage.url`；`crates/runtime/src/task/storage/sql/driver/sqlite/mod.rs` |
 
-使用外部数据库或 Redis 持久化后台任务时，总积压容量取决于外部存储空间，不受单进程 `ready.items` 限制（协议细节见 [Task 存储协议](../crates/runtime/docs/STORAGE.md)，压测记录见 [BENCH 第 2.1 节](../benchmark/docs/BENCH.md#21-有界资源) 与 [第 3.9 节](../benchmark/docs/BENCH.md#39-性能面)）。
+使用外部数据库或 Redis 持久化后台任务时，总积压容量取决于外部存储空间，不受单实例 `ready.items` 限制（协议细节见 [Task 存储协议](../crates/runtime/docs/STORAGE.md)，压测记录见 [BENCH 第 2.1 节](../benchmark/docs/BENCH.md#21-有界资源) 与 [第 3.9 节](../benchmark/docs/BENCH.md#39-性能面)）。
 
 ### 1.6 Resident 与插件执行池
 
@@ -94,7 +94,7 @@
 |---|---:|---|
 | 入站签名令牌与加密密文长度 | 签名 token 与签名 URL 各 16KiB；密文最长 65536 字符（明文 49119B） | 解密验签前直接拦截：超长签名回 403 `signature_invalid`，超长密文回 400 `decrypt_failed`；`crates/core/src/crypto/` |
 | 安全插件请求体与限流桶 | 请求体最大 1GiB；代理转发头总长 2048B；内存限流桶 65536 个 | 请求体超限回 413，转发头超长或限流桶满回 503；`crates/plugins/src/security/config/mod.rs`、`crates/plugins/src/security/rate.rs` |
-| 业务代码内 `RateLimiter` | 单进程最多注册 64 种配额，每种配额最多 65536 个计数键 | 键表满时对新键回 503 `rate_limit_unavailable`（每秒最多执行一次过期键清理）；`crates/plugins/src/security/rate_limiter/process.rs` |
+| 业务代码内 `RateLimiter` | 单实例最多注册 64 种配额，每种配额最多 65536 个计数键 | 键表满时对新键回 503 `rate_limit_unavailable`（每秒最多执行一次过期键清理）；`crates/plugins/src/security/rate_limiter/process.rs` |
 | 内置账户登录防爆破限流 | 占用 `RateLimiter` 的 5 种配额（每种最多 65536 键） | 每次登录按结果扣减对应配额，键表满回 503；`crates/plugins/src/auth/accounts/limits.rs` |
 | Session 存储容量与过期回收 | 单条会话上限 1MiB；内存模式已登录池与匿名池各最多 100 万条，总内存上限 256MiB | Redis 靠 `EXAT` 自动过期；SQL 每次新建会话顺带清理最多 64 条过期行（清理失败仅记 `kxed_session_sweep_failure_total`）；`crates/plugins/src/session` |
 | Argon2id 密码哈希并发名额 | Auth 插件最多 32 并发（峰值约 512MiB）；Fly 默认按 CPU 核数（`1..=8`，默认上限约 152MiB） | 并发占满时不排队，立即返回暂不可用错误防内存耗尽；`crates/plugins/src/auth/config.rs`、`crates/livecell/src/fly/seaorm/account/password.rs` |
@@ -106,7 +106,7 @@
 
 | 资源项 | 固定上限 | 超限行为与源码位置 |
 |---|---:|---|
-| Livecell 页面实例与回放缓冲 | 单进程最多 4096 页、单会话最多 32 页；每页字段存储 1MiB、命令回放 128 条 / 1MiB | 退役与重挂回放池各 4096 条 / 64MiB；单会话推送队列 128 条 / 16MiB（溢出推 `topic_lagged`）；WS 回推总通道 32MiB；`publish` 单条消息上限 32KiB；`crates/livecell/src/runtime` |
+| Livecell 页面实例与回放缓冲 | 单实例最多 4096 页、单会话最多 32 页；每页字段存储 1MiB、命令回放 128 条 / 1MiB | 退役与重挂回放池各 4096 条 / 64MiB；单会话推送队列 128 条 / 16MiB（溢出推 `topic_lagged`）；WS 回推总通道 32MiB；`publish` 单条消息上限 32KiB；`crates/livecell/src/runtime` |
 | Fly 成员页与用户页短期读缓存 | 每实例最多 4096 条，缓存复用窗口 1s | 满表按写入顺序淘汰，执行修改操作前强制查主库最新行；`crates/livecell/src/fly/account/resources/recent.rs` |
 | Fly 仪表盘卡片并发加载 | 单页默认并发拉取 4 张卡片，单卡超时 5s，整页总超时 `min(10s, command_timeout / 2)` | 超时卡片局部展示错误与重试按钮，不拖垮整页；`crates/livecell/src/fly/dashboard/fetch.rs` |
 | Fly 顶栏全局搜索、通知与菜单 | 搜索每组最多 5 条（8 并发）；通知每页 20 条（未读角标封顶 `99+`）；菜单鉴权 8 并发 | 搜索限时半个 `command_timeout`；通知与菜单鉴权各限时 `min(3s, command_timeout × 15%)`，超时回 503；`crates/livecell/src/fly/panel` |

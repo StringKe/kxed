@@ -949,7 +949,7 @@ impl RecordSource for UserRecords {
 - 数据源包装：`TableState::new` 直接接收实现体；跨多处复用时用 `SharedRecordSource::new` 或闭包辅助函数 `record_loader(closure)`。
 - 查询与分页：`TableQuery` 提供搜索、排序、分组、筛选及 1-based `page()` / 0-based `offset()`；游标分页用 `RecordPage::with_more(true)`，汇总与分组通过 `with_summaries` / `with_groups` 返回。
 
-## 12. 多进程边界
+## 12. 多实例边界
 
 集群部署（N>1）无需网关开启 sticky session，由带 Pinned Tag 的 page token 透明转发并在节点切换时利用快照自动重挂，自定义组件需遵守以下状态与存储边界：
 

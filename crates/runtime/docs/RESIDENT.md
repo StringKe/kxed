@@ -154,7 +154,7 @@ impl Room {
 `fence` 高 32 位为激活时刻 Unix 秒，低 32 位为同秒自增序号。同进程内靠原子高水位 `max(当前秒基数, 高水位 + 1)` 递增，跨节点靠两条路径衔接：
 
 - **握手路径吸收高水位**：前任在 `ResidentReleaseReply` 中附带自身高水位，接任方用 `fetch_max` 吸收。若前任秒基数领先本机墙钟超过 24 小时（86,400 秒），接任方拒绝吸收、递增 `kxed_placement_fence_skew_total` 并按未清除放弃握手（`claim_total{outcome="timeout"}`），防止异常时钟节点污染全集群。
-- **免握手路径跨秒推进**：`lease_wait` 与稳定视图跳过握手时，门控等待窗口至少跨越 1 个整秒，保证新实例秒基数严格大于前任（前提是集群开启 NTP，时钟偏斜小于默认 4 秒的 takeover window）。单进程部署不等待，同秒内崩溃重启可能短暂遇到至多 1 秒的 CAS 拒绝。
+- **免握手路径跨秒推进**：`lease_wait` 与稳定视图跳过握手时，门控等待窗口至少跨越 1 个整秒，保证新实例秒基数严格大于前任（前提是集群开启 NTP，时钟偏斜小于默认 4 秒的 takeover window）。单实例部署不等待，同秒内崩溃重启可能短暂遇到至多 1 秒的 CAS 拒绝。
 
 #### 异常墙钟的排查与恢复
 
@@ -273,7 +273,7 @@ sequenceDiagram
 
 候选集由同时满足 `accepting`、`EXTERNAL_ROOT` 门控、Task 执行能力（见 [推导默认值与键间约束](../../../docs/CONFIGURATION.md#推导默认值与键间约束)）、`resident_hosting` 且未被静默排除的存活节点组成，按 `NodeId` 升序对 `blake3(NAME, id)` 计算 128 位 HRW 分数。
 
-`residents.hosting.enabled = false` 的节点只做调用转发而不承载实体；命令进程直接返回 `Closed`（见 [运维命令教程](../../../docs/guide/09-commands.md#命令进程里各能力的结局)）。
+`residents.hosting.enabled = false` 的节点只做调用转发而不承载实体；命令进程直接返回 `Closed`（见 [运维命令教程](../../../docs/guide/04-commands.md#命令进程里各能力的结局)）。
 
 ### 5.2 视图一致性 quorum
 
@@ -290,7 +290,7 @@ sequenceDiagram
 
 | 部署规模 | `expected_nodes` | 推导 `quorum` | 故障容忍能力 |
 |---|---:|---:|---|
-| 单进程（`fabric.seeds` 为空且未开 `fabric.discovery.mode`） | 免填 | `1` | 单节点本地运行 |
+| 单实例（`fabric.seeds` 为空且未开 `fabric.discovery.mode`） | 免填 | `1` | 单节点本地运行 |
 | 2 进程 | `2` | `2` | 无容错：任一失联双方均 degraded |
 | 3 进程 | `3` | `2` | 容忍 1 个节点失联 |
 | 4 进程 | `4` | `3` | 容忍 1 个节点失联 |
@@ -324,7 +324,7 @@ sequenceDiagram
 
 本机被判为冷实体的 owner 时，必须通过接管门控才能进入 `Activating`。核心时间常数定义：takeover window 为 `max(lease_duration + claim_grace, 1s)`，免握手下界默认 4.5s（`PLACEMENT_PROBE_TTL + lease_renew_interval + 1s`），离开保持期默认 7.5s（免握手下界加 `lease_duration`），接管跨度取两者较大值。门控按五步放行：
 
-1. **判定是否可免握手**：仅当单进程从未见过对端，或视图、就绪与续约已连续稳定满一个接管跨度且 takeover window 不小于免握手下界（启动校验 `sweep 时限 + call_timeout + deactivate_timeout < 接管跨度`，违反触发规则 `placement_claim_grace`；默认 4s 窗口小于 4.5s，因此多进程默认一律走握手）时直接放行，记 `claim_total{outcome="skipped"}`。
+1. **判定是否可免握手**：仅当单实例从未见过对端，或视图、就绪与续约已连续稳定满一个接管跨度且 takeover window 不小于免握手下界（启动校验 `sweep 时限 + call_timeout + deactivate_timeout < 接管跨度`，违反触发规则 `placement_claim_grace`；默认 4s 窗口小于 4.5s，因此多实例集群默认一律走握手）时直接放行，记 `claim_total{outcome="skipped"}`。
 2. **后台并发探测前任**：不满足免握手时，当次调用先返回 `Unavailable`，后台向全部潜在前任（其他在册候选、离开保持期内的节点与静默排除节点，受 `claim_concurrency` 限流）发送 `KIND_RESIDENT_RELEASE`（独立使用每条 Session 的 4 个控制面额度）。
 3. **按前任应答处置**：
 
@@ -444,8 +444,8 @@ sequenceDiagram
 
 | 资源维度 | 硬上限 |
 |---|---:|
-| 集群活进程数 | `32` |
-| 单进程激活实体数 | `residents.capacity.instances` |
+| 集群活实例数 | `32` |
+| 单实例激活实体数 | `residents.capacity.instances` |
 | 进行中的接管握手 key 数 | `residents.capacity.instances`（带一个接管跨度 TTL） |
 | 入站 notify 后台派生任务数（转发与等 primed） | `residents.capacity.instances`（满额记 `reason="capacity"` 丢弃） |
 | 每轮差分迁出清扫步长 | `256`（跨 tick 轮转，整轮排序快照 `O(n log n)`） |

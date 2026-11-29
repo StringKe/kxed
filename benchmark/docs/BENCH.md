@@ -1,6 +1,6 @@
 # 性能与容量验收
 
-本文定义 kxed release 性能、有界容量与多进程门禁的负载模型、判定阈值与测量口径。被测套件 `benchmark/` 直接链接工作区内的 `kxed`、`kxed-runtime` 与各能力包，运行入口见 [benchmark README](../README.md#运行)。
+本文定义 kxed release 性能、有界容量与多进程门禁的负载模型、判定阈值与测量口径。被测套件 `benchmark/` 直接链接工作区内的 `kxed`、`kxed-core`、`kxed-runtime`、`kxed-livecell` 与 `kxed-plugins`，运行入口见 [benchmark README](../README.md#运行)。
 
 ## 1. 证据语义
 

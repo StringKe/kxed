@@ -1,12 +1,12 @@
 # Docker Compose 部署
 
-本目录使用同一个 `examples/full-backend` 镜像在单机提供单进程直连、反向代理、执行面拆分与完整外部存储五套参考拓扑，其中 `n1/compose.yaml` 可直接作为自有应用的通用单进程模板。
+本目录使用同一个 `examples/full-backend` 镜像在单机提供单实例直连、反向代理、执行面拆分与完整外部存储五套参考拓扑，其中 `n1/compose.yaml` 可直接作为自有应用的通用单实例模板。
 
 ## 拓扑
 
 | 目录 | 容器组成 | HTTP 与 WebSocket | 业务 TCP | 业务 UDP | Task 与 Cron |
 | --- | --- | --- | --- | --- | --- |
-| `n1` | 单进程 backend（`n1/compose.yaml` + `n1/full-backend.yaml`） | 应用直连 | 应用直连 | 应用直连 | 同一进程 |
+| `n1` | 单实例 backend（`n1/compose.yaml` + `n1/full-backend.yaml`） | 应用直连 | 应用直连 | 应用直连 | 同一实例 |
 | `nginx` | backend + NGINX | NGINX | NGINX stream | NGINX stream | backend |
 | `caddy` | backend + stock Caddy | Caddy | 应用直连 | 应用直连 | backend |
 | `split` | `public` + `background` + PostgreSQL 18 | `public` 直连 | `public` 直连 | `public` 直连 | `background` |
@@ -165,7 +165,7 @@ docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-ex
 docker compose -f deploy/compose/split/compose.yaml exec background /usr/local/bin/kxed-example-full-backend cron list
 ```
 
-非交互脚本中执行时加 `-T`（破坏性子命令同步加 `--force`）；服务未启动时改用 `docker compose run --rm app task list` 启动一次性容器执行。完整子命令列表见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
+非交互脚本中执行时加 `-T`（破坏性子命令同步加 `--force`）；服务未启动时改用 `docker compose run --rm app task list` 启动一次性容器执行。完整子命令列表见 [运维命令](../../docs/guide/04-commands.md#内建命令)。
 
 ## 验证
 

@@ -75,7 +75,7 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>; echo
 
 ## 分页列表、对象级授权与出站 HTTP
 
-`GET /reports` 通过 `PageQuery` 与 `Collection::paged` 输出标准分页结构，并用 `ReportPolicy` 裁剪无权记录；`GET /reports/{id}` 对他人报表返回 `Decision::NotFound`（HTTP 404）防枚举，见 [对象级授权](../../docs/guide/13-auth.md#对象级授权)。`GET /rates/usd` 用 `ctx.http()` 请求上游汇率（单测经 `HttpFake` 替身验证，见 [失败分类与状态码](../../crates/plugins/docs/HTTP-CLIENT.md#失败分类与状态码)）：
+`GET /reports` 通过 `PageQuery` 与 `Collection::paged` 输出标准分页结构，并用 `ReportPolicy` 裁剪无权记录；`GET /reports/{id}` 对他人报表返回 `Decision::NotFound`（HTTP 404）防枚举，见 [对象级授权](../../docs/guide/07-auth.md#对象级授权)。`GET /rates/usd` 用 `ctx.http()` 请求上游汇率（单测经 `HttpFake` 替身验证，见 [失败分类与状态码](../../crates/plugins/docs/HTTP-CLIENT.md#失败分类与状态码)）：
 
 ```bash
 user="$(cargo xtask full-backend-token --user 1001)"

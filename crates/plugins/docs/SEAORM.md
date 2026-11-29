@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-提供基于 SeaORM 的连接池生命周期管理、启动期串行迁移、Procedure `Found<E>` 模型绑定、`ListSpec` 分页白名单、冲突自动重试事务，以及 `#[audit]`、`#[tenant]`、`#[lock_version]` 实体属性宏。分步实战见 [关系数据库教程](../../../docs/guide/16-database.md) 与 [数据库迁移教程](../../../docs/guide/20-migrations.md)。
+提供基于 SeaORM 的连接池生命周期管理、启动期串行迁移、Procedure `Found<E>` 模型绑定、`ListSpec` 分页白名单、冲突自动重试事务，以及 `#[audit]`、`#[tenant]`、`#[lock_version]` 实体属性宏。分步实战见 [关系数据库教程](../../../docs/guide/05-database.md) 与 [数据库迁移教程](../../../docs/guide/06-migrations.md)。
 
 在 `Cargo.toml` 开启主包 `kxed` 的数据库驱动与迁移特性（支持 `seaorm-sqlite`、`seaorm-postgres` 与 `seaorm-mysql`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["seaorm-sqlite", "seaorm-migration"] }`）：
 
@@ -701,7 +701,7 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 | `database.sqlx_logging` | `false` | 是否开启 SQLx 全量语句日志 |
 | `database.slow_statement_threshold` | `0s` | 慢查询日志阈值，`0s` 关闭，或 `1ms..=1m` |
 | `database.slow_statement_level` | `warn` | 慢查询日志级别（`trace`/`debug`/`info`/`warn`/`error`） |
-| `database.sqlite_journal_mode` | `null` | SQLite 日志模式（同机多进程共享文件须设为 `wal`） |
+| `database.sqlite_journal_mode` | `null` | SQLite 日志模式（同机多实例共享文件须设为 `wal`） |
 | `database.read_connection` | 无 | 只读副本对应的具名连接名，见 [读写分离](#读写分离) |
 | `database.connections.<name>.url` | 无 | 具名数据库连接串（必填，`<name>` 由小写字母、数字与下划线组成） |
 | `database.connections.<name>.max_connections` | 沿用 `database.max_connections` | 该具名连接的最大连接数 |
@@ -711,7 +711,7 @@ let config = ConfigLoader::testing().with_override("database.url", temp_db.url()
 
 连接数估算与错误码自动映射：
 
-- **每进程连接数预算**：每个进程占用 `database.max_connections + 1`（含 1 条独立健康探测连接，同库启用 SQL Task 存储另加 `tasks.storage.max_connections` 默认 4，另加各具名连接的 `max_connections`）。多主代理（如 Galera/ProxySQL 轮询多主）会导致库身份核对不一致，请固定连接同一主节点。
+- **每实例连接数预算**：每个实例占用 `database.max_connections + 1`（含 1 条独立健康探测连接，同库启用 SQL Task 存储另加 `tasks.storage.max_connections` 默认 4，另加各具名连接的 `max_connections`）。多主代理（如 Galera/ProxySQL 轮询多主）会导致库身份核对不一致，请固定连接同一主节点。
 - **`DbErr` 转 `AppErr` 状态码对照**（基于 `ErrorCause::of(&DbErr)` 自动分类，日志脱敏不泄露参数）：
 
 | 数据库错误类别 | 映射状态码与错误码 | 重试分类 |

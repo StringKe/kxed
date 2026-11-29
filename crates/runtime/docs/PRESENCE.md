@@ -55,7 +55,7 @@ flowchart LR
 | 返回结局 | 含义 | 调用方处理方式 |
 |---|---|---|
 | `Ok(true)` | 本机或某个候选 owner 的有界发送队列已接纳该帧 | 已接纳，不要重发 |
-| `Ok(false)` | 该 uid 当前无在线连接（全部候选确认无此路由，或单进程无本地连接） | 普通通知直接忽略；要求对方在线的接口按需返回 404 |
+| `Ok(false)` | 该 uid 当前无在线连接（全部候选确认无此路由，或单实例无本地连接） | 普通通知直接忽略；要求对方在线的接口按需返回 404 |
 | `PushError::Rejected(Reject)` | 确定未送达：`Busy` 为容量满、断连或无可用候选；`TooLarge` / `Encode` 为载荷问题；`Closed` 为本机投递面已关 | `Busy` 可退避重发，其余按 `Reject` 分类处理 |
 | `PushError::Unconfirmed` | 收敛期等待候选确认超时或断连，帧可能已送达（504 `push_unconfirmed`，`Indeterminate`） | 不可无幂等原样重发，否则用户可能收到重复消息 |
 | `PushError::InvalidGuard` | uid 含 `:` 且前缀违反 guard 命名规则（如大写 `"Admin:1"`），未发任何帧（500 `push_invalid_guard`，`Settled`；`disconnect_user` 同错，`is_online` 回离线并写 warn） | 修正 guard 名；裸 uid 切勿写成「大写或保留词加 `:`」 |
@@ -68,7 +68,7 @@ flowchart LR
 | 收敛期探测结果 | `push` 返回值 |
 |---|---|
 | 任一候选接纳 | `Ok(true)` |
-| 全部候选回 `NoRoute`（或单进程无远端候选） | `Ok(false)` |
+| 全部候选回 `NoRoute`（或单实例无远端候选） | `Ok(false)` |
 | 无成功候选，且存在 `Busy`、`Closed`、`PeerDead` 或在途 Ack 额度已满 | `Rejected(Busy)` |
 | 无成功候选，且发生等待超时或中途断连 | `Unconfirmed` |
 
@@ -108,5 +108,5 @@ flowchart LR
 强制踢下线与房间在线成员列表维护规则如下：
 
 - **全集群主动断连 `ctx.disconnect_user(uid, CloseReason)`**：同步关闭本机连接并向全集群广播 `SyncFrame::Disconnect { uid, code }`（`Unauthorized` 对应 4001 `unauthorized`，`PolicyViolation` 对应 1008 `policy_violation`），返回本机关闭条数 `Result<usize, PushError>`。远端未全部入队返回 `Rejected(Busy)`，服务关闭或命令进程返回 `Rejected(Closed)`，非法 guard 返回 `InvalidGuard`（全端凭据撤销联动见 [AUTH 撤销与活动](../../plugins/docs/AUTH.md#撤销与活动)）。
-- **房间成员同步与故障摘除**：`join_with` 登记的房间成员按每进程序号增量广播，接收端发现缺号或每秒摘要不一致时拉取整表快照（1 秒至数秒内收敛）；节点崩溃或移出成员视图后，其余节点在下一个 250ms reconcile 周期清理其成员并触发离开事件。
+- **房间成员同步与故障摘除**：`join_with` 登记的房间成员按每实例序号增量广播，接收端发现缺号或每秒摘要不一致时拉取整表快照（1 秒至数秒内收敛）；节点崩溃或移出成员视图后，其余节点在下一个 250ms reconcile 周期清理其成员并触发离开事件。
 - **成员变更通知 `presence_diff`**：单次变更在每个 topic 合成一帧 `presence_diff`（先 `leaves` 后 `joins`）串行送交 `TopicPresenceListener`，积压超 16384 条时丢弃增量并经 `presence_resync` 全量重同步；默认组装不注册 listener，业务直接通过 `ctx.topic_presence` 查询成员快照（见 [WebSocket 参考的 presence 成员表](../../../docs/WEBSOCKET.md#presence-成员表)）。

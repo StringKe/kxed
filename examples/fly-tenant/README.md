@@ -42,7 +42,7 @@ target/debug/kxed-example-fly-tenant &
 | `carol` | `globex` | `admin` | 无 TOTP；仅可见并管理 `globex` 租户数据，与 `acme` 完全隔离 |
 | `olivia` | `ops` | `operator` | 无业务租户订单权限；拥有 `/` 运维总台与全局用户管理权限 |
 
-部署在反向代理后方时须注入 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`（见 [部署到反向代理之后](../../crates/livecell/docs/FLY-GUIDE.md#部署到反向代理之后)）；多进程运行需共享数据库与 `app.key`，并配置 `security-redis` 限流或显式声明 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`。
+部署在反向代理后方时须注入 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`（见 [部署到反向代理之后](../../crates/livecell/docs/FLY-GUIDE.md#部署到反向代理之后)）；多实例运行需共享数据库与 `app.key`，并配置 `security-redis` 限流或显式声明 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`。
 
 ## 验证请求
 

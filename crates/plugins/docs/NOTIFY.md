@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-提供业务事务一致的站内信与基于 Outbox 租约的多通道可靠通知投递。站内信随业务写入原子同提交；在线 WebSocket 实时推送与自定义外部渠道（短信、邮件、Slack/飞书 Webhook）写入 Outbox 后由后台 `NotifyRelay` 按租约投递，内置指数退避重试、死信队列与 CLI 运维工具。完整实战见 [通知教程](../../../docs/guide/17-notifications.md)。
+提供业务事务一致的站内信与基于 Outbox 租约的多通道可靠通知投递。站内信随业务写入原子同提交；在线 WebSocket 实时推送与自定义外部渠道（短信、邮件、Slack/飞书 Webhook）写入 Outbox 后由后台 `NotifyRelay` 按租约投递，内置指数退避重试、死信队列与 CLI 运维工具。完整实战见 [通知教程](../../../docs/guide/13-notifications.md)。
 
 ```mermaid
 flowchart LR
@@ -246,7 +246,7 @@ fn database() -> SeaOrmPlugin {
 
 单条通知通道 JSON 正文上限为 16,384 字节，通知名 <= 128 字节可见 ASCII，越界返回 400 `notify_invalid_request`。
 
-## 运行期边界、多进程与运维命令
+## 运行期边界、多实例与运维命令
 
 ### 投递
 

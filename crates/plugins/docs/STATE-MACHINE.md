@@ -92,7 +92,7 @@ async fn pay_order(ctx: &AppCtx, order_id: &str) -> Result<String, AppErr> {
 
 | `state_machine.backend` | 存储实现 | 所需特性与前置插件 |
 | --- | --- | --- |
-| `memory`（默认） | `MemoryStateMachineStore` | `state-machine`（单进程内存，适合开发与测试） |
+| `memory`（默认） | `MemoryStateMachineStore` | `state-machine`（单实例内存，适合开发与测试） |
 | `database` | `SqlStateMachineStore` | `state-machine` 加任一 `seaorm-*`，注册 `SeaOrmPlugin`，支持 `fire_in_tx` 与业务表同事务提交 |
 | `redis` | `RedisStateMachineStore` | `state-machine-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并配置 `redis.url` |
 

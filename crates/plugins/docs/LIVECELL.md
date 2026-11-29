@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-`kxed-plugins` 将 `kxed-livecell` 组件运行时接入 `kxed` 进程的生命周期、HTTP 路由、WebSocket 通道、权限复核与多进程转发网格。日常使用 `kxed` 主包开发时，开启 `livecell`、`livecell-sdui` 或 `livecell-fly` feature 后直接从 `kxed::plugins::livecell` 导入全部入口。
+`kxed-plugins` 将 `kxed-livecell` 组件运行时接入 `kxed` 实例的生命周期、HTTP 路由、WebSocket 通道、权限复核与多实例转发网格。日常使用 `kxed` 主包开发时，开启 `livecell`、`livecell-sdui` 或 `livecell-fly` feature 后直接从 `kxed::plugins::livecell` 导入全部入口。
 
 ## 快速上手
 
@@ -71,7 +71,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 `LivecellPlugin` 在进程各生命周期阶段承担以下职责：
 
 - **生命周期与指标**：`build` 期挂载 WebSocket 路由与能力发现端点并执行配置预检；`start` 期挂载页面 HTTP 路由、过期清扫协程与跨节点转发面；`drain` 期回收远端附着连接；`/metrics` 输出全套 `kxed_livecell_*` 指标（含未激活时的零值 `idle_metrics`）。
-- **多进程转发与重挂（`auto`）**：当 `livecell.forward.enabled` 不为 `false` 且进程开启公网连接时，启动即建好转发器，并在开启了 `fabric.discovery.mode`、配置了 `fabric.seeds` 或运行期首次观测到集群成员时自动激活 Pinned tag 归址、Relay 广播扇出（对入站帧执行严格准入，违规计入 `kxed_livecell_relay_total{outcome="rejected"}`，见 [Livecell 安全合同](../../livecell/docs/LIVECELL.md#9-安全合同)）以及 `livecell.recovery` 快照重挂；重挂成功后向可见节点尽力发送绑定会话的旧页 Retire 摘除消息。
+- **多实例转发与重挂（`auto`）**：当 `livecell.forward.enabled` 不为 `false` 且实例开启公网连接时，启动即建好转发器，并在开启了 `fabric.discovery.mode`、配置了 `fabric.seeds` 或运行期首次观测到集群成员时自动激活 Pinned tag 归址、Relay 广播扇出（对入站帧执行严格准入，违规计入 `kxed_livecell_relay_total{outcome="rejected"}`，见 [Livecell 安全合同](../../livecell/docs/LIVECELL.md#9-安全合同)）以及 `livecell.recovery` 快照重挂；重挂成功后向可见节点尽力发送绑定会话的旧页 Retire 摘除消息。
 - **路径与身份实时复核**：装载 `AuthPlugin` 或 `AuthorizationPlugin` 时自动注入 `NavigationAuthorizer`，站内跳转、重挂、事件、查询与上传均按页面路径实时复查登录要求与 GET 查看权限；跨节点转发到达归属节点（owner）后，再次按本机 `AuthGuards` 核对会话记录有效性（无记录的纯 JWT guard 由 Fabric PSK Noise 网格准入保障）。
 - **页面 CSP 与客户端 IP**：页面响应默认写入 `livecell.content_security_policy`（`REQUIRED_CSP`），`build` 期拦截封死脚本/样式或放行 `'unsafe-inline'`/`'unsafe-eval'` 脚本的危险策略；准入限流与登录限流统一读取 `SecurityPlugin` 按 `security.trusted_proxy` 还原的 `ClientIp`。
 - **多语言协商**：通过 `with_messages(&MESSAGES)` 合并应用与内置文案，或用 `with_catalog` 替换完整目录，与 `I18nPlugin` 共用 `i18n.default_locale`、`i18n.supported` 及 `RequestLanguage` 提取器；首屏按 `kxed_locale` cookie -> `Accept-Language` 协商，并通过 `POST {endpoint}/locale` 切换语言。
@@ -88,7 +88,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## 对象存储上传边界
 
-多进程（`N>1`）部署下，`UploadHandler` 必须写入全集群共享存储并声明 `.locality(UploadLocality::Shared)`（声明 `ProcessLocal` 在集群启动时直接报错，运行期入网则置 `kxed_livecell_upload_store_degraded = 1`）。启用 `object-store` feature 后，`LivecellPlugin::with_object_store_uploads()` 复用 [`ObjectStorePlugin`](OBJECT-STORE.md) 的 S3 连接：
+多实例（`N>1`）部署下，`UploadHandler` 必须写入全集群共享存储并声明 `.locality(UploadLocality::Shared)`（声明 `ProcessLocal` 在集群启动时直接报错，运行期入网则置 `kxed_livecell_upload_store_degraded = 1`）。启用 `object-store` feature 后，`LivecellPlugin::with_object_store_uploads()` 复用 [`ObjectStorePlugin`](OBJECT-STORE.md) 的 S3 连接：
 
 - **对象路径与令牌密钥**：文件以 `PutMode::Create` 写入 `<prefix>/<page>/<uuid>-<清洗后文件名>`；返回的令牌格式为 `<对象 key>/<MAC>`，密钥默认从 `app.key` 派生（可用 `livecell.uploads.token_key` 与 `previous_token_keys` 独立管理）并绑定上传者租户。
 - **超时清理与镜像回滚**：存储超时或 5xx 返回带 `Retry-After` 的 503，并由托管任务 `livecell-upload-late-write` 回收迟到落盘的对象（见 [部署硬约束](../../livecell/docs/LIVECELL.md#84-部署硬约束)）；启用 `mirror_to` 且镜像写入失败时立即删除主存储对象并返回 500。

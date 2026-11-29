@@ -2,7 +2,7 @@
 
 遇到陌生名词时，先查下方「常用术语」（每条只有一句大白话）；如果要查具体 Rust 类型名或边缘概念，再按主题翻查后面的分类词典，不需要从头读到尾。
 
-想先建立整体心智模型请读 [运行模型](MODEL.md)，想直接动手写代码请读 [上手教程](guide/README.md)。多进程集群的核心概念串联关系见 [跑多进程](guide/10-cluster.md)：同一份可执行文件启动多个进程后，节点靠 `seeds` 与 `gossip` 互相发现，用一致性哈希（`HRW`）算出每个有状态对象（`Resident`）归谁管（`owner`）；在线节点数不足多数派（`quorum`）时进入 `degraded` 保护态，宁可暂拒调用也绝不让两台机器同时写同一份状态。
+想先建立整体心智模型请读 [运行模型](MODEL.md)，想直接动手写代码请读 [上手教程](guide/README.md)。多实例集群的核心概念串联关系见 [多实例集群](guide/16-cluster.md)：同一份可执行文件启动多个实例后，节点靠自动发现（`multicast` / `storage` / `seeds`）与 `gossip` 互相发现，用一致性哈希（`HRW`）算出每个有状态对象（`Resident`）归谁管（`owner`）；在线节点数不足多数派（`quorum`）时进入 `degraded` 保护态，宁可暂拒调用也绝不让两台机器同时写同一份状态。
 
 ## 常用术语
 
@@ -11,9 +11,9 @@
 | 术语 | 一句话大白话 | 详细文档 |
 | --- | --- | --- |
 | binary | 项目编译出的单个可执行文件；单机与多节点集群跑同一个文件，只改配置不改代码 | [运行模型](MODEL.md) |
-| Cron | 按时间表自动触发的后台任务，多节点部署时同一时刻全集群只会触发一次 | [定时任务教程](guide/05-cron.md) |
+| Cron | 按时间表自动触发的后台任务，多节点部署时同一时刻全集群只会触发一次 | [定时任务教程](guide/11-cron.md) |
 | degraded | 在线节点不足多数派（quorum）时的保护状态，期间 Resident 调用返回 503，防止脑裂双主 | [RESIDENT 第 5.3 节](../crates/runtime/docs/RESIDENT.md#53-租约与-degraded) |
-| Event | 用 `ctx.emit` 发布的业务事件，支持本机执行、全节点广播和持久化至少执行一次三种订阅 | [事件教程](guide/07-events.md) |
+| Event | 用 `ctx.emit` 发布的业务事件，支持本机执行、全节点广播和持久化至少执行一次三种订阅 | [事件教程](guide/12-events.md) |
 | expected_nodes | 配置项 `fabric.placement.expected_nodes`，声明集群预期节点总数，用于自动算出多数派门槛 | [配置参考](CONFIGURATION.md) |
 | Fabric | 多节点之间的内部加密通信层，自动负责节点发现、请求转发与选主，业务代码无需直接调用 | [Fabric](../crates/runtime/docs/FABRIC.md) |
 | fence | Resident 每次激活拿到的单调递增序号，写数据库时带上它可挡住旧主节点迟到的脏写 | [RESIDENT 第 3.2 节](../crates/runtime/docs/RESIDENT.md#32-fence-的单调性) |
@@ -21,18 +21,18 @@
 | HRW | 一致性哈希选主算法：所有节点对同一业务 ID 独立算分，最高分节点即为唯一负责人，无需中心选主 | [RESIDENT 第 5.1 节](../crates/runtime/docs/RESIDENT.md#51-候选集与-hrw) |
 | membership | 当前集群在线节点的集合，由 gossip 心跳自动维护 | [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md) |
 | mesh | 在线节点之间两两建立的加密 TCP 连接网格，跨节点转发请求和推送消息都走它 | [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md) |
-| owner | 当前负责某个 Resident（如聊天室 `lobby`）的那台节点；请求打到其他节点时框架自动转发给它 | [跑多进程](guide/10-cluster.md) |
+| owner | 当前负责某个 Resident（如聊天室 `lobby`）的那台节点；请求打到其他节点时框架自动转发给它 | [多实例集群](guide/16-cluster.md) |
 | Plugin | 具备标准启动与优雅停机生命周期的功能模块，数据库、认证、缓存等官方能力均以插件接入 | [Plugin 指南](../crates/core/docs/PLUGIN.md) |
 | PSK | 配置项 `fabric.psk`，集群节点间加密通信共用的预共享密钥（至少 32 字节，跨机器部署必填） | [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md) |
-| quorum | 集群选主生效所需的最少在线节点数（默认 `expected_nodes / 2 + 1`），不足时拒绝分配新负责人 | [跑多进程](guide/10-cluster.md) |
-| Resident | 按业务 ID（如房间号）寻址的内存有状态对象，全集群同时只有一个实例，消息串行处理免加锁 | [有状态房间教程](guide/06-residents.md) |
-| seeds | 配置项 `fabric.seeds`，填入几个已知节点的 gossip 地址即可让新节点自动连入整个集群 | [跑多进程](guide/10-cluster.md) |
-| Task | 丢到后台异步执行的函数，支持失败自动重试；接入共享数据库或 Redis 后进程重启也不丢任务 | [后台任务教程](guide/04-tasks.md) |
-| topic | WebSocket 连接订阅的频道名，调用 `broadcast` 即可向全集群订阅了该频道的所有连接群发消息 | [WebSocket 教程](guide/03-websocket.md) |
-| Uid | 业务自定义的用户唯一标识，WebSocket 绑定后调用 `push` 即可跨节点向该用户的所有设备推消息 | [WebSocket 教程](guide/03-websocket.md) |
+| quorum | 集群选主生效所需的最少在线节点数（默认 `expected_nodes / 2 + 1`），不足时拒绝分配新负责人 | [多实例集群](guide/16-cluster.md) |
+| Resident | 按业务 ID（如房间号）寻址的内存有状态对象，全集群同时只有一个实例，消息串行处理免加锁 | [有状态房间教程](guide/14-residents.md) |
+| seeds | 配置项 `fabric.seeds`，填入几个已知节点的 gossip 地址即可让新节点连入集群（另支持 `multicast` 与 `storage` 自动发现） | [多实例集群](guide/16-cluster.md) |
+| Task | 丢到后台异步执行的函数，支持失败自动重试；接入共享数据库或 Redis 后进程重启也不丢任务 | [后台任务教程](guide/10-tasks.md) |
+| topic | WebSocket 连接订阅的频道名，调用 `broadcast` 即可向全集群订阅了该频道的所有连接群发消息 | [WebSocket 教程](guide/24-websocket.md) |
+| Uid | 业务自定义的用户唯一标识，WebSocket 绑定后调用 `push` 即可跨节点向该用户的所有设备推消息 | [WebSocket 教程](guide/24-websocket.md) |
 | 持久模式 | 为后台任务配置了 SQL 数据库或 Redis 存储，节点崩溃后未跑完的任务由其他节点自动接手 | [Task 存储协议](../crates/runtime/docs/STORAGE.md) |
 | 接管 | 原负责节点宕机失联后，另一台存活节点自动接任新 owner 并从数据库恢复状态继续服务 | [RESIDENT 第 6 节](../crates/runtime/docs/RESIDENT.md#6-接管门控) |
-| 死信 | 重试次数耗尽或遇到不可恢复错误而停下的后台任务，供运维用 `task dead` 命令排查和重放 | [运维命令教程](guide/09-commands.md) |
+| 死信 | 重试次数耗尽或遇到不可恢复错误而停下的后台任务，供运维用 `task dead` 命令排查和重放 | [运维命令教程](guide/04-commands.md) |
 
 同名但不同场景含义不同的词汇总在 [多义词](#多义词)；不同模块下结构相似的同名类型对照见 [平行类型](#平行类型)。下文按读者角色分为「应用开发」「部署与运维」与「框架内部机制」三部分。
 
@@ -43,7 +43,7 @@
 | 术语与关联类型 | 用途说明 | 主文档 |
 | --- | --- | --- |
 | AccessError、AccessDiagnosticError、GuardAccessRegistry、SharedGuardAccess、RequireAccess、RequireAccessService、IdentityRevalidation、Initiator | 角色权限查询与长连接复查组件：`GuardAccessRegistry` 按 guard 查找 `SharedGuardAccess`（失败返 `AccessError` 的 `Unavailable` / `InvalidGrants`，详情见 `AccessDiagnosticError`）；路由中间件为 `RequireAccess` / `RequireAccessService`；长连接靠 `IdentityRevalidation` 与 `Initiator` 定期复查登录态 | [AUTH](../crates/plugins/docs/AUTH.md)、[auth README](../crates/plugins/docs/AUTH-README.md) |
-| #[query]、#[mutation]、#[subscription]、Procedure、AppCtxProcedures | 声明强类型服务端业务接口的三个宏（分别对应只读查询、写操作与实时流订阅），自动生成同名 `Procedure` 结构体，统一供进程内 `ctx.call`（`AppCtxProcedures`）、REST、`/_rpc`、Livecell 与桌面端调用 | [Procedure 参考](PROCEDURE.md)、[教程 23](guide/23-procedures.md) |
+| #[query]、#[mutation]、#[subscription]、Procedure、AppCtxProcedures | 声明强类型服务端业务接口的三个宏（分别对应只读查询、写操作与实时流订阅），自动生成同名 `Procedure` 结构体，统一供进程内 `ctx.call`（`AppCtxProcedures`）、REST、`/_rpc`、Livecell 与桌面端调用 | [Procedure 参考](PROCEDURE.md)、[Procedure 教程](guide/02-procedures.md) |
 | Access、LayerUse、ProcedureDescriptor、ProcedureKind、Position、HttpMethod、HttpRoute | 描述单个 procedure 元数据的描述结构：`ProcedureDescriptor` 记录名称、种类 `ProcedureKind`、REST 路由 `HttpRoute`（`HttpMethod`）、执行位置 `Position`、权限要求 `Access` 与入口层 `LayerUse` | [Procedure 参考](PROCEDURE.md)、[SPEC 第 4 节](SPEC.md#4-入站执行模型) |
 | Caller、Origin、CallMeta、Credential、SystemCall | 描述接口调用方身份与来源：`Caller` 携带来源 `Origin`（`Remote`、`Local`、`InProcess`）或待经 `IdentityResolution` 核验的 `Credential`；`CallMeta` 存放幂等键与版本头；`SystemCall` 供后台任务以系统身份调用内部接口 | [SPEC 第 4 节](SPEC.md#4-入站执行模型) |
 | EventRegistration、EventName、StreamElement、TopicBus、SharedTopicBus、AppCtxPublish | 实时订阅事件总线：用 `ctx.publish::<E>(key, event)`（`AppCtxPublish`）向 `#[subscription(topic = "..")]` 推送事件；底层由 `EventRegistration`、`EventName`（默认取 `ToSchema` 名）、`StreamElement`、`TopicBus`（`SharedTopicBus`）与 `EventStream`（产出 `TopicEvent`）驱动 | [SPEC 第 4 节](SPEC.md#4-入站执行模型) |
@@ -51,7 +51,7 @@
 | StateMachinePlugin、StateMachineConfig、StateMachineBackendKind、StateMachineCapability、AppCtxStateMachine、StateMachineHandle、BoundMachine、TypedRecord、StateMachineError | 持久化业务状态机插件：注册 `StateMachinePlugin`（配置 `StateMachineConfig` / `StateMachineBackendKind`、能力 `StateMachineCapability`）后经 `AppCtxStateMachine` 取 `StateMachineHandle` 并绑定为 `BoundMachine`（读取 `TypedRecord`，错误 `StateMachineError`） | [插件 README](../crates/plugins/docs/STATE-MACHINE.md) |
 | MachineDefinition、MachineBuilder、StateKey、EventKey、TransitionRule、GuardCtx、TransitionGuard、AfterTransitionEvent、AfterTransitionHook、BoxFuture、FireOptions、TransitionOutcome | 状态机定义与流转契约：用 `MachineDefinition` / `MachineBuilder` 声明状态 `StateKey`、事件 `EventKey`、规则 `TransitionRule`、守卫（`GuardCtx`、`TransitionGuard`）与回调（`AfterTransitionEvent`、`AfterTransitionHook`、`BoxFuture`），按 `FireOptions` 产出 `TransitionOutcome` | [插件 README](../crates/plugins/docs/STATE-MACHINE.md) |
 | StateMachineStore、StoreFuture、StoreError、MachineRecord、TransitionRecord、CreateResult、CommitRequest、CommitResult、HistoryQuery、MemoryStateMachineStore、SqlStateMachineStore、RedisStateMachineStore、PendingTxTransition | 状态机存储适配契约：`StateMachineStore`（`StoreFuture`、`StoreError`）操作 `MachineRecord`、`TransitionRecord`、`CreateResult`、`CommitRequest`、`CommitResult` 与 `HistoryQuery`，内置内存/SQL/Redis 后端及事务协同 `PendingTxTransition` | [插件 README](../crates/plugins/docs/STATE-MACHINE.md) |
-| SnapshotRead | 实时订阅的首帧快照函数签名：`#[subscription(snapshot = read)]` 在客户端刚连上或断线重连时先调一次 `read(ctx: &AppCtx)` 下发初始全量状态 | [SPEC 第 4 节](SPEC.md#4-入站执行模型)、[procedure 流教程](guide/24-procedure-streams.md) |
+| SnapshotRead | 实时订阅的首帧快照函数签名：`#[subscription(snapshot = read)]` 在客户端刚连上或断线重连时先调一次 `read(ctx: &AppCtx)` 下发初始全量状态 | [SPEC 第 4 节](SPEC.md#4-入站执行模型)、[procedure 流教程](guide/17-procedure-streams.md) |
 | Session、Capabilities、Connection、CallRequest、Delivery | 多协议接入 procedure 的统一会话入口：`Session` 根据传输层 `Capabilities`（连接形态 `Connection`、是否支持流式推送等）处理 `CallRequest`，并按 `Delivery` 策略投递数据流 | [SPEC 第 4 节](SPEC.md#4-入站执行模型) |
 | Id、WithId、ListInput、SortKey、SortDirection、FilterValue、OptionsInput | Procedure 标准入参封装：带主键绑定时入参为 `Id<K>` 或合并业务字段的 `WithId<K, I>`；标准分页列表入参为 `ListInput`（含排序 `SortKey`、`SortDirection` 与筛选 `FilterValue`），下拉远程搜索入参为 `OptionsInput` | [Procedure 参考](PROCEDURE.md)、[SPEC 第 4 节](SPEC.md#4-入站执行模型) |
 | ProcedureBind、AppCtxList、ListSpec | 数据库记录自动绑定与安全列表查询：`Found<E>` 实现 `ProcedureBind` 按主键查记录；`ListSpec` 白名单声明允许排序、筛选和搜索的列，配合 `ctx.list::<E>(&input, &SPEC)`（`AppCtxList`）自动按租户和软删除过滤并返回分页 `Collection` | [SeaORM plugin](../crates/plugins/docs/SEAORM.md) |
@@ -80,16 +80,16 @@
 | ConsensusTransport、TcpConsensusTransport、InMemoryTransport、FaultNetwork、ConsensusRpc、ConsensusRpcResponse、RpcHandler | 共识节点间传输契约：`ConsensusTransport` 经 `RpcHandler` 收发 `ConsensusRpc` / `ConsensusRpcResponse`，内置私网 TCP `TcpConsensusTransport` 及支持故障注入的 `InMemoryTransport` / `FaultNetwork` | [consensus README](../crates/plugins/docs/CONSENSUS.md) |
 | Desktop、SnapshotPlugin、Keychain | Tauri 桌面端三大集成组件：`Desktop` 校验窗口并分发 IPC，`SnapshotPlugin` 同步云端登录态供本机离线/混合调用，`Keychain` 将登录令牌安全存入操作系统钥匙串 | [kxed-tauri](../desktop/README.md) |
 | acting_as | 集成测试一键模拟登录：`TestApp::acting_as(principal).await` 直接签发真实凭证并返回带登录态的 `TestClient`，免去每次测试手写登录请求 | [testing README](../crates/kxed/src/testing/README.md#以用户身份发请求) |
-| Accepts、not_acceptable | HTTP `Accept` 请求头内容协商提取器：handler 参数写 `Accepts` 并调 `negotiate(&["application/json", "text/csv"])` 选出匹配格式，均不匹配时自动回 406 `not_acceptable` | [HTTP 教程的内容协商](guide/14-http-extras.md#内容协商) |
+| Accepts、not_acceptable | HTTP `Accept` 请求头内容协商提取器：handler 参数写 `Accepts` 并调 `negotiate(&["application/json", "text/csv"])` 选出匹配格式，均不匹配时自动回 406 `not_acceptable` | [多语言、模板与 SSE 教程](guide/21-i18n-templates.md) |
 | AccountApiPlugin | 开箱即用的 JSON 账户接口插件：`AccountApiPlugin::new("/api/auth")` 自动为内置账户表挂载登录、两步验证、登出、密码确认与 TOTP 绑定接口 | [auth README 的账户 JSON 路由](../crates/plugins/docs/AUTH-README.md#账户-json-路由) |
 | AddrFile、Exit、PluginSet、Supervised | 应用启动辅助类型：`AddrFile` 读回随机绑定的实际端口文件；`Exit` 携带 CLI 非零退出码；`PluginSet` 支持 `App::plugins_with` 一次返回多个插件元组；`Supervised` 供自定义前置流程接管退出信号 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
-| after_response | 响应写完后再顺手执行的轻量收尾闭包：`ctx.after_response(\|ctx\| async move { .. })?` 在 HTTP 非 5xx 响应发出后本机串行执行（进程崩溃不恢复，关键任务请用 Task） | [响应进阶的响应后执行](guide/22-responses.md#响应后执行) |
+| after_response | 响应写完后再顺手执行的轻量收尾闭包：`ctx.after_response(\|ctx\| async move { .. })?` 在 HTTP 非 5xx 响应发出后本机串行执行（进程崩溃不恢复，关键任务请用 Task） | [HTTP 进阶教程](guide/19-http-advanced.md) |
 | AfterTrigger、AtTrigger、InstanceTrigger、TriggerError | 后台任务的触发时间设置：`InstanceTrigger` 支持立即执行 `Now`、指定绝对时刻 `At(AtTrigger)` 或延迟一段时间 `After(AfterTrigger)`（不合法返 `TriggerError`；定时计划用 `CronSchedule`，运行时查来源用 `TaskOrigin`） | [TASK 第 5 节](../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence) |
 | aliases | 任务与持久事件重命名兼容属性：改名时加 `#[task(aliases = ["OldName"])]`，让数据库里未跑完的旧名字记录仍能找到新函数 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
 | AnalyticsQuery、AnalyticsRows、RawQuery | 检索插件的数据聚合分析接口：`AnalyticsQuery` 按维度 `Dimension`、时间桶 `Interval`、聚合指标 `Metric`、`Having`（`Comparison`：`Eq`/`Gt`/`Gte`/`Lt`/`Lte`）与 `AnalyticsOrder` 统计并返回带 `ColumnMeta`（`ColumnRole`）的 `AnalyticsRows`；`RawQuery` 执行受限只读 SQL | [search README](../crates/plugins/docs/SEARCH.md#原生只读-sql) |
 | AnonymousPaths、AnonymousRule | 插件自动放行公开路由的注册表：依赖 `AuthCapability` 的插件在构建期通过 `AnonymousPaths` 登记 `AnonymousRule`（`Prefix` 或 `Exact`），由 `AuthPlugin` 合并进免登录白名单 | [auth README](../crates/plugins/docs/AUTH-README.md#token-abilities-与授权上限) |
 | App | 应用组装总入口：`App::new()` 链式挂载路由、后台任务、事件、Resident 与插件，最后调 `.run().await` 启动服务或执行 CLI 命令 | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
-| App::health_check | 注册外部依赖就绪探测闭包：定期检查下游服务，连续失败达阈值后将 `/readyz` 置为 503 让网关摘除流量，恢复成功一次即自动重新接流 | [配置教程的就绪检查](guide/08-config.md#就绪检查) |
+| App::health_check | 注册外部依赖就绪探测闭包：定期检查下游服务，连续失败达阈值后将 `/readyz` 置为 503 让网关摘除流量，恢复成功一次即自动重新接流 | [配置教程的就绪检查](guide/03-config.md#就绪检查) |
 | App::provide、require_state | 注入与读取自定义全局业务单例：`App::new().provide(client)` 放入依赖，业务代码里用 `ctx.require_state::<T>()?`（或返回 `Option` 的 `ctx.state::<T>()`）取出 | [SPEC 第 5.1 节](SPEC.md#51-http) |
 | AppCtx | 贯穿所有业务代码的统一上下文：读取配置与全局状态、提交 Task、发布 Event 及获取各插件句柄；`TaskCtx`、`ResidentCtx` 均实现 `AsRef<AppCtx>` 并共享 `AppCtxAccess` 方法（不用 `Deref` 以明确区分有无 HTTP 请求） | [SPEC 第 5.1 节](SPEC.md#51-http) |
 | AppCtxCache、AppCtxTasks 等（ctx 扩展 trait 上半部分） | `prelude` 自动引入的上下文插件访问器 trait：`AppCtxAuth`、`AppCtxAuthorization`、`AppCtxCache`、`AppCtxCrypto`、`AppCtxDatabase`、`AppCtxEvent`、`AppCtxHttp`、`AppCtxI18n`、`AppCtxLivecell`、`AppCtxNotify` | [NAMING 第 4 节](NAMING.md#4-ctx-访问器与扩展-trait) |
@@ -98,7 +98,7 @@
 | ErrorBody、FailureBody、ViolationBody | 跨协议统一序列化错误响应体：包含错误码、提示文本、字段违规明细 `ViolationBody` 与重试分类 `FailureBody`，可与 `AppErr` 无损互转并自动生成 OpenAPI Schema | [SPEC 的 AppErr 与错误响应](SPEC.md#apperr-与错误响应) |
 | ErrorCode、RegisteredErrorCode、error_code! | 用 `error_code!` 宏集中定义业务错误码常量（`ErrorCode`），编译期自动注册为 `RegisteredErrorCode` 并导出到接口文档，防止重名冲突 | [SPEC 的 AppErr 与错误响应](SPEC.md#apperr-与错误响应) |
 | RecentAuthVerifier | 敏感操作「近期刚输过密码」的校验接口，由 `AuthPlugin` 自动注入供 procedure 的 `recent_auth` 属性调用 | [SPEC 第 4 节](SPEC.md#4-入站执行模型) |
-| ArgSpec、ArgKind、ParsedArgs、ParseArg、Validate、ArgError、EchoOff | 自定义运维命令（`#[derive(Command)]`）的命令行参数解析组件：生成 `ArgSpec`（`ArgKind` 分 `Positional`、`Value`、`Flag`）与基于 `FromStr` 的 `Validate` / `ParseArg`，存入 `ParsedArgs`（解析错返 `ArgError` 退出 64；`EchoOff` 用于输密码时隐藏终端回显） | [命令教程](guide/09-commands.md) |
+| ArgSpec、ArgKind、ParsedArgs、ParseArg、Validate、ArgError、EchoOff | 自定义运维命令（`#[derive(Command)]`）的命令行参数解析组件：生成 `ArgSpec`（`ArgKind` 分 `Positional`、`Value`、`Flag`）与基于 `FromStr` 的 `Validate` / `ParseArg`，存入 `ParsedArgs`（解析错返 `ArgError` 退出 64；`EchoOff` 用于输密码时隐藏终端回显） | [命令教程](guide/04-commands.md) |
 | attempt | 后台任务的第几次执行尝试，每次失败重试或节点崩溃接管时递增，防止旧节点迟到的结果覆盖当前执行 | [TASK 第 4 节](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等) |
 | audit、#[audit]、Actor | 数据库表自动记录创建人、修改人、软删除时间的宏：实体加 `#[kxed::audit]` 后自动从当前登录者提取 `Actor` 并按 `ActorIdValue`（`Int`、`Uuid`、`Text`）生成 `Stamp` 写入 9 个审计列 | [AUDIT](AUDIT.md) |
 | #[audit(history)]、#[audit(redact)]、kxed_audit_log、AuditLogEntry | 数据行变更历史追踪：实体加 `#[audit(history)]` 后每次增删改同事务写入 `kxed_audit_log`（标 `#[audit(redact)]` 或 `Encrypted` 的敏感列只记列名不记明文），用 `audit::history` 查出 `AuditLogEntry` 列表 | [AUDIT 的变更历史](AUDIT.md#变更历史) |
@@ -106,11 +106,11 @@
 | AuthSessions::record_login_rejection | 供自定义登录入口（如 Fly 登录页与 `FlyTwoFactor`）上报登录失败或限流的方法：按 `AppErr` 状态码自动发出 `LoginFailed`（401）或 `LoginRateLimited`（429）审计事件 | [AUTH 认证事件](../crates/plugins/docs/AUTH.md#认证事件) |
 | AuthObserver、AuthEvent、AuthPlugin::with_observer | 登录与会话安全事件监听器：实现 `AuthObserver` 并挂到 `AuthPlugin::with_observer`，即可异步接收登录、登出、撤销与限流等 `AuthEvent`（或用 `with_audit_log()` 直接落库） | [AUTH 认证事件](../crates/plugins/docs/AUTH.md#认证事件) |
 | AuthSessions::impersonate、stop_impersonating、Identity::impersonator | 管理员模拟用户登录排障：经 `Policy<AuthPrincipal>` 授权后以目标用户身份操作，审计日志通过 `Identity::impersonator()`（Livecell 为 `Viewer::impersonator()`）如实记录真实管理员；Fly 用户页由 `UsersResource` 与 `AccountLinks` 内置支持 | [AUTH 模拟登录](../crates/plugins/docs/AUTH.md#模拟登录) |
-| AuthSessions、PasswordVerifier | 登录会话管理与密码哈希工具：`ctx.auth_sessions()?` 签发和撤销登录凭证；`ctx.password_verifier()?` 执行 Argon2id 密码哈希与校验，返回 `PasswordCheck`（`Invalid`、`Valid`、`Rehashed`）或 `PasswordVerifyError` | [认证教程](guide/13-auth.md#编写登录登出与二次密码确认) |
+| AuthSessions、PasswordVerifier | 登录会话管理与密码哈希工具：`ctx.auth_sessions()?` 签发和撤销登录凭证；`ctx.password_verifier()?` 执行 Argon2id 密码哈希与校验，返回 `PasswordCheck`（`Invalid`、`Valid`、`Rehashed`）或 `PasswordVerifyError` | [认证教程](guide/07-auth.md#编写登录登出与二次密码确认) |
 | AuthStore、MemoryAuthStore、SqlAuthStore、SharedAuthStore | 登录会话与可撤销 Token 的底层存储：`AuthStore`（包装为 `SharedAuthStore`）内置内存版 `MemoryAuthStore` 与数据库版 `SqlAuthStore`（带 `AuthAudit`）；配套类型含 `AuthSessionInfo`（`AuthKind`）、`IssuedToken`、`LoginOptions`（`LoginPolicy`）、`RevokeScope`、`AuthSessionValidator` 及 `AuthError`（`UnavailableCause`） | [AUTH 存储与生命周期](../crates/plugins/docs/AUTH.md#存储与生命周期) |
 | BatchProgress | Map / MapReduce 批量父子任务的实时进度快照：`handle.progress().await?` 返回 `Option<BatchProgress>`（普通 `Normal` 任务或纯内存模式返回 `None`） | [TASK 第 3 节](../crates/runtime/docs/TASK.md#3-normalmap-和-mapreduce) |
 | begin_drain、drain | 优雅停机的两阶段钩子：先调所有插件的 `begin_drain` 停止接收新请求，等全部返回后再按逆依赖顺序调 `drain` 等待在途工作跑完 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
-| begin_write | 开启数据库写事务的推荐方法（来自 `BeginWrite` trait）：`ctx.db()?.begin_write().await?` 在 SQLite 上直接拿写锁（避免先读后写升级锁报 503），可传给 `.within(&txn)` 实现业务写库与发任务同事务提交 | [Event 教程](guide/07-events.md#与业务写入同提交) |
+| begin_write | 开启数据库写事务的推荐方法（来自 `BeginWrite` trait）：`ctx.db()?.begin_write().await?` 在 SQLite 上直接拿写锁（避免先读后写升级锁报 503），可传给 `.within(&txn)` 实现业务写库与发任务同事务提交 | [Event 教程](guide/12-events.md#与业务写入同提交) |
 | Cache、run_exclusive、CacheLock、try_lock | 统一缓存与分布式互斥锁句柄：由 `CachePlugin` 提供 `ctx.cache()?`（键值类型 `CacheKey`、`CacheValue`，内存用量 `CacheUsage`，错误 `CacheError`）；调 `run_exclusive`（底层为 `try_lock` 与 `CacheLock`）实现跨节点互斥执行 | [cache README](../crates/plugins/docs/CACHE.md#cache-句柄) |
 | TaggedCache、Cache::tags、get_or_compute_stale、touch | 缓存进阶能力：`Cache::tags` 返回 `TaggedCache` 支持按业务标签一键批量失效；`get_or_compute_stale` 支持先秒回旧值再后台异步刷新；`touch` 顺延过期时间 | [cache README](../crates/plugins/docs/CACHE.md#cache-句柄) |
 | SortedSet、Cache::sorted、sorted_in、compare_and_swap | 排行榜有序集合与原子 CAS：`Cache::sorted` 返回 `SortedSet`（内存与 Redis 语义完全一致，适合实时榜单）；`compare_and_swap` 实现带期望值的条件更新 | [cache README 的有序集合](../crates/plugins/docs/CACHE.md#有序集合) |
@@ -124,60 +124,60 @@
 | Msg、Topic、FromConn、EventCx、Conn | `Socket::relay` 处理函数的提取器参数：可提取消息体 `Msg<E>`、当前频道 `Topic`、`AppCtx` 与连接 `Conn`，也可实现 `FromConn` 从 `EventCx` 自定义提取 | [socket README](../crates/kxed/src/protocol/ws/socket/README.md) |
 | Route | `Socket::relay` 内部单条事件路由的处理函数封装（接收 `EventCx` 异步返回待广播消息体） | [socket README](../crates/kxed/src/protocol/ws/socket/README.md) |
 | ChannelParams | 从 `orders.{id}` 这类频道模板中提取出的路径参数容器（类似 HTTP 的 `Path`，仅作取参，不负责鉴权） | [SPEC 的订阅帧](SPEC.md#订阅帧) |
-| RequestScheme | 提取客户端真实访问协议（`Http` 或 `Https`）的 handler 参数，开启可信代理转发头时自动识别反向代理前端的 HTTPS 协议 | [请求协议与对端地址](guide/15-tls-grpc.md#请求协议与对端地址) |
-| PeerAddr | 提取直连当前进程网卡的对端 `SocketAddr`（经过反向代理时拿到的是代理服务器 IP；获取真实用户 IP 请用 `ClientIp`） | [请求协议与对端地址](guide/15-tls-grpc.md#请求协议与对端地址) |
-| ClientIp | 提取真实客户端 IP 的 handler 参数（或调 `ctx.client_ip()` 得 `Option<IpAddr>`），自动按 `security.trusted_proxy` 规则剥除可信代理还原用户真实地址 | [客户端 IP](guide/15-tls-grpc.md#客户端-ip) |
-| Collection、PageQuery、CursorQuery | 标准 JSON 列表分页组件：请求收页码 `PageQuery` 或游标 `CursorQuery`，SeaORM 查询调 `PaginateJson` 的 `.paginate_json(..)` 或 `.cursor_json(..)`（排序列满足 `SortColumns`）即返回含 `PageMeta`、`PageLinks` 与 `Cursor` 的 `Collection` | [JSON API 列表分页](guide/19-api.md#列表分页) |
-| Command、#[command] | 编写自定义 CLI 运维子命令：给参数结构体加 `#[derive(Command)]` 与 `#[command(name = "..")]` 并实现 `Command::run` 返回 `Output`（字段经 `CommandArg` 解析，表格输出用 `IntoRow` 与 `Cell`） | [运维命令教程](guide/09-commands.md#写一条命令) |
+| RequestScheme | 提取客户端真实访问协议（`Http` 或 `Https`）的 handler 参数，开启可信代理转发头时自动识别反向代理前端的 HTTPS 协议 | [请求协议与对端地址](guide/25-tls-grpc.md#请求协议与对端地址) |
+| PeerAddr | 提取直连当前进程网卡的对端 `SocketAddr`（经过反向代理时拿到的是代理服务器 IP；获取真实用户 IP 请用 `ClientIp`） | [请求协议与对端地址](guide/25-tls-grpc.md#请求协议与对端地址) |
+| ClientIp | 提取真实客户端 IP 的 handler 参数（或调 `ctx.client_ip()` 得 `Option<IpAddr>`），自动按 `security.trusted_proxy` 规则剥除可信代理还原用户真实地址 | [客户端 IP](guide/25-tls-grpc.md#客户端-ip) |
+| Collection、PageQuery、CursorQuery | 标准 JSON 列表分页组件：请求收页码 `PageQuery` 或游标 `CursorQuery`，SeaORM 查询调 `PaginateJson` 的 `.paginate_json(..)` 或 `.cursor_json(..)`（排序列满足 `SortColumns`）即返回含 `PageMeta`、`PageLinks` 与 `Cursor` 的 `Collection` | [分页与 OpenAPI 教程](guide/22-openapi-http-client.md#列表分页) |
+| Command、#[command] | 编写自定义 CLI 运维子命令：给参数结构体加 `#[derive(Command)]` 与 `#[command(name = "..")]` 并实现 `Command::run` 返回 `Output`（字段经 `CommandArg` 解析，表格输出用 `IntoRow` 与 `Cell`） | [运维命令教程](guide/04-commands.md#写一条命令) |
 | CommandOutcome | 集成测试里运行 CLI 子命令的返回结果：`App::call` 在内存里跑完命令后返回包含退出码、stdout 与 stderr 全文的 `CommandOutcome` | [testing README](../crates/kxed/src/testing/README.md) |
 | CommandRegistration、CommandGroup、CommandTier、CommandExit | CLI 子命令底层注册结构：宏自动提交 `CommandRegistration`（分离线档 `CommandTier::Offline` 与启动插件档 `Boot`），`command_group!` 定义命令分组说明 `CommandGroup`，退出码归类为 `CommandExit` | [PLUGIN 第 13 节](../crates/core/docs/PLUGIN.md#13-贡献运维命令) |
 | CommitUnknown | 提交后台任务时数据库网络超时导致「不确定是否写入成功」的错误（带候选 `TaskId`，HTTP 返回 504），客户端应拿原幂等键重试或按 ID 查询确认 | [TASK 第 7 节](../crates/runtime/docs/TASK.md#7-n1n1fabric-adapter-和-durability) |
-| ConfigSection、ConfigLoader | 强类型配置段与加载器：结构体加 `#[derive(Deserialize, ConfigSection)]`（自动注册预检 `SectionCheck`，敏感字段用 `Secret<T>` 或 `SecretString`），`ConfigLoader` 按优先级加载文件与环境变量生成只读 `ConfigRepository`（来源记于 `ConfigSources` / `EnvironmentOrigin`，报错为 `ConfigError`） | [配置教程](guide/08-config.md#定义配置结构体)、[配置预检](CONFIGURATION.md#配置预检) |
+| ConfigSection、ConfigLoader | 强类型配置段与加载器：结构体加 `#[derive(Deserialize, ConfigSection)]`（自动注册预检 `SectionCheck`，敏感字段用 `Secret<T>` 或 `SecretString`），`ConfigLoader` 按优先级加载文件与环境变量生成只读 `ConfigRepository`（来源记于 `ConfigSources` / `EnvironmentOrigin`，报错为 `ConfigError`） | [配置教程](guide/03-config.md#定义配置结构体)、[配置预检](CONFIGURATION.md#配置预检) |
 | CookieLayer、CookieService、CookieFuture、SameSite | 框架内置的 HTTP Cookie 解析与下发中间件（`CookieLayer` / `CookieService` / `CookieFuture`），支持配置 `SameSite` 同站策略并与 `Cookies` 参数配合读写 | [crypto README](../crates/core/src/crypto/README.md) |
 | Cookies | HTTP handler 读写浏览器 Cookie 的提取器参数，支持明文 `add`、防篡改签名 `add_signed` 与加密 `add_private` | [crypto README](../crates/core/src/crypto/README.md) |
 | credentials、KXED_CREDENTIALS_KEY | 随代码入库的加密配置文件机制：用环境变量 `KXED_CREDENTIALS_KEY`（或 `ConfigLoader::credentials_key`）解密 `config/credentials/<env>.toml.enc`，失败报 `ConfigError::Credentials`；用 `credentials show` / `update` 查看和更新 | [加密配置文件](CONFIGURATION.md#加密配置文件) |
-| CronMisfire、CronOverlap | 定时任务的两个防事故策略：`CronMisfire` 控制停机恢复后错过的班次是否补跑，`CronOverlap` 控制上一班还没跑完时下一班是否跳过或排队 | [Cron 教程](guide/05-cron.md#停机积压与重叠) |
+| CronMisfire、CronOverlap | 定时任务的两个防事故策略：`CronMisfire` 控制停机恢复后错过的班次是否补跑，`CronOverlap` 控制上一班还没跑完时下一班是否跳过或排队 | [Cron 教程](guide/11-cron.md#停机积压与重叠) |
 | CronSchedule、CronHandle、occurrence | 定时任务计划与执行班次：`CronSchedule`（实现 `IntoCronSchedule`，唯一标识 `CronScheduleId`）注册后返回控制句柄 `CronHandle<T>`（取消返 `CronCancelOutcome`）；每次到点触发产生一条带 `CronOccurrenceId` 的 `CronOccurrence`（翻页游标 `CronOccurrenceCursor`） | [TASK 第 5 节](../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence) |
-| CronScheduleInfo、CronSchedulePage、CronScheduleRow | 定时计划运维查询与错误类型：`TaskService` 查询计划返回 `CronScheduleInfo` 或分页 `CronSchedulePage`（行类型 `CronScheduleRow`，ID 入参 `IntoCronScheduleId`）；细分错误含 `CronScheduleError`、`CronLookupError`、`CronReadError`、`CronControlError`、`CronTriggerError`、`CronReconcileError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError` | [Cron 教程](guide/05-cron.md) |
+| CronScheduleInfo、CronSchedulePage、CronScheduleRow | 定时计划运维查询与错误类型：`TaskService` 查询计划返回 `CronScheduleInfo` 或分页 `CronSchedulePage`（行类型 `CronScheduleRow`，ID 入参 `IntoCronScheduleId`）；细分错误含 `CronScheduleError`、`CronLookupError`、`CronReadError`、`CronControlError`、`CronTriggerError`、`CronReconcileError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError` | [Cron 教程](guide/11-cron.md) |
 | Crypto、CryptoError、AppKey、AppKeyError、AppConfig | 应用对称加密与主密钥体系：`AppConfig` 读取 `app.key` 构造 `AppKey`（格式错返 `AppKeyError`）并派生子密钥；`Crypto` 提供 AES-256-GCM 加解密并支持旧密钥平滑轮换，解密失败返 `CryptoError` | [crypto README](../crates/core/src/crypto/README.md) |
-| crypto、signer | 上下文加解密与防篡改签名入口：`ctx.crypto()?` 按业务用途加密敏感 JSON，`ctx.signer()?` 签发带有效期的签名 URL（路由挂 `require_signature()` 自动拦截伪造或过期链接） | [签名与 webhook 教程](guide/18-signing-webhooks.md#加密与签名) |
+| crypto、signer | 上下文加解密与防篡改签名入口：`ctx.crypto()?` 按业务用途加密敏感 JSON，`ctx.signer()?` 签发带有效期的签名 URL（路由挂 `require_signature()` 自动拦截伪造或过期链接） | [签名与 webhook 教程](guide/23-signing-webhooks.md#加密与签名) |
 | CurrentTenant、tenant_route | 多租户身份提取与路径核对：参数 `CurrentTenant` 提取当前登录用户的所属租户，路由中间件 `tenant_route`（`TenantRoute` / `TenantRouteService`）校验 URL 租户与登录身份一致；`TenantSource` 统一供 `AppCtx`、`TenantId`、`Ws`、`TaskIdentity`、`RequestContext` 传入租户作用域 | [AUTH 的租户](../crates/plugins/docs/AUTH.md#租户) |
 | database_backend_unsupported | 当前数据库驱动不支持某项特性时，SeaORM `DbErr::BackendNotSupported` 转换出的 500 `AppErr` 错误码（分类为确定未执行的 `Settled`，区别于结果未知的 `Indeterminate`） | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | database.read_connection、AppCtxDatabase::read_db | 读写分离从库入口：配置 `database.read_connection` 后调 `ctx.read_db()?` 走只读从库；同一 HTTP 请求一旦调过主库 `ctx.db()` 后会自动切回主库，防止主从延迟导致读不到刚写的数据 | [SeaORM 读写分离](../crates/plugins/docs/SEAORM.md#读写分离) |
 | DatabaseCapability、SqlDialect、ErrorCause | 数据库插件运行时元信息：`SeaOrmPlugin` 启动后发布 `DatabaseCapability` 供业务代码通过 `ctx.db_dialect()?` 查询当前 `SqlDialect`（PG/MySQL/SQLite）；`ErrorCause` 提取脱敏后的 `DbErr` 故障原因供日志记录 | [SeaORM plugin](../crates/plugins/docs/SEAORM.md#state-与-lifecycle) |
 | DatabaseEngine、MemoryEngine、ElasticsearchEngine、OpenSearchEngine、ClickHouseEngine、MeilisearchEngine、TypesenseEngine、LakeEngine | 全文检索与分析插件的各后端实现（统一实现 `SearchEngine`）：包含零外部依赖的 `DatabaseEngine` / `MemoryEngine`，外部搜索引擎（配 `ElasticsearchOptions`、`OpenSearchOptions`、`ClusterAuth`、`Refresh`、`ClickHouseOptions`），以及只读数据湖 `LakeEngine`（配 `LakeTable`、`TextMatch`） | [search README](../crates/plugins/docs/SEARCH.md#引擎) |
-| db_of、ctx.transaction、transaction_of、AsConnection | 多数据库连接池与自动重试事务：`ctx.db()?` 取主库 `DatabaseConnection`，`ctx.db_of("analytics")?` 从 `NamedConnections` 取具名库（均实现 `AsConnection`）；`ctx.transaction`（及 `transaction_of`）在遇到死锁时自动重跑事务闭包 | [关系数据库教程](guide/16-database.md#事务第二个数据库与乐观锁) |
+| db_of、ctx.transaction、transaction_of、AsConnection | 多数据库连接池与自动重试事务：`ctx.db()?` 取主库 `DatabaseConnection`，`ctx.db_of("analytics")?` 从 `NamedConnections` 取具名库（均实现 `AsConnection`）；`ctx.transaction`（及 `transaction_of`）在遇到死锁时自动重跑事务闭包 | [关系数据库教程](guide/05-database.md#事务第二个数据库与乐观锁) |
 | Decision | 对象级权限检查 `Policy::check` 的裁决结果枚举：`Allow` 放行、`Deny` 返 403、`NotFound` 返 404（隐藏资源存在性）、`Unavailable` 返 503（也可直接返回 `bool` 自动转换） | [AUTH 对象级授权](../crates/plugins/docs/AUTH.md#对象级授权) |
 | DrainReport | 测试辅助方法 `TestApp::drain_tasks` 的执行统计结果，汇总本轮后台任务成功、失败与进入死信的条数 | [testing README](../crates/kxed/src/testing/README.md#执行-task) |
 | Encrypted、db rekey | 数据库字段透明加密类型：SeaORM 实体列类型写为 `Encrypted<T>` 即可在入库时用 `app.key` 自动加密；更换主密钥后运行 `./app db rekey` 批量重加密存量数据 | [SeaORM 加密列](../crates/plugins/docs/SEAORM.md#加密列) |
 | Attachment、seaorm-object-store | 数据库表的对象存储附件列类型：开启 `seaorm-object-store` 后用 `Attachment` 列保存上传文件的路径、MIME、大小与原文件名，并提供上传和删除对象的快捷方法 | [SeaORM 附件列](../crates/plugins/docs/SEAORM.md#附件列) |
-| encrypted（Task 输入加密） | 后台任务敏感参数加密属性：标注 `#[task(encrypted)]` 后，任务入参在写入数据库或 Redis 前自动经 `Crypto` 加密成密文，工作节点领取后才在内存解密 | [后台任务教程](guide/04-tasks.md#声明参数与改名) |
+| encrypted（Task 输入加密） | 后台任务敏感参数加密属性：标注 `#[task(encrypted)]` 后，任务入参在写入数据库或 Redis 前自动经 `Crypto` 加密成密文，工作节点领取后才在内存解密 | [后台任务教程](guide/10-tasks.md#声明参数与改名) |
 | ErrorReporter、ErrorEvent | 生产异常统一上报接口：`App::report_errors` 注册自定义 `ErrorReporter`（配置错返 `ReportingError`），自动接收 5xx、panic、死信任务等脱敏后的 `ErrorEvent`（对接 Sentry 等告警平台） | [错误上报合同](../crates/core/src/report/README.md) |
-| Etagged | 自动计算哈希缓存头的 JSON 响应包装器：返回 `Etagged<T>`（用法同 `Json<T>`）会自动附加弱 `ETag`，客户端带 `If-None-Match` 命中时直接回 304 省流量 | [ETag 与 304](guide/22-responses.md#etag-与-304) |
-| Event、#[event]、ctx.emit、#[on] | 进程内与跨节点业务事件：结构体标 `#[event]`，调 `ctx.emit(event).await`（返回 `Emit` `Future`）发布，用 `#[on(E)]` 订阅；底层由 `EventPlugin` 提供 `EventService`，将消息编码为 `EncodedEvent`（转 JSON 错返 `EventJsonError`） | [Event 教程](guide/07-events.md#三种订阅) |
+| Etagged | 自动计算哈希缓存头的 JSON 响应包装器：返回 `Etagged<T>`（用法同 `Json<T>`）会自动附加弱 `ETag`，客户端带 `If-None-Match` 命中时直接回 304 省流量 | [HTTP 进阶教程](guide/19-http-advanced.md) |
+| Event、#[event]、ctx.emit、#[on] | 进程内与跨节点业务事件：结构体标 `#[event]`，调 `ctx.emit(event).await`（返回 `Emit` `Future`）发布，用 `#[on(E)]` 订阅；底层由 `EventPlugin` 提供 `EventService`，将消息编码为 `EncodedEvent`（转 JSON 错返 `EventJsonError`） | [Event 教程](guide/12-events.md#三种订阅) |
 | EventConfig | 普通内存与跨节点 Event 订阅者的配置结构体，控制 `event.handler_timeout`（默认 `30s`）执行超时 | [配置参考](CONFIGURATION.md) |
-| exclusive（互斥键）、ExclusivePolicy | 后台任务跨节点串行互斥锁：标 `#[task(exclusive = "user:{id}")]` 或提交时调 `.exclusive(key)`（封装为 `Exclusive`），确保同一时刻全集群同键任务最多跑一条，后来者按 `ExclusivePolicy` 排队（`Queue`）或跳过（`Skip`） | [后台任务教程](guide/04-tasks.md#去重与并发限制) |
+| exclusive（互斥键）、ExclusivePolicy | 后台任务跨节点串行互斥锁：标 `#[task(exclusive = "user:{id}")]` 或提交时调 `.exclusive(key)`（封装为 `Exclusive`），确保同一时刻全集群同键任务最多跑一条，后来者按 `ExclusivePolicy` 排队（`Queue`）或跳过（`Skip`） | [后台任务教程](guide/10-tasks.md#去重与并发限制) |
 | Expired | 持久化任务执行完已超过 `tasks.results.ttl` 保留期、即将被物理清理的过渡状态，此时读取结果返回 HTTP 410 以区分「从未存在（404）」 | [TASK 第 2 节](../crates/runtime/docs/TASK.md#2-taskidhandle状态和结果) |
 | facade | 指顶层入口包 `kxed` crate：把核心运行时、四大能力与官方插件组装在一起并统一导出常用 API，让业务项目只需引一个包 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | Factory、TestDatabase | 数据库集成测试利器：`Factory` 为实体定义测试假数据模板并一键批量造数据；`TestDatabase::create` 为每个并发测试自动创建独立临时库并在跑完后自动删库 | [SeaORM 测试数据](../crates/plugins/docs/SEAORM.md#测试数据) |
-| failed（失败钩子）、then、catch | 后台任务的善后回调与编排链：`NormalTask` 实现 `failed` 方法可在任务彻底 `Failed` 或进死信后做补偿；提交时链式调用 `.then(next)` 与 `.catch(fallback)` 编排串行任务流 | [失败钩子与任务链](guide/04-tasks.md#失败钩子与任务链) |
+| failed（失败钩子）、then、catch | 后台任务的善后回调与编排链：`NormalTask` 实现 `failed` 方法可在任务彻底 `Failed` 或进死信后做补偿；提交时链式调用 `.then(next)` 与 `.catch(fallback)` 编排串行任务流 | [失败钩子与任务链](guide/10-tasks.md#失败钩子与任务链) |
 | FeaturesPlugin、Features、FeatureRollout | 动态功能开关与按比例灰度插件：`FeaturesPlugin`（配置 `FeaturesConfig`，错误 `FeaturesError`）声明默认放量策略 `FeatureRollout`，业务用 `ctx.features()?`（`AppCtxFeatures` 返回 `Features`）或路由中间件 `RequireFeature` / `RequireFeatureService` 动态控制功能启停 | [features README](../crates/plugins/docs/FEATURES.md) |
 | Commitment、Reveal、Seed、DrawError | 可公开验证的公平随机抽奖组件（`draw` feature）：开奖前公开哈希承诺 `Commitment`，开奖后公布随机种子 `Seed` 与揭示值 `Reveal` 供任何人验算结果未被篡改（异常返 `DrawError`） | [draw README](../crates/plugins/docs/DRAW.md) |
 | fence | Resident 每次激活递增的 64 位防护令牌，写数据库时做 `WHERE fence <= 新值` 条件更新，彻底拦截旧节点残余写入 | [RESIDENT 第 3.2 节](../crates/runtime/docs/RESIDENT.md#32-fence-的单调性) |
 | filter_outbound | 按单条 WebSocket 连接定制的广播过滤器：调 `ws.filter_outbound`（底层对接 `ConnectionSink`）可在频道广播帧发出前按连接权限改写或丢弃 `WsFrame` | [SPEC 第 5.2 节](SPEC.md#52-websocket) |
 | FormPart、FilePart | `Multipart` 文件表单流式提取器：逐项读出文本 `FormPart::Text` 或文件流 `FormPart::File(FilePart)`，配合 `FileRule` 校验大小类型并通过 `FilePartStore::store` 直传对象存储得到 `StoredFile` | [multipart README](../crates/core/src/handler/multipart/README.md) |
 | Found、FoundWithTrashed、RouteBinding | 按路由路径主键自动查库的提取器：实体实现 `RouteBinding` 后，handler 参数写 `Found(row): Found<Entity>`（含软删除行用 `FoundWithTrashed`）即可自动查出记录，不存在自动回 404 | [路由模型绑定](../crates/plugins/docs/SEAORM.md#路由模型绑定) |
-| global_concurrency、rate、TaskRate | 全集群共享的后台任务限速与并发阀门：写 `#[task(rate = "60/1m", global_concurrency = 2)]`（速率类型 `TaskRate`），所有节点合计每分钟最多启动 60 条且同时最多跑 2 条 | [后台任务教程](guide/04-tasks.md#去重与并发限制) |
+| global_concurrency、rate、TaskRate | 全集群共享的后台任务限速与并发阀门：写 `#[task(rate = "60/1m", global_concurrency = 2)]`（速率类型 `TaskRate`），所有节点合计每分钟最多启动 60 条且同时最多跑 2 条 | [后台任务教程](guide/10-tasks.md#去重与并发限制) |
 | Grants | 当前登录用户拥有的角色与权限集合（由应用实现的 `GuardAccess` 加载返回），供 `ctx.grants()`、`require_role`、`has_permission` 等鉴权方法使用 | [AUTH 角色与权限](../crates/plugins/docs/AUTH.md#角色与权限) |
-| GrpcRoutes | 在同一 HTTP 端口挂载原生 `tonic` gRPC 服务的适配器（用法与 tonic `Routes` 相同，自动记录 `NamedService` 供 `./app routes` 列出） | [gRPC 教程](guide/15-tls-grpc.md#grpc) |
+| GrpcRoutes | 在同一 HTTP 端口挂载原生 `tonic` gRPC 服务的适配器（用法与 tonic `Routes` 相同，自动记录 `NamedService` 供 `./app routes` 列出） | [gRPC 教程](guide/25-tls-grpc.md#grpc) |
 | guard | 一套独立的用户账号体系（如普通用户 `user` 与后台员工 `admin`）：通过 `AuthGuard::new`（名称 `GuardName`）配置各自独立的 `AuthStore` 与角色源，所有已注册集合为 `AuthGuards`，共同决定登录身份 `Identity` 与 `AuthSessions` | [AUTH 多用户体系](../crates/plugins/docs/AUTH.md#多用户体系) |
 | GuardAccess | 由业务应用实现的「按用户 ID 加载角色与权限列表（`Grants`）」接口，通过 `AuthPlugin::with_access` 或 `AuthGuard::with_access` 挂载 | [AUTH 角色与权限](../crates/plugins/docs/AUTH.md#角色与权限) |
 | GuardNameError | guard 名称包含非法字符或使用了系统保留名时返回的错误（在 `AuthGuard`、`TwoFactorLogin`、`TotpSetup`、`FlyAccounts` 构造时返回，可转为 `PluginError` 或 `AppErr`；`Viewer::with_guard` 不做此校验） | [AUTH 多用户体系](../crates/plugins/docs/AUTH.md#多用户体系) |
 | HealthGate、HealthVerdict、PluginHealth、PluginReadiness、PluginStatus、PluginActivation | 插件健康状态与启动屏障组件：`HealthGate` 对健康探测做连续失败去抖并给出 `HealthVerdict`（`Ready` / `NotReady`），汇总为 `PluginHealth`、`PluginReadiness` 与 `PluginStatus`；`PluginActivation` 确保所有插件就绪后再放开外部流量 | [PLUGIN 第 10 节](../crates/core/docs/PLUGIN.md#10-health-与-readiness) |
-| HttpClient、HttpFake | 带连接池、超时预算与防内网探测（SSRF）保护的出站 HTTP 客户端：`HttpClientPlugin` 注入后用 `ctx.http()?` 构造 `HttpRequest` 并收回 `HttpResponse`（失败返 `HttpClientError`，实现 `Display` 并可转 `AppErr`）；测试用 `HttpFake` 模拟 `FakeResponse` 并断言 `RecordedRequest` | [调用第三方 HTTP API](guide/19-api.md#调用第三方-http-api) |
+| HttpClient、HttpFake | 带连接池、超时预算与防内网探测（SSRF）保护的出站 HTTP 客户端：`HttpClientPlugin` 注入后用 `ctx.http()?` 构造 `HttpRequest` 并收回 `HttpResponse`（失败返 `HttpClientError`，实现 `Display` 并可转 `AppErr`）；测试用 `HttpFake` 模拟 `FakeResponse` 并断言 `RecordedRequest` | [调用第三方 HTTP API](guide/22-openapi-http-client.md#调用第三方-http-api) |
 | IpPlugin、IpInfo、IpDatabase、AppCtxIp、RequireCountry | 离线 IP 国家/地区与运营商查询插件：`IpPlugin`（配置 `IpConfig` / `IpUpdateConfig`）加载本地 MMDB 为 `IpDatabase`，支持提取器 `IpInfo`、`ctx.ip_info`（`AppCtxIp`，报错 `IpError`）及国家白名单中间件 `RequireCountry` / `RequireCountryService` | [ip README](../crates/plugins/docs/IP.md) |
 | HttpStage、PublicHttpGraphs、SealedHttpPipeline | 插件向 HTTP 请求链路挂载中间件的六个固定顺序阶段 `HttpStage`（`ErrorPages` -> `Security` -> `Session` -> `Authentication` -> `Authorization` -> `ApplicationHooks`），插件通过 `PublicHttpGraphs` 读取并在启动时封存为 `SealedHttpPipeline` | [PLUGIN 第 5 节](../crates/core/docs/PLUGIN.md#5-注册-http-路由) |
-| I18nPlugin、RequestLanguage、AppCtxI18n、LanguageSetup | HTTP 多语言自动协商插件：`I18nPlugin`（校验 `LanguageSetup`）加载翻译目录（`Catalog` / `Locale` / `I18n`），handler 写 `RequestLanguage` 自动按请求头和 `LocaleCookie` 选定语言（无请求处用 `AppCtxI18n`） | [多语言文案教程](guide/14-http-extras.md#多语言文案) |
+| I18nPlugin、RequestLanguage、AppCtxI18n、LanguageSetup | HTTP 多语言自动协商插件：`I18nPlugin`（校验 `LanguageSetup`）加载翻译目录（`Catalog` / `Locale` / `I18n`），handler 写 `RequestLanguage` 自动按请求头和 `LocaleCookie` 选定语言（无请求处用 `AppCtxI18n`） | [多语言、模板与 SSE 教程](guide/21-i18n-templates.md) |
 | idempotency key | 防客户端网络超时重复提交的幂等键：HTTP 接口用 `IdempotencyKeyHeader` 读取 `Idempotency-Key` 请求头传给 Task，有效期内同键同参数重发直接复用原任务，同键换参数报 `IdempotencyConflict` | [幂等键请求头](HTTP.md#幂等键请求头) |
 | Identity | 当前请求通过认证后的用户身份（含所属 `Guard`、用户 ID、租户与元数据；强类型提取用 `Authenticated<G>`）：handler 调 `ctx.require_identity().await?` 获取，传给后台任务时转为 `TaskIdentity`（自定义中间件重复写入 `RequestContext` 返 `IdentitySetError`） | [HTTP 参考](HTTP.md#上下文的方法) |
 | Indeterminate | 错误分类之一，代表「请求已发出，不确定对端是否已经执行」（如网络超时 504、未标分类的 500），仅在操作本身幂等时才允许自动重试 | [失败分类](#失败分类) |
@@ -188,51 +188,51 @@
 | #[kxed::main] | 标注在 `async fn main() -> kxed::Result<()>` 上的应用主入口宏，自动初始化多线程 Tokio 运行时并接管服务启动与 CLI 子命令分发 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | layer（中间件） | 通过 `Router::layer(..)` 挂载的 HTTP 中间件，按挂载位置自动包裹全局、单个路由组或单条路由（如 `require_role` 权限拦截层） | [HTTP 参考](HTTP.md#路由分组与局部中间件) |
 | LifecyclePhase、PluginLifecycle、Published | 插件运行期状态追踪：`LifecyclePhase` 枚举记录 `Plugin` 当前处于 `Registering`、`Building`、`Built`、`Starting`、`Ready`、`Draining`、`Stopping`、`Stopped` 或 `Failed`（快照为 `PluginLifecycle`）；`Published` 存放插件声明期公开的静态元数据 | [PLUGIN 第 4 节](../crates/core/docs/PLUGIN.md#4-lifecycle-与-rollback) |
-| lock_version、database_version_conflict | 数据库乐观锁：实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列后，调用 `update_checked` 更新时若发现数据已被他人抢先修改，立即返回 409 `database_version_conflict` 防止覆盖 | [乐观锁教程](guide/16-database.md#事务第二个数据库与乐观锁) |
+| lock_version、database_version_conflict | 数据库乐观锁：实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列后，调用 `update_checked` 更新时若发现数据已被他人抢先修改，立即返回 409 `database_version_conflict` 防止覆盖 | [乐观锁教程](guide/05-database.md#事务第二个数据库与乐观锁) |
 | login page（未登录跳转） | 服务端页面应用的未登录自动跳转配置：在 `AuthPlugin` 或 `AuthGuard` 上设置登录页地址后，未登录访问受保护页面会跳往登录页，登录成功后用 `AuthSessions::take_intended` 跳回原页面 | [auth README](../crates/plugins/docs/AUTH-README.md#服务端渲染页面的未登录跳转) |
 | Lost | 后台任务的异常终态之一，表示执行该任务的节点崩溃失联且超出最大接管恢复次数 | [TASK 第 2 节](../crates/runtime/docs/TASK.md#2-taskidhandle状态和结果) |
 | Maintenance（维护模式） | 停服维护开关：运行 `./app down` 开启后所有业务请求返回 503 `maintenance`（运维探针与后台任务照跑），`./app up` 恢复；底层由 `TaskService` 同步 `MaintenanceSnapshot`（`Unloaded` / `Loaded`，参数错返 `MaintenanceError`） | [维护模式](../crates/kxed/src/protocol/http/maintenance/README.md) |
 | MapReport、MapChildOutcome、ChildOutcomeOf | 批量分片任务的汇总结果类型：`MapTask` 返回子任务成功失败计数表 `MapReport`；`MapReduceTask` 的汇总阶段逐条接收 `MapChildOutcome`（泛型别名 `ChildOutcomeOf<C>`，带 `ChildKey` 与 `TaskOutcome`；拆分期重名报 `MapEmitError`） | [TASK 第 3 节](../crates/runtime/docs/TASK.md#3-normalmap-和-mapreduce) |
-| MethodRoute::name、ctx.route_url | 给 HTTP 路由起名字并反向生成 URL：写 `get(show).name("orders.show")` 后，代码里调 `ctx.route_url("orders.show", &[("id", "42")])?` 安全拼出转义后的路径 `/orders/42` | [命名路由](guide/21-routing.md#命名路由) |
+| MethodRoute::name、ctx.route_url | 给 HTTP 路由起名字并反向生成 URL：写 `get(show).name("orders.show")` 后，代码里调 `ctx.route_url("orders.show", &[("id", "42")])?` 安全拼出转义后的路径 `/orders/42` | [HTTP 进阶教程](guide/19-http-advanced.md) |
 | name（跨进程名字） | 后台任务、事件、远程函数与 Resident 在网络传输和数据库存储中使用的唯一识别名（支持显式指定 `name = ".."` 防止重构改函数名导致线上失联） | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
-| NormalTask | 最常用的单条后台任务 trait：在输入结构体上写 `#[task]` 并实现 `NormalTask::run(self, ctx: &TaskCtx)` 即可（拆分子任务请用 `MapTask` 或 `MapReduceTask`；内部装箱 future 为 `TaskFuture`） | [后台任务教程](guide/04-tasks.md) |
+| NormalTask | 最常用的单条后台任务 trait：在输入结构体上写 `#[task]` 并实现 `NormalTask::run(self, ctx: &TaskCtx)` 即可（拆分子任务请用 `MapTask` 或 `MapReduceTask`；内部装箱 future 为 `TaskFuture`） | [后台任务教程](guide/10-tasks.md) |
 | NotExecuted | 错误分类之一，代表「目标节点明确还没开始执行」（如队列满拒绝、节点停机中，HTTP 统一为 503），调用方可以放心退避重试 | [失败分类](#失败分类) |
-| notify（通知 plugin） | 多渠道消息通知插件：业务通知实现 `Notification` 指定发送 `Channels`（站内信、实时弹窗或外部渠道），调 `ctx.notify(&Recipient, n)`（返回 `Notify`）落库后由 `NotifyPlugin`（含 `NotifyStore`、`NotifyRelay`）可靠投递；配套查询与错误类型含 `Notifications`、`DatabaseNotification`、`ChannelStatus`、`RecipientUpdate`、`NotifyError` | [通知教程](guide/17-notifications.md) |
+| notify（通知 plugin） | 多渠道消息通知插件：业务通知实现 `Notification` 指定发送 `Channels`（站内信、实时弹窗或外部渠道），调 `ctx.notify(&Recipient, n)`（返回 `Notify`）落库后由 `NotifyPlugin`（含 `NotifyStore`、`NotifyRelay`）可靠投递；配套查询与错误类型含 `Notifications`、`DatabaseNotification`、`ChannelStatus`、`RecipientUpdate`、`NotifyError` | [通知教程](guide/13-notifications.md) |
 | NotifyChannel、ChannelDelivery、HttpChannel | 接入短信、邮件、飞书/Slack 等自定义通知渠道：实现 `NotifyChannel` 处理单次投递 `ChannelDelivery`（按 `CallFailure` 判断进死信 `Settled` 还是重试）并注册到 `NotifyPlugin`；普通 Webhook 推送可直接用内置 `HttpChannel`（基于 `HttpClientPlugin`，配合 `Channels` 与 `Notification`） | [应用通道](../crates/plugins/docs/NOTIFY.md#应用通道) |
 | ObjectStorePlugin、ObjectStoreClient | 统一文件对象存储插件（兼容 AWS S3 / MinIO / R2 与本地磁盘）：`ObjectStorePlugin` 将 `ObjectStoreClient` 注入 `AppState`，通过 `ctx.object_store()?` 按 `ObjectPath` 读写、列举 `ObjectPage` 或用 `ObjectReader` / `ObjectWriter` 流式分段传输（报错为 `ObjectStoreError`） | [object-store README](../crates/plugins/docs/OBJECT-STORE.md#用法) |
 | on_conflict_update | 多租户实体的安全 Upsert 方法：`Entity::insert(&ctx, model)?.on_conflict_update(..)` 在主键或唯一索引冲突时自动校验既有行是否属于当前租户，绝不跨租户覆盖他人数据 | [SeaORM 读写规则](../crates/plugins/docs/SEAORM.md#读写规则) |
-| OpenApiPlugin、Router::api | 自动生成 OpenAPI 3.1 文档与调试页的插件：用 `router.api(routes!(handler))`（生成 `Routes` 并汇总进 `RouteDocs`）注册带注解的路由，挂载 `OpenApiPlugin` 后即可访问 `/openapi.json` 与在线文档页 | [OpenAPI 文档教程](guide/19-api.md#openapi-文档) |
+| OpenApiPlugin、Router::api | 自动生成 OpenAPI 3.1 文档与调试页的插件：用 `router.api(routes!(handler))`（生成 `Routes` 并汇总进 `RouteDocs`）注册带注解的路由，挂载 `OpenApiPlugin` 后即可访问 `/openapi.json` 与在线文档页 | [OpenAPI 文档教程](guide/22-openapi-http-client.md#openapi-文档) |
 | Plugin | 自定义扩展插件的核心 trait：按顺序经历 `declare`、`build`（收 `PluginBuild`）、`start` / `ready`（收 `PluginRun`）与 `begin_drain` / `drain` / `shutdown`（收 `PluginStop`）完整生命周期 | [PLUGIN 第 3 节](../crates/core/docs/PLUGIN.md#3-plugin-trait-的完整表面) |
 | PluginHarnessError、RunningPluginHarness | 独立单元测试自定义插件的工具：用 `PluginHarness` 单独拉起待测插件得到 `RunningPluginHarness`，无需启动完整 HTTP 服务器（启动失败返 `PluginHarnessError`） | [PLUGIN 第 11 节](../crates/core/docs/PLUGIN.md#11-用-pluginharness-测试) |
 | PluginId、PluginPhase、PluginResult、PluginCapabilityId | 插件标识与报错定位类型：`PluginId` 与 `PluginCapabilityId` 标识插件及能力；生命周期钩子统一返回 `PluginResult<T>`，失败时 `PluginError` 精确附带出错阶段 `PluginPhase`（`Register`、`Build`、`Start`、`Ready`、`BeginDrain`、`Drain`、`Shutdown`） | [PLUGIN 第 3 节](../crates/core/docs/PLUGIN.md#3-plugin-trait-的完整表面) |
 | PluginTasks、PluginBlockingTask、PluginDetachable、PluginTaskAborted、PluginStopToken、PluginStopSignal | 插件内部后台协程与阻塞任务托管组：通过 `PluginTasks` 派生的异步任务、同步阻塞任务 `PluginBlockingTask` 与防中途取消任务 `PluginDetachable` 会监听 `PluginStopToken`（测试用 `PluginStopSignal`），在服务停机时自动等待排空或超时返回 `PluginTaskAborted` | [PLUGIN 第 9 节](../crates/core/docs/PLUGIN.md#9-managed-task) |
-| Policy（对象级授权） | 针对单条业务记录的细粒度权限规则：为业务模型实现 `Policy<R>`（返回 `Decision`）并经 `App::policy::<R>` 注册进 `PolicyRegistry`，handler 查出数据后调 `ctx.authorize("edit", &post).await?` 即可鉴权 | [对象级授权教程](guide/13-auth.md#对象级授权) |
+| Policy（对象级授权） | 针对单条业务记录的细粒度权限规则：为业务模型实现 `Policy<R>`（返回 `Decision`）并经 `App::policy::<R>` 注册进 `PolicyRegistry`，handler 查出数据后调 `ctx.authorize("edit", &post).await?` 即可鉴权 | [对象级授权教程](guide/07-auth.md#对象级授权) |
 | Presence | 在线长连接路由表能力：连接调 `Ws::bind(uid)` 登记在线状态后，全集群任意节点均可调 `push(uid, event)` 定向推消息；内置 `PresencePlugin` 管理 `PresenceRuntime` 与 `PresenceService`（启停错误为 `PresenceStartError` / `PresenceShutdownError`） | [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast) |
 | presence、topic_presence | 聊天室或协作房间的实时在线成员列表：调 `ctx.topic_presence(topic, limit)?` 读取当前房间的 `TopicPresence`（含去重后的用户列表 `PresenceMember` 及进出增量 `PresenceDiff`） | [presence 成员表](WEBSOCKET.md#presence-成员表) |
 | TopicPresenceListener | 供底层宿主监听房间成员进出变动的回调接口（默认组装下直接调 `ctx.topic_presence` 读取即可，无需手动实现） | [成员跟踪](../crates/runtime/docs/PRESENCE-GUIDE.md#成员跟踪) |
-| RateLimiter、RateQuota | 业务代码内按用户或业务键精细限流的工具：由 `SecurityPlugin` 提供，定义静态配额常量 `RateQuota`（参数错返 `RateQuotaError`），调 `ctx.rate_limiter()?.check(&quota, key).await?` 检查余量 `RateStatus`，超限自动转 429（底层错误 `RateLimitError` 分 `Limited` 与 `Unavailable`） | [按账户限流教程](guide/14-http-extras.md#按账户限流) |
-| recent_auth、require_recent_auth | 修改密码、绑定两步验证等高危操作前的「再次输入密码确认」机制：调 `ctx.recent_auth()?.confirm(..)`（`RecentAuth`）验证通过后，放行挂了 `require_recent_auth`（`RequireRecentAuth` / `RequireRecentAuthService`）的敏感路由 | [确认密码教程](guide/13-auth.md#确认密码与两步验证设置) |
+| RateLimiter、RateQuota | 业务代码内按用户或业务键精细限流的工具：由 `SecurityPlugin` 提供，定义静态配额常量 `RateQuota`（参数错返 `RateQuotaError`），调 `ctx.rate_limiter()?.check(&quota, key).await?` 检查余量 `RateStatus`，超限自动转 429（底层错误 `RateLimitError` 分 `Limited` 与 `Unavailable`） | [安全插件限流参考](../crates/plugins/docs/SECURITY.md#handler-内按主体限流) |
+| recent_auth、require_recent_auth | 修改密码、绑定两步验证等高危操作前的「再次输入密码确认」机制：调 `ctx.recent_auth()?.confirm(..)`（`RecentAuth`）验证通过后，放行挂了 `require_recent_auth`（`RequireRecentAuth` / `RequireRecentAuthService`）的敏感路由 | [确认密码教程](guide/07-auth.md#确认密码与两步验证设置) |
 | RedisError、redis_error_of | Redis 命令失败的精细错误枚举：区分连接未建成的 `Unavailable`、超时结果未知的 `Indeterminate`、命令写错的 `Rejected` 与空值 `NotFound`；在 HTTP handler 中用 `.map_err(redis_error_of)?` 一键转为标准 `AppErr`（连接池见 `RedisPlugin`） | [Redis plugin README](../crates/plugins/docs/REDIS.md#在-handler-里执行命令) |
 | RedisPlugin、AppCtxRedis、RedisPool | 共享 Redis 连接池插件：配置 `redis.url` 并注册 `RedisPlugin` 后，不仅为缓存、会话和限流提供底层存储，业务代码也能通过 `ctx.redis()?`（`AppCtxRedis`）拿到 `RedisPool` 直接执行 Redis 命令（报错见 `RedisError`） | [Redis plugin README](../crates/plugins/docs/REDIS.md#state-与-lifecycle) |
 | Reject | 消息发送或连接队列满载时的本地拒绝原因（目标尚未执行）：包含可退避重试的 `Busy`、`Closed`、`PeerDead`（转 503）以及不可重试的 `NoRoute`（404）、`TooLarge`（413）、`Encode`（500），内嵌于 `Ws`、`EmitError`、`PushError`（含 `InvalidGuard`）、`BroadcastError` 的 `Rejected` 变体中 | [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
-| replay_key、Cache::once | 入站 Webhook 防重放去重步骤：先调 `VerifiedWebhook::replay_key()` 提取报文唯一指纹，再调 `ctx.cache()?.once(&hook, ttl, work)` 确保同一通知在有效期内全集群只处理一次 | [接收 webhook 教程](guide/18-signing-webhooks.md#接收-webhook) |
+| replay_key、Cache::once | 入站 Webhook 防重放去重步骤：先调 `VerifiedWebhook::replay_key()` 提取报文唯一指纹，再调 `ctx.cache()?.once(&hook, ttl, work)` 确保同一通知在有效期内全集群只处理一次 | [接收 webhook 教程](guide/23-signing-webhooks.md#接收-webhook) |
 | RequestContext | 单次 HTTP 请求的底层身份容器（持有 `IdentitySet`），供框架与认证中间件按 guard 存取登录身份及区分「未登录」与「认证库故障」 | [AUTH 身份合同](../crates/plugins/docs/AUTH.md#身份合同) |
-| Resident、ResidentCtx | 集群单实例有状态对象及其上下文：每个 `(类型, ResidentId)` 全网最多激活一个实例并串行处理 `Handles<M>` 消息；`ResidentCtx` 提供 `fence()`、归属取消信号 `OwnershipToken` 与停用原因 `DeactivateReason`；外部调 `ctx.resident::<R>(id)` 得 `ResidentRef<R>` 发起问答（`ResidentCallFuture`）或单向通知（`ResidentNotifyFuture`；未装 `ResidentPlugin` 或 ID 非法返 `Closed` / `InvalidId` / `ResidentIdError`） | [Resident 教程](guide/06-residents.md#写代码) |
+| Resident、ResidentCtx | 集群单实例有状态对象及其上下文：每个 `(类型, ResidentId)` 全网最多激活一个实例并串行处理 `Handles<M>` 消息；`ResidentCtx` 提供 `fence()`、归属取消信号 `OwnershipToken` 与停用原因 `DeactivateReason`；外部调 `ctx.resident::<R>(id)` 得 `ResidentRef<R>` 发起问答（`ResidentCallFuture`）或单向通知（`ResidentNotifyFuture`；未装 `ResidentPlugin` 或 ID 非法返 `Closed` / `InvalidId` / `ResidentIdError`） | [Resident 教程](guide/14-residents.md#写代码) |
 | ResidentService、ResidentPlugin | Resident 运行时插件与本地服务句柄：内置 `ResidentPlugin` 启动后发布 `ResidentService`（可构造 `ResidentRef`，本地错误为 `ResidentError`，集群选主拓扑变动通知为 `PlacementWatch`） | [RESIDENT 第 1 节](../crates/runtime/docs/RESIDENT.md#1-公开面与边界) |
-| ResourceRoutes、Router::resource | 按 REST 惯例一行代码批量注册资源的增删改查路由：`router.resource("posts", ResourceRoutes::new().index(list).show(detail).store(create))` | [资源路由教程](guide/21-routing.md#资源路由) |
-| Result dispatch、DispatchError | 轻量跨节点 RPC 调用（不落库、不生成 `TaskId`）：给异步函数标 `#[dispatch]`，框架自动选一台工作节点执行并等结果返回；网络或超时等框架级错误为 `DispatchError`（`Unavailable`、`NoExecutor`、`Timeout`），业务错误需实现 `From<DispatchError>` | [dispatch 教程](guide/11-dispatch.md) |
+| ResourceRoutes、Router::resource | 按 REST 惯例一行代码批量注册资源的增删改查路由：`router.resource("posts", ResourceRoutes::new().index(list).show(detail).store(create))` | [HTTP 进阶教程](guide/19-http-advanced.md) |
+| Result dispatch、DispatchError | 轻量跨节点 RPC 调用（不落库、不生成 `TaskId`）：给异步函数标 `#[dispatch]`，框架自动选一台工作节点执行并等结果返回；网络或超时等框架级错误为 `DispatchError`（`Unavailable`、`NoExecutor`、`Timeout`），业务错误需实现 `From<DispatchError>` | [dispatch 教程](guide/15-dispatch.md) |
 | RouteGroup | `router.group("/api", \|group\| ..)` 闭包接收的子路由表，组内挂载的路径自动拼接前缀，组内挂载的 `layer` 只对该组路由生效（顶层为 `Router`） | [路由分组与局部中间件](HTTP.md#路由分组与局部中间件) |
-| RouteGroup::deprecated、RouteGroup::sunset | 为即将下线的待淘汰接口组自动添加标准 HTTP 弃用预告响应头（`Deprecation` 与 `Sunset`），提醒调用方平滑迁移 | [API 弃用响应头](guide/21-routing.md#api-弃用响应头) |
+| RouteGroup::deprecated、RouteGroup::sunset | 为即将下线的待淘汰接口组自动添加标准 HTTP 弃用预告响应头（`Deprecation` 与 `Sunset`），提醒调用方平滑迁移 | [HTTP 进阶教程](guide/19-http-advanced.md) |
 | RouteInfo、RouteKind、StatFn、StatSections | 插件向 `./app routes` 命令与运维 `/stat` 端点汇报信息的结构：`Plugin::routes` 返回带 `RouteKind`（`Http`、`Ws`、`Mount`、`Grpc`、`Management`）的 `RouteInfo`；`StatSections` 收集各插件的无阻塞统计函数 `StatFn` | [PLUGIN 第 13 节](../crates/core/docs/PLUGIN.md#13-贡献运维命令) |
 | Router | `App::routes` 注册 HTTP 路由的核心路由器（泛型区分顶层 `TopLevel` 与分组 `Grouped` / `RouteGroup`）：单路径多方法组合为 `MethodRoute`（较 axum `MethodRouter` 多记录方法清单，支持任何 `IntoMethodRoute`） | [HTTP 参考](HTTP.md#路由分组与局部中间件) |
-| SeaOrmAccounts、with_accounts | 框架开箱即用的数据库用户账号表：写 `AuthPlugin::new().with_accounts()` 自动在 `SeaOrmPlugin` 库中管理 `kxed_users` 与两步验证恢复码，业务代码用 `ctx.accounts()?` 获取 `SeaOrmAccounts`（Fly 后台账号另用 `SeaOrmAccountService`） | [用户账户与登录教程](guide/19-api.md#用户账户与登录) |
-| SeaOrmMigrations、MigrationLock | 数据库表结构迁移组件：`SeaOrmPlugin::migrate::<M>(lock)` 注册迁移后发布 `SeaOrmMigrations`（查询每步 `MigrationState`，回滚报错 `RollbackError`），多节点同时启动时通过分布式锁 `MigrationLock`（持有锁事务为 `SerializedMigration`）保证串行安全迁移 | [迁移与演示数据教程](guide/20-migrations.md) |
+| SeaOrmAccounts、with_accounts | 框架开箱即用的数据库用户账号表：写 `AuthPlugin::new().with_accounts()` 自动在 `SeaOrmPlugin` 库中管理 `kxed_users` 与两步验证恢复码，业务代码用 `ctx.accounts()?` 获取 `SeaOrmAccounts`（Fly 后台账号另用 `SeaOrmAccountService`） | [用户账户与登录教程](guide/08-accounts.md) |
+| SeaOrmMigrations、MigrationLock | 数据库表结构迁移组件：`SeaOrmPlugin::migrate::<M>(lock)` 注册迁移后发布 `SeaOrmMigrations`（查询每步 `MigrationState`，回滚报错 `RollbackError`），多节点同时启动时通过分布式锁 `MigrationLock`（持有锁事务为 `SerializedMigration`）保证串行安全迁移 | [迁移与演示数据教程](guide/06-migrations.md) |
 | Searchable | 让数据库实体支持全文检索与聚合分析的 trait：实现 `Searchable` 声明索引字段与文档结构，每次检索自动带上多租户与权限过滤条件 `Scope` | [search README](../crates/plugins/docs/SEARCH.md#接入) |
 | SearchEngine、AnalyticsEngine、IndexWriter | 检索引擎的能力分层 trait：基础 `Engine`（含 `EngineCapabilities`）之上分全文检索 `SearchEngine`、聚合分析 `AnalyticsEngine` 与索引写入 `IndexWriter`（写入操作 `IndexOperation` 返回 `OperationOutcome`；按配置选出的实例为 `ConfiguredSearchEngine`，如 `DatabaseEngine`） | [search README](../crates/plugins/docs/SEARCH.md#引擎) |
 | SearchPlugin、Search | 全文检索插件与查询句柄：注册 `SearchPlugin` 后调 `ctx.search()?` 获取 `Search`（索引定义为 `IndexSchema` / `FieldType`，分页上限 `SearchLimits`，外部搜索引擎故障返 `SearchError::Unavailable` 且不拖垮主站就绪探针） | [search README](../crates/plugins/docs/SEARCH.md#接入) |
 | SearchRequest、SearchHits、SearchPage | 一次全文检索的请求与回表结果：`SearchRequest` 组合关键词、`Filter`（`Eq`/`In`/`Range` + `FilterValue`）与 `Sort`（`SortOrder`：`Asc`/`Desc`），引擎先返回主键列表 `SearchHits`（带命中总数 `Total`：`Exact`/`AtLeast`/`Unknown`），再回主库查出完整业务行 `Hydrated` / `SearchPage` | [search README](../crates/plugins/docs/SEARCH.md#接入) |
-| SecretString、ExposeSecret | 防日志泄密的敏感字符串包装类型：密码、API Key 用 `SecretString` 接收后，打印 `Debug` 或报错时一律输出 `<redacted>`，真正使用时显式调 `ExposeSecret::expose_secret()` 取出明文 | [认证与授权教程](guide/13-auth.md) |
-| Seeder | 开发与演示环境初始化测试数据的接口：实现 `Seeder::run(seed: &Seed)` 并用 `SeaOrmPlugin::new().seed::<DemoSeeder>()` 注册（主库为 `Seeders`，具名库为 `NamedSeeders`，对应具名迁移 `NamedMigrations`），运行 `./app db seed` 在单事务内安全灌入数据 | [演示数据教程](guide/20-migrations.md#演示数据) |
+| SecretString、ExposeSecret | 防日志泄密的敏感字符串包装类型：密码、API Key 用 `SecretString` 接收后，打印 `Debug` 或报错时一律输出 `<redacted>`，真正使用时显式调 `ExposeSecret::expose_secret()` 取出明文 | [认证与授权教程](guide/07-auth.md) |
+| Seeder | 开发与演示环境初始化测试数据的接口：实现 `Seeder::run(seed: &Seed)` 并用 `SeaOrmPlugin::new().seed::<DemoSeeder>()` 注册（主库为 `Seeders`，具名库为 `NamedSeeders`，对应具名迁移 `NamedMigrations`），运行 `./app db seed` 在单事务内安全灌入数据 | [演示数据教程](guide/06-migrations.md#演示数据) |
 | Session、SessionPlugin（cookie session） | 传统浏览器 Cookie 会话插件：`SessionPlugin` 支持内存 `MemorySessionStore`、Redis `RedisSessionStore` 与数据库 `SqlSessionStore` 三种后端（会话键 `SessionKey` / `ParseSessionKeyError`，错误 `SessionError`），内置 `CsrfToken` 与 `RequireCsrfHeader`（`CsrfError`）及长连接复查 `SessionReader` | [会话管理插件](../crates/plugins/docs/SESSION.md) |
 | Session::flash、take_flash、FlashedInput | 跨重定向一次性闪存消息（如表单提交成功提示或报错回显）：`flash` 存入的值在下一页 `take_flash` 读出后自动清除；`flash_input`（自动剔除密码字段）与 `take_input` 读写带 `AppErr` 字段错误的 `FlashedInput` | [闪存与表单回显](../crates/plugins/docs/SESSION.md#闪存与表单回显) |
 | session_block、SessionBlock、SessionBlockService | 同一用户会话并发请求排队锁：在路由上挂 `session_block`（返回 `SessionBlock` / `SessionBlockService`，基于 `SessionBackend` 租约），防止同一用户连点两下导致会话状态互相覆盖，等锁超时回 429 `session_busy` | [会话锁](../crates/plugins/docs/SESSION.md#会话锁) |
@@ -243,17 +243,17 @@
 | Signer、SignatureError、RequireSignature、RequireSignatureLayer | URL 与轻量令牌防篡改签名器：`ctx.signer()?` 返回 `Signer` 用 `app.key` 签发和校验（失败返 `SignatureError`：`Invalid`、`Expired`、`Payload`、`Unsignable`）；路由挂 `require_signature()`（`RequireSignatureLayer` / `RequireSignature`）自动拦截无签名请求 | [crypto README](../crates/core/src/crypto/README.md) |
 | Sse | 服务端单向持续推送响应类型（Server-Sent Events）：`Sse::new(&ctx, stream)` 将异步流推送给浏览器，节点优雅停机时自动下发 `kxed.drain` 通知前端重连（自定义长响应也可直接监听 `HttpDrainSignal`） | [Server-Sent Events](SPEC.md#server-sent-events-与长响应) |
 | Submission | 集成测试里断言后台任务是否被正确提交的记录项：调 `TestApp::submissions::<T>()` 可取出本进程收到的全部 `Submission`（含任务入参及提交选项；静态队列名在 `TaskSpec::QUEUE`） | [Task 提交断言](../crates/kxed/src/testing/README.md#task-提交断言) |
-| submit_all | 批量原子提交后台任务：`ctx.submit_all(tasks).await?`（`AppCtxTasks` / `TaskService`）一次提交最多 1000 条同类型任务并返回 `TaskHandle` 列表，持久存储下保证同批全部入库或全部回滚 | [后台任务教程](guide/04-tasks.md#提交与结果) |
+| submit_all | 批量原子提交后台任务：`ctx.submit_all(tasks).await?`（`AppCtxTasks` / `TaskService`）一次提交最多 1000 条同类型任务并返回 `TaskHandle` 列表，持久存储下保证同批全部入库或全部回滚 | [后台任务教程](guide/10-tasks.md#提交与结果) |
 | TaskAffinity | 让后台任务优先路由到指定 Resident 所在节点执行的亲和提示：提交任务时加 `.affinity(TaskAffinity::new(R::NAME, key)?)`，减少跨机器网络跳转 | [TASK 第 7 节](../crates/runtime/docs/TASK.md#7-n1n1fabric-adapter-和-durability) |
 | TaskCtx、MapCtx、ReduceCtx、CancellationToken | 后台任务执行函数接收的上下文：`TaskCtx` 提供任务来源 `TaskOrigin`（`Instance`、`Cron`、`Failed`）、断点续跑 `checkpoint`、延后重跑 `snooze_for` 与取消检测；分片任务使用 `MapCtx` 与 `ReduceCtx`；外部主动取消可绑定 `CancellationToken` | [TASK 第 3 节](../crates/runtime/docs/TASK.md#3-normalmap-和-mapreduce) |
-| TaskHandle、Submit、TaskStatus、TaskOutcome | 提交后台任务后的控制与查结果句柄：`ctx.submit(task)` 返回可链式配参的 `Submit`，`.await` 后拿到带 `TaskId` 的 `TaskHandle<T>`，用于查询 `TaskStatus`（`Queued`/`Running`/`Succeeded`/`Failed`/`Dead`）、等待最终 `TaskOutcome`（含 `Cancelled`/`DeadlineExceeded`/`Lost`，别名 `TaskResult`）或调 `cancel()`（返 `CancelOutcome` 含 `TooLate`） | [后台任务教程](guide/04-tasks.md#提交与结果) |
-| TaskIdentity | 可安全序列化进后台任务参数的用户身份快照：在 HTTP 请求里调 `identity.for_task()` 生成 `TaskIdentity`，任务异步执行时用 `ctx.authorize_as` 代发起人鉴权 | [对象级授权教程](guide/13-auth.md#对象级授权) |
+| TaskHandle、Submit、TaskStatus、TaskOutcome | 提交后台任务后的控制与查结果句柄：`ctx.submit(task)` 返回可链式配参的 `Submit`，`.await` 后拿到带 `TaskId` 的 `TaskHandle<T>`，用于查询 `TaskStatus`（`Queued`/`Running`/`Succeeded`/`Failed`/`Dead`）、等待最终 `TaskOutcome`（含 `Cancelled`/`DeadlineExceeded`/`Lost`，别名 `TaskResult`）或调 `cancel()`（返 `CancelOutcome` 含 `TooLate`） | [后台任务教程](guide/10-tasks.md#提交与结果) |
+| TaskIdentity | 可安全序列化进后台任务参数的用户身份快照：在 HTTP 请求里调 `identity.for_task()` 生成 `TaskIdentity`，任务异步执行时用 `ctx.authorize_as` 代发起人鉴权 | [对象级授权教程](guide/07-auth.md#对象级授权) |
 | TaskInfo、TaskBacklog、DeadCensus、PendingCancelReport | 后台任务运维巡检数据结构：`TaskService` 提供不依赖具体业务类型的通用查询，分别对应单条详情 `TaskInfo`、未完积压统计 `TaskBacklog`、死信分类统计 `DeadCensus` 与批量取消未开始任务报告 `PendingCancelReport` | [TaskService 接入](../crates/runtime/docs/STORAGE.md#taskservice-接入) |
 | TaskLookupError、TaskStatusError、ResultReadError、TaskControlError | 后台任务查询与控制操作的具体错误枚举：按 ID（支持 `IntoTaskId` / `TaskId`，格式错返 `ParseTaskIdError`，子键错返 `ChildKey` / `TaskKeyError`）查找报 `TaskLookupError`（`InvalidId`/`NotFound`/`OwnerUnavailable`/`Storage`），查状态报 `TaskStatusError`，取结果报 `ResultReadError`（`ResultExpired`/`Codec`），取消与续租报 `TaskControlError`（`Timeout`/`Closed`/`LeaseLost`），启动组装报 `TaskServiceError` | [TASK 第 2 节](../crates/runtime/docs/TASK.md#2-taskidhandle状态和结果) |
-| TaskMiddleware、TaskNext、App::task_middleware | 后台任务的全局切面中间件（类似 HTTP 中间件）：实现 `TaskMiddleware` 并用 `App::task_middleware` 注册，在 `next.run().await`（`TaskNext`）前后统一加日志、埋点或异常拦截（返回 `AppErr` 按 `CallFailure` 决定是否重试） | [Task 中间件教程](guide/04-tasks.md#task-中间件) |
+| TaskMiddleware、TaskNext、App::task_middleware | 后台任务的全局切面中间件（类似 HTTP 中间件）：实现 `TaskMiddleware` 并用 `App::task_middleware` 注册，在 `next.run().await`（`TaskNext`）前后统一加日志、埋点或异常拦截（返回 `AppErr` 按 `CallFailure` 决定是否重试） | [Task 中间件教程](guide/10-tasks.md#task-中间件) |
 | TaskMode、TaskPriority、TaskOptionsError | 后台任务的模式与队列优先级：`TaskMode` 分 `Normal`、`Map`、`MapReduce`；`TaskPriority` 分 `Low`、`Normal`、`High` 三档（高优任务优先被工作节点领取）；超时或重试参数配置越界时返回 `TaskOptionsError` | [TASK 第 8 节](../crates/runtime/docs/TASK.md#8-死信优先级与队列分组) |
 | TaskSubmitError | 提交后台任务入队失败时的错误枚举（实现 `CallFailure`，持久事件提交失败 `EmitError::Submit` 同样复用它）：涵盖 `Closed`、`NoExecutor`、`TooLarge`、`IdempotencyConflict`、`AdmissionTimeout`、`ResultsFull`、`TransactionUnsupported`、`InvalidTrigger`、`InvalidOptions` 与 `Storage`（含 `CommitUnknown`） | [TASK 第 4 节](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等) |
-| TemplatesPlugin、render_template | 服务端 HTML 页面与邮件正文模板渲染插件：`TemplatesPlugin` 加载 MiniJinja 模板目录并以 `Arc<Templates>` 存入 `AppState`，handler 调 `ctx.render_template(name, data)` 返回自动防 XSS 转义的 `Rendered` 响应 | [服务端模板教程](guide/14-http-extras.md#服务端模板) |
+| TemplatesPlugin、render_template | 服务端 HTML 页面与邮件正文模板渲染插件：`TemplatesPlugin` 加载 MiniJinja 模板目录并以 `Arc<Templates>` 存入 `AppState`，handler 调 `ctx.render_template(name, data)` 返回自动防 XSS 转义的 `Rendered` 响应 | [多语言、模板与 SSE 教程](guide/21-i18n-templates.md) |
 | TemplatesPlugin::with_error_pages | 自定义美观的浏览器 404/500 错误页：写 `TemplatesPlugin::new().with_error_pages("errors")` 后，浏览器访问出错会自动渲染对应的 `errors/404.html` 或 `5xx.html`（不影响 API 的 JSON 报错） | [错误页说明](../crates/plugins/docs/TEMPLATES.md#错误页) |
 | TenantId | 经过可信校验的当前租户 ID（故意不实现 `From<&str>` 防止误把未鉴权的外部参数直接当可信租户）：请求内从 `CurrentTenant` 提取，定时任务或 CLI 用 `TenantId::trusted(val)` 构造（格式错返 `IdentityError`，服务端脏数据转 `Settled` 的 `AppErr::invariant`） | [AUTH 的租户](../crates/plugins/docs/AUTH.md#租户) |
 | TenantInsert | 多租户表 `Entity::insert(&ctx, model)?` 返回的带租户保护插入构建器，自动填入当前租户 ID 并限制冲突更新绝不越界 | [SeaORM 读写规则](../crates/plugins/docs/SEAORM.md#读写规则) |
@@ -271,10 +271,10 @@
 | two_factor_login、two_factor_login_of、TwoFactorLogin、TotpSecret | JSON 接口的两步验证登录流程：第一步验过密码返回 `LoginStep::Challenge`（内部挂起 `PendingLogin`），第二步结合账户表 `TwoFactorAccounts` 交回的 `StoredTotp` / `TotpSecret` 经 `TwoFactorLogin`（Fly 用 `FlyTwoFactor`）核验动态码完成登录（密钥异常返 `TotpError`） | [JSON 两步登录](../crates/plugins/docs/AUTH-README.md#json-两步登录) |
 | Uid | 在线推送使用的用户唯一标识类型 `Uid(Bytes)`（支持传入 `&str` / `String` 绑定到 `Ws`）：登录用户统一用 `Identity::uid()` 生成 `<guard>:<subject>`，自定义标识切勿模仿带冒号的格式以免报 `PushError::InvalidGuard` | [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast) |
 | Unconfirmed（push） | 跨节点 `push` 在网络抖动时返回的状态（HTTP 504 `push_unconfirmed`），表示消息已发往目标节点但未收到确认回执，可能已送达用户也可能未送达 | [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast) |
-| unique（唯一键）、UniquePolicy、UniqueConflict、Unique | 后台任务防重复排队锁：设置 `#[task(unique = "order:{id}")]`（封装为 `Unique`），在同键任务跑完前（`UniquePolicy::UntilFinished`）或开始跑前（`UntilStarted`）再次提交时，按 `UniqueConflict` 直接复用旧任务（`Keep`）或替换未开始的旧任务（`Replace`） | [去重与并发限制](guide/04-tasks.md#去重与并发限制) |
-| Valid、ValidationRejection、FieldViolation、ToSchema | 请求参数自动校验提取器与文档 Schema：参数包一层 `Valid<Json<T>>`（或 `Form`/`Query`）即可在进业务函数前拦截非法入参并返回 422（含逐字段错误 `FieldViolation`、拒绝类型 `ValidationRejection`，接入 `I18nPlugin` / `ValidationMessages` 自动翻译提示）；`ToSchema` 为接口出入参生成文档模型 | [HTTP 参数校验教程](guide/02-http.md#验证) |
-| VerifiedWebhook、WebhookSource、WebhookScheme | 第三方入站 Webhook 自动验签提取器：为 Stripe/GitHub 等来源定义实现 `WebhookSource`（指定 `WebhookScheme`）的类型，handler 参数写 `VerifiedWebhook<来源>` 即可自动校验签名与防重放时间戳（区别于 `Identity` 的认证方式名，见[多义词](#scheme)） | [接收 webhook 教程](guide/18-signing-webhooks.md#接收-webhook) |
-| WebhookSources、WebhooksConfig、WebhookConfigError、WebhookSecretError | Webhook 密钥预检与配置管理：调 `App::webhook::<S>()` 将来源登记进 `WebhookSources`，启动预检自动读取 `WebhooksConfig` 校验密钥合法性（失败返脱敏的 `WebhookConfigError` 或 `WebhookSecretError`） | [签名与 webhook 教程](guide/18-signing-webhooks.md) |
+| unique（唯一键）、UniquePolicy、UniqueConflict、Unique | 后台任务防重复排队锁：设置 `#[task(unique = "order:{id}")]`（封装为 `Unique`），在同键任务跑完前（`UniquePolicy::UntilFinished`）或开始跑前（`UntilStarted`）再次提交时，按 `UniqueConflict` 直接复用旧任务（`Keep`）或替换未开始的旧任务（`Replace`） | [去重与并发限制](guide/10-tasks.md#去重与并发限制) |
+| Valid、ValidationRejection、FieldViolation、ToSchema | 请求参数自动校验提取器与文档 Schema：参数包一层 `Valid<Json<T>>`（或 `Form`/`Query`）即可在进业务函数前拦截非法入参并返回 422（含逐字段错误 `FieldViolation`、拒绝类型 `ValidationRejection`，接入 `I18nPlugin` / `ValidationMessages` 自动翻译提示）；`ToSchema` 为接口出入参生成文档模型 | [HTTP 参数校验教程](guide/18-http.md#验证) |
+| VerifiedWebhook、WebhookSource、WebhookScheme | 第三方入站 Webhook 自动验签提取器：为 Stripe/GitHub 等来源定义实现 `WebhookSource`（指定 `WebhookScheme`）的类型，handler 参数写 `VerifiedWebhook<来源>` 即可自动校验签名与防重放时间戳（区别于 `Identity` 的认证方式名，见[多义词](#scheme)） | [接收 webhook 教程](guide/23-signing-webhooks.md#接收-webhook) |
+| WebhookSources、WebhooksConfig、WebhookConfigError、WebhookSecretError | Webhook 密钥预检与配置管理：调 `App::webhook::<S>()` 将来源登记进 `WebhookSources`，启动预检自动读取 `WebhooksConfig` 校验密钥合法性（失败返脱敏的 `WebhookConfigError` 或 `WebhookSecretError`） | [签名与 webhook 教程](guide/23-signing-webhooks.md) |
 | Ws、WsFrame、CloseReason | 原生 WebSocket 服务端连接句柄：`recv().await` 读取文本或二进制 `WsFrame`（`Text` / `Binary`），`connection_id()` 取本机 `ConnectionId`；调 `ctx.disconnect_user(uid, CloseReason)`（底层经 `AppState` 的 `ConnectionControl` / `SharedConnectionControl`）可按 `Unauthorized` 或 `PolicyViolation` 踢用户下线 | [WebSocket 参考](WEBSOCKET.md#ws-的方法) |
 | WsRoutes、ConnectionSink | 供底层自定义插件直接向运行时注册 WebSocket 路由的接口：在插件启动期向 `WsRoutes` 登记 `Vec<WsRoute>`（含 `WsHandlerFn` 与可选 `WsGetFn`），运行时通过 `ConnectionSink` 与空闲检测 `ReadPumpExit::IdleTimeout` 托管连接 | [PLUGIN 第 6 节](../crates/core/docs/PLUGIN.md#6-注册-websocket-handler) |
 | 持久模式 | 为 Task 安装了共享 `TaskStore`（SQL 或 Redis）的运行模式，任务记录、定时计划与子任务图全部落盘，节点宕机后由其他节点按租约无缝接管 | [Task 存储协议](../crates/runtime/docs/STORAGE.md) |
@@ -309,7 +309,7 @@
 | `after_side_effect()` | 外部扣款/发信已成功但后续步骤报错时，阻止上游盲目重发 | 在 `Result` 上调 `.after_side_effect()?`（来自 `AfterSideEffect` trait，产出 `SideEffectFailure` 并自动转回 `AppErr`），会把 `NotExecuted` 改写为 500 `Indeterminate` 并剥除 `Retry-After` |
 | 自动重试判定 | Task、`CallRetry` 与持久事件何时重跑 | 统一调 `class().can_retry(idempotent)`：`NotExecuted` 总是重试；`Indeterminate` 仅在声明了幂等（如 `CallRetry::new(n).idempotent()`、`RetryPolicy` 加 `.idempotent()`、`#[task(retry = "at_least_once")]` 或 `durable` 订阅）时重试；`Settled` 从不重试 |
 
-重试代码写法见 [后台任务的重试与错误分类](guide/04-tasks.md#重试与错误分类)，完整状态码映射表见 [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览)。
+重试代码写法见 [后台任务的重试与错误分类](guide/10-tasks.md#重试与错误分类)，完整状态码映射表见 [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览)。
 
 ### Livecell、SDUI 与 Fly
 
@@ -433,7 +433,7 @@
 | cluster_consistent、集群一致键 | 多节点集群中每台机器必须配相同值的关键配置项：运行 `config check` 可输出哈希指纹供上线前比对，运行期不一致会触发 `KxedFabricClusterConsistentMismatched` 告警 | [集群一致键](CONFIGURATION.md#集群一致键) |
 | config check | 上线前离线检查配置文件与路由冲突的内置命令 `./app config check`：不绑端口不连库，代码里对应 `App::check_config()` 返回的 `ConfigReport`（含跨进程声明清单 `DeclaredName` / `NameKind`：`Dispatch`、`Durable`、`Event`、`Message`、`Resident`、`Task`） | [配置预检](CONFIGURATION.md#配置预检) |
 | degraded | 集群在线节点不足多数派或超出 32 节点上限时，选主层暂停分配新 Resident 负责人的安全保护态 | [RESIDENT 第 5.3 节](../crates/runtime/docs/RESIDENT.md#53-租约与-degraded) |
-| doctor | 生产环境连通性一键自检命令 `./app doctor`：实际连接数据库、Redis 等全部插件并跑一遍所有 `App::health_check`，逐项打印 `PASS` / `FAIL`（有失败退出 69） | [内建命令](guide/09-commands.md#内建命令) |
+| doctor | 生产环境连通性一键自检命令 `./app doctor`：实际连接数据库、Redis 等全部插件并跑一遍所有 `App::health_check`，逐项打印 `PASS` / `FAIL`（有失败退出 69） | [内建命令](guide/04-commands.md#内建命令) |
 | expected_nodes | 配置项 `fabric.placement.expected_nodes`，告知集群一共部署了几台节点，框架据此按 `expected_nodes / 2 + 1` 自动计算防脑裂多数派门槛 | [RESIDENT 第 5.2 节](../crates/runtime/docs/RESIDENT.md#52-视图一致性-quorum) |
 | Hello version | 节点间底层通信握手协议版本号（`kxed_runtime::fabric::HELLO_VERSION`）；极少数大版本升级改变了它时，新旧节点无法组网，需停机整批替换而不能逐台滚动 | [回退与升级](../deploy/README.md#回退到上一版-binary) |
 | InspectPlugin、InspectConfig、InspectedRequests | 近期请求与 SQL 诊断插件：开启后通过日志 `Layer` 收集最近 `inspect.max_entries` 条请求的 `InspectedRequest`（含去重 SQL `InspectedStatement` 与告警日志 `InspectedLog`）存入环形缓冲 `InspectedRequests`（配置 `InspectConfig`），在运维端口暴露 `/inspect/requests` | [inspect README](../crates/plugins/docs/INSPECT.md) |
@@ -444,18 +444,18 @@
 | psk_accept | 配置项 `fabric.psk_accept`，不停机更换集群通信密钥 `fabric.psk` 时临时填写的旧密钥或过渡接收密钥 | [密钥轮换](../crates/runtime/docs/FABRIC-TRANSPORT.md#密钥轮换) |
 | quorum | 集群选主决议生效所需的最少在线一致节点数（严格多数派，如 3 台需至少 2 台在线、5 台需至少 3 台在线） | [RESIDENT 第 5.2 节](../crates/runtime/docs/RESIDENT.md#52-视图一致性-quorum) |
 | readiness | Kubernetes 与负载均衡器轮询的 `/readyz` 就绪探针状态：综合检查端口就绪、数据库/Redis 健康、自定义 `App::health_check` 以及集群选主是否稳定 | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
-| seeds | 配置项 `fabric.seeds`，填入集群内任意几台节点的 gossip 地址，启动后即自动发现全网所有成员并开启多进程安全校验 | [跑多进程教程](guide/10-cluster.md) |
+| seeds | 配置项 `fabric.seeds`，填入集群内任意几台节点的 gossip 地址即可让新节点发现全网成员并开启多实例安全校验（另支持 `multicast` 与 `storage` 组网，见 `fabric.discovery.mode`） | [多实例集群教程](guide/16-cluster.md) |
 | slow_request_threshold、slow_threshold | 慢 HTTP 请求（`server.http.slow_request_threshold`）与慢后台任务（`tasks.slow_threshold`）的自动告警日志阈值，默认 `0s` 关闭 | [配置参考](CONFIGURATION.md) |
 | takeover settled | 节点刚启动时等待旧主节点租约安全过期的门控完成标记（`kxed_placement_takeover_settled = 1`），放行后 `/readyz` 才对外返回 200 接流量 | [RESIDENT 第 5.3 节](../crates/runtime/docs/RESIDENT.md#53-租约与-degraded) |
-| tasks.cron.generation | 紧急回退上一版本二进制时，为了让该版本代码里的 `App::cron` 定时计划重新覆盖数据库里的新版记录而临时填写的时间戳覆盖值 | [更换或取消计划](guide/05-cron.md#更换或取消计划) |
+| tasks.cron.generation | 紧急回退上一版本二进制时，为了让该版本代码里的 `App::cron` 定时计划重新覆盖数据库里的新版记录而临时填写的时间戳覆盖值 | [更换或取消计划](guide/11-cron.md#更换或取消计划) |
 | TaskSettings、ResidentSettings | 框架内部校验完 `tasks.*` 与 `residents.*` 配置后生成的只读运行期参数对象（配置越界分别返回脱敏的 `TaskSettingsError` / `TaskSettingRule` 与 `ResidentSettingsError` / `ResidentSettingRule` / `ResidentSettingBound`；含重试预算 `ResidentCallRetry`） | [RESIDENT 第 8 节](../crates/runtime/docs/RESIDENT.md#8-配置) |
 | trusted_proxy | 反向代理真实客户端 IP 采信配置（`security.trusted_proxy.policy` 与 `cidrs`），决定是否信任 Nginx / ALB 传来的 `X-Forwarded-For` 以还原 `ClientIp` | [SECURITY](../SECURITY.md) |
 | trusted_hosts | 允许访问业务端口的域名白名单 `security.trusted_hosts`，防止恶意 Host 头注入攻击（拒绝时返回 400 并计入 `SecurityRejectReason::Host`） | [Host 白名单](../crates/plugins/docs/SECURITY.md#host-白名单) |
-| 代次（多义） | 不同模块中用于防旧状态乱序覆盖的递增编号统称（区分节点重启代次、Cron 计划重建代次与发版代次，详见下方[多义词](#generation-与代次)） | [更换或取消计划](guide/05-cron.md#更换或取消计划) |
+| 代次（多义） | 不同模块中用于防旧状态乱序覆盖的递增编号统称（区分节点重启代次、Cron 计划重建代次与发版代次，详见下方[多义词](#generation-与代次)） | [更换或取消计划](guide/11-cron.md#更换或取消计划) |
 | 离线命令 | 标注了 `#[command(offline)]`、无需连接数据库和外部服务即可秒级运行的 CLI 命令（如 `routes`、`config check`） | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | 启动档命令 | 默认类型的 CLI 运维命令（如 `migrate up`、`task dead list`）：会自动加载配置并连好数据库等插件，但不开启外部端口监听也不抢后台任务，跑完即退 | [SPEC 第 2.1 节](SPEC.md#21-命令进程) |
-| 命令进程 | 正在运行启动档 CLI 命令的临时进程实例（内部携带 `CommandProcess` 标记，供各插件识别跳过后台常驻轮询） | [运维命令教程](guide/09-commands.md#命令进程里各能力的结局) |
-| 活进程上限 | 单个 kxed 集群最多支持 32 个活跃进程参与 Resident 选主（超过 32 个时仅选主降级，无状态 HTTP/WS 与共享库后台任务不受影响） | [32 个活进程上限](SCALING.md#32-个活进程上限) |
+| 命令进程 | 正在运行启动档 CLI 命令的临时进程实例（内部携带 `CommandProcess` 标记，供各插件识别跳过后台常驻轮询） | [运维命令教程](guide/04-commands.md#命令进程里各能力的结局) |
+| 活实例上限 | 单个 kxed 集群最多支持 32 个活跃实例参与 Resident 选主（超过 32 个时仅选主降级，无状态 HTTP/WS 与共享库后台任务不受影响） | [32 个活进程上限](SCALING.md#32-个活进程上限) |
 | 接管门控 | 新节点接管某个 Resident 前，先主动询问原节点是否已释放、或等待旧租约彻底过期的安全防重机制 | [RESIDENT 第 6 节](../crates/runtime/docs/RESIDENT.md#6-接管门控) |
 | 进程内数据的位置 | 各插件汇报自身当前使用的是单机内存还是跨机共享存储的枚举：包含缓存 `CacheLocality` / `CacheScope`、会话 `SessionStoreLocality` / `SessionStoreScope` 与上传 `UploadLocality`（`ProcessLocal` 在集群下默认报错拦截，`Unspecified` 打告警） | [进程内数据的判定](SCALING.md#进程内数据的判定) |
 | 进程内承认 | 配置项 `fabric.allow_process_local`：当你明确接受多节点下某项数据（如本地只读搜索或单机临时缓存）各机器独立存一份时，将其名字填入此列表放行启动（底层由 `ProcessLocalUse`、`ProcessLocalSurface`、`ProcessTopology` 校验） | [进程内数据的判定](SCALING.md#进程内数据的判定) |
@@ -608,7 +608,7 @@
 
 ### key
 
-前四种由业务代码传入，后两种由框架自动生成（防重对比表见 [去重与并发限制](guide/04-tasks.md#去重与并发限制)）：
+前四种由业务代码传入，后两种由框架自动生成（防重对比表见 [去重与并发限制](guide/10-tasks.md#去重与并发限制)）：
 
 - **幂等键（`.key(k)`）**：防客户端网络重试把同一笔请求提交两次，同键返回原任务句柄。
 - **唯一键（`unique`）**：同键任务还没跑完前，阻止相同业务对象的任务重复进队列。
@@ -716,4 +716,4 @@
 | `ctx.livecell()?.broadcast(topic, effect)` | 全集群订阅了该主题的所有 Livecell 网页 | 不留存 | 多人同时查看同一张实时监控页时的群发局部刷新 |
 | `ctx.livecell()?.broadcast_all(effect)` | 全集群此刻打开着的所有 Livecell 网页（不限用户与主题） | 不留存 | 全站停服维护倒计时横幅公告 |
 
-补充提示：`ctx.push`、`ctx.notify`（`Recipient::user_of(&guard, subject)`）与 `ctx.livecell()?.notify` 统一使用相同的用户标识 `identity.uid()`（或 `Uid::of(&guard, subject)`），无需重复拼接转换（底层直接操作 `LivecellRuntime` 时同名方法返回 `RuntimeError`）。详见 [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)、[通知教程](guide/17-notifications.md) 与 [LIVECELL 实时投递](../crates/livecell/docs/LIVECELL.md#在-handler-与-task-里投递)。
+补充提示：`ctx.push`、`ctx.notify`（`Recipient::user_of(&guard, subject)`）与 `ctx.livecell()?.notify` 统一使用相同的用户标识 `identity.uid()`（或 `Uid::of(&guard, subject)`），无需重复拼接转换（底层直接操作 `LivecellRuntime` 时同名方法返回 `RuntimeError`）。详见 [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)、[通知教程](guide/13-notifications.md) 与 [LIVECELL 实时投递](../crates/livecell/docs/LIVECELL.md#在-handler-与-task-里投递)。

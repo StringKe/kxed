@@ -41,7 +41,7 @@ assert!(engine.trial_balance(1).balanced);
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
-| `ledger.backend` | `memory` | 存储后端：`memory`、`wal` 或 `sql`（多进程集群下 `memory` 与 `wal` 默认 fail-closed，除非在 `fabric.allow_process_local` 显式承认 `ledger`） |
+| `ledger.backend` | `memory` | 存储后端：`memory`、`wal` 或 `sql`（多实例集群下 `memory` 与 `wal` 默认 fail-closed，除非在 `fabric.allow_process_local` 显式承认 `ledger`） |
 | `ledger.wal_dir` | `./data/ledger-wal` | `backend = "wal"` 时的本地日志与快照目录 |
 | `ledger.batch_size` | `64` | `GroupCommitter` 单次攒批上限（`1..=4096`） |
 | `ledger.batch_wait` | `2ms` | 攒批等待窗口时长（`0ms..=5s`） |

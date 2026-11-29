@@ -11,7 +11,7 @@
 
 ## 声明
 
-示例定义三个后台任务，声明语法与调度规则见 [死信、优先级与队列](../../docs/guide/04-tasks.md#死信优先级与队列) 与 [TASK 第 8 节](../../crates/runtime/docs/TASK.md#8-死信优先级与队列分组)：
+示例定义三个后台任务，声明语法与调度规则见 [死信、优先级与队列](../../docs/guide/10-tasks.md#死信优先级与队列) 与 [TASK 第 8 节](../../crates/runtime/docs/TASK.md#8-死信优先级与队列分组)：
 
 | Task | 声明属性 | 职责与行为 |
 | --- | --- | --- |
@@ -25,13 +25,13 @@
 
 `POST /orders/{order}` 在 `ctx.db()?.begin_write()` 开启的同一个数据库写事务中插入订单记录、调用 `ctx.submit(ChargeCard { order }).within(&txn)` 排入扣款任务，并调用 `ctx.emit(OrderPlaced { order }).within(&txn)` 写入领域事件。
 
-一旦事务回滚，扣款任务与待发事件同步丢弃；仅当事务提交成功后，worker 才会领取任务且事件订阅者才会触发，详见 [后台任务教程](../../docs/guide/04-tasks.md) 与 [事件教程](../../docs/guide/07-events.md)。
+一旦事务回滚，扣款任务与待发事件同步丢弃；仅当事务提交成功后，worker 才会领取任务且事件订阅者才会触发，详见 [后台任务教程](../../docs/guide/10-tasks.md) 与 [事件教程](../../docs/guide/12-events.md)。
 
 ## 积压告警
 
 `App::cron_named("report-backlog", "0 * * * * *", WatchReportBacklog { limit: 100 })` 每分钟调用 `ctx.tasks()?.backlog().await?` 检查积压，当 `ExportReport` 待领取数超过阈值时发布 `ReportBacklogHigh { queued, limit }`。
 
-多进程下命名 Cron 每次仅由单节点触发，结合指标 `kxed_task_ready_items` 与 `kxed_task_queue_wait_seconds` 的观测方式见 [可观测性指南](../../deploy/observability/README.md)。
+多实例集群下命名 Cron 每次仅由单节点触发，结合指标 `kxed_task_ready_items` 与 `kxed_task_queue_wait_seconds` 的观测方式见 [可观测性指南](../../deploy/observability/README.md)。
 
 ## 本地运行
 
@@ -55,7 +55,7 @@ curl --fail -X POST http://127.0.0.1:8080/gateway/up
 
 ## 死信运维
 
-直接使用同一个 binary 的内建命令查询、重放和清理死信（命令进程不抢领任务，重放生成的新任务交由在线服务进程执行，退出码见 [内建命令](../../docs/guide/09-commands.md#内建命令)）：
+直接使用同一个 binary 的内建命令查询、重放和清理死信（命令进程不抢领任务，重放生成的新任务交由在线服务进程执行，退出码见 [内建命令](../../docs/guide/04-commands.md#内建命令)）：
 
 ```bash
 cargo run --locked -p kxed-example-task-queues -- task dead list --json

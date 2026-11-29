@@ -1,7 +1,7 @@
 # 仓库布局
 
 > [!NOTE]
-> 本文规定 `kxed` 工作区的四层依赖边界、目录结构、模块职责与测试所有权。标为 `text layout` 的目录树由 `cargo xtask docs-check` 与 Git 跟踪文件实时核对。
+> 本文规定 `kxed` 工作区的 6 层单向无环依赖边界、目录结构、模块职责与测试所有权。标为 `text layout` 的目录树由 `cargo xtask docs-check` 与 Git 跟踪文件实时核对。
 
 - **锁文件管理**：根 `Cargo.lock` 是框架、示例与基准套件的唯一主锁；独立工作区 `fuzz/` 与 `desktop/` 的锁文件分别由 `cargo xtask fuzz lock` 与 `cargo xtask desktop lock` 从根锁派生，由门禁核对共有包版本一致。
 - **可选便利层**：facade crate `kxed` 提供默认装配与重导出，但应用与第三方插件可直接依赖 `kxed-core`、`kxed-runtime`、`kxed-livecell` 或 `kxed-plugins`。feature 仅控制编译期依赖导出，不隐式发起外部连接。
@@ -90,13 +90,13 @@ examples/                  覆盖各能力组合的可运行后端应用示例
   plugin-stack/            官方安全、会话、认证、授权、缓存与数据库插件完整组合
   livecell-foundation/     Livecell 与 SDUI 全组件、表格、仪表盘与交互演示
   livecell-custom-field/   不改框架源码扩展自定义 SDUI 字段与主题槽位
-  livecell-cluster/        多进程 Livecell 归址转发、共享对象上传与快照重挂
+  livecell-cluster/        多实例 Livecell 归址转发、共享对象上传与快照重挂
   fly-tenant/              Fly 多租户后台：SeaORM 账户、两步验证与订单行级授权
   full-admin/              四种 Panel 布局共用同一套电商后台 Resource 与服务
   mailer/                  JWT 邮箱读取、SMTP 错误分类重试、durable 事件与通知通道
   webhook/                 事件驱动带死信的 HMAC 签名出站 webhook 投递
   mcp/                     挂载在业务端口并受 Auth 保护的手写 MCP 服务示例
-  procedure-cluster/       多进程 task 与 resident 位置 Procedure 的崩溃接管与 quorum 验证
+  procedure-cluster/       多实例 task 与 resident 位置 Procedure 的崩溃接管与 quorum 验证
   resident-sql/            基于 SQL 条件写 fence 的有状态 Resident 示例
   result-dispatch/         #[dispatch] 跨进程调用、失败分类与重试边界
   rpc-clients/             /_rpc 值调用与流订阅示例，clients/ 含 Java 与 PHP 客户端验收样例
@@ -366,6 +366,9 @@ crates/kxed/src/
 | `crates/plugins/src/notify` | `notify`（同开 `http-client` 时含 `HttpChannel`） | `kxed::plugins::notify` | 站内信、在线推送与自定义通道的事务 outbox relay 及死信重放 |
 | `crates/plugins/src/reliable_push` | `reliable-push`、`reliable-push-redis` | `kxed::plugins::reliable_push` | 为 `delivery = reliable` 订阅提供按主题递增序号与断线补发保留日志 |
 | `crates/plugins/src/http_client` | `http-client` | `kxed::plugins::http_client` | 同源重定向限制、公网目标 SSRF 拦截、在途回包预算与 `HttpFake` |
+| `crates/plugins/src/state_machine` | `state-machine`、`state-machine-redis`（SQL 随 `seaorm-*`） | `kxed::plugins::state_machine` | 声明式持久化有限状态机，支持守卫、异步回调、CAS 并发控制与幂等重放 |
+| `crates/plugins/src/ledger` | `ledger`、`ledger-sql` | `kxed::plugins::ledger` | Sans-I/O 复式账本引擎、按分片攒批运行时、两阶段预留与内存/WAL/SQL 存储 |
+| `crates/plugins/src/consensus` | `consensus` | `kxed::plugins::consensus` | 可插拔 Raft 复制状态机插件：单机直通、多节点 Raft、WAL、快照压缩与 ReadIndex |
 
 ### 8.3 Procedure 传输与多端生成插件
 
@@ -457,7 +460,7 @@ kxed-plugins = { version = "0.0.2-alpha", features = ["auth", "authz", "seaorm-p
 
 ## 11. 文件形状与发布门禁
 
-`cargo xtask code-shape` 机械审计代码物理形状，公开 crate（未标 `publish = false`）另须具备指向 `docs/README.md` 的 `documentation` 元数据、独立 README、零警告 rustdoc 及 `cargo xtask package` 验证：
+`cargo xtask code-shape` 机械审计代码物理形状，公开 crate（未标 `publish = false`）另须具备指向 `https://docs.rs/<crate>` 的 `documentation` 元数据、独立 README、零警告 rustdoc 及 `cargo xtask package` 验证：
 
 - **模块布局**：有子模块时用 `<module>/mod.rs`，单文件用 `<module>.rs`，禁止同名文件与目录并存，禁止用 `#[path]` 篡改模块名（仅允许测试目标间共享同名测试模块）。
 - **行数与注释上限**：每个代码或配置文件最多 350 个物理行，连续注释块最多 3 行（rustdoc 内 fenced 代码块除外）；超限按语义职责拆分模块，禁止数字编号分片。
@@ -480,18 +483,19 @@ kxed-plugins = { version = "0.0.2-alpha", features = ["auth", "authz", "seaorm-p
 | 教程分篇 | 主责模块 | 对应合同文档 |
 |---|---|---|
 | 01 第一个应用 | 仓库根 | [仓库 README](../README.md) |
-| 02 HTTP 路由、21 路由进阶、22 响应进阶、25 快照测试 | `kxed` facade HTTP 层 | [SPEC 第 5 节](SPEC.md#5-http-和-websocket) |
-| 03 WebSocket | `kxed` facade 与 `kxed-runtime` | [SPEC 第 5.2 节](SPEC.md#52-websocket)、[Presence](../crates/runtime/docs/PRESENCE.md) |
-| 04 后台任务、05 Cron | `kxed-runtime` | [Task](../crates/runtime/docs/TASK.md) |
-| 06 Resident | `kxed-runtime` | [Resident](../crates/runtime/docs/RESIDENT.md) |
-| 07 Event 订阅 | `kxed-runtime` | [Event](../crates/runtime/docs/EVENT.md) |
-| 08 配置、10 跑多进程、15 TLS | `kxed` facade | [配置参考](CONFIGURATION.md)、[扩容指南](SCALING.md) |
-| 09 运维命令 | `kxed` facade 命令层 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
-| 11 Result dispatch | `kxed-runtime` 与 `kxed` facade | [运行模型](MODEL.md) |
-| 12 Search、20 迁移与演示数据 | `kxed-plugins`（`search`、`seaorm`） | [检索与分析](../crates/plugins/docs/SEARCH.md)、[SeaORM](../crates/plugins/docs/SEAORM.md) |
-| 13 认证 | `kxed-plugins`（`auth`、`authz`） | [认证](../crates/plugins/docs/AUTH.md) |
-| 14 HTTP 扩展 | `kxed` facade 与模板、多语言、缓存、对象存储插件 | [官方插件总表](../crates/plugins/docs/README.md) |
-| 16 关系数据库、19 JSON API | `kxed-plugins`（`seaorm`、`openapi`） | [SeaORM](../crates/plugins/docs/SEAORM.md)、[OpenAPI](../crates/plugins/docs/OPENAPI.md) |
-| 17 通知 | `kxed-plugins` | [通知](../crates/plugins/docs/NOTIFY.md) |
-| 18 签名 URL 与 webhook | `kxed-plugins` | [安全说明](../SECURITY.md) |
-| 23 procedure、24 procedure 的流 | `kxed-runtime` | [Procedure 参考](PROCEDURE.md)、[SPEC 第 4 节](SPEC.md#4-入站执行模型) |
+| 02 Procedure、17 流式 Procedure | `kxed-runtime` | [Procedure 参考](PROCEDURE.md)、[SPEC 第 4 节](SPEC.md#4-入站执行模型) |
+| 03 配置、16 多实例集群、25 TLS、HTTP/2 与 gRPC | `kxed` facade | [配置参考](CONFIGURATION.md)、[扩容指南](SCALING.md) |
+| 04 运维命令 | `kxed` facade 命令层 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
+| 05 关系数据库、06 迁移、09 全文检索 | `kxed-plugins`（`seaorm`、`search`） | [SeaORM](../crates/plugins/docs/SEAORM.md)、[检索与分析](../crates/plugins/docs/SEARCH.md) |
+| 07 认证、08 账户注册与登录接口 | `kxed-plugins`（`auth`、`authz`） | [认证](../crates/plugins/docs/AUTH.md) |
+| 10 后台任务、11 定时任务 | `kxed-runtime` | [Task](../crates/runtime/docs/TASK.md) |
+| 12 事件 | `kxed-runtime` | [Event](../crates/runtime/docs/EVENT.md) |
+| 13 通知 | `kxed-plugins` | [通知](../crates/plugins/docs/NOTIFY.md) |
+| 14 有状态房间 | `kxed-runtime` | [Resident](../crates/runtime/docs/RESIDENT.md) |
+| 15 等待函数结果 | `kxed-runtime` 与 `kxed` facade | [运行模型](MODEL.md) |
+| 18 HTTP 路由、19 路由与响应进阶、29 快照测试 | `kxed` facade HTTP 层 | [SPEC 第 5 节](SPEC.md#5-http-和-websocket) |
+| 20 文件上传、静态资源与对象存储、21 多语言、模板与缓存 | `kxed` facade 与模板、多语言、缓存、对象存储插件 | [官方插件总表](../crates/plugins/docs/README.md) |
+| 22 分页、OpenAPI 与外部 HTTP | `kxed-plugins`（`openapi`、`http-client`） | [OpenAPI](../crates/plugins/docs/OPENAPI.md)、[出站 HTTP](../crates/plugins/docs/HTTP-CLIENT.md) |
+| 23 签名 URL 与 webhook | `kxed-core` 与 `kxed-plugins` | [安全说明](../SECURITY.md) |
+| 24 WebSocket | `kxed` facade 与 `kxed-runtime` | [SPEC 第 5.2 节](SPEC.md#52-websocket)、[Presence](../crates/runtime/docs/PRESENCE.md) |
+| 26 持久化状态机、27 复式账本、28 Raft 复制状态机与共识 | `kxed-plugins`（`state-machine`、`ledger`、`consensus`） | [持久化状态机](../crates/plugins/docs/STATE-MACHINE.md)、[复式账本](../crates/plugins/docs/LEDGER.md)、[共识插件](../crates/plugins/docs/CONSENSUS.md) |

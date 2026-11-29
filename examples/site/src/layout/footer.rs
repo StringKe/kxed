@@ -13,9 +13,9 @@ const COLUMNS: [(&str, &[&str]); 2] = [
         "上手",
         &[
             "docs/guide/01-start.md",
-            "docs/guide/23-procedures.md",
-            "docs/guide/16-database.md",
-            "docs/guide/10-cluster.md",
+            "docs/guide/02-procedures.md",
+            "docs/guide/05-database.md",
+            "docs/guide/16-cluster.md",
         ],
     ),
     (
@@ -93,7 +93,7 @@ pub fn footer(library: &Library) -> Html {
                         .child(
                             HtmlP::new()
                                 .class("site-footer-tagline")
-                                .child(Html::text("一份代码，一个 binary，一个或多个进程。"))
+                                .child(Html::text("一份代码，一个 binary，一个或多个实例。"))
                                 .to_html(),
                         )
                         .child(
@@ -128,7 +128,7 @@ pub fn footer(library: &Library) -> Html {
             HtmlP::new()
                 .class("site-footer-legal")
                 .child(Html::text(
-                    "kxed 以 MIT 许可发布 · 文档以简体中文编写，API、命令与术语保持英文",
+                    "kxed 以 MIT OR Apache-2.0 许可发布 · 文档以简体中文编写，API、命令与术语保持英文",
                 ))
                 .to_html(),
         )

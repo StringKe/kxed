@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-管理全进程共享的出站 HTTP 连接池，自动继承当前请求或后台 Task 的剩余截止时间并透传 `x-request-id` 与 W3C `traceparent` 链路追踪头，内置幂等安全重试、SSRF 内网地址拦截、有界并发回包内存预算以及零网络单测替身 `HttpFake`。实战示例见 [JSON API 教程](../../../docs/guide/19-api.md)。
+管理全进程共享的出站 HTTP 连接池，自动继承当前请求或后台 Task 的剩余截止时间并透传 `x-request-id` 与 W3C `traceparent` 链路追踪头，内置幂等安全重试、SSRF 内网地址拦截、有界并发回包内存预算以及零网络单测替身 `HttpFake`。实战示例见 [分页、OpenAPI 与出站 HTTP 教程](../../../docs/guide/22-openapi-http-client.md)。
 
 ## 快速接入
 
@@ -178,8 +178,8 @@ async fn the_handler_path_uses_the_fake() {
 | `http_client.timeout` | `10s` | 单次尝试从建连到读完响应体的默认上限，范围 `10ms..=300s`（可按请求 `.timeout(..)` 覆盖） |
 | `http_client.connect_timeout` | `3s` | DNS 解析、TCP 与 TLS 握手上限，范围 `10ms..=timeout` |
 | `http_client.user_agent` | `kxed/` 加 crate 版本 | 默认 `User-Agent` 请求头 |
-| `http_client.max_in_flight` | `128` | 单进程同时在途的出站请求并发上限，范围 `1..=65536` |
-| `http_client.max_in_flight_response_bytes` | `268435456`（256MiB） | 单进程正在读取的在途响应体总内存预算，范围 `16MiB..=64GiB` |
+| `http_client.max_in_flight` | `128` | 单实例同时在途的出站请求并发上限，范围 `1..=65536` |
+| `http_client.max_in_flight_response_bytes` | `268435456`（256MiB） | 单实例正在读取的在途响应体总内存预算，范围 `16MiB..=64GiB` |
 | `http_client.only_public_targets` | `false` | 设为 `true` 时全局强制拦截一切非公网目标地址，见 [重定向与 SSRF](#重定向与-ssrf) |
 
 ## 失败分类与状态码

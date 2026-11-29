@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-按 guard 与租户（domain）隔离的 HTTP 路径级 RBAC 插件，默认拒绝未显式放行的请求（default deny），并支持 `deny` 规则优先覆盖 `allow`。实战步骤见 [认证与授权教程](../../../docs/guide/13-auth.md)。
+按 guard 与租户（domain）隔离的 HTTP 路径级 RBAC 插件，默认拒绝未显式放行的请求（default deny），并支持 `deny` 规则优先覆盖 `allow`。实战步骤见 [认证与授权教程](../../../docs/guide/07-auth.md)。
 
 ## 快速接入
 

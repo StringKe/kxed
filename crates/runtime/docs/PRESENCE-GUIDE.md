@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-`kxed-runtime` 负责维护全集群在线连接与用户 `Uid` 的定位路由表，提供零网络开销的在线状态查询、房间成员去重汇总以及实时成员元数据同步。在 `kxed` 主包中已默认装配本能力，应用直接通过 `ctx.is_online`、`ctx.online_count`、`ctx.topic_members` 以及 `Socket` 的 `presence` 频道使用（详见 [PRESENCE 合同](PRESENCE.md) 与 [WebSocket 教程](../../../docs/guide/03-websocket.md)）。
+`kxed-runtime` 负责维护全集群在线连接与用户 `Uid` 的定位路由表，提供零网络开销的在线状态查询、房间成员去重汇总以及实时成员元数据同步。在 `kxed` 主包中已默认装配本能力，应用直接通过 `ctx.is_online`、`ctx.online_count`、`ctx.topic_members` 以及 `Socket` 的 `presence` 频道使用（详见 [PRESENCE 合同](PRESENCE.md) 与 [WebSocket 教程](../../../docs/guide/24-websocket.md)）。
 
 ## 快速上手与独立组装
 
@@ -43,7 +43,7 @@ async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>
 
 | 入口 | 作用 |
 | --- | --- |
-| `PresencePlugin`、`PresenceService`、`PresenceConfig` | 启动受管运行时，管控单点登录抢占 `presence.single_connection` 与单进程路由上限 `presence.max_owner_routes`（默认 `8192`，范围 `1..=262144`） |
+| `PresencePlugin`、`PresenceService`、`PresenceConfig` | 启动受管运行时，管控单点登录抢占 `presence.single_connection` 与单实例路由上限 `presence.max_owner_routes`（默认 `8192`，范围 `1..=262144`） |
 | `PresenceRuntime`、`ConnMap` | 管理本机连接槽位分配（`alloc`）、用户绑定（`bind_user` / `unbind_user`）与在线查询 |
 | `ClientFrame`、`FrameSink`、`FrameValidator` | 有界下行发送队列、帧格式校验与连接断开钩子，支撑上层 `push` 与 `broadcast` |
 | `TopicMemberSource`、`TopicMembers` | 汇总并去重全集群各节点的房间订阅成员（`topic_members`） |
@@ -80,7 +80,7 @@ async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>
 
 | 方法 | 作用 |
 | --- | --- |
-| `track(topic, conn, uid, meta)` | 登记或更新连接的房间元数据（单条 `meta` 上限 512 字节，`uid` 上限 1024 字节，单进程上限 16384 条） |
+| `track(topic, conn, uid, meta)` | 登记或更新连接的房间元数据（单条 `meta` 上限 512 字节，`uid` 上限 1024 字节，单实例上限 16384 条） |
 | `untrack(topic, conn)`、`untrack_connection(conn)` | 移除单个房间登记，或在连接关闭时移除该连接的全部登记 |
 | `topic_presence(topic, limit)` | 零网络开销读取本机副本，同一用户多连接时确定性选取最小 `(node, generation, 连接号)` 的 `meta` |
 | `set_presence_listener(listener)` | 注册监听器串行接收 `PresenceDiff`（先处理 `leaves` 再处理 `joins`）与积压超 16384 条时的 `presence_resync` |

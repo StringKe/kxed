@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-为 SeaORM 业务数据提供统一的全文检索、聚合分析与异步索引同步接口。业务代码只面向类型化的 `Search` 句柄编写，底层可在数据库原生全文索引、Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 之间仅靠配置切换。同步协议细节见 [搜索同步机制](SEARCH-SYNC.md)，实战步骤见 [全文检索教程](../../../docs/guide/12-search.md)。
+为 SeaORM 业务数据提供统一的全文检索、聚合分析与异步索引同步接口。业务代码只面向类型化的 `Search` 句柄编写，底层可在数据库原生全文索引、Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 之间仅靠配置切换。同步协议细节见 [搜索同步机制](SEARCH-SYNC.md)，实战步骤见 [全文检索教程](../../../docs/guide/09-search.md)。
 
 ## 快速接入
 
@@ -101,7 +101,7 @@ async fn main() -> kxed::Result<()> {
 
 | key | default | contract |
 |---|---:|---|
-| `search.engine` | `database` | `database`、`memory`（仅限单进程测试），或已开启特性的 `elasticsearch`、`opensearch`、`clickhouse`、`meilisearch`、`typesense` |
+| `search.engine` | `database` | `database`、`memory`（仅限单实例测试），或已开启特性的 `elasticsearch`、`opensearch`、`clickhouse`、`meilisearch`、`typesense` |
 | `search.default_limit` | `20` | 默认每页条数，范围 `1..=max_limit` |
 | `search.max_limit` | `1000` | 单页最大条数，范围 `1..=1000` |
 | `search.postgres_text_search_config` | `simple` | PostgreSQL 全文检索分词配置名 |
@@ -154,7 +154,7 @@ async fn main() -> kxed::Result<()> {
 | `MeilisearchEngine` | 内置分词与相关度打分（原生支持中文） | 单字段分组计数 | 不开放 | 无外部版本（见 [版本与乱序](SEARCH-SYNC.md#版本与乱序)），`/swap-indexes` 切换 |
 | `TypesenseEngine` | 内置打分（中文设 `locale = "zh"`） | 单字段分组或全局指标 | 不开放 | 无外部版本，原生 Collection 别名切换 |
 | `LakeEngine`（只读附加引擎） | 倒排索引 `MATCH` 或子串匹配 | 列式 `GROUP BY` | 词法只读检查 | 只读（由外部数据管道导入） |
-| `MemoryEngine` | 内存分词词频打分 | 进程内聚合 | 不开放 | 仅限单进程开发测试（集群启动需显式列入 `fabric.allow_process_local`） |
+| `MemoryEngine` | 内存分词词频打分 | 进程内聚合 | 不开放 | 仅限单实例开发测试（集群启动需显式列入 `fabric.allow_process_local`） |
 
 ### 版本
 

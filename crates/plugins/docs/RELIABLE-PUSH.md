@@ -6,7 +6,7 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的可靠推送特性（单机开发用 `reliable-push`，生产多进程集群用 `reliable-push-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["reliable-push"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的可靠推送特性（单机开发用 `reliable-push`，生产多实例集群用 `reliable-push-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["reliable-push"] }`）：
 
 ```toml
 [dependencies]
@@ -73,6 +73,6 @@ async fn main() -> kxed::Result<()> {
 
 ### 配置说明
 
-- `reliable_push.backend`：`"memory"`（默认，序号与日志保存在单进程内存，最多缓存 `10,000` 个活跃主题，重启归零，仅限单机或测试）或 `"redis"`（经单段 Lua 脚本原子执行 `INCR` + `RPUSH` + `LTRIM` + `EXPIRE` 24h，跨进程与重启后序号连续共享，需注册 `RedisPlugin`）。
+- `reliable_push.backend`：`"memory"`（默认，序号与日志保存在单实例内存，最多缓存 `10,000` 个活跃主题，重启归零，仅限单机或测试）或 `"redis"`（经单段 Lua 脚本原子执行 `INCR` + `RPUSH` + `LTRIM` + `EXPIRE` 24h，跨实例与重启后序号连续共享，需注册 `RedisPlugin`）。
 - `reliable_push.retention`：每个主题最多保留的最近事件条数（默认 `1024`，范围 `1..=100000`）。
 - `reliable_push.key_prefix`：Redis 后端键名前缀（默认 `"kxed:push:"`）。

@@ -32,7 +32,7 @@ flowchart TD
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`（`(0s, 300s]`），覆盖建连、迁移、健康检查、`name_census` 与 `backlog()` |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`（`(0s, 300s]`），建连与取池期限；SQLite 上兼作写锁 `busy_timeout` |
 
-驱动特性、失败阻断与多进程拓扑自检：
+驱动特性、失败阻断与多实例拓扑自检：
 
 - **编译期驱动与 fail-closed**：SQL 对应 `task-sqlite`、`task-postgres`、`task-mysql`（同名 `seaorm-*` 自动隐含，独立包为 `storage-*`），Redis 对应 `task-redis` / `task-redis-tls`。缺驱动返 `FeatureDisabled`，连接失败或 schema 不符直接拒绝启动，绝不回退内存且不回显连接串；测试环境默认使用 `"sqlite::memory:"`，自定义存储经 `App::task_store` 注入。
 - **拓扑分裂检测（`TaskStoreScope`）**：内存或相对路径 SQLite 在集群启动时直接拒绝（除非写入 `fabric.allow_process_local = ["task_storage"]`），运行期动态入群则写 warn 并置 `kxed_task_storage_degraded = 1`；显式内存模式跨节点可见，不判分裂。

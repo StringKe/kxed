@@ -44,7 +44,7 @@ kxed 通过官方插件分层提供 Web、会话、认证授权与管理后台�
 | HTTPS 跳转（`security.https_redirect.enabled`） | 关 | 明文 `GET`/`HEAD` 返 `308` 跳 `https://`，写方法直接返 `400 http_https_required`（运维端口豁免） | 反代卸载 TLS 时配 `forwarded_headers` 并覆盖写 `X-Forwarded-Proto` |
 | WebSocket Origin（`security.cors.enforce_websocket_origin`） | 开 | 握手核对 `Sec-Fetch-Site` 与 `Origin`（host:port 等于 `Host` 且 HTTPS 下拒绝 `http://` 降级，或命中 `security.cors.allow_origins` 非 `*` 项），缺失、重复或不符返 `403` | 非浏览器客户端带同源 `Origin` |
 | 无状态 CSRF（`security.csrf.enabled`） | 开 | 非安全方法拒绝重复来源头，依次核对 `Sec-Fetch-Site`（`same-origin`/`none`）与 `Origin` 同源（HTTPS 下拒 `http://`）/白名单；皆无时仅放行无 `Cookie` 请求，否则返 `403`（计 `reason="csrf"`） | `GET`/`HEAD` 严禁带写副作用；仅兼容不发 `Origin` 的老浏览器时才改用同步器令牌 |
-| 请求限流（`security.rate_limit`） | 开 | 按 `kxed_core::canonical_path` 最长前缀叠加分档，支持 `memory` 与 `redis` 后端 | 多进程集群配 `backend = "redis"`（Redis 故障返 503），未配且未列 `fabric.allow_process_local` 启动报错 |
+| 请求限流（`security.rate_limit`） | 开 | 按 `kxed_core::canonical_path` 最长前缀叠加分档，支持 `memory` 与 `redis` 后端 | 多实例集群配 `backend = "redis"`（Redis 故障返 503），未配且未列 `fabric.allow_process_local` 启动报错 |
 | 转发头采信（`security.trusted_proxy.policy`） | `unset`（不信） | 默认只取连接对端 `PeerAddr`，忽略转发头并累加 `kxed_security_forwarded_header_ignore_total` | 公网监听必须显式设为 `peer` 或 `forwarded_headers` |
 | 全站默认 CSP（`security.headers.content_security_policy`） | 严格沙箱 | 默认 `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`，仅在响应未带 CSP 头时补齐 | Livecell 页面自带专属 CSP，无需放宽全站默认策略 |
 | Handler 超时（`server.http.handler_timeout`） | `30s` | 超时返 `504` 并断连（已提交副作用不自动回滚） | 耗时处理拆入后台 `Task` |
@@ -102,7 +102,7 @@ flowchart TD
 ### 频道订阅与维护模式
 
 - **频道实时复查与总线隔离**：`Socket` 连接建立后持续复查连接身份（认证存储短暂故障最多宽限 3 秒），登出或过期自动退订断开，业务权限变更需立即踢出订阅者时调用 `ctx.disconnect_user`（见 [socket 说明](crates/kxed/src/protocol/ws/socket/README.md#帧与应答)）；`#[subscription]` 的 `ctx.publish` 事件走含控制字符前缀的内部保留命名空间，原始 `Socket` 拒绝控制字符主题名且无法跨命名空间窃听。
-- **维护模式防爆破**：放行路径 `/_kxed/maintenance/<secret>` 要求口令 >= 32 字符（推荐 `down --secret` 随机生成或 `--secret-stdin` 传入，并在反代关闭该前缀访问日志）；每进程按 `ClientIp` 限制单来源每分钟最多错 10 次、全表最多记 1000 个出错来源（超限返 429，见 [维护模式说明](crates/kxed/src/protocol/http/maintenance/README.md)）。
+- **维护模式防爆破**：放行路径 `/_kxed/maintenance/<secret>` 要求口令 >= 32 字符（推荐 `down --secret` 随机生成或 `--secret-stdin` 传入，并在反代关闭该前缀访问日志）；每实例按 `ClientIp` 限制单来源每分钟最多错 10 次、全表最多记 1000 个出错来源（超限返 429，见 [维护模式说明](crates/kxed/src/protocol/http/maintenance/README.md)）。
 
 ### 运维命令与出站 SSRF 防护
 

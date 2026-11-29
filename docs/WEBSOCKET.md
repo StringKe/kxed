@@ -1,6 +1,6 @@
 # WebSocket 参考
 
-本文是原生 WebSocket（`App::ws`）、轻量直转通道（`Socket::relay`）、跨进程单播与广播（`push` / `broadcast`）、Presence 在线成员表与连接探活的速查手册。常规实时业务调用与服务端事件流优先写成 [Procedure](PROCEDURE.md)（自带 `/_rpc/ws` 多路复用与自动身份复查，见 [SPEC 第 4.2 节](SPEC.md#42-对外传输-_rpc)）；需要自定义帧格式、客户端瞬态直转或操控底层连接时查阅本文（入门见 [WebSocket 教程](guide/03-websocket.md)）。
+本文是原生 WebSocket（`App::ws`）、轻量直转通道（`Socket::relay`）、跨实例单播与广播（`push` / `broadcast`）、Presence 在线成员表与连接探活的速查手册。常规实时业务调用与服务端事件流优先写成 [Procedure](PROCEDURE.md)（自带 `/_rpc/ws` 多路复用与自动身份复查，见 [SPEC 第 4.2 节](SPEC.md#42-对外传输-_rpc)）；需要自定义帧格式、客户端瞬态直转或操控底层连接时查阅本文（入门见 [WebSocket 教程](guide/24-websocket.md)）。
 
 ```mermaid
 flowchart TD
@@ -69,9 +69,9 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 | 方法 | 网络开销 | 返回内容与适用场景 |
 | --- | --- | --- |
 | `ctx.topic_presence(topic, limit)?` | 零跨进程请求（直读本机同步副本） | 返回成员列表及 `App::presence_info` 登记的扩展元数据（未登记为 `null`），适合高频读取房间在线名单 |
-| `ctx.topic_members(topic, limit).await?` | 实时并发询问各存活进程（2 秒期限） | 返回在线 `uids` 与超时未答节点数 `unreachable`，适合需要当场核实存活状态的逻辑 |
+| `ctx.topic_members(topic, limit).await?` | 实时并发询问各存活实例（2 秒期限） | 返回在线 `uids` 与超时未答节点数 `unreachable`，适合需要当场核实存活状态的逻辑 |
 
-多进程部署下，每条 WebSocket 连接始终锚定在接入它的边缘进程（`ref` 应答在本地完成，不走 Fabric）；棋牌对局、协作文档等权威房间状态请放入 [Resident](guide/06-residents.md)，通过 `ctx.resident::<Room>(id).call(..)` 串行读写。
+多实例部署下，每条 WebSocket 连接始终锚定在接入它的边缘实例（`ref` 应答在本地完成，不走 Fabric）；棋牌对局、协作文档等权威房间状态请放入 [Resident](guide/14-residents.md)，通过 `ctx.resident::<Room>(id).call(..)` 串行读写。
 
 ## Ws 的方法
 

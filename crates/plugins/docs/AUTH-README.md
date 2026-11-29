@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-为应用提供服务端可撤销 Bearer token、Cookie 会话登录、内建用户与两步验证表、可选无状态 JWT 验签以及有界 Argon2id 密码哈希。完整安全协议见 [认证合同](AUTH.md)，分步实战见 [认证教程](../../../docs/guide/13-auth.md)。
+为应用提供服务端可撤销 Bearer token、Cookie 会话登录、内建用户与两步验证表、可选无状态 JWT 验签以及有界 Argon2id 密码哈希。完整安全协议见 [认证合同](AUTH.md)，分步实战见 [认证教程](../../../docs/guide/07-auth.md)。
 
 ## 快速接入
 
@@ -126,7 +126,7 @@ fn account_plugins() -> (AuthPlugin, AccountApiPlugin) {
 | `/totp` | 无 | `{setup, secret, uri}` | 开始绑定 TOTP，要求 15 分钟内确认过密码 |
 | `/totp/confirm` | `{setup, code}` | `{recovery_codes}` | 校验首码完成绑定并一次性返回 8 个恢复码，旧 token 同步失效 |
 
-`/register`、`/login` 与 `/login/two-factor` 在构建期自动按精确路径登记匿名放行；改密、停用 TOTP 与删户接口可按业务需求用 `#[mutation(recent_auth = "15m")]` 声明（见 [JSON API 教程](../../../docs/guide/19-api.md#用户账户与登录)）。
+`/register`、`/login` 与 `/login/two-factor` 在构建期自动按精确路径登记匿名放行；改密、停用 TOTP 与删户接口可按业务需求用 `#[mutation(recent_auth = "15m")]` 声明（见 [用户账户与登录教程](../../../docs/guide/08-accounts.md)）。
 
 ### 自有账户表接入与「记住我」
 
@@ -194,7 +194,7 @@ async fn finish_two_factor(ctx: &AppCtx, challenge: &str, code: &str) -> Result<
 两步验证的安全门禁：
 
 - **防篡改与安全戳联动**：`challenge` 不落库且不可作 Bearer 使用；过期、跨 guard 或签发后账户改密/停用，调 `open` / `verify` 均返 401 `invalid_login_challenge`。
-- **防重放与防爆破**：6 位码走 `advance_totp`（仅接受严格晚于 `totp_last_step` 的时间步），其余输入走 `consume_recovery_code`；错误或重放返 401 `invalid_two_factor`，每账户受 `TWO_FACTOR_QUOTA`（300s 5 次，超限 429 `rate_limited`）保护。多进程集群须启用 `security.rate_limit.backend = "redis"` 共享限流计数。
+- **防重放与防爆破**：6 位码走 `advance_totp`（仅接受严格晚于 `totp_last_step` 的时间步），其余输入走 `consume_recovery_code`；错误或重放返 401 `invalid_two_factor`，每账户受 `TWO_FACTOR_QUOTA`（300s 5 次，超限 429 `rate_limited`）保护。多实例集群须启用 `security.rate_limit.backend = "redis"` 共享限流计数。
 
 ### JSON 应用的 TOTP 管理
 
@@ -440,7 +440,7 @@ Argon2id 另设组合防爆预算：`max_concurrency * max_memory_kib <= 524288`
 内建 CLI 运维子命令（共享数据库后端下可用，`--guard` 指定用户体系）：
 
 - **会话管理**：`auth session list <subject>` 查看有效会话与来源设备，`auth session revoke <subject>` 按全部、`--session`、`--device` 或 `--except` 下线，以及 `auth session prune` 分批清理过期记录。
-- **内建账户管理**（启用 `with_accounts()` 时自动注册）：`auth user create/show/list/password/disable/enable/delete` 与 `auth totp reset/rekey`（密钥轮换步骤见 [crypto 轮换](../../core/src/crypto/README.md#轮换)，命令详情见 [运维命令教程](../../../docs/guide/09-commands.md#内建命令)）。
+- **内建账户管理**（启用 `with_accounts()` 时自动注册）：`auth user create/show/list/password/disable/enable/delete` 与 `auth totp reset/rekey`（密钥轮换步骤见 [crypto 轮换](../../core/src/crypto/README.md#轮换)，命令详情见 [运维命令教程](../../../docs/guide/04-commands.md#内建命令)）。
 
 ### Password verification 与 lifecycle
 

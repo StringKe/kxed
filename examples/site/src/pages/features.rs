@@ -16,7 +16,7 @@ const TASK: &str = "#[task(dead_letter, retry = \"at_least_once\")]\nimpl Normal
 
 const RESIDENT: &str = "#[resident(idle = \"5m\")]\npub struct Room { online: u32, messages: u64 }\n\n#[handles]\nimpl Handles<PostMessage> for Room {\n    type Reply = u64;\n    async fn handle(&mut self, msg: PostMessage, ctx: &ResidentCtx) -> Result<u64, AppErr> {\n        self.messages += 1;\n        let topic = format!(\"room.{}\", ctx.id());\n        ctx.broadcast(&topic, msg.into_event()).await?;\n        Ok(self.messages)\n    }\n}";
 
-const CLUSTER: &str = "# config/fabric.toml（全体节点共用同一份静态配置，无需逐机注入 IP）\nadvertise_cidr = \"private\"\npsk = \"replace-with-at-least-32-bytes-shared-secret\"\n\n[cluster]\nbind = \"0.0.0.0:7900\"\n\n# 复用共享 SQL / Redis 自动发现对端；本机与局域网可改设 \"multicast\"\n[discovery]\nmode = \"storage\"\n\n[placement]\nexpected_nodes = 3";
+const CLUSTER: &str = "# config/fabric.toml（全体实例共用同一份静态配置，通过环境变量 KXED__FABRIC__PSK 注入 >= 32 字节共享密钥）\nadvertise_cidr = \"private\"\n\n[cluster]\nbind = \"0.0.0.0:7900\"\n\n# 按环境选择组网方式：本机或局域网用 \"multicast\"，云 VPC 用 \"storage\"，K8s 固定种子用 \"seeds\"\n[discovery]\nmode = \"storage\"\n\n[placement]\nexpected_nodes = 3";
 
 include!(concat!(env!("OUT_DIR"), "/cluster_diagram.rs"));
 
@@ -51,7 +51,7 @@ const FEATURES: [Feature; 5] = [
                 "按主键自动加载数据库记录并叠加租户与软删除过滤，强制配合 can 策略授权。",
             ),
         ],
-        link: ("阅读 Procedure 教程", "docs/guide/23-procedures.md"),
+        link: ("阅读 Procedure 教程", "docs/guide/02-procedures.md"),
         visual: Visual::Code("rust", PROCEDURE),
     },
     Feature {
@@ -68,13 +68,13 @@ const FEATURES: [Feature; 5] = [
                 "重试耗尽仍未成功的任务记录，支持用命令行或管理后台查看并重放。",
             ),
         ],
-        link: ("阅读后台任务教程", "docs/guide/04-tasks.md"),
+        link: ("阅读后台任务教程", "docs/guide/10-tasks.md"),
         visual: Visual::CodeDemo("rust", TASK, "task/doc-stats"),
     },
     Feature {
         tab: "有状态 Resident",
         title: "按业务 ID 全集群单实例串行，告别复杂的分布式锁",
-        text: "房间、牌桌、实时文档或设备会话声明为 #[resident] 后，集群内任意节点收到 ctx.resident::<Room>(id).call(..) 都会透明路由到当前唯一 owner 进程串行执行，节点下线自动经接管门控安全迁移。",
+        text: "房间、牌桌、实时文档或设备会话声明为 #[resident] 后，集群内任意节点收到 ctx.resident::<Room>(id).call(..) 都会透明路由到当前唯一 owner 实例串行执行，节点下线自动经接管门控安全迁移。",
         terms: &[
             (
                 "Resident",
@@ -85,7 +85,7 @@ const FEATURES: [Feature; 5] = [
                 "每次激活单调递增的纪元令牌，用于拦截前任节点延迟到达的过期存储写入。",
             ),
         ],
-        link: ("阅读 Resident 教程", "docs/guide/06-residents.md"),
+        link: ("阅读 Resident 教程", "docs/guide/14-residents.md"),
         visual: Visual::Code("rust", RESIDENT),
     },
     Feature {
@@ -106,9 +106,9 @@ const FEATURES: [Feature; 5] = [
         visual: Visual::Screen,
     },
     Feature {
-        tab: "零改代码扩多进程",
-        title: "从单机 1 个进程扩到多机集群，业务代码一行不改",
-        text: "全部节点共用同一份 config/fabric.toml，自动推导本机私网网卡地址并经共享存储或组播信标发现对端，Fabric 加密网格即自动同步连接、分摊持久任务并按 HRW 一致性哈希重平衡 Resident 归属。",
+        tab: "零改代码扩多实例",
+        title: "从单实例扩到多实例集群，业务代码一行不改",
+        text: "全部实例共用同一份 config/fabric.toml，按环境选择组网方式（multicast / storage / seeds），Fabric 加密网格即同步成员视图、分摊持久任务并按 HRW 一致性哈希重平衡 Resident 归属。",
         terms: &[
             (
                 "Fabric",
@@ -119,7 +119,7 @@ const FEATURES: [Feature; 5] = [
                 "最高随机权重哈希：全体节点根据一致成员视图独立算出相同 owner，无单点主节点。",
             ),
         ],
-        link: ("阅读多进程集群教程", "docs/guide/10-cluster.md"),
+        link: ("阅读多实例集群教程", "docs/guide/16-cluster.md"),
         visual: Visual::Cluster,
     },
 ];
@@ -249,7 +249,7 @@ fn feature_panel(
                 HtmlP::new()
                     .class("site-feature-caption")
                     .child(Html::text(
-                        "所有机器共用同一份静态配置，直接启动二进制即可自动组网：",
+                        "按环境选择组网方式（multicast / storage / seeds），全体实例共用同一份静态配置：",
                     ))
                     .to_html(),
             )

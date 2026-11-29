@@ -2,7 +2,7 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-为 HTTP 管线提供安全的服务端 Cookie 会话存储（存储层仅落盘会话 ID 的 SHA-256 摘要），内置一次性闪存（Flash）、表单校验失败回显、同步器 CSRF 令牌与并发会话锁。实战配合见 [认证教程](../../../docs/guide/13-auth.md)。
+为 HTTP 管线提供安全的服务端 Cookie 会话存储（存储层仅落盘会话 ID 的 SHA-256 摘要），内置一次性闪存（Flash）、表单校验失败回显、同步器 CSRF 令牌与并发会话锁。实战配合见 [认证教程](../../../docs/guide/07-auth.md)。
 
 ## 快速接入
 
@@ -13,7 +13,7 @@
 kxed = { version = "0.0.2-alpha", features = ["session", "session-redis", "redis"] }
 ```
 
-在应用配置文件中选择存储后端（单机开发默认 `memory`，无需额外配置；多进程切换 `backend` 即可，业务代码零改动）：
+在应用配置文件中选择存储后端（单机开发默认 `memory`，无需额外配置；多实例切换 `backend` 即可，业务代码零改动）：
 
 ```toml
 [redis]
@@ -72,7 +72,7 @@ async fn handler(session: Session) -> Result<String, AppErr> {
 
 | `session.backend` | 存储实现 | 所需主包 feature 与前置插件 |
 |---|---|---|
-| `memory`（默认） | 进程内有界双池 `MemorySessionStore`（自动隔离已登录与匿名容量） | `session`（开箱即用，仅限单进程） |
+| `memory`（默认） | 进程内有界双池 `MemorySessionStore`（自动隔离已登录与匿名容量） | `session`（开箱即用，仅限单实例） |
 | `redis` | `RedisSessionStore`，复用 `RedisPlugin` 连接池 | `session-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并配 `redis.url` |
 | `database` | `SqlSessionStore`，复用 `SeaOrmPlugin` 连接池并在启动期自动建表 | `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` |
 
@@ -213,9 +213,9 @@ let router = axum::Router::<()>::new().route(
 - **只存摘要与防复活**：所有后端均以 Cookie ID 的 64 位十六进制 SHA-256 摘要 `SessionKey` 为主键，数据库与 Redis 中不落明文 Cookie；`save` 只更新未过期现存键，登出删除后迟到的并发保存不会复活会话（SQL 后端每次新建前顺带清理至多 64 条过期记录）。
 - **超限自愈与安全轮换**：写入超过 `session.max_record_bytes` 返 500 且不下发 Cookie；读取遇到超限或损坏 JSON 时自动删除脏记录并换发新会话，避免浏览器卡死在持续报错状态。底层提供 `cycle_id_keep_old` 供认证层先建新会话、迁移成功后再删旧会话，以及只读句柄 `ctx.session_reader()?` 供 WebSocket 长连接按摘要复查会话存活性。
 
-### 多进程集群与运维命令
+### 多实例集群与运维命令
 
-- **多进程进程内检查**：开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 启动集群时，若仍使用 `memory` 或内存 SQLite 且未在 `fabric.allow_process_local` 列出 `session`，启动直接报错（运行期动态入群则置 `kxed_session_store_degraded` 为 1 并写 warn）。
+- **多实例集群进程内检查**：开启 `fabric.discovery.mode` 或配置 `fabric.seeds` 启动集群时，若仍使用 `memory` 或内存 SQLite 且未在 `fabric.allow_process_local` 列出 `session`，启动直接报错（运行期动态入群则置 `kxed_session_store_degraded` 为 1 并写 warn）。
 - **运维命令 `session stat`**：查询当前共享后端类型与未过期会话总数（SQL 执行索引过滤 `COUNT(*)`，Redis 逐主节点执行 `SCAN`）。
 
 ### Metrics
