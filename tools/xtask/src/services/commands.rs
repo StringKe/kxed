@@ -14,9 +14,9 @@ const SQLITE_ONLY: &str = "test(/::sqlite_/)";
 const PG_ONLY: &str = "test(/^concurrent_index::/) | test(/::postgres_/) | test(=activation::owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_timeout)";
 const MYSQL_PROTOCOL_ONLY: &str = "test(/::mysql_/)";
 /// MySQL 的接纳与结算走 group commit，不经逐项提交的接纳许可与放弃续跑。
-const NOT_GROUPED: &str = "test(=storage::sql::transaction::tests::admission::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=storage::sql::transaction::tests::settlement::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";
+const NOT_GROUPED: &str = "test(=task::storage::sql::transaction::tests::admission::an_admission_abandoned_inside_its_transaction_returns_the_admission_permit) | test(=task::storage::sql::transaction::tests::settlement::an_abandoned_finish_frees_its_connection_after_one_continuation_and_one_release_probe)";
 /// TiDB 走 MySQL 协议但逐项提交，只在 MySQL group commit 下成立的放弃用例不在 TiDB 上跑。
-const NOT_TIDB: &str = "test(=storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits) | test(/^group_commit::abandoned::mysql_/)";
+const NOT_TIDB: &str = "test(=task::storage::sql::transaction::tests::statements_outside_transactions_carry_session_wait_limits) | test(/^group_commit::abandoned::mysql_/)";
 const TASK_KV_COMPOSE: &str = "compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey";
 pub(super) const TASK_KV_TEST: &str = "test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry";
 /// 这些模块暂停、杀掉、重启或黑洞轮次的专用容器，合计约占整套串行耗时的一半。
@@ -30,12 +30,12 @@ pub(super) const TASK_KV_CONTAINER_FAULTS: [&str; 5] = [
 const TASK_KV_CONTROL_TEST: &str = "test --locked -p kxed-smoke --features task-redis --test cli control::redis_ -- --ignored --test-threads=1";
 const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
 const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
-const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
-/// sentinel URL 带 `sentinelPassword`，缺 `kxed-plugin-redis/sentinel` 时 boot 拒绝；cluster 轮次用同一条命令。
-const CACHE_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-cache --features storage-redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
-const SECURITY_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-security --features storage-redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
-/// session 的拓扑用例只有 cluster 一组；`session` 轮次因此用 `--skip cluster::` 跳过它们。
-const SESSION_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-session --features storage-redis --test topology -- --ignored --test-threads=1 --nocapture";
+const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugins --features redis-sentinel,redis-tls,redis-tls-ring,redis-replicas,redis-unix-sockets --test redis_topology -- --ignored --test-threads=1 --nocapture";
+/// sentinel URL 带 `sentinelPassword`，缺 `redis-sentinel` 时 boot 拒绝；cluster 轮次用同一条命令。
+const CACHE_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugins --features cache-redis,redis-sentinel --test cache_topology -- --ignored --test-threads=1 --nocapture";
+const SECURITY_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugins --features security-redis,redis-sentinel --test security_topology -- --ignored --test-threads=1 --nocapture";
+/// session 的拓扑用例只有 cluster 一组；`session` 轮次只跑 lib 与黑洞用例，因此不混入它们。
+const SESSION_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugins --features session-redis --test session_topology -- --ignored --test-threads=1 --nocapture";
 /// `use_log` 是每进程只能设置一次的 `OnceLock`，这组用例必须一进程一用例，所以用 nextest 而不是 `cargo test`。
 const EVENT_DURABLE_NEXTEST: &str =
     "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E";
@@ -45,12 +45,12 @@ const WEBHOOK_REPLAY_NEXTEST: &str = "nextest run --locked -p kxed --all-feature
 const CLI_EXCLUSIVE_REDIS_TEST: &str =
     "test --locked -p kxed --all-features --test cli_exclusive_redis -- --ignored --test-threads=1";
 const TASK_KV_UP: &str = "compose --profile task up --detach --wait task-redis task-valkey";
-const REDIS_REAL_SERVER_TEST: &str =
-    "test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored";
+const REDIS_REAL_SERVER_TEST: &str = "test --locked -p kxed-plugins --features redis,redis-tls,redis-tls-ring,redis-sentinel,redis-replicas,redis-unix-sockets --test redis_real_server -- --ignored";
 const REDIS_BLACKHOLE_CASE: &str =
     "blackholed_connections_to_a_real_server_are_replaced_and_readiness_recovers";
-const SECURITY_SHARED_TEST: &str = "test --locked -p kxed-plugin-security --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis";
-pub(super) const SEARCH_ENGINES_TEST: &str = "test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test integration";
+const SECURITY_SHARED_TEST: &str = "test --locked -p kxed-plugins --features security-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis";
+const AUTH_LIB_TEST: &str = "test --locked -p kxed-plugins --features auth-session,auth-sqlite,auth-postgres,auth-mysql,security-redis --lib auth:: -- --ignored";
+pub(super) const SEARCH_ENGINES_TEST: &str = "test --locked -p kxed-plugins --features search-elasticsearch,search-opensearch,search-clickhouse,search-meilisearch,search-typesense,search-lake,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test search_integration";
 /// 主从只在匿名卷里，每轮重建拿到刚做完基础备份的副本。
 const SEAORM_REPLICA_COMPOSE: &str = "compose --profile replica up --detach --wait --force-recreate --renew-anon-volumes pg-primary pg-replica";
 /// `postgres_` 用例比对两台刚 initdb 的集群，表 OID 相同要求两边从同一个初始状态按同样顺序建表，所以每轮重建。
@@ -115,7 +115,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
                 _ => vec![step],
             }
         }
-        ("task-sql-pause", _) => vec![cargo("test --locked -p kxed-task --all-features --test storage_sql paused:: -- --include-ignored")],
+        ("task-sql-pause", _) => vec![cargo("test --locked -p kxed-runtime --all-features --test task_storage_sql paused:: -- --include-ignored")],
         // 用例按引擎自起 libfaketime 库容器，不读轮次的共享库；只跑与本轮后端同引擎的一组。
         ("task-sql-clock", Target::Sql(sql)) => {
             let engine = match sql {
@@ -124,27 +124,27 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
                 Sql::Tidb => "tidb",
             };
             let mut step = cargo(STORAGE_SQL_NEXTEST);
-            step.args.push(format!("binary(storage_sql) & test(/^server_clock::{engine}::/)"));
+            step.args.push(format!("binary(task_storage_sql) & test(/^server_clock::{engine}::/)"));
             vec![step]
         }
         // 用例按轮次库容器的镜像自起专用库再加 iptables 黑洞。
         ("task-sql-blackhole", _) => {
             let mut step = cargo(STORAGE_SQL_NEXTEST);
-            step.args.push("binary(storage_sql) & test(/^faults::blackholed::/)".into());
+            step.args.push("binary(task_storage_sql) & test(/^faults::blackholed::/)".into());
             vec![step]
         }
         // 用例按轮次库容器的镜像自起专用库，再停机、冻结或加 iptables 黑洞，不碰轮次共享库；同一进程同一时刻只跑一个 App。
         ("resident-sql", _) => vec![cargo("test --locked -p kxed-example-resident-sql -- --ignored --test-threads=1")],
         // 只开所测后端的 feature，不用 --all-features：session 的 SQL store 按 feature 选驱动。
         ("session-sql", Target::Sql(sql)) => {
-            let feature = if sql == Sql::Pg { "storage-postgres" } else { "storage-mysql" };
-            vec![cargo(&format!("test --locked -p kxed-plugin-session --features {feature} --test sql_shared -- --ignored"))]
+            let feature = if sql == Sql::Pg { "session-sql,seaorm-postgres" } else { "session-sql,seaorm-mysql" };
+            vec![cargo(&format!("test --locked -p kxed-plugins --features {feature} --test session_sql_shared -- --ignored"))]
         }
         ("upload-s3", _) => vec![
             step("docker", "compose --profile storage up --detach --wait rustfs"),
             step("docker", "compose --profile storage run --rm rustfs-init"),
-            cargo("test --locked -p kxed-plugin-object-store --features multipart --test s3 -- --ignored"),
-            cargo("test --locked -p kxed-plugin-livecell --features object-store --test upload_s3 -- --ignored"),
+            cargo("test --locked -p kxed-plugins --features object-store-multipart,object-store-s3 --test object_store_s3 -- --ignored"),
+            cargo("test --locked -p kxed-plugins --features livecell-object-store,object-store-s3 --test livecell_upload_s3 -- --ignored"),
         ],
         // 套件会 SIGKILL、pause 和重启容器，每轮重建拿到干净的专用实例；之后两个服务进程经命令行共用同一实例的队列控制。
         ("task-kv", _) => {
@@ -157,50 +157,49 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             ]
         }
         ("seaorm", Target::Sql(sql)) => {
-            // postgres 是默认 feature，MySQL 系轮次要关掉它，否则 PostgreSQL 专属用例会拿 MySQL URL 运行。
-            // 轮转代理用例另起两台 MySQL，只在 mysql 轮次运行。
+            // 只开所测后端的 SQL 驱动，避免 PostgreSQL 专属用例拿 MySQL URL 运行；轮转代理用例另起两台 MySQL，只在 mysql 轮次运行。
             let (features, proxy) = match sql {
-                Sql::Pg => ("--features postgres,migration,testing", ""),
-                Sql::Mysql => ("--no-default-features --features mysql,migration,testing", " --test proxy_topology"),
-                Sql::Tidb => ("--no-default-features --features mysql,migration,testing", ""),
+                Sql::Pg => ("--features seaorm-postgres,seaorm-migration,testing", ""),
+                Sql::Mysql => ("--features seaorm-mysql,seaorm-migration,testing", " --test seaorm_proxy_topology"),
+                Sql::Tidb => ("--features seaorm-mysql,seaorm-migration,testing", ""),
             };
-            vec![cargo(&format!("test --locked -p kxed-plugin-seaorm {features} --lib --test audit --test tenant{proxy} -- --ignored --skip migration_process::holder_entry"))]
+            vec![cargo(&format!("test --locked -p kxed-plugins {features} --lib --test seaorm_audit --test seaorm_tenant{proxy} -- --ignored --skip migration_process::holder_entry"))]
         }
         ("seaorm-replica", _) => vec![
             step("docker", SEAORM_REPLICA_COMPOSE),
-            cargo("test --locked -p kxed-plugin-seaorm --features postgres --test read_replica -- --ignored"),
+            cargo("test --locked -p kxed-plugins --features seaorm-postgres --test seaorm_read_replica -- --ignored"),
         ],
-        ("auth-sql-pause", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql paused:: -- --ignored")],
-        ("auth-sql-blackhole", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql blackholed:: -- --ignored")],
+        ("auth-sql-pause", _) => vec![cargo("test --locked -p kxed-plugins --features auth-sqlite,auth-postgres,auth-mysql --test auth_outage_sql paused:: -- --ignored")],
+        ("auth-sql-blackhole", _) => vec![cargo("test --locked -p kxed-plugins --features auth-sqlite,auth-postgres,auth-mysql --test auth_outage_sql blackholed:: -- --ignored")],
         // `postgres_` 用例连 pg-clusters 的两台集群，不读轮次的共享库，只在 pg 轮次运行。
-        ("auth", Target::Sql(Sql::Pg)) => vec![step("docker", PG_CLUSTERS_COMPOSE), cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored")],
-        ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored --skip postgres_")],
-        ("fly", Target::Sql(Sql::Pg)) => vec![step("docker", PG_CLUSTERS_COMPOSE), cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored")],
-        ("fly", _) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored --skip postgres_")],
+        ("auth", Target::Sql(Sql::Pg)) => vec![step("docker", PG_CLUSTERS_COMPOSE), cargo(AUTH_LIB_TEST)],
+        ("auth", _) => vec![cargo(&format!("{AUTH_LIB_TEST} --skip postgres_"))],
+        ("fly", Target::Sql(Sql::Pg)) => vec![step("docker", PG_CLUSTERS_COMPOSE), cargo("test --locked -p kxed-livecell --features fly-sqlite,fly-postgres,fly-mysql --lib fly::seaorm::tests:: -- --ignored")],
+        ("fly", _) => vec![cargo("test --locked -p kxed-livecell --features fly-sqlite,fly-postgres,fly-mysql --lib fly::seaorm::tests:: -- --ignored --skip postgres_")],
         ("search-db", Target::Sql(sql)) => {
-            let mut steps = vec![cargo("test --locked -p kxed-plugin-search --test integration shared_database_contract -- --ignored")];
+            let mut steps = vec![cargo(&format!("{SEARCH_ENGINES_TEST} shared_database_contract -- --ignored"))];
             let fts = match sql {
                 Sql::Pg => None,
                 Sql::Mysql => Some("full_text_hits_rank_and_bind_through_fts_match_word"),
                 Sql::Tidb => Some("tidb_without_full_text_falls_back_to_like"),
             };
             if let Some(test) = fts {
-                steps.push(cargo(&format!("test --locked -p kxed-plugin-search --all-features --lib database::tidb_fts::tests::{test} -- --ignored --exact")));
+                steps.push(cargo(&format!("test --locked -p kxed-plugins --features search,seaorm-mysql --lib search::database::tidb_fts::tests::{test} -- --ignored --exact")));
             }
             steps
         }
         // TiDB 不支持触发器，跳过靠触发器制造存储错误的场景；pg 与 mysql 按子串匹配连带运行它。
-        ("search-sync", Target::Sql(Sql::Tidb)) => vec![cargo("test --locked -p kxed-plugin-search --test integration shared_database_sync -- --ignored --skip shared_database_sync_triggers")],
-        ("search-sync", _) => vec![cargo("test --locked -p kxed-plugin-search --test integration shared_database_sync -- --ignored")],
-        ("notify", _) => vec![cargo("test --locked -p kxed-plugin-notify --test integration shared_database_contract -- --ignored")],
-        ("features", _) => vec![cargo("test --locked -p kxed-plugin-features --test integration shared_database_contract -- --ignored")],
-        ("settings", _) => vec![cargo("test --locked -p kxed-plugin-settings --test integration shared_database_contract -- --ignored")],
+        ("search-sync", Target::Sql(Sql::Tidb)) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} shared_database_sync -- --ignored --skip shared_database_sync_triggers"))],
+        ("search-sync", _) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} shared_database_sync -- --ignored"))],
+        ("notify", _) => vec![cargo("test --locked -p kxed-plugins --features notify-http,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test notify_integration shared_database_contract -- --ignored")],
+        ("features", _) => vec![cargo("test --locked -p kxed-plugins --features features,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test features_integration shared_database_contract -- --ignored")],
+        ("settings", _) => vec![cargo("test --locked -p kxed-plugins --features settings-fly,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test settings_integration shared_database_contract -- --ignored")],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
         ("cache", _) => vec![
             step("docker", TASK_KV_UP),
             cargo(WEBHOOK_REPLAY_NEXTEST),
             cargo(CLI_EXCLUSIVE_REDIS_TEST),
-            cargo("test --locked -p kxed-plugin-cache --features storage-redis --lib --test redis -- --include-ignored --test-threads=1"),
+            cargo("test --locked -p kxed-plugins --features cache-redis --lib --test cache_redis -- --include-ignored --test-threads=1"),
         ],
         // 轮次同时设置 SQL 与 Redis 变量，按用例名选族；中断用例停掉轮次存储容器，单独一步串行跑。
         ("event-durable", Target::Sql(_)) => vec![
@@ -212,7 +211,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             event_durable("test(/^durable_event::backends::redis::/) & !test(/::outage_/)"),
             event_durable("test(/^durable_event::backends::redis::outage_/)"),
         ],
-        ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features storage-redis -- --ignored --skip cluster::")],
+        ("session", _) => vec![cargo("test --locked -p kxed-plugins --features session-redis --lib --test session_redis_blackhole -- --ignored")],
         // 黑洞丢掉 task-redis 或 task-valkey 的全部外部 TCP，valkey 目标下其余用例也连这个容器，所以黑洞用例单独一步。
         ("redis", _) => vec![
             step("docker", TASK_KV_UP),

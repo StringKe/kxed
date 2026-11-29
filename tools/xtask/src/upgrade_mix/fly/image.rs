@@ -10,7 +10,7 @@ use std::process::Command;
 
 const DOCKERFILE: &str = "examples/fly-tenant/Dockerfile";
 const REPOSITORY: &str = "kxed-upgrade-mix-fly";
-const LC_SOURCE: &str = "plugins/livecell/plugin/src/forward/wire/mod.rs";
+const LC_SOURCE: &str = "crates/plugins/src/livecell/forward/wire/mod.rs";
 const LC_LINE: &str = "pub(crate) const LC_VERSION: u16 = ";
 const OVERLAY: &str = "examples/fly-tenant/config/environments/production";
 
@@ -135,5 +135,7 @@ mod tests {
             tag(revision, Variant::NextLc),
             "kxed-upgrade-mix-fly:0123456789ab-next-lc"
         );
+        let live = std::fs::read_to_string(support::workspace_root().join(LC_SOURCE)).unwrap();
+        assert!(next_lc(&live).is_ok());
     }
 }

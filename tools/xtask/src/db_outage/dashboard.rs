@@ -20,7 +20,7 @@ const PACKAGE: &str = "kxed-fly-dashboard";
 const HOME: &str = "/t/acme";
 const REFRESH: &str = "$dashboard.refresh";
 const RETRY: &str = "$dashboard.retry";
-/// `plugins/livecell/fly/src/dashboard/page.rs` 的 `WIDGET_LOAD_TIMEOUT` 与 `WIDGET_ROUND_TIMEOUT`；Livecell 缺省 `command_timeout` 20s 的一半不小于整轮期限，Panel 保持该缺省值。
+/// `crates/livecell/src/fly/dashboard/page.rs` 的 `WIDGET_LOAD_TIMEOUT` 与 `WIDGET_ROUND_TIMEOUT`；Livecell 缺省 `command_timeout` 20s 的一半不小于整轮期限，Panel 保持该缺省值。
 const LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 const ROUND_TIMEOUT: Duration = Duration::from_secs(10);
 /// 回执渲染与回环往返的余量，与 `bounds::request` 在 handler 期限之上留的相同。

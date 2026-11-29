@@ -3,128 +3,132 @@ use crate::support;
 use anyhow::Result;
 use std::process::Command;
 
-const SQLX: &str = "third_party/sqlx-core/";
-const FRED: &str = "third_party/fred/";
-const SEAORM: &str = "plugins/seaorm/";
-const TASK: &str = "capabilities/task/";
-const SESSION: &str = "plugins/session/";
-const REDIS: &str = "plugins/redis/";
-const SEARCH: &str = "plugins/search/";
-const NOTIFY: &str = "plugins/notify/";
-const FEATURES: &str = "plugins/features/";
-const SETTINGS: &str = "plugins/settings/";
-const ENGINE: &str = "plugins/livecell/engine/src/";
-/// 每个轮次都经过这些路径：依赖锁、kxed-core、测试服务定义与轮次命令本身。
-const SHARED: &[&str] = &[
+const SQL: &[&str] = &["third_party/sqlx-core/", "third_party/sea-orm/"];
+const SEAORM: &[&str] = &[
+    "crates/plugins/src/seaorm/",
+    "crates/plugins/tests/seaorm/",
+    "third_party/sea-orm-migration/",
+];
+const TASK: &[&str] = &["crates/runtime/src/task/", "crates/runtime/tests/task/"];
+const RESIDENT: &[&str] = &[
+    "crates/runtime/src/resident/",
+    "crates/runtime/tests/resident/",
+];
+const EVENT: &[&str] = &["crates/runtime/src/event/", "crates/runtime/tests/event/"];
+const SESSION: &[&str] = &[
+    "crates/plugins/src/session/",
+    "crates/plugins/tests/session/",
+];
+const REDIS: &[&str] = &[
+    "crates/plugins/src/redis/",
+    "crates/plugins/tests/redis/",
+    "third_party/fred/",
+];
+const SEARCH: &[&str] = &["crates/plugins/src/search/", "crates/plugins/tests/search/"];
+const NOTIFY: &[&str] = &["crates/plugins/src/notify/", "crates/plugins/tests/notify/"];
+const FEATURES: &[&str] = &[
+    "crates/plugins/src/features/",
+    "crates/plugins/tests/features/",
+];
+const SETTINGS: &[&str] = &[
+    "crates/plugins/src/settings/",
+    "crates/plugins/tests/settings/",
+];
+const AUTH: &[&str] = &["crates/plugins/src/auth/", "crates/plugins/tests/auth/"];
+const CACHE: &[&str] = &["crates/plugins/src/cache/", "crates/plugins/tests/cache/"];
+const SECURITY: &[&str] = &[
+    "crates/plugins/src/security/",
+    "crates/plugins/tests/security/",
+];
+const FLY: &[&str] = &["crates/livecell/", "crates/i18n/"];
+const UPLOAD_S3: &[&str] = &[
+    "crates/plugins/src/object_store/",
+    "crates/plugins/tests/object_store/",
+    "third_party/object_store/",
+    "crates/plugins/src/livecell/",
+    "crates/plugins/tests/livecell/",
+    "crates/livecell/src/",
+];
+const PLUGIN_STACK_EXTRA: &[&str] = &[
+    "examples/plugin-stack/",
+    "crates/kxed/",
+    "crates/plugins/src/authz/",
+];
+const TASK_KV_EXTRA: &[&str] = &[
+    "third_party/fred/",
+    "crates/smoke/",
+    "crates/kxed/src/app/cli/builtin/maintenance.rs",
+];
+const CACHE_EXTRA: &[&str] = &[
+    "crates/core/src/crypto/webhook/",
+    "crates/kxed/tests/integration/webhook_replay.rs",
+    "crates/kxed/tests/cli_exclusive_redis.rs",
+];
+const DURABLE_EVENT_EXTRA: &[&str] = &[
+    "crates/kxed/src/assembly/durable_event/",
+    "crates/kxed/tests/integration/durable_event/",
+    "third_party/fred/",
+];
+const RESIDENT_SQL_EXTRA: &[&str] = &["examples/resident-sql/", "crates/kxed/"];
+const REPLICA_COMPOSE: &[&str] = &["compose.replica.yaml"];
+
+/// 每个轮次都经过这些路径：依赖锁、基础包、聚合包清单、测试服务定义与轮次命令本身。
+pub(super) const SHARED: &[&str] = &[
     "Cargo.lock",
     "Cargo.toml",
     "crates/core/",
+    "crates/duration/",
     "crates/macros/",
+    "crates/runtime/Cargo.toml",
+    "crates/plugins/Cargo.toml",
+    "crates/livecell/Cargo.toml",
     "compose.yaml",
     "compose.tools.yaml",
     "tools/xtask/src/services/",
 ];
 
 /// 改到这些路径前缀时该轮的结论可能变化；Markdown 不改变运行结果，不触发轮次。
-pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
-    ("task-sql", &[TASK, SQLX]),
-    ("task-sql-pause", &[TASK, SQLX]),
-    ("task-sql-clock", &[TASK, SQLX]),
-    ("task-sql-blackhole", &[TASK, SQLX]),
-    (
-        "resident-sql",
-        &[
-            "examples/resident-sql/",
-            "capabilities/resident/",
-            "crates/kxed/",
-            SEAORM,
-            SQLX,
-        ],
-    ),
-    ("seaorm", &[SEAORM, SQLX]),
-    ("seaorm-replica", &[SEAORM, SQLX, "compose.replica.yaml"]),
-    ("auth", &["plugins/auth/", SESSION, SEAORM, SQLX]),
-    ("auth-sql-pause", &["plugins/auth/", SEAORM, SQLX]),
-    ("auth-sql-blackhole", &["plugins/auth/", SEAORM, SQLX]),
-    (
-        "fly",
-        &[
-            "plugins/livecell/fly/",
-            "plugins/livecell/sdui/",
-            ENGINE,
-            SEAORM,
-            SQLX,
-        ],
-    ),
-    ("session-sql", &[SESSION, SEAORM, SQLX]),
-    ("search-db", &[SEARCH, SEAORM, SQLX]),
-    ("search-sync", &[SEARCH, SEAORM, SQLX]),
-    ("notify", &[NOTIFY, SEAORM, SQLX]),
-    ("features", &[FEATURES, SEAORM, SQLX]),
-    ("settings", &[SETTINGS, SEAORM, SQLX]),
-    ("session", &[SESSION, REDIS, FRED]),
-    ("redis", &[REDIS, FRED]),
-    ("security-shared", &["plugins/security/", REDIS, FRED]),
+pub(super) const TRIGGERS: &[(&str, &[&[&str]])] = &[
+    ("task-sql", &[TASK, SQL]),
+    ("task-sql-pause", &[TASK, SQL]),
+    ("task-sql-clock", &[TASK, SQL]),
+    ("task-sql-blackhole", &[TASK, SQL]),
+    ("resident-sql", &[RESIDENT_SQL_EXTRA, RESIDENT, SEAORM, SQL]),
+    ("seaorm", &[SEAORM, SQL]),
+    ("seaorm-replica", &[SEAORM, SQL, REPLICA_COMPOSE]),
+    ("auth", &[AUTH, SESSION, SEAORM, SQL]),
+    ("auth-sql-pause", &[AUTH, SEAORM, SQL]),
+    ("auth-sql-blackhole", &[AUTH, SEAORM, SQL]),
+    ("fly", &[FLY, SEAORM, SQL]),
+    ("session-sql", &[SESSION, SEAORM, SQL]),
+    ("search-db", &[SEARCH, SEAORM, SQL]),
+    ("search-sync", &[SEARCH, SEAORM, SQL]),
+    ("notify", &[NOTIFY, SEAORM, SQL]),
+    ("features", &[FEATURES, SEAORM, SQL]),
+    ("settings", &[SETTINGS, SEAORM, SQL]),
+    ("session", &[SESSION, REDIS]),
+    ("redis", &[REDIS]),
+    ("security-shared", &[SECURITY, REDIS]),
     (
         "plugin-stack",
         &[
-            "examples/plugin-stack/",
-            "crates/kxed/",
-            "plugins/auth/",
-            "plugins/authz/",
-            "plugins/cache/",
-            "plugins/security/",
+            PLUGIN_STACK_EXTRA,
+            AUTH,
+            CACHE,
+            SECURITY,
             SESSION,
             REDIS,
             SEAORM,
-            SQLX,
-            FRED,
+            SQL,
         ],
     ),
-    (
-        "task-kv",
-        &[
-            TASK,
-            FRED,
-            "crates/smoke/",
-            "crates/kxed/src/app/cli/builtin/maintenance.rs",
-        ],
-    ),
-    (
-        "cache",
-        &[
-            "plugins/cache/",
-            "crates/core/src/crypto/webhook/",
-            "crates/kxed/tests/integration/webhook_replay.rs",
-            "crates/kxed/tests/cli_exclusive_redis.rs",
-            REDIS,
-            FRED,
-        ],
-    ),
-    (
-        "event-durable",
-        &[
-            "crates/kxed/src/assembly/durable_event/",
-            "crates/kxed/tests/integration/durable_event/",
-            "capabilities/event/",
-            TASK,
-            SQLX,
-            FRED,
-        ],
-    ),
-    (
-        "upload-s3",
-        &["plugins/object-store/", "plugins/livecell/plugin/", ENGINE],
-    ),
+    ("task-kv", &[TASK, TASK_KV_EXTRA]),
+    ("cache", &[CACHE, CACHE_EXTRA, REDIS]),
+    ("event-durable", &[DURABLE_EVENT_EXTRA, EVENT, TASK, SQL]),
+    ("upload-s3", &[UPLOAD_S3]),
     ("search-engines", &[SEARCH]),
-    (
-        "redis-cluster",
-        &["plugins/cache/", "plugins/security/", SESSION, REDIS, FRED],
-    ),
-    (
-        "redis-sentinel",
-        &["plugins/cache/", "plugins/security/", REDIS, FRED],
-    ),
+    ("redis-cluster", &[CACHE, SECURITY, SESSION, REDIS]),
+    ("redis-sentinel", &[CACHE, SECURITY, REDIS]),
 ];
 
 /// 按轮次表的顺序返回受这些改动影响的轮次，以及触发它的第一个路径。
@@ -135,14 +139,14 @@ pub(super) fn affected<'a>(paths: &[&'a str]) -> Vec<(&'static Spec, &'a str)> {
             let own = TRIGGERS
                 .iter()
                 .find(|(name, _)| *name == spec.name)
-                .map_or(&[][..], |(_, prefixes)| *prefixes);
+                .map_or(&[][..], |(_, groups)| *groups);
             paths
                 .iter()
                 .filter(|path| !path.ends_with(".md"))
                 .find(|path| {
                     SHARED
                         .iter()
-                        .chain(own)
+                        .chain(own.iter().flat_map(|group| group.iter()))
                         .any(|prefix| path.starts_with(prefix))
                 })
                 .map(|path| (spec, *path))

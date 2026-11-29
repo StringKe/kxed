@@ -204,25 +204,27 @@ fn clock_and_blackhole_rounds_run_only_their_own_cases() {
     };
     assert_eq!(
         filter("task-sql-clock", Sql::Pg),
-        "binary(storage_sql) & test(/^server_clock::postgres::/)"
+        "binary(task_storage_sql) & test(/^server_clock::postgres::/)"
     );
     assert_eq!(
         filter("task-sql-clock", Sql::Mysql),
-        "binary(storage_sql) & test(/^server_clock::mysql::/)"
+        "binary(task_storage_sql) & test(/^server_clock::mysql::/)"
     );
     assert!(filter("task-sql-blackhole", Sql::Mysql).contains("faults::blackholed::"));
     assert_eq!(
         filter("task-sql-clock", Sql::Tidb),
-        "binary(storage_sql) & test(/^server_clock::tidb::/)"
+        "binary(task_storage_sql) & test(/^server_clock::tidb::/)"
     );
 }
 
 #[test]
 fn session_sql_rounds_enable_only_the_driver_of_their_backend() {
     let args = |sql| steps("session-sql", Target::Sql(sql))[0].args.join(" ");
-    assert!(args(Sql::Pg).contains("--features storage-postgres --test sql_shared"));
+    assert!(
+        args(Sql::Pg).contains("--features session-sql,seaorm-postgres --test session_sql_shared")
+    );
     for sql in [Sql::Mysql, Sql::Tidb] {
-        assert!(args(sql).contains("--features storage-mysql --test sql_shared"));
+        assert!(args(sql).contains("--features session-sql,seaorm-mysql --test session_sql_shared"));
     }
     assert!(!args(Sql::Pg).contains("--all-features"));
     let secrets = Secrets::parse(ENV).unwrap();
@@ -247,14 +249,13 @@ fn the_object_store_round_starts_rustfs_creates_the_bucket_and_runs_the_upload_c
         .join(" ")
         .contains("--profile storage up --detach --wait rustfs"));
     assert!(steps[1].args.join(" ").contains("rustfs-init"));
-    assert!(steps[2]
-        .args
-        .join(" ")
-        .contains("-p kxed-plugin-object-store --features multipart --test s3"));
+    assert!(steps[2].args.join(" ").contains(
+        "-p kxed-plugins --features object-store-multipart,object-store-s3 --test object_store_s3"
+    ));
     assert!(steps[3]
         .args
         .join(" ")
-        .contains("--features object-store --test upload_s3"));
+        .contains("-p kxed-plugins --features livecell-object-store,object-store-s3 --test livecell_upload_s3"));
     let secrets = Secrets::parse(&format!("{ENV}KXED_SERVICES_S3_SECRET_KEY=s3secret\n")).unwrap();
     let env: BTreeMap<_, _> = environment(Target::S3(S3::Rustfs), &secrets)
         .into_iter()

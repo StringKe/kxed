@@ -5,7 +5,7 @@ use std::process::Command;
 
 pub(super) const CURRENT: &str = "/target/livecell-notify-current";
 pub(super) const OLD: &str = "/target/livecell-notify-old";
-const WIRE: &str = "plugins/livecell/plugin/src/forward/wire/mod.rs";
+const WIRE: &str = "crates/plugins/src/livecell/forward/wire/mod.rs";
 const LC_LINE: &str = "pub(crate) const LC_VERSION: u16 = ";
 
 pub(super) fn images() -> Result<String> {
@@ -116,5 +116,8 @@ mod tests {
         );
         assert!(previous_lc("const LC_VERSION: u16 = 6;").is_err());
         assert!(previous_lc("pub(crate) const LC_VERSION: u16 = 1;").is_err());
+        let live =
+            std::fs::read_to_string(crate::support::workspace_root().join(super::WIRE)).unwrap();
+        assert!(previous_lc(&live).is_ok());
     }
 }

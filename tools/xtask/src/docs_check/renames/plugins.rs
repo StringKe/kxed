@@ -11,7 +11,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("redis.reconnect_max_delay", "redis.reconnect_max_backoff", "seaorm-redis-names"),
     ("ReplicaSection", "RedisReplicaConfig", "seaorm-redis-names"),
     ("redis-rustls", "redis-tls", "seaorm-redis-names"),
-    ("storage-redis-rustls", "storage-redis-tls", "seaorm-redis-names"),
+    ("storage-redis-rustls", "task-redis-tls", "seaorm-redis-names"),
     ("state::<RedisPool>", "ctx.redis()", "seaorm-redis-names"),
     ("MokaStore", "MemorySessionStore", "session-names"),
     ("RedisStore", "RedisSessionStore", "session-names"),

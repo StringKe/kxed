@@ -149,7 +149,7 @@ fn the_sqlx_tls_regression_cases_run_in_the_mysql_blackhole_round() {
     let filter = args("task-sql-blackhole", Target::Sql(Sql::Mysql));
     let filter = filter.last().unwrap();
     let prefix = filter
-        .strip_prefix("binary(storage_sql) & test(/^")
+        .strip_prefix("binary(task_storage_sql) & test(/^")
         .and_then(|rest| rest.strip_suffix("/)"))
         .unwrap_or_else(|| panic!("unexpected blackhole filter {filter}"));
     for case in [

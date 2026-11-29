@@ -105,18 +105,18 @@ fn the_command_tables_list_exactly_the_shipped_commands() {
     let complete = "## 内建命令\n\n| 命令 | 作用 |\n|---|---|\n| `serve` | 启动 |\n| `about` | 版本 |\n| `config check` | 预检 |\n| `config show [<namespace>] [--all]` | 配置 |\n| `task show <id>` | 查看 |\n| `task dead list [--name <task>]` | 死信 |\n| `help [<command>]` | 帮助 |\n\n| 调用 | 结局 |\n|---|---|\n| `ctx.submit(task)` | 有效 |\n\n## plugin\n\n| 命令 | plugin |\n|---|---|\n| `task dead purge <id>...`、`task dead purge --all` | Task |\n";
     let shipped = catalog().shipped;
     assert_eq!(
-        table("docs/guide/09-commands.md", &outline(complete), &shipped),
+        table("docs/guide/04-commands.md", &outline(complete), &shipped),
         Vec::<String>::new()
     );
 
     let drifted = complete
         .replace("| `about` | 版本 |\n", "")
         .replace("`task show <id>`", "`task inspect <id>`");
-    let found = table("docs/guide/09-commands.md", &outline(&drifted), &shipped);
+    let found = table("docs/guide/04-commands.md", &outline(&drifted), &shipped);
     assert_eq!(found, [
-        "docs/guide/09-commands.md:8: `task inspect <id>` in the command table is not a command the binary has",
-        "docs/guide/09-commands.md:5: command `about` is compiled into the binary but missing from the command tables; add a row whose first cell starts with it",
-        "docs/guide/09-commands.md:5: command `task show` is compiled into the binary but missing from the command tables; add a row whose first cell starts with it",
+        "docs/guide/04-commands.md:8: `task inspect <id>` in the command table is not a command the binary has",
+        "docs/guide/04-commands.md:5: command `about` is compiled into the binary but missing from the command tables; add a row whose first cell starts with it",
+        "docs/guide/04-commands.md:5: command `task show` is compiled into the binary but missing from the command tables; add a row whose first cell starts with it",
     ]);
 }
 

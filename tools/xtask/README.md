@@ -17,13 +17,13 @@ cargo xtask help
 | `verify-all [--only <phase>] [--skip <phase>]... [--sql ..] [--kv ..] [--fuzz-seconds <n>] [--allow-dirty]` | 全量收尾与定时验证入口，顺序跑完九大阶段并输出报告至 `docs/verification/` |
 | `doctor [--for gate\|release\|fuzz\|services\|cloudflare]...` | 检查本机前置工具与冒烟端口占用，给出缺失项安装命令 |
 | `code-shape` | 审计代码物理行数（≤350 行）、注释块（≤3 行）、模块布局、测试期限、重名声明与 CSS token |
-| `manifest-check` | 核对工作区依赖继承、四层 Cargo 依赖方向、`host` 特权特性与默认无补丁依赖树 |
+| `manifest-check` | 核对工作区依赖继承、6 层 Cargo 依赖方向、`host` 特权特性与默认无补丁依赖树 |
 | `docs-check` | 核对链接锚点、目录树、代码示例、配置键、指标、错误码、命名、去重与段落长度（见 [贡献指南](../../CONTRIBUTING.md#文档维护)） |
 | `config-check <package> [--env <environment>]` | 构建目标包并在其目录执行离线 `config check` 预检，透传退出码 |
 | `guide-check [--only <guide path>]...` | 将全部编号教程与两篇组件教程重建为独立工程编译，并启动进程核对验证块输出 |
 | `package` | 打包所有可发布 crate 并在仓库外独立编译运行 `tests/repo/fixtures/` 消费者夹具 |
-| `publish-plan` | 输出第 `0 -> 10` 层共 47 个可发布 crate 的拓扑发布计划，并按阶段门禁（当前锁定 `Alpha`）校验版本号规范 |
-| `publish <--alpha\|--beta\|--stable\|--stage <stage>> [--dry-run] [--from-layer <0..=10>] [--only <crate>] [--tag <v0.0.x...>]` | 按拓扑顺序执行 `.crate` 打包预检或幂等发布到 crates.io（默认 `KXED_RELEASE_STAGE_GATE=alpha` 仅放行 `0.0.x-alpha`） |
+| `publish-plan` | 输出第 `0 -> 6` 层共 12 个可发布 crate 的拓扑发布计划，并按阶段门禁（当前锁定 `Alpha`）校验版本号规范 |
+| `publish <--alpha\|--beta\|--stable\|--stage <stage>> [--dry-run] [--from-layer <0..=6>] [--only <crate>] [--tag <v0.0.x...>]` | 按拓扑顺序执行 `.crate` 打包预检或幂等发布到 crates.io（默认 `KXED_RELEASE_STAGE_GATE=alpha` 仅放行 `0.0.x-alpha`） |
 | `readme-consumer --out <dir> [--crates-io] [--edition <year>]` | 提取根 README 快速开始生成外部独立工程，验证零补丁下的离线打包或线上 crates.io 安装与启动 |
 
 ### 2. 本地测试服务、Fuzz、基准与虚拟机

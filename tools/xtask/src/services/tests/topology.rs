@@ -49,7 +49,7 @@ fn search_engines_runs_only_the_relay_processes_on_a_mysql_protocol_database() {
     for sql in [Sql::Mysql, Sql::Tidb] {
         let args = args(sql);
         assert!(
-            args.contains("--test integration sync_processes:: --"),
+            args.contains("--test search_integration sync_processes:: --"),
             "{args}"
         );
         assert!(
@@ -192,9 +192,9 @@ fn the_replica_round_rebuilds_the_pair_and_runs_only_the_read_connection_cases()
     let test = steps.last().unwrap();
     for arg in [
         "--features",
-        "postgres",
+        "seaorm-postgres",
         "--test",
-        "read_replica",
+        "seaorm_read_replica",
         "--ignored",
     ] {
         assert!(

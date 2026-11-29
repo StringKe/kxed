@@ -54,7 +54,7 @@ pub fn checks(container: &str) -> &'static [(&'static str, u16, &'static str)] {
             ),
             ("/robots.txt", 200, "Sitemap: https://kxed.dev/sitemap.xml"),
             ("/llms.txt", 200, "https://kxed.dev/llms-full.txt"),
-            ("/llms-full.txt", 200, "docs/guide/23-procedures.md"),
+            ("/llms-full.txt", 200, "docs/guide/02-procedures.md"),
             (
                 "/sitemap.xml",
                 200,

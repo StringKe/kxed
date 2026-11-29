@@ -1,6 +1,7 @@
-use super::super::affected::{affected, plan, TRIGGERS};
+use super::super::affected::{affected, plan, SHARED, TRIGGERS};
 use super::super::rounds::{Selection, Target, ROUNDS};
 use super::super::{Kv, Sql};
+use crate::support;
 
 fn names(paths: &[&str]) -> Vec<&'static str> {
     affected(paths).iter().map(|(spec, _)| spec.name).collect()
@@ -26,9 +27,28 @@ fn every_round_has_trigger_paths_in_round_table_order() {
 }
 
 #[test]
+fn every_shared_and_trigger_prefix_exists_in_the_workspace() {
+    let root = support::workspace_root();
+    let missing: Vec<&str> = SHARED
+        .iter()
+        .copied()
+        .chain(
+            TRIGGERS
+                .iter()
+                .flat_map(|(_, groups)| groups.iter().flat_map(|group| group.iter().copied())),
+        )
+        .filter(|prefix| !root.join(prefix).exists())
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "affected prefixes do not exist in the workspace: {missing:?}"
+    );
+}
+
+#[test]
 fn a_session_backend_change_selects_both_session_rounds_and_the_stacks_using_it() {
     assert_eq!(
-        names(&["plugins/session/src/redis.rs"]),
+        names(&["crates/plugins/src/session/store/redis.rs"]),
         [
             "auth",
             "session-sql",
@@ -38,17 +58,17 @@ fn a_session_backend_change_selects_both_session_rounds_and_the_stacks_using_it(
         ]
     );
     let found = affected(&[
-        "plugins/auth/docs/AUTH.md",
-        "plugins/session/src/backend.rs",
+        "crates/plugins/docs/AUTH.md",
+        "crates/plugins/src/session/store/mod.rs",
     ]);
     assert!(found
         .iter()
-        .all(|(_, path)| *path == "plugins/session/src/backend.rs"));
+        .all(|(_, path)| *path == "crates/plugins/src/session/store/mod.rs"));
 }
 
 #[test]
 fn markdown_selects_nothing_and_shared_paths_select_every_round() {
-    assert!(names(&["plugins/session/README.md", "CHANGELOG.md"]).is_empty());
+    assert!(names(&["crates/plugins/docs/SESSION.md", "CHANGELOG.md"]).is_empty());
     assert_eq!(names(&["Cargo.lock"]).len(), ROUNDS.len());
     assert_eq!(names(&["crates/core/src/lib.rs"]).len(), ROUNDS.len());
     assert_eq!(
@@ -77,8 +97,8 @@ fn markdown_selects_nothing_and_shared_paths_select_every_round() {
     );
     assert_eq!(
         names(&[
-            "capabilities/event/src/registry/durable.rs",
-            "capabilities/event/src/fanout/mod.rs"
+            "crates/runtime/src/event/registry/durable.rs",
+            "crates/runtime/src/event/fanout/mod.rs"
         ]),
         ["event-durable"]
     );
@@ -96,7 +116,7 @@ fn the_maintenance_commands_select_the_task_kv_round() {
 
 #[test]
 fn affected_rounds_follow_the_chosen_backends_or_their_first_one() {
-    let found = affected(&["capabilities/task/src/storage/redis/mod.rs"]);
+    let found = affected(&["crates/runtime/src/task/storage/redis/mod.rs"]);
     let (default, unselected) = plan(&found, &[]);
     let labels: Vec<_> = default
         .iter()

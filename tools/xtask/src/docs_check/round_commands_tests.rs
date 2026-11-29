@@ -31,8 +31,8 @@ fn a_stale_copy_fails_with_the_command_it_must_contain() {
     let document = format!(
         "说明\n\n```bash\n{stale}\n```\n\n筛选 `binary(storage_sql) & !test(/^paused::/)`。\n"
     );
-    let found = check("capabilities/task/docs/REDIS.md", &document, &pairs());
+    let found = check("crates/runtime/docs/REDIS.md", &document, &pairs());
     assert_eq!(found.len(), 2, "{found:#?}");
-    assert_eq!(found[0], format!("capabilities/task/docs/REDIS.md:7: a copy of a services round command differs from tools/xtask/src/services/commands.rs; it must contain `{}`", canonical("!test(/^paused::/)")));
-    assert_eq!(found[1], format!("capabilities/task/docs/REDIS.md:4: a copy of a services round command differs from tools/xtask/src/services/commands.rs; it must contain `{kv}`"));
+    assert_eq!(found[0], format!("crates/runtime/docs/REDIS.md:7: a copy of a services round command differs from tools/xtask/src/services/commands.rs; it must contain `{}`", canonical("!test(/^paused::/)")));
+    assert_eq!(found[1], format!("crates/runtime/docs/REDIS.md:4: a copy of a services round command differs from tools/xtask/src/services/commands.rs; it must contain `{kv}`"));
 }

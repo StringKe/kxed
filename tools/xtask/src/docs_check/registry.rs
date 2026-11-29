@@ -117,7 +117,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["glossary_coverage.rs"],
-        text: "every type and trait name that kxed::prelude, kxed::plugins, the kxed and kxed-core crate roots or the root lib.rs of a crate under plugins or capabilities exports with a pub use at the top level or in an inline pub mod appears in docs/GLOSSARY.md",
+        text: "every type and trait name that kxed::prelude, kxed::plugins, the kxed and kxed-core crate roots or the root lib.rs of a crate under crates/ exports with a pub use at the top level or in an inline pub mod appears in docs/GLOSSARY.md",
     },
     Rule {
         modules: &["round_commands.rs"],
@@ -133,7 +133,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["plugin_index.rs"],
-        text: "the package tables in plugins/README.md link exactly the packages under plugins",
+        text: "the plugin tables in crates/plugins/docs/README.md list exactly the plugin modules under crates/plugins/src and the three Livecell layers",
     },
     Rule {
         modules: &["non_exhaustive.rs", "config_fields.rs"],
@@ -153,7 +153,7 @@ pub const RULES: &[Rule] = &[
     },
     Rule {
         modules: &["paragraph_length.rs"],
-        text: "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md, every Markdown file under capabilities and plugins and the READMEs under deploy, examples, crates and fuzz stay within 600 characters, table cells within 350 characters of prose",
+        text: "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md, every Markdown file under crates, benchmark, desktop and tools and the READMEs under deploy, examples, fuzz and tests stay within 530 characters, table cells within 280 characters of prose",
     },
     Rule {
         modules: &["guide_pages.rs"],

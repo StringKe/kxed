@@ -10,9 +10,14 @@ use std::process::{Command, Stdio};
 
 const DOCKERFILE: &str = "examples/full-backend/Dockerfile";
 const REVISION_LABEL: &str = "org.opencontainers.image.revision";
-const HELLO_SOURCE: &str = "crates/fabric/src/session/mod.rs";
-/// 基线 revision 可能早于信封的目录模块，那时常量写在单文件里。
-const ENVELOPE_SOURCES: [&str; 2] = [
+/// 当前 12-crate 路径优先，回退兼容合并前的历史基线 revision。
+const HELLO_SOURCES: [&str; 2] = [
+    "crates/runtime/src/fabric/session/mod.rs",
+    "crates/fabric/src/session/mod.rs",
+];
+/// 当前 12-crate 路径优先，回退兼容合并前与更早单文件形态的历史基线 revision。
+const ENVELOPE_SOURCES: [&str; 3] = [
+    "crates/runtime/src/task/durable/envelope/mod.rs",
     "capabilities/task/src/durable/envelope/mod.rs",
     "capabilities/task/src/durable/envelope.rs",
 ];
@@ -128,12 +133,16 @@ pub fn has_path(revision: &str, path: &str) -> bool {
 }
 
 pub fn versions(revision: &str) -> Result<Versions> {
+    let hello = HELLO_SOURCES
+        .into_iter()
+        .find(|path| has_path(revision, path))
+        .unwrap_or(HELLO_SOURCES[0]);
     let envelope = ENVELOPE_SOURCES
         .into_iter()
         .find(|path| has_path(revision, path))
         .unwrap_or(ENVELOPE_SOURCES[0]);
     Ok(Versions {
-        hello: constant(revision, HELLO_SOURCE, "HELLO_VERSION")?,
+        hello: constant(revision, hello, "HELLO_VERSION")?,
         envelope: constant(revision, envelope, "ENVELOPE_FORMAT")?,
     })
 }
@@ -173,5 +182,14 @@ mod tests {
             mirrored.contains("--build-context debian:bookworm-slim=docker-image://mirror.example/hub/library/debian:bookworm-slim"),
             "{mirrored}"
         );
+    }
+
+    #[test]
+    fn current_workspace_exposes_hello_and_envelope_constants_at_primary_paths() {
+        let root = support::workspace_root();
+        let hello = std::fs::read_to_string(root.join(HELLO_SOURCES[0])).unwrap();
+        let envelope = std::fs::read_to_string(root.join(ENVELOPE_SOURCES[0])).unwrap();
+        assert!(parse_const(&hello, "HELLO_VERSION").unwrap() > 0);
+        assert!(parse_const(&envelope, "ENVELOPE_FORMAT").unwrap() > 0);
     }
 }

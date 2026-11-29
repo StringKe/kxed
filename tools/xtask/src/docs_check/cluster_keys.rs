@@ -9,7 +9,11 @@ use std::path::Path;
 
 pub const CONFIGURATION: &str = "docs/CONFIGURATION.md";
 const SECTION: &str = "集群一致键";
-const CONSISTENT: &[&str] = &["集群内必须一致", "集群内各进程必须一致"];
+const CONSISTENT: &[&str] = &[
+    "集群内必须一致",
+    "集群内各进程必须一致",
+    "集群内各实例必须一致",
+];
 const MACRO: &str = "config_section!(";
 const DERIVE: &str = "#[config(";
 const NAMESPACE: &str = "const NAMESPACE: &'static str = \"";

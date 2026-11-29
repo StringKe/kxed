@@ -1,6 +1,6 @@
 //! crate 根导出的类型与 trait 是读者在代码里第一次见到的名字，要能在术语表里查到；按 `kxed::prelude`、`kxed::plugins`、facade 与 kxed-core 的根、
-//! plugins 与 capabilities 各 crate 根 `lib.rs` 的 `pub use` 逐名核对，facade 主题模块这类内联 `pub mod` 也算；前四个根文件里以文件声明的 `pub mod`（`kxed::plugin`、`kxed::logging` 等）同样核对，
-//! 所以 `pub use kxed_core::plugin::*` 这类 glob 指向的名字由被指向的模块文件覆盖。`kxed-fabric` 是框架内部，不查；`#[doc(hidden)]`、glob、外部 crate 的再导出与 `__` 开头的名字不是 kxed 定义的公开名字，也不查。
+//! `crates/` 各 crate 根 `lib.rs` 的 `pub use` 逐名核对，facade 主题模块这类内联 `pub mod` 也算；前四个根文件里以文件声明的 `pub mod`（`kxed::plugin`、`kxed::logging` 等）同样核对，
+//! 所以 `pub use kxed_core::plugin::*` 这类 glob 指向的名字由被指向的模块文件覆盖。`#[doc(hidden)]`、glob、外部 crate 的再导出与 `__` 开头的名字不是 kxed 定义的公开名字，也不查。
 
 use super::prelude::{leaves, PRELUDE};
 use super::rust_text::code_only;
@@ -72,7 +72,7 @@ pub(super) fn declared_files(path: &str, source: &str, tracked: &Tracked) -> Vec
     files
 }
 
-/// [`CRATE_ROOTS`]，以及 plugins、capabilities 下带 `Cargo.toml` 的 crate 的 `src/lib.rs`。
+/// [`CRATE_ROOTS`]，以及 `crates/` 下带 `Cargo.toml` 的 crate 的 `src/lib.rs`。
 pub(super) fn is_root(path: &str, tracked: &Tracked) -> bool {
     if CRATE_ROOTS.contains(&path) {
         return true;

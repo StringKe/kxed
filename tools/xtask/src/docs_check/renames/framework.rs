@@ -14,7 +14,7 @@ pub(super) const RENAMES: &[(&str, &str, &str)] = &[
     ("local_topic_member_count", "topic_connection_count_local", "core-method-names"),
     ("ErrorSource", "ErrorOrigin", "core-method-names"),
     ("EnvironmentSource", "EnvironmentOrigin", "core-method-names"),
-    ("kxed_event::AppCtxEvents", "kxed_event::AppCtxEventFanout::emit_fanout", "event-fanout-names"),
+    ("kxed_event::AppCtxEvents", "kxed_runtime::event::AppCtxEventFanout::emit_fanout", "event-fanout-names"),
     ("payload_bytes_within", "payload_bytes_capped", "event-fanout-names"),
     ("DispatchFut", "DispatchFuture", "event-fanout-names"),
     ("OnFut", "OnFuture", "event-fanout-names"),

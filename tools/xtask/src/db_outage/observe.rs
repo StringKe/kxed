@@ -6,7 +6,7 @@ use anyhow::Result;
 use std::fmt;
 use std::path::PathBuf;
 
-/// `kxed-task` Redis 存储在回复 nonce 不符时写的 error 日志，与 `storage/redis/scripts.rs` 的 `REPLY_MISMATCH` 一致。
+/// `kxed-runtime`（`task`）Redis 存储在回复 nonce 不符时写的 error 日志，与 `crates/runtime/src/task/storage/redis/scripts.rs` 的 `REPLY_MISMATCH` 一致。
 const REPLY_MISMATCH: &str = "Redis reply does not belong to this call";
 
 const COUNTERS: [(&str, &str); 9] = [

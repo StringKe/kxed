@@ -125,5 +125,5 @@ fn engine_floor_selects_only_its_own_engine_cases() {
     assert!(steps[0]
         .args
         .join(" ")
-        .contains("--test integration elasticsearch -- --include-ignored"));
+        .contains("--test search_integration elasticsearch -- --include-ignored"));
 }

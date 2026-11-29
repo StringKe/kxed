@@ -2,7 +2,7 @@ use crate::manifest_check::version::ReleaseStage;
 use anyhow::{bail, ensure, Context, Result};
 use std::path::PathBuf;
 
-pub const USAGE: &str = "publish (--alpha | --beta | --stable | --stage <stage>) [--dry-run] [--from-layer <0..=10>] [--only <crate>] [--tag <v0.0.x[-stage]>] [--max-runtime-minutes <N>] [--max-new-crates <N>] [--start-after-epoch <unix_secs>] [--github-output <path>]";
+pub const USAGE: &str = "publish (--alpha | --beta | --stable | --stage <stage>) [--dry-run] [--from-layer <0..=6>] [--only <crate>] [--tag <v0.0.x[-stage]>] [--max-runtime-minutes <N>] [--max-new-crates <N>] [--start-after-epoch <unix_secs>] [--github-output <path>]";
 
 pub(super) struct Options {
     pub(super) stage: Option<ReleaseStage>,

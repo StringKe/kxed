@@ -97,14 +97,14 @@ fn a_copied_exit_code_or_command_process_outcome_fails_and_a_link_passes() {
     let found = repository(&[
         ("docs/README.md", readme),
         ("docs/SPEC.md", spec),
-        ("docs/guide/09-commands.md", copied),
+        ("docs/guide/04-commands.md", copied),
         ("docs/PLUGIN.md", linked),
     ]);
     assert_eq!(
         found,
         [
-            "docs/guide/09-commands.md:3: `存储或远程节点不可用` is owned by docs/SPEC.md#2-应用依赖和入口; replace the detail with a link to docs/SPEC.md#2-应用依赖和入口",
-            "docs/guide/09-commands.md:7: `命令进程没有任何连接` is owned by docs/SPEC.md#21-命令进程; replace the detail with a link to docs/SPEC.md#21-命令进程",
+            "docs/guide/04-commands.md:3: `存储或远程节点不可用` is owned by docs/SPEC.md#2-应用依赖和入口; replace the detail with a link to docs/SPEC.md#2-应用依赖和入口",
+            "docs/guide/04-commands.md:7: `命令进程没有任何连接` is owned by docs/SPEC.md#21-命令进程; replace the detail with a link to docs/SPEC.md#21-命令进程",
         ]
     );
 }
