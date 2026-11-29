@@ -16,6 +16,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  CARGO_BUILD_JOBS: "2"
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
 
@@ -28,9 +29,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Free runner disk space
+      - name: Free runner disk space and enable swap
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /opt/az
+          sudo fallocate -l 6G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
           df -h
 
       - name: Install Rust toolchain
@@ -68,8 +74,14 @@ jobs:
       - name: Lint workspace (default features)
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      - name: Run workspace test suite
-        run: cargo nextest run --locked --workspace --exclude xtask --all-targets --all-features
+      - name: Run core, runtime & livecell tests
+        run: cargo nextest run --locked --all-targets --all-features -p kxed-core -p kxed-duration -p kxed-i18n -p kxed-macros -p kxed-livecell -p kxed-runtime
+
+      - name: Run plugins tests
+        run: cargo nextest run --locked --all-targets --all-features -p kxed-plugins
+
+      - name: Run facade, smoke & examples tests
+        run: cargo nextest run --locked --workspace --exclude xtask --exclude kxed-core --exclude kxed-duration --exclude kxed-i18n --exclude kxed-macros --exclude kxed-livecell --exclude kxed-runtime --exclude kxed-plugins --all-targets --all-features
 
       - name: Dry-run topological alpha packaging
         run: cargo xtask publish --alpha --dry-run
