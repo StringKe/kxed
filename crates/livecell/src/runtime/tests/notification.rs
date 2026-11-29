@@ -209,7 +209,7 @@ async fn a_slow_notification_renderer_does_not_block_other_sessions() {
 #[tokio::test]
 async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_idle_timeout: Duration::from_millis(5),
+        resume_idle_timeout: Duration::from_secs(60),
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -236,7 +236,7 @@ async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
         .pages
         .get_mut(&mounted.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_millis(10);
+        .last_seen = Instant::now() - Duration::from_secs(120);
 
     assert_eq!(
         runtime

@@ -87,7 +87,7 @@ fn connect_message(mounted: &MountedPage) -> ClientMessage {
 #[tokio::test]
 async fn active_connection_prevents_expiry_until_disconnect() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_idle_timeout: Duration::from_millis(5),
+        resume_idle_timeout: Duration::from_secs(60),
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -105,7 +105,7 @@ async fn active_connection_prevents_expiry_until_disconnect() {
         .pages
         .get_mut(&mounted.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_millis(10);
+        .last_seen = Instant::now() - Duration::from_secs(120);
     runtime.sweep_expired().await;
     assert!(runtime
         .inner
@@ -125,7 +125,7 @@ async fn active_connection_prevents_expiry_until_disconnect() {
         .pages
         .get_mut(&mounted.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_millis(10);
+        .last_seen = Instant::now() - Duration::from_secs(120);
     runtime.sweep_expired().await;
     assert!(!runtime
         .inner
@@ -191,7 +191,7 @@ async fn pushed_effect_uses_the_current_page_revision() {
 #[tokio::test]
 async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
     let runtime = LivecellRuntime::with_limits(LivecellLimits {
-        resume_idle_timeout: Duration::from_millis(5),
+        resume_idle_timeout: Duration::from_secs(60),
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -221,7 +221,7 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
         .pages
         .get_mut(&second.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_millis(10);
+        .last_seen = Instant::now() - Duration::from_secs(120);
 
     assert_eq!(
         runtime
