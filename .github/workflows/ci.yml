@@ -32,10 +32,11 @@ jobs:
       - name: Free runner disk space and enable swap
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/boost /opt/az
-          sudo fallocate -l 6G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          sudo fallocate -l 6G /kxed.swap
+          sudo chmod 600 /kxed.swap
+          sudo mkswap /kxed.swap
+          sudo swapon /kxed.swap
+          swapon --show
           free -h
           df -h
 
