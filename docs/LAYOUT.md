@@ -8,7 +8,7 @@
 
 ## 1. 分层和依赖方向
 
-工作区采用 12-Crate 极简收敛架构，按职责划分为严格的 6 层单向无环依赖边界（箭头表示「依赖」，Layer 0 -> Layer 5）：
+工作区采用 13-Crate 极简收敛架构，按职责划分为严格的 6 层单向无环依赖边界（箭头表示「依赖」，Layer 0 -> Layer 5）：
 
 ```mermaid
 flowchart TD
@@ -27,14 +27,16 @@ flowchart TD
     core --> macros["Layer 1: kxed-macros (含 seaorm/settings 宏)"]
     plugins --> macros
     livecell --> i18n["Layer 0: kxed-i18n"]
-    core --> duration["Layer 0: kxed-duration"]
+    livecell --> utils["Layer 0: kxed-utils (纯算法与通用工具，全 feature 隔离)"]
+    core --> utils
+    utils --> duration["Layer 0: kxed-duration"]
 ```
 
 各层边界与 `cargo xtask manifest-check` 机械约束汇总如下：
 
 | 层级或检查项 | 职责与隔离规则 |
 |---|---|
-| Layer 0 叶子包 | `kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-duration`、`kxed-i18n` 不依赖任何上层工作区 crate |
+| Layer 0 叶子包 | `kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-duration`、`kxed-i18n`、`kxed-utils` 不依赖任何上层工作区 crate |
 | Layer 1 宏与迁移 | `kxed-sea-orm-migration` 仅依赖 `kxed-sea-orm`；`kxed-macros` 提供全部过程宏（含 `seaorm`、`settings` 可选 feature），不依赖 `kxed-core` |
 | Layer 2 内核与 UI | `kxed-core` 持有 `AppCtx`、`AppErr`、WebSocket 契约与 Plugin/Config 协议；`kxed-livecell` 聚合 `engine`/`sdui`/`fly`，独立于 `kxed-core` 与 `kxed-plugins` |
 | Layer 3 运行时 | `kxed-runtime` 聚合 `fabric`/`procedure`/`task`/`event`/`presence`/`resident`，默认 `default = []`，全部能力专属依赖标 `optional = true` + `dep:` |
@@ -54,10 +56,11 @@ CHANGELOG.md               用户可见的行为变更记录
 CONTRIBUTING.md            代码规范、本地门禁与真实库验证指南
 SECURITY.md                信任边界、默认防线与漏洞报告流程
 
-crates/                    12-Crate 架构中的 8 个主包与冒烟测试
+crates/                    13-Crate 架构中的 9 个主包与冒烟测试
   core/                    Config、Plugin SPI、生命周期、请求流水线、加密与测试工具
   duration/                时长文本与时间戳解析格式化叶子包
   i18n/                    独立于 kxed-core 的 Fluent 目录与回退引擎（kxed-i18n）
+  utils/                   零运行时依赖的通用纯算法、编解码、密码学、时间分桶与脱敏叶子包
   macros/                  query/mutation/subscription、task、event、resident、Validate 及 seaorm/settings 过程宏
   livecell/                服务端驱动 UI 引擎、SDUI 组件库、Fly 后台与应用前端构建资产
     assets/                Livecell / SDUI / Fly 样式与浏览器运行时产物

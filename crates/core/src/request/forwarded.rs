@@ -1,7 +1,7 @@
 //! 可信代理写入的来源地址。SecurityPlugin 用它还原 `ClientIp`，handler 与其他 plugin 读 `ClientIp`，不直接调用这里。
 
 use axum::http::{HeaderMap, HeaderValue};
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 
 /// `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 三个 header 合计最多解析的字节数，超出按取不到处理。
 pub const MAX_FORWARDED_HEADER_BYTES: usize = 2_048;
@@ -84,10 +84,7 @@ fn forwarded_for(element: &str) -> Option<IpAddr> {
 /// 按来源计数的统一口径：IPv4 取单个地址，IPv6 取 /64 前缀，IPv4-mapped IPv6 按其 IPv4 地址。
 /// 一台主机通常独占一个 /64，按完整地址计数会被随机后缀绕过；与连接配额同一口径。
 pub fn source_prefix(ip: IpAddr) -> IpAddr {
-    match ip.to_canonical() {
-        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & !u128::from(u64::MAX))),
-        v4 => v4,
-    }
+    kxed_utils::net::source_prefix(ip)
 }
 
 /// RFC 7239 node：`192.0.2.1`、`"192.0.2.1:80"`、`"[2001:db8::1]:4711"`。

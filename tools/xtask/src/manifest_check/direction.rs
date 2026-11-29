@@ -6,16 +6,17 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// 12-Crate 极简有向无环分层规则（Layer 0->5）：列出的 workspace crate 只能依赖右侧的 workspace 成员。
+/// 13-Crate 极简有向无环分层规则（Layer 0->5）：列出的 workspace crate 只能依赖右侧的 workspace 成员。
 const LAYERS: &[(&str, &[&str])] = &[
     ("kxed-duration", &[]),
     ("kxed-i18n", &[]),
-    ("kxed-macros", &["kxed-duration"]),
-    ("kxed-core", &["kxed-macros", "kxed-duration"]),
-    ("kxed-livecell", &["kxed-i18n"]),
+    ("kxed-utils", &["kxed-duration"]),
+    ("kxed-macros", &["kxed-duration", "kxed-utils"]),
+    ("kxed-core", &["kxed-macros", "kxed-duration", "kxed-utils"]),
+    ("kxed-livecell", &["kxed-i18n", "kxed-utils"]),
     (
         "kxed-runtime",
-        &["kxed-core", "kxed-macros", "kxed-duration"],
+        &["kxed-core", "kxed-macros", "kxed-duration", "kxed-utils"],
     ),
     (
         "kxed-plugins",
@@ -24,6 +25,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "kxed-macros",
             "kxed-duration",
             "kxed-i18n",
+            "kxed-utils",
             "kxed-livecell",
             "kxed-runtime",
         ],

@@ -108,6 +108,12 @@ search-meilisearch = ["search", "kxed-plugins/search-meilisearch"]
 search-typesense = ["search", "kxed-plugins/search-typesense"]
 templates = ["dep:kxed-plugins", "kxed-plugins/templates"]
 templates-autoreload = ["templates", "kxed-plugins/templates-autoreload"]
+utils-compression = ["kxed-utils/compression"]
+utils-crypto = ["kxed-utils/crypto"]
+utils-crypto-rsa = ["kxed-utils/crypto-rsa"]
+utils-id = ["kxed-utils/id"]
+utils-algo-graph = ["kxed-utils/algo-graph"]
+utils-all = ["kxed-utils/all"]
 
 [dependencies]
 anstream = { workspace = true, features = ["auto"] }
@@ -130,6 +136,7 @@ futures-util = { workspace = true, default-features = true }
 http-body = { workspace = true, default-features = true }
 httpdate = "1.0.3"
 kxed-duration = { workspace = true, default-features = true }
+kxed-utils.workspace = true
 hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["service", "tokio", "client-legacy", "http1"] }
 ipnet = { workspace = true, default-features = true }

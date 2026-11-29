@@ -21,11 +21,7 @@ pub fn cell_text(value: Option<&Value>) -> String {
 
 /// 按 char 计数截断，不按字节切，否则多字节字符会被切成半个码位。
 pub fn truncate(text: &str, limit: usize) -> String {
-    if text.chars().count() <= limit {
-        return text.to_string();
-    }
-    let head: String = text.chars().take(limit).collect();
-    format!("{}...", head.trim_end())
+    kxed_utils::text::truncate_chars_with_ellipsis(text, limit)
 }
 
 /// ISO 8601 日期时间改写成 `YYYY-MM-DD HH:mm:ss`：`T` 换成空格、去掉小数秒。不换算时区，时区标记原样跟在后面，`Z` 写成 `UTC`；不是这种形状的取值原样返回。

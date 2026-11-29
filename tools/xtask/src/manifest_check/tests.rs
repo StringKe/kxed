@@ -76,9 +76,14 @@ fn metadata(packages: &[Fixture]) -> Value {
 type Fixture<'a> = (&'a str, &'a str, &'a [(&'a str, Option<&'a str>, bool)]);
 
 fn layered(extra: &[Fixture]) -> Vec<String> {
-    let base: [Fixture; 9] = [
+    let base: [Fixture; 10] = [
         ("kxed-duration", "crates/duration", &[]),
         ("kxed-i18n", "crates/i18n", &[("serde", None, false)]),
+        (
+            "kxed-utils",
+            "crates/utils",
+            &[("kxed-duration", None, false)],
+        ),
         (
             "kxed-macros",
             "crates/macros",
@@ -87,7 +92,11 @@ fn layered(extra: &[Fixture]) -> Vec<String> {
         (
             "kxed-core",
             "crates/core",
-            &[("serde", None, false), ("kxed-macros", None, false)],
+            &[
+                ("serde", None, false),
+                ("kxed-macros", None, false),
+                ("kxed-utils", None, false),
+            ],
         ),
         (
             "kxed-livecell",
@@ -95,6 +104,7 @@ fn layered(extra: &[Fixture]) -> Vec<String> {
             &[
                 ("kxed-core", Some("dev"), false),
                 ("kxed-i18n", None, false),
+                ("kxed-utils", None, false),
             ],
         ),
         (
@@ -121,6 +131,7 @@ fn layered(extra: &[Fixture]) -> Vec<String> {
             "crates/kxed",
             &[
                 ("kxed-runtime", None, false),
+                ("kxed-utils", None, false),
                 ("kxed-plugins", None, true),
                 ("kxed-livecell", None, true),
             ],
@@ -145,10 +156,14 @@ fn the_layout_dependency_direction_holds_and_dev_dependencies_are_exempt() {
 
 #[test]
 fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
-    let cases: [(Fixture, &str); 7] = [
+    let cases: [(Fixture, &str); 8] = [
+        (
+            ("kxed-utils", "crates/utils", &[("kxed-core", None, false)]),
+            "kxed-utils -> kxed-core: kxed-utils may depend only on [kxed-duration]",
+        ),
         (
             ("kxed-macros", "crates/macros", &[("kxed-core", None, false)]),
-            "kxed-macros -> kxed-core: kxed-macros may depend only on [kxed-duration]",
+            "kxed-macros -> kxed-core: kxed-macros may depend only on [kxed-duration, kxed-utils]",
         ),
         (
             ("kxed-i18n", "crates/i18n", &[("kxed-core", None, false)]),
@@ -160,11 +175,11 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
                 "crates/livecell",
                 &[("kxed-i18n", None, false), ("kxed-plugins", None, true)],
             ),
-            "kxed-livecell -> kxed-plugins: kxed-livecell may depend only on [kxed-i18n]",
+            "kxed-livecell -> kxed-plugins: kxed-livecell may depend only on [kxed-i18n, kxed-utils]",
         ),
         (
             ("kxed-core", "crates/core", &[("kxed-runtime", None, false)]),
-            "kxed-core -> kxed-runtime: kxed-core may depend only on [kxed-macros, kxed-duration]",
+            "kxed-core -> kxed-runtime: kxed-core may depend only on [kxed-macros, kxed-duration, kxed-utils]",
         ),
         (
             (
@@ -172,7 +187,7 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
                 "crates/runtime",
                 &[("kxed-core", None, false), ("kxed-plugins", None, true)],
             ),
-            "kxed-runtime -> kxed-plugins: kxed-runtime may depend only on [kxed-core, kxed-macros, kxed-duration]",
+            "kxed-runtime -> kxed-plugins: kxed-runtime may depend only on [kxed-core, kxed-macros, kxed-duration, kxed-utils]",
         ),
         (
             (
@@ -180,7 +195,7 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
                 "crates/plugins",
                 &[("kxed-core", None, false), ("kxed", None, true)],
             ),
-            "kxed-plugins -> kxed: kxed-plugins may depend only on [kxed-core, kxed-macros, kxed-duration, kxed-i18n, kxed-livecell, kxed-runtime]",
+            "kxed-plugins -> kxed: kxed-plugins may depend only on [kxed-core, kxed-macros, kxed-duration, kxed-i18n, kxed-utils, kxed-livecell, kxed-runtime]",
         ),
         (
             ("kxed", "crates/kxed", &[("kxed-plugins", None, false)]),

@@ -4,6 +4,7 @@ members = [
     "crates/core",
     "crates/duration",
     "crates/i18n",
+    "crates/utils",
     "crates/macros",
     "crates/macros/tests/fixtures/renamed-event",
     "crates/macros/tests/fixtures/renamed-facade",
@@ -47,6 +48,7 @@ default-members = [
     "crates/core",
     "crates/duration",
     "crates/i18n",
+    "crates/utils",
     "crates/macros",
     "crates/livecell",
     "crates/runtime",
@@ -106,6 +108,7 @@ kxed-livecell = { version = "0.0.2-alpha", path = "crates/livecell" }
 kxed-macros = { version = "0.0.2-alpha", path = "crates/macros" }
 kxed-plugins = { version = "0.0.2-alpha", path = "crates/plugins" }
 kxed-runtime = { version = "0.0.2-alpha", path = "crates/runtime" }
+kxed-utils = { version = "0.0.2-alpha", path = "crates/utils" }
 anstream = { version = "1.0.0", default-features = false }
 anstyle = { version = "1.0.14", default-features = false }
 anyhow = { version = "1.0.104", default-features = false }

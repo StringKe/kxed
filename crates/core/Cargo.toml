@@ -39,6 +39,7 @@ garde = { workspace = true, default-features = true }
 getrandom = "0.4.3"
 hmac = "0.13.0"
 kxed-duration = { workspace = true, default-features = true }
+kxed-utils.workspace = true
 http-body = { workspace = true, default-features = true, optional = true }
 infer = { version = "0.22", default-features = false, optional = true }
 inventory = { workspace = true, default-features = true }

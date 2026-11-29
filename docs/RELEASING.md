@@ -15,7 +15,7 @@ kxed 所有公开 crate 同步发布至 crates.io，并通过 GitHub Actions 统
 
 当前阶段只发布 `0.0.x-alpha` 预发布版。`manifest-check`、`cargo xtask publish`（默认锁定 `ACTIVE_RELEASE_STAGE = Alpha`，受 `KXED_RELEASE_STAGE_GATE` 控制）与 `.github/workflows/publish.yml`（顶层锁定 `RELEASE_STAGE_GATE: alpha`）共同执行硬门禁拦截：未显式切换阶段开关前，任何 `0.0.x-beta` 或无后缀 `0.0.x` 正式版版本号与 Git 标签一律直接报错拒绝，杜绝误发正式版。
 
-工作区采用 12-Crate 极简收敛架构：全部可选运行时能力（`kxed-runtime`）、服务端驱动界面栈（`kxed-livecell`）与 30 个官方插件（`kxed-plugins`）均通过 Cargo `feature` 与 `optional = true` 按需隔离依赖（默认 `default = []` 不拉取无关第三方库）。连同 `third_party/` 下的 4 个改名直接依赖包，每次发版共向 crates.io 按「第 0 批上游副本 + 工作区 6 层拓扑」顺序发布 **12 个 crate**，远低于 crates.io 已有包 30 burst 速率上限，单次工作流即可完成全部推送。
+工作区采用 13-Crate 极简收敛架构：全部可选运行时能力（`kxed-runtime`）、服务端驱动界面栈（`kxed-livecell`）与 30 个官方插件（`kxed-plugins`）均通过 Cargo `feature` 与 `optional = true` 按需隔离依赖（默认 `default = []` 不拉取无关第三方库）。连同 `third_party/` 下的 4 个改名直接依赖包，每次发版共向 crates.io 按「第 0 批上游副本 + 工作区 6 层拓扑」顺序发布 **13 个 crate**，远低于 crates.io 已有包 30 burst 速率上限，单次工作流即可完成全部推送。
 
 ## 上游副本与本地补丁说明
 
@@ -32,22 +32,22 @@ kxed 所有公开 crate 同步发布至 crates.io，并通过 GitHub Actions 统
 
 按顺序执行以下 6 步完成本地门禁验收与自动化发版：
 
-1. **一键更新版本号与变更日志**：运行 `cargo xtask bump-version --next-alpha`（支持 `--dry-run` 预演或传入显式目标版本 `0.0.<N>-alpha`，受阶段门禁保护），自动同步根 `Cargo.toml`、第 0~1 层 4 个上游副本、外部消费者测试 fixture、前端配套包、教程文档、`CHANGELOG.md` 归档节以及 `Cargo.lock` / `desktop/Cargo.lock`，并自动执行 `manifest-check`；随后运行 `cargo xtask publish-plan` 核对 12 个可发布包的拓扑层级。
+1. **一键更新版本号与变更日志**：运行 `cargo xtask bump-version --next-alpha`（支持 `--dry-run` 预演或传入显式目标版本 `0.0.<N>-alpha`，受阶段门禁保护），自动同步根 `Cargo.toml`、第 0~1 层 4 个上游副本、外部消费者测试 fixture、前端配套包、教程文档、`CHANGELOG.md` 归档节以及 `Cargo.lock` / `desktop/Cargo.lock`，并自动执行 `manifest-check`；随后运行 `cargo xtask publish-plan` 核对 13 个可发布包的拓扑层级。
 2. **执行本地静态与全栈门禁**：运行 `cargo xtask gate` 确保全步骤 `PASS`；运行 `KXED_DEPLOY_DOCKER=1 cargo xtask release` 确保打包、许可证、rustdoc 与部署静态校验全部 `PASS` 且无 `SKIP`（前置工具见 [贡献指南](../CONTRIBUTING.md#本地门禁)）。
 3. **执行可靠性与全量聚合验证**：在具备 root 权限的 Linux 环境运行 `cargo xtask reliability`；收尾阶段执行统一入口 `cargo xtask verify-all`（覆盖 gate、release、基准、部署冒烟、真实数据库/KV 轮次、fuzz、reliability 与 `readme-consumer`），确保报告零 `FAIL`、零 `UNKNOWN`。
-4. **本地干跑打包与独立消费者验证**：运行 `cargo xtask publish --alpha --dry-run`（命令同时支持 `--beta`、`--stable` 或 `--stage <alpha|beta|stable>`，当前门禁仅放行 `alpha`）预检全部 12 个 crate 的可打包性，并执行 `cargo xtask readme-consumer --out <dir>` 确认根 README「快速开始」工程在零补丁下编译启动并响应 `GET / -> 200`。
+4. **本地干跑打包与独立消费者验证**：运行 `cargo xtask publish --alpha --dry-run`（命令同时支持 `--beta`、`--stable` 或 `--stage <alpha|beta|stable>`，当前门禁仅放行 `alpha`）预检全部 13 个 crate 的可打包性，并执行 `cargo xtask readme-consumer --out <dir>` 确认根 README「快速开始」工程在零补丁下编译启动并响应 `GET / -> 200`。
 5. **单线快进推送主干**：提交版本变更并以单线历史快进（fast-forward）推送到 `main` 分支，等待 GitHub Actions 工作流 `CI`（`.github/workflows/ci.yml`）全部通过。
-6. **推送版本标签触发全自动发版**：创建并推送签名标签 `git tag -s v0.0.<N>-alpha -m "kxed v0.0.<N>-alpha" && git push origin v0.0.<N>-alpha`，触发 GitHub Actions 工作流 `Publish`（`.github/workflows/publish.yml`，监听 `v0.0.*` 标签与 `workflow_dispatch` 手动触发）。工作流核验 `RELEASE_STAGE_GATE: alpha` 与 `tag == v<version>` 通过后，按拓扑顺序自动发布全部 12 个 crate（已上架版本自动 `SKIP`），并在 12/12 全部上架后自动创建 GitHub Release（`alpha` / `beta` 标记 `prerelease: true`）。
+6. **推送版本标签触发全自动发版**：创建并推送签名标签 `git tag -s v0.0.<N>-alpha -m "kxed v0.0.<N>-alpha" && git push origin v0.0.<N>-alpha`，触发 GitHub Actions 工作流 `Publish`（`.github/workflows/publish.yml`，监听 `v0.0.*` 标签与 `workflow_dispatch` 手动触发）。工作流核验 `RELEASE_STAGE_GATE: alpha` 与 `tag == v<version>` 通过后，按拓扑顺序自动发布全部 13 个 crate（已上架版本自动 `SKIP`），并在 13/13 全部上架后自动创建 GitHub Release（`alpha` / `beta` 标记 `prerelease: true`）。
 
 ## 打包依赖顺序
 
-下表列出没有 `publish = false` 的 8 个 crate 及 4 个 `third_party/` 上游副本（共 12 个可发布 crate），按前置第 `0` 批与工作区第 `1 -> 6` 层拓扑顺序发布。`cargo xtask docs-check` 会自动比对工作区各 `Cargo.toml`（含 normal、optional、dev、build 及平台专属依赖）：工作区第 `1 -> 6` 层中每一层只依赖更小层号的包、同层互不依赖；第 `0` 批的 4 个上游副本中 `kxed-sea-orm-migration` 依赖 `kxed-sea-orm`，因此 `cargo xtask publish-plan` 固定按表内先后顺序先发布 `kxed-sea-orm` 再发布 `kxed-sea-orm-migration`（在 6 层架构视图中 `kxed-sea-orm-migration` 归属 Layer 1，见 [仓库布局](LAYOUT.md#1-分层和依赖方向)）。
+下表列出没有 `publish = false` 的 9 个 crate 及 4 个 `third_party/` 上游副本（共 13 个可发布 crate），按前置第 `0` 批与工作区第 `1 -> 6` 层拓扑顺序发布。`cargo xtask docs-check` 会自动比对工作区各 `Cargo.toml`（含 normal、optional、dev、build 及平台专属依赖）：工作区第 `1 -> 6` 层中每一层只依赖更小层号的包、同层互不依赖；第 `0` 批的 4 个上游副本中 `kxed-sea-orm-migration` 依赖 `kxed-sea-orm`，因此 `cargo xtask publish-plan` 固定按表内先后顺序先发布 `kxed-sea-orm` 再发布 `kxed-sea-orm-migration`（在 6 层架构视图中 `kxed-sea-orm-migration` 归属 Layer 1，见 [仓库布局](LAYOUT.md#1-分层和依赖方向)）。
 
 | 顺序 | crate |
 |---|---|
 | 0 | `kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-sea-orm-migration` |
 | 1 | `kxed-duration`、`kxed-i18n` |
-| 2 | `kxed-macros` |
+| 2 | `kxed-macros`、`kxed-utils` |
 | 3 | `kxed-core` |
 | 4 | `kxed-livecell`、`kxed-runtime` |
 | 5 | `kxed-plugins` |
