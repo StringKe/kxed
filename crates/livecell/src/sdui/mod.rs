@@ -195,8 +195,8 @@ pub use tree::{
 pub use value::{cell_text, css_color, is_truthy, truncate};
 pub use widgets::{
     render_widget, svg_number, tick_label, Bounds, ChartKind, ChartSeries, ChartWidget, GaugeChart,
-    GaugeIndicator, GaugeSweep, Plot, SliceLabels, Stat, StatWidget, Widget, WidgetChrome,
-    WidgetStatus, Widgets,
+    GaugeIndicator, GaugeSweep, JsIsland, Plot, SliceLabels, Stat, StatWidget, Widget,
+    WidgetChrome, WidgetStatus, Widgets,
 };
 pub use widgets::{Highlight, Kbd, Spoiler, StatNumber, StatTrend};
 

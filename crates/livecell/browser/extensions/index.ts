@@ -1,6 +1,8 @@
 export type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedFieldState, KxedHookHandler, KxedHookOptions, KxedPlugin } from './hooks'
+export type { KxedIslandContext, KxedIslandDriver } from './islands'
 export { KxedEffects } from './effects'
 export { KxedHooks } from './hooks'
+export { KxedIslands } from './islands'
 export { treePlugin } from './tree'
 export { uploadPlugin } from './upload'
 export { anchorPlugin } from './anchor'

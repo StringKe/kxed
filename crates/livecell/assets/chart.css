@@ -43,3 +43,67 @@
     --kxed-chart-axis-scale: 2;
   }
 }
+
+.kxed-chart-funnel-stage {
+  stroke: none;
+}
+
+.kxed-chart-funnel-label,
+.kxed-chart-funnel-metric {
+  fill: var(--kxed-muted);
+  stroke: none;
+  font-size: calc(var(--kxed-font-size-xs) * var(--kxed-chart-axis-scale));
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-chart-funnel-label {
+  fill: var(--kxed-text);
+}
+
+.kxed-chart-heatmap-row {
+  color: var(--kxed-heatmap-color, var(--kxed-primary));
+}
+
+.kxed-chart-heatmap-cell {
+  stroke: var(--kxed-surface);
+  stroke-width: 1.5;
+}
+
+.kxed-chart-heatmap-missing {
+  fill: var(--kxed-subtle);
+}
+
+.kxed-chart-heatmap-value {
+  fill: var(--kxed-text);
+  stroke: none;
+  font-size: calc(var(--kxed-font-size-xs) * var(--kxed-chart-axis-scale));
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.kxed-chart-heatmap-value-strong {
+  fill: var(--kxed-primary-fg);
+}
+
+.kxed-chart-heatmap-scale {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kxed-space-2);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-chart-heatmap-swatches {
+  display: inline-flex;
+  gap: var(--kxed-space-half);
+}
+
+.kxed-chart-heatmap-swatch {
+  width: var(--kxed-dot-size-lg);
+  height: var(--kxed-dot-size-lg);
+  border-radius: var(--kxed-radius-xs);
+  background: var(--kxed-heatmap-color, var(--kxed-primary));
+}

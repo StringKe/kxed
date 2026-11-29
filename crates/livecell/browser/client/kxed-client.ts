@@ -1,6 +1,6 @@
 import type { KxedThemeControl } from '../dom/theme'
 import { KxedHooks } from '../extensions'
-import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedFieldState, KxedHookHandler, KxedHookOptions, KxedPlugin } from '../extensions'
+import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedFieldState, KxedHookHandler, KxedHookOptions, KxedIslandDriver, KxedPlugin } from '../extensions'
 import type { KxedResult } from '../protocol'
 import { KxedRequests, type KxedRequestHost } from './requests'
 
@@ -10,6 +10,7 @@ export interface KxedClientHost extends KxedRequestHost {
   navigate(url: string): Promise<KxedResult>
   setLocale(locale: string): Promise<string>
   effect(kind: string, handler: (effect: Record<string, unknown>) => void): KxedDispose
+  registerIsland<TInstance = unknown, TPayload = unknown>(kind: string, driver: KxedIslandDriver<TInstance, TPayload>): KxedDispose
 }
 
 export class KxedClient implements KxedBrowser {
@@ -49,6 +50,10 @@ export class KxedClient implements KxedBrowser {
 
   directive(name: string, events: string[], handler: KxedDirectiveHandler) {
     return this.hooks.directive(name, events, handler)
+  }
+
+  registerIsland<TInstance = unknown, TPayload = unknown>(kind: string, driver: KxedIslandDriver<TInstance, TPayload>) {
+    return this.host.registerIsland(kind, driver)
   }
 
   use(plugin: KxedPlugin) {

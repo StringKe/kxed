@@ -1,6 +1,8 @@
 //! 图表 widget。所有图形都在服务端算好坐标写成 inline SVG，浏览器不参与绘制：页面只有一套 browser runtime，引入 JS 图表库会带来第二套 bundle，而 morph 能直接替换整段 SVG，服务端主动推送比客户端轮询更准。
 
+mod funnel;
 mod gauge;
+mod heatmap;
 mod render;
 mod shapes;
 mod slices;
@@ -15,7 +17,7 @@ use super::Widget;
 use crate::sdui::schema::{Closure, ClosureCtx, Color, IntoClosure};
 use crate::sdui::Html;
 
-/// 图形种类。Bar 画 `<rect>`，Line 画 `<polyline>`，Area 画带闭合填充的 `<path>`，Doughnut 与 Pie 画 `<circle>` 加 `stroke-dasharray`，Pie 的线宽铺满半径成为实心扇形。
+/// 图形种类。Bar 画 `<rect>`，Line 画 `<polyline>`，Area 画闭合填充 `<path>`，Doughnut 与 Pie 画圆弧，Funnel 画居中梯形转化漏斗，Heatmap 画二维强度色阶网格。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartKind {
     Bar,
@@ -23,9 +25,11 @@ pub enum ChartKind {
     Area,
     Doughnut,
     Pie,
+    Funnel,
+    Heatmap,
 }
 
-/// 扇区标签。Doughnut 与 Pie 在扇区外侧写占比或原值，直角坐标图形忽略它。
+/// 扇区标签。Doughnut 与 Pie 在扇区外侧写占比或原值，其他图形忽略它。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SliceLabels {
     #[default]
@@ -37,18 +41,33 @@ pub enum SliceLabels {
 impl ChartKind {
     /// 无障碍标签用的图形名。SVG 是一张图，读屏需要一句话说明它画了什么。
     pub fn label(self, ctx: &ClosureCtx<'_>) -> String {
-        ctx.sdui(match self {
-            Self::Bar => "sdui-chart-bar",
-            Self::Line => "sdui-chart-line",
-            Self::Area => "sdui-chart-area",
-            Self::Doughnut => "sdui-chart-doughnut",
-            Self::Pie => "sdui-chart-pie",
-        })
+        match self {
+            Self::Bar => ctx.sdui("sdui-chart-bar"),
+            Self::Line => ctx.sdui("sdui-chart-line"),
+            Self::Area => ctx.sdui("sdui-chart-area"),
+            Self::Doughnut => ctx.sdui("sdui-chart-doughnut"),
+            Self::Pie => ctx.sdui("sdui-chart-pie"),
+            Self::Funnel => {
+                localized_kind_label(ctx, "sdui-chart-funnel", "Funnel chart", "漏斗图")
+            }
+            Self::Heatmap => localized_kind_label(ctx, "sdui-chart-heatmap", "Heatmap", "热力图"),
+        }
     }
 
-    /// 是否从基线画起。柱与面积必须把 0 纳入取值范围，折线只需要贴合数据。
+    /// 是否从基线画起。柱与面积必须把 0 纳入取值范围，折线与其他图形不需要。
     pub const fn starts_at_baseline(self) -> bool {
         matches!(self, Self::Bar | Self::Area)
+    }
+}
+
+fn localized_kind_label(ctx: &ClosureCtx<'_>, key: &str, en: &str, zh: &str) -> String {
+    if crate::sdui::i18n::builtin().defines(key) {
+        return ctx.sdui(key);
+    }
+    if ctx.locale().as_str().starts_with("zh") {
+        zh.to_string()
+    } else {
+        en.to_string()
     }
 }
 
@@ -128,6 +147,16 @@ impl ChartWidget {
     /// 实心饼图，每条序列一片。
     pub fn pie() -> Self {
         Self::make(ChartKind::Pie)
+    }
+
+    /// 漏斗图，支持多条序列（每条一阶段）或单条序列配合 `labels`。
+    pub fn funnel() -> Self {
+        Self::make(ChartKind::Funnel)
+    }
+
+    /// 二维网格热力图，每条序列代表一行，`labels` 代表列标签。
+    pub fn heatmap() -> Self {
+        Self::make(ChartKind::Heatmap)
     }
 
     pub fn slice_labels(mut self, labels: SliceLabels) -> Self {

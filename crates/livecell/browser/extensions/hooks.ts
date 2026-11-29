@@ -2,6 +2,7 @@ import { reportError } from '../client/errors'
 import { keepsClientValue } from '../dom/deferred-fields'
 import type { KxedThemeControl } from '../dom/theme'
 import type { KxedRequestBrowser, KxedResult } from '../protocol'
+import type { KxedIslandDriver } from './islands'
 import { holdLeaving } from './leaving'
 import { isStreamPair, mergeStreamChildren } from './stream'
 
@@ -18,6 +19,7 @@ export interface KxedBrowser {
   effect(kind: string, handler: (effect: Record<string, unknown>) => void): KxedDispose
   hook(name: string, handler: KxedHookHandler, options?: KxedHookOptions): KxedDispose
   directive(name: string, events: string[], handler: KxedDirectiveHandler): KxedDispose
+  registerIsland<TInstance = unknown, TPayload = unknown>(kind: string, driver: KxedIslandDriver<TInstance, TPayload>): KxedDispose
   use(plugin: KxedPlugin): KxedDispose
 }
 
@@ -107,6 +109,14 @@ function pageHidden() {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden'
 }
 
+function ignoreMode(from: Node, to: Node): 'self' | 'children' | null {
+  if (!from || !to || typeof (from as Element).hasAttribute !== 'function' || typeof (to as Element).hasAttribute !== 'function') return null
+  const fromEl = from as Element
+  const toEl = to as Element
+  if (!fromEl.hasAttribute('data-livecell-ignore') || !toEl.hasAttribute('data-livecell-ignore')) return null
+  return toEl.getAttribute('data-livecell-ignore') === 'children' ? 'children' : 'self'
+}
+
 export class KxedHooks {
   private readonly hooks = new Map<string, Set<HookEntry>>()
   private readonly directives = new Map<string, { events: string[]; handler: KxedDirectiveHandler }>()
@@ -185,9 +195,11 @@ export class KxedHooks {
       },
       key: (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
       lookahead: true,
-      // <trix-editor> 服务端总渲染成空元素，内容只在浏览器里；列表差量容器的项同样只在浏览器里，morph 后按 key 并入。
-      updating: (from, to, _childrenOnly, _skip, skipChildren) => {
-        if (from.nodeName === 'TRIX-EDITOR') skipChildren()
+      // <trix-editor> 服务端总渲染成空元素，内容只在浏览器里；data-livecell-ignore 保活第三方岛屿挂载槽；列表差量容器的项同样只在浏览器里，morph 后按 key 并入。
+      updating: (from, to, _childrenOnly, skip, skipChildren) => {
+        const ignored = ignoreMode(from, to)
+        if (ignored === 'self') skip()
+        else if (ignored === 'children' || from.nodeName === 'TRIX-EDITOR') skipChildren()
         else if (isStreamPair(from, to)) {
           skipChildren()
           streams.push([from as Element, to as Element])

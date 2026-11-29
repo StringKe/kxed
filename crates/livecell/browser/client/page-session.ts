@@ -7,8 +7,8 @@ import { KxedInteractions, type KxedInteractionHost } from '../dom/interactions'
 import { OptimisticFields } from '../dom/optimistic'
 import { previewCurrent } from '../dom/nav-preview'
 import { KxedTheme, type KxedThemeControl } from '../dom/theme'
-import { KxedEffects, KxedHooks } from '../extensions'
-import type { KxedBrowser, KxedDispose } from '../extensions'
+import { KxedEffects, KxedHooks, KxedIslands } from '../extensions'
+import type { KxedBrowser, KxedDispose, KxedIslandDriver } from '../extensions'
 import { createWireMessage, type Command, type CommandTag, type DispatchRequest, type KxedCapabilities, type KxedResult, type WireMessage } from '../protocol'
 import { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
@@ -32,6 +32,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly interactions: KxedInteractions
   private readonly transports: TransportManager
   private readonly effects: KxedEffects
+  private readonly islands: KxedIslands
   private readonly state = new LivecellPageState()
   private readonly pump: CommandPump
   private readonly remountController: RemountController
@@ -102,6 +103,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     this.responseApply = new ResponseApply(hooks, this.state, this.effects, this.interactions, this.pump, this.remountController, (action) => this.recovery.apply(action))
     const client = new KxedClient(this, hooks, this.fields)
     this.requests = client.request
+    this.islands = new KxedIslands(hooks, (eventName, detail, metadata) => this.requests.call(eventName, detail === undefined ? [] : [detail], { metadata }))
     this.api = Object.freeze(client)
   }
 
@@ -114,6 +116,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     this.fields.start()
     this.optimistic.start(this.hooks)
     this.validation.start(this.hooks)
+    this.islands.start()
     rememberScroll(this.hooks)
     window.addEventListener('popstate', () => {
       if (this.state.detached) return
@@ -154,6 +157,10 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
 
   effect(kind: string, handler: (effect: Record<string, unknown>) => void): KxedDispose {
     return this.effects.register(kind, handler)
+  }
+
+  registerIsland<TInstance = unknown, TPayload = unknown>(kind: string, driver: KxedIslandDriver<TInstance, TPayload>): KxedDispose {
+    return this.islands.register(kind, driver)
   }
 
   call(target: string, loading: HTMLElement, params: unknown[] = [], metadata: Record<string, unknown> = {}, updates: { path: string; value: unknown }[] = [], tag?: CommandTag) {

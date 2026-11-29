@@ -9,3 +9,4 @@ mod schema_state;
 mod size_ladder;
 mod table_page;
 mod tree_page;
+mod visualizations;

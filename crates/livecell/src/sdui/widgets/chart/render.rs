@@ -30,9 +30,14 @@ pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Html {
         .max()
         .unwrap_or(0);
     let name = chart.kind.label(ctx);
-    let figure = match chart.kind {
-        ChartKind::Doughnut | ChartKind::Pie => slices(chart, &name),
-        _ => cartesian(chart, count, &name),
+    let (figure, custom_legend) = match chart.kind {
+        ChartKind::Doughnut | ChartKind::Pie => (slices(chart, &name), None),
+        ChartKind::Funnel => (funnel(chart, &name), None),
+        ChartKind::Heatmap => match heatmap(chart, &name) {
+            Some((svg_figure, scale)) => (Some(svg_figure), Some(scale)),
+            None => (None, None),
+        },
+        _ => (cartesian(chart, count, &name), None),
     };
     let Some(figure) = figure else {
         return empty(chart, ctx);
@@ -41,7 +46,9 @@ pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Html {
         .class(ElementKind::CHART.default_classes())
         .child(figure);
     if chart.legend {
-        if let Some(legend) = legend(chart) {
+        if let Some(scale) = custom_legend {
+            wrap = wrap.child(scale);
+        } else if let Some(legend) = legend(chart) {
             wrap = wrap.child(legend);
         }
     }
@@ -100,11 +107,50 @@ fn slices(chart: &ChartWidget, name: &str) -> Option<Html> {
     Some(root(chart, name).children(figure).to_html())
 }
 
+fn funnel(chart: &ChartWidget, name: &str) -> Option<Html> {
+    let (height, figure) = super::funnel::funnel(chart, VIEW_WIDTH, VIEW_HEIGHT)?;
+    let label = super::funnel::aria_label(chart, name);
+    Some(
+        svg::root(VIEW_WIDTH, height, "xMidYMid meet")
+            .class(ElementKind::CHART_SVG.default_classes())
+            .role("img")
+            .aria("label", label)
+            .children(figure)
+            .to_html(),
+    )
+}
+
+fn heatmap(chart: &ChartWidget, name: &str) -> Option<(Html, Html)> {
+    let output = super::heatmap::heatmap(chart, VIEW_WIDTH, VIEW_HEIGHT)?;
+    let label = heatmap_aria_label(chart, name, output.min, output.max);
+    let figure = svg::root(VIEW_WIDTH, output.height, "xMidYMid meet")
+        .class(ElementKind::CHART_SVG.default_classes())
+        .role("img")
+        .aria("label", label)
+        .children(output.elements)
+        .to_html();
+    let scale = super::heatmap::scale_legend(output.min, output.max, output.base_color.as_deref());
+    Some((figure, scale))
+}
+
 fn root(chart: &ChartWidget, name: &str) -> HtmlElement {
-    svg::root(VIEW_WIDTH, VIEW_HEIGHT, "xMidYMid meet")
+    root_sized(chart, name, VIEW_HEIGHT)
+}
+
+fn root_sized(chart: &ChartWidget, name: &str, height: f64) -> HtmlElement {
+    svg::root(VIEW_WIDTH, height, "xMidYMid meet")
         .class(ElementKind::CHART_SVG.default_classes())
         .role("img")
         .aria("label", aria_label(chart, name))
+}
+
+fn heatmap_aria_label(chart: &ChartWidget, name: &str, min: f64, max: f64) -> String {
+    let base = aria_label(chart, name);
+    format!(
+        "{base} ({}..{})",
+        svg::tick_label(min),
+        svg::tick_label(max)
+    )
 }
 
 /// SVG 对读屏是一张图，标签把图形种类和序列名念出来。

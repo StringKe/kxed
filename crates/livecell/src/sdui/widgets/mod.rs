@@ -7,6 +7,7 @@ mod container;
 mod countdown;
 mod geometry;
 mod inline;
+mod island;
 mod length;
 mod sparkline;
 mod spoiler;
@@ -27,6 +28,7 @@ pub use container::Widgets;
 pub use countdown::format_remaining;
 pub use geometry::{Bounds, Plot};
 pub use inline::{highlight, Highlight, Kbd};
+pub use island::JsIsland;
 pub use length::css_length;
 pub use spoiler::Spoiler;
 pub use stat::Stat;
@@ -94,4 +96,4 @@ macro_rules! schema_widget {
     )+};
 }
 
-schema_widget!(ChartWidget, StatWidget);
+schema_widget!(ChartWidget, JsIsland, StatWidget);
