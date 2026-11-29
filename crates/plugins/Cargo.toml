@@ -479,6 +479,29 @@ settings = [
 ]
 settings-fly = ["settings", "dep:kxed-livecell", "kxed-livecell/fly"]
 
+spreadsheet = [
+    "dep:axum",
+    "dep:bytes",
+    "dep:futures-util",
+    "dep:kxed-duration",
+    "dep:kxed-runtime",
+    "kxed-runtime/task",
+    "dep:kxed-utils",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:time",
+    "dep:tokio",
+    "dep:tracing",
+]
+spreadsheet-xlsx = [
+    "spreadsheet",
+    "dep:calamine",
+    "dep:rust_xlsxwriter",
+    "rust_xlsxwriter/constant_memory",
+    "dep:tempfile",
+]
+
 state-machine = [
     "dep:kxed-duration",
     "dep:parking_lot",
@@ -520,6 +543,7 @@ axum = { workspace = true, default-features = true, optional = true }
 base64 = { workspace = true, default-features = true, optional = true }
 blake3 = { workspace = true, default-features = true, optional = true }
 bytes = { workspace = true, default-features = true, optional = true }
+calamine = { workspace = true, default-features = true, optional = true }
 const-hex = { workspace = true, default-features = true, optional = true }
 data-encoding = { version = "2", optional = true }
 form_urlencoded = { workspace = true, default-features = true, optional = true }
@@ -552,6 +576,7 @@ prost-reflect = { workspace = true, default-features = true, optional = true }
 prost-types = { workspace = true, default-features = true, optional = true }
 reqwest = { workspace = true, features = ["rustls", "http2", "query"], optional = true }
 ring = { workspace = true, default-features = true, optional = true }
+rust_xlsxwriter = { workspace = true, default-features = true, optional = true }
 sea-orm = { workspace = true, features = ["runtime-tokio-rustls"], optional = true }
 sea-orm-migration = { workspace = true, optional = true }
 sea-schema = { version = "0.18.1", default-features = false, features = ["sqlx-dep"], optional = true }
@@ -959,6 +984,26 @@ required-features = ["settings", "seaorm-sqlite"]
 name = "settings_integration"
 path = "tests/settings/integration/main.rs"
 required-features = ["settings-fly", "seaorm-sqlite"]
+
+[[test]]
+name = "spreadsheet_csv"
+path = "tests/spreadsheet/csv/main.rs"
+required-features = ["spreadsheet"]
+
+[[test]]
+name = "spreadsheet_xlsx"
+path = "tests/spreadsheet/xlsx/main.rs"
+required-features = ["spreadsheet-xlsx"]
+
+[[test]]
+name = "spreadsheet_seaorm"
+path = "tests/spreadsheet/seaorm/main.rs"
+required-features = ["spreadsheet-xlsx", "seaorm-sqlite", "object-store", "notify"]
+
+[[test]]
+name = "spreadsheet_fly"
+path = "tests/spreadsheet/fly/main.rs"
+required-features = ["spreadsheet-xlsx", "livecell-fly-seaorm", "seaorm-migration", "seaorm-sqlite"]
 
 [[test]]
 name = "templates_integration"

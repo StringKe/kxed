@@ -1,27 +1,31 @@
-//! 导入：整份文件先按上限解析，列名对上表单顶层字段，之后逐行按字段规则校验并经 `create` 独立写入。
-//! 每行一次 `create`，失败的行不影响其他行；可重试的失败（存储暂时不可用）停在那一行，后面的行不再尝试。
+//! 导入：通过可插拔 [`ImportFormat`] 按上限解析文件，列名对上表单顶层字段后逐行校验并经 `create` 独立写入。
+//! 失败的行记录原始数据与原因，结果页支持按已注册格式一键下载失败行回执，其余合法行照常写入。
 
-use super::document::{self, bullet_list, Exit};
-use super::sheet::{self, Sheet, SheetError, SheetRow, MAX_IMPORT_ROWS};
+use super::document::{self, Exit};
+use super::format::TransferFormats;
+use super::receipt;
+use super::sheet::{Sheet, SheetError, SheetRow, MAX_IMPORT_ROWS};
 use super::{Head, TransferFailure, TransferRequest};
 use crate::fly::i18n;
 use crate::fly::panel::PanelFrame;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceRoutes};
-use crate::sdui::{Language, MessageArg, RenderOperation, ResultStatus, Schema};
+use crate::sdui::{Language, MessageArg, RenderOperation, Schema};
 use serde_json::{Map, Value};
 
-/// 一行的失败：行号是这一行在文件里的起始行，文案按请求语言。
-struct Failure {
-    line: u64,
-    message: String,
+/// 一行的失败：行号是这一行在文件里的起始行，文案按请求语言，同时保留原始单元格供回执导出。
+pub(super) struct Failure {
+    pub line: u64,
+    pub message: String,
+    pub cells: Vec<String>,
 }
 
 #[derive(Default)]
-struct Report {
-    created: usize,
-    failures: Vec<Failure>,
-    stopped: Option<u64>,
-    ignored: Vec<String>,
+pub(super) struct Report {
+    pub created: usize,
+    pub headers: Vec<String>,
+    pub failures: Vec<Failure>,
+    pub stopped: Option<u64>,
+    pub ignored: Vec<String>,
 }
 
 /// 导入的一次出页：绑定后的地址、请求事实与 Panel 外壳（挂在 Panel 里时才有）。
@@ -30,6 +34,7 @@ pub(super) struct Page<'a> {
     pub request: &'a TransferRequest,
     pub frame: Option<&'a PanelFrame>,
     pub head: &'a Head,
+    pub formats: &'a TransferFormats,
 }
 
 pub(super) fn form<R: ResourceContract>(page: &Page<'_>) -> String {
@@ -45,7 +50,25 @@ pub(super) fn form<R: ResourceContract>(page: &Page<'_>) -> String {
         ],
     );
     let (action, cancel) = (routes.import(), routes.index());
-    let form = document::upload_form(language, &request.csrf, &action, &note, &cancel);
+    let accept = page.formats.accept_attribute();
+    let templates: Vec<Exit> = page
+        .formats
+        .export_formats()
+        .iter()
+        .map(|format| Exit {
+            label: format!("Download {} template", format.label()),
+            href: format!("{}?format={}", routes.import_template(), format.id()),
+        })
+        .collect();
+    let form = document::upload_form(
+        language,
+        &request.csrf,
+        &action,
+        &note,
+        &cancel,
+        &accept,
+        &templates,
+    );
     document::page(
         language,
         &heading::<R>(language),
@@ -58,33 +81,61 @@ pub(super) fn form<R: ResourceContract>(page: &Page<'_>) -> String {
 pub(super) async fn run<R: ResourceContract>(
     resource: &R,
     page: &Page<'_>,
+    filename: Option<&str>,
     bytes: &[u8],
 ) -> Result<String, TransferFailure> {
     let request = page.request;
     let language = &request.language;
     let rejected = |key: &str, args: &[(&str, MessageArg)]| Err(rejection(page, key, args));
-    let sheet = match sheet::parse(bytes) {
+    let Some(format) = page.formats.find_import(filename, bytes) else {
+        return Err(custom_rejection(
+            page,
+            "Unsupported file format for import".to_owned(),
+        ));
+    };
+    let sheet = match format.parse(bytes) {
         Ok(sheet) => sheet,
+        Err(SheetError::Invalid(message)) => return Err(custom_rejection(page, message)),
         Err(error) => {
             let (key, args) = sheet_error(&error);
             return rejected(key, &args);
         }
     };
-    let fields = R::form().field_names();
-    let mapped: Vec<Option<&String>> = sheet
+    let form = R::form();
+    let fields = form.field_names();
+    let labels: Vec<(String, String)> = fields
+        .iter()
+        .filter_map(|field| {
+            form.field_label(field, language)
+                .map(|label| (normalize_col(&label), field.clone()))
+        })
+        .collect();
+    let mapped: Vec<Option<String>> = sheet
         .header
         .iter()
-        .map(|name| fields.iter().find(|field| *field == name))
+        .map(|name| {
+            let cleaned = normalize_col(name);
+            fields
+                .iter()
+                .find(|field| *field == name || normalize_col(field) == cleaned)
+                .cloned()
+                .or_else(|| {
+                    labels
+                        .iter()
+                        .find(|(label, _)| *label == cleaned)
+                        .map(|(_, field)| field.clone())
+                })
+        })
         .collect();
     if mapped.iter().all(Option::is_none) {
         let names = MessageArg::from(fields.join(", "));
         return rejected("fly-import-no-columns", &[("fields", names)]);
     }
     let mut report = Report {
+        headers: sheet.header.clone(),
         ignored: unmapped(&sheet, &mapped),
         ..Report::default()
     };
-    let form = R::form();
     for row in &sheet.rows {
         match create_row(resource, request, &sheet, &mapped, row).await {
             Ok(()) => report.created += 1,
@@ -96,7 +147,11 @@ pub(super) async fn run<R: ResourceContract>(
             Err(error) => report.failures.push(failure(row, &error, &form, language)),
         }
     }
-    Ok(outcome::<R>(&report, page))
+    Ok(receipt::outcome::<R>(&report, page))
+}
+
+fn normalize_col(raw: &str) -> String {
+    raw.trim().trim_end_matches('*').trim().to_ascii_lowercase()
 }
 
 /// 状态码保持 413：host 准入层与 SecurityPlugin 只保留 handler 自己给出的 413，其余状态在请求体超限时换成裸 413。
@@ -108,7 +163,12 @@ pub(super) fn too_large(page: &Page<'_>) -> TransferFailure {
 
 fn rejection(page: &Page<'_>, key: &str, args: &[(&str, MessageArg)]) -> TransferFailure {
     let language = &page.request.language;
-    let error = ResourceError::invalid(i18n::text(language, key, args));
+    custom_rejection(page, i18n::text(language, key, args))
+}
+
+fn custom_rejection(page: &Page<'_>, message: String) -> TransferFailure {
+    let language = &page.request.language;
+    let error = ResourceError::invalid(message);
     let again = Exit {
         label: i18n::text(language, "fly-import-again", &[]),
         href: page.routes.import(),
@@ -116,7 +176,7 @@ fn rejection(page: &Page<'_>, key: &str, args: &[(&str, MessageArg)]) -> Transfe
     document::failure(language, &error, Some(again), page.frame, page.head)
 }
 
-fn unmapped(sheet: &Sheet, mapped: &[Option<&String>]) -> Vec<String> {
+fn unmapped(sheet: &Sheet, mapped: &[Option<String>]) -> Vec<String> {
     sheet
         .header
         .iter()
@@ -131,7 +191,7 @@ async fn create_row<R: ResourceContract>(
     resource: &R,
     request: &TransferRequest,
     sheet: &Sheet,
-    mapped: &[Option<&String>],
+    mapped: &[Option<String>],
     row: &SheetRow,
 ) -> Result<(), ResourceError> {
     if row.cells.len() != sheet.header.len() {
@@ -141,7 +201,7 @@ async fn create_row<R: ResourceContract>(
     let mut data = Map::new();
     for (field, cell) in mapped.iter().zip(&row.cells) {
         if let Some(field) = field {
-            data.insert((*field).clone(), Value::String(cell.clone()));
+            data.insert(field.clone(), Value::String(cell.clone()));
         }
     }
     let data = Value::Object(data);
@@ -174,88 +234,21 @@ fn failure(row: &SheetRow, error: &ResourceError, form: &Schema, language: &Lang
     Failure {
         line: row.line,
         message,
+        cells: row.cells.clone(),
     }
 }
 
-fn outcome<R: ResourceContract>(report: &Report, page: &Page<'_>) -> String {
-    let (routes, language) = (page.routes, &page.request.language);
-    let t = |key: &str, args: &[(&str, MessageArg)]| i18n::text(language, key, args);
-    let resource = MessageArg::from(R::localized_label(language));
-    let created = t(
-        "fly-import-created",
-        &[("count", count(report.created)), ("resource", resource)],
-    );
-    let status = match (report.created, report.failures.len()) {
-        (_, 0) => ResultStatus::Success,
-        (0, _) => ResultStatus::Error,
-        _ => ResultStatus::Warning,
-    };
-    let detail = (!report.failures.is_empty()).then(|| {
-        t(
-            "fly-import-failed-rows",
-            &[("count", count(report.failures.len()))],
-        )
-    });
-    let exits = [
-        Exit {
-            label: t(
-                "fly-back-to",
-                &[(
-                    "resource",
-                    MessageArg::from(R::localized_plural_label(language)),
-                )],
-            ),
-            href: routes.index(),
-        },
-        Exit {
-            label: t("fly-import-again", &[]),
-            href: routes.import(),
-        },
-    ];
-    let mut blocks = vec![document::result(status, created, detail, &exits)];
-    let mut notes: Vec<String> = report
-        .failures
-        .iter()
-        .map(|failure| {
-            t(
-                "fly-import-row-failed",
-                &[
-                    ("line", line(failure.line)),
-                    ("message", MessageArg::from(failure.message.clone())),
-                ],
-            )
-        })
-        .collect();
-    if let Some(at) = report.stopped {
-        notes.push(t("fly-import-stopped", &[("line", line(at))]));
-    }
-    if !report.ignored.is_empty() {
-        let columns = MessageArg::from(report.ignored.join(", "));
-        notes.push(t("fly-import-ignored-columns", &[("columns", columns)]));
-    }
-    if !notes.is_empty() {
-        blocks.push(bullet_list(notes));
-    }
-    document::page(
-        language,
-        &heading::<R>(language),
-        page.frame,
-        page.head,
-        blocks,
-    )
-}
-
-fn heading<R: ResourceContract>(language: &Language) -> String {
+pub(super) fn heading<R: ResourceContract>(language: &Language) -> String {
     let resource = MessageArg::from(R::localized_plural_label(language));
     i18n::text(language, "fly-import-heading", &[("resource", resource)])
 }
 
-fn count(value: impl TryInto<i64>) -> MessageArg {
+pub(super) fn count(value: impl TryInto<i64>) -> MessageArg {
     MessageArg::from(value.try_into().unwrap_or(i64::MAX))
 }
 
 /// 行号是编号不是数量，按文本传，Fluent 不按语言加千分位。
-fn line(value: u64) -> MessageArg {
+pub(super) fn line(value: u64) -> MessageArg {
     MessageArg::from(value.to_string())
 }
 
@@ -274,5 +267,6 @@ fn sheet_error(error: &SheetError) -> (&'static str, Vec<(&'static str, MessageA
         ),
         SheetError::Encoding(at) => ("fly-import-encoding", vec![("line", line(*at))]),
         SheetError::Malformed(at) => ("fly-import-malformed", vec![("line", line(*at))]),
+        SheetError::Invalid(_) => ("fly-import-malformed", vec![("line", line(1))]),
     }
 }

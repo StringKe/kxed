@@ -162,6 +162,8 @@ pub(super) fn upload_form(
     action: &str,
     note: &str,
     cancel: &str,
+    accept: &str,
+    template_links: &[Exit],
 ) -> Html {
     let t = |key: &str| i18n::text(language, key, &[]);
     let token = HtmlInput::new()
@@ -173,7 +175,7 @@ pub(super) fn upload_form(
         .attr("type", "file")
         .attr("name", "file")
         .attr("id", "kxed-import-file")
-        .attr("accept", ".csv,text/csv")
+        .attr("accept", accept)
         .attr("required", "")
         .attr("aria-required", "true");
     let field = HtmlDiv::new()
@@ -192,6 +194,17 @@ pub(super) fn upload_form(
     let cancel = Link::make(t("fly-cancel"), cancel.to_string())
         .button()
         .render();
+    let mut actions = HtmlDiv::new()
+        .class("kxed-account-actions")
+        .child(submit)
+        .child(cancel);
+    for link in template_links {
+        actions = actions.child(
+            Link::make(link.label.clone(), link.href.clone())
+                .button()
+                .render(),
+        );
+    }
     HtmlForm::new()
         .attr("method", "post")
         .attr("enctype", "multipart/form-data")
@@ -205,12 +218,43 @@ pub(super) fn upload_form(
                 .child(Html::text(note)),
         )
         .child(field)
-        .child(
-            HtmlDiv::new()
-                .class("kxed-account-actions")
-                .child(submit)
-                .child(cancel),
-        )
+        .child(actions)
+        .to_html()
+}
+
+/// 失败行错误回执下载表单：通过 session CSRF 保护，按已注册格式实时编码回传。
+pub(super) fn error_receipt_form(
+    csrf: &str,
+    action: &str,
+    payload: &str,
+    formats: &[(&'static str, &'static str)],
+) -> Html {
+    let token = HtmlInput::new()
+        .attr("type", "hidden")
+        .attr("name", "csrf")
+        .attr("value", csrf);
+    let data = HtmlInput::new()
+        .attr("type", "hidden")
+        .attr("name", "receipt")
+        .attr("value", payload);
+    let mut buttons = HtmlDiv::new().class("kxed-account-actions");
+    for (id, label) in formats {
+        buttons = buttons.child(
+            HtmlButton::new()
+                .attr("type", "submit")
+                .attr("name", "format")
+                .attr("value", *id)
+                .class("kxed-button")
+                .child(Html::text(&format!("Download failed rows ({label})"))),
+        );
+    }
+    HtmlForm::new()
+        .attr("method", "post")
+        .attr("action", action)
+        .class("kxed-account-form")
+        .child(token)
+        .child(data)
+        .child(buttons)
         .to_html()
 }
 

@@ -2,7 +2,9 @@
 //! 导入文件里未闭合或落单的引号按文件级错误拒绝，导出单元格的公式开头补 `'`。
 
 use crate::fly::resource::transfer::sheet::{cell, parse, SheetError};
-use crate::fly::resource::transfer::{PanelGate, ResourceTransfer, Transfer, TransferRequest};
+use crate::fly::resource::transfer::{
+    PanelGate, ResourceTransfer, Transfer, TransferFormats, TransferRequest,
+};
 use crate::fly::{ResourceAccess, ResourceContract, ResourceError};
 use crate::sdui::table::{MemoryRecords, RecordPage, RecordSource, Table, TableQuery, TableState};
 use crate::sdui::{Closure, Language, Schema, TextColumn, TextInput, Viewer};
@@ -68,7 +70,10 @@ async fn exported(subject: &str, query: Option<&str>) -> String {
         language: Language::default(),
         csrf: String::new(),
     };
-    let Ok(download) = transfer.export(request, Arc::from([])).await else {
+    let Ok(download) = transfer
+        .export(request, Arc::from([]), TransferFormats::csv_only())
+        .await
+    else {
         panic!("export failed");
     };
     let chunks: Vec<Vec<u8>> = download

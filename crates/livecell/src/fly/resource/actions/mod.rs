@@ -43,6 +43,7 @@ pub struct ResourceAction {
     name: String,
     scope: ActionScope,
     kind: ActionKind,
+    export_format: Option<String>,
     action: Action,
     validator: Option<Validator>,
     dehydrator: Option<Dehydrator>,
@@ -66,6 +67,7 @@ impl ResourceAction {
             name,
             scope,
             kind: ActionKind::Custom,
+            export_format: None,
             validator: None,
             dehydrator: None,
             success: None,
@@ -141,6 +143,19 @@ impl ResourceAction {
 
     pub(crate) const fn kind(&self) -> ActionKind {
         self.kind
+    }
+
+    pub(crate) fn export_format(&self) -> Option<&str> {
+        self.export_format.as_deref()
+    }
+
+    /// 供 `authorize_action` 使用的动作名：多格式导出动作共享 `"export"` 权限点。
+    pub(crate) fn authorize_name(&self) -> &str {
+        match self.kind {
+            ActionKind::Export => transfer::EXPORT,
+            ActionKind::Import => transfer::IMPORT,
+            ActionKind::Custom => &self.name,
+        }
     }
 
     /// 作用于勾选的多行：列表有这类动作时表格带勾选列。

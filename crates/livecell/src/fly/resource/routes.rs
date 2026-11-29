@@ -98,6 +98,14 @@ impl ResourceRoutes {
         format!("{}/{IMPORT_SEGMENT}", self.base)
     }
 
+    pub(crate) fn import_template(&self) -> String {
+        format!("{}/{IMPORT_SEGMENT}/template", self.base)
+    }
+
+    pub(crate) fn import_errors(&self) -> String {
+        format!("{}/{IMPORT_SEGMENT}/errors", self.base)
+    }
+
     /// 与静态段 `create`、`export`、`import` 同名的 id 原样输出会命中那条路由；转义首字母后只匹配 `{id}`，runtime 按 percent 解码取回原值。
     pub fn view(&self, id: &str) -> String {
         let segment = match id {

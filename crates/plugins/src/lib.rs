@@ -91,6 +91,9 @@ pub mod session;
 #[cfg(feature = "settings")]
 #[cfg_attr(docsrs, doc(cfg(feature = "settings")))]
 pub mod settings;
+#[cfg(feature = "spreadsheet")]
+#[cfg_attr(docsrs, doc(cfg(feature = "spreadsheet")))]
+pub mod spreadsheet;
 #[cfg(feature = "state-machine")]
 #[cfg_attr(docsrs, doc(cfg(feature = "state-machine")))]
 pub mod state_machine;

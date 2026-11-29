@@ -1,7 +1,8 @@
 //! 导出：按列表页同一份 `TableState` 声明解出筛选、排序与搜索，逐页经 `list` 取数，每行再按 `access(viewer, Some(id))`
-//! 要求 `View`，没放行的行不写出。页码分页先看总数，超过上限在发出任何字节之前拒绝；游标分页没有总数，写到上限仍有下一页时中断下载。
+//! 要求 `View`，没放行的行不写出。通过可插拔 [`ExportFormat`] 按 `?format=` 切换 CSV/XLSX 等格式。
 
-use super::sheet::{self, header_chunk, write_rows};
+use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
+use super::sheet;
 use super::TransferRequest;
 use crate::fly::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::fly::resource::{
@@ -27,7 +28,25 @@ pub(super) async fn run<R: ResourceContract>(
     resource: Arc<R>,
     routes: ResourceRoutes,
     request: &TransferRequest,
+    formats: &TransferFormats,
 ) -> Result<CsvDownload, ResourceError> {
+    let download = run_formatted(resource, routes, request, formats).await?;
+    Ok(CsvDownload {
+        filename: download.filename,
+        body: download.body,
+    })
+}
+
+pub(super) async fn run_formatted<R: ResourceContract>(
+    resource: Arc<R>,
+    routes: ResourceRoutes,
+    request: &TransferRequest,
+    formats: &TransferFormats,
+) -> Result<TransferDownload, ResourceError> {
+    let format_id = query_param(request.query.as_deref(), "format").unwrap_or("csv");
+    let format = formats.find_export(format_id).ok_or_else(|| {
+        ResourceError::invalid(format!("unsupported export format `{format_id}`"))
+    })?;
     let defaults = match R::tree_parent() {
         Some(parent) => R::table_defaults().with_tree(parent),
         None => R::table_defaults(),
@@ -52,22 +71,46 @@ pub(super) async fn run<R: ResourceContract>(
             "fly-export-too-many",
         ));
     }
+    let export_columns: Vec<ExportColumn> = columns
+        .iter()
+        .map(|name| ExportColumn {
+            name: name.clone(),
+            label: name.clone(),
+        })
+        .collect();
+    let (head_chunk, session) = format
+        .begin(&routes.key(), &export_columns)
+        .map_err(|error| ResourceError::new(ResourceErrorKind::Failed, error))?;
     let pager = Pager {
         resource,
         viewer: request.viewer.clone(),
         query,
-        columns: columns.clone(),
+        columns,
         pending: Some(first),
+        session: Some(session),
         sent: 0,
         done: false,
     };
-    let body = stream::once(async move { Ok(header_chunk(&columns)) })
+    let head = (!head_chunk.is_empty()).then_some(Ok(head_chunk));
+    let body = stream::iter(head)
         .chain(stream::unfold(pager, Pager::next))
         .boxed();
-    Ok(CsvDownload {
-        filename: format!("{}.csv", routes.key()),
+    Ok(TransferDownload {
+        filename: format!("{}.{}", routes.key(), format.extension()),
+        content_type: format.content_type().to_owned(),
         body,
     })
+}
+
+pub(super) fn query_param<'a>(query: Option<&'a str>, key: &str) -> Option<&'a str> {
+    query?
+        .trim_start_matches('?')
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .filter(|(k, _)| *k == key)
+        .map(|(_, v)| v)
+        .next_back()
+        .filter(|v| !v.is_empty())
 }
 
 /// 每一页都重新检查列表权限：下载跨越多次取数，中途被撤销权限的 viewer 拿不到后面的行。
@@ -86,36 +129,63 @@ struct Pager<R> {
     query: TableQuery,
     columns: Arc<Vec<String>>,
     pending: Option<RecordPage>,
+    session: Option<Box<dyn ExportSession>>,
     sent: u64,
     done: bool,
 }
 
 impl<R: ResourceContract> Pager<R> {
     async fn next(mut self) -> Option<(Result<Vec<u8>, String>, Self)> {
-        if self.done {
-            return None;
-        }
-        let page = match self.pending.take() {
-            Some(page) => page,
-            None => match load(self.resource.as_ref(), &self.viewer, &self.query).await {
-                Ok(page) => page,
+        loop {
+            if self.done {
+                let session = self.session.take()?;
+                return match session.finish() {
+                    Ok(chunk) if chunk.is_empty() => None,
+                    Ok(chunk) => Some((Ok(chunk), self)),
+                    Err(error) => Some((Err(error), self)),
+                };
+            }
+            let page = match self.pending.take() {
+                Some(page) => page,
+                None => match load(self.resource.as_ref(), &self.viewer, &self.query).await {
+                    Ok(page) => page,
+                    Err(error) => return Some(self.abort(error)),
+                },
+            };
+            self.sent += page.len() as u64;
+            if self.sent > MAX_EXPORT_ROWS {
+                let error =
+                    ResourceError::builtin(ResourceErrorKind::Invalid, "fly-export-too-many");
+                return Some(self.abort(error));
+            }
+            self.advance(&page);
+            let rows = match collect_rows(
+                self.resource.as_ref(),
+                &self.viewer,
+                &self.columns,
+                &page,
+            )
+            .await
+            {
+                Ok(rows) => rows,
                 Err(error) => return Some(self.abort(error)),
-            },
-        };
-        self.sent += page.len() as u64;
-        if self.sent > MAX_EXPORT_ROWS {
-            let error = ResourceError::builtin(ResourceErrorKind::Invalid, "fly-export-too-many");
-            return Some(self.abort(error));
-        }
-        self.advance(&page);
-        match self.rows(&page).await {
-            Ok(rows) => Some((Ok(write_rows(rows)), self)),
-            Err(error) => Some(self.abort(error)),
+            };
+            let session = self.session.as_mut()?;
+            match session.write_rows(rows) {
+                Ok(chunk) if chunk.is_empty() => continue,
+                Ok(chunk) => return Some((Ok(chunk), self)),
+                Err(error) => {
+                    self.done = true;
+                    self.session = None;
+                    return Some((Err(error), self));
+                }
+            }
         }
     }
 
     fn abort(mut self, error: ResourceError) -> (Result<Vec<u8>, String>, Self) {
         self.done = true;
+        self.session = None;
         (Err(error.to_string()), self)
     }
 
@@ -135,36 +205,40 @@ impl<R: ResourceContract> Pager<R> {
             self.query.set_page(self.query.page() + 1);
         }
     }
+}
 
-    /// 只写出放行了 `View` 的行；某行的终局裁决只收回这一行，可重试失败让整次下载中断。
-    async fn rows(&self, page: &RecordPage) -> Result<Vec<Vec<String>>, ResourceError> {
-        let candidates: Vec<(&Value, R::Id)> = page
-            .records()
-            .iter()
-            .filter_map(|record| {
-                let key = cell_text(record.value().get(R::key_field()));
-                key.parse::<R::Id>().ok().map(|id| (record.value(), id))
-            })
-            .collect();
-        let (resource, viewer) = (self.resource.as_ref(), &self.viewer);
-        let grants = authorize_bounded(candidates.iter().map(|(_, id)| {
-            resource
-                .access(viewer, Some(id))
-                .map(|decision| settle_row(decision, ResourceAccess::none()))
-        }))
-        .await?;
-        Ok(candidates
-            .iter()
-            .zip(grants)
-            .filter(|(_, access)| access.allows(ResourceOperation::View))
-            .map(|((value, _), _)| {
-                self.columns
-                    .iter()
-                    .map(|column| sheet::cell(lookup(value, column)))
-                    .collect()
-            })
-            .collect())
-    }
+/// 只写出放行了 `View` 的行；某行的终局裁决只收回这一行，可重试失败让整次下载中断。
+async fn collect_rows<R: ResourceContract>(
+    resource: &R,
+    viewer: &Viewer,
+    columns: &[String],
+    page: &RecordPage,
+) -> Result<Vec<Vec<String>>, ResourceError> {
+    let candidates: Vec<(&Value, R::Id)> = page
+        .records()
+        .iter()
+        .filter_map(|record| {
+            let key = cell_text(record.value().get(R::key_field()));
+            key.parse::<R::Id>().ok().map(|id| (record.value(), id))
+        })
+        .collect();
+    let grants = authorize_bounded(candidates.iter().map(|(_, id)| {
+        resource
+            .access(viewer, Some(id))
+            .map(|decision| settle_row(decision, ResourceAccess::none()))
+    }))
+    .await?;
+    Ok(candidates
+        .iter()
+        .zip(grants)
+        .filter(|(_, access)| access.allows(ResourceOperation::View))
+        .map(|((value, _), _)| {
+            columns
+                .iter()
+                .map(|column| sheet::cell(lookup(value, column)))
+                .collect()
+        })
+        .collect())
 }
 
 fn lookup<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {

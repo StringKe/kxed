@@ -11,21 +11,32 @@ const BOM: &[u8] = b"\xEF\xBB\xBF";
 
 /// 一份已解析的导入文件：列名行与之后的每一行都带着它在文件里的起始行号（文件第一行是第 1 行，`\r\n`、`\n`、`\r` 都算换行），带换行的引号单元格按起始行计，所以数据行号严格递增但不一定逐行加 1。
 #[derive(Debug)]
-pub(crate) struct Sheet {
+pub struct Sheet {
     pub header: Vec<String>,
     #[cfg(any(test, feature = "fuzz"))]
     pub header_line: u64,
     pub rows: Vec<SheetRow>,
 }
 
+impl Sheet {
+    pub fn new(header: Vec<String>, rows: Vec<SheetRow>) -> Self {
+        Self {
+            header,
+            #[cfg(any(test, feature = "fuzz"))]
+            header_line: 1,
+            rows,
+        }
+    }
+}
+
 #[derive(Debug)]
-pub(crate) struct SheetRow {
+pub struct SheetRow {
     pub line: u64,
     pub cells: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SheetError {
+pub enum SheetError {
     TooLarge,
     TooManyRows,
     NoHeader,
@@ -33,9 +44,10 @@ pub(crate) enum SheetError {
     DuplicateColumn(String),
     Encoding(u64),
     Malformed(u64),
+    Invalid(String),
 }
 
-pub(crate) fn parse(bytes: &[u8]) -> Result<Sheet, SheetError> {
+pub fn parse(bytes: &[u8]) -> Result<Sheet, SheetError> {
     if bytes.len() > MAX_IMPORT_BYTES {
         return Err(SheetError::TooLarge);
     }
@@ -183,8 +195,8 @@ pub(crate) fn write_rows(rows: impl IntoIterator<Item = Vec<String>>) -> Vec<u8>
         .expect("an in-memory CSV buffer flushes")
 }
 
-/// 一个单元格的文本：标量原样，对象与数组写成 JSON，缺失与 null 是空串。
-pub(crate) fn cell(value: Option<&Value>) -> String {
+/// 一个单元格的文本：标量原样，对象与数组写成 JSON，缺失与 null 是空串；文本默认经 `kxed_utils::text::sanitize_spreadsheet_cell` 防公式注入。
+pub fn cell(value: Option<&Value>) -> String {
     let text = match value {
         None | Some(Value::Null) => return String::new(),
         Some(Value::String(text)) => text.clone(),
@@ -192,31 +204,7 @@ pub(crate) fn cell(value: Option<&Value>) -> String {
         Some(Value::Bool(flag)) => return flag.to_string(),
         Some(other) => other.to_string(),
     };
-    if formula_neutral(&text) {
-        format!("'{text}")
-    } else {
-        text
-    }
-}
-
-/// 仅豁免纯十进制有限数，拦截 `\n` 换行公式以及 `+inf`、`-infinity`、`+NaN`、`+1e309` 等特殊字面量。
-fn formula_neutral(text: &str) -> bool {
-    if !text.starts_with(['=', '+', '-', '@', '\t', '\r', '\n']) {
-        return false;
-    }
-    !plain_signed_decimal(text)
-}
-
-fn plain_signed_decimal(text: &str) -> bool {
-    let Some(rest) = text.strip_prefix(['+', '-']) else {
-        return false;
-    };
-    let all_digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
-    let valid_shape = match rest.split_once('.') {
-        Some((whole, frac)) => all_digits(whole) && all_digits(frac),
-        None => all_digits(rest),
-    };
-    valid_shape && text.parse::<f64>().is_ok_and(f64::is_finite)
+    kxed_utils::text::sanitize_spreadsheet_cell(&text)
 }
 
 #[cfg(test)]

@@ -3,14 +3,20 @@
 
 mod document;
 mod export;
+mod format;
 #[cfg(feature = "fuzz")]
 pub mod fuzz_entry;
 mod import;
+mod receipt;
 mod resource;
 pub mod sheet;
 
 pub use export::CsvDownload;
 pub(crate) use export::MAX_EXPORT_ROWS;
+pub use format::{
+    CsvExportFormat, CsvImportFormat, ExportColumn, ExportFormat, ExportSession, ImportErrorRow,
+    ImportFormat, TemplateColumn, TransferDownload, TransferFormats,
+};
 pub(crate) use resource::{PanelGate, ResourceTransfer};
 
 use crate::sdui::{ComponentFuture, HeadTag, Language, Viewer};
@@ -38,23 +44,48 @@ pub(crate) trait Transfer: Send + Sync {
         &self,
         request: TransferRequest,
         head: Head,
+        formats: TransferFormats,
     ) -> ComponentFuture<'_, Result<CsvDownload, TransferFailure>>;
+    fn export_formatted(
+        &self,
+        request: TransferRequest,
+        head: Head,
+        formats: TransferFormats,
+    ) -> ComponentFuture<'_, Result<TransferDownload, TransferFailure>>;
     fn import_page(
         &self,
         request: TransferRequest,
         head: Head,
+        formats: TransferFormats,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>>;
     fn import(
         &self,
         request: TransferRequest,
         head: Head,
+        formats: TransferFormats,
+        filename: Option<String>,
         bytes: Vec<u8>,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>>;
     fn import_too_large(
         &self,
         request: TransferRequest,
         head: Head,
+        formats: TransferFormats,
     ) -> ComponentFuture<'_, TransferFailure>;
+    fn import_template(
+        &self,
+        request: TransferRequest,
+        head: Head,
+        formats: TransferFormats,
+    ) -> ComponentFuture<'_, Result<TransferDownload, TransferFailure>>;
+    fn import_error_receipt(
+        &self,
+        request: TransferRequest,
+        head: Head,
+        formats: TransferFormats,
+        format_id: String,
+        payload: String,
+    ) -> ComponentFuture<'_, Result<TransferDownload, TransferFailure>>;
 }
 
 /// host 交来的 head 元素：导入页的 Panel 外壳据此加载主题脚本、runtime 与 Alpine，单页外观只取其中的主题脚本。
@@ -68,6 +99,7 @@ pub struct TransferRoute {
     import: bool,
     handler: Arc<dyn Transfer>,
     head: Head,
+    formats: TransferFormats,
 }
 
 impl TransferRoute {
@@ -83,6 +115,7 @@ impl TransferRoute {
             import,
             handler,
             head: Arc::from([]),
+            formats: TransferFormats::csv_only(),
         }
     }
 
@@ -91,6 +124,16 @@ impl TransferRoute {
     pub fn with_head(mut self, head: Vec<HeadTag>) -> Self {
         self.head = head.into();
         self
+    }
+
+    /// 注入可插拔的导出与导入格式表（默认仅含内置 CSV）。
+    pub fn with_formats(mut self, formats: TransferFormats) -> Self {
+        self.formats = formats;
+        self
+    }
+
+    pub fn formats(&self) -> &TransferFormats {
+        &self.formats
     }
 
     pub fn list_pattern(&self) -> &str {
@@ -107,12 +150,35 @@ impl TransferRoute {
             .then(|| sub_path(&self.list, crate::fly::resource::routes::IMPORT_SEGMENT))
     }
 
+    pub fn import_template_pattern(&self) -> Option<String> {
+        self.import_pattern()
+            .map(|import| format!("{import}/template"))
+    }
+
+    pub fn import_errors_pattern(&self) -> Option<String> {
+        self.import_pattern()
+            .map(|import| format!("{import}/errors"))
+    }
+
     pub async fn export(&self, request: TransferRequest) -> Result<CsvDownload, TransferFailure> {
-        self.handler.export(request, self.head.clone()).await
+        self.handler
+            .export(request, self.head.clone(), self.formats.clone())
+            .await
+    }
+
+    pub async fn export_formatted(
+        &self,
+        request: TransferRequest,
+    ) -> Result<TransferDownload, TransferFailure> {
+        self.handler
+            .export_formatted(request, self.head.clone(), self.formats.clone())
+            .await
     }
 
     pub async fn import_page(&self, request: TransferRequest) -> Result<String, TransferFailure> {
-        self.handler.import_page(request, self.head.clone()).await
+        self.handler
+            .import_page(request, self.head.clone(), self.formats.clone())
+            .await
     }
 
     pub async fn import(
@@ -120,14 +186,59 @@ impl TransferRoute {
         request: TransferRequest,
         bytes: Vec<u8>,
     ) -> Result<String, TransferFailure> {
-        self.handler.import(request, self.head.clone(), bytes).await
+        self.import_with_filename(request, None, bytes).await
+    }
+
+    pub async fn import_with_filename(
+        &self,
+        request: TransferRequest,
+        filename: Option<String>,
+        bytes: Vec<u8>,
+    ) -> Result<String, TransferFailure> {
+        self.handler
+            .import(
+                request,
+                self.head.clone(),
+                self.formats.clone(),
+                filename,
+                bytes,
+            )
+            .await
     }
 
     /// 导入请求体超过 host 的请求体上限、文件没有读完时的结果页，状态码 413。
     /// 准入与权限照常核对；被拒时是对应的拒绝结果页。
     pub async fn import_too_large(&self, request: TransferRequest) -> TransferFailure {
         self.handler
-            .import_too_large(request, self.head.clone())
+            .import_too_large(request, self.head.clone(), self.formats.clone())
+            .await
+    }
+
+    /// 按 `?format=` 生成标准导入模板下载（默认 CSV）。
+    pub async fn import_template(
+        &self,
+        request: TransferRequest,
+    ) -> Result<TransferDownload, TransferFailure> {
+        self.handler
+            .import_template(request, self.head.clone(), self.formats.clone())
+            .await
+    }
+
+    /// 按指定格式生成失败行错误回执下载。
+    pub async fn import_error_receipt(
+        &self,
+        request: TransferRequest,
+        format_id: String,
+        payload: String,
+    ) -> Result<TransferDownload, TransferFailure> {
+        self.handler
+            .import_error_receipt(
+                request,
+                self.head.clone(),
+                self.formats.clone(),
+                format_id,
+                payload,
+            )
             .await
     }
 }

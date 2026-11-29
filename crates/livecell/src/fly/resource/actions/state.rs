@@ -119,7 +119,7 @@ impl ActionState {
         let decisions = authorize_bounded(checks.iter().map(|(action, record)| {
             let row = settle_rows && record.is_some();
             resource
-                .authorize_action(viewer, &action.name, record.map(|(_, id)| id))
+                .authorize_action(viewer, action.authorize_name(), record.map(|(_, id)| id))
                 .map(move |decision| {
                     if row {
                         settle_row(decision, false)
@@ -156,9 +156,12 @@ impl ActionState {
         self.forms.values_mut().any(|form| form.apply(event))
     }
 
-    /// `actions()` 声明的内置动作；放行与否在执行时重新裁决，不读这里的缓存。
-    pub(crate) fn declared(&self, kind: ActionKind) -> Option<&ResourceAction> {
-        self.actions.iter().find(|action| action.kind == kind)
+    /// `actions()` 声明的内置导出/导入动作；按触发事件目标匹配。
+    pub(crate) fn declared_transfer(&self, target: &str) -> Option<&ResourceAction> {
+        self.actions.iter().find(|action| {
+            matches!(action.kind, ActionKind::Export | ActionKind::Import)
+                && action.method() == target
+        })
     }
 
     /// 页面级权限不够时收回一个已放行的 Page 动作，例如没有 `Create` 时的导入。

@@ -3,7 +3,9 @@
 
 use super::document::{self, Exit};
 use super::export::{self, CsvDownload};
+use super::format::{TransferDownload, TransferFormats};
 use super::import;
+use super::receipt;
 use super::{Head, Transfer, TransferFailure, TransferRequest};
 use crate::fly::panel::{FrameVisit, PanelFrame, PanelFramer};
 use crate::fly::resource::access::authorize;
@@ -88,6 +90,7 @@ impl<R: ResourceContract> ResourceTransfer<R> {
         request: &TransferRequest,
         operation: ResourceOperation,
         action: &str,
+        framed: bool,
     ) -> Result<Entered<R>, Box<Refused>> {
         let routes = self
             .routes
@@ -99,7 +102,7 @@ impl<R: ResourceContract> ResourceTransfer<R> {
                 ))
             })?;
         let back = Some(routes.index());
-        let frame = match self.admit(request, &routes, action == IMPORT).await {
+        let frame = match self.admit(request, &routes, framed).await {
             Ok(Some(frame)) => frame,
             Ok(None) => return Err(Box::new((denied(), back))),
             Err(_) => {
@@ -145,14 +148,33 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         &self,
         request: TransferRequest,
         head: Head,
+        formats: TransferFormats,
     ) -> ComponentFuture<'_, Result<CsvDownload, TransferFailure>> {
         Box::pin(async move {
             let (resource, routes, _) = self
-                .enter(&request, ResourceOperation::List, EXPORT)
+                .enter(&request, ResourceOperation::List, EXPORT, false)
                 .await
                 .map_err(|error| Self::failure(&request, &head, *error))?;
             let back = routes.index();
-            export::run(resource, routes, &request)
+            export::run(resource, routes, &request, &formats)
+                .await
+                .map_err(|error| Self::failure(&request, &head, (error, Some(back))))
+        })
+    }
+
+    fn export_formatted(
+        &self,
+        request: TransferRequest,
+        head: Head,
+        formats: TransferFormats,
+    ) -> ComponentFuture<'_, Result<TransferDownload, TransferFailure>> {
+        Box::pin(async move {
+            let (resource, routes, _) = self
+                .enter(&request, ResourceOperation::List, EXPORT, false)
+                .await
+                .map_err(|error| Self::failure(&request, &head, *error))?;
+            let back = routes.index();
+            export::run_formatted(resource, routes, &request, &formats)
                 .await
                 .map_err(|error| Self::failure(&request, &head, (error, Some(back))))
         })
@@ -162,10 +184,11 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         &self,
         request: TransferRequest,
         head: Head,
+        formats: TransferFormats,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>> {
         Box::pin(async move {
             let (_, routes, frame) = self
-                .enter(&request, ResourceOperation::Create, IMPORT)
+                .enter(&request, ResourceOperation::Create, IMPORT, true)
                 .await
                 .map_err(|error| Self::failure(&request, &head, *error))?;
             let frame = frame.map(|frame| frame.with_head(head.clone()));
@@ -174,6 +197,7 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 request: &request,
                 frame: frame.as_ref(),
                 head: &head,
+                formats: &formats,
             }))
         })
     }
@@ -182,11 +206,13 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         &self,
         request: TransferRequest,
         head: Head,
+        formats: TransferFormats,
+        filename: Option<String>,
         bytes: Vec<u8>,
     ) -> ComponentFuture<'_, Result<String, TransferFailure>> {
         Box::pin(async move {
             let (resource, routes, frame) = self
-                .enter(&request, ResourceOperation::Create, IMPORT)
+                .enter(&request, ResourceOperation::Create, IMPORT, true)
                 .await
                 .map_err(|error| Self::failure(&request, &head, *error))?;
             let frame = frame.map(|frame| frame.with_head(head.clone()));
@@ -195,8 +221,9 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                 request: &request,
                 frame: frame.as_ref(),
                 head: &head,
+                formats: &formats,
             };
-            import::run(resource.as_ref(), &page, &bytes).await
+            import::run(resource.as_ref(), &page, filename.as_deref(), &bytes).await
         })
     }
 
@@ -204,10 +231,11 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         &self,
         request: TransferRequest,
         head: Head,
+        formats: TransferFormats,
     ) -> ComponentFuture<'_, TransferFailure> {
         Box::pin(async move {
             match self
-                .enter(&request, ResourceOperation::Create, IMPORT)
+                .enter(&request, ResourceOperation::Create, IMPORT, true)
                 .await
             {
                 Ok((_, routes, frame)) => import::too_large(&import::Page {
@@ -215,9 +243,46 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
                     request: &request,
                     frame: frame.map(|frame| frame.with_head(head.clone())).as_ref(),
                     head: &head,
+                    formats: &formats,
                 }),
                 Err(error) => Self::failure(&request, &head, *error),
             }
+        })
+    }
+
+    fn import_template(
+        &self,
+        request: TransferRequest,
+        head: Head,
+        formats: TransferFormats,
+    ) -> ComponentFuture<'_, Result<TransferDownload, TransferFailure>> {
+        Box::pin(async move {
+            let (_, routes, _) = self
+                .enter(&request, ResourceOperation::Create, IMPORT, false)
+                .await
+                .map_err(|error| Self::failure(&request, &head, *error))?;
+            let back = routes.index();
+            receipt::template::<R>(&routes, &request, &formats)
+                .map_err(|error| Self::failure(&request, &head, (error, Some(back))))
+        })
+    }
+
+    fn import_error_receipt(
+        &self,
+        request: TransferRequest,
+        head: Head,
+        formats: TransferFormats,
+        format_id: String,
+        payload: String,
+    ) -> ComponentFuture<'_, Result<TransferDownload, TransferFailure>> {
+        Box::pin(async move {
+            let (_, routes, _) = self
+                .enter(&request, ResourceOperation::Create, IMPORT, false)
+                .await
+                .map_err(|error| Self::failure(&request, &head, *error))?;
+            let back = routes.index();
+            receipt::error_receipt(&routes, &format_id, &payload, &formats)
+                .map_err(|error| Self::failure(&request, &head, (error, Some(back))))
         })
     }
 }
