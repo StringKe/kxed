@@ -32,6 +32,8 @@ pub use crate::plugins::ip::AppCtxIp as _;
 pub use crate::plugins::ledger::AppCtxLedger as _;
 #[cfg(feature = "livecell")]
 pub use crate::plugins::livecell::AppCtxLivecell as _;
+#[cfg(feature = "mail")]
+pub use crate::plugins::mail::AppCtxMail as _;
 #[cfg(feature = "notify")]
 pub use crate::plugins::notify::AppCtxNotify as _;
 #[cfg(feature = "object-store")]

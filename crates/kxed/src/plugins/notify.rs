@@ -9,3 +9,6 @@ pub use kxed_plugins::notify::{
     MAX_NAME_BYTES, MAX_PURGE_IDS, MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES,
     MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
 };
+#[cfg(feature = "mail")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mail")))]
+pub use kxed_plugins::notify::{SmtpChannel, SmtpChannelAttachment, SmtpChannelMessage};

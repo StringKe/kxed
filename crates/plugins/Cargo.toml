@@ -218,6 +218,19 @@ livecell-authz = ["livecell", "authz"]
 livecell-security = ["livecell", "security"]
 livecell-object-store = ["livecell", "object-store", "dep:object_store", "object_store/aws", "dep:uuid", "uuid/v4"]
 
+mail = [
+    "dep:bytes",
+    "dep:kxed-duration",
+    "dep:lettre",
+    "dep:metrics",
+    "dep:parking_lot",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:tokio",
+    "dep:tracing",
+]
+
 notify = [
     "seaorm",
     "seaorm-migration",
@@ -503,6 +516,7 @@ inventory = { workspace = true, default-features = true, optional = true }
 ipnet = { workspace = true, default-features = true, optional = true }
 jiff = { workspace = true, default-features = true, optional = true }
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["use_pem"], optional = true }
+lettre = { workspace = true, optional = true }
 log = { version = "0.4.34", optional = true }
 maxminddb = { workspace = true, optional = true }
 metrics = { workspace = true, default-features = true, optional = true }
@@ -709,6 +723,21 @@ required-features = ["livecell"]
 name = "livecell_upload_s3"
 path = "tests/livecell/upload_s3/main.rs"
 required-features = ["livecell-object-store"]
+
+[[test]]
+name = "mail_integration"
+path = "tests/mail/integration/main.rs"
+required-features = ["mail"]
+
+[[test]]
+name = "mail_notify"
+path = "tests/mail/notify/main.rs"
+required-features = ["mail", "notify", "seaorm-sqlite"]
+
+[[test]]
+name = "mail_extras"
+path = "tests/mail/extras/main.rs"
+required-features = ["mail", "notify", "seaorm-sqlite", "object-store", "templates"]
 
 [[test]]
 name = "notify_integration"

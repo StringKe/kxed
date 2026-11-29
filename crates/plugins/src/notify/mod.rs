@@ -40,6 +40,8 @@ mod notification;
 mod plugin;
 mod relay;
 mod send;
+#[cfg(all(feature = "notify", feature = "mail"))]
+mod smtp;
 mod store;
 
 #[cfg(any(
@@ -67,6 +69,9 @@ pub use notification::{
 pub use plugin::{NotifyCapability, NotifyPlugin};
 pub use relay::{NotifyRelay, RelayReport};
 pub use send::{Notify, Sent};
+#[cfg(all(feature = "notify", feature = "mail"))]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "notify", feature = "mail"))))]
+pub use smtp::{SmtpChannel, SmtpChannelAttachment, SmtpChannelMessage};
 pub use store::{
     ChannelStatus, DeadLetter, DeadLetterReplay, NotifyStore, RecipientUpdate, DEAD_LETTER_TABLE,
     MAX_COUNTED_PENDING_ROWS, MAX_PURGE_IDS, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
