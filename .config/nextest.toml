@@ -11,6 +11,7 @@ filter = '''
 | (package(kxed-example-full-backend) & test(compute_serves))
 | (package(kxed) & binary(macro_ui) & test(macro_contract_diagnostics))
 | (package(kxed-plugins) & binary(seaorm_audit_ui) & test(audit_and_tenant_macro_contract))
+| (package(kxed-runtime) & binary(procedure_ui) & test(procedure_macro_contract))
 | (package(kxed) & binary(integration) & (test(/^livecell_socket_detach::/) | test(/^runtime_surface::peer_departure::/)))
 | (package(kxed-runtime) & binary(resident_inbound_saturation))
 | (package(kxed-smoke) & binary(process) & test(one_signal_during_terminal_failure_shutdown_does_not_force_exit))
