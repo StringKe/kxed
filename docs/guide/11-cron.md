@@ -112,12 +112,12 @@ impl NormalTask for Heartbeat {
 ## 登记计划与开关
 
 - 同一个任务排多套时间表：`App::cron(schedule, task)` 默认用任务名做计划名；同一个任务要挂多个时间表时改用 `App::cron_named(name, schedule, task)`（见 [task-queues 示例](../../examples/task-queues/README.md#声明) 与 [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)）。
-- 按节点角色开关：多进程部署时可单独控制哪些进程负责排程、哪些负责跑任务：
+- 按实例角色开关：多实例部署时可单独控制哪些实例负责排程、哪些负责跑任务：
 
 | 配置项 | 默认值 | 设为 `false` 后的效果 |
 |---|---|---|
-| `tasks.scheduling.enabled` | `true` | 本进程不扫描时间表，交由集群其他节点触发 |
-| `tasks.execution.enabled` | `true` | 本进程只接请求，不执行后台任务 |
+| `tasks.scheduling.enabled` | `true` | 本实例不扫描时间表，交由集群其他实例触发 |
+| `tasks.execution.enabled` | `true` | 本实例只接请求，不执行后台任务 |
 
 ## 停机积压与重叠
 
@@ -168,7 +168,7 @@ async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-- 命令行查看与手动触发：运行 `./app cron list` 查看所有计划状态，运行 `./app cron run <schedule>` 可立即手动跑一次而不打乱原定时间表（见 [运维命令](09-commands.md)）。
+- 命令行查看与手动触发：运行 `./app cron list` 查看所有计划状态，运行 `./app cron run <schedule>` 可立即手动跑一次而不打乱原定时间表（见 [运维命令](04-commands.md)）。
 
 ## 清理业务数据
 
@@ -279,7 +279,7 @@ impl MigrationTrait for CreateLoginAttempts {
 ```rust
 use crate::login_attempt;
 use kxed::command::Record;
-use kxed::plugins::seaorm::{AppCtxDatabase, DatabaseCapability};
+use kxed::plugins::seaorm::DatabaseCapability;
 use kxed::prelude::*;
 use std::time::Duration;
 
@@ -381,4 +381,4 @@ deleted  0
 
 - [TASK 第 5 节](../../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence)：定时触发、对账与代次合同
 - [task-queues 示例](../../examples/task-queues/README.md#声明)：同一任务配置多份命名计划
-- [后台任务](04-tasks.md)：任务的提交、重试与持久化存储
+- [后台任务](10-tasks.md)：任务的提交、重试与持久化存储

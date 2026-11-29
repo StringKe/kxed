@@ -4,7 +4,7 @@
 
 ## 编写记账与平衡查询接口
 
-工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](02-http.md)。
+工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](18-http.md)。
 
 第 1 步，新建 `Cargo.toml`，启用 `ledger` 特性：
 
@@ -23,8 +23,7 @@ kxed = { version = "0.0.2-alpha", features = ["ledger"] }
 
 ```rust
 use kxed::plugins::ledger::{
-    Account, AccountFlags, AppCtxLedger, CreateTransferResult, LedgerPlugin, Transfer,
-    TransferFlags,
+    Account, AccountFlags, CreateTransferResult, LedgerPlugin, Transfer, TransferFlags,
 };
 use kxed::prelude::*;
 
@@ -103,12 +102,23 @@ posted 500
 balanced=true credits=500
 ```
 
-## 存储后端与局内子账本
+## 存储后端、多实例约束与局内子账本
 
-- **切换持久化**：在 `config/ledger.toml` 将 `backend` 设为 `"wal"`（本地 `blake3` 校验日志 + 快照）或 `"sql"`（开启 `ledger-sql` 接入 SeaORM SQLite/PostgreSQL）。
+> [!WARNING]
+> 多实例集群下 `ledger.backend = "memory"` 与本地 `"wal"` 均会被启动门禁默认 fail-closed 拦截，防止不同实例各自记账导致分叉。多实例部署须切换为共享 SQL 后端，或改用 [共识与复制状态机](28-consensus.md) 走 Raft 日志复制。
+
+- **单机与多实例持久化**：单实例可在 `config/ledger.toml` 设 `backend = "wal"`（本地 `blake3` 校验日志 + 原子快照）；多实例开启 `ledger-sql` 与 `seaorm-postgres`（或 `seaorm-sqlite`）、注册 `SeaOrmPlugin` 并设 `ledger.backend = "sql"`，让全集群分片通过共享数据库和 Fabric fencing 令牌协同持久化。
 - **高频局内结算**：调用 `ctx.ledger()?.new_session(session_id, ledger)` 创建纯内存 `SessionLedger`，在局内零延迟划转并在结束时生成原子净额结算流水。
+
+## 常见排错
+
+| 现象 | 原因 | 解决方法 |
+| --- | --- | --- |
+| 多实例启动被拒并提示 `ledger` 为本地后端 | 集群模式下 `ledger.backend` 仍为 `"memory"` 或本地 `"wal"` | 开启 `ledger-sql` 切至共享 SQL 数据库；无外部数据库时改用 `ConsensusPlugin` 复制账本 |
+| 转账返回 `rejected` 且提示余额或账户错误 | 账户设置了 `DEBITS_MUST_NOT_EXCEED_CREDITS` 导致超支，或两账户所属 `ledger` 币种编号不一致 | 核对双方账户币种编号与可用余额，避免透支受保护账户 |
+| 重复提交相同 `tx_id` 未重复入账 | 账本按转账 ID 去重，防止网络重试导致双花 | 属于幂等保护；每笔新业务转账分配全局唯一 `u128` 流水号 |
 
 ## 参考
 
 - [复式账本插件参考](../../crates/plugins/docs/LEDGER.md)：两阶段预留、`LINKED` 原子链、防超退与全部配置键说明
-- [共识与复制状态机](28-consensus.md)：需要多节点强一致共识复制的账本部署模式
+- [共识与复制状态机](28-consensus.md)：需要零外部数据库、多节点强一致共识复制的账本部署模式

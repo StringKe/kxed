@@ -220,7 +220,7 @@ curl --fail --silent http://127.0.0.1:8080/notes; echo
 ## 线上改表与多实例启动规则
 
 - **已上线的迁移只追加不修改**：跑过的迁移名称会记入数据库的 `seaql_migrations` 表，下次启动自动跳过。需要加字段或建索引时请新增一条迁移，不要直接改已经上线的旧迁移代码。
-- **多进程同时启动自动加锁**：注册时传入的 `MigrationLock::new("notes.migrations")` 会在数据库上抢锁，多个容器同时启动时只有一个节点执行迁移，其余节点等它跑完再开放端口（见 [SeaORM plugin 的业务表迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移)）。
+- **多实例同时启动自动加锁**：注册时传入的 `MigrationLock::new("notes.migrations")` 会在数据库上抢锁，多个容器同时启动时只有一个实例执行迁移，其余实例等它跑完再开放端口（见 [SeaORM plugin 的业务表迁移](../../crates/plugins/docs/SEAORM.md#业务表迁移)）。
 - **子命令不会自动建表**：运行单次运维子命令时不会自动触发迁移，面对全新空库请先启动一次服务或先跑一遍 `cargo run -- migrate up`。
 
 ## 第二个数据库
@@ -278,6 +278,6 @@ impl Seeder for AdminSeeder {
 
 ## 参考
 
-- [关系数据库](16-database.md)：在同一张表上实现分页查询、参数校验、多租户隔离与乐观锁
+- [关系数据库](05-database.md)：在同一张表上实现分页查询、参数校验、多租户隔离与乐观锁
 - [SeaORM plugin](../../crates/plugins/docs/SEAORM.md)：连接池配置、健康探测与多库迁移细则
-- [运维命令](09-commands.md)：`migrate` 全套子命令与 `db seed` 参数说明
+- [运维命令](04-commands.md)：`migrate` 全套子命令与 `db seed` 参数说明

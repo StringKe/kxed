@@ -4,7 +4,7 @@
 
 ## 开启 HTTP/2 端口
 
-工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](02-http.md)。
+工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](18-http.md)。
 
 第 1 步，新建 `Cargo.toml`，开启 `grpc` 特性（自动包含 `http2`；若仅需 HTTP/2 而不接 gRPC，改开 `http2` 特性即可）：
 
@@ -105,7 +105,7 @@ curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhos
 <!-- 不编译：示意片段，完整的登录限流写法见 Security README -->
 ```rust,ignore
 async fn sign_in(client: ClientIp, ctx: AppCtx) -> Result<StatusCode, AppErr> {
-    tracing::info!(%client, "sign-in attempt");
+    kxed::tracing::info!(%client, "sign-in attempt");
     ctx.rate_limiter()?.check(&SIGN_IN_QUOTA, &client.bucket().to_string()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -138,7 +138,7 @@ cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 <!-- 不编译：示意片段，提取器均由 prelude 导出 -->
 ```rust,ignore
 async fn callback_url(scheme: RequestScheme, PeerAddr(proxy): PeerAddr, client: ClientIp) -> String {
-    tracing::debug!(%proxy, %client, "building callback");
+    kxed::tracing::debug!(%proxy, %client, "building callback");
     format!("{scheme}://app.example.com/oauth/callback")
 }
 ```

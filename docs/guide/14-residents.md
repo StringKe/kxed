@@ -2,12 +2,12 @@
 
 聊天室、游戏牌桌、实时库存这类状态频繁读写的数据，用 Resident 可以保证全集群同一时刻只有一个实例排队处理请求，省去手动加分布式锁。本篇实现一个聊天房间，先在内存里串行计数，再补上周期落盘与重启恢复。
 
-跨进程调用同一个房间时的流转如下（选路规则见 [一个 HTTP 请求怎样流转](../MODEL.md#一个-http-请求怎样流转)）：
+跨实例调用同一个房间时的流转如下（选路规则见 [一个 HTTP 请求怎样流转](../MODEL.md#一个-http-请求怎样流转)）：
 
 ```mermaid
 flowchart TB
-    a["进程 A 收到请求<br/>调用 lobby 房间"] --> o["lobby 的归属节点（进程 B）<br/>全集群唯一实例"]
-    c["进程 C 收到请求<br/>调用 lobby 房间"] --> o
+    a["实例 A 收到请求<br/>调用 lobby 房间"] --> o["lobby 的归属节点（实例 B）<br/>全集群唯一实例"]
+    c["实例 C 收到请求<br/>调用 lobby 房间"] --> o
     o --> q["按到达顺序排队<br/>逐条串行执行 handle"]
     q --> s["外部数据库<br/>节点切换时 activate 从这里恢复"]
 ```
@@ -359,7 +359,7 @@ impl Handles<Total> for Likes {
 
 | 属性参数 | 示例 | 作用 |
 | --- | --- | --- |
-| `name` | `#[resident(name = "chat.room")]` | 固定跨进程类型标识；重命名 Rust 结构体时保留原名以兼容滚动发版 |
+| `name` | `#[resident(name = "chat.room")]` | 固定跨实例类型标识；重命名 Rust 结构体时保留原名以兼容滚动发版 |
 | `idle` | `idle = "10m"` | 连续无消息达到该时长后自动触发 `deactivate` 并回收内存 |
 | `tick` | `tick = "5s"` | 定期串行调用 `tick(&mut self, ctx)`，适合批量落盘或房间定时结算 |
 | `max_call` / `max_reply` | `max_call = 16384` | 收紧单次入站消息或返回值的最大字节数（默认采用协议上限） |
@@ -370,8 +370,13 @@ impl Handles<Total> for Likes {
 <!-- 不编译：load_room_ids 为业务自定义查库函数示意 -->
 ```rust,ignore
 App::new()
-    .resident_roster::<ChatRoom, _, _>(|ctx| async move {
-        load_room_ids(ctx.db()).await.unwrap_or_default()
+    .resident_roster::<ChatRoom, _, _>(|ctx| {
+        let ctx = ctx.clone();
+        async move {
+            async { load_room_ids(&ctx.db()?).await }
+                .await
+                .unwrap_or_default()
+        }
     })
 ```
 
@@ -386,7 +391,7 @@ App::new()
 | `.notify(msg).await` | 只把消息投进房间队列，不等处理结果 |
 
 - 错误自动转状态码：HTTP 接口里直接用 `?` 抛出即可（非法房间 ID 转 400 `resident_invalid_id`，节点切换期间框架自动重试，未执行转带 `Retry-After: 1` 的 503，结果未知转 502/504，业务错误按原样返回，见 [调用语义](../../crates/runtime/docs/RESIDENT.md#4-调用语义)）。
-- 宁停勿乱保护：多进程集群在线节点不足多数派（quorum）时，调用直接返回 503，绝不同时激活两个同名房间实例（见 [跑多进程](10-cluster.md)）。
+- 宁停勿乱保护：多实例集群在线节点不足多数派（quorum）时，调用直接返回 503，绝不同时激活两个同名房间实例（见 [多实例集群](16-cluster.md)）。
 
 ## 常见排错
 
@@ -395,11 +400,11 @@ App::new()
 | 编译提示 `is missing #[kxed::handles]` | 在 `impl Handles<Msg>` 上漏标了登记宏 | 在每个 `impl Handles<Msg> for Room` 上补写 `#[handles]` |
 | 编译提示 `handle returns .., the Resident requires ..` | 某个 `handle` 返回的错误类型与 `activate` 声明的错误类型不一致 | 统一使用同一个错误类型（如 `Result<Reply, AppErr>`） |
 | 调用返回 `400` `resident_invalid_id` | 传入的房间 ID 为空串、超长或含非法控制字符 | 校验客户端入参，使用非空规范业务主键作为房间 ID |
-| 多节点停掉一台后调用返回 `503` `resident_unavailable` | 在线节点数低于 `expected_nodes` 的多数派（如 2 台剩 1 台），防脑裂主动停服 | 恢复失联节点；生产需要容忍单机故障请部署至少 3 个节点（多数派为 2） |
+| 多实例停掉一台后调用返回 `503` `resident_unavailable` | 在线实例数低于 `expected_nodes` 的多数派（如 2 台剩 1 台），防脑裂主动停服 | 恢复失联实例；生产需要容忍单机故障请部署至少 3 个实例（多数派为 2） |
 
 ## 参考
 
 - [`RESIDENT.md`](../../crates/runtime/docs/RESIDENT.md)：声明、哈希放置、接管保护与容错边界
 - [`examples/resident-sql`](../../examples/resident-sql/README.md)：将状态存入 SQL 数据库并用 `fence` 防旧节点覆盖
 - [full-backend 的游戏房间](../../examples/full-backend/README.md#游戏房间resident-tick-与放置亲和)：定时封盘与结算任务配合
-- [事件](07-events.md)：聊天发言先写房间取号再广播事件
+- [事件](12-events.md)：业务操作完成后向订阅者广播事件

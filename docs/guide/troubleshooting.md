@@ -11,7 +11,7 @@
 | [错误含 `cannot be bound`](#端口被占用) | 监听端口已被其他进程占用 | 查出占用进程并停掉，或修改监听端口 |
 | [改了配置文件没生效](#改了配置没生效) | 放错了目录、文件名拼错或环境变量少写了下划线 | 看启动日志 `configuration loaded` 核对实际读取路径 |
 | 错误含 `selected but` 与 `does not exist` | `KXED_ENV` 指定的环境目录与 `.env.<env>` 都不存在 | 改对 `KXED_ENV`，或新建 `config/environments/<env>/` |
-| 错误含 `have no ConfigSection` | 配置键前缀拼错，没有任何结构体读取该段配置 | 修正键名拼写，自定义配置需加 `#[derive(ConfigSection)]`（见 [配置](08-config.md)） |
+| 错误含 `have no ConfigSection` | 配置键前缀拼错，没有任何结构体读取该段配置 | 修正键名拼写，自定义配置需加 `#[derive(ConfigSection)]`（见 [配置](03-config.md)） |
 | 错误含 `path "users" must start with '/'` | 路由路径漏写了前导斜杠（`group` 内同样要求） | 改成 `"/users"`，组根路径写 `"/"` |
 | [Task 或 dispatch 声明重名](#声明重名) | 不同模块定义了同名的 `#[task]` 或 `#[dispatch]` | 给其中一个加上 `name = ".."` 区分 |
 
@@ -24,7 +24,7 @@ server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use
 ```
 
 - 原因：8080 端口（或集群 UDP 端口）已被别的程序监听。
-- 解决：查出占用进程后停掉它，或按 [配置](08-config.md#改端口) 换一个端口：
+- 解决：查出占用进程后停掉它，或按 [配置](03-config.md#改端口) 换一个端口：
 
 ```bash
 # 查 HTTP 等 TCP 端口占用
@@ -72,15 +72,15 @@ dispatch key .. collision
 |---|---|
 | `starting` / `draining` | 正在启动或优雅停机，无需干预 |
 | `plugin <name>` | 对应插件连不上外部依赖（如数据库或 Redis），检查连接配置 |
-| `health check <name>` | `App::health_check` 注册的自定义检查失败，查看同刻错误日志（见 [就绪检查](08-config.md#就绪检查)） |
-| `placement degraded` | 多进程集群在线节点不足多数派，检查节点存活、`fabric.discovery.mode` 或 `fabric.seeds`（见 [跑多进程](10-cluster.md)） |
-| `resident takeover pending` | 多进程冷启动或扩容后的保护期，等待默认 7.5 秒后自动恢复 200 |
+| `health check <name>` | `App::health_check` 注册的自定义检查失败，查看同刻错误日志（见 [就绪检查](03-config.md#就绪检查)） |
+| `placement degraded` | 多实例集群在线实例不足多数派，检查实例存活、`fabric.discovery.mode` 或 `fabric.seeds`（见 [多实例集群](16-cluster.md)） |
+| `resident takeover pending` | 多实例冷启动或扩容后的保护期，等待默认 7.5 秒后自动恢复 200 |
 
 ### 验证命令的输出与预期不一致
 
 - 先重启服务进程（改了 Rust 源码或配置文件不会热重载），再跑 `curl -s http://127.0.0.1:8080/metrics` 对照 `kxed_*` 计数和终端 `warn` / `error` 日志。
-- 运行 `cargo run -- ai describe --json` 可一次性查看当前二进制注册的全部路由、Procedure Schema、配置预检与契约诊断；本地开发环境挂载 `InspectPlugin` 后还可通过 `/inspect` 或 `POST /inspect/mcp` 实时排查最近报错请求与慢 SQL（见 [AI 辅助开发](09-commands.md#ai-辅助开发ai-describe-与-ai-create)）。
-- 接口返回 JSON 错误时，按 `error` 字段查阅对应错误码表：[HTTP 参考](../HTTP.md#路由与错误写法)、[后台任务](04-tasks.md#提交与读取结果的错误)、[Resident](06-residents.md#调用与错误)、[Result dispatch](11-dispatch.md#错误与分类)。
+- 运行 `cargo run -- ai describe --json` 可一次性查看当前二进制注册的全部路由、Procedure Schema、配置预检与契约诊断；本地开发环境挂载 `InspectPlugin` 后还可通过 `/inspect` 或 `POST /inspect/mcp` 实时排查最近报错请求与慢 SQL（见 [AI 辅助开发](04-commands.md#ai-辅助开发ai-describe-与-ai-create)）。
+- 接口返回 JSON 错误时，按 `error` 字段查阅对应错误码表：[HTTP 参考](../HTTP.md#路由与错误写法)、[后台任务](10-tasks.md#提交与读取结果的错误)、[Resident](14-residents.md#调用与错误)、[Result dispatch](15-dispatch.md#错误与分类)。
 
 ## 监听、插件与集群校验
 
@@ -110,7 +110,7 @@ KXED_ENV is unset
 ### 配置了没有 plugin 读取的 section
 
 - 原因：配置文件或环境变量里写了某段配置（如 `i18n (I18nPlugin or LivecellPlugin)`），但代码里没注册对应的插件。
-- 解决：注册报错括号里提示的插件，或删掉不用的配置段；如果是业务代码自己读这段配置，在 `App` 上加 `App::uses_config::<DatabaseConfig>()` 声明即可（见 [配置](08-config.md)）。
+- 解决：注册报错括号里提示的插件，或删掉不用的配置段；如果是业务代码自己读这段配置，在 `App` 上加 `App::uses_config::<DatabaseConfig>()` 声明即可（见 [配置](03-config.md)）。
 
 ### 配了 seeds 却用进程内存储
 
@@ -152,7 +152,7 @@ KXED_ENV is unset
 is missing `#[kxed::handles]`
 ```
 
-在对应消息的 `impl Handles<..>` 上加上 `#[handles]` 即可（忽略后续 `HandlesAttribute` 内部提示，见 [有状态房间](06-residents.md)）。
+在对应消息的 `impl Handles<..>` 上加上 `#[handles]` 即可（忽略后续 `HandlesAttribute` 内部提示，见 [有状态房间](14-residents.md)）。
 
 ### handle 返回类型不对
 
@@ -160,7 +160,7 @@ is missing `#[kxed::handles]`
 `handle` returns `X`, the Resident requires `Y`
 ```
 
-同一个 Resident 的所有 `handle` 方法共用同一个错误类型（默认取 `activate` 返回的 `Result<Self, E>` 中的 `E`，见 [声明参数](06-residents.md#声明参数)）。把 `handle` 返回值改成报错里要求的 `Y` 即可（忽略后续 `{anon_assoc#0}` 提示）。
+同一个 Resident 的所有 `handle` 方法共用同一个错误类型（默认取 `activate` 返回的 `Result<Self, E>` 中的 `E`，见 [声明参数](14-residents.md#声明参数)）。把 `handle` 返回值改成报错里要求的 `Y` 即可（忽略后续 `{anon_assoc#0}` 提示）。
 
 ### Resident 不处理这个消息
 
@@ -176,7 +176,7 @@ is missing `#[kxed::handles]`
 `T` does not implement `CallFailure`, so its failure class is unknown
 ```
 
-`#[task(retry = "at_least_once")]`、`durable` 订阅或 `CallRetry` 需要知道哪些错误该重试。把错误类型换成 `AppErr`，或在自定义错误枚举上加 `#[derive(kxed::CallFailure)]`（见 [错误与分类](11-dispatch.md#错误与分类)）。
+`#[task(retry = "at_least_once")]`、`durable` 订阅或 `CallRetry` 需要知道哪些错误该重试。把错误类型换成 `AppErr`，或在自定义错误枚举上加 `#[derive(kxed::CallFailure)]`（见 [错误与分类](15-dispatch.md#错误与分类)）。
 
 ### ConfigSection 缺 Deserialize
 
@@ -184,7 +184,7 @@ is missing `#[kxed::handles]`
 #[derive(ConfigSection)] needs `<类型名>` to implement `Deserialize`
 ```
 
-配置结构体补上 `Deserialize`，写成 `#[derive(Deserialize, ConfigSection)]`（见 [配置](08-config.md)）。
+配置结构体补上 `Deserialize`，写成 `#[derive(Deserialize, ConfigSection)]`（见 [配置](03-config.md)）。
 
 ### config(check = ..) 签名不对
 
@@ -208,7 +208,7 @@ is missing `#[kxed::handles]`
 cannot be a Task error: Task errors are stored with the task record and must be Serialize + Deserialize
 ```
 
-不要在 `#[task]` 的 `run` 里返回 `kxed::Result`（它只用于 `main` 函数），改成 `Result<O, AppErr>` 或给自定义错误加上 `#[derive(Serialize, Deserialize)]`（见 [后台任务](04-tasks.md)）。
+不要在 `#[task]` 的 `run` 里返回 `kxed::Result`（它只用于 `main` 函数），改成 `Result<O, AppErr>` 或给自定义错误加上 `#[derive(Serialize, Deserialize)]`（见 [后台任务](10-tasks.md)）。
 
 ### Resident 的错误类型不能序列化或 Clone
 
@@ -224,11 +224,11 @@ cannot be a Resident error: Resident errors cross processes and must be Serializ
 cannot be a #[dispatch] return type: the reply crosses processes
 ```
 
-把 `#[dispatch]` 函数的返回类型改成 `Result<T, AppErr>`，或给返回值与错误类型加上 `#[derive(Serialize, Deserialize)]`（见 [函数签名](11-dispatch.md#函数签名)）。
+把 `#[dispatch]` 函数的返回类型改成 `Result<T, AppErr>`，或给返回值与错误类型加上 `#[derive(Serialize, Deserialize)]`（见 [函数签名](15-dispatch.md#函数签名)）。
 
 ### on 订阅函数的参数写法
 
-报错首行以 `#[on(` 开头，含 `first parameter must be` 或 `always receives the event after the context`。订阅函数只接受 `(event: E)` 或 `(ctx: &AppCtx, event: E)`（`durable` 订阅可写 `ctx: &TaskCtx`），上下文必须传不可变引用 `&` 且排在事件前面（见 [事件](07-events.md)）。
+报错首行以 `#[on(` 开头，含 `first parameter must be` 或 `always receives the event after the context`。订阅函数只接受 `(event: E)` 或 `(ctx: &AppCtx, event: E)`（`durable` 订阅可写 `ctx: &TaskCtx`），上下文必须传不可变引用 `&` 且排在事件前面（见 [事件](12-events.md)）。
 
 ### 找不到类型或模块
 
@@ -258,7 +258,7 @@ cannot find `task` in `task`
 - `Entity::find()` 漏参时，首行是 E0061 `this function takes 1 argument but 0 arguments were supplied`。
 - `model.insert(db)` 漏传租户时，首行是 E0277 `` `DatabaseConnection` is not a tenant source ``。
 
-统一把租户来源放在第一个参数：`Entity::find(&ctx)?`、`model.update(&ctx, &db)`、`model.update_checked(&ctx, &db)`，后台任务里传 `&self.who`（见 [按租户隔离数据](16-database.md#按租户隔离数据)）。
+统一把租户来源放在第一个参数：`Entity::find(&ctx)?`、`model.update(&ctx, &db)`、`model.update_checked(&ctx, &db)`，后台任务里传 `&self.who`（见 [按租户隔离数据](05-database.md#按租户隔离数据)）。
 
 ### group 闭包里找不到 map_axum
 
@@ -277,7 +277,7 @@ no method named `map_axum` found for mutable reference `&mut kxed::http::Router<
 `T` cannot be a command argument
 ```
 
-第一条补上 `impl Command for ReplayOrder`；第二条把命令结构体里的字段换成实现了 `FromStr` 的基础类型（见 [运维命令](09-commands.md#写一条命令)）。
+第一条补上 `impl Command for ReplayOrder`；第二条把命令结构体里的字段换成实现了 `FromStr` 的基础类型（见 [运维命令](04-commands.md#写一条命令)）。
 
 ### Procedure 带 Found 漏写 can
 
@@ -285,11 +285,11 @@ no method named `map_axum` found for mutable reference `&mut kxed::http::Router<
 #[mutation] binds a record with `Found<..>`, which does no authorization; add can = "<action>" so the Policy judges the record
 ```
 
-用 `Found<Entity>` 自动查库绑定记录时，必须在宏上写明权限动作（如 `#[mutation(.., can = "update")]`），并在 `App::new().policy::<Model>(..)` 注册对应权限策略（见 [Procedure 教程](23-procedures.md#列表记录绑定与发货)）。
+用 `Found<Entity>` 自动查库绑定记录时，必须在宏上写明权限动作（如 `#[mutation(.., can = "update")]`），并在 `App::new().policy::<Model>(..)` 注册对应权限策略（见 [Procedure 教程](02-procedures.md#列表记录绑定与发货)）。
 
 ### 局部变量与 Procedure 同名
 
-`#[query]`、`#[mutation]`、`#[subscription]` 会生成同名单元结构体。如果在函数内部又写了同名局部变量（例如在 `fn total` 里写 `let total = 1;`），编译器会误当成结构体解构并报错 E0308 或 E0530，把局部变量改名为 `sum` 等即可（见 [同名的局部变量与参数](23-procedures.md#同名的局部变量与参数)）。
+`#[query]`、`#[mutation]`、`#[subscription]` 会生成同名单元结构体。如果在函数内部又写了同名局部变量（例如在 `fn total` 里写 `let total = 1;`），编译器会误当成结构体解构并报错 E0308 或 E0530，把局部变量改名为 `sum` 等即可（见 [同名的局部变量与参数](02-procedures.md#同名的局部变量与参数)）。
 
 ## Task、事件与队列
 
@@ -307,31 +307,31 @@ no method named `map_axum` found for mutable reference `&mut kxed::http::Router<
 
 ### 500 task_origin_forbidden
 
-`#[on(E, every_process)]` 在每个节点都会跑一遍，为防止把下游任务放大 N 倍，框架禁止在里面提交任务、注册 Cron 或继续 `emit`。需要执行后台动作请去掉 `every_process` 或改成 `durable`；只是推消息给前端连接直接调 `ctx.broadcast`（见 [订阅里能做什么](07-events.md#订阅里能做什么)）。
+`#[on(E, every_process)]` 在每个实例都会跑一遍，为防止把下游任务放大 N 倍，框架禁止在里面提交任务、注册 Cron 或继续 `emit`。需要执行后台动作请去掉 `every_process` 或改成 `durable`；只是推消息给前端连接直接调 `ctx.broadcast`（见 [订阅里能做什么](12-events.md#订阅里能做什么)）。
 
 ### emit 返回 500 event_transaction_unsupported
 
-`.within(&txn)` 要求任务存储与业务事务在同一个 SQL 数据库里（Redis 或内存模式不支持）。有 Task 或 `durable` 订阅时删掉 `tasks.storage.url` 让它自动共用 `database.url`；纯普通事件订阅的应用把 `tasks.storage.url` 显式设成与 `database.url` 相同即可（不需要同事务时直接去掉 `.within`，见 [与业务写入同提交](07-events.md#与业务写入同提交)）。
+`.within(&txn)` 要求任务存储与业务事务在同一个 SQL 数据库里（Redis 或内存模式不支持）。有 Task 或 `durable` 订阅时删掉 `tasks.storage.url` 让它自动共用 `database.url`；纯普通事件订阅的应用把 `tasks.storage.url` 显式设成与 `database.url` 相同即可（不需要同事务时直接去掉 `.within`，见 [与业务写入同提交](12-events.md#与业务写入同提交)）。
 
 ### SQLite 上 503 task_storage_unavailable
 
-SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级写锁容易撞锁返回 503。统一改成 `ctx.db()?.begin_write().await?`（在 SQLite 上直接加 `IMMEDIATE` 写锁，见 [与业务写入同提交](07-events.md#与业务写入同提交)）。
+SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级写锁容易撞锁返回 503。统一改成 `ctx.db()?.begin_write().await?`（在 SQLite 上直接加 `IMMEDIATE` 写锁，见 [与业务写入同提交](12-events.md#与业务写入同提交)）。
 
 ### 500 task_transaction_database_mismatch
 
 `.within(&txn)` 检测到事务连接与任务存储不在同一个库。常见原因与修法：
 
-- 配了独立的 `tasks.storage.url`：删掉它，让任务存储跟随主 `database.url`（见 [提交与结果](04-tasks.md#提交与结果)）。
+- 配了独立的 `tasks.storage.url`：删掉它，让任务存储跟随主 `database.url`（见 [提交与结果](10-tasks.md#提交与结果)）。
 - 测试用了 `sqlite::memory:`：内存库每次打开互不相通，测试 `.within` 时把 `database.url` 指向临时 SQLite 文件。
 - 数据库连接池前挂了轮询多台 MySQL 的代理：改为直连同一台主库（见 [事务内接纳](../../crates/runtime/docs/STORAGE.md#事务内接纳)）。
 
 ### 400 task_invalid_exclusive_key
 
-互斥键要求是 1 到 128 字节的不含空格可见 ASCII 字符（唯一键 `task_invalid_unique_key` 要求 1 到 256 字节）。检查 `#[task(exclusive = "account:{id}")]` 展开后的字段是否混入了中文、空白或空字符串，任意用户输入先做哈希再拼键（见 [去重与并发限制](04-tasks.md#去重与并发限制)）。
+互斥键要求是 1 到 128 字节的不含空格可见 ASCII 字符（唯一键 `task_invalid_unique_key` 要求 1 到 256 字节）。检查 `#[task(exclusive = "account:{id}")]` 展开后的字段是否混入了中文、空白或空字符串，任意用户输入先做哈希再拼键（见 [去重与并发限制](10-tasks.md#去重与并发限制)）。
 
 ### 500 task_internal
 
-日志里看到 `UniqueNeedsStorage`、`ChainNeedsStorage` 或启动提示 `requires durable Task storage`，是因为显式内存模式不支持唯一键、互斥键、任务链（`.then`/`.catch`）、`failed` 钩子和全局限速，接上持久化 Task 存储即可（见 [失败钩子与任务链](04-tasks.md#失败钩子与任务链)）。若日志为 `UniqueLinkedCancellation`，去掉同时设置的 `.unique` 或 `.cancellation(..)` 之一。
+日志里看到 `UniqueNeedsStorage`、`ChainNeedsStorage` 或启动提示 `requires durable Task storage`，是因为显式内存模式不支持唯一键、互斥键、任务链（`.then`/`.catch`）、`failed` 钩子和全局限速，接上持久化 Task 存储即可（见 [失败钩子与任务链](10-tasks.md#失败钩子与任务链)）。若日志为 `UniqueLinkedCancellation`，去掉同时设置的 `.unique` 或 `.cancellation(..)` 之一。
 
 ## 认证、授权与两步登录
 
@@ -339,7 +339,7 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 |---|---|---|
 | [`require_role` 对所有人返回 403](#require_role-对所有用户都返回-403) | 该 guard 没挂角色权限数据源（或 Fly 用户未选所属租户） | 调 `with_access` 注册权限源；Fly 后台跑 `fly member show` 检查租户成员关系 |
 | [`require_role` 对有角色的用户也返回 403](#require_role-对有角色的账户也返回-403) | 签发 token 时 `LoginOptions::abilities` 限制了子集权限 | 改用 `LoginOptions::default()` 签发全权限会话 |
-| 500 `policy_not_registered` | 未在 `App` 注册该类型的 `Policy`，或校验时传成了 `&Arc<Post>` | 注册 `App::policy::<Post>(..)`，授权时传 `&Post`（见 [对象级授权](13-auth.md#对象级授权)） |
+| 500 `policy_not_registered` | 未在 `App` 注册该类型的 `Policy`，或校验时传成了 `&Arc<Post>` | 注册 `App::policy::<Post>(..)`，授权时传 `&Post`（见 [对象级授权](07-auth.md#对象级授权)） |
 | [403 `tenant_required`](#403-tenant_required) | 当前登录身份缺少租户标识，或租户 ID 格式不规范 | 在 JWT claim / 登录态写入规范租户 ID；无身份命令用 `TenantId::trusted` |
 | [401 `invalid_login_challenge`](#401-invalid_login_challenge) | 两步登录 challenge 已超 5 分钟、密码刚改过或多节点 `app.key` 不一致 | 退回第一步重新输密码取新 challenge，统一集群 `app.key` |
 | [401 `invalid_two_factor`](#401-invalid_two_factor) | 6 位动态码重复使用，或服务器时钟偏差超过 30 秒 | 等下一个 30 秒新码再试，校准服务器 NTP 时间 |
@@ -350,7 +350,7 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 
 ### require_role 对所有用户都返回 403
 
-看终端日志是否出现 `guard has no GuardAccess source` 或 `no authentication plugin publishes GuardAccess`。普通应用在 `AuthPlugin` / `AuthGuard` 上调 `with_access` 挂上角色查询实现；Fly 后台默认读当前租户的成员角色（不重复注册 `AuthPlugin`），全员 403 说明没进租户路径或不是该租户成员，跑 `fly member show` 核对（见 [角色与权限](13-auth.md#角色与权限)）。
+看终端日志是否出现 `guard has no GuardAccess source` 或 `no authentication plugin publishes GuardAccess`。普通应用在 `AuthPlugin` / `AuthGuard` 上调 `with_access` 挂上角色查询实现；Fly 后台默认读当前租户的成员角色（不重复注册 `AuthPlugin`），全员 403 说明没进租户路径或不是该租户成员，跑 `fly member show` 核对（见 [角色与权限](07-auth.md#角色与权限)）。
 
 ### require_role 对有角色的账户也返回 403
 
@@ -358,7 +358,7 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 
 ### 403 tenant_required
 
-检查 JWT 是否包含 `auth.jwt.tenant_claim` 指定的字段，且租户列为 `i64` 或 `Uuid` 时格式规范（如不含前导零、小写 UUID）。后台任务通过载荷里的 `TaskIdentity` 传租户；定时任务和运维命令用 `TenantId::trusted(val)`（数据库读出的值接 `.map_err(AppErr::invariant)?`，见 [按租户隔离数据](16-database.md#按租户隔离数据) 与 [认证合同的租户](../../crates/plugins/docs/AUTH.md#租户)）。
+检查 JWT 是否包含 `auth.jwt.tenant_claim` 指定的字段，且租户列为 `i64` 或 `Uuid` 时格式规范（如不含前导零、小写 UUID）。后台任务通过载荷里的 `TaskIdentity` 传租户；定时任务和运维命令用 `TenantId::trusted(val)`（数据库读出的值接 `.map_err(AppErr::invariant)?`，见 [按租户隔离数据](05-database.md#按租户隔离数据) 与 [认证合同的租户](../../crates/plugins/docs/AUTH.md#租户)）。
 
 ### 401 invalid_login_challenge
 
@@ -384,8 +384,8 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 | [500 `invalid_path`](#found-返回-500-invalid_path) | 多参数路由未指明 `Found<E>` 读哪个参数，或参数名写错 | 设置 `#[kxed::tenant(param = "note")]` 与路由 `{note}` 一致 |
 | 403 `tenant_mismatch` | URL 路径里的租户与当前登录身份所属租户不同 | `tenant_route` 正常拦截越权访问，前端改用当前租户拼 URL |
 | 500 `tenant_invalid_route` | `tenant_route("..")` 指定的参数名在路由模板里不存在 | 改成与路由模板 `{tenant}` 完全一致的名字 |
-| 400 `invalid_page` | 分页参数越界（`page` 从 1 起，`per_page`/`limit` 为 1~100）或游标被篡改 | 看响应 `parameter` 字段修正参数，`after` 原样传回 `next_cursor`（见 [列表分页](19-api.md#列表分页)） |
-| 413 `file_too_large` / `too_many_fields` / `invalid_body` | 上传单文件、表单项数超 `FileRule`，或总请求体超 `server.http.max_body_bytes` | 按需调大 `FileRule::max_bytes`、`max_fields` 与 `server.http.max_body_bytes`（见 [文件上传](14-http-extras.md#文件上传)） |
+| 400 `invalid_page` | 分页参数越界（`page` 从 1 起，`per_page`/`limit` 为 1~100）或游标被篡改 | 看响应 `parameter` 字段修正参数，`after` 原样传回 `next_cursor`（见 [列表分页](22-openapi-http-client.md#列表分页)） |
+| 413 `file_too_large` / `too_many_fields` / `invalid_body` | 上传单文件、表单项数超 `FileRule`，或总请求体超 `server.http.max_body_bytes` | 按需调大 `FileRule::max_bytes`、`max_fields` 与 `server.http.max_body_bytes`（见 [文件上传与对象存储生产要点](20-files-storage.md#文件上传与对象存储生产要点)） |
 | [429 限流](#返回-429) | 触发登录保护、`ctx.rate_limiter()` 或 `security.rate_limit` | 按响应头 `Retry-After` 秒数退避，或放宽对应配额 |
 
 ### Found 返回 500 invalid_path
@@ -396,8 +396,8 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 
 按响应体是否带 `rate_limited` 定位限流规则：
 
-- JSON 带 `"error": "rate_limited"`：来自业务代码 `ctx.rate_limiter()?.check(..)` 或认证内置防爆破配额（`SOURCE_QUOTA` 同 IP 60 秒 20 次失败、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA`、`PASSWORD_CONFIRMATION_QUOTA`，见 [用户账户与登录](19-api.md#用户账户与登录)）。若挂在反向代理后全员被限流，说明漏配了 `forwarded_headers` 导致所有人共用代理 IP。
-- 不带 `rate_limited`：来自全局 `security.rate_limit` 配置，按需调大配额，多进程下记得切到 Redis 后端（见 [按账户限流](14-http-extras.md#按账户限流)）。
+- JSON 带 `"error": "rate_limited"`：来自业务代码 `ctx.rate_limiter()?.check(..)` 或认证内置防爆破配额（`SOURCE_QUOTA` 同 IP 60 秒 20 次失败、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA`、`PASSWORD_CONFIRMATION_QUOTA`，见 [账户注册与登录接口](08-accounts.md)）。若挂在反向代理后全员被限流，说明漏配了 `forwarded_headers` 导致所有人共用代理 IP。
+- 不带 `rate_limited`：来自全局 `security.rate_limit` 配置，按需调大配额，多实例下记得切到 Redis 后端（见 [handler 内按主体限流](../../crates/plugins/docs/SECURITY.md#handler-内按主体限流)）。
 
 ## 签名与 Webhook
 
@@ -411,7 +411,7 @@ SQLite 并发写入时，`db.begin()` 开启的事务如果先读后写，升级
 
 ### 500 app_key_missing
 
-运行下面命令生成密钥并配置到 `KXED__APP__KEY`（多进程集群必须使用同一个值，见 [加密与签名](18-signing-webhooks.md#加密与签名)）：
+运行下面命令生成密钥并配置到 `KXED__APP__KEY`（多实例集群必须使用同一个值，见 [加密与签名](23-signing-webhooks.md#加密与签名)）：
 
 ```bash
 openssl rand 64 | base64 | tr -d '\n'
@@ -423,7 +423,7 @@ openssl rand 64 | base64 | tr -d '\n'
 
 ### webhook 回调 403 signature_invalid
 
-逐项检查：`WebhookSource::SCHEME` 是否与发送方平台匹配（`Stripe`、`Github`、`StandardWebhooks` 或默认 `Kxed`）；`secret` 是否为最新签名密钥（轮换期旧值放 `previous_secrets`）；本机时间偏差是否在 5 分钟内；中间件或 handler 有没有在 `VerifiedWebhook` 之前改动原始请求体（见 [接收 webhook](18-signing-webhooks.md#接收-webhook)）。
+逐项检查：`WebhookSource::SCHEME` 是否与发送方平台匹配（`Stripe`、`Github`、`StandardWebhooks` 或默认 `Kxed`）；`secret` 是否为最新签名密钥（轮换期旧值放 `previous_secrets`）；本机时间偏差是否在 5 分钟内；中间件或 handler 有没有在 `VerifiedWebhook` 之前改动原始请求体（见 [接收 webhook](23-signing-webhooks.md#接收-webhook)）。
 
 ### webhook 回调 500 webhook_invalid_secret
 
@@ -443,7 +443,7 @@ App::webhook at <location> failed: webhooks.<name> uses scheme ...
 
 | 状态码 / 启动报错 | 为什么发生 | 怎么解决 |
 |---|---|---|
-| 409 `database_version_conflict` | 乐观锁检测到记录已被他人抢先修改或删除 | 客户端重新拉取最新记录与版本号后再提交（见 [乐观锁](16-database.md#事务第二个数据库与乐观锁)） |
+| 409 `database_version_conflict` | 乐观锁检测到记录已被他人抢先修改或删除 | 客户端重新拉取最新记录与版本号后再提交（见 [乐观锁](05-database.md#事务第二个数据库与乐观锁)） |
 | 500 `database_connection_missing` | `ctx.db_of("name")` 指定的具名连接未配置 | 配置 `database.connections.<name>.url`（环境变量 `KXED__DATABASE__CONNECTIONS__<NAME>__URL`） |
 | 503 `database_busy` | 高并发下触发数据库死锁、锁超时或 SQLite `BUSY` | 改用 `ctx.transaction(3, ..)` 自动重放冲突事务（SQLite 写事务用 `begin_write`） |
 | [500 `database_backend_unsupported`](#500-database_backend_unsupported) | 在 MySQL / TiDB 上调用了不支持的 `exec_with_returning` | 改为先执行 `exec` 再查询，或在事务内先查后改 |
@@ -480,7 +480,7 @@ GRANT EXECUTE ON FUNCTION pg_control_system() TO <角色>;
 | 第三方 HTTP | 422 `http_client_private_target_denied` | 调了 `.only_public_targets()` 防 SSRF，而用户传入的 URL 解析到了内网或回环 IP，按非法输入提示用户（见 [重定向与 SSRF](../../crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)） |
 | 第三方 HTTP | 500 `http_client_private_upstream_denied` | 全局开了 `http_client.only_public_targets = true` 拦住了自己的内网微服务调用；关掉全局开关，只在用户输入的 URL 上单独调 `.only_public_targets()` |
 | 维护模式 | [业务接口全回 503 `maintenance`（`/readyz` 仍为 200）](#业务路由全部-503-maintenance) | 之前执行过 `./app down` 进入了维护状态（重启不会自动解除）；运行 `./app up` 即可立即恢复 |
-| 维护模式 | [`down`/`up` 退出码 69 `task_shared_storage_required`](#down-或-up-以-69-退出task_shared_storage_required) | 配了多进程集群但没有共享数据库或 Task 存储，无法同步维护开关；配好共享 `database.url` 或 `tasks.storage.url` |
+| 维护模式 | [`down`/`up` 退出码 69 `task_shared_storage_required`](#down-或-up-以-69-退出task_shared_storage_required) | 配了多实例集群但没有共享数据库或 Task 存储，无法同步维护开关；配好共享 `database.url` 或 `tasks.storage.url` |
 | 维护模式 | [`down`/`up` 退出码 69 或 503 `maintenance_unavailable`](#down-up-以-69-退出或-503-maintenance_unavailable) | 单机无库模式下读写工作目录 `kxed-maintenance` 文件无权限；修复目录写权限或删掉损坏的 `kxed-maintenance` 文件 |
 | 维护模式 | 400 `maintenance_invalid` / 放行路径 429 | 自定义口令不符合 32~128 位字母数字横线下划线规则（建议直接用 `down --secret` 自动生成）；输错口令超限则等 `Retry-After` 后访问 `/_kxed/maintenance/<口令>` |
 | 运维命令 | [命令查不到线上任务或退出码 69 `does not exist`](#命令看不到服务进程的数据) | 执行命令时的工作目录或 `KXED_ENV` 与服务进程不一致，导致相对路径 SQLite 指到了空位置；切回服务目录或改用绝对路径（见 [执行运维命令](../../deploy/README.md#执行运维命令)） |
@@ -498,7 +498,7 @@ GRANT EXECUTE ON FUNCTION pg_control_system() TO <角色>;
 
 ### down 或 up 以 69 退出，task_shared_storage_required
 
-stderr 以 `the configuration runs several processes` 开头：多进程配置下本地文件无法通知其他机器停服，将 `database.url` 或 `tasks.storage.url` 指向共享存储后再执行（见 [内建命令](09-commands.md#内建命令) 与 [状态来源与多进程](../../crates/kxed/src/protocol/http/maintenance/README.md#状态来源与多进程)）。
+stderr 以 `the configuration runs several processes` 开头：多实例配置下本地文件无法通知其他机器停服，将 `database.url` 或 `tasks.storage.url` 指向共享存储后再执行（见 [内建命令](04-commands.md#内建命令) 与 [状态来源与多实例](../../crates/kxed/src/protocol/http/maintenance/README.md#状态来源与多进程)）。
 
 ### down up 以 69 退出或 503 maintenance_unavailable
 
@@ -510,7 +510,7 @@ stderr 以 `the configuration runs several processes` 开头：多进程配置�
 
 ### 命令以 64 退出，错误说没有这条命令
 
-查看终端 `note:` 提示：若提示缺少插件则补 `.plugin(..)`；若提示 `needs the kxed feature seaorm-migration` 则在 `Cargo.toml` 开启该特性；自定义命令需确保所在模块已在 `main.rs` 里 `mod` 引入（见 [写一条命令](09-commands.md#写一条命令)）。
+查看终端 `note:` 提示：若提示缺少插件则补 `.plugin(..)`；若提示 `needs the kxed feature seaorm-migration` 则在 `Cargo.toml` 开启该特性；自定义命令需确保所在模块已在 `main.rs` 里 `mod` 引入（见 [写一条命令](04-commands.md#写一条命令)）。
 
 ## 日志与错误上报
 

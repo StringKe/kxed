@@ -56,7 +56,7 @@ async fn main() -> kxed::Result<()> {
 ```
 
 > [!TIP]
-> 在业务函数或 HTTP 路由里读取配置时，直接写 `ctx.config::<PageConfig>()?` 就能拿到校验好的结构体，写 `ctx.environment()?` 可读取当前环境名（路由内读取的完整示例见 [HTTP 路由](02-http.md)）。
+> 在业务函数或 HTTP 路由里读取配置时，直接写 `ctx.config::<PageConfig>()?` 就能拿到校验好的结构体，写 `ctx.environment()?` 可读取当前环境名（路由内读取的完整示例见 [HTTP 路由](18-http.md)）。
 
 `#[derive(Deserialize, ConfigSection)]` 常用属性速查如下：
 
@@ -166,11 +166,11 @@ App::new()
 | `server.tcp.listeners.<name>.bind` | `KXED__SERVER__TCP__LISTENERS__<NAME>__BIND` | `server.tcp.bind`（`127.0.0.1:9443`） | `App::tcp(name, ..)` 注册的自定义 TCP 服务监听地址 |
 | `server.udp.listeners.<name>.bind` | `KXED__SERVER__UDP__LISTENERS__<NAME>__BIND` | `server.udp.bind`（`127.0.0.1:9444`） | `App::udp(name, ..)` 注册的自定义 UDP 服务监听地址 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` | 设为 `false` 后关闭对外业务端口，只保留管理探针（纯后台 worker 常用） |
-| `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | 当前进程是否消费并执行 [后台任务](04-tasks.md) |
-| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | 当前进程是否运行 [定时任务](05-cron.md) 调度器 |
-| `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | 当前进程是否托管 [有状态房间](06-residents.md) 实例 |
+| `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | 当前实例是否消费并执行 [后台任务](10-tasks.md) |
+| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | 当前实例是否运行 [定时任务](11-cron.md) 调度器 |
+| `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | 当前实例是否托管 [有状态房间](14-residents.md) 实例 |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | 调用有状态房间方法的默认超时时间 |
-| `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 多进程组网时的节点地址列表（逗号分隔），见 [跑多进程](10-cluster.md) |
+| `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 多实例组网时的固定种子地址列表（逗号分隔），见 [多实例集群](16-cluster.md) |
 | `page.size` | `KXED__PAGE__SIZE` | `20` | 本篇自定义的 `PageConfig` 字段 |
 | `database.url` | `KXED__DATABASE__URL` | 空 | `SeaOrmPlugin` 主数据库连接串，见 [SeaORM plugin](../../crates/plugins/docs/SEAORM.md) |
 
@@ -192,7 +192,7 @@ App::new()
 
 后台默认每隔 `health_checks.interval`（`10s`）探测一次，单次超时 `health_checks.timeout`（`5s`）。连续失败达 `health_checks.failure_threshold`（`3` 次）后，`/readyz` 返回 `503` 并标明 `reason: health check payments`（错误详情只记日志），后续单次成功即恢复 `200`。
 
-就绪检查失败只让网关切走新请求，正在处理的连接和后台任务照常运行；排查时可在终端执行 `./app doctor` 手动跑一遍全部检查（见 [内建命令](09-commands.md#内建命令)）。
+就绪检查失败只让网关切走新请求，正在处理的连接和后台任务照常运行；排查时可在终端执行 `./app doctor` 手动跑一遍全部检查（见 [内建命令](04-commands.md#内建命令)）。
 
 如果某项外部依赖需要单独设更短或更长的探测间隔（取值范围 `100ms` 到 `1h`），改用 `health_check_every`：
 
@@ -205,10 +205,14 @@ App::new()
 
 ## 运行中动态修改业务设置
 
-TOML 文件和环境变量只在进程启动时读取一次。如果像免费试用天数、发票编号前缀这类业务参数需要运营人员在管理后台随时修改、不重启进程就生效，可以开启 `settings` feature，在 `SeaOrmPlugin` 之后挂载 `SettingsPlugin` 并把 `SettingsPlugin::migrations()` 加入数据库迁移：
+TOML 文件和环境变量只在实例启动时读取一次。如果像免费试用天数、发票编号前缀这类业务参数需要运营人员在管理后台随时修改、不重启即生效，可以开启 `settings` 与 `seaorm-*` 特性，在 `SeaOrmPlugin` 之后挂载 `SettingsPlugin` 并把 `SettingsPlugin::migrations()` 加入数据库迁移：
 
-<!-- 不编译：本篇工程没有打开 settings feature；同样的写法由 crates/plugins/docs/SETTINGS.md 的 doctest 编译 -->
+<!-- 不编译：本篇工程没有打开 settings 与 seaorm 特性；完整迁移见 crates/plugins/docs/SETTINGS.md -->
 ```rust,ignore
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
+use kxed::plugins::settings::{SettingsGroup, SettingsPlugin};
+use kxed::prelude::*;
+
 #[derive(SettingsGroup, Serialize, Deserialize, Default)]
 #[settings(label = "Billing")]
 struct Billing {
@@ -221,9 +225,13 @@ async fn extend_trial(ctx: AppCtx) -> Result<i64, AppErr> {
     billing.trial_days += 7;
     ctx.save_settings(&billing, version).await
 }
+
+let app = App::new()
+    .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations")))
+    .plugin(SettingsPlugin::new());
 ```
 
-首次读取时返回 `Default` 默认值和版本号 `0`；保存时如果别人刚好抢先改过导致版本号对不上，会返回 `409` `settings_version_conflict` 防止互相覆盖。多进程部署时每个节点默认每 `settings.refresh_interval`（`5s`）自动刷新一次最新值；配合 Fly 后台还能直接用 `SettingsPage` 生成可视化设置表单，详见 [settings README](../../crates/plugins/docs/SETTINGS.md#fly-设置页)。
+首次读取时返回 `Default` 默认值和版本号 `0`；保存时如果别人刚好抢先改过导致版本号对不上，会返回 `409` `settings_version_conflict` 防止互相覆盖。多实例部署时每个实例默认每 `settings.refresh_interval`（`5s`）自动刷新一次最新值；配合 Fly 后台还能直接用 `SettingsPage` 生成可视化设置表单，详见 [settings README](../../crates/plugins/docs/SETTINGS.md#fly-设置页)。
 
 ## 常见排错
 

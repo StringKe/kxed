@@ -53,7 +53,7 @@ async fn index() -> &'static str {
 
 - `use kxed::prelude::*;` 一次性引入路由、请求提取器和常用宏，写业务代码不用到处拼长路径。
 - `#[kxed::main]` 是唯一的应用入口宏，负责初始化多线程异步运行时并识别命令行参数。
-- `App::new().routes(..).run().await` 注册路由并启动监听，不写任何配置文件时默认监听 `127.0.0.1:8080`（改端口方法见 [配置](08-config.md)），收到 `Ctrl-C` 或停机信号时会等进行中的工作收尾后再退出。
+- `App::new().routes(..).run().await` 注册路由并启动监听，不写任何配置文件时默认监听 `127.0.0.1:8080`（改端口方法见 [配置](03-config.md)），收到 `Ctrl-C` 或停机信号时会等进行中的工作收尾后再退出。
 
 ## 验证
 
@@ -111,7 +111,7 @@ channel = "1.98.1"
 开始往下读后续教程前，记住下面三条规则能少走很多弯路：
 
 - **直接复用内置库**：`tokio`、`axum`、`serde_json` 和 `metrics` 都挂在 `kxed::` 下直接导出（例如 `kxed::serde_json::json!`、`kxed::metrics::counter!`），通常不需要在 `Cargo.toml` 里重复添加这些依赖。
-- **内置参数校验**：接口入参结构体直接派生 `prelude` 导出的 `#[derive(Validate)]` 即可做长度和范围检查，具体用法见下一篇 [Procedure](23-procedures.md)（复杂自定义校验见 [HTTP 参考的返回错误](../HTTP.md#返回错误)）。
+- **内置参数校验**：接口入参结构体直接派生 `prelude` 导出的 `#[derive(Validate)]` 即可做长度和范围检查，具体用法见下一篇 [Procedure](02-procedures.md)（复杂自定义校验见 [HTTP 参考的返回错误](../HTTP.md#返回错误)）。
 - **避开系统保留路径**：`/healthz`、`/readyz` 和 `/metrics` 已被内置监控探针占用，自己的业务路由如果注册这三个路径会在启动时直接报错。
 
 ## 常见排错

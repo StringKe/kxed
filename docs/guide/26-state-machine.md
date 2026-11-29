@@ -4,7 +4,7 @@
 
 ## 编写状态机接口
 
-工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](02-http.md)。
+工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](18-http.md)。
 
 第 1 步，新建 `Cargo.toml`，启用 `state-machine` 特性：
 
@@ -23,7 +23,7 @@ kxed = { version = "0.0.2-alpha", features = ["state-machine"] }
 
 ```rust
 use kxed::plugins::state_machine::{
-    AppCtxStateMachine, EventKey, FireOptions, MachineDefinition, StateKey, StateMachinePlugin,
+    EventKey, FireOptions, MachineDefinition, StateKey, StateMachinePlugin,
 };
 use kxed::prelude::*;
 
@@ -128,14 +128,26 @@ paid replayed=true
 409
 ```
 
-## 切换持久化后端与事务协同
+## 切换持久化后端与多实例部署
 
-生产环境在 `config/state_machine.toml` 切换存储适配器，业务代码无需改动：
+> [!WARNING]
+> 多实例集群下默认的 `state_machine.backend = "memory"` 会被启动门禁直接拦截（各实例内存状态互不相通）。上线多实例前必须切换到关系数据库或 Redis 共享后端。
 
-- **关系数据库（`backend = "database"`）**：配合 `seaorm-*` 与 `SeaOrmPlugin`，可使用 `BoundMachine::fire_in_tx(&tx, ...)` 与业务表更新在同一个 SQL 事务里提交，提交后再调用 `PendingTxTransition::run_hooks().await?`。
-- **Redis（`backend = "redis"`）**：开启 `state-machine-redis` 并注册 `RedisPlugin`，适合高并发跨进程状态流转。
+在配置中切换存储适配器即可，上面的 `pay_order` 业务代码无需改动：
+
+- **关系数据库（`state_machine.backend = "database"`）**：开启 `seaorm-postgres` / `seaorm-mysql` / `seaorm-sqlite` 并注册 `SeaOrmPlugin`，可使用 `BoundMachine::fire_in_tx(&tx, ...)` 与业务表更新在同一个 SQL 事务里提交，提交后再调用 `PendingTxTransition::run_hooks().await?`。
+- **Redis（`state_machine.backend = "redis"`）**：开启 `cluster-backends`（或单独开 `state-machine-redis`），注册 `RedisPlugin::new()` 并配置共享 `redis.url` 与 `state_machine.backend = "redis"`，适合高并发跨实例状态流转。
+
+## 常见排错
+
+| 现象 | 原因 | 解决方法 |
+| --- | --- | --- |
+| 多实例集群启动拦截提示 `state_machine` 为本地存储 | 开启组网后 `state_machine.backend` 仍为默认的 `"memory"` | 切为 `"database"` 并注册 `SeaOrmPlugin`，或开启 `cluster-backends` 配好 `redis.url` 与 `"redis"` 后端 |
+| 重复调用 `fire` 返回 `409` 而不是幂等重放 | 两次调用传入了不同的幂等键，或当前状态没有对应事件的合法转移边 | 客户端重试同一动作须复用相同 `with_key(key)`；确认当前状态允许该事件 |
+| 设了 `backend = "redis"` 但启动报错缺插件 | 未启用 `state-machine-redis` / `cluster-backends` 或未注册 `RedisPlugin` | 在 `Cargo.toml` 启用 `cluster-backends`，注册 `RedisPlugin::new()` 并配置 `redis.url` |
 
 ## 参考
 
 - [持久化状态机插件参考](../../crates/plugins/docs/STATE-MACHINE.md)：守卫、后置回调、转移历史审计与全部配置键说明
-- [关系数据库](16-database.md)：接入 SeaORM 连接池与事务协同
+- [关系数据库](05-database.md)：接入 SeaORM 连接池与事务协同
+- [多实例集群](16-cluster.md)：Fabric 多实例、`StateMachinePlugin` 与 `ConsensusPlugin` 选型对照

@@ -1,13 +1,13 @@
 # 等待函数结果
 
-需要把文本审核、实时报价、风控打分这类计算分摊给工作进程执行并当场拿到返回值时，给异步函数加上 `#[dispatch]` 就能像普通函数一样直接调用。本篇实现一个敏感词审核接口，演示正常返回与业务错误的跨进程透传。
+需要把文本审核、实时报价、风控打分这类计算分摊给工作实例执行并当场拿到返回值时，给异步函数加上 `#[dispatch]` 就能像普通函数一样直接调用。本篇实现一个敏感词审核接口，演示正常返回与业务错误的跨实例透传。
 
 一次 `#[dispatch]` 调用的流转如下：
 
 ```mermaid
 flowchart LR
-    c["客户端"] --> g["网关进程收到请求<br/>调用 review(&ctx, text)"]
-    g --> w["空闲工作进程<br/>执行 review 函数体"]
+    c["客户端"] --> g["网关实例收到请求<br/>调用 review(&ctx, text)"]
+    g --> w["空闲工作实例<br/>执行 review 函数体"]
     w -->|"返回 Ok(Review) 或 Err(ReviewError)"| g
     g --> c
 ```
@@ -110,34 +110,34 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 {"error":"text_blocked","failure":{"class":"settled","executed":true},"message":"text contains spam","status":422}
 ```
 
-正常文本返回词数和工作进程 PID；命中敏感词时准确返回 422 `text_blocked`，不会被包成笼统的 500。按 [跑多进程](10-cluster.md) 启动双节点后，打到网关节点的请求会自动挑空闲工作节点计算并把结果带回（网关与计算节点分离部署见 [result-dispatch 示例](../../examples/result-dispatch/README.md)）。
+正常文本返回词数和工作实例 PID；命中敏感词时准确返回 422 `text_blocked`，不会被包成笼统的 500。按 [多实例集群](16-cluster.md) 启动双实例后，打到网关实例的请求会自动挑空闲工作实例计算并把结果带回（网关与计算节点分离部署见 [result-dispatch 示例](../../examples/result-dispatch/README.md)）。
 
 ## 怎么选后台能力
 
 | 你的业务场景 | 用哪个能力 |
 |---|---|
 | 当场等函数算完拿返回值，不想占网关 CPU | `#[dispatch]`（本篇） |
-| 放进后台慢慢跑，要落库、查进度、取消或失败重试 | Task（[后台任务](04-tasks.md)） |
-| 只发一条通知触发下游动作，不等结果 | Event（[事件](07-events.md)） |
-| 同一个房间或账户的内存状态必须在唯一节点串行读写 | Resident（[有状态房间](06-residents.md)） |
+| 放进后台慢慢跑，要落库、查进度、取消或失败重试 | Task（[后台任务](10-tasks.md)） |
+| 只发一条通知触发下游动作，不等结果 | Event（[事件](12-events.md)） |
+| 同一个房间或账户的内存状态必须在唯一节点串行读写 | Resident（[有状态房间](14-residents.md)） |
 
 ## 函数签名
 
 编写 `#[dispatch]` 函数的四条规则（完整合同见 [SPEC 第 7.8 节](../SPEC.md#78-result-dispatch)）：
 
 - 首个参数固定为 `ctx: &AppCtx`：任何能拿到 `AppCtx` 的地方都能直接调 `review(&ctx, text).await`（见 [上下文表](../SPEC.md#51-http)）。
-- 节点分流：单进程下直接在本地运行；多进程下挑开启了执行资格的节点运行（设了 `tasks.execution.enabled = false` 的纯网关进程只发不跑）。
+- 实例分流：单实例下直接在本地运行；多实例下挑开启了执行资格的实例运行（设了 `tasks.execution.enabled = false` 的纯网关实例只发不跑）。
 - 不自动带登录态：函数内的 `ctx.identity()` 恒为 `None`，权限校验在调用方做完后把用户 ID 当普通参数传进去（若需要自动透传登录身份，改用带 `dispatch` 参数的 `#[query]` 或 `#[mutation]`，见 [执行位置](../SPEC.md#执行位置)）。
 - 重构改名兼容：改函数名时加上 `#[dispatch(name = "旧函数名")]`，避免滚动升级期间新旧节点找不到函数（见 [跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)）。
 
 ## 错误与分类
 
-除 `&AppCtx` 外的参数、返回值和错误类型都要支持跨进程传输（需实现 `Serialize` 与 `Deserialize`，见 [载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)）：
+除 `&AppCtx` 外的参数、返回值和错误类型都要支持跨实例传输（需实现 `Serialize` 与 `Deserialize`，见 [载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)）：
 
 - 简单场景直接返回 `Result<T, AppErr>`：框架错误保留原分类，自己构造的 `AppErr` 按状态码归类（503 算未执行、其余 5xx 算结果未知、4xx 算确定失败）。
 - 自定义错误枚举派生 `kxed::CallFailure`：业务分支标 `#[call_failure(code = "..", status = 422, message = "..")]`（默认算已执行的确定结局 `Settled`，并自动生成转 `AppErr` 实现）；另留一个 `#[call_failure(transparent, from)]` 分支承接框架层 `DispatchError`。
 - 框架层 `DispatchError` 的三类结局（映射表见 [SPEC 第 5.1 节](../SPEC.md#51-http)）：
-  - 未执行（`NotExecuted`）：`Unavailable`、`NoExecutor`（如在运维命令进程里调用，见 [命令进程里各能力的结局](09-commands.md#命令进程里各能力的结局)），函数根本没跑，可放心重试。
+  - 未执行（`NotExecuted`）：`Unavailable`、`NoExecutor`（如在运维命令进程里调用，见 [命令进程里各能力的结局](04-commands.md#命令进程里各能力的结局)），函数根本没跑，可放心重试。
   - 确定失败（`Settled`）：`TooLarge`、`Encode`，重发也一样失败，需修参数。
   - 结果未知（`Indeterminate`）：`Timeout`、`Panic`，函数可能跑了一半，只有只读或幂等函数才能重发。
 

@@ -153,7 +153,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-- 统一收件人 `Uid`：接入 [认证](13-auth.md) 后不用从 URL 传用户名，直接传 `ctx.require_identity().await?.uid()`（后台任务里传 `Uid::of(&ctx.default_guard()?, id)`）；同一个 `Uid` 在站内信、WebSocket `push` 和 Livecell 通知条之间通用（见 [术语表](../GLOSSARY.md#notify)）。
+- 统一收件人 `Uid`：接入 [认证](07-auth.md) 后不用从 URL 传用户名，直接传 `ctx.require_identity().await?.uid()`（后台任务里传 `Uid::of(&ctx.default_guard()?, id)`）；同一个 `Uid` 在站内信、WebSocket `push` 和 Livecell 通知条之间通用（见 [术语表](../GLOSSARY.md#notify)）。
 
 ## 验证
 
@@ -273,7 +273,7 @@ async fn main() -> kxed::Result<()> {
 | 查积压与重放死信 | 运行 `cargo run -- notify status` 与 `notify dead list/retry/purge` |
 
 - 站内信与实时推送搭配：`database()` 直接写入收件箱表，`push()` 先写同事务 outbox 表再由后台推给当前在线连接（离线不补发）；重要通知同时勾选两者，用户在线能秒收弹窗，离线回来打开收件箱也不会漏看。
-- 多进程自动协同：多个实例连同一个数据库即可按租约分担 outbox 投递，并自动把实时推送路由到持有该用户连接的节点（见 [Notify N>1](../../crates/plugins/docs/NOTIFY.md#n1)）。
+- 多实例自动协同：多个实例连同一个数据库即可按租约分担 outbox 投递，并自动把实时推送路由到持有该用户连接的节点（见 [Notify N>1](../../crates/plugins/docs/NOTIFY.md#n1)）。
 
 ## 应用通道
 
@@ -326,6 +326,6 @@ App::new().plugin(NotifyPlugin::new().with_channel("mail", MailChannel))
 ## 参考
 
 - [Notify plugin](../../crates/plugins/docs/NOTIFY.md)：配置项、运维命令、指标与错误码
-- [关系数据库](16-database.md)：数据库迁移、写事务与游标分页
-- [WebSocket](03-websocket.md)：连接绑定用户标识与实时推送
+- [关系数据库](05-database.md)：数据库迁移、写事务与游标分页
+- [WebSocket](24-websocket.md)：连接绑定用户标识与实时推送
 - [mailer 示例](../../examples/mailer/README.md)：完整的自定义邮件通道与测试

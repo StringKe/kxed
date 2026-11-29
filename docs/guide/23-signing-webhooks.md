@@ -4,7 +4,7 @@
 
 ## 编写签名与回调接口
 
-工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](02-http.md)。生产环境中入站 webhook 遵循「先验原始字节签名与时间窗、再拦截重放、最后按事件 ID 幂等入库」的处理顺序：
+工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](18-http.md)。生产环境中入站 webhook 遵循「先验原始字节签名与时间窗、再拦截重放、最后按事件 ID 幂等入库」的处理顺序：
 
 ```mermaid
 flowchart LR
@@ -155,7 +155,7 @@ use std::time::Duration;
 async fn invite(ctx: AppCtx) -> Result<String, AppErr> {
     let link = ctx.signer()?.sign_url("/unsubscribe?u=7", Some(Duration::from_secs(86_400)))?;
     let token = ctx.signer()?.sign_token("invite", &7u64, Duration::from_secs(3_600))?;
-    let secret = ctx.crypto()?.encrypt_json("billing card", &serde_json::json!({"card": "4242"}))?;
+    let secret = ctx.crypto()?.encrypt_json("billing card", &kxed::serde_json::json!({"card": "4242"}))?;
     Ok(format!("{link} {token} {secret}"))
 }
 
@@ -200,4 +200,4 @@ router.route("/unsubscribe", get(|| async { "unsubscribed" }).layer(require_sign
 - [crypto README](../../crates/core/src/crypto/README.md)：密钥派生算法、密文格式与存量数据轮换步骤
 - [SPEC 的加密与签名](../SPEC.md#加密与签名)：各平台 webhook 的签名原文拼接与去重键规则
 - [webhook 示例](../../examples/webhook/README.md)：包含出站投递重试、死信与入站验签的完整工程
-- [认证](13-auth.md)：用户登录会话、受保护路由与角色授权
+- [认证](07-auth.md)：用户登录会话、受保护路由与角色授权

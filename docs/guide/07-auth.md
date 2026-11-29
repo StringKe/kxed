@@ -52,7 +52,7 @@ burst = 5
 新建 `src/auth.rs`：
 
 ```rust
-use kxed::access::{AccessError, Grants, GuardAccess};
+use kxed::access::{AccessError, GuardAccess};
 use kxed::config::SecretString;
 use kxed::identity::Identity;
 use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, StoredAuthSession};
@@ -233,14 +233,14 @@ reports
 
 ## 内建账户 JSON 路由与存储
 
-如果不想自己建用户表和手写登录逻辑，配合 `SeaOrmPlugin` 直接使用 `AuthPlugin::new().with_accounts()` 并挂载 `AccountApiPlugin::new("/api/auth")`，就能一键获得 `/login`、`/login/two-factor`、`/logout`、`/confirm-password`、`/totp` 和 `/totp/confirm` 标准接口（链式加 `.with_registration()` 开启注册接口，加 `.with_issuer("Books API")` 设置手机验证器显示名，详见 [账户 JSON 路由](../../crates/plugins/docs/AUTH-README.md#账户-json-路由)；需要定制路径见 [JSON API 的用户账户与登录](19-api.md#用户账户与登录)）。
+如果不想自己建用户表和手写登录逻辑，配合 `SeaOrmPlugin` 直接使用 `AuthPlugin::new().with_accounts()` 并挂载 `AccountApiPlugin::new("/api/auth")`，就能一键获得 `/login`、`/login/two-factor`、`/logout`、`/confirm-password`、`/totp` 和 `/totp/confirm` 标准接口（链式加 `.with_registration()` 开启注册接口，加 `.with_issuer("Books API")` 设置手机验证器显示名，详见 [账户 JSON 路由](../../crates/plugins/docs/AUTH-README.md#账户-json-路由)；需要定制路径见 [账户注册与登录接口](08-accounts.md)）。
 
-注意 `MemoryAuthStore` 只保存在单进程内存里，重启就会清空。正式上线或部署多进程时，请按下表选择合适的账户与会话接入方式（用户主键也会自动写入数据表的审计列，建议统一使用 `"1"` 这类整数文本，详见 [认证合同](../../crates/plugins/docs/AUTH.md)）：
+注意 `MemoryAuthStore` 只保存在单实例内存里，重启就会清空。正式上线或部署多实例集群时，请按下表选择合适的账户与会话接入方式（用户主键也会自动写入数据表的审计列，建议统一使用 `"1"` 这类整数文本，详见 [认证合同](../../crates/plugins/docs/AUTH.md)）：
 
 | 接入方式 | 适用场景 | 提供的能力 |
 | --- | --- | --- |
-| `AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, validator)` | 本地教程演示与单测 | 纯内存保存令牌会话，零外部依赖，进程重启即清空 |
-| `AuthPlugin::new().with_database(validator)` | 已有自建用户表、需多进程共享会话 | 会话存入业务关系数据库，账户有效性由你的 `validator` 核验 |
+| `AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, validator)` | 本地教程演示与单测 | 纯内存保存令牌会话，零外部依赖，实例重启即清空 |
+| `AuthPlugin::new().with_database(validator)` | 已有自建用户表、需多实例共享会话 | 会话存入业务关系数据库，账户有效性由你的 `validator` 核验 |
 | `AuthPlugin::new().with_accounts()` + `AccountApiPlugin` | 新项目开箱即用账户体系 | 自动创建 `kxed_users` 表并提供注册、登录、TOTP 两步验证与 `auth user` 运维命令 |
 
 ## 确认密码与两步验证设置
@@ -264,7 +264,7 @@ async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
 
 角色和权限列表由 `AuthPlugin::with_access` 注册（如果漏注册，所有权限检查都会返回 `403` 并在日志提示 `guard has no GuardAccess source`）。权限字符串支持 `*` 全通配和 `report.*` 前缀通配（见 [认证合同的角色与权限](../../crates/plugins/docs/AUTH.md#角色与权限)）；如果要签发只允许调少数接口的受限个人访问令牌，在 `LoginOptions` 里只填部分 `abilities` 即可（见 [AUTH 签发与使用](../../crates/plugins/docs/AUTH.md#签发与使用)）。
 
-日常业务写成 [Procedure](23-procedures.md) 时直接在函数宏上声明即可，与原生 HTTP 路由的对应关系如下：
+日常业务写成 [Procedure](02-procedures.md) 时直接在函数宏上声明即可，与原生 HTTP 路由的对应关系如下：
 
 | 权限控制需求 | Procedure 宏写法 | 原生 HTTP 路由写法 | 未通过时返回 |
 | --- | --- | --- | --- |
@@ -323,7 +323,7 @@ App::new()
 
 ## 参考
 
-- [签名 URL、加密与 webhook](18-signing-webhooks.md)：`app.key` 主密钥、限时签名链接、加密 Cookie 与 Webhook 验签
+- [签名 URL、加密与 webhook](23-signing-webhooks.md)：`app.key` 主密钥、限时签名链接、加密 Cookie 与 Webhook 验签
 - [`AUTH.md`](../../crates/plugins/docs/AUTH.md)：Cookie 会话、令牌存储边界、[认证事件](../../crates/plugins/docs/AUTH.md#认证事件) 与 [模拟登录](../../crates/plugins/docs/AUTH.md#模拟登录)
 - [auth README 的未登录跳转](../../crates/plugins/docs/AUTH-README.md#服务端渲染页面的未登录跳转) 与 [JSON 两步登录](../../crates/plugins/docs/AUTH-README.md#json-两步登录)
 - [审计字段](../AUDIT.md) 与 [fly-tenant 示例](../../examples/fly-tenant/README.md)

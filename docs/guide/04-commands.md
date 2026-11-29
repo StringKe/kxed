@@ -19,7 +19,7 @@ rust-version = "1.98.1"
 kxed = { version = "0.0.2-alpha", features = ["task-sqlite"] }
 ```
 
-下面我们先写一个故意报错转入死信队列的异步扣款任务 `ChargeCard`（异步队列详解见 [后台任务](04-tasks.md)），再写一个自定义命令 `ChargeOrder` 从命令行把指定订单送入扣款队列。新建 `src/orders.rs`：
+下面我们先写一个故意报错转入死信队列的异步扣款任务 `ChargeCard`（异步队列详解见 [后台任务](10-tasks.md)），再写一个自定义命令 `ChargeOrder` 从命令行把指定订单送入扣款队列。新建 `src/orders.rs`：
 
 ```rust
 use kxed::command::Record;
@@ -162,7 +162,7 @@ order  7
 | `help [<command>]` | 查看全部命令或某条子命令的参数说明 |
 
 > [!NOTE]
-> 执行 `down` / `up` 切换维护模式时，连接了共享数据库或任务存储会写入共享控制表（输出 `scope: shared`），所有节点同步生效；配置了多进程（如开启 `fabric.discovery.mode` 或 `fabric.seeds` 非空）却没配共享存储时，命令会以退出码 `69` 拒绝执行，防止只关掉单台机器。
+> 执行 `down` / `up` 切换维护模式时，连接了共享数据库或任务存储会写入共享控制表（输出 `scope: shared`），所有实例同步生效；配置了多实例集群（如开启 `fabric.discovery.mode` 或 `fabric.seeds` 非空）却没配共享存储时，命令会以退出码 `69` 拒绝执行，防止只关掉单台机器。
 
 开启对应官方插件或 feature 后，还会自动增加下面这些子命令（详细参数可跑 `./app help <command>` 查看）：
 
@@ -331,4 +331,4 @@ cargo run -- orders backlog
 
 - [task-queues 示例的死信运维](../../examples/task-queues/README.md#死信运维)：`task dead` 与 `cron list` 的完整实战流程
 - [plugin-stack 示例](../../examples/plugin-stack/README.md)：多插件工程下的自定义业务命令示例
-- [死信、优先级与队列](04-tasks.md#死信优先级与队列)：后台任务失败后的死信配置方式
+- [死信、优先级与队列](10-tasks.md#死信优先级与队列)：后台任务失败后的死信配置方式

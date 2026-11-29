@@ -4,7 +4,7 @@
 
 ## 编写路由与配置
 
-工程环境准备见 [第一个应用](01-start.md)，业务契约写法见 [Procedure](23-procedures.md)。
+工程环境准备见 [第一个应用](01-start.md)，业务契约写法见 [Procedure](02-procedures.md)。
 
 第 1 步，新建 `Cargo.toml`：
 
@@ -110,10 +110,10 @@ async fn main() -> kxed::Result<()> {
 | --- | --- | --- |
 | `AppCtx` | 读取全局共享状态、类型化配置、当前环境与数据库连接 | 任意位置 |
 | `Path<T>` / `Query<T>` | 解析 URL 路径参数或查询字符串，失败返回 400 JSON | 消费请求体的参数之前 |
-| `ClientIp` / `RequestScheme` / `PeerAddr` | 提取真实客户端 IP、请求协议或直连对端地址（见 [客户端 IP](15-tls-grpc.md#客户端-ip)） | 消费请求体的参数之前 |
+| `ClientIp` / `RequestScheme` / `PeerAddr` | 提取真实客户端 IP、请求协议或直连对端地址（见 [客户端 IP](25-tls-grpc.md#客户端-ip)） | 消费请求体的参数之前 |
 | `Json<T>` / `Form<T>` | 读取并反序列化请求体，格式不合法返回 400 JSON | 必须放在参数列表最后 |
 
-`#[derive(ConfigSection)]` 让结构体在应用启动前自动从配置文件和环境变量加载并完成校验（取值优先级见 [配置](08-config.md)）：
+`#[derive(ConfigSection)]` 让结构体在应用启动前自动从配置文件和环境变量加载并完成校验（取值优先级见 [配置](03-config.md)）：
 
 - **配置段命名空间**：默认去掉类型名末尾的 `Config` 并转为 snake_case（`ChatConfig` 对应 `config/chat.toml` 或 `[chat]`），可用 `#[config(namespace = "..")]` 修改。
 - **默认值与必填检查**：标了 `#[config(default = ..)]` 的字段自带默认值；未标默认值的字段缺失时，进程在启动前直接报错并指出配置键名与对应环境变量。
@@ -220,5 +220,5 @@ flowchart LR
 
 - [HTTP 参考](../HTTP.md)：路由挂载、分组中间件、`AppErr` 构造器与 `TestApp` 方法表
 - [SPEC 第 5.1 节](../SPEC.md#51-http)：HTTP 协议合同与上下文能力清单
-- [JSON API](19-api.md)：列表分页 `PageQuery`、OpenAPI 文档与出站 HTTP 客户端
+- [分页、OpenAPI 与外部 HTTP](22-openapi-http-client.md)：列表分页 `PageQuery`、OpenAPI 文档与出站 HTTP 客户端
 - [examples/http-features](../../examples/http-features/README.md)：请求体字段校验与多语言错误文案示例

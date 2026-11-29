@@ -581,7 +581,7 @@ ResourceError::validate_localized(&Validator::from_schema(Self::form()), data, v
 
 - 渲染函数不查库：`render` 是纯同步拼接 HTML，查数据库和调外部接口一律放在 `mount`、`event`、`info`、`query` 里执行，且每次查询都要带上 `Viewer` 的租户条件（开启审计列的实体在 `SeaOrmStore` 需打开审计以走软删除，见 [审计与软删除](FLY.md#审计与软删除)）。
 - 区分首次打开与断线重连：只有 `MountReason::Initial` 代表用户新打开页面（`Navigate` 是页内跳转，`Remount` 是跨节点重连恢复），一次性写操作只放在 `Initial` 分支或加幂等键保护。
-- 多进程文件上传与静态资源：多节点部署时，`UploadHandler` 必须存到对象存储（如 `ObjectStoreUploads`）或共享磁盘，并给文件字段配 `verify_token`（见 [租户权限与数据条件](FLY.md#租户权限与数据条件) 与 [livecell-cluster](../../../examples/livecell-cluster/README.md)）；各节点的 `livecell.assets.local_dir` 静态文件也要保持一致（见 [Livecell 多进程](../../../deploy/README.md#livecell-多进程)）。
+- 多实例文件上传与静态资源：多实例部署时，`UploadHandler` 必须存到对象存储（如 `ObjectStoreUploads`）或共享磁盘，并给文件字段配 `verify_token`（见 [租户权限与数据条件](FLY.md#租户权限与数据条件) 与 [livecell-cluster](../../../examples/livecell-cluster/README.md)）；各实例的 `livecell.assets.local_dir` 静态文件也要保持一致（见 [Livecell 多实例部署](../../../deploy/README.md#livecell-多进程)）。
 
 ### 服务端事件驱动页面自动刷新
 
@@ -669,7 +669,7 @@ key = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhO
 
 ### 表与迁移
 
-把 `SeaOrmAccountService::migrations()` 放在迁移列表最前面，后面接上文章表 `CreateArticles`，并写一个 `DemoSeeder` 供命令行灌入初始演示文章（`FlyAccountPlugin::seaorm` 会在启动时自动建好认证和 session 表，不用手写迁移；详见 [业务表迁移](../../plugins/docs/SEAORM.md#业务表迁移) 与 [迁移与演示数据](../../../docs/guide/20-migrations.md#演示数据)）。
+把 `SeaOrmAccountService::migrations()` 放在迁移列表最前面，后面接上文章表 `CreateArticles`，并写一个 `DemoSeeder` 供命令行灌入初始演示文章（`FlyAccountPlugin::seaorm` 会在启动时自动建好认证和 session 表，不用手写迁移；详见 [业务表迁移](../../plugins/docs/SEAORM.md#业务表迁移) 与 [迁移与演示数据](../../../docs/guide/06-migrations.md#演示数据)）。
 
 新建 `src/db.rs`：
 
@@ -923,7 +923,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-需要给租户管理员提供「成员管理页」，给平台运维提供「全站用户与租户管理页」时，只需定义角色枚举并挂上内置的 `members_resource` 与 `users_resource`（详见 [内置成员页与用户管理页](FLY.md#内置成员页与用户管理页) 与 [角色与权限](../../../docs/guide/13-auth.md#角色与权限)）：
+需要给租户管理员提供「成员管理页」，给平台运维提供「全站用户与租户管理页」时，只需定义角色枚举并挂上内置的 `members_resource` 与 `users_resource`（详见 [内置成员页与用户管理页](FLY.md#内置成员页与用户管理页) 与 [角色与权限](../../../docs/guide/07-auth.md#角色与权限)）：
 
 <!-- 不编译：这是上面 main 的扩展改法，可编译的完整版本见 examples/fly-tenant/src/main.rs -->
 ```rust,ignore
@@ -1089,7 +1089,7 @@ curl --silent --cookie cookies.txt http://127.0.0.1:8080/t/acme/articles | grep 
 Ship the admin panel
 ```
 
-现在用浏览器访问 `http://127.0.0.1:8080/t/acme/articles`，会自动跳到登录页；输入 `alice` 和 `newsroom-demo-password` 登录后回到文章列表，右上角自带个人账户菜单和租户切换下拉框。扩容多进程时只需共用同一个数据库与 `app.key`，按 [跑多进程](../../../docs/guide/10-cluster.md) 配好集群，并把限流切到 Redis 或设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（见 [fly-tenant](../../../examples/fly-tenant/README.md)）。
+现在用浏览器访问 `http://127.0.0.1:8080/t/acme/articles`，会自动跳到登录页；输入 `alice` 和 `newsroom-demo-password` 登录后回到文章列表，右上角自带个人账户菜单和租户切换下拉框。扩容多实例时只需共用同一个数据库与 `app.key`，按 [多实例集群](../../../docs/guide/16-cluster.md) 配好组网方式，并把限流切到 Redis 或设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（见 [fly-tenant](../../../examples/fly-tenant/README.md)）。
 
 ### 部署到反向代理之后
 
@@ -1102,7 +1102,7 @@ Ship the admin panel
 policy = "forwarded_headers"
 ```
 
-- 单层与多层代理：只有一层反向代理且后端端口不对外直连时，默认取 `X-Forwarded-For` 最右侧 IP 即可；前面经过 CDN 加网关多层代理时，用 `cidrs` 列出受信任代理网段（见 [客户端 IP](../../../docs/guide/15-tls-grpc.md#客户端-ip)）。登录限流、Livecell 连接准入和业务 `ClientIp` 都共用这一处还原结果。
+- 单层与多层代理：只有一层反向代理且后端端口不对外直连时，默认取 `X-Forwarded-For` 最右侧 IP 即可；前面经过 CDN 加网关多层代理时，用 `cidrs` 列出受信任代理网段（见 [客户端 IP](../../../docs/guide/25-tls-grpc.md#客户端-ip)）。登录限流、Livecell 连接准入和业务 `ClientIp` 都共用这一处还原结果。
 
 ## 8. 常见排错
 
@@ -1123,11 +1123,11 @@ policy = "forwarded_headers"
 | 在后台直接看任务积压、暂停队列和重放死信 | [`FLY.md` 的队列页与死信页](FLY.md#队列页与死信页) |
 | 顶栏一键跨模块全局搜索（`Panel::with_global_search()`） | [`FLY.md` 的全局搜索](FLY.md#全局搜索) |
 | 顶栏通知小铃铛与站内信抽屉 | [`FLY.md` 的通知中心](FLY.md#通知中心) |
-| 了解多进程下页面状态固定与跨节点转发 | [`LIVECELL.md` 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出) |
+| 了解多实例下页面状态固定与跨节点转发 | [`LIVECELL.md` 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出) |
 | 查阅全部表单字段、表格列与弹窗组件 | [`SDUI.md`](SDUI.md) |
 | 不启动浏览器直接用 `LiveTest` 写后台页面单测 | [`LIVECELL.md` 的组件测试驱动](LIVECELL.md#组件测试驱动) |
 | 查阅自定义页面的排版、空状态与错误页设计规范 | [`FLY-DESIGN.md`](FLY-DESIGN.md) |
-| 上线前核对多进程共享存储与反向代理配置清单 | [Livecell 多进程](../../../deploy/README.md#livecell-多进程) |
-| 数据库迁移与测试种子数据管理 | [迁移与演示数据](../../../docs/guide/20-migrations.md) |
+| 上线前核对多实例共享存储与反向代理配置清单 | [Livecell 多实例部署](../../../deploy/README.md#livecell-多进程) |
+| 数据库迁移与测试种子数据管理 | [迁移与演示数据](../../../docs/guide/06-migrations.md) |
 | 参考多租户、多角色完整可运行工程 | [fly-tenant 示例](../../../examples/fly-tenant/README.md) |
 | 参考多节点文件上传与实时广播完整工程 | [livecell-cluster 示例](../../../examples/livecell-cluster/README.md) |

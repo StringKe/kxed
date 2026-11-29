@@ -2,12 +2,12 @@
 
 把发邮件、生成报表这类耗时操作放进后台排队执行，接口不用干等，接上数据库后服务重启也不会丢。本篇用 `#[task]` 写一个统计词数的任务，由 `/digest` 接口提交并取回结果。
 
-一条任务从提交到结束的流转如下（多进程分担执行见 [多个进程怎样组成一个集群](../MODEL.md#多个进程怎样组成一个集群)）：
+一条任务从提交到结束的流转如下（多实例分担执行见 [多个进程怎样组成一个集群](../MODEL.md#多个进程怎样组成一个集群)）：
 
 ```mermaid
 flowchart TB
     h["接口调用 ctx.submit"] --> s["写入任务存储<br/>返回 TaskHandle"]
-    s --> w["空闲工作进程领取并运行 run"]
+    s --> w["空闲工作实例领取并运行 run"]
     w -->|"成功"| ok["保存结果<br/>handle.output 读回"]
     w -->|"失败且可重试"| rt["退避等待后重新入队"]
     rt --> w
@@ -255,7 +255,7 @@ async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskSt
 启用持久化存储只需要两步：
 
 - 打开存储特性：在依赖里启用 `task-sqlite`、`task-postgres`、`task-mysql` 或 `task-redis`；纯内存模式不支持死信、唯一键、互斥键和全局限速。
-- 选择存储库：优先读 `tasks.storage.url`；未配时默认共用业务 `database.url`；连业务库也没配时自动生成本地文件（记得把本地 `.sqlite*` 文件加入 `.gitignore`）。多进程部署只需指向同一个共享库与 `tasks.storage.namespace`（见 [Task 存储协议](../../crates/runtime/docs/STORAGE.md)）。
+- 选择存储库：优先读 `tasks.storage.url`；未配时默认共用业务 `database.url`；连业务库也没配时自动生成本地文件（记得把本地 `.sqlite*` 文件加入 `.gitignore`）。多实例部署只需指向同一个共享库与 `tasks.storage.namespace`（见 [Task 存储协议](../../crates/runtime/docs/STORAGE.md)）。
 
 ## 重试与错误分类
 
@@ -366,7 +366,7 @@ impl NormalTask for ExportReport {
 
 - 队列并发与分流：在 `tasks` 配置里用 `[queues.reports]` 单独设并发上限，用 `[routes]` 把已有任务改派到指定队列（见 [配置参考](../CONFIGURATION.md)）；同队列内轻重缓急用 `#[task(priority = "high")]` 或 `.priority(TaskPriority::Low)` 调整。
 - 暂停与调速：运行 `./app task queue pause/resume/update/list` 或在代码里调 `ctx.tasks()?.pause_queue` 等方法，一个轮询周期内在全集群生效；慢任务超过 `tasks.slow_threshold` 会打告警日志，可用 `#[task(slow = "5m")]` 单独放宽。
-- 死信重放：加了 `dead_letter` 的任务彻底失败后进入死信（触发告警 `KxedTaskDeadLettered`），用 [运维命令](09-commands.md) `./app task dead list` 查看、`retry <id>` 重放、`purge <id>` 清理（见 [死信运维](../../examples/task-queues/README.md#死信运维)），也可在后台路由里调 `ctx.tasks()?.dead_letters` 分页管理（见 [在自己的路由里处理死信](../../crates/runtime/docs/TASK.md)）。
+- 死信重放：加了 `dead_letter` 的任务彻底失败后进入死信（触发告警 `KxedTaskDeadLettered`），用 [运维命令](04-commands.md) `./app task dead list` 查看、`retry <id>` 重放、`purge <id>` 清理（见 [死信运维](../../examples/task-queues/README.md#死信运维)），也可在后台路由里调 `ctx.tasks()?.dead_letters` 分页管理（见 [在自己的路由里处理死信](../../crates/runtime/docs/TASK.md)）。
 
 ## 发送事务邮件
 
@@ -381,7 +381,7 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 }
 ```
 
-- 端到端防重：发布事件时带 `.key(format!("order:{customer}:{order}"))` 避免重复入队（见 [事件](07-events.md)），发信时用 `ctx.delivery_key()` 拼 `Message-ID` 让邮局去重；SMTP 临时拒收转 503 自动重试，永久退信转 4xx 直接进死信。
+- 端到端防重：发布事件时带 `.key(format!("order:{customer}:{order}"))` 避免重复入队（见 [事件](12-events.md)），发信时用 `ctx.delivery_key()` 拼 `Message-ID` 让邮局去重；SMTP 临时拒收转 503 自动重试，永久退信转 4xx 直接进死信。
 
 ## 测试
 
@@ -413,7 +413,7 @@ async fn digest_submits_one_word_count() {
 }
 ```
 
-第 3 步：挂载测试模块并运行 `cargo test`（原因见 [自动化测试](02-http.md#自动化测试)），到这一步 `src/main.rs` 的完整内容是：
+第 3 步：挂载测试模块并运行 `cargo test`（原因见 [自动化测试](18-http.md#自动化测试)），到这一步 `src/main.rs` 的完整内容是：
 
 ```rust
 mod jobs;
@@ -431,7 +431,7 @@ async fn main() -> kxed::Result<()> {
 测试后台任务时常用的辅助方法（详见 [测试工具说明](../../crates/kxed/src/testing/README.md)）：
 
 - 等待与断言：`app.drain_tasks().await` 等待队列全部跑完，`app.perform(task).await` 提交并直接拿结果；`assert_submitted::<T>`、`assert_submitted_times::<T>`、`assert_nothing_submitted` 检查提交记录（只想测入队不跑任务可设 `tasks.execution.enabled = false`）。
-- 事务与快进时钟：测 `.within(&txn)` 时把测试 `database.url` 指向临时文件并用 `app.wait_until(..)` 等待入账；调 `app.clock()` 快进时间可立即触发延迟任务与重试退避，测 Cron 需再调 `app.sync_cron_clock().await`（见 [停机积压与重叠](05-cron.md#停机积压与重叠)）。
+- 事务与快进时钟：测 `.within(&txn)` 时把测试 `database.url` 指向临时文件并用 `app.wait_until(..)` 等待入账；调 `app.clock()` 快进时间可立即触发延迟任务与重试退避，测 Cron 需再调 `app.sync_cron_clock().await`（见 [停机积压与重叠](11-cron.md#停机积压与重叠)）。
 
 ## 常见排错
 
@@ -446,4 +446,4 @@ async fn main() -> kxed::Result<()> {
 
 - [封闭类型和声明](../../crates/runtime/docs/TASK.md#1-封闭类型和声明) 与 [handle、状态和结果](../../crates/runtime/docs/TASK.md#2-taskidhandle状态和结果)
 - [任务队列示例](../../examples/task-queues/README.md)：多队列、优先级、死信与命名定时计划
-- [调用第三方 HTTP API](19-api.md#调用第三方-http-api)：在后台任务里调用外部接口
+- [调用第三方 HTTP API](22-openapi-http-client.md#调用第三方-http-api)：在后台任务里调用外部接口

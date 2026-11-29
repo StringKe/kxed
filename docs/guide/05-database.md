@@ -111,7 +111,6 @@ impl MigrationTrait for CreateNotes {
 use crate::note;
 use kxed::http::extract::Valid;
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, QueryOrder};
-use kxed::plugins::seaorm::Found;
 use kxed::prelude::*;
 
 #[derive(Serialize)]
@@ -183,7 +182,7 @@ pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCo
 为了测试写接口的角色保护，我们准备 `alice`（拥有 `editor` 角色）和 `bob`（无角色普通用户）两个账号，密码都是 `correct horse battery`（真实数据库项目在登录成功时顺手升级旧密码哈希参数的写法见 [auth README 的登录时升级哈希](../../crates/plugins/docs/AUTH-README.md#登录时升级哈希)）。新建 `src/auth.rs`：
 
 ```rust
-use kxed::access::{AccessError, Grants, GuardAccess};
+use kxed::access::{AccessError, GuardAccess};
 use kxed::config::SecretString;
 use kxed::identity::Identity;
 use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, StoredAuthSession};
@@ -328,7 +327,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 
 ## 用 Procedure 简化读写接口
 
-上面为了展示底层 HTTP 提取器使用了 `App::routes` 手写路由。日常写业务接口时，同一张 SeaORM 表可以直接搭配 `#[query]` 和 `#[mutation]` 编写，省掉手写 `Valid<Json<..>>`、状态码元组和路由表，还能同时获得 `/_rpc` 接口与前端 SDK 生成（详见 [Procedure](23-procedures.md)）：
+上面为了展示底层 HTTP 提取器使用了 `App::routes` 手写路由。日常写业务接口时，同一张 SeaORM 表可以直接搭配 `#[query]` 和 `#[mutation]` 编写，省掉手写 `Valid<Json<..>>`、状态码元组和路由表，还能同时获得 `/_rpc` 接口与前端 SDK 生成（详见 [Procedure](02-procedures.md)）：
 
 <!-- 不编译：示意同一张笔记表改用 Procedure 声明 REST 路由与校验权限的等价写法 -->
 ```rust,ignore
@@ -360,7 +359,7 @@ pub async fn store_note(ctx: &AppCtx, input: NoteInput) -> Result<NoteView, AppE
 | 场景需求 | 推荐写法 | 关键行为 |
 | --- | --- | --- |
 | 冲突自动重试事务 | `ctx.transaction(3, \|txn\| async move { .. })` | 死锁、序列化冲突或 SQLite 写锁繁忙（`503` `database_busy`）自动回滚重跑最多 3 次，外部调用放事务外（见 [事务与冲突重试](../../crates/plugins/docs/SEAORM.md#事务与冲突重试)） |
-| 第二个库与读写分离 | `ctx.db_of("analytics")?`、`ctx.read_db()?` | 配 `database.connections.analytics` 后按名取连接（漏配返 `500` `database_connection_missing`），只读查询调 `read_db`（见 [具名连接](../../crates/plugins/docs/SEAORM.md#具名连接)、[读写分离](../../crates/plugins/docs/SEAORM.md#读写分离)、[第二个数据库的迁移](20-migrations.md#第二个数据库)） |
+| 第二个库与读写分离 | `ctx.db_of("analytics")?`、`ctx.read_db()?` | 配 `database.connections.analytics` 后按名取连接（漏配返 `500` `database_connection_missing`），只读查询调 `read_db`（见 [具名连接](../../crates/plugins/docs/SEAORM.md#具名连接)、[读写分离](../../crates/plugins/docs/SEAORM.md#读写分离)、[第二个数据库的迁移](06-migrations.md#第二个数据库)） |
 | 乐观锁防并发覆盖 | `#[kxed::lock_version]` + `model.update_checked(&db)` | 版本号落后时返回 `409` `database_version_conflict`（多租户实体传 `(&ctx, &db)`，见 [乐观锁](../../crates/plugins/docs/SEAORM.md#乐观锁)） |
 
 ## 常见排错
@@ -374,6 +373,6 @@ pub async fn store_note(ctx: &AppCtx, input: NoteInput) -> Result<NoteView, AppE
 
 ## 参考
 
-- [Procedure](23-procedures.md)：配合 `ListSpec`、`Found<Entity>` 与 `Policy` 编写数据库业务接口
-- [迁移](20-migrations.md)：回滚重建表结构、填充初始数据与隔离测试数据库
+- [Procedure](02-procedures.md)：配合 `ListSpec`、`Found<Entity>` 与 `Policy` 编写数据库业务接口
+- [迁移](06-migrations.md)：回滚重建表结构、填充初始数据与隔离测试数据库
 - [SeaORM plugin](../../crates/plugins/docs/SEAORM.md) 与 [plugin-stack 示例](../../examples/plugin-stack/README.md)

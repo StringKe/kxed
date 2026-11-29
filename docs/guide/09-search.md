@@ -292,9 +292,9 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 - 第一次搜索不区分大小写命中了 `id` 为 `1` 和 `2` 的两条含 `rust` 的消息，第 3 条无关消息被排除。
 - 第二次加上 `room=lobby` 后，只保留在 `lobby` 房间发言的第 1 条记录，`total` 同步变为 `1`。
 
-## 扩容多进程与切换外部搜索引擎
+## 扩容多实例与切换外部搜索引擎
 
-- **跑多进程集群**：默认的 `database` 搜索后端直接查询共享关系数据库（PostgreSQL 下会自动使用 `to_tsvector` 计算词频相关度排序），多个进程只要连接同一个数据库就能协同工作（见 [跑多进程](10-cluster.md)）；如果配置成了纯内存搜索后端，节点数大于 1 时启动会直接报错拦截。
+- **跑多实例集群**：默认的 `database` 搜索后端直接查询共享关系数据库（PostgreSQL 下会自动使用 `to_tsvector` 计算词频相关度排序），多个实例只要连接同一个数据库就能协同工作（见 [多实例集群](16-cluster.md)）；如果配置成了纯内存搜索后端，多实例启动会直接报错拦截。
 - **切换到独立搜索引擎**：开启 Elasticsearch 或 OpenSearch 对应 feature 并修改 `search.engine` 即可，上面的 `archive` 和 `find` 业务代码一行不用改。切换后调用一次 `Search::import` 导入历史存量数据（未用 `with_sync` 的实体可调 `Search::prepare::<M>()` 建索引）。
 - **变更已上线索引字段**：修改线上已有索引的字段类型时，平滑重建步骤见 [改字段类型](../../crates/plugins/docs/SEARCH-SYNC.md#改字段类型)，完整示例见 [search 示例](../../examples/search/README.md) 与 [search 示例测试](../../examples/search/src/tests.rs)。
 
@@ -305,7 +305,7 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 | 新写入的记录一直搜不到 | 忘了开 `search.sync.enabled = true`，或写库后漏调了 `search.record::<M>(&txn, &model)` | 核对 `config/search.toml` 同步开关，运行 `cargo run -- search status` 查看待同步积压与死信 |
 | 加 `Filter::eq` 筛选时报字段不支持过滤 | 该字段未在 `Searchable::schema()` 的 `.filterable([..])` 列表中声明 | 把需要精确过滤的列名加入 `.filterable(["room"])` 并重建索引 |
 | SQLite 并发归档偶发锁冲突 | 用 `db.begin()` 开启了延迟事务，同时写业务表与 Outbox 时锁升级冲突 | 统一使用 `db.begin_write().await?` 开启立即写事务 |
-| 多进程启动拒绝内存搜索后端 | 集群节点数大于 1 时单机内存索引无法跨进程共享 | 保持默认的 `database` 后端，或切换为共享的 Elasticsearch / OpenSearch |
+| 多实例启动拒绝内存搜索后端 | 集群模式下单机内存索引无法跨实例共享 | 保持默认的 `database` 后端，或切换为共享的 Elasticsearch / OpenSearch |
 
 ## 参考
 

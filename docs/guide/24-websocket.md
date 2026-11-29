@@ -24,7 +24,7 @@ sequenceDiagram
 
 ## 编写聊天室服务
 
-工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](02-http.md)。
+工程基础见 [第一个应用](01-start.md) 与 [HTTP 路由](18-http.md)。
 
 第 1 步，新建 `Cargo.toml`：
 
@@ -37,7 +37,6 @@ rust-version = "1.98.1"
 
 [dependencies]
 kxed = "0.0.2-alpha"
-serde = { version = "1", features = ["derive"] }
 ```
 
 第 2 步，新建 `src/chat.rs`，定义入站发言结构 `Say`、出站广播事件 `Said` 与连接处理函数 `chat`：
@@ -45,7 +44,6 @@ serde = { version = "1", features = ["derive"] }
 ```rust
 use kxed::net::Ws;
 use kxed::prelude::*;
-use serde::{Deserialize, Serialize};
 
 pub(crate) const ROOM: &str = "rooms.lobby";
 
@@ -57,7 +55,6 @@ pub(crate) struct Say {
 
 /// 服务端向房间广播的事件载荷。
 #[event]
-#[derive(Serialize, Deserialize)]
 pub(crate) struct Said {
     pub(crate) from: String,
     pub(crate) text: String,
@@ -85,7 +82,7 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 
 - **连接生命周期**：`chat` 函数返回即关闭该条 WebSocket 连接；浏览器正常关闭标签页时 `socket.recv().await?` 返回 `None` 退出循环。
 - **单帧局部容错**：用 `let Ok(say) = frame.json::<Say>() else` 拦截畸形 JSON，回写错误提示后 `continue`，避免一条坏输入踢掉整条长连接。
-- **自动关联登录身份**：握手请求若携带有效会话或 Token，`socket.identity()` 直接拿到当前登录用户（见 [认证](13-auth.md)），未登录时回退为 `"guest"`。
+- **自动关联登录身份**：握手请求若携带有效会话或 Token，`socket.identity()` 直接拿到当前登录用户（见 [认证](07-auth.md)），未登录时回退为 `"guest"`。
 
 第 3 步，新建 `src/page.rs`，提供一个极简聊天网页用于浏览器实测：
 
@@ -193,7 +190,7 @@ websocat ws://127.0.0.1:8080/ws
 
 除了全员广播，服务端还可以精细控制房间进出、单用户推送与在线成员列表（Presence）：
 
-- **房间校验与数量上限**：调用 `join(topic)` 加入、`leave(topic)` 离开，单条连接最多同时加入 256 个 topic（超出返回 429 `topic_limit_exceeded`）。客户端发来的房间参数必须先经过白名单或数据库权限校验，需要维护权威房间状态时配合 [Resident](06-residents.md)。
+- **房间校验与数量上限**：调用 `join(topic)` 加入、`leave(topic)` 离开，单条连接最多同时加入 256 个 topic（超出返回 429 `topic_limit_exceeded`）。客户端发来的房间参数必须先经过白名单或数据库权限校验，需要维护权威房间状态时配合 [Resident](14-residents.md)。
 - **按用户定向推送**：已登录连接自动按用户 `Uid` 注册，服务端任意位置可调 `push(uid, event)` 向该用户的所有在线设备发消息；`push` 与 `broadcast` 均为尽力实时投递，不可丢业务请走 Task 或 durable 事件订阅。
 
 广播时若不想发回给当前发送者自身，可链式排除当前连接：
@@ -317,7 +314,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-运行 `cargo test` 即可验证两个客户端之间的实时广播（测试模块挂在 binary 内的原因见 [HTTP 路由的自动化测试](02-http.md#自动化测试)）。
+运行 `cargo test` 即可验证两个客户端之间的实时广播（测试模块挂在 binary 内的原因见 [HTTP 路由的自动化测试](18-http.md#自动化测试)）。
 
 ## 常见排错
 
@@ -330,5 +327,5 @@ async fn main() -> kxed::Result<()> {
 
 ## 参考
 
-- [WebSocket 参考](../WEBSOCKET.md)：`Ws` 完整方法表、relay 通道、Presence 成员表与多进程广播合同
-- [Procedure](23-procedures.md) 与 [流式 Procedure](24-procedure-streams.md)：常规请求响应与单向事件订阅推荐写法
+- [WebSocket 参考](../WEBSOCKET.md)：`Ws` 完整方法表、relay 通道、Presence 成员表与多实例广播合同
+- [Procedure](02-procedures.md) 与 [流式 Procedure](17-procedure-streams.md)：常规请求响应与单向事件订阅推荐写法
