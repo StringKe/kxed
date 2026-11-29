@@ -6,6 +6,24 @@
 
 暂无未发布变更。
 
+## [0.0.3-alpha]
+
+### Layer 0 通用工具库与核心协议增强
+
+- **独立工具与纯算法包（`kxed-utils`）**：新增 Layer 0 零运行时依赖 crate 并经 `kxed::utils` 重导出，默认 `default = []`，内置编解码（`codec`）、时间分桶（`time`）、文本清洗与公式注入防护（`text`）、排序/去重/分批（`algo`）、指数退避与抖动（`retry`）、CIDR 与私网地址判定（`net`）及敏感字段脱敏（`redact`）；压缩、对称/哈希密码学、RSA、ULID/UUIDv7 与图算法分别通过 `utils-compression`、`utils-crypto`、`utils-crypto-rsa`、`utils-id`、`utils-algo-graph` 及 `utils-all` 按需开启，工作区同步收敛为 13-Crate 6 层拓扑。
+- **域名隔离路由树（`Router::host` / `Router::host_from_config`）**：支持按规范化 `Host` 头与 HTTP/2 `:authority` 隔离不同域名路由树，命中已注册 Host 的请求绝不回退默认路由树，并在 `./app routes` 中展示对应 Host 绑定列。
+- **Livecell `JsIsland` 桥接与新内联图表（`kxed-livecell`）**：新增 `JsIsland` 生命周期桥接组件与 `window.$kxed.registerIsland` 严格 CSP 前端挂载接口，支持无缝托管外部可视化或画布组件；`ChartWidget` 新增纯服务端 SVG 漏斗图（`ChartKind::Funnel`）与二维热力图（`ChartKind::Heatmap`）。
+- **Fly 管理后台个人 API Token 自助页（`livecell-fly`）**：在后台个人中心内置白名单 ability 校验、一次性明文展示、防模拟登录越权与 `kxed_audit_log` 审计联动的个人 API Token 自助签发与吊销页面。
+
+### 新增官方插件与高吞吐原语
+
+- **SeaORM 强类型增量预聚合引擎（`rollups`）**：提供 `RollupKey`、`RollupSlice`、`RollupMeasures` 派生宏与双账本迁移，在 TiDB（`AS OF TIMESTAMP`）、PostgreSQL / MySQL（`REPEATABLE READ READ ONLY`）与 SQLite 一致只读快照内重算变更切片并按逐格 Diff 写入净变化行，在单一全局水位线 `ReportCutoff` 原子发布；内置多实例防脑裂写锁、抗压拆批与 3 次连崩熔断、跨服务增量事实流 `FactFeed` / `SinceCursor`、6 条运维命令（`rollups status/run/check/worker run/refresh/crash reset`）及配套可实跑教程 [增量预聚合](docs/guide/30-rollups.md)。
+- **CSV / XLSX 全链路导入导出（`spreadsheet` / `spreadsheet-xlsx`）**：基于纯 Rust 零 C 依赖方案（`calamine` 与 `rust_xlsxwriter`）提供统一 `TabularSchema` 驱动的标准模板导出、表头别名映射、公式注入防护、Zip Bomb 预检、`AllOrNothing` / `PartialCommit` 事务落库、可修改重传错误行回执、游标分页流式导出、SeaORM 强类型导入、异步大表编排及 Fly 管理后台可插拔导出/导入集成。
+- **SMTP 邮件与通知通道（`mail`）**：基于 `lettre`（仅启用 rustls `ring`，无 OpenSSL 与 `aws-lc-rs` 依赖）提供 `MailPlugin`、`Mailer`、单测替身 `MailFake`、`object-store` 附件流式拉取及 `NotifyPlugin` 的 `SmtpChannel`。
+- **JSON-RPC 2.0 双向桥接与 MCP 后台治理模式（`rpc-jsonrpc` / `rpc-mcp`）**：为 `#[query]` 与 `#[mutation]` 扩展 `group`、`risk`、`dry_run` 属性及 `ctx.is_dry_run()`、`ctx.expected_version()`；新增 `JsonRpcPlugin` 与 `JsonRpcClient` 双向桥接；为 `McpPlugin::with_governance_mode()` 增加 `search_tools` / `execute_tools` 两步发现、高风险 dry-run 预览与 SeaORM `#[lock_version]` 乐观锁冲突结构化提示。
+- **客户端设备识别与规则热更新（`device` / `device-update`）**：提供零新增外部 crate 的 User-Agent 与 Client Hints 解析、国产机型与 WebView 识别、LRU 缓存以及 SHA-256 校验原子热更新。
+- **高吞吐通用攒批管道（`batch-ingest` / `batch-ingest-redis`）**：提供按条数、字节与时间三触发刷新、Reject / Wait 双背压策略、Poisoned 毒丸二分隔离、优雅停机零丢数排空以及已并入 `cluster-backends` 的 Redis Streams 集群后端。
+
 ## [0.0.2-alpha]
 
 ### 架构与依赖收敛

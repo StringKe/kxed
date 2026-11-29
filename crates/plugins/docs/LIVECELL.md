@@ -6,12 +6,12 @@
 
 ## 快速上手
 
-日常应用启用主包 `kxed = { version = "0.0.2-alpha", features = ["livecell-sdui"] }` 即可（见[仓库 README 快速开始](../../../README.md#快速开始)）。脱离 `kxed` 主包单独组装 `kxed-core` 宿主时，在 `Cargo.toml` 中声明：
+日常应用启用主包 `kxed = { version = "0.0.3-alpha", features = ["livecell-sdui"] }` 即可（见[仓库 README 快速开始](../../../README.md#快速开始)）。脱离 `kxed` 主包单独组装 `kxed-core` 宿主时，在 `Cargo.toml` 中声明：
 
 ```toml
 [dependencies]
-kxed-core = "0.0.2-alpha"
-kxed-plugins = { version = "0.0.2-alpha", features = ["livecell-sdui"] }
+kxed-core = "0.0.3-alpha"
+kxed-plugins = { version = "0.0.3-alpha", features = ["livecell-sdui"] }
 ```
 
 可选 feature 对照表：

@@ -10,4 +10,4 @@ keywords = ["backend", "framework", "async", "websocket", "cluster"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
 
 [dependencies]
-kxed = { version = "=0.0.2-alpha", features = ["redis-tls", "task-sqlite"] }
+kxed = { version = "=0.0.3-alpha", features = ["redis-tls", "task-sqlite"] }

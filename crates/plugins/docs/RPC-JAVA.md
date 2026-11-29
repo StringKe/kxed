@@ -8,11 +8,11 @@
 
 ### 第 1 步：开启特性并生成 `.java` 源文件
 
-在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-java` 特性（或独立依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["rpc-java"] }`）：
+在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-java` 特性（或独立依赖 `kxed-plugins = { version = "0.0.3-alpha", features = ["rpc-java"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.2-alpha", features = ["rpc-java"] }
+kxed = { version = "0.0.3-alpha", features = ["rpc-java"] }
 ```
 
 导出契约描述并指定包名生成客户端类（类名自动取自输出文件名，`--check` 用于门禁校验文件是否已同步更新）：

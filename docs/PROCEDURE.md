@@ -8,7 +8,7 @@ Procedure 是 kxed 编写业务接口的标准方式：在异步函数上标注 
 
 ```toml
 [dependencies]
-kxed = "0.0.2-alpha"
+kxed = "0.0.3-alpha"
 ```
 
 下面一个单文件 `src/main.rs` 同时声明查询（`#[query]`）、写入（`#[mutation]`）与实时事件流订阅（`#[subscription]`）：

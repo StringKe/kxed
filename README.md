@@ -20,7 +20,7 @@ kxed 是面向业务交付的全栈 Rust 后端框架：写一份 Rust 代码，
 用 `#[query]`、`#[mutation]` 与 `#[subscription]` 声明一套强类型业务契约，即可同时暴露标准 REST 路由、`POST /_rpc/{name}`、WebSocket 多路复用实时流、JSON-RPC 2.0、服务端驱动交互界面（Livecell / SDUI / Fly）、桌面端（Tauri）与 AI 工具服务（MCP 含后台治理模式）。
 
 > [!IMPORTANT]
-> **Alpha 预发布声明（`0.0.2-alpha`）**：kxed 版本与发布体系支持 `0.0.x-alpha` -> `0.0.x-beta` -> `0.0.x` 正式版三档演进（第 1 位大版本、第 2 位小版本当前均为 `0`，第 3 位为日常发布递增序号及阶段后缀）。当前处于 Alpha 阶段（`0.0.2-alpha`，后续日常发版依次递增为 `0.0.3-alpha`、`0.0.4-alpha`），发布门禁锁定仅放行 `0.0.x-alpha` 预发布版，不发布正式版；公开 API、配置项与内部集群协议在 Alpha 迭代间可能调整，接入时请固定版本号并查阅 [变更记录](CHANGELOG.md) 与 [发布流程](docs/RELEASING.md)。
+> **Alpha 预发布声明（`0.0.3-alpha`）**：kxed 版本与发布体系支持 `0.0.x-alpha` -> `0.0.x-beta` -> `0.0.x` 正式版三档演进（第 1 位大版本、第 2 位小版本当前均为 `0`，第 3 位为日常发布递增序号及阶段后缀）。当前处于 Alpha 阶段（`0.0.3-alpha`，后续日常发版依次递增为 `0.0.3-alpha`、`0.0.4-alpha`），发布门禁锁定仅放行 `0.0.x-alpha` 预发布版，不发布正式版；公开 API、配置项与内部集群协议在 Alpha 迭代间可能调整，接入时请固定版本号并查阅 [变更记录](CHANGELOG.md) 与 [发布流程](docs/RELEASING.md)。
 
 ```mermaid
 flowchart LR
@@ -33,17 +33,17 @@ flowchart LR
 
 ### 第 1 步：创建工程并添加依赖
 
-安装 Rust `1.98.1`（或更新稳定版）后，新建项目并通过 crates.io 引入 `kxed`（运行 `cargo add kxed@0.0.2-alpha`，或直接编辑 `Cargo.toml`）：
+安装 Rust `1.98.1`（或更新稳定版）后，新建项目并通过 crates.io 引入 `kxed`（运行 `cargo add kxed@0.0.3-alpha`，或直接编辑 `Cargo.toml`）：
 
 ```toml
 [package]
 name = "my-backend"
-version = "0.0.2-alpha"
+version = "0.0.3-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.2-alpha"
+kxed = "0.0.3-alpha"
 ```
 
 ### 第 2 步：编写双模业务服务 `src/main.rs`
@@ -106,7 +106,7 @@ curl -i -X POST http://127.0.0.1:8080/_rpc/notes.create -H 'content-type: applic
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.2-alpha", features = ["security", "auth", "session", "seaorm-postgres", "livecell-fly"] }
+kxed = { version = "0.0.3-alpha", features = ["security", "auth", "session", "seaorm-postgres", "livecell-fly"] }
 ```
 
 ## 核心能力一览

@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `openapi` 特性（`ToSchema` 派生宏已随 `kxed::prelude::*` 导出，无需额外在依赖中添加 `utoipa`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["openapi"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `openapi` 特性（`ToSchema` 派生宏已随 `kxed::prelude::*` 导出，无需额外在依赖中添加 `utoipa`；独立组装可依赖 `kxed-plugins = { version = "0.0.3-alpha", features = ["openapi"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.2-alpha", features = ["openapi"] }
+kxed = { version = "0.0.3-alpha", features = ["openapi"] }
 ```
 
 在应用配置文件中指定文档标题与在线参考页路径（若启用了 `AuthPlugin`，将文档路径加入 `auth.anonymous_paths` 即可匿名浏览）：

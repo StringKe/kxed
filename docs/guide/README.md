@@ -84,7 +84,7 @@ flowchart LR
 3. 打开终端 2 执行 `## 验证` 小节里的 `curl` 或子命令，核对终端输出是否与预期一致（预期输出里的 `<n>` 表示随运行变化的计数或进程号）。
 
 > [!TIP]
-> 所有教程默认使用内存或本地 SQLite 文件，不需要安装外部数据库服务，在 `Cargo.toml` 直接引入 crates.io 上的 `kxed = "0.0.2-alpha"` 即可独立编译运行。
+> 所有教程默认使用内存或本地 SQLite 文件，不需要安装外部数据库服务，在 `Cargo.toml` 直接引入 crates.io 上的 `kxed = "0.0.3-alpha"` 即可独立编译运行。
 
 如果你想直接运行组装好的完整项目，克隆仓库（`git clone https://github.com/StringKe/kxed.git`）后可以查看 [`examples/full-backend`](../../examples/full-backend/README.md) 或浏览 [示例目录](../../examples/README.md)。想先了解整体设计可看 [运行模型](../MODEL.md)，查精确状态码看 [产品规格](../SPEC.md)，查概念定义看 [术语表](../GLOSSARY.md)。
 
