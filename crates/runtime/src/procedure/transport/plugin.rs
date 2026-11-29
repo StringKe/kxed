@@ -130,7 +130,7 @@ impl Plugin for ProcedurePlugin {
         let config = probe.config::<RpcConfig>()?;
         if config.remote.is_some() && cfg!(not(feature = "procedure-client")) {
             return Err(PluginError::config(
-                "rpc.remote needs the `procedure-client` feature on `kxed` (or `client` on `kxed-procedure`)",
+                "rpc.remote needs the `procedure-client` feature on `kxed` (or `procedure-client` on `kxed-runtime`)",
             ));
         }
         #[cfg(feature = "procedure-client")]

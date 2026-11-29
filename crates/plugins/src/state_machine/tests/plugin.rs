@@ -2,8 +2,9 @@ use crate::state_machine::tests::core::{order_definition, OrderData, OrderEvent,
 use crate::state_machine::{
     FireOptions, MemoryStateMachineStore, StateMachineHandle, StateMachinePlugin,
 };
-use kxed_core::plugin::LifecyclePhase;
+use kxed_core::plugin::{LifecyclePhase, Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
+use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology};
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
 
@@ -73,4 +74,46 @@ async fn invalid_config_fails_closed() {
         .err()
         .expect("zero max_history_per_entity must fail closed");
     assert!(err.to_string().contains("max_history_per_entity"));
+}
+
+#[tokio::test]
+async fn clustered_memory_backend_requires_process_local_acknowledgement() {
+    let config = ConfigLoader::testing().load().unwrap();
+    let probe = ProcessLocalProbe::new(config, Vec::new());
+    let uses = StateMachinePlugin::new()
+        .process_local_surfaces(&probe)
+        .unwrap();
+    assert_eq!(uses.len(), 1);
+    assert_eq!(uses[0].surface, ProcessLocalSurface::StateMachine);
+    assert!(
+        StateMachinePlugin::adapter(MemoryStateMachineStore::default())
+            .process_local_surfaces(&probe)
+            .unwrap()
+            .is_empty()
+    );
+
+    let denied = PluginHarness::new()
+        .topology(ProcessTopology::cluster())
+        .plugin(StateMachinePlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("clustered memory state_machine must fail closed");
+    assert!(denied.is_configuration(), "{denied}");
+    let message = denied.to_string();
+    assert!(message.contains("state_machine"), "{message}");
+    assert!(
+        message.contains("fabric.allow_process_local = [\"state_machine\"]"),
+        "{message}"
+    );
+
+    let acknowledged = ProcessTopology::cluster();
+    acknowledged.allow_process_local(ProcessLocalSurface::StateMachine);
+    let mut running = PluginHarness::new()
+        .topology(acknowledged)
+        .plugin(StateMachinePlugin::new())
+        .boot()
+        .await
+        .expect("acknowledged state_machine should boot in cluster");
+    running.shutdown().await.unwrap();
 }

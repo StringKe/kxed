@@ -43,7 +43,7 @@ impl Plugin for IpPlugin {
         }
         #[cfg(not(feature = "ip-update"))]
         return Err(PluginError::config(
-            "ip.update.url needs the kxed-plugin-ip `update` feature (kxed feature `ip-update`)",
+            "ip.update.url needs the kxed feature `ip-update` (kxed-plugins feature `ip-update`)",
         ));
         #[cfg(feature = "ip-update")]
         Ok(())

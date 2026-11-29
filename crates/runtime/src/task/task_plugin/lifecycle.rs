@@ -78,18 +78,19 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 .map_err(|error| error.to_string())?;
         }
         self.open_maintenance(&ctx).await?;
-        let service = TaskService::with_host(
-            self.settings.clone(),
-            self.adapter.clone(),
-            self.cron_placement.clone(),
-            self.control.clone(),
-            ctx.app_state(),
-            self.store.clone(),
-            Some(ctx.activation()),
-        )
+        let maintenance = self.maintenance_source();
+        let service = TaskService::from_host_config(crate::task::service::HostConfig {
+            settings: self.settings.clone(),
+            adapter: self.adapter.clone(),
+            cron_placement: self.cron_placement.clone(),
+            control: self.control.clone(),
+            state: ctx.app_state(),
+            store: self.store.clone(),
+            activation: Some(ctx.activation()),
+            maintenance,
+        })
         .map_err(|error| error.to_string())?;
         self.service = Some(service.clone());
-        self.attach_maintenance(&service);
         service.attach_middleware(self.middleware.iter().cloned().collect());
         service
             .census_names(self.settings.storage_startup_timeout)

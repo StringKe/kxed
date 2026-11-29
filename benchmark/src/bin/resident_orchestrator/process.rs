@@ -123,7 +123,7 @@ pub(super) fn lease_duration() -> Duration {
     Duration::from_millis(500)
 }
 
-/// `fabric.node_id` 与 `fabric.generation` 必须成对给出（`crates/fabric/src/config/mod.rs` 的 `identity`），否则启动就被拒绝。
+/// `fabric.node_id` 与 `fabric.generation` 必须成对给出（`crates/runtime/src/fabric/config/mod.rs` 的 `identity`），否则启动就被拒绝。
 /// 显式身份让 HRW 排名跨重启稳定，R8 的「同 NodeId 重启后重新赢回同一个 key」才有确定的期望。
 fn node_id_of(index: usize) -> String {
     format!(

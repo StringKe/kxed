@@ -122,7 +122,7 @@ async fn sqlite_concurrent_attempts_from_one_source_stay_within_its_quota() {
     std::fs::remove_file(path).unwrap();
 }
 
-/// 混合成功与失败的并发登录中，抵达账户表的失败尝试仍不超过 `SOURCE_QUOTA`（退回与扣减交错的原子性由 `kxed-plugin-security` 的 `refund_contract` 覆盖）。
+/// 混合成功与失败的并发登录中，抵达账户表的失败尝试仍不超过 `SOURCE_QUOTA`（退回与扣减交错的原子性由 `kxed-plugins::security` 的 `refund_contract` 覆盖）。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sqlite_failures_among_concurrent_successes_stay_within_the_source_quota() {
     let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("interleaved")));

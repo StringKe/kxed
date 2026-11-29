@@ -28,7 +28,7 @@ async fn post(addr: SocketAddr, request_id: &str) -> String {
     read_until(&mut client, "\r\n\r\n").await
 }
 
-/// 模拟 `kxed-plugin-seaorm` 每条语句后写的事件：手写 SQL 里内联的字面量在记录里只剩 `?`。
+/// 模拟 `kxed-plugins::seaorm` 每条语句后写的事件：手写 SQL 里内联的字面量在记录里只剩 `?`。
 async fn order(body: String) -> &'static str {
     tracing::trace!(
         target: "kxed_plugins::seaorm::query_metrics",

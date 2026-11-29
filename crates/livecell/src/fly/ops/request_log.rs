@@ -2,7 +2,7 @@ use crate::fly::ResourceError;
 use crate::sdui::ComponentFuture;
 use std::time::{Duration, SystemTime};
 
-/// 一个业务请求的摘要，与 `kxed-plugin-inspect` 的同名类型字段一一对应。只有路由模板、方法、状态码与 `x-request-id`，不含 query string、请求头、cookie 与请求体；`id` 是持有进程内递增的序号。
+/// 一个业务请求的摘要，与 `kxed-plugins::inspect` 的同名类型字段一一对应。只有路由模板、方法、状态码与 `x-request-id`，不含 query string、请求头、cookie 与请求体；`id` 是持有进程内递增的序号。
 #[derive(Clone, Debug, PartialEq)]
 pub struct InspectedRequest {
     pub id: u64,

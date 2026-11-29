@@ -1,4 +1,4 @@
-//! `kxed-procedure` 自身登记的内置 procedure：`session.current` 与 `upload.begin`。`task.status` 与 `task.cancel` 由 facade 注册：Task 的元数据在 `kxed-task`，本 crate 只依赖 `kxed-core`。保留前缀由宏在编译期挡住，应用不能占用。
+//! `kxed-runtime::procedure` 自身登记的内置 procedure：`session.current` 与 `upload.begin`。`task.status` 与 `task.cancel` 由 facade 注册：Task 的元数据在 `kxed-runtime::task`，本模块只依赖 `kxed-core`。保留前缀由宏在编译期挡住，应用不能占用。
 
 use crate::procedure::{
     mutation, query, UploadService, UploadTicket, UPLOAD_VERIFIER_NOT_REGISTERED,

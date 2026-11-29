@@ -1,5 +1,5 @@
 //! dispatch 应答与 Resident 业务错误把 `AppErr` 编进 wire，形状是 `(status, message, code, retry_after_secs, details, fields, violations, failure)` 八元组，`violations` 每项是 `(field, rule, params, message)`，`failure` 是 `Option<(FailureClass, bool)>`，即转换时记下的分类与 `may_have_executed`。
-//! WireShape 指纹只含类型名，布局由 `capabilities/resident/tests/integration/wire_golden.rs` 钉住，变化须抬升 `HELLO_VERSION`。
+//! WireShape 指纹只含类型名，布局由 `crates/runtime/tests/resident/integration/wire_golden.rs` 钉住，变化须抬升 `HELLO_VERSION`。
 
 use super::{AppErr, Failure, FailureClass, FieldErrors};
 use crate::handler::FieldViolation;

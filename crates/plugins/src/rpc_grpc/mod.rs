@@ -1,5 +1,5 @@
 //! procedure 的 gRPC 适配器：describe 文档生成 descriptor 与 `.proto` 文本，动态 service 挂进 HTTP 路由。
-//! 一个 package、一个 service，每个对外 procedure 一个 method；授权、校验、限流、幂等与错误码走 `kxed-procedure` 的 `Session`。
+//! 一个 package、一个 service，每个对外 procedure 一个 method；授权、校验、限流、幂等与错误码走 `kxed-runtime::procedure` 的 `Session`。
 
 mod descriptor;
 mod service;

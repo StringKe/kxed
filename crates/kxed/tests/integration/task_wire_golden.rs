@@ -1,6 +1,6 @@
 //! Task 远端执行请求与应答的 postcard 字节。它们不进 wire 形状表，布局一变，混版本进程只会在解码处失败或错读尾字段；
-//! 字节变化必须抬升 `HELLO_VERSION`，让 Hello 握手拒绝混版本对端。`kxed-task` 不依赖 Fabric，版本绑定放在 facade。
-//! 带租约 fenced 帧的前缀与租约布局由 `capabilities/task/src/durable/remote/golden.rs` 钉住。
+//! 字节变化必须抬升 `HELLO_VERSION`，让 Hello 握手拒绝混版本对端。`kxed-runtime::task` 不依赖 Fabric，版本绑定放在 facade。
+//! 带租约 fenced 帧的前缀与租约布局由 `crates/runtime/src/task/durable/remote/golden.rs` 钉住。
 
 use bytes::Bytes;
 use kxed_core::audit::Actor;
@@ -13,7 +13,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
 /// 11 只改了业务载荷的编码，12 只提升了 KIND_RESERVED，14 与 15 只加了 Presence 的帧，这里的信封字节与 10 相同；
-/// 17 在请求末尾加了内存模式的检查点进度，应答加了推迟；18 只改了载荷里 `TaskIdentity` 的字段（字节钉在 `kxed-task` 的 remote golden），信封不变。
+/// 17 在请求末尾加了内存模式的检查点进度，应答加了推迟；18 只改了载荷里 `TaskIdentity` 的字段（字节钉在 `kxed-runtime::task` 的 remote golden），信封不变。
 const PINNED: &[(u8, &[(&str, &str)])] = &[
     (10, ENVELOPES),
     (11, ENVELOPES),

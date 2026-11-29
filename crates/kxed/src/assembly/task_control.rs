@@ -17,7 +17,7 @@ use std::time::Duration;
 /// 全部 ask 共用一个 control_timeout，到期仍未发出的对端记为未送达：卡住的对端占满并发槽时，查询也不会成倍拉长。
 const FANOUT_CONCURRENCY: usize = 8;
 
-/// facade 私有控制面 adapter：把 owner 的 `NodeId` 装进不透明 tag，`kxed-task` 与业务代码都拿不到 NodeId。
+/// facade 私有控制面 adapter：把 owner 的 `NodeId` 装进不透明 tag，`kxed-runtime::task` 与业务代码都拿不到 NodeId。
 #[derive(Clone)]
 pub(crate) struct FabricTaskControlAdapter {
     fabric: FabricHandle,

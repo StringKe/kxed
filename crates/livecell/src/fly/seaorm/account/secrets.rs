@@ -1,6 +1,6 @@
 //! TOTP 密钥的落库加密接口。数据库泄露时 TOTP 密钥不随之泄露；实现把密文绑定到用户 id，密文被挪到另一个账户的行里解不开。
 
-/// Fly 不依赖 `kxed-core`，加密由宿主接入：`kxed-plugin-livecell` 的 `TotpVault` 用应用主密钥 `Crypto` 实现它。
+/// Fly 不依赖 `kxed-core`，加密由宿主接入：`kxed-plugins::livecell` 的 `TotpVault` 用应用主密钥 `Crypto` 实现它。
 /// 所有进程必须用同一组密钥：一个进程写入的密文另一个进程要能解开。
 pub trait TotpSealer: Send + Sync + 'static {
     /// 加密 `plaintext` 并绑定 `user`；取不到系统随机数时返回 `None`。

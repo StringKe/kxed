@@ -578,7 +578,7 @@ required-features = ["auth"]
 [[test]]
 name = "auth_outage_sql"
 path = "tests/auth/outage_sql/main.rs"
-required-features = ["auth-sqlite"]
+required-features = ["auth-sql"]
 
 [[test]]
 name = "auth_password_capacity"
@@ -658,7 +658,7 @@ required-features = ["inspect", "seaorm-sqlite"]
 [[test]]
 name = "ip_integration"
 path = "tests/ip/integration/main.rs"
-required-features = ["ip-update"]
+required-features = ["ip"]
 
 [[test]]
 name = "ledger_integration"
@@ -783,7 +783,7 @@ required-features = ["rpc-ts"]
 [[test]]
 name = "seaorm_audit"
 path = "tests/seaorm/audit/main.rs"
-required-features = ["seaorm-sqlite"]
+required-features = ["seaorm"]
 
 [[test]]
 name = "seaorm_audit_startup"
@@ -833,12 +833,12 @@ required-features = ["seaorm-mysql"]
 [[test]]
 name = "seaorm_read_replica"
 path = "tests/seaorm/read_replica.rs"
-required-features = ["seaorm-sqlite"]
+required-features = ["seaorm"]
 
 [[test]]
 name = "seaorm_tenant"
 path = "tests/seaorm/tenant/main.rs"
-required-features = ["seaorm-sqlite"]
+required-features = ["seaorm"]
 
 [[test]]
 name = "seaorm_transaction"
@@ -883,7 +883,7 @@ required-features = ["session", "seaorm-sqlite"]
 [[test]]
 name = "session_sql_shared"
 path = "tests/session/sql_shared.rs"
-required-features = ["session", "seaorm-postgres", "seaorm-mysql"]
+required-features = ["session", "seaorm"]
 
 [[test]]
 name = "session_topology"

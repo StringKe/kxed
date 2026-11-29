@@ -5,7 +5,10 @@ use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
+use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use std::sync::Arc;
+
+const PROCESS_LOCAL_MEMORY: &str = "state_machine.backend = \"memory\" stores instances in process memory and loses transitions across restarts or peers; use state_machine.backend = \"database\" with SeaOrmPlugin or \"redis\" with RedisPlugin (facade feature state-machine-redis or cluster-backends), or set fabric.allow_process_local = [\"state_machine\"]";
 
 enum StoreSource {
     Configured,
@@ -58,6 +61,23 @@ impl Plugin for StateMachinePlugin {
         if matches!(self.source, StoreSource::Configured) {
             declaration.after::<crate::seaorm::SeaOrmPlugin>();
         }
+    }
+
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        if !matches!(self.source, StoreSource::Configured) {
+            return Ok(Vec::new());
+        }
+        let config = probe.config::<StateMachineConfig>()?;
+        Ok(match config.backend {
+            StateMachineBackendKind::Memory => vec![ProcessLocalUse::new(
+                ProcessLocalSurface::StateMachine,
+                PROCESS_LOCAL_MEMORY,
+            )],
+            StateMachineBackendKind::Redis | StateMachineBackendKind::Database => Vec::new(),
+        })
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
@@ -116,7 +136,7 @@ fn check_redis(probe: &ProcessLocalProbe) -> PluginResult {
 #[cfg(not(feature = "state-machine-redis"))]
 fn check_redis(_: &ProcessLocalProbe) -> PluginResult {
     Err(PluginError::message(
-        "state_machine.backend = \"redis\" requires feature `state-machine-redis` (kxed-plugin-state-machine/storage-redis)",
+        "state_machine.backend = \"redis\" requires the kxed feature `state-machine-redis` or `cluster-backends` (kxed-plugins feature `state-machine-redis`)",
     ))
 }
 
@@ -139,7 +159,7 @@ fn check_database(probe: &ProcessLocalProbe) -> PluginResult {
 )))]
 fn check_database(_: &ProcessLocalProbe) -> PluginResult {
     Err(PluginError::message(
-        "state_machine.backend = \"database\" requires any `seaorm-*` feature (kxed-plugin-state-machine/storage-sql) and SeaOrmPlugin",
+        "state_machine.backend = \"database\" requires any `seaorm-*` feature (or kxed-plugins feature `state-machine-sql`) and SeaOrmPlugin",
     ))
 }
 
@@ -147,9 +167,17 @@ async fn install_configured(
     ctx: &PluginRun,
     config: &StateMachineConfig,
 ) -> PluginResult<StateMachineHandle> {
-    let _ = ctx;
     match config.backend {
         StateMachineBackendKind::Memory => {
+            if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
+                if !topology.acknowledges_process_local(ProcessLocalSurface::StateMachine) {
+                    topology.when_clustered(|| {
+                        tracing::warn!(
+                            "state_machine: this process is part of a cluster but state_machine.backend = \"memory\" is process-local; use state_machine.backend = \"database\" with SeaOrmPlugin or \"redis\" with RedisPlugin (facade feature state-machine-redis or cluster-backends)"
+                        );
+                    });
+                }
+            }
             let store = MemoryStateMachineStore::new(config.max_history_per_entity);
             Ok(StateMachineHandle::new(
                 Arc::new(store),
@@ -171,7 +199,7 @@ async fn install_configured(
         }
         #[cfg(not(feature = "state-machine-redis"))]
         StateMachineBackendKind::Redis => Err(PluginError::config(
-            "state_machine.backend = \"redis\" requires feature `state-machine-redis`",
+            "state_machine.backend = \"redis\" requires the kxed feature `state-machine-redis` or `cluster-backends` (kxed-plugins feature `state-machine-redis`)",
         )),
         #[cfg(any(
             feature = "state-machine-sql",
@@ -191,7 +219,7 @@ async fn install_configured(
             all(feature = "state-machine", feature = "seaorm")
         )))]
         StateMachineBackendKind::Database => Err(PluginError::config(
-            "state_machine.backend = \"database\" requires feature `storage-sql`",
+            "state_machine.backend = \"database\" requires any `seaorm-*` feature (or kxed-plugins feature `state-machine-sql`) and SeaOrmPlugin",
         )),
     }
 }

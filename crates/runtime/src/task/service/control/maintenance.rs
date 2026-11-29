@@ -187,12 +187,13 @@ impl TaskService {
     }
 
     /// 没有持久存储时维护状态改存这个本地文件，命令进程与同一工作目录的服务进程因此读写同一份。
+    #[cfg(test)]
     pub(crate) fn attach_maintenance_file(&self, path: PathBuf) {
         let _ = self.inner.queue_control.maintenance_file.set(path);
     }
 
     /// 没有持久存储时维护状态改存这个库的共享控制行，优先于本地文件；库只用来存控制行，不当 Task 存储。
-    #[cfg(feature = "task-sql")]
+    #[cfg(all(test, feature = "task-sql"))]
     pub(crate) fn attach_maintenance_store(
         &self,
         store: std::sync::Arc<dyn crate::task::storage::TaskStore>,

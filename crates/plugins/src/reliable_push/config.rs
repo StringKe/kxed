@@ -42,7 +42,7 @@ impl ConfigSection for ReliablePushConfig {
                 #[cfg(not(feature = "reliable-push-redis"))]
                 return Err(ConfigError::section(
                     Self::NAMESPACE,
-                    "backend = redis needs the kxed-plugin-reliable-push `storage-redis` feature (kxed feature `reliable-push-redis`)",
+                    "backend = redis needs the kxed feature `reliable-push-redis` or `cluster-backends` (kxed-plugins feature `reliable-push-redis`)",
                 ));
             }
             other => {

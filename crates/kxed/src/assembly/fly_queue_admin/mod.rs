@@ -1,4 +1,4 @@
-//! Fly 队列页与死信页的数据面。Fly 不依赖 kxed-task，只认识 `QueueAdmin`；这里用 `TaskService` 实现它，在 Task 之后、应用 plugin 之前启动，以 `Arc<dyn QueueAdmin>` 放进 AppState，应用 plugin 的 start 里就能取到。
+//! Fly 队列页与死信页的数据面。Fly 不依赖 `kxed-runtime::task`，只认识 `QueueAdmin`；这里用 `TaskService` 实现它，在 Task 之后、应用 plugin 之前启动，以 `Arc<dyn QueueAdmin>` 放进 AppState，应用 plugin 的 start 里就能取到。
 
 use crate::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::CallFailure;

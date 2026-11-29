@@ -222,7 +222,7 @@ impl Session {
             if reliable {
                 let Some(push) = self.ctx.state::<super::SharedReliablePush>() else {
                     return Err(AppErr::wiring(
-                        "delivery = reliable needs kxed-plugin-reliable-push; register ReliablePushPlugin",
+                        "delivery = reliable needs the `reliable-push` feature and ReliablePushPlugin",
                     ));
                 };
                 if let Some(from) = resume_from {

@@ -60,7 +60,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
     }
 }
 
-/// 在线查询读本进程的 Presence 表副本；集群视图最终一致，语义见 capabilities/presence/README.md「在线查询」。
+/// 在线查询读本进程的 Presence 表副本；集群视图最终一致，语义见 `crates/runtime/docs/PRESENCE.md`「在线查询」。
 /// runtime 不在运行状态时一律按无人在线返回；uid 的 guard 段不合规则（[`Uid::has_invalid_guard`]）时同样返回 false，并写一条 warn。
 pub trait AppCtxPresence {
     fn is_online(&self, uid: impl Into<Uid>) -> bool;

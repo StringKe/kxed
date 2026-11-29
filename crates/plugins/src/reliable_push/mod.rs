@@ -38,7 +38,7 @@ fn uses_shared_redis(probe: &ProcessLocalProbe, backend: &str) -> PluginResult<b
             if cfg!(feature = "reliable-push-redis") {
                 "reliable_push.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
             } else {
-                "reliable_push.backend = \"redis\" requires the kxed feature `reliable-push-redis` (kxed-plugin-reliable-push feature `storage-redis`)"
+                "reliable_push.backend = \"redis\" requires the kxed feature `reliable-push-redis` or `cluster-backends` (kxed-plugins feature `reliable-push-redis`)"
             },
         )),
         other => Err(PluginError::config(format!(

@@ -1,5 +1,5 @@
 //! 流水线的第 0 步：按名字查放置表，放置为远程的调用序列化 input 后转发，不在本机执行。
-//! 放置表由 `kxed-procedure` 的 `RpcRouter` 在配置了 `rpc.remote` 时发布；没有发布时全部本机。
+//! 放置表由 `kxed-runtime::procedure` 的 `RpcRouter` 在配置了 `rpc.remote` 时发布；没有发布时全部本机。
 
 use super::{OutputShape, Procedure, WireOutput};
 use futures_util::future::BoxFuture;

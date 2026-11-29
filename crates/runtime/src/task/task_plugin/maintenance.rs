@@ -1,5 +1,5 @@
 use super::TaskPlugin;
-use crate::task::TaskService;
+use crate::task::service::MaintenanceSource;
 use kxed_core::plugin::{PluginResult, PluginRun};
 
 /// 相对工作目录，与缺省 Task 存储文件 `kxed-tasks.sqlite` 在同一处。
@@ -56,19 +56,23 @@ impl TaskPlugin {
         Ok(())
     }
 
-    pub(super) fn attach_maintenance(&self, service: &TaskService) {
+    pub(super) fn maintenance_source(&self) -> MaintenanceSource {
         if self.durable() {
-            return;
+            return MaintenanceSource::default();
         }
         match &self.maintenance {
-            Fallback::None => {}
-            Fallback::File => service.attach_maintenance_file(MAINTENANCE_FILE.into()),
+            Fallback::None => MaintenanceSource::default(),
+            Fallback::File => MaintenanceSource {
+                file: Some(MAINTENANCE_FILE.into()),
+                store: None,
+            },
             #[cfg(feature = "task-sql")]
-            Fallback::Database(_, store) => {
-                if let Some(store) = store {
-                    service.attach_maintenance_store(std::sync::Arc::new(store.clone()));
-                }
-            }
+            Fallback::Database(_, store) => MaintenanceSource {
+                file: None,
+                store: store
+                    .as_ref()
+                    .map(|store| std::sync::Arc::new(store.clone()) as _),
+            },
         }
     }
 

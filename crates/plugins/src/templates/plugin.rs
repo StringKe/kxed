@@ -118,7 +118,7 @@ fn autoreload_supported(config: &TemplatesConfig) -> PluginResult {
     Ok(())
 }
 
-const AUTORELOAD_FEATURE: &str = "templates: templates.autoreload = true needs the kxed-plugin-templates `autoreload` feature (kxed feature `templates-autoreload`)";
+const AUTORELOAD_FEATURE: &str = "templates: templates.autoreload = true needs the kxed feature `templates-autoreload` (kxed-plugins feature `templates-autoreload`)";
 
 #[cfg(feature = "templates-autoreload")]
 fn reloading(dir: PathBuf, setup: Option<EnvSetup>) -> PluginResult<Templates> {

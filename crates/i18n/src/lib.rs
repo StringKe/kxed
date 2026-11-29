@@ -1,4 +1,4 @@
-//! Fluent 文案目录与 BCP 47 语言协商，不依赖 kxed runtime。普通 HTTP 的 `kxed-plugin-i18n` 与 Livecell 共用这一份实现。
+//! Fluent 文案目录与 BCP 47 语言协商，不依赖 kxed runtime。普通 HTTP 的 `kxed-plugins::i18n` 与 Livecell 共用这一份实现。
 //!
 //! ```
 //! use kxed_i18n::{Catalog, I18n, Locale, LocaleInputs, MessageArg};

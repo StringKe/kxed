@@ -1,4 +1,4 @@
-//! 业务 TCP 上的 procedure 适配器：首帧 `auth`（Bearer），之后每帧一个调用，回帧是 `kxed-procedure` 的 `Frame`。
+//! 业务 TCP 上的 procedure 适配器：首帧 `auth`（Bearer），之后每帧一个调用，回帧是 `kxed-runtime::procedure` 的 `Frame`。
 //! 帧是 CBOR，形状与 `/_rpc/ws` 相同：`{corr, kind, name, input, ..}` 与 `{corr, kind, payload, seq}`。
 
 use super::Tcp;

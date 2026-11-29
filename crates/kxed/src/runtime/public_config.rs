@@ -42,7 +42,7 @@ impl RuntimeConfig {
         inner.capabilities = process_capabilities(&server, &tasks);
         let mut server = ServerBindings::try_from(server.as_ref())?;
         server.limits.dispatch_timeout = dispatch.timeout();
-        if !inner.seeds.is_empty() {
+        if inner.starts_clustered() {
             server.limits.dispatch_expected_nodes = repository
                 .get::<Option<u16>>("fabric.placement.expected_nodes")
                 .ok()
@@ -103,5 +103,51 @@ impl RuntimeConfig {
     #[cfg(test)]
     pub(crate) fn into_inner(self) -> InternalFabricConfig {
         self.inner
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RuntimeConfig;
+    use kxed_core::ConfigLoader;
+
+    #[test]
+    fn dispatch_expected_nodes_tracks_starts_clustered_across_discovery_modes() {
+        let standalone = ConfigLoader::testing()
+            .with_override("fabric.placement.expected_nodes", 1)
+            .unwrap()
+            .load()
+            .unwrap();
+        let parts = RuntimeConfig::from_repository(standalone)
+            .unwrap()
+            .into_parts();
+        assert_eq!(parts.server.limits.dispatch_expected_nodes, 0);
+
+        for mode in ["multicast", "storage"] {
+            let repo = ConfigLoader::testing()
+                .with_override("fabric.discovery.mode", mode)
+                .unwrap()
+                .with_override("fabric.placement.expected_nodes", 3)
+                .unwrap()
+                .load()
+                .unwrap();
+            let parts = RuntimeConfig::from_repository(repo).unwrap().into_parts();
+            assert_eq!(
+                parts.server.limits.dispatch_expected_nodes, 3,
+                "mode={mode}"
+            );
+        }
+
+        let seeds = ConfigLoader::testing()
+            .with_override("fabric.discovery.mode", "seeds")
+            .unwrap()
+            .with_override("fabric.seeds", ["127.0.0.1:7911"])
+            .unwrap()
+            .with_override("fabric.placement.expected_nodes", 4)
+            .unwrap()
+            .load()
+            .unwrap();
+        let parts = RuntimeConfig::from_repository(seeds).unwrap().into_parts();
+        assert_eq!(parts.server.limits.dispatch_expected_nodes, 4);
     }
 }

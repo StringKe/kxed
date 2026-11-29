@@ -181,7 +181,7 @@ impl RedisTaskStore {
         for reason in persistence_warnings(&persistence, appendfsync) {
             tracing::warn!(
                 reason,
-                "Redis/Valkey restart may lose acknowledged Task commits and Cron cursors; see capabilities/task/docs/REDIS.md section 持久化边界"
+                "Redis/Valkey restart may lose acknowledged Task commits and Cron cursors; see crates/runtime/docs/REDIS.md section 持久化边界"
             );
         }
         Ok(())

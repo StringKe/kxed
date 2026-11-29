@@ -1,5 +1,5 @@
 //! 真实 HTTP 请求经 `/_rpc` 提交 task 位置的 procedure：同一个 `Idempotency-Key` 只提交一次，不同的键或不同的用户各提交各的；
-//! 跨源的 SPA 用 Bearer 不被 CSRF 判定拦下。cookie 身份的判定在 `capabilities/procedure/tests/integration/http.rs`。
+//! 跨源的 SPA 用 Bearer 不被 CSRF 判定拦下。cookie 身份的判定在 `crates/runtime/tests/procedure/integration/http.rs`。
 
 use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::identity::Identity;

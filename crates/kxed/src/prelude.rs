@@ -36,7 +36,7 @@ pub use crate::plugins::livecell::AppCtxLivecell as _;
 pub use crate::plugins::notify::AppCtxNotify as _;
 #[cfg(feature = "object-store")]
 pub use crate::plugins::object_store::AppCtxObjectStore as _;
-#[cfg(all(feature = "object-store", feature = "multipart"))]
+#[cfg(feature = "object-store")]
 pub use crate::plugins::object_store::FilePartStore as _;
 #[cfg(feature = "redis")]
 pub use crate::plugins::redis::AppCtxRedis as _;

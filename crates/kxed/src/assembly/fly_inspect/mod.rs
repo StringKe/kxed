@@ -1,4 +1,4 @@
-//! Fly 请求记录页的数据面。Fly 不依赖 kxed-plugin-inspect，只认识 `RequestLog`；`InspectPlugin` 开启记录时在 build 阶段提供 `InspectedRequests`，这里在 start 时把它包成 `Arc<dyn RequestLog>` 放进 AppState。
+//! Fly 请求记录页的数据面。Fly 不依赖 `kxed-plugins::inspect`，只认识 `RequestLog`；`InspectPlugin` 开启记录时在 build 阶段提供 `InspectedRequests`，这里在 start 时把它包成 `Arc<dyn RequestLog>` 放进 AppState。
 //! 全部 build 都在第一个 start 之前，所以不需要排在应用注册的 `InspectPlugin` 之后；它没注册或没开启记录时不提供，应用的 plugin 据此决定是否挂这一页。
 
 use crate::plugin::{Plugin, PluginResult, PluginRun};

@@ -84,7 +84,7 @@ fn shared_counter(probe: &ProcessLocalProbe, kind: RateLimitBackendKind) -> Plug
             Err(PluginError::message(if cfg!(feature = "security-redis") {
                 "security.rate_limit.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
             } else {
-                "security.rate_limit.backend = \"redis\" requires the kxed feature `security-redis` (kxed-plugin-security feature `storage-redis`)"
+                "security.rate_limit.backend = \"redis\" requires the kxed feature `security-redis` or `cluster-backends` (kxed-plugins feature `security-redis`)"
             }))
         }
     }

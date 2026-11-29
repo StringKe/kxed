@@ -1,4 +1,4 @@
-//! 用 TS 生成器同一批样例 procedure 生成 Java 客户端，与 `tests/generated/KxedRpc.java` 逐字节比较；gate 的 `rpc-targets` 再用 `javac` 编译它并对真实 `/_rpc` 调用。描述有意变化时用 `KXED_TEST_RPC_JAVA_BLESS=1 cargo test -p kxed-plugin-rpc-java` 重写。
+//! 用 TS 生成器同一批样例 procedure 生成 Java 客户端，与 `tests/generated/KxedRpc.java` 逐字节比较；gate 的 `rpc-targets` 再用 `javac` 编译它并对真实 `/_rpc` 调用。描述有意变化时用 `KXED_TEST_RPC_JAVA_BLESS=1 cargo test -p kxed-plugins --features rpc-java --test rpc_java_integration` 重写。
 
 #[allow(dead_code)]
 mod procedures {

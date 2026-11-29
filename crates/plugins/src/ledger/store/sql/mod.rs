@@ -1,4 +1,4 @@
-//! 基于 `kxed-plugin-seaorm` 的 SQL 账本存储后端，兼容 SQLite 与 PostgreSQL。
+//! 基于 `kxed-plugins::seaorm` 的 SQL 账本存储后端，兼容 SQLite 与 PostgreSQL。
 
 mod codec;
 mod ops;

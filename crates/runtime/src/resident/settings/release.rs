@@ -1,4 +1,4 @@
-//! release ask 期限与接管跨度的跨字段校验。接管跨度由放置常量与租约字段推出，推导见 `capabilities/resident/docs/RESIDENT.md` 第 6 节。
+//! release ask 期限与接管跨度的跨字段校验。接管跨度由放置常量与租约字段推出，推导见 `crates/runtime/docs/RESIDENT.md` 第 6 节。
 
 use super::{ResidentSettingRule, ResidentSettings, ResidentSettingsError};
 use crate::resident::placement::claim::claim_span;

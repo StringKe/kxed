@@ -210,7 +210,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPublish for C {
             let seq = if declaration.delivery == super::Delivery::Reliable {
                 let Some(reliable) = ctx.state::<SharedReliablePush>() else {
                     return Err(AppErr::wiring(
-                        "delivery = reliable needs kxed-plugin-reliable-push; register ReliablePushPlugin",
+                        "delivery = reliable needs the `reliable-push` feature and ReliablePushPlugin",
                     ));
                 };
                 reliable

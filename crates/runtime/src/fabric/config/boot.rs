@@ -40,6 +40,11 @@ impl FabricSettings {
     pub fn validate_for_boot(&self) -> Result<(), FabricConfigError> {
         reject_isolated_quorum(self.placement_quorum, self.starts_clustered())?;
         reject_unreachable_quorum(self.placement_quorum)?;
+        if self.discovery_mode == FabricDiscoveryMode::Seeds && self.seeds.is_empty() {
+            return Err(FabricConfigError::Invalid(
+                "fabric.discovery.mode = \"seeds\" requires non-empty fabric.seeds".into(),
+            ));
+        }
         if self.discovery_mode == FabricDiscoveryMode::Multicast {
             check_multicast_addr(self.multicast_addr)?;
         }

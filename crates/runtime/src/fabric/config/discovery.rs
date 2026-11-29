@@ -7,13 +7,14 @@ use std::net::{IpAddr, SocketAddr};
 
 pub const DEFAULT_MULTICAST_ADDR: &str = "239.255.77.88:7901";
 
-/// 节点自动发现模式：`None` 只按显式 `fabric.seeds` 组网；`Multicast` 通过同集群加密组播信标互连；
+/// 节点自动发现与组网模式：`None` 为单实例；`Seeds` 按显式 `fabric.seeds` 组网；`Multicast` 通过同集群加密组播信标互连；
 /// `Storage` 由宿主在共享数据库或 Redis 控制表中登记并拉取存活节点的 gossip 地址。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FabricDiscoveryMode {
     #[default]
     None,
+    Seeds,
     Multicast,
     Storage,
 }
@@ -26,6 +27,7 @@ impl FabricDiscoveryMode {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::None => "none",
+            Self::Seeds => "seeds",
             Self::Multicast => "multicast",
             Self::Storage => "storage",
         }
@@ -49,16 +51,29 @@ impl CidrSelector {
 
 pub(super) fn parse_discovery_mode(
     value: Option<&str>,
+    has_seeds: bool,
 ) -> Result<FabricDiscoveryMode, FabricConfigError> {
     let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
-        return Ok(FabricDiscoveryMode::None);
+        return Ok(if has_seeds {
+            FabricDiscoveryMode::Seeds
+        } else {
+            FabricDiscoveryMode::None
+        });
     };
     match value.to_ascii_lowercase().as_str() {
+        "none" if has_seeds => Err(FabricConfigError::Invalid(
+            "fabric.discovery.mode = \"none\" conflicts with non-empty fabric.seeds; omit fabric.seeds or set fabric.discovery.mode = \"seeds\"".into(),
+        )),
         "none" => Ok(FabricDiscoveryMode::None),
+        "seeds" if !has_seeds => Err(FabricConfigError::Invalid(
+            "fabric.discovery.mode = \"seeds\" requires non-empty fabric.seeds".into(),
+        )),
+        "seeds" => Ok(FabricDiscoveryMode::Seeds),
         "multicast" => Ok(FabricDiscoveryMode::Multicast),
         "storage" => Ok(FabricDiscoveryMode::Storage),
         _ => Err(FabricConfigError::Invalid(
-            "fabric.discovery.mode must be \"none\", \"multicast\", or \"storage\"".into(),
+            "fabric.discovery.mode must be \"none\", \"seeds\", \"multicast\", or \"storage\""
+                .into(),
         )),
     }
 }

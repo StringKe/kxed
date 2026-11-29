@@ -22,9 +22,7 @@ pub use config::{ConsensusConfig, ConsensusMode, PeerConfig};
 pub use engine::{ConsensusEngine, RaftEngine, StandaloneEngine};
 pub use error::ConsensusError;
 pub use handle::ConsensusHandle;
-pub use log_store::{
-    log_store_contract_tests, FileWalLogStore, LogStore, MemoryLogStore, VoteState,
-};
+pub use log_store::{FileWalLogStore, LogStore, VoteState};
 pub use plugin::{ConsensusCapability, ConsensusPlugin};
 pub use state_machine::{
     KvCommand, KvQuery, KvQueryResponse, KvResponse, KvStateMachine, StateMachine,

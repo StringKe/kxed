@@ -154,7 +154,7 @@ fn redis_missing() -> PluginError {
     PluginError::message(if cfg!(feature = "cache-redis") {
         "cache.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
     } else {
-        "cache.backend = \"redis\" requires the kxed feature `cache-redis` (kxed-plugin-cache feature `storage-redis`)"
+        "cache.backend = \"redis\" requires the kxed feature `cache-redis` or `cluster-backends` (kxed-plugins feature `cache-redis`)"
     })
 }
 

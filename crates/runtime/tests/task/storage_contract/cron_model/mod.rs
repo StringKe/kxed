@@ -1,4 +1,4 @@
-//! 待认领 format 2 计划记录的交错模型，状态机见 `capabilities/task/docs/STORAGE.md` 的「计划记录状态机」。
+//! 待认领 format 2 计划记录的交错模型，状态机见 `crates/runtime/docs/STORAGE.md` 的「计划记录状态机」。
 //! 两个进程各执行一段服务调用脚本，每次计划读写前停下，由调度方逐步放行并穷举全部可达交错。
 
 mod gate;

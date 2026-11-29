@@ -43,17 +43,13 @@ pub(super) fn locality_of(url: &str) -> TaskStoreLocality {
 /// 认识的 scheme 缺 feature 时报出 feature 名；不认识的 scheme 才是 `UnsupportedBackend`。
 pub(super) fn check_scheme(url: &str) -> Result<(), TaskStoreError> {
     let (enabled, feature, facade_feature) = match url.split_once(':').map(|(scheme, _)| scheme) {
-        Some("sqlite") => (
-            cfg!(feature = "task-sqlite"),
-            "storage-sqlite",
-            "task-sqlite",
-        ),
+        Some("sqlite") => (cfg!(feature = "task-sqlite"), "task-sqlite", "task-sqlite"),
         Some("postgres" | "postgresql") => (
             cfg!(feature = "task-postgres"),
-            "storage-postgres",
+            "task-postgres",
             "task-postgres",
         ),
-        Some("mysql") => (cfg!(feature = "task-mysql"), "storage-mysql", "task-mysql"),
+        Some("mysql") => (cfg!(feature = "task-mysql"), "task-mysql", "task-mysql"),
         _ => return Err(TaskStoreError::UnsupportedBackend),
     };
     if enabled {

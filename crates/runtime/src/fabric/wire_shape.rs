@@ -1,4 +1,4 @@
-//! HELLO 形状表：两端按 id 逐项比对 payload 的类型形状指纹，两端都声明且不同的项只进诊断，不参与选路与拒绝。布局与 id 命名空间见 `crates/fabric/docs/FABRIC-TRANSPORT.md`。
+//! HELLO 形状表：两端按 id 逐项比对 payload 的类型形状指纹，两端都声明且不同的项只进诊断，不参与选路与拒绝。布局与 id 命名空间见 `crates/runtime/docs/FABRIC-TRANSPORT.md`。
 
 use crate::fabric::config::FabricConfigError;
 use crate::fabric::types::KIND_RESERVED;

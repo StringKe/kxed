@@ -25,9 +25,10 @@ const DISABLED: [&str; 4] = [
 
 /// 不加入集群：Fabric bind 清空后只在回环的内核分配端口监听，HTTP 同样只开在回环；
 /// 空串还表示不开运维端口、不写服务进程的地址文件。
-const ISOLATED: [(&str, &str); 7] = [
+const ISOLATED: [(&str, &str); 8] = [
     ("fabric.seeds", ""),
     ("fabric.discovery.mode", "none"),
+    ("fabric.membership.backend", "chitchat"),
     ("fabric.cluster.bind", ""),
     ("fabric.gossip.bind", ""),
     ("server.http.bind", LOOPBACK_ANY_PORT),
@@ -66,6 +67,8 @@ impl App {
         self.http_addr = Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
         self.ws_addr = None;
         self.management_addr = None;
+        self.fabric_discoveries.clear();
+        self.fabric_membership = None;
         // 计划按名字对账：命令进程排程会用它的声明替换服务进程正在用的同名计划。
         self.crons.clear();
         self.provided.push(Box::new(|plugins: &mut PluginManager| {
@@ -180,4 +183,41 @@ fn command_loader(mut loader: ConfigLoader) -> Result<ConfigLoader, ConfigError>
         loader = loader.with_override(key, 1)?;
     }
     Ok(loader)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_runtime::fabric::{
+        FabricDiscoveryMode, FabricMembershipBackend, FabricSettings, NodeId, StaticMembership,
+        StaticPeerDiscovery,
+    };
+    use std::sync::Arc;
+
+    #[test]
+    fn boot_command_clears_custom_fabric_hooks_and_resets_membership_backend() {
+        let loader = ConfigLoader::testing()
+            .with_override("fabric.seeds", ["127.0.0.1:7911"])
+            .unwrap()
+            .with_override("fabric.discovery.mode", "seeds")
+            .unwrap()
+            .with_override("fabric.membership.backend", "static")
+            .unwrap()
+            .with_override("fabric.placement.expected_nodes", 3)
+            .unwrap();
+        let mut app = App::new()
+            .config(loader)
+            .fabric_discovery(Arc::new(StaticPeerDiscovery::new([])))
+            .fabric_membership(Arc::new(StaticMembership::new(NodeId(1), [])));
+        app.boot_command().unwrap();
+        assert!(app.fabric_discoveries.is_empty());
+        assert!(app.fabric_membership.is_none());
+        let repo = app.config_loader.unwrap().load().unwrap();
+        let fabric = FabricSettings::from_repository(&repo).unwrap();
+        assert!(!fabric.starts_clustered());
+        assert_eq!(fabric.discovery_mode, FabricDiscoveryMode::None);
+        assert_eq!(fabric.membership_backend, FabricMembershipBackend::Chitchat);
+        assert!(fabric.seeds.is_empty());
+        assert_eq!(fabric.placement_quorum, 1);
+    }
 }

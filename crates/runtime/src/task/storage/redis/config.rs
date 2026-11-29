@@ -132,7 +132,7 @@ impl RedisTaskStoreConfig {
             "rediss" | "valkeys" if cfg!(feature = "task-redis-tls") => true,
             "rediss" | "valkeys" => {
                 return Err(TaskStoreError::FeatureDisabled {
-                    feature: "storage-redis-tls",
+                    feature: "task-redis-tls",
                     facade_feature: "task-redis-tls",
                 })
             }

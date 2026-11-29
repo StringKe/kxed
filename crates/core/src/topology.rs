@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 type ClusteredHook = Box<dyn FnOnce() + Send>;
 
-/// 本进程是否与其他进程组成集群。plugin 不能依赖 kxed-fabric，进程内状态（Session store、本地 Cache）要在 N>1 下自我诊断就只能读这份由 facade 注入的 framework state。
+/// 本进程是否与其他进程组成集群。plugin 不能依赖 `kxed-runtime::fabric`，进程内状态（Session store、本地 Cache）要在 N>1 下自我诊断就只能读这份由 facade 注入的 framework state。
 /// seeds 为空的进程可能在运行期被别人当 seed 加入，所以它是只升不降的 latch 而不是启动快照。
 #[derive(Clone, Default)]
 pub struct ProcessTopology {
@@ -32,10 +32,11 @@ pub enum ProcessLocalSurface {
     ObjectStore,
     ReliablePush,
     Ledger,
+    StateMachine,
 }
 
 impl ProcessLocalSurface {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Session,
         Self::Cache,
         Self::RateLimit,
@@ -45,6 +46,7 @@ impl ProcessLocalSurface {
         Self::ObjectStore,
         Self::ReliablePush,
         Self::Ledger,
+        Self::StateMachine,
     ];
 
     /// 配置里的写法。
@@ -59,6 +61,7 @@ impl ProcessLocalSurface {
             Self::ObjectStore => "object_store",
             Self::ReliablePush => "reliable_push",
             Self::Ledger => "ledger",
+            Self::StateMachine => "state_machine",
         }
     }
 

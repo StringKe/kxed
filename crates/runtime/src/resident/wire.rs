@@ -52,7 +52,7 @@ pub struct ResidentReleaseFrame {
     pub id: ResidentId,
 }
 
-/// `KIND_RESIDENT_RELEASE` 的四种结局（capabilities/resident/docs/RESIDENT.md 第 6 节）。
+/// `KIND_RESIDENT_RELEASE` 的四种结局（`crates/runtime/docs/RESIDENT.md` 第 6 节）。
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ResidentReleaseOutcome {

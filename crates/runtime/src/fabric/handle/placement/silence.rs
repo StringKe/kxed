@@ -1,5 +1,5 @@
 //! 静默成员排除：只断 Fabric session 而 gossip 仍通时，被隔离进程留在 gossip membership 里，名下 key 整个分区期间不可用。
-//! 每个进程把超过 `PLACEMENT_PROBE_SILENCE` 收不到探针的成员发布成 gossip kv `placement_silent`，被至少 quorum 个成员（含本机）同时报告的成员退出放置候选集。协议与接管等待见 `capabilities/resident/docs/RESIDENT.md` 第 7 节。
+//! 每个进程把超过 `PLACEMENT_PROBE_SILENCE` 收不到探针的成员发布成 gossip kv `placement_silent`，被至少 quorum 个成员（含本机）同时报告的成员退出放置候选集。协议与接管等待见 `crates/runtime/docs/RESIDENT.md` 第 7 节。
 
 use super::probe::{PLACEMENT_PROBE_SILENCE, PLACEMENT_PROBE_TTL};
 use crate::fabric::handle::{FabricHandle, MembershipProjection};

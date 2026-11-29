@@ -139,7 +139,7 @@ async fn database_without_sql_storage_names_the_facade_features() {
         .plugin(SessionPlugin::new());
     let error = boot(harness).await.expect_err("must fail closed");
     assert!(error.contains("`seaorm-*`"), "{error}");
-    assert!(error.contains("`storage-sqlite`"), "{error}");
+    assert!(error.contains("`session-sql`"), "{error}");
     assert!(error.contains("SeaOrmPlugin"), "{error}");
 }
 

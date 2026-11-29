@@ -183,7 +183,7 @@ async fn an_update_url_without_the_feature_fails_the_check_and_the_start_alike()
     ])
     .await;
     for error in [&checked, &started] {
-        assert!(error.contains("`update` feature"), "{error}");
+        assert!(error.contains("`ip-update`"), "{error}");
         assert!(!error.contains("key@"), "{error}");
     }
 }

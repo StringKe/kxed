@@ -223,7 +223,7 @@ impl ProcedureRunner for HostProcedures {
         })
     }
 
-    /// 元素的 `AppErr` 按 `call` 同样换成 `LiveError`；授权复查与背压由 `kxed-procedure` 的流水线负责。
+    /// 元素的 `AppErr` 按 `call` 同样换成 `LiveError`；授权复查与背压由 `kxed-runtime::procedure` 的流水线负责。
     fn stream<'a>(
         &'a self,
         viewer: &'a Viewer,

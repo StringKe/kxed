@@ -4,27 +4,31 @@
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use kxed_livecell::LiveBrowser;
-pub use kxed_livecell::{elements, html, i18n::negotiate, script, store, style};
 pub use kxed_livecell::{
+    check_asset_directory, content_hash, current_procedures, escape_attribute, escape_text,
     AddressError, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
     AssetPublishReport, AssetSource, Assets, AuthorizeReason, ClientKind, ClientMessage,
     CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture, ComponentOperation,
-    ComponentUpdate, ConnectOutcome, ConnectedPage, Dispatch, Document, DocumentError, Effect,
-    EventCtx, HeadTag, Html, Layout, LiveComponent, LiveError, LiveErrorKind, LiveNotice,
-    LiveResult, LiveResultExt, LiveTest, LivecellLimits, LivecellMetricsSnapshot, LivecellRuntime,
-    LocalAddressing, MountCtx, MountError, MountReason, MountedPage, NoticeCopy,
-    NotificationRecord, NotificationRenderer, PageAddressing, PageChrome, ProcedureUsage, QueryCtx,
-    RenderCtx, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, StreamAt,
-    Style, TopicMessage, UploadCredentials, UploadHandler, UploadLocality, UploadRequest,
-    UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant, ALPINE_VERSION,
-    ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE,
-    FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE,
-    MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE,
-    THEME_STORAGE_KEY,
+    ComponentUpdate, ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch, Document,
+    DocumentError, DomEvent, Effect, EffectDelivery, EventAction, EventCtx, FieldErrors, HeadTag,
+    Html, Layout, LiveComponent, LiveError, LiveErrorKind, LiveNotice, LiveResult, LiveResultExt,
+    LiveStream, LiveTest, LivecellLimits, LivecellMetricsSnapshot, LivecellRuntime,
+    LocalAddressing, MountCtx, MountError, MountReason, MountedPage, NavigationAuthorizeRequest,
+    NavigationAuthorizer, NavigationDecision, NoticeCopy, NotificationRecord, NotificationRenderer,
+    OwnedProcedures, PageAddressing, PageChrome, ProcedureInfo, ProcedureKind, ProcedureRunner,
+    ProcedureUsage, Procedures, ProtocolError, QueryCtx, RemountReason, Remounted, RenderCtx,
+    RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, StreamAt, StreamItem,
+    StreamSpec, Style, TopicMessage, UploadCredentials, UploadHandler, UploadLocality,
+    UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer, ViewerProfile,
+    ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE,
+    FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
+    FIELD_SELECT, FIELD_TOGGLE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP,
+    RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
+pub use kxed_livecell::{elements, html, i18n::negotiate, lint, script, store, style, url};
 pub use kxed_livecell::{
-    Catalog, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage, Text,
-    LOCALE_COOKIE,
+    Catalog, CatalogBuilder, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage,
+    Text, LOCALE_COOKIE,
 };
 /// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，因此产品页面只从这一个 module 取类型。
 #[cfg(feature = "livecell-sdui")]

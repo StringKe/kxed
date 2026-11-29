@@ -1,4 +1,4 @@
-//! 用各生成器共用的样例 procedure 生成 PHP 客户端，与 `tests/generated/KxedRpc.php` 逐字节比较；gate 的 `rpc-targets` 再用 `php -l` 检查它并对真实 `/_rpc` 调用。描述有意变化时用 `KXED_TEST_RPC_PHP_BLESS=1 cargo test -p kxed-plugin-rpc-php` 重写。
+//! 用各生成器共用的样例 procedure 生成 PHP 客户端，与 `tests/generated/KxedRpc.php` 逐字节比较；gate 的 `rpc-targets` 再用 `php -l` 检查它并对真实 `/_rpc` 调用。描述有意变化时用 `KXED_TEST_RPC_PHP_BLESS=1 cargo test -p kxed-plugins --features rpc-php --test rpc_php_integration` 重写。
 
 #[allow(dead_code)]
 mod procedures {

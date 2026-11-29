@@ -9,7 +9,7 @@ use kxed_plugins::ledger::{InstalledLedgerPlacement, LedgerOwnership, LedgerPlac
 use kxed_runtime::fabric::{placement, FabricHandle};
 use parking_lot::Mutex;
 
-/// facade 私有归属判定：把账本 `group_id` 喂给 Fabric HRW，`kxed-plugin-ledger` 全程不感知 `NodeId`。
+/// facade 私有归属判定：把账本 `group_id` 喂给 Fabric HRW，`kxed-plugins::ledger` 全程不感知 `NodeId`。
 pub(crate) struct FabricLedgerPlacement {
     fabric: FabricHandle,
     next_fence: AtomicU64,

@@ -23,10 +23,11 @@ pub use frame::{
     FrameSendError, FrameSink, FrameValidator,
 };
 pub use handler::PresenceHandler;
+#[doc(hidden)]
+pub use members::fuzz_topic_members_wire;
 pub use members::{
-    fuzz_topic_members_wire, TopicMemberSource, TopicMembers, TopicMembersError,
-    MAX_CONCURRENT_TOPIC_MEMBER_QUERIES, MAX_TOPIC_MEMBERS, MAX_TOPIC_NAME_BYTES,
-    TOPIC_MEMBERS_DEADLINE, TOPIC_MEMBERS_KIND,
+    TopicMemberSource, TopicMembers, TopicMembersError, MAX_CONCURRENT_TOPIC_MEMBER_QUERIES,
+    MAX_TOPIC_MEMBERS, MAX_TOPIC_NAME_BYTES, TOPIC_MEMBERS_DEADLINE, TOPIC_MEMBERS_KIND,
 };
 pub use plugin::{PresencePlugin, PresenceService};
 pub use runtime::PresenceRuntime;

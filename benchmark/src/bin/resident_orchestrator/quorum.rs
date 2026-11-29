@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 /// 冷 key：从未被激活过，用来证明 degraded 下的冷激活同样被拒，而不是只有已激活实体因为租约过期才失败。
 const COLD: &str = "room-cold";
 
-/// 探针 TTL 3s（`crates/fabric/src/handle/placement/probe.rs` 的 `PLACEMENT_PROBE_TTL`）之后对端才算失联，留一倍余量给一次 gossip 抖动。
+/// 探针 TTL 3s（`crates/runtime/src/fabric/handle/placement/probe.rs` 的 `PLACEMENT_PROBE_TTL`）之后对端才算失联，留一倍余量给一次 gossip 抖动。
 const DEGRADE_WINDOW: Duration = Duration::from_secs(8);
 
 /// `/readyz` 翻转需要连续 degraded 满 `crates/kxed/src/runtime/placement.rs` 的 `PLACEMENT_DEGRADED_GRACE`（30s），没有环境变量可以缩短，因此默认跳过，置 `KXED_BENCH_RESIDENT_READYZ=1` 才跑。

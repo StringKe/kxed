@@ -129,7 +129,7 @@ fn redis_missing() -> PluginError {
     PluginError::message(if cfg!(feature = "session-redis") {
         "session.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
     } else {
-        "session.backend = \"redis\" requires the kxed feature `session-redis` (kxed-plugin-session feature `storage-redis`)"
+        "session.backend = \"redis\" requires the kxed feature `session-redis` or `cluster-backends` (kxed-plugins feature `session-redis`)"
     })
 }
 
@@ -141,7 +141,7 @@ fn database_missing() -> PluginError {
         )) {
             "session.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin (kxed::plugins::seaorm) and set database.url"
         } else {
-            "session.backend = \"database\" requires the kxed feature `session` together with any `seaorm-*` feature (kxed-plugin-session feature `storage-sqlite`, `storage-postgres` or `storage-mysql`) and a registered SeaOrmPlugin"
+            "session.backend = \"database\" requires the kxed feature `session` together with any `seaorm-*` feature (or kxed-plugins feature `session-sql`) and a registered SeaOrmPlugin"
         },
     )
 }

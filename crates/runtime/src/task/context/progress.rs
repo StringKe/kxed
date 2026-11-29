@@ -84,7 +84,7 @@ impl Forwarding {
 
 #[cfg(test)]
 mod golden {
-    //! 进度回送帧的 postcard 字节。`kxed-task` 不依赖 Fabric，这里不读 `HELLO_VERSION`；字节变化说明混版本节点会互相解错，必须抬升 `crate::fabric::HELLO_VERSION` 并更新这里的字节。
+    //! 进度回送帧的 postcard 字节。`task` 模块不依赖 Fabric，这里不读 `HELLO_VERSION`；字节变化说明混版本节点会互相解错，必须抬升 `crate::fabric::HELLO_VERSION` 并更新这里的字节。
     use super::{ProgressReply, ProgressRequest};
     use crate::task::TaskId;
     use bytes::Bytes;

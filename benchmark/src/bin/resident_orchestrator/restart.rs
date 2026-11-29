@@ -1,4 +1,4 @@
-//! R8：同 NodeId 重启。HRW 只按 `NodeId` 打分（`crates/fabric/src/placement/mod.rs` 的 `hrw_score`），因此被 SIGKILL 的进程用同一个 NodeId、递增一代重新拉起之后必须重新赢回同一个 key，并且只能经接管握手从现任手里拿回来。
+//! R8：同 NodeId 重启。HRW 只按 `NodeId` 打分（`crates/runtime/src/fabric/placement/mod.rs` 的 `hrw_score`），因此被 SIGKILL 的进程用同一个 NodeId、递增一代重新拉起之后必须重新赢回同一个 key，并且只能经接管握手从现任手里拿回来。
 
 use super::ledger::Ledger;
 use super::phases;

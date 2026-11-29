@@ -1,4 +1,4 @@
-//! Task 控制帧（`KIND_TASK_STATUS`、`KIND_TASK_RESULT`、`KIND_TASK_CANCEL`）的 postcard 字节。`kxed-task` 不依赖 Fabric，这里不能直接读 `HELLO_VERSION`；字节变化说明混版本节点会互相解错，必须抬升 `crate::fabric::HELLO_VERSION` 并更新这里的字节。
+//! Task 控制帧（`KIND_TASK_STATUS`、`KIND_TASK_RESULT`、`KIND_TASK_CANCEL`）的 postcard 字节。`task` 模块不依赖 Fabric，这里不能直接读 `HELLO_VERSION`；字节变化说明混版本节点会互相解错，必须抬升 `crate::fabric::HELLO_VERSION` 并更新这里的字节。
 
 use super::wire::{
     TaskCancelReply, TaskControlMismatch, TaskControlRequest, TaskResultReply, TaskStatusReply,

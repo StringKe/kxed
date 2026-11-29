@@ -74,7 +74,7 @@ pub enum EventOnOutcome {
 
 #[doc(hidden)]
 pub type OnFuture<'a> = Pin<Box<dyn Future<Output = EventOnOutcome> + Send + 'a>>;
-/// durable 投递所在 Task 的上下文；kxed-event 不依赖 kxed-task，由订阅展开按写出的 `&TaskCtx` 类型取回。
+/// durable 投递所在 Task 的上下文；`event` 模块不依赖 `task` 模块，由订阅展开按写出的 `&TaskCtx` 类型取回。
 #[doc(hidden)]
 pub type DeliveryTask = dyn std::any::Any + Send + Sync;
 #[doc(hidden)]

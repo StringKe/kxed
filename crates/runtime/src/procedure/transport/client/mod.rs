@@ -1,4 +1,4 @@
-//! `RpcRouter`：配置了 `rpc.remote` 时的放置表与转发。名字匹配 `rpc.local` 前缀的在本机执行，其余对外 procedure 带本机保管的 token 转发远程；`ctx.call`、`/_rpc` 与 Tauri IPC 都经 `kxed-procedure` 的 `ProcedurePlacement` 查同一张表。
+//! `RpcRouter`：配置了 `rpc.remote` 时的放置表与转发。名字匹配 `rpc.local` 前缀的在本机执行，其余对外 procedure 带本机保管的 token 转发远程；`ctx.call`、`/_rpc` 与 Tauri IPC 都经 `kxed-runtime::procedure` 的 `ProcedurePlacement` 查同一张表。
 
 mod http;
 

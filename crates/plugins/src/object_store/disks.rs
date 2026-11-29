@@ -169,7 +169,7 @@ fn open_s3(name: &str, _: &S3Config) -> Result<ObjectStoreClient, ConfigError> {
 
 fn s3_feature(name: &str) -> ConfigError {
     invalid(format!(
-        "disks.{name}.s3 needs the kxed-plugin-object-store `s3` feature (on by default)"
+        "disks.{name}.s3 needs the kxed-plugins feature `object-store-s3` (enabled by kxed feature `object-store`)"
     ))
 }
 

@@ -17,9 +17,23 @@ pub fn configures_cluster(
 ) -> Result<bool, kxed_core::ConfigError> {
     let section = repository.config::<FabricConfig>()?;
     let sized = |nodes: Option<u16>| nodes.is_some_and(|nodes| nodes > 1);
-    let discovering = !section.discovery.mode.trim().is_empty()
-        && !section.discovery.mode.trim().eq_ignore_ascii_case("none");
-    Ok(section.seeds.as_text().is_some()
+    let has_seeds = super::seed::parse_seed_list(section.seeds.as_text()).map_or_else(
+        |_| section.seeds.as_text().is_some(),
+        |seeds| !seeds.is_empty(),
+    );
+    let discovering = match super::discovery::parse_discovery_mode(
+        section.discovery.mode.as_deref(),
+        has_seeds,
+    ) {
+        Ok(mode) => mode.is_enabled(),
+        Err(_) => section
+            .discovery
+            .mode
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|mode| !mode.is_empty() && !mode.eq_ignore_ascii_case("none")),
+    };
+    Ok(has_seeds
         || discovering
         || sized(section.placement.expected_nodes)
         || sized(section.placement.quorum))
@@ -102,6 +116,23 @@ mod tests {
         assert!(!configured(
             "fabric.placement.expected_nodes",
             serde_json::json!(1)
+        ));
+        assert!(!configured(
+            "fabric.discovery.mode",
+            serde_json::json!("none")
+        ));
+        assert!(!configured("fabric.discovery.mode", serde_json::json!("")));
+        assert!(configured(
+            "fabric.discovery.mode",
+            serde_json::json!("seeds")
+        ));
+        assert!(configured(
+            "fabric.discovery.mode",
+            serde_json::json!("multicast")
+        ));
+        assert!(configured(
+            "fabric.discovery.mode",
+            serde_json::json!("storage")
         ));
     }
 

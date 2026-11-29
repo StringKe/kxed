@@ -8,7 +8,7 @@ pub use kxed_plugins::auth::{
     LoginOptions, LoginPageRegistration, LoginPolicy, LoginStep, MemoryAuthStore, PasswordConfig,
     PasswordVerifier, PasswordVerifyError, PendingLogin, RevokeScope, SharedAuthStore,
     StatefulAuthConfig, StoredAuthSession, StoredTotp, TokenScope, TotpError, TotpSecret,
-    TwoFactorAccounts, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_LIFETIME,
+    TwoFactorAccounts, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_LIFETIME, RING_PROVIDER,
     TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
 };
 pub use kxed_plugins::auth::{

@@ -137,7 +137,7 @@ pub trait RpcHandler: Send + Sync + 'static {
     async fn handle_rpc(&self, from: NodeId, request: ConsensusRpc) -> ConsensusRpcResponse;
 }
 
-/// 节点间共识传输抽象，独立于 `kxed-fabric`，可自由替换为 TCP、内存故障网络或自定义传输。
+/// 节点间共识传输抽象，独立于 `kxed-runtime::fabric`，可自由替换为 TCP、内存故障网络或自定义传输。
 #[async_trait]
 pub trait ConsensusTransport: Send + Sync + 'static {
     /// 向目标节点发送单次共识 RPC 并等待响应。

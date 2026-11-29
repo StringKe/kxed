@@ -71,6 +71,23 @@ pub(super) struct ServiceInner {
     queue_control: control::rows::ControlState,
 }
 
+#[derive(Default)]
+pub(crate) struct MaintenanceSource {
+    pub(crate) file: Option<std::path::PathBuf>,
+    pub(crate) store: Option<Arc<dyn crate::task::storage::TaskStore>>,
+}
+
+pub(crate) struct HostConfig {
+    pub(crate) settings: TaskSettings,
+    pub(crate) adapter: Arc<dyn crate::task::TaskRouteAdapter>,
+    pub(crate) cron_placement: Arc<dyn CronPlacement>,
+    pub(crate) control: Arc<dyn TaskControlAdapter>,
+    pub(crate) state: kxed_core::plugin::AppState,
+    pub(crate) store: Option<Arc<dyn crate::task::storage::TaskStore>>,
+    pub(crate) activation: Option<kxed_core::plugin::PluginActivation>,
+    pub(crate) maintenance: MaintenanceSource,
+}
+
 impl TaskService {
     pub fn new(settings: TaskSettings) -> Result<Self, TaskServiceError> {
         Self::with_adapter(settings, crate::task::InstalledTaskAdapter::local().inner())
@@ -140,6 +157,29 @@ impl TaskService {
         store: Option<Arc<dyn crate::task::storage::TaskStore>>,
         activation: Option<kxed_core::plugin::PluginActivation>,
     ) -> Result<Self, TaskServiceError> {
+        Self::from_host_config(HostConfig {
+            settings,
+            adapter,
+            cron_placement,
+            control,
+            state,
+            store,
+            activation,
+            maintenance: MaintenanceSource::default(),
+        })
+    }
+
+    pub(crate) fn from_host_config(host: HostConfig) -> Result<Self, TaskServiceError> {
+        let HostConfig {
+            settings,
+            adapter,
+            cron_placement,
+            control,
+            state,
+            store,
+            activation,
+            maintenance,
+        } = host;
         if store.is_some() {
             settings.validate_durable()?;
         } else {
@@ -153,6 +193,13 @@ impl TaskService {
             let _ = runtime.activation.set(activation);
         }
         let registry = Arc::new(Registry::routed(&settings.routes));
+        let queue_control = control::rows::ControlState::default();
+        if let Some(path) = maintenance.file {
+            let _ = queue_control.maintenance_file.set(path);
+        }
+        if let Some(shared) = maintenance.store {
+            let _ = queue_control.shared.set(shared);
+        }
         let service = Self {
             inner: Arc::new(ServiceInner {
                 settings,
@@ -166,7 +213,7 @@ impl TaskService {
                 sql: OnceLock::new(),
                 store_scope: OnceLock::new(),
                 unregistered_identities: Default::default(),
-                queue_control: Default::default(),
+                queue_control,
             }),
         };
         crate::task::validate_registry()?.install(&service)?;

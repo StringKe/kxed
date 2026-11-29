@@ -1,4 +1,4 @@
-//! 直连单个节点读角色、发 CLUSTER 命令，按容器名 kill 与重启节点；写法与 kxed-plugin-redis 的拓扑用例一致。
+//! 直连单个节点读角色、发 CLUSTER 命令，按容器名 kill 与重启节点；写法与 `kxed-plugins::redis` 的拓扑用例一致。
 
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_plugins::redis::fred::prelude::{

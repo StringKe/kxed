@@ -23,7 +23,7 @@ fn record(info: &Info<'_>) {
     statement_executed(info);
 }
 
-/// 在执行语句的请求 span 内写一条 TRACE，进程内请求记录（`kxed-plugin-inspect`）据此统计每个请求的语句；只带占位符形式的 SQL 文本、方言与耗时，绑定参数 `statement.values` 不进日志；方言决定读者怎样切分字面量。
+/// 在执行语句的请求 span 内写一条 TRACE，进程内请求记录（`kxed-plugins::inspect`）据此统计每个请求的语句；只带占位符形式的 SQL 文本、方言与耗时，绑定参数 `statement.values` 不进日志；方言决定读者怎样切分字面量。
 fn statement_executed(info: &Info<'_>) {
     let backend = match info.statement.db_backend {
         DbBackend::Postgres => "postgres",

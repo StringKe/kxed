@@ -1,4 +1,4 @@
-//! Java 标识符：字段名避开关键字，命名类型避开生成物自带的类型名；切词与文档块写法在 `kxed-procedure::codegen`。
+//! Java 标识符：字段名避开关键字，命名类型避开生成物自带的类型名；切词与文档块写法在 `kxed-runtime::procedure::codegen`。
 
 use kxed_runtime::procedure::codegen::camel_case;
 pub use kxed_runtime::procedure::codegen::{

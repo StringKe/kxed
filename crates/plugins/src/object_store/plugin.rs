@@ -266,7 +266,7 @@ impl Plugin for ObjectStorePlugin {
 const SUPPLIED_AND_DEFAULT: &str = "object_store.default names a disk, but ObjectStorePlugin::with_stores already supplies the default store: remove object_store.default or register ObjectStorePlugin::new()";
 const DEFAULT_AND_TOP_LEVEL: &str = "object_store.default names a disk, so object_store.s3 and object_store.local are not read: remove them or remove object_store.default";
 
-const S3_FEATURE: &str = "object_store: without object_store.local.* the plugin connects to S3, which needs the kxed-plugin-object-store `s3` feature (on by default)";
+const S3_FEATURE: &str = "object_store: without object_store.local.* the plugin connects to S3, which needs the kxed-plugins feature `object-store-s3` (enabled by kxed feature `object-store`)";
 
 #[cfg(feature = "object-store-s3")]
 fn connect_s3(ctx: &PluginRun) -> PluginResult<ObjectStoreClient> {

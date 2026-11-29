@@ -26,12 +26,12 @@ pub(crate) fn validate(value: &str) -> Result<(), ConfigError> {
     let tls = scheme.starts_with("rediss") || scheme.starts_with("valkeys");
     if tls && !cfg!(any(feature = "redis-tls", feature = "redis-tls-ring")) {
         return Err(section_error(format!(
-            "redis URL scheme `{scheme}` needs TLS: enable the kxed feature `redis-tls` or `redis-tls-ring` (kxed-plugin-redis feature `tls` or `tls-ring`)"
+            "redis URL scheme `{scheme}` needs TLS: enable the kxed feature `redis-tls` or `redis-tls-ring` (kxed-plugins feature `redis-tls` or `redis-tls-ring`)"
         )));
     }
     if scheme.ends_with("+unix") && !cfg!(feature = "redis-unix-sockets") {
         return Err(section_error(format!(
-            "redis URL scheme `{scheme}` needs the kxed feature `redis-unix-sockets` (kxed-plugin-redis feature `unix-sockets`)"
+            "redis URL scheme `{scheme}` needs the kxed feature `redis-unix-sockets` (kxed-plugins feature `redis-unix-sockets`)"
         )));
     }
     // Fred 不开 sentinel-auth 时照样连 sentinel，只是丢掉这两个参数改用 URL 的 userinfo，不报错。
@@ -40,7 +40,7 @@ pub(crate) fn validate(value: &str) -> Result<(), ConfigError> {
         && has_sentinel_credentials(value)
     {
         return Err(section_error(
-            "redis URL parameters sentinelUsername and sentinelPassword need the kxed feature `redis-sentinel` (kxed-plugin-redis feature `sentinel`)",
+            "redis URL parameters sentinelUsername and sentinelPassword need the kxed feature `redis-sentinel` (kxed-plugins feature `redis-sentinel`)",
         ));
     }
     tls::parse(value)

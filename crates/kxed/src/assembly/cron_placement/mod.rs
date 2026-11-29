@@ -14,7 +14,7 @@ use std::time::Duration;
 /// 串行会把一轮扇出拖成成员数乘以 `control_timeout`，无上限并发又会打满 ask 槽。
 const ROUND_FANOUT: usize = 8;
 
-/// facade 私有归属判定：把 cron schedule id 喂给 Fabric 的 HRW，`kxed-task` 全程只看到 [`CronOwnership`]，不认识 `NodeId`。
+/// facade 私有归属判定：把 cron schedule id 喂给 Fabric 的 HRW，`kxed-runtime::task` 全程只看到 [`CronOwnership`]，不认识 `NodeId`。
 pub(crate) struct FabricCronPlacement {
     fabric: FabricHandle,
 }
@@ -95,7 +95,7 @@ impl CronPlacement for FabricCronPlacement {
         })
     }
 
-    /// 与 `ownership` 用同一次 HRW 判定选目标。`kxed-task` 只在 `Owned -> Foreign` 翻转处调用它，此时 winner 按定义不是本机；
+    /// 与 `ownership` 用同一次 HRW 判定选目标。`kxed-runtime::task` 只在 `Owned -> Foreign` 翻转处调用它，此时 winner 按定义不是本机；
     /// 候选集在两次调用之间又变化导致 winner 恰好是本机时，当作不可达处理，而不是把 ask 发给自己。
     fn send_seen_handoff(
         &self,

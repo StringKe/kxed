@@ -1,4 +1,4 @@
-/// `kxed-livecell-fly` 整体再导出；Resource service 用的 host 侧错误映射也放在这里，与 `ResourceError` 同一处导入。
+/// `kxed-livecell::fly` 整体再导出；Resource service 用的 host 侧错误映射也放在这里，与 `ResourceError` 同一处导入。
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub mod fly {
@@ -12,26 +12,31 @@ pub use kxed_plugins::livecell::sdui;
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub use kxed_plugins::livecell::LiveBrowser;
 pub use kxed_plugins::livecell::{
-    elements, html, idle_metrics, into_live_error, mesh, negotiate, not_found_page,
-    runtime_error_of, runtime_metrics, script, store, style, AddressError, AppCtxLivecell,
+    check_asset_directory, content_hash, current_procedures, elements, escape_attribute,
+    escape_text, html, idle_metrics, into_live_error, lint, mesh, negotiate, not_found_page,
+    runtime_error_of, runtime_metrics, script, store, style, url, AddressError, AppCtxLivecell,
     AssetConfig, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
-    AssetPublishReport, AssetSource, Assets, AuthorizeReason, Catalog, ClientKind, ClientMessage,
-    CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture, ComponentOperation,
-    ComponentUpdate, ConnectOutcome, ConnectedPage, Dispatch, Document, DocumentError, Effect,
-    EventCtx, ForwardConfig, HeadTag, Html, I18nError, InboxFuture, Language, Layout,
-    LiveComponent, LiveError, LiveErrorKind, LiveNotice, LiveProcedures, LiveResult, LiveResultExt,
+    AssetPublishReport, AssetSource, Assets, AuthorizeReason, Catalog, CatalogBuilder, ClientKind,
+    ClientMessage, CommandError, ComponentBox, ComponentCall, ComponentEvent, ComponentFuture,
+    ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, DecodedMessage, Dispatch,
+    Document, DocumentError, DomEvent, Effect, EffectDelivery, EventAction, EventCtx, FieldErrors,
+    ForwardConfig, HeadTag, Html, I18nError, InboxFuture, Language, Layout, LiveComponent,
+    LiveError, LiveErrorKind, LiveNotice, LiveProcedures, LiveResult, LiveResultExt, LiveStream,
     LiveTest, Livecell, LivecellAppCtx, LivecellConfig, LivecellCookieConfig, LivecellForward,
     LivecellInbound, LivecellLimits, LivecellMetricsSnapshot, LivecellPlugin, LivecellRuntime,
     LivecellSwitchMode, LocalAddressing, Locale, LocaleInputs, MessageArg, MountCtx, MountError,
-    MountReason, MountedPage, NoticeCopy, NotificationRecord, NotificationRenderer, PageAddressing,
-    PageCallError, PageChrome, PageLanguage, ProcedureUsage, QueryCtx, RecoveryConfig, RenderCtx,
-    RenderOperation, RequestLanguage, RequestViewer, RuntimeError, Script, ScriptOrder,
-    ServerMessage, Slot, StreamAt, Style, Text, TopicMessage, UploadCredentials, UploadHandler,
-    UploadLocality, UploadRequest, UploadTokenKey, UploadedFile, Viewer, ViewerProfile,
-    ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE,
-    FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
-    FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION,
-    REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+    MountReason, MountedPage, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
+    NoticeCopy, NotificationRecord, NotificationRenderer, OwnedProcedures, PageAddressing,
+    PageCallError, PageChrome, PageLanguage, ProcedureInfo, ProcedureKind, ProcedureRunner,
+    ProcedureUsage, Procedures, ProtocolError, QueryCtx, RecoveryConfig, RemountReason, Remounted,
+    RenderCtx, RenderOperation, RequestLanguage, RequestViewer, RuntimeError, Script, ScriptOrder,
+    ServerMessage, Slot, StreamAt, StreamItem, StreamSpec, Style, Text, TopicMessage,
+    UploadCredentials, UploadHandler, UploadLocality, UploadRequest, UploadReservation,
+    UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant, ALPINE_VERSION,
+    ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE,
+    FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE,
+    MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS,
+    THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]

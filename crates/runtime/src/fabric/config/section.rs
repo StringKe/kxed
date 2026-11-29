@@ -34,14 +34,15 @@ pub(super) struct FabricConfig {
 
 #[derive(Deserialize)]
 pub(super) struct Discovery {
-    pub(super) mode: String,
+    #[serde(default)]
+    pub(super) mode: Option<String>,
     pub(super) multicast_addr: String,
 }
 
 impl Default for Discovery {
     fn default() -> Self {
         Self {
-            mode: "none".to_owned(),
+            mode: None,
             multicast_addr: super::discovery::DEFAULT_MULTICAST_ADDR.to_owned(),
         }
     }
@@ -186,7 +187,7 @@ impl ConfigSection for FabricConfig {
             "pod_ip": null,
             "advertise_cidr": null,
             "discovery": {
-                "mode": "none",
+                "mode": null,
                 "multicast_addr": "239.255.77.88:7901"
             },
             "membership": {

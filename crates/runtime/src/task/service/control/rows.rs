@@ -24,8 +24,8 @@ pub(in crate::task::service) enum ControlFault {
 pub(in crate::task::service) struct ControlState {
     local: LocalRows,
     pub(super) maintenance: watch::Sender<MaintenanceSnapshot>,
-    pub(super) maintenance_file: OnceLock<PathBuf>,
-    pub(super) shared: OnceLock<Arc<dyn TaskStore>>,
+    pub(in crate::task::service) maintenance_file: OnceLock<PathBuf>,
+    pub(in crate::task::service) shared: OnceLock<Arc<dyn TaskStore>>,
 }
 
 impl Default for ControlState {

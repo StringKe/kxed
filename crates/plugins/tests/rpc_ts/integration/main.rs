@@ -1,6 +1,6 @@
 //! 用真实 procedure 与 utoipa 派生的类型生成 kxed-rpc.ts，与 `client/tests/generated/kxed-rpc.ts` 逐字节比较。
 //! 那份文件同时是 TS 侧的消费者：`vp check` 按 strict 类型检查它，`vp test` 用假传输调用它。
-//! 描述有意变化时用 `KXED_TEST_RPC_TS_BLESS=1 cargo test -p kxed-plugin-rpc-ts` 重写。
+//! 描述有意变化时用 `KXED_TEST_RPC_TS_BLESS=1 cargo test -p kxed-plugins --features rpc-ts --test rpc_ts_integration` 重写。
 
 /// TS、Java、PHP 生成器的 golden 共用同一批样例 procedure。
 #[allow(dead_code)]

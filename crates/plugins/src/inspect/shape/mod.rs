@@ -7,7 +7,7 @@ mod tests;
 pub(crate) const MAX_SQL_BYTES: usize = 1024;
 const TRUNCATED: &str = " ...";
 
-/// 语句的方言，取自 `kxed-plugin-seaorm` 事件的 `backend` 字段；没有或不认识时是 `Unknown`。
+/// 语句的方言，取自 `kxed-plugins::seaorm` 事件的 `backend` 字段；没有或不认识时是 `Unknown`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Dialect {
     Postgres,

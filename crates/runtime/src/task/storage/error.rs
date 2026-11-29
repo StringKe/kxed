@@ -7,7 +7,7 @@ pub enum TaskStoreError {
     #[error("task storage backend is not supported: use a sqlite, postgres, mysql, redis or valkey URL pointing at a supported standalone server")]
     UnsupportedBackend,
     /// URL 的 scheme 受支持，但本次构建没有打开对应的 feature。
-    #[error("task storage URL requires the kxed-task feature `{feature}` (kxed facade feature `{facade_feature}`)")]
+    #[error("task storage URL requires the kxed-runtime feature `{feature}` (kxed feature `{facade_feature}`)")]
     FeatureDisabled {
         feature: &'static str,
         facade_feature: &'static str,

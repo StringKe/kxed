@@ -17,6 +17,7 @@ mod password;
 mod password_upgrade;
 mod policy;
 mod recent_auth;
+#[cfg(feature = "auth-session")]
 mod recent_auth_layer;
 mod scope;
 mod secret;

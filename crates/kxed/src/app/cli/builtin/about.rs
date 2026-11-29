@@ -58,6 +58,14 @@ pub(super) fn about(app: &App) -> Result<Record, AppErr> {
         .fabric
         .capabilities
         .contains(ProcessCapabilities::PUBLIC_CONNECTIONS);
+    let topology = if parts.fabric.starts_clustered() {
+        "多实例"
+    } else {
+        "单实例"
+    };
+    let discovery_mode = parts.fabric.discovery_mode.as_str();
+    let membership_backend = parts.fabric.membership_backend.as_str();
+    let fabric_seeds = parts.fabric.seeds.len();
     Ok(Record::new()
         .field(
             "app_version",
@@ -105,7 +113,10 @@ pub(super) fn about(app: &App) -> Result<Record, AppErr> {
             ),
         )
         .field("fabric_cluster_id", parts.fabric.cluster_id)
-        .field("fabric_seeds", parts.fabric.seeds.len()))
+        .field("fabric_topology", topology)
+        .field("fabric_discovery_mode", discovery_mode)
+        .field("fabric_membership_backend", membership_backend)
+        .field("fabric_seeds", fabric_seeds))
 }
 
 fn listeners<'a>(names: impl Iterator<Item = &'a str>, binds: &ListenerBinds) -> Vec<String> {
@@ -156,6 +167,7 @@ features!(
     "authz",
     "cache",
     "cache-redis",
+    "consensus",
     "device-lease",
     "draw",
     "features",
@@ -194,6 +206,8 @@ features!(
     "session",
     "session-redis",
     "settings",
+    "state-machine",
+    "state-machine-redis",
     "seaorm-postgres",
     "seaorm-mysql",
     "seaorm-sqlite",
@@ -211,3 +225,33 @@ features!(
     "templates",
     "templates-autoreload",
 );
+
+#[cfg(test)]
+mod tests {
+    use super::about;
+    use crate::app::App;
+    use kxed_core::ConfigLoader;
+
+    #[test]
+    fn about_reports_fabric_topology_discovery_mode_and_membership_backend() {
+        let single = App::new().config(ConfigLoader::testing());
+        let json = about(&single).unwrap().to_json();
+        assert_eq!(json["fabric_topology"], "单实例");
+        assert_eq!(json["fabric_discovery_mode"], "none");
+        assert_eq!(json["fabric_membership_backend"], "chitchat");
+
+        let clustered = App::new().config(
+            ConfigLoader::testing()
+                .with_override("fabric.discovery.mode", "multicast")
+                .unwrap()
+                .with_override("fabric.membership.backend", "static")
+                .unwrap()
+                .with_override("fabric.placement.expected_nodes", 2)
+                .unwrap(),
+        );
+        let json = about(&clustered).unwrap().to_json();
+        assert_eq!(json["fabric_topology"], "多实例");
+        assert_eq!(json["fabric_discovery_mode"], "multicast");
+        assert_eq!(json["fabric_membership_backend"], "static");
+    }
+}

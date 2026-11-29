@@ -49,7 +49,7 @@ fn overloaded(error: impl Display + 'static) -> TaskStoreError {
     TaskStoreError::Overloaded
 }
 
-/// 只认 kxed-task 自己启用的驱动；其他变体（feature 统一带入的驱动或已断开）判为未饱和。
+/// 只认 `kxed-runtime` 自己启用的驱动；其他变体（feature 统一带入的驱动或已断开）判为未饱和。
 fn saturated(database: &DatabaseConnection) -> bool {
     #[cfg(any(
         feature = "task-postgres",

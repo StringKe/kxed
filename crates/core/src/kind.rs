@@ -113,7 +113,7 @@ const fn avalanche(mut hash: u64) -> u64 {
 mod tests {
     use super::*;
 
-    // 与 xxHash64(seed=0) 参考实现的交叉验证在 `kxed-task` 的 `const_hash_matches_xxhash64_seed_zero`（它带 `twox-hash` dev-dependency）。
+    // 与 xxHash64(seed=0) 参考实现的交叉验证在 `kxed-runtime` 的 `const_hash_matches_xxhash64_seed_zero`（它带 `twox-hash` dev-dependency）。
 
     #[test]
     fn key_of_keeps_all_64_bits_of_the_hash() {

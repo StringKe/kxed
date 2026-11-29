@@ -118,3 +118,68 @@ async fn an_unwritable_maintenance_file_is_a_bounded_unavailable_error() {
     assert_eq!(response.class(), FailureClass::NotExecuted);
     service.shutdown().await.unwrap();
 }
+
+/// 维护来源必须在 `spawn_queue_control()` 第 1 轮读控制行之前挂载完成，刚 `down` 过的服务启动后第一次离开 `Unloaded` 即必须看到维护态。
+#[cfg(feature = "task-sqlite")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn first_maintenance_snapshot_never_races_ahead_of_attached_control_store() {
+    use crate::task::service::{HostConfig, MaintenanceSource};
+    use crate::task::storage::{SqlTaskStore, SqlTaskStoreConfig};
+    use crate::task::{InstalledTaskAdapter, LocalCronPlacement, LocalTaskControlAdapter};
+    use std::sync::Arc;
+
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("app.sqlite");
+    let config = SqlTaskStoreConfig {
+        url: format!("sqlite://{}?mode=rwc", database.display()).into(),
+        max_connections: 1,
+        ..Default::default()
+    };
+    let writer_store = SqlTaskStore::connect_control(&config).await.unwrap();
+    let command = TaskService::from_host_config(HostConfig {
+        settings: TaskSettings::default(),
+        adapter: InstalledTaskAdapter::local().inner(),
+        cron_placement: Arc::new(LocalCronPlacement),
+        control: Arc::new(LocalTaskControlAdapter),
+        state: Default::default(),
+        store: None,
+        activation: None,
+        maintenance: MaintenanceSource {
+            file: None,
+            store: Some(Arc::new(writer_store)),
+        },
+    })
+    .unwrap();
+    let down = Maintenance::new().with_message("scheduled maintenance");
+    command.set_maintenance(Some(down.clone())).await.unwrap();
+    command.shutdown().await.unwrap();
+
+    for _ in 0..8 {
+        let reader_store = SqlTaskStore::connect_control(&config).await.unwrap();
+        let serving = TaskService::from_host_config(HostConfig {
+            settings: TaskSettings::default(),
+            adapter: InstalledTaskAdapter::local().inner(),
+            cron_placement: Arc::new(LocalCronPlacement),
+            control: Arc::new(LocalTaskControlAdapter),
+            state: Default::default(),
+            store: None,
+            activation: None,
+            maintenance: MaintenanceSource {
+                file: None,
+                store: Some(Arc::new(reader_store)),
+            },
+        })
+        .unwrap();
+        let mut updates = serving.maintenance_updates();
+        let first = tokio::time::timeout(
+            EVENT_LIMIT,
+            updates.wait_for(|snapshot| *snapshot != MaintenanceSnapshot::Unloaded),
+        )
+        .await
+        .expect("maintenance snapshot loads within EVENT_LIMIT")
+        .unwrap()
+        .clone();
+        assert_eq!(first, MaintenanceSnapshot::Loaded(Some(down.clone())));
+        serving.shutdown().await.unwrap();
+    }
+}

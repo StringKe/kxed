@@ -174,7 +174,7 @@ fn check_sql_prerequisites(probe: &ProcessLocalProbe) -> PluginResult {
 #[cfg(not(feature = "ledger-sql"))]
 fn check_sql_prerequisites(_probe: &ProcessLocalProbe) -> PluginResult {
     Err(PluginError::config(
-        "ledger.backend = \"sql\" requires the kxed feature `ledger-sql` (kxed-plugin-ledger feature `storage-sql`)",
+        "ledger.backend = \"sql\" requires the kxed feature `ledger-sql` (kxed-plugins feature `ledger-sql`)",
     ))
 }
 
@@ -193,6 +193,6 @@ async fn build_sql_store(ctx: &PluginRun) -> PluginResult<Arc<dyn LedgerStore>> 
 #[cfg(not(feature = "ledger-sql"))]
 async fn build_sql_store(_ctx: &PluginRun) -> PluginResult<Arc<dyn LedgerStore>> {
     Err(PluginError::config(
-        "ledger.backend = \"sql\" requires the kxed feature `ledger-sql` (kxed-plugin-ledger feature `storage-sql`)",
+        "ledger.backend = \"sql\" requires the kxed feature `ledger-sql` (kxed-plugins feature `ledger-sql`)",
     ))
 }

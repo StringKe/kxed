@@ -109,7 +109,8 @@ impl FabricSettings {
         let cluster_advertise_value = get("CLUSTER_ADVERTISE")?;
         let gossip_advertise_value = get("GOSSIP_ADVERTISE")?;
         let seeds = parse_seed_list(get("SEEDS")?)?;
-        let discovery_mode = parse_discovery_mode(get("DISCOVERY_MODE")?.as_deref())?;
+        let discovery_mode =
+            parse_discovery_mode(get("DISCOVERY_MODE")?.as_deref(), !seeds.is_empty())?;
         let multicast_addr = parse_multicast_addr(get("DISCOVERY_MULTICAST_ADDR")?.as_deref())?;
         let membership_backend = parse_membership_backend(get("MEMBERSHIP_BACKEND")?.as_deref())?;
         let clustered = !seeds.is_empty() || discovery_mode.is_enabled();
@@ -192,7 +193,8 @@ impl FabricSettings {
     fn from_settings(settings: &FabricConfig) -> Result<Self, FabricConfigError> {
         process_local::parse(&settings.allow_process_local)?;
         let seeds = parse_seed_list(settings.seeds.as_text())?;
-        let discovery_mode = parse_discovery_mode(Some(&settings.discovery.mode))?;
+        let discovery_mode =
+            parse_discovery_mode(settings.discovery.mode.as_deref(), !seeds.is_empty())?;
         let multicast_addr = parse_multicast_addr(Some(&settings.discovery.multicast_addr))?;
         let membership_backend = parse_membership_backend(Some(&settings.membership.backend))?;
         let clustered = !seeds.is_empty() || discovery_mode.is_enabled();
