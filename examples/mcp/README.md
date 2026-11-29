@@ -4,7 +4,7 @@
 
 ## 核心看点
 
-- 挂载 `AuthPlugin::new()` 与 `McpPlugin::new()` 即可开启 Streamable HTTP 模式的 `POST /mcp`，接入说明见 [kxed-plugins](../../crates/plugins/docs/RPC-MCP.md)。
+- 挂载 `AuthPlugin::new()` 与 `McpPlugin::new()` 即可开启 Streamable HTTP 模式的 `POST /mcp`，接入说明见 [Procedure 的 MCP 工具导出](../../crates/plugins/docs/RPC-MCP.md)。
 - 单个 `#[query(name = "order_status", get = "/orders/{order}")]` 同时对外提供 REST 路由、`/_rpc` 调用与 MCP tool，`inputSchema` 从参数类型 `ToSchema` 与文档注释自动提取，见 [Procedure 参考](../../docs/PROCEDURE.md)。
 - 统一鉴权与错误映射：缺少有效 Bearer JWT 调用受保护 tool 直接返回 HTTP 401；查询他人名下订单等业务错误包装为 `isError: true` 的工具结果返回给模型。
 - 通过 `#[derive(Command)]` 提供离线命令 `token issue <subject>`，不拉起网络监听即可签发本地调试凭据。

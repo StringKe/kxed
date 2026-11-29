@@ -549,7 +549,7 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/ops")?
 
 ## 请求记录页
 
-`ops::RequestsResource` 是只读的近期请求诊断页（导航与标题「请求记录」，路由 `{panel}/requests`），通过 `ops::RequestLog` trait 读取 [kxed-plugins](../../plugins/docs/INSPECT.md) 的进程内环形缓冲。
+`ops::RequestsResource` 是只读的近期请求诊断页（导航与标题「请求记录」，路由 `{panel}/requests`），通过 `ops::RequestLog` trait 读取 [请求调试记录插件](../../plugins/docs/INSPECT.md) 的进程内环形缓冲。
 
 同时开启 `livecell-fly` 与 `inspect` 且 `InspectPlugin` 处于启用状态（release 构建须显式配置 `inspect.enabled = true`）时，`FlyPanels::request_log()` 返回 `Some(log)`，否则返回 `None`：
 

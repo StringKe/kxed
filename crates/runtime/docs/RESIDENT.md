@@ -458,7 +458,7 @@ sequenceDiagram
 - **`crates/runtime/src/fabric`**：覆盖 quorum 判定、投影指纹忽略动态负载、双节点收敛与 `AskError::Interrupted` 拆分。
 - **`crates/runtime/src/resident`**：覆盖 `fence` 单调与高水位吸收、门控纳秒边界、免握手交叉校验、休眠墙钟失效、激活/tick 取消、停机预算耗尽 abort+join，以及真实 gossip 上的握手与差分清扫。
 - **`crates/kxed`**：覆盖 facade 编译面、配置预检、`/readyz` 翻转与 `cargo xtask rooms-cluster` 真实多进程 SIGSTOP/SIGKILL 账本零丢失迁移。
-- **`kxed-runtime-orchestrator`**（[BENCH 第 3.5 节](../../../benchmark/docs/BENCH.md#35-resident-多进程门禁)）：覆盖 3 节点稳态、SIGSTOP/SIGCONT/SIGKILL/SIGTERM、R10 五种网络分区、R11 间接连通分区与 R12 无固定 `node_id` 滚动替换。
+- **`kxed-resident-orchestrator`**（[BENCH 第 3.5 节](../../../benchmark/docs/BENCH.md#35-resident-多进程门禁)）：覆盖 3 节点稳态、SIGSTOP/SIGCONT/SIGKILL/SIGTERM、R10 五种网络分区、R11 间接连通分区与 R12 无固定 `node_id` 滚动替换。
 - **`examples/resident-sql`**：覆盖 PostgreSQL / MySQL 停机、冻结与网络黑洞下的有界 503/504 响应及恢复后的 `fence` CAS 保护。
 
 ## 11. 放置与接管实现

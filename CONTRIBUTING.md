@@ -144,7 +144,7 @@ cargo xtask gate
 
 ```bash
 TRYBUILD=overwrite cargo test --locked -p kxed --all-features --test macro_ui
-TRYBUILD=overwrite cargo test --locked -p kxed-plugins --test audit_ui
+TRYBUILD=overwrite cargo test --locked -p kxed-plugins --features seaorm --test seaorm_audit_ui
 ```
 
 ### README consumer
@@ -190,17 +190,17 @@ TRYBUILD=overwrite cargo test --locked -p kxed-plugins --test audit_ui
 | 轮次 | 后端 | 执行命令与覆盖要点 |
 |---|---|---|
 | `task-sql` | pg、mysql、tidb | `cargo nextest run --profile sql --locked -p kxed-runtime --all-features --run-ignored all --lib --test task_storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选为 `(binary(task_storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) \| (kind(lib) & test(/^task::storage::sql::transaction::tests::/))`（pg 另先起 `pg-clusters` 验证跨集群同名库拒绝） |
-| `task-sql-pause` | pg、mysql、tidb | `cargo test --locked -p kxed-runtime --all-features --test storage_sql paused:: -- --include-ignored`（独立串行暂停容器） |
-| `task-sql-clock` | pg、mysql、tidb | 同上 nextest 筛选 `binary(storage_sql) & test(/^server_clock::<postgres\|mysql\|tidb>::/)`（自起 faketime 容器跳变服务端墙钟） |
-| `task-sql-blackhole` | pg、mysql、tidb | 同上 nextest 筛选 `binary(storage_sql) & test(/^faults::blackholed::/)`（自起容器注入黑洞，含 MySQL TLS 关池回归） |
+| `task-sql-pause` | pg、mysql、tidb | `cargo test --locked -p kxed-runtime --all-features --test task_storage_sql paused:: -- --include-ignored`（独立串行暂停容器） |
+| `task-sql-clock` | pg、mysql、tidb | 同上 nextest 筛选 `binary(task_storage_sql) & test(/^server_clock::<postgres\|mysql\|tidb>::/)`（自起 faketime 容器跳变服务端墙钟） |
+| `task-sql-blackhole` | pg、mysql、tidb | 同上 nextest 筛选 `binary(task_storage_sql) & test(/^faults::blackholed::/)`（自起容器注入黑洞，含 MySQL TLS 关池回归） |
 | `resident-sql` | pg、mysql、tidb | `cargo test --locked -p kxed-example-resident-sql -- --ignored --test-threads=1`（验证断连、冻结与黑洞下 fence 单调与 CAS 防覆盖） |
-| `seaorm` | pg、mysql、tidb | 按后端开启 `postgres` 或 `mysql` 特性运行 `--lib --test audit --test tenant`（mysql 另加 `--test proxy_topology`，跳过子进程入口 `migration_process::holder_entry`） |
-| `seaorm-replica` | pg | 重建 `replica` 主从容器后运行 `cargo test --locked -p kxed-plugins --features postgres --test read_replica -- --ignored` |
+| `seaorm` | pg、mysql、tidb | 按后端开启 `seaorm-postgres` 或 `seaorm-mysql` 特性运行 `--lib --test seaorm_audit --test seaorm_tenant`（mysql 另加 `--test seaorm_proxy_topology`，跳过子进程入口 `migration_process::holder_entry`） |
+| `seaorm-replica` | pg | 重建 `replica` 主从容器后运行 `cargo test --locked -p kxed-plugins --features seaorm-postgres --test seaorm_read_replica -- --ignored` |
 | `auth` / `fly` | pg、mysql、tidb | 分别运行 `kxed-plugins` 与 `kxed-livecell` 的 `--lib -- --ignored`（非 pg 加 `--skip postgres_`，覆盖跨库事务删除拦截） |
-| `auth-sql-pause` / `auth-sql-blackhole` | pg、mysql、tidb | 运行 `kxed-plugins --all-features --test outage_sql` 的 `paused::` 与 `blackholed::` 用例，验证 1s 超时封顶与撤销一致性 |
-| `search-db` / `search-sync` | pg、mysql、tidb | 运行 `kxed-plugins --test integration` 的 `shared_database_contract`（含方言全文检索）与 `shared_database_sync`（tidb 跳过触发器用例） |
-| `notify` / `features` / `settings` | pg、mysql、tidb | 分别运行三个插件的 `--test integration shared_database_contract -- --ignored`，验证方言迁移、并发冲突与多进程收敛 |
-| `session-sql` / `plugin-stack` | pg、mysql、tidb（stack 随 pg） | 按后端特性运行 `kxed-plugins --test sql_shared`；`kxed-example-plugin-stack --test integration notes_schema` |
+| `auth-sql-pause` / `auth-sql-blackhole` | pg、mysql、tidb | 运行 `kxed-plugins --all-features --test auth_outage_sql` 的 `paused::` 与 `blackholed::` 用例，验证 1s 超时封顶与撤销一致性 |
+| `search-db` / `search-sync` | pg、mysql、tidb | 运行 `kxed-plugins --all-features --test search_integration` 的 `shared_database_contract`（含方言全文检索）与 `shared_database_sync`（tidb 跳过触发器用例） |
+| `notify` / `features` / `settings` | pg、mysql、tidb | 分别运行 `kxed-plugins` 的 `--test notify_integration`、`--test features_integration` 与 `--test settings_integration` 的 `shared_database_contract -- --ignored`，验证方言迁移、并发冲突与多进程收敛 |
+| `session-sql` / `plugin-stack` | pg、mysql、tidb（stack 随 pg） | 按后端特性运行 `kxed-plugins --test session_sql_shared`；`kxed-example-plugin-stack --test integration notes_schema` |
 
 `task-sql` 按引擎特性自动排除专属用例（完整筛选逻辑见 `tools/xtask/src/services/commands.rs`）。
 
@@ -208,15 +208,15 @@ TRYBUILD=overwrite cargo test --locked -p kxed-plugins --test audit_ui
 
 | 轮次 | 后端 | 执行命令与覆盖要点 |
 |---|---|---|
-| `task-kv` | redis、valkey | 先运行 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey`，再分常规批与容器故障批运行 `cargo test --locked -p kxed-runtime --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`，最后跑 `kxed-smoke` 跨进程控制测试 |
+| `task-kv` | redis、valkey | 先运行 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey`，再分常规批与容器故障批运行 `cargo test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`，最后跑 `kxed-smoke` 跨进程控制测试 |
 | `event-durable` | pg、mysql、tidb、redis、valkey | 用 nextest 分非中断与 `outage_` 两步运行 `kxed --all-features --run-ignored only --test integration` 下的 `durable_event::backends::*` |
-| `cache` | redis、valkey | 依次运行 `kxed` 的 `webhook_replay::`、`cli_exclusive_redis` 与 `kxed-plugins --features storage-redis --lib --test redis` |
-| `session` | 随 `--sql pg` | `cargo test --locked -p kxed-plugins --features storage-redis -- --ignored --skip cluster::` |
-| `redis` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugins --all-features --test real_server`，黑洞换连用例单独串行执行 |
-| `security-shared` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugins --features storage-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis`（含墙钟跳变用例） |
-| `redis-cluster` / `redis-sentinel` | `--only` 或 `verify-all` | 重建对应集群或哨兵拓扑后，依次运行 `redis`、`cache`、`security`（cluster 另含 `session`）的 `--test topology` 故障切换与分区用例 |
+| `cache` | redis、valkey | 依次运行 `kxed` 的 `webhook_replay::`、`cli_exclusive_redis` 与 `kxed-plugins --features cache-redis --lib --test cache_redis` |
+| `session` | 随 `--sql pg` | `cargo test --locked -p kxed-plugins --features session-redis -- --ignored --skip cluster::` |
+| `redis` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugins --all-features --test redis_real_server`，黑洞换连用例单独串行执行 |
+| `security-shared` | 随 `--sql pg`、`--kv valkey` | 运行 `kxed-plugins --features security-redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis`（含墙钟跳变用例） |
+| `redis-cluster` / `redis-sentinel` | `--only` 或 `verify-all` | 重建对应集群或哨兵拓扑后，依次运行 `kxed-plugins` 的 `--test redis_topology`、`--test cache_topology`、`--test security_topology`（cluster 另含 `--test session_topology`）故障切换与分区用例 |
 | `search-engines` | pg、mysql、tidb（`--only`） | 拉起五个外部检索引擎后运行 `kxed-plugins` 全引擎读写、进程同步与容器停机暂停恢复测试 |
-| `upload-s3` | rustfs | 拉起 `rustfs` 初始化桶后，依次运行 `kxed-plugins --test s3` 与 `kxed-plugins --test upload_s3` |
+| `upload-s3` | rustfs | 拉起 `rustfs` 初始化桶后，依次运行 `kxed-plugins --features object-store-multipart --test object_store_s3` 与 `kxed-plugins --features livecell-object-store --test livecell_upload_s3` |
 
 ## 部署和性能验证
 

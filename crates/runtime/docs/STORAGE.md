@@ -240,9 +240,9 @@ SQL 备份须对全部六张 `kxed_*` 表取同一时刻的一致快照（Redis 
 
 ## 验证
 
-- **SQLite 默认套件**：运行 `cargo test --locked -p kxed-runtime --all-features --test storage_sql`。
-- **真实 SQL 轮次**：通过 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`（见 [贡献指南](../../../CONTRIBUTING.md#本地测试服务)）执行 `cargo nextest run --profile sql --locked -p kxed-runtime --all-features --run-ignored all --lib --test storage_sql -E '(binary(task_storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^task::storage::sql::transaction::tests::/))'`。
-- **容器暂停独立用例**：单独运行 `cargo test --locked -p kxed-runtime --all-features --test storage_sql paused:: -- --include-ignored`。
-- **Redis / Valkey 与分区可靠性**：KV 套件运行 `cargo test --locked -p kxed-runtime --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`；跨节点与数据源断网接管由 `cargo xtask reliability` 的 `task-partition` 步验证（判据见 [RELIABILITY](../../../docs/RELIABILITY.md#t-ds-task-数据源分区)）。
+- **SQLite 默认套件**：运行 `cargo test --locked -p kxed-runtime --all-features --test task_storage_sql`。
+- **真实 SQL 轮次**：通过 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`（见 [贡献指南](../../../CONTRIBUTING.md#本地测试服务)）执行 `cargo nextest run --profile sql --locked -p kxed-runtime --all-features --run-ignored all --lib --test task_storage_sql -E '(binary(task_storage_sql) & !test(/^paused::/) & !test(/^server_clock::/) & !test(/^faults::blackholed::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^task::storage::sql::transaction::tests::/))'`。
+- **容器暂停独立用例**：单独运行 `cargo test --locked -p kxed-runtime --all-features --test task_storage_sql paused:: -- --include-ignored`。
+- **Redis / Valkey 与分区可靠性**：KV 套件运行 `cargo test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`；跨节点与数据源断网接管由 `cargo xtask reliability` 的 `task-partition` 步验证（判据见 [RELIABILITY](../../../docs/RELIABILITY.md#t-ds-task-数据源分区)）。
 
 实现依据：[SeaORM raw SQL](https://www.sea-ql.org/SeaORM/docs/basic-crud/raw-sql/)、[SeaORM 事务使用](https://github.com/SeaQL/sea-orm/blob/master/sea-orm-migration/src/migrator/exec.rs)、[SeaQuery 查询构建](https://github.com/SeaQL/sea-query/blob/master/README.md)、[PostgreSQL 数据库时间](https://www.postgresql.org/docs/18/functions-datetime.html)与 [SQLite WAL](https://www.sqlite.org/wal.html)。

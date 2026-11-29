@@ -2,7 +2,7 @@
 
 本指南说明如何为 kxed Server-Driven UI 编写自定义字段（Field）、布局（Layout）、详情项（Entry）、表格列（Column）、仪表盘卡片（Widget），以及配套的 CSS 与浏览器扩展脚本。
 
-框架不设全局组件注册表，仅通过公开 trait、公开类型与 builder 宏扩展：自定义组件就是应用或独立 crate 中的普通 Rust 类型，无需修改 `kxed-livecell` 或 `kxed-livecell`。
+框架不设全局组件注册表，仅通过公开 trait、公开类型与 builder 宏扩展：自定义组件就是应用或独立 crate 中的普通 Rust 类型，无需修改 `kxed-livecell` 运行时或 `sdui` 组件库源码。
 
 - 契约文档：内置组件行为见 [SDUI 合同](SDUI.md)，生命周期与协议见 [Livecell](LIVECELL.md)，后台资源见 [Fly](FLY.md)。
 - 术语与示例：名词见 [术语表的 Livecell、SDUI 与 Fly](../../../docs/GLOSSARY.md#livecellsdui-与-fly)，独立工程见 [livecell-custom-field](../../../examples/livecell-custom-field/README.md)。
@@ -261,14 +261,14 @@ impl LiveComponent for Booking {
 
 ## 2. 选层：runtime 还是 schema
 
-自定义组件根据是否复用表单、表格或仪表盘外壳，选择依赖 `kxed-livecell` 或 `kxed-livecell`（单向依赖 `kxed-livecell <- kxed-livecell`）。
+自定义组件根据是否复用表单、表格或仪表盘外壳，选择仅依赖 `kxed-livecell` 默认引擎或加开 `sdui` 特性（单向依赖 `engine <- sdui`）。
 
-| 层 | crate | 负责内容 | 适用场景 |
+| 层 | 依赖与特性 | 负责内容 | 适用场景 |
 | --- | --- | --- | --- |
-| runtime | `kxed-livecell` | 组件生命周期、类型化 HTML 构建、wire protocol、field store、资产解析、浏览器运行时 | 仅输出独立 HTML、不复用任何字段或表格外壳的底层组件 |
-| schema | `kxed-livecell` | `Schema`、Field、Entry、Column、Widget、Action、`ElementKind` 主题槽位（并整体重导出 runtime） | 绝大多数第三方组件：需要复用字段外壳、表格列、详情项或 `Schema` 组合 |
+| runtime | `kxed-livecell`（默认） | 组件生命周期、类型化 HTML 构建、wire protocol、field store、资产解析、浏览器运行时 | 仅输出独立 HTML、不复用任何字段或表格外壳的底层组件 |
+| schema | `kxed-livecell`（`features = ["sdui"]`） | `Schema`、Field、Entry、Column、Widget、Action、`ElementKind` 主题槽位（并整体重导出 runtime） | 绝大多数第三方组件：需要复用字段外壳、表格列、详情项或 `Schema` 组合 |
 
-- 第三方组件库只依赖 `kxed-livecell`（或 `kxed-livecell`），不依赖上层的 `kxed-plugins`、`kxed-livecell` 或 `kxed` facade。
+- 第三方组件库只依赖 `kxed-livecell`（按需开启 `sdui` 特性），不依赖上层的 `kxed-plugins`、`fly` 后台层或 `kxed` facade。
 - wire protocol、page 生命周期与 field store 属于运行时内部机制，不对组件开放修改。
 
 ## 3. 自定义 Field
@@ -1054,7 +1054,7 @@ async fn store_value_wins_over_the_authored_default() {
 
 ## 14. 交付前检查
 
-- 依赖与拆分：组件 crate 仅依赖 `kxed-livecell` 或 `kxed-livecell`，不反向依赖 `kxed` facade；单个 `.rs` 文件不超过 350 物理行、连续注释不超过 3 行，超限按职责拆分子模块。
+- 依赖与拆分：组件 crate 仅依赖 `kxed-livecell`（按需开启 `sdui` 特性），不反向依赖 `kxed` facade；单个 `.rs` 文件不超过 350 物理行、连续注释不超过 3 行，超限按职责拆分子模块。
 - 样式与命名：自定义槽位与语义色 class 使用自有前缀（不用 `kxed-`）；不使用原子类 CSS 框架（utility CSS framework）或 PostCSS，CSS 与 Rust 代码不按列宽折行。
 - 渲染与安全：`render` 内不含 `.await` 或 SQL；所有外部文本经 `Html::text` 转义，调用 `Html::dangerously_from_raw` 处必须在文档中注明清洗责任。
 - 交互与恢复：自定义前端事件已桥接为隐藏输入载体上的冒泡 `input` 事件；需跨重挂保留的状态存放在 field store、URL 或外部存储中。

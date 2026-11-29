@@ -195,7 +195,7 @@ crates/core/src/
   lib.rs                   内核精选公开导出面
 ```
 
-## 4. `kxed-runtime`
+## 4. `kxed-runtime`（Fabric）
 
 `kxed-runtime` 是框架私有的有界通信与成员底座。所有队列同时受条数与字节配额约束，载荷按 `Bytes` 分段零拷贝传递，成员变化通过不可变快照无锁发布：
 
@@ -289,14 +289,14 @@ crates/runtime/src/task/
   mod.rs                   能力包公开 API 导出
 ```
 
-## 6. Procedure、Event、Presence 与 Resident 能力 crate
+## 6. Procedure、Event、Presence 与 Resident 能力模块
 
-| 能力 crate | 目录 | 核心职责与依赖边界 |
+| 能力模块（`kxed-runtime`） | 目录 | 核心职责与依赖边界 |
 |---|---|---|
-| `kxed-runtime` | `crates/runtime/src/procedure/` | `#[query]` / `#[mutation]` / `#[subscription]` 注册表、8 步 `execute` 流水线、REST 投影、`/_rpc` HTTP/WS 传输、`./app rpc` 命令与 `RpcRouter`；只依赖 `kxed-core`、`kxed-macros`、`kxed-duration` |
-| `kxed-runtime` | `crates/runtime/src/event/` | 类型化事件注册表、有界订阅队列、进程内扇出、解码与 panic 隔离及指标；与客户端 WebSocket 主题分离 |
-| `kxed-runtime` | `crates/runtime/src/presence/` | 单持有者 LWW 在线路由表、`ConnectionSink` 绑定、快照反熵收敛与成员跟踪；客户端 `topic` 广播位于 facade 的 `topic/` 与 `events/` |
-| `kxed-runtime` | `crates/runtime/src/resident/` | `#[resident]` 实体表、单实体邮箱协程、HRW 视图消费、进程级租约、接管门控与跨节点调用协议（合同见 [RESIDENT.md](../crates/runtime/docs/RESIDENT.md)） |
+| `kxed-runtime`（`procedure`） | `crates/runtime/src/procedure/` | `#[query]` / `#[mutation]` / `#[subscription]` 注册表、8 步 `execute` 流水线、REST 投影、`/_rpc` HTTP/WS 传输、`./app rpc` 命令与 `RpcRouter`；只依赖 `kxed-core`、`kxed-macros`、`kxed-duration` |
+| `kxed-runtime`（`event`） | `crates/runtime/src/event/` | 类型化事件注册表、有界订阅队列、进程内扇出、解码与 panic 隔离及指标；与客户端 WebSocket 主题分离 |
+| `kxed-runtime`（`presence`） | `crates/runtime/src/presence/` | 单持有者 LWW 在线路由表、`ConnectionSink` 绑定、快照反熵收敛与成员跟踪；客户端 `topic` 广播位于 facade 的 `topic/` 与 `events/` |
+| `kxed-runtime`（`resident`） | `crates/runtime/src/resident/` | `#[resident]` 实体表、单实体邮箱协程、HRW 视图消费、进程级租约、接管门控与跨节点调用协议（合同见 [RESIDENT.md](../crates/runtime/docs/RESIDENT.md)） |
 
 ## 7. `kxed` facade 与默认 assembly
 
@@ -389,10 +389,10 @@ crates/kxed/src/
 | `crates/plugins/src/ip` | `ip`、`ip-update` | `kxed::plugins::ip` | 本地 MaxMind MMDB 地理与 ASN 查询、`require_country` 守卫及校验热更新 |
 | `crates/plugins/src/inspect` | `inspect` | `kxed::plugins::inspect` | 采集请求耗时、WARN 日志与参数脱敏 SQL 形状，经运维端口暴露 `/inspect/requests` 与开发态 MCP `/inspect/mcp` |
 | `crates/plugins/src/draw` | `draw` | `kxed::plugins::draw` | 纯算法工具包：拒绝采样均匀随机数、Fisher-Yates 洗牌与 blake3 承诺揭示见证 |
-| `crates/livecell` | `livecell` | `kxed::plugins::livecell` | 组件运行时 `kxed-livecell`：生命周期、类型化 HTML、wire 协议、测试驱动 `LiveTest`/`LiveBrowser` |
-| `crates/livecell/src/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 通用组件库 `kxed-livecell`：表单、校验、表格、详情、仪表盘、通知与导航布局 |
-| `crates/livecell/src/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 多租户后台层 `kxed-livecell`：Panel、Resource CRUD、内置成员/用户/队列/死信/请求页与 SeaORM 服务 |
-| `crates/plugins/src/livecell` | `livecell` 及上述子特性、`livecell-object-store` | `kxed::plugins::livecell` | 宿主适配器 `kxed-plugins`：`/_livecell` 挂载、跨节点转发重挂、`FlyAccountPlugin` 与上传桥接 |
+| `crates/livecell` | `livecell` | `kxed::plugins::livecell` | 组件运行时 `kxed-livecell`（核心引擎）：生命周期、类型化 HTML、wire 协议、测试驱动 `LiveTest`/`LiveBrowser` |
+| `crates/livecell/src/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 通用组件库 `kxed-livecell`（`sdui` 特性）：表单、校验、表格、详情、仪表盘、通知与导航布局 |
+| `crates/livecell/src/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 多租户后台层 `kxed-livecell`（`fly` 特性）：Panel、Resource CRUD、内置成员/用户/队列/死信/请求页与 SeaORM 服务 |
+| `crates/plugins/src/livecell` | `livecell` 及上述子特性、`livecell-object-store` | `kxed::plugins::livecell` | 宿主适配器 `kxed-plugins`（`livecell` 特性）：`/_livecell` 挂载、跨节点转发重挂、`FlyAccountPlugin` 与上传桥接 |
 
 应用既可通过 facade 特性统一引入，也可直接组合独立包（见 [README 快速开始](../README.md#快速开始)）：
 
@@ -404,10 +404,8 @@ kxed = { version = "0.0.2-alpha", features = ["auth", "authz", "seaorm-postgres"
 ```toml
 [dependencies]
 kxed-core = "0.0.2-alpha"
-kxed-runtime = "0.0.2-alpha"
-kxed-plugins = "0.0.2-alpha"
-kxed-plugins = "0.0.2-alpha"
-kxed-plugins = { version = "0.0.2-alpha", features = ["postgres"] }
+kxed-runtime = { version = "0.0.2-alpha", features = ["procedure"] }
+kxed-plugins = { version = "0.0.2-alpha", features = ["auth", "authz", "seaorm-postgres"] }
 ```
 
 ### 两套账户表对照
@@ -451,7 +449,7 @@ kxed-plugins = { version = "0.0.2-alpha", features = ["postgres"] }
 | 零环境单进程全表面 | 默认装配下的全协议往返、Task/Event/Presence/Resident 协作与 SIGTERM 干净退出（见 [`tests/runtime/README.md`](../tests/runtime/README.md)） | `cargo xtask default-process-smoke` |
 | Livecell 与 Task 多进程冒烟 | 跨进程页面归址代理、共享上传、SIGKILL 快照重挂；共享库跨进程控制、故障接管与 Cron 延续 | `cargo xtask livecell-cluster-smoke`、`task-cluster-smoke` |
 | 底座终局故障自停机 | 注入 Fabric 内部任务异常后，进程无需外部信号即走停机路径并以非零码退出 | `cargo xtask fabric-failure-smoke` |
-| Event 多进程扇出与隔离 | 单/多发布者完整序号、慢订阅者背压隔离、panic 恢复、崩溃无重放与停机排空 | `kxed-runtime-orchestrator` |
+| Event 多进程扇出与隔离 | 单/多发布者完整序号、慢订阅者背压隔离、panic 恢复、崩溃无重放与停机排空 | `kxed-event-orchestrator` |
 | 发布包外部消费者 | 打包 `.crate` 后在仓库外独立解析编译默认 facade、直接内核/插件组合与重命名宏展开 | `cargo xtask package` |
 | Livecell 浏览器构建与端到端 | `runtime.js` 产物逐字节可复现；亮暗主题与移动端无脚本错误、无 CSP 违规、通过 WCAG 2.1 AA 且满足体积与 morph 预算 | `browser-check`、`browser-bundle`、`browser-regression` |
 | Release 性能与饱和门禁 | 固定负载下的吞吐、尾延迟、超限 60s 内存零泄漏与多节点扩展比（见 [BENCH](../benchmark/docs/BENCH.md)） | `cargo xtask perf-smoke`、各 benchmark 二进制 |

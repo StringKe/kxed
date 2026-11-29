@@ -1,14 +1,14 @@
-# PHP 客户端生成（kxed-plugins）
+# PHP 客户端生成
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-为应用注册 `./app rpc php` 命令行生成器，从后端契约描述文件生成单文件 PHP 8.2+ 类型化客户端（遵循标准 PSR-18 `psr/http-client` 与 PSR-17 `psr/http-factory`，不绑定特定 HTTP 库）。本 crate 仅注册 CLI 子命令，无需在 `App` 上调用 `.plugin(..)`。
+为应用注册 `./app rpc php` 命令行生成器，从后端契约描述文件生成单文件 PHP 8.2+ 类型化客户端（遵循标准 PSR-18 `psr/http-client` 与 PSR-17 `psr/http-factory`，不绑定特定 HTTP 库）。本特性仅注册 CLI 子命令，无需在 `App` 上调用 `.plugin(..)`。
 
 ## 快速接入
 
 ### 第 1 步：开启特性并生成 `.php` 源文件
 
-在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-php` 特性（或独立依赖 `kxed-plugins = "0.0.2-alpha"`）：
+在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-php` 特性（或独立依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["rpc-php"] }`）：
 
 ```toml
 [dependencies]

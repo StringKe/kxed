@@ -48,7 +48,7 @@ kubectl kustomize "$selected_overlay" | grep 'image: .*@sha256:'
 # 1. 创建命名空间与共享 Task 存储 Secret（严禁用单 Pod 临时目录或本地 SQLite）
 : "${TASK_URL_FILE:?set the protected file containing the shared Task database URL}"
 kubectl create namespace kxed --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n kxed create secret generic kxed-runtime-storage \
+kubectl -n kxed create secret generic kxed-task-storage \
   --from-file=url="$TASK_URL_FILE"
 
 # 2. 创建生产资源 overlay Secret（文件结构参考 examples/full-backend/config/environments/external）
@@ -63,7 +63,7 @@ kubectl -n kxed create secret generic kxed-resources \
   --from-file=auth.toml="$RESOURCE_CONFIG_DIR/auth.toml"
 
 # 3. 创建 Fabric 集群预共享密钥 Secret（必选，缺失会停在 CreateContainerConfigError）
-kubectl -n kxed create secret generic kxed-runtime \
+kubectl -n kxed create secret generic kxed-fabric \
   --from-literal=psk="$(openssl rand -hex 32)"
 ```
 

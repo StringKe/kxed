@@ -23,5 +23,5 @@ cargo xtask default-process-smoke
 ## 职责边界
 
 - 单进程范围：本门禁只覆盖 `N=1` 零环境进程的默认端口、协议往返与停机行为，不启动第二节点。
-- 跨节点 Resident 接管：owner 的 `SIGKILL` 与 `SIGSTOP` 接管由 `kxed-runtime-orchestrator` 验证（见 [BENCH 第 3.5 节](../../benchmark/docs/BENCH.md#35-resident-多进程门禁)）。
+- 跨节点 Resident 接管：owner 的 `SIGKILL` 与 `SIGSTOP` 接管由 `kxed-resident-orchestrator` 验证（见 [BENCH 第 3.5 节](../../benchmark/docs/BENCH.md#35-resident-多进程门禁)）。
 - 业务集群与故障注入：多进程业务连续性与底层故障由 `cargo xtask rooms-cluster`、`mixed-cluster`、`fly-cluster`、`db-outage`、`disk-full` 与 `slow-disk` 覆盖（见 [xtask 命令说明](../../tools/xtask/README.md)）。

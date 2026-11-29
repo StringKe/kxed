@@ -245,7 +245,7 @@ kxed = { path = "../../crates/kxed" }
 [dependencies]
 kxed = { path = "../../crates/kxed" }
 kxed-core = { path = "../../crates/core" }
-kxed-plugins = { path = "../../plugins/cache" }
+kxed-plugins = { path = "../../crates/plugins", features = ["cache"] }
 ```
 
 SemVer 兼容性承诺仅覆盖逐名列出的公开 API，以下两类不作兼容承诺：

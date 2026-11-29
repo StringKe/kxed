@@ -1,4 +1,4 @@
-# 持久化状态机（kxed-plugins）
+# 持久化状态机
 
 > 属于 [kxed](https://crates.io/crates/kxed) 状态机组件（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
 

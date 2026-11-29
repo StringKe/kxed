@@ -373,7 +373,7 @@ sudo /opt/kxed/bin/kxed-command.sh up
 | selector 标签 | 不涉及 | 单应用可保留 `kxed-app`；同 namespace 多应用时在 `labels` 设 `includeSelectors: true` 改为独立应用名 |
 | 名字与命名空间 | `docker compose --project-name my-app` | 修改 `namespace`、`namePrefix`，同步更新 `KXED__FABRIC__SEEDS`、`KXED__TASKS__STORAGE__NAMESPACE` 与 `KXED__FABRIC__CLUSTER__ID` |
 | 配置目录 | 沿用模板 `/etc/kxed` 与 `environments/production/` | `kxed-resources` Secret 挂至 `/etc/kxed/environments/production`（仅放入实际用到的插件配置文件） |
-| 数据目录与 Task 存储 | 命名卷挂 `/var/lib/kxed`（默认 SQLite），共享库在 override 覆盖 `KXED__TASKS__STORAGE__URL` | 从 `kxed-runtime-storage` Secret 的 `url` 读取全副本共享数据库地址 |
+| 数据目录与 Task 存储 | 命名卷挂 `/var/lib/kxed`（默认 SQLite），共享库在 override 覆盖 `KXED__TASKS__STORAGE__URL` | 从 `kxed-task-storage` Secret 的 `url` 读取全副本共享数据库地址 |
 | 进程内数据面 | 单进程无 seeds 且未开 `discovery.mode`，无需改动 | 模板为 3 副本且仅声明 `cache`；注册 `SecurityPlugin` 或 `SessionPlugin` 时必须按下文二选一配置，否则 CrashLoop |
 | `security.trusted_proxy.policy` | 注册 `SecurityPlugin` 时在 override 必填 `peer` 或 `forwarded_headers` | 注册 `SecurityPlugin` 时在自有 component 必填 `peer` 或 `forwarded_headers` |
 | 不注册 SecurityPlugin | 无 cookie 会话应用在 override 显式设 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY: "true"` | 同条件应用在自有 component 追加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` |

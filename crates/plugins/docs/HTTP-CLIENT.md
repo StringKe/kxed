@@ -1,4 +1,4 @@
-# 出站 HTTP 客户端（kxed-plugins）
+# 出站 HTTP 客户端
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
@@ -6,7 +6,7 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `http-client` 特性（编写单元测试替身时在 `[dev-dependencies]` 加开 `testing`；独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `http-client` 特性（编写单元测试替身时在 `[dev-dependencies]` 加开 `testing`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["http-client"] }`）：
 
 ```toml
 [dependencies]

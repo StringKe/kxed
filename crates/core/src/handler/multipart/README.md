@@ -35,4 +35,4 @@ while let Some(part) = form.next_part(&rule).await? {
 
 - **文件与文本严格分流**：仅当 part 头部携带 `filename` 时才解析为 `FormPart::File`，否则进入 `FormPart::Text`（非 UTF-8 字节回 400 `invalid_multipart`）。
 - **前 8 KiB 魔数嗅探防伪造**：`mime` 白名单通过 `detect_mime` 检查文件内容前 8 KiB 魔数（客户端自报的 `Content-Type` 仅供 `declared_content_type()` 参考）。HTML 与 XML 分别识别为 `text/html`、`text/xml`，无声明 SVG 识别为 `text/plain`，因此 `image/*` 绝不会放行可执行脚本的 SVG 文件。
-- **对象存储直写与异常清理**：同时启用 `kxed-plugins` 的 `multipart` feature 后，可直接调用 `file.store(&stores, &path)` 流式上传并在中途断连时自动清理未完成分片（见 [object-store README](../../../../plugins/docs/OBJECT-STORE.md#保存上传的文件)）；手动调 `chunk()` 遇连接中断返回 400 `invalid_body`。模糊测试目标 `http_multipart` 持续验证任意字节流解析安全性。
+- **对象存储直写与异常清理**：同时启用 `kxed-plugins` 的 `object-store-multipart` 特性（或主包 `kxed` 的 `object-store` + `multipart`）后，可直接调用 `file.store(&stores, &path)` 流式上传并在中途断连时自动清理未完成分片（见 [object-store README](../../../../plugins/docs/OBJECT-STORE.md#保存上传的文件)）；手动调 `chunk()` 遇连接中断返回 400 `invalid_body`。模糊测试目标 `http_multipart` 持续验证任意字节流解析安全性。

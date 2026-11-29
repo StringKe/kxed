@@ -77,7 +77,7 @@ Map / MapReduce 可在 Redis 内完成中间分片汇总，在 reducer 结束后
 真实容器套件连接根 `compose.yaml`（`--profile task`）的专用实例，覆盖网络黑洞、`noeviction` 16MB 写满、50ms `BUSY`、3s `CLIENT PAUSE`、墙钟跳变与双进程队列控制（详见 [贡献指南](../../../CONTRIBUTING.md#本地测试服务) 与 [当前性能结果](../../../docs/PERFORMANCE.md#33-task)）：
 
 ```bash
-cargo test --locked -p kxed-runtime --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry
+cargo test --locked -p kxed-runtime --features task-redis,testing --test task_storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry
 ```
 
 协议依据：[Redis Lua 原子性](https://redis.io/docs/latest/develop/programmability/eval-intro/)、[Redis 事务不回滚](https://redis.io/docs/latest/develop/using-commands/transactions/)、[Valkey 持久化](https://valkey.io/topics/persistence/)、[Valkey 异步复制](https://valkey.io/topics/replication/)与 [Redis INFO](https://redis.io/docs/latest/commands/info/)。

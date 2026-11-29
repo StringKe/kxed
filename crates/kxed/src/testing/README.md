@@ -1,4 +1,4 @@
-# 集成测试客户端（`kxed::testing`）
+# 集成测试客户端
 
 在 `kxed` 主包开启 `testing` feature 后，`kxed::testing::TestApp::start(app)` 可在回环临时端口上启动完整应用实例，支持免公网端口发送 HTTP / Procedure / WebSocket 请求、推进虚拟时钟，并直接断言后台任务提交与事件广播。
 

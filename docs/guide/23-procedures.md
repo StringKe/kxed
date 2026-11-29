@@ -387,7 +387,7 @@ async fn main() -> kxed::Result<()> {
 
 在服务端内部，一个业务函数想复用另一个业务函数时（如上面的批量取消 `cancel_orders`），直接写 `ctx.call(delete_order, Id::new(*id)).await?`，它会带着当前登录者身份把参数校验和权限检查完整跑一遍。如果某个函数只给后台任务或定时任务调用、不想暴露给外部 HTTP 访问，在宏上加 `internal`（外部访问会返回 `404`），改用 `ctx.system().call(..)` 调用。
 
-给前端或跨语言调用方生成强类型 SDK 时，开启 `rpc-ts` feature 后运行 `./app rpc describe > server.json` 和 `./app rpc ts server.json src/kxed-rpc.ts`，即可生成零外部依赖的 TypeScript 客户端（点分接口名会自动变成嵌套属性，详见 [kxed-plugins](../../crates/plugins/docs/RPC-TS.md)；在服务端组件里直接绑定的写法见 [Livecell 的调用 procedure](../../crates/livecell/docs/LIVECELL.md#调用-procedure)）：
+给前端或跨语言调用方生成强类型 SDK 时，开启 `rpc-ts` feature 后运行 `./app rpc describe > server.json` 和 `./app rpc ts server.json src/kxed-rpc.ts`，即可生成零外部依赖的 TypeScript 客户端（点分接口名会自动变成嵌套属性，详见 [TypeScript 客户端生成](../../crates/plugins/docs/RPC-TS.md)；在服务端组件里直接绑定的写法见 [Livecell 的调用 procedure](../../crates/livecell/docs/LIVECELL.md#调用-procedure)）：
 
 ```ts
 import { createRpc, fetchTransport } from './kxed-rpc'

@@ -1,4 +1,4 @@
-# OpenAPI 与 AsyncAPI 文档（kxed-plugins）
+# OpenAPI 与 AsyncAPI 文档
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
@@ -6,7 +6,7 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `openapi` 特性（`ToSchema` 派生宏已随 `kxed::prelude::*` 导出，无需额外在依赖中添加 `utoipa`；独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `openapi` 特性（`ToSchema` 派生宏已随 `kxed::prelude::*` 导出，无需额外在依赖中添加 `utoipa`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["openapi"] }`）：
 
 ```toml
 [dependencies]

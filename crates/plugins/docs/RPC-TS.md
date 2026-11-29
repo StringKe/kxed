@@ -1,14 +1,14 @@
-# TypeScript 客户端生成（kxed-plugins）
+# TypeScript 客户端生成
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-为应用注册 `./app rpc ts` 命令行生成器，从后端契约描述文件生成零第三方运行时依赖、全类型安全的单文件客户端 `kxed-rpc.ts`，同时支持浏览器 `fetch`、单连接多路复用 WebSocket（含可靠订阅断线续订）与 Tauri 桌面端 IPC。本 crate 仅注册 CLI 子命令，无需在 `App` 上调用 `.plugin(..)`。
+为应用注册 `./app rpc ts` 命令行生成器，从后端契约描述文件生成零第三方运行时依赖、全类型安全的单文件客户端 `kxed-rpc.ts`，同时支持浏览器 `fetch`、单连接多路复用 WebSocket（含可靠订阅断线续订）与 Tauri 桌面端 IPC。本特性仅注册 CLI 子命令，无需在 `App` 上调用 `.plugin(..)`。
 
 ## 快速接入
 
 ### 第 1 步：开启特性并导出生成
 
-在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-ts` 特性（或独立依赖 `kxed-plugins = "0.0.2-alpha"`）：
+在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-ts` 特性（或独立依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["rpc-ts"] }`）：
 
 ```toml
 [dependencies]

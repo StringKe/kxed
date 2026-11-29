@@ -12,19 +12,19 @@
 | 本机 3 节点滚动重启 | 3 副本（多数派 quorum=2）逐台摘流、发 SIGTERM 并原端口拉起新进程：全程 HTTP 仅见 200（最大停顿 <= 2s），任务全部成功，旧 WS 断连后推送收敛为 404 `no_route` | `cargo xtask shutdown-load` |
 | 新旧版本进程混跑 | 上一版与当前 HEAD 镜像共用 SQLite 组网：协议版本一致时逐台平滑滚动；`HELLO_VERSION` 变更时自动拒连并走整批替换，见[停机、滚动发布与新旧版本混跑](#停机滚动发布与新旧版本混跑) | `cargo xtask upgrade-mix run --base <rev>` |
 | Kubernetes 真实滚动发布 | 单节点 kind 部署 3 副本 + PostgreSQL/Redis，压测流量下执行 `rollout restart`：请求与任务提交全 200，旧 Pod 遵守 `drain_delay` 零报错退出 | `cargo xtask k8s-rolling` |
-| 账号外部长连接接管 | Resident 维护的外部长连接遭遇冻结、SIGKILL 与节点接管后，旧实例立即停发心跳并在时限内关掉旧连接，见 [C1](#c1-账号长连接) | `kxed-runtime-orchestrator account` |
+| 账号外部长连接接管 | Resident 维护的外部长连接遭遇冻结、SIGKILL 与节点接管后，旧实例立即停发心跳并在时限内关掉旧连接，见 [C1](#c1-账号长连接) | `kxed-resident-orchestrator account` |
 | 游戏房间计分防重算 | `N=1` 与 `N=3` 集群下反复对繁忙节点发 SIGSTOP 与 SIGKILL，验证房间计分恰好落账一次、无重复入账，见 [C2](#c2-游戏房间) | `cargo xtask rooms-cluster` |
 | Fly 多租户后台故障与分区 | `N=1` 与 `N=3` 下验证登录防重放、租户隔离、进程崩溃后浏览器带表单快照无缝重挂、跨节点 WS 代理与网络分区保护，见 [C3](#c3-fly-多租户后台) | `cargo xtask fly-cluster [host\|partition\|notify-relay]` |
 | 数据库与 Redis 断连自愈 | 5 种存储后端经历容器强停、暂停与防火墙丢包黑洞：故障期有界返回 503/504 且 `/readyz` 自动摘流，恢复后免重启重连且同幂等键重提不重复建任务，见 [C4](#c4-数据源断连与恢复) | `cargo xtask db-outage` |
 | 磁盘 I/O 卡死（慢盘） | 对底层 ext4 数据盘周期性执行 `fsfreeze` 冻结读写：3s 内有界返回 503/504，集群不误踢存活节点，解冻后自动恢复且超时请求绝不后台静默落盘，见 [C5](#c5-慢盘) | `cargo xtask slow-disk [sqlite\|pg\|mysql\|tidb\|redis\|valkey]` |
 | 磁盘空间写满（`ENOSPC`） | 将数据卷彻底塞满触发 `ENOSPC`：进程不崩溃并在时限内返回 503/504，清理磁盘空间后免重启恢复正常写入，见 [C5b](#c5b-磁盘写满) | `cargo xtask disk-full [sqlite\|pg\|mysql\|mysql-binlog\|tidb\|redis\|valkey]` |
 | 全能力混合并发故障 | 外部强占 SQLite 写锁叠加逐节点 SIGSTOP / SIGKILL：持久任务、事件广播、Cron、WS 空闲剔除、TCP/UDP 与房间账本全部自洽零丢失，见 [C6](#c6-全能力混合负载) | `cargo xtask mixed-cluster` |
-| 任务执行节点与数据库断网 | 某节点与数据库断网但与集群其他节点仍连通：新节点接管前旧协程必已取消，靠存储租约挡住断网节点的迟到结算，见 [T-DS](#t-ds-task-数据源分区) | `kxed-runtime-orchestrator --datasource-partition` |
+| 任务执行节点与数据库断网 | 某节点与数据库断网但与集群其他节点仍连通：新节点接管前旧协程必已取消，靠存储租约挡住断网节点的迟到结算，见 [T-DS](#t-ds-task-数据源分区) | `kxed-task-orchestrator --datasource-partition` |
 | `#[dispatch]` 执行节点崩溃 | 正在执行远程函数的节点遭遇 SIGKILL 或 SIGSTOP：调用方在超时内准确拿到 `Indeterminate` 未知状态错误，后续请求自动切向健康节点，见 [D-F](#d-f-dispatch-执行进程故障) | `kxed-dispatch-orchestrator --faults` |
 
 ## C1 账号长连接
 
-- **注入方式**：运行 `kxed-runtime-orchestrator account`。每个 `Account` Resident 激活时连接模拟账号网关发送带 `fence` 与 `pid` 的 `HELLO`，随后每 20ms 发送心跳并监听 `lost()` 归属失效信号（见 [RESIDENT 第 3.3 节](../crates/runtime/docs/RESIDENT.md#33-归属失效信号)）。测试依次覆盖 `N=1`（冻结 2s 恢复、SIGKILL 重启）与 `N=3`（主节点 SIGSTOP 接管、SIGCONT 解冻、SIGKILL 接管与 SIGTERM 退出）。
+- **注入方式**：运行 `kxed-resident-orchestrator account`。每个 `Account` Resident 激活时连接模拟账号网关发送带 `fence` 与 `pid` 的 `HELLO`，随后每 20ms 发送心跳并监听 `lost()` 归属失效信号（见 [RESIDENT 第 3.3 节](../crates/runtime/docs/RESIDENT.md#33-归属失效信号)）。测试依次覆盖 `N=1`（冻结 2s 恢复、SIGKILL 重启）与 `N=3`（主节点 SIGSTOP 接管、SIGCONT 解冻、SIGKILL 接管与 SIGTERM 退出）。
 - **通过判据**：
   1. 新任实例的 `fence` 编号严格大于前任实例。
   2. 新任发出 `HELLO` 后，前任绝不再发出任何一帧心跳。
@@ -95,7 +95,7 @@
 
 ## T-DS Task 数据源分区
 
-运行 `kxed-runtime-orchestrator --datasource-partition` 启动 3 节点集群（租期 3s）：当节点 2 正在执行长耗时写账本任务时，切断节点 2 与数据库之间的网络（节点 2 与其他应用节点之间的 Fabric 网络保持连通），持续超过 3 个租期后再恢复网络：
+运行 `kxed-task-orchestrator --datasource-partition` 启动 3 节点集群（租期 3s）：当节点 2 正在执行长耗时写账本任务时，切断节点 2 与数据库之间的网络（节点 2 与其他应用节点之间的 Fabric 网络保持连通），持续超过 3 个租期后再恢复网络：
 
 1. **先取消旧协程、再由新节点接管**：所有被其他健康节点接管的任务，节点 2 上原执行协程的取消时刻严格早于新节点的启动时刻，杜绝双节点并发写外部系统。
 2. **外部账本严格单次落账**：每条任务在外部账本中恰好只有一行记录，且对应最终成功的那次 attempt。

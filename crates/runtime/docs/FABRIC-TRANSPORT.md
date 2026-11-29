@@ -199,13 +199,13 @@ wire kind 定义于 `crates/runtime/src/fabric/types/mod.rs`（`0..=32` 为保�
 
 ### `fabric.psk` 提供什么
 
-任一 Fabric 端点（cluster/gossip 的 `bind` 或 `advertise`）离开回环地址时必须配置至少 32 UTF-8 字节的 `fabric.psk`（`KXED__FABRIC__PSK`，过短时报 `fabric.psk must be at least 32 bytes` 且不回显原值；全回环省略时单机用随机密钥，带回环 `seeds`/`bind` 用联调常量 `kxed-runtime-loopback-only`，见 [配置说明](../../../docs/CONFIGURATION.md) 与 [安全说明](../../../SECURITY.md#fabricpsk-的安全属性)）。子密钥经 `blake3::derive_key` 派生：
+任一 Fabric 端点（cluster/gossip 的 `bind` 或 `advertise`）离开回环地址时必须配置至少 32 UTF-8 字节的 `fabric.psk`（`KXED__FABRIC__PSK`，过短时报 `fabric.psk must be at least 32 bytes` 且不回显原值；全回环省略时单机用随机密钥，带回环 `seeds`/`bind` 用联调常量 `kxed-fabric-loopback-only`，见 [配置说明](../../../docs/CONFIGURATION.md) 与 [安全说明](../../../SECURITY.md#fabricpsk-的安全属性)）。子密钥经 `blake3::derive_key` 派生：
 
 | 子密钥 | 派生上下文与用途 |
 |---|---|
-| `root` / `key_id` | `"kxed-runtime-psk-v8"` 根密钥；`"kxed-runtime-key-id-v8"` 前 8 字节标识密钥 |
-| Noise PSK | `"kxed-runtime-noise-psk-v8"`：驱动 TCP `Noise_NNpsk0_25519_AESGCM_SHA256` 握手（5B preamble 入 prologue），握手后转 `ring` AES-256-GCM 记录层（单条明文上限 65519B，严格递增 `u64` nonce） |
-| gossip 组密钥 | `"kxed-runtime-gossip-key-v8"`（绑定 `cluster_id`）：封装 UDP 44B 明文头（`KXG` + 版本 + 8B `cluster_tag` + 8B `key_id` + 16B `salt` + 8B `counter`）+ 密文 + 16B tag，接收端维护 RFC 6479 的 1024 位防重放窗口 |
+| `root` / `key_id` | `"kxed-fabric-psk-v8"` 根密钥；`"kxed-fabric-key-id-v8"` 前 8 字节标识密钥 |
+| Noise PSK | `"kxed-fabric-noise-psk-v8"`：驱动 TCP `Noise_NNpsk0_25519_AESGCM_SHA256` 握手（5B preamble 入 prologue），握手后转 `ring` AES-256-GCM 记录层（单条明文上限 65519B，严格递增 `u64` nonce） |
+| gossip 组密钥 | `"kxed-fabric-gossip-key-v8"`（绑定 `cluster_id`）：封装 UDP 44B 明文头（`KXG` + 版本 + 8B `cluster_tag` + 8B `key_id` + 16B `salt` + 8B `counter`）+ 密文 + 16B tag，接收端维护 RFC 6479 的 1024 位防重放窗口 |
 
 ### 边界
 

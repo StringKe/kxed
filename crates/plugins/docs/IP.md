@@ -1,4 +1,4 @@
-# IP 地理与自治系统查询（kxed-plugins）
+# IP 地理与自治系统查询
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
@@ -6,7 +6,7 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `ip` 特性（需要后台自动下载热更新词库时改开 `ip-update`，自动包含 `http-client`；独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `ip` 特性（需要后台自动下载热更新词库时改开 `ip-update`，自动包含 `http-client`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["ip"] }`）：
 
 ```toml
 [dependencies]

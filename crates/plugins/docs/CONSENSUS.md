@@ -1,8 +1,8 @@
-# kxed-plugins
+# 分布式共识
 
 > 属于 [kxed](https://crates.io/crates/kxed) 共识与复制状态机组件（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
 
-`kxed-plugins` 是 `kxed` 的第 3 层复制状态机与共识插件，面向需要强一致复制、批量组提交与可插拔存储层的业务场景（如轻量级分布式数据库或高吞吐复式账本服务）。
+共识插件（`kxed-plugins` 的 `consensus` 特性）是 `kxed` 的第 3 层复制状态机与共识组件，面向需要强一致复制、批量组提交与可插拔存储层的业务场景（如轻量级分布式数据库或高吞吐复式账本服务）。
 
 ## 四大公开正交抽象
 

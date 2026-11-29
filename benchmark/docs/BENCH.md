@@ -100,7 +100,7 @@ flowchart LR
 
 ### 3.4 多进程 Fabric 门禁
 
-`kxed-runtime-orchestrator` 默认拉起 `N=10` 个加密 PSK 进程（范围 `10..=31`，隔离放置需 `N + 1` 个实例位并追加 5000ms 启动余量），输出 `ORCH PASS` 为通过：
+`kxed-fabric-orchestrator` 默认拉起 `N=10` 个加密 PSK 进程（范围 `10..=31`，隔离放置需 `N + 1` 个实例位并追加 5000ms 启动余量），输出 `ORCH PASS` 为通过：
 
 | ID | 编排阶段 | PASS 条件（本机放置时限） |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ flowchart LR
 | O4b | `SIGSTOP` 冻结一个节点并持续发送 6s `tell` | phi 失效检测在 `≤ 10000ms` 内摘除冻结节点，期间健康流量持续成功 |
 | O6 | 向全部存活节点发送停机信号 | `≤ 2000ms` 内全部以退出码 0 结束 |
 
-`kxed-runtime-orchestrator over-limit`（O7，输出 `OVER_LIMIT PASS`）在单台 Linux 上拉起 33 个 `kxed-runtime-node` 进程，验证超出 32 节点上限的保护：
+`kxed-fabric-orchestrator over-limit`（O7，输出 `OVER_LIMIT PASS`）在单台 Linux 上拉起 33 个 `kxed-resident-node` 进程，验证超出 32 节点上限的保护：
 
 | 子阶段 | 预期行为 |
 | --- | --- |
@@ -121,7 +121,7 @@ flowchart LR
 
 ### 3.5 Resident 多进程门禁
 
-`kxed-runtime-orchestrator` 在 `quorum = 2`、带 PSK 的 3 个真实进程上驱动持久化 `Counter` 实体（输出 `RESIDENT PASS`）。全局账本要求计数值严格单调连续，换主时 `fence` 严格递增：
+`kxed-resident-orchestrator` 在 `quorum = 2`、带 PSK 的 3 个真实进程上驱动持久化 `Counter` 实体（输出 `RESIDENT PASS`）。全局账本要求计数值严格单调连续，换主时 `fence` 严格递增：
 
 | ID | 故障与操作场景 | 核心 PASS 判据 |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ flowchart LR
 
 ### 3.6 共享数据源的持久 Task 门禁
 
-`kxed-runtime-orchestrator` 依次连接专用 PostgreSQL、MySQL、Redis 与 Valkey（AOF `always`），在 N=1/2/4/8/10 下验证持久任务吞吐与多机分担，输出 `DURABLE_TASKS PASS`：
+`kxed-task-orchestrator` 依次连接专用 PostgreSQL、MySQL、Redis 与 Valkey（AOF `always`），在 N=1/2/4/8/10 下验证持久任务吞吐与多机分担，输出 `DURABLE_TASKS PASS`：
 
 | 项目 | 负载规格 | PASS 条件 |
 | --- | --- | --- |
@@ -151,7 +151,7 @@ flowchart LR
 
 ### 3.7 Event 分发、传播与监听者性能
 
-`kxed-runtime-orchestrator` 在 N=1/2/4/8/10 个单 worker 进程上注册两个独立 `#[on]` 订阅者，验证广播吞吐、背压隔离与异常自愈，输出 `EVENTS PASS`：
+`kxed-event-orchestrator` 在 N=1/2/4/8/10 个单 worker 进程上注册两个独立 `#[on]` 订阅者，验证广播吞吐、背压隔离与异常自愈，输出 `EVENTS PASS`：
 
 | 项目 | 负载与注入 | PASS 条件 |
 | --- | --- | --- |
@@ -281,10 +281,10 @@ S22 的 `MORPH_RATIO` 对比计数页 200 次点击的真实 runtime morph 耗�
 | 二进制入口 | 覆盖章节与子命令 | 成功标记 |
 | --- | --- | --- |
 | `kxed-gates` | 第 3.1 至 3.3 节单进程微基准、框架持久任务与多进程容量 | `GATES PASS` |
-| `kxed-runtime-orchestrator` | 第 3.4 节多节点汇合与故障收敛；`over-limit` 子命令跑 O7（`OVER_LIMIT PASS`） | `ORCH PASS` |
-| `kxed-runtime-orchestrator` | 第 3.5 节 R0-R14（含 `rolling`、`storm`、`cold-start`、`self-drain`）；`vm-suspend` 跑 R15（`VM_SUSPEND PASS`） | `RESIDENT PASS` |
-| `kxed-runtime-orchestrator` | 第 3.7 节多节点 Event 扇出、背压与故障隔离 | `EVENTS PASS` |
-| `kxed-runtime-orchestrator` | 第 3.6 节四后端共享存储持久 Task 与 MapReduce 扩容 | `DURABLE_TASKS PASS` |
+| `kxed-fabric-orchestrator` | 第 3.4 节多节点汇合与故障收敛；`over-limit` 子命令跑 O7（`OVER_LIMIT PASS`） | `ORCH PASS` |
+| `kxed-resident-orchestrator` | 第 3.5 节 R0-R14（含 `rolling`、`storm`、`cold-start`、`self-drain`）；`vm-suspend` 跑 R15（`VM_SUSPEND PASS`） | `RESIDENT PASS` |
+| `kxed-event-orchestrator` | 第 3.7 节多节点 Event 扇出、背压与故障隔离 | `EVENTS PASS` |
+| `kxed-task-orchestrator` | 第 3.6 节四后端共享存储持久 Task 与 MapReduce 扩容 | `DURABLE_TASKS PASS` |
 | `kxed-saturate` | 第 2.1 节全部有界资源 60s 超限施压稳定性 | `SATURATE PASS` |
 | `kxed-surfaces` / `soak` | 第 3.9 节全协议与插件性能面、过载恢复及 S21 两小时混合长跑 | `SURFACES PASS` |
 | `kxed-livecell-browser` | 第 3.9 节 S22 无头浏览器首连与点击 morph 测量 | `BROWSER PASS` |
@@ -296,7 +296,7 @@ S22 的 `MORPH_RATIO` 对比计数页 200 次点击的真实 runtime morph 耗�
 
 ### 5.1 基线记录与比较
 
-`kxed-gates`、`kxed-runtime-orchestrator` 与 `kxed-surfaces` 支持写出 `format = 1` 的 JSON 基线记录，并经环境变量或 `cargo xtask bench-compare` 按默认 `10%` 容差（范围 `0.01..=0.50`）逐项比对：同硬件画像核对全部指标，异构主机仅核对 `host_independent` 比值指标并将绝对吞吐记为 `UNKNOWN`。
+`kxed-gates`、`kxed-task-orchestrator` 与 `kxed-surfaces` 支持写出 `format = 1` 的 JSON 基线记录，并经环境变量或 `cargo xtask bench-compare` 按默认 `10%` 容差（范围 `0.01..=0.50`）逐项比对：同硬件画像核对全部指标，异构主机仅核对 `host_independent` 比值指标并将绝对吞吐记为 `UNKNOWN`。
 
 ## 6. 验收记录
 

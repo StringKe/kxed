@@ -1,4 +1,4 @@
-# 运行期动态设置（kxed-plugins）
+# 运行期动态设置
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
@@ -6,7 +6,7 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的动态设置与数据库特性（同时开启 `livecell-fly` 时自动解锁后台设置页面 `SettingsPage`；独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的动态设置与数据库特性（同时开启 `livecell-fly` 时自动解锁后台设置页面 `SettingsPage`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["settings", "seaorm-sqlite"] }`）：
 
 ```toml
 [dependencies]

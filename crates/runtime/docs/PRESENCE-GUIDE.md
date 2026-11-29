@@ -1,4 +1,4 @@
-# Presence 能力（`kxed-runtime`）
+# Presence 接入指南
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed-runtime = "0.0.2-alpha"
+kxed-runtime = { version = "0.0.2-alpha", features = ["presence"] }
 ```
 
 使用 `PluginManager` 独立组装时，组合根负责注入并在停机最后关闭 `FabricHandle`（单个 `FabricHandle` 只承载一个 `PresenceRuntime`，重复启动返回 `PresenceStartError::FabricInUse`）：

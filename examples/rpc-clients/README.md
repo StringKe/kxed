@@ -6,8 +6,8 @@
 
 - 四个公开 procedure 覆盖单笔读取（`orders.get`）、带 `201 Created` 的创建（`orders.create`）、返回 409 业务错误码的取消（`orders.cancel`）以及 SSE / WebSocket 流式推送（`orders.ticks`），完整规范见 [Procedure 参考](../../docs/PROCEDURE.md)。
 - 请求参数用 `kxed::prelude::Validate` 声明长度与数值区间，不合规输入自动返回 422 与按字段归组的 `fields`。
-- `OpenApiPlugin` 将 REST 路径与 `/_rpc` 端点同步投影为 `/openapi.json` 与 `/asyncapi.json`，见 [kxed-plugins](../../crates/plugins/docs/OPENAPI.md#procedure)。
-- 内建命令 `rpc describe` 导出机器可读契约，`rpc ts`、`rpc java` 与 `rpc php` 直接生成各语言 SDK，见 [kxed-plugins](../../crates/plugins/docs/RPC-TS.md)、[kxed-plugins](../../crates/plugins/docs/RPC-JAVA.md) 与 [kxed-plugins](../../crates/plugins/docs/RPC-PHP.md)。
+- `OpenApiPlugin` 将 REST 路径与 `/_rpc` 端点同步投影为 `/openapi.json` 与 `/asyncapi.json`，见 [OpenAPI 文档插件](../../crates/plugins/docs/OPENAPI.md#procedure)。
+- 内建命令 `rpc describe` 导出机器可读契约，`rpc ts`、`rpc java` 与 `rpc php` 直接生成各语言 SDK，见 [TypeScript 客户端生成](../../crates/plugins/docs/RPC-TS.md)、[Java 客户端生成](../../crates/plugins/docs/RPC-JAVA.md) 与 [PHP 客户端生成](../../crates/plugins/docs/RPC-PHP.md)。
 
 | Procedure 名 | REST 投影 | `/_rpc` 入口 | 行为说明 |
 | --- | --- | --- | --- |

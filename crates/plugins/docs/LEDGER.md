@@ -1,4 +1,4 @@
-# kxed-plugins
+# 复式账本
 
 > 属于 [kxed](https://crates.io/crates/kxed) 复式账本组件（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
 
@@ -8,7 +8,7 @@
 
 - **Sans-I/O 复式账本内核**：`LedgerEngine` 纯同步、零浮点、零外部 I/O，基于 `u128` 四元余额（`debits_pending` / `debits_posted` / `credits_pending` / `credits_posted`）执行试算平衡核验（`TrialBalance`）。
 - **完备转账语义**：支持 `LINKED` 跨资产域原子链、两阶段冻结预留（`PENDING` / `POST_PENDING` / `VOID_PENDING`）、自动截断余额（`BALANCING_DEBIT` / `BALANCING_CREDIT`）、防累计超退（`REFUND`）、防悬挂冲正墓碑（`VOID_OR_TOMBSTONE`）与冷单回查协作（`NeedColdLoad`）。
-- **多后端持久化存储**：`LedgerStore` 统一抽象 `MemoryLedgerStore`（内存）、`LocalWalStore`（`blake3` 帧校验 + 原子快照压缩）与 `SqlLedgerStore`（启用 `storage-sql` / facade `ledger-sql` 对接 SeaORM SQLite/PostgreSQL）。
+- **多后端持久化存储**：`LedgerStore` 统一抽象 `MemoryLedgerStore`（内存）、`LocalWalStore`（`blake3` 帧校验 + 原子快照压缩）与 `SqlLedgerStore`（启用 `kxed` 或 `kxed-plugins` 的 `ledger-sql` 特性对接 SeaORM SQLite/PostgreSQL）。
 - **分片异步运行时**：`LedgerService` 按 `group_id` 驱动独立分片 Actor 与 `GroupCommitter` 攒批落盘，通过 `LedgerPlacement` SPI 对接单机 `LocalLedgerPlacement` 或 `kxed` 宿主自动注入的 Fabric HRW 放置与 Fencing 令牌。
 - **高频局内子账本**：`SessionLedger` 提供纯内存多人带入、零延迟划转、检查点与原子净额结算回写流水生成。
 

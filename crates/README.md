@@ -19,9 +19,12 @@ flowchart LR
 | --- | --- | --- |
 | [`kxed`](kxed/README.md) | `kxed` | 应用主包：导出 `App`、`Running`、`prelude`、协议 API 与官方插件重导出，完成默认能力装配 |
 | [`core`](core/README.md) | `kxed-core` | 契约内核：配置仓库、`Plugin` 生命周期 SPI、HTTP / WebSocket 请求流水线、健康度与测试夹具 |
-| [`fabric`](runtime/README.md) | `kxed-runtime` | 传输运行时：`N=1` 本机与 `N>1` 多进程共用的成员发现、加密 TCP 会话、信用流控、ask/ack 与 HRW 放置内核 |
+| [`runtime`](runtime/README.md) | `kxed-runtime` | 统一运行时：集群 Fabric 传输与成员发现、Procedure、Task、Event、Presence 与有状态 Resident |
+| [`livecell`](livecell/README.md) | `kxed-livecell` | 服务端驱动界面栈：组件运行时引擎、SDUI 通用组件库与 Fly 多租户管理后台 |
+| [`plugins`](plugins/docs/README.md) | `kxed-plugins` | 30 个按 Cargo feature 选装的官方插件集合（数据库、缓存、认证授权、搜索、对象存储、协议桥接等） |
 | [`macros`](macros/README.md) | `kxed-macros` | 过程宏实现：`#[kxed::main]`、Procedure / Task / Event / Resident 属性宏及 `Validate`、`ConfigSection`、`CallFailure`、`Command` 派生宏 |
 | [`duration`](duration/README.md) | `kxed-duration` | 时长与时刻文本编解码：供编译期宏属性与运行期配置共用 `1h 30m`、`500ms` 等对称解析与格式化 |
+| [`i18n`](i18n/README.md) | `kxed-i18n` | 文案目录与语言协商核心：供 HTTP 与 Livecell 共用的 Fluent `.ftl` 翻译与 BCP 47 协商 |
 | [`smoke`](smoke/README.md) | `kxed-smoke` | 真实子进程冒烟套件：验证信号停机、故障回滚、配置预检与 CLI 退出码（不对外发布） |
 
 架构与组装边界：

@@ -15,14 +15,14 @@ flowchart LR
     adapter --> core["kxed-core public plugin and transport contracts"]
 ```
 
-| package | 层 | 负责内容 |
+| 模块（所属 package） | 层 | 负责内容 |
 | --- | --- | --- |
-| `kxed-livecell` | 组件 runtime | page、生命周期、HTML-over-the-wire、类型化 HTML 构建、morph、field store、session、浏览器运行时 |
-| `kxed-livecell` | schema 层 | `Schema` 声明、通用字段、布局、动作、`ElementKind` 主题槽位 |
-| `kxed-livecell` | 应用层 | 管理后台 `Panel`、`ResourceContract`、CRUD、账户服务契约与后台主题（显式声明投影，不从库表模型自动暴露字段） |
-| `kxed-plugins` | host adapter | `LivecellPlugin`、HTTP/WebSocket 与静态资产路由、Pinned 归址、跨节点代理、remount 决策、`livecell.*` 配置 |
+| `kxed-livecell`（默认引擎） | 组件 runtime | page、生命周期、HTML-over-the-wire、类型化 HTML 构建、morph、field store、session、浏览器运行时 |
+| `kxed-livecell`（`sdui` 特性） | schema 层 | `Schema` 声明、通用字段、布局、动作、`ElementKind` 主题槽位 |
+| `kxed-livecell`（`fly` 特性） | 应用层 | 管理后台 `Panel`、`ResourceContract`、CRUD、账户服务契约与后台主题（显式声明投影，不从库表模型自动暴露字段） |
+| `kxed-plugins`（`livecell` 特性） | host adapter | `LivecellPlugin`、HTTP/WebSocket 与静态资产路由、Pinned 归址、跨节点代理、remount 决策、`livecell.*` 配置 |
 
-- 依赖方向：`kxed-livecell <- kxed-livecell <- kxed-livecell`；三者均不依赖 `kxed`、`kxed-core`、adapter 或 Fabric，避免产生循环依赖。
+- 依赖方向：`engine <- sdui <- fly`（统一收拢在 `kxed-livecell` 内部按 feature 门控）；三层均不依赖 `kxed`、`kxed-core`、adapter 或 Fabric，避免产生循环依赖。
 - 导入与挂载：facade feature `livecell`、`livecell-sdui`、`livecell-fly` 分别对应 `kxed::plugins::livecell`、`sdui` 与 `fly` 路径；不经 facade 时可直接依赖对应 crate 并注册 `LivecellPlugin::new()`。
 - 跨节点解耦：adapter 仅依赖 `kxed-core` 公开协议接口与自有的 `LivecellMesh` SPI；facade 用 Fabric 实现该 SPI 并注入，利用 Pinned tag 与 `KIND_PLUGIN_SESSION` 完成跨节点代理，`NodeId` 不暴露在公开 API 中。
 - 业务开发免样板：应用只需声明 page、组件、字段与事件 handler，无需手写 WebSocket 循环、快照同步、DOM morph、CSRF 校验或 topic 订阅胶水代码。
@@ -170,7 +170,7 @@ Alpine CSP 构建（`3.17.5`）禁止字符串求值，模板与 `.alpine(direct
 | 机制 | 规则与写法 |
 | --- | --- |
 | 目录装载与预检 | 无 `sdui` 用 `LivecellPlugin::with_catalog`；开 `sdui` 预装 `en`/`hi`/`zh-CN`，应用用 `with_messages(&MESSAGES)` 覆盖同名 key |
-| 配置与一致性 | 共用 `i18n.default_locale`（默认 `en`）与 `i18n.supported`（默认 `["en"]`），见 [kxed-plugins](../../plugins/docs/I18N.md#配置)；缺语言在 `build` 与 `config check` 报错 |
+| 配置与一致性 | 共用 `i18n.default_locale`（默认 `en`）与 `i18n.supported`（默认 `["en"]`），见 [多语言国际化插件](../../plugins/docs/I18N.md#配置)；缺语言在 `build` 与 `config check` 报错 |
 | 语言协商顺序 | `1. kxed_locale cookie` -> `2. Accept-Language`（按 `q` 降序，忽略 `q=0` 及超 1024B 请求头）-> `3. default_locale`；集群转发由接入节点协商、owner 复核 |
 | 同步取文案与 `Text` | 四类 `*Ctx` 实现 `PageLanguage`（`ctx.t` / `t_with`）；声明期用 `Text::msg(key)`、`Text::literal("...")`（`const`）或 `.into()` |
 | 缺词回退与切换 | 缺词按 `default_locale -> en -> key` 回退（计 `kxed_livecell_i18n_miss_total{locale}`）；`$kxed.setLocale(tag)` 调 `POST {endpoint}/locale` 写 cookie 并重挂 |
@@ -413,7 +413,7 @@ impl LiveComponent for Probe {
 | 启动期探测与 `procedure_uses()` | 注册时调 `factory()` 试渲染并校验登记的 procedure 存在性及类型（不符时返回 `MountError::ProcedureMismatch`）；`mount` 后动态构造的集合用 `LiveComponent::procedure_uses()` 补报 |
 | `ctx.procedures().call(name, input)` | 以当前页面不可篡改的 `Viewer` 执行与 `/_rpc` 相同的调用管线；字段类型转换失败同 garde 违例返回 422 `type` 规则错误 |
 | `admit_many` / `admit` / `validate` / `describe` | 批量或单次预判身份与记录权限、仅校验入参不执行、查询元信息 |
-| `procedures().owned()` / `current_procedures()` | 导出 `OwnedProcedures` 供异步数据源持有，或在无 `ctx` 回调期内获取句柄（见 [kxed-plugins](../../plugins/docs/LIVECELL.md#调用-procedure)） |
+| `procedures().owned()` / `current_procedures()` | 导出 `OwnedProcedures` 供异步数据源持有，或在无 `ctx` 回调期内获取句柄（见 [Livecell 宿主接入插件](../../plugins/docs/LIVECELL.md#调用-procedure)） |
 
 ## 6. Render 和 morph
 

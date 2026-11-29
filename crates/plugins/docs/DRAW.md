@@ -1,12 +1,12 @@
-# 公平随机与抽签见证（kxed-plugins）
+# 公平随机与抽签见证
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-基于操作系统密码学随机源（`getrandom`）提供无取模偏差的公平洗牌、不放回随机抽取，以及基于 `blake3` 的先承诺后揭示（Commit-Reveal）公开可验证抽签原语。本 crate 是无配置、无生命周期的纯函数库，无需在 `App` 上注册插件，在 Procedure、Task 或 Resident 中直接调用即可。
+基于操作系统密码学随机源（`getrandom`）提供无取模偏差的公平洗牌、不放回随机抽取，以及基于 `blake3` 的先承诺后揭示（Commit-Reveal）公开可验证抽签原语。本模块是无配置、无生命周期的纯函数库，无需在 `App` 上注册插件，在 Procedure、Task 或 Resident 中直接调用即可。
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `draw` 特性（或独立依赖 `kxed-plugins = "0.0.2-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `draw` 特性（或独立依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["draw"] }`）：
 
 ```toml
 [dependencies]

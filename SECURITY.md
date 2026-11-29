@@ -1,4 +1,4 @@
-# Security
+# 安全边界与漏洞报告
 
 ## 报告漏洞
 
@@ -107,7 +107,7 @@ flowchart TD
 ### 运维命令与出站 SSRF 防护
 
 - **CLI 命令等同管理员权限**：能执行应用二进制并读取配置文件/Secret 的主体可直接运行开户改密、回滚迁移、`credentials show` 明文导出等高权命令（主机与 `docker/kubectl exec` 须按 DBA 级别管控；密码走无回显终端/stdin，表格输出自动将控制字符与双向符替换为 `U+FFFD` 防终端转义注入，非交互破坏性命令须带 `--force`，见 [执行运维命令](deploy/README.md#执行运维命令)）。
-- **出站 HTTP 防重定向穿透与防 SSRF**：`kxed-plugins` 默认仅跟随同 origin 重定向（或同 host 升 HTTPS）；访问用户提供的外部 URL 时必须调 `ctx.http()?.only_public_targets()`（返 `422 http_client_private_target_denied`）或全局设 `http_client.only_public_targets = true`（返 `500 http_client_private_upstream_denied`），在建连解析层直接封堵回环、私网、云元数据网段与 DNS rebinding（见 [http-client 说明](crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)）。
+- **出站 HTTP 防重定向穿透与防 SSRF**：`http-client` 插件（`kxed-plugins`）默认仅跟随同 origin 重定向（或同 host 升 HTTPS）；访问用户提供的外部 URL 时必须调 `ctx.http()?.only_public_targets()`（返 `422 http_client_private_target_denied`）或全局设 `http_client.only_public_targets = true`（返 `500 http_client_private_upstream_denied`），在建连解析层直接封堵回环、私网、云元数据网段与 DNS rebinding（见 [http-client 说明](crates/plugins/docs/HTTP-CLIENT.md#重定向与-ssrf)）。
 
 ### 进程内 TLS、静态文件与 Livecell
 
@@ -137,7 +137,7 @@ Fabric 集群端口（默认 `7900/tcp` 与 `7901/udp`）全程经 Noise 握手�
 ### `fabric.psk` 的安全属性
 
 - **非回环强制密钥**：任一 Fabric 监听或广播地址离开回环时，必须配置 >= 32 字节的 `fabric.psk`（`KXED__FABRIC__PSK`），经 `blake3::derive_key` 派生会话与 gossip 子密钥（见 [Fabric 传输](crates/runtime/docs/FABRIC-TRANSPORT.md#fabricpsk-提供什么)）；独立单机进程与命令进程自动生成随机隔离密钥并剥离外部集群配置，显式回环组网未配 PSK 时仅用回环默认密钥（多用户宿主机请显式配 PSK）。
-- **组密钥边界与不停机轮换**：同一集群共享组 PSK（任一节点失陷须按泄露轮换，Resident 释放指令另核验放置视图新 owner 身份防越权卸载）；支持通过 `fabric.psk_accept`（只收不发的第二密钥）按「旧发新收 -> 新发旧收 -> 仅留新密钥」三步无损滚动轮换（Compose 挂载 `secrets/fabric.toml`、K8s 注入 `kxed-runtime` Secret、EC2 写入 `/etc/kxed/config/environments/production/fabric.toml`）。
+- **组密钥边界与不停机轮换**：同一集群共享组 PSK（任一节点失陷须按泄露轮换，Resident 释放指令另核验放置视图新 owner 身份防越权卸载）；支持通过 `fabric.psk_accept`（只收不发的第二密钥）按「旧发新收 -> 新发旧收 -> 仅留新密钥」三步无损滚动轮换（Compose 挂载 `secrets/fabric.toml`、K8s 注入 `kxed-fabric` Secret、EC2 写入 `/etc/kxed/config/environments/production/fabric.toml`）。
 
 ## 依赖与 advisory 门禁
 

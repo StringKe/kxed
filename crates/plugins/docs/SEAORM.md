@@ -1,10 +1,10 @@
-# 关系数据库（kxed-plugins）
+# 关系数据库
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
 提供基于 SeaORM 的连接池生命周期管理、启动期串行迁移、Procedure `Found<E>` 模型绑定、`ListSpec` 分页白名单、冲突自动重试事务，以及 `#[audit]`、`#[tenant]`、`#[lock_version]` 实体属性宏。分步实战见 [关系数据库教程](../../../docs/guide/16-database.md) 与 [数据库迁移教程](../../../docs/guide/20-migrations.md)。
 
-在 `Cargo.toml` 开启主包 `kxed` 的数据库驱动与迁移特性（支持 `seaorm-sqlite`、`seaorm-postgres` 与 `seaorm-mysql`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["sqlite"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的数据库驱动与迁移特性（支持 `seaorm-sqlite`、`seaorm-postgres` 与 `seaorm-mysql`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["seaorm-sqlite", "seaorm-migration"] }`）：
 
 ```toml
 [dependencies]

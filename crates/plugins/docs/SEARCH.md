@@ -1,4 +1,4 @@
-# 检索与分析（kxed-plugins）
+# 检索与分析
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
@@ -6,7 +6,7 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的数据库与检索特性（默认使用关系库原生检索，无需外部引擎；接入外部引擎时加开 `search-elasticsearch`、`search-meilisearch` 等对应特性；独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的数据库与检索特性（默认使用关系库原生检索，无需外部引擎；接入外部引擎时加开 `search-elasticsearch`、`search-meilisearch` 等对应特性；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["search", "seaorm-sqlite"] }`）：
 
 ```toml
 [dependencies]

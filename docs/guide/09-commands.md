@@ -196,9 +196,9 @@ order  7
 | `fly totp import`、`fly totp reset` | `FlyAccountPlugin` | 导入外部 base32 两步验证密钥或重置 Fly 账号的两步验证 |
 | `fly totp rekey` | `FlyAccountPlugin` | 轮换加密密钥后重加密已存的 Fly 两步验证密钥 |
 | `rpc describe` | `ProcedurePlugin`（内置） | 输出对外业务接口的 JSON 结构描述文档，供多语言客户端生成工具读取 |
-| `rpc ts [--target web\|desktop] [--check] <server.json> [desktop.json] <out.ts>` | facade feature `rpc-ts`（编进 binary 就出现） | 根据接口描述文件生成 TypeScript 客户端，`--check` 用于在 CI 检查生成文件是否最新，见 [kxed-plugins](../../crates/plugins/docs/RPC-TS.md) |
-| `rpc java [--package <name>] [--check] <server.json> <out/KxedRpc.java>` | facade feature `rpc-java`（编进 binary 就出现） | 根据接口描述文件生成单文件 Java 客户端，见 [kxed-plugins](../../crates/plugins/docs/RPC-JAVA.md) |
-| `rpc php [--namespace <name>] [--check] <server.json> <out/KxedRpc.php>` | facade feature `rpc-php`（编进 binary 就出现） | 根据接口描述文件生成基于 PSR-18 的单文件 PHP 客户端，见 [kxed-plugins](../../crates/plugins/docs/RPC-PHP.md) |
+| `rpc ts [--target web\|desktop] [--check] <server.json> [desktop.json] <out.ts>` | facade feature `rpc-ts`（编进 binary 就出现） | 根据接口描述文件生成 TypeScript 客户端，`--check` 用于在 CI 检查生成文件是否最新，见 [TypeScript 客户端生成](../../crates/plugins/docs/RPC-TS.md) |
+| `rpc java [--package <name>] [--check] <server.json> <out/KxedRpc.java>` | facade feature `rpc-java`（编进 binary 就出现） | 根据接口描述文件生成单文件 Java 客户端，见 [Java 客户端生成](../../crates/plugins/docs/RPC-JAVA.md) |
+| `rpc php [--namespace <name>] [--check] <server.json> <out/KxedRpc.php>` | facade feature `rpc-php`（编进 binary 就出现） | 根据接口描述文件生成基于 PSR-18 的单文件 PHP 客户端，见 [PHP 客户端生成](../../crates/plugins/docs/RPC-PHP.md) |
 | `rpc list` | `ProcedurePlugin`（内置） | 列出全部 procedure 的读写类型、暴露路径、所需角色权限与运行位置 |
 | `rpc plan` | `ProcedurePlugin`（内置） | 打印每个 procedure 在桌面端本机或远端服务的放置决策（前缀不匹配时报 `rpc_placement_conflict`，见 [配置预检](../CONFIGURATION.md#配置预检)） |
 

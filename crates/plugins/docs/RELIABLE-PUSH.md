@@ -1,4 +1,4 @@
-# 可靠订阅补发（kxed-plugins）
+# 可靠订阅补发
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
@@ -6,7 +6,7 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的可靠推送特性（单机开发用 `reliable-push`，生产多进程集群用 `reliable-push-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = "0.0.2-alpha"`）：
+在 `Cargo.toml` 开启主包 `kxed` 的可靠推送特性（单机开发用 `reliable-push`，生产多进程集群用 `reliable-push-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.2-alpha", features = ["reliable-push"] }`）：
 
 ```toml
 [dependencies]

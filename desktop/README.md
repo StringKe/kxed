@@ -1,4 +1,4 @@
-# 桌面端集成（kxed-tauri）
+# Tauri 桌面端集成
 
 为 Tauri 2 桌面应用提供类型化 Procedure 调用桥接、系统钥匙串凭据托管与内嵌 kxed 进程管理。前端代码统一调用 `createRpc({ transport: tauriTransport(..) })`，无需关心请求是在本机嵌入进程执行还是转发至远端服务器，且 Bearer token 全程留在 Rust 与系统钥匙串中，绝不经 IPC 暴露给 Webview。
 

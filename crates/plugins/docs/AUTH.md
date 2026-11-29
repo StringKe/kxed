@@ -1,12 +1,12 @@
 # 认证合同
 
-`kxed-plugins` 统一负责请求身份解析、服务端可撤销认证记录与 Argon2id 密码验证，`kxed-plugins` 负责底层 Cookie 与通用会话存储。业务账户、密码哈希与安全戳有三种归属方式：
+`kxed-plugins` 的 `auth` 模块统一负责请求身份解析、服务端可撤销认证记录与 Argon2id 密码验证，`session` 模块负责底层 Cookie 与通用会话存储。业务账户、密码哈希与安全戳有三种归属方式：
 
 - **Fly 后台应用**：由 `SeaOrmAccountService` 管理账户与成员，经 Auth 管理登录态（见 [Fly 账户与会话](../../livecell/docs/FLY.md#账户与会话)）。
 - **开启 `AuthPlugin::with_accounts()` 的应用**：由插件内建的 `kxed_users` 表管理账户与 TOTP。
 - **自建账户模型的应用**：由业务服务管理账户表并实现 `AuthSessionValidator`；角色与权限始终由业务服务或 Fly 提供。
 
-快速接入示例见 [Auth README](../README.md)。
+快速接入示例见 [认证接入指南](AUTH-README.md)。
 
 ```mermaid
 flowchart TD
