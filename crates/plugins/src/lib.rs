@@ -13,6 +13,9 @@ pub mod cache;
 #[cfg(feature = "consensus")]
 #[cfg_attr(docsrs, doc(cfg(feature = "consensus")))]
 pub mod consensus;
+#[cfg(feature = "device")]
+#[cfg_attr(docsrs, doc(cfg(feature = "device")))]
+pub mod device;
 #[cfg(feature = "device-lease")]
 #[cfg_attr(docsrs, doc(cfg(feature = "device-lease")))]
 pub mod device_lease;

@@ -18,6 +18,8 @@ pub use crate::plugins::auth::AppCtxAuth as _;
 pub use crate::plugins::authz::AppCtxAuthorization as _;
 #[cfg(feature = "cache")]
 pub use crate::plugins::cache::AppCtxCache as _;
+#[cfg(feature = "device")]
+pub use crate::plugins::device::AppCtxDevice as _;
 #[cfg(feature = "device-lease")]
 pub use crate::plugins::device_lease::AppCtxDeviceLease as _;
 #[cfg(feature = "features")]

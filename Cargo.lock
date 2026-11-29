@@ -3589,6 +3589,7 @@ dependencies = [
  "prost",
  "prost-reflect",
  "prost-types",
+ "regex",
  "reqwest",
  "ring",
  "rust_xlsxwriter",

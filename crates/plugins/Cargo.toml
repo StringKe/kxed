@@ -89,6 +89,29 @@ consensus = [
     "dep:tracing",
 ]
 
+device = [
+    "dep:arc-swap",
+    "dep:axum",
+    "dep:kxed-duration",
+    "dep:kxed-utils",
+    "dep:metrics",
+    "dep:parking_lot",
+    "dep:regex",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:tokio",
+    "dep:tracing",
+]
+device-update = [
+    "device",
+    "http-client",
+    "dep:const-hex",
+    "dep:sha2",
+    "dep:subtle",
+    "dep:tempfile",
+]
+
 device-lease = [
     "cache",
     "dep:const-hex",
@@ -574,6 +597,7 @@ postcard = { workspace = true, optional = true }
 prost = { workspace = true, default-features = true, optional = true }
 prost-reflect = { workspace = true, default-features = true, optional = true }
 prost-types = { workspace = true, default-features = true, optional = true }
+regex = { version = "1", default-features = false, features = ["std", "perf-dfa", "unicode-case", "unicode-perl"], optional = true }
 reqwest = { workspace = true, features = ["rustls", "http2", "query"], optional = true }
 ring = { workspace = true, default-features = true, optional = true }
 rust_xlsxwriter = { workspace = true, default-features = true, optional = true }
@@ -679,6 +703,16 @@ required-features = ["consensus"]
 name = "consensus_raft_tcp_e2e"
 path = "tests/consensus/raft_tcp_e2e.rs"
 required-features = ["consensus"]
+
+[[test]]
+name = "device_integration"
+path = "tests/device/integration/main.rs"
+required-features = ["device"]
+
+[[test]]
+name = "device_update"
+path = "tests/device/update/main.rs"
+required-features = ["device-update", "testing"]
 
 [[test]]
 name = "device_lease_integration"
