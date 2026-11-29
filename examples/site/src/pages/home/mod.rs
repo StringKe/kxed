@@ -24,8 +24,13 @@ const DESCRIPTION: &str = "kxed 是内聚型 Rust 后端框架：一份 #[query]
 
 const HERO_CODE: &str = "use kxed::prelude::*;\n\n#[derive(Serialize, Deserialize, Validate, ToSchema)]\npub struct CreateOrder {\n    #[garde(length(chars, min = 1, max = 64))]\n    pub sku: String,\n    #[garde(range(min = 1, max = 999))]\n    pub qty: u32,\n}\n\n/// 同时挂载 POST /orders (201)、/_rpc/orders.create 与 OpenAPI\n#[mutation(name = \"orders.create\", post = \"/orders\", status = 201)]\nasync fn create_order(\n    ctx: &AppCtx,\n    input: CreateOrder,\n) -> Result<OrderView, AppErr> {\n    orders::insert(ctx.db()?, input).await\n}";
 
-const QUICK_CMD: &str =
-    "cargo new my-app && cd my-app\ncargo add kxed@0.0.2-alpha # 或在 Cargo.toml 添加 kxed = \"0.0.2-alpha\"";
+const QUICK_CMD: &str = concat!(
+    "cargo new my-app && cd my-app\ncargo add kxed@",
+    env!("CARGO_PKG_VERSION"),
+    " # 或在 Cargo.toml 添加 kxed = \"",
+    env!("CARGO_PKG_VERSION"),
+    "\""
+);
 
 const HERO_ART: &str = include_str!("../../../assets/hero.svg");
 
