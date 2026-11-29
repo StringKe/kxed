@@ -1,5 +1,6 @@
 //! 站点页面。全部页面只读：唯一的事件是顶栏搜索框的输入。
 
+pub mod components;
 pub mod docs;
 pub mod examples;
 mod features;

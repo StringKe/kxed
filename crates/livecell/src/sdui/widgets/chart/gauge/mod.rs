@@ -184,8 +184,8 @@ impl GaugeChart {
                 "max": scale.max,
                 "startAngle": if is_half { 180 } else { 225 },
                 "endAngle": if is_half { 0 } else { -45 },
-                "center": ["50%", if is_half { "74%" } else { "58%" }],
-                "radius": if is_half { "108%" } else { "86%" },
+                "center": ["50%", if is_half { "72%" } else { "56%" }],
+                "radius": if is_half { "92%" } else { "84%" },
                 "progress": {
                     "show": !is_needle,
                     "width": 14,

@@ -1,0 +1,206 @@
+/* Livecell Foundation 底座体验站版心与导航样式：完全基于 --kxed-* 语义令牌，兼容明暗主题与零水平溢出。 */
+body {
+  margin: 0;
+  background: var(--kxed-background);
+  color: var(--kxed-text);
+}
+
+main[data-livecell-page] > section:not(.kxed-panel) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--kxed-space-6) var(--kxed-space-5) var(--kxed-space-9);
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-space-5);
+}
+
+main[data-livecell-page] > section:not(.kxed-panel) > h1 {
+  margin: 0;
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-h1);
+  font-weight: var(--kxed-font-weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+main[data-livecell-page] > section:not(.kxed-panel) > h2 {
+  margin: var(--kxed-space-4) 0 0;
+  padding-top: var(--kxed-space-4);
+  border-top: 1px solid var(--kxed-divider);
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-lg);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.foundation-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-3);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface);
+}
+
+.foundation-nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-semibold);
+  text-decoration: none;
+}
+
+.foundation-nav-brand img {
+  width: var(--kxed-space-5);
+  height: var(--kxed-space-5);
+}
+
+.foundation-nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-1);
+}
+
+.foundation-nav-link {
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+  border-radius: var(--kxed-radius-sm);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  text-decoration: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.foundation-nav-link:hover {
+  background: var(--kxed-subtle);
+  color: var(--kxed-bright);
+}
+
+.foundation-nav-link[aria-current="page"] {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-text);
+}
+
+.foundation-nav-end {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+.foundation-lead {
+  margin: 0;
+  max-width: 64ch;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  line-height: 1.6;
+}
+
+.foundation-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-space-4);
+  padding: var(--kxed-space-5);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface);
+}
+
+.foundation-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-3);
+}
+
+.foundation-status {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+}
+
+main[data-livecell-page] > section:not(.kxed-panel) button:not([class]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-sm);
+  background: var(--kxed-surface);
+  color: var(--kxed-bright);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  cursor: pointer;
+}
+
+main[data-livecell-page] > section:not(.kxed-panel) button:not([class]):hover {
+  background: var(--kxed-subtle);
+}
+
+main[data-livecell-page] > section:not(.kxed-panel) a:not([class]) {
+  color: var(--kxed-primary-text);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  text-decoration: none;
+}
+
+main[data-livecell-page] > section:not(.kxed-panel) a:not([class]):hover {
+  text-decoration: underline;
+}
+
+.foundation-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-3);
+  margin-bottom: var(--kxed-space-5);
+}
+
+.foundation-panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--kxed-space-4);
+  margin-top: var(--kxed-space-5);
+}
+
+.foundation-panel-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-space-1);
+  padding: var(--kxed-space-4);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  text-decoration: none;
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.foundation-panel-tile:hover {
+  border-color: var(--kxed-primary);
+}
+
+.foundation-panel-tile strong {
+  color: var(--kxed-bright);
+  font-size: var(--kxed-font-size-md);
+}
+
+.foundation-panel-tile span {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: 1.5;
+}
+
+@media (max-width: 48rem) {
+  main[data-livecell-page] > section:not(.kxed-panel) {
+    padding: var(--kxed-space-4) var(--kxed-space-3) var(--kxed-space-7);
+  }
+}

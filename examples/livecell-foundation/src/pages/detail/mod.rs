@@ -1,7 +1,7 @@
-//! 订单详情页：一个 Infolist 把一条记录写成只读 `<dl>`，一组 Widget 把同一条记录的汇总画成统计卡与服务端渲染的 SVG 图表。页面不取数、不轮询，刷新由用户动作触发。
+//! 订单详情页：一个 Infolist 把一条记录写成只读 `<dl>`，一组 Widget 把同一条记录的汇总画成统计卡与 Apache ECharts 交互图表。页面不取数、不轮询，刷新由用户动作触发。
 
 mod dashboard;
-use kxed::plugins::livecell::elements::{HtmlA, HtmlButton, HtmlH1, HtmlSection, ToHtml};
+use kxed::plugins::livecell::elements::{HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     ColorEntry, ComponentEvent, EventCtx, Html, IconEntry, Infolist, ListEntry, LiveComponent,
     LiveError, LiveResult, NumberEntry, RenderCtx, RepeatableEntry, SchemaRender, TextEntry,
@@ -136,10 +136,8 @@ impl LiveComponent for DetailPage {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .child(HtmlH1::new().child(Html::text("Order detail")))
-            .child(ctx.render(self.infolist()))
-            .child(ctx.render(dashboard::widgets(&self.record)))
+        let footer = HtmlDiv::new()
+            .class("foundation-row")
             .child(
                 HtmlButton::new()
                     .class("kxed-button kxed-color-default")
@@ -154,6 +152,13 @@ impl LiveComponent for DetailPage {
                     .data("livecell-navigate", "")
                     .child(Html::text("Users")),
             )
+            .to_html();
+        HtmlSection::new()
+            .child(super::chrome::nav_bar("/detail"))
+            .child(HtmlH1::new().child(Html::text("Order detail")))
+            .child(ctx.render(self.infolist()))
+            .child(ctx.render(dashboard::widgets(&self.record)))
+            .child(footer)
             .to_html()
     }
 }

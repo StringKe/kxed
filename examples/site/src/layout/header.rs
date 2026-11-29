@@ -88,14 +88,9 @@ fn site_nav(shell: &Shell<'_>) -> Html {
         }
         link.to_html()
     };
-    let in_tutorial = matches!(shell.place, Place::Section(open) if open.key == "tutorial");
-    let in_concepts = matches!(shell.place, Place::Section(open) if open.key == "concepts");
-    let in_reference = matches!(shell.place, Place::Section(open) if open.key == "reference");
+    let in_sec = |k: &str| matches!(shell.place, Place::Section(open) if open.key == k);
     let in_docs = matches!(shell.place, Place::Docs)
-        || matches!(
-            shell.place,
-            Place::Section(open) if !matches!(open.key.as_str(), "tutorial" | "concepts" | "reference")
-        );
+        || matches!(shell.place, Place::Section(open) if !matches!(open.key.as_str(), "tutorial" | "concepts" | "reference"));
     let route_or = |key: &str, fallback: &'static str| {
         shell
             .library
@@ -108,17 +103,22 @@ fn site_nav(shell: &Shell<'_>) -> Html {
         .child(link(
             "教程",
             route_or("tutorial", "/docs/guide"),
-            in_tutorial,
+            in_sec("tutorial"),
         ))
         .child(link(
             "概念",
             route_or("concepts", "/docs/concepts"),
-            in_concepts,
+            in_sec("concepts"),
         ))
         .child(link(
             "参考",
             route_or("reference", "/docs/reference"),
-            in_reference,
+            in_sec("reference"),
+        ))
+        .child(link(
+            "组件库",
+            "/components",
+            matches!(shell.place, Place::Components),
         ))
         .child(link("文档总览", "/docs", in_docs))
         .child(link(

@@ -50,11 +50,20 @@ fn slice_labels_configure_echarts_label_formatter() {
 
     assert_eq!(hidden["option"]["series"][0]["label"]["show"], false);
     assert_eq!(percent["option"]["series"][0]["label"]["show"], true);
+    assert_eq!(percent["option"]["series"][0]["radius"], json!("56%"));
     assert_eq!(
         percent["option"]["series"][0]["label"]["formatter"],
         "{b}: {d}%"
     );
+    assert_eq!(
+        percent["option"]["series"][0]["labelLayout"]["hideOverlap"],
+        true
+    );
     assert_eq!(value["option"]["series"][0]["label"]["show"], true);
+    assert_eq!(
+        value["option"]["series"][0]["radius"],
+        json!(["38%", "56%"])
+    );
     assert_eq!(
         value["option"]["series"][0]["label"]["formatter"],
         "{b}: {c}"

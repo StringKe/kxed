@@ -9,7 +9,7 @@ mod upload;
 use kxed::axum::body::Bytes;
 use kxed::axum::extract::Path as RoutePath;
 use kxed::axum::http::HeaderMap;
-use kxed::plugins::livecell::{Layout, LivecellPlugin};
+use kxed::plugins::livecell::{AssetSource, Layout, LivecellPlugin, Style};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use pages::{
@@ -24,7 +24,17 @@ async fn main() -> kxed::Result<()> {
     let shared_users = users.clone();
     let orders = detail::Orders::seed();
     let checklist = plan::Checklist::seed();
-    let plugin = LivecellPlugin::new().with_layout(Layout::new().with_head(brand::head_tags));
+    let foundation_style = Style {
+        source: AssetSource::File {
+            logical_path: "assets/foundation.css",
+            content: include_str!("../assets/foundation.css"),
+        },
+    };
+    let plugin = LivecellPlugin::new().with_layout(
+        Layout::new()
+            .with_head(brand::head_tags)
+            .with_styles([foundation_style]),
+    );
     let app = plugin.app_ctx();
     let plugin = plugin
         .with_upload_handler(upload::handler())

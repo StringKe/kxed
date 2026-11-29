@@ -1,12 +1,13 @@
 //! Panel 骨架页：包含 sidebar、导航树与面包屑；可见性裁剪在 `mount` 中异步完成后存入组件，`render` 同步读取快照。
 
-use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
+use kxed::plugins::livecell::elements::{HtmlA, HtmlDiv, HtmlP, HtmlSpan, HtmlStrong, ToHtml};
 use kxed::plugins::livecell::sdui::{
     navigation_badge_html, navigation_badge_name_html, navigation_badge_name_target,
     navigation_badge_target, Action, Brand, Breadcrumb, Color, ComponentEvent, ContentWidth,
     EventCtx, Html, Link, LiveComponent, LiveError, LiveResult, LiveResultExt, MountCtx,
     Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderCtx,
-    ResolvedNavigation, SchemaRender, TenantChoice, TenantSwitcher, UserMenu, Viewer,
+    ResolvedNavigation, SchemaRender, Stat, StatWidget, TenantChoice, TenantSwitcher, UserMenu,
+    Viewer, Widgets,
 };
 
 /// Users 条目的延迟徽章 key 与补计数的动作：首屏只渲染空壳，点「Load user count」后推送端补上计数与折叠名称说明。
@@ -125,6 +126,75 @@ impl LiveComponent for PanelPage {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
+        let stats = Widgets::make().widget(
+            StatWidget::make()
+                .heading("Workspace overview")
+                .column_span(2u8)
+                .stat(
+                    Stat::number("Seeded users", super::users::SEEDED as i64).color(Color::Primary),
+                )
+                .stat(Stat::number("Demo routes", 14_i64).color(Color::Success))
+                .stat(Stat::make("Tenant", self.tenant).color(Color::Info)),
+        );
+        let tiles = [
+            (
+                "/detail",
+                "Order detail",
+                "Infolist, StatWidget & ECharts 6.1 Bar/Line",
+            ),
+            (
+                "/users",
+                "Users table",
+                "Search, sort, bulk actions & pagination",
+            ),
+            (
+                "/components",
+                "Field & widget states",
+                "Rating, PinInput, TreeSelect & ViewState",
+            ),
+            (
+                "/overlays",
+                "Overlays & menus",
+                "Modal, Drawer, Tooltip & row menus",
+            ),
+            (
+                "/editors",
+                "Editors",
+                "RichText, CodeEditor & MarkdownEditor",
+            ),
+            (
+                "/notes",
+                "Fly Notes resource",
+                "CRUD table, create/edit forms & export",
+            ),
+        ]
+        .into_iter()
+        .map(|(href, title, desc)| {
+            HtmlA::new()
+                .class("foundation-panel-tile")
+                .href(href)
+                .data("livecell-navigate", "")
+                .child(HtmlStrong::new().child(Html::text(title)).to_html())
+                .child(HtmlSpan::new().child(Html::text(desc)).to_html())
+                .to_html()
+        });
+        let action_bar = HtmlDiv::new()
+            .class("foundation-panel-actions")
+            .child(
+                ctx.render(
+                    Action::make(LOAD_USER_COUNT)
+                        .label("Load user count")
+                        .primary(),
+                ),
+            )
+            .child(
+                HtmlP::new()
+                    .class("foundation-status")
+                    .data("panel-body", "")
+                    .child(Html::text("Panel content area"))
+                    .to_html(),
+            )
+            .to_html();
         ctx.render(
             PanelLayout::make()
                 .brand(
@@ -139,13 +209,14 @@ impl LiveComponent for PanelPage {
                 .heading("Admin panel")
                 .subheading("Sidebar, navigation and breadcrumb")
                 .width(ContentWidth::Wide)
+                .child(action_bar)
+                .child(ctx.render(stats))
                 .child(
-                    HtmlP::new()
-                        .data("panel-body", "")
-                        .child(Html::text("Panel content area"))
+                    HtmlDiv::new()
+                        .class("foundation-panel-grid")
+                        .children(tiles)
                         .to_html(),
-                )
-                .child(ctx.render(Action::make(LOAD_USER_COUNT).label("Load user count"))),
+                ),
         )
     }
 }

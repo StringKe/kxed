@@ -199,9 +199,9 @@ pub fn demo_showcase(demos: &[crate::config::Demo]) -> Html {
                 &["多租户", "RBAC", "Procedure", "实时通知"],
             ),
             "livecell-foundation" => (
-                "服务端实时组件与上传底座",
-                "演示纯 Rust 服务端组件状态同步、跨页面导航、SDUI 通用表单交互以及带进度反馈的文件流式上传。",
-                &["Livecell", "SDUI", "DOM Morph", "流式上传"],
+                "Livecell 协议与底座体验站",
+                "演示纯 Rust 服务端状态同步、WebSocket/POST 传输回退、跨页面 DOM Morph 导航、面板布局及流式直传；完整 SDUI 组件画廊见官网 /components。",
+                &["Livecell", "DOM Morph", "直传上传", "无障碍"],
             ),
             other => (other, "可直接在线操作的完整示例部署。", &["kxed", "Livecell"]),
         };

@@ -10,7 +10,7 @@ mod tests;
 
 pub use footer::linked as footer_links;
 pub use header::{suggested as search_links, version_badge};
-pub use sidebar::{docs_home_sidebar, examples_sidebar, mobile_toc, sidebar};
+pub use sidebar::{components_sidebar, docs_home_sidebar, examples_sidebar, mobile_toc, sidebar};
 
 use crate::library::{pieces, Doc, Library, Piece, Section, TocEntry};
 use crate::meta::PageMeta;
@@ -28,6 +28,7 @@ pub enum Place<'a> {
     /// 找不到的页面：顶栏不选中任何栏目。
     Missing,
     Section(&'a Section),
+    Components,
     Examples,
 }
 

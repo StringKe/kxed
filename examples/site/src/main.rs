@@ -28,8 +28,8 @@ use legacy::LegacyRoutes;
 use library::Library;
 use live::{Backend, Live};
 use pages::{
-    docs::DocPage, examples::ExamplePage, examples::ExamplesPage, home::HomePage,
-    missing::MissingPage, Site,
+    components::ComponentsPage, docs::DocPage, examples::ExamplePage, examples::ExamplesPage,
+    home::HomePage, missing::MissingPage, Site,
 };
 use part_names::PartsConfig;
 use std::sync::Arc;
@@ -51,6 +51,7 @@ async fn main() -> kxed::Result<()> {
     let errors = busy::links(&library);
     let home = site.clone();
     let docs = site.clone();
+    let components = site.clone();
     let examples = site.clone();
     let missing = site.clone();
     let live = site.backend.live.clone();
@@ -59,6 +60,9 @@ async fn main() -> kxed::Result<()> {
         .with_layout(layout())
         .with_upload_handler(demos::upload_handler())
         .cacheable_page("/", move || HomePage::new(&home))?
+        .cacheable_page("/components", move || {
+            ComponentsPage::new(components.clone())
+        })?
         .cacheable_page("/docs", {
             let docs = docs.clone();
             move || DocPage::new(docs.clone())

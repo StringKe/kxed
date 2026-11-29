@@ -148,6 +148,7 @@ impl LiveComponent for HomePage {
                         self.library.route(START).unwrap_or("/docs/guide"),
                         "site-button site-button-primary site-button-lg",
                     ))
+                    .child(button("全组件实时展厅", "/components", "site-button site-button-lg"))
                     .child(button("浏览文档总览", "/docs", "site-button site-button-lg"))
                     .child(button("在线演示与示例", "/examples", "site-button site-button-lg"))
                     .to_html(),

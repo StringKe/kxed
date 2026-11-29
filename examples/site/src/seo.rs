@@ -54,7 +54,7 @@ fn sitemap(library: &Library) -> String {
             escape(&format!("{ORIGIN}{route}"))
         );
     };
-    for route in ["/", "/docs"] {
+    for route in ["/", "/components", "/docs"] {
         url(route);
     }
     for section in library.sections() {
@@ -102,7 +102,7 @@ mod tests {
             let address = format!("{ORIGIN}{}", doc.route);
             assert!(listed.contains(&address.as_str()), "{address} is missing");
         }
-        for route in ["/", "/docs", "/docs/guide", "/examples"] {
+        for route in ["/", "/components", "/docs", "/docs/guide", "/examples"] {
             assert!(
                 listed.contains(&format!("{ORIGIN}{route}").as_str()),
                 "{route} is missing"

@@ -14,6 +14,7 @@ mod livecell_counter;
 mod livecell_page;
 mod livecell_upload;
 mod sdui_actions;
+mod sdui_charts;
 mod sdui_data;
 mod sdui_detail;
 mod sdui_display;
@@ -108,7 +109,7 @@ impl LiveComponent for View {
     }
 }
 
-const TOPICS: [&[Demo]; 17] = [
+const TOPICS: [&[Demo]; 18] = [
     backend_cron::DEMOS,
     backend_event::DEMOS,
     backend_presence::DEMOS,
@@ -120,6 +121,7 @@ const TOPICS: [&[Demo]; 17] = [
     livecell_page::DEMOS,
     livecell_upload::DEMOS,
     sdui_actions::DEMOS,
+    sdui_charts::DEMOS,
     sdui_data::DEMOS,
     sdui_detail::DEMOS,
     sdui_display::DEMOS,

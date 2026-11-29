@@ -1,3 +1,4 @@
+mod chrome;
 pub(super) mod components;
 mod contact;
 #[cfg(test)]
@@ -107,9 +108,8 @@ impl LiveComponent for PageA {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        HtmlSection::new()
-            .attr("x-data", "{open:true}")
-            .child(HtmlH1::new().child(Html::text("Page A")))
+        let local_bar = HtmlDiv::new()
+            .class("foundation-row")
             .child(
                 HtmlButton::new()
                     .r#type("button")
@@ -118,20 +118,10 @@ impl LiveComponent for PageA {
             )
             .child(
                 HtmlP::new()
+                    .class("foundation-status")
                     .attr("x-show", "open")
                     .data("local-panel", "")
                     .child(Html::text("Alpine local state")),
-            )
-            .child(form::page_a(ctx, &self.name))
-            .child(
-                HtmlP::new().child(Html::text(
-                    &self
-                        .avatar
-                        .as_ref()
-                        .and_then(|file| file["name"].as_str())
-                        .map(|name| format!("Uploaded {name}"))
-                        .unwrap_or_default(),
-                )),
             )
             .child(
                 HtmlButton::new()
@@ -139,6 +129,16 @@ impl LiveComponent for PageA {
                     .data("livecell-click", "increment")
                     .child(Html::text(&format!("Count {}", self.count))),
             )
+            .child(
+                HtmlDiv::new()
+                    .id("lc-clock")
+                    .class("foundation-status")
+                    .data("livecell-id", "clock")
+                    .child(Html::text("Waiting for realtime")),
+            )
+            .to_html();
+        let links_bar = HtmlDiv::new()
+            .class("foundation-row")
             .child(
                 HtmlA::new()
                     .href("/b")
@@ -157,11 +157,36 @@ impl LiveComponent for PageA {
                     .data("livecell-navigate", "")
                     .child(Html::text("Order detail")),
             )
+            .to_html();
+        HtmlSection::new()
+            .attr("x-data", "{open:true}")
+            .child(chrome::nav_bar("/"))
+            .child(HtmlH1::new().child(Html::text("Page A")))
+            .child(
+                HtmlP::new()
+                    .class("foundation-lead")
+                    .child(Html::text(
+                        "Livecell protocol & SDUI workbench: real-time server state, Alpine local state, direct object-store uploads, and DOM morph navigation.",
+                    ))
+                    .to_html(),
+            )
             .child(
                 HtmlDiv::new()
-                    .id("lc-clock")
-                    .data("livecell-id", "clock")
-                    .child(Html::text("Waiting for realtime")),
+                    .class("foundation-card")
+                    .child(local_bar)
+                    .child(form::page_a(ctx, &self.name))
+                    .child(
+                        HtmlP::new().class("foundation-status").child(Html::text(
+                            &self
+                                .avatar
+                                .as_ref()
+                                .and_then(|file| file["name"].as_str())
+                                .map(|name| format!("Uploaded {name}"))
+                                .unwrap_or_default(),
+                        )),
+                    )
+                    .child(links_bar)
+                    .to_html(),
             )
             .to_html()
     }

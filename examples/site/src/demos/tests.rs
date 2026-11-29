@@ -158,3 +158,38 @@ async fn a_demo_on_a_document_page_answers_its_own_events_and_keeps_its_state() 
     );
     running.shutdown().await.expect("harness stops");
 }
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn components_gallery_mounts_filters_and_handles_chart_and_overlay_events() {
+    use crate::pages::components::{catalog, ComponentsPage};
+    for name in catalog::all_demo_names() {
+        assert!(find(name).is_some(), "gallery lists unknown demo {name}");
+    }
+    let site = checked_in_site();
+    let plugin = LivecellPlugin::new()
+        .page("/components", move || ComponentsPage::new(site.clone()))
+        .expect("register /components");
+    let runtime = plugin.runtime();
+    let mut running = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .plugin(plugin)
+        .boot()
+        .await
+        .expect("harness boots");
+    let mut page = runtime
+        .test("/components", Viewer::anonymous())
+        .await
+        .expect("mount /components");
+    page.assert_see("SDUI 全组件实时展厅");
+    page.assert_see("data-livecell-island-kind=\"kxed.echarts\"");
+    page.assert_see("data-livecell-island-kind=\"kxed.heatmap-overlay\"");
+    page.call("gallery_filter:charts", [])
+        .await
+        .expect("filter to charts group");
+    page.assert_see("图表与热力图");
+    page.call("overlay_mode_reach", [])
+        .await
+        .expect("switch overlay to reach mode");
+    page.assert_see("\"mode\":\"reach\"");
+    running.shutdown().await.expect("harness stops");
+}

@@ -34,6 +34,18 @@ impl Host {
         }
     }
 
+    /// 按显式名称清单启动一组交互示例，供组件库总览页直接复用。
+    pub fn open_names(names: &[&str], backend: &Backend) -> Self {
+        let running = names
+            .iter()
+            .filter_map(|name| find(name).map(|demo| demo.start(backend)))
+            .collect();
+        Self {
+            running,
+            paused: false,
+        }
+    }
+
     pub async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
         for (_, demo) in &mut self.running {
             demo.mount(ctx).await?;

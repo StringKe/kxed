@@ -55,6 +55,32 @@
   min-width: 0;
   padding: var(--kxed-space-5);
   overflow-x: auto;
+  line-height: 1.5;
+  letter-spacing: normal;
+}
+
+.site-prose .site-demo-stage :is(h1, h2, h3, h4) {
+  margin: 0;
+  padding-top: 0;
+  border-top: 0;
+  letter-spacing: normal;
+}
+
+.site-prose .site-demo-stage .kxed-widget-heading {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+}
+
+.site-prose .site-demo-stage :is(p, ul, ol) {
+  margin: 0;
+}
+
+.site-prose .site-demo-stage :is(ul, ol)[class] {
+  padding-left: 0;
+}
+
+.site-prose .site-demo-stage li + li {
+  margin-top: 0;
 }
 
 .site-demo-stage > :not(.kxed-button, .kxed-action, .kxed-badge, .kxed-tag, .kxed-avatar, .kxed-avatar-group, .kxed-kbd-combo, .kxed-overlay-anchor, .kxed-menu, .kxed-drawer-scope, .kxed-fused-group, .kxed-spin, code, kbd) {

@@ -139,10 +139,11 @@ fn build_pie(chart: &ChartWidget) -> Option<BuiltOption> {
         SliceLabels::Percent => (true, "{b}: {d}%"),
         SliceLabels::Value => (true, "{b}: {c}"),
     };
-    let radius = if chart.kind == ChartKind::Doughnut {
-        json!(["44%", "70%"])
-    } else {
-        json!("68%")
+    let radius = match (chart.kind, show) {
+        (ChartKind::Doughnut, true) => json!(["38%", "56%"]),
+        (ChartKind::Doughnut, false) => json!(["44%", "70%"]),
+        (_, true) => json!("56%"),
+        (_, false) => json!("68%"),
     };
     let option = json!({
         "tooltip": { "trigger": "item" },
@@ -151,7 +152,10 @@ fn build_pie(chart: &ChartWidget) -> Option<BuiltOption> {
             "type": "pie",
             "radius": radius,
             "center": ["50%", if chart.legend { "46%" } else { "50%" }],
-            "label": { "show": show, "formatter": fmt },
+            "avoidLabelOverlap": true,
+            "label": { "show": show, "formatter": fmt, "overflow": "none" },
+            "labelLine": { "length": 10, "length2": 8 },
+            "labelLayout": { "hideOverlap": true },
             "data": items,
         }],
     });

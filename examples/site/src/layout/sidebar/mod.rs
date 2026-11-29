@@ -181,9 +181,44 @@ pub fn examples_sidebar(catalog: &Catalog, current: &str) -> Html {
         .to_html()
 }
 
+/// 组件库展厅的左栏：总览入口与 6 大分类下的全部实时组件直达链接。
+pub fn components_sidebar(active_group: Option<&str>) -> Html {
+    use crate::pages::components::catalog::GROUPS;
+    let overview_href = match active_group {
+        Some(id) => format!("/components?group={id}"),
+        None => "/components".to_owned(),
+    };
+    let overview = group_html(
+        "组件库",
+        [
+            Item::plain("全部组件一览", "/components"),
+            Item::plain("SDUI 参考手册", "/docs/reference/sdui"),
+        ]
+        .into_iter(),
+        &overview_href,
+    );
+    let groups = GROUPS.iter().map(|group| {
+        let items = group.items.iter().map(|item| {
+            let href = match active_group {
+                Some(_) => format!("/components?group={}#{}", group.id, item.id),
+                None => format!("/components#{}", item.id),
+            };
+            Item::plain(item.title, href)
+        });
+        group_html(group.title, items, &overview_href)
+    });
+    HtmlNav::new()
+        .class("site-sidebar-nav")
+        .aria("label", "组件目录")
+        .child(overview)
+        .children(groups)
+        .to_html()
+}
+
 /// 抽屉顶部的栏目列表：顶栏在窄屏放不下各大区，在这里一并列出。
 pub fn sections_nav(library: &Library, place: Place<'_>) -> Html {
     let guide = Item::plain("文档导览", "/docs");
+    let components = Item::plain("组件库", "/components");
     let sections = library
         .sections()
         .iter()
@@ -192,6 +227,7 @@ pub fn sections_nav(library: &Library, place: Place<'_>) -> Html {
     let current = match place {
         Place::Home | Place::Missing => "/".to_owned(),
         Place::Docs => "/docs".to_owned(),
+        Place::Components => components.href.clone(),
         Place::Examples => examples.href.clone(),
         Place::Section(section) => section.landing.clone(),
     };
@@ -200,7 +236,10 @@ pub fn sections_nav(library: &Library, place: Place<'_>) -> Html {
         .aria("label", "栏目")
         .child(group_html(
             "栏目",
-            [guide].into_iter().chain(sections).chain([examples]),
+            [guide, components]
+                .into_iter()
+                .chain(sections)
+                .chain([examples]),
             &current,
         ))
         .to_html()
