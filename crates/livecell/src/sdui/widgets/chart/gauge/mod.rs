@@ -227,6 +227,9 @@ impl GaugeChart {
     }
 
     fn axis_color_stops(&self, scale: Scale, active_color: &str, is_needle: bool) -> Vec<Value> {
+        if !is_needle {
+            return vec![json!([1.0, "var(--kxed-subtle)"])];
+        }
         let mut sorted: Vec<(f64, Color)> = self
             .thresholds
             .iter()
@@ -235,12 +238,7 @@ impl GaugeChart {
             .collect();
         sorted.sort_by(|a, b| a.0.total_cmp(&b.0));
         if sorted.is_empty() {
-            let base = if is_needle {
-                active_color
-            } else {
-                "var(--kxed-subtle)"
-            };
-            return vec![json!([1.0, base])];
+            return vec![json!([1.0, active_color])];
         }
         let mut stops = Vec::new();
         let mut current_color = color_variable(self.color);

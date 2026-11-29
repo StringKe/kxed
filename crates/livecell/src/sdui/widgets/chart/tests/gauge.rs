@@ -112,6 +112,12 @@ fn thresholds_select_active_progress_color_and_axis_color_stops() {
     );
     assert_eq!(
         hot["option"]["series"][0]["axisLine"]["lineStyle"]["color"],
+        json!([[1.0, "var(--kxed-subtle)"]])
+    );
+
+    let needle = island_payload(&render(gauge(90.0).indicator(GaugeIndicator::Needle)));
+    assert_eq!(
+        needle["option"]["series"][0]["axisLine"]["lineStyle"]["color"],
         json!([
             [0.6, "var(--kxed-primary)"],
             [0.85, "var(--kxed-warning)"],
