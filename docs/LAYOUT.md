@@ -156,6 +156,10 @@ fuzz/                      nightly cargo-fuzz 独立工作区（锁文件由 xta
   dict/                    按 target 命名的协议关键字字典
   regressions/             按 target 归档的最小化历史回归样本
   tests/                   种子有效性校验与历史回归样本回放测试
+packages/                  通用前端游戏框架独立 npm 包目录（发布至 GitHub Packages）
+  game-framework-core/     基于 SolidJS 响应式原语的跨平台游戏核心库（@stringke/game-framework-core）
+  game-framework-pixi/     基于 PixiJS 8、Spine 4.2 与 GSAP 的 2D 渲染与动画框架（@stringke/game-framework-pixi）
+  game-framework-web/      基于 SolidJS 的通用游戏 WebUI 外壳、Pixi 舞台桥接、浮层与 HUD 组件库（@stringke/game-framework-web）
 third_party/               带安全或功能补丁的上游 crate 本地副本
 docs/                      产品规格、运行模型、Procedure、配置、容量、可靠性与设计文档
 ```

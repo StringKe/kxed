@@ -78,6 +78,7 @@ fn applies_version_bump_across_workspace_files_and_supports_dry_run() {
     fs::create_dir_all(root.join("tests/repo/fixtures/sample-consumer")).unwrap();
     fs::create_dir_all(root.join("crates/plugins")).unwrap();
     fs::create_dir_all(root.join("docs/guide")).unwrap();
+    fs::create_dir_all(root.join("packages/game-framework-pixi")).unwrap();
 
     fs::write(
         root.join("Cargo.toml"),
@@ -114,17 +115,25 @@ fn applies_version_bump_across_workspace_files_and_supports_dry_run() {
         "# Changelog\n\n## [Unreleased]\n\n暂无未发布变更。\n\n## [0.0.1-alpha]\n\n首发。\n",
     )
     .unwrap();
+    fs::write(
+        root.join("packages/game-framework-pixi/package.json"),
+        "{\"version\":\"0.0.1-alpha\",\"peerDependencies\":{\"@stringke/game-framework-core\":\"^0.0.1-alpha\"}}\n",
+    )
+    .unwrap();
 
     assert_eq!(read_workspace_version(root).unwrap(), "0.0.1-alpha");
 
     let preview = apply_version_bump(root, "0.0.1-alpha", "0.0.2-alpha", true).unwrap();
-    assert_eq!(preview.updated_files.len(), 7);
+    assert_eq!(preview.updated_files.len(), 8);
     assert!(preview.changelog_updated);
     assert_eq!(read_workspace_version(root).unwrap(), "0.0.1-alpha");
 
     let applied = apply_version_bump(root, "0.0.1-alpha", "0.0.2-alpha", false).unwrap();
-    assert_eq!(applied.updated_files.len(), 7);
+    assert_eq!(applied.updated_files.len(), 8);
     assert_eq!(read_workspace_version(root).unwrap(), "0.0.2-alpha");
+    let pixi_pkg = fs::read_to_string(root.join("packages/game-framework-pixi/package.json")).unwrap();
+    assert!(pixi_pkg.contains("\"version\":\"0.0.2-alpha\""));
+    assert!(pixi_pkg.contains("\"^0.0.2-alpha\""));
     let releasing = fs::read_to_string(root.join("docs/RELEASING.md")).unwrap();
     assert!(releasing.contains("kxed@0.0.2-alpha"));
     assert!(releasing.contains("kxed = \"0.0.2-alpha\""));

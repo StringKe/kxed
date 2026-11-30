@@ -4,7 +4,12 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 前后端集成、Procedure 工具链与通用游戏框架
+
+- **Vite 集成插件与静态 SPA 同源托管（`kxed`、`kxed-plugins`、`examples/web-spa`）**：新增 `crates/plugins/assets/vite-plugin` 与 `./app vite plugin` 命令，自动代理后端路由、实时监听变更并重新生成客户端；`static_files` 新增 `spa` 同源托管选项，配套新增 `examples/web-spa` 前后端分离示例（覆盖 Cookie 会话、WS 订阅与同源托管）。
+- **离线 `rpc describe` 与 `rpc ts` 增强（`kxed-runtime`、`rpc-ts`）**：新增离线 `rpc describe` 子命令，无需启动进程即可导出契约描述；`rpc ts` 支持通过 `-` 输出到标准输出，并新增 `--int64` 选项控制 64 位整数在 TypeScript 中的类型映射。
+- **`draw` 可插拔熵源（`draw`）**：为 `kxed::plugins::draw` 新增可插拔 `EntropySource` 抽象，允许在默认 CSPRNG 之外注入确定性或外部硬件/链上熵源。
+- **通用前端游戏框架（`packages/game-framework-{core,pixi,web}`）**：新增面向 Web 与跨平台游戏的 3 个独立 npm 包并发布至 GitHub Packages：`@stringke/game-framework-core`（SolidJS 响应式游戏核心原语）、`@stringke/game-framework-pixi`（PixiJS 8 / Spine 4.2 / GSAP 2D 渲染与动画框架）与 `@stringke/game-framework-web`（SolidJS 通用游戏 WebUI 外壳、舞台桥接、浮层与 HUD 组件）。
 
 ## [0.0.4-alpha]
 
