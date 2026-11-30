@@ -152,7 +152,7 @@ pub(crate) fn public_list_with(plugin_builtins: bool) -> Vec<&'static ProcedureD
 /// 对外 procedure 的 HTTP 路径前缀，挂载路由与认证匿名路径都用它。
 pub const RPC_PREFIX: &str = "/_rpc";
 
-/// 页面里 `$kxed.rpc` 用的脚本，与 `_describe` 一样是保留路径，任何登录策略下都要能匿名取到。
+/// 页面里 `$kxed.rpc` 用的脚本，属于保留路径，任何登录策略下均可匿名取到；同为保留路径的 `/_rpc/_describe` 要求身份（见 `transport::http`）。
 pub const RPC_CLIENT_PATH: &str = "/_rpc/_client.js";
 
 /// procedure 的 WebSocket 入口。连接握手时没有 Cookie 身份，Bearer 由适配器在子协议或首帧读取，认证层必须放行升级。

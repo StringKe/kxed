@@ -222,6 +222,17 @@ pub(super) async fn run(
         CommandTier::Offline => {
             let repository = app.loader().load().map_err(exit::config_failure)?;
             let state = offline_state(repository).map_err(exit::failure)?;
+            let plugin_builtins = app.serves_plugin_procedures();
+            let api_version = app.api_version.unwrap_or(1);
+            state
+                .insert(
+                    "kxed",
+                    kxed_runtime::procedure::RpcDescribeMeta {
+                        api_version,
+                        plugin_builtins,
+                    },
+                )
+                .map_err(exit::failure)?;
             let output = catch(&name, body(AppCtx::new(state))).await?;
             Ok(BuiltinOutcome::ok(output))
         }

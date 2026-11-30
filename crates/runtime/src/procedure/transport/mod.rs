@@ -14,6 +14,7 @@ mod summary;
 
 #[cfg(feature = "procedure-client")]
 pub use client::{Placement, RpcRouter};
+pub use commands::RpcDescribeMeta;
 pub use config::RpcConfig;
 pub use http::RpcState;
 pub use plugin::{has_external_transport, route_table, ProcedurePlugin};

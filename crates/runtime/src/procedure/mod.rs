@@ -90,7 +90,7 @@ pub use topic::{
 };
 pub use transport::{
     document, has_external_transport, placement_conflict, placement_remediation, route_table,
-    ProcedurePlugin, RpcConfig, RpcState, CLIENT_SCRIPT,
+    ProcedurePlugin, RpcConfig, RpcDescribeMeta, RpcState, CLIENT_SCRIPT,
 };
 #[cfg(feature = "procedure-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "procedure-client")))]

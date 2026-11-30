@@ -2,7 +2,7 @@
 
 use super::http::RpcState;
 use super::summary;
-use crate::procedure::registry::is_hidden_plugin_builtin;
+use crate::procedure::registry::{is_hidden_plugin_builtin, plugin_builtins_active};
 use crate::procedure::{procedures, ProcedureLayers, ProcedurePlugin, RpcConfig};
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr};
@@ -13,23 +13,37 @@ kxed_core::command_group!(
     "Describe and list the procedures served on HTTP and /_rpc"
 );
 
+/// 离线 `rpc describe` 使用的静态元信息：由 facade 在离线命令分发前注入，无需启动 plugin。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RpcDescribeMeta {
+    pub api_version: u32,
+    pub plugin_builtins: bool,
+}
+
 #[derive(Command)]
 #[command(
     name = "rpc describe",
+    offline,
     owners = [ProcedurePlugin],
     about = "Print the procedure description document that the client generators read",
-    long_about = "Same document as GET /_rpc/_describe: names, kinds, HTTP routes, input and output schemas and api_version, without role, permission or can values. Redirect it to a file: ./app rpc describe > server.json"
+    long_about = "Offline command (starts no plugins, database or Redis). Produces the same contract document as GET /_rpc/_describe: names, kinds, HTTP routes, input and output schemas and api_version, without role, permission or can values. Runtime ProcedureLayers (such as rate-limit `limits` metadata) are omitted offline. Redirect it to a file or pipe to rpc ts: ./app rpc describe | ./app rpc ts - -"
 )]
 struct RpcDescribe {}
 
 impl Command for RpcDescribe {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let state = ctx.require_state::<Arc<RpcState>>()?;
+        let (api_version, plugin_builtins) = if let Some(meta) = ctx.state::<RpcDescribeMeta>() {
+            (meta.api_version, meta.plugin_builtins)
+        } else if let Some(state) = ctx.state::<Arc<RpcState>>() {
+            (state.api_version(), state.plugin_builtins())
+        } else {
+            (1, plugin_builtins_active())
+        };
         let layers = ctx.state::<ProcedureLayers>();
         Ok(Output::Value(super::document::describe_with(
-            state.api_version(),
+            api_version,
             layers.as_deref(),
-            state.plugin_builtins(),
+            plugin_builtins,
         )))
     }
 }

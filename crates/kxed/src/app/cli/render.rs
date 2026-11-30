@@ -211,6 +211,9 @@ impl Console {
             // `None` 没有内容；失败标记已被 `body` 去掉。
             _ => {}
         }
+        for note in output.notes() {
+            self.note(note);
+        }
     }
 
     /// 写出错误并返回它对应的退出码。

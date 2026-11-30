@@ -19,7 +19,7 @@ use std::sync::Arc;
 pub(crate) const API_HEADER: &str = "x-kxed-api";
 const JSON: &str = "application/json";
 
-/// `ProcedurePlugin` 在 `start` 时准备好的只读状态，路由闭包与 `rpc describe` 读同一份。
+/// `ProcedurePlugin` 在 `start` 时准备好的只读状态，供 `/_rpc` 与 REST 路由闭包读取。
 pub struct RpcState {
     pub(crate) api_version: u32,
     pub(crate) config: RpcConfig,
@@ -28,7 +28,7 @@ pub struct RpcState {
 }
 
 impl RpcState {
-    /// `rpc describe` 输出的 `api_version`。
+    /// 服务端声明的 `api_version`。
     pub fn api_version(&self) -> u32 {
         self.api_version
     }

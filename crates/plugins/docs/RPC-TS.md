@@ -15,12 +15,19 @@
 kxed = { version = "0.0.4-alpha", features = ["rpc-ts"] }
 ```
 
-运行内置命令导出契约描述并生成前端 TypeScript 客户端（在 CI 或提交前用 `--check` 可校验已提交客户端是否与最新后端代码同步）：
+运行内置离线命令导出契约描述并生成前端 TypeScript 客户端（`rpc describe` 不启动 plugin、不连数据库和 Redis，stdout 仅输出纯 JSON，日志走 stderr；运行期 `ProcedureLayers` 如限流 `limits` 字段在离线模式下为空；在 CI 或提交前用 `--check` 可校验已提交客户端是否与最新后端代码同步）：
 
 ```bash
 cargo run -- rpc describe > server.json
 cargo run -- rpc ts server.json web/src/kxed-rpc.ts
 cargo run -- rpc ts --check server.json web/src/kxed-rpc.ts
+```
+
+`rpc ts` 的输入与输出路径都支持 `-`（`-` 作为输入读 stdin，作为输出写 stdout，此时 `wrote -` 提示走 stderr，保证 stdout 纯净为生成的 TS 源码；`--check` 不得与输出 `-` 同用；写盘采用同目录临时文件加 `rename` 原子替换）：
+
+```bash
+cargo run -- rpc describe | cargo run -- rpc ts - -
+cargo run -- rpc describe | cargo run -- rpc ts --check - web/src/kxed-rpc.ts
 ```
 
 若构建 Tauri 桌面端（合并服务端与桌面端本机契约），传入 `--target desktop`：

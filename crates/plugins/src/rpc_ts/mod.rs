@@ -9,7 +9,7 @@ pub use emit::{generate, RpcTarget};
 use kxed_core::command::{usage_error, Command, Output};
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::description::{read_document, write_or_check};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// 生成物的运行时部分：与页面里 `$kxed.rpc` 同一份源码。
 pub const RUNTIME: &str = include_str!("../../assets/rpc-ts/client/src/runtime.ts");
@@ -35,7 +35,7 @@ pub(crate) fn runtime_source() -> String {
     name = "rpc ts",
     offline,
     about = "Generate the typed TypeScript client from ./app rpc describe output",
-    long_about = "Usage: ./app rpc ts [--target web|desktop] server.json [desktop.json] out/kxed-rpc.ts. The target only decides which procedures are included; pick the transport when creating the client: createRpc({ transport: fetchTransport(baseUrl) }), wsTransport(url), autoTransport(baseUrl) or tauriTransport(). With --check nothing is written and the command fails when the file differs from what the description produces."
+    long_about = "Usage: ./app rpc ts [--target web|desktop] [--check] <server.json|-> [desktop.json] <out.ts|->. Pass `-` for server to read from stdin or for out to write to stdout (not allowed with --check). The target only decides which procedures are included; pick the transport when creating the client: createRpc({ transport: fetchTransport(baseUrl) }), wsTransport(url), autoTransport(ws, http) or tauriTransport(). With --check nothing is written and the command fails when the file differs from what the description produces."
 )]
 struct RpcTs {
     #[arg(
@@ -52,7 +52,7 @@ struct RpcTs {
     #[arg(
         required,
         value_name = "FILE",
-        help = "server.json, then desktop.json for --target desktop, then the output path"
+        help = "server.json (or `-` for stdin), then desktop.json for --target desktop, then the output path (or `-` for stdout)"
     )]
     files: Vec<PathBuf>,
 }
@@ -64,8 +64,18 @@ impl Command for RpcTs {
             (RpcTarget::Web, [server, out]) => (vec![server], out),
             (RpcTarget::Desktop, [server, desktop, out]) => (vec![server, desktop], out),
             (RpcTarget::Desktop, [server, out]) => (vec![server], out),
-            _ => return Err(usage_error("expected server.json [desktop.json] out.ts; desktop.json only with --target desktop")),
+            _ => return Err(usage_error("expected <server.json|-> [desktop.json] <out.ts|->; desktop.json only with --target desktop")),
         };
+        if inputs
+            .iter()
+            .filter(|path| path.as_path() == Path::new("-"))
+            .count()
+            > 1
+        {
+            return Err(usage_error(
+                "cannot read more than one description document from stdin",
+            ));
+        }
         let documents = inputs
             .iter()
             .map(|path| read_document(path))

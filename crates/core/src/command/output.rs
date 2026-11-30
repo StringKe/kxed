@@ -20,6 +20,8 @@ pub enum Output {
     Failed(Box<Output>),
     /// 由 [`Output::interrupted`] 得到：已完成的部分照常输出，再报告这个错误并按它退出。
     Interrupted(Box<Output>, Box<AppErr>),
+    /// 由 [`Output::with_note`] 得到：主体照常输出到 stdout，附带说明写到 stderr。
+    WithNote(Box<Output>, String),
 }
 
 impl Output {
@@ -51,25 +53,55 @@ impl Output {
         Self::Interrupted(Box::new(self), Box::new(error.into()))
     }
 
+    /// 附带一条写到 stderr 的说明；文本模式下 stdout 保持纯净，JSON 模式下形状不变。
+    #[must_use]
+    pub fn with_note(self, note: impl Into<String>) -> Self {
+        Self::WithNote(Box::new(self), note.into())
+    }
+
     pub fn is_failed(&self) -> bool {
-        matches!(self, Self::Failed(_) | Self::Interrupted(..))
+        match self {
+            Self::Failed(_) | Self::Interrupted(..) => true,
+            Self::WithNote(output, _) => output.is_failed(),
+            _ => false,
+        }
     }
 
     /// [`Output::interrupted`] 带的错误。
     pub fn error(&self) -> Option<&AppErr> {
         match self {
             Self::Interrupted(_, error) => Some(&**error),
-            Self::Failed(output) => output.error(),
+            Self::Failed(output) | Self::WithNote(output, _) => output.error(),
             _ => None,
         }
     }
 
-    /// 去掉 [`Output::failed`] 与 [`Output::interrupted`] 标记后的结果本身。
+    /// 去掉 [`Output::failed`]、[`Output::interrupted`] 与 [`Output::with_note`] 包装后的结果本身。
     pub fn body(&self) -> &Self {
         match self {
-            Self::Failed(output) | Self::Interrupted(output, _) => output.body(),
+            Self::Failed(output) | Self::Interrupted(output, _) | Self::WithNote(output, _) => {
+                output.body()
+            }
             output => output,
         }
+    }
+
+    /// 经 [`Output::with_note`] 附加在外层的 stderr 说明，按附加顺序返回。
+    pub fn notes(&self) -> Vec<&str> {
+        let mut list = Vec::new();
+        let mut current = self;
+        loop {
+            match current {
+                Self::WithNote(inner, note) => {
+                    list.push(note.as_str());
+                    current = inner;
+                }
+                Self::Failed(inner) | Self::Interrupted(inner, _) => current = inner,
+                _ => break,
+            }
+        }
+        list.reverse();
+        list
     }
 
     pub fn to_json(&self) -> Value {
@@ -79,7 +111,9 @@ impl Output {
             Self::Table(table) => table.to_json(),
             Self::Record(record) => record.to_json(),
             Self::Value(value) => value.clone(),
-            Self::Failed(output) | Self::Interrupted(output, _) => output.to_json(),
+            Self::Failed(output) | Self::Interrupted(output, _) | Self::WithNote(output, _) => {
+                output.to_json()
+            }
         }
     }
 }

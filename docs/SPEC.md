@@ -186,7 +186,7 @@ kxed 明确不做以下类型的产品：
 | 快照测试（insta） | 不做二次封装 | 直接引入 `insta`，用 `TestResponse::json_redacted(&["/id"])` 抹平动态字段后交 `assert_json_snapshot!`；见 [快照测试教程](guide/29-snapshot-tests.md) |
 | Mock 数据库 | 不开启 SeaORM `MockDatabase` | 统一用 `sqlite::memory:` 跑真实迁移，或用 `TestDatabase` 验证真实 SQL 行为 |
 | 通用替身（Mail/Bus Fake） | 不内置抽象总线替身（HTTP 出站用 `HttpFake`，内置能力直接查 `TestApp` 记录表） | 外部 SDK 自定业务 trait（如 `Arc<dyn Mailer>`），生产与测试分别经 `App::provide` 注入真实客户端与内存替身 |
-| 开发期改代码自动重启 | 不内置文件监听热重启守护进程 | 开发期使用外部 `bacon` 或 `watchexec` 监听源码重跑 `cargo run` |
+| 开发期改代码自动重启 | kxed 二进制不监听文件、不内置热重启守护进程 | 纯后端开发使用外部 `bacon` 或 `watchexec` 监听源码重跑 `cargo run`；前后端分离开发可由 Vite 插件在 Vite 进程内构建并重启后端（也支持 `attach` 模式接外部工具） |
 | 超过 32 个活实例 | 不支持：32 是全网状会话与放置探针 `O(N²)` 的硬上限；超限时仅 Resident 与内存 Cron 拒绝新激活，无状态协议与持久 Task 照常运行 | 由 [BENCH O7](../benchmark/docs/BENCH.md#34-多进程-fabric-门禁) 33 节点用例验证；扩容拆分见 [扩容指南](SCALING.md#32-个活进程上限) |
 | Windows 平台 | 仅保证 `kxed-core`、`kxed`、`kxed-runtime` 与 `desktop/` 通过交叉 `cargo check`（`windows-check`），不做服务端运行验证 | 服务端运行在 Linux，macOS 供本地开发，Windows 仅支持 `kxed-tauri` 桌面客户端；见 [容量与限制](LIMITS.md#3-平台边界) |
 | macOS 13 及更早桌面端 | 不支持：`kxed-tauri` 的多窗口隔离依赖 macOS 14 WebKit 按 label 隔离存储 | `bundle.macOS.minimumSystemVersion` 固定要求 `14.0`；见 [desktop/README](../desktop/README.md#接入) |
