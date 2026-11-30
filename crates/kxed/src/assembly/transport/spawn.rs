@@ -1,4 +1,4 @@
-use super::bind::PendingTransport;
+use super::bind::{PendingTransport, PreparedRoutes};
 use super::TransportPlugin;
 use crate::outbound::datagram::DatagramSender;
 use crate::plugin::{PluginError, PluginResult, PublicHttpGraphs, SealedHttpPipeline};
@@ -7,9 +7,9 @@ use crate::protocol::http::{compression, health_router, ConnectionScope, HttpSta
 use crate::protocol::tls::TlsHandshake;
 use crate::protocol::{
     mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer,
-    track_http_requests, HostDispatch,
+    track_http_requests,
 };
-use crate::protocol::{Router, TcpService, UdpService};
+use crate::protocol::{TcpService, UdpService};
 use crate::runtime::{HttpListener, Runtime, RuntimeTask};
 use axum::http::StatusCode;
 use axum::Router as AxumRouter;
@@ -56,8 +56,7 @@ impl TransportPlugin {
     ) -> PluginResult {
         let PendingTransport {
             runtime,
-            router,
-            ws_host_dispatch,
+            routes,
             sockets,
             tls,
         } = pending;
@@ -93,8 +92,7 @@ impl TransportPlugin {
         };
         let (http_router, separate_ws_router) = self.merge_public_routes(
             public_health,
-            router,
-            ws_host_dispatch,
+            routes,
             pipeline,
             runtime.clone(),
             separate_ws,
@@ -234,12 +232,16 @@ impl TransportPlugin {
     fn merge_public_routes(
         &self,
         health: AxumRouter,
-        router: Router,
-        ws_host_dispatch: Option<HostDispatch>,
+        routes: PreparedRoutes,
         pipeline: SealedHttpPipeline,
         runtime: Arc<Runtime>,
         separate_ws: bool,
     ) -> PluginResult<(AxumRouter, Option<AxumRouter>)> {
+        let PreparedRoutes {
+            router,
+            ws_host_dispatch,
+            site_policy,
+        } = routes;
         let graph_panicked = |panic: String| {
             PluginError::message(format!(
                 "public HTTP route graph construction panicked: {panic}"
@@ -269,6 +271,10 @@ impl TransportPlugin {
         if !self.public_enabled {
             return Ok((health, None));
         }
+        let (user_router, separate) = match site_policy {
+            Some(apply) => apply(user_router, separate),
+            None => (user_router, separate),
+        };
         let (user_router, separate) =
             crate::protocol::http::maintenance::guard(&runtime.plugin_state, user_router, separate);
         // 压缩只套在业务 graph 上，合并进来的 operations 端点不压缩。

@@ -27,8 +27,12 @@ mod paths {
     }
 
     mod http {
-        use kxed::http::extract::{Form, Json, Path, Query};
-        use kxed::http::{sse, HttpDrainSignal, RequestContext, Router, StatusCode};
+        use kxed::http::extract::{Form, HostCaptures, Json, Path, Query, RawRequestUri};
+        use kxed::http::{
+            sse, HttpDrainSignal, RequestContext, Router, SiteCsrfPolicy, SiteLocalePolicy,
+            SitePolicy, SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride,
+            SiteSessionPolicy, StatusCode,
+        };
     }
 
     mod net {

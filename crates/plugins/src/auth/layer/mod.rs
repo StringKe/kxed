@@ -1,6 +1,8 @@
 pub(crate) mod anonymous;
 pub(crate) mod path_policy;
 mod resolve;
+#[cfg(test)]
+mod tests;
 
 pub use anonymous::{AnonymousPaths, AnonymousRule};
 #[cfg(feature = "fuzz")]
@@ -15,7 +17,11 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
+#[cfg(feature = "auth-session")]
+use kxed_core::SitePolicy;
 use kxed_core::{canonical_path, AppErr, Identity, RequestContext};
+#[cfg(feature = "auth-session")]
+use resolve::SessionCredential;
 use resolve::{
     bearer_token as extract_bearer, resolve as resolve_identities, Credentials,
     Rejection as LayerRejection,
@@ -148,15 +154,24 @@ where
     let path = path.as_ref();
     let primary = runtime.guards.guard_for_canonical(path);
     let guard = Some(primary);
+    #[cfg(feature = "auth-session")]
+    let stateless_session = SitePolicy::from_extensions(request.extensions())
+        .is_some_and(|policy| policy.session.is_stateless());
     let credentials = match extract_bearer(&request, runtime.max_bearer_bytes) {
         Ok(token) => Credentials {
             token,
             #[cfg(feature = "auth-session")]
-            session: request
-                .extensions()
-                .get::<crate::session::tower_sessions::Session>()
-                .cloned()
-                .map(crate::session::Session::from),
+            session: if stateless_session {
+                SessionCredential::Stateless
+            } else {
+                SessionCredential::Enabled(
+                    request
+                        .extensions()
+                        .get::<crate::session::tower_sessions::Session>()
+                        .cloned()
+                        .map(crate::session::Session::from),
+                )
+            },
         },
         Err(rejection) => return rejection.record(metrics, guard),
     };
@@ -165,13 +180,13 @@ where
         .requires_identity_for_request(request.method(), raw_path, path);
     let bearer = credentials.token.is_some();
     #[cfg(feature = "auth-session")]
-    let session = credentials.session.clone();
+    let session = credentials.session.as_session().cloned();
     if let Err(rejection) = resolve_identities(runtime, credentials, context, path, required).await
     {
         return rejection.record(metrics, guard);
     }
     #[cfg(feature = "auth-session")]
-    {
+    if !stateless_session {
         let guards = &runtime.guards;
         let remembered = crate::auth::login_page::intended::remember_on_login_page(
             guards,

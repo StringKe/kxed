@@ -27,3 +27,50 @@ fn a_short_or_undecodable_cookie_key_fails_the_section() {
     }
     section_with_key("signed", &STANDARD.encode([7_u8; 64])).expect("a 64-byte key is accepted");
 }
+
+#[test]
+fn partitioned_cookie_requires_same_site_none_and_secure() {
+    let defaults = ConfigLoader::testing()
+        .load()
+        .unwrap()
+        .config::<SessionConfig>()
+        .unwrap();
+    assert!(!defaults.cookie.partitioned);
+
+    for (same_site, secure) in [
+        ("strict", true),
+        ("lax", true),
+        ("none", false),
+        ("lax", false),
+    ] {
+        let error = ConfigLoader::testing()
+            .with_override("session.cookie.partitioned", true)
+            .unwrap()
+            .with_override("session.cookie.same_site", same_site)
+            .unwrap()
+            .with_override("session.cookie.secure", secure)
+            .unwrap()
+            .load()
+            .unwrap()
+            .config::<SessionConfig>()
+            .err()
+            .unwrap_or_else(|| {
+                panic!("partitioned=true with same_site={same_site} secure={secure} must fail")
+            })
+            .to_string();
+        assert!(error.contains("partitioned"), "{error}");
+    }
+
+    let valid = ConfigLoader::testing()
+        .with_override("session.cookie.partitioned", true)
+        .unwrap()
+        .with_override("session.cookie.same_site", "none")
+        .unwrap()
+        .with_override("session.cookie.secure", true)
+        .unwrap()
+        .load()
+        .unwrap()
+        .config::<SessionConfig>()
+        .expect("SameSite=None and Secure=true accepts partitioned");
+    assert!(valid.cookie.partitioned);
+}

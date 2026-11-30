@@ -5,8 +5,12 @@ mod group;
 mod host;
 mod host_config;
 mod host_dispatch;
+mod host_pattern;
+mod host_resolve;
 mod mount;
 mod resource;
+mod site_layer;
+mod site_policy;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +28,7 @@ use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 pub(crate) use mount::AxumMount;
 pub use resource::ResourceRoutes;
+use site_policy::{HostRedirectRule, SitePolicyScope};
 use std::future::Future;
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -37,15 +42,32 @@ pub struct Router<Scope = TopLevel> {
     pub(crate) startup_errors: Vec<String>,
     table: Vec<RouteInfo>,
     host_entries: Vec<host::HostEntry>,
+    host_patterns: Vec<host::PatternHostEntry>,
+    host_redirects: Vec<HostRedirectRule>,
     /// 外层各组前缀的拼接，顶层为空。
     prefix: String,
     /// 组的在组的闭包返回后套上，顶层的在 [`Router::finish`] 套上，所以与书写位置无关。
     layers: Vec<GroupLayer>,
     /// 只有组能设，见 `RouteGroup::deprecated`。
     deprecation: Deprecation,
+    site_policies: SitePolicyScope,
     #[cfg(feature = "openapi")]
     pub(crate) api_docs: kxed_plugins::openapi::RouteDocs,
     scope: PhantomData<fn() -> Scope>,
+}
+
+macro_rules! method_shortcuts {
+    ($($method:ident),+ $(,)?) => {
+        $(
+            pub fn $method<H, T>(&mut self, path: &str, handler: H) -> &mut Self
+            where
+                H: Handler<T, ()>,
+                T: 'static,
+            {
+                self.route(path, methods::$method(handler))
+            }
+        )+
+    };
 }
 
 impl<Scope> Router<Scope> {
@@ -56,54 +78,19 @@ impl<Scope> Router<Scope> {
             startup_errors: Vec::new(),
             table: Vec::new(),
             host_entries: Vec::new(),
+            host_patterns: Vec::new(),
+            host_redirects: Vec::new(),
             prefix,
             layers: Vec::new(),
             deprecation: Deprecation::default(),
+            site_policies: SitePolicyScope::default(),
             #[cfg(feature = "openapi")]
             api_docs: Default::default(),
             scope: PhantomData,
         }
     }
 
-    pub fn get<H, T>(&mut self, path: &str, handler: H) -> &mut Self
-    where
-        H: Handler<T, ()>,
-        T: 'static,
-    {
-        self.route(path, methods::get(handler))
-    }
-
-    pub fn post<H, T>(&mut self, path: &str, handler: H) -> &mut Self
-    where
-        H: Handler<T, ()>,
-        T: 'static,
-    {
-        self.route(path, methods::post(handler))
-    }
-
-    pub fn put<H, T>(&mut self, path: &str, handler: H) -> &mut Self
-    where
-        H: Handler<T, ()>,
-        T: 'static,
-    {
-        self.route(path, methods::put(handler))
-    }
-
-    pub fn patch<H, T>(&mut self, path: &str, handler: H) -> &mut Self
-    where
-        H: Handler<T, ()>,
-        T: 'static,
-    {
-        self.route(path, methods::patch(handler))
-    }
-
-    pub fn delete<H, T>(&mut self, path: &str, handler: H) -> &mut Self
-    where
-        H: Handler<T, ()>,
-        T: 'static,
-    {
-        self.route(path, methods::delete(handler))
-    }
+    method_shortcuts!(get, post, put, patch, delete);
 
     /// 任何方法都交给同一个 handler，例如第三方回调；`routes` 命令把 METHOD 列成 `*`。
     /// 它也接收 GET，而 CSRF 不检查 GET 等安全方法：读 cookie 且有副作用的 handler 用 `post` 或 `on` 限定方法。
@@ -229,13 +216,18 @@ impl<Scope> Router<Scope> {
     /// `ctx.route_url` 按名字反查完整路径；组装时由 `App::route_names` 合并 REST 投影后放进 `AppState`。
     #[cfg(test)]
     pub(crate) fn route_names(&self) -> kxed_core::command::RouteNames {
-        kxed_core::command::RouteNames::new(
-            self.table.iter().chain(
-                self.host_entries
+        kxed_core::command::RouteNames::new(self.table.iter().chain(self.all_host_route_infos()))
+    }
+
+    fn all_host_route_infos(&self) -> impl Iterator<Item = &RouteInfo> {
+        self.host_entries
+            .iter()
+            .flat_map(|entry| entry.table.iter())
+            .chain(
+                self.host_patterns
                     .iter()
                     .flat_map(|entry| entry.table.iter()),
-            ),
-        )
+            )
     }
 
     /// 名字为空或已被本表另一条路由占用时给出启动错误；组内的名字在并入外层时再与外层核对。
@@ -246,11 +238,7 @@ impl<Scope> Router<Scope> {
         let taken = self
             .table
             .iter()
-            .chain(
-                self.host_entries
-                    .iter()
-                    .flat_map(|entry| entry.table.iter()),
-            )
+            .chain(self.all_host_route_infos())
             .find(|info| info.name.as_deref() == Some(name))?;
         Some(format!(
             "duplicate route name {name:?}: {path} and {} both use it, and ctx.route_url needs one path per name",

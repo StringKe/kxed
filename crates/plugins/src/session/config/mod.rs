@@ -99,6 +99,7 @@ impl ConfigSection for SessionConfig {
                 "same_site": "strict",
                 "secure": true,
                 "http_only": true,
+                "partitioned": false,
                 "protection": { "mode": "plaintext" }
             },
             "expiry": { "kind": "on_inactivity", "duration": "24h" },

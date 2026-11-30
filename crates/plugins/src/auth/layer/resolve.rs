@@ -13,7 +13,25 @@ use std::sync::Arc;
 pub(super) struct Credentials<'a> {
     pub(super) token: Option<&'a str>,
     #[cfg(feature = "auth-session")]
-    pub(super) session: Option<crate::session::Session>,
+    pub(super) session: SessionCredential,
+}
+
+#[cfg(feature = "auth-session")]
+pub(super) enum SessionCredential {
+    /// 站点声明无状态策略，完全跳过 Cookie guard 认证与会话写回。
+    Stateless,
+    /// 允许读取会话 Cookie；若配置了 Cookie guard 而此处为 `None`，仍报会话层缺失。
+    Enabled(Option<crate::session::Session>),
+}
+
+#[cfg(feature = "auth-session")]
+impl SessionCredential {
+    pub(super) fn as_session(&self) -> Option<&crate::session::Session> {
+        match self {
+            Self::Stateless => None,
+            Self::Enabled(session) => session.as_ref(),
+        }
+    }
 }
 
 /// 解析请求携带的全部凭据并写入 `RequestContext`；同一 guard 同时出现多种凭据或与上游身份冲突时返回 400。
@@ -26,14 +44,13 @@ pub(super) async fn resolve(
 ) -> Result<(), Rejection> {
     let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_canonical(path).clone()));
     #[cfg(feature = "auth-session")]
-    {
+    if let SessionCredential::Enabled(session) = &credentials.session {
         let mut cookie_guards = runtime
             .guards
             .iter()
             .filter(|sessions| sessions.supports_sessions());
         if let Some(first) = cookie_guards.next() {
-            let session = credentials
-                .session
+            let session = session
                 .as_ref()
                 .ok_or_else(|| AuthError::unavailable(UnavailableCause::SessionLayerMissing))?;
             let rest: Vec<_> = cookie_guards.collect();

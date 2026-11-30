@@ -1,14 +1,15 @@
 pub(crate) mod announce;
 pub(crate) mod class;
 pub(crate) mod failure;
+pub(crate) mod partitioned;
 pub(crate) mod rotation;
+pub(crate) mod stack;
 
-use self::rotation::{Protection, RotatedCookie};
-use crate::session::cookie_keys::{CookieKeys, Reissuer};
+use self::stack::{PlaintextMode, PrivateMode, SessionTemplate, SignedMode};
+use crate::session::cookie_keys::CookieKeys;
 use crate::session::metrics::EvictionCounters;
 use crate::session::{SessionBackend, SessionConfig, SessionMetrics, SessionRecords};
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
-use tower_sessions::SessionManagerLayer;
 
 pub(crate) type HttpTransform =
     Box<dyn FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static>;
@@ -29,42 +30,51 @@ pub(crate) fn build_transform(
     let store = SessionRecords::configured(backend, config.record_limits(), metrics.clone());
     let handle = crate::session::SessionReader::new(store.clone());
     let leases = crate::session::lock::Leases::of(&store);
-    let mut layer = SessionManagerLayer::new(store)
-        .with_name(config.cookie.name.clone())
-        .with_path(config.cookie.path.clone())
-        .with_same_site(config.cookie.same_site.into_tower())
-        .with_secure(config.cookie.secure)
-        .with_http_only(config.cookie.http_only)
-        .with_expiry(
-            config
-                .expiry
-                .into_tower()
-                .map_err(|error| PluginError::message(error.to_string()))?,
-        )
-        .with_always_save(config.always_save);
-    if let Some(domain) = &config.cookie.domain {
-        layer = layer.with_domain(domain.clone());
-    }
+    let expiry = config
+        .expiry
+        .into_tower()
+        .map_err(|error| PluginError::message(error.to_string()))?;
+    let base_cookie = config.cookie.spec();
+    let always_save = config.always_save;
 
-    let rotated = |protection| RotatedCookie::new(config, protection);
     let transform: HttpTransform = match keys {
         None => {
-            let cookie = rotated(Protection::Plaintext);
-            Box::new(move |graphs| rotation::around(graphs, layer, cookie, None, leases))
+            let template = SessionTemplate {
+                store,
+                expiry,
+                always_save,
+                base_cookie,
+                mode: PlaintextMode,
+                keys: None,
+                leases,
+            };
+            Box::new(move |graphs| stack::around(graphs, template))
         }
         Some(keys) if keys.private => {
-            let key = keys.current.clone();
-            let cookie = rotated(Protection::Private(key.clone()));
-            let layer = layer.with_private(key);
-            let reissuer = Reissuer::new(&config.cookie.name, keys);
-            Box::new(move |graphs| rotation::around(graphs, layer, cookie, reissuer, leases))
+            let mode = PrivateMode(keys.current.clone());
+            let template = SessionTemplate {
+                store,
+                expiry,
+                always_save,
+                base_cookie,
+                mode,
+                keys: Some(keys),
+                leases,
+            };
+            Box::new(move |graphs| stack::around(graphs, template))
         }
         Some(keys) => {
-            let key = keys.current.clone();
-            let cookie = rotated(Protection::Signed(key.clone()));
-            let layer = layer.with_signed(key);
-            let reissuer = Reissuer::new(&config.cookie.name, keys);
-            Box::new(move |graphs| rotation::around(graphs, layer, cookie, reissuer, leases))
+            let mode = SignedMode(keys.current.clone());
+            let template = SessionTemplate {
+                store,
+                expiry,
+                always_save,
+                base_cookie,
+                mode,
+                keys: Some(keys),
+                leases,
+            };
+            Box::new(move |graphs| stack::around(graphs, template))
         }
     };
     Ok(InstalledStore {

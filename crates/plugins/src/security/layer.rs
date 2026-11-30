@@ -48,6 +48,7 @@ pub(crate) fn build_transform(
     config: &SecurityConfig,
     rate: RateStage,
     metrics: SecurityMetrics,
+    has_session: bool,
 ) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static> {
     let prepared = prepare(config)?;
     #[cfg(feature = "security-redis")]
@@ -97,6 +98,7 @@ pub(crate) fn build_transform(
                 allowed,
                 scheme_resolver: forwarded_client.clone(),
                 metrics: guard_metrics(),
+                has_session,
             })
         }))
         .option_layer(forwarded_client.map(|client| {

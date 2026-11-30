@@ -11,7 +11,9 @@ mod origins;
 mod path;
 mod peer_addr;
 mod pipeline;
+mod raw_uri;
 mod scheme;
+mod site;
 mod tenant;
 
 pub use client_ip::ClientIp;
@@ -39,7 +41,12 @@ pub use path::{
 pub use peer_addr::PeerAddr;
 pub(crate) use pipeline::HttpPipelineRegistry;
 pub use pipeline::{HttpStage, PublicHttpGraphs, SealedHttpPipeline};
+pub use raw_uri::RawRequestUri;
 pub use scheme::RequestScheme;
+pub use site::{
+    HostCaptures, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy,
+    SiteSessionCookieOverride, SiteSessionPolicy,
+};
 pub use tenant::{
     tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,
     TENANT_MISMATCH, TENANT_REQUIRED,

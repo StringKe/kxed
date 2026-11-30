@@ -108,18 +108,16 @@ pub mod config {
 /// [`usage_error`](command::usage_error) 让命令以 64 退出，[`command_group!`] 给命令组写 `--help` 里的说明。prelude 只带 `Command`、`Output` 与 `usage_error`，表格与键值结果从这里引入。
 pub mod command {
     pub use kxed_core::command::{
-        assert_page_limits, empty_page, page_of, usage_error, Cell, Command, CommandArg,
-        CommandProcess, IntoRow, Output, Record, Table, MAX_PAGE_LIMIT, MAX_RUN_ROWS, PAGE_LIMIT,
-        USAGE_CODE,
+        assert_page_limits, empty_page, page_of, prompt_password, prompt_secret, usage_error, Cell,
+        Command, CommandArg, CommandProcess, IntoRow, Output, Record, Table, MAX_PAGE_LIMIT,
+        MAX_RUN_ROWS, PAGE_LIMIT, USAGE_CODE,
     };
-    pub use kxed_core::command::{prompt_password, prompt_secret};
 }
 pub use kxed_core::{command_group, username_or_id_command};
 
 /// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
 pub mod http {
-    pub use crate::protocol::http::sse;
-    pub use crate::protocol::http::Etagged;
+    pub use crate::protocol::http::{sse, Etagged};
     pub use crate::protocol::{
         any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
         ResourceRoutes, RouteGroup, Router,
@@ -128,9 +126,12 @@ pub mod http {
     pub use crate::protocol::{Grouped, TopLevel};
     pub use axum::http::StatusCode;
     pub use axum::routing::MethodFilter;
-    pub use kxed_core::{accepts_html, local_return_path, MAX_RETURN_PATH_BYTES};
-    pub use kxed_core::{source_prefix, HttpDrainSignal, RequestContext};
-    pub use kxed_core::{Collection, Cursor, PageLinks, PageMeta};
+    pub use kxed_core::{
+        accepts_html, local_return_path, source_prefix, Collection, Cursor, HttpDrainSignal,
+        PageLinks, PageMeta, RequestContext, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,
+        SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
+        MAX_RETURN_PATH_BYTES,
+    };
 
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
     pub mod extract {
@@ -139,8 +140,8 @@ pub mod http {
         pub use axum::extract::multipart::MultipartError;
         pub use kxed_core::{validation_error, FieldViolation, Valid, ValidationRejection};
         pub use kxed_core::{
-            Accepts, ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path,
-            PeerAddr, Query, RequestScheme,
+            Accepts, ClientIp, CursorQuery, Form, HostCaptures, IdempotencyKeyHeader, Json,
+            PageQuery, Path, PeerAddr, Query, RawRequestUri, RequestScheme,
         };
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]

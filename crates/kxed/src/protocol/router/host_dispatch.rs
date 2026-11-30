@@ -1,13 +1,15 @@
 //! 按规范化请求 Host 分发到独立路由树：命中已注册 Host 只在该子树内匹配，绝不回退默认路由树。
 
+use super::host_pattern::HostPatternMatcher;
 use crate::AppErr;
 use axum::extract::Request;
 use axum::http::header::HOST;
 use axum::response::{IntoResponse, Response};
 use axum::Router as AxumRouter;
 use futures_util::future::BoxFuture;
-use kxed_core::claims_reserved_http_path;
+use kxed_core::{claims_reserved_http_path, HostCaptures};
 use parking_lot::Mutex;
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::future::Future;
@@ -159,6 +161,17 @@ fn parse_bracketed_ipv6(text: &str) -> Option<String> {
     Some(format!("[{address}]"))
 }
 
+pub(super) fn parse_host_label(label: &str) -> Option<String> {
+    let valid = !label.is_empty()
+        && label.len() <= MAX_LABEL_BYTES
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+        && label
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+    valid.then(|| label.to_ascii_lowercase())
+}
+
 fn parse_hostname(text: &str) -> Option<String> {
     if text.is_empty() || text.len() > MAX_HOST_BYTES {
         return None;
@@ -175,22 +188,30 @@ fn parse_hostname(text: &str) -> Option<String> {
     valid.then(|| text.to_ascii_lowercase())
 }
 
-/// 域名路由分发器：持有已固化状态（`with_state(())`）的 Host -> `kxed::axum::Router` 映射表。
+/// 域名路由分发器：持有已固化状态（`with_state(())`）的精确 Host 映射表与有序泛域名模式表。
 #[derive(Clone)]
 pub(crate) struct HostDispatch {
     hosts: Arc<HashMap<String, AxumRouter>>,
+    patterns: Arc<Vec<(HostPatternMatcher, AxumRouter)>>,
 }
 
 impl HostDispatch {
-    pub(crate) fn from_routers(
-        entries: impl IntoIterator<Item = (String, AxumRouter)>,
+    pub(crate) fn from_trees(
+        exact: impl IntoIterator<Item = (String, AxumRouter)>,
+        patterns: impl IntoIterator<Item = (HostPatternMatcher, AxumRouter)>,
     ) -> Option<Self> {
-        let hosts: HashMap<String, AxumRouter> = entries
+        let hosts: HashMap<String, AxumRouter> = exact
             .into_iter()
             .map(|(host, router)| (host, router.with_state(())))
             .collect();
-        (!hosts.is_empty()).then(|| Self {
+        let mut patterns: Vec<(HostPatternMatcher, AxumRouter)> = patterns
+            .into_iter()
+            .map(|(matcher, router)| (matcher, router.with_state(())))
+            .collect();
+        patterns.sort_by_key(|(matcher, _)| Reverse(matcher.literal_count()));
+        (!hosts.is_empty() || !patterns.is_empty()).then(|| Self {
             hosts: Arc::new(hosts),
+            patterns: Arc::new(patterns),
         })
     }
 
@@ -203,6 +224,7 @@ impl HostDispatch {
         AxumRouter::new().fallback_service(HostDispatchService {
             default: default.with_state(()),
             hosts: self.hosts,
+            patterns: self.patterns,
         })
     }
 }
@@ -228,6 +250,7 @@ impl HostDispatchSlot {
 struct HostDispatchService {
     default: AxumRouter,
     hosts: Arc<HashMap<String, AxumRouter>>,
+    patterns: Arc<Vec<(HostPatternMatcher, AxumRouter)>>,
 }
 
 impl Service<Request> for HostDispatchService {
@@ -239,21 +262,31 @@ impl Service<Request> for HostDispatchService {
         Poll::Ready(Ok(()))
     }
 
-    fn call(&mut self, request: Request) -> Self::Future {
+    fn call(&mut self, mut request: Request) -> Self::Future {
         match extract_request_host(&request) {
             Err(error) => HostDispatchFuture::Rejected(Some(
                 AppErr::bad_request(error.message()).into_response(),
             )),
-            Ok(Some(host)) => match self.hosts.get(&host) {
-                Some(target) => {
+            Ok(Some(host)) => {
+                if let Some(target) = self.hosts.get(&host) {
                     let mut target = target.clone();
-                    HostDispatchFuture::Forwarded(Box::pin(target.call(request)))
+                    return HostDispatchFuture::Forwarded(Box::pin(target.call(request)));
                 }
-                None => {
-                    let mut default = self.default.clone();
-                    HostDispatchFuture::Forwarded(Box::pin(default.call(request)))
+                for (matcher, target) in self.patterns.iter() {
+                    if request.extensions().get::<HostCaptures>().is_some() {
+                        if matcher.matches_host(&host) {
+                            let mut target = target.clone();
+                            return HostDispatchFuture::Forwarded(Box::pin(target.call(request)));
+                        }
+                    } else if let Some(params) = matcher.extract(&host) {
+                        request.extensions_mut().insert(params);
+                        let mut target = target.clone();
+                        return HostDispatchFuture::Forwarded(Box::pin(target.call(request)));
+                    }
                 }
-            },
+                let mut default = self.default.clone();
+                HostDispatchFuture::Forwarded(Box::pin(default.call(request)))
+            }
             Ok(None) => {
                 let mut default = self.default.clone();
                 HostDispatchFuture::Forwarded(Box::pin(default.call(request)))

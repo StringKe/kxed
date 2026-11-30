@@ -587,6 +587,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `cache.redis.max_value_bytes` | `KXED__CACHE__REDIS__MAX_VALUE_BYTES` | `1048576`（1MiB），范围 `1..=16777216`；单条缓存值上限，超限返回 `ValueTooLarge` 并淘汰旧值 |
 | `cache.redis.generation_refresh_interval` | `KXED__CACHE__REDIS__GENERATION_REFRESH_INTERVAL` | `1s`，范围 `100ms..=60s`；跨节点同步全量清空代数（`invalidate_all`）的轮询间隔 |
 | `session.backend` | `KXED__SESSION__BACKEND` | `memory`，可选 `redis`、`database`（组合规则见 [Session 配置](../crates/plugins/docs/SESSION.md#config)） |
+| `session.cookie.partitioned` | `KXED__SESSION__COOKIE__PARTITIONED` | `false`；开启 CHIPS 分区 Cookie（要求同时配置 `session.cookie.same_site = "none"` 与 `session.cookie.secure = true`） |
 | `session.cookie.protection.mode` | `KXED__SESSION__COOKIE__PROTECTION__MODE` | `plaintext`，可选 `signed`（防篡改签名）、`private`（加密隐藏内容）；集群内必须一致 |
 | `session.cookie.protection.key` | `KXED__SESSION__COOKIE__PROTECTION__KEY` | `null`（默认从 `app.key` 自动派生）；单独指定 Cookie 保护密钥时填写，集群内必须一致 |
 | `session.cookie.protection.previous_keys` | `KXED__SESSION__COOKIE__PROTECTION__PREVIOUS_KEYS` | `[]`；显式配置 `protection.key` 时的轮换旧密钥列表（最多 8 把），集群内必须一致 |

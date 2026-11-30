@@ -182,6 +182,7 @@ let router = axum::Router::<()>::new().route(
 | `session.cookie.domain` | `null` | Cookie 域名（最多 253 字节，不含首尾 `.`） |
 | `session.cookie.path` | `/` | Cookie 绝对路径（最多 1024 字节） |
 | `session.cookie.same_site` | `strict` | `strict`、`lax` 或 `none`（选 `none` 时 `secure` 必须为 `true`） |
+| `session.cookie.partitioned` | `false` | 是否附加 CHIPS `Partitioned` 属性（为 `true` 时强制要求 `same_site = "none"` 且 `secure = true`） |
 | `session.cookie.secure` | `true` | 是否仅经 HTTPS 发送 Cookie |
 | `session.cookie.http_only` | `true` | 是否禁止前端 JavaScript 读取 Cookie |
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`（仅传随机 ID）、`signed`（HMAC 签名）或 `private`（AEAD 加密） |

@@ -1,5 +1,6 @@
 //! 路由分组：一组路由共用路径前缀与中间件，逐条进路由表，`routes` 命令照常列出方法与完整路径。
 
+use super::site_policy::SitePolicyScope;
 use super::Router;
 use axum::extract::Request;
 use axum::response::IntoResponse;
@@ -78,6 +79,7 @@ pub(super) struct FinalizedGroup {
     pub(super) inner: AxumRouter,
     pub(super) ws: Vec<crate::runtime::WsRoute>,
     pub(super) table: Vec<kxed_core::command::RouteInfo>,
+    pub(super) site_policies: SitePolicyScope,
     #[cfg(feature = "openapi")]
     pub(super) api_docs: kxed_plugins::openapi::RouteDocs,
 }
@@ -96,6 +98,7 @@ impl<Scope> Router<Scope> {
             table,
             mut layers,
             deprecation,
+            site_policies,
             #[cfg(feature = "openapi")]
             api_docs,
             ..
@@ -169,6 +172,7 @@ impl<Scope> Router<Scope> {
             inner: wrapped,
             ws,
             table,
+            site_policies,
             #[cfg(feature = "openapi")]
             api_docs,
         })
@@ -178,6 +182,7 @@ impl<Scope> Router<Scope> {
     /// 顶层同一条规则，见 [`Router::top_level_layer_error`]。
     fn absorb(&mut self, group: RouteGroup) -> &mut Self {
         let label = group.label();
+        let group_prefix = group.prefix.clone();
         let Some(finalized) = self.finalize_group(group, &label) else {
             return self;
         };
@@ -185,6 +190,7 @@ impl<Scope> Router<Scope> {
             inner,
             ws,
             mut table,
+            site_policies,
             #[cfg(feature = "openapi")]
             api_docs,
         } = finalized;
@@ -202,6 +208,9 @@ impl<Scope> Router<Scope> {
             Ok(router) => {
                 self.inner = router;
                 self.table.extend(table);
+                let same_prefix = group_prefix == self.prefix;
+                self.site_policies
+                    .absorb_group(same_prefix, &group_prefix, site_policies);
                 #[cfg(feature = "openapi")]
                 self.api_docs.merge(api_docs);
             }

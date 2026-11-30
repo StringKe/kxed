@@ -5,17 +5,25 @@ use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::http::bind as http_bind;
 use crate::protocol::http::static_files;
 use crate::protocol::tls::TlsAcceptors;
-use crate::protocol::{mount_ws_routes, HostDispatch, Router};
+use crate::protocol::{HostDispatch, Router};
 use crate::runtime::{HttpServeConfig, ListenerBinds, Runtime};
 use axum::Router as AxumRouter;
 use kxed_core::ConfigRepository;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-pub(super) struct PendingTransport {
-    pub(super) runtime: Arc<Runtime>,
+pub(super) type SitePolicyApplier =
+    Box<dyn FnOnce(AxumRouter, Option<AxumRouter>) -> (AxumRouter, Option<AxumRouter>) + Send>;
+
+pub(super) struct PreparedRoutes {
     pub(super) router: Router,
     pub(super) ws_host_dispatch: Option<HostDispatch>,
+    pub(super) site_policy: Option<SitePolicyApplier>,
+}
+
+pub(super) struct PendingTransport {
+    pub(super) runtime: Arc<Runtime>,
+    pub(super) routes: PreparedRoutes,
     pub(super) sockets: BoundSockets,
     pub(super) tls: TlsAcceptors,
 }
@@ -36,43 +44,20 @@ impl TransportPlugin {
             .take()
             .ok_or_else(|| PluginError::message("transport routes were already consumed"))?;
         router.finish();
-        let resolved_hosts = router
-            .take_resolved_hosts(repository)
+        let ws_addr = self.ws_addr.filter(|_| self.public_enabled);
+        let has_ws = router.has_ws_routes(repository);
+        let separate_ws = ws_addr.is_some() && has_ws;
+        let (http_host_dispatch, ws_host_dispatch, site_policy) = router
+            .prepare_host_transport(
+                repository,
+                runtime.clone(),
+                self.public_enabled,
+                separate_ws,
+            )
             .map_err(PluginError::config)?;
         // 静态挂载在 pipeline 之前进入应用 graph，与普通路由经过同一组 Security、Auth 层。
         router.inner = static_files::mount(router.inner, &self.serve.static_mounts)
             .map_err(PluginError::config)?;
-        let ws_addr = self.ws_addr.filter(|_| self.public_enabled);
-        let has_ws = !router.ws.is_empty() || resolved_hosts.iter().any(|tree| !tree.ws.is_empty());
-        let separate_ws = ws_addr.is_some() && has_ws;
-        let (http_host_dispatch, ws_host_dispatch) = if self.public_enabled
-            && !resolved_hosts.is_empty()
-        {
-            let mut http_trees = Vec::with_capacity(resolved_hosts.len());
-            let mut ws_trees = Vec::new();
-            for tree in resolved_hosts {
-                if separate_ws {
-                    let ws_router = mount_ws_routes(AxumRouter::new(), &tree.ws, runtime.clone());
-                    ws_trees.push((tree.host.clone(), ws_router));
-                    http_trees.push((tree.host, tree.inner));
-                } else {
-                    let http_router = if tree.ws.is_empty() {
-                        tree.inner
-                    } else {
-                        mount_ws_routes(tree.inner, &tree.ws, runtime.clone())
-                    };
-                    http_trees.push((tree.host, http_router));
-                }
-            }
-            (
-                HostDispatch::from_routers(http_trees),
-                separate_ws
-                    .then(|| HostDispatch::from_routers(ws_trees))
-                    .flatten(),
-            )
-        } else {
-            (None, None)
-        };
         self.listener_plan(http_addr, ws_addr.filter(|_| separate_ws))
             .check_distinct()?;
         let (http_listener, actual_http) = http_bind(http_addr)
@@ -114,8 +99,11 @@ impl TransportPlugin {
             addresses,
             PendingTransport {
                 runtime,
-                router,
-                ws_host_dispatch,
+                routes: PreparedRoutes {
+                    router,
+                    ws_host_dispatch,
+                    site_policy,
+                },
                 sockets: BoundSockets {
                     http_listener,
                     ws_listener,

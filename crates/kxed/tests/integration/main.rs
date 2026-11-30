@@ -125,6 +125,7 @@ mod method_route_layer;
 mod metrics_catalog;
 #[cfg(feature = "testing")]
 mod metrics_upkeep;
+mod multi_site;
 #[cfg(feature = "multipart")]
 mod multipart_uploads;
 #[cfg(all(

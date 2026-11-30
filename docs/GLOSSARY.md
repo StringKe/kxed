@@ -150,6 +150,9 @@
 | RequestScheme | 提取客户端真实访问协议（`Http` 或 `Https`）的 handler 参数，开启可信代理转发头时自动识别反向代理前端的 HTTPS 协议 | [请求协议与对端地址](guide/25-tls-grpc.md#请求协议与对端地址) |
 | PeerAddr | 提取直连当前进程网卡的对端 `SocketAddr`（经过反向代理时拿到的是代理服务器 IP；获取真实用户 IP 请用 `ClientIp`） | [请求协议与对端地址](guide/25-tls-grpc.md#请求协议与对端地址) |
 | ClientIp | 提取真实客户端 IP 的 handler 参数（或调 `ctx.client_ip()` 得 `Option<IpAddr>`），自动按 `security.trusted_proxy` 规则剥除可信代理还原用户真实地址 | [客户端 IP](guide/25-tls-grpc.md#客户端-ip) |
+| RawRequestUri | 提取未解码原始请求路径与查询串的 handler 参数（优先读 `OriginalUri`），用于原始 URI HMAC 验签与路径防穿越校验 | [SPEC HTTP 导出](SPEC.md) |
+| HostCaptures | 提取 `Router::host_pattern` 泛域名模板命名的主机标签参数集合 | [SPEC HTTP 导出](SPEC.md) |
+| SitePolicy、SiteSessionPolicy、SiteSessionCookieOverride、SiteSameSite、SiteSecurityPolicy、SiteCsrfPolicy、SiteLocalePolicy | 前置多站点与路径组策略：声明按 Host 或路径前缀生效的会话策略（含无状态零 Cookie 与 CHIPS Cookie 覆写）、CSP `frame-ancestors` 追加、CSRF 模式与语言策略 | [SPEC HTTP 导出](SPEC.md) |
 | Collection、PageQuery、CursorQuery | 标准 JSON 列表分页组件：请求收页码 `PageQuery` 或游标 `CursorQuery`，SeaORM 查询调 `PaginateJson` 的 `.paginate_json(..)` 或 `.cursor_json(..)`（排序列满足 `SortColumns`）即返回含 `PageMeta`、`PageLinks` 与 `Cursor` 的 `Collection` | [分页与 OpenAPI 教程](guide/22-openapi-http-client.md#列表分页) |
 | Command、#[command] | 编写自定义 CLI 运维子命令：给参数结构体加 `#[derive(Command)]` 与 `#[command(name = "..")]` 并实现 `Command::run` 返回 `Output`（字段经 `CommandArg` 解析，表格输出用 `IntoRow` 与 `Cell`） | [运维命令教程](guide/04-commands.md#写一条命令) |
 | CommandOutcome | 集成测试里运行 CLI 子命令的返回结果：`App::call` 在内存里跑完命令后返回包含退出码、stdout 与 stderr 全文的 `CommandOutcome` | [testing README](../crates/kxed/src/testing/README.md) |

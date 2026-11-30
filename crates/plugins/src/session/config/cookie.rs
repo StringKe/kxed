@@ -1,7 +1,7 @@
 use super::section_error;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use kxed_core::{ConfigError, ExposeSecret, SecretString};
+use kxed_core::{ConfigError, ExposeSecret, SecretString, SiteSameSite, SiteSessionCookieOverride};
 use serde::Deserialize;
 use tower_sessions::cookie::{Key, SameSite};
 use zeroize::Zeroizing;
@@ -28,8 +28,57 @@ pub struct SessionCookieConfig {
     pub secure: bool,
     /// 是否附加 `HttpOnly` 属性（默认 `true`）。
     pub http_only: bool,
+    /// 是否附加 CHIPS `Partitioned` 属性（默认 `false`；开启时必须同时满足 `same_site = "none"` 与 `secure = true`）。
+    #[serde(default)]
+    pub partitioned: bool,
     /// Cookie 值的完整性签名或对称加密保护模式。
     pub protection: CookieProtection,
+}
+
+/// 合并站点覆写后的生效 Cookie 属性集，用于校验及构建专用会话层。
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct CookieSpec {
+    pub(crate) name: String,
+    pub(crate) domain: Option<String>,
+    pub(crate) path: String,
+    pub(crate) same_site: SameSiteConfig,
+    pub(crate) secure: bool,
+    pub(crate) http_only: bool,
+    pub(crate) partitioned: bool,
+}
+
+impl CookieSpec {
+    pub(crate) fn apply_override(&self, override_cfg: &SiteSessionCookieOverride) -> Self {
+        Self {
+            name: override_cfg
+                .name
+                .clone()
+                .unwrap_or_else(|| self.name.clone()),
+            domain: override_cfg.domain.clone().or_else(|| self.domain.clone()),
+            path: override_cfg
+                .path
+                .clone()
+                .unwrap_or_else(|| self.path.clone()),
+            same_site: override_cfg
+                .same_site
+                .map(SameSiteConfig::from_site)
+                .unwrap_or(self.same_site),
+            secure: override_cfg.secure.unwrap_or(self.secure),
+            http_only: override_cfg.http_only.unwrap_or(self.http_only),
+            partitioned: override_cfg.partitioned.unwrap_or(self.partitioned),
+        }
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), ConfigError> {
+        validate_cookie_attributes(
+            &self.name,
+            self.domain.as_deref(),
+            &self.path,
+            self.same_site,
+            self.secure,
+            self.partitioned,
+        )
+    }
 }
 
 /// 会话 Cookie 的 `SameSite` 策略。
@@ -78,24 +127,27 @@ impl CookieProtection {
 }
 
 impl SessionCookieConfig {
+    pub(crate) fn spec(&self) -> CookieSpec {
+        CookieSpec {
+            name: self.name.clone(),
+            domain: self.domain.clone(),
+            path: self.path.clone(),
+            same_site: self.same_site,
+            secure: self.secure,
+            http_only: self.http_only,
+            partitioned: self.partitioned,
+        }
+    }
+
     pub(super) fn validate(&self) -> Result<(), ConfigError> {
-        if !valid_cookie_name(&self.name) {
-            return Err(section_error("cookie.name is not a valid cookie name"));
-        }
-        if !valid_cookie_path(&self.path) {
-            return Err(section_error("cookie.path must be an absolute cookie path"));
-        }
-        if self
-            .domain
-            .as_deref()
-            .is_some_and(|value| !valid_domain(value))
-        {
-            return Err(section_error("cookie.domain is not a valid cookie domain"));
-        }
-        if self.same_site == SameSiteConfig::None && !self.secure {
-            return Err(section_error("SameSite=None requires cookie.secure=true"));
-        }
-        self.validate_prefix()?;
+        validate_cookie_attributes(
+            &self.name,
+            self.domain.as_deref(),
+            &self.path,
+            self.same_site,
+            self.secure,
+            self.partitioned,
+        )?;
         let Some((_, key, previous)) = self.protection.keys() else {
             return Ok(());
         };
@@ -123,22 +175,53 @@ impl SessionCookieConfig {
         }
         Ok(())
     }
+}
 
-    fn validate_prefix(&self) -> Result<(), ConfigError> {
-        if self.name.starts_with("__Secure-") && !self.secure {
-            return Err(section_error(
-                "__Secure- cookies require cookie.secure=true",
-            ));
-        }
-        if self.name.starts_with("__Host-")
-            && (!self.secure || self.path != "/" || self.domain.is_some())
-        {
-            return Err(section_error(
-                "__Host- cookies require Secure, Path=/, and no Domain",
-            ));
-        }
-        Ok(())
+fn validate_cookie_attributes(
+    name: &str,
+    domain: Option<&str>,
+    path: &str,
+    same_site: SameSiteConfig,
+    secure: bool,
+    partitioned: bool,
+) -> Result<(), ConfigError> {
+    if !valid_cookie_name(name) {
+        return Err(section_error("cookie.name is not a valid cookie name"));
     }
+    if !valid_cookie_path(path) {
+        return Err(section_error("cookie.path must be an absolute cookie path"));
+    }
+    if domain.is_some_and(|value| !valid_domain(value)) {
+        return Err(section_error("cookie.domain is not a valid cookie domain"));
+    }
+    if partitioned && (same_site != SameSiteConfig::None || !secure) {
+        return Err(section_error(
+            "cookie.partitioned=true requires SameSite=None and cookie.secure=true",
+        ));
+    }
+    if same_site == SameSiteConfig::None && !secure {
+        return Err(section_error("SameSite=None requires cookie.secure=true"));
+    }
+    validate_prefix(name, domain, path, secure)
+}
+
+fn validate_prefix(
+    name: &str,
+    domain: Option<&str>,
+    path: &str,
+    secure: bool,
+) -> Result<(), ConfigError> {
+    if name.starts_with("__Secure-") && !secure {
+        return Err(section_error(
+            "__Secure- cookies require cookie.secure=true",
+        ));
+    }
+    if name.starts_with("__Host-") && (!secure || path != "/" || domain.is_some()) {
+        return Err(section_error(
+            "__Host- cookies require Secure, Path=/, and no Domain",
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn decode_key(secret: &SecretString) -> Result<Key, ConfigError> {
@@ -154,6 +237,14 @@ fn key_error() -> ConfigError {
 }
 
 impl SameSiteConfig {
+    pub(crate) fn from_site(same_site: SiteSameSite) -> Self {
+        match same_site {
+            SiteSameSite::Strict => Self::Strict,
+            SiteSameSite::Lax => Self::Lax,
+            SiteSameSite::None => Self::None,
+        }
+    }
+
     pub(crate) fn into_tower(self) -> SameSite {
         match self {
             Self::Strict => SameSite::Strict,

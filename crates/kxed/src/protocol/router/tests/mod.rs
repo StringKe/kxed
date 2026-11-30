@@ -2,9 +2,11 @@
 
 mod deprecation;
 mod host;
+mod host_pattern;
 mod host_validation;
 mod names;
 mod resource;
+mod site_policy;
 
 use super::Router;
 use crate::protocol::get;

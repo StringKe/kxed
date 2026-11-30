@@ -100,6 +100,16 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(false)
 }
 
+#[cfg(feature = "session")]
+fn session_plugin_registered(probe: &ProcessLocalProbe) -> bool {
+    probe.is_registered::<crate::session::SessionPlugin>()
+}
+
+#[cfg(not(feature = "session"))]
+fn session_plugin_registered(_probe: &ProcessLocalProbe) -> bool {
+    false
+}
+
 const PROCESS_LOCAL: &str = "security rate limits are counted per process, so the effective limit is the configured value times the number of processes; set security.rate_limit.backend = \"redis\" with RedisPlugin and redis.url (facade feature security-redis) to share one counter, or set fabric.allow_process_local = [\"rate_limit\"]";
 
 impl Plugin for SecurityPlugin {
@@ -141,7 +151,9 @@ impl Plugin for SecurityPlugin {
         let config = ctx.config::<SecurityConfig>()?;
         let metrics = SecurityMetrics::default();
         let key = ClientKey::new(&config.trusted_proxy, self.rate_key.clone());
-        let process_local = self.process_local_surfaces(&ctx.process_local_probe()?)?;
+        let probe = ctx.process_local_probe()?;
+        let process_local = self.process_local_surfaces(&probe)?;
+        let has_session = session_plugin_registered(&probe);
         let rate = rate_stage(&ctx, &process_local, &config, key, metrics.clone())?;
         // 将生效的 SecurityConfig 发布到 AppState，供下游插件区分「未注册 SecurityPlugin」与「显式调整安全配置」。
         ctx.provide(config.as_ref().clone())?;
@@ -152,7 +164,7 @@ impl Plugin for SecurityPlugin {
             limiter.clone(),
         ))?;
         ctx.provide(limiter)?;
-        let transform = build_transform(config.as_ref(), rate, metrics)?;
+        let transform = build_transform(config.as_ref(), rate, metrics, has_session)?;
         ctx.http_transform(HttpStage::Security, transform)
     }
 }
