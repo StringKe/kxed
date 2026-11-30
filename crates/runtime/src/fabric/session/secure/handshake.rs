@@ -1,8 +1,9 @@
+use super::resolver::noise_builder;
 use super::{RecordKeys, SecureStream};
 use crate::fabric::auth::{FabricKey, FabricKeyring, HandshakeRole, KeySlot};
 use crate::fabric::session::hello::check_hello_version;
 use crate::fabric::session::{HELLO_MAGIC, HELLO_VERSION};
-use snow::{Builder, HandshakeState};
+use snow::HandshakeState;
 use std::io;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -132,7 +133,7 @@ fn prologue(remote: [u8; PREAMBLE_LEN], role: HandshakeRole) -> io::Result<Vec<u
 fn builder(prologue: &[u8], key: &FabricKey, role: HandshakeRole) -> io::Result<HandshakeState> {
     let params = NOISE_PARAMS.parse().map_err(io::Error::other)?;
     let psk = key.noise_psk();
-    let builder = Builder::new(params)
+    let builder = noise_builder(params)
         .prologue(prologue)
         .and_then(|builder| builder.psk(0, &psk))
         .map_err(io::Error::other)?;

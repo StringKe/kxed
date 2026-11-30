@@ -8,6 +8,7 @@ use tokio::net::TcpStream;
 mod cipher;
 mod handshake;
 mod record;
+mod resolver;
 
 #[cfg(any(test, feature = "fuzz"))]
 pub(crate) use cipher::RecordKey;
@@ -89,7 +90,11 @@ pub(crate) fn noise_pair(
 ) -> (snow::HandshakeState, snow::HandshakeState) {
     let params: snow::params::NoiseParams = NOISE_PARAMS.parse().unwrap();
     let psk = key.noise_psk();
-    let build = || snow::Builder::new(params.clone()).psk(0, &psk).unwrap();
+    let build = || {
+        resolver::noise_builder(params.clone())
+            .psk(0, &psk)
+            .unwrap()
+    };
     let mut initiator = build().build_initiator().unwrap();
     let mut responder = build().build_responder().unwrap();
     let (mut message, mut payload) = ([0u8; 1024], [0u8; 1024]);

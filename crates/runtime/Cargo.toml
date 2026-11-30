@@ -163,7 +163,7 @@ ring = { workspace = true, default-features = true, optional = true }
 sea-orm = { workspace = true, optional = true, features = ["runtime-tokio-rustls", "with-uuid"] }
 serde = { workspace = true, default-features = true, features = ["derive", "rc"], optional = true }
 serde_json = { workspace = true, default-features = true, optional = true }
-snow = { version = "0.10", default-features = false, features = ["ring-accelerated", "use-curve25519", "use-chacha20poly1305", "use-sha2", "risky-raw-split"], optional = true }
+snow = { version = "0.10", default-features = false, features = ["ring-resolver", "risky-raw-split"], optional = true }
 socket2 = { version = "0.6", features = ["all"], optional = true }
 thiserror = { workspace = true, default-features = true, optional = true }
 time = { workspace = true, default-features = true, features = ["formatting", "macros"], optional = true }
