@@ -75,7 +75,7 @@ crates/                    13-Crate 架构中的 9 个主包与冒烟测试
     src/                   六大核心运行时能力子模块源码
     tests/                 六大核心运行时能力集成测试与 trybuild 契约测试
   plugins/                 三十合一官方插件包（全量 feature + optional 隔离）
-    assets/                i18n 内置校验文案、OpenAPI Scalar 离线脚本与 rpc-ts 浏览器客户端
+    assets/                i18n 内置校验文案、OpenAPI Scalar 离线脚本、rpc-ts 浏览器客户端与 vite-plugin（`crates/plugins/assets/vite-plugin/`）
     docs/                  官方插件总表、AUTH、SEARCH-SYNC 与各插件使用说明
     src/                   30 个官方插件子模块源码
     tests/                 30 个官方插件集成测试与契约测试

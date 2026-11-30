@@ -1,0 +1,23 @@
+{
+  "name": "@kxed/vite-plugin",
+  "version": "0.0.4-alpha",
+  "private": true,
+  "description": "Vite integration plugin for kxed: backend supervisor, same-origin proxy, and offline RPC contract sync",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "vp run bundle",
+    "check": "vp check",
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.6.0",
+    "vite-plus": "1.6.0"
+  },
+  "peerDependencies": {
+    "vite": "^7 || ^8"
+  },
+  "packageManager": "npm@12.2.2"
+}
