@@ -1,0 +1,47 @@
+{
+  "name": "@stringke/game-framework-pixi",
+  "version": "0.0.4-alpha",
+  "description": "Generic 2D game rendering and animation framework built on PixiJS 8, Spine 4.2, GSAP, and SolidJS",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/StringKe/kxed.git",
+    "directory": "packages/game-framework-pixi"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs'); fs.rmSync('dist',{recursive:true,force:true}); fs.renameSync('.tsbuild/game-framework-pixi/src','dist'); fs.rmSync('.tsbuild',{recursive:true,force:true})\"",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "@esotericsoftware/spine-pixi-v8": "^4.2.0",
+    "@stringke/game-framework-core": "^0.0.4-alpha",
+    "gsap": "^3.12.0",
+    "pixi.js": "^8.0.0",
+    "solid-js": "^1.9.5"
+  },
+  "devDependencies": {
+    "@esotericsoftware/spine-pixi-v8": "^4.2.0",
+    "gsap": "^3.12.0",
+    "pixi.js": "^8.0.0",
+    "solid-js": "^1.9.5",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}
