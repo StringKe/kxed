@@ -1,0 +1,21 @@
+[package]
+name = "kxed-example-web-spa"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Full-stack SPA example integrating kxed procedures, Cookie sessions, Vite dev proxy and static_files.spa hosting"
+readme = "README.md"
+publish = false
+
+[dependencies]
+futures-util = { workspace = true, default-features = true }
+kxed = { workspace = true, features = ["vite", "rpc-ts", "static-files", "security", "session", "auth", "auth-session"] }
+tokio = { workspace = true, features = ["sync"] }
+
+[lints]
+workspace = true

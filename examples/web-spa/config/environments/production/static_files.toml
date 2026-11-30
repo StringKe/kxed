@@ -1,0 +1,3 @@
+[spa]
+dir = "web/dist"
+api_prefixes = ["/_rpc", "/_livecell", "/api"]

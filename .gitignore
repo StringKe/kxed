@@ -26,3 +26,7 @@ desktop/example/gen/
 CLAUDE.local.md
 .claude/settings.local.json
 .claude/worktrees/
+
+# web-spa 前端构建产物与依赖
+examples/web-spa/web/dist/
+examples/web-spa/web/node_modules/

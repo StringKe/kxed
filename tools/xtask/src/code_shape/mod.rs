@@ -38,8 +38,12 @@ const GENERATED_NAMES: &[&str] = &["npm-shrinkwrap.json", "package-lock.json", "
 /// vendor 文件逐字节等于上游发布物，校验值记在同目录 README。
 const THIRD_PARTY: &str = "third_party/";
 const VENDORED_ASSETS: &str = "/assets/vendor/";
-/// 客户端生成器与 `vite plugin` 的 golden 产物逐字节等于命令输出，由对应测试比对，形状跟随产物本身。
+/// 客户端生成器与 `vite plugin` 的 golden 及示例生成产物逐字节等于命令输出，由 `--check` 与测试比对，形状跟随产物本身。
 const GENERATED_CLIENTS: &str = "/tests/generated/";
+const GENERATED_EXAMPLE_OUTPUTS: &[&str] = &[
+    "examples/web-spa/web/src/kxed-rpc.ts",
+    "examples/web-spa/web/kxed-vite.ts",
+];
 
 pub fn run(args: Vec<String>) -> Result<()> {
     validate_args(&args)?;
@@ -121,7 +125,8 @@ fn is_owned(name: &str) -> bool {
     let vendored =
         name.contains(VENDORED_ASSETS) || (name.contains("/assets/") && name.contains("/vendor/"));
     let generated = name.contains(GENERATED_CLIENTS)
-        || (name.contains("/tests/") && name.contains("/generated/"));
+        || (name.contains("/tests/") && name.contains("/generated/"))
+        || GENERATED_EXAMPLE_OUTPUTS.contains(&name);
     !name.starts_with(THIRD_PARTY) && !vendored && !generated
 }
 

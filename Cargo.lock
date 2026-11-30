@@ -3366,6 +3366,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kxed-example-web-spa"
+version = "0.0.4-alpha"
+dependencies = [
+ "futures-util",
+ "kxed",
+ "tokio",
+]
+
+[[package]]
 name = "kxed-example-webhook"
 version = "0.0.4-alpha"
 dependencies = [

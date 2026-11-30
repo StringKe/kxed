@@ -1,6 +1,6 @@
 # 示例
 
-本目录收录的 23 个独立示例全部只调用 kxed 公开 API，单实例与多实例共用同一份源码与同一个 binary。首次运行请先克隆仓库并在根目录执行命令：`git clone https://github.com/StringKe/kxed.git && cd kxed`。
+本目录收录的 24 个独立示例全部只调用 kxed 公开 API，单实例与多实例共用同一份源码与同一个 binary。首次运行请先克隆仓库并在根目录执行命令：`git clone https://github.com/StringKe/kxed.git && cd kxed`。
 
 ## 入门与 API 契约
 
@@ -9,6 +9,7 @@
 | [hello](hello/README.md) | 最小 HTTP 服务与健康探针；零配置启动业务路由并自带 `/healthz` 与 `/readyz` | 8080 | `cargo run --locked -p kxed-example-hello` |
 | [http-features](http-features/README.md) | 常用 Web 服务端能力合集；覆盖 SSE 订阅广播、流式上传校验、静态资源、TLS、HTTP/2、多语言与服务端模板 | 8080 | `cargo run --locked -p kxed-example-http-features` |
 | [rpc-clients](rpc-clients/README.md) | 统一契约导出 REST、RPC 与多语言 SDK；同一组 procedure 同时生成 OpenAPI 文档及 TypeScript、Java、PHP 客户端 | 8080 | `cargo run --locked -p kxed-example-rpc-clients` |
+| [web-spa](web-spa/README.md) | kxed + Vite 前后端分离与同源 SPA 托管；不放宽安全配置演示同源代理、Cookie 会话、WS 实时订阅、契约同步与 `static_files.spa` | 5173（dev）、8080（生产） | `cd examples/web-spa/web && npm install && npm run dev` |
 | [mcp](mcp/README.md) | 业务查询直接导出为 AI 工具服务；挂载 `McpPlugin` 让同一个 `#[query]` 共用 JWT 鉴权暴露 REST、`/_rpc` 与 `/mcp` | 8080 | `KXED__AUTH__JWT__SECRET="$(openssl rand -base64 32)" cargo run --locked -p kxed-example-mcp` |
 
 ## 后台任务与跨进程状态

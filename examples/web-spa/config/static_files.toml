@@ -1,0 +1,2 @@
+[spa]
+api_prefixes = ["/_rpc", "/_livecell", "/api"]

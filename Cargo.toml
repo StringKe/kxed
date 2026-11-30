@@ -40,6 +40,7 @@ members = [
     "examples/procedure-cluster",
     "examples/webhook",
     "examples/site",
+    "examples/web-spa",
     "tools/xtask",
     "tools/xtask/tests/fixtures/fly-dashboard",
 ]
@@ -79,6 +80,7 @@ default-members = [
     "examples/procedure-cluster",
     "examples/webhook",
     "examples/site",
+    "examples/web-spa",
 ]
 exclude = [".claude", "desktop", "fuzz", "third_party/chitchat", "third_party/fred", "third_party/object_store", "third_party/sea-orm", "third_party/sea-orm-migration", "third_party/sqlx-core", "third_party/sqlx-sqlite"]
 
