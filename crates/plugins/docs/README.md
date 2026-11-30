@@ -53,23 +53,23 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 
 | 插件（模块） | facade feature | 用途 |
 | --- | --- | --- |
-| [认证（`auth`）](AUTH-README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 服务端可撤销 token 与 cookie session、内建账户表、两步验证、可选 JWT 与有界 Argon2id |
+| [认证（`auth`）](AUTH-README.md) | `auth`、`auth-session`、`auth-oauth`、`auth-sqlite/postgres/mysql` | 服务端可撤销 token 与 cookie session、内建账户表、两步验证、OAuth2/OIDC 与第三方绑定、可选 JWT 与有界 Argon2id |
 | [授权（`authz`）](AUTHZ.md) | `authz` | 按 guard 隔离的多租户路径级 RBAC，支持 default deny 与 deny 优先覆盖 |
 | [攒批管道（`batch-ingest`）](BATCH-INGEST.md) | `batch-ingest`、`batch-ingest-redis`、`cluster-backends` | 协议无关多管道有界攒批引擎，支持三触发刷批、双水位背压、毒丸二分隔离、停机零丢数排空与 Redis Streams 崩溃接管 |
-| [缓存（`cache`）](CACHE.md) | `cache`、`cache-redis` | 统一 `Cache` 句柄，支持 Moka 进程内缓存或 Redis 集群共享缓存、标签失效、有序集合与互斥锁 |
+| [缓存（`cache`）](CACHE.md) | `cache`、`cache-redis`、`cache-http` | 统一 `Cache` 句柄，支持 Moka 进程内缓存或 Redis 集群共享缓存、标签失效、有序集合、互斥锁与防投毒匿名整页响应缓存 |
 | [分布式共识（`consensus`）](CONSENSUS.md) | `consensus` | 复制状态机与 Raft 共识插件，支持单机直通与多节点 Raft 集群、顺序追加 WAL、快照压缩、ReadIndex 线性一致读与平滑切主 |
 | [设备识别（`device`）](DEVICE.md) | `device`、`device-update` | 离线解析 `User-Agent` 与 `Sec-CH-UA*` Client Hints，内置预编译规则与有界 LRU 缓存，支持外部 JSON 规则快照校验热更新 |
 | [设备排他租约（`device-lease`）](DEVICE-LEASE.md) | `device-lease` | 单账号多端排他操作权租约，支持获取、续期与抢占踢下线 |
 | [公平随机（`draw`）](DRAW.md) | `draw` | 无状态公平随机工具库：操作系统随机源无偏洗牌、不放回抽取与 blake3 承诺揭示（commit-reveal） |
 | [功能开关（`features`）](FEATURES.md) | `features`（驱动由 `seaorm-*` 选择） | 功能开关与灰度放量，支持按主体稳定分桶、数据库动态覆盖与路由门禁 |
 | [出站 HTTP（`http-client`）](HTTP-CLIENT.md) | `http-client` | 受请求与任务剩余期限约束的出站 HTTP 连接池，内置 SSRF 防护、状态码映射与测试替身 `HttpFake` |
-| [多语言（`i18n`）](I18N.md) | `i18n` | HTTP 多语言协商与校验错误翻译；底层 Fluent 目录库 [kxed-i18n](../../i18n/README.md) 与 Livecell 共用 |
+| [多语言（`i18n`）](I18N.md) | `i18n`、`i18n-db` | HTTP 多语言协商、RTL 文字方向、路径前缀路由、数据库动态翻译热覆盖与校验错误翻译；底层 Fluent 目录库 [kxed-i18n](../../i18n/README.md) 与 Livecell 共用 |
 | [请求调试（`inspect`）](INSPECT.md) | `inspect` | 最近请求摘要、SQL 形状耗时与告警日志的进程内环形缓冲，支持运维端口查询、`POST /inspect/mcp` 自省与 Fly 面板展示 |
 | [IP 查询（`ip`）](IP.md) | `ip`、`ip-update` | 本地 MMDB 库的国家、地区与 ASN 查询、国家路由门禁，以及校验后原子热更新 |
 | [复式账本（`ledger`）](LEDGER.md) | `ledger`、`ledger-sql` | 面向金融、游戏与虚拟币的 Sans-I/O 复式账本引擎、分片攒批运行时、多后端存储与局内子账本 |
 | [邮件发送（`mail`）](MAIL.md) | `mail` | 异步 SMTP 连接池客户端（rustls + ring），支持模板渲染、对象存储流式附件、防明文降级护栏与 `MailFake` 测试替身 |
-| [通知（`notify`）](NOTIFY.md) | `notify`（驱动由 `seaorm-*` 选择） | 业务同事务站内信与 outbox 异步多通道投递（含内置 `HttpChannel` 与 `SmtpChannel`），带租约抢占、死信队列与运维命令 |
-| [对象存储（`object-store`）](OBJECT-STORE.md) | `object-store` | S3 兼容存储与本地目录客户端，支持流式上传、签名 URL、分段读写、多盘镜像与图片变体 |
+| [通知（`notify`）](NOTIFY.md) | `notify`、`notify-webpush`、`notify-fcm`（驱动由 `seaorm-*` 选择） | 业务同事务站内信与 outbox 异步多通道投递（含内置 `HttpChannel`、`SmtpChannel`、`WebPushChannel` 与 `FcmChannel`），带租约抢占、失效订阅丢弃、死信队列与运维命令 |
+| [对象存储（`object-store`）](OBJECT-STORE.md) | `object-store`、`object-store-tus` | S3 兼容存储与本地目录客户端，支持流式上传、签名 URL、分段读写、多盘镜像、图片变体与 TUS 1.0 断点续传协议 |
 | [OpenAPI 文档（`openapi`）](OPENAPI.md) | `openapi` | 自动导出对外 Procedure 的 OpenAPI 3.1 与 AsyncAPI 文档，可合入原生路由并挂载在线调试页 |
 | [一次性验证码（`otp`）](OTP.md) | `otp` | 基于缓存的独立通用一次性验证码与高熵令牌服务，支持纯数字、字母数字与自定义字符集、域隔离、冷却限频与并发防双花 |
 | [可靠补发（`reliable-push`）](RELIABLE-PUSH.md) | `reliable-push`、`reliable-push-redis`、`cluster-backends` | `delivery = reliable` 订阅的序号分配与断线补发日志，支持内存或 Redis 后端 |
@@ -93,7 +93,7 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 
 Feature 组合与激活规则：
 
-- **自动隐含关系**：`authz` 隐含 `auth`；`auth-session` 隐含 `auth` 与 `session`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`batch-ingest-redis`、`cache-redis`、`reliable-push-redis`、`security-redis`、`session-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`device-lease` 隐含 `cache`；`device-update` 隐含 `device` 与 `http-client`；`ip-update` 隐含 `ip` 与 `http-client`；`ledger-sql` 隐含 `ledger`；`spreadsheet-xlsx` 隐含 `spreadsheet`。
+- **自动隐含关系**：`authz` 隐含 `auth`；`auth-session` 隐含 `auth` 与 `session`；`auth-oauth` 隐含 `auth` 与 `http-client`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`batch-ingest-redis`、`cache-redis`、`reliable-push-redis`、`security-redis`、`session-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`cache-http`、`device-lease`、`otp` 隐含 `cache`；`device-update` 隐含 `device` 与 `http-client`；`i18n-db` 隐含 `i18n`；`ip-update` 隐含 `ip` 与 `http-client`；`ledger-sql` 隐含 `ledger`；`notify-webpush` 与 `notify-fcm` 隐含 `notify` 与 `http-client`；`object-store-tus` 隐含 `object-store` 与 `cache`；`spreadsheet-xlsx` 隐含 `spreadsheet`。
 - **集群后端一键开启**：`cluster-backends` 一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis` 与 `batch-ingest-redis` 共 8 项，解锁全部官方插件的 Redis 集群后端。
 - **显式注册原则**：开启 Cargo feature 只编译代码，不会自动建连或挂载中间件，必须在 `App` 上调用 `.plugin(..)` 才会运行。完整定义见 [facade manifest](../../kxed/Cargo.toml)。
 
@@ -103,6 +103,7 @@ Feature 组合与激活规则：
 | --- | --- | --- |
 | `auth`、`auth-session`、`authz`、`livecell-fly` | ring | 为 jsonwebtoken 安装 ring `CryptoProvider`，与 TLS 共用同一套实现，见 [Auth README](AUTH-README.md#feature-与密码学后端) |
 | `mail` | ring | 随 `lettre` SMTP TLS 编入 `tokio1-rustls-tls` 与 `ring` 后端，不引入 aws-lc-rs |
+| `notify-webpush`、`notify-fcm` | ring | 纯 `ring` 实现 RFC 8292 ES256 VAPID、RFC 8291 `aes128gcm` 内容加密与 Google Service Account RS256 签发 |
 | `redis-tls` | aws-lc-rs | Redis TLS 的 rustls provider；若全栈只保留 ring 请改用 `redis-tls-ring` |
 | `redis-tls-ring` | ring | Redis TLS 的 ring provider；与 `redis-tls` 同时开启时优先使用 ring |
 | `seaorm-*` | ring | 随 sea-orm 的数据库 TLS 依赖编入 |

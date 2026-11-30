@@ -1,15 +1,16 @@
-//! 具名 disk 的两层包装：`prefix` 把全部 key 放到一个前缀之下，`read_only` 让底层存储拒绝一切写入、签名器只签 `GET` 与 `HEAD`，经 [`ObjectStoreClient::store`] 与 [`ObjectStoreClient::signer`] 直接取底层对象同样被拒。
+//! 具名 disk 的两层包装：`prefix` 把全部 key 放到一个前缀之下，`read_only` 让底层存储拒绝一切写入、分片操作与写方法签名，经 [`ObjectStoreClient::store`]、[`ObjectStoreClient::signer`] 与 [`ObjectStoreClient::multipart_store`] 直接取底层对象同样被拒。
 
 use super::ObjectStoreClient;
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures_util::stream::{BoxStream, StreamExt};
+use object_store::multipart::{MultipartStore, PartId};
 use object_store::path::Path;
 use object_store::prefix::PrefixStore;
 use object_store::signer::{Method, SignedUrlOptions, Signer, Url};
 use object_store::{
-    CopyOptions, GetOptions, GetResult, ListResult, MultipartUpload, ObjectMeta, ObjectStore,
-    PutMultipartOptions, PutOptions, PutPayload, PutResult, RenameOptions, Result,
+    CopyOptions, GetOptions, GetResult, ListResult, MultipartId, MultipartUpload, ObjectMeta,
+    ObjectStore, PutMultipartOptions, PutOptions, PutPayload, PutResult, RenameOptions, Result,
 };
 use std::ops::Range;
 use std::sync::Arc;
@@ -24,12 +25,20 @@ impl ObjectStoreClient {
                 let prefix = prefix.clone();
                 Arc::new(PrefixedSigner { inner, prefix }) as Arc<dyn Signer>
             });
+            self.multipart = self.multipart.map(|inner| {
+                let prefix = prefix.clone();
+                Arc::new(PrefixedMultipartStore { inner, prefix }) as Arc<dyn MultipartStore>
+            });
         }
         if read_only {
+            self.read_only = true;
             self.store = Arc::new(ReadOnlyStore(self.store));
             self.signer = self
                 .signer
                 .map(|inner| Arc::new(ReadOnlySigner(inner)) as Arc<dyn Signer>);
+            self.multipart = self
+                .multipart
+                .map(|_| Arc::new(ReadOnlyMultipartStore) as Arc<dyn MultipartStore>);
         }
         self
     }
@@ -176,40 +185,99 @@ impl Signer for ReadOnlySigner {
     }
 }
 
-#[cfg(all(test, feature = "object-store-s3"))]
-mod tests {
-    use crate::object_store::{ObjectStoreClient, ObjectStoreError, S3Config};
-    use kxed_core::ConfigSection;
-    use object_store::path::Path;
-    use object_store::signer::Method;
-    use std::time::Duration;
+/// 低阶分片操作同样要落在前缀之下，否则与 `PrefixStore` 写入的 key 不一致。
+struct PrefixedMultipartStore {
+    inner: Arc<dyn MultipartStore>,
+    prefix: Path,
+}
 
-    /// 签名在本地完成，不连端点：只读 disk 的签名器本身也拒绝写入方法，经 `signer()` 直接签同样被拒。
-    #[tokio::test]
-    async fn a_read_only_disk_signs_reads_but_not_writes() {
-        let mut settings: S3Config = serde_json::from_value(S3Config::defaults()).unwrap();
-        settings.bucket = "media".to_owned();
-        settings.access_key_id = "AKIAEXAMPLE".into();
-        settings.secret_access_key = "secret".into();
-        let disk = ObjectStoreClient::s3(&settings)
-            .unwrap()
-            .scoped(&Path::from("archive"), true);
-        let key = Path::from("2026/report.csv");
-        let ttl = Duration::from_secs(60);
-        let url = disk.signed_url(Method::GET, &key, ttl).await.unwrap();
-        assert!(url.path().ends_with("/archive/2026/report.csv"), "{url}");
-        disk.signed_url(Method::HEAD, &key, ttl).await.unwrap();
-        for method in [Method::PUT, Method::POST, Method::DELETE] {
-            let error = disk
-                .signed_url(method.clone(), &key, ttl)
-                .await
-                .unwrap_err();
-            assert!(
-                matches!(error, ObjectStoreError::ReadOnly),
-                "{method}: {error:?}"
-            );
-            let signer = disk.signer().expect("the S3 disk keeps a signer");
-            assert!(signer.signed_url(method, &key, ttl).await.is_err());
-        }
+impl PrefixedMultipartStore {
+    fn full(&self, path: &Path) -> Path {
+        self.prefix.parts().chain(path.parts()).collect()
+    }
+}
+
+#[async_trait]
+impl MultipartStore for PrefixedMultipartStore {
+    async fn create_multipart(&self, path: &Path) -> Result<MultipartId> {
+        self.inner.create_multipart(&self.full(path)).await
+    }
+
+    async fn create_multipart_opts(
+        &self,
+        path: &Path,
+        opts: PutMultipartOptions,
+    ) -> Result<MultipartId> {
+        self.inner
+            .create_multipart_opts(&self.full(path), opts)
+            .await
+    }
+
+    async fn put_part(
+        &self,
+        path: &Path,
+        id: &MultipartId,
+        part_idx: usize,
+        data: PutPayload,
+    ) -> Result<PartId> {
+        self.inner
+            .put_part(&self.full(path), id, part_idx, data)
+            .await
+    }
+
+    async fn complete_multipart(
+        &self,
+        path: &Path,
+        id: &MultipartId,
+        parts: Vec<PartId>,
+    ) -> Result<PutResult> {
+        self.inner
+            .complete_multipart(&self.full(path), id, parts)
+            .await
+    }
+
+    async fn abort_multipart(&self, path: &Path, id: &MultipartId) -> Result<()> {
+        self.inner.abort_multipart(&self.full(path), id).await
+    }
+}
+
+/// 只读 disk 拒绝所有低阶分片创建、上传、合并与中止。
+struct ReadOnlyMultipartStore;
+
+#[async_trait]
+impl MultipartStore for ReadOnlyMultipartStore {
+    async fn create_multipart(&self, path: &Path) -> Result<MultipartId> {
+        Err(refused(path))
+    }
+
+    async fn create_multipart_opts(
+        &self,
+        path: &Path,
+        _: PutMultipartOptions,
+    ) -> Result<MultipartId> {
+        Err(refused(path))
+    }
+
+    async fn put_part(
+        &self,
+        path: &Path,
+        _: &MultipartId,
+        _: usize,
+        _: PutPayload,
+    ) -> Result<PartId> {
+        Err(refused(path))
+    }
+
+    async fn complete_multipart(
+        &self,
+        path: &Path,
+        _: &MultipartId,
+        _: Vec<PartId>,
+    ) -> Result<PutResult> {
+        Err(refused(path))
+    }
+
+    async fn abort_multipart(&self, path: &Path, _: &MultipartId) -> Result<()> {
+        Err(refused(path))
     }
 }

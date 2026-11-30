@@ -313,6 +313,24 @@ notify = [
     "uuid/v7",
 ]
 notify-http = ["notify", "http-client"]
+notify-webpush = [
+    "notify",
+    "http-client",
+    "dep:base64",
+    "dep:getrandom",
+    "dep:ring",
+    "dep:url",
+    "dep:zeroize",
+]
+notify-fcm = [
+    "notify",
+    "http-client",
+    "dep:arc-swap",
+    "dep:base64",
+    "dep:jsonwebtoken",
+    "dep:ring",
+    "dep:zeroize",
+]
 
 object-store = [
     "dep:async-trait",
@@ -334,6 +352,15 @@ object-store = [
 ]
 object-store-multipart = ["object-store", "kxed-core/multipart"]
 object-store-s3 = ["dep:object_store", "object_store/aws"]
+object-store-tus = [
+    "object-store",
+    "cache",
+    "dep:base64",
+    "dep:const-hex",
+    "dep:getrandom",
+    "dep:http-body-util",
+    "dep:sha2",
+]
 
 openapi = [
     "dep:axum",

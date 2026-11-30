@@ -9,7 +9,7 @@ mod http;
 mod push;
 mod registry;
 
-pub use custom::{ChannelDelivery, NotifyChannel};
+pub use custom::{ChannelDelivery, ChannelOutcome, NotifyChannel};
 #[cfg(any(
     feature = "notify-http",
     all(feature = "notify", feature = "http-client")
@@ -20,7 +20,7 @@ pub(crate) use registry::ChannelRegistry;
 use crate::notify::store::outbox::Delivery;
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub(crate) const PUSH: &str = "push";
 pub(crate) const DATABASE: &str = "database";
@@ -28,10 +28,12 @@ pub(crate) const DATABASE: &str = "database";
 /// 一次通道投递的结局。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
-    /// 这一行投递已结算；标签用于指标：`delivered`、`offline` 或 `unconfirmed`。
+    /// 这一行投递已结算；标签用于指标：`delivered`、`offline`、`unconfirmed` 或 `dropped`。
     Done(&'static str),
-    /// 这一行的失败，计入尝试次数，退避后重试，次数用尽进死信。
+    /// 这一行的失败，计入尝试次数，按默认退避重试，次数用尽进死信。
     Retry(String),
+    /// 这一行被上游要求等待指定时长后重试，计入尝试次数，次数用尽进死信。
+    RetryAfter(Duration, String),
     /// 投递面整体不可用，与这一行无关：退避后重试，不计尝试次数。
     Unavailable(String),
     /// 重试不会成功，直接进死信。

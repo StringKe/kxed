@@ -253,6 +253,13 @@ bucket = "media-backup"
 
 镜像盘遇到网络超时或 5xx 时自动退避重试 3 次（100ms/200ms/400ms）；仍失败时递增指标 `kxed_object_store_mirror_failure_total{disk}`，并按 `mirror_policy` 处置：`fail`（默认）返回 500 `object_store_mirror_failed`，`warn` 仅记告警日志并返回主盘写入成功。
 
+### TUS 1.0 断点续传
+
+开启 `object-store-tus` feature 后，可使用 `TusService` 在任意路由前缀挂载标准 TUS 1.0.0 断点续传端点（支持 `OPTIONS`、`POST`、`HEAD`、`PATCH`、`DELETE` 及 `creation`、`termination`、`checksum` 扩展）：
+
+- 通过 `TusConfig` 限定单文件上限、单次 `PATCH` 上限、分片大小（不低于 `MIN_PART_SIZE_BYTES = 5 MiB`，兼容 S3/R2 约束）与会话生命周期；`TusHooks` 负责上传前的鉴权与目标对象键计算及完成后的业务落库回调。
+- 默认会话存储 `CacheTusSessionStore` 复用 `CachePlugin` 分布式锁与乐观锁防止同一上传会话并发写乱序；小文件自动退化为单次 `put`，大文件经 `ObjectStoreClient::multipart_store()` 跨请求流式拼接；可定时调用 `TusService::sweep_expired` 清理超时孤儿分片并返回 `TusSweepReport`。
+
 ### 本机目录与内存存储
 
 - **本机目录（`object_store.local.root`）**：开发环境免装对象存储容器即可完整运行，每次写入均执行 `fsync` 落盘。

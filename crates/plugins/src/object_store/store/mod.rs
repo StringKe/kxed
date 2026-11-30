@@ -8,7 +8,10 @@ mod mirror;
 mod open;
 mod range;
 mod scope;
+#[cfg(test)]
+mod scope_tests;
 mod shared_upload;
+mod sign;
 mod transfer;
 mod variant;
 
@@ -28,8 +31,9 @@ use crate::object_store::settings::DEFAULT_BUFFER_BYTES;
 use budget::BufferBudget;
 use bytes::Bytes;
 use futures_util::TryStreamExt;
+use object_store::multipart::MultipartStore;
 use object_store::path::Path;
-use object_store::signer::{Method, Signer, Url};
+use object_store::signer::Signer;
 use object_store::{ObjectMeta, ObjectStore, ObjectStoreExt, PutPayload, PutResult};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -47,8 +51,10 @@ pub const MAX_LIST_PAGE: usize = 1000;
 pub struct ObjectStoreClient {
     store: Arc<dyn ObjectStore>,
     signer: Option<Arc<dyn Signer>>,
+    multipart: Option<Arc<dyn MultipartStore>>,
     timeout: Duration,
     process_local: bool,
+    read_only: bool,
     /// 后端按 key 字典序列举时 `list` 读够一页即停；否则每页都要列完整个前缀。
     sorted_listing: bool,
     /// 本机目录的绝对根目录：`list` 自己按 key 字典序遍历它，`LocalFileSystem` 的列举无序。
@@ -72,6 +78,8 @@ impl std::fmt::Debug for ObjectStoreClient {
             .debug_struct("ObjectStoreClient")
             .field("store", &self.store.to_string())
             .field("signs_urls", &self.signer.is_some())
+            .field("supports_multipart", &self.multipart.is_some())
+            .field("read_only", &self.read_only)
             .field("timeout", &self.timeout)
             .finish()
     }
@@ -83,8 +91,10 @@ impl ObjectStoreClient {
         Self {
             store,
             signer: None,
+            multipart: None,
             timeout: DEFAULT_TIMEOUT,
             process_local: false,
+            read_only: false,
             sorted_listing: false,
             local_root: None,
             mirror: None,
@@ -93,19 +103,16 @@ impl ObjectStoreClient {
         }
     }
 
-    /// 进程内存里的存储，供本机开发与测试使用：对象随进程退出消失，多进程之间不共享，不能签名 URL。
-    /// 集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动。
-    pub fn memory() -> Self {
-        Self {
-            process_local: true,
-            sorted_listing: true,
-            ..Self::new(Arc::new(object_store::memory::InMemory::new()))
-        }
-    }
-
     #[must_use]
     pub fn with_signer(mut self, signer: Arc<dyn Signer>) -> Self {
         self.signer = Some(signer);
+        self
+    }
+
+    /// 挂接底层分片上传接口，供自建后端或测试替身透传低阶 multipart 能力。
+    #[must_use]
+    pub fn with_multipart_store(mut self, multipart: Arc<dyn MultipartStore>) -> Self {
+        self.multipart = Some(multipart);
         self
     }
 
@@ -133,6 +140,11 @@ impl ObjectStoreClient {
         self.signer.as_ref()
     }
 
+    /// 支持低阶 S3 风格分片接口的存储才有；调用方自己用 [`Self::bounded`] 限时并映射只读错误。
+    pub fn multipart_store(&self) -> Option<&Arc<dyn MultipartStore>> {
+        self.multipart.as_ref()
+    }
+
     pub fn timeout(&self) -> Duration {
         self.timeout
     }
@@ -140,6 +152,16 @@ impl ObjectStoreClient {
     /// [`Self::memory`] 与 [`Self::local`] 为真；`new` 传入的存储由调用方负责是否全集群共享。
     pub fn is_process_local(&self) -> bool {
         self.process_local
+    }
+
+    /// 只读 disk 为真，拒绝一切写入、分片操作与写方法 URL 签名。
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
+    #[cfg(feature = "object-store-tus")]
+    pub(crate) fn local_root(&self) -> Option<&std::path::Path> {
+        self.local_root.as_deref()
     }
 
     /// 具名 disk 配了 `mirror_to` 时，主存储写成功后再写镜像，失败按 `mirror_policy` 处理，见 [`ObjectStoreMirrorPolicy`]；`delete`、`copy`、`rename`、`writer` 与 `writer_bounded` 同理。
@@ -271,19 +293,6 @@ impl ObjectStoreClient {
             upload,
             Some(max_bytes),
         ))
-    }
-
-    /// 限时 URL：持有者在 `expires_in` 内直接向存储发 `method` 请求，不经过本进程，也不受 `timeout` 约束。
-    /// 只读 disk 的签名器只签 `GET` 与 `HEAD`，其余方法返回 [`ObjectStoreError::ReadOnly`]。
-    pub async fn signed_url(
-        &self,
-        method: Method,
-        path: &Path,
-        expires_in: Duration,
-    ) -> Result<Url, ObjectStoreError> {
-        let signer = self.signer.as_ref().ok_or(ObjectStoreError::Unsigned)?;
-        self.bounded(signer.signed_url(method, path, expires_in))
-            .await
     }
 
     pub async fn bounded<T>(

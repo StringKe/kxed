@@ -8,18 +8,25 @@ use crate::seaorm::sea_orm::DatabaseConnection;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-/// 一轮投递的结论，最后一次性落库：删除处理完的行、按尝试次数分组退避、移入死信。
+#[cfg(test)]
+mod tests;
+
+/// 防止上游畸形 `Retry-After` 把一条 outbox 行冻结过久。
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(3_600);
+
+/// 一轮投递的结论，最后一次性落库：删除处理完的行、按尝试次数或 `Retry-After` 分组退避、移入死信。
 #[derive(Default)]
 pub(super) struct Settle {
     done: Vec<i64>,
     retry: BTreeMap<i64, (Vec<i64>, String)>,
+    retry_after: BTreeMap<i64, (Vec<i64>, String)>,
     unavailable: Vec<i64>,
     unavailable_reason: String,
     dead: Vec<(Delivery, String)>,
 }
 
 impl Settle {
-    /// 尝试次数已到上限的 `Retry` 改为死信。
+    /// 尝试次数已到上限的 `Retry` 与 `RetryAfter` 改为死信。
     pub fn record(&mut self, row: Delivery, outcome: Outcome, max: u32, report: &mut RelayReport) {
         let label = match outcome {
             Outcome::Done(label) => {
@@ -27,6 +34,7 @@ impl Settle {
                 match label {
                     "delivered" => report.delivered += 1,
                     "offline" => report.offline += 1,
+                    "dropped" => report.dropped += 1,
                     _ => report.unconfirmed += 1,
                 }
                 label
@@ -49,6 +57,21 @@ impl Settle {
             }
             Outcome::Retry(error) => {
                 let reason = format!("gave up after {} attempts: {error}", row.attempts);
+                return self.dead(row, reason);
+            }
+            Outcome::RetryAfter(delay, reason) if row.attempts < i64::from(max) => {
+                let wait_ms = millis(delay.min(MAX_RETRY_AFTER));
+                let group = self
+                    .retry_after
+                    .entry(wait_ms)
+                    .or_insert_with(|| (Vec::new(), String::new()));
+                group.0.push(row.id);
+                group.1 = reason;
+                report.retried += 1;
+                "retried"
+            }
+            Outcome::RetryAfter(_, reason) => {
+                let reason = format!("gave up after {} attempts: {reason}", row.attempts);
                 return self.dead(row, reason);
             }
             Outcome::Dead(reason) => return self.dead(row, reason),
@@ -79,6 +102,10 @@ impl Settle {
         for (attempts, (ids, error)) in &self.retry {
             let attempts = u32::try_from(*attempts).unwrap_or(u32::MAX);
             let retry_at = now.saturating_add(millis(settings.backoff(attempts)));
+            outbox::release(db, token, ids, retry_at, error, false).await?;
+        }
+        for (wait_ms, (ids, error)) in &self.retry_after {
+            let retry_at = now.saturating_add(*wait_ms);
             outbox::release(db, token, ids, retry_at, error, false).await?;
         }
         let retry_at = now.saturating_add(millis(unavailable_backoff));

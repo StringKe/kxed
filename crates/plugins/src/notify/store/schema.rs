@@ -120,7 +120,7 @@ fn widen_statements(dialect: SqlDialect) -> Vec<String> {
 }
 
 /// MySQL 与 TiDB 没有 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其余方言单独建。
-pub(super) fn create_statements(dialect: SqlDialect) -> Vec<String> {
+pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
     let mysql = dialect.is_mysql_family();
     let (id, options) = match dialect {
         SqlDialect::Postgres => ("id BIGSERIAL PRIMARY KEY", ""),

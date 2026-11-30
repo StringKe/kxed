@@ -205,7 +205,12 @@ fn notify_plugin() -> NotifyPlugin {
 }
 ```
 
-重试与幂等去重：`ChannelDelivery::outbox_id` 在跨进程重试期间保持不变，可传给下游网关作幂等键；返回 `NotExecuted` / `Indeterminate`（如 503、502、429、超时）自动按指数退避重试至 `notify.max_attempts` 后移入死信，返回 `Settled`（如 4xx 号码格式错误）直接移入死信。
+重试与幂等去重：`ChannelDelivery::outbox_id` 在跨进程重试期间保持不变，可传给下游网关作幂等键；通道可覆写 `NotifyChannel::deliver_outcome` 返回 `ChannelOutcome::Delivered`、`ChannelOutcome::Dropped`（用于浏览器订阅或设备令牌已失效等场景，记 `outcome="dropped"` 且不进入死信队列）或 `ChannelOutcome::RetryAfter(delay)`（遵从上游 `Retry-After` 精确退避）。直接返回 `Err` 时，`NotExecuted` / `Indeterminate` 按指数退避重试至 `notify.max_attempts` 后移入死信，`Settled` 直接移入死信。
+
+### Web Push 与 FCM 推送通道
+
+- **Web Push（`notify-webpush`）**：基于 `ring` 实现 RFC 8292 P-256 ES256 VAPID JWT 与 RFC 8291 `aes128gcm` 内容加密，按 `WebPushConfig` 构造 `WebPushChannel` 投递 `WebPushMessage`（含 `WebPushSubscription` 与 `WebPushUrgency`）。默认开启公网目标校验防 SSRF，遇 410/404 失效订阅自动调用失效回调并返回 `ChannelOutcome::Dropped`，遇 429/503 携带 `Retry-After` 时返回 `ChannelOutcome::RetryAfter`。
+- **FCM HTTP v1（`notify-fcm`）**：基于 `ring` RS256 签发 Google Service Account JWT 并通过 `ArcSwap` 单飞缓存 OAuth2 访问令牌，按 `FcmConfig` 构造 `FcmChannel` 投递 `FcmMessage`。遇 401 自动强制重刷令牌并重试一次，遇 404/`UNREGISTERED` 自动触发失效回调并返回 `ChannelOutcome::Dropped`，遇 `QUOTA_EXCEEDED` 返回 `RetryAfter` 或可重试限流错误。
 
 ### 邮件通道与大附件
 
@@ -329,7 +334,7 @@ fn database() -> SeaOrmPlugin {
 
 | 指标 | 含义 |
 | --- | --- |
-| `kxed_notify_deliveries_total{channel,outcome}` | 各通道投递计数（`delivered`/`offline`/`unconfirmed`/`retried`/`unavailable`/`failed`） |
+| `kxed_notify_deliveries_total{channel,outcome}` | 各通道投递计数（`delivered`/`dropped`/`offline`/`unconfirmed`/`retried`/`unavailable`/`failed`） |
 | `kxed_notify_dead_letters_total{channel}` | 累计进入死信队列的通知数 |
 | `kxed_notify_outbox_pending_rows{channel}` | 当前待投递积压行数（每 5s 刷新，封顶 100,000） |
 | `kxed_notify_outbox_oldest_age_seconds{channel}` | 最早一条未投递记录的等待秒数 |

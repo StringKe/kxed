@@ -17,6 +17,8 @@ mod local;
 mod plugin;
 mod settings;
 mod store;
+#[cfg(feature = "object-store-tus")]
+mod tus;
 #[cfg(feature = "object-store-multipart")]
 mod upload;
 
@@ -26,6 +28,7 @@ pub use local::LocalStoreConfig;
 pub use object_store;
 /// 对象 key：`ObjectPath::from("avatars/42")` 按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
 pub use object_store::path::Path as ObjectPath;
+pub use object_store::signer::SignedUrlOptions;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
 pub use settings::ObjectStoreConfig;
 #[cfg(feature = "fuzz")]
@@ -34,6 +37,14 @@ pub use store::fuzz_entry;
 pub use store::{
     ObjectPage, ObjectReader, ObjectStoreClient, ObjectStoreError, ObjectStoreMirrorPolicy,
     ObjectWriter, VariantSpec, MAX_LIST_PAGE,
+};
+#[cfg(feature = "object-store-tus")]
+#[cfg_attr(docsrs, doc(cfg(feature = "object-store-tus")))]
+pub use tus::{
+    CacheTusSessionStore, TusCompletedUpload, TusConfig, TusCreateRequest, TusError, TusHooks,
+    TusService, TusSession, TusSessionLock, TusSessionStore, TusSweepReport, DEFAULT_LOCK_LEASE,
+    DEFAULT_LOCK_WAIT, DEFAULT_MAX_PATCH_BYTES, DEFAULT_MAX_SIZE_BYTES, DEFAULT_PART_SIZE_BYTES,
+    DEFAULT_SESSION_LIFETIME, DEFAULT_STAGING_PREFIX, MIN_PART_SIZE_BYTES, TUS_VERSION,
 };
 #[cfg(feature = "object-store-multipart")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store-multipart")))]

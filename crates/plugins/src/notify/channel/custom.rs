@@ -6,10 +6,35 @@ use kxed_core::{AppCtx, CallFailure, FailureClass};
 use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-/// 应用登记的通知通道（短信、Slack、邮件），经 `NotifyPlugin::with_channel(name, channel)` 登记，`Channels::custom(name)` 选用。
-/// 与在线推送走同一张 outbox 与 relay：成功删除行；错误按 [`CallFailure::class`] 结算，`Settled` 直接进死信，其余计一次尝试、按 `notify.*` 退避重试，次数用尽进死信。投递至少一次，实现方用 `outbox_id` 去重。
+/// 通道单次投递的非失败结局。
+/// [`Self::Dropped`] 表示终端已失效或退订，由 relay 正常移除 outbox 且绝不进入死信；[`Self::RetryAfter`] 表示上游要求按指定时长限速等待后重试。
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ChannelOutcome {
+    Delivered,
+    Dropped { reason: String },
+    RetryAfter { delay: Duration, reason: String },
+}
+
+impl ChannelOutcome {
+    pub fn dropped(reason: impl Into<String>) -> Self {
+        Self::Dropped {
+            reason: reason.into(),
+        }
+    }
+
+    pub fn retry_after(delay: Duration, reason: impl Into<String>) -> Self {
+        Self::RetryAfter {
+            delay,
+            reason: reason.into(),
+        }
+    }
+}
+
+/// 应用登记的通知通道（短信、Slack、邮件、推送），经 `NotifyPlugin::with_channel(name, channel)` 登记，`Channels::custom(name)` 选用。
+/// 与在线推送走同一张 outbox 与 relay：成功或 `Dropped` 删除行；`RetryAfter` 按指定等待重新排队；错误按 [`CallFailure::class`] 结算，`Settled` 直接进死信，其余计一次尝试、按 `notify.*` 退避重试，次数用尽进死信。投递至少一次，实现方用 `outbox_id` 去重。
 pub trait NotifyChannel: Send + Sync + 'static {
     type Error: CallFailure + Send + 'static;
 
@@ -22,6 +47,19 @@ pub trait NotifyChannel: Send + Sync + 'static {
         ctx: &AppCtx,
         delivery: &ChannelDelivery,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// 返回精细投递结局；默认委托给 [`Self::deliver`] 并在成功时返回 [`ChannelOutcome::Delivered`]。
+    fn deliver_outcome(
+        &self,
+        ctx: &AppCtx,
+        delivery: &ChannelDelivery,
+    ) -> impl Future<Output = Result<ChannelOutcome, Self::Error>> + Send {
+        async move {
+            self.deliver(ctx, delivery)
+                .await
+                .map(|()| ChannelOutcome::Delivered)
+        }
+    }
 }
 
 /// 交给 [`NotifyChannel::deliver`] 的一次投递。`outbox_id` 是幂等键：同一行重试与被其他进程接手时不变，死信重放按新行投递，键随之改变。`body` 是 `Notification::to_channel(name)` 的返回值，`attempts` 含本次。
@@ -50,8 +88,19 @@ impl<C: NotifyChannel> ErasedChannel for C {
 
     fn deliver<'a>(&'a self, ctx: &'a AppCtx, delivery: &'a ChannelDelivery) -> DeliverFuture<'a> {
         Box::pin(async move {
-            match NotifyChannel::deliver(self, ctx, delivery).await {
-                Ok(()) => Outcome::Done("delivered"),
+            match NotifyChannel::deliver_outcome(self, ctx, delivery).await {
+                Ok(ChannelOutcome::Delivered) => Outcome::Done("delivered"),
+                Ok(ChannelOutcome::Dropped { reason }) => {
+                    tracing::debug!(
+                        notification_id = %delivery.notification_id,
+                        reason = %reason,
+                        "notify delivery dropped"
+                    );
+                    Outcome::Done("dropped")
+                }
+                Ok(ChannelOutcome::RetryAfter { delay, reason }) => {
+                    Outcome::RetryAfter(delay, reason)
+                }
                 Err(error) => settle(&error),
             }
         })

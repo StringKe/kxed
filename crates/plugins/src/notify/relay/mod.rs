@@ -24,13 +24,14 @@ static RELAY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 const STATUS_INTERVAL: Duration = Duration::from_secs(5);
 const PRUNE_INTERVAL: Duration = Duration::from_secs(60);
 
-/// 一轮领取的结果。`released` 是领到但没来得及投递、已交还的行数。
+/// 一轮领取的结果。`released` 是领到但没来得及投递、已交还的行数，`dropped` 是因终端失效或退订而正常丢弃的行数。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RelayReport {
     pub claimed: u64,
     pub delivered: u64,
     pub offline: u64,
     pub unconfirmed: u64,
+    pub dropped: u64,
     pub retried: u64,
     pub unavailable: u64,
     pub dead_lettered: u64,
@@ -40,7 +41,7 @@ pub struct RelayReport {
 impl RelayReport {
     /// 领到了行却一条都没处理掉，而且投递面不可用：托管循环据此退避。
     fn stalled(&self) -> bool {
-        self.unavailable > 0 && self.delivered + self.offline + self.unconfirmed == 0
+        self.unavailable > 0 && self.delivered + self.offline + self.unconfirmed + self.dropped == 0
     }
 }
 

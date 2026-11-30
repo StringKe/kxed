@@ -11,6 +11,18 @@ use object_store::local::LocalFileSystem;
 use std::sync::Arc;
 
 impl ObjectStoreClient {
+    /// 进程内存里的存储，供本机开发与测试使用：对象随进程退出消失，多进程之间不共享，不能签名 URL。
+    /// 集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动。
+    pub fn memory() -> Self {
+        let store = Arc::new(object_store::memory::InMemory::new());
+        Self {
+            multipart: Some(store.clone()),
+            process_local: true,
+            sorted_listing: true,
+            ..Self::new(store)
+        }
+    }
+
     /// 本机目录 `root` 下的存储，`object_store.local.root` 走这里：目录不存在时创建，每次写入 fsync 后才返回；建不成目录是配置错误。
     /// 对象只在这台机器上，不能签名 URL；集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动。
     pub fn local(root: impl AsRef<std::path::Path>) -> Result<Self, ConfigError> {
@@ -77,6 +89,7 @@ impl ObjectStoreClient {
         })?);
         Ok(Self {
             signer: Some(s3.clone()),
+            multipart: Some(s3.clone()),
             timeout: settings.timeout,
             sorted_listing: true,
             ..Self::new(s3)

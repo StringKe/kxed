@@ -17,6 +17,7 @@ pub const EXEMPT: &[&str] = &[
     "AuthEvent",
     "AuthorizeReason",
     "Cell",
+    "ChannelOutcome",
     "ClientKind",
     "CloseReason",
     "CodeSyntax",

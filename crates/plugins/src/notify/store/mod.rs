@@ -6,7 +6,10 @@ mod dead_prune;
 pub(crate) mod notifications;
 pub(crate) mod outbox;
 mod recipients;
+#[cfg(not(test))]
 mod schema;
+#[cfg(test)]
+pub(crate) mod schema;
 pub(crate) mod sql;
 
 pub use backlog::MAX_COUNTED_PENDING_ROWS;

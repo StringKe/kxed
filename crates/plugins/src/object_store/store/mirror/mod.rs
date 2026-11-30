@@ -88,7 +88,7 @@ impl ObjectStoreClient {
     }
 
     /// 把主存储里 `path` 的当前内容复制到镜像；`copy` 与分片上传 `finish` 之后都用它，镜像不必有源 key。
-    pub(super) async fn mirror_object(&self, path: &Path) -> Result<(), ObjectStoreError> {
+    pub(crate) async fn mirror_object(&self, path: &Path) -> Result<(), ObjectStoreError> {
         let Some(mirror) = &self.mirror else {
             return Ok(());
         };

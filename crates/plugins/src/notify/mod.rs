@@ -34,6 +34,8 @@ mod commands;
 mod config;
 mod ctx;
 mod error;
+#[cfg(feature = "notify-fcm")]
+mod fcm;
 mod inbox;
 mod log_gate;
 mod notification;
@@ -43,6 +45,8 @@ mod send;
 #[cfg(all(feature = "notify", feature = "mail"))]
 mod smtp;
 mod store;
+#[cfg(feature = "notify-webpush")]
+mod webpush;
 
 #[cfg(any(
     feature = "notify-http",
@@ -56,11 +60,16 @@ mod store;
     )))
 )]
 pub use channel::HttpChannel;
-pub use channel::{ChannelDelivery, NotifyChannel};
+pub use channel::{ChannelDelivery, ChannelOutcome, NotifyChannel};
 pub use channels::Channels;
 pub use config::{NotifyConfig, MAX_BATCH_SIZE};
 pub use ctx::AppCtxNotify;
 pub use error::NotifyError;
+#[cfg(feature = "notify-fcm")]
+#[cfg_attr(docsrs, doc(cfg(feature = "notify-fcm")))]
+pub use fcm::{
+    FcmChannel, FcmConfig, FcmError, FcmMessage, DEFAULT_FCM_ENDPOINT_BASE, DEFAULT_FCM_TOKEN_URI,
+};
 pub use inbox::{DatabaseNotification, Notifications};
 pub use notification::{
     Notification, Recipient, MAX_BODY_BYTES, MAX_NAME_BYTES, MAX_RECIPIENT_ID_BYTES,
@@ -75,6 +84,13 @@ pub use smtp::{SmtpChannel, SmtpChannelAttachment, SmtpChannelMessage};
 pub use store::{
     ChannelStatus, DeadLetter, DeadLetterReplay, NotifyStore, RecipientUpdate, DEAD_LETTER_TABLE,
     MAX_COUNTED_PENDING_ROWS, MAX_PURGE_IDS, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
+};
+#[cfg(feature = "notify-webpush")]
+#[cfg_attr(docsrs, doc(cfg(feature = "notify-webpush")))]
+pub use webpush::{
+    encrypt_web_push_payload, sign_vapid_jwt, WebPushChannel, WebPushConfig, WebPushError,
+    WebPushMessage, WebPushSubscription, WebPushUrgency, DEFAULT_VAPID_EXPIRATION,
+    DEFAULT_WEBPUSH_TTL, MAX_VAPID_EXPIRATION, MAX_WEBPUSH_PAYLOAD_BYTES,
 };
 
 #[cfg(doctest)]
