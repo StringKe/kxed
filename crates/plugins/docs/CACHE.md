@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `cache` 特性（多实例共享 Redis 缓存时改开 `cache-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.3-alpha", features = ["cache"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `cache` 特性（多实例共享 Redis 缓存时改开 `cache-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.4-alpha", features = ["cache"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.3-alpha", features = ["cache", "cache-redis"] }
+kxed = { version = "0.0.4-alpha", features = ["cache", "cache-redis"] }
 ```
 
 在应用配置文件中选择缓存后端（单机默认 `memory`，集群配 `redis`）：

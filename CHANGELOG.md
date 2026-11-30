@@ -6,6 +6,31 @@
 
 暂无未发布变更。
 
+## [0.0.4-alpha]
+
+### 核心协议、多站点策略与底座健壮性
+
+- **前置多站点策略与泛域名路由（`kxed-core`、`kxed`、`session`、`security`）**：新增 `SitePolicy` 前置请求策略（含 `SiteSessionPolicy`、`SiteSessionCookieOverride`、`SiteSameSite`、`SiteSecurityPolicy`、`SiteCsrfPolicy`、`SiteLocalePolicy`）、`RawRequestUri` 未解码原始 URI 提取器与 `HostCaptures` 主机参数提取器；`Router` 新增 `hosts`、`host_pattern` 泛域名匹配与 `host_redirect`；`SessionPlugin` 支持 `Partitioned`（CHIPS）Cookie 属性、`Stateless` 零 Cookie 无状态模式及按 Host 覆写；`SecurityPlugin` 支持按 Host 追加 CSP `frame-ancestors` 及 iframe 同步器令牌 CSRF 模式。
+- **底座健壮性与性能修复**：`spreadsheet` 改为真流式分批读写消除整表入内存瓶颈；`rollups` 与 `cache` 补齐分布式写锁后台续租与 TiDB 会话快照复位护栏；`seaorm` 新增 `FoundOf<E, C>` / `FoundWithTrashedOf<E, C>` 具名数据库连接绑定；`batch-ingest-redis` 改用原子 Lua 批入队并补齐 `DeadLetterPolicy` 死信分类策略；`device` 支持 64 MiB 规则流式热重载与 16 分片 LRU 缓存；`rpc-jsonrpc` 批量请求派生确定性子幂等键；`livecell::document` 新增结构化 `HeadTag` 彻底清理 HTML 字符串反解析。
+
+### 认证解耦、独立 OTP 缓存插件与第三方登录
+
+- **`AuthPlugin` / `Fly` 账户体系解耦（`auth`、`livecell-fly`）**：`AuthPlugin` 默认不再强绑 `kxed_users` 内建密码表，仅在显式 `.with_accounts()` 或挂载 `AccountApiPlugin` 时暴露密码登录与账户接口；`RecentAuth` 升级为凭证无关通用重认证原语；新增身份无关三维防撞库 `AuthRateLimiter`；`Fly` 管理后台登录与账户契约全面支持无密码与外部身份登录。
+- **独立通用一次性验证码插件（`otp`）**：新增独立于认证的 `OtpPlugin` / `OtpService`（`ctx.otp()?`），默认基于 `CachePlugin` 实现 `CacheOtpStore` 并开放 `OtpStore` 扩展契约，支持纯数字、大小写字母数字、自定义字符集与长度、高熵 URL 令牌五种 `OtpFormat`，采用 CSPRNG 拒绝采样、域隔离加盐 SHA-256 摘要、冷却限频、错误锁定与并发防双花。
+- **OAuth2 / OIDC 与第三方身份绑定（`auth-oauth`）**：新增 `OAuthClient`（授权码流 + PKCE + `state`/`nonce` 防重放）、基于 `ArcSwap` 的单飞 `JwksCache`、移动端 ID Token 直换、Telegram Login Widget 验签与 `OAuthIdentityStore` / `SqlOAuthIdentityStore`（严防未验证邮箱自动合并接管与解绑最后一个登录因子自锁）。
+
+### 国际化全链路、SEO 整页缓存与对象存储/推送扩展
+
+- **国际化全链路与动态翻译覆盖（`i18n`、`i18n-db`、`seaorm`、`livecell`）**：为 `Locale` 补齐 `TextDirection`（LTR/RTL）并全链路同步至 Livecell 页面、错误页与浏览器端 `locale.ts`（同步修复 Bidi 隔离）；`Router` 新增 `localized_routes` 与 `localized_root_redirect` 路径语言前缀路由；新增 `i18n-db` 动态翻译覆盖表（`DynamicTranslations` + `OverlayCatalog` + `ArcSwap` 热切换与跨节点广播）；SeaORM 新增泛型多语言列 `Translatable<T>`。
+- **SEO 元信息、防投毒整页缓存与流式 Sitemap（`kxed-core`、`cache-http`、`templates`、`livecell`、`kxed`）**：新增跨模板与 Livecell 共享的 `PageHead`（OpenGraph、TwitterCard、多语言 `hreflang` 与防注入 `json_ld`）；新增 `cache-http` 防投毒匿名整页响应缓存中间件 `ResponseCacheLayer`（单飞防击穿 + ETag 304）与 Livecell `cacheable_page`；新增流式自动分片 `kxed::http::sitemap::{SitemapWriter, SitemapIndexWriter}`。
+- **对象存储 Multipart 透传与 TUS 1.0 断点续传（`object-store`、`object-store-tus`）**：`ObjectStoreClient` 开放 `multipart_store()`、`is_read_only()` 与 `SignedUrlOptions`；新增 `object-store-tus` 实现 TUS 1.0.0 断点续传服务端（`OPTIONS`/`POST`/`HEAD`/`PATCH`/`DELETE`、`creation`/`termination`/`checksum`、`CacheTusSessionStore` 分布式锁与乐观锁、小文件自动单次 `put` 退化及 `sweep_expired` 孤儿清理）。
+- **通知投递结局扩展与 Web Push / FCM 通道（`notify`、`notify-webpush`、`notify-fcm`）**：`NotifyChannel::deliver_outcome` 新增 `ChannelOutcome::{Delivered, Dropped, RetryAfter}`，使失效订阅与设备令牌自动丢弃不进死信并支持上游 `Retry-After` 精确退避；新增纯 `ring` 实现的 `WebPushChannel`（RFC 8292 ES256 VAPID + RFC 8291 `aes128gcm` + 公网防 SSRF）与 `FcmChannel`（FCM HTTP v1 + RS256 Service Account `ArcSwap` 单飞令牌缓存）。
+
+### Livecell 全自定义表单控件与官网体验改进
+
+- **SDUI 全自定义表单控件（`kxed-livecell`）**：全仓消除依赖浏览器原生弹窗/样式的表单输入控件，将 `Select`（含表单、分页、表格筛选、可编辑列与 Fly Token 有效期）、`DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker`、`ColorPicker`、`Slider` 与 `NumberInput` 统一升级为风格一致的自研自定义浮层与交互控件。
+- **手机号掩码输入与组件展厅体验修复（`kxed-livecell`、`examples/site`）**：修复手机号 `MaskInput` 掩码模板导致无法输入数字的缺陷并优化掩码退格交互；修复官网 `/components#<id>` 锚点直达、左栏高亮、分类筛选自动展开及卡片 `overflow` 裁切弹出浮层的问题。
+
 ## [0.0.3-alpha]
 
 ### Layer 0 通用工具库与核心协议增强

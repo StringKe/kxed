@@ -21,7 +21,7 @@
 
 ```toml
 [dependencies]
-kxed-livecell = { version = "0.0.3-alpha", features = ["sdui"] }
+kxed-livecell = { version = "0.0.4-alpha", features = ["sdui"] }
 ```
 
 在 `kxed` 主包中启用对应 feature 后，直接经由 `kxed` 的 re-export 接入运行时、SDUI、Fly 与宿主插件。

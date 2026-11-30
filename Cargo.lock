@@ -3060,7 +3060,7 @@ dependencies = [
 
 [[package]]
 name = "kxed"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "anstream",
  "anstyle",
@@ -3130,7 +3130,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-bench"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "bytes",
  "futures-util",
@@ -3150,7 +3150,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-chitchat"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3167,7 +3167,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-core"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "aes-gcm 0.11.1",
  "async-stream",
@@ -3226,7 +3226,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-duration"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "jiff",
  "serde",
@@ -3235,7 +3235,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-consensus-ledger"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
  "postcard",
@@ -3248,14 +3248,14 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-custom-tcp-framer"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
 name = "kxed-example-fly-tenant"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "futures-util",
  "garde",
@@ -3266,7 +3266,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-full-admin"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
  "tempfile",
@@ -3274,14 +3274,14 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-full-backend"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
 name = "kxed-example-grpc"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "futures-util",
  "kxed",
@@ -3294,14 +3294,14 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-hello"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
 name = "kxed-example-http-features"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "futures-util",
  "kxed",
@@ -3312,7 +3312,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-livecell-cluster"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
  "subtle",
@@ -3320,14 +3320,14 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-livecell-custom-field"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
 name = "kxed-example-livecell-foundation"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "garde",
  "kxed",
@@ -3335,7 +3335,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-mailer"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
  "lettre",
@@ -3343,21 +3343,21 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-mcp"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
 name = "kxed-example-plugin-lifecycle"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
 name = "kxed-example-plugin-stack"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
  "kxed-plugins",
@@ -3366,7 +3366,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-procedure-cluster"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
  "tempfile",
@@ -3374,7 +3374,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-resident-sql"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
  "tempfile",
@@ -3382,7 +3382,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-result-dispatch"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
  "tempfile",
@@ -3390,7 +3390,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-rpc-clients"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "futures-util",
  "kxed",
@@ -3398,7 +3398,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-search"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
  "tempfile",
@@ -3406,7 +3406,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-site"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "futures-util",
  "garde",
@@ -3416,28 +3416,28 @@ dependencies = [
 
 [[package]]
 name = "kxed-example-task-queues"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
 name = "kxed-example-webhook"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
 name = "kxed-fly-dashboard"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
 name = "kxed-fred"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -3464,7 +3464,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-i18n"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg 0.14.2",
@@ -3483,7 +3483,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-livecell"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "ammonia",
  "argon2",
@@ -3527,7 +3527,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-macros"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "kxed-duration",
  "proc-macro-crate",
@@ -3538,7 +3538,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-plugins"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "aes-gcm 0.11.1",
  "arc-swap",
@@ -3663,7 +3663,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-runtime"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3721,7 +3721,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-sea-orm"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3754,7 +3754,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-sea-orm-migration"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "async-trait",
  "kxed-sea-orm",
@@ -3765,7 +3765,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-smoke"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "futures-util",
  "kxed",
@@ -3776,7 +3776,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-utils"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
@@ -7891,7 +7891,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 dependencies = [
  "aho-corasick",
  "anyhow",

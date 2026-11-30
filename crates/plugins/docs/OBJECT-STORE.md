@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的对象存储与文件上传特性（Livecell 上传组件开启 `livecell-object-store` 时自动包含；独立组装可依赖 `kxed-plugins = { version = "0.0.3-alpha", features = ["object-store", "object-store-multipart"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的对象存储与文件上传特性（Livecell 上传组件开启 `livecell-object-store` 时自动包含；独立组装可依赖 `kxed-plugins = { version = "0.0.4-alpha", features = ["object-store", "object-store-multipart"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.3-alpha", features = [
+kxed = { version = "0.0.4-alpha", features = [
     "object-store",
     "multipart",
 ] }

@@ -18,12 +18,12 @@ flowchart LR
 ```toml
 [package]
 name = "guide-notifications"
-version = "0.0.3-alpha"
+version = "0.0.4-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.3-alpha", features = ["seaorm-sqlite", "seaorm-migration", "notify"] }
+kxed = { version = "0.0.4-alpha", features = ["seaorm-sqlite", "seaorm-migration", "notify"] }
 ```
 
 第 2 步：新建 `config/database.toml`（通知表与业务表共用这个库，记得把 `billing.sqlite*` 加入 `.gitignore`）：
@@ -197,7 +197,7 @@ curl --fail --silent http://127.0.0.1:8080/users/bob/notifications/unread; echo
 
 ```toml
 [dev-dependencies]
-kxed = { version = "0.0.3-alpha", features = ["testing"] }
+kxed = { version = "0.0.4-alpha", features = ["testing"] }
 ```
 
 第 2 步：新建 `src/tests.rs`：
