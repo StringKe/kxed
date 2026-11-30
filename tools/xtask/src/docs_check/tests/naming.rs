@@ -275,6 +275,7 @@ fn command_paths_end_with_an_action_and_destructive_actions_are_marked() {
         ("search status", false),
         ("fly user password", false),
         ("rpc ts", false),
+        ("vite plugin", false),
     ]
     .into_iter()
     .map(|(path, destructive)| (path.to_owned(), destructive))

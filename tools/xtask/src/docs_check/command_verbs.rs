@@ -34,7 +34,8 @@ pub fn check(shipped: &BTreeMap<String, bool>, samples: &BTreeSet<String>) -> Ve
             }
             continue;
         }
-        let generator = segments[0] == "rpc" && RPC_TARGETS.contains(&last);
+        let generator = (segments[0] == "rpc" && RPC_TARGETS.contains(&last))
+            || segments == ["vite", "plugin"];
         if !VERBS.contains(&last) && !generator {
             failures.push(format!("command `{path}` ends with `{last}`, which is not an action; end it with one of {} (docs/NAMING.md section 8)", VERBS.join(", ")));
         }

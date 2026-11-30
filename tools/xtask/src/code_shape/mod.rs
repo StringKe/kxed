@@ -38,7 +38,7 @@ const GENERATED_NAMES: &[&str] = &["npm-shrinkwrap.json", "package-lock.json", "
 /// vendor 文件逐字节等于上游发布物，校验值记在同目录 README。
 const THIRD_PARTY: &str = "third_party/";
 const VENDORED_ASSETS: &str = "/assets/vendor/";
-/// 客户端生成器的 golden 产物逐字节等于生成器输出，由生成器的测试比对，形状跟随生成器。
+/// 客户端生成器与 `vite plugin` 的 golden 产物逐字节等于命令输出，由对应测试比对，形状跟随产物本身。
 const GENERATED_CLIENTS: &str = "/tests/generated/";
 
 pub fn run(args: Vec<String>) -> Result<()> {

@@ -106,6 +106,7 @@ fn patched_upstream_crates_and_vendored_assets_are_not_audited() {
     assert!(!is_owned(
         "plugins/rpc-ts/client/tests/generated/kxed-rpc.ts"
     ));
+    assert!(!is_owned("crates/plugins/tests/generated/kxed-vite.ts"));
     assert!(is_owned("plugins/rpc-ts/client/tests/generated.test.ts"));
 }
 

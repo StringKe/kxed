@@ -207,6 +207,7 @@ order  7
 | `rpc php [--namespace <name>] [--check] <server.json> <out/KxedRpc.php>` | facade feature `rpc-php`（编进 binary 就出现） | 根据接口描述文件生成基于 PSR-18 的单文件 PHP 客户端，见 [PHP 客户端生成](../../crates/plugins/docs/RPC-PHP.md) |
 | `rpc list` | `ProcedurePlugin`（内置） | 列出全部 procedure 的读写类型、暴露路径、所需角色权限与运行位置 |
 | `rpc plan` | `ProcedurePlugin`（内置） | 打印每个 procedure 在桌面端本机或远端服务的放置决策（前缀不匹配时报 `rpc_placement_conflict`，见 [配置预检](../CONFIGURATION.md#配置预检)） |
+| `vite plugin [--check] [--rev] [out.ts]` | facade feature `vite`（编进 binary 就出现） | 输出或校验单文件 Vite 集成插件 `kxed-vite.ts`；`--rev` 打印内嵌版本标识，`-` 输出到标准输出 |
 
 所有命令都支持几个通用选项：`--json` 输出机器可读的 JSON（方便接 `jq` 或脚本），`--env <name>` 切换配置环境，`-v` / `-vv` 在标准错误流打印运行日志。分页列表命令默认 `--limit` 为 64（最大 256），返回结果带 `next` 游标时传给 `--after` 翻下一页；如果传了不存在的任务名或队列名，命令会直接以退出码 `64` 报错并列出合法名字，不会静默返回空表。
 

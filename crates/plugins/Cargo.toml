@@ -646,6 +646,8 @@ templates = [
 ]
 templates-autoreload = ["templates", "dep:tokio"]
 
+vite = ["rpc-ts"]
+
 [dependencies]
 kxed-core.workspace = true
 kxed-duration = { workspace = true, default-features = true, optional = true }
@@ -1160,6 +1162,11 @@ required-features = ["spreadsheet-xlsx", "livecell-fly-seaorm", "seaorm-migratio
 name = "templates_integration"
 path = "tests/templates/integration/main.rs"
 required-features = ["templates-autoreload", "security"]
+
+[[test]]
+name = "vite_integration"
+path = "tests/vite/integration/main.rs"
+required-features = ["vite"]
 
 [package.metadata.docs.rs]
 all-features = true

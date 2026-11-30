@@ -112,3 +112,6 @@ pub mod state_machine;
 #[cfg(feature = "templates")]
 #[cfg_attr(docsrs, doc(cfg(feature = "templates")))]
 pub mod templates;
+#[cfg(feature = "vite")]
+#[cfg_attr(docsrs, doc(cfg(feature = "vite")))]
+pub mod vite;

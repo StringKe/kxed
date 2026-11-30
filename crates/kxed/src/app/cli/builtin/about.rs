@@ -233,6 +233,7 @@ features!(
     "search-typesense",
     "templates",
     "templates-autoreload",
+    "vite",
     "utils-compression",
     "utils-crypto",
     "utils-crypto-rsa",
