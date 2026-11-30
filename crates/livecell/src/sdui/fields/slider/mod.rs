@@ -149,7 +149,9 @@ impl Slider {
             thumb_attrs = thumb_attrs.aria("disabled", "true");
         }
         if readonly {
-            thumb_attrs = thumb_attrs.aria("readonly", "true");
+            thumb_attrs = thumb_attrs
+                .aria("readonly", "true")
+                .data("kxed-readonly", "true");
         }
         let thumb = HtmlDiv::new()
             .with_attributes(thumb_attrs)

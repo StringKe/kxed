@@ -70,7 +70,6 @@
   gap: var(--kxed-space-2);
   width: 100%;
   padding-block: var(--kxed-space-1);
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-select-panel .kxed-select-option[aria-selected="true"]::after {

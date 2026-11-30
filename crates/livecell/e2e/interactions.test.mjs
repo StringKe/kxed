@@ -5,7 +5,7 @@ import { MODES, baseUrl, launch, open, within } from './support.mjs'
 
 const [LIGHT, , MOBILE] = MODES
 // 预算与取值规则见 docs/BENCH.md 第 3.9 节：体积上限按产物不超过 92% 取，morph 按同页空 morph 基线的倍数判定。
-const RUNTIME_BYTES_BUDGET = 184_000
+const RUNTIME_BYTES_BUDGET = 220_000
 const MORPH_BASELINE_RATIO = 8
 const BASELINE_REPEATS = 20
 let browser

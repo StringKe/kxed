@@ -24,7 +24,10 @@ pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxStat
     trigger = if state.disabled {
         trigger.aria("disabled", "true").tabindex(-1)
     } else if state.readonly {
-        trigger.aria("readonly", "true").tabindex(0)
+        trigger
+            .aria("readonly", "true")
+            .data("kxed-readonly", "true")
+            .tabindex(0)
     } else {
         trigger
             .tabindex(0)

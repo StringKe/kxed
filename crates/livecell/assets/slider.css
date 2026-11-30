@@ -1,6 +1,7 @@
 /* 自定义 Slider：Mantine 风格轨道、主色已填充条、刻度点、可拖拽可聚焦拇指与浮标数值提示，几何尺寸随 --kxed-check-size 与字段档位联动。 */
 
 .kxed-slider-root {
+  --kxed-slider-direction: to right;
   --kxed-slider-rail: var(--kxed-gray-2);
   --kxed-slider-rail: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
   --kxed-slider-track-height: calc(var(--kxed-check-size) * 0.3);
@@ -8,6 +9,10 @@
   gap: var(--kxed-space-2);
   width: 100%;
   user-select: none;
+}
+
+.kxed-slider-root:dir(rtl) {
+  --kxed-slider-direction: to left;
 }
 
 .kxed-slider-track {

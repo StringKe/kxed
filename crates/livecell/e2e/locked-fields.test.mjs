@@ -100,10 +100,10 @@ test('readonly and disabled text, markdown and rich text fields share one locked
   })
 })
 
-// 浏览器不认 checkbox、switch、select、radio、range 与 color 的 readonly：只读时渲染为 disabled 加 data-kxed-readonly，鼠标与键盘都改不了值，未勾选的方框取只读底而不是禁用色。
+// 选择类与自定义取色/滑块/下拉控件在只读态下拦截鼠标与键盘修改，保持原值与只读外观而不呈现禁用色。
 test('readonly checkbox, switch, select, radio, slider and color picker ignore clicks and keys', async () => {
   await within(await open(browser, PATH, LIGHT), async (page) => {
-    const selectors = ['#frozen_agree', '#frozen_active', '#frozen_status', '#frozen_tier-0', '#frozen_tier-1', '#frozen_volume', '#frozen_color']
+    const valueSelectors = ['#frozen_agree', '#frozen_active', '#frozen_status', '#frozen_tier-0', '#frozen_tier-1', '#frozen_volume', '#frozen_color']
     const values = () =>
       page.evaluate(
         (all) =>
@@ -111,27 +111,37 @@ test('readonly checkbox, switch, select, radio, slider and color picker ignore c
             const control = document.querySelector(selector)
             return ['checkbox', 'radio'].includes(control.type) ? control.checked : control.value
           }),
-        selectors,
+        valueSelectors,
       )
     const before = await values()
     assert.deepEqual(before, [true, true, 'open', true, false, '40', '#228be6'])
-    for (const selector of selectors) {
+    const interactiveTargets = [
+      ['#frozen_agree', 'true', 'true'],
+      ['#frozen_active', 'true', 'true'],
+      ['[data-livecell-field="frozen_status"] .kxed-select-trigger', 'true', 'true'],
+      ['#frozen_tier-0', 'true', null],
+      ['#frozen_tier-1', 'true', null],
+      ['[data-livecell-field="frozen_volume"] .kxed-slider-thumb', 'true', 'true'],
+      ['[data-livecell-field="frozen_color"] .kxed-color-swatch-trigger', null, null],
+    ]
+    for (const [selector, readonlyMarker, announced] of interactiveTargets) {
       const control = page.locator(selector)
-      assert.equal(await control.getAttribute('data-kxed-readonly'), 'true', `${selector} is rendered readonly`)
-      const announced = selector.startsWith('#frozen_tier') || selector === '#frozen_color' ? null : 'true'
-      assert.equal(await control.getAttribute('aria-readonly'), announced, `${selector} aria-readonly only where ARIA allows it`)
+      if (readonlyMarker) assert.equal(await control.getAttribute('data-kxed-readonly'), readonlyMarker, `${selector} is rendered readonly`)
+      if (readonlyMarker) assert.equal(await control.getAttribute('aria-readonly'), announced, `${selector} aria-readonly only where ARIA allows it`)
       const box = await control.boundingBox()
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
       await control.evaluate((element) => element.focus())
       for (const key of ['Space', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
     }
+    assert.equal(await page.locator('#frozen_color').evaluate((input) => input.readOnly && !input.disabled), true)
     assert.deepEqual(await values(), before, 'no readonly choice control changed its value')
-    for (const selector of ['#frozen_agree', '#frozen_active', '#frozen_tier-1', '#frozen_volume', '#frozen_color']) {
+    for (const selector of ['#frozen_agree', '#frozen_active', '#frozen_tier-1', '[data-livecell-field="frozen_status"] .kxed-select-trigger', '[data-livecell-field="frozen_volume"] .kxed-slider-thumb', '[data-livecell-field="frozen_color"] .kxed-color-swatch-trigger']) {
       assert.equal(await computed(page.locator(selector), 'cursor'), 'default', `${selector} does not look clickable`)
     }
-    assert.equal(await computed(page.locator('#frozen_status'), 'opacity'), '1', 'the readonly select text is not dimmed like a disabled one')
+    assert.equal(await computed(page.locator('[data-livecell-field="frozen_status"] .kxed-select-trigger'), 'opacity'), '1', 'the readonly select text is not dimmed like a disabled one')
     assert.equal(await computed(page.locator('#frozen_tier-1'), 'background-color'), await tokenColor(page, '--kxed-readonly'))
-    assert.equal(await computed(page.locator('[data-livecell-field="frozen_status"] .kxed-input-wrap'), 'background-color'), await tokenColor(page, '--kxed-readonly'))
+    assert.equal(await computed(page.locator('[data-livecell-field="frozen_status"] .kxed-select-trigger'), 'background-color'), await tokenColor(page, '--kxed-readonly'))
+    assert.equal(await computed(page.locator('[data-livecell-field="frozen_color"] .kxed-input-wrap'), 'background-color'), await tokenColor(page, '--kxed-readonly'))
   })
 })
 

@@ -24,8 +24,8 @@ export default defineConfig({
     minify: true,
     clean: false,
     hash: false,
-    // kxed-procedure 经 include_str! 内嵌这份产物，所以写进 capabilities/procedure/assets/。
-    outDir: '../../../capabilities/procedure/assets',
+    // kxed-runtime::procedure 经 include_str! 内嵌这份产物，所以写进 crates/runtime/assets/procedure/。
+    outDir: '../../../../runtime/assets/procedure',
     outputOptions: (options) => ({
       ...options,
       entryFileNames: 'client.js',

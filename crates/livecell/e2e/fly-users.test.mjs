@@ -70,7 +70,7 @@ describe('fly-tenant user and member pages', () => {
       await page.getByRole('heading', { name: 'Members' }).waitFor()
       await page.getByText('alice (you)').waitFor()
       const dialog = await rowAction(page, 'bob', 'Change role')
-      const rolePanel = dialog.locator('.kxed-select-panel', { has: field(dialog, 'input', 'role') })
+      const rolePanel = dialog.locator('[data-livecell-field$=".role"] .kxed-select-panel')
       const options = await rolePanel.locator('[role="option"]').evaluateAll((items) => items.map((item) => item.dataset.kxedValue).filter(Boolean))
       assert.deepEqual(options, ['admin', 'member'])
       const labels = await rolePanel.locator('[role="option"]').evaluateAll((items) => items.filter((item) => item.dataset.kxedValue).map((item) => item.textContent.trim()))

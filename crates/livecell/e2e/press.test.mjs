@@ -163,14 +163,24 @@ test('closing an alert collapses it on the ease-in curve', async () => {
 
 test('the slider fill gradient mirrors under dir=rtl', async () => {
   await within(await open(browser, '/components', LIGHT), async (page) => {
-    const slider = page.locator('#draft_volume.kxed-slider-filled')
+    const slider = page.locator('[data-livecell-field="draft_volume"] .kxed-slider-root.kxed-slider-filled')
     await slider.waitFor({ state: 'attached' })
-    const direction = (value) =>
+    const measure = (value) =>
       slider.evaluate((element, dir) => {
         element.dir = dir
-        return getComputedStyle(element).getPropertyValue('--kxed-slider-direction').trim()
+        const track = element.querySelector('.kxed-slider-track').getBoundingClientRect()
+        const bar = element.querySelector('.kxed-slider-bar').getBoundingClientRect()
+        return {
+          direction: getComputedStyle(element).getPropertyValue('--kxed-slider-direction').trim(),
+          leftGap: Math.abs(bar.left - track.left),
+          rightGap: Math.abs(track.right - bar.right),
+        }
       }, value)
-    assert.equal(await direction('ltr'), 'to right')
-    assert.equal(await direction('rtl'), 'to left')
+    const ltr = await measure('ltr')
+    const rtl = await measure('rtl')
+    assert.equal(ltr.direction, 'to right')
+    assert.equal(rtl.direction, 'to left')
+    assert.ok(ltr.leftGap < 2 && ltr.rightGap > 10, `expected LTR bar anchored on left: ${JSON.stringify(ltr)}`)
+    assert.ok(rtl.rightGap < 2 && rtl.leftGap > 10, `expected RTL bar anchored on right: ${JSON.stringify(rtl)}`)
   })
 })
