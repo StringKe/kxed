@@ -1,4 +1,4 @@
-use crate::{Catalog, I18nError, Locale};
+use crate::{Catalog, I18nError, Locale, TextDirection};
 use std::sync::Arc;
 
 /// 取界面文案的唯一参数：协商出的 locale 与应用装进宿主的目录。Livecell 的 `RenderCtx`、`MountCtx`、`EventCtx`、`QueryCtx`、SDUI 的 `ClosureCtx` 与 handler 参数 `RequestLanguage` 都实现它，ctx 之外的值只有 [`Language`]；引用也实现它，ctx 无论是值、`&` 还是 `&mut`，取文案都写 `MESSAGES.text(&ctx, key)`。
@@ -6,6 +6,10 @@ pub trait PageLanguage {
     fn locale(&self) -> &Locale;
 
     fn catalog(&self) -> Option<&Catalog>;
+
+    fn direction(&self) -> TextDirection {
+        self.locale().direction()
+    }
 }
 
 impl<T: PageLanguage + ?Sized> PageLanguage for &T {
@@ -16,6 +20,10 @@ impl<T: PageLanguage + ?Sized> PageLanguage for &T {
     fn catalog(&self) -> Option<&Catalog> {
         (**self).catalog()
     }
+
+    fn direction(&self) -> TextDirection {
+        (**self).direction()
+    }
 }
 
 impl<T: PageLanguage + ?Sized> PageLanguage for &mut T {
@@ -25,6 +33,10 @@ impl<T: PageLanguage + ?Sized> PageLanguage for &mut T {
 
     fn catalog(&self) -> Option<&Catalog> {
         (**self).catalog()
+    }
+
+    fn direction(&self) -> TextDirection {
+        (**self).direction()
     }
 }
 
@@ -47,6 +59,10 @@ impl Language {
 
     pub fn locale(&self) -> &Locale {
         &self.locale
+    }
+
+    pub fn direction(&self) -> TextDirection {
+        self.locale.direction()
     }
 
     pub fn catalog(&self) -> Option<&Catalog> {

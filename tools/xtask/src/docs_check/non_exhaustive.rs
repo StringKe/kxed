@@ -34,6 +34,7 @@ pub const EXEMPT: &[&str] = &[
     "LogRotation",
     "MailAttachmentData",
     "MountReason",
+    "OtpFormat",
     "Output",
     "ProcedureKind",
     "ProcedureUsage",

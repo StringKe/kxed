@@ -41,6 +41,7 @@ pub(crate) fn provide_language_setup(ctx: &PluginRun, runtime: &LivecellRuntime)
 
 pub(crate) fn negotiate(runtime: &LivecellRuntime, headers: &HeaderMap) -> Locale {
     runtime.negotiate_locale(LocaleInputs {
+        path: None,
         cookie: cookie(headers),
         viewer: None,
         accept_language: headers
@@ -52,6 +53,7 @@ pub(crate) fn negotiate(runtime: &LivecellRuntime, headers: &HeaderMap) -> Local
 /// 公共可缓存首屏的 `Vary` 不含 `Cookie`，语言只能按 `Accept-Language` 协商，防止私有 Cookie 污染共享缓存。
 pub(crate) fn negotiate_public(runtime: &LivecellRuntime, headers: &HeaderMap) -> Locale {
     runtime.negotiate_locale(LocaleInputs {
+        path: None,
         cookie: None,
         viewer: None,
         accept_language: headers
@@ -82,6 +84,7 @@ struct SwitchRequest {
 #[derive(serde::Serialize)]
 struct Switched {
     locale: String,
+    dir: &'static str,
     /// 浏览器据此选择原地重挂（保留表单态）或整页重新加载。
     remount: bool,
     /// 新语言下 runtime 自建提示的文案；重挂只换 page region，浏览器把它写回 page root。
@@ -117,10 +120,55 @@ async fn switch(State(state): State<Arc<Switch>>, Json(request): Json<SwitchRequ
     };
     let body = Switched {
         locale: locale.to_string(),
+        dir: locale.direction().as_str(),
         remount: state.runtime.is_recovery_enabled(),
         notices: NoticeCopy::resolve(&state.runtime.language(locale.clone())),
     };
     let mut response = Json(body).into_response();
     response.headers_mut().insert(SET_COOKIE, cookie);
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::switch_route;
+    use axum::body::Body;
+    use axum::http::{header::CONTENT_TYPE, Request, StatusCode};
+    use axum::Router;
+    use kxed_livecell::{Catalog, LivecellRuntime, Locale};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn switch_locale_response_includes_text_direction() {
+        let runtime = Arc::new(LivecellRuntime::default());
+        let catalog = Catalog::builder()
+            .add_ftl("en", "hello = Hello")
+            .and_then(|builder| builder.add_ftl("ar", "hello = مرحبا"))
+            .expect("catalog")
+            .build();
+        runtime
+            .i18n(
+                catalog,
+                Locale::en(),
+                vec![Locale::en(), Locale::parse("ar").expect("ar")],
+            )
+            .expect("install i18n");
+        let app = switch_route(Router::new(), "/_livecell", runtime, false);
+
+        for (tag, expected_dir) in [("ar", "rtl"), ("en", "ltr")] {
+            let request = Request::post("/_livecell/locale")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(format!(r#"{{"locale":"{tag}"}}"#)))
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(json["locale"], tag);
+            assert_eq!(json["dir"], expected_dir);
+        }
+    }
 }

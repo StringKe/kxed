@@ -24,6 +24,7 @@ pub mod tenant;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
+mod translatable;
 
 #[cfg(feature = "seaorm-object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-object-store")))]
@@ -69,6 +70,7 @@ pub use sea_orm::DatabaseConnection;
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use sea_orm_migration;
 pub use seed::{Seed, Seeder, Seeders};
+pub use translatable::Translatable;
 
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod found_tests;

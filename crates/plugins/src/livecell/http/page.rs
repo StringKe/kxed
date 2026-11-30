@@ -3,6 +3,8 @@ use super::super::placement::Locality;
 use super::super::socket::ForwardSlot;
 use super::super::{ctx_viewer, page_guard, session_cookie};
 use super::admit::admit_command;
+use super::cache;
+use super::exits::exits;
 use super::{
     failure_response, peer_addr, proxied_client, rejection_response, retry_after, Caller, LocalGate,
 };
@@ -30,6 +32,8 @@ pub(super) struct Ingress {
     theme: Option<Arc<crate::livecell::assets::ThemeScript>>,
     /// 可缓存页的 `max-age`；普通页面为 `None`。
     cache: Option<Duration>,
+    #[cfg(feature = "cache")]
+    pub(super) page_cache: Option<Arc<crate::cache::Cache>>,
 }
 
 /// 一条页面路由：`cache` 是可缓存页的 `max-age`，普通页面为 `None`。
@@ -80,6 +84,8 @@ pub(super) fn page_route(
                             .app_state()
                             .get::<crate::livecell::assets::ThemeScript>(),
                         cache,
+                        #[cfg(feature = "cache")]
+                        page_cache: ctx.app_state().get::<crate::cache::Cache>(),
                     };
                     render_page(
                         runtime,
@@ -96,32 +102,6 @@ pub(super) fn page_route(
         ),
     );
     super::slash::canonical(router, &path)
-}
-
-/// 结果页的出口：装了 Fly 账户路由时首页是 Panel 落点，会话没有当前租户或路径写的是别的租户时另给账户页用于选租户；否则回站点根。
-/// 指向本页的首页链接不给。未登录的访客另得到本页所属 guard 的登录页（带本页地址），这个 guard 没有登录页时不给。
-fn exits(ctx: &AppCtx, viewer: &Viewer, path: &str, query: Option<&str>) -> Exits {
-    let sign_in = (!viewer.is_authenticated())
-        .then(|| sign_in_url(ctx, path, query))
-        .flatten();
-    #[cfg(feature = "livecell-fly")]
-    if let Some(accounts) = ctx.app_state().get::<crate::livecell::FlyAccounts>() {
-        let home = accounts.home(viewer.tenant());
-        return Exits {
-            home: (home != path).then_some(home),
-            account: (viewer.is_authenticated()
-                && (viewer.tenant().is_none() || accounts.is_other_tenant_path(path, viewer)))
-            .then(|| accounts.path("profile")),
-            sign_in,
-            brand: accounts.account_brand().cloned(),
-        };
-    }
-    Exits {
-        home: (path != "/").then(|| "/".to_string()),
-        account: None,
-        sign_in,
-        brand: None,
-    }
 }
 
 /// Livecell 页面的 CSP：fallback 不在 plugin 路由图上，层套不到它，结果页的内联样式要靠 handler 自己带上这条策略。
@@ -163,23 +143,6 @@ pub async fn not_found_page(
     response
 }
 
-/// 与认证层的 302 同一个落点：本页的 primary guard 登记的登录页，Fly 登记的是账户所属 guard 的 `{base}/login`。
-#[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
-fn sign_in_url(ctx: &AppCtx, path: &str, query: Option<&str>) -> Option<String> {
-    let guards = ctx.app_state().get::<crate::auth::AuthGuards>()?;
-    let login = guards.login_page(guards.guard_for_path(path)?)?;
-    let target = match query {
-        Some(query) if !query.is_empty() => format!("{path}?{query}"),
-        _ => path.to_string(),
-    };
-    Some(crate::auth::login_url(login, &target))
-}
-
-#[cfg(not(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth"))))]
-fn sign_in_url(_ctx: &AppCtx, _path: &str, _query: Option<&str>) -> Option<String> {
-    None
-}
-
 async fn render_page(
     runtime: Arc<LivecellRuntime>,
     layout: Layout,
@@ -197,6 +160,12 @@ async fn render_page(
         exits: &ingress.exits,
         theme: ingress.theme.as_ref().and_then(|theme| theme.0.as_ref()),
     };
+    // 可缓存匿名首屏先查服务端 HTML 缓存：命中时直接返回，不占准入槽位也不挂载组件。
+    if let Some(max_age) = ingress.cache {
+        if let Some(hit) = cache::try_hit(&ingress, path, query, &screen, max_age).await {
+            return hit;
+        }
+    }
     // 首屏在 mount 之前准入：cookie 由客户端决定，缺省或伪造成 Gone/Unsettled 都落到本机建 page；可缓存页未命中缓存时同样要限流。
     let caller = Caller {
         client: ingress.client,
@@ -208,10 +177,11 @@ async fn render_page(
         Ok(admission) => admission,
         Err(rejected) => return rejection_response(&rejected),
     };
-    // 可缓存首屏与 session 无关：不读 cookie，不转发给 owner，本机渲染。
+    // 可缓存首屏与 session 无关：不读 cookie，不转发给 owner，本机渲染并在匿名无态时写入服务端缓存。
     if let Some(max_age) = ingress.cache {
-        let rendered = super::cacheable::render(&layout, path, query, &screen, max_age).await;
-        if let Some(response) = rendered {
+        if let Some(response) =
+            cache::render_and_store(&ingress, &layout, path, query, &screen, max_age).await
+        {
             return response;
         }
     }

@@ -172,3 +172,12 @@ fn a_headless_page_keeps_the_document_title_without_a_visible_heading() {
     assert!(!html.contains("<h1"), "{html}");
     assert!(html.contains("result body"), "{html}");
 }
+
+#[test]
+fn account_page_writes_text_direction_from_lang_tag() {
+    let rtl = AccountPage::new("تسجيل الدخول").lang("ar").document("csrf");
+    assert!(rtl.contains("<html lang=\"ar\" dir=\"rtl\">"), "{rtl}");
+
+    let ltr = AccountPage::new("登录").lang("zh-CN").document("csrf");
+    assert!(ltr.contains("<html lang=\"zh-CN\" dir=\"ltr\">"), "{ltr}");
+}

@@ -38,6 +38,7 @@ pub(crate) fn validation_messages(i18n: Arc<I18n>) -> ValidationMessages {
     ValidationMessages::new(move |headers, violations| {
         let (cookie, accept_language) = negotiation_inputs(headers);
         let locale = i18n.negotiate(LocaleInputs {
+            path: None,
             cookie: cookie.as_deref(),
             viewer: None,
             accept_language: accept_language.as_deref(),

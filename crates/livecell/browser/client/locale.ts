@@ -1,5 +1,6 @@
 interface Switched {
   locale: string
+  dir?: 'ltr' | 'rtl'
   remount: boolean
   notices?: Record<string, string>
 }
@@ -15,8 +16,9 @@ export async function switchLocale(endpoint: string, locale: string, remount: ()
   })
   if (!response.ok) throw new Error(`Livecell locale switch rejected with HTTP ${response.status}`)
   const switched = (await response.json()) as Switched
-  // 重挂只 morph page region，<html lang> 与 page root 上的提示文案要在这里换成新语言。
+  // 重挂只 morph page region，<html lang>、<html dir> 与 page root 上的提示文案要在这里换成新语言。
   document.documentElement.lang = switched.locale
+  if (switched.dir) document.documentElement.dir = switched.dir
   if (!switched.remount || !(await remount())) {
     window.location.reload()
     return switched.locale

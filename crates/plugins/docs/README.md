@@ -71,6 +71,7 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 | [通知（`notify`）](NOTIFY.md) | `notify`（驱动由 `seaorm-*` 选择） | 业务同事务站内信与 outbox 异步多通道投递（含内置 `HttpChannel` 与 `SmtpChannel`），带租约抢占、死信队列与运维命令 |
 | [对象存储（`object-store`）](OBJECT-STORE.md) | `object-store` | S3 兼容存储与本地目录客户端，支持流式上传、签名 URL、分段读写、多盘镜像与图片变体 |
 | [OpenAPI 文档（`openapi`）](OPENAPI.md) | `openapi` | 自动导出对外 Procedure 的 OpenAPI 3.1 与 AsyncAPI 文档，可合入原生路由并挂载在线调试页 |
+| [一次性验证码（`otp`）](OTP.md) | `otp` | 基于缓存的独立通用一次性验证码与高熵令牌服务，支持纯数字、字母数字与自定义字符集、域隔离、冷却限频与并发防双花 |
 | [可靠补发（`reliable-push`）](RELIABLE-PUSH.md) | `reliable-push`、`reliable-push-redis`、`cluster-backends` | `delivery = reliable` 订阅的序号分配与断线补发日志，支持内存或 Redis 后端 |
 | [Redis（`redis`）](REDIS.md) | `redis`、`redis-tls`、`redis-tls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`、`cluster-backends` | Fred 连接池、超时控制、自动重连与健康探针，为 Session、Cache、限流与业务命令提供共享连接 |
 | [增量预聚合（`rollups`）](ROLLUPS.md) | `rollups`（驱动由 `seaorm-*` 选择） | 基于 SeaORM 派生宏的 5 分钟刻度增量预聚合引擎，支持四库一致快照、逐格 Diff、单一水位线发布、写入护栏与跨服务事实流 |

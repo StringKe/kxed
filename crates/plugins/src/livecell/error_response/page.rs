@@ -146,15 +146,16 @@ impl FirstScreen<'_> {
                 label: t(key),
             })
             .collect();
-        let html = super::result::document(
-            &language.locale().to_string(),
+        let html = super::result::document(&super::result::ResultPage {
+            lang: language.locale().as_str(),
+            dir: language.locale().direction().as_str(),
             status,
-            &title,
-            &detail,
-            &exits,
-            self.theme,
-            self.exits.brand.as_ref(),
-        );
+            title: &title,
+            detail: &detail,
+            exits: &exits,
+            theme: self.theme,
+            brand: self.exits.brand.as_ref(),
+        });
         let mut response = crate::livecell::session_cookie::page_response(html, None);
         *response.status_mut() = status;
         response

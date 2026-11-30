@@ -18,6 +18,7 @@ pub(crate) mod maintenance;
 mod negotiate;
 mod server;
 mod signals;
+pub mod sitemap;
 pub mod sse;
 pub(crate) mod stat;
 pub(crate) mod static_files;

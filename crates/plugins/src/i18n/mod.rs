@@ -14,17 +14,29 @@
 
 mod config;
 mod ctx;
+#[cfg(feature = "i18n-db")]
+mod db;
 mod metrics;
 mod plugin;
 mod request;
 mod validation;
 
 pub use config::I18nConfig;
+#[cfg(feature = "i18n-db")]
+#[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
+pub use config::I18nDbConfig;
 pub use ctx::AppCtxI18n;
+#[cfg(feature = "i18n-db")]
+#[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
+pub use db::{
+    translations_migrations, DynamicTranslations, TranslationEntry, TranslationUpdated,
+    TRANSLATIONS_TABLE,
+};
 pub use kxed_i18n::{
-    check_setup, cookie_locale, load_dir, locale_set_cookie, negotiate, Catalog, CatalogBuilder,
-    DateLength, I18n, I18nError, Language, Locale, LocaleInputs, MessageArg, PageLanguage,
-    LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
+    check_setup, cookie_locale, load_dir, locale_set_cookie, negotiate, validate_message_ftl,
+    Catalog, CatalogBuilder, CatalogLookup, DateLength, I18n, I18nError, Language, Locale,
+    LocaleInputs, MessageArg, OverlayCatalog, PageLanguage, TextDirection, LOCALE_COOKIE,
+    LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
 };
 pub use metrics::render_metrics;
 pub use plugin::{I18nCapability, I18nPlugin};

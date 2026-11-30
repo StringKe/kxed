@@ -12,8 +12,12 @@ use kxed_livecell::{Layout, LivecellRuntime};
 use std::sync::Arc;
 
 mod admit;
+mod cache;
+#[cfg(all(test, feature = "cache"))]
+mod cache_tests;
 mod cacheable;
 mod command;
+mod exits;
 mod page;
 mod reply;
 pub(crate) mod slash;

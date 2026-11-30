@@ -3,10 +3,10 @@ use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponseParts, ResponseParts};
-use kxed_core::{AppCtx, AppErr};
+use kxed_core::{AppCtx, AppErr, SitePolicy};
 use kxed_i18n::{
     cookie_locale, locale_set_cookie, negotiate, Catalog, I18n, Language, Locale, LocaleInputs,
-    MessageArg, PageLanguage,
+    MessageArg, PageLanguage, TextDirection,
 };
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -51,12 +51,15 @@ impl From<&I18n> for LanguageSetup {
     }
 }
 
-/// handler 参数：按 `kxed_locale` cookie 与 `Accept-Language` 在 `i18n.supported` 里协商出的语言，带应用目录。
+/// handler 参数：按路径语言前缀（`SitePolicy::locale`）、`kxed_locale` cookie 与 `Accept-Language` 在 `i18n.supported` 里协商出的语言，带应用目录。
 /// 取文案写 `language.t(key)`，交给收 `&impl PageLanguage` 的方法时传 `&language`；账户里存了语言偏好时用 [`RequestLanguage::prefer`] 重新协商。
 #[derive(Clone)]
 pub struct RequestLanguage {
     language: Language,
     setup: Arc<LanguageSetup>,
+    path: Option<String>,
+    site_supported: Option<Vec<Locale>>,
+    site_default: Option<Locale>,
     cookie: Option<String>,
     accept_language: Option<String>,
 }
@@ -64,6 +67,10 @@ pub struct RequestLanguage {
 impl RequestLanguage {
     pub fn locale(&self) -> &Locale {
         self.language.locale()
+    }
+
+    pub fn direction(&self) -> TextDirection {
+        self.language.direction()
     }
 
     pub fn language(&self) -> &Language {
@@ -86,14 +93,27 @@ impl RequestLanguage {
         }
     }
 
-    /// 偏好排在 cookie 之后、请求头之前。
+    /// 偏好排在路径语言与 cookie 之后、请求头之前。
     #[must_use]
     pub fn prefer(mut self, viewer: Option<&str>) -> Self {
-        let locale = self.setup.negotiate(LocaleInputs {
-            cookie: self.cookie.as_deref(),
-            viewer,
-            accept_language: self.accept_language.as_deref(),
-        });
+        let supported = self
+            .site_supported
+            .as_deref()
+            .unwrap_or_else(|| self.setup.supported());
+        let default = self
+            .site_default
+            .as_ref()
+            .unwrap_or_else(|| self.setup.default_locale());
+        let locale = negotiate(
+            LocaleInputs {
+                path: self.path.as_deref(),
+                cookie: self.cookie.as_deref(),
+                viewer,
+                accept_language: self.accept_language.as_deref(),
+            },
+            supported,
+            default,
+        );
         self.language = Language::new(locale, self.language.shared_catalog());
         self
     }
@@ -109,17 +129,75 @@ impl RequestLanguage {
         Some(LocaleCookie { locale, value })
     }
 
-    pub(crate) fn negotiate(setup: Arc<LanguageSetup>, headers: &HeaderMap) -> Self {
+    pub(crate) fn negotiate_with_policy(
+        setup: Arc<LanguageSetup>,
+        headers: &HeaderMap,
+        policy: Option<&SitePolicy>,
+    ) -> Self {
         let (cookie, accept_language) = negotiation_inputs(headers);
+        let (path, site_supported, site_default) = resolve_site_locale(&setup, policy);
         let catalog = setup.catalog.clone();
         Self {
             language: Language::new(Locale::default(), catalog),
             setup,
+            path,
+            site_supported,
+            site_default,
             cookie,
             accept_language,
         }
         .prefer(None)
     }
+}
+
+/// 将前置 `SitePolicy::locale` 解析为路径强语言或站点支持集边界，保证只协商应用已注册目录内的语言。
+fn resolve_site_locale(
+    setup: &LanguageSetup,
+    policy: Option<&SitePolicy>,
+) -> (Option<String>, Option<Vec<Locale>>, Option<Locale>) {
+    let Some(locale_policy) = policy.map(|policy| &policy.locale) else {
+        return (None, None, None);
+    };
+    let parsed_default = locale_policy
+        .default_locale
+        .as_deref()
+        .and_then(|tag| Locale::parse(tag).ok());
+    let mut parsed_supported = Vec::new();
+    for tag in &locale_policy.supported_locales {
+        if let Ok(locale) = Locale::parse(tag) {
+            if !parsed_supported.contains(&locale) {
+                parsed_supported.push(locale);
+            }
+        }
+    }
+    // 单语言策略（如 `Router::localized_routes` 为 `/{locale}` 挂载的前缀）作为最高优先级路径语言接入协商。
+    if parsed_supported.len() == 1
+        && parsed_default
+            .as_ref()
+            .is_none_or(|default| default == &parsed_supported[0])
+    {
+        return (Some(parsed_supported[0].as_str().to_owned()), None, None);
+    }
+    let intersected: Vec<Locale> = parsed_supported
+        .into_iter()
+        .filter(|locale| setup.supported().contains(locale))
+        .collect();
+    let site_supported = (!intersected.is_empty()).then_some(intersected);
+    let effective_supported = site_supported
+        .as_deref()
+        .unwrap_or_else(|| setup.supported());
+    let site_default = parsed_default
+        .filter(|locale| effective_supported.contains(locale))
+        .or_else(|| {
+            site_supported.as_ref().map(|supported| {
+                if supported.contains(setup.default_locale()) {
+                    setup.default_locale().clone()
+                } else {
+                    supported[0].clone()
+                }
+            })
+        });
+    (None, site_supported, site_default)
 }
 
 /// 请求头里的 `kxed_locale` cookie 与 `Accept-Language`，`RequestLanguage` 与校验文案的改写共用。
@@ -186,6 +264,51 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestLanguage {
         let setup = AppCtx::from_request_parts(parts, state)
             .await?
             .require_state::<LanguageSetup>()?;
-        Ok(Self::negotiate(setup, &parts.headers))
+        let policy = SitePolicy::from_extensions(&parts.extensions).map(Arc::as_ref);
+        Ok(Self::negotiate_with_policy(setup, &parts.headers, policy))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LanguageSetup, RequestLanguage};
+    use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
+    use axum::http::HeaderMap;
+    use kxed_core::SitePolicy;
+    use kxed_i18n::{Locale, TextDirection};
+    use std::sync::Arc;
+
+    fn setup() -> Arc<LanguageSetup> {
+        Arc::new(LanguageSetup::new(
+            Locale::en(),
+            vec![
+                Locale::en(),
+                Locale::parse("zh-CN").unwrap(),
+                Locale::parse("ar").unwrap(),
+            ],
+            None,
+        ))
+    }
+
+    #[test]
+    fn site_policy_single_locale_forces_path_precedence_over_cookie_viewer_and_header() {
+        let mut headers = HeaderMap::new();
+        headers.insert(COOKIE, "kxed_locale=zh-CN".parse().unwrap());
+        headers.insert(ACCEPT_LANGUAGE, "en;q=1.0".parse().unwrap());
+        let policy = SitePolicy::new().with_locale("ar", ["ar"]);
+        let language = RequestLanguage::negotiate_with_policy(setup(), &headers, Some(&policy))
+            .prefer(Some("zh-CN"));
+        assert_eq!(language.locale().as_str(), "ar");
+        assert_eq!(language.direction(), TextDirection::Rtl);
+    }
+
+    #[test]
+    fn site_policy_multi_locale_bounds_supported_set_and_default() {
+        let mut headers = HeaderMap::new();
+        headers.insert(ACCEPT_LANGUAGE, "ar;q=1.0".parse().unwrap());
+        let policy = SitePolicy::new().with_locale("zh-CN", ["zh-CN", "en"]);
+        let language = RequestLanguage::negotiate_with_policy(setup(), &headers, Some(&policy));
+        assert_eq!(language.locale().as_str(), "zh-CN");
+        assert_eq!(language.direction(), TextDirection::Ltr);
     }
 }

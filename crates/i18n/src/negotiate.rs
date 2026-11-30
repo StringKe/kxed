@@ -6,9 +6,10 @@ use unic_langid::LanguageIdentifier;
 /// `Accept-Language` 超出这个长度就整条不用：浏览器真实发送的远小于它，超长只可能是构造的。
 pub const MAX_ACCEPT_LANGUAGE_BYTES: usize = 1024;
 
-/// 协商输入，按优先级排列：显式选择的 cookie、账户偏好、浏览器 `Accept-Language`。
+/// 协商输入，按优先级排列：路径语言前缀、显式选择的 cookie、账户偏好、浏览器 `Accept-Language`。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LocaleInputs<'a> {
+    pub path: Option<&'a str>,
     pub cookie: Option<&'a str>,
     pub viewer: Option<&'a str>,
     pub accept_language: Option<&'a str>,
@@ -17,7 +18,7 @@ pub struct LocaleInputs<'a> {
 /// 每个来源独立判定，解析失败或不在 `supported` 里就落到下一个来源，最后是 `default`。
 pub fn negotiate(inputs: LocaleInputs<'_>, supported: &[Locale], default: &Locale) -> Locale {
     let available: Vec<LanguageIdentifier> = supported.iter().map(Locale::id).collect();
-    let explicit = [inputs.cookie, inputs.viewer]
+    let explicit = [inputs.path, inputs.cookie, inputs.viewer]
         .into_iter()
         .flatten()
         .filter(|tag| tag.len() <= MAX_LOCALE_BYTES)

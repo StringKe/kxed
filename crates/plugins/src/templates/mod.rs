@@ -18,6 +18,7 @@ mod ctx;
 mod error_pages;
 #[cfg(feature = "templates-autoreload")]
 mod fingerprint;
+mod head;
 mod plugin;
 mod render;
 mod sync;

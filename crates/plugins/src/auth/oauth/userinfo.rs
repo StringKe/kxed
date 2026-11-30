@@ -1,0 +1,77 @@
+use super::{OAuthError, OAuthProviderConfig, OAuthUserInfo};
+use crate::http_client::HttpClient;
+use kxed_core::{ExposeSecret, SecretString};
+use serde_json::Value;
+
+pub(crate) async fn fetch_userinfo(
+    http: &HttpClient,
+    provider: &OAuthProviderConfig,
+    access_token: &SecretString,
+) -> Result<OAuthUserInfo, OAuthError> {
+    provider.check_provider_identity()?;
+    if access_token.expose_secret().is_empty() {
+        return Err(OAuthError::invalid_input("access_token must not be empty"));
+    }
+    let userinfo_url =
+        provider.require_http_url("userinfo_url", provider.userinfo_url.as_deref())?;
+    let raw: Value = http
+        .get(userinfo_url.as_str())
+        .with_token(access_token.expose_secret())
+        .header("accept", "application/json")
+        .receive_json()
+        .await?;
+    parse_userinfo(raw)
+}
+
+fn parse_userinfo(raw: Value) -> Result<OAuthUserInfo, OAuthError> {
+    let object = raw
+        .as_object()
+        .ok_or_else(|| OAuthError::invalid_token("userinfo response must be a JSON object"))?;
+    let subject = object
+        .get("sub")
+        .and_then(value_as_id)
+        .or_else(|| object.get("id").and_then(value_as_id))
+        .ok_or_else(|| OAuthError::invalid_token("userinfo response missing sub or id"))?;
+    let email = object
+        .get("email")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    // 严格仅当布尔值为 true 时认定邮箱已验证，纯 OAuth2 缺省一律视作未验证。
+    let email_verified = object.get("email_verified").and_then(Value::as_bool) == Some(true);
+    let name = object
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let username = object
+        .get("preferred_username")
+        .or_else(|| object.get("login"))
+        .or_else(|| object.get("username"))
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    let picture = object
+        .get("picture")
+        .or_else(|| object.get("avatar_url"))
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    Ok(OAuthUserInfo {
+        subject,
+        email,
+        email_verified,
+        name,
+        username,
+        picture,
+        raw,
+    })
+}
+
+fn value_as_id(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) if !text.trim().is_empty() => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}

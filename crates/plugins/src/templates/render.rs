@@ -192,6 +192,7 @@ fn render_in<S: Serialize>(
 fn environment(dir: &Path, setup: Option<&EnvSetup>) -> Environment<'static> {
     let mut env = Environment::new();
     env.set_loader(path_loader(dir));
+    crate::templates::head::install(&mut env);
     if let Some(setup) = setup {
         setup(&mut env);
     }

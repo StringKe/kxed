@@ -243,6 +243,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 | `presence.max_owner_routes` | 接收端按本机上限拒收对端发来的在线路由快照 |
 | `session.cookie.name`、`session.cookie.protection.mode`、`session.cookie.protection.key`、`session.cookie.protection.previous_keys` | 跨节点访问时读不出或验不过会话 Cookie，用户随机掉线 |
 | `cache.redis.prefix` | 各节点读写不同的 Redis 键前缀，缓存互不可见 |
+| `otp.key_prefix` | 各节点读写不同命名空间的验证码记录与冷却锁，跨节点校验失效 |
 | `security.rate_limit.backend`、`security.rate_limit.requests_per_second`、`security.rate_limit.burst`、`security.rate_limit.routes` | 部分节点单机计数、部分走 Redis，或按不同速率和突发配额争抢同一计数器 |
 | `audit.actor_id_type`、`audit.actor_id_length` | 审计字段列类型与实际写入的操作者 ID 格式冲突 |
 | `templates.dir` | 同一页面在不同节点读取不同目录的模板 |

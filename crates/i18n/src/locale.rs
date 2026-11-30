@@ -1,4 +1,5 @@
-use crate::I18nError;
+use crate::direction::direction_of_id;
+use crate::{I18nError, TextDirection};
 use std::fmt;
 use std::sync::Arc;
 use unic_langid::LanguageIdentifier;
@@ -47,6 +48,10 @@ impl Locale {
 
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    pub fn direction(&self) -> TextDirection {
+        direction_of_id(&self.id())
     }
 
     pub(crate) fn from_id(id: &LanguageIdentifier) -> Self {

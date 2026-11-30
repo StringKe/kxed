@@ -203,3 +203,65 @@ fn user_facing_component_errors_do_not_warn() {
     drop(guard);
     assert_eq!(warnings.count(), 0);
 }
+
+#[tokio::test]
+async fn first_screen_error_page_writes_lang_and_text_direction() {
+    let runtime = kxed_livecell::LivecellRuntime::default();
+    let catalog = kxed_livecell::Catalog::builder()
+        .add_ftl("en", "hello = Hello")
+        .and_then(|builder| builder.add_ftl("ar", "hello = مرحبا"))
+        .expect("catalog")
+        .build();
+    let ar = kxed_livecell::Locale::parse("ar").expect("ar");
+    runtime
+        .i18n(
+            catalog,
+            kxed_livecell::Locale::en(),
+            vec![kxed_livecell::Locale::en(), ar],
+        )
+        .expect("install i18n");
+    let viewer = kxed_livecell::Viewer::anonymous();
+    let exits = Exits::default();
+
+    let mut rtl_headers = axum::http::HeaderMap::new();
+    rtl_headers.insert(axum::http::header::ACCEPT, "text/html".parse().unwrap());
+    rtl_headers.insert(axum::http::header::ACCEPT_LANGUAGE, "ar".parse().unwrap());
+    let rtl_screen = FirstScreen {
+        runtime: &runtime,
+        headers: &rtl_headers,
+        viewer: &viewer,
+        exits: &exits,
+        theme: None,
+    };
+    let rtl_response =
+        rtl_screen.mount_failure(MountError::Component(LiveError::not_found("missing")));
+    let rtl_bytes = axum::body::to_bytes(rtl_response.into_body(), usize::MAX)
+        .await
+        .expect("rtl body");
+    let rtl_html = String::from_utf8(rtl_bytes.to_vec()).expect("utf8");
+    assert!(
+        rtl_html.contains("<html lang=\"ar\" dir=\"rtl\">"),
+        "{rtl_html}"
+    );
+
+    let mut ltr_headers = axum::http::HeaderMap::new();
+    ltr_headers.insert(axum::http::header::ACCEPT, "text/html".parse().unwrap());
+    ltr_headers.insert(axum::http::header::ACCEPT_LANGUAGE, "en".parse().unwrap());
+    let ltr_screen = FirstScreen {
+        runtime: &runtime,
+        headers: &ltr_headers,
+        viewer: &viewer,
+        exits: &exits,
+        theme: None,
+    };
+    let ltr_response =
+        ltr_screen.mount_failure(MountError::Component(LiveError::not_found("missing")));
+    let ltr_bytes = axum::body::to_bytes(ltr_response.into_body(), usize::MAX)
+        .await
+        .expect("ltr body");
+    let ltr_html = String::from_utf8(ltr_bytes.to_vec()).expect("utf8");
+    assert!(
+        ltr_html.contains("<html lang=\"en\" dir=\"ltr\">"),
+        "{ltr_html}"
+    );
+}

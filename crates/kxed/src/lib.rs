@@ -117,7 +117,7 @@ pub use kxed_core::{command_group, username_or_id_command};
 
 /// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
 pub mod http {
-    pub use crate::protocol::http::{sse, Etagged};
+    pub use crate::protocol::http::{sitemap, sse, Etagged};
     pub use crate::protocol::{
         any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
         ResourceRoutes, RouteGroup, Router,
@@ -127,9 +127,10 @@ pub mod http {
     pub use axum::http::StatusCode;
     pub use axum::routing::MethodFilter;
     pub use kxed_core::{
-        accepts_html, local_return_path, source_prefix, Collection, Cursor, HttpDrainSignal,
-        PageLinks, PageMeta, RequestContext, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,
-        SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
+        accepts_html, escape_json_ld_raw, local_return_path, serialize_json_ld, source_prefix,
+        Collection, Cursor, HeadAlternate, HttpDrainSignal, OpenGraph, PageHead, PageLinks,
+        PageMeta, RequestContext, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite,
+        SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy, TwitterCard,
         MAX_RETURN_PATH_BYTES,
     };
 

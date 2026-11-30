@@ -24,7 +24,26 @@ fn mounted() -> MountedPage {
 #[test]
 fn document_writes_the_page_locale_into_the_html_lang() {
     let html = Layout::new().document("t", &mounted()).to_html().unwrap();
-    assert!(html.contains("<html lang=\"zh-CN\">"), "{html}");
+    assert!(html.contains("<html lang=\"zh-CN\" dir=\"ltr\">"), "{html}");
+}
+
+#[test]
+fn document_writes_rtl_direction_for_rtl_locales_and_ltr_for_explicit_latin_script() {
+    let mut arabic = mounted();
+    arabic.locale = crate::Locale::parse("ar-SA").unwrap();
+    let html = Layout::new().document("t", &arabic).to_html().unwrap();
+    assert!(html.contains("<html lang=\"ar-SA\" dir=\"rtl\">"), "{html}");
+
+    let mut arabic_latin = mounted();
+    arabic_latin.locale = crate::Locale::parse("ar-Latn").unwrap();
+    let html = Layout::new()
+        .document("t", &arabic_latin)
+        .to_html()
+        .unwrap();
+    assert!(
+        html.contains("<html lang=\"ar-Latn\" dir=\"ltr\">"),
+        "{html}"
+    );
 }
 
 #[test]

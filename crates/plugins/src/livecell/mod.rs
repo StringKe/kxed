@@ -64,6 +64,7 @@ mod forward;
 #[doc(hidden)]
 pub mod fuzz_entry;
 mod hardening;
+mod head;
 mod http;
 mod lifecycle;
 mod live_error;
@@ -104,6 +105,7 @@ pub use config::{
 pub use ctx::{AppCtxLivecell, Livecell};
 pub use error_response::runtime_error_of;
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
+pub use head::page_head_tags;
 pub use http::not_found_page;
 pub use live_error::into_live_error;
 pub use metrics::{idle_metrics, runtime_metrics};

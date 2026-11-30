@@ -18,7 +18,8 @@ pub use kxed_plugins::seaorm::{
     DatabaseConfig, DatabaseConnection, DatabaseConnectionName, Encrypted, ErrorCause, Found,
     FoundOf, FoundWithTrashed, FoundWithTrashedOf, ListSpec, NamedConnection, NamedConnections,
     NamedSeeders, PaginateJson, RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders,
-    SlowStatementLevel, SortColumns, SqlDialect, SqliteJournalMode, DATABASE_CONNECTION_MISSING,
+    SlowStatementLevel, SortColumns, SqlDialect, SqliteJournalMode, Translatable,
+    DATABASE_CONNECTION_MISSING,
 };
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]

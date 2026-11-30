@@ -3,6 +3,41 @@ use kxed_i18n::Locale;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+#[cfg(feature = "i18n-db")]
+use std::time::Duration;
+
+/// `i18n.db.*`：数据库动态覆盖翻译的兜底轮询配置。
+#[cfg(feature = "i18n-db")]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct I18nDbConfig {
+    /// 跨节点广播丢失时的兜底全量轮询刷新周期，默认 60 秒。
+    #[serde(with = "kxed_duration")]
+    pub refresh_interval: Duration,
+}
+
+#[cfg(feature = "i18n-db")]
+impl Default for I18nDbConfig {
+    fn default() -> Self {
+        Self {
+            refresh_interval: Duration::from_secs(60),
+        }
+    }
+}
+
+#[cfg(feature = "i18n-db")]
+impl I18nDbConfig {
+    fn validate(&self) -> Result<(), ConfigError> {
+        ConfigError::ensure_duration_range(
+            I18nConfig::NAMESPACE,
+            "db.refresh_interval",
+            self.refresh_interval,
+            Duration::from_millis(10),
+            Duration::from_secs(3600),
+        )
+    }
+}
 
 /// `i18n.*`：请求语言的唯一一份协商设置，owner 是 `I18nPlugin` 与 `LivecellPlugin`，`dir` 只归 `I18nPlugin`。
 /// 本模块不直接引用 `LivecellPlugin`，它那一份 owner 由 `kxed-plugins::livecell` 为同一类型再登记一次。
@@ -15,6 +50,10 @@ pub struct I18nConfig {
     /// 可协商的语言，列表或环境变量里的逗号分隔文本（`en,zh-CN`），必须非空并包含默认语言。
     #[serde(deserialize_with = "list_or_text")]
     pub supported: Vec<String>,
+    /// 数据库动态覆盖翻译配置（开启 `i18n-db` feature 时生效）。
+    #[cfg(feature = "i18n-db")]
+    #[serde(default)]
+    pub db: I18nDbConfig,
 }
 
 kxed_core::config_section!(
@@ -27,14 +66,29 @@ impl ConfigSection for I18nConfig {
     const NAMESPACE: &'static str = "i18n";
 
     fn defaults() -> Value {
-        json!({ "dir": "locales", "default_locale": "en", "supported": ["en"] })
+        #[cfg(feature = "i18n-db")]
+        {
+            json!({
+                "dir": "locales",
+                "default_locale": "en",
+                "supported": ["en"],
+                "db": { "refresh_interval": "60s" }
+            })
+        }
+        #[cfg(not(feature = "i18n-db"))]
+        {
+            json!({ "dir": "locales", "default_locale": "en", "supported": ["en"] })
+        }
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
         if self.dir.as_os_str().is_empty() {
             return Err(section_error("dir must not be empty"));
         }
-        self.locales().map(drop)
+        self.locales().map(drop)?;
+        #[cfg(feature = "i18n-db")]
+        self.db.validate()?;
+        Ok(())
     }
 }
 

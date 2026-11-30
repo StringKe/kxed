@@ -15,6 +15,8 @@ mod jwt;
 mod layer;
 mod login_page;
 mod metrics;
+#[cfg(feature = "auth-oauth")]
+mod oauth;
 mod observer;
 mod password;
 mod plugin;
@@ -48,6 +50,37 @@ pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKey
 pub use layer::{AnonymousPaths, AnonymousRule};
 pub use login_page::{login_url, return_path};
 pub use metrics::{AuthMetrics, AuthOutcome, AuthStoreOrigin};
+#[cfg(all(
+    feature = "auth-oauth",
+    any(feature = "auth-sql", feature = "seaorm"),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(
+        feature = "auth-oauth",
+        any(feature = "auth-sql", feature = "seaorm"),
+        feature = "seaorm-migration"
+    )))
+)]
+pub use oauth::oauth_migrations;
+#[cfg(all(feature = "auth-oauth", any(feature = "auth-sql", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(feature = "auth-oauth", any(feature = "auth-sql", feature = "seaorm"))))
+)]
+pub use oauth::SqlOAuthIdentityStore;
+#[cfg(feature = "auth-oauth")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth")))]
+pub use oauth::{
+    can_auto_link_by_email, pkce_s256_challenge, resolve_email_match, verify_telegram_login,
+    JwksCache, MemoryOAuthIdentityStore, OAuthAuthorizationOptions, OAuthAuthorizationStart,
+    OAuthClient, OAuthClientConfig, OAuthEmailMatch, OAuthError, OAuthIdentityLink,
+    OAuthIdentityProfile, OAuthIdentityStore, OAuthPendingState, OAuthProviderConfig,
+    OAuthTokenResponse, OAuthUserInfo, OidcClaims, OidcDiscoveryDocument, TelegramLoginPayload,
+    DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL,
+    DEFAULT_STATE_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,
+};
 pub use observer::{AuthEvent, AuthObserver};
 pub use password::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
 pub use plugin::{AuthCapability, AuthPlugin, BuiltinAccountsCapability, LoginPageRegistration};

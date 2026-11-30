@@ -2,10 +2,29 @@ use super::{locale, sample};
 use crate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES};
 
 #[test]
+fn path_wins_over_cookie_viewer_and_accept_language() {
+    let supported = [locale("en"), locale("zh-CN"), locale("fr"), locale("ar")];
+    let default = locale("en");
+    let all = LocaleInputs {
+        path: Some("ar"),
+        cookie: Some("fr"),
+        viewer: Some("zh-CN"),
+        accept_language: Some("zh-CN,zh;q=0.9"),
+    };
+    assert_eq!(negotiate(all, &supported, &default), locale("ar"));
+    let invalid_path = LocaleInputs {
+        path: Some("de"),
+        ..all
+    };
+    assert_eq!(negotiate(invalid_path, &supported, &default), locale("fr"));
+}
+
+#[test]
 fn cookie_wins_over_viewer_and_viewer_over_accept_language() {
     let supported = [locale("en"), locale("zh-CN"), locale("fr")];
     let default = locale("en");
     let all = LocaleInputs {
+        path: None,
         cookie: Some("fr"),
         viewer: Some("zh-CN"),
         accept_language: Some("zh-CN,zh;q=0.9"),
@@ -66,6 +85,7 @@ fn malformed_or_unsupported_explicit_inputs_fall_through_to_the_next_source() {
     let oversized = "a".repeat(MAX_LOCALE_BYTES + 1);
     for cookie in ["", "not a tag!", "de", oversized.as_str()] {
         let inputs = LocaleInputs {
+            path: None,
             cookie: Some(cookie),
             viewer: None,
             accept_language: Some("zh-CN"),
@@ -77,6 +97,7 @@ fn malformed_or_unsupported_explicit_inputs_fall_through_to_the_next_source() {
         );
     }
     let viewer_after_bad_cookie = LocaleInputs {
+        path: None,
         cookie: Some("fr"),
         viewer: Some("zh-CN"),
         accept_language: Some("en"),
@@ -135,6 +156,7 @@ fn nothing_usable_yields_the_configured_default_rather_than_the_first_supported(
     let supported = [locale("en"), locale("zh-CN")];
     let default = locale("zh-CN");
     let inputs = LocaleInputs {
+        path: None,
         cookie: Some("de"),
         viewer: Some("not a tag!"),
         accept_language: Some("fr-FR, de;q=0.5"),

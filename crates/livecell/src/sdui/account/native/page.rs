@@ -13,6 +13,7 @@ pub struct AccountPage {
     head: Vec<HeadTag>,
     class: String,
     lang: String,
+    dir: Option<String>,
     brand: Option<Html>,
     workspace: Option<(String, String)>,
     headless: bool,
@@ -36,6 +37,7 @@ impl AccountPage {
             head: Vec::new(),
             class: String::new(),
             lang: "en".to_string(),
+            dir: None,
             brand: None,
             workspace: None,
             headless: false,
@@ -124,6 +126,11 @@ impl AccountPage {
         self
     }
 
+    pub fn dir(mut self, dir: impl Into<String>) -> Self {
+        self.dir = Some(dir.into());
+        self
+    }
+
     pub fn document(self, csrf: &str) -> String {
         let workspace_css = self.workspace_css();
         let feedback = self.feedback.map(|(message, error)| {
@@ -207,8 +214,14 @@ impl AccountPage {
         let body = HtmlDiv::new()
             .class(format!("kxed-account-page {}", self.class))
             .child(page);
+        let dir = self.dir.unwrap_or_else(|| {
+            crate::Locale::parse(&self.lang)
+                .map_or("ltr", |locale| locale.direction().as_str())
+                .to_owned()
+        });
         let html = HtmlHtml::new()
             .attr("lang", self.lang)
+            .attr("dir", dir)
             .child(head)
             .child(HtmlBody::new().attr("style", "margin:0").child(body))
             .to_html();

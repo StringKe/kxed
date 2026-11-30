@@ -4,6 +4,7 @@ mod deprecation;
 mod host;
 mod host_pattern;
 mod host_validation;
+mod localized;
 mod names;
 mod resource;
 mod site_policy;

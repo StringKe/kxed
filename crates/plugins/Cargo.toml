@@ -46,6 +46,13 @@ auth = [
     "dep:zeroize",
 ]
 auth-session = ["auth", "session", "dep:futures-util"]
+auth-oauth = [
+    "auth",
+    "http-client",
+    "dep:arc-swap",
+    "dep:form_urlencoded",
+    "dep:url",
+]
 auth-sql = ["auth", "seaorm", "dep:sea-orm", "kxed-core/sea-orm"]
 auth-sqlite = ["auth-sql", "seaorm-sqlite"]
 auth-postgres = ["auth-sql", "seaorm-postgres"]
@@ -86,6 +93,16 @@ cache = [
     "dep:tracing",
 ]
 cache-redis = ["cache", "redis", "dep:fred", "fred/i-scripts"]
+cache-http = [
+    "cache",
+    "dep:axum",
+    "dep:blake3",
+    "dep:bytes",
+    "dep:const-hex",
+    "dep:http-body-util",
+    "dep:metrics",
+    "dep:tower",
+]
 
 consensus = [
     "dep:async-trait",
@@ -174,6 +191,17 @@ i18n = [
     "dep:kxed-i18n",
     "dep:serde",
     "dep:serde_json",
+]
+i18n-db = [
+    "i18n",
+    "seaorm",
+    "seaorm-migration",
+    "dep:arc-swap",
+    "dep:kxed-duration",
+    "dep:kxed-runtime",
+    "kxed-runtime/event",
+    "dep:tokio",
+    "dep:tracing",
 ]
 
 inspect = [
@@ -316,6 +344,22 @@ openapi = [
     "dep:tracing",
     "dep:utoipa",
     "dep:utoipa-axum",
+]
+
+otp = [
+    "cache",
+    "dep:base64",
+    "dep:const-hex",
+    "dep:getrandom",
+    "dep:kxed-duration",
+    "dep:metrics",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:sha2",
+    "dep:subtle",
+    "dep:thiserror",
+    "dep:tokio",
+    "dep:tracing",
 ]
 
 redis = [

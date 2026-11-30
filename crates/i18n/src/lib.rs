@@ -20,22 +20,26 @@
 mod catalog;
 mod cookie;
 mod dir;
+mod direction;
 mod format;
 mod language;
 mod locale;
 mod negotiate;
+mod overlay;
 #[cfg(test)]
 mod tests;
 
 pub use catalog::{Catalog, CatalogBuilder, MessageArg};
 pub use cookie::{cookie_locale, locale_set_cookie, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE};
 pub use dir::load_dir;
+pub use direction::TextDirection;
 pub use format::DateLength;
 pub use language::{Language, PageLanguage};
 pub use locale::{Locale, MAX_LOCALE_BYTES};
 pub use negotiate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES};
+pub use overlay::{validate_message_ftl, CatalogLookup, OverlayCatalog};
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -58,6 +62,8 @@ pub enum I18nError {
     InvalidCurrency(String),
     #[error("`{0}` is not an RFC 3339 or ISO 8601 date or date-time")]
     InvalidDateTime(String),
+    #[error("i18n storage operation `{operation}` failed: {message}")]
+    Storage { operation: String, message: String },
 }
 
 /// [`I18n::new`] 的同一判定，不消耗目录：宿主的预检与启动都调它，两处结论一致。
@@ -85,6 +91,7 @@ pub fn check_setup(
 #[derive(Debug)]
 pub struct I18n {
     catalog: Arc<Catalog>,
+    lookup: RwLock<Arc<dyn CatalogLookup>>,
     default: Locale,
     supported: Vec<Locale>,
 }
@@ -97,8 +104,11 @@ impl I18n {
     ) -> Result<Self, I18nError> {
         check_setup(&catalog, &default, &supported)?;
         catalog.bind_fallback(default.clone());
+        let catalog = Arc::new(catalog);
+        let lookup: Arc<dyn CatalogLookup> = Arc::clone(&catalog) as Arc<dyn CatalogLookup>;
         Ok(Self {
-            catalog: Arc::new(catalog),
+            catalog,
+            lookup: RwLock::new(lookup),
             default,
             supported,
         })
@@ -121,6 +131,29 @@ impl I18n {
         Arc::clone(&self.catalog)
     }
 
+    /// 读取当前生效的文案查找视图；未安装动态覆盖层时指向静态 [`Catalog`]。
+    pub fn lookup(&self) -> Arc<dyn CatalogLookup> {
+        Arc::clone(&self.lookup.read().expect("i18n lookup lock"))
+    }
+
+    /// 运行期热替换 [`I18n`] 自身的文案查找视图，用于自定义动态目录实现。
+    pub fn set_lookup(&self, lookup: Arc<dyn CatalogLookup>) {
+        *self.lookup.write().expect("i18n lookup lock") = lookup;
+    }
+
+    /// 热安装 [`OverlayCatalog`]：同时同步底层的共享 [`Catalog`] 覆盖层，使 `RequestLanguage` 与页面组件一并立即生效。
+    pub fn set_overlay(&self, overlay: Arc<OverlayCatalog>) {
+        self.catalog.install_overlay(Some(overlay.layer()));
+        *self.lookup.write().expect("i18n lookup lock") = overlay;
+    }
+
+    /// 清除动态覆盖层，恢复纯静态基础目录。
+    pub fn clear_overlay(&self) {
+        self.catalog.install_overlay(None);
+        let base: Arc<dyn CatalogLookup> = Arc::clone(&self.catalog) as Arc<dyn CatalogLookup>;
+        *self.lookup.write().expect("i18n lookup lock") = base;
+    }
+
     pub fn negotiate(&self, inputs: LocaleInputs<'_>) -> Locale {
         negotiate(inputs, &self.supported, &self.default)
     }
@@ -135,15 +168,15 @@ impl I18n {
     }
 
     pub fn t(&self, locale: &Locale, key: &str) -> String {
-        self.catalog.message(locale, key)
+        self.lookup().message(locale, key)
     }
 
     pub fn t_with(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> String {
-        self.catalog.message_with(locale, key, args)
+        self.lookup().message_with(locale, key, args)
     }
 
     /// 可选 key：查不到返回 `None`，不计入缺 key。
     pub fn get(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> Option<String> {
-        self.catalog.get(locale, key, args)
+        self.lookup().get(locale, key, args)
     }
 }

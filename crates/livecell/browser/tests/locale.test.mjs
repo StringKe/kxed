@@ -6,7 +6,7 @@ function boot(reply) {
   const requests = []
   const reloads = []
   const root = { attributes: new Map(), setAttribute: (name, value) => root.attributes.set(name, value) }
-  globalThis.document = { documentElement: { lang: 'en' }, querySelector: (selector) => (selector === '[data-livecell-page]' ? root : null) }
+  globalThis.document = { documentElement: { lang: 'en', dir: 'ltr' }, querySelector: (selector) => (selector === '[data-livecell-page]' ? root : null) }
   globalThis.window = { location: { reload: () => reloads.push(true) } }
   globalThis.fetch = async (url, init) => {
     requests.push({ url, init })
@@ -15,19 +15,20 @@ function boot(reply) {
   return { requests, reloads, root }
 }
 
-test('a switch posts the locale, updates <html lang> and remounts in place', async () => {
+test('a switch posts the locale, updates <html lang> and <html dir>, and remounts in place', async () => {
   const notices = { 'expired-title': '页面已失效', 'leave-stay': '留在此页' }
-  const { requests, reloads, root } = boot({ status: 200, body: { locale: 'zh-CN', remount: true, notices } })
+  const { requests, reloads, root } = boot({ status: 200, body: { locale: 'ar', dir: 'rtl', remount: true, notices } })
   let remounts = 0
-  const locale = await switchLocale('/_livecell/', 'zh-cn', async () => {
+  const locale = await switchLocale('/_livecell/', 'ar', async () => {
     remounts += 1
     return true
   })
-  assert.equal(locale, 'zh-CN')
+  assert.equal(locale, 'ar')
   assert.equal(requests[0].url, '/_livecell/locale')
   assert.equal(requests[0].init.method, 'POST')
-  assert.deepEqual(JSON.parse(requests[0].init.body), { locale: 'zh-cn' })
-  assert.equal(document.documentElement.lang, 'zh-CN')
+  assert.deepEqual(JSON.parse(requests[0].init.body), { locale: 'ar' })
+  assert.equal(document.documentElement.lang, 'ar')
+  assert.equal(document.documentElement.dir, 'rtl')
   assert.equal(remounts, 1)
   assert.equal(reloads.length, 0)
   // 重挂不重画 page root：提示文案随响应换成新语言。

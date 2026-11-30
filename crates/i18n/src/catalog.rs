@@ -1,9 +1,11 @@
 use crate::format::fluent::{format_value, take_rejection, DATETIME, NUMBER};
+use crate::overlay::OverlayLayer;
 use crate::{I18nError, Locale};
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 /// 文案插值参数。数字参数参与 Fluent 的复数规则选择。
 #[derive(Clone, Debug, PartialEq)]
@@ -49,7 +51,7 @@ impl CatalogBuilder {
             .add_resource(resource)
             .map_err(|errors| I18nError::Duplicate {
                 locale: locale.to_string(),
-                errors: join(errors.iter()),
+                errors: join_errors(errors.iter()),
             })?;
         Ok(self)
     }
@@ -71,19 +73,9 @@ impl CatalogBuilder {
     }
 
     fn bundle(&mut self, locale: &Locale) -> &mut FluentBundle<FluentResource> {
-        self.bundles.entry(locale.clone()).or_insert_with(|| {
-            let mut bundle = FluentBundle::new_concurrent(vec![locale.id()]);
-            // 隔离符 U+2068/U+2069 会混进 JSON、HTML 属性与比较逻辑，服务端输出不需要它。
-            bundle.set_use_isolating(false);
-            bundle.set_formatter(Some(format_value));
-            bundle
-                .add_function("NUMBER", NUMBER)
-                .expect("a new bundle has no NUMBER function yet");
-            bundle
-                .add_function("DATETIME", DATETIME)
-                .expect("a new bundle has no DATETIME function yet");
-            bundle
-        })
+        self.bundles
+            .entry(locale.clone())
+            .or_insert_with(|| new_bundle(locale))
     }
 
     pub fn build(self) -> Catalog {
@@ -92,20 +84,36 @@ impl CatalogBuilder {
             fallback: Locale::en(),
             misses: Mutex::new(BTreeMap::new()),
             format_errors: Mutex::default(),
+            has_overlay: AtomicBool::new(false),
+            overlay: RwLock::new(None),
         }
     }
+}
+
+pub(crate) fn new_bundle(locale: &Locale) -> FluentBundle<FluentResource> {
+    let mut bundle = FluentBundle::new_concurrent(vec![locale.id()]);
+    // LTR 关闭隔离符避免污染 JSON/HTML 属性；RTL 开启 FSI/PDI 双向隔离符确保英文、数字与 URL 混排不反转。
+    bundle.set_use_isolating(locale.direction().is_rtl());
+    bundle.set_formatter(Some(format_value));
+    bundle
+        .add_function("NUMBER", NUMBER)
+        .expect("a new bundle has no NUMBER function yet");
+    bundle
+        .add_function("DATETIME", DATETIME)
+        .expect("a new bundle has no DATETIME function yet");
+    bundle
 }
 
 fn parse(locale: &str, source: String) -> Result<(Locale, FluentResource), I18nError> {
     let locale = Locale::parse(locale)?;
     let resource = FluentResource::try_new(source).map_err(|(_, errors)| I18nError::Syntax {
         locale: locale.to_string(),
-        errors: join(errors.iter()),
+        errors: join_errors(errors.iter()),
     })?;
     Ok((locale, resource))
 }
 
-fn join<T: std::fmt::Display>(errors: impl Iterator<Item = T>) -> String {
+pub(crate) fn join_errors<T: std::fmt::Display>(errors: impl Iterator<Item = T>) -> String {
     errors
         .map(|error| error.to_string())
         .collect::<Vec<_>>()
@@ -118,6 +126,8 @@ pub struct Catalog {
     fallback: Locale,
     misses: Mutex<BTreeMap<Locale, u64>>,
     format_errors: Mutex<FormatErrors>,
+    has_overlay: AtomicBool,
+    overlay: RwLock<Option<Arc<OverlayLayer>>>,
 }
 
 /// `keys` 只装目录里定义过的 key，大小以目录为界。
@@ -159,6 +169,12 @@ impl Catalog {
         self.fallback = fallback;
     }
 
+    pub(crate) fn install_overlay(&self, layer: Option<Arc<OverlayLayer>>) {
+        let active = layer.is_some();
+        *self.overlay.write().expect("i18n overlay lock") = layer;
+        self.has_overlay.store(active, Ordering::Release);
+    }
+
     pub fn message(&self, locale: &Locale, key: &str) -> String {
         self.message_with(locale, key, &[])
     }
@@ -198,7 +214,32 @@ impl Catalog {
     }
 
     fn format(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> Option<String> {
+        if self.has_overlay.load(Ordering::Acquire) {
+            let layer = self.overlay.read().expect("i18n overlay lock").clone();
+            if let Some(text) = layer.and_then(|layer| layer.format_with(self, locale, key, args)) {
+                return Some(text);
+            }
+        }
+        self.format_static(locale, key, args)
+    }
+
+    pub(crate) fn format_static(
+        &self,
+        locale: &Locale,
+        key: &str,
+        args: &[(&str, MessageArg)],
+    ) -> Option<String> {
         let bundle = self.bundles.get(locale)?;
+        self.format_bundle(bundle, locale, key, args)
+    }
+
+    pub(crate) fn format_bundle(
+        &self,
+        bundle: &FluentBundle<FluentResource>,
+        locale: &Locale,
+        key: &str,
+        args: &[(&str, MessageArg)],
+    ) -> Option<String> {
         let pattern = bundle.get_message(key)?.value()?;
         let fluent_args = (!args.is_empty()).then(|| {
             let mut fluent = FluentArgs::new();
@@ -213,7 +254,7 @@ impl Catalog {
         let mut errors = Vec::new();
         take_rejection();
         let text = bundle.format_pattern(pattern, fluent_args.as_ref(), &mut errors);
-        let mut error = join(errors.iter());
+        let mut error = join_errors(errors.iter());
         if let Some(rejected) = take_rejection() {
             error = if error.is_empty() {
                 rejected.to_owned()
@@ -252,7 +293,7 @@ impl Catalog {
     }
 
     /// 每个 locale 只在第一次缺 key 时写 warn，之后只累计次数，缺 key 的请求再多也不会刷屏。
-    fn record_miss(&self, locale: &Locale, key: &str) {
+    pub(crate) fn record_miss(&self, locale: &Locale, key: &str) {
         let mut misses = self.misses.lock().expect("i18n miss counter");
         let count = misses.entry(locale.clone()).or_default();
         *count += 1;

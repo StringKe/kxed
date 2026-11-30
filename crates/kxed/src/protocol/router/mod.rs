@@ -7,6 +7,7 @@ mod host_config;
 mod host_dispatch;
 mod host_pattern;
 mod host_resolve;
+mod localized;
 mod mount;
 mod resource;
 mod site_layer;

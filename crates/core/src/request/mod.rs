@@ -4,6 +4,7 @@ mod csrf;
 mod deferred;
 mod forwarded;
 mod guard;
+mod head;
 mod identity;
 mod identity_set;
 mod navigation;
@@ -27,6 +28,9 @@ pub use forwarded::{
 };
 pub(crate) use guard::{is_type_name, validate_guard_name};
 pub use guard::{GuardName, GuardNameError, MAX_GUARD_NAME_BYTES, RESERVED_ACTOR_TYPES};
+pub use head::{
+    escape_json_ld_raw, serialize_json_ld, HeadAlternate, OpenGraph, PageHead, TwitterCard,
+};
 pub use identity::{
     decode_framework_payload, Identity, IdentityError, TaskIdentity, MAX_IDENTITY_METADATA_ENTRIES,
     MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES,

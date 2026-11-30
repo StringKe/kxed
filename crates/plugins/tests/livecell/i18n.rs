@@ -158,11 +158,11 @@ async fn the_first_screen_writes_the_negotiated_lang() {
     let mut running = boot(&[]).await.unwrap();
     let router = running.http().unwrap();
     let (_, _, html) = send(&router, first_screen(&[])).await;
-    assert!(html.contains("<html lang=\"en\">"), "{html}");
+    assert!(html.contains("<html lang=\"en\" dir=\"ltr\">"), "{html}");
     assert!(html.contains("Hello"), "{html}");
     let chinese = [(header::ACCEPT_LANGUAGE, "zh-CN,zh;q=0.9,en;q=0.5")];
     let (_, _, html) = send(&router, first_screen(&chinese)).await;
-    assert!(html.contains("<html lang=\"zh-CN\">"), "{html}");
+    assert!(html.contains("<html lang=\"zh-CN\" dir=\"ltr\">"), "{html}");
     assert!(html.contains("你好"), "{html}");
     let chosen = [
         (header::ACCEPT_LANGUAGE, "zh-CN"),
@@ -170,7 +170,7 @@ async fn the_first_screen_writes_the_negotiated_lang() {
     ];
     let (_, _, html) = send(&router, first_screen(&chosen)).await;
     assert!(
-        html.contains("<html lang=\"en\">"),
+        html.contains("<html lang=\"en\" dir=\"ltr\">"),
         "the cookie outranks Accept-Language"
     );
     running.shutdown().await.unwrap();
@@ -184,7 +184,7 @@ async fn an_application_catalog_supplies_runtime_notice_copy_for_a_third_languag
     let router = running.http().unwrap();
     let japanese = [(header::ACCEPT_LANGUAGE, "ja")];
     let (_, _, html) = send(&router, first_screen(&japanese)).await;
-    assert!(html.contains("<html lang=\"ja\">"), "{html}");
+    assert!(html.contains("<html lang=\"ja\" dir=\"ltr\">"), "{html}");
     assert!(
         html.contains("data-livecell-expired-title=\"ページの有効期限が切れました\""),
         "{html}"
@@ -260,7 +260,7 @@ async fn with_the_i18n_plugin_one_language_setting_serves_pages_and_handlers() {
     let router = running.http().unwrap();
     let chinese = [(header::ACCEPT_LANGUAGE, "zh-CN")];
     let (_, _, html) = send(&router, first_screen(&chinese)).await;
-    assert!(html.contains("<html lang=\"zh-CN\">"), "{html}");
+    assert!(html.contains("<html lang=\"zh-CN\" dir=\"ltr\">"), "{html}");
     let mut request = Request::get("/api/greeting");
     request = request.header(header::ACCEPT_LANGUAGE, "zh-CN");
     let (status, _, body) = send(&router, request.body(Body::empty()).unwrap()).await;

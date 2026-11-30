@@ -1,3 +1,9 @@
+#[cfg(feature = "cache-http")]
+#[cfg_attr(docsrs, doc(cfg(feature = "cache-http")))]
+pub use kxed_plugins::cache::{
+    response_cache, ResponseCache, ResponseCacheConfig, ResponseCacheLayer, ResponseCacheQueryMode,
+    ResponseCacheService, DEFAULT_MAX_BODY_BYTES, DEFAULT_RESPONSE_CACHE_TTL,
+};
 pub use kxed_plugins::cache::{
     AppCtxCache, Cache, CacheBackendKind, CacheCapability, CacheConfig, CacheError, CacheKey,
     CacheLocality, CacheLock, CacheLockRenewal, CachePlugin, CacheRedisConfig, CacheScope,

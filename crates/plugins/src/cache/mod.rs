@@ -4,6 +4,8 @@ mod config;
 mod ctx;
 mod error;
 mod handle;
+#[cfg(feature = "cache-http")]
+mod http;
 mod local;
 mod lock;
 mod plugin;
@@ -19,6 +21,12 @@ pub use config::{CacheBackendKind, CacheConfig, CacheRedisConfig};
 pub use ctx::AppCtxCache;
 pub use error::CacheError;
 pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL, WEBHOOK_PROCESSING_TTL};
+#[cfg(feature = "cache-http")]
+#[cfg_attr(docsrs, doc(cfg(feature = "cache-http")))]
+pub use http::{
+    response_cache, ResponseCache, ResponseCacheConfig, ResponseCacheLayer, ResponseCacheQueryMode,
+    ResponseCacheService, DEFAULT_MAX_BODY_BYTES, DEFAULT_RESPONSE_CACHE_TTL,
+};
 pub use lock::{CacheLock, CacheLockRenewal};
 pub use plugin::{CacheCapability, CachePlugin};
 pub use sorted::SortedSet;

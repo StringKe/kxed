@@ -1,12 +1,12 @@
 //! 搜索引擎入口：`/robots.txt` 放行全站并指向 sitemap，`/sitemap.xml` 按大区列出全部可收录页面。
 //! 两份文本在启动时由文档目录生成一次，之后只是内存里的字节，不占 Livecell 的页面名额。
 
-use crate::library::{escape, Library};
+use crate::library::Library;
 use kxed::axum::http::header;
 use kxed::axum::response::IntoResponse;
+use kxed::http::sitemap::SitemapWriter;
 use kxed::http::Router;
 use kxed::prelude::*;
-use std::fmt::Write;
 use std::sync::Arc;
 
 /// 站点对外的地址，sitemap 里的页面地址都带它。
@@ -44,36 +44,33 @@ fn robots() -> String {
 
 /// 首页、文档首页，之后每个大区一段（落地页在前、文档与子页按阅读顺序），最后是示例目录与各个示例。
 fn sitemap(library: &Library) -> String {
-    let mut xml = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n",
-    );
-    let mut url = |route: &str| {
-        let _ = writeln!(
-            xml,
-            "  <url><loc>{}</loc></url>",
-            escape(&format!("{ORIGIN}{route}"))
-        );
+    let mut writer = SitemapWriter::new();
+    let mut push = |route: &str| {
+        writer
+            .push_loc(format!("{ORIGIN}{route}"))
+            .expect("site routes are valid absolute sitemap URLs");
     };
     for route in ["/", "/components", "/docs"] {
-        url(route);
+        push(route);
     }
     for section in library.sections() {
-        url(&section.landing);
+        push(&section.landing);
         for doc in library.pages() {
             let in_section = library
                 .section_of(doc)
                 .is_some_and(|owner| owner.key == section.key);
             if in_section {
-                url(&doc.route);
+                push(&doc.route);
             }
         }
     }
-    url("/examples");
+    push("/examples");
     for doc in library.pages().iter().filter(|doc| doc.section.is_none()) {
-        url(&doc.route);
+        push(&doc.route);
     }
-    xml.push_str("</urlset>\n");
-    xml
+    writer
+        .finish_single()
+        .expect("site catalog fits within a single sitemap chunk")
 }
 
 #[cfg(test)]

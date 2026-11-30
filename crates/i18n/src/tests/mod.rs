@@ -1,6 +1,8 @@
 mod catalog;
+mod direction;
 mod format;
 mod negotiate;
+mod overlay;
 
 use super::*;
 use std::fs;
@@ -136,6 +138,7 @@ fn a_tag_with_characters_outside_bcp47_is_rejected() {
     }
     let supported = [locale("en"), locale("zh-CN")];
     let inputs = LocaleInputs {
+        path: None,
         cookie: Some("zha-1;q="),
         viewer: Some("zh-CN"),
         accept_language: None,

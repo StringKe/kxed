@@ -44,6 +44,8 @@ pub use crate::plugins::notify::AppCtxNotify as _;
 pub use crate::plugins::object_store::AppCtxObjectStore as _;
 #[cfg(feature = "object-store")]
 pub use crate::plugins::object_store::FilePartStore as _;
+#[cfg(feature = "otp")]
+pub use crate::plugins::otp::AppCtxOtp as _;
 #[cfg(feature = "redis")]
 pub use crate::plugins::redis::AppCtxRedis as _;
 #[cfg(feature = "rollups")]

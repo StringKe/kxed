@@ -1,0 +1,50 @@
+//! OAuth2 / OIDC 授权码流（PKCE S256、防重放 `state` / `nonce`）、OIDC Discovery + `ArcSwap` JWKS 缓存验签、Telegram Login Widget 验签以及防接管与防自锁外部身份绑定存储。
+
+mod client;
+mod config;
+mod error;
+mod jwks;
+mod linking;
+mod model;
+mod oidc;
+mod pkce;
+mod store;
+mod telegram;
+mod userinfo;
+
+pub use client::OAuthClient;
+pub use config::{
+    OAuthClientConfig, OAuthProviderConfig, DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL,
+    DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL, DEFAULT_STATE_LIFETIME,
+};
+pub use error::OAuthError;
+pub use jwks::JwksCache;
+pub use linking::{can_auto_link_by_email, resolve_email_match, OAuthEmailMatch};
+pub use model::{
+    OAuthAuthorizationOptions, OAuthAuthorizationStart, OAuthIdentityLink, OAuthIdentityProfile,
+    OAuthPendingState, OAuthTokenResponse, OAuthUserInfo, OidcClaims, OidcDiscoveryDocument,
+};
+pub use pkce::pkce_s256_challenge;
+#[cfg(all(
+    any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(
+        any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")),
+        feature = "seaorm-migration"
+    )))
+)]
+pub use store::oauth_migrations;
+#[cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))))
+)]
+pub use store::SqlOAuthIdentityStore;
+pub use store::{MemoryOAuthIdentityStore, OAuthIdentityStore, OAUTH_IDENTITIES_TABLE};
+pub use telegram::{verify_telegram_login, TelegramLoginPayload, TELEGRAM_MAX_FUTURE_SKEW};
+
+#[cfg(test)]
+mod tests;
