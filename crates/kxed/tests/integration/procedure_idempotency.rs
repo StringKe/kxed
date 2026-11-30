@@ -94,6 +94,16 @@ async fn submit(
     response.json().await.unwrap()
 }
 
+fn task_id(running: &kxed::app::Running, subject: &str, reply: &serde_json::Value) -> String {
+    let token = reply["task"].as_str().expect("signed task ref");
+    let guard = kxed::identity::GuardName::new("user").expect("valid guard");
+    let who = Identity::new(guard, subject, "bearer").expect("valid identity");
+    let (id, procedure) =
+        kxed_runtime::procedure::verify_task_ref(running.app(), &who, token).expect("valid ref");
+    assert_eq!(procedure, "it.idempotent_run");
+    id
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn one_idempotency_key_submits_the_task_once() {
     RUNS.store(0, Ordering::SeqCst);
@@ -103,13 +113,22 @@ async fn one_idempotency_key_submits_the_task_once() {
 
     let first = submit(&client, &address, &ann, Some("import-1")).await;
     let again = submit(&client, &address, &ann, Some("import-1")).await;
-    assert_eq!(first, again, "the same key names the same task");
+    let first_id = task_id(&running, "7", &first);
+    assert_eq!(
+        first_id,
+        task_id(&running, "7", &again),
+        "the same key names the same task"
+    );
     let other_key = submit(&client, &address, &ann, Some("import-2")).await;
-    assert_ne!(first, other_key);
+    assert_ne!(first_id, task_id(&running, "7", &other_key));
     let other_user = submit(&client, &address, &bob, Some("import-1")).await;
-    assert_ne!(first, other_user, "keys are scoped by the caller");
+    assert_ne!(
+        first_id,
+        task_id(&running, "8", &other_user),
+        "keys are scoped by the caller"
+    );
     let unkeyed = submit(&client, &address, &ann, None).await;
-    assert_ne!(first, unkeyed);
+    assert_ne!(first_id, task_id(&running, "7", &unkeyed));
 
     let all_ran = tokio::time::timeout(EVENT_LIMIT, async {
         while RUNS.load(Ordering::SeqCst) < 4 {
