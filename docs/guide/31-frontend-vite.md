@@ -35,18 +35,18 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 static VISITS: AtomicI64 = AtomicI64::new(0);
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize, ToSchema)]
 struct VisitReply {
     visits: i64,
 }
 
-#[query(name = "visits.get")]
-async fn get_visits(_ctx: AppCtx) -> Result<VisitReply, AppErr> {
+#[query(name = "visits.get", public)]
+async fn get_visits(_ctx: &AppCtx) -> Result<VisitReply, AppErr> {
     Ok(VisitReply { visits: VISITS.load(Ordering::Relaxed) })
 }
 
-#[mutation(name = "visits.bump")]
-async fn bump_visits(_ctx: AppCtx) -> Result<VisitReply, AppErr> {
+#[mutation(name = "visits.bump", public)]
+async fn bump_visits(_ctx: &AppCtx) -> Result<VisitReply, AppErr> {
     let next = VISITS.fetch_add(1, Ordering::Relaxed) + 1;
     Ok(VisitReply { visits: next })
 }
@@ -55,8 +55,6 @@ async fn bump_visits(_ctx: AppCtx) -> Result<VisitReply, AppErr> {
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(SecurityPlugin::new())
-        .procedure(get_visits)
-        .procedure(bump_visits)
         .run()
         .await
 }
@@ -167,23 +165,6 @@ cargo run -- rpc describe | cargo run -- rpc ts - web/src/kxed-rpc.ts
 cargo run -- rpc describe | cargo run -- rpc ts --check - web/src/kxed-rpc.ts
 ```
 
-启动服务：
-
-```bash run
-cargo run
-```
-
-依次验证 `/_rpc` 变更调用、SPA 深链接回退与 `no-cache`/`Vary: Accept` 头、`/assets/*` 不可变缓存、以及未命中 API 与缺失资源恒返回 `404`：
-
-```bash exec
-curl --fail --silent -X POST http://127.0.0.1:8080/_rpc/visits.bump -H 'Content-Type: application/json' -d '{}' ; echo
-curl --fail --silent -H 'Accept: text/html' http://127.0.0.1:8080/dashboard/overview
-curl --silent --include -H 'Accept: text/html' http://127.0.0.1:8080/dashboard/overview | tr -d '\r' | grep -i -E '^(cache-control|vary):' | sort
-curl --silent --include http://127.0.0.1:8080/assets/app.js | tr -d '\r' | grep -i '^cache-control:'
-curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'Accept: text/html' http://127.0.0.1:8080/_rpc/nope
-curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'Accept: text/html' http://127.0.0.1:8080/assets/missing.js
-```
-
 预期输出：
 
 ```text output
@@ -192,6 +173,28 @@ web/kxed-vite.ts is up to date
 rev-ok
 wrote web/src/kxed-rpc.ts
 web/src/kxed-rpc.ts is up to date
+```
+
+启动服务：
+
+```bash run
+cargo run
+```
+
+依次验证 `/_rpc` 变更调用、SPA 深链接回退与 `no-cache`/`Vary: Accept` 头、`/assets/*` 不可变缓存、以及未命中 API 前缀与缺失资源恒返回 `404`：
+
+```bash exec
+curl --fail --silent -X POST http://127.0.0.1:8080/_rpc/visits.bump -H 'Content-Type: application/json' -d '{}' ; echo
+curl --fail --silent -H 'Accept: text/html' http://127.0.0.1:8080/dashboard/overview
+curl --silent --include -H 'Accept: text/html' http://127.0.0.1:8080/dashboard/overview | tr -d '\r' | grep -i -E '^(cache-control|vary):' | sort
+curl --silent --include http://127.0.0.1:8080/assets/app.js | tr -d '\r' | grep -i '^cache-control:'
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'Accept: text/html' http://127.0.0.1:8080/_rpc/nested/nope
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'Accept: text/html' http://127.0.0.1:8080/assets/missing.js
+```
+
+预期输出：
+
+```text output
 {"visits":1}
 <!doctype html><html><body>spa-ok</body></html>
 cache-control: no-cache
