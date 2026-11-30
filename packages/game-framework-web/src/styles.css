@@ -1,0 +1,309 @@
+:root {
+  --gfw-font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --gfw-surface: #0f172a;
+  --gfw-surface-elevated: #1e293b;
+  --gfw-surface-border: rgba(148, 163, 184, 0.24);
+  --gfw-backdrop: rgba(2, 6, 23, 0.72);
+  --gfw-text: #f8fafc;
+  --gfw-text-muted: #94a3b8;
+  --gfw-accent: #38bdf8;
+  --gfw-warning: #f59e0b;
+  --gfw-danger: #ef4444;
+  --gfw-radius: 12px;
+  --gfw-radius-sm: 6px;
+  --gfw-shadow: 0 18px 48px rgba(2, 6, 23, 0.45);
+  --gfw-z-stage: 1;
+  --gfw-z-hud: 10;
+  --gfw-z-overlay: 40;
+  --gfw-z-mask: 60;
+}
+
+.gfw-stage {
+  position: relative;
+  overflow: hidden;
+  background: var(--gfw-surface);
+  z-index: var(--gfw-z-stage);
+}
+
+.gfw-stage--fullscreen {
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
+}
+
+.gfw-stage--embedded {
+  width: 100%;
+  height: 100%;
+}
+
+.gfw-stage-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.gfw-stage-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.gfw-stage-overlay > * {
+  pointer-events: auto;
+}
+
+.gfw-shell {
+  position: relative;
+  width: 100%;
+  min-height: 100dvh;
+  background: var(--gfw-surface);
+  color: var(--gfw-text);
+  font-family: var(--gfw-font-family);
+  box-sizing: border-box;
+}
+
+.gfw-shell--safe-area {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+
+.gfw-shell-content {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.gfw-shell-hud {
+  position: fixed;
+  inset: 0;
+  z-index: var(--gfw-z-hud);
+  pointer-events: none;
+}
+
+.gfw-shell-hud > * {
+  pointer-events: auto;
+}
+
+.gfw-shell-mask {
+  position: fixed;
+  inset: 0;
+  z-index: var(--gfw-z-mask);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--gfw-backdrop);
+}
+
+.gfw-shell-card {
+  width: min(360px, 100%);
+  padding: 24px;
+  border-radius: var(--gfw-radius);
+  background: var(--gfw-surface-elevated);
+  border: 1px solid var(--gfw-surface-border);
+  box-shadow: var(--gfw-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.gfw-shell-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--gfw-text);
+}
+
+.gfw-shell-meta {
+  font-size: 13px;
+  color: var(--gfw-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gfw-shell-progress,
+.gfw-countdown-progress {
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  appearance: none;
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.gfw-shell-progress::-webkit-progress-bar,
+.gfw-countdown-progress::-webkit-progress-bar {
+  background: rgba(148, 163, 184, 0.22);
+}
+
+.gfw-shell-progress::-webkit-progress-value,
+.gfw-countdown-progress::-webkit-progress-value {
+  background: var(--gfw-accent);
+}
+
+.gfw-shell-progress::-moz-progress-bar,
+.gfw-countdown-progress::-moz-progress-bar {
+  background: var(--gfw-accent);
+}
+
+.gfw-button {
+  padding: 8px 16px;
+  border-radius: var(--gfw-radius-sm);
+  border: 1px solid var(--gfw-surface-border);
+  background: var(--gfw-surface-elevated);
+  color: var(--gfw-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gfw-button--primary {
+  background: var(--gfw-accent);
+  border-color: var(--gfw-accent);
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.gfw-overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--gfw-z-overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--gfw-backdrop);
+}
+
+.gfw-overlay-panel {
+  width: min(560px, 100%);
+  max-height: 85dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--gfw-radius);
+  background: var(--gfw-surface-elevated);
+  border: 1px solid var(--gfw-surface-border);
+  box-shadow: var(--gfw-shadow);
+  color: var(--gfw-text);
+  outline: none;
+}
+
+.gfw-overlay-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--gfw-surface-border);
+}
+
+.gfw-overlay-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.gfw-overlay-close {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--gfw-radius-sm);
+  background: transparent;
+  color: var(--gfw-text-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gfw-overlay-close:hover {
+  color: var(--gfw-text);
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.gfw-overlay-body {
+  padding: 16px 20px;
+  overflow: auto;
+}
+
+.gfw-countdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gfw-countdown-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.gfw-countdown-label {
+  color: var(--gfw-text-muted);
+}
+
+.gfw-countdown-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gfw-countdown[data-state="warning"] .gfw-countdown-value {
+  color: var(--gfw-warning);
+}
+
+.gfw-countdown[data-state="warning"] .gfw-countdown-progress::-webkit-progress-value {
+  background: var(--gfw-warning);
+}
+
+.gfw-countdown[data-state="warning"] .gfw-countdown-progress::-moz-progress-bar {
+  background: var(--gfw-warning);
+}
+
+.gfw-countdown[data-state="expired"] .gfw-countdown-value {
+  color: var(--gfw-danger);
+}
+
+.gfw-countdown[data-state="expired"] .gfw-countdown-progress::-webkit-progress-value {
+  background: var(--gfw-danger);
+}
+
+.gfw-countdown[data-state="expired"] .gfw-countdown-progress::-moz-progress-bar {
+  background: var(--gfw-danger);
+}
+
+.gfw-virtual-list {
+  position: relative;
+  overflow-y: auto;
+  height: var(--gfw-vl-viewport-height, 320px);
+  contain: strict;
+}
+
+.gfw-virtual-list-spacer {
+  position: relative;
+  width: 100%;
+  height: var(--gfw-vl-total-height, 0px);
+}
+
+.gfw-virtual-list-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: translate3d(0, var(--gfw-vl-offset-y, 0px), 0);
+  will-change: transform;
+}
+
+.gfw-virtual-list-item {
+  height: var(--gfw-vl-item-height, 40px);
+  box-sizing: border-box;
+}
+
+.gfw-virtual-list-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--gfw-text-muted);
+  font-size: 14px;
+}
