@@ -9,29 +9,29 @@ pub(crate) type Mailer = AsyncSmtpTransport<Tokio1Executor>;
 
 const FROM: &str = "Shop <shop@example.com>";
 
-/// `mail.smtp_host` 与 `mail.smtp_port`（环境变量 `KXED__MAIL__SMTP_HOST`、`KXED__MAIL__SMTP_PORT`），默认连本机 2525。
+/// `smtp.host` 与 `smtp.port`（环境变量 `KXED__SMTP__HOST`、`KXED__SMTP__PORT`），默认连本机 2525。
 #[derive(Deserialize, ConfigSection)]
 #[serde(deny_unknown_fields)]
-#[config(check = check_mail)]
-pub(crate) struct MailConfig {
+#[config(namespace = "smtp", check = check_smtp)]
+pub(crate) struct SmtpConfig {
     #[config(default = "127.0.0.1")]
-    smtp_host: String,
+    host: String,
     #[config(default = 2525)]
-    smtp_port: u16,
+    port: u16,
 }
 
-fn check_mail(config: &MailConfig) -> Result<(), String> {
-    if config.smtp_host.trim().is_empty() || config.smtp_port == 0 {
-        return Err("smtp_host must not be empty and smtp_port must not be 0".into());
+fn check_smtp(config: &SmtpConfig) -> Result<(), String> {
+    if config.host.trim().is_empty() || config.port == 0 {
+        return Err("host must not be empty and port must not be 0".into());
     }
     Ok(())
 }
 
-impl MailConfig {
+impl SmtpConfig {
     /// 不加密、不做 SMTP 认证，只用于本机开发。
     pub(crate) fn mailer(&self) -> Mailer {
-        Mailer::builder_dangerous(self.smtp_host.as_str())
-            .port(self.smtp_port)
+        Mailer::builder_dangerous(self.host.as_str())
+            .port(self.port)
             .build()
     }
 }

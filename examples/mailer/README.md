@@ -32,8 +32,8 @@ cargo run --locked -p kxed-example-mailer
 
 | 配置键 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `mail.smtp_host` | `KXED__MAIL__SMTP_HOST` | `127.0.0.1` | SMTP 服务器主机名或 IP |
-| `mail.smtp_port` | `KXED__MAIL__SMTP_PORT` | `2525` | SMTP 端口（对应宿主机 Mailpit 端口） |
+| `smtp.host` | `KXED__SMTP__HOST` | `127.0.0.1` | SMTP 服务器主机名或 IP |
+| `smtp.port` | `KXED__SMTP__PORT` | `2525` | SMTP 端口（对应宿主机 Mailpit 端口） |
 
 ## 验证请求
 
@@ -58,7 +58,7 @@ cargo test --locked -p kxed-example-mailer
 | --- | --- |
 | [src/main.rs](src/main.rs) | 装配 `AuthPlugin`、`SeaOrmPlugin`、`NotifyPlugin`（挂载 `MailChannel`）与订单路由 |
 | [src/access.rs](src/access.rs) | 强制启用 JWT 认证与离线凭据签发命令 `token issue <uid> <email>` |
-| [src/mail.rs](src/mail.rs) | `MailConfig`、lettre 发信封装、SMTP 状态码分类与 `SendReceipt` Task |
+| [src/mail.rs](src/mail.rs) | `SmtpConfig`、lettre 发信封装、SMTP 状态码分类与 `SendReceipt` Task |
 | [src/paid.rs](src/paid.rs) | `OrderPaid` 领域事件发布与 `#[on(OrderPaid, durable)]` 订阅发信 |
 | [src/notice.rs](src/notice.rs) | `OrderShipped` 通知结构与实现 `NotifyChannel` 的自定义 `MailChannel` |
 | [src/tests/mod.rs](src/tests/mod.rs)、[src/tests/notice.rs](src/tests/notice.rs) | 覆盖三条路径、SMTP 4xx/5xx 分类、未授权拦截与死信落库的集成测试 |

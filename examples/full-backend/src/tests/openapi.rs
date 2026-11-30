@@ -4,7 +4,7 @@ use kxed::axum::http::Method;
 use kxed::serde_json::Value;
 use std::collections::BTreeSet;
 
-/// 本应用的 HTTP 路由。`/_rpc` 下另有链接进 binary 的 procedure，个数随 workspace 统一后的 feature 变化，单独核对。
+/// 本应用的 HTTP 路由。未声明用户 procedure 且未启用内建账户接口时，OpenAPI 文档不投影 `/_rpc` 路径。
 const DOCUMENTED: [(&str, &str); 23] = [
     ("/", "get"),
     ("/audit", "post"),
@@ -56,17 +56,20 @@ fn the_openapi_document_is_served_anonymously_and_covers_every_http_route() {
             "{tags:?}"
         );
 
-        for builtin in ["/_rpc/task.status", "/_rpc/task.cancel"] {
-            assert!(
-                served["paths"][builtin]["post"].is_object(),
-                "the facade procedure {builtin} is projected"
-            );
-        }
+        let rpc_paths: Vec<&String> = served["paths"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|path| path.starts_with("/_rpc/"))
+            .collect();
+        assert!(
+            rpc_paths.is_empty(),
+            "without user procedures or AuthPlugin::with_accounts(), /_rpc paths stay absent: {rpc_paths:?}"
+        );
         let operations: BTreeSet<(String, String)> = served["paths"]
             .as_object()
             .unwrap()
             .iter()
-            .filter(|(path, _)| !path.starts_with("/_rpc/"))
             .flat_map(|(path, item)| {
                 item.as_object()
                     .unwrap()

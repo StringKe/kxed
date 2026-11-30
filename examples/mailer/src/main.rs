@@ -12,7 +12,7 @@ use kxed::plugins::auth::AuthPlugin;
 use kxed::plugins::notify::NotifyPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::prelude::*;
-use mail::MailConfig;
+use mail::SmtpConfig;
 use notice::{MailChannel, MAIL};
 
 const DEFAULT_DATABASE: &str = "sqlite://mailer.sqlite?mode=rwc";
@@ -26,7 +26,7 @@ pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
     let loader = loader.with_default("database.url", DEFAULT_DATABASE)?;
     Ok(App::new()
         .config(access::require_auth(loader)?)
-        .provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))
+        .provide_with(|config| Ok(config.config::<SmtpConfig>()?.mailer()))
         .plugin(AuthPlugin::new())
         .plugin(SeaOrmPlugin::new().migrate::<notice::Migrator>(notice::migration_lock()))
         .plugin(NotifyPlugin::new().with_channel(MAIL, MailChannel))

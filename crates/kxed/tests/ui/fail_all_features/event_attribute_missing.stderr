@@ -1,5 +1,5 @@
 error[E0277]: `Notice` is not an event
- --> tests/ui/fail/event_attribute_missing.rs:9:22
+ --> tests/ui/fail_all_features/event_attribute_missing.rs:9:22
   |
 9 |     let _ = ctx.emit(Notice { value: 1 });
   |                 ---- ^^^^^^^^^^^^^^^^^^^ `Notice` is not declared with `#[kxed::event]`
@@ -7,13 +7,19 @@ error[E0277]: `Notice` is not an event
   |                 required by a bound introduced by this call
   |
 help: the trait `kxed::event::Event` is not implemented for `Notice`
- --> tests/ui/fail/event_attribute_missing.rs:4:1
+ --> tests/ui/fail_all_features/event_attribute_missing.rs:4:1
   |
 4 | struct Notice {
   | ^^^^^^^^^^^^^
   = note: add `#[kxed::event]` to the struct declaration of `Notice`
+help: the trait `kxed::event::Event` is implemented for `TranslationUpdated`
+ --> $WORKSPACE/crates/plugins/src/i18n/db/event.rs
+  |
+  | #[kxed_runtime::event::event(name = "kxed.i18n.translation_updated")]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: required by a bound in `emit`
  --> src/ctx.rs
   |
   |     fn emit<E: Event>(&self, event: E) -> Emit<'_, E>;
   |                ^^^^^ required by this bound in `AppCtxEvent::emit`
+  = note: this error originates in the attribute macro `kxed_runtime::event::event` (in Nightly builds, run with -Z macro-backtrace for more info)

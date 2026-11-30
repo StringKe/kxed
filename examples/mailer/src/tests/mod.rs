@@ -151,8 +151,8 @@ fn loader(address: SocketAddr) -> kxed::Result<ConfigLoader> {
     Ok(kxed::testing::config()
         .with_override("database.url", "sqlite::memory:")?
         .with_override("auth.jwt.secret", JWT_KEY)?
-        .with_override("mail.smtp_host", address.ip().to_string())?
-        .with_override("mail.smtp_port", address.port())?)
+        .with_override("smtp.host", address.ip().to_string())?
+        .with_override("smtp.port", address.port())?)
 }
 
 async fn start(address: SocketAddr) -> TestApp {

@@ -165,6 +165,8 @@ async fn auth_plugin_without_accounts_hides_builtin_login_procedures_even_with_a
         let openapi: Value = user.get("/openapi.json").await.assert_status(200).json();
         let paths = openapi["paths"].as_object().expect("openapi paths");
         assert!(paths.contains_key("/_rpc/login_proc_it.ping"), "{paths:?}");
+        assert!(paths["/_rpc/task.status"]["post"].is_object(), "{paths:?}");
+        assert!(paths["/_rpc/task.cancel"]["post"].is_object(), "{paths:?}");
         assert!(!paths.contains_key("/_rpc/auth.login"), "{paths:?}");
         assert!(
             !paths.contains_key("/_rpc/auth.login_two_factor"),
