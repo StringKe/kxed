@@ -158,7 +158,10 @@ async fn drafts_wait_for_the_submit_action() {
     assert_eq!(state.apply_event(&draft), TableEvent::Unchanged);
     assert_eq!(state.query().filter("team"), None, "草稿不改查询");
     assert_eq!(state.filter_draft("team"), Some(&json!("edge")));
-    assert!(html(&state, FiltersLayout::Query).contains("selected value=\"edge\">edge</option>"));
+    let query_html = html(&state, FiltersLayout::Query);
+    assert!(!query_html.contains("<select"), "{query_html}");
+    assert!(query_html
+        .contains("aria-selected=\"true\" data-kxed-label=\"edge\" data-kxed-value=\"edge\""));
 
     let undeclared = update("field:$table.users.draft_secret", json!("x"));
     assert_eq!(state.apply_event(&undeclared), TableEvent::Unchanged);

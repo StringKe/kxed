@@ -1,5 +1,5 @@
-//! 原生输入控件字段：颜色、日期时间与日期区间。
-//! 日期时间在浏览器原生控件之外提供纯服务端渲染的日、月、年三级面板，翻页、切换面板与选值都是 `$field.*` wire action，公历算术自带，因此不引入日期库也不引入 JS 日历库。
+//! 日期、时间、日期区间与取色器字段：全部使用自定义浮层面板，不依赖浏览器原生日期/时间/取色弹窗。
+//! 日期与日期时间提供纯服务端渲染的日、月、年三级面板，公历算术自带，不引入日期库或外部 JS 日历库。
 
 mod builders;
 mod calendar;
@@ -8,12 +8,14 @@ mod color;
 mod level;
 mod pickers;
 mod range;
+mod range_calendar;
 #[cfg(test)]
 mod range_tests;
 mod range_value;
 mod temporal;
 #[cfg(test)]
 mod tests;
+mod time_panel;
 
 pub use color::ColorPicker;
 pub use level::CalendarLevel;

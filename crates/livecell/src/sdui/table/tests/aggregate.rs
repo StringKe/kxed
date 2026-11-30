@@ -100,10 +100,13 @@ async fn filters_render_a_panel_and_a_clearable_indicator() {
     let context = Render::empty();
     let html = table(&state).render_schema(&context.ctx()).into_string();
 
+    assert!(!html.contains("<select"), "{html}");
     assert!(html.contains("class=\"kxed-table-filter-panel\""));
     assert!(html.contains("data-livecell-model=\"field:$table.users.f_team\""));
     assert!(html.contains("data-livecell-model=\"field:$table.users.f_archived\""));
-    assert!(html.contains("selected value=\"core\">Core</option>"));
+    assert!(
+        html.contains("aria-selected=\"true\" data-kxed-label=\"Core\" data-kxed-value=\"core\"")
+    );
     assert!(html.contains("class=\"kxed-table-filter-indicator\""));
     assert!(html.contains("href=\"/users\">Team: Core</a>"));
     assert!(!html.contains("Archived:"), "未生效的筛选不出现在指示条上");

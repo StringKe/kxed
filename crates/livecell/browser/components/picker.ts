@@ -12,7 +12,7 @@ interface PickerState {
 }
 
 const POPUPS = '.kxed-picker-popup,.kxed-select-dropdown,.kxed-tree-select-panel,.kxed-calendar'
-const TRIGGERS = '.kxed-select-trigger,.kxed-tree-select-trigger,.kxed-date-trigger,[role="combobox"]'
+const TRIGGERS = '.kxed-select-trigger,.kxed-tree-select-trigger,.kxed-date-trigger,.kxed-color-swatch-trigger,[role="combobox"]'
 
 function alignPopup(popup: HTMLElement) {
   popup.removeAttribute('data-kxed-align')
@@ -47,6 +47,14 @@ export function picker(options: PickerOptions = {}): Component<PickerState> {
             alignPopup(panel)
             const searchInput = panel.querySelector<HTMLInputElement>('.kxed-options-search')
             if (searchInput) return searchInput.focus()
+            if (panel.classList.contains('kxed-select-dropdown')) {
+              const option = panel.querySelector<HTMLElement>('[role="option"][aria-selected="true"]:not(:disabled)') || panel.querySelector<HTMLElement>('[role="option"]:not(:disabled)')
+              if (option) {
+                option.focus()
+                if (typeof option.scrollIntoView === 'function') option.scrollIntoView({ block: 'nearest' })
+                return
+              }
+            }
             if (panel.classList.contains('kxed-tree-select-panel')) {
               return (panel.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') || panel.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))?.focus()
             }

@@ -16,33 +16,21 @@
 
   function colorForClick(palette, weight) {
     var alpha = 0.25 + 0.6 * weight;
-    if (palette === "red") {
-      return ["rgba(239, 68, 68, " + alpha.toFixed(3) + ")", "rgba(239, 68, 68, 0)"];
-    }
+    if (palette === "red") return ["rgba(239, 68, 68, " + alpha.toFixed(3) + ")", "rgba(239, 68, 68, 0)"];
     if (palette === "cool_warm") {
-      var r = Math.round(59 + (239 - 59) * weight);
-      var g = Math.round(130 + (68 - 130) * weight);
-      var b = Math.round(246 + (68 - 246) * weight);
-      return ["rgba(" + r + "," + g + "," + b + "," + alpha.toFixed(3) + ")", "rgba(" + r + "," + g + "," + b + ",0)"];
+      var c = Math.round(59 + 180 * weight) + "," + Math.round(130 - 62 * weight) + "," + Math.round(246 - 178 * weight);
+      return ["rgba(" + c + "," + alpha.toFixed(3) + ")", "rgba(" + c + ",0)"];
     }
-    if (weight < 0.35) {
-      return ["rgba(59, 130, 246, " + alpha.toFixed(3) + ")", "rgba(59, 130, 246, 0)"];
-    }
-    if (weight < 0.65) {
-      return ["rgba(250, 204, 21, " + alpha.toFixed(3) + ")", "rgba(250, 204, 21, 0)"];
-    }
-    return ["rgba(239, 68, 68, " + alpha.toFixed(3) + ")", "rgba(239, 68, 68, 0)"];
+    var rgb = weight < 0.35 ? "59, 130, 246" : weight < 0.65 ? "250, 204, 21" : "239, 68, 68";
+    return ["rgba(" + rgb + ", " + alpha.toFixed(3) + ")", "rgba(" + rgb + ", 0)"];
   }
 
   function drawClicks(ctx2d, points, palette, baseRadius) {
     var maxCount = points.reduce(function (m, p) { return Math.max(m, Number(p.count) || 0); }, 1);
     var radiusScale = Number(baseRadius) > 0 ? Number(baseRadius) : 16;
     for (var i = 0; i < points.length; i++) {
-      var p = points[i];
-      var x = Number(p.x) || 0;
-      var y = Number(p.y) || 0;
-      var count = Number(p.count) || 0;
-      var weight = clamp(count / maxCount, 0, 1);
+      var p = points[i], x = Number(p.x) || 0, y = Number(p.y) || 0;
+      var weight = clamp((Number(p.count) || 0) / maxCount, 0, 1);
       var radius = radiusScale * (0.75 + 1.15 * weight);
       var stops = colorForClick(palette, weight);
       var grad = ctx2d.createRadialGradient(x, y, 0, x, y, radius);
@@ -106,76 +94,85 @@
     return best;
   }
 
+  function elOf(tag, cls, attrs) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (attrs) {
+      for (var k in attrs) node.setAttribute(k, attrs[k]);
+    }
+    return node;
+  }
+
   function mountHeatmapOverlay(el, initialPayload, ctx) {
-    var shell = document.createElement("div");
-    shell.className = "kxed-heatmap-shell";
+    var shell = elOf("div", "kxed-heatmap-shell");
+    var controls = elOf("div", "kxed-heatmap-controls");
+    var controlGroup = elOf("div", "kxed-heatmap-control-group");
 
-    var controls = document.createElement("div");
-    controls.className = "kxed-heatmap-controls";
-    var controlGroup = document.createElement("div");
-    controlGroup.className = "kxed-heatmap-control-group";
-
-    var toggleLabel = document.createElement("label");
-    toggleLabel.className = "kxed-heatmap-control-label";
-    var toggleInput = document.createElement("input");
-    toggleInput.type = "checkbox";
+    var toggleLabel = elOf("label", "kxed-heatmap-control-label");
+    var toggleInput = elOf("input", "kxed-checkbox", { type: "checkbox" });
     toggleInput.checked = true;
-    var toggleText = document.createElement("span");
+    var toggleText = elOf("span");
     toggleText.textContent = "Overlay";
-    toggleLabel.appendChild(toggleInput);
-    toggleLabel.appendChild(toggleText);
+    toggleLabel.append(toggleInput, toggleText);
 
-    var opacityLabel = document.createElement("label");
-    opacityLabel.className = "kxed-heatmap-control-label";
-    var opacityText = document.createElement("span");
+    var opacityWrap = elOf("div", "kxed-heatmap-control-label");
+    var opacityText = elOf("span");
     opacityText.textContent = "Opacity";
-    var opacityInput = document.createElement("input");
-    opacityInput.type = "range";
-    opacityInput.min = "10";
-    opacityInput.max = "100";
-    opacityInput.value = "85";
-    opacityLabel.appendChild(opacityText);
-    opacityLabel.appendChild(opacityInput);
+    var opacityTrack = elOf("div", "kxed-heatmap-slider", {
+      role: "slider",
+      tabindex: "0",
+      "aria-label": "Opacity",
+      "aria-valuemin": "10",
+      "aria-valuemax": "100",
+      "aria-valuenow": "85",
+    });
+    var opacityBar = elOf("div", "kxed-heatmap-slider-bar");
+    var opacityThumb = elOf("div", "kxed-heatmap-slider-thumb");
+    opacityTrack.append(opacityBar, opacityThumb);
+    opacityWrap.append(opacityText, opacityTrack);
 
-    var metaText = document.createElement("span");
-    metaText.className = "kxed-heatmap-meta";
-    controlGroup.appendChild(toggleLabel);
-    controlGroup.appendChild(opacityLabel);
-    controls.appendChild(controlGroup);
-    controls.appendChild(metaText);
+    var metaText = elOf("span", "kxed-heatmap-meta");
+    controlGroup.append(toggleLabel, opacityWrap);
+    controls.append(controlGroup, metaText);
 
-    var viewport = document.createElement("div");
-    viewport.className = "kxed-heatmap-viewport";
-    var sizer = document.createElement("div");
-    sizer.className = "kxed-heatmap-sizer";
-    var stage = document.createElement("div");
-    stage.className = "kxed-heatmap-stage";
-    var backdropSlot = document.createElement("div");
-    var canvas = document.createElement("canvas");
-    canvas.className = "kxed-heatmap-canvas";
-    var tooltip = document.createElement("div");
-    tooltip.className = "kxed-heatmap-tooltip";
+    var viewport = elOf("div", "kxed-heatmap-viewport");
+    var sizer = elOf("div", "kxed-heatmap-sizer");
+    var stage = elOf("div", "kxed-heatmap-stage");
+    var backdropSlot = elOf("div");
+    var canvas = elOf("canvas", "kxed-heatmap-canvas");
+    var tooltip = elOf("div", "kxed-heatmap-tooltip");
     tooltip.hidden = true;
 
-    stage.appendChild(backdropSlot);
-    stage.appendChild(canvas);
-    sizer.appendChild(stage);
-    viewport.appendChild(sizer);
-    viewport.appendChild(tooltip);
-    shell.appendChild(controls);
-    shell.appendChild(viewport);
+    stage.append(backdropSlot, canvas);
+    sizer.append(stage);
+    viewport.append(sizer, tooltip);
+    shell.append(controls, viewport);
     el.replaceChildren(shell);
 
     var state = {
       payload: initialPayload || {},
       ctx: ctx,
       scale: 1,
+      opacity: 85,
       backdropKey: "",
       observer: null,
     };
 
     function applyOpacity() {
-      canvas.style.opacity = toggleInput.checked ? String(clamp(Number(opacityInput.value) || 85, 0, 100) / 100) : "0";
+      var pct = clamp(state.opacity, 10, 100);
+      var ratio = ((pct - 10) / 90) * 100;
+      opacityTrack.setAttribute("aria-valuenow", String(pct));
+      opacityBar.style.width = ratio + "%";
+      opacityThumb.style.insetInlineStart = ratio + "%";
+      canvas.style.opacity = toggleInput.checked ? String(pct / 100) : "0";
+    }
+
+    function setOpacityFromClientX(clientX) {
+      var rect = opacityTrack.getBoundingClientRect();
+      if (!rect.width) return;
+      var ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+      state.opacity = Math.round(10 + ratio * 90);
+      applyOpacity();
     }
 
     function fit() {
@@ -197,18 +194,16 @@
       stage.setAttribute("data-kxed-backdrop", backdrop.kind || "blank");
       backdropSlot.replaceChildren();
       if (backdrop.kind === "iframe" && isSafeBackdropUrl(backdrop.src)) {
-        var frame = document.createElement("iframe");
-        frame.className = "kxed-heatmap-backdrop";
+        var frame = elOf("iframe", "kxed-heatmap-backdrop", {
+          sandbox: backdrop.sandbox || "allow-same-origin",
+          title: backdrop.title || "Heatmap target page",
+        });
         frame.src = backdrop.src;
-        frame.setAttribute("sandbox", backdrop.sandbox || "allow-same-origin");
         frame.referrerPolicy = "no-referrer";
-        frame.title = backdrop.title || "Heatmap target page";
         backdropSlot.appendChild(frame);
       } else if (backdrop.kind === "image" && isSafeBackdropUrl(backdrop.src)) {
-        var img = document.createElement("img");
-        img.className = "kxed-heatmap-backdrop";
+        var img = elOf("img", "kxed-heatmap-backdrop", { alt: backdrop.alt || "Heatmap backdrop" });
         img.src = backdrop.src;
-        img.alt = backdrop.alt || "Heatmap backdrop";
         backdropSlot.appendChild(img);
       }
     }
@@ -219,7 +214,7 @@
       var height = Math.max(1, Number(p.viewportHeight) || 720);
       controls.hidden = p.showControls === false;
       if (typeof p.opacity === "number") {
-        opacityInput.value = String(Math.round(clamp(p.opacity, 0.1, 1) * 100));
+        state.opacity = Math.round(clamp(p.opacity, 0.1, 1) * 100);
       }
       syncBackdrop();
       canvas.width = width;
@@ -252,7 +247,26 @@
     }
 
     toggleInput.addEventListener("change", applyOpacity);
-    opacityInput.addEventListener("input", applyOpacity);
+    opacityTrack.addEventListener("pointerdown", function (event) {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      opacityTrack.focus();
+      setOpacityFromClientX(event.clientX);
+      var move = function (e) { setOpacityFromClientX(e.clientX); };
+      var up = function () {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    });
+    opacityTrack.addEventListener("keydown", function (event) {
+      var step = event.key === "ArrowLeft" || event.key === "ArrowDown" ? -5 : event.key === "ArrowRight" || event.key === "ArrowUp" ? 5 : 0;
+      if (!step) return;
+      event.preventDefault();
+      state.opacity = clamp(state.opacity + step, 10, 100);
+      applyOpacity();
+    });
 
     viewport.addEventListener("mousemove", function (event) {
       if ((state.payload.mode || "click") !== "click" || !toggleInput.checked) {
@@ -304,29 +318,21 @@
       tooltip.hidden = true;
       render();
     };
-
     state.dispose = function () {
       if (state.observer) state.observer.disconnect();
       state.observer = null;
     };
-
     return state;
   }
 
   function install() {
-    if (globalThis[FLAG]) return;
-    if (globalThis.$kxed && typeof globalThis.$kxed.registerIsland === "function") {
-      globalThis[FLAG] = true;
-      globalThis.$kxed.registerIsland(KIND, {
-        mount: mountHeatmapOverlay,
-        update: function (instance, payload, ctx) {
-          if (instance && typeof instance.update === "function") instance.update(payload, ctx);
-        },
-        unmount: function (instance) {
-          if (instance && typeof instance.dispose === "function") instance.dispose();
-        },
-      });
-    }
+    if (globalThis[FLAG] || !globalThis.$kxed || typeof globalThis.$kxed.registerIsland !== "function") return;
+    globalThis[FLAG] = true;
+    globalThis.$kxed.registerIsland(KIND, {
+      mount: mountHeatmapOverlay,
+      update: function (inst, payload, ctx) { if (inst && inst.update) inst.update(payload, ctx); },
+      unmount: function (inst) { if (inst && inst.dispose) inst.dispose(); },
+    });
   }
 
   install();

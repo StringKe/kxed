@@ -45,7 +45,7 @@ pub(super) fn install_with_head(
     install(layout, settings)?;
     let layout = layout.clone().with_endpoint(endpoint);
     ctx.provide(ThemeScript(layout.theme_script()))?;
-    #[cfg(feature = "livecell-fly-seaorm")]
+    #[cfg(feature = "livecell-fly")]
     ctx.provide(crate::livecell::fly::LayoutHead(layout.head_tags()))?;
     Ok(())
 }

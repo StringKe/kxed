@@ -1,4 +1,4 @@
-//! RangePicker 的合同：两端控件与载体的属性面、两端互相收紧的边界、清空按钮与服务端区间规则。
+//! RangePicker 的合同：起止文本输入与自定义区间月历浮层、隐藏载体、单端禁用、清空按钮与服务端区间规则。
 
 use super::{DateRange, RangePicker};
 use crate::sdui::schema::{ClosureCtx, Validator};
@@ -10,7 +10,9 @@ fn render_with(field: &RangePicker, state: Value, restore: bool) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();
     let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, restore);
-    field.render_with_context(&ctx).into_string()
+    let html = field.render_with_context(&ctx).into_string();
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+    html
 }
 
 fn input<'a>(html: &'a str, marker: &str) -> &'a str {
@@ -30,23 +32,29 @@ fn errors(field: &RangePicker, state: Value) -> Vec<String> {
 }
 
 #[test]
-fn two_date_controls_edit_one_carrier_that_holds_the_interval() {
+fn two_text_controls_and_custom_calendar_edit_one_carrier() {
     let html = render_with(
         &RangePicker::make("stay").label("Stay"),
         json!({"stay": "2026-01-05/2026-01-10"}),
         true,
     );
     assert!(html.contains("data-livecell-date-range"), "{html}");
+    assert!(!html.contains("type=\"date\""), "{html}");
+    assert!(html.contains("kxed-range-calendar"), "{html}");
+    assert!(html.contains("data-kxed-range-edge=\"start\""), "{html}");
+    assert!(html.contains("data-kxed-range-edge=\"end\""), "{html}");
+    assert!(html.contains("data-kxed-in-range=\"true\""), "{html}");
     let start = input(&html, "data-kxed-range-part=\"start\"");
     let end = input(&html, "data-kxed-range-part=\"end\"");
     let carrier = input(&html, "data-kxed-carrier");
     assert!(start.contains("id=\"stay\""), "{start}");
-    assert!(start.contains("type=\"date\""), "{start}");
+    assert!(start.contains("type=\"text\""), "{start}");
+    assert!(start.contains("autocomplete=\"off\""), "{start}");
     assert!(start.contains("value=\"2026-01-05\""), "{start}");
-    assert!(start.contains("max=\"2026-01-10\""), "{start}");
     assert!(start.contains("aria-label=\"Start date\""), "{start}");
     assert!(end.contains("id=\"stay-end\""), "{end}");
-    assert!(end.contains("min=\"2026-01-05\""), "{end}");
+    assert!(end.contains("type=\"text\""), "{end}");
+    assert!(end.contains("value=\"2026-01-10\""), "{end}");
     assert!(
         carrier.contains("value=\"2026-01-05/2026-01-10\""),
         "{carrier}"
@@ -76,30 +84,33 @@ fn a_deferred_range_submits_only_the_carrier_not_each_date() {
 }
 
 #[test]
-fn declared_bounds_reach_both_controls_and_the_browser_plugin() {
+fn declared_bounds_disable_out_of_range_days_and_reach_the_browser_plugin() {
     let html = render_with(
         &RangePicker::make("stay")
-            .min("2026-01-01")
-            .max("2026-12-31"),
-        json!({}),
+            .min("2026-02-05")
+            .max("2026-02-20"),
+        json!({"stay": "2026-02-10/2026-02-12"}),
         false,
     );
-    let start = input(&html, "data-kxed-range-part=\"start\"");
-    let end = input(&html, "data-kxed-range-part=\"end\"");
-    assert!(start.contains("min=\"2026-01-01\""), "{start}");
-    assert!(start.contains("max=\"2026-12-31\""), "{start}");
-    assert!(end.contains("min=\"2026-01-01\""), "{end}");
-    assert!(end.contains("max=\"2026-12-31\""), "{end}");
     assert!(
-        html.contains("data-kxed-range-min=\"2026-01-01\""),
+        html.contains("data-kxed-range-min=\"2026-02-05\""),
         "{html}"
     );
     assert!(
-        html.contains("data-kxed-range-max=\"2026-12-31\""),
+        html.contains("data-kxed-range-max=\"2026-02-20\""),
         "{html}"
     );
-    let carrier = input(&html, "data-kxed-carrier");
-    assert!(carrier.contains("value=\"\""), "{carrier}");
+    let day_tag = |iso: &str| {
+        let marker = format!("data-kxed-range-date=\"{iso}\"");
+        let at = html.find(&marker).unwrap_or_else(|| panic!("{marker}"));
+        let start = html[..at].rfind('<').unwrap();
+        let end = at + html[at..].find('>').unwrap();
+        &html[start..end]
+    };
+    assert!(day_tag("2026-02-04").contains(" disabled"));
+    assert!(!day_tag("2026-02-05").contains(" disabled"));
+    assert!(!day_tag("2026-02-20").contains(" disabled"));
+    assert!(day_tag("2026-02-21").contains(" disabled"));
 }
 
 #[test]

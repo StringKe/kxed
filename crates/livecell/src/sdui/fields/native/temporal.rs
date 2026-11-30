@@ -1,23 +1,21 @@
-//! 日期时间字段的共享实现：原生 input 属性面与月历模式的分派。
-//! 三个字段类型只是 `TemporalKind` 不同，声明面与渲染路径完全共用。
+//! 日期时间字段的共享实现：全自定义月历与时间面板渲染，彻底不产出浏览器原生日期/时间输入控件。
 
 use super::calendar::{self, CalendarOptions};
 use super::level::CalendarLevel;
+use super::time_panel;
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     Closure, ClosureCtx,
 };
-use crate::sdui::{Html, HtmlDatalist, HtmlInput, HtmlOption, ToHtml};
+use crate::sdui::{Html, HtmlInput, ToHtml};
 
-/// 三个时间字段共享的声明面。`native` 为假时改用服务端月历，此时 min/max 不写进 input，而是交给月历判定哪些日格可点。
+/// 三个时间字段共享的声明面。默认走自定义月历或时间面板，不再退化为浏览器原生控件。
 pub(super) struct Temporal {
     pub(super) value: Closure<String>,
     pub(super) min: Option<Closure<String>>,
     pub(super) max: Option<Closure<String>>,
     pub(super) step: Option<Closure<String>>,
     pub(super) datalist: Option<Closure<Vec<String>>>,
-    pub(super) native: Closure<bool>,
-    /// 只有 `DatePicker` 能改；粒度不是日时没有可用的原生控件，因此总是走月历。
     pub(super) level: CalendarLevel,
     pub(super) calendar: CalendarOptions,
 }
@@ -30,14 +28,13 @@ impl Temporal {
             max: None,
             step: None,
             datalist: None,
-            native: Closure::value(true),
             level: CalendarLevel::Day,
             calendar: CalendarOptions::new(),
         }
     }
 }
 
-/// 时间字段的三种形态。`Time` 没有月历模式：一天之内的取值没有月历可排。
+/// 时间字段的三种形态：日期、日期时间与纯时间，分别渲染自定义月历、月历+时间区与时间面板。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum TemporalKind {
     Date,
@@ -46,19 +43,7 @@ pub(super) enum TemporalKind {
 }
 
 impl TemporalKind {
-    pub(super) fn input_type(self) -> &'static str {
-        match self {
-            Self::Date => "date",
-            Self::DateTime => "datetime-local",
-            Self::Time => "time",
-        }
-    }
-
-    pub(super) fn supports_calendar(self) -> bool {
-        !matches!(self, Self::Time)
-    }
-
-    /// 月历模式下 input 退回 type=text，用 pattern 与 placeholder 保住 ISO 形状的键盘输入。
+    /// 输入框走 type=text，用 pattern 与 placeholder 保住 ISO 形状的自由键盘输入。
     fn pattern(self, level: CalendarLevel) -> &'static str {
         match self {
             Self::Date => level.pattern(),
@@ -67,7 +52,6 @@ impl TemporalKind {
         }
     }
 
-    /// 占位文案的 i18n key：中文界面不出现 ISO 形状与字面量 `T`，输入格式由 `pattern` 校验。
     fn placeholder_key(self, level: CalendarLevel) -> &'static str {
         match self {
             Self::Date => level.placeholder_key(),
@@ -85,87 +69,40 @@ pub(super) fn render(
 ) -> Html {
     let (prepared, display) = field.bind(&temporal.value, ctx);
     let ctx = prepared.ctx();
-    let calendar_mode = kind.supports_calendar()
-        && (temporal.level != CalendarLevel::Day || !temporal.native.get(&ctx));
     let mut input = HtmlInput::new()
         .with_attributes(prepared.control_attributes())
         .id(&prepared.name)
-        .r#type(if calendar_mode {
-            "text"
-        } else {
-            kind.input_type()
-        })
+        .r#type("text")
         .name(&prepared.name)
-        .value(&display);
-    if calendar_mode {
+        .value(&display)
+        .autocomplete("off")
+        .pattern(kind.pattern(temporal.level));
+    // 日期时间字段选日保留当前时刻，输入框本身是值载体，由乐观写值给出，不按渲染时刻覆盖。
+    if kind == TemporalKind::Date {
+        input = input.data("livecell-selected-label", ctx.item_path(&prepared.name));
+    }
+    if prepared.field().is_interactive(&ctx) {
         input = input
-            .autocomplete("off")
-            .pattern(kind.pattern(temporal.level));
-        // 日期时间字段选日保留当前时刻，输入框本身是值载体，由乐观写值给出，不按渲染时刻覆盖。
-        if kind != TemporalKind::DateTime {
-            input = input.data("livecell-selected-label", ctx.item_path(&prepared.name));
-        }
-        if prepared.field().is_interactive(&ctx) {
-            input = input
-                .attr("x-on:focus", "open = true")
-                .attr("x-on:click", "open = true");
-        }
-        if prepared.field().placeholder.is_none() {
-            input = input.placeholder(ctx.sdui(kind.placeholder_key(temporal.level)));
-        }
-    } else {
-        if let Some(min) = &temporal.min {
-            input = input.min(min.get(&ctx));
-        }
-        if let Some(max) = &temporal.max {
-            input = input.max(max.get(&ctx));
-        }
-        if let Some(step) = &temporal.step {
-            input = input.step(step.get(&ctx));
-        }
+            .attr("x-on:focus", "open = true")
+            .attr("x-on:click", "open = true");
     }
-    let list = options_list(&prepared.name, temporal, &ctx);
-    if list.is_some() {
-        input = input.list(format!("{}-options", prepared.name));
+    if prepared.field().placeholder.is_none() {
+        input = input.placeholder(ctx.sdui(kind.placeholder_key(temporal.level)));
     }
-    let list = list.unwrap_or_default();
-    let control = if calendar_mode {
-        calendar::picker(
-            &prepared,
-            &ctx,
-            input.to_html(),
-            list,
-            temporal,
-            kind,
-            &display,
-        )
-    } else {
-        Html::fragment([input.to_html(), list])
+    let control = match kind {
+        TemporalKind::Time => {
+            time_panel::picker(&prepared, &ctx, input.to_html(), temporal, &display)
+        }
+        TemporalKind::Date | TemporalKind::DateTime => {
+            calendar::picker(&prepared, &ctx, input.to_html(), temporal, kind, &display)
+        }
     };
-    let chrome = if calendar_mode {
-        FieldChrome::Group
+    let html = prepared
+        .wrap(control, FieldChrome::Group, None)
+        .style(crate::sdui::style!(file: "assets/datetime.css"));
+    if matches!(kind, TemporalKind::Time | TemporalKind::DateTime) || temporal.datalist.is_some() {
+        html.style(crate::sdui::style!(file: "assets/time-picker.css"))
     } else {
-        FieldChrome::Input
-    };
-    prepared
-        .wrap(control, chrome, None)
-        .style(crate::sdui::style!(file: "assets/datetime.css"))
-}
-
-/// 声明了候选值才渲染 `<datalist>`：空 datalist 会让部分浏览器给出空下拉。
-fn options_list(name: &str, temporal: &Temporal, ctx: &ClosureCtx<'_>) -> Option<Html> {
-    let options = temporal.datalist.as_ref()?.get(ctx);
-    if options.is_empty() {
-        return None;
+        html
     }
-    Some(
-        HtmlDatalist::new()
-            .id(format!("{name}-options"))
-            .children(
-                options
-                    .into_iter()
-                    .map(|option| HtmlOption::new().value(option).to_html()),
-            )
-            .to_html(),
-    )
 }

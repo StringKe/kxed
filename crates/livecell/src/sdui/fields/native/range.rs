@@ -1,6 +1,8 @@
-//! RangePicker：起止两个原生日期控件加一个承载整值的隐藏载体。
-//! browser runtime 的 date-range 插件把两端拼成 `start/end` 写进载体后派发 input；两端的 min/max 互相约束只为手感，顺序、完整性与边界都由服务端规则复核。
+//! RangePicker：起止两个文本输入、自定义区间月历浮层与一个承载整值的隐藏载体。
+//! browser runtime 的 date-range 插件负责翻月、两次点选区间并把两端拼成 `start/end` 写进载体后派发 input/change；顺序、完整性与边界由服务端规则复核。
 
+use super::calendar::icons;
+use super::range_calendar;
 use super::range_value::{self, DateRange};
 use crate::sdui::fields::pin_input::carrier;
 use crate::sdui::schema::{
@@ -11,9 +13,11 @@ use crate::sdui::schema::{
 };
 use crate::sdui::{Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
 
+const RANGE_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-range-picker");
 const DATE_RANGE: ElementKind = ElementKind::new("kxed-date-range");
 const RANGE_SEPARATOR: ElementKind = ElementKind::new("kxed-date-range-separator");
 const RANGE_CLEAR: ElementKind = ElementKind::new("kxed-date-range-clear");
+const ISO_DATE_PATTERN: &str = r"\d{4}-\d{2}-\d{2}";
 
 /// 日期区间字段。
 pub struct RangePicker {
@@ -63,7 +67,7 @@ impl RangePicker {
         self
     }
 
-    /// 最早可选日期。写进开始控件的 min，服务端另有一条规则判定开始日期不早于它。
+    /// 最早可选日期。禁用浮层中越界日格，服务端另有一条规则判定开始日期不早于它。
     pub fn min(mut self, min: impl IntoClosure<String>) -> Self {
         let min = min.into_closure();
         let bound = min.clone();
@@ -166,31 +170,36 @@ impl RangePicker {
         let min = resolved(&self.min, &ctx);
         let max = resolved(&self.max, &ctx);
         let target = ctx.item_path(&prepared.name);
+        let editable = prepared.field().is_interactive(&ctx);
+        let disable_start = self.disable_start.get(&ctx);
+        let disable_end = self.disable_end.get(&ctx);
+        let can_pick = editable && !(disable_start && disable_end);
         let visible =
             carrier::visible_attributes(&prepared).data("livecell-selected-label", &target);
+
         let start = Part {
             id: prepared.name.clone(),
             role: "start",
             value: range.start.clone(),
             label: self.start_label.get(&ctx),
-            placeholder: resolved(&self.start_placeholder, &ctx),
-            min: min.clone(),
-            max: earlier(range.end.clone(), max.clone()),
-            disabled: self.disable_start.get(&ctx),
+            placeholder: resolved(&self.start_placeholder, &ctx)
+                .unwrap_or_else(|| ctx.sdui("sdui-date-from-placeholder")),
+            disabled: disable_start,
+            opens_panel: editable && !disable_start,
         };
         let end = Part {
             id: format!("{}-end", prepared.name),
             role: "end",
             value: range.end.clone(),
             label: self.end_label.get(&ctx),
-            placeholder: resolved(&self.end_placeholder, &ctx),
-            min: later(range.start.clone(), min.clone()),
-            max: max.clone(),
-            disabled: self.disable_end.get(&ctx),
+            placeholder: resolved(&self.end_placeholder, &ctx)
+                .unwrap_or_else(|| ctx.sdui("sdui-date-to-placeholder")),
+            disabled: disable_end,
+            opens_panel: editable && !disable_end,
         };
-        let mut control = HtmlDiv::new()
+
+        let mut inner = HtmlDiv::new()
             .class(DATE_RANGE.default_classes())
-            .data("livecell-date-range", "")
             .child(start.render(visible.clone()))
             .child(
                 HtmlSpan::new()
@@ -199,45 +208,95 @@ impl RangePicker {
                     .child(Html::text(&self.separator.get(&ctx))),
             )
             .child(end.render(visible));
-        if let Some(min) = &min {
-            control = control.data("kxed-range-min", min);
-        }
-        if let Some(max) = &max {
-            control = control.data("kxed-range-max", max);
-        }
-        let editable = prepared.field().is_interactive(&ctx);
         if editable && !range.is_empty() && self.clearable.get(&ctx) {
             let params = serde_json::json!([target, ""]);
-            control = control.child(
+            inner = inner.child(
                 HtmlButton::new()
                     .r#type("button")
                     .class(RANGE_CLEAR.default_classes())
                     .aria("label", self.clear_label.get(&ctx))
+                    .data("kxed-range-clear", "")
                     .data("livecell-click", crate::sdui::FIELD_SELECT)
                     .data("livecell-params", params.to_string())
                     .data("livecell-label", "")
                     .child(crate::sdui::close_icon()),
             );
         }
-        let control = control
+
+        let panel_id = format!("{}-calendar", prepared.name);
+        let mut trigger = HtmlButton::new()
+            .r#type("button")
+            .class(ElementKind::DATE_TRIGGER.default_classes())
+            .attr("x-on:click", "open = !open")
+            .attr("x-bind:aria-expanded", "open")
+            .aria("controls", &panel_id)
+            .aria("label", ctx.sdui("sdui-calendar-open"))
+            .child(icons::open());
+        if !can_pick {
+            trigger = trigger.disabled();
+        }
+
+        let mut wrap = HtmlDiv::new().class(ElementKind::INPUT_WRAP.default_classes());
+        if let Some(prefix) = &prepared.field().prefix {
+            wrap = wrap.child(affix(prefix.get(&ctx)));
+        }
+        wrap = wrap.child(inner).child(trigger);
+        if let Some(suffix) = &prepared.field().suffix {
+            wrap = wrap.child(affix(suffix.get(&ctx)));
+        }
+
+        let month = range_calendar::initial_month(&range);
+        let month_json = serde_json::to_string(&range_calendar::month_names(&ctx))
+            .unwrap_or_else(|_| "[]".to_string());
+        let calendar = range_calendar::panel(
+            &ctx,
+            &panel_id,
+            month,
+            &range,
+            min.as_deref(),
+            max.as_deref(),
+            can_pick,
+        );
+
+        let mut root = HtmlDiv::new()
+            .class(RANGE_PICKER.default_classes())
+            .data("livecell-key", format!("range-picker:{}", prepared.name))
+            .data("livecell-date-range", "")
+            .data(
+                "kxed-range-month",
+                format!("{:04}-{:02}", month.year, month.month),
+            )
+            .data("kxed-range-months", month_json)
+            .data("kxed-first-day", "1")
+            .attr("x-data", "kxedPicker()")
+            .attr("x-on:click.outside", "open = false")
+            .attr("x-on:keydown.escape", "escape($event)");
+        if let Some(min) = &min {
+            root = root.data("kxed-range-min", min);
+        }
+        if let Some(max) = &max {
+            root = root.data("kxed-range-max", max);
+        }
+        let control = root
+            .child(wrap)
             .child(carrier::carrier(&prepared, &range.to_value()))
+            .child(calendar)
             .to_html();
         prepared
-            .wrap(control, FieldChrome::Input, None)
+            .wrap(control, FieldChrome::Group, None)
             .style(crate::sdui::style!(file: "assets/datetime.css"))
     }
 }
 
-/// 一端控件。只带编辑面属性，`name` 与 wire 契约都在载体上，表单提交因此只出现一次整值。
+/// 一端文本输入框。只带编辑面属性，`name` 与 wire 契约都在载体上，表单提交因此只出现一次整值。
 struct Part {
     id: String,
     role: &'static str,
     value: Option<String>,
     label: String,
-    placeholder: Option<String>,
-    min: Option<String>,
-    max: Option<String>,
+    placeholder: String,
     disabled: bool,
+    opens_panel: bool,
 }
 
 impl Part {
@@ -245,18 +304,17 @@ impl Part {
         let mut input = HtmlInput::new()
             .with_attributes(attributes)
             .id(self.id)
-            .r#type("date")
+            .r#type("text")
+            .autocomplete("off")
+            .pattern(ISO_DATE_PATTERN)
             .value(self.value.unwrap_or_default())
+            .placeholder(self.placeholder)
             .aria("label", self.label)
             .data("kxed-range-part", self.role);
-        if let Some(placeholder) = self.placeholder {
-            input = input.placeholder(placeholder);
-        }
-        if let Some(min) = self.min {
-            input = input.min(min);
-        }
-        if let Some(max) = self.max {
-            input = input.max(max);
+        if self.opens_panel {
+            input = input
+                .attr("x-on:focus", "open = true")
+                .attr("x-on:click", "open = true");
         }
         if self.disabled {
             input = input.disabled();
@@ -272,19 +330,11 @@ fn resolved(value: &Option<Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<Str
         .filter(|text| !text.is_empty())
 }
 
-/// 规范 ISO 日期的字典序就是时间序，两端约束因此直接比字符串。
-fn earlier(left: Option<String>, right: Option<String>) -> Option<String> {
-    match (left, right) {
-        (Some(left), Some(right)) => Some(left.min(right)),
-        (left, right) => left.or(right),
-    }
-}
-
-fn later(left: Option<String>, right: Option<String>) -> Option<String> {
-    match (left, right) {
-        (Some(left), Some(right)) => Some(left.max(right)),
-        (left, right) => left.or(right),
-    }
+fn affix(content: Html) -> Html {
+    HtmlSpan::new()
+        .class(ElementKind::AFFIX.default_classes())
+        .child(content)
+        .to_html()
 }
 
 field_builders!(RangePicker);

@@ -1,9 +1,18 @@
+//! NumberInput 字段：使用 `type="text" inputmode="decimal"` 搭配 Mantine 风格右侧步进按钮组，
+//! 彻底去除浏览器原生 `<input type="number">` 微调箭头与滚轮误触，十进制加减由 `custom-slider-number.ts` 精确执行。
+
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlInput, ToHtml};
+use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+
+const NUMBER_CONTROLS: ElementKind = ElementKind::new("kxed-number-controls");
+const NUMBER_STEP_UP: ElementKind = ElementKind::new("kxed-number-step kxed-number-step-up");
+const NUMBER_STEP_DOWN: ElementKind = ElementKind::new("kxed-number-step kxed-number-step-down");
+
+const CHEVRON_FRAME: &str = "viewBox=\"0 0 16 16\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"";
 
 pub struct NumberInput {
     pub(super) field: Field,
@@ -15,8 +24,11 @@ pub struct NumberInput {
 
 impl NumberInput {
     pub fn make(name: impl IntoClosure<String>) -> Self {
+        let mut field = Field::new(name, ElementKind::TEXT_INPUT);
+        field.assets = std::mem::take(&mut field.assets)
+            .styles([crate::sdui::style!(file: "assets/number-input.css")]);
         Self {
-            field: Field::new(name, ElementKind::TEXT_INPUT),
+            field,
             value: Closure::value(String::new()),
             min: None,
             max: None,
@@ -55,21 +67,38 @@ impl NumberInput {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
-        let value = match &self.step {
-            Some(step) => pad_to_step(&value, &step.get(&ctx)),
+        let interactive = prepared.field().is_interactive(&ctx);
+        let authored_step = self.step.as_ref().map(|step| step.get(&ctx));
+        let effective_step = authored_step
+            .clone()
+            .or_else(|| self.rule_attribute("step"));
+        let effective_min = self
+            .min
+            .as_ref()
+            .map(|min| min.get(&ctx))
+            .or_else(|| self.rule_attribute("min"));
+        let effective_max = self
+            .max
+            .as_ref()
+            .map(|max| max.get(&ctx))
+            .or_else(|| self.rule_attribute("max"));
+
+        let value = match &authored_step {
+            Some(step) => pad_to_step(&value, step),
             None => value,
         };
         let mut input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())
             .id(&prepared.name)
-            .r#type("number")
+            .r#type("text")
+            .autocomplete("off")
             .name(&prepared.name)
             .value(&value);
         if !self.rule_declares("inputmode") {
             input = input.inputmode("decimal");
         }
-        match &self.step {
-            Some(step) => input = input.step(step.get(&ctx)),
+        match &authored_step {
+            Some(step) => input = input.step(step),
             None if !self.rule_declares("step") => input = input.step("any"),
             None => {}
         }
@@ -79,17 +108,76 @@ impl NumberInput {
         if let Some(max) = &self.max {
             input = input.max(max.get(&ctx));
         }
-        prepared.wrap(input.to_html(), FieldChrome::Input, None)
+
+        let mut up = HtmlButton::new()
+            .r#type("button")
+            .class(NUMBER_STEP_UP.default_classes())
+            .attr("tabindex", "-1")
+            .data("kxed-number-step", "up")
+            .aria("label", "Increase")
+            .child(chevron(true));
+        let mut down = HtmlButton::new()
+            .r#type("button")
+            .class(NUMBER_STEP_DOWN.default_classes())
+            .attr("tabindex", "-1")
+            .data("kxed-number-step", "down")
+            .aria("label", "Decrease")
+            .child(chevron(false));
+        if !interactive {
+            up = up.disabled();
+            down = down.disabled();
+        }
+        let controls = HtmlDiv::new()
+            .class(NUMBER_CONTROLS.default_classes())
+            .child(up)
+            .child(down);
+
+        let mut wrap = HtmlDiv::new()
+            .class(ElementKind::INPUT_WRAP.default_classes())
+            .data("livecell-number-input", "");
+        if let Some(min) = &effective_min {
+            wrap = wrap.data("min", min);
+        }
+        if let Some(max) = &effective_max {
+            wrap = wrap.data("max", max);
+        }
+        if let Some(step) = &effective_step {
+            wrap = wrap.data("step", step);
+        }
+        if let Some(prefix) = &prepared.field().prefix {
+            wrap = wrap.child(affix(prefix.get(&ctx)));
+        }
+        wrap = wrap.child(input).child(controls);
+        if let Some(suffix) = &prepared.field().suffix {
+            wrap = wrap.child(affix(suffix.get(&ctx)));
+        }
+        prepared.wrap(wrap.to_html(), FieldChrome::Group, None)
     }
 
-    /// 规则声明过的约束不被组件默认值覆盖：`Rule::integer()` 声明 step="1" 后若再写 step="any" 会让浏览器放行 1.5，而服务端仍拒绝，两侧结论分叉。
     fn rule_declares(&self, attribute: &str) -> bool {
-        self.field.rules.iter().any(|rule| {
+        self.rule_attribute(attribute).is_some()
+    }
+
+    fn rule_attribute(&self, attribute: &str) -> Option<String> {
+        self.field.rules.iter().find_map(|rule| {
             rule.html_attributes()
-                .iter()
-                .any(|(name, _)| *name == attribute)
+                .into_iter()
+                .find(|(name, _)| *name == attribute)
+                .map(|(_, value)| value)
         })
     }
+}
+
+fn chevron(up: bool) -> Html {
+    let path = if up { "M4 10l4-4 4 4" } else { "M4 6l4 4 4-4" };
+    Html::dangerously_from_raw(format!("<svg {CHEVRON_FRAME}><path d=\"{path}\"/></svg>"))
+}
+
+fn affix(content: Html) -> Html {
+    HtmlSpan::new()
+        .class(ElementKind::AFFIX.default_classes())
+        .child(content)
+        .to_html()
 }
 
 /// 金额类字段声明 step="0.01" 就是在说小数位固定为两位：`8.0` 与 `8` 都显示成 `8.00`，与列表里的 `¥8.00` 同一写法。

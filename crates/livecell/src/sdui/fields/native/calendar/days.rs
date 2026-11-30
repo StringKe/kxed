@@ -98,7 +98,11 @@ impl Calendar {
                 json!([self.target, iso, time]),
                 format!("{iso}T{time}"),
             ),
-            None => (crate::sdui::FIELD_SELECT, json!([self.target, iso]), iso),
+            None => (
+                crate::sdui::FIELD_SELECT,
+                json!([self.target, iso]),
+                iso.clone(),
+            ),
         };
         let mut button = HtmlButton::new()
             .r#type("button")
@@ -109,6 +113,7 @@ impl Calendar {
             button = button.disabled();
         } else {
             button = button
+                .data("kxed-date", &iso)
                 .data("livecell-click", action)
                 .data("livecell-params", params.to_string())
                 .data("livecell-label", label);

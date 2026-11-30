@@ -271,6 +271,17 @@
   --kxed-skeleton-chart-height: 14rem;
   --kxed-skeleton-min-width: 12rem;
   --kxed-skeleton-form-width: 56rem;
+  /* 自定义取色器、时间面板、滑块与数字步进器的固定几何与色板渐变。 */
+  --kxed-color-hue-gradient: linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+  --kxed-color-sat-white: linear-gradient(to right, #fff, transparent);
+  --kxed-color-sat-black: linear-gradient(to bottom, transparent, #000);
+  --kxed-color-saturation-height: 9rem;
+  --kxed-color-hue-height: 0.75rem;
+  --kxed-color-thumb-size: 0.875rem;
+  --kxed-color-swatch-size: 1.25rem;
+  --kxed-time-panel-height: 12rem;
+  --kxed-number-stepper-width: 1.75rem;
+  --kxed-slider-mark-size: 0.375rem;
 
   --kxed-duration-fast: 0.1s;
   --kxed-duration-mid: 0.2s;

@@ -76,7 +76,13 @@
   background-color: var(--kxed-surface);
 }
 
-.kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input):hover {
+.kxed-table .kxed-table-cell > .kxed-select-compact {
+  min-width: 5rem;
+  max-width: min(100%, 10rem);
+}
+
+.kxed-table .kxed-table-cell > :is(select.kxed-select, input.kxed-input):hover,
+.kxed-table .kxed-table-cell > .kxed-select-compact > .kxed-select-trigger:not(:disabled, [aria-disabled="true"]):hover {
   border-color: var(--kxed-primary);
 }
 

@@ -43,9 +43,13 @@ fn a_standalone_query_form_binds_drafts_without_a_table() {
     let (_, form) = feed(Some("feed_f_status=open"));
     let html = form.render().into_string();
 
+    assert!(!html.contains("<select"), "{html}");
+    assert!(html.contains("role=\"combobox\""), "{html}");
     assert!(html.contains("data-livecell-key=\"query-filter:feed\""));
     assert!(html.contains("data-livecell-model=\"field:$table.feed.draft_status\""));
-    assert!(html.contains("selected value=\"open\">Open</option>"));
+    assert!(
+        html.contains("aria-selected=\"true\" data-kxed-label=\"Open\" data-kxed-value=\"open\"")
+    );
     assert!(
         !html.contains("data-livecell-update"),
         "筛选项不超过可见数时没有展开按钮"

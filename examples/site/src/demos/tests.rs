@@ -112,6 +112,57 @@ fn rendered_previews_do_not_share_field_names_or_ids() {
     }
 }
 
+#[test]
+fn demo_masks_have_input_slots_and_no_native_form_picker_inputs_remain() {
+    let blocks: Vec<DemoBlock> = all()
+        .map(|demo| DemoBlock {
+            name: demo.name.to_owned(),
+            code: String::new(),
+        })
+        .collect();
+    let host = Host::open(&blocks, &checked_in_site().backend);
+    for demo in all() {
+        let html = host
+            .render(demo.name, RenderCtx::new("preview", 0))
+            .into_string();
+        for forbidden in [
+            "type=\"date\"",
+            "type=\"datetime-local\"",
+            "type=\"time\"",
+            "type=\"color\"",
+            "type=\"range\"",
+            "type=\"number\"",
+        ] {
+            assert!(
+                !html.contains(forbidden),
+                "{} still renders native {forbidden}",
+                demo.name
+            );
+        }
+        for pattern in html
+            .split("data-livecell-mask=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+        {
+            let mut chars = pattern.chars();
+            let mut has_slot = false;
+            while let Some(ch) = chars.next() {
+                if ch == '\\' {
+                    chars.next();
+                } else if matches!(ch, '9' | 'a' | '*') {
+                    has_slot = true;
+                    break;
+                }
+            }
+            assert!(
+                has_slot,
+                "{} declares MaskInput with zero input slots: {pattern}",
+                demo.name
+            );
+        }
+    }
+}
+
 pub(super) async fn document() -> (LivecellRuntime, RunningPluginHarness) {
     let site = checked_in_site();
     let plugin = LivecellPlugin::new()

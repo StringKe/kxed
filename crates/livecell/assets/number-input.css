@@ -1,0 +1,50 @@
+/* NumberInput：右侧 Mantine 风格上下步进按钮组，随字段档位撑满 .kxed-input-wrap 高度。 */
+
+.kxed-number-controls {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--kxed-number-stepper-width);
+  border-inline-start: 1px solid var(--kxed-border);
+}
+
+.kxed-number-step {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-muted);
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-number-step + .kxed-number-step {
+  border-top: 1px solid var(--kxed-border);
+}
+
+.kxed-number-step:hover:not(:disabled) {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+.kxed-number-step:active:not(:disabled) {
+  background: var(--kxed-press-tint);
+}
+
+.kxed-number-step:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-number-step > svg {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+}
+
+.kxed-input-wrap:has(> .kxed-input[readonly]) .kxed-number-step:disabled {
+  cursor: default;
+}

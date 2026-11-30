@@ -4,6 +4,7 @@
 mod form;
 mod list;
 mod render;
+mod select;
 
 pub(super) use render::profile_card;
 

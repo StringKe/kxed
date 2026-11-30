@@ -100,11 +100,15 @@ pub(super) fn failure(
     .render()
 }
 
-/// `AccountPage` 只内联自身样式，子块携带的反馈与展示样式要显式挂进页首。
+/// `AccountPage` 只内联自身样式，子块携带的反馈、展示与下拉样式要显式挂进页首。
 pub(super) fn attach_styles(mut page: AccountPage, block: &Html) -> AccountPage {
     for (file, logical_path) in [
         ("feedback.css", "assets/feedback.css"),
         ("display.css", "assets/display.css"),
+        ("motion.css", "assets/motion.css"),
+        ("collections.css", "assets/collections.css"),
+        ("pickers.css", "assets/pickers.css"),
+        ("select-dropdown.css", "assets/select-dropdown.css"),
     ] {
         if let Some(css) = block.assets().file(file) {
             page = page.style(Style {

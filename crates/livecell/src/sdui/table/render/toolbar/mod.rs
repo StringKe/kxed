@@ -6,9 +6,10 @@ mod filters;
 mod settings;
 
 use super::Frame;
+use crate::sdui::fields::select_panel::simple::SimpleSelect;
 use crate::sdui::schema::{ElementKind, Size};
 use crate::sdui::table::url::KEY_SEARCH;
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSelect, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
 
 pub(super) use controls::per_page_select;
 
@@ -84,9 +85,9 @@ fn search(frame: &Frame<'_>) -> Html {
         .to_html()
 }
 
-/// 工具条里的下拉都是「一个可见 label 加一个 select」，label 用 `<label>` 包住控件，点文字也能聚焦到控件上。字段外壳会把控件档位重置为 md，所以工具条的档位要再写到外壳上。
-pub(super) fn labelled_select(frame: &Frame<'_>, label: &str, control: HtmlSelect) -> Html {
-    let mut wrapper = HtmlLabel::new().class(ElementKind::FIELD.default_classes());
+/// 工具条里的下拉都是「一个可见 label 加一个自定义下拉」。字段外壳会把控件档位重置为 md，所以工具条的档位要再写到外壳上。
+pub(super) fn labelled_select(frame: &Frame<'_>, label: &str, control: Html) -> Html {
+    let mut wrapper = HtmlDiv::new().class(ElementKind::FIELD.default_classes());
     if let Some(size) = frame.table.toolbar.size.data_value() {
         wrapper = wrapper.data(Size::DATA, size);
     }
@@ -100,13 +101,7 @@ pub(super) fn labelled_select(frame: &Frame<'_>, label: &str, control: HtmlSelec
         .to_html()
 }
 
-/// 工具条下拉的通用属性：立即回传，不做静默。
-pub(super) fn wired_select(target: String, label: &str) -> HtmlSelect {
-    HtmlSelect::new()
-        .class(ElementKind::INPUT.default_classes())
-        .class(ElementKind::SELECT.default_classes())
-        .aria("label", label)
-        .data("livecell-model", target)
-        .data("livecell-events", "change")
-        .data("livecell-debounce", "0")
+/// 工具条下拉的通用配置：立即回传，不做静默，并按紧凑模式渲染避免撑宽工具条。
+pub(super) fn wired_select(target: String, label: &str, selected: &str) -> SimpleSelect {
+    SimpleSelect::new(label, selected).model(target).compact()
 }

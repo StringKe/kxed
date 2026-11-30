@@ -34,18 +34,24 @@ fn renderer(component: impl SchemaComponent) -> Render {
 
 fn control_tags(html: &str) -> impl Iterator<Item = &str> {
     html.split('<')
-        .filter(|tag| tag.starts_with("input") || tag.starts_with("option"))
+        .filter(|tag| {
+            tag.starts_with("input") || tag.starts_with("option") || tag.starts_with("button")
+        })
         .map(|tag| tag.split('>').next().unwrap_or(tag))
 }
 
 fn marked(tag: &str) -> bool {
-    tag.split_whitespace()
-        .any(|token| matches!(token.trim_end_matches('/'), "checked" | "selected"))
+    tag.contains("aria-selected=\"true\"")
+        || tag
+            .split_whitespace()
+            .any(|token| matches!(token.trim_end_matches('/'), "checked" | "selected"))
 }
 
 fn chosen(html: &str, value: &str) -> bool {
-    let attribute = format!(" value=\"{value}\"");
-    control_tags(html).any(|tag| tag.contains(&attribute) && marked(tag))
+    let input_value = format!(" value=\"{value}\"");
+    let option_value = format!(" data-kxed-value=\"{value}\"");
+    control_tags(html)
+        .any(|tag| (tag.contains(&input_value) || tag.contains(&option_value)) && marked(tag))
 }
 
 fn flagged(html: &str) -> bool {

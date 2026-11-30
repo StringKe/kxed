@@ -1,6 +1,6 @@
-/* 可搜索单选 Select 与多选筛选的下拉：触发器与 TreeSelect 同形，外框与聚焦态取 pickers.css 的 kxed-picker-root，浮层里是搜索框加选项列表，或一列勾选项。 */
+/* 自定义 Select 与筛选下拉：触发器与 TreeSelect 同形，外框与聚焦态取 pickers.css 的 kxed-picker-root，浮层里是可选搜索框与选项列表，或一列勾选项。 */
 
-/* 触发器与原生 select 同一个下拉箭头，页面上同类控件不分两种外观。 */
+/* 触发器带下拉箭头，与表单输入同高并保持单行省略。 */
 .kxed-select-trigger,
 .kxed-picker-root > .kxed-select-trigger {
   display: flex;
@@ -15,11 +15,29 @@
   cursor: pointer;
 }
 
-.kxed-picker-root > .kxed-select-trigger[aria-disabled="true"] {
+.kxed-select-trigger-text,
+.kxed-select-trigger > [data-livecell-selected-label] {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-picker-root > .kxed-select-trigger[aria-expanded="true"]:not(:disabled, [aria-disabled="true"], [aria-readonly="true"]) {
+  border-color: var(--kxed-primary);
+}
+
+.kxed-picker-root > .kxed-select-trigger:is(:disabled, [aria-disabled="true"]) {
   border-color: var(--kxed-disabled-border);
-  background: var(--kxed-disabled);
+  background-color: var(--kxed-disabled);
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
+}
+
+.kxed-picker-root > .kxed-select-trigger[aria-readonly="true"] {
+  background-color: var(--kxed-readonly);
+  cursor: default;
 }
 
 .kxed-select-dropdown {
@@ -43,6 +61,49 @@
 .kxed-select-dropdown[data-kxed-align="end"] {
   inset-inline-start: auto;
   inset-inline-end: 0;
+}
+
+.kxed-select-panel .kxed-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-2);
+  width: 100%;
+  padding-block: var(--kxed-space-1);
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-select-panel .kxed-select-option[aria-selected="true"]::after {
+  content: "";
+  flex: none;
+  width: var(--kxed-space-1);
+  height: var(--kxed-space-2);
+  margin-top: calc(-1 * var(--kxed-space-half));
+  border-right: var(--kxed-icon-stroke) solid currentcolor;
+  border-bottom: var(--kxed-icon-stroke) solid currentcolor;
+  transform: rotate(45deg);
+}
+
+.kxed-select-option-empty:not([aria-selected="true"]) {
+  color: var(--kxed-muted);
+}
+
+/* 表格单元格、分页条数与工具条下拉按内容定宽，浮层宽度按最长选项展开但不超视口。 */
+.kxed-select-compact {
+  display: inline-grid;
+  width: auto;
+  min-width: 5rem;
+  max-width: 100%;
+}
+
+.kxed-select-compact > .kxed-select-trigger {
+  width: auto;
+  white-space: nowrap;
+}
+
+.kxed-select-compact > .kxed-select-dropdown {
+  width: max-content;
+  min-width: 100%;
 }
 
 .kxed-select-check {

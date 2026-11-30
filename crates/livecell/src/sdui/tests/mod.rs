@@ -48,7 +48,12 @@ fn common_components_emit_semantic_classes_and_livecell_directives() {
             && textarea.contains("field:bio")
             && textarea.contains("kxed-input-wrap")
     );
-    assert!(select.contains("kxed-select") && select.contains(" selected"));
+    assert!(
+        !select.contains("<select")
+            && select.contains("kxed-select")
+            && select.contains("role=\"combobox\"")
+            && select.contains("aria-selected=\"true\"")
+    );
     assert!(checkbox.contains("type=\"checkbox\"") && checkbox.contains(" checked"));
     assert!(
         button.contains("data-livecell-click=\"save\"")
@@ -79,7 +84,11 @@ fn common_components_emit_semantic_classes_and_livecell_directives() {
         .live()
         .render()
         .into_string();
-    assert!(number.contains("type=\"number\"") && number.contains("step=\"0.5\""));
+    assert!(
+        number.contains("type=\"text\"")
+            && number.contains("step=\"0.5\"")
+            && number.contains("data-livecell-number-input")
+    );
 
     let multiple = Select::make("countries")
         .options([
@@ -92,9 +101,20 @@ fn common_components_emit_semantic_classes_and_livecell_directives() {
         .live()
         .render()
         .into_string();
-    assert!(multiple.contains(" multiple"));
-    assert!(multiple.contains("data-livecell-value=\"array\""));
-    assert_eq!(multiple.matches(" selected").count(), 2);
+    assert!(!multiple.contains("<select"), "{multiple}");
+    assert!(
+        multiple.contains("aria-multiselectable=\"true\""),
+        "{multiple}"
+    );
+    assert!(
+        multiple.contains("data-livecell-value=\"array\""),
+        "{multiple}"
+    );
+    assert_eq!(
+        multiple.matches("aria-selected=\"true\"").count(),
+        2,
+        "{multiple}"
+    );
     assert!(list.contains("data-livecell-value=\"array\""));
 
     let focused = TextInput::make("search")
@@ -129,8 +149,15 @@ fn interactive_components_stay_inside_the_alpine_csp_subset() {
             .searchable()
             .render(),
         Select::make("country")
-            .options(options)
+            .options(options.clone())
             .searchable()
+            .render(),
+        Select::make("plain_country")
+            .options(options.clone())
+            .render(),
+        Select::make("multi_country")
+            .options(options)
+            .multiple()
             .render(),
         TextInput::make("secret").password().revealable().render(),
         Image::make("https://example.com/a.png", "A").render(),

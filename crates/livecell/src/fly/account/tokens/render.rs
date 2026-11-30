@@ -5,9 +5,10 @@ use super::page::{
 use super::{expiry_choices, ApiTokenSummary, IssuedApiToken, MAX_API_TOKEN_NAME_CHARS};
 use crate::sdui::elements::{
     HtmlButton, HtmlCode, HtmlDiv, HtmlFieldset, HtmlForm, HtmlH1, HtmlH2, HtmlInput, HtmlLabel,
-    HtmlLegend, HtmlOption, HtmlP, HtmlSection, HtmlSelect, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd,
-    HtmlTh, HtmlThead, HtmlTime, HtmlTr, ToHtml,
+    HtmlLegend, HtmlP, HtmlSection, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead,
+    HtmlTime, HtmlTr, ToHtml,
 };
+use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::widgets::iso_utc;
 use crate::sdui::{
     Alert, Badge, Button, Code, Color, EmptyState, Html, MessageArg, RenderCtx, SchemaRender, Size,
@@ -144,39 +145,31 @@ fn issue_card(page: &ApiTokensPage, ctx: &RenderCtx<'_>) -> Html {
                 .to_html()
         }));
 
-    let mut select = HtmlSelect::new()
-        .class("kxed-select")
-        .attr("id", "kxed-fly-pat-expiry")
-        .attr("name", "expires_in_days")
-        .data("livecell-model", "field:expires_in_days")
-        .data("livecell-events", "change")
-        .data("livecell-debounce", "0")
-        .children(choices.into_iter().map(|days| {
-            let label = crate::fly::i18n::text(
-                ctx,
-                "fly-api-tokens-expiry-days",
-                &[("days", MessageArg::from(i64::from(days)))],
-            );
-            let mut option = HtmlOption::new()
-                .attr("value", days.to_string())
-                .child(Html::text(&label));
-            if days == page.expires_in_days {
-                option = option.attr("selected", "");
-            }
-            option.to_html()
-        }));
-    if page.impersonating {
-        select = select.attr("disabled", "");
-    }
+    let expires_label = t("fly-api-tokens-expires-in");
+    let expiry_options = choices.into_iter().map(|days| {
+        let label = crate::fly::i18n::text(
+            ctx,
+            "fly-api-tokens-expiry-days",
+            &[("days", MessageArg::from(i64::from(days)))],
+        );
+        SimpleOption::new(days.to_string(), label)
+    });
+    let select = SimpleSelect::new(&expires_label, page.expires_in_days.to_string())
+        .id("kxed-fly-pat-expiry")
+        .name("expires_in_days")
+        .model("field:expires_in_days")
+        .disabled_if(page.impersonating)
+        .options(expiry_options)
+        .render();
     let expiry_field = HtmlDiv::new()
         .class("kxed-field")
         .child(
             HtmlLabel::new()
                 .class("kxed-label")
                 .attr("for", "kxed-fly-pat-expiry")
-                .child(Html::text(&t("fly-api-tokens-expires-in"))),
+                .child(Html::text(&expires_label)),
         )
-        .child(HtmlDiv::new().class("kxed-input-wrap").child(select));
+        .child(select);
 
     let mut submit = HtmlButton::new()
         .r#type("submit")

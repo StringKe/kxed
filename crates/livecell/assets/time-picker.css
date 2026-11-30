@@ -1,0 +1,160 @@
+/* 自定义时间面板：TimePicker 独立浮层与 DateTimePicker 月历底部时间区共用这套多列时/分/秒选择器。 */
+
+.kxed-time-panel {
+  position: absolute;
+  z-index: var(--kxed-z-dropdown);
+  top: calc(100% + var(--kxed-space-1));
+  inset-inline-start: 0;
+  transform-origin: top;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--kxed-space-2);
+  width: max-content;
+  min-width: 11rem;
+  max-width: calc(100vw - 2 * var(--kxed-space-4));
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-2);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-md);
+}
+
+.kxed-time-panel[data-kxed-align="end"] {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.kxed-time-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1);
+  border-bottom: 1px solid var(--kxed-divider);
+  padding-bottom: var(--kxed-space-2);
+}
+
+.kxed-time-preset {
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-pill);
+  padding: var(--kxed-space-half) var(--kxed-space-2);
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-time-preset:hover:not(:disabled) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-time-preset[aria-selected="true"] {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-time-preset:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-time-columns {
+  display: flex;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-time-col {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+}
+
+.kxed-time-col + .kxed-time-col {
+  border-inline-start: 1px solid var(--kxed-divider);
+  padding-inline-start: var(--kxed-space-1);
+}
+
+.kxed-time-col-head {
+  padding-bottom: var(--kxed-space-1);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  text-align: center;
+}
+
+.kxed-time-col-list {
+  display: grid;
+  gap: var(--kxed-space-half);
+  max-height: var(--kxed-time-panel-height);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.kxed-time-cell {
+  box-sizing: border-box;
+  min-width: var(--kxed-space-6);
+  min-height: var(--kxed-control-height-sm);
+  border: 0;
+  border-radius: var(--kxed-radius-sm);
+  padding: 0 var(--kxed-space-2);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-time-cell:hover:not(:disabled):not([aria-selected="true"]) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-time-cell[aria-selected="true"] {
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-time-cell:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-time-footer {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--kxed-divider);
+  padding-top: var(--kxed-space-2);
+}
+
+.kxed-time-done {
+  min-height: var(--kxed-control-height-xs);
+  border: 0;
+  border-radius: var(--kxed-radius-sm);
+  padding: 0 var(--kxed-space-3);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  cursor: pointer;
+}
+
+.kxed-time-done:hover {
+  background: var(--kxed-primary-hover);
+}
+
+.kxed-calendar-time {
+  margin-top: var(--kxed-space-3);
+  border-top: 1px solid var(--kxed-divider);
+  padding-top: var(--kxed-space-2);
+}
+
+:is(.kxed-time-preset, .kxed-time-cell, .kxed-time-done):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}

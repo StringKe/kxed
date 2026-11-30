@@ -31,9 +31,44 @@
 .kxed-heatmap-control-label {
   display: inline-flex;
   align-items: center;
-  gap: var(--kxed-space-1);
+  gap: var(--kxed-space-2);
   cursor: pointer;
   user-select: none;
+}
+
+.kxed-heatmap-slider {
+  position: relative;
+  width: var(--kxed-ring-size-sm);
+  height: var(--kxed-slider-mark-size);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-border);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.kxed-heatmap-slider:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
+.kxed-heatmap-slider-bar {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-primary);
+}
+
+.kxed-heatmap-slider-thumb {
+  position: absolute;
+  top: 50%;
+  width: var(--kxed-space-3);
+  height: var(--kxed-space-3);
+  border: 2px solid var(--kxed-primary);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-xs);
+  transform: translate(-50%, -50%);
 }
 
 .kxed-heatmap-meta {

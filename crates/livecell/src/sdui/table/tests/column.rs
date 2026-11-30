@@ -211,13 +211,17 @@ async fn editable_cells_bind_into_the_table_edit_namespace() {
     })
     .await;
 
+    assert!(!html.contains("<select"), "{html}");
+    assert!(html.contains("role=\"combobox\""), "{html}");
     assert!(html.contains("data-livecell-model=\"field:$table.users.$edit.status:1\""));
     assert!(html.contains("data-livecell-model=\"field:$table.users.$edit.active:1\""));
     assert!(html.contains("data-livecell-model=\"field:$table.users.$edit.done:1\""));
     assert!(html.contains("data-livecell-model=\"field:$table.users.$edit.name:2\""));
     assert!(html.contains("role=\"switch\""));
     assert!(html.contains("value=\"row 1\""));
-    assert!(html.contains("selected value=\"open\">Open</option>"));
+    assert!(
+        html.contains("aria-selected=\"true\" data-kxed-label=\"Open\" data-kxed-value=\"open\"")
+    );
 }
 
 #[tokio::test]
@@ -331,18 +335,11 @@ impl TableColumn for KeyColumn {
 #[tokio::test]
 async fn a_third_party_column_declares_its_own_theme_slot() {
     const SLOT: ElementKind = ElementKind::new("app-key-cell");
-    let html = render(|table| {
-        table
-            .column(KeyColumn(Column::new("id", SLOT)))
+    let html = render(|t| {
+        t.column(KeyColumn(Column::new("id", SLOT)))
             .column(TextColumn::make("name"))
     })
     .await;
-
-    assert!(html.contains("<td class=\"app-key-cell\">#1</td>"));
-    assert!(html.contains(">Name</th>"));
-    assert_eq!(
-        Record::keyed(json!({"id": 9}), "id", 0).key(),
-        "9",
-        "行身份取自 key_field"
-    );
+    assert!(html.contains("<td class=\"app-key-cell\">#1</td>") && html.contains(">Name</th>"));
+    assert_eq!(Record::keyed(json!({"id": 9}), "id", 0).key(), "9");
 }

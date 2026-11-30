@@ -279,6 +279,10 @@ async fn livecell_pat_page_issue_once_refresh_no_leak_whitelist_impersonation_an
     assert!(zh.html().contains("创建 API 令牌") && zh.html().contains("暂无有效 API 令牌"));
 
     let mut page = runtime.test(pat_url, alice.clone()).await.unwrap();
+    assert!(!page.html().contains("<select"), "{}", page.html());
+    assert!(page.html().contains("data-livecell-custom-select=\"\""));
+    assert!(page.html().contains("role=\"combobox\""));
+    assert!(page.html().contains("role=\"listbox\""));
     page.set("field:name", "Forge Attempt")
         .set("field:abilities", json!(["evil:root"]))
         .set("field:expires_in_days", "30");

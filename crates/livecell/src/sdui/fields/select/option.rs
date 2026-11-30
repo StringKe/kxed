@@ -22,13 +22,13 @@ impl SelectOption {
         }
     }
 
-    /// 选项的副标题。可搜索面板把它排在标签下面，原生 `<select>` 只能写进 title，因为 `<option>` 的内容模型不接受元素。
+    /// 选项的副标题，排在选项标签下方。
     pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
         self.description = Some(description.into_closure());
         self
     }
 
-    /// 选项所属分组。原生模式渲染成 `<optgroup>`，面板模式渲染成带标题的一段。
+    /// 选项所属分组，渲染成带标题的分组段。
     pub fn group(mut self, group: impl IntoClosure<String>) -> Self {
         self.group = Some(group.into_closure());
         self

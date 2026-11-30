@@ -32,8 +32,8 @@ pub use call_failure::into_resource_error;
 pub use config::FlyAccountConfig;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
-#[cfg(feature = "livecell-fly-seaorm")]
-pub(crate) use export::LayoutHead;
+/// `LivecellPlugin` 在 build 期按生效的 Layout 算出的 head 元素，导入页与账户中心页面据此加载 runtime 与 Alpine。
+pub(crate) struct LayoutHead(pub(crate) Vec<kxed_livecell::HeadTag>);
 pub use resources::FlyAccountResourceError;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use seaorm::FlyPanels;
@@ -218,7 +218,6 @@ impl Plugin for FlyAccountPlugin {
                 .app_state()
                 .get::<crate::livecell::assets::ThemeScript>()
                 .and_then(|theme| theme.0.clone()),
-            #[cfg(feature = "livecell-fly-seaorm")]
             layout_head: context
                 .app_state()
                 .get::<LayoutHead>()

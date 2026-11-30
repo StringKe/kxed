@@ -173,18 +173,11 @@ export function maskCaret(tokens: readonly MaskToken[], formatted: string, rawBe
   return offset
 }
 
-function maskEvent(field: HTMLElement, event: Event) {
-  if (event.type !== 'input' || event.target !== field || (event as InputEvent).isComposing) return
-  const input = field as HTMLInputElement
-  if (input.disabled || input.readOnly) return
-  const tokens = parseMask(input.dataset.livecellMask || '')
-  const text = input.value
-  const caret = input.selectionStart ?? text.length
-  const raw = extractMask(tokens, text)
+function commitMask(input: HTMLInputElement, tokens: readonly MaskToken[], raw: string, caretRaw: number) {
   const formatted = formatMask(tokens, raw)
-  if (formatted !== text) {
+  if (formatted !== input.value) {
     input.value = formatted
-    const at = maskCaret(tokens, formatted, extractMask(tokens, text.slice(0, caret)).length)
+    const at = maskCaret(tokens, formatted, caretRaw)
     input.setSelectionRange(at, at)
   }
   const slots = tokens.filter((token) => 'slot' in token).length
@@ -192,11 +185,64 @@ function maskEvent(field: HTMLElement, event: Event) {
   writeCarrier(input.parentElement?.querySelector<HTMLInputElement>(CARRIER) || null, carried, raw.length === slots)
 }
 
+// 光标紧邻分隔字面量（如 `) `、`-`）右侧时，原生退格只会删掉字面量随后又被补回；这里跨过字面量直接删除前一个槽位字符。
+function maskBackspace(input: HTMLInputElement, tokens: readonly MaskToken[], event: KeyboardEvent) {
+  if (event.key !== 'Backspace' || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return
+  const start = input.selectionStart
+  const end = input.selectionEnd ?? start
+  if (start === null || start !== end || start <= 0) return
+  const prefixChars = Array.from(input.value.slice(0, start))
+  const prevIndex = prefixChars.length - 1
+  if (prevIndex >= tokens.length || !('literal' in tokens[prevIndex])) return
+  event.preventDefault()
+  const rawBefore = Array.from(extractMask(tokens, input.value.slice(0, start))).length
+  if (rawBefore <= 0) return input.setSelectionRange(0, 0)
+  const rawChars = Array.from(extractMask(tokens, input.value))
+  rawChars.splice(rawBefore - 1, 1)
+  const nextRaw = rawChars.join('')
+  const formatted = formatMask(tokens, nextRaw)
+  input.value = formatted
+  const at = maskCaret(tokens, formatted, rawBefore - 1)
+  input.setSelectionRange(at, at)
+  const slots = tokens.filter((token) => 'slot' in token).length
+  const carried = input.dataset.kxedMaskUnmasked === undefined ? formatted : nextRaw
+  writeCarrier(input.parentElement?.querySelector<HTMLInputElement>(CARRIER) || null, carried, nextRaw.length === slots)
+}
+
+// 拦截粘贴以绕过浏览器 maxlength 对带分隔符长文本的提前截断。
+function maskPaste(input: HTMLInputElement, tokens: readonly MaskToken[], event: ClipboardEvent) {
+  const pasted = event.clipboardData?.getData('text')
+  if (pasted === undefined) return
+  event.preventDefault()
+  const text = input.value
+  const start = input.selectionStart ?? text.length
+  const end = input.selectionEnd ?? start
+  const merged = text.slice(0, start) + pasted + text.slice(end)
+  const raw = extractMask(tokens, merged)
+  const caretRaw = extractMask(tokens, text.slice(0, start) + pasted).length
+  commitMask(input, tokens, raw, caretRaw)
+}
+
+function maskEvent(field: HTMLElement, event: Event) {
+  if (event.target !== field) return
+  const input = field as HTMLInputElement
+  if (input.disabled || input.readOnly) return
+  const tokens = parseMask(input.dataset.livecellMask || '')
+  if (event.type === 'keydown') return maskBackspace(input, tokens, event as KeyboardEvent)
+  if (event.type === 'paste') return maskPaste(input, tokens, event as ClipboardEvent)
+  if (event.type !== 'input' || (event as InputEvent).isComposing) return
+  const text = input.value
+  const caret = input.selectionStart ?? text.length
+  const raw = extractMask(tokens, text)
+  const caretRaw = extractMask(tokens, text.slice(0, caret)).length
+  commitMask(input, tokens, raw, caretRaw)
+}
+
 export const pinMaskPlugin: KxedPlugin = {
   name: 'kxed:pin-mask',
   setup(kxed) {
     const pin = kxed.directive('pin', ['input', 'keydown', 'paste', 'focusin'], (root, event) => pinEvent(root, event))
-    const mask = kxed.directive('mask', ['input'], (field, event) => maskEvent(field, event))
+    const mask = kxed.directive('mask', ['input', 'keydown', 'paste'], (field, event) => maskEvent(field, event))
     return () => {
       pin()
       mask()

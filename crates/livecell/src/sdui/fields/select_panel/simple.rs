@@ -1,0 +1,215 @@
+//! 表格筛选、分页、工具条与行内编辑共用的轻量自定义单选下拉。
+//! 通过 `data-livecell-custom-select` 交由浏览器扩展同步隐藏输入与派发 `input`/`change`，服务端协议与原生 `<select>` 保持一致。
+
+use super::{SELECT_DROPDOWN, SELECT_TRIGGER};
+use crate::sdui::fields::autocomplete::listbox::{picker_style, slide_motion, ROOT};
+use crate::sdui::schema::{ElementKind, Size};
+use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+
+pub(crate) struct SimpleOption {
+    pub value: String,
+    pub label: String,
+    pub key: Option<String>,
+}
+
+impl SimpleOption {
+    pub(crate) fn new(value: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            label: label.into(),
+            key: None,
+        }
+    }
+
+    pub(crate) fn with_key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+}
+
+pub(crate) struct SimpleSelect {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub aria_label: String,
+    pub model: Option<String>,
+    pub debounce_ms: String,
+    pub selected: String,
+    pub options: Vec<SimpleOption>,
+    pub disabled: bool,
+    pub compact: bool,
+    pub size: Option<Size>,
+    pub trigger_class: Option<&'static str>,
+}
+
+impl SimpleSelect {
+    pub(crate) fn new(aria_label: impl Into<String>, selected: impl Into<String>) -> Self {
+        Self {
+            id: None,
+            name: None,
+            aria_label: aria_label.into(),
+            model: None,
+            debounce_ms: "0".to_string(),
+            selected: selected.into(),
+            options: Vec::new(),
+            disabled: false,
+            compact: false,
+            size: None,
+            trigger_class: None,
+        }
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = Some(name.into());
+        self
+    }
+
+    pub(crate) fn model(mut self, target: impl Into<String>) -> Self {
+        self.model = Some(target.into());
+        self
+    }
+
+    pub(crate) fn debounce_ms(mut self, ms: impl Into<String>) -> Self {
+        self.debounce_ms = ms.into();
+        self
+    }
+
+    pub(crate) fn options(mut self, options: impl IntoIterator<Item = SimpleOption>) -> Self {
+        self.options.extend(options);
+        self
+    }
+
+    pub(crate) fn disabled_if(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub(crate) fn compact(mut self) -> Self {
+        self.compact = true;
+        self
+    }
+
+    pub(crate) fn size(mut self, size: Size) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    pub(crate) fn trigger_class(mut self, class: &'static str) -> Self {
+        self.trigger_class = Some(class);
+        self
+    }
+
+    pub(crate) fn render(self) -> Html {
+        let current_label = self
+            .options
+            .iter()
+            .find(|option| option.value == self.selected)
+            .or_else(|| self.options.first())
+            .map_or(self.selected.as_str(), |option| option.label.as_str());
+
+        let mut hidden = HtmlInput::new()
+            .r#type("hidden")
+            .data("kxed-select-input", "")
+            .value(&self.selected);
+        if let Some(name) = &self.name {
+            hidden = hidden.name(name);
+        }
+        if let Some(model) = &self.model {
+            hidden = hidden
+                .data("livecell-model", model)
+                .data("livecell-events", "change")
+                .data("livecell-debounce", &self.debounce_ms);
+        }
+        if self.disabled {
+            hidden = hidden.disabled();
+        }
+
+        let mut trigger = HtmlButton::new()
+            .r#type("button")
+            .class(ElementKind::INPUT.default_classes())
+            .class(SELECT_TRIGGER.default_classes())
+            .role("combobox")
+            .aria("haspopup", "listbox")
+            .aria("expanded", "false")
+            .aria("label", &self.aria_label);
+        if let Some(id) = &self.id {
+            trigger = trigger.id(id);
+        }
+        if let Some(class) = self.trigger_class {
+            trigger = trigger.class(class);
+        }
+        trigger = if self.disabled {
+            trigger.disabled().aria("disabled", "true")
+        } else {
+            trigger
+                .attr("x-bind:aria-expanded", "open")
+                .attr("x-on:click", "open = !open")
+                .attr("x-on:keydown.arrow-down.prevent", "open = true")
+        };
+        trigger = trigger.child(
+            HtmlSpan::new()
+                .class("kxed-select-trigger-text")
+                .data("kxed-select-label", "")
+                .child(Html::text(current_label)),
+        );
+
+        let options = self.options.iter().map(|option| {
+            let selected = option.value == self.selected;
+            let mut button = HtmlButton::new()
+                .class(ElementKind::SELECT_OPTION.default_classes())
+                .r#type("button")
+                .role("option")
+                .aria("selected", selected.to_string())
+                .data("kxed-value", &option.value)
+                .data("kxed-label", &option.label)
+                .attr("x-on:click", "open = false")
+                .child(Html::text(&option.label));
+            if let Some(key) = &option.key {
+                button = button.data("livecell-key", key);
+            }
+            if self.disabled {
+                button = button.disabled();
+            }
+            button.to_html()
+        });
+
+        let list = HtmlDiv::new()
+            .class(ElementKind::SELECT_LIST.default_classes())
+            .role("listbox")
+            .aria("label", &self.aria_label)
+            .children(options);
+
+        let dropdown = slide_motion(HtmlDiv::new())
+            .class(SELECT_DROPDOWN.default_classes())
+            .attr("x-show", "open")
+            .attr("x-cloak", "")
+            .child(list);
+
+        let mut root = HtmlDiv::new()
+            .class(ElementKind::SELECT_PANEL.default_classes())
+            .class(ROOT.default_classes())
+            .data("livecell-custom-select", "")
+            .attr("x-data", "kxedPicker()")
+            .attr("x-on:keydown.escape", "escape($event)")
+            .attr("x-on:click.outside", "open = false");
+        if self.compact {
+            root = root.class("kxed-select-compact");
+        }
+        if let Some(size) = self.size.and_then(Size::data_value) {
+            root = root.data(Size::DATA, size);
+        }
+
+        root.child(hidden)
+            .child(trigger)
+            .child(dropdown)
+            .to_html()
+            .style(picker_style())
+            .style(crate::sdui::style!(file: "assets/select-dropdown.css"))
+    }
+}

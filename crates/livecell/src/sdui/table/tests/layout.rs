@@ -49,8 +49,11 @@ async fn every_density_renders_and_round_trips_through_the_url() {
         let state = located(Some(&query)).await;
         assert_eq!(state.query().density(), Some(density));
         let page = html(columns(&state));
+        assert!(!page.contains("<select"), "{page}");
         assert!(page.contains(&format!("data-density=\"{}\"", density.as_str())));
-        assert!(page.contains(&format!("selected value=\"{}\"", density.as_str())));
+        assert!(page.contains("aria-selected=\"true\" data-kxed-label="));
+        assert!(page.contains(&format!("data-kxed-value=\"{}\"", density.as_str())));
+        assert!(page.contains(&format!("value=\"{}\"", density.as_str())));
         assert!(page.contains("data-livecell-model=\"field:$table.users.density\""));
     }
 
@@ -81,7 +84,7 @@ async fn toolbar_size_reaches_the_bar_and_the_field_wrapped_selects_without_touc
         "{page}"
     );
     assert!(
-        page.contains("<label class=\"kxed-field\" data-kxed-size=\"sm\">"),
+        page.contains("<div class=\"kxed-field\" data-kxed-size=\"sm\">"),
         "{page}"
     );
     assert!(page.contains("data-density=\"middle\""));
@@ -90,7 +93,7 @@ async fn toolbar_size_reaches_the_bar_and_the_field_wrapped_selects_without_touc
         plain.contains("<div class=\"kxed-table-toolbar\">"),
         "{plain}"
     );
-    assert!(plain.contains("<label class=\"kxed-field\">"), "{plain}");
+    assert!(plain.contains("<div class=\"kxed-field\">"), "{plain}");
 }
 
 #[tokio::test]

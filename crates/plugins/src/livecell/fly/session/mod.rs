@@ -33,7 +33,6 @@ pub(in crate::livecell::fly) struct Installed {
     /// 账户页的语言协商、文案目录与配色脚本；没有注册 `LivecellPlugin` 时两者都为 None，配色跟随操作系统。
     pub runtime: Option<Arc<crate::livecell::LivecellRuntime>>,
     pub theme: Option<kxed_livecell::HeadTag>,
-    #[cfg(feature = "livecell-fly-seaorm")]
     pub layout_head: Vec<kxed_livecell::HeadTag>,
     /// 应用登记了 `Policy<AuthPrincipal>`：用户管理页据此才给「以此用户身份」，没登记时它的确认页只会是 500。
     #[cfg(feature = "livecell-fly-seaorm")]

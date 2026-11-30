@@ -1,36 +1,65 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
-import { dateRangePlugin, earlierBound, joinRange, laterBound } from '../extensions/date-range.ts'
+import { dateRangePlugin, earlierBound, joinRange, laterBound, monthDays, pickRangeDate, shiftYearMonth } from '../extensions/date-range.ts'
 
-class FakeElement {
-  constructor(tagName, attributes = {}, dataset = {}) {
-    this.tagName = tagName
-    this.attributes = { ...attributes }
-    this.dataset = dataset
+class MiniElement {
+  constructor(tagName, dataset = {}) {
+    this.tagName = tagName.toUpperCase()
+    this.dataset = { ...dataset }
+    this.attributes = {}
+    this.className = ''
     this.children = []
+    this.parentElement = null
     this.value = ''
+    this.disabled = false
+    this.readOnly = false
+    this.textContent = ''
     this.events = []
   }
-  append(child) {
-    this.children.push(child)
-    return child
+  append(...nodes) {
+    for (const node of nodes) {
+      node.parentElement = this
+      this.children.push(node)
+    }
+    return this
+  }
+  setAttribute(name, value) {
+    this.attributes[name] = String(value)
+    if (name.startsWith('data-')) {
+      const key = name.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase())
+      this.dataset[key] = String(value)
+    }
+  }
+  getAttribute(name) {
+    return this.attributes[name] ?? null
   }
   matches(selector) {
-    const [, tag, name] = selector.match(/^(\w*)\[([\w-]+)\]$/) || []
-    if (!name) return false
-    return (!tag || tag.toUpperCase() === this.tagName) && name in this.attributes
+    if (selector === '.kxed-calendar-grid') return this.className.split(/\s+/).includes('kxed-calendar-grid')
+    const match = selector.match(/^(\w*)\[([\w-]+)(?:="([^"]*)")?\]$/)
+    if (!match) return false
+    const [, tag, attr, expected] = match
+    if (tag && tag.toUpperCase() !== this.tagName) return false
+    const key = attr.startsWith('data-') ? attr.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase()) : null
+    const val = key ? this.dataset[key] : this.attributes[attr]
+    if (val === undefined) return false
+    return expected === undefined || val === expected
+  }
+  closest(selector) {
+    let cur = this
+    while (cur) {
+      if (cur.matches(selector)) return cur
+      cur = cur.parentElement
+    }
+    return null
+  }
+  descendants() {
+    return this.children.flatMap((child) => [child, ...child.descendants()])
   }
   querySelectorAll(selector) {
-    return this.children.filter((element) => element.matches(selector))
+    return this.descendants().filter((el) => el.matches(selector))
   }
   querySelector(selector) {
     return this.querySelectorAll(selector)[0] || null
-  }
-  setAttribute(name, value) {
-    this.attributes[name] = value
-  }
-  removeAttribute(name) {
-    delete this.attributes[name]
   }
   dispatchEvent(event) {
     this.events.push(event.type)
@@ -38,81 +67,115 @@ class FakeElement {
   }
 }
 
-function mount(dataset = {}) {
-  vi.stubGlobal('Element', FakeElement)
-  const handlers = {}
+function mountRange(options = {}) {
+  vi.stubGlobal('Element', MiniElement)
+  vi.stubGlobal('document', { createElement: (tag) => new MiniElement(tag) })
+  let handler = null
+  let registeredEvents = []
   dateRangePlugin.setup({
     directive(name, events, callback) {
-      handlers[name] = { events, callback }
+      if (name === 'date-range') {
+        registeredEvents = events
+        handler = callback
+      }
       return () => {}
     },
   })
-  const root = new FakeElement('DIV', { 'data-livecell-date-range': '' }, dataset)
-  const start = root.append(new FakeElement('INPUT', { 'data-kxed-range-part': 'start' }, { kxedRangePart: 'start' }))
-  const end = root.append(new FakeElement('INPUT', { 'data-kxed-range-part': 'end' }, { kxedRangePart: 'end' }))
-  const carrier = root.append(new FakeElement('INPUT', { 'data-kxed-carrier': '' }))
-  const fire = (target, type) => handlers['date-range'].callback(root, { type, target }, '')
-  return { handlers, root, start, end, carrier, fire }
+  const root = new MiniElement('div', {
+    livecellDateRange: '',
+    kxedRangeMonth: options.month || '2026-02',
+    kxedRangeMonths: JSON.stringify(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']),
+    kxedFirstDay: '1',
+    ...(options.min ? { kxedRangeMin: options.min } : {}),
+    ...(options.max ? { kxedRangeMax: options.max } : {}),
+  })
+  const start = new MiniElement('input', { kxedRangePart: 'start' })
+  const end = new MiniElement('input', { kxedRangePart: 'end' })
+  const carrier = new MiniElement('input', { kxedCarrier: '' })
+  const prev = new MiniElement('button', { kxedRangeNav: '-1' })
+  const next = new MiniElement('button', { kxedRangeNav: '1' })
+  const title = new MiniElement('span', { kxedRangeTitle: '' })
+  const grid = new MiniElement('table')
+  grid.className = 'kxed-calendar-grid'
+  const body = new MiniElement('tbody', { kxedRangeBody: '' })
+  const clear = new MiniElement('button', { kxedRangeClear: '' })
+  grid.append(body)
+  root.append(start, end, carrier, prev, next, title, grid, clear)
+  const fire = (target, type) => handler(root, { type, target }, '')
+  // 借一次翻月再翻回铺出当月日格按钮。
+  fire(next, 'click')
+  fire(prev, 'click')
+  return { root, start, end, carrier, prev, next, title, body, clear, registeredEvents, fire }
 }
 
-test('the plugin registers the date-range directive on input and change', () => {
-  const { handlers } = mount()
-  assert.equal(dateRangePlugin.name, 'kxed:date-range')
-  assert.deepEqual(handlers['date-range'].events, ['input', 'change'])
+test('pure helpers shift months, build grid and sort two-click range picks', () => {
+  assert.equal(joinRange('2026-02-05', '2026-02-10'), '2026-02-05/2026-02-10')
+  assert.equal(joinRange('', ''), '')
+  assert.equal(earlierBound('2026-02-05', '2026-02-10'), '2026-02-05')
+  assert.equal(laterBound('2026-02-05', '2026-02-10'), '2026-02-10')
+  assert.equal(shiftYearMonth('2026-12', 1).key, '2027-01')
+  assert.equal(shiftYearMonth('2026-01', -1).key, '2025-12')
+  const feb = monthDays(2026, 2, 1)
+  assert.equal(feb.filter(Boolean).length, 28)
+  assert.equal(feb.length % 7, 0)
+
+  const first = pickRangeDate({ start: '', end: '', picking: false, disableStart: false, disableEnd: false }, '2026-02-15')
+  assert.deepEqual(first, { start: '2026-02-15', end: '', picking: true })
+  const reversed = pickRangeDate({ ...first, disableStart: false, disableEnd: false }, '2026-02-05')
+  assert.deepEqual(reversed, { start: '2026-02-05', end: '2026-02-15', picking: false })
 })
 
-test('joinRange writes the ISO 8601 interval and an empty string when both ends are blank', () => {
-  assert.equal(joinRange('2026-01-01', '2026-01-31'), '2026-01-01/2026-01-31')
-  assert.equal(joinRange('2026-01-01', ''), '2026-01-01/')
-  assert.equal(joinRange('', '2026-01-31'), '/2026-01-31')
-  assert.equal(joinRange(' ', ''), '')
+test('clicking range calendar navigates months, selects sorted ranges and highlights days', () => {
+  const { root, start, end, carrier, next, title, registeredEvents, fire } = mountRange({
+    month: '2026-02',
+    min: '2026-02-05',
+    max: '2026-03-20',
+  })
+  assert.deepEqual(registeredEvents, ['input', 'change', 'click'])
+  assert.equal(title.textContent, 'Feb 2026')
+  const day = (iso) => root.querySelector(`button[data-kxed-range-date="${iso}"]`)
+  assert.equal(day('2026-02-04').disabled, true)
+  assert.equal(day('2026-02-05').disabled, false)
+
+  // 第一次点 2026-02-12 设为起点，第二次点更早的 2026-02-08 自动排序为 08..12。
+  fire(day('2026-02-12'), 'click')
+  assert.equal(start.value, '2026-02-12')
+  assert.equal(end.value, '')
+  assert.equal(carrier.value, '2026-02-12/')
+
+  fire(day('2026-02-08'), 'click')
+  assert.equal(start.value, '2026-02-08')
+  assert.equal(end.value, '2026-02-12')
+  assert.equal(carrier.value, '2026-02-08/2026-02-12')
+  assert.equal(day('2026-02-08').dataset.kxedRangeEdge, 'start')
+  assert.equal(day('2026-02-10').dataset.kxedInRange, 'true')
+  assert.equal(day('2026-02-12').dataset.kxedRangeEdge, 'end')
+  assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
+
+  // 翻到下月，2026-03-21 超过 max 被禁用。
+  fire(next, 'click')
+  assert.equal(title.textContent, 'Mar 2026')
+  assert.equal(day('2026-03-20').disabled, false)
+  assert.equal(day('2026-03-21').disabled, true)
 })
 
-test('bounds keep the tighter ISO date and treat a blank side as no bound', () => {
-  assert.equal(laterBound('2026-02-01', '2026-01-15'), '2026-02-01')
-  assert.equal(laterBound('', '2026-01-15'), '2026-01-15')
-  assert.equal(earlierBound('2026-02-01', '2026-03-01'), '2026-02-01')
-  assert.equal(earlierBound('2026-02-01', ''), '2026-02-01')
-})
-
-test('editing one end writes the carrier and narrows the other end', () => {
-  const { start, end, carrier, fire } = mount({ kxedRangeMin: '2026-01-01', kxedRangeMax: '2026-12-31' })
-  start.value = '2026-03-10'
+test('manual text edits, single-end disable and static clear button stay synchronized', () => {
+  const { root, start, end, carrier, clear, fire } = mountRange({ month: '2026-02' })
+  start.value = '2026-02-03'
   fire(start, 'input')
-  assert.equal(carrier.value, '2026-03-10/')
-  assert.deepEqual(carrier.events, ['input'])
-  assert.equal(end.attributes.min, '2026-03-10')
-  assert.equal(start.attributes.max, '2026-12-31')
+  end.value = '2026-02-07'
+  fire(end, 'change')
+  assert.equal(carrier.value, '2026-02-03/2026-02-07')
 
-  end.value = '2026-04-01'
-  fire(end, 'input')
-  assert.equal(carrier.value, '2026-03-10/2026-04-01')
-  assert.equal(start.attributes.max, '2026-04-01')
-})
+  start.disabled = true
+  const d10 = root.querySelector('button[data-kxed-range-date="2026-02-10"]')
+  fire(d10, 'click')
+  assert.equal(start.value, '2026-02-03')
+  assert.equal(end.value, '2026-02-10')
 
-test('change forwards a change event even when input already wrote the carrier', () => {
-  const { start, carrier, fire } = mount()
-  start.value = '2026-03-10'
-  fire(start, 'input')
-  fire(start, 'change')
-  assert.deepEqual(carrier.events, ['input', 'change'])
-})
-
-test('clearing both ends empties the carrier and drops the local bounds', () => {
-  const { start, end, carrier, fire } = mount()
-  start.value = '2026-03-10'
-  end.value = '2026-04-01'
-  fire(end, 'input')
-  start.value = ''
-  end.value = ''
-  fire(start, 'input')
+  start.disabled = false
+  fire(clear, 'click')
+  assert.equal(start.value, '')
+  assert.equal(end.value, '')
   assert.equal(carrier.value, '')
-  assert.equal('min' in end.attributes, false)
-  assert.equal('max' in start.attributes, false)
-})
-
-test('events from outside the parts are ignored', () => {
-  const { carrier, fire } = mount()
-  fire(carrier, 'input')
-  assert.deepEqual(carrier.events, [])
 })

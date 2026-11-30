@@ -121,7 +121,7 @@ fn pin_and_mask(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Schema::new()
             .component(PinInput::make("pin_code").label("验证码").length(6))
-            .component(MaskInput::make("pin_phone", "(000) 000-0000").label("手机号")),
+            .component(MaskInput::make("pin_phone", "(999) 999-9999").label("手机号")),
     )
 }
 // end
@@ -163,9 +163,18 @@ fn dates(ctx: RenderCtx<'_>) -> Html {
                     .label("截止日期")
                     .value("2026-09-05"),
             )
-            .component(DatePicker::make("dates_calendar").label("日历").calendar())
-            .component(TimePicker::make("dates_time").label("时间"))
-            .component(RangePicker::make("dates_range").label("住宿日期")),
+            .component(
+                DateTimePicker::make("dates_meeting")
+                    .label("会议时间")
+                    .value("2026-09-05T14:30"),
+            )
+            .component(TimePicker::make("dates_time").label("时间").value("09:30"))
+            .component(RangePicker::make("dates_range").label("住宿日期"))
+            .component(
+                ColorPicker::make("dates_color")
+                    .label("主题色")
+                    .value("#228be6"),
+            ),
     )
 }
 // end

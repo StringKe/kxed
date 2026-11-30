@@ -192,17 +192,22 @@ async fn per_page_options_render_a_bound_select_with_the_current_value() {
             .column(TextColumn::make("name"))
     })
     .await;
+    assert!(!html.contains("<select"), "{html}");
+    assert!(html.contains("role=\"combobox\""), "{html}");
+    assert!(html.contains("role=\"listbox\""), "{html}");
     assert!(html.contains("data-livecell-model=\"field:$table.users.per_page\""));
-    assert!(html.contains("selected value=\"2\">2 / page</option>"));
-    assert!(html.contains("value=\"5\">5 / page</option>"));
     assert!(
-        !html.contains(">500 / page</option>"),
-        "超出上限的选项被丢弃"
+        html.contains("aria-selected=\"true\" data-kxed-label=\"2 / page\" data-kxed-value=\"2\"")
     );
     assert!(
-        html.contains("<label class=\"kxed-pagination-size\"><select class=\"kxed-input kxed-select kxed-pagination-select\" aria-label=\"Per page\" data-kxed-size=\"sm\""),
+        html.contains("aria-selected=\"false\" data-kxed-label=\"5 / page\" data-kxed-value=\"5\"")
+    );
+    assert!(!html.contains("500 / page"), "超出上限的选项被丢弃");
+    assert!(
+        html.contains("<div class=\"kxed-pagination-size\"><div class=\"kxed-select-panel kxed-picker-root kxed-select-compact\" data-kxed-size=\"sm\""),
         "条数下拉与独立 Pagination 同一 DOM，并与页码同取 sm 档：{html}"
     );
+    assert!(html.contains("kxed-pagination-select"), "{html}");
     let pagination = html
         .split("kxed-table-pagination")
         .nth(1)

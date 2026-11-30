@@ -23,7 +23,7 @@ mod repeater;
 mod rich_text;
 mod segmented;
 mod select;
-mod select_panel;
+pub(crate) mod select_panel;
 mod slider;
 mod tags_input;
 #[cfg(test)]

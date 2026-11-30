@@ -1,10 +1,10 @@
 //! Pagination、表格分页条与列表翻页共用的 DOM：外层 `<nav>`、页码项、方向图标、省略号、简洁页码与每页条数下拉。三处只在「去哪一页」的来源上不同，class 与结构只有这一份。
 
 use super::{PAGINATION, PAGINATION_ITEM};
-use crate::sdui::schema::{ElementKind, Size};
+use crate::sdui::fields::select_panel::simple::SimpleSelect;
+use crate::sdui::schema::Size;
 use crate::sdui::{
-    Html, HtmlA, HtmlButton, HtmlLabel, HtmlLi, HtmlNav, HtmlSelect, HtmlSpan, HtmlUl, Style,
-    ToHtml,
+    Html, HtmlA, HtmlButton, HtmlDiv, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, Style, ToHtml,
 };
 
 #[derive(Clone, Copy)]
@@ -126,16 +126,14 @@ pub(crate) fn simple_pager(text: &str) -> Html {
 }
 
 /// 每页条数下拉。可见文字写在选项里（「20 / page」），控件名由 `aria-label` 给出。
-pub(crate) fn size_select(select: HtmlSelect, size: Size) -> Html {
-    let mut select = select
-        .class(ElementKind::INPUT.default_classes())
-        .class(ElementKind::SELECT.default_classes())
-        .class("kxed-pagination-select");
-    if let Some(size) = size.data_value() {
-        select = select.data(Size::DATA, size);
-    }
-    HtmlLabel::new()
+pub(crate) fn size_select(select: SimpleSelect, size: Size) -> Html {
+    let control = select
+        .compact()
+        .size(size)
+        .trigger_class("kxed-pagination-select")
+        .render();
+    HtmlDiv::new()
         .class("kxed-pagination-size")
-        .child(select)
+        .child(control)
         .to_html()
 }

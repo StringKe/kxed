@@ -1,19 +1,175 @@
-/* 取色器在字段外壳里只露出一块圆角色块：去掉原生的内填充与黑色描边，边框与圆角和同表单的输入框同取。 */
+/* 自定义取色器：触发区是左侧圆角色块按钮加可编辑 #RRGGBB 文本框，浮层绝对定位在 .kxed-color-picker 下方，含 2D 饱和度/明度色板、色相滑轨与预设色卡。 */
+
+.kxed-color-picker {
+  position: relative;
+  display: block;
+}
+
+.kxed-color-picker > .kxed-input-wrap {
+  width: 100%;
+}
+
+.kxed-color-swatch-trigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-inline-end: 1px solid var(--kxed-border);
+  padding: 0 var(--kxed-space-2);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-color-swatch-trigger:hover:not(:disabled) {
+  background: var(--kxed-default-hover);
+}
+
+.kxed-color-swatch-trigger:disabled {
+  cursor: not-allowed;
+}
+
+.kxed-input-wrap:has(> .kxed-input[readonly]) .kxed-color-swatch-trigger:disabled {
+  cursor: default;
+}
+
+.kxed-color-swatch {
+  box-sizing: border-box;
+  display: block;
+  width: var(--kxed-color-swatch-size);
+  height: var(--kxed-color-swatch-size);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-sm);
+  background-color: var(--kxed-subtle);
+}
+
 .kxed-color-input {
-  appearance: none;
-  border-radius: var(--kxed-radius);
+  font-family: var(--kxed-font-mono);
 }
 
-.kxed-color-input::-webkit-color-swatch-wrapper {
+.kxed-color-popover {
+  position: absolute;
+  z-index: var(--kxed-z-dropdown);
+  top: calc(100% + var(--kxed-space-1));
+  inset-inline-start: 0;
+  transform-origin: top;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--kxed-space-3);
+  width: 15.5rem;
+  min-width: 15.5rem;
+  max-width: calc(100vw - 2 * var(--kxed-space-4));
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-md);
+}
+
+.kxed-color-popover[data-kxed-align="end"] {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.kxed-color-saturation {
+  position: relative;
+  height: var(--kxed-color-saturation-height);
+  border-radius: var(--kxed-radius-sm);
+  background-color: hsl(var(--kxed-color-hue, 210) 100% 50%);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  overflow: hidden;
+}
+
+.kxed-color-saturation-white,
+.kxed-color-saturation-black {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.kxed-color-saturation-white {
+  background-image: var(--kxed-color-sat-white);
+}
+
+.kxed-color-saturation-black {
+  background-image: var(--kxed-color-sat-black);
+}
+
+.kxed-color-thumb {
+  position: absolute;
+  box-sizing: border-box;
+  left: var(--kxed-color-x, 0%);
+  top: var(--kxed-color-y, 0%);
+  width: var(--kxed-color-thumb-size);
+  height: var(--kxed-color-thumb-size);
+  border: 2px solid var(--kxed-white);
+  border-radius: 50%;
+  box-shadow: var(--kxed-shadow-xs);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.kxed-color-hue {
+  position: relative;
+  height: var(--kxed-color-hue-height);
+  border-radius: var(--kxed-radius-pill);
+  background-image: var(--kxed-color-hue-gradient);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.kxed-color-hue-thumb {
+  position: absolute;
+  box-sizing: border-box;
+  top: 50%;
+  left: var(--kxed-color-hue-pct, 0%);
+  width: var(--kxed-color-thumb-size);
+  height: var(--kxed-color-thumb-size);
+  border: 2px solid var(--kxed-white);
+  border-radius: 50%;
+  background: hsl(var(--kxed-color-hue, 210) 100% 50%);
+  box-shadow: var(--kxed-shadow-xs);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.kxed-color-swatches {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--kxed-space-1);
+}
+
+.kxed-color-swatch-item {
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-sm);
   padding: 0;
+  cursor: pointer;
+  transition: transform var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-color-input::-webkit-color-swatch {
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
+.kxed-color-swatch-item:hover:not(:disabled) {
+  transform: scale(1.1);
 }
 
-.kxed-color-input::-moz-color-swatch {
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
+.kxed-color-swatch-item[aria-pressed="true"] {
+  outline: var(--kxed-focus-outline);
+  outline-offset: 1px;
+}
+
+.kxed-color-swatch-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+:is(.kxed-color-swatch-trigger, .kxed-color-saturation, .kxed-color-hue, .kxed-color-swatch-item):focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
 }

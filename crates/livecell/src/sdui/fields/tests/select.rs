@@ -1,0 +1,149 @@
+use crate::sdui::{Rule, Select, SelectOption};
+
+#[test]
+fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
+    let local = Select::make("country")
+        .options([SelectOption::new("ae", "United Arab Emirates")])
+        .searchable()
+        .render()
+        .into_string();
+    assert!(!local.contains("<select"), "{local}");
+    assert!(local.contains("x-model=\"search\""));
+    assert!(local.contains("x-show="));
+
+    let remote = Select::make("country")
+        .options_with(|_| vec![SelectOption::new("gb", "United Kingdom")])
+        .remote("countries.options")
+        .search_value("uni")
+        .loading(true)
+        .has_more(true)
+        .load_more_action("loadCountries")
+        .live()
+        .render()
+        .into_string();
+    assert!(!remote.contains("<select"), "{remote}");
+    assert!(remote.contains("data-livecell-model=\"field:country:search\""));
+    assert!(remote.contains("data-livecell-click=\"loadCountries\""));
+    assert!(remote.contains("role=\"status\""));
+    assert!(remote.contains("United Kingdom"));
+    assert!(!remote.contains("includes(search"));
+}
+
+#[test]
+fn single_searchable_select_collapses_into_a_trigger_with_a_dropdown() {
+    let options = || {
+        [
+            SelectOption::new("ae", "United Arab Emirates"),
+            SelectOption::new("gb", "United Kingdom"),
+        ]
+    };
+    let html = Select::make("country")
+        .label("Country")
+        .options(options())
+        .value("gb")
+        .searchable()
+        .render()
+        .into_string();
+    assert!(html.contains("role=\"combobox\""));
+    assert!(html.contains("aria-controls=\"country-listbox\""));
+    assert!(html.contains("x-show=\"open\""));
+    let trigger = &html[html.find("role=\"combobox\"").unwrap()..];
+    assert!(trigger[..trigger.find("</div>").unwrap()].contains("United Kingdom"));
+
+    let multiple = Select::make("countries")
+        .options(options())
+        .multiple()
+        .searchable()
+        .render()
+        .into_string();
+    assert!(!multiple.contains("role=\"combobox\""));
+}
+
+#[test]
+fn single_select_shows_the_same_empty_placeholder_as_tree_select_unless_overridden() {
+    let options = || [SelectOption::new("team", "Team")];
+    let plain = Select::make("plan")
+        .options(options())
+        .render()
+        .into_string();
+    assert!(!plain.contains("<select"), "{plain}");
+    assert!(!plain.contains("type=\"search\""), "{plain}");
+    assert!(plain.contains("role=\"combobox\""), "{plain}");
+    assert!(plain.contains("role=\"listbox\""), "{plain}");
+    assert!(
+        plain.contains("aria-selected=\"true\" data-kxed-value=\"\"")
+            && plain.contains(">Not selected</button>"),
+        "{plain}"
+    );
+    let custom = Select::make("plan")
+        .options(options())
+        .placeholder("Pick a plan")
+        .render()
+        .into_string();
+    assert!(
+        custom.contains("aria-selected=\"true\" data-kxed-value=\"\"")
+            && custom.contains(">Pick a plan</button>"),
+        "{custom}"
+    );
+    assert!(!custom.contains("Not selected"), "{custom}");
+    let multiple = Select::make("plan")
+        .options(options())
+        .multiple()
+        .render()
+        .into_string();
+    assert!(!multiple.contains("<select"), "{multiple}");
+    assert!(!multiple.contains("type=\"search\""), "{multiple}");
+    assert!(multiple.contains("role=\"combobox\""), "{multiple}");
+    assert!(
+        multiple.contains("aria-multiselectable=\"true\""),
+        "{multiple}"
+    );
+    assert!(
+        multiple.contains("data-livecell-value=\"array\""),
+        "{multiple}"
+    );
+    assert!(!multiple.contains("kxed-select-option-empty"), "{multiple}");
+}
+
+#[test]
+fn required_single_select_placeholder_cannot_be_chosen_again() {
+    let select = || {
+        Select::make("role")
+            .options([SelectOption::new("admin", "Admin")])
+            .placeholder("Pick a role")
+    };
+    let empty = select().rules([Rule::required()]).render().into_string();
+    assert!(!empty.contains("<select"), "{empty}");
+    assert!(!empty.contains("kxed-select-option-empty"), "{empty}");
+    assert!(!empty.contains("data-kxed-value=\"\""), "{empty}");
+    assert!(
+        empty.contains("kxed-tree-select-placeholder\">Pick a role</span>"),
+        "{empty}"
+    );
+    let chosen = select().required().value("admin").render().into_string();
+    assert!(!chosen.contains("kxed-select-option-empty"), "{chosen}");
+    assert!(
+        chosen.contains("data-livecell-selected-label=\"role\">Admin</span>"),
+        "{chosen}"
+    );
+    assert!(
+        chosen.contains("aria-selected=\"true\" data-kxed-value=\"admin\""),
+        "{chosen}"
+    );
+    let stale = select().required().value("gone").render().into_string();
+    assert!(!stale.contains("kxed-select-option-empty"), "{stale}");
+    assert!(
+        stale.contains("kxed-tree-select-placeholder\">Pick a role</span>"),
+        "{stale}"
+    );
+    let optional = select().value("admin").render().into_string();
+    assert!(
+        optional.contains("aria-selected=\"false\" data-kxed-value=\"\"")
+            && optional.contains(">Pick a role</button>"),
+        "{optional}"
+    );
+    assert!(
+        optional.contains("aria-selected=\"true\" data-kxed-value=\"admin\""),
+        "{optional}"
+    );
+}

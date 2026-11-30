@@ -50,6 +50,11 @@ impl Mask {
         self.tokens.len()
     }
 
+    #[cfg(test)]
+    pub(super) fn slot_count(&self) -> usize {
+        self.slots().count()
+    }
+
     pub(super) fn numeric(&self) -> bool {
         let mut slots = self.slots().peekable();
         slots.peek().is_some() && slots.all(|slot| slot == Slot::Digit)

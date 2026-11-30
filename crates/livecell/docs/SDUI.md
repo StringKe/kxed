@@ -1954,7 +1954,7 @@ fn pickers() {
 }
 ```
 
-- 占位与颜色：`Select`、`TreeSelect`、`Cascader` 空值默认显 `sdui-select-placeholder`；可搜索单选 `Select` 为 `role="combobox"` 浮层，多选平铺；`ColorPicker::make(name)` 用原生 `<input type="color">` 产出 `#rrggbb`。
+- 占位与颜色：`Select`、`TreeSelect`、`Cascader` 空值默认显 `sdui-select-placeholder`；可搜索单选 `Select` 为 `role="combobox"` 浮层，多选平铺；`ColorPicker::make(name)` 渲染带圆角色块预览与自定义色板浮层的 `#rrggbb` 取色器。
 - `Transfer` 与 `Cascader`：`Transfer` 支持 `page_size`、`items_with` + `has_more` 与单向 `one_way`；`Cascader` 支持 `CascaderOption::lazy()`、`change_on_select`、`display_last_level` 及同 `TreeSelect` 的多选 `show_checked_strategy`。
 - `Mentions` 与 `Autocomplete`：`Mentions` 键入触发符（默认 `@`）后更新 `{name}:mention`，服务端用 `MentionQuery::read` 解析候选；`Autocomplete` 将服务端候选渲染为支持键盘导航、加载与空状态（`role="status"`）的 `role="listbox"`。
 
@@ -1968,7 +1968,7 @@ fn pin_and_mask(ctx: RenderCtx<'_>) -> Html {
     ctx.render(
         Schema::new()
             .component(PinInput::make("pin_code").label("验证码").length(6))
-            .component(MaskInput::make("pin_phone", "(000) 000-0000").label("手机号")),
+            .component(MaskInput::make("pin_phone", "(999) 999-9999").label("手机号")),
     )
 }
 ```
@@ -2027,7 +2027,7 @@ fn choices() {
 
 ### 日期字段
 
-`DatePicker`、`DateTimePicker` 与 `TimePicker` 默认使用浏览器原生控件，调用 `calendar()` 切换为零外部 JS 依赖的服务端日历面板；`RangePicker` 提供起止日期区间输入，四者字段值均为字符串。
+`DatePicker`、`DateTimePicker`、`TimePicker`、`RangePicker` 与 `ColorPicker` 均使用零浏览器原生弹窗的自定义浮层面板，字段值均为规范字符串。
 
 <!-- 不编译：摘自 examples/site/src/demos/sdui_fields.rs，官网在代码块上方运行这段源码 -->
 ```rust,ignore demo=sdui/dates
@@ -2039,9 +2039,18 @@ fn dates(ctx: RenderCtx<'_>) -> Html {
                     .label("截止日期")
                     .value("2026-09-05"),
             )
-            .component(DatePicker::make("dates_calendar").label("日历").calendar())
-            .component(TimePicker::make("dates_time").label("时间"))
-            .component(RangePicker::make("dates_range").label("住宿日期")),
+            .component(
+                DateTimePicker::make("dates_meeting")
+                    .label("会议时间")
+                    .value("2026-09-05T14:30"),
+            )
+            .component(TimePicker::make("dates_time").label("时间").value("09:30"))
+            .component(RangePicker::make("dates_range").label("住宿日期"))
+            .component(
+                ColorPicker::make("dates_color")
+                    .label("主题色")
+                    .value("#228be6"),
+            ),
     )
 }
 ```

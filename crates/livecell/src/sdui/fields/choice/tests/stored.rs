@@ -16,11 +16,16 @@ fn stored_selections_win_over_declared_defaults() {
             .options(options.clone())
             .value("open"),
     );
+    assert!(!html.contains("<select"), "{html}");
     assert!(
-        html.contains("selected value=\"closed\">Closed</option>"),
+        html.contains("aria-selected=\"true\" data-kxed-value=\"closed\""),
         "{html}"
     );
-    assert!(!html.contains("selected value=\"open\">"), "{html}");
+    assert!(
+        html.contains("aria-selected=\"false\" data-kxed-value=\"open\""),
+        "{html}"
+    );
+    assert!(html.contains("value=\"closed\""), "{html}");
     let html = render(
         json!({"status": []}),
         Select::make("status")
@@ -28,7 +33,8 @@ fn stored_selections_win_over_declared_defaults() {
             .multiple()
             .values(["open"]),
     );
-    assert!(!html.contains("selected value="), "{html}");
+    assert!(!html.contains("<select"), "{html}");
+    assert!(!html.contains("aria-selected=\"true\""), "{html}");
 
     let roles = || {
         ToggleButtons::make("roles")

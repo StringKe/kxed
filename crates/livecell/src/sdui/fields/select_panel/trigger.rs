@@ -21,7 +21,11 @@ pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxStat
             .aria("invalid", "true")
             .aria("describedby", format!("{}-error", state.name));
     }
-    trigger = if state.interactive {
+    trigger = if state.disabled {
+        trigger.aria("disabled", "true").tabindex(-1)
+    } else if state.readonly {
+        trigger.aria("readonly", "true").tabindex(0)
+    } else {
         trigger
             .tabindex(0)
             .attr("x-bind:aria-expanded", "open")
@@ -29,9 +33,27 @@ pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxStat
             .attr("x-on:keydown.enter.prevent", "open = !open")
             .attr("x-on:keydown.space.prevent", "open = !open")
             .attr("x-on:keydown.arrow-down.prevent", "open = true")
-    } else {
-        trigger.aria("disabled", "true").tabindex(-1)
     };
+    if state.multiple {
+        let labels: Vec<String> = state
+            .configured_options
+            .iter()
+            .filter(|option| state.selected_values.contains(&option.value.get(ctx)))
+            .map(|option| option.label.get(ctx))
+            .collect();
+        let content = if labels.is_empty() {
+            placeholder_span(&state.placeholder)
+        } else {
+            Html::text(&labels.join(", "))
+        };
+        return trigger
+            .child(
+                HtmlSpan::new()
+                    .class("kxed-select-trigger-text")
+                    .child(content),
+            )
+            .to_html();
+    }
     let selected = state.selected_values.first().and_then(|value| {
         state
             .configured_options
@@ -41,17 +63,7 @@ pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxStat
     });
     let text = match selected {
         Some(label) => Html::text(&label),
-        None => {
-            let placeholder = field
-                .field
-                .placeholder
-                .as_ref()
-                .map_or_else(|| ctx.sdui("sdui-select-placeholder"), |text| text.get(ctx));
-            HtmlSpan::new()
-                .class(ElementKind::TREE_SELECT_PLACEHOLDER.default_classes())
-                .child(Html::text(&placeholder))
-                .to_html()
-        }
+        None => placeholder_span(&state.placeholder),
     };
     trigger
         .child(
@@ -59,5 +71,12 @@ pub(super) fn trigger(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxStat
                 .data("livecell-selected-label", target)
                 .child(text),
         )
+        .to_html()
+}
+
+fn placeholder_span(placeholder: &str) -> Html {
+    HtmlSpan::new()
+        .class(ElementKind::TREE_SELECT_PLACEHOLDER.default_classes())
+        .child(Html::text(placeholder))
         .to_html()
 }

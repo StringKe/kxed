@@ -327,14 +327,3 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
   display: grid;
   gap: var(--kxed-space-4);
 }
-
-
-.kxed-color-input {
-  box-sizing: border-box;
-  width: var(--kxed-space-7);
-  height: var(--kxed-input-height);
-  border: 0;
-  padding: var(--kxed-space-1);
-  background: transparent;
-  cursor: pointer;
-}

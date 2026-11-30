@@ -43,6 +43,7 @@ const BUNDLES: [(&str, &[&str]); 2] = [
         "site.js",
         &[
             "site.js",
+            "anchors.js",
             "search.js",
             "diagrams.js",
             "live-presence.js",

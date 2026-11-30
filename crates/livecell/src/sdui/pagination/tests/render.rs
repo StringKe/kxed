@@ -65,15 +65,24 @@ fn the_size_changer_lists_the_declared_options_and_selects_the_current_one() {
     let mut state = orders();
     state.set_per_page(20);
     let html = Pagination::make(&state).render().into_string();
+    assert!(!html.contains("<select"), "{html}");
+    assert!(html.contains("data-livecell-custom-select=\"\""), "{html}");
+    assert!(html.contains("role=\"combobox\""), "{html}");
+    assert!(html.contains("role=\"listbox\""), "{html}");
     assert!(html.contains("data-livecell-model=\"field:$pagination.orders.per_page\""));
-    assert!(html.contains("<option value=\"10\">10 / page</option>"));
-    assert!(html.contains("<option selected value=\"20\">20 / page</option>"));
-    assert!(html.contains("<option value=\"50\">50 / page</option>"));
-    assert!(!Pagination::make(&state)
+    assert!(html.contains("data-kxed-select-input=\"\""));
+    assert!(html.contains("value=\"20\""));
+    assert!(html
+        .contains("aria-selected=\"false\" data-kxed-label=\"10 / page\" data-kxed-value=\"10\""));
+    assert!(html
+        .contains("aria-selected=\"true\" data-kxed-label=\"20 / page\" data-kxed-value=\"20\""));
+    assert!(html
+        .contains("aria-selected=\"false\" data-kxed-label=\"50 / page\" data-kxed-value=\"50\""));
+    let without = Pagination::make(&state)
         .without_size_changer()
         .render()
-        .into_string()
-        .contains("<select"));
+        .into_string();
+    assert!(!without.contains("<select") && !without.contains("data-livecell-custom-select"));
 }
 
 #[test]
@@ -90,7 +99,7 @@ fn simple_mode_and_total_text_describe_the_position_in_words() {
         "<span class=\"kxed-pagination-simple-pager\" aria-current=\"page\">2 / 10</span>"
     ));
     assert!(rendered_sequence(&html).is_empty());
-    assert!(!html.contains("<select"));
+    assert!(!html.contains("<select") && !html.contains("data-livecell-custom-select"));
 
     let custom = Pagination::make(&state)
         .total_text(|ctx: &ClosureCtx<'_>| {
@@ -112,6 +121,7 @@ fn a_disabled_pagination_renders_no_actions() {
     assert!(control_tag(&html, "Page 3").contains(" disabled "));
     assert!(control_tag(&html, "Next page").contains(" disabled "));
     assert!(html.contains("data-livecell-debounce=\"0\" data-livecell-events=\"change\" data-livecell-model=\"field:$pagination.orders.per_page\" disabled"));
+    assert!(html.contains("aria-disabled=\"true\" aria-expanded=\"false\" aria-haspopup=\"listbox\" aria-label=\"Per page\" disabled"));
 }
 
 #[test]
@@ -166,7 +176,16 @@ fn the_size_is_one_attribute_shared_by_the_pages_and_the_size_changer() {
             )),
             "{html}"
         );
-        assert!(html.contains(&format!("class=\"kxed-input kxed-select kxed-pagination-select\" aria-label=\"Per page\" {attribute}")), "{html}");
+        assert!(
+            html.contains(&format!(
+                "class=\"kxed-select-panel kxed-picker-root kxed-select-compact\" {attribute}"
+            )),
+            "{html}"
+        );
+        assert!(
+            html.contains("class=\"kxed-input kxed-select-trigger kxed-pagination-select\""),
+            "{html}"
+        );
         assert_eq!(html.matches(&attribute).count(), 2, "{html}");
     }
 }

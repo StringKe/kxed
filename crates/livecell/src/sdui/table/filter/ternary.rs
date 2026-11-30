@@ -1,8 +1,9 @@
 //! 三态筛选器：真 / 假 / 全部。控件回传 `true` 与 `false` 两个字符串，`TableState::defaults` 里给这一维一个布尔默认值就会回解成真正的 JSON 布尔。
 
 use super::{PreparedFilter, TableFilter};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{Html, HtmlOption, HtmlSelect, ToHtml};
+use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::sdui::Html;
 use serde_json::Value;
 
 pub struct TernaryFilter {
@@ -49,14 +50,6 @@ impl TernaryFilter {
     pub fn state(value: Option<&Value>) -> Option<bool> {
         crate::sdui::value::boolean_state(value)
     }
-
-    fn option(&self, current: Option<bool>, flag: bool, label: &str) -> Html {
-        let mut element = HtmlOption::new().value(if flag { "true" } else { "false" });
-        if current == Some(flag) {
-            element = element.selected();
-        }
-        element.child(Html::text(label)).to_html()
-    }
 }
 
 impl TableFilter for TernaryFilter {
@@ -72,22 +65,20 @@ impl TableFilter for TernaryFilter {
     }
 
     fn control(&self, filter: &PreparedFilter<'_>) -> Html {
-        let current = Self::state(filter.value(&self.key));
-        let all = HtmlOption::new()
-            .value("")
-            .child(Html::text(&self.all.get(filter.ctx())))
-            .to_html();
-        HtmlSelect::new()
-            .class(ElementKind::INPUT.default_classes())
-            .class(ElementKind::SELECT.default_classes())
-            .aria("label", self.label(filter.ctx()))
-            .data("livecell-model", filter.target(&self.key))
-            .data("livecell-events", "change")
-            .data("livecell-debounce", "0")
-            .child(all)
-            .child(self.option(current, true, &self.truthy.get(filter.ctx())))
-            .child(self.option(current, false, &self.falsy.get(filter.ctx())))
-            .to_html()
+        let ctx = filter.ctx();
+        let selected = match Self::state(filter.value(&self.key)) {
+            Some(true) => "true",
+            Some(false) => "false",
+            None => "",
+        };
+        SimpleSelect::new(self.label(ctx), selected)
+            .model(filter.target(&self.key))
+            .options([
+                SimpleOption::new("", self.all.get(ctx)),
+                SimpleOption::new("true", self.truthy.get(ctx)),
+                SimpleOption::new("false", self.falsy.get(ctx)),
+            ])
+            .render()
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {

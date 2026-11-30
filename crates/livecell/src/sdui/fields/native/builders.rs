@@ -26,7 +26,7 @@ macro_rules! temporal_builders {
                 self
             }
 
-            /// 候选值列表，渲染成 `<datalist>` 并由 input 的 list 属性引用。
+            /// 候选值列表，渲染成自定义面板顶部的快捷选项芯片。
             pub fn datalist(
                 mut self,
                 options: impl $crate::sdui::IntoClosure<Vec<String>>,
@@ -35,14 +35,13 @@ macro_rules! temporal_builders {
                 self
             }
 
-            /// 切到服务端月历模式：input 退回 type=text，翻月与选日走 wire 往返；默认用浏览器原生控件。
+            /// 保留向下兼容的月历开关；日期与日期时间字段现在默认均走自定义月历面板，不再退化为浏览器原生控件。
             pub fn calendar(self) -> Self {
                 self.calendar_if(true)
             }
 
-            pub fn calendar_if(mut self, calendar: impl $crate::sdui::IntoClosure<bool>) -> Self {
-                let calendar = calendar.into_closure();
-                self.temporal.native = $crate::sdui::Closure::new(move |ctx| !calendar.get(ctx));
+            pub fn calendar_if(self, calendar: impl $crate::sdui::IntoClosure<bool>) -> Self {
+                let _ = calendar.into_closure();
                 self
             }
 

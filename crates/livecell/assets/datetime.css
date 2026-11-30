@@ -1,4 +1,4 @@
-/* 月历模式的样式契约：.kxed-date-picker 包住 .kxed-input-wrap 与 .kxed-calendar 两个兄弟节点。面板绝对定位挂在容器下方，因此月历不能放进 .kxed-input-wrap，那一层会裁掉溢出内容。单个原生控件不用这份样式，它完全走字段外壳；RangePicker 的两段式外壳在文件末尾。 */
+/* 日期、日期时间与区间选择器的样式契约：.kxed-date-picker 包住 .kxed-input-wrap 与自定义面板两个兄弟节点，面板绝对定位挂在容器下方，避免被 .kxed-input-wrap 裁切。 */
 
 .kxed-date-picker {
   position: relative;
@@ -23,9 +23,18 @@
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-date-trigger:hover {
+.kxed-date-trigger:hover:not(:disabled) {
   background: var(--kxed-default-hover);
   color: var(--kxed-text);
+}
+
+.kxed-date-trigger:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
+}
+
+.kxed-input-wrap:has(> .kxed-input[readonly]) .kxed-date-trigger:disabled {
+  cursor: default;
 }
 
 /* 面板宽度由七个日格（字段高度加格内边距）定出，整行宽的触发框不会把日格拉宽。 */
@@ -153,6 +162,26 @@ button.kxed-calendar-title:hover,
   color: var(--kxed-primary-fg);
 }
 
+.kxed-calendar-day[data-kxed-in-range="true"]:not([aria-selected="true"]) {
+  border-radius: 0;
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-calendar-day[data-kxed-range-edge="start"] {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.kxed-calendar-day[data-kxed-range-edge="end"] {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.kxed-calendar-day[data-kxed-range-edge="both"] {
+  border-radius: var(--kxed-radius);
+}
+
 .kxed-calendar-day:disabled {
   color: var(--kxed-disabled-color);
   cursor: not-allowed;
@@ -171,7 +200,7 @@ button.kxed-calendar-title:hover,
   outline-offset: var(--kxed-focus-offset-inset);
 }
 
-/* RangePicker：两个原生日期控件共用一个 .kxed-input-wrap 边框，控件自身不再画边框。 */
+/* RangePicker：起止两个文本输入与日历触发器共用一个 .kxed-input-wrap 边框，控件自身不再画边框。 */
 .kxed-date-range {
   display: flex;
   flex: 1;
@@ -184,6 +213,20 @@ button.kxed-calendar-title:hover,
   min-width: 0;
   border: 0;
   background: transparent;
+}
+
+.kxed-input-wrap:has(.kxed-date-range > input[data-kxed-range-part="start"]:disabled):has(.kxed-date-range > input[data-kxed-range-part="end"]:disabled) {
+  border-color: var(--kxed-disabled-border);
+  background: var(--kxed-disabled);
+  color: var(--kxed-disabled-color);
+}
+
+.kxed-date-range > input[data-kxed-range-part]:disabled {
+  color: var(--kxed-disabled-color);
+}
+
+.kxed-input-wrap:has(.kxed-date-range > input[data-kxed-range-part][readonly]:not(:disabled)) {
+  background: var(--kxed-readonly);
 }
 
 .kxed-date-range-separator {

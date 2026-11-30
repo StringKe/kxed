@@ -1,6 +1,27 @@
 import { PageSession } from './client/page-session'
 import { KxedUiState } from './dom'
-import { affordancesPlugin, anchorPlugin, cascaderPlugin, comboboxPlugin, dateRangePlugin, KxedHooks, localTimePlugin, mentionsPlugin, menuPlugin, pickerKeysPlugin, pinMaskPlugin, reorderPlugin, tabsPlugin, tagRemovePlugin, transferPlugin, treePlugin, uploadPlugin } from './extensions'
+import {
+  affordancesPlugin,
+  anchorPlugin,
+  cascaderPlugin,
+  comboboxPlugin,
+  customColorTimePlugin,
+  customSelectPlugin,
+  customSliderNumberPlugin,
+  dateRangePlugin,
+  KxedHooks,
+  localTimePlugin,
+  mentionsPlugin,
+  menuPlugin,
+  pickerKeysPlugin,
+  pinMaskPlugin,
+  reorderPlugin,
+  tabsPlugin,
+  tagRemovePlugin,
+  transferPlugin,
+  treePlugin,
+  uploadPlugin,
+} from './extensions'
 
 // 引导整个 runtime。局部变量不外传是有意的：alpine:init 时 session 把 client 挂到 window.$kxed，client 持有 session、session 持有 hooks，KxedUiState 则被它注册进 hooks 的闭包持有，因此整条链都可达，不需要额外保存句柄。
 export function bootstrap() {
@@ -12,6 +33,26 @@ export function bootstrap() {
   const session = new PageSession(hooks)
   session.start()
   session.api.use(uploadPlugin)
-  for (const plugin of [affordancesPlugin, anchorPlugin, comboboxPlugin, cascaderPlugin, pickerKeysPlugin, tagRemovePlugin, dateRangePlugin, localTimePlugin, mentionsPlugin, menuPlugin, pinMaskPlugin, reorderPlugin, tabsPlugin, transferPlugin, treePlugin]) session.api.use(plugin)
+  for (const plugin of [
+    affordancesPlugin,
+    anchorPlugin,
+    comboboxPlugin,
+    customSelectPlugin,
+    customColorTimePlugin,
+    customSliderNumberPlugin,
+    cascaderPlugin,
+    pickerKeysPlugin,
+    tagRemovePlugin,
+    dateRangePlugin,
+    localTimePlugin,
+    mentionsPlugin,
+    menuPlugin,
+    pinMaskPlugin,
+    reorderPlugin,
+    tabsPlugin,
+    transferPlugin,
+    treePlugin,
+  ])
+    session.api.use(plugin)
   new KxedUiState(hooks).start()
 }

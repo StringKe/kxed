@@ -8,7 +8,7 @@ use crate::sdui::schema::{
 };
 use crate::sdui::Html;
 
-/// 日期选择器。默认渲染 `<input type="date">`，`calendar()` 或非日粒度的 `level` 改用服务端月历。
+/// 日期选择器。默认渲染自定义月历面板，支持日、月、年三种取值粒度。
 pub struct DatePicker {
     pub(super) field: Field,
     temporal: Temporal,
@@ -23,7 +23,6 @@ impl DatePicker {
     }
 
     /// 取值粒度：`Month` 取 `YYYY-MM`、`Year` 取 `YYYY`，即 MonthPicker 与 YearPicker。
-    /// 非日粒度总是渲染服务端面板，`calendar_if` 对它不起作用。
     pub fn level(mut self, level: CalendarLevel) -> Self {
         self.temporal.level = level;
         self
@@ -37,7 +36,7 @@ impl DatePicker {
 temporal_builders!(DatePicker);
 field_builders!(DatePicker);
 
-/// 日期时间选择器。月历模式下选日只改日期部分，已有的时刻原样保留。
+/// 日期时间选择器。自定义月历面板底部附带时/分/秒选择区，选日只改日期部分，已有时刻原样保留。
 pub struct DateTimePicker {
     pub(super) field: Field,
     temporal: Temporal,
@@ -60,7 +59,7 @@ temporal_builders!(DateTimePicker);
 temporal_seconds_builders!(DateTimePicker);
 field_builders!(DateTimePicker);
 
-/// 时间选择器。一天之内的取值没有月历可排，因此它始终是原生控件加可选 datalist。
+/// 时间选择器。渲染自定义多列时/分/秒浮层与可选快捷芯片，不依赖浏览器原生时间弹窗。
 pub struct TimePicker {
     pub(super) field: Field,
     temporal: Temporal,

@@ -1,18 +1,19 @@
 use super::list::{hidden_input, token_list};
+use super::select::expiry_select;
 use super::PageView;
 use crate::livecell::fly::http::status;
 use crate::livecell::fly::http::words::Words;
 use crate::livecell::fly::FlyAccounts;
 use kxed_livecell::elements::{
     HtmlA, HtmlButton, HtmlCode, HtmlDiv, HtmlFieldset, HtmlForm, HtmlH2, HtmlInput, HtmlLabel,
-    HtmlLegend, HtmlOption, HtmlP, HtmlSection, HtmlSelect, ToHtml,
+    HtmlLegend, HtmlP, HtmlSection, ToHtml,
 };
 use kxed_livecell::fly::account::{
     expiry_choices, AccountPage, AccountProfile, ApiTokenService, ApiTokenSummary, IssuedApiToken,
     MAX_API_TOKEN_NAME_CHARS,
 };
-use kxed_livecell::sdui::{Alert, Code};
-use kxed_livecell::{Html as Content, MessageArg, Viewer};
+use kxed_livecell::sdui::{Alert, Code, Select};
+use kxed_livecell::{AssetSource, Assets, Html as Content, MessageArg, Style, Viewer};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 
 pub(in crate::livecell::fly::http) fn profile_card(
@@ -64,12 +65,27 @@ pub(super) fn build_page(
     let t = |key: &str| words.t(key);
     let mut page =
         status::blank(words, "fly-api-tokens-title").subheading(t("fly-api-tokens-subheading"));
-    #[cfg(feature = "livecell-fly-seaorm")]
     if let Ok(installed) = accounts.installed() {
         for tag in &installed.layout_head {
             page = page.head(tag.clone());
         }
     }
+    let livecell_assets = Assets::livecell();
+    for (file, logical_path) in [
+        ("motion.css", "assets/motion.css"),
+        ("collections.css", "assets/collections.css"),
+    ] {
+        if let Some(css) = livecell_assets.file(file) {
+            page = page.style(Style {
+                source: AssetSource::File {
+                    logical_path,
+                    content: css,
+                },
+            });
+        }
+    }
+    let select_sample = Select::make("expires_in_days").render();
+    page = status::attach_styles(page, &select_sample);
     let impersonating = viewer.impersonator().is_some();
     if impersonating {
         let name = match profile.display_name.trim() {
@@ -214,35 +230,32 @@ fn issue_form(
                 .to_html()
         }));
 
-    let mut select = HtmlSelect::new()
-        .class("kxed-select")
-        .attr("id", "kxed-fly-pat-expiry")
-        .attr("name", "expires_in_days")
-        .children(choices.into_iter().map(|days| {
+    let expires_label = t("fly-api-tokens-expires-in");
+    let expiry_options: Vec<(String, String)> = choices
+        .into_iter()
+        .map(|days| {
             let label = words.t_with(
                 "fly-api-tokens-expiry-days",
                 &[("days", MessageArg::from(i64::from(days)))],
             );
-            let mut option = HtmlOption::new()
-                .attr("value", days.to_string())
-                .child(Content::text(&label));
-            if days == view.draft.expires_in_days {
-                option = option.attr("selected", "");
-            }
-            option.to_html()
-        }));
-    if impersonating {
-        select = select.attr("disabled", "");
-    }
+            (days.to_string(), label)
+        })
+        .collect();
+    let select = expiry_select(
+        &expires_label,
+        &view.draft.expires_in_days.to_string(),
+        &expiry_options,
+        impersonating,
+    );
     let expiry_field = HtmlDiv::new()
         .class("kxed-field")
         .child(
             HtmlLabel::new()
                 .class("kxed-label")
                 .attr("for", "kxed-fly-pat-expiry")
-                .child(Content::text(&t("fly-api-tokens-expires-in"))),
+                .child(Content::text(&expires_label)),
         )
-        .child(HtmlDiv::new().class("kxed-input-wrap").child(select));
+        .child(select);
 
     let mut submit = HtmlButton::new()
         .r#type("submit")

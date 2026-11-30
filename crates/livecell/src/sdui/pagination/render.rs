@@ -3,8 +3,9 @@
 use super::component::Pagination;
 use super::markup::{self, Step};
 use super::range::{page_items, PageItem};
+use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::{Html, HtmlOption, HtmlSelect, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlSpan, ToHtml};
 use serde_json::json;
 
 pub(super) fn render(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Html {
@@ -158,21 +159,13 @@ fn size_changer(pagination: &Pagination, ctx: &ClosureCtx<'_>) -> Option<Html> {
     }
     let label = pagination.texts.per_page.get(ctx);
     let unit = pagination.texts.per_page_unit.get(ctx);
-    let mut select = HtmlSelect::new()
-        .aria("label", &label)
-        .data("livecell-model", state.per_page_target())
-        .data("livecell-events", "change")
-        .data("livecell-debounce", "0");
-    if state.is_disabled() {
-        select = select.disabled();
-    }
-    for option in options {
+    let choices = options.iter().map(|option| {
         let value = option.to_string();
-        let mut element = HtmlOption::new().value(&value);
-        if *option == state.per_page() {
-            element = element.selected();
-        }
-        select = select.child(element.child(Html::text(&format!("{value} {unit}"))));
-    }
+        SimpleOption::new(value.clone(), format!("{value} {unit}"))
+    });
+    let select = SimpleSelect::new(label, state.per_page().to_string())
+        .model(state.per_page_target())
+        .disabled_if(state.is_disabled())
+        .options(choices);
     Some(markup::size_select(select, pagination.size.get(ctx)))
 }

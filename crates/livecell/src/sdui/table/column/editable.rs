@@ -4,9 +4,10 @@ use super::builders::{column_builders, column_edit_builders};
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
+use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::value::is_truthy;
-use crate::sdui::{Html, HtmlAttributes, HtmlInput, HtmlOption, HtmlSelect, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlAttributes, HtmlInput, HtmlSpan, ToHtml};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -100,37 +101,24 @@ impl TableColumn for SelectColumn {
     }
 
     fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+        let ctx = cell.ctx();
         let state = cell.state();
         let mut options = Vec::new();
         if let Some(label) = &self.placeholder_option {
-            options.push(
-                HtmlOption::new()
-                    .value("")
-                    .child(Html::text(&label.get(cell.ctx())))
-                    .to_html(),
-            );
+            options.push(SimpleOption::new("", label.get(ctx)));
         }
         for option in &self.options {
-            let value = option.value.get(cell.ctx());
-            let mut element = HtmlOption::new()
-                .value(&value)
-                .data("livecell-key", format!("option:{}:{value}", cell.key()));
-            if value == state {
-                element = element.selected();
-            }
-            options.push(
-                element
-                    .child(Html::text(&option.label.get(cell.ctx())))
-                    .to_html(),
-            );
+            let value = option.value.get(ctx);
+            let key = format!("option:{}:{value}", cell.key());
+            options.push(SimpleOption::new(value, option.label.get(ctx)).with_key(key));
         }
-        let mut control = HtmlSelect::new()
-            .with_attributes(self.edit.attributes(cell, ElementKind::SELECT, "change"))
-            .children(options);
-        if self.edit.is_disabled(cell.ctx()) {
-            control = control.disabled();
-        }
-        control.to_html()
+        SimpleSelect::new(cell.column().header_label(ctx), state)
+            .model(cell.field_target())
+            .debounce_ms(self.edit.debounce.as_millis().to_string())
+            .disabled_if(self.edit.is_disabled(ctx))
+            .compact()
+            .options(options)
+            .render()
     }
 
     fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {

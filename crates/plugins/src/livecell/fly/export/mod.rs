@@ -4,6 +4,7 @@
 mod response;
 mod upload;
 
+use super::LayoutHead;
 use crate::livecell::{ctx_viewer, page_guard};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::session::Session;
@@ -89,9 +90,6 @@ fn resolve_formats(context: &PluginRun) -> TransferFormats {
 }
 
 pub(super) type TransferSlot = Arc<Mutex<Option<Router>>>;
-
-/// `LivecellPlugin` 在 build 期按生效的 Layout（endpoint、本地覆盖与资产前缀）算出的 head 元素，导入页外壳据此加载脚本。
-pub(crate) struct LayoutHead(pub(crate) Vec<kxed_livecell::HeadTag>);
 
 type Params = Option<Path<BTreeMap<String, String>>>;
 

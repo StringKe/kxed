@@ -245,3 +245,20 @@ fn values_masks_and_errors_are_escaped() {
         "{html}"
     );
 }
+
+#[test]
+fn mask_patterns_require_slot_characters_not_literal_zeros() {
+    // 掩码里 0 是字面量而非数字槽位，误写 "(000) 000-0000" 会导致输入任何数字都被丢弃。
+    assert_eq!(Mask::parse("(000) 000-0000").slot_count(), 0);
+    for valid in [
+        "(999) 999-9999",
+        "999 9999 9999",
+        "999-9999",
+        "aa-9999",
+        "9999-99-99",
+    ] {
+        let mask = Mask::parse(valid);
+        assert!(mask.slot_count() > 0, "{valid} must have at least one slot");
+        assert!(mask.placeholder('_').contains('_'), "{valid}");
+    }
+}

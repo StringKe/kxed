@@ -128,6 +128,7 @@
 }
 
 /* 条数下拉跟页码同档：外框读 --kxed-pagination-size，不另写一套尺寸。 */
+.kxed-pagination .kxed-picker-root > .kxed-pagination-select,
 .kxed-pagination .kxed-pagination-select {
   box-sizing: border-box;
   width: auto;

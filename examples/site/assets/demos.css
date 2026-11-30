@@ -2,11 +2,16 @@
 .site-demo {
   margin: 0 0 var(--kxed-space-5);
   min-width: 0;
-  overflow: hidden;
+  overflow: visible;
   border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow-xs);
+}
+
+.site-demo:focus-within {
+  position: relative;
+  z-index: var(--kxed-z-dropdown);
 }
 
 .site-demo-bar {
@@ -17,6 +22,8 @@
   min-height: 2.25rem;
   padding: 0 var(--kxed-space-4);
   border-bottom: 1px solid var(--kxed-divider);
+  border-top-left-radius: calc(var(--kxed-radius-md) - 1px);
+  border-top-right-radius: calc(var(--kxed-radius-md) - 1px);
   background: var(--site-rail-bg);
   font-size: var(--kxed-font-size-xs);
 }
@@ -54,7 +61,7 @@
   align-items: flex-start;
   min-width: 0;
   padding: var(--kxed-space-5);
-  overflow-x: auto;
+  overflow: visible;
   line-height: 1.5;
   letter-spacing: normal;
 }
@@ -92,9 +99,12 @@
 .site-prose details.site-demo-source {
   margin: 0;
   padding: 0;
+  overflow: hidden;
   border: 0;
   border-top: 1px solid var(--kxed-divider);
   border-radius: 0;
+  border-bottom-left-radius: calc(var(--kxed-radius-md) - 1px);
+  border-bottom-right-radius: calc(var(--kxed-radius-md) - 1px);
   background: var(--site-code-bg);
 }
 

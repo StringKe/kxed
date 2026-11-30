@@ -110,7 +110,7 @@ pub const GROUPS: &[Group] = &[
             Item::wide("choices", "sdui/choices", "下拉、单选、复选组与开关", "Select（可搜索）、CheckboxList、Radio 与 Toggle。", SELECTORS),
             Item::card("pin-and-mask", "sdui/pin-and-mask", "验证码与格式掩码（PinInput / MaskInput）", "分格验证码输入与固定模板手机号掩码。", SELECTORS),
             Item::card("rating-segmented-chip", "sdui/rating-segmented-chip", "评分、分段器与选项胶囊", "Rating、SegmentedControl、Chip 与 ChipGroup。", SELECTORS),
-            Item::wide("dates", "sdui/dates", "日期、服务端月历、时间与区间", "DatePicker、TimePicker 与 RangePicker。", SELECTORS),
+            Item::wide("dates", "sdui/dates", "日期、时间、区间与取色器", "DatePicker、DateTimePicker、TimePicker、RangePicker 与 ColorPicker。", SELECTORS),
             Item::card("tags-input", "sdui/tags", "多标签输入（TagsInput）", "回车新增标签、去重与点击删除。", SELECTORS),
             Item::card("validation", "sdui/validation", "服务端规则校验（Rule）", "提交时逐字段回显错误信息并保留已填输入。", "/docs/reference/sdui/validation-submit"),
         ],

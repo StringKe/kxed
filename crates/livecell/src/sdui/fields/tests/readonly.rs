@@ -52,14 +52,13 @@ macro_rules! choices {
             render(ChipGroup::make("pick").options([ChipOption::new("a", "A")]).$lock($($arg)?)),
             render(ToggleButtons::make("pick").options([ToggleButtonOption::new("a", "A")]).multiple().$lock($($arg)?)),
             render(ChipGroup::make("pick").options([ChipOption::new("a", "A")]).multiple().$lock($($arg)?)),
-            render(ColorPicker::make("pick").$lock($($arg)?)),
         ]
     };
 }
 
-/// ARIA 不允许 radio 与 color 输入带 `aria-readonly`，其余选择类控件（checkbox、switch、select、slider）带。
+/// ARIA 不允许 radio 带 `aria-readonly`，其余选择类控件（checkbox、switch、select、slider）带。
 fn announces(tag: &str) -> bool {
-    !tag.contains("type=\"radio\"") && !tag.contains("type=\"color\"")
+    !tag.contains("type=\"radio\"")
 }
 
 #[test]
@@ -221,5 +220,32 @@ fn a_locked_searchable_select_disables_every_option_button() {
     assert!(
         editable.iter().all(|button| !button.contains(" disabled")),
         "{editable:?}"
+    );
+}
+
+#[test]
+fn a_locked_color_picker_locks_its_text_input_and_disables_palette_controls() {
+    let trigger_tag = |html: &str| {
+        let at = html
+            .find("class=\"kxed-color-swatch-trigger\"")
+            .expect("trigger");
+        let start = html[..at].rfind('<').unwrap();
+        let end = at + html[at..].find('>').unwrap();
+        html[start..end].to_string()
+    };
+    let readonly = render(ColorPicker::make("pick").readonly());
+    assert!(controls(&readonly)[0].contains(" readonly"), "{readonly}");
+    assert!(trigger_tag(&readonly).contains(" disabled"), "{readonly}");
+    assert!(
+        !readonly.contains("x-on:focus=\"open = true\""),
+        "{readonly}"
+    );
+
+    let disabled = render(ColorPicker::make("pick").disabled());
+    assert!(controls(&disabled)[0].contains(" disabled"), "{disabled}");
+    assert!(trigger_tag(&disabled).contains(" disabled"), "{disabled}");
+    assert!(
+        !disabled.contains("x-on:focus=\"open = true\""),
+        "{disabled}"
     );
 }

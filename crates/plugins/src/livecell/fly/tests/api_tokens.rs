@@ -213,6 +213,19 @@ async fn end_to_end_pat_issue_bearer_auth_whitelist_csrf_audit_and_revoke() {
 
     let tokens_page = browser.get("/account/tokens").await;
     assert_eq!(tokens_page.status, StatusCode::OK);
+    assert!(
+        !tokens_page.html.contains("<select"),
+        "{}",
+        tokens_page.html
+    );
+    assert!(tokens_page
+        .html
+        .contains("data-livecell-custom-select=\"\""));
+    assert!(tokens_page.html.contains("role=\"combobox\""));
+    assert!(tokens_page.html.contains("role=\"listbox\""));
+    assert!(tokens_page.html.contains("name=\"expires_in_days\""));
+    assert!(tokens_page.html.contains("runtime.js"));
+    assert!(tokens_page.html.contains("alpine-csp.min.js"));
     let csrf = tokens_page.csrf();
 
     let forged_fields = [
@@ -246,16 +259,14 @@ async fn end_to_end_pat_issue_bearer_auth_whitelist_csrf_audit_and_revoke() {
     assert_eq!(issued.status, StatusCode::OK, "{}", issued.html);
     let plain_token = extract_token(&issued.html);
     assert!(plain_token.starts_with("kxt2_"), "{plain_token}");
-    assert!(issued
-        .html
-        .contains("You will not be able to see this token again"));
+    assert!(issued.html.contains("not be able to see this token again"));
 
     let refreshed = browser.get("/account/tokens").await;
     assert_eq!(refreshed.status, StatusCode::OK);
     assert!(!refreshed.html.contains(&plain_token), "{}", refreshed.html);
-    assert!(refreshed.html.contains("Analytics Sync"));
-    assert!(refreshed.html.contains("Read reports"));
-    assert!(refreshed.html.contains("Write events"));
+    for text in ["Analytics Sync", "Read reports", "Write events"] {
+        assert!(refreshed.html.contains(text));
+    }
 
     let router = browser.router.clone();
     let call_api = |path: &str, token: &str| {
@@ -300,25 +311,14 @@ async fn end_to_end_pat_issue_bearer_auth_whitelist_csrf_audit_and_revoke() {
         .find(|info| info.kind == crate::auth::AuthKind::Session)
         .unwrap()
         .id;
-    let revoke_csrf = refreshed.csrf();
-    let self_revoke = browser
-        .post(
-            "/account/tokens/revoke",
-            &revoke_csrf,
-            &[("token_id", cookie_id.as_str())],
-        )
-        .await;
-    assert_eq!(self_revoke.status, StatusCode::NOT_FOUND);
+    let csrf = refreshed.csrf();
+    let p = "/account/tokens/revoke";
+    let res = browser.post(p, &csrf, &[("token_id", &cookie_id)]).await;
+    assert_eq!(res.status, StatusCode::NOT_FOUND);
     assert_eq!(browser.get("/account/tokens").await.status, StatusCode::OK);
 
-    let revoked = browser
-        .post(
-            "/account/tokens/revoke",
-            &revoke_csrf,
-            &[("token_id", token_id.as_str())],
-        )
-        .await;
-    assert_eq!(revoked.status, StatusCode::SEE_OTHER);
+    let res = browser.post(p, &csrf, &[("token_id", &token_id)]).await;
+    assert_eq!(res.status, StatusCode::SEE_OTHER);
     assert_eq!(
         call_api("/api/reports", &plain_token).await,
         StatusCode::UNAUTHORIZED

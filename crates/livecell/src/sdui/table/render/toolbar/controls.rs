@@ -3,10 +3,11 @@
 use super::super::pagination::SIZE;
 use super::super::Frame;
 use super::{labelled_select, wired_select};
+use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::pagination::markup;
 use crate::sdui::table::query::TableDensity;
 use crate::sdui::table::url::KEY_PER_PAGE;
-use crate::sdui::{Html, HtmlOption, HtmlSelect, ToHtml};
+use crate::sdui::Html;
 
 /// 密度下拉。它是视图偏好，事件返回 `Unchanged`，产品按 `matches_location` 决定是否写回 URL。
 pub(super) fn density_select(frame: &Frame<'_>) -> Option<Html> {
@@ -16,14 +17,13 @@ pub(super) fn density_select(frame: &Frame<'_>) -> Option<Html> {
     }
     let current = frame.density();
     let label = view.density_label.get(&frame.ctx);
-    let mut control = wired_select(frame.state.density_target(), &label);
-    for (density, text) in TableDensity::ALL.iter().zip(&view.density_labels) {
-        let mut option = HtmlOption::new().value(density.as_str());
-        if *density == current {
-            option = option.selected();
-        }
-        control = control.child(option.child(Html::text(&text.get(&frame.ctx))));
-    }
+    let options = TableDensity::ALL
+        .iter()
+        .zip(&view.density_labels)
+        .map(|(density, text)| SimpleOption::new(density.as_str(), text.get(&frame.ctx)));
+    let control = wired_select(frame.state.density_target(), &label, current.as_str())
+        .options(options)
+        .render();
     Some(labelled_select(frame, &label, control))
 }
 
@@ -32,23 +32,22 @@ pub(super) fn group_select(frame: &Frame<'_>) -> Option<Html> {
     if groups.is_empty() {
         return None;
     }
-    let current = frame.state.query().group().map(|group| group.column());
+    let current = frame
+        .state
+        .query()
+        .group()
+        .map_or("", |group| group.column());
     let label = frame.table.toolbar.group_label.get(&frame.ctx);
-    let mut control = wired_select(frame.state.group_target(), &label).child(
-        HtmlOption::new()
-            .value("")
-            .child(Html::text(
-                &frame.table.toolbar.group_none_label.get(&frame.ctx),
-            ))
-            .to_html(),
-    );
+    let mut options = vec![SimpleOption::new(
+        "",
+        frame.table.toolbar.group_none_label.get(&frame.ctx),
+    )];
     for (column, text) in groups {
-        let mut option = HtmlOption::new().value(column);
-        if current == Some(column.as_str()) {
-            option = option.selected();
-        }
-        control = control.child(option.child(Html::text(&text.get(&frame.ctx))));
+        options.push(SimpleOption::new(column, text.get(&frame.ctx)));
     }
+    let control = wired_select(frame.state.group_target(), &label, current)
+        .options(options)
+        .render();
     Some(labelled_select(frame, &label, control))
 }
 
@@ -61,18 +60,12 @@ pub(in crate::sdui::table::render) fn per_page_select(frame: &Frame<'_>) -> Opti
     let current = frame.state.query().per_page();
     let label = frame.table.toolbar.per_page_label.get(&frame.ctx);
     let unit = frame.ctx.sdui("sdui-pagination-per-page-unit");
-    let mut control = HtmlSelect::new()
-        .aria("label", &label)
-        .data("livecell-model", frame.state.field_target(KEY_PER_PAGE))
-        .data("livecell-events", "change")
-        .data("livecell-debounce", "0");
-    for option in options {
+    let choices = options.iter().map(|option| {
         let value = option.to_string();
-        let mut element = HtmlOption::new().value(&value);
-        if *option == current {
-            element = element.selected();
-        }
-        control = control.child(element.child(Html::text(&format!("{value} {unit}"))));
-    }
+        SimpleOption::new(value.clone(), format!("{value} {unit}"))
+    });
+    let control = SimpleSelect::new(label, current.to_string())
+        .model(frame.state.field_target(KEY_PER_PAGE))
+        .options(choices);
     Some(markup::size_select(control, SIZE))
 }

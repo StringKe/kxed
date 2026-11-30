@@ -1,10 +1,9 @@
 //! 下拉筛选器：单选或多选。选项值一律按字符串比对，回解成什么 JSON 形状由 `TableState::defaults` 里这一维的默认值决定。
 
 use super::{contains_option, PreparedFilter, TableFilter};
+use crate::sdui::fields::select_panel::simple::{SimpleOption, SimpleSelect};
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
-use crate::sdui::{
-    Html, HtmlButton, HtmlDiv, HtmlInput, HtmlLabel, HtmlOption, HtmlSelect, ToHtml,
-};
+use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlLabel, ToHtml};
 
 const CHECKLIST_OPTION: ElementKind = ElementKind::new("kxed-select-check");
 
@@ -104,36 +103,21 @@ impl TableFilter for SelectFilter {
         if self.multiple {
             return self.checklist(filter);
         }
+        let ctx = filter.ctx();
         let value = filter.value(&self.key);
-        let mut options = Vec::new();
-        if !self.multiple {
-            options.push(
-                HtmlOption::new()
-                    .value("")
-                    .child(Html::text(&self.placeholder.get(filter.ctx())))
-                    .to_html(),
-            );
-        }
+        let selected = self
+            .options
+            .iter()
+            .find(|option| contains_option(value, &option.value))
+            .map_or("", |option| option.value.as_str());
+        let mut options = vec![SimpleOption::new("", self.placeholder.get(ctx))];
         for option in &self.options {
-            let mut element = HtmlOption::new().value(&option.value);
-            if contains_option(value, &option.value) {
-                element = element.selected();
-            }
-            options.push(
-                element
-                    .child(Html::text(&option.label.get(filter.ctx())))
-                    .to_html(),
-            );
+            options.push(SimpleOption::new(&option.value, option.label.get(ctx)));
         }
-        HtmlSelect::new()
-            .class(ElementKind::INPUT.default_classes())
-            .class(ElementKind::SELECT.default_classes())
-            .aria("label", self.label(filter.ctx()))
-            .data("livecell-model", filter.target(&self.key))
-            .data("livecell-events", "change")
-            .data("livecell-debounce", "0")
-            .children(options)
-            .to_html()
+        SimpleSelect::new(self.label(ctx), selected)
+            .model(filter.target(&self.key))
+            .options(options)
+            .render()
     }
 
     fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String> {

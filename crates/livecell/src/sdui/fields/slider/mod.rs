@@ -1,13 +1,21 @@
-//! Slider 字段：原生 range 输入。填充轨道与刻度都靠 CSS 变量与原生 datalist 实现，因此没有第二套拖拽实现，键盘与辅助技术行为完全由浏览器提供。
+//! Slider 字段：Mantine 风格自定义滑块，彻底不渲染浏览器原生 `<input type="range">` 与 `<datalist>`。
+//! 值通过隐藏 `<input type="hidden">` 载体随表单提交并与 Livecell 双向同步，拖拽与键盘步进由 `custom-slider-number.ts` 负责。
 
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlDatalist, HtmlDiv, HtmlInput, HtmlOption, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlAttributes, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
 
-/// 刻度来源。`Auto` 按 step 均分并封顶，避免 step 很小时铺出上千个 option。
+const SLIDER_ROOT: ElementKind = ElementKind::new("kxed-slider-root");
+const SLIDER_TRACK: ElementKind = ElementKind::new("kxed-slider-track");
+const SLIDER_BAR: ElementKind = ElementKind::new("kxed-slider-bar");
+const SLIDER_MARK: ElementKind = ElementKind::new("kxed-slider-mark");
+const SLIDER_THUMB: ElementKind = ElementKind::new("kxed-slider-thumb");
+const SLIDER_TOOLTIP: ElementKind = ElementKind::new("kxed-slider-tooltip");
+
+/// 刻度来源。`Auto` 按 step 均分并封顶，避免 step 很小时铺出过密刻度。
 #[derive(Clone)]
 enum Pips {
     None,
@@ -15,7 +23,6 @@ enum Pips {
     At(Vec<(Closure<String>, Option<Closure<String>>)>),
 }
 
-/// 自动刻度的最大条数。再多的刻度在任何视口下都会糊成一条实线。
 const MAX_AUTO_PIPS: usize = 11;
 
 pub struct Slider {
@@ -76,7 +83,7 @@ impl Slider {
         self.step(decimal_step(places))
     }
 
-    /// 已走过的轨道着色。服务端只写 `--kxed-slider-fill` 百分比，配色留给主题。
+    /// 已走过的轨道着色标记。保留与旧声明面兼容的链式方法。
     pub fn fill_track(self) -> Self {
         self.fill_track_if(true)
     }
@@ -86,7 +93,7 @@ impl Slider {
         self
     }
 
-    /// 按 step 均分的刻度。原生 datalist 让浏览器自己画刻度线，下面另出一行可读标签。
+    /// 按 step 均分的刻度点与下方可读标签。
     pub fn with_pips(mut self) -> Self {
         self.pips = Pips::Auto;
         self
@@ -123,34 +130,82 @@ impl Slider {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let (min, max, step) = (self.min.get(&ctx), self.max.get(&ctx), self.step.get(&ctx));
-        let list_id = format!("{}-pips", prepared.name);
+        let disabled = prepared.field().is_disabled(&ctx);
+        let readonly = !disabled && prepared.field().readonly.get(&ctx);
+        let interactive = !disabled && !readonly;
         let marks = self.marks(&ctx, &min, &max, &step);
-        let mut input = HtmlInput::new()
+        let fill_pct = fill(&value, &min, &max);
+        let current_num = value.trim().parse::<f64>().ok();
+
+        let carrier = HtmlInput::new()
             .with_attributes(prepared.choice_control_attributes(ChoiceControlKind::Slider))
             .id(&prepared.name)
-            .r#type("range")
+            .r#type("hidden")
             .name(&prepared.name)
-            .value(&value)
-            .min(&min)
-            .max(&max)
-            .step(&step);
+            .value(&value);
+
+        let mut thumb_attrs = prepared.labelled(HtmlAttributes::new());
+        if disabled {
+            thumb_attrs = thumb_attrs.aria("disabled", "true");
+        }
+        if readonly {
+            thumb_attrs = thumb_attrs.aria("readonly", "true");
+        }
+        let thumb = HtmlDiv::new()
+            .with_attributes(thumb_attrs)
+            .class(SLIDER_THUMB.default_classes())
+            .role("slider")
+            .attr("tabindex", if interactive { "0" } else { "-1" })
+            .aria("valuemin", &min)
+            .aria("valuemax", &max)
+            .aria("valuenow", &value)
+            .child(
+                HtmlSpan::new()
+                    .class(SLIDER_TOOLTIP.default_classes())
+                    .aria("hidden", "true")
+                    .child(Html::text(&value)),
+            );
+
+        let mut track = HtmlDiv::new()
+            .class(SLIDER_TRACK.default_classes())
+            .child(HtmlDiv::new().class(SLIDER_BAR.default_classes()));
+        for (mark_val, _) in &marks {
+            let pos = fill(mark_val, &min, &max);
+            let filled = current_num
+                .zip(mark_val.trim().parse::<f64>().ok())
+                .is_some_and(|(cur, mk)| mk <= cur);
+            track = track.child(
+                HtmlSpan::new()
+                    .class(SLIDER_MARK.default_classes())
+                    .data("kxed-mark-value", mark_val)
+                    .data("kxed-filled", if filled { "true" } else { "false" })
+                    .attr("style", format!("--kxed-mark-pos:{pos}%")),
+            );
+        }
+        track = track.child(thumb);
+
+        let mut root = HtmlDiv::new()
+            .class(SLIDER_ROOT.default_classes())
+            .data("livecell-slider", "")
+            .data("min", &min)
+            .data("max", &max)
+            .data("step", &step)
+            .attr("style", format!("--kxed-slider-fill:{fill_pct}%"))
+            .child(carrier)
+            .child(track);
         if self.fill_track.get(&ctx) {
-            input = input
-                .class(ElementKind::SLIDER_FILLED.default_classes())
-                .attr(
-                    "style",
-                    format!("--kxed-slider-fill:{}%", fill(&value, &min, &max)),
-                );
+            root = root.class(ElementKind::SLIDER_FILLED.default_classes());
         }
-        if marks.is_empty() {
-            return prepared.wrap(input.to_html(), FieldChrome::Group, None);
+        if disabled {
+            root = root.data("disabled", "true");
         }
-        let control = Html::fragment([
-            input.list(&list_id).to_html(),
-            datalist(&list_id, &marks),
-            labels(&marks),
-        ]);
-        prepared.wrap(control, FieldChrome::Group, None)
+        if readonly {
+            root = root.data("readonly", "true");
+        }
+        if !marks.is_empty() {
+            root = root.child(labels(&marks));
+        }
+        prepared.wrap(root.to_html(), FieldChrome::Group, None)
     }
 
     fn marks(
@@ -177,24 +232,14 @@ impl Slider {
     }
 }
 
-fn datalist(list_id: &str, marks: &[(String, String)]) -> Html {
-    HtmlDatalist::new()
-        .id(list_id)
-        .children(
-            marks
-                .iter()
-                .map(|(value, label)| HtmlOption::new().value(value).label(label).to_html()),
-        )
-        .to_html()
-}
-
 fn labels(marks: &[(String, String)]) -> Html {
     HtmlDiv::new()
         .class(ElementKind::SLIDER_PIPS.default_classes())
         .aria("hidden", "true")
-        .children(marks.iter().map(|(_, label)| {
+        .children(marks.iter().map(|(value, label)| {
             HtmlSpan::new()
                 .class(ElementKind::SLIDER_PIP.default_classes())
+                .data("kxed-pip-value", value)
                 .child(Html::text(label))
                 .to_html()
         }))

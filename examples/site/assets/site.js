@@ -111,7 +111,7 @@
 
   function revealCurrent() {
     var sidebar = document.querySelector('.site-sidebar')
-    var current = sidebar && sidebar.querySelector('[aria-current="page"]')
+    var current = sidebar && (sidebar.querySelector('[aria-current="location"]') || sidebar.querySelector('[aria-current="page"]'))
     if (!current) return
     var box = sidebar.getBoundingClientRect()
     var item = current.getBoundingClientRect()
@@ -124,7 +124,8 @@
   function revealInDrawer(drawer) {
     var body = drawer.querySelector('.kxed-drawer-panel')
     var nav = drawer.querySelector('.site-sidebar-nav:not(.site-sidebar-sections)')
-    var current = (nav || drawer).querySelector('[aria-current="page"]')
+    var scope = nav || drawer
+    var current = scope.querySelector('[aria-current="location"]') || scope.querySelector('[aria-current="page"]')
     if (!body || !current) return
     var head = drawer.querySelector('.kxed-drawer-header')
     var sections = drawer.querySelector('.site-sidebar-sections')

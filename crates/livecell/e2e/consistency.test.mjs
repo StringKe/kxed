@@ -75,7 +75,7 @@ const toolbarControls = (page, scope) =>
   page.evaluate(
     (scope) =>
       [...document.querySelectorAll(`${scope} .kxed-table-toolbar`)].map((toolbar) =>
-        [...toolbar.querySelectorAll('.kxed-table-search, details.kxed-table-column-toggle, details.kxed-table-filter-panel, .kxed-light-filter-trigger, select.kxed-input, .kxed-button:not([data-kxed-size])')]
+        [...toolbar.querySelectorAll('.kxed-table-search, details.kxed-table-column-toggle, details.kxed-table-filter-panel, .kxed-light-filter-trigger, .kxed-select-trigger, .kxed-button:not([data-kxed-size])')]
           .filter((element) => element.getClientRects().length > 0 && !element.parentElement.closest('details:not([open])'))
           .map((element) => ({ name: element.className, height: Math.round(element.getBoundingClientRect().height), size: element.closest('[data-kxed-size]')?.getAttribute('data-kxed-size') ?? null })),
       ),

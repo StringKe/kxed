@@ -198,13 +198,10 @@ pub fn components_sidebar(active_group: Option<&str>) -> Html {
         &overview_href,
     );
     let groups = GROUPS.iter().map(|group| {
-        let items = group.items.iter().map(|item| {
-            let href = match active_group {
-                Some(_) => format!("/components?group={}#{}", group.id, item.id),
-                None => format!("/components#{}", item.id),
-            };
-            Item::plain(item.title, href)
-        });
+        let items = group
+            .items
+            .iter()
+            .map(|item| Item::plain(item.title, format!("/components#{}", item.id)));
         group_html(group.title, items, &overview_href)
     });
     HtmlNav::new()
@@ -253,8 +250,14 @@ fn group_html(title: &str, items: impl Iterator<Item = Item>, current: &str) -> 
             } else {
                 "site-sidebar-link"
             })
-            .href(item.href.clone())
-            .data("livecell-navigate", "");
+            .href(item.href.clone());
+        if let Some((_, fragment)) = item.href.split_once('#') {
+            if !fragment.is_empty() {
+                link = link.data("site-anchor-target", fragment.to_owned());
+            }
+        } else {
+            link = link.data("livecell-navigate", "");
+        }
         if let Some(step) = item.step {
             link = link.child(
                 HtmlSpan::new()

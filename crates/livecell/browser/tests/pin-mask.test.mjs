@@ -86,16 +86,31 @@ function mountMask(pattern, unmasked = false) {
   const edit = (value, caret = value.length, extra = {}) => {
     input.value = value
     input.selectionStart = caret
+    input.selectionEnd = caret
     handlers.mask.callback(input, { type: 'input', target: input, isComposing: false, ...extra }, pattern)
   }
-  return { input, carrier, edit }
+  const keydown = (key, start, end = start, extra = {}) => {
+    input.selectionStart = start
+    input.selectionEnd = end
+    const event = { type: 'keydown', target: input, key, isComposing: false, preventDefault: vi.fn(), ...extra }
+    handlers.mask.callback(input, event, pattern)
+    return event
+  }
+  const paste = (text, start = input.value.length, end = start) => {
+    input.selectionStart = start
+    input.selectionEnd = end
+    const event = { type: 'paste', target: input, clipboardData: { getData: () => text }, preventDefault: vi.fn() }
+    handlers.mask.callback(input, event, pattern)
+    return event
+  }
+  return { input, carrier, edit, keydown, paste }
 }
 
 test('the plugin registers the pin and mask directives on the events it handles', () => {
   const handlers = install()
   assert.equal(pinMaskPlugin.name, 'kxed:pin-mask')
   assert.deepEqual(handlers.pin.events, ['input', 'keydown', 'paste', 'focusin'])
-  assert.deepEqual(handlers.mask.events, ['input'])
+  assert.deepEqual(handlers.mask.events, ['input', 'keydown', 'paste'])
 })
 
 test('pin characters follow the cell type and distribute clamps to the last cell', () => {
@@ -271,4 +286,31 @@ test('unmasked inputs carry the raw value and composition or disabled inputs are
   edit('77')
   assert.equal(input.value, '77')
   assert.equal(carrier.value, '5551234567')
+})
+
+test('phone mask formats real digits, skips literal separators on backspace and handles paste', () => {
+  const { input, carrier, edit, keydown, paste } = mountMask('(999) 999-9999')
+  edit('13800138000')
+  assert.equal(input.value, '(138) 001-3800')
+  assert.equal(carrier.value, '(138) 001-3800')
+  assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
+
+  // 光标在 `-` 右侧（索引 10）按退格，应越过 `-` 直接删除前一位数字 `1` 并准确落位光标。
+  const dashBack = keydown('Backspace', 10)
+  assert.equal(dashBack.preventDefault.mock.calls.length, 1)
+  assert.equal(input.value, '(138) 003-800')
+  assert.deepEqual(input.selection, [8, 8])
+
+  // 光标在 `) ` 右侧（索引 6）按退格，应越过 `) ` 直接删除 `8`。
+  const parenBack = keydown('Backspace', 6)
+  assert.equal(parenBack.preventDefault.mock.calls.length, 1)
+  assert.equal(input.value, '(130) 038-00')
+  assert.deepEqual(input.selection, [3, 3])
+
+  // 粘贴带空格或分隔符的长文本时直接提取数字并格式化，不被 maxlength 截断。
+  input.value = ''
+  const pasted = paste('138 0013 8000', 0, 0)
+  assert.equal(pasted.preventDefault.mock.calls.length, 1)
+  assert.equal(input.value, '(138) 001-3800')
+  assert.equal(carrier.value, '(138) 001-3800')
 })

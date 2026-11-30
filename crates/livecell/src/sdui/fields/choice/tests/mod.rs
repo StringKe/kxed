@@ -18,7 +18,7 @@ pub(super) fn render(state: Value, component: impl SchemaComponent) -> String {
 }
 
 #[test]
-fn native_select_folds_adjacent_groups_and_carries_descriptions_on_title() {
+fn plain_select_folds_adjacent_groups_and_renders_descriptions_without_native_select() {
     let html = render(
         json!({}),
         Select::make("city").options([
@@ -31,12 +31,24 @@ fn native_select_folds_adjacent_groups_and_carries_descriptions_on_title() {
         ]),
     );
 
-    assert_eq!(html.matches("<optgroup").count(), 2, "{html}");
-    assert!(html.contains("<optgroup label=\"UAE\">"), "{html}");
-    assert!(html.contains("<optgroup label=\"UK\">"), "{html}");
-    assert!(html.contains("title=\"Emirate\""), "{html}");
+    assert!(!html.contains("<select"), "{html}");
+    assert!(!html.contains("<optgroup"), "{html}");
+    assert!(!html.contains("type=\"search\""), "{html}");
+    assert!(html.contains("role=\"combobox\""), "{html}");
+    assert!(html.contains("role=\"listbox\""), "{html}");
+    assert_eq!(
+        html.matches("class=\"kxed-select-group\"").count(),
+        2,
+        "{html}"
+    );
+    assert!(html.contains("aria-label=\"UAE\""), "{html}");
+    assert!(html.contains("aria-label=\"UK\""), "{html}");
     assert!(
-        html.find("Elsewhere") > html.find("</optgroup>"),
+        html.contains("kxed-option-description\">Emirate</span>"),
+        "{html}"
+    );
+    assert!(
+        html.find("Elsewhere") > html.find("aria-label=\"UK\""),
         "未分组的选项应该排在已关闭的分组之后\n{html}"
     );
 }
@@ -130,17 +142,18 @@ fn option_labels_stay_escaped_until_option_html_is_asked_for_and_then_are_saniti
         assert!(!html.contains(removed), "{removed}: {html}");
     }
 
-    // 原生 <option> 的内容模型不接受元素，因此 HTML 出口在这条路径上不成立。
-    let native = render(
+    // 非搜索 Select 同样渲染成自定义按钮面板，声明 option_html 后经白名单清洗输出 HTML。
+    let plain = render(
         json!({}),
         Select::make("city")
             .options([SelectOption::new("dxb", label)])
             .option_html(),
     );
-    assert!(
-        native.contains("&lt;strong&gt;Dubai&lt;/strong&gt;"),
-        "{native}"
-    );
+    assert!(!plain.contains("<select"), "{plain}");
+    assert!(plain.contains("<strong>Dubai</strong>!"), "{plain}");
+    for removed in ["<b>", "<b ", "<script"] {
+        assert!(!plain.contains(removed), "{removed}: {plain}");
+    }
 }
 
 #[test]

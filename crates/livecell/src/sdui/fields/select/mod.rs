@@ -1,6 +1,5 @@
-//! Select 字段。原生 `<select>` 与可搜索 combobox 是同一份选项配置的两条渲染路径：声明了搜索、加载或分页时走面板，其余情况走原生控件。
+//! Select 字段。单选与多选一律走自定义浮层面板，选项渲染成按钮并由 hidden input 承载表单与 Livecell 提交值。
 
-mod native;
 mod option;
 
 pub use option::SelectOption;
@@ -102,7 +101,7 @@ impl Select {
         self
     }
 
-    /// 选项标签与描述按 HTML 输出，只在可搜索面板生效。内容先经 `sanitize_html` 白名单清洗，选项来自记录时也不会带入脚本；不调用它时一律经 `Html::text`。
+    /// 选项标签与描述按 HTML 输出。内容先经 `sanitize_html` 白名单清洗，选项来自记录时也不会带入脚本；不调用它时一律经 `Html::text`。
     pub fn option_html(mut self) -> Self {
         self.option_html = true;
         self
@@ -192,48 +191,40 @@ impl Select {
         }
         let has_more = self.has_more.get(&ctx)
             || (remote && super::remote_options::has_more(&prepared.name, &ctx));
-        if searchable || self.loading.get(&ctx) || has_more {
-            let panel = super::select_panel::render_combobox(
-                self,
-                &ctx,
-                super::select_panel::ComboboxState {
-                    name: &prepared.name,
-                    control: prepared.control_attributes(),
-                    list_name: prepared.labelled(HtmlAttributes::new()),
-                    search_label: prepared.search_label(),
-                    selected_values: &selected_values,
-                    configured_options: &options,
-                    searchable,
-                    remote_search: self.remote_search.get(&ctx),
-                    has_more,
-                    search_value: &self.search_text(&prepared.name, &ctx),
-                    multiple,
-                    wrap_labels: self.option_label_wrap.get(&ctx),
-                    option_html: self.option_html,
-                    interactive: self.field.is_interactive(&ctx),
-                },
-            );
-            return prepared.wrap(panel, FieldChrome::Group, None);
-        }
-        if multiple {
+        if multiple && !options.is_empty() {
             prepared.register_options(options.iter().map(|option| option.value.get(&ctx)));
         }
-        let control = native::render(
+        let disabled = self.field.is_disabled(&ctx);
+        let readonly = self.field.readonly.get(&ctx);
+        let placeholder = self.field.placeholder.as_ref().map_or_else(
+            || ctx.sdui("sdui-select-placeholder"),
+            |text| text.get(&ctx),
+        );
+        let panel = super::select_panel::render_combobox(
+            self,
             &ctx,
-            native::NativeState {
+            super::select_panel::ComboboxState {
                 name: &prepared.name,
                 control: prepared.choice_control_attributes(ChoiceControlKind::Select),
-                placeholder: self.field.placeholder.as_ref().map_or_else(
-                    || ctx.sdui("sdui-select-placeholder"),
-                    |text| text.get(&ctx),
-                ),
+                list_name: prepared.labelled(HtmlAttributes::new()),
+                search_label: prepared.search_label(),
+                placeholder,
                 selected_values: &selected_values,
-                options: &options,
+                configured_options: &options,
+                searchable,
+                remote_search: self.remote_search.get(&ctx),
+                has_more,
+                search_value: &self.search_text(&prepared.name, &ctx),
                 multiple,
                 required: self.field.is_required(&ctx),
+                wrap_labels: self.option_label_wrap.get(&ctx),
+                option_html: self.option_html,
+                disabled,
+                readonly,
+                interactive: !disabled && !readonly,
             },
         );
-        prepared.wrap(control, FieldChrome::Input, None)
+        prepared.wrap(panel, FieldChrome::Group, None)
     }
 
     /// 合并视图没有取值时的 default：多选读 `values`，缺省时退回 `value`；单选读 `value`。
