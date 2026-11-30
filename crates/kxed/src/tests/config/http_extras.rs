@@ -46,6 +46,7 @@ fn compression_and_static_mounts_are_off_by_default() {
     let serve = serve(ConfigLoader::testing().load().unwrap());
     assert!(serve.compression.is_none());
     assert!(serve.static_mounts.is_empty());
+    assert!(serve.static_spa.is_none());
 }
 
 #[cfg(feature = "compression")]
@@ -148,4 +149,75 @@ fn mounts_rejection(routes: &[&str], cache_control: &str) -> String {
 fn static_mounts_without_the_feature_fail_closed() {
     let error = mounts_rejection(&["/assets"], "");
     assert!(error.contains("feature static-files"), "{error}");
+    let spa_error = rejection(&[("static_files.spa.dir", "/srv/web")]);
+    assert!(spa_error.contains("feature static-files"), "{spa_error}");
+}
+
+#[cfg(feature = "static-files")]
+#[test]
+fn static_spa_layers_defaults_file_and_env() {
+    let (_root, load) = layered(
+        (
+            "static_files.toml",
+            "[spa]\ndir = \"/srv/file\"\nindex = \"app.html\"\nassets_prefix = \"static\"\napi_prefixes = [\"/_rpc\", \"/api\"]\nprecompressed = [\"br\"]\n",
+        ),
+        "KXED__STATIC_FILES__SPA__DIR=/srv/env\nKXED__STATIC_FILES__SPA__CSP=\"default-src 'self'\"\n",
+    );
+    let file = serve(load(false)).static_spa.expect("spa from file");
+    assert_eq!(file.dir, std::path::Path::new("/srv/file"));
+    assert_eq!(file.index, std::path::Path::new("app.html"));
+    assert_eq!(file.assets_prefix, "/static");
+    assert_eq!(file.api_prefixes, vec!["/_rpc", "/api"]);
+    assert!(file.precompressed_br && !file.precompressed_gzip);
+    assert!(file
+        .csp
+        .to_str()
+        .unwrap()
+        .contains("frame-ancestors 'none'"));
+
+    let env = serve(load(true)).static_spa.expect("spa from env");
+    assert_eq!(env.dir, std::path::Path::new("/srv/env"));
+    assert_eq!(env.csp, "default-src 'self'");
+}
+
+#[cfg(feature = "static-files")]
+#[test]
+fn static_spa_rejects_invalid_values_without_echoing_them() {
+    for (path, value) in [
+        ("static_files.spa.index", "../secret.html"),
+        ("static_files.spa.index", "/abs/secret.html"),
+        ("static_files.spa.assets_prefix", "../secret"),
+        ("static_files.spa.csp", "default-src 'self'\nsecret"),
+    ] {
+        let error = rejection(&[("static_files.spa.dir", "/srv/web"), (path, value)]);
+        assert!(error.contains("spa."), "{path}: {error}");
+        assert!(!error.contains("secret"), "{path}: {error}");
+    }
+    for bad_prefix in ["/", "secret", "/secret/", "/a/../secret"] {
+        let loader = ConfigLoader::testing()
+            .with_override("static_files.spa.dir", "/srv/web")
+            .unwrap()
+            .with_override("static_files.spa.api_prefixes", [bad_prefix])
+            .unwrap();
+        let error = RuntimeConfig::from_repository(loader.load().unwrap())
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(
+            error.contains("spa.api_prefixes[0]"),
+            "{bad_prefix}: {error}"
+        );
+        assert!(!error.contains("secret"), "{bad_prefix}: {error}");
+    }
+    let loader = ConfigLoader::testing()
+        .with_override("static_files.spa.dir", "/srv/web")
+        .unwrap()
+        .with_override("static_files.spa.precompressed", ["deflate-secret"])
+        .unwrap();
+    let error = RuntimeConfig::from_repository(loader.load().unwrap())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("spa.precompressed[0]"), "{error}");
+    assert!(!error.contains("secret"), "{error}");
 }

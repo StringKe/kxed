@@ -22,7 +22,7 @@ pub(crate) use server::{
     CompressionSettings, H2Settings, HttpServeConfig, ListenerBinds, ServerBindings, ServerConfig,
     TlsSettings,
 };
-pub(crate) use static_files::{StaticFilesConfig, StaticMount};
+pub(crate) use static_files::{StaticFilesConfig, StaticMount, StaticSpa};
 pub(crate) use tasks::{
     validate_task_concurrency, validate_task_settings, TaskStorageBackend, TasksConfig,
 };

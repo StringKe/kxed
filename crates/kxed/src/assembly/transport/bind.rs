@@ -19,6 +19,7 @@ pub(super) struct PreparedRoutes {
     pub(super) router: Router,
     pub(super) ws_host_dispatch: Option<HostDispatch>,
     pub(super) site_policy: Option<SitePolicyApplier>,
+    pub(super) has_http_host_dispatch: bool,
 }
 
 pub(super) struct PendingTransport {
@@ -55,9 +56,13 @@ impl TransportPlugin {
                 separate_ws,
             )
             .map_err(PluginError::config)?;
-        // 静态挂载在 pipeline 之前进入应用 graph，与普通路由经过同一组 Security、Auth 层。
-        router.inner = static_files::mount(router.inner, &self.serve.static_mounts)
-            .map_err(PluginError::config)?;
+        // 静态挂载与 SPA 回退在 pipeline 之前进入应用 graph，经过同一组 Security、trusted_hosts 与限流层。
+        router.inner = static_files::mount(
+            router.inner,
+            &self.serve.static_mounts,
+            self.serve.static_spa.as_ref(),
+        )
+        .map_err(PluginError::config)?;
         self.listener_plan(http_addr, ws_addr.filter(|_| separate_ws))
             .check_distinct()?;
         let (http_listener, actual_http) = http_bind(http_addr)
@@ -103,6 +108,7 @@ impl TransportPlugin {
                     router,
                     ws_host_dispatch,
                     site_policy,
+                    has_http_host_dispatch: http_host_dispatch.is_some(),
                 },
                 sockets: BoundSockets {
                     http_listener,
@@ -212,8 +218,12 @@ pub(super) fn check_serve_files(
     public_enabled: bool,
 ) -> PluginResult {
     load_tls(serve, public_enabled)?;
-    let _mounted = static_files::mount(router.inner.clone(), &serve.static_mounts)
-        .map_err(PluginError::config)?;
+    let _mounted = static_files::mount(
+        router.inner.clone(),
+        &serve.static_mounts,
+        serve.static_spa.as_ref(),
+    )
+    .map_err(PluginError::config)?;
     Ok(())
 }
 

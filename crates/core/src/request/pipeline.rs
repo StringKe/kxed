@@ -28,12 +28,17 @@ impl HttpStage {
 pub struct PublicHttpGraphs {
     http: Router,
     websocket: Option<Router>,
+    route_layer_http: bool,
 }
 
 impl PublicHttpGraphs {
     /// 创建 custom host 即将交给 Plugin pipeline 的 HTTP 和 WebSocket graph。
     pub fn new(http: Router, websocket: Option<Router>) -> Self {
-        Self { http, websocket }
+        Self {
+            http,
+            websocket,
+            route_layer_http: false,
+        }
     }
 
     pub fn layer_all<L>(self, layer: L) -> Self
@@ -44,9 +49,15 @@ impl PublicHttpGraphs {
         <L::Service as Service<axum::extract::Request>>::Error: Into<Infallible> + 'static,
         <L::Service as Service<axum::extract::Request>>::Future: Send + 'static,
     {
+        let http = if self.route_layer_http {
+            self.http.route_layer(layer.clone())
+        } else {
+            self.http.layer(layer.clone())
+        };
         Self {
-            http: self.http.layer(layer.clone()),
+            http,
             websocket: self.websocket.map(|router| router.layer(layer)),
+            route_layer_http: self.route_layer_http,
         }
     }
 
@@ -54,6 +65,7 @@ impl PublicHttpGraphs {
         Self {
             http: transform(self.http),
             websocket: self.websocket,
+            route_layer_http: self.route_layer_http,
         }
     }
 
@@ -146,8 +158,22 @@ pub struct SealedHttpPipeline {
 
 impl SealedHttpPipeline {
     /// 按固定 stage 与 Plugin dependency rank 应用全部 transform。
-    pub fn apply(self, mut graphs: PublicHttpGraphs) -> PublicHttpGraphs {
+    pub fn apply(self, graphs: PublicHttpGraphs) -> PublicHttpGraphs {
+        self.apply_inner(graphs, false)
+    }
+
+    /// 按固定 stage 应用全部 transform；在认证与授权阶段仅包裹已注册路由，使 SPA fallback 可匿名加载同时仍经 Security/Session/ErrorPages。
+    pub fn apply_with_public_fallback(self, graphs: PublicHttpGraphs) -> PublicHttpGraphs {
+        self.apply_inner(graphs, true)
+    }
+
+    fn apply_inner(self, mut graphs: PublicHttpGraphs, public_fallback: bool) -> PublicHttpGraphs {
         for registration in self.registrations.into_iter().rev() {
+            graphs.route_layer_http = public_fallback
+                && matches!(
+                    registration.stage,
+                    HttpStage::Authentication | HttpStage::Authorization
+                );
             let transform = registration.transform;
             graphs = match catch_unwind(AssertUnwindSafe(move || transform(graphs))) {
                 Ok(graphs) => graphs,
@@ -159,6 +185,7 @@ impl SealedHttpPipeline {
                 )),
             };
         }
+        graphs.route_layer_http = false;
         graphs
     }
 }

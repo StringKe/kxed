@@ -49,7 +49,9 @@ impl RuntimeConfig {
                 .flatten()
                 .map_or(0, usize::from);
         }
-        server.serve.static_mounts = repository.config::<StaticFilesConfig>()?.mounts()?;
+        let static_files = repository.config::<StaticFilesConfig>()?;
+        server.serve.static_mounts = static_files.mounts()?;
+        server.serve.static_spa = static_files.spa()?;
         repository.config::<crate::telemetry::TelemetryConfig>()?;
         let task_storage = tasks.storage(&repository)?;
         Ok(Self {

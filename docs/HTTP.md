@@ -118,6 +118,12 @@ App::new().routes(|router| {
 
 `layer` 仅在命中了具体业务 HTTP 路由后运行（不会把未匹配路径的 `404` 变成 `401`，也不作用于 `fallback`、插件自带路由与 WebSocket）。若应用同时有全局 HTTP 中间件与 WebSocket 路由，请把 HTTP 路由与 `layer` 放进 `router.group("", ..)`，将 `ws` 留在顶层。
 
+启用 `static-files` feature 并配置 `static_files.spa.dir` 后，框架会在无任何业务路由命中时提供 SPA 静态托管与历史路由回退（详见 [配置参考](CONFIGURATION.md)）：
+
+- **路由优先级与冲突**：不影响 `/healthz`、`/readyz`、`/metrics`、`/_rpc/*`、`/openapi.json` 与业务路由；若应用同时注册了自定义 `Router::fallback`，`config check` 与启动期均 fail-closed 报错。
+- **回退与缓存策略**：仅当请求为 `GET`/`HEAD`、路径最后一段不含 `.`、`Accept` 含 `text/html` 且不在 `api_prefixes` 下时回退 `index.html`（返回 200、`Cache-Control: no-cache`、`Vary: Accept` 与 SPA CSP）；其余未命中（含缺失 `/assets/*.js` 与符号链接越界）恒返回 404。`assets_prefix` 下的文件返回 `public, max-age=31536000, immutable`；非 `assets_prefix` 文件以 blake3 内容哈希生成 ETag（按 `(len, mtime)` 进程内缓存），确保多副本不同 mtime 下 ETag 一致并支持 `If-None-Match` 304。
+- **安全与认证协同**：SPA fallback 经过与业务路由同一组 `Security`（含 `trusted_hosts`、安全响应头与限流）和 `Session` 层，同时在启用 `AuthPlugin` 时允许匿名加载 SPA 页面与静态资源，业务路由与 `/_rpc/*` 仍受 `auth.default_policy` 保护。
+
 ### 域名隔离路由（`Router::host` 与 `Router::host_from_config`）
 
 当单个二进制需要按不同域名提供隔离入口（如采集域名 `ingest.example.com` 与主站域名隔离）时，使用 `Router::host` 或从配置读取域名的 `Router::host_from_config`：

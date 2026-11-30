@@ -1,21 +1,34 @@
-use crate::runtime::StaticMount;
+#[cfg(feature = "static-files")]
+mod spa;
+#[cfg(feature = "static-files")]
+mod spa_etag;
+
+use crate::runtime::{StaticMount, StaticSpa};
 use axum::Router as AxumRouter;
 
 /// 在 HTTP pipeline 套用之前挂进应用 router，静态响应与普通路由经过同一组 Security、Auth 层；
 /// 挂载失败（目录不存在等）返回错误，由 Transport start 回滚。
 #[cfg(not(feature = "static-files"))]
-pub(crate) fn mount(router: AxumRouter, mounts: &[StaticMount]) -> Result<AxumRouter, String> {
+pub(crate) fn mount(
+    router: AxumRouter,
+    mounts: &[StaticMount],
+    spa: Option<&StaticSpa>,
+) -> Result<AxumRouter, String> {
     debug_assert!(
-        mounts.is_empty(),
-        "config rejects mounts without the feature"
+        mounts.is_empty() && spa.is_none(),
+        "config rejects static_files without the feature"
     );
     Ok(router)
 }
 
 /// 在 HTTP pipeline 套用之前挂进应用 router，静态响应与普通路由经过同一组 Security、Auth 层；
-/// 挂载失败（目录不存在、与业务路由冲突）返回错误，由 Transport start 回滚。
+/// 挂载失败（目录不存在、与业务路由或应用 fallback 冲突）返回错误，由 Transport start 回滚。
 #[cfg(feature = "static-files")]
-pub(crate) fn mount(mut router: AxumRouter, mounts: &[StaticMount]) -> Result<AxumRouter, String> {
+pub(crate) fn mount(
+    mut router: AxumRouter,
+    mounts: &[StaticMount],
+    spa_config: Option<&StaticSpa>,
+) -> Result<AxumRouter, String> {
     use axum::http::header::CACHE_CONTROL;
     use tower_http::services::ServeDir;
     use tower_http::set_header::SetResponseHeaderLayer;
@@ -57,23 +70,26 @@ pub(crate) fn mount(mut router: AxumRouter, mounts: &[StaticMount]) -> Result<Ax
             )
                 })?;
     }
+    if let Some(config) = spa_config {
+        router = spa::mount(router, config)?;
+    }
     Ok(router)
 }
 
 /// tower-http 只拒绝 `..` 等路径组件，不拦根目录内指向根外的符号链接；打开与取元数据前先解析出真实路径，落在根外按不存在处理（404），预压缩变体与目录 index 走同一判定。
 #[cfg(feature = "static-files")]
 #[derive(Clone)]
-struct ConfinedBackend {
+pub(super) struct ConfinedBackend {
     root: std::sync::Arc<std::path::Path>,
 }
 
 #[cfg(feature = "static-files")]
 impl ConfinedBackend {
-    fn new(root: std::path::PathBuf) -> Self {
+    pub(super) fn new(root: std::path::PathBuf) -> Self {
         Self { root: root.into() }
     }
 
-    async fn confine(
+    pub(super) async fn confine(
         root: &std::path::Path,
         path: std::path::PathBuf,
     ) -> std::io::Result<std::path::PathBuf> {

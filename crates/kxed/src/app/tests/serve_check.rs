@@ -132,6 +132,51 @@ async fn the_config_check_judges_static_mounts_like_start() {
     both_accept(plain, &mount(present.path())).await;
 }
 
+#[cfg(feature = "static-files")]
+#[tokio::test]
+async fn the_config_check_judges_static_spa_like_start() {
+    fn plain() -> App {
+        App::new()
+    }
+    fn with_fallback() -> App {
+        App::new().routes(|router| {
+            router.fallback(|| async { "app fallback" });
+        })
+    }
+    let missing = tempfile::tempdir().expect("tempdir").path().join("absent");
+    both_reject(
+        plain,
+        &[("static_files.spa.dir", json!(missing.display().to_string()))],
+        "static_files.spa.dir",
+    )
+    .await;
+
+    let empty = tempfile::tempdir().expect("tempdir");
+    both_reject(
+        plain,
+        &[(
+            "static_files.spa.dir",
+            json!(empty.path().display().to_string()),
+        )],
+        "static_files.spa.index",
+    )
+    .await;
+
+    let ready = tempfile::tempdir().expect("tempdir");
+    std::fs::write(ready.path().join("index.html"), "<html>ok</html>").expect("write index");
+    let valid = [(
+        "static_files.spa.dir",
+        json!(ready.path().display().to_string()),
+    )];
+    both_reject(
+        with_fallback,
+        &valid,
+        "conflicts with an application fallback",
+    )
+    .await;
+    both_accept(plain, &valid).await;
+}
+
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 #[tokio::test]
 async fn the_config_check_judges_tls_files_like_start() {

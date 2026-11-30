@@ -241,12 +241,14 @@ impl TransportPlugin {
             router,
             ws_host_dispatch,
             site_policy,
+            has_http_host_dispatch,
         } = routes;
         let graph_panicked = |panic: String| {
             PluginError::message(format!(
                 "public HTTP route graph construction panicked: {panic}"
             ))
         };
+        let public_spa_fallback = self.serve.static_spa.is_some() && !has_http_host_dispatch;
         let (user_router, separate) = catch_route_conflict(|| {
             let mut user_router = router.inner;
             if self.public_enabled && !separate_ws {
@@ -259,9 +261,13 @@ impl TransportPlugin {
                     None => ws_router,
                 }
             });
-            pipeline
-                .apply(PublicHttpGraphs::new(user_router, separate))
-                .into_parts()
+            let graphs = PublicHttpGraphs::new(user_router, separate);
+            let applied = if public_spa_fallback {
+                pipeline.apply_with_public_fallback(graphs)
+            } else {
+                pipeline.apply(graphs)
+            };
+            applied.into_parts()
         })
         .map_err(graph_panicked)?;
         // 保留路径必须在 transform 之后的最终 graph 上单独校验：management 分离时公网侧 health 为空路由，不会在 merge 时触发路由冲突，需显式拦截占用 `/metrics` 等保留路径的 `http_transform`。
