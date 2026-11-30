@@ -105,7 +105,8 @@ pub fn i18n_locale(data: &[u8]) -> bool {
     let mut parts = data
         .split(|byte| *byte == 0)
         .map(|part| std::str::from_utf8(part).ok());
-    let (cookie, viewer, accept_language) = (
+    let (path, cookie, viewer, accept_language) = (
+        parts.next().flatten(),
         parts.next().flatten(),
         parts.next().flatten(),
         parts.next().flatten(),
@@ -113,6 +114,7 @@ pub fn i18n_locale(data: &[u8]) -> bool {
     let supported = ["en", "zh-CN", "fr-CA"].map(|tag| Locale::parse(tag).expect("fixed tag"));
     let default = supported[0].clone();
     let inputs = LocaleInputs {
+        path,
         cookie,
         viewer,
         accept_language,
