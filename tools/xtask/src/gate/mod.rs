@@ -14,6 +14,7 @@ mod rpc_targets;
 mod steps;
 #[cfg(test)]
 mod tests;
+mod vite;
 mod windows;
 
 use crate::doctor::{self, Purpose};

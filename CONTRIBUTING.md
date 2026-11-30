@@ -80,7 +80,7 @@
 | cargo-xwin | gate 的 `windows-check` 交叉检查 | `cargo install --locked cargo-xwin`（首次自动缓存 MSVC SDK） | 该步 FAIL |
 | cargo-fuzz | `fuzz run/replay/cmin` | `cargo install cargo-fuzz --version 0.13.2 --locked` | fuzz 命令 FAIL |
 | fuzz nightly | gate 的 `fuzz-check` 编译检查 | `rustup toolchain install nightly-2026-10-01 --profile minimal` | 该步 FAIL |
-| vp（Vite+） | 浏览器脚本检查、单测、打包与回归 | `curl -fsSL https://vite.plus \| bash`，并在 `crates/livecell` 与 `crates/plugins/assets/rpc-ts/client` 执行 `npm ci` | 该步 FAIL |
+| vp（Vite+） | 浏览器脚本与 Vite 插件检查、单测、打包与回归 | `curl -fsSL https://vite.plus \| bash`，并在 `crates/livecell`、`crates/plugins/assets/rpc-ts/client` 与 `crates/plugins/assets/vite-plugin` 执行 `npm ci` | 该步 FAIL |
 | npx | OpenAPI `redocly` 校验与 wrangler 部署 | Node.js 22.12+（随 `vp` 提供） | 该步 FAIL |
 | JDK | 编译并运行生成的 Java 21 客户端样例 | JDK 21+（`javac` 与 `java` 在 PATH） | 该步 FAIL |
 | curl | `rpc-targets` 抓取 `/openapi.json` | 系统自带 | 该步 FAIL |
@@ -112,7 +112,7 @@ cargo xtask gate
 | 1. 工具链与静态规范 | `msrv`（核对 `Cargo.toml`、`rust-toolchain.toml` 与 `rustc` 同为 `1.98.1`）-> `fmt` -> `xtask-test` -> `code-shape` -> `manifest-check` -> `docs-check` |
 | 2. 供应链与跨工作区 | `advisory`（根锁、fuzz 锁与 `third-party.lock`）-> `fuzz-check` -> `desktop-check`（真窗口另跑 `cargo xtask desktop example`）-> `windows-check` -> `loom` |
 | 3. Clippy 与全量单测 | `clippy`（`--all-features`）-> `clippy-default` -> `clippy-backends`（逐驱动独立检查）-> `test-build` -> `test`（`cargo nextest`）-> `doctest` |
-| 4. 示例、教程与客户端 | `examples-and-guides`（含 `guide-check` 教程重建）-> `browser-check` / `browser-test` / `browser-bundle` / `browser-assets-clean` -> `rpc-targets`（TS、Java 21、PHP 8.2 与 `@redocly/cli@2.82.0` 校验 `/openapi.json`） |
+| 4. 示例、教程与客户端 | `examples-and-guides`（含 `guide-check` 教程重建）-> `browser-check` / `browser-test` / `browser-bundle` / `browser-assets-clean` -> `vite-plugin-check` -> `rpc-targets`（TS、Java 21、PHP 8.2 与 `@redocly/cli@2.82.0` 校验 `/openapi.json`）-> `vite-emit` -> `vite-integration` |
 | 5. 多进程冒烟与浏览器 | `smoke-build` -> `cluster-smokes`（`default-process-smoke`、`livecell-cluster-smoke`、`task-cluster-smoke`）-> `browser-regression`（亮暗主题、375px 视口、WCAG 2.1 AA、CSP 与 `MORPH_RATIO`） |
 
 `guide-check` 按固定引导句式（如「新建 `P`：」「写 `P`：」「在 `P` 末尾追加 `...`：」）将每篇教程提取为 `target/guide-check/<name>` 下的独立工程编译，并按代码块标记驱动进程核对输出：

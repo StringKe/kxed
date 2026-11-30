@@ -10,5 +10,5 @@
     "types": ["node"],
     "newLine": "lf"
   },
-  "include": ["src/**/*.ts", "test/**/*.ts"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "e2e/**/*.ts"]
 }

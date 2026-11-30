@@ -72,7 +72,9 @@ const VP_STEPS: &[&str] = &[
     "browser-check",
     "browser-test",
     "browser-bundle",
+    "vite-plugin-check",
     "rpc-targets",
+    "vite-integration",
     "browser-regression",
 ];
 const CHROME: &[&[&str]] = &[

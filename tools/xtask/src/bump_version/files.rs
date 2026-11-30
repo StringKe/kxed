@@ -12,6 +12,8 @@ const STATIC_TARGETS: &[&str] = &[
     "third_party/sea-orm-migration/Cargo.toml",
     "crates/plugins/assets/rpc-ts/client/package.json",
     "crates/plugins/assets/rpc-ts/client/package-lock.json",
+    "crates/plugins/assets/vite-plugin/package.json",
+    "crates/plugins/assets/vite-plugin/package-lock.json",
     "crates/livecell/package.json",
     "crates/livecell/package-lock.json",
     "README.md",

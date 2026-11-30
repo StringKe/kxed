@@ -196,7 +196,10 @@ pub fn all() -> Vec<Step> {
         spawn("browser-test", "vp", &["test"], ENGINE, NO_ENV),
         spawn("browser-bundle", "vp", &["run", "bundle"], ENGINE, NO_ENV),
         in_process("browser-assets-clean", super::assets::browser_assets_clean),
+        in_process("vite-plugin-check", super::vite::plugin_check),
         in_process("rpc-targets", super::rpc_targets::run),
+        in_process("vite-emit", super::vite::emit),
+        in_process("vite-integration", super::vite::integration),
         in_process("smoke-build", smoke_build),
         // 三者固定端口互不相交（8080 等默认端口、181xx、182xx），各自的构建在 smoke-build 之后是 no-op。
         concurrent(

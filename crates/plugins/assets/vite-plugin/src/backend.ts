@@ -36,6 +36,7 @@ export class BackendSupervisor {
   private currentBin: string | null = null
   private readyWaiters: ((ready: boolean) => void)[] = []
   private checkedCapabilities = false
+  private hasRpcTs = true
 
   constructor(deps: SupervisorDeps) {
     this.deps = deps
@@ -132,6 +133,8 @@ export class BackendSupervisor {
         })
         binPath = built.executable
         this.currentBin = binPath
+        this.checkedCapabilities = false
+        this.hasRpcTs = true
       } catch (err) {
         if (signal.aborted) return
         const msg = err instanceof Error ? err.message : String(err)
@@ -146,6 +149,7 @@ export class BackendSupervisor {
       const check = await checkBinaryCapabilities(binPath, KXED_PLUGIN_REV, env)
       for (const w of check.warnings) this.deps.warn(w)
       if (check.errors.length > 0) {
+        this.hasRpcTs = false
         const msg = check.errors.join('\n')
         this.deps.error(msg)
         overlay.sendError(getServer(), msg)
@@ -181,6 +185,7 @@ export class BackendSupervisor {
   }
 
   private async syncTypes(binPath: string): Promise<void> {
+    if (!this.hasRpcTs) return
     const { options, overlay, getServer } = this.deps
     try {
       const summary = await syncContract({

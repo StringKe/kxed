@@ -38,6 +38,16 @@ fn the_gate_checks_only_tools_its_planned_steps_use() {
         Purpose::Gate,
         Some(&["browser-test"])
     ));
+    assert!(needed(
+        tool("vp"),
+        Purpose::Gate,
+        Some(&["vite-plugin-check"])
+    ));
+    assert!(needed(
+        tool("vp"),
+        Purpose::Gate,
+        Some(&["vite-integration"])
+    ));
     let test: &[&str] = &["test"];
     assert!(needed(tool("Chrome"), Purpose::Gate, Some(test)));
     assert!(!needed(tool("vp"), Purpose::Gate, Some(test)));
