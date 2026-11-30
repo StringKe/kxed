@@ -4,7 +4,8 @@
 mod emit;
 mod types;
 
-pub use emit::{generate, RpcTarget};
+pub use emit::{generate, generate_with, RpcTarget, RpcTsOptions};
+pub use types::RpcInt64Mode;
 
 use kxed_core::command::{usage_error, Command, Output};
 use kxed_core::{AppCtx, AppErr};
@@ -35,7 +36,7 @@ pub(crate) fn runtime_source() -> String {
     name = "rpc ts",
     offline,
     about = "Generate the typed TypeScript client from ./app rpc describe output",
-    long_about = "Usage: ./app rpc ts [--target web|desktop] [--check] <server.json|-> [desktop.json] <out.ts|->. Pass `-` for server to read from stdin or for out to write to stdout (not allowed with --check). The target only decides which procedures are included; pick the transport when creating the client: createRpc({ transport: fetchTransport(baseUrl) }), wsTransport(url), autoTransport(ws, http) or tauriTransport(). With --check nothing is written and the command fails when the file differs from what the description produces."
+    long_about = "Usage: ./app rpc ts [--target web|desktop] [--int64 number|string] [--check] <server.json|-> [desktop.json] <out.ts|->. Pass `-` for server to read from stdin or for out to write to stdout (not allowed with --check). The target only decides which procedures are included; pick the transport when creating the client: createRpc({ transport: fetchTransport(baseUrl) }), wsTransport(url), autoTransport(ws, http) or tauriTransport(). Pass --int64 string to map i64/u64 fields to TypeScript string instead of number. With --check nothing is written and the command fails when the file differs from what the description produces."
 )]
 struct RpcTs {
     #[arg(
@@ -44,6 +45,12 @@ struct RpcTs {
         help = "Which procedures to include; desktop also reads the desktop description"
     )]
     target: Option<RpcTarget>,
+    #[arg(
+        long,
+        value_name = "number|string",
+        help = "How i64/u64 fields map in TypeScript (default: number)"
+    )]
+    int64: Option<RpcInt64Mode>,
     #[arg(
         long,
         help = "Compare with the existing file instead of writing it; fail when they differ"
@@ -60,6 +67,7 @@ struct RpcTs {
 impl Command for RpcTs {
     async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         let target = self.target.unwrap_or_default();
+        let int64 = self.int64.unwrap_or_default();
         let (inputs, out) = match (target, self.files.as_slice()) {
             (RpcTarget::Web, [server, out]) => (vec![server], out),
             (RpcTarget::Desktop, [server, desktop, out]) => (vec![server, desktop], out),
@@ -80,7 +88,8 @@ impl Command for RpcTs {
             .iter()
             .map(|path| read_document(path))
             .collect::<Result<Vec<_>, _>>()?;
-        let source = generate(&documents[0], documents.get(1), target).map_err(usage_error)?;
+        let options = RpcTsOptions::new().with_target(target).with_int64(int64);
+        let source = generate_with(&documents[0], documents.get(1), options).map_err(usage_error)?;
         write_or_check(out, &source, self.check, "rpc ts")
     }
 }

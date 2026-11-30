@@ -202,7 +202,7 @@ order  7
 | `fly totp import`、`fly totp reset` | `FlyAccountPlugin` | 导入外部 base32 两步验证密钥或重置 Fly 账号的两步验证 |
 | `fly totp rekey` | `FlyAccountPlugin` | 轮换加密密钥后重加密已存的 Fly 两步验证密钥 |
 | `rpc describe` | `ProcedurePlugin`（内置） | 离线输出对外业务接口的 JSON 结构描述文档（不启动 plugin、不连数据库和 Redis，stdout 仅含 JSON，运行期 `ProcedureLayers` 的 `limits` 字段离线为空），供多语言客户端生成工具读取 |
-| `rpc ts [--target web\|desktop] [--check] <server.json\|-> [desktop.json] <out.ts\|->` | facade feature `rpc-ts`（编进 binary 就出现） | 根据接口描述文件或 stdin（`-`）生成 TypeScript 客户端，输出支持 `-` 写 stdout（提示走 stderr，不得与 `--check` 同用），写盘为同目录临时文件原子替换；`--check` 用于在 CI 检查生成文件是否最新，见 [TypeScript 客户端生成](../../crates/plugins/docs/RPC-TS.md) |
+| `rpc ts [--target web\|desktop] [--int64 number\|string] [--check] <server.json\|-> [desktop.json] <out.ts\|->` | facade feature `rpc-ts`（编进 binary 就出现） | 根据接口描述文件或 stdin（`-`）生成 TypeScript 客户端，输出支持 `-` 写 stdout（提示走 stderr，不得与 `--check` 同用），写盘为同目录临时文件原子替换；`--int64 string` 可将 `i64`/`u64` 映射为 TS `string`（默认 `number`），`--check` 用于在 CI 检查生成文件是否最新，见 [TypeScript 客户端生成](../../crates/plugins/docs/RPC-TS.md) |
 | `rpc java [--package <name>] [--check] <server.json> <out/KxedRpc.java>` | facade feature `rpc-java`（编进 binary 就出现） | 根据接口描述文件生成单文件 Java 客户端，见 [Java 客户端生成](../../crates/plugins/docs/RPC-JAVA.md) |
 | `rpc php [--namespace <name>] [--check] <server.json> <out/KxedRpc.php>` | facade feature `rpc-php`（编进 binary 就出现） | 根据接口描述文件生成基于 PSR-18 的单文件 PHP 客户端，见 [PHP 客户端生成](../../crates/plugins/docs/RPC-PHP.md) |
 | `rpc list` | `ProcedurePlugin`（内置） | 列出全部 procedure 的读写类型、暴露路径、所需角色权限与运行位置 |

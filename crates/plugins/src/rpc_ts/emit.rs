@@ -1,11 +1,34 @@
 //! 拼出 kxed-rpc.ts：运行时源码原样在前，随后是 `API_VERSION`、命名类型、按名字分段的 `Rpc` 接口、kind 表与 `createRpc`。
 
-use crate::rpc_ts::types::{jsdoc, type_of};
+use crate::rpc_ts::types::{jsdoc, type_of, RpcInt64Mode};
 use kxed_runtime::procedure::description::{
     is_unit, DescribedProcedure as Procedure, ProcedureDescription as Model,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
+
+/// `./app rpc ts` 的代码生成选项。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RpcTsOptions {
+    pub target: RpcTarget,
+    pub int64: RpcInt64Mode,
+}
+
+impl RpcTsOptions {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn with_target(mut self, target: RpcTarget) -> Self {
+        self.target = target;
+        self
+    }
+
+    pub fn with_int64(mut self, int64: RpcInt64Mode) -> Self {
+        self.int64 = int64;
+        self
+    }
+}
 
 /// 生成哪一端的客户端：`web` 只含服务端描述里的 procedure，`desktop` 再并入只在桌面存在的那些。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -42,6 +65,17 @@ pub fn generate(
     desktop: Option<&Value>,
     target: RpcTarget,
 ) -> Result<String, String> {
+    generate_with(server, desktop, RpcTsOptions::new().with_target(target))
+}
+
+/// 按给定 [`RpcTsOptions`] 生成 TypeScript 客户端源码，可切换 `i64`/`u64` 映射模式。
+pub fn generate_with(
+    server: &Value,
+    desktop: Option<&Value>,
+    options: RpcTsOptions,
+) -> Result<String, String> {
+    let target = options.target;
+    let int64 = options.int64;
     let documents: Vec<&Value> = match (target, desktop) {
         (RpcTarget::Web, None) => vec![server],
         (RpcTarget::Web, Some(_)) => {
@@ -51,7 +85,11 @@ pub fn generate(
     };
     let model = Model::read(&documents)?;
     let reserved = runtime_exports();
-    let mut out = format!("// 由 `./app rpc ts` 生成（api_version {}，target {}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n", model.api_version, target.as_str());
+    let int64_banner = match int64 {
+        RpcInt64Mode::Number => "",
+        RpcInt64Mode::String => "，int64 string",
+    };
+    let mut out = format!("// 由 `./app rpc ts` 生成（api_version {}，target {}{int64_banner}），不要手改：描述变化后重新生成，`--check` 核对两者一致。\n", model.api_version, target.as_str());
     out.push_str(&crate::rpc_ts::runtime_source());
     out.push_str(&format!(
         "\nexport const API_VERSION = {}\n",
@@ -70,11 +108,14 @@ pub fn generate(
             out.push_str(&doc);
             out.push('\n');
         }
-        out.push_str(&format!("export type {name} = {}\n", type_of(schema, 0)));
+        out.push_str(&format!(
+            "export type {name} = {}\n",
+            type_of(schema, 0, int64)
+        ));
     }
     let tree = routes(&model.procedures)?;
     out.push_str("\nexport interface Rpc ");
-    out.push_str(&interface(&tree, &model.procedures, 0));
+    out.push_str(&interface(&tree, &model.procedures, 0, int64));
     out.push_str("\n\nconst PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {\n");
     for procedure in &model.procedures {
         out.push_str(&format!(
@@ -154,22 +195,22 @@ fn camel(segment: &str, name: &str) -> Result<String, String> {
     Ok(out)
 }
 
-fn interface(node: &Node, procedures: &[Procedure], indent: usize) -> String {
+fn interface(node: &Node, procedures: &[Procedure], indent: usize, int64: RpcInt64Mode) -> String {
     let pad = "  ".repeat(indent + 1);
     let mut lines = vec!["{".to_owned()];
     if let Some(index) = node.procedure {
-        lines.extend(method(&procedures[index], &pad, ""));
+        lines.extend(method(&procedures[index], &pad, "", int64));
     }
     for (segment, child) in &node.children {
         if child.children.is_empty() {
             if let Some(index) = child.procedure {
-                lines.extend(method(&procedures[index], &pad, segment));
+                lines.extend(method(&procedures[index], &pad, segment, int64));
             }
             continue;
         }
         lines.push(format!(
             "{pad}{segment}: {}",
-            interface(child, procedures, indent + 1)
+            interface(child, procedures, indent + 1, int64)
         ));
     }
     lines.push(format!("{}}}", "  ".repeat(indent)));
@@ -177,7 +218,12 @@ fn interface(node: &Node, procedures: &[Procedure], indent: usize) -> String {
 }
 
 /// `segment` 为空表示调用签名：同一个名字既是 procedure 又是下一级的前缀。
-fn method(procedure: &Procedure, pad: &str, segment: &str) -> Vec<String> {
+fn method(
+    procedure: &Procedure,
+    pad: &str,
+    segment: &str,
+    int64: RpcInt64Mode,
+) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(doc) = jsdoc(procedure.description.trim(), pad) {
         lines.push(doc);
@@ -185,9 +231,9 @@ fn method(procedure: &Procedure, pad: &str, segment: &str) -> Vec<String> {
     let input = if is_unit(&procedure.input) {
         "input?: null".to_owned()
     } else {
-        format!("input: {}", type_of(&procedure.input, pad.len() / 2))
+        format!("input: {}", type_of(&procedure.input, pad.len() / 2, int64))
     };
-    let output = type_of(&procedure.output, pad.len() / 2);
+    let output = type_of(&procedure.output, pad.len() / 2, int64);
     let result = if procedure.stream {
         format!("AsyncIterable<{output}>")
     } else {

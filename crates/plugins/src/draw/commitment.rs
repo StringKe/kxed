@@ -1,4 +1,4 @@
-use crate::draw::stream::{prefix, shuffle_in_place, SeedStream};
+use crate::draw::stream::{prefix, shuffle_in_place, EntropySource, OsEntropy, SeedStream};
 use crate::draw::DrawError;
 use std::fmt;
 use std::str::FromStr;
@@ -12,8 +12,13 @@ pub struct Seed([u8; 32]);
 impl Seed {
     /// 从操作系统随机源取一个种子。
     pub fn random() -> Result<Self, DrawError> {
+        Self::from_entropy(&mut OsEntropy)
+    }
+
+    /// 从指定熵源取一个 32 字节种子；熵源失败时直接返回错误。
+    pub fn from_entropy(source: &mut (impl EntropySource + ?Sized)) -> Result<Self, DrawError> {
         let mut bytes = [0u8; 32];
-        getrandom::fill(&mut bytes).map_err(|error| DrawError::Entropy(error.to_string()))?;
+        source.fill_bytes(&mut bytes)?;
         Ok(Self(bytes))
     }
 

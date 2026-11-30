@@ -8,7 +8,7 @@ mod procedures {
     include!("../../../../runtime/tests/procedure/fixtures/procedures.rs");
 }
 
-use kxed_plugins::rpc_ts::{generate, RpcTarget};
+use kxed_plugins::rpc_ts::{generate, generate_with, RpcInt64Mode, RpcTarget, RpcTsOptions};
 use kxed_runtime::procedure::description::write_or_check;
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -221,4 +221,62 @@ fn a_type_that_collides_with_the_runtime_is_refused() {
     });
     let error = generate(&document, None, RpcTarget::Web).unwrap_err();
     assert!(error.contains("clashes"), "{error}");
+}
+
+#[test]
+fn int64_string_mode_maps_64_bit_integers_to_string_and_omits_precision_warning() {
+    let options = RpcTsOptions::new().with_int64(RpcInt64Mode::String);
+    let source = generate_with(&description(), None, options).unwrap();
+    assert!(source.contains("target web，int64 string"), "{source}");
+    assert!(
+        !source.contains("int64：超过 2^53 的值在 JS 里会丢精度"),
+        "string mode should not emit the JS number precision warning"
+    );
+    assert!(source.contains("id: string"), "{source}");
+    assert!(source.contains("qty: number"), "{source}");
+}
+
+#[test]
+fn int128_and_uint128_fields_always_map_to_string_in_generated_client() {
+    let document = json!({
+        "api_version": 1,
+        "procedures": [{
+            "name": "ledger.snapshot",
+            "kind": "query",
+            "stream": false,
+            "input": {
+                "root": {
+                    "type": "object",
+                    "properties": {
+                        "trace_id": { "type": "integer", "format": "uint128" },
+                        "delta": { "type": ["integer", "null"], "format": "int128" },
+                        "account_id": { "type": "integer", "format": "int64" },
+                        "count": { "type": "integer", "format": "int32" }
+                    },
+                    "required": ["trace_id", "account_id", "count"]
+                },
+                "types": {}
+            },
+            "output": {
+                "root": { "type": "array", "items": { "type": "integer", "format": "uint128" } },
+                "types": {}
+            }
+        }],
+    });
+    let default_source = generate(&document, None, RpcTarget::Web).unwrap();
+    assert!(default_source.contains("trace_id: string"), "{default_source}");
+    assert!(default_source.contains("delta?: string | null"), "{default_source}");
+    assert!(default_source.contains("account_id: number"), "{default_source}");
+    assert!(default_source.contains("count: number"), "{default_source}");
+    assert!(default_source.contains("Promise<Array<string>>"), "{default_source}");
+
+    let string_source = generate_with(
+        &document,
+        None,
+        RpcTsOptions::new().with_int64(RpcInt64Mode::String),
+    )
+    .unwrap();
+    assert!(string_source.contains("trace_id: string"), "{string_source}");
+    assert!(string_source.contains("account_id: string"), "{string_source}");
+    assert!(string_source.contains("count: number"), "{string_source}");
 }

@@ -3,10 +3,39 @@
 use kxed_runtime::procedure::description::is_wide_int64;
 use serde_json::{Map, Value};
 
+/// `i64`/`u64` 在生成的 TypeScript 类型中的映射方式。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RpcInt64Mode {
+    #[default]
+    Number,
+    String,
+}
+
+impl std::str::FromStr for RpcInt64Mode {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "number" => Ok(Self::Number),
+            "string" => Ok(Self::String),
+            other => Err(format!("unknown int64 mode `{other}`; use number or string")),
+        }
+    }
+}
+
+impl RpcInt64Mode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Number => "number",
+            Self::String => "string",
+        }
+    }
+}
+
 /// `u64`、`i64` 在 TS 是 `number`，超过 2^53 的值会丢精度；字段上带这条说明。
 const INT64_NOTE: &str = "int64：超过 2^53 的值在 JS 里会丢精度";
 
-pub fn type_of(schema: &Value, indent: usize) -> String {
+pub fn type_of(schema: &Value, indent: usize, int64: RpcInt64Mode) -> String {
     let Value::Object(entries) = schema else {
         return "unknown".to_owned();
     };
@@ -27,13 +56,18 @@ pub fn type_of(schema: &Value, indent: usize) -> String {
     for key in ["oneOf", "anyOf"] {
         if let Some(Value::Array(variants)) = entries.get(key) {
             return join(
-                variants.iter().map(|variant| type_of(variant, indent)),
+                variants
+                    .iter()
+                    .map(|variant| type_of(variant, indent, int64)),
                 " | ",
             );
         }
     }
     if let Some(Value::Array(parts)) = entries.get("allOf") {
-        return join(parts.iter().map(|part| type_of(part, indent)), " & ");
+        return join(
+            parts.iter().map(|part| type_of(part, indent, int64)),
+            " & ",
+        );
     }
     let kinds: Vec<&str> = match entries.get("type") {
         Some(Value::String(kind)) => vec![kind.as_str()],
@@ -44,7 +78,7 @@ pub fn type_of(schema: &Value, indent: usize) -> String {
     join(
         kinds
             .into_iter()
-            .map(|kind| primitive(kind, entries, indent)),
+            .map(|kind| primitive(kind, entries, indent, int64)),
         " | ",
     )
 }
@@ -67,39 +101,53 @@ fn join(parts: impl Iterator<Item = String>, separator: &str) -> String {
     parts.join(separator)
 }
 
-fn primitive(kind: &str, entries: &Map<String, Value>, indent: usize) -> String {
+fn primitive(
+    kind: &str,
+    entries: &Map<String, Value>,
+    indent: usize,
+    int64: RpcInt64Mode,
+) -> String {
     match kind {
         "string" => "string".to_owned(),
-        "integer" | "number" => "number".to_owned(),
+        "integer" => integer(entries, int64),
+        "number" => "number".to_owned(),
         "boolean" => "boolean".to_owned(),
         "null" => "null".to_owned(),
-        "array" => array(entries, indent),
-        "object" => object(entries, indent),
+        "array" => array(entries, indent, int64),
+        "object" => object(entries, indent, int64),
         _ => "unknown".to_owned(),
     }
 }
 
-fn array(entries: &Map<String, Value>, indent: usize) -> String {
+fn integer(entries: &Map<String, Value>, int64: RpcInt64Mode) -> String {
+    match entries.get("format").and_then(Value::as_str) {
+        Some("int128" | "uint128") => "string".to_owned(),
+        Some("int64" | "uint64") if int64 == RpcInt64Mode::String => "string".to_owned(),
+        _ => "number".to_owned(),
+    }
+}
+
+fn array(entries: &Map<String, Value>, indent: usize, int64: RpcInt64Mode) -> String {
     if let Some(Value::Array(prefix)) = entries.get("prefixItems") {
         return format!(
             "[{}]",
             prefix
                 .iter()
-                .map(|item| type_of(item, indent))
+                .map(|item| type_of(item, indent, int64))
                 .collect::<Vec<_>>()
                 .join(", ")
         );
     }
     let item = entries
         .get("items")
-        .map(|items| type_of(items, indent))
+        .map(|items| type_of(items, indent, int64))
         .unwrap_or_else(|| "unknown".to_owned());
     format!("Array<{item}>")
 }
 
-fn object(entries: &Map<String, Value>, indent: usize) -> String {
+fn object(entries: &Map<String, Value>, indent: usize, int64: RpcInt64Mode) -> String {
     let rest = match entries.get("additionalProperties") {
-        Some(Value::Object(schema)) => Some(type_of(&Value::Object(schema.clone()), indent)),
+        Some(Value::Object(schema)) => Some(type_of(&Value::Object(schema.clone()), indent, int64)),
         Some(Value::Bool(true)) => Some("unknown".to_owned()),
         _ => None,
     };
@@ -121,7 +169,7 @@ fn object(entries: &Map<String, Value>, indent: usize) -> String {
     let pad = "  ".repeat(indent + 1);
     let mut lines = vec!["{".to_owned()];
     for (name, schema) in properties {
-        if let Some(doc) = doc_comment(schema, &pad) {
+        if let Some(doc) = doc_comment(schema, &pad, int64) {
             lines.push(doc);
         }
         let optional = if required.contains(&name.as_str()) {
@@ -132,7 +180,7 @@ fn object(entries: &Map<String, Value>, indent: usize) -> String {
         lines.push(format!(
             "{pad}{}{optional}: {}",
             key(name),
-            type_of(schema, indent + 1)
+            type_of(schema, indent + 1, int64)
         ));
     }
     if rest.is_some() {
@@ -157,7 +205,7 @@ fn key(name: &str) -> String {
 }
 
 /// 字段的 `description` 与 int64 说明合成一段 JSDoc；两者都没有时不写。
-pub fn doc_comment(schema: &Value, pad: &str) -> Option<String> {
+pub fn doc_comment(schema: &Value, pad: &str, int64: RpcInt64Mode) -> Option<String> {
     let mut notes = Vec::new();
     if let Some(description) = schema
         .get("description")
@@ -166,7 +214,7 @@ pub fn doc_comment(schema: &Value, pad: &str) -> Option<String> {
     {
         notes.push(description.trim().to_owned());
     }
-    if is_wide_int64(schema) {
+    if int64 == RpcInt64Mode::Number && is_wide_int64(schema) {
         notes.push(INT64_NOTE.to_owned());
     }
     jsdoc(&notes.join("\n"), pad)
@@ -187,5 +235,44 @@ pub fn jsdoc(text: &str, pad: &str) -> Option<String> {
             out.push(format!("{pad} */"));
             Some(out.join("\n"))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{doc_comment, type_of, RpcInt64Mode};
+    use serde_json::json;
+
+    #[test]
+    fn wide_128_bit_integers_always_map_to_string() {
+        for format in ["int128", "uint128"] {
+            let schema = json!({ "type": "integer", "format": format });
+            assert_eq!(type_of(&schema, 0, RpcInt64Mode::Number), "string");
+            assert_eq!(type_of(&schema, 0, RpcInt64Mode::String), "string");
+            let nullable = json!({ "type": ["integer", "null"], "format": format });
+            assert_eq!(type_of(&nullable, 0, RpcInt64Mode::Number), "string | null");
+        }
+    }
+
+    #[test]
+    fn int64_mode_controls_64_bit_integers_without_changing_narrow_numbers() {
+        for format in ["int64", "uint64"] {
+            let schema = json!({ "type": "integer", "format": format });
+            assert_eq!(type_of(&schema, 0, RpcInt64Mode::Number), "number");
+            assert_eq!(type_of(&schema, 0, RpcInt64Mode::String), "string");
+            assert!(doc_comment(&schema, "", RpcInt64Mode::Number).is_some());
+            assert!(doc_comment(&schema, "", RpcInt64Mode::String).is_none());
+        }
+        let int32 = json!({ "type": "integer", "format": "int32" });
+        assert_eq!(type_of(&int32, 0, RpcInt64Mode::String), "number");
+        let float = json!({ "type": "number", "format": "double" });
+        assert_eq!(type_of(&float, 0, RpcInt64Mode::String), "number");
+    }
+
+    #[test]
+    fn int64_mode_parses_only_number_and_string() {
+        assert_eq!("number".parse::<RpcInt64Mode>(), Ok(RpcInt64Mode::Number));
+        assert_eq!("string".parse::<RpcInt64Mode>(), Ok(RpcInt64Mode::String));
+        assert!("bigint".parse::<RpcInt64Mode>().is_err());
     }
 }

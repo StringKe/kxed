@@ -1,3 +1,4 @@
 pub use kxed_plugins::draw::{
-    pick_without_replacement, shuffle, Commitment, DrawError, Reveal, Seed,
+    draw_bytes_with, pick_without_replacement, pick_without_replacement_with, shuffle,
+    shuffle_with, Commitment, DrawError, EntropySource, OsEntropy, Reveal, Seed,
 };

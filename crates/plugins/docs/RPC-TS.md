@@ -20,6 +20,7 @@ kxed = { version = "0.0.4-alpha", features = ["rpc-ts"] }
 ```bash
 cargo run -- rpc describe > server.json
 cargo run -- rpc ts server.json web/src/kxed-rpc.ts
+cargo run -- rpc ts --int64 string server.json web/src/kxed-rpc.ts
 cargo run -- rpc ts --check server.json web/src/kxed-rpc.ts
 ```
 
@@ -92,4 +93,4 @@ for await (const event of rpc.rooms.events({ roomId: 'lobby' })) {
 
 - **流式返回与重连策略**：普通查询/变更返回 `Promise<T>`；流式契约与 `#[subscription]` 返回标准 `AsyncIterable<T>`（通过 `AbortSignal` 取消）。订阅流与查询流遇到断线自动带抖动退避重连；变更流断线直接抛出 `rpc_disconnected`，绝不自动重发副作用。
 - **结构化错误 `RpcError`**：包含 `status`、`code`、表单字段错误字典 `fields` 与 `violations`，配合类型守卫 `isRpcError(e, code?)` 直接分支处理。
-- **大整数精度与最小 API 版本**：Rust 的 `i64` / `u64` 生成为 TS `number`（注释标注超过 `2^53` 精度边界，雪花 ID 等超大整数请在 Rust 侧用 `String`）；每次请求携带 `X-Kxed-Api: <API_VERSION>`，低于服务端 `rpc.min_api_version` 时收到 426 `rpc_upgrade_required` 引导前端刷新升级。
+- **大整数精度与最小 API 版本**：Rust 的 `i128` / `u128` 始终生成为 TS `string`；`i64` / `u64` 默认生成为 TS `number`（注释标注超过 `2^53` 精度边界），若需避免分布式 ID 或大额整数精度丢失，可传 `--int64 string` 将 `i64` / `u64` 映射为 TS `string`（配合后端对应序列化约定）；每次请求携带 `X-Kxed-Api: <API_VERSION>`，低于服务端 `rpc.min_api_version` 时收到 426 `rpc_upgrade_required` 引导前端刷新升级。

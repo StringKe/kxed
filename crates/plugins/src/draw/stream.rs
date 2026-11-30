@@ -1,33 +1,56 @@
 use crate::draw::DrawError;
 use std::collections::HashMap;
 
-/// 均匀 64 位随机数的来源：操作系统随机源，或由见证种子确定的 blake3 输出流。
+/// 可插拔的密码学随机字节来源；默认实现为 [`OsEntropy`]，上层可接入硬件 RNG 或确定性测试桩。
+pub trait EntropySource {
+    fn fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), DrawError>;
+}
+
+impl<S: EntropySource + ?Sized> EntropySource for &mut S {
+    fn fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), DrawError> {
+        (**self).fill_bytes(dest)
+    }
+}
+
+/// 基于操作系统密码学随机源（`getrandom`）的默认熵源，故障时返回 [`DrawError::Entropy`]。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct OsEntropy;
+
+impl EntropySource for OsEntropy {
+    fn fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), DrawError> {
+        getrandom::fill(dest).map_err(|error| DrawError::Entropy(error.to_string()))
+    }
+}
+
+/// 均匀 64 位随机数的来源：外部熵源，或由见证种子确定的 blake3 输出流。
 pub(crate) trait Stream {
     fn next_u64(&mut self) -> Result<u64, DrawError>;
 }
 
-const OS_BATCH: usize = 32;
+const ENTROPY_BATCH: usize = 32;
 
-/// 每次向操作系统取 `OS_BATCH` 个数，洗一副牌只需要一两次系统调用。
-pub(crate) struct OsStream {
-    buffer: [u64; OS_BATCH],
+/// 每次向熵源批量取 `ENTROPY_BATCH` 个数，洗一副牌只需要一两次调用。
+pub(crate) struct EntropyStream<'a, S: EntropySource + ?Sized> {
+    source: &'a mut S,
+    buffer: [u64; ENTROPY_BATCH],
     next: usize,
 }
 
-impl OsStream {
-    pub(crate) fn new() -> Self {
+impl<'a, S: EntropySource + ?Sized> EntropyStream<'a, S> {
+    pub(crate) fn new(source: &'a mut S) -> Self {
         Self {
-            buffer: [0; OS_BATCH],
-            next: OS_BATCH,
+            source,
+            buffer: [0; ENTROPY_BATCH],
+            next: ENTROPY_BATCH,
         }
     }
 }
 
-impl Stream for OsStream {
+impl<S: EntropySource + ?Sized> Stream for EntropyStream<'_, S> {
     fn next_u64(&mut self) -> Result<u64, DrawError> {
-        if self.next == OS_BATCH {
-            let mut bytes = [0u8; OS_BATCH * 8];
-            getrandom::fill(&mut bytes).map_err(|error| DrawError::Entropy(error.to_string()))?;
+        if self.next == ENTROPY_BATCH {
+            let mut bytes = [0u8; ENTROPY_BATCH * 8];
+            self.source.fill_bytes(&mut bytes)?;
             for (slot, chunk) in self.buffer.iter_mut().zip(bytes.as_chunks::<8>().0) {
                 *slot = u64::from_le_bytes(*chunk);
             }
@@ -112,14 +135,36 @@ pub(crate) fn prefix<T: Clone>(
 
 #[cfg(test)]
 mod tests {
-    use super::{below, prefix, shuffle_in_place, SeedStream, Stream};
-    use crate::draw::DrawError;
+    use super::{below, prefix, shuffle_in_place, EntropySource, OsEntropy, SeedStream, Stream};
+    use crate::draw::{
+        draw_bytes_with, pick_without_replacement_with, shuffle_with, Commitment, DrawError, Seed,
+    };
 
     struct Scripted(Vec<u64>);
 
     impl Stream for Scripted {
         fn next_u64(&mut self) -> Result<u64, DrawError> {
             Ok(self.0.remove(0))
+        }
+    }
+
+    struct CounterEntropy(u8);
+
+    impl EntropySource for CounterEntropy {
+        fn fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), DrawError> {
+            for byte in dest {
+                *byte = self.0;
+                self.0 = self.0.wrapping_add(1);
+            }
+            Ok(())
+        }
+    }
+
+    struct FailingEntropy(&'static str);
+
+    impl EntropySource for FailingEntropy {
+        fn fill_bytes(&mut self, _dest: &mut [u8]) -> Result<(), DrawError> {
+            Err(DrawError::Entropy(self.0.to_owned()))
         }
     }
 
@@ -145,5 +190,70 @@ mod tests {
             let picked = prefix(&mut SeedStream::new(&seed), &pool, wanted).unwrap();
             assert_eq!(picked, shuffled[..wanted], "{wanted}");
         }
+    }
+
+    #[test]
+    fn custom_entropy_drives_shuffle_pick_seed_and_bytes_deterministically() {
+        let pool: Vec<u8> = (0..20).collect();
+        let mut first = pool.clone();
+        let mut second = pool.clone();
+        shuffle_with(&mut first, &mut CounterEntropy(1)).unwrap();
+        shuffle_with(&mut second, &mut CounterEntropy(1)).unwrap();
+        assert_eq!(first, second);
+        let picked = pick_without_replacement_with(&pool, 6, &mut CounterEntropy(1)).unwrap();
+        assert_eq!(picked, first[..6]);
+
+        let seed = Seed::from_entropy(&mut CounterEntropy(10)).unwrap();
+        let expected: [u8; 32] = std::array::from_fn(|index| 10u8.wrapping_add(index as u8));
+        assert_eq!(seed, Seed::from_bytes(expected));
+        let (commitment, reveal) = Commitment::new(seed);
+        let hand = reveal.pick_without_replacement(&pool, 4).unwrap();
+        commitment.verify(&reveal, &pool, &hand).unwrap();
+
+        let mut source: Box<dyn EntropySource> = Box::new(CounterEntropy(5));
+        let raw = draw_bytes_with(4, source.as_mut()).unwrap();
+        assert_eq!(raw, vec![5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn failing_entropy_source_fails_closed_across_all_entry_points() {
+        let mut items = [1u8, 2, 3, 4];
+        let mut broken = FailingEntropy("hardware rng offline");
+        assert_eq!(
+            shuffle_with(&mut items, &mut broken).unwrap_err(),
+            DrawError::Entropy("hardware rng offline".to_owned())
+        );
+        assert_eq!(items, [1, 2, 3, 4]);
+        assert_eq!(
+            pick_without_replacement_with(&items, 2, &mut broken).unwrap_err(),
+            DrawError::Entropy("hardware rng offline".to_owned())
+        );
+        assert_eq!(
+            Seed::from_entropy(&mut broken).unwrap_err(),
+            DrawError::Entropy("hardware rng offline".to_owned())
+        );
+        assert_eq!(
+            draw_bytes_with(16, &mut broken).unwrap_err(),
+            DrawError::Entropy("hardware rng offline".to_owned())
+        );
+    }
+
+    #[test]
+    fn os_entropy_matches_default_entry_point_contracts() {
+        let mut deck: Vec<u8> = (0..52).collect();
+        shuffle_with(&mut deck, &mut OsEntropy).unwrap();
+        let mut sorted = deck.clone();
+        sorted.sort_unstable();
+        assert_eq!(sorted, (0..52).collect::<Vec<_>>());
+
+        let picked = pick_without_replacement_with(&deck, 5, &mut OsEntropy).unwrap();
+        assert_eq!(picked.len(), 5);
+        let seed = Seed::from_entropy(&mut OsEntropy).unwrap();
+        let (commitment, reveal) = Commitment::new(seed);
+        let hand = reveal.pick_without_replacement(&deck, 3).unwrap();
+        commitment.verify(&reveal, &deck, &hand).unwrap();
+
+        let bytes = draw_bytes_with(32, &mut OsEntropy).unwrap();
+        assert_eq!(bytes.len(), 32);
     }
 }
