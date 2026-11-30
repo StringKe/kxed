@@ -93,6 +93,7 @@ title = "7. 管理后台与测试"
 pages = [
   { path = "crates/livecell/docs/FLY-GUIDE.md", slug = "fly", summary = "用服务端 Rust 声明 Resource、表格、表单与侧栏面板，接入登录与多租户。", outcome = "零前端构建步骤的完整 CRUD 管理后台。" },
   { path = "docs/guide/29-snapshot-tests.md", slug = "snapshot-tests", summary = "用 json_redacted 脱敏动态时间戳与随机 ID，配合 insta 断言接口响应快照。", outcome = "稳定不抖动的接口 JSON 快照回归测试。" },
+  { path = "docs/guide/31-frontend-vite.md", slug = "frontend-vite", summary = "用 ./app vite plugin 导出单文件 Vite 插件，同源代理 /_rpc、自动同步 TS 类型并用 static_files.spa 同源托管。", outcome = "不放宽安全门禁的前后端分离开发流与生产同源 SPA 托管方案。" },
 ]
 
 [[section]]

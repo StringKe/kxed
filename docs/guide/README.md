@@ -63,6 +63,7 @@ flowchart LR
 
 - [后台教程](../../crates/livecell/docs/FLY-GUIDE.md)：不写前端构建工程，纯服务端 Rust 搭出带列表、表单、登录与多租户的管理后台
 - [快照测试](29-snapshot-tests.md)：用 `json_redacted` 屏蔽动态时间与随机 ID，配合 `insta` 校验接口 JSON 快照
+- [前后端分离与 Vite 集成](31-frontend-vite.md)：用 `./app vite plugin` 导出单文件 Vite 插件、同源代理 `/_rpc`、自动同步 TypeScript 类型并用 `static_files.spa` 生产托管
 
 遇到端口占用、编译报错或返回结果与预期不一致时，请直接查阅 [常见问题](troubleshooting.md)。
 

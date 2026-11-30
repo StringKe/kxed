@@ -326,6 +326,30 @@ sudo /opt/kxed/bin/kxed-command.sh up
 
 4. 执行 `docker exec my-app curl --fail --silent http://127.0.0.1:9090/readyz` 确认返回 200。
 
+### 同源托管 Vite SPA 产物
+
+前后端同源部署时，为应用启用 `static-files` 特性，并在 [`template/Dockerfile`](template/Dockerfile) 中取消可选 Node 构建阶段与运行期复制的注释：
+
+```dockerfile
+FROM node:22-bookworm-slim AS web
+WORKDIR /app/web
+COPY web/package*.json ./
+RUN npm ci
+COPY web ./
+RUN npm run build
+```
+
+在运行阶段将产物复制到 `/srv/web` 并设置 `KXED__STATIC_FILES__SPA__DIR=/srv/web`：
+
+```dockerfile
+COPY --from=web /app/web/dist /srv/web
+ENV KXED__STATIC_FILES__SPA__DIR=/srv/web
+```
+
+- **构建期预检覆盖产物**：在 `USER 10001:10001` 下执行的 `config check` 会同时校验 `/srv/web` 目录与 `static_files.spa.index`（默认 `index.html`）存在且非 root 可读；若与自定义 `fallback` 冲突也会直接失败。
+- **缓存、CSP 与探针边界**：`static_files.spa` 默认对 `/assets/*` 返回 `public, max-age=31536000, immutable`，对其余文件返回 `no-cache` 加 blake3 内容哈希 ETag，并写入不含 `unsafe-inline` 的默认 SPA CSP（不放宽 API 全局 `default-src 'none'`）；`/healthz`、`/readyz` 与 `/metrics` 不受回退影响。
+- **多实例与路径限制**：前端 `base` 必须保持为 `/`；将 `dist` 直接打进镜像可保证 N>1 各副本内容一致且内容哈希 ETag 不抖动，滚动发布期间可通过保留上一版 `assets/` 或配合独立 CDN 缓解旧页签资源 `404`，完整接入见 [前后端分离与 Vite 集成](../docs/guide/31-frontend-vite.md)。
+
 迁移至 Compose、Kubernetes 或 EC2 前，请按[改造清单](#改造清单)逐项修改；以下小节列出排障所需的底层约束。
 
 ### 模板与通用清单的范围
