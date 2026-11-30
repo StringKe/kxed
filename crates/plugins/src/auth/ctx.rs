@@ -3,7 +3,8 @@ use crate::auth::accounts::AccountTable;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 use crate::auth::SeaOrmAccounts;
 use crate::auth::{
-    AuthGuards, AuthSessions, PasswordVerifier, RecentAuth, TotpAccounts, TotpSetup, TwoFactorLogin,
+    AuthGuards, AuthRateLimiter, AuthSessions, PasswordVerifier, RecentAuth, TotpAccounts,
+    TotpSetup, TwoFactorLogin,
 };
 use crate::security::RateLimiter;
 use kxed_core::crypto::AppCtxCrypto;
@@ -40,8 +41,11 @@ pub trait AppCtxAuth {
         accounts: A,
     ) -> Result<TotpSetup<A>, AppErr>;
 
-    /// 获取敏感操作密码确认服务；确认令牌由 `app.key` 签名（未配置返回 500 `app_key_missing`）。
+    /// 获取敏感操作近期重认证服务；确认令牌由 `app.key` 签名（未配置返回 500 `app_key_missing`）。
     fn recent_auth(&self) -> Result<RecentAuth, AppErr>;
+
+    /// 获取身份无关的三维防撞库认证限流器；注册 `SecurityPlugin` 时自动复用其限流后端，仅注册 `AuthPlugin` 时使用进程内限流器。
+    fn auth_rate_limiter(&self) -> Result<AuthRateLimiter, AppErr>;
 
     /// 获取 `AuthPlugin::with_accounts()` 注册的内置 SeaORM 账户表服务并绑定当前请求的 `ClientIp`；未启用内置账户表时返回 500 `state_not_registered`。
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
@@ -113,11 +117,18 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
 
     #[track_caller]
     fn recent_auth(&self) -> Result<RecentAuth, AppErr> {
-        Ok(RecentAuth::new(
-            self.as_ref().signer()?,
-            limiter(self.as_ref())?,
-            self.password_verifier()?,
-        ))
+        let ctx = self.as_ref();
+        let signer = ctx.signer()?;
+        let limiter = limiter(ctx)?;
+        Ok(match ctx.state::<PasswordVerifier>() {
+            Some(passwords) => RecentAuth::new(signer, limiter, passwords),
+            None => RecentAuth::without_password(signer, limiter),
+        })
+    }
+
+    #[track_caller]
+    fn auth_rate_limiter(&self) -> Result<AuthRateLimiter, AppErr> {
+        Ok(AuthRateLimiter::new(limiter(self.as_ref())?))
     }
 
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]

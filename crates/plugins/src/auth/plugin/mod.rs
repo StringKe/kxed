@@ -28,6 +28,11 @@ pub struct AuthCapability;
 
 impl PluginCapability for AuthCapability {}
 
+/// 内置密码账户表能力标记：仅在显式调用 `AuthPlugin::with_accounts` 时声明与发布，用于按需激活 `auth.login` 与 `auth.login_two_factor` 等内置账户 procedure。
+pub struct BuiltinAccountsCapability;
+
+impl PluginCapability for BuiltinAccountsCapability {}
+
 /// 认证插件入口：管理有状态令牌与会话、JWT 校验、Argon2id 密码运算、两步验证以及可选的内置 SeaORM 账户表。
 /// `with_*` 方法配置默认守卫（`auth.default_guard`），[`Self::guard`] 追加具名守卫。
 #[derive(Default)]
@@ -43,6 +48,11 @@ pub struct AuthPlugin {
 impl Plugin for AuthPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.provide_capability::<AuthCapability>();
+        #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+        if self.uses_builtin_accounts() {
+            dependencies.provide_capability::<BuiltinAccountsCapability>();
+            dependencies.publish(BuiltinAccountsCapability);
+        }
         #[cfg(feature = "auth-session")]
         if self.uses_sessions() {
             dependencies.require_capability::<crate::session::SessionCapability>();

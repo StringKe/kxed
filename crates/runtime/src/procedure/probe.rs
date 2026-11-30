@@ -1,12 +1,14 @@
 //! 不执行函数体的两种预判，给界面用：`admit_many` 只走身份、暴露、role 与 permission、记录绑定与 `can`，结果是每行一个布尔值；`validate` 只走身份、暴露、授权与 input 校验。两者都不扣限流、不写审计，调用时服务端照样走完整流水线。
 
 use super::auth::gate::admit_with;
+use super::registry::{find_raw, is_plugin_builtin, plugin_builtins_active};
 use super::zero::fill_missing;
-use super::{authorize_bound, find, Caller, Checks, ProcedureBind};
+use super::{authorize_bound, Caller, Checks, ProcedureBind, RpcState};
 use futures_util::future::BoxFuture;
 use futures_util::{stream, StreamExt, TryStreamExt};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use serde_json::Value;
+use std::sync::Arc;
 
 /// 宏为每个 procedure 生成：`keys` 是每行的 `id`，返回同序的放行结果；没有 `Found` 的 procedure 只看 role 与 permission。
 pub type JsonAdmit =
@@ -18,6 +20,18 @@ pub type JsonValidate = fn(Value) -> Result<(), AppErr>;
 /// 同一行的判定并发上限，与 Fly 逐行授权一致。
 const ROW_CONCURRENCY: usize = 8;
 
+fn resolve_registration(
+    ctx: &AppCtx,
+    name: &str,
+) -> Result<&'static super::ProcedureRegistration, AppErr> {
+    let plugin_builtins = ctx
+        .state::<Arc<RpcState>>()
+        .map_or_else(plugin_builtins_active, |state| state.plugin_builtins());
+    find_raw(name)
+        .filter(|registration| plugin_builtins || !is_plugin_builtin(registration.descriptor.name))
+        .ok_or_else(AppErr::not_found)
+}
+
 /// `keys` 为空时判一次、返回一个结果。调用方未登录或缺 role、permission 时整页为 false；认证或授权来源不可用时返回错误，界面不能把它当成拒绝。
 pub async fn admit_many(
     ctx: &AppCtx,
@@ -25,7 +39,7 @@ pub async fn admit_many(
     name: &str,
     keys: Vec<Value>,
 ) -> Result<Vec<bool>, AppErr> {
-    let registration = find(name).ok_or_else(AppErr::not_found)?;
+    let registration = resolve_registration(ctx, name)?;
     let rows = keys.len().max(1);
     let admitted = match admit_with(ctx, &caller, registration.descriptor, false).await {
         Ok(admitted) => admitted,
@@ -46,7 +60,7 @@ pub async fn validate(
     name: &str,
     input: Value,
 ) -> Result<(), AppErr> {
-    let registration = find(name).ok_or_else(AppErr::not_found)?;
+    let registration = resolve_registration(ctx, name)?;
     admit_with(ctx, &caller, registration.descriptor, false).await?;
     let input = fill_missing(&(registration.descriptor.input)(), input);
     (registration.validate)(input)

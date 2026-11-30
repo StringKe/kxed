@@ -3,6 +3,7 @@
 use super::FlyAccounts;
 use kxed_livecell::Viewer;
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use std::sync::Arc;
 
 const PATH_SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -57,20 +58,63 @@ impl FlyAccounts {
             .is_some_and(|named| viewer.tenant() != Some(named.as_str()))
     }
 
-    /// 登录页地址，带上登录后要回到的站内地址；与认证层的 302 同一个形状。
-    pub(crate) fn sign_in_url(&self, target: &str) -> String {
-        crate::auth::login_url(&self.path("login"), target)
+    /// 启用外部登录模式：不挂载内置用户名+密码表单路由，未登录拦截与登出跳转到 `login_url`。
+    pub fn with_external_login(mut self, login_url: impl Into<String>) -> Self {
+        self.external_login = Some(Arc::from(login_url.into()));
+        self
     }
 
-    /// 账户路由的前缀：登录、退出与账户页都在它之下，不能作回跳目标。
-    pub(crate) fn account_routes(&self) -> [&str; 1] {
-        [self.base.as_ref()]
+    pub(in crate::livecell::fly) fn uses_external_login(&self) -> bool {
+        self.external_login.is_some()
+    }
+
+    /// 实际生效的登录页路径：外部登录模式下返回 `login_url`，否则返回 `{base}/login`。
+    pub fn login_path(&self) -> String {
+        match &self.external_login {
+            Some(url) => url.to_string(),
+            None => self.path("login"),
+        }
+    }
+
+    pub(in crate::livecell::fly) fn check_external_login(&self) -> Result<(), String> {
+        let Some(url) = self.external_login.as_deref() else {
+            return Ok(());
+        };
+        checked_external_login_path(url)
+    }
+
+    /// 登录页地址，带上登录后要回到的站内地址；与认证层的 302 同一个形状。
+    pub(crate) fn sign_in_url(&self, target: &str) -> String {
+        crate::auth::login_url(&self.login_path(), target)
+    }
+
+    /// 账户路由的前缀与外部登录页：不能作为回跳目标，防止登录后死循环。
+    pub(crate) fn account_routes(&self) -> Vec<&str> {
+        let mut routes = vec![self.base.as_ref()];
+        if let Some(login) = self.external_login.as_deref() {
+            routes.push(login);
+        }
+        routes
     }
 
     /// 查询参数 `return_to` 的取值，与认证层存原地址同一判定 [`kxed_plugins::auth::return_path`]，不合格时为 `None`，调用方回落到 home。
     pub(crate) fn return_path(&self, raw: &str) -> Option<String> {
         crate::auth::return_path(raw, &self.account_routes()).map(str::to_owned)
     }
+}
+
+fn checked_external_login_path(url: &str) -> Result<(), String> {
+    if !url.is_ascii() {
+        return Err(format!(
+            "Fly external login path must be ASCII, got {url}: redirects use the path as written, while browsers request its percent-encoded form"
+        ));
+    }
+    if !safe_path(url) || url == "/" || !kxed_core::is_path_rule(url) || url.contains(['{', '}']) {
+        return Err(format!(
+            "Fly external login path {url:?} must be a local absolute path without query, fragment, trailing slash or placeholders"
+        ));
+    }
+    Ok(())
 }
 
 /// 校验账户路由前缀与登录落点，返回去掉末尾 `/` 的前缀。

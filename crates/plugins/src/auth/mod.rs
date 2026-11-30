@@ -18,6 +18,7 @@ mod metrics;
 mod observer;
 mod password;
 mod plugin;
+mod rate_limit;
 mod recent_auth;
 mod scope;
 mod stateful;
@@ -49,10 +50,15 @@ pub use login_page::{login_url, return_path};
 pub use metrics::{AuthMetrics, AuthOutcome, AuthStoreOrigin};
 pub use observer::{AuthEvent, AuthObserver};
 pub use password::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
-pub use plugin::{AuthCapability, AuthPlugin, LoginPageRegistration};
+pub use plugin::{AuthCapability, AuthPlugin, BuiltinAccountsCapability, LoginPageRegistration};
+pub use rate_limit::{
+    AuthRateLimiter, AuthRateQuotas, AUTH_IDENTIFIER_QUOTA, AUTH_IDENTIFIER_SOURCE_QUOTA,
+    AUTH_SOURCE_QUOTA,
+};
 pub use recent_auth::{
     require_recent_auth, RecentAuth, RequireRecentAuth, RequireRecentAuthService,
-    PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_SESSION_KEY,
+    PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_QUOTA,
+    RECENT_AUTH_SESSION_KEY,
 };
 pub use scope::TokenScope;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]

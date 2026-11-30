@@ -144,7 +144,7 @@ async fn wire_call<P: Procedure>(
     if !guarded {
         return Ok(WireOutput::Stream(stream));
     }
-    let registration = super::find(descriptor.name).ok_or_else(AppErr::not_found)?;
+    let registration = super::registry::find_raw(descriptor.name).ok_or_else(AppErr::not_found)?;
     let recheck = Recheck {
         ctx,
         who: admitted.who,

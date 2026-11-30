@@ -176,7 +176,7 @@ pub(super) async fn logout(
 pub(super) fn sign_in_again(accounts: &FlyAccounts, return_to: Option<&str>) -> Response {
     let target = match return_to.and_then(|path| accounts.return_path(path)) {
         Some(path) => accounts.sign_in_url(&path),
-        None => accounts.path("login"),
+        None => accounts.login_path(),
     };
     protected(Redirect::to(&target).into_response())
 }

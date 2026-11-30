@@ -123,7 +123,7 @@ async fn form(
             register = register.hidden("return_to", path);
             accounts.sign_in_url(path)
         }
-        None => accounts.path("login"),
+        None => accounts.login_path(),
     };
     let page = super::super::status::page(words, "fly-account-register", error)
         .form(register)

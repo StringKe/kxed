@@ -1,12 +1,132 @@
-//! 登录页、两步验证页与自助注册共用的 cookie 登录签发。
+//! 登录页、两步验证页、自助注册与外部身份回调共用的 cookie 登录签发。
 
-use super::{auth_error, FlyAccounts};
+use super::{auth_error, FlyAccounts, PENDING_KEY};
 use crate::auth::{AuthError, AuthPrincipal, LoginOptions};
+use crate::livecell::fly::account_error::{account_error_of, DENIED_CODE, UNAVAILABLE_CODE};
 use crate::session::Session;
-use kxed_livecell::fly::account::{AccountError, AccountPrincipal};
+use kxed_core::{AppErr, StatusCode};
+use kxed_livecell::fly::account::{AccountError, AccountLogin, AccountPrincipal};
+use kxed_livecell::Viewer;
+use serde::{Deserialize, Serialize};
 use std::net::IpAddr;
 
+#[derive(Deserialize, Serialize)]
+pub(in crate::livecell::fly) struct PendingChallenge {
+    pub subject: String,
+    pub security_stamp: String,
+    pub expires_at: i64,
+    #[serde(default)]
+    pub verified: bool,
+    /// 登录页勾选的「记住我」，挑战通过后建立登录时沿用。
+    #[serde(default)]
+    pub remember: bool,
+    /// 登录前要打开的站内地址；挑战前的退出会清空 session，所以随挑战保存。
+    #[serde(default)]
+    pub return_to: Option<String>,
+}
+
+impl PendingChallenge {
+    pub fn principal(&self) -> AccountPrincipal {
+        AccountPrincipal {
+            subject: self.subject.clone(),
+            security_stamp: self.security_stamp.clone(),
+        }
+    }
+}
+
 impl FlyAccounts {
+    /// 凭证无关的后台会话签入：应用完成 OTP、邮件链接或 OIDC/SSO 验真后调用，自动完成会话轮换、`remember` 续期、安全戳绑定并清理 `intended` 回跳。
+    pub async fn login_principal(
+        &self,
+        session: &Session,
+        principal: AccountPrincipal,
+        remember: bool,
+    ) -> Result<(), AppErr> {
+        self.establish(session, principal, remember, None, None)
+            .await
+            .map_err(login_error)?;
+        let installed = self.installed().map_err(login_error)?;
+        let _ = installed
+            .auth
+            .take_intended(session)
+            .await
+            .map_err(|_| login_error(AccountError::Unavailable))?;
+        Ok(())
+    }
+
+    /// 凭证无关的后台登录入口，可选衔接 Fly 内置 TOTP 二步挑战：直接登录完成签入并返回 `Ok(true)`，需两步验证则写入挑战并返回 `Ok(false)`。
+    pub async fn begin_principal_login(
+        &self,
+        session: &Session,
+        outcome: AccountLogin,
+        remember: bool,
+    ) -> Result<bool, AppErr> {
+        match outcome {
+            AccountLogin::Authenticated(principal) => {
+                self.login_principal(session, principal, remember).await?;
+                Ok(true)
+            }
+            AccountLogin::Challenge(principal) => {
+                self.start_challenge(session, principal, remember)
+                    .await
+                    .map_err(login_error)?;
+                Ok(false)
+            }
+        }
+    }
+
+    /// 后台敏感操作的二次确认，委托给账户服务的 [`AccountService::confirm_reauth`](kxed_livecell::fly::account::AccountService::confirm_reauth)。
+    pub async fn confirm_reauth(
+        &self,
+        viewer: &Viewer,
+        factor: &str,
+        proof: &str,
+    ) -> Result<(), AppErr> {
+        self.service()
+            .map_err(account_error_of)?
+            .confirm_reauth(viewer, factor, proof)
+            .await
+            .map_err(login_error)
+    }
+
+    /// 写入待完成的 TOTP 挑战；挑战前先退出已有会话并轮换 session，同时保留 `intended` 回跳地址。
+    pub(in crate::livecell::fly) async fn start_challenge(
+        &self,
+        session: &Session,
+        principal: AccountPrincipal,
+        remember: bool,
+    ) -> Result<(), AccountError> {
+        self.check_principal(&principal)?;
+        let installed = self.installed()?;
+        let auth = &installed.auth;
+        let return_to = auth
+            .take_intended(session)
+            .await
+            .map_err(|_| AccountError::Unavailable)?;
+        auth.logout(session).await.map_err(auth_error)?;
+        auth.cycle_session(session).await.map_err(auth_error)?;
+        session
+            .insert(
+                PENDING_KEY,
+                PendingChallenge {
+                    subject: principal.subject,
+                    security_stamp: principal.security_stamp,
+                    expires_at: time::OffsetDateTime::now_utc().unix_timestamp()
+                        + installed.config.challenge_lifetime.as_secs() as i64,
+                    verified: false,
+                    remember,
+                    return_to,
+                },
+            )
+            .await
+            .map_err(|_| AccountError::Unavailable)?;
+        session
+            .save()
+            .await
+            .map_err(|_| AccountError::Unavailable)?;
+        Ok(())
+    }
+
     /// 签发前 auth 经账户 validator 再核对一次 principal，签发时轮换 session id。
     /// service 接受凭据之后账户才被停用、删除或换了安全戳时是 `Unauthorized`：这次输入的凭据已不再成立，与停用账户登录同为 `InvalidCredentials`，不是「登录已结束」；挑战页据此作废挑战。
     pub(in crate::livecell::fly) async fn establish(
@@ -48,5 +168,22 @@ impl FlyAccounts {
             return Err(AccountError::Unavailable);
         }
         Ok(())
+    }
+}
+
+fn login_error(error: AccountError) -> AppErr {
+    match error {
+        AccountError::InvalidCredentials => {
+            AppErr::new(StatusCode::UNAUTHORIZED, error.to_string())
+                .with_code("invalid_credentials")
+        }
+        AccountError::Unavailable => {
+            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
+                .with_code(UNAVAILABLE_CODE)
+        }
+        AccountError::Denied => {
+            AppErr::new(StatusCode::FORBIDDEN, error.to_string()).with_code(DENIED_CODE)
+        }
+        other => account_error_of(other),
     }
 }

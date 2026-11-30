@@ -2,13 +2,17 @@
 
 mod events;
 
-use super::{find, CallMeta, Caller, Credential, Frame, IdentityResolution, Origin, WireOutput};
+use super::registry::{find_visible, plugin_builtins_active};
+use super::{
+    CallMeta, Caller, Credential, Frame, IdentityResolution, Origin, RpcState, WireOutput,
+};
 use futures_util::stream::{BoxStream, StreamExt};
 use kxed_core::access::Initiator;
 use kxed_core::stream_guard::{Guarded, GuardedStream};
 use kxed_core::{AppCtx, AppErr};
 use serde::Serialize;
 use serde_json::Value;
+use std::sync::Arc;
 
 /// 有没有连接：UDP 每个数据报独立，HTTP 每次调用一个请求，WS、TCP 与 Livecell 是长连接。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -173,9 +177,12 @@ impl Session {
 
     /// 值或流；流已带身份复查与 drain 感知，结束原因编成最后一个 `Err`。
     pub async fn call(&self, request: CallRequest) -> Result<WireOutput, AppErr> {
-        let registration = find(&request.name)
-            .filter(|registration| !registration.descriptor.internal)
-            .ok_or_else(AppErr::not_found)?;
+        let plugin_builtins = self
+            .ctx
+            .state::<Arc<RpcState>>()
+            .map_or_else(plugin_builtins_active, |state| state.plugin_builtins());
+        let registration =
+            find_visible(&request.name, plugin_builtins).ok_or_else(AppErr::not_found)?;
         let mut meta = request.meta;
         meta.transport = self.capabilities.name;
         let caller = Caller::from_session(self.origin.clone(), self.credential.clone())

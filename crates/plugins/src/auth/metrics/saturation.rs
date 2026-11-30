@@ -57,13 +57,11 @@ impl Saturation {
     }
 }
 
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 #[cfg(not(all(kxed_loom, test)))]
 pub(crate) fn account_hit() -> Option<u64> {
     ACCOUNT.hit()
 }
 
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 #[cfg(all(kxed_loom, test))]
 pub(crate) fn account_hit() -> Option<u64> {
     None

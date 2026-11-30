@@ -2,8 +2,9 @@
 
 use super::config::RpcConfig;
 use super::stream::sse;
+use crate::procedure::registry::find_visible;
 use crate::procedure::{
-    find, CallMeta, CallRequest, Capabilities, Origin, ProcedureKind, ProcedureLayers,
+    CallMeta, CallRequest, Capabilities, Origin, ProcedureKind, ProcedureLayers,
     ProcedureRegistration, Session, WireOutput, CONFIRMATION_HEADER,
 };
 use axum::extract::{Path, State};
@@ -23,12 +24,17 @@ pub struct RpcState {
     pub(crate) api_version: u32,
     pub(crate) config: RpcConfig,
     pub(crate) origins: AllowedOrigins,
+    pub(crate) plugin_builtins: bool,
 }
 
 impl RpcState {
     /// `rpc describe` 输出的 `api_version`。
     pub fn api_version(&self) -> u32 {
         self.api_version
+    }
+
+    pub(crate) fn plugin_builtins(&self) -> bool {
+        self.plugin_builtins
     }
 }
 
@@ -53,9 +59,10 @@ async fn describe(State(state): State<Arc<RpcState>>, ctx: AppCtx) -> Response {
     match ctx.require_identity().await {
         Ok(_) => {
             let layers = ctx.state::<ProcedureLayers>();
-            Json(super::document::describe(
+            Json(super::document::describe_with(
                 state.api_version,
                 layers.as_deref(),
+                state.plugin_builtins,
             ))
             .into_response()
         }
@@ -63,7 +70,7 @@ async fn describe(State(state): State<Arc<RpcState>>, ctx: AppCtx) -> Response {
     }
 }
 
-/// 未知名字与 `internal` 的名字回同一个 404，调用方不能凭状态码区分。
+/// 未知名字与 `internal` 或未启用的内置插件 procedure 回同一个 404，调用方不能凭状态码区分。
 async fn call(
     State(state): State<Arc<RpcState>>,
     Path(name): Path<String>,
@@ -76,7 +83,7 @@ async fn call(
     if method != Method::POST {
         return method_not_allowed();
     }
-    let Some(registration) = lookup(&name) else {
+    let Some(registration) = lookup(&state, &name) else {
         return AppErr::not_found().into_response();
     };
     let cookie = is_cookie_caller(&ctx);
@@ -145,9 +152,9 @@ pub(crate) async fn call_session_with_status(
     }
 }
 
-/// 对外的 procedure 才挂 `/_rpc`；`internal` 与不存在的名字结论相同。
-fn lookup(name: &str) -> Option<&'static ProcedureRegistration> {
-    find(name).filter(|registration| !registration.descriptor.internal)
+/// 对外的 procedure 才挂 `/_rpc`；`internal`、未启用的内置插件 procedure 与不存在的名字结论相同。
+fn lookup(state: &RpcState, name: &str) -> Option<&'static ProcedureRegistration> {
+    find_visible(name, state.plugin_builtins)
 }
 
 /// `cookie` 为 true 表示身份来自 cookie 会话：只有它会被跨站请求借用，才做来源判定；Bearer 身份由页面脚本显式带上，豁免。
@@ -234,10 +241,12 @@ pub(crate) fn state_for(
     api_version: u32,
     config: RpcConfig,
     origins: AllowedOrigins,
+    plugin_builtins: bool,
 ) -> Arc<RpcState> {
     Arc::new(RpcState {
         api_version,
         config,
         origins,
+        plugin_builtins,
     })
 }

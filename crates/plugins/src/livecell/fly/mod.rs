@@ -116,6 +116,13 @@ impl FlyAccountPlugin {
         self
     }
 
+    /// 启用外部登录模式：校验 `login_url` 为合法站内路径，不挂载内置用户名+密码表单路由，未登录拦截与登出重定向到 `login_url`。
+    pub fn with_external_login(mut self, login_url: impl Into<String>) -> Self {
+        let accounts = Arc::make_mut(&mut self.accounts);
+        *accounts = accounts.clone().with_external_login(login_url);
+        self
+    }
+
     /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。
     pub(crate) fn route_table(&self) -> Vec<RouteInfo> {
         http::route_table(&self.accounts)

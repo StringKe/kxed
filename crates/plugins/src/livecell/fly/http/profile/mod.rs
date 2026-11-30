@@ -1,0 +1,183 @@
+//! 账户页：资料、改密（仅密码账户）、两步验证、可切换的租户与退出。租户组至多列出 `ACCOUNT_TENANT_LIMIT` 个，更多时给出按名称或 id 的搜索框。
+
+mod tenants;
+
+use super::forms::FieldIssue;
+use super::pages::{render, render_error, sign_in_again};
+use super::words::Words;
+use super::{authenticated, Failure};
+use crate::livecell::fly::FlyAccounts;
+use crate::session::Session;
+use axum::extract::{Query, State};
+use axum::response::Response;
+use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput};
+use serde::Deserialize;
+use std::sync::Arc;
+
+/// `return_to` 是顶栏菜单带来的原页地址，「返回后台」与会话失效后的登录都回到那里；`search` 筛选租户组。
+#[derive(Default, Deserialize)]
+pub(super) struct ProfileQuery {
+    pub(super) return_to: Option<String>,
+    pub(super) search: Option<String>,
+}
+
+pub(super) async fn profile(
+    State(accounts): State<Arc<FlyAccounts>>,
+    words: Words,
+    session: Session,
+    Query(query): Query<ProfileQuery>,
+) -> Result<Response, Failure> {
+    profile_page(&accounts, &words, &session, None, None, &query).await
+}
+
+/// 账户页的失败反馈：服务端结论显示在页首，输入问题显示在对应字段旁。
+pub(super) enum Feedback {
+    Account(AccountError),
+    Field(FieldIssue),
+}
+
+impl From<AccountError> for Feedback {
+    fn from(error: AccountError) -> Self {
+        Self::Account(error)
+    }
+}
+
+/// 表单提交后重新渲染账户页，不带原页地址与搜索词。
+pub(super) async fn profile_response(
+    accounts: &FlyAccounts,
+    words: &Words,
+    session: &Session,
+    feedback: Option<Feedback>,
+    display_name: Option<&str>,
+) -> Result<Response, Failure> {
+    let query = ProfileQuery::default();
+    profile_page(accounts, words, session, feedback, display_name, &query).await
+}
+
+async fn profile_page(
+    accounts: &FlyAccounts,
+    words: &Words,
+    session: &Session,
+    feedback: Option<Feedback>,
+    display_name: Option<&str>,
+    query: &ProfileQuery,
+) -> Result<Response, Failure> {
+    let (error, issue) = match feedback {
+        Some(Feedback::Account(error)) => (Some(error), None),
+        Some(Feedback::Field(issue)) => (None, Some(issue)),
+        None => (None, None),
+    };
+    let t = |key: &str| words.t(key);
+    let mark = |input: AccountInput, form: &str, name: &str| match issue {
+        Some(issue) if issue.form == form && issue.field == name => input.error(t(issue.message)),
+        _ => input,
+    };
+    let password = |name: &'static str, key: &str, form: &str, new: bool| {
+        let input = if new {
+            AccountInput::new_password(name, t(key))
+        } else {
+            AccountInput::current_password(name, t(key))
+        };
+        mark(input.required(), form, name)
+    };
+    let viewer = match authenticated(accounts, session).await {
+        Ok(viewer) => viewer,
+        Err(Failure(AccountError::SignedOut)) => {
+            return Ok(sign_in_again(accounts, query.return_to.as_deref()));
+        }
+        Err(error) => return Err(error),
+    };
+    let service = accounts.service()?;
+    let supports_password = service.supports_password();
+    let profile = service.profile(&viewer).await?;
+    let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
+    let mut page = super::status::blank(words, "fly-account-title");
+    if viewer.impersonator().is_some() {
+        let stop = accounts.path("stop-impersonating");
+        let name = match profile.display_name.trim() {
+            "" => profile.identifier(),
+            _ => &profile.display_name,
+        };
+        page = super::status::impersonating(page, words, name, stop);
+    }
+    let page = match (error, notice) {
+        (None, Some(notice)) => super::status::with_notice(page, words, &notice),
+        _ => super::status::with_error(page, words, error),
+    };
+    let display_name = display_name.unwrap_or(&profile.display_name);
+    let mut page = page.user(&profile.display_name, profile.identifier()).form(
+        AccountForm::new(accounts.path("profile"), t("fly-account-save-profile"))
+            .heading(t("fly-account-profile"))
+            .primary()
+            .input(mark(
+                AccountInput::text("display_name", t("fly-account-display-name"), display_name)
+                    .required(),
+                "profile",
+                "display_name",
+            )),
+    );
+    if supports_password && !accounts.uses_external_login() {
+        page = page.form(
+            AccountForm::new(accounts.path("password"), t("fly-account-change-password"))
+                .heading(t("fly-account-password"))
+                .input(password(
+                    "current_password",
+                    "fly-account-current-password",
+                    "password",
+                    false,
+                ))
+                .input(password(
+                    "password",
+                    "fly-account-new-password",
+                    "password",
+                    true,
+                ))
+                .input(password(
+                    "password_confirmation",
+                    "fly-account-confirm-password",
+                    "password",
+                    true,
+                )),
+        );
+    }
+    if supports_password {
+        let current = "fly-account-current-password";
+        page = page.form(if profile.totp_enabled {
+            AccountForm::new(accounts.path("totp-disable"), t("fly-account-totp-disable"))
+                .heading(t("fly-account-two-factor"))
+                .input(password("current_password", current, "totp-disable", false))
+                .input(mark(
+                    AccountInput::text("code", t("fly-account-code"), "")
+                        .autocomplete("one-time-code")
+                        .required(),
+                    "totp-disable",
+                    "code",
+                ))
+        } else {
+            AccountForm::new(accounts.path("totp-start"), t("fly-account-totp-start"))
+                .heading(t("fly-account-two-factor"))
+                .input(password("current_password", current, "totp-start", false))
+        });
+    }
+    if accounts.api_tokens_enabled() {
+        let card = super::tokens::profile_card(accounts, words, query.return_to.as_deref());
+        page = page.card(t("fly-api-tokens-title"), card);
+    }
+    page = tenants::tenant_group(accounts, words, &viewer, query, page).await?;
+    let back = query
+        .return_to
+        .as_deref()
+        .and_then(|path| accounts.return_path(path));
+    if back.is_some() || viewer.tenant().is_some() || !accounts.home(None).ends_with("/profile") {
+        let href = back.unwrap_or_else(|| accounts.home(viewer.tenant()));
+        page = page.workspace(href, t("fly-account-back-to-panel"));
+    }
+    let mut reply = match error {
+        Some(error) => render_error(page, session, error).await?,
+        None => render(page, session).await?,
+    };
+    if issue.is_some() {
+        *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
+    }
+    Ok(reply)
+}

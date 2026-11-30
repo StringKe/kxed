@@ -2,6 +2,7 @@
 
 use super::http::RpcState;
 use super::summary;
+use crate::procedure::registry::is_hidden_plugin_builtin;
 use crate::procedure::{procedures, ProcedureLayers, ProcedurePlugin, RpcConfig};
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr};
@@ -25,9 +26,10 @@ impl Command for RpcDescribe {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let state = ctx.require_state::<Arc<RpcState>>()?;
         let layers = ctx.state::<ProcedureLayers>();
-        Ok(Output::Value(super::document::describe(
+        Ok(Output::Value(super::document::describe_with(
             state.api_version(),
             layers.as_deref(),
+            state.plugin_builtins(),
         )))
     }
 }
@@ -47,6 +49,7 @@ impl Command for RpcList {
         let config = ctx.config::<RpcConfig>()?;
         let mut listed: Vec<_> = procedures()
             .map(|registration| registration.descriptor)
+            .filter(|descriptor| descriptor.internal || !is_hidden_plugin_builtin(descriptor.name))
             .collect();
         listed.sort_by_key(|descriptor| descriptor.name);
         let mut table = Table::new([
@@ -127,6 +130,7 @@ impl Command for RpcPlan {
         let config = ctx.config::<RpcConfig>()?;
         let mut listed: Vec<_> = procedures()
             .map(|registration| registration.descriptor)
+            .filter(|descriptor| descriptor.internal || !is_hidden_plugin_builtin(descriptor.name))
             .collect();
         listed.sort_by_key(|descriptor| descriptor.name);
         let mut table = Table::new(["name", "placement", "reason", "position"])

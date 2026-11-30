@@ -9,8 +9,8 @@ use axum::{
 };
 use forms::PostedForm;
 use kxed_core::AppErr;
-use kxed_livecell::fly::account::{AccountError, AccountLogin, AccountPrincipal};
-use serde::{Deserialize, Serialize};
+use kxed_livecell::fly::account::{AccountError, AccountLogin};
+use session::PendingChallenge as Pending;
 use std::sync::Arc;
 
 mod landing;
@@ -19,30 +19,6 @@ pub(super) mod register;
 mod totp;
 
 pub(super) use mutations::account_action;
-
-#[derive(Deserialize, Serialize)]
-struct Pending {
-    subject: String,
-    security_stamp: String,
-    expires_at: i64,
-    #[serde(default)]
-    verified: bool,
-    /// 登录页勾选的「记住我」，挑战通过后建立登录时沿用。
-    #[serde(default)]
-    remember: bool,
-    /// 登录前要打开的站内地址；挑战前的退出会清空 session，所以随挑战保存。
-    #[serde(default)]
-    return_to: Option<String>,
-}
-
-impl Pending {
-    fn principal(&self) -> AccountPrincipal {
-        AccountPrincipal {
-            subject: self.subject.clone(),
-            security_stamp: self.security_stamp.clone(),
-        }
-    }
-}
 
 /// 校验待完成挑战仍然有效，并返回代码是否已通过。
 pub(super) async fn pending_verified(
@@ -154,27 +130,9 @@ pub(super) async fn login(
             }
         }
         AccountLogin::Challenge(principal) => {
-            accounts.check_principal(&principal)?;
-            let auth = &accounts.installed()?.auth;
-            // 挑战前的退出会清空 session，原地址改随挑战保存。
-            let return_to = landing::take_intended(&accounts, &session).await?;
-            auth.logout(&session).await?;
-            auth.cycle_session(&session).await?;
-            session
-                .insert(
-                    session::PENDING_KEY,
-                    Pending {
-                        subject: principal.subject,
-                        security_stamp: principal.security_stamp,
-                        expires_at: time::OffsetDateTime::now_utc().unix_timestamp()
-                            + accounts.installed()?.config.challenge_lifetime.as_secs() as i64,
-                        verified: false,
-                        remember,
-                        return_to,
-                    },
-                )
+            accounts
+                .start_challenge(&session, principal, remember)
                 .await?;
-            session.save().await?;
             Ok(redirect(&accounts.path("challenge")))
         }
     }

@@ -81,10 +81,13 @@ impl Accounts {
         Ok(role)
     }
 
-    /// 与改密、启用两步验证同一套密码复核与失败计数；Livecell 事件不经 HTTP 路由，挂不上 `require_recent_auth`，所以每次在弹窗里输入。
+    /// 与改密、启用两步验证同一套复核与失败计数；Livecell 事件不经 HTTP 路由，挂不上 `require_recent_auth`，所以每次在弹窗里输入。
     async fn confirm(&self, viewer: &Viewer, data: &Value) -> Result<(), ResourceError> {
         let password = cell_text(data.get(CURRENT_PASSWORD));
-        let confirmed = self.service.confirm_password(viewer, &password).await;
+        let confirmed = self
+            .service
+            .confirm_reauth(viewer, "password", &password)
+            .await;
         confirmed.map_err(|error| match error {
             AccountError::InvalidCredentials => ResourceError::builtin(
                 ResourceErrorKind::Invalid,

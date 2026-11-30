@@ -6,7 +6,8 @@ use self::fields::InputFields;
 use super::http::{
     call_session_with_status, decode_body, is_cookie_caller, transport_checks, RpcState,
 };
-use crate::procedure::{public_list, HttpMethod, ProcedureDescriptor};
+use crate::procedure::registry::public_list_with;
+use crate::procedure::{HttpMethod, ProcedureDescriptor};
 use axum::extract::{RawPathParams, State};
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
@@ -26,7 +27,7 @@ struct BoundEndpoint {
 
 pub(crate) fn router(state: Arc<RpcState>) -> Router {
     let mut by_path: BTreeMap<&'static str, Vec<(HttpMethod, BoundEndpoint)>> = BTreeMap::new();
-    for descriptor in public_list() {
+    for descriptor in public_list_with(state.plugin_builtins()) {
         let Some(route) = descriptor.http else {
             continue;
         };

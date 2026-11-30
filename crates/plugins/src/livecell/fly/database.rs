@@ -104,6 +104,12 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_account_brand(brand))
     }
 
+    /// 同 [`FlyAccountPlugin::with_external_login`]：启用外部登录模式并停用内置用户名+密码表单路由。
+    pub fn with_external_login(self, login_url: impl Into<String>) -> Self {
+        let login_url = login_url.into();
+        self.with_accounts(|accounts| accounts.with_external_login(login_url))
+    }
+
     /// 账户句柄已交给内嵌的 `AuthPlugin` 作 validator，改动后按 `assemble` 重建，两边拿到同一份。
     fn with_accounts(mut self, change: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
         let accounts = Arc::make_mut(&mut self.routes.accounts);

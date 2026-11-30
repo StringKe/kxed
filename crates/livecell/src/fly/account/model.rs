@@ -29,6 +29,26 @@ pub struct AccountProfile {
     pub totp_enabled: bool,
 }
 
+impl AccountProfile {
+    /// 语义中性构造入口，用于邮箱、手机号、工号或外部主体标识等非传统用户名体系。
+    pub fn with_identifier(
+        identifier: impl Into<String>,
+        display_name: impl Into<String>,
+        totp_enabled: bool,
+    ) -> Self {
+        Self {
+            username: identifier.into(),
+            display_name: display_name.into(),
+            totp_enabled,
+        }
+    }
+
+    /// 账户主登录标识，兼容用户名、邮箱、手机号或工号。
+    pub fn identifier(&self) -> &str {
+        &self.username
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountTenant {
     pub id: String,

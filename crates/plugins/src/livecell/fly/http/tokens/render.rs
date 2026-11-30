@@ -73,7 +73,7 @@ pub(super) fn build_page(
     let impersonating = viewer.impersonator().is_some();
     if impersonating {
         let name = match profile.display_name.trim() {
-            "" => &profile.username,
+            "" => profile.identifier(),
             _ => &profile.display_name,
         };
         page = status::impersonating(page, words, name, accounts.path("stop-impersonating"));
@@ -93,7 +93,7 @@ pub(super) fn build_page(
     let list_html = token_list(accounts, words, tokens, csrf, view.return_to);
     page = status::attach_styles(page, &list_html);
     page = page
-        .user(&profile.display_name, &profile.username)
+        .user(&profile.display_name, profile.identifier())
         .card(
             t("fly-api-tokens-create-heading"),
             issue_form(accounts, words, csrf, impersonating, view),

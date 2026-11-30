@@ -147,12 +147,8 @@ pub fn placement_remediation() -> Option<String> {
 }
 
 /// 启动时写一次：每个对外 procedure 一行，最后点名对任何登录用户开放的名字。
-pub(crate) fn log_startup(config: &RpcConfig) {
-    let mut listed: Vec<_> = procedures()
-        .map(|registration| registration.descriptor)
-        .filter(|descriptor| !descriptor.internal)
-        .collect();
-    listed.sort_by_key(|descriptor| descriptor.name);
+pub(crate) fn log_startup(config: &RpcConfig, plugin_builtins: bool) {
+    let listed = crate::procedure::registry::public_list_with(plugin_builtins);
     for descriptor in &listed {
         let access = &descriptor.access;
         tracing::info!(

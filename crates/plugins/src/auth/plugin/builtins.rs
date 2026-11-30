@@ -1,4 +1,4 @@
-//! 内置公开 procedure：`auth.login` 与 `auth.login_two_factor`，与 HTTP `/login` 共享同一套 `accounts` 与 `auth_sessions` 服务。
+//! 内置公开 procedure：`auth.login` 与 `auth.login_two_factor`，仅在显式调用 `AuthPlugin::with_accounts()` 或注册 `AccountApiPlugin` 时对外暴露，与 HTTP `/login` 共享同一套 `accounts` 与 `auth_sessions` 服务。
 
 use crate::auth::{AppCtxAuth, AuthPrincipal, LoginOptions, LoginStep};
 use kxed_core::utoipa::{self, ToSchema};

@@ -134,15 +134,17 @@ pub(super) async fn revoke(
     signed_out(accounts, session, notice).await
 }
 
-/// 退出已清空 session，结果提示写进新的匿名 session，登录页读出后删除。
+/// 退出已清空 session，内置登录模式下把结果提示写进新的匿名 session 供登录页读出后删除。
 pub(super) async fn signed_out(
     accounts: &FlyAccounts,
     session: &Session,
     notice: &'static str,
 ) -> Result<Response, Failure> {
-    session.insert(super::session::NOTICE_KEY, notice).await?;
-    session.save().await?;
-    Ok(redirect(&accounts.path("login")))
+    if !accounts.uses_external_login() {
+        session.insert(super::session::NOTICE_KEY, notice).await?;
+        session.save().await?;
+    }
+    Ok(redirect(&accounts.login_path()))
 }
 
 fn disable_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), FieldIssue> {

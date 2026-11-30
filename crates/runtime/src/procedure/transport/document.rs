@@ -1,13 +1,23 @@
 //! `GET /_rpc/_describe` 与 `./app rpc describe` 用同一份文档：对外 procedure 的描述与 `api_version`，不含 role、permission 与 `can` 的值，外部 adapter 不泄漏内部授权名。
 
 use crate::procedure::description::is_wide_int64;
+use crate::procedure::registry::{plugin_builtins_active, public_list_with};
 use crate::procedure::{error_codes, public_list, schema, ProcedureDescriptor, ProcedureLayers};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 /// 对外 procedure 按名字排序，结果稳定可比；`errors` 是全部登记的错误码，客户端生成器据此产出错误码枚举。
 pub fn describe(api_version: u32, layers: Option<&ProcedureLayers>) -> Value {
-    let procedures: Vec<Value> = public_list()
+    describe_with(api_version, layers, plugin_builtins_active())
+}
+
+/// 按显式 `plugin_builtins` 开关生成描述文档，避免未启用内置账户表时导出 `auth.login` 与 `auth.login_two_factor`。
+pub(crate) fn describe_with(
+    api_version: u32,
+    layers: Option<&ProcedureLayers>,
+    plugin_builtins: bool,
+) -> Value {
+    let procedures: Vec<Value> = public_list_with(plugin_builtins)
         .into_iter()
         .map(|descriptor| {
             let mut view = descriptor.public_view(layers);
@@ -40,8 +50,12 @@ pub(crate) fn names() -> Vec<&'static str> {
 /// 启动期核对：每个对外 procedure 的 schema 都能规范化，且跨 procedure 合并后同名类型只有一种定义。
 /// 客户端生成器读 `_describe` 时按同一规则合并，冲突留到那时才报就晚了。
 pub fn validate() -> Result<(), String> {
+    validate_with(plugin_builtins_active())
+}
+
+pub(crate) fn validate_with(plugin_builtins: bool) -> Result<(), String> {
     let mut seen: BTreeMap<String, (&'static str, Value)> = BTreeMap::new();
-    for descriptor in public_list() {
+    for descriptor in public_list_with(plugin_builtins) {
         for (kind, source) in [("input", descriptor.input), ("output", descriptor.output)] {
             let set = schema::normalize(&source()).map_err(|reason| {
                 format!("procedure `{}`: {kind} schema {reason}", descriptor.name)

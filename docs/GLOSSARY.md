@@ -120,7 +120,7 @@
 | AppErr | 全框架统一的业务与 HTTP 错误类型：携带状态码、机器错误码 `AppErrCode`、字段校验详情（见 `Valid`）与 500 源码位置 `AppErrOrigin`，自动实现 `IntoResponse` 与 `CallFailure` 重试分类 | [SPEC 的 AppErr 与错误响应](SPEC.md#apperr-与错误响应) |
 | ErrorBody、FailureBody、ViolationBody | 跨协议统一序列化错误响应体：包含错误码、提示文本、字段违规明细 `ViolationBody` 与重试分类 `FailureBody`，可与 `AppErr` 无损互转并自动生成 OpenAPI Schema | [SPEC 的 AppErr 与错误响应](SPEC.md#apperr-与错误响应) |
 | ErrorCode、RegisteredErrorCode、error_code! | 用 `error_code!` 宏集中定义业务错误码常量（`ErrorCode`），编译期自动注册为 `RegisteredErrorCode` 并导出到接口文档，防止重名冲突 | [SPEC 的 AppErr 与错误响应](SPEC.md#apperr-与错误响应) |
-| RecentAuthVerifier | 敏感操作「近期刚输过密码」的校验接口，由 `AuthPlugin` 自动注入供 procedure 的 `recent_auth` 属性调用 | [SPEC 第 4 节](SPEC.md#4-入站执行模型) |
+| RecentAuthVerifier | 敏感操作「近期刚完成重认证（密码、资金密码、OTP 或自定义因子）」的校验接口，由 `AuthPlugin` 自动注入供 procedure 的 `recent_auth` 属性调用 | [SPEC 第 4 节](SPEC.md#4-入站执行模型) |
 | ArgSpec、ArgKind、ParsedArgs、ParseArg、Validate、ArgError、EchoOff | 自定义运维命令（`#[derive(Command)]`）的命令行参数解析组件：生成 `ArgSpec`（`ArgKind` 分 `Positional`、`Value`、`Flag`）与基于 `FromStr` 的 `Validate` / `ParseArg`，存入 `ParsedArgs`（解析错返 `ArgError` 退出 64；`EchoOff` 用于输密码时隐藏终端回显） | [命令教程](guide/04-commands.md) |
 | attempt | 后台任务的第几次执行尝试，每次失败重试或节点崩溃接管时递增，防止旧节点迟到的结果覆盖当前执行 | [TASK 第 4 节](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等) |
 | audit、#[audit]、Actor | 数据库表自动记录创建人、修改人、软删除时间的宏：实体加 `#[kxed::audit]` 后自动从当前登录者提取 `Actor` 并按 `ActorIdValue`（`Int`、`Uuid`、`Text`）生成 `Stamp` 写入 9 个审计列 | [AUDIT](AUDIT.md) |
@@ -128,6 +128,8 @@
 | AuthorizationService、AuthorizationError、ProcedureAuthorizer | 基于 URL 路径与 HTTP 方法的策略鉴权服务：`AuthorizationPlugin` 按 guard 编译访问规则并注册跨协议契约守卫 `ProcedureAuthorizer`，业务代码也可调 `ctx.authorization()?` 取 `AuthorizationService` 手动判定（失败返 `AuthorizationError`） | [authz README](../crates/plugins/docs/AUTHZ.md#http-graph-与-service) |
 | AuthSessions::record_login_rejection | 供自定义登录入口（如 Fly 登录页与 `FlyTwoFactor`）上报登录失败或限流的方法：按 `AppErr` 状态码自动发出 `LoginFailed`（401）或 `LoginRateLimited`（429）审计事件 | [AUTH 认证事件](../crates/plugins/docs/AUTH.md#认证事件) |
 | AuthObserver、AuthEvent、AuthPlugin::with_observer | 登录与会话安全事件监听器：实现 `AuthObserver` 并挂到 `AuthPlugin::with_observer`，即可异步接收登录、登出、撤销与限流等 `AuthEvent`（或用 `with_audit_log()` 直接落库） | [AUTH 认证事件](../crates/plugins/docs/AUTH.md#认证事件) |
+| AuthRateLimiter、AuthRateQuotas | 身份无关的三维登录与校验防撞库限流器：按来源（IP）、`(identifier, source)` 与 `identifier` 分别限流，供手机、邮箱、OAuth 或自定义凭证登录复用 | [AUTH 合同](../crates/plugins/docs/AUTH.md) |
+| BuiltinAccountsCapability | 内建账户表的能力标记：仅在显式启用 `AuthPlugin::with_accounts()` 或注册 `AccountApiPlugin` 时提供，用于控制内置 `auth.login` 与 `auth.login_two_factor` procedure 是否对外暴露 | [AUTH 合同](../crates/plugins/docs/AUTH.md) |
 | AuthSessions::impersonate、stop_impersonating、Identity::impersonator | 管理员模拟用户登录排障：经 `Policy<AuthPrincipal>` 授权后以目标用户身份操作，审计日志通过 `Identity::impersonator()`（Livecell 为 `Viewer::impersonator()`）如实记录真实管理员；Fly 用户页由 `UsersResource` 与 `AccountLinks` 内置支持 | [AUTH 模拟登录](../crates/plugins/docs/AUTH.md#模拟登录) |
 | AuthSessions、PasswordVerifier | 登录会话管理与密码哈希工具：`ctx.auth_sessions()?` 签发和撤销登录凭证；`ctx.password_verifier()?` 执行 Argon2id 密码哈希与校验，返回 `PasswordCheck`（`Invalid`、`Valid`、`Rehashed`）或 `PasswordVerifyError` | [认证教程](guide/07-auth.md#编写登录登出与二次密码确认) |
 | AuthStore、MemoryAuthStore、SqlAuthStore、SharedAuthStore | 登录会话与可撤销 Token 的底层存储：`AuthStore`（包装为 `SharedAuthStore`）内置内存版 `MemoryAuthStore` 与数据库版 `SqlAuthStore`（带 `AuthAudit`）；配套类型含 `AuthSessionInfo`（`AuthKind`）、`IssuedToken`、`LoginOptions`（`LoginPolicy`）、`RevokeScope`、`AuthSessionValidator` 及 `AuthError`（`UnavailableCause`） | [AUTH 存储与生命周期](../crates/plugins/docs/AUTH.md#存储与生命周期) |

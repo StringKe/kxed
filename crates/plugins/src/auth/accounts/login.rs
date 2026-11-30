@@ -1,5 +1,4 @@
 use super::entity::users;
-use super::limits::{ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA};
 use super::{new_stamp, unavailable, SeaOrmAccounts};
 use crate::auth::stateful::store::db_error_cause;
 use crate::auth::{
@@ -60,7 +59,7 @@ impl SeaOrmAccounts {
         Ok(AuthPrincipal::new(inserted.last_insert_id.to_string()).with_security_stamp(stamp))
     }
 
-    /// 按请求来源（IPv6 取 /64）校验配额并验证密码：查库前先扣 [`SOURCE_QUOTA`](super::SOURCE_QUOTA)（60 秒内满 20 次未成功返回 429，成功则退回），已存在用户名计入 [`LOGIN_QUOTA`] 与 [`ACCOUNT_LOGIN_QUOTA`]，未知用户名计入来源共用配额。
+    /// 按请求来源（IPv6 取 /64）校验配额并验证密码：查库前先扣 [`SOURCE_QUOTA`](super::SOURCE_QUOTA)（60 秒内满 20 次未成功返回 429，成功则退回），已存在用户名计入 [`LOGIN_QUOTA`](super::LOGIN_QUOTA) 与 [`ACCOUNT_LOGIN_QUOTA`](super::ACCOUNT_LOGIN_QUOTA)，未知用户名计入来源共用配额。
     /// 用户名不存在、密码错误与账户停用均执行等成本 Argon2id 运算并返回 401 `invalid_credentials`（401 与 429 均派发 `AuthEvent`）；哈希参数低于当前配置时按原存储哈希条件写回新哈希，启用 TOTP 的账户返回 [`LoginStep::Challenge`] 交 [`Self::verify`] 完成第二步。
     pub async fn login(&self, username: &str, password: SecretString) -> Result<LoginStep, AppErr> {
         let mut subject = None;
@@ -78,19 +77,18 @@ impl SeaOrmAccounts {
         password: SecretString,
         subject: &mut Option<String>,
     ) -> Result<LoginStep, AppErr> {
-        let source = self.admit_source().await?;
+        self.admit_source().await?;
         let found = self.find_by_username(username).await?;
         *subject = found.as_ref().map(|user| user.id.to_string());
-        let (name, account) = match &found {
-            Some(user) => (
-                self.admit_name(&user.username).await?,
-                self.admit_account(user.id).await?,
-            ),
+        match &found {
+            Some(user) => {
+                self.admit_name(&user.username).await?;
+                self.admit_account(user.id).await?;
+            }
             None => {
                 self.admit_unknown().await?;
-                (String::new(), String::new())
             }
-        };
+        }
         let stored = found.as_ref().map(|user| user.password_hash.clone());
         let check = self.passwords.verify_and_upgrade(password, stored).await?;
         let Some(user) = found.filter(|user| check.is_valid() && !user.disabled) else {
@@ -116,11 +114,7 @@ impl SeaOrmAccounts {
                 ),
             }
         }
-        let keys = [
-            (&LOGIN_QUOTA, name.as_str()),
-            (&ACCOUNT_LOGIN_QUOTA, account.as_str()),
-        ];
-        self.forgive(&source, keys).await;
+        self.forgive(&user.username, user.id).await;
         let principal =
             AuthPrincipal::new(user.id.to_string()).with_security_stamp(user.security_stamp);
         Ok(if user.totp_secret.is_some() {

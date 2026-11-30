@@ -1,4 +1,5 @@
 use super::{document, http, rest, summary, RpcConfig};
+use crate::procedure::registry::{public_list_with, PluginBuiltinsGuard};
 use crate::procedure::{
     has_user_external_procedures, procedures, rest_route_infos, validate_error_codes,
     verify_recent_auth, Delivery, ProcedureLayers, RecentAuthVerifier, RpcEndpoint,
@@ -8,7 +9,7 @@ use axum::http::Method;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult,
-    PluginRun, ProcessLocalProbe,
+    PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{AllowedOrigins, ConfigRepository, WsRoutes};
 use std::sync::Arc;
@@ -49,6 +50,7 @@ pub struct ProcedurePlugin {
     explicit_api_version: Option<u32>,
     plugin_builtins: bool,
     after: Vec<PluginId>,
+    builtins_guard: Option<PluginBuiltinsGuard>,
 }
 
 impl Default for ProcedurePlugin {
@@ -59,6 +61,7 @@ impl Default for ProcedurePlugin {
             explicit_api_version: None,
             plugin_builtins: false,
             after: Vec::new(),
+            builtins_guard: None,
         }
     }
 }
@@ -77,7 +80,7 @@ impl ProcedurePlugin {
         self
     }
 
-    /// 已注册自带对外内置 procedure 的官方插件（如 `AuthPlugin`）时一并挂载 `/_rpc`。
+    /// 显式启用依赖官方插件能力的内置 procedure（如 `AuthPlugin::with_accounts()` 或 `AccountApiPlugin` 对应的 `auth.login` 与 `auth.login_two_factor`），并一并挂载 `/_rpc`。
     #[must_use]
     pub fn with_plugin_builtins(mut self, enabled: bool) -> Self {
         self.plugin_builtins = enabled;
@@ -140,11 +143,12 @@ impl Plugin for ProcedurePlugin {
             router.check_local().map_err(summary::startup_conflict)?;
         }
         validate_error_codes().map_err(PluginError::config)?;
-        document::validate().map_err(PluginError::config)
+        document::validate_with(self.plugin_builtins).map_err(PluginError::config)
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let config = ctx.config::<RpcConfig>()?;
+        self.builtins_guard = Some(PluginBuiltinsGuard::acquire(self.plugin_builtins));
         #[cfg(feature = "procedure-client")]
         self.provide_router(ctx)?;
         if !has_external_transport(&config, self.explicit_api_version, self.plugin_builtins) {
@@ -156,11 +160,7 @@ impl Plugin for ProcedurePlugin {
         if let Ok(ws_routes) = ctx.require_state::<WsRoutes>() {
             crate::procedure::ws::mount(&ws_routes)?;
         }
-        for registration in procedures() {
-            let descriptor = registration.descriptor;
-            if descriptor.internal {
-                continue;
-            }
+        for descriptor in public_list_with(self.plugin_builtins) {
             for path in document::wide_integers(descriptor) {
                 tracing::warn!(
                     procedure = descriptor.name,
@@ -197,9 +197,14 @@ impl Plugin for ProcedurePlugin {
         let active =
             has_external_transport(&config, self.explicit_api_version, self.plugin_builtins);
         if active {
-            summary::log_startup(&config);
+            summary::log_startup(&config, self.plugin_builtins);
         }
-        let state = http::state_for(self.api_version, config.as_ref().clone(), origins);
+        let state = http::state_for(
+            self.api_version,
+            config.as_ref().clone(),
+            origins,
+            self.plugin_builtins,
+        );
         ctx.provide(state.clone())?;
         if !active {
             return Ok(());
@@ -208,5 +213,10 @@ impl Plugin for ProcedurePlugin {
         ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
             graphs.merge_main(mounted)
         })
+    }
+
+    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
+        self.builtins_guard.take();
+        Ok(())
     }
 }

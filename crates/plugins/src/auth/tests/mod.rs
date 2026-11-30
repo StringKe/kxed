@@ -16,7 +16,9 @@ mod observer;
 mod password;
 mod password_upgrade;
 mod policy;
+mod rate_limit;
 mod recent_auth;
+mod recent_auth_factors;
 #[cfg(feature = "auth-session")]
 mod recent_auth_layer;
 mod scope;

@@ -1,4 +1,5 @@
 mod actions;
+mod failure;
 pub(crate) mod forms;
 mod impersonate;
 mod pages;
@@ -12,25 +13,28 @@ mod words;
 use super::{session, FlyAccounts};
 use crate::session::Session;
 use axum::{
-    extract::{DefaultBodyLimit, Request, State},
+    extract::{DefaultBodyLimit, State},
     http::Method,
-    middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
     routing::get,
     Router,
 };
+#[cfg(feature = "fuzz")]
+use failure::Failed;
+use failure::{rejected, Failure};
 use kxed_core::command::RouteInfo;
 use kxed_livecell::fly::account::AccountError;
 use std::sync::Arc;
 use words::Words;
 
-/// 未登录用户必须能打开的账户页面。
-const ENTRY_PAGES: [&str; 2] = ["login", "challenge"];
+const PASSWORD_LOGIN: &str = "login";
+const CHALLENGE: &str = "challenge";
+const PASSWORD_ACTION: &str = "password";
 
-const SESSION_ACTIONS: [&str; 7] = [
+/// 与密码表单无关的会话内账户动作，外部登录模式同样保留。
+const SESSION_ACTIONS_COMMON: [&str; 6] = [
     "logout",
     "profile",
-    "password",
     "tenant",
     "totp-start",
     "totp-confirm",
@@ -54,14 +58,23 @@ pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static st
         .into_iter()
         .flatten();
     entry_pages(accounts)
-        .chain(SESSION_ACTIONS)
+        .chain(session_actions(accounts))
         .chain(IMPERSONATION)
         .chain(tokens)
 }
 
 fn entry_pages(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
-    let register = accounts.signup_open().then_some(REGISTER);
-    ENTRY_PAGES.into_iter().chain(register)
+    let login = (!accounts.uses_external_login()).then_some(PASSWORD_LOGIN);
+    let register = (!accounts.uses_external_login() && accounts.signup_open()).then_some(REGISTER);
+    login
+        .into_iter()
+        .chain(std::iter::once(CHALLENGE))
+        .chain(register)
+}
+
+fn session_actions(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
+    let password = (!accounts.uses_external_login()).then_some(PASSWORD_ACTION);
+    SESSION_ACTIONS_COMMON.into_iter().chain(password)
 }
 
 /// 登录后才有意义、带 GET 页面的账户路由；`logout` 与 `tenant` 的 GET 是 Panel 顶栏菜单链到的确认页。
@@ -75,8 +88,7 @@ pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
         .chain(SESSION_PAGES)
         .chain(IMPERSONATION)
         .chain(token_page);
-    let actions = SESSION_ACTIONS
-        .into_iter()
+    let actions = session_actions(accounts)
         .filter(|action| !SESSION_PAGES.contains(action))
         .chain(token_revoke);
     pages
@@ -88,11 +100,7 @@ pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
 pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
     let mut router = Router::new()
         .route(
-            &accounts.path("login"),
-            get(pages::login).post(actions::login),
-        )
-        .route(
-            &accounts.path("challenge"),
+            &accounts.path(CHALLENGE),
             get(pages::challenge).post(actions::challenge),
         )
         .route(&accounts.path("profile"), get(pages::profile))
@@ -106,9 +114,15 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
             &accounts.path("stop-impersonating"),
             get(impersonate::confirm_stop).post(impersonate::stop),
         );
-    if accounts.signup_open() {
-        let page = get(actions::register::page).post(actions::register::submit);
-        router = router.route(&accounts.path(REGISTER), page);
+    if !accounts.uses_external_login() {
+        router = router.route(
+            &accounts.path(PASSWORD_LOGIN),
+            get(pages::login).post(actions::login),
+        );
+        if accounts.signup_open() {
+            let page = get(actions::register::page).post(actions::register::submit);
+            router = router.route(&accounts.path(REGISTER), page);
+        }
     }
     if accounts.api_tokens_enabled() {
         router = router
@@ -121,7 +135,7 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
                 axum::routing::post(tokens::revoke),
             );
     }
-    for action in SESSION_ACTIONS {
+    for action in session_actions(&accounts) {
         router = router.route(
             &accounts.path(action),
             axum::routing::post(
@@ -140,175 +154,10 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
     router
         .layer(axum::middleware::from_fn_with_state(
             accounts.clone(),
-            recover,
+            failure::recover,
         ))
         .layer(DefaultBodyLimit::max(limit))
         .with_state(accounts)
-}
-
-pub(super) struct Failure(AccountError);
-
-impl From<AccountError> for Failure {
-    fn from(value: AccountError) -> Self {
-        Self(value)
-    }
-}
-
-impl From<crate::auth::AuthError> for Failure {
-    fn from(error: crate::auth::AuthError) -> Self {
-        Self(session::auth_error(error))
-    }
-}
-
-impl From<crate::session::SessionError> for Failure {
-    fn from(_: crate::session::SessionError) -> Self {
-        Self(AccountError::Unavailable)
-    }
-}
-
-impl Failure {
-    fn status(&self) -> axum::http::StatusCode {
-        use axum::http::StatusCode;
-        match self.0 {
-            AccountError::InvalidCredentials
-            | AccountError::SignedOut
-            | AccountError::ChallengeInvalid => StatusCode::UNAUTHORIZED,
-            AccountError::Denied | AccountError::CsrfRejected => StatusCode::FORBIDDEN,
-            AccountError::NotFound | AccountError::NotMember => StatusCode::NOT_FOUND,
-            AccountError::Conflict
-            | AccountError::UsernameTaken
-            | AccountError::Referenced
-            | AccountError::LastManager => StatusCode::CONFLICT,
-            AccountError::PasswordRejected | AccountError::InvalidName => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
-            AccountError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
-            AccountError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            _ => StatusCode::INTERNAL_SERVER_ERROR,
-        }
-    }
-}
-
-/// handler 里没有请求语言时先按英文出页，路由层 `recover` 再按请求语言与恢复入口重出一次。
-impl IntoResponse for Failure {
-    fn into_response(self) -> Response {
-        let mut response = self.page(&Words::english(), None);
-        response.extensions_mut().insert(Failed::Account(self.0));
-        response
-    }
-}
-
-impl Failure {
-    /// `recovery` 是恢复入口的地址与文案 key。
-    fn page(&self, words: &Words, recovery: Option<(String, &'static str)>) -> Response {
-        let message = words.error(self.0);
-        let block = status::failure(words, message, status::result_of(self.0), recovery);
-        let mut response = failure_page(words, block);
-        self.apply(&mut response);
-        response
-    }
-
-    /// 结论页与表单页共用：状态码与 Retry-After 一起写入。限流与存储暂不可用都是暂时状态，带 Retry-After 脚本与代理才不会立即重放；限流窗口由应用的 AccountService 决定，这里只给保守下限。
-    fn apply(&self, response: &mut Response) {
-        *response.status_mut() = self.status();
-        let seconds = match self.0 {
-            AccountError::RateLimited => RATE_LIMITED_RETRY_AFTER,
-            AccountError::Unavailable => crate::livecell::forward::RETRY_AFTER,
-            _ => return,
-        };
-        response.headers_mut().insert(
-            axum::http::header::RETRY_AFTER,
-            axum::http::HeaderValue::from_static(seconds),
-        );
-    }
-}
-
-const RATE_LIMITED_RETRY_AFTER: &str = "30";
-
-fn failure_page(words: &Words, block: kxed_livecell::Html) -> Response {
-    let title = words.t("fly-account-request-failed");
-    let page = status::with(words.page(title), block)
-        .class("kxed-fly")
-        .style(kxed_livecell::fly::ADMIN_STYLE);
-    protected(axum::response::Html(page.document("")).into_response())
-}
-
-/// handler 里没有账户路由前缀可用：先标记，再由路由层按失败种类补上恢复入口。
-#[derive(Clone, Copy)]
-enum Failed {
-    Account(AccountError),
-    /// 提取器拒绝的表单（413、415 或 422）不是账户 service 的结论，保留原状态码与表单文案。
-    Rejected(axum::http::StatusCode),
-}
-
-pub(super) fn rejected(status: axum::http::StatusCode) -> Response {
-    let mut response = rejected_page(&Words::english(), status, None);
-    response.extensions_mut().insert(Failed::Rejected(status));
-    response
-}
-
-fn rejected_page(
-    words: &Words,
-    status: axum::http::StatusCode,
-    recovery: Option<(String, &'static str)>,
-) -> Response {
-    let key = match status {
-        axum::http::StatusCode::PAYLOAD_TOO_LARGE => "fly-account-form-too-large",
-        _ => "fly-account-form-rejected",
-    };
-    let block = status::failure(
-        words,
-        words.t(key),
-        kxed_livecell::sdui::ResultStatus::Error,
-        recovery,
-    );
-    let mut response = failure_page(words, block);
-    *response.status_mut() = status;
-    response
-}
-
-async fn recover(
-    State(accounts): State<Arc<FlyAccounts>>,
-    request: Request,
-    next: Next,
-) -> Response {
-    let words = Words::negotiate(&accounts, request.headers());
-    let form = form_page(&accounts, request.uri().path());
-    let response = next.run(request).await;
-    let Some(failed) = response.extensions().get::<Failed>().copied() else {
-        return response;
-    };
-    let reload = (form, "fly-account-reload");
-    // 凭据失效、登录已结束、挑战过期与账户行已删除只能重新登录；表单过期或无法解析时重新打开提交它的那一页；其余错误回到账户页重试，账户页在未登录时会再转到登录页。
-    match failed {
-        Failed::Rejected(status) => rejected_page(&words, status, Some(reload)),
-        Failed::Account(error) => {
-            let recovery = match error {
-                AccountError::InvalidCredentials
-                | AccountError::SignedOut
-                | AccountError::ChallengeInvalid
-                | AccountError::Denied
-                | AccountError::NotFound => (accounts.path("login"), "fly-account-sign-in-again"),
-                AccountError::CsrfRejected => reload,
-                _ => (accounts.path("profile"), "fly-account-return"),
-            };
-            Failure(error).page(&words, Some(recovery))
-        }
-    }
-}
-
-/// 登录、两步验证、注册与令牌页各自有 GET 页面，其余动作的表单都在账户页上。
-fn form_page(accounts: &FlyAccounts, path: &str) -> String {
-    if accounts.api_tokens_enabled()
-        && (path == accounts.path("tokens") || path == accounts.path("tokens/revoke"))
-    {
-        return accounts.path("tokens");
-    }
-    ["login", "challenge", REGISTER]
-        .into_iter()
-        .map(|page| accounts.path(page))
-        .find(|page| page == path)
-        .unwrap_or_else(|| accounts.path("profile"))
 }
 
 pub(super) fn protected(mut response: Response) -> Response {
@@ -324,7 +173,7 @@ pub(super) fn protected(mut response: Response) -> Response {
 }
 
 /// 会话不再成立时认证记录可能已被撤销，分不出是退出、到期还是账户被删除，一律按登录已结束处理；用户这次没有输入凭据，不报 `InvalidCredentials`。
-pub(super) async fn authenticated(
+async fn authenticated(
     accounts: &FlyAccounts,
     session: &Session,
 ) -> Result<kxed_livecell::Viewer, Failure> {

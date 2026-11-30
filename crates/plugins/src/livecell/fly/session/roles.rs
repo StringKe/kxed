@@ -169,8 +169,9 @@ impl FlyAccounts {
         (!allowed.iter().any(|name| name == role)).then_some(allowed)
     }
 
-    /// 预检与 start 同一个判定：登记的租户角色要有管理员角色；没有 `with_operators` 时不涉及用户管理页，不再往下查。
+    /// 预检与 start 同一个判定：核对外部登录路径、API Token 能力目录与租户角色；没有 `with_operators` 时不涉及用户管理页，不再往下查。
     pub(in crate::livecell::fly) fn check_registration(&self) -> Result<(), String> {
+        self.check_external_login()?;
         if let Some(catalog) = self.api_tokens_catalog() {
             kxed_livecell::fly::account::validate_ability_catalog(catalog)?;
         }

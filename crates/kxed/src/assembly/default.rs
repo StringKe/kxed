@@ -209,11 +209,13 @@ impl DefaultAssembly {
         plugins.register(super::FlyInspectPlugin)?;
         // custom plugin 的 start 里 ctx.require_state::<RuntimeViewState>() 必须已可用，这条边不能靠注册下标在拓扑排序里打破平局来表达。
         let framework_plugins = plugins.registered_ids()?;
+        let custom_builtins = App::registry_serves_plugin_procedures(&custom);
         plugins.register_all_after(custom, framework_plugins)?;
 
         let mailbox_after = plugins.registered_ids()?;
-        let plugin_builtins =
-            app.serves_plugin_procedures() || App::has_plugin_procedures_in(&mailbox_after);
+        let plugin_builtins = custom_builtins
+            || app.serves_plugin_procedures()
+            || App::has_plugin_procedures_in(&mailbox_after);
         plugins.register(
             app.procedure_plugin_with(plugin_builtins)
                 .with_after_plugins(mailbox_after.clone()),

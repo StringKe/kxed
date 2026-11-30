@@ -1,7 +1,12 @@
 mod routes;
+mod visibility;
 
 pub use routes::{check_app_route_conflicts, rest_route_infos};
 use routes::{check_http_input_alignment, check_http_routes};
+pub(crate) use visibility::{
+    is_hidden_plugin_builtin, is_plugin_builtin, is_visible, plugin_builtins_active,
+    PluginBuiltinsGuard,
+};
 
 use super::{Caller, HttpMethod, ProcedureDescriptor, WireOutput};
 use axum::http::Method;
@@ -72,12 +77,13 @@ static BY_NAME: LazyLock<HashMap<&'static str, &'static ProcedureRegistration>> 
     });
 
 struct PublicHttpMatchers {
-    by_method: BTreeMap<HttpMethod, matchit::Router<&'static str>>,
+    by_method: BTreeMap<HttpMethod, matchit::Router<(&'static str, &'static str)>>,
     rpc_names: BTreeSet<&'static str>,
 }
 
 static PUBLIC_HTTP: LazyLock<PublicHttpMatchers> = LazyLock::new(|| {
-    let mut by_method: BTreeMap<HttpMethod, matchit::Router<&'static str>> = BTreeMap::new();
+    let mut by_method: BTreeMap<HttpMethod, matchit::Router<(&'static str, &'static str)>> =
+        BTreeMap::new();
     let mut rpc_names: BTreeSet<&'static str> = BTreeSet::new();
     for registration in procedures() {
         let descriptor = registration.descriptor;
@@ -91,7 +97,7 @@ static PUBLIC_HTTP: LazyLock<PublicHttpMatchers> = LazyLock::new(|| {
         let _ = by_method
             .entry(route.method)
             .or_default()
-            .insert(route.path, route.path);
+            .insert(route.path, (route.path, descriptor.name));
     }
     PublicHttpMatchers {
         by_method,
@@ -103,8 +109,19 @@ pub fn procedures() -> impl Iterator<Item = &'static ProcedureRegistration> {
     inventory::iter::<ProcedureRegistration>.into_iter()
 }
 
-pub fn find(name: &str) -> Option<&'static ProcedureRegistration> {
+pub(crate) fn find_raw(name: &str) -> Option<&'static ProcedureRegistration> {
     BY_NAME.get(name).copied()
+}
+
+pub(crate) fn find_visible(
+    name: &str,
+    plugin_builtins: bool,
+) -> Option<&'static ProcedureRegistration> {
+    find_raw(name).filter(|registration| is_visible(registration.descriptor, plugin_builtins))
+}
+
+pub fn find(name: &str) -> Option<&'static ProcedureRegistration> {
+    find_raw(name).filter(|registration| !is_hidden_plugin_builtin(registration.descriptor.name))
 }
 
 /// 当前二进制是否声明了应用自己的对外 procedure（不含框架内置的 `session.*`、`upload.*`、`task.*`、`auth.*`、`ops.*`）。
@@ -118,11 +135,15 @@ pub fn has_user_external_procedures() -> bool {
     })
 }
 
-/// 对外 procedure（不含 `internal`），按名字排序；`_describe`、OpenAPI、命令与各适配器的列表都取这一份。
+/// 对外 procedure（不含 `internal` 与未启用的官方插件内置 procedure），按名字排序；`_describe`、OpenAPI、命令与各适配器的列表都取这一份。
 pub fn public_list() -> Vec<&'static ProcedureDescriptor> {
+    public_list_with(plugin_builtins_active())
+}
+
+pub(crate) fn public_list_with(plugin_builtins: bool) -> Vec<&'static ProcedureDescriptor> {
     let mut listed: Vec<&'static ProcedureDescriptor> = procedures()
         .map(|registration| registration.descriptor)
-        .filter(|descriptor| !descriptor.internal)
+        .filter(|descriptor| is_visible(descriptor, plugin_builtins))
         .collect();
     listed.sort_by_key(|descriptor| descriptor.name);
     listed
@@ -145,8 +166,11 @@ pub struct RpcEndpoint {
 
 /// `public` procedure 在 `/_rpc/{name}` 上的精确路径列表（不含 REST 路径，避免被前缀表当作子树放行）。
 pub fn public_rpc_paths() -> impl Iterator<Item = String> {
+    let builtins = plugin_builtins_active();
     procedures()
-        .filter(|registration| registration.descriptor.public && !registration.descriptor.internal)
+        .filter(move |registration| {
+            registration.descriptor.public && is_visible(registration.descriptor, builtins)
+        })
         .map(|registration| format!("{RPC_PREFIX}/{}", registration.descriptor.name))
 }
 
@@ -157,7 +181,7 @@ pub fn matches_public_rpc_or_asset(canonical_path: &str) -> bool {
     }
     canonical_path
         .strip_prefix("/_rpc/")
-        .is_some_and(|name| PUBLIC_HTTP.rpc_names.contains(name))
+        .is_some_and(|name| !is_hidden_plugin_builtin(name) && PUBLIC_HTTP.rpc_names.contains(name))
 }
 
 /// 按 HTTP 方法与解码后的路径判断是否命中匿名可达的 procedure 入口（含 `/_rpc/_client.js`、`/_rpc/ws`、`POST /_rpc/{public_name}` 以及 `public` procedure 对应 HTTP 方法的 REST 路由）。
@@ -178,9 +202,9 @@ pub fn matches_public_http_request(method: &Method, raw_path: &str, canonical_pa
     }
     if *method == Method::POST
         && raw_path.starts_with("/_rpc/")
-        && canonical_path
-            .strip_prefix("/_rpc/")
-            .is_some_and(|name| PUBLIC_HTTP.rpc_names.contains(name))
+        && canonical_path.strip_prefix("/_rpc/").is_some_and(|name| {
+            !is_hidden_plugin_builtin(name) && PUBLIC_HTTP.rpc_names.contains(name)
+        })
     {
         return true;
     }
@@ -192,7 +216,9 @@ pub fn matches_public_http_request(method: &Method, raw_path: &str, canonical_pa
         .get(&http_method)
         .is_some_and(
             |router| match (router.at(canonical_path), router.at(raw_path)) {
-                (Ok(canonical), Ok(raw)) => *canonical.value == *raw.value,
+                (Ok(canonical), Ok(raw)) => {
+                    *canonical.value == *raw.value && !is_hidden_plugin_builtin(canonical.value.1)
+                }
                 _ => false,
             },
         )
