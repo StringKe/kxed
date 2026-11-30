@@ -15,6 +15,7 @@
 //! }
 //! ```
 
+mod cache;
 mod client_hints;
 mod config;
 mod ctx;

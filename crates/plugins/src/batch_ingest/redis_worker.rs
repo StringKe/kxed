@@ -1,13 +1,12 @@
 //! Redis Streams 消费组后台协程：负责 `XGROUP CREATE`、`XAUTOCLAIM` 崩溃接管、`XREADGROUP` 攒批落库与 `XACK` 确认。
 
-use crate::batch_ingest::flush_engine::FlushEngine;
+use crate::batch_ingest::flush_engine::{FlushEngine, TrackedItem};
 use crate::batch_ingest::redis_buffer::RedisPipelineInner;
 use crate::batch_ingest::redis_protocol::{RedisStreamEntry, RedisStreamEnvelope};
-use crate::batch_ingest::{BackpressurePolicy, BatchIngestError};
+use crate::batch_ingest::{BatchIngestError, DeadLetterKind, DeadLetterPolicy};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
-use tokio_util::sync::CancellationToken;
 
 struct PendingRecord<T> {
     id: String,
@@ -205,16 +204,31 @@ async fn ingest_stream_entries<T: Clone + Send + 'static>(
                     seen_at: now,
                 });
             }
-            Err(error) => {
-                inner.counters.record_dead_letter(1);
-                tracing::error!(
-                    pipeline = %inner.pipeline,
-                    stream_id = %entry.id,
-                    error = %error,
-                    "corrupted redis stream record skipped and acknowledged"
-                );
-                bad_ids.push(entry.id);
-            }
+            Err(error) => match inner.config.dead_letter_policy {
+                DeadLetterPolicy::LogAndDrop => {
+                    inner.counters.record_dead_letter(1);
+                    tracing::error!(
+                        pipeline = %inner.pipeline,
+                        stream_key = %inner.stream_key,
+                        stream_id = %entry.id,
+                        kind = ?DeadLetterKind::Corrupted,
+                        error = %error,
+                        "corrupted redis stream record skipped and acknowledged"
+                    );
+                    bad_ids.push(entry.id);
+                }
+                DeadLetterPolicy::RequireSink => {
+                    // 防丢策略下禁止静默确认无法解码的损坏记录，保留在 PEL 供人工排查。
+                    tracing::error!(
+                        pipeline = %inner.pipeline,
+                        stream_key = %inner.stream_key,
+                        stream_id = %entry.id,
+                        kind = ?DeadLetterKind::Corrupted,
+                        error = %error,
+                        "corrupted redis stream record left unacknowledged (dead_letter_policy = require_sink)"
+                    );
+                }
+            },
         }
     }
     if !bad_ids.is_empty() {
@@ -233,75 +247,43 @@ async fn flush_pending_records<T: Clone + Send + 'static>(
     drain_deadline: Option<Instant>,
 ) {
     let batch = std::mem::take(pending);
-    let ids: Vec<String> = batch.iter().map(|record| record.id.clone()).collect();
-    let items: Vec<T> = batch.into_iter().map(|record| record.item).collect();
-    let _ = engine.flush_batch(items, drain_deadline).await;
+    let total_count = batch.len();
+    let tracked = batch
+        .into_iter()
+        .enumerate()
+        .map(|(index, record)| TrackedItem {
+            index,
+            record_id: Some(record.id),
+            item: record.item,
+        })
+        .collect();
+    let outcome = engine.flush_tracked(tracked, drain_deadline).await;
     *pending_bytes = 0;
     inner.counters.set_buffered(0, 0);
+    if outcome.unacked_dead_letter_items > 0 {
+        tracing::warn!(
+            pipeline = %inner.pipeline,
+            stream_key = %inner.stream_key,
+            total_count,
+            acked_count = outcome.ackable_ids.len(),
+            unacked_count = outcome.unacked_dead_letter_items,
+            "leaving redis stream records unacknowledged in PEL after dead letter failure or policy refusal"
+        );
+    }
+    if outcome.ackable_ids.is_empty() {
+        return;
+    }
     if let Err(error) = inner
         .transport
-        .xack(&inner.stream_key, &inner.group, &ids)
+        .xack(&inner.stream_key, &inner.group, &outcome.ackable_ids)
         .await
     {
-        tracing::warn!(pipeline = %inner.pipeline, count = ids.len(), error = %error, "redis XACK after batch flush failed");
-    }
-}
-
-pub(crate) async fn ensure_stream_capacity<T: Clone + Send + 'static>(
-    inner: &RedisPipelineInner<T>,
-    add_items: usize,
-    limit: Instant,
-    cancellation: Option<&CancellationToken>,
-) -> Result<(), BatchIngestError> {
-    loop {
-        if inner.draining.load(Ordering::Acquire) {
-            inner.counters.record_enqueue("draining", add_items as u64);
-            return Err(BatchIngestError::Draining {
-                pipeline: inner.pipeline.clone(),
-            });
-        }
-        let len = inner
-            .transport
-            .xlen(&inner.stream_key)
-            .await
-            .map_err(|message| BatchIngestError::BackendUnavailable {
-                pipeline: inner.pipeline.clone(),
-                message,
-            })?;
-        if len.saturating_add(add_items) <= inner.config.redis_stream_max_len {
-            return Ok(());
-        }
-        if inner.config.backpressure == BackpressurePolicy::Reject {
-            inner
-                .counters
-                .record_enqueue("overloaded", add_items as u64);
-            return Err(BatchIngestError::Overloaded {
-                pipeline: inner.pipeline.clone(),
-                buffered_items: len,
-                buffered_bytes: 0,
-            });
-        }
-        if Instant::now() >= limit {
-            inner.counters.record_enqueue("timeout", add_items as u64);
-            return Err(BatchIngestError::DeadlineExceeded {
-                pipeline: inner.pipeline.clone(),
-            });
-        }
-        let pause = inner
-            .config
-            .redis_poll_interval
-            .min(limit.saturating_duration_since(Instant::now()));
-        if let Some(token) = cancellation {
-            tokio::select! {
-                () = token.cancelled() => {
-                    inner.counters.record_enqueue("cancelled", add_items as u64);
-                    return Err(BatchIngestError::DeadlineExceeded { pipeline: inner.pipeline.clone() });
-                }
-                () = tokio::time::sleep(pause) => {}
-            }
-        } else {
-            tokio::time::sleep(pause).await;
-        }
+        tracing::warn!(
+            pipeline = %inner.pipeline,
+            count = outcome.ackable_ids.len(),
+            error = %error,
+            "redis XACK after batch flush failed"
+        );
     }
 }
 

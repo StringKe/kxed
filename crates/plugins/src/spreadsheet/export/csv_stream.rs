@@ -188,7 +188,7 @@ where
     }
 }
 
-fn encode_csv_header(
+pub(crate) fn encode_csv_header(
     headers: &[String],
     options: &ExportOptions,
 ) -> Result<Vec<u8>, SpreadsheetError> {
@@ -201,7 +201,7 @@ fn encode_csv_header(
     writer.into_inner()
 }
 
-fn encode_csv_rows<T>(
+pub(crate) fn encode_csv_rows<T>(
     items: &[T],
     map_row: &impl Fn(&T) -> Vec<CellValue>,
     options: &ExportOptions,

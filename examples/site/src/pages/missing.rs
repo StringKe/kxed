@@ -8,9 +8,12 @@ use kxed::plugins::livecell::elements::{
     HtmlArticle, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlSpan, ToHtml,
 };
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, EventCtx, GlobalSearchState, Html, LiveComponent, LiveResult, RenderCtx,
+    ComponentEvent, EventCtx, GlobalSearchState, HeadTag, Html, LiveComponent, LiveResult,
+    RenderCtx,
 };
 
+const TITLE: &str = "找不到页面 - kxed";
+const DESCRIPTION: &str = "没有这个页面，可以从文档首页或搜索找到要看的内容。";
 const MISSING_ART: &str = include_str!("../../assets/missing.svg");
 
 pub struct MissingPage {
@@ -29,7 +32,11 @@ impl MissingPage {
 
 impl LiveComponent for MissingPage {
     fn title(&self) -> Option<String> {
-        Some("找不到页面 - kxed".into())
+        Some(TITLE.into())
+    }
+
+    fn head(&self) -> Vec<HeadTag> {
+        PageMeta::unlisted(DESCRIPTION).head_tags(TITLE)
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
@@ -42,7 +49,6 @@ impl LiveComponent for MissingPage {
             Shell {
                 library: &self.site.library,
                 place: Place::Missing,
-                meta: PageMeta::unlisted("没有这个页面，可以从文档首页或搜索找到要看的内容。"),
                 search: &self.search,
                 sidebar: None,
                 main: view(&self.site.library),

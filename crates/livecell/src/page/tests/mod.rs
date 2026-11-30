@@ -1,3 +1,5 @@
+mod head;
+
 use super::*;
 
 fn mounted() -> MountedPage {
@@ -98,16 +100,19 @@ fn the_page_root_carries_the_mounted_notice_copy() {
 fn head_script_content_keeps_operators_and_escapes_only_raw_end_tags() {
     let layout = Layout::new().with_head(|head| {
         head.push(HeadTag::Script {
-            attributes: [("type".to_string(), "application/json".to_string())].into(),
-            content: Some(r#"if (1 < 2) { window.value = "</ScRiPt>" }"#),
+            attributes: [("type".to_string(), "text/javascript".to_string())].into(),
+            content: Some(std::borrow::Cow::Borrowed(
+                r#"if (1 < 2) { window.value = "</ScRiPt><!--" }"#,
+            )),
         })
     });
     let mounted = mounted();
     let rendered = layout.document("inline", &mounted).to_html().unwrap();
 
     assert!(rendered.contains(r#"if (1 < 2)"#));
-    assert!(rendered.contains(r#"\x3c/ScRiPt>"#));
-    assert!(!rendered.contains(r#""</ScRiPt>""#));
+    assert!(rendered.contains(r#"\x3c/ScRiPt>\x3c!--"#));
+    assert!(!rendered.contains(r#""</ScRiPt>"#));
+    assert!(!rendered.contains("<!--"));
 }
 
 #[test]

@@ -1,9 +1,12 @@
 //! 刷批重试与二分拆条隔离引擎：复用 `kxed_utils::retry::BackoffPolicy` 处理临时故障，对毒丸批次自动二分隔离坏记录。
 
+mod dead_letter;
+#[cfg(test)]
+mod dead_letter_tests;
+
 use crate::batch_ingest::metrics::PipelineCounters;
 use crate::batch_ingest::{
     BatchDeadLetterSink, BatchFlushError, BatchIngestConfig, BatchSink, DeadLetterKind,
-    DeadLetterReason,
 };
 use kxed_core::AppCtx;
 use kxed_utils::retry::{BackoffPolicy, JitterMode, Retryable};
@@ -11,28 +14,37 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// 携带批次序号与可选持久化记录标识（如 Redis Stream ID）的待刷盘条目。
+pub(crate) struct TrackedItem<T> {
+    pub(crate) index: usize,
+    pub(crate) record_id: Option<String>,
+    pub(crate) item: T,
+}
+
 /// 单批刷盘执行汇总。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct FlushOutcome {
     pub(crate) flushed_items: usize,
     pub(crate) dead_letter_items: usize,
+    pub(crate) unacked_dead_letter_items: usize,
     pub(crate) split_count: usize,
+    pub(crate) ackable_ids: Vec<String>,
 }
 
 enum SubBatchResult<T> {
-    Ok(usize),
+    Ok(Vec<TrackedItem<T>>),
     Poisoned {
-        items: Vec<T>,
+        items: Vec<TrackedItem<T>>,
         message: String,
         attempts: u32,
     },
     RetriesExhausted {
-        items: Vec<T>,
+        items: Vec<TrackedItem<T>>,
         message: String,
         attempts: u32,
     },
     Fatal {
-        items: Vec<T>,
+        items: Vec<TrackedItem<T>>,
         message: String,
         attempts: u32,
     },
@@ -77,11 +89,28 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
         batch: Vec<T>,
         drain_deadline: Option<Instant>,
     ) -> FlushOutcome {
+        let tracked = batch
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| TrackedItem {
+                index,
+                record_id: None,
+                item,
+            })
+            .collect();
+        self.flush_tracked(tracked, drain_deadline).await
+    }
+
+    pub(crate) async fn flush_tracked(
+        &self,
+        batch: Vec<TrackedItem<T>>,
+        drain_deadline: Option<Instant>,
+    ) -> FlushOutcome {
         let mut outcome = FlushOutcome::default();
         if batch.is_empty() {
             return outcome;
         }
-        let mut stack: Vec<(Vec<T>, bool)> = vec![(batch, false)];
+        let mut stack: Vec<(Vec<TrackedItem<T>>, bool)> = vec![(batch, false)];
         while let Some((items, split_probe)) = stack.pop() {
             if items.is_empty() {
                 continue;
@@ -95,8 +124,13 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                 .flush_sub_batch(items, max_retries, drain_deadline)
                 .await
             {
-                SubBatchResult::Ok(count) => {
-                    outcome.flushed_items += count;
+                SubBatchResult::Ok(flushed) => {
+                    outcome.flushed_items += flushed.len();
+                    for entry in flushed {
+                        if let Some(id) = entry.record_id {
+                            outcome.ackable_ids.push(id);
+                        }
+                    }
                 }
                 SubBatchResult::Poisoned {
                     mut items,
@@ -116,9 +150,14 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                         stack.push((right, false));
                         stack.push((items, false));
                     } else {
-                        outcome.dead_letter_items += items.len();
-                        self.dead_letter_all(items, DeadLetterKind::Poisoned, &message, attempts)
-                            .await;
+                        self.dead_letter_tracked(
+                            items,
+                            DeadLetterKind::Poisoned,
+                            &message,
+                            attempts,
+                            &mut outcome,
+                        )
+                        .await;
                     }
                 }
                 SubBatchResult::RetriesExhausted {
@@ -139,12 +178,12 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                         stack.push((right, true));
                         stack.push((items, true));
                     } else {
-                        outcome.dead_letter_items += items.len();
-                        self.dead_letter_all(
+                        self.dead_letter_tracked(
                             items,
                             DeadLetterKind::RetriesExhausted,
                             &message,
                             attempts,
+                            &mut outcome,
                         )
                         .await;
                     }
@@ -154,9 +193,14 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                     message,
                     attempts,
                 } => {
-                    outcome.dead_letter_items += items.len();
-                    self.dead_letter_all(items, DeadLetterKind::Fatal, &message, attempts)
-                        .await;
+                    self.dead_letter_tracked(
+                        items,
+                        DeadLetterKind::Fatal,
+                        &message,
+                        attempts,
+                        &mut outcome,
+                    )
+                    .await;
                 }
             }
         }
@@ -165,7 +209,7 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
 
     async fn flush_sub_batch(
         &self,
-        items: Vec<T>,
+        items: Vec<TrackedItem<T>>,
         max_retries: u32,
         drain_deadline: Option<Instant>,
     ) -> SubBatchResult<T> {
@@ -173,15 +217,16 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
             .with_jitter(JitterMode::Equal);
         let mut attempt = 0_u32;
         loop {
+            let raw_items: Vec<T> = items.iter().map(|entry| entry.item.clone()).collect();
             let started = Instant::now();
-            let result = self.sink.flush(&self.ctx, items.clone()).await;
+            let result = self.sink.flush(&self.ctx, raw_items).await;
             let elapsed = started.elapsed();
             match result {
                 Ok(()) => {
                     let count = items.len();
                     self.counters
                         .record_flush_outcome("ok", elapsed, count as u64);
-                    return SubBatchResult::Ok(count);
+                    return SubBatchResult::Ok(items);
                 }
                 Err(BatchFlushError::Poisoned { message }) => {
                     self.counters.record_flush_outcome("poisoned", elapsed, 0);
@@ -233,31 +278,6 @@ impl<T: Clone + Send + 'static> FlushEngine<T> {
                     };
                 }
             }
-        }
-    }
-
-    async fn dead_letter_all(
-        &self,
-        items: Vec<T>,
-        kind: DeadLetterKind,
-        message: &str,
-        attempts: u32,
-    ) {
-        self.counters.record_dead_letter(items.len() as u64);
-        if let Some(dead_letter) = &self.dead_letter {
-            for item in items {
-                let reason = DeadLetterReason::new(&self.pipeline, kind, message, attempts);
-                dead_letter.record(&self.ctx, item, reason).await;
-            }
-        } else {
-            tracing::error!(
-                pipeline = %self.pipeline,
-                kind = ?kind,
-                count = items.len(),
-                attempts,
-                error = %message,
-                "batch ingest records routed to dead letter without a BatchDeadLetterSink"
-            );
         }
     }
 

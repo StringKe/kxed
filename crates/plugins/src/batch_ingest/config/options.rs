@@ -2,6 +2,7 @@
 
 use super::{
     check_batch_ingest_config, BackpressurePolicy, BatchIngestBackendKind, BatchIngestConfig,
+    DeadLetterPolicy,
 };
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ pub struct BatchPipelineOptions {
     pub initial_backoff: Option<Duration>,
     pub max_backoff: Option<Duration>,
     pub isolate_poisoned: Option<bool>,
+    pub dead_letter_policy: Option<DeadLetterPolicy>,
     pub drain_timeout: Option<Duration>,
     pub redis_stream_max_len: Option<usize>,
     pub redis_consumer_group: Option<String>,
@@ -106,6 +108,12 @@ impl BatchPipelineOptions {
     }
 
     #[must_use]
+    pub fn with_dead_letter_policy(mut self, dead_letter_policy: DeadLetterPolicy) -> Self {
+        self.dead_letter_policy = Some(dead_letter_policy);
+        self
+    }
+
+    #[must_use]
     pub fn with_drain_timeout(mut self, drain_timeout: Duration) -> Self {
         self.drain_timeout = Some(drain_timeout);
         self
@@ -173,6 +181,9 @@ impl BatchPipelineOptions {
         }
         if let Some(value) = self.isolate_poisoned {
             merged.isolate_poisoned = value;
+        }
+        if let Some(value) = self.dead_letter_policy {
+            merged.dead_letter_policy = value;
         }
         if let Some(value) = self.drain_timeout {
             merged.drain_timeout = value;

@@ -2,115 +2,13 @@ use crate::{elements::validate_name, escape_attribute, escape_text, Html, HtmlHt
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
+mod head;
 #[cfg(test)]
 mod tests;
 mod theme;
+
+pub use head::HeadTag;
 pub use theme::{THEME_ATTRIBUTE, THEME_STORAGE_KEY};
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum HeadTag {
-    Meta(BTreeMap<String, String>),
-    Link(BTreeMap<String, String>),
-    Style {
-        attributes: BTreeMap<String, String>,
-        content: &'static str,
-    },
-    Script {
-        attributes: BTreeMap<String, String>,
-        content: Option<&'static str>,
-    },
-}
-
-impl HeadTag {
-    pub fn charset(value: impl Into<String>) -> Self {
-        Self::Meta(BTreeMap::from([("charset".to_string(), value.into())]))
-    }
-
-    pub fn meta_name(name: impl Into<String>, content: impl Into<String>) -> Self {
-        Self::Meta(BTreeMap::from([
-            ("content".to_string(), content.into()),
-            ("name".to_string(), name.into()),
-        ]))
-    }
-
-    pub fn link(rel: impl Into<String>, href: impl Into<String>) -> Self {
-        Self::Link(BTreeMap::from([
-            ("href".to_string(), href.into()),
-            ("rel".to_string(), rel.into()),
-        ]))
-    }
-
-    pub fn attributes_mut(&mut self) -> Option<&mut BTreeMap<String, String>> {
-        match self {
-            Self::Meta(attributes) | Self::Link(attributes) | Self::Script { attributes, .. } => {
-                Some(attributes)
-            }
-            Self::Style { attributes, .. } => Some(attributes),
-        }
-    }
-
-    /// 是否为同步配色脚本 `assets/theme.js`：没有 runtime 的宿主页面只带它，跟随访客选过的明暗方案。
-    pub fn is_theme_script(&self) -> bool {
-        matches!(self, Self::Script { attributes, .. }
-            if attributes.get("data-kxed-asset").is_some_and(|key| key.starts_with("script:file:assets/theme.js:")))
-    }
-
-    /// 单独渲染一个 head 元素，供没有页面连接、不经 `Document` 输出的宿主页面使用。
-    pub fn to_html(&self) -> Result<String, DocumentError> {
-        let attributes = match self {
-            Self::Meta(attributes) | Self::Link(attributes) => attributes,
-            Self::Script { attributes, .. } | Self::Style { attributes, .. } => attributes,
-        };
-        validate_attributes(attributes)?;
-        let mut output = String::new();
-        self.write(&mut output);
-        Ok(output)
-    }
-
-    fn write(&self, output: &mut String) {
-        match self {
-            Self::Meta(attributes) => write_void_tag(output, "meta", attributes),
-            Self::Link(attributes) => write_void_tag(output, "link", attributes),
-            Self::Style {
-                attributes,
-                content,
-            } => {
-                output.push_str("<style");
-                write_attributes(output, attributes);
-                output.push('>');
-                output.push_str(&escape_raw_end_tag(content, "style", "\\3C "));
-                output.push_str("</style>");
-            }
-            Self::Script {
-                attributes,
-                content,
-            } => {
-                output.push_str("<script");
-                write_attributes(output, attributes);
-                output.push('>');
-                if let Some(content) = content {
-                    output.push_str(&escape_raw_end_tag(content, "script", "\\x3c"));
-                }
-                output.push_str("</script>");
-            }
-        }
-    }
-}
-
-fn escape_raw_end_tag(content: &str, tag: &str, escaped_less_than: &str) -> String {
-    let lower = content.to_ascii_lowercase();
-    let needle = format!("</{tag}");
-    let mut output = String::with_capacity(content.len());
-    let mut cursor = 0;
-    while let Some(relative) = lower[cursor..].find(&needle) {
-        let index = cursor + relative;
-        output.push_str(&content[cursor..index]);
-        output.push_str(escaped_less_than);
-        cursor = index + 1;
-    }
-    output.push_str(&content[cursor..]);
-    output
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Slot {
@@ -216,16 +114,20 @@ impl Document {
         self.body_attributes.insert(name.into(), value.into());
     }
 
+    /// 写入或按唯一键覆盖一个 `<head>` 标签，规则见 [`HeadTag::upsert`]。
+    pub fn upsert_head(&mut self, tag: HeadTag) {
+        HeadTag::upsert(&mut self.head, tag);
+    }
+
+    /// 把一组 `<head>` 标签合并进文档，同名标签自动覆盖既有值，规则见 [`HeadTag::merge`]。
+    pub fn merge_head(&mut self, tags: impl IntoIterator<Item = HeadTag>) {
+        HeadTag::merge(&mut self.head, tags);
+    }
+
     fn validate(&self) -> Result<(), DocumentError> {
         validate_attributes(&self.body_attributes)?;
         for tag in &self.head {
-            if let Some(attributes) = match tag {
-                HeadTag::Meta(attributes) | HeadTag::Link(attributes) => Some(attributes),
-                HeadTag::Script { attributes, .. } => Some(attributes),
-                HeadTag::Style { attributes, .. } => Some(attributes),
-            } {
-                validate_attributes(attributes)?;
-            }
+            validate_attributes(tag.attributes())?;
         }
         for (index, slot) in self.body.iter().enumerate() {
             validate_name(&slot.tag).map_err(|_| DocumentError::InvalidTag(slot.tag.clone()))?;
@@ -275,13 +177,6 @@ impl Display for DocumentError {
 }
 
 impl std::error::Error for DocumentError {}
-
-fn write_void_tag(output: &mut String, name: &str, attributes: &BTreeMap<String, String>) {
-    output.push('<');
-    output.push_str(name);
-    write_attributes(output, attributes);
-    output.push('>');
-}
 
 fn write_attributes(output: &mut String, attributes: &BTreeMap<String, String>) {
     for (name, value) in attributes {

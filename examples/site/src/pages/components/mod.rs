@@ -13,10 +13,11 @@ use kxed::plugins::livecell::elements::{
     HtmlSection, HtmlSpan, HtmlSummary, ToHtml,
 };
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, EventCtx, GlobalSearchState, Html, LiveComponent, LiveResult, MountCtx,
-    RenderCtx, StreamItem, StreamSpec,
+    ComponentEvent, EventCtx, GlobalSearchState, HeadTag, Html, LiveComponent, LiveResult,
+    MountCtx, RenderCtx, StreamItem, StreamSpec,
 };
 
+const TITLE: &str = "组件库 - kxed";
 const DESCRIPTION: &str = "在一个页面里实时体验 kxed 全部 SDUI 组件：Apache ECharts 6.1 全图谱、原生 Canvas 页面热力图、数据表格、层级树、表单字段、编辑器、布局与浮层。";
 
 pub struct ComponentsPage {
@@ -52,7 +53,11 @@ impl LiveComponent for ComponentsPage {
     }
 
     fn title(&self) -> Option<String> {
-        Some("组件库 - kxed".to_owned())
+        Some(TITLE.to_owned())
+    }
+
+    fn head(&self) -> Vec<HeadTag> {
+        PageMeta::new("/components", DESCRIPTION).head_tags(TITLE)
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
@@ -100,7 +105,6 @@ impl LiveComponent for ComponentsPage {
             Shell {
                 library: &self.site.library,
                 place: Place::Components,
-                meta: PageMeta::new("/components", DESCRIPTION),
                 search: &self.search,
                 sidebar: Some(components_sidebar(self.active_group)),
                 main,

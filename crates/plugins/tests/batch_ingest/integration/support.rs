@@ -158,8 +158,14 @@ impl RecordingDeadLetter {
 
 #[async_trait]
 impl BatchDeadLetterSink<TrackEvent> for RecordingDeadLetter {
-    async fn record(&self, _ctx: &AppCtx, item: TrackEvent, reason: DeadLetterReason) {
+    async fn record(
+        &self,
+        _ctx: &AppCtx,
+        item: TrackEvent,
+        reason: DeadLetterReason,
+    ) -> Result<(), String> {
         self.records.lock().push((item, reason));
+        Ok(())
     }
 }
 

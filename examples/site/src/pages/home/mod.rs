@@ -14,12 +14,13 @@ use kxed::plugins::livecell::elements::{
     HtmlA, HtmlButton, HtmlCode, HtmlDiv, HtmlH1, HtmlH2, HtmlP, HtmlSection, HtmlSpan, ToHtml,
 };
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, EventCtx, GlobalSearchState, Html, LiveComponent, LiveResult, MountCtx,
-    RenderCtx, StreamItem, StreamSpec,
+    ComponentEvent, EventCtx, GlobalSearchState, HeadTag, Html, LiveComponent, LiveResult,
+    MountCtx, RenderCtx, StreamItem, StreamSpec,
 };
 use std::sync::Arc;
 
 const START: &str = "docs/guide/01-start.md";
+const TITLE: &str = "kxed - 一份代码，一个 binary，一个或多个实例";
 const DESCRIPTION: &str = "kxed 是内聚型 Rust 后端框架：一份 #[query] / #[mutation] / #[subscription] 同时暴露标准 REST 与 RPC，内置持久任务、有状态实体与服务端界面，同一个 binary 零改代码扩成集群。";
 
 const HERO_CODE: &str = "use kxed::prelude::*;\n\n#[derive(Serialize, Deserialize, Validate, ToSchema)]\npub struct CreateOrder {\n    #[garde(length(chars, min = 1, max = 64))]\n    pub sku: String,\n    #[garde(range(min = 1, max = 999))]\n    pub qty: u32,\n}\n\n/// 同时挂载 POST /orders (201)、/_rpc/orders.create 与 OpenAPI\n#[mutation(name = \"orders.create\", post = \"/orders\", status = 201)]\nasync fn create_order(\n    ctx: &AppCtx,\n    input: CreateOrder,\n) -> Result<OrderView, AppErr> {\n    orders::insert(ctx.db()?, input).await\n}";
@@ -92,7 +93,11 @@ impl LiveComponent for HomePage {
     }
 
     fn title(&self) -> Option<String> {
-        Some("kxed - 一份代码，一个 binary，一个或多个实例".into())
+        Some(TITLE.into())
+    }
+
+    fn head(&self) -> Vec<HeadTag> {
+        PageMeta::new("/", DESCRIPTION).head_tags(TITLE)
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
@@ -183,7 +188,6 @@ impl LiveComponent for HomePage {
             Shell {
                 library: &self.library,
                 place: Place::Home,
-                meta: PageMeta::new("/", DESCRIPTION),
                 search: &self.search,
                 sidebar: None,
                 main,

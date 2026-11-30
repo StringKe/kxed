@@ -320,6 +320,12 @@ impl LiveComponent for PanelPage {
             .map_or_else(Vec::new, |inner| inner.scripts())
     }
 
+    fn head(&self) -> Vec<crate::HeadTag> {
+        self.inner
+            .as_ref()
+            .map_or_else(Vec::new, |inner| inner.head())
+    }
+
     async fn drop_component(&mut self) -> LiveResult {
         self.clear().await
     }

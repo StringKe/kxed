@@ -1,6 +1,9 @@
 mod block;
 mod exclusive;
 mod local;
+mod renewal;
+
+pub use renewal::CacheLockRenewal;
 
 pub(crate) use local::LocalLocks;
 #[cfg(test)]
@@ -55,11 +58,32 @@ impl CacheLock {
         &self.key
     }
 
+    /// 锁仍归当前持有者且未过期时原子延长租约至 `ttl` 并返回 `true`；已过期或已被他人接管返回 `false`，不改动他人的锁。
+    pub async fn renew(&self, ttl: Duration) -> Result<bool, CacheError> {
+        if self.released {
+            return Ok(false);
+        }
+        renew_lock(&self.cache, &self.key, &self.owner, clamp(ttl)).await
+    }
+
     /// 锁仍是自己的时删除并返回 `true`；`false` 表示它已到期或已被别人取得，别人的锁不受影响。
     pub async fn release(mut self) -> Result<bool, CacheError> {
         let removed = unlock(&self.cache, &self.key, &self.owner).await;
         self.released = true;
         removed
+    }
+}
+
+pub(super) async fn renew_lock(
+    cache: &Cache,
+    key: &str,
+    owner: &str,
+    ttl: Duration,
+) -> Result<bool, CacheError> {
+    match cache.backend() {
+        Backend::Local(local) => Ok(local.locks.renew(key, owner, ttl)),
+        #[cfg(feature = "cache-redis")]
+        Backend::Redis(redis) => redis.renew(key, owner, ttl).await,
     }
 }
 

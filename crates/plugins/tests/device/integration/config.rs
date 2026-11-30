@@ -57,6 +57,9 @@ fn defaults_work_without_external_files_and_match_constants() {
     assert_eq!(config.update.timeout, DEFAULT_UPDATE_TIMEOUT);
     assert_eq!(config.update.sha256(), None);
     assert_eq!(config.update.max_rules_bytes, DEFAULT_MAX_RULES_BYTES);
+
+    let enlarged = section(&[("device.update.max_rules_bytes", "33554432")]).unwrap();
+    assert_eq!(enlarged.update.max_rules_bytes, 33_554_432);
 }
 
 #[test]
@@ -94,7 +97,7 @@ fn environment_overrides_file_and_defaults_for_device_config() {
 
 #[test]
 fn invalid_keys_ranges_urls_and_digests_are_rejected_without_leaking_secrets() {
-    let cases: [(&[(&str, &str)], &str); 6] = [
+    let cases: [(&[(&str, &str)], &str); 8] = [
         (&[("device.max_ua_bytess", "512")], "max_ua_bytess"),
         (&[("device.max_ua_bytes", "16")], "max_ua_bytes must be"),
         (
@@ -108,6 +111,14 @@ fn invalid_keys_ranges_urls_and_digests_are_rejected_without_leaking_secrets() {
         (
             &[("device.update.timeout", "10ms")],
             "update.timeout must be between",
+        ),
+        (
+            &[("device.update.max_rules_bytes", "512")],
+            "update.max_rules_bytes must be between",
+        ),
+        (
+            &[("device.update.max_rules_bytes", "67108865")],
+            "update.max_rules_bytes must be between",
         ),
         (
             &[("device.update.sha256", "not-a-valid-sha256")],

@@ -3,7 +3,7 @@ use super::{
     Viewer,
 };
 use crate::runtime::{ProcedureUsage, TopicMessage};
-use crate::{Html, RenderCtx, Script, Style};
+use crate::{HeadTag, Html, RenderCtx, Script, Style};
 use serde_json::Value;
 use std::future::Future;
 
@@ -32,6 +32,12 @@ pub trait LiveComponent: Send + 'static {
     /// 页面仍照常挂载并带着会话，只有首屏响应的状态码变化；不在 400 到 599 之间的值按 200 处理。
     fn status(&self) -> Option<u16> {
         None
+    }
+
+    /// 页面声明的 `<head>` 标签（description、canonical、Open Graph、JSON-LD 等）。
+    /// 同步取值：mount 之后随 [`PageChrome`](super::PageChrome) 抓一次，在 [`Layout::document`](crate::Layout::document) 中合并到站点默认 head，同名标签自动覆盖站点默认值。
+    fn head(&self) -> Vec<HeadTag> {
+        Vec::new()
     }
 
     /// 只渲染的页面不必实现；浏览器发来的事件按未知 target 拒绝。

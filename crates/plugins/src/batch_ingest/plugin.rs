@@ -5,6 +5,7 @@ use crate::batch_ingest::memory_pipeline::MemoryPipeline;
 use crate::batch_ingest::pipeline::{ErasedPipeline, PipelineRuntime};
 use crate::batch_ingest::{
     BatchIngestBackendKind, BatchIngestConfig, BatchIngestService, BatchPipelineSpec, BatchSink,
+    DeadLetterPolicy,
 };
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
@@ -28,6 +29,8 @@ trait PipelineFactory: Send + Sync {
 
     fn has_codec(&self) -> bool;
 
+    fn has_dead_letter(&self) -> bool;
+
     fn resolve_config(&self, base: &BatchIngestConfig) -> Result<BatchIngestConfig, String>;
 
     fn build(
@@ -49,6 +52,10 @@ impl<T: Clone + Send + 'static> PipelineFactory for TypedPipelineFactory<T> {
 
     fn has_codec(&self) -> bool {
         self.spec.codec.is_some()
+    }
+
+    fn has_dead_letter(&self) -> bool {
+        self.spec.dead_letter.is_some()
     }
 
     fn resolve_config(&self, base: &BatchIngestConfig) -> Result<BatchIngestConfig, String> {
@@ -188,6 +195,13 @@ impl Plugin for BatchIngestPlugin {
             let resolved = factory.resolve_config(&base).map_err(|message| {
                 PluginError::config(format!("batch_ingest `{name}`: {message}"))
             })?;
+            if resolved.dead_letter_policy == DeadLetterPolicy::RequireSink
+                && !factory.has_dead_letter()
+            {
+                return Err(PluginError::config(format!(
+                    "batch_ingest pipeline `{name}` requires a BatchDeadLetterSink when dead_letter_policy is `require_sink`; call `BatchPipelineSpec::with_dead_letter`"
+                )));
+            }
             if resolved.backend == BatchIngestBackendKind::Redis {
                 check_redis_prerequisites(probe)?;
                 if !factory.has_codec() {

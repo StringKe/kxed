@@ -6,7 +6,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::AppCtx;
 use kxed_plugins::batch_ingest::{
     AppCtxBatchIngest, BatchFlushError, BatchIngestPlugin, BatchPipelineOptions, BatchPipelineSpec,
-    BatchSink, DeadLetterKind,
+    BatchSink, DeadLetterKind, DeadLetterPolicy,
 };
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -214,5 +214,52 @@ async fn fatal_flush_error_routes_batch_directly_to_dead_letter() {
         .all(|(_, reason)| reason.kind == DeadLetterKind::Fatal));
     assert!(dlq.iter().all(|(_, reason)| reason.attempts == 1));
 
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn require_sink_dead_letter_policy_fails_boot_without_sink_and_passes_with_sink() {
+    let missing_dlq_global = PluginHarness::new()
+        .config_override("batch_ingest.dead_letter_policy", "require_sink")
+        .plugin(
+            BatchIngestPlugin::new()
+                .with_pipeline("events", SelectiveFailSink::new(PoisonMode::Poisoned)),
+        )
+        .boot()
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        missing_dlq_global
+            .to_string()
+            .contains("BatchDeadLetterSink"),
+        "{missing_dlq_global}"
+    );
+
+    let per_pipe_spec = BatchPipelineSpec::new("events", SelectiveFailSink::new(PoisonMode::Fatal))
+        .with_options(
+            BatchPipelineOptions::new().with_dead_letter_policy(DeadLetterPolicy::RequireSink),
+        );
+    let missing_dlq_pipe = PluginHarness::new()
+        .plugin(BatchIngestPlugin::new().with_pipeline_spec(per_pipe_spec))
+        .boot()
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        missing_dlq_pipe.to_string().contains("BatchDeadLetterSink"),
+        "{missing_dlq_pipe}"
+    );
+
+    let with_dlq_spec = BatchPipelineSpec::new("events", SelectiveFailSink::new(PoisonMode::Fatal))
+        .with_dead_letter(RecordingDeadLetter::new())
+        .with_options(
+            BatchPipelineOptions::new().with_dead_letter_policy(DeadLetterPolicy::RequireSink),
+        );
+    let mut running = PluginHarness::new()
+        .plugin(BatchIngestPlugin::new().with_pipeline_spec(with_dlq_spec))
+        .boot()
+        .await
+        .unwrap();
     running.shutdown().await.unwrap();
 }

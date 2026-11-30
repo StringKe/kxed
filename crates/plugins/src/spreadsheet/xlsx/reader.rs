@@ -1,8 +1,16 @@
 use crate::spreadsheet::xlsx::zip_guard::inspect_zip_bytes;
+#[cfg(feature = "object-store")]
+use crate::spreadsheet::xlsx::zip_guard::inspect_zip_reader;
 use crate::spreadsheet::xlsx::XlsxOptions;
 use crate::spreadsheet::{CellValue, RawRow, SpreadsheetError};
+#[cfg(feature = "object-store")]
+use calamine::open_workbook_auto;
 use calamine::{open_workbook_auto_from_rs, Data, Range, Reader, Sheets};
 use std::io::Cursor;
+#[cfg(feature = "object-store")]
+use std::io::{Read, Seek, SeekFrom};
+#[cfg(feature = "object-store")]
+use tempfile::NamedTempFile;
 use time::{Date, Duration, Month, PrimitiveDateTime, Time};
 
 const ZIP_SIGNATURES: &[&[u8]] = &[b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"];
@@ -65,10 +73,97 @@ impl<'a> XlsxReader<'a> {
     }
 }
 
+#[cfg(feature = "object-store")]
+pub(crate) fn stream_first_sheet_from_tempfile<H, F>(
+    mut temp: NamedTempFile,
+    options: &XlsxOptions,
+    on_headers: H,
+    on_row: F,
+) -> Result<(), SpreadsheetError>
+where
+    H: FnOnce(Vec<String>) -> Result<(), SpreadsheetError>,
+    F: FnMut(RawRow) -> Result<(), SpreadsheetError>,
+{
+    let file_len = temp.as_file().metadata()?.len();
+    if file_len > options.max_bytes as u64 {
+        return Err(SpreadsheetError::SyncLimitExceeded {
+            bytes: usize::try_from(file_len).unwrap_or(usize::MAX),
+            max_bytes: options.max_bytes,
+            rows: None,
+            max_rows: options.max_rows,
+        });
+    }
+    temp.seek(SeekFrom::Start(0))?;
+    let mut magic = [0_u8; 4];
+    let magic_len = read_prefix(&mut temp, &mut magic)?;
+    if ZIP_SIGNATURES
+        .iter()
+        .any(|sig| magic_len >= sig.len() && &magic[..sig.len()] == *sig)
+    {
+        inspect_zip_reader(
+            &mut temp,
+            options.max_decompressed_bytes,
+            options.max_compression_ratio,
+        )?;
+    }
+    let mut workbook = open_workbook_auto(temp.path())
+        .map_err(|error| SpreadsheetError::WorkbookRead(error.to_string()))?;
+    let first = workbook
+        .sheet_names()
+        .into_iter()
+        .next()
+        .ok_or(SpreadsheetError::EmptyHeader)?;
+    let range = workbook
+        .worksheet_range(&first)
+        .map_err(|error| SpreadsheetError::WorkbookRead(error.to_string()))?;
+    stream_range(&range, options, on_headers, on_row)
+}
+
+#[cfg(feature = "object-store")]
+fn read_prefix<R: Read>(reader: &mut R, buf: &mut [u8]) -> Result<usize, std::io::Error> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match reader.read(&mut buf[filled..]) {
+            Ok(0) => break,
+            Ok(n) => filled += n,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(filled)
+}
+
 fn extract_range(
     range: &Range<Data>,
     options: &XlsxOptions,
 ) -> Result<(Vec<String>, Vec<RawRow>), SpreadsheetError> {
+    let mut headers = None;
+    let mut rows = Vec::new();
+    stream_range(
+        range,
+        options,
+        |names| {
+            headers = Some(names);
+            Ok(())
+        },
+        |row| {
+            rows.push(row);
+            Ok(())
+        },
+    )?;
+    Ok((headers.ok_or(SpreadsheetError::EmptyHeader)?, rows))
+}
+
+fn stream_range<H, F>(
+    range: &Range<Data>,
+    options: &XlsxOptions,
+    on_headers: H,
+    mut on_row: F,
+) -> Result<(), SpreadsheetError>
+where
+    H: FnOnce(Vec<String>) -> Result<(), SpreadsheetError>,
+    F: FnMut(RawRow) -> Result<(), SpreadsheetError>,
+{
     let width = range.width();
     if width == 0 {
         return Err(SpreadsheetError::EmptyHeader);
@@ -80,40 +175,44 @@ fn extract_range(
         });
     }
     let start_row = range.start().map_or(0, |(row, _)| row);
-    let mut header: Option<Vec<String>> = None;
-    let mut rows = Vec::new();
+    let mut on_headers = Some(on_headers);
+    let mut header_len = 0_usize;
+    let mut rows_emitted = 0_usize;
     for (offset, raw_row) in range.rows().enumerate() {
         let cells: Vec<CellValue> = raw_row.iter().map(convert_cell).collect();
         if cells.iter().all(CellValue::is_empty) {
             continue;
         }
         let line = u64::from(start_row) + (offset as u64) + 1;
-        if header.is_none() {
+        if let Some(emit_headers) = on_headers.take() {
             let trimmed_width = trim_trailing_empty_width(&cells);
-            let names = cells[..trimmed_width]
+            let names: Vec<String> = cells[..trimmed_width]
                 .iter()
                 .map(CellValue::to_plain_text)
                 .collect();
-            header = Some(names);
+            header_len = names.len();
+            emit_headers(names)?;
             continue;
         }
-        if rows.len() >= options.max_rows {
+        if rows_emitted >= options.max_rows {
             return Err(SpreadsheetError::TooManyRows {
                 max: options.max_rows,
             });
         }
-        let header_len = header.as_ref().map_or(cells.len(), Vec::len);
+        rows_emitted += 1;
         let mut normalized = cells;
         while normalized.len() > header_len && normalized.last().is_some_and(CellValue::is_empty) {
             normalized.pop();
         }
-        rows.push(RawRow {
+        on_row(RawRow {
             line,
             cells: normalized,
-        });
+        })?;
     }
-    let headers = header.ok_or(SpreadsheetError::EmptyHeader)?;
-    Ok((headers, rows))
+    if on_headers.is_some() {
+        return Err(SpreadsheetError::EmptyHeader);
+    }
+    Ok(())
 }
 
 fn trim_trailing_empty_width(cells: &[CellValue]) -> usize {

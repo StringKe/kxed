@@ -1,5 +1,4 @@
 use super::{shell, version_badge, Place, Shell};
-use crate::meta::PageMeta;
 use kxed::plugins::livecell::sdui::{Html, RenderCtx};
 
 #[test]
@@ -14,7 +13,6 @@ fn header_version_pill_reads_cargo_pkg_version_and_preserves_alpha_prerelease_ta
         Shell {
             library: &site.library,
             place: Place::Home,
-            meta: PageMeta::new("/", "test"),
             search: &search,
             sidebar: None,
             main: Html::text("body"),

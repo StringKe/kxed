@@ -4,11 +4,12 @@ use async_trait::async_trait;
 use kxed_core::AppCtx;
 use kxed_plugins::batch_ingest::{
     BatchDeadLetterSink, BatchFlushError, BatchSink, DeadLetterKind, DeadLetterReason,
-    RedisAutoClaimReply, RedisStreamEntry, RedisStreamTransport,
+    RedisAutoClaimReply, RedisBatchAddOutcome, RedisStreamEntry, RedisStreamTransport,
 };
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -39,6 +40,9 @@ struct StreamState {
     pel: BTreeMap<String, PendingEntry>,
     acked_ids: Vec<String>,
     last_max_len: Option<usize>,
+    batch_add_calls: usize,
+    single_add_calls: usize,
+    delete_on_ack: bool,
 }
 
 #[derive(Clone, Default)]
@@ -47,6 +51,11 @@ pub(crate) struct SimulatedRedisStream {
 }
 
 impl SimulatedRedisStream {
+    pub(crate) fn with_delete_on_ack() -> Self {
+        let stream = Self::default();
+        stream.state.lock().delete_on_ack = true;
+        stream
+    }
     pub(crate) fn inject_raw(&self, fields: BTreeMap<String, String>) -> String {
         let mut state = self.state.lock();
         state.next_seq += 1;
@@ -104,6 +113,18 @@ impl SimulatedRedisStream {
     pub(crate) fn is_group_created(&self) -> bool {
         self.state.lock().group_created
     }
+
+    pub(crate) fn batch_add_calls(&self) -> usize {
+        self.state.lock().batch_add_calls
+    }
+
+    pub(crate) fn single_add_calls(&self) -> usize {
+        self.state.lock().single_add_calls
+    }
+
+    pub(crate) fn stream_len(&self) -> usize {
+        self.state.lock().entries.len()
+    }
 }
 
 #[async_trait]
@@ -115,6 +136,7 @@ impl RedisStreamTransport for SimulatedRedisStream {
         fields: Vec<(String, String)>,
     ) -> Result<String, String> {
         let mut state = self.state.lock();
+        state.single_add_calls += 1;
         state.last_max_len = Some(max_len);
         state.next_seq += 1;
         let id = format!("{}-0", state.next_seq);
@@ -127,6 +149,32 @@ impl RedisStreamTransport for SimulatedRedisStream {
             state.next_deliver_idx = state.next_deliver_idx.saturating_sub(1);
         }
         Ok(id)
+    }
+
+    async fn xadd_batch_if_capacity(
+        &self,
+        _stream_key: &str,
+        max_len: usize,
+        entries: &[Vec<(String, String)>],
+    ) -> Result<RedisBatchAddOutcome, String> {
+        let mut state = self.state.lock();
+        state.last_max_len = Some(max_len);
+        state.batch_add_calls += 1;
+        let current_len = state.entries.len();
+        if current_len.saturating_add(entries.len()) > max_len {
+            return Ok(RedisBatchAddOutcome::Full { current_len });
+        }
+        let mut ids = Vec::with_capacity(entries.len());
+        for fields in entries {
+            state.next_seq += 1;
+            let id = format!("{}-0", state.next_seq);
+            state.entries.push_back(StoredEntry {
+                id: id.clone(),
+                fields: fields.iter().cloned().collect(),
+            });
+            ids.push(id);
+        }
+        Ok(RedisBatchAddOutcome::Added(ids))
     }
 
     async fn xgroup_create_mkstream(&self, _stream_key: &str, _group: &str) -> Result<(), String> {
@@ -190,7 +238,7 @@ impl RedisStreamTransport for SimulatedRedisStream {
             if entries.len() >= count {
                 break;
             }
-            if pending.owner != consumer && now.duration_since(pending.delivered_at) >= min_idle {
+            if now.duration_since(pending.delivered_at) >= min_idle {
                 pending.owner = consumer.to_owned();
                 pending.delivered_at = now;
                 entries.push(RedisStreamEntry {
@@ -213,6 +261,20 @@ impl RedisStreamTransport for SimulatedRedisStream {
             if state.pel.remove(id).is_some() {
                 state.acked_ids.push(id.clone());
                 removed += 1;
+                if state.delete_on_ack {
+                    let mut idx = 0;
+                    let mut removed_before_cursor = 0;
+                    let cursor = state.next_deliver_idx;
+                    state.entries.retain(|entry| {
+                        let keep = entry.id != *id;
+                        if !keep && idx < cursor {
+                            removed_before_cursor += 1;
+                        }
+                        idx += 1;
+                        keep
+                    });
+                    state.next_deliver_idx = cursor.saturating_sub(removed_before_cursor);
+                }
             }
         }
         Ok(removed)
@@ -244,11 +306,35 @@ impl BatchSink<OrderEvent> for OrderSink {
 #[derive(Clone, Default)]
 pub(crate) struct OrderDeadLetter {
     pub(crate) items: Arc<Mutex<Vec<(u64, DeadLetterKind)>>>,
+    pub(crate) record_ids: Arc<Mutex<Vec<Option<String>>>>,
+    fail_writes: Arc<AtomicBool>,
+    attempts: Arc<AtomicUsize>,
+}
+
+impl OrderDeadLetter {
+    pub(crate) fn set_fail_writes(&self, fail: bool) {
+        self.fail_writes.store(fail, Ordering::Release);
+    }
+
+    pub(crate) fn attempts(&self) -> usize {
+        self.attempts.load(Ordering::Acquire)
+    }
 }
 
 #[async_trait]
 impl BatchDeadLetterSink<OrderEvent> for OrderDeadLetter {
-    async fn record(&self, _ctx: &AppCtx, item: OrderEvent, reason: DeadLetterReason) {
+    async fn record(
+        &self,
+        _ctx: &AppCtx,
+        item: OrderEvent,
+        reason: DeadLetterReason,
+    ) -> Result<(), String> {
+        self.attempts.fetch_add(1, Ordering::AcqRel);
+        if self.fail_writes.load(Ordering::Acquire) {
+            return Err("dead letter store unavailable".to_owned());
+        }
         self.items.lock().push((item.id, reason.kind));
+        self.record_ids.lock().push(reason.record_id);
+        Ok(())
     }
 }

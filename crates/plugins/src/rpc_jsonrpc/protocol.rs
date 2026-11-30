@@ -3,6 +3,7 @@
 use super::error::{
     internal_error, into_jsonrpc_error, invalid_request, method_not_found, parse_error,
 };
+use super::idempotency::derive_batch_key;
 use super::plugin::JsonRpcState;
 use super::types::{parse_call_object, JsonRpcId, JsonRpcResponse, ParsedCall};
 use axum::body::to_bytes;
@@ -78,7 +79,7 @@ async fn handle_single(
             };
         }
     };
-    let response = dispatch_call(state, &prepared, parsed).await;
+    let response = dispatch_call(state, &prepared.session, prepared.meta, parsed).await;
     if is_notification {
         StatusCode::NO_CONTENT.into_response()
     } else {
@@ -113,7 +114,7 @@ async fn handle_batch(
     }
     let prepared = prepare_session(ctx, headers).await;
     let mut responses = Vec::with_capacity(items.len());
-    for item in items {
+    for (index, item) in items.into_iter().enumerate() {
         let parsed = match parse_call_object(item) {
             Ok(parsed) => parsed,
             Err(response) => {
@@ -123,7 +124,8 @@ async fn handle_batch(
         };
         match &prepared {
             Ok(prepared) => {
-                if let Some(reply) = dispatch_call(state, prepared, parsed).await {
+                let meta = prepared.batch_meta(index);
+                if let Some(reply) = dispatch_call(state, &prepared.session, meta, parsed).await {
                     responses.push(reply);
                 }
             }
@@ -144,6 +146,16 @@ async fn handle_batch(
 struct PreparedSession {
     session: Session,
     meta: CallMeta,
+}
+
+impl PreparedSession {
+    fn batch_meta(&self, index: usize) -> CallMeta {
+        let mut meta = self.meta.clone();
+        if let Some(base) = self.meta.idempotency_key.as_deref() {
+            meta.idempotency_key = Some(Arc::from(derive_batch_key(base, index)));
+        }
+        meta
+    }
 }
 
 async fn prepare_session(ctx: AppCtx, headers: &HeaderMap) -> Result<PreparedSession, AppErr> {
@@ -168,7 +180,8 @@ async fn prepare_session(ctx: AppCtx, headers: &HeaderMap) -> Result<PreparedSes
 
 async fn dispatch_call(
     state: &JsonRpcState,
-    prepared: &PreparedSession,
+    session: &Session,
+    meta: CallMeta,
     parsed: ParsedCall,
 ) -> Option<JsonRpcResponse> {
     let resolved = state.resolve_method(&parsed.method);
@@ -179,8 +192,8 @@ async fn dispatch_call(
             .map(|id| JsonRpcResponse::err(id, method_not_found(&parsed.method)));
     };
     let input = adapt_params(parsed.params, registration.descriptor.input);
-    let request = CallRequest::new(resolved.into_owned(), input).with_meta(prepared.meta.clone());
-    let outcome = prepared.session.call(request).await;
+    let request = CallRequest::new(resolved.into_owned(), input).with_meta(meta);
+    let outcome = session.call(request).await;
     let id = parsed.id?;
     let response = match outcome {
         Ok(WireOutput::Value(value)) => JsonRpcResponse::ok(id, value),

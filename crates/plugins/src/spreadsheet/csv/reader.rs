@@ -44,6 +44,11 @@ impl<R: BufRead> CsvReader<R> {
         }
     }
 
+    #[cfg(feature = "object-store")]
+    pub(crate) fn reader_mut(&mut self) -> &mut R {
+        &mut self.reader
+    }
+
     /// 读取下一条非空逻辑记录（首条为表头，之后为数据行）。
     pub fn read_record(&mut self) -> Result<Option<(u64, Vec<String>)>, SpreadsheetError> {
         self.strip_bom_once()?;

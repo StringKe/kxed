@@ -1,7 +1,9 @@
 //! LRU 缓存命中/淘汰/清空与外部 Matomo 兼容 JSON 规则快照加载校验测试。
 
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::device::{ClientHints, DeviceDetector, DeviceError, DeviceKind, DevicePlugin};
+use kxed_plugins::device::{
+    ClientHints, DeviceDetector, DeviceError, DeviceKind, DevicePlugin, DEFAULT_MAX_RULES_BYTES,
+};
 
 #[tokio::test]
 async fn lru_cache_bounds_entries_separates_hints_and_clears_on_reload() {
@@ -177,6 +179,83 @@ async fn zero_cache_capacity_disables_caching_and_builtin_fallback_can_be_disabl
     assert_eq!(fallback_disabled.brand, None);
     assert_eq!(fallback_disabled.os_name, None);
     assert_eq!(detector.cache_len(), 0);
+
+    drop(detector);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn reload_from_json_honors_configured_max_rules_bytes_above_default() {
+    let configured_limit = DEFAULT_MAX_RULES_BYTES + 4_096;
+    let mut running = PluginHarness::new()
+        .config_override(
+            "device.update.max_rules_bytes",
+            configured_limit.to_string(),
+        )
+        .plugin(DevicePlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let detector = running.require_state::<DeviceDetector>().unwrap();
+
+    let head = br#"{"version":"oversized-ok","bots":[{"regex":"LargeMirrorBot/","name":"LargeMirrorBot"}]}"#;
+    let mut allowed = Vec::with_capacity(DEFAULT_MAX_RULES_BYTES + 256);
+    allowed.extend_from_slice(head);
+    allowed.resize(DEFAULT_MAX_RULES_BYTES + 256, b' ');
+    let summary = detector.reload_from_json(&allowed).unwrap();
+    assert_eq!(summary.version.as_deref(), Some("oversized-ok"));
+    assert_eq!(
+        detector
+            .detect_user_agent("LargeMirrorBot/2.0")
+            .bot_name
+            .as_deref(),
+        Some("LargeMirrorBot")
+    );
+
+    let mut rejected = Vec::with_capacity(configured_limit + 1);
+    rejected.extend_from_slice(head);
+    rejected.resize(configured_limit + 1, b' ');
+    assert!(matches!(
+        detector.reload_from_json(&rejected),
+        Err(DeviceError::InvalidRules(_))
+    ));
+    assert_eq!(detector.snapshot_version().as_deref(), Some("oversized-ok"));
+
+    drop(detector);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn sharded_cache_handles_concurrent_lookups_within_capacity() {
+    let mut running = PluginHarness::new()
+        .config_override("device.cache_capacity", "64")
+        .plugin(DevicePlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let detector = running.require_state::<DeviceDetector>().unwrap();
+    let mut handles = Vec::new();
+    for worker in 0..8usize {
+        let detector = detector.clone();
+        handles.push(tokio::spawn(async move {
+            let ua = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/126.0.0.0 Mobile Safari/537.36";
+            let models = [
+                ("23116PN5BC", "Xiaomi"),
+                ("ALN-AL00", "Huawei"),
+                ("PKA110", "OPPO"),
+            ];
+            for round in 0..64usize {
+                let (model, expected) = models[(worker + round) % models.len()];
+                let info = detector.detect(ua, &ClientHints::new().with_model(model));
+                assert_eq!(info.brand.as_deref(), Some(expected));
+            }
+        }));
+    }
+    for handle in handles {
+        handle.await.unwrap();
+    }
+    assert_eq!(detector.cache_len(), 3);
+    assert!(detector.cache_len() <= detector.cache_capacity());
 
     drop(detector);
     running.shutdown().await.unwrap();

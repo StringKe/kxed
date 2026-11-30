@@ -3,6 +3,7 @@
 #[cfg(feature = "http-client")]
 mod client;
 mod error;
+mod idempotency;
 mod plugin;
 mod protocol;
 mod types;

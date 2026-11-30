@@ -15,10 +15,10 @@ pub use kxed_plugins::seaorm::Attachment;
 pub use kxed_plugins::seaorm::{
     audit, bound_release, close_budget, dialect, fence, lock_for_ddl, lock_version, schema_current,
     sea_orm, tenant, transaction, AppCtxDatabase, AppCtxList, AsConnection, DatabaseCapability,
-    DatabaseConfig, DatabaseConnection, Encrypted, ErrorCause, Found, FoundWithTrashed, ListSpec,
-    NamedConnection, NamedConnections, NamedSeeders, PaginateJson, RouteBinding, SeaOrmPlugin,
-    Seed, Seeder, Seeders, SlowStatementLevel, SortColumns, SqlDialect, SqliteJournalMode,
-    DATABASE_CONNECTION_MISSING,
+    DatabaseConfig, DatabaseConnection, DatabaseConnectionName, Encrypted, ErrorCause, Found,
+    FoundOf, FoundWithTrashed, FoundWithTrashedOf, ListSpec, NamedConnection, NamedConnections,
+    NamedSeeders, PaginateJson, RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders,
+    SlowStatementLevel, SortColumns, SqlDialect, SqliteJournalMode, DATABASE_CONNECTION_MISSING,
 };
 #[cfg(feature = "seaorm-migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]

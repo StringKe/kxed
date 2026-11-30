@@ -109,7 +109,6 @@ fn layout() -> Layout {
     };
     Layout::new()
         .with_head(brand::head_tags)
-        .with_document(meta::apply)
         .with_styles([style])
         .with_scripts([script])
 }

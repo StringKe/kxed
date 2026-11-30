@@ -5,14 +5,14 @@ use super::{RollupEngine, TickReport};
 use crate::rollups::clock::{elapsed_secs, floor_tick, next_tick_after, sub_duration, UtcDay};
 use crate::rollups::error::RollupError;
 use crate::rollups::metrics;
-use crate::rollups::store::{WindowRow, APP_WINDOW_KEY};
+use crate::rollups::store::{WindowRow, WriteLockGuard, APP_WINDOW_KEY};
 use kxed_utils::algo::chunk_by_count;
 use sea_orm::prelude::DateTimeUtc;
 use sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-const ROUND_LOCK_TTL: Duration = Duration::from_secs(4 * 3_600);
+const ROUND_LOCK_TTL: Duration = Duration::from_secs(120);
 const GC_SAFETY_MARGIN: Duration = Duration::from_secs(120);
 
 impl RollupEngine {
@@ -40,7 +40,7 @@ impl RollupEngine {
             .await?;
 
         let result = self
-            .run_tick_locked(dialect, now, target_cutoff, started)
+            .run_tick_locked(&lock, dialect, now, target_cutoff, started)
             .await;
         lock.release().await;
         result
@@ -48,6 +48,7 @@ impl RollupEngine {
 
     async fn run_tick_locked(
         &self,
+        lock: &WriteLockGuard,
         dialect: crate::seaorm::SqlDialect,
         now: DateTimeUtc,
         target_cutoff: DateTimeUtc,
@@ -102,7 +103,7 @@ impl RollupEngine {
         let mut recomputed_payloads = Vec::with_capacity(self.rollups.len());
         for rollup in &self.rollups {
             let ledger_row = existing_windows.get(rollup.name());
-            let payload = rollup
+            match rollup
                 .recompute_tick_in_snapshot(
                     &snapshot.ctx(),
                     &self.store,
@@ -111,8 +112,14 @@ impl RollupEngine {
                     ledger_row,
                     self.config.max_recompute_bytes,
                 )
-                .await?;
-            recomputed_payloads.push(payload);
+                .await
+            {
+                Ok(payload) => recomputed_payloads.push(payload),
+                Err(error) => {
+                    let _ = snapshot.abort().await;
+                    return Err(error);
+                }
+            }
         }
 
         let usage = snapshot.finish().await?;
@@ -137,7 +144,7 @@ impl RollupEngine {
         let upgraded_rows = self.build_upgraded_window_rows(&existing_windows, cutoff, today);
 
         let write_transactions = self
-            .commit_tick_batches(&all_rows, app_row, &upgraded_rows, cutoff, now)
+            .commit_tick_batches(lock, &all_rows, app_row, &upgraded_rows, cutoff, now)
             .await?;
 
         for (rollup, count) in &written_by_rollup {
@@ -210,6 +217,7 @@ impl RollupEngine {
 
     async fn commit_tick_batches(
         &self,
+        lock: &WriteLockGuard,
         all_rows: &[StagedRow],
         existing_app: Option<&WindowRow>,
         rollup_rows: &[WindowRow],
@@ -224,6 +232,7 @@ impl RollupEngine {
 
         let batches = chunk_by_count(all_rows, self.config.max_rows_per_tx.max(1));
         if batches.is_empty() {
+            ensure_lock_held(lock)?;
             let txn = begin_write_tx(self.store.db()).await?;
             for row in rollup_rows {
                 self.store.upsert_window_within(&txn, row).await?;
@@ -237,6 +246,7 @@ impl RollupEngine {
 
         let total_batches = batches.len();
         for (index, batch) in batches.into_iter().enumerate() {
+            ensure_lock_held(lock)?;
             let is_last = index + 1 == total_batches;
             let txn = begin_write_tx(self.store.db()).await?;
             execute_staged_batch_within(&txn, batch).await?;
@@ -251,6 +261,16 @@ impl RollupEngine {
                 .map_err(|error| RollupError::database("commit rollup tick batch", &error))?;
         }
         Ok(total_batches)
+    }
+}
+
+pub(super) fn ensure_lock_held(lock: &WriteLockGuard) -> Result<(), RollupError> {
+    if lock.is_lost() {
+        Err(RollupError::Busy(
+            "rollup write lock lease was lost".to_owned(),
+        ))
+    } else {
+        Ok(())
     }
 }
 

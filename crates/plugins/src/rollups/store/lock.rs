@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
-const DEFAULT_LOCK_TTL: Duration = Duration::from_secs(15 * 60);
+const DEFAULT_LOCK_TTL: Duration = Duration::from_secs(120);
 #[cfg(feature = "cache")]
 const DONE_DAY_TTL: Duration = Duration::from_secs(7 * 86_400);
 
@@ -20,21 +20,53 @@ pub struct RollupWriteLock {
     cache: Option<crate::cache::Cache>,
 }
 
-/// 持有写锁的 RAII 守卫；释放时自动解除本地与分布式租约锁。
+/// 持有写锁的 RAII 守卫；持锁期间按租约 1/3 周期自动续租，释放或丢弃时先取消续租再解除分布式与本地锁。
 pub struct WriteLockGuard {
-    _local: OwnedMutexGuard<()>,
+    // 声明顺序决定 Drop 顺序：先停后台续租，再释分布式租约，最后释本地互斥锁。
+    #[cfg(feature = "cache")]
+    renewal: Option<crate::cache::CacheLockRenewal>,
     #[cfg(feature = "cache")]
     distributed: Option<crate::cache::CacheLock>,
+    _local: OwnedMutexGuard<()>,
 }
 
 impl WriteLockGuard {
-    /// 显式释放写锁（异步释放分布式租约，避免 Drop 后台延迟）。
+    /// 后台续租是否已确认丢失分布式租约；未绑定分布式缓存时恒为 `false`。
+    pub fn is_lost(&self) -> bool {
+        #[cfg(feature = "cache")]
+        if let Some(renewal) = &self.renewal {
+            return renewal.is_lost();
+        }
+        false
+    }
+
+    /// 等待直至后台续租确认丢失分布式租约；未绑定分布式缓存或正常释放前保持挂起。
+    pub async fn lost(&self) {
+        #[cfg(feature = "cache")]
+        if let Some(renewal) = &self.renewal {
+            renewal.lost().await;
+            return;
+        }
+        std::future::pending::<()>().await;
+    }
+
+    /// 显式释放写锁（先取消后台续租，再异步释放分布式租约，避免 Drop 后台延迟）。
     pub async fn release(self) {
         #[cfg(feature = "cache")]
-        if let Some(lock) = self.distributed {
+        let Self {
+            renewal,
+            distributed,
+            _local,
+        } = self;
+        #[cfg(not(feature = "cache"))]
+        let Self { _local } = self;
+        #[cfg(feature = "cache")]
+        drop(renewal);
+        #[cfg(feature = "cache")]
+        if let Some(lock) = distributed {
             let _ = lock.release().await;
         }
-        drop(self._local);
+        drop(_local);
     }
 }
 
@@ -76,17 +108,21 @@ impl RollupWriteLock {
                 RollupError::Busy("timed out waiting for local rollup write lock".to_owned())
             })?;
         #[cfg(feature = "cache")]
-        let distributed = if let Some(cache) = &self.cache {
-            Some(acquire_distributed(cache, &self.key, ttl, deadline).await?)
+        let (distributed, renewal) = if let Some(cache) = &self.cache {
+            let lock = acquire_distributed(cache, &self.key, ttl, deadline).await?;
+            let renewal = lock.spawn_renewal(ttl);
+            (Some(lock), Some(renewal))
         } else {
-            None
+            (None, None)
         };
         #[cfg(not(feature = "cache"))]
         let _ = ttl;
         Ok(WriteLockGuard {
-            _local: local,
+            #[cfg(feature = "cache")]
+            renewal,
             #[cfg(feature = "cache")]
             distributed,
+            _local: local,
         })
     }
 }
@@ -110,7 +146,10 @@ async fn acquire_distributed(
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
             Err(error) => {
-                tracing::warn!(error = %error, "rollup distributed lock check failed; falling back to local lock");
+                tracing::warn!(
+                    error = %error,
+                    "rollup distributed lock backend failed; aborting write lock acquisition"
+                );
                 return Err(RollupError::Unavailable(format!(
                     "rollup lock backend error: {error}"
                 )));

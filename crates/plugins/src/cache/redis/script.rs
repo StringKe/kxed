@@ -21,6 +21,12 @@ pub(crate) const UNLOCK: Script = Script {
     sha1: "bb69021340f0876bd55888dfc77dd19b7caf5a78",
 };
 
+/// 锁 key 上令牌相同才延长毫秒 TTL 并返回 1，失配或已过期返回 0。
+pub(crate) const RENEW: Script = Script {
+    lua: r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("PEXPIRE", KEYS[1], ARGV[2]) end return 0"#,
+    sha1: "6d27bc457c9df84bca8d716661c4a679a1c7ae35",
+};
+
 /// 值 key 存在且未到期时，把头里的绝对期限改为 ARGV[2]（Unix 毫秒）并 `PEXPIRE` ARGV[3]，返回 1；ARGV[1] 是当前 Unix 毫秒，头里的期限不晚于它视为已到期。非值 key（计数、缺失）返回 0。读头、改头与续期在一次执行里完成。
 pub(crate) const TOUCH: Script = Script {
     lua: r#"local h = redis.call("GETRANGE", KEYS[1], 0, 8) if #h < 9 or string.byte(h, 1) ~= 1 then return 0 end local old = 0 for i = 2, 9 do old = old * 256 + string.byte(h, i) end if old <= tonumber(ARGV[1]) then return 0 end local d = tonumber(ARGV[2]) local b = {} for i = 8, 1, -1 do b[i] = string.char(d % 256) d = math.floor(d / 256) end redis.call("SETRANGE", KEYS[1], 1, table.concat(b)) redis.call("PEXPIRE", KEYS[1], ARGV[3]) return 1"#,

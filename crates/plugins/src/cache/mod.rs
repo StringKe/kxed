@@ -19,7 +19,7 @@ pub use config::{CacheBackendKind, CacheConfig, CacheRedisConfig};
 pub use ctx::AppCtxCache;
 pub use error::CacheError;
 pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL, WEBHOOK_PROCESSING_TTL};
-pub use lock::CacheLock;
+pub use lock::{CacheLock, CacheLockRenewal};
 pub use plugin::{CacheCapability, CachePlugin};
 pub use sorted::SortedSet;
 pub use tags::{TaggedCache, TAG_GENERATION_TTL};

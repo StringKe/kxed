@@ -42,7 +42,9 @@ pub use connection::transaction::transaction;
 pub use connection::AsConnection;
 pub use ctx::AppCtxDatabase;
 pub use encrypted::Encrypted;
-pub use found::{Found, FoundWithTrashed, RouteBinding};
+pub use found::{
+    DatabaseConnectionName, Found, FoundOf, FoundWithTrashed, FoundWithTrashedOf, RouteBinding,
+};
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_macros::audit;
 pub use kxed_macros::lock_version;
@@ -68,6 +70,8 @@ pub use sea_orm::DatabaseConnection;
 pub use sea_orm_migration;
 pub use seed::{Seed, Seeder, Seeders};
 
+#[cfg(all(test, feature = "seaorm-sqlite"))]
+mod found_tests;
 #[cfg(test)]
 mod tests;
 

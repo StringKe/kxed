@@ -13,8 +13,8 @@ use crate::library::decode_path;
 use crate::meta::PageMeta;
 use kxed::plugins::livecell::elements::{HtmlArticle, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, EventCtx, GlobalSearchState, Html, LiveComponent, LiveError, LiveResult,
-    MountCtx, RenderCtx, StreamItem, StreamSpec,
+    ComponentEvent, EventCtx, GlobalSearchState, HeadTag, Html, LiveComponent, LiveError,
+    LiveResult, MountCtx, RenderCtx, StreamItem, StreamSpec,
 };
 use parts::{doc_breadcrumb, part_banner, parts_list, parts_switcher};
 
@@ -91,6 +91,29 @@ impl LiveComponent for DocPage {
         }
     }
 
+    fn head(&self) -> Vec<HeadTag> {
+        let Some(title) = self.title() else {
+            return Vec::new();
+        };
+        let library = &self.site.library;
+        let meta = match &self.view {
+            View::Home => PageMeta::new(HOME, HOME_DESCRIPTION),
+            View::Overview(key) => {
+                let Some(section) = library.section_by_key(key) else {
+                    return Vec::new();
+                };
+                PageMeta::new(section.landing.clone(), section.lede.clone())
+            }
+            View::Doc(route) => {
+                let Some(doc) = library.doc(route) else {
+                    return Vec::new();
+                };
+                PageMeta::new(doc.route.clone(), doc.description()).article()
+            }
+        };
+        meta.head_tags(&title)
+    }
+
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         if self.demos.control(&event, ctx) {
             return Ok(());
@@ -118,7 +141,6 @@ impl LiveComponent for DocPage {
                 Shell {
                     library,
                     place: Place::Docs,
-                    meta: PageMeta::new(HOME, HOME_DESCRIPTION),
                     search: &self.search,
                     sidebar: Some(docs_home_sidebar(library)),
                     main: landing::intro(library),
@@ -137,7 +159,6 @@ impl LiveComponent for DocPage {
                     Shell {
                         library,
                         place: Place::Section(section),
-                        meta: PageMeta::new(route.clone(), section.lede.clone()),
                         search: &self.search,
                         sidebar: Some(sidebar(library, section, route, None)),
                         main: Html::fragment([crumbs, landing::overview(library, section), footer]),
@@ -180,7 +201,6 @@ impl DocPage {
             Shell {
                 library,
                 place: Place::Section(section),
-                meta: PageMeta::new(doc.route.clone(), doc.description()).article(),
                 search: &self.search,
                 sidebar: Some(sidebar(library, section, &doc.route, Some(&doc.path))),
                 main: Html::fragment([article.to_html(), footer]),

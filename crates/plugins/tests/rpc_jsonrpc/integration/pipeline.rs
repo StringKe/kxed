@@ -1,10 +1,13 @@
 use crate::support::{boot, post_json, post_raw, with_test_context};
+use crate::IDEMPOTENT_EXECUTIONS;
 use axum::http::StatusCode;
 use kxed_core::plugin::Plugin;
 use kxed_plugins::rpc_jsonrpc::{
     JsonRpcPlugin, INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, PARSE_ERROR,
 };
 use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 
 #[tokio::test]
 async fn protocol_and_application_errors_map_to_standard_codes_with_structured_data() {
@@ -200,4 +203,86 @@ fn invalid_jsonrpc_plugin_configurations_are_rejected_at_check_config() {
         .with_method_alias("", "jrpc.ping")
         .check_config(&probe)
         .is_err());
+}
+
+#[tokio::test]
+async fn batch_mutations_derive_distinct_stable_idempotency_keys_and_replay_from_cache() {
+    let mut running = boot(JsonRpcPlugin::new()).await;
+    let http = with_test_context(running.http().unwrap(), running.app_state());
+    let headers = &[
+        ("x-test-user", "admin"),
+        ("idempotency-key", "batch-checkout-7"),
+    ];
+    let batch = json!([
+        { "jsonrpc": "2.0", "id": 1, "method": "jrpc.idempotent_create", "params": { "text": "order-a" } },
+        { "jsonrpc": "2.0", "id": 2, "method": "jrpc.idempotent_create", "params": { "text": "order-b" } },
+        { "jsonrpc": "2.0", "id": 3, "method": "jrpc.idempotent_create", "params": { "text": "order-c" } }
+    ]);
+
+    let before = IDEMPOTENT_EXECUTIONS.load(Ordering::SeqCst);
+    let (status, first_body) = post_json(&http, "/jsonrpc", headers, &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    let first = first_body.unwrap();
+    let first_items = first.as_array().unwrap();
+    assert_eq!(first_items.len(), 3);
+    assert_eq!(IDEMPOTENT_EXECUTIONS.load(Ordering::SeqCst), before + 3);
+
+    let mut keys = HashSet::new();
+    let mut seqs = HashSet::new();
+    for (idx, expected_item) in ["order-a", "order-b", "order-c"].into_iter().enumerate() {
+        let result = &first_items[idx]["result"];
+        assert_eq!(result["item"], expected_item);
+        let key = result["idempotency_key"].as_str().unwrap();
+        assert!(key.starts_with("user:5:admin:jrpc-batch:"), "{key}");
+        assert_ne!(key, "user:5:admin:batch-checkout-7");
+        assert!(keys.insert(key.to_owned()), "duplicate batch key: {key}");
+        assert!(seqs.insert(result["seq"].as_u64().unwrap()));
+    }
+
+    // 重放完全相同的批次：每条子调用均命中各自幂等缓存且不再重复执行。
+    let (status, replay_body) = post_json(&http, "/jsonrpc", headers, &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(replay_body.unwrap(), first);
+    assert_eq!(IDEMPOTENT_EXECUTIONS.load(Ordering::SeqCst), before + 3);
+
+    // 单条请求带同一 HTTP 幂等键仍原样透传，不与批量子键碰撞。
+    let single = json!({
+        "jsonrpc": "2.0",
+        "id": 99,
+        "method": "jrpc.idempotent_create",
+        "params": { "text": "single-order" }
+    });
+    let (status, single_first) = post_json(&http, "/jsonrpc", headers, &single).await;
+    assert_eq!(status, StatusCode::OK);
+    let single_first = single_first.unwrap();
+    assert_eq!(single_first["result"]["item"], "single-order");
+    assert_eq!(
+        single_first["result"]["idempotency_key"],
+        "user:5:admin:batch-checkout-7"
+    );
+    assert_eq!(IDEMPOTENT_EXECUTIONS.load(Ordering::SeqCst), before + 4);
+
+    let (status, single_replay) = post_json(&http, "/jsonrpc", headers, &single).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(single_replay.unwrap(), single_first);
+    assert_eq!(IDEMPOTENT_EXECUTIONS.load(Ordering::SeqCst), before + 4);
+
+    // 未携带 Idempotency-Key 的批量请求不凭空派生子键。
+    let (status, without_key) = post_json(
+        &http,
+        "/jsonrpc",
+        &[("x-test-user", "admin")],
+        &json!([
+            { "jsonrpc": "2.0", "id": 10, "method": "jrpc.merge_users", "params": { "text": "u1" } },
+            { "jsonrpc": "2.0", "id": 11, "method": "jrpc.merge_users", "params": { "text": "u2" } }
+        ]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let items = without_key.unwrap();
+    let array = items.as_array().unwrap();
+    assert_eq!(array[0]["result"]["idempotency_key"], Value::Null);
+    assert_eq!(array[1]["result"]["idempotency_key"], Value::Null);
+
+    running.shutdown().await.unwrap();
 }

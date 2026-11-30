@@ -241,7 +241,7 @@ mod redis {
     #[tokio::test]
     #[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
     async fn scripts_run_by_sha1_and_fall_back_on_noscript() {
-        use crate::cache::redis::script::{Script, REMOVE_IF_EQUAL, UNLOCK};
+        use crate::cache::redis::script::{Script, REMOVE_IF_EQUAL, RENEW, UNLOCK};
         use crate::redis::fred::prelude::{ClientLike, KeysInterface, LuaInterface};
         let url = std::env::var("KXED_TEST_CACHE_REDIS_URL")
             .expect("set KXED_TEST_CACHE_REDIS_URL to a dedicated Redis or Valkey");
@@ -258,7 +258,7 @@ mod redis {
             .await
             .unwrap();
         let pool = running.require_state::<RedisPool>().unwrap();
-        for script in [&REMOVE_IF_EQUAL, &UNLOCK] {
+        for script in [&REMOVE_IF_EQUAL, &UNLOCK, &RENEW] {
             let sha1: String = pool.script_load(script.lua).await.unwrap();
             assert_eq!(sha1, script.sha1);
         }

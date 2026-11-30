@@ -43,6 +43,7 @@ pub struct DeadLetterReason {
     pub kind: DeadLetterKind,
     pub message: String,
     pub attempts: u32,
+    pub record_id: Option<String>,
 }
 
 impl DeadLetterReason {
@@ -57,14 +58,22 @@ impl DeadLetterReason {
             kind,
             message: message.into(),
             attempts,
+            record_id: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_record_id(mut self, record_id: impl Into<String>) -> Self {
+        self.record_id = Some(record_id.into());
+        self
     }
 }
 
 /// 可选死信接收器：整批重试耗尽或拆条隔离出坏记录时负责持久化、告警或落死信表，绝不静默丢弃。
+/// 返回 `Ok(())` 后持久化后端才会执行 `XACK`；返回 `Err` 时保留消息待后续重试或接管。
 #[async_trait]
 pub trait BatchDeadLetterSink<T: Send + 'static>: Send + Sync + 'static {
-    async fn record(&self, ctx: &AppCtx, item: T, reason: DeadLetterReason);
+    async fn record(&self, ctx: &AppCtx, item: T, reason: DeadLetterReason) -> Result<(), String>;
 }
 
 /// 持久化缓冲后端（如 Redis Stream）使用的记录编解码器。

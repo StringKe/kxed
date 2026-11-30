@@ -1,13 +1,12 @@
-//! 多实例共享 Redis Streams 持久化缓冲适配器：经 `XADD MAXLEN ~` 持久化入队，停机排空与跨节点崩溃接管。
+//! 多实例共享 Redis Streams 持久化缓冲适配器：单次原子批量入队、背压拒收、停机排空与跨节点崩溃接管。
 
 use crate::batch_ingest::flush_engine::FlushEngine;
 use crate::batch_ingest::metrics::{BatchIngestMetricsSnapshot, PipelineCounters};
+use crate::batch_ingest::redis_enqueue::enqueue_entries_with_backpressure;
 use crate::batch_ingest::redis_protocol::{
     stream_key_for_pipeline, FredStreamTransport, RedisStreamEnvelope, RedisStreamTransport,
 };
-use crate::batch_ingest::redis_worker::{
-    ensure_stream_capacity, fail_flush_waiters, run_redis_consumer,
-};
+use crate::batch_ingest::redis_worker::{fail_flush_waiters, run_redis_consumer};
 use crate::batch_ingest::{
     BatchIngestConfig, BatchIngestError, BatchPipelineSpec, BatchRecordCodec, BatchSink,
 };
@@ -139,7 +138,7 @@ impl<T: Clone + Send + 'static> RedisStreamPipeline<T> {
         self.inner.counters.snapshot()
     }
 
-    /// 持久化写入 Redis Stream（`XADD MAXLEN ~`），停机时立即返 503 `batch_ingest_draining`。
+    /// 单次原子校验容量并批量写入 Redis Stream，停机时立即返 503 `batch_ingest_draining`。
     pub async fn enqueue_batch(
         &self,
         items: Vec<T>,
@@ -152,27 +151,14 @@ impl<T: Clone + Send + 'static> RedisStreamPipeline<T> {
         self.check_accepting(items.len() as u64)?;
         let envelopes = self.encode_items(items)?;
         let add_items = envelopes.len();
-        let wait_limit =
-            deadline.unwrap_or_else(|| Instant::now() + self.inner.config.wait_timeout);
-        ensure_stream_capacity(&self.inner, add_items, wait_limit, cancellation.as_ref()).await?;
-
-        for envelope in envelopes {
-            self.inner
-                .transport
-                .xadd_capped(
-                    &self.inner.stream_key,
-                    self.inner.config.redis_stream_max_len,
-                    envelope.to_fields(),
-                )
-                .await
-                .map_err(|message| {
-                    self.inner.counters.record_enqueue("unavailable", 1);
-                    BatchIngestError::BackendUnavailable {
-                        pipeline: self.inner.pipeline.clone(),
-                        message,
-                    }
-                })?;
-        }
+        let entries: Vec<Vec<(String, String)>> = envelopes
+            .iter()
+            .map(RedisStreamEnvelope::to_fields)
+            .collect();
+        let fallback = Instant::now() + self.inner.config.wait_timeout;
+        let wait_limit = deadline.map_or(fallback, |limit| limit.min(fallback));
+        enqueue_entries_with_backpressure(&self.inner, &entries, wait_limit, cancellation.as_ref())
+            .await?;
         self.inner
             .counters
             .record_enqueue("accepted", add_items as u64);

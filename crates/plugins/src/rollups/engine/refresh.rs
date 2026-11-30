@@ -19,7 +19,13 @@ pub async fn refresh_rollup_slices<R: RollupSpec>(
     let backend = SnapshotBackend::new(false);
     let dialect = backend.detect_dialect(store.db()).await?;
     let snapshot = backend.begin_snapshot(store.db(), dialect, cutoff).await?;
-    let recomputed = spec.recompute(&snapshot.ctx(), slices).await?;
+    let recomputed = match spec.recompute(&snapshot.ctx(), slices).await {
+        Ok(recomputed) => recomputed,
+        Err(error) => {
+            let _ = snapshot.abort().await;
+            return Err(error);
+        }
+    };
     let _ = snapshot.finish().await?;
 
     let existing =
@@ -60,7 +66,13 @@ pub async fn refresh_rollup_day<R: RollupSpec>(
     let backend = SnapshotBackend::new(false);
     let dialect = backend.detect_dialect(store.db()).await?;
     let snapshot = backend.begin_snapshot(store.db(), dialect, cutoff).await?;
-    let slices = spec.day_slices(&snapshot.ctx(), day).await?;
+    let slices = match spec.day_slices(&snapshot.ctx(), day).await {
+        Ok(slices) => slices,
+        Err(error) => {
+            let _ = snapshot.abort().await;
+            return Err(error);
+        }
+    };
     let _ = snapshot.finish().await?;
     refresh_rollup_slices(spec, store, &slices, cutoff).await
 }

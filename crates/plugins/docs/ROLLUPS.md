@@ -213,7 +213,7 @@ pub async fn overview(ctx: &AppCtx, input: ReportRange) -> Result<OverviewReply,
 
 ### 多实例防脑裂与版本保护
 
-- **跨实例写锁与并发回填协调**：单实例使用进程内互斥锁；注册 `CachePlugin`（多实例须配 `cache.backend = "redis"`）后自动叠加分布式租约锁 `rollups:<prefix>write_lock`（单轮上限 4 小时）与 `DoneDays` 已完成日标记，防止多实例并发重算同一刻度或重复回填同一天。
+- **跨实例写锁与并发回填协调**：单实例使用进程内互斥锁；注册 `CachePlugin`（多实例启用后台调度时强制配置 `cache.backend = "redis"`，除非在 `fabric.allow_process_local` 豁免 `cache`）后自动叠加分布式租约锁 `rollups:<prefix>write_lock`（120 秒租约自动续租，节点崩溃后迅速释放）与 `DoneDays` 已完成日标记，防止多实例并发重算同一刻度或重复回填同一天。
 - **滚动升级护栏**：每张汇总表在账本中记录 `version`。若旧版本实例读取到账本 `version` 大于自身 `R::VERSION`，本轮直接跳过且不覆盖新口径结果；新版本上线后自动排期按天重建并逐日追平。
 
 ### 运维命令

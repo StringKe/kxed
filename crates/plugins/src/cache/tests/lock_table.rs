@@ -54,6 +54,31 @@ fn a_lock_beyond_the_clock_range_never_expires() {
     assert_eq!(locks.counts(), (0, 0));
 }
 
+/// 续租只延长仍归自己且未过期的锁并更新到期索引；失配不动他人锁，已过期时清掉自己的条目并返回 `false`。
+#[test]
+fn renew_extends_live_owner_rejects_strangers_and_clears_expired_entry() {
+    let locks = LocalLocks::default();
+    let start = Instant::now();
+    let extend = Duration::from_millis(20);
+    assert_eq!(locks.lock_at(key(1), "a", SHORT, start), Ok(true));
+    assert!(!locks.renew_at(&key(1), "b", extend, start));
+    assert!(!locks.renew_at(&key(2), "a", extend, start));
+    assert_eq!(locks.counts(), (1, 1));
+
+    assert!(locks.renew_at(&key(1), "a", extend, start));
+    assert_eq!(locks.counts(), (1, 1));
+    assert_eq!(locks.lock_at(key(1), "b", HELD, start + SHORT), Ok(false));
+
+    assert!(locks.renew_at(&key(1), "a", Duration::MAX, start + SHORT));
+    assert_eq!(locks.counts(), (1, 0));
+    assert!(locks.renew_at(&key(1), "a", SHORT, start + SHORT));
+    assert_eq!(locks.counts(), (1, 1));
+
+    let expired = start + SHORT + SHORT;
+    assert!(!locks.renew_at(&key(1), "a", extend, expired));
+    assert_eq!(locks.counts(), (0, 0));
+}
+
 /// 满表只拒绝新 key，且每次满表只写一条 warn；释放或到期腾出位置后照常取锁。
 #[test]
 fn a_full_table_rejects_new_keys_until_a_lock_ends() {

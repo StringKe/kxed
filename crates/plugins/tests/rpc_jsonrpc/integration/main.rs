@@ -9,10 +9,14 @@ use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_runtime::procedure::{idempotency_key, mutation, query, subscription, Streamed};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 pub(crate) static NOTIFY_HITS: AtomicUsize = AtomicUsize::new(0);
+pub(crate) static IDEMPOTENT_EXECUTIONS: AtomicUsize = AtomicUsize::new(0);
+static IDEMPOTENT_STORE: OnceLock<Mutex<HashMap<String, Value>>> = OnceLock::new();
 
 #[derive(Debug, Clone, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -65,6 +69,27 @@ async fn merge_users(ctx: &AppCtx, input: EchoInput) -> Result<Value, AppErr> {
         "actor": who.subject(),
         "idempotency_key": key,
     }))
+}
+
+#[mutation(name = "jrpc.idempotent_create", role = "admin")]
+async fn idempotent_create(ctx: &AppCtx, input: EchoInput) -> Result<Value, AppErr> {
+    let key = idempotency_key(ctx)?;
+    let store = IDEMPOTENT_STORE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(existing_key) = key.as_ref() {
+        if let Some(cached) = store.lock().unwrap().get(existing_key).cloned() {
+            return Ok(cached);
+        }
+    }
+    let seq = IDEMPOTENT_EXECUTIONS.fetch_add(1, Ordering::SeqCst) + 1;
+    let output = json!({
+        "seq": seq,
+        "item": input.text,
+        "idempotency_key": key,
+    });
+    if let Some(existing_key) = key {
+        store.lock().unwrap().insert(existing_key, output.clone());
+    }
+    Ok(output)
 }
 
 #[query(name = "jrpc.limited", public, rate_limit = 1u32)]

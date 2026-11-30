@@ -2,6 +2,8 @@ mod reader;
 mod writer;
 mod zip_guard;
 
+#[cfg(feature = "object-store")]
+pub(crate) use reader::stream_first_sheet_from_tempfile;
 pub use reader::XlsxReader;
 pub use writer::XlsxWriter;
 pub use zip_guard::{inspect_zip_bytes, ZipInspection};

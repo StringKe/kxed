@@ -1,7 +1,6 @@
 mod keyset;
 
 use crate::seaorm::found::RouteBinding;
-use crate::seaorm::AppCtxDatabase;
 use kxed_core::{AppCtx, AppErr, Collection, FieldViolation, StatusCode};
 use kxed_runtime::procedure::{
     admit_many, Caller, FilterValue, ListInput, SortDirection, MAX_PER_PAGE,
@@ -139,7 +138,7 @@ impl AppCtxList for AppCtx {
     {
         gated(self, input, spec).await?;
         let per_page = input.per_page_within(spec.max_per_page);
-        let db = self.db()?;
+        let db = E::binding_connection(self)?;
         if let Some(after) = input.after.as_deref() {
             let query = scoped::<E>(self, input, spec)?;
             let after = keyset::parse(after, spec.cursor)?;

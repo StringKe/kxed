@@ -13,7 +13,6 @@ pub use header::{suggested as search_links, version_badge};
 pub use sidebar::{components_sidebar, docs_home_sidebar, examples_sidebar, mobile_toc, sidebar};
 
 use crate::library::{pieces, Doc, Library, Piece, Section, TocEntry};
-use crate::meta::PageMeta;
 use kxed::plugins::livecell::elements::{
     HtmlA, HtmlAside, HtmlDiv, HtmlFooter, HtmlMain, HtmlNav, HtmlSpan, ToHtml,
 };
@@ -35,8 +34,6 @@ pub enum Place<'a> {
 pub struct Shell<'a> {
     pub library: &'a Library,
     pub place: Place<'a>,
-    /// 这一页的 description、地址与类型，写进首屏的 `<head>`。
-    pub meta: PageMeta,
     pub search: &'a GlobalSearchState,
     pub sidebar: Option<Html>,
     pub main: Html,
@@ -76,7 +73,6 @@ pub fn shell(ctx: &RenderCtx<'_>, shell: Shell<'_>) -> Html {
         .class("site")
         .attr("x-data", "siteSearch")
         .attr("x-on:keydown.window", "hotkey($event)")
-        .child(shell.meta.marker())
         .child(header::header(ctx, &shell))
         .child(header::search_modal(ctx, shell.library, shell.search))
         .child(body.to_html());

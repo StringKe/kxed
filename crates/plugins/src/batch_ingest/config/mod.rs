@@ -58,6 +58,18 @@ pub enum BackpressurePolicy {
     Wait,
 }
 
+/// 未配置 [`crate::batch_ingest::BatchDeadLetterSink`] 且出现不可恢复记录时的死信处置策略。
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeadLetterPolicy {
+    /// 输出结构化告警日志并丢弃对应记录（默认，保持向后兼容）。
+    #[default]
+    LogAndDrop,
+    /// 禁止无死信接收器时静默丢数：插件预检要求配置死信接收器，Redis 后端运行时拒绝 `XACK`。
+    RequireSink,
+}
+
 /// `[batch_ingest]` 全局配置段。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ConfigSection)]
@@ -92,6 +104,8 @@ pub struct BatchIngestConfig {
     pub max_backoff: Duration,
     #[config(default = true)]
     pub isolate_poisoned: bool,
+    #[config(default = DeadLetterPolicy::LogAndDrop)]
+    pub dead_letter_policy: DeadLetterPolicy,
     #[serde(with = "kxed_duration")]
     #[config(default = DEFAULT_DRAIN_TIMEOUT)]
     pub drain_timeout: Duration,
@@ -124,6 +138,7 @@ impl Default for BatchIngestConfig {
             initial_backoff: DEFAULT_INITIAL_BACKOFF,
             max_backoff: DEFAULT_MAX_BACKOFF,
             isolate_poisoned: true,
+            dead_letter_policy: DeadLetterPolicy::LogAndDrop,
             drain_timeout: DEFAULT_DRAIN_TIMEOUT,
             redis_key_prefix: DEFAULT_REDIS_KEY_PREFIX.to_owned(),
             redis_stream_max_len: DEFAULT_REDIS_STREAM_MAX_LEN,
@@ -241,7 +256,9 @@ pub(crate) fn check_batch_ingest_config(config: &BatchIngestConfig) -> Result<()
 
 #[cfg(test)]
 mod tests {
-    use super::{validate_pipeline_name, BatchIngestConfig, BatchPipelineOptions};
+    use super::{
+        validate_pipeline_name, BatchIngestConfig, BatchPipelineOptions, DeadLetterPolicy,
+    };
     use kxed_core::ConfigLoader;
 
     #[test]
@@ -252,6 +269,17 @@ mod tests {
             .config::<BatchIngestConfig>()
             .unwrap();
         assert_eq!(*loaded, BatchIngestConfig::default());
+        assert_eq!(loaded.dead_letter_policy, DeadLetterPolicy::LogAndDrop);
+    }
+
+    #[test]
+    fn pipeline_options_override_dead_letter_policy() {
+        let base = BatchIngestConfig::default();
+        let resolved = BatchPipelineOptions::new()
+            .with_dead_letter_policy(DeadLetterPolicy::RequireSink)
+            .resolve(&base)
+            .unwrap();
+        assert_eq!(resolved.dead_letter_policy, DeadLetterPolicy::RequireSink);
     }
 
     #[test]

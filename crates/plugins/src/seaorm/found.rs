@@ -1,16 +1,26 @@
-//! 路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路径参数作主键取一行，查不到 404。
+//! 路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路径参数作主键取一行，查不到 404；具名数据库连接通过 [`RouteBinding::CONNECTION`] 或 [`FoundOf`] 指定。
 
 use crate::seaorm::audit::Audited;
 use crate::seaorm::AppCtxDatabase;
 use axum::extract::{FromRequestParts, RawPathParams};
 use axum::http::request::Parts;
 use kxed_core::{AppCtx, AppErr, StatusCode};
-use sea_orm::{ColumnTrait, EntityTrait, PrimaryKeyTrait, QueryFilter, Select};
+use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PrimaryKeyTrait, QueryFilter, Select};
 use std::any::type_name;
+use std::fmt;
+use std::marker::PhantomData;
+use std::ops::Deref;
 use std::str::FromStr;
+use std::sync::Arc;
 
 pub type Key<E> = <<E as EntityTrait>::PrimaryKey as PrimaryKeyTrait>::ValueType;
 type BindingQuery<E> = fn(&AppCtx, Key<E>) -> Result<Select<E>, AppErr>;
+type BindingConnection = fn(&AppCtx) -> Result<Arc<DatabaseConnection>, AppErr>;
+
+/// 编译期具名数据库连接标识，配合 [`FoundOf`] 与 [`FoundWithTrashedOf`] 从 `database.connections.<NAME>` 加载实体行。
+pub trait DatabaseConnectionName: Send + Sync + 'static {
+    const NAME: &'static str;
+}
 
 /// 允许经 [`Found`] 按主键绑定的实体。普通实体写 `impl RouteBinding for Entity {}` 开启；`#[tenant]` 与 `#[audit]` 实体由宏实现，手写会冲突、编译不过：租户实体只取当前租户的行，审计实体排除软删除行，要取到软删除行改用 [`FoundWithTrashed`]。
 /// 绑定不做授权，也不按父资源约束：`/teams/{team}/notes/{note}` 在 handler 里核对父键，不符返回 `AppErr::not_found()`，或取到后 `ctx.authorize`。
@@ -21,6 +31,17 @@ pub trait RouteBinding: EntityTrait {
 
     /// 单列主键实体在 `Found<E>::bind_many` 中是否用 `Self::list_query(ctx)` 加 `WHERE pk IN (..)` 一次取回；默认 `false` 逐条走 `binding_query`，宏实现及过滤范围与 `binding_query` 一致的手写实现才设为 `true`。
     const BATCH_BIND: bool = false;
+
+    /// 实体默认所在的具名数据库连接名（对应 `database.connections.<name>`）；`None` 时走主库 `ctx.db()`。
+    const CONNECTION: Option<&'static str> = None;
+
+    /// 绑定与列表查询使用的数据库连接；默认 [`Self::CONNECTION`] 为 `Some(name)` 时走 `ctx.db_of(name)`，否则走主库 `ctx.db()`。
+    fn binding_connection(ctx: &AppCtx) -> Result<Arc<DatabaseConnection>, AppErr> {
+        match Self::CONNECTION {
+            Some(name) => ctx.db_of(name),
+            None => ctx.db(),
+        }
+    }
 
     /// [`Found`] 的查询。只拿到 ctx 与主键，用于按当前用户或租户收窄，拿不到其他路径参数。
     fn binding_query(ctx: &AppCtx, id: Key<Self>) -> Result<Select<Self>, AppErr> {
@@ -52,6 +73,65 @@ pub struct Found<E: EntityTrait>(pub E::Model);
 #[derive(Debug)]
 pub struct FoundWithTrashed<E: EntityTrait>(pub E::Model);
 
+/// 与 [`Found`] 相同，但显式从具名数据库连接 `C`（`ctx.db_of(C::NAME)`）加载实体行；适用于宏生成 `RouteBinding` 或同一实体跨多个具名库的场景。
+pub struct FoundOf<E: EntityTrait, C>(pub E::Model, PhantomData<fn() -> C>);
+
+impl<E: EntityTrait, C> FoundOf<E, C> {
+    pub(crate) fn new(model: E::Model) -> Self {
+        Self(model, PhantomData)
+    }
+
+    pub fn into_inner(self) -> E::Model {
+        self.0
+    }
+}
+
+impl<E: EntityTrait, C> Deref for FoundOf<E, C> {
+    type Target = E::Model;
+
+    fn deref(&self) -> &E::Model {
+        &self.0
+    }
+}
+
+impl<E: EntityTrait, C> fmt::Debug for FoundOf<E, C>
+where
+    E::Model: fmt::Debug,
+{
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("FoundOf").field(&self.0).finish()
+    }
+}
+
+/// 与 [`FoundWithTrashed`] 相同，但显式从具名数据库连接 `C`（`ctx.db_of(C::NAME)`）加载含软删除行的审计实体。
+pub struct FoundWithTrashedOf<E: EntityTrait, C>(pub E::Model, PhantomData<fn() -> C>);
+
+impl<E: EntityTrait, C> FoundWithTrashedOf<E, C> {
+    pub fn into_inner(self) -> E::Model {
+        self.0
+    }
+}
+
+impl<E: EntityTrait, C> Deref for FoundWithTrashedOf<E, C> {
+    type Target = E::Model;
+
+    fn deref(&self) -> &E::Model {
+        &self.0
+    }
+}
+
+impl<E: EntityTrait, C> fmt::Debug for FoundWithTrashedOf<E, C>
+where
+    E::Model: fmt::Debug,
+{
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple("FoundWithTrashedOf")
+            .field(&self.0)
+            .finish()
+    }
+}
+
 impl<S, E> FromRequestParts<S> for Found<E>
 where
     S: Send + Sync,
@@ -61,7 +141,9 @@ where
     type Rejection = AppErr;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppErr> {
-        bind::<E, S>(parts, state, E::binding_query).await.map(Self)
+        bind::<E, S>(parts, state, E::binding_connection, E::binding_query)
+            .await
+            .map(Self)
     }
 }
 
@@ -74,10 +156,58 @@ where
     type Rejection = AppErr;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppErr> {
-        bind::<E, S>(parts, state, E::binding_query_with_trashed)
-            .await
-            .map(Self)
+        bind::<E, S>(
+            parts,
+            state,
+            E::binding_connection,
+            E::binding_query_with_trashed,
+        )
+        .await
+        .map(Self)
     }
+}
+
+impl<S, E, C> FromRequestParts<S> for FoundOf<E, C>
+where
+    S: Send + Sync,
+    E: RouteBinding,
+    C: DatabaseConnectionName,
+    Key<E>: FromStr + Send,
+{
+    type Rejection = AppErr;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppErr> {
+        bind::<E, S>(parts, state, named_connection::<C>, E::binding_query)
+            .await
+            .map(Self::new)
+    }
+}
+
+impl<S, E, C> FromRequestParts<S> for FoundWithTrashedOf<E, C>
+where
+    S: Send + Sync,
+    E: RouteBinding + Audited,
+    C: DatabaseConnectionName,
+    Key<E>: FromStr + Send,
+{
+    type Rejection = AppErr;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppErr> {
+        bind::<E, S>(
+            parts,
+            state,
+            named_connection::<C>,
+            E::binding_query_with_trashed,
+        )
+        .await
+        .map(|model| Self(model, PhantomData))
+    }
+}
+
+fn named_connection<C: DatabaseConnectionName>(
+    ctx: &AppCtx,
+) -> Result<Arc<DatabaseConnection>, AppErr> {
+    ctx.db_of(C::NAME)
 }
 
 /// 宏生成的审计实体 `binding_query` 用它排除软删除行。
@@ -89,6 +219,7 @@ pub fn without_trashed<E: Audited>(query: Select<E>) -> Select<E> {
 async fn bind<E, S>(
     parts: &mut Parts,
     state: &S,
+    connection: BindingConnection,
     query: BindingQuery<E>,
 ) -> Result<E::Model, AppErr>
 where
@@ -98,7 +229,7 @@ where
 {
     let id = route_key::<E, S>(parts, state).await?;
     let ctx = AppCtx::from_extensions(&parts.extensions)?;
-    let db = ctx.db()?;
+    let db = connection(&ctx)?;
     query(&ctx, id)?
         .one(&*db)
         .await?

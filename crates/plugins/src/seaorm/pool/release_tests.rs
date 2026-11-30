@@ -1,4 +1,7 @@
-use super::release::{bounded_release, Released};
+use super::release::{
+    bounded_release, classify_mysql_dialect, Released, MYSQL_DIALECT_MYSQL, MYSQL_DIALECT_TIDB,
+    MYSQL_SESSION_TIME_ZONE_SQL, TIDB_RESET_SNAPSHOT_SQL,
+};
 use crate::seaorm::tests::metrics_support::Counters;
 use crate::seaorm::DatabaseConfig;
 use kxed_core::ConfigLoader;
@@ -134,4 +137,23 @@ fn require_writable_is_opt_in_and_needs_a_primary_capable_url() {
             .unwrap()
             .require_writable
     );
+}
+
+/// 仅 TiDB 协议版本会被识别为 TiDB 并在归还时清理 `tidb_snapshot`，普通 MySQL 不会触发该语句；建连钩子统一以 `+00:00` 固定 UTC 会话时区。
+#[test]
+fn mysql_release_dialect_classification_separates_tidb_from_mysql() {
+    assert_eq!(
+        classify_mysql_dialect("8.0.11-TiDB-v8.1.0"),
+        MYSQL_DIALECT_TIDB
+    );
+    assert_eq!(classify_mysql_dialect("8.0.39"), MYSQL_DIALECT_MYSQL);
+    assert_eq!(
+        classify_mysql_dialect("10.11.6-MariaDB"),
+        MYSQL_DIALECT_MYSQL
+    );
+    assert_eq!(
+        MYSQL_SESSION_TIME_ZONE_SQL,
+        "SET SESSION time_zone = '+00:00'"
+    );
+    assert_eq!(TIDB_RESET_SNAPSHOT_SQL, "SET SESSION tidb_snapshot = ''");
 }

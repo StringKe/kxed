@@ -2,6 +2,27 @@ use crate::seaorm::config::is_postgres;
 use sea_orm::ConnectOptions;
 use std::time::Duration;
 
+#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
+pub(crate) const MYSQL_SESSION_TIME_ZONE_SQL: &str = "SET SESSION time_zone = '+00:00'";
+#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
+pub(crate) const TIDB_RESET_SNAPSHOT_SQL: &str = "SET SESSION tidb_snapshot = ''";
+#[cfg(feature = "seaorm-mysql")]
+const MYSQL_DIALECT_PROBE_SQL: &str = "SELECT CAST(@@version AS CHAR)";
+#[cfg(feature = "seaorm-mysql")]
+const MYSQL_DIALECT_UNKNOWN: u8 = 0;
+#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
+pub(crate) const MYSQL_DIALECT_MYSQL: u8 = 1;
+#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
+pub(crate) const MYSQL_DIALECT_TIDB: u8 = 2;
+
+#[cfg(any(feature = "seaorm-mysql", all(test, feature = "seaorm-sqlite")))]
+pub(crate) fn classify_mysql_dialect(version: &str) -> u8 {
+    match kxed_core::audit::SqlDialect::from_mysql_version(version) {
+        kxed_core::audit::SqlDialect::TiDb => MYSQL_DIALECT_TIDB,
+        _ => MYSQL_DIALECT_MYSQL,
+    }
+}
+
 /// 归还检查的结论；`Transaction` 与 `ReadOnly` 让 SQLx 关闭连接而不是放回池里。
 #[cfg(any(
     feature = "seaorm-postgres",
@@ -50,30 +71,33 @@ pub(crate) fn install(
         })
     });
     #[cfg(feature = "seaorm-mysql")]
-    let session = statement_timeout.map(|timeout| {
-        std::sync::Arc::<str>::from(format!(
-            "SET SESSION max_execution_time = {}",
-            timeout.as_millis()
-        ))
-    });
-    #[cfg(feature = "seaorm-mysql")]
-    options.map_sqlx_mysql_pool_opts(move |pool| {
-        let pool = pool.after_release(move |connection, _| {
-            Box::pin(bounded_release(limit, release_mysql(connection, writable)))
+    {
+        let session = statement_timeout.map(|timeout| {
+            std::sync::Arc::<str>::from(format!(
+                "SET SESSION max_execution_time = {}",
+                timeout.as_millis()
+            ))
         });
-        match session.clone() {
-            Some(statement) => pool.after_connect(move |connection, _| {
-                let statement = sea_orm::sqlx::AssertSqlSafe(statement.clone());
-                Box::pin(async move {
-                    sea_orm::sqlx::raw_sql(statement)
-                        .execute(connection)
-                        .await
-                        .map(|_| ())
-                })
-            }),
-            None => pool,
-        }
-    });
+        let dialect = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(MYSQL_DIALECT_UNKNOWN));
+        options.map_sqlx_mysql_pool_opts(move |pool| {
+            let release_dialect = dialect.clone();
+            let connect_dialect = dialect.clone();
+            let session = session.clone();
+            pool.after_release(move |connection, _| {
+                let is_tidb = release_dialect.load(std::sync::atomic::Ordering::Acquire)
+                    == MYSQL_DIALECT_TIDB;
+                Box::pin(bounded_release(
+                    limit,
+                    release_mysql(connection, writable, is_tidb),
+                ))
+            })
+            .after_connect(move |connection, _| {
+                let session = session.clone();
+                let dialect = connect_dialect.clone();
+                Box::pin(init_mysql_session(connection, session, dialect))
+            })
+        });
+    }
     #[cfg(feature = "seaorm-sqlite")]
     options.map_sqlx_sqlite_pool_opts(move |pool| {
         pool.after_release(move |connection, _| {
@@ -148,12 +172,42 @@ async fn release_postgres(
     })
 }
 
+/// MySQL 与 TiDB 建连时统一设置 UTC 会话时区、按需应用 `max_execution_time`，并在连接池首次建连时探测是否为 TiDB（使用独立查询避免触发方言检测代理标记）。
+#[cfg(feature = "seaorm-mysql")]
+async fn init_mysql_session(
+    connection: &mut sea_orm::sqlx::MySqlConnection,
+    statement_timeout: Option<std::sync::Arc<str>>,
+    dialect: std::sync::Arc<std::sync::atomic::AtomicU8>,
+) -> Result<(), sea_orm::SqlxError> {
+    use sea_orm::sqlx::Row;
+    use std::sync::atomic::Ordering;
+    sea_orm::sqlx::raw_sql(MYSQL_SESSION_TIME_ZONE_SQL)
+        .execute(&mut *connection)
+        .await?;
+    if let Some(statement) = statement_timeout {
+        let statement = sea_orm::sqlx::AssertSqlSafe(statement);
+        sea_orm::sqlx::raw_sql(statement)
+            .execute(&mut *connection)
+            .await?;
+    }
+    if dialect.load(Ordering::Acquire) == MYSQL_DIALECT_UNKNOWN {
+        let row = sea_orm::sqlx::raw_sql(MYSQL_DIALECT_PROBE_SQL)
+            .fetch_one(&mut *connection)
+            .await?;
+        let version = row.try_get::<String, _>(0)?;
+        dialect.store(classify_mysql_dialect(&version), Ordering::Release);
+    }
+    Ok(())
+}
+
 /// ROLLBACK 结束被取消的 `BEGIN` 留下的事务，事务外执行是空操作；MySQL 与 TiDB 都没有不带副作用的事务状态查询。
+/// TiDB 连接回池前额外重置会话级 `tidb_snapshot`，避免异常中断的历史快照读污染连接池；普通 MySQL 不支持该变量，严禁执行。
 /// SQLx 的 ping 与预处理被取消时不登记待读的回包，之后每条语句读到上一条的回复；回读本次的序号对得上才算回包没有错位。
 #[cfg(feature = "seaorm-mysql")]
 async fn release_mysql(
     connection: &mut sea_orm::sqlx::MySqlConnection,
     writable: bool,
+    is_tidb: bool,
 ) -> Result<Released, sea_orm::SqlxError> {
     use sea_orm::sqlx::Row;
     use std::sync::atomic::{AtomicI64, Ordering};
@@ -161,6 +215,11 @@ async fn release_mysql(
     sea_orm::sqlx::raw_sql("ROLLBACK")
         .execute(&mut *connection)
         .await?;
+    if is_tidb {
+        sea_orm::sqlx::raw_sql(TIDB_RESET_SNAPSHOT_SQL)
+            .execute(&mut *connection)
+            .await?;
+    }
     let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let read_only = if writable {
         super::health::MYSQL_READ_ONLY_FLAG

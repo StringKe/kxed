@@ -1,3 +1,4 @@
+mod streaming_response;
 mod support;
 
 use axum::http::{header, StatusCode};

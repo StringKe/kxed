@@ -200,7 +200,7 @@ fn parse_fields(value: RedisValue) -> Result<BTreeMap<String, String>, String> {
     Ok(map)
 }
 
-fn value_to_string(value: RedisValue) -> Option<String> {
+pub(super) fn value_to_string(value: RedisValue) -> Option<String> {
     match value {
         RedisValue::String(text) => Some(text.to_string()),
         RedisValue::Bytes(bytes) => String::from_utf8(bytes.to_vec()).ok(),

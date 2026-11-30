@@ -2,7 +2,7 @@ use super::{
     ComponentEvent, ComponentFuture, EventCtx, LiveComponent, MountCtx, QueryCtx, StreamItem,
     StreamSpec, TopicMessage, Viewer,
 };
-use crate::{Html, RenderCtx, Script, Style};
+use crate::{HeadTag, Html, RenderCtx, Script, Style};
 use serde_json::Value;
 
 /// 返回 `impl Future` 的 trait 不能做成 trait object，runtime 与组合页面经这一层装箱持有组件。
@@ -13,6 +13,7 @@ trait ErasedLiveComponent: Send + 'static {
     fn heading(&self) -> Option<String>;
     fn subheading(&self) -> Option<String>;
     fn status(&self) -> Option<u16>;
+    fn head(&self) -> Vec<HeadTag>;
     fn event<'a>(
         &'a mut self,
         event: ComponentEvent,
@@ -62,6 +63,10 @@ impl<C: LiveComponent> ErasedLiveComponent for C {
 
     fn status(&self) -> Option<u16> {
         LiveComponent::status(self)
+    }
+
+    fn head(&self) -> Vec<HeadTag> {
+        LiveComponent::head(self)
     }
 
     fn event<'a>(
@@ -155,6 +160,10 @@ impl ComponentBox {
 
     pub fn status(&self) -> Option<u16> {
         ErasedLiveComponent::status(&*self.0)
+    }
+
+    pub fn head(&self) -> Vec<HeadTag> {
+        ErasedLiveComponent::head(&*self.0)
     }
 
     pub fn event<'a>(

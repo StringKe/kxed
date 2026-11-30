@@ -135,6 +135,7 @@ async fn main() -> kxed::Result<()> {
 | `batch_ingest.initial_backoff` | `100ms` | 指数退避初始延迟，上限 `1m` |
 | `batch_ingest.max_backoff` | `5s` | 指数退避最大延迟，范围 `initial_backoff..=10m` |
 | `batch_ingest.isolate_poisoned` | `true` | 遇 `BatchFlushError::Poisoned` 时是否启用二分拆条隔离坏记录 |
+| `batch_ingest.dead_letter_policy` | `log_and_drop` | 无死信接收器时策略：`log_and_drop`（默认，记错确认）或 `require_sink`（强制要求死信接收器且拒绝无死信 `XACK`） |
 | `batch_ingest.drain_timeout` | `15s` | 停机排空单管道最大等待时长，范围 `100ms..=10m` |
 | `batch_ingest.redis_key_prefix` | `kxed:batch_ingest:` | Redis Stream 键名前缀，1..=128 字节无空白 |
 | `batch_ingest.redis_stream_max_len` | `100000` | 单管道 Redis Stream 近似最大保留条数，范围 `1..=10000000` |

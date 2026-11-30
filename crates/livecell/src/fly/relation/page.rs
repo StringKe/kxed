@@ -92,6 +92,13 @@ where
         self.inner.as_ref().and_then(|inner| inner.subheading())
     }
 
+    fn head(&self) -> Vec<crate::HeadTag> {
+        self.inner
+            .as_ref()
+            .map(|inner| inner.head())
+            .unwrap_or_default()
+    }
+
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
         match &mut self.inner {
             Some(inner) => inner.event(event, ctx).await,

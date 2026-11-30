@@ -1,3 +1,5 @@
+mod async_streaming;
+
 use bytes::Bytes;
 use kxed_core::audit::{current_actor, Actor};
 use kxed_core::TenantId;

@@ -133,6 +133,38 @@ impl LocalLocks {
         live
     }
 
+    /// 仅当锁仍归 `owner` 且未过期时原子延长到期时间并返回 `true`；已到期的自己的锁一并清掉并返回 `false`，不改动他人的锁。
+    pub(crate) fn renew(&self, key: &str, owner: &str, ttl: Duration) -> bool {
+        self.renew_at(key, owner, ttl, Instant::now())
+    }
+
+    pub(crate) fn renew_at(&self, key: &str, owner: &str, ttl: Duration, now: Instant) -> bool {
+        let mut table = lock_ignoring_poison(&self.table);
+        let Some((stored_key, entry)) = table.held.get_key_value(key) else {
+            return false;
+        };
+        if entry.owner != owner {
+            return false;
+        }
+        if !entry.is_live(now) {
+            table.remove(key);
+            return false;
+        }
+        let stored_key = stored_key.clone();
+        let old_deadline = entry.deadline;
+        let new_deadline = now.checked_add(ttl);
+        if let Some(deadline) = old_deadline {
+            table.deadlines.remove(&(deadline, stored_key.clone()));
+        }
+        if let Some(deadline) = new_deadline {
+            table.deadlines.insert((deadline, stored_key.clone()));
+        }
+        if let Some(entry) = table.held.get_mut(&stored_key) {
+            entry.deadline = new_deadline;
+        }
+        true
+    }
+
     /// 锁表条目数与到期索引条目数；后者不含不过期的锁。
     #[cfg(test)]
     pub(crate) fn counts(&self) -> (usize, usize) {

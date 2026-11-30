@@ -1,0 +1,113 @@
+use super::super::Layout;
+use crate::{HeadTag, Html};
+
+#[tokio::test]
+async fn component_head_tags_are_injected_and_override_site_defaults() {
+    struct ArticlePage {
+        slug: String,
+    }
+
+    impl crate::LiveComponent for ArticlePage {
+        async fn mount(&mut self, ctx: &mut crate::MountCtx<'_>) -> crate::LiveResult {
+            self.slug = ctx.param("slug").unwrap_or_default().to_string();
+            Ok(())
+        }
+
+        fn title(&self) -> Option<String> {
+            Some(format!("{} - Docs", self.slug))
+        }
+
+        fn head(&self) -> Vec<HeadTag> {
+            vec![
+                HeadTag::meta_name("description", format!("Guide for {}", self.slug)),
+                HeadTag::canonical(format!("https://example.test/docs/{}", self.slug)),
+                HeadTag::meta_property("og:title", format!("{} - Docs", self.slug)),
+                HeadTag::json_ld(&serde_json::json!({
+                    "@context": "https://schema.org",
+                    "@type": "Article",
+                    "headline": format!("Guide </script> {}", self.slug),
+                })),
+            ]
+        }
+
+        fn render(&self, _ctx: crate::RenderCtx<'_>) -> Html {
+            Html::text("article")
+        }
+    }
+
+    let runtime = crate::LivecellRuntime::default();
+    runtime
+        .page("/docs/{slug}", || ArticlePage {
+            slug: String::new(),
+        })
+        .expect("docs route");
+    let mounted = runtime
+        .mount("/docs/intro", None, crate::Viewer::anonymous())
+        .await
+        .expect("mount docs");
+
+    let layout = Layout::new().with_head(|head| {
+        head.extend([
+            HeadTag::meta_name("description", "站点默认描述"),
+            HeadTag::canonical("https://example.test/"),
+            HeadTag::meta_property("og:site_name", "Example"),
+            HeadTag::Meta(std::collections::BTreeMap::from([
+                ("content".to_string(), "#ffffff".to_string()),
+                (
+                    "media".to_string(),
+                    "(prefers-color-scheme: light)".to_string(),
+                ),
+                ("name".to_string(), "theme-color".to_string()),
+            ])),
+            HeadTag::Meta(std::collections::BTreeMap::from([
+                ("content".to_string(), "#111111".to_string()),
+                (
+                    "media".to_string(),
+                    "(prefers-color-scheme: dark)".to_string(),
+                ),
+                ("name".to_string(), "theme-color".to_string()),
+            ])),
+        ]);
+    });
+
+    let html = layout
+        .document(mounted.chrome.title_or("/docs/intro"), &mounted)
+        .to_html()
+        .unwrap();
+    let head = &html[..html.find("</head>").expect("head end")];
+
+    assert!(
+        head.contains(r#"content="Guide for intro" name="description""#),
+        "{head}"
+    );
+    assert!(!head.contains("站点默认描述"), "{head}");
+    assert_eq!(head.matches(r#"name="description""#).count(), 1, "{head}");
+    assert!(
+        head.contains(r#"href="https://example.test/docs/intro" rel="canonical""#),
+        "{head}"
+    );
+    assert!(
+        !head.contains(r#"href="https://example.test/" rel="canonical""#),
+        "{head}"
+    );
+    assert_eq!(head.matches(r#"rel="canonical""#).count(), 1, "{head}");
+    assert!(
+        head.contains(r#"content="intro - Docs" property="og:title""#),
+        "{head}"
+    );
+    assert!(
+        head.contains(r#"content="Example" property="og:site_name""#),
+        "{head}"
+    );
+    assert!(
+        head.contains("#ffffff") && head.contains("#111111"),
+        "{head}"
+    );
+
+    let ld_prefix = r#"<script type="application/ld+json">"#;
+    let ld_start = head.find(ld_prefix).expect("json-ld present") + ld_prefix.len();
+    let ld_end = ld_start + head[ld_start..].find("</script>").expect("json-ld end");
+    let parsed: serde_json::Value =
+        serde_json::from_str(&head[ld_start..ld_end]).expect("valid json-ld");
+    assert_eq!(parsed["headline"], "Guide </script> intro");
+}

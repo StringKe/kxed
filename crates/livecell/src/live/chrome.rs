@@ -1,6 +1,7 @@
 use super::ComponentBox;
+use crate::HeadTag;
 
-/// 页面级文案与首屏状态码：`<title>`、页头的主副标题和首屏响应的 HTTP 状态。render 是同步的，这些也只能同步取，因此在 mount 结束后一次性抓取，随 `MountedPage` 交给 `Layout`，而不是让 Layout 反过来持有组件。
+/// 页面级文案、`<head>` 标签与首屏状态码：`<title>`、页头的主副标题、页面声明的 head 标签和首屏响应的 HTTP 状态。render 是同步的，这些也只能同步取，因此在 mount 结束后一次性抓取，随 `MountedPage` 交给 `Layout`，而不是让 Layout 反过来持有组件。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PageChrome {
     pub title: Option<String>,
@@ -8,6 +9,8 @@ pub struct PageChrome {
     pub subheading: Option<String>,
     /// 组件声明的首屏 HTTP 状态；`None` 是 200。
     pub status: Option<u16>,
+    /// 组件声明的 `<head>` 标签，首屏由 `Layout::document` 合并进文档并覆盖同名站点默认标签。
+    pub head: Vec<HeadTag>,
 }
 
 impl PageChrome {
@@ -17,6 +20,7 @@ impl PageChrome {
             heading: component.heading(),
             subheading: component.subheading(),
             status: component.status(),
+            head: component.head(),
         }
     }
 
@@ -41,6 +45,7 @@ impl PageChrome {
             && self.heading.is_none()
             && self.subheading.is_none()
             && self.status.is_none()
+            && self.head.is_empty()
     }
 }
 
@@ -152,5 +157,42 @@ mod tests {
         assert_eq!(orders.chrome.title_or("/orders"), "Orders");
         assert_eq!(orders.chrome.heading_or("fallback"), "All orders");
         assert_eq!(orders.chrome.subheading.as_deref(), Some("Last 30 days"));
+        assert!(orders.chrome.head.is_empty());
+    }
+
+    struct WithHead;
+
+    impl LiveComponent for WithHead {
+        fn head(&self) -> Vec<HeadTag> {
+            vec![
+                HeadTag::meta_name("description", "订单列表"),
+                HeadTag::canonical("https://example.test/orders"),
+            ]
+        }
+
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+            Html::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn mounted_page_carries_the_component_head_tags() {
+        let chrome = PageChrome::capture(&ComponentBox::new(WithHead));
+        assert!(!chrome.is_empty());
+        assert_eq!(chrome.head.len(), 2);
+
+        let runtime = crate::LivecellRuntime::default();
+        runtime.page("/seo", || WithHead).expect("seo route");
+        let mounted = runtime
+            .mount("/seo", None, crate::Viewer::anonymous())
+            .await
+            .expect("mount seo");
+        assert_eq!(
+            mounted.chrome.head,
+            vec![
+                HeadTag::meta_name("description", "订单列表"),
+                HeadTag::canonical("https://example.test/orders"),
+            ]
+        );
     }
 }

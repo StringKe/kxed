@@ -169,21 +169,16 @@ pub fn head_tags(head: &mut Vec<HeadTag>) {
             ("media", "(prefers-color-scheme: dark)"),
             ("name", "theme-color"),
         ]),
-        meta([("content", "kxed"), ("property", "og:site_name")]),
-        meta([
-            ("content", "https://kxed.dev/og-image.png"),
-            ("property", "og:image"),
-        ]),
-        meta([("content", "1200"), ("property", "og:image:width")]),
-        meta([("content", "630"), ("property", "og:image:height")]),
-        meta([
-            (
-                "content",
-                "kxed 标志与「一份代码，一个 binary，一个或多个进程」",
-            ),
-            ("property", "og:image:alt"),
-        ]),
-        meta([("content", "zh_CN"), ("property", "og:locale")]),
+        HeadTag::meta_name("description", crate::meta::SITE_DESCRIPTION),
+        HeadTag::meta_property("og:site_name", "kxed"),
+        HeadTag::meta_property("og:image", "https://kxed.dev/og-image.png"),
+        HeadTag::meta_property("og:image:width", "1200"),
+        HeadTag::meta_property("og:image:height", "630"),
+        HeadTag::meta_property(
+            "og:image:alt",
+            "kxed 标志与「一份代码，一个 binary，一个或多个进程」",
+        ),
+        HeadTag::meta_property("og:locale", "zh_CN"),
         HeadTag::meta_name("twitter:card", "summary_large_image"),
         HeadTag::meta_name("twitter:image", "https://kxed.dev/og-image.png"),
         HeadTag::meta_name(
@@ -250,13 +245,13 @@ async fn brand_file(Path(file): Path<String>) -> Response {
     }
 }
 
-pub(crate) fn link<const N: usize>(entries: [(&str, &str); N]) -> HeadTag {
+fn link<const N: usize>(entries: [(&str, &str); N]) -> HeadTag {
     HeadTag::Link(BTreeMap::from(
         entries.map(|(k, v)| (k.to_owned(), v.to_owned())),
     ))
 }
 
-pub(crate) fn meta<const N: usize>(entries: [(&str, &str); N]) -> HeadTag {
+fn meta<const N: usize>(entries: [(&str, &str); N]) -> HeadTag {
     HeadTag::Meta(BTreeMap::from(
         entries.map(|(k, v)| (k.to_owned(), v.to_owned())),
     ))

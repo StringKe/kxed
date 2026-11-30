@@ -88,3 +88,32 @@ async fn a_lock_is_restored_and_released_in_another_process() {
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }
+
+/// Redis 原子续租只延长匹配令牌的锁；过期或被另一进程接管后返回 `false` 且不影响新持有者。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires KXED_TEST_CACHE_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn shared_redis_renew_extends_only_the_owners_lock() {
+    let prefix = prefix("lock-renew");
+    let (mut first, a) = boot(harness(&prefix)).await;
+    let (mut second, b) = boot(harness(&prefix)).await;
+    let held = a
+        .try_lock("job", Duration::from_millis(120))
+        .await
+        .unwrap()
+        .expect("free");
+    let stranger = b.restore_lock("job", "not-the-owner").unwrap();
+    assert!(!stranger.renew(UNTESTED_LEASE).await.unwrap());
+    assert!(!stranger.release().await.unwrap());
+    assert!(held.renew(Duration::from_millis(300)).await.unwrap());
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert!(b.try_lock("job", UNTESTED_LEASE).await.unwrap().is_none());
+
+    assert!(held.renew(Duration::from_millis(60)).await.unwrap());
+    let next = b.block("job", UNTESTED_LEASE, EVENT_LIMIT).await.unwrap();
+    assert!(!held.renew(UNTESTED_LEASE).await.unwrap());
+    assert!(a.try_lock("job", UNTESTED_LEASE).await.unwrap().is_none());
+    assert!(next.release().await.unwrap());
+    assert!(!held.release().await.unwrap());
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
+}

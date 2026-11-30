@@ -1,6 +1,6 @@
 //! 互斥锁键为 `kxed:cache:<prefix>:lock:<key>`，与普通缓存值隔离，不受 `invalidate`、`invalidate_all` 与 `time_to_idle` 影响。
 
-use super::script::UNLOCK;
+use super::script::{RENEW, UNLOCK};
 use super::{millis, px, RedisCache};
 use crate::cache::CacheError;
 use crate::redis::fred::prelude::{Expiration, KeysInterface, SetOptions};
@@ -37,6 +37,20 @@ impl RedisCache {
         UNLOCK
             .delete_if_equal(&self.inner.pool, self.lock_key(key), owner)
             .await
+            .map_err(|error| self.unavailable(error))
+    }
+
+    pub(crate) async fn renew(
+        &self,
+        key: &str,
+        owner: &str,
+        ttl: Duration,
+    ) -> Result<bool, CacheError> {
+        let args = vec![owner.to_owned(), px(millis(ttl)).to_string()];
+        RENEW
+            .run(&self.inner.pool, self.lock_key(key), args)
+            .await
+            .map(|renewed| renewed == 1)
             .map_err(|error| self.unavailable(error))
     }
 

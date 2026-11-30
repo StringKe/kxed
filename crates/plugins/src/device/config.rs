@@ -25,6 +25,7 @@ pub const DEFAULT_UPDATE_INTERVAL: Duration = Duration::from_secs(86_400);
 /// 默认后台拉取外部规则快照的请求超时（30 秒）。
 pub const DEFAULT_UPDATE_TIMEOUT: Duration = Duration::from_secs(30);
 
+const MAX_MAX_RULES_BYTES: usize = 64 * 1024 * 1024;
 const MIN_UPDATE_INTERVAL: Duration = Duration::from_millis(10);
 const MAX_UPDATE_INTERVAL: Duration = Duration::from_secs(365 * 86_400);
 const MIN_UPDATE_TIMEOUT: Duration = Duration::from_millis(100);
@@ -185,9 +186,9 @@ fn check_config(config: &DeviceConfig) -> Result<(), String> {
     if !(MIN_UPDATE_TIMEOUT..=MAX_UPDATE_TIMEOUT).contains(&config.update.timeout) {
         return Err("update.timeout must be between 100ms and 5m".to_owned());
     }
-    if !(MIN_MAX_RULES_BYTES..=DEFAULT_MAX_RULES_BYTES).contains(&config.update.max_rules_bytes) {
+    if !(MIN_MAX_RULES_BYTES..=MAX_MAX_RULES_BYTES).contains(&config.update.max_rules_bytes) {
         return Err(format!(
-            "update.max_rules_bytes must be between {MIN_MAX_RULES_BYTES} and {DEFAULT_MAX_RULES_BYTES}"
+            "update.max_rules_bytes must be between {MIN_MAX_RULES_BYTES} and {MAX_MAX_RULES_BYTES}"
         ));
     }
     if let Some(digest) = config.update.sha256() {

@@ -24,6 +24,7 @@ pub const EXEMPT: &[&str] = &[
     "ConnectOutcome",
     "ControlKind",
     "DeadLetterKind",
+    "DeadLetterPolicy",
     "DeviceKind",
     "Effect",
     "EnvironmentOrigin",

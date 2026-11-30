@@ -225,3 +225,68 @@ async fn restoring_an_oversized_key_is_rejected() {
         Err(CacheError::KeyTooLarge)
     ));
 }
+
+/// 续租在持有期内成功延长租约；过期或被后来者接管后返回 `false` 且不影响新持有者。
+#[tokio::test(flavor = "multi_thread")]
+async fn renew_extends_held_lock_and_rejects_expired_or_replaced_holder() {
+    let cache = cache_with(&[]);
+    let first = cache
+        .try_lock("job", Duration::from_millis(80))
+        .await
+        .unwrap()
+        .expect("free");
+    assert!(first.renew(Duration::from_millis(200)).await.unwrap());
+    tokio::time::sleep(Duration::from_millis(110)).await;
+    assert!(cache.try_lock("job", HELD).await.unwrap().is_none());
+
+    assert!(first.renew(Duration::from_millis(40)).await.unwrap());
+    let mut next = None;
+    until("the renewed lock to expire and be replaced", async || {
+        next = cache.try_lock("job", HELD).await.unwrap();
+        next.is_some()
+    })
+    .await;
+    assert!(!first.renew(HELD).await.unwrap());
+    assert!(cache.try_lock("job", HELD).await.unwrap().is_none());
+    assert!(next.unwrap().release().await.unwrap());
+}
+
+/// 后台续租守卫按 `ttl / 3` 持续保活；守卫丢弃后停止续租，锁被外部释放时守卫通过 `lost` 通知失锁。
+#[tokio::test(flavor = "multi_thread")]
+async fn background_renewal_keeps_lock_alive_and_signals_loss() {
+    let cache = cache_with(&[]);
+    let ttl = Duration::from_millis(90);
+    let held = cache.try_lock("job", ttl).await.unwrap().expect("free");
+    let renewal = held.spawn_renewal(ttl);
+    tokio::time::sleep(Duration::from_millis(160)).await;
+    assert!(!renewal.is_lost());
+    assert!(cache.try_lock("job", HELD).await.unwrap().is_none());
+
+    // 丢弃守卫后不再续租，短租约自然到期。
+    drop(renewal);
+    let next = cache.block("job", HELD, EVENT_LIMIT).await.unwrap();
+    assert!(!held.release().await.unwrap());
+    assert!(next.release().await.unwrap());
+
+    // 另一持有者用相同令牌释放锁后，续租任务下次续租收到 `false` 并立刻发出失锁信号。
+    let owner = cache
+        .try_lock("job-lost", ttl)
+        .await
+        .unwrap()
+        .expect("free")
+        .into_owner();
+    let watched = cache.restore_lock("job-lost", owner.clone()).unwrap();
+    let renewal = watched.spawn_renewal(ttl);
+    assert!(cache
+        .restore_lock("job-lost", owner)
+        .unwrap()
+        .release()
+        .await
+        .unwrap());
+    tokio::time::timeout(EVENT_LIMIT, renewal.lost())
+        .await
+        .expect("renewal must observe lock loss within EVENT_LIMIT");
+    assert!(renewal.is_lost());
+    drop(renewal);
+    let _ = watched.release().await;
+}

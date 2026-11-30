@@ -91,7 +91,7 @@ async fn main() -> kxed::Result<()> {
 | `device.update.interval` | `24h` | 后台热更新轮询周期，范围 `10ms..=365d` |
 | `device.update.timeout` | `30s` | 单次拉取外部规则快照的 HTTP 超时，范围 `100ms..=5m` |
 | `device.update.sha256` | 空 | 可选 64 位十六进制 SHA-256 摘要，不匹配直接拒收 |
-| `device.update.max_rules_bytes` | `16777216`（16 MiB） | 单份外部规则快照允许的最大字节数，范围 `1024..=16777216` |
+| `device.update.max_rules_bytes` | `16777216`（16 MiB） | 单份外部规则快照允许的最大字节数，范围 `1024..=67108864`（64 MiB） |
 
 ## 错误码、多实例与 Prometheus 指标
 

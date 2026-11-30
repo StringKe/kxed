@@ -1,3 +1,11 @@
+#[cfg(feature = "object-store")]
+mod channel_reader;
+#[cfg(feature = "object-store")]
+mod export_stream;
+#[cfg(feature = "object-store")]
+mod import_sources;
+#[cfg(feature = "object-store")]
+mod import_stream;
 #[cfg(feature = "notify")]
 mod notification;
 
@@ -6,11 +14,11 @@ mod notification;
 pub use notification::{notify_job_completed, SpreadsheetJobNotification};
 
 #[cfg(feature = "object-store")]
-use crate::object_store::{ObjectPath, ObjectStoreClient};
+use crate::object_store::{ObjectPath, ObjectStoreClient, ObjectStoreError};
 #[cfg(feature = "object-store")]
 use crate::spreadsheet::{
-    run_import, BatchApplyOutcome, CellValue, CursorPage, ExportOptions, ImportOptions,
-    ImportedRow, RowMapper, SpreadsheetError, StreamingExport, TabularSchema,
+    BatchApplyOutcome, CellValue, CursorPage, ExportOptions, ImportOptions, ImportedRow, RowMapper,
+    SpreadsheetError, TabularSchema,
 };
 use crate::spreadsheet::{ImportMode, SpreadsheetConfig, TabularFormat};
 #[cfg(feature = "object-store")]
@@ -99,7 +107,7 @@ pub struct AsyncExportOutcome {
     pub elapsed_ms: u64,
 }
 
-/// 异步大表导入导出编排器：协同 `object-store` 读写、分块导入导出与限时下载链接签发。
+/// 异步大表导入导出编排器：协同 `object-store` 流式读写、分块导入导出与限时下载链接签发。
 #[cfg(feature = "object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 #[derive(Clone)]
@@ -138,22 +146,19 @@ impl AsyncSpreadsheetRunner {
             format!("{clean_prefix}/{job_id}/{leaf}")
         };
         let path = ObjectPath::from(key);
-        self.store
-            .put(&path, bytes)
-            .await
-            .map_err(|error| SpreadsheetError::Storage(error.to_string()))?;
+        self.store.put(&path, bytes).await.map_err(storage_error)?;
         Ok(path)
     }
 
-    /// 执行异步大文件导入：拉取源文件、分块校验落库、生成错误回执落盘并按需签发限时下载链接。
+    /// 执行异步大文件导入：分段流式读取源文件、分块校验落库、生成错误回执落盘并按需签发限时下载链接。
     pub async fn execute_import<T, M, F, Fut, P>(
         &self,
         request: &AsyncImportRequest,
         schema: &TabularSchema,
         options: &ImportOptions,
         mapper: &M,
-        mut apply_batch: F,
-        mut on_progress: P,
+        apply_batch: F,
+        on_progress: P,
     ) -> Result<AsyncImportOutcome, SpreadsheetError>
     where
         M: RowMapper<T>,
@@ -161,31 +166,16 @@ impl AsyncSpreadsheetRunner {
         Fut: Future<Output = Result<BatchApplyOutcome, SpreadsheetError>>,
         P: FnMut(SpreadsheetJobProgress),
     {
-        let source_path = ObjectPath::from(request.source_key.as_str());
-        let bytes = self
-            .store
-            .get(&source_path)
-            .await
-            .map_err(|error| SpreadsheetError::Storage(error.to_string()))?;
-        let mut progress = SpreadsheetJobProgress::default();
-        let report = run_import(
-            Some(&request.filename),
-            &bytes,
+        let report = import_stream::execute_streaming_import(
+            &self.store,
+            request,
             schema,
             options,
             mapper,
-            |chunk| {
-                let chunk_len = chunk.len();
-                let fut = apply_batch(chunk);
-                progress.processed_rows += chunk_len;
-                fut
-            },
+            apply_batch,
+            on_progress,
         )
         .await?;
-        progress.processed_rows = report.total_rows;
-        progress.succeeded_rows = report.succeeded_rows;
-        progress.failed_rows = report.failed_rows;
-        on_progress(progress);
         let (receipt_key, receipt_download_url) = if !report.errors.is_empty() {
             let receipt_bytes = report.render_error_receipt(request.format)?;
             let clean_prefix = request.receipt_prefix.trim_matches('/');
@@ -200,7 +190,7 @@ impl AsyncSpreadsheetRunner {
             self.store
                 .put(&path, Bytes::from(receipt_bytes))
                 .await
-                .map_err(|error| SpreadsheetError::Storage(error.to_string()))?;
+                .map_err(storage_error)?;
             let url = self.sign_get_url(&path).await;
             (Some(key), url)
         } else {
@@ -217,7 +207,7 @@ impl AsyncSpreadsheetRunner {
         })
     }
 
-    /// 执行异步大表导出：游标分页生成产物、写入 `object-store` 并按需签发限时下载链接。
+    /// 执行异步大表导出：游标分页流式生成并分片写入 `object-store`，按需签发限时下载链接。
     pub async fn execute_export<T, Fetch, FetchFut, Map>(
         &self,
         request: &AsyncExportRequest,
@@ -233,14 +223,17 @@ impl AsyncSpreadsheetRunner {
         Map: Fn(&T) -> Vec<CellValue>,
     {
         let started = Instant::now();
-        let (bytes, row_count) =
-            StreamingExport::to_bytes(options, schema, initial_cursor, fetch_page, map_row).await?;
-        let byte_len = bytes.len();
         let output_path = ObjectPath::from(request.output_key.as_str());
-        self.store
-            .put(&output_path, Bytes::from(bytes))
-            .await
-            .map_err(|error| SpreadsheetError::Storage(error.to_string()))?;
+        let (row_count, byte_len) = export_stream::execute_streaming_export(
+            &self.store,
+            &output_path,
+            options,
+            schema,
+            initial_cursor,
+            fetch_page,
+            map_row,
+        )
+        .await?;
         let download_url = self.sign_get_url(&output_path).await;
         Ok(AsyncExportOutcome {
             job_id: request.job_id.clone(),
@@ -264,4 +257,9 @@ impl AsyncSpreadsheetRunner {
             .ok()
             .map(|url| url.to_string())
     }
+}
+
+#[cfg(feature = "object-store")]
+pub(super) fn storage_error(error: ObjectStoreError) -> SpreadsheetError {
+    SpreadsheetError::Storage(error.to_string())
 }

@@ -33,9 +33,16 @@ impl RollupEngine {
                 .snapshot
                 .begin_snapshot(self.store.db(), dialect, cutoff)
                 .await?;
-            let payload = rollup
+            let payload = match rollup
                 .recompute_day_in_snapshot(&snapshot.ctx(), day, self.config.max_recompute_bytes)
-                .await?;
+                .await
+            {
+                Ok(payload) => payload,
+                Err(error) => {
+                    let _ = snapshot.abort().await;
+                    return Err(error);
+                }
+            };
             let _ = snapshot.finish().await?;
             let diff = payload.diff_for_check(self.store.db()).await?;
             report.checked_days += 1;
@@ -64,9 +71,16 @@ impl RollupEngine {
             .snapshot
             .begin_snapshot(self.store.db(), dialect, cutoff)
             .await?;
-        let payload = rollup
+        let payload = match rollup
             .recompute_slice_json_in_snapshot(&snapshot.ctx(), slice_json)
-            .await?;
+            .await
+        {
+            Ok(payload) => payload,
+            Err(error) => {
+                let _ = snapshot.abort().await;
+                return Err(error);
+            }
+        };
         let _ = snapshot.finish().await?;
         let diff = payload.diff_for_check(self.store.db()).await?;
         Ok(CheckReport {

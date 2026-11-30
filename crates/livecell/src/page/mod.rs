@@ -199,6 +199,7 @@ impl Layout {
         for transform in &self.head_transforms {
             transform(&mut document.head);
         }
+        document.merge_head(mounted.chrome.head.iter().cloned());
         for transform in &self.body_transforms {
             transform(&mut document.body);
         }

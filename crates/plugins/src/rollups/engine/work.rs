@@ -1,19 +1,19 @@
 //! 按天重算、升版本全量回填与每晚重扫纠偏 `run_work`：支持 `rebuild_after`、`DoneDays` 协调、单日 3 次连崩 24h 熔断与漂移指标上报。
 
 use super::diff::{execute_staged_batch_within, StagedRow};
-use super::round::begin_write_tx;
+use super::round::{begin_write_tx, ensure_lock_held};
 use super::work_cursor::advance_cursor_past_day;
 use super::{RegisteredRollup, RollupEngine, RollupWorkKind, WorkReport};
 use crate::rollups::clock::{sub_duration, UtcDay};
 use crate::rollups::error::RollupError;
 use crate::rollups::metrics;
-use crate::rollups::store::{WindowRow, APP_WINDOW_KEY};
+use crate::rollups::store::{WindowRow, WriteLockGuard, APP_WINDOW_KEY};
 use kxed_utils::algo::chunk_by_count;
 use sea_orm::prelude::DateTimeUtc;
 use std::sync::Arc;
 use std::time::Duration;
 
-const WORK_LOCK_TTL: Duration = Duration::from_secs(15 * 60);
+const WORK_LOCK_TTL: Duration = Duration::from_secs(120);
 
 struct SingleDayOutcome {
     written_rows: u64,
@@ -153,9 +153,16 @@ impl RollupEngine {
                 .snapshot
                 .begin_snapshot(self.store.db(), dialect, cutoff)
                 .await?;
-            let payload = rollup
+            let payload = match rollup
                 .recompute_day_in_snapshot(&snapshot.ctx(), day, self.config.max_recompute_bytes)
-                .await?;
+                .await
+            {
+                Ok(payload) => payload,
+                Err(error) => {
+                    let _ = snapshot.abort().await;
+                    return Err(error);
+                }
+            };
             let _ = snapshot.finish().await?;
 
             let lock = self
@@ -193,9 +200,10 @@ impl RollupEngine {
             }
 
             let written = self
-                .commit_day_batches(&prepared.rows, &updated, still_valid_after)
-                .await?;
+                .commit_day_batches(&lock, &prepared.rows, &updated, still_valid_after)
+                .await;
             lock.release().await;
+            let written = written?;
 
             if still_valid_after {
                 self.store.done_days().mark_done(rollup.name(), day).await;
@@ -225,6 +233,7 @@ impl RollupEngine {
 
     async fn commit_day_batches(
         &self,
+        lock: &WriteLockGuard,
         rows: &[StagedRow],
         window: &WindowRow,
         update_ledger: bool,
@@ -232,6 +241,7 @@ impl RollupEngine {
         let batches = chunk_by_count(rows, self.config.max_rows_per_tx.max(1));
         if batches.is_empty() {
             if update_ledger {
+                ensure_lock_held(lock)?;
                 let txn = begin_write_tx(self.store.db()).await?;
                 self.store.upsert_window_within(&txn, window).await?;
                 txn.commit()
@@ -243,6 +253,7 @@ impl RollupEngine {
         let total_batches = batches.len();
         let mut written = 0u64;
         for (index, batch) in batches.into_iter().enumerate() {
+            ensure_lock_held(lock)?;
             let is_last = index + 1 == total_batches;
             let txn = begin_write_tx(self.store.db()).await?;
             execute_staged_batch_within(&txn, batch).await?;

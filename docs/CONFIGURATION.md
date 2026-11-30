@@ -881,7 +881,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `device.update.interval` | `"24h"`；后台轮询拉取外部规则间隔，范围 `10ms..=365d` |
 | `device.update.timeout` | `"30s"`；单次拉取外部规则快照的 HTTP 超时，范围 `100ms..=5m` |
 | `device.update.sha256` | 未设置；可选 64 位十六进制 SHA-256 校验值，不匹配的快照将被拒绝 |
-| `device.update.max_rules_bytes` | `16777216`（16MiB）；远程规则快照允许的最大响应体字节数，范围 `1024..=16777216` |
+| `device.update.max_rules_bytes` | `16777216`（16MiB）；远程规则快照允许的最大响应体字节数，范围 `1024..=67108864`（64MiB） |
 
 **高吞吐有界攒批写入（feature `batch-ingest` / `batch-ingest-redis`，见 [`crates/plugins/docs/BATCH-INGEST.md`](../crates/plugins/docs/BATCH-INGEST.md)）：**
 
@@ -899,6 +899,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `batch_ingest.initial_backoff` | `"100ms"`；失败重试初始退避时长，范围 `0ms..=1m` |
 | `batch_ingest.max_backoff` | `"5s"`；失败重试最大退避时长，范围 `initial_backoff..=10m` |
 | `batch_ingest.isolate_poisoned` | `true`；批量永久失败时是否二分拆批隔离毒丸条目并转入死信回调 |
+| `batch_ingest.dead_letter_policy` | `"log_and_drop"`；无死信接收器时对不可恢复条目的处理策略，可选 `"log_and_drop"`（记错并确认）或 `"require_sink"`（启动预检强制配置死信且 Redis 拒绝无死信 `XACK`） |
 | `batch_ingest.drain_timeout` | `"15s"`；停机排空阶段等待剩余内存缓冲刷盘的最大时长，范围 `100ms..=10m` |
 | `batch_ingest.redis_key_prefix` | `"kxed:batch_ingest:"`；Redis Streams 键前缀（1..=128 字节无空白） |
 | `batch_ingest.redis_stream_max_len` | `100000`；Redis Streams 近似保留条数上限，范围 `1..=10000000` |
