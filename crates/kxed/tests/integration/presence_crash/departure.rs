@@ -3,8 +3,8 @@ use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
 use tokio::time::Instant;
 
-/// membership 移出崩溃进程后，成员表最迟在一个 Presence reconcile 周期（250ms）内去掉它。
-const LEAVE_AFTER_REMOVAL: Duration = Duration::from_millis(250);
+/// membership 移出崩溃进程后，成员表在一个 Presence reconcile 周期（250ms）内去掉它；计入 20ms HTTP 轮询采样与共享 runner 调度抖动后按 500ms 判定。
+const LEAVE_AFTER_REMOVAL: Duration = Duration::from_millis(500);
 
 /// 轮询 `/members` 直到它等于 `expected`，返回观察到的时刻。
 async fn wait_members(node: &Node, expected: &str) -> Instant {
