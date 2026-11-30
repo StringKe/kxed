@@ -1,6 +1,6 @@
 {
   "name": "@kxed/livecell-runtime",
-  "version": "0.0.4-alpha",
+  "version": "0.0.5-alpha",
   "private": true,
   "description": "Browser runtime for kxed Livecell server-driven UI, DOM morphing, and event transport",
   "license": "MIT",

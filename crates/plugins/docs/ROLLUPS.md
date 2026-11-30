@@ -20,7 +20,7 @@ flowchart LR
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.4-alpha", features = [
+kxed = { version = "0.0.5-alpha", features = [
     "rollups",
     "seaorm-sqlite",
     "seaorm-migration",

@@ -56,15 +56,15 @@ async fn greeting(ctx: AppCtx) -> Result<String, AppErr> {
 ```toml
 [package]
 name = "kxed-plugin-greeting"
-version = "0.0.4-alpha"
+version = "0.0.5-alpha"
 edition = "2024"
 
 [dependencies]
 axum = "0.8"
-kxed-core = "0.0.4-alpha"
+kxed-core = "0.0.5-alpha"
 
 [dev-dependencies]
-kxed-core = { version = "0.0.4-alpha", features = ["testing"] }
+kxed-core = { version = "0.0.5-alpha", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
 ```
@@ -134,7 +134,7 @@ App::new().plugin(GreetingPlugin)
 ```toml
 [package]
 name = "kxed-plugin-mail"
-version = "0.0.4-alpha"
+version = "0.0.5-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 license = "MIT OR Apache-2.0"
@@ -144,14 +144,14 @@ readme = "README.md"
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }
 bytes = "1"
-kxed-core = "0.0.4-alpha"
+kxed-core = "0.0.5-alpha"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 tracing = "0.1"
 
 [dev-dependencies]
-kxed-core = { version = "0.0.4-alpha", features = ["testing"] }
+kxed-core = { version = "0.0.5-alpha", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
 tower = { version = "0.5", features = ["util"] }
 ```

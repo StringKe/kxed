@@ -9,12 +9,12 @@
 ```toml
 [package]
 name = "guide-config"
-version = "0.0.4-alpha"
+version = "0.0.5-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.4-alpha"
+kxed = "0.0.5-alpha"
 ```
 
 给结构体派生 `ConfigSection` 后，去掉末尾 `Config` 的小写名字就是它的配置段名。例如 `PageConfig` 自动对应配置文件 `config/page.toml`、配置段 `page` 以及环境变量前缀 `KXED__PAGE__`。

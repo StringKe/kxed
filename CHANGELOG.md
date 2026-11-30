@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.5-alpha]
+
 ### 前后端集成、Procedure 工具链与通用游戏框架
 
 - **Vite 集成插件与静态 SPA 同源托管（`kxed`、`kxed-plugins`、`examples/web-spa`）**：新增 `crates/plugins/assets/vite-plugin` 与 `./app vite plugin` 命令，自动代理后端路由、实时监听变更并重新生成客户端；`static_files` 新增 `spa` 同源托管选项，配套新增 `examples/web-spa` 前后端分离示例（覆盖 Cookie 会话、WS 订阅与同源托管）。

@@ -161,13 +161,13 @@ tests:
   # job kxed 的升级窗口里两个 revision 并存 20 分钟；job kxed-b 一直有两个 revision。
   - interval: 1m
     input_series:
-      - series: 'kxed_build_info{job="kxed",instance="app-1",revision="aaa",kxed_version="0.0.4-alpha",app_version="0.0.4-alpha",hello_version="7"}'
+      - series: 'kxed_build_info{job="kxed",instance="app-1",revision="aaa",kxed_version="0.0.5-alpha",app_version="0.0.5-alpha",hello_version="7"}'
         values: '1x19 stale'
-      - series: 'kxed_build_info{job="kxed",instance="app-2",revision="bbb",kxed_version="0.0.4-alpha",app_version="0.0.4-alpha",hello_version="7"}'
+      - series: 'kxed_build_info{job="kxed",instance="app-2",revision="bbb",kxed_version="0.0.5-alpha",app_version="0.0.5-alpha",hello_version="7"}'
         values: '1x40'
-      - series: 'kxed_build_info{job="kxed-b",instance="app-1",revision="aaa",kxed_version="0.0.4-alpha",app_version="0.0.4-alpha",hello_version="7"}'
+      - series: 'kxed_build_info{job="kxed-b",instance="app-1",revision="aaa",kxed_version="0.0.5-alpha",app_version="0.0.5-alpha",hello_version="7"}'
         values: '1x40'
-      - series: 'kxed_build_info{job="kxed-b",instance="app-2",revision="bbb",kxed_version="0.0.4-alpha",app_version="0.0.4-alpha",hello_version="7"}'
+      - series: 'kxed_build_info{job="kxed-b",instance="app-2",revision="bbb",kxed_version="0.0.5-alpha",app_version="0.0.5-alpha",hello_version="7"}'
         values: '1x40'
     alert_rule_test:
       - eval_time: 25m

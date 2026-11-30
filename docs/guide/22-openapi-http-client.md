@@ -11,15 +11,15 @@
 ```toml
 [package]
 name = "guide-openapi-http-client"
-version = "0.0.4-alpha"
+version = "0.0.5-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.4-alpha", features = ["openapi", "http-client"] }
+kxed = { version = "0.0.5-alpha", features = ["openapi", "http-client"] }
 
 [dev-dependencies]
-kxed = { version = "0.0.4-alpha", features = ["openapi", "http-client", "testing"] }
+kxed = { version = "0.0.5-alpha", features = ["openapi", "http-client", "testing"] }
 ```
 
 第 2 步，新建 `config/openapi.toml`，设置导出文档标题：

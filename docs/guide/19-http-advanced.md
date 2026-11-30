@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-http-advanced"
-version = "0.0.4-alpha"
+version = "0.0.5-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.4-alpha"
+kxed = "0.0.5-alpha"
 ```
 
 第 2 步，新建 `src/handlers.rs`，实现按名反查路由、文章资源接口、带自动 ETag 的价格接口与响应后异步记账：

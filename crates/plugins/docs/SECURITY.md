@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `security` 特性（多节点集群共享限流计数时改开 `security-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.4-alpha", features = ["security"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `security` 特性（多节点集群共享限流计数时改开 `security-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.5-alpha", features = ["security"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.4-alpha", features = ["security"] }
+kxed = { version = "0.0.5-alpha", features = ["security"] }
 ```
 
 在应用配置文件中设置代理策略、跨域白名单与敏感路由分档限流：
