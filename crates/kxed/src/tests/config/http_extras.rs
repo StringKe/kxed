@@ -46,7 +46,7 @@ fn compression_and_static_mounts_are_off_by_default() {
     let serve = serve(ConfigLoader::testing().load().unwrap());
     assert!(serve.compression.is_none());
     assert!(serve.static_mounts.is_empty());
-    assert!(serve.static_spa.is_none());
+    assert!(serve.static_spas.is_empty());
 }
 
 #[cfg(feature = "compression")]
@@ -151,6 +151,17 @@ fn static_mounts_without_the_feature_fail_closed() {
     assert!(error.contains("feature static-files"), "{error}");
     let spa_error = rejection(&[("static_files.spa.dir", "/srv/web")]);
     assert!(spa_error.contains("feature static-files"), "{spa_error}");
+    let spas_loader = ConfigLoader::testing()
+        .with_override(
+            "static_files.spas",
+            [serde_json::json!({ "route": "/admin", "dir": "/srv/admin" })],
+        )
+        .unwrap();
+    let spas_error = RuntimeConfig::from_repository(spas_loader.load().unwrap())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(spas_error.contains("feature static-files"), "{spas_error}");
 }
 
 #[cfg(feature = "static-files")]
@@ -159,25 +170,32 @@ fn static_spa_layers_defaults_file_and_env() {
     let (_root, load) = layered(
         (
             "static_files.toml",
-            "[spa]\ndir = \"/srv/file\"\nindex = \"app.html\"\nassets_prefix = \"static\"\napi_prefixes = [\"/_rpc\", \"/api\"]\nprecompressed = [\"br\"]\n",
+            "[spa]\ndir = \"/srv/file\"\nindex = \"app.html\"\nassets_prefix = \"static\"\napi_prefixes = [\"/_rpc\", \"/api\"]\nprecompressed = [\"br\"]\nclean_urls = true\nfallback_extensions = [\".HTML\", \".htm\"]\n",
         ),
         "KXED__STATIC_FILES__SPA__DIR=/srv/env\nKXED__STATIC_FILES__SPA__CSP=\"default-src 'self'\"\n",
     );
-    let file = serve(load(false)).static_spa.expect("spa from file");
+    let file_spas = serve(load(false)).static_spas;
+    assert_eq!(file_spas.len(), 1);
+    let file = &file_spas[0];
+    assert_eq!(file.route, "/");
+    assert!(file.host.is_none());
     assert_eq!(file.dir, std::path::Path::new("/srv/file"));
     assert_eq!(file.index, std::path::Path::new("app.html"));
     assert_eq!(file.assets_prefix, "/static");
     assert_eq!(file.api_prefixes, vec!["/_rpc", "/api"]);
     assert!(file.precompressed_br && !file.precompressed_gzip);
+    assert!(file.clean_urls);
+    assert_eq!(file.fallback_extensions, vec![".html", ".htm"]);
     assert!(file
         .csp
         .to_str()
         .unwrap()
         .contains("frame-ancestors 'none'"));
 
-    let env = serve(load(true)).static_spa.expect("spa from env");
-    assert_eq!(env.dir, std::path::Path::new("/srv/env"));
-    assert_eq!(env.csp, "default-src 'self'");
+    let env_spas = serve(load(true)).static_spas;
+    assert_eq!(env_spas.len(), 1);
+    assert_eq!(env_spas[0].dir, std::path::Path::new("/srv/env"));
+    assert_eq!(env_spas[0].csp, "default-src 'self'");
 }
 
 #[cfg(feature = "static-files")]
@@ -209,6 +227,32 @@ fn static_spa_rejects_invalid_values_without_echoing_them() {
         );
         assert!(!error.contains("secret"), "{bad_prefix}: {error}");
     }
+    for bad_ext in [
+        "html",
+        ".",
+        ".js",
+        ".CSS",
+        ".wasm",
+        ".png",
+        ".atlas",
+        ".skel",
+        ".a-b",
+        ".toolongextension1",
+    ] {
+        let loader = ConfigLoader::testing()
+            .with_override("static_files.spa.dir", "/srv/web")
+            .unwrap()
+            .with_override("static_files.spa.fallback_extensions", [bad_ext])
+            .unwrap();
+        let error = RuntimeConfig::from_repository(loader.load().unwrap())
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(
+            error.contains("spa.fallback_extensions[0]"),
+            "{bad_ext}: {error}"
+        );
+    }
     let loader = ConfigLoader::testing()
         .with_override("static_files.spa.dir", "/srv/web")
         .unwrap()
@@ -220,4 +264,61 @@ fn static_spa_rejects_invalid_values_without_echoing_them() {
         .to_string();
     assert!(error.contains("spa.precompressed[0]"), "{error}");
     assert!(!error.contains("secret"), "{error}");
+}
+
+#[cfg(feature = "static-files")]
+#[test]
+fn static_spas_normalize_routes_hosts_and_reject_duplicates_or_bad_values() {
+    let loader = ConfigLoader::testing()
+        .with_override(
+            "static_files.spas",
+            [
+                serde_json::json!({ "route": "/", "dir": "/srv/root" }),
+                serde_json::json!({ "route": "/admin/", "dir": "/srv/admin", "clean_urls": true }),
+                serde_json::json!({ "route": "/", "host": "App.Example.COM", "dir": "/srv/app", "fallback_extensions": [".HTML"] }),
+            ],
+        )
+        .unwrap();
+    let spas = serve(loader.load().unwrap()).static_spas;
+    assert_eq!(spas.len(), 3);
+    assert_eq!(spas[1].route, "/admin");
+    assert!(spas[1].clean_urls);
+    assert_eq!(spas[2].host.as_deref(), Some("app.example.com"));
+    assert_eq!(spas[2].fallback_extensions, vec![".html"]);
+
+    // static_files.spa 与 static_files.spas[] 同时配置无 host 的 "/" 必须报错。
+    let dup_loader = ConfigLoader::testing()
+        .with_override("static_files.spa.dir", "/srv/root")
+        .unwrap()
+        .with_override(
+            "static_files.spas",
+            [serde_json::json!({ "route": "/", "dir": "/srv/root2" })],
+        )
+        .unwrap();
+    let dup_err = RuntimeConfig::from_repository(dup_loader.load().unwrap())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(dup_err.contains("duplicates (host, route)"), "{dup_err}");
+
+    for bad_entry in [
+        serde_json::json!({ "route": "admin", "dir": "/srv/a" }),
+        serde_json::json!({ "route": "/a/../secret", "dir": "/srv/a" }),
+        serde_json::json!({ "route": "/has space", "dir": "/srv/a" }),
+        serde_json::json!({ "route": "/", "host": "https://secret.example", "dir": "/srv/a" }),
+        serde_json::json!({ "route": "/", "host": "secret.example/path", "dir": "/srv/a" }),
+        serde_json::json!({ "route": "/", "host": "bad host", "dir": "/srv/a" }),
+        serde_json::json!({ "route": "/admin", "dir": "" }),
+        serde_json::json!({ "route": "/admin", "dir": "/srv/a", "fallback_extensions": [".js"] }),
+    ] {
+        let loader = ConfigLoader::testing()
+            .with_override("static_files.spas", [bad_entry.clone()])
+            .unwrap();
+        let error = RuntimeConfig::from_repository(loader.load().unwrap())
+            .err()
+            .unwrap_or_else(|| panic!("{bad_entry} must be rejected"))
+            .to_string();
+        assert!(error.contains("spas[0]"), "{bad_entry}: {error}");
+        assert!(!error.contains("secret"), "{bad_entry}: {error}");
+    }
 }

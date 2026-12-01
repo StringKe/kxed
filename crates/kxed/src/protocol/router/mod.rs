@@ -24,7 +24,9 @@ use axum::Router as AxumRouter;
 use deprecation::Deprecation;
 use group::GroupLayer;
 pub use group::{Grouped, RouteGroup, TopLevel};
-pub(crate) use host_dispatch::{HostDispatch, HostDispatchSlot};
+#[cfg(feature = "static-files")]
+pub(crate) use host_dispatch::extract_request_host;
+pub(crate) use host_dispatch::{normalize_host_binding, HostDispatch, HostDispatchSlot};
 use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 pub(crate) use mount::AxumMount;

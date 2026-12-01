@@ -175,6 +175,41 @@ async fn the_config_check_judges_static_spa_like_start() {
     )
     .await;
     both_accept(plain, &valid).await;
+
+    let sub = tempfile::tempdir().expect("tempdir");
+    std::fs::write(sub.path().join("index.html"), "<html>sub</html>").expect("write sub index");
+    both_reject(
+        plain,
+        &[(
+            "static_files.spas",
+            json!([
+                { "route": "/", "dir": ready.path().display().to_string() },
+                { "route": "/", "dir": sub.path().display().to_string() }
+            ]),
+        )],
+        "duplicates (host, route)",
+    )
+    .await;
+    both_reject(
+        plain,
+        &[(
+            "static_files.spas",
+            json!([{ "route": "/admin", "dir": sub.path().display().to_string(), "fallback_extensions": [".js"] }]),
+        )],
+        "cannot use a static asset extension",
+    )
+    .await;
+    both_accept(
+        plain,
+        &[(
+            "static_files.spas",
+            json!([
+                { "route": "/", "dir": ready.path().display().to_string(), "clean_urls": true },
+                { "route": "/admin", "dir": sub.path().display().to_string(), "fallback_extensions": [".html"] }
+            ]),
+        )],
+    )
+    .await;
 }
 
 #[cfg(any(feature = "tls", feature = "tls-ring"))]

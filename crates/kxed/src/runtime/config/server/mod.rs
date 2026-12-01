@@ -57,7 +57,7 @@ pub(crate) struct HttpServeConfig {
     pub(crate) compression: Option<CompressionSettings>,
     /// 来自独立的 `static_files` namespace，由 `RuntimeConfig` 读取后填入。
     pub(crate) static_mounts: Vec<super::static_files::StaticMount>,
-    pub(crate) static_spa: Option<super::static_files::StaticSpa>,
+    pub(crate) static_spas: Vec<super::static_files::StaticSpa>,
 }
 
 #[derive(serde::Deserialize)]
@@ -263,7 +263,7 @@ impl TryFrom<&ServerConfig> for ServerBindings {
                 h2: config.http.h2.settings()?,
                 compression: config.http.compression.settings()?,
                 static_mounts: Vec::new(),
-                static_spa: None,
+                static_spas: Vec::new(),
             },
         })
     }

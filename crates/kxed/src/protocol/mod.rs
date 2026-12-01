@@ -16,7 +16,9 @@ mod ws;
 pub use methods::{
     any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
 };
-pub(crate) use router::{AxumMount, HostDispatch, HostDispatchSlot};
+#[cfg(feature = "static-files")]
+pub(crate) use router::extract_request_host;
+pub(crate) use router::{normalize_host_binding, AxumMount, HostDispatch, HostDispatchSlot};
 pub use router::{Grouped, ResourceRoutes, RouteGroup, Router, TopLevel};
 pub use tcp::{Tcp, TcpService, MAX_TCP_PAYLOAD};
 pub use udp::{Udp, UdpService, MAX_UDP_PAYLOAD};

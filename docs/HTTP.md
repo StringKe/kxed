@@ -118,10 +118,11 @@ App::new().routes(|router| {
 
 `layer` 仅在命中了具体业务 HTTP 路由后运行（不会把未匹配路径的 `404` 变成 `401`，也不作用于 `fallback`、插件自带路由与 WebSocket）。若应用同时有全局 HTTP 中间件与 WebSocket 路由，请把 HTTP 路由与 `layer` 放进 `router.group("", ..)`，将 `ws` 留在顶层。
 
-启用 `static-files` feature 并配置 `static_files.spa.dir` 后，框架会在无任何业务路由命中时提供 SPA 静态托管与历史路由回退（详见 [配置参考](CONFIGURATION.md)）：
+启用 `static-files` feature 并配置 `static_files.spa.dir` 或 `static_files.spas[]` 后，框架会在无任何业务路由命中时提供单/多 SPA 静态托管、伪静态解析与历史路由回退（详见 [配置参考](CONFIGURATION.md)）：
 
-- **路由优先级与冲突**：不影响 `/healthz`、`/readyz`、`/metrics`、`/_rpc/*`、`/openapi.json` 与业务路由；若应用同时注册了自定义 `Router::fallback`，`config check` 与启动期均 fail-closed 报错。
-- **回退与缓存策略**：仅当请求为 `GET`/`HEAD`、路径最后一段不含 `.`、`Accept` 含 `text/html` 且不在 `api_prefixes` 下时回退 `index.html`（返回 200、`Cache-Control: no-cache`、`Vary: Accept` 与 SPA CSP）；其余未命中（含缺失 `/assets/*.js` 与符号链接越界）恒返回 404。`assets_prefix` 下的文件返回 `public, max-age=31536000, immutable`；非 `assets_prefix` 文件以 blake3 内容哈希生成 ETag（按 `(len, mtime)` 进程内缓存），确保多副本不同 mtime 下 ETag 一致并支持 `If-None-Match` 304。
+- **路由优先级与冲突**：不影响 `/healthz`、`/readyz`、`/metrics`、`/_rpc/*`、`/openapi.json` 与业务路由；若应用同时注册了自定义 `Router::fallback`，或合并 `static_files.spa` 与 `static_files.spas[]` 后存在重复 `(host, route)`，`config check` 与启动期均 fail-closed 报错。
+- **多 SPA 分派与隔离**：先按请求 `Host`（去端口、小写）在绑定该 `host` 的 SPA 组内按路径段边界做最长 `route` 前缀匹配，未命中再匹配无 `host` 组。一旦命中子 SPA（如 `/games/wingo`），仅在该子 SPA 目录内剥离前缀处理，缺失资源或命中 `api_prefixes` 直接返回 404，绝不穿透回退到根 SPA。非根子 SPA 在 `GET`/`HEAD` 精确请求无尾斜杠路径且 `Accept` 含 `text/html` 时返回 `308 Permanent Redirect` 到带尾斜杠路径（保留 query string）。
+- **伪静态与回退查找链**：先查精确文件 `<dir>/<rel>`（`assets_prefix` 下返回 `public, max-age=31536000, immutable`，其余返回 `no-cache` 与 blake3 内容哈希 ETag 支持 304）；开启 `clean_urls` 时再依次探测 `<dir>/<rel>.html`（末段不含 `.`）与 `<dir>/<rel>/index.html`（直返 200、`no-cache`、blake3 ETag、SPA CSP、`Vary: Accept`，均受符号链接根边界约束）；仍未命中时，仅对 `GET`/`HEAD`、`Accept` 含 `text/html`、不在 `api_prefixes` 下且末段无 `.` 或后缀在 `fallback_extensions` 白名单内的请求回退 `index.html`，其余恒返回 404。
 - **安全与认证协同**：SPA fallback 经过与业务路由同一组 `Security`（含 `trusted_hosts`、安全响应头与限流）和 `Session` 层，同时在启用 `AuthPlugin` 时允许匿名加载 SPA 页面与静态资源，业务路由与 `/_rpc/*` 仍受 `auth.default_policy` 保护。
 
 ### 域名隔离路由（`Router::host` 与 `Router::host_from_config`）

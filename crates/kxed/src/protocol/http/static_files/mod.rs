@@ -2,6 +2,8 @@
 mod spa;
 #[cfg(feature = "static-files")]
 mod spa_etag;
+#[cfg(feature = "static-files")]
+mod spa_match;
 
 use crate::runtime::{StaticMount, StaticSpa};
 use axum::Router as AxumRouter;
@@ -12,10 +14,10 @@ use axum::Router as AxumRouter;
 pub(crate) fn mount(
     router: AxumRouter,
     mounts: &[StaticMount],
-    spa: Option<&StaticSpa>,
+    spas: &[StaticSpa],
 ) -> Result<AxumRouter, String> {
     debug_assert!(
-        mounts.is_empty() && spa.is_none(),
+        mounts.is_empty() && spas.is_empty(),
         "config rejects static_files without the feature"
     );
     Ok(router)
@@ -27,7 +29,7 @@ pub(crate) fn mount(
 pub(crate) fn mount(
     mut router: AxumRouter,
     mounts: &[StaticMount],
-    spa_config: Option<&StaticSpa>,
+    spas: &[StaticSpa],
 ) -> Result<AxumRouter, String> {
     use axum::http::header::CACHE_CONTROL;
     use tower_http::services::ServeDir;
@@ -70,8 +72,8 @@ pub(crate) fn mount(
             )
                 })?;
     }
-    if let Some(config) = spa_config {
-        router = spa::mount(router, config)?;
+    if !spas.is_empty() {
+        router = spa::mount(router, spas)?;
     }
     Ok(router)
 }

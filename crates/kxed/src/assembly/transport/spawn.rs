@@ -248,7 +248,7 @@ impl TransportPlugin {
                 "public HTTP route graph construction panicked: {panic}"
             ))
         };
-        let public_spa_fallback = self.serve.static_spa.is_some() && !has_http_host_dispatch;
+        let public_spa_fallback = !self.serve.static_spas.is_empty() && !has_http_host_dispatch;
         let (user_router, separate) = catch_route_conflict(|| {
             let mut user_router = router.inner;
             if self.public_enabled && !separate_ws {

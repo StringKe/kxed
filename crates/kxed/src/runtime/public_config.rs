@@ -51,7 +51,7 @@ impl RuntimeConfig {
         }
         let static_files = repository.config::<StaticFilesConfig>()?;
         server.serve.static_mounts = static_files.mounts()?;
-        server.serve.static_spa = static_files.spa()?;
+        server.serve.static_spas = static_files.spas()?;
         repository.config::<crate::telemetry::TelemetryConfig>()?;
         let task_storage = tasks.storage(&repository)?;
         Ok(Self {

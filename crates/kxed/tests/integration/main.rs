@@ -184,6 +184,8 @@ mod stat_remote;
 #[cfg(feature = "static-files")]
 mod static_files_mounts;
 #[cfg(feature = "static-files")]
+mod static_files_multi_spa;
+#[cfg(feature = "static-files")]
 mod static_files_spa;
 mod subscribe_topic;
 // `livecell` 与 `livecell_fanout::support` 共用同一份裸 HTTP/WS harness。

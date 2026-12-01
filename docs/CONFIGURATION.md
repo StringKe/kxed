@@ -140,7 +140,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 | `App` 构建器参数 | 单值 setter 重复调用；`App::version` 长度、`App::task_concurrency` 或 `App::udp_idle_timeout` 超出允许范围 |
 | 路由与监听定义 | 业务路由占用 `/healthz`、`/readyz`、`/metrics`；HTTP 或 WebSocket 路由冲突、路径漏写前导 `/`、空路由组挂中间件或 `App::routes` 闭包 panic；具名 TCP/UDP 监听重名或帧长越出 `1..=MAX_TCP_FRAME_LEN` |
 | 监听端口撞车 | 本进程即将绑定的 HTTP、独立 WebSocket、运维端口及业务 TCP/UDP 落在了相同协议、相同字面 IP 与相同非 0 端口上 |
-| 静态目录与 TLS 证书 | `static_files.mounts[*].dir` 或 `static_files.spa.dir` 目录不存在或不可读、`static_files.spa.index` 缺失或不可读、挂载路径与业务路由冲突，或 `static_files.spa` 与应用 `fallback` 冲突；`server.tls.cert_path` / `key_path` 读取失败、非 PEM 格式或公私钥不匹配 |
+| 静态目录与 TLS 证书 | `static_files.mounts[*].dir`、`static_files.spa.dir` 或 `static_files.spas[*].dir` 不存在或不可读、入口 `index` 缺失、重复 `(host, route)`、禁用后缀、`mounts` 与业务路由冲突或 SPA 与应用 `fallback` 冲突；TLS 证书读取失败或公私钥不匹配 |
 | 公网暴露安全门禁 | 对外服务端口绑定非回环地址时，漏配 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，或未设 `KXED_ENV` 误读了 `local` 环境配置 |
 | Livecell 跨节点转发 | 注册了 `LivecellPlugin` 且设了 `livecell.forward.enabled = true`，但当前进程关闭了公开连接（`server.public.enabled = false`） |
 | 配置段对应的插件未注册 | 配置文件里写了某个插件的配置，但 `App` 既没注册该插件，也没用 `App::uses_config` 声明自用（`config.strict = false` 时降级为 warn），见 [section 的归属](#section-的归属) |
@@ -741,6 +741,18 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `static_files.spa.api_prefixes` | `["/_rpc", "/_livecell"]`；必须以 `/` 开头且不能为 `/`，这些前缀下未命中业务路由的请求恒返回 404，绝不回退 `index.html` |
 | `static_files.spa.csp` | 空串；留空时对 SPA 响应写入默认 CSP（`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'`），不改变业务路由全局 `default-src 'none'` |
 | `static_files.spa.precompressed` | 空，可选 `gzip`、`br`、`zstd`；是否优先直发同目录预压缩好的文件 |
+| `static_files.spa.clean_urls` | `false`；是否启用伪静态探测（按顺序查找 `<rel>.html` 与 `<rel>/index.html`，经符号链接边界校验） |
+| `static_files.spa.fallback_extensions` | 空；允许回退到 `index` 的末段扩展名白名单（以 `.` 开头、2..=16 位 ASCII 字母数字，拒绝 `.js`/`.css`/`.json`/`.wasm`/图片/字体/音视频等静态资源后缀） |
+| `static_files.spas[].route` | `/`；以 `/` 开头的字面路径前缀（不能含 `..` 或空白，非根自动去尾斜杠）；与 `static_files.spa` 合并后 `(host, route)` 必须唯一 |
+| `static_files.spas[].host` | 未设；可选域名绑定（规范化为小写，不含协议/路径/端口/空白），支持不同域名挂同一 `route` |
+| `static_files.spas[].dir` | 必填；该 SPA 产物根目录，不存在或不可读启动失败，多节点部署时目录内文件须一致 |
+| `static_files.spas[].index` | `index.html`；相对 `dir` 的入口文件路径，必须存在于 `dir` 内且可读 |
+| `static_files.spas[].assets_prefix` | `assets`；相对该 SPA 内部路径的不可变静态资源前缀，命中时返回 `public, max-age=31536000, immutable` |
+| `static_files.spas[].api_prefixes` | `["/_rpc", "/_livecell"]`；必须以 `/` 开头且不能为 `/`，命中时恒返回 404 且绝不穿透到其他 SPA |
+| `static_files.spas[].csp` | 空串；留空时写入默认 SPA CSP，不改变业务路由全局 `default-src 'none'` |
+| `static_files.spas[].precompressed` | 空，可选 `gzip`、`br`、`zstd`；是否优先直发同目录预压缩好的文件 |
+| `static_files.spas[].clean_urls` | `false`；是否启用伪静态探测（`<rel>.html` 与 `<rel>/index.html`） |
+| `static_files.spas[].fallback_extensions` | 空；允许回退到 `index` 的末段扩展名白名单（与 `static_files.spa.fallback_extensions` 校验规则一致） |
 
 **OpenTelemetry 遥测导出（feature `otel`）：**
 

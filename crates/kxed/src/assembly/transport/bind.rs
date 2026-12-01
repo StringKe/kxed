@@ -60,7 +60,7 @@ impl TransportPlugin {
         router.inner = static_files::mount(
             router.inner,
             &self.serve.static_mounts,
-            self.serve.static_spa.as_ref(),
+            &self.serve.static_spas,
         )
         .map_err(PluginError::config)?;
         self.listener_plan(http_addr, ws_addr.filter(|_| separate_ws))
@@ -221,7 +221,7 @@ pub(super) fn check_serve_files(
     let _mounted = static_files::mount(
         router.inner.clone(),
         &serve.static_mounts,
-        serve.static_spa.as_ref(),
+        &serve.static_spas,
     )
     .map_err(PluginError::config)?;
     Ok(())

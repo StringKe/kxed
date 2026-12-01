@@ -1,14 +1,17 @@
 use super::spa_etag::{
     append_vary_accept, matches_if_none_match, resolve_file, EtagCache, ResolvedPath,
 };
+use super::spa_match::{
+    accepts_html, is_api_path, is_under_prefix, last_segment_has_dot, rewrite_uri_path,
+    should_fallback, trailing_slash_redirect, SpaIndex,
+};
 use super::ConfinedBackend;
 use crate::runtime::StaticSpa;
-use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{
-    ACCEPT, CACHE_CONTROL, CONTENT_SECURITY_POLICY, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH,
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH,
 };
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
+use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router as AxumRouter;
 use std::convert::Infallible;
@@ -26,19 +29,35 @@ type ConfinedServeDir = ServeDir<DefaultServeDirFallback, ConfinedBackend>;
 const ASSETS_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 const NO_CACHE_CONTROL: &str = "no-cache";
 
-pub(super) fn mount(router: AxumRouter, config: &StaticSpa) -> Result<AxumRouter, String> {
+pub(super) fn mount(router: AxumRouter, configs: &[StaticSpa]) -> Result<AxumRouter, String> {
+    let mut entries = Vec::with_capacity(configs.len());
+    for config in configs {
+        let entry = build_entry(config)?;
+        entries.push((config.host.clone(), config.route.clone(), entry));
+    }
+    let service = SpaService {
+        index: Arc::new(SpaIndex::build(entries)),
+    };
+    let spa_router = AxumRouter::new().fallback_service(service);
+    kxed_core::catch_route_conflict(move || router.merge(spa_router)).map_err(|panic| {
+        format!("static_files.spa conflicts with an application fallback: {panic}")
+    })
+}
+
+fn build_entry(config: &StaticSpa) -> Result<SpaEntry, String> {
+    let source = &config.source;
     let root = std::fs::canonicalize(&config.dir)
         .ok()
         .filter(|path| path.is_dir())
         .ok_or_else(|| {
             format!(
-                "static_files.spa.dir {} is not a readable directory",
+                "{source}.dir {} is not a readable directory",
                 config.dir.display()
             )
         })?;
     std::fs::read_dir(&root).map_err(|_| {
         format!(
-            "static_files.spa.dir {} is not a readable directory",
+            "{source}.dir {} is not a readable directory",
             config.dir.display()
         )
     })?;
@@ -47,17 +66,13 @@ pub(super) fn mount(router: AxumRouter, config: &StaticSpa) -> Result<AxumRouter
         .filter(|path| path.starts_with(&root) && path.is_file())
         .ok_or_else(|| {
             format!(
-                "static_files.spa.index {} does not exist inside {}",
+                "{source}.index {} does not exist inside {}",
                 config.index.display(),
                 config.dir.display()
             )
         })?;
-    std::fs::File::open(&index_path).map_err(|_| {
-        format!(
-            "static_files.spa.index {} is not readable",
-            config.index.display()
-        )
-    })?;
+    std::fs::File::open(&index_path)
+        .map_err(|_| format!("{source}.index {} is not readable", config.index.display()))?;
     let index_uri = format!(
         "/{}",
         config
@@ -77,38 +92,38 @@ pub(super) fn mount(router: AxumRouter, config: &StaticSpa) -> Result<AxumRouter
     if config.precompressed_zstd {
         serve = serve.precompressed_zstd();
     }
-    let service = SpaService {
-        inner: Arc::new(SpaState {
-            root,
-            index_path,
-            index_uri,
-            assets_prefix: config.assets_prefix.clone(),
-            api_prefixes: config.api_prefixes.clone(),
-            csp: config.csp.clone(),
-            etag_cache: EtagCache::new(),
-        }),
+    Ok(SpaEntry {
+        route: config.route.clone(),
+        root,
+        index_path,
+        index_uri,
+        assets_prefix: config.assets_prefix.clone(),
+        api_prefixes: config.api_prefixes.clone(),
+        csp: config.csp.clone(),
+        clean_urls: config.clean_urls,
+        fallback_extensions: config.fallback_extensions.clone(),
+        etag_cache: EtagCache::new(),
         serve,
-    };
-    let spa_router = AxumRouter::new().fallback_service(service);
-    kxed_core::catch_route_conflict(move || router.merge(spa_router)).map_err(|panic| {
-        format!("static_files.spa conflicts with an application fallback: {panic}")
     })
 }
 
 #[derive(Clone)]
 struct SpaService {
-    inner: Arc<SpaState>,
-    serve: ConfinedServeDir,
+    index: Arc<SpaIndex<SpaEntry>>,
 }
 
-struct SpaState {
+struct SpaEntry {
+    route: String,
     root: PathBuf,
     index_path: PathBuf,
     index_uri: String,
     assets_prefix: String,
     api_prefixes: Vec<String>,
     csp: HeaderValue,
+    clean_urls: bool,
+    fallback_extensions: Vec<String>,
     etag_cache: EtagCache,
+    serve: ConfinedServeDir,
 }
 
 impl Service<Request> for SpaService {
@@ -121,34 +136,74 @@ impl Service<Request> for SpaService {
     }
 
     fn call(&mut self, request: Request) -> Self::Future {
-        let state = Arc::clone(&self.inner);
-        let serve = self.serve.clone();
-        Box::pin(async move { Ok(handle(state, serve, request).await) })
+        let index = Arc::clone(&self.index);
+        Box::pin(async move { Ok(handle(index, request).await) })
     }
 }
 
-async fn handle(state: Arc<SpaState>, serve: ConfinedServeDir, request: Request) -> Response {
+async fn handle(index: Arc<SpaIndex<SpaEntry>>, request: Request) -> Response {
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
         return StatusCode::NOT_FOUND.into_response();
     }
+    let req_host = crate::protocol::extract_request_host(&request)
+        .ok()
+        .flatten();
     let raw_path = request.uri().path().to_owned();
-    if is_api_path(&raw_path, &state.api_prefixes) {
+    let Some((entry, rel_path)) = index.select(req_host.as_deref(), &raw_path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let rel_path = rel_path.to_owned();
+    if is_api_path(&raw_path, &entry.api_prefixes)
+        || (!rel_path.is_empty() && is_api_path(&rel_path, &entry.api_prefixes))
+    {
         return StatusCode::NOT_FOUND.into_response();
     }
-    match resolve_file(&state.root, &raw_path).await {
+    if entry.route != "/" && rel_path.is_empty() {
+        return if accepts_html(request.headers()) {
+            trailing_slash_redirect(&entry.route, request.uri().query())
+        } else {
+            StatusCode::NOT_FOUND.into_response()
+        };
+    }
+    let request = if entry.route != "/" {
+        let Some(rewritten) = rewrite_uri_path(request, &rel_path) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        rewritten
+    } else {
+        request
+    };
+    handle_entry(entry, &rel_path, request).await
+}
+
+async fn handle_entry(entry: &SpaEntry, rel_path: &str, request: Request) -> Response {
+    match resolve_file(&entry.root, rel_path).await {
         ResolvedPath::File(resolved) => {
-            if is_under_prefix(&raw_path, &state.assets_prefix) {
-                serve_asset(state, serve, request).await
+            if is_under_prefix(rel_path, &entry.assets_prefix) {
+                serve_asset(entry, request).await
             } else {
-                serve_revalidated(state, serve, request, resolved, false).await
+                serve_revalidated(entry, request, resolved, false).await
             }
         }
         ResolvedPath::EscapedSymlink => StatusCode::NOT_FOUND.into_response(),
         ResolvedPath::Missing => {
-            if should_fallback(&raw_path, request.headers()) {
-                let fallback_req = rewrite_for_index(request, &state.index_uri);
-                let index = state.index_path.clone();
-                serve_revalidated(state, serve, fallback_req, index, true).await
+            if entry.clean_urls {
+                match resolve_clean_url(&entry.root, rel_path).await {
+                    CleanUrlMatch::Hit(uri_path, resolved) => {
+                        let Some(rewritten) = rewrite_uri_path(request, &uri_path) else {
+                            return StatusCode::NOT_FOUND.into_response();
+                        };
+                        return serve_revalidated(entry, rewritten, resolved, true).await;
+                    }
+                    CleanUrlMatch::EscapedSymlink => return StatusCode::NOT_FOUND.into_response(),
+                    CleanUrlMatch::Miss => {}
+                }
+            }
+            if should_fallback(rel_path, request.headers(), &entry.fallback_extensions) {
+                let Some(fallback_req) = rewrite_uri_path(request, &entry.index_uri) else {
+                    return StatusCode::NOT_FOUND.into_response();
+                };
+                serve_revalidated(entry, fallback_req, entry.index_path.clone(), true).await
             } else {
                 StatusCode::NOT_FOUND.into_response()
             }
@@ -156,11 +211,35 @@ async fn handle(state: Arc<SpaState>, serve: ConfinedServeDir, request: Request)
     }
 }
 
-async fn serve_asset(
-    state: Arc<SpaState>,
-    mut serve: ConfinedServeDir,
-    request: Request,
-) -> Response {
+enum CleanUrlMatch {
+    Hit(String, PathBuf),
+    EscapedSymlink,
+    Miss,
+}
+
+async fn resolve_clean_url(root: &std::path::Path, rel_path: &str) -> CleanUrlMatch {
+    let trimmed = rel_path.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return CleanUrlMatch::Miss;
+    }
+    if !rel_path.ends_with('/') && !last_segment_has_dot(trimmed) {
+        let html_uri = format!("{trimmed}.html");
+        match resolve_file(root, &html_uri).await {
+            ResolvedPath::File(resolved) => return CleanUrlMatch::Hit(html_uri, resolved),
+            ResolvedPath::EscapedSymlink => return CleanUrlMatch::EscapedSymlink,
+            ResolvedPath::Missing => {}
+        }
+    }
+    let dir_index_uri = format!("{trimmed}/index.html");
+    match resolve_file(root, &dir_index_uri).await {
+        ResolvedPath::File(resolved) => CleanUrlMatch::Hit(dir_index_uri, resolved),
+        ResolvedPath::EscapedSymlink => CleanUrlMatch::EscapedSymlink,
+        ResolvedPath::Missing => CleanUrlMatch::Miss,
+    }
+}
+
+async fn serve_asset(entry: &SpaEntry, request: Request) -> Response {
+    let mut serve = entry.serve.clone();
     let response = match serve.call(request).await {
         Ok(response) => response.into_response(),
         Err(error) => {
@@ -174,20 +253,19 @@ async fn serve_asset(
             CACHE_CONTROL,
             HeaderValue::from_static(ASSETS_CACHE_CONTROL),
         );
-        headers.insert(CONTENT_SECURITY_POLICY, state.csp.clone());
+        headers.insert(CONTENT_SECURITY_POLICY, entry.csp.clone());
         return response;
     }
     StatusCode::NOT_FOUND.into_response()
 }
 
 async fn serve_revalidated(
-    state: Arc<SpaState>,
-    mut serve: ConfinedServeDir,
+    entry: &SpaEntry,
     mut request: Request,
     file_path: PathBuf,
-    is_fallback: bool,
+    vary_accept: bool,
 ) -> Response {
-    let etag = match state.etag_cache.get_or_compute(&file_path).await {
+    let etag = match entry.etag_cache.get_or_compute(&file_path).await {
         Ok(etag) => etag,
         Err(_) => return StatusCode::NOT_FOUND.into_response(),
     };
@@ -196,8 +274,8 @@ async fn serve_revalidated(
         let headers = response.headers_mut();
         headers.insert(ETAG, etag);
         headers.insert(CACHE_CONTROL, HeaderValue::from_static(NO_CACHE_CONTROL));
-        headers.insert(CONTENT_SECURITY_POLICY, state.csp.clone());
-        if is_fallback {
+        headers.insert(CONTENT_SECURITY_POLICY, entry.csp.clone());
+        if vary_accept {
             append_vary_accept(headers);
         }
         return response;
@@ -205,6 +283,7 @@ async fn serve_revalidated(
     // 去掉客户端条件头，避免 ServeDir 以 mtime ETag 干扰内容哈希重验证。
     request.headers_mut().remove(IF_NONE_MATCH);
     request.headers_mut().remove(IF_MODIFIED_SINCE);
+    let mut serve = entry.serve.clone();
     let mut response = match serve.call(request).await {
         Ok(response) => response.into_response(),
         Err(_) => return StatusCode::NOT_FOUND.into_response(),
@@ -215,56 +294,9 @@ async fn serve_revalidated(
     let headers = response.headers_mut();
     headers.insert(ETAG, etag);
     headers.insert(CACHE_CONTROL, HeaderValue::from_static(NO_CACHE_CONTROL));
-    headers.insert(CONTENT_SECURITY_POLICY, state.csp.clone());
-    if is_fallback {
+    headers.insert(CONTENT_SECURITY_POLICY, entry.csp.clone());
+    if vary_accept {
         append_vary_accept(headers);
     }
     response
-}
-
-fn is_api_path(raw_path: &str, prefixes: &[String]) -> bool {
-    let canonical = kxed_core::canonical_path(raw_path);
-    prefixes.iter().any(|prefix| {
-        matches_segment_prefix(raw_path, prefix)
-            || canonical
-                .as_deref()
-                .is_some_and(|path| matches_segment_prefix(path, prefix))
-    })
-}
-
-fn matches_segment_prefix(path: &str, prefix: &str) -> bool {
-    path == prefix
-        || path
-            .strip_prefix(prefix)
-            .is_some_and(|rest| rest.starts_with('/'))
-}
-
-fn is_under_prefix(path: &str, prefix: &str) -> bool {
-    path.strip_prefix(prefix)
-        .is_some_and(|rest| rest.starts_with('/'))
-}
-
-fn should_fallback(raw_path: &str, headers: &HeaderMap) -> bool {
-    if last_segment_has_dot(raw_path) {
-        return false;
-    }
-    headers
-        .get_all(ACCEPT)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .any(|v| v.to_ascii_lowercase().contains("text/html"))
-}
-
-fn last_segment_has_dot(raw_path: &str) -> bool {
-    let trimmed = raw_path.trim_end_matches('/');
-    trimmed
-        .rsplit('/')
-        .next()
-        .is_some_and(|segment| segment.contains('.'))
-}
-
-fn rewrite_for_index(request: Request, index_uri: &str) -> Request {
-    let (mut parts, _) = request.into_parts();
-    parts.uri = index_uri.parse::<Uri>().expect("validated index uri");
-    Request::from_parts(parts, Body::empty())
 }
