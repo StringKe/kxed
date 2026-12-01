@@ -53,6 +53,12 @@ export function isLoopbackBind(bind: string): boolean {
   return isLoopbackHost(host)
 }
 
+export function isSameOriginBase(base: string): boolean {
+  if (!base.startsWith('/') || base.startsWith('//')) return false
+  if (base.includes('?') || base.includes('#')) return false
+  return true
+}
+
 export function validateConfig(input: PreflightInput): PreflightResult {
   if (input.isSsr) {
     return { skip: true, warnings: [], errors: [] }
@@ -62,8 +68,8 @@ export function validateConfig(input: PreflightInput): PreflightResult {
   const errors: string[] = []
   const { options, command, base, serverHost, env, platform } = input
 
-  if (base !== '/') {
-    errors.push(`[kxed] 不支持非根 base ("${base}")，请保持 base: "/"`)
+  if (!isSameOriginBase(base)) {
+    errors.push(`[kxed] base ("${base}") 必须是同源绝对路径（例如 "/" 或 "/admin/"），不支持相对路径或带协议头的地址`)
   }
 
   if (options.types.source === 'http' && !options.types.token?.env) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
 import { resolveOptions } from '../src/options.ts'
-import { buildBackendEnv, isLoopbackBind, isLoopbackHost, isProductionEnv, validateConfig } from '../src/safety.ts'
+import { buildBackendEnv, isLoopbackBind, isLoopbackHost, isProductionEnv, isSameOriginBase, validateConfig } from '../src/safety.ts'
 
 const ROOT = '/tmp/app/web'
 const CACHE = '/tmp/app/web/node_modules/.vite'
@@ -81,19 +81,36 @@ describe('safety preflight and env whitelist', () => {
     assert.ok(res.errors.some((e) => e.includes('KXED__SERVER__HTTP__BIND')))
   })
 
-  test('non-root base, win32 spawn, and SSR skip behave as specified', () => {
+  test('subpath base allowlist, invalid base rejection, win32 spawn, and SSR skip behave as specified', () => {
     const opts = resolveOptions(undefined, ROOT, CACHE)
 
-    const badBase = validateConfig({
-      command: 'serve',
-      isSsr: false,
-      base: '/admin/',
-      serverHost: 'localhost',
-      options: opts,
-      env: {},
-      platform: 'darwin',
-    })
-    assert.ok(badBase.errors.some((e) => e.includes('base')))
+    for (const validBase of ['/', '/admin/', '/games/wingo/']) {
+      assert.equal(isSameOriginBase(validBase), true)
+      const okBase = validateConfig({
+        command: 'serve',
+        isSsr: false,
+        base: validBase,
+        serverHost: 'localhost',
+        options: opts,
+        env: {},
+        platform: 'darwin',
+      })
+      assert.equal(okBase.errors.length, 0)
+    }
+
+    for (const invalidBase of ['', './', '../app/', 'admin/', 'https://cdn.example.com/', 'http://localhost:8080/app/', '//cdn.example.com/app/', '/admin/?v=1']) {
+      assert.equal(isSameOriginBase(invalidBase), false)
+      const badBase = validateConfig({
+        command: 'serve',
+        isSsr: false,
+        base: invalidBase,
+        serverHost: 'localhost',
+        options: opts,
+        env: {},
+        platform: 'darwin',
+      })
+      assert.ok(badBase.errors.some((e) => e.includes('base')))
+    }
 
     const winSpawn = validateConfig({
       command: 'serve',
@@ -120,7 +137,7 @@ describe('safety preflight and env whitelist', () => {
     const ssr = validateConfig({
       command: 'build',
       isSsr: true,
-      base: '/sub/',
+      base: './',
       serverHost: '0.0.0.0',
       options: opts,
       env: { KXED_ENV: 'production' },

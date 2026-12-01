@@ -37,3 +37,20 @@ export default defineConfig({
   plugins: [kxed()],
 })
 ```
+
+### 子路径多 SPA 开发
+
+插件支持非根同源绝对路径 `base`（例如 `base: '/admin/'`、`base: '/games/wingo/'`），可直接配合后端 `static_files.spas` 多 SPA 子路径部署进行本地联调：
+
+```ts
+import { defineConfig } from 'vite'
+import { kxed } from './kxed-vite'
+
+export default defineConfig({
+  base: '/games/wingo/',
+  plugins: [kxed()],
+})
+```
+
+- 同源代理前缀 `proxy.prefixes`（默认 `['/_rpc']`）固定挂载在根路径 `/_rpc`，子路径页面内的 `fetch('/_rpc/...')` 与 `wsTransport('/_rpc/ws')` 无需额外改写。
+- 启动预检仅允许以 `/` 开头且非 `//` 的同源绝对路径 `base`，相对路径（如 `./`）或带协议头的地址会被拒绝。

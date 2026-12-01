@@ -90,6 +90,8 @@ export default defineConfig({
 })
 ```
 
+子路径多 SPA 前端可在 `vite.config.ts` 中直接设置同源绝对路径 `base`（例如 `base: '/games/wingo/'`）；插件仍将 `proxy.prefixes`（默认 `['/_rpc']`）挂在根路径 `/_rpc`，拒绝相对路径（如 `./`）或带协议头的 `base`。
+
 插件支持三种后端模式（`backend.mode`）：
 
 | 模式 | 适用场景 | 行为说明 |
@@ -139,6 +141,12 @@ flowchart LR
 | `static_files.spa.csp` | 空串 | 留空时仅对 SPA 响应写入收紧的默认 SPA CSP（不含 `unsafe-inline`），不放宽业务接口全局 `default-src 'none'` |
 
 SPA 回退与静态文件同样经过 `SecurityPlugin`、`AuthPlugin` 与 `security.trusted_hosts` 层，且响应附带 `Vary: Accept`，避免缓存把 HTML 与 `404` 混用；`/healthz`、`/readyz` 与 `/metrics` 不受影响。
+
+### 多 SPA 托管与伪静态
+
+多个独立前端应用共享同一 kxed 进程时，改用 `static_files.spas` 数组替代单一 `static_files.spa`，按 `route`（子路径前缀，如 `/games/wingo`）或 `host`（主机名）分派到各自产物目录。对应前端同步在 `vite.config.ts` 中配置匹配的 `base`（如 `base: '/games/wingo/'`），开发期与生产期的 `fetch('/_rpc/...')` 及 `wsTransport('/_rpc/ws')` 仍统一命中根路径 `/_rpc`。
+
+开启 `clean_urls` 后，无后缀路径会自动探测同名 `.html` 或目录下的 `index.html`；配置 `fallback_extensions = [".html"]` 后，形如 `/articles/123.html` 的伪静态深链接会放行回退到 SPA `index.html`，而不被末段含 `.` 的静态资源规则拦截为 `404`。需要搜索引擎首屏直出正文的强 SEO 伪静态，请使用服务端路由渲染或构建期预渲染 HTML，而不依赖 SPA 回退。
 
 ### 独立 CDN 跨源形态
 

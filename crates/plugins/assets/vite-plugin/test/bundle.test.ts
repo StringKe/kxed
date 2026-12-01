@@ -16,7 +16,7 @@ describe('single-file dist/kxed-vite.ts artifact', () => {
     assert.match(KXED_PLUGIN_REV, /^\d+\.\d+\.\d+/)
   })
 
-  test('bundled plugin enforces non-root base rejection and SSR skip', () => {
+  test('bundled plugin allows subpath base, rejects relative or cross-origin base, and skips SSR', () => {
     const plugin = kxed({ backend: { mode: 'off' } })
     const hook = plugin.configResolved
     assert.equal(typeof hook, 'function')
@@ -34,12 +34,20 @@ describe('single-file dist/kxed-vite.ts artifact', () => {
         ...overrides,
       }) as unknown as ResolvedConfig
 
+    assert.doesNotThrow(() => {
+      void hook.call({} as never, makeConfig({ base: '/games/wingo/' }))
+    })
+
     assert.throws(() => {
-      void hook.call({} as never, makeConfig({ base: '/sub/' }))
+      void hook.call({} as never, makeConfig({ base: './' }))
+    }, /base/)
+
+    assert.throws(() => {
+      void hook.call({} as never, makeConfig({ base: 'https://cdn.example.com/' }))
     }, /base/)
 
     assert.doesNotThrow(() => {
-      void hook.call({} as never, makeConfig({ base: '/sub/', build: { ssr: true } as ResolvedConfig['build'] }))
+      void hook.call({} as never, makeConfig({ base: './', build: { ssr: true } as ResolvedConfig['build'] }))
     })
   })
 })
