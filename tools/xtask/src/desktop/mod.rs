@@ -83,6 +83,7 @@ pub fn check() -> Result<()> {
         support::run(
             Command::new("cargo")
                 .current_dir(root.join("desktop"))
+                .env("CARGO_INCREMENTAL", "0")
                 .args(args),
         )?;
     }

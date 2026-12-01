@@ -16,3 +16,14 @@ homepage = "https://kxed.dev"
 [patch.crates-io]
 sqlx-core = { path = "../third_party/sqlx-core" }
 sqlx-sqlite = { path = "../third_party/sqlx-sqlite" }
+
+# 独立 workspace 不继承根 Cargo.toml profile；关掉 Tauri 传递依赖 debug info 与 macOS .dSYM 打包，避免 desktop/target 膨胀。
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.test]
+debug = false

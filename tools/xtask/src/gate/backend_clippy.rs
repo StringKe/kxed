@@ -71,7 +71,10 @@ pub(super) fn run() -> Result<()> {
     for (_, package, features) in BACKENDS {
         for feature in *features {
             let mut command = Command::new("cargo");
-            command.current_dir(&root).args(args(package, feature));
+            command
+                .current_dir(&root)
+                .env("CARGO_INCREMENTAL", "0")
+                .args(args(package, feature));
             if let Err(error) = support::run(&mut command) {
                 failures.push(format!("{package} --features {feature}: {error:#}"));
             }

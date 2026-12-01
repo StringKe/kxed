@@ -37,6 +37,7 @@ mod shutdown_load;
 #[cfg(unix)]
 mod slow_disk;
 mod support;
+mod target_gc;
 mod task_cluster_smoke;
 mod upgrade_mix;
 mod verify_all;
@@ -62,6 +63,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "code-shape" => code_shape::run(args),
         "docs-check" => no_arguments(&command, args, docs_check::run),
         "manifest-check" => no_arguments(&command, args, manifest_check::run),
+        "target-gc" => target_gc::run(args),
         "perf-smoke" => perf_smoke::run(args),
         "verify-all" => verify_all::run(args),
         "ws-blackhole" => no_arguments(&command, args, ws_blackhole::run),
@@ -138,6 +140,7 @@ fn print_help() {
            code-shape\n\
            docs-check\n\
            manifest-check\n\
+           {target_gc}\n\
            {perf_smoke}\n\
            {verify_all}\n\
            {fuzz}\n\
@@ -185,6 +188,7 @@ fn print_help() {
         desktop = desktop::USAGE,
         cloudflare = cloudflare::USAGE,
         perf_smoke = perf_smoke::USAGE,
+        target_gc = target_gc::USAGE,
         doctor = doctor::USAGE,
         config_check = config_check::USAGE,
         verify_all = verify_all::USAGE,

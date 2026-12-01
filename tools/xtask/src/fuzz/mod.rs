@@ -52,7 +52,7 @@ pub(super) fn fmt_command(root: &Path) -> std::process::Command {
 
 pub(super) fn check_command(root: &Path, channel: &str) -> std::process::Command {
     let mut command = run::nightly(root, channel);
-    command.args([
+    command.env("CARGO_INCREMENTAL", "0").args([
         "check",
         "--locked",
         "--manifest-path",

@@ -1,0 +1,106 @@
+use super::sweep::{clean_target, split_hex_hash, split_incremental_name};
+use super::{format_bytes, parse_artifact_hashes, Options};
+use std::collections::HashSet;
+use std::fs;
+use std::thread;
+use std::time::Duration;
+use tempfile::tempdir;
+
+#[test]
+fn options_parse_defaults_and_flags() {
+    assert_eq!(
+        Options::parse(&[]).unwrap(),
+        Options {
+            dry_run: false,
+            keep: 2
+        }
+    );
+    assert_eq!(
+        Options::parse(&["--dry-run".into(), "--keep".into(), "1".into()]).unwrap(),
+        Options {
+            dry_run: true,
+            keep: 1
+        }
+    );
+    assert!(Options::parse(&["--keep".into()]).is_err());
+    assert!(Options::parse(&["--unknown".into()]).is_err());
+}
+
+#[test]
+fn splits_artifact_hex_hashes_and_incremental_names() {
+    assert_eq!(
+        split_hex_hash("/work/target/debug/deps/libtokio-0123456789abcdef.rlib"),
+        Some(("libtokio", "0123456789abcdef"))
+    );
+    assert_eq!(
+        split_hex_hash("ipc-0123456789abcdef.dSYM"),
+        Some(("ipc", "0123456789abcdef"))
+    );
+    assert_eq!(
+        split_hex_hash("ipc-0123456789abcdef"),
+        Some(("ipc", "0123456789abcdef"))
+    );
+    assert_eq!(split_hex_hash("plain-file.txt"), None);
+    assert_eq!(
+        split_incremental_name("kxed_runtime-1dmypq990je5y"),
+        Some(("kxed_runtime", "1dmypq990je5y"))
+    );
+    assert_eq!(split_incremental_name("short-abc"), None);
+}
+
+#[test]
+fn parses_live_hashes_from_cargo_json() {
+    let stdout = concat!(
+        "{\"reason\":\"compiler-artifact\",\"filenames\":[\"/t/deps/libkxed-aaaaaaaaaaaaaaaa.rmeta\"],\"executable\":\"/t/deps/kxed-bbbbbbbbbbbbbbbb\"}\n",
+        "{\"reason\":\"build-finished\",\"success\":true}\n"
+    );
+    let hashes = parse_artifact_hashes(stdout);
+    assert!(hashes.contains("aaaaaaaaaaaaaaaa"));
+    assert!(hashes.contains("bbbbbbbbbbbbbbbb"));
+    assert_eq!(hashes.len(), 2);
+}
+
+#[test]
+fn preserves_live_hashes_and_newest_generations_while_pruning_stale_ones() {
+    let temp = tempdir().unwrap();
+    let deps = temp.path().join("debug/deps");
+    let inc = temp.path().join("debug/incremental");
+    fs::create_dir_all(&deps).unwrap();
+    fs::create_dir_all(&inc).unwrap();
+
+    fs::write(deps.join("libfoo-1111111111111111.rlib"), vec![0u8; 100]).unwrap();
+    fs::create_dir_all(inc.join("foo-1aaaaaaaaaaaa")).unwrap();
+    fs::write(inc.join("foo-1aaaaaaaaaaaa/session"), vec![0u8; 50]).unwrap();
+    thread::sleep(Duration::from_millis(20));
+
+    fs::write(deps.join("libfoo-2222222222222222.rlib"), vec![0u8; 100]).unwrap();
+    fs::create_dir_all(inc.join("foo-2bbbbbbbbbbbb")).unwrap();
+    fs::write(inc.join("foo-2bbbbbbbbbbbb/session"), vec![0u8; 50]).unwrap();
+    thread::sleep(Duration::from_millis(20));
+
+    fs::write(deps.join("libfoo-3333333333333333.rlib"), vec![0u8; 100]).unwrap();
+    fs::create_dir_all(inc.join("foo-3cccccccccccc")).unwrap();
+    fs::write(inc.join("foo-3cccccccccccc/session"), vec![0u8; 50]).unwrap();
+
+    let live = HashSet::from(["1111111111111111".to_owned()]);
+    let dry = clean_target(temp.path(), &live, 1, true).unwrap();
+    assert_eq!(dry.entries, 3);
+    assert_eq!(dry.bytes, 200);
+    assert!(deps.join("libfoo-2222222222222222.rlib").exists());
+
+    let applied = clean_target(temp.path(), &live, 1, false).unwrap();
+    assert_eq!(applied, dry);
+    assert!(deps.join("libfoo-1111111111111111.rlib").exists());
+    assert!(!deps.join("libfoo-2222222222222222.rlib").exists());
+    assert!(deps.join("libfoo-3333333333333333.rlib").exists());
+    assert!(!inc.join("foo-1aaaaaaaaaaaa").exists());
+    assert!(!inc.join("foo-2bbbbbbbbbbbb").exists());
+    assert!(inc.join("foo-3cccccccccccc").exists());
+}
+
+#[test]
+fn formats_byte_sizes_human_readably() {
+    assert_eq!(format_bytes(512), "512 B");
+    assert_eq!(format_bytes(2048), "2.00 KiB");
+    assert_eq!(format_bytes(1024 * 1024 * 1024), "1.00 GiB");
+}

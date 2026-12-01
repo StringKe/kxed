@@ -46,6 +46,14 @@ mod exposure_policy;
 mod filter_outbound;
 #[cfg(all(feature = "livecell-fly", feature = "session"))]
 mod fly_accounts;
+#[cfg(all(
+    feature = "testing",
+    feature = "livecell-fly",
+    feature = "notify",
+    feature = "seaorm-sqlite",
+    feature = "seaorm-migration"
+))]
+mod fly_notifications;
 #[cfg(feature = "http2")]
 mod grpc_calls;
 #[cfg(feature = "http2")]
@@ -162,6 +170,7 @@ mod process_topology;
 mod protocol_error_levels;
 mod protocol_plugin_state;
 mod readiness_reasons;
+mod residents_config_table;
 #[cfg(feature = "auth")]
 mod route_group_access;
 #[cfg(feature = "auth")]

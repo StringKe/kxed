@@ -36,6 +36,7 @@ pub fn run() -> Result<()> {
             Command::new("cargo")
                 .current_dir(&root)
                 .env("XWIN_ACCEPT_LICENSE", "1")
+                .env("CARGO_INCREMENTAL", "0")
                 .args(["xwin", "check", "--locked", "--target", TARGET])
                 .args(packages),
         )?;

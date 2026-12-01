@@ -134,5 +134,16 @@ sqlx-core = { path = "../third_party/sqlx-core" }
 sqlx-sqlite = { path = "../third_party/sqlx-sqlite" }
 object_store = { path = "../third_party/object_store" }
 
+# 独立 workspace 不继承根 Cargo.toml profile；fuzz-check 只在 dev profile 下编译检查，关掉依赖 debug info 避免膨胀。
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.test]
+debug = false
+
 [profile.release]
 debug = 1
