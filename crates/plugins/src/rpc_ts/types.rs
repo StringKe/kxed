@@ -18,7 +18,9 @@ impl std::str::FromStr for RpcInt64Mode {
         match value {
             "number" => Ok(Self::Number),
             "string" => Ok(Self::String),
-            other => Err(format!("unknown int64 mode `{other}`; use number or string")),
+            other => Err(format!(
+                "unknown int64 mode `{other}`; use number or string"
+            )),
         }
     }
 }
@@ -64,10 +66,7 @@ pub fn type_of(schema: &Value, indent: usize, int64: RpcInt64Mode) -> String {
         }
     }
     if let Some(Value::Array(parts)) = entries.get("allOf") {
-        return join(
-            parts.iter().map(|part| type_of(part, indent, int64)),
-            " & ",
-        );
+        return join(parts.iter().map(|part| type_of(part, indent, int64)), " & ");
     }
     let kinds: Vec<&str> = match entries.get("type") {
         Some(Value::String(kind)) => vec![kind.as_str()],

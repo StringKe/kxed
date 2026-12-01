@@ -264,11 +264,23 @@ fn int128_and_uint128_fields_always_map_to_string_in_generated_client() {
         }],
     });
     let default_source = generate(&document, None, RpcTarget::Web).unwrap();
-    assert!(default_source.contains("trace_id: string"), "{default_source}");
-    assert!(default_source.contains("delta?: string | null"), "{default_source}");
-    assert!(default_source.contains("account_id: number"), "{default_source}");
+    assert!(
+        default_source.contains("trace_id: string"),
+        "{default_source}"
+    );
+    assert!(
+        default_source.contains("delta?: string | null"),
+        "{default_source}"
+    );
+    assert!(
+        default_source.contains("account_id: number"),
+        "{default_source}"
+    );
     assert!(default_source.contains("count: number"), "{default_source}");
-    assert!(default_source.contains("Promise<Array<string>>"), "{default_source}");
+    assert!(
+        default_source.contains("Promise<Array<string>>"),
+        "{default_source}"
+    );
 
     let string_source = generate_with(
         &document,
@@ -276,7 +288,13 @@ fn int128_and_uint128_fields_always_map_to_string_in_generated_client() {
         RpcTsOptions::new().with_int64(RpcInt64Mode::String),
     )
     .unwrap();
-    assert!(string_source.contains("trace_id: string"), "{string_source}");
-    assert!(string_source.contains("account_id: string"), "{string_source}");
+    assert!(
+        string_source.contains("trace_id: string"),
+        "{string_source}"
+    );
+    assert!(
+        string_source.contains("account_id: string"),
+        "{string_source}"
+    );
     assert!(string_source.contains("count: number"), "{string_source}");
 }

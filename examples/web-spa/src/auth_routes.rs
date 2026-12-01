@@ -22,7 +22,11 @@ pub async fn login(
         .with_code("invalid_username"));
     }
     ctx.auth_sessions()?
-        .login(&session, AuthPrincipal::new(username), LoginOptions::default())
+        .login(
+            &session,
+            AuthPrincipal::new(username),
+            LoginOptions::default(),
+        )
         .await?;
     Ok(Json(SessionInfo {
         authenticated: true,

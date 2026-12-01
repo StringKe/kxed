@@ -131,7 +131,8 @@ fn applies_version_bump_across_workspace_files_and_supports_dry_run() {
     let applied = apply_version_bump(root, "0.0.1-alpha", "0.0.2-alpha", false).unwrap();
     assert_eq!(applied.updated_files.len(), 8);
     assert_eq!(read_workspace_version(root).unwrap(), "0.0.2-alpha");
-    let pixi_pkg = fs::read_to_string(root.join("packages/game-framework-pixi/package.json")).unwrap();
+    let pixi_pkg =
+        fs::read_to_string(root.join("packages/game-framework-pixi/package.json")).unwrap();
     assert!(pixi_pkg.contains("\"version\":\"0.0.2-alpha\""));
     assert!(pixi_pkg.contains("\"^0.0.2-alpha\""));
     let releasing = fs::read_to_string(root.join("docs/RELEASING.md")).unwrap();

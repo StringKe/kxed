@@ -218,12 +218,7 @@ fn interface(node: &Node, procedures: &[Procedure], indent: usize, int64: RpcInt
 }
 
 /// `segment` 为空表示调用签名：同一个名字既是 procedure 又是下一级的前缀。
-fn method(
-    procedure: &Procedure,
-    pad: &str,
-    segment: &str,
-    int64: RpcInt64Mode,
-) -> Vec<String> {
+fn method(procedure: &Procedure, pad: &str, segment: &str, int64: RpcInt64Mode) -> Vec<String> {
     let mut lines = Vec::new();
     if let Some(doc) = jsdoc(procedure.description.trim(), pad) {
         lines.push(doc);

@@ -80,11 +80,7 @@ impl BoardState {
     }
 
     pub fn list(&self) -> Vec<TaskItem> {
-        self.inner
-            .lock()
-            .expect("board state lock")
-            .tasks
-            .clone()
+        self.inner.lock().expect("board state lock").tasks.clone()
     }
 
     pub fn create(&self, title: String, author: String) -> TaskItem {
@@ -113,9 +109,8 @@ impl BoardState {
         let task = {
             let mut guard = self.inner.lock().expect("board state lock");
             let Some(item) = guard.tasks.iter_mut().find(|item| item.id == id) else {
-                return Err(
-                    AppErr::new(StatusCode::NOT_FOUND, "task not found").with_code("task_not_found")
-                );
+                return Err(AppErr::new(StatusCode::NOT_FOUND, "task not found")
+                    .with_code("task_not_found"));
             };
             item.done = !item.done;
             item.clone()

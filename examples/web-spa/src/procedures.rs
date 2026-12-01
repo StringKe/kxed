@@ -51,10 +51,7 @@ async fn toggle_task(ctx: &AppCtx, input: ToggleTaskInput) -> Result<TaskItem, A
 
 /// 实时订阅：经 `/_rpc/ws` 持续推送任务创建与切换事件。
 #[subscription(name = "board.events", public)]
-async fn board_events(
-    ctx: &AppCtx,
-    _input: EmptyInput,
-) -> Result<Streamed<BoardEvent>, AppErr> {
+async fn board_events(ctx: &AppCtx, _input: EmptyInput) -> Result<Streamed<BoardEvent>, AppErr> {
     let board = ctx.require_state::<BoardState>()?;
     let rx = board.subscribe();
     let updates = stream::unfold(rx, |mut rx| async move {

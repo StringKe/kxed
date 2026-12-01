@@ -89,7 +89,8 @@ impl Command for RpcTs {
             .map(|path| read_document(path))
             .collect::<Result<Vec<_>, _>>()?;
         let options = RpcTsOptions::new().with_target(target).with_int64(int64);
-        let source = generate_with(&documents[0], documents.get(1), options).map_err(usage_error)?;
+        let source =
+            generate_with(&documents[0], documents.get(1), options).map_err(usage_error)?;
         write_or_check(out, &source, self.check, "rpc ts")
     }
 }
