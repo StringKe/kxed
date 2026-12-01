@@ -89,7 +89,7 @@ pages = [
 ]
 
 [[section.group]]
-title = "7. 管理后台与测试"
+title = "7. 管理后台、前端集成与测试"
 pages = [
   { path = "crates/livecell/docs/FLY-GUIDE.md", slug = "fly", summary = "用服务端 Rust 声明 Resource、表格、表单与侧栏面板，接入登录与多租户。", outcome = "零前端构建步骤的完整 CRUD 管理后台。" },
   { path = "docs/guide/29-snapshot-tests.md", slug = "snapshot-tests", summary = "用 json_redacted 脱敏动态时间戳与随机 ID，配合 insta 断言接口响应快照。", outcome = "稳定不抖动的接口 JSON 快照回归测试。" },
@@ -190,6 +190,7 @@ title = "插件：多端客户端与协议桥"
 pages = [
   { path = "crates/plugins/docs/OPENAPI.md", slug = "openapi", summary = "从 Procedure 与原生路由自动生成 OpenAPI 3.1、AsyncAPI 3 与 Scalar 文档页。" },
   { path = "crates/plugins/docs/RPC-TS.md", slug = "rpc-ts", summary = "生成零依赖 TypeScript 客户端，支持 Fetch、/_rpc/ws 多路复用与 Tauri IPC。" },
+  { path = "crates/plugins/docs/VITE.md", slug = "vite", summary = "离线命令 ./app vite plugin 导出单文件 Vite 插件，同源代理 /_rpc 与自动同步 TypeScript 类型。" },
   { path = "crates/plugins/docs/RPC-JAVA.md", slug = "rpc-java", summary = "生成基于 Java 21 HttpClient 与 Record 的单文件强类型 RPC 客户端。" },
   { path = "crates/plugins/docs/RPC-PHP.md", slug = "rpc-php", summary = "生成基于 PHP 8.2 Readonly Class 与 PSR-18 / PSR-17 的单文件强类型 RPC 客户端。" },
   { path = "crates/plugins/docs/RPC-GRPC.md", slug = "rpc-grpc", summary = "把已登记的对外 Procedure 自动桥接为 tonic gRPC 服务并导出 .proto。" },
@@ -207,6 +208,14 @@ pages = [
   { path = "crates/livecell/docs/LIVECELL-COMPONENT.md", slug = "components", summary = "扩展自定义字段、表格列、详情卡片与浏览器端 Alpine 组件。" },
   { path = "crates/livecell/docs/LIVECELL.md", slug = "livecell", summary = "Livecell 运行时底层合同：组件挂载、DOM morph、事件传输、断线重挂与多实例转发。" },
   { path = "crates/plugins/docs/LIVECELL.md", slug = "livecell-plugin", summary = "Livecell 宿主接入插件：生命周期与指标接线、多实例转发激活、对象存储上传与在页面调用框架能力。" },
+]
+
+[[section.group]]
+title = "前端与游戏框架"
+pages = [
+  { path = "packages/game-framework-core/README.md", slug = "game-framework-core", summary = "基于 SolidJS 纯响应式内核的通用前端游戏核心库：60/90/120fps 单时钟、bigint 金额、三轨音控、状态机与平台/连接适配。" },
+  { path = "packages/game-framework-pixi/README.md", slug = "game-framework-pixi", summary = "基于 PixiJS 8、Spine 4.2 与 GSAP 的 2D 游戏渲染动画底座：6 层场景树、视口安全区、分包加载、对象池与数值滚动。" },
+  { path = "packages/game-framework-web/README.md", slug = "game-framework-web", summary = "基于 SolidJS 的游戏 WebUI 与外壳框架：<PixiStage /> 桥接、安全区外壳、DOM 浮层栈、校准倒计时与严格 CSP 外链样式。" },
 ]
 
 [[section.group]]

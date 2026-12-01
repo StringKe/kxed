@@ -1,5 +1,6 @@
-//! 首页：Hero 双模切换展台、四大核心工程支柱、5-Tab 代码走查台、「这个站点自己在运行」实时后端沙盒、在线演示橱窗与全栈模块矩阵。
+//! 首页：Hero 双模切换展台、四大核心工程支柱、7-Tab 代码走查台、「这个站点自己在运行」实时后端沙盒、在线演示橱窗与全栈模块矩阵。
 
+mod capabilities;
 mod showcase;
 
 pub use showcase::demo_showcase;
@@ -50,9 +51,9 @@ const PILLARS: [(&str, &str, &str, &str); 4] = [
     ),
     (
         icons::LAYOUT,
-        "Livecell · Fly",
-        "纯服务端驱动管理后台",
-        "告别繁琐的前端打包链路，用服务端 Rust 直接声明 CRUD 表格、表单、多租户面板与实时推送界面。",
+        "Livecell · Vite · SPA",
+        "纯服务端后台与前端集成",
+        "管理后台可用 Fly 纯 Rust 直出，前后端分离与游戏前端可配单文件 Vite 插件、static_files.spa 同源托管与 @stringke/game-framework。",
     ),
     (
         icons::SERVER,
@@ -63,7 +64,7 @@ const PILLARS: [(&str, &str, &str, &str); 4] = [
 ];
 
 pub fn linked() -> impl Iterator<Item = &'static str> {
-    showcase::capability_links().chain([START])
+    capabilities::capability_links().chain([START])
 }
 
 pub struct HomePage {
@@ -181,7 +182,7 @@ impl LiveComponent for HomePage {
             .child(features::features(&self.library, &self.demos, &ctx))
             .child(live::section(&self.library, &self.demos, &ctx))
             .child(demo_showcase(&self.demo_sites))
-            .child(showcase::capabilities_section(&self.library))
+            .child(capabilities::capabilities_section(&self.library))
             .to_html();
         shell(
             &ctx,

@@ -1,11 +1,15 @@
 //! 站点生成的两种落地页：文档门户首页（`/docs`，给出新手四步路线、高频开发任务直达与各大区入口）
 //! 与每个大区的总览（给出场景路线与按阅读顺序排列的全部篇目）。
 
+mod overview;
+
+pub use overview::overview;
+
 use crate::layout::icons;
-use crate::library::{Doc, Library, Section};
+use crate::library::Library;
 use kxed::plugins::livecell::elements::{
-    HtmlA, HtmlArticle, HtmlDiv, HtmlH1, HtmlH2, HtmlH3, HtmlLi, HtmlOl, HtmlP, HtmlSection,
-    HtmlSpan, HtmlUl, ToHtml,
+    HtmlA, HtmlArticle, HtmlDiv, HtmlH1, HtmlH2, HtmlLi, HtmlP, HtmlSection, HtmlSpan, HtmlUl,
+    ToHtml,
 };
 use kxed::plugins::livecell::sdui::Html;
 
@@ -16,7 +20,7 @@ const START_HERE: [&str; 4] = [
     "docs/MODEL.md",
 ];
 
-const QUICK_TASKS: [(&str, &str, &str, &str); 6] = [
+const QUICK_TASKS: [(&str, &str, &str, &str); 8] = [
     (
         icons::GLOBE,
         "写业务 API（REST + RPC）",
@@ -46,6 +50,18 @@ const QUICK_TASKS: [(&str, &str, &str, &str); 6] = [
         "纯 Rust 搭建管理后台",
         "使用 Fly 与 SDUI 在服务端声明 CRUD 表格、表单、仪表盘与多租户面板。",
         "crates/livecell/docs/FLY-GUIDE.md",
+    ),
+    (
+        icons::TERMINAL,
+        "前后端分离与 Vite 集成",
+        "用 ./app vite plugin 导出单文件插件，零安全放宽同源代理 /_rpc、自动同步 TS 类型并用 static_files.spa 同源托管。",
+        "docs/guide/31-frontend-vite.md",
+    ),
+    (
+        icons::LAYERS,
+        "通用前端游戏框架",
+        "使用 @stringke/game-framework-{core,pixi,web}（SolidJS + PixiJS 8 + Spine 4.2 + GSAP）构建 60/90/120fps 单时钟游戏。",
+        "packages/game-framework-core/README.md",
     ),
     (
         icons::SERVER,
@@ -86,7 +102,7 @@ pub(super) fn link(href: &str, class: &str, text: &str) -> Html {
         .to_html()
 }
 
-fn text(class: &str, body: &str) -> Html {
+pub(super) fn text(class: &str, body: &str) -> Html {
     HtmlP::new()
         .class(class.to_owned())
         .child(Html::text(body))
@@ -113,11 +129,7 @@ pub fn intro(library: &Library) -> Html {
         .child(HtmlH1::new().child(Html::text("文档总览")).to_html())
         .child(text("site-lead", INTRO))
         .child(block("新手四步上手路线", "site-card-grid", start))
-        .child(block(
-            "高频开发场景直达",
-            "site-card-grid site-card-grid-3",
-            tasks,
-        ))
+        .child(block("高频开发场景直达", "site-card-grid", tasks))
         .child(block("全部文档分区", "site-card-grid", sections))
         .child(
             HtmlDiv::new()
@@ -156,7 +168,7 @@ pub(super) fn section_cards(library: &Library) -> impl Iterator<Item = Html> + '
         .chain([card(
             "/examples",
             "示例与在线演示",
-            "全部 23 个只用公开 API 的独立可运行工程，附在线可登录后台演示与验证命令。",
+            "全部 24 个只用公开 API 的独立可运行工程，附在线可登录后台演示与验证命令。",
             Badge::Icon(icons::COMPASS),
         )])
 }
@@ -212,135 +224,5 @@ fn card(href: &str, title: &str, summary: &str, badge: Badge<'_>) -> Html {
     HtmlLi::new()
         .class("site-card-item")
         .child(anchor.to_html())
-        .to_html()
-}
-
-pub fn overview(library: &Library, section: &Section) -> Html {
-    let first = library.first(section);
-    let paths = section.paths.iter().map(|path| {
-        let steps = path.steps.iter().enumerate().map(|(idx, (route, title))| {
-            HtmlLi::new()
-                .class("site-step-item")
-                .child(
-                    HtmlSpan::new()
-                        .class("site-step-num")
-                        .child(Html::text(&format!("{}.", idx + 1)))
-                        .to_html(),
-                )
-                .child(link(route, "site-step", title))
-                .to_html()
-        });
-        HtmlLi::new()
-            .class("site-path")
-            .child(
-                HtmlH3::new()
-                    .class("site-path-title")
-                    .child(Html::text(&path.title))
-                    .to_html(),
-            )
-            .child(text("site-path-text", &path.text))
-            .child(HtmlOl::new().class("site-steps").children(steps).to_html())
-            .to_html()
-    });
-    let mut article = HtmlArticle::new()
-        .class("site-prose site-landing")
-        .child(HtmlH1::new().child(Html::text(&section.title)).to_html())
-        .child(text("site-lead", &section.lede))
-        .child(
-            HtmlDiv::new()
-                .class("site-actions")
-                .child(link(
-                    &first.route,
-                    "site-button site-button-primary",
-                    &format!("从第 1 篇开始：{}", first.title),
-                ))
-                .to_html(),
-        );
-    if !section.paths.is_empty() {
-        article = article.child(
-            HtmlSection::new()
-                .class("site-landing-block")
-                .child(HtmlH2::new().child(Html::text("推荐学习路线")).to_html())
-                .child(
-                    HtmlUl::new()
-                        .class("site-path-list")
-                        .children(paths)
-                        .to_html(),
-                )
-                .to_html(),
-        );
-    }
-    let numbered = section.key == "tutorial";
-    let mut step = 0usize;
-    let groups: Vec<Html> = library
-        .tree(section)
-        .map(|(title, docs)| group(title, docs, numbered, &mut step))
-        .collect();
-    article
-        .child(
-            HtmlH2::new()
-                .child(Html::text(&format!(
-                    "全部{}目录（按阅读顺序）",
-                    section.title
-                )))
-                .to_html(),
-        )
-        .children(groups)
-        .to_html()
-}
-
-fn group(title: &str, docs: &[Doc], numbered: bool, step: &mut usize) -> Html {
-    let rows: Vec<Html> = docs
-        .iter()
-        .filter(|doc| !doc.is_part())
-        .map(|doc| {
-            let head = if numbered {
-                *step += 1;
-                HtmlDiv::new()
-                    .class("site-lesson-head")
-                    .child(
-                        HtmlSpan::new()
-                            .class("site-lesson-num")
-                            .child(Html::text(&format!("{step:02}")))
-                            .to_html(),
-                    )
-                    .child(link(&doc.route, "site-lesson-title", &doc.title))
-                    .to_html()
-            } else {
-                link(&doc.route, "site-lesson-title", &doc.title)
-            };
-            let mut body = HtmlDiv::new().class("site-lesson-body").child(head);
-            let summary = doc.blurb();
-            if !summary.is_empty() {
-                body = body.child(text("site-lesson-summary", &summary));
-            }
-            if !doc.outcome.is_empty() {
-                let label = HtmlSpan::new()
-                    .class("site-lesson-label")
-                    .child(Html::text("本篇产出"))
-                    .to_html();
-                body = body.child(
-                    HtmlP::new()
-                        .class("site-lesson-outcome")
-                        .child(label)
-                        .child(Html::text(&doc.outcome))
-                        .to_html(),
-                );
-            }
-            HtmlLi::new()
-                .class("site-lesson")
-                .child(body.to_html())
-                .to_html()
-        })
-        .collect();
-    HtmlSection::new()
-        .class("site-landing-block")
-        .child(
-            HtmlH3::new()
-                .class("site-group-title")
-                .child(Html::text(title))
-                .to_html(),
-        )
-        .child(HtmlOl::new().class("site-lessons").children(rows).to_html())
         .to_html()
 }

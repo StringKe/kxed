@@ -1,4 +1,4 @@
-/* 首页 5-Tab 核心能力走查台：切换胶囊栏、左右分栏说明与代码视窗。 */
+/* 首页 7-Tab 核心能力走查台：切换胶囊栏、左右分栏说明与代码视窗。 */
 .site-showcase-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -116,6 +116,12 @@
   margin: 0;
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-sm);
+}
+
+.site-feature-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-2) var(--kxed-space-5);
 }
 
 .site-feature-link {

@@ -225,6 +225,23 @@ mod tests {
             library.doc("/docs").is_none(),
             "/docs is the generated home, not the repository README"
         );
+        for route in [
+            "/docs/guide/frontend-vite",
+            "/docs/reference/vite",
+            "/docs/reference/game-framework-core",
+            "/docs/reference/game-framework-pixi",
+            "/docs/reference/game-framework-web",
+            "/examples/web-spa",
+        ] {
+            assert!(
+                library.doc(route).is_some(),
+                "expected published route {route}"
+            );
+        }
+        assert!(
+            site.catalog.get("web-spa").is_some(),
+            "expected web-spa in examples catalog"
+        );
     }
 
     #[test]
