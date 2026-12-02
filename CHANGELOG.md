@@ -4,12 +4,34 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.6-alpha]
+
+### 新增
+
+- **多 SPA 路由托管与伪静态回退（`kxed`、`vite-plugin`）**：`static_files` 新增 `spas` 多 SPA 路由配置与 `clean_urls` / 扩展名伪静态回退；`vite-plugin` 支持非根 `base` 子路径多 SPA 开发代理并同步补充官网与教程说明。
+- **构建产物清理命令（`xtask`）**：优化工作区 Rust 调试信息配置并新增 `cargo xtask target-gc` 清理陈旧构建产物。
+
 ### 修复
 
-- `serve` 在日志格式或过滤器配置无效时退出 78，与配置预检一致。
-- WebSocket、TCP、JSON-RPC、gRPC 和 MCP 会拒绝客户端显式版本低于 `rpc.min_api_version` 的 Procedure 调用。
-- Fly 乐观锁编辑页会保留重挂时恢复的草稿，仅在确认记录版本仍与原版本一致时允许提交。
-- Fly 批量操作在进入写入阶段后报错时会刷新列表并清除选择，方便根据当前数据重试。
+- **Procedure 跨传输与客户端一致性（`kxed-runtime`、`kxed-plugins`）**：
+  - 将鉴权、暴露面、角色权限、`recent_auth` 与限流准入统一提前至输入反序列化之前（覆盖 REST、`/_rpc`、WS、JSON-RPC、MCP 与 gRPC 共享入口）。
+  - WebSocket、TCP、JSON-RPC、gRPC 与 MCP 统一强制 `rpc.min_api_version` 426 门禁。
+  - HTTP REST GET 与 `POST /_rpc/{name}` 可靠订阅支持 `Last-Event-ID` 断线续订与空重放游标去重；内建 JS/TS 客户端同步解析 SSE `id:` 并在重连时大小写无关地覆盖 `Last-Event-ID` 请求头。
+  - 区分省略入参与显式 JSON `null`，对全可选 / `#[serde(default)]` 结构体入参跨传输一致补齐默认值；TS/浏览器客户端对 `undefined` 发送真正空体或省略 WS `input` 字段。
+  - `GrpcProceduresPlugin` 合并 `allOf`（`Found<E> + Input`）并为 `WithId` 绑定 `id` 及可省略非 repeated 字段启用 `proto3_optional` 存在性，保留非 `Option` 零值、64 位整数与 `Option<Vec<T>>` 缺席 `None`。
+  - MCP 平铺模式保留可读文本并在 `structuredContent.error` 输出结构化错误码/字段违例/重试提示；治理模式批量 `execute_tools` 保留每个任务签名首个隐式条目的 legacy `Idempotency-Key` 并为同签名后续隐式条目派生独立键；修正 `RPC-JSONRPC.md` 二次确认请求头为 `X-Password-Confirmation`。
+  - TypeScript、Java 与 PHP 生成客户端均导出 `idempotent` 元数据；Java（`CallOptions` 重载）与 PHP（可选 `$headers` 参数）支持逐次透传请求头。
+- **Livecell SDUI 与 Fly 通用资源一致性（`kxed-livecell`、`spreadsheet`）**：
+  - `NumberInput`、`TextInput`、`Slider` 与 `DatePicker` 声明的范围/长度/步长/禁用日期约束同步接入服务端 `Validator` 与客户端提交校验，并保持控件可达 clamp 边界一致。
+  - `EditPage` 保存成功后清理 `field_store` 并以服务端完整回读记录更新基准，持久化成功但回读失败时清空草稿与未保存标记、阻止误再写并提供显式只读刷新路径；乐观锁编辑页重挂保留草稿并校验原始版本凭据。
+  - `ListPage` 批量动作报错后刷新列表、清除选择与恢复快照；新增 `ResourceError::with_bulk_report`、`SeaOrmStore::bulk` 显式报告路径（保留原 `StoreError::Database` 形态）与 `"$kxed_bulk_report": true` 显式回执协议；接入 `ListPage` 表格行内编辑（复用表单校验、脱水、嵌套路径与列表快照乐观锁，拒绝只读/脱水排除字段）。
+  - CSV / XLSX 导入继承 `ResourceContract::blank_form()` 默认值，模板结合 `blank_form()` 上下文输出静态与条件必填标记；记录级与操作级 `ResourceErrorKind::Denied` 首屏统一返回 HTTP 403。
+- **配置、StaticFiles 与授权边界一致性（`kxed-core`、`kxed`、`kxed-plugins`）**：
+  - `serve` 在 `KXED_LOG_FORMAT` / `RUST_LOG` 无效时退出 78，与 `config check` / `config show` 一致。
+  - `ConfigLoader::with_section_default` 在 `config show --all` 与 `cluster_consistent` 指纹中一致生效；`config show` 展示 `App` 单值 Builder 覆盖并修正 `App::ws_bind` 注释键名。
+  - `static_files` Multi-SPA 遇异常 `Host` 返回 400 且复用 `kxed_core::accepts_html` 判定 HTML 协商；`AuthorizationConfig::is_public_path` 对齐 `AuthorizationService::is_public_path` 编码路径校验并明确纯路径 API 的 `GET` 边界。
 
 ## [0.0.5-alpha]
 

@@ -6,7 +6,7 @@ const TASK: &str = "#[task(dead_letter, retry = \"at_least_once\")]\nimpl Normal
 
 const RESIDENT: &str = "#[resident(idle = \"5m\")]\npub struct Room { online: u32, messages: u64 }\n\n#[handles]\nimpl Handles<PostMessage> for Room {\n    type Reply = u64;\n    async fn handle(&mut self, msg: PostMessage, ctx: &ResidentCtx) -> Result<u64, AppErr> {\n        self.messages += 1;\n        let topic = format!(\"room.{}\", ctx.id());\n        ctx.broadcast(&topic, msg.into_event()).await?;\n        Ok(self.messages)\n    }\n}";
 
-const VITE: &str = "// 1. 导出与当前二进制版本绑定的单文件插件：./app vite plugin web/kxed-vite.ts\n// 2. web/vite.config.ts：零安全放宽同源代理 /_rpc 与离线类型同步\nimport { defineConfig } from 'vite'\nimport { kxed } from './kxed-vite'\n\nexport default defineConfig({\n  plugins: [kxed()],\n})\n\n// 3. 生产同源托管（config/static_files.toml）：\n// [spa]\n// dir = \"dist\"";
+const VITE: &str = "// 1. 导出与当前二进制版本绑定的单文件插件：./app vite plugin web/kxed-vite.ts\n// 2. web/vite.config.ts：零安全放宽同源代理 /_rpc 与离线类型同步（支持非根 base）\nimport { defineConfig } from 'vite'\nimport { kxed } from './kxed-vite'\n\nexport default defineConfig({\n  plugins: [kxed()],\n})\n\n// 3. 生产同源托管（config/static_files.toml，支持单 SPA / 多 SPA 与 clean_urls 伪静态）：\n// [[spas]]\n// mount = \"/app\"\n// dir = \"dist\"\n// clean_urls = true";
 
 const GAME_FRAMEWORK: &str = "import { createMasterClock, createGameConnection } from '@stringke/game-framework-core'\nimport { PixiStageManager } from '@stringke/game-framework-pixi'\nimport { GameShell, PixiStage, CountdownBar } from '@stringke/game-framework-web'\nimport '@stringke/game-framework-web/styles.css'\n\n// 60/90/120fps 单时钟驱动 PixiJS 8 + Spine 4.2 + GSAP，外链 CSS 兼容严格 CSP\nexport function GameApp(props: { adapter: any; connection: any; platform: any }) {\n  return (\n    <GameShell connection={props.connection} platform={props.platform}>\n      <PixiStage mode=\"embedded\" adapter={props.adapter} ariaLabel=\"主舞台\" />\n      <CountdownBar targetTimeMs={Date.now() + 15000} connection={props.connection} label=\"剩余时间\" />\n    </GameShell>\n  )\n}";
 
@@ -121,16 +121,16 @@ pub(super) const FEATURES: [Feature; 7] = [
     },
     Feature {
         tab: "前后端分离与 Vite",
-        title: "零安全放宽同源代理、自动同步类型与 SPA 同源托管",
-        text: "通过 ./app vite plugin 导出与二进制版本绑定的单文件 Vite 插件，开发期同源代理 /_rpc（含 WebSocket）并离线串联 rpc describe | rpc ts 自动同步 TypeScript 客户端；生产用 static_files.spa 同源托管前端产物与默认严格 CSP。",
+        title: "零安全放宽同源代理、自动同步类型与多 SPA 同源托管",
+        text: "通过 ./app vite plugin 导出与二进制版本绑定的单文件 Vite 插件，支持非根 base 子路径，开发期同源代理 /_rpc（含 WebSocket）并离线串联 rpc describe | rpc ts 自动同步 TypeScript 客户端；生产用 static_files.spa / spas 同源托管多 SPA 产物、clean_urls 伪静态与默认严格 CSP。",
         terms: &[
             (
                 "vite plugin",
                 "内嵌在应用二进制里的单文件 Vite 插件，支持 --check 漂移校验与 --rev 版本核对。",
             ),
             (
-                "static_files.spa",
-                "生产同源托管构建产物，自动区分 /assets/* 不可变缓存与 index.html 的 blake3 ETag。",
+                "static_files.spas",
+                "生产同源托管单或多 SPA 构建产物，支持按 Host/子路径路由、clean_urls 伪静态、不可变缓存与 blake3 ETag。",
             ),
         ],
         links: &[

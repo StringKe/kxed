@@ -8,11 +8,11 @@
 
 ### 第 1 步：开启特性并生成 `.php` 源文件
 
-在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-php` 特性（或独立依赖 `kxed-plugins = { version = "0.0.5-alpha", features = ["rpc-php"] }`）：
+在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-php` 特性（或独立依赖 `kxed-plugins = { version = "0.0.6-alpha", features = ["rpc-php"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.5-alpha", features = ["rpc-php"] }
+kxed = { version = "0.0.6-alpha", features = ["rpc-php"] }
 ```
 
 导出契约描述并指定 PHP 命名空间生成客户端文件（`--check` 用于门禁校验生成物是否同步）：
@@ -48,4 +48,4 @@ foreach ($rpc->ordersFeed(new Feed(shopId: 7)) as $change) {
 
 - **只读属性类与枚举映射**：结构体生成为 `final class`，构造器使用 `public readonly` 命名参数（必填字段在前，可空/可选字段默认 `null` 在后），自带 `fromArray` 与 `toArray`；字符串枚举生成为 PHP 8.1+ `backed enum`；带标签联合生成为抽象基类加分支子类；带 `Found<E>` 的输入自动合并为含 `id` 的单一输入类（若两个 Rust 类型名仅大小写不同或撞上 PHP 保留字如 `List`/`Int`，可在 Rust 侧标 `#[schema(as = ..)]` 改名）。
 - **生成器流式迭代（`Generator`）**：流式契约与 `#[subscription]` 返回 PHP `Generator`，直接用 `foreach` 逐帧消费，提前 `break` 自动关闭底层连接（使用 Guzzle 时请传入 `['stream' => true]` 以启用边到边流式读取，否则会等整段响应结束才产出）。
-- **结构化异常、大整数与版本协商**：错误抛出 `RpcException`（含 `status`、`errorCode`、`fields`、`violations`）；超过 64 位有符号 `PHP_INT_MAX` 的超大 `u64` 请在 Rust 侧使用 `String` 传输防转浮点丢精度；每次调用自动携带 `X-Kxed-Api` 版本头。
+- **结构化异常、元数据与逐次请求头**：错误抛出 `RpcException`（含 `status`、`errorCode`、`fields`、`violations`）；超过 64 位有符号 `PHP_INT_MAX` 的超大 `u64` 请在 Rust 侧使用 `String` 传输防转浮点丢精度。生成的 `KxedRpc::PROCEDURES` 常量保留 `idempotent` 标记；每个方法末尾提供向后兼容的可选参数 `array $headers = []`，可逐次透传 `Idempotency-Key`、`X-Password-Confirmation` 等请求头，并自动携带 `X-Kxed-Api` 版本头。

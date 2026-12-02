@@ -55,7 +55,7 @@ const CAPABILITIES: [Capability; 8] = [
     Capability {
         title: "前后端分离与 Vite 集成",
         icon: icons::TERMINAL,
-        text: "./app vite plugin 导出单文件 Vite 插件，同源代理 /_rpc 零安全放宽，离线 rpc describe | rpc ts 自动同步类型，生产用 static_files.spa 同源托管。",
+        text: "./app vite plugin 导出单文件 Vite 插件，支持非根 base 与同源代理 /_rpc，离线自动同步类型，生产用 static_files.spas 托管多 SPA 与 clean_urls 伪静态。",
         pages: &[
             "docs/guide/31-frontend-vite.md",
             "crates/plugins/docs/VITE.md",

@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.5-alpha", features = ["mail", "templates", "object-store"] }
+kxed = { version = "0.0.6-alpha", features = ["mail", "templates", "object-store"] }
 ```
 
 在配置文件声明 SMTP 服务器与默认发件人（`mail.password` 属于 `SecretString`，建议经环境变量 `KXED__MAIL__PASSWORD` 或加密配置文件注入）：

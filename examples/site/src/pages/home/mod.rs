@@ -53,7 +53,7 @@ const PILLARS: [(&str, &str, &str, &str); 4] = [
         icons::LAYOUT,
         "Livecell · Vite · SPA",
         "纯服务端后台与前端集成",
-        "管理后台可用 Fly 纯 Rust 直出，前后端分离与游戏前端可配单文件 Vite 插件、static_files.spa 同源托管与 @stringke/game-framework。",
+        "管理后台可用 Fly 纯 Rust 直出，前后端分离与游戏前端可配单文件 Vite 插件、多 SPA 伪静态同源托管与 @stringke/game-framework。",
     ),
     (
         icons::SERVER,

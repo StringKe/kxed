@@ -54,7 +54,7 @@ const QUICK_TASKS: [(&str, &str, &str, &str); 8] = [
     (
         icons::TERMINAL,
         "前后端分离与 Vite 集成",
-        "用 ./app vite plugin 导出单文件插件，零安全放宽同源代理 /_rpc、自动同步 TS 类型并用 static_files.spa 同源托管。",
+        "用 ./app vite plugin 导出单文件插件，支持非根 base 同源代理 /_rpc、自动同步 TS 类型，并用 static_files.spas 托管多 SPA 与 clean_urls 伪静态。",
         "docs/guide/31-frontend-vite.md",
     ),
     (

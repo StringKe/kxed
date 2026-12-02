@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `authz` 特性（自动隐含 `auth`；独立组装时可直接依赖 `kxed-plugins = { version = "0.0.5-alpha", features = ["authz"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `authz` 特性（自动隐含 `auth`；独立组装时可直接依赖 `kxed-plugins = { version = "0.0.6-alpha", features = ["authz"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.5-alpha", features = ["authz", "seaorm-sqlite"] }
+kxed = { version = "0.0.6-alpha", features = ["authz", "seaorm-sqlite"] }
 ```
 
 在应用配置文件中编写路径授权策略：

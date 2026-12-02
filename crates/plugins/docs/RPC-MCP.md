@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `rpc-mcp` 特性（独立组装可依赖 `kxed-plugins = { version = "0.0.5-alpha", features = ["rpc-mcp"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `rpc-mcp` 特性（独立组装可依赖 `kxed-plugins = { version = "0.0.6-alpha", features = ["rpc-mcp"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.5-alpha", features = ["rpc-mcp"] }
+kxed = { version = "0.0.6-alpha", features = ["rpc-mcp"] }
 ```
 
 在 Procedure 函数上方写好清晰的 Rust 文档注释（自动作为大模型理解工具用途的 `description`），并在 `App` 上注册 `McpPlugin::new()`（自定义挂载路径可调 `.with_path("/tools")`）：
@@ -56,7 +56,7 @@ claude mcp add --transport http kxed https://example.com/mcp
 | `initialize` | 返回受支持的 `protocolVersion`、`capabilities.tools` 与服务信息（无状态模式） |
 | `ping` | 返回空确认结果 |
 | `tools/list` | 将每个对外非流式 `#[query]` 与 `#[mutation]` 导出为一个 Tool：`name` 为契约名，`description` 取函数文档注释，`inputSchema` 直接复用输入类型的 JSON Schema（`#[subscription]` 与 `internal` 契约不导出） |
-| `tools/call` | 将 `{name, arguments}` 交由 `Session::call` 执行：业务校验或逻辑错误包装为 MCP `isError: true` 结果供模型读取修正，协议格式错误返回标准 JSON-RPC Error |
+| `tools/call` | 将 `{name, arguments}` 交由 `Session::call` 执行：业务校验或逻辑错误包装为 MCP `isError: true` 结果（保留 `content[0].text` 可读文本并在 `structuredContent.error` 输出机器 `code`/`status`/`fields`/`violations`/`retry_after`），协议格式错误返回标准 JSON-RPC Error |
 
 ### 授权与流水线保护
 
@@ -127,7 +127,7 @@ async fn main() -> kxed::Result<()> {
 | 元工具 | 入参字段 | 服务端行为 |
 | --- | --- | --- |
 | `search_tools` | `query?`、`group?`、`risk?`、`include_schema?`、`limit?` | 先按关键词、分组与风险档位筛选，再逐个调用 `Session::admit_many` 按当前调用者真实权限裁剪，确保模型只能看见有权调用的工具；按需返回 `inputSchema`，并对 `risk = "high"` 且支持演练的工具附加 `dry_run_recommended: true` |
-| `execute_tools` | 单条 `{ name, arguments?, dry_run?, idempotency_key?, expected_version? }` 或批量 `{ calls: [...] }` | 经 `Session::call` 统一执行，禁止嵌套调用元工具；若对不支持 `dry_run` 的变更工具传 `dry_run: true`，直接返回结构化错误码 `rpc_dry_run_unsupported` 与风险提示 |
+| `execute_tools` | 单条 `{ name, arguments?, dry_run?, idempotency_key?, expected_version? }` 或批量 `{ calls: [...] }` | 经 `Session::call` 统一执行，禁止嵌套调用元工具；批量携带 HTTP `Idempotency-Key` 时，每个任务签名首个隐式条目沿用原头键（兼容跨版本重试），同签名后续隐式条目按索引派生独立键，显式条目键优先；若对不支持 `dry_run` 的变更工具传 `dry_run: true`，直接返回结构化错误码 `rpc_dry_run_unsupported` 与风险提示 |
 
 ### 乐观锁冲突结构化重试指引
 
