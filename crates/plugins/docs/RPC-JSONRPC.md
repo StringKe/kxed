@@ -77,7 +77,7 @@ async fn main() -> kxed::Result<()> {
 ### 协议语义与安全流水线
 
 - **媒体类型与跨站保护**：端点仅接受 `Content-Type: application/json`（否则回 415 `unsupported_media_type`）。携带浏览器 `Origin` / `Sec-Fetch-Site` 或 Cookie 会话时执行同源与白名单校验，非法跨站请求返回 403 `rpc_cross_site_denied`。
-- **完整复用 Procedure 8 步流水线**：每条请求均经 `Session::call` 执行认证（支持 `Authorization: Bearer <token>` 与 Cookie 会话）、角色与 `Policy` 授权、Garde 参数校验、限流、`Idempotency-Key` 幂等重放、`X-Kxed-Api` 版本协商与 `X-Kxed-Confirm` 二次确认。
+- **完整复用 Procedure 8 步流水线**：每条请求均经 `Session::call` 执行认证（支持 `Authorization: Bearer <token>` 与 Cookie 会话）、角色与 `Policy` 授权、Garde 参数校验、限流、`Idempotency-Key` 幂等重放、`X-Kxed-Api` 版本协商与 `X-Password-Confirmation` 二次确认。
 - **批量调用与 Notification**：支持单对象与 JSON 数组批量调用。空数组与超出 `max_batch_size` 的批量请求返回单条 `-32600`（`INVALID_REQUEST`）。不带 `id` 字段的请求按 Notification 静默执行：单条 Notification 或全 Notification 批量返回 `204 No Content`，混合批量中 Notification 不写入响应数组。
 - **无参方法兼容**：无入参 Procedure 自动兼容客户端省略 `params`、`params: null` 以及常见于旧 RPC 客户端的空数组 `params: []`。
 
