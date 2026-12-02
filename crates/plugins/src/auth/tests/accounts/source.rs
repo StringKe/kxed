@@ -4,7 +4,7 @@ use super::login::{from, wrong};
 use super::{harness, password, refused, unique};
 use crate::auth::{AuthSessions, LOGIN_QUOTA, SOURCE_QUOTA};
 use crate::security::RateLimiter;
-use kxed_core::testing::RunningPluginHarness;
+use kxed_core::testing::{RunningPluginHarness, TestClock};
 use sea_orm::DatabaseConnection;
 
 /// 没注册 `SecurityPlugin` 时账户表用 `AuthPlugin` 发布的进程内计数。
@@ -25,6 +25,28 @@ fn source_key(running: &RunningPluginHarness, ip: &str) -> String {
 #[tokio::test]
 async fn sqlite_a_refused_source_is_turned_away_before_the_lookup() {
     use crate::auth::accounts::drop_tables;
+    const CHILD: &str = "KXED_TEST_AUTH_SOURCE_QUOTA_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "auth::tests::accounts::source::sqlite_a_refused_source_is_turned_away_before_the_lookup",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "source quota subprocess: {stdout}\n{stderr}"
+        );
+        return;
+    }
+    // 固定进程级时钟，SQLite 清表期间不会恢复来源额度，也不会影响同进程的其他用例。
+    let clock = TestClock::new();
+    clock.freeze();
     let path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("source")));
     let url = format!("sqlite://{}?mode=rwc", path.display());
     let mut running = harness(&url).boot().await.unwrap();
@@ -46,7 +68,8 @@ async fn sqlite_a_refused_source_is_turned_away_before_the_lookup() {
         left < SOURCE_QUOTA.burst(),
         "refused attempts are counted per source"
     );
-    limiter.hit(&SOURCE_QUOTA, &key, left).await.unwrap();
+    let filled = limiter.hit(&SOURCE_QUOTA, &key, left).await.unwrap();
+    assert_eq!(filled.remaining(), 0);
     let database = running.require_state::<DatabaseConnection>().unwrap();
     drop_tables(&database).await.unwrap();
     assert_eq!(
