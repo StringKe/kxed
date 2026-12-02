@@ -97,9 +97,11 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
             )));
         }
     }
+    let overrides = builder_overrides(app);
+    let mut noted: Vec<(&'static str, &'static str)> = Vec::new();
     let mut table = Table::new(["key", "value"]).empty("No configured values.");
     for check in checks.iter().filter(|check| related(check.namespace)) {
-        let configured = if repository.contains(check.namespace).map_err(config_error)? {
+        let mut configured = if repository.contains(check.namespace).map_err(config_error)? {
             Some(
                 repository
                     .get::<Value>(check.namespace)
@@ -108,6 +110,15 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
         } else {
             None
         };
+        for (key, _, override_value) in &overrides {
+            if let Some(relative) = key
+                .strip_prefix(check.namespace)
+                .and_then(|rest| rest.strip_prefix('.'))
+            {
+                let target = configured.get_or_insert_with(|| Value::Object(Default::default()));
+                insert_path(target, relative, override_value.clone());
+            }
+        }
         let value = match configured {
             Some(value) if all => check.effective_value(&repository, value),
             Some(value) => value,
@@ -125,8 +136,14 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
         };
         for leaf in flatten(check.namespace, &value) {
             if !nested(&leaf) && selected(&leaf, check.namespace) {
+                let full_path = path(check.namespace, &leaf);
+                if let Some((key, setter, _)) =
+                    overrides.iter().find(|(key, _, _)| *key == full_path)
+                {
+                    noted.push((*key, *setter));
+                }
                 // 写进加密配置文件的值不论键名都按 secret 处理，那是运维表明它保密的方式。
-                let value = if sources.is_credential(&path(check.namespace, &leaf)) {
+                let value = if sources.is_credential(&full_path) {
                     Cell::from(REDACTED)
                 } else {
                     cell(&leaf, check.secret_keys)
@@ -146,5 +163,71 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
             }
         }
     }
+    if !noted.is_empty() {
+        let summary = noted
+            .iter()
+            .map(|(key, setter)| format!("{key} ({setter})"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        table = table.note(format!("overridden by App builder: {summary}"));
+    }
     Ok(table)
+}
+
+fn builder_overrides(app: &App) -> Vec<(&'static str, &'static str, Value)> {
+    let mut overrides = Vec::new();
+    if let Some(addr) = app.http_addr {
+        overrides.push((
+            "server.http.bind",
+            "App::http_bind",
+            Value::String(addr.to_string()),
+        ));
+    }
+    if let Some(addr) = app.ws_addr {
+        overrides.push((
+            "server.websocket.bind",
+            "App::ws_bind",
+            Value::String(addr.to_string()),
+        ));
+    }
+    if let Some(addr) = app.management_addr {
+        overrides.push((
+            "server.management.bind",
+            "App::management_bind",
+            Value::String(addr.to_string()),
+        ));
+    }
+    if let Some(concurrency) = app.task_concurrency {
+        overrides.push((
+            "tasks.concurrency",
+            "App::task_concurrency",
+            Value::from(concurrency),
+        ));
+    }
+    if let Some(timeout) = app.udp_idle_timeout {
+        overrides.push((
+            "server.udp.idle_timeout",
+            "App::udp_idle_timeout",
+            Value::String(kxed_duration::format_duration(timeout).to_string()),
+        ));
+    }
+    overrides
+}
+
+fn insert_path(target: &mut Value, relative_path: &str, value: Value) {
+    let mut current = target;
+    let mut segments = relative_path.split('.').peekable();
+    while let Some(segment) = segments.next() {
+        if !current.is_object() {
+            *current = Value::Object(Default::default());
+        }
+        let map = current.as_object_mut().expect("object");
+        if segments.peek().is_none() {
+            map.insert(segment.to_owned(), value);
+            return;
+        }
+        current = map
+            .entry(segment.to_owned())
+            .or_insert_with(|| Value::Object(Default::default()));
+    }
 }

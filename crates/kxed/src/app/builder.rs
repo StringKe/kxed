@@ -206,7 +206,7 @@ impl App {
         self
     }
 
-    /// 覆盖 `server.ws.bind`，将 WebSocket 路由挂载到独立监听地址；重复调用时 `start` 失败。
+    /// 覆盖 `server.websocket.bind`，将 WebSocket 路由挂载到独立监听地址；重复调用时 `start` 失败。
     pub fn ws_bind(mut self, addr: SocketAddr) -> Self {
         set_once(&mut self.ws_addr, addr, "ws_bind", &mut self.startup_errors);
         self

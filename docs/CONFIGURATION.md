@@ -103,7 +103,9 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 - 与正式启动一致：正式启动在调用每个插件的 `build` 前会执行同一套配置校验，报错格式为 `plugin <名> failed during build: ...`，退出码 78。
 - 命令行参数与代码调用：传 `--env <name>` 指定环境，传 `--json` 输出结构化 JSON（含 `status`、`environment`、`files`、`errors`、`hints`、`unclaimed`、`cluster_consistent`、`names`）；代码中可调 `App::check_config()` 获取 `ConfigReport`（更多命令见 [运维命令教程](guide/04-commands.md)）。
 
-运行 `./app config show [<namespace>]` 可查看合并后的最终生效值（加 `--all` 连同未修改的默认值一起列出；前缀不存在时以退出码 64 报错并列出可用段名）。输出会自动遮盖敏感信息：
+运行 `./app config show [<namespace>]` 可查看合并后的配置值。加 `--all` 会连同未修改的默认值一起列出。前缀不存在时退出 64 并列出可用段名。通过 `App::http_bind`、`ws_bind`、`management_bind`、`task_concurrency`、`udp_idle_timeout` 设置的单值覆盖优先级高于环境变量，文本输出会以 `note:` 标明覆盖来源。实际是否启用独立监听还受路由和连接配置影响，配置是否合法由 `config check` 判定。
+
+输出会自动遮盖敏感信息。
 
 - 显式声明的密钥字段显示 `<redacted>`：包括类型为 `Secret`、`SecretString` 或标了 `#[config(secret)]` 的字段（含 `#[serde(alias = "..")]` 别名），以及外层标了 `#[config(secret_keys = ["provider.api_key"])]`（支持 `disks.*.s3.secret_access_key` 通配）的嵌套字段。
 - 未声明的字段按名称兜底脱敏（仅遮盖字符串，数字与布尔原样显示）：

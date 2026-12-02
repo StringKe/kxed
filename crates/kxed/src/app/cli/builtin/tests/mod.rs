@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use std::net::SocketAddr;
 
 mod ai;
+mod builder_overrides;
 mod credentials;
 mod doctor;
 mod group;
