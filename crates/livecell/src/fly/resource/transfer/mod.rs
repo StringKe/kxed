@@ -10,6 +10,8 @@ mod import;
 mod receipt;
 mod resource;
 pub mod sheet;
+#[cfg(test)]
+mod tests;
 
 pub use export::CsvDownload;
 pub(crate) use export::MAX_EXPORT_ROWS;

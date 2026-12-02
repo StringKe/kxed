@@ -1,0 +1,235 @@
+use super::format::{ExportColumn, ExportFormat, ExportSession, ImportErrorRow, TemplateColumn};
+use super::{import, receipt, Head, TransferFormats, TransferRequest};
+use crate::fly::resource::{ResourceAccess, ResourceContract, ResourceError, ResourceRoutes};
+use crate::sdui::{Language, RecordPage, Rule, Schema, TableQuery, TextInput, Viewer};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Default)]
+struct DefaultedItems {
+    created: Arc<Mutex<Vec<Value>>>,
+}
+
+impl ResourceContract for DefaultedItems {
+    type Record = Value;
+    type Id = u64;
+
+    fn label() -> String {
+        "Item".to_owned()
+    }
+
+    fn form() -> Schema {
+        Schema::new()
+            .component(TextInput::make("title").label("Title").required())
+            .component(TextInput::make("code").label("Code").rule(Rule::required()))
+            .component(TextInput::make("currency").label("Currency"))
+            .component(
+                TextInput::make("tax_id")
+                    .label("Tax ID")
+                    .rule(Rule::required_if_equals("currency", "USD")),
+            )
+            .component(TextInput::make("region").label("Region").required_if(
+                |ctx: &crate::sdui::ClosureCtx| ctx.get("currency") == Some(&json!("USD")),
+            ))
+            .component(
+                TextInput::make("vat_id")
+                    .label("VAT ID")
+                    .rule(Rule::required_if_equals("currency", "EUR")),
+            )
+            .component(TextInput::make("note").label("Note"))
+    }
+
+    fn blank_form(&self) -> Value {
+        json!({
+            "currency": "USD",
+            "note": "default-note",
+        })
+    }
+
+    async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
+    }
+
+    async fn list(&self, _: &Viewer, _: &TableQuery) -> Result<RecordPage, ResourceError> {
+        Ok(RecordPage::new(Vec::new()))
+    }
+
+    async fn find(&self, _: &Viewer, _: &u64) -> Result<Value, ResourceError> {
+        Err(ResourceError::not_found("not found"))
+    }
+
+    async fn create(&self, _: &Viewer, data: &Value) -> Result<u64, ResourceError> {
+        let mut created = self.created.lock().unwrap();
+        created.push(data.clone());
+        Ok(created.len() as u64)
+    }
+}
+
+fn request(query: Option<&str>) -> TransferRequest {
+    TransferRequest {
+        viewer: Viewer::authenticated("alice"),
+        params: BTreeMap::new(),
+        query: query.map(str::to_owned),
+        language: Language::default(),
+        csrf: "csrf-token".to_owned(),
+    }
+}
+
+/// P2-07：导入行从 `blank_form()` 起步，省略列保留默认值，显式列覆盖默认值。
+#[tokio::test]
+async fn import_merges_blank_form_defaults_and_lets_explicit_columns_override() {
+    let resource = DefaultedItems::default();
+    let routes = ResourceRoutes::new("/items");
+    let req = request(None);
+    let head: Head = Arc::from([]);
+    let formats = TransferFormats::csv_only();
+    let page = import::Page {
+        routes: &routes,
+        request: &req,
+        frame: None,
+        head: &head,
+        formats: &formats,
+    };
+
+    // 省略 `currency` 与 `note` 列：两列均继承 `blank_form()` 默认值；因默认 `currency = "USD"`，条件必填 `tax_id`/`region` 必须填写。
+    let omitted_csv = b"title,code,tax_id,region\nWidget,W-1,TAX-1,US-EAST\n";
+    let html = import::run(&resource, &page, Some("items.csv"), omitted_csv)
+        .await
+        .unwrap_or_else(|failure| {
+            panic!("import failed ({}): {}", failure.status, failure.document)
+        });
+    assert!(html.contains("1 Item imported"), "{html}");
+
+    // 省略条件必填 `tax_id`/`region` 时，因 `blank_form()` 默认 `currency = "USD"` 触发校验拒绝，与模板必填一致。
+    let missing_conditional_csv = b"title,code\nMissing,M-1\n";
+    let rejected = import::run(
+        &resource,
+        &page,
+        Some("missing.csv"),
+        missing_conditional_csv,
+    )
+    .await
+    .unwrap_or_else(|failure| panic!("import failed ({}): {}", failure.status, failure.document));
+    assert!(rejected.contains("1 row was not imported"), "{rejected}");
+
+    // 显式提供 `currency = EUR` 与 `vat_id` 并省略 `note`：`currency` 覆盖默认值，`note` 仍继承默认值。
+    let override_csv = b"title,code,currency,vat_id\nGadget,G-2,EUR,EU-99\n";
+    let html = import::run(&resource, &page, Some("override.csv"), override_csv)
+        .await
+        .unwrap_or_else(|failure| {
+            panic!("import failed ({}): {}", failure.status, failure.document)
+        });
+    assert!(html.contains("1 Item imported"), "{html}");
+
+    let created = resource.created.lock().unwrap().clone();
+    assert_eq!(created.len(), 2, "{created:?}");
+    assert_eq!(
+        created[0],
+        json!({
+            "title": "Widget",
+            "code": "W-1",
+            "currency": "USD",
+            "tax_id": "TAX-1",
+            "region": "US-EAST",
+            "note": "default-note",
+        })
+    );
+    assert_eq!(
+        created[1],
+        json!({
+            "title": "Gadget",
+            "code": "G-2",
+            "currency": "EUR",
+            "vat_id": "EU-99",
+            "note": "default-note",
+        })
+    );
+}
+
+struct CaptureTemplateFormat {
+    captured: Arc<Mutex<Vec<TemplateColumn>>>,
+}
+
+struct NoopSession;
+
+impl ExportSession for NoopSession {
+    fn write_rows(&mut self, _: Vec<Vec<String>>) -> Result<Vec<u8>, String> {
+        Ok(Vec::new())
+    }
+
+    fn finish(self: Box<Self>) -> Result<Vec<u8>, String> {
+        Ok(Vec::new())
+    }
+}
+
+impl ExportFormat for CaptureTemplateFormat {
+    fn id(&self) -> &'static str {
+        "capture"
+    }
+
+    fn label(&self) -> &'static str {
+        "Capture"
+    }
+
+    fn extension(&self) -> &'static str {
+        "cap"
+    }
+
+    fn content_type(&self) -> &'static str {
+        "application/octet-stream"
+    }
+
+    fn begin(
+        &self,
+        _: &str,
+        _: &[ExportColumn],
+    ) -> Result<(Vec<u8>, Box<dyn ExportSession>), String> {
+        Ok((Vec::new(), Box::new(NoopSession)))
+    }
+
+    fn render_template(&self, _: &str, columns: &[TemplateColumn]) -> Result<Vec<u8>, String> {
+        *self.captured.lock().unwrap() = columns.to_vec();
+        Ok(b"ok".to_vec())
+    }
+
+    fn render_error_receipt(
+        &self,
+        _: &str,
+        _: &[String],
+        _: &[ImportErrorRow],
+    ) -> Result<Vec<u8>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// P2-07：模板生成按表单字段必填声明填充 `TemplateColumn::required`，区分必填列与选填列。
+#[test]
+fn template_columns_reflect_required_and_optional_form_fields() {
+    let captured = Arc::new(Mutex::new(Vec::new()));
+    let formats = TransferFormats::csv_only().with_export(CaptureTemplateFormat {
+        captured: captured.clone(),
+    });
+    let routes = ResourceRoutes::new("/items");
+    let req = request(Some("format=capture"));
+
+    let resource = DefaultedItems::default();
+    receipt::template(&resource, &routes, &req, &formats).expect("render template");
+    let columns = captured.lock().unwrap().clone();
+    let pairs: Vec<(&str, bool)> = columns
+        .iter()
+        .map(|col| (col.name.as_str(), col.required))
+        .collect();
+    assert_eq!(
+        pairs,
+        vec![
+            ("title", true),
+            ("code", true),
+            ("currency", false),
+            ("tax_id", true),
+            ("region", true),
+            ("vat_id", false),
+            ("note", false),
+        ]
+    );
+}

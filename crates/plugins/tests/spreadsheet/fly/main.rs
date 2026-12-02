@@ -84,6 +84,13 @@ async fn fly_panel_supports_xlsx_import_template_and_error_receipt_downloads() {
     )
     .unwrap();
     assert_eq!(tpl_sheets.len(), 2);
+    let parsed_tpl = TabularReader::read_bytes(
+        Some("template.xlsx"),
+        &template.body,
+        TabularReadOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(parsed_tpl.headers, vec!["title *"]);
 
     let schema = TabularSchema::new("items").column(ColumnSpec::new("title", "title"));
     let mut writer =
@@ -195,4 +202,35 @@ async fn fly_panel_supports_xlsx_import_template_and_error_receipt_downloads() {
     assert_eq!(stored_after, vec!["First XLSX", "Second XLSX", "Third CSV"]);
 
     running.shutdown().await.unwrap();
+}
+
+#[test]
+fn xlsx_fly_template_marks_required_columns_and_leaves_optional_unmarked() {
+    use kxed_livecell::fly::resource::transfer::{ExportFormat, TemplateColumn};
+    use kxed_plugins::spreadsheet::fly::XlsxExportFormat;
+
+    let bytes = XlsxExportFormat::new()
+        .render_template(
+            "orders",
+            &[
+                TemplateColumn {
+                    name: "title".to_owned(),
+                    label: "Title".to_owned(),
+                    required: true,
+                },
+                TemplateColumn {
+                    name: "note".to_owned(),
+                    label: "Note".to_owned(),
+                    required: false,
+                },
+            ],
+        )
+        .expect("render xlsx template");
+    let parsed = TabularReader::read_bytes(
+        Some("orders-template.xlsx"),
+        &bytes,
+        TabularReadOptions::default(),
+    )
+    .expect("read xlsx template");
+    assert_eq!(parsed.headers, vec!["title *", "note"]);
 }

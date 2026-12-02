@@ -257,12 +257,12 @@ impl<R: ResourceContract> Transfer for ResourceTransfer<R> {
         formats: TransferFormats,
     ) -> ComponentFuture<'_, Result<TransferDownload, TransferFailure>> {
         Box::pin(async move {
-            let (_, routes, _) = self
+            let (resource, routes, _) = self
                 .enter(&request, ResourceOperation::Create, IMPORT, false)
                 .await
                 .map_err(|error| Self::failure(&request, &head, *error))?;
             let back = routes.index();
-            receipt::template::<R>(&routes, &request, &formats)
+            receipt::template(resource.as_ref(), &routes, &request, &formats)
                 .map_err(|error| Self::failure(&request, &head, (error, Some(back))))
         })
     }

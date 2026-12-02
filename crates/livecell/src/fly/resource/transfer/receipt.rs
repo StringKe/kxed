@@ -8,9 +8,11 @@ use super::sheet::MAX_IMPORT_BYTES;
 use super::TransferRequest;
 use crate::fly::i18n;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceErrorKind, ResourceRoutes};
-use crate::sdui::{MessageArg, ResultStatus};
+use crate::sdui::schema::derived::plain_fields;
+use crate::sdui::{ClosureCtx, IntoSchema, MessageArg, RenderOperation, ResultStatus};
 use futures_util::stream::{self, StreamExt};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// 导入结果页携带的失败行回执序列化载体。
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -122,6 +124,7 @@ pub(super) fn outcome<R: ResourceContract>(report: &Report, page: &Page<'_>) -> 
 }
 
 pub(super) fn template<R: ResourceContract>(
+    resource: &R,
     routes: &ResourceRoutes,
     request: &TransferRequest,
     formats: &TransferFormats,
@@ -131,17 +134,27 @@ pub(super) fn template<R: ResourceContract>(
         ResourceError::invalid(format!("unsupported template format `{format_id}`"))
     })?;
     let form = R::form();
-    let columns: Vec<TemplateColumn> = form
-        .field_names()
+    let errors = BTreeMap::new();
+    let record = resource.blank_form();
+    let ctx = ClosureCtx::for_render(
+        &errors,
+        &record,
+        &request.viewer,
+        RenderOperation::Direct,
+        false,
+    )
+    .with_language(request.language.locale(), request.language.catalog());
+    let columns: Vec<TemplateColumn> = plain_fields(form.clone().into_schema())
         .into_iter()
-        .map(|name| {
+        .map(|entry| {
             let label = form
-                .field_label(&name, &request.language)
-                .unwrap_or_else(|| name.clone());
+                .field_label(&entry.name, &request.language)
+                .unwrap_or_else(|| entry.name.clone());
+            let required = entry.field.is_required(&ctx);
             TemplateColumn {
-                name,
+                name: entry.name,
                 label,
-                required: false,
+                required,
             }
         })
         .collect();

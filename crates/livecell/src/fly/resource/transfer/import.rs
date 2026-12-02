@@ -198,7 +198,10 @@ async fn create_row<R: ResourceContract>(
         let message = i18n::text(&request.language, "fly-import-row-width", &[]);
         return Err(ResourceError::invalid(message));
     }
-    let mut data = Map::new();
+    let mut data = match resource.blank_form() {
+        Value::Object(map) => map,
+        _ => Map::new(),
+    };
     for (field, cell) in mapped.iter().zip(&row.cells) {
         if let Some(field) = field {
             data.insert(field.clone(), Value::String(cell.clone()));
