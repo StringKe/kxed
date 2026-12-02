@@ -105,7 +105,19 @@ async fn the_queue_admin_reaches_the_panels_callback_and_its_pages_render() {
         .await
         .unwrap();
     let user = admin.find_user_id("alice").await.unwrap().unwrap();
-    admin.add_member(user, "ops", "operator").await.unwrap();
+
+    let mut unscoped = super::Browser::new(running.http);
+    unscoped.login().await;
+    for path in ["/ops/queues", "/ops/dead-letters"] {
+        let (status, page) = unscoped.request("GET", path, "").await;
+        assert_eq!(status, 403, "{path}");
+        assert!(page.contains("Access denied"), "{path}");
+    }
+
+    assert!(admin
+        .provision_tenant("ops", "Operations", user, "operator")
+        .await
+        .unwrap());
 
     let mut browser = super::Browser::new(running.http);
     browser.login().await;
