@@ -4,7 +4,12 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 新增
+
+- **邮箱完整客户端与多账号/XOAUTH2 支持（`kxed`、`kxed-plugins`：`mail`、`mail-imap`、`mail-pop3`）**：
+  - 扩展 `mail` 支持 `MailAuth`（`None`/`Password`/`OAuth2`）、`MailAuthMechanism::Xoauth2` 与运行时动态多账号 `MailAccountConfig` / `Mailer::connect(&account)`。
+  - 新增按需隔离特性 `mail-imap`（IMAP4rev1：IMAPS/STARTTLS、`LOGIN`/`XOAUTH2`、邮箱列举、增量 `UID` 拉取与 `UIDVALIDITY` 变更检测、`RFC822.SIZE` 防炸弹预检、标记/移动/删除、`IDLE` 推送与 `ImapFake`）与 `mail-pop3`（POP3：POP3S/STLS、`USER/PASS`/`AUTH XOAUTH2`、`STAT`/`LIST`/`UIDL`/`TOP`/`RETR`/`DELE`/`RSET`、`UIDL` 增量拉取与 `Pop3Fake`），全链路走 `rustls + ring`（零 OpenSSL / `native-tls` 依赖）。
+  - 新增共享入站解析模块 `mail::inbound`（`InboundMail`、`InboundAttachment`、`InboundInlineAsset`、`InboundMailLimits`），支持常见字符集转 UTF-8 与 `object-store` 附件直存。
 
 ## [0.0.6-alpha]
 

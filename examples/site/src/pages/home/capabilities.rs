@@ -76,14 +76,14 @@ const CAPABILITIES: [Capability; 8] = [
         extra: &[],
     },
     Capability {
-        title: "数据、账本与状态机",
+        title: "数据、邮件与状态机",
         icon: icons::DATABASE,
-        text: "SeaORM 连接池与串行迁移、多租户作用域、持久化状态机、Sans-I/O 复式账本、Redis 缓存锁与全文检索。",
+        text: "SeaORM 连接池与串行迁移、多租户、状态机、复式账本、Redis 缓存锁、全文检索，以及 SMTP 多账号 / IMAP / POP3 邮件客户端。",
         pages: &[
             "docs/guide/05-database.md",
             "docs/guide/26-state-machine.md",
             "docs/guide/27-ledger.md",
-            "docs/guide/09-search.md",
+            "crates/plugins/docs/MAIL.md",
         ],
         extra: &[],
     },

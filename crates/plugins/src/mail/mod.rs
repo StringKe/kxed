@@ -15,19 +15,35 @@
 //! }
 //! ```
 
+mod account;
 mod address;
 mod attachment;
+mod auth;
 mod config;
 mod ctx;
 mod error;
 mod fake;
+#[cfg(feature = "mail-imap")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mail-imap")))]
+pub mod imap;
+#[cfg(any(feature = "mail-imap", feature = "mail-pop3"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "mail-imap", feature = "mail-pop3"))))]
+pub mod inbound;
 mod mailer;
 mod message;
 mod metrics;
 mod plugin;
+#[cfg(feature = "mail-pop3")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mail-pop3")))]
+pub mod pop3;
+#[cfg(any(feature = "mail-imap", feature = "mail-pop3"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "mail-imap", feature = "mail-pop3"))))]
+pub mod tls;
 
+pub use account::MailAccountConfig;
 pub use address::MailAddress;
 pub use attachment::{MailAttachment, MailAttachmentData};
+pub use auth::{MailAuth, MailAuthMechanism};
 pub use config::{
     MailConfig, MailTlsMode, DEFAULT_MAX_ATTACHMENT_BYTES, DEFAULT_MAX_RECIPIENTS,
     MAX_ATTACHMENT_BYTES_LIMIT, MAX_RECIPIENTS_LIMIT,
@@ -35,6 +51,13 @@ pub use config::{
 pub use ctx::AppCtxMail;
 pub use error::MailError;
 pub use fake::{MailFake, RecordedAttachment, RecordedMail};
+#[cfg(any(feature = "mail-imap", feature = "mail-pop3"))]
+#[cfg_attr(docsrs, doc(cfg(any(feature = "mail-imap", feature = "mail-pop3"))))]
+pub use inbound::{
+    InboundAttachment, InboundInlineAsset, InboundMail, InboundMailLimits,
+    DEFAULT_MAX_INBOUND_ATTACHMENTS, DEFAULT_MAX_INBOUND_ATTACHMENT_BYTES,
+    DEFAULT_MAX_INBOUND_MESSAGE_BYTES,
+};
 pub use mailer::{MailReceipt, Mailer};
 pub use message::MailMessage;
 pub use plugin::{MailCapability, MailPlugin};

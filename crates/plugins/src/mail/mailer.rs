@@ -1,10 +1,13 @@
 use crate::mail::metrics::SendMetricGuard;
-use crate::mail::{MailAddress, MailConfig, MailError, MailFake, MailMessage, MailTlsMode};
+use crate::mail::{
+    MailAccountConfig, MailAddress, MailAuth, MailConfig, MailError, MailFake, MailMessage,
+    MailTlsMode,
+};
 #[cfg(any(feature = "object-store", feature = "templates"))]
 use kxed_core::plugin::AppState;
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{AppCtx, ExposeSecret};
-use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::transport::smtp::extension::ClientId;
 use lettre::transport::smtp::PoolConfig;
@@ -65,30 +68,32 @@ impl Mailer {
         Self::new_with_override(config, None)
     }
 
-    pub(crate) fn new_with_override(
-        config: &MailConfig,
-        override_from: Option<MailAddress>,
-    ) -> PluginResult<Self> {
-        let default_from = match override_from {
-            Some(address) => Some(address),
-            None => config
-                .default_from()
-                .map_err(|error| PluginError::config(error.to_string()))?,
-        };
-        let transport = build_smtp_transport(config)?;
+    /// 按动态多账号配置 [`MailAccountConfig`] 创建独立的 SMTP [`Mailer`] 句柄（支持密码与 `XOAUTH2`）。
+    pub fn connect(account: &MailAccountConfig) -> Result<Self, MailError> {
+        account.validate()?;
+        let transport = build_smtp_transport(account)?;
         Ok(Self {
             shared: Arc::new(Shared {
                 transport: Transport::Smtp(transport),
-                default_from,
-                connect_timeout: config.connect_timeout,
-                send_timeout: config.send_timeout,
-                max_recipients: config.max_recipients,
-                max_attachment_bytes: config.max_attachment_bytes,
+                default_from: account.from.clone(),
+                connect_timeout: account.connect_timeout,
+                send_timeout: account.send_timeout,
+                max_recipients: account.max_recipients,
+                max_attachment_bytes: account.max_attachment_bytes,
             }),
             #[cfg(any(feature = "object-store", feature = "templates"))]
             state: None,
             deadline: None,
         })
+    }
+
+    pub(crate) fn new_with_override(
+        config: &MailConfig,
+        override_from: Option<MailAddress>,
+    ) -> PluginResult<Self> {
+        let account = MailAccountConfig::from_mail_config(config, override_from)
+            .map_err(|error| PluginError::config(error.to_string()))?;
+        Self::connect(&account).map_err(|error| PluginError::config(error.to_string()))
     }
 
     /// 以缺省配置构造直连 [`MailFake`] 的客户端，供单元测试直接传入业务服务。
@@ -261,36 +266,58 @@ impl Mailer {
     }
 }
 
-fn build_smtp_transport(config: &MailConfig) -> PluginResult<AsyncSmtpTransport<Tokio1Executor>> {
-    let tls = match config.tls_mode {
+fn build_smtp_transport(
+    account: &MailAccountConfig,
+) -> Result<AsyncSmtpTransport<Tokio1Executor>, MailError> {
+    let tls = match account.tls_mode {
         MailTlsMode::StartTls => {
-            let params = TlsParameters::new_rustls(config.smtp_host.clone())
-                .map_err(|error| PluginError::config(format!("mail tls setup failed: {error}")))?;
+            let params = TlsParameters::new_rustls(account.smtp_host.clone()).map_err(|error| {
+                MailError::Unavailable {
+                    reason: format!("mail tls setup failed: {error}"),
+                }
+            })?;
             Tls::Required(params)
         }
         MailTlsMode::Implicit => {
-            let params = TlsParameters::new_rustls(config.smtp_host.clone())
-                .map_err(|error| PluginError::config(format!("mail tls setup failed: {error}")))?;
+            let params = TlsParameters::new_rustls(account.smtp_host.clone()).map_err(|error| {
+                MailError::Unavailable {
+                    reason: format!("mail tls setup failed: {error}"),
+                }
+            })?;
             Tls::Wrapper(params)
         }
         MailTlsMode::None => Tls::None,
     };
     let pool = PoolConfig::new()
-        .max_size(config.pool_max_connections)
-        .min_idle(config.pool_min_idle_connections)
-        .idle_timeout(config.pool_idle_timeout);
-    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&config.smtp_host)
-        .port(config.smtp_port)
+        .max_size(account.pool_max_connections)
+        .min_idle(account.pool_min_idle_connections)
+        .idle_timeout(account.pool_idle_timeout);
+    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&account.smtp_host)
+        .port(account.smtp_port)
         .tls(tls)
-        .timeout(Some(config.connect_timeout))
+        .timeout(Some(account.connect_timeout))
         .pool_config(pool);
-    if let (Some(username), Some(password)) = (&config.username, &config.password) {
-        builder = builder.credentials(Credentials::new(
-            username.clone(),
-            password.expose_secret().to_owned(),
-        ));
+    match &account.auth {
+        MailAuth::None => {}
+        MailAuth::Password { username, password } => {
+            builder = builder.credentials(Credentials::new(
+                username.clone(),
+                password.expose_secret().to_owned(),
+            ));
+        }
+        MailAuth::OAuth2 {
+            username,
+            access_token,
+        } => {
+            builder = builder
+                .credentials(Credentials::new(
+                    username.clone(),
+                    access_token.expose_secret().to_owned(),
+                ))
+                .authentication(vec![Mechanism::Xoauth2]);
+        }
     }
-    if let Some(helo) = &config.helo_domain {
+    if let Some(helo) = &account.helo_domain {
         builder = builder.hello_name(ClientId::Domain(helo.clone()));
     }
     Ok(builder.build())

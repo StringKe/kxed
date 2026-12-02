@@ -116,6 +116,8 @@ anstyle = { version = "1.0.14", default-features = false }
 anyhow = { version = "1.0.104", default-features = false }
 arc-swap = { version = "1.9.5", default-features = false }
 argon2 = { version = "0.6.0", default-features = false, features = ["zeroize"] }
+async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
+async-pop = { version = "1.1.3", default-features = false, features = ["runtime-tokio"] }
 async-stream = { version = "0.3.6", default-features = false }
 async-trait = { version = "0.1.92", default-features = false }
 axum = { version = "0.8.9", default-features = false }
@@ -152,6 +154,7 @@ jiff = { version = "1.0.0", default-features = false }
 lettre = { version = "0.11.24", default-features = false, features = ["builder", "hostname", "pool", "ring", "smtp-transport", "tokio1-rustls-tls"] }
 libc = { version = "0.2.191", default-features = false }
 loom = { version = "0.7.3", default-features = false }
+mail-parser = { version = "1.0.3", default-features = false, features = ["full_encoding"] }
 matchit = { version = "0.9.2", default-features = false }
 maxminddb = { version = "0.33.0", default-features = false }
 metrics = { version = "0.24.6", default-features = false }
@@ -174,6 +177,7 @@ quote = { version = "1.0.47", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 ring = { version = "0.17.14", default-features = false }
 rust_xlsxwriter = { version = "0.104.0", default-features = false }
+rustls = { version = "0.23.46", default-features = false }
 sea-orm = { package = "kxed-sea-orm", version = "=0.0.6-alpha", path = "third_party/sea-orm", default-features = false }
 sea-orm-migration = { package = "kxed-sea-orm-migration", version = "=0.0.6-alpha", path = "third_party/sea-orm-migration", default-features = false, features = ["runtime-tokio-rustls"] }
 serde = { version = "1.0.229", default-features = false }
@@ -184,6 +188,7 @@ tempfile = { version = "3.27.0", default-features = false }
 thiserror = { version = "2.0.21", default-features = false }
 time = { version = "0.3.55", default-features = false }
 tokio = { version = "1.54.1", default-features = false }
+tokio-rustls = { version = "0.26.6", default-features = false }
 tokio-tungstenite = { version = "0.30.0", default-features = false }
 tokio-util = { version = "0.7.20", default-features = false }
 toml = { version = "1.2.1", default-features = false }
@@ -200,6 +205,7 @@ utoipa = { version = "6.0.0", default-features = false }
 utoipa-axum = { version = "0.3.0", default-features = false }
 uuid = { version = "1.29.2", default-features = false }
 walkdir = { version = "2.5.0", default-features = false }
+webpki-roots = { version = "1.0.12", default-features = false }
 zeroize = { version = "1.9.1", default-features = false }
 
 # unsafe 只允许出现在带 `#[allow(unsafe_code)]` 与 SAFETY 说明的 FFI 调用点；rustdoc 断链在 release 的 rustdoc 步失败。

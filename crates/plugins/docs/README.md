@@ -67,7 +67,7 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 | [请求调试（`inspect`）](INSPECT.md) | `inspect` | 最近请求摘要、SQL 形状耗时与告警日志的进程内环形缓冲，支持运维端口查询、`POST /inspect/mcp` 自省与 Fly 面板展示 |
 | [IP 查询（`ip`）](IP.md) | `ip`、`ip-update` | 本地 MMDB 库的国家、地区与 ASN 查询、国家路由门禁，以及校验后原子热更新 |
 | [复式账本（`ledger`）](LEDGER.md) | `ledger`、`ledger-sql` | 面向金融、游戏与虚拟币的 Sans-I/O 复式账本引擎、分片攒批运行时、多后端存储与局内子账本 |
-| [邮件发送（`mail`）](MAIL.md) | `mail` | 异步 SMTP 连接池客户端（rustls + ring），支持模板渲染、对象存储流式附件、防明文降级护栏与 `MailFake` 测试替身 |
+| [邮件客户端（`mail`）](MAIL.md) | `mail` / `mail-imap` / `mail-pop3` | 异步 SMTP（多账号与 `XOAUTH2`）、IMAP4rev1（`UID` 增量与 `IDLE`）与 POP3 客户端（rustls + ring），含入站 MIME 解析、对象存储附件与测试替身 |
 | [通知（`notify`）](NOTIFY.md) | `notify`、`notify-webpush`、`notify-fcm`（驱动由 `seaorm-*` 选择） | 业务同事务站内信与 outbox 异步多通道投递（含内置 `HttpChannel`、`SmtpChannel`、`WebPushChannel` 与 `FcmChannel`），带租约抢占、失效订阅丢弃、死信队列与运维命令 |
 | [对象存储（`object-store`）](OBJECT-STORE.md) | `object-store`、`object-store-tus` | S3 兼容存储与本地目录客户端，支持流式上传、签名 URL、分段读写、多盘镜像、图片变体与 TUS 1.0 断点续传协议 |
 | [OpenAPI 文档（`openapi`）](OPENAPI.md) | `openapi` | 自动导出对外 Procedure 的 OpenAPI 3.1 与 AsyncAPI 文档，可合入原生路由并挂载在线调试页 |
@@ -103,7 +103,7 @@ Feature 组合与激活规则：
 | facade feature | 密码学后端 | 说明 |
 | --- | --- | --- |
 | `auth`、`auth-session`、`authz`、`livecell-fly` | ring | 为 jsonwebtoken 安装 ring `CryptoProvider`，与 TLS 共用同一套实现，见 [Auth README](AUTH-README.md#feature-与密码学后端) |
-| `mail` | ring | 随 `lettre` SMTP TLS 编入 `tokio1-rustls-tls` 与 `ring` 后端，不引入 aws-lc-rs |
+| `mail` / `mail-imap` / `mail-pop3` | ring | SMTP（`lettre`）与 IMAP / POP3（`tokio-rustls`）均固定使用 `ring` 后端，不引入 OpenSSL 或 aws-lc-rs |
 | `notify-webpush`、`notify-fcm` | ring | 纯 `ring` 实现 RFC 8292 ES256 VAPID、RFC 8291 `aes128gcm` 内容加密与 Google Service Account RS256 签发 |
 | `redis-tls` | aws-lc-rs | Redis TLS 的 rustls provider；若全栈只保留 ring 请改用 `redis-tls-ring` |
 | `redis-tls-ring` | ring | Redis TLS 的 ring provider；与 `redis-tls` 同时开启时优先使用 ring |

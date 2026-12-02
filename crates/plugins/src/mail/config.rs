@@ -1,4 +1,5 @@
 use crate::mail::address::{validate_display_name, validate_email_address, validate_header_text};
+use crate::mail::auth::{MailAuth, MailAuthMechanism};
 use crate::mail::MailPlugin;
 use kxed_core::{ConfigSection, ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -47,12 +48,18 @@ pub struct MailConfig {
     /// SMTP 服务器端口，默认 587（STARTTLS）。
     #[config(default = 587)]
     pub smtp_port: u16,
-    /// SMTP 认证用户名；设置时必须同时提供非空 `mail.password`。
+    /// SMTP 认证用户名；设置时须与 `mail.password` 或 `mail.oauth2_access_token` 配套。
     #[config(default = None)]
     pub username: Option<String>,
     /// SMTP 认证密码，由 `SecretString` 保护，日志与配置检查绝不回显明文。
     #[serde(default)]
     pub password: Option<SecretString>,
+    /// SMTP 认证机制：`password`（默认）或 `xoauth2`。
+    #[config(default = MailAuthMechanism::Password)]
+    pub auth_mechanism: MailAuthMechanism,
+    /// SMTP XOAUTH2 访问令牌，由 `SecretString` 保护；`auth_mechanism = "xoauth2"` 时必填。
+    #[serde(default)]
+    pub oauth2_access_token: Option<SecretString>,
     /// 默认发件人邮箱地址；未配置时每封 `MailMessage` 必须显式指定发件人。
     #[config(default = None)]
     pub from_address: Option<String>,
@@ -104,6 +111,8 @@ impl Default for MailConfig {
             smtp_port: 587,
             username: None,
             password: None,
+            auth_mechanism: MailAuthMechanism::Password,
+            oauth2_access_token: None,
             from_address: None,
             from_name: None,
             tls_mode: MailTlsMode::StartTls,
@@ -122,6 +131,22 @@ impl Default for MailConfig {
 }
 
 impl MailConfig {
+    /// 将配置中的认证字段转换为共享 [`MailAuth`] 凭据。
+    pub fn mail_auth(&self) -> MailAuth {
+        match self.auth_mechanism {
+            MailAuthMechanism::Password => match (&self.username, &self.password) {
+                (Some(username), Some(password)) => {
+                    MailAuth::password(username.clone(), password.clone())
+                }
+                _ => MailAuth::None,
+            },
+            MailAuthMechanism::Xoauth2 => match (&self.username, &self.oauth2_access_token) {
+                (Some(username), Some(token)) => MailAuth::oauth2(username.clone(), token.clone()),
+                _ => MailAuth::None,
+            },
+        }
+    }
+
     pub(crate) fn default_from(
         &self,
     ) -> Result<Option<crate::mail::MailAddress>, crate::mail::MailError> {
@@ -139,21 +164,30 @@ impl MailConfig {
 }
 
 fn check_config(config: &MailConfig) -> Result<(), String> {
-    validate_host(&config.smtp_host)?;
-    if config.smtp_port == 0 {
-        return Err("smtp_port must be between 1 and 65535".to_owned());
-    }
-    check_tls_guard(config)?;
+    check_host_and_port(&config.smtp_host, config.smtp_port)?;
+    check_tls_guard_for(
+        &config.smtp_host,
+        config.tls_mode,
+        config.allow_insecure_plaintext,
+    )?;
     check_credentials(config)?;
     check_sender(config)?;
-    check_timeouts_and_limits(config)?;
+    check_limits_and_pool(
+        config.connect_timeout,
+        config.send_timeout,
+        config.max_recipients,
+        config.max_attachment_bytes,
+        config.pool_max_connections,
+        config.pool_min_idle_connections,
+        config.pool_idle_timeout,
+    )?;
     if let Some(helo) = &config.helo_domain {
         validate_helo_domain(helo)?;
     }
     Ok(())
 }
 
-fn validate_host(host: &str) -> Result<(), String> {
+pub(crate) fn check_host_and_port(host: &str, port: u16) -> Result<(), String> {
     if host.is_empty()
         || host.len() > 255
         || host.trim() != host
@@ -164,10 +198,13 @@ fn validate_host(host: &str) -> Result<(), String> {
                 .to_owned(),
         );
     }
+    if port == 0 {
+        return Err("smtp_port must be between 1 and 65535".to_owned());
+    }
     Ok(())
 }
 
-fn validate_helo_domain(domain: &str) -> Result<(), String> {
+pub(crate) fn validate_helo_domain(domain: &str) -> Result<(), String> {
     validate_header_text("helo_domain", domain).map_err(|error| error.to_string())?;
     if domain.is_empty()
         || domain.len() > 255
@@ -179,11 +216,12 @@ fn validate_helo_domain(domain: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn check_tls_guard(config: &MailConfig) -> Result<(), String> {
-    if config.tls_mode == MailTlsMode::None
-        && !is_loopback_host(&config.smtp_host)
-        && !config.allow_insecure_plaintext
-    {
+pub(crate) fn check_tls_guard_for(
+    host: &str,
+    tls_mode: MailTlsMode,
+    allow_insecure_plaintext: bool,
+) -> Result<(), String> {
+    if tls_mode == MailTlsMode::None && !is_loopback_host(host) && !allow_insecure_plaintext {
         return Err(
             "tls_mode = \"none\" is only allowed for loopback hosts; use \"starttls\" or \"implicit\", or explicitly set mail.allow_insecure_plaintext = true"
                 .to_owned(),
@@ -193,30 +231,36 @@ fn check_tls_guard(config: &MailConfig) -> Result<(), String> {
 }
 
 fn check_credentials(config: &MailConfig) -> Result<(), String> {
-    let has_user = config
-        .username
-        .as_deref()
-        .is_some_and(|value| !value.is_empty());
+    let has_user = config.username.as_deref().is_some_and(|v| !v.is_empty());
     let has_pass = config
         .password
         .as_ref()
-        .is_some_and(|secret| !secret.expose_secret().is_empty());
-    if has_user != has_pass {
-        return Err("username and password must both be set or both be omitted".to_owned());
-    }
-    if let Some(username) = &config.username {
-        validate_header_text("username", username).map_err(|error| error.to_string())?;
-    }
-    if let Some(password) = &config.password {
-        if password
-            .expose_secret()
-            .bytes()
-            .any(|byte| byte == b'\r' || byte == b'\n' || byte == 0)
-        {
-            return Err("password must not contain CR, LF, or NUL".to_owned());
+        .is_some_and(|s| !s.expose_secret().is_empty());
+    let has_oauth = config
+        .oauth2_access_token
+        .as_ref()
+        .is_some_and(|s| !s.expose_secret().is_empty());
+    match config.auth_mechanism {
+        MailAuthMechanism::Password if has_oauth => {
+            return Err("oauth2_access_token requires auth_mechanism = \"xoauth2\"".to_owned());
         }
+        MailAuthMechanism::Password if has_user != has_pass => {
+            return Err("username and password must both be set or both be omitted".to_owned());
+        }
+        MailAuthMechanism::Xoauth2 if has_pass => {
+            return Err(
+                "password cannot be used together with auth_mechanism = \"xoauth2\"".to_owned(),
+            );
+        }
+        MailAuthMechanism::Xoauth2 if !has_user || !has_oauth => {
+            return Err(
+                "username and oauth2_access_token must both be set when auth_mechanism = \"xoauth2\""
+                    .to_owned(),
+            );
+        }
+        _ => {}
     }
-    Ok(())
+    config.mail_auth().validate().map_err(|e| e.to_string())
 }
 
 fn check_sender(config: &MailConfig) -> Result<(), String> {
@@ -233,35 +277,43 @@ fn check_sender(config: &MailConfig) -> Result<(), String> {
     Ok(())
 }
 
-fn check_timeouts_and_limits(config: &MailConfig) -> Result<(), String> {
-    if !(MIN_TIMEOUT..=MAX_CONNECT_TIMEOUT).contains(&config.connect_timeout) {
+pub(crate) fn check_limits_and_pool(
+    connect_timeout: Duration,
+    send_timeout: Duration,
+    max_recipients: usize,
+    max_attachment_bytes: usize,
+    pool_max_connections: u32,
+    pool_min_idle_connections: u32,
+    pool_idle_timeout: Duration,
+) -> Result<(), String> {
+    if !(MIN_TIMEOUT..=MAX_CONNECT_TIMEOUT).contains(&connect_timeout) {
         return Err("connect_timeout must be between 100ms and 5m".to_owned());
     }
-    if !(MIN_TIMEOUT..=MAX_SEND_TIMEOUT).contains(&config.send_timeout) {
+    if !(MIN_TIMEOUT..=MAX_SEND_TIMEOUT).contains(&send_timeout) {
         return Err("send_timeout must be between 100ms and 10m".to_owned());
     }
-    if config.send_timeout < config.connect_timeout {
+    if send_timeout < connect_timeout {
         return Err("send_timeout must not be shorter than connect_timeout".to_owned());
     }
-    if !(1..=MAX_RECIPIENTS_LIMIT).contains(&config.max_recipients) {
+    if !(1..=MAX_RECIPIENTS_LIMIT).contains(&max_recipients) {
         return Err(format!(
             "max_recipients must be between 1 and {MAX_RECIPIENTS_LIMIT}"
         ));
     }
-    if config.max_attachment_bytes > MAX_ATTACHMENT_BYTES_LIMIT {
+    if max_attachment_bytes > MAX_ATTACHMENT_BYTES_LIMIT {
         return Err(format!(
             "max_attachment_bytes must not exceed {MAX_ATTACHMENT_BYTES_LIMIT}"
         ));
     }
-    if !(1..=MAX_POOL_CONNECTIONS).contains(&config.pool_max_connections) {
+    if !(1..=MAX_POOL_CONNECTIONS).contains(&pool_max_connections) {
         return Err(format!(
             "pool_max_connections must be between 1 and {MAX_POOL_CONNECTIONS}"
         ));
     }
-    if config.pool_min_idle_connections > config.pool_max_connections {
+    if pool_min_idle_connections > pool_max_connections {
         return Err("pool_min_idle_connections must not exceed pool_max_connections".to_owned());
     }
-    if !(MIN_POOL_IDLE_TIMEOUT..=MAX_POOL_IDLE_TIMEOUT).contains(&config.pool_idle_timeout) {
+    if !(MIN_POOL_IDLE_TIMEOUT..=MAX_POOL_IDLE_TIMEOUT).contains(&pool_idle_timeout) {
         return Err("pool_idle_timeout must be between 1s and 1h".to_owned());
     }
     Ok(())

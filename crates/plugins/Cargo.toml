@@ -296,6 +296,38 @@ mail = [
     "dep:tokio",
     "dep:tracing",
 ]
+mail-imap = [
+    "mail",
+    "dep:async-imap",
+    "dep:futures-util",
+    "dep:mail-parser",
+    "dep:rustls",
+    "rustls/ring",
+    "rustls/std",
+    "rustls/tls12",
+    "rustls/logging",
+    "dep:tokio-rustls",
+    "tokio-rustls/ring",
+    "tokio-rustls/tls12",
+    "tokio-rustls/logging",
+    "dep:webpki-roots",
+]
+mail-pop3 = [
+    "mail",
+    "dep:async-pop",
+    "dep:futures-util",
+    "dep:mail-parser",
+    "dep:rustls",
+    "rustls/ring",
+    "rustls/std",
+    "rustls/tls12",
+    "rustls/logging",
+    "dep:tokio-rustls",
+    "tokio-rustls/ring",
+    "tokio-rustls/tls12",
+    "tokio-rustls/logging",
+    "dep:webpki-roots",
+]
 
 notify = [
     "seaorm",
@@ -660,6 +692,8 @@ kxed-utils = { workspace = true, optional = true }
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"], optional = true }
 arc-swap = { workspace = true, default-features = true, optional = true }
 argon2 = { workspace = true, default-features = true, optional = true }
+async-imap = { workspace = true, optional = true }
+async-pop = { workspace = true, optional = true }
 async-trait = { workspace = true, default-features = true, optional = true }
 axum = { workspace = true, default-features = true, optional = true }
 base64 = { workspace = true, default-features = true, optional = true }
@@ -685,6 +719,7 @@ jiff = { workspace = true, default-features = true, optional = true }
 jsonwebtoken = { version = "12.0.0", default-features = false, features = ["use_pem"], optional = true }
 lettre = { workspace = true, optional = true }
 log = { version = "0.4.34", optional = true }
+mail-parser = { workspace = true, optional = true }
 maxminddb = { workspace = true, optional = true }
 metrics = { workspace = true, default-features = true, optional = true }
 minijinja = { version = "3.1.0", features = ["serde"], optional = true }
@@ -700,6 +735,7 @@ regex = { version = "1", default-features = false, features = ["std", "perf-dfa"
 reqwest = { workspace = true, features = ["rustls", "http2", "query"], optional = true }
 ring = { workspace = true, default-features = true, optional = true }
 rust_xlsxwriter = { workspace = true, default-features = true, optional = true }
+rustls = { workspace = true, optional = true }
 sea-orm = { workspace = true, features = ["runtime-tokio-rustls"], optional = true }
 sea-orm-migration = { workspace = true, optional = true }
 sea-schema = { version = "0.18.1", default-features = false, features = ["sqlx-dep"], optional = true }
@@ -712,6 +748,7 @@ tempfile = { workspace = true, default-features = true, optional = true }
 thiserror = { workspace = true, default-features = true, optional = true }
 time = { workspace = true, default-features = true, features = ["formatting", "macros", "parsing"], optional = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt", "sync", "time"], optional = true }
+tokio-rustls = { workspace = true, optional = true }
 tokio-util = { workspace = true, default-features = true, optional = true }
 tower = { workspace = true, default-features = true, features = ["util"], optional = true }
 tower-cookies = { version = "0.11.0", default-features = false, features = ["private", "signed"], optional = true }
@@ -726,6 +763,7 @@ utoipa = { workspace = true, features = ["macros"], optional = true }
 utoipa-axum = { workspace = true, optional = true }
 uuid = { workspace = true, default-features = true, optional = true }
 walkdir = { workspace = true, optional = true }
+webpki-roots = { workspace = true, optional = true }
 zeroize = { workspace = true, default-features = true, optional = true }
 
 [dev-dependencies]
@@ -917,6 +955,16 @@ required-features = ["livecell-object-store"]
 name = "mail_integration"
 path = "tests/mail/integration/main.rs"
 required-features = ["mail"]
+
+[[test]]
+name = "mail_imap"
+path = "tests/mail/imap/main.rs"
+required-features = ["mail-imap"]
+
+[[test]]
+name = "mail_pop3"
+path = "tests/mail/pop3/main.rs"
+required-features = ["mail-pop3"]
 
 [[test]]
 name = "mail_notify"

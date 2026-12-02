@@ -875,8 +875,10 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 |---|---|
 | `mail.smtp_host` | `"127.0.0.1"`；SMTP 服务器主机名或 IP（1..=255 可见 ASCII） |
 | `mail.smtp_port` | `587`；SMTP 服务器端口，范围 `1..=65535` |
-| `mail.username` | 未设置；SMTP 认证用户名，须与 `mail.password` 同设或同省 |
+| `mail.username` | 未设置；SMTP 认证用户名，须与 `mail.password` 或 `mail.oauth2_access_token` 配套 |
 | `mail.password` | 未设置；SMTP 认证密码（按 `SecretString` 脱敏，禁含 CR/LF/NUL） |
+| `mail.auth_mechanism` | `"password"`；SMTP 认证机制，可选 `"password"`（PLAIN/LOGIN）或 `"xoauth2"` |
+| `mail.oauth2_access_token` | 未设置；SMTP XOAUTH2 访问令牌（`SecretString`），`auth_mechanism = "xoauth2"` 时必填 |
 | `mail.from_address` | 未设置；默认发件人邮箱，未设时每封 `MailMessage` 须显式指定发件人 |
 | `mail.from_name` | 未设置；默认发件人展示名，仅在同时配置 `mail.from_address` 时有效 |
 | `mail.tls_mode` | `"starttls"`；SMTP TLS 加密模式，可选 `"starttls"`、`"implicit"`、`"none"` |
@@ -890,6 +892,41 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `mail.pool_idle_timeout` | `"60s"`；SMTP 空闲连接回收前的最长闲置时间，范围 `1s..=1h` |
 | `mail.verify_on_startup` | `false`；是否在插件 `ready` 阶段发起 SMTP NOOP 连通性校验 |
 | `mail.helo_domain` | 未设置；自定义 EHLO/HELO 域名（1..=255 非空白字符） |
+
+**IMAP 邮件接收（feature `mail-imap`，见 [`crates/plugins/docs/MAIL.md`](../crates/plugins/docs/MAIL.md)）：**
+
+| Config key | 默认值或合同 |
+|---|---|
+| `mail_imap.host` | `"127.0.0.1"`；IMAP 服务器主机名或 IP（1..=255 可见 ASCII） |
+| `mail_imap.port` | `993`；IMAP 服务器端口，范围 `1..=65535` |
+| `mail_imap.username` | 未设置；IMAP 认证用户名，配置密码或 OAuth2 令牌时必填 |
+| `mail_imap.password` | 未设置；IMAP `LOGIN` 密码（`SecretString`，与 `oauth2_token` 互斥） |
+| `mail_imap.oauth2_token` | 未设置；IMAP `AUTHENTICATE XOAUTH2` 令牌（`SecretString`，与 `password` 互斥） |
+| `mail_imap.tls_mode` | `"implicit"`；TLS 加密模式，可选 `"implicit"`、`"starttls"`、`"none"`（仅回环） |
+| `mail_imap.allow_insecure_plaintext` | `false`；设为 `true` 才允许向非回环地址使用 `tls_mode = "none"` |
+| `mail_imap.connect_timeout` | `"5s"`；建立 TCP/TLS 连接与启动探测超时，范围 `100ms..=5m` |
+| `mail_imap.operation_timeout` | `"30s"`；单次 IMAP 命令执行总超时，范围 `connect_timeout..=10m` |
+| `mail_imap.idle_timeout` | `"29m"`；单轮 `IDLE` 推送等待超时，范围 `1s..=29m` |
+| `mail_imap.max_message_bytes` | `26214400`（25MiB）；单封邮件最大原始字节数，范围 `1..=104857600` |
+| `mail_imap.max_fetch_batch` | `50`；`fetch_since_uid` 单批拉取邮件上限，范围 `1..=500` |
+| `mail_imap.verify_on_startup` | `false`；是否在插件 `ready` 阶段发起 IMAP `NOOP` 连通性校验 |
+
+**POP3 邮件接收（feature `mail-pop3`，见 [`crates/plugins/docs/MAIL.md`](../crates/plugins/docs/MAIL.md)）：**
+
+| Config key | 默认值或合同 |
+|---|---|
+| `mail_pop3.host` | `"127.0.0.1"`；POP3 服务器主机名或 IP（1..=255 可见 ASCII） |
+| `mail_pop3.port` | `995`；POP3 服务器端口，范围 `1..=65535` |
+| `mail_pop3.username` | 未设置；POP3 认证用户名，配置密码或 OAuth2 令牌时必填 |
+| `mail_pop3.password` | 未设置；POP3 `USER/PASS` 密码（`SecretString`，与 `oauth2_token` 互斥） |
+| `mail_pop3.oauth2_token` | 未设置；POP3 `AUTH XOAUTH2` 令牌（`SecretString`，与 `password` 互斥） |
+| `mail_pop3.tls_mode` | `"implicit"`；TLS 加密模式，可选 `"implicit"`、`"starttls"`（STLS）、`"none"`（仅回环） |
+| `mail_pop3.allow_insecure_plaintext` | `false`；设为 `true` 才允许向非回环地址使用 `tls_mode = "none"` |
+| `mail_pop3.connect_timeout` | `"5s"`；建立 TCP/TLS 连接与启动探测超时，范围 `100ms..=5m` |
+| `mail_pop3.operation_timeout` | `"30s"`；单次 POP3 命令执行总超时，范围 `connect_timeout..=10m` |
+| `mail_pop3.max_message_bytes` | `20971520`（20MiB）；单封邮件最大原始字节数，超限在 `LIST` 阶段提前拒绝，范围 `1..=20971520` |
+| `mail_pop3.max_fetch_batch` | `50`；`fetch_new_since` 单批拉取邮件上限，范围 `1..=1000` |
+| `mail_pop3.verify_on_startup` | `false`；是否在插件 `ready` 阶段发起 POP3 `NOOP` 连通性校验 |
 
 **设备与浏览器解析（feature `device` / `device-update`，见 [`crates/plugins/docs/DEVICE.md`](../crates/plugins/docs/DEVICE.md)）：**
 

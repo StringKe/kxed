@@ -76,6 +76,8 @@ livecell-fly = ["livecell-sdui", "auth-session", "session", "dep:kxed-livecell",
 livecell-fly-seaorm = ["livecell-fly", "kxed-livecell/fly-seaorm", "kxed-plugins/livecell-fly-seaorm"]
 livecell-object-store = ["livecell", "object-store", "kxed-plugins/livecell-object-store"]
 mail = ["dep:kxed-plugins", "kxed-plugins/mail"]
+mail-imap = ["mail", "kxed-plugins/mail-imap"]
+mail-pop3 = ["mail", "kxed-plugins/mail-pop3"]
 notify = ["dep:kxed-plugins", "kxed-plugins/notify"]
 notify-fcm = ["notify", "http-client", "kxed-plugins/notify-fcm"]
 notify-webpush = ["notify", "http-client", "kxed-plugins/notify-webpush"]
@@ -169,14 +171,14 @@ parking_lot = { workspace = true, default-features = true }
 postcard.workspace = true
 prost = { workspace = true, optional = true }
 reqwest = { workspace = true, optional = true }
-rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"], optional = true }
+rustls = { workspace = true, features = ["std", "tls12", "logging"], optional = true }
 sea-orm = { workspace = true, optional = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
 socket2 = { version = "0.6", features = ["all"] }
 tempfile = { workspace = true, default-features = true, optional = true }
 tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "sync", "time"] }
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "logging"], optional = true }
+tokio-rustls = { workspace = true, features = ["tls12", "logging"], optional = true }
 tokio-tungstenite = { workspace = true, default-features = true, optional = true }
 tokio-util = { workspace = true, default-features = true, features = ["codec", "rt"] }
 tonic = { workspace = true, optional = true }
