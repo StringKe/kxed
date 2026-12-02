@@ -720,6 +720,7 @@ fn actions() -> Vec<ResourceAction> {
 - **调用 Task / Event / Resident**：在动作中触发异步任务或事件时，在 service 构造期保存 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，执行时调用 `self.app.call(|app| async move { app.submit(..).await }).await?`（配合 `into_resource_error` 自动转换错误，详见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)、[便签动作](../../../examples/livecell-foundation/src/notes/actions.rs)与 [便签导出](../../../examples/livecell-foundation/src/notes/export.rs)）。`LiveError` 与 `AccountError` 均实现了到 `ResourceError` 的转换。
 - **批量事务自理**：框架不会把批量动作自动包进单事务；使用 `SeaOrmStore` 时请调用 [`store.bulk`](#批量写入)，自定义 service 请自行控制事务与幂等去重（参考 [SeaORM 动作 consumer](../../../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)）。
 - **批量失败后的重试**：调用批量服务出错时，列表重新查询并清除选中记录，原始错误仍显示。重试前从刷新后的列表重新选择记录。执行前被 Fly 拒绝的操作保留原选择。批量成功后也会清空勾选及其恢复快照。
+- **逐条回执**：自定义动作可用 `ResourceError::with_bulk_report` 附带已确认的成功数、失败记录和未尝试数。批量 procedure 可返回带 `"$kxed_bulk_report": true` 的 JSON 对象，包含 `succeeded` 和 `failed`，可额外提供 `unattempted` 与 `rolled_back`。`failed` 中的每项包含 `id`，可额外提供 `message`。
 
 ## 回收站
 
@@ -783,6 +784,8 @@ Fly 通过可插拔的 `ExportFormat`、`ExportSession`、`ImportFormat` 与注�
 | --- | --- | --- |
 | `store.bulk(viewer, ids).update(&data)`（或 `.delete()`） | 每条记录独立事务 | 停在失败的那一条并返回错误，此前已成功的记录保留 |
 | `store.bulk(viewer, ids).transactional().update(&data)` | 整批共享单个事务（scope 仅解析一次） | 整批原子回滚，不留半成品 |
+
+批量动作可调用 `update_with_report` 或 `delete_with_report`，由 Fly 显示已确认的逐条结果。提交结果未知时仍返回 `Unconfirmed`，由用户先核对列表。
 
 批量归档事务示例：
 

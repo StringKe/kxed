@@ -1,3 +1,4 @@
+mod bulk;
 mod execute;
 mod header;
 mod presentation;
@@ -5,6 +6,7 @@ mod procedure;
 mod state;
 pub(crate) mod transfer;
 
+pub use bulk::{BulkItemFailure, BulkReport};
 pub(crate) use execute::ActionOutcome;
 pub(crate) use header::PageHeader;
 pub(crate) use presentation::{RowDelete, RowLink, ROW_ACTIONS_WIDTH};

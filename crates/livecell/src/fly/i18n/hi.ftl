@@ -31,12 +31,20 @@ fly-form-limit = यह सबमिशन सर्वर द्वारा �
 
 fly-created = { $resource } बनाया गया
 fly-saved = { $resource } सहेजा गया
+fly-saved-reload-failed = बदलाव सहेजे गए, लेकिन अपडेट किया गया रिकॉर्ड लोड नहीं हो सका। दोबारा सहेजने से पहले रीलोड करें।
+fly-reload-record = रिकॉर्ड रीलोड करें
 fly-deleted = { $resource } हटाया गया
 fly-restored = { $count ->
     [one] { $resource } बहाल किया गया
    *[other] { $count } रिकॉर्ड बहाल किए गए
 }
 fly-bulk-restore-stopped = रिकॉर्ड { $id } पर बहाली रुकी। { $restored } बहाल हुए। { $unattempted } रिकॉर्ड बहाल करने की कोशिश नहीं की गई। { $error }
+fly-bulk-action-stopped = रिकॉर्ड { $id } पर कार्रवाई रुकी। { $succeeded } सफल रहे। { $unattempted } की कोशिश नहीं की गई। { $error }
+fly-bulk-action-rolled-back-at = रिकॉर्ड { $id } पर कार्रवाई रोलबैक हुई। कोई रिकॉर्ड नहीं बदला गया। { $error }
+fly-bulk-action-rolled-back = कार्रवाई रोलबैक हुई। कोई रिकॉर्ड नहीं बदला गया। { $error }
+fly-bulk-action-partial = { $succeeded } सफल, { $failed } विफल ({ $details })।
+fly-bulk-action-partial-stopped = { $succeeded } सफल, { $failed } विफल ({ $details }), { $unattempted } की कोशिश नहीं की गई।
+fly-bulk-action-interrupted = { $succeeded } सफल, { $unattempted } की कोशिश नहीं की गई।
 fly-bulk-reselect = रिकॉर्ड दोबारा चुनें और फिर कोशिश करें।
 fly-action-completed = कार्रवाई पूरी हुई
 fly-action-denied = आपके पास इस सुविधा का उपयोग करने की अनुमति नहीं है; पहुँच के लिए अपने व्यवस्थापक से संपर्क करें

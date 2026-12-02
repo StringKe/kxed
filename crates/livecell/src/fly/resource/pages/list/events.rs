@@ -5,9 +5,15 @@ use crate::fly::i18n;
 use crate::fly::resource::access::authorize;
 use crate::fly::resource::actions::ActionOutcome;
 use crate::fly::resource::feedback::notify_error;
-use crate::fly::resource::{ResourceContract, ResourceOperation, ACTION_DELETE};
-use crate::sdui::{cell_text, ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult};
-use serde_json::Value;
+use crate::fly::resource::{
+    ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ACTION_DELETE,
+};
+use crate::sdui::{
+    cell_text, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult,
+    RenderOperation,
+};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 
 impl<R: ResourceContract> ListPage<R> {
     /// 写入之后重新取数。删光末页时表格回到最后一页，地址随之改写，回退与重挂得到的是同一页。
@@ -72,6 +78,10 @@ impl<R: ResourceContract> ListPage<R> {
         if self.has_transfer_action(event) {
             return self.transfer(&event.target, ctx).await;
         }
+        if self.table.parse_edit(event).is_some() {
+            self.inline_edit(event, ctx).await;
+            return Ok(());
+        }
         let selection = self.table.selection(ctx.field_store());
         if let Some(outcome) = self
             .actions
@@ -103,6 +113,100 @@ impl<R: ResourceContract> ListPage<R> {
                 event.target
             ))),
             _ => Ok(()),
+        }
+    }
+
+    async fn inline_edit(&mut self, event: &ComponentEvent, ctx: &mut EventCtx<'_>) {
+        let errors = BTreeMap::new();
+        let state = Value::Object(Map::new());
+        let schema_ctx =
+            ClosureCtx::for_render(&errors, &state, ctx.viewer(), RenderOperation::Event, false)
+                .with_language(ctx.locale(), ctx.catalog());
+        let Some(edit) = R::table(&self.table).edit(&schema_ctx, event) else {
+            self.reload(ctx).await;
+            notify_error(ctx, &ResourceError::operation(ResourceErrorKind::Invalid));
+            return;
+        };
+        let Some(id) = edit
+            .key
+            .parse::<R::Id>()
+            .ok()
+            .filter(|id| id.to_string() == edit.key)
+        else {
+            self.reload(ctx).await;
+            notify_error(ctx, &ResourceError::operation(ResourceErrorKind::Invalid));
+            return;
+        };
+        if let Err(error) = authorize(
+            self.resource.as_ref(),
+            ctx.viewer(),
+            Some(&id),
+            ResourceOperation::Update,
+        )
+        .await
+        {
+            self.reload(ctx).await;
+            notify_error(ctx, &error);
+            return;
+        }
+        let mut candidate = self
+            .table
+            .find_record(&edit.key)
+            .map(|record| record.value().clone())
+            .unwrap_or_else(|| Value::Object(Map::new()));
+        crate::sdui::schema::dehydrate::set_path(&mut candidate, &edit.column, edit.value.clone());
+        let field_errors =
+            R::validator().run_localized(&candidate, ctx.viewer(), RenderOperation::Event, &*ctx);
+        if let Some(message) = field_errors
+            .get(&edit.column)
+            .and_then(|messages| messages.first())
+        {
+            self.reload(ctx).await;
+            notify_error(ctx, &ResourceError::invalid(message.clone()));
+            return;
+        }
+        let in_form = R::form()
+            .field_names()
+            .iter()
+            .any(|name| name == &edit.column);
+        let dehydrated = R::dehydrator().apply_as(&candidate, ctx.viewer(), RenderOperation::Event);
+        let value = match crate::store::get_path(&dehydrated, &edit.column).cloned() {
+            Some(value) => value,
+            None if !in_form => edit.value,
+            None => {
+                self.reload(ctx).await;
+                notify_error(ctx, &ResourceError::operation(ResourceErrorKind::Denied));
+                return;
+            }
+        };
+        let mut patch = Value::Object(Map::new());
+        crate::sdui::schema::dehydrate::set_path(&mut patch, &edit.column, value);
+        if let Some(version_field) = R::version_field() {
+            // 版本化资源必须使用列表加载时记录的行级版本基线，绝不在编辑期现查 find() 覆盖并发修改。
+            let Some(version) = self
+                .table
+                .find_record(&edit.key)
+                .and_then(|record| record.value().get(version_field))
+                .filter(|value| !value.is_null())
+                .cloned()
+            else {
+                self.reload(ctx).await;
+                notify_error(ctx, &ResourceError::version_conflict());
+                return;
+            };
+            if let Value::Object(map) = &mut patch {
+                map.insert(version_field.to_owned(), version);
+            }
+        }
+        let outcome = self.resource.update(ctx.viewer(), &id, &patch).await;
+        self.reload(ctx).await;
+        match outcome {
+            Ok(()) => {
+                let resource = R::localized_label(&ctx).into();
+                let saved = i18n::text(&ctx, "fly-saved", &[("resource", resource)]);
+                ctx.notify("success", saved);
+            }
+            Err(error) => notify_error(ctx, &error),
         }
     }
 }

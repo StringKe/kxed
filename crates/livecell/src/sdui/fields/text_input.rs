@@ -1,5 +1,5 @@
 use crate::sdui::schema::{
-    field::{Field, FieldChrome},
+    field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
@@ -82,11 +82,17 @@ impl TextInput {
         self
     }
     pub fn min_value(mut self, min: impl IntoClosure<String>) -> Self {
-        self.min = Some(min.into_closure());
+        let min = min.into_closure();
+        self.field
+            .set_constraint(FieldConstraint::MinValue(min.clone()));
+        self.min = Some(min);
         self
     }
     pub fn max_value(mut self, max: impl IntoClosure<String>) -> Self {
-        self.max = Some(max.into_closure());
+        let max = max.into_closure();
+        self.field
+            .set_constraint(FieldConstraint::MaxValue(max.clone()));
+        self.max = Some(max);
         self
     }
     pub fn step(mut self, step: impl IntoClosure<String>) -> Self {
@@ -94,11 +100,17 @@ impl TextInput {
         self
     }
     pub fn min_length(mut self, minlength: impl IntoClosure<usize>) -> Self {
-        self.minlength = Some(minlength.into_closure());
+        let minlength = minlength.into_closure();
+        self.field
+            .set_constraint(FieldConstraint::MinLength(minlength.clone()));
+        self.minlength = Some(minlength);
         self
     }
     pub fn max_length(mut self, maxlength: impl IntoClosure<usize>) -> Self {
-        self.maxlength = Some(maxlength.into_closure());
+        let maxlength = maxlength.into_closure();
+        self.field
+            .set_constraint(FieldConstraint::MaxLength(maxlength.clone()));
+        self.maxlength = Some(maxlength);
         self
     }
     pub fn datalist(mut self, options: impl IntoIterator<Item = impl IntoClosure<String>>) -> Self {

@@ -30,6 +30,7 @@ impl Field {
                 push(name, value, &message);
             }
         }
+        self.client_constraints(ctx, &mut push);
         (!rules.is_empty()).then(|| Value::Array(rules).to_string())
     }
 }

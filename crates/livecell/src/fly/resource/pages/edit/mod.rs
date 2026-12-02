@@ -46,6 +46,7 @@ pub struct EditPage<R: ResourceContract> {
     actions: ActionState,
     error: Option<ResourceError>,
     form_error: Option<String>,
+    refresh_pending: bool,
     /// `heading` 没有 ctx，页头按 mount 存下的语言取文案。
     language: Language,
 }
@@ -78,6 +79,7 @@ impl<R: ResourceContract> EditPage<R> {
             actions: ActionState::new(R::actions()),
             error: None,
             form_error: None,
+            refresh_pending: false,
             language: Language::default(),
         }
     }
@@ -289,6 +291,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         }
         match event.target.as_str() {
             ACTION_SAVE => self.save(ctx).await,
+            submit::ACTION_RELOAD => self.reload_record(ctx).await,
             ACTION_DELETE => self.delete(ctx).await,
             target => return Err(LiveError::not_found(format!("unknown event {target}"))),
         }
@@ -302,18 +305,25 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             return self.chrome().render_outcome(body);
         }
         self.version.remember(&ctx, R::version_field());
+        let submit = if self.refresh_pending {
+            Button::make(i18n::text(&ctx, "fly-reload-record", &[]))
+                .action(submit::ACTION_RELOAD)
+                .color(Color::Primary)
+        } else {
+            Button::make(i18n::label(&ctx, &self.submit_label))
+                .action(ACTION_SAVE)
+                .color(Color::Primary)
+        };
         let body = form::render(
             &ctx,
             FormView {
                 schema: R::form(),
-                key: R::version_field().map(|_| self.version.form_key()),
-                submit: Button::make(i18n::label(&ctx, &self.submit_label))
-                    .action(ACTION_SAVE)
-                    .color(Color::Primary),
+                key: Some(self.version.form_key()),
+                submit,
                 cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.cancel_url())
                     .skeleton(self.cancel_skeleton()),
                 error: self.form_error.as_deref(),
-                unsaved: self.form.is_dirty() || self.version.restored(),
+                unsaved: !self.refresh_pending && (self.form.is_dirty() || self.version.restored()),
                 submit_any_step: true,
             },
         );

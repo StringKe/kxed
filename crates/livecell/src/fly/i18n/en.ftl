@@ -31,12 +31,20 @@ fly-form-limit = This submission is larger than the server accepts in one reques
 
 fly-created = { $resource } created
 fly-saved = { $resource } saved
+fly-saved-reload-failed = Changes were saved, but the updated record could not be loaded. Reload before saving again.
+fly-reload-record = Reload record
 fly-deleted = { $resource } deleted
 fly-restored = { $count ->
     [one] { $resource } restored
    *[other] { $count } records restored
 }
 fly-bulk-restore-stopped = Restore stopped at record { $id }. { $restored } restored. { $unattempted } not attempted. { $error }
+fly-bulk-action-stopped = Stopped at record { $id }. { $succeeded } succeeded. { $unattempted } not attempted. { $error }
+fly-bulk-action-rolled-back-at = Rolled back at record { $id }. No records were changed. { $error }
+fly-bulk-action-rolled-back = Rolled back. No records were changed. { $error }
+fly-bulk-action-partial = { $succeeded } succeeded, { $failed } failed ({ $details }).
+fly-bulk-action-partial-stopped = { $succeeded } succeeded, { $failed } failed ({ $details }), { $unattempted } not attempted.
+fly-bulk-action-interrupted = { $succeeded } succeeded, { $unattempted } not attempted.
 fly-bulk-reselect = Select the records again to retry.
 fly-action-completed = Action completed
 fly-action-denied = You do not have permission to use this feature; ask your administrator for access

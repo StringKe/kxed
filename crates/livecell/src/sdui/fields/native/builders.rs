@@ -11,12 +11,22 @@ macro_rules! temporal_builders {
 
             /// 可选取值下界。原生模式写进 input 的 min，月历模式用来禁用越界日格。
             pub fn min(mut self, min: impl $crate::sdui::IntoClosure<String>) -> Self {
-                self.temporal.min = Some(min.into_closure());
+                let min = min.into_closure();
+                self.field
+                    .set_constraint($crate::sdui::schema::field::FieldConstraint::DateMin(
+                        min.clone(),
+                    ));
+                self.temporal.min = Some(min);
                 self
             }
 
             pub fn max(mut self, max: impl $crate::sdui::IntoClosure<String>) -> Self {
-                self.temporal.max = Some(max.into_closure());
+                let max = max.into_closure();
+                self.field
+                    .set_constraint($crate::sdui::schema::field::FieldConstraint::DateMax(
+                        max.clone(),
+                    ));
+                self.temporal.max = Some(max);
                 self
             }
 
@@ -56,7 +66,11 @@ macro_rules! temporal_builders {
                 mut self,
                 dates: impl $crate::sdui::IntoClosure<Vec<String>>,
             ) -> Self {
-                self.temporal.calendar.disabled_dates = dates.into_closure();
+                let dates = dates.into_closure();
+                self.field.set_constraint(
+                    $crate::sdui::schema::field::FieldConstraint::DisabledDates(dates.clone()),
+                );
+                self.temporal.calendar.disabled_dates = dates;
                 self
             }
 

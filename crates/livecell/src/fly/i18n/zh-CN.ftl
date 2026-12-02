@@ -31,9 +31,17 @@ fly-form-limit = 这次提交超过了服务器单次可接收的上限，页面
 
 fly-created = 已创建{ $resource }
 fly-saved = 已保存{ $resource }
+fly-saved-reload-failed = 改动已保存，但暂时无法读取最新记录。请先刷新记录后再继续保存。
+fly-reload-record = 刷新记录
 fly-deleted = 已删除{ $resource }
 fly-restored = 已恢复 { $count } 条{ $resource }
 fly-bulk-restore-stopped = 已恢复 { $restored } 条。记录 { $id } 报错，后续 { $unattempted } 条未尝试。{ $error }
+fly-bulk-action-stopped = 已成功 { $succeeded } 条。记录 { $id } 报错，后续 { $unattempted } 条未尝试。{ $error }
+fly-bulk-action-rolled-back-at = 记录 { $id } 报错，整批已回滚，所有记录均未修改。{ $error }
+fly-bulk-action-rolled-back = 整批已回滚，所有记录均未修改。{ $error }
+fly-bulk-action-partial = 成功 { $succeeded } 条，失败 { $failed } 条（{ $details }）。
+fly-bulk-action-partial-stopped = 成功 { $succeeded } 条，失败 { $failed } 条（{ $details }），后续 { $unattempted } 条未尝试。
+fly-bulk-action-interrupted = 已成功 { $succeeded } 条，后续 { $unattempted } 条未尝试。
 fly-bulk-reselect = 请重新选择记录后再试。
 fly-action-completed = 操作已完成
 fly-action-denied = 你没有使用这项功能的权限，如需使用请联系管理员

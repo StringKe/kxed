@@ -114,9 +114,22 @@ impl ResourceContract for Drafts {
         Ok(2)
     }
 
-    async fn update(&self, _: &Viewer, _: &u64, data: &Value) -> Result<(), ResourceError> {
+    async fn update(&self, _: &Viewer, id: &u64, data: &Value) -> Result<(), ResourceError> {
         self.take_failure()?;
-        self.data().updated.push(data.clone());
+        let mut guard = self.data();
+        guard.updated.push(data.clone());
+        if let (Some(row), Some(fields)) = (
+            guard
+                .rows
+                .iter_mut()
+                .find(|row| Self::record_id(row) == *id)
+                .and_then(Value::as_object_mut),
+            data.as_object(),
+        ) {
+            for (key, value) in fields {
+                row.insert(key.clone(), value.clone());
+            }
+        }
         Ok(())
     }
 

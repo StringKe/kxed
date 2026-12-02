@@ -16,7 +16,10 @@ pub mod transfer;
 
 pub use access::{authorize_bounded, ResourceAccess, ResourceOperation, AUTHORIZE_CONCURRENCY};
 pub(crate) use actions::ActionKind;
-pub use actions::{ActionScope, ActionTarget, ExportAction, ImportAction, ResourceAction};
+pub use actions::{
+    ActionScope, ActionTarget, BulkItemFailure, BulkReport, ExportAction, ImportAction,
+    ResourceAction,
+};
 pub use contract::ResourceContract;
 pub use error::{ResourceError, ResourceErrorKind};
 pub(crate) use pages::view_return;

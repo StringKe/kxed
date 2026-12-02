@@ -94,6 +94,9 @@ impl Field {
             };
             push_unique(&mut messages, self.failure_text(rule, &default, &ctx));
         }
+        if !is_empty_value(value.as_ref()) {
+            self.validate_constraints(value.as_ref(), &ctx, &mut messages);
+        }
         messages
     }
 
@@ -126,7 +129,7 @@ impl Field {
         saved.then(|| self.dehydrate.apply(value, &ctx))
     }
 
-    fn message_for(&self, key: &str, default: &str, ctx: &ClosureCtx<'_>) -> String {
+    pub(super) fn message_for(&self, key: &str, default: &str, ctx: &ClosureCtx<'_>) -> String {
         let text = match self.validation_messages.get(key) {
             Some(message) => message.get(ctx),
             None => default.to_string(),

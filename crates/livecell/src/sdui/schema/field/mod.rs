@@ -1,11 +1,13 @@
 //! 字段通用外壳：`Field` 承载所有字段共用的 chrome 状态，`FieldChrome` 决定排版形态。
 
 mod client;
+mod constraints;
 mod slots;
 mod state;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use constraints::FieldConstraint;
 pub use slots::{ColumnSpan, FieldSlots};
 
 use super::dehydrate::Dehydrate;
@@ -83,6 +85,7 @@ pub struct Field {
     pub sensitive: bool,
     pub assets: Assets,
     pub rules: Vec<Rule>,
+    pub(crate) constraints: Vec<FieldConstraint>,
     /// 远程选项的 query：`FormState::options` 按它取一页选项写进 `<name>:options`。
     pub options_procedure: Option<&'static str>,
     pub options_trigger: OptionsTrigger,
@@ -147,6 +150,7 @@ impl Field {
             sensitive: false,
             assets: Assets::default(),
             rules: Vec::new(),
+            constraints: Vec::new(),
             options_procedure: None,
             options_trigger: OptionsTrigger::Search,
             validation_attribute: None,

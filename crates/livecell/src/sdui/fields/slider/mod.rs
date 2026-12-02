@@ -2,7 +2,7 @@
 //! 值通过隐藏 `<input type="hidden">` 载体随表单提交并与 Livecell 双向同步，拖拽与键盘步进由 `custom-slider-number.ts` 负责。
 
 use crate::sdui::schema::{
-    field::{Field, FieldChrome},
+    field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
     ChoiceControlKind, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
@@ -40,12 +40,22 @@ impl Slider {
         let mut field = Field::new(name, ElementKind::SLIDER);
         field.assets = std::mem::take(&mut field.assets)
             .styles([crate::sdui::style!(file: "assets/slider.css")]);
+        let min = Closure::value("0".to_string());
+        let max = Closure::value("100".to_string());
+        let step = Closure::value("1".to_string());
+        field.set_constraint(FieldConstraint::Numeric);
+        field.set_constraint(FieldConstraint::MinValue(min.clone()));
+        field.set_constraint(FieldConstraint::MaxValue(max.clone()));
+        field.set_constraint(FieldConstraint::Step {
+            step: step.clone(),
+            base: Some(min.clone()),
+        });
         Self {
             field,
             value: Closure::value("0".to_string()),
-            min: Closure::value("0".to_string()),
-            max: Closure::value("100".to_string()),
-            step: Closure::value("1".to_string()),
+            min,
+            max,
+            step,
             fill_track: Closure::value(false),
             pips: Pips::None,
         }
@@ -58,11 +68,19 @@ impl Slider {
 
     pub fn min(mut self, min: impl IntoClosure<String>) -> Self {
         self.min = min.into_closure();
+        self.field
+            .set_constraint(FieldConstraint::MinValue(self.min.clone()));
+        self.field.set_constraint(FieldConstraint::Step {
+            step: self.step.clone(),
+            base: Some(self.min.clone()),
+        });
         self
     }
 
     pub fn max(mut self, max: impl IntoClosure<String>) -> Self {
         self.max = max.into_closure();
+        self.field
+            .set_constraint(FieldConstraint::MaxValue(self.max.clone()));
         self
     }
 
@@ -70,11 +88,23 @@ impl Slider {
     pub fn range(mut self, min: impl IntoClosure<String>, max: impl IntoClosure<String>) -> Self {
         self.min = min.into_closure();
         self.max = max.into_closure();
+        self.field
+            .set_constraint(FieldConstraint::MinValue(self.min.clone()));
+        self.field
+            .set_constraint(FieldConstraint::MaxValue(self.max.clone()));
+        self.field.set_constraint(FieldConstraint::Step {
+            step: self.step.clone(),
+            base: Some(self.min.clone()),
+        });
         self
     }
 
     pub fn step(mut self, step: impl IntoClosure<String>) -> Self {
         self.step = step.into_closure();
+        self.field.set_constraint(FieldConstraint::Step {
+            step: self.step.clone(),
+            base: Some(self.min.clone()),
+        });
         self
     }
 

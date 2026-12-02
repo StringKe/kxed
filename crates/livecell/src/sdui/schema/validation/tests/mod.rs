@@ -2,6 +2,7 @@
 
 mod attributes;
 mod client;
+mod constraints;
 mod derived;
 mod rules;
 

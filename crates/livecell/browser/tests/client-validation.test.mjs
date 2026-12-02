@@ -152,3 +152,66 @@ test('a submit button carrying the validate marker blocks the form submit until 
     assert.deepEqual(await calls(page), ['save'])
   })
 })
+
+test('control constraint rules enforce relative step and date bounds before submit', async () => {
+  const stepRules = rules([
+    { rule: 'numeric', message: 'Must be a number' },
+    { rule: 'min', value: 1, message: 'At least 1' },
+    { rule: 'max', value: 10, message: 'At most 10' },
+    { rule: 'step', value: { step: 2, base: 1, min: 1, max: 10 }, message: 'Step mismatch' },
+  ])
+  const dateRules = rules([
+    { rule: 'date_min', value: '2025-03-01', message: 'Before min' },
+    { rule: 'date_max', value: '2025-03-31', message: 'After max' },
+    { rule: 'disabled_dates', value: ['2025-03-15'], message: 'Date disabled' },
+  ])
+  const body = `<form data-livecell-submit="save"><div data-livecell-field><input id="level" type="text" data-livecell-bind="field:level" data-livecell-rules='${stepRules}'><p id="level-error" data-livecell-error-for="level" hidden></p></div><div data-livecell-field><input id="due" type="text" data-livecell-bind="field:due" data-livecell-rules='${dateRules}'><p id="due-error" data-livecell-error-for="due" hidden></p></div><button id="go" type="submit" data-livecell-validate>go</button></form>`
+  await within(body, async (page) => {
+    await page.fill('#level', '2')
+    await page.fill('#due', '2025-03-15')
+    await page.click('#go')
+    assert.deepEqual(await calls(page), [])
+    assert.equal((await error(page, 'level')).text, 'Step mismatch')
+    assert.equal((await error(page, 'due')).text, 'Date disabled')
+
+    await page.fill('#due', '2025-02-28')
+    await page.click('#go')
+    assert.equal((await error(page, 'due')).text, 'Before min')
+
+    await page.fill('#level', '9')
+    await page.fill('#due', '2025-03-01')
+    await page.click('#go')
+    assert.deepEqual(await calls(page), ['save'])
+
+    await page.fill('#level', '10')
+    await page.click('#go')
+    assert.deepEqual(await calls(page), ['save', 'save'])
+  })
+})
+
+test('replacing form key on morph updates real DOM inputValue while same key preserves focus', async () => {
+  const initial = `<div id="lc-page" data-livecell-id="page"><form data-livecell-key="resource-form-0" data-livecell-submit="save"><input id="title" type="text" data-livecell-bind="field:title" value="INIT"></form></div>`
+  const normalized = `<div id="lc-page" data-livecell-id="page"><form data-livecell-key="resource-form-1" data-livecell-submit="save"><input id="title" type="text" data-livecell-bind="field:title" value="TRIMMED LIVE"></form></div>`
+  const steady = `<div id="lc-page" data-livecell-id="page"><form data-livecell-key="resource-form-1" data-livecell-submit="save"><input id="title" type="text" data-livecell-bind="field:title" value="STEADY"></form></div>`
+  const effects = await bundle('browser/tests/support/effects-entry.mjs')
+  const opened = await openPage(browser, initial, {
+    application: '<script defer src="/effects.js"></script>',
+    files: { '/effects.js': { type: 'text/javascript', body: effects } },
+  })
+  try {
+    await opened.page.waitForFunction(() => typeof window.kxedApplyEffects === 'function')
+    await opened.page.fill('#title', '  trimmed live  ')
+    assert.equal(await opened.page.inputValue('#title'), '  trimmed live  ')
+    await opened.page.evaluate((html) => window.kxedApplyEffects([{ kind: 'morph', target: 'page', html }]), normalized)
+    assert.equal(await opened.page.inputValue('#title'), 'TRIMMED LIVE')
+
+    await opened.page.focus('#title')
+    await opened.page.fill('#title', 'STEADY')
+    await opened.page.evaluate((html) => window.kxedApplyEffects([{ kind: 'morph', target: 'page', html }]), steady)
+    assert.equal(await opened.page.inputValue('#title'), 'STEADY')
+    assert.equal(await opened.page.evaluate(() => document.activeElement?.id), 'title')
+    assert.deepEqual(await opened.failures(), [])
+  } finally {
+    await opened.close()
+  }
+})

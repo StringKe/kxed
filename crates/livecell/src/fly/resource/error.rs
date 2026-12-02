@@ -2,6 +2,7 @@
 //! 事件里的失败按种类发通知，标了字段的失败落到字段上。错误文案会直接进页面，实现方不要把内部细节写进来。
 //! 无权在这一层叫 `Denied`，转成 runtime 的 `LiveError`、SDUI 的 `ViewState` 与 `RecordError` 时跟随 HTTP 403 叫 `Forbidden`。
 
+use super::actions::BulkReport;
 use crate::sdui::i18n::BuiltinMessage;
 use crate::sdui::table::RecordError;
 use crate::sdui::{
@@ -39,6 +40,7 @@ pub struct ResourceError {
     key: Option<BuiltinMessage>,
     field: Option<String>,
     field_errors: FieldErrors,
+    bulk: Option<Box<BulkReport>>,
 }
 
 impl ResourceError {
@@ -49,6 +51,7 @@ impl ResourceError {
             key: None,
             field: None,
             field_errors: FieldErrors::new(),
+            bulk: None,
         }
     }
 
@@ -143,6 +146,16 @@ impl ResourceError {
     pub fn on_field(mut self, field: impl Into<String>) -> Self {
         self.field = Some(field.into());
         self
+    }
+
+    /// 附带批量动作的真实逐条回执；无真实逐条结果时不要设置。
+    pub fn with_bulk_report(mut self, report: BulkReport) -> Self {
+        self.bulk = Some(Box::new(report));
+        self
+    }
+
+    pub fn bulk_report(&self) -> Option<&BulkReport> {
+        self.bulk.as_deref()
     }
 
     pub const fn kind(&self) -> ResourceErrorKind {

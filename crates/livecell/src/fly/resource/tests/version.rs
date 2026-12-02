@@ -302,6 +302,7 @@ async fn recovered_drafts_require_a_matching_proof_even_if_the_record_did_not_ch
     let original = tickets.runtime();
     let replacement = tickets.runtime();
     let unconfigured = tickets.runtime_with_keys(Vec::new());
+    let rotated_away = tickets.runtime_with_keys(vec![[9; 32]]);
     let path = "/tickets/1/edit";
     let viewer = Viewer::anonymous();
 
@@ -311,12 +312,14 @@ async fn recovered_drafts_require_a_matching_proof_even_if_the_record_did_not_ch
     let mut forged = original.test(path, viewer.clone()).await.unwrap();
     forged.replace_recovery_proof(&"0".repeat(64));
     let untrusted = original.test(path, viewer.clone()).await.unwrap();
+    let expired_key = original.test(path, viewer.clone()).await.unwrap();
     let swapped = original.test(path, viewer).await.unwrap();
 
     for (mut source, target, destination) in [
         (legacy, &replacement, path),
         (forged, &replacement, path),
         (untrusted, &unconfigured, path),
+        (expired_key, &rotated_away, path),
         (swapped, &replacement, "/tickets/2/edit"),
     ] {
         source.set("field:title", "Recovered draft");

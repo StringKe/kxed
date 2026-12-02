@@ -37,13 +37,46 @@ pub(super) async fn writes(db: &DatabaseConnection) {
         .unwrap()
         .0;
 
+    // 旧 update API 保持原始 StoreError 形态，update_with_report 显式附带 BulkReport。
     let partial = store.bulk(&own, [first, foreign, second]);
-    assert!(not_found(partial.update(&json!({"score": 50})).await));
+    let partial_err = partial
+        .update_with_report(&json!({"score": 50}))
+        .await
+        .unwrap_err();
+    assert_eq!(partial_err.kind(), ResourceErrorKind::NotFound);
+    assert_eq!(
+        partial_err.bulk_report(),
+        Some(&crate::fly::BulkReport::stopped_at(
+            1,
+            foreign.to_string(),
+            1
+        ))
+    );
     assert_eq!(scores(&store, &own, &ids).await, [Some(50), Some(1)]);
 
     let atomic = store.bulk(&own, [second, foreign]).transactional();
-    assert!(not_found(atomic.update(&json!({"score": 70})).await));
+    let atomic_err = atomic
+        .update_with_report(&json!({"score": 70}))
+        .await
+        .unwrap_err();
+    assert_eq!(atomic_err.kind(), ResourceErrorKind::NotFound);
+    assert_eq!(
+        atomic_err.bulk_report(),
+        Some(&crate::fly::BulkReport::rolled_back_at(
+            foreign.to_string(),
+            0
+        ))
+    );
     assert_eq!(scores(&store, &own, &ids).await, [Some(50), Some(1)]);
+
+    // 保留旧 bulk().update() 的 StoreError::Database(_) 原始错误变体（未建表库触发数据库错误）。
+    let empty_db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+    let empty_store = notes(empty_db, Arc::new(AtomicBool::new(true)));
+    let raw_db_err = empty_store.bulk(&own, [first]).delete().await.unwrap_err();
+    assert!(
+        matches!(raw_db_err, crate::fly::seaorm::StoreError::Database(_)),
+        "expected StoreError::Database, got {raw_db_err:?}"
+    );
 
     let atomic = store.bulk(&own, [first, second]).transactional();
     atomic.update(&json!({"score": 80})).await.unwrap();

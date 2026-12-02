@@ -1,3 +1,4 @@
+use super::bulk::{format_bulk_report, BulkReport};
 use super::procedure::{self, denied};
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
 use crate::fly::resource::access::authorize_bounded;
@@ -127,9 +128,22 @@ impl ActionState {
         let called = procedures
             .call(procedure, input)
             .await
-            .map(|_| ())
             .map_err(ResourceError::from);
-        Ok(Self::call_outcome(action.scope, key, called, ctx))
+        match called {
+            Ok(value) if action.scope == ActionScope::Bulk => {
+                if let Some(report) =
+                    BulkReport::from_procedure_value(&value).filter(BulkReport::has_failure)
+                {
+                    let message = format_bulk_report(&report, None, ctx);
+                    ctx.add_error(modal_scope(key), message.clone());
+                    ctx.notify("warning", message);
+                    return Ok(ActionOutcome::BulkCallFailed);
+                }
+                Ok(ActionOutcome::Succeeded)
+            }
+            Ok(_) => Ok(ActionOutcome::Succeeded),
+            Err(error) => Ok(Self::call_outcome(action.scope, key, Err(error), ctx)),
+        }
     }
 
     fn call_outcome(
@@ -141,6 +155,14 @@ impl ActionState {
         let Err(error) = called else {
             return ActionOutcome::Succeeded;
         };
+        if scope == ActionScope::Bulk {
+            if let Some(report) = error.bulk_report() {
+                let message = format_bulk_report(report, Some(&error), ctx);
+                ctx.add_error(modal_scope(key), message.clone());
+                ctx.notify(error.level(), message);
+                return ActionOutcome::BulkCallFailed;
+            }
+        }
         let message = error.localized_message(&ctx);
         match error.field() {
             Some(field) => add_field_errors(

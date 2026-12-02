@@ -55,9 +55,41 @@ function passes(rule: ClientRule, value: unknown): boolean {
       return typeof value === 'number' ? Number.isInteger(value) : /^[+-]?\d+$/.test(text.trim())
     case 'numeric':
       return numberOf(value, text) !== undefined
+    case 'step':
+      return matchesStep(rule.value, numberOf(value, text))
+    case 'date_min':
+      return typeof rule.value !== 'string' || rule.value === '' || text.trim() >= rule.value
+    case 'date_max':
+      return typeof rule.value !== 'string' || rule.value === '' || dateNotAfter(text.trim(), rule.value)
+    case 'disabled_dates':
+      return !Array.isArray(rule.value) || !rule.value.includes(text.trim().split('T')[0])
     default:
       return true
   }
+}
+
+function matchesStep(param: unknown, value: number | undefined): boolean {
+  if (!param || typeof param !== 'object') return true
+  const raw = param as { step?: unknown; base?: unknown; min?: unknown; max?: unknown }
+  const step = Number(raw.step)
+  const base = raw.base === undefined ? 0 : Number(raw.base)
+  if (!Number.isFinite(step) || step <= 0 || !Number.isFinite(base)) return true
+  if (value === undefined) return false
+  if (raw.min !== undefined) {
+    const min = Number(raw.min)
+    if (Number.isFinite(min) && Math.abs(value - min) < 1e-9) return true
+  }
+  if (raw.max !== undefined) {
+    const max = Number(raw.max)
+    if (Number.isFinite(max) && Math.abs(value - max) < 1e-9) return true
+  }
+  const ratio = (value - base) / step
+  return Math.abs(ratio - Math.round(ratio)) < 1e-9
+}
+
+function dateNotAfter(actual: string, ceiling: string): boolean {
+  if (ceiling.length === 10 && actual.includes('T')) return actual.split('T')[0] <= ceiling
+  return actual <= ceiling
 }
 
 function textOf(value: unknown): string {

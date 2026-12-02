@@ -7,12 +7,18 @@ use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation};
 use crate::sdui::{EventCtx, MountReason};
 use serde_json::Value;
 
+pub(super) const ACTION_RELOAD: &str = "$resource.reload";
+
 impl<R: ResourceContract> EditPage<R> {
     pub(super) async fn save(&mut self, ctx: &mut EventCtx<'_>) {
-        self.form_error = None;
         let Some(id) = self.id.clone() else {
             return;
         };
+        if self.refresh_pending {
+            self.form_error = Some(i18n::text(&ctx, "fly-saved-reload-failed", &[]));
+            return;
+        }
+        self.form_error = None;
         if self.version.requires_reload() {
             self.form_error = form_write_error(ctx, &ResourceError::version_conflict());
             return;
@@ -29,60 +35,110 @@ impl<R: ResourceContract> EditPage<R> {
         let outcome = self.resource.update(ctx.viewer(), &id, &data).await;
         match outcome {
             Ok(()) => {
-                let refreshed = match version {
-                    Some(field) => self.refresh_form(field, &id, &data, ctx).await,
-                    None => {
-                        merge_saved(&mut self.record, data);
-                        true
-                    }
-                };
-                if refreshed {
+                if self.refresh_form(version, &id, &data, ctx).await {
                     self.form.fill(self.record.clone());
                     self.version.saved();
+                    self.refresh_pending = false;
+                    let resource = R::localized_label(&ctx).into();
+                    let saved = i18n::text(&ctx, "fly-saved", &[("resource", resource)]);
+                    ctx.notify("success", saved);
+                } else {
+                    let message = i18n::text(&ctx, "fly-saved-reload-failed", &[]);
+                    self.form_error = Some(message.clone());
+                    ctx.notify("warning", message);
                 }
-                let resource = R::localized_label(&ctx).into();
-                let saved = i18n::text(&ctx, "fly-saved", &[("resource", resource)]);
-                ctx.notify("success", saved);
             }
             Err(error) => self.form_error = form_write_error(ctx, &error),
         }
     }
 
+    /// 持久化成功后若回读失败，用户通过显式只读刷新重新拉取最新记录，绝不再次调用 `update()`。
+    pub(super) async fn reload_record(&mut self, ctx: &mut EventCtx<'_>) {
+        let Some(id) = self.id.clone() else {
+            return;
+        };
+        let version = R::version_field();
+        let Ok(record) = self.resource.find(ctx.viewer(), &id).await else {
+            self.form_error = Some(i18n::text(&ctx, "fly-saved-reload-failed", &[]));
+            return;
+        };
+        let fresh = R::record_value(&record);
+        let expected = version.map(|field| fresh[field].clone());
+        let Ok(prepared) = self
+            .resource
+            .mount_form(ctx.viewer(), MountReason::Remount, fresh)
+            .await
+        else {
+            self.form_error = Some(i18n::text(&ctx, "fly-saved-reload-failed", &[]));
+            return;
+        };
+        ctx.discard_form_values(std::collections::BTreeSet::new());
+        self.record = prepared;
+        if let Some(expected) = expected {
+            self.version.set_expected(expected);
+        }
+        self.form.fill(self.record.clone());
+        self.version.saved();
+        self.version.replace_form();
+        self.refresh_pending = false;
+        self.form_error = None;
+    }
+
     async fn refresh_form(
         &mut self,
-        field: &str,
+        version: Option<&str>,
         id: &R::Id,
         submitted: &Value,
         ctx: &mut EventCtx<'_>,
     ) -> bool {
         let Ok(record) = self.resource.find(ctx.viewer(), id).await else {
-            ctx.navigate(self.edit_url(&id.to_string()));
+            // 持久化已成功但回读失败：清空已提交草稿与未保存标记，切入受保护只读刷新态。
+            ctx.discard_form_values(std::collections::BTreeSet::new());
+            self.form.fill(self.record.clone());
+            self.version.saved();
+            self.version.replace_form();
+            self.refresh_pending = true;
             return false;
         };
         let fresh = R::record_value(&record);
-        let expected = fresh[field].clone();
+        let expected = version.map(|field| fresh[field].clone());
         let prepared = self
             .resource
             .mount_form(ctx.viewer(), MountReason::Remount, fresh)
             .await;
         let Ok(prepared) = prepared else {
-            ctx.navigate(self.edit_url(&id.to_string()));
+            ctx.discard_form_values(std::collections::BTreeSet::new());
+            self.form.fill(self.record.clone());
+            self.version.saved();
+            self.version.replace_form();
+            self.refresh_pending = true;
             return false;
         };
+        let preserved = super::version::preserved_cursors::<R>(ctx, &prepared);
         let previous = self.form.current(ctx.fields());
-        let needs_replacement = submitted.as_object().is_some_and(|fields| {
+        let submitted_changed = submitted.as_object().is_some_and(|fields| {
             fields
                 .keys()
-                .any(|key| key != field && previous.get(key) != prepared.get(key))
+                .any(|key| version != Some(key.as_str()) && previous.get(key) != prepared.get(key))
         });
-        if needs_replacement {
+        let store_changed = ctx.field_store().as_object().is_some_and(|fields| {
+            fields.keys().any(|key| {
+                !key.starts_with('$')
+                    && !preserved.contains(key)
+                    && version != Some(key.as_str())
+                    && previous.get(key) != prepared.get(key)
+            })
+        });
+        if submitted_changed || store_changed {
             // Morph 改默认值时，浏览器可能仍保留用户刚提交的当前值。
             self.version.replace_form();
         }
-        // 两次写入之间可能读到更新的记录，表单值与版本必须一起刷新。
-        ctx.discard_form_values(super::version::preserved_cursors::<R>(ctx, &prepared));
+        // 保存成功后清理已提交的草稿并回填服务端完整记录，版本与表单值一起刷新。
+        ctx.discard_form_values(preserved);
         self.record = prepared;
-        self.version.set_expected(expected);
+        if let Some(expected) = expected {
+            self.version.set_expected(expected);
+        }
         true
     }
 
@@ -105,13 +161,5 @@ impl<R: ResourceContract> EditPage<R> {
             }
             Err(error) => self.form_error = Some(error.localized_message(&ctx)),
         }
-    }
-}
-
-/// 提交面只有表单字段，`id`、归属这类非表单键仍要留在记录里供页头与 `record_label` 使用。
-fn merge_saved(record: &mut Value, data: Value) {
-    match (record, data) {
-        (Value::Object(record), Value::Object(data)) => record.extend(data),
-        (record, data) => *record = data,
     }
 }

@@ -2,7 +2,7 @@
 //! 彻底去除浏览器原生 `<input type="number">` 微调箭头与滚轮误触，十进制加减由 `custom-slider-number.ts` 精确执行。
 
 use crate::sdui::schema::{
-    field::{Field, FieldChrome},
+    field::{Field, FieldChrome, FieldConstraint},
     field_api::field_builders,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
@@ -27,6 +27,7 @@ impl NumberInput {
         let mut field = Field::new(name, ElementKind::TEXT_INPUT);
         field.assets = std::mem::take(&mut field.assets)
             .styles([crate::sdui::style!(file: "assets/number-input.css")]);
+        field.set_constraint(FieldConstraint::Numeric);
         Self {
             field,
             value: Closure::value(String::new()),
@@ -42,22 +43,37 @@ impl NumberInput {
     }
 
     pub fn min(mut self, value: impl IntoClosure<String>) -> Self {
-        self.min = Some(value.into_closure());
+        let min = value.into_closure();
+        self.field
+            .set_constraint(FieldConstraint::MinValue(min.clone()));
+        self.min = Some(min);
         self
     }
 
     pub fn max(mut self, value: impl IntoClosure<String>) -> Self {
-        self.max = Some(value.into_closure());
+        let max = value.into_closure();
+        self.field
+            .set_constraint(FieldConstraint::MaxValue(max.clone()));
+        self.max = Some(max);
         self
     }
 
     pub fn step(mut self, value: impl IntoClosure<String>) -> Self {
-        self.step = Some(value.into_closure());
+        let step = value.into_closure();
+        self.field.remove_integer_constraint();
+        self.field.set_constraint(FieldConstraint::Step {
+            step: step.clone(),
+            base: None,
+        });
+        self.step = Some(step);
         self
     }
 
-    pub fn integer(self) -> Self {
-        self.step("1")
+    pub fn integer(mut self) -> Self {
+        self.step = Some(Closure::value("1".to_string()));
+        self.field.remove_step_constraint();
+        self.field.set_constraint(FieldConstraint::Integer);
+        self
     }
 
     pub fn render(&self) -> Html {
