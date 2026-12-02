@@ -159,8 +159,10 @@ async fn imap_fake_supports_sync_uidvalidity_flags_move_delete_and_idle() {
     let injected = client.noop().await.unwrap_err();
     assert!(injected.is_retryable());
 
-    let mut cfg = ImapConfig::default();
-    cfg.max_message_bytes = 32;
+    let cfg = ImapConfig {
+        max_message_bytes: 32,
+        ..ImapConfig::default()
+    };
     let strict_client = ImapClient::from_fake(fake.clone(), &cfg).unwrap();
     let big_uid = fake.inject_message("INBOX", sample_raw_mail("Big", &"x".repeat(128)), &[]);
     let too_big = strict_client.fetch_uid("INBOX", big_uid).await.unwrap_err();

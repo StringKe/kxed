@@ -14,8 +14,8 @@ use tracing::Instrument;
 
 pub(crate) enum Backend {
     Live {
-        account: Pop3AccountConfig,
-        session: Mutex<Option<LivePop3Client>>,
+        account: Box<Pop3AccountConfig>,
+        session: Box<Mutex<Option<LivePop3Client>>>,
     },
     Fake {
         fake: Pop3Fake,
@@ -46,8 +46,8 @@ impl Pop3Client {
         account.validate()?;
         Ok(Self {
             backend: Arc::new(Backend::Live {
-                account: account.clone(),
-                session: Mutex::new(None),
+                account: Box::new(account.clone()),
+                session: Box::new(Mutex::new(None)),
             }),
             deadline: None,
         })
@@ -64,8 +64,8 @@ impl Pop3Client {
                     guard.finish("ok", started.elapsed(), 0);
                     Ok(Self {
                         backend: Arc::new(Backend::Live {
-                            account: account.clone(),
-                            session: Mutex::new(Some(client)),
+                            account: Box::new(account.clone()),
+                            session: Box::new(Mutex::new(Some(client))),
                         }),
                         deadline: None,
                     })
