@@ -204,3 +204,44 @@ async fn a_denied_related_list_goes_up_to_the_owner_record() {
     let extra = &html[html.find("kxed-result-extra").expect("result actions")..];
     assert!(extra.contains("href=\"/projects/10\""), "{html}");
 }
+
+#[tokio::test]
+async fn denied_pages_return_403_while_not_found_returns_404_and_failed_stays_200() {
+    let notes = Notes::seed();
+    let runtime = runtime_for(&notes);
+
+    // 列表级拒权 -> 首屏 HTTP 403
+    notes.set_access(ResourceAccess::none());
+    let list = runtime
+        .mount("/notes", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    assert_eq!(list.chrome.status, Some(403));
+
+    // 新建/详情/编辑记录级拒权 -> 首屏 HTTP 403
+    notes.set_access(ResourceAccess::none().allow(crate::fly::ResourceOperation::List));
+    for path in ["/notes/create", "/notes/1", "/notes/1/edit"] {
+        let mounted = runtime
+            .mount(path, None, Viewer::anonymous())
+            .await
+            .unwrap();
+        assert_eq!(mounted.chrome.status, Some(403), "{path}");
+        assert!(mounted.html.__rendered().contains("data-status=\"403\""));
+    }
+
+    // 记录不存在（含他租户隔离） -> 首屏 HTTP 404，互不替代
+    notes.set_access(ResourceAccess::all());
+    for path in ["/notes/99", "/notes/99/edit"] {
+        let mounted = runtime
+            .mount(path, None, Viewer::anonymous())
+            .await
+            .unwrap();
+        assert_eq!(mounted.chrome.status, Some(404), "{path}");
+        assert!(mounted.html.__rendered().contains("Record not found"));
+    }
+
+    assert_eq!(
+        ResourceError::operation(ResourceErrorKind::Failed).page_status(),
+        None
+    );
+}

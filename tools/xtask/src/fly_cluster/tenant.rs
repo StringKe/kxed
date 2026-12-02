@@ -153,11 +153,12 @@ pub fn run(ports: &[u16], password: &str, label: &str) -> Result<Accounts> {
 
 fn refuse_foreign_edit(bob: &mut Browser, id: u64) -> Result<()> {
     let path = format!("/t/acme/orders/{id}/edit");
-    let (page, html) = livecell::mount(bob, &path)?;
+    let (status, html) = bob.get_text(&path)?;
     ensure!(
-        html.contains("Access denied"),
-        "bob's edit page of alice's order was not denied: {html}"
+        status == 403 && html.contains("Access denied"),
+        "bob's edit page of alice's order returned {status}: {html}"
     );
+    let page = livecell::parse_page(&path, &html)?;
     let fields = order_fields("C3-ALICE", "Taken over");
     let response = bob.livecell(&page.event("bob-takeover", &fields, Some("$resource.save")))?;
     ensure!(
@@ -189,7 +190,7 @@ fn isolate(carol: &mut Browser, acme_id: u64) -> Result<()> {
     ] {
         let (status, body) = carol.get_text(&path)?;
         ensure!(
-            status == 200 && body.contains("Record not found"),
+            status == 404 && body.contains("Record not found"),
             "{path} returned {status}: {body}"
         );
         ensure!(!body.contains("Alice order"), "{path} leaked the acme row");

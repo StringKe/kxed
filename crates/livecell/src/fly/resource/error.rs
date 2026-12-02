@@ -180,10 +180,11 @@ impl ResourceError {
         matches!(self.kind, ResourceErrorKind::NotFound)
     }
 
-    /// 整页结论的首屏状态：只有记录不存在是 404，其余失败仍是 200 带结果页，首屏不因取数失败回 5xx。
+    /// 整页结论的首屏状态：记录不存在是 404，无权是 403，其余失败仍是 200 带结果页，首屏不因取数失败回 5xx。
     pub(crate) const fn page_status(&self) -> Option<u16> {
         match self.kind {
             ResourceErrorKind::NotFound => Some(404),
+            ResourceErrorKind::Denied => Some(403),
             _ => None,
         }
     }
