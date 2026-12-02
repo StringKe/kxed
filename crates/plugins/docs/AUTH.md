@@ -76,7 +76,7 @@ Cookie 轮换与多 guard 迁移期间的故障处理：
 | `Revoked` | 记录已撤销，或与身份的 guard / subject / tenant 不一致 | 空集合 | 拒绝 |
 
 - **并发登录策略（`LoginPolicy`）**：`Concurrent` 保留存量会话直至触达 `max_sessions_per_subject`；`ReplaceDevice` 原子撤销同 `device` 旧记录；`ReplaceAll` 原子撤销该账户全部存量 token 与 session。
-- **公开路径与未登录跳转**：`AuthGuards::requires_identity(path)` 合并 `auth.required_paths`（最高优先收紧）、`auth.anonymous_paths`、插件登记的 `AnonymousPaths`、标注 `public` 的 Procedure 路径与 `auth.default_policy` 统一判定。已登记登录页的 guard 在收到浏览器 `Accept: text/html` 的未登录 GET/HEAD 时 302 到 `login?return_to=..`，经 `local_return_path` 严格拦截站外跳转。
+- **公开路径与未登录跳转**：`AuthGuards::requires_identity` 和 `AuthConfig::requires_identity` 按认证规则判定。`AuthorizationService::is_public_path` 和 `AuthorizationConfig::is_public_path` 按外层授权规则判定。四个纯路径入口均按 `GET` 与基础 RPC、资源前缀检查。非 `GET` 公开 REST mutation 与 `/jsonrpc`、`/mcp` 等仅接受 `POST` 的桥接端点，在请求期由 `requires_identity_for_request` 或 `is_public_request` 按方法判定。已登记登录页的 guard 收到浏览器 `Accept: text/html` 的未登录 GET/HEAD 时返回 302，跳转到 `login?return_to=..`，并由 `local_return_path` 限制回跳地址。
 
 ## 撤销与活动
 

@@ -93,26 +93,9 @@ impl AuthorizationService {
     }
 
     /// 无法唯一解码或借百分号编码伪装公开静态前缀的路径不是 public。
+    /// 该纯路径入口仅覆盖 `GET` 与基础 RPC/资源前缀；非 `GET` 公开 REST mutation 及 `POST`-only 桥接端点（如 `/jsonrpc`、`/mcp`）以请求期 `is_public_request` 为准。
     pub fn is_public_path(&self, raw_path: &str) -> bool {
-        canonical_path(raw_path)
-            .is_some_and(|canonical| self.is_public_raw_and_canonical(raw_path, &canonical))
-    }
-
-    fn is_public_raw_and_canonical(&self, raw_path: &str, canonical_path: &str) -> bool {
-        let Some(wire_path) = kxed_core::decode_non_ascii_path(raw_path) else {
-            return false;
-        };
-        let wire_path = wire_path.as_ref();
-        if let Some((prefix, &explicit)) = self.paths.get_matched(canonical_path) {
-            return explicit && kxed_core::matches_path_prefix(wire_path, prefix);
-        }
-        (wire_path == canonical_path
-            && kxed_runtime::procedure::matches_public_rpc_or_asset(canonical_path))
-            || kxed_runtime::procedure::matches_public_http_request(
-                &axum::http::Method::GET,
-                wire_path,
-                canonical_path,
-            )
+        is_public_path_with_rules(&self.paths, raw_path)
     }
 
     /// 按 HTTP 方法判定请求是否豁免外层路径 RBAC：显式 `protected_paths` 最高，公开白名单要求原始路径（还原非 ASCII 后）与解码路径同时匹配。
@@ -214,6 +197,25 @@ impl AuthorizationService {
         }
         error
     }
+}
+
+pub(crate) fn is_public_path_with_rules(paths: &PathPrefixTable<bool>, raw_path: &str) -> bool {
+    canonical_path(raw_path).is_some_and(|canonical| {
+        let Some(wire_path) = kxed_core::decode_non_ascii_path(raw_path) else {
+            return false;
+        };
+        let wire_path = wire_path.as_ref();
+        if let Some((prefix, &explicit)) = paths.get_matched(&canonical) {
+            return explicit && kxed_core::matches_path_prefix(wire_path, prefix);
+        }
+        (wire_path == canonical.as_ref()
+            && kxed_runtime::procedure::matches_public_rpc_or_asset(&canonical))
+            || kxed_runtime::procedure::matches_public_http_request(
+                &axum::http::Method::GET,
+                wire_path,
+                &canonical,
+            )
+    })
 }
 
 impl Display for AuthorizationError {

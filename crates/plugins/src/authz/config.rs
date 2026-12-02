@@ -1,7 +1,5 @@
 use axum::http::Method;
-use kxed_core::{
-    canonical_path, is_path_rule, ConfigError, ConfigSection, GuardName, PathPrefixTable,
-};
+use kxed_core::{is_path_rule, ConfigError, ConfigSection, GuardName, PathPrefixTable};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -112,14 +110,9 @@ impl ConfigSection for AuthorizationConfig {
 
 impl AuthorizationConfig {
     /// 按配置判定路径是否免于外层授权检查，与 [`AuthorizationService::is_public_path`](crate::authz::AuthorizationService::is_public_path) 口径一致。
+    /// 该纯路径入口仅覆盖 `GET` 与基础 RPC/资源前缀；非 `GET` 公开 REST mutation 及 `POST`-only 桥接端点（如 `/jsonrpc`、`/mcp`）以请求期 `is_public_request` 为准。
     pub fn is_public_path(&self, path: &str) -> bool {
-        let rules = self.path_rules();
-        canonical_path(path).is_some_and(|path| {
-            rules.get(&path).copied().unwrap_or_else(|| {
-                kxed_runtime::procedure::matches_public_rpc_or_asset(&path)
-                    || kxed_runtime::procedure::matches_public_http(&Method::GET, &path)
-            })
-        })
+        super::service::is_public_path_with_rules(&self.path_rules(), path)
     }
 
     /// 值为 true 表示显式 `public_paths`，false 表示显式 `protected_paths`。

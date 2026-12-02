@@ -26,6 +26,7 @@ pub enum AnonymousRule<'a> {
     Exact(&'a str),
 }
 
+#[derive(Default)]
 pub(crate) struct Registered {
     prefixes: Vec<String>,
     exact: Vec<String>,

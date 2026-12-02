@@ -246,6 +246,7 @@ impl AuthGuards {
     }
 
     /// 判定原始请求路径是否要求认证身份（含 [`crate::auth::AnonymousPaths`] 登记规则与 `auth.default_policy`）；路径存在歧义无法规范化时返回 `None`。
+    /// 该纯路径入口仅覆盖 `GET` 与基础 RPC/资源前缀；非 `GET` 公开 REST mutation 及 `POST`-only 桥接端点（如 `/jsonrpc`、`/mcp`）以请求期 `requires_identity_for_request` 为准。
     pub fn requires_identity(&self, raw_path: &str) -> Option<bool> {
         canonical_path(raw_path).map(|canonical| {
             let wire = kxed_core::decode_non_ascii_path(raw_path);

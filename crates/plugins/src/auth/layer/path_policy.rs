@@ -105,6 +105,7 @@ impl PathPolicy {
 
 impl AuthConfig {
     /// 在启动前仅凭配置与插件登记规则（`registered`）判定路径是否要求认证身份，结论与 [`crate::auth::AuthGuards::requires_identity`] 一致。
+    /// 该纯路径入口仅覆盖 `GET` 与基础 RPC/资源前缀；非 `GET` 公开 REST mutation 及 `POST`-only 桥接端点（如 `/jsonrpc`、`/mcp`）以请求期 `requires_identity_for_request` 为准。
     pub fn requires_identity(
         &self,
         raw_path: &str,
@@ -114,5 +115,62 @@ impl AuthConfig {
             PathPolicy::compile(self, registered, Vec::new())
                 .requires_identity_raw_and_canonical(None, raw_path, &canonical)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PathPolicy;
+    use crate::auth::layer::anonymous::Registered;
+    use crate::auth::{AuthConfig, AuthGuards};
+    use axum::http::Method;
+    use kxed_core::{ConfigSection, GuardName};
+    use kxed_runtime::procedure::ProcedureTransportEndpoint;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    fn test_config() -> AuthConfig {
+        let mut value = AuthConfig::defaults();
+        value["default_policy"] = serde_json::json!("required");
+        value["anonymous_paths"] = serde_json::json!(["/public"]);
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn pure_path_api_covers_get_only_while_request_api_covers_post_only_transports() {
+        let config = test_config();
+        let default_guard = GuardName::new("user").unwrap();
+        let guards = AuthGuards::new(
+            default_guard.clone(),
+            BTreeSet::from([default_guard]),
+            BTreeMap::new(),
+            &config,
+            &Registered::default(),
+            vec![
+                ProcedureTransportEndpoint::exact_post("/jsonrpc"),
+                ProcedureTransportEndpoint::exact_post("/mcp"),
+            ],
+        );
+
+        assert_eq!(config.requires_identity("/public/a", &[]), Some(false));
+        assert_eq!(config.requires_identity("/%70ublic/a", &[]), Some(true));
+        assert_eq!(guards.requires_identity("/public/a"), Some(false));
+        assert_eq!(guards.requires_identity("/%70ublic/a"), Some(true));
+
+        assert_eq!(config.requires_identity("/jsonrpc", &[]), Some(true));
+        assert_eq!(guards.requires_identity("/jsonrpc"), Some(true));
+        assert_eq!(guards.requires_identity("/mcp"), Some(true));
+
+        assert!(guards.requires_identity_for_request(&Method::GET, "/jsonrpc", "/jsonrpc"));
+        assert!(!guards.requires_identity_for_request(&Method::POST, "/jsonrpc", "/jsonrpc"));
+        assert!(guards.requires_identity_for_request(&Method::POST, "/%6asonrpc", "/jsonrpc"));
+        assert!(!guards.requires_identity_for_request(&Method::POST, "/mcp", "/mcp"));
+
+        let policy = PathPolicy::compile(
+            &config,
+            &[],
+            vec![ProcedureTransportEndpoint::exact_post("/jsonrpc")],
+        );
+        assert!(policy.requires_identity_for_request(&Method::GET, "/jsonrpc", "/jsonrpc"));
+        assert!(!policy.requires_identity_for_request(&Method::POST, "/jsonrpc", "/jsonrpc"));
     }
 }

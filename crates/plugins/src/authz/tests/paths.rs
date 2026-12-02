@@ -177,3 +177,53 @@ async fn service_decides_percent_encoded_objects_in_decoded_form() {
     );
     harness.shutdown().await.unwrap();
 }
+
+#[test]
+fn config_and_service_is_public_path_match_on_normal_and_encoded_variants() {
+    let cfg: crate::authz::AuthorizationConfig = serde_json::from_value(config()).unwrap();
+    let default_guard = GuardName::new("user").unwrap();
+    let service =
+        AuthorizationService::build(&cfg, &default_guard, None, None, Vec::new()).unwrap();
+
+    for (raw, expected) in [
+        ("/files/notes.txt", true),
+        ("/files/%E6%96%87", true),
+        ("/public/docs", true),
+        ("/files/private/report.pdf", false),
+        ("/%66iles/notes.txt", false),
+        ("/%70ublic/docs", false),
+        ("/files/%70rivate/report.pdf", false),
+        ("/files//private/report.pdf", false),
+        ("/files/%2e%2e/private/report.pdf", false),
+        ("/files/%zz", false),
+    ] {
+        assert_eq!(cfg.is_public_path(raw), expected, "config: {raw}");
+        assert_eq!(service.is_public_path(raw), expected, "service: {raw}");
+    }
+}
+
+#[test]
+fn pure_path_api_vs_request_api_for_post_only_transport_endpoints() {
+    let cfg: crate::authz::AuthorizationConfig = serde_json::from_value(config()).unwrap();
+    let default_guard = GuardName::new("user").unwrap();
+    let service = AuthorizationService::build(
+        &cfg,
+        &default_guard,
+        None,
+        None,
+        vec![
+            kxed_runtime::procedure::ProcedureTransportEndpoint::exact_post("/jsonrpc"),
+            kxed_runtime::procedure::ProcedureTransportEndpoint::exact_post("/mcp"),
+        ],
+    )
+    .unwrap();
+
+    assert!(!cfg.is_public_path("/jsonrpc"));
+    assert!(!service.is_public_path("/jsonrpc"));
+    assert!(!service.is_public_path("/mcp"));
+
+    assert!(!service.is_public_request(&Method::GET, "/jsonrpc", "/jsonrpc"));
+    assert!(service.is_public_request(&Method::POST, "/jsonrpc", "/jsonrpc"));
+    assert!(!service.is_public_request(&Method::POST, "/%6asonrpc", "/jsonrpc"));
+    assert!(service.is_public_request(&Method::POST, "/mcp", "/mcp"));
+}
