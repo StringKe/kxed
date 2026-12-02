@@ -145,9 +145,10 @@ async fn handle(index: Arc<SpaIndex<SpaEntry>>, request: Request) -> Response {
     if !matches!(*request.method(), Method::GET | Method::HEAD) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let req_host = crate::protocol::extract_request_host(&request)
-        .ok()
-        .flatten();
+    let req_host = match crate::protocol::extract_request_host(&request) {
+        Ok(host) => host,
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    };
     let raw_path = request.uri().path().to_owned();
     let Some((entry, rel_path)) = index.select(req_host.as_deref(), &raw_path) else {
         return StatusCode::NOT_FOUND.into_response();

@@ -4,6 +4,8 @@ mod spa;
 mod spa_etag;
 #[cfg(feature = "static-files")]
 mod spa_match;
+#[cfg(all(test, feature = "static-files"))]
+mod tests;
 
 use crate::runtime::{StaticMount, StaticSpa};
 use axum::Router as AxumRouter;
