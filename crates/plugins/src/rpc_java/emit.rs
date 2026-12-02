@@ -45,6 +45,7 @@ pub fn generate(server: &Value, package: Option<&str>, class: &str) -> Result<St
         return Err(format!("`{package}` is not a Java package name"));
     }
     let description = ProcedureDescription::read(&[server])?;
+    let idempotent = idempotent_by_name(server);
     let mut types = Types::new(&description.types);
     if description.types.contains_key(class) {
         return Err(format!("type `{class}` has the same name as the client class; name the output file differently"));
@@ -61,9 +62,28 @@ pub fn generate(server: &Value, package: Option<&str>, class: &str) -> Result<St
     }
     out.push_str(&format!("\n/** kxed procedure 客户端：每个对外 procedure 一个方法，值调用同步返回，流式返回 {{@link Flow.Publisher}}。 */\npublic final class {class} {{\n"));
     out.push_str(&format!(
-        "    public static final int API_VERSION = {};\n\n",
+        "    public static final int API_VERSION = {};\n",
         description.api_version
     ));
+    out.push_str(
+        "    public static final Map<String, ProcedureInfo> PROCEDURES = buildProcedures();\n\n",
+    );
+    out.push_str("    private static Map<String, ProcedureInfo> buildProcedures() {\n");
+    out.push_str("        Map<String, ProcedureInfo> procedures = new LinkedHashMap<>();\n");
+    for procedure in &description.procedures {
+        let is_idempotent = idempotent
+            .get(&procedure.name)
+            .copied()
+            .unwrap_or(procedure.kind != kxed_runtime::procedure::ProcedureKind::Mutation);
+        out.push_str(&format!(
+            "        procedures.put({}, new ProcedureInfo({}, {}, {}));\n",
+            Value::String(procedure.name.clone()),
+            Value::String(procedure.kind.as_str().to_owned()),
+            procedure.stream,
+            is_idempotent
+        ));
+    }
+    out.push_str("        return Map.copyOf(procedures);\n    }\n\n");
     out.push_str(&RUNTIME.replace("KxedRpc", class));
     for declaration in types.declarations.values() {
         out.push('\n');
@@ -105,21 +125,69 @@ fn methods(
             )?
         };
         let name = Value::String(procedure.name.clone());
-        let (signature, argument) = match &parameter {
-            Some(ty) => (format!("{ty} input"), "input"),
-            None => (String::new(), "null"),
+        let (signature, options_signature, forward_arg, argument) = match &parameter {
+            Some(ty) => (
+                format!("{ty} input"),
+                format!("{ty} input, CallOptions options"),
+                "input, CallOptions.EMPTY",
+                "input",
+            ),
+            None => (
+                String::new(),
+                "CallOptions options".to_owned(),
+                "CallOptions.EMPTY",
+                "null",
+            ),
         };
-        let mut text = javadoc(&procedure.description, "    ");
+        let doc = javadoc(&procedure.description, "    ");
+        let mut text = doc.clone();
         if procedure.stream {
-            text.push_str(&format!("    public Flow.Publisher<{element}> {method}({signature}) {{\n        return stream({name}, {argument}, new TypeReference<{element}>() {{}});\n    }}\n"));
+            text.push_str(&format!(
+                "    public Flow.Publisher<{element}> {method}({signature}) {{\n        return {method}({forward_arg});\n    }}\n\n"
+            ));
+            text.push_str(&doc);
+            text.push_str(&format!(
+                "    public Flow.Publisher<{element}> {method}({options_signature}) {{\n        return stream({name}, {argument}, options, new TypeReference<{element}>() {{}});\n    }}\n"
+            ));
         } else if unit_output {
-            text.push_str(&format!("    public void {method}({signature}) {{\n        call({name}, {argument}, new TypeReference<JsonNode>() {{}});\n    }}\n"));
+            text.push_str(&format!(
+                "    public void {method}({signature}) {{\n        {method}({forward_arg});\n    }}\n\n"
+            ));
+            text.push_str(&doc);
+            text.push_str(&format!(
+                "    public void {method}({options_signature}) {{\n        call({name}, {argument}, options, new TypeReference<JsonNode>() {{}});\n    }}\n"
+            ));
         } else {
-            text.push_str(&format!("    public {element} {method}({signature}) {{\n        return call({name}, {argument}, new TypeReference<{element}>() {{}});\n    }}\n"));
+            text.push_str(&format!(
+                "    public {element} {method}({signature}) {{\n        return {method}({forward_arg});\n    }}\n\n"
+            ));
+            text.push_str(&doc);
+            text.push_str(&format!(
+                "    public {element} {method}({options_signature}) {{\n        return call({name}, {argument}, options, new TypeReference<{element}>() {{}});\n    }}\n"
+            ));
         }
         out.push(text);
     }
     Ok(out)
+}
+
+fn idempotent_by_name(document: &Value) -> BTreeMap<String, bool> {
+    let mut map = BTreeMap::new();
+    let Some(listed) = document.get("procedures").and_then(Value::as_array) else {
+        return map;
+    };
+    for entry in listed {
+        let Some(name) = entry.get("name").and_then(Value::as_str) else {
+            continue;
+        };
+        let default_idempotent = entry.get("kind").and_then(Value::as_str) != Some("mutation");
+        let idempotent = entry
+            .get("idempotent")
+            .and_then(Value::as_bool)
+            .unwrap_or(default_idempotent);
+        map.insert(name.to_owned(), idempotent);
+    }
+    map
 }
 
 fn is_identifier(name: &str) -> bool {

@@ -159,7 +159,8 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transpor
     pending.set(id, inbox)
     call.signal?.addEventListener('abort', onAbort, { once: true })
     try {
-      const frame: Record<string, unknown> = { corr: id, kind: 'call', name, input: input ?? null, ...meta(call.headers) }
+      const frame: Record<string, unknown> = { corr: id, kind: 'call', name, ...meta(call.headers) }
+      if (input !== undefined) frame.input = input
       if (typeof resumeFrom === 'number') frame.resume_from = resumeFrom
       ws.send(JSON.stringify(frame))
     } catch (error) {

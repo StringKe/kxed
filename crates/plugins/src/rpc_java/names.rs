@@ -7,6 +7,8 @@ pub use kxed_runtime::procedure::codegen::{
 
 /// 生成物里已经占用的类型名，命名类型不能与它们同名。
 pub const RESERVED: &[&str] = &[
+    "ProcedureInfo",
+    "CallOptions",
     "RpcException",
     "RpcResponse",
     "HttpTransport",

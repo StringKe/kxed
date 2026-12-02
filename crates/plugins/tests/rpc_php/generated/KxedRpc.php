@@ -67,6 +67,19 @@ final class KxedRpc
 {
     public const API_VERSION = 4;
 
+    /** @var array<string, array{kind: string, stream: bool, idempotent: bool}> */
+    public const PROCEDURES = [
+        'create_order' => ['kind' => 'mutation', 'stream' => false, 'idempotent' => false],
+        'orders.create' => ['kind' => 'mutation', 'stream' => false, 'idempotent' => false],
+        'orders.feed' => ['kind' => 'subscription', 'stream' => true, 'idempotent' => true],
+        'orders.get' => ['kind' => 'query', 'stream' => false, 'idempotent' => true],
+        'orders.list' => ['kind' => 'query', 'stream' => false, 'idempotent' => true],
+        'orders.retitle' => ['kind' => 'mutation', 'stream' => false, 'idempotent' => false],
+        'orders.search' => ['kind' => 'query', 'stream' => false, 'idempotent' => true],
+        'session.current' => ['kind' => 'query', 'stream' => false, 'idempotent' => true],
+        'upload.begin' => ['kind' => 'mutation', 'stream' => false, 'idempotent' => false],
+    ];
+
     private readonly string $baseUrl;
 
     /** @param (\Closure(): ?string)|null $token 每次调用取一次 bearer token，返回 null 时不带 Authorization */
@@ -80,7 +93,8 @@ final class KxedRpc
         $this->baseUrl = rtrim($baseUrl, '/');
     }
 
-    private function send(string $name, mixed $input): ResponseInterface
+    /** @param array<string, string> $headers */
+    private function send(string $name, mixed $input, array $headers = []): ResponseInterface
     {
         $body = json_encode($input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
         $request = $this->requests->createRequest('POST', $this->baseUrl . '/_rpc/' . $name)
@@ -90,6 +104,9 @@ final class KxedRpc
         $bearer = $this->token === null ? null : ($this->token)();
         if ($bearer !== null) {
             $request = $request->withHeader('Authorization', 'Bearer ' . $bearer);
+        }
+        foreach ($headers as $headerName => $headerValue) {
+            $request = $request->withHeader($headerName, $headerValue);
         }
         try {
             $response = $this->http->sendRequest($request);
@@ -122,9 +139,10 @@ final class KxedRpc
         }
     }
 
-    private function call(string $name, mixed $input): mixed
+    /** @param array<string, string> $headers */
+    private function call(string $name, mixed $input, array $headers = []): mixed
     {
-        $response = $this->send($name, $input);
+        $response = $this->send($name, $input, $headers);
         if (self::isStream($response)) {
             $response->getBody()->close();
             throw new RpcException(0, 'rpc_stream_expected', "{$name} returns a stream");
@@ -134,11 +152,12 @@ final class KxedRpc
 
     /**
      * 逐帧读 SSE：item 依次产出，error 帧抛 RpcException，done 结束；提前退出循环时关闭连接。
+     * @param array<string, string> $headers
      * @return \Generator<int, mixed>
      */
-    private function stream(string $name, mixed $input): \Generator
+    private function stream(string $name, mixed $input, array $headers = []): \Generator
     {
-        $response = $this->send($name, $input);
+        $response = $this->send($name, $input, $headers);
         $body = $response->getBody();
         try {
             if (!self::isStream($response)) {
@@ -186,64 +205,87 @@ final class KxedRpc
         }
     }
 
-    public function createOrder(CreateOrder $input): billing_Order
+    /** @param array<string, string> $headers */
+    public function createOrder(CreateOrder $input, array $headers = []): billing_Order
     {
-        $value = $this->call('create_order', $input->toArray());
+        $value = $this->call('create_order', $input->toArray(), $headers);
         return billing_Order::fromArray($value);
     }
 
-    /** 创建订单。 */
-    public function ordersCreate(CreateOrder $input): orders_Order
+    /**
+     * 创建订单。
+     * @param array<string, string> $headers
+     */
+    public function ordersCreate(CreateOrder $input, array $headers = []): orders_Order
     {
-        $value = $this->call('orders.create', $input->toArray());
+        $value = $this->call('orders.create', $input->toArray(), $headers);
         return orders_Order::fromArray($value);
     }
 
-    /** @return \Generator<int, Change> */
-    public function ordersFeed(Feed $input): \Generator
+    /**
+     * @param array<string, string> $headers
+     * @return \Generator<int, Change>
+     */
+    public function ordersFeed(Feed $input, array $headers = []): \Generator
     {
-        foreach ($this->stream('orders.feed', $input->toArray()) as $item) {
+        foreach ($this->stream('orders.feed', $input->toArray(), $headers) as $item) {
             yield Change::fromArray($item);
         }
     }
 
-    /** 按订单号取订单。 */
-    public function ordersGet(OrdersGetInput $input): orders_Order
+    /**
+     * 按订单号取订单。
+     * @param array<string, string> $headers
+     */
+    public function ordersGet(OrdersGetInput $input, array $headers = []): orders_Order
     {
-        $value = $this->call('orders.get', $input->toArray());
+        $value = $this->call('orders.get', $input->toArray(), $headers);
         return orders_Order::fromArray($value);
     }
 
-    public function ordersList(): OrdersListOutput
+    /** @param array<string, string> $headers */
+    public function ordersList(array $headers = []): OrdersListOutput
     {
-        $value = $this->call('orders.list', null);
+        $value = $this->call('orders.list', null, $headers);
         return OrdersListOutput::fromArray($value);
     }
 
-    /** 改订单标题，订单号与表单字段在同一个对象里。 */
-    public function ordersRetitle(OrdersRetitleInput $input): void
+    /**
+     * 改订单标题，订单号与表单字段在同一个对象里。
+     * @param array<string, string> $headers
+     */
+    public function ordersRetitle(OrdersRetitleInput $input, array $headers = []): void
     {
-        $this->call('orders.retitle', $input->toArray());
+        $this->call('orders.retitle', $input->toArray(), $headers);
     }
 
-    /** 按搜索词、筛选与排序列订单。 */
-    public function ordersSearch(ListInput $input): OrdersSearchOutput
+    /**
+     * 按搜索词、筛选与排序列订单。
+     * @param array<string, string> $headers
+     */
+    public function ordersSearch(ListInput $input, array $headers = []): OrdersSearchOutput
     {
-        $value = $this->call('orders.search', $input->toArray());
+        $value = $this->call('orders.search', $input->toArray(), $headers);
         return OrdersSearchOutput::fromArray($value);
     }
 
-    /** 当前身份、租户、角色与权限。 */
-    public function sessionCurrent(): SessionSnapshot
+    /**
+     * 当前身份、租户、角色与权限。
+     * @param array<string, string> $headers
+     */
+    public function sessionCurrent(array $headers = []): SessionSnapshot
     {
-        $value = $this->call('session.current', null);
+        $value = $this->call('session.current', null, $headers);
         return SessionSnapshot::fromArray($value);
     }
 
-    /** 签发上传地址与令牌；令牌再作为 `UploadRef` 写进别的 procedure 的 input。 */
-    public function uploadBegin(UploadBegin $input): UploadTicket
+    /**
+     * 签发上传地址与令牌；令牌再作为 `UploadRef` 写进别的 procedure 的 input。
+     * @param array<string, string> $headers
+     */
+    public function uploadBegin(UploadBegin $input, array $headers = []): UploadTicket
     {
-        $value = $this->call('upload.begin', $input->toArray());
+        $value = $this->call('upload.begin', $input->toArray(), $headers);
         return UploadTicket::fromArray($value);
     }
 }

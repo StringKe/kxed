@@ -52,7 +52,7 @@ final class RpcException extends \RuntimeException
 final class KxedRpc
 {
     public const API_VERSION = __API_VERSION__;
-
+__PROCEDURES__
     private readonly string $baseUrl;
 
     /** @param (\Closure(): ?string)|null $token 每次调用取一次 bearer token，返回 null 时不带 Authorization */
@@ -66,7 +66,8 @@ final class KxedRpc
         $this->baseUrl = rtrim($baseUrl, '/');
     }
 
-    private function send(string $name, mixed $input): ResponseInterface
+    /** @param array<string, string> $headers */
+    private function send(string $name, mixed $input, array $headers = []): ResponseInterface
     {
         $body = json_encode($input, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
         $request = $this->requests->createRequest('POST', $this->baseUrl . '/_rpc/' . $name)
@@ -76,6 +77,9 @@ final class KxedRpc
         $bearer = $this->token === null ? null : ($this->token)();
         if ($bearer !== null) {
             $request = $request->withHeader('Authorization', 'Bearer ' . $bearer);
+        }
+        foreach ($headers as $headerName => $headerValue) {
+            $request = $request->withHeader($headerName, $headerValue);
         }
         try {
             $response = $this->http->sendRequest($request);
@@ -108,9 +112,10 @@ final class KxedRpc
         }
     }
 
-    private function call(string $name, mixed $input): mixed
+    /** @param array<string, string> $headers */
+    private function call(string $name, mixed $input, array $headers = []): mixed
     {
-        $response = $this->send($name, $input);
+        $response = $this->send($name, $input, $headers);
         if (self::isStream($response)) {
             $response->getBody()->close();
             throw new RpcException(0, 'rpc_stream_expected', "{$name} returns a stream");
@@ -120,11 +125,12 @@ final class KxedRpc
 
     /**
      * 逐帧读 SSE：item 依次产出，error 帧抛 RpcException，done 结束；提前退出循环时关闭连接。
+     * @param array<string, string> $headers
      * @return \Generator<int, mixed>
      */
-    private function stream(string $name, mixed $input): \Generator
+    private function stream(string $name, mixed $input, array $headers = []): \Generator
     {
-        $response = $this->send($name, $input);
+        $response = $this->send($name, $input, $headers);
         $body = $response->getBody();
         try {
             if (!self::isStream($response)) {

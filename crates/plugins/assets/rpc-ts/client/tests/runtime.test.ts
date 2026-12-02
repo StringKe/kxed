@@ -119,6 +119,61 @@ test('a subscription calls again after topic_lagged and after a dropped connecti
   assert.equal(sent.length, 3)
 })
 
+test('fetch SSE parses wire id lines and sends Last-Event-ID on reconnect', async () => {
+  const rawSse = (chunks: string[], cut = false): Response => {
+    const encoder = new TextEncoder()
+    const pending = [...chunks]
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const next = pending.shift()
+        if (next) controller.enqueue(encoder.encode(next))
+        else if (cut) controller.error(new TypeError('network error'))
+        else controller.close()
+      },
+    })
+    return new Response(body, { headers: { 'content-type': 'text/event-stream', 'x-kxed-kind': 'subscription' } })
+  }
+  const { sent, fetch } = server([() => rawSse(['id: 1\nevent: item\ndata: {"kind":"item","payload":"m1"}\n\n'], true), () => rawSse(['id: 2\nevent: item\ndata: {"kind":"item","payload":"m2","seq":2}\n\n', 'event: done\ndata: {"kind":"done"}\n\n'])])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }), reconnect: fast })
+  assert.deepEqual(await collect(rpc.orders.feed({})), ['m1', 'm2'])
+  assert.equal(sent.length, 2)
+  assert.equal((sent[0].init.headers as Record<string, string>)['last-event-id'], undefined)
+  assert.equal((sent[1].init.headers as Record<string, string>)['last-event-id'], '1')
+})
+
+test('fetch SSE overwrites Last-Event-ID case-insensitively across call and transport headers', async () => {
+  const rawSse = (chunks: string[], cut = false): Response => {
+    const encoder = new TextEncoder()
+    const pending = [...chunks]
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const next = pending.shift()
+        if (next) controller.enqueue(encoder.encode(next))
+        else if (cut) controller.error(new TypeError('network error'))
+        else controller.close()
+      },
+    })
+    return new Response(body, { headers: { 'content-type': 'text/event-stream', 'x-kxed-kind': 'subscription' } })
+  }
+  const { sent, fetch } = server([() => rawSse(['id: 5\nevent: item\ndata: {"kind":"item","payload":"m5"}\n\n'], true), () => rawSse(['id: 6\nevent: item\ndata: {"kind":"item","payload":"m6"}\n\n', 'event: done\ndata: {"kind":"done"}\n\n'])])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch, headers: { 'LAST-EVENT-ID': '1' } }), reconnect: fast })
+  assert.deepEqual(await collect(rpc.orders.feed({}, { headers: { 'Last-Event-ID': '4' } })), ['m5', 'm6'])
+  const firstIds = Object.entries(sent[0].init.headers as Record<string, string>).filter(([k]) => k.toLowerCase() === 'last-event-id')
+  const secondIds = Object.entries(sent[1].init.headers as Record<string, string>).filter(([k]) => k.toLowerCase() === 'last-event-id')
+  assert.deepEqual(firstIds, [['Last-Event-ID', '4']])
+  assert.deepEqual(secondIds, [['last-event-id', '5']])
+})
+
+test('fetchTransport sends empty body for undefined input and JSON null for explicit null', async () => {
+  const { sent, fetch } = server([() => json(7), () => json(null)])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }) }, { 'orders.list': { kind: 'query', stream: false } })
+  assert.equal(await rpc.orders.list(), 7)
+  assert.equal(sent[0].init.body, undefined)
+  assert.equal((sent[0].init.headers as Record<string, string>)['content-type'], 'application/json')
+  assert.equal(await rpc.orders.list(null), null)
+  assert.equal(sent[1].init.body, 'null')
+})
+
 test('a query stream calls again after a dropped connection, a mutation stream reports it', async () => {
   const procedures: Record<string, ProcedureInfo> = { 'orders.export': { kind: 'query', stream: true }, 'orders.import': { kind: 'mutation', stream: true } }
   const query = server([() => sse([{ kind: 'item', payload: 1 }], { cut: true }), () => sse([{ kind: 'item', payload: 2 }, { kind: 'done' }])])

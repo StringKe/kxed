@@ -298,3 +298,28 @@ fn int128_and_uint128_fields_always_map_to_string_in_generated_client() {
     );
     assert!(string_source.contains("count: number"), "{string_source}");
 }
+
+#[test]
+fn procedures_metadata_preserves_idempotent_flag() {
+    let unit = json!({ "root": { "type": "null" }, "types": {} });
+    let doc = json!({
+        "api_version": 1,
+        "procedures": [
+            { "name": "orders.get", "kind": "query", "stream": false, "idempotent": true, "input": unit, "output": unit },
+            { "name": "orders.create", "kind": "mutation", "stream": false, "idempotent": false, "input": unit, "output": unit },
+            { "name": "orders.put", "kind": "mutation", "stream": false, "idempotent": true, "input": unit, "output": unit },
+        ],
+    });
+    let source = generate(&doc, None, RpcTarget::Web).unwrap();
+    for expected in [
+        "export const PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {",
+        "\"orders.get\": { kind: 'query', stream: false, idempotent: true }",
+        "\"orders.create\": { kind: 'mutation', stream: false, idempotent: false }",
+        "\"orders.put\": { kind: 'mutation', stream: false, idempotent: true }",
+    ] {
+        assert!(
+            source.contains(expected),
+            "missing `{expected}` in:\n{source}"
+        );
+    }
+}

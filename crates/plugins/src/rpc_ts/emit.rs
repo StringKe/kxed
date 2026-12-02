@@ -84,6 +84,7 @@ pub fn generate_with(
         (RpcTarget::Desktop, desktop) => std::iter::once(server).chain(desktop).collect(),
     };
     let model = Model::read(&documents)?;
+    let idempotent = idempotent_by_name(&documents)?;
     let reserved = runtime_exports();
     let int64_banner = match int64 {
         RpcInt64Mode::Number => "",
@@ -96,7 +97,11 @@ pub fn generate_with(
         model.api_version
     ));
     for (name, schema) in &model.types {
-        if reserved.contains(&name.as_str()) || name == "Rpc" || name == "API_VERSION" {
+        if reserved.contains(&name.as_str())
+            || name == "Rpc"
+            || name == "API_VERSION"
+            || name == "PROCEDURES"
+        {
             return Err(format!("type `{name}` clashes with a name of the generated client; rename it with #[schema(as = ..)]"));
         }
         out.push('\n');
@@ -116,13 +121,18 @@ pub fn generate_with(
     let tree = routes(&model.procedures)?;
     out.push_str("\nexport interface Rpc ");
     out.push_str(&interface(&tree, &model.procedures, 0, int64));
-    out.push_str("\n\nconst PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {\n");
+    out.push_str("\n\nexport const PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {\n");
     for procedure in &model.procedures {
+        let is_idempotent = idempotent
+            .get(&procedure.name)
+            .copied()
+            .unwrap_or(procedure.kind != kxed_runtime::procedure::ProcedureKind::Mutation);
         out.push_str(&format!(
-            "  {}: {{ kind: '{}', stream: {} }},\n",
+            "  {}: {{ kind: '{}', stream: {}, idempotent: {} }},\n",
             Value::String(procedure.name.clone()),
             procedure.kind.as_str(),
-            procedure.stream
+            procedure.stream,
+            is_idempotent
         ));
     }
     out.push_str("}\n\n");
@@ -238,4 +248,33 @@ fn method(procedure: &Procedure, pad: &str, segment: &str, int64: RpcInt64Mode) 
         "{pad}{segment}({input}, options?: CallOptions): {result}"
     ));
     lines
+}
+
+fn idempotent_by_name(documents: &[&Value]) -> Result<BTreeMap<String, bool>, String> {
+    let mut map = BTreeMap::new();
+    for document in documents {
+        let Some(listed) = document.get("procedures").and_then(Value::as_array) else {
+            continue;
+        };
+        for entry in listed {
+            let Some(name) = entry.get("name").and_then(Value::as_str) else {
+                continue;
+            };
+            let default_idempotent = entry.get("kind").and_then(Value::as_str) != Some("mutation");
+            let idempotent = entry
+                .get("idempotent")
+                .and_then(Value::as_bool)
+                .unwrap_or(default_idempotent);
+            if let Some(&existing) = map.get(name) {
+                if existing != idempotent {
+                    return Err(format!(
+                        "procedure `{name}` is described differently in the two files"
+                    ));
+                }
+            } else {
+                map.insert(name.to_owned(), idempotent);
+            }
+        }
+    }
+    Ok(map)
 }

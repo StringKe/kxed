@@ -138,12 +138,12 @@ fn every_schema_shape_becomes_a_php_declaration() {
         "final class billing_Order\n",
         "/** @var list<orders_Order> */",
         "data: array_map(static fn ($v) => orders_Order::fromArray($v), $data['data']),",
-        "public function ordersCreate(CreateOrder $input): orders_Order",
-        "public function createOrder(CreateOrder $input): billing_Order",
+        "public function ordersCreate(CreateOrder $input, array $headers = []): orders_Order",
+        "public function createOrder(CreateOrder $input, array $headers = []): billing_Order",
         "@return \\Generator<int, Change>",
-        "public function ordersFeed(Feed $input): \\Generator",
+        "public function ordersFeed(Feed $input, array $headers = []): \\Generator",
         "yield Change::fromArray($item);",
-        "public function sessionCurrent(): SessionSnapshot",
+        "public function sessionCurrent(array $headers = []): SessionSnapshot",
         "public const API_VERSION = 4;",
     ] {
         assert!(
@@ -170,7 +170,9 @@ fn id_and_with_id_inputs_are_strongly_typed_classes() {
     let source = source();
     let get = class(&source, "final class OrdersGetInput\n");
     assert!(get.contains("public readonly int $id,"), "{get}");
-    assert!(source.contains("public function ordersGet(OrdersGetInput $input): orders_Order"));
+    assert!(source.contains(
+        "public function ordersGet(OrdersGetInput $input, array $headers = []): orders_Order"
+    ));
 
     let retitle = class(&source, "final class OrdersRetitleInput\n");
     for expected in [
@@ -185,7 +187,9 @@ fn id_and_with_id_inputs_are_strongly_typed_classes() {
             "missing `{expected}` in {retitle}"
         );
     }
-    assert!(source.contains("public function ordersRetitle(OrdersRetitleInput $input): void"));
+    assert!(source.contains(
+        "public function ordersRetitle(OrdersRetitleInput $input, array $headers = []): void"
+    ));
 }
 
 #[test]
@@ -203,7 +207,9 @@ fn list_input_keeps_its_columns_and_reads_the_untagged_filter_value_as_mixed() {
     }
     assert!(source.contains("final class SortKey\n"));
     assert!(source.contains("enum SortDirection: string\n"));
-    assert!(source.contains("public function ordersSearch(ListInput $input): OrdersSearchOutput"));
+    assert!(source.contains(
+        "public function ordersSearch(ListInput $input, array $headers = []): OrdersSearchOutput"
+    ));
 }
 
 fn with_input(root: Value, types: Value) -> Value {
@@ -229,7 +235,9 @@ fn an_all_of_merges_referenced_object_parts_and_other_parts_stay_mixed() {
         merged.contains("public readonly int $id,")
             && merged.contains("public readonly string $title,")
     );
-    assert!(source.contains("public function ordersRetitle(OrdersRetitleInput $input): void"));
+    assert!(source.contains(
+        "public function ordersRetitle(OrdersRetitleInput $input, array $headers = []): void"
+    ));
 
     let nested = with_input(
         json!({ "allOf": [id, { "allOf": [{ "$ref": "#/components/schemas/Form" }] }] }),
@@ -248,7 +256,8 @@ fn an_all_of_merges_referenced_object_parts_and_other_parts_stay_mixed() {
         let weak = with_input(json!({ "allOf": [id, other] }), json!({}));
         let source = generate(&weak, None, "KxedRpc").unwrap();
         assert!(
-            source.contains("public function ordersRetitle(mixed $input): void"),
+            source
+                .contains("public function ordersRetitle(mixed $input, array $headers = []): void"),
             "{source}"
         );
     }
@@ -304,4 +313,32 @@ fn names_that_php_cannot_hold_are_refused() {
     assert!(generate(&cased, None, "KxedRpc")
         .unwrap_err()
         .contains("differ only in case"));
+}
+
+#[test]
+fn metadata_exposes_idempotent_and_methods_forward_per_call_headers() {
+    let unit = json!({ "root": { "type": "null" }, "types": {} });
+    let doc = json!({
+        "api_version": 1,
+        "procedures": [
+            { "name": "orders.get", "kind": "query", "stream": false, "idempotent": true, "input": unit, "output": unit },
+            { "name": "orders.create", "kind": "mutation", "stream": false, "idempotent": false, "input": unit, "output": unit },
+            { "name": "orders.put", "kind": "mutation", "stream": false, "idempotent": true, "input": unit, "output": unit },
+        ],
+    });
+    let source = generate(&doc, None, "KxedRpc").unwrap();
+    for expected in [
+        "public const PROCEDURES = [",
+        "'orders.get' => ['kind' => 'query', 'stream' => false, 'idempotent' => true],",
+        "'orders.create' => ['kind' => 'mutation', 'stream' => false, 'idempotent' => false],",
+        "'orders.put' => ['kind' => 'mutation', 'stream' => false, 'idempotent' => true],",
+        "foreach ($headers as $headerName => $headerValue)",
+        "public function ordersCreate(array $headers = []): void",
+        "$this->call('orders.create', null, $headers);",
+    ] {
+        assert!(
+            source.contains(expected),
+            "missing `{expected}` in:\n{source}"
+        );
+    }
 }

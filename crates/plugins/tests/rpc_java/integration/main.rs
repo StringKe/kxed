@@ -278,3 +278,45 @@ fn names_that_java_cannot_hold_are_refused() {
         .unwrap_err()
         .contains("clashes"));
 }
+
+#[test]
+fn metadata_exposes_idempotent_and_methods_provide_call_options_overloads() {
+    let unit = json!({ "root": { "type": "null" }, "types": {} });
+    let doc = json!({
+        "api_version": 1,
+        "procedures": [
+            { "name": "orders.get", "kind": "query", "stream": false, "idempotent": true, "input": unit, "output": unit },
+            { "name": "orders.create", "kind": "mutation", "stream": false, "idempotent": false, "input": unit, "output": unit },
+            { "name": "orders.put", "kind": "mutation", "stream": false, "idempotent": true, "input": unit, "output": unit },
+        ],
+    });
+    let source = generate(&doc, None, "KxedRpc").unwrap();
+    for expected in [
+        "public record ProcedureInfo(String kind, boolean stream, boolean idempotent) {}",
+        "public record CallOptions(Map<String, String> headers)",
+        "withHeader(\"Idempotency-Key\", key)",
+        "withHeader(\"X-Password-Confirmation\", token)",
+        "procedures.put(\"orders.get\", new ProcedureInfo(\"query\", false, true));",
+        "procedures.put(\"orders.create\", new ProcedureInfo(\"mutation\", false, false));",
+        "procedures.put(\"orders.put\", new ProcedureInfo(\"mutation\", false, true));",
+        "public void ordersCreate()",
+        "public void ordersCreate(CallOptions options)",
+    ] {
+        assert!(
+            source.contains(expected),
+            "missing `{expected}` in:\n{source}"
+        );
+    }
+    let full = source_with_fixtures();
+    assert!(full.contains("public orders_Order ordersCreate(CreateOrder input)"));
+    assert!(
+        full.contains("public orders_Order ordersCreate(CreateOrder input, CallOptions options)")
+    );
+    assert!(
+        full.contains("public Flow.Publisher<Change> ordersFeed(Feed input, CallOptions options)")
+    );
+}
+
+fn source_with_fixtures() -> String {
+    source()
+}

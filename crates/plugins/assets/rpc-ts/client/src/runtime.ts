@@ -10,6 +10,7 @@ export type ProcedureKind = 'query' | 'mutation' | 'subscription'
 export interface ProcedureInfo {
   kind: ProcedureKind
   stream: boolean
+  idempotent?: boolean
 }
 
 export interface CallOptions {
@@ -49,13 +50,19 @@ export interface FetchOptions {
 /** `POST <baseUrl>/_rpc/{name}`；带 token 时发 Bearer，否则沿用同源 cookie。 */
 export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transport {
   const request = async (name: string, input: unknown, call: CallOptions): Promise<Response> => {
-    const headers: Record<string, string> = { 'content-type': 'application/json', ...options.headers, ...call.headers }
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    for (const [k, v] of [...Object.entries(options.headers ?? {}), ...Object.entries(call.headers ?? {})]) {
+      if (k.toLowerCase() === 'last-event-id') for (const p of Object.keys(headers)) if (p.toLowerCase() === 'last-event-id') delete headers[p]
+      headers[k] = v
+    }
     const token = options.token?.()
     if (token) headers.authorization = `Bearer ${token}`
     const send = options.fetch ?? fetch
     let response: Response
     try {
-      response = await send(`${baseUrl}/_rpc/${name}`, { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify(input === undefined ? null : input), signal: call.signal })
+      const init: RequestInit = { method: 'POST', credentials: 'same-origin', headers, signal: call.signal }
+      if (input !== undefined) init.body = JSON.stringify(input)
+      response = await send(`${baseUrl}/_rpc/${name}`, init)
     } catch (error) {
       throw call.signal?.aborted ? error : disconnected(error)
     }
@@ -107,14 +114,22 @@ async function* sseFrames(response: Response): AsyncGenerator<Frame> {
     for (;;) {
       let split = buffer.indexOf('\n\n')
       while (split >= 0) {
-        const data = buffer
-          .slice(0, split)
-          .split('\n')
-          .filter((line) => line.startsWith('data:'))
-          .map((line) => line.slice(5).trimStart())
-          .join('\n')
+        let id: number | undefined
+        const dataLines: string[] = []
+        for (const raw of buffer.slice(0, split).split('\n')) {
+          const line = raw.replace(/\r$/, '')
+          if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
+          else if (line.startsWith('id:')) {
+            const parsed = Number(line.slice(3).trimStart())
+            if (Number.isSafeInteger(parsed) && parsed >= 0) id = parsed
+          }
+        }
         buffer = buffer.slice(split + 2)
-        if (data) yield JSON.parse(data) as Frame
+        if (dataLines.length > 0) {
+          const frame = JSON.parse(dataLines.join('\n')) as Frame
+          if (frame.kind === 'item' && frame.seq === undefined && id !== undefined) frame.seq = id
+          yield frame
+        }
         split = buffer.indexOf('\n\n')
       }
       let chunk: ReadableStreamReadResult<Uint8Array>
@@ -233,11 +248,13 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
   const policy = options.reconnect ?? RECONNECT
   let attempt = 0
   let pending = first
+  let lastSeq: number | undefined
   for (;;) {
     let kind = known
     let opened: FrameStream | undefined
     try {
-      const source = pending ?? options.transport.stream(name, input, call)
+      const nextCall = lastSeq === undefined ? call : { ...call, headers: { ...Object.fromEntries(Object.entries(call.headers ?? {}).filter(([k]) => k.toLowerCase() !== 'last-event-id')), 'last-event-id': String(lastSeq) } }
+      const source = pending ?? options.transport.stream(name, input, nextCall)
       pending = undefined
       opened = await source
       kind ??= opened.kind
@@ -249,10 +266,14 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
         if (frame.kind === 'done') return
         if (frame.kind === 'item') {
           attempt = 0
+          if (typeof frame.seq === 'number') lastSeq = frame.seq
           yield frame.payload
           continue
         }
-        if (frame.payload.error === LAGGED && kind === 'subscription') break
+        if (frame.payload.error === LAGGED && kind === 'subscription') {
+          lastSeq = undefined
+          break
+        }
         throw frame.payload instanceof RpcError ? frame.payload : new RpcError(frame.payload.status ?? 0, frame.payload)
       }
     } catch (error) {

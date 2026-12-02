@@ -28,6 +28,51 @@ import tools.jackson.databind.json.JsonMapper;
 /** kxed procedure 客户端：每个对外 procedure 一个方法，值调用同步返回，流式返回 {@link Flow.Publisher}。 */
 public final class KxedRpc {
     public static final int API_VERSION = 4;
+    public static final Map<String, ProcedureInfo> PROCEDURES = buildProcedures();
+
+    private static Map<String, ProcedureInfo> buildProcedures() {
+        Map<String, ProcedureInfo> procedures = new LinkedHashMap<>();
+        procedures.put("create_order", new ProcedureInfo("mutation", false, false));
+        procedures.put("orders.create", new ProcedureInfo("mutation", false, false));
+        procedures.put("orders.feed", new ProcedureInfo("subscription", true, true));
+        procedures.put("orders.get", new ProcedureInfo("query", false, true));
+        procedures.put("orders.list", new ProcedureInfo("query", false, true));
+        procedures.put("orders.retitle", new ProcedureInfo("mutation", false, false));
+        procedures.put("orders.search", new ProcedureInfo("query", false, true));
+        procedures.put("session.current", new ProcedureInfo("query", false, true));
+        procedures.put("upload.begin", new ProcedureInfo("mutation", false, false));
+        return Map.copyOf(procedures);
+    }
+
+    /** 单个对外 procedure 的静态元数据；`idempotent` 为 true 表示可安全重试。 */
+    public record ProcedureInfo(String kind, boolean stream, boolean idempotent) {}
+
+    /** 单次调用附加选项：支持逐次透传请求头（如 `Idempotency-Key`、`X-Password-Confirmation`）。 */
+    public record CallOptions(Map<String, String> headers) {
+        public static final CallOptions EMPTY = new CallOptions(Map.of());
+
+        public CallOptions {
+            headers = headers == null ? Map.of() : Map.copyOf(headers);
+        }
+
+        public static CallOptions headers(Map<String, String> headers) {
+            return new CallOptions(headers);
+        }
+
+        public CallOptions withHeader(String name, String value) {
+            Map<String, String> merged = new LinkedHashMap<>(this.headers);
+            merged.put(name, value);
+            return new CallOptions(merged);
+        }
+
+        public CallOptions withIdempotencyKey(String key) {
+            return withHeader("Idempotency-Key", key);
+        }
+
+        public CallOptions withPasswordConfirmation(String token) {
+            return withHeader("X-Password-Confirmation", token);
+        }
+    }
 
     /** 一次失败的调用：`ErrorBody` 的全部字段；断线时 status 是 0，code 是 rpc_disconnected。 */
     public static final class RpcException extends RuntimeException {
@@ -111,12 +156,17 @@ public final class KxedRpc {
         this.transport = transport;
     }
 
-    private RpcResponse send(String name, Object input) {
+    private RpcResponse send(String name, Object input, CallOptions options) {
         byte[] body = MAPPER.writeValueAsBytes(input);
-        Map<String, String> headers = Map.of("Content-Type", "application/json", "X-Kxed-Api", Integer.toString(API_VERSION));
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/json");
+        headers.put("X-Kxed-Api", Integer.toString(API_VERSION));
+        if (options != null) {
+            headers.putAll(options.headers());
+        }
         RpcResponse response;
         try {
-            response = transport.post(name, body, headers);
+            response = transport.post(name, body, Map.copyOf(headers));
         } catch (IOException error) {
             throw RpcException.disconnected(error.getMessage());
         } catch (InterruptedException error) {
@@ -141,8 +191,8 @@ public final class KxedRpc {
         return response.contentType().startsWith("text/event-stream");
     }
 
-    private <T> T call(String name, Object input, TypeReference<T> type) {
-        RpcResponse response = send(name, input);
+    private <T> T call(String name, Object input, CallOptions options, TypeReference<T> type) {
+        RpcResponse response = send(name, input, options);
         try (InputStream stream = response.body()) {
             if (isStream(response)) throw new RpcException(0, "rpc_stream_expected", name + " returns a stream", Map.of(), MAPPER.missingNode(), MAPPER.missingNode(), null, null);
             return MAPPER.readValue(stream.readAllBytes(), type);
@@ -151,8 +201,8 @@ public final class KxedRpc {
         }
     }
 
-    private <T> Flow.Publisher<T> stream(String name, Object input, TypeReference<T> type) {
-        return subscriber -> subscriber.onSubscribe(new FrameSubscription<>(this, name, input, type, subscriber));
+    private <T> Flow.Publisher<T> stream(String name, Object input, CallOptions options, TypeReference<T> type) {
+        return subscriber -> subscriber.onSubscribe(new FrameSubscription<>(this, name, input, options, type, subscriber));
     }
 
     /** 首次 request 时在虚拟线程里发请求并逐帧读 SSE；item 按 demand 下发，error 与断线走 onError，done 走 onComplete。 */
@@ -160,6 +210,7 @@ public final class KxedRpc {
         private final KxedRpc client;
         private final String name;
         private final Object input;
+        private final CallOptions options;
         private final TypeReference<T> type;
         private final Flow.Subscriber<? super T> subscriber;
         private long demand;
@@ -167,10 +218,11 @@ public final class KxedRpc {
         private volatile boolean cancelled;
         private volatile InputStream body;
 
-        FrameSubscription(KxedRpc client, String name, Object input, TypeReference<T> type, Flow.Subscriber<? super T> subscriber) {
+        FrameSubscription(KxedRpc client, String name, Object input, CallOptions options, TypeReference<T> type, Flow.Subscriber<? super T> subscriber) {
             this.client = client;
             this.name = name;
             this.input = input;
+            this.options = options;
             this.type = type;
             this.subscriber = subscriber;
         }
@@ -209,7 +261,7 @@ public final class KxedRpc {
 
         private void run() {
             try {
-                RpcResponse response = client.send(name, input);
+                RpcResponse response = client.send(name, input, options);
                 body = response.body();
                 if (!isStream(response)) {
                     T value = MAPPER.readValue(body.readAllBytes(), type);
@@ -411,44 +463,86 @@ public final class KxedRpc {
     ) {}
 
     public billing_Order createOrder(CreateOrder input) {
-        return call("create_order", input, new TypeReference<billing_Order>() {});
+        return createOrder(input, CallOptions.EMPTY);
+    }
+
+    public billing_Order createOrder(CreateOrder input, CallOptions options) {
+        return call("create_order", input, options, new TypeReference<billing_Order>() {});
     }
 
     /** 创建订单。 */
     public orders_Order ordersCreate(CreateOrder input) {
-        return call("orders.create", input, new TypeReference<orders_Order>() {});
+        return ordersCreate(input, CallOptions.EMPTY);
+    }
+
+    /** 创建订单。 */
+    public orders_Order ordersCreate(CreateOrder input, CallOptions options) {
+        return call("orders.create", input, options, new TypeReference<orders_Order>() {});
     }
 
     public Flow.Publisher<Change> ordersFeed(Feed input) {
-        return stream("orders.feed", input, new TypeReference<Change>() {});
+        return ordersFeed(input, CallOptions.EMPTY);
+    }
+
+    public Flow.Publisher<Change> ordersFeed(Feed input, CallOptions options) {
+        return stream("orders.feed", input, options, new TypeReference<Change>() {});
     }
 
     /** 按订单号取订单。 */
     public orders_Order ordersGet(OrdersGetInput input) {
-        return call("orders.get", input, new TypeReference<orders_Order>() {});
+        return ordersGet(input, CallOptions.EMPTY);
+    }
+
+    /** 按订单号取订单。 */
+    public orders_Order ordersGet(OrdersGetInput input, CallOptions options) {
+        return call("orders.get", input, options, new TypeReference<orders_Order>() {});
     }
 
     public OrdersListOutput ordersList() {
-        return call("orders.list", null, new TypeReference<OrdersListOutput>() {});
+        return ordersList(CallOptions.EMPTY);
+    }
+
+    public OrdersListOutput ordersList(CallOptions options) {
+        return call("orders.list", null, options, new TypeReference<OrdersListOutput>() {});
     }
 
     /** 改订单标题，订单号与表单字段在同一个对象里。 */
     public void ordersRetitle(OrdersRetitleInput input) {
-        call("orders.retitle", input, new TypeReference<JsonNode>() {});
+        ordersRetitle(input, CallOptions.EMPTY);
+    }
+
+    /** 改订单标题，订单号与表单字段在同一个对象里。 */
+    public void ordersRetitle(OrdersRetitleInput input, CallOptions options) {
+        call("orders.retitle", input, options, new TypeReference<JsonNode>() {});
     }
 
     /** 按搜索词、筛选与排序列订单。 */
     public OrdersSearchOutput ordersSearch(ListInput input) {
-        return call("orders.search", input, new TypeReference<OrdersSearchOutput>() {});
+        return ordersSearch(input, CallOptions.EMPTY);
+    }
+
+    /** 按搜索词、筛选与排序列订单。 */
+    public OrdersSearchOutput ordersSearch(ListInput input, CallOptions options) {
+        return call("orders.search", input, options, new TypeReference<OrdersSearchOutput>() {});
     }
 
     /** 当前身份、租户、角色与权限。 */
     public SessionSnapshot sessionCurrent() {
-        return call("session.current", null, new TypeReference<SessionSnapshot>() {});
+        return sessionCurrent(CallOptions.EMPTY);
+    }
+
+    /** 当前身份、租户、角色与权限。 */
+    public SessionSnapshot sessionCurrent(CallOptions options) {
+        return call("session.current", null, options, new TypeReference<SessionSnapshot>() {});
     }
 
     /** 签发上传地址与令牌；令牌再作为 `UploadRef` 写进别的 procedure 的 input。 */
     public UploadTicket uploadBegin(UploadBegin input) {
-        return call("upload.begin", input, new TypeReference<UploadTicket>() {});
+        return uploadBegin(input, CallOptions.EMPTY);
+    }
+
+    /** 签发上传地址与令牌；令牌再作为 `UploadRef` 写进别的 procedure 的 input。 */
+    public UploadTicket uploadBegin(UploadBegin input, CallOptions options) {
+        return call("upload.begin", input, options, new TypeReference<UploadTicket>() {});
     }
 }

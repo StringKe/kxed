@@ -1,3 +1,33 @@
+    /** 单个对外 procedure 的静态元数据；`idempotent` 为 true 表示可安全重试。 */
+    public record ProcedureInfo(String kind, boolean stream, boolean idempotent) {}
+
+    /** 单次调用附加选项：支持逐次透传请求头（如 `Idempotency-Key`、`X-Password-Confirmation`）。 */
+    public record CallOptions(Map<String, String> headers) {
+        public static final CallOptions EMPTY = new CallOptions(Map.of());
+
+        public CallOptions {
+            headers = headers == null ? Map.of() : Map.copyOf(headers);
+        }
+
+        public static CallOptions headers(Map<String, String> headers) {
+            return new CallOptions(headers);
+        }
+
+        public CallOptions withHeader(String name, String value) {
+            Map<String, String> merged = new LinkedHashMap<>(this.headers);
+            merged.put(name, value);
+            return new CallOptions(merged);
+        }
+
+        public CallOptions withIdempotencyKey(String key) {
+            return withHeader("Idempotency-Key", key);
+        }
+
+        public CallOptions withPasswordConfirmation(String token) {
+            return withHeader("X-Password-Confirmation", token);
+        }
+    }
+
     /** 一次失败的调用：`ErrorBody` 的全部字段；断线时 status 是 0，code 是 rpc_disconnected。 */
     public static final class RpcException extends RuntimeException {
         private static final long serialVersionUID = 1L;
@@ -80,12 +110,17 @@
         this.transport = transport;
     }
 
-    private RpcResponse send(String name, Object input) {
+    private RpcResponse send(String name, Object input, CallOptions options) {
         byte[] body = MAPPER.writeValueAsBytes(input);
-        Map<String, String> headers = Map.of("Content-Type", "application/json", "X-Kxed-Api", Integer.toString(API_VERSION));
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/json");
+        headers.put("X-Kxed-Api", Integer.toString(API_VERSION));
+        if (options != null) {
+            headers.putAll(options.headers());
+        }
         RpcResponse response;
         try {
-            response = transport.post(name, body, headers);
+            response = transport.post(name, body, Map.copyOf(headers));
         } catch (IOException error) {
             throw RpcException.disconnected(error.getMessage());
         } catch (InterruptedException error) {
@@ -110,8 +145,8 @@
         return response.contentType().startsWith("text/event-stream");
     }
 
-    private <T> T call(String name, Object input, TypeReference<T> type) {
-        RpcResponse response = send(name, input);
+    private <T> T call(String name, Object input, CallOptions options, TypeReference<T> type) {
+        RpcResponse response = send(name, input, options);
         try (InputStream stream = response.body()) {
             if (isStream(response)) throw new RpcException(0, "rpc_stream_expected", name + " returns a stream", Map.of(), MAPPER.missingNode(), MAPPER.missingNode(), null, null);
             return MAPPER.readValue(stream.readAllBytes(), type);
@@ -120,8 +155,8 @@
         }
     }
 
-    private <T> Flow.Publisher<T> stream(String name, Object input, TypeReference<T> type) {
-        return subscriber -> subscriber.onSubscribe(new FrameSubscription<>(this, name, input, type, subscriber));
+    private <T> Flow.Publisher<T> stream(String name, Object input, CallOptions options, TypeReference<T> type) {
+        return subscriber -> subscriber.onSubscribe(new FrameSubscription<>(this, name, input, options, type, subscriber));
     }
 
     /** 首次 request 时在虚拟线程里发请求并逐帧读 SSE；item 按 demand 下发，error 与断线走 onError，done 走 onComplete。 */
@@ -129,6 +164,7 @@
         private final KxedRpc client;
         private final String name;
         private final Object input;
+        private final CallOptions options;
         private final TypeReference<T> type;
         private final Flow.Subscriber<? super T> subscriber;
         private long demand;
@@ -136,10 +172,11 @@
         private volatile boolean cancelled;
         private volatile InputStream body;
 
-        FrameSubscription(KxedRpc client, String name, Object input, TypeReference<T> type, Flow.Subscriber<? super T> subscriber) {
+        FrameSubscription(KxedRpc client, String name, Object input, CallOptions options, TypeReference<T> type, Flow.Subscriber<? super T> subscriber) {
             this.client = client;
             this.name = name;
             this.input = input;
+            this.options = options;
             this.type = type;
             this.subscriber = subscriber;
         }
@@ -178,7 +215,7 @@
 
         private void run() {
             try {
-                RpcResponse response = client.send(name, input);
+                RpcResponse response = client.send(name, input, options);
                 body = response.body();
                 if (!isStream(response)) {
                     T value = MAPPER.readValue(body.readAllBytes(), type);
