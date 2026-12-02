@@ -1,8 +1,8 @@
-use super::{as_user, state};
+use super::{anonymous, as_user, state};
 use crate::procedure::{
     error_code, error_codes, execute, find, mutation, query, validate_error_codes,
-    verify_recent_auth, AppCtxProcedures, CallMeta, Caller, ProcedureLayers, RecentAuthVerifier,
-    AUTH_PASSWORD_CONFIRMATION_REQUIRED,
+    verify_recent_auth, AppCtxProcedures, CallMeta, CallRequest, Caller, Capabilities, Origin,
+    ProcedureLayers, RecentAuthVerifier, Session, AUTH_PASSWORD_CONFIRMATION_REQUIRED,
 };
 use kxed_core::{AppCtx, AppErr, Identity, StatusCode};
 use std::sync::Arc;
@@ -109,4 +109,56 @@ fn the_public_view_carries_idempotency_recent_auth_and_declared_errors() {
         .iter()
         .any(|code| code.code == "seat_taken" && code.status == 409));
     assert_eq!(validate_error_codes(), Ok(()));
+}
+
+#[tokio::test]
+async fn reject_decode_error_runs_full_admission_including_recent_auth() {
+    let state = state();
+    state
+        .insert("test", Arc::new(OnlyToken) as Arc<dyn RecentAuthVerifier>)
+        .unwrap();
+    let bad_decode = AppErr::bad_request("malformed protobuf").with_code("invalid_json");
+
+    let anon = Session::open(
+        anonymous(&state),
+        Origin::Remote { client_ip: None },
+        None,
+        Capabilities::GRPC,
+    )
+    .unwrap();
+    let unauth = anon
+        .reject_decode_error(
+            CallRequest::new("close_account", serde_json::Value::Null),
+            bad_decode.clone(),
+        )
+        .await;
+    assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
+
+    let authed = Session::open(
+        as_user(&state, "ann"),
+        Origin::Remote { client_ip: None },
+        None,
+        Capabilities::GRPC,
+    )
+    .unwrap();
+    let stale = authed
+        .reject_decode_error(
+            CallRequest::new("close_account", serde_json::Value::Null),
+            bad_decode.clone(),
+        )
+        .await;
+    assert_eq!(stale.status(), StatusCode::FORBIDDEN);
+    assert_eq!(stale.code(), Some("auth_password_confirmation_required"));
+
+    let fresh = authed
+        .reject_decode_error(
+            CallRequest::new("close_account", serde_json::Value::Null).with_meta(CallMeta {
+                confirmation: Some("fresh".into()),
+                ..CallMeta::default()
+            }),
+            bad_decode,
+        )
+        .await;
+    assert_eq!(fresh.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(fresh.code(), Some("invalid_json"));
 }

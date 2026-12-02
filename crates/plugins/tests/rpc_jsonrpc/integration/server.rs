@@ -146,3 +146,55 @@ async fn batch_and_notification_semantics_match_jsonrpc_spec() {
 
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn omitted_params_preserve_defaults_while_explicit_null_fails_and_unit_succeeds() {
+    let mut running = boot(JsonRpcPlugin::new()).await;
+    let http = with_test_context(running.http().unwrap(), running.app_state());
+
+    // 省略 params -> 触发默认对象并保留自定义默认值 page=7。
+    let (status, omitted) = post_json(
+        &http,
+        "/jsonrpc",
+        &[],
+        &json!({ "jsonrpc": "2.0", "id": 1, "method": "jrpc.default_page" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(omitted.unwrap()["result"], 7);
+
+    // 显式 "params": null -> 不静默转成 {}，返回 -32602。
+    let (status, explicit_null) = post_json(
+        &http,
+        "/jsonrpc",
+        &[],
+        &json!({ "jsonrpc": "2.0", "id": 2, "method": "jrpc.default_page", "params": null }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(explicit_null.unwrap()["error"]["code"], -32602);
+
+    // 无参 () procedure：省略、null、[] 均成功。
+    for (id, payload) in [
+        (
+            3,
+            json!({ "jsonrpc": "2.0", "id": 3, "method": "jrpc.ping" }),
+        ),
+        (
+            4,
+            json!({ "jsonrpc": "2.0", "id": 4, "method": "jrpc.ping", "params": null }),
+        ),
+        (
+            5,
+            json!({ "jsonrpc": "2.0", "id": 5, "method": "jrpc.ping", "params": [] }),
+        ),
+    ] {
+        let (status, reply) = post_json(&http, "/jsonrpc", &[], &payload).await;
+        assert_eq!(status, StatusCode::OK);
+        let body = reply.unwrap();
+        assert_eq!(body["id"], id);
+        assert_eq!(body["result"], "pong");
+    }
+
+    running.shutdown().await.unwrap();
+}

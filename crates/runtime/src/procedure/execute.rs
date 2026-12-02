@@ -63,8 +63,16 @@ async fn run<P: Procedure>(
     caller: Caller,
     input: P::Input,
 ) -> Result<(Admitted, P::Output), AppErr> {
-    let governance = caller.effective_governance();
     let admitted = admit(ctx, &caller, P::descriptor()).await?;
+    run_admitted::<P>(admitted, caller, input).await
+}
+
+async fn run_admitted<P: Procedure>(
+    admitted: Admitted,
+    caller: Caller,
+    input: P::Input,
+) -> Result<(Admitted, P::Output), AppErr> {
+    let governance = caller.effective_governance();
     check_input(&admitted, &input).await?;
     let invoke = P::invoke(&admitted.scope, input, admitted.checks);
     let governed = super::governance::within_governance(governance, invoke);
@@ -133,9 +141,10 @@ async fn wire_call<P: Procedure>(
     if let Some(remote) = remote_for::<P>(&ctx, &caller).await? {
         return remote.call(descriptor.name, input).await;
     }
+    let admitted = admit(&ctx, &caller, descriptor).await?;
     let key = descriptor.bind.then(|| input.get("id").cloned()).flatten();
     let input = decode::<P::Input>(input)?;
-    let (admitted, output) = run::<P>(&ctx, caller, input).await?;
+    let (admitted, output) = run_admitted::<P>(admitted, caller, input).await?;
     let wire = output.into_wire(descriptor.kind)?;
     let WireOutput::Stream(stream) = wire else {
         return Ok(wire);

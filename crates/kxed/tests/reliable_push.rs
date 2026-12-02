@@ -15,14 +15,18 @@ use tokio_tungstenite::tungstenite::Message;
 
 /// loopback 临时端口与内存 SQLite Task 存储，不读工作目录的配置文件与进程环境变量。
 fn config() -> ConfigLoader {
-    ConfigLoader::testing()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
-        .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.udp.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
-        .expect("ephemeral config overrides")
+    [
+        ("fabric.cluster.bind", "127.0.0.1:0"),
+        ("fabric.gossip.bind", "127.0.0.1:0"),
+        ("server.http.bind", "127.0.0.1:0"),
+        ("server.tcp.bind", "127.0.0.1:0"),
+        ("server.udp.bind", "127.0.0.1:0"),
+        ("tasks.storage.url", "sqlite::memory:"),
+    ]
+    .into_iter()
+    .fold(ConfigLoader::testing(), |l, (k, v)| {
+        l.with_override(k, v).expect("ephemeral config override")
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -32,7 +36,7 @@ pub struct Said {
 
 #[derive(Debug, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]
 pub struct RoomInput {
-    #[garde(length(chars, min = 1, max = 8))]
+    #[garde(length(chars, min = 1, max = 16))]
     pub id: String,
 }
 
@@ -48,7 +52,25 @@ async fn say(ctx: &AppCtx) -> Result<(), AppErr> {
     Ok(())
 }
 
-#[subscription(name = "rp_it.room", topic = "rp.{id}", emits = Said, delivery = "reliable", public)]
+#[derive(Debug, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]
+pub struct SayIn {
+    #[garde(length(chars, min = 1, max = 16))]
+    pub id: String,
+    #[garde(length(chars, min = 1, max = 32))]
+    pub text: String,
+}
+
+#[mutation(name = "rp_it.say_in", public)]
+async fn say_in(ctx: &AppCtx, input: SayIn) -> Result<(), AppErr> {
+    ctx.publish::<Said>(&input.id, Said { text: input.text })
+        .await?;
+    Ok(())
+}
+
+#[subscription(
+    name = "rp_it.room", topic = "rp.{id}", emits = Said,
+    delivery = "reliable", public, get = "/api/rp/rooms/{id}/events"
+)]
 async fn room(_ctx: &AppCtx, _input: RoomInput) -> Result<Streamed<Said>, AppErr> {
     Ok(Streamed::new(futures_util::stream::pending()))
 }
@@ -206,4 +228,120 @@ async fn a_reliable_subscription_refuses_to_start_without_the_plugin() {
         text.contains("reliable"),
         "the error names the missing plugin: {text}"
     );
+}
+
+type SseStream = (
+    futures_util::stream::BoxStream<'static, Result<bytes::Bytes, reqwest::Error>>,
+    String,
+);
+
+async fn next_sse((stream, buf): &mut SseStream) -> (Option<u64>, Option<u64>, String) {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+        loop {
+            if let Some(pos) = buf.find("\n\n") {
+                let block: String = buf.drain(..pos + 2).collect();
+                if block.lines().any(|l| l == "event: item") {
+                    let id = block
+                        .lines()
+                        .find_map(|l| l.strip_prefix("id: ")?.parse().ok());
+                    let data = block
+                        .lines()
+                        .find_map(|l| l.strip_prefix("data: "))
+                        .unwrap();
+                    let f: Value = serde_json::from_str(data).unwrap();
+                    let text = f["payload"]["text"].as_str().unwrap().into();
+                    return (id, f["seq"].as_u64(), text);
+                }
+                continue;
+            }
+            let chunk = stream.next().await.expect("sse open").expect("chunk");
+            buf.push_str(std::str::from_utf8(&chunk).unwrap());
+        }
+    })
+    .await
+    .expect("sse item in time")
+}
+
+async fn open_sse(
+    http: &reqwest::Client,
+    addr: SocketAddr,
+    room_id: &str,
+    use_post: bool,
+    last_id: Option<&str>,
+) -> reqwest::Response {
+    let mut req = if use_post {
+        http.post(format!("http://{addr}/_rpc/rp_it.room"))
+            .header("content-type", "application/json")
+            .body(json!({ "id": room_id }).to_string())
+    } else {
+        http.get(format!("http://{addr}/api/rp/rooms/{room_id}/events"))
+    };
+    if let Some(id) = last_id {
+        req = req.header("last-event-id", id);
+    }
+    req.send().await.expect("sse request")
+}
+
+async fn say_room(http: &reqwest::Client, addr: SocketAddr, room_id: &str, text: &str) {
+    let resp = http
+        .post(format!("http://{addr}/_rpc/rp_it.say_in"))
+        .header("last-event-id", "not-a-seq")
+        .json(&json!({ "id": room_id, "text": text }))
+        .send()
+        .await
+        .expect("publish");
+    assert_eq!(resp.status(), 200);
+}
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn http_sse_get_and_post_resume_from_last_event_id_and_reject_bad_cursors() {
+    let cfg = config()
+        .with_override("reliable_push.retention", 2)
+        .unwrap();
+    let running = App::new()
+        .config(cfg)
+        .plugin(ReliablePushPlugin::new())
+        .start()
+        .await
+        .expect("start");
+    let addr = running.http_addr();
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+    let open = |room_id: &'static str, use_post: bool, last_id: Option<&'static str>| {
+        open_sse(&http, addr, room_id, use_post, last_id)
+    };
+    for (room_id, use_post) in [("sse-get", false), ("sse-post", true)] {
+        let r1 = open(room_id, use_post, None).await;
+        assert_eq!(r1.status(), 200);
+        let mut s1 = (r1.bytes_stream().boxed(), String::new());
+        say_room(&http, addr, room_id, "m1").await;
+        assert_eq!(next_sse(&mut s1).await, (Some(1), Some(1), "m1".into()));
+        drop(s1);
+        for text in ["m2", "m3"] {
+            say_room(&http, addr, room_id, text).await;
+        }
+        let r2 = open(room_id, use_post, Some("1")).await;
+        assert_eq!(r2.status(), 200);
+        let mut s2 = (r2.bytes_stream().boxed(), String::new());
+        let (i2, i3) = (next_sse(&mut s2).await, next_sse(&mut s2).await);
+        say_room(&http, addr, room_id, "m4").await;
+        let i4 = next_sse(&mut s2).await;
+        let expect = [(2, "m2"), (3, "m3"), (4, "m4")].map(|(n, t)| (Some(n), Some(n), t.into()));
+        assert_eq!([i2, i3, i4], expect);
+        drop(s2);
+        let r3 = open(room_id, use_post, Some("4")).await;
+        assert_eq!(r3.status(), 200);
+        let mut s3 = (r3.bytes_stream().boxed(), String::new());
+        say_room(&http, addr, room_id, "m5").await;
+        assert_eq!(next_sse(&mut s3).await, (Some(5), Some(5), "m5".into()));
+        drop(s3);
+        for (cursor, status, code) in [
+            ("not-a-seq", 400, "invalid_last_event_id"),
+            ("1", 503, "topic_lagged"),
+        ] {
+            let resp = open(room_id, use_post, Some(cursor)).await;
+            assert_eq!(resp.status().as_u16(), status);
+            assert_eq!(resp.json::<Value>().await.unwrap()["error"], code);
+        }
+    }
+    running.shutdown().await.unwrap();
 }

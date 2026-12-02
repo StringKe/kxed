@@ -194,8 +194,11 @@ async fn dispatch_call(
             JsonRpcResponse::err(id, error)
         });
     };
+    let input_omitted = parsed.params.is_none();
     let input = adapt_params(parsed.params, registration.descriptor.input);
-    let request = CallRequest::new(resolved.into_owned(), input).with_meta(meta);
+    let request = CallRequest::new(resolved.into_owned(), input)
+        .with_meta(meta)
+        .with_omitted_input(input_omitted);
     let outcome = session.call(request).await;
     let id = parsed.id?;
     let response = match outcome {

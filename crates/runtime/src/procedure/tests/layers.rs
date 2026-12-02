@@ -10,9 +10,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 /// 测试用的配额：整个测试里最多放行这么多次。
-struct Quota(u32);
+pub(super) struct Quota(pub(super) u32);
 
-const ONE: Quota = Quota(1);
+pub(super) const ONE: Quota = Quota(1);
 
 #[mutation(rate_limit = ONE)]
 async fn export(_ctx: &AppCtx) -> Result<u32, AppErr> {

@@ -80,11 +80,7 @@ async fn lossy_transports_carry_only_idempotent_calls_and_lossy_streams() {
 
 #[tokio::test]
 async fn reliable_streams_need_a_transport_that_resumes() {
-    for capabilities in [
-        Capabilities::HTTP,
-        Capabilities::TAURI,
-        Capabilities::LIVECELL,
-    ] {
+    for capabilities in [Capabilities::TAURI, Capabilities::LIVECELL] {
         assert!(
             unsupported(carried(capabilities, "test.session_ledger").await),
             "{}",
@@ -97,7 +93,7 @@ async fn reliable_streams_need_a_transport_that_resumes() {
             capabilities.name
         );
     }
-    for capabilities in [Capabilities::WS, Capabilities::TCP] {
+    for capabilities in [Capabilities::HTTP, Capabilities::WS, Capabilities::TCP] {
         assert_eq!(
             carried(capabilities, "test.session_ledger").await,
             Ok(()),

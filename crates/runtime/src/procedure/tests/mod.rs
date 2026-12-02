@@ -1,4 +1,5 @@
 mod access;
+mod consistency;
 mod contract;
 mod events;
 mod governance;

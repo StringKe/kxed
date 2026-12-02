@@ -27,7 +27,7 @@ pub(super) async fn merge(
         let name = (declaration.name)().into_owned();
         let live = bus.inner().subscribe(ctx.clone(), topic.clone()).await?;
         let reliable = descriptor.delivery == Delivery::Reliable;
-        let mut after = 0u64;
+        let mut after = resume_from.unwrap_or(0);
         let mut prefix = Vec::new();
         if reliable {
             let Some(push) = ctx.state::<SharedReliablePush>() else {

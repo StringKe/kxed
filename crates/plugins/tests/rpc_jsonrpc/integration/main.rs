@@ -118,6 +118,23 @@ async fn hidden_job(_ctx: &AppCtx) -> Result<bool, AppErr> {
     Ok(true)
 }
 
+fn default_page() -> u32 {
+    7
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, garde::Validate, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DefaultPageInput {
+    #[garde(skip)]
+    #[serde(default = "default_page")]
+    pub(crate) page: u32,
+}
+
+#[query(name = "jrpc.default_page", public)]
+async fn default_page_query(_ctx: &AppCtx, input: DefaultPageInput) -> Result<u32, AppErr> {
+    Ok(input.page)
+}
+
 #[subscription(name = "jrpc.events", public)]
 async fn events(_ctx: &AppCtx) -> Result<Streamed<u64>, AppErr> {
     Ok(Streamed::new(futures_util::stream::iter([Ok(1_u64)])))

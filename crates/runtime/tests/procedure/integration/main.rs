@@ -1,6 +1,7 @@
 //! 阶段 2 的 `/_rpc` 集成用例。测试用的 procedure 在 `main.rs` 登记，覆盖 query、mutation、流、`public`、`UploadRef` 与 `int64` 字段。
 
 mod config;
+mod consistency;
 mod describe;
 mod http;
 mod lifecycle;

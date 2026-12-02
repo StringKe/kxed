@@ -288,8 +288,8 @@ pub(crate) fn parse_call_object(value: Value) -> Result<ParsedCall, Box<JsonRpcR
         ));
     }
     let params = match object.remove("params") {
-        None | Some(Value::Null) => None,
-        Some(value @ (Value::Object(_) | Value::Array(_))) => Some(value),
+        None => None,
+        Some(value @ (Value::Null | Value::Object(_) | Value::Array(_))) => Some(value),
         Some(_) => {
             return Err(invalid_request(
                 reply_id,

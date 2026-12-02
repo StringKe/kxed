@@ -116,7 +116,8 @@ async fn serve(
         &headers,
         endpoint.descriptor.name.to_owned(),
         input,
-        endpoint.descriptor.kind,
+        false,
+        endpoint.descriptor,
         endpoint.status,
     )
     .await
@@ -143,7 +144,7 @@ fn assemble_input(
     let base = if is_get {
         Value::Null
     } else {
-        decode_body(headers, body, cookie, false)?
+        decode_body(headers, body, cookie, false)?.0
     };
     let mut query_pairs = Vec::new();
     if let Some(query) = uri.query().filter(|query| !query.is_empty()) {

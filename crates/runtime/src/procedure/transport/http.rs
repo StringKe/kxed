@@ -4,7 +4,7 @@ use super::config::RpcConfig;
 use super::stream::sse;
 use crate::procedure::registry::find_visible;
 use crate::procedure::{
-    CallMeta, CallRequest, Capabilities, Origin, ProcedureKind, ProcedureLayers,
+    CallMeta, CallRequest, Capabilities, Delivery, Origin, ProcedureDescriptor, ProcedureLayers,
     ProcedureRegistration, Session, WireOutput, CONFIRMATION_HEADER,
 };
 use axum::extract::{Path, State};
@@ -17,6 +17,7 @@ use serde_json::Value;
 use std::sync::Arc;
 
 const JSON: &str = "application/json";
+const LAST_EVENT_ID_HEADER: &str = "last-event-id";
 
 /// `ProcedurePlugin` 启动时发布的只读状态，供 HTTP 路由和传输会话读取。
 pub struct RpcState {
@@ -94,11 +95,20 @@ async fn call(
     if let Err(error) = transport_checks(&state, &method, &headers, &uri, cookie) {
         return error.into_response();
     }
-    let input = match decode_body(&headers, &body, cookie, true) {
+    let (input, input_omitted) = match decode_body(&headers, &body, cookie, true) {
         Ok(input) => input,
         Err(error) => return error.into_response(),
     };
-    call_session(ctx, &headers, name, input, registration.descriptor.kind).await
+    call_session_with_status(
+        ctx,
+        &headers,
+        name,
+        input,
+        input_omitted,
+        registration.descriptor,
+        None,
+    )
+    .await
 }
 
 pub(crate) fn is_cookie_caller(ctx: &AppCtx) -> bool {
@@ -106,27 +116,26 @@ pub(crate) fn is_cookie_caller(ctx: &AppCtx) -> bool {
         .is_some_and(|identity| identity.is_cookie_session())
 }
 
-pub(crate) async fn call_session(
-    ctx: AppCtx,
-    headers: &HeaderMap,
-    name: String,
-    input: Value,
-    kind: ProcedureKind,
-) -> Response {
-    call_session_with_status(ctx, headers, name, input, kind, None).await
-}
-
 pub(crate) async fn call_session_with_status(
     ctx: AppCtx,
     headers: &HeaderMap,
     name: String,
     input: Value,
-    kind: ProcedureKind,
+    input_omitted: bool,
+    descriptor: &'static ProcedureDescriptor,
     status: Option<StatusCode>,
 ) -> Response {
     let idempotency_key = match IdempotencyKeyHeader::client_key(headers) {
         Ok(key) => key.map(Into::into),
         Err(error) => return error.into_response(),
+    };
+    let resume_from = if descriptor.stream && descriptor.delivery == Delivery::Reliable {
+        match resume_from_headers(headers) {
+            Ok(seq) => seq,
+            Err(error) => return error.into_response(),
+        }
+    } else {
+        None
     };
     let text = |header: &str| headers.get(header).and_then(|value| value.to_str().ok());
     let meta = CallMeta {
@@ -142,7 +151,10 @@ pub(crate) async fn call_session_with_status(
         Ok(session) => session,
         Err(error) => return error.into_response(),
     };
-    let request = CallRequest::new(name, input).with_meta(meta);
+    let request = CallRequest::new(name, input)
+        .with_omitted_input(input_omitted)
+        .with_meta(meta)
+        .resume_from(resume_from);
     match session.call(request).await {
         Ok(WireOutput::Value(value)) => match status {
             Some(StatusCode::NO_CONTENT) if value.is_null() => {
@@ -151,7 +163,7 @@ pub(crate) async fn call_session_with_status(
             Some(code) => (code, Json(value)).into_response(),
             None => Json(value).into_response(),
         },
-        Ok(WireOutput::Stream(stream)) => sse(stream, kind),
+        Ok(WireOutput::Stream(stream)) => sse(stream, descriptor.kind),
         Err(error) => error.into_response(),
     }
 }
@@ -187,7 +199,7 @@ pub(crate) fn decode_body(
     body: &[u8],
     cookie: bool,
     require_json_when_empty: bool,
-) -> Result<Value, AppErr> {
+) -> Result<(Value, bool), AppErr> {
     match headers.get(CONTENT_TYPE) {
         Some(kind) => {
             let kind = kind.to_str().unwrap_or_default();
@@ -197,20 +209,22 @@ pub(crate) fn decode_body(
             }
         }
         None if cookie && (require_json_when_empty || !body.is_empty()) => {
-            return Err(unsupported_media())
+            return Err(unsupported_media());
         }
         None => {}
     }
     if body.is_empty() {
-        return Ok(Value::Null);
+        return Ok((Value::Null, true));
     }
-    serde_json::from_slice(body).map_err(|error| {
-        AppErr::new(
-            StatusCode::BAD_REQUEST,
-            format!("the request body is not JSON: {error}"),
-        )
-        .with_code("invalid_json")
-    })
+    serde_json::from_slice(body)
+        .map(|value| (value, false))
+        .map_err(|error| {
+            AppErr::new(
+                StatusCode::BAD_REQUEST,
+                format!("the request body is not JSON: {error}"),
+            )
+            .with_code("invalid_json")
+        })
 }
 
 fn unsupported_media() -> AppErr {
@@ -219,6 +233,23 @@ fn unsupported_media() -> AppErr {
         "procedure HTTP endpoints take application/json",
     )
     .with_code("unsupported_media_type")
+}
+
+fn resume_from_headers(headers: &HeaderMap) -> Result<Option<u64>, AppErr> {
+    let Some(value) = headers.get(LAST_EVENT_ID_HEADER) else {
+        return Ok(None);
+    };
+    let raw = value.to_str().map_err(|_| invalid_last_event_id())?.trim();
+    let seq = raw.parse::<u64>().map_err(|_| invalid_last_event_id())?;
+    Ok(Some(seq))
+}
+
+fn invalid_last_event_id() -> AppErr {
+    AppErr::new(
+        StatusCode::BAD_REQUEST,
+        "Last-Event-ID must be a non-negative integer sequence number",
+    )
+    .with_code("invalid_last_event_id")
 }
 
 fn method_not_allowed() -> Response {

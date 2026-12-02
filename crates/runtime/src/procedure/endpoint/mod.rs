@@ -1,6 +1,7 @@
 //! 传输适配器进入契约的唯一入口：适配器只负责连接、凭据、编解码、关联与背压，取出凭据后开一个 [`Session`]，每个调用经 [`Session::call`] 或 [`Session::frames`] 走同一条流水线；授权、校验、限流、幂等与流复查都在这里。
 
 mod events;
+mod input;
 
 use super::registry::{find_visible, plugin_builtins_active};
 use super::{
@@ -39,7 +40,7 @@ pub struct Capabilities {
 }
 
 impl Capabilities {
-    pub const HTTP: Self = Self::reliable("http", Connection::PerCall, false, true, false);
+    pub const HTTP: Self = Self::reliable("http", Connection::PerCall, false, true, true);
     pub const MCP: Self = Self::reliable("mcp", Connection::PerCall, false, false, false);
     pub const JSONRPC: Self = Self::reliable("jsonrpc", Connection::PerCall, true, false, false);
     pub const GRPC: Self = Self::reliable("grpc", Connection::PerCall, true, true, false);
@@ -85,6 +86,7 @@ pub struct CallRequest {
     pub meta: CallMeta,
     /// `delivery = reliable` 的订阅断线重连时，客户端已经收到的最后一个序号。
     pub resume_from: Option<u64>,
+    input_omitted: bool,
     dry_run: bool,
     expected_version: Option<i64>,
 }
@@ -96,9 +98,17 @@ impl CallRequest {
             input,
             meta: CallMeta::default(),
             resume_from: None,
+            input_omitted: false,
             dry_run: false,
             expected_version: None,
         }
+    }
+
+    /// 标记调用方省略了入参（空体或缺省字段），仅此时允许对非空对象入参补 `{}`。
+    #[must_use]
+    pub fn with_omitted_input(mut self, omitted: bool) -> Self {
+        self.input_omitted = omitted;
+        self
     }
 
     #[must_use]
@@ -178,31 +188,18 @@ impl Session {
 
     /// 值或流；流已带身份复查与 drain 感知，结束原因编成最后一个 `Err`。
     pub async fn call(&self, request: CallRequest) -> Result<WireOutput, AppErr> {
-        let api_version = Self::check_api_version(&self.ctx, request.meta.api_version);
-        let rpc = self.ctx.state::<Arc<RpcState>>();
-        let state = rpc.as_deref().map(Arc::as_ref);
-        let plugin_builtins = state.map_or_else(plugin_builtins_active, RpcState::plugin_builtins);
-        let Some(registration) = find_visible(&request.name, plugin_builtins) else {
-            api_version?;
-            return Err(AppErr::not_found());
+        let (registration, caller) = self.prepare(&request)?;
+        let input = if request.input_omitted
+            && request.input.is_null()
+            && input::expects_object(registration.descriptor)
+        {
+            Value::Object(serde_json::Map::new())
+        } else {
+            request.input
         };
-        let mut meta = request.meta;
-        meta.transport = self.capabilities.name;
-        let caller = Caller::from_session(self.origin.clone(), self.credential.clone())
-            .with_meta(meta)
-            .with_dry_run(request.dry_run)
-            .with_expected_version(request.expected_version);
-        if let Err(error) = api_version.and_then(|()| self.carries(registration.descriptor)) {
-            super::metrics::call(
-                registration.descriptor.name,
-                super::metrics::Labels::of(&caller),
-                Some(&error),
-            );
-            return Err(error);
-        }
-        let events = request.input.clone();
+        let events = input.clone();
         let resume_from = request.resume_from;
-        match (registration.call)(self.ctx.clone(), caller, request.input).await? {
+        match (registration.call)(self.ctx.clone(), caller, input).await? {
             WireOutput::Stream(stream) => {
                 let stream = events::merge(
                     &self.ctx,
@@ -216,6 +213,51 @@ impl Session {
             }
             value => Ok(value),
         }
+    }
+
+    /// 适配器在输入解码失败时走同一套完整入口准入（含版本、能力、身份、暴露、授权、近期认证与入口层）；准入拒绝优先于解码错误返回。
+    pub async fn reject_decode_error(&self, request: CallRequest, decode_error: AppErr) -> AppErr {
+        let (registration, caller) = match self.prepare(&request) {
+            Ok(prepared) => prepared,
+            Err(error) => return error,
+        };
+        let labels = super::metrics::Labels::of(&caller);
+        let outcome =
+            match super::auth::gate::admit(&self.ctx, &caller, registration.descriptor).await {
+                Ok(_) => decode_error,
+                Err(error) => error,
+            };
+        super::metrics::call(registration.descriptor.name, labels, Some(&outcome));
+        outcome
+    }
+
+    fn prepare(
+        &self,
+        request: &CallRequest,
+    ) -> Result<(&'static super::ProcedureRegistration, Caller), AppErr> {
+        let api_version = Self::check_api_version(&self.ctx, request.meta.api_version);
+        let rpc = self.ctx.state::<Arc<RpcState>>();
+        let state = rpc.as_deref().map(Arc::as_ref);
+        let plugin_builtins = state.map_or_else(plugin_builtins_active, RpcState::plugin_builtins);
+        let Some(registration) = find_visible(&request.name, plugin_builtins) else {
+            api_version?;
+            return Err(AppErr::not_found());
+        };
+        let mut meta = request.meta.clone();
+        meta.transport = self.capabilities.name;
+        let caller = Caller::from_session(self.origin.clone(), self.credential.clone())
+            .with_meta(meta)
+            .with_dry_run(request.dry_run)
+            .with_expected_version(request.expected_version);
+        if let Err(error) = api_version.and_then(|()| self.carries(registration.descriptor)) {
+            super::metrics::call(
+                registration.descriptor.name,
+                super::metrics::Labels::of(&caller),
+                Some(&error),
+            );
+            return Err(error);
+        }
+        Ok((registration, caller))
     }
 
     /// 与 [`Session::call`] 相同，结果摊成 `item`、`error`、`done` 帧，适配器只做编码。

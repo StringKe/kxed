@@ -5,6 +5,20 @@ use kxed_core::AppErr;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
+/// 区分 WS 帧里省略 `input` 与显式传入 `null`。
+#[derive(Debug, Default)]
+pub enum FrameInput {
+    #[default]
+    Omitted,
+    Present(Value),
+}
+
+impl<'de> Deserialize<'de> for FrameInput {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Value::deserialize(deserializer).map(Self::Present)
+    }
+}
+
 /// 客户端上行的一帧。`corr` 由客户端生成，服务端原样回显，不去重。
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -13,7 +27,7 @@ pub enum ClientFrame {
         corr: u64,
         name: String,
         #[serde(default)]
-        input: Value,
+        input: FrameInput,
         #[serde(default)]
         idempotency_key: Option<String>,
         #[serde(default)]

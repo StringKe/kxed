@@ -882,6 +882,7 @@ async fn notes(ctx: &AppCtx, input: ListInput) -> Result<Collection<note::Model>
 | Cookie 会话写请求跨站且 `Origin` 不在 CORS 白名单（跨源 SPA 请用 Bearer 令牌） | 403 | `rpc_cross_site_denied` |
 | Cookie 请求漏传 `Content-Type`，或请求的 `Content-Type` 不是 `application/json` | 415 | `unsupported_media_type` |
 | `Idempotency-Key` 为空或含不可见非 ASCII 字符 | 400 | `task_invalid_idempotency_key` |
+| 可靠 SSE 订阅的 `Last-Event-ID` 不是有效的非负整数序号 | 400 | `invalid_last_event_id` |
 | 客户端显式版本低于服务端 `rpc.min_api_version` | 426 | `rpc_upgrade_required` |
 | `/_rpc/ws` 上行帧类型未知或 JSON 结构损坏 | 400 | `rpc_invalid_frame` |
 
