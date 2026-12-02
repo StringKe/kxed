@@ -301,20 +301,3 @@ pub(super) fn scrub(text: &str, secrets: &[String]) -> String {
     }
     scrubbed
 }
-
-/// `--all` 时把配置值叠在缺省值上，与 typed section 的合并顺序相同：配置覆盖缺省，对象逐键合并。
-pub(super) fn overlay(defaults: Value, configured: Value) -> Value {
-    match (defaults, configured) {
-        (Value::Object(mut base), Value::Object(top)) => {
-            for (key, value) in top {
-                let merged = match base.remove(&key) {
-                    Some(existing) => overlay(existing, value),
-                    None => value,
-                };
-                base.insert(key, merged);
-            }
-            Value::Object(base)
-        }
-        (_, configured) => configured,
-    }
-}

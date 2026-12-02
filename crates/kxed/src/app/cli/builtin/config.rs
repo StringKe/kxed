@@ -1,4 +1,4 @@
-use super::redact::{cell, flatten, is_under, key_path as path, overlay, Leaf, REDACTED};
+use super::redact::{cell, flatten, is_under, key_path as path, Leaf, REDACTED};
 use super::{config_error, flag, load, optional, ready, Builtin, BuiltinOutcome, CONFIG_CHECK};
 use crate::app::cli::exit::CONFIG as EX_CONFIG;
 use crate::app::App;
@@ -109,9 +109,9 @@ fn show(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
             None
         };
         let value = match configured {
-            Some(value) if all => overlay((check.defaults)(), value),
+            Some(value) if all => check.effective_value(&repository, value),
             Some(value) => value,
-            None if all && check.is_read_by(&readers) => (check.defaults)(),
+            None if all && check.is_read_by(&readers) => check.effective_defaults(&repository),
             None => continue,
         };
         // 嵌套 section 的键由它自己那一轮按自己的 secret_keys 输出，父 section 这里不重复也不泄露。

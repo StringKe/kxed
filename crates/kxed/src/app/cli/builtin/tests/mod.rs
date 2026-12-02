@@ -23,6 +23,7 @@ mod grpc;
 mod host;
 mod resource;
 mod secret_paths;
+mod section_defaults;
 mod show;
 
 pub(super) async fn call(builtin: &Builtin, app: App, args: ParsedArgs) -> BuiltinOutcome {

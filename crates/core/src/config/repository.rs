@@ -170,6 +170,10 @@ impl ConfigRepository {
         })
     }
 
+    pub(super) fn section_default(&self, namespace: &str) -> Option<Value> {
+        self.inner.section_defaults.get::<Value>(namespace).ok()
+    }
+
     /// 把 `T::defaults()` 与已加载的来源合并后反序列化并校验，结果按类型缓存；与 handler、plugin 上下文的 `config::<T>()` 同名同义。
     /// namespace 已被另一个类型认领、出现未知字段、值的类型不符或 `T::validate` 失败时返回 `ConfigError`。
     pub fn config<T>(&self) -> Result<Arc<T>, ConfigError>

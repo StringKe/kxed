@@ -41,35 +41,57 @@ impl SectionCheck {
         })
     }
 
-    /// 每个集群一致键的完整路径与生效值：不带 `*` 的键取配置值，没配时取缺省；带 `*` 的键按已配置的条目逐个展开，叶子没配时取 null。读过的 section 会被算作应用自用，调用方要在全部判定之后调用。
+    /// 编译期缺省值叠加 `ConfigLoader::with_section_default` 后的有效缺省值；不计入显式配置也不计入已读路径。
+    pub fn effective_defaults(&self, repository: &ConfigRepository) -> serde_json::Value {
+        match repository.section_default(self.namespace) {
+            Some(overrides) => overlay((self.defaults)(), overrides),
+            None => (self.defaults)(),
+        }
+    }
+
+    /// 把显式配置值叠在有效缺省值上（对象逐键合并，其余覆盖），与 typed section 的合并顺序一致。
+    pub fn effective_value(
+        &self,
+        repository: &ConfigRepository,
+        configured: serde_json::Value,
+    ) -> serde_json::Value {
+        overlay(self.effective_defaults(repository), configured)
+    }
+
+    /// 每个集群一致键的完整路径与生效值：不带 `*` 的键取配置值，没配时取叠加 `section_defaults` 后的缺省；带 `*` 的键按已配置与缺省条目展开，叶子没配时取 null。读过的 section 会被算作应用自用，调用方要在全部判定之后调用。
     pub fn cluster_values(
         &self,
         repository: &ConfigRepository,
     ) -> Vec<(String, serde_json::Value)> {
+        if self.cluster_consistent.is_empty() {
+            return Vec::new();
+        }
+        let defaults = self.effective_defaults(repository);
         let mut values = Vec::new();
         for key in self.cluster_consistent {
             let segments: Vec<&str> = key.split('.').collect();
             if segments.contains(&"*") {
-                let configured = repository
-                    .get::<serde_json::Value>(self.namespace)
-                    .unwrap_or_default();
+                let effective = match repository.get::<serde_json::Value>(self.namespace) {
+                    Ok(configured) => overlay(defaults.clone(), configured),
+                    Err(_) => defaults.clone(),
+                };
                 expand(
                     self.namespace.to_owned(),
-                    &configured,
+                    &effective,
                     &segments,
                     &mut values,
                 );
                 continue;
             }
             let path = format!("{}.{key}", self.namespace);
-            let effective = repository
-                .get::<serde_json::Value>(&path)
-                .unwrap_or_else(|_| {
-                    (self.defaults)()
-                        .pointer(&format!("/{}", segments.join("/")))
-                        .cloned()
-                        .unwrap_or_default()
-                });
+            let fallback = defaults
+                .pointer(&format!("/{}", segments.join("/")))
+                .cloned()
+                .unwrap_or_default();
+            let effective = match repository.get::<serde_json::Value>(&path) {
+                Ok(configured) => overlay(fallback, configured),
+                Err(_) => fallback,
+            };
             values.push((path, effective));
         }
         values
@@ -78,6 +100,22 @@ impl SectionCheck {
     /// 应用自己的 section 总是检查，缺必填项就在启动前失败；plugin 的 section 没有配置值时只有默认值，不在这里报缺省必填项，留给 plugin 启动时判定。
     fn checked(&self, repository: &ConfigRepository) -> bool {
         self.owners.is_empty() || repository.contains(self.namespace).unwrap_or(true)
+    }
+}
+
+fn overlay(base: serde_json::Value, top: serde_json::Value) -> serde_json::Value {
+    match (base, top) {
+        (serde_json::Value::Object(mut base), serde_json::Value::Object(top)) => {
+            for (key, value) in top {
+                let merged = match base.remove(&key) {
+                    Some(existing) => overlay(existing, value),
+                    None => value,
+                };
+                base.insert(key, merged);
+            }
+            serde_json::Value::Object(base)
+        }
+        (_, top) => top,
     }
 }
 
