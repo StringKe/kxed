@@ -21,12 +21,12 @@ flowchart TB
 ```toml
 [package]
 name = "guide-tasks"
-version = "0.0.6-alpha"
+version = "0.0.7-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.6-alpha"
+kxed = "0.0.7-alpha"
 ```
 
 第 2 步：新建 `src/jobs.rs`，定义任务输入 `WordCount` 和提交它的 HTTP 接口：
@@ -391,7 +391,7 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 
 ```toml
 [dev-dependencies]
-kxed = { version = "0.0.6-alpha", features = ["testing"] }
+kxed = { version = "0.0.7-alpha", features = ["testing"] }
 ```
 
 第 2 步：新建 `src/tests.rs`：

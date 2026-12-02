@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的可靠推送特性（单机开发用 `reliable-push`，生产多实例集群用 `reliable-push-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.6-alpha", features = ["reliable-push"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的可靠推送特性（单机开发用 `reliable-push`，生产多实例集群用 `reliable-push-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.7-alpha", features = ["reliable-push"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.6-alpha", features = ["reliable-push-redis"] }
+kxed = { version = "0.0.7-alpha", features = ["reliable-push-redis"] }
 ```
 
 在应用配置文件中设置保留日志后端与每个主题的缓存条数：

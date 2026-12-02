@@ -10,5 +10,5 @@ keywords = ["backend", "framework", "async", "websocket", "cluster"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
 
 [dependencies]
-kxed = { version = "=0.0.6-alpha", features = ["task-redis"] }
-kxed-runtime = { version = "=0.0.6-alpha", features = ["task-redis"] }
+kxed = { version = "=0.0.7-alpha", features = ["task-redis"] }
+kxed-runtime = { version = "=0.0.7-alpha", features = ["task-redis"] }

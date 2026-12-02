@@ -19,12 +19,12 @@ flowchart LR
 ```toml
 [package]
 name = "guide-dispatch"
-version = "0.0.6-alpha"
+version = "0.0.7-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.6-alpha"
+kxed = "0.0.7-alpha"
 ```
 
 第 2 步：新建 `src/review.rs`，定义业务错误 `ReviewError` 和带 `#[dispatch]` 的审核函数 `review`：

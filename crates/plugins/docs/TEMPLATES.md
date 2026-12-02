@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `templates` 特性（本地开发需要改模板即刻生效时改开 `templates-autoreload`；独立组装可依赖 `kxed-plugins = { version = "0.0.6-alpha", features = ["templates"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `templates` 特性（本地开发需要改模板即刻生效时改开 `templates-autoreload`；独立组装可依赖 `kxed-plugins = { version = "0.0.7-alpha", features = ["templates"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.6-alpha", features = ["templates"] }
+kxed = { version = "0.0.7-alpha", features = ["templates"] }
 ```
 
 在应用配置文件中指定模板目录（默认即为 `"templates"`）：

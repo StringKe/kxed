@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.7-alpha]
+
 ### 新增
 
 - **邮箱完整客户端与多账号/XOAUTH2 支持（`kxed`、`kxed-plugins`：`mail`、`mail-imap`、`mail-pop3`）**：
