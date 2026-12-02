@@ -15,6 +15,8 @@ pub(super) struct MountTurn {
     pub(super) reason: MountReason,
     pub(super) deadline: Instant,
     pub(super) locale: crate::Locale,
+    #[cfg(feature = "fly")]
+    pub(super) recovery: Option<super::recovery::Origin>,
 }
 
 impl MountTurn {
@@ -27,6 +29,8 @@ impl MountTurn {
             reason,
             deadline: Instant::now() + limit,
             locale,
+            #[cfg(feature = "fly")]
+            recovery: None,
         }
     }
 }
@@ -88,7 +92,7 @@ impl LivecellRuntime {
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
         let component = unwind::guarded_sync(|| (matched.factory)())
             .map_err(|_| MountError::Component(mount_panic(path, "construct")))?;
-        let mut ctx = MountCtx::new(
+        let ctx = MountCtx::new(
             path,
             matched.pattern,
             matched.params,
@@ -98,6 +102,16 @@ impl LivecellRuntime {
         )
         .with_language(self.inner.language(turn.locale.clone()))
         .with_runner(self.procedure_runner());
+        #[cfg(feature = "fly")]
+        let ctx = ctx.with_recovery(super::recovery::MountRecovery::new(
+            self.inner.recovery_keys(),
+            &page,
+            path,
+            query,
+            &viewer,
+            turn.recovery,
+        ));
+        let mut ctx = ctx;
         let mut pending = Requeue::new(&self.inner, page.clone(), component);
         let mounted = tokio::time::timeout_at(
             turn.deadline,

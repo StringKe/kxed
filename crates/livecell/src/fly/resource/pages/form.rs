@@ -10,6 +10,7 @@ use crate::sdui::{
 /// 一次渲染所需的表单内容。`error` 是非字段的服务错误，`unsaved` 是服务端已收到、尚未保存的改动。
 pub(super) struct FormView<'a> {
     pub schema: Schema,
+    pub key: Option<String>,
     pub submit: Button,
     pub cancel: Link,
     pub error: Option<&'a str>,
@@ -41,6 +42,9 @@ pub(super) fn render(ctx: &RenderCtx<'_>, view: FormView<'_>) -> Html {
             i18n::text(ctx, "fly-form-limit", &[]),
         )
         .child(fields);
+    if let Some(key) = view.key {
+        form = form.data("livecell-key", key);
+    }
     if view.unsaved {
         form = form.data("kxed-unsaved", "");
     }

@@ -33,7 +33,7 @@ pub struct Remounted {
 
 impl LivecellRuntime {
     /// 在全新 incarnation 上重建 page：新 mount 的组件不执行 `event()`，只回放 `field:` 前缀的表单态快照并整体重渲染。
-    /// 该路径不携带可跨进程验证的凭据，不是写入端点；`calls` 已被协议层拒绝，`updates` 出现非 `field:` 前缀即失败。
+    /// 版本封条只传给 mount；表单值仍不可信。
     pub async fn remount(
         &self,
         message: ClientMessage,
@@ -69,7 +69,7 @@ impl LivecellRuntime {
         if let Some(echo) = self.replay_remount(&message, viewer) {
             return echo;
         }
-        // page token 由客户端提供且不带凭据：仅当同一 viewer 与同一 session 匹配时才允许摘除让位，并持续持锁至摘除以防并发复用容量豁免。
+        // 只有 viewer 与 session 都匹配的页面才能摘除让位；持锁防止并发复用容量豁免。
         let replacing = self.replaceable_page(&message.page, viewer, session);
         let busy = replacing
             .is_none()
@@ -77,7 +77,17 @@ impl LivecellRuntime {
             .flatten();
         let replacing_page = replacing.as_ref().map(|_| message.page.as_str());
         let limit = self.inner.config.command_timeout;
-        let turn = || MountTurn::fresh(reason, limit, locale.clone());
+        #[cfg(feature = "fly")]
+        let origin = super::recovery::Origin::from_message(&message);
+        let turn = || {
+            let turn = MountTurn::fresh(reason, limit, locale.clone());
+            #[cfg(feature = "fly")]
+            let turn = MountTurn {
+                recovery: Some(origin.clone()),
+                ..turn
+            };
+            turn
+        };
         let mounted = match self
             .mount_internal(path, query, viewer.clone(), session, replacing_page, turn())
             .await

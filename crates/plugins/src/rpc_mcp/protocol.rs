@@ -22,7 +22,6 @@ use std::sync::Arc;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 const MAX_BODY_BYTES: usize = 256 * 1024;
-const API_HEADER: &str = "x-kxed-api";
 const JSON_MEDIA: &str = "application/json";
 
 pub(crate) async fn handle(State(state): State<Arc<McpState>>, request: Request) -> Response {
@@ -99,7 +98,7 @@ enum CallOutcome {
     Http(Response),
 }
 
-/// 未认证返回 HTTP 401（触发 MCP 客户端携带凭据），其余业务错误作为 tool 结果返回（`isError: true`），协议错误走 JSON-RPC error。
+/// 未认证返回 HTTP 401，客户端版本过旧返回 HTTP 426；业务错误用 tool 结果，协议错误用 JSON-RPC error。
 async fn call(
     governance: Option<&McpGovernanceConfig>,
     headers: &HeaderMap,
@@ -179,7 +178,7 @@ async fn call_flat(
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let meta = CallMeta {
         idempotency_key,
-        api_version: text(API_HEADER).and_then(|value| value.trim().parse().ok()),
+        api_version: CallMeta::api_version_from_headers(headers),
         confirmation: text(CONFIRMATION_HEADER).map(Into::into),
         transport: "mcp",
     };
@@ -191,7 +190,10 @@ async fn call_flat(
         Ok(WireOutput::Stream(_)) => {
             tool_failure("this procedure is a subscription; MCP exports value calls only")
         }
-        Err(error) if error.status() == StatusCode::UNAUTHORIZED => {
+        Err(error)
+            if error.status() == StatusCode::UNAUTHORIZED
+                || error.code() == Some("rpc_upgrade_required") =>
+        {
             return CallOutcome::Http(error.into_response());
         }
         Err(error) => tool_failure(&error.to_string()),

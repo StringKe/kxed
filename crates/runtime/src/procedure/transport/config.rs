@@ -1,6 +1,6 @@
 //! `rpc.*`：对外入口的最低客户端世代，以及桌面与嵌入场景的放置：`remote` 是远程 kxed 的地址，`local` 是在本机执行的名字前缀。
 
-use kxed_core::{ConfigError, ConfigSection};
+use kxed_core::{AppErr, ConfigError, ConfigSection, StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct RpcConfig {
-    /// `X-Kxed-Api` 低于它时返回 426；不写表示不拒绝旧客户端。
+    /// 调用声明的客户端 API 版本低于它时返回升级错误；没有声明版本的调用仍可用。
     pub min_api_version: u32,
     /// 远程 kxed 服务的 `http://` 或 `https://` 地址；配置后将未命中 `local` 前缀的对外 procedure 转发至该地址（需启用 `client` feature）。
     #[serde(default)]
@@ -48,6 +48,24 @@ impl ConfigSection for RpcConfig {
 }
 
 impl RpcConfig {
+    pub(crate) fn check_api_version(&self, sent: Option<u32>) -> Result<(), AppErr> {
+        let Some(sent) = sent else {
+            return Ok(());
+        };
+        let minimum = self.min_api_version;
+        if sent >= minimum {
+            return Ok(());
+        }
+        Err(AppErr::new(
+            StatusCode::UPGRADE_REQUIRED,
+            format!(
+                "this client was generated for API version {sent}, but the server requires at least {minimum}; regenerate it with `./app rpc ts`"
+            ),
+        )
+        .with_code("rpc_upgrade_required")
+        .with_detail("min_api_version", minimum.to_string()))
+    }
+
     /// 放置表的唯一判定：没有 `remote`、名字匹配 `local` 前缀或 procedure 是 `internal` 时在本机执行。
     pub fn is_local(&self, name: &str) -> bool {
         self.remote.is_none()

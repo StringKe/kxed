@@ -47,6 +47,8 @@ impl LivecellRuntime {
                 config,
                 accepting: AtomicBool::new(true),
                 recovery: AtomicBool::new(false),
+                #[cfg(feature = "fly")]
+                recovery_keys: Default::default(),
                 addressing: Mutex::new(Arc::new(LocalAddressing)),
                 cluster_relay: Mutex::new(None),
                 navigation_authorizer: Mutex::new(None),

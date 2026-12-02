@@ -48,8 +48,9 @@ export class RemountController {
   private storeTruncated = false
   private restored = 0
   private sent: WireUpdate[] = []
+  private proof: string | undefined
   // 结果未知的重挂：服务端可能已建好新 page 并保存了回执，按原 event_id 与原快照重发才能取回它。
-  private resend: { eventId: string; updates: WireUpdate[] } | null = null
+  private resend: { eventId: string; updates: WireUpdate[]; proof: string | undefined } | null = null
 
   constructor(
     private readonly host: RemountHost,
@@ -127,8 +128,11 @@ export class RemountController {
     const resend = this.resend
     if (resend) {
       this.sent = resend.updates
+      this.proof = resend.proof
     } else {
-      const capture = captureFormState(this.host.state.root(), pending, limits)
+      const root = this.host.state.root()
+      this.proof = root?.querySelector<HTMLElement>('[data-livecell-recovery-proof]')?.dataset.livecellRecoveryProof
+      const capture = captureFormState(root, pending, limits)
       this.truncated = capture.truncated
       this.storeTruncated = capture.storeTruncated
       this.sent = capture.updates
@@ -140,7 +144,7 @@ export class RemountController {
       .enqueue({
         scope: this.host.state.page,
         target: window.location.pathname + window.location.search,
-        payload: {},
+        payload: this.proof ? { recovery_proof: this.proof } : {},
         kind: 'remount',
         loading: this.host.state.root(),
         replace: false,
@@ -182,7 +186,7 @@ export class RemountController {
     }
     const error = (detail as { error?: unknown } | null)?.error
     const transient = remountUnreachable(error)
-    if (transient) this.resend = { eventId, updates: this.sent }
+    if (transient) this.resend = { eventId, updates: this.sent, proof: this.proof }
     else this.recordFailure()
     // 失败也要解除 'remount' 态：卡死在暂停比失败更糟。'fatal' 态（超时/morph 恢复已接管）只能靠 WS 重连握手解除，这里确保 transport 一定在重连路上。
     this.host.pump.resumeFromRemount()

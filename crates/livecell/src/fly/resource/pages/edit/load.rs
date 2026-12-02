@@ -27,6 +27,9 @@ impl<R: ResourceContract> EditPage<R> {
                 return;
             }
         };
+        if let Some(field) = R::version_field() {
+            self.version.set_expected(value[field].clone());
+        }
         let prepared = self.resource.mount_form(viewer, reason, value).await;
         match prepared {
             Ok(form) => {

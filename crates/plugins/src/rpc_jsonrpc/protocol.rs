@@ -21,7 +21,6 @@ use kxed_runtime::procedure::{
 use serde_json::Value;
 use std::sync::Arc;
 
-const API_HEADER: &str = "x-kxed-api";
 const JSON_MEDIA: &str = "application/json";
 
 pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Request) -> Response {
@@ -165,7 +164,7 @@ async fn prepare_session(ctx: AppCtx, headers: &HeaderMap) -> Result<PreparedSes
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let meta = CallMeta {
         idempotency_key,
-        api_version: text(API_HEADER).and_then(|value| value.trim().parse().ok()),
+        api_version: CallMeta::api_version_from_headers(headers),
         confirmation: text(CONFIRMATION_HEADER).map(Into::into),
         transport: Capabilities::JSONRPC.name,
     };
@@ -187,9 +186,13 @@ async fn dispatch_call(
     let resolved = state.resolve_method(&parsed.method);
     let registration = find(&resolved).filter(|registration| !registration.descriptor.internal);
     let Some(registration) = registration else {
-        return parsed
-            .id
-            .map(|id| JsonRpcResponse::err(id, method_not_found(&parsed.method)));
+        return parsed.id.map(|id| {
+            let error = Session::check_api_version(session.ctx(), meta.api_version).map_or_else(
+                |error| into_jsonrpc_error(&error),
+                |()| method_not_found(&parsed.method),
+            );
+            JsonRpcResponse::err(id, error)
+        });
     };
     let input = adapt_params(parsed.params, registration.descriptor.input);
     let request = CallRequest::new(resolved.into_owned(), input).with_meta(meta);

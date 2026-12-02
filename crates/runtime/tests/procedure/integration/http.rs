@@ -123,24 +123,43 @@ async fn a_cookie_write_without_a_content_type_is_refused() {
 async fn a_client_below_the_minimum_version_is_told_to_upgrade() {
     let mut running = boot(3, 2).await;
     let http = as_user(running.http().unwrap(), running.app_state(), "ann");
-    let stale = post(
-        &http,
-        "test.echo",
-        &[("x-kxed-api", "1")],
-        r#"{"text":"hello"}"#,
-    )
-    .await;
-    assert_eq!(stale.0, StatusCode::UPGRADE_REQUIRED);
-    assert_eq!(body_json(&stale)["error"], "rpc_upgrade_required");
+    for version in ["1", "invalid"] {
+        let stale = post(
+            &http,
+            "test.echo",
+            &[("x-kxed-api", version)],
+            "{invalid JSON",
+        )
+        .await;
+        assert_eq!(stale.0, StatusCode::UPGRADE_REQUIRED);
+        assert_eq!(body_json(&stale)["error"], "rpc_upgrade_required");
+    }
+    for headers in [[("x-kxed-api", "2")].as_slice(), &[]] {
+        let current = post(&http, "test.echo", headers, r#"{"text":"hello"}"#).await;
+        assert_eq!(current.0, StatusCode::OK);
+    }
 
-    let current = post(
-        &http,
-        "test.echo",
-        &[("x-kxed-api", "2")],
-        r#"{"text":"hello"}"#,
-    )
-    .await;
-    assert_eq!(current.0, StatusCode::OK);
+    for (version, expected) in [("1", StatusCode::UPGRADE_REQUIRED), ("2", StatusCode::OK)] {
+        let reply = crate::support::get(&http, "/api/items/1", &[("x-kxed-api", version)]).await;
+        assert_eq!(reply.0, expected, "{}", reply.2);
+    }
+    for (headers, status, code) in [
+        (
+            [("x-kxed-api", "1")].as_slice(),
+            StatusCode::UPGRADE_REQUIRED,
+            "rpc_upgrade_required",
+        ),
+        (
+            [("x-kxed-api", "2")].as_slice(),
+            StatusCode::NOT_FOUND,
+            "not_found",
+        ),
+        (&[], StatusCode::NOT_FOUND, "not_found"),
+    ] {
+        let reply = post(&http, "test.removed", headers, "null").await;
+        assert_eq!(reply.0, status, "{}", reply.2);
+        assert_eq!(body_json(&reply)["error"], code);
+    }
     running.shutdown().await.unwrap();
 }
 

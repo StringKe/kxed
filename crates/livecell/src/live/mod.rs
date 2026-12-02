@@ -68,6 +68,8 @@ pub struct EventCtx<'a> {
     render_page: bool,
     fields: Option<(Arc<Value>, Arc<RenderedCollections>)>,
     field_writes: Vec<(String, Value)>,
+    #[cfg(feature = "fly")]
+    discard_form_values: Option<std::collections::BTreeSet<String>>,
     language: crate::Language,
     runner: Option<Arc<dyn ProcedureRunner>>,
     streams: Vec<StreamSpec>,
@@ -117,6 +119,8 @@ impl<'a> EventCtx<'a> {
             render_page: true,
             fields: None,
             field_writes: Vec::new(),
+            #[cfg(feature = "fly")]
+            discard_form_values: None,
             language: crate::Language::default(),
             runner: None,
             streams: Vec::new(),
@@ -163,6 +167,28 @@ impl<'a> EventCtx<'a> {
 
     pub(crate) fn take_field_writes(&mut self) -> Vec<(String, Value)> {
         std::mem::take(&mut self.field_writes)
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn discard_form_values(&mut self, preserve: std::collections::BTreeSet<String>) {
+        self.discard_form_values = Some(preserve);
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn take_discard_form_values(
+        &mut self,
+    ) -> Option<std::collections::BTreeSet<String>> {
+        self.discard_form_values.take()
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn is_rendered_cursor(&self, path: &str) -> bool {
+        matches!(
+            self.fields
+                .as_ref()
+                .and_then(|(_, collections)| collections.get(path)),
+            Some(crate::store::rendered::RenderedCollection::Cursor { .. })
+        )
     }
 
     pub fn effect(&mut self, effect: Effect) {

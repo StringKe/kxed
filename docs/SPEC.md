@@ -882,8 +882,10 @@ async fn notes(ctx: &AppCtx, input: ListInput) -> Result<Collection<note::Model>
 | Cookie 会话写请求跨站且 `Origin` 不在 CORS 白名单（跨源 SPA 请用 Bearer 令牌） | 403 | `rpc_cross_site_denied` |
 | Cookie 请求漏传 `Content-Type`，或请求的 `Content-Type` 不是 `application/json` | 415 | `unsupported_media_type` |
 | `Idempotency-Key` 为空或含不可见非 ASCII 字符 | 400 | `task_invalid_idempotency_key` |
-| 客户端请求头 `X-Kxed-Api` 低于服务端 `rpc.min_api_version` | 426 | `rpc_upgrade_required` |
+| 客户端显式版本低于服务端 `rpc.min_api_version` | 426 | `rpc_upgrade_required` |
 | `/_rpc/ws` 上行帧类型未知或 JSON 结构损坏 | 400 | `rpc_invalid_frame` |
+
+最低版本检查读取请求头 `X-Kxed-Api` 或 WebSocket、TCP 调用帧的 `api_version`。JSON-RPC 使用错误码 `-32026`，gRPC 使用 `FAILED_PRECONDITION`，MCP 工具调用返回 HTTP 426。未提供版本的客户端保持兼容。
 
 - **直传签发、CLI 诊断与客户端代码生成**：内建 `upload.begin` 对超 `livecell.uploads.direct_max_bytes` 回 400 `rpc_upload_rejected`、后端不支持预签名回 501 `rpc_upload_unsupported`。命令行提供 `./app rpc describe`、`rpc list`、`rpc plan` 与生成强类型前端 SDK 的 `./app rpc ts`（feature `rpc-ts`）；启动期自动对可能丢失 JS `number` 精度的无界 `int64` 字段打印 warn，并拦截同名异构的 schema 类型冲突。
 

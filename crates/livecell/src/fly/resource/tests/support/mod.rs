@@ -30,6 +30,7 @@ pub struct NotesData {
     pub record_access: BTreeMap<u64, ResourceAccess>,
     pub action_access: BTreeMap<(String, Option<u64>), bool>,
     pub action_failure: bool,
+    pub remove_before_bulk_failure: Option<u64>,
     pub action_authorization_failure: bool,
     pub load_failures: u32,
     pub load_denied: bool,

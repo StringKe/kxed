@@ -2,6 +2,7 @@ use crate::i18n::{Catalog, Locale, MessageArg, PageLanguage};
 use crate::{Viewer, ViewerProfile};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 static EMPTY_VALIDATION_ERRORS: BTreeMap<String, Vec<String>> = BTreeMap::new();
 static EMPTY_PROFILE: ViewerProfile = ViewerProfile {
@@ -30,6 +31,7 @@ pub struct RenderCtx<'a> {
     viewer: Option<&'a Viewer>,
     operation: RenderOperation,
     restore: bool,
+    recovery_proof: Option<&'a OnceLock<String>>,
     locale: Option<&'a Locale>,
     catalog: Option<&'a Catalog>,
     profile: Option<&'a ViewerProfile>,
@@ -45,6 +47,7 @@ impl<'a> RenderCtx<'a> {
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
+            recovery_proof: None,
             locale: None,
             catalog: None,
             profile: None,
@@ -64,6 +67,7 @@ impl<'a> RenderCtx<'a> {
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
+            recovery_proof: None,
             locale: None,
             catalog: None,
             profile: None,
@@ -84,6 +88,7 @@ impl<'a> RenderCtx<'a> {
             viewer: Some(viewer),
             operation,
             restore: self.restore,
+            recovery_proof: self.recovery_proof,
             locale: self.locale,
             catalog: self.catalog,
             profile: self.profile,
@@ -93,6 +98,20 @@ impl<'a> RenderCtx<'a> {
     pub const fn with_restore(mut self, enabled: bool) -> Self {
         self.restore = enabled;
         self
+    }
+
+    pub(crate) fn with_recovery_proof(mut self, proof: &'a OnceLock<String>) -> Self {
+        if self.restore {
+            self.recovery_proof = Some(proof);
+        }
+        self
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn remember_recovery_proof(&self, proof: impl FnOnce() -> String) {
+        if let Some(slot) = self.recovery_proof {
+            slot.get_or_init(proof);
+        }
     }
 
     pub const fn with_locale(mut self, locale: &'a Locale, catalog: Option<&'a Catalog>) -> Self {
@@ -110,6 +129,7 @@ impl<'a> RenderCtx<'a> {
             viewer: self.viewer,
             operation: self.operation,
             restore: self.restore,
+            recovery_proof: self.recovery_proof,
             locale: self.locale,
             catalog: self.catalog,
             profile: Some(profile),

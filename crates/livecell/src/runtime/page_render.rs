@@ -47,12 +47,14 @@ pub(super) fn render_page<'a>(
     } = snapshot;
     let page = ctx.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
+    let recovery_proof = std::sync::OnceLock::new();
     let ((body, sensitive), rendered) = crate::store::rendered::collect(|| {
         crate::store::sensitive::collect(|| {
             component.render(
                 ctx.with_locale(language.locale(), language.catalog())
                     .with_schema(&schema_state, viewer, operation)
-                    .with_restore(restore),
+                    .with_restore(restore)
+                    .with_recovery_proof(&recovery_proof),
             )
         })
     });
@@ -64,6 +66,9 @@ pub(super) fn render_page<'a>(
         .id(format!("lc-{page}"))
         .data("livecell-id", page)
         .child(body);
+    if let Some(proof) = recovery_proof.into_inner() {
+        root = root.data("livecell-recovery-proof", proof);
+    }
     if restore && field_store.as_object().is_some_and(|map| !map.is_empty()) {
         // 快照是客户端写进 field_store 的值的回显，组件 state 的条目只以身份或指纹引用出现，挂在 page region 尾部供浏览器重挂时整块抓取。敏感字段在渲染期登记，序列化前整条剔除。
         let paths: Vec<String> = known_sensitive.iter().cloned().collect();

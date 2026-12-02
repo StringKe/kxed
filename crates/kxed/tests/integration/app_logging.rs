@@ -31,9 +31,13 @@ async fn child(mode: &str) {
                 Ok(_) => {
                     panic!("an explicit logging setup must not replace an installed subscriber")
                 }
-                Err(error) => error.to_string(),
+                Err(error) => error,
             };
-            assert!(error.contains("already installed"), "{error}");
+            assert!(error.to_string().contains("already installed"), "{error}");
+            assert_eq!(
+                kxed::__private::exit_code(Err(error)),
+                std::process::ExitCode::FAILURE
+            );
         }
         "disabled" => {
             let supervised = app()
@@ -70,5 +74,42 @@ async fn entry_points_install_logging_without_replacing_an_existing_subscriber()
         );
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(stdout.contains("1 passed"), "{mode}: {stdout}");
+    }
+}
+
+#[tokio::test]
+async fn invalid_logging_configuration_exits_with_config_error() {
+    if std::env::var_os(CHILD).is_some() {
+        let result = app().supervise().await.map(drop);
+        assert_eq!(
+            kxed::__private::exit_code(result),
+            std::process::ExitCode::from(78)
+        );
+        return;
+    }
+
+    for (variable, value, diagnostic) in [
+        (
+            "KXED_LOG_FORMAT",
+            "xml",
+            "KXED_LOG_FORMAT \"xml\" is invalid",
+        ),
+        ("RUST_LOG", "kxed=[invalid", "log filter is invalid"),
+    ] {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "app_logging::invalid_logging_configuration_exits_with_config_error",
+                "--nocapture",
+            ])
+            .env(CHILD, variable)
+            .env_remove("KXED_LOG_FORMAT")
+            .env_remove("RUST_LOG")
+            .env(variable, value)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{variable}: {stderr}");
+        assert!(stderr.contains(diagnostic), "{variable}: {stderr}");
     }
 }

@@ -9,6 +9,8 @@ use crate::livecell::mesh::LivecellMesh;
 use crate::livecell::socket::ForwardSlot;
 use crate::livecell::{fanout, notify};
 use kxed_core::command::CommandProcess;
+#[cfg(feature = "livecell-fly")]
+use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{AppState, PluginResult, PluginRun, PluginTasks};
 use kxed_livecell::{Layout, LivecellRuntime};
 use std::sync::Arc;
@@ -43,6 +45,16 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
     let configured = mesh.is_cluster_configured();
     let forward_mode = forward_mode(section, &ctx.app_state());
     let recovery_mode = section.recovery().enabled;
+    #[cfg(feature = "livecell-fly")]
+    if recovery_mode != LivecellSwitchMode::Off {
+        let app = ctx.config::<AppConfig>()?;
+        let keys = app.keys().map(|key| {
+            let mut secret = [0; 32];
+            key.derive("Livecell form recovery", &mut secret);
+            secret
+        });
+        runtime.set_recovery_keys(keys.collect())?;
+    }
     runtime.set_recovery_enabled(recovery_mode.resolve(configured));
     let recovery_pending = recovery_mode == LivecellSwitchMode::Auto && !configured;
     let builds = forward_mode

@@ -34,6 +34,7 @@ async fn start() -> kxed::app::Running {
         ("tasks.storage.url", "sqlite::memory:"),
         ("server.http.h2.enabled", "true"),
         ("server.http.h2.h2c", "true"),
+        ("rpc.min_api_version", "2"),
     ] {
         loader = loader.with_override(path, value).expect("override");
     }
@@ -86,18 +87,73 @@ async fn a_generated_method_runs_the_procedure() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_unknown_method_is_not_found() {
+async fn an_explicit_old_api_version_returns_failed_precondition() {
     let running = start().await;
     let mut grpc = client(&running).await;
 
+    for (version, expected_message) in [("1", "API version 1"), ("invalid", "API version 0")] {
+        let mut request = Request::new(echo_payload("old client"));
+        request
+            .metadata_mut()
+            .insert("x-kxed-api", version.parse().unwrap());
+        grpc.ready().await.expect("ready");
+        let error = grpc
+            .unary(
+                request,
+                PathAndQuery::from_static("/kxed.rpc.Kxed/GrpcItEcho"),
+                Raw,
+            )
+            .await
+            .expect_err("old client");
+        assert_eq!(error.code(), tonic::Code::FailedPrecondition);
+        assert_eq!(
+            error.metadata().get("kxed-error").unwrap(),
+            "rpc_upgrade_required"
+        );
+        assert!(error.message().contains(expected_message), "{error}");
+    }
+
+    let mut current = Request::new(echo_payload("current client"));
+    current
+        .metadata_mut()
+        .insert("x-kxed-api", "2".parse().unwrap());
     grpc.ready().await.expect("ready");
-    let error = grpc
+    let reply = grpc
         .unary(
-            Request::new(Bytes::new()),
-            PathAndQuery::from_static("/kxed.rpc.Kxed/Missing"),
+            current,
+            PathAndQuery::from_static("/kxed.rpc.Kxed/GrpcItEcho"),
             Raw,
         )
         .await
-        .expect_err("unknown method");
-    assert_eq!(error.code(), tonic::Code::NotFound);
+        .expect("current client");
+    assert_eq!(value_of(&reply.into_inner()), b"current client");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unknown_method_still_checks_the_api_version() {
+    let running = start().await;
+    let mut grpc = client(&running).await;
+
+    for (version, expected) in [
+        (Some("1"), tonic::Code::FailedPrecondition),
+        (Some("2"), tonic::Code::NotFound),
+        (None, tonic::Code::NotFound),
+    ] {
+        let mut request = Request::new(Bytes::new());
+        if let Some(version) = version {
+            request
+                .metadata_mut()
+                .insert("x-kxed-api", version.parse().unwrap());
+        }
+        grpc.ready().await.expect("ready");
+        let error = grpc
+            .unary(
+                request,
+                PathAndQuery::from_static("/kxed.rpc.Kxed/Missing"),
+                Raw,
+            )
+            .await
+            .expect_err("unknown method");
+        assert_eq!(error.code(), expected, "{error}");
+    }
 }

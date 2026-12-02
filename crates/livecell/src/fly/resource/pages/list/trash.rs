@@ -20,6 +20,11 @@ use std::sync::Arc;
 const TRASHED: &str = "trashed";
 const ACTION_RESTORE: &str = "$resource.restore";
 
+struct RestoreFailure {
+    index: usize,
+    error: ResourceError,
+}
+
 pub(super) fn requested(query: Option<&str>) -> bool {
     query.is_some_and(|query| {
         query
@@ -99,12 +104,29 @@ impl<R: ResourceContract> ListPage<R> {
             [id] => vec![cell_text(Some(id))],
             _ => Vec::new(),
         };
-        match self.restore_keys(&keys, ctx).await {
-            Ok(count) => {
+        let ids = if params.is_empty() && keys.is_empty() {
+            Err(ResourceError::builtin(
+                ResourceErrorKind::Invalid,
+                "fly-bulk-reselect",
+            ))
+        } else {
+            self.restore_ids(&keys, ctx).await
+        };
+        let ids = match ids {
+            Ok(ids) => ids,
+            Err(error) => {
                 self.reload(ctx).await;
-                self.table.clear_selection();
+                notify_error(ctx, &error);
+                return Ok(());
+            }
+        };
+        let restored = self.restore_records(&ids, ctx).await;
+        self.reload(ctx).await;
+        match restored {
+            Ok(()) => {
+                self.clear_bulk_selection(ctx);
                 let resource = R::localized_label(&ctx).into();
-                let count = MessageArg::from(i64::try_from(count).unwrap_or_default());
+                let count = MessageArg::from(i64::try_from(ids.len()).unwrap_or_default());
                 let done = i18n::text(
                     &ctx,
                     "fly-restored",
@@ -112,19 +134,37 @@ impl<R: ResourceContract> ListPage<R> {
                 );
                 ctx.notify("success", done);
             }
-            Err(error) => {
-                self.reload(ctx).await;
-                notify_error(ctx, &error);
+            Err(RestoreFailure { index, error }) if params.is_empty() => {
+                self.clear_bulk_selection(ctx);
+                let remaining = ids.len() - index - 1;
+                let message = i18n::text(
+                    &ctx,
+                    "fly-bulk-restore-stopped",
+                    &[
+                        ("id", ids[index].to_string().into()),
+                        (
+                            "restored",
+                            MessageArg::from(i64::try_from(index).unwrap_or_default()),
+                        ),
+                        (
+                            "unattempted",
+                            MessageArg::from(i64::try_from(remaining).unwrap_or_default()),
+                        ),
+                        ("error", error.localized_message(&ctx).into()),
+                    ],
+                );
+                ctx.notify(error.level(), message);
             }
+            Err(RestoreFailure { error, .. }) => notify_error(ctx, &error),
         }
         Ok(())
     }
 
-    async fn restore_keys(
+    async fn restore_ids(
         &self,
         keys: &[String],
         ctx: &EventCtx<'_>,
-    ) -> Result<usize, ResourceError> {
+    ) -> Result<Vec<R::Id>, ResourceError> {
         let denied = || ResourceError::builtin(ResourceErrorKind::Denied, "fly-action-denied");
         let unique: BTreeSet<&String> = keys.iter().collect();
         if keys.is_empty() || keys.len() > MAX_PER_PAGE as usize || unique.len() != keys.len() {
@@ -152,10 +192,21 @@ impl<R: ResourceContract> ListPage<R> {
             authorize(resource, viewer, Some(id), ResourceOperation::Restore).await
         });
         authorize_bounded(checks).await?;
-        for id in &ids {
-            resource.restore(viewer, id).await?;
+        Ok(ids)
+    }
+
+    async fn restore_records(
+        &self,
+        ids: &[R::Id],
+        ctx: &EventCtx<'_>,
+    ) -> Result<(), RestoreFailure> {
+        for (index, id) in ids.iter().enumerate() {
+            self.resource
+                .restore(ctx.viewer(), id)
+                .await
+                .map_err(|error| RestoreFailure { index, error })?;
         }
-        Ok(ids.len())
+        Ok(())
     }
 }
 

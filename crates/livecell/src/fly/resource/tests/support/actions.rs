@@ -34,6 +34,10 @@ impl super::NotesData {
 }
 
 impl Notes {
+    pub fn remove_before_bulk_failure(&self, id: u64) {
+        self.data().remove_before_bulk_failure = Some(id);
+    }
+
     /// 模拟另一位管理员删除记录：已加载的表格快照仍含这一行，之后对它的裁决返回 NotFound。
     pub fn vanish(&self, id: u64) {
         let mut data = self.data();
@@ -90,6 +94,12 @@ impl Notes {
             .all(|id| notes.rows.iter().any(|row| Self::record_id(row) == *id))
         {
             return Err(ResourceError::not_found("Note not found"));
+        }
+        if let (ActionTarget::Bulk(_), Some(id)) = (target, notes.remove_before_bulk_failure) {
+            assert!(ids.contains(&id));
+            notes.remove_before_bulk_failure = None;
+            notes.rows.retain(|row| Self::record_id(row) != id);
+            return Err(ResourceError::conflict("Later note conflicts"));
         }
         for row in &mut notes.rows {
             if ids.contains(&Self::record_id(row)) {

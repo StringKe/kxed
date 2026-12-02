@@ -5,6 +5,7 @@ mod procedure;
 mod state;
 pub(crate) mod transfer;
 
+pub(crate) use execute::ActionOutcome;
 pub(crate) use header::PageHeader;
 pub(crate) use presentation::{RowDelete, RowLink, ROW_ACTIONS_WIDTH};
 pub(crate) use state::ActionState;

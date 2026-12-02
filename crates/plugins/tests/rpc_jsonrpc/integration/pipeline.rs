@@ -2,12 +2,56 @@ use crate::support::{boot, post_json, post_raw, with_test_context};
 use crate::IDEMPOTENT_EXECUTIONS;
 use axum::http::StatusCode;
 use kxed_core::plugin::Plugin;
+use kxed_core::testing::PluginHarness;
 use kxed_plugins::rpc_jsonrpc::{
     JsonRpcPlugin, INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, PARSE_ERROR,
 };
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
+
+#[tokio::test]
+async fn explicit_api_versions_apply_to_single_and_batched_calls() {
+    let mut running = PluginHarness::new()
+        .config_override("rpc.min_api_version", 2)
+        .plugin(JsonRpcPlugin::new())
+        .boot_http(axum::Router::new(), None)
+        .await
+        .unwrap();
+    let http = with_test_context(running.http().unwrap(), running.app_state());
+    let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "jrpc.ping" });
+    let removed = json!({ "jsonrpc": "2.0", "id": 3, "method": "jrpc.removed" });
+    let batch = json!([
+        ping,
+        { "jsonrpc": "2.0", "id": 2, "method": "jrpc.add", "params": { "left": 3, "right": 4 } },
+        removed,
+    ]);
+    let (status, response) = post_json(&http, "/jsonrpc", &[("x-kxed-api", "1")], &batch).await;
+    assert_eq!(status, StatusCode::OK);
+    let response = response.unwrap();
+    assert_eq!(response.as_array().unwrap().len(), 3);
+    for reply in response.as_array().unwrap() {
+        assert_eq!(reply["error"]["code"], -32026, "{reply}");
+        assert_eq!(reply["error"]["data"]["code"], "rpc_upgrade_required");
+        assert_eq!(reply["error"]["data"]["status"], 426);
+    }
+
+    for (headers, expected) in [
+        (vec![("x-kxed-api", "invalid")], json!(-32026)),
+        (vec![("x-kxed-api", "2")], Value::Null),
+        (vec![], Value::Null),
+    ] {
+        let (_, response) = post_json(&http, "/jsonrpc", &headers, &ping).await;
+        let response = response.unwrap();
+        assert_eq!(response["error"]["code"], expected, "{response}");
+        if expected.is_null() {
+            assert_eq!(response["result"], "pong");
+            let (_, missing) = post_json(&http, "/jsonrpc", &headers, &removed).await;
+            assert_eq!(missing.unwrap()["error"]["code"], METHOD_NOT_FOUND);
+        }
+    }
+    running.shutdown().await.unwrap();
+}
 
 #[tokio::test]
 async fn protocol_and_application_errors_map_to_standard_codes_with_structured_data() {

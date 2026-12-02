@@ -657,6 +657,7 @@ flowchart LR
 多人同时编辑同一条记录时，乐观锁可防止后保存者静默覆盖他人的修改。当数据库实体包含 `#[lock_version]` 版本列（见 [SeaORM plugin 的乐观锁](../../plugins/docs/SEAORM.md#乐观锁)）时，只需在 Resource 上覆写 `version_field()` 返回该字段名：
 
 - **服务端状态持有**：编辑页在 `mount` 时将版本号保存在服务端页面状态中（不暴露进表单字段），提交时自动注入 `update(viewer, id, data)` 的 `data[version_field]`；保存成功后自动调 `find` 刷新版本号以支持连续编辑（`mount_form` 的一次性初始化仅在 `MountReason::Initial` 执行）。
+- **断线重挂**：恢复草稿时，编辑页验证当前记录版本仍与草稿原版本一致。版本变化或缺少有效恢复凭据时，页面保留草稿并提示冲突，重新加载记录后才能提交。跨节点和重启后验证凭据依赖共享的 `app.key`，轮换时可通过 `app.previous_keys` 验证旧凭据。省略 `app.key` 时，凭据只在签发进程内有效。
 - **冲突与字段错误反馈**：若版本号已推进或记录已删，`update` 返回 `ResourceError::version_conflict()`（经 procedure 调用 `update_checked` 遇到 409 `database_version_conflict` 时，`into_resource_error` 也会自动转为该冲突）：页面保留用户已填内容并在提交区上方展示常驻告警提示刷新。二次校验错误可通过 `ResourceError::invalid(msg).on_field(name)`、`ResourceError::conflict(msg).on_field(name)`（落回对应字段下方）或 `ResourceError::validate` / `validate_localized`（配合 `RequestViewer`、`Validator::run_as`、`ResourceError::from_validation`，由 `field_errors()` / `field()` 读取；经 `RecordError` 往返的永久错误转为 `Invalid`）精准呈现。
 
 ## 数据方法交给 procedure
@@ -711,20 +712,21 @@ fn actions() -> Vec<ResourceAction> {
 
 | 接入方式 | 权限裁决 | 执行与错误回填 |
 | --- | --- | --- |
-| 手写 `authorize_action` + `run_action` | 每次渲染与执行前调 `authorize_action(viewer, action, id)`（默认返回 `false`；批量动作须选中集合全部通过） | `run_action(viewer, action, target, data)` 接收 `ActionTarget`（`Page`、`Record(Id)`、`Bulk(Vec<Id>)`）与 modal 脱水值；失败保留弹窗并将 `.on_field` 错误贴在字段下方，成功刷新页面或列表 |
+| 手写 `authorize_action` + `run_action` | 每次渲染与执行前调 `authorize_action(viewer, action, id)`（默认返回 `false`；批量动作须选中集合全部通过） | `run_action(viewer, action, target, data)` 接收 `ActionTarget`（`Page`、`Record(Id)`、`Bulk(Vec<Id>)`）与 modal 脱水值；弹窗内的 `.on_field` 错误贴在字段下方，成功刷新页面或列表 |
 | `ResourceAction::run(procedure)` | 自动委托 procedure 的 `admit`（列表页整页调一次 `admit_many`），不再走 `authorize_action` | 自动将 modal 脱水值拼上 `id` 或 `ids` 调用 procedure；`AppErr` 的 `field_errors`（含 garde 规则）自动回填至弹窗字段（示例见 [便签 procedure](../../../examples/livecell-foundation/src/notes/procedures.rs)） |
 
 跨能力调用与事务约定：
 
 - **调用 Task / Event / Resident**：在动作中触发异步任务或事件时，在 service 构造期保存 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，执行时调用 `self.app.call(|app| async move { app.submit(..).await }).await?`（配合 `into_resource_error` 自动转换错误，详见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)、[便签动作](../../../examples/livecell-foundation/src/notes/actions.rs)与 [便签导出](../../../examples/livecell-foundation/src/notes/export.rs)）。`LiveError` 与 `AccountError` 均实现了到 `ResourceError` 的转换。
 - **批量事务自理**：框架不会把批量动作自动包进单事务；使用 `SeaOrmStore` 时请调用 [`store.bulk`](#批量写入)，自定义 service 请自行控制事务与幂等去重（参考 [SeaORM 动作 consumer](../../../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)）。
+- **批量失败后的重试**：调用批量服务出错时，列表重新查询并清除选中记录，原始错误仍显示。重试前从刷新后的列表重新选择记录。执行前被 Fly 拒绝的操作保留原选择。批量成功后也会清空勾选及其恢复快照。
 
 ## 回收站
 
 Resource 实现 `list_deleted(viewer, query)` 与 `restore(viewer, id)`，并在 `access(viewer, None)` 中显式放行 `.allow(ResourceOperation::Restore)`（注意 `ResourceAccess::all()` 默认不含 `Restore`），即可开启软删除回收站：
 
 - **入口与视图切换**：放行列表级 `Restore` 后，列表页头出现「回收站」按钮（`fly-trash-open`），点击跳转至带 `?trashed=1` 的同一 `ListPage`（标题变为 `fly-trash-heading`，隐藏新建、删除与普通自定义动作，删除确认文案同步切换为可恢复提示 `fly-delete-recoverable`；无权访问 `?trashed=1` 直接返回 403）。
-- **单条与批量恢复**：`access(viewer, Some(id))` 须能对已软删除记录返回权限（仅查活动行会导致恢复按钮全部隐藏）。放行 `Restore` 的行显示免确认「恢复」按钮，多选时底部操作条支持最多 100 条「恢复所选」；执行前服务端重验列表级与逐行 `Restore` 权限，成功后刷新列表并弹出 `fly-restored` 通知。
+- **单条与批量恢复**：`access(viewer, Some(id))` 须能对已软删除记录返回权限（仅查活动行会导致恢复按钮全部隐藏）。放行 `Restore` 的行显示免确认「恢复」按钮，多选时底部操作条支持最多 100 条「恢复所选」；执行前服务端重验列表级与逐行 `Restore` 权限，成功后刷新列表并弹出 `fly-restored` 通知。批量恢复遇到首个错误时停止，刷新列表并清除选择，通知显示已确认恢复数、报错记录、原错误和未尝试数。
 
 ## 导出与导入
 

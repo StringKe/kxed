@@ -32,6 +32,8 @@ pub struct MountCtx<'a> {
     language: crate::Language,
     profile: ViewerProfile,
     runner: Option<Arc<dyn super::ProcedureRunner>>,
+    #[cfg(feature = "fly")]
+    recovery: Option<crate::runtime::recovery::MountRecovery>,
 }
 
 impl<'a> MountCtx<'a> {
@@ -55,7 +57,23 @@ impl<'a> MountCtx<'a> {
             language: crate::Language::default(),
             profile: ViewerProfile::default(),
             runner: None,
+            #[cfg(feature = "fly")]
+            recovery: None,
         }
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn with_recovery(
+        mut self,
+        recovery: crate::runtime::recovery::MountRecovery,
+    ) -> Self {
+        self.recovery = Some(recovery);
+        self
+    }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn take_recovery(&mut self) -> Option<crate::runtime::recovery::MountRecovery> {
+        self.recovery.take()
     }
 
     pub(crate) fn with_language(mut self, language: crate::Language) -> Self {

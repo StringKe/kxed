@@ -34,6 +34,20 @@ pub struct CallMeta {
     pub transport: &'static str,
 }
 
+impl CallMeta {
+    /// 版本头缺席时返回 `None`，格式非法时按版本 0 处理。
+    #[doc(hidden)]
+    pub fn api_version_from_headers(headers: &axum::http::HeaderMap) -> Option<u32> {
+        headers.get(crate::procedure::API_HEADER).map(|value| {
+            value
+                .to_str()
+                .ok()
+                .and_then(|text| text.trim().parse().ok())
+                .unwrap_or(0)
+        })
+    }
+}
+
 /// 调用方：来源、凭据、元信息与调用级治理参数。对外入口的构造在 `host` feature 下，只有宿主 adapter 能造出。
 #[derive(Clone, Debug)]
 pub struct Caller(

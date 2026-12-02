@@ -8,6 +8,13 @@ use crate::sdui::{modal_field, modal_scope, ComponentEvent, ComponentOperation, 
 use serde_json::Value;
 use std::collections::BTreeSet;
 
+#[derive(PartialEq, Eq)]
+pub(crate) enum ActionOutcome {
+    Succeeded,
+    NoReload,
+    BulkCallFailed,
+}
+
 impl ActionState {
     /// None 表示不归 Resource action 处理；false 包含授权、校验或业务失败。
     /// `selection` 是应用这次调用时表格的选中集合，没有表格的页面传 None，批量动作因此一律拒绝。
@@ -18,6 +25,18 @@ impl ActionState {
         ctx: &mut EventCtx<'_>,
         selection: Option<&[String]>,
     ) -> Option<bool> {
+        self.dispatch_outcome(resource, event, ctx, selection)
+            .await
+            .map(|outcome| outcome == ActionOutcome::Succeeded)
+    }
+
+    pub(crate) async fn dispatch_outcome<R: ResourceContract>(
+        &mut self,
+        resource: &R,
+        event: &ComponentEvent,
+        ctx: &mut EventCtx<'_>,
+        selection: Option<&[String]>,
+    ) -> Option<ActionOutcome> {
         let ComponentOperation::Call { params, .. } = &event.operation else {
             return None;
         };
@@ -25,19 +44,19 @@ impl ActionState {
             .actions
             .iter()
             .find(|action| event.target == action.method())?;
-        let result = self.execute(resource, action, params, ctx, selection).await;
-        match result {
-            Ok(true) => {
+        let outcome = match self.execute(resource, action, params, ctx, selection).await {
+            Ok(ActionOutcome::Succeeded) => {
                 let completed = action.success_text(&ctx);
                 ctx.notify("success", completed);
-                Some(true)
+                ActionOutcome::Succeeded
             }
-            Ok(false) => Some(false),
+            Ok(outcome) => outcome,
             Err(error) => {
                 notify_error(ctx, &error);
-                Some(false)
+                ActionOutcome::NoReload
             }
-        }
+        };
+        Some(outcome)
     }
 
     async fn execute<R: ResourceContract>(
@@ -47,7 +66,7 @@ impl ActionState {
         params: &[Value],
         ctx: &mut EventCtx<'_>,
         selection: Option<&[String]>,
-    ) -> Result<bool, ResourceError> {
+    ) -> Result<ActionOutcome, ResourceError> {
         let (target, key) = self.target::<R>(action, params, selection)?;
         if let Some(procedure) = action.procedure {
             return self
@@ -74,23 +93,12 @@ impl ActionState {
         let validator = action.submit_validator();
         let dehydrator = action.submit_dehydrator();
         let Some(data) = form.submit(&validator, &dehydrator, ctx) else {
-            return Ok(false);
+            return Ok(ActionOutcome::NoReload);
         };
-        if let Err(error) = resource
+        let called = resource
             .run_action(ctx.viewer(), &action.name, &target, &data)
-            .await
-        {
-            let message = error.localized_message(&ctx);
-            match error.field() {
-                Some(field) => {
-                    let path = |name: &str| modal_field(&key, name);
-                    add_field_errors(ctx, &error, path, field, message);
-                }
-                None => ctx.add_error(modal_scope(&key), message),
-            }
-            return Err(error);
-        }
-        Ok(true)
+            .await;
+        Ok(Self::call_outcome(action.scope, &key, called, ctx))
     }
 
     /// 放行按 `refresh` 时 procedure 的 `admit` 结果先核对一遍，调用时服务端再走完整流水线。
@@ -101,7 +109,7 @@ impl ActionState {
         target: &ActionTarget<I>,
         key: &str,
         ctx: &mut EventCtx<'_>,
-    ) -> Result<bool, ResourceError> {
+    ) -> Result<ActionOutcome, ResourceError> {
         let grants = self.allowed.get(&action.name).ok_or_else(denied)?;
         let granted = match target {
             ActionTarget::Page => grants.contains(&None),
@@ -112,29 +120,43 @@ impl ActionState {
         let validator = action.submit_validator();
         let dehydrator = action.submit_dehydrator();
         let Some(data) = form.submit(&validator, &dehydrator, ctx) else {
-            return Ok(false);
+            return Ok(ActionOutcome::NoReload);
         };
         let input = procedure::input(data, target);
-        let called = match ctx.procedures() {
-            Ok(procedures) => procedures.call(procedure, input).await,
-            Err(_) => return Err(procedure::missing_runner()),
+        let procedures = ctx.procedures().map_err(|_| procedure::missing_runner())?;
+        let called = procedures
+            .call(procedure, input)
+            .await
+            .map(|_| ())
+            .map_err(ResourceError::from);
+        Ok(Self::call_outcome(action.scope, key, called, ctx))
+    }
+
+    fn call_outcome(
+        scope: ActionScope,
+        key: &str,
+        called: Result<(), ResourceError>,
+        ctx: &mut EventCtx<'_>,
+    ) -> ActionOutcome {
+        let Err(error) = called else {
+            return ActionOutcome::Succeeded;
         };
-        if let Err(error) = called {
-            let error = ResourceError::from(error);
-            let message = error.localized_message(&ctx);
-            match error.field() {
-                Some(field) => add_field_errors(
-                    ctx,
-                    &error,
-                    |name: &str| modal_field(key, name),
-                    field,
-                    message,
-                ),
-                None => ctx.add_error(modal_scope(key), message),
-            }
-            return Err(error);
+        let message = error.localized_message(&ctx);
+        match error.field() {
+            Some(field) => add_field_errors(
+                ctx,
+                &error,
+                |name: &str| modal_field(key, name),
+                field,
+                message,
+            ),
+            None => ctx.add_error(modal_scope(key), message),
         }
-        Ok(true)
+        notify_error(ctx, &error);
+        match scope {
+            ActionScope::Bulk => ActionOutcome::BulkCallFailed,
+            _ => ActionOutcome::NoReload,
+        }
     }
 
     fn target<R: ResourceContract>(
@@ -151,7 +173,13 @@ impl ActionState {
             }
             // 批量按钮只表达对当前选中执行，不带 key：渲染时的选中集合可能已被同一次渲染上的勾选改过。
             (ActionScope::Bulk, [], Some(selection)) if self.bulk => {
-                if selection.is_empty() || selection.len() > MAX_PER_PAGE as usize {
+                if selection.is_empty() {
+                    return Err(ResourceError::builtin(
+                        ResourceErrorKind::Invalid,
+                        "fly-bulk-reselect",
+                    ));
+                }
+                if selection.len() > MAX_PER_PAGE as usize {
                     return Err(Self::denied());
                 }
                 let mut seen = BTreeSet::new();

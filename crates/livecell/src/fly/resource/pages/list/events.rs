@@ -3,6 +3,7 @@
 use super::ListPage;
 use crate::fly::i18n;
 use crate::fly::resource::access::authorize;
+use crate::fly::resource::actions::ActionOutcome;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{ResourceContract, ResourceOperation, ACTION_DELETE};
 use crate::sdui::{cell_text, ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult};
@@ -14,6 +15,15 @@ impl<R: ResourceContract> ListPage<R> {
         self.table.load().await;
         if !self.table.matches_location() {
             self.table.sync_url(ctx);
+        }
+    }
+
+    /// 清掉当前选择和重挂会回放的字段值。没有勾选过时不在快照里新增字段。
+    pub(super) fn clear_bulk_selection(&mut self, ctx: &mut EventCtx<'_>) {
+        self.table.clear_selection();
+        let path = self.table.selected_path();
+        if crate::store::get_path(ctx.field_store(), &path).is_some() {
+            ctx.write_field(path, Value::Array(Vec::new()));
         }
     }
 
@@ -63,9 +73,9 @@ impl<R: ResourceContract> ListPage<R> {
             return self.transfer(&event.target, ctx).await;
         }
         let selection = self.table.selection(ctx.field_store());
-        if let Some(success) = self
+        if let Some(outcome) = self
             .actions
-            .dispatch(
+            .dispatch_outcome(
                 self.resource.as_ref(),
                 event,
                 ctx,
@@ -73,9 +83,12 @@ impl<R: ResourceContract> ListPage<R> {
             )
             .await
         {
-            if success {
-                self.reload(ctx).await;
-                self.table.clear_selection();
+            match outcome {
+                ActionOutcome::Succeeded | ActionOutcome::BulkCallFailed => {
+                    self.reload(ctx).await;
+                    self.clear_bulk_selection(ctx);
+                }
+                ActionOutcome::NoReload => {}
             }
             return Ok(());
         }

@@ -98,6 +98,8 @@ impl LivecellRuntime {
             reason: MountReason::Navigate,
             deadline,
             locale,
+            #[cfg(feature = "fly")]
+            recovery: None,
         };
         match self
             .mount_internal(path, query, viewer, Some(session), Some(old_page), turn)

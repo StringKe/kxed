@@ -1,5 +1,6 @@
 //! 批量动作：按钮只发意图，执行对象是应用这次调用时表格的选中集合。
 
+use super::derived::{field_errors, morphed};
 use super::pages::runtime_for;
 use super::support::Notes;
 use crate::sdui::{modal_field, Effect, LiveTest, Viewer};
@@ -20,14 +21,17 @@ async fn bulk_authorizes_every_record_before_service_and_rejects_keys_in_params(
     let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
     page.set(SELECTED, json!(["1", "2"]));
     title(&mut page, "  Renamed  ");
-    page.submit(BULK).await.unwrap();
+    let denied = page.submit(BULK).await.unwrap();
+    assert!(morphed(
+        denied,
+        "You do not have permission to use this feature"
+    ));
     assert_eq!(notes.titles(), ["First note", "Second note"]);
     notes.allow_action("rename_selected", Some(2), true);
     for params in [json!(["1", "2"]), json!(["1", "1"]), json!("1")] {
         page.call(BULK, [params]).await.unwrap();
         assert_eq!(notes.titles(), ["First note", "Second note"]);
     }
-    page.set(SELECTED, json!(["1", "2"]));
     title(&mut page, "  Renamed  ");
     let accepted = page.submit(BULK).await.unwrap();
     assert!(accepted.error.is_none());
@@ -91,8 +95,73 @@ async fn bulk_business_failure_keeps_records_and_modal_input() {
     page.set(SELECTED, json!(["1", "2"]));
     title(&mut page, "Attempt");
     let response = page.submit(BULK).await.unwrap();
+    assert!(morphed(response, "Cannot change these notes"));
     assert_eq!(notes.titles(), ["First note", "Second note"]);
-    assert!(response.effects.iter().any(
-        |effect| matches!(effect, Effect::Morph { html, .. } if html.contains("value=\"Attempt\""))
-    ));
+    page.set(SELECTED, json!(["1", "2"])).sync().await.unwrap();
+    page.assert_see("value=\"Attempt\"");
+}
+
+#[tokio::test]
+async fn bulk_form_validation_allows_resubmit_without_reselection() {
+    let notes = Notes::seed();
+    notes.allow_action("rename_selected", Some(1), true);
+    let runtime = runtime_for(&notes);
+    let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    page.set(SELECTED, json!(["1"]));
+    title(&mut page, "");
+    let rejected = page.submit(BULK).await.unwrap();
+    assert_eq!(field_errors(rejected), [modal_field(BULK, "title")]);
+    assert_eq!(notes.titles(), ["First note", "Second note"]);
+
+    title(&mut page, "Corrected");
+    page.submit(BULK).await.unwrap();
+    assert_eq!(notes.titles(), ["Corrected", "Second note"]);
+}
+
+#[tokio::test]
+async fn bulk_partial_failure_reloads_the_list_and_requires_reselection() {
+    let notes = Notes::seed();
+    for id in [1, 2] {
+        notes.allow_action("rename_selected", Some(id), true);
+    }
+    notes.remove_before_bulk_failure(1);
+    let runtime = runtime_for(&notes);
+    runtime.set_recovery_enabled(true);
+    let mut page = runtime.test("/notes", Viewer::anonymous()).await.unwrap();
+    page.assert_see("First note").assert_see("Second note");
+    page.set(SELECTED, json!(["1", "2"]));
+    title(&mut page, "Attempt");
+    let failed = page.submit(BULK).await.unwrap();
+    assert!(failed.error.is_none());
+    assert!(morphed(failed, "Later note conflicts"));
+    assert_eq!(notes.titles(), ["Second note"]);
+    page.assert_dont_see("First note")
+        .assert_see("Second note")
+        .assert_dont_see("role=\"toolbar\"")
+        .assert_see("\"selected\":[]");
+
+    let replay = page.submit(BULK).await.unwrap();
+    assert!(morphed(replay, "Select the records again to retry."));
+    assert_eq!(notes.titles(), ["Second note"]);
+    page.set(SELECTED, json!(["2"]));
+    title(&mut page, "Reselected");
+    page.submit(BULK).await.unwrap();
+    assert_eq!(notes.titles(), ["Reselected"]);
+    page.assert_see("Reselected")
+        .assert_dont_see("Second note")
+        .assert_see("\"selected\":[]");
+
+    let (_, store) = page.html().split_once(" data-livecell-store ").unwrap();
+    let (_, store) = store.split_once('>').unwrap();
+    let (store, _) = store.split_once("</script>").unwrap();
+    let snapshot: serde_json::Value = serde_json::from_str(store).unwrap();
+    page.set(SELECTED, snapshot["$table"]["notes"]["selected"].clone());
+    let replacement = runtime_for(&notes);
+    replacement.set_recovery_enabled(true);
+    let mut restored = page.remount_on(&replacement, "/notes").await.unwrap();
+    restored.assert_dont_see("role=\"toolbar\"");
+    title(&mut restored, "Should not run");
+    let replay = restored.submit(BULK).await.unwrap();
+    assert!(morphed(replay, "Select the records again to retry."));
+    assert_eq!(notes.titles(), ["Reselected"]);
 }

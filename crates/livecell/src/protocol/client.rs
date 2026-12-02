@@ -134,7 +134,7 @@ impl ClientMessage {
                 return Err(ProtocolError::InvalidOperations);
             }
             ClientKind::Remount => {
-                // 重挂不携带可跨进程验证的凭据，绝不能成为写入端点：只允许 field: 前缀的表单态回传，其余 update 与全部 calls 在协议层直接拒绝。
+                // 重挂只允许回放 field: 表单态；版本封条只能验证基线，不能执行写入动作。
                 for update in &self.updates {
                     if !update.path.starts_with("field:") {
                         return Err(ProtocolError::InvalidOperations);

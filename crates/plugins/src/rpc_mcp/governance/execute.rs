@@ -15,8 +15,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const API_HEADER: &str = "x-kxed-api";
-
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ExecuteCallInput {
@@ -65,6 +63,10 @@ pub(crate) async fn execute_tools(
         Ok(calls) => calls,
         Err(message) => return invalid_arguments(&message),
     };
+    let api_version = CallMeta::api_version_from_headers(headers);
+    if let Err(error) = Session::check_api_version(session.ctx(), api_version) {
+        return GovernanceOutcome::Http(error.into_response());
+    }
     let header_idempotency = match IdempotencyKeyHeader::client_key(headers) {
         Ok(key) => key.map(Arc::<str>::from),
         Err(error) => {
@@ -75,7 +77,6 @@ pub(crate) async fn execute_tools(
         }
     };
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
-    let api_version = text(API_HEADER).and_then(|value| value.trim().parse().ok());
     let confirmation = text(CONFIRMATION_HEADER).map(Arc::<str>::from);
 
     let mut results = Vec::with_capacity(calls.len());

@@ -4,12 +4,13 @@ mod events;
 
 use super::registry::{find_visible, plugin_builtins_active};
 use super::{
-    CallMeta, Caller, Credential, Frame, IdentityResolution, Origin, RpcState, WireOutput,
+    CallMeta, Caller, Credential, Frame, IdentityResolution, Origin, RpcConfig, RpcState,
+    WireOutput,
 };
 use futures_util::stream::{BoxStream, StreamExt};
 use kxed_core::access::Initiator;
 use kxed_core::stream_guard::{Guarded, GuardedStream};
-use kxed_core::{AppCtx, AppErr};
+use kxed_core::{AppCtx, AppErr, ConfigError};
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::Arc;
@@ -177,19 +178,21 @@ impl Session {
 
     /// 值或流；流已带身份复查与 drain 感知，结束原因编成最后一个 `Err`。
     pub async fn call(&self, request: CallRequest) -> Result<WireOutput, AppErr> {
-        let plugin_builtins = self
-            .ctx
-            .state::<Arc<RpcState>>()
-            .map_or_else(plugin_builtins_active, |state| state.plugin_builtins());
-        let registration =
-            find_visible(&request.name, plugin_builtins).ok_or_else(AppErr::not_found)?;
+        let api_version = Self::check_api_version(&self.ctx, request.meta.api_version);
+        let rpc = self.ctx.state::<Arc<RpcState>>();
+        let state = rpc.as_deref().map(Arc::as_ref);
+        let plugin_builtins = state.map_or_else(plugin_builtins_active, RpcState::plugin_builtins);
+        let Some(registration) = find_visible(&request.name, plugin_builtins) else {
+            api_version?;
+            return Err(AppErr::not_found());
+        };
         let mut meta = request.meta;
         meta.transport = self.capabilities.name;
         let caller = Caller::from_session(self.origin.clone(), self.credential.clone())
             .with_meta(meta)
             .with_dry_run(request.dry_run)
             .with_expected_version(request.expected_version);
-        if let Err(error) = self.carries(registration.descriptor) {
+        if let Err(error) = api_version.and_then(|()| self.carries(registration.descriptor)) {
             super::metrics::call(
                 registration.descriptor.name,
                 super::metrics::Labels::of(&caller),
@@ -239,6 +242,22 @@ impl Session {
             ..CallMeta::default()
         };
         Caller::from_session(self.origin.clone(), self.credential.clone()).with_meta(meta)
+    }
+
+    /// 适配器在方法映射或批量预检时使用与调用相同的版本规则。
+    #[doc(hidden)]
+    pub fn check_api_version(ctx: &AppCtx, sent: Option<u32>) -> Result<(), AppErr> {
+        if sent.is_none() {
+            return Ok(());
+        }
+        if let Some(state) = ctx.state::<Arc<RpcState>>() {
+            return state.config.check_api_version(sent);
+        }
+        match ctx.config::<RpcConfig>() {
+            Ok(config) => config.check_api_version(sent),
+            Err(ConfigError::Unavailable) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
     }
 
     fn carries(&self, descriptor: &super::ProcedureDescriptor) -> Result<(), AppErr> {

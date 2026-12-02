@@ -1,5 +1,7 @@
 //! `/_rpc/ws` 的传输层行为：与 HTTP 同一份 procedure 合同、按 `corr` 多路复用、错误帧同形与 Bearer 子协议。
 
+#[path = "rpc_ws_versions.rs"]
+mod rpc_ws_versions;
 use futures_util::{SinkExt, StreamExt};
 use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::identity::Identity;

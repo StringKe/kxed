@@ -33,6 +33,7 @@ mod procedure_uses;
 mod publish;
 mod push_response;
 mod realtime;
+pub(crate) mod recovery;
 mod relay;
 mod remount;
 mod replay;
@@ -95,6 +96,8 @@ struct RuntimeInner {
     accepting: AtomicBool,
     /// recovery 开关：关闭时不渲染 store 块与 restore 标记，死 page 保持 404，N=1 的 HTML 与响应不含恢复元数据。
     recovery: AtomicBool,
+    #[cfg(feature = "fly")]
+    recovery_keys: std::sync::OnceLock<Option<Arc<recovery::Keys>>>,
     /// page 与 session token 的归址策略；默认 LocalAddressing，宿主在集群转发开启时注入。
     addressing: Mutex<Arc<dyn PageAddressing>>,
     /// 宿主集群扇出回调；未注入时 push/realtime/broadcast 只做本地投递。

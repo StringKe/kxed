@@ -16,10 +16,9 @@ use kxed_core::{accepts, is_safe, AllowedOrigins, AppCtx, AppErr, IdempotencyKey
 use serde_json::Value;
 use std::sync::Arc;
 
-pub(crate) const API_HEADER: &str = "x-kxed-api";
 const JSON: &str = "application/json";
 
-/// `ProcedurePlugin` 在 `start` 时准备好的只读状态，供 `/_rpc` 与 REST 路由闭包读取。
+/// `ProcedurePlugin` 启动时发布的只读状态，供 HTTP 路由和传输会话读取。
 pub struct RpcState {
     pub(crate) api_version: u32,
     pub(crate) config: RpcConfig,
@@ -70,7 +69,7 @@ async fn describe(State(state): State<Arc<RpcState>>, ctx: AppCtx) -> Response {
     }
 }
 
-/// 未知名字与 `internal` 或未启用的内置插件 procedure 回同一个 404，调用方不能凭状态码区分。
+/// 客户端版本可用时，未知名字、`internal` 与未启用的内置 procedure 返回同一个 404。
 async fn call(
     State(state): State<Arc<RpcState>>,
     Path(name): Path<String>,
@@ -84,7 +83,12 @@ async fn call(
         return method_not_allowed();
     }
     let Some(registration) = lookup(&state, &name) else {
-        return AppErr::not_found().into_response();
+        return state
+            .config
+            .check_api_version(CallMeta::api_version_from_headers(&headers))
+            .err()
+            .unwrap_or_else(AppErr::not_found)
+            .into_response();
     };
     let cookie = is_cookie_caller(&ctx);
     if let Err(error) = transport_checks(&state, &method, &headers, &uri, cookie) {
@@ -127,7 +131,7 @@ pub(crate) async fn call_session_with_status(
     let text = |header: &str| headers.get(header).and_then(|value| value.to_str().ok());
     let meta = CallMeta {
         idempotency_key,
-        api_version: text(API_HEADER).and_then(|value| value.trim().parse().ok()),
+        api_version: CallMeta::api_version_from_headers(headers),
         confirmation: text(CONFIRMATION_HEADER).map(Into::into),
         transport: "http",
     };
@@ -172,25 +176,9 @@ pub(crate) fn transport_checks(
         )
         .with_code("rpc_cross_site_denied"));
     }
-    if let Some(version) = headers.get(API_HEADER) {
-        let sent = version
-            .to_str()
-            .ok()
-            .and_then(|text| text.trim().parse::<u32>().ok())
-            .unwrap_or(0);
-        if sent < state.config.min_api_version {
-            return Err(AppErr::new(
-                StatusCode::UPGRADE_REQUIRED,
-                format!(
-                    "this client was generated for API version {sent}, but the server requires at least {}; regenerate it with `./app rpc ts`",
-                    state.config.min_api_version
-                ),
-            )
-            .with_code("rpc_upgrade_required")
-            .with_detail("min_api_version", state.config.min_api_version.to_string()));
-        }
-    }
-    Ok(())
+    state
+        .config
+        .check_api_version(CallMeta::api_version_from_headers(headers))
 }
 
 /// cookie 身份在非空写请求或 `/_rpc` 上必须声明 `application/json`：缺少时浏览器的跨源 POST 不触发预检，等于绕过同源策略。

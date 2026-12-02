@@ -62,6 +62,34 @@ impl Dehydrator {
         self.apply_in(store, &ctx)
     }
 
+    #[cfg(feature = "fly")]
+    pub(crate) fn cursor_updates_affect_form(
+        &self,
+        record: &Value,
+        viewer: &Viewer,
+        updates: &[(&str, &Value)],
+    ) -> bool {
+        if !self.fields.derives() {
+            return true;
+        }
+        let mut restored = record.clone();
+        for (path, value) in updates {
+            set_path(&mut restored, path, (*value).clone());
+        }
+        let errors = BTreeMap::new();
+        let before = ClosureCtx::for_render(&errors, record, viewer, RenderOperation::Event, false);
+        let after =
+            ClosureCtx::for_render(&errors, &restored, viewer, RenderOperation::Event, false);
+        // 同名字段或自定义转换可能读取向导状态，此时这份快照仍然能改变提交值。
+        [&before, &after].into_iter().any(|ctx| {
+            self.fields.entries(ctx).iter().any(|entry| {
+                updates
+                    .iter()
+                    .any(|(path, _)| covers(path, &entry.name) || covers(&entry.name, path))
+            })
+        }) || self.apply_in(record, &before) != self.apply_in(&restored, &after)
+    }
+
     /// 在既有渲染上下文里转换，供组件复用同一份 state 求值。
     pub fn apply_in(&self, store: &Value, ctx: &ClosureCtx<'_>) -> Value {
         let mut output = if self.fields.derives() {

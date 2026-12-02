@@ -56,12 +56,15 @@ impl LiveTest<'_> {
         runtime: &'b crate::LivecellRuntime,
         target: &str,
     ) -> Result<LiveTest<'b>, RuntimeError> {
-        let message = self.message(
+        let mut message = self.message(
             ClientKind::Remount,
             target.to_owned(),
             self.pending.clone(),
             Vec::new(),
         );
+        if let Some(proof) = self.recovery_proof() {
+            message.payload[crate::runtime::recovery::PAYLOAD_KEY] = proof.into();
+        }
         let remounted = runtime
             .remount(message, &self.viewer, Some(&self.session))
             .await?;
@@ -85,6 +88,18 @@ impl LiveTest<'_> {
         page.absorb(&remounted.response);
         page.last = Some(remounted.response);
         Ok(page)
+    }
+
+    fn recovery_proof(&self) -> Option<&str> {
+        let (_, attribute) = self.html.split_once(" data-livecell-recovery-proof=\"")?;
+        let (proof, _) = attribute.split_once('"')?;
+        Some(proof)
+    }
+
+    #[cfg(all(test, feature = "fly"))]
+    pub(crate) fn replace_recovery_proof(&mut self, replacement: &str) {
+        let proof = self.recovery_proof().expect("page issues a recovery proof");
+        self.html = self.html.replacen(proof, replacement, 1);
     }
 
     /// 协议的 `Query` 与 `Navigate` 不接受 updates，浏览器这两条命令也发空的；`pending` 的去留由调用方决定。

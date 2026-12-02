@@ -3,8 +3,8 @@
 use super::EditPage;
 use crate::fly::i18n;
 use crate::fly::resource::feedback::form_write_error;
-use crate::fly::resource::{ResourceContract, ResourceOperation};
-use crate::sdui::EventCtx;
+use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation};
+use crate::sdui::{EventCtx, MountReason};
 use serde_json::Value;
 
 impl<R: ResourceContract> EditPage<R> {
@@ -13,6 +13,10 @@ impl<R: ResourceContract> EditPage<R> {
         let Some(id) = self.id.clone() else {
             return;
         };
+        if self.version.requires_reload() {
+            self.form_error = form_write_error(ctx, &ResourceError::version_conflict());
+            return;
+        }
         let validator = R::validator();
         let dehydrator = R::dehydrator();
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
@@ -20,18 +24,22 @@ impl<R: ResourceContract> EditPage<R> {
         };
         let version = R::version_field();
         if let (Some(field), Value::Object(fields)) = (version, &mut data) {
-            let seen = self.record.get(field).cloned().unwrap_or(Value::Null);
-            fields.insert(field.to_owned(), seen);
+            fields.insert(field.to_owned(), self.version.expected().clone());
         }
         let outcome = self.resource.update(ctx.viewer(), &id, &data).await;
         match outcome {
             Ok(()) => {
-                merge_saved(&mut self.record, data);
-                if let Some(field) = version {
-                    self.refresh_version(field, &id, ctx).await;
+                let refreshed = match version {
+                    Some(field) => self.refresh_form(field, &id, &data, ctx).await,
+                    None => {
+                        merge_saved(&mut self.record, data);
+                        true
+                    }
+                };
+                if refreshed {
+                    self.form.fill(self.record.clone());
+                    self.version.saved();
                 }
-                // 保存后的记录就是新的基准，离开守卫随之解除。
-                self.form.fill(self.record.clone());
                 let resource = R::localized_label(&ctx).into();
                 let saved = i18n::text(&ctx, "fly-saved", &[("resource", resource)]);
                 ctx.notify("success", saved);
@@ -40,19 +48,42 @@ impl<R: ResourceContract> EditPage<R> {
         }
     }
 
-    /// 保存后的版本由存储生成，立即重读更新本地记录版本号，防止连续保存因过期版本号冲突。
-    /// 读不到时重进页面，由 mount 给出记录的真实状态。
-    async fn refresh_version(&mut self, field: &str, id: &R::Id, ctx: &mut EventCtx<'_>) {
-        let found = self.resource.find(ctx.viewer(), id).await;
-        match found.map(|record| R::record_value(&record)) {
-            Ok(fresh) => {
-                if let (Some(version), Value::Object(record)) = (fresh.get(field), &mut self.record)
-                {
-                    record.insert(field.to_owned(), version.clone());
-                }
-            }
-            Err(_) => ctx.navigate(self.edit_url(&id.to_string())),
+    async fn refresh_form(
+        &mut self,
+        field: &str,
+        id: &R::Id,
+        submitted: &Value,
+        ctx: &mut EventCtx<'_>,
+    ) -> bool {
+        let Ok(record) = self.resource.find(ctx.viewer(), id).await else {
+            ctx.navigate(self.edit_url(&id.to_string()));
+            return false;
+        };
+        let fresh = R::record_value(&record);
+        let expected = fresh[field].clone();
+        let prepared = self
+            .resource
+            .mount_form(ctx.viewer(), MountReason::Remount, fresh)
+            .await;
+        let Ok(prepared) = prepared else {
+            ctx.navigate(self.edit_url(&id.to_string()));
+            return false;
+        };
+        let previous = self.form.current(ctx.fields());
+        let needs_replacement = submitted.as_object().is_some_and(|fields| {
+            fields
+                .keys()
+                .any(|key| key != field && previous.get(key) != prepared.get(key))
+        });
+        if needs_replacement {
+            // Morph 改默认值时，浏览器可能仍保留用户刚提交的当前值。
+            self.version.replace_form();
         }
+        // 两次写入之间可能读到更新的记录，表单值与版本必须一起刷新。
+        ctx.discard_form_values(super::version::preserved_cursors::<R>(ctx, &prepared));
+        self.record = prepared;
+        self.version.set_expected(expected);
+        true
     }
 
     pub(super) async fn delete(&mut self, ctx: &mut EventCtx<'_>) {

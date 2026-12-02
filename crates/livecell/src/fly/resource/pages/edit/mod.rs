@@ -3,6 +3,7 @@
 mod load;
 mod origin;
 mod submit;
+mod version;
 
 pub(crate) use origin::{edit_from_view, view_return};
 
@@ -33,6 +34,7 @@ pub struct EditPage<R: ResourceContract> {
     view: Option<String>,
     id: Option<R::Id>,
     record: Value,
+    version: version::DraftVersion,
     form: FormState,
     page: ResourcePage,
     submit_label: Text,
@@ -64,6 +66,7 @@ impl<R: ResourceContract> EditPage<R> {
             routes,
             id: None,
             record: Value::Null,
+            version: Default::default(),
             form: FormState::new(),
             page: ResourcePage::make(heading.clone()).title(heading),
             submit_label: Text::msg("fly-save"),
@@ -215,6 +218,10 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             }
             None => self.error = Some(super::missing_id()),
         }
+        self.version.bind::<R>(ctx, &self.record);
+        if self.version.requires_reload() {
+            self.form_error = Some(ResourceError::version_conflict().localized_message(&*ctx));
+        }
         super::mount_outcome(ctx, self.error.as_ref())
     }
 
@@ -294,17 +301,19 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             let body = ctx.render(failure_view(error, Some(back), self.location.clone()));
             return self.chrome().render_outcome(body);
         }
+        self.version.remember(&ctx, R::version_field());
         let body = form::render(
             &ctx,
             FormView {
                 schema: R::form(),
+                key: R::version_field().map(|_| self.version.form_key()),
                 submit: Button::make(i18n::label(&ctx, &self.submit_label))
                     .action(ACTION_SAVE)
                     .color(Color::Primary),
                 cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.cancel_url())
                     .skeleton(self.cancel_skeleton()),
                 error: self.form_error.as_deref(),
-                unsaved: self.form.is_dirty(),
+                unsaved: self.form.is_dirty() || self.version.restored(),
                 submit_any_step: true,
             },
         );

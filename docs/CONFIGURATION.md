@@ -791,7 +791,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 
 | Config key | 默认值或合同 |
 |---|---|
-| `rpc.min_api_version` | `1`（不可写 `0`）；客户端请求头 `X-Kxed-Api` 低于此版本时返回 426 `rpc_upgrade_required` |
+| `rpc.min_api_version` | `1`（不可写 `0`）。显式版本低于下限时拒绝 Procedure 调用，错误码为 `rpc_upgrade_required`。REST、统一 RPC、JSON-RPC、gRPC 与 MCP 使用 `X-Kxed-Api`，WebSocket 和 TCP 使用调用帧的 `api_version`。未提供版本的客户端保持兼容。 |
 | `rpc.remote` | 未设置（全部本机执行）；填入远端 `http://` 或 `https://` 地址并开启 `procedure-client` feature 后，非本地前缀的调用自动转发过去 |
 | `rpc.local` | `[]`；配置了 `rpc.remote` 时保留在本机执行的名称前缀列表（如 `["fs."]`），无匹配 procedure 时报 `rpc_placement_conflict` |
 

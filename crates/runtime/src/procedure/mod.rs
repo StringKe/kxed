@@ -28,6 +28,8 @@ mod upload;
 pub mod ws;
 mod zero;
 
+pub(crate) const API_HEADER: &str = "x-kxed-api";
+
 #[cfg(test)]
 mod tests;
 

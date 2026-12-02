@@ -36,6 +36,8 @@ fly-restored = { $count ->
     [one] { $resource } restored
    *[other] { $count } records restored
 }
+fly-bulk-restore-stopped = Restore stopped at record { $id }. { $restored } restored. { $unattempted } not attempted. { $error }
+fly-bulk-reselect = Select the records again to retry.
 fly-action-completed = Action completed
 fly-action-denied = You do not have permission to use this feature; ask your administrator for access
 fly-operation-denied = You do not have permission to view or change these records; ask your administrator for access

@@ -301,6 +301,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             &ctx,
             FormView {
                 schema: R::form(),
+                key: None,
                 submit: Button::make(i18n::label(&ctx, &self.submit_label))
                     .action(ACTION_SAVE)
                     .color(Color::Primary),

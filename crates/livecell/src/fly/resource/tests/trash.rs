@@ -1,6 +1,7 @@
 //! 回收站：列表级放行 `Restore` 才有切换，回收站地址在无权时是 403；空回收站留在表格里且不给新建；
 //! 恢复把记录放回列表，批量恢复在写入前逐条重新裁决。
 
+use super::derived::morphed;
 use crate::fly::{ListPage, ResourceAccess, ResourceContract, ResourceError, ResourceOperation};
 use crate::sdui::schema::Schema;
 use crate::sdui::table::{MemoryRecords, RecordPage, RecordSource, Table, TableQuery, TableState};
@@ -15,6 +16,7 @@ struct Shelf {
     deleted: BTreeMap<u64, String>,
     access: ResourceAccess,
     no_restore: BTreeSet<u64>,
+    restore_failure: Option<u64>,
 }
 
 #[derive(Clone, Default)]
@@ -108,6 +110,9 @@ impl ResourceContract for Bin {
 
     async fn restore(&self, _viewer: &Viewer, id: &u64) -> Result<(), ResourceError> {
         let mut shelf = self.shelf();
+        if shelf.restore_failure == Some(*id) {
+            return Err(ResourceError::conflict("Cannot restore this item"));
+        }
         let title = shelf
             .deleted
             .remove(id)
@@ -223,22 +228,65 @@ async fn bulk_restore_rechecks_every_selected_record_before_writing() {
         .await
         .unwrap();
     bin.shelf().no_restore.insert(3);
-    let selected = json!(["2", "3"]);
     let denied = page
-        .set("field:$table.items.selected", selected.clone())
+        .set("field:$table.items.selected", json!(["2", "3"]))
         .submit("$resource.restore")
         .await
         .unwrap();
     assert!(denied.error.is_none(), "{denied:?}");
+    assert!(morphed(
+        denied,
+        "You do not have permission to view or change these records"
+    ));
     let left: Vec<String> = bin.shelf().deleted.values().cloned().collect();
     assert_eq!(left, ["Item 2", "Item 3"], "任一条不放行时整批不恢复");
     bin.shelf().no_restore.clear();
-    let accepted = page
-        .set("field:$table.items.selected", selected)
-        .submit("$resource.restore")
-        .await
-        .unwrap();
+    let accepted = page.submit("$resource.restore").await.unwrap();
     assert!(accepted.error.is_none(), "{accepted:?}");
     assert!(bin.shelf().deleted.is_empty());
     assert_eq!(bin.shelf().active.len(), 2);
+}
+
+#[tokio::test]
+async fn bulk_restore_partial_failure_reloads_trash_and_requires_reselection() {
+    let bin = Bin::new(trash_access(), &[], &[2, 3, 4]);
+    bin.shelf().restore_failure = Some(3);
+    let runtime = runtime(&bin);
+    runtime.set_recovery_enabled(true);
+    let mut page = runtime
+        .test("/items?trashed=1", Viewer::anonymous())
+        .await
+        .unwrap();
+    let failed = page
+        .set("field:$table.items.selected", json!(["2", "3", "4"]))
+        .submit("$resource.restore")
+        .await
+        .unwrap();
+    assert!(morphed(
+        failed,
+        "Restore stopped at record 3. 1 restored. 1 not attempted. Cannot restore this item"
+    ));
+    assert!(bin.shelf().active.contains_key(&2));
+    assert!(bin.shelf().deleted.contains_key(&3));
+    assert!(bin.shelf().deleted.contains_key(&4));
+    page.assert_dont_see("Item 2")
+        .assert_see("Item 3")
+        .assert_see("Item 4")
+        .assert_dont_see("role=\"toolbar\"")
+        .assert_see("\"selected\":[]");
+
+    bin.shelf().restore_failure = None;
+    let replay = page.submit("$resource.restore").await.unwrap();
+    assert!(morphed(replay, "Select the records again to retry."));
+    assert!(bin.shelf().deleted.contains_key(&3));
+    assert!(bin.shelf().deleted.contains_key(&4));
+    let restored = page
+        .set("field:$table.items.selected", json!(["3", "4"]))
+        .submit("$resource.restore")
+        .await
+        .unwrap();
+    assert!(morphed(restored, "2 records restored"));
+    assert!(bin.shelf().deleted.is_empty());
+    page.assert_see("Trash is empty")
+        .assert_see("\"selected\":[]");
 }

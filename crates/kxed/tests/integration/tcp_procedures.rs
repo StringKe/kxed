@@ -29,7 +29,11 @@ async fn read_frame(stream: &mut tokio::net::TcpStream) -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_tcp_connection_runs_procedures_after_the_auth_frame() {
     let running = App::new()
-        .config(crate::ephemeral::config())
+        .config(
+            crate::ephemeral::config()
+                .with_override("rpc.min_api_version", 2)
+                .unwrap(),
+        )
         .tcp("rpc", TcpService::procedures())
         .start()
         .await
@@ -40,7 +44,18 @@ async fn a_tcp_connection_runs_procedures_after_the_auth_frame() {
     send_frame(&mut stream, json!({ "kind": "auth" })).await;
     send_frame(
         &mut stream,
-        json!({ "corr": 1, "kind": "call", "name": "tcp_it.ping", "input": null }),
+        json!({ "corr": 0, "kind": "call", "name": "tcp_it.ping", "api_version": 1 }),
+    )
+    .await;
+    let error = read_frame(&mut stream).await;
+    assert_eq!(error["corr"], 0, "{error}");
+    assert_eq!(error["kind"], "error", "{error}");
+    assert_eq!(error["payload"]["status"], 426, "{error}");
+    assert_eq!(error["payload"]["error"], "rpc_upgrade_required");
+
+    send_frame(
+        &mut stream,
+        json!({ "corr": 1, "kind": "call", "name": "tcp_it.ping", "api_version": 2 }),
     )
     .await;
 

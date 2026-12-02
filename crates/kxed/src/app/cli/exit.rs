@@ -1,3 +1,4 @@
+use crate::logging::LoggingError;
 use crate::AppErr;
 use axum::http::StatusCode;
 use kxed_core::command::{CommandExit, USAGE_CODE};
@@ -80,7 +81,15 @@ pub(crate) fn is_config_error(error: &(dyn Error + 'static)) -> bool {
         let plugin = error
             .downcast_ref::<PluginError>()
             .is_some_and(PluginError::is_configuration);
-        if fabric || plugin || error.is::<ConfigError>() || error.is::<ConfigErrors>() {
+        let logging = matches!(
+            error.downcast_ref::<LoggingError>(),
+            Some(
+                LoggingError::InvalidFilter { .. }
+                    | LoggingError::InvalidFormat(_)
+                    | LoggingError::NonUnicodeEnvironment(_)
+            )
+        );
+        if fabric || plugin || logging || error.is::<ConfigError>() || error.is::<ConfigErrors>() {
             return true;
         }
         current = error.source();

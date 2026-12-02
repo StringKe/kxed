@@ -9,7 +9,8 @@ import { BrowserEvent, FakeInput, FakeWebSocket, bootBrowser, flush, makeRoot, m
 
 test('remount carries the store snapshot with dirty overrides and adopts the new page', async () => {
   const dirty = new FakeInput()
-  const root = makeRoot('{"name":"alice","wizard":{"step":2}}', [dirty])
+  const proof = '1'.repeat(64)
+  const root = makeRoot('{"name":"alice","wizard":{"step":2}}', [dirty], proof)
   const { events, morphs, scrolled, httpRequests } = bootBrowser(root)
   const session = new PageSession(new KxedHooks())
   session.start()
@@ -30,6 +31,7 @@ test('remount carries the store snapshot with dirty overrides and adopts the new
   const remountPost = httpRequests.find((entry) => entry.request.kind === 'remount')
   assert.ok(remountPost, 'remount command must go out via HTTP POST')
   assert.equal(remountPost.request.target, '/a')
+  assert.deepEqual(remountPost.request.payload, { recovery_proof: proof })
   assert.deepEqual(remountPost.request.calls, [])
   assert.deepEqual(remountPost.request.updates, [
     { path: 'field:name', value: 'Alice' },
@@ -80,6 +82,7 @@ test('remount without a store snapshot degrades to an empty restore and still re
 
   const remountPost = httpRequests.find((entry) => entry.request.kind === 'remount')
   assert.ok(remountPost, 'degraded remount must still be requested')
+  assert.deepEqual(remountPost.request.payload, {})
   assert.deepEqual(remountPost.request.updates, [])
   remountPost.resolve(remountResponse(remountPost.request))
   await settleFrames()
@@ -91,7 +94,8 @@ test('remount without a store snapshot degrades to an empty restore and still re
 })
 
 test('a transiently failed remount waits out its backoff although the reconnected socket reports Remount again', async () => {
-  const root = makeRoot(null, [])
+  const proof = '1'.repeat(64)
+  const root = makeRoot(null, [], proof)
   const { httpRequests } = bootBrowser(root)
   const timers = manualTimers()
   const session = new PageSession(new KxedHooks())
@@ -106,6 +110,7 @@ test('a transiently failed remount waits out its backoff although the reconnecte
 
   await connectToDeadPage(FakeWebSocket.instances[0])
   assert.equal(remounts().length, 1)
+  assert.deepEqual(remounts()[0].request.payload, { recovery_proof: proof })
   remounts()[0].resolve({ ok: false, status: 502, headers: { get: () => null }, json: async () => ({}) })
   await flush()
 
@@ -115,10 +120,12 @@ test('a transiently failed remount waits out its backoff although the reconnecte
   assert.equal(remounts().length, 1, 'the Remount signal must not cut the transient backoff short')
 
   // 首档退避：Retry-After 0 加 500ms 的 full jitter（抖动取 0.5）。
+  root.proof = '2'.repeat(64)
   timers.fire(250)
   await flush()
   assert.equal(remounts().length, 2)
   assert.equal(remounts()[1].request.event_id, remounts()[0].request.event_id)
+  assert.deepEqual(remounts()[1].request.payload, remounts()[0].request.payload)
 })
 
 function budgetHarness(jitter = () => 1) {

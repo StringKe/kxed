@@ -157,14 +157,16 @@ export function bootBrowser(root) {
   return { events, morphs, scrolled, httpRequests, assigned, windowEvents, documentEvents }
 }
 
-export function makeRoot(store, controls) {
+export function makeRoot(store, controls, proof) {
   return {
     isConnected: true,
     dataset: { livecellEndpoint: '/_livecell', livecellConnection: 'connection-a', livecellPage: 'page-a', livecellCsrf: 'csrf-a', livecellRevision: '3' },
     store,
     controls,
+    proof,
     setAttribute() {},
     querySelector(selector) {
+      if (selector === '[data-livecell-recovery-proof]' && this.proof) return { dataset: { livecellRecoveryProof: this.proof } }
       return selector === 'script[data-livecell-store]' && this.store !== null ? { textContent: this.store } : null
     },
     querySelectorAll(selector) {

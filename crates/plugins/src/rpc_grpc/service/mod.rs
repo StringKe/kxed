@@ -25,8 +25,6 @@ use serde_json::Value;
 use std::convert::Infallible;
 use std::sync::Arc;
 
-const API_HEADER: &str = "x-kxed-api";
-
 pub(crate) async fn handle(
     State(state): State<Arc<GrpcState>>,
     Path(method): Path<String>,
@@ -47,8 +45,12 @@ pub(crate) async fn handle(
     if let Err(error) = check_cookie_origin(&ctx, &headers, &uri, scheme) {
         return error_response(error);
     }
+    let api_version = CallMeta::api_version_from_headers(&headers);
     let Some(method) = state.methods.get(&method) else {
-        return error_response(AppErr::new(StatusCode::NOT_FOUND, "no such gRPC method"));
+        let error = Session::check_api_version(&ctx, api_version)
+            .err()
+            .unwrap_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "no such gRPC method"));
+        return error_response(error);
     };
     let payload = match unframe(&body) {
         Ok(payload) => payload,
@@ -94,7 +96,7 @@ pub(crate) async fn handle(
     };
     let request = CallRequest::new(method.procedure.to_owned(), input).with_meta(CallMeta {
         idempotency_key,
-        api_version: text(API_HEADER).and_then(|value| value.trim().parse().ok()),
+        api_version,
         confirmation: text(CONFIRMATION_HEADER).map(Into::into),
         transport: "grpc",
     });

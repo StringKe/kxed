@@ -100,6 +100,14 @@ impl LivecellRuntime {
             // 组件返回后立即交还引用，下一次写入的 make_mut 才不必整份复制 store。
             ctx.set_fields(None);
             let writes = ctx.take_field_writes();
+            #[cfg(feature = "fly")]
+            if let (Some(preserved), true) = (ctx.take_discard_form_values(), outcome.is_ok()) {
+                let store = std::sync::Arc::make_mut(&mut state.field_store);
+                if let Some(fields) = store.as_object_mut() {
+                    fields.retain(|path, _| path.starts_with('$') || preserved.contains(path));
+                    state.store_bytes = crate::store::json_len(store);
+                }
+            }
             match outcome {
                 Ok(()) => {
                     let limit = self.inner.config.max_field_store_bytes;
