@@ -1,4 +1,4 @@
-use crate::item;
+use crate::{item, RefundLedger};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -65,6 +65,7 @@ pub(crate) async fn boot(plugin: McpPlugin) -> (RunningPluginHarness, Router) {
     let running = PluginHarness::new()
         .state(access)
         .state(db)
+        .state(RefundLedger::default())
         .plugin(plugin)
         .boot_http(Router::new(), None)
         .await

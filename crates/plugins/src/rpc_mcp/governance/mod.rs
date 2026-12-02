@@ -23,7 +23,7 @@ pub(crate) enum GovernanceOutcome {
     Http(Response),
 }
 
-pub(super) fn format_app_error(error: &AppErr, expected_version: Option<i64>) -> Value {
+pub(crate) fn format_app_error(error: &AppErr, expected_version: Option<i64>) -> Value {
     let body = error.body();
     let is_version_conflict = body.error == VERSION_CONFLICT_CODE
         || body.error.ends_with("_version_conflict")
@@ -33,6 +33,7 @@ pub(super) fn format_app_error(error: &AppErr, expected_version: Option<i64>) ->
     map.insert("status".to_owned(), Value::from(body.status));
     map.insert("message".to_owned(), Value::String(body.message));
     if let Some(secs) = body.retry_after {
+        map.insert("retry_after".to_owned(), Value::from(secs));
         map.insert("retry_after_seconds".to_owned(), Value::from(secs));
     }
     if !body.fields.is_empty() {
@@ -43,6 +44,11 @@ pub(super) fn format_app_error(error: &AppErr, expected_version: Option<i64>) ->
     if !body.violations.is_empty() {
         if let Ok(violations) = serde_json::to_value(&body.violations) {
             map.insert("violations".to_owned(), violations);
+        }
+    }
+    if !body.details.is_empty() {
+        if let Ok(details) = serde_json::to_value(&body.details) {
+            map.insert("details".to_owned(), details);
         }
     }
     if is_version_conflict {

@@ -8,15 +8,16 @@ use prost_types::{
     DescriptorProto, FieldDescriptorProto, FileDescriptorProto, MethodDescriptorProto,
     ServiceDescriptorProto,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const PACKAGE: &str = "kxed.rpc";
 pub const SERVICE: &str = "Kxed";
 
-/// 生成结果：文件描述与每个 method 两侧是否包了 `value` 字段。
+/// 生成结果：文件描述、每个 method 两侧是否包了 `value` 字段，以及可省略 repeated 字段表。
 pub(crate) struct Generated {
     pub file: FileDescriptorProto,
     pub wrapped: BTreeMap<String, (bool, bool)>,
+    pub omittable_repeated: BTreeMap<String, BTreeSet<String>>,
 }
 
 pub(crate) fn generate() -> Result<Generated, String> {
@@ -24,6 +25,7 @@ pub(crate) fn generate() -> Result<Generated, String> {
     let mut methods = Vec::new();
     let mut seen = BTreeMap::new();
     let mut wrapped = BTreeMap::new();
+    let mut omittable_repeated = BTreeMap::new();
     for descriptor in public_list() {
         let method = method_name(descriptor.name);
         if let Some(existing) = seen.insert(method.clone(), descriptor.name) {
@@ -32,10 +34,18 @@ pub(crate) fn generate() -> Result<Generated, String> {
                 descriptor.name
             ));
         }
-        let (input, wrap_input) =
-            types::message_for(&format!("{method}Input"), descriptor.input, &mut messages)?;
-        let (output, wrap_output) =
-            types::message_for(&format!("{method}Output"), descriptor.output, &mut messages)?;
+        let (input, wrap_input) = types::message_for(
+            &format!("{method}Input"),
+            descriptor.input,
+            &mut messages,
+            &mut omittable_repeated,
+        )?;
+        let (output, wrap_output) = types::message_for(
+            &format!("{method}Output"),
+            descriptor.output,
+            &mut messages,
+            &mut omittable_repeated,
+        )?;
         wrapped.insert(method.clone(), (wrap_input, wrap_output));
         methods.push(MethodDescriptorProto {
             name: Some(method),
@@ -66,6 +76,7 @@ pub(crate) fn generate() -> Result<Generated, String> {
             weak_dependency: Vec::new(),
         },
         wrapped,
+        omittable_repeated,
     })
 }
 
@@ -134,6 +145,8 @@ pub(crate) fn field(
     label: Option<prost_types::field_descriptor_proto::Label>,
     kind: prost_types::field_descriptor_proto::Type,
     type_name: Option<String>,
+    oneof_index: Option<i32>,
+    proto3_optional: bool,
 ) -> FieldDescriptorProto {
     FieldDescriptorProto {
         name: Some(name.to_owned()),
@@ -143,9 +156,86 @@ pub(crate) fn field(
         type_name,
         extendee: None,
         default_value: None,
-        oneof_index: None,
+        oneof_index,
         json_name: Some(name.to_owned()),
         options: None,
-        proto3_optional: None,
+        proto3_optional: proto3_optional.then_some(true),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prost_reflect::DescriptorPool;
+    use serde_json::json;
+
+    #[test]
+    fn all_of_and_proto3_optional_match_between_descriptor_and_proto_text() {
+        fn source() -> serde_json::Value {
+            json!({
+                "components": {
+                    "Payload": {
+                        "type": "object",
+                        "required": ["count", "tags"],
+                        "properties": {
+                            "count": { "type": "integer" },
+                            "limit": { "type": "integer" },
+                            "note": { "type": ["string", "null"] },
+                            "opt_tags": { "type": ["array", "null"], "items": { "type": "string" } },
+                            "tags": { "type": "array", "items": { "type": "string" } }
+                        }
+                    }
+                },
+                "schema": {
+                    "allOf": [
+                        {
+                            "type": "object",
+                            "properties": { "id": { "type": "integer" } },
+                            "required": ["id"]
+                        },
+                        { "$ref": "#/components/schemas/Payload" }
+                    ]
+                }
+            })
+        }
+        let mut messages = Vec::new();
+        let mut omittable_repeated = BTreeMap::new();
+        let (root, wrapped) = types::message_for(
+            "UpdateInput",
+            source,
+            &mut messages,
+            &mut omittable_repeated,
+        )
+        .unwrap();
+        assert_eq!(root, ".kxed.rpc.UpdateInput");
+        assert!(!wrapped);
+        assert!(omittable_repeated["kxed.rpc.UpdateInput"].contains("opt_tags"));
+        assert!(!omittable_repeated["kxed.rpc.UpdateInput"].contains("tags"));
+
+        let file = FileDescriptorProto {
+            name: Some("kxed/rpc.proto".to_owned()),
+            package: Some(PACKAGE.to_owned()),
+            message_type: messages,
+            syntax: Some("proto3".to_owned()),
+            ..FileDescriptorProto::default()
+        };
+        let pool = DescriptorPool::from_file_descriptor_set(prost_types::FileDescriptorSet {
+            file: vec![file.clone()],
+        })
+        .expect("valid proto3 descriptor pool");
+        let desc = pool.get_message_by_name("kxed.rpc.UpdateInput").unwrap();
+        assert!(desc.get_field_by_name("id").unwrap().supports_presence());
+        assert!(!desc.get_field_by_name("count").unwrap().supports_presence());
+        assert!(desc.get_field_by_name("limit").unwrap().supports_presence());
+        assert!(desc.get_field_by_name("note").unwrap().supports_presence());
+        assert!(!desc.get_field_by_name("tags").unwrap().supports_presence());
+
+        let text = proto_text(&file);
+        assert!(text.contains("optional int64 id = "), "{text}");
+        assert!(text.contains("int64 count = "), "{text}");
+        assert!(text.contains("optional int64 limit = "), "{text}");
+        assert!(text.contains("optional string note = "), "{text}");
+        assert!(text.contains("repeated string opt_tags = "), "{text}");
+        assert!(text.contains("repeated string tags = "), "{text}");
     }
 }

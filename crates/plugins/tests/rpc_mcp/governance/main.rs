@@ -1,5 +1,6 @@
 //! `rpc-mcp` 后台治理模式集成测试：覆盖默认平铺模式兼容、两步工具发现、风险档位、`dry_run`、幂等键与 SeaORM `#[lock_version]` 乐观锁。
 
+mod consistency;
 mod discovery;
 mod execution;
 mod support;
@@ -12,10 +13,24 @@ use kxed_runtime::procedure::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 pub(crate) static REFUND_EXECUTIONS: AtomicUsize = AtomicUsize::new(0);
 pub(crate) static PURGE_EXECUTIONS: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Default)]
+pub(crate) struct RefundLedger {
+    count: AtomicUsize,
+    entries: Mutex<HashMap<String, Value>>,
+}
+
+impl RefundLedger {
+    pub(crate) fn executions(&self) -> usize {
+        self.count.load(Ordering::SeqCst)
+    }
+}
 
 pub(crate) mod item {
     use kxed_plugins::seaorm::sea_orm::{self, entity::prelude::*};
@@ -76,6 +91,11 @@ async fn orders_list(_ctx: &AppCtx) -> Result<Vec<String>, AppErr> {
     dry_run
 )]
 async fn refund_order(ctx: &AppCtx, input: RefundInput) -> Result<Value, AppErr> {
+    if input.order_id == "ord-rate-limit" {
+        return Err(AppErr::new(StatusCode::TOO_MANY_REQUESTS, "slow down")
+            .with_code("rate_limited")
+            .with_retry_after(std::time::Duration::from_secs(15)));
+    }
     let idem = idempotency_key(ctx)?;
     if ctx.is_dry_run() {
         return Ok(json!({
@@ -85,13 +105,27 @@ async fn refund_order(ctx: &AppCtx, input: RefundInput) -> Result<Value, AppErr>
             "idempotency_key": idem,
         }));
     }
-    REFUND_EXECUTIONS.fetch_add(1, Ordering::SeqCst);
-    Ok(json!({
+    let ledger = ctx.require_state::<RefundLedger>()?;
+    if let Some(key) = idem.as_ref() {
+        if let Some(cached) = ledger.entries.lock().unwrap().get(key).cloned() {
+            return Ok(cached);
+        }
+    }
+    let exec_seq = ledger.count.fetch_add(1, Ordering::SeqCst) + 1;
+    if !input.order_id.starts_with("cons-") {
+        REFUND_EXECUTIONS.fetch_add(1, Ordering::SeqCst);
+    }
+    let out = json!({
         "preview": false,
+        "exec_seq": exec_seq,
         "order_id": input.order_id,
         "refunded_cents": input.amount_cents,
         "idempotency_key": idem,
-    }))
+    });
+    if let Some(key) = idem {
+        ledger.entries.lock().unwrap().insert(key, out.clone());
+    }
+    Ok(out)
 }
 
 /// 物理清除整个租户数据（高危操作且不支持 dry_run）。

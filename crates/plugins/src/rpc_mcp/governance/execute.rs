@@ -3,6 +3,9 @@
 use super::{
     format_app_error, invalid_arguments, GovernanceOutcome, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
 };
+
+const MCP_BATCH_DOMAIN: &[u8] = b"kxed.mcp.batch.v1\0";
+const MCP_BATCH_PREFIX: &str = "mcp-batch:";
 use crate::rpc_mcp::McpGovernanceConfig;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -13,6 +16,7 @@ use kxed_runtime::procedure::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 #[derive(Debug, Deserialize)]
@@ -82,12 +86,38 @@ pub(crate) async fn execute_tools(
     let mut results = Vec::with_capacity(calls.len());
     let mut succeeded = 0usize;
     let mut failed = 0usize;
+    // 按原请求顺序记录每个 procedure 签名是否已占用 legacy HTTP 头键：显式键始终照用，首个未冲突隐式条目沿用原键，后续同签名隐式条目再派生。
+    let mut legacy_claimed: BTreeSet<String> = BTreeSet::new();
 
-    for call in calls {
+    for (index, call) in calls.into_iter().enumerate() {
+        let fallback_idempotency = match (
+            call.idempotency_key.as_deref(),
+            header_idempotency.as_deref(),
+        ) {
+            (Some(explicit), Some(base)) => {
+                if explicit == base {
+                    legacy_claimed.insert(call.name.clone());
+                }
+                None
+            }
+            (Some(_), None) | (None, None) => None,
+            (None, Some(base)) => {
+                if legacy_claimed.insert(call.name.clone()) {
+                    Some(Arc::<str>::from(base))
+                } else {
+                    Some(Arc::<str>::from(crate::rpc_idempotency::derive_batch_key(
+                        MCP_BATCH_DOMAIN,
+                        MCP_BATCH_PREFIX,
+                        base,
+                        index,
+                    )))
+                }
+            }
+        };
         match run_single_call(
             session,
             &call,
-            header_idempotency.clone(),
+            fallback_idempotency,
             api_version,
             confirmation.clone(),
         )

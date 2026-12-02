@@ -73,6 +73,8 @@ pub mod rollups;
 #[cfg(feature = "rpc-grpc")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rpc-grpc")))]
 pub mod rpc_grpc;
+#[cfg(any(feature = "rpc-jsonrpc", feature = "rpc-mcp"))]
+mod rpc_idempotency;
 #[cfg(feature = "rpc-java")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rpc-java")))]
 pub mod rpc_java;

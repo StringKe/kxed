@@ -13,7 +13,7 @@ use kxed_core::plugin::{
 };
 use kxed_runtime::procedure::{public_list, ProcedureTransportEndpoint};
 use prost_reflect::{DescriptorPool, MessageDescriptor};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// 一个 method 到 procedure 的映射与两端的消息描述。
@@ -25,10 +25,11 @@ pub(crate) struct Method {
     pub wrap_output: bool,
 }
 
-/// 插件挂载后 handler 读的只读状态：method 表与生成的 `.proto` 文本。
+/// 插件挂载后 handler 读的只读状态：method 表、生成的 `.proto` 文本与可省略 repeated 字段表。
 pub(crate) struct GrpcState {
     pub methods: BTreeMap<String, Method>,
     pub proto: String,
+    pub omittable_repeated: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// `GrpcProceduresPlugin::new()` 注册 `POST /kxed.rpc.Kxed/{method}`。
@@ -56,7 +57,11 @@ impl GrpcProceduresPlugin {
 
     /// 生成 descriptor 与 method 表；同一进程内只生成一次。
     fn generate() -> PluginResult<Arc<GrpcState>> {
-        let Generated { file, wrapped } = descriptor::generate().map_err(PluginError::config)?;
+        let Generated {
+            file,
+            wrapped,
+            omittable_repeated,
+        } = descriptor::generate().map_err(PluginError::config)?;
         let pool = DescriptorPool::from_file_descriptor_set(prost_types::FileDescriptorSet {
             file: vec![file.clone()],
         })
@@ -90,6 +95,7 @@ impl GrpcProceduresPlugin {
         Ok(Arc::new(GrpcState {
             methods: table,
             proto: proto_text(&file),
+            omittable_repeated,
         }))
     }
 }

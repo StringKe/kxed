@@ -1,7 +1,8 @@
 //! Streamable HTTP 上的 JSON-RPC：`initialize`、`ping`、`tools/list` 与 `tools/call`，无会话模式。
 
 use super::governance::{
-    execute_tools, search_tools, GovernanceOutcome, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME,
+    execute_tools, format_app_error, search_tools, GovernanceOutcome, EXECUTE_TOOLS_NAME,
+    SEARCH_TOOLS_NAME,
 };
 use super::schema::{flat_tools, governance_tools};
 use super::{McpGovernanceConfig, McpState};
@@ -15,7 +16,7 @@ use kxed_core::{
 };
 use kxed_runtime::procedure::{
     BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Origin, Session, WireOutput,
-    CONFIRMATION_HEADER,
+    CONFIRMATION_HEADER, TRANSPORT_UNSUPPORTED,
 };
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -124,7 +125,7 @@ async fn call(
         Err(error) if error.status() == StatusCode::UNAUTHORIZED => {
             return CallOutcome::Http(error.into_response());
         }
-        Err(error) => return CallOutcome::JsonRpc(Ok(tool_failure(&error.to_string()))),
+        Err(error) => return CallOutcome::JsonRpc(Ok(tool_app_error(&error))),
     };
     let session = match Session::open(
         ctx,
@@ -133,7 +134,7 @@ async fn call(
         Capabilities::MCP,
     ) {
         Ok(session) => session,
-        Err(error) => return CallOutcome::JsonRpc(Ok(tool_failure(&error.to_string()))),
+        Err(error) => return CallOutcome::JsonRpc(Ok(tool_app_error(&error))),
     };
     if let Some(config) = governance {
         return call_governed(&session, config, headers, name, arguments).await;
@@ -173,7 +174,7 @@ async fn call_flat(
 ) -> CallOutcome {
     let idempotency_key = match IdempotencyKeyHeader::client_key(headers) {
         Ok(key) => key.map(Into::into),
-        Err(error) => return CallOutcome::JsonRpc(Ok(tool_failure(&error.to_string()))),
+        Err(error) => return CallOutcome::JsonRpc(Ok(tool_app_error(&error))),
     };
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let meta = CallMeta {
@@ -187,16 +188,17 @@ async fn call_flat(
         .await
     {
         Ok(WireOutput::Value(value)) => tool_success(value),
-        Ok(WireOutput::Stream(_)) => {
-            tool_failure("this procedure is a subscription; MCP exports value calls only")
-        }
+        Ok(WireOutput::Stream(_)) => tool_app_error(
+            &TRANSPORT_UNSUPPORTED
+                .err("this procedure is a subscription; MCP exports value calls only"),
+        ),
         Err(error)
             if error.status() == StatusCode::UNAUTHORIZED
                 || error.code() == Some("rpc_upgrade_required") =>
         {
             return CallOutcome::Http(error.into_response());
         }
-        Err(error) => tool_failure(&error.to_string()),
+        Err(error) => tool_app_error(&error),
     };
     CallOutcome::JsonRpc(Ok(outcome))
 }
@@ -279,6 +281,16 @@ fn check_origin(
         "cross-site requests to the MCP endpoint are refused; send from the app's own origin or use a Bearer token",
     )
     .with_code("rpc_cross_site_denied"))
+}
+
+fn tool_app_error(error: &AppErr) -> Value {
+    let text = error.to_string();
+    let structured = format_app_error(error, None);
+    json!({
+        "content": [{ "type": "text", "text": text }],
+        "structuredContent": { "error": structured },
+        "isError": true,
+    })
 }
 
 fn tool_failure(text: &str) -> Value {
