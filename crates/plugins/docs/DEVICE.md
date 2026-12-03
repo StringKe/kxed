@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.7-alpha", features = ["device"] }
+kxed = { version = "0.0.8-alpha", features = ["device"] }
 ```
 
 注册 `DevicePlugin::new()` 后，可直接在原生路由 handler 中提取 `DeviceInfo` / `ClientHints`，或在 Procedure 中调用 `ctx.detect_headers(&headers)` / `ctx.detect_user_agent(ua)`：

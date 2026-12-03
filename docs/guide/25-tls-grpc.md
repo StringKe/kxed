@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-tls-grpc"
-version = "0.0.7-alpha"
+version = "0.0.8-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.7-alpha", features = ["grpc"] }
+kxed = { version = "0.0.8-alpha", features = ["grpc"] }
 ```
 
 第 2 步，挂载首页路由并启动应用，写 `src/main.rs`：

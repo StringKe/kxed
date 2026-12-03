@@ -2,7 +2,7 @@
 edition = "2024"
 rust-version = "1.85.0"
 name = "kxed-sea-orm-migration"
-version = "0.0.7-alpha"
+version = "0.0.8-alpha"
 authors = ["Billy Chan <ccw.billy.123@gmail.com>"]
 build = false
 exclude = ["tests/**"]
@@ -104,7 +104,7 @@ default-features = false
 
 [dependencies.sea-orm]
 package = "kxed-sea-orm"
-version = "=0.0.7-alpha"
+version = "=0.0.8-alpha"
 path = "../sea-orm"
 default-features = false
 features = ["macros", "schema-sync"]

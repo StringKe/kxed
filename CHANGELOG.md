@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.8-alpha]
+
 ### 新增
 
 - **SEO / AIO / GEO 原语与 CSR SPA 首屏 `<head>` 注入（`kxed-core`、`kxed`）**：

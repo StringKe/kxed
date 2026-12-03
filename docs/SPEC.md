@@ -225,7 +225,7 @@ kxed 明确不做以下类型的产品：
 
 此外，以下事项遵循明确的工程边界：
 
-- **三档发布演进与当前 Alpha 门禁（`0.0.x-alpha`）**：发布体系原生支持 `0.0.x-alpha` -> `0.0.x-beta` -> `0.0.x` 正式版三档模型；当前阶段门禁锁定仅发布 `0.0.x-alpha`（首发 `0.0.7-alpha`，见 [发布流程](RELEASING.md)），跨 Alpha 版本允许调整公开 API 与内部集群协议。
+- **三档发布演进与当前 Alpha 门禁（`0.0.x-alpha`）**：发布体系原生支持 `0.0.x-alpha` -> `0.0.x-beta` -> `0.0.x` 正式版三档模型；当前阶段门禁锁定仅发布 `0.0.x-alpha`（首发 `0.0.8-alpha`，见 [发布流程](RELEASING.md)），跨 Alpha 版本允许调整公开 API 与内部集群协议。
 - **持续集成与本地门禁**：GitHub Actions 运行 `CI` 与 `Publish` 工作流，完整多后端与内核级故障注入验收通过本地 `cargo xtask gate` 与 `cargo xtask verify-all` 执行（见 [CONTRIBUTING](../CONTRIBUTING.md)）。
 - **多语种文档与云端复测**：官方文档仅维护简体中文版；AWS 多机扩容倍率与 2 小时浸泡测试（S21）保留基线归档（见 [当前性能结果](PERFORMANCE.md#5-未测或已过期的项)），框架安全层相对裸 axum 的固定纳秒级开销不作为缺陷削减（见 [BENCH 第 3.11 节](../benchmark/docs/BENCH.md#311-框架固定开销)）。
 
@@ -1575,7 +1575,7 @@ flowchart LR
 
 1. **代码形状门禁（`cargo xtask code-shape`）**：单个源码文件不超过 350 物理行，连续注释不超过 3 行，严禁在 `crates/core/src/testing/limits.rs` 之外私自重定义测试超时常量。
 2. **工作区基础编译与静态检查**：根工作区 `cargo fmt`、严格 Clippy、全量单元测试与 `rustdoc` 全部 PASS。
-3. **外部独立打包消费验证（package gate）**：全部库 crate 成功打出 `.crate` 归档，并在仓库外独立编译运行「仅依赖 `kxed = "=0.0.7-alpha"` 默认门面」与「直接组合 `kxed-core` + `kxed-plugins`」两类真实消费者工程。
+3. **外部独立打包消费验证（package gate）**：全部库 crate 成功打出 `.crate` 归档，并在仓库外独立编译运行「仅依赖 `kxed = "=0.0.8-alpha"` 默认门面」与「直接组合 `kxed-core` + `kxed-plugins`」两类真实消费者工程。
 4. **全量示例构建与场景覆盖**：[`examples/README.md`](../examples/README.md) 登记的所有示例全部构建通过，覆盖信号优雅退出、四大协议、三种 Task 模式、自定义分帧、插件逆序停机与缺密钥 fail-closed 拦截。
 5. **跨进程真实故障演练**：`cargo xtask task-cluster-smoke` 与三大存储适配器完整覆盖双进程跨节点查询取消、检查点续跑、SIGSTOP/SIGKILL 租约接管 fencing 与 Cron 调度移交。
 6. **前端脚本打包一致性与会话重挂**：`crates/livecell` 经 `vp check`、`vp test`、`vp run bundle` 重建后与提交的 `assets/` 逐字节一致；`livecell-cluster-smoke` 通过双进程 Pinned 转发与 owner SIGKILL 快照幂等重挂。

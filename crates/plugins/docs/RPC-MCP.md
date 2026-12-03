@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `rpc-mcp` 特性（独立组装可依赖 `kxed-plugins = { version = "0.0.7-alpha", features = ["rpc-mcp"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `rpc-mcp` 特性（独立组装可依赖 `kxed-plugins = { version = "0.0.8-alpha", features = ["rpc-mcp"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.7-alpha", features = ["rpc-mcp"] }
+kxed = { version = "0.0.8-alpha", features = ["rpc-mcp"] }
 ```
 
 在 Procedure 函数上方写好清晰的 Rust 文档注释（自动作为大模型理解工具用途的 `description`），并在 `App` 上注册 `McpPlugin::new()`（自定义挂载路径可调 `.with_path("/tools")`）：

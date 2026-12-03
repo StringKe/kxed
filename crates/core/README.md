@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-业务应用推荐直接依赖主包 `kxed = "0.0.7-alpha"`（见[仓库 README 快速开始](../../README.md#快速开始)）。编写独立插件 crate 时，在 `Cargo.toml` 中声明：
+业务应用推荐直接依赖主包 `kxed = "0.0.8-alpha"`（见[仓库 README 快速开始](../../README.md#快速开始)）。编写独立插件 crate 时，在 `Cargo.toml` 中声明：
 
 ```toml
 [dependencies]
-kxed-core = "0.0.7-alpha"
+kxed-core = "0.0.8-alpha"
 ```
 
 本 crate 直接重导出 `#[derive(ConfigSection)]`、`#[derive(Validate)]` 与 `StatusCode`，插件无需单独引入 `kxed-macros`、`garde` 或 `http`。
