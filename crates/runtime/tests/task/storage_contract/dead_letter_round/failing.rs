@@ -65,12 +65,19 @@ impl DeadLetterStore for FailingRequeue {
         id: TaskId,
         replacement: TaskAdmission,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        let allowed = self
-            .1
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-                left.checked_sub(1)
-            })
-            .is_ok();
+        let mut left = self.1.load(Ordering::Acquire);
+        let allowed = loop {
+            let Some(next) = left.checked_sub(1) else {
+                break false;
+            };
+            match self
+                .1
+                .compare_exchange_weak(left, next, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => break true,
+                Err(observed) => left = observed,
+            }
+        };
         if !allowed {
             return Box::pin(async { Err(TaskStoreError::Unavailable) });
         }

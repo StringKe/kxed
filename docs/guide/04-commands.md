@@ -187,6 +187,7 @@ order  7
 | `auth totp reset` | `AuthPlugin::with_accounts()` | 清除用户绑定的两步验证器与恢复码，用于用户遗失手机后重置 |
 | `auth totp rekey` | `AuthPlugin::with_accounts()` | 轮换 `app.key` 后重加密库中已存的 TOTP 密钥，输出 `unreadable 0` 后可移除旧密钥 |
 | `session stat` | `SessionPlugin` | 查看 Cookie 会话存储后端类型与当前未过期会话总数 |
+| `i18n check [--dir <DIR>]` | `I18nPlugin` | 离线扫描 `i18n.dir`（或 `--dir`）下的全部 `.ftl` 词库，检查语法错误、相对默认语种的缺 key、多余 key、空值与 `{$var}` 占位符一致性，存在问题时以非零退出码结束（支持 `--json` 接入 CI） |
 | `consensus status` | `ConsensusPlugin` | 查看共识节点 ID、运行模式、角色、任期、Leader、commit/applied 索引、写准入与成员列表 |
 | `rollups status` | `RollupsPlugin` | 查看全局发布水位线、各汇总表代码与账本版本、重算与重扫进度及崩溃暂停状态 |
 | `rollups run` | `RollupsPlugin` | 手动执行一轮增量预聚合刻度计算并推进全局发布水位线 |

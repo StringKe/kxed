@@ -161,6 +161,7 @@ metrics = { version = "0.24.6", default-features = false }
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
 moka = { version = "0.12.16", default-features = false, features = ["future"] }
 nix = { version = "0.32.0", default-features = false }
+notify-fs = { package = "notify", version = "8", default-features = false }
 object_store = { version = "0.14.2", default-features = false }
 parking_lot = { version = "0.13.0", default-features = false }
 percent-encoding = { version = "2.3.2", default-features = false }

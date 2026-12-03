@@ -110,12 +110,19 @@ impl TaskRouteAdapter for BusyThenForward {
         _deadline: Duration,
         _affinity: Option<TaskAffinity>,
     ) -> RemoteExecuteFuture {
-        let busy = self
-            .busy
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-                left.checked_sub(1)
-            })
-            .is_ok();
+        let mut left = self.busy.load(Ordering::Acquire);
+        let busy = loop {
+            let Some(next) = left.checked_sub(1) else {
+                break false;
+            };
+            match self
+                .busy
+                .compare_exchange_weak(left, next, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => break true,
+                Err(observed) => left = observed,
+            }
+        };
         let dest = self.dest.clone();
         Box::pin(async move {
             if busy {

@@ -12,12 +12,14 @@
 //! }
 //! ```
 
+mod commands;
 mod config;
 mod ctx;
 #[cfg(feature = "i18n-db")]
 mod db;
 mod metrics;
 mod plugin;
+mod reload;
 mod request;
 #[cfg(test)]
 mod request_tests;
@@ -36,10 +38,11 @@ pub use db::{
     TRANSLATIONS_TABLE,
 };
 pub use kxed_i18n::{
-    check_setup, cookie_locale, cookie_locale_named, load_dir, locale_set_cookie,
-    locale_set_cookie_named, negotiate, validate_message_ftl, Catalog, CatalogBuilder,
-    CatalogLookup, DateLength, I18n, I18nError, Language, Locale, LocaleInputs, MessageArg,
-    OverlayCatalog, PageLanguage, TextDirection, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE,
+    check_catalog_integrity, check_setup, cookie_locale, cookie_locale_named, load_dir,
+    locale_set_cookie, locale_set_cookie_named, negotiate, validate_message_ftl, Catalog,
+    CatalogBuilder, CatalogLookup, DateLength, I18n, I18nError, I18nIntegrityReport, Language,
+    Locale, LocaleInputs, LocaleKeyIssue, MessageArg, OverlayCatalog, PageLanguage,
+    PlaceholderMismatch, SyntaxIssue, TextDirection, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE,
     MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
 };
 pub use metrics::render_metrics;

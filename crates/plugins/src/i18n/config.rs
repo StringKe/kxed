@@ -64,6 +64,9 @@ pub struct I18nConfig {
     /// 显式覆盖语言偏好 Cookie 名；未配置时自动按 `app.slug` 派生 `<slug>_locale`，无 slug 时使用 `kxed_locale`。
     #[serde(default)]
     pub cookie_name: Option<String>,
+    /// 开发态监听 `.ftl` 文件变更并原子热重载词库（默认 `false`；仅建议在本地开发开启）。
+    #[serde(default)]
+    pub auto_reload: bool,
     /// 数据库动态覆盖翻译配置（开启 `i18n-db` feature 时生效）。
     #[cfg(feature = "i18n-db")]
     #[serde(default)]
@@ -90,6 +93,7 @@ impl ConfigSection for I18nConfig {
                 "default_locale": "en",
                 "supported": ["en"],
                 "cookie_name": null,
+                "auto_reload": false,
                 "db": { "refresh_interval": "60s" },
                 "sites": {}
             })
@@ -101,6 +105,7 @@ impl ConfigSection for I18nConfig {
                 "default_locale": "en",
                 "supported": ["en"],
                 "cookie_name": null,
+                "auto_reload": false,
                 "sites": {}
             })
         }

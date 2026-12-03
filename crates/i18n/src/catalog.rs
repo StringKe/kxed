@@ -1,58 +1,32 @@
 use crate::format::fluent::{format_value, take_rejection, DATETIME, NUMBER};
+use crate::ftl::extract_messages;
 use crate::overlay::OverlayLayer;
-use crate::{I18nError, Locale};
+use crate::{I18nError, Locale, MessageArg};
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
-/// 文案插值参数。数字参数参与 Fluent 的复数规则选择。
-#[derive(Clone, Debug, PartialEq)]
-pub enum MessageArg {
-    Text(String),
-    Number(f64),
-}
-
-impl From<&str> for MessageArg {
-    fn from(value: &str) -> Self {
-        Self::Text(value.to_string())
-    }
-}
-
-impl From<String> for MessageArg {
-    fn from(value: String) -> Self {
-        Self::Text(value)
-    }
-}
-
-impl From<f64> for MessageArg {
-    fn from(value: f64) -> Self {
-        Self::Number(value)
-    }
-}
-
-impl From<i64> for MessageArg {
-    fn from(value: i64) -> Self {
-        Self::Number(value as f64)
-    }
-}
-
 /// 构建期逐份加入 FTL 源。任何语法错误或重复定义都让构建失败，不带着残缺目录启动后在响应或页面里出现 key。
 #[derive(Default)]
 pub struct CatalogBuilder {
     bundles: HashMap<Locale, FluentBundle<FluentResource>>,
+    keys: HashMap<Locale, BTreeSet<String>>,
+    dynamic_keys: HashMap<Locale, BTreeSet<String>>,
 }
 
 impl CatalogBuilder {
     pub fn add_ftl(mut self, locale: &str, source: impl Into<String>) -> Result<Self, I18nError> {
         let (locale, resource) = parse(locale, source.into())?;
+        let parsed = extract_messages(resource.source());
         self.bundle(&locale)
             .add_resource(resource)
             .map_err(|errors| I18nError::Duplicate {
                 locale: locale.to_string(),
                 errors: join_errors(errors.iter()),
             })?;
+        self.record_parsed_keys(&locale, parsed);
         Ok(self)
     }
 
@@ -67,9 +41,27 @@ impl CatalogBuilder {
     pub fn override_sources(mut self, sources: &[(&str, &str)]) -> Result<Self, I18nError> {
         for (locale, source) in sources {
             let (locale, resource) = parse(locale, source.to_string())?;
+            let parsed = extract_messages(resource.source());
             self.bundle(&locale).add_resource_overriding(resource);
+            self.record_parsed_keys(&locale, parsed);
         }
         Ok(self)
+    }
+
+    fn record_parsed_keys(&mut self, locale: &Locale, parsed: Vec<crate::ftl::ParsedMessage>) {
+        let keys = self.keys.entry(locale.clone()).or_default();
+        let dynamic = self.dynamic_keys.entry(locale.clone()).or_default();
+        for message in parsed {
+            if !message.has_value {
+                continue;
+            }
+            keys.insert(message.key.clone());
+            if message.variables.is_empty() {
+                dynamic.remove(&message.key);
+            } else {
+                dynamic.insert(message.key);
+            }
+        }
     }
 
     fn bundle(&mut self, locale: &Locale) -> &mut FluentBundle<FluentResource> {
@@ -80,7 +72,11 @@ impl CatalogBuilder {
 
     pub fn build(self) -> Catalog {
         Catalog {
-            bundles: self.bundles,
+            data: RwLock::new(Arc::new(CatalogData {
+                bundles: self.bundles,
+                keys: self.keys,
+                dynamic_keys: self.dynamic_keys,
+            })),
             fallback: Locale::en(),
             misses: Mutex::new(BTreeMap::new()),
             format_errors: Mutex::default(),
@@ -88,6 +84,12 @@ impl CatalogBuilder {
             overlay: RwLock::new(None),
         }
     }
+}
+
+pub(crate) struct CatalogData {
+    pub(crate) bundles: HashMap<Locale, FluentBundle<FluentResource>>,
+    pub(crate) keys: HashMap<Locale, BTreeSet<String>>,
+    pub(crate) dynamic_keys: HashMap<Locale, BTreeSet<String>>,
 }
 
 pub(crate) fn new_bundle(locale: &Locale) -> FluentBundle<FluentResource> {
@@ -122,8 +124,8 @@ pub(crate) fn join_errors<T: std::fmt::Display>(errors: impl Iterator<Item = T>)
 
 /// 按 locale 分组的 Fluent 目录。回退语言在装进 [`I18n`](crate::I18n) 时绑定为默认语言，单独使用时是 `en`。
 pub struct Catalog {
-    bundles: HashMap<Locale, FluentBundle<FluentResource>>,
-    fallback: Locale,
+    data: RwLock<Arc<CatalogData>>,
+    pub(crate) fallback: Locale,
     misses: Mutex<BTreeMap<Locale, u64>>,
     format_errors: Mutex<FormatErrors>,
     has_overlay: AtomicBool,
@@ -146,16 +148,34 @@ impl Catalog {
         CatalogBuilder::default().build()
     }
 
+    pub(crate) fn snapshot(&self) -> Arc<CatalogData> {
+        Arc::clone(&self.data.read().expect("i18n catalog data lock"))
+    }
+
+    pub(crate) fn active_overlay(&self) -> Option<Arc<OverlayLayer>> {
+        self.has_overlay
+            .load(Ordering::Acquire)
+            .then(|| self.overlay.read().expect("i18n overlay lock").clone())
+            .flatten()
+    }
+
+    /// 原子替换底层静态词库快照（保留回退语种、指标计数与动态覆盖层），供开发态热重载复用。
+    pub fn replace_from(&self, replacement: Catalog) {
+        let next = replacement.snapshot();
+        *self.data.write().expect("i18n catalog data lock") = next;
+    }
+
     pub fn is_empty(&self) -> bool {
-        self.bundles.is_empty()
+        self.snapshot().bundles.is_empty()
     }
 
     pub fn contains(&self, locale: &Locale) -> bool {
-        self.bundles.contains_key(locale)
+        self.snapshot().bundles.contains_key(locale)
     }
 
     pub fn locales(&self) -> Vec<Locale> {
-        let mut locales: Vec<_> = self.bundles.keys().cloned().collect();
+        let data = self.snapshot();
+        let mut locales: Vec<_> = data.bundles.keys().cloned().collect();
         locales.sort();
         locales
     }
@@ -229,7 +249,8 @@ impl Catalog {
         key: &str,
         args: &[(&str, MessageArg)],
     ) -> Option<String> {
-        let bundle = self.bundles.get(locale)?;
+        let data = self.snapshot();
+        let bundle = data.bundles.get(locale)?;
         self.format_bundle(bundle, locale, key, args)
     }
 

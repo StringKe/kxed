@@ -16,6 +16,7 @@ mod linger;
 mod long_response;
 pub(crate) mod maintenance;
 mod negotiate;
+pub mod pwa;
 pub mod seo;
 mod server;
 mod signals;
@@ -29,6 +30,7 @@ mod write_deadline;
 pub(crate) use admission::track_http_requests;
 pub(crate) use body_budget::BodyBudget;
 pub use etag::Etagged;
+pub use kxed_core::AssetManifest;
 pub(crate) use server::{serve, ConnectionScope, ServeOptions};
 #[cfg(feature = "otel")]
 pub(crate) use trace::TraceParent;

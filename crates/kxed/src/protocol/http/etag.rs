@@ -56,6 +56,12 @@ impl<T: Serialize> IntoResponse for Etagged<T> {
 #[derive(Clone)]
 struct Validator(HeaderValue);
 
+pub(super) fn attach_weak_etag(response: &mut Response, body: &[u8]) {
+    let tag = weak_tag(body);
+    response.headers_mut().insert(ETAG, tag.clone());
+    response.extensions_mut().insert(Validator(tag));
+}
+
 fn weak_tag(body: &[u8]) -> HeaderValue {
     let hash = blake3::hash(body);
     let hex = hash.to_hex();

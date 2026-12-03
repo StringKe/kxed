@@ -20,11 +20,17 @@ impl PeakLiveNodes {
 
     /// 一次优雅离开降一格，不低于 1。
     pub(in crate::fabric::handle) fn lower(&self) -> u64 {
-        self.peak
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |peak| {
-                Some(peak.saturating_sub(1).max(1))
-            })
-            .map_or(1, |peak| peak.saturating_sub(1).max(1))
+        let mut peak = self.peak.load(Ordering::Acquire);
+        loop {
+            let next = peak.saturating_sub(1).max(1);
+            match self
+                .peak
+                .compare_exchange_weak(peak, next, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => return next,
+                Err(observed) => peak = observed,
+            }
+        }
     }
 
     pub(in crate::fabric::handle) fn reset(&self, nodes: u64) {

@@ -160,11 +160,15 @@ impl PluginHealth {
         if !self.admission.is_draining() {
             self.admission.failed.send_replace(true);
         }
-        let _ = self
-            .failure_count
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                Some(count.saturating_add(1))
-            });
+        let mut count = self.failure_count.load(Ordering::Acquire);
+        while let Err(observed) = self.failure_count.compare_exchange_weak(
+            count,
+            count.saturating_add(1),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            count = observed;
+        }
         let mut failures = self.failures.lock();
         if failures.len() < super::tasks::PLUGIN_FAILURE_CAPACITY {
             failures.push(bounded_failure(message.into()));

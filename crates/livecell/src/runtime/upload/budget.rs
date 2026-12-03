@@ -62,25 +62,46 @@ fn reserve_upload(
     max_in_flight: usize,
     max_bytes: usize,
 ) -> bool {
-    let slot =
-        counters
-            .upload_in_flight
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                (current < max_in_flight).then_some(current + 1)
-            });
-    let reserved = slot.is_ok()
-        && counters
-            .upload_in_flight_bytes
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                current
-                    .checked_add(charge)
-                    .filter(|total| *total <= max_bytes)
-            })
-            .is_ok();
-    if !reserved && slot.is_ok() {
+    let mut current = counters.upload_in_flight.load(Ordering::Acquire);
+    let slot_reserved = loop {
+        if current >= max_in_flight {
+            break false;
+        }
+        match counters.upload_in_flight.compare_exchange_weak(
+            current,
+            current + 1,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => break true,
+            Err(observed) => current = observed,
+        }
+    };
+    if !slot_reserved {
+        return false;
+    }
+    let mut current_bytes = counters.upload_in_flight_bytes.load(Ordering::Acquire);
+    let bytes_reserved = loop {
+        let Some(total) = current_bytes
+            .checked_add(charge)
+            .filter(|total| *total <= max_bytes)
+        else {
+            break false;
+        };
+        match counters.upload_in_flight_bytes.compare_exchange_weak(
+            current_bytes,
+            total,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => break true,
+            Err(observed) => current_bytes = observed,
+        }
+    };
+    if !bytes_reserved {
         counters.upload_in_flight.fetch_sub(1, Ordering::AcqRel);
     }
-    reserved
+    bytes_reserved
 }
 
 fn release_upload(counters: &RuntimeCounters, bytes: usize) {

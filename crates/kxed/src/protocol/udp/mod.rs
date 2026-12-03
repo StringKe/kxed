@@ -19,11 +19,17 @@ impl ReplyBudget {
     }
 
     fn spend(&self, bytes: usize) -> bool {
-        self.0
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-                left.checked_sub(bytes)
-            })
-            .is_ok()
+        let mut left = self.0.load(Ordering::Acquire);
+        while let Some(next) = left.checked_sub(bytes) {
+            match self
+                .0
+                .compare_exchange_weak(left, next, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => return true,
+                Err(observed) => left = observed,
+            }
+        }
+        false
     }
 
     /// 提高下限，不降低已有额度：协议适配器解码成功后用它换到回一个完整错误帧的空间。

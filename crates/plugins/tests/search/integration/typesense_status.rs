@@ -51,12 +51,21 @@ async fn reply(State(stub): State<Stub>, method: Method, uri: Uri) -> Response {
             (StatusCode::NOT_FOUND, json!({"message": "Not Found"}))
         }
     } else if path.starts_with("/aliases/") {
-        let failing = stub
-            .put_failures
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
-                left.checked_sub(1)
-            })
-            .is_ok();
+        let mut left = stub.put_failures.load(Ordering::SeqCst);
+        let failing = loop {
+            let Some(next) = left.checked_sub(1) else {
+                break false;
+            };
+            match stub.put_failures.compare_exchange_weak(
+                left,
+                next,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break true,
+                Err(observed) => left = observed,
+            }
+        };
         if failing {
             (StatusCode::SERVICE_UNAVAILABLE, json!({"message": "busy"}))
         } else {

@@ -98,22 +98,34 @@ impl BindingCount {
     }
 
     pub(in crate::runtime) fn try_reserve(&self) -> bool {
-        self.count
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                (count < self.capacity).then_some(count + 1)
-            })
-            .is_ok()
+        let mut count = self.count.load(Ordering::Acquire);
+        while count < self.capacity {
+            match self.count.compare_exchange_weak(
+                count,
+                count + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return true,
+                Err(observed) => count = observed,
+            }
+        }
+        false
     }
 
     pub(in crate::runtime) fn release(&self, removed: usize) {
         if removed == 0 {
             return;
         }
-        let _ = self
-            .count
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                Some(count.saturating_sub(removed))
-            });
+        let mut count = self.count.load(Ordering::Acquire);
+        while let Err(observed) = self.count.compare_exchange_weak(
+            count,
+            count.saturating_sub(removed),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            count = observed;
+        }
     }
 
     pub(in crate::runtime) fn get(&self) -> usize {

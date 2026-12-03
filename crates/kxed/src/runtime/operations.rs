@@ -89,12 +89,17 @@ impl Runtime {
     }
 
     fn consume_completed_child_tasks(&self, reaped: usize) {
-        if reaped > 0 {
-            let _ = self.completed_child_tasks.fetch_update(
-                Ordering::AcqRel,
-                Ordering::Acquire,
-                |completed| Some(completed.saturating_sub(reaped)),
-            );
+        if reaped == 0 {
+            return;
+        }
+        let mut current = self.completed_child_tasks.load(Ordering::Acquire);
+        while let Err(observed) = self.completed_child_tasks.compare_exchange_weak(
+            current,
+            current.saturating_sub(reaped),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            current = observed;
         }
     }
 

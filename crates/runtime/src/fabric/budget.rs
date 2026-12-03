@@ -34,17 +34,27 @@ impl LeaseBudget {
 
     /// 余量足够时一次记入 `units`；不足时不改动计数，不会因并发的瞬时超额误拒别的请求。
     pub(crate) fn try_acquire(&self, units: usize) -> Option<LeasePermit> {
-        self.state
-            .used
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |used| {
-                used.checked_add(units)
-                    .filter(|&total| total <= self.state.limit)
-            })
-            .ok()
-            .map(|_| LeasePermit {
-                state: self.state.clone(),
-                units,
-            })
+        let mut used = self.state.used.load(Ordering::Acquire);
+        while let Some(total) = used
+            .checked_add(units)
+            .filter(|&total| total <= self.state.limit)
+        {
+            match self.state.used.compare_exchange_weak(
+                used,
+                total,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => {
+                    return Some(LeasePermit {
+                        state: self.state.clone(),
+                        units,
+                    });
+                }
+                Err(observed) => used = observed,
+            }
+        }
+        None
     }
 
     pub(crate) fn used(&self) -> usize {

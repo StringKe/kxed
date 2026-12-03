@@ -1,10 +1,14 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub(super) fn take(left: &AtomicUsize) -> bool {
-    left.fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-        left.checked_sub(1)
-    })
-    .is_ok()
+    let mut current = left.load(Ordering::Acquire);
+    while let Some(next) = current.checked_sub(1) {
+        match left.compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return true,
+            Err(observed) => current = observed,
+        }
+    }
+    false
 }
 
 /// 被丢弃的领取 future 也要退出计数，测试据此观察后台领取是否仍存活。

@@ -36,11 +36,19 @@ where
     }
 
     pub(super) fn try_reserve(&self, occupied: &AtomicU64) -> bool {
-        occupied
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |used| {
-                (used < self.capacity as u64).then_some(used + 1)
-            })
-            .is_ok()
+        let mut used = occupied.load(Ordering::Acquire);
+        while used < self.capacity as u64 {
+            match occupied.compare_exchange_weak(
+                used,
+                used + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return true,
+                Err(observed) => used = observed,
+            }
+        }
+        false
     }
 
     pub(super) fn expired(&self, now: Instant) -> Vec<V> {

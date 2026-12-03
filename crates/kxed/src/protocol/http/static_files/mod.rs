@@ -1,3 +1,5 @@
+#[cfg(feature = "static-files")]
+mod assets;
 mod inject;
 #[cfg(feature = "static-files")]
 mod spa;
@@ -11,6 +13,7 @@ mod tests;
 pub use inject::{
     inject_spa_html, SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER,
 };
+pub use kxed_core::AssetManifest;
 
 use crate::runtime::{StaticMount, StaticSpa};
 use axum::Router as AxumRouter;
@@ -22,12 +25,12 @@ pub(crate) fn mount(
     router: AxumRouter,
     mounts: &[StaticMount],
     spas: &[StaticSpa],
-) -> Result<AxumRouter, String> {
+) -> Result<(AxumRouter, AssetManifest), String> {
     debug_assert!(
         mounts.is_empty() && spas.is_empty(),
         "config rejects static_files without the feature"
     );
-    Ok(router)
+    Ok((router, AssetManifest::new()))
 }
 
 /// 在 HTTP pipeline 套用之前挂进应用 router，静态响应与普通路由经过同一组 Security、Auth 层；
@@ -37,12 +40,11 @@ pub(crate) fn mount(
     mut router: AxumRouter,
     mounts: &[StaticMount],
     spas: &[StaticSpa],
-) -> Result<AxumRouter, String> {
-    use axum::http::header::CACHE_CONTROL;
+) -> Result<(AxumRouter, AssetManifest), String> {
     use tower_http::services::ServeDir;
-    use tower_http::set_header::SetResponseHeaderLayer;
     use tower_layer::Layer;
 
+    let mut combined_manifest = AssetManifest::new();
     for (index, mount) in mounts.iter().enumerate() {
         let root = std::fs::canonicalize(&mount.dir)
             .ok()
@@ -53,6 +55,13 @@ pub(crate) fn mount(
                     mount.dir.display()
                 )
             })?;
+        let mount_manifest = AssetManifest::scan_dir(&mount.route, &root).map_err(|error| {
+            format!(
+                "static_files.mounts[{index}].dir {} could not be fingerprinted: {error}",
+                mount.dir.display()
+            )
+        })?;
+        combined_manifest.merge(mount_manifest.clone());
         let mut serve = ServeDir::with_backend(&root, ConfinedBackend::new(root.clone()))
             .append_index_html_on_directories(mount.index_html)
             .redirect_path_prefix(mount.route.clone());
@@ -65,12 +74,12 @@ pub(crate) fn mount(
         if mount.precompressed_zstd {
             serve = serve.precompressed_zstd();
         }
-        let service = match &mount.cache_control {
-            Some(value) => axum::routing::any_service(
-                SetResponseHeaderLayer::if_not_present(CACHE_CONTROL, value.clone()).layer(serve),
-            ),
-            None => axum::routing::any_service(serve),
-        };
+        let layer = assets::AssetCacheLayer::new(
+            mount.route.clone(),
+            std::sync::Arc::new(mount_manifest),
+            mount.cache_control.clone(),
+        );
+        let service = axum::routing::any_service(layer.layer(serve));
         router =
             kxed_core::catch_route_conflict(move || router.nest_service(&mount.route, service))
                 .map_err(|panic| {
@@ -82,7 +91,7 @@ pub(crate) fn mount(
     if !spas.is_empty() {
         router = spa::mount(router, spas)?;
     }
-    Ok(router)
+    Ok((router, combined_manifest))
 }
 
 /// tower-http 只拒绝 `..` 等路径组件，不拦根目录内指向根外的符号链接；打开与取元数据前先解析出真实路径，落在根外按不存在处理（404），预压缩变体与目录 index 走同一判定。

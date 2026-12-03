@@ -34,7 +34,12 @@ impl TransportPlugin {
         &mut self,
         runtime: Arc<Runtime>,
         repository: &ConfigRepository,
-    ) -> PluginResult<(TransportState, PendingTransport, Option<HostDispatch>)> {
+    ) -> PluginResult<(
+        TransportState,
+        PendingTransport,
+        Option<HostDispatch>,
+        kxed_core::AssetManifest,
+    )> {
         let http_addr = self
             .http_addr
             .ok_or_else(|| PluginError::message("server.http.bind is unavailable"))?;
@@ -57,12 +62,13 @@ impl TransportPlugin {
             )
             .map_err(PluginError::config)?;
         // 静态挂载与 SPA 回退在 pipeline 之前进入应用 graph，经过同一组 Security、trusted_hosts 与限流层。
-        router.inner = static_files::mount(
+        let (mounted_router, asset_manifest) = static_files::mount(
             router.inner,
             &self.serve.static_mounts,
             &self.serve.static_spas,
         )
         .map_err(PluginError::config)?;
+        router.inner = mounted_router;
         self.listener_plan(http_addr, ws_addr.filter(|_| separate_ws))
             .check_distinct()?;
         let (http_listener, actual_http) = http_bind(http_addr)
@@ -120,6 +126,7 @@ impl TransportPlugin {
                 tls,
             },
             http_host_dispatch,
+            asset_manifest,
         ))
     }
 

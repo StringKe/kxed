@@ -30,6 +30,7 @@ pub struct TemplatesPlugin {
     setup: Option<EnvSetup>,
     error_pages: Option<String>,
     embedded: Option<EmbeddedTemplates>,
+    asset_manifest: Option<Arc<kxed_core::AssetManifest>>,
     sites: BTreeMap<String, SiteTemplateOverride>,
     context_extenders: Vec<ContextExtender>,
     #[cfg(feature = "templates-autoreload")]
@@ -73,6 +74,13 @@ impl TemplatesPlugin {
     #[must_use]
     pub fn with_embedded_templates(mut self, embedded: EmbeddedTemplates) -> Self {
         self.embedded = Some(embedded);
+        self
+    }
+
+    /// 注册静态资源指纹表，供内建函数 `asset_url(path)` 在未接入 HTTP 静态挂载时作为回退查表。
+    #[must_use]
+    pub fn with_asset_manifest(mut self, manifest: kxed_core::AssetManifest) -> Self {
+        self.asset_manifest = Some(Arc::new(manifest));
         self
     }
 
@@ -157,34 +165,31 @@ impl Plugin for TemplatesPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<TemplatesConfig>()?;
+        if let Some(manifest) = &self.asset_manifest {
+            if ctx.app_state().get::<kxed_core::AssetManifest>().is_none() {
+                ctx.provide((**manifest).clone())?;
+            }
+        }
+        let setup = compose_env_setup(self.setup.clone(), self.asset_manifest.clone());
         let (templates, base_origin) = match (&self.embedded, config.autoreload) {
             (Some(embedded), false) => (
-                Templates::embedded(embedded, self.setup.as_ref()),
+                Templates::embedded(embedded, setup.as_ref()),
                 BaseOrigin::Embedded(embedded.clone()),
             ),
             (Some(embedded), true) => match template_dir(&config) {
-                Ok(dir) => (
-                    reloading(dir.clone(), self.setup.clone())?,
-                    BaseOrigin::Dir(dir),
-                ),
+                Ok(dir) => (reloading(dir.clone(), setup.clone())?, BaseOrigin::Dir(dir)),
                 Err(_) => (
-                    Templates::embedded(embedded, self.setup.as_ref()),
+                    Templates::embedded(embedded, setup.as_ref()),
                     BaseOrigin::Embedded(embedded.clone()),
                 ),
             },
             (None, true) => {
                 let dir = template_dir(&config)?;
-                (
-                    reloading(dir.clone(), self.setup.clone())?,
-                    BaseOrigin::Dir(dir),
-                )
+                (reloading(dir.clone(), setup.clone())?, BaseOrigin::Dir(dir))
             }
             (None, false) => {
                 let dir = template_dir(&config)?;
-                (
-                    Templates::fixed(&dir, self.setup.as_ref()),
-                    BaseOrigin::Dir(dir),
-                )
+                (Templates::fixed(&dir, setup.as_ref()), BaseOrigin::Dir(dir))
             }
         };
         #[cfg(feature = "templates-autoreload")]
@@ -195,7 +200,7 @@ impl Plugin for TemplatesPlugin {
             &base_origin,
             #[cfg(feature = "templates-autoreload")]
             base_watch,
-            self.setup.as_ref(),
+            setup.as_ref(),
         )?;
         let has_sites = !site_entries.is_empty();
         let templates = templates
@@ -242,6 +247,24 @@ impl Plugin for TemplatesPlugin {
         }
         Ok(())
     }
+}
+
+fn compose_env_setup(
+    user_setup: Option<EnvSetup>,
+    manifest: Option<Arc<kxed_core::AssetManifest>>,
+) -> Option<EnvSetup> {
+    let Some(manifest) = manifest else {
+        return user_setup;
+    };
+    Some(Arc::new(move |env: &mut Environment<'static>| {
+        let fallback = Arc::clone(&manifest);
+        env.add_function("asset_url", move |path: &str| {
+            crate::templates::builtins::asset_url_with_fallback(path, Some(&fallback))
+        });
+        if let Some(setup) = &user_setup {
+            setup(env);
+        }
+    }))
 }
 
 fn template_dir(config: &TemplatesConfig) -> PluginResult<PathBuf> {

@@ -10,6 +10,14 @@
 
 ### 新增
 
+- **多语言前端词库导出、`i18n check` CI 门禁与开发态热重载（`kxed-i18n`、`kxed-plugins`：`i18n`）**：
+  - `Catalog` 与 `I18n` 新增 `export_prefix(locale, prefix)`（及 `I18n::export_prefix_for(locale_tag, prefix)`），按回退链补全缺失语种并仅导出无外部 `$var` 变量的纯静态格式化文案，供前端 JS 安全消费且不污染缺 key / 格式化错误指标；`Catalog` 新增 `replace_from` 支持原子替换底层静态词库快照。
+  - `kxed-i18n` 新增纯函数完整性校验器 `check_catalog_integrity` 与 `I18nIntegrityReport`（含 `SyntaxIssue`、`LocaleKeyIssue`、`PlaceholderMismatch`），全面检查 `.ftl` 语法错误、重复 key 以及相对默认语种的缺 key、多余 key、空值与 `{$var}` 占位符变量集一致性；`I18nPlugin` 内置离线 CLI 命令 `./app i18n check [--dir <DIR>] [--json]`，发现问题时以非零退出码直卡 CI。
+  - `I18nConfig` 新增可选 `i18n.auto_reload`（默认 `false`），开启时基于 OS 原生文件事件驱动（`notify`）监听 `i18n.dir` 与 `[i18n.sites.*].dir` 的 `.ftl` 变更并防抖原子热重载，语法错误仅记录 `warn` 并保留上一份有效词库。
+- **静态资源内容指纹、`asset_url()` 与轻量 PWA 辅助（`kxed-core`、`kxed`、`kxed-plugins`：`templates`）**：
+  - 新增 `kxed_core::AssetManifest` / `kxed::http::AssetManifest`；`static-files` 启动自动扫描挂载目录生成 8 位 `blake3` 指纹表并注入 `AppState`，请求命中 `?h=<8hex>` 时对 2xx/304 下发 `Cache-Control: public, max-age=31536000, immutable`。
+  - `TemplatesPlugin` 新增 `with_asset_manifest` 与模板内建函数 `asset_url(path)`；同时配置 `EmbeddedTemplates` 与磁盘 `templates.dir` 时，开启 `templates.auto_reload = true` 且磁盘目录存在时开发态优先读磁盘、生产态自动回退嵌入式模板。
+  - 新增 `kxed::http::pwa` 模块（`WebManifest`、`ManifestIcon`、`service_worker_response`），支持 `application/manifest+json; charset=utf-8`、弱 `ETag` 与 304 协商。
 - **Fly 跨应用统一登录态 / SSO（`kxed-plugins`：`livecell-fly`、`session`）**：
   - 新增 `FlySsoConfig`（挂载在 `[fly.accounts.sso]`，支持 `FlyAccountPlugin::with_sso` 与 `FlyDatabaseAccountPlugin::with_sso`），提供 `enabled`、`cookie_name`、`cookie_domain`（兼容 `.example.com` 与 host-only）、`session_namespace`、`login_url`、`allowed_redirect_hosts` 与 `shared_key`。
   - `SessionPlugin` 与 `SqlSessionStore::with_namespace`、`RedisSessionStore` 及 AEAD Cookie-Session 协同支持跨不同 `app.slug` / `app.key` 的多应用登录态漫游；子站未登录自动 302 跳转至 `login_url` 并附带白名单校验后的 `next`，恶意外部 `next` 返回 `400 Bad Request`；未启用时 100% 零破坏。

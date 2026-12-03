@@ -17,11 +17,15 @@
 //! # Ok::<(), kxed_i18n::I18nError>(())
 //! ```
 
+mod args;
 mod catalog;
+mod check;
 mod cookie;
 mod dir;
 mod direction;
+mod export;
 mod format;
+mod ftl;
 mod language;
 mod locale;
 mod negotiate;
@@ -29,7 +33,11 @@ mod overlay;
 #[cfg(test)]
 mod tests;
 
-pub use catalog::{Catalog, CatalogBuilder, MessageArg};
+pub use args::MessageArg;
+pub use catalog::{Catalog, CatalogBuilder};
+pub use check::{
+    check_catalog_integrity, I18nIntegrityReport, LocaleKeyIssue, PlaceholderMismatch, SyntaxIssue,
+};
 pub use cookie::{
     cookie_locale, cookie_locale_named, locale_set_cookie, locale_set_cookie_named, LOCALE_COOKIE,
     LOCALE_COOKIE_MAX_AGE,
@@ -42,6 +50,7 @@ pub use locale::{Locale, MAX_LOCALE_BYTES};
 pub use negotiate::{negotiate, LocaleInputs, MAX_ACCEPT_LANGUAGE_BYTES};
 pub use overlay::{validate_message_ftl, CatalogLookup, OverlayCatalog};
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, RwLock};
 
 #[non_exhaustive]
@@ -205,5 +214,16 @@ impl I18n {
     /// 可选 key：查不到返回 `None`，不计入缺 key。
     pub fn get(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> Option<String> {
         self.lookup().get(locale, key, args)
+    }
+
+    /// 按前缀导出该语种及回退链中的纯静态格式化文案，供前端 JS 消费（跳过含 `$var` 外部变量的动态条目）。
+    pub fn export_prefix(&self, locale: &Locale, prefix: &str) -> BTreeMap<String, String> {
+        self.catalog.export_prefix(locale, prefix)
+    }
+
+    /// 按显式 BCP 47 语言标签与前缀导出纯静态格式化文案；标签非法或未在支持列表中时安全回退到默认语种。
+    pub fn export_prefix_for(&self, locale_tag: &str, prefix: &str) -> BTreeMap<String, String> {
+        let resolved = self.resolve_tag(locale_tag);
+        self.export_prefix(&resolved, prefix)
     }
 }

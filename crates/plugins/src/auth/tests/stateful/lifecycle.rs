@@ -90,12 +90,22 @@ impl AuthStore for MonitoredStore {
             return Err(AuthError::Unavailable);
         }
         self.health().await?;
-        let backlog = self
-            .full_batches
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
-                left.checked_sub(1)
-            });
-        if backlog.is_ok() {
+        let mut left = self.full_batches.load(Ordering::SeqCst);
+        let backlog = loop {
+            let Some(next) = left.checked_sub(1) else {
+                break false;
+            };
+            match self.full_batches.compare_exchange_weak(
+                left,
+                next,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break true,
+                Err(observed) => left = observed,
+            }
+        };
+        if backlog {
             return Ok(limit as u64);
         }
         self.inner.prune(now, limit).await

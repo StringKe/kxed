@@ -86,12 +86,19 @@ impl QueueSlots {
             return None;
         }
         let limit = slot.limit.load(Ordering::Acquire);
-        slot.used
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |used| {
-                (used < limit).then_some(used + 1)
-            })
-            .ok()
-            .map(|_| QueueSlot(Some(slot)))
+        let mut used = slot.used.load(Ordering::Acquire);
+        while used < limit {
+            match slot.used.compare_exchange_weak(
+                used,
+                used + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Some(QueueSlot(Some(slot))),
+                Err(observed) => used = observed,
+            }
+        }
+        None
     }
 
     /// 队列剩余名额；未配置的队列不设上限，暂停的队列为 0。

@@ -189,8 +189,11 @@ http-client = [
 i18n = [
     "dep:axum",
     "dep:kxed-i18n",
+    "dep:notify-fs",
     "dep:serde",
     "dep:serde_json",
+    "dep:tokio",
+    "dep:tracing",
 ]
 i18n-db = [
     "i18n",
@@ -746,6 +749,7 @@ maxminddb = { workspace = true, optional = true }
 metrics = { workspace = true, default-features = true, optional = true }
 minijinja = { version = "3.1.0", features = ["serde"], optional = true }
 moka = { workspace = true, default-features = true, optional = true }
+notify-fs = { workspace = true, default-features = true, optional = true }
 object_store = { workspace = true, features = ["cloud-base", "fs"], optional = true }
 parking_lot = { workspace = true, default-features = true, optional = true }
 percent-encoding = { workspace = true, default-features = true, optional = true }

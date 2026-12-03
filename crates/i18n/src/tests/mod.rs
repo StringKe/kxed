@@ -1,5 +1,7 @@
 mod catalog;
+mod check;
 mod direction;
+mod export;
 mod format;
 mod negotiate;
 mod overlay;

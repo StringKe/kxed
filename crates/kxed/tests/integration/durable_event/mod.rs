@@ -43,11 +43,17 @@ async fn ledger(event: Audited) -> std::result::Result<(), AppErr> {
 
 #[on(Audited, durable)]
 async fn mailer(event: Audited) -> std::result::Result<(), AppErr> {
-    let failing = MAILER_FAILURES
-        .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
-            left.checked_sub(1)
-        })
-        .is_ok();
+    let mut left = MAILER_FAILURES.load(Ordering::SeqCst);
+    let failing = loop {
+        let Some(next) = left.checked_sub(1) else {
+            break false;
+        };
+        match MAILER_FAILURES.compare_exchange_weak(left, next, Ordering::SeqCst, Ordering::SeqCst)
+        {
+            Ok(_) => break true,
+            Err(observed) => left = observed,
+        }
+    };
     if failing {
         record("mailer-failed", event.n);
         return Err(AppErr::new(

@@ -42,10 +42,21 @@ impl Scripted {
 
 impl SessionBackend for Scripted {
     async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
-        let once = self
-            .failing_creates
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
-            .is_ok();
+        let mut left = self.failing_creates.load(Ordering::SeqCst);
+        let once = loop {
+            let Some(next) = left.checked_sub(1) else {
+                break false;
+            };
+            match self.failing_creates.compare_exchange_weak(
+                left,
+                next,
+                Ordering::SeqCst,
+                Ordering::SeqCst,
+            ) {
+                Ok(_) => break true,
+                Err(observed) => left = observed,
+            }
+        };
         if once || self.create_down.load(Ordering::SeqCst) {
             return Err(Error::Backend("scripted create outage".to_owned()));
         }

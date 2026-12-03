@@ -1,6 +1,10 @@
-use crate::i18n::sites::{load_site_catalogs, SiteCatalogRegistry, SiteCatalogSource};
+use crate::i18n::reload::{watch_catalogs, WatchTarget};
+use crate::i18n::sites::{
+    load_site_catalogs, site_catalog_dirs, SiteCatalogRegistry, SiteCatalogSource,
+};
 use crate::i18n::validation::validation_messages;
 use crate::i18n::{I18nConfig, LanguageSetup};
+use kxed_core::command::CommandProcess;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
@@ -19,8 +23,6 @@ use crate::seaorm::sea_orm::DatabaseConnection;
 use crate::seaorm::sea_orm_migration::MigrationTrait;
 #[cfg(feature = "i18n-db")]
 use crate::seaorm::SeaOrmPlugin;
-#[cfg(feature = "i18n-db")]
-use kxed_core::command::CommandProcess;
 #[cfg(feature = "i18n-db")]
 use kxed_runtime::event::{EventPlugin, EventService};
 
@@ -122,8 +124,24 @@ impl Plugin for I18nPlugin {
                 .with_cookie_name(cookie_name.clone())
                 .with_site_catalogs(registry.map().clone()),
         )?;
-        ctx.provide(registry)?;
+        let registry = ctx.provide(registry)?;
         ctx.provide(validation_messages(i18n.clone(), cookie_name))?;
+        if config.auto_reload && !CommandProcess::is_active(&ctx.app_state()) {
+            let mut targets = vec![WatchTarget {
+                name: "default".to_owned(),
+                dir: config.dir.clone(),
+                catalog: i18n.shared_catalog(),
+            }];
+            for (name, dir) in site_catalog_dirs(&config, &self.sites) {
+                if let Some(catalog) = registry.get(&name) {
+                    targets.push(WatchTarget { name, dir, catalog });
+                }
+            }
+            ctx.spawn(
+                "i18n-auto-reload",
+                watch_catalogs(targets, ctx.stop_token()),
+            )?;
+        }
         #[cfg(feature = "i18n-db")]
         if self.database_overrides {
             self.start_database_overrides(&ctx, &config, i18n).await?;

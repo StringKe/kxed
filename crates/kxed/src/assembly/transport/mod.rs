@@ -199,8 +199,12 @@ impl Plugin for TransportPlugin {
             .ws
             .extend(routes.into_iter().map(WsRoute::from));
         crate::protocol::http::grpc_stream::register_metrics();
-        let (addresses, pending, host_dispatch) =
+        let (addresses, pending, host_dispatch, asset_manifest) =
             self.prepare_servers(runtime.clone(), &repository).await?;
+        if !asset_manifest.is_empty() && ctx.app_state().get::<kxed_core::AssetManifest>().is_none()
+        {
+            ctx.provide(asset_manifest)?;
+        }
         ctx.require_state::<crate::protocol::HostDispatchSlot>()?
             .set(host_dispatch);
         self.addresses = Some(addresses.clone());

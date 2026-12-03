@@ -1,3 +1,4 @@
+mod asset_manifest;
 mod client_ip;
 mod context;
 mod csrf;
@@ -17,6 +18,7 @@ mod scheme;
 mod site;
 mod tenant;
 
+pub use asset_manifest::AssetManifest;
 pub use client_ip::ClientIp;
 pub use context::RequestContext;
 pub use csrf::{

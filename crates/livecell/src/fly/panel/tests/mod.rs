@@ -43,12 +43,19 @@ struct Flaky(AtomicUsize);
 
 impl PanelAccess for Flaky {
     async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
-        let failing = self
-            .0
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
-                left.checked_sub(1)
-            })
-            .is_ok();
+        let mut left = self.0.load(Ordering::SeqCst);
+        let failing = loop {
+            let Some(next) = left.checked_sub(1) else {
+                break false;
+            };
+            match self
+                .0
+                .compare_exchange_weak(left, next, Ordering::SeqCst, Ordering::SeqCst)
+            {
+                Ok(_) => break true,
+                Err(observed) => left = observed,
+            }
+        };
         if failing {
             Err("Session store timed out".to_string())
         } else {

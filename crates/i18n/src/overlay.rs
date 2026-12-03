@@ -1,8 +1,10 @@
 use crate::catalog::{join_errors, new_bundle};
+use crate::export::format_bundle_static;
+use crate::ftl::extract_messages;
 use crate::{Catalog, I18nError, Locale, MessageArg};
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::FluentResource;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::sync::Arc;
 
@@ -42,6 +44,8 @@ impl CatalogLookup for Catalog {
 /// 仅持有已编译覆盖 bundle 的轻量图层，不反向引用 [`Catalog`] 以避免循环引用。
 pub(crate) struct OverlayLayer {
     bundles: HashMap<Locale, FluentBundle<FluentResource>>,
+    keys: HashMap<Locale, BTreeSet<String>>,
+    dynamic_keys: HashMap<Locale, BTreeSet<String>>,
     entry_count: usize,
 }
 
@@ -49,6 +53,8 @@ impl OverlayLayer {
     pub(crate) fn empty() -> Self {
         Self {
             bundles: HashMap::new(),
+            keys: HashMap::new(),
+            dynamic_keys: HashMap::new(),
             entry_count: 0,
         }
     }
@@ -62,6 +68,36 @@ impl OverlayLayer {
     ) -> Option<String> {
         let bundle = self.bundles.get(locale)?;
         metrics_sink.format_bundle(bundle, locale, key, args)
+    }
+
+    pub(crate) fn collect_keys_with_prefix(
+        &self,
+        locale: &Locale,
+        prefix: &str,
+        out: &mut BTreeSet<String>,
+    ) {
+        if let Some(keys) = self.keys.get(locale) {
+            for key in keys {
+                if key.starts_with(prefix) {
+                    out.insert(key.clone());
+                }
+            }
+        }
+    }
+
+    /// 尝试格式化覆盖层中的纯静态 key：`None` 表示未定义，`Some(None)` 表示含动态变量跳过导出，`Some(Some(text))` 可直接导出。
+    pub(crate) fn try_export_static(&self, locale: &Locale, key: &str) -> Option<Option<String>> {
+        let bundle = self.bundles.get(locale)?;
+        let message = bundle.get_message(key)?;
+        message.value()?;
+        if self
+            .dynamic_keys
+            .get(locale)
+            .is_some_and(|set| set.contains(key))
+        {
+            return Some(None);
+        }
+        Some(format_bundle_static(bundle, &message))
     }
 
     pub(crate) fn len(&self) -> usize {
@@ -111,19 +147,32 @@ impl OverlayCatalog {
         I: IntoIterator<Item = (Locale, String, String)>,
     {
         let mut bundles: HashMap<Locale, FluentBundle<FluentResource>> = HashMap::new();
+        let mut keys: HashMap<Locale, BTreeSet<String>> = HashMap::new();
+        let mut dynamic_keys: HashMap<Locale, BTreeSet<String>> = HashMap::new();
         let mut entry_count = 0usize;
         for (locale, key, value) in entries {
             let resource = compile_message_resource(&locale, &key, &value)?;
+            let parsed = extract_messages(resource.source());
+            let is_dynamic = parsed.iter().any(|msg| !msg.variables.is_empty());
             let bundle = bundles
                 .entry(locale.clone())
                 .or_insert_with(|| new_bundle(&locale));
             bundle.add_resource_overriding(resource);
+            keys.entry(locale.clone()).or_default().insert(key.clone());
+            let dyn_set = dynamic_keys.entry(locale).or_default();
+            if is_dynamic {
+                dyn_set.insert(key);
+            } else {
+                dyn_set.remove(&key);
+            }
             entry_count += 1;
         }
         Ok(Self {
             base,
             layer: Arc::new(OverlayLayer {
                 bundles,
+                keys,
+                dynamic_keys,
                 entry_count,
             }),
         })

@@ -76,11 +76,15 @@ where
 
 pub(in crate::fabric::handle) fn record_task_failure(inner: &Inner, message: String) {
     inner.task_failed.store(true, Ordering::Release);
-    let _ = inner
-        .task_failure_count
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-            Some(count.saturating_add(1))
-        });
+    let mut count = inner.task_failure_count.load(Ordering::Acquire);
+    while let Err(observed) = inner.task_failure_count.compare_exchange_weak(
+        count,
+        count.saturating_add(1),
+        Ordering::AcqRel,
+        Ordering::Acquire,
+    ) {
+        count = observed;
+    }
     inner.metrics.task_failure.fetch_add(1, Ordering::Relaxed);
     {
         let mut failures = inner.task_failures.lock();

@@ -2,10 +2,11 @@ use crate::templates::request_ctx::with_current_render;
 use minijinja::value::ValueKind;
 use minijinja::{Environment, ErrorKind, State, Value};
 
-/// 在模板环境预装内建函数：`csrf_field`、`route` 及按 feature 启用的多语言、认证授权与特性开关桥接函数。
+/// 在模板环境预装内建函数：`csrf_field`、`route`、`asset_url` 及按 feature 启用的多语言、认证授权与特性开关桥接函数。
 pub(crate) fn install(env: &mut Environment<'static>) {
     env.add_function("csrf_field", csrf_field_fn);
     env.add_function("route", route_fn);
+    env.add_function("asset_url", asset_url_fn);
     #[cfg(feature = "i18n")]
     env.add_function("t", translate_fn);
     #[cfg(feature = "auth")]
@@ -101,6 +102,29 @@ fn extract_route_params(
         pairs.push((key.to_string(), val.to_string()));
     }
     Ok(pairs)
+}
+
+/// 桥接 `AssetManifest` 生成带 `?h=<8hex>` 内容指纹的静态资源 URL；未配置或未命中时安全原样返回。
+fn asset_url_fn(path: &str) -> String {
+    asset_url_with_fallback(path, None)
+}
+
+pub(crate) fn asset_url_with_fallback(
+    path: &str,
+    fallback: Option<&kxed_core::AssetManifest>,
+) -> String {
+    let resolved = with_current_render(|runtime| {
+        runtime
+            .and_then(|rt| rt.ctx.state::<kxed_core::AssetManifest>())
+            .and_then(|manifest| manifest.fingerprint(path).map(|_| manifest.url(path)))
+    });
+    if let Some(url) = resolved {
+        return url;
+    }
+    match fallback {
+        Some(manifest) => manifest.url(path),
+        None => path.to_owned(),
+    }
 }
 
 /// 桥接 `I18n` 分层目录（站点专属词库优先、回退全局目录及 `i18n-db` 动态覆盖层）翻译文案；未注册 `I18nPlugin` 或缺 key 时安全回退原 key。
@@ -294,5 +318,21 @@ mod tests {
             .render("link.html", json!({}))
             .expect_err("requires AppCtx");
         assert_eq!(error.status(), kxed_core::StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[test]
+    fn asset_url_returns_original_path_when_manifest_is_absent() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("page.html"),
+            r#"<link href="{{ asset_url('/static/app.css') }}">"#,
+        )
+        .expect("write template");
+        let templates = Templates::fixed(dir.path(), None);
+        let rendered = templates.render("page.html", json!({})).expect("render");
+        assert_eq!(
+            rendered.body(),
+            r#"<link href="&#x2f;static&#x2f;app.css">"#
+        );
     }
 }

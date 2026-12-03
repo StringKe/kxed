@@ -24,22 +24,30 @@ impl ConnectionCounts {
         if added == 0 {
             return;
         }
-        let _ = self
-            .count
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                Some(count.saturating_add(added))
-            });
+        let mut current = self.count.load(Ordering::Acquire);
+        while let Err(observed) = self.count.compare_exchange_weak(
+            current,
+            current.saturating_add(added),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            current = observed;
+        }
     }
 
     pub(super) fn sub(&self, removed: u64) {
         if removed == 0 {
             return;
         }
-        let _ = self
-            .count
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                Some(count.saturating_sub(removed))
-            });
+        let mut current = self.count.load(Ordering::Acquire);
+        while let Err(observed) = self.count.compare_exchange_weak(
+            current,
+            current.saturating_sub(removed),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            current = observed;
+        }
     }
 
     pub(super) fn publish(&self, publish: impl FnOnce(u64)) {

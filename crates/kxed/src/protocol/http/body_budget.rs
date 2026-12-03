@@ -17,12 +17,20 @@ impl BodyBudget {
 
     /// 余量足够时一次记入 `units`；不足时不改动计数，不会因并发的瞬时超额误拒别的请求。
     pub(crate) fn try_reserve(&self, units: u64) -> bool {
-        self.used
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |used| {
-                used.checked_add(units)
-                    .filter(|&total| total <= self.capacity)
-            })
-            .is_ok()
+        let mut used = self.used.load(Ordering::Acquire);
+        while let Some(total) = used
+            .checked_add(units)
+            .filter(|&total| total <= self.capacity)
+        {
+            match self
+                .used
+                .compare_exchange_weak(used, total, Ordering::AcqRel, Ordering::Acquire)
+            {
+                Ok(_) => return true,
+                Err(observed) => used = observed,
+            }
+        }
+        false
     }
 
     pub(crate) fn release(&self, units: u64) {

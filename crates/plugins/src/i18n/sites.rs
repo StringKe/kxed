@@ -163,6 +163,28 @@ pub(crate) fn load_site_catalogs(
     Ok(catalogs)
 }
 
+/// 收集由磁盘目录加载的站点词库路径，供开发态 `i18n.auto_reload` 监听热重载。
+pub(crate) fn site_catalog_dirs(
+    config: &I18nConfig,
+    overrides: &BTreeMap<String, SiteCatalogSource>,
+) -> Vec<(String, PathBuf)> {
+    let mut dirs = Vec::new();
+    for (name, site_cfg) in &config.sites {
+        if overrides.contains_key(name) {
+            continue;
+        }
+        if let Some(dir) = &site_cfg.dir {
+            dirs.push((name.clone(), dir.clone()));
+        }
+    }
+    for (name, source) in overrides {
+        if let SiteCatalogSource::Dir(dir) = source {
+            dirs.push((name.clone(), dir.clone()));
+        }
+    }
+    dirs
+}
+
 fn load_site_dir(name: &str, dir: &std::path::Path) -> PluginResult<Catalog> {
     let failed = |error: &dyn std::fmt::Display| {
         PluginError::message(format!(

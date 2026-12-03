@@ -128,3 +128,77 @@ fn autoreload_passes_the_type_check_only_with_the_feature() {
         );
     }
 }
+
+#[tokio::test]
+async fn asset_url_builtin_resolves_fingerprints_and_preserves_unmatched_paths() {
+    use crate::templates::AppCtxTemplates;
+    let assets = tempfile::tempdir().expect("assets dir");
+    std::fs::write(assets.path().join("app.css"), "h1{color:red}").unwrap();
+    let manifest = kxed_core::AssetManifest::scan_dir("/static", assets.path()).expect("scan");
+    let expected = manifest.url("/static/app.css");
+
+    let mut running = kxed_core::testing::PluginHarness::new()
+        .plugin(
+            TemplatesPlugin::new()
+                .with_embedded(&[(
+                    "page.html",
+                    "{{ asset_url('/static/app.css') }}|{{ asset_url('/static/other.js') }}",
+                )])
+                .with_asset_manifest(manifest),
+        )
+        .boot()
+        .await
+        .expect("boot");
+
+    let rendered = running
+        .app()
+        .render_template("page.html", ())
+        .expect("render");
+    let expected_escaped = expected.replace('/', "&#x2f;");
+    assert_eq!(
+        rendered.body(),
+        format!("{expected_escaped}|&#x2f;static&#x2f;other.js")
+    );
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test]
+async fn embedded_templates_prefer_embedded_when_autoreload_is_off_or_dir_is_absent() {
+    use crate::templates::AppCtxTemplates;
+    let dir = tempfile::tempdir().expect("templates dir");
+    std::fs::write(dir.path().join("home.html"), "from-disk").unwrap();
+
+    let mut prod = kxed_core::testing::PluginHarness::new()
+        .config_override("templates.dir", dir.path().display().to_string())
+        .config_override("templates.autoreload", false)
+        .plugin(TemplatesPlugin::new().with_embedded(&[("home.html", "from-embedded")]))
+        .boot()
+        .await
+        .expect("boot prod");
+    assert_eq!(
+        prod.app().render_template("home.html", ()).unwrap().body(),
+        "from-embedded"
+    );
+    prod.shutdown().await.expect("shutdown prod");
+
+    #[cfg(feature = "templates-autoreload")]
+    {
+        let absent = dir.path().join("absent");
+        let mut fallback = kxed_core::testing::PluginHarness::new()
+            .config_override("templates.dir", absent.display().to_string())
+            .config_override("templates.autoreload", true)
+            .plugin(TemplatesPlugin::new().with_embedded(&[("home.html", "from-embedded")]))
+            .boot()
+            .await
+            .expect("boot fallback");
+        assert_eq!(
+            fallback
+                .app()
+                .render_template("home.html", ())
+                .unwrap()
+                .body(),
+            "from-embedded"
+        );
+        fallback.shutdown().await.expect("shutdown fallback");
+    }
+}

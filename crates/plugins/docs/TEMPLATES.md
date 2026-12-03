@@ -58,6 +58,7 @@ async fn main() -> kxed::Result<()> {
 | 会话与闪存 | `session` / `auth-session` | `kxed.csrf_token`、`kxed.flash`、`kxed.old`：只读透传 CSRF 令牌、闪存提示与上次输入，不消费闪存、不触发写库 |
 | CSRF 表单域 | `templates` | `csrf_field()`：输出经 HTML 属性转义的 `<input type="hidden" name="_csrf" value="...">`，无令牌时返回空串 |
 | 命名路由 | `templates` | `route(name, params?)`：桥接 `AppCtx::route_url` 生成命名路由相对路径，缺路由或参数时明确报错 |
+| 静态资源指纹 | `templates` | `asset_url(path)`：读取 `AppState` 中由 `static_files.mounts` 扫描生成的 `AssetManifest`（或通过 `TemplatesPlugin::with_asset_manifest` 传入的指纹表），返回 `/static/app.css?h=<8hex>`；未配置或未命中时原样返回 |
 
 动态配置插件 `settings` 属于异步强类型查询，为避免在同步模板函数里阻塞 Tokio 运行时，请通过 handler 或 `with_request_context` 显式传入非敏感视图，切勿在模板内同步阻塞查询。
 
@@ -238,5 +239,5 @@ async fn signup(ctx: AppCtx, Form(input): Form<Signup>) -> Result<Response, AppE
 | key | default | contract |
 | --- | --- | --- |
 | `templates.dir` | `templates` | 模板根目录路径（未配置嵌入式模板且目录不存在时预检与启动直接报错；多实例集群内必须一致） |
-| `templates.autoreload` | `false` | 设为 `true` 时后台线程每 250ms 扫描目录变更并在下次渲染前自动重建模板环境（需开启 `templates-autoreload` 特性，仅限本地开发使用） |
+| `templates.autoreload` | `false` | 设为 `true` 时后台线程每 250ms 扫描目录变更并在下次渲染前自动重建模板环境（需开启 `templates-autoreload` 特性，仅限本地开发使用）；同时配置嵌入式模板与磁盘目录时，开启且目录存在则优先从磁盘热重载，否则走嵌入式模板 |
 | `templates.sites` | `{}` | 按站点命名空间映射的 `SiteTemplatesConfig` 集合（`[templates.sites.<namespace>]`），包含可选 `dir`、`error_pages` 与 `fallback_to_default`（默认 `true`） |

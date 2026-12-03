@@ -274,3 +274,55 @@ async fn spa_head_injector_emits_distinct_etags_per_route_and_revalidates_304() 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, "User-agent: *\nAllow: /\n");
 }
+
+#[tokio::test]
+async fn fingerprinted_static_assets_emit_immutable_cache_control_only_on_matching_hash() {
+    use axum::http::header::CACHE_CONTROL;
+    let dir = tempfile::tempdir().expect("static dir");
+    std::fs::write(dir.path().join("app.css"), "body{margin:0}").unwrap();
+    let mount = crate::runtime::StaticMount {
+        route: "/static".to_owned(),
+        dir: dir.path().to_path_buf(),
+        cache_control: Some(HeaderValue::from_static("public, max-age=3600")),
+        index_html: false,
+        precompressed_gzip: false,
+        precompressed_br: false,
+        precompressed_zstd: false,
+    };
+    let (mut router, manifest) = super::mount(AxumRouter::new(), &[mount], &[]).expect("mount");
+    let url = manifest.url("/static/app.css");
+    assert!(url.starts_with("/static/app.css?h="), "{url}");
+
+    let hit = Request::builder().uri(&url).body(Body::empty()).unwrap();
+    let res_hit = router.call(hit).await.unwrap();
+    assert_eq!(res_hit.status(), StatusCode::OK);
+    assert_eq!(
+        res_hit.headers()[CACHE_CONTROL],
+        "public, max-age=31536000, immutable"
+    );
+
+    for uri in ["/static/app.css", "/static/app.css?h=00000000"] {
+        let req = Request::builder().uri(uri).body(Body::empty()).unwrap();
+        let res = router.call(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(
+            res.headers()[CACHE_CONTROL],
+            "public, max-age=3600",
+            "{uri}"
+        );
+    }
+
+    let miss = Request::builder()
+        .uri("/static/missing.css?h=00000000")
+        .body(Body::empty())
+        .unwrap();
+    let res_miss = router.call(miss).await.unwrap();
+    assert_eq!(res_miss.status(), StatusCode::NOT_FOUND);
+    assert_ne!(
+        res_miss
+            .headers()
+            .get(CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok()),
+        Some("public, max-age=31536000, immutable")
+    );
+}

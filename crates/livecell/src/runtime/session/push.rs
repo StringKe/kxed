@@ -32,12 +32,17 @@ impl std::fmt::Debug for PushCharge {
 
 /// 空通道总接纳一条，单条最大的推送不会被永远拒绝。比较与加计数必须一步完成：两个并发推送不能都把自己当作空通道里的第一条，叠加后越过上限。
 fn reserve_push_bytes(retained: &AtomicUsize, bytes: usize, max_bytes: usize) -> bool {
-    retained
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |retained| {
-            let total = retained.saturating_add(bytes);
-            (retained == 0 || total <= max_bytes).then_some(total)
-        })
-        .is_ok()
+    let mut current = retained.load(Ordering::Acquire);
+    loop {
+        let total = current.saturating_add(bytes);
+        if current != 0 && total > max_bytes {
+            return false;
+        }
+        match retained.compare_exchange_weak(current, total, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => return true,
+            Err(observed) => current = observed,
+        }
+    }
 }
 
 fn release_push_bytes(retained: &AtomicUsize, bytes: usize) {
