@@ -76,24 +76,81 @@ impl ErrorCause {
 
     fn database(error: &dyn DatabaseError) -> Self {
         let code = error.code().map(|code| code.into_owned());
-        let (transient, connection) = match code.as_deref().and_then(sqlite_code) {
-            Some(code) => (is_transient_sqlite(code), false),
-            None => {
-                let number = mysql_number(error, code.as_deref());
-                (
-                    code.as_deref().is_some_and(is_transient_sqlstate)
-                        || number.is_some_and(is_transient_number),
-                    code.as_deref().is_some_and(is_connection_sqlstate)
-                        || number.is_some_and(is_connection_number),
-                )
-            }
+        let sqlite = code.as_deref().and_then(sqlite_code);
+        let number = if sqlite.is_none() {
+            mysql_number(error, code.as_deref())
+        } else {
+            None
         };
+        let (transient, connection) = match sqlite {
+            Some(code) => (is_transient_sqlite(code), false),
+            None => (
+                code.as_deref().is_some_and(is_transient_sqlstate)
+                    || number.is_some_and(is_transient_number),
+                code.as_deref().is_some_and(is_connection_sqlstate)
+                    || number.is_some_and(is_connection_number),
+            ),
+        };
+        let detail = database_detail(code.as_deref(), sqlite, number).map(str::to_owned);
         Self {
             connection,
             transient,
             code,
+            detail,
             ..Self::kind("database")
         }
+    }
+
+    /// 脱敏且可读的结构化根因摘要，严禁包含密码、连接串或 SQL 原文。
+    pub fn summary(&self) -> String {
+        match self.kind {
+            "io" => match self.code.as_deref() {
+                Some("ConnectionRefused") => "connection refused".to_owned(),
+                Some("TimedOut") => "timed out".to_owned(),
+                Some("NotFound") => "database file or socket not found".to_owned(),
+                Some("PermissionDenied") => "permission denied".to_owned(),
+                Some("ConnectionReset") => "connection reset by peer".to_owned(),
+                Some("UnexpectedEof") => "unexpected EOF".to_owned(),
+                Some(code) => format!("io error ({code})"),
+                None => "io error".to_owned(),
+            },
+            "database" => match (&self.detail, &self.code) {
+                (Some(detail), Some(code)) => format!("{detail} (code {code})"),
+                (Some(detail), None) => detail.clone(),
+                (None, Some(code)) => format!("database error (code {code})"),
+                (None, None) => "database error".to_owned(),
+            },
+            "tls" => "TLS handshake failed".to_owned(),
+            "pool_timeout" => "timed out acquiring pool connection".to_owned(),
+            "pool_closed" => "connection pool closed".to_owned(),
+            "protocol" => "protocol error".to_owned(),
+            "configuration" => "invalid database configuration".to_owned(),
+            other => other.to_owned(),
+        }
+    }
+}
+
+fn database_detail(
+    code: Option<&str>,
+    sqlite: Option<i32>,
+    mysql: Option<u16>,
+) -> Option<&'static str> {
+    if matches!(code, Some("28P01" | "28000")) || mysql == Some(1045) {
+        return Some("authentication failed");
+    }
+    if code == Some("3D000") || mysql == Some(1049) {
+        return Some("database does not exist");
+    }
+    if code == Some("53300") || mysql == Some(1040) {
+        return Some("too many connections");
+    }
+    if code == Some("57P03") {
+        return Some("server is not accepting connections");
+    }
+    match sqlite {
+        Some(14) => Some("cannot open database file"),
+        Some(8) => Some("database is read-only"),
+        _ => None,
     }
 }
 

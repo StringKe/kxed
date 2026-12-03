@@ -13,7 +13,11 @@ use std::sync::Arc;
 /// [`SecurityPlugin`] 注册后向插件依赖图提供的安全防线能力标记。
 pub struct SecurityCapability;
 
-impl PluginCapability for SecurityCapability {}
+impl PluginCapability for SecurityCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("SecurityPlugin::new()", "security"),
+    );
+}
 
 /// HTTP 与 WebSocket 边界安全插件，统一安装 `HttpStage::Security` 守卫栈并发布 [`crate::security::RateLimiter`] 与 [`SecurityMetrics`]。
 /// 限流计数后端由 `security.rate_limit.backend` 决定：`memory`（默认）在当前进程内计数，多实例集群需显式配置 `fabric.allow_process_local = ["rate_limit"]` 或切换至 `redis` 共享计数。

@@ -8,6 +8,11 @@ use serde_json::Value;
 use std::future::Future;
 
 /// 页面组件。异步方法写成 `async fn`，runtime 把组件装进 [`ComponentBox`](super::ComponentBox) 持有。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 不是 Livecell 组件（未实现 `LiveComponent`）",
+    label = "为该类型实现 `LiveComponent`（含 `render` 及可选 `mount`/`handle`）",
+    note = "Livecell 页面组件需满足 `Send + 'static` 并实现 `LiveComponent`"
+)]
 pub trait LiveComponent: Send + 'static {
     fn mount(&mut self, _ctx: &mut MountCtx<'_>) -> impl Future<Output = LiveResult> + Send {
         async { Ok(()) }

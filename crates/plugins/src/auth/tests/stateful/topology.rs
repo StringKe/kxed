@@ -62,10 +62,11 @@ async fn two_factor_counts_without_security_refuse_to_start_in_a_cluster() {
     let acknowledged = ProcessTopology::cluster();
     acknowledged.allow_process_local(ProcessLocalSurface::Auth);
     acknowledged.allow_process_local(ProcessLocalSurface::RateLimit);
-    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    let app_key =
+        "zl4FojyftolY+KqSTdeNWqAtVdg7SFhooSaZNeDKoffJUWbpbMB8pmvlmrsvMR9dacr4/X5VHs7x2gzJRumfqA==";
     let mut running = super::harness()
         .topology(acknowledged)
-        .config_override("app.key", app_key.as_str())
+        .config_override("app.key", app_key)
         .plugin(AuthPlugin::new().with_store(memory(), super::accepting()))
         .boot()
         .await

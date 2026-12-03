@@ -6,6 +6,11 @@ use std::future::Future;
 
 /// 按 input 的 `id` 取出记录的参数类型，seaorm 的 `Found<E>` 实现它；`Resource` 是 Policy 判定的资源类型。
 /// 绑定不做授权，`can` 由 [`authorize_bound`] 在取出记录之后判。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 未实现 `ProcedureBind`，无法作为 procedure 的绑定资源参数",
+    label = "使用 `Found<Entity>` 或为该类型实现 `ProcedureBind`",
+    note = "带 `#[bind]` 的参数会按输入 `id` 加载记录后再执行 `can` 权限判定"
+)]
 pub trait ProcedureBind: Sized + Send + 'static {
     type Key: Serialize + DeserializeOwned + utoipa::PartialSchema + Send + Sync + 'static;
     type Resource: Send + Sync + 'static;

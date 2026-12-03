@@ -52,6 +52,11 @@ struct SectionCache {
 /// assert!(unknown.config::<Billing>().is_err());
 /// # Ok::<(), ConfigError>(())
 /// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 未实现 `ConfigSection`",
+    label = "为该配置结构体添加 `#[derive(ConfigSection)]` 或实现 `ConfigSection`",
+    note = "配置段需同时满足 `DeserializeOwned + Send + Sync + 'static` 并用 `config_section!` / `#[derive(ConfigSection)]` 注册命名空间"
+)]
 pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
     const NAMESPACE: &'static str;
 

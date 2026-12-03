@@ -39,6 +39,10 @@ mod dispatch_attributes;
 #[allow(clippy::let_underscore_future)]
 mod dispatch_caller_context;
 
+#[path = "ui/pass/dispatch_hygiene.rs"]
+#[allow(clippy::let_underscore_future)]
+mod dispatch_hygiene;
+
 #[path = "ui/pass/facade_surface.rs"]
 #[allow(dead_code, clippy::unused_unit, clippy::let_underscore_future)]
 mod facade_surface;

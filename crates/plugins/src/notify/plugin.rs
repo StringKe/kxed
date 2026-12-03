@@ -22,7 +22,11 @@ const SURRENDER_FLOOR: Duration = Duration::from_millis(250);
 /// 在 start 或 drain 里发通知的 plugin 用 `require_capability::<NotifyCapability>()` 排在本 plugin 之后。
 pub struct NotifyCapability;
 
-impl PluginCapability for NotifyCapability {}
+impl PluginCapability for NotifyCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("NotifyPlugin::new()", "notify"),
+    );
+}
 
 /// 在 SeaORM 连接之上提供 [`NotifyStore`] 并托管 outbox relay。三张表由应用的 Migrator 建立（[`NotifyStore::migrations`]）；在线推送经 host 注入的 `InstalledUserPush`，facade 已经装好。
 #[derive(Default)]

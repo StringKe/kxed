@@ -168,7 +168,7 @@ kxed 明确不做以下类型的产品：
 | 能力 | 框架支持现状 | 接入方式与参考 |
 |---|---|---|
 | 应用运维命令 | 内置：同一二进制无参或 `serve` 启动服务，带子命令执行完即退（分离线档与启动档，见[第 2 节](#2-应用依赖和入口)与[第 2.1 节](#21-命令进程)）；支持 `#[derive(Command)]` 自定义扩展 | 写法见 [运维命令教程](guide/04-commands.md)；结构变更用 `migrate up`，开发样例数据用 `Seeder`（`db seed`） |
-| 依赖自检命令 | 内置：`./app doctor` 拉起全部插件并运行一轮 `App::health_check`，输出脱敏 PASS/FAIL/UNKNOWN（`--json` 输出 `{status, checks}`），任一失败退出 69 | 静态配置检查用 `./app config check`（[配置预检](CONFIGURATION.md#配置预检)），运行期探针看 `/readyz`（[就绪检查](guide/03-config.md#就绪检查)） |
+| 依赖自检命令 | 内置：`./app doctor` 拉起全部插件并运行一轮 `App::health_check`，输出脱敏 PASS/FAIL/UNKNOWN（含脱敏根因与 `remediation` 修复建议，插件阶段失败时附带 `config_check` 摘要；`--json` 输出 `{status, checks}`），任一失败退出 69 | 静态配置检查用 `./app config check`（[配置预检](CONFIGURATION.md#配置预检)），运行期探针看 `/readyz`（[就绪检查](guide/03-config.md#就绪检查)） |
 | 命令单实例互斥 | 不做 `#[command(isolated)]` 属性宏 | 命令体内调 `ctx.cache()?.run_exclusive(key, ttl, ..)`（配 Redis 后端），拿不到锁返回 503 并以 69 退出；见 [写一条命令](guide/04-commands.md#写一条命令) |
 | 交互式控制台 | 不做动态语言式 REPL | 一次性线上数据修复写成启动档 `#[derive(Command)]`，执行 `./app <命令>` 跑完安全退出 |
 | 维护模式 | 内置：`./app down` 写共享存储控制行（无库写本地 `kxed-maintenance` 文件），各节点在一个 `tasks.storage.poll_interval`（默认 100ms）内对业务请求返回 503 `maintenance`；`./app up` 恢复 | `--secret`（或 `--secret-stdin`）可生成 `/_kxed/maintenance/<secret>` 预览绕过 cookie，`App::maintenance_page` 定制响应页；见 [维护模式](../crates/kxed/src/protocol/http/maintenance/README.md) |

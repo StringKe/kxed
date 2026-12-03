@@ -267,6 +267,7 @@ fn validate_capabilities(
                 return Err(PluginError::MissingCapability {
                     plugin: plugin.id.name(),
                     capability: capability.name(),
+                    hint: capability.hint(),
                 });
             }
         }

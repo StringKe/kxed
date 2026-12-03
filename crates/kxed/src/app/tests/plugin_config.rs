@@ -273,3 +273,33 @@ fn the_config_check_rejects_an_unbounded_redis_cache() {
         "{bounded}"
     );
 }
+
+#[cfg(feature = "session")]
+#[test]
+fn plaintext_http_with_secure_session_cookie_emits_an_actionable_hint() {
+    use crate::plugins::session::SessionPlugin;
+    let default_report = App::new()
+        .config(runtime_with(&[]))
+        .plugin(SessionPlugin::new())
+        .check_config();
+    assert!(
+        default_report
+            .hints
+            .iter()
+            .any(|hint| hint.contains("session.cookie.secure")
+                && hint.contains("environments/local/")),
+        "{default_report}"
+    );
+
+    let local_http = App::new()
+        .config(runtime_with(&[("session.cookie.secure", json!(false))]))
+        .plugin(SessionPlugin::new())
+        .check_config();
+    assert!(
+        !local_http
+            .hints
+            .iter()
+            .any(|hint| hint.contains("session.cookie.secure")),
+        "{local_http}"
+    );
+}

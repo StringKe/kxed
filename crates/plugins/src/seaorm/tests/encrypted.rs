@@ -10,9 +10,9 @@ use sea_orm::{ActiveModelTrait, ActiveValue::Set, ConnectionTrait, EntityTrait};
 use serde::{Deserialize, Serialize};
 
 const OLD_KEY: &str =
-    "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYQ==";
+    "zl4FojyftolY+KqSTdeNWqAtVdg7SFhooSaZNeDKoffJUWbpbMB8pmvlmrsvMR9dacr4/X5VHs7x2gzJRumfqA==";
 const NEW_KEY: &str =
-    "YmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYg==";
+    "5mt6NQ8z9rYjCaL8OtMTveEyiVNl5FaRNzw1z5SUFwNwYdf2xAxGLwC8effm2x52M2bR7/ZjzoMQAf2CC4Cykw==";
 const PURPOSE: &str = "kxed_encrypted_people.phone";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

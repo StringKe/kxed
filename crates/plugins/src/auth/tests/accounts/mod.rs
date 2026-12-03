@@ -39,11 +39,20 @@ fn harness(url: &str) -> PluginHarness {
 fn keyed(url: &str, current: u8, previous: &[u8]) -> PluginHarness {
     let previous: Vec<String> = previous
         .iter()
-        .map(|byte| STANDARD.encode([*byte; MIN_APP_KEY_BYTES]))
+        .map(|byte| {
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                byte.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            }))
+        })
         .collect();
     PluginHarness::new()
         .config_override("database.url", url)
-        .config_override("app.key", STANDARD.encode([current; MIN_APP_KEY_BYTES]))
+        .config_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                current.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .config_override("app.previous_keys", previous)
         .config_override("auth.password.hash_memory_kib", 8)
         .config_override("auth.password.hash_iterations", 1)

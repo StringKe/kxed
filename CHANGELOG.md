@@ -6,6 +6,17 @@
 
 ### 新增
 
+- **新手首次跑通与预检诊断增强（`kxed-core`、`kxed`、`kxed-plugins`）**：
+  - 内置 CLI `setup` 新增 `--keygen` 参数，安全生成 64 字节真随机 Base64 密钥并输出可直接追加至 `.env` 的 `KXED__APP__KEY=...`（与 `--startup` 互斥）。
+  - 明文 HTTP（无 TLS 且非 `ForwardedHeaders` 反向代理）下启用 `session.cookie.secure = true` 或 `livecell.session_cookie.secure = true` 时，在 `config check` 的 `hints` 与 `debug` 构建启动日志中输出可操作提示，指导本地 HTTP 在 `config/environments/local/` 关闭 `secure` 或走 HTTPS，同时严格维持生产 fail-closed 默认值。
+  - `PluginCapability` 新增静态 `HINT: Option<CapabilityHint>`，官方插件能力（`SessionCapability`、`DatabaseCapability`、`AuthCapability`、`RedisCapability` 等）在触发 `PluginError::MissingCapability` 时直接给出应注册的插件构造方式与对应 Cargo feature；服务启动日志 `kxed ready` 补充可点击的 `http_url` 与 `management_url`，未配置 `server.management.bind` 时管理路由告警附上 `KXED__SERVER__MANAGEMENT__BIND` 示例。
+- **`doctor` 根因透明化与弱密钥拦截（`kxed-core`、`kxed-runtime`、`kxed-plugins`：`seaorm-*`、`kxed`）**：
+  - `ErrorCause::summary` 与 `SeaOrmPlugin` 连接/健康检查失败保留脱敏后的结构化根因（如 `connection refused`、`authentication failed`、`database does not exist`、`timed out`，严禁泄露密码或连接串）；`./app doctor` 表格与 `--json` 直接展示可读根因及 `remediation` 修复建议，并在插件启动阶段失败时附带 `config_check` 静态配置预检摘要，避免后续检查全标 `UNKNOWN` 无从下手。
+  - `AppKey::from_base64`（覆盖 `app.key`、`app.previous_keys`、`session.cookie.protection.key` 等）与 `fabric.psk` / `fabric.psk_accept` 新增全同字节、1..=4 字节短周期重复、单调递增及明显占位符模式校验，并在报错中直接附上密钥生成命令（`<app> setup --keygen` / `openssl rand`）。
+- **过程宏诊断降噪与卫生修复（`kxed-macros`、`kxed-core`、`kxed-runtime`、`kxed-livecell`、`kxed`）**：
+  - 将 `#[subscription]` 与 `#[query]` / `#[mutation]` 执行位置（`dispatch` / `task` / `resident`）的 `const assert!` 替换为 `#[diagnostic::on_unimplemented]` 专用 wfcheck trait（`SubscriptionOutput`、`PositionedOutput`，配合 `quote_spanned!`），在返回类型位置直接报出单点诊断，消除 200+ 行级联报错瀑布。
+  - 为 `Resident`、`Procedure`、`ProcedureBind`、`PluginSet`、`ConfigSection`、`IntoRow`、`IntoClosure`、`IntoSchema`、`ResourceContract` 与 `LiveComponent` 补齐中文 `#[diagnostic::on_unimplemented]` 提示。
+  - 修复 `#[derive(SettingsGroup)]` 改用 `parse_nested_meta` 精确解析 `#[serde(...)]` 属性（消除 `#[serde(default = "skip_default")]` 误杀），补齐 `r#` raw identifier `.unraw()` 与 `where` 子句拒绝校验；将 `#[dispatch]` 内部生成项收进局部作用域与 `const _: () = { ... };` 并全路径限定标准库类型，避免同名大小写冲突与 prelude 遮蔽。
 - **HTTP 零配置浏览器默认 HTML 错误协商与 Livecell `FirstScreen` 闭环（`kxed-core`、`kxed`、`kxed-livecell`、`kxed-plugins`）**：
   - 未注册自定义 `HttpStage::ErrorPages` 时，对浏览器导航请求（`GET`/`HEAD`、`Accept` 明确偏好 `text/html` 且非 `/_rpc`/`/api`/`/_livecell`/运维路径）自动将非 HTML 4xx/5xx 响应（含维护 503、限流 429、超时 504、panic 500 与默认 404）渲染为统一样式的自包含明暗自适应 HTML 兜底页；API/XHR/JSON 请求保持原始 `AppErr` 结构零破坏。
   - `ResultView` 新增 `status_code(...)` 与 `full_page()`，`ResultStatus::Warning` 补充浏览器单色插画并支持 429/503 状态码胶囊与整页居中；Livecell `FirstScreen` 为 429/500/503/504 及根路径 `/` 无出口场景补原生刷新按钮，并经 `Layout::extra_head_tags()` 继承 `with_head` 注入的 favicon/meta。

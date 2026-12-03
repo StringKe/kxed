@@ -22,7 +22,11 @@ use std::sync::Arc;
 
 pub struct TemplatesCapability;
 
-impl PluginCapability for TemplatesCapability {}
+impl PluginCapability for TemplatesCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("TemplatesPlugin::new(...)", "templates"),
+    );
+}
 
 /// 从 `templates.dir` 或嵌入式模板集合加载 MiniJinja 模板，start 时提供 [`Templates`]。
 #[derive(Default)]

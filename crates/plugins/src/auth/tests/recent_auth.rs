@@ -18,7 +18,12 @@ const PASSWORD: &str = "correct horse";
 /// 最低的哈希成本让每个用例的几次 Argon2 运算在 debug 构建下也很快。
 pub(super) async fn boot() -> (PluginManager, String) {
     let config = ConfigLoader::testing()
-        .with_override("app.key", STANDARD.encode([1; MIN_APP_KEY_BYTES]))
+        .with_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                1u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .unwrap()
         .with_override("auth.password.hash_memory_kib", 8)
         .unwrap()

@@ -71,7 +71,12 @@ async fn ctx_entries_of_a_named_guard_work_for_that_guard_only() {
         .guard(admin);
     let mut running = PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
-        .config_override("app.key", STANDARD.encode([1; MIN_APP_KEY_BYTES]))
+        .config_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                1u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .plugin(plugin)
         .boot()
         .await

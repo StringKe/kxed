@@ -19,7 +19,11 @@ use std::sync::Arc;
 /// 声明路由与动作授权层已安装的能力标记。
 pub struct AuthorizationCapability;
 
-impl PluginCapability for AuthorizationCapability {}
+impl PluginCapability for AuthorizationCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("AuthorizationPlugin::new()", "authz"),
+    );
+}
 
 /// 编译 `authorization` 策略索引并挂载 HTTP 与 Procedure 授权中间件的插件。
 #[derive(Default)]

@@ -34,7 +34,12 @@ async fn blocked_mirror() -> Mirrored {
     std::fs::create_dir_all(&backup).unwrap();
     std::fs::write(backup.join("uploads"), "file").unwrap();
     let running = PluginHarness::new()
-        .config_override("app.key", STANDARD.encode([1u8; 64]))
+        .config_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, 64, _>(|i| {
+                1u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .config_override("object_store.default", "primary")
         .config_override(
             "object_store.disks.primary.local.root",

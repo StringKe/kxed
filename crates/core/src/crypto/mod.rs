@@ -31,7 +31,7 @@ mod tests;
 pub use cipher::{Crypto, CryptoError};
 pub use config::AppConfig;
 pub use cookies::{Cookie, CookieFuture, CookieLayer, CookieService, Cookies, SameSite};
-pub use key::{AppKey, AppKeyError, MIN_APP_KEY_BYTES};
+pub use key::{is_weak_key_bytes, AppKey, AppKeyError, MIN_APP_KEY_BYTES};
 pub use layer::{require_signature, RequireSignature, RequireSignatureLayer};
 pub use scoped_cookies::ScopedCookies;
 pub use signer::{SignatureError, Signer};
@@ -82,7 +82,7 @@ fn app_config(ctx: &AppCtx) -> Result<Arc<AppConfig>, AppErr> {
 #[track_caller]
 fn key_missing() -> AppErr {
     AppErr::wiring(
-        "app.key is not configured; set KXED__APP__KEY to the output of `openssl rand 64 | base64 | tr -d '\\n'`",
+        "app.key is not configured; set KXED__APP__KEY to the output of `<app> setup --keygen` or `openssl rand 64 | base64 | tr -d '\\n'`",
     )
     .with_code("app_key_missing")
 }

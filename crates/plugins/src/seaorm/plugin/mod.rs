@@ -138,6 +138,6 @@ pub(crate) async fn close_connection(
         })
 }
 
-pub(crate) fn database_error(message: &'static str) -> PluginError {
+pub(crate) fn database_error(message: impl Into<String>) -> PluginError {
     PluginError::message(message)
 }

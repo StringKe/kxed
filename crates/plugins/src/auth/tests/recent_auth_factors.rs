@@ -239,7 +239,12 @@ fn legacy_confirmation_payload_without_factor_defaults_to_password() {
 #[tokio::test]
 async fn passwordless_auth_plugin_boots_without_password_config_and_serves_core_primitives() {
     let config = ConfigLoader::testing()
-        .with_override("app.key", STANDARD.encode([3; MIN_APP_KEY_BYTES]))
+        .with_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                3u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .unwrap()
         .load()
         .unwrap();

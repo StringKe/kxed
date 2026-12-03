@@ -28,7 +28,7 @@ impl fmt::Display for AppKeyError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             formatter,
-            "app key must be standard base64 of at least {MIN_APP_KEY_BYTES} bytes"
+            "app key must be standard base64 of at least {MIN_APP_KEY_BYTES} bytes (high-entropy, not all-identical or placeholder); generate one with `<app> setup --keygen` or `openssl rand 64 | base64 | tr -d '\\n'`"
         )
     }
 }
@@ -64,6 +64,13 @@ impl AppKey {
         hasher.finalize_xof().fill(out);
     }
 
+    /// 生成 64 字节真随机主密钥并编码为标准 base64，可直接写入 `KXED__APP__KEY`。
+    pub fn generate_base64() -> Result<String, AppKeyError> {
+        let mut bytes = [0u8; MIN_APP_KEY_BYTES];
+        getrandom::fill(&mut bytes).map_err(|_| AppKeyError)?;
+        Ok(STANDARD.encode(bytes))
+    }
+
     /// 配置里的写法：标准 base64，可带 `base64:` 前缀，空白（`openssl rand -base64` 的折行）忽略；错误不回显输入。
     pub fn from_base64(text: &str) -> Result<Self, AppKeyError> {
         if text.len() > MAX_APP_KEY_BASE64_BYTES {
@@ -72,7 +79,13 @@ impl AppKey {
         let text = text.trim();
         let text = text.strip_prefix("base64:").unwrap_or(text);
         let compact: String = text.split_ascii_whitespace().collect();
+        if has_placeholder_pattern(&compact) {
+            return Err(AppKeyError);
+        }
         let bytes = STANDARD.decode(compact).map_err(|_| AppKeyError)?;
+        if is_weak_key_bytes(&bytes) {
+            return Err(AppKeyError);
+        }
         Self::from_bytes(&bytes)
     }
 
@@ -147,4 +160,48 @@ impl MacInput {
 /// `blake3::Hash` 与字节切片的比较是常量时间的；长度不符直接不等。
 pub(super) fn mac_matches(expected: &blake3::Hash, provided: &[u8]) -> bool {
     provided.len() == blake3::OUT_LEN && PartialEq::<[u8]>::eq(expected, provided)
+}
+
+/// 拦截全同字节、1..=4 字节短周期重复、单调递增字节或明显占位词，防止示例密钥漏进生产。
+pub fn is_weak_key_bytes(bytes: &[u8]) -> bool {
+    if bytes.is_empty() {
+        return true;
+    }
+    if (1..=4).any(|period| {
+        bytes.len() > period
+            && bytes
+                .iter()
+                .enumerate()
+                .all(|(index, &byte)| byte == bytes[index % period])
+    }) {
+        return true;
+    }
+    if bytes.len() >= 8
+        && bytes
+            .windows(2)
+            .all(|pair| pair[1] == pair[0].wrapping_add(1))
+    {
+        return true;
+    }
+    std::str::from_utf8(bytes).is_ok_and(has_placeholder_pattern)
+}
+
+fn has_placeholder_pattern(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    const PLACEHOLDERS: &[&str] = &[
+        "changeme",
+        "change-me",
+        "change_me",
+        "placeholder",
+        "replace-me",
+        "replace_me",
+        "your-secret",
+        "your_secret",
+        "example-key",
+        "example_key",
+        "dummy-key",
+        "dummy_key",
+        "insecure",
+    ];
+    PLACEHOLDERS.iter().any(|needle| lower.contains(needle))
 }

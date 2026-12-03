@@ -26,12 +26,20 @@ use std::sync::Arc;
 /// 认证能力标记，供下游插件在 `Plugin::declare` 中声明启动与构建依赖。
 pub struct AuthCapability;
 
-impl PluginCapability for AuthCapability {}
+impl PluginCapability for AuthCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("AuthPlugin::new(...) or FlyAccountPlugin", "auth"),
+    );
+}
 
 /// 内置密码账户表能力标记：仅在显式调用 `AuthPlugin::with_accounts` 时声明与发布，用于按需激活 `auth.login` 与 `auth.login_two_factor` 等内置账户 procedure。
 pub struct BuiltinAccountsCapability;
 
-impl PluginCapability for BuiltinAccountsCapability {}
+impl PluginCapability for BuiltinAccountsCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("AuthPlugin::accounts()", "auth-accounts"),
+    );
+}
 
 /// 认证插件入口：管理有状态令牌与会话、JWT 校验、Argon2id 密码运算、两步验证以及可选的内置 SeaORM 账户表。
 /// `with_*` 方法配置默认守卫（`auth.default_guard`），[`Self::guard`] 追加具名守卫。

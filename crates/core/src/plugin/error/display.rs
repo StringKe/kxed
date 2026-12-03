@@ -36,11 +36,23 @@ impl Display for PluginError {
                     None => Ok(()),
                 }
             }
-            Self::MissingCapability { plugin, capability } => {
+            Self::MissingCapability {
+                plugin,
+                capability,
+                hint,
+            } => {
                 write!(
                     formatter,
                     "plugin {plugin} requires missing capability {capability}"
-                )
+                )?;
+                match hint {
+                    Some(hint) => write!(
+                        formatter,
+                        "; register {} (Cargo feature `{}`)",
+                        hint.plugin, hint.feature
+                    ),
+                    None => Ok(()),
+                }
             }
             Self::DependencyCycle { plugins } => {
                 write!(

@@ -28,7 +28,11 @@ use kxed_runtime::event::{EventPlugin, EventService};
 
 pub struct I18nCapability;
 
-impl PluginCapability for I18nCapability {}
+impl PluginCapability for I18nCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("I18nPlugin::new(...)", "i18n"),
+    );
+}
 
 /// 从 `i18n.dir` 加载 Fluent 目录，start 时提供 [`I18n`]、`RequestLanguage` 读的 [`LanguageSetup`] 与改写 `Valid<..>` 字段文案的 `ValidationMessages`；目录缺失或为空、FTL 有错、`i18n.supported` 里的语言缺目录都让启动失败。
 #[derive(Default)]

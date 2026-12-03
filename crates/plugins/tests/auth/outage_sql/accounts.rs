@@ -20,7 +20,12 @@ fn harness(url: &str) -> PluginHarness {
         .config_override("database.min_connections", 0)
         .config_override("database.acquire_timeout", limit.as_str())
         .config_override("auth.stateful.operation_timeout", limit.as_str())
-        .config_override("app.key", STANDARD.encode([7u8; MIN_APP_KEY_BYTES]))
+        .config_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                7u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .config_override("auth.password.hash_memory_kib", 8)
         .config_override("auth.password.hash_iterations", 1)
         .config_override("auth.password.hash_parallelism", 1)

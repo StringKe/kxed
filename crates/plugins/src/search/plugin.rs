@@ -23,7 +23,11 @@ const SURRENDER_FLOOR: Duration = Duration::from_millis(250);
 
 pub struct SearchCapability;
 
-impl PluginCapability for SearchCapability {}
+impl PluginCapability for SearchCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("SearchPlugin::new()", "search"),
+    );
+}
 
 /// 在 SeaORM 连接之上提供 `Search` 句柄。外部引擎或分析库不可达不影响 readiness，对应调用返回 `SearchError::Unavailable`。
 #[derive(Default)]

@@ -18,7 +18,9 @@ use time::OffsetDateTime;
 use tower::ServiceExt;
 
 fn key_b64(byte: u8) -> String {
-    STANDARD.encode([byte; 64])
+    let bytes: [u8; 64] =
+        std::array::from_fn(|i| byte.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
+    STANDARD.encode(bytes)
 }
 
 fn set_cookie_pair(response: &axum::response::Response) -> Option<String> {

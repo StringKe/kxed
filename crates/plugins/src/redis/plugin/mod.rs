@@ -29,7 +29,11 @@ const CLOSE_FLOOR: Duration = Duration::from_millis(250);
 /// 声明 Redis 连接池能力已注册的能力标记。
 pub struct RedisCapability;
 
-impl PluginCapability for RedisCapability {}
+impl PluginCapability for RedisCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("RedisPlugin::new()", "redis"),
+    );
+}
 
 /// 管理有界 Fred Redis/Valkey 连接池与独立健康探测的插件。
 #[derive(Default)]

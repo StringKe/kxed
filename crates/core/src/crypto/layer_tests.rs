@@ -14,7 +14,12 @@ fn state(key: Option<u8>) -> AppState {
     let mut loader = ConfigLoader::testing();
     if let Some(byte) = key {
         loader = loader
-            .with_override("app.key", STANDARD.encode([byte; MIN_APP_KEY_BYTES]))
+            .with_override(
+                "app.key",
+                STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                    byte.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+                })),
+            )
             .unwrap();
     }
     let state = AppState::default();

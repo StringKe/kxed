@@ -162,3 +162,30 @@ fn unit_paths_with_shell_or_specifier_characters_are_refused() {
         assert!(!plain_path(refused), "{refused:?}");
     }
 }
+
+#[tokio::test]
+async fn setup_keygen_prints_valid_env_line_and_rejects_startup_flag() {
+    let mut args = ParsedArgs::new();
+    args.set_flag("keygen");
+    let outcome = call(&SETUP, app("local"), args).await;
+    assert_eq!(outcome.code, 0);
+    let Value::String(line) = outcome.output.to_json() else {
+        panic!("setup --keygen returns a text line");
+    };
+    let key = line
+        .strip_prefix("KXED__APP__KEY=")
+        .expect("KXED__APP__KEY= prefix");
+    assert!(
+        kxed_core::crypto::AppKey::from_base64(key).is_ok(),
+        "{line}"
+    );
+
+    let mut conflict = ParsedArgs::new();
+    conflict.set_flag("keygen");
+    conflict.set_flag("startup");
+    let error = (SETUP.run)(app("local"), conflict)
+        .await
+        .err()
+        .expect("--keygen + --startup must fail");
+    assert!(error.to_string().contains("--startup"), "{error}");
+}

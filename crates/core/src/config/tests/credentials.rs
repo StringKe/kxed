@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 const SECRET_LABEL: &str = "credentials-label-7f3a";
 
 fn key(seed: u8) -> String {
-    STANDARD.encode([seed; 64])
+    let bytes: [u8; 64] =
+        std::array::from_fn(|i| seed.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
+    STANDARD.encode(bytes)
 }
 
 fn loader(root: &Path, environment: &str) -> ConfigLoader {

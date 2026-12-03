@@ -21,7 +21,12 @@ fn state_at(key: Option<u8>, url: Option<&str>) -> AppState {
     let mut loader = ConfigLoader::testing();
     if let Some(byte) = key {
         loader = loader
-            .with_override("app.key", STANDARD.encode([byte; MIN_APP_KEY_BYTES]))
+            .with_override(
+                "app.key",
+                STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                    byte.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+                })),
+            )
             .unwrap();
     }
     if let Some(url) = url {
@@ -171,7 +176,9 @@ async fn cookies_are_secure_unless_app_url_is_plain_http_or_the_handler_says_oth
 #[tokio::test]
 async fn signed_and_private_values_carry_their_expiry() {
     let state = state(Some(1));
-    let keys = Keyring::new(AppKey::from_bytes(&[1; MIN_APP_KEY_BYTES]).unwrap(), None);
+    let raw: [u8; MIN_APP_KEY_BYTES] =
+        std::array::from_fn(|i| 1u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
+    let keys = Keyring::new(AppKey::from_bytes(&raw).unwrap(), None);
     let now = super::signer::unix_now();
     let expired = format!(
         "uid={}; cart={}",

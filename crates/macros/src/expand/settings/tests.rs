@@ -119,7 +119,7 @@ fn message_keys_are_kept_for_the_settings_page() {
 
 #[test]
 fn unsupported_shapes_fail_to_compile() {
-    let cases: [(DeriveInput, &str); 12] = [
+    let cases: [(DeriveInput, &str); 13] = [
         (
             parse_quote! { #[settings(label = "Billing", label_key = "billing")] struct Billing { on: bool } },
             "either label",
@@ -152,6 +152,10 @@ fn unsupported_shapes_fail_to_compile() {
         (
             parse_quote! { struct Generic<T> { value: T } },
             "generic parameters",
+        ),
+        (
+            parse_quote! { struct WithWhere where i32: Copy { on: bool } },
+            "where clauses",
         ),
         (
             parse_quote! { #[settings(name = "Billing")] struct Billing { on: bool } },
@@ -196,4 +200,20 @@ fn expands_with_facade_and_plugins_roots() {
         .to_string();
     assert!(direct.contains("impl :: kxed_plugins :: settings :: SettingsGroup for Mail"));
     assert!(direct.contains(":: kxed_plugins :: settings :: __private :: inventory :: submit !"));
+}
+
+#[test]
+fn serde_default_named_skip_or_rename_and_raw_field_names_are_accepted() {
+    let input: DeriveInput = parse_quote! {
+        struct Mail {
+            #[serde(default = "skip_default")]
+            enabled: bool,
+            #[serde(default = "rename_default")]
+            r#type: String,
+        }
+    };
+    let group = parse(&input).expect("default fn named skip/rename must not be misclassified");
+    assert_eq!(group.fields.len(), 2);
+    assert_eq!(group.fields[0].name, "enabled");
+    assert_eq!(group.fields[1].name, "type");
 }

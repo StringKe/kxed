@@ -17,7 +17,12 @@ async fn sqlite_totp_changes_roll_back_together_and_invalidate_credentials_when_
             "database.url",
             format!("sqlite://{}?mode=rwc", path.display()),
         )
-        .config_override("app.key", STANDARD.encode([7; MIN_APP_KEY_BYTES]))
+        .config_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                7u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .plugin(SeaOrmPlugin::new())
         .plugin(SessionPlugin::backend(MemorySessionStore::new(16, 16)))
         .plugin(AuthPlugin::new().with_accounts().with_sessions())

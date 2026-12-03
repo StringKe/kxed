@@ -31,4 +31,8 @@ impl DatabaseCapability {
     }
 }
 
-impl PluginCapability for DatabaseCapability {}
+impl PluginCapability for DatabaseCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("SeaOrmPlugin::new()", "seaorm"),
+    );
+}

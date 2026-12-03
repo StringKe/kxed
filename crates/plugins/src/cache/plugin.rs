@@ -21,7 +21,11 @@ const MAINTENANCE_INTERVAL: Duration = Duration::from_millis(300);
 /// 声明缓存与互斥锁能力已注册的能力标记。
 pub struct CacheCapability;
 
-impl PluginCapability for CacheCapability {}
+impl PluginCapability for CacheCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("CachePlugin::new()", "cache"),
+    );
+}
 
 /// 周期推进 Moka 待处理维护任务并唤醒写日志满时挂起的写入协程。
 async fn maintain(cache: Arc<LocalCache>, stop: PluginStopToken) -> PluginResult {

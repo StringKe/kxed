@@ -25,7 +25,9 @@ impl LiveComponent for MiniWork {
 }
 
 fn b64_key(byte: u8) -> String {
-    STANDARD.encode([byte; MIN_APP_KEY_BYTES])
+    let bytes: [u8; MIN_APP_KEY_BYTES] =
+        std::array::from_fn(|i| byte.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
+    STANDARD.encode(bytes)
 }
 
 async fn boot_cookie_app(

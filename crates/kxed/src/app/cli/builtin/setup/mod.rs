@@ -37,6 +37,10 @@ pub(super) const SETUP: Builtin = Builtin {
             "startup",
             "Also run `service add`: register a systemd service that starts at boot and start it now (Linux, root)",
         ),
+        flag(
+            "keygen",
+            "Generate a random 64-byte base64 app key and print KXED__APP__KEY=... ready for .env",
+        ),
     ],
     optional_values: &[],
     tier: CommandTier::Offline,
@@ -48,8 +52,19 @@ fn run_setup(app: App, args: ParsedArgs) -> BuiltinFuture {
 }
 
 fn setup(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
-    let workdir = service::workdir(args)?;
     let startup = args.has_flag("startup");
+    if args.has_flag("keygen") {
+        if startup {
+            return Err(AppErr::new(
+                StatusCode::BAD_REQUEST,
+                "`setup --keygen` cannot be combined with `--startup`",
+            ));
+        }
+        let key = kxed_core::crypto::AppKey::generate_base64()
+            .map_err(|error| AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
+        return Ok(Output::text(format!("KXED__APP__KEY={key}")));
+    }
+    let workdir = service::workdir(args)?;
     if startup {
         systemd::preflight(true)?;
     }

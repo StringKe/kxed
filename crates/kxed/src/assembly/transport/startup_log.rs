@@ -1,10 +1,12 @@
 use super::TransportState;
+use crate::plugin::PluginId;
 use crate::runtime::Runtime;
+use kxed_core::ConfigRepository;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
 /// 就绪时写一条带版本与全部监听地址的 info，跨副本排障时据此确认每个进程跑的是哪个版本、开了哪些端口。
-pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState) {
+pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState, http_tls: bool) {
     let bound =
         |addr: Option<SocketAddr>| addr.map_or_else(|| "off".to_owned(), |addr| addr.to_string());
     let named = |listeners: &BTreeMap<String, SocketAddr>| {
@@ -17,6 +19,11 @@ pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState) {
             .collect();
         entries.join(",")
     };
+    let scheme = if http_tls { "https" } else { "http" };
+    let http_url = format!("{scheme}://{}", addresses.http);
+    let management_url = addresses
+        .management
+        .map_or_else(|| "off".to_owned(), |addr| format!("http://{addr}"));
     tracing::info!(
         target: "kxed::runtime",
         kxed_version = crate::runtime::metrics::build_info::KXED_VERSION,
@@ -24,12 +31,84 @@ pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState) {
         panic_strategy = crate::runtime::metrics::build_info::PANIC_STRATEGY,
         node = %runtime.fabric.local_id().hex(),
         http = %addresses.http,
+        http_url = %http_url,
         websocket = %bound(addresses.ws),
         tcp = %named(&addresses.tcp),
         udp = %named(&addresses.udp),
         management = %bound(addresses.management),
+        management_url = %management_url,
         "kxed ready"
     );
+}
+
+/// 明文 HTTP（无 TLS、非 HTTPS 反向代理）下 `Secure` Cookie 会被浏览器静默丢弃；
+/// 仅在提示与 debug 启动日志给出可操作说明，绝不自动放宽生产默认安全基线。
+pub(crate) fn plaintext_secure_cookie_hint(
+    repository: &ConfigRepository,
+    registered: &[PluginId],
+    http_tls: bool,
+) -> Option<String> {
+    if http_tls || behind_forwarded_proxy(repository, registered) {
+        return None;
+    }
+    let mut keys: Vec<&'static str> = Vec::new();
+    #[cfg(feature = "session")]
+    if registered.contains(&PluginId::of::<crate::plugins::session::SessionPlugin>())
+        && repository
+            .config::<crate::plugins::session::SessionConfig>()
+            .ok()
+            .is_some_and(|config| config.cookie.secure)
+    {
+        keys.push("session.cookie.secure");
+    }
+    #[cfg(feature = "livecell")]
+    if registered.contains(&PluginId::of::<kxed_plugins::livecell::LivecellPlugin>())
+        && repository
+            .config::<kxed_plugins::livecell::LivecellConfig>()
+            .ok()
+            .is_some_and(|config| config.session_cookie().secure)
+    {
+        keys.push("livecell.session_cookie.secure");
+    }
+    if keys.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "{} is true while HTTP is served over plaintext http:// (no TLS or forwarded HTTPS proxy): browsers silently drop Secure cookies on http://; for local HTTP development set {} to false in config/environments/local/, or serve behind HTTPS (keep true in production)",
+        keys.join(" and "),
+        keys.join(" and "),
+    ))
+}
+
+#[cfg(feature = "security")]
+fn behind_forwarded_proxy(repository: &ConfigRepository, registered: &[PluginId]) -> bool {
+    use crate::plugins::security::{SecurityConfig, TrustedProxyPolicy};
+    super::security_registered(registered)
+        && repository
+            .config::<SecurityConfig>()
+            .ok()
+            .is_some_and(|config| {
+                config.trusted_proxy.policy == TrustedProxyPolicy::ForwardedHeaders
+            })
+}
+
+#[cfg(not(feature = "security"))]
+fn behind_forwarded_proxy(_repository: &ConfigRepository, _registered: &[PluginId]) -> bool {
+    false
+}
+
+/// debug 构建启动时对明文 HTTP + Secure Cookie 打出告警提示，release 保持静默。
+pub(super) fn warn_plaintext_secure_cookies(
+    repository: &ConfigRepository,
+    registered: &[PluginId],
+    http_tls: bool,
+) {
+    if !cfg!(debug_assertions) {
+        return;
+    }
+    if let Some(hint) = plaintext_secure_cookie_hint(repository, registered, http_tls) {
+        tracing::warn!(target: "kxed::runtime", category = "cookie", "{hint}");
+    }
 }
 
 /// glibc 默认按核数创建 malloc arena，多线程长时间运行的进程 RSS 会远高于实际占用；

@@ -13,7 +13,12 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
 fn harness(url: &str) -> PluginHarness {
     PluginHarness::new()
         .config_override("database.url", url)
-        .config_override("app.key", STANDARD.encode([KEY; MIN_APP_KEY_BYTES]))
+        .config_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                KEY.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .config_override("auth.password.hash_memory_kib", 8)
         .config_override("auth.password.hash_iterations", 1)
         .config_override("auth.password.hash_parallelism", 1)

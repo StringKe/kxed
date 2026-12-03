@@ -1,5 +1,18 @@
-error[E0080]: evaluation panicked: #[subscription] must return Result<Streamed<T>, AppErr>
- --> tests/ui/fail/procedure_subscription_output.rs:3:1
+error[E0277]: `#[subscription]` must return `Result<Streamed<T>, AppErr>`, got `u32`
+ --> tests/ui/fail/procedure_subscription_output.rs:4:33
   |
-3 | #[subscription]
-  | ^^^^^^^^^^^^^^^ evaluation of `_::_` failed here
+4 | async fn tick(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |                                 ^^^^^^ return `Result<Streamed<T>, AppErr>` here
+  |
+  = help: the trait `kxed::__private::procedure::output::SubscriptionOutput` is not implemented for `u32`
+  = note: subscriptions stream events to callers; wrap the item type in `kxed::Streamed<T>`
+help: the trait `kxed::__private::procedure::output::SubscriptionOutput` is implemented for `Streamed<T>`
+ --> $WORKSPACE/crates/runtime/src/procedure/output.rs
+  |
+  | impl<T> SubscriptionOutput for Streamed<T> {}
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required by a bound in `__KxedSubscriptionMustStream`
+ --> tests/ui/fail/procedure_subscription_output.rs:4:33
+  |
+4 | async fn tick(_ctx: &AppCtx) -> Result<u32, AppErr> {
+  |                                 ^^^^^^ required by this bound in `__KxedSubscriptionMustStream`

@@ -2,6 +2,7 @@
 
 use proc_macro2::TokenStream;
 use quote::quote;
+use syn::ext::IdentExt;
 use syn::meta::ParseNestedMeta;
 use syn::{Attribute, Data, DeriveInput, Fields, GenericArgument, LitStr, PathArguments, Type};
 
@@ -84,8 +85,8 @@ pub(crate) fn expand(input: &DeriveInput, root: &TokenStream) -> syn::Result<Tok
 }
 
 pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
-    if !input.generics.params.is_empty() {
-        return Err(syn::Error::new_spanned(&input.generics, "#[derive(SettingsGroup)] does not take generic parameters: a settings group is one row named at compile time"));
+    if !input.generics.params.is_empty() || input.generics.where_clause.is_some() {
+        return Err(syn::Error::new_spanned(&input.generics, "#[derive(SettingsGroup)] does not take generic parameters or where clauses: a settings group is one row named at compile time"));
     }
     let Data::Struct(data) = &input.data else {
         return Err(syn::Error::new_spanned(
@@ -100,7 +101,7 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
         ));
     };
     reject_renames(&input.attrs)?;
-    let ident = input.ident.to_string();
+    let ident = input.ident.unraw().to_string();
     let mut name = None;
     let mut label = None;
     let mut label_key = None;
@@ -159,7 +160,7 @@ pub(crate) fn parse(input: &DeriveInput) -> syn::Result<Group> {
         if let Some(attr) = serde_skip(&field.attrs) {
             return Err(syn::Error::new_spanned(attr, "a field serde skips is not stored, so the settings page could not save it; add #[settings(skip)] next to the serde skip"));
         }
-        let field_name = field_ident.to_string();
+        let field_name = field_ident.unraw().to_string();
         let Some((kind, optional)) = kind_of(&field.ty) else {
             return Err(syn::Error::new_spanned(&field.ty, "SettingsGroup fields on the settings page are bool, integers, f32, f64, String or Option of them; mark other fields #[settings(skip)]"));
         };
@@ -224,8 +225,18 @@ fn set_once(slot: &mut Option<LitStr>, meta: &ParseNestedMeta<'_>) -> syn::Resul
 /// 设置页与存储都按字段名读写 JSON 键；serde 改名会让两者对不上，所以直接拒绝。
 fn reject_renames(attrs: &[Attribute]) -> syn::Result<()> {
     for attr in attrs.iter().filter(|attr| attr.path().is_ident("serde")) {
-        let tokens = quote!(#attr).to_string();
-        if tokens.contains("rename") || tokens.contains("flatten") {
+        let mut forbidden = false;
+        let _ = attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("rename")
+                || meta.path.is_ident("rename_all")
+                || meta.path.is_ident("rename_all_fields")
+                || meta.path.is_ident("flatten")
+            {
+                forbidden = true;
+            }
+            skip_meta_value(&meta)
+        });
+        if forbidden {
             return Err(syn::Error::new_spanned(attr, "SettingsGroup stores fields under their Rust names; remove serde rename, rename_all and flatten"));
         }
     }
@@ -237,7 +248,31 @@ fn serde_skip(attrs: &[Attribute]) -> Option<&Attribute> {
     attrs
         .iter()
         .filter(|attr| attr.path().is_ident("serde"))
-        .find(|attr| quote!(#attr).to_string().contains("skip"))
+        .find(|attr| {
+            let mut skipped = false;
+            let _ = attr.parse_nested_meta(|meta| {
+                if meta.path.is_ident("skip")
+                    || meta.path.is_ident("skip_serializing")
+                    || meta.path.is_ident("skip_deserializing")
+                    || meta.path.is_ident("skip_serializing_if")
+                {
+                    skipped = true;
+                }
+                skip_meta_value(&meta)
+            });
+            skipped
+        })
+}
+
+fn skip_meta_value(meta: &ParseNestedMeta<'_>) -> syn::Result<()> {
+    if meta.input.peek(syn::Token![=]) {
+        let _: syn::Expr = meta.value()?.parse()?;
+    } else if meta.input.peek(syn::token::Paren) {
+        let content;
+        syn::parenthesized!(content in meta.input);
+        let _: TokenStream = content.parse()?;
+    }
+    Ok(())
 }
 
 fn checked_name(value: String, name: &impl quote::ToTokens) -> syn::Result<String> {

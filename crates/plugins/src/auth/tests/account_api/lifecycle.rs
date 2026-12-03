@@ -121,7 +121,12 @@ async fn a_cancelled_boot_rolls_back_through_the_shared_exit_path() {
     let config = ConfigLoader::testing()
         .with_override("database.url", format!("sqlite://{name}?mode=rwc"))
         .unwrap()
-        .with_override("app.key", STANDARD.encode([7; MIN_APP_KEY_BYTES]))
+        .with_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                7u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .unwrap()
         .load()
         .unwrap();

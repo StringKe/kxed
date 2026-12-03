@@ -1,0 +1,137 @@
+error[E0277]: `Plain` 不是 Resident（未实现 `Resident`）
+  --> tests/ui/fail/on_unimplemented_hints.rs:13:22
+   |
+13 |     needs_resident::<Plain>();
+   |                      ^^^^^ 在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法
+   |
+help: the trait `kxed::prelude::Resident` is not implemented for `Plain`
+  --> tests/ui/fail/on_unimplemented_hints.rs:5:1
+   |
+ 5 | struct Plain;
+   | ^^^^^^^^^^^^
+   = note: Resident 实体需标记 `#[resident]`（或 `#[resident(name = "...")]`）并在 `App` 上托管
+note: required by a bound in `needs_resident`
+  --> tests/ui/fail/on_unimplemented_hints.rs:7:22
+   |
+ 7 | fn needs_resident<T: Resident>() {}
+   |                      ^^^^^^^^ required by this bound in `needs_resident`
+
+error[E0277]: `Plain` 不是已声明的 Procedure（未实现 `Procedure`）
+  --> tests/ui/fail/on_unimplemented_hints.rs:14:23
+   |
+14 |     needs_procedure::<Plain>();
+   |                       ^^^^^ 在业务函数上标注 `#[query]`、`#[mutation]` 或 `#[subscription]`
+   |
+help: the trait `Procedure` is not implemented for `Plain`
+  --> tests/ui/fail/on_unimplemented_hints.rs:5:1
+   |
+ 5 | struct Plain;
+   | ^^^^^^^^^^^^
+   = note: procedure 宏会生成与函数同名的单元结构体并自动实现 `Procedure`
+help: the following other types implement trait `Procedure`
+  --> src/position/builtins.rs
+   |
+   | #[query(name = "task.status")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `task_status`
+...
+   | #[mutation(name = "task.cancel")]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `task_cancel`
+note: required by a bound in `needs_procedure`
+  --> tests/ui/fail/on_unimplemented_hints.rs:8:23
+   |
+ 8 | fn needs_procedure<T: kxed_runtime::procedure::Procedure>() {}
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `needs_procedure`
+   = note: this error originates in the attribute macro `query` which comes from the expansion of the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Plain` 未实现 `ProcedureBind`，无法作为 procedure 的绑定资源参数
+  --> tests/ui/fail/on_unimplemented_hints.rs:15:18
+   |
+15 |     needs_bind::<Plain>();
+   |                  ^^^^^ 使用 `Found<Entity>` 或为该类型实现 `ProcedureBind`
+   |
+help: the trait `ProcedureBind` is not implemented for `Plain`
+  --> tests/ui/fail/on_unimplemented_hints.rs:5:1
+   |
+ 5 | struct Plain;
+   | ^^^^^^^^^^^^
+   = note: 带 `#[bind]` 的参数会按输入 `id` 加载记录后再执行 `can` 权限判定
+help: the following other types implement trait `ProcedureBind`
+  --> $WORKSPACE/crates/plugins/src/seaorm/procedure/mod.rs
+   |
+   | / impl<E> ProcedureBind for Found<E>
+   | | where
+   | |     E: RouteBinding,
+   | |     E::Model: Send + Sync,
+   | |     Key<E>: Serialize + DeserializeOwned + utoipa::PartialSchema + Send + Sync + 'static,
+   | |_________________________________________________________________________________________^ `kxed::prelude::Found<E>`
+...
+   | / impl<E, C> ProcedureBind for FoundOf<E, C>
+   | | where
+   | |     E: RouteBinding,
+   | |     C: DatabaseConnectionName,
+   | |     E::Model: Send + Sync,
+   | |     Key<E>: Serialize + DeserializeOwned + utoipa::PartialSchema + Send + Sync + 'static,
+   | |_________________________________________________________________________________________^ `FoundOf<E, C>`
+note: required by a bound in `needs_bind`
+  --> tests/ui/fail/on_unimplemented_hints.rs:9:18
+   |
+ 9 | fn needs_bind<T: kxed_runtime::procedure::ProcedureBind>() {}
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `needs_bind`
+
+error[E0277]: `Plain` 未实现 `ConfigSection`
+  --> tests/ui/fail/on_unimplemented_hints.rs:16:20
+   |
+16 |     needs_config::<Plain>();
+   |                    ^^^^^ 为该配置结构体添加 `#[derive(ConfigSection)]` 或实现 `ConfigSection`
+   |
+help: the trait `ConfigSection` is not implemented for `Plain`
+  --> tests/ui/fail/on_unimplemented_hints.rs:5:1
+   |
+ 5 | struct Plain;
+   | ^^^^^^^^^^^^
+   = note: 配置段需同时满足 `DeserializeOwned + Send + Sync + 'static` 并用 `config_section!` / `#[derive(ConfigSection)]` 注册命名空间
+   = help: the following other types implement trait `ConfigSection`:
+             AppConfig
+             AuditConfig
+             AuthConfig
+             AuthorizationConfig
+             BatchIngestConfig
+             CacheConfig
+             ConsensusConfig
+             DatabaseConfig
+           and $N others
+note: required by a bound in `needs_config`
+  --> tests/ui/fail/on_unimplemented_hints.rs:10:20
+   |
+10 | fn needs_config<T: ConfigSection>() {}
+   |                    ^^^^^^^^^^^^^ required by this bound in `needs_config`
+
+error[E0277]: `Plain` 不能直接作为命令表格的一行（未实现 `IntoRow`）
+  --> tests/ui/fail/on_unimplemented_hints.rs:18:16
+   |
+18 |     table.push(Plain);
+   |           ---- ^^^^^ 传入元组 `(a, b, ...)`、`[Cell; N]` 或 `Vec<Cell>`
+   |           |
+   |           required by a bound introduced by this call
+   |
+help: the trait `IntoRow` is not implemented for `Plain`
+  --> tests/ui/fail/on_unimplemented_hints.rs:5:1
+   |
+ 5 | struct Plain;
+   | ^^^^^^^^^^^^
+   = note: 每个单元格需实现 `Into<Cell>`；非内置类型请用 `Cell::display(val)`，可选值请用 `Cell::opt(opt)`
+   = help: the following other types implement trait `IntoRow`:
+             (A, B)
+             (A, B, C)
+             (A, B, C, D)
+             (A, B, C, D, E)
+             (A, B, C, D, E, F)
+             (A, B, C, D, E, F, G)
+             (A, B, C, D, E, F, G, H)
+             (A, B, C, D, E, F, G, H, I)
+           and $N others
+note: required by a bound in `kxed::command::Table::push`
+  --> $WORKSPACE/crates/core/src/command/output.rs
+   |
+   |     pub fn push(&mut self, cells: impl IntoRow) -> &mut Self {
+   |                                        ^^^^^^^ required by this bound in `Table::push`

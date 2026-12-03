@@ -6,7 +6,8 @@ use super::signature::Parts;
 use super::Kind;
 use crate::support::facade_path;
 use proc_macro2::{Span, TokenStream as Tokens};
-use quote::quote;
+use quote::{quote, quote_spanned};
+use syn::spanned::Spanned;
 
 pub(super) struct Placed {
     pub(super) items: Tokens,
@@ -159,11 +160,14 @@ pub(super) fn expand(
         },
     };
     let items = &placed.items;
+    let output_guard = quote_spanned! {parts.output.span()=>
+        #[allow(dead_code)]
+        struct __KxedPositionedMustNotStream<T: __p::PositionedOutput>(T);
+        #[allow(dead_code)]
+        struct __KxedPositionedGuard(__KxedPositionedMustNotStream<__KxedBody>);
+    };
     placed.items = quote! {
-        const _: () = ::core::assert!(
-            !<__KxedBody as __p::OutputShape>::STREAM,
-            "a procedure that returns Streamed<T> cannot use dispatch, task or resident: the stream stays in the receiving process; drop the execution position"
-        );
+        #output_guard
         #items
     };
     Ok(placed)

@@ -25,7 +25,10 @@ fn a_short_or_undecodable_cookie_key_fails_the_section() {
         );
         assert!(!message.contains(key), "{message}");
     }
-    section_with_key("signed", &STANDARD.encode([7_u8; 64])).expect("a 64-byte key is accepted");
+    let valid = STANDARD.encode(std::array::from_fn::<u8, 64, _>(|i| {
+        7_u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+    }));
+    section_with_key("signed", &valid).expect("a 64-byte key is accepted");
 }
 
 #[test]

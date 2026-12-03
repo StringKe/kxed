@@ -45,6 +45,11 @@ impl<T> Clone for Closure<T> {
     }
 }
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 无法转换为 `Closure<{T}>`（未实现 `IntoClosure<{T}>`）",
+    label = "传入 `{T}` 常量值，或闭包 `|ctx: &ClosureCtx<'_>| -> {T}`",
+    note = "动态闭包必须满足 `Fn(&ClosureCtx<'_>) -> {T} + Send + Sync + 'static`；字符串常量可直接传 `&str` 或 `String`"
+)]
 pub trait IntoClosure<T> {
     fn into_closure(self) -> Closure<T>;
 }

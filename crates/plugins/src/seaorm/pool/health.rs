@@ -35,15 +35,28 @@ impl ProbeError {
             Self::ReadOnly => tracing::debug!(reason = "read_only", "{message}"),
         }
     }
+
+    pub(crate) fn summary(&self) -> String {
+        match self {
+            Self::TimedOut => "database health check timed out".to_owned(),
+            Self::Failed(error) => {
+                format!("database health check failed: {}", cause::summary(error))
+            }
+            Self::ReadOnly => "database health check found a read-only server".to_owned(),
+        }
+    }
 }
 
 impl From<ProbeError> for PluginError {
     fn from(error: ProbeError) -> Self {
-        crate::seaorm::plugin::database_error(match error {
-            ProbeError::TimedOut => "database health check timed out",
-            ProbeError::Failed(_) => "database health check failed",
-            ProbeError::ReadOnly => "database health check found a read-only server",
-        })
+        let message = match error {
+            ProbeError::TimedOut => "database health check timed out".to_owned(),
+            ProbeError::Failed(error) => {
+                format!("database health check failed: {}", cause::summary(&error))
+            }
+            ProbeError::ReadOnly => "database health check found a read-only server".to_owned(),
+        };
+        crate::seaorm::plugin::database_error(message)
     }
 }
 

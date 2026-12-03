@@ -55,8 +55,8 @@ async fn boot_refuses_a_psk_below_the_configured_minimum() {
 
 #[tokio::test]
 async fn boot_accepts_a_psk_of_exactly_the_minimum_length() {
-    let exact = "k".repeat(crate::fabric::MIN_PSK_BYTES);
-    let handle = boot_result(psk_config(&exact))
+    let exact = "fabric-boot-exact-psk-0123456789";
+    let handle = boot_result(psk_config(exact))
         .await
         .expect("32 字节必须启动");
     handle.shutdown().await;

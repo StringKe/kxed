@@ -12,11 +12,13 @@ use crate::sdui::{cell_text, Html, Link, MountReason, PageLanguage, SearchQuery,
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use std::fmt::Display;
-use std::future::Future;
-use std::str::FromStr;
+use std::{fmt::Display, future::Future, str::FromStr};
 
 /// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。实现方把数据操作写成 `async fn`；声明成 `impl Future + Send` 是为了页面的 mount 与 event future 可跨线程。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 未实现 `ResourceContract`",
+    label = "为 Fly 资源服务实现 `ResourceContract`（指定 `Record`、`Id`、`label()` 及 CRUD 方法）"
+)]
 pub trait ResourceContract: Send + Sync + 'static {
     /// 一条记录的领域类型。渲染面只认 `serde_json::Value`，默认的 `record_value` 经 `Serialize` 投影。
     type Record: Serialize + DeserializeOwned + Send + 'static;

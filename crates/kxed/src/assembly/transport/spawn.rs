@@ -214,7 +214,7 @@ fn plugin_management_routes(runtime: &Runtime, separate: bool) -> PluginResult<A
     };
     let (router, count) = routes.seal()?;
     if count > 0 && !separate {
-        tracing::warn!(target: "kxed::runtime", count, "plugin management routes are not served because server.management.bind is not set; they are never mounted on the business port");
+        tracing::warn!(target: "kxed::runtime", count, "plugin management routes are not served because server.management.bind is not set; they are never mounted on the business port; set KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:8081 to expose them");
     }
     Ok(router)
 }

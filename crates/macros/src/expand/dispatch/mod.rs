@@ -48,13 +48,12 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         ),
     );
     let bare = name.unraw();
-    let local_name = format_ident!("__kxed_local_{bare}");
-    let reg_fn = format_ident!("__kxed_dispatch_{bare}");
-    let upper = bare.to_string().to_uppercase();
-    let key_const = format_ident!("__KXED_DISPATCH_KEY_{upper}");
-    let version_const = format_ident!("__KXED_DISPATCH_VERSION_{upper}");
-    let identity_const = format_ident!("__KXED_DISPATCH_IDENTITY_{upper}");
-    let shape_const = format_ident!("__KXED_DISPATCH_SHAPE_{upper}");
+    let local_name = format_ident!("__kxed_local");
+    let reg_fn = format_ident!("__kxed_dispatch");
+    let key_const = format_ident!("__KXED_DISPATCH_KEY");
+    let version_const = format_ident!("__KXED_DISPATCH_VERSION");
+    let identity_const = format_ident!("__KXED_DISPATCH_IDENTITY");
+    let shape_const = format_ident!("__KXED_DISPATCH_SHAPE");
     let (public_attrs, local_attrs) = split_attrs(&input.attrs);
     let mut local_fn = input.clone();
     local_fn.attrs = local_attrs
@@ -125,49 +124,53 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         },
     };
     let expanded = quote! {
-        const #key_const: u64 = #private::key_of(#identity);
-        const #version_const: u32 = 1;
-        const #identity_const: &'static str = #identity;
-        const #shape_const: u64 = #shape;
-        #reply_guard
-        #local_fn
-        fn #reg_fn(__kxed_app: #private::AppCtx, bytes: #private::Bytes) -> #private::DispatchFuture {
-            #select_path
-            Box::pin(async move {
-                let decoded = #private::decode_dispatch_args::<#arg_ty>(&bytes)
-                    .ok_or_else(|| #private::AskHandlerError::from(#private::Bytes::from_static(b"decode")))?;
-                let reply = match #remote_call {
-                    Ok(value) => #private::DispatchReply::Ok(value),
-                    Err(error) => #private::DispatchReply::BusinessErr(error),
-                };
-                #private::dispatch_reply_bytes(#identity_const, &reply)
-            })
-        }
-        #private::inventory::submit! {
-            #private::DispatchRegistration {
-                key: #key_const,
-                name: #identity_const,
-                explicit: #explicit,
-                source: #source,
-                version: #version_const,
-                call: #reg_fn,
-            }
-        }
-        #private::inventory::submit! {
-            #private::WireShape {
-                surface: #private::WireSurface::Dispatch,
-                identity: #identity_const,
-                version: #version_const,
-                shape: #shape_const,
-            }
-        }
         #(#public_attrs)*
         #vis #public_sig {
+            const #key_const: u64 = #private::key_of(#identity);
+            const #version_const: u32 = 1;
+            const #identity_const: &'static str = #identity;
+            const #shape_const: u64 = #shape;
+            #local_fn
+            const _: () = {
+                #reply_guard
+                fn #reg_fn(__kxed_app: #private::AppCtx, bytes: #private::Bytes) -> #private::DispatchFuture {
+                    #select_path
+                    ::std::boxed::Box::pin(async move {
+                        let decoded = #private::decode_dispatch_args::<#arg_ty>(&bytes)
+                            .ok_or_else(|| #private::AskHandlerError::from(#private::Bytes::from_static(b"decode")))?;
+                        let reply = match #remote_call {
+                            ::core::result::Result::Ok(value) => #private::DispatchReply::Ok(value),
+                            ::core::result::Result::Err(error) => #private::DispatchReply::BusinessErr(error),
+                        };
+                        #private::dispatch_reply_bytes(#identity_const, &reply)
+                    })
+                }
+                #private::inventory::submit! {
+                    #private::DispatchRegistration {
+                        key: #key_const,
+                        name: #identity_const,
+                        explicit: #explicit,
+                        source: #source,
+                        version: #version_const,
+                        call: #reg_fn,
+                    }
+                }
+                #private::inventory::submit! {
+                    #private::WireShape {
+                        surface: #private::WireSurface::Dispatch,
+                        identity: #identity_const,
+                        version: #version_const,
+                        shape: #shape_const,
+                    }
+                }
+            };
             let __kxed_caller: &#private::AppCtx = ::core::convert::AsRef::as_ref(#caller);
             #select_path
             let __kxed_route = match #private::dispatch_route(__kxed_caller) {
-                Ok(route) => route,
-                Err(error) => return Err(::std::convert::From::from(error)),
+                ::core::result::Result::Ok(route) => route,
+                ::core::result::Result::Err(error) => {
+                    return ::core::result::Result::Err(::core::convert::From::from(error));
+                }
             };
             let __kxed_deadline = __kxed_route.deadline();
             if __kxed_route.is_local() {
@@ -180,16 +183,18 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
                 return __kxed_path.restore(#local_run);
             }
             let __kxed_payload = match #private::dispatch_request(#key_const, #identity_const, #version_const, &#payload_expr) {
-                Ok(payload) => payload,
-                Err(error) => return Err(::std::convert::From::from(error)),
+                ::core::result::Result::Ok(payload) => payload,
+                ::core::result::Result::Err(error) => {
+                    return ::core::result::Result::Err(::core::convert::From::from(error));
+                }
             };
             match #private::dispatch_remote_until(__kxed_route, __kxed_payload, __kxed_deadline).await {
-                Ok(b) => __kxed_path.restore(match #private::decode_payload::<#private::DispatchReply<_, _>>(&b) {
-                    Some(#private::DispatchReply::Ok(value)) => Ok(value),
-                    Some(#private::DispatchReply::BusinessErr(error)) => Err(error),
-                    None => Err(::std::convert::From::from(#private::DispatchError::ReplyUndecodable)),
+                ::core::result::Result::Ok(b) => __kxed_path.restore(match #private::decode_payload::<#private::DispatchReply<_, _>>(&b) {
+                    ::core::option::Option::Some(#private::DispatchReply::Ok(value)) => ::core::result::Result::Ok(value),
+                    ::core::option::Option::Some(#private::DispatchReply::BusinessErr(error)) => ::core::result::Result::Err(error),
+                    ::core::option::Option::None => ::core::result::Result::Err(::core::convert::From::from(#private::DispatchError::ReplyUndecodable)),
                 }),
-                Err(e) => Err(::std::convert::From::from(e)),
+                ::core::result::Result::Err(e) => ::core::result::Result::Err(::core::convert::From::from(e)),
             }
         }
     };

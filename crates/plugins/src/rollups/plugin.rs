@@ -22,7 +22,11 @@ const PROCESS_LOCAL_SCHEDULER: &str = "rollups.scheduler_enabled = true without 
 /// 依赖预聚合能力的插件通过 `require_capability::<RollupsCapability>()` 排在本插件之后。
 pub struct RollupsCapability;
 
-impl PluginCapability for RollupsCapability {}
+impl PluginCapability for RollupsCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("RollupsPlugin::new()", "rollups"),
+    );
+}
 
 /// 增量预聚合插件：提供 [`Rollups`] 句柄、账本表启动检查与可选后台刻度/按天重算调度循环。
 #[derive(Default)]

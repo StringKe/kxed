@@ -8,7 +8,11 @@ use kxed_core::plugin::{
 /// 依赖邮件发送能力的 plugin 或通道用 `require_capability::<MailCapability>()` 排在本 plugin 之后。
 pub struct MailCapability;
 
-impl PluginCapability for MailCapability {}
+impl PluginCapability for MailCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("MailPlugin::new()", "mail"),
+    );
+}
 
 /// 按 `mail.*` 建 SMTP 连接池并将 [`Mailer`] 发布到 `AppState`；`ready` 可选探测连通性，`shutdown` 优雅关池。
 /// 测试中可用 [`MailPlugin::fake`] 注入 [`MailFake`]，零真实网络拦截全部出站邮件。

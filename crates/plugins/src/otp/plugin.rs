@@ -14,7 +14,11 @@ enum StoreSource {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OtpCapability;
 
-impl PluginCapability for OtpCapability {}
+impl PluginCapability for OtpCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("OtpPlugin::new()", "otp"),
+    );
+}
 
 /// 注册 [`OtpService`] 的独立插件；默认基于 [`CachePlugin`](crate::cache::CachePlugin) 存储并支持自定义 [`OtpStore`] 注入。
 pub struct OtpPlugin {

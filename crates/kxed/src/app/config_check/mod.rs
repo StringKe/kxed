@@ -235,6 +235,19 @@ impl App {
         if let Some(hint) = resident_call_timeout_hint(&parts.resident) {
             report.hints.push(hint);
         }
+        let http_tls = parts
+            .server
+            .serve
+            .tls
+            .as_ref()
+            .is_some_and(|tls| tls.listeners.http);
+        if let Some(hint) = crate::assembly::transport::startup_log::plaintext_secure_cookie_hint(
+            repository,
+            &registered,
+            http_tls,
+        ) {
+            report.hints.push(hint);
+        }
         report.push_unique(self.plugin_errors(parts, registered));
         report.push_unique(self.logging_error());
         report.cluster_consistent = cluster_fingerprints(repository);

@@ -201,7 +201,13 @@ fn keys_shorter_than_64_bytes_are_rejected_and_never_printed() {
     assert_eq!(AppKey::from_bytes(&[1; 63]).unwrap_err(), AppKeyError);
     assert!(AppKey::from_base64("c2hvcnQ=").is_err());
     assert!(AppKey::from_base64("not base64 at all").is_err());
-    let encoded = base64::engine::general_purpose::STANDARD.encode([3; 64]);
+    let weak = base64::engine::general_purpose::STANDARD.encode([3; 64]);
+    assert!(AppKey::from_base64(&weak).is_err());
+    let placeholder = base64::engine::general_purpose::STANDARD
+        .encode("changeme-placeholder-key-for-testing-that-is-over-64-bytes-long!!");
+    assert!(AppKey::from_base64(&placeholder).is_err());
+    let material: [u8; 64] = std::array::from_fn(|i| ((i * 37 + 11) ^ (i * 13)) as u8);
+    let encoded = base64::engine::general_purpose::STANDARD.encode(material);
     assert!(AppKey::from_base64(&encoded).is_ok());
     assert!(AppKey::from_base64(&format!("base64:{encoded}")).is_ok());
     let wrapped = format!("{}\n{}\n", &encoded[..64], &encoded[64..]);
@@ -210,4 +216,5 @@ fn keys_shorter_than_64_bytes_are_rejected_and_never_printed() {
         format!("{:?}", AppKey::from_base64(&encoded).unwrap()),
         "AppKey([redacted])"
     );
+    assert!(AppKeyError.to_string().contains("setup --keygen"));
 }

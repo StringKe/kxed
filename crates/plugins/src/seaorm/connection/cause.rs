@@ -23,3 +23,7 @@ pub(crate) fn debug(message: &'static str, error: &DbErr) {
         "{message}"
     );
 }
+
+pub(crate) fn summary(error: &DbErr) -> String {
+    ErrorCause::of(error).summary()
+}

@@ -49,6 +49,31 @@ fn missing_capability_is_rejected_before_lifecycle_hooks() {
     ));
 }
 
+struct HintedCapability;
+
+impl PluginCapability for HintedCapability {
+    const HINT: Option<crate::plugin::CapabilityHint> = Some(crate::plugin::CapabilityHint::new(
+        "HintedPlugin::new()",
+        "hinted-feature",
+    ));
+}
+
+struct HintedConsumer;
+
+impl Plugin for HintedConsumer {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.require_capability::<HintedCapability>();
+    }
+}
+
+#[test]
+fn missing_capability_includes_plugin_and_feature_hint_when_declared() {
+    let plugins = vec![RegisteredPlugin::new(HintedConsumer, None).unwrap()];
+    let message = resolve_graph(&plugins).unwrap_err().to_string();
+    assert!(message.contains("HintedPlugin::new()"), "{message}");
+    assert!(message.contains("hinted-feature"), "{message}");
+}
+
 #[test]
 fn duplicate_capability_provider_is_rejected() {
     let plugins = vec![

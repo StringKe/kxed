@@ -3,7 +3,7 @@ mod conflicts;
 mod exposure;
 mod registrations;
 mod spawn;
-mod startup_log;
+pub(crate) mod startup_log;
 mod supervisor;
 
 use super::{MailboxPlugin, RuntimeViewState};
@@ -20,8 +20,7 @@ use kxed_core::{ConfigRepository, WsRoutes};
 use registrations::{check_registrations, check_routes_and_listeners};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
-use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{atomic::Ordering, Arc};
 use supervisor::{supervise, transport_tasks_healthy};
 
 /// 每连接的 TCP 读缓冲与自定义 codec 的 scratch buffer 都按 `max_frame_len` 增长，且都不计入 outbound 字节预算；上界让「连接数 x 每连接内存」有确定的上限。
@@ -231,8 +230,16 @@ impl Plugin for TransportPlugin {
         ctx.spawn("supervisor", supervise(runtime.clone(), ctx.stop_token()))?;
         runtime.ready.store(true, Ordering::SeqCst);
         exposure::log_exposure(&self.exposure());
+        let http_tls = self
+            .serve
+            .tls
+            .as_ref()
+            .is_some_and(|tls| tls.listeners.http);
         if let Some(addresses) = &self.addresses {
-            startup_log::log_ready(&runtime, addresses);
+            startup_log::log_ready(&runtime, addresses, http_tls);
+        }
+        if let Ok(repository) = ctx.config_repository() {
+            startup_log::warn_plaintext_secure_cookies(&repository, &self.after, http_tls);
         }
         startup_log::hint_malloc_arenas();
         startup_log::warn_panic_abort();

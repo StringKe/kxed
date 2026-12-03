@@ -130,7 +130,7 @@ order  7
 | `ai create [--out <path>] [--stdout \| --check]` | 按当前二进制实际开启的 feature 与已注册插件，生成或校验裁剪后的 `AGENTS.md` 开发规则文档 |
 | `routes [--path <prefix>]` | 列出全部 HTTP、WebSocket 与 gRPC（`/<package.Service>/*`）路由；原生 axum 嵌套记入 `unexpanded_mounts`，`plugins_with` 动态插件记入 `unlisted_plugins` |
 | `config check` | 按启动标准检查全部配置是否合法，通过退出 `0`、失败退出 `78`，见 [配置预检](../CONFIGURATION.md#配置预检) |
-| `doctor` | 启动所有插件并执行一遍全部 `App::health_check`，逐项打印 PASS、FAIL（自动隐藏密码与密钥）或 UNKNOWN；全过退出 `0`，失败退出 `69` |
+| `doctor` | 启动所有插件并执行一遍全部 `App::health_check`，逐项打印 PASS、FAIL（自动隐藏密码与密钥，附脱敏根因与修复建议）或 UNKNOWN；插件阶段失败时同步附带 `config_check` 静态预检摘要；全过退出 `0`，失败退出 `69` |
 | `config show [<namespace>] [--all]` | 查看最终生效的配置值，可按配置段或前缀过滤，敏感字段自动显示为 `<redacted>` |
 | `credentials show` | 用环境变量 `KXED_CREDENTIALS_KEY` 解密输出当前环境的 `config/credentials/<env>.toml.enc` 明文，见 [加密配置文件](../CONFIGURATION.md#加密配置文件) |
 | `credentials update [--rekey]` | 从标准输入读取 TOML 校验后加密写入当前环境凭据文件；更换密钥时加 `--rekey`，校验失败不会破坏原文件 |
@@ -154,7 +154,7 @@ order  7
 | `stat` | 汇总打印任务积压、死信数量与定时计划统计 |
 | `stat --remote [<host:port>]...` | 读取正在运行的服务节点管理端口 `/stat` 实时状态（默认连本机服务），加 `--json` 输出 `{nodes, total}` |
 | `stat --remote <host:port> --cluster` | 通过指定节点汇总整个集群全部成员的运行状态快照 |
-| `setup [--workdir <dir>] [--startup]` | 初始化生产运行目录（自动建好配置目录、`environments/<env>/`、`data/` 与 `.env`）；加 `--startup` 同时注册系统服务 |
+| `setup [--workdir <dir>] [--startup \| --keygen]` | 初始化生产运行目录（自动建好配置目录、`environments/<env>/`、`data/` 与 `.env`）；加 `--startup` 同时注册系统服务；加 `--keygen` 生成 64 字节真随机 Base64 密钥并输出可直接写入 `.env` 的 `KXED__APP__KEY=...` |
 | `service add [--workdir <dir>]` | 在 Linux 上以 root 权限经配置预检后注册并启动 systemd 服务 `/etc/systemd/system/<name>.service` |
 | `service enable`、`service disable`、`service restart` | 开启开机自启并启动、停止并取消自启、平滑重启服务（更新二进制或配置后使用） |
 | `service status` | 查看 systemd 服务运行状态、PID 与工作目录（无需 root 权限，查日志用 `journalctl -u <name>.service`） |

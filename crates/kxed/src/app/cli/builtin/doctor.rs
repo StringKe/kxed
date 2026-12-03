@@ -26,6 +26,7 @@ pub(super) const DOCTOR: Builtin = Builtin {
 const PASS: &str = "PASS";
 const FAIL: &str = "FAIL";
 const UNKNOWN: &str = "UNKNOWN";
+const CONFIG: &str = "config";
 const PLUGIN: &str = "plugin";
 const HEALTH_CHECK: &str = "health_check";
 
@@ -35,19 +36,25 @@ struct Verdict {
     kind: &'static str,
     status: &'static str,
     reason: Option<String>,
+    remediation: Option<String>,
 }
 
 impl Verdict {
     fn of(name: &str, kind: &'static str, result: Result<(), String>, secrets: &[String]) -> Self {
-        let (status, reason) = match result {
-            Ok(()) => (PASS, None),
-            Err(reason) => (FAIL, Some(scrub(&reason, secrets))),
+        let (status, reason, remediation) = match result {
+            Ok(()) => (PASS, None, None),
+            Err(reason) => {
+                let scrubbed = scrub(&reason, secrets);
+                let remediation = remediation_for(&scrubbed).map(str::to_owned);
+                (FAIL, Some(scrubbed), remediation)
+            }
         };
         Self {
             name: name.to_owned(),
             kind,
             status,
             reason,
+            remediation,
         }
     }
 
@@ -57,11 +64,77 @@ impl Verdict {
             kind,
             status: UNKNOWN,
             reason: Some(reason.to_owned()),
+            remediation: None,
+        }
+    }
+
+    fn config_summary(report: &crate::config::ConfigReport, secrets: &[String]) -> Self {
+        if report.is_ok() {
+            let reason = if report.hints.is_empty() {
+                Some("static configuration passed".to_owned())
+            } else {
+                Some(format!(
+                    "static configuration passed ({} hint(s): {})",
+                    report.hints.len(),
+                    scrub(&report.hints.join("; "), secrets)
+                ))
+            };
+            Self {
+                name: "config_check".to_owned(),
+                kind: CONFIG,
+                status: PASS,
+                reason,
+                remediation: None,
+            }
+        } else {
+            Self {
+                name: "config_check".to_owned(),
+                kind: CONFIG,
+                status: FAIL,
+                reason: Some(scrub(&report.errors.join("; "), secrets)),
+                remediation: Some("run `config check` for the full static report".to_owned()),
+            }
+        }
+    }
+
+    fn display_reason(&self) -> Option<String> {
+        match (&self.reason, &self.remediation) {
+            (Some(reason), Some(remediation)) => Some(format!("{reason} (hint: {remediation})")),
+            (Some(reason), None) => Some(reason.clone()),
+            (None, Some(remediation)) => Some(format!("hint: {remediation}")),
+            (None, None) => None,
         }
     }
 
     fn to_json(&self) -> Value {
-        json!({ "name": self.name, "kind": self.kind, "status": self.status, "reason": self.reason })
+        json!({
+            "name": self.name,
+            "kind": self.kind,
+            "status": self.status,
+            "reason": self.reason,
+            "remediation": self.remediation,
+        })
+    }
+}
+
+fn remediation_for(reason: &str) -> Option<&'static str> {
+    let lower = reason.to_ascii_lowercase();
+    if lower.contains("connection refused") {
+        Some("verify the database/service is running and check host/port in its URL")
+    } else if lower.contains("authentication failed") {
+        Some("verify the username and password in the connection URL")
+    } else if lower.contains("database does not exist") {
+        Some("create the target database or fix the database name in database.url")
+    } else if lower.contains("cannot open database file") {
+        Some("ensure the SQLite directory exists or add `?mode=rwc` to database.url")
+    } else if lower.contains("read-only") {
+        Some("point database.url at a writable primary or set database.require_writable = false")
+    } else if lower.contains("tls handshake failed") {
+        Some("check TLS certificates, CA trust, and sslmode in the connection URL")
+    } else if lower.contains("timed out") {
+        Some("check network reachability, firewall rules, and startup/health timeouts")
+    } else {
+        None
     }
 }
 
@@ -71,6 +144,7 @@ fn run(app: App, args: ParsedArgs) -> BuiltinFuture {
 
 async fn doctor(app: App, json: bool) -> Result<BuiltinOutcome, AppErr> {
     let secrets = secret_values(&load(&app)?);
+    let config_summary = Verdict::config_summary(&app.check_config(), &secrets);
     let checks: Vec<HealthCheck> = app.health_checks.clone();
     let plugins: Vec<&'static str> = DefaultAssembly::registered_ids(app.plugins.ids())
         .into_iter()
@@ -79,7 +153,7 @@ async fn doctor(app: App, json: bool) -> Result<BuiltinOutcome, AppErr> {
     let stopped = {
         let (secrets, checks) = (secrets.clone(), checks.clone());
         move |error: &(dyn Error + 'static)| {
-            let verdicts = stopped_at(error, &plugins, &checks, &secrets);
+            let verdicts = stopped_at(error, &plugins, &checks, &secrets, config_summary);
             Some(outcome(verdicts, json))
         }
     };
@@ -116,18 +190,22 @@ fn started(running: &Running, secrets: &[String]) -> Vec<Verdict> {
         .collect()
 }
 
-/// 启动停在第一个失败的 plugin 并回滚，其余 plugin 与检查没有结论，记 UNKNOWN 并写明停在哪里。
+/// 启动停在第一个失败的 plugin 并回滚，其余 plugin 与检查没有结论，记 UNKNOWN 并写明停在哪里；同时附带静态配置预检摘要。
 fn stopped_at(
     error: &(dyn Error + 'static),
     plugins: &[&'static str],
     checks: &[HealthCheck],
     secrets: &[String],
+    config_summary: Verdict,
 ) -> Vec<Verdict> {
     let culprit = failed_plugin(error);
     let (name, kind) = culprit.map_or(("startup", "startup"), |plugin| {
         (short_type_name(plugin), PLUGIN)
     });
-    let mut verdicts = vec![Verdict::of(name, kind, Err(error.to_string()), secrets)];
+    let mut verdicts = vec![
+        Verdict::of(name, kind, Err(error.to_string()), secrets),
+        config_summary,
+    ];
     let unchecked = format!("not checked: startup stopped at {name}");
     let others = plugins.iter().filter(|plugin| Some(**plugin) != culprit);
     verdicts.extend(
@@ -170,11 +248,12 @@ fn outcome(verdicts: Vec<Verdict>, json: bool) -> BuiltinOutcome {
     } else {
         let mut table = Table::new(["check", "kind", "status", "reason"]);
         for verdict in verdicts {
+            let reason = verdict.display_reason();
             table.push([
                 Cell::from(verdict.name),
                 Cell::from(verdict.kind),
                 Cell::from(verdict.status),
-                Cell::opt(verdict.reason),
+                Cell::opt(reason),
             ]);
         }
         Output::Table(table)

@@ -139,6 +139,27 @@ impl<T> StreamElement for Streamed<T> {
     type Item = T;
 }
 
+/// `#[subscription]` 必须在 wfcheck 阶段校验返回 `Streamed<T>`，避免 `const assert!` 在大量级联报错之后才报 E0080。
+#[diagnostic::on_unimplemented(
+    message = "`#[subscription]` must return `Result<Streamed<T>, AppErr>`, got `{Self}`",
+    label = "return `Result<Streamed<T>, AppErr>` here",
+    note = "subscriptions stream events to callers; wrap the item type in `kxed::Streamed<T>`"
+)]
+pub trait SubscriptionOutput {}
+
+impl<T> SubscriptionOutput for Streamed<T> {}
+
+/// 跨进程执行位置（`dispatch` / `task` / `resident`）不能返回 `Streamed<T>`，在 wfcheck 阶段给出单点诊断。
+#[diagnostic::on_unimplemented(
+    message = "a procedure that returns `{Self}` cannot use `dispatch`, `task` or `resident`",
+    label = "drop the execution position, or return a non-streamed Serialize + Deserialize value",
+    note = "a `Streamed<T>` stream stays in the receiving process and cannot cross process boundaries"
+)]
+pub trait PositionedOutput {}
+
+#[diagnostic::do_not_recommend]
+impl<T: Serialize + DeserializeOwned> PositionedOutput for T {}
+
 /// 输出与流元素都要求双向 serde 与 `ToSchema`：放置为远程时结果要反序列化回来。
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be the output of a procedure",

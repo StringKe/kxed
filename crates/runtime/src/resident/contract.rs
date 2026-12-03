@@ -93,6 +93,11 @@ pub enum DeactivateReason {
 /// }
 /// # fn main() {}
 /// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 不是 Resident（未实现 `Resident`）",
+    label = "在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法",
+    note = "Resident 实体需标记 `#[resident]`（或 `#[resident(name = \"...\")]`）并在 `App` 上托管"
+)]
 pub trait Resident: Sized + Send + 'static {
     /// 跨节点调用载荷类型，由 `#[resident]` 生成。
     #[doc(hidden)]

@@ -5,8 +5,12 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use std::fs;
 
+fn raw_key(byte: u8) -> [u8; MIN_APP_KEY_BYTES] {
+    std::array::from_fn(|i| byte.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8))
+}
+
 fn encoded(byte: u8) -> String {
-    STANDARD.encode([byte; MIN_APP_KEY_BYTES])
+    STANDARD.encode(raw_key(byte))
 }
 
 fn context(repository: ConfigRepository) -> AppCtx {
@@ -33,7 +37,7 @@ fn crypto_and_signer_read_app_key_from_config() {
         .unwrap()
         .encrypt_string("test", "payload")
         .unwrap();
-    let direct = Crypto::new(AppKey::from_bytes(&[1; MIN_APP_KEY_BYTES]).unwrap());
+    let direct = Crypto::new(AppKey::from_bytes(&raw_key(1)).unwrap());
     assert_eq!(direct.decrypt_string("test", &token).unwrap(), "payload");
     let url = ctx.signer().unwrap().sign_url("/a", None).unwrap();
     assert!(url.starts_with("/a?signature="), "{url}");
@@ -155,10 +159,10 @@ fn environment_keys_override_config_files_and_previous_keys_take_a_comma_list() 
         .unwrap();
     let ctx = context(repository);
     let token = ctx.crypto().unwrap().encrypt("test", b"x").unwrap();
-    let current = Crypto::new(AppKey::from_bytes(&[2; MIN_APP_KEY_BYTES]).unwrap());
+    let current = Crypto::new(AppKey::from_bytes(&raw_key(2)).unwrap());
     assert_eq!(current.decrypt("test", &token).unwrap(), b"x");
     for previous in [1, 3] {
-        let old = Signer::new(AppKey::from_bytes(&[previous; MIN_APP_KEY_BYTES]).unwrap());
+        let old = Signer::new(AppKey::from_bytes(&raw_key(previous)).unwrap());
         let issued = old
             .sign_token("p", &previous, std::time::Duration::from_secs(60))
             .unwrap();
@@ -176,7 +180,7 @@ fn environment_keys_override_config_files_and_previous_keys_take_a_comma_list() 
 fn derived_subkeys_depend_on_the_key_and_the_purpose_and_follow_rotation_order() {
     let derive = |byte: u8, purpose: &str| {
         let mut out = [0u8; 64];
-        AppKey::from_bytes(&[byte; MIN_APP_KEY_BYTES])
+        AppKey::from_bytes(&raw_key(byte))
             .unwrap()
             .derive(purpose, &mut out);
         out

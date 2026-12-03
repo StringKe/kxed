@@ -1,3 +1,17 @@
+error[E0277]: a procedure that returns `kxed::prelude::Streamed<u32>` cannot use `dispatch`, `task` or `resident`
+  --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:15:43
+   |
+15 | async fn alias_dispatch(_ctx: &AppCtx) -> Ticks {
+   |                                           ^^^^^ drop the execution position, or return a non-streamed Serialize + Deserialize value
+   |
+   = help: the trait `kxed::__private::procedure::output::PositionedOutput` is not implemented for `kxed::prelude::Streamed<u32>`
+   = note: a `Streamed<T>` stream stays in the receiving process and cannot cross process boundaries
+note: required by a bound in `_::__KxedPositionedMustNotStream`
+  --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:15:43
+   |
+15 | async fn alias_dispatch(_ctx: &AppCtx) -> Ticks {
+   |                                           ^^^^^ required by this bound in `__KxedPositionedMustNotStream`
+
 error[E0277]: `std::result::Result<kxed::prelude::Streamed<u32>, kxed::AppErr>` cannot be a #[dispatch] return type: the reply crosses processes, so the value and the error must be Serialize + Deserialize
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:14:1
    |
@@ -12,6 +26,20 @@ note: required by a bound in `DispatchReplyMustCrossProcesses`
 14 | #[query(dispatch)]
    | ^^^^^^^^^^^^^^^^^^ required by this bound in `DispatchReplyMustCrossProcesses`
    = note: this error originates in the attribute macro `query` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: a procedure that returns `kxed::prelude::Streamed<u32>` cannot use `dispatch`, `task` or `resident`
+  --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:20:39
+   |
+20 | async fn alias_task(_ctx: &AppCtx) -> Ticks {
+   |                                       ^^^^^ drop the execution position, or return a non-streamed Serialize + Deserialize value
+   |
+   = help: the trait `kxed::__private::procedure::output::PositionedOutput` is not implemented for `kxed::prelude::Streamed<u32>`
+   = note: a `Streamed<T>` stream stays in the receiving process and cannot cross process boundaries
+note: required by a bound in `_::__KxedPositionedMustNotStream`
+  --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:20:39
+   |
+20 | async fn alias_task(_ctx: &AppCtx) -> Ticks {
+   |                                       ^^^^^ required by this bound in `__KxedPositionedMustNotStream`
 
 error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Deserialize<'de>` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:19:1
@@ -93,17 +121,32 @@ note: required by a bound in `kxed::task::TaskSpec::Output`
    |                                                        ^^^^ required by this bound in `TaskSpec::Output`
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
+error[E0277]: a procedure that returns `kxed::prelude::Streamed<u32>` cannot use `dispatch`, `task` or `resident`
+  --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:25:76
+   |
+25 | async fn alias_resident(_ctx: &AppCtx, _room: &mut Room, _input: Visit) -> Ticks {
+   |                                                                            ^^^^^ drop the execution position, or return a non-streamed Serialize + Deserialize value
+   |
+   = help: the trait `kxed::__private::procedure::output::PositionedOutput` is not implemented for `kxed::prelude::Streamed<u32>`
+   = note: a `Streamed<T>` stream stays in the receiving process and cannot cross process boundaries
+note: required by a bound in `_::__KxedPositionedMustNotStream`
+  --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:25:76
+   |
+25 | async fn alias_resident(_ctx: &AppCtx, _room: &mut Room, _input: Visit) -> Ticks {
+   |                                                                            ^^^^^ required by this bound in `__KxedPositionedMustNotStream`
+
+error[E0277]: `Room` 不是 Resident（未实现 `Resident`）
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法
    |
 help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
+   = note: Resident 实体需标记 `#[resident]`（或 `#[resident(name = "...")]`）并在 `App` 上托管
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::Deserialize<'de>` is not satisfied
@@ -157,95 +200,82 @@ note: required by a bound in `kxed::prelude::Handles::Reply`
    |                 ^^^^^^^^^ required by this bound in `Handles::Reply`
    = note: this error originates in the attribute macro `mutation` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
+error[E0277]: `Room` 不是 Resident（未实现 `Resident`）
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法
    |
 help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
+   = note: Resident 实体需标记 `#[resident]`（或 `#[resident(name = "...")]`）并在 `App` 上托管
 
-error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
+error[E0277]: `Room` 不是 Resident（未实现 `Resident`）
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:21
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   |                     ^^^^ unsatisfied trait bound
+   |                     ^^^^ 在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法
    |
 help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
+   = note: Resident 实体需标记 `#[resident]`（或 `#[resident(name = "...")]`）并在 `App` 上托管
 
-error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
+error[E0277]: `Room` 不是 Resident（未实现 `Resident`）
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:21
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   |                     ^^^^ unsatisfied trait bound
+   |                     ^^^^ 在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法
    |
 help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
+   = note: Resident 实体需标记 `#[resident]`（或 `#[resident(name = "...")]`）并在 `App` 上托管
 note: required by a bound in `Handles`
   --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    | pub trait Handles<M>: Resident + HandlesAttribute<M> {
    |                       ^^^^^^^^ required by this bound in `Handles`
 
-error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
+error[E0277]: `Room` 不是 Resident（未实现 `Resident`）
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法
    |
 help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
+   = note: Resident 实体需标记 `#[resident]`（或 `#[resident(name = "...")]`）并在 `App` 上托管
    = note: this error originates in the attribute macro `::kxed::__private::handles` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
+error[E0277]: `Room` 不是 Resident（未实现 `Resident`）
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法
    |
 help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
+   = note: Resident 实体需标记 `#[resident]`（或 `#[resident(name = "...")]`）并在 `App` 上托管
 note: required by a bound in `kxed::__private::ResidentMessage`
   --> $WORKSPACE/crates/runtime/src/resident/message/mod.rs
    |
    | pub trait ResidentMessage<R: Resident>: Send + 'static {
    |                              ^^^^^^^^ required by this bound in `ResidentMessage`
    = note: this error originates in the attribute macro `::kxed::__private::handles` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0080]: evaluation panicked: a procedure that returns Streamed<T> cannot use dispatch, task or resident: the stream stays in the receiving process; drop the execution position
-  --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:14:1
-   |
-14 | #[query(dispatch)]
-   | ^^^^^^^^^^^^^^^^^^ evaluation of `_::_` failed here
-
-error[E0080]: evaluation panicked: a procedure that returns Streamed<T> cannot use dispatch, task or resident: the stream stays in the receiving process; drop the execution position
-  --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:19:1
-   |
-19 | #[mutation(task)]
-   | ^^^^^^^^^^^^^^^^^ evaluation of `_::_` failed here
-
-error[E0080]: evaluation panicked: a procedure that returns Streamed<T> cannot use dispatch, task or resident: the stream stays in the receiving process; drop the execution position
-  --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
-   |
-24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `_::_` failed here
 
 error[E0277]: the trait bound `kxed::prelude::Streamed<u32>: serde::de::DeserializeOwned` is not satisfied
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
@@ -271,17 +301,18 @@ note: required by a bound in `kxed::__private::decode_reply`
    |                        ^^^^^^^^^^^^^^^^ required by this bound in `decode_reply`
    = note: this error originates in the attribute macro `::kxed::__private::handles` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
+error[E0277]: `Room` 不是 Resident（未实现 `Resident`）
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:21
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   |                     ^^^^ unsatisfied trait bound
+   |                     ^^^^ 在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法
    |
 help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
+   = note: Resident 实体需标记 `#[resident]`（或 `#[resident(name = "...")]`）并在 `App` 上托管
 note: required by a bound in `kxed::__private::procedure_resident_call`
   --> src/position/mod.rs
    |
@@ -291,17 +322,18 @@ note: required by a bound in `kxed::__private::procedure_resident_call`
    |     R: Resident,
    |        ^^^^^^^^ required by this bound in `procedure_resident_call`
 
-error[E0277]: the trait bound `Room: kxed::prelude::Resident` is not satisfied
+error[E0277]: `Room` 不是 Resident（未实现 `Resident`）
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:24:1
    |
 24 | #[mutation(resident(Room, key = "room"))]
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ unsatisfied trait bound
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ 在类型上标注 `#[resident]` 并实现至少一个 `#[handles]` 方法
    |
 help: the trait `kxed::prelude::Resident` is not implemented for `Room`
   --> tests/ui/fail_all_features/procedure_stream_alias_position.rs:6:1
    |
  6 | struct Room;
    | ^^^^^^^^^^^
+   = note: Resident 实体需标记 `#[resident]`（或 `#[resident(name = "...")]`）并在 `App` 上托管
 note: required by a bound in `kxed::__private::procedure_resident_call`
   --> src/position/mod.rs
    |

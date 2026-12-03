@@ -224,8 +224,12 @@ async fn site_policy_cookie_override_isolates_name_chips_and_bounds_cache() {
 #[tokio::test]
 async fn cookie_override_preserves_key_rotation_reissue_with_partitioned() {
     let store = MemorySessionStore::new(16, 16);
-    let key_old = STANDARD.encode([1_u8; 64]);
-    let key_new = STANDARD.encode([2_u8; 64]);
+    let key_old = STANDARD.encode(std::array::from_fn::<u8, 64, _>(|i| {
+        1_u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+    }));
+    let key_new = STANDARD.encode(std::array::from_fn::<u8, 64, _>(|i| {
+        2_u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+    }));
     let policy = SitePolicy::new()
         .with_session_cookie(SiteSessionCookieOverride::partitioned_iframe().with_name("tg_sid"));
 

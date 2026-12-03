@@ -67,7 +67,11 @@ enum StoreSource {
 /// [`SessionPlugin`] 注册后向插件依赖图提供的会话能力标记。
 pub struct SessionCapability;
 
-impl PluginCapability for SessionCapability {}
+impl PluginCapability for SessionCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("SessionPlugin::new()", "session"),
+    );
+}
 
 /// HTTP Cookie 会话插件，负责挂载 `HttpStage::Session` 中间件并发布 [`crate::session::SessionReader`]、[`crate::session::SessionMetrics`] 与 [`SessionStoreScope`]。
 pub struct SessionPlugin {

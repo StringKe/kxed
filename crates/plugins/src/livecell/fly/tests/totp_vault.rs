@@ -146,7 +146,9 @@ fn without_a_totp_key_app_keys_encrypt_and_their_derived_keys_open_legacy() {
     };
     let b64 = |seed: u8| {
         use base64::Engine;
-        base64::engine::general_purpose::STANDARD.encode([seed; 64])
+        let bytes: [u8; 64] =
+            std::array::from_fn(|i| seed.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
+        base64::engine::general_purpose::STANDARD.encode(bytes)
     };
     let overrides = [
         ("app.key", json!(b64(1))),

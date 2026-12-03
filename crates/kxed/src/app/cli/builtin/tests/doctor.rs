@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-const PSK: &str = "doctor-cluster-psk-7f3a9c";
+const PSK: &str = "doctor-cluster-psk-7f3a9c-0123456789";
 
 fn json_args() -> ParsedArgs {
     let mut args = ParsedArgs::new();
@@ -120,6 +120,9 @@ async fn a_plugin_that_cannot_reach_its_database_is_a_fail_row_not_a_crash() {
     let reason = failed["reason"].as_str().expect("reason");
     assert!(reason.contains("database connection failed"), "{reason}");
     assert!(!reason.contains("hunter2"), "{reason}");
+    let config_row = row(&report, "config_check");
+    assert_eq!(config_row["kind"], "config", "{report}");
+    assert_eq!(config_row["status"], "PASS", "{report}");
     for name in ["TaskPlugin", "cache"] {
         assert_eq!(row(&report, name)["status"], "UNKNOWN", "{report}");
         let reason = row(&report, name)["reason"].as_str().expect("reason");

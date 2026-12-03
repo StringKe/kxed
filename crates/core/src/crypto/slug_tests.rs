@@ -141,7 +141,12 @@ fn app_config_validates_name_and_slug_and_prefers_explicit_slug() {
 
 fn app_state(key: u8, name: Option<&str>, slug: Option<&str>) -> AppState {
     let mut loader = ConfigLoader::testing()
-        .with_override("app.key", STANDARD.encode([key; MIN_APP_KEY_BYTES]))
+        .with_override(
+            "app.key",
+            STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+                key.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+            })),
+        )
         .unwrap();
     if let Some(name) = name {
         loader = loader.with_override("app.name", name).unwrap();

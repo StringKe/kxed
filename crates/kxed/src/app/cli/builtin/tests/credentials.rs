@@ -14,7 +14,9 @@ use std::path::Path;
 const PLAINTEXT: &str = "# limits\n[server.http]\nmax_body_bytes = 1048576\n";
 
 fn key(seed: u8) -> String {
-    STANDARD.encode([seed; 64])
+    let bytes: [u8; 64] =
+        std::array::from_fn(|i| seed.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
+    STANDARD.encode(bytes)
 }
 
 fn loader(root: &Path, key: &str) -> ConfigLoader {

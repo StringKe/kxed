@@ -20,7 +20,7 @@ mod state;
 mod task_adapter;
 mod task_control;
 mod topology;
-mod transport;
+pub(crate) mod transport;
 mod view;
 
 pub(crate) use default::DefaultAssembly;

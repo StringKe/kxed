@@ -25,7 +25,11 @@ fn a_psk_source_below_32_bytes_is_refused_without_echoing_it() {
     let error = with_psk(&short).unwrap_err().to_string();
     assert!(error.contains("at least 32 bytes"), "{error}");
     assert!(!error.contains(&short), "{error}");
-    assert!(with_psk(&"q".repeat(MIN_PSK_BYTES)).unwrap().psk.is_some());
+    let valid = "fabric-boot-test-psk-0123456789ab";
+    assert!(with_psk(valid).unwrap().psk.is_some());
+    let weak = "q".repeat(MIN_PSK_BYTES);
+    let err = with_psk(&weak).unwrap_err().to_string();
+    assert!(err.contains("openssl rand -hex 32"), "{err}");
     assert!(with_psk("   ")
         .unwrap_err()
         .to_string()

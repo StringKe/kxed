@@ -56,7 +56,10 @@ impl Plugin for SeaOrmPlugin {
                 })?
                 .map_err(|error| {
                     cause::warn("database connection failed", &error);
-                    database_error("database connection failed")
+                    database_error(format!(
+                        "database connection failed: {}",
+                        cause::summary(&error)
+                    ))
                 })?,
         };
         // 先登记连接句柄，后续任一 await 取消触发 shutdown 回滚时可正常关池。
@@ -76,7 +79,10 @@ impl Plugin for SeaOrmPlugin {
                 let error = match failed {
                     Ok(Err(error)) => {
                         cause::warn("database dialect detection failed", &error);
-                        database_error("database dialect detection failed")
+                        database_error(format!(
+                            "database dialect detection failed: {}",
+                            cause::summary(&error)
+                        ))
                     }
                     _ => {
                         tracing::warn!(reason = "timeout", "database startup timed out");
@@ -130,7 +136,10 @@ impl Plugin for SeaOrmPlugin {
             .await
             .map_err(|error| {
                 cause::warn("database probe pool setup failed", &error);
-                database_error("database probe pool setup failed")
+                database_error(format!(
+                    "database probe pool setup failed: {}",
+                    cause::summary(&error)
+                ))
             })?;
         self.probe = Some(fallback.clone());
         let limit = config.health_check_timeout;
@@ -168,7 +177,7 @@ impl Plugin for SeaOrmPlugin {
                     }
                     (Some(HealthVerdict::NotReady), Err(error)) => {
                         error.log("database health check failed; readiness degraded");
-                        health.not_ready_soft("database health check failed");
+                        health.not_ready_soft(error.summary());
                     }
                     (None, Err(error)) if was_degraded => {
                         error.log_debug("database health check still failing");

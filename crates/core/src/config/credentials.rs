@@ -256,7 +256,9 @@ pub mod fuzz_entry {
     use base64::Engine;
 
     fn file() -> CredentialsFile {
-        let key = SecretString::from(STANDARD.encode([11; 64]));
+        let raw: [u8; 64] =
+            std::array::from_fn(|i| 11u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
+        let key = SecretString::from(STANDARD.encode(raw));
         CredentialsFile::new(Path::new("config"), "production".to_owned(), Some(key))
     }
 

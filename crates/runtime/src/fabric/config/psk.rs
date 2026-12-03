@@ -63,12 +63,17 @@ fn validate_secret(field: &str, secret: &SecretString) -> Result<(), FabricConfi
     let secret = secret.expose_secret();
     if secret.trim().is_empty() {
         return Err(FabricConfigError::Invalid(format!(
-            "{field} cannot be empty"
+            "{field} cannot be empty; generate one with `openssl rand -hex 32`"
         )));
     }
     if secret.len() < MIN_PSK_BYTES {
         return Err(FabricConfigError::Invalid(format!(
-            "{field} must be at least {MIN_PSK_BYTES} bytes"
+            "{field} must be at least {MIN_PSK_BYTES} bytes; generate one with `openssl rand -hex 32`"
+        )));
+    }
+    if kxed_core::crypto::is_weak_key_bytes(secret.as_bytes()) {
+        return Err(FabricConfigError::Invalid(format!(
+            "{field} is too weak (repeated bytes or placeholder pattern); generate a random key with `openssl rand -hex 32`"
         )));
     }
     Ok(())

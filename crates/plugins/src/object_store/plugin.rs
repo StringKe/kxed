@@ -14,7 +14,11 @@ use std::sync::Arc;
 /// 依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。
 pub struct ObjectStoreCapability;
 
-impl PluginCapability for ObjectStoreCapability {}
+impl PluginCapability for ObjectStoreCapability {
+    const HINT: Option<kxed_core::plugin::CapabilityHint> = Some(
+        kxed_core::plugin::CapabilityHint::new("ObjectStorePlugin::new()", "object-store"),
+    );
+}
 
 /// start 时提供缺省存储 [`ObjectStoreClient`] 与 `object_store.disks` 的具名存储，全部打开后才一起发布，任一个打不开时启动回滚、不留下已打开的；ready 时对每个存储做一次有界的根目录列举确认可用，失败则启动回滚。
 #[derive(Default)]

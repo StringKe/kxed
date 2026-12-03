@@ -10,7 +10,8 @@ mod signature;
 use crate::support::procedure_path;
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, quote_spanned};
+use syn::spanned::Spanned;
 use syn::{ItemFn, LitStr};
 
 pub(crate) use kind::{expand_mutation, expand_query, expand_subscription, Kind};
@@ -139,11 +140,11 @@ fn generate(
         }
     };
     let stream_rule = (kind == Kind::Subscription).then(|| {
-        quote! {
-            const _: () = ::core::assert!(
-                <__KxedOutput as __p::OutputShape>::STREAM,
-                "#[subscription] must return Result<Streamed<T>, AppErr>"
-            );
+        quote_spanned! {output.span()=>
+            #[allow(dead_code)]
+            struct __KxedSubscriptionMustStream<T: __p::SubscriptionOutput>(T);
+            #[allow(dead_code)]
+            struct __KxedSubscriptionGuard(__KxedSubscriptionMustStream<__KxedOutput>);
         }
     });
     // 快照在 body 建立订阅之后、事件合并之前读取，由 `with_events` 放在合成流的第一帧；重连时同一函数重跑。

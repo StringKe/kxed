@@ -14,7 +14,7 @@ mod trace;
 
 pub use crate::request::{HttpStage, PublicHttpGraphs, SealedHttpPipeline};
 pub use api::{Plugin, PluginDeclaration, PluginId, PluginResult};
-pub use capability::{PluginCapability, PluginCapabilityId};
+pub use capability::{CapabilityHint, PluginCapability, PluginCapabilityId};
 pub use context::{PluginBuild, PluginRun, PluginStop};
 pub use error::{PluginError, PluginPhase};
 pub use graph::{CleanupBarrier, PluginRegistry};

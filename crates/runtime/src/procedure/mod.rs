@@ -70,8 +70,8 @@ pub use list::{
     FilterValue, ListInput, OptionsInput, SortDirection, SortKey, MAX_PER_PAGE, MAX_SEARCH_CHARS,
 };
 pub use output::{
-    encode_snapshot, OutputShape, ProcedureReturn, StreamElement, Streamed, WireItem, WireOutput,
-    STREAM_BUFFER,
+    encode_snapshot, OutputShape, PositionedOutput, ProcedureReturn, StreamElement, Streamed,
+    SubscriptionOutput, WireItem, WireOutput, STREAM_BUFFER,
 };
 pub use placement::{ProcedurePlacement, RemoteProcedures};
 pub use probe::{
@@ -126,6 +126,11 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 /// 宏把函数换成同名单元结构并为它实现本 trait；`invoke` 只做记录绑定、`can` 与函数体，入口检查在 `execute`。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 不是已声明的 Procedure（未实现 `Procedure`）",
+    label = "在业务函数上标注 `#[query]`、`#[mutation]` 或 `#[subscription]`",
+    note = "procedure 宏会生成与函数同名的单元结构体并自动实现 `Procedure`"
+)]
 pub trait Procedure: Copy + Send + Sync + 'static {
     type Input: Serialize + DeserializeOwned + garde::Validate<Context = ()> + Send + Sync + 'static;
     type Output: OutputShape;

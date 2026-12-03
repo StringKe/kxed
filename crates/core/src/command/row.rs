@@ -2,6 +2,11 @@ use super::Cell;
 
 /// 表格的一行。日常写元组 `(id, name, queued)`，每格经 `Into<Cell>` 转换，不必逐格写 `Cell::from`；
 /// 已经是 `Cell` 的一行写数组或 `Vec`。没有 `Into<Cell>` 的类型用 [`Cell::display`]，可空的格用 [`Cell::opt`]。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 不能直接作为命令表格的一行（未实现 `IntoRow`）",
+    label = "传入元组 `(a, b, ...)`、`[Cell; N]` 或 `Vec<Cell>`",
+    note = "每个单元格需实现 `Into<Cell>`；非内置类型请用 `Cell::display(val)`，可选值请用 `Cell::opt(opt)`"
+)]
 pub trait IntoRow {
     fn into_row(self) -> Vec<Cell>;
 }

@@ -161,6 +161,11 @@ impl SchemaSource {
     }
 }
 
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 无法转换为 `SchemaSource`（未实现 `IntoSchema`）",
+    label = "传入 `Schema`、`Vec<SchemaNode>` 或闭包 `|ctx: &ClosureCtx<'_>| -> Schema`",
+    note = "表单/详情容器的子节点可使用 `Schema::new().component(...)` 或动态返回 `Schema` 的闭包"
+)]
 pub trait IntoSchema {
     fn into_schema(self) -> SchemaSource;
 }

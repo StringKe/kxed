@@ -1,5 +1,6 @@
 mod display;
 
+use super::CapabilityHint;
 use crate::request::HttpStage;
 use std::fmt::{Display, Formatter};
 use std::time::Duration;
@@ -52,6 +53,7 @@ pub enum PluginError {
     MissingCapability {
         plugin: &'static str,
         capability: &'static str,
+        hint: Option<CapabilityHint>,
     },
     DependencyCycle {
         plugins: Vec<&'static str>,

@@ -33,6 +33,11 @@ pub(crate) struct DeferredPlugins {
 }
 
 /// [`App::plugins_with`] 返回的一组 plugin：`(P,)` 到 8 个元素的元组。类型在编译期已知，预检不必构造实例就能认领它们的 section。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 不是合法的 `PluginSet`",
+    label = "返回 1 到 8 个 `Plugin` 组成的元组，例如 `(PluginA, PluginB)`",
+    note = "`App::plugins_with` 只支持 1..=8 元组；超过 8 个插件请拆成多次 `.plugins_with(...)` 或 `.plugin(...)` 调用"
+)]
 pub trait PluginSet: Send + 'static {
     #[doc(hidden)]
     fn declare_types(declared: &mut Vec<TypeCheck>);
