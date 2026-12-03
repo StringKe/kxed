@@ -225,6 +225,8 @@
 "账户与会话" = "accounts-sessions"
 "自定义动作" = "custom-actions"
 "租户与页面恢复" = "tenants-recovery"
+"侧栏多应用切换器" = "app-switcher"
+"操作审计日志页" = "audit-log"
 
 [names."crates/livecell/docs/LIVECELL.md"]
 "定位" = "scope"
