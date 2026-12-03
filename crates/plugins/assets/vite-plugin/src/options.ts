@@ -56,7 +56,7 @@ export interface KxedPluginOptions {
 // --- runtime ---
 
 // 与当前 kxed 版本对齐，运行期通过 `<bin> vite plugin --rev` 核对漂移。
-export const KXED_PLUGIN_REV = '0.0.9-alpha'
+export const KXED_PLUGIN_REV = '0.0.10-alpha'
 
 export interface ResolvedBackendOptions {
   mode: BackendMode

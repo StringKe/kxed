@@ -25,11 +25,11 @@ flowchart LR
 ```toml
 [package]
 name = "duration-field-demo"
-version = "0.0.9-alpha"
+version = "0.0.10-alpha"
 edition = "2024"
 
 [dependencies]
-kxed = { version = "0.0.9-alpha", features = ["livecell-sdui"] }
+kxed = { version = "0.0.10-alpha", features = ["livecell-sdui"] }
 ```
 
 依赖安装写法与 [README 快速开始](../../../README.md#快速开始)一致。

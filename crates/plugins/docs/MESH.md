@@ -20,7 +20,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.9-alpha", features = ["mesh"] }
+kxed = { version = "0.0.10-alpha", features = ["mesh"] }
 ```
 
 在服务端与调用端注册 `MeshPlugin`（同一应用可同时暴露处理器并主动拨号其他服务）：

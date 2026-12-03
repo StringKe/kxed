@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.9-alpha", features = ["vite"] }
+kxed = { version = "0.0.10-alpha", features = ["vite"] }
 ```
 
 ### 第 2 步：输出或校验插件文件

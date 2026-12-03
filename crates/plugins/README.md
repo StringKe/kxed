@@ -48,5 +48,5 @@
 
 ```toml
 [dependencies]
-kxed-plugins = { version = "0.0.9-alpha", features = ["auth-sqlite", "openapi", "redis"] }
+kxed-plugins = { version = "0.0.10-alpha", features = ["auth-sqlite", "openapi", "redis"] }
 ```

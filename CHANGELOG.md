@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.10-alpha]
+
 ### 新增
 
 - **Fly 后台平台化三件套：多应用切换器、`FeaturesPage` 与只读操作审计日志页（`kxed-livecell`、`kxed-plugins`：`livecell-fly`、`livecell-fly-seaorm`、`features`）**：

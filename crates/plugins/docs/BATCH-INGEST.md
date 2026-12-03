@@ -19,7 +19,7 @@ flowchart LR
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.9-alpha", features = ["batch-ingest", "batch-ingest-redis"] }
+kxed = { version = "0.0.10-alpha", features = ["batch-ingest", "batch-ingest-redis"] }
 ```
 
 实现 `BatchSink<T>` 并在 `BatchIngestPlugin` 上注册具名管道，请求处理器经 `ctx.batch_ingester::<T>("events")?` 提交记录：
