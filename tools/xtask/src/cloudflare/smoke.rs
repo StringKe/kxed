@@ -208,11 +208,11 @@ const SITEMAP_ORIGIN: &str = "https://kxed.dev";
 fn sitemap_paths(xml: &str) -> Vec<String> {
     xml.lines()
         .filter_map(|line| {
-            line.trim()
-                .strip_prefix("<url><loc>")?
-                .strip_suffix("</loc></url>")
+            let trimmed = line.trim();
+            let after_open = trimmed.split_once("<loc>")?.1;
+            let address = after_open.split_once("</loc>")?.0;
+            Some(address.replace("&amp;", "&"))
         })
-        .map(|address| address.replace("&amp;", "&"))
         .collect()
 }
 

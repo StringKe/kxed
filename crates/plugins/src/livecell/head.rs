@@ -100,6 +100,7 @@ mod tests {
                 image: Some("https://example.test/cover.png".into()),
                 site_name: Some("Example".into()),
                 locale: Some("en_US".into()),
+                ..OpenGraph::default()
             })
             .twitter(TwitterCard {
                 card: Some("summary_large_image".into()),
