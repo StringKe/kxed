@@ -1093,7 +1093,9 @@ Ship the admin panel
 
 ### 跨应用统一登录态（SSO）
 
-总台与多个子站（miniapp）各自拥有不同的 `app.slug` 或 `app.key` 时，默认会按应用前缀隔离会话 Cookie 与存储命名空间。需要在多应用间无感漫游登录态时，在 `[fly.accounts.sso]`（或代码侧 `FlyAccountPlugin::with_sso(FlySsoConfig)` / `FlyDatabaseAccountPlugin::with_sso(FlySsoConfig)`）启用 SSO：
+总台与多个子站（miniapp）各自拥有不同的 `app.slug` 或 `app.key` 时，默认会按应用前缀隔离会话 Cookie 与存储命名空间。
+
+需要在多应用间无感漫游登录态时，可在代码侧通过 `FlyAccountPlugin::with_sso` / `FlyDatabaseAccountPlugin::with_sso` 启用，或在部署环境的 `fly` 配置文件中写入：
 
 ```toml
 [fly.accounts.sso]
