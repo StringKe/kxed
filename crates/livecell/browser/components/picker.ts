@@ -18,7 +18,11 @@ function alignPopup(popup: HTMLElement) {
   popup.removeAttribute('data-kxed-align')
   const rect = popup.getBoundingClientRect()
   const viewport = document.documentElement.clientWidth
-  if (rect.width > 0 && rect.right > viewport - 8 && rect.left > viewport - rect.right) {
+  if (rect.width <= 0) return
+  const rtl = typeof getComputedStyle === 'function' ? getComputedStyle(popup).direction === 'rtl' : typeof popup.closest === 'function' && popup.closest('[dir="rtl"]') !== null
+  if (rtl) {
+    if (rect.left < 8 && viewport - rect.right > -rect.left) popup.setAttribute('data-kxed-align', 'end')
+  } else if (rect.right > viewport - 8 && rect.left > viewport - rect.right) {
     popup.setAttribute('data-kxed-align', 'end')
   }
 }

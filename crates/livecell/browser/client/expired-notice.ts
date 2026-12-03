@@ -1,6 +1,7 @@
 import { syncScrollLock } from '../components/alpine'
 import { node } from '../dom/node'
 import { noticeText } from '../dom/notice-text'
+import { modalStack } from '../dom/stack-manager'
 
 const NOTICE_ID = 'lc-livecell-expired'
 
@@ -12,7 +13,6 @@ export function announceExpired(reason: string) {
 export function showExpiredNotice() {
   const body = document.body
   if (!body || document.getElementById(NOTICE_ID)) return
-  const root = document.querySelector<HTMLElement>('[data-livecell-page]')
   const text = noticeText('expired')
   const reload = node('button', { type: 'button', className: 'kxed-button kxed-color-primary kxed-expired-reload', textContent: text.action })
   reload.addEventListener('click', () => window.location.reload())
@@ -29,8 +29,8 @@ export function showExpiredNotice() {
     event.preventDefault()
     reload.focus()
   })
-  root?.setAttribute('inert', '')
   body.append(notice)
+  modalStack.push({ element: notice, modal: true, portal: false, manageZIndex: false })
   syncScrollLock()
   reload.focus()
 }

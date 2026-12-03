@@ -10,7 +10,13 @@ export class KxedAssetRegistry {
   async install(value: unknown, endpoint: string) {
     const assets = validateAssets(value)
     this.seed()
-    for (const asset of assets) if (asset.kind === 'style') await this.installMissing(asset, endpoint)
+    const seenStyles = new Set<string>()
+    const pendingStyles: Promise<void>[] = []
+    for (const asset of assets) {
+      if (asset.kind !== 'style' || this.known.has(asset.key) || !seenStyles.add(asset.key)) continue
+      pendingStyles.push(this.installOne(asset, endpoint))
+    }
+    if (pendingStyles.length > 0) await Promise.all(pendingStyles)
     for (const order of ['before_alpine', 'alpine', 'application'] as const) {
       for (const asset of assets) if (asset.kind === 'script' && asset.order === order) await this.installMissing(asset, endpoint)
     }
@@ -29,6 +35,10 @@ export class KxedAssetRegistry {
     for (let index = 0; index < nodes.length; index += 1) {
       const key = nodes[index].getAttribute('data-kxed-asset')
       if (key) this.known.add(key)
+      const bundled = nodes[index].getAttribute('data-kxed-bundle')
+      if (bundled) {
+        for (const item of bundled.split(/\s+/)) if (item) this.known.add(item)
+      }
     }
   }
 

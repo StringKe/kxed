@@ -2703,6 +2703,7 @@ SDUI、Fly 与自定义扩展共用同一套面向高密度操作界面的设计
 
 默认主题在亮色与暗色方案下均满足 WCAG 2.1 AA 对比度标准（由 `browser-regression` 门禁在 Chrome 中使用 axe-core 逐页校验，见[贡献指南的本地门禁](../../../CONTRIBUTING.md#本地门禁)）：
 
-- 文字色与弱化色：`--kxed-<色>-text` 与 `--kxed-<语义>-text` 在亮色白底与 10% 浅底上对比度均 >= 4.6（暗色取 3 或 4 档）；`--kxed-muted` 在亮色由 gray-6 与 gray-7 按 40:60 混合，暗色取 dark-1。
+- 文字色与弱化色：`--kxed-<色>-text` 与 `--kxed-<语义>-text` 在亮色白底与 10% 浅底上对比度均 >= 4.6（暗色取 3 或 4 档，其中 danger/red/pink 暗色取 3 档确保 `--kxed-subtle` 悬停对比度 >= 4.5）；`--kxed-muted` 在亮色由 gray-6 与 gray-7 按 40:60 混合，暗色取 dark-1。
+- 边框、焦点环与非文本图形（WCAG 1.4.11）：暗色 `--kxed-border` 取 `dark-2`（相对 `--kxed-surface` >= 3.5:1），`--kxed-ring` 取 `blue-4` 并配焦点光晕（>= 5.4:1），`--kxed-disabled` 取 `dark-8` 与 `--kxed-surface` 区分；Tooltip 使用反转语义变量 `--kxed-tooltip-bg` / `--kxed-tooltip-fg`；图表 12 组序列在暗色提亮至 4 档（>= 3:1）。
 - 实心底与前景字：primary（blue-8）、danger（red-8）、info（cyan-9）配白字（对比度 >= 4.5）；green、lime、yellow、orange 保留 6 档底色并改配 gray-9 深色字。
 - 代码取色接口：文字 `color` 使用 `Color::text_var()`，SVG 描边、图表序列与开关轨道等图形元素（要求 >= 3:1）使用 `Color::css_var()`。`Color::custom(..).with_var(..)` 可通过 `with_text` 单独指定文字色变量；`css_color` 白名单中的单值 hex 仅宜用于图标图形，状态文字统一使用语义色。

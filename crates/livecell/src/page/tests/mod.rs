@@ -262,3 +262,24 @@ fn document_title_follows_the_component_chrome_and_falls_back_to_the_path() {
     );
     assert!(!declared.contains("<title>/orders</title>"));
 }
+
+#[test]
+fn default_document_bundles_core_styles_and_orders_theme_script_before_links() {
+    let layout = Layout::new();
+    let html = layout.document("fast", &mounted()).to_html().unwrap();
+    let head = &html[..html.find("</head>").expect("head end")];
+    let theme_pos = head.find("/theme.js\"").expect("theme.js");
+    let style_hash = format!("{:016x}", crate::content_hash(crate::STYLE_CSS));
+    let style_href = format!("/_livecell/assets/{style_hash}/style.css");
+    let style_pos = head.find(&style_href).expect("bundled style.css");
+    assert!(
+        theme_pos < style_pos,
+        "theme.js must precede stylesheets: {head}"
+    );
+    assert!(head.contains("data-kxed-bundle=\""), "{head}");
+    assert!(!head.contains("/tokens.css\" rel=\"stylesheet\""), "{head}");
+    assert_eq!(
+        layout.file(&format!("{style_hash}/style.css")),
+        Some(crate::STYLE_CSS)
+    );
+}

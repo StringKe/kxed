@@ -182,7 +182,7 @@
 .kxed-stat-icon {
   position: absolute;
   top: var(--kxed-space-4);
-  right: var(--kxed-space-4);
+  inset-inline-end: var(--kxed-space-4);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -321,21 +321,21 @@
   stroke-linejoin: round;
 }
 
-/* 序列色按序号分配命名色：light 方案 6 级，dark 方案 8 级；inline style 的显式颜色覆盖这里的取值。 */
+/* 序列色按序号分配命名色：light 方案 6 级，dark 方案提亮至 4 级（暗色卡片底 >= 3:1）；inline style 的显式颜色覆盖这里的取值。 */
 .kxed-chart-series,
 .kxed-chart-legend-item {
   color: var(--kxed-chart-color, var(--kxed-blue-6));
 }
 
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="0"] { --kxed-chart-color: var(--kxed-blue-6); --kxed-chart-color: light-dark(var(--kxed-blue-6), var(--kxed-blue-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="1"] { --kxed-chart-color: var(--kxed-cyan-6); --kxed-chart-color: light-dark(var(--kxed-cyan-6), var(--kxed-cyan-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="2"] { --kxed-chart-color: var(--kxed-teal-6); --kxed-chart-color: light-dark(var(--kxed-teal-6), var(--kxed-teal-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="3"] { --kxed-chart-color: var(--kxed-green-6); --kxed-chart-color: light-dark(var(--kxed-green-6), var(--kxed-green-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="4"] { --kxed-chart-color: var(--kxed-lime-6); --kxed-chart-color: light-dark(var(--kxed-lime-6), var(--kxed-lime-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="5"] { --kxed-chart-color: var(--kxed-yellow-6); --kxed-chart-color: light-dark(var(--kxed-yellow-6), var(--kxed-yellow-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="6"] { --kxed-chart-color: var(--kxed-orange-6); --kxed-chart-color: light-dark(var(--kxed-orange-6), var(--kxed-orange-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="7"] { --kxed-chart-color: var(--kxed-red-6); --kxed-chart-color: light-dark(var(--kxed-red-6), var(--kxed-red-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="8"] { --kxed-chart-color: var(--kxed-pink-6); --kxed-chart-color: light-dark(var(--kxed-pink-6), var(--kxed-pink-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="9"] { --kxed-chart-color: var(--kxed-grape-6); --kxed-chart-color: light-dark(var(--kxed-grape-6), var(--kxed-grape-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="10"] { --kxed-chart-color: var(--kxed-violet-6); --kxed-chart-color: light-dark(var(--kxed-violet-6), var(--kxed-violet-8)); }
-:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="11"] { --kxed-chart-color: var(--kxed-indigo-6); --kxed-chart-color: light-dark(var(--kxed-indigo-6), var(--kxed-indigo-8)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="0"] { --kxed-chart-color: var(--kxed-blue-6); --kxed-chart-color: light-dark(var(--kxed-blue-6), var(--kxed-blue-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="1"] { --kxed-chart-color: var(--kxed-cyan-6); --kxed-chart-color: light-dark(var(--kxed-cyan-6), var(--kxed-cyan-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="2"] { --kxed-chart-color: var(--kxed-teal-6); --kxed-chart-color: light-dark(var(--kxed-teal-6), var(--kxed-teal-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="3"] { --kxed-chart-color: var(--kxed-green-6); --kxed-chart-color: light-dark(var(--kxed-green-6), var(--kxed-green-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="4"] { --kxed-chart-color: var(--kxed-lime-6); --kxed-chart-color: light-dark(var(--kxed-lime-6), var(--kxed-lime-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="5"] { --kxed-chart-color: var(--kxed-yellow-6); --kxed-chart-color: light-dark(var(--kxed-yellow-6), var(--kxed-yellow-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="6"] { --kxed-chart-color: var(--kxed-orange-6); --kxed-chart-color: light-dark(var(--kxed-orange-6), var(--kxed-orange-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="7"] { --kxed-chart-color: var(--kxed-red-6); --kxed-chart-color: light-dark(var(--kxed-red-6), var(--kxed-red-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="8"] { --kxed-chart-color: var(--kxed-pink-6); --kxed-chart-color: light-dark(var(--kxed-pink-6), var(--kxed-pink-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="9"] { --kxed-chart-color: var(--kxed-grape-6); --kxed-chart-color: light-dark(var(--kxed-grape-6), var(--kxed-grape-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="10"] { --kxed-chart-color: var(--kxed-violet-6); --kxed-chart-color: light-dark(var(--kxed-violet-6), var(--kxed-violet-4)); }
+:is(.kxed-chart-series, .kxed-chart-legend-item)[data-series="11"] { --kxed-chart-color: var(--kxed-indigo-6); --kxed-chart-color: light-dark(var(--kxed-indigo-6), var(--kxed-indigo-4)); }

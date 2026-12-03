@@ -50,7 +50,7 @@
   --kxed-danger-light: color-mix(in srgb, var(--kxed-red-6) 10%, transparent); --kxed-danger-light: light-dark(color-mix(in srgb, var(--kxed-red-6) 10%, transparent), color-mix(in srgb, var(--kxed-red-6) 15%, transparent));
   --kxed-danger-light-hover: color-mix(in srgb, var(--kxed-red-6) 12%, transparent); --kxed-danger-light-hover: light-dark(color-mix(in srgb, var(--kxed-red-6) 12%, transparent), color-mix(in srgb, var(--kxed-red-6) 20%, transparent));
   --kxed-danger-light-color: var(--kxed-red-9); --kxed-danger-light-color: light-dark(var(--kxed-red-9), var(--kxed-red-3));
-  --kxed-danger-text: var(--kxed-red-9); --kxed-danger-text: light-dark(var(--kxed-red-9), var(--kxed-red-4));
+  --kxed-danger-text: var(--kxed-red-9); --kxed-danger-text: light-dark(var(--kxed-red-9), var(--kxed-red-3));
   --kxed-danger-outline-hover: color-mix(in srgb, var(--kxed-red-6) 5%, transparent); --kxed-danger-outline-hover: light-dark(color-mix(in srgb, var(--kxed-red-6) 5%, transparent), color-mix(in srgb, var(--kxed-red-4) 5%, transparent));
 
   --kxed-success: var(--kxed-green-6);
@@ -83,8 +83,8 @@
   /* 命名色的文字档位：亮色取在白底与 10% 浅底上都不低于 4.6 的最浅一档，缺档时在 9 档上混黑；暗色取 3 或 4 档。 */
   --kxed-dark-text: var(--kxed-dark-6); --kxed-dark-text: light-dark(var(--kxed-dark-6), var(--kxed-dark-0));
   --kxed-gray-text: var(--kxed-gray-7); --kxed-gray-text: light-dark(var(--kxed-gray-7), var(--kxed-gray-4));
-  --kxed-red-text: var(--kxed-red-9); --kxed-red-text: light-dark(var(--kxed-red-9), var(--kxed-red-4));
-  --kxed-pink-text: var(--kxed-pink-8); --kxed-pink-text: light-dark(var(--kxed-pink-8), var(--kxed-pink-4));
+  --kxed-red-text: var(--kxed-red-9); --kxed-red-text: light-dark(var(--kxed-red-9), var(--kxed-red-3));
+  --kxed-pink-text: var(--kxed-pink-8); --kxed-pink-text: light-dark(var(--kxed-pink-8), var(--kxed-pink-3));
   --kxed-grape-text: var(--kxed-grape-8); --kxed-grape-text: light-dark(var(--kxed-grape-8), var(--kxed-grape-3));
   --kxed-violet-text: var(--kxed-violet-7); --kxed-violet-text: light-dark(var(--kxed-violet-7), var(--kxed-violet-3));
   --kxed-indigo-text: var(--kxed-indigo-8); --kxed-indigo-text: light-dark(var(--kxed-indigo-8), var(--kxed-indigo-3));
@@ -103,20 +103,24 @@
   --kxed-bright: var(--kxed-black); --kxed-bright: light-dark(var(--kxed-black), var(--kxed-white));
   --kxed-muted: color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)); --kxed-muted: light-dark(color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)), var(--kxed-dark-1));
   --kxed-placeholder: var(--kxed-gray-5); --kxed-placeholder: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
-  --kxed-border: var(--kxed-gray-4); --kxed-border: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
-  --kxed-border-hover: var(--kxed-gray-5); --kxed-border-hover: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
-  --kxed-divider: var(--kxed-gray-3); --kxed-divider: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
+  --kxed-border: var(--kxed-gray-4); --kxed-border: light-dark(var(--kxed-gray-4), var(--kxed-dark-2));
+  --kxed-border-hover: var(--kxed-gray-5); --kxed-border-hover: light-dark(var(--kxed-gray-5), var(--kxed-dark-1));
+  --kxed-divider: var(--kxed-gray-3); --kxed-divider: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
   --kxed-skeleton: var(--kxed-gray-4); --kxed-skeleton: light-dark(var(--kxed-gray-4), var(--kxed-dark-4));
   --kxed-skeleton-glow: var(--kxed-gray-3); --kxed-skeleton-glow: light-dark(var(--kxed-gray-3), var(--kxed-dark-3));
   --kxed-default-hover: var(--kxed-gray-1); --kxed-default-hover: light-dark(var(--kxed-gray-1), var(--kxed-dark-5));
-  --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-6));
-  --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
+  --kxed-disabled: var(--kxed-gray-2); --kxed-disabled: light-dark(var(--kxed-gray-2), var(--kxed-dark-8));
+  --kxed-disabled-color: var(--kxed-gray-5); --kxed-disabled-color: light-dark(var(--kxed-gray-5), var(--kxed-dark-2));
   --kxed-disabled-border: var(--kxed-gray-3); --kxed-disabled-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-4));
   --kxed-readonly: var(--kxed-gray-3); --kxed-readonly: light-dark(var(--kxed-gray-3), var(--kxed-dark-9));
+  --kxed-tooltip-bg: var(--kxed-gray-9); --kxed-tooltip-bg: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
+  --kxed-tooltip-fg: var(--kxed-white); --kxed-tooltip-fg: light-dark(var(--kxed-white), var(--kxed-black));
   --kxed-overlay: rgb(0 0 0 / 0.6);
 
-  /* 焦点环取主色实线 outline 加 2px 偏移；会裁切的容器里改用向内偏移。 */
-  --kxed-ring: var(--kxed-primary);
+  /* 焦点环取高对比主色实线 outline 加 2px 偏移；暗色改取 blue-4 保证 >= 4.5:1，会裁切的容器里改用向内偏移。 */
+  --kxed-ring: var(--kxed-primary); --kxed-ring: light-dark(var(--kxed-primary), var(--kxed-blue-4));
+  --kxed-focus-ring-shadow: 0 0 0 2px color-mix(in srgb, var(--kxed-ring) 25%, transparent);
+  --kxed-danger-ring-shadow: 0 0 0 2px color-mix(in srgb, var(--kxed-danger-text) 25%, transparent);
   --kxed-focus-width: 2px;
   --kxed-focus-outline: var(--kxed-focus-width) solid var(--kxed-ring);
   --kxed-focus-offset: 2px;
@@ -136,11 +140,14 @@
   --kxed-z-tooltip: 1300;
   --kxed-z-expired: 2147483000;
 
-  --kxed-shadow-xs: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), 0 0.0625rem 0.125rem rgb(0 0 0 / 0.1);
-  --kxed-shadow-sm: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.05) 0 0.625rem 0.9375rem -0.3125rem, rgb(0 0 0 / 0.04) 0 0.4375rem 0.4375rem -0.3125rem;
-  --kxed-shadow-md: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.05) 0 1.25rem 1.5625rem -0.3125rem, rgb(0 0 0 / 0.04) 0 0.625rem 0.625rem -0.3125rem;
-  --kxed-shadow-lg: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.05) 0 1.75rem 1.4375rem -0.4375rem, rgb(0 0 0 / 0.04) 0 0.75rem 0.75rem -0.4375rem;
-  --kxed-shadow-xl: 0 0.0625rem 0.1875rem rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.05) 0 2.25rem 1.75rem -0.4375rem, rgb(0 0 0 / 0.04) 0 1.0625rem 1.0625rem -0.4375rem;
+  --kxed-shadow-c1: rgb(0 0 0 / 0.05); --kxed-shadow-c1: light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.35));
+  --kxed-shadow-c2: rgb(0 0 0 / 0.1); --kxed-shadow-c2: light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5));
+  --kxed-shadow-c3: rgb(0 0 0 / 0.04); --kxed-shadow-c3: light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.28));
+  --kxed-shadow-xs: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), 0 0.0625rem 0.125rem var(--kxed-shadow-c2);
+  --kxed-shadow-sm: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), var(--kxed-shadow-c1) 0 0.625rem 0.9375rem -0.3125rem, var(--kxed-shadow-c3) 0 0.4375rem 0.4375rem -0.3125rem;
+  --kxed-shadow-md: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), var(--kxed-shadow-c1) 0 1.25rem 1.5625rem -0.3125rem, var(--kxed-shadow-c3) 0 0.625rem 0.625rem -0.3125rem;
+  --kxed-shadow-lg: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), var(--kxed-shadow-c1) 0 1.75rem 1.4375rem -0.4375rem, var(--kxed-shadow-c3) 0 0.75rem 0.75rem -0.4375rem;
+  --kxed-shadow-xl: 0 0.0625rem 0.1875rem var(--kxed-shadow-c1), var(--kxed-shadow-c1) 0 2.25rem 1.75rem -0.4375rem, var(--kxed-shadow-c3) 0 1.0625rem 1.0625rem -0.4375rem;
   --kxed-shadow: var(--kxed-shadow-xs);
 
   --kxed-radius-xs: 0.125rem;

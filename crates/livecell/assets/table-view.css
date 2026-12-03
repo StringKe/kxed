@@ -161,6 +161,7 @@ button.kxed-table-tree-toggle:hover {
 .kxed-table-fixed-start-edge::after,
 .kxed-table-fixed-end-edge::after {
   --kxed-table-edge-shadow: color-mix(in srgb, var(--kxed-black) 15%, transparent);
+  --kxed-table-edge-shadow: light-dark(color-mix(in srgb, var(--kxed-black) 15%, transparent), color-mix(in srgb, var(--kxed-black) 45%, transparent));
   content: "";
   position: absolute;
   top: 0;

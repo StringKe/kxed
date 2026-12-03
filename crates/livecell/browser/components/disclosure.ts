@@ -1,3 +1,4 @@
+import { modalStack, type StackEntry } from '../dom/stack-manager'
 import { completedFor, finishLeaveIfStalled, focusTarget, focusWhenShown, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
 
 export interface DisclosureOptions {
@@ -27,17 +28,53 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
   const trigger = options.trigger || 'trigger'
   const panel = options.panel || 'panel'
   let self: DisclosureState & AlpineMagics
+  let panelEl: HTMLElement | null = null
+  let modalRoot: HTMLElement | null = null
+  let stackEntry: StackEntry | null = null
+  const resolvePanel = () => self.$refs[panel] || panelEl || undefined
+  const resolveModalRoot = () => modalRoot || resolvePanel()?.closest<HTMLElement>('.kxed-modal') || null
+  const enterStack = () => {
+    panelEl = resolvePanel() ?? null
+    modalRoot = resolveModalRoot()
+    if (!modalRoot && panelEl?.getAttribute('aria-modal') !== 'true') return
+    const element = modalRoot || panelEl
+    if (!element) return
+    stackEntry = modalStack.push({ element, modal: true, portal: !!modalRoot })
+  }
+  const leaveStack = (waitLeave: boolean) => {
+    const entry = stackEntry
+    stackEntry = null
+    modalStack.remove(entry, waitLeave)
+  }
+  const resolveFocus = (focus: string) => {
+    const el = resolvePanel()
+    if (el && !self.$refs[panel]) {
+      const refs = { ...self.$refs, [panel]: el }
+      return focusTarget(refs, panel, focus)
+    }
+    return focusTarget(self.$refs, panel, focus)
+  }
   return {
     open: options.open === true,
     init() {
       self = this
-      if (self.open) queueMicrotask(scheduleScrollLock)
-      self.$watch('open', (value) => {
+      panelEl = self.$refs[panel] ?? null
+      modalRoot = resolveModalRoot()
+      if (self.open) {
+        enterStack()
         queueMicrotask(scheduleScrollLock)
-        if (!value) finishLeaveIfStalled(self.$refs[panel])
+      }
+      self.$watch('open', (value) => {
+        if (value) enterStack()
+        else {
+          finishLeaveIfStalled(modalRoot || resolvePanel())
+          leaveStack(true)
+        }
+        queueMicrotask(scheduleScrollLock)
       })
     },
     destroy() {
+      leaveStack(false)
       scheduleScrollLock()
     },
     toggle(focus) {
@@ -48,8 +85,8 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
       self.open = true
       if (focus) {
         queueMicrotask(() => {
-          focusWhenShown(() => focusTarget(self.$refs, panel, focus))
-          finishLeaveIfStalled(self.$refs[panel], () => focusTarget(self.$refs, panel, focus)?.focus())
+          focusWhenShown(() => resolveFocus(focus))
+          finishLeaveIfStalled(modalRoot || resolvePanel(), () => resolveFocus(focus)?.focus())
         })
       }
     },
@@ -62,6 +99,7 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
     },
     escape(event) {
       if (!self.open) return
+      if (stackEntry && !modalStack.isTop(stackEntry)) return
       event.stopPropagation()
       self.dismiss()
     },
@@ -70,14 +108,14 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
       if (!self.open) return
       self.open = false
       const active = document.activeElement
-      if (!active || active === document.body || self.$refs[panel]?.contains(active)) self.$refs[trigger]?.focus()
+      if (!active || active === document.body || resolvePanel()?.contains(active)) self.$refs[trigger]?.focus()
     },
     focusOut(event) {
       const root = event.currentTarget as Element | null
       if (self.open && root && !root.contains(event.relatedTarget as Node | null)) self.open = false
     },
     trap(event) {
-      trapTab(event, self.$refs[panel])
+      trapTab(event, resolvePanel())
     },
     completed(event, target) {
       if (self.open && completedFor(event, target)) self.dismiss()

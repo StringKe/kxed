@@ -55,7 +55,7 @@
 
 /* 按下比 hover 深一级并下移 1px：实心在 hover 底上混黑，描边、幽灵、浅底与中性按钮叠当前文字色。 */
 .kxed-button:active:not(:disabled):not([aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--kxed-role-hover, var(--kxed-subtle)) 88%, black);
+  background: var(--kxed-role-active, color-mix(in srgb, var(--kxed-role-hover, var(--kxed-subtle)) 88%, black));
   transform: translateY(1px);
 }
 

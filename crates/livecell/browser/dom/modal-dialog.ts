@@ -1,5 +1,6 @@
 import { syncScrollLock } from '../components/alpine'
 import { node } from './node'
+import { modalStack, type StackEntry } from './stack-manager'
 
 /** 对话框的一个按钮；`run` 缺省时按钮只关闭对话框并把焦点还给触发元素。 */
 export interface DialogButton {
@@ -19,6 +20,7 @@ export class ModalDialog {
   private root: HTMLElement | null = null
   private leaving: HTMLElement | null = null
   private returnFocus: HTMLElement | null = null
+  private stackEntry: StackEntry | null = null
 
   constructor(private readonly id: string) {}
 
@@ -49,6 +51,7 @@ export class ModalDialog {
     // Tab 在按钮之间循环，焦点不落到被遮住的页面上。
     root.addEventListener('keydown', (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (this.stackEntry && !modalStack.isTop(this.stackEntry)) return
         event.preventDefault()
         this.close(true)
         return
@@ -59,11 +62,11 @@ export class ModalDialog {
       const next = event.shiftKey ? (index <= 0 ? elements.length - 1 : index - 1) : index < 0 || index === elements.length - 1 ? 0 : index + 1
       elements[next].focus()
     })
-    document.querySelector<HTMLElement>('[data-livecell-page]')?.setAttribute('inert', '')
     this.leaving?.remove()
     this.leaving = null
     this.root = root
     body.append(root)
+    this.stackEntry = modalStack.push({ element: root, modal: true, portal: false })
     // 读一次布局让隐藏阶段生效，去掉 hidden 后进入过渡才有起点。
     void root.offsetHeight
     root.className = SHOWN
@@ -76,6 +79,9 @@ export class ModalDialog {
     const root = this.root
     if (!root) return
     this.root = null
+    const entry = this.stackEntry
+    this.stackEntry = null
+    modalStack.remove(entry, false)
     root.inert = true
     root.className = LEAVING
     syncScrollLock()
@@ -90,7 +96,6 @@ export class ModalDialog {
     } else {
       root.remove()
     }
-    document.querySelector<HTMLElement>('[data-livecell-page]')?.removeAttribute('inert')
     const target = this.returnFocus
     this.returnFocus = null
     if (restore) target?.focus()

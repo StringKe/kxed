@@ -179,10 +179,8 @@
   max-width: 18rem;
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-1) var(--kxed-space-2);
-  background: var(--kxed-gray-9);
-  background: light-dark(var(--kxed-gray-9), var(--kxed-gray-2));
-  color: var(--kxed-white);
-  color: light-dark(var(--kxed-white), var(--kxed-black));
+  background: var(--kxed-tooltip-bg);
+  color: var(--kxed-tooltip-fg);
   box-shadow: var(--kxed-shadow-md);
   font-size: var(--kxed-font-size-sm);
   line-height: var(--kxed-line-height-sm);

@@ -4,7 +4,19 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 修复
+
+- **Livecell 暗色主题 WCAG 1.4.11 非文本对比度与状态区分（`kxed-livecell`）**：
+  - 提升暗色 `--kxed-border`（`dark-2`，相对 `--kxed-surface` >= 3.5:1）、`--kxed-ring`（`blue-4`，>= 5.4:1）与文本框焦点光晕（`--kxed-focus-ring-shadow`），区分 `--kxed-disabled`（`dark-8`）与 `--kxed-surface`（`dark-6`），并加深暗色 `--kxed-shadow-*` 与表格固定列阴影。
+  - 新增语义 `--kxed-tooltip-bg` / `--kxed-tooltip-fg` 修复 `Slider` 浮标暗色隐身问题；将 12 组图表序列暗色档位提亮至 `-4` 满足 `>= 3:1`；提升暗色 `--kxed-danger-text` / `--kxed-red-text` / `--kxed-pink-text` 至 `-3` 档位并校准 `.kxed-color-dark` 按钮暗色按压方向。
+- **Modal / Drawer 统一模态栈与 Topbar 堆叠隔离（`kxed-livecell`）**：
+  - 浏览器运行时新增 `ModalStack` 与 `body` 末端 `[data-kxed-portal]` 容器，打开态 SDUI `Drawer` / `Modal` 自动移入 Portal 脱离 `.kxed-panel-topbar`（`z-index: 50`）等祖先堆叠上下文封顶，并在 `Alpine.morph` 前后自动归位与恢复，统一维护背景 `[data-livecell-page]` 与下层弹窗的 `inert`、递进 `z-index` 与栈顶 `Escape` 响应；修复窄屏 `.kxed-query-filter` 与遮罩同 `z-index` 冲突。
+- **Livecell 语言 Cookie 命名空间对齐与 RTL 布局修复（`kxed-livecell`、`kxed-plugins`：`livecell`）**：
+  - `LivecellRuntime` 与 `livecell/locale.rs` 自动对齐 `I18nConfig.cookie_name` / `AppConfig::cookie_name("locale")`（`<slug>_locale`），读取时兼容回退 `kxed_locale`，写入使用生效命名空间 Cookie。
+  - 将通知栈/色条/进出场位移、Switch 轨道拇指、Stat 图标、原生/自定义 Select 与 TreeSelect 下拉箭头、Tabs 滑动 ink 与方向键、Picker 视口翻转全部逻辑化修复 RTL 错位。
+- **Livecell 首屏资产提速与缓存协商（`kxed-livecell`、`kxed-plugins`：`livecell`）**：
+  - `Layout::document` 在默认未覆盖核心样式场景下折叠 18 份核心 CSS 为单份带内容哈希的 `style.css`（附 `data-kxed-bundle` 供前端去重）；同步前置脚本 `theme.js` 排在 `<link rel="stylesheet">` 之前输出防 FOUC，并补全 `ThemeSwitch` 全三档 `x-cloak`。
+  - `/runtime.js` 与 `/style.css` 响应生成 `ETag` 并支持 `If-None-Match` -> `304 Not Modified`；`KxedAssetRegistry.install` 改为 `Promise.all` 并行预加载动态样式表并保持插入顺序。
 
 ## [0.0.10-alpha]
 

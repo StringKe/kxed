@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{OnceLock, PoisonError, RwLock};
 
+mod bundle;
 mod compiled;
 mod dir;
 mod local;
@@ -142,26 +143,7 @@ pub struct Assets {
 impl Assets {
     pub fn livecell() -> Self {
         Self {
-            styles: vec![
-                crate::style!(file: "assets/tokens.css"),
-                crate::style!(file: "assets/motion.css"),
-                crate::style!(file: "assets/route-skeleton.css"),
-                crate::style!(file: "assets/livecell.css"),
-                crate::style!(file: "assets/components.css"),
-                crate::style!(file: "assets/surface.css"),
-                crate::style!(file: "assets/buttons.css"),
-                crate::style!(file: "assets/collections.css"),
-                crate::style!(file: "assets/tables.css"),
-                crate::style!(file: "assets/infolist.css"),
-                crate::style!(file: "assets/widget.css"),
-                crate::style!(file: "assets/uploads.css"),
-                crate::style!(file: "assets/actions.css"),
-                crate::style!(file: "assets/notification.css"),
-                crate::style!(file: "assets/color.css"),
-                crate::style!(file: "assets/layout.css"),
-                crate::style!(file: "assets/slots.css"),
-                crate::style!(file: "assets/table-tools.css"),
-            ],
+            styles: bundle::core_styles(),
             // 主题脚本不能 defer：它要在首次绘制前把配色属性写到 <html> 上，否则深色偏好会闪一下浅色。
             scripts: vec![
                 crate::script!(file: "assets/theme.js")
@@ -224,6 +206,10 @@ impl Assets {
         self.styles
             .iter()
             .map(|asset| asset.source)
+            .chain(
+                self.has_unmodified_core_styles()
+                    .then(|| bundle::core_style_bundle().source),
+            )
             .chain(self.scripts.iter().map(|asset| asset.source))
             .find(|source| match source {
                 AssetSource::File {
@@ -266,6 +252,11 @@ impl Assets {
     /// 把当前生效的 File 资产导出到 `dir/<hash>/<public path>`，供反向代理或 CDN 直接服务。
     /// 必须在 `override_from_dir` 之后调用，导出的才是本地覆盖后的那一份。
     pub fn publish_to_dir(&self, dir: &Path) -> Result<AssetPublishReport, AssetDirError> {
+        if self.has_unmodified_core_styles() {
+            let mut collapsed = self.clone();
+            collapsed.collapse_core_styles();
+            return publish::publish(&collapsed.styles, &collapsed.scripts, dir);
+        }
         publish::publish(&self.styles, &self.scripts, dir)
     }
 
@@ -278,6 +269,10 @@ impl Assets {
         self.styles
             .iter()
             .map(|asset| asset.source.key())
+            .chain(
+                self.has_unmodified_core_styles()
+                    .then(|| bundle::core_style_bundle().source.key()),
+            )
             .chain(self.scripts.iter().map(|asset| asset.source.key()))
             .collect()
     }

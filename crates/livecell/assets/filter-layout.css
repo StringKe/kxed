@@ -107,7 +107,7 @@
     position: fixed;
     inset-inline: 0;
     bottom: 0;
-    z-index: var(--kxed-z-overlay);
+    z-index: calc(var(--kxed-z-overlay) + 1);
     display: flex;
     flex-direction: column;
     align-items: stretch;

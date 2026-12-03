@@ -65,6 +65,7 @@ impl LivecellRuntime {
                 upload_handler: Mutex::new(None),
                 upload_store_degraded: AtomicBool::new(false),
                 i18n: Default::default(),
+                locale_cookie: Default::default(),
                 procedures: Default::default(),
                 procedure_uses: Mutex::new(Vec::new()),
                 assets: Mutex::new(crate::Assets::default()),

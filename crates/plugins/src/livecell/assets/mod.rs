@@ -1,8 +1,9 @@
 use super::config::AssetConfig;
 use super::{Layout, LivecellRuntime, STYLE_CSS};
-use axum::http::{header, HeaderValue, StatusCode};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::IntoResponse;
 use kxed_core::plugin::{PluginBuild, PluginResult};
+use std::sync::OnceLock;
 
 /// 资产交付的三层解析，优先级是 local path > binary：先用本地目录覆盖，再按覆盖后的内容导出，最后把引用前缀交给 Layout。
 /// 三步都在 build 期完成一次，页面里的 hash 与后续资产请求始终同源，修改本地文件需重启进程生效。
@@ -83,17 +84,63 @@ pub(super) async fn layout(
     immutable(content, content_type)
 }
 
-/// URL 不带内容 hash，发布新构建后内容可能变化：要求每次重新验证，不能按 immutable 缓存。
-pub(super) async fn runtime() -> axum::response::Response {
-    cached(
+/// URL 不带内容 hash，发布新构建后内容可能变化：带 ETag 并要求每次重新验证，命中 `If-None-Match` 返回 304。
+pub(super) async fn runtime(headers: HeaderMap) -> axum::response::Response {
+    static ETAG: OnceLock<HeaderValue> = OnceLock::new();
+    let etag = ETAG.get_or_init(|| static_etag(kxed_livecell::RUNTIME_JS));
+    revalidated(
+        &headers,
         kxed_livecell::RUNTIME_JS,
         "text/javascript; charset=utf-8",
-        "no-cache",
+        etag,
     )
 }
 
-pub(super) async fn style() -> axum::response::Response {
-    cached(STYLE_CSS, "text/css; charset=utf-8", "no-cache")
+pub(super) async fn style(headers: HeaderMap) -> axum::response::Response {
+    static ETAG: OnceLock<HeaderValue> = OnceLock::new();
+    let etag = ETAG.get_or_init(|| static_etag(STYLE_CSS));
+    revalidated(&headers, STYLE_CSS, "text/css; charset=utf-8", etag)
+}
+
+fn static_etag(content: &str) -> HeaderValue {
+    let tag = format!("\"{:016x}\"", kxed_livecell::content_hash(content));
+    HeaderValue::from_str(&tag).expect("hex ETag is valid header value")
+}
+
+fn if_none_match_hit(headers: &HeaderMap, etag: &HeaderValue) -> bool {
+    let Ok(expected) = etag.to_str() else {
+        return false;
+    };
+    headers
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|raw| raw.split(','))
+        .map(str::trim)
+        .any(|candidate| {
+            candidate == "*"
+                || candidate == expected
+                || candidate.strip_prefix("W/") == Some(expected)
+        })
+}
+
+fn revalidated(
+    headers: &HeaderMap,
+    body: &'static str,
+    content_type: &'static str,
+    etag: &HeaderValue,
+) -> axum::response::Response {
+    if if_none_match_hit(headers, etag) {
+        let mut response = StatusCode::NOT_MODIFIED.into_response();
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        response.headers_mut().insert(header::ETAG, etag.clone());
+        return response;
+    }
+    let mut response = cached(body, content_type, "no-cache");
+    response.headers_mut().insert(header::ETAG, etag.clone());
+    response
 }
 
 fn immutable(body: impl IntoResponse, content_type: &'static str) -> axum::response::Response {

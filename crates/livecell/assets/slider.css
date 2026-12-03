@@ -3,7 +3,7 @@
 .kxed-slider-root {
   --kxed-slider-direction: to right;
   --kxed-slider-rail: var(--kxed-gray-2);
-  --kxed-slider-rail: light-dark(var(--kxed-gray-2), var(--kxed-dark-4));
+  --kxed-slider-rail: light-dark(var(--kxed-gray-2), var(--kxed-dark-3));
   --kxed-slider-track-height: calc(var(--kxed-check-size) * 0.3);
   display: grid;
   gap: var(--kxed-space-2);
@@ -110,10 +110,12 @@
   position: absolute;
   bottom: calc(100% + var(--kxed-space-2));
   left: 50%;
+  border: 1px solid var(--kxed-border);
   border-radius: var(--kxed-radius-sm);
   padding: var(--kxed-space-half) var(--kxed-space-2);
-  background: var(--kxed-gray-9);
-  color: var(--kxed-white);
+  background: var(--kxed-tooltip-bg);
+  color: var(--kxed-tooltip-fg);
+  box-shadow: var(--kxed-shadow-sm);
   font-size: var(--kxed-font-size-xs);
   font-variant-numeric: tabular-nums;
   line-height: var(--kxed-line-height-xs);

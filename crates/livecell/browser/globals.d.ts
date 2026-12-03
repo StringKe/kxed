@@ -13,6 +13,7 @@ export interface AlpineRuntime {
   magic(name: string, factory: () => unknown): void
   data(name: string, factory: (...args: never[]) => object): void
   reactive?<T extends object>(target: T): T
+  mutateDom?(callback: () => void): void
 }
 
 declare global {

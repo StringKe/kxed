@@ -181,7 +181,7 @@ impl I18nPlugin {
     }
 }
 
-fn resolve_cookie_name(config: &I18nConfig, app: &AppConfig) -> String {
+pub(crate) fn resolve_cookie_name(config: &I18nConfig, app: &AppConfig) -> String {
     config
         .cookie_name
         .as_deref()

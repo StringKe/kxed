@@ -44,6 +44,23 @@ impl LivecellRuntime {
         self.inner.default_locale()
     }
 
+    /// 设定语言 Cookie 名（由宿主按 `i18n.cookie_name` 或 `<slug>_locale` 解析）；未设定时默认为 `kxed_locale`。
+    pub fn set_locale_cookie_name(&self, name: impl Into<String>) {
+        let name = name.into();
+        if !name.trim().is_empty() {
+            let _ = self.inner.locale_cookie.set(name);
+        }
+    }
+
+    /// 当前生效的语言 Cookie 名。
+    pub fn locale_cookie_name(&self) -> &str {
+        self.inner
+            .locale_cookie
+            .get()
+            .map(String::as_str)
+            .unwrap_or(crate::i18n::LOCALE_COOKIE)
+    }
+
     pub fn supported_locales(&self) -> Vec<Locale> {
         self.inner
             .i18n

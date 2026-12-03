@@ -1,15 +1,18 @@
 //! 请求侧的 locale 协商与切换 action：接入节点按 `kxed_locale` cookie 与 `Accept-Language` 协商，转发时把结果交给 owner，owner 只按本机可协商集合复核。
 
-use crate::i18n::{I18nConfig, I18nPlugin, LanguageSetup};
+use crate::i18n::{resolve_cookie_name, I18nConfig, I18nPlugin, LanguageSetup};
 use axum::extract::State;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
+use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::Json;
-use kxed_livecell::i18n::{cookie_locale, locale_set_cookie};
+use kxed_livecell::i18n::{
+    cookie_locale, cookie_locale_named, locale_set_cookie_named, LOCALE_COOKIE,
+};
 use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, NoticeCopy};
 use std::sync::Arc;
 
@@ -25,24 +28,30 @@ pub(crate) fn check_unread_dir(probe: &ProcessLocalProbe) -> PluginResult {
 }
 
 /// 没有注册 `I18nPlugin` 时由页面目录补一份 `LanguageSetup`，handler 参数 `RequestLanguage` 因此与页面同一协商、同一目录；
-/// 注册了时沿用它的那一份，两边读的是同一组 `i18n.*`。
+/// 注册了时沿用它的那一份，两边读的是同一组 `i18n.*` 与同一个语言 Cookie 名。
 pub(crate) fn provide_language_setup(ctx: &PluginRun, runtime: &LivecellRuntime) -> PluginResult {
-    if ctx.app_state().get::<LanguageSetup>().is_some() {
+    if let Some(existing) = ctx.app_state().get::<LanguageSetup>() {
+        runtime.set_locale_cookie_name(existing.cookie_name());
         return Ok(());
     }
+    let config = ctx.config::<I18nConfig>()?;
+    let app = ctx.config::<AppConfig>()?;
+    let cookie_name = resolve_cookie_name(&config, &app);
+    runtime.set_locale_cookie_name(cookie_name.clone());
     let catalog = runtime.language(runtime.default_locale()).shared_catalog();
     let setup = LanguageSetup::new(
         runtime.default_locale(),
         runtime.supported_locales(),
         catalog,
-    );
+    )
+    .with_cookie_name(cookie_name);
     ctx.provide(setup).map(drop)
 }
 
 pub(crate) fn negotiate(runtime: &LivecellRuntime, headers: &HeaderMap) -> Locale {
     runtime.negotiate_locale(LocaleInputs {
         path: None,
-        cookie: cookie(headers),
+        cookie: cookie(headers, runtime.locale_cookie_name()),
         viewer: None,
         accept_language: headers
             .get(ACCEPT_LANGUAGE)
@@ -68,12 +77,25 @@ pub(crate) fn from_wire(runtime: &LivecellRuntime, tag: Option<&str>) -> Locale 
         .unwrap_or_else(|| runtime.default_locale())
 }
 
-fn cookie(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get_all(COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(cookie_locale)
+fn cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Option<&'a str> {
+    let read = |name: &str| {
+        headers
+            .get_all(COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .find_map(|raw| cookie_locale_named(raw, name))
+    };
+    read(cookie_name).or_else(|| {
+        (cookie_name != LOCALE_COOKIE)
+            .then(|| {
+                headers
+                    .get_all(COOKIE)
+                    .iter()
+                    .filter_map(|value| value.to_str().ok())
+                    .find_map(cookie_locale)
+            })
+            .flatten()
+    })
 }
 
 #[derive(serde::Deserialize)]
@@ -115,7 +137,11 @@ async fn switch(State(state): State<Arc<Switch>>, Json(request): Json<SwitchRequ
     if !state.runtime.supported_locales().contains(&locale) {
         return StatusCode::UNPROCESSABLE_ENTITY.into_response();
     }
-    let Ok(cookie) = HeaderValue::from_str(&locale_set_cookie(&locale, state.secure)) else {
+    let Ok(cookie) = HeaderValue::from_str(&locale_set_cookie_named(
+        state.runtime.locale_cookie_name(),
+        locale.as_str(),
+        state.secure,
+    )) else {
         return StatusCode::UNPROCESSABLE_ENTITY.into_response();
     };
     let body = Switched {
@@ -170,5 +196,57 @@ mod tests {
             assert_eq!(json["locale"], tag);
             assert_eq!(json["dir"], expected_dir);
         }
+    }
+
+    #[tokio::test]
+    async fn locale_cookie_prefers_custom_slug_and_falls_back_to_legacy() {
+        use super::negotiate;
+        use axum::http::header::{COOKIE, SET_COOKIE};
+        use axum::http::HeaderMap;
+
+        let runtime = Arc::new(LivecellRuntime::default());
+        runtime.set_locale_cookie_name("acme_locale");
+        let catalog = Catalog::builder()
+            .add_ftl("en", "hello = Hello")
+            .and_then(|builder| builder.add_ftl("zh-CN", "hello = 你好"))
+            .and_then(|builder| builder.add_ftl("ar", "hello = مرحبا"))
+            .expect("catalog")
+            .build();
+        runtime
+            .i18n(
+                catalog,
+                Locale::en(),
+                vec![
+                    Locale::en(),
+                    Locale::parse("zh-CN").expect("zh-CN"),
+                    Locale::parse("ar").expect("ar"),
+                ],
+            )
+            .expect("install i18n");
+
+        let mut both = HeaderMap::new();
+        both.insert(COOKIE, "kxed_locale=ar; acme_locale=zh-CN".parse().unwrap());
+        assert_eq!(negotiate(&runtime, &both).as_str(), "zh-CN");
+
+        let mut legacy = HeaderMap::new();
+        legacy.insert(COOKIE, "kxed_locale=ar".parse().unwrap());
+        assert_eq!(negotiate(&runtime, &legacy).as_str(), "ar");
+
+        let app = switch_route(Router::new(), "/_livecell", runtime, false);
+        let request = Request::post("/_livecell/locale")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"locale":"zh-CN"}"#))
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let set_cookie = response
+            .headers()
+            .get(SET_COOKIE)
+            .and_then(|v| v.to_str().ok())
+            .expect("Set-Cookie");
+        assert!(
+            set_cookie.starts_with("acme_locale=zh-CN;"),
+            "unexpected Set-Cookie: {set_cookie}"
+        );
     }
 }

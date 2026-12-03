@@ -46,6 +46,7 @@ pub use kxed_i18n::{
     MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
 };
 pub use metrics::render_metrics;
+pub(crate) use plugin::resolve_cookie_name;
 pub use plugin::{I18nCapability, I18nPlugin};
 pub use request::{LanguageSetup, LocaleCookie, RequestLanguage};
 pub use sites::SiteI18n;

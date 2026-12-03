@@ -3,7 +3,7 @@
   position: fixed;
   z-index: var(--kxed-z-notification);
   top: var(--kxed-space-5);
-  right: var(--kxed-space-5);
+  inset-inline-end: var(--kxed-space-5);
   display: grid;
   width: min(24rem, calc(100vw - 2 * var(--kxed-space-5)));
   gap: var(--kxed-space-3);
@@ -13,6 +13,7 @@
 .kxed-notification {
   --kxed-notification-accent: var(--kxed-primary);
   --kxed-notification-fg: var(--kxed-primary-fg);
+  --kxed-notification-shift: var(--kxed-motion-shift-lg);
   position: relative;
   box-sizing: border-box;
   display: grid;
@@ -22,7 +23,8 @@
   overflow: hidden;
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
-  padding: var(--kxed-space-2) var(--kxed-space-2) var(--kxed-space-2) var(--kxed-space-5);
+  padding-block: var(--kxed-space-2);
+  padding-inline: var(--kxed-space-5) var(--kxed-space-2);
   background: var(--kxed-surface);
   color: var(--kxed-text);
   box-shadow: var(--kxed-shadow-lg);
@@ -32,11 +34,15 @@
   transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), translate var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
-/* 服务端插入的节点没有 x-show，进场用 @starting-style：从右侧滑入交代来源方向。 */
+.kxed-notification:dir(rtl) {
+  --kxed-notification-shift: calc(-1 * var(--kxed-motion-shift-lg));
+}
+
+/* 服务端插入的节点没有 x-show，进场用 @starting-style：从行尾滑入交代来源方向。 */
 @starting-style {
   .kxed-notification {
     opacity: 0;
-    translate: var(--kxed-motion-shift-lg) 0;
+    translate: var(--kxed-notification-shift) 0;
   }
 }
 
@@ -80,7 +86,7 @@
 .kxed-notification[data-state="leaving"] {
   margin-block-end: calc(-1 * var(--kxed-space-3));
   padding-block: 0;
-  translate: var(--kxed-motion-shift-lg) 0;
+  translate: var(--kxed-notification-shift) 0;
   pointer-events: none;
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out) reverse both;
   transition: height var(--kxed-duration-mid) var(--kxed-ease-in), padding var(--kxed-duration-mid) var(--kxed-ease-in), margin var(--kxed-duration-mid) var(--kxed-ease-in), translate var(--kxed-duration-mid) var(--kxed-ease-in);
@@ -132,7 +138,7 @@
   .kxed-notifications {
     top: auto;
     bottom: var(--kxed-space-3);
-    right: var(--kxed-space-3);
+    inset-inline-end: var(--kxed-space-3);
     width: calc(100vw - 2 * var(--kxed-space-3));
     transition: bottom var(--kxed-duration-mid) var(--kxed-ease-out);
   }

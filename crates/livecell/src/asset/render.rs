@@ -35,8 +35,21 @@ pub(super) fn render_assets(
     styles: &[Style],
     scripts: &[Script],
 ) -> Vec<HeadTag> {
-    render_descriptors(styles, scripts)
+    let descriptors = render_descriptors(styles, scripts);
+    // 同步前置脚本（如 theme.js）排在所有 <link rel="stylesheet"> 之前，冷缓存下不被样式请求瀑布阻塞而产生 FOUC。
+    let (blocking_head, rest): (Vec<_>, Vec<_>) = descriptors.into_iter().partition(|asset| {
+        matches!(
+            asset,
+            AssetDescriptor::Script {
+                defer: false,
+                order: ScriptOrder::BeforeAlpine,
+                ..
+            }
+        )
+    });
+    blocking_head
         .into_iter()
+        .chain(rest)
         .map(|asset| {
             let base = base_for(urls, asset.key());
             head_tag(urls.endpoint, base, asset)

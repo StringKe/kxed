@@ -121,6 +121,7 @@ struct RuntimeInner {
     upload_handler: Mutex<Option<crate::UploadHandler>>,
     upload_store_degraded: AtomicBool,
     i18n: std::sync::OnceLock<crate::i18n::I18nSetup>,
+    locale_cookie: std::sync::OnceLock<String>,
     procedures: std::sync::OnceLock<Arc<dyn crate::ProcedureRunner>>,
     procedure_uses: Mutex<Vec<procedure_uses::ProcedureUse>>,
     assets: Mutex<crate::Assets>,

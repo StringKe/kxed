@@ -185,11 +185,26 @@ impl Layout {
                 let exported = self.assets.source_keys();
                 let mut assets = self.assets.clone();
                 assets.extend(&mounted.assets);
-                tags.extend(assets.head_tags_with_base(&crate::asset::HeadUrls {
+                let bundled_keys = assets.collapse_core_styles();
+                let mut head_assets = assets.head_tags_with_base(&crate::asset::HeadUrls {
                     endpoint: &self.endpoint,
                     base_url: self.asset_base_url.as_deref(),
                     exported: &exported,
-                }));
+                });
+                if let Some(bundled) = bundled_keys {
+                    for tag in &mut head_assets {
+                        if let Some(attrs) = tag.attributes_mut() {
+                            if attrs
+                                .get("data-kxed-asset")
+                                .is_some_and(|key| key.starts_with("style:file:assets/style.css:"))
+                            {
+                                attrs.insert("data-kxed-bundle".to_string(), bundled.clone());
+                                break;
+                            }
+                        }
+                    }
+                }
+                tags.extend(head_assets);
                 tags
             },
             body_attributes: Default::default(),

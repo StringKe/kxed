@@ -105,7 +105,7 @@ a.kxed-tab-link {
   display: block;
   position: absolute;
   bottom: 0;
-  left: 0;
+  inset-inline-start: 0;
   width: 1px;
   height: 2px;
   background: var(--kxed-primary);
@@ -113,6 +113,10 @@ a.kxed-tab-link {
   transform-origin: left center;
   transform: translateX(var(--kxed-ink-left, 0)) scaleX(var(--kxed-ink-width, 0));
   transition: transform var(--kxed-duration-slow) var(--kxed-ease-in-out);
+}
+
+.kxed-tab-list:dir(rtl)[data-kxed-ink] > .kxed-tab-ink {
+  transform-origin: right center;
 }
 
 .kxed-tab-list[data-kxed-ink] > .kxed-tab[aria-selected="true"] {
@@ -301,7 +305,7 @@ a.kxed-tab-link {
 :is(.kxed-tabs-start, .kxed-tabs-end) .kxed-tab-list[data-kxed-ink] > .kxed-tab-ink {
   top: 0;
   bottom: auto;
-  left: auto;
+  inset-inline-start: auto;
   width: 2px;
   height: 1px;
   transform-origin: center top;

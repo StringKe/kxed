@@ -240,6 +240,11 @@
   cursor: pointer;
 }
 
+.kxed-tree-select-trigger:dir(rtl),
+.kxed-picker-root > .kxed-tree-select-trigger:dir(rtl) {
+  background-position: var(--kxed-input-px) calc(50% - var(--kxed-space-half)), calc(var(--kxed-input-px) + var(--kxed-space-1)) calc(50% - var(--kxed-space-half));
+}
+
 .kxed-picker-root > .kxed-tree-select-trigger[aria-disabled="true"] {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);

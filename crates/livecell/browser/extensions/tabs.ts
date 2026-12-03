@@ -17,11 +17,17 @@ export function selectedTab(list: Element): HTMLElement | null {
   return tabsOf(list).find((tab) => tab.getAttribute('aria-selected') === 'true') ?? null
 }
 
-// 偏移相对 tablist 的滚动原点，页签条横向滚动时 ink 随内容一起滚动。
+function isRtl(element: Element): boolean {
+  if (typeof getComputedStyle === 'function') return getComputedStyle(element).direction === 'rtl'
+  return typeof element.closest === 'function' && element.closest('[dir="rtl"]') !== null
+}
+
+// 偏移相对 tablist 的滚动原点，页签条横向滚动时 ink 随内容一起滚动；RTL 下按右缘与负向 scrollLeft 计算。
 export function inkMetrics(list: Element, tab: Element): { offset: number; length: number } {
   const listBox = list.getBoundingClientRect()
   const tabBox = tab.getBoundingClientRect()
   if (vertical(list)) return { offset: tabBox.top - listBox.top + list.scrollTop, length: tabBox.height }
+  if (isRtl(list)) return { offset: tabBox.right - listBox.right + list.scrollLeft, length: tabBox.width }
   return { offset: tabBox.left - listBox.left + list.scrollLeft, length: tabBox.width }
 }
 
@@ -60,7 +66,8 @@ function keydown(list: HTMLElement, event: KeyboardEvent) {
   const tabs = tabsOf(list).filter((candidate) => !candidate.hasAttribute('disabled'))
   const index = tabs.indexOf(document.activeElement as HTMLElement)
   if (index < 0) return
-  const step = STEPS[key] ? STEPS[key][vertical(list) ? 1 : 0] : 0
+  const rawStep = STEPS[key] ? STEPS[key][vertical(list) ? 1 : 0] : 0
+  const step = !vertical(list) && isRtl(list) ? -rawStep : rawStep
   const target = key === 'Home' ? tabs[0] : key === 'End' ? tabs[tabs.length - 1] : step ? tabs[(index + step + tabs.length) % tabs.length] : null
   if (!target) return
   event.preventDefault()

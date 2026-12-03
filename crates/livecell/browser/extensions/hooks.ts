@@ -1,3 +1,4 @@
+import { modalStack } from '../dom/stack-manager'
 import { reportError } from '../client/errors'
 import { keepsClientValue } from '../dom/deferred-fields'
 import type { KxedThemeControl } from '../dom/theme'
@@ -185,29 +186,34 @@ export class KxedHooks {
 
   morph(target: string, element: Element, html: string) {
     this.emit('morph.updating', { target, element, html })
+    modalStack.suspendPortals()
     const restore = holdLeaving(target, element, html)
     const streams: Array<[Element, Element]> = []
     let updated = element
-    window.Alpine.morph(element, html, {
-      // 原根与新根的 key 不同（如换页）时 Morph 用新根的克隆整个替换元素，监听器要拿到文档里的这个新根。
-      added: (node) => {
-        if (!element.isConnected && node instanceof Element) updated = node
-      },
-      key: (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
-      lookahead: true,
-      // <trix-editor> 服务端总渲染成空元素，内容只在浏览器里；data-livecell-ignore 保活第三方岛屿挂载槽；列表差量容器的项同样只在浏览器里，morph 后按 key 并入。
-      updating: (from, to, _childrenOnly, skip, skipChildren) => {
-        const ignored = ignoreMode(from, to)
-        if (ignored === 'self') skip()
-        else if (ignored === 'children' || from.nodeName === 'TRIX-EDITOR') skipChildren()
-        else if (isStreamPair(from, to)) {
-          skipChildren()
-          streams.push([from as Element, to as Element])
-        } else if (keepsClientValue(from)) (to as Element).setAttribute('value', from.value)
-      },
-    })
-    for (const [from, to] of streams) mergeStreamChildren(from, to)
-    restore()
+    try {
+      window.Alpine.morph(element, html, {
+        // 原根与新根的 key 不同（如换页）时 Morph 用新根的克隆整个替换元素，监听器要拿到文档里的这个新根。
+        added: (node) => {
+          if (!element.isConnected && node instanceof Element) updated = node
+        },
+        key: (candidate) => candidate.getAttribute('data-livecell-key') || candidate.getAttribute('data-livecell-id') || candidate.id || null,
+        lookahead: true,
+        // <trix-editor> 服务端总渲染成空元素，内容只在浏览器里；data-livecell-ignore 保活第三方岛屿挂载槽；列表差量容器的项同样只在浏览器里，morph 后按 key 并入。
+        updating: (from, to, _childrenOnly, skip, skipChildren) => {
+          const ignored = ignoreMode(from, to)
+          if (ignored === 'self') skip()
+          else if (ignored === 'children' || from.nodeName === 'TRIX-EDITOR') skipChildren()
+          else if (isStreamPair(from, to)) {
+            skipChildren()
+            streams.push([from as Element, to as Element])
+          } else if (keepsClientValue(from)) (to as Element).setAttribute('value', from.value)
+        },
+      })
+      for (const [from, to] of streams) mergeStreamChildren(from, to)
+      restore()
+    } finally {
+      modalStack.resumePortals()
+    }
     this.emit('morph.updated', { target, element: updated })
   }
 

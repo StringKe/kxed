@@ -133,17 +133,16 @@ impl Default for ThemeSwitch {
     }
 }
 
-/// 按钮上只露出当前档位的图标。服务端首帧按 Auto 画，另外两枚先 `x-cloak`，接管后由 `x-show` 换成本地偏好。
+/// 按钮上只露出当前档位的图标。三枚均标 `x-cloak`，接管后由 `x-show` 直接显出当前偏好，避免非系统偏好首帧闪现系统图标。
 fn trigger_icon(mode: ThemeMode) -> Html {
     let value = mode.value();
-    let mut icon = HtmlSpan::new()
+    HtmlSpan::new()
         .class(ElementKind::THEME_SWITCH_ICON.default_classes())
         .aria("hidden", "true")
-        .attr("x-show", format!("mode === '{value}'"));
-    if mode != ThemeMode::System {
-        icon = icon.attr("x-cloak", "");
-    }
-    icon.child(Html::dangerously_from_raw(svg(mode))).to_html()
+        .attr("x-show", format!("mode === '{value}'"))
+        .attr("x-cloak", "")
+        .child(Html::dangerously_from_raw(svg(mode)))
+        .to_html()
 }
 
 /// 当前档写 `aria-current`，menuitem 不允许 `aria-checked`，Menu 的漫游与收起只认 `role="menuitem"`。

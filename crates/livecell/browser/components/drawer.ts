@@ -1,3 +1,4 @@
+import { modalStack, type StackEntry } from '../dom/stack-manager'
 import type { KxedBrowser } from '../extensions/hooks'
 import { completedFor, emitInput, finishLeaveIfStalled, focusWhenShown, ownsEvent, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
 
@@ -28,15 +29,38 @@ const STATE = 'kxedDrawerState'
 // 成员带 kxed 前缀，抽屉内容里的表达式不会误取到抽屉自己的状态。
 export function drawer(kxed: KxedBrowser, options: DrawerOptions): Component<DrawerState> {
   let self: DrawerState & AlpineMagics
+  let overlayEl: HTMLElement | null = null
+  let panelEl: HTMLElement | null = null
+  let stackEntry: StackEntry | null = null
+  const resolvePanel = () => self.$refs[PANEL] || panelEl || undefined
+  const resolveOverlay = () => overlayEl || (self.$el.querySelector<HTMLElement>('.kxed-drawer') ?? resolvePanel()?.closest<HTMLElement>('.kxed-drawer') ?? null)
+  const enterStack = () => {
+    panelEl = resolvePanel() ?? null
+    overlayEl = resolveOverlay()
+    if (!overlayEl) return
+    const modal = panelEl?.getAttribute('aria-modal') === 'true' || overlayEl.querySelector(':scope > .kxed-drawer-backdrop') !== null
+    stackEntry = modalStack.push({ element: overlayEl, modal, portal: true })
+  }
+  const leaveStack = (waitLeave: boolean) => {
+    const entry = stackEntry
+    stackEntry = null
+    modalStack.remove(entry, waitLeave)
+  }
   return {
     // 以服务端开合初始化，页面载入与 morph 都不会被当成一次打开而抢走焦点。
     kxedShown: options.open === true,
     kxedReturn: null,
     init() {
       self = this
-      if (self.kxedShown) queueMicrotask(scheduleScrollLock)
+      panelEl = self.$refs[PANEL] ?? null
+      overlayEl = self.$el.querySelector<HTMLElement>('.kxed-drawer')
+      if (self.kxedShown) {
+        enterStack()
+        queueMicrotask(scheduleScrollLock)
+      }
     },
     destroy() {
+      leaveStack(false)
       scheduleScrollLock()
     },
     kxedOpen() {
@@ -54,22 +78,26 @@ export function drawer(kxed: KxedBrowser, options: DrawerOptions): Component<Dra
       self.kxedShown = now
       queueMicrotask(scheduleScrollLock)
       if (now) {
+        enterStack()
         self.kxedReturn = document.activeElement
-        queueMicrotask(() => focusWhenShown(() => self.$refs[PANEL]))
+        queueMicrotask(() => focusWhenShown(resolvePanel))
         return
       }
-      finishLeaveIfStalled(self.$el.querySelector('.kxed-drawer'))
+      const root = resolveOverlay()
+      finishLeaveIfStalled(root)
+      leaveStack(true)
       const back = self.kxedReturn?.isConnected ? (self.kxedReturn as HTMLElement) : self.$refs[TRIGGER]
       self.kxedReturn = null
       back?.focus()
     },
     kxedEscape(event) {
-      if (!ownsEvent(event, self.$refs[PANEL])) return
+      if (stackEntry && !modalStack.isTop(stackEntry)) return
+      if (!ownsEvent(event, resolvePanel())) return
       event.stopPropagation()
       self.kxedSet(false)
     },
     kxedTrap(event) {
-      trapTab(event, self.$refs[PANEL])
+      trapTab(event, resolvePanel())
     },
     kxedCompleted(event, target) {
       if (self.kxedOpen() && completedFor(event, target)) self.kxedSet(false)

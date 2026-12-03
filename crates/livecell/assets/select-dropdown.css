@@ -15,6 +15,11 @@
   cursor: pointer;
 }
 
+.kxed-select-trigger:dir(rtl),
+.kxed-picker-root > .kxed-select-trigger:dir(rtl) {
+  background-position: var(--kxed-input-px) calc(50% - var(--kxed-space-half)), calc(var(--kxed-input-px) + var(--kxed-space-1)) calc(50% - var(--kxed-space-half));
+}
+
 .kxed-select-trigger-text,
 .kxed-select-trigger > [data-livecell-selected-label] {
   flex: 1 1 auto;

@@ -281,3 +281,35 @@ async fn other_crates_render_time_assets_are_served_without_any_mount() {
     let response = super::layout(Layout::new(), runtime, stale).await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn runtime_and_style_emit_etag_and_honor_if_none_match_304() {
+    use axum::http::{header, HeaderMap, StatusCode};
+
+    let fresh_rt = super::runtime(HeaderMap::new()).await;
+    assert_eq!(fresh_rt.status(), StatusCode::OK);
+    let rt_etag = fresh_rt
+        .headers()
+        .get(header::ETAG)
+        .expect("runtime ETag")
+        .clone();
+    let mut rt_headers = HeaderMap::new();
+    rt_headers.insert(header::IF_NONE_MATCH, rt_etag);
+    let cached_rt = super::runtime(rt_headers).await;
+    assert_eq!(cached_rt.status(), StatusCode::NOT_MODIFIED);
+
+    let fresh_css = super::style(HeaderMap::new()).await;
+    assert_eq!(fresh_css.status(), StatusCode::OK);
+    let css_etag = fresh_css
+        .headers()
+        .get(header::ETAG)
+        .expect("style ETag")
+        .clone();
+    let mut css_headers = HeaderMap::new();
+    css_headers.insert(
+        header::IF_NONE_MATCH,
+        format!("W/{}", css_etag.to_str().unwrap()).parse().unwrap(),
+    );
+    let cached_css = super::style(css_headers).await;
+    assert_eq!(cached_css.status(), StatusCode::NOT_MODIFIED);
+}

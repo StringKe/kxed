@@ -158,12 +158,17 @@ body {
 .kxed-global-search > .kxed-global-search-input:focus,
 .kxed-key-value-row input:focus,
 .kxed-pin-input > .kxed-pin-cell:focus {
-  border-color: var(--kxed-primary);
+  border-color: var(--kxed-ring);
+  box-shadow: var(--kxed-focus-ring-shadow);
 }
 
 .kxed-field-invalid .kxed-input-wrap,
 .kxed-field-invalid .kxed-input-wrap:focus-within {
   border-color: var(--kxed-danger);
+}
+
+.kxed-field-invalid .kxed-input-wrap:focus-within {
+  box-shadow: var(--kxed-danger-ring-shadow);
 }
 
 .kxed-affix {
@@ -217,6 +222,10 @@ body {
   background-size: var(--kxed-space-1) var(--kxed-space-1), var(--kxed-space-1) var(--kxed-space-1);
   background-repeat: no-repeat;
   padding-inline-end: calc(var(--kxed-input-px) + var(--kxed-space-4));
+}
+
+.kxed-select:dir(rtl) {
+  background-position: var(--kxed-input-px) calc(50% - var(--kxed-space-half)), calc(var(--kxed-input-px) + var(--kxed-space-1)) calc(50% - var(--kxed-space-half));
 }
 
 /* 表格工具条、筛选面板与分页条数的下拉不套 .kxed-input-wrap，外框画在 select 自己身上，与同档按钮同高。 */

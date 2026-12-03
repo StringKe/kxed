@@ -156,7 +156,7 @@ input.kxed-toggle::after {
   position: absolute;
   box-sizing: border-box;
   top: 50%;
-  left: calc((var(--kxed-check-size) - var(--kxed-switch-thumb)) / 2 - 1px);
+  inset-inline-start: calc((var(--kxed-check-size) - var(--kxed-switch-thumb)) / 2 - 1px);
   width: var(--kxed-switch-thumb);
   height: var(--kxed-switch-thumb);
   border: 1px solid var(--kxed-disabled-border);
@@ -175,6 +175,10 @@ input.kxed-toggle:checked {
 input.kxed-toggle:checked::after {
   border-color: transparent;
   transform: translate(calc(var(--kxed-switch-width) - var(--kxed-check-size)), -50%);
+}
+
+input.kxed-toggle:dir(rtl):checked::after {
+  transform: translate(calc((var(--kxed-switch-width) - var(--kxed-check-size)) * -1), -50%);
 }
 
 input.kxed-toggle:disabled:not([data-kxed-readonly="true"]) {
