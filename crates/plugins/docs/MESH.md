@@ -44,14 +44,14 @@ struct PriceResp {
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     let mesh = MeshPlugin::new()
-        .handle_call("pricing.quote", |_caller: MeshCaller, req: PriceReq| async move {
+        .with_call_handler("pricing.quote", |_caller: MeshCaller, req: PriceReq| async move {
             Ok(PriceResp { cents: if req.sku == "pro" { 9900 } else { 1900 } })
         })
-        .handle_notify("cache.invalidate", |_caller: MeshCaller, key: String| async move {
+        .with_notify_handler("cache.invalidate", |_caller: MeshCaller, key: String| async move {
             tracing::info!(%key, "invalidate local cache");
             Ok(())
         })
-        .handle_stream("logs.tail", |_caller: MeshCaller, filter: String, mut stream: MeshStream| async move {
+        .with_stream_handler("logs.tail", |_caller: MeshCaller, filter: String, mut stream: MeshStream| async move {
             let _ = filter;
             while let Some(line) = stream.recv::<String>().await? {
                 stream.send(&format!("echo:{line}")).await?;
@@ -166,22 +166,22 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 
 ## 同步 RPC、异步通知与双向实时流
 
-### 同步 RPC（`handle_call` / `call`）
+### 同步 RPC（`with_call_handler` / `call`）
 
-- 服务端通过 `MeshPlugin::handle_call(method, |caller: MeshCaller, req: Req| async move { .. })` 注册处理器，返回 `Result<Resp, AppErr>`。
+- 服务端通过 `MeshPlugin::with_call_handler(method, |caller: MeshCaller, req: Req| async move { .. })` 注册处理器，返回 `Result<Resp, AppErr>`。
 - 调用端通过 `peer.call::<Req, Resp>(method, &req).await` 发起调用，受 `timeout`（默认 `default_call_timeout`）约束。
 - 调用超时或调用端 Future 被 drop 时，客户端自动向对端发送 `Cancel` 帧，触发对端任务取消令牌，及时释放算力。
 
-### 异步通知与实例扇出（`handle_notify` / `notify` / `notify_ack` / `broadcast_all`）
+### 异步通知与实例扇出（`with_notify_handler` / `notify` / `notify_ack` / `broadcast_all`）
 
-- 服务端通过 `MeshPlugin::handle_notify(topic, |caller: MeshCaller, evt: Evt| async move { .. })` 注册处理器。
+- 服务端通过 `MeshPlugin::with_notify_handler(topic, |caller: MeshCaller, evt: Evt| async move { .. })` 注册处理器。
 - `notify(topic, &evt)` 发后即忘，不等待对端执行回执。
 - `notify_ack(topic, &evt)` 等待对端处理完成后回发 `Ack` 帧，处理器返回的 `AppErr` 会以 `MeshError::Remote` 传回调用端。
 - `broadcast_all(topic, &evt)` 按 `instance_id` 去重（同实例多连接优先选非排水连接）向目标服务的全部在线实例并发发送带 `Ack` 的通知，返回 `MeshBroadcastReport`（含 `total`、`delivered`、`failed: Vec<MeshBroadcastFailure>` 与 `is_all_delivered()`）。
 
-### 双向实时流（`handle_stream` / `open_stream` / `MeshStream`）
+### 双向实时流（`with_stream_handler` / `open_stream` / `MeshStream`）
 
-- 服务端通过 `MeshPlugin::handle_stream(method, |caller: MeshCaller, req: Req, stream: MeshStream| async move { .. })` 注册流处理器；调用端用 `peer.open_stream(method, &req).await` 打开流。
+- 服务端通过 `MeshPlugin::with_stream_handler(method, |caller: MeshCaller, req: Req, stream: MeshStream| async move { .. })` 注册流处理器；调用端用 `peer.open_stream(method, &req).await` 打开流。
 - `MeshStream` 提供 `send` / `send_bytes`、`recv` / `recv_bytes`、`close`、`close_with_error`、`is_closed`、`stream_id`，以及 `split() -> (MeshStreamSender, MeshStreamReceiver)` 以便并发读写。
 - **信用背压**：每条流初始拥有 `stream_initial_credits` 份发送信用；接收端每消费 `max(1, initial_credits / 2)` 条消息自动回发 `StreamCredit` 补充窗口，防止慢消费方导致内存无界增长。
 - **关闭与取消传播**：显式调用 `close()` 发送 `StreamClose`，对端 `recv()` 读完剩余消息后返回 `Ok(None)`；若未显式关闭即 drop `MeshStream`（及拆出的所有半部），自动向对端发送 `Cancel` 帧。
@@ -203,13 +203,13 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 | --- | --- | --- | --- | --- |
 | `NotRegistered` | `mesh_not_registered` | `NotExecuted` | `500` | 未在 `App` 上注册 `MeshPlugin` 或 `mesh.enabled = false` |
 | `NotStarted` | `mesh_not_started` | `NotExecuted` | `503` | 插件尚未完成启动或已关闭 |
-| `PeerOffline` | `mesh_peer_offline` | `NotExecuted` | `503` | 目标服务或指定 `instance_id` 当前无在线连接 |
+| `PeerOffline` | `mesh_peer_unavailable` | `NotExecuted` | `503` | 目标服务或指定 `instance_id` 当前无在线连接 |
 | `PeerDraining` | `mesh_peer_draining` | `NotExecuted` | `503` | 目标服务全部在线实例均已进入排水状态 |
-| `Overloaded` | `mesh_overloaded` | `NotExecuted` | `503` | 本端或对端单连接在途数达到 `max_in_flight` 上限 |
+| `Overloaded` | `mesh_busy` | `NotExecuted` | `503` | 本端或对端单连接在途数达到 `max_in_flight` 上限 |
 | `AuthFailed` | `mesh_auth_failed` | `NotExecuted` | `401` | 握手 PSK 验签、协议版本、时间戳或首帧校验失败 |
-| `PeerNotAllowed` | `mesh_peer_not_allowed` | `NotExecuted` | `403` | 对端 `app_slug` 不在本地 `allow_peers` 白名单中 |
+| `PeerNotAllowed` | `mesh_peer_forbidden` | `NotExecuted` | `403` | 对端 `app_slug` 不在本地 `allow_peers` 白名单中 |
 | `FrameTooLarge` | `mesh_frame_too_large` | `NotExecuted` | `413` | 编码后帧大小超过 `max_frame_bytes` 上限 |
-| `Config` | `mesh_config_invalid` | `NotExecuted` | `400` | Mesh 配置项缺失或非法 |
+| `Config` | `mesh_config_rejected` | `NotExecuted` | `400` | Mesh 配置项缺失或非法 |
 | `Encode` | `mesh_encode_failed` | `NotExecuted` | `400` | 本地请求载荷序列化失败 |
 | `Timeout` | `mesh_timeout` | `Indeterminate` | `504` | 请求已发出但在超时窗口内未收到回复，结局未知 |
 | `ConnectionLost` | `mesh_connection_lost` | `Indeterminate` | `502` | 请求已发出后底层连接断开或心跳超时，结局未知 |
@@ -226,7 +226,7 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 
 | 指标名 | 类型 | 标签 | 说明 |
 | --- | --- | --- | --- |
-| `kxed_mesh_connections_active` | Gauge | `direction`（`inbound` / `outbound`） | 当前活跃的 Mesh 对等连接数 |
+| `kxed_mesh_connections` | Gauge | `direction`（`inbound` / `outbound`） | 当前活跃的 Mesh 对等连接数 |
 | `kxed_mesh_handshakes_total` | Counter | `result`（`ok` / `rejected`） | 双向握手成功与拒绝次数 |
 | `kxed_mesh_calls_total` | Counter | `direction`、`outcome`（`ok` / `error` / `timeout` / `cancelled`） | 同步 RPC 调用次数统计 |
 | `kxed_mesh_notifies_total` | Counter | `direction`、`ack`（`true` / `false`） | 异步通知收发次数统计 |

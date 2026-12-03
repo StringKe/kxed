@@ -31,7 +31,7 @@ impl RemoteError {
 
     pub(crate) fn overloaded() -> Self {
         Self {
-            code: "mesh_overloaded".to_owned(),
+            code: "mesh_busy".to_owned(),
             status: StatusCode::SERVICE_UNAVAILABLE.as_u16(),
             message: "remote mesh peer reached max_in_flight limit".to_owned(),
             not_executed: true,
@@ -119,7 +119,7 @@ impl MeshError {
                 method: method.to_owned(),
             };
         }
-        if err.not_executed && err.code == "mesh_overloaded" {
+        if err.not_executed && err.code == "mesh_busy" {
             return Self::Overloaded {
                 peer: peer.to_owned(),
             };
@@ -137,13 +137,13 @@ impl CallFailure for MeshError {
         match self {
             Self::NotRegistered => "mesh_not_registered",
             Self::NotStarted => "mesh_not_started",
-            Self::PeerOffline { .. } => "mesh_peer_offline",
+            Self::PeerOffline { .. } => "mesh_peer_unavailable",
             Self::PeerDraining { .. } => "mesh_peer_draining",
-            Self::Overloaded { .. } => "mesh_overloaded",
+            Self::Overloaded { .. } => "mesh_busy",
             Self::AuthFailed { .. } => "mesh_auth_failed",
-            Self::PeerNotAllowed { .. } => "mesh_peer_not_allowed",
+            Self::PeerNotAllowed { .. } => "mesh_peer_forbidden",
             Self::FrameTooLarge { .. } => "mesh_frame_too_large",
-            Self::Config { .. } => "mesh_config_invalid",
+            Self::Config { .. } => "mesh_config_rejected",
             Self::Encode { .. } => "mesh_encode_failed",
             Self::Timeout { .. } => "mesh_timeout",
             Self::ConnectionLost { .. } => "mesh_connection_lost",

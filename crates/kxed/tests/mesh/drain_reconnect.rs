@@ -28,7 +28,7 @@ async fn rolling_drain_reroutes_new_calls_while_in_flight_call_completes() {
             "backend-1",
             vec![("caller", vec![caller_url.clone()])],
         ))
-        .handle_call("work.slow", move |_caller, tag: String| {
+        .with_call_handler("work.slow", move |_caller, tag: String| {
             let started = Arc::clone(&started_clone);
             let release = Arc::clone(&release_clone);
             async move {
@@ -37,7 +37,7 @@ async fn rolling_drain_reroutes_new_calls_while_in_flight_call_completes() {
                 Ok(format!("backend-1:{tag}"))
             }
         })
-        .handle_call("work.fast", |_caller, tag: String| async move {
+        .with_call_handler("work.fast", |_caller, tag: String| async move {
             Ok(format!("backend-1:{tag}"))
         });
     let backend_1 = start_peer("backend", backend_1_plugin).await;
@@ -50,7 +50,7 @@ async fn rolling_drain_reroutes_new_calls_while_in_flight_call_completes() {
             "backend-2",
             vec![("caller", vec![caller_url])],
         ))
-        .handle_call("work.fast", |_caller, tag: String| async move {
+        .with_call_handler("work.fast", |_caller, tag: String| async move {
             Ok(format!("backend-2:{tag}"))
         });
     let backend_2 = start_peer("backend", backend_2_plugin).await;
@@ -98,7 +98,7 @@ async fn rolling_drain_reroutes_new_calls_while_in_flight_call_completes() {
 async fn dialer_reconnects_automatically_after_peer_restart() {
     let target_plugin = MeshPlugin::new()
         .with_config(mesh_config(PSK_PRIMARY, &[], &[], "target-gen1", vec![]))
-        .handle_call("echo", |_caller, msg: String| async move {
+        .with_call_handler("echo", |_caller, msg: String| async move {
             Ok(format!("gen1:{msg}"))
         });
     let target_1 = start_node("target", None, target_plugin).await;
@@ -131,7 +131,7 @@ async fn dialer_reconnects_automatically_after_peer_restart() {
 
     let target_2_plugin = MeshPlugin::new()
         .with_config(mesh_config(PSK_PRIMARY, &[], &[], "target-gen2", vec![]))
-        .handle_call("echo", |_caller, msg: String| async move {
+        .with_call_handler("echo", |_caller, msg: String| async move {
             Ok(format!("gen2:{msg}"))
         });
     let target_2 = start_node("target", Some(fixed_addr), target_2_plugin).await;

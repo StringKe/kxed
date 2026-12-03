@@ -21,7 +21,7 @@ async fn bidirectional_stream_with_credit_backpressure_and_cancel() {
 
     let server_plugin = MeshPlugin::new()
         .with_config(srv_cfg)
-        .handle_stream(
+        .with_stream_handler(
             "events.echo",
             |_caller, prefix: String, mut stream| async move {
                 while let Some(item) = stream.recv::<String>().await.map_err(kxed::AppErr::from)? {
@@ -34,7 +34,7 @@ async fn bidirectional_stream_with_credit_backpressure_and_cancel() {
                 Ok(())
             },
         )
-        .handle_stream("events.hold", move |_caller, _req: String, mut stream| {
+        .with_stream_handler("events.hold", move |_caller, _req: String, mut stream| {
             let flag = Arc::clone(&cancel_flag);
             async move {
                 let res = stream.recv::<String>().await;
@@ -119,7 +119,7 @@ async fn auth_rejects_wrong_psk_and_unlisted_peer_but_accepts_previous_psk() {
             "hub-1",
             vec![],
         ))
-        .handle_call("ping", |_caller, msg: String| async move {
+        .with_call_handler("ping", |_caller, msg: String| async move {
             Ok(format!("pong:{msg}"))
         });
     let hub = start_node("hub", None, hub_plugin).await;

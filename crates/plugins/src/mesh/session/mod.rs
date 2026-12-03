@@ -184,7 +184,7 @@ pub(crate) async fn run_session(
 
     ctx.registry.register(session.clone());
     metrics::gauge!(
-        "kxed_mesh_connections_active",
+        "kxed_mesh_connections",
         "direction" => direction.as_label()
     )
     .increment(1.0);
@@ -203,7 +203,7 @@ pub(crate) async fn run_session(
     cleanup_session(&session);
     writer_handle.abort();
     metrics::gauge!(
-        "kxed_mesh_connections_active",
+        "kxed_mesh_connections",
         "direction" => direction.as_label()
     )
     .decrement(1.0);

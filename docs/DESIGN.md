@@ -59,7 +59,7 @@ flowchart LR
 - Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
 - Fabric 交给 Presence 适配：`UserPushError`
 - Security：`SecurityRejectReason`、`RateLimitError`、`RateQuotaError`
-- plugin（存储、认证与外呼）：`ObjectStoreError`、`TusError`、`AuthError`、`OAuthError`、`OtpError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`DeviceLeaseError`、`DrawError`、`LedgerError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`MailError`、`RollupError`、`SpreadsheetError`、`UnmarkedSourceWriteError`
+- plugin（存储、认证与外呼）：`ObjectStoreError`、`TusError`、`AuthError`、`OAuthError`、`OtpError`、`PasswordVerifyError`、`TotpError`、`AuthorizationError`、`CsrfError`、`CacheError`、`DeviceLeaseError`、`DrawError`、`LedgerError`、`BatchFlushError`、`BatchIngestError`、`DeviceError`、`JsonRpcClientError`、`MailError`、`MeshError`、`RollupError`、`SpreadsheetError`、`UnmarkedSourceWriteError`
 - plugin（开关、检索与会话）：`FeaturesError`、`IpError`、`RedisError`、`SearchError`、`NotifyError`、`WebPushError`、`FcmError`、`RollbackError`、`HttpClientError`、`SessionError`、`ParseSessionKeyError`、`SettingsError`、`SettingsFieldKind`、`StateMachineError`、`StoreError`、`ConsensusError`
 - Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）、`LiveError`、`CommandError`、`AttributeNameError`、`RuntimeError`（应用只按 `LIVECELL.md` 列出的变体判断），host adapter 的 `PageCallError` 与 `FlyAccountResourceError`
 - SDUI：`RecordError`、`TreeError`、`GlobalSearchError`

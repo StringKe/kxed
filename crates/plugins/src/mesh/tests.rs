@@ -80,7 +80,7 @@ fn hello_auth_supports_rotation_and_rejects_wrong_psk_or_allowlist() {
 }
 
 #[test]
-fn protocol_roundtrip_and_frame_size_limit() {
+fn protocol_round_trip_and_frame_size_limit() {
     let frame = MeshFrame::Call {
         id: 1,
         method: "invoices.create".to_owned(),
@@ -109,7 +109,7 @@ fn error_codes_and_failure_classes_are_strict() {
             MeshError::PeerOffline {
                 peer: "billing".to_owned(),
             },
-            "mesh_peer_offline",
+            "mesh_peer_unavailable",
             FailureClass::NotExecuted,
             StatusCode::SERVICE_UNAVAILABLE,
         ),
@@ -125,7 +125,7 @@ fn error_codes_and_failure_classes_are_strict() {
             MeshError::Overloaded {
                 peer: "billing".to_owned(),
             },
-            "mesh_overloaded",
+            "mesh_busy",
             FailureClass::NotExecuted,
             StatusCode::SERVICE_UNAVAILABLE,
         ),

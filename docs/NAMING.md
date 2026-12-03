@@ -116,7 +116,7 @@ SDUI 与 Fly 组件接收 `IntoClosure<bool>` 的条件开关固定两种正负�
 
 封闭词表与白名单汇总如下：
 
-域词：`auth`、`authentication`、`authorization`、`batch_ingest`、`cache`、`channel`、`command`、`component`、`consensus`、`cookies`、`csrf`、`database`、`device`、`device_lease`、`dispatch`、`event`、`feature`、`fly`、`http`、`http_client`、`inspect`、`ip`、`ledger`、`livecell`、`mail`、`maintenance`、`migration`、`notify`、`object_store`、`otp`、`password`、`policy`、`presence`、`push`、`rate_limit`、`redis`、`resident`、`rollups`、`rpc`、`search`、`seeder`、`session`、`settings`、`signature`、`spreadsheet`、`task`、`tenant`、`topic`、`totp`、`webhook`。
+域词：`auth`、`authentication`、`authorization`、`batch_ingest`、`cache`、`channel`、`command`、`component`、`consensus`、`cookies`、`csrf`、`database`、`device`、`device_lease`、`dispatch`、`event`、`feature`、`fly`、`http`、`http_client`、`inspect`、`ip`、`ledger`、`livecell`、`mail`、`maintenance`、`mesh`、`migration`、`notify`、`object_store`、`otp`、`password`、`policy`、`presence`、`push`、`rate_limit`、`redis`、`resident`、`rollups`、`rpc`、`search`、`seeder`、`session`、`settings`、`signature`、`spreadsheet`、`task`、`tenant`、`topic`、`totp`、`webhook`。
 
 情形词：`_unavailable`、`_not_found`、`_not_registered`、`_not_declared`、`_not_leader`、`_not_started`、`_missing`、`_required`、`_taken`、`_mismatch`、`_too_large`、`_too_long`、`_too_short`、`_exceeded`、`_exhausted`、`_timeout`、`_conflict`、`_violation`、`_failed`、`_panic`、`_internal`、`_busy`、`_draining`、`_rate_limited`、`_closed`、`_cancelled`、`_interrupted`、`_superseded`、`_expired`、`_stale`、`_lagged`、`_lost`、`_denied`、`_forbidden`、`_rejected`、`_unsupported`、`_unconfirmed`、`_indeterminate`、`_unknown`、`_not_executed`、`_partially_admitted`、`_settled`、`_business`。
 

@@ -71,7 +71,11 @@ impl MeshPlugin {
 
     /// 注册同步 RPC 处理器。
     #[must_use]
-    pub fn handle_call<Req, Resp, F, Fut>(mut self, method: impl Into<String>, handler: F) -> Self
+    pub fn with_call_handler<Req, Resp, F, Fut>(
+        mut self,
+        method: impl Into<String>,
+        handler: F,
+    ) -> Self
     where
         Req: DeserializeOwned + Send + 'static,
         Resp: Serialize + Send + 'static,
@@ -84,7 +88,7 @@ impl MeshPlugin {
 
     /// 注册异步通知处理器。
     #[must_use]
-    pub fn handle_notify<Evt, F, Fut>(mut self, topic: impl Into<String>, handler: F) -> Self
+    pub fn with_notify_handler<Evt, F, Fut>(mut self, topic: impl Into<String>, handler: F) -> Self
     where
         Evt: DeserializeOwned + Send + 'static,
         F: Fn(MeshCaller, Evt) -> Fut + Send + Sync + 'static,
@@ -96,7 +100,7 @@ impl MeshPlugin {
 
     /// 注册双向实时流处理器。
     #[must_use]
-    pub fn handle_stream<Req, F, Fut>(mut self, method: impl Into<String>, handler: F) -> Self
+    pub fn with_stream_handler<Req, F, Fut>(mut self, method: impl Into<String>, handler: F) -> Self
     where
         Req: DeserializeOwned + Send + 'static,
         F: Fn(MeshCaller, Req, MeshStream) -> Fut + Send + Sync + 'static,

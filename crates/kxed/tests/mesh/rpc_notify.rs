@@ -42,7 +42,7 @@ async fn forward_and_reverse_rpc_share_single_connection_with_cancel_propagation
 
     let billing_plugin = MeshPlugin::new()
         .with_config(mesh_config(PSK_PRIMARY, &[], &[], "billing-1", vec![]))
-        .handle_call("invoices.create", |caller, req: InvoiceReq| async move {
+        .with_call_handler("invoices.create", |caller, req: InvoiceReq| async move {
             Ok(InvoiceResp {
                 invoice_no: format!("INV-{}", req.order_id),
                 handled_by: "billing-1".to_owned(),
@@ -50,7 +50,7 @@ async fn forward_and_reverse_rpc_share_single_connection_with_cancel_propagation
                 custom_tag: caller.meta.get("x-test-tag").cloned(),
             })
         })
-        .handle_call("invoices.slow", |_caller, _req: InvoiceReq| async move {
+        .with_call_handler("invoices.slow", |_caller, _req: InvoiceReq| async move {
             tokio::time::sleep(SLOW_HANDLER_DELAY).await;
             Ok(InvoiceResp {
                 invoice_no: "LATE".to_owned(),
@@ -59,7 +59,7 @@ async fn forward_and_reverse_rpc_share_single_connection_with_cancel_propagation
                 custom_tag: None,
             })
         })
-        .handle_call("invoices.cancellable", move |_caller, _req: InvoiceReq| {
+        .with_call_handler("invoices.cancellable", move |_caller, _req: InvoiceReq| {
             let cancelled = Arc::clone(&cancelled_clone);
             let started = Arc::clone(&started_clone);
             async move {
@@ -90,7 +90,7 @@ async fn forward_and_reverse_rpc_share_single_connection_with_cancel_propagation
             "orders-1",
             vec![("billing", vec![mesh_url(billing.http_addr())])],
         ))
-        .handle_call("orders.lookup", |caller, order_id: String| async move {
+        .with_call_handler("orders.lookup", |caller, order_id: String| async move {
             Ok(format!("order:{order_id}:from:{}", caller.peer_slug))
         });
     let orders = start_peer("orders", orders_plugin).await;
@@ -212,14 +212,14 @@ async fn notify_notify_ack_and_broadcast_all_reach_multiple_replicas() {
             "worker-a",
             vec![("gateway", vec![mesh_url(gateway.http_addr())])],
         ))
-        .handle_notify("cache.invalidate", move |_caller, _evt: OrderEvent| {
+        .with_notify_handler("cache.invalidate", move |_caller, _evt: OrderEvent| {
             let c = Arc::clone(&ca);
             async move {
                 c.fetch_add(1, Ordering::SeqCst);
                 Ok(())
             }
         })
-        .handle_notify("order.paid", move |_caller, _evt: OrderEvent| {
+        .with_notify_handler("order.paid", move |_caller, _evt: OrderEvent| {
             let c = Arc::clone(&ac);
             async move {
                 c.fetch_add(1, Ordering::SeqCst);
@@ -237,7 +237,7 @@ async fn notify_notify_ack_and_broadcast_all_reach_multiple_replicas() {
             "worker-b",
             vec![("gateway", vec![mesh_url(gateway.http_addr())])],
         ))
-        .handle_notify("cache.invalidate", move |_caller, _evt: OrderEvent| {
+        .with_notify_handler("cache.invalidate", move |_caller, _evt: OrderEvent| {
             let c = Arc::clone(&cb);
             async move {
                 c.fetch_add(1, Ordering::SeqCst);
