@@ -68,6 +68,10 @@ pub mod livecell;
 #[cfg_attr(docsrs, doc(cfg(feature = "mail")))]
 pub mod mail;
 
+#[cfg(feature = "mesh")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mesh")))]
+pub mod mesh;
+
 #[cfg(feature = "notify")]
 #[cfg_attr(docsrs, doc(cfg(feature = "notify")))]
 pub mod notify;

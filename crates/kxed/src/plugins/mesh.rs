@@ -1,0 +1,7 @@
+pub use kxed_plugins::mesh::{
+    AppCtxMesh, MeshBroadcastFailure, MeshBroadcastReport, MeshCaller, MeshCapability, MeshClient,
+    MeshConfig, MeshDirection, MeshError, MeshPeerClient, MeshPeerConfig, MeshPeerInfo, MeshPlugin,
+    MeshStream, MeshStreamReceiver, MeshStreamSender, DEFAULT_MAX_FRAME_BYTES,
+    DEFAULT_MAX_IN_FLIGHT, DEFAULT_MESH_PATH, DEFAULT_STREAM_INITIAL_CREDITS,
+    MESH_PROTOCOL_VERSION, MESH_SUBPROTOCOL, MIN_FRAME_BYTES, MIN_PSK_BYTES,
+};

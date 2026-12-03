@@ -131,3 +131,10 @@ for file in fingerprint-*.txt; do diff -u "$(ls fingerprint-*.txt | head -n 1)" 
 
 > [!TIP]
 > 增加实例提升的是整体并发接入与后台队列吞吐，不会自动把单个请求内的串行大循环拆到多机并行（单作业并行分片请使用 `Map` / `MapReduce`）。容量压测请在 Linux 容器或独立物理机上进行，基准与上限见 [当前性能结果](PERFORMANCE.md) 与 [容量与期限上限](LIMITS.md)。
+
+## 跨应用内网互联
+
+本文前文所述 `Fabric` 仅用于**同一应用**的多个实例组成集群（共享同一份二进制与 `app.slug`）。若同一私网内有多个**不同 `kxed` 应用**需要互相调用（例如网关服务调用计费或库存服务），请勿将不同应用混入同一 Fabric 集群，而应启用 `mesh` feature 并注册 `MeshPlugin`：
+
+- 通过 `[mesh]` 配置主/旧预共享密钥（`psk` / `previous_psks`）、`allow_peers` 白名单与按需单向拨号 `peers.<slug>.urls`，建链后正反向完全对等。
+- 在单条多路复用 WebSocket 长连接上直接发起同步 RPC、异步通知、全实例扇出与带信用背压的双向实时流，并自动联动 `Plugin::begin_drain` 滚动排水切流与指数退避重连，详见 [内网双向对等互联](../crates/plugins/docs/MESH.md)。

@@ -11,7 +11,7 @@ kxed 是单二进制同构 Rust 后端框架：HTTP、WebSocket、业务 TCP/UDP
 
 - **单实例与多实例同一套写法**：`N=1` 是标准单机后端实例；横向扩充相同实例只增加执行容量，不改变业务 API、函数签名或错误类型。
 - **集群路由内部化**：节点发现、网格连接、`NodeId`、`tell`、`ask` 与选主均封闭在内部底座中，不进入 `kxed::prelude` 业务编程面。
-- **可选界面与官方插件共处一包**：浏览器服务端界面栈（Livecell 实时组件、SDUI 通用组件库、Fly 后台面板）与 30 个官方插件（安全、认证授权、会话、数据库、检索、缓存、Redis、对象存储、通知、可靠推送、出站 HTTP、模板、多语言、动态设置、功能开关、IP、公平随机、设备租约、状态机、复式账本、Raft 共识、OpenAPI 及 TS / Java / PHP / gRPC / MCP 桥接）均通过 feature 按需选入，共用同一套生命周期与配置模型。
+- **可选界面与官方插件共处一包**：浏览器服务端界面栈（Livecell 实时组件、SDUI 通用组件库、Fly 后台面板）与 31 个官方插件（安全、认证授权、会话、数据库、检索、缓存、Redis、对象存储、通知、可靠推送、出站 HTTP、内网双向互联、模板、多语言、动态设置、功能开关、IP、公平随机、设备租约、状态机、复式账本、Raft 共识、OpenAPI 及 TS / Java / PHP / gRPC / MCP 桥接）均通过 feature 按需选入，共用同一套生命周期与配置模型。
 
 kxed 明确不做以下类型的产品：
 
@@ -582,6 +582,7 @@ flowchart TD
 | `redis*`、`cluster-backends` | `RedisPlugin` | `redis` | Fred 连接池、超时与健康检查、TLS/Sentinel/副本支持（`redis.url` 为空串时静默跳过）；`cluster-backends` 展开全部 8 项 Redis 后端（`redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis`、`batch-ingest-redis`） |
 | `object-store`、`object-store-tus`、`livecell-object-store` | `ObjectStorePlugin::new()` / `with_stores` | `object_store` | 对接 S3 兼容桶或本地目录，支持多块具名盘 `disks`、镜像双写、流式分片传输、Range 下载、图片缩略图生成与 TUS 1.0 断点续传协议 |
 | `http-client` | `HttpClientPlugin::new()` | `http_client` | 共享出站连接池，自动透传 `x-request-id` 与 `traceparent` 并受当前 `AppCtx::deadline()` 约束，测试期自动接入 `HttpFake` |
+| `mesh` | `MeshPlugin::new()` | `mesh` | 多 kxed 应用内网全双工 WebSocket 对等互联（默认 `/_mesh/v1`，子协议 `kxed-mesh-v1`），支持同步 RPC、异步通知、全实例扇出、信用背压双向流、PSK 轮转与滚动排水切流 |
 | `templates`、`templates-autoreload` | `TemplatesPlugin` | `templates` | MiniJinja 模板渲染，按后缀自动开启 HTML/XML 转义并设置对应 `Content-Type`，支持自定义 HTML 错误页 |
 | `openapi` | `OpenApiPlugin::new()` | `openapi` | 聚合 `Router::api` 路由与对外 procedure 生成 OpenAPI 3.1 JSON、Scalar 文档页及 `/asyncapi.json` |
 | `inspect` | `InspectPlugin::new()` | `inspect` | 内存环形缓冲记录最近请求与脱敏 SQL，在独立运维端口挂载 `GET /inspect/requests` |
@@ -669,6 +670,9 @@ flowchart TD
 | `BatchIngestError` | `Overloaded`、`Draining`、`DeadlineExceeded`、`BackendUnavailable`、`Closed`（均为 `NotExecuted`） | 503 | `batch_ingest_busy`、`batch_ingest_draining`、`batch_ingest_timeout`、`batch_ingest_unavailable`、`batch_ingest_closed` |
 | `BatchIngestError` | `PayloadTooLarge`、`PipelineNotFound`、`PipelineTypeMismatch`、`Serialization`、`NotRegistered`（均为 `Settled`） | 413、500、500、500、500 | `batch_ingest_too_large`、`batch_ingest_not_found`、`batch_ingest_mismatch`、`encode_failed`、`state_not_registered` |
 | `DeviceError` | `InvalidRules`、`DigestMismatch`、`RulesIo`、`UpdateFailed` | 422、502、500、500 | `device_invalid_rules`、`device_digest_mismatch`、`device_rules_failed`、`device_update_failed` |
+| `MeshError` | `NotRegistered`、`NotStarted` / `PeerOffline` / `PeerDraining` / `Overloaded`、`AuthFailed`、`PeerNotAllowed`、`FrameTooLarge`、`Config` / `Encode`（均为 `NotExecuted`） | 500、503、401、403、413、400 | `mesh_not_registered`、`mesh_not_started`、`mesh_peer_offline`、`mesh_peer_draining`、`mesh_overloaded`、`mesh_auth_failed`、`mesh_peer_not_allowed`、`mesh_frame_too_large`、`mesh_config_invalid`、`mesh_encode_failed` |
+| `MeshError` | `Timeout` / `Cancelled`、`ConnectionLost`（请求已发出但结局未知，均为 `Indeterminate`） | 504、502 | `mesh_timeout`、`mesh_cancelled`、`mesh_connection_lost` |
+| `MeshError` | `Remote`、`MethodNotFound`、`Decode` / `StreamClosed` / `Protocol`（均为 `Settled`） | 透传、404、502 | `mesh_remote_failed`、`mesh_method_not_found`、`mesh_decode_failed`、`mesh_stream_closed`、`mesh_protocol_failed` |
 | `MailError` | `AttachmentUnavailable`、`DeadlineExceeded`、`Unavailable`、`Transient`（均为 `NotExecuted`） | 503 | `mail_attachment_unavailable`、`mail_deadline_exceeded`、`mail_unavailable` |
 | `MailError` | `Timeout`、`Interrupted`（发信在途超时或中断，均为 `Indeterminate`） | 504、502 | `mail_timeout`、`mail_interrupted` |
 | `MailError` | `InvalidRequest`、`AttachmentNotFound`、`AttachmentFailed`、`TemplateFailed`、`Rejected`（均为 `Settled`） | 400、404、500、500、502 | `mail_invalid_request`、`mail_attachment_not_found`、`mail_attachment_failed`、`mail_template_failed`、`mail_rejected` |

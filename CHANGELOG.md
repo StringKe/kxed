@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **多 kxed 应用内网双向对等互联插件（`kxed`、`kxed-plugins`：`mesh`）**：
+  - 新增 `MeshPlugin`、`MeshCapability`、`AppCtxMesh`（`ctx.mesh()`）、`MeshClient`、`MeshPeerClient`、`MeshStream`（含 `MeshStreamSender` / `MeshStreamReceiver`）、`MeshConfig` / `MeshPeerConfig`、`MeshCaller`、`MeshDirection`、`MeshPeerInfo`、`MeshBroadcastReport` / `MeshBroadcastFailure` 与 `MeshError`。
+  - 在默认 `/_mesh/v1`（子协议 `kxed-mesh-v1`）单条全双工对称多路复用 WebSocket 上同时承载同步 RPC（`handle_call` / `call`，带超时与 drop 取消传播）、异步通知与确认（`handle_notify` / `notify` / `notify_ack`）、全实例扇出（`broadcast_all`）与信用背压双向实时流（`handle_stream` / `open_stream`），建链后正反向完全对等。
+  - 内置 `blake3` keyed-MAC 双向握手、60 秒时钟窗口、`allow_peers` 白名单与 `previous_psks` 无停机密钥轮转；联动 `Plugin::begin_drain` 广播 `Drain` 控制帧实现滚动排水切流，并在断线时按 `reconnect_backoff` 轮询指数退避重连。
 - **多 Host 路由与多套 I18n / 模板分层隔离（`kxed-core`、`kxed`、`kxed-plugins`）**：
   - `kxed-core` / `kxed::http` / `kxed::prelude` 新增 `SiteTemplatePolicy`（`namespace`、`error_pages`、`is_empty`、`merge_overlay`），扩展 `SiteLocalePolicy.catalog` 与 `SitePolicy` 链式方法 `with_template_namespace`、`with_error_pages_dir`、`with_locale_catalog`（支持 Host 与路径前缀策略叠加），并新增 `AppCtx::site_policy()`。
   - `templates` 插件新增 `SiteTemplatesConfig`（`[templates.sites.<namespace>]` 的 `dir`、`error_pages`、`fallback_to_default`）与 `TemplatesPlugin::with_site_dir` / `with_site_embedded` / `with_site_fallback`，新增 `Templates::render_for_site` / `render_block_for_site`（常规渲染自动感知请求 `SitePolicy.template.namespace`，兼容 `templates-autoreload`），`HttpStage::ErrorPages` 支持按站点品牌错误页目录逐级回退，请求上下文中间件前置至 `HostDispatch` 之前覆盖全部域名路由树。

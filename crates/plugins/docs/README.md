@@ -96,6 +96,7 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 | [邮件客户端（`mail`）](MAIL.md) | `mail` / `mail-imap` / `mail-pop3` | 异步 SMTP（多账号与 `XOAUTH2`）、IMAP4rev1（`UID` 增量与 `IDLE`）与 POP3 客户端（rustls + ring），含入站 MIME 解析、对象存储附件与测试替身 |
 | [可靠补发（`reliable-push`）](RELIABLE-PUSH.md) | `reliable-push`、`reliable-push-redis`、`cluster-backends` | `delivery = reliable` 订阅的序号分配与断线补发日志，支持内存或 Redis 后端 |
 | [出站 HTTP（`http-client`）](HTTP-CLIENT.md) | `http-client` | 受请求与任务剩余期限约束的出站 HTTP 连接池，内置 SSRF 防护、状态码映射与测试替身 `HttpFake` |
+| [内网双向互联（`mesh`）](MESH.md) | `mesh` | 多 kxed 应用间基于全双工 WebSocket 的对等互联，支持同步 RPC、异步通知、全实例扇出、双向实时流、PSK 轮转与滚动排水切流 |
 
 ### API 与客户端
 

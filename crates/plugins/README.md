@@ -1,6 +1,6 @@
 # kxed-plugins
 
-`kxed-plugins` 汇聚了 `kxed` 框架的全部 30 个官方插件，默认不启用任何 feature（`default = []`）。每个插件按 Cargo feature 独立开启，专属第三方依赖均通过 `optional = true` 与 `dep:` 绑定，未启用的插件不参与编译也不拉取其依赖。
+`kxed-plugins` 汇聚了 `kxed` 框架的全部 31 个官方插件，默认不启用任何 feature（`default = []`）。每个插件按 Cargo feature 独立开启，专属第三方依赖均通过 `optional = true` 与 `dep:` 绑定，未启用的插件不参与编译也不拉取其依赖。
 
 - 文档与官网：[https://kxed.dev](https://kxed.dev)
 - 源代码仓库：[https://github.com/StringKe/kxed](https://github.com/StringKe/kxed)
@@ -23,6 +23,7 @@
 | `ip` | `ip` | GeoIP 查询与库热更新 | `ip-update` |
 | `ledger` | `ledger` | 复式记账与不可变账本 | `ledger-sql` |
 | `livecell` | `livecell` | Livecell 服务端实时界面宿主插件 | `livecell-sdui`, `livecell-fly`, `livecell-fly-seaorm`, `livecell-auth`, `livecell-authz`, `livecell-security`, `livecell-object-store`, `testing` |
+| `mesh` | `mesh` | 多 kxed 应用内网双向对等互联（RPC、通知、广播与双向流） | 无 |
 | `notify` | `notify` | 站内信、邮件与 Webhook 通知投递 | `notify-http` |
 | `object_store` | `object-store` | 本地与 S3 对象存储与直传 | `object-store-multipart`, `object-store-s3` |
 | `openapi` | `openapi` | OpenAPI / AsyncAPI 文档与 Scalar 交互页 | 无 |

@@ -78,6 +78,7 @@ livecell-object-store = ["livecell", "object-store", "kxed-plugins/livecell-obje
 mail = ["dep:kxed-plugins", "kxed-plugins/mail"]
 mail-imap = ["mail", "kxed-plugins/mail-imap"]
 mail-pop3 = ["mail", "kxed-plugins/mail-pop3"]
+mesh = ["dep:kxed-plugins", "kxed-plugins/mesh"]
 notify = ["dep:kxed-plugins", "kxed-plugins/notify"]
 notify-fcm = ["notify", "http-client", "kxed-plugins/notify-fcm"]
 notify-webpush = ["notify", "http-client", "kxed-plugins/notify-webpush"]

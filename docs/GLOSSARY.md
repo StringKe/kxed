@@ -20,7 +20,7 @@
 | gossip | 节点之间周期性交换存活心跳的协议，让每台机器实时知道集群里有哪些节点在线 | [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md) |
 | HRW | 一致性哈希选主算法：所有节点对同一业务 ID 独立算分，最高分节点即为唯一负责人，无需中心选主 | [RESIDENT 第 5.1 节](../crates/runtime/docs/RESIDENT.md#51-候选集与-hrw) |
 | membership | 当前集群在线节点的集合，由 gossip 心跳自动维护 | [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md) |
-| mesh | 在线节点之间两两建立的加密 TCP 连接网格，跨节点转发请求和推送消息都走它 | [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md) |
+| mesh | 在线节点之间两两建立的加密 TCP 连接网格，跨节点转发请求和推送消息都走它（另见跨应用互联插件 `MeshPlugin`，区别见[多义词](#mesh)） | [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md) |
 | owner | 当前负责某个 Resident（如聊天室 `lobby`）的那台节点；请求打到其他节点时框架自动转发给它 | [多实例集群](guide/16-cluster.md) |
 | Plugin | 具备标准启动与优雅停机生命周期的功能模块，数据库、认证、缓存等官方能力均以插件接入 | [Plugin 指南](../crates/core/docs/PLUGIN.md) |
 | PSK | 配置项 `fabric.psk`，集群节点间加密通信共用的预共享密钥（至少 32 字节，跨机器部署必填） | [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md) |
@@ -100,6 +100,7 @@
 | ConsensusEngine、RaftEngine、StandaloneEngine、StateMachine、KvStateMachine、KvCommand、KvQuery、KvQueryResponse、KvResponse、ClientRequestId | 共识协议引擎与确定性状态机：`ConsensusEngine` 内置多节点 `RaftEngine` 与单机 `StandaloneEngine`，驱动 `StateMachine`（内置 `KvStateMachine`、`KvCommand`、`KvResponse`、`KvQuery`、`KvQueryResponse`）并按 `ClientRequestId` 幂等去重 | [consensus README](../crates/plugins/docs/CONSENSUS.md) |
 | LogStore、MemoryLogStore、FileWalLogStore、log_store_contract_tests、LogEntry、EntryPayload、CommittedEntry、LogId、LogIndex、Term、VoteState、Snapshot、SnapshotMeta | 共识持久化日志与快照契约：`LogStore`（内存 `MemoryLogStore` 与顺序追加 `FileWalLogStore`，契约套件 `log_store_contract_tests`）保存 `Term`、`VoteState`、`LogEntry`（`LogId`、`LogIndex`、`EntryPayload`）、`CommittedEntry` 及 `Snapshot`（`SnapshotMeta`） | [consensus README](../crates/plugins/docs/CONSENSUS.md) |
 | ConsensusTransport、TcpConsensusTransport、InMemoryTransport、FaultNetwork、ConsensusRpc、ConsensusRpcResponse、RpcHandler | 共识节点间传输契约：`ConsensusTransport` 经 `RpcHandler` 收发 `ConsensusRpc` / `ConsensusRpcResponse`，内置私网 TCP `TcpConsensusTransport` 及支持故障注入的 `InMemoryTransport` / `FaultNetwork` | [consensus README](../crates/plugins/docs/CONSENSUS.md) |
+| MeshPlugin、MeshConfig、MeshPeerConfig、MeshCapability、AppCtxMesh、MeshClient、MeshPeerClient、MeshStream、MeshStreamSender、MeshStreamReceiver、MeshCaller、MeshDirection、MeshPeerInfo、MeshBroadcastReport、MeshBroadcastFailure、MeshError | 多应用内网双向对等互联插件：注册 `MeshPlugin`（`MeshConfig`、`MeshPeerConfig`、`MeshCapability`）后经 `AppCtxMesh` 取 `MeshClient` / `MeshPeerClient` 发起同步 RPC、通知、`broadcast_all`（`MeshBroadcastReport` / `MeshBroadcastFailure`）与双向流 `MeshStream`（`MeshStreamSender` / `MeshStreamReceiver`），对端收 `MeshCaller`（错误 `MeshError`） | [mesh README](../crates/plugins/docs/MESH.md) |
 | kxed-utils、EncodingError、DecompressError、CipherError、TimeError、IdError、GraphError、CidrError | Layer 0 通用纯算法与工具包（`kxed::utils`）的错误类型，涵盖编码解码、有界解压、纯 Rust 对称与 RSA 加解密、时间解析分桶、ID 生成、图算法与 CIDR 解析 | [kxed-utils README](../crates/utils/README.md) |
 | BucketIter、KeyedDiff、LruCache、UnionFind、BackoffPolicy、JitterMode、TokenBucket、TokenBucketOutcome、Retryable、CidrSet、JsonRedactor、RedactOptions、RsaPublicKey、RsaPrivateKey | `kxed-utils` 核心工具结构：时间分桶迭代器、键值差异、有界 LRU 缓存、并查集、指数退避与令牌桶、CIDR 集合、JSON 路径脱敏器及纯 Rust RSA 密钥包装 | [kxed-utils README](../crates/utils/README.md) |
 | Desktop、SnapshotPlugin、Keychain | Tauri 桌面端三大集成组件：`Desktop` 校验窗口并分发 IPC，`SnapshotPlugin` 同步云端登录态供本机离线/混合调用，`Keychain` 将登录令牌安全存入操作系统钥匙串 | [kxed-tauri](../desktop/README.md) |
@@ -661,6 +662,13 @@
 - **子任务键（`ChildKey`）与亲和键**：Map 分片子任务的唯一名，以及让任务贴近指定 Resident 节点运行的路由键。
 - **投递键（`TaskCtx::delivery_key()`）**：任务函数内部拿到的稳定去重键，调外部支付/发信 API 时传给对方防重。
 - **wire 键（`TaskSpec::KEY`）**：框架对声明名字自动计算的 64 位数字哈希。
+
+### mesh
+
+区分同应用集群底层连接网与跨应用内网互联插件：
+
+- **Fabric 底层节点网格（`mesh`）**：同一应用多实例之间两两建立的加密 TCP 全连接会话网，对业务透明，供 Resident、Task、Event 与 Presence 内部转发（见 [Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md)）。
+- **跨应用内网双向互联插件（`MeshPlugin`）**：多个不同 `kxed` 应用之间在 `/_mesh/v1` 建立全双工 WebSocket 长连接，承载同步 RPC、异步通知、实例扇出与信用背压双向流（见 [内网双向对等互联](../crates/plugins/docs/MESH.md)）。
 
 ### notify
 
