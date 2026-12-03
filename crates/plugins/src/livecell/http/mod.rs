@@ -27,7 +27,7 @@ pub(super) use admit::{admit, peer_addr, proxied_client, rejection_response, Cal
 pub(super) use command::raw_message_payload;
 use command::{command, Target};
 pub use page::not_found_page;
-pub(crate) use page::PageCsp;
+pub(crate) use page::{LayoutExtraHead, PageCsp};
 pub(super) use reply::{
     failure_response, json_bytes, protocol_error_response, retry_after, status_with_cookie,
 };

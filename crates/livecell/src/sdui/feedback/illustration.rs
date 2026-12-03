@@ -48,6 +48,13 @@ fn subject(status: ResultStatus) -> Option<String> {
         ResultStatus::ServerError => {
             format!("<path {SOFT} d=\"M108 46 L84 78 H100 L92 102 L118 68 H102 Z\"/>")
         }
+        ResultStatus::Warning => format!(
+            concat!(
+                "<circle {soft} cx=\"100\" cy=\"74\" r=\"22\"/>",
+                "<path d=\"M100 62 V75 L109 80\"/>",
+            ),
+            soft = SOFT,
+        ),
         _ => return None,
     };
     Some(body)

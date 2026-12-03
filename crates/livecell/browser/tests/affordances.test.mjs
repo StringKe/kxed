@@ -115,3 +115,29 @@ test('tabs directive roams focus with arrow keys, Home and End and Delete clicks
   })
   assert.deepEqual(failures, [])
 })
+
+test('shortcut ignores editable controls without modifiers and scopes to the topmost modal', async () => {
+  const body = `
+    <input id="field" type="text" />
+    <button id="bg-btn" type="button" data-livecell-shortcut='["s"]'>bg</button>
+    <div id="modal" role="dialog" aria-modal="true" hidden>
+      <button id="modal-btn" type="button" data-livecell-shortcut='["s"]'>modal</button>
+    </div>`
+  const failures = await within(body, async (page) => {
+    await page.evaluate(() => {
+      window.__clicks = { bg: 0, modal: 0 }
+      document.getElementById('bg-btn')?.addEventListener('click', () => (window.__clicks.bg += 1))
+      document.getElementById('modal-btn')?.addEventListener('click', () => (window.__clicks.modal += 1))
+    })
+    await page.focus('#field')
+    await page.keyboard.press('s')
+    assert.deepEqual(await page.evaluate(() => window.__clicks), { bg: 0, modal: 0 })
+    await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined))
+    await page.keyboard.press('s')
+    assert.deepEqual(await page.evaluate(() => window.__clicks), { bg: 1, modal: 0 })
+    await page.evaluate(() => document.getElementById('modal')?.removeAttribute('hidden'))
+    await page.keyboard.press('s')
+    assert.deepEqual(await page.evaluate(() => window.__clicks), { bg: 1, modal: 1 })
+  })
+  assert.deepEqual(failures, [])
+})

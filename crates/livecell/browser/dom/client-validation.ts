@@ -6,7 +6,8 @@ import { failingMessage, parseRules } from './validation-rules'
 const RULES = '[data-livecell-rules]'
 const FIELD = '[data-livecell-field]'
 const INVALID = 'kxed-field-invalid'
-const FOCUSABLE = 'input:not([type="hidden"]):not([hidden]):not([data-kxed-carrier]),select,textarea,button,[tabindex]'
+const FOCUSABLE = 'input:not([type="hidden"]):not([hidden]):not([data-kxed-carrier]),select,textarea,button,trix-editor,[tabindex]'
+const MODAL = '[role="dialog"][aria-modal="true"]'
 
 const detached = (carrier: HTMLElement) => carrier.hasAttribute('data-kxed-carrier') || (carrier instanceof HTMLInputElement && carrier.type === 'hidden')
 
@@ -47,9 +48,32 @@ export class ClientValidation {
     document.addEventListener('input', (event) => this.edit(event))
     document.addEventListener('change', (event) => this.edit(event))
     document.addEventListener('focusout', (event) => this.blur(event))
+    window.addEventListener('livecell:validation', () => this.scheduleFocusFirstInvalid())
     hooks.core('morph.updated', () => this.reapply())
     hooks.core('page.changed', () => this.reset())
     hooks.core('runtime.destroyed', () => this.reset())
+  }
+
+  private scheduleFocusFirstInvalid() {
+    const run = () => this.focusFirstInvalid()
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
+    else queueMicrotask(run)
+  }
+
+  private focusFirstInvalid() {
+    const modals = Array.from(document.querySelectorAll<HTMLElement>(MODAL)).filter(showing)
+    const scope: ParentNode = modals.length > 0 ? modals[modals.length - 1] : document
+    const candidates = Array.from(scope.querySelectorAll<HTMLElement>('[aria-invalid="true"]'))
+    for (const candidate of candidates) {
+      if (!visible(candidate)) continue
+      const target = focusTarget(candidate)
+      if (!target) continue
+      if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      }
+      target.focus()
+      return
+    }
   }
 
   // 值被程序改过（乐观选择、回滚）：与键入同样记为改过，正在显示的客户端错误随之重判。

@@ -122,7 +122,8 @@ export class KxedInteractions {
       // 没有 page root 的宿主页面（例如 Fly 导入页）没有页面连接，可缓存首屏在第一次交互之前也没有服务端 page，链接交给浏览器整页跳转。
       const root = document.querySelector<HTMLElement>('[data-livecell-page]')
       if (!root || root.dataset.livecellDetached !== undefined) return
-      if (!withinLivecellBase(url.pathname, root.dataset.livecellBase)) return
+      const base = root.dataset.livecellBase || (typeof root.querySelector === 'function' ? root.querySelector<HTMLElement>('[data-livecell-base]')?.dataset.livecellBase : undefined)
+      if (!withinLivecellBase(url.pathname, base)) return
       event.preventDefault()
       if (link.dataset.kxedBusy === 'true' || root.dataset.kxedLeaving !== undefined) return
       // 只改查询串的导航（表格排序、翻页、标签筛选）是页内刷新：忙碌写在链接上，由所在区块显示加载遮罩，不出全局进度条、不淡出内容区。

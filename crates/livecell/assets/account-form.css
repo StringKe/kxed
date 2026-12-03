@@ -1,5 +1,28 @@
 /* 原生账户表单：字段沿用 SDUI 的 .kxed-field 外壳与输入框规则，这里只排分组。每个表单是一个带标题的分组，分组之间用顶边线分隔，提交按钮在分组末尾左对齐。单表单页（登录、TOTP 校验）的主按钮撑满宽度。 */
 
+body.kxed-account-body {
+  margin: 0;
+}
+
+.kxed-password-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  cursor: pointer;
+}
+
+.kxed-password-toggle:hover {
+  color: var(--kxed-text);
+}
+
+.kxed-password-toggle:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset);
+}
+
 .kxed-account-form {
   display: grid;
   gap: var(--kxed-space-4);
@@ -68,8 +91,8 @@
   text-align: start;
 }
 
-/* 整页结果（403、404、500）在账户页的面板里只占自身高度，不按后台内容区的视口高度撑开。 */
-.kxed-account-page .kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"]) {
+/* 整页结果（403、404、500 与 data-full-page）在账户页的面板里只占自身高度，不按后台内容区的视口高度撑开。 */
+.kxed-account-page .kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"], [data-full-page="true"]) {
   min-height: 0;
 }
 

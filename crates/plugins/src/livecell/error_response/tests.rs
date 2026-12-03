@@ -232,6 +232,8 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
         viewer: &viewer,
         exits: &exits,
         theme: None,
+        extra_head: &[],
+        retry_href: "/",
     };
     let rtl_response =
         rtl_screen.mount_failure(MountError::Component(LiveError::not_found("missing")));
@@ -247,12 +249,15 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
     let mut ltr_headers = axum::http::HeaderMap::new();
     ltr_headers.insert(axum::http::header::ACCEPT, "text/html".parse().unwrap());
     ltr_headers.insert(axum::http::header::ACCEPT_LANGUAGE, "en".parse().unwrap());
+    let favicon = kxed_livecell::HeadTag::link("icon", "/favicon.svg");
     let ltr_screen = FirstScreen {
         runtime: &runtime,
         headers: &ltr_headers,
         viewer: &viewer,
         exits: &exits,
         theme: None,
+        extra_head: std::slice::from_ref(&favicon),
+        retry_href: "/",
     };
     let ltr_response =
         ltr_screen.mount_failure(MountError::Component(LiveError::not_found("missing")));
@@ -264,4 +269,17 @@ async fn first_screen_error_page_writes_lang_and_text_direction() {
         ltr_html.contains("<html lang=\"en\" dir=\"ltr\">"),
         "{ltr_html}"
     );
+    assert!(ltr_html.contains("/favicon.svg"), "{ltr_html}");
+    assert!(ltr_html.contains("Refresh page"), "{ltr_html}");
+
+    let busy_response = ltr_screen.status_failure(
+        StatusCode::TOO_MANY_REQUESTS,
+        axum::response::IntoResponse::into_response(StatusCode::TOO_MANY_REQUESTS),
+    );
+    let busy_bytes = axum::body::to_bytes(busy_response.into_body(), usize::MAX)
+        .await
+        .expect("busy body");
+    let busy_html = String::from_utf8(busy_bytes.to_vec()).expect("utf8");
+    assert!(busy_html.contains("429"), "{busy_html}");
+    assert!(busy_html.contains("Refresh page"), "{busy_html}");
 }

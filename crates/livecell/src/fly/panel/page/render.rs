@@ -138,10 +138,22 @@ impl Shell<'_> {
                 .to_html(),
             None => content,
         };
-        let layout = PanelLayout::make()
+        let base = match (
+            &self.shared.tenant_parameter,
+            ctx.viewer().and_then(|v| v.tenant()),
+        ) {
+            (Some(param), Some(tenant)) => {
+                self.shared.base.replace(&format!("{{{param}}}"), tenant)
+            }
+            _ => self.shared.base.clone(),
+        };
+        let mut layout = PanelLayout::make()
             .brand(self.shared.brand.clone())
             .navigation(self.navigation.clone())
             .child(content);
+        if !base.contains('{') {
+            layout = layout.base_path(base);
+        }
         let mut layout = self
             .shared
             .layout

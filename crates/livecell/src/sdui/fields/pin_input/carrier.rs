@@ -50,6 +50,7 @@ pub(in crate::sdui::fields) fn visible_attributes(prepared: &PreparedField<'_>) 
         .fold(prepared.control_attributes(), |attributes, name| {
             attributes.without(name)
         })
+        .data("livecell-invalid-for", &prepared.name)
 }
 
 /// 载体是带 `hidden` 的 text input 而不是 `type=hidden`：表单态恢复按 value 与 defaultValue 判脏，给 `type=hidden` 写 value 会同时改掉 defaultValue，用户改动就永远判不出来。

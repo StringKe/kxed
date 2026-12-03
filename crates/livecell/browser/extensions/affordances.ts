@@ -51,17 +51,48 @@ function settle(scope: ParentNode) {
   })
 }
 
+const EDITABLE = 'input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],trix-editor'
+const MODAL = '[role="dialog"][aria-modal="true"]'
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  if (target instanceof HTMLElement && target.isContentEditable) return true
+  return target.closest(EDITABLE) !== null
+}
+
+function isVisibleElement(element: Element): boolean {
+  if (element.closest('[hidden],[inert]')) return false
+  const probe = element as Element & { checkVisibility?: () => boolean }
+  if (typeof probe.checkVisibility === 'function' && !probe.checkVisibility()) return false
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const style = window.getComputedStyle(element)
+    if (style.display === 'none' || style.visibility === 'hidden') return false
+  }
+  return true
+}
+
+function activeModal(): Element | null {
+  const modals = Array.from(document.querySelectorAll(MODAL)).filter(isVisibleElement)
+  return modals.length > 0 ? modals[modals.length - 1] : null
+}
+
 // 每个带 data-livecell-shortcut 的元素声明一组按键绑定（JSON 字符串数组），命中任一条时阻止默认行为并点击它。
 function shortcut(event: KeyboardEvent) {
+  if (isEditableTarget(event.target) && !event.metaKey && !event.ctrlKey && !event.altKey) return
+  const modal = activeModal()
   const elements = document.querySelectorAll<HTMLElement>(SHORTCUT)
   for (let index = 0; index < elements.length; index += 1) {
     const element = elements[index]
+    if (modal && !modal.contains(element)) continue
+    if (element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true') continue
+    if (!isVisibleElement(element)) continue
     try {
       const bindings = JSON.parse(element.dataset.livecellShortcut || '[]')
       if (!Array.isArray(bindings)) throw new Error('Invalid Livecell shortcut bindings')
       if (!bindings.some((binding) => typeof binding === 'string' && matchesShortcut(binding, event))) continue
       event.preventDefault()
       element.click()
+      return
     } catch (error) {
       reportError(error)
     }

@@ -2211,7 +2211,7 @@ async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
 | `TotpDisableForm` | 关闭两步验证表单，校验当前密码或验证码二选一（错误统一挂在密码字段上） |
 | `SimplePage` | 登录等非侧栏页面的居中窄面板外壳（`wide()` 放宽至 44rem）；上述四个表单均提供 `schema()`、`validator()` 与 `submit(Action)` |
 | `AccountPage` | 原生账户页：`document(csrf)` 注入令牌；支持 `brand`、`Layout::theme_script()`、`headless()`、`user` 与 `workspace` + `card(label, html)` |
-| `AccountForm` / `AccountInput` | 组装原生 POST 表单与字段，`AccountInput` 区分 `new_password`、`current_password`、`checkbox` 与 `error` |
+| `AccountForm` / `AccountInput` | 组装原生 POST 表单与字段，`AccountInput` 区分 `new_password`、`current_password`（默认带可访问显隐切换）、`checkbox`、`helper` 与 `error` |
 
 - 运维找回边界：框架不内置邮件发送通道，不提供邮件重置密码或邮件 MFA；Fly 应用可通过运维命令 `fly user password` 与 `fly totp reset` 重置凭证，详见 [Fly 账户运维命令](FLY.md#账户运维命令)。
 

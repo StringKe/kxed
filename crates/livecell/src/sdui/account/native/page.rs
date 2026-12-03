@@ -223,7 +223,7 @@ impl AccountPage {
             .attr("lang", self.lang)
             .attr("dir", dir)
             .child(head)
-            .child(HtmlBody::new().attr("style", "margin:0").child(body))
+            .child(HtmlBody::new().class("kxed-account-body").child(body))
             .to_html();
         format!("<!doctype html>{}", html.__rendered())
     }

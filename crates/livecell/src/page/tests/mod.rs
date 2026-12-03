@@ -96,9 +96,16 @@ fn every_head_script_is_same_origin_and_the_theme_script_runs_synchronously_firs
 #[test]
 fn the_page_root_carries_the_mounted_notice_copy() {
     let page = mounted();
-    let html = Layout::new().document("copy", &page).to_html().unwrap();
-    let root = &html[html.find("<main").unwrap()..];
+    let html = Layout::new()
+        .with_base_path("/admin")
+        .document("copy", &page)
+        .to_html()
+        .unwrap();
+    let at = html.find("data-livecell-page=").unwrap();
+    let start = html[..at].rfind("<div ").unwrap();
+    let root = &html[start..];
     let root = &root[..root.find('>').unwrap()];
+    assert!(root.contains("data-livecell-base=\"/admin\""), "{root}");
     let mut written = 0;
     for (attribute, text) in page.notices.attributes() {
         assert!(root.contains(&format!("{attribute}=\"{text}\"")), "{root}");

@@ -31,9 +31,29 @@ pub(crate) struct FirstScreen<'a> {
     pub viewer: &'a Viewer,
     pub exits: &'a Exits,
     pub theme: Option<&'a kxed_livecell::HeadTag>,
+    pub extra_head: &'a [kxed_livecell::HeadTag],
+    pub retry_href: &'a str,
 }
 
 impl FirstScreen<'_> {
+    /// 首屏限流/过载或转发失败时，浏览器请求返回同风格结果页并保留 `Retry-After`；脚本与探针保持原 JSON 响应。
+    pub fn status_failure(&self, status: StatusCode, fallback: Response) -> Response {
+        if !self.wants_html() {
+            return fallback;
+        }
+        let retry = fallback
+            .headers()
+            .get(axum::http::header::RETRY_AFTER)
+            .cloned();
+        let mut response = self.page(status, None);
+        if let Some(retry) = retry {
+            response
+                .headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, retry);
+        }
+        response
+    }
+
     pub fn mount_failure(&self, error: MountError) -> Response {
         if !self.wants_html() {
             return mount_error_response(error);
@@ -122,6 +142,15 @@ impl FirstScreen<'_> {
         };
         let title = t(title);
         let detail = message.map_or_else(|| t(detail), str::to_string);
+        let transient = matches!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS
+                | StatusCode::INTERNAL_SERVER_ERROR
+                | StatusCode::BAD_GATEWAY
+                | StatusCode::SERVICE_UNAVAILABLE
+                | StatusCode::GATEWAY_TIMEOUT
+        );
+        let refresh = transient.then_some((self.retry_href, "livecell-failure-refresh"));
         let denied = matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN);
         let sign_in = denied
             .then_some(self.exits.sign_in.as_deref())
@@ -137,8 +166,9 @@ impl FirstScreen<'_> {
             .as_deref()
             .filter(|home| account.is_none_or(|(href, _)| href != *home))
             .map(|href| (href, "livecell-failure-home"));
-        let exits: Vec<Exit<'_>> = sign_in
+        let mut exits: Vec<Exit<'_>> = refresh
             .into_iter()
+            .chain(sign_in)
             .chain(account)
             .chain(home)
             .map(|(href, key)| Exit {
@@ -146,6 +176,12 @@ impl FirstScreen<'_> {
                 label: t(key),
             })
             .collect();
+        if exits.is_empty() {
+            exits.push(Exit {
+                href: self.retry_href,
+                label: t("livecell-failure-refresh"),
+            });
+        }
         let html = super::result::document(&super::result::ResultPage {
             lang: language.locale().as_str(),
             dir: language.locale().direction().as_str(),
@@ -154,6 +190,7 @@ impl FirstScreen<'_> {
             detail: &detail,
             exits: &exits,
             theme: self.theme,
+            extra_head: self.extra_head,
             brand: self.exits.brand.as_ref(),
         });
         let mut response = crate::livecell::session_cookie::page_response(html, None);

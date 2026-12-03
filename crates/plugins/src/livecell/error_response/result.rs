@@ -17,6 +17,7 @@ pub(super) struct ResultPage<'a> {
     pub detail: &'a str,
     pub exits: &'a [Exit<'a>],
     pub theme: Option<&'a kxed_livecell::HeadTag>,
+    pub extra_head: &'a [kxed_livecell::HeadTag],
     pub brand: Option<&'a kxed_livecell::Html>,
 }
 
@@ -33,6 +34,8 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
         _ => ResultStatus::ServerError,
     };
     let mut result = ResultView::make(status)
+        .status_code(input.status.as_u16().to_string())
+        .full_page()
         .page_heading()
         .title(input.title.to_string())
         .subtitle(input.detail.to_string());
@@ -71,6 +74,9 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
     if let Some(theme) = input.theme {
         page = page.head(theme.clone());
     }
+    for tag in input.extra_head {
+        page = page.head(tag.clone());
+    }
     if let Some(brand) = input.brand {
         page = page.brand(brand.clone());
     }
@@ -86,12 +92,10 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
 #[cfg(not(feature = "livecell-sdui"))]
 pub(super) fn document(input: &ResultPage<'_>) -> String {
     use kxed_livecell::elements::{
-        HtmlA, HtmlBody, HtmlH1, HtmlHead, HtmlHtml, HtmlMain, HtmlMeta, HtmlP, HtmlStyle,
-        HtmlTitle, ToHtml,
+        HtmlA, HtmlBody, HtmlDiv, HtmlH1, HtmlHead, HtmlHtml, HtmlMain, HtmlMeta, HtmlP, HtmlSpan,
+        HtmlStyle, HtmlTitle, ToHtml,
     };
     use kxed_livecell::{Assets, Html};
-
-    let _ = (input.status, input.brand);
 
     let links = input.exits.iter().enumerate().map(|(index, exit)| {
         let color = if index == 0 { "primary" } else { "default" };
@@ -101,10 +105,24 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
             .child(Html::text(&exit.label))
             .to_html()
     });
-    let main = HtmlMain::new()
+    let mut card = HtmlMain::new().class("kxed-simple-page-panel");
+    if let Some(brand) = input.brand {
+        card = card.child(
+            HtmlDiv::new()
+                .class("kxed-simple-page-brand")
+                .child(brand.clone()),
+        );
+    }
+    let main = HtmlDiv::new().class("kxed-simple-page").child(
+        card.child(
+            HtmlSpan::new()
+                .class("kxed-result-code")
+                .child(Html::text(&input.status.as_u16().to_string())),
+        )
         .child(HtmlH1::new().child(Html::text(input.title)))
         .child(HtmlP::new().child(Html::text(input.detail)))
-        .child(HtmlP::new().children(links));
+        .child(HtmlP::new().children(links)),
+    );
     let mut head = HtmlHead::new()
         .child(HtmlMeta::new().charset("utf-8"))
         .child(
@@ -114,7 +132,14 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
         )
         .child(HtmlTitle::new().child(Html::text(input.title)));
     let assets = Assets::livecell();
-    for name in ["tokens.css", "livecell.css", "buttons.css", "color.css"] {
+    for name in [
+        "tokens.css",
+        "livecell.css",
+        "buttons.css",
+        "color.css",
+        "account-page.css",
+        "feedback.css",
+    ] {
         if let Some(css) = assets.file(name) {
             head = head.child(HtmlStyle::new().child(Html::dangerously_from_raw(css)));
         }
@@ -122,11 +147,16 @@ pub(super) fn document(input: &ResultPage<'_>) -> String {
     if let Some(theme) = input.theme.and_then(|tag| tag.to_html().ok()) {
         head = head.child(Html::dangerously_from_raw(theme));
     }
+    for tag in input.extra_head {
+        if let Ok(rendered) = tag.to_html() {
+            head = head.child(Html::dangerously_from_raw(rendered));
+        }
+    }
     let document = HtmlHtml::new()
         .lang(input.lang.to_string())
         .dir(input.dir.to_string())
         .child(head)
-        .child(HtmlBody::new().child(main))
+        .child(HtmlBody::new().class("kxed-account-body").child(main))
         .to_html();
     format!("<!doctype html>{}", document.into_string())
 }

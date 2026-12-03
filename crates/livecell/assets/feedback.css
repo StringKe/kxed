@@ -23,8 +23,8 @@
   height: 100%;
 }
 
-/* 403、404、500 是整页结论：插画加状态码，整组在内容区里垂直居中，不贴在页面顶部。 */
-.kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"]) {
+/* 403、404、500 与显式整页结论（429/503 等）：插画加状态码，整组在内容区里垂直居中，不贴在页面顶部。 */
+.kxed-result:is([data-status="403"], [data-status="404"], [data-status="500"], [data-full-page="true"]) {
   box-sizing: border-box;
   align-content: center;
   min-height: calc(100dvh - var(--kxed-topbar-height) - 2 * var(--kxed-panel-gap, var(--kxed-space-5)));

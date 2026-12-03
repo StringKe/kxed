@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **HTTP 零配置浏览器默认 HTML 错误协商与 Livecell `FirstScreen` 闭环（`kxed-core`、`kxed`、`kxed-livecell`、`kxed-plugins`）**：
+  - 未注册自定义 `HttpStage::ErrorPages` 时，对浏览器导航请求（`GET`/`HEAD`、`Accept` 明确偏好 `text/html` 且非 `/_rpc`/`/api`/`/_livecell`/运维路径）自动将非 HTML 4xx/5xx 响应（含维护 503、限流 429、超时 504、panic 500 与默认 404）渲染为统一样式的自包含明暗自适应 HTML 兜底页；API/XHR/JSON 请求保持原始 `AppErr` 结构零破坏。
+  - `ResultView` 新增 `status_code(...)` 与 `full_page()`，`ResultStatus::Warning` 补充浏览器单色插画并支持 429/503 状态码胶囊与整页居中；Livecell `FirstScreen` 为 429/500/503/504 及根路径 `/` 无出口场景补原生刷新按钮，并经 `Layout::extra_head_tags()` 继承 `with_head` 注入的 favicon/meta。
+- **TOTP 本地 SVG 二维码与确认重试状态保留、原生账户页一致化（`kxed-livecell`、`kxed-plugins`）**：
+  - Fly TOTP 绑定页新增纯 Rust 零外部请求本地 SVG QR 码渲染；`totp-confirm` 输错一次性验证码后从会话保留态完整重绘二维码、`secret`、`uri` 与 `recovery_codes`，不再丢失登记信息。
+  - 移除 `AccountPage::document` 的 `<body style="margin:0">` 内联样式迁入 `account-page.css` / `account-form.css`；`AccountInput` 补齐 `.helper(...)` 与密码字段可访问显隐切换（`.revealable()` / `.reveal_labels(...)` 及 `theme.js` 零内联脚本委托）。
+- **Modal 独立滚动区、表单校验聚焦、快捷键作用域守卫与读屏/导航闭环（`kxed-livecell`）**：
+  - `.kxed-modal-panel` 改为 `max-height` 弹性列布局（头尾固定、`.kxed-modal-body` 独立 `overflow-y: auto`）。
+  - `affordances.ts` `shortcut()` 新增可编辑控件守卫（`input`/`textarea`/`select`/`[contenteditable]`/`trix-editor`）与顶层可见模态框作用域守卫。
+  - Modal 自动输出 `data-livecell-validate-scope` 与 `data-livecell-validate`；`TreeSelect`/`PinInput`/`MaskInput`/`RichText` 补齐 `data-livecell-invalid-for` 与 `trix-editor` 焦点选择器；`ClientValidation` 监听 `livecell:validation` 自动滚动并聚焦首个 `[aria-invalid="true"]` 控件；`ui-state.ts` 补齐 `change` 脏监听。
+  - 清理 `Layout::document` 与 `PanelLayout` 的双层嵌套 `<main>` 并新增跳过导航链接（`.kxed-sr-only-focusable` -> `#kxed-main-content`）；`Layout::with_base_path` 与 `PanelLayout::base_path` 输出 `data-livecell-base`，使 `nav-fallback.ts` 直接放行面板外原站链接。
+
 ### 修复
 
 - **Livecell 暗色主题 WCAG 1.4.11 非文本对比度与状态区分（`kxed-livecell`）**：

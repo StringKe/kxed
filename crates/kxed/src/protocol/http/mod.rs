@@ -6,6 +6,7 @@ mod client_source;
 pub(crate) mod compression;
 mod deadline;
 mod drive;
+pub(crate) mod error_page;
 pub(crate) mod error_report;
 mod etag;
 #[cfg(feature = "http2")]

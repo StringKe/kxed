@@ -1,6 +1,6 @@
 use super::forms::FieldIssue;
 use super::pages::Feedback;
-use super::{forms, pages, redirect, Failure, FlyAccounts, Words};
+use super::{forms, pages, qr, redirect, Failure, FlyAccounts, Words};
 use crate::auth::RevokeScope;
 use crate::livecell::fly::http::status;
 use crate::session::Session;
@@ -9,9 +9,19 @@ use axum::response::Response;
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
 use kxed_livecell::Viewer;
 use kxed_livecell::{
-    elements::{HtmlLi, HtmlP, HtmlPre, HtmlUl, ToHtml},
+    elements::{HtmlDiv, HtmlLi, HtmlP, HtmlPre, HtmlUl, ToHtml},
     Html,
 };
+use serde::{Deserialize, Serialize};
+
+/// 保存在当前会话里的待确认 TOTP 登记展示态：输错一次性验证码后仍完整保留二维码、密钥与恢复码。
+#[derive(Clone, Serialize, Deserialize)]
+struct PendingTotpDisplay {
+    subject: String,
+    secret: String,
+    uri: String,
+    recovery_codes: Vec<String>,
+}
 
 pub(super) async fn action(
     accounts: &FlyAccounts,
@@ -44,32 +54,17 @@ pub(super) async fn action(
                         .await
                 }
             };
-            let text = |key: &str| {
-                HtmlP::new()
-                    .class("kxed-account-note")
-                    .child(Html::text(&words.t(key)))
-                    .to_html()
+            let display = PendingTotpDisplay {
+                subject: viewer.subject().unwrap_or_default().to_owned(),
+                secret: enrollment.secret,
+                uri: enrollment.uri,
+                recovery_codes: enrollment.recovery_codes,
             };
-            let codes = HtmlUl::new()
-                .class("kxed-recovery-codes")
-                .children(enrollment.recovery_codes.iter().map(|code| {
-                    HtmlLi::new()
-                        .class("kxed-recovery-code")
-                        .child(Html::text(code))
-                        .to_html()
-                }))
-                .to_html();
-            let page = status::page(words, "fly-account-totp-enable", None)
-                .child(text("fly-account-totp-instructions"))
-                .child(
-                    HtmlPre::new()
-                        .child(Html::text(&enrollment.secret))
-                        .to_html(),
-                )
-                .child(HtmlPre::new().child(Html::text(&enrollment.uri)).to_html())
-                .child(text("fly-account-recovery-codes"))
-                .child(codes)
-                .form(confirmation_form(accounts, words, None));
+            session
+                .insert(super::session::PENDING_TOTP_KEY, &display)
+                .await?;
+            session.save().await?;
+            let page = enrollment_page(accounts, words, Some(&display), None, None);
             pages::render(page, session).await
         }
         "totp-confirm" => {
@@ -82,13 +77,19 @@ pub(super) async fn action(
                 Err(issue) => Err(Feedback::Field(issue)),
             };
             match result {
-                Ok(()) => {}
+                Ok(()) => {
+                    let _ = session.remove_value(super::session::PENDING_TOTP_KEY).await;
+                }
                 Err(Feedback::Account(error)) => {
-                    let page = confirmation(accounts, words, None, Some(error));
+                    let display = load_pending_display(session, viewer).await;
+                    let page =
+                        enrollment_page(accounts, words, display.as_ref(), None, Some(error));
                     return pages::render_error(page, session, error).await;
                 }
                 Err(Feedback::Field(issue)) => {
-                    let page = confirmation(accounts, words, Some(issue), None);
+                    let display = load_pending_display(session, viewer).await;
+                    let page =
+                        enrollment_page(accounts, words, display.as_ref(), Some(issue), None);
                     let mut response = pages::render(page, session).await?;
                     *response.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
                     return Ok(response);
@@ -158,14 +159,50 @@ fn disable_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), 
     Ok((password, code))
 }
 
-fn confirmation(
+async fn load_pending_display(session: &Session, viewer: &Viewer) -> Option<PendingTotpDisplay> {
+    let subject = viewer.subject()?;
+    let display = session
+        .get::<PendingTotpDisplay>(super::session::PENDING_TOTP_KEY)
+        .await
+        .ok()??;
+    (display.subject == subject).then_some(display)
+}
+
+fn enrollment_page(
     accounts: &FlyAccounts,
     words: &Words,
+    display: Option<&PendingTotpDisplay>,
     issue: Option<FieldIssue>,
     error: Option<AccountError>,
 ) -> AccountPage {
-    status::page(words, "fly-account-totp-enable", error)
-        .form(confirmation_form(accounts, words, issue))
+    let mut page = status::page(words, "fly-account-totp-enable", error);
+    if let Some(display) = display {
+        let text = |key: &str| {
+            HtmlP::new()
+                .class("kxed-account-note")
+                .child(Html::text(&words.t(key)))
+                .to_html()
+        };
+        let codes = HtmlUl::new()
+            .class("kxed-recovery-codes")
+            .children(display.recovery_codes.iter().map(|code| {
+                HtmlLi::new()
+                    .class("kxed-recovery-code")
+                    .child(Html::text(code))
+                    .to_html()
+            }))
+            .to_html();
+        page = page.child(text("fly-account-totp-instructions"));
+        if let Some(svg) = qr::render_svg(&display.uri, &words.t("fly-account-totp-enable")) {
+            page = page.child(HtmlDiv::new().class("kxed-totp-qr").child(svg).to_html());
+        }
+        page = page
+            .child(HtmlPre::new().child(Html::text(&display.secret)).to_html())
+            .child(HtmlPre::new().child(Html::text(&display.uri)).to_html())
+            .child(text("fly-account-recovery-codes"))
+            .child(codes);
+    }
+    page.form(confirmation_form(accounts, words, issue))
 }
 
 fn confirmation_form(

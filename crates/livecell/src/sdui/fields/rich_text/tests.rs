@@ -8,7 +8,7 @@ fn renders_the_trix_dom_contract() {
     assert!(html.contains("data-livecell-key=\"rich-text:body\""));
     assert!(html.contains("<trix-toolbar id=\"body-toolbar\" class=\"kxed-rich-text-toolbar\">"));
     assert!(html.contains(
-        "<trix-editor id=\"body\" class=\"kxed-input kxed-rich-text\" aria-labelledby=\"body-label\" input=\"body-value\" toolbar=\"body-toolbar\"></trix-editor>"
+        "<trix-editor id=\"body\" class=\"kxed-input kxed-rich-text\" aria-labelledby=\"body-label\" data-livecell-invalid-for=\"body\" input=\"body-value\" toolbar=\"body-toolbar\"></trix-editor>"
     ));
     assert!(html.contains(
         "<input id=\"body-value\" data-livecell-bind=\"field:body\" name=\"body\" type=\"hidden\" value=\"\" x-ref=\"richTextValue\">"
@@ -27,14 +27,16 @@ fn the_editor_is_named_by_a_derived_label_when_none_is_declared() {
         "{html}"
     );
     assert!(
-        html.contains("aria-labelledby=\"body-label\" input=\"body-value\""),
+        html.contains("aria-labelledby=\"body-label\" data-livecell-invalid-for=\"body\" input=\"body-value\""),
         "{html}"
     );
 
     let unlabelled = RichText::make("body").label("").render().into_string();
     assert!(!unlabelled.contains("<label"), "{unlabelled}");
     assert!(
-        unlabelled.contains("aria-label=\"body\" input=\"body-value\""),
+        unlabelled.contains(
+            "aria-label=\"body\" data-livecell-invalid-for=\"body\" input=\"body-value\""
+        ),
         "{unlabelled}"
     );
 }

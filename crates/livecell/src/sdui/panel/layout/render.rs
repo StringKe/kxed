@@ -7,7 +7,7 @@ use crate::sdui::panel::navigation::{render_navigation, sections, ResolvedNaviga
 use crate::sdui::panel::NavigationMode;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{
-    Html, HtmlAside, HtmlButton, HtmlDiv, HtmlH1, HtmlHeader, HtmlMain, HtmlP, ToHtml,
+    Html, HtmlA, HtmlAside, HtmlButton, HtmlDiv, HtmlH1, HtmlHeader, HtmlMain, HtmlP, ToHtml,
 };
 use std::borrow::Cow;
 
@@ -40,7 +40,17 @@ impl PanelLayout {
                 if self.fixed_header { "fixed" } else { "static" },
             )
             .data("kxed-content", self.width.name())
-            .attr("style", self.width.style());
+            .attr("style", self.width.style())
+            .child(
+                HtmlA::new()
+                    .class("kxed-sr-only-focusable")
+                    .href("#kxed-main-content")
+                    .child(Html::text(&ctx.sdui("sdui-panel-skip-to-content")))
+                    .to_html(),
+            );
+        if let Some(base) = &self.base_path {
+            root = root.data("livecell-base", base);
+        }
         if side.is_some() {
             root = root.data("kxed-sidebar", self.default_sidebar_state());
             if drawer {
@@ -235,6 +245,8 @@ impl PanelLayout {
             .child(self.schema.get(ctx).render(ctx))
             .children(self.children.clone());
         HtmlMain::new()
+            .id("kxed-main-content")
+            .tabindex(-1)
             .class(ElementKind::PANEL_CONTENT.default_classes())
             .child(inner.to_html())
             .to_html()

@@ -48,9 +48,12 @@
 
 .kxed-modal-panel {
   position: relative;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   width: min(var(--kxed-overlay-size), 100%);
-  overflow: visible;
+  max-height: calc(100dvh - 2 * var(--kxed-space-4));
+  overflow: hidden;
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-5);
@@ -88,6 +91,7 @@
 
 .kxed-modal-header {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: var(--kxed-space-2);
 }
@@ -119,7 +123,11 @@
 }
 
 .kxed-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
   margin-top: var(--kxed-space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .kxed-modal-body:empty {
@@ -128,6 +136,7 @@
 
 .kxed-modal-footer {
   display: flex;
+  flex-shrink: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--kxed-space-2);

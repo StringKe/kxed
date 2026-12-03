@@ -73,6 +73,7 @@ pub(super) fn editor(prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>, ids: &I
     HtmlElement::new("trix-editor")
         .with_attributes(attributes)
         .id(&ids.editor)
+        .data("livecell-invalid-for", &prepared.name)
         .attr("input", &ids.value)
         .attr("toolbar", &ids.toolbar)
         .to_html()

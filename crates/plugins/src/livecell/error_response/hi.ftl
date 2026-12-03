@@ -7,5 +7,6 @@ livecell-failure-unavailable-detail = सेवा व्यस्त है। 
 livecell-failure = पेज नहीं खुल सका
 livecell-failure-detail = यह पेज खोलते समय कुछ गड़बड़ हुई। दोबारा कोशिश करने के लिए रीफ़्रेश करें।
 livecell-failure-home = वापस होम पर जाएं
+livecell-failure-refresh = पेज रीफ़्रेश करें
 livecell-failure-account = टेनेंट बदलने के लिए अपने खाते पर जाएं
 livecell-failure-sign-in = जारी रखने के लिए साइन इन करें

@@ -29,6 +29,7 @@ pub struct PanelLayout {
     pub(super) collapsible: bool,
     pub(super) collapsed: bool,
     pub(super) sidebar_scope: Option<String>,
+    pub(super) base_path: Option<String>,
     pub(super) topbar: bool,
     pub(super) mode: NavigationMode,
     pub(super) fixed_header: bool,
@@ -67,6 +68,7 @@ impl PanelLayout {
             collapsible: true,
             collapsed: false,
             sidebar_scope: None,
+            base_path: None,
             topbar: true,
             mode: NavigationMode::Side,
             fixed_header: true,
@@ -170,6 +172,12 @@ impl PanelLayout {
     /// 把折叠偏好的本地记录按 `scope` 分开：同一域名下的几套面板各记各的，缺省折叠的面板不会被另一套面板的展开偏好盖掉。
     pub fn sidebar_scope(mut self, scope: impl Into<String>) -> Self {
         self.sidebar_scope = Some(scope.into());
+        self
+    }
+
+    /// 面板所属路径前缀（写入 `data-livecell-base`），供浏览器放行前缀外的原站链接。
+    pub fn base_path(mut self, base: impl Into<String>) -> Self {
+        self.base_path = Some(base.into());
         self
     }
 

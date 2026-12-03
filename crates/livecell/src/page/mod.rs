@@ -43,6 +43,7 @@ type DocumentTransform = Arc<dyn Fn(&mut Document) + Send + Sync>;
 #[derive(Clone)]
 pub struct Layout {
     endpoint: String,
+    base_path: Option<String>,
     assets: Assets,
     asset_base_url: Option<String>,
     html_transforms: Vec<HtmlTransform>,
@@ -55,6 +56,7 @@ impl Layout {
     pub fn new() -> Self {
         Self {
             endpoint: "/_livecell".to_owned(),
+            base_path: None,
             assets: Assets::livecell(),
             asset_base_url: None,
             html_transforms: Vec::new(),
@@ -66,6 +68,12 @@ impl Layout {
 
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
+        self
+    }
+
+    /// 声明页面所属 Livecell/Panel 前缀（写入根元素的 `data-livecell-base`），使浏览器点击前缀外的原站链接直接整页跳转。
+    pub fn with_base_path(mut self, base: impl Into<String>) -> Self {
+        self.base_path = Some(base.into());
         self
     }
 
@@ -133,15 +141,28 @@ impl Layout {
         self
     }
 
-    /// Layout 自己的样式与脚本 head 元素，URL 按 endpoint、本地覆盖与资产前缀算出，与 `document` 里的同一份。
+    /// Layout 自己的样式、脚本与 `with_head` 注入的 head 元素，URL 按 endpoint、本地覆盖与资产前缀算出，与 `document` 里的同一份。
     /// 没有页面连接的宿主页面（例如 Fly 导入页）据此加载主题脚本、runtime 与 Alpine，只让外壳的 Alpine 组件可用。
     pub fn head_tags(&self) -> Vec<HeadTag> {
         let exported = self.assets.source_keys();
-        self.assets.head_tags_with_base(&crate::asset::HeadUrls {
+        let mut tags = self.assets.head_tags_with_base(&crate::asset::HeadUrls {
             endpoint: &self.endpoint,
             base_url: self.asset_base_url.as_deref(),
             exported: &exported,
-        })
+        });
+        for transform in &self.head_transforms {
+            transform(&mut tags);
+        }
+        tags
+    }
+
+    /// 仅运行 `with_head` 回调产出的应用级 head 元素（favicon、meta、manifest 等），供错误页与独立账户页继承而不重复拉取完整脚本。
+    pub fn extra_head_tags(&self) -> Vec<HeadTag> {
+        let mut tags = Vec::new();
+        for transform in &self.head_transforms {
+            transform(&mut tags);
+        }
+        tags
     }
 
     /// 只取同步配色脚本的 head 元素：账户页、结果页这类没有 runtime 的宿主页面带上它，才跟随访客选过的明暗方案。
@@ -150,12 +171,15 @@ impl Layout {
     }
 
     pub fn document(&self, title: impl Into<String>, mounted: &MountedPage) -> Document {
-        let mut main = Slot::new("main", "main", mounted.html.clone())
+        let mut main = Slot::new("main", "div", mounted.html.clone())
             .attribute("data-livecell-page", &mounted.page)
             .attribute("data-livecell-connection", &mounted.connection)
             .attribute("data-livecell-csrf", &mounted.csrf)
             .attribute("data-livecell-revision", mounted.revision.to_string())
             .attribute("data-livecell-endpoint", &self.endpoint);
+        if let Some(base) = &self.base_path {
+            main = main.attribute("data-livecell-base", base);
+        }
         if let Some(guard) = &mounted.guard {
             main = main.attribute("data-livecell-guard", guard);
         }

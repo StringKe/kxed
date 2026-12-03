@@ -1,6 +1,6 @@
 //! 原生账户表单的输入项。标记与 SDUI 字段外壳同构：`.kxed-field` 包住 label、`.kxed-input-wrap` 与下方错误，勾选项是 `input.kxed-checkbox` 在前、label 在后，样式全部复用字段规则。
 
-use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlP, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlLabel, HtmlP, HtmlSpan, ToHtml};
 
 pub struct AccountInput {
     name: String,
@@ -9,6 +9,9 @@ pub struct AccountInput {
     autocomplete: &'static str,
     value: String,
     required: bool,
+    revealable: bool,
+    reveal_labels: Option<(String, String)>,
+    helper: Option<String>,
     error: Option<String>,
 }
 
@@ -26,22 +29,27 @@ impl AccountInput {
             autocomplete: "off",
             value: value.into(),
             required: false,
+            revealable: false,
+            reveal_labels: None,
+            helper: None,
             error: None,
         }
     }
 
-    /// 设置新密码的输入，浏览器据 `autocomplete="new-password"` 提示生成密码。
+    /// 设置新密码的输入，浏览器据 `autocomplete="new-password"` 提示生成密码，默认带可访问显隐切换。
     pub fn new_password(name: impl Into<String>, label: impl Into<String>) -> Self {
         Self::text(name, label, "")
             .kind("password")
             .autocomplete("new-password")
+            .revealable()
     }
 
-    /// 校验已有密码的输入，浏览器据 `autocomplete="current-password"` 填入已保存的密码。
+    /// 校验已有密码的输入，浏览器据 `autocomplete="current-password"` 填入已保存的密码，默认带可访问显隐切换。
     pub fn current_password(name: impl Into<String>, label: impl Into<String>) -> Self {
         Self::text(name, label, "")
             .kind("password")
             .autocomplete("current-password")
+            .revealable()
     }
 
     /// 勾选项，勾选时随表单提交 `name=1`，不勾选时不提交该字段。
@@ -59,6 +67,25 @@ impl AccountInput {
 
     pub fn required(mut self) -> Self {
         self.required = true;
+        self
+    }
+
+    /// 密码输入显示可访问的显隐切换按钮。
+    pub fn revealable(mut self) -> Self {
+        self.revealable = true;
+        self
+    }
+
+    /// 自定义显隐切换按钮的「显示 / 隐藏」文案。
+    pub fn reveal_labels(mut self, show: impl Into<String>, hide: impl Into<String>) -> Self {
+        self.revealable = true;
+        self.reveal_labels = Some((show.into(), hide.into()));
+        self
+    }
+
+    /// 输入框下方的辅助说明，并经 `aria-describedby` 关联给读屏。
+    pub fn helper(mut self, text: impl Into<String>) -> Self {
+        self.helper = Some(text.into());
         self
     }
 
@@ -98,11 +125,18 @@ impl AccountInput {
         } else if self.kind != "password" {
             input = input.attr("value", self.value);
         }
+        let helper_id = format!("{id}-helper");
         let error_id = format!("{id}-error");
+        let mut described_by = Vec::new();
+        if self.helper.is_some() {
+            described_by.push(helper_id.as_str());
+        }
         if self.error.is_some() {
-            input = input
-                .attr("aria-invalid", "true")
-                .attr("aria-describedby", &error_id);
+            input = input.attr("aria-invalid", "true");
+            described_by.push(error_id.as_str());
+        }
+        if !described_by.is_empty() {
+            input = input.attr("aria-describedby", described_by.join(" "));
         }
         let mut label = HtmlLabel::new()
             .attr("for", &id)
@@ -126,10 +160,33 @@ impl AccountInput {
                 .child(input)
                 .child(label)
         } else {
-            field
-                .child(label)
-                .child(HtmlDiv::new().class("kxed-input-wrap").child(input))
+            let mut wrap = HtmlDiv::new().class("kxed-input-wrap").child(input);
+            if self.kind == "password" && self.revealable {
+                let (show, hide) = self
+                    .reveal_labels
+                    .unwrap_or_else(|| ("Show".to_owned(), "Hide".to_owned()));
+                wrap = wrap.child(
+                    HtmlButton::new()
+                        .r#type("button")
+                        .class("kxed-input-suffix kxed-password-toggle")
+                        .attr("aria-controls", &id)
+                        .attr("aria-pressed", "false")
+                        .attr("aria-label", &show)
+                        .data("kxed-password-toggle", &id)
+                        .data("kxed-show-label", &show)
+                        .data("kxed-hide-label", &hide)
+                        .child(Html::text(&show)),
+                );
+            }
+            field.child(label).child(wrap)
         };
+        let helper = self.helper.map(|text| {
+            HtmlP::new()
+                .attr("id", helper_id)
+                .class("kxed-helper")
+                .child(Html::text(&text))
+                .to_html()
+        });
         let error = self.error.map(|message| {
             HtmlP::new()
                 .attr("id", error_id)
@@ -137,6 +194,6 @@ impl AccountInput {
                 .child(Html::text(&message))
                 .to_html()
         });
-        field.children(error).to_html()
+        field.children(helper).children(error).to_html()
     }
 }

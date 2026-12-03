@@ -169,6 +169,7 @@ sdui-subnav = Section
 sdui-breadcrumb = Breadcrumb
 sdui-panel-toggle-sidebar = Toggle sidebar
 sdui-panel-close-navigation = Close navigation
+sdui-panel-skip-to-content = Skip to main content
 sdui-panel-tabs = Opened pages
 sdui-panel-tab-close = Close
 sdui-panel-tabs-close-others = Close others

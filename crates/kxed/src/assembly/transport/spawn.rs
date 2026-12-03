@@ -248,6 +248,7 @@ impl TransportPlugin {
                 "public HTTP route graph construction panicked: {panic}"
             ))
         };
+        let has_error_pages = pipeline.has_error_pages();
         let public_spa_fallback = !self.serve.static_spas.is_empty() && !has_http_host_dispatch;
         let (user_router, separate) = catch_route_conflict(|| {
             let mut user_router = router.inner;
@@ -283,6 +284,11 @@ impl TransportPlugin {
         };
         let (user_router, separate) =
             crate::protocol::http::maintenance::guard(&runtime.plugin_state, user_router, separate);
+        let user_router = if has_error_pages {
+            user_router
+        } else {
+            crate::protocol::http::error_page::layer(user_router)
+        };
         // 压缩只套在业务 graph 上，合并进来的 operations 端点不压缩。
         let user_router = compression::layer(user_router, self.serve.compression.as_ref());
         catch_route_conflict(|| (health.merge(user_router), separate)).map_err(graph_panicked)

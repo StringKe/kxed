@@ -169,6 +169,7 @@ sdui-subnav = अनुभाग
 sdui-breadcrumb = ब्रेडक्रंब
 sdui-panel-toggle-sidebar = साइडबार टॉगल करें
 sdui-panel-close-navigation = नेविगेशन बंद करें
+sdui-panel-skip-to-content = मुख्य सामग्री पर जाएं
 sdui-panel-tabs = खुले पेज
 sdui-panel-tab-close = बंद करें
 sdui-panel-tabs-close-others = अन्य बंद करें

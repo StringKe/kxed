@@ -38,6 +38,7 @@ export class KxedUiState {
     window.addEventListener('livecell:connected', () => this.connection(false))
     window.addEventListener('livecell:disconnected', () => this.connection(true))
     document.addEventListener('input', (event) => this.markDirty(event))
+    document.addEventListener('change', (event) => this.markDirty(event))
     document.addEventListener('click', (event) => this.confirmLeave(event), true)
     this.render()
   }

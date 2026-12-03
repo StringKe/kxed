@@ -168,6 +168,7 @@ impl TreeSelect {
             .class(ElementKind::INPUT.default_classes())
             .class(ElementKind::TREE_SELECT_TRIGGER.default_classes())
             .role("combobox")
+            .data("livecell-invalid-for", name)
             .aria("label", self.field.attribute_name(ctx))
             .aria("haspopup", "tree")
             .aria("expanded", "false")

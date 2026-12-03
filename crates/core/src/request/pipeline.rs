@@ -187,6 +187,13 @@ pub struct SealedHttpPipeline {
 }
 
 impl SealedHttpPipeline {
+    /// 是否已有插件登记 `HttpStage::ErrorPages`（如 `TemplatesPlugin::with_error_pages`）。
+    pub fn has_error_pages(&self) -> bool {
+        self.registrations
+            .iter()
+            .any(|registration| registration.stage == HttpStage::ErrorPages)
+    }
+
     /// 按固定 stage 与 Plugin dependency rank 应用全部 transform。
     pub fn apply(self, graphs: PublicHttpGraphs) -> PublicHttpGraphs {
         self.apply_inner(graphs, false)

@@ -24,6 +24,7 @@ use paths::checked_account_paths;
 pub(super) use roles::ROLES_NOT_REGISTERED_CODE;
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
+pub(super) const PENDING_TOTP_KEY: &str = "fly.totp_enrollment";
 pub(super) const NOTICE_KEY: &str = "fly.notice";
 pub(in crate::livecell::fly) const SSO_NEXT_KEY: &str = "fly.sso.next";
 

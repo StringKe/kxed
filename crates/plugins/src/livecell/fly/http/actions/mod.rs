@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 mod landing;
 mod mutations;
+mod qr;
 pub(super) mod register;
 mod totp;
 

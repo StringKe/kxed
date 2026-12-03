@@ -36,6 +36,7 @@ pub(super) fn render(
         .role("dialog")
         .aria("modal", "true")
         .aria("labelledby", &heading_id)
+        .data("livecell-validate-scope", "")
         .tabindex(-1)
         .attr("x-ref", PANEL_REF)
         .attr("x-on:keydown.tab", "trap($event)");
@@ -118,7 +119,8 @@ fn footer(
         .color(modal.color.get(ctx))
         .action(action.to_string())
         .arguments(arguments)
-        .metadata(metadata);
+        .metadata(metadata)
+        .extra_attribute("data-livecell-validate", "true");
     HtmlDiv::new()
         .class(ElementKind::MODAL_FOOTER.default_classes())
         .child(cancel.render_with_context(ctx))

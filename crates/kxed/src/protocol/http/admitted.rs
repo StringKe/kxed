@@ -1,5 +1,6 @@
 use super::after_response::settle;
 use super::deadline::{BodyFault, BodyFaultCell, BODY_BUDGET_EXHAUSTED};
+use super::error_page::{negotiate_direct, BrowserNav};
 use super::etag::IfNoneMatch;
 use super::grpc_stream::{cancelled_response, resource_exhausted_response, GrpcStream};
 use super::handler_deadline::HandlerDeadline;
@@ -30,6 +31,7 @@ pub(super) struct RunningRequest<F> {
     pub(super) grpc: Option<GrpcStream>,
     pub(super) event_stream: Option<EventStreamGate>,
     pub(super) if_none_match: Option<IfNoneMatch>,
+    pub(super) browser_nav: Option<BrowserNav>,
 }
 
 impl<F> AdmittedResponse<F> {
@@ -61,6 +63,7 @@ where
             grpc,
             event_stream,
             if_none_match,
+            browser_nav,
         } = &mut **request;
         let active = guard
             .as_ref()
@@ -89,7 +92,12 @@ where
                     return Poll::Pending;
                 }
                 discard(active);
-                return Poll::Ready(Ok(handler_timed_out(future, guard, deadline)));
+                return Poll::Ready(Ok(handler_timed_out(
+                    future,
+                    guard,
+                    deadline,
+                    browser_nav.as_ref(),
+                )));
             }
             Ok(Poll::Ready(Ok(response))) => Some(response),
             Ok(Poll::Ready(Err(never))) => match never {},
@@ -104,7 +112,9 @@ where
                     admit_event_stream(active, event_stream.take(), response)
                 }
             }),
-            (Some(response), Some(fault)) => Some(body_faulted(active, response, fault)),
+            (Some(response), Some(fault)) => {
+                Some(body_faulted(active, response, fault, browser_nav.as_ref()))
+            }
             (None, _) => None,
         };
         let guard = guard
@@ -120,7 +130,7 @@ where
                     None => response,
                 }
             }
-            None => handler_panicked(guard),
+            None => handler_panicked(guard, browser_nav.as_ref()),
         }))
     }
 }
@@ -180,23 +190,30 @@ fn handler_timed_out<F>(
     future: &mut Option<Pin<Box<F>>>,
     guard: &mut Option<HttpRequestGuard>,
     deadline: &HandlerDeadline,
+    browser_nav: Option<&BrowserNav>,
 ) -> Response {
     let guard = guard.take().expect("HTTP request guard is present");
     guard.handler_timed_out();
     guard.drop_in_handler_scope(future.take(), "request");
-    attach_request_guard(deadline.timeout_response(), guard)
+    let response = negotiate_direct(deadline.timeout_response(), browser_nav);
+    attach_request_guard(response, guard)
 }
 
 /// 各 handler 对读 body 失败的映射不同（axum extractor 回 400），超时、超限与预算耗尽统一映射为 408、413、503 并关闭连接（丢弃未读完的请求体）。
 /// handler 自己已经回 413 时保留它的响应：路由可能为超限渲染了自己的页面。
 #[cold]
 #[inline(never)]
-fn body_faulted(guard: &HttpRequestGuard, response: Response, fault: BodyFault) -> Response {
+fn body_faulted(
+    guard: &HttpRequestGuard,
+    response: Response,
+    fault: BodyFault,
+    browser_nav: Option<&BrowserNav>,
+) -> Response {
     if fault == BodyFault::TooLarge && response.status() == StatusCode::PAYLOAD_TOO_LARGE {
         return response;
     }
     guard.drop_in_handler_scope(response, "request");
-    body_fault_response(fault)
+    negotiate_direct(body_fault_response(fault), browser_nav)
 }
 
 /// 响应产生前被丢弃说明连接已断（客户端离开或停机取消），这类请求不进任何状态码类别，单独计数。
@@ -221,12 +238,16 @@ impl<F> Drop for AdmittedResponse<F> {
 
 #[cold]
 #[inline(never)]
-pub(super) fn handler_panicked(guard: HttpRequestGuard) -> Response {
+pub(super) fn handler_panicked(
+    guard: HttpRequestGuard,
+    browser_nav: Option<&BrowserNav>,
+) -> Response {
     guard.handler_panicked("request");
-    attach_request_guard(
+    let response = negotiate_direct(
         AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "HTTP handler panicked").into_response(),
-        guard,
-    )
+        browser_nav,
+    );
+    attach_request_guard(response, guard)
 }
 
 #[cold]

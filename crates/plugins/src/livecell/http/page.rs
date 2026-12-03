@@ -30,6 +30,7 @@ pub(super) struct Ingress {
     local_gate: Option<Arc<LocalGate>>,
     exits: Exits,
     theme: Option<Arc<crate::livecell::assets::ThemeScript>>,
+    extra_head: Option<Arc<LayoutExtraHead>>,
     /// 可缓存页的 `max-age`；普通页面为 `None`。
     cache: Option<Duration>,
     #[cfg(feature = "cache")]
@@ -83,6 +84,7 @@ pub(super) fn page_route(
                         theme: ctx
                             .app_state()
                             .get::<crate::livecell::assets::ThemeScript>(),
+                        extra_head: ctx.app_state().get::<LayoutExtraHead>(),
                         cache,
                         #[cfg(feature = "cache")]
                         page_cache: ctx.app_state().get::<crate::cache::Cache>(),
@@ -108,6 +110,17 @@ pub(super) fn page_route(
 #[derive(Clone)]
 pub(crate) struct PageCsp(pub(crate) String);
 
+/// `Layout::with_head` 注入的应用级 head 元素（favicon/meta/manifest 等），供 `FirstScreen` 与独立结果页继承。
+#[derive(Clone, Default)]
+pub(crate) struct LayoutExtraHead(pub(crate) Vec<kxed_livecell::HeadTag>);
+
+fn retry_href_for(path: &str, query: Option<&str>) -> String {
+    match query {
+        Some(q) if !q.is_empty() => format!("{path}?{q}"),
+        _ => path.to_owned(),
+    }
+}
+
 /// 站点里没有任何路由接住的地址：登记为应用的 `fallback`，浏览器得到与首屏失败一致的「页面不存在」页面，脚本与探针仍得到 JSON 404。Panel 下的未知地址由 Fly 在面板内渲染，不经过这里。
 pub async fn not_found_page(
     ctx: AppCtx,
@@ -125,12 +138,16 @@ pub async fn not_found_page(
     let theme = ctx
         .app_state()
         .get::<crate::livecell::assets::ThemeScript>();
+    let extra_head = ctx.app_state().get::<LayoutExtraHead>();
+    let retry_href = retry_href_for(uri.path(), uri.query());
     let mut response = FirstScreen {
         runtime: runtime.as_ref(),
         headers: &headers,
         viewer: &viewer,
         exits: &exits,
         theme: theme.as_ref().and_then(|theme| theme.0.as_ref()),
+        extra_head: extra_head.as_deref().map_or(&[], |tags| tags.0.as_slice()),
+        retry_href: &retry_href,
     }
     .mount_failure(MountError::NotFound);
     let policy = ctx.app_state().get::<PageCsp>();
@@ -153,12 +170,18 @@ async fn render_page(
     ingress: Ingress,
 ) -> Response {
     let headers = &ingress.headers;
+    let retry_href = retry_href_for(path, query);
     let screen = FirstScreen {
         runtime: runtime.as_ref(),
         headers,
         viewer,
         exits: &ingress.exits,
         theme: ingress.theme.as_ref().and_then(|theme| theme.0.as_ref()),
+        extra_head: ingress
+            .extra_head
+            .as_deref()
+            .map_or(&[], |tags| tags.0.as_slice()),
+        retry_href: &retry_href,
     };
     // 可缓存匿名首屏先查服务端 HTML 缓存：命中时直接返回，不占准入槽位也不挂载组件。
     if let Some(max_age) = ingress.cache {
@@ -175,7 +198,10 @@ async fn render_page(
     let local_gate = ingress.local_gate.as_deref();
     let _admission = match admit_command(forward.as_ref(), local_gate, caller).await {
         Ok(admission) => admission,
-        Err(rejected) => return rejection_response(&rejected),
+        Err(rejected) => {
+            let fallback = rejection_response(&rejected);
+            return screen.status_failure(fallback.status(), fallback);
+        }
     };
     // 可缓存首屏与 session 无关：不读 cookie，不转发给 owner，本机渲染并在匿名无态时写入服务端缓存。
     if let Some(max_age) = ingress.cache {
@@ -269,12 +295,18 @@ async fn forwarded_render(
             // owner 上的 session 已消失或 owner 在 drain：回落到本机全新 mount，保证首屏不返回 5xx。
             local_render(layout, target.path, target.query, screen).await
         }
-        Ok((LcReply::Busy, _)) => retry_after(StatusCode::SERVICE_UNAVAILABLE),
+        Ok((LcReply::Busy, _)) => {
+            let fallback = retry_after(StatusCode::SERVICE_UNAVAILABLE);
+            screen.status_failure(fallback.status(), fallback)
+        }
         Err(failure) if failure.owner_stopped() => {
             forward.record_failure(LcOp::Render, &failure);
             local_render(layout, target.path, target.query, screen).await
         }
-        Err(failure) => failure_response(&forward, LcOp::Render, &failure),
+        Err(failure) => {
+            let fallback = failure_response(&forward, LcOp::Render, &failure);
+            screen.status_failure(fallback.status(), fallback)
+        }
     }
 }
 

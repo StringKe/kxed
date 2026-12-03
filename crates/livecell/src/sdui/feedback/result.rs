@@ -83,25 +83,41 @@ impl ResultStatus {
 
 pub struct ResultView {
     status: ResultStatus,
+    status_code: Option<String>,
     title: Option<Closure<String>>,
     subtitle: Option<Closure<String>>,
     icon: Option<Closure<Html>>,
     extra: Option<SchemaSource>,
     content: Option<SchemaSource>,
     page_heading: bool,
+    full_page: bool,
 }
 
 impl ResultView {
     pub fn make(status: ResultStatus) -> Self {
         Self {
             status,
+            status_code: None,
             title: None,
             subtitle: None,
             icon: None,
             extra: None,
             content: None,
             page_heading: false,
+            full_page: false,
         }
+    }
+
+    /// 显式指定状态码徽标（例如 `429`、`503`、`504`），同时展示单色浏览器插画与状态码胶囊。
+    pub fn status_code(mut self, code: impl Into<String>) -> Self {
+        self.status_code = Some(code.into());
+        self
+    }
+
+    /// 整页结论模式：写入 `data-full-page="true"`，使 429/503 等非 403/404/500 状态同样垂直居中。
+    pub fn full_page(mut self) -> Self {
+        self.full_page = true;
+        self
     }
 
     /// 结论就是整页唯一内容、外层不出页面标题时，标题写成 `h1`，读屏与大纲才有页面标题。
@@ -171,7 +187,8 @@ impl ResultView {
         let mut figure = HtmlDiv::new()
             .class("kxed-result-icon")
             .aria("hidden", "true");
-        figure = match (&self.icon, self.status.code()) {
+        let code = self.status_code.as_deref().or_else(|| self.status.code());
+        figure = match (&self.icon, code) {
             (Some(icon), _) => figure.child(icon.get(ctx)),
             (None, Some(code)) => figure
                 .child(illustration::art(self.status).unwrap_or_default())
@@ -210,6 +227,9 @@ impl SchemaComponent for ResultView {
             .role(self.status.role())
             .child(self.figure(ctx))
             .child(heading);
+        if self.full_page {
+            section = section.data("full-page", "true");
+        }
         if let Some(subtitle) = &self.subtitle {
             section = section.child(
                 HtmlP::new()

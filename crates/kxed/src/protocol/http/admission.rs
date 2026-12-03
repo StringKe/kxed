@@ -1,6 +1,7 @@
 use super::admitted::{attach_request_guard, handler_panicked, AdmittedResponse, RunningRequest};
 use super::client_source::Sources;
 use super::deadline::{BodyFaultCell, DeadlineBody};
+use super::error_page::{negotiate_direct, BrowserNav};
 use super::etag::IfNoneMatch;
 use super::grpc_stream::{admission_rejected_response, GrpcDrain, MessageLimit};
 use super::handler_deadline::{HandlerClock, HandlerDeadline};
@@ -104,6 +105,9 @@ where
         }
         let probe = matches!(path, "/healthz" | "/readyz");
         let operations = shared.operations_listener || is_operations_path(path);
+        let browser_nav = (!operations)
+            .then(|| BrowserNav::extract(&request))
+            .flatten();
         // 探针以外的运维请求（`/metrics`、`/stat`、`/inspect/*` 等）共用 scrape 通道，占不到留给探针的名额。
         let admission = if probe {
             runtime.try_admit_http_operations()
@@ -120,7 +124,10 @@ where
                         .shutdown_metrics
                         .rejected(crate::runtime::metrics::shutdown::ShutdownSurface::Http);
                 }
-                return AdmittedResponse::finished(http_request_admission_rejection());
+                return AdmittedResponse::finished(negotiate_direct(
+                    http_request_admission_rejection(),
+                    browser_nav.as_ref(),
+                ));
             }
         };
         // 准入时刻只读一次时钟：request context、耗时直方图与 handler 期限共用这个起点。
@@ -150,8 +157,13 @@ where
             admitted.into_std(),
             bounds.timeouts.handler,
         );
+        let browser_nav = browser_nav.map(|mut nav| {
+            nav.request_id = Some(guard.request_id().to_owned());
+            nav
+        });
         if !operations {
             if let Some(response) = shared.reject_admitted(&request) {
+                let response = negotiate_direct(response, browser_nav.as_ref());
                 return AdmittedResponse::finished(attach_request_guard(response, guard));
             }
         }
@@ -188,8 +200,9 @@ where
                 grpc,
                 event_stream,
                 if_none_match,
+                browser_nav,
             })),
-            Err(_) => AdmittedResponse::finished(handler_panicked(guard)),
+            Err(_) => AdmittedResponse::finished(handler_panicked(guard, browser_nav.as_ref())),
         }
     }
 }

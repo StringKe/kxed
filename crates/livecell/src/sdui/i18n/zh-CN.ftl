@@ -169,6 +169,7 @@ sdui-subnav = 子导航
 sdui-breadcrumb = 面包屑
 sdui-panel-toggle-sidebar = 展开或收起侧栏
 sdui-panel-close-navigation = 关闭导航
+sdui-panel-skip-to-content = 跳转到主内容
 sdui-panel-tabs = 已打开的页面
 sdui-panel-tab-close = 关闭
 sdui-panel-tabs-close-others = 关闭其他
