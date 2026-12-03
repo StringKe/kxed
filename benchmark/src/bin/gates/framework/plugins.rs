@@ -150,12 +150,17 @@ async fn verify_security_and_session(http_addr: SocketAddr) -> Result<(), String
     }
     for header in [
         "content-security-policy",
-        "strict-transport-security",
         "x-content-type-options",
+        "referrer-policy",
     ] {
         if first.header(header).is_none() {
             return Err(format!("security response omitted {header}"));
         }
+    }
+    if first.header("strict-transport-security").is_some() {
+        return Err(
+            "plain HTTP security response unexpectedly sent strict-transport-security".into(),
+        );
     }
     let set_cookie = first
         .header("set-cookie")
