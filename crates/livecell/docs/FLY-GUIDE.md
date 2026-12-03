@@ -1112,6 +1112,51 @@ allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 - **防开放重定向**：子站跳转与总台登录回跳均只接受合法站内路径或命中 `allowed_redirect_hosts` 白名单（支持精确主机与 `*.example.com` 通配）的 `http`/`https` 地址，恶意外部 `next` 直接返回 `400 Bad Request`。
 - 未开启 `sso.enabled`（默认 `false`）时行为与原有单应用完全一致。
 
+### 侧栏多应用切换器与运维管理页
+
+多后台配合 SSO 部署时，可在面板上通过 `Panel::with_apps` 挂载应用切换器，并将运行期设置页（`SettingsPage`）、功能开关页（`FeaturesPage`）与只读操作审计日志页（`AuditLogResource`）统一收入运维面板：
+
+```rust,ignore
+use kxed::plugins::features::FeaturesPage;
+use kxed::plugins::livecell::fly::account::Operators;
+use kxed::plugins::livecell::fly::ops::AuditLogResource;
+use kxed::plugins::livecell::fly::{AppLink, Panel};
+use kxed::plugins::settings::SettingsPage;
+
+let operators = Operators::new("ops", ["operator"]);
+let settings = SettingsPage::<Billing>::new(app.clone(), operators.clone(), role_of.clone())?;
+let settings_gate = settings.clone();
+let features = FeaturesPage::new(app, operators.clone(), role_of)?;
+let features_gate = features.clone();
+
+Panel::new("ops", "/ops", accounts)
+    .with_apps([
+        AppLink::new("Orders", "https://orders.example.com/ops")
+            .description("Order operations")
+            .active(),
+        AppLink::new("Billing", "https://billing.example.com/ops")
+            .description("Invoices and payouts"),
+    ])
+    .authorized_page(
+        "settings/billing",
+        "Billing settings",
+        move || settings.clone(),
+        move |viewer| settings_gate.allows(viewer),
+    )
+    .authorized_page(
+        "features",
+        "Feature flags",
+        move || features.clone(),
+        move |viewer| features_gate.allows(viewer),
+    )
+    .resource(AuditLogResource::new(operators)?)
+    .register(&runtime)?;
+```
+
+- **应用切换器**：侧栏顶部的跨应用链接一律走浏览器原生整页跳转，不经 Livecell 内部拦截；未配置 `with_apps` 时零 DOM 变化。
+- **功能开关与设置页**：`SettingsPage` 与 `FeaturesPage` 共用同一套 `Operators` 运维门禁；在 `FeaturesPage` 中切换全局或范围覆写时，会自动绑定当前运维账号为审计操作者，联动 `FeaturesPlugin::with_audit_log()` 写入 `kxed_audit_log`。
+- **只读审计日志页**：`AuditLogResource` 直接读取已有的 `kxed_audit_log` 表，支持按类型、对象与操作者筛选分页查看变更前后 JSON 与脱敏字段摘要。
+
 ### 部署到反向代理之后
 
 线上把 Caddy 或 NGINX 架在 `127.0.0.1:8080` 前面时，后端看到的 TCP 连接对端永远是 `127.0.0.1`。如果忘了改代理策略，全站访客都会算在同一个 IP 头上限流，一个人输错几次密码就会把所有人都锁在门外。

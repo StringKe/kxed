@@ -65,6 +65,8 @@ fly-invalid-request = 这个链接或提交的内容无法处理，请返回上�
 fly-load-failed = 加载失败
 fly-dashboard-timeout = 加载超时
 fly-panel-denied = 无权访问此后台
+fly-apps-switch = 切换应用
+fly-apps-heading = 应用列表
 fly-search-label = 搜索记录
 fly-search-placeholder = 搜索记录
 fly-search-placeholder-scope = 搜索{ $scope }
@@ -372,6 +374,27 @@ fly-requests-level = 级别
 fly-requests-target = 来源
 fly-requests-message = 内容
 fly-requests-logs-omitted = 未保留的告警条数
+fly-audit-log-label = 审计日志
+fly-audit-log-plural-label = 审计日志
+fly-audit-log-empty = 暂无审计日志
+fly-audit-log-empty-description = 写入 kxed_audit_log 的实体变更、业务审计记录与认证事件会显示在这里。
+fly-audit-log-id = 日志 ID
+fly-audit-log-created-at = 记录时间
+fly-audit-log-kind = 类型
+fly-audit-log-kind-entity = 实体变更
+fly-audit-log-kind-record = 业务记录
+fly-audit-log-kind-auth = 认证事件
+fly-audit-log-entity = 对象
+fly-audit-log-entity-placeholder = 表名或业务对象名
+fly-audit-log-subject-id = 记录标识
+fly-audit-log-action = 动作
+fly-audit-log-actor = 操作者
+fly-audit-log-actor-id = 操作者 ID
+fly-audit-log-actor-id-placeholder = 运维或用户标识
+fly-audit-log-tenant = 租户
+fly-audit-log-changes = 变更明细
+fly-audit-log-redacted = 已脱敏字段
+fly-audit-log-redacted-none = 无
 
 ## 个人 API 令牌
 

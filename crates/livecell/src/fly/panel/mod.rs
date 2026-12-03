@@ -1,5 +1,6 @@
 mod access;
 mod api_tokens;
+mod apps;
 mod dashboard;
 mod frame;
 mod label;
@@ -17,6 +18,7 @@ mod tests;
 mod topbar;
 
 pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
+pub use apps::AppLink;
 pub(crate) use frame::{FrameVisit, PanelFrame, PanelFramer};
 pub use label::{IntoLabel, Label};
 pub use layout::Layout;
@@ -91,6 +93,7 @@ struct Shared {
     searchers: Vec<search::Searcher>,
     notifications: Option<Arc<dyn PanelNotificationSource>>,
     api_tokens: Option<api_tokens::ApiTokensConfig>,
+    apps: Vec<AppLink>,
 }
 
 /// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入与外壳后才能交给 host。
@@ -148,6 +151,7 @@ impl Panel {
                 searchers: Vec::new(),
                 notifications: None,
                 api_tokens: None,
+                apps: Vec::new(),
             },
             default_api_tokens,
             transfers: Vec::new(),
@@ -168,6 +172,13 @@ impl Panel {
 
     pub fn brand(mut self, brand: Brand) -> Self {
         self.shared.brand = brand;
+        self
+    }
+
+    /// 在侧栏顶部放多应用切换下拉菜单，配合多后台 SSO（`FlySsoConfig`）在多个 Fly 后台之间跳转。
+    /// 列表为空时不渲染任何 DOM；条目一律走浏览器整页跳转，不经 Livecell 内部拦截。
+    pub fn with_apps(mut self, apps: impl IntoIterator<Item = AppLink>) -> Self {
+        self.shared.apps = apps.into_iter().collect();
         self
     }
 

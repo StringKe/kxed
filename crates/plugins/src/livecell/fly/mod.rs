@@ -2,6 +2,8 @@ mod account_error;
 mod admin;
 mod api_tokens;
 mod audit;
+#[cfg(feature = "livecell-fly-seaorm")]
+mod audit_log;
 mod call_failure;
 mod commands;
 mod config;
@@ -29,6 +31,8 @@ pub(crate) use account_error::account_error_of;
 pub use account_error::USERNAME_TAKEN_CODE;
 pub use admin::FlyAdmin;
 pub use audit::FlyRecordAudit;
+#[cfg(feature = "livecell-fly-seaorm")]
+pub use audit_log::SeaOrmAuditLog;
 pub use call_failure::into_resource_error;
 pub use config::FlyAccountConfig;
 #[cfg(feature = "livecell-fly-seaorm")]

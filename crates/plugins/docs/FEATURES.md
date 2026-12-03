@@ -121,6 +121,13 @@ fn routes() -> axum::Router {
 
 容量上限与操作审计：覆盖表最多容纳 `MAX_OVERRIDES`（10,000）条记录（多实例通过 `kxed_features_write_lock` 串行校验容量，满表新增返 409 `feature_overrides_exhausted`）。链式调用 `FeaturesPlugin::new().with_audit_log()` 可将每次启停与重置操作在同一事务内记入 `kxed_audit_log`（见 [审计变更历史](../../../docs/AUDIT.md#变更历史)）。
 
+### Fly 功能开关管理页
+
+同时开启 `features` 与 `livecell-fly` 时（未开 `livecell-fly` 时零额外依赖），提供内置 `FeaturesPage` 可直接通过 `Panel::authorized_page` 挂入 Fly 运维后台：
+
+- **运维门禁**：与 `SettingsPage` 共用 `Operators` 判定（校验当前租户与 `role_of` 角色），导航裁剪与页面写入均独立校验。
+- **在线管理与审计联动**：列出全部已声明开关及其默认放量（`Features::list`），支持按全局或指定 `scope` 强制开启、关闭与恢复默认；写入时自动将当前登录运维账号绑定为审计 `Actor`，配合 `FeaturesPlugin::with_audit_log()` 在同一事务写入 `kxed_audit_log`。挂载示例见 [Fly 教程](../../livecell/docs/FLY-GUIDE.md#侧栏多应用切换器与运维管理页)。
+
 ## Config
 
 | key | default | contract |

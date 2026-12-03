@@ -1,5 +1,6 @@
 //! 运维页面的槽位与动作判定，数据来自进程内的 `QueueAdmin` 替身。
 
+mod audit_log;
 mod dead_letters;
 mod queues;
 mod requests;

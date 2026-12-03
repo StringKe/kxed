@@ -251,6 +251,19 @@ impl Plugin for FlyDatabaseAccountPlugin {
         self.session.start(context.clone()).await?;
         self.auth.start(context.clone()).await?;
         self.routes.start(context.clone()).await?;
+        if context
+            .app_state()
+            .get::<Arc<dyn kxed_livecell::fly::ops::AuditLogSource>>()
+            .is_none()
+        {
+            if let Ok(connection) =
+                context.require_state::<crate::seaorm::sea_orm::DatabaseConnection>()
+            {
+                let source: Arc<dyn kxed_livecell::fly::ops::AuditLogSource> =
+                    Arc::new(super::SeaOrmAuditLog::new((*connection).clone()));
+                context.provide(source)?;
+            }
+        }
         match self.panels.take() {
             Some(panels) => {
                 let transfers = self.routes.transfer_slot();

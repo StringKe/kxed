@@ -1,5 +1,6 @@
 //! `FlyAccountPlugin::seaorm` 一个入口接好 Fly 账户：start 时用 `SeaOrmPlugin` 已发布的连接与 TOTP 加密密钥（`fly.accounts.totp_key`，缺省用 `app.key`）构造 `SeaOrmAccountService`，再交给 `with_panels` 回调注册 Panel 与业务 Resource。
 
+use super::audit_log::SeaOrmAuditLog;
 use super::config::TOTP_KEY_RULE;
 use super::TotpVault;
 use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
@@ -8,7 +9,7 @@ use kxed_core::crypto::{AppConfig, AppKey, MIN_APP_KEY_BYTES};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
 use kxed_core::{ExposeSecret, SecretString};
 use kxed_livecell::fly::account::AccountError;
-use kxed_livecell::fly::ops::{QueueAdmin, RequestLog};
+use kxed_livecell::fly::ops::{AuditLogSource, QueueAdmin, RequestLog};
 use kxed_livecell::fly::seaorm::SeaOrmAccountService;
 use kxed_livecell::fly::PanelNotificationSource;
 use std::sync::Arc;
@@ -39,6 +40,11 @@ impl FlyPanels {
     /// 站内信的通知中心数据面，交给 `Panel::database_notifications`；kxed facade 同时开 `livecell-fly` 与 `notify` 时才有。
     pub fn notifications(&self) -> Option<Arc<dyn PanelNotificationSource>> {
         self.notifications.clone()
+    }
+
+    /// 操作审计日志只读数据面，直接读已有 `kxed_audit_log` 表，供 `ops::AuditLogResource` 使用。
+    pub fn audit_log(&self) -> Arc<dyn AuditLogSource> {
+        Arc::new(SeaOrmAuditLog::new(self.connection.clone()))
     }
 
     /// 账户句柄，`Panel::new` 的 access 参数与业务 service 判定成员角色都用它。

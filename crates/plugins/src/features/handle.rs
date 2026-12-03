@@ -9,6 +9,22 @@ pub const MAX_FEATURE_NAME_BYTES: usize = 64;
 /// scope 的字节上限（匹配 64 字节 guard + `:` + 256 字节 subject），也是覆盖表 `scope` 列的宽度。
 pub const MAX_SCOPE_BYTES: usize = 321;
 
+/// 一条按范围生效的强制覆写。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FeatureScopeOverride {
+    pub scope: String,
+    pub active: bool,
+}
+
+/// 一个已声明开关的当前状态：缺省放量、全局覆写与各范围覆写（按范围名排序）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FeatureSummary {
+    pub name: String,
+    pub rollout: FeatureRollout,
+    pub global: Option<bool>,
+    pub scopes: Vec<FeatureScopeOverride>,
+}
+
 /// `ctx.features()?` 返回的句柄。结论按「这个 scope 的覆盖 -> 全局覆盖 -> 声明的放量」依次取第一个有的；覆盖读自本进程最近一次重读的快照，服务进程每 `features.refresh_interval` 重读一次。
 pub struct Features {
     declared: HashMap<Arc<str>, FeatureRollout>,
@@ -52,6 +68,42 @@ impl Features {
             .await?;
         self.reload_after_write(feature).await;
         Ok(removed)
+    }
+
+    /// 列出全部已声明开关及其当前覆盖状态，按开关名排序；范围覆盖按范围名排序。
+    /// 调用时会从存储重读最新覆盖，管理页据此展示跨进程最新状态。
+    pub async fn list(&self) -> Result<Vec<FeatureSummary>, FeaturesError> {
+        self.refresh().await?;
+        let overrides = self.current().unwrap_or_default();
+        let mut names: Vec<&str> = self.declared.keys().map(Arc::as_ref).collect();
+        names.sort_unstable();
+        Ok(names
+            .into_iter()
+            .map(|name| {
+                let rollout = self.declared[name];
+                let (global, scopes) = match overrides.by_feature.get(name) {
+                    Some(forced) => {
+                        let mut scopes: Vec<FeatureScopeOverride> = forced
+                            .scopes
+                            .iter()
+                            .map(|(scope, active)| FeatureScopeOverride {
+                                scope: scope.clone(),
+                                active: *active,
+                            })
+                            .collect();
+                        scopes.sort_by(|left, right| left.scope.cmp(&right.scope));
+                        (forced.global, scopes)
+                    }
+                    None => (None, Vec::new()),
+                };
+                FeatureSummary {
+                    name: name.to_owned(),
+                    rollout,
+                    global,
+                    scopes,
+                }
+            })
+            .collect())
     }
 
     /// `scope` 为 `None` 是匿名请求：只看全局覆盖与 `all`、`none` 两种放量，百分比放量按关闭处理。

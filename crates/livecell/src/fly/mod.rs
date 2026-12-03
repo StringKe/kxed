@@ -26,7 +26,7 @@ pub use dashboard::{
 };
 pub const ADMIN_STYLE: crate::Style = crate::style!(file: "assets/admin.css");
 pub use panel::{
-    AccountLinks, IntoLabel, Label, Layout, Panel, PanelAccess, PanelNotification,
+    AccountLinks, AppLink, IntoLabel, Label, Layout, Panel, PanelAccess, PanelNotification,
     PanelNotificationPage, PanelNotificationSource, TopbarCtx, NAVIGATION_DECISION_TIMEOUT,
 };
 pub use relation::RelationPages;

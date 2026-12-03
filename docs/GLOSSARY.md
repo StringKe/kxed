@@ -193,7 +193,7 @@
 | facade | 指顶层入口包 `kxed` crate：把核心运行时、四大能力与官方插件组装在一起并统一导出常用 API，让业务项目只需引一个包 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | Factory、TestDatabase | 数据库集成测试利器：`Factory` 为实体定义测试假数据模板并一键批量造数据；`TestDatabase::create` 为每个并发测试自动创建独立临时库并在跑完后自动删库 | [SeaORM 测试数据](../crates/plugins/docs/SEAORM.md#测试数据) |
 | failed（失败钩子）、then、catch | 后台任务的善后回调与编排链：`NormalTask` 实现 `failed` 方法可在任务彻底 `Failed` 或进死信后做补偿；提交时链式调用 `.then(next)` 与 `.catch(fallback)` 编排串行任务流 | [失败钩子与任务链](guide/10-tasks.md#失败钩子与任务链) |
-| FeaturesPlugin、Features、FeatureRollout | 动态功能开关与按比例灰度插件：`FeaturesPlugin`（配置 `FeaturesConfig`，错误 `FeaturesError`）声明默认放量策略 `FeatureRollout`，业务用 `ctx.features()?`（`AppCtxFeatures` 返回 `Features`）或路由中间件 `RequireFeature` / `RequireFeatureService` 动态控制功能启停 | [features README](../crates/plugins/docs/FEATURES.md) |
+| FeaturesPlugin、Features、FeatureRollout、FeaturesPage | 动态功能开关与按比例灰度插件：`FeaturesPlugin`（配置 `FeaturesConfig`，错误 `FeaturesError`）声明默认放量策略 `FeatureRollout`，业务用 `ctx.features()?`（`AppCtxFeatures` 返回 `Features`）或路由中间件 `RequireFeature` / `RequireFeatureService` 动态控制功能启停；再开 `livecell-fly` 时提供 `FeaturesPage` 供 `Operators` 在线管理全局与范围覆写并联动审计 | [features README](../crates/plugins/docs/FEATURES.md) |
 | EntropySource、OsEntropy、Commitment、Reveal、Seed、DrawError | 可公开验证的公平随机抽取组件（`draw` feature）：通过可插拔熵源 `EntropySource`（默认 `OsEntropy`）提供无偏洗牌与抽取；开局前公开哈希承诺 `Commitment`，结束后公布随机种子 `Seed` 与揭示值 `Reveal` 供任何人验算结果未被篡改（异常返 `DrawError`） | [draw README](../crates/plugins/docs/DRAW.md) |
 | fence | Resident 每次激活递增的 64 位防护令牌，写数据库时做 `WHERE fence <= 新值` 条件更新，彻底拦截旧节点残余写入 | [RESIDENT 第 3.2 节](../crates/runtime/docs/RESIDENT.md#32-fence-的单调性) |
 | filter_outbound | 按单条 WebSocket 连接定制的广播过滤器：调 `ws.filter_outbound`（底层对接 `ConnectionSink`）可在频道广播帧发出前按连接权限改写或丢弃 `WsFrame` | [SPEC 第 5.2 节](SPEC.md#52-websocket) |
@@ -429,6 +429,8 @@
 | Panel::with_global_search、ResourceContract::global_search | 一键开启后台顶栏跨表搜索：各 `ResourceContract` 实现 `global_search` 后，顶栏搜索框会自动按权限过滤并分组展示匹配的业务记录（默认经 `PanelAccess` 核验访问权） | [FLY 全局搜索](../crates/livecell/docs/FLY.md#全局搜索) |
 | QueueAdmin、QueuesResource、DeadLettersResource | Fly 内置的后台任务运维可视化页面：挂载 `QueuesResource`（查看 `QueueStatus`、一键暂停/恢复队列）与 `DeadLettersResource`（查看 `DeadLetter` / `DeadLetterPage`、批量重放死信），数据通过 `FlyPanels::queue_admin()`（`QueueAdmin` / `TaskService`）读取，仅向 `Operators` 开放 | [队列页与死信页](../crates/livecell/docs/FLY.md#队列页与死信页) |
 | RequestLog、RequestsResource | Fly 内置的近期 HTTP 请求与慢 SQL 排查页面：配合 `InspectPlugin`，通过 `FlyPanels::request_log()`（`RequestLog`）挂载 `RequestsResource`，供 `Operators` 直接在后台查看请求耗时与 SQL 语句形状 | [请求记录页](../crates/livecell/docs/FLY.md#请求记录页) |
+| AppLink、Panel::with_apps | Fly 侧栏顶部多应用导航切换器：配合 `FlySsoConfig` 在多个 Fly 后台之间通过浏览器整页跳转切换应用，未配置时零 DOM 变化 | [侧栏多应用切换器](../crates/livecell/docs/FLY.md#侧栏多应用切换器) |
+| AuditLogSource、AuditLogResource、SeaOrmAuditLog | Fly 内置的只读操作审计日志页：直接读取框架已有 `kxed_audit_log` 表，支持按 `kind` / `entity` / `actor_id` 筛选分页查看变更前后 `changes` 与脱敏字段摘要 | [操作审计日志页](../crates/livecell/docs/FLY.md#操作审计日志页) |
 | RecordAudit、AuditStamp、FlyRecordAudit | Fly 表单保存时自动记录修改人的桥接器：宿主通过 `FlyRecordAudit`（实现 `RecordAudit`）将当前页面 `Viewer` 转为含 `AuditActorId` 的 `AuditStamp` 写入审计列 | [FLY 审计与软删除](../crates/livecell/docs/FLY.md#审计与软删除) |
 | Remount | 承载页面的后台节点重启或发版下线时，浏览器自动携带页面状态快照和用户刚填了一半的表单数据，在新节点上无感恢复页面的机制 | [LIVECELL 状态恢复](../crates/livecell/docs/LIVECELL.md#83-状态恢复) |
 | RouteSkeleton | 点击菜单跨页跳转、网络响应较慢时自动展示的精准页面骨架屏形状（由 `NavigationItem::skeleton` 或 `Link::skeleton` 指定 `List`、`ListSelectable`、`ListMedia`、`ListMediaSelectable`、`ListSearch`、`Form`、`TabbedForm`、`Detail`、`Dashboard`） | [LIVECELL 第 3 节](../crates/livecell/docs/LIVECELL.md#3-html-与浏览器运行时) |

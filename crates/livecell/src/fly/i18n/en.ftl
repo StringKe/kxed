@@ -68,6 +68,8 @@ fly-invalid-request = This link or submission cannot be processed; go back and t
 fly-load-failed = Unable to load
 fly-dashboard-timeout = Loading timed out
 fly-panel-denied = Panel access denied
+fly-apps-switch = Switch application
+fly-apps-heading = Applications
 fly-search-label = Search records
 fly-search-placeholder = Search records
 fly-search-placeholder-scope = Search { $scope }
@@ -384,6 +386,27 @@ fly-requests-level = Level
 fly-requests-target = Source
 fly-requests-message = Message
 fly-requests-logs-omitted = Further warnings not kept
+fly-audit-log-label = Audit log
+fly-audit-log-plural-label = Audit logs
+fly-audit-log-empty = No audit logs yet
+fly-audit-log-empty-description = Entity changes, business audit records and authentication events recorded in kxed_audit_log appear here.
+fly-audit-log-id = Entry ID
+fly-audit-log-created-at = Recorded at
+fly-audit-log-kind = Kind
+fly-audit-log-kind-entity = Entity change
+fly-audit-log-kind-record = Business record
+fly-audit-log-kind-auth = Authentication
+fly-audit-log-entity = Entity
+fly-audit-log-entity-placeholder = Table or entity name
+fly-audit-log-subject-id = Subject ID
+fly-audit-log-action = Action
+fly-audit-log-actor = Actor
+fly-audit-log-actor-id = Actor ID
+fly-audit-log-actor-id-placeholder = Operator or user ID
+fly-audit-log-tenant = Tenant
+fly-audit-log-changes = Changes
+fly-audit-log-redacted = Redacted fields
+fly-audit-log-redacted-none = None
 
 ## Personal API tokens
 

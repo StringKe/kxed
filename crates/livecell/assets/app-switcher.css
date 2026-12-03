@@ -1,0 +1,97 @@
+/* 侧栏顶部多应用切换器：与租户切换器同一套轻量外框与折角，宽侧栏铺满、收窄折叠时隐藏。 */
+
+.kxed-fly .kxed-fly-app-switcher {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-top: var(--kxed-space-2);
+}
+
+.kxed-fly .kxed-fly-app-switcher-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  width: 100%;
+  min-height: var(--kxed-control-height-md);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: 0 var(--kxed-space-3);
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font: inherit;
+  font-weight: var(--kxed-font-weight-medium);
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-fly .kxed-fly-app-switcher-trigger:hover { background: var(--kxed-default-hover); }
+.kxed-fly .kxed-fly-app-switcher-trigger:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+.kxed-fly .kxed-fly-app-switcher-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.kxed-fly .kxed-fly-app-switcher-trigger::after {
+  content: "";
+  flex: none;
+  width: var(--kxed-chevron-size);
+  height: var(--kxed-chevron-size);
+  margin-top: calc(-1 * var(--kxed-chevron-nudge));
+  border-right: var(--kxed-icon-stroke) solid var(--kxed-muted);
+  border-bottom: var(--kxed-icon-stroke) solid var(--kxed-muted);
+  rotate: 45deg;
+  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+}
+
+.kxed-fly .kxed-fly-app-switcher-trigger[aria-expanded="true"]::after {
+  margin-top: var(--kxed-chevron-nudge);
+  rotate: -135deg;
+}
+
+.kxed-fly .kxed-fly-app-switcher-panel {
+  position: absolute;
+  z-index: var(--kxed-z-dropdown);
+  top: calc(100% + var(--kxed-space-1));
+  inset-inline-start: 0;
+  min-width: 100%;
+  max-width: 18rem;
+  max-height: var(--kxed-panel-max-height);
+  overflow-y: auto;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-1);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-md);
+}
+
+.kxed-fly .kxed-fly-app-switcher-panel:focus { outline: none; }
+
+.kxed-fly .kxed-fly-app-switcher-heading {
+  margin: 0;
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-fly .kxed-fly-app-switcher-group { display: grid; gap: var(--kxed-space-half); }
+
+.kxed-fly .kxed-fly-app-item {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  color: var(--kxed-text);
+  text-decoration: none;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-fly .kxed-fly-app-item:hover { background: var(--kxed-default-hover); }
+.kxed-fly .kxed-fly-app-item:focus-visible { outline: var(--kxed-focus-outline); outline-offset: calc(-1 * var(--kxed-focus-offset)); }
+.kxed-fly .kxed-fly-app-current { background: var(--kxed-primary-light); color: var(--kxed-primary-light-color); }
+.kxed-fly .kxed-fly-app-icon { flex: none; display: inline-flex; align-items: center; color: var(--kxed-muted); }
+.kxed-fly .kxed-fly-app-current .kxed-fly-app-icon { color: var(--kxed-primary-light-color); }
+.kxed-fly .kxed-fly-app-meta { display: grid; min-width: 0; }
+.kxed-fly .kxed-fly-app-name { font-weight: var(--kxed-font-weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kxed-fly .kxed-fly-app-description { color: var(--kxed-muted); font-size: var(--kxed-font-size-xs); line-height: var(--kxed-line-height-xs); }
+.kxed-fly .kxed-panel[data-kxed-sidebar="collapsed"]:not([data-kxed-drawer="open"]) .kxed-fly-app-switcher { display: none; }

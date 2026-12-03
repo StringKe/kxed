@@ -607,6 +607,25 @@ panel.register(&runtime)?;
 | 权限与脱敏 | 准入规则与队列页一致（仅限 `Operators` 运维人员，纯只读）；不记录 query string、请求头、请求体与 SQL 绑定参数（详见 [inspect README](../../plugins/docs/INSPECT.md#记录什么)） |
 | 单实例内存范围 | 仅展示当前连接落点实例内存中的近期请求（淘汰后打开详情返回 404，重启清空）；多副本全链路检索请开启 `otel` 接入 OpenTelemetry Collector |
 
+## 侧栏多应用切换器
+
+配合多后台 SSO（`FlySsoConfig`）使用时，通过 `Panel::with_apps` 传入一组 `AppLink`（`name`、`url`、可选 `description` / `icon` 与 `active` 标记），即可在侧栏顶部渲染多应用切换下拉菜单：
+
+- **外部整页跳转**：所有应用链接均走浏览器原生整页跳转，不挂 `data-livecell-navigate`，避免跨应用 Livecell 导航拦截导致卡死；非法 URL scheme 自动降级为不可点击项。
+- **零侵入默认态**：未调用 `with_apps` 或传入空列表时不输出任何 DOM，与单应用后台完全一致。
+
+## 操作审计日志页
+
+`ops::AuditLogResource` 是内置只读操作审计日志页（导航与标题「审计日志」，路由 `{panel}/audit-logs`），通过 `ops::AuditLogSource` 直接查询框架已有的 `kxed_audit_log` 表，绝不另建重复审计表。
+
+开启 `livecell-fly-seaorm` 时，`FlyAccountPlugin::seaorm` 在启动阶段自动将 `SeaOrmAuditLog` 注册为 `Arc<dyn AuditLogSource>`，并在 `FlyPanels::audit_log()` 中暴露同一数据源，配合 `ops.audit_log.*` procedure 与 `Operators` 运维门禁即插即用：
+
+| 能力 | 说明 |
+| --- | --- |
+| 列表筛选与分页 | 按 `id DESC` 游标分页，支持按 `kind`（`entity` / `record` / `auth`）、`entity`（表名或业务实体名）与 `actor_id` 筛选 |
+| 详情与脱敏展示 | 展示完整元数据、格式化 `changes` JSON（含 `before` / `after`），并将 `redacted` 脱敏字段名单独摘要展示，绝不暴露敏感明文 |
+| 权限与只读性 | 仅对 `Operators` 登记的运维人员开放，不声明任何写操作 procedure |
+
 ## Resource 与页面
 
 `ResourceContract` 是业务实体的声明式 CRUD 核心契约：在一个类型上集中声明表单（`form`）、表格（`table`）、详情（`infolist` / `detail`）、权限（`access`）与数据读写，交给 `Panel::resource` 后自动生成列表、新建、详情、编辑四张页面。

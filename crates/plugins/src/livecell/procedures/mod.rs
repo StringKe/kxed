@@ -2,7 +2,7 @@
 
 mod coerce;
 #[cfg(feature = "livecell-fly")]
-mod ops;
+pub(crate) mod ops;
 mod typed;
 
 use coerce::Coerced;

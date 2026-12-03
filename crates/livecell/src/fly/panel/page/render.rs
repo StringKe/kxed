@@ -146,6 +146,9 @@ impl Shell<'_> {
             .shared
             .layout
             .apply(layout, &self.shared.id, self.tracked);
+        if let Some(switcher) = crate::fly::panel::apps::render(ctx, &self.shared.apps) {
+            layout = layout.sidebar_header(switcher);
+        }
         if let Some(heading) = self.heading {
             layout = layout.heading(heading);
         }

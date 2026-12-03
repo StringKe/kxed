@@ -23,7 +23,15 @@ impl FeatureRollout {
         Self(Rollout::Percent(percent))
     }
 
-    pub(crate) fn percent_value(self) -> Option<u8> {
+    pub const fn is_all(self) -> bool {
+        matches!(self.0, Rollout::All)
+    }
+
+    pub const fn is_none(self) -> bool {
+        matches!(self.0, Rollout::None)
+    }
+
+    pub const fn percent_value(self) -> Option<u8> {
         match self.0 {
             Rollout::Percent(percent) => Some(percent),
             Rollout::All | Rollout::None => None,

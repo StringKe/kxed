@@ -4,12 +4,12 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
-
-## [0.0.9-alpha]
-
 ### 新增
 
+- **Fly 后台平台化三件套：多应用切换器、`FeaturesPage` 与只读操作审计日志页（`kxed-livecell`、`kxed-plugins`：`livecell-fly`、`livecell-fly-seaorm`、`features`）**：
+  - 侧栏多应用切换器：`kxed-livecell::fly` 新增 `AppLink` 与 `Panel::with_apps`，配合 `FlySsoConfig` 在侧栏顶部渲染应用切换下拉菜单，跨应用链接走浏览器整页跳转（不挂 `data-livecell-navigate`），非法 URL scheme 自动降级不可点击，未配置时零 DOM 变化。
+  - `FeaturesPlugin` 内置 Fly 开关管理页：在 `features` + `livecell-fly` 组合下提供 `FeaturesPage` 与 `Features::list()`（未开 `livecell-fly` 时零额外依赖），对齐 `SettingsPage` 的 `Operators` 运维门禁，支持在线查看已声明功能开关与默认放量、按全局或范围覆写开关值，并自动绑定当前运维账号为审计 `Actor` 联动 `FeaturesPlugin::with_audit_log()` 记入 `kxed_audit_log`。
+  - Fly 只读操作审计日志页：`kxed-livecell::fly::ops` 新增 `AuditLogSource`、`AuditLogFilter`、`AuditLogRecord` 与只读 `ops::AuditLogResource`，`kxed-plugins` 提供 `ops.audit_log.*` procedure 与 `SeaOrmAuditLog`（由 `FlyAccountPlugin::seaorm` 自动注入 `AppState` 并在 `FlyPanels::audit_log()` 暴露），直接读取已有 `kxed_audit_log` 表支持按 `kind` / `entity` / `actor_id` 筛选游标分页与脱敏字段摘要展示。
 - **多语言前端词库导出、`i18n check` CI 门禁与开发态热重载（`kxed-i18n`、`kxed-plugins`：`i18n`）**：
   - `Catalog` 与 `I18n` 新增 `export_prefix(locale, prefix)`（及 `I18n::export_prefix_for(locale_tag, prefix)`），按回退链补全缺失语种并仅导出无外部 `$var` 变量的纯静态格式化文案，供前端 JS 安全消费且不污染缺 key / 格式化错误指标；`Catalog` 新增 `replace_from` 支持原子替换底层静态词库快照。
   - `kxed-i18n` 新增纯函数完整性校验器 `check_catalog_integrity` 与 `I18nIntegrityReport`（含 `SyntaxIssue`、`LocaleKeyIssue`、`PlaceholderMismatch`），全面检查 `.ftl` 语法错误、重复 key 以及相对默认语种的缺 key、多余 key、空值与 `{$var}` 占位符变量集一致性；`I18nPlugin` 内置离线 CLI 命令 `./app i18n check [--dir <DIR>] [--json]`，发现问题时以非零退出码直卡 CI。
@@ -18,6 +18,14 @@
   - 新增 `kxed_core::AssetManifest` / `kxed::http::AssetManifest`；`static-files` 启动自动扫描挂载目录生成 8 位 `blake3` 指纹表并注入 `AppState`，请求命中 `?h=<8hex>` 时对 2xx/304 下发 `Cache-Control: public, max-age=31536000, immutable`。
   - `TemplatesPlugin` 新增 `with_asset_manifest` 与模板内建函数 `asset_url(path)`；同时配置 `EmbeddedTemplates` 与磁盘 `templates.dir` 时，开启 `templates.auto_reload = true` 且磁盘目录存在时开发态优先读磁盘、生产态自动回退嵌入式模板。
   - 新增 `kxed::http::pwa` 模块（`WebManifest`、`ManifestIcon`、`service_worker_response`），支持 `application/manifest+json; charset=utf-8`、弱 `ETag` 与 304 协商。
+
+### 修复
+
+- 清理全仓 `crates/` 下 26 处 `Atomic::fetch_update` 废弃告警，统一替换为兼容 MSRV 的 `compare_exchange_weak` CAS 循环，实现零 deprecated warning 编译。
+
+## [0.0.9-alpha]
+
+### 新增
 - **Fly 跨应用统一登录态 / SSO（`kxed-plugins`：`livecell-fly`、`session`）**：
   - 新增 `FlySsoConfig`（挂载在 `[fly.accounts.sso]`，支持 `FlyAccountPlugin::with_sso` 与 `FlyDatabaseAccountPlugin::with_sso`），提供 `enabled`、`cookie_name`、`cookie_domain`（兼容 `.example.com` 与 host-only）、`session_namespace`、`login_url`、`allowed_redirect_hosts` 与 `shared_key`。
   - `SessionPlugin` 与 `SqlSessionStore::with_namespace`、`RedisSessionStore` 及 AEAD Cookie-Session 协同支持跨不同 `app.slug` / `app.key` 的多应用登录态漫游；子站未登录自动 302 跳转至 `login_url` 并附带白名单校验后的 `next`，恶意外部 `next` 返回 `400 Bad Request`；未启用时 100% 零破坏。

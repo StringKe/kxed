@@ -21,6 +21,8 @@ mod commands;
 mod config;
 mod ctx;
 mod error;
+#[cfg(all(feature = "features", feature = "livecell-fly"))]
+mod fly;
 mod handle;
 mod layer;
 mod plugin;
@@ -30,7 +32,12 @@ mod store;
 pub use config::FeaturesConfig;
 pub use ctx::AppCtxFeatures;
 pub use error::FeaturesError;
-pub use handle::{Features, MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES};
+#[cfg(all(feature = "features", feature = "livecell-fly"))]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "features", feature = "livecell-fly"))))]
+pub use fly::FeaturesPage;
+pub use handle::{
+    FeatureScopeOverride, FeatureSummary, Features, MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES,
+};
 pub use layer::{require_feature, RequireFeature, RequireFeatureService};
 pub use plugin::FeaturesPlugin;
 pub use rollout::FeatureRollout;
