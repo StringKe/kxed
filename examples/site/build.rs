@@ -31,6 +31,7 @@ const BUNDLES: [(&str, &[&str]); 2] = [
             "highlight.css",
             "examples.css",
             "home.css",
+            "home-hero.css",
             "showcase.css",
             "demos.css",
             "components.css",

@@ -2,6 +2,7 @@
 
 mod proof;
 mod showcase;
+mod topology;
 
 pub(super) use showcase::demo_showcase;
 
@@ -61,9 +62,16 @@ impl LiveComponent for HomePage {
             .map_or("/docs/guide", |(route, _)| route.as_str());
         let main = HtmlDiv::new()
             .class("site-home")
-            .child(hero(start, &library.repository))
-            .child(cluster())
+            .child(hero(start))
+            .child(
+                HtmlDiv::new()
+                    .class("site-home-demo")
+                    .id("try-request")
+                    .child(proof::panel(&library.repository))
+                    .to_html(),
+            )
             .child(demo_showcase(&self.site.demos))
+            .child(cluster())
             .to_html();
         shell(
             &ctx,
@@ -88,20 +96,30 @@ fn action(href: &str, class: &str, label: &str) -> Html {
         .to_html()
 }
 
-fn hero(start: &str, repository: &str) -> Html {
-    let copy = HtmlDiv::new().class("site-hero-copy")
-        .child(HtmlH1::new().class("site-hero-title")
-            .child(HtmlSpan::new().child(Html::text("用 Rust 写后端")).to_html())
-            .child(HtmlSpan::new().child(Html::text("从单机跑到集群")).to_html())
+fn hero(start: &str) -> Html {
+    let title = HtmlH1::new()
+        .class("site-hero-title")
+        .child(
+            HtmlSpan::new()
+                .child(Html::text("用 Rust 写后端"))
+                .to_html(),
+        )
+        .child(
+            HtmlSpan::new()
+                .child(Html::text("从单机跑到集群"))
+                .to_html(),
+        )
+        .to_html();
+    let copy = HtmlDiv::new()
+        .class("site-hero-copy")
+        .child(title)
+        .child(HtmlP::new().class("site-hero-lead")
+            .child(Html::text("用同一份 Rust 代码写接口、后台任务与有状态服务。构建一个可执行文件，本地启动一个实例，部署时按需组成集群。"))
             .to_html())
-        .child(HtmlDiv::new().class("site-hero-intro")
-            .child(HtmlP::new().class("site-hero-lead")
-                .child(Html::text("一个业务函数，同时提供 REST 和 RPC。构建一个可执行文件，本地跑一个实例，部署时按环境配置多个实例。"))
-                .to_html())
-            .child(HtmlDiv::new().class("site-actions")
-                .child(action(start, "site-button site-button-primary site-button-lg", "快速上手"))
-                .child(action("/examples", "site-hero-example-link", "看案例与示例"))
-                .to_html())
+        .child(HtmlDiv::new().class("site-actions")
+            .child(action(start, "site-button site-button-primary site-button-lg", "快速上手"))
+            .child(HtmlA::new().href("#try-request").class("site-hero-example-link")
+                .child(Html::text("试一次请求")).to_html())
             .to_html())
         .to_html();
     HtmlSection::new()
@@ -110,7 +128,7 @@ fn hero(start: &str, repository: &str) -> Html {
             HtmlDiv::new()
                 .class("site-hero-inner")
                 .child(copy)
-                .child(proof::panel(repository))
+                .child(topology::diagram())
                 .to_html(),
         )
         .to_html()
@@ -122,7 +140,7 @@ fn cluster() -> Html {
         ("执行进程退出", "已领取任务仍在共享存储中。"),
         ("另一个进程接管", "租约到期后，存活实例领取任务并完成。"),
     ];
-    HtmlSection::new().class("site-cluster")
+    HtmlSection::new().class("site-cluster").id("cluster-run")
         .child(HtmlDiv::new().class("site-cluster-copy")
             .child(HtmlH2::new().child(Html::text("两个实例接管同一个任务")).to_html())
             .child(HtmlP::new()
