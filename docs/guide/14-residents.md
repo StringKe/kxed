@@ -19,12 +19,12 @@ flowchart TB
 ```toml
 [package]
 name = "guide-resident"
-version = "0.0.10-alpha"
+version = "0.0.11-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.10-alpha"
+kxed = "0.0.11-alpha"
 ```
 
 第 2 步：新建 `src/rooms.rs`，第一版先在内存里记录消息条数和最后一条发言：

@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `device-lease` 特性（生产多进程部署请一并开启 `cache-redis`；独立组装可依赖 `kxed-plugins = { version = "0.0.10-alpha", features = ["device-lease"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `device-lease` 特性（生产多进程部署请一并开启 `cache-redis`；独立组装可依赖 `kxed-plugins = { version = "0.0.11-alpha", features = ["device-lease"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.10-alpha", features = [
+kxed = { version = "0.0.11-alpha", features = [
     "auth",
     "device-lease",
     "cache-redis",

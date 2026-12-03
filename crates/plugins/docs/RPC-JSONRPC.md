@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.10-alpha", features = ["rpc-jsonrpc", "http-client"] }
+kxed = { version = "0.0.11-alpha", features = ["rpc-jsonrpc", "http-client"] }
 ```
 
 服务端注册 `JsonRpcPlugin::new()`，即可自动将所有非 `internal`、非流式 Procedure 暴露为 JSON-RPC 2.0 方法；业务接口中可借助 `JsonRpcClient::new(ctx.http()?, endpoint)` 调外部 JSON-RPC 服务：

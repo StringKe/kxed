@@ -2,7 +2,7 @@
 edition = "2021"
 rust-version = "1.75"
 name = "kxed-fred"
-version = "0.0.10-alpha"
+version = "0.0.11-alpha"
 authors = ["Alec Embke <aembke@gmail.com>"]
 build = false
 exclude = [

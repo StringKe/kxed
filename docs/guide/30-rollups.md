@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-rollups"
-version = "0.0.10-alpha"
+version = "0.0.11-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.10-alpha", features = ["seaorm-sqlite", "seaorm-migration", "rollups"] }
+kxed = { version = "0.0.11-alpha", features = ["seaorm-sqlite", "seaorm-migration", "rollups"] }
 ```
 
 第 2 步，配置本地 SQLite 文件供常驻服务与运维命令共享，并关闭后台自动刻度以便手动观察每轮推进。新建 `config/database.toml`：

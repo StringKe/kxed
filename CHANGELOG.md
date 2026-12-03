@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.11-alpha]
+
 ### 新增
 
 - **新手首次跑通与预检诊断增强（`kxed-core`、`kxed`、`kxed-plugins`）**：

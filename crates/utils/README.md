@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed-utils = { version = "0.0.10-alpha", features = ["compression", "crypto", "id", "algo-graph"] }
+kxed-utils = { version = "0.0.11-alpha", features = ["compression", "crypto", "id", "algo-graph"] }
 ```
 
 ```rust

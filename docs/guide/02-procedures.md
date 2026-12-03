@@ -19,12 +19,12 @@ flowchart LR
 ```toml
 [package]
 name = "guide-procedures"
-version = "0.0.10-alpha"
+version = "0.0.11-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.10-alpha"
+kxed = "0.0.11-alpha"
 ```
 
 接着新建 `src/main.rs`，编写「创建便签」与「查询便签总数」两个接口：
@@ -158,12 +158,12 @@ async fn search_docs(ctx: &AppCtx, input: SearchDocs) -> Result<Found, AppErr> {
 ```toml
 [package]
 name = "guide-procedures"
-version = "0.0.10-alpha"
+version = "0.0.11-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.10-alpha", features = ["auth", "seaorm-sqlite", "seaorm-migration"] }
+kxed = { version = "0.0.11-alpha", features = ["auth", "seaorm-sqlite", "seaorm-migration"] }
 ```
 
 2. 新建 `config/database.toml`：
