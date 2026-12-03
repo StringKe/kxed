@@ -40,7 +40,14 @@ pub(crate) fn resolve_cookie_session(
     config: &SessionConfig,
     explicit_mode: bool,
     app: &AppConfig,
+    shared_key: Option<&SecretString>,
 ) -> Result<CookieSessionKeys, ConfigError> {
+    if let Some(key) = shared_key {
+        return Ok(CookieSessionKeys {
+            current: decode_app_key(key)?,
+            previous: Vec::new(),
+        });
+    }
     let (explicit, previous) = match &config.cookie.protection {
         CookieProtection::Private { key, previous_keys } => {
             (key.as_ref(), previous_keys.as_slice())
@@ -87,6 +94,7 @@ fn decode_app_key(secret: &SecretString) -> Result<AppKey, ConfigError> {
 pub(crate) fn resolve(
     config: &SessionConfig,
     app: &AppConfig,
+    shared_key: Option<&SecretString>,
 ) -> Result<Option<CookieKeys>, ConfigError> {
     let Some((private, explicit, previous)) = config.cookie.protection.keys() else {
         return Ok(None);
@@ -99,16 +107,19 @@ pub(crate) fn resolve(
                 .map(decode_key)
                 .collect::<Result<Vec<_>, _>>()?,
         ),
-        None => {
-            let mut keys = app.keys().map(derived);
-            let current = keys.next().ok_or_else(|| {
-                ConfigError::section(
-                    SessionConfig::NAMESPACE,
-                    "session.cookie.protection.mode = signed or private needs a key: set app.key (KXED__APP__KEY, the session key is derived from it) or session.cookie.protection.key",
-                )
-            })?;
-            (current, keys.collect())
-        }
+        None => match shared_key {
+            Some(key) => (derived(&decode_app_key(key)?), Vec::new()),
+            None => {
+                let mut keys = app.keys().map(derived);
+                let current = keys.next().ok_or_else(|| {
+                    ConfigError::section(
+                        SessionConfig::NAMESPACE,
+                        "session.cookie.protection.mode = signed or private needs a key: set app.key (KXED__APP__KEY, the session key is derived from it) or session.cookie.protection.key",
+                    )
+                })?;
+                (current, keys.collect())
+            }
+        },
     };
     Ok(Some(CookieKeys {
         private,

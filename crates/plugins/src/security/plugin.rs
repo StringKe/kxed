@@ -1,6 +1,6 @@
 use crate::security::layer::{build_transform, RateStage};
 use crate::security::rate::{ClientKey, RateKeyFn};
-use crate::security::{RateLimitBackendKind, SecurityConfig, SecurityMetrics};
+use crate::security::{CspPreset, RateLimitBackendKind, SecurityConfig, SecurityMetrics};
 use axum::http::HeaderMap;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
@@ -20,12 +20,22 @@ impl PluginCapability for SecurityCapability {}
 #[derive(Clone, Default)]
 pub struct SecurityPlugin {
     rate_key: Option<Arc<RateKeyFn>>,
+    csp_preset: Option<CspPreset>,
 }
 
 impl SecurityPlugin {
     /// 以默认客户端 IP 限流键策略构造安全插件。
     pub const fn new() -> Self {
-        Self { rate_key: None }
+        Self {
+            rate_key: None,
+            csp_preset: None,
+        }
+    }
+
+    /// 为未显式配置 `security.headers.content_security_policy` 与 `security.headers.csp_preset` 的场景设置默认 CSP 预设。
+    pub const fn with_csp_preset(mut self, preset: CspPreset) -> Self {
+        self.csp_preset = Some(preset);
+        self
     }
 
     /// 为全局与分档 HTTP 限流指定自定义键提取闭包；闭包返回 `None` 时回退到客户端 IP。
@@ -44,6 +54,7 @@ impl fmt::Debug for SecurityPlugin {
         formatter
             .debug_struct("SecurityPlugin")
             .field("rate_key", &self.rate_key.is_some())
+            .field("csp_preset", &self.csp_preset)
             .finish()
     }
 }
@@ -137,7 +148,7 @@ impl Plugin for SecurityPlugin {
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<SecurityConfig>()?;
         shared_counter(probe, config.rate_limit.backend)?;
-        crate::security::layer::prepare(&config).map(drop)
+        crate::security::layer::prepare(&config, None).map(drop)
     }
 
     /// 在 `build` 阶段发布 `AllowedOrigins`，确保不声明直接依赖的 `/_rpc` 也能在 `start` 时读取跨源白名单。
@@ -164,7 +175,8 @@ impl Plugin for SecurityPlugin {
             limiter.clone(),
         ))?;
         ctx.provide(limiter)?;
-        let transform = build_transform(config.as_ref(), rate, metrics, has_session)?;
+        let transform =
+            build_transform(config.as_ref(), rate, metrics, has_session, self.csp_preset)?;
         ctx.http_transform(HttpStage::Security, transform)
     }
 }

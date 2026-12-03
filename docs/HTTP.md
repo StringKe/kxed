@@ -208,6 +208,7 @@ async fn submit_order(
 
 | 能力 | 公开符号 | 说明 |
 | --- | --- | --- |
+| Sitemap 多语言、图片与 XSL | `sitemap::SitemapWriter`、`SitemapIndexWriter`、`SitemapUrl`、`SitemapAlternate`、`SitemapImage` | 流式 50,000 条 / 50 MiB 分片，按需动态拼装 `xmlns:xhtml` 与 `xmlns:image`，支持 `.with_stylesheet(...)` 注入 XSL 样式表与 `push_localized_cluster(...)` 一键输出互链 `xhtml:link`（含 `x-default`） |
 | `robots.txt` 构建器 | `RobotsTxt`、`AI_TRAINING_BOTS`、`AI_SEARCH_BOTS` | 按 `User-agent` 分组声明 `Allow`/`Disallow`/`Crawl-delay`/`Sitemap`，内置 `disallow_ai_training()` 与 `allow_ai_search()` 预设并实现 `IntoResponse` |
 | `llms.txt` 与 Markdown 响应 | `LlmsTxt`、`LlmsSection`、`LlmsLink`、`strip_html_comments`、`EtaggedMarkdown`、`llms_response` | 按 `llmstxt.org` 生成索引与剥离内部注释的全量语料，返回 `text/markdown; charset=utf-8`、blake3 弱 `ETag` 与 `If-None-Match` 304 协商 |
 | Markdown 内容协商 | `kxed::http::accepts_markdown` | 精确解析 `Accept: text/markdown`（忽略 `q=0`，拒绝子串与引号参数伪造），便于同路由为 AI 代理返回干净 Markdown |

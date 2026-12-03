@@ -110,11 +110,19 @@ pub(super) async fn login(
     };
     match login {
         AccountLogin::Authenticated(principal) => {
+            let sso_next = session.get::<String>(session::SSO_NEXT_KEY).await?;
             match accounts
                 .establish(&session, principal, remember, source.ip, source.user_agent)
                 .await
             {
                 Ok(()) => {
+                    let _ = session.remove_value(session::SSO_NEXT_KEY).await;
+                    if let Some(target) = sso_next
+                        .as_deref()
+                        .and_then(|raw| accounts.validate_sso_next(raw))
+                    {
+                        return Ok(redirect(&target));
+                    }
                     let intended = landing::take_intended(&accounts, &session).await?;
                     Ok(redirect(
                         &landing::landing(&accounts, &session, intended).await?,

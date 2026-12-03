@@ -178,6 +178,30 @@ impl I18n {
         self.lookup().message_with(locale, key, args)
     }
 
+    /// 按显式 BCP 47 语言标签查文案；标签非法或未在支持列表中时安全回退到默认语种，再走词库回退链。
+    pub fn t_for(&self, locale: &str, key: &str) -> String {
+        self.t_for_with(locale, key, &[])
+    }
+
+    /// 按显式 BCP 47 语言标签与插值参数查文案；标签非法或未在支持列表中时安全回退到默认语种，再走词库回退链。
+    pub fn t_for_with(&self, locale: &str, key: &str, args: &[(&str, MessageArg)]) -> String {
+        let resolved = self.resolve_tag(locale);
+        self.t_with(&resolved, key, args)
+    }
+
+    fn resolve_tag(&self, locale: &str) -> Locale {
+        let Ok(parsed) = Locale::parse(locale) else {
+            return self.default.clone();
+        };
+        if self.supported.contains(&parsed) {
+            return parsed;
+        }
+        self.negotiate(LocaleInputs {
+            path: Some(parsed.as_str()),
+            ..LocaleInputs::default()
+        })
+    }
+
     /// 可选 key：查不到返回 `None`，不计入缺 key。
     pub fn get(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> Option<String> {
         self.lookup().get(locale, key, args)

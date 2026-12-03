@@ -1,14 +1,16 @@
-//! 标准 Sitemap 0.9 与 `xhtml:link` 多语言扩展的流式分片写入器及 `<sitemapindex>` 生成器。
+//! 标准 Sitemap 0.9、`xhtml:link` 多语言与 Google Image 扩展的流式分片写入器及 `<sitemapindex>` 生成器。
 
+mod types;
 mod xml;
 
 #[cfg(test)]
 mod tests;
 
-use std::fmt;
+pub use types::{ChangeFreq, SitemapAlternate, SitemapError, SitemapImage, SitemapUrl};
+
 use xml::{
-    escape_xml, format_url_entry, has_control_or_whitespace, validate_url, FOOTER_INDEX,
-    FOOTER_URLSET, HEADER_BASIC, HEADER_INDEX, HEADER_XHTML,
+    escape_xml, format_stylesheet_pi, format_url_entry, urlset_open, validate_hreflang,
+    validate_url, validate_xml_text, FOOTER_INDEX, FOOTER_URLSET, INDEX_OPEN, XML_DECL,
 };
 
 /// Google Sitemap 规范规定的单分片最大 URL 条目数。
@@ -17,154 +19,54 @@ pub const MAX_SITEMAP_URLS: usize = 50_000;
 /// Google Sitemap 规范规定的单分片最大未压缩字节数（50 MiB）。
 pub const MAX_SITEMAP_BYTES: usize = 50 * 1024 * 1024;
 
-/// Sitemap 条目更新频率提示。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChangeFreq {
-    Always,
-    Hourly,
-    Daily,
-    Weekly,
-    Monthly,
-    Yearly,
-    Never,
-}
-
-impl ChangeFreq {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Always => "always",
-            Self::Hourly => "hourly",
-            Self::Daily => "daily",
-            Self::Weekly => "weekly",
-            Self::Monthly => "monthly",
-            Self::Yearly => "yearly",
-            Self::Never => "never",
-        }
-    }
-}
-
-/// 单条 `xhtml:link rel="alternate" hreflang="..."` 多语言替代地址。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SitemapAlternate {
-    pub hreflang: String,
-    pub href: String,
-}
-
-impl SitemapAlternate {
-    pub fn new(hreflang: impl Into<String>, href: impl Into<String>) -> Self {
-        Self {
-            hreflang: hreflang.into(),
-            href: href.into(),
-        }
-    }
-}
-
-/// 单条 Sitemap `<url>` 条目。
-#[derive(Clone, Debug, PartialEq)]
-pub struct SitemapUrl {
-    pub loc: String,
-    pub lastmod: Option<String>,
-    pub changefreq: Option<ChangeFreq>,
-    pub priority: Option<f32>,
-    pub alternates: Vec<SitemapAlternate>,
-}
-
-impl SitemapUrl {
-    pub fn new(loc: impl Into<String>) -> Self {
-        Self {
-            loc: loc.into(),
-            lastmod: None,
-            changefreq: None,
-            priority: None,
-            alternates: Vec::new(),
-        }
-    }
-
-    pub fn lastmod(mut self, lastmod: impl Into<String>) -> Self {
-        self.lastmod = Some(lastmod.into());
-        self
-    }
-
-    pub fn changefreq(mut self, freq: ChangeFreq) -> Self {
-        self.changefreq = Some(freq);
-        self
-    }
-
-    pub fn priority(mut self, priority: f32) -> Self {
-        self.priority = Some(priority);
-        self
-    }
-
-    pub fn alternate(mut self, hreflang: impl Into<String>, href: impl Into<String>) -> Self {
-        self.alternates.push(SitemapAlternate::new(hreflang, href));
-        self
-    }
-}
-
-/// Sitemap 构建与分片校验失败类型。
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum SitemapError {
-    EmptyLoc,
-    InvalidUrl(String),
-    InvalidPriority,
-    ChunkLimitExceeded,
-}
-
-impl fmt::Display for SitemapError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::EmptyLoc => formatter.write_str("sitemap url loc must not be empty"),
-            Self::InvalidUrl(url) => write!(formatter, "invalid sitemap url: {url}"),
-            Self::InvalidPriority => {
-                formatter.write_str("sitemap priority must be within 0.0..=1.0")
-            }
-            Self::ChunkLimitExceeded => {
-                formatter.write_str("sitemap entry exceeds configured chunk limits")
-            }
-        }
-    }
-}
-
-impl std::error::Error for SitemapError {}
-
 #[derive(Default)]
 struct Chunk {
     body: String,
     urls: usize,
     has_xhtml: bool,
+    has_image: bool,
 }
 
 impl Chunk {
-    fn header(has_xhtml: bool) -> &'static str {
-        if has_xhtml {
-            HEADER_XHTML
-        } else {
-            HEADER_BASIC
-        }
-    }
-
-    fn projected_bytes(&self, entry_bytes: usize, entry_has_xhtml: bool) -> usize {
-        Self::header(self.has_xhtml || entry_has_xhtml).len()
+    fn projected_bytes(
+        &self,
+        entry_bytes: usize,
+        entry_has_xhtml: bool,
+        entry_has_image: bool,
+        stylesheet_bytes: usize,
+    ) -> usize {
+        XML_DECL.len()
+            + stylesheet_bytes
+            + urlset_open(
+                self.has_xhtml || entry_has_xhtml,
+                self.has_image || entry_has_image,
+            )
+            .len()
             + self.body.len()
             + entry_bytes
             + FOOTER_URLSET.len()
     }
 
-    fn render(self) -> String {
-        let header = Self::header(self.has_xhtml);
-        let mut xml = String::with_capacity(header.len() + self.body.len() + FOOTER_URLSET.len());
-        xml.push_str(header);
+    fn render(self, stylesheet: Option<&str>) -> String {
+        let open = urlset_open(self.has_xhtml, self.has_image);
+        let style = stylesheet.unwrap_or_default();
+        let mut xml = String::with_capacity(
+            XML_DECL.len() + style.len() + open.len() + self.body.len() + FOOTER_URLSET.len(),
+        );
+        xml.push_str(XML_DECL);
+        xml.push_str(style);
+        xml.push_str(open);
         xml.push_str(&self.body);
         xml.push_str(FOOTER_URLSET);
         xml
     }
 }
 
-/// 流式分片 Sitemap XML 构建器：自动执行 XML 转义、按需声明 `xmlns:xhtml` 并遵守条目数与字节数上限。
+/// 流式分片 Sitemap XML 构建器：自动执行 XML 转义、按需声明 `xmlns:xhtml` / `xmlns:image` 并遵守条目数与字节数上限。
 pub struct SitemapWriter {
     max_urls: usize,
     max_bytes: usize,
+    stylesheet: Option<String>,
     completed: Vec<String>,
     current: Chunk,
     total_urls: usize,
@@ -185,10 +87,18 @@ impl SitemapWriter {
         Self {
             max_urls,
             max_bytes,
+            stylesheet: None,
             completed: Vec::new(),
             current: Chunk::default(),
             total_urls: 0,
         }
+    }
+
+    /// 在 `<?xml ...?>` 声明后注入 `<?xml-stylesheet type="text/xsl" href="..."?>`，用于浏览器直观预览 Sitemap。
+    pub fn with_stylesheet(mut self, href: impl Into<String>) -> Result<Self, SitemapError> {
+        let href = href.into();
+        self.stylesheet = Some(format_stylesheet_pi(&href)?);
+        Ok(self)
     }
 
     pub fn push_loc(&mut self, loc: impl Into<String>) -> Result<(), SitemapError> {
@@ -199,35 +109,70 @@ impl SitemapWriter {
         if self.max_urls == 0 {
             return Err(SitemapError::ChunkLimitExceeded);
         }
-        validate_url(&url.loc)?;
-        if let Some(priority) = url.priority {
-            if !priority.is_finite() || !(0.0..=1.0).contains(&priority) {
-                return Err(SitemapError::InvalidPriority);
-            }
-        }
-        for alt in &url.alternates {
-            if alt.hreflang.trim().is_empty() || has_control_or_whitespace(&alt.hreflang) {
-                return Err(SitemapError::InvalidUrl(alt.hreflang.clone()));
-            }
-            validate_url(&alt.href)?;
-        }
+        validate_url_entry(url)?;
         let entry = format_url_entry(url);
         let has_xhtml = !url.alternates.is_empty();
+        let has_image = !url.images.is_empty();
+        let stylesheet_bytes = self.stylesheet.as_deref().map_or(0, str::len);
         let fits_current = self.current.urls < self.max_urls
-            && self.current.projected_bytes(entry.len(), has_xhtml) <= self.max_bytes;
+            && self
+                .current
+                .projected_bytes(entry.len(), has_xhtml, has_image, stylesheet_bytes)
+                <= self.max_bytes;
         if !fits_current {
             if self.current.urls > 0 {
                 let finished = std::mem::take(&mut self.current);
-                self.completed.push(finished.render());
+                self.completed
+                    .push(finished.render(self.stylesheet.as_deref()));
             }
-            if self.current.projected_bytes(entry.len(), has_xhtml) > self.max_bytes {
+            if self
+                .current
+                .projected_bytes(entry.len(), has_xhtml, has_image, stylesheet_bytes)
+                > self.max_bytes
+            {
                 return Err(SitemapError::ChunkLimitExceeded);
             }
         }
         self.current.body.push_str(&entry);
         self.current.urls += 1;
         self.current.has_xhtml |= has_xhtml;
+        self.current.has_image |= has_image;
         self.total_urls += 1;
+        Ok(())
+    }
+
+    /// 一键写入整组多语言互链 `<url>`，每条自动携带完整 `xhtml:link`（可选附加 `x-default`）。
+    pub fn push_localized_cluster(
+        &mut self,
+        entries: &[(&str, &str)],
+        default_href: Option<&str>,
+    ) -> Result<(), SitemapError> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let mut alternates =
+            Vec::with_capacity(entries.len() + usize::from(default_href.is_some()));
+        let mut has_x_default = false;
+        for &(hreflang, href) in entries {
+            validate_hreflang(hreflang)?;
+            validate_url(href)?;
+            if hreflang.eq_ignore_ascii_case("x-default") {
+                has_x_default = true;
+            }
+            alternates.push(SitemapAlternate::new(hreflang, href));
+        }
+        if let Some(href) = default_href {
+            validate_url(href)?;
+            if !has_x_default {
+                alternates.push(SitemapAlternate::new("x-default", href));
+            }
+        }
+        for &(hreflang, href) in entries {
+            if hreflang.eq_ignore_ascii_case("x-default") {
+                continue;
+            }
+            self.push(&SitemapUrl::new(href).alternates(alternates.clone()))?;
+        }
         Ok(())
     }
 
@@ -242,7 +187,9 @@ impl SitemapWriter {
     /// 结束写入并返回所有分片 XML（无条目时返回单个空 `<urlset>` 分片）。
     pub fn finish(mut self) -> Vec<String> {
         if self.current.urls > 0 || self.completed.is_empty() {
-            self.completed.push(self.current.render());
+            let current = std::mem::take(&mut self.current);
+            self.completed
+                .push(current.render(self.stylesheet.as_deref()));
         }
         self.completed
     }
@@ -257,15 +204,52 @@ impl SitemapWriter {
     }
 }
 
+fn validate_url_entry(url: &SitemapUrl) -> Result<(), SitemapError> {
+    validate_url(&url.loc)?;
+    if let Some(priority) = url.priority {
+        if !priority.is_finite() || !(0.0..=1.0).contains(&priority) {
+            return Err(SitemapError::InvalidPriority);
+        }
+    }
+    for alt in &url.alternates {
+        validate_hreflang(&alt.hreflang)?;
+        validate_url(&alt.href)?;
+    }
+    for image in &url.images {
+        validate_url(&image.loc)?;
+        if let Some(title) = &image.title {
+            validate_xml_text(title)?;
+        }
+        if let Some(caption) = &image.caption {
+            validate_xml_text(caption)?;
+        }
+        if let Some(geo) = &image.geo_location {
+            validate_xml_text(geo)?;
+        }
+        if let Some(license) = &image.license {
+            validate_url(license)?;
+        }
+    }
+    Ok(())
+}
+
 /// 标准 `<sitemapindex>` XML 生成器，用于多分片站点索引。
 #[derive(Default)]
 pub struct SitemapIndexWriter {
+    stylesheet: Option<String>,
     body: String,
 }
 
 impl SitemapIndexWriter {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 在 `<?xml ...?>` 声明后注入 `<?xml-stylesheet type="text/xsl" href="..."?>`。
+    pub fn with_stylesheet(mut self, href: impl Into<String>) -> Result<Self, SitemapError> {
+        let href = href.into();
+        self.stylesheet = Some(format_stylesheet_pi(&href)?);
+        Ok(self)
     }
 
     pub fn push(
@@ -298,9 +282,13 @@ impl SitemapIndexWriter {
     }
 
     pub fn finish(self) -> String {
-        let mut xml =
-            String::with_capacity(HEADER_INDEX.len() + self.body.len() + FOOTER_INDEX.len());
-        xml.push_str(HEADER_INDEX);
+        let style = self.stylesheet.as_deref().unwrap_or_default();
+        let mut xml = String::with_capacity(
+            XML_DECL.len() + style.len() + INDEX_OPEN.len() + self.body.len() + FOOTER_INDEX.len(),
+        );
+        xml.push_str(XML_DECL);
+        xml.push_str(style);
+        xml.push_str(INDEX_OPEN);
         xml.push_str(&self.body);
         xml.push_str(FOOTER_INDEX);
         xml

@@ -6,6 +6,15 @@
 
 ### 新增
 
+- **Fly 跨应用统一登录态 / SSO（`kxed-plugins`：`livecell-fly`、`session`）**：
+  - 新增 `FlySsoConfig`（挂载在 `[fly.accounts.sso]`，支持 `FlyAccountPlugin::with_sso` 与 `FlyDatabaseAccountPlugin::with_sso`），提供 `enabled`、`cookie_name`、`cookie_domain`（兼容 `.example.com` 与 host-only）、`session_namespace`、`login_url`、`allowed_redirect_hosts` 与 `shared_key`。
+  - `SessionPlugin` 与 `SqlSessionStore::with_namespace`、`RedisSessionStore` 及 AEAD Cookie-Session 协同支持跨不同 `app.slug` / `app.key` 的多应用登录态漫游；子站未登录自动 302 跳转至 `login_url` 并附带白名单校验后的 `next`，恶意外部 `next` 返回 `400 Bad Request`；未启用时 100% 零破坏。
+- **Livecell `data-livecell-navigate` 跳出面板自动降级（`kxed-livecell`：`browser` / `assets/runtime.js`）**：
+  - 当 `[data-livecell-page]` 声明 `data-livecell-base` 面板根前缀时，目标 `pathname` 越界直接放行浏览器整页跳转；当 `navigate` 收到非 Livecell 片段响应（普通 SSR HTML、XML/Sitemap、缺少 Livecell 标记的 JSON 或路由 `not_found`）时自动降级调用 `window.location.assign(targetHref)`，不再静默吞错。
+- **多语言与图片 Sitemap 扩展、SecurityPlugin 本地/HTTP 调试优化与显式语种翻译接口（`kxed`、`kxed-plugins`：`security`、`kxed-i18n`）**：
+  - `kxed::http::sitemap` 新增 `SitemapImage`（`loc`/`title`/`caption`/`geo_location`/`license`）与 `SitemapUrl::image`/`images`/`alternates`，按需动态拼装 `xmlns:xhtml` 与 `xmlns:image` 四种命名空间组合并精确计入 50 MiB 分片预算；`SitemapWriter` 与 `SitemapIndexWriter` 新增 `.with_stylesheet(href)` 注入 XSL 样式表；`SitemapWriter::push_localized_cluster` 一键输出整组互链 `<url>` 及完整 `xhtml:link`（含 `x-default`）。
+  - `SecurityPlugin` 实现 RFC 6797 协议感知 HSTS（默认仅在真实 TLS 或受信任代理 `X-Forwarded-Proto: https` 响应下发，新增 `security.headers.hsts_on_http` 默认 `false` 供显式开启）；新增 `CspPreset`（`Strict`/`Ssr`/`Miniapp`）、配置项 `security.headers.csp_preset` 与 `SecurityPlugin::with_csp_preset(...)`，显式 `content_security_policy` 优先，未配置保持 `Strict` 零破坏。
+  - `kxed_i18n::I18n` 新增 `t_for(locale, key)` 与 `t_for_with(locale, key, args)`，按字符串 BCP 47 标签自动解析并安全回退默认语种，方便 Webhook、多语种 Sitemap 与后台任务直接调用。
 - **多 kxed 应用内网双向对等互联插件（`kxed`、`kxed-plugins`：`mesh`）**：
   - 新增 `MeshPlugin`、`MeshCapability`、`AppCtxMesh`（`ctx.mesh()`）、`MeshClient`、`MeshPeerClient`、`MeshStream`（含 `MeshStreamSender` / `MeshStreamReceiver`）、`MeshConfig` / `MeshPeerConfig`、`MeshCaller`、`MeshDirection`、`MeshPeerInfo`、`MeshBroadcastReport` / `MeshBroadcastFailure` 与 `MeshError`。
   - 在默认 `/_mesh/v1`（子协议 `kxed-mesh-v1`）单条全双工对称多路复用 WebSocket 上同时承载同步 RPC（`with_call_handler` / `call`，带超时与 drop 取消传播）、异步通知与确认（`with_notify_handler` / `notify` / `notify_ack`）、全实例扇出（`broadcast_all`）与信用背压双向实时流（`with_stream_handler` / `open_stream`），建链后正反向完全对等。

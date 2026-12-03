@@ -1,4 +1,4 @@
-use super::{FlyAccountConfig, FlyAdmin};
+use super::{FlyAccountConfig, FlyAdmin, FlySsoConfig};
 use crate::auth::{
     AuthError, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession, UnavailableCause,
 };
@@ -25,10 +25,12 @@ pub(super) use roles::ROLES_NOT_REGISTERED_CODE;
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const NOTICE_KEY: &str = "fly.notice";
+pub(in crate::livecell::fly) const SSO_NEXT_KEY: &str = "fly.sso.next";
 
 pub(in crate::livecell::fly) struct Installed {
     pub auth: Arc<AuthSessions>,
     pub config: Arc<FlyAccountConfig>,
+    pub sso: FlySsoConfig,
     pub token_lifetime: Duration,
     /// 账户页的语言协商、文案目录与配色脚本；没有注册 `LivecellPlugin` 时两者都为 None，配色跟随操作系统。
     pub runtime: Option<Arc<crate::livecell::LivecellRuntime>>,
@@ -190,6 +192,20 @@ impl FlyAccounts {
             .map_err(auth_error)?
             .as_ref()
             .map(|identity| crate::livecell::assembly::viewer(Some(identity))))
+    }
+
+    pub(in crate::livecell::fly) fn effective_sso(&self) -> FlySsoConfig {
+        self.installed()
+            .map(|state| state.sso.clone())
+            .unwrap_or_default()
+    }
+
+    pub(in crate::livecell::fly) fn validate_sso_next(&self, raw: &str) -> Option<String> {
+        let sso = self.effective_sso();
+        if !sso.enabled {
+            return None;
+        }
+        sso.validate_next(raw, &self.account_routes())
     }
 
     pub async fn is_session_valid(&self, viewer: &Viewer) -> Result<bool, AppErr> {

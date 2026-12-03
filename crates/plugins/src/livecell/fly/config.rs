@@ -1,3 +1,4 @@
+use super::sso::FlySsoConfig;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -19,13 +20,16 @@ pub struct FlyAccountConfig {
     pub previous_totp_keys: Vec<SecretString>,
     /// 验证器 App 里显示的服务名。
     pub totp_issuer: String,
+    /// 跨应用统一登录态（SSO）配置段 `[fly.accounts.sso]`。
+    #[serde(default)]
+    pub sso: FlySsoConfig,
 }
 
 #[cfg(not(feature = "livecell-fly-seaorm"))]
 kxed_core::config_section!(
     FlyAccountConfig,
     owners = [crate::livecell::FlyAccountPlugin],
-    secret_keys = ["totp_key", "previous_totp_keys"]
+    secret_keys = ["totp_key", "previous_totp_keys", "sso.shared_key"]
 );
 #[cfg(feature = "livecell-fly-seaorm")]
 kxed_core::config_section!(
@@ -34,7 +38,7 @@ kxed_core::config_section!(
         crate::livecell::FlyAccountPlugin,
         crate::livecell::FlyDatabaseAccountPlugin
     ],
-    secret_keys = ["totp_key", "previous_totp_keys"]
+    secret_keys = ["totp_key", "previous_totp_keys", "sso.shared_key"]
 );
 
 impl ConfigSection for FlyAccountConfig {
@@ -45,7 +49,11 @@ impl ConfigSection for FlyAccountConfig {
             "challenge_lifetime": "5m",
             "max_form_bytes": 16384,
             "max_credential_bytes": 1024,
-            "totp_issuer": "kxed"
+            "totp_issuer": "kxed",
+            "sso": {
+                "enabled": false,
+                "allowed_redirect_hosts": []
+            }
         })
     }
 
@@ -81,6 +89,7 @@ impl ConfigSection for FlyAccountConfig {
                 "totp_issuer must be a non-empty name without control characters",
             ));
         }
+        self.sso.validate()?;
         Ok(())
     }
 }

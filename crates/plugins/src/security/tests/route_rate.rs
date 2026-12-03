@@ -91,7 +91,7 @@ async fn a_route_tier_limits_its_prefix_per_peer_on_top_of_the_global_limit() {
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(limited.headers()[RETRY_AFTER], "1");
     assert_eq!(limited.headers()["x-ratelimit-after"], "1");
-    assert!(limited.headers().contains_key("strict-transport-security"));
+    assert!(limited.headers().contains_key("x-content-type-options"));
     let nested = send(&app, "/login/totp", ALICE).await;
     assert_eq!(nested.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(rate_rejects(&app), 2);

@@ -1,0 +1,297 @@
+use super::service::Directory;
+use crate::auth::{AuthPlugin, MemoryAuthStore};
+use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
+use crate::session::SessionPlugin;
+use axum::body::{to_bytes, Body};
+use axum::http::{header, Request, StatusCode};
+use axum::Router;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use kxed_core::crypto::MIN_APP_KEY_BYTES;
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use kxed_core::SecretString;
+use kxed_livecell::fly::Panel;
+use kxed_livecell::{Html, LiveComponent, RenderCtx};
+use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+struct MiniWork;
+
+impl LiveComponent for MiniWork {
+    fn render(&self, _: RenderCtx<'_>) -> Html {
+        Html::text("miniapp-workbench")
+    }
+}
+
+fn b64_key(byte: u8) -> String {
+    STANDARD.encode([byte; MIN_APP_KEY_BYTES])
+}
+
+async fn boot_cookie_app(
+    slug: &str,
+    key_byte: u8,
+    store: Arc<MemoryAuthStore>,
+    directory: Arc<Directory>,
+    sso: FlySsoConfig,
+) -> (RunningPluginHarness, Router) {
+    let livecell = LivecellPlugin::new();
+    let accounts = Arc::new(FlyAccounts::new("/account", "/admin/work", directory).unwrap());
+    Panel::new("admin", "/admin", accounts.clone())
+        .page("work", "Workbench", || MiniWork)
+        .register(&livecell.runtime())
+        .unwrap();
+    let app_key = b64_key(key_byte);
+    let running = PluginHarness::new()
+        .config_override("app.slug", slug)
+        .config_override("app.key", app_key.as_str())
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("session.backend", "cookie")
+        .config_override("session.cookie.secure", false)
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(store, accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts).with_sso(sso))
+        .plugin(livecell)
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    (running, router)
+}
+
+async fn send(
+    router: &Router,
+    method: &str,
+    uri: &str,
+    cookie: Option<&str>,
+    extra: &[(header::HeaderName, &str)],
+    body: String,
+) -> (StatusCode, Vec<String>, Option<String>, String) {
+    let mut req = Request::builder().method(method).uri(uri);
+    if let Some(cookie) = cookie {
+        req = req.header(header::COOKIE, cookie);
+    }
+    for (name, value) in extra {
+        req = req.header(name, *value);
+    }
+    if method == "POST" {
+        req = req.header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
+    }
+    let res = router
+        .clone()
+        .oneshot(req.body(Body::from(body)).unwrap())
+        .await
+        .unwrap();
+    let status = res.status();
+    let cookies = res
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok().map(str::to_owned))
+        .collect();
+    let location = res
+        .headers()
+        .get(header::LOCATION)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let bytes = to_bytes(res.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        cookies,
+        location,
+        String::from_utf8_lossy(&bytes).into_owned(),
+    )
+}
+
+fn cookie_pair(cookies: &[String], name: &str) -> Option<String> {
+    cookies.iter().find_map(|raw| {
+        let pair = raw.split(';').next()?.trim();
+        pair.starts_with(&format!("{name}="))
+            .then(|| pair.to_owned())
+    })
+}
+
+fn csrf_of(html: &str) -> String {
+    let tag = html
+        .split("<input")
+        .filter_map(|part| part.split_once('>'))
+        .map(|(tag, _)| tag)
+        .find(|tag| tag.contains("name=\"csrf\""))
+        .expect("csrf");
+    tag.split("value=\"")
+        .nth(1)
+        .and_then(|r| r.split('"').next())
+        .expect("val")
+        .to_owned()
+}
+
+fn login_form(csrf: &str) -> String {
+    let encoded = utf8_percent_encode(csrf, NON_ALPHANUMERIC);
+    format!("csrf={encoded}&username=alice&password=correct-password")
+}
+
+#[tokio::test]
+async fn multi_app_aead_cookie_sso_roaming_and_redirect() {
+    let store = Arc::new(MemoryAuthStore::new(256).unwrap());
+    let directory = Arc::new(Directory::default());
+    let shared_key = SecretString::from(b64_key(42));
+    let hub_sso = FlySsoConfig::enabled()
+        .with_cookie_name("kxed_sso")
+        .with_cookie_domain(".example.com")
+        .with_allowed_redirect_hosts(["miniapp.example.com"])
+        .with_shared_key(shared_key.clone());
+    let mini_sso = FlySsoConfig::enabled()
+        .with_cookie_name("kxed_sso")
+        .with_cookie_domain(".example.com")
+        .with_login_url("https://hub.example.com/account/login")
+        .with_allowed_redirect_hosts(["miniapp.example.com"])
+        .with_shared_key(shared_key);
+
+    let (mut hub_run, hub) =
+        boot_cookie_app("hub", 1, store.clone(), directory.clone(), hub_sso).await;
+    let (mut mini_run, mini) = boot_cookie_app("miniapp", 2, store, directory, mini_sso).await;
+
+    let html_mini = [
+        (header::ACCEPT, "text/html"),
+        (header::HOST, "miniapp.example.com"),
+    ];
+    let (status, _, location, _) =
+        send(&mini, "GET", "/admin/work", None, &html_mini, String::new()).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(
+        location.as_deref(),
+        Some("https://hub.example.com/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork")
+    );
+
+    for bad in [
+        "/account/login?next=https%3A%2F%2Fevil.com%2Fphish",
+        "/account/login?next=%2F%2Fevil.com%2Fphish",
+        "/account/login?next=https%3A%2F%2Fminiapp.example.com%40evil.com%2F",
+    ] {
+        assert_eq!(
+            send(&mini, "GET", bad, None, &[], String::new()).await.0,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            send(&hub, "GET", bad, None, &[], String::new()).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    let login_uri = "/account/login?next=https%3A%2F%2Fminiapp.example.com%2Fadmin%2Fwork";
+    let (s, cookies, _, html) = send(&hub, "GET", login_uri, None, &[], String::new()).await;
+    assert_eq!(s, StatusCode::OK);
+    let anon = cookie_pair(&cookies, "kxed_sso").expect("kxed_sso anon");
+    let (s, cookies, loc, _) = send(
+        &hub,
+        "POST",
+        "/account/login",
+        Some(&anon),
+        &[],
+        login_form(&csrf_of(&html)),
+    )
+    .await;
+    assert_eq!(s, StatusCode::SEE_OTHER);
+    assert_eq!(
+        loc.as_deref(),
+        Some("https://miniapp.example.com/admin/work")
+    );
+    let sso_hdr = cookies
+        .iter()
+        .find(|r| r.starts_with("kxed_sso="))
+        .expect("kxed_sso");
+    assert!(
+        sso_hdr.to_ascii_lowercase().contains("domain=example.com"),
+        "{sso_hdr}"
+    );
+    let sso_cookie = cookies
+        .iter()
+        .rev()
+        .find_map(|raw| {
+            let pair = raw.split(';').next()?.trim();
+            pair.starts_with("kxed_sso=").then(|| pair.to_owned())
+        })
+        .unwrap();
+
+    let (s, _, _, body) = send(
+        &mini,
+        "GET",
+        "/account/profile",
+        Some(&sso_cookie),
+        &[(header::ACCEPT, "text/html")],
+        String::new(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "mini profile body={body}");
+    assert!(body.contains("Alice"), "mini sees the hub session identity");
+    let (s, _, loc, _) = send(
+        &mini,
+        "GET",
+        "/account/profile?return_to=%2Fadmin%2Fwork",
+        None,
+        &html_mini,
+        String::new(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::SEE_OTHER);
+    assert_eq!(
+        loc.as_deref(),
+        Some("https://hub.example.com/account/login?next=%2Fadmin%2Fwork")
+    );
+
+    mini_run.shutdown().await.unwrap();
+    hub_run.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn sso_disabled_preserves_app_slug_isolation() {
+    let store = Arc::new(MemoryAuthStore::new(256).unwrap());
+    let directory = Arc::new(Directory::default());
+    let (mut run, router) =
+        boot_cookie_app("hub", 1, store, directory, FlySsoConfig::default()).await;
+
+    let (status, _, loc, _) = send(
+        &router,
+        "GET",
+        "/admin/work",
+        None,
+        &[(header::ACCEPT, "text/html")],
+        String::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(
+        loc.as_deref(),
+        Some("/account/login?return_to=%2Fadmin%2Fwork")
+    );
+
+    let (s, cookies, _, _) = send(&router, "GET", "/account/login", None, &[], String::new()).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(
+        cookie_pair(&cookies, "hub_session").is_some(),
+        "{cookies:?}"
+    );
+    let (s, cookies, _, html) =
+        send(&router, "GET", "/account/login", None, &[], String::new()).await;
+    let anon = cookie_pair(&cookies, "hub_session").unwrap();
+    let (s2, _, _, body) = send(
+        &router,
+        "POST",
+        "/account/login",
+        Some(&anon),
+        &[],
+        login_form(&csrf_of(&html)),
+    )
+    .await;
+    assert_eq!(
+        (s, s2),
+        (StatusCode::OK, StatusCode::SEE_OTHER),
+        "{}",
+        &body[body.len().saturating_sub(300)..]
+    );
+    run.shutdown().await.unwrap();
+}

@@ -5,6 +5,7 @@ use axum::http::header::{
     ACCESS_CONTROL_REQUEST_METHOD, AUTHORIZATION, CONTENT_LENGTH, ORIGIN, RETRY_AFTER, SET_COOKIE,
     VARY,
 };
+use axum::http::uri::Scheme;
 use axum::http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use axum::routing::{get, post};
 use axum::Router;
@@ -38,11 +39,12 @@ async fn response_policy_overrides_handlers_and_marks_secrets() {
         None,
     )
     .await;
-    let request = Request::builder()
+    let mut request = Request::builder()
         .uri("/")
         .header(AUTHORIZATION, "Bearer secret")
         .body(Body::empty())
         .unwrap();
+    request.extensions_mut().insert(Scheme::HTTPS);
     let response = app.http.oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
@@ -98,7 +100,7 @@ async fn body_limit_returns_a_framework_response() {
         .unwrap();
     let response = body_app.http.oneshot(oversized).await.unwrap();
     assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
-    assert!(response.headers().contains_key(HSTS));
+    assert!(response.headers().contains_key(XCTO));
     body_app.manager.shutdown().await.unwrap();
 }
 
@@ -177,14 +179,14 @@ async fn rate_limit_is_bounded_and_operations_bypass_the_public_graph() {
     for _ in 0..2 {
         let response = router.clone().oneshot(request("/healthz")).await.unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert!(!response.headers().contains_key(HSTS));
+        assert!(!response.headers().contains_key(XCTO));
     }
     let first = router.clone().oneshot(request("/business")).await.unwrap();
     assert_eq!(first.status(), StatusCode::OK);
     let limited = router.oneshot(request("/business")).await.unwrap();
     assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(limited.headers()[RETRY_AFTER], "1");
-    assert!(limited.headers().contains_key(HSTS));
+    assert!(limited.headers().contains_key(XCTO));
     app.manager.shutdown().await.unwrap();
 }
 

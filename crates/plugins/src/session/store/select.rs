@@ -89,9 +89,9 @@ pub(crate) async fn install(
     ctx: &PluginRun,
     config: &SessionConfig,
     base_cookie: CookieSpec,
-    max_record_bytes: usize,
     keys: Option<CookieKeys>,
-    cookie_keys: Option<CookieSessionKeys>,
+    cookie_keys: Option<(usize, CookieSessionKeys)>,
+    session_namespace: Option<&str>,
 ) -> PluginResult<InstalledStore> {
     match choice {
         Choice::Memory => install_memory(config, base_cookie, keys),
@@ -99,7 +99,10 @@ pub(crate) async fn install(
         Choice::Redis => {
             let pool = ctx.require_state::<crate::redis::RedisPool>()?;
             let app = ctx.config::<kxed_core::crypto::AppConfig>()?;
-            let store = match app.cookie_prefix() {
+            let prefix = session_namespace
+                .map(str::to_owned)
+                .or_else(|| app.cookie_prefix());
+            let store = match prefix {
                 Some(prefix) => {
                     crate::session::RedisSessionStore::with_namespace(pool.as_ref().clone(), prefix)
                 }
@@ -110,14 +113,16 @@ pub(crate) async fn install(
         #[cfg(not(feature = "session-redis"))]
         Choice::Redis => Err(redis_missing()),
         #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
-        Choice::Database(_) => install_database(ctx, config, base_cookie, keys).await,
+        Choice::Database(_) => {
+            install_database(ctx, config, base_cookie, keys, session_namespace).await
+        }
         #[cfg(not(any(feature = "session-sql", all(feature = "session", feature = "seaorm"))))]
         Choice::Database(_) => {
-            let _ = (ctx, base_cookie, keys);
+            let _ = (ctx, base_cookie, keys, session_namespace);
             Err(database_missing())
         }
         Choice::Cookie => {
-            let cookie_keys = cookie_keys.ok_or_else(|| {
+            let (max_record_bytes, cookie_keys) = cookie_keys.ok_or_else(|| {
                 PluginError::message("cookie session keys were not resolved before install")
             })?;
             build_cookie_transform(config, base_cookie, max_record_bytes, cookie_keys)
@@ -131,6 +136,7 @@ pub(crate) async fn install_database(
     config: &SessionConfig,
     base_cookie: CookieSpec,
     keys: Option<CookieKeys>,
+    session_namespace: Option<&str>,
 ) -> PluginResult<InstalledStore> {
     let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
     crate::session::SqlSessionStore::migrate(&database)
@@ -139,6 +145,10 @@ pub(crate) async fn install_database(
     let store = crate::session::SqlSessionStore::new((*database).clone())
         .await
         .map_err(|error| PluginError::context("session store", error))?;
+    let store = match session_namespace {
+        Some(ns) => store.with_namespace(ns),
+        None => store,
+    };
     build_transform(store, config, base_cookie, keys, Default::default())
 }
 

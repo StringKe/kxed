@@ -79,7 +79,7 @@ async fn separate_websocket_graph_receives_security_and_rate_layers() {
         .unwrap();
     assert_eq!(first.status(), StatusCode::SWITCHING_PROTOCOLS);
     assert_eq!(first.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], CLIENT);
-    assert!(first.headers().contains_key("strict-transport-security"));
+    assert!(first.headers().contains_key("x-content-type-options"));
     drop(socket);
     assert_eq!(
         status(address, Some(CLIENT)).await,

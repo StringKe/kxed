@@ -4,6 +4,7 @@ use sea_orm::sea_query::{Expr, ExprTrait, Func, OnConflict, Query};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
 };
+use sha2::{Digest, Sha256};
 #[cfg(not(all(kxed_loom, test)))]
 use std::sync::OnceLock;
 #[cfg(not(all(kxed_loom, test)))]
@@ -24,6 +25,7 @@ const EXPIRED_SWEEP_BATCH: u64 = 64;
 pub struct SqlSessionStore {
     database: DatabaseConnection,
     process_local: bool,
+    namespace: Option<String>,
 }
 
 impl std::fmt::Debug for SqlSessionStore {
@@ -32,6 +34,7 @@ impl std::fmt::Debug for SqlSessionStore {
             .debug_struct("SqlSessionStore")
             .field("backend", &self.database.get_database_backend())
             .field("process_local", &self.process_local)
+            .field("namespace", &self.namespace)
             .finish()
     }
 }
@@ -51,7 +54,28 @@ impl SqlSessionStore {
         Ok(Self {
             database,
             process_local,
+            namespace: None,
         })
+    }
+
+    /// 为 SQL 会话存储绑定逻辑命名空间；同一命名空间共享记录，不同命名空间经 SHA-256 哈希后互不冲突且保持 64 位主键长度。
+    pub fn with_namespace(mut self, namespace: impl Into<String>) -> Self {
+        let ns = namespace.into();
+        self.namespace = (!ns.is_empty()).then_some(ns);
+        self
+    }
+
+    pub(super) fn storage_id(&self, key: SessionKey) -> String {
+        match &self.namespace {
+            None => key.to_string(),
+            Some(ns) => {
+                let mut hasher = Sha256::new();
+                hasher.update(ns.as_bytes());
+                hasher.update(b":");
+                hasher.update(key.to_string().as_bytes());
+                const_hex::encode(hasher.finalize())
+            }
+        }
     }
 
     /// 幂等创建会话记录表、并发租约表及其过期时间索引；PostgreSQL 下多实例并发迁移由 advisory lock 串行化。
@@ -159,7 +183,7 @@ impl SessionBackend for SqlSessionStore {
             sweep_failed();
         }
         let values = [
-            key.to_string().into(),
+            self.storage_id(key).into(),
             record.bytes.clone().into(),
             stored_expiry(record.expiry).into(),
         ];
@@ -188,7 +212,7 @@ impl SessionBackend for SqlSessionStore {
             .table(TABLE)
             .value("bytes", record.bytes.clone())
             .value("expires_at", stored_expiry(record.expiry))
-            .and_where(Expr::col("id").eq(key.to_string()))
+            .and_where(Expr::col("id").eq(self.storage_id(key)))
             .and_where(Expr::col("expires_at").gt(now()))
             .to_owned();
         self.database.execute(&update).await.map_err(unavailable)?;
@@ -210,7 +234,7 @@ impl SessionBackend for SqlSessionStore {
         let select = Query::select()
             .expr_as(bounded, "bytes")
             .from(TABLE)
-            .and_where(Expr::col("id").eq(key.to_string()))
+            .and_where(Expr::col("id").eq(self.storage_id(key)))
             .and_where(Expr::col("expires_at").gt(now()))
             .to_owned();
         let Some(row) = self
@@ -235,7 +259,7 @@ impl SessionBackend for SqlSessionStore {
     async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
         let delete = Query::delete()
             .from_table(TABLE)
-            .and_where(Expr::col("id").eq(key.to_string()))
+            .and_where(Expr::col("id").eq(self.storage_id(key)))
             .to_owned();
         self.database.execute(&delete).await.map_err(unavailable)?;
         Ok(())

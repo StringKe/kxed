@@ -21,15 +21,16 @@ impl SqlSessionStore {
         lease_duration: Duration,
     ) -> session_store::Result<bool> {
         let now = now_unix_ms();
+        let storage_id = self.storage_id(key);
         let expired = Query::delete()
             .from_table(LEASE_TABLE)
-            .and_where(Expr::col("id").eq(key.to_string()))
+            .and_where(Expr::col("id").eq(storage_id.clone()))
             .and_where(Expr::col("expires_unix_ms").lte(now))
             .to_owned();
         self.database.execute(&expired).await.map_err(unavailable)?;
         let lease_ms = i64::try_from(lease_duration.as_millis()).unwrap_or(i64::MAX);
         let values = [
-            key.to_string().into(),
+            storage_id.into(),
             owner_text(owner).into(),
             now.saturating_add(lease_ms).into(),
         ];
@@ -55,7 +56,7 @@ impl SqlSessionStore {
     ) -> session_store::Result<()> {
         let delete = Query::delete()
             .from_table(LEASE_TABLE)
-            .and_where(Expr::col("id").eq(key.to_string()))
+            .and_where(Expr::col("id").eq(self.storage_id(key)))
             .and_where(Expr::col("owner").eq(owner_text(owner)))
             .to_owned();
         self.database.execute(&delete).await.map_err(unavailable)?;

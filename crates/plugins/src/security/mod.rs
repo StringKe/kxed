@@ -17,7 +17,7 @@ mod shared_rate;
 mod sync;
 
 pub use config::{
-    CorsConfig, CsrfConfig, HttpsRedirectConfig, RateLimitBackendKind, RateLimitConfig,
+    CorsConfig, CspPreset, CsrfConfig, HttpsRedirectConfig, RateLimitBackendKind, RateLimitConfig,
     RouteRateLimitConfig, SecurityConfig, SecurityHeadersConfig, TrustedProxyConfig,
     TrustedProxyPolicy,
 };

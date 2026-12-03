@@ -18,6 +18,7 @@ mod resources;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod seaorm;
 mod session;
+mod sso;
 #[cfg(test)]
 mod tests;
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -38,6 +39,7 @@ pub use resources::FlyAccountResourceError;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use seaorm::FlyPanels;
 pub use session::{FlyAccounts, FlyActor};
+pub use sso::FlySsoConfig;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use totp_vault::TotpVault;
 pub use two_factor::FlyTwoFactor;
@@ -59,6 +61,7 @@ use std::sync::Arc;
 pub struct FlyAccountPlugin {
     accounts: Arc<FlyAccounts>,
     bound_guard: Option<String>,
+    sso: Option<FlySsoConfig>,
     /// `with_panels` 回调交出的导出与导入路由，随账户路由的 transform 一起并入主 router。
     transfers: Arc<std::sync::Mutex<Option<axum::Router>>>,
 }
@@ -68,7 +71,38 @@ impl FlyAccountPlugin {
         Self {
             accounts,
             bound_guard: None,
+            sso: None,
             transfers: Arc::default(),
+        }
+    }
+
+    /// 配置跨应用统一登录态（SSO），覆盖 TOML `[fly.accounts.sso]`。
+    pub fn with_sso(mut self, sso: FlySsoConfig) -> Self {
+        self.sso = Some(sso);
+        self
+    }
+
+    #[cfg(feature = "livecell-fly-seaorm")]
+    pub(super) fn publish_sso(&self, declaration: &mut PluginDeclaration) {
+        self.publish_sso_surface(declaration);
+    }
+
+    fn publish_sso_surface(&self, declaration: &mut PluginDeclaration) {
+        let excluded: Vec<String> = self
+            .accounts
+            .account_routes()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        let login_path = self.accounts.login_path();
+        declaration.publish(crate::session::overrides::PublishedFlyLoginSurface {
+            local_login_path: login_path.clone(),
+            excluded_routes: excluded.clone(),
+        });
+        if let Some(sso) = &self.sso {
+            declaration.publish(crate::session::overrides::PublishedSessionOverrides(
+                sso.to_session_overrides(&login_path, &excluded),
+            ));
         }
     }
 
@@ -148,6 +182,7 @@ impl Plugin for FlyAccountPlugin {
         dependencies.require_capability::<SessionCapability>();
         dependencies.require_capability::<AuthCapability>();
         dependencies.publish(public_paths::login_page(&self.accounts));
+        self.publish_sso_surface(dependencies);
         Self::declare_after_security(dependencies);
     }
 
@@ -173,6 +208,9 @@ impl Plugin for FlyAccountPlugin {
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
         public_paths::check(&self.accounts, probe)?;
+        if let Some(sso) = &self.sso {
+            sso.validate().map_err(PluginError::config)?;
+        }
         self.accounts
             .check_registration()
             .map_err(PluginError::config)
@@ -209,9 +247,12 @@ impl Plugin for FlyAccountPlugin {
             .config::<crate::auth::AuthConfig>()?
             .stateful_of(guard.as_str())
             .token_lifetime;
+        let sso = self.sso.clone().unwrap_or_else(|| config.sso.clone());
+        sso.validate().map_err(PluginError::config)?;
         self.accounts.install(session::Installed {
             auth: sessions,
             config: config.clone(),
+            sso,
             token_lifetime,
             runtime,
             theme: context

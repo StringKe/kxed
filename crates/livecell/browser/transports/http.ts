@@ -45,11 +45,15 @@ export class HttpChannel {
       const retryAfter = response.headers.get('retry-after')
       throw new LivecellHttpError(response.status, retryAfter !== null, await errorCode(response), retryAfterMs(retryAfter))
     }
+    const contentType = response.headers?.get('content-type') || ''
+    if (contentType && !contentType.toLowerCase().includes('json')) {
+      throw new LivecellResponseFormatError(response.status, contentType)
+    }
     try {
       return (await response.json()) as unknown
     } catch (error) {
       // 只改写解析失败；读 body 时的 abort 与网络中断仍按原错误交给重放与超时路径。
-      if (error instanceof SyntaxError) throw new LivecellResponseFormatError(response.status, response.headers.get('content-type') || '')
+      if (error instanceof SyntaxError) throw new LivecellResponseFormatError(response.status, contentType)
       throw error
     }
   }

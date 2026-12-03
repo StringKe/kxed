@@ -1,7 +1,7 @@
 //! `FlyAccountPlugin::seaorm` 与 `database` 在同一个 plugin 里接好 Session 与 Auth：认证记录与 session 存进 `SeaOrmPlugin` 的库，start 时建表，各 hook 按 Session、Auth、Fly 账户、`with_panels` 回调的顺序转发，停机与回滚反序。
 
 use super::seaorm::{self, FlyPanels, Panels};
-use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts};
+use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlySsoConfig};
 use crate::auth::{AuthCapability, AuthGuard, AuthPlugin};
 use crate::session::{SessionBackendKind, SessionConfig, SessionPlugin};
 use kxed_core::access::{GuardAccess, SharedGuardAccess};
@@ -110,6 +110,12 @@ impl FlyDatabaseAccountPlugin {
         self.with_accounts(|accounts| accounts.with_external_login(login_url))
     }
 
+    /// 同 [`FlyAccountPlugin::with_sso`]：配置跨应用统一登录态（SSO），覆盖 TOML `[fly.accounts.sso]`。
+    pub fn with_sso(mut self, sso: FlySsoConfig) -> Self {
+        self.routes = self.routes.with_sso(sso);
+        self
+    }
+
     /// 账户句柄已交给内嵌的 `AuthPlugin` 作 validator，改动后按 `assemble` 重建，两边拿到同一份。
     fn with_accounts(mut self, change: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
         let accounts = Arc::make_mut(&mut self.routes.accounts);
@@ -170,6 +176,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
         self.session.declare(declaration);
         declaration.provide_capability::<AuthCapability>();
         declaration.publish(super::public_paths::login_page(self.accounts()));
+        self.routes.publish_sso(declaration);
         FlyAccountPlugin::declare_after_security(declaration);
     }
 

@@ -1091,6 +1091,25 @@ Ship the admin panel
 
 现在用浏览器访问 `http://127.0.0.1:8080/t/acme/articles`，会自动跳到登录页；输入 `alice` 和 `newsroom-demo-password` 登录后回到文章列表，右上角自带个人账户菜单和租户切换下拉框。扩容多实例时只需共用同一个数据库与 `app.key`，按 [多实例集群](../../../docs/guide/16-cluster.md) 配好组网方式，并把限流切到 Redis 或设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（见 [fly-tenant](../../../examples/fly-tenant/README.md)）。
 
+### 跨应用统一登录态（SSO）
+
+总台与多个子站（miniapp）各自拥有不同的 `app.slug` 或 `app.key` 时，默认会按应用前缀隔离会话 Cookie 与存储命名空间。需要在多应用间无感漫游登录态时，在 `[fly.accounts.sso]`（或代码侧 `FlyAccountPlugin::with_sso(FlySsoConfig)` / `FlyDatabaseAccountPlugin::with_sso(FlySsoConfig)`）启用 SSO：
+
+```toml
+[fly.accounts.sso]
+enabled = true
+cookie_name = "kxed_sso"          # 覆盖各自 app.slug 前缀
+cookie_domain = ".example.com"    # 同根域共享；同域反代下留空走 host-only
+session_namespace = "corp_sso"    # 共享 Redis / SQL DB 时统一命名空间
+login_url = "https://hub.example.com/account/login" # 子站未登录时 302 跳转总台并附带校验后的 next
+allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
+# shared_key = "base64:..."       # 可选：AEAD Cookie-Session 共享密钥，与各应用 app.key 解耦
+```
+
+- **三种共享模式**：共享 Redis（`session.backend = "redis"` + `session_namespace`）、共享 SQL 数据库（`session.backend = "database"` 或 `FlyAccountPlugin::seaorm` + `session_namespace`）、共享密钥 AEAD Cookie-Session（`session.backend = "cookie"` + `shared_key`）。
+- **防开放重定向**：子站跳转与总台登录回跳均只接受合法站内路径或命中 `allowed_redirect_hosts` 白名单（支持精确主机与 `*.example.com` 通配）的 `http`/`https` 地址，恶意外部 `next` 直接返回 `400 Bad Request`。
+- 未开启 `sso.enabled`（默认 `false`）时行为与原有单应用完全一致。
+
 ### 部署到反向代理之后
 
 线上把 Caddy 或 NGINX 架在 `127.0.0.1:8080` 前面时，后端看到的 TCP 连接对端永远是 `127.0.0.1`。如果忘了改代理策略，全站访客都会算在同一个 IP 头上限流，一个人输错几次密码就会把所有人都锁在门外。

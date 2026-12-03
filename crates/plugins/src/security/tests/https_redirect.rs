@@ -59,7 +59,8 @@ async fn https_redirect_sends_plain_get_and_head_to_the_same_https_path() {
             response.headers()[LOCATION],
             "https://app.example.com/orders?id=7"
         );
-        assert!(response.headers().contains_key("strict-transport-security"));
+        assert!(response.headers().contains_key("x-content-type-options"));
+        assert!(!response.headers().contains_key("strict-transport-security"));
     }
     app.manager.shutdown().await.unwrap();
 }

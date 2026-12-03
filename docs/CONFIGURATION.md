@@ -1007,7 +1007,9 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 | `security.trusted_proxy.cidrs` | `[]` | 可信反向代理网段列表（仅 `policy = "forwarded_headers"` 时可设，从右向左剥除可信代理还原真实 `ClientIp`） | [SECURITY.md](../SECURITY.md) |
 | `security.trusted_hosts` | `[]` | 允许访问的 `Host` 域名白名单（支持精确域名或 `*.example.com`），不匹配回 400 `http_host_denied` | [Security](../crates/plugins/docs/SECURITY.md#host-白名单) |
 | `security.https_redirect.enabled` | `false` | 开启后将明文 HTTP 的 GET/HEAD 请求 308 重定向到 `https://`，其余明文写方法回 400 `http_https_required` | [Security](../crates/plugins/docs/SECURITY.md#https-跳转) |
-| `security.headers.content_security_policy` | 见 README | 全局默认 CSP 响应头（若具体路由如 Livecell 已自带 CSP 头则优先保留路由自带值） | [Security](../crates/plugins/docs/SECURITY.md) |
+| `security.headers.hsts_on_http` | `false` | 是否允许在明文 HTTP 响应上也下发 HSTS（默认遵守 RFC 6797 仅在 HTTPS 响应下发） | [Security](../crates/plugins/docs/SECURITY.md) |
+| `security.headers.csp_preset` | `null`（等价 `strict`） | 全站默认 CSP 预设模板（`strict` / `ssr` / `miniapp`），未显式配置 `content_security_policy` 时生效 | [Security](../crates/plugins/docs/SECURITY.md) |
+| `security.headers.content_security_policy` | 见 README | 显式全局默认 CSP 响应头（优先于 `csp_preset` 与插件代码预设；若具体路由如 Livecell 已自带 CSP 头则优先保留路由自带值） | [Security](../crates/plugins/docs/SECURITY.md) |
 | `database.statement_timeout` | `30s` | 单条 SQL 语句服务端执行超时（PostgreSQL 设 `statement_timeout`，MySQL/TiDB 设 `max_execution_time`，`null` 关闭） | [SeaORM](../crates/plugins/docs/SEAORM.md) |
 | `database.slow_statement_threshold` | `0s` | 慢 SQL 日志阈值（`0s` 关闭，范围 `1ms..=1m`，超过时记录 SQL 形状但不打印绑定参数值） | [SeaORM](../crates/plugins/docs/SEAORM.md#慢语句与数据库指标) |
 | `database.slow_statement_level` | `warn` | 慢 SQL 日志级别（可选 `trace`、`debug`、`info`、`warn`、`error`） | [SeaORM](../crates/plugins/docs/SEAORM.md#慢语句与数据库指标) |

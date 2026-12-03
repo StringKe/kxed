@@ -51,7 +51,7 @@ async fn cross_site_writes_are_rejected_and_counted() {
         .oneshot(request(Method::POST, &[("origin", EVIL)]))
         .await
         .unwrap();
-    assert!(response.headers().contains_key("strict-transport-security"));
+    assert!(response.headers().contains_key("x-content-type-options"));
     let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
     assert!(metrics
         .render_metrics()

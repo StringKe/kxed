@@ -274,3 +274,21 @@ fn a_key_defined_in_two_files_of_one_locale_fails_but_two_locales_do_not_conflic
         .build();
     assert_eq!(per_locale.message(&locale("zh-CN"), "hello"), "你好");
 }
+
+#[test]
+fn t_for_and_t_for_with_resolve_locale_tags_and_fall_back_safely() {
+    let i18n = sample();
+    assert_eq!(i18n.t_for("zh-CN", "hello"), "你好");
+    assert_eq!(i18n.t_for("zh-cn", "hello"), "你好");
+    assert_eq!(i18n.t_for("zh", "hello"), "你好");
+    assert_eq!(i18n.t_for("fr", "hello"), "Hello");
+    assert_eq!(i18n.t_for("not a valid tag!", "hello"), "Hello");
+    assert_eq!(i18n.t_for("", "hello"), "Hello");
+
+    let args = [("count", MessageArg::from(3_i64))];
+    assert_eq!(i18n.t_for_with("zh-CN", "items", &args), "3 items");
+    let one = [("count", MessageArg::from(1_i64))];
+    assert_eq!(i18n.t_for_with("en", "items", &one), "One item");
+    assert_eq!(i18n.t_for_with("invalid!!!", "items", &one), "One item");
+    assert!(i18n.catalog().miss_total().is_empty());
+}

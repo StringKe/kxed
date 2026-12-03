@@ -141,7 +141,7 @@ export class ResponseApply {
       element = this.state.root()
       if (!element) throw new Error('Missing Livecell page root after morph')
       // 页内导航（排序、翻页）的 loading 是触发链接而不是页面根，只刷新所在区块，不重播整页入场。
-      if ((command?.kind === 'navigate' && command.loading === element) || navigated) playEntrance(element)
+      if (!response.error && ((command?.kind === 'navigate' && command.loading === element) || navigated)) playEntrance(element)
       dispatchServerEvents(response.dispatches, element)
     } catch (error) {
       const failure = error instanceof Error ? error : new Error('Livecell morph failed')
@@ -159,8 +159,16 @@ export class ResponseApply {
 
   private rejectResponse(response: unknown, error: Error) {
     const eventId = wireResponseEventId(response)
-    if (eventId && this.pump.has(eventId)) this.pump.failActive(eventId, error)
-    else reportError(error)
+    if (eventId && this.pump.has(eventId)) {
+      this.pump.failActive(eventId, error)
+      return
+    }
+    const activeId = this.pump.activeEventId()
+    if (activeId && this.pump.pending(activeId)?.kind === 'navigate') {
+      this.pump.failActive(activeId, error)
+      return
+    }
+    reportError(error)
   }
 
   private recoverCommand(response: WireResponse, command: ActiveCommand, error: Error) {

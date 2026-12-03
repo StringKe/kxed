@@ -4,6 +4,7 @@ mod cluster;
 mod config;
 mod csrf;
 mod forwarded;
+mod headers;
 mod host;
 mod http;
 mod https_redirect;

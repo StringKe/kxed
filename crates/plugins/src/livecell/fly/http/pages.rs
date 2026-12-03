@@ -5,6 +5,7 @@ use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::{
     extract::{Query, State},
+    http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Redirect, Response},
 };
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
@@ -21,14 +22,50 @@ pub(super) async fn login(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
+    headers: HeaderMap,
     Query(back): Query<Back>,
 ) -> Result<Response, Failure> {
+    let sso = accounts.effective_sso();
+    let validated_next = match back.next.as_deref() {
+        Some(raw) if sso.enabled => match sso.validate_next(raw, &accounts.account_routes()) {
+            Some(valid) => Some(valid),
+            None => {
+                return Ok(protected(
+                    (StatusCode::BAD_REQUEST, "invalid redirect target").into_response(),
+                ))
+            }
+        },
+        _ => None,
+    };
     let return_to = back.return_to.as_deref();
     if let Some(viewer) = accounts.current(&session).await? {
-        let target = return_to
-            .and_then(|path| accounts.return_path(path))
+        let target = validated_next
+            .or_else(|| return_to.and_then(|path| accounts.return_path(path)))
             .unwrap_or_else(|| accounts.home(viewer.tenant()));
         return Ok(protected(Redirect::to(&target).into_response()));
+    }
+    if sso.enabled && sso.login_url.is_some() {
+        let next_target = match validated_next.as_deref() {
+            Some(valid) => Some(valid.to_owned()),
+            None => match return_to {
+                Some(raw) => match sso.validate_next(raw, &accounts.account_routes()) {
+                    Some(valid) => Some(valid),
+                    None => {
+                        return Ok(protected(
+                            (StatusCode::BAD_REQUEST, "invalid redirect target").into_response(),
+                        ))
+                    }
+                },
+                None => Some(accounts.home(None)),
+            },
+        }
+        .map(|next| sso.expand_next(&next, &headers));
+        if let Some(target) = sso.login_redirect_url(next_target.as_deref()) {
+            return Ok(protected(Redirect::to(&target).into_response()));
+        }
+    }
+    if let Some(next) = validated_next {
+        session.insert(super::session::SSO_NEXT_KEY, next).await?;
     }
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
     let page = match &notice {
@@ -153,6 +190,7 @@ pub(super) async fn challenge_response(
 #[derive(Deserialize)]
 pub(super) struct Back {
     pub(super) return_to: Option<String>,
+    pub(super) next: Option<String>,
 }
 
 /// 后台顶栏菜单的退出入口：Livecell 页面拿不到账户表单的 CSRF token，GET 只给确认表单，退出仍由 POST 完成。
@@ -174,6 +212,13 @@ pub(super) async fn logout(
 
 /// 会话已不成立时转到登录页；确认页与账户页带来的原页地址通过校验时一并带上，登录后回到那一页。
 pub(super) fn sign_in_again(accounts: &FlyAccounts, return_to: Option<&str>) -> Response {
+    let sso = accounts.effective_sso();
+    if sso.enabled && sso.login_url.is_some() {
+        let next = return_to.and_then(|path| sso.validate_next(path, &accounts.account_routes()));
+        if let Some(target) = sso.login_redirect_url(next.as_deref()) {
+            return protected(Redirect::to(&target).into_response());
+        }
+    }
     let target = match return_to.and_then(|path| accounts.return_path(path)) {
         Some(path) => accounts.sign_in_url(&path),
         None => accounts.login_path(),

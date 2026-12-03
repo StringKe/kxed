@@ -12,6 +12,7 @@ mod key;
 mod layer;
 mod lock;
 mod metrics;
+pub(crate) mod overrides;
 mod plugin;
 mod store;
 mod sync;

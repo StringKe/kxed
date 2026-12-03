@@ -20,13 +20,13 @@ kxed-i18n = "0.0.8-alpha"
 | `Locale` | BCP 47 语言标签解析与规范化（如 `EN-us` -> `en-US`，上限 `MAX_LOCALE_BYTES` 64 字节，自动过滤非法标签） |
 | `Catalog` / `load_dir` | 加载 `<dir>/<locale>/*.ftl` 并在构建期校验语法与重名定义；`CatalogBuilder::override_sources` 支持应用文案覆盖组件内置同名 Key |
 | `negotiate` | 按「显式 `kxed_locale` Cookie -> 用户账户偏好 -> `Accept-Language` 权重序（上限 1024 字节） -> 默认语言」选出最佳匹配语言 |
-| `I18n` | 封装 `Catalog`、默认语言与 `supported` 集合，通过 `check_setup` 确保每种受支持语言均有对应文案目录 |
+| `I18n` | 封装 `Catalog`、默认语言与 `supported` 集合，通过 `check_setup` 确保每种受支持语言均有对应文案目录；除 `t` / `t_with` 外提供 `t_for(locale, key)` / `t_for_with(locale, key, args)` 供 Webhook、多语种 Sitemap 与后台任务按字符串标签直接查文案（非法或未支持标签安全回退默认语言） |
 | `PageLanguage` / `Language` | 跨 Livecell 页面上下文与 HTTP `RequestLanguage` 通用的取文案参数 trait |
 | `LOCALE_COOKIE` | 默认语言 Cookie 名称（`kxed_locale`）；`cookie_locale` / `locale_set_cookie` 及自定义名称版本 `cookie_locale_named` / `locale_set_cookie_named` 读写一年期 `HttpOnly`、`SameSite=Lax` Cookie（配 `app.name`/`app.slug` 时 `I18nPlugin` 自动使用 `<slug>_locale`） |
 
 ## 回退规则
 
-调用 `Catalog::message`、`message_with`（以及 `I18n::t`、`t_with`）时按以下四步顺序查找：
+调用 `Catalog::message`、`message_with`（以及 `I18n::t`、`t_with`、`t_for`、`t_for_with`）时按以下四步顺序查找：
 
 1. **当前请求协商出的语言**。
 2. **回退语言**：装入 `I18n` 时取配置的 `default_locale`；独立使用 `Catalog` 时取 `en`。

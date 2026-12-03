@@ -43,7 +43,7 @@ pub use kxed_plugins::livecell::{
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use kxed_plugins::livecell::{
     FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin,
-    FlyRecordAudit, FlyTwoFactor, USERNAME_TAKEN_CODE,
+    FlyRecordAudit, FlySsoConfig, FlyTwoFactor, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]

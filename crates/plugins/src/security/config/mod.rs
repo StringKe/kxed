@@ -3,7 +3,7 @@ mod headers;
 mod rate;
 
 pub use cors::CorsConfig;
-pub use headers::SecurityHeadersConfig;
+pub use headers::{CspPreset, SecurityHeadersConfig};
 pub(crate) use rate::emission;
 pub use rate::{
     RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig, TrustedProxyConfig,
@@ -91,7 +91,9 @@ impl ConfigSection for SecurityConfig {
             },
             "headers": {
                 "hsts": "max-age=31536000; includeSubDomains",
-                "content_security_policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+                "hsts_on_http": false,
+                "csp_preset": null,
+                "content_security_policy": null,
                 "x_content_type_options": "nosniff",
                 "referrer_policy": "no-referrer"
             },

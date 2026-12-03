@@ -15,6 +15,7 @@ import { CommandPump } from './command-pump'
 import { reportError } from './errors'
 import { FailureNotice } from './failure-notice'
 import { switchLocale } from './locale'
+import { fallbackNavigation } from './nav-fallback'
 import { PageRecovery, recoveryAction } from './page-recovery'
 import { RemountController } from './page-remount'
 import { restoreLimits } from './page-restore'
@@ -203,7 +204,10 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       playLeave(root, pending, source)
       if (source) previewCurrent(source, pending)
     }
-    return pending
+    return pending.catch((error) => {
+      fallbackNavigation(url, error)
+      throw error
+    })
   }
 
   remount() {

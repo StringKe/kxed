@@ -205,8 +205,13 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
 | `security.trusted_proxy.cidrs` | `[]` | 可信反向代理 IP/CIDR 列表（最多 64 项，仅配合 `forwarded_headers` 使用） |
 | `security.trusted_hosts` | `[]` | 允许访问的主机名白名单（最多 64 项，空列表不检查），见 [Host 白名单](#host-白名单) |
 | `security.https_redirect.enabled` | `false` | 是否将明文请求 308 跳转至 HTTPS，见 [HTTPS 跳转](#https-跳转) |
+| `security.headers.hsts_on_http` | `false` | 是否允许在明文 HTTP 响应上也下发 `Strict-Transport-Security`（默认遵守 RFC 6797 仅在 HTTPS 响应下发） |
+| `security.headers.csp_preset` | `null`（等价 `strict`） | 内置全站默认 CSP 预设模板（`strict` / `ssr` / `miniapp`）；未显式写 `content_security_policy` 时生效 |
 
-安全响应头子段 `security.headers` 支持配置 HSTS、CSP、`X-Content-Type-Options`（固定 `nosniff`）与 `Referrer-Policy`；默认全站 CSP 为适合纯 API 的 `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`，仅在下游响应未自设 CSP 时补写（不覆盖 Livecell 页面自有的策略）。
+安全响应头子段 `security.headers` 支持配置 HSTS、`hsts_on_http`、`csp_preset`、显式 `content_security_policy`、`X-Content-Type-Options`（固定 `nosniff`）与 `Referrer-Policy`：
+
+- **协议感知 HSTS（RFC 6797）**：默认仅在真实 TLS（`RequestScheme::Https`）或受信任代理携带 `X-Forwarded-Proto: https` 时下发 `Strict-Transport-Security`，本地 `http://localhost` 与明文 HTTP 调试响应不再触发浏览器强制升级；如需在明文 HTTP 上强制下发，可显式设置 `security.headers.hsts_on_http = true`。
+- **内置 CSP 预设**：`CspPreset` 提供 `Strict`（默认纯 API 策略 `default-src 'none'; frame-ancestors 'none'; base-uri 'none'`）、`Ssr`（放行同源脚本、内联样式与 `data:` 图片）与 `Miniapp`（在 SSR 基础上允许 `https:`/`wss:` 外部资源与宿主容器嵌入）。代码侧可通过 `SecurityPlugin::new().with_csp_preset(CspPreset::Ssr)` 声明默认预设，配置优先级为「显式 `content_security_policy` > 配置 `csp_preset` > 插件 `.with_csp_preset(...)` > `Strict`」，且均仅在下游响应未自设 CSP 时补写（不覆盖 Livecell 页面自有的策略）。
 
 ## 运行期管线与指标
 

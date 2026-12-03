@@ -1,11 +1,13 @@
+use super::client_ip::ForwardedClient;
 use super::Guard;
 use axum::extract::Request;
 use axum::http::header::{
     AUTHORIZATION, CONTENT_SECURITY_POLICY, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE,
+    STRICT_TRANSPORT_SECURITY,
 };
 use axum::http::{header::Entry, HeaderMap, HeaderName, HeaderValue};
 use axum::response::Response;
-use kxed_core::SitePolicy;
+use kxed_core::{RequestScheme, SitePolicy};
 use std::sync::Arc;
 
 /// 最外层响应头与敏感凭据标记守卫：对所有响应（含被内层拦截的 308/400/403/429）注入安全响应头并标记凭据头敏感位。
@@ -13,10 +15,18 @@ pub(crate) struct Edge {
     pub(crate) overriding: Vec<(HeaderName, HeaderValue)>,
     /// 仅在下游路由未显式设置同名响应头时写入默认值。
     pub(crate) fallback: Vec<(HeaderName, HeaderValue)>,
+    pub(crate) hsts: Option<HeaderValue>,
+    pub(crate) hsts_on_http: bool,
+    pub(crate) scheme_resolver: Option<ForwardedClient>,
+}
+
+pub(crate) struct EdgeCtx {
+    policy: Option<Arc<SitePolicy>>,
+    emit_hsts: bool,
 }
 
 impl Guard for Edge {
-    type Ctx = Option<Arc<SitePolicy>>;
+    type Ctx = EdgeCtx;
 
     fn enter(&self, request: &mut Request) -> Result<Self::Ctx, Box<Response>> {
         for (name, value) in request.headers_mut().iter_mut() {
@@ -24,11 +34,24 @@ impl Guard for Edge {
                 value.set_sensitive(true);
             }
         }
-        Ok(SitePolicy::from_extensions(request.extensions()).cloned())
+        let is_https = match &self.scheme_resolver {
+            Some(client) => client.scheme(request),
+            None => RequestScheme::from_extensions(request.extensions()),
+        }
+        .is_https();
+        Ok(EdgeCtx {
+            policy: SitePolicy::from_extensions(request.extensions()).cloned(),
+            emit_hsts: self.hsts_on_http || is_https,
+        })
     }
 
     fn leave(&self, ctx: Self::Ctx, response: &mut Response) {
         let headers = response.headers_mut();
+        if ctx.emit_hsts {
+            if let Some(hsts) = &self.hsts {
+                headers.insert(STRICT_TRANSPORT_SECURITY, hsts.clone());
+            }
+        }
         for (name, value) in &self.overriding {
             headers.insert(name.clone(), value.clone());
         }
@@ -37,7 +60,9 @@ impl Guard for Edge {
                 slot.insert(value.clone());
             }
         }
-        if let Some(policy) = ctx.filter(|policy| !policy.security.extra_frame_ancestors.is_empty())
+        if let Some(policy) = ctx
+            .policy
+            .filter(|policy| !policy.security.extra_frame_ancestors.is_empty())
         {
             apply_extra_frame_ancestors(headers, &policy.security.extra_frame_ancestors);
         }
@@ -159,6 +184,9 @@ mod tests {
                 CONTENT_SECURITY_POLICY,
                 HeaderValue::from_static(DEFAULT_CSP),
             )],
+            hsts: None,
+            hsts_on_http: false,
+            scheme_resolver: None,
         }
     }
 

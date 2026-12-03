@@ -10,7 +10,7 @@ use crate::security::guards::preflight::PreflightLayer;
 use crate::security::guards::GuardLayer;
 use crate::security::rate::ClientKey;
 use crate::security::route_rate::{RouteLimits, RouteRate};
-use crate::security::{SecurityConfig, SecurityMetrics, TrustedProxyPolicy};
+use crate::security::{CspPreset, SecurityConfig, SecurityMetrics, TrustedProxyPolicy};
 use axum::body::Body;
 use axum::extract::DefaultBodyLimit;
 use axum::http::header::REFERRER_POLICY;
@@ -32,6 +32,8 @@ pub(crate) struct PreparedSecurity {
     csrf_origins: Option<Arc<Vec<String>>>,
     forwarded_ignored: bool,
     trusted_hosts: Option<TrustedHosts>,
+    hsts: HeaderValue,
+    hsts_on_http: bool,
     response_headers: Vec<(HeaderName, HeaderValue)>,
     route_overridable: Vec<(HeaderName, HeaderValue)>,
 }
@@ -49,8 +51,9 @@ pub(crate) fn build_transform(
     rate: RateStage,
     metrics: SecurityMetrics,
     has_session: bool,
+    csp_preset: Option<CspPreset>,
 ) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static> {
-    let prepared = prepare(config)?;
+    let prepared = prepare(config, csp_preset)?;
     #[cfg(feature = "security-redis")]
     let shared = match &rate {
         RateStage::Shared(limits) => {
@@ -77,6 +80,9 @@ pub(crate) fn build_transform(
         .layer(GuardLayer::new(Edge {
             overriding: prepared.response_headers,
             fallback: prepared.route_overridable,
+            hsts: Some(prepared.hsts),
+            hsts_on_http: prepared.hsts_on_http,
+            scheme_resolver: forwarded_client.clone(),
         }))
         .option_layer(prepared.trusted_hosts.map(|hosts| {
             GuardLayer::new(HostGuard {
@@ -153,15 +159,19 @@ fn rate_layers(
     Ok((routes, Some(governor)))
 }
 
-pub(crate) fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
+pub(crate) fn prepare(
+    config: &SecurityConfig,
+    csp_preset: Option<CspPreset>,
+) -> PluginResult<PreparedSecurity> {
     let cors = build_cors(config)?;
     let headers = &config.headers;
-    let response_headers = vec![
-        header("strict-transport-security", &headers.hsts)?,
-        header("x-content-type-options", &headers.x_content_type_options)?,
-    ];
+    let hsts = HeaderValue::from_str(&headers.hsts).map_err(|_| invalid_config())?;
+    let response_headers = vec![header(
+        "x-content-type-options",
+        &headers.x_content_type_options,
+    )?];
     let route_overridable = vec![
-        header("content-security-policy", &headers.content_security_policy)?,
+        header("content-security-policy", headers.effective_csp(csp_preset))?,
         (
             REFERRER_POLICY,
             HeaderValue::from_str(&headers.referrer_policy).map_err(|_| invalid_config())?,
@@ -181,6 +191,8 @@ pub(crate) fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity>
         csrf_origins: config.csrf.enabled.then_some(explicit),
         forwarded_ignored: config.trusted_proxy.policy != TrustedProxyPolicy::ForwardedHeaders,
         trusted_hosts: TrustedHosts::new(&config.trusted_hosts),
+        hsts,
+        hsts_on_http: headers.hsts_on_http,
         response_headers,
         route_overridable,
     })

@@ -46,7 +46,7 @@ async fn an_unlisted_host_is_denied_with_a_code_and_counted() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert!(
-        response.headers().contains_key("strict-transport-security"),
+        response.headers().contains_key("x-content-type-options"),
         "the rejection keeps the security response headers"
     );
     let body = body_text(response.into_body()).await;

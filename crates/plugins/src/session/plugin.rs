@@ -1,6 +1,7 @@
 use crate::session::config::cookie::CookieSpec;
 use crate::session::cookie_keys::{self, CookieKeys, CookieSessionKeys};
 use crate::session::layer::{build_transform, InstalledStore};
+use crate::session::overrides::{resolve_overrides, wrap_login_redirect, SessionOverrides};
 use crate::session::store::select;
 use crate::session::{
     SessionBackend, SessionBackendKind, SessionConfig, SessionStoreLocality, SessionStoreScope,
@@ -10,24 +11,29 @@ use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, ProcessLocalProbe,
 };
-use kxed_core::{ProcessLocalUse, ProcessTopology};
+use kxed_core::{ProcessLocalUse, ProcessTopology, SecretString};
 
 type StoreInstaller = Box<
     dyn FnOnce(&SessionConfig, CookieSpec, Option<CookieKeys>) -> PluginResult<InstalledStore>
         + Send,
 >;
 
-fn resolve_keys(session: &SessionConfig, app: &AppConfig) -> PluginResult<Option<CookieKeys>> {
-    cookie_keys::resolve(session, app).map_err(PluginError::config)
+fn resolve_keys(
+    session: &SessionConfig,
+    app: &AppConfig,
+    shared_key: Option<&SecretString>,
+) -> PluginResult<Option<CookieKeys>> {
+    cookie_keys::resolve(session, app, shared_key).map_err(PluginError::config)
 }
 
 fn resolve_effective_cookie(
     probe: &ProcessLocalProbe,
     session: &SessionConfig,
     app: &AppConfig,
+    overrides: &SessionOverrides,
 ) -> PluginResult<CookieSpec> {
     let explicit_name = probe.configured("session.cookie.name")?;
-    let spec = session.cookie.effective_spec(explicit_name, app);
+    let spec = overrides.apply_to_cookie(session.cookie.effective_spec(explicit_name, app));
     spec.validate().map_err(PluginError::config)?;
     Ok(spec)
 }
@@ -36,13 +42,14 @@ fn resolve_cookie_backend(
     probe: &ProcessLocalProbe,
     session: &SessionConfig,
     app: &AppConfig,
+    shared_key: Option<&SecretString>,
 ) -> PluginResult<(usize, CookieSessionKeys)> {
     let explicit_max = probe.configured("session.max_record_bytes")?;
     let max_bytes = session
         .effective_max_record_bytes(explicit_max)
         .map_err(PluginError::config)?;
     let explicit_mode = probe.configured("session.cookie.protection.mode")?;
-    let keys = cookie_keys::resolve_cookie_session(session, explicit_mode, app)
+    let keys = cookie_keys::resolve_cookie_session(session, explicit_mode, app, shared_key)
         .map_err(PluginError::config)?;
     Ok((max_bytes, keys))
 }
@@ -176,11 +183,12 @@ impl Plugin for SessionPlugin {
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<SessionConfig>()?;
         let app = probe.config::<AppConfig>()?;
-        resolve_effective_cookie(probe, &config, &app)?;
+        let overrides = resolve_overrides(probe, None)?;
+        resolve_effective_cookie(probe, &config, &app, &overrides)?;
         if config.backend == SessionBackendKind::Cookie {
-            resolve_cookie_backend(probe, &config, &app)?;
+            resolve_cookie_backend(probe, &config, &app, overrides.shared_key.as_ref())?;
         } else {
-            resolve_keys(&config, &app)?;
+            resolve_keys(&config, &app, overrides.shared_key.as_ref())?;
         }
         if select::choose(probe, config.backend)? == select::Choice::Memory {
             config
@@ -197,8 +205,9 @@ impl Plugin for SessionPlugin {
             StoreSource::Provided { .. } => {
                 let session = probe.config::<SessionConfig>()?;
                 let app = probe.config::<AppConfig>()?;
-                resolve_effective_cookie(probe, &session, &app)?;
-                resolve_keys(&session, &app)?;
+                let overrides = resolve_overrides(probe, None)?;
+                resolve_effective_cookie(probe, &session, &app, &overrides)?;
+                resolve_keys(&session, &app, overrides.shared_key.as_ref())?;
                 if !probe.configured("session.backend")? {
                     Ok(())
                 } else {
@@ -211,8 +220,9 @@ impl Plugin for SessionPlugin {
             StoreSource::Database => {
                 let session = probe.config::<SessionConfig>()?;
                 let app = probe.config::<AppConfig>()?;
-                resolve_effective_cookie(probe, &session, &app)?;
-                resolve_keys(&session, &app)?;
+                let overrides = resolve_overrides(probe, None)?;
+                resolve_effective_cookie(probe, &session, &app, &overrides)?;
+                resolve_keys(&session, &app, overrides.shared_key.as_ref())?;
                 select::check_embedded_database(probe, session.backend)
             }
         }
@@ -233,17 +243,20 @@ impl Plugin for SessionPlugin {
         let config = ctx.config::<SessionConfig>()?;
         let app = ctx.config::<AppConfig>()?;
         let probe = ctx.process_local_probe()?;
-        let base_cookie = resolve_effective_cookie(&probe, &config, &app)?;
+        let overrides = resolve_overrides(&probe, None)?;
+        let base_cookie = resolve_effective_cookie(&probe, &config, &app, &overrides)?;
+        let shared_key = overrides.shared_key.as_ref();
+        let namespace = overrides.session_namespace.as_deref();
         let (installed, scope) = match &mut self.source {
             StoreSource::Configured => {
                 let choice = select::choose(&probe, config.backend)?;
                 let topology = ctx.require_state::<ProcessTopology>()?;
                 let scope = SessionStoreScope::evaluate(&topology, choice.locality());
-                let (max_bytes, keys, cookie_keys) = if choice == select::Choice::Cookie {
-                    let (max_bytes, cookie_keys) = resolve_cookie_backend(&probe, &config, &app)?;
-                    (max_bytes, None, Some(cookie_keys))
+                let (keys, cookie_keys) = if choice == select::Choice::Cookie {
+                    let cookie = resolve_cookie_backend(&probe, &config, &app, shared_key)?;
+                    (None, Some(cookie))
                 } else {
-                    (config.max_record_bytes, resolve_keys(&config, &app)?, None)
+                    (resolve_keys(&config, &app, shared_key)?, None)
                 };
                 (
                     select::install(
@@ -251,16 +264,16 @@ impl Plugin for SessionPlugin {
                         &ctx,
                         config.as_ref(),
                         base_cookie,
-                        max_bytes,
                         keys,
                         cookie_keys,
+                        namespace,
                     )
                     .await?,
                     scope,
                 )
             }
             StoreSource::Provided { installer, .. } => {
-                let keys = resolve_keys(&config, &app)?;
+                let keys = resolve_keys(&config, &app, shared_key)?;
                 let install = installer.take().ok_or_else(|| {
                     PluginError::message("session store installer was already consumed")
                 })?;
@@ -271,17 +284,22 @@ impl Plugin for SessionPlugin {
             }
             #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
             StoreSource::Database => {
-                let keys = resolve_keys(&config, &app)?;
+                let keys = resolve_keys(&config, &app, shared_key)?;
                 (
-                    select::install_database(&ctx, config.as_ref(), base_cookie, keys).await?,
+                    select::install_database(&ctx, config.as_ref(), base_cookie, keys, namespace)
+                        .await?,
                     evaluated(&mut self.scope)?,
                 )
             }
         };
+        let transform = match overrides.login_redirect {
+            Some(redirect) => wrap_login_redirect(installed.transform, redirect),
+            None => installed.transform,
+        };
         ctx.provide(installed.handle)?;
         ctx.provide(installed.metrics)?;
         ctx.provide(scope)?;
-        ctx.http_transform(HttpStage::Session, installed.transform)
+        ctx.http_transform(HttpStage::Session, transform)
     }
 }
 
