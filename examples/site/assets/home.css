@@ -1,6 +1,7 @@
 .site-home {
   --home-width: 77rem;
   --home-gutter: clamp(1.125rem, 4vw, 3.5rem);
+  --home-section-space: clamp(2.25rem, 5vw, 4.5rem);
   width: 100%;
 }
 
@@ -20,8 +21,11 @@
   text-underline-offset: 0.25em;
 }
 
+.site-home > :is(.site-home-demo, .site-case-section, .site-cluster) {
+  padding-block-start: var(--home-section-space);
+}
+
 .site-home-demo {
-  padding-block: clamp(2rem, 4.5vw, 4rem) 0;
   scroll-margin-top: calc(var(--site-header-height) + 0.25rem);
 }
 
@@ -209,7 +213,7 @@
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
   align-items: start;
   gap: 2rem clamp(1.5rem, 6vw, 6.5rem);
-  padding-block: clamp(2.5rem, 6vw, 5.5rem);
+  padding-block-end: clamp(2.5rem, 6vw, 5.5rem);
   scroll-margin-top: calc(var(--site-header-height) + 0.25rem);
 }
 
