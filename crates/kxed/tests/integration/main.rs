@@ -180,6 +180,7 @@ mod runtime_surface;
 mod security_cors_csrf;
 #[cfg(feature = "security")]
 mod security_hosts;
+mod seo_geo;
 #[cfg(all(feature = "session", feature = "seaorm-sqlite"))]
 mod session_database;
 #[cfg(all(feature = "auth-session", feature = "session"))]

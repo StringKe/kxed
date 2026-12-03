@@ -1,4 +1,4 @@
-use kxed_core::{serialize_json_ld, HeadAlternate, OpenGraph, PageHead, TwitterCard};
+use kxed_core::{serialize_json_ld, HeadAlternate, HeadPreload, OpenGraph, PageHead, TwitterCard};
 use minijinja::{Environment, ErrorKind, Value};
 use serde::Deserialize;
 
@@ -52,6 +52,11 @@ struct OpenGraphInput {
     kind: Option<String>,
     url: Option<String>,
     image: Option<String>,
+    image_alt: Option<String>,
+    image_width: Option<u32>,
+    image_height: Option<u32>,
+    published_time: Option<String>,
+    modified_time: Option<String>,
     site_name: Option<String>,
     locale: Option<String>,
 }
@@ -81,6 +86,8 @@ struct HeadInput {
     description: Option<String>,
     canonical: Option<String>,
     alternates: Vec<HeadAlternate>,
+    markdown_alternate: Option<String>,
+    preloads: Vec<HeadPreload>,
     robots: Option<String>,
     og: OpenGraphInput,
     twitter: TwitterCardInput,
@@ -95,6 +102,8 @@ impl HeadInput {
             description: self.description,
             canonical: self.canonical,
             alternates: self.alternates,
+            markdown_alternate: self.markdown_alternate,
+            preloads: self.preloads,
             robots: self.robots,
             og: OpenGraph {
                 title: self.og.title,
@@ -102,6 +111,11 @@ impl HeadInput {
                 kind: self.og.kind,
                 url: self.og.url,
                 image: self.og.image,
+                image_alt: self.og.image_alt,
+                image_width: self.og.image_width,
+                image_height: self.og.image_height,
+                published_time: self.og.published_time,
+                modified_time: self.og.modified_time,
                 site_name: self.og.site_name,
                 locale: self.og.locale,
             },
@@ -202,6 +216,7 @@ mod tests {
                 image: Some("https://example.test/cover.png".into()),
                 site_name: Some("Example".into()),
                 locale: Some("en_US".into()),
+                ..OpenGraph::default()
             })
             .twitter(TwitterCard {
                 card: Some("summary_large_image".into()),

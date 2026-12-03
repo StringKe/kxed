@@ -31,9 +31,78 @@ pub fn accepts_html(headers: &HeaderMap) -> bool {
         .any(|media| media.trim().eq_ignore_ascii_case("text/html"))
 }
 
+/// 精确解析 `Accept` 头是否声明接受 `text/markdown`（忽略 `q=0`，拒绝子串或参数内嵌欺骗）。
+pub fn accepts_markdown(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(ACCEPT)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .any(|header| {
+            split_accept_items(header)
+                .into_iter()
+                .any(is_accepted_markdown_item)
+        })
+}
+
+fn split_accept_items(header: &str) -> Vec<&str> {
+    let mut items = Vec::new();
+    let mut start = 0;
+    let mut in_quotes = false;
+    let mut escaped = false;
+    for (idx, ch) in header.char_indices() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if in_quotes => escaped = true,
+            '"' => in_quotes = !in_quotes,
+            ',' if !in_quotes => {
+                items.push(&header[start..idx]);
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    items.push(&header[start..]);
+    items
+}
+
+fn is_accepted_markdown_item(item: &str) -> bool {
+    let mut parts = item.split(';');
+    let Some(media) = parts.next() else {
+        return false;
+    };
+    if !media.trim().eq_ignore_ascii_case("text/markdown") {
+        return false;
+    }
+    for param in parts {
+        let Some((key, raw_val)) = param.split_once('=') else {
+            continue;
+        };
+        if key.trim().eq_ignore_ascii_case("q") {
+            let val = raw_val.trim();
+            if is_zero_qvalue(val) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+fn is_zero_qvalue(val: &str) -> bool {
+    if val.is_empty() {
+        return false;
+    }
+    if let Ok(parsed) = val.parse::<f32>() {
+        return parsed <= 0.0;
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{accepts_html, local_return_path, MAX_RETURN_PATH_BYTES};
+    use super::{accepts_html, accepts_markdown, local_return_path, MAX_RETURN_PATH_BYTES};
     use crate::testing::HOSTILE_RETURN_PATHS;
     use axum::http::header::ACCEPT;
     use axum::http::HeaderMap;
@@ -83,5 +152,31 @@ mod tests {
         assert!(!accepts(&["*/*"]));
         assert!(!accepts(&["application/json"]));
         assert!(!accepts(&["text/htmlx"]));
+    }
+
+    #[test]
+    fn accepts_markdown_matches_exact_type_and_rejects_q_zero_or_spoofs() {
+        let accepts = |values: &[&str]| {
+            let mut headers = HeaderMap::new();
+            for value in values {
+                headers.append(ACCEPT, value.parse().unwrap());
+            }
+            accepts_markdown(&headers)
+        };
+        assert!(accepts(&["text/markdown"]));
+        assert!(accepts(&["Text/Markdown; charset=utf-8; q=0.9"]));
+        assert!(accepts(&["text/html, text/markdown;q=0.8"]));
+        assert!(accepts(&["application/json", "text/markdown; q=0.5"]));
+        assert!(accepts(&["text/markdown; q=0, text/markdown; q=0.5"]));
+        assert!(!accepts(&[]));
+        assert!(!accepts(&["*/*"]));
+        assert!(!accepts(&["text/*"]));
+        assert!(!accepts(&["text/html"]));
+        assert!(!accepts(&["text/markdown; q=0"]));
+        assert!(!accepts(&["text/markdown; q=0.000"]));
+        assert!(!accepts(&["text/markdown; charset=utf-8; Q=0.0"]));
+        assert!(!accepts(&["text/markdownx"]));
+        assert!(!accepts(&[r#"application/json; x="text/markdown""#]));
+        assert!(!accepts(&[r#"application/json; x="a,text/markdown""#]));
     }
 }

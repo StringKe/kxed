@@ -51,9 +51,9 @@ const PILLARS: [(&str, &str, &str, &str); 4] = [
     ),
     (
         icons::LAYOUT,
-        "Livecell · Vite · SPA",
-        "纯服务端后台与前端集成",
-        "管理后台可用 Fly 纯 Rust 直出，前后端分离与游戏前端可配单文件 Vite 插件、多 SPA 伪静态同源托管与 @stringke/game-framework。",
+        "Livecell · Templates · SPA",
+        "多语言模板 SSR、后台与 SPA 托管",
+        "支持 PHP/Blade 风格多语言模板 SSR（t()/csrf_field()/局部刷新/单二进制嵌入）、Fly 纯 Rust 后台、SPA 首屏 <head> 与初始态注入以及内置 SEO/GEO 原语。",
     ),
     (
         icons::SERVER,
@@ -98,7 +98,12 @@ impl LiveComponent for HomePage {
     }
 
     fn head(&self) -> Vec<HeadTag> {
-        PageMeta::new("/", DESCRIPTION).head_tags(TITLE)
+        PageMeta::home(
+            DESCRIPTION,
+            env!("CARGO_PKG_VERSION"),
+            &self.library.repository,
+        )
+        .head_tags(TITLE)
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {

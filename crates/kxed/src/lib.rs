@@ -117,7 +117,7 @@ pub use kxed_core::{command_group, username_or_id_command};
 
 /// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
 pub mod http {
-    pub use crate::protocol::http::{sitemap, sse, Etagged};
+    pub use crate::protocol::http::{seo, sitemap, sse, Etagged};
     pub use crate::protocol::{
         any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
         ResourceRoutes, RouteGroup, Router,
@@ -127,11 +127,11 @@ pub mod http {
     pub use axum::http::StatusCode;
     pub use axum::routing::MethodFilter;
     pub use kxed_core::{
-        accepts_html, escape_json_ld_raw, local_return_path, serialize_json_ld, source_prefix,
-        Collection, Cursor, HeadAlternate, HttpDrainSignal, OpenGraph, PageHead, PageLinks,
-        PageMeta, RequestContext, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite,
-        SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy, TwitterCard,
-        MAX_RETURN_PATH_BYTES,
+        accepts_html, accepts_markdown, escape_json_ld_raw, local_return_path, serialize_json_ld,
+        source_prefix, ArticleJsonLd, Collection, Cursor, HeadAlternate, HeadPreload,
+        HttpDrainSignal, OpenGraph, PageHead, PageLinks, PageMeta, RequestContext, SiteCsrfPolicy,
+        SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride,
+        SiteSessionPolicy, SoftwareJsonLd, TwitterCard, MAX_RETURN_PATH_BYTES,
     };
 
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，总量受 `server.http.max_body_bytes` 约束。

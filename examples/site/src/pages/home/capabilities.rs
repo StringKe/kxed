@@ -53,13 +53,14 @@ const CAPABILITIES: [Capability; 8] = [
         extra: &[],
     },
     Capability {
-        title: "前后端分离与 Vite 集成",
+        title: "前后端分离、多语言 SSR 与 SEO/GEO",
         icon: icons::TERMINAL,
-        text: "./app vite plugin 导出单文件 Vite 插件，支持非根 base 与同源代理 /_rpc，离线自动同步类型，生产用 static_files.spas 托管多 SPA 与 clean_urls 伪静态。",
+        text: "内置 PHP/Blade 风格多语言模板 SSR（t()/csrf_field()/局部块刷新/单二进制嵌入）、SPA 首屏 <head> 与初始态注入、robots.txt/llms.txt/JSON-LD 原语及单文件 Vite 插件。",
         pages: &[
+            "crates/plugins/docs/TEMPLATES.md",
+            "docs/guide/21-i18n-templates.md",
             "docs/guide/31-frontend-vite.md",
-            "crates/plugins/docs/VITE.md",
-            "crates/plugins/docs/RPC-TS.md",
+            "docs/HTTP.md",
         ],
         extra: &[("web-spa 示例", "/examples/web-spa")],
     },

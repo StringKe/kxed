@@ -88,7 +88,7 @@ Integration Plugin 接入统一的拓扑依赖、就绪探针（readiness）与�
 | [动态设置（`settings`）](SETTINGS.md) | `settings`（驱动由 `seaorm-*` 选择；同开 `livecell-fly` 带设置页） | 乐观锁持久化的运行期动态设置组与多实例定期刷新；派生宏由 [kxed-macros](../../macros/README.md) 提供 |
 | [电子表格（`spreadsheet`）](SPREADSHEET.md) | `spreadsheet`、`spreadsheet-xlsx` | 统一 CSV/XLSX 模式声明、标准模板下载、Zip Bomb 与公式注入防护、双事务导入回执、流式导出与 Fly 后台适配 |
 | [持久化状态机（`state-machine`）](STATE-MACHINE.md) | `state-machine`、`state-machine-redis`、`cluster-backends`（数据库存储由 `seaorm-*` 选择） | 扁平持久化业务状态机，支持 Guard、异步回调、CAS 并发控制、幂等重放、审计历史与可插拔存储适配器 |
-| [服务端模板（`templates`）](TEMPLATES.md) | `templates`、`templates-autoreload` | MiniJinja 服务端 HTML 模板渲染、错误页定制与开发期热重载 |
+| [服务端模板（`templates`）](TEMPLATES.md) | `templates`、`templates-autoreload` | MiniJinja PHP/Blade 风格多语言模板 SSR、官方插件只读桥接、局部块刷新、单二进制嵌入、表单错误回显与错误页定制 |
 | [Vite 集成插件（`vite`）](VITE.md) | `vite` | 注册 `./app vite plugin` 离线命令，输出或校验单文件 Vite 集成插件 `kxed-vite.ts` |
 | [Livecell 宿主（`livecell`）](LIVECELL.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-fly-seaorm`、`livecell-object-store` | Livecell 页面 HTTP/WebSocket 传输、跨节点转发、多语言、静态资产与 Fly 账户路由宿主 |
 

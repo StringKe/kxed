@@ -13,19 +13,25 @@
 //! });
 //! ```
 
+mod builtins;
 mod config;
 mod ctx;
+mod embedded;
 mod error_pages;
 #[cfg(feature = "templates-autoreload")]
 mod fingerprint;
+mod form_errors;
 mod head;
 mod plugin;
 mod render;
+mod request_ctx;
 mod sync;
 mod watch;
 
 pub use config::TemplatesConfig;
 pub use ctx::AppCtxTemplates;
+pub use embedded::EmbeddedTemplates;
+pub use form_errors::TemplateFormErrors;
 pub use minijinja;
 pub use plugin::{TemplatesCapability, TemplatesPlugin};
 pub use render::{Rendered, Templates};

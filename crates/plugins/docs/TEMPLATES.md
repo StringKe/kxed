@@ -2,18 +2,18 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-基于 MiniJinja 提供服务端 HTML / XML / 文本模板渲染，默认对 `.html`、`.htm` 与 `.xml` 开启防 XSS 自动转义，支持定制全站浏览器 4xx/5xx 错误页、表单校验失败回显以及开发期目录热重载。实战配合见 [多语言、模板与 SSE 教程](../../../docs/guide/21-i18n-templates.md)。
+基于 MiniJinja 提供 PHP / Blade 风格的服务端 HTML / XML / 文本模板 SSR：默认对 `.html`、`.htm` 与 `.xml` 开启防 XSS 自动转义，自动注入请求级 `kxed` 上下文、多语言 `t()` 与官方插件只读桥接，支持局部块刷新、单二进制嵌入式模板、表单校验回显与全站 4xx/5xx 错误页。实战教程见 [多语言、模板与缓存](../../../docs/guide/21-i18n-templates.md)。
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `templates` 特性（本地开发需要改模板即刻生效时改开 `templates-autoreload`；独立组装可依赖 `kxed-plugins = { version = "0.0.7-alpha", features = ["templates"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `templates` 特性（开发期热重载改开 `templates-autoreload`；按需配合 `i18n`、`auth`、`authz`、`auth-session`、`security`、`features` 自动激活桥接）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.7-alpha", features = ["templates"] }
+kxed = { version = "0.0.7-alpha", features = ["templates", "i18n"] }
 ```
 
-在应用配置文件中指定模板目录（默认即为 `"templates"`）：
+在应用配置文件中指定模板目录（默认即为 `"templates"`；使用单二进制嵌入时可省略磁盘目录）：
 
 ```toml
 [templates]
@@ -44,6 +44,60 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
+## PHP/Blade 风格自动上下文与官方插件桥接
+
+`TemplatesPlugin` 在 `HttpStage::ApplicationHooks` 只读捕获当前请求的公开元信息并自动注入 `kxed` 命名空间，调用方在 `render_template` 显式传入的同名键始终优先。各官方插件桥接严格按 Cargo feature 编译隔离，未开启时零额外依赖：
+
+| 能力类别 | 所需 feature | 注入键 / 内建函数与安全边界 |
+| --- | --- | --- |
+| 请求路径 | `templates` | `kxed.path`：当前请求路径，便于导航高亮与回跳地址拼接 |
+| 多语言与 RTL | `i18n` | `kxed.locale`、`kxed.dir`（`ltr`/`rtl`）、`kxed.is_rtl`、`kxed.locales`；`t(key, args?)` 经共享 `Catalog` 翻译（自动兼容 `i18n-db` 动态覆盖），缺失安全回退原 key |
+| 登录身份 | `auth` | `kxed.user`（脱敏 `{ id, actor_type, roles }`，不泄露凭据或会话 ID）、`is_authenticated()`、`has_role(role)` |
+| 角色权限 | `authz` | `has_permission(perm)`、`can(perm)`：基于当前登录主体的只读 RBAC 权限判定，不触发写库 |
+| 特性灰度 | `features` | `feature_enabled(name)`：无阻塞读取 `Features` 内存快照按主体评估灰度开关，不在模板内 `block_on` |
+| 会话与闪存 | `session` / `auth-session` | `kxed.csrf_token`、`kxed.flash`、`kxed.old`：只读透传 CSRF 令牌、闪存提示与上次输入，不消费闪存、不触发写库 |
+| CSRF 表单域 | `templates` | `csrf_field()`：输出经 HTML 属性转义的 `<input type="hidden" name="_csrf" value="...">`，无令牌时返回空串 |
+| 命名路由 | `templates` | `route(name, params?)`：桥接 `AppCtx::route_url` 生成命名路由相对路径，缺路由或参数时明确报错 |
+
+动态配置插件 `settings` 属于异步强类型查询，为避免在同步模板函数里阻塞 Tokio 运行时，请通过 handler 或 `with_request_context` 显式传入非敏感视图，切勿在模板内同步阻塞查询。
+
+模板内可直接按 HTML 方向、语言切换器、鉴权与 CSRF 组织布局：
+
+```html
+<!doctype html>
+<html lang="{{ kxed.locale }}" dir="{{ kxed.dir }}">
+<head>{{ page_head | safe }}</head>
+<body>
+  <nav>
+    {% for lang in kxed.locales %}
+      <a href="{{ route('home') }}?lang={{ lang }}">{{ lang }}</a>
+    {% endfor %}
+  </nav>
+  <h1>{{ t("greeting", { name: user }) }}</h1>
+  {% if is_authenticated() and has_role("admin") %}
+    <a href="{{ route('admin.dashboard') }}">{{ t("nav.admin") }}</a>
+  {% endif %}
+  <form method="post" action="{{ route('orders.create') }}">
+    {{ csrf_field() }}
+    <button type="submit">{{ t("action.submit") }}</button>
+  </form>
+</body>
+</html>
+```
+
+### 自定义请求级上下文扩展点
+
+业务或第三方插件可通过 `TemplatesPlugin::with_request_context` 按 `&AppCtx` 为每次渲染追加只读上下文键值（同样遵循调用方显式传参优先）：
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed::plugins::templates::TemplatesPlugin;
+
+let plugin = TemplatesPlugin::new().with_request_context(|ctx, map| {
+    map.insert("app_env".into(), serde_json::json!(ctx.env()));
+});
+```
+
 ## 核心用法
 
 ### 模板渲染与自定义过滤器
@@ -72,6 +126,39 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 | `.xml` | 开启 HTML/XML 转义 | `application/xml; charset=utf-8` |
 | 其他（`.txt` 等） | 不转义 | `text/plain; charset=utf-8` |
 
+### 局部块渲染（HTMX / Turbo 局部刷新）
+
+使用 `ctx.render_template_block(name, block, data)`（底层对应 `Templates::render_block`）仅渲染模板中的指定 `{% block ... %}` 片段，同时保留自动转义、`Content-Type` 与 `kxed` 自动上下文注入；若请求的 block 不存在，返回 500 `AppErr::wiring`（对外脱敏为 `internal error`）：
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed::plugins::templates::{AppCtxTemplates, Rendered};
+use kxed::prelude::*;
+
+async fn list_rows(ctx: AppCtx) -> Result<Rendered, AppErr> {
+    ctx.render_template_block("orders/index.html", "rows", serde_json::json!({ "items": [] }))
+}
+```
+
+### 单二进制嵌入式模板
+
+生产部署希望单可执行文件零外部文件依赖时，可用 `with_embedded`、`with_embedded_map` 或 `with_embedded_templates(EmbeddedTemplates::from_static(..))` 将模板在编译期嵌入二进制：
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use kxed::plugins::templates::{EmbeddedTemplates, TemplatesPlugin};
+
+const EMBEDDED: &[(&str, &str)] = &[
+    ("layout.html", "<!doctype html><body>{% block body %}{% endblock %}</body>"),
+    ("home.html", "{% extends 'layout.html' %}{% block body %}<h1>{{ title }}</h1>{% endblock %}"),
+];
+
+let plugin = TemplatesPlugin::new().with_embedded(EMBEDDED);
+let _custom = TemplatesPlugin::new().with_embedded_templates(EmbeddedTemplates::from_static(EMBEDDED));
+```
+
+配置嵌入式模板后，`config check` 与启动预检不再强制要求磁盘 `templates.dir` 存在；当本地开发目录存在且开启 `templates-autoreload` 与 `templates.autoreload = true` 时，仍自动走磁盘热重载。
+
 ### 错误页
 
 传统服务端渲染站点调用 `TemplatesPlugin::new().with_error_pages("errors")` 后，当浏览器页面请求（`Accept` 首选 `text/html`）触发 4xx 或 5xx 错误时，自动在 `HttpStage::ErrorPages` 将默认 JSON 错误体替换为 `templates/errors/<status>.html`（不存在则回退渲染 `4xx.html` 或 `5xx.html`），API 与 `fetch` 请求仍原样返回 JSON：
@@ -87,15 +174,14 @@ let plugin = TemplatesPlugin::new().with_env(|env| {
 
 ### 表单校验失败后重渲染
 
-HTML 表单提交校验失败后需要带着原输入值与字段错误提示重绘页面时，使用 `Form<T>` 提取输入并手动调用 `validate()`（或配合 PRG 重定向模式调用 `Session::flash_input`，自动脱敏含 `password` 的字段，见 [Session 闪存与表单回显](SESSION.md#闪存与表单回显)）：
+HTML 表单校验失败需回显字段错误与原输入时，使用 `TemplateFormErrors` 将 `garde::Report`、`AppErr` 或 `ValidationRejection` 聚合为按字段索引的映射（支持 `.first(field)`、`.has(field)`、`.get(field)`，也可搭配 `Session::flash_input` 走 PRG 重定向，见 [Session 闪存与表单回显](SESSION.md#闪存与表单回显)）：
 
 <!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
 ```rust,ignore
 use axum::response::{IntoResponse, Redirect, Response};
 use garde::Validate;
-use kxed_core::{validation_error, AppCtx, AppErr, Form, StatusCode};
-use kxed_plugins::templates::AppCtxTemplates;
-use std::collections::BTreeMap;
+use kxed_core::{AppCtx, AppErr, Form, StatusCode};
+use kxed_plugins::templates::{AppCtxTemplates, TemplateFormErrors};
 
 #[derive(serde::Deserialize, serde::Serialize, garde::Validate)]
 struct Signup {
@@ -107,10 +193,7 @@ async fn signup(ctx: AppCtx, Form(input): Form<Signup>) -> Result<Response, AppE
     let Err(report) = input.validate() else {
         return Ok(Redirect::to("/welcome").into_response());
     };
-    let mut errors: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for violation in validation_error(&report).violations() {
-        errors.entry(violation.field().to_owned()).or_default().push(violation.message().to_owned());
-    }
+    let errors = TemplateFormErrors::from_validation(&report);
     let page = ctx.render_template("signup.html", serde_json::json!({ "errors": errors, "old": input }))?;
     Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
 }
@@ -120,5 +203,5 @@ async fn signup(ctx: AppCtx, Form(input): Form<Signup>) -> Result<Response, AppE
 
 | key | default | contract |
 | --- | --- | --- |
-| `templates.dir` | `templates` | 模板根目录路径（不存在时预检与启动直接报错；多实例集群内必须一致） |
+| `templates.dir` | `templates` | 模板根目录路径（未配置嵌入式模板且目录不存在时预检与启动直接报错；多实例集群内必须一致） |
 | `templates.autoreload` | `false` | 设为 `true` 时后台线程每 250ms 扫描目录变更并在下次渲染前自动重建模板环境（需开启 `templates-autoreload` 特性，仅限本地开发使用） |

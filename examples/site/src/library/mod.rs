@@ -49,18 +49,33 @@ impl Library {
                 .iter()
                 .flat_map(|group| group.pages.iter().map(|page| page.path.as_str()))
         });
-        let sources = files::collect(root, pages)?;
-        Ok(Self::build_named(sources, nav, repository, names))
+        let collected = files::collect(root, pages)?;
+        let mut sources = Vec::with_capacity(collected.len());
+        let mut lastmods = HashMap::with_capacity(collected.len());
+        for file in collected {
+            if let Some(date) = file.lastmod {
+                lastmods.insert(file.path.clone(), date);
+            }
+            sources.push((file.path, file.content));
+        }
+        Ok(Self::build_named(sources, lastmods, nav, repository, names))
     }
 
     /// 子页地址全部按标题自动取名；站点启动用 [`Library::load`] 带上登记过的短名。
     #[cfg(test)]
     pub fn build(sources: Vec<(String, String)>, nav: &[NavSection], repository: String) -> Self {
-        Self::build_named(sources, nav, repository, &DocPartNames::new())
+        Self::build_named(
+            sources,
+            HashMap::new(),
+            nav,
+            repository,
+            &DocPartNames::new(),
+        )
     }
 
     fn build_named(
         sources: Vec<(String, String)>,
+        lastmods: HashMap<String, String>,
         nav: &[NavSection],
         repository: String,
         names: &DocPartNames,
@@ -121,6 +136,7 @@ impl Library {
                 .section
                 .map(|index| section_slot(&sections, nav, index));
             let root = docs.len();
+            let lastmod = lastmods.get(entry.path).cloned();
             docs.push(page(
                 entry,
                 slot,
@@ -129,6 +145,7 @@ impl Library {
                 &title,
                 rendered.head,
                 None,
+                lastmod.clone(),
             ));
             for part in rendered.parts {
                 moved.extend(part_moves(old.as_deref(), &route, &part));
@@ -141,6 +158,7 @@ impl Library {
                     &title,
                     part.chunk,
                     Some(root),
+                    lastmod.clone(),
                 ));
             }
             docs[root].markdown = sources[entry.path].clone();
@@ -278,6 +296,7 @@ impl Library {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn page(
     entry: &Entry<'_>,
     section: Option<usize>,
@@ -286,6 +305,7 @@ fn page(
     doc_title: &str,
     chunk: render::Chunk,
     parent: Option<usize>,
+    lastmod: Option<String>,
 ) -> Doc {
     let outline: Vec<&str> = chunk.toc.iter().map(|item| item.text.as_str()).collect();
     let headings = search::fold(&outline.join("\n"));
@@ -300,6 +320,7 @@ fn page(
         summary: entry.summary.to_owned(),
         outcome: entry.outcome.to_owned(),
         markdown: String::new(),
+        lastmod,
         html: chunk.html,
         demos: chunk.demos,
         toc: chunk.toc,

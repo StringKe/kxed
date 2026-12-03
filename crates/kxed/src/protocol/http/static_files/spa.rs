@@ -1,3 +1,4 @@
+use super::inject::{is_html_file, serve_injected_html, SpaHeadInjector, SpaInjection};
 use super::spa_etag::{
     append_vary_accept, matches_if_none_match, resolve_file, EtagCache, ResolvedPath,
 };
@@ -166,6 +167,15 @@ async fn handle(index: Arc<SpaIndex<SpaEntry>>, request: Request) -> Response {
             StatusCode::NOT_FOUND.into_response()
         };
     }
+    let injection = if is_under_prefix(&rel_path, &entry.assets_prefix) {
+        None
+    } else {
+        request
+            .extensions()
+            .get::<SpaHeadInjector>()
+            .and_then(|injector| injector.resolve(&request))
+            .filter(|inj| !inj.is_empty())
+    };
     let request = if entry.route != "/" {
         let Some(rewritten) = rewrite_uri_path(request, &rel_path) else {
             return StatusCode::NOT_FOUND.into_response();
@@ -174,16 +184,21 @@ async fn handle(index: Arc<SpaIndex<SpaEntry>>, request: Request) -> Response {
     } else {
         request
     };
-    handle_entry(entry, &rel_path, request).await
+    handle_entry(entry, &rel_path, request, injection).await
 }
 
-async fn handle_entry(entry: &SpaEntry, rel_path: &str, request: Request) -> Response {
+async fn handle_entry(
+    entry: &SpaEntry,
+    rel_path: &str,
+    request: Request,
+    injection: Option<SpaInjection>,
+) -> Response {
     match resolve_file(&entry.root, rel_path).await {
         ResolvedPath::File(resolved) => {
             if is_under_prefix(rel_path, &entry.assets_prefix) {
                 serve_asset(entry, request).await
             } else {
-                serve_revalidated(entry, request, resolved, false).await
+                serve_revalidated(entry, request, resolved, false, injection).await
             }
         }
         ResolvedPath::EscapedSymlink => StatusCode::NOT_FOUND.into_response(),
@@ -194,7 +209,8 @@ async fn handle_entry(entry: &SpaEntry, rel_path: &str, request: Request) -> Res
                         let Some(rewritten) = rewrite_uri_path(request, &uri_path) else {
                             return StatusCode::NOT_FOUND.into_response();
                         };
-                        return serve_revalidated(entry, rewritten, resolved, true).await;
+                        return serve_revalidated(entry, rewritten, resolved, true, injection)
+                            .await;
                     }
                     CleanUrlMatch::EscapedSymlink => return StatusCode::NOT_FOUND.into_response(),
                     CleanUrlMatch::Miss => {}
@@ -204,7 +220,14 @@ async fn handle_entry(entry: &SpaEntry, rel_path: &str, request: Request) -> Res
                 let Some(fallback_req) = rewrite_uri_path(request, &entry.index_uri) else {
                     return StatusCode::NOT_FOUND.into_response();
                 };
-                serve_revalidated(entry, fallback_req, entry.index_path.clone(), true).await
+                serve_revalidated(
+                    entry,
+                    fallback_req,
+                    entry.index_path.clone(),
+                    true,
+                    injection,
+                )
+                .await
             } else {
                 StatusCode::NOT_FOUND.into_response()
             }
@@ -265,7 +288,19 @@ async fn serve_revalidated(
     mut request: Request,
     file_path: PathBuf,
     vary_accept: bool,
+    injection: Option<SpaInjection>,
 ) -> Response {
+    if let Some(injection) = injection.filter(|_| is_html_file(&file_path)) {
+        return serve_injected_html(
+            &file_path,
+            request.method(),
+            request.headers(),
+            &injection,
+            &entry.csp,
+            vary_accept,
+        )
+        .await;
+    }
     let etag = match entry.etag_cache.get_or_compute(&file_path).await {
         Ok(etag) => etag,
         Err(_) => return StatusCode::NOT_FOUND.into_response(),

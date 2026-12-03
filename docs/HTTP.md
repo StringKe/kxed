@@ -193,6 +193,56 @@ async fn submit_order(
 - **格式校验**：参数写成必填 `IdempotencyKeyHeader` 时缺头、空值、含不可见 ASCII 或拼接作用域后超出 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 均返回 `400 task_invalid_idempotency_key`。
 - **按用户自动隔离作用域**：已登录请求自动绑定当前用户作用域；匿名请求共享匿名作用域（客户端应传随机 UUID）。手工拼键可调 `IdempotencyKeyHeader::scope(ctx.request_context(), &raw_key)?` 复用同一隔离规则（详见 [Task 幂等合同](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)）。
 
+## SEO / AIO / GEO 与 SPA 首屏注入
+
+`kxed::http` 与 `kxed::http::seo` 内置搜索引擎与生成式检索（AIO / GEO）原语，以及 CSR SPA 首屏 `<head>` 与初始态注入能力（详见官网标杆实现 [`examples/site`](../examples/site/README.md)）：
+
+| 能力 | 公开符号 | 说明 |
+| --- | --- | --- |
+| `robots.txt` 构建器 | `RobotsTxt`、`AI_TRAINING_BOTS`、`AI_SEARCH_BOTS` | 按 `User-agent` 分组声明 `Allow`/`Disallow`/`Crawl-delay`/`Sitemap`，内置 `disallow_ai_training()` 与 `allow_ai_search()` 预设并实现 `IntoResponse` |
+| `llms.txt` 与 Markdown 响应 | `LlmsTxt`、`LlmsSection`、`LlmsLink`、`strip_html_comments`、`EtaggedMarkdown`、`llms_response` | 按 `llmstxt.org` 生成索引与剥离内部注释的全量语料，返回 `text/markdown; charset=utf-8`、blake3 弱 `ETag` 与 `If-None-Match` 304 协商 |
+| Markdown 内容协商 | `kxed::http::accepts_markdown` | 精确解析 `Accept: text/markdown`（忽略 `q=0`，拒绝子串与引号参数伪造），便于同路由为 AI 代理返回干净 Markdown |
+| 响应头爬虫控制 | `XRobotsTag`、`XRobotsTagLayer`、`XRobotsTagService` | 提供 `noindex()`、`noindex_nofollow()`、`none()` 与 `.layer()` 中间件，为后台、草稿或 404 响应统一附带 `X-Robots-Tag` |
+| `<head>` 与 JSON-LD 增强 | `PageHead`、`HeadPreload`、`OpenGraph`、`ArticleJsonLd`、`SoftwareJsonLd` | 支持 `markdown_alternate`、`preload`、`OpenGraph` 图片尺寸与文章时间，以及防 `</script>` 注入的 `json_ld_breadcrumbs` / `json_ld_article` / `json_ld_faq` / `json_ld_software` |
+| CSR SPA 首屏 `<head>` 与初始态注入 | `SpaHeadInjector`、`SpaInjection`、`inject_spa_html`、`SPA_HEAD_PLACEHOLDER`、`SPA_STATE_PLACEHOLDER` | 托管 `static_files.spa` 时按请求替换 `<!--kxed:head-->` 与 `<!--kxed:state-->`，安全转义 `window.__KXED_STATE__` 并输出 blake3 弱 ETag 与 304 |
+
+<!-- 不编译：示意在路由中挂载 robots.txt、llms.txt、X-Robots-Tag 与 SPA 首屏注入 -->
+```rust,ignore
+use kxed::axum::http::HeaderMap;
+use kxed::http::seo::{llms_response, LlmsTxt, RobotsTxt, SpaHeadInjector, SpaInjection, XRobotsTag};
+use kxed::http::{PageHead, SoftwareJsonLd};
+use kxed::prelude::*;
+
+let robots = RobotsTxt::new()
+    .user_agent("*")
+    .allow("/")
+    .disallow("/admin/")
+    .allow_ai_search()
+    .sitemap("https://example.com/sitemap.xml");
+
+let llms = LlmsTxt::new("my-app")
+    .summary("单二进制全栈 Rust 应用")
+    .render();
+
+let spa_injector = SpaHeadInjector::new(|uri, _headers| async move {
+    let head = PageHead::new()
+        .title(format!("Page {}", uri.path()))
+        .json_ld_software(&SoftwareJsonLd::new("my-app").url("https://example.com/"));
+    Some(SpaInjection::head(head).with_state(serde_json::json!({ "path": uri.path() })))
+});
+
+App::new()
+    .plugin(spa_injector)
+    .routes(move |router| {
+        let robots = robots.clone();
+        let llms = llms.clone();
+        router
+            .route("/robots.txt", get(move || async move { robots.clone() }))
+            .route("/llms.txt", get(move |headers: HeaderMap| async move { llms_response(&headers, llms.clone()) }))
+            .group("/preview", |g| g.layer(XRobotsTag::noindex().layer()));
+    });
+```
+
 ## TestApp 方法
 
 启用 `testing` feature 后，`TestApp` 在本机随机回环端口启动完整应用（默认使用内存 SQLite 且隔离外部环境变量，详见 [testing 说明](../crates/kxed/src/testing/README.md) 与 [快照测试教程](guide/29-snapshot-tests.md)）：

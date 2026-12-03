@@ -10,7 +10,7 @@ use super::{landing, Site};
 use crate::demos::Host;
 use crate::layout::{doc_footer, docs_home_sidebar, shell, sidebar, with_mobile_toc, Place, Shell};
 use crate::library::decode_path;
-use crate::meta::PageMeta;
+use crate::meta::{extract_faq_items, PageMeta};
 use kxed::plugins::livecell::elements::{HtmlArticle, ToHtml};
 use kxed::plugins::livecell::sdui::{
     ComponentEvent, EventCtx, GlobalSearchState, HeadTag, Html, LiveComponent, LiveError,
@@ -97,18 +97,50 @@ impl LiveComponent for DocPage {
         };
         let library = &self.site.library;
         let meta = match &self.view {
-            View::Home => PageMeta::new(HOME, HOME_DESCRIPTION),
+            View::Home => {
+                PageMeta::new(HOME, HOME_DESCRIPTION).breadcrumbs(&[("首页", "/"), ("文档", HOME)])
+            }
             View::Overview(key) => {
                 let Some(section) = library.section_by_key(key) else {
                     return Vec::new();
                 };
-                PageMeta::new(section.landing.clone(), section.lede.clone())
+                let mut meta = PageMeta::new(section.landing.clone(), section.lede.clone())
+                    .breadcrumbs(&[
+                        ("首页", "/"),
+                        ("文档", HOME),
+                        (&section.title, &section.landing),
+                    ]);
+                if section.key == "faq" {
+                    let first = library.first(section);
+                    meta = meta.faq(&extract_faq_items(&first.markdown));
+                }
+                meta
             }
             View::Doc(route) => {
                 let Some(doc) = library.doc(route) else {
                     return Vec::new();
                 };
-                PageMeta::new(doc.route.clone(), doc.description()).article()
+                let canonical_md = library.parent_of(doc).unwrap_or(doc);
+                let mut meta = PageMeta::new(doc.route.clone(), doc.description())
+                    .article()
+                    .markdown_alternate(&canonical_md.route)
+                    .tech_article(&doc.display_title(), doc.lastmod.as_deref());
+                if let Some(section) = library.section_of(doc) {
+                    let mut crumbs = vec![
+                        ("首页", "/"),
+                        ("文档", HOME),
+                        (section.title.as_str(), section.landing.as_str()),
+                    ];
+                    if let Some(parent) = library.parent_of(doc) {
+                        crumbs.push((parent.title.as_str(), parent.route.as_str()));
+                    }
+                    crumbs.push((doc.title.as_str(), doc.route.as_str()));
+                    meta = meta.breadcrumbs(&crumbs);
+                    if section.key == "faq" {
+                        meta = meta.faq(&extract_faq_items(&canonical_md.markdown));
+                    }
+                }
+                meta
             }
         };
         meta.head_tags(&title)

@@ -4,7 +4,17 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 新增
+
+- **SEO / AIO / GEO 原语与 CSR SPA 首屏 `<head>` 注入（`kxed-core`、`kxed`）**：
+  - `kxed::http` 新增 `accepts_markdown` 内容协商判定、`HeadPreload`、扩展 `OpenGraph`（`image_alt`/`image_width`/`image_height`/`published_time`/`modified_time`），以及 `PageHead` 的 `markdown_alternate`、`preload` 与 `json_ld_breadcrumbs` / `json_ld_article`（`ArticleJsonLd`） / `json_ld_faq` / `json_ld_software`（`SoftwareJsonLd`）辅助方法。
+  - 新增 `kxed::http::seo` 模块：`RobotsTxt`（含 `AI_TRAINING_BOTS` / `AI_SEARCH_BOTS` 预设）、`LlmsTxt` / `LlmsSection` / `LlmsLink` / `strip_html_comments`、`EtaggedMarkdown` / `llms_response`（blake3 弱 `ETag` 与 `If-None-Match` 304）、`XRobotsTag` 中间件，以及 `SpaHeadInjector` / `SpaInjection` / `inject_spa_html`（替换 `<!--kxed:head-->` 与 `<!--kxed:state-->` 并安全转义初始态）。
+- **PHP/Blade 风格多语言模板 SSR 与官方插件桥接（`kxed-plugins`：`templates`）**：
+  - 自动注入请求级 `kxed` 只读上下文（`kxed.path`、`kxed.locale` / `kxed.dir` / `kxed.is_rtl` / `kxed.locales`、脱敏 `kxed.user`、只读 `kxed.csrf_token` / `kxed.flash` / `kxed.old`）与内建函数 `t()`（兼容 `i18n-db` 动态覆盖）、`csrf_field()`、`route()`、`is_authenticated()`、`has_role()`、`has_permission()`、`can()`、`feature_enabled()`，并提供 `TemplatesPlugin::with_request_context` 通用扩展点。
+  - 新增 `EmbeddedTemplates` / `TemplatesPlugin::with_embedded*` 单二进制嵌入式模板、`TemplateFormErrors` 表单校验错误聚合助手，以及 `AppCtxTemplates::render_template_block` / `Templates::render_block` 局部块刷新。
+- **官网 SEO 与 GEO 标杆落地（`examples/site`）**：
+  - `/robots.txt` 与 `/llms.txt` / `/llms-full.txt` 接入 `RobotsTxt`、`LlmsTxt` 与 `EtaggedMarkdown`（带 blake3 `ETag` / 304）；`/sitemap.xml` 为全部页面附带稳定 `<lastmod>`。
+  - 新增单篇文档 `Accept: text/markdown` 内容协商与 `/docs/.../*.md` 镜像直出（剥离内部注释并带 `Vary: Accept`、`Link: <canonical>; rel="canonical"` 与 `ETag`）；首页、文档页、FAQ 页与 404 页接入 `PageHead` 输出对应 JSON-LD、`<link rel="alternate" type="text/markdown">` 与 `noindex, follow`。
 
 ## [0.0.7-alpha]
 

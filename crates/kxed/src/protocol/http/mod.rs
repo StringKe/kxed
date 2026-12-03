@@ -16,6 +16,7 @@ mod linger;
 mod long_response;
 pub(crate) mod maintenance;
 mod negotiate;
+pub mod seo;
 mod server;
 mod signals;
 pub mod sitemap;

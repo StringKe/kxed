@@ -1,6 +1,7 @@
 use crate::templates::error_pages::ErrorPages;
 use crate::templates::render::EnvSetup;
-use crate::templates::{Templates, TemplatesConfig};
+use crate::templates::request_ctx::ContextExtender;
+use crate::templates::{EmbeddedTemplates, Templates, TemplatesConfig};
 use axum::extract::Request;
 use axum::middleware::{from_fn, Next};
 #[cfg(feature = "templates-autoreload")]
@@ -9,7 +10,9 @@ use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
+use kxed_core::AppCtx;
 use minijinja::Environment;
+use serde_json::{Map, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -17,11 +20,13 @@ pub struct TemplatesCapability;
 
 impl PluginCapability for TemplatesCapability {}
 
-/// 从 `templates.dir` 加载 MiniJinja 模板，start 时提供 [`Templates`]。
+/// 从 `templates.dir` 或嵌入式模板集合加载 MiniJinja 模板，start 时提供 [`Templates`]。
 #[derive(Default)]
 pub struct TemplatesPlugin {
     setup: Option<EnvSetup>,
     error_pages: Option<String>,
+    embedded: Option<EmbeddedTemplates>,
+    context_extenders: Vec<ContextExtender>,
     #[cfg(feature = "templates-autoreload")]
     watch: Option<Arc<crate::templates::fingerprint::Watch>>,
 }
@@ -41,6 +46,41 @@ impl TemplatesPlugin {
         self
     }
 
+    /// 配置静态嵌入式模板源（单二进制部署）；磁盘 `templates.dir` 不存在或未开启 `autoreload` 时直接从内存加载。
+    #[must_use]
+    pub fn with_embedded(mut self, entries: &'static [(&'static str, &'static str)]) -> Self {
+        self.embedded = Some(EmbeddedTemplates::from_static(entries));
+        self
+    }
+
+    /// 从任意键值对集合配置嵌入式模板源；加载与热重载优先级规则同 [`TemplatesPlugin::with_embedded`]。
+    #[must_use]
+    pub fn with_embedded_map<K, V>(mut self, entries: impl IntoIterator<Item = (K, V)>) -> Self
+    where
+        K: Into<String>,
+        V: Into<String>,
+    {
+        self.embedded = Some(EmbeddedTemplates::from_map(entries));
+        self
+    }
+
+    /// 直接传入已构造的 [`EmbeddedTemplates`] 集合。
+    #[must_use]
+    pub fn with_embedded_templates(mut self, embedded: EmbeddedTemplates) -> Self {
+        self.embedded = Some(embedded);
+        self
+    }
+
+    /// 注册请求级上下文扩展器：每次经 `AppCtxTemplates` 渲染前按 `&AppCtx` 向 `kxed` 命名空间追加键值；调用方显式键始终优先。
+    #[must_use]
+    pub fn with_request_context<F>(mut self, extender: F) -> Self
+    where
+        F: Fn(&AppCtx, &mut Map<String, Value>) + Send + Sync + 'static,
+    {
+        self.context_extenders.push(Arc::new(extender));
+        self
+    }
+
     /// `Accept` 首选 `text/html` 的请求得到非 HTML 的 4xx、5xx 时，换成 `<dir>/<status>.html` 渲染的页面，没有时取 `<dir>/4xx.html` 或 `<dir>/5xx.html`；模板拿到 `status`、`code` 与 `request_id`，拿不到 `AppErr` 的 message。模板缺失或渲染失败时发出原响应，每个状态码写一次 warn。
     #[must_use]
     pub fn with_error_pages(mut self, dir: impl Into<String>) -> Self {
@@ -54,6 +94,14 @@ impl Plugin for TemplatesPlugin {
         declaration.provide_capability::<TemplatesCapability>();
     }
 
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        let config = probe.config::<TemplatesConfig>()?;
+        if self.embedded.is_none() {
+            template_dir(&config)?;
+        }
+        autoreload_supported(&config)
+    }
+
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<TemplatesConfig>()?;
         template_dir(&config)?;
@@ -62,17 +110,25 @@ impl Plugin for TemplatesPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<TemplatesConfig>()?;
-        let dir = template_dir(&config)?;
-        let templates = if config.autoreload {
-            reloading(dir, self.setup.clone())?
-        } else {
-            Templates::fixed(&dir, self.setup.as_ref())
-        };
+        let templates = match (&self.embedded, config.autoreload) {
+            (Some(embedded), false) => Templates::embedded(embedded, self.setup.as_ref()),
+            (Some(embedded), true) => match template_dir(&config) {
+                Ok(dir) => reloading(dir, self.setup.clone())?,
+                Err(_) => Templates::embedded(embedded, self.setup.as_ref()),
+            },
+            (None, true) => reloading(template_dir(&config)?, self.setup.clone())?,
+            (None, false) => Templates::fixed(&template_dir(&config)?, self.setup.as_ref()),
+        }
+        .with_context_extenders(self.context_extenders.clone());
         #[cfg(feature = "templates-autoreload")]
         {
             self.watch = templates.watch().cloned();
         }
         ctx.provide(templates)?;
+        ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
+            let layer = from_fn(crate::templates::request_ctx::middleware);
+            graphs.map_main(|router| router.layer(layer))
+        })?;
         if let Some(dir) = &self.error_pages {
             let pages = Arc::new(ErrorPages::new(dir, ctx.require_state::<Templates>()?));
             ctx.http_transform(HttpStage::ErrorPages, move |graphs| {

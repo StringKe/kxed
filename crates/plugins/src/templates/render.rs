@@ -1,3 +1,5 @@
+use crate::templates::embedded::{has_dot_segment, normalize_name, EmbeddedTemplates};
+use crate::templates::request_ctx::ContextExtender;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::HeaderValue;
 use axum::response::{IntoResponse, Response};
@@ -15,6 +17,7 @@ pub(crate) type EnvSetup = Arc<dyn Fn(&mut Environment<'static>) + Send + Sync>;
 /// `TemplatesPlugin` 在 start 时提供的模板句柄，按 `Arc<Templates>` 放在 `AppState`。
 pub struct Templates {
     source: Source,
+    context_extenders: Arc<[ContextExtender]>,
 }
 
 enum Source {
@@ -33,7 +36,24 @@ impl Templates {
     pub(crate) fn fixed(dir: &Path, setup: Option<&EnvSetup>) -> Self {
         Self {
             source: Source::Fixed(environment(dir, setup)),
+            context_extenders: Arc::from([]),
         }
+    }
+
+    pub(crate) fn embedded(embedded: &EmbeddedTemplates, setup: Option<&EnvSetup>) -> Self {
+        Self {
+            source: Source::Fixed(embedded_environment(embedded, setup)),
+            context_extenders: Arc::from([]),
+        }
+    }
+
+    pub(crate) fn with_context_extenders(mut self, extenders: Vec<ContextExtender>) -> Self {
+        self.context_extenders = extenders.into();
+        self
+    }
+
+    pub(crate) fn context_extenders(&self) -> &[ContextExtender] {
+        &self.context_extenders
     }
 
     /// 在这里先建一次，start 返回时 `with_env` 已执行过一次。指纹在建 `Environment` 之前取，之后后台线程看到的改动都会让下一次渲染重建；渲染时只比较两个数，不遍历目录。
@@ -53,6 +73,7 @@ impl Templates {
                 dir,
                 setup,
             },
+            context_extenders: Arc::from([]),
         })
     }
 
@@ -76,13 +97,45 @@ impl Templates {
         }
     }
 
+    /// 仅渲染指定 `{% block ... %}` 片段（适合 HTMX / Turbo 局部刷新），保留自动转义与 `Content-Type`；块缺失返回 500 `AppErr::wiring`。
+    #[track_caller]
+    pub fn render_block<S: Serialize>(
+        &self,
+        name: &str,
+        block: &str,
+        context: S,
+    ) -> Result<Rendered, AppErr> {
+        match self.render_block_body(name, block, context) {
+            Ok(body) => Ok(Rendered {
+                body,
+                format: Format::of(name),
+            }),
+            Err(error) => Err(AppErr::wiring(format_args!(
+                "template {name:?} block {block:?}: {error:#}"
+            ))),
+        }
+    }
+
     pub(crate) fn render_body<S: Serialize>(
         &self,
         name: &str,
         context: S,
     ) -> Result<String, minijinja::Error> {
+        self.with_env(|env| render_in(env, name, context))
+    }
+
+    fn render_block_body<S: Serialize>(
+        &self,
+        name: &str,
+        block: &str,
+        context: S,
+    ) -> Result<String, minijinja::Error> {
+        self.with_env(|env| render_block_in(env, name, block, context))
+    }
+
+    fn with_env<R>(&self, f: impl FnOnce(&Environment<'static>) -> R) -> R {
         match &self.source {
-            Source::Fixed(env) => render_in(env, name, context),
+            Source::Fixed(env) => f(env),
             #[cfg(feature = "templates-autoreload")]
             Source::Reloading {
                 env,
@@ -95,7 +148,7 @@ impl Templates {
                 if held.0 != current {
                     *held = (current, environment(dir, setup.as_ref()));
                 }
-                render_in(&held.1, name, context)
+                f(&held.1)
             }
         }
     }
@@ -187,16 +240,49 @@ fn render_in<S: Serialize>(
     env.get_template(name)?.render(Serde(context))
 }
 
+fn render_block_in<S: Serialize>(
+    env: &Environment<'static>,
+    name: &str,
+    block: &str,
+    context: S,
+) -> Result<String, minijinja::Error> {
+    let template = env.get_template(name)?;
+    let mut captured = template.render_captured_to(Serde(context), std::io::sink())?;
+    captured.with_state_mut(|state| state.render_block(block))
+}
+
 /// `path_loader` 拒绝以 `.` 开头的路径段，模板名不能跳出 `dir`。
 /// 转义回调在 `setup` 之后设置，`with_env` 改不掉它，转义与响应的 `Content-Type` 始终一致。
 fn environment(dir: &Path, setup: Option<&EnvSetup>) -> Environment<'static> {
     let mut env = Environment::new();
     env.set_loader(path_loader(dir));
-    crate::templates::head::install(&mut env);
+    configure_environment(&mut env, setup);
+    env
+}
+
+fn embedded_environment(
+    embedded: &EmbeddedTemplates,
+    setup: Option<&EnvSetup>,
+) -> Environment<'static> {
+    let entries = embedded.shared_entries();
+    let mut env = Environment::new();
+    env.set_loader(move |name| {
+        let normalized = normalize_name(name);
+        if has_dot_segment(&normalized) {
+            return Ok(None);
+        }
+        Ok(entries.get(&normalized).cloned())
+    });
+    configure_environment(&mut env, setup);
+    env
+}
+
+fn configure_environment(env: &mut Environment<'static>, setup: Option<&EnvSetup>) {
+    crate::templates::head::install(env);
+    crate::templates::builtins::install(env);
     if let Some(setup) = setup {
-        setup(&mut env);
+        setup(env);
     }
     env.set_auto_reload(false);
     env.set_auto_escape_callback(|name| Format::of(name).auto_escape());
-    env
 }

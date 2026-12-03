@@ -19,8 +19,10 @@ pub struct Doc {
     /// 导航里写的一句话说明与读完得到什么，总览页用。
     pub summary: String,
     pub outcome: String,
-    /// 整篇文档的原始 Markdown（子页为空串），供 `/llms-full.txt` 拼接机器可读知识库。
+    /// 整篇文档的原始 Markdown（子页为空串），供 `/llms-full.txt` 与 `.md` 镜像端点使用。
     pub markdown: String,
+    /// 文档源文件的最后修改日期（`YYYY-MM-DD`），供 `sitemap.xml` 与 `TechArticle` JSON-LD 使用。
+    pub lastmod: Option<String>,
     pub html: String,
     /// 正文里的 `demo=` 代码块，按出现顺序；DocPage 挂载时据此为每个示例建状态。
     pub demos: Vec<DemoBlock>,

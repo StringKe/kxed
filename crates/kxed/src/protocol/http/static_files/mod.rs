@@ -1,3 +1,4 @@
+mod inject;
 #[cfg(feature = "static-files")]
 mod spa;
 #[cfg(feature = "static-files")]
@@ -6,6 +7,10 @@ mod spa_etag;
 mod spa_match;
 #[cfg(all(test, feature = "static-files"))]
 mod tests;
+
+pub use inject::{
+    inject_spa_html, SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER,
+};
 
 use crate::runtime::{StaticMount, StaticSpa};
 use axum::Router as AxumRouter;

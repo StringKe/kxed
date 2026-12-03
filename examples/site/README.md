@@ -85,5 +85,5 @@ Livecell、SDUI 与扩展指南文档中标记为 `rust,ignore demo=<主题>/<�
 | [src/library/](src/library)、[src/catalog.rs](src/catalog.rs) | Markdown 双遍编译、服务端代码高亮、内存全文索引与 `examples/README.md` 目录解析 |
 | [src/demos/](src/demos)、[src/live/](src/live) | 文档内嵌 SDUI 组件预览、六类后端实时演示以及公开访问限频与容量门控 |
 | [src/pages/](src/pages)、[src/layout/](src/layout) | 首页、分区总览、文档详情、示例卡片页与响应式顶栏/侧栏骨架 |
-| [src/legacy.rs](src/legacy.rs)、[src/seo.rs](src/seo.rs)、[src/meta.rs](src/meta.rs) | 旧路径 `301` / 尾斜杠 `308` 跳转、`sitemap.xml` 生成与每页独立 Open Graph / Canonical 注入 |
+| [src/legacy.rs](src/legacy.rs)、[src/seo.rs](src/seo.rs)、[src/meta/mod.rs](src/meta/mod.rs) | 旧路径 `301` / 尾斜杠 `308` 跳转、`sitemap.xml` 生成与每页独立 Open Graph / Canonical 注入 |
 | [src/not_found.rs](src/not_found.rs)、[src/busy.rs](src/busy.rs) | 站点版式静态 `404` 页面与 `429` / `503` 自动倒计时重试兜底页 |

@@ -11,6 +11,7 @@ mod legacy;
 mod library;
 mod live;
 mod llms;
+mod markdown;
 mod meta;
 mod not_found;
 mod pages;
@@ -47,6 +48,7 @@ async fn main() -> kxed::Result<()> {
         plugin.app_ctx(),
     )?;
     let legacy = LegacyRoutes::new(site.library.moved());
+    let markdown_mirror = markdown::MarkdownMirrorPlugin(site.library.clone());
     let library = site.library.clone();
     let errors = busy::links(&library);
     let home = site.clone();
@@ -85,6 +87,7 @@ async fn main() -> kxed::Result<()> {
         })
         .plugin(SecurityPlugin::new())
         .plugin(legacy)
+        .plugin(markdown_mirror)
         .plugin(not_found::ErrorPagesPlugin(errors))
         .plugin(plugin);
     demos::backend(app, &live).run().await
