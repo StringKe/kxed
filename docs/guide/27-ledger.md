@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-ledger"
-version = "0.0.8-alpha"
+version = "0.0.9-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.8-alpha", features = ["ledger"] }
+kxed = { version = "0.0.9-alpha", features = ["ledger"] }
 ```
 
 第 2 步，注册 `LedgerPlugin` 并编写开户、转账与试算平衡接口，写 `src/main.rs`：

@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-database"
-version = "0.0.8-alpha"
+version = "0.0.9-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.8-alpha", features = ["seaorm-sqlite", "seaorm-migration", "auth"] }
+kxed = { version = "0.0.9-alpha", features = ["seaorm-sqlite", "seaorm-migration", "auth"] }
 ```
 
 接着指定本地 SQLite 数据库文件路径，`?mode=rwc` 表示库文件不存在时自动创建（请把运行生成的 `notes.sqlite`、`-wal` 与 `-shm` 加入 `.gitignore`）。

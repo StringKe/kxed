@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-使用 `kxed = "0.0.8-alpha"` 主包时无需单独引入；在独立工具或配置库中可从 crates.io 直接添加：
+使用 `kxed = "0.0.9-alpha"` 主包时无需单独引入；在独立工具或配置库中可从 crates.io 直接添加：
 
 ```toml
 [dependencies]
-kxed-duration = "0.0.8-alpha"
+kxed-duration = "0.0.9-alpha"
 ```
 
 在结构体字段上标注 `#[serde(with = "kxed_duration")]` 即可直接解析与序列化 `Duration` 或 `Option<Duration>`：

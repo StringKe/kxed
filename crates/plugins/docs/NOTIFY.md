@@ -16,11 +16,11 @@ flowchart LR
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的通知与数据库特性（若使用内置 JSON Webhook 通道 `HttpChannel`，一并开启 `http-client`；独立组装可依赖 `kxed-plugins = { version = "0.0.8-alpha", features = ["notify", "seaorm-sqlite"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的通知与数据库特性（若使用内置 JSON Webhook 通道 `HttpChannel`，一并开启 `http-client`；独立组装可依赖 `kxed-plugins = { version = "0.0.9-alpha", features = ["notify", "seaorm-sqlite"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.8-alpha", features = [
+kxed = { version = "0.0.9-alpha", features = [
     "notify",
     "http-client",
     "seaorm-sqlite",

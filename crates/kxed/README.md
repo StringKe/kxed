@@ -2,18 +2,18 @@
 
 > [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架主包：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [crates.io](https://crates.io/crates/kxed)
 
-`kxed` 是全栈 Rust 后端框架的官方主包。应用只需通过 crates.io 引入单一依赖 `kxed = "0.0.8-alpha"` 与 `use kxed::prelude::*;`，即可在同一套代码中声明双模 Procedure 接口、原生协议路由、持久后台任务、领域事件、有状态常驻实体与服务端驱动界面。
+`kxed` 是全栈 Rust 后端框架的官方主包。应用只需通过 crates.io 引入单一依赖 `kxed = "0.0.9-alpha"` 与 `use kxed::prelude::*;`，即可在同一套代码中声明双模 Procedure 接口、原生协议路由、持久后台任务、领域事件、有状态常驻实体与服务端驱动界面。
 
 > [!IMPORTANT]
-> 当前版本属于 Alpha 预发布阶段（`0.0.8-alpha`；版本号第 1 位为大版本、第 2 位为小版本、第 3 位为日常发布递增序号及 `-alpha` / `-beta` 阶段标识），公开 API 与内部集群协议在 Alpha 迭代间可能调整，尚未进入正式稳定 Release。在线文档与交互示例见 [https://kxed.dev/docs](https://kxed.dev/docs)。
+> 当前版本属于 Alpha 预发布阶段（`0.0.9-alpha`；版本号第 1 位为大版本、第 2 位为小版本、第 3 位为日常发布递增序号及 `-alpha` / `-beta` 阶段标识），公开 API 与内部集群协议在 Alpha 迭代间可能调整，尚未进入正式稳定 Release。在线文档与交互示例见 [https://kxed.dev/docs](https://kxed.dev/docs)。
 
 ## 快速接入
 
-在应用的 `Cargo.toml` 中添加 `kxed`（或运行 `cargo add kxed@0.0.8-alpha`）：
+在应用的 `Cargo.toml` 中添加 `kxed`（或运行 `cargo add kxed@0.0.9-alpha`）：
 
 ```toml
 [dependencies]
-kxed = "0.0.8-alpha"
+kxed = "0.0.9-alpha"
 ```
 
 单实例（`N=1`）零外部依赖即可直接启动；横向扩容（`N>1`）只需启动更多相同二进制实例并开启 `fabric.discovery.mode` 自动发现（或配置 `fabric.seeds`），业务函数签名一行不改。底层节点 ID 与内部网格通信均封装在框架内部，不暴露到业务代码中。

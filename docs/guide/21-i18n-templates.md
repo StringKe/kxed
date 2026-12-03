@@ -11,13 +11,13 @@
 ```toml
 [package]
 name = "guide-i18n-templates"
-version = "0.0.8-alpha"
+version = "0.0.9-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
 futures-util = "0.3"
-kxed = { version = "0.0.8-alpha", features = ["i18n", "templates", "cache"] }
+kxed = { version = "0.0.9-alpha", features = ["i18n", "templates", "cache"] }
 ```
 
 第 2 步，新建 `config/i18n.toml`，声明支持的语言列表（模板默认从 `templates/` 目录读取，缓存默认使用内存后端）：

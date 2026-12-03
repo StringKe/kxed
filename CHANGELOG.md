@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.9-alpha]
+
 ### 新增
 
 - **Fly 跨应用统一登录态 / SSO（`kxed-plugins`：`livecell-fly`、`session`）**：

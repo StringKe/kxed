@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.8-alpha", features = ["templates", "i18n"] }
+kxed = { version = "0.0.9-alpha", features = ["templates", "i18n"] }
 ```
 
 在应用配置文件中指定模板目录（默认即为 `"templates"`；使用单二进制嵌入时可省略磁盘目录）：

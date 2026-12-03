@@ -7,7 +7,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.8-alpha", features = ["task-redis"] }
+kxed = { version = "0.0.9-alpha", features = ["task-redis"] }
 ```
 
 依赖安装方式见 [仓库 README 快速开始](../../../README.md#快速开始)。任务配置示例：

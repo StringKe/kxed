@@ -28,7 +28,7 @@ flowchart LR
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.8-alpha", features = ["procedure-client"] }
+kxed = { version = "0.0.9-alpha", features = ["procedure-client"] }
 kxed-tauri = { git = "https://github.com/StringKe/kxed.git" }
 tauri = "2"
 

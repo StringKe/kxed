@@ -9,16 +9,16 @@
 ```toml
 [package]
 name = "guide-snapshots"
-version = "0.0.8-alpha"
+version = "0.0.9-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.8-alpha"
+kxed = "0.0.9-alpha"
 
 [dev-dependencies]
 insta = { version = "1.49", features = ["json"] }
-kxed = { version = "0.0.8-alpha", features = ["testing"] }
+kxed = { version = "0.0.9-alpha", features = ["testing"] }
 ```
 
 第 2 步：新建 `src/receipts.rs`，返回一个包含动态请求 `id`、当前毫秒时间戳 `received_at` 和订单内容的 JSON：
