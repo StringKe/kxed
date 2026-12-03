@@ -275,6 +275,30 @@ async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskSt
 - 写库后的报错保护：已经改了数据库或调了外部接口后，后面的 `?` 改成 `.after_side_effect()?`（见 [返回错误](../HTTP.md#返回错误)），避免后续报 503 被当成「还没执行」而重复跑；调用第三方接口时把 `ctx.delivery_key()` 作为幂等键传给对方。
 - 断点续跑与推迟：长任务用 `ctx.checkpoint(&offset).await?` 和 `ctx.last_checkpoint::<u64>()?` 保存进度（见 [业务检查点](../../crates/runtime/docs/TASK.md)）；外部条件未就绪时调 `ctx.snooze_for(Duration::from_secs(600))?` 并返回 `Ok`，延后重跑且不扣重试次数。
 
+## 断点续跑与滚动交还
+
+多实例滚动发布时，长任务用 `ctx.is_draining()`、`ctx.drain_token()` 与 `ctx.yield_for_handoff(&checkpoint).await` 在阶段边界主动交还租约，免等 30 秒租期过期：
+
+```rust
+#[task(retry = "at_least_once")]
+impl NormalTask for SyncOrders {
+    async fn run(self, ctx: &TaskCtx) -> Result<u64, AppErr> {
+        let (mut cursor, drain) = (ctx.last_checkpoint::<u64>()?.unwrap_or(0), ctx.drain_token());
+        while cursor < 100 {
+            if ctx.is_draining() { return Err(ctx.yield_for_handoff(&cursor).await); }
+            kxed::tokio::select! {
+                _ = drain.cancelled() => return Err(ctx.yield_for_handoff(&cursor).await),
+                step = process_chunk(self.batch_id, cursor) => { cursor = step?; ctx.checkpoint(&cursor).await?; }
+            }
+        }
+        Ok(cursor)
+    }
+}
+```
+
+- **与业务取消 `cancel()` 分离**：`is_draining()` 与 `drain_token()` 仅在停机或管理端口 `POST /drain/tasks` 时触发；`handle.cancel().await` 仅触发 `is_cancelled()` 并结算为 `Cancelled`，不触发交还。
+- **零延迟交还且不耗重试**：`yield_for_handoff(&state).await` 在当前租约保存检查点并返回 503 `task_handoff_draining`（失租返 `task_lease_lost`），调度器立即释放租约退回 `Queued`，由其他存活实例秒级续跑且不消耗业务 `attempt`（连续交还满 8 次后按 `RetryPolicy` 处置，详见 [TASK 第 4 节](../../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)）。
+
 ## Task 中间件
 
 要在所有任务执行前后统一打日志或做检查时，实现 `TaskMiddleware` 并用 `App::task_middleware(m)` 注册（见 [Task 中间件](../../crates/runtime/docs/TASK.md)）。中间件的 `handle(ctx, next)` 调用 `next.run().await` 执行内层逻辑；进入任务函数前报错按错误分类决定是否重试，任务函数跑完后中间件再报错则按「结果未知」处理。
@@ -340,12 +364,9 @@ ctx.submit(ImportOrders { batch })
 ```rust
 #[derive(Serialize, Deserialize)]
 struct Charge { account_id: u64, cents: u64 }
-
 #[task(exclusive = "account:{account_id}")]
 impl NormalTask for Charge {
-    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
-        Ok(())
-    }
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> { Ok(()) }
 }
 ```
 
@@ -356,9 +377,7 @@ impl NormalTask for Charge {
 ```rust
 #[task(queue = "reports")]
 impl NormalTask for ExportReport {
-    async fn run(self, _: &TaskCtx) -> Result<String, AppErr> {
-        Ok(format!("{}.csv", self.name))
-    }
+    async fn run(self, _: &TaskCtx) -> Result<String, AppErr> { Ok(format!("{}.csv", self.name)) }
 }
 ```
 

@@ -1,4 +1,6 @@
 use super::{lock_ignoring_poison, ExecutionLease};
+use crate::task::durable::clock::due_now;
+use crate::task::durable::envelope::MAX_HANDOFFS;
 use crate::task::storage::TaskStoreError;
 use crate::task::TaskStatus;
 use bytes::Bytes;
@@ -41,5 +43,23 @@ impl ExecutionLease {
             None if self.is_stalled() => Err(ProgressRefused::Storage(TaskStoreError::Unavailable)),
             None => Err(ProgressRefused::Lost),
         }
+    }
+
+    /// 处理器协作交还：保持当前 attempt 写回 `Queued`（零延迟）并递增 `handoffs` 与指标，达到 `MAX_HANDOFFS` 返回 `false` 回落 `RetryPolicy`。
+    pub async fn hand_off_immediately(&self, attempt: u32) -> bool {
+        {
+            let mut envelope = lock_ignoring_poison(&self.envelope);
+            let released = envelope.handoffs < MAX_HANDOFFS;
+            self.metrics.record_handoff(released);
+            if !released {
+                return false;
+            }
+            envelope.handoffs += 1;
+        }
+        let due = due_now();
+        *lock_ignoring_poison(&self.unconfirmed) = Some((self.advance(attempt, false), due));
+        self.checkpoint(attempt, due, TaskStatus::Queued, false)
+            .await;
+        true
     }
 }

@@ -119,6 +119,9 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         _ctx: kxed_core::plugin::PluginStop,
     ) -> kxed_core::plugin::PluginResult {
         self.supervisor_draining.cancel();
+        if let Some(service) = &self.service {
+            service.begin_task_drain();
+        }
         Ok(())
     }
 

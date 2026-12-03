@@ -46,6 +46,7 @@ mod process;
 mod queue_wait;
 mod queues;
 mod retry_release;
+mod rolling_drain;
 mod routing;
 mod row_lock;
 mod scheduling;

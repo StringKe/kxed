@@ -90,7 +90,7 @@ pub use service::{
     DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
     DeadLetterReplay, Maintenance, MaintenanceError, MaintenanceSnapshot,
     ParseDeadLetterCursorError, PendingCancelReport, QueueControlError, QueueState, TaskBacklog,
-    TaskInfo, TaskService, TaskServiceError,
+    TaskDrainStatus, TaskInfo, TaskService, TaskServiceError,
 };
 pub use settings::{
     QueueSettings, TaskSettingRule, TaskSettings, TaskSettingsError, DEFAULT_TASK_QUEUE,

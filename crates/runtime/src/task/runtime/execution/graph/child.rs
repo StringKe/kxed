@@ -29,6 +29,7 @@ pub(in crate::task::runtime) fn run_child(
             origin: root.origin.clone(),
             deadline: root.context_deadline,
             cancellation: root.entry.cancellation.clone(),
+            drain: root.drain_token.clone(),
             idempotency_key: root.idempotency_key.clone(),
             app: crate::task::context::deadline::app_until(&root.app, root.context_deadline),
             actor: root.actor.clone(),

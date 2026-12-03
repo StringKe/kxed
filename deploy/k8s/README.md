@@ -247,6 +247,20 @@ kubectl apply -k "$selected_overlay"
 
 持久 Task、定时项、Cron 与 MapReduce 状态均落库保存，Pod 重建或超时后由其他实例按租约至少一次接管；业务副作用须幂等，跨业务库与 Task 的原子提交使用 outbox。
 
+### 多实例长任务滚动发布
+
+若 `background` 节点运行超过 `terminationGracePeriodSeconds`（30s）的长任务，推荐配合 `split` 拓扑与内网 `9090` 管理端口的 `/drain/tasks` 做两阶段滚动交还（业务代码写法见 [后台任务教程](../../docs/guide/10-tasks.md#断点续跑与滚动交还)）：
+
+- **先起新副本再排空旧副本**：使用 `split` 拓扑隔离 `public` 与 `background`；若不启用 Resident 或在满足 `2 × quorum > sum(replicas + maxSurge)` 的副本预算下，为执行任务的 Deployment 设置 `maxSurge: 1`、`maxUnavailable: 0`，确保新 Pod 先进入就绪态准备接手任务。
+- **两阶段预排空与秒级交还**：下线旧 Pod 前，先向其内网管理端口 `9090` 发送 `POST /drain/tasks`（绝不通过 Service/Route 暴露到公网），停止领取新任务并激活 `ctx.drain_token()`；长任务检测到 `ctx.is_draining()` 后调用 `ctx.yield_for_handoff(&state).await`，保存检查点并零延迟释放租约退回 `Queued`，由新 Pod 秒级读回检查点续跑（不消耗业务重试次数）。随后轮询 `GET /drain/tasks` 直到 `in_flight` 归零再让 Kubernetes 发送 SIGTERM 终止 Pod：
+
+```bash
+# 阶段 1：经内网 9090 端口触发旧 Pod 任务预排空
+kubectl -n kxed exec "$old_pod" -- curl --fail --silent -X POST http://127.0.0.1:9090/drain/tasks
+# 阶段 2：轮询确认在途长任务已交还归零（{"draining":true,"in_flight":0}）
+kubectl -n kxed exec "$old_pod" -- curl --fail --silent http://127.0.0.1:9090/drain/tasks
+```
+
 ## 副本分散与成员身份
 
 为防止单节点宕机同时损失多个副本跌破 quorum，所有多副本 Deployment 均配置两条带 `matchLabelKeys: [pod-template-hash]` 的 `topologySpreadConstraints`：按 `kubernetes.io/hostname` 设 `maxSkew: 1` 与 `DoNotSchedule` 强制跨节点打散，按 `topology.kubernetes.io/zone` 设 `ScheduleAnyway` 尽量跨可用区分布。

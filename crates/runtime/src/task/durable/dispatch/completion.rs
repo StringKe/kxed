@@ -21,8 +21,12 @@ impl Dispatcher {
         self.lanes[index].claiming = false;
         let graph = self.lanes[index].graph;
         let mut records = match result {
-            // drain 前发出的领取照样交还：图 root 不经 external gate，否则会在 drain 中启动 mapper 或 reducer。
-            Ok((records, _)) if stopping || !self.shared.external_open.load(Ordering::Acquire) => {
+            // drain 或任务预排空前发出的领取照样交还：图 root 不经 external gate，否则会在排空中启动 mapper 或 reducer。
+            Ok((records, _))
+                if stopping
+                    || !self.shared.external_open.load(Ordering::Acquire)
+                    || self.shared.is_task_draining() =>
+            {
                 self.pending.push(release_claimed(&mut self.held, records));
                 return Ok(());
             }
@@ -116,7 +120,9 @@ impl Dispatcher {
             Ok(job::Ran::Rejected(
                 crate::task::TaskSubmitError::Closed
                 | crate::task::TaskSubmitError::AdmissionTimeout,
-            )) if stopping || !self.shared.external_open.load(Ordering::Acquire) => {}
+            )) if stopping
+                || !self.shared.external_open.load(Ordering::Acquire)
+                || self.shared.is_task_draining() => {}
             // 记录已交还而任务没有结束：不发完成提示，这条 lane 按存储退避，免得立即重领又在准入上等满时限。
             Ok(job::Ran::Rejected(error)) => {
                 lane.back_off(backoff);

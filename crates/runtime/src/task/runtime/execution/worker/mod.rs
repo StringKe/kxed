@@ -40,9 +40,10 @@ enum WorkerResult {
     NotExecuted,
     Indeterminate,
     NoExecutor,
-    /// 持久任务交还存储；`started` 决定交还失败时按结果未知或确定未执行收尾。
+    /// 持久任务交还存储；`started` 决定交还失败时按结果未知或确定未执行收尾，`immediate` 表示协作交还写回 `Queued`。
     Handoff {
         started: bool,
+        immediate: bool,
     },
     /// 中间件返回 `Err`；`ran` 标识内层处理器是否已运行完毕。
     Refused {
@@ -67,6 +68,7 @@ pub(in crate::task::runtime) struct WorkerHost {
     pub handoff_delay: Duration,
     pub app: kxed_core::AppCtx,
     pub forwarded: Arc<crate::task::runtime::ForwardedAttempts>,
+    pub drain_token: crate::task::CancellationToken,
 }
 
 pub(in crate::task::runtime) fn run_worker(
@@ -82,6 +84,7 @@ pub(in crate::task::runtime) fn run_worker(
         handoff_delay,
         app,
         forwarded,
+        drain_token,
     } = host;
     Box::pin(async move {
         if let Some(lease) = &work.durable {
@@ -106,6 +109,7 @@ pub(in crate::task::runtime) fn run_worker(
             origin: work.origin.clone(),
             deadline: work.context_deadline,
             cancellation: entry.cancellation.clone(),
+            drain: drain_token,
             idempotency_key: work.idempotency_key.clone(),
             app: crate::task::context::deadline::app_until(&app, work.context_deadline),
             actor: work.actor.clone(),
@@ -184,11 +188,25 @@ pub(in crate::task::runtime) fn run_worker(
         if work.durable.is_none() {
             work.progress = control.saved();
         }
-        if let WorkerResult::Handoff { started } = result {
-            // 保持当前 attempt 编号写回并延后一小段触发时刻，避免释放后立即重领再次命中停机中的目标节点。
+        if control.is_handoff_requested()
+            && !entry.cancellation.is_cancelled()
+            && !result.succeeded()
+        {
+            result = WorkerResult::Handoff {
+                started: true,
+                immediate: true,
+            };
+        }
+        if let WorkerResult::Handoff { started, immediate } = result {
+            // 保持当前 attempt 编号写回；协作交还立即置回 `Queued`，故障交还延后一小段触发时刻。
             result = WorkerResult::Cancelled;
             if let Some(lease) = &work.durable {
-                if !lease.hand_off(work.attempt, handoff_delay).await {
+                let handed_off = if immediate {
+                    lease.hand_off_immediately(work.attempt).await
+                } else {
+                    lease.hand_off(work.attempt, handoff_delay).await
+                };
+                if !handed_off {
                     result = if started {
                         WorkerResult::Indeterminate
                     } else {

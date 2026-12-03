@@ -98,7 +98,9 @@ pub(super) async fn tick(
             }
             Ok(Progress::Advanced) => consecutive = 0,
         }
-        if !shared.external_open.load(Ordering::Acquire) || shared.stopping.load(Ordering::Acquire)
+        if !shared.external_open.load(Ordering::Acquire)
+            || shared.is_task_draining()
+            || shared.stopping.load(Ordering::Acquire)
         {
             break;
         }
@@ -146,7 +148,9 @@ async fn occurrences(
     };
     let priority = target.runner.priority();
     for _ in 0..shared.settings.cron_catch_up_limit {
-        if !shared.external_open.load(Ordering::Acquire) || shared.stopping.load(Ordering::Acquire)
+        if !shared.external_open.load(Ordering::Acquire)
+            || shared.is_task_draining()
+            || shared.stopping.load(Ordering::Acquire)
         {
             return Ok(Progress::Advanced);
         }

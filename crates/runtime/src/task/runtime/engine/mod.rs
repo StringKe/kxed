@@ -71,7 +71,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             .settings
             .cron_scan_limit
             .saturating_sub(cron_admissions.len());
-        if shared.external_open.load(Ordering::Acquire) {
+        if shared.external_open.load(Ordering::Acquire) && !shared.is_task_draining() {
             // 停摆检测排在本轮触发之前，避免恢复首轮按过期认知触发。
             if let Some(stalled) = fence.tick(now, &shared) {
                 background.on_heartbeat(stalled, &shared, &mut cron_handoffs);

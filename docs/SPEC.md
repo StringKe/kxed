@@ -115,6 +115,7 @@ kxed 明确不做以下类型的产品：
 | 按名字或队列批量取消 Task | 内置：`TaskService::cancel_pending(name, queue, limit)` 与破坏性命令 `task cancel --all [--name <task>] [--queue <queue>]` 批量取消未开始记录（单批至多 10000 条） | 返回 `PendingCancelReport { cancelled, more }`，`more` 为真时继续执行；按业务字段精准作废请在业务表打标并在 `run` 开头跳过 |
 | Task 推迟自己 | 内置：handler 内调 `ctx.snooze_for(delay)?` 后返回 `Ok`，记录退回 `Scheduled`（上限 30 天），到期沿用原 attempt 续跑，不扣重试次数（[TASK 第 4 节](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)） | 外部前置条件未就绪时调用；需重置重试计数或更换输入参数时改用 `ctx.submit(..).after(delay)` |
 | Task 业务检查点续跑 | 内置：`ctx.checkpoint(&state).await?` 在当前租约下保存阶段进度（不超过 `max_input`），重试或故障接管后通过 `ctx.last_checkpoint::<S>()?` 读回 | 长任务每跑完一段保存一次检查点；可拆分为并行独立子项的批处理优先用 `MapTask` |
+| Task 滚动预排空与协作交还 | 内置：`ctx.is_draining()` / `ctx.drain_token()` 独立感知停机或 `POST /drain/tasks` 预排空，`ctx.yield_for_handoff(&state).await` 保存检查点并零延迟释放租约退回 `Queued`（503 `task_handoff_draining`，不耗业务重试） | 内网管理端口暴露 `GET/POST /drain/tasks`，底层由 `TaskService::begin_task_drain()` / `task_drain_status()`（`kxed_runtime::task::TaskDrainStatus`）驱动；见 [TASK 第 4 节](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等) |
 | Task 中间件 | 内置：`App::task_middleware(m)` 注册全局 `TaskMiddleware`，由外向内包裹每次 Normal Task 执行尝试；不做按单个声明挂载的中间件 | 统一日志、埋点或上下文注入写中间件；并发互斥与限速直接用声明属性 `exclusive`、`rate` |
 | Task 积压统计 | 内置：`TaskService::backlog()` 按声明 `name` 汇总共享存储中各非终态计数 `TaskBacklog`（`unfinished`、`scheduled`、`due`、`queued`、`running` 等） | 命令行查 `task list` 与 `stat`，代码调 `backlog()`（测试中 `TestApp::drain_tasks` 按 `due + queued` 判空） |
 | 积压阈值命令 | 内置：`task list --name <task> --max <COUNT>` 在该任务 `unfinished > COUNT` 时退出 1（否则退出 0；漏传 `--name` 退出 64） | 供外部监控脚本按进程退出码触发积压告警；见 [内建命令](guide/04-commands.md#内建命令) |
@@ -1493,7 +1494,7 @@ flowchart LR
 
 ## 14. 可观测性
 
-配置独立运维端口 `server.management.bind` 后，节点额外暴露只读自省端点 `GET /stat`（加 `?cluster=1` 由当前节点在 2 秒期限内并发采集全集群存活成员快照，并发重入回 429，与 `/metrics` 共用 `HTTP_SCRAPE_CAPACITY` 信号量）。
+配置独立运维端口 `server.management.bind` 后，节点额外暴露只读自省端点 `GET /stat`（加 `?cluster=1` 由当前节点在 2 秒期限内并发采集全集群存活成员快照，并发重入回 429，与 `/metrics` 共用 `HTTP_SCRAPE_CAPACITY` 信号量），以及长任务预排空控制端点 `GET /drain/tasks`（查询 `{"draining", "in_flight"}`）与 `POST /drain/tasks`（停止领取新任务与 Cron 触发并激活在途任务 `drain_token`；未启用 `TaskPlugin` 时安全返回 `{"draining": false, "in_flight": 0}`）。
 
 `GET /metrics` 始终输出带完整 `# HELP` 与 `# TYPE` 的核心 Prometheus 指标族（应用经 `kxed::metrics` 宏打的业务指标自动排在核心指标之后、`metrics_renderer` 追加文本之前）：
 

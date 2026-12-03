@@ -217,6 +217,31 @@ root 准入时冻结单一绝对 execution deadline（跨排队、map、child、
 
 - **中间件与推迟**：`App::task_middleware(m)` 包裹 Normal Task 每次 attempt；`ctx.snooze_for(delay)?`（`<= 30d`，超限 400 `task_invalid_snooze`）配 `Ok` 返回可将记录放回 `Scheduled` 同一 attempt，不扣重试且保留检查点。
 - **业务检查点 `ctx.checkpoint(&state)`**：在租约下保存进度（超 `max_input` 回 413 `task_too_large`），`last_checkpoint::<S>()?` 读回；失租回 503 `task_lease_lost`（转发执行的任务经 `KIND_TASK_PROGRESS` 回送持有方落盘，断连回 503 `task_owner_unavailable`；Map/reducer 调它回 500 `task_internal`）。
+- **滚动预排空与协作交还**：`ctx.is_draining()` 与 `ctx.drain_token()` 仅在实例优雅停机或管理端口触发 `POST /drain/tasks`（`TaskService::begin_task_drain`）时生效，与业务 `TaskHandle::cancel()` 严格解耦（业务取消不会触发 `is_draining()`，直接使任务结算为 `Cancelled`）。handler 调用 `return Err(ctx.yield_for_handoff(&state).await)` 先在当前租约保存检查点并返回 503 `task_handoff_draining`，调度器随即零延迟释放租约并将持久记录置回 `Queued`，供其他存活实例秒级读回 `last_checkpoint` 续跑；交还递增 `handoffs` 与 `kxed_task_handoff_total` 而不消耗业务 `attempt` 重试次数，连续交还达 `MAX_HANDOFFS`（8 次）后回落 `RetryPolicy` 处置（失租返 503 `task_lease_lost`，Map/reducer 返 500 `task_internal`）。
+
+<!-- 不编译：省略业务函数 step_batch 的协作交还示例 -->
+```rust,ignore
+#[task(retry = "at_least_once")]
+impl NormalTask for BackfillJob {
+    async fn run(self, ctx: &TaskCtx) -> Result<u64, AppErr> {
+        let mut cursor = ctx.last_checkpoint::<u64>()?.unwrap_or(0);
+        let drain = ctx.drain_token();
+        while cursor < self.total {
+            if ctx.is_draining() {
+                return Err(ctx.yield_for_handoff(&cursor).await);
+            }
+            tokio::select! {
+                _ = drain.cancelled() => return Err(ctx.yield_for_handoff(&cursor).await),
+                next = step_batch(self.id, cursor) => {
+                    cursor = next?;
+                    ctx.checkpoint(&cursor).await?;
+                }
+            }
+        }
+        Ok(cursor)
+    }
+}
+```
 - **幂等键格式**：`IdempotencyKeyHeader` 将登录请求编码为 `<guard>:<len>:<subject>:<key>`、匿名请求编码为 `-:<key>`（非法回 400 `task_invalid_idempotency_key`，认证不可用回 503 `authentication_unavailable`）；`.key(..)` 在保留期内对同声明同摘要复用句柄，异内容回 `IdempotencyConflict`。
 - **SQL 事务内提交 `.within(&txn)`**：写入前核对[库身份](../../../docs/GLOSSARY.md#db-identity)（见 [STORAGE.md 的事务内接纳](STORAGE.md#事务内接纳)），SQLite 须用 `db.begin_write()` 以 IMMEDIATE 开启防升级锁回 503 `task_storage_unavailable`：
 
@@ -301,7 +326,7 @@ Task 公开错误的 HTTP 状态码与机器码映射汇总如下：
 | 错误情形 | HTTP | 机器码 `code` |
 |---|---|---|
 | 容量满、服务关闭或存储暂时不可用（`NotExecuted`） | 503 | `task_closed`、`task_no_executor`、`task_admission_timeout`、`task_result_capacity_exceeded`、`task_storage_unavailable`、`task_storage_busy`、`task_owner_unavailable` |
-| 无共享存储时执行运维命令 / 检查点失租 / 本地维护文件失败 | 503 | `task_shared_storage_required` / `task_lease_lost` / `maintenance_unavailable` |
+| 无共享存储时执行运维命令 / 检查点失租 / 协作交还 / 本地维护文件失败 | 503 | `task_shared_storage_required` / `task_lease_lost` / `task_handoff_draining` / `maintenance_unavailable` |
 | 存储提交确认丢失 / 控制操作超时 / Map 图已关闭（`Indeterminate`） | 504 | `task_commit_unknown` / `task_timeout` / `task_map_closed` |
 | 输入或结果超声明上限 | 413 | `task_too_large` |
 | 触发器、推迟、分页、各类键、窗口、期限、ID、队列控制或维护参数非法 | 400 | `task_invalid_trigger`、`task_invalid_snooze`、`task_invalid_page`、`task_invalid_key`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_exclusive_key`、`task_invalid_unique_key`、`task_invalid_unique_period`、`task_invalid_deadline`、`task_invalid_id`、`task_invalid_queue_control`、`maintenance_invalid` |
@@ -375,3 +400,5 @@ Normal worker 原地轮询业务 future 免逐任务 spawn；Map 分块接纳见
 ### 9.6 双 admission gate、drain 和恢复
 
 运行时分设外部根任务闸门与内部子图闸门：`begin_shutdown` 先置 `work_intake=false` 并关外部闸门切走新流量，让在途图任务经内部闸门跑完收尾，最后由 `TaskTracker` 汇合全部协程后再关闭存储连接池。
+
+两阶段任务预排空入口通过 `TaskService::begin_task_drain()`、`is_task_draining()`、`in_flight_tasks()` 与 `task_drain_status()`（返回 `TaskDrainStatus { draining, in_flight }`）暴露，并由内网管理端口 `GET /drain/tasks` 与 `POST /drain/tasks` 代理（绝不挂载业务端口）：触发后立即停止本实例领取新任务与新 Cron 触发，同时激活在途任务的 `drain_token` 驱动长任务协作交还。

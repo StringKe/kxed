@@ -79,6 +79,7 @@ impl GraphExecution {
             origin: self.envelope.origin.clone(),
             deadline: self.envelope.deadline,
             cancellation: self.cancellation.clone(),
+            drain: self.shared.drain_token.clone(),
             idempotency_key: self.envelope.idempotency_key.clone(),
             app: crate::task::context::deadline::app_until(
                 &self.shared.app,

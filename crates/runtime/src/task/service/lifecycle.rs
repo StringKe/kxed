@@ -8,6 +8,22 @@ use tokio::time::Instant;
 
 const SUPERVISOR_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
+/// 任务预排空状态快照，供管理端口 `GET/POST /drain/tasks` 与调用方轮询在途任务归零。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TaskDrainStatus {
+    pub draining: bool,
+    pub in_flight: usize,
+}
+
+impl TaskDrainStatus {
+    pub const fn idle() -> Self {
+        Self {
+            draining: false,
+            in_flight: 0,
+        }
+    }
+}
+
 /// 用例的进度见证：supervisor 去取 scheduler 锁、开始等 plugin stop 的次数。
 #[cfg(test)]
 #[derive(Default)]
@@ -106,6 +122,30 @@ impl TaskService {
         self.inner.runtime.cron.close();
     }
 
+    /// 启动两阶段任务预排空：停止本实例继续领取新任务与新 Cron 触发，并触发 `drain_token` 通知运行中的长任务主动交还。
+    pub fn begin_task_drain(&self) -> TaskDrainStatus {
+        self.inner.runtime.begin_task_drain();
+        self.task_drain_status()
+    }
+
+    /// 本实例是否已进入任务预排空或停机排空状态。
+    pub fn is_task_draining(&self) -> bool {
+        self.inner.runtime.is_task_draining()
+    }
+
+    /// 返回当前仍在途的任务计数（含本地执行、持久领取与入站远端执行），归零表示可安全进入停机。
+    pub fn in_flight_tasks(&self) -> usize {
+        self.inner.runtime.inflight.count()
+    }
+
+    /// 返回当前任务预排空状态快照。
+    pub fn task_drain_status(&self) -> TaskDrainStatus {
+        TaskDrainStatus {
+            draining: self.is_task_draining(),
+            in_flight: self.in_flight_tasks(),
+        }
+    }
+
     pub async fn drain(&self) -> Result<(), TaskControlError> {
         self.drain_for(self.inner.settings.control_timeout()).await
     }
@@ -114,6 +154,7 @@ impl TaskService {
     pub async fn drain_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
         let deadline = crate::task::runtime::deadline_after(timeout);
         self.inner.runtime.set_drain_deadline(deadline);
+        self.inner.runtime.begin_task_drain();
         let _ = crate::task::runtime::run_before_deadline(
             Some(deadline),
             self.handoff_owned_schedules(deadline),
@@ -145,6 +186,7 @@ impl TaskService {
 
     pub async fn shutdown_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
         let deadline = crate::task::runtime::deadline_after(timeout);
+        self.inner.runtime.begin_task_drain();
         // completion barrier 无外层超时，此处显式约束 handoff 的最长等待时间。
         let _ = crate::task::runtime::run_before_deadline(
             Some(deadline),

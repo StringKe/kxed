@@ -126,7 +126,10 @@ impl Dispatcher {
             .admission
             .read()
             .unwrap_or_else(|error| error.into_inner());
-        if shared.is_activated() && shared.external_open.load(Ordering::Acquire) {
+        if shared.is_activated()
+            && shared.external_open.load(Ordering::Acquire)
+            && !shared.is_task_draining()
+        {
             let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
             let store = self.store.clone();
             let shared = shared.clone();

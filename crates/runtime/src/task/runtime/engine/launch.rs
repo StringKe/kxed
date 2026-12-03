@@ -82,6 +82,7 @@ fn launch_ready(
         handoff_delay: shared.settings.storage_retry_backoff(),
         app: shared.app.clone(),
         forwarded: shared.forwarded.clone(),
+        drain_token: shared.drain_token.clone(),
     };
     // 队列名额先于执行槽交还：执行槽析构时唤醒调度器，此时被名额挡住的项已能出队。
     worker(execution, async move {

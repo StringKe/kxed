@@ -102,6 +102,7 @@ impl Dispatcher {
             .unwrap_or_else(|error| error.into_inner());
         if shared.is_activated()
             && shared.external_open.load(Ordering::Acquire)
+            && !shared.is_task_draining()
             && !declarations.is_empty()
             && available > 0
         {

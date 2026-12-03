@@ -28,6 +28,8 @@ pub struct TaskCtx {
     pub(crate) origin: TaskOrigin,
     pub(crate) deadline: Option<SystemTime>,
     pub(crate) cancellation: Arc<Cancellation>,
+    /// 进程停机或任务预排空协作信号，与业务 `TaskHandle::cancel()` 严格解耦。
+    pub(crate) drain: CancellationToken,
     pub(crate) idempotency_key: Option<IdempotencyKey>,
     pub(crate) app: kxed_core::AppCtx,
     pub(crate) actor: kxed_core::audit::Actor,
@@ -82,6 +84,16 @@ impl TaskCtx {
     pub async fn cancelled(&self) {
         self.cancellation.cancelled().await;
     }
+
+    /// 本实例是否已进入停机排空或任务预排空阶段；业务主动 `TaskHandle::cancel()` 不会置位此信号。
+    pub fn is_draining(&self) -> bool {
+        self.drain.is_cancelled()
+    }
+
+    /// 返回本实例停机/预排空协作令牌，供长任务在 `select!` 中感知排空并调用 [`TaskCtx::yield_for_handoff`]。
+    pub fn drain_token(&self) -> CancellationToken {
+        self.drain.clone()
+    }
 }
 
 #[cfg(test)]
@@ -94,6 +106,7 @@ impl TaskCtx {
             origin: TaskOrigin::Instance(crate::task::InstanceTrigger::Now),
             deadline: None,
             cancellation: Arc::new(Cancellation::new(None)),
+            drain: CancellationToken::new(),
             idempotency_key: None,
             app: kxed_core::AppCtx::new(Default::default()),
             actor: kxed_core::audit::Actor::system(),
@@ -132,6 +145,7 @@ impl Debug for TaskCtx {
             .field("idempotency_key", &self.idempotency_key)
             .field("actor", &self.actor)
             .field("cancelled", &self.is_cancelled())
+            .field("draining", &self.is_draining())
             .finish()
     }
 }

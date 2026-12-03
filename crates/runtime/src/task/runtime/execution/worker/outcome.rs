@@ -51,8 +51,14 @@ pub(super) fn dispatched(
     match dispatched {
         Dispatched::Execution(execution) => WorkerResult::Execution(execution),
         Dispatched::Panic => WorkerResult::Panic(CaughtPanic::default()),
-        Dispatched::Unreachable if durable => WorkerResult::Handoff { started: false },
-        Dispatched::Interrupted if durable => WorkerResult::Handoff { started: true },
+        Dispatched::Unreachable if durable => WorkerResult::Handoff {
+            started: false,
+            immediate: false,
+        },
+        Dispatched::Interrupted if durable => WorkerResult::Handoff {
+            started: true,
+            immediate: false,
+        },
         Dispatched::Unreachable | Dispatched::Rejected => WorkerResult::NotExecuted,
         Dispatched::Interrupted | Dispatched::Indeterminate => WorkerResult::Indeterminate,
         Dispatched::NoExecutor => WorkerResult::NoExecutor,

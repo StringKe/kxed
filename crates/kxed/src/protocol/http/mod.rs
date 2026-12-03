@@ -79,6 +79,38 @@ async fn metrics(State(state): State<HttpState>) -> impl IntoResponse {
     (axum::http::StatusCode::OK, (state.metrics)())
 }
 
+/// 仅挂在内网管理端口的任务预排空控制路由；未启用 `TaskPlugin` 时安全返回空闲快照。
+pub(crate) fn task_drain_router(state: kxed_core::plugin::AppState) -> Router {
+    Router::new()
+        .route(
+            "/drain/tasks",
+            get(task_drain_status).post(begin_task_drain),
+        )
+        .with_state(state)
+}
+
+async fn task_drain_status(
+    State(state): State<kxed_core::plugin::AppState>,
+) -> axum::Json<kxed_runtime::task::TaskDrainStatus> {
+    let status = state
+        .get::<kxed_runtime::task::TaskService>()
+        .map_or_else(kxed_runtime::task::TaskDrainStatus::idle, |service| {
+            service.task_drain_status()
+        });
+    axum::Json(status)
+}
+
+async fn begin_task_drain(
+    State(state): State<kxed_core::plugin::AppState>,
+) -> axum::Json<kxed_runtime::task::TaskDrainStatus> {
+    let status = state
+        .get::<kxed_runtime::task::TaskService>()
+        .map_or_else(kxed_runtime::task::TaskDrainStatus::idle, |service| {
+            service.begin_task_drain()
+        });
+    axum::Json(status)
+}
+
 pub(crate) async fn bind(addr: SocketAddr) -> std::io::Result<(TcpListener, SocketAddr)> {
     let listener = TcpListener::bind(addr).await?;
     let local = listener.local_addr()?;

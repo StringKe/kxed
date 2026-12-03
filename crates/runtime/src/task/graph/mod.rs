@@ -56,6 +56,7 @@ pub(crate) struct GraphRoot {
     pub result_limit: usize,
     pub shared: Weak<RuntimeShared>,
     pub app: kxed_core::AppCtx,
+    pub drain_token: crate::task::CancellationToken,
     pub actor: kxed_core::audit::Actor,
     in_flight: Arc<Semaphore>,
     root_pool: CapacityPool,
@@ -101,6 +102,7 @@ impl GraphRoot {
             result_limit,
             shared: Arc::downgrade(shared),
             app: shared.app.clone(),
+            drain_token: shared.drain_token.clone(),
             actor,
             in_flight: Arc::new(Semaphore::new(shared.settings.map_per_root_in_flight)),
             root_pool: CapacityPool::new(
@@ -146,6 +148,7 @@ impl GraphRoot {
             origin: self.origin.clone(),
             deadline: self.context_deadline,
             cancellation: self.entry.cancellation.clone(),
+            drain: self.drain_token.clone(),
             idempotency_key: self.idempotency_key.clone(),
             app: crate::task::context::deadline::app_until(&self.app, self.context_deadline),
             actor: self.actor.clone(),

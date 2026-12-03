@@ -43,6 +43,7 @@ pub use error::TaskServiceError;
 pub use inspect::TaskInfo;
 #[cfg(test)]
 pub(crate) use lifecycle::SupervisorProbe;
+pub use lifecycle::TaskDrainStatus;
 pub(crate) use persistence::check_health as check_storage_health;
 
 /// 后台任务与 Cron 调度的核心门面服务，提供提交、查询、取消、队列控制、死信管理、维护快照与指标渲染接口。

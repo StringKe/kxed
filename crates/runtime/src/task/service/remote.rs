@@ -114,7 +114,13 @@ impl TaskService {
         let admission =
             shared.admit_remote_execution(request.payload.len(), result_limit, runner.queue())?;
         let token = CancellationToken::new();
-        let context = remote_context(&request, token.clone(), shared.app.clone(), control.clone());
+        let context = remote_context(
+            &request,
+            token.clone(),
+            shared.drain_token.clone(),
+            shared.app.clone(),
+            control.clone(),
+        );
         let guard = CancelOnDrop(token);
         let budget = remote_budget(&request, shared.settings.remote_execute_timeout);
         let span = crate::task::runtime::RunTrace::remote(request.trace).run_span(
@@ -231,6 +237,7 @@ fn reply_for(execution: Execution, snoozed: Option<Duration>) -> RemoteExecuteRe
 fn remote_context(
     request: &RemoteExecuteRequest,
     token: CancellationToken,
+    drain: CancellationToken,
     app: kxed_core::AppCtx,
     attempt_control: Option<Arc<AttemptControl>>,
 ) -> TaskCtx {
@@ -244,6 +251,7 @@ fn remote_context(
         origin: request.origin.clone(),
         deadline,
         cancellation: Arc::new(Cancellation::new(Some(token))),
+        drain,
         idempotency_key: request.idempotency_key.clone(),
         app: crate::task::context::deadline::app_until(&app, deadline),
         actor: request

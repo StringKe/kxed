@@ -98,6 +98,14 @@ Fabric 采用全网状连接与 O(N²) 放置探针，单集群硬上限为 **32
 - **超限安全保护**：当第 33 个实例加入时，`kxed_fabric_over_capacity` 置 `1` 并触发 `KxedFabricOverCapacity` 告警；前 32 个已在线实例的 HTTP、WebSocket、持久 Task/Cron 与 `/readyz` 保持正常，Resident 与内存 Cron 暂停新激活/接管（返 `Unavailable`），第 33 个实例 `/readyz` 保持 `503` 不接流量，待多余实例退出后自动恢复（经 [BENCH O7](../benchmark/docs/BENCH.md#34-多进程-fabric-门禁) 33 进程故障注入验证）。
 - **滚动发布容量预留**：稳态副本数加上滚动升级的 `maxSurge` 峰值总数不得超过 32。
 
+## 多实例长任务滚动发布
+
+运行耗时数分钟以上的长任务时，直接发送 SIGTERM 等待 30s 租约过期会拖慢发布或导致任务中断。推荐结合 `split` 拓扑与协作式交还原语完成秒级无缝接力（详见 [TASK 第 4 节](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)）：
+
+- **拆分执行面与滚动预算**：采用 `split` 拓扑将公网入口（`public`）与后台执行（`background`）解耦；在满足 `2 × quorum > sum(replicas + maxSurge)` 且总实例数不超过 32 的前提下，为工作负载配置 `maxSurge: 1`、`maxUnavailable: 0`，确保新版本实例先就绪接手。
+- **阶段 1（管理端口预排空）**：向待下线旧实例的内网管理端口（`server.management.bind`，严禁暴露公网）发送 `POST /drain/tasks`，立即停止领取新任务与 Cron 触发，并激活在途任务的 `ctx.drain_token()`。长任务检测到 `ctx.is_draining()` 后保存检查点并调用 `ctx.yield_for_handoff(&state).await`，零延迟释放租约退回 `Queued`，由新实例在秒级内读回 `ctx.last_checkpoint()` 续跑，且不消耗业务 `attempt` 重试次数。
+- **阶段 2（轮询归零再停机）**：轮询旧实例管理端口 `GET /drain/tasks`，待返回 `{"draining": true, "in_flight": 0}` 后再发送 SIGTERM 结束进程；若直接进入 SIGTERM 优雅停机，框架同样会自动触发 `drain_token()` 协作交还。
+
 ## 扩容步骤
 
 1. **选定 Fabric 组网方式并配置私网密钥**：在 `fabric.discovery.mode` 中按环境选 `"multicast"`、`"storage"` 或 `"seeds"`（搭配 `fabric.seeds`），为跨机节点配 `fabric.cluster.bind`、`fabric.advertise_cidr` 与 `fabric.psk`，设好 `fabric.placement.expected_nodes`，并统一 `app.key` 与 `app.url`。

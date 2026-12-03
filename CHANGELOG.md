@@ -6,6 +6,9 @@
 
 ### 新增
 
+- **多实例长任务滚动预排空与协作交还原语（`kxed-runtime`、`kxed`）**：
+  - `TaskCtx` 新增 `is_draining()`、`drain_token()` 与 `yield_for_handoff(&checkpoint)`：与业务 `TaskHandle::cancel()` 严格解耦，在优雅停机或任务预排空时保存检查点并返回 `503 task_handoff_draining`，调度器随即零延迟释放租约退回 `Queued`，供其他存活实例秒级续跑且不消耗业务 `attempt` 重试次数（连续交还达 `MAX_HANDOFFS` 后回落 `RetryPolicy`）。
+  - `TaskService` 新增 `begin_task_drain()`、`is_task_draining()`、`in_flight_tasks()`、`task_drain_status()` 与状态快照 `kxed_runtime::task::TaskDrainStatus`，内网管理端口（`server.management.bind`）同步暴露 `GET /drain/tasks` 与 `POST /drain/tasks` 支持两阶段滚动预排空。
 - **全框架统一应用级前缀与 Cookie 管理（`kxed-core`、`kxed-i18n`、`kxed`、`kxed-plugins`）**：
   - `AppConfig` 新增 `app.name`（trim 后 1..=128 字节）与 `app.slug`（1..=32 字节 `[a-z0-9_]`，首尾非 `_`）并纳入 `cluster_consistent`；新增 `slugify_app_name`（纯 ASCII 规范化、中英混合与纯非 ASCII 拼 8 位 blake3 哈希防同域碰撞）、`is_valid_app_slug`、`format_cookie_name`（保持 `__Host-`/`__Secure-` 置顶）、`format_prefixed_name`、`MAX_APP_NAME_BYTES`、`MAX_APP_SLUG_BYTES`，以及 `AppConfig::effective_slug`/`cookie_prefix`/`cookie_name`/`namespace`/`prefixed_key`/`redis_prefix`。
   - `Cookies` 新增 `prefix`、`prefixed_name` 与 `scoped() -> ScopedCookies`（自动拼接应用前缀且不破坏既有明文/签名/加密方法）；`kxed-i18n` 新增 `cookie_locale_named` / `locale_set_cookie_named`，`LanguageSetup` 新增 `with_cookie_name` / `cookie_name`。
@@ -15,7 +18,6 @@
   - 启动期强制校验密钥存在并拒绝显式 `plaintext`/`signed`；`max_record_bytes` 默认收窄为 `2048`（显式上限 `2800`）并实施 3800 字节密文与 4096 字节 `Set-Cookie` 硬护栏；`SessionError` 升级为 `#[non_exhaustive]` 并新增 `RecordTooLarge`（500 `session_record_too_large`）与 `Unsupported`（500 `session_unsupported`），未修改 GET 零 `Set-Cookie`、5xx 保 Flash。
 
 ### 变更
-
 - 官网新增可运行的 REST / RPC 对照演示和独立插件目录。教程按任务查找，快速上手共用同一路线，案例按可体验的成果展示。修复首次搜索容易收起、多租户演示入口和部分旧文档地址。
 - 官网首页首屏展示同一可执行文件如何部署到单实例和集群，紧接可运行的请求演示，并统一下方各章间距。
 
