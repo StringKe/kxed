@@ -1,6 +1,7 @@
 use super::section_error;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use kxed_core::crypto::AppConfig;
 use kxed_core::{ConfigError, ExposeSecret, SecretString, SiteSameSite, SiteSessionCookieOverride};
 use serde::Deserialize;
 use tower_sessions::cookie::{Key, SameSite};
@@ -127,9 +128,16 @@ impl CookieProtection {
 }
 
 impl SessionCookieConfig {
-    pub(crate) fn spec(&self) -> CookieSpec {
+    pub(crate) fn effective_spec(&self, explicit_name: bool, app: &AppConfig) -> CookieSpec {
+        let name = if explicit_name {
+            self.name.clone()
+        } else if let Some(prefix) = app.cookie_prefix() {
+            format!("{prefix}_session")
+        } else {
+            self.name.clone()
+        };
         CookieSpec {
-            name: self.name.clone(),
+            name,
             domain: self.domain.clone(),
             path: self.path.clone(),
             same_site: self.same_site,

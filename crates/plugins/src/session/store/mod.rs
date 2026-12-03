@@ -1,4 +1,5 @@
 pub(crate) mod backend;
+pub(crate) mod cookie;
 pub(crate) mod memory;
 pub(crate) mod reader;
 #[cfg(feature = "session-redis")]

@@ -33,10 +33,10 @@ fn builtin() -> &'static Catalog {
 }
 
 /// `Valid<..>` 的字段文案按请求协商出的语言查 `validation-<rule>--<field>` 与 `validation-<rule>`；都没有时保留 garde 的英文原文。
-pub(crate) fn validation_messages(i18n: Arc<I18n>) -> ValidationMessages {
+pub(crate) fn validation_messages(i18n: Arc<I18n>, cookie_name: String) -> ValidationMessages {
     builtin();
     ValidationMessages::new(move |headers, violations| {
-        let (cookie, accept_language) = negotiation_inputs(headers);
+        let (cookie, accept_language) = negotiation_inputs(headers, &cookie_name);
         let locale = i18n.negotiate(LocaleInputs {
             path: None,
             cookie: cookie.as_deref(),

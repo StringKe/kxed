@@ -9,7 +9,9 @@ mod cookies;
 pub mod fuzz_entry;
 mod key;
 mod layer;
+mod scoped_cookies;
 mod signer;
+mod slug;
 mod url;
 mod webhook;
 
@@ -22,6 +24,8 @@ mod layer_tests;
 #[cfg(test)]
 mod signer_tests;
 #[cfg(test)]
+mod slug_tests;
+#[cfg(test)]
 mod tests;
 
 pub use cipher::{Crypto, CryptoError};
@@ -29,7 +33,12 @@ pub use config::AppConfig;
 pub use cookies::{Cookie, CookieFuture, CookieLayer, CookieService, Cookies, SameSite};
 pub use key::{AppKey, AppKeyError, MIN_APP_KEY_BYTES};
 pub use layer::{require_signature, RequireSignature, RequireSignatureLayer};
+pub use scoped_cookies::ScopedCookies;
 pub use signer::{SignatureError, Signer};
+pub use slug::{
+    format_cookie_name, format_prefixed_name, is_valid_app_slug, slugify_app_name,
+    MAX_APP_NAME_BYTES, MAX_APP_SLUG_BYTES,
+};
 pub use webhook::{
     VerifiedWebhook, Webhook, WebhookConfigError, WebhookScheme, WebhookSecretError, WebhookSource,
     WebhookSources, WebhooksConfig, UNTIMED_REPLAY_RETENTION, WEBHOOK_TOLERANCE,

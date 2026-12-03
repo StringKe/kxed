@@ -46,7 +46,13 @@ async fn until_status(router: &mut AxumRouter, path: &str, expected: StatusCode)
 fn guarded(service: &Arc<TaskService>, page: Option<MaintenancePage>) -> AxumRouter {
     let router = AxumRouter::new().route("/hello", get(|| async { "hello" }));
     let page = page.map(Arc::new);
-    let gate = MaintenanceGate::spawn(Some(service.clone()), page, true, Sources::default());
+    let gate = MaintenanceGate::spawn(
+        Some(service.clone()),
+        page,
+        true,
+        BYPASS_COOKIE.to_owned(),
+        Sources::default(),
+    );
     layer(router, gate.expect("a TaskService gives a gate"))
 }
 
@@ -288,4 +294,30 @@ async fn a_maintenance_page_keeps_503_and_retry_after() {
         .starts_with("text/html"));
     assert_eq!(body(page).await, "<h1>Upgrading the database</h1>");
     service.shutdown().await.unwrap();
+}
+
+#[test]
+fn prefixed_bypass_cookie_isolates_from_default_kxed_maintenance() {
+    let digest = Maintenance::new()
+        .with_bypass_secret(SECRET)
+        .unwrap()
+        .bypass_digest()
+        .unwrap();
+    let bypass = Bypass::with_cookie_name(digest, true, "acme_maintenance".to_owned());
+    let Open::Granted(token) = bypass.opens(&format!("{BYPASS_PREFIX}{SECRET}"), None) else {
+        panic!("secret path must open");
+    };
+    let granted = bypass.grant(token);
+    let set_cookie = granted.headers()[SET_COOKIE].to_str().unwrap();
+    assert!(set_cookie.starts_with("acme_maintenance="), "{set_cookie}");
+    let pair = set_cookie.split(';').next().unwrap();
+    let mut headers = HeaderMap::new();
+    headers.insert(COOKIE, HeaderValue::from_str(pair).unwrap());
+    assert!(bypass.admits(&headers));
+    let mut legacy = HeaderMap::new();
+    legacy.insert(
+        COOKIE,
+        HeaderValue::from_str(&pair.replacen("acme_maintenance", BYPASS_COOKIE, 1)).unwrap(),
+    );
+    assert!(!bypass.admits(&legacy));
 }

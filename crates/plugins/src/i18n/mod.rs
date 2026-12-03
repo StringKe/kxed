@@ -33,10 +33,11 @@ pub use db::{
     TRANSLATIONS_TABLE,
 };
 pub use kxed_i18n::{
-    check_setup, cookie_locale, load_dir, locale_set_cookie, negotiate, validate_message_ftl,
-    Catalog, CatalogBuilder, CatalogLookup, DateLength, I18n, I18nError, Language, Locale,
-    LocaleInputs, MessageArg, OverlayCatalog, PageLanguage, TextDirection, LOCALE_COOKIE,
-    LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
+    check_setup, cookie_locale, cookie_locale_named, load_dir, locale_set_cookie,
+    locale_set_cookie_named, negotiate, validate_message_ftl, Catalog, CatalogBuilder,
+    CatalogLookup, DateLength, I18n, I18nError, Language, Locale, LocaleInputs, MessageArg,
+    OverlayCatalog, PageLanguage, TextDirection, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE,
+    MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
 };
 pub use metrics::render_metrics;
 pub use plugin::{I18nCapability, I18nPlugin};

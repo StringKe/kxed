@@ -91,10 +91,16 @@ impl Plugin for ReliablePushPlugin {
             #[cfg(feature = "reliable-push-redis")]
             {
                 let pool = ctx.require_state::<crate::redis::RedisPool>()?;
+                let key_prefix = if probe.configured("reliable_push.key_prefix")? {
+                    config.key_prefix.clone()
+                } else {
+                    ctx.config::<kxed_core::crypto::AppConfig>()?
+                        .redis_prefix("push:")
+                };
                 Arc::new(crate::reliable_push::redis::RedisPush::new(
                     (*pool).clone(),
                     config.retention,
-                    config.key_prefix.clone(),
+                    key_prefix,
                 ))
             }
             #[cfg(not(feature = "reliable-push-redis"))]

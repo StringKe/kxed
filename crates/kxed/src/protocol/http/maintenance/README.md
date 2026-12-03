@@ -18,7 +18,7 @@
 | `--message <TEXT>` | 自定义 503 响应中的提示文案（默认 `the service is down for maintenance`） |
 
 - `down` 属于破坏性命令，非交互环境须传 `--force`；重复执行 `down` 会覆盖上一次设置，执行 `up` 立即恢复对外服务。
-- **内部绕过验证**：运维人员在浏览器打开 `/_kxed/maintenance/<SECRET>` 后会写入会话级 `kxed_maintenance` Cookie 并 302 跳回 `/`，此后该浏览器可正常访问业务页面；放行入口只存 blake3 哈希且按客户端 `ClientIp` 严格限流（单来源每分钟试错满 10 次回 429 `rate_limited`，单进程每分钟最多追踪 1000 个试错来源）。
+- **内部绕过验证**：运维人员在浏览器打开 `/_kxed/maintenance/<SECRET>` 后会写入会话级 `kxed_maintenance` Cookie（配置 `app.name`/`app.slug` 时自动命名为 `<slug>_maintenance`）并 302 跳回 `/`，此后该浏览器可正常访问业务页面；放行入口只存 blake3 哈希且按客户端 `ClientIp` 严格限流（单来源每分钟试错满 10 次回 429 `rate_limited`，单进程每分钟最多追踪 1000 个试错来源）。
 
 ## 响应格式与拦截范围
 

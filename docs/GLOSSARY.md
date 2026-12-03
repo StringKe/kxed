@@ -164,12 +164,12 @@
 | CommitUnknown | 提交后台任务时数据库网络超时导致「不确定是否写入成功」的错误（带候选 `TaskId`，HTTP 返回 504），客户端应拿原幂等键重试或按 ID 查询确认 | [TASK 第 7 节](../crates/runtime/docs/TASK.md#7-n1n1fabric-adapter-和-durability) |
 | ConfigSection、ConfigLoader | 强类型配置段与加载器：结构体加 `#[derive(Deserialize, ConfigSection)]`（自动注册预检 `SectionCheck`，敏感字段用 `Secret<T>` 或 `SecretString`），`ConfigLoader` 按优先级加载文件与环境变量生成只读 `ConfigRepository`（来源记于 `ConfigSources` / `EnvironmentOrigin`，报错为 `ConfigError`） | [配置教程](guide/03-config.md#定义配置结构体)、[配置预检](CONFIGURATION.md#配置预检) |
 | CookieLayer、CookieService、CookieFuture、SameSite | 框架内置的 HTTP Cookie 解析与下发中间件（`CookieLayer` / `CookieService` / `CookieFuture`），支持配置 `SameSite` 同站策略并与 `Cookies` 参数配合读写 | [crypto README](../crates/core/src/crypto/README.md) |
-| Cookies | HTTP handler 读写浏览器 Cookie 的提取器参数，支持明文 `add`、防篡改签名 `add_signed` 与加密 `add_private` | [crypto README](../crates/core/src/crypto/README.md) |
+| Cookies、ScopedCookies | HTTP handler 读写浏览器 Cookie 的提取器参数，支持明文 `add`、防篡改签名 `add_signed` 与加密 `add_private`；调用 `cookies.scoped()` 返回 `ScopedCookies`，自动为读写拼接 `app.slug`/`app.name` 前缀并保持 `__Host-`/`__Secure-` 置顶 | [crypto README](../crates/core/src/crypto/README.md) |
 | credentials、KXED_CREDENTIALS_KEY | 随代码入库的加密配置文件机制：用环境变量 `KXED_CREDENTIALS_KEY`（或 `ConfigLoader::credentials_key`）解密 `config/credentials/<env>.toml.enc`，失败报 `ConfigError::Credentials`；用 `credentials show` / `update` 查看和更新 | [加密配置文件](CONFIGURATION.md#加密配置文件) |
 | CronMisfire、CronOverlap | 定时任务的两个防事故策略：`CronMisfire` 控制停机恢复后错过的班次是否补跑，`CronOverlap` 控制上一班还没跑完时下一班是否跳过或排队 | [Cron 教程](guide/11-cron.md#停机积压与重叠) |
 | CronSchedule、CronHandle、occurrence | 定时任务计划与执行班次：`CronSchedule`（实现 `IntoCronSchedule`，唯一标识 `CronScheduleId`）注册后返回控制句柄 `CronHandle<T>`（取消返 `CronCancelOutcome`）；每次到点触发产生一条带 `CronOccurrenceId` 的 `CronOccurrence`（翻页游标 `CronOccurrenceCursor`） | [TASK 第 5 节](../crates/runtime/docs/TASK.md#5-trigger-和-cron-occurrence) |
 | CronScheduleInfo、CronSchedulePage、CronScheduleRow | 定时计划运维查询与错误类型：`TaskService` 查询计划返回 `CronScheduleInfo` 或分页 `CronSchedulePage`（行类型 `CronScheduleRow`，ID 入参 `IntoCronScheduleId`）；细分错误含 `CronScheduleError`、`CronLookupError`、`CronReadError`、`CronControlError`、`CronTriggerError`、`CronReconcileError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError` | [Cron 教程](guide/11-cron.md) |
-| Crypto、CryptoError、AppKey、AppKeyError、AppConfig | 应用对称加密与主密钥体系：`AppConfig` 读取 `app.key` 构造 `AppKey`（格式错返 `AppKeyError`）并派生子密钥；`Crypto` 提供 AES-256-GCM 加解密并支持旧密钥平滑轮换，解密失败返 `CryptoError` | [crypto README](../crates/core/src/crypto/README.md) |
+| Crypto、CryptoError、AppKey、AppKeyError、AppConfig | 应用对称加密、主密钥与应用前缀体系：`AppConfig` 读取 `app.key` 构造 `AppKey`（格式错返 `AppKeyError`），并由 `app.name`/`app.slug` 派生统一前缀（`slugify_app_name`、`format_cookie_name`、`format_prefixed_name`）；`Crypto` 提供 AES-256-GCM 加解密（错返 `CryptoError`） | [crypto README](../crates/core/src/crypto/README.md) |
 | crypto、signer | 上下文加解密与防篡改签名入口：`ctx.crypto()?` 按业务用途加密敏感 JSON，`ctx.signer()?` 签发带有效期的签名 URL（路由挂 `require_signature()` 自动拦截伪造或过期链接） | [签名与 webhook 教程](guide/23-signing-webhooks.md#加密与签名) |
 | CurrentTenant、tenant_route | 多租户身份提取与路径核对：参数 `CurrentTenant` 提取当前登录用户的所属租户，路由中间件 `tenant_route`（`TenantRoute` / `TenantRouteService`）校验 URL 租户与登录身份一致；`TenantSource` 统一供 `AppCtx`、`TenantId`、`Ws`、`TaskIdentity`、`RequestContext` 传入租户作用域 | [AUTH 的租户](../crates/plugins/docs/AUTH.md#租户) |
 | database_backend_unsupported | 当前数据库驱动不支持某项特性时，SeaORM `DbErr::BackendNotSupported` 转换出的 500 `AppErr` 错误码（分类为确定未执行的 `Settled`，区别于结果未知的 `Indeterminate`） | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
@@ -471,7 +471,8 @@
 | access log、kxed::access | 业务 HTTP 请求访问日志：默认开启，每条请求打印耗时、状态码、`request_id` 与真实 `ClientIp`（日志 target 为 `kxed::access`，探针请求不打印） | [配置参考](CONFIGURATION.md) |
 | admission | 请求与任务准入阀门：在进入处理队列前先检查连接槽和内存余量，超限时毫秒级快速拒绝（返回 503/429），绝不让无界排队拖垮进程内存 | [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | app.key、app.previous_keys | 全站加密、签名 URL 与安全 Cookie 的主密钥（至少 64 字节 base64）；多节点集群必须配完全相同的值，更换密钥时把旧密钥放入 `app.previous_keys` 实现不停机平滑过渡 | [集群一致键](CONFIGURATION.md#集群一致键) |
-| backend | 会话、缓存与限流的存储后端配置（默认 `memory` 单机内存；多节点部署需显式改为 `redis` 或 `database` 并开启对应 feature） | [扩容指南](SCALING.md#扩容前后对照) |
+| app.name、app.slug | 全框架统一应用级命名空间前缀配置（`app.slug` 优先，否则由 `app.name` 确定性派生，非 ASCII 拼 8 位 blake3 哈希）；同时作用于 Cookie（Session/i18n/维护模式/`ScopedCookies`）及 Redis/Task 等默认前缀，集群内须一致 | [集群一致键](CONFIGURATION.md#集群一致键) |
+| backend | 会话、缓存与限流的存储后端配置（默认 `memory` 单机内存；多节点部署需显式改为 `redis`、`database` 或会话专用的 `cookie` 并开启对应 feature） | [扩容指南](SCALING.md#扩容前后对照) |
 | bootstrapping | 节点刚启动、尚未完成首次集群放置租约刷新前的短暂预热状态，期间收到的请求会自动稍等视图就绪而不会立刻报错 | [RESIDENT 第 5.3 节](../crates/runtime/docs/RESIDENT.md#53-租约与-degraded) |
 | capability preset | 通过组合 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个配置开关拆分出的节点角色（如纯对外 API 网关节点或纯后台 Worker 节点） | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
 | cluster_consistent、集群一致键 | 多节点集群中每台机器必须配相同值的关键配置项：运行 `config check` 可输出哈希指纹供上线前比对，运行期不一致会触发 `KxedFabricClusterConsistentMismatched` 告警 | [集群一致键](CONFIGURATION.md#集群一致键) |

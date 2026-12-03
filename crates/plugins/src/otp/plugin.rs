@@ -51,7 +51,13 @@ impl Plugin for OtpPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let config = ctx.config::<OtpConfig>()?;
+        let mut config = (*ctx.config::<OtpConfig>()?).clone();
+        if !ctx.process_local_probe()?.configured("otp.key_prefix")? {
+            let app = ctx.config::<kxed_core::crypto::AppConfig>()?;
+            if app.effective_slug().is_some() {
+                config.key_prefix = app.redis_prefix("otp");
+            }
+        }
         let store: Arc<dyn OtpStore> = match &mut self.source {
             StoreSource::Cache => {
                 let cache = ctx.require_state::<Cache>()?;
@@ -61,7 +67,7 @@ impl Plugin for OtpPlugin {
                 .take()
                 .ok_or_else(|| PluginError::message("custom otp store was already consumed"))?,
         };
-        let _service = ctx.provide(OtpService::new(store, config.as_ref().clone()))?;
+        let _service = ctx.provide(OtpService::new(store, config))?;
         Ok(())
     }
 }

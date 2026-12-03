@@ -5,8 +5,8 @@ use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponseParts, ResponseParts};
 use kxed_core::{AppCtx, AppErr, SitePolicy};
 use kxed_i18n::{
-    cookie_locale, locale_set_cookie, negotiate, Catalog, I18n, Language, Locale, LocaleInputs,
-    MessageArg, PageLanguage, TextDirection,
+    cookie_locale_named, locale_set_cookie_named, negotiate, Catalog, I18n, Language, Locale,
+    LocaleInputs, MessageArg, PageLanguage, TextDirection, LOCALE_COOKIE,
 };
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -17,6 +17,7 @@ pub struct LanguageSetup {
     default: Locale,
     supported: Vec<Locale>,
     catalog: Option<Arc<Catalog>>,
+    cookie_name: String,
 }
 
 impl LanguageSetup {
@@ -25,7 +26,18 @@ impl LanguageSetup {
             default,
             supported,
             catalog,
+            cookie_name: LOCALE_COOKIE.to_owned(),
         }
+    }
+
+    #[must_use]
+    pub fn with_cookie_name(mut self, name: impl Into<String>) -> Self {
+        self.cookie_name = name.into();
+        self
+    }
+
+    pub fn cookie_name(&self) -> &str {
+        &self.cookie_name
     }
 
     pub fn default_locale(&self) -> &Locale {
@@ -125,7 +137,12 @@ impl RequestLanguage {
         if !self.setup.supported().contains(&locale) {
             return None;
         }
-        let value = HeaderValue::from_str(&locale_set_cookie(&locale, secure)).ok()?;
+        let value = HeaderValue::from_str(&locale_set_cookie_named(
+            self.setup.cookie_name(),
+            locale.as_str(),
+            secure,
+        ))
+        .ok()?;
         Some(LocaleCookie { locale, value })
     }
 
@@ -134,7 +151,7 @@ impl RequestLanguage {
         headers: &HeaderMap,
         policy: Option<&SitePolicy>,
     ) -> Self {
-        let (cookie, accept_language) = negotiation_inputs(headers);
+        let (cookie, accept_language) = negotiation_inputs(headers, setup.cookie_name());
         let (path, site_supported, site_default) = resolve_site_locale(&setup, policy);
         let catalog = setup.catalog.clone();
         Self {
@@ -200,13 +217,16 @@ fn resolve_site_locale(
     (None, site_supported, site_default)
 }
 
-/// 请求头里的 `kxed_locale` cookie 与 `Accept-Language`，`RequestLanguage` 与校验文案的改写共用。
-pub(crate) fn negotiation_inputs(headers: &HeaderMap) -> (Option<String>, Option<String>) {
+/// 请求头里的语言 cookie 与 `Accept-Language`，`RequestLanguage` 与校验文案的改写共用。
+pub(crate) fn negotiation_inputs(
+    headers: &HeaderMap,
+    cookie_name: &str,
+) -> (Option<String>, Option<String>) {
     let cookie = headers
         .get_all(COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
-        .find_map(cookie_locale)
+        .find_map(|header| cookie_locale_named(header, cookie_name))
         .map(str::to_owned);
     let accept_language = headers
         .get(ACCEPT_LANGUAGE)
@@ -278,8 +298,8 @@ mod tests {
     use kxed_i18n::{Locale, TextDirection};
     use std::sync::Arc;
 
-    fn setup() -> Arc<LanguageSetup> {
-        Arc::new(LanguageSetup::new(
+    fn setup(cookie_name: Option<&str>) -> Arc<LanguageSetup> {
+        let mut setup = LanguageSetup::new(
             Locale::en(),
             vec![
                 Locale::en(),
@@ -287,7 +307,11 @@ mod tests {
                 Locale::parse("ar").unwrap(),
             ],
             None,
-        ))
+        );
+        if let Some(name) = cookie_name {
+            setup = setup.with_cookie_name(name);
+        }
+        Arc::new(setup)
     }
 
     #[test]
@@ -296,7 +320,7 @@ mod tests {
         headers.insert(COOKIE, "kxed_locale=zh-CN".parse().unwrap());
         headers.insert(ACCEPT_LANGUAGE, "en;q=1.0".parse().unwrap());
         let policy = SitePolicy::new().with_locale("ar", ["ar"]);
-        let language = RequestLanguage::negotiate_with_policy(setup(), &headers, Some(&policy))
+        let language = RequestLanguage::negotiate_with_policy(setup(None), &headers, Some(&policy))
             .prefer(Some("zh-CN"));
         assert_eq!(language.locale().as_str(), "ar");
         assert_eq!(language.direction(), TextDirection::Rtl);
@@ -307,8 +331,19 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(ACCEPT_LANGUAGE, "ar;q=1.0".parse().unwrap());
         let policy = SitePolicy::new().with_locale("zh-CN", ["zh-CN", "en"]);
-        let language = RequestLanguage::negotiate_with_policy(setup(), &headers, Some(&policy));
+        let language = RequestLanguage::negotiate_with_policy(setup(None), &headers, Some(&policy));
         assert_eq!(language.locale().as_str(), "zh-CN");
         assert_eq!(language.direction(), TextDirection::Ltr);
+    }
+
+    #[test]
+    fn custom_cookie_name_reads_and_writes_prefixed_locale_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.insert(COOKIE, "kxed_locale=en; acme_locale=zh-CN".parse().unwrap());
+        let lang =
+            RequestLanguage::negotiate_with_policy(setup(Some("acme_locale")), &headers, None);
+        assert_eq!(lang.locale().as_str(), "zh-CN");
+        let header = lang.switch_cookie("zh-CN", true).unwrap().value;
+        assert!(header.to_str().unwrap().starts_with("acme_locale=zh-CN;"));
     }
 }

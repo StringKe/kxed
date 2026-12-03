@@ -18,7 +18,7 @@ use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router as AxumRouter;
-use bypass::{Bypass, Open};
+use bypass::{bypass_cookie_name, Bypass, Open};
 use kxed_core::crypto::AppConfig;
 use kxed_core::ConfigRepository;
 use kxed_runtime::task::{Maintenance, MaintenanceSnapshot, TaskService};
@@ -66,7 +66,7 @@ struct Active {
 }
 
 impl Active {
-    fn new(maintenance: &Maintenance, secure: bool) -> Self {
+    fn new(maintenance: &Maintenance, secure: bool, cookie_name: &str) -> Self {
         Self {
             retry_after_secs: maintenance
                 .retry_after_secs()
@@ -74,7 +74,7 @@ impl Active {
                 .max(1),
             bypass: maintenance
                 .bypass_digest()
-                .map(|digest| Bypass::new(digest, secure)),
+                .map(|digest| Bypass::with_cookie_name(digest, secure, cookie_name.to_owned())),
             message: maintenance.message().map(str::to_owned),
         }
     }
@@ -116,12 +116,19 @@ impl MaintenanceGate {
         service: Option<Arc<TaskService>>,
         page: Option<Arc<MaintenancePage>>,
         secure: bool,
+        cookie_name: String,
         sources: Sources,
     ) -> Option<Self> {
         let updates = service?.maintenance_updates();
         let (sender, loaded) = watch::channel(Snapshot::Unloaded);
         let current = Arc::new(ArcSwap::from_pointee(Snapshot::Unloaded));
-        tokio::spawn(follow(updates, sender, current.clone(), secure));
+        tokio::spawn(follow(
+            updates,
+            sender,
+            current.clone(),
+            secure,
+            cookie_name,
+        ));
         Some(Self {
             current,
             loaded: Arc::new(loaded),
@@ -178,13 +185,17 @@ pub(crate) fn guard(
     separate: Option<AxumRouter>,
 ) -> (AxumRouter, Option<AxumRouter>) {
     let page = state.get::<MaintenancePage>();
-    let plain_http = state
+    let app = state
         .get::<ConfigRepository>()
-        .and_then(|repository| repository.config::<AppConfig>().ok())
+        .and_then(|repository| repository.config::<AppConfig>().ok());
+    let plain_http = app
+        .as_ref()
         .is_some_and(|app| app.url().is_some_and(|url| url.starts_with("http://")));
+    let cookie_name = bypass_cookie_name(app.as_deref());
     let sources = Sources::new(state);
     let service = state.get::<TaskService>();
-    let Some(gate) = MaintenanceGate::spawn(service, page, !plain_http, sources) else {
+    let Some(gate) = MaintenanceGate::spawn(service, page, !plain_http, cookie_name, sources)
+    else {
         return (router, separate);
     };
     let separate = separate.map(|separate| layer(separate, gate.clone()));
@@ -315,13 +326,14 @@ async fn follow(
     state: watch::Sender<Snapshot>,
     current: Arc<ArcSwap<Snapshot>>,
     secure: bool,
+    cookie_name: String,
 ) {
     loop {
         let snapshot = match &*updates.borrow_and_update() {
             MaintenanceSnapshot::Loaded(maintenance) => Snapshot::Loaded(
                 maintenance
                     .as_ref()
-                    .map(|maintenance| Arc::new(Active::new(maintenance, secure))),
+                    .map(|maintenance| Arc::new(Active::new(maintenance, secure, &cookie_name))),
             ),
             _ => Snapshot::Unloaded,
         };

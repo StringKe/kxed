@@ -2,10 +2,12 @@
 
 use super::{RouteGroup, Router};
 use axum::body::Body;
-use axum::http::header::{ACCEPT_LANGUAGE, LOCATION, VARY};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
+use axum::extract::Request;
+use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, LOCATION, VARY};
+use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
-use kxed_core::SitePolicy;
+use kxed_core::crypto::{format_cookie_name, AppConfig};
+use kxed_core::{AppCtx, SitePolicy};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -60,9 +62,9 @@ impl<Scope> Router<Scope> {
             normalized,
             default,
         ));
-        self.get("/", move |headers: HeaderMap, uri: Uri| {
+        self.get("/", move |request: Request| {
             let state = Arc::clone(&state);
-            async move { state.respond(&headers, &uri) }
+            async move { state.respond(&request) }
         })
     }
 }
@@ -108,11 +110,15 @@ impl RootRedirectState {
         }
     }
 
-    fn respond(&self, headers: &HeaderMap, uri: &Uri) -> Response {
+    fn respond(&self, request: &Request) -> Response {
+        let headers = request.headers();
+        let uri = request.uri();
+        let cookie_name = locale_cookie_name(request.extensions());
+        let cookie = extract_cookie(headers, &cookie_name);
         let accept_language = headers
             .get(ACCEPT_LANGUAGE)
             .and_then(|value| value.to_str().ok());
-        let negotiated = self.negotiate(accept_language);
+        let negotiated = self.negotiate(cookie.as_deref(), accept_language);
         let base_target = format!("{}/{negotiated}", self.prefix);
         let location = match uri.query().filter(|query| !query.is_empty()) {
             Some(query) => {
@@ -132,9 +138,10 @@ impl RootRedirectState {
     }
 
     #[cfg(feature = "i18n")]
-    fn negotiate(&self, accept_language: Option<&str>) -> String {
+    fn negotiate(&self, cookie: Option<&str>, accept_language: Option<&str>) -> String {
         kxed_plugins::i18n::negotiate(
             kxed_plugins::i18n::LocaleInputs {
+                cookie,
                 accept_language,
                 ..Default::default()
             },
@@ -146,7 +153,12 @@ impl RootRedirectState {
     }
 
     #[cfg(not(feature = "i18n"))]
-    fn negotiate(&self, accept_language: Option<&str>) -> String {
+    fn negotiate(&self, cookie: Option<&str>, accept_language: Option<&str>) -> String {
+        if let Some(tag) = cookie.and_then(canonicalize_bcp47_tag) {
+            if let Some(matched) = match_locale(&tag, &self.supported) {
+                return matched.to_owned();
+            }
+        }
         let Some(header) =
             accept_language.filter(|header| header.len() <= MAX_ACCEPT_LANGUAGE_BYTES)
         else {
@@ -159,6 +171,27 @@ impl RootRedirectState {
         }
         self.default.clone()
     }
+}
+
+fn locale_cookie_name(extensions: &Extensions) -> String {
+    let prefix = AppCtx::from_extensions(extensions)
+        .ok()
+        .and_then(|ctx| ctx.config::<AppConfig>().ok())
+        .and_then(|app| app.cookie_prefix());
+    match prefix {
+        Some(prefix) => format_cookie_name(Some(&prefix), "locale"),
+        None => "kxed_locale".to_owned(),
+    }
+}
+
+fn extract_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|header| header.split(';'))
+        .filter_map(|part| part.trim().split_once('='))
+        .find_map(|(cookie_name, value)| (cookie_name == name).then(|| value.to_owned()))
 }
 
 fn parse_localized_args(

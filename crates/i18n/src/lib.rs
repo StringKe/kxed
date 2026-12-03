@@ -30,7 +30,10 @@ mod overlay;
 mod tests;
 
 pub use catalog::{Catalog, CatalogBuilder, MessageArg};
-pub use cookie::{cookie_locale, locale_set_cookie, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE};
+pub use cookie::{
+    cookie_locale, cookie_locale_named, locale_set_cookie, locale_set_cookie_named, LOCALE_COOKIE,
+    LOCALE_COOKIE_MAX_AGE,
+};
 pub use dir::load_dir;
 pub use direction::TextDirection;
 pub use format::DateLength;

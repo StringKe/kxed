@@ -215,6 +215,9 @@ fn app_keys_are_registered_as_cluster_consistent_secrets() {
         .find(|check| check.namespace == "app")
         .unwrap();
     assert_eq!(check.secret_keys, ["key", "previous_keys"]);
-    assert_eq!(check.cluster_consistent, ["key", "previous_keys", "url"]);
+    assert_eq!(
+        check.cluster_consistent,
+        ["key", "previous_keys", "url", "name", "slug"]
+    );
     assert!(check.owners.is_empty());
 }

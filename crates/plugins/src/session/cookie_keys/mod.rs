@@ -1,12 +1,12 @@
 //! 会话 Cookie 保护密钥解析与平滑轮换：优先读取显式密钥，省略时从 `app.key` 派生，首把密钥签发，其余密钥仅用于验签与重签。
 
 use crate::session::config::cookie::decode_key;
-use crate::session::SessionConfig;
+use crate::session::{CookieProtection, SessionConfig};
 use axum::extract::Request;
 use axum::http::header::COOKIE;
 use axum::http::HeaderValue;
 use kxed_core::crypto::{AppConfig, AppKey};
-use kxed_core::{ConfigError, ConfigSection};
+use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use tower::Service;
@@ -27,6 +27,61 @@ pub(crate) struct CookieKeys {
     pub(crate) private: bool,
     pub(crate) current: Key,
     pub(crate) previous: Vec<Key>,
+}
+
+/// `session.backend = "cookie"` 专用的 AEAD 密钥环（复用 `kxed_core::crypto::AppKey`）。
+#[derive(Clone)]
+pub(crate) struct CookieSessionKeys {
+    pub(crate) current: AppKey,
+    pub(crate) previous: Vec<AppKey>,
+}
+
+pub(crate) fn resolve_cookie_session(
+    config: &SessionConfig,
+    explicit_mode: bool,
+    app: &AppConfig,
+) -> Result<CookieSessionKeys, ConfigError> {
+    let (explicit, previous) = match &config.cookie.protection {
+        CookieProtection::Private { key, previous_keys } => {
+            (key.as_ref(), previous_keys.as_slice())
+        }
+        CookieProtection::Plaintext if !explicit_mode => (None, &[][..]),
+        CookieProtection::Plaintext | CookieProtection::Signed { .. } => {
+            return Err(ConfigError::section(
+                SessionConfig::NAMESPACE,
+                "session.backend = \"cookie\" requires encrypted cookies: omit session.cookie.protection.mode or set it to \"private\"",
+            ));
+        }
+    };
+    let (current, previous) = match explicit {
+        Some(key) => (
+            decode_app_key(key)?,
+            previous
+                .iter()
+                .map(decode_app_key)
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        None => {
+            let mut keys = app.keys().cloned();
+            let current = keys.next().ok_or_else(|| {
+                ConfigError::section(
+                    SessionConfig::NAMESPACE,
+                    "session.backend = \"cookie\" requires an encryption key: set app.key (KXED__APP__KEY) or session.cookie.protection.key",
+                )
+            })?;
+            (current, keys.collect())
+        }
+    };
+    Ok(CookieSessionKeys { current, previous })
+}
+
+fn decode_app_key(secret: &SecretString) -> Result<AppKey, ConfigError> {
+    AppKey::from_base64(secret.expose_secret()).map_err(|_| {
+        ConfigError::section(
+            SessionConfig::NAMESPACE,
+            "session cookie protection key must be valid base64 for at least 64 bytes",
+        )
+    })
 }
 
 pub(crate) fn resolve(

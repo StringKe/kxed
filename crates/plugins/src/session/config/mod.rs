@@ -16,6 +16,8 @@ const MAX_SESSION_RECORD_BYTES: usize = 1_048_576;
 const MAX_MEMORY_ENTRIES: u64 = 1_000_000;
 const MAX_MEMORY_PAYLOAD_BYTES: u64 = 268_435_456;
 pub(crate) const DEFAULT_MAX_RECORD_BYTES: usize = 16_384;
+pub(crate) const DEFAULT_COOKIE_MAX_RECORD_BYTES: usize = 2_048;
+pub(crate) const MAX_COOKIE_RECORD_BYTES: usize = 2_800;
 pub(crate) const DEFAULT_ANONYMOUS_TTL: Duration = Duration::from_secs(3_600);
 pub(crate) const DEFAULT_BACKEND_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(300);
@@ -53,6 +55,8 @@ pub enum SessionBackendKind {
     Redis,
     /// 基于 `SeaOrmPlugin` 连接的共享或本地 SQL 数据库存储。
     Database,
+    /// 无服务端存储的 AEAD 加密客户端 Cookie 会话（受 4 KiB 浏览器限制）。
+    Cookie,
 }
 
 /// `session.memory` 配置：独立限制已登录池与匿名池的最大条目数，总有效载荷预算不超过 256 MiB。
@@ -163,9 +167,34 @@ impl SessionConfig {
         Ok(())
     }
 
+    pub(crate) fn effective_max_record_bytes(
+        &self,
+        explicit_max_record_bytes: bool,
+    ) -> Result<usize, ConfigError> {
+        if self.backend != SessionBackendKind::Cookie {
+            return Ok(self.max_record_bytes);
+        }
+        if !explicit_max_record_bytes {
+            return Ok(DEFAULT_COOKIE_MAX_RECORD_BYTES);
+        }
+        if self.max_record_bytes > MAX_COOKIE_RECORD_BYTES {
+            return Err(section_error(format!(
+                "session.backend = \"cookie\" requires max_record_bytes <= {MAX_COOKIE_RECORD_BYTES} (browsers cap cookies at 4096 bytes)"
+            )));
+        }
+        Ok(self.max_record_bytes)
+    }
+
     pub(crate) fn record_limits(&self) -> crate::session::store::RecordLimits {
+        self.record_limits_with_max(self.max_record_bytes)
+    }
+
+    pub(crate) fn record_limits_with_max(
+        &self,
+        max_record_bytes: usize,
+    ) -> crate::session::store::RecordLimits {
         crate::session::store::RecordLimits {
-            max_record_bytes: self.max_record_bytes,
+            max_record_bytes,
             anonymous_ttl: lifetime(self.anonymous.ttl),
             backend_timeout: self.backend_timeout,
         }

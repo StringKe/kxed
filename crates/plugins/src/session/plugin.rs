@@ -1,8 +1,10 @@
-use crate::session::cookie_keys::{self, CookieKeys};
+use crate::session::config::cookie::CookieSpec;
+use crate::session::cookie_keys::{self, CookieKeys, CookieSessionKeys};
 use crate::session::layer::{build_transform, InstalledStore};
 use crate::session::store::select;
-use crate::session::SessionBackend;
-use crate::session::{SessionConfig, SessionStoreLocality, SessionStoreScope};
+use crate::session::{
+    SessionBackend, SessionBackendKind, SessionConfig, SessionStoreLocality, SessionStoreScope,
+};
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
@@ -10,11 +12,39 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ProcessLocalUse, ProcessTopology};
 
-type StoreInstaller =
-    Box<dyn FnOnce(&SessionConfig, Option<CookieKeys>) -> PluginResult<InstalledStore> + Send>;
+type StoreInstaller = Box<
+    dyn FnOnce(&SessionConfig, CookieSpec, Option<CookieKeys>) -> PluginResult<InstalledStore>
+        + Send,
+>;
 
 fn resolve_keys(session: &SessionConfig, app: &AppConfig) -> PluginResult<Option<CookieKeys>> {
     cookie_keys::resolve(session, app).map_err(PluginError::config)
+}
+
+fn resolve_effective_cookie(
+    probe: &ProcessLocalProbe,
+    session: &SessionConfig,
+    app: &AppConfig,
+) -> PluginResult<CookieSpec> {
+    let explicit_name = probe.configured("session.cookie.name")?;
+    let spec = session.cookie.effective_spec(explicit_name, app);
+    spec.validate().map_err(PluginError::config)?;
+    Ok(spec)
+}
+
+fn resolve_cookie_backend(
+    probe: &ProcessLocalProbe,
+    session: &SessionConfig,
+    app: &AppConfig,
+) -> PluginResult<(usize, CookieSessionKeys)> {
+    let explicit_max = probe.configured("session.max_record_bytes")?;
+    let max_bytes = session
+        .effective_max_record_bytes(explicit_max)
+        .map_err(PluginError::config)?;
+    let explicit_mode = probe.configured("session.cookie.protection.mode")?;
+    let keys = cookie_keys::resolve_cookie_session(session, explicit_mode, app)
+        .map_err(PluginError::config)?;
+    Ok((max_bytes, keys))
 }
 
 enum StoreSource {
@@ -39,7 +69,7 @@ pub struct SessionPlugin {
 }
 
 impl SessionPlugin {
-    /// 按 `session.backend` 配置选择存储后端：`memory`（默认）驻留当前进程，`redis` 复用 `RedisPlugin` 连接池，`database` 写入 `SeaOrmPlugin` 数据库。
+    /// 按 `session.backend` 配置选择存储后端：`memory`（默认）驻留当前进程，`redis` 复用 `RedisPlugin` 连接池，`database` 写入 `SeaOrmPlugin` 数据库，`cookie` 使用 AEAD 加密客户端 Cookie。
     pub fn new() -> Self {
         Self {
             source: StoreSource::Configured,
@@ -50,8 +80,8 @@ impl SessionPlugin {
     /// 使用调用方提供的自定义 [`SessionBackend`]，其多进程共享语义由调用方自行保证，插件不做集群降级判定。
     pub fn backend(backend: impl SessionBackend) -> Self {
         Self::provided(
-            Box::new(move |config, keys| {
-                build_transform(backend, config, keys, Default::default())
+            Box::new(move |config, base_cookie, keys| {
+                build_transform(backend, config, base_cookie, keys, Default::default())
             }),
             SessionStoreLocality::CallerDefined,
         )
@@ -79,7 +109,9 @@ impl SessionPlugin {
             SessionStoreLocality::Shared
         };
         Self::provided(
-            Box::new(move |config, keys| build_transform(store, config, keys, Default::default())),
+            Box::new(move |config, base_cookie, keys| {
+                build_transform(store, config, base_cookie, keys, Default::default())
+            }),
             locality,
         )
     }
@@ -143,7 +175,13 @@ impl Plugin for SessionPlugin {
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<SessionConfig>()?;
-        resolve_keys(&config, &*probe.config::<AppConfig>()?)?;
+        let app = probe.config::<AppConfig>()?;
+        resolve_effective_cookie(probe, &config, &app)?;
+        if config.backend == SessionBackendKind::Cookie {
+            resolve_cookie_backend(probe, &config, &app)?;
+        } else {
+            resolve_keys(&config, &app)?;
+        }
         if select::choose(probe, config.backend)? == select::Choice::Memory {
             config
                 .validate_memory_budget()
@@ -154,17 +192,28 @@ impl Plugin for SessionPlugin {
 
     /// 显式注入存储实例的构造方式不读取 `session.backend`；若同时配置该键则按配置冲突拒绝启动。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
-        let session = probe.config::<SessionConfig>()?;
-        resolve_keys(&session, &*probe.config::<AppConfig>()?)?;
         match &self.source {
             StoreSource::Configured => Self::check_type_config(probe),
-            StoreSource::Provided { .. } if !probe.configured("session.backend")? => Ok(()),
-            StoreSource::Provided { .. } => Err(PluginError::message(
-                "session.backend only applies to SessionPlugin::new(); SessionPlugin::sql and SessionPlugin::backend bring their own store, so remove session.backend",
-            )),
+            StoreSource::Provided { .. } => {
+                let session = probe.config::<SessionConfig>()?;
+                let app = probe.config::<AppConfig>()?;
+                resolve_effective_cookie(probe, &session, &app)?;
+                resolve_keys(&session, &app)?;
+                if !probe.configured("session.backend")? {
+                    Ok(())
+                } else {
+                    Err(PluginError::message(
+                        "session.backend only applies to SessionPlugin::new(); SessionPlugin::sql and SessionPlugin::backend bring their own store, so remove session.backend",
+                    ))
+                }
+            }
             #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
             StoreSource::Database => {
-                select::check_embedded_database(probe, probe.config::<SessionConfig>()?.backend)
+                let session = probe.config::<SessionConfig>()?;
+                let app = probe.config::<AppConfig>()?;
+                resolve_effective_cookie(probe, &session, &app)?;
+                resolve_keys(&session, &app)?;
+                select::check_embedded_database(probe, session.backend)
             }
         }
     }
@@ -182,29 +231,52 @@ impl Plugin for SessionPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SessionConfig>()?;
-        let keys = resolve_keys(&config, &*ctx.config::<AppConfig>()?)?;
+        let app = ctx.config::<AppConfig>()?;
+        let probe = ctx.process_local_probe()?;
+        let base_cookie = resolve_effective_cookie(&probe, &config, &app)?;
         let (installed, scope) = match &mut self.source {
             StoreSource::Configured => {
-                let probe = ctx.process_local_probe()?;
                 let choice = select::choose(&probe, config.backend)?;
                 let topology = ctx.require_state::<ProcessTopology>()?;
                 let scope = SessionStoreScope::evaluate(&topology, choice.locality());
+                let (max_bytes, keys, cookie_keys) = if choice == select::Choice::Cookie {
+                    let (max_bytes, cookie_keys) = resolve_cookie_backend(&probe, &config, &app)?;
+                    (max_bytes, None, Some(cookie_keys))
+                } else {
+                    (config.max_record_bytes, resolve_keys(&config, &app)?, None)
+                };
                 (
-                    select::install(choice, &ctx, config.as_ref(), keys).await?,
+                    select::install(
+                        choice,
+                        &ctx,
+                        config.as_ref(),
+                        base_cookie,
+                        max_bytes,
+                        keys,
+                        cookie_keys,
+                    )
+                    .await?,
                     scope,
                 )
             }
             StoreSource::Provided { installer, .. } => {
+                let keys = resolve_keys(&config, &app)?;
                 let install = installer.take().ok_or_else(|| {
                     PluginError::message("session store installer was already consumed")
                 })?;
-                (install(config.as_ref(), keys)?, evaluated(&mut self.scope)?)
+                (
+                    install(config.as_ref(), base_cookie, keys)?,
+                    evaluated(&mut self.scope)?,
+                )
             }
             #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
-            StoreSource::Database => (
-                select::install_database(&ctx, config.as_ref(), keys).await?,
-                evaluated(&mut self.scope)?,
-            ),
+            StoreSource::Database => {
+                let keys = resolve_keys(&config, &app)?;
+                (
+                    select::install_database(&ctx, config.as_ref(), base_cookie, keys).await?,
+                    evaluated(&mut self.scope)?,
+                )
+            }
         };
         ctx.provide(installed.handle)?;
         ctx.provide(installed.metrics)?;

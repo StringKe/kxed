@@ -187,9 +187,18 @@ async fn install_configured(
         #[cfg(feature = "state-machine-redis")]
         StateMachineBackendKind::Redis => {
             let pool = ctx.require_state::<crate::redis::RedisPool>()?;
+            let prefix = if ctx
+                .process_local_probe()?
+                .configured("state_machine.redis_key_prefix")?
+            {
+                config.redis_key_prefix.clone()
+            } else {
+                ctx.config::<kxed_core::crypto::AppConfig>()?
+                    .redis_prefix("sm")
+            };
             let store = crate::state_machine::store::RedisStateMachineStore::new(
                 pool.as_ref().clone(),
-                config.redis_key_prefix.clone(),
+                prefix,
                 config.max_history_per_entity,
             );
             Ok(StateMachineHandle::new(

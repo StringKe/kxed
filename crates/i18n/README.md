@@ -22,7 +22,7 @@ kxed-i18n = "0.0.8-alpha"
 | `negotiate` | 按「显式 `kxed_locale` Cookie -> 用户账户偏好 -> `Accept-Language` 权重序（上限 1024 字节） -> 默认语言」选出最佳匹配语言 |
 | `I18n` | 封装 `Catalog`、默认语言与 `supported` 集合，通过 `check_setup` 确保每种受支持语言均有对应文案目录 |
 | `PageLanguage` / `Language` | 跨 Livecell 页面上下文与 HTTP `RequestLanguage` 通用的取文案参数 trait |
-| `LOCALE_COOKIE` | 语言选择 Cookie（名称 `kxed_locale`），`locale_set_cookie` 生成一年期 `HttpOnly`、`SameSite=Lax` 的 `Set-Cookie` 头 |
+| `LOCALE_COOKIE` | 默认语言 Cookie 名称（`kxed_locale`）；`cookie_locale` / `locale_set_cookie` 及自定义名称版本 `cookie_locale_named` / `locale_set_cookie_named` 读写一年期 `HttpOnly`、`SameSite=Lax` Cookie（配 `app.name`/`app.slug` 时 `I18nPlugin` 自动使用 `<slug>_locale`） |
 
 ## 回退规则
 

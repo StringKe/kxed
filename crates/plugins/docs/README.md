@@ -59,7 +59,7 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 | --- | --- | --- |
 | [认证（`auth`）](AUTH-README.md) | `auth`、`auth-session`、`auth-oauth`、`auth-sqlite/postgres/mysql` | 服务端可撤销 token 与 cookie session、内建账户表、两步验证、OAuth2/OIDC 与第三方绑定、可选 JWT 与有界 Argon2id |
 | [授权（`authz`）](AUTHZ.md) | `authz` | 按 guard 隔离的多租户路径级 RBAC，支持 default deny 与 deny 优先覆盖 |
-| [会话管理（`session`）](SESSION.md) | `session`、`session-redis`（数据库存储由 `seaorm-*` 选择） | Cookie 会话管理、闪存回显、同步器 CSRF 令牌与会话并发锁，服务端仅存会话 ID 摘要 |
+| [会话管理（`session`）](SESSION.md) | `session`、`session-redis`（数据库存储由 `seaorm-*` 选择） | 支持内存、Redis、数据库与 AEAD 加密 Cookie 会话、闪存回显、同步器 CSRF 令牌与并发锁，服务端仅存会话 ID 摘要 |
 | [一次性验证码（`otp`）](OTP.md) | `otp` | 基于缓存的独立通用一次性验证码与高熵令牌服务，支持纯数字、字母数字与自定义字符集、域隔离、冷却限频与并发防双花 |
 | [安全防护（`security`）](SECURITY.md) | `security`、`security-redis` | Host 白名单、HTTPS 跳转、请求体上限、CORS、CSRF、WebSocket Origin 与全局/路由/主体限流 |
 | [设备识别（`device`）](DEVICE.md) | `device`、`device-update` | 离线解析 `User-Agent` 与 `Sec-CH-UA*` Client Hints，内置预编译规则与有界 LRU 缓存，支持外部 JSON 规则快照校验热更新 |

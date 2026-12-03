@@ -137,7 +137,7 @@ flowchart LR
 | Plugin | 底层依赖 | 流水线与状态设计摘要 |
 |---|---|---|
 | `SecurityPlugin` | tower-http、tower-governor | 单一静态服务层覆盖 HTTP 与 WS 升级：外层先做无状态 CSRF、CORS 与 WS Origin 拦截（被拒不扣限流令牌），内层还原可信代理 IP、执行分档限流与请求体限制；`trusted_proxy.policy` 默认 `unset`，公网监听强制显式选 `peer` 或 `forwarded_headers`（见 [SECURITY](../SECURITY.md#http-与-websocket-默认防线)） |
-| `SessionPlugin` | Tower Sessions、SeaORM、SHA-256 | `new()` 按 `session.backend` 的 `memory`、`redis`、`database`（缺省 `memory`）选 `MemorySessionStore`、`RedisSessionStore` 或在 `SeaOrmPlugin` 的连接上建的 `SqlSessionStore`；Cookie ID 经 SHA-256 哈希为 `SessionKey` 落库，不存明文 |
+| `SessionPlugin` | Tower Sessions、SeaORM、SHA-256、AES-256-GCM | `new()` 按 `session.backend` 的 `memory`、`redis`、`database`、`cookie`（缺省 `memory`）选 `MemorySessionStore`、`RedisSessionStore`、`SqlSessionStore` 或 AEAD 加密 Cookie 会话；服务端存储仅存 SHA-256 会话 ID 摘要 |
 | `AuthPlugin` | SHA-256、SeaORM、jsonwebtoken、Argon2 | 分离服务端可撤销认证记录与 Cookie 会话数据，杜绝并发写回恢复已登出身份；支持可选 JWT 与有界 Argon2 校验 |
 | `AuthorizationPlugin` | 自研 guard 索引引擎 | 依赖 `AuthCapability`，启动期编译不可变的多域 RBAC 前缀索引，按解码规范化路径执行 deny 优先与默认拒绝裁决 |
 | `CachePlugin` | Moka、Fred | 内存后端用 Moka 双维权重加 300ms 维护协程；Redis 后端用代次键 `kxed:cache:<prefix>:<gen>:<key>`，`invalidate_all` 仅递增代次号免全库扫描 |

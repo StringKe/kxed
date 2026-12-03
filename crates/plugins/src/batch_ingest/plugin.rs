@@ -215,7 +215,16 @@ impl Plugin for BatchIngestPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let base = ctx.config::<BatchIngestConfig>()?;
+        let mut base = (*ctx.config::<BatchIngestConfig>()?).clone();
+        if !ctx
+            .process_local_probe()?
+            .configured("batch_ingest.redis_key_prefix")?
+        {
+            let app = ctx.config::<kxed_core::crypto::AppConfig>()?;
+            if app.effective_slug().is_some() {
+                base.redis_key_prefix = app.redis_prefix("batch_ingest:");
+            }
+        }
         let app_ctx = AppCtx::new(ctx.app_state());
         let mut pipelines = HashMap::with_capacity(self.factories.len());
         let mut memory_pipelines = Vec::new();

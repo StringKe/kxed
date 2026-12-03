@@ -170,3 +170,46 @@ fn invalid_storage_fields_are_named_by_public_key() {
         "{error}"
     );
 }
+
+#[test]
+fn storage_namespace_follows_app_slug_unless_explicitly_configured() {
+    let default_repo = ConfigLoader::testing().load().unwrap();
+    let default_tasks = default_repo.config::<super::super::TasksConfig>().unwrap();
+    assert_eq!(
+        default_tasks
+            .storage
+            .effective_namespace(&default_repo)
+            .unwrap(),
+        "kxed"
+    );
+
+    let named_repo = ConfigLoader::testing()
+        .with_override("app.name", "Acme Shop!")
+        .unwrap()
+        .load()
+        .unwrap();
+    let named_tasks = named_repo.config::<super::super::TasksConfig>().unwrap();
+    assert_eq!(
+        named_tasks
+            .storage
+            .effective_namespace(&named_repo)
+            .unwrap(),
+        "acme_shop"
+    );
+
+    let explicit_repo = ConfigLoader::testing()
+        .with_override("app.name", "Acme Shop!")
+        .unwrap()
+        .with_override("tasks.storage.namespace", "custom_ns")
+        .unwrap()
+        .load()
+        .unwrap();
+    let explicit_tasks = explicit_repo.config::<super::super::TasksConfig>().unwrap();
+    assert_eq!(
+        explicit_tasks
+            .storage
+            .effective_namespace(&explicit_repo)
+            .unwrap(),
+        "custom_ns"
+    );
+}

@@ -133,9 +133,10 @@ impl TasksConfig {
         &self,
         repository: &kxed_core::ConfigRepository,
     ) -> Result<TaskStorageBackend, ConfigError> {
+        let namespace = self.storage.effective_namespace(repository)?;
         match storage::business_database(repository)? {
             Some(url) => {
-                let backend = match self.storage.backend_at(&url)? {
+                let backend = match self.storage.backend_at_with_namespace(&url, &namespace)? {
                     #[cfg(feature = "task-sql")]
                     TaskStorageBackend::Sql(config) => {
                         TaskStorageBackend::Business(config.with_shared_file())
@@ -145,7 +146,10 @@ impl TasksConfig {
                 StorageSection::validate_backend(backend.clone())?;
                 Ok(backend)
             }
-            None => Ok(share_business_file(self.storage.backend()?, repository)),
+            None => Ok(share_business_file(
+                self.storage.backend_with_namespace(&namespace)?,
+                repository,
+            )),
         }
     }
 

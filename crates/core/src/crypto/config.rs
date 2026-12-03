@@ -1,10 +1,14 @@
 use super::key::{AppKey, Keyring};
+use super::slug::{
+    format_cookie_name, format_prefixed_name, is_valid_app_slug, slugify_app_name,
+    MAX_APP_NAME_BYTES, MAX_APP_SLUG_BYTES,
+};
 use crate::{config_schema_error, ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 
-/// `app` namespace：应用主密钥、只用于验证的轮换前密钥与对外绝对地址。
-/// 集群内每个进程必须取同一组值，否则一个进程签发的 token 另一个进程验不过。
+/// `app` namespace：应用标识（`name`/`slug`）、主密钥、轮换前密钥与对外绝对地址。
+/// 集群内每个进程必须取同一组值，否则不同节点签发的 cookie 名称或 token 无法互通。
 #[derive(Deserialize)]
 pub struct AppConfig {
     #[serde(default, deserialize_with = "optional_key")]
@@ -13,11 +17,15 @@ pub struct AppConfig {
     previous_keys: Vec<AppKey>,
     #[serde(default)]
     url: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    slug: Option<String>,
 }
 
 crate::config_section!(
     AppConfig,
-    cluster_consistent = ["key", "previous_keys", "url"],
+    cluster_consistent = ["key", "previous_keys", "url", "name", "slug"],
     secret_keys = ["key", "previous_keys"]
 );
 
@@ -35,13 +43,36 @@ impl ConfigSection for AppConfig {
                 "previous_keys requires key: previous keys only verify, so a current key must issue",
             ));
         }
-        match &self.url {
-            Some(url) if !valid_base_url(url) => Err(ConfigError::section(
-                Self::NAMESPACE,
-                "url must be an absolute http or https origin with an optional path, without query or fragment",
-            )),
-            _ => Ok(()),
+        if let Some(url) = &self.url {
+            if !valid_base_url(url) {
+                return Err(ConfigError::section(
+                    Self::NAMESPACE,
+                    "url must be an absolute http or https origin with an optional path, without query or fragment",
+                ));
+            }
         }
+        if let Some(name) = &self.name {
+            let trimmed = name.trim();
+            if trimmed.is_empty() || trimmed.len() > MAX_APP_NAME_BYTES {
+                return Err(ConfigError::section(
+                    Self::NAMESPACE,
+                    format!(
+                        "name must be non-empty after trimming and at most {MAX_APP_NAME_BYTES} bytes"
+                    ),
+                ));
+            }
+        }
+        if let Some(slug) = &self.slug {
+            if !is_valid_app_slug(slug) {
+                return Err(ConfigError::section(
+                    Self::NAMESPACE,
+                    format!(
+                        "slug must be 1..={MAX_APP_SLUG_BYTES} bytes of [a-z0-9_] without leading or trailing underscore"
+                    ),
+                ));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -49,6 +80,52 @@ impl AppConfig {
     /// 对外绝对地址，去掉结尾的 `/`；签名 URL 按它拼接，不信任请求的 Host 头。
     pub fn url(&self) -> Option<&str> {
         self.url.as_deref().map(|url| url.trim_end_matches('/'))
+    }
+
+    /// 人类可读应用名（trim 后）。
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref().map(str::trim)
+    }
+
+    /// 显式配置的机器 slug。
+    pub fn slug(&self) -> Option<&str> {
+        self.slug.as_deref()
+    }
+
+    /// 统一的应用级机器 slug：显式 `app.slug` 优先，其次由 `app.name` 确定性派生，均未配置时返回 `None`。
+    pub fn effective_slug(&self) -> Option<String> {
+        if let Some(slug) = &self.slug {
+            return Some(slug.clone());
+        }
+        self.name()
+            .filter(|name| !name.is_empty())
+            .map(slugify_app_name)
+    }
+
+    /// 统一的 Cookie 前缀：复用 [`Self::effective_slug`]，均未配置时返回 `None`。
+    pub fn cookie_prefix(&self) -> Option<String> {
+        self.effective_slug()
+    }
+
+    /// 统一的应用级命名空间：配置了 `app.slug`/`app.name` 时返回其 slug，否则返回 `fallback`。
+    pub fn namespace(&self, fallback: &str) -> String {
+        self.effective_slug().unwrap_or_else(|| fallback.to_owned())
+    }
+
+    /// 拼接带分隔符的通用键/主题/分组前缀：有应用 slug 时返回 `<slug>{separator}{suffix}`，否则返回 `kxed{separator}{suffix}`。
+    pub fn prefixed_key(&self, separator: &str, suffix: &str) -> String {
+        format_prefixed_name(self.effective_slug().as_deref(), separator, suffix)
+    }
+
+    /// 拼接 Redis 键前缀：有应用 slug 时返回 `<slug>:{segment}`，否则返回 `kxed:{segment}`。
+    pub fn redis_prefix(&self, segment: &str) -> String {
+        self.prefixed_key(":", segment)
+    }
+
+    /// 按 `app.cookie_prefix()` 为逻辑 Cookie 名拼接前缀，保留 `__Host-` / `__Secure-` 在最前。
+    pub fn cookie_name(&self, logical: &str) -> String {
+        let prefix = self.cookie_prefix();
+        format_cookie_name(prefix.as_deref(), logical)
     }
 
     pub fn has_key(&self) -> bool {

@@ -13,6 +13,13 @@ use std::time::{Duration, Instant};
 /// 放行路径的固定前缀，后接 `./app down` 输出或读入的口令。
 pub(crate) const BYPASS_PREFIX: &str = "/_kxed/maintenance/";
 pub(crate) const BYPASS_COOKIE: &str = "kxed_maintenance";
+
+pub(crate) fn bypass_cookie_name(app: Option<&kxed_core::crypto::AppConfig>) -> String {
+    match app.and_then(kxed_core::crypto::AppConfig::cookie_prefix) {
+        Some(prefix) => kxed_core::crypto::format_cookie_name(Some(&prefix), "maintenance"),
+        None => BYPASS_COOKIE.to_owned(),
+    }
+}
 /// 一个来源（IPv4 地址或 IPv6 /64）在一个窗口内允许的错误口令次数，超过后这个来源的入口请求到窗口结束回 429；
 /// 只锁出错的来源，别处的正确口令照常放行。
 pub(crate) const MAX_FAILED_OPENS: u32 = 10;
@@ -61,15 +68,22 @@ impl Failures {
 pub(crate) struct Bypass {
     digest: blake3::Hash,
     secure: bool,
+    cookie_name: String,
     failures: Mutex<Failures>,
 }
 
 impl Bypass {
     /// `secure` 为 false 只在 `app.url` 写明 `http://` 时出现，本地 http 开发的浏览器才收得下 cookie。
+    #[cfg(any(test, feature = "fuzz"))]
     pub(crate) fn new(digest: [u8; 32], secure: bool) -> Self {
+        Self::with_cookie_name(digest, secure, BYPASS_COOKIE.to_owned())
+    }
+
+    pub(crate) fn with_cookie_name(digest: [u8; 32], secure: bool, cookie_name: String) -> Self {
         Self {
             digest: blake3::Hash::from_bytes(digest),
             secure,
+            cookie_name,
             failures: Mutex::new(Failures::new(Instant::now())),
         }
     }
@@ -111,7 +125,7 @@ impl Bypass {
             .filter_map(|value| value.to_str().ok())
             .flat_map(|value| value.split(';'))
             .filter_map(|pair| pair.trim().split_once('='))
-            .filter(|(name, _)| *name == BYPASS_COOKIE)
+            .filter(|(name, _)| *name == self.cookie_name)
             .filter_map(|(_, value)| blake3::Hash::from_hex(value).ok())
             .any(|value| self.admits_token(value.as_bytes()))
     }
@@ -120,7 +134,8 @@ impl Bypass {
     pub(crate) fn grant(&self, token: [u8; 32]) -> Response {
         let secure = if self.secure { "; Secure" } else { "" };
         let cookie = format!(
-            "{BYPASS_COOKIE}={}; Path=/; HttpOnly; SameSite=Lax{secure}",
+            "{}={}; Path=/; HttpOnly; SameSite=Lax{secure}",
+            self.cookie_name,
             blake3::Hash::from_bytes(token).to_hex()
         );
         let mut response = StatusCode::FOUND.into_response();

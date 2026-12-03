@@ -236,7 +236,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 | `fabric.membership.backend` | 部分节点走 chitchat UDP gossip、部分节点走静态成员列表，节点间无法收敛出一致的成员视图 |
 | `fabric.placement.quorum`、`fabric.placement.expected_nodes` | 各节点按不同多数派计算放置视图，网络分区时两侧可能同时选出主节点（各节点须统一只写 `expected_nodes` 或同时写 `quorum`） |
 | `residents.placement.lease_renew_interval`、`residents.placement.lease_duration`、`residents.placement.claim_grace`、`residents.placement.release_timeout`、`residents.placement.max_redirects`、`residents.placement.claim_concurrency`、`residents.call_timeout`、`residents.capacity.instances` | 故障接管等待窗口计算不一致，可能导致同一有状态实体在两台机器上同时激活，见 [RESIDENT 第 6 节](../crates/runtime/docs/RESIDENT.md#6-接管门控) |
-| `app.key`、`app.previous_keys`、`app.url` | 一台节点签发的 Token、签名 URL、加密数据与 Cookie 在另一台节点验签或解密失败 |
+| `app.key`、`app.previous_keys`、`app.url`、`app.name`、`app.slug` | 各节点签发的 Token、签名 URL、加密数据、Cookie 名称或应用级 Redis/Task 命名空间前缀不一致，导致跨节点验签失败或读写错位 |
 | `tasks.storage.namespace` | 各节点读写不同的任务命名空间，互相看不到对方提交的任务 |
 | `tasks.cron.misfire_grace` | 定时任务补跑宽限期取决于恰好由哪台节点推进，行为不可预期 |
 | `tasks.routes.*` | 同一任务在不同节点进入不同队列，队列暂停与并发限制只管住部分节点 |
@@ -436,6 +436,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `app.key` | `KXED__APP__KEY` | 未设置；标准 base64 编码（可带 `base64:` 前缀，解码后至少 64 字节），用作 `Crypto`、`Signer`、签名/加密 Cookie 及派生子密钥的主密钥（见 [密钥派生](../crates/core/src/crypto/README.md#密钥派生)）；未配时调用加密接口返回 500 `app_key_missing`；集群内必须一致（`app` 段归框架保留） |
 | `app.previous_keys` | `KXED__APP__PREVIOUS_KEYS` | `[]`；密钥轮换期间保留的旧主密钥列表（逗号分隔），仅用于解密和验签；配置此项时必须同时设有 `app.key` |
 | `app.url` | `KXED__APP__URL` | 未设置；站点对外公开的 `http://` 或 `https://` 根地址，`sign_url` 凭此拼接完整链接（不信请求 `Host` 头），未配时返回站内相对路径 |
+| `app.name` | `KXED__APP__NAME` | 未设置（trim 后 1..=128 字节）；应用名，未配 `app.slug` 时按确定性规则派生前缀（纯 ASCII 转 `[a-z0-9_]` 截 32 字节，含非 ASCII 拼 8 位 blake3 哈希防同域碰撞）；统一作用于 Cookie 与 Redis/Task 默认前缀；集群内必须一致 |
+| `app.slug` | `KXED__APP__SLUG` | 未设置（1..=32 字节 `[a-z0-9_]`，首尾非 `_`）；显式应用机器前缀，优先级高于 `app.name`，统一用于 Cookie（`__Host-`/`__Secure-` 保持置顶）、Session/Cache/Task/OTP/Push/Batch 等默认前缀及 `prefixed_key`；集群内必须一致 |
 | `webhooks.<name>.secret` | `KXED__WEBHOOKS__<NAME>__SECRET` | 未设置；第三方入站 Webhook 的验签密钥（`standard_webhooks` 自动剥除 `whsec_` 后解码 base64，其余按原文字节做 HMAC，见 [加密与签名](SPEC.md#加密与签名)）；除 `kxed` 自有格式外必填，各进程须配同一值 |
 | `webhooks.<name>.previous_secrets` | `KXED__WEBHOOKS__<NAME>__PREVIOUS_SECRETS` | `[]`；Webhook 密钥轮换过渡期的旧密钥列表，仅用于验签，配置此项时必须同时设有 `secret` |
 
@@ -520,7 +522,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，最大 `24h`（`MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`）；无显式 deadline 的任务转发到远端节点执行的默认时限 |
 | `tasks.slow_threshold` | `KXED__TASKS__SLOW_THRESHOLD` | `0s`（关闭），范围 `1ms..=24h`；单次任务执行超过该时长打印 WARN 慢任务日志（可用 `#[task(slow = "5s")]` 按任务覆盖） |
 | `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 未写时优先复用非内存 SQL 的 `database.url`，其次在开启 `task-sqlite` 时用 `sqlite://kxed-tasks.sqlite?mode=rwc`，否则退回进程内存并打印 warn；支持 SQL 与 Redis/Valkey（见 [存储运行要求](../crates/runtime/docs/REDIS.md)） |
-| `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`（1..=128 个字母、数字或 `._-`）；多个不同应用共用同一个任务库时必须设置不同命名空间；集群内必须一致 |
+| `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`（配了 `app.name`/`app.slug` 且未显式设置时默认 `<slug>`；1..=128 个字母、数字或 `._-`）；多应用共用任务库时必须隔离；集群内必须一致 |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 `1..=256`；任务存储独立连接池上限 |
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，范围 `> 0` 且 `<= 300s`；启动时任务存储建连、健康检查与声明名称扫描的总时限 |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，范围 `> 0` 且 `<= 300s`；单条存储连接的建连超时 |
@@ -586,10 +588,10 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `audit.actor_id_type` | `KXED__AUDIT__ACTOR_ID_TYPE` | `bigint`，可选 `uuid`、`varchar`；全应用 `#[audit]` 表的操作者 ID 列类型，须与用户表主键匹配（见 [审计字段](AUDIT.md)），集群内必须一致 |
 | `audit.actor_id_length` | `KXED__AUDIT__ACTOR_ID_LENGTH` | `64`，范围 `1..=255`；`actor_id_type = "varchar"` 时的列长度上限，集群内必须一致 |
 | `cache.backend` | `KXED__CACHE__BACKEND` | `memory`，可选 `redis`（选 `redis` 需开启 `cache-redis` 或 `cluster-backends` 并配置 `redis.url`） |
-| `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`（1..=64 个可打印 ASCII 字符，不含空白与 `:`）；Redis 缓存键前缀，集群内必须一致 |
+| `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`（配了 `app.name`/`app.slug` 且未显式设置时默认 `<slug>`；1..=64 个可打印 ASCII，不含空白与 `:`）；Redis 缓存键前缀，集群内必须一致 |
 | `cache.redis.max_value_bytes` | `KXED__CACHE__REDIS__MAX_VALUE_BYTES` | `1048576`（1MiB），范围 `1..=16777216`；单条缓存值上限，超限返回 `ValueTooLarge` 并淘汰旧值 |
 | `cache.redis.generation_refresh_interval` | `KXED__CACHE__REDIS__GENERATION_REFRESH_INTERVAL` | `1s`，范围 `100ms..=60s`；跨节点同步全量清空代数（`invalidate_all`）的轮询间隔 |
-| `session.backend` | `KXED__SESSION__BACKEND` | `memory`，可选 `redis`、`database`（组合规则见 [Session 配置](../crates/plugins/docs/SESSION.md#config)） |
+| `session.backend` | `KXED__SESSION__BACKEND` | `memory`，可选 `redis`、`database`、`cookie`（AEAD 加密客户端会话：强制密钥、拒 `plaintext`/`signed`、`max_record_bytes` 默认 `2048` 上限 `2800`；见 [Session 配置](../crates/plugins/docs/SESSION.md#config)） |
 | `session.cookie.partitioned` | `KXED__SESSION__COOKIE__PARTITIONED` | `false`；开启 CHIPS 分区 Cookie（要求同时配置 `session.cookie.same_site = "none"` 与 `session.cookie.secure = true`） |
 | `session.cookie.protection.mode` | `KXED__SESSION__COOKIE__PROTECTION__MODE` | `plaintext`，可选 `signed`（防篡改签名）、`private`（加密隐藏内容）；集群内必须一致 |
 | `session.cookie.protection.key` | `KXED__SESSION__COOKIE__PROTECTION__KEY` | `null`（默认从 `app.key` 自动派生）；单独指定 Cookie 保护密钥时填写，集群内必须一致 |
@@ -673,7 +675,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `ip.update.interval` | `KXED__IP__UPDATE__INTERVAL` | `24h`，范围 `10ms..=365d`；自动下载更新 IP 库的间隔 |
 | `reliable_push.backend` | `KXED__RELIABLE_PUSH__BACKEND` | `memory`（单机内存）或 `redis`（跨节点与重启后仍可断线续传，需 `reliable-push-redis` feature） |
 | `reliable_push.retention` | `KXED__RELIABLE_PUSH__RETENTION` | `1024`，范围 `1..=100000`；每个订阅主题缓存的最近事件条数，供客户端断线重连按序号补发 |
-| `reliable_push.key_prefix` | `KXED__RELIABLE_PUSH__KEY_PREFIX` | `kxed:push:`（非空）；Redis 后端键前缀 |
+| `reliable_push.key_prefix` | `KXED__RELIABLE_PUSH__KEY_PREFIX` | `kxed:push:`（配了 `app.name`/`app.slug` 且未显式设置时默认 `<slug>:push:`；非空）；Redis 后端键前缀 |
 | `ledger.backend` | `KXED__LEDGER__BACKEND` | `memory`（默认）、`wal`（本机日志与快照）或 `sql`（需 `ledger-sql` feature 与 `SeaOrmPlugin`） |
 | `ledger.wal_dir` | `KXED__LEDGER__WAL_DIR` | `./data/ledger-wal`；`ledger.backend = "wal"` 时的本地目录，不可为空 |
 | `ledger.batch_size` | `KXED__LEDGER__BATCH_SIZE` | `64`，范围 `1..=4096`；单分片攒批提交的请求批数上限 |
@@ -960,7 +962,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `batch_ingest.isolate_poisoned` | `true`；批量永久失败时是否二分拆批隔离毒丸条目并转入死信回调 |
 | `batch_ingest.dead_letter_policy` | `"log_and_drop"`；无死信接收器时对不可恢复条目的处理策略，可选 `"log_and_drop"`（记错并确认）或 `"require_sink"`（启动预检强制配置死信且 Redis 拒绝无死信 `XACK`） |
 | `batch_ingest.drain_timeout` | `"15s"`；停机排空阶段等待剩余内存缓冲刷盘的最大时长，范围 `100ms..=10m` |
-| `batch_ingest.redis_key_prefix` | `"kxed:batch_ingest:"`；Redis Streams 键前缀（1..=128 字节无空白） |
+| `batch_ingest.redis_key_prefix` | `"kxed:batch_ingest:"`（配了 `app.name`/`app.slug` 且未显式设置时默认 `"<slug>:batch_ingest:"`）；Redis Streams 键前缀（1..=128 字节无空白） |
 | `batch_ingest.redis_stream_max_len` | `100000`；Redis Streams 近似保留条数上限，范围 `1..=10000000` |
 | `batch_ingest.redis_consumer_group` | `"kxed-batch-ingest"`；Redis Streams 消费者组名称（1..=64 字节无空白） |
 | `batch_ingest.redis_claim_idle_timeout` | `"30s"`；消费者故障后 `XAUTOCLAIM` 接管挂起消息的闲置超时，范围 `100ms..=1h` |

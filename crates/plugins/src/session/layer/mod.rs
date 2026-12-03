@@ -6,6 +6,7 @@ pub(crate) mod rotation;
 pub(crate) mod stack;
 
 use self::stack::{PlaintextMode, PrivateMode, SessionTemplate, SignedMode};
+use crate::session::config::cookie::CookieSpec;
 use crate::session::cookie_keys::CookieKeys;
 use crate::session::metrics::EvictionCounters;
 use crate::session::{SessionBackend, SessionConfig, SessionMetrics, SessionRecords};
@@ -23,6 +24,7 @@ pub(crate) struct InstalledStore {
 pub(crate) fn build_transform(
     backend: impl SessionBackend,
     config: &SessionConfig,
+    base_cookie: CookieSpec,
     keys: Option<CookieKeys>,
     evicted: EvictionCounters,
 ) -> PluginResult<InstalledStore> {
@@ -34,7 +36,6 @@ pub(crate) fn build_transform(
         .expiry
         .into_tower()
         .map_err(|error| PluginError::message(error.to_string()))?;
-    let base_cookie = config.cookie.spec();
     let always_save = config.always_save;
 
     let transform: HttpTransform = match keys {

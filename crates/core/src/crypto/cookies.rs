@@ -1,6 +1,8 @@
 use super::cipher::Crypto;
 use super::key::{mac_matches, AppKey, Keyring, MacInput};
+use super::scoped_cookies::ScopedCookies;
 use super::signer::unix_now;
+use super::slug::format_cookie_name;
 use crate::{AppCtx, AppErr};
 use axum::extract::FromRequestParts;
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -29,6 +31,7 @@ pub struct Cookies {
     jar: Arc<RequestJar>,
     keys: Option<Keyring>,
     secure: bool,
+    prefix: Option<Arc<str>>,
 }
 
 /// `Cookie` 头到 handler 第一次取 `Cookies` 才解析：多数请求不碰 cookie，响应侧见到没建的 jar 就不加锁。
@@ -49,6 +52,21 @@ impl RequestJar {
 struct JarHandle(Arc<RequestJar>);
 
 impl Cookies {
+    /// 当前应用的 Cookie 前缀（来自 `app.slug` 或 `app.name` 派生），未配置时为 `None`。
+    pub fn prefix(&self) -> Option<&str> {
+        self.prefix.as_deref()
+    }
+
+    /// 按当前应用前缀拼接 Cookie 名称，保持 `__Host-` / `__Secure-` 在最前。
+    pub fn prefixed_name(&self, name: &str) -> String {
+        format_cookie_name(self.prefix(), name)
+    }
+
+    /// 返回自动应用前缀的 [`ScopedCookies`] 视图，业务自定 Cookie 推荐使用它避免同域碰撞。
+    pub fn scoped(&self) -> ScopedCookies {
+        ScopedCookies::new(self.clone())
+    }
+
     pub fn get(&self, name: &str) -> Option<Cookie<'static>> {
         self.jar.lock().get(name).cloned()
     }
@@ -217,11 +235,16 @@ where
             .ok()
             .and_then(|ctx| super::app_config(&ctx).ok());
         let keys = config.as_ref().and_then(|config| config.keyring());
-        let secure = config.is_none_or(|config| config.serves_https());
+        let secure = config.as_ref().is_none_or(|config| config.serves_https());
+        let prefix = config
+            .as_ref()
+            .and_then(|config| config.cookie_prefix())
+            .map(Arc::<str>::from);
         Ok(Self {
             jar: jar.0,
             keys,
             secure,
+            prefix,
         })
     }
 }

@@ -176,3 +176,49 @@ async fn localized_routes_enforce_path_locale_in_request_language_end_to_end() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, "en|ltr|Welcome kxed");
 }
+
+#[tokio::test]
+async fn localized_root_redirect_respects_prefixed_and_default_locale_cookie() {
+    use axum::http::header::COOKIE;
+    use kxed_core::plugin::AppState;
+    use kxed_core::{ConfigLoader, RequestContext};
+
+    let mut router = Router::new();
+    router.localized_root_redirect(&["en", "zh-CN", "ar"], "en");
+    let mut service = router.into_axum().expect("router");
+
+    let mut default_req = Request::builder()
+        .method(Method::GET)
+        .uri("/")
+        .header(COOKIE, "kxed_locale=ar")
+        .header(ACCEPT_LANGUAGE, "zh-CN")
+        .body(Body::empty())
+        .unwrap();
+    default_req
+        .extensions_mut()
+        .insert(RequestContext::new("default", AppState::default()));
+    let (status, headers, _) = call(&mut service, default_req).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[LOCATION], "/ar");
+
+    let repo = ConfigLoader::testing()
+        .with_override("app.slug", "acme")
+        .unwrap()
+        .load()
+        .unwrap();
+    let state = AppState::default();
+    state.insert("test", repo).unwrap();
+    let mut prefixed_req = Request::builder()
+        .method(Method::GET)
+        .uri("/")
+        .header(COOKIE, "kxed_locale=ar; acme_locale=zh-CN")
+        .header(ACCEPT_LANGUAGE, "en")
+        .body(Body::empty())
+        .unwrap();
+    prefixed_req
+        .extensions_mut()
+        .insert(RequestContext::new("prefixed", state));
+    let (status, headers, _) = call(&mut service, prefixed_req).await;
+    assert_eq!(status, StatusCode::FOUND);
+    assert_eq!(headers[LOCATION], "/zh-CN");
+}

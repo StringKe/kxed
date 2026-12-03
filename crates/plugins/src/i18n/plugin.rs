@@ -1,10 +1,11 @@
 use crate::i18n::validation::validation_messages;
 use crate::i18n::{I18nConfig, LanguageSetup};
+use kxed_core::crypto::{format_cookie_name, AppConfig};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
-use kxed_i18n::{load_dir, I18n};
+use kxed_i18n::{load_dir, I18n, LOCALE_COOKIE};
 
 #[cfg(feature = "i18n-db")]
 use crate::i18n::db::{refresh_loop, translations_migrations, DynamicTranslations};
@@ -71,9 +72,14 @@ impl Plugin for I18nPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<I18nConfig>()?;
+        let app = ctx.config::<AppConfig>()?;
+        let cookie_name = app.cookie_prefix().map_or_else(
+            || LOCALE_COOKIE.to_owned(),
+            |prefix| format_cookie_name(Some(&prefix), "locale"),
+        );
         let i18n = ctx.provide(load(&config)?)?;
-        ctx.provide(LanguageSetup::from(&*i18n))?;
-        ctx.provide(validation_messages(i18n.clone()))?;
+        ctx.provide(LanguageSetup::from(&*i18n).with_cookie_name(cookie_name.clone()))?;
+        ctx.provide(validation_messages(i18n.clone(), cookie_name))?;
         #[cfg(feature = "i18n-db")]
         if self.database_overrides {
             self.start_database_overrides(&ctx, &config, i18n).await?;

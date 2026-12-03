@@ -146,6 +146,7 @@ WebSocket 升级与浏览器非安全方法（`POST`、`PUT`、`PATCH`、`DELETE
 - **同源与跨域白名单**：`Origin` 的主机加端口等于 `Host`，或精确命中 `security.cors.allow_origins` 即放行（`allow_origins = ["*"]` 仅放宽响应头，绝不放宽 CSRF 与 WebSocket Origin 门禁）。
 - **CSRF 四步判定**：优先检查 `Sec-Fetch-Site`（`same-origin` / `none` 或白名单 `Origin` 放行），其次检查 `Origin`；两者皆无且不带 `Cookie` 头时按 API / Bearer 客户端放行，带任意 `Cookie` 头则拒绝为 403。
 - **Procedure 双重防线**：携带 Cookie 调用 `POST /_rpc/{name}` 或非安全 REST 路由时，Procedure 流水线会再次核对 `AllowedOrigins`（跨站返 403 `rpc_cross_site_denied`）；即使为外部 Webhook 关闭外层 `security.csrf.enabled`（验签见 [签名与 Webhook 教程](../../../docs/guide/23-signing-webhooks.md)），Cookie 会话的业务契约依然安全。
+- **同域多应用 Cookie 隔离与无服务端会话边界**：同一主域部署多个应用时，配置 `app.name` 或 `app.slug`（集群一致）即可统一隔离 Session、i18n、维护绕过与 `ScopedCookies` 的 Cookie 名称（非 ASCII 名称附 8 位 blake3 哈希防碰撞，`__Host-`/`__Secure-` 保持置顶）。选用 `session.backend = "cookie"` 时，虽然内容经 AES-256-GCM 加密且 AAD 绑定 Cookie 名，但不具备服务端即时吊销能力，高敏账号态仍应配合 `AuthPlugin` 服务端会话表或 `redis`/`database` 后端。
 
 ### 来源 key 与限流
 

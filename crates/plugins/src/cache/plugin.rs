@@ -115,7 +115,18 @@ impl Plugin for CachePlugin {
             #[cfg(feature = "cache-redis")]
             Choice::Redis => {
                 let pool = ctx.require_state::<crate::redis::RedisPool>()?;
-                Backend::Redis(redis_backend(pool.as_ref().clone(), &config, &scope))
+                let prefix = if probe.configured("cache.redis.prefix")? {
+                    config.redis.prefix.clone()
+                } else {
+                    ctx.config::<kxed_core::crypto::AppConfig>()?
+                        .namespace(&config.redis.prefix)
+                };
+                Backend::Redis(redis_backend(
+                    pool.as_ref().clone(),
+                    &config,
+                    &prefix,
+                    &scope,
+                ))
             }
             #[cfg(not(feature = "cache-redis"))]
             Choice::Redis => return Err(redis_missing()),
@@ -173,6 +184,7 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
 fn redis_backend(
     pool: crate::redis::RedisPool,
     config: &CacheConfig,
+    prefix: &str,
     scope: &CacheScope,
 ) -> crate::cache::redis::RedisCache {
     use crate::cache::redis::{Expire, RedisCache};
@@ -183,7 +195,7 @@ fn redis_backend(
     let redis = &config.redis;
     RedisCache::new(
         pool,
-        &redis.prefix,
+        prefix,
         expire,
         redis.max_value_bytes,
         redis.generation_refresh_interval,

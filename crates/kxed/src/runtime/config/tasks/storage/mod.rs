@@ -25,15 +25,28 @@ impl StorageSection {
         self.poll_interval
     }
 
-    pub(super) fn backend(&self) -> Result<TaskStorageBackend, ConfigError> {
+    pub(super) fn backend_with_namespace(
+        &self,
+        namespace: &str,
+    ) -> Result<TaskStorageBackend, ConfigError> {
         match &self.url {
-            Some(url) => self.backend_at(url),
+            Some(url) => self.backend_at_with_namespace(url, namespace),
             None => Ok(TaskStorageBackend::Memory),
         }
     }
 
+    pub(super) fn backend(&self) -> Result<TaskStorageBackend, ConfigError> {
+        self.backend_with_namespace(&self.namespace)
+    }
+
     /// `tasks.storage.url` 没写时 Task 存储与业务库同库，其余字段照常取 `tasks.storage`。
-    pub(super) fn backend_at(&self, url: &SecretString) -> Result<TaskStorageBackend, ConfigError> {
+    pub(super) fn backend_at_with_namespace(
+        &self,
+        url: &SecretString,
+        namespace: &str,
+    ) -> Result<TaskStorageBackend, ConfigError> {
+        #[cfg(not(any(feature = "task-redis", feature = "task-sql")))]
+        let _ = namespace;
         let scheme = url
             .expose_secret()
             .split_once("://")
@@ -44,7 +57,7 @@ impl StorageSection {
                 return Ok(TaskStorageBackend::Redis(
                     kxed_runtime::task::storage::RedisTaskStoreConfig::default()
                         .with_url(url.clone())
-                        .with_namespace(self.namespace.clone())
+                        .with_namespace(namespace.to_owned())
                         .with_max_connections(self.max_connections)
                         .with_startup_timeout(self.startup_timeout)
                         .with_connect_timeout(self.connect_timeout),
@@ -60,7 +73,7 @@ impl StorageSection {
         return Ok(TaskStorageBackend::Sql(
             SqlTaskStoreConfig::default()
                 .with_url(url.clone())
-                .with_namespace(self.namespace.clone())
+                .with_namespace(namespace.to_owned())
                 .with_max_connections(self.max_connections)
                 .with_startup_timeout(self.startup_timeout)
                 .with_connect_timeout(self.connect_timeout),
@@ -77,6 +90,17 @@ impl StorageSection {
                 _ => "storage.url scheme is not supported".to_owned(),
             },
         ))
+    }
+
+    pub(super) fn effective_namespace(
+        &self,
+        repository: &kxed_core::ConfigRepository,
+    ) -> Result<String, ConfigError> {
+        if repository.contains("tasks.storage.namespace")? {
+            return Ok(self.namespace.clone());
+        }
+        let app = repository.config::<kxed_core::crypto::AppConfig>()?;
+        Ok(app.namespace(&self.namespace))
     }
 
     pub(super) fn validate(&self) -> Result<(), ConfigError> {
