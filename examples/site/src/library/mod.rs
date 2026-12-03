@@ -13,15 +13,16 @@ mod split;
 
 pub use doc::Doc;
 pub use links::{decode_path, example_route};
-pub use nav::{Section, EXAMPLES};
-pub use render::{code_block, diagram, escape, pieces, DemoBlock, Piece, TocEntry};
+pub use nav::{ReadingPath, Section, EXAMPLES};
+pub use render::{code_block, escape, pieces, DemoBlock, Piece, TocEntry};
 pub use search::SiteSearch;
 pub use split::DocPartNames;
 
 use crate::config::NavSection;
+use doc::page;
 use links::{Linker, Routes};
 use moves::{legacy_route, part_moves};
-use nav::{entries, place, section_slot, Entry};
+use nav::{entries, place, section_slot};
 use split::names_of;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -252,6 +253,10 @@ impl Library {
         self.sections.iter().find(|section| section.key == key)
     }
 
+    pub fn quick_start(&self) -> Option<&ReadingPath> {
+        self.section_by_key("tutorial")?.paths.first()
+    }
+
     /// 大区的分组与组内的页面，按 `nav.toml` 的顺序；子页紧跟各自的整篇。
     pub fn tree<'a>(&'a self, section: &'a Section) -> impl Iterator<Item = (&'a str, &'a [Doc])> {
         section
@@ -293,43 +298,6 @@ impl Library {
 
     pub fn edit_url(&self, path: &str) -> String {
         format!("{}/edit/main/{path}", self.repository)
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn page(
-    entry: &Entry<'_>,
-    section: Option<usize>,
-    route: String,
-    title: &str,
-    doc_title: &str,
-    chunk: render::Chunk,
-    parent: Option<usize>,
-    lastmod: Option<String>,
-) -> Doc {
-    let outline: Vec<&str> = chunk.toc.iter().map(|item| item.text.as_str()).collect();
-    let headings = search::fold(&outline.join("\n"));
-    Doc {
-        path: entry.path.to_owned(),
-        route,
-        title: title.to_owned(),
-        doc_title: doc_title.to_owned(),
-        section,
-        trail: entry.trail.clone(),
-        contract: entry.contract,
-        summary: entry.summary.to_owned(),
-        outcome: entry.outcome.to_owned(),
-        markdown: String::new(),
-        lastmod,
-        html: chunk.html,
-        demos: chunk.demos,
-        toc: chunk.toc,
-        parent,
-        parts: 0..0,
-        headings,
-        terms: chunk.terms,
-        lower: search::fold(&chunk.text),
-        text: chunk.text,
     }
 }
 

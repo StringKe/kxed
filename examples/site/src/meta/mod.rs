@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 /// 没有覆盖说明时站点使用的默认描述。
 pub const SITE_DESCRIPTION: &str =
-    "kxed 是 Rust backend framework。一份代码，一个 binary，一个或多个进程。";
+    "kxed 是 Rust 后端框架。用一份代码构建一个可执行文件，从单实例运行到多实例集群。";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageMeta {

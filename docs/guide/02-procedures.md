@@ -83,12 +83,14 @@ async fn main() -> kxed::Result<()> {
 
 ## 验证
 
-在工程目录运行 `cargo run` 启动服务，另开终端执行三条请求（约定见 [怎么读](README.md#怎么读)）：
+在工程目录运行 `cargo run` 启动服务，另开终端验证创建、查询和输入校验。终端操作见[怎么读](README.md#怎么读)。
 
 ```bash exec
 curl --silent -X POST http://127.0.0.1:8080/_rpc/notes.create -H 'content-type: application/json' -d '{"text":"hello"}'
 echo
 curl --silent http://127.0.0.1:8080/notes/count
+echo
+curl --silent -X POST http://127.0.0.1:8080/_rpc/notes.count -H 'content-type: application/json' -d '{}'
 echo
 curl --silent -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8080/notes -H 'content-type: application/json' -d '{"text":""}'
 ```
@@ -98,16 +100,19 @@ curl --silent -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8080/not
 ```text output
 {"id":1,"text":"hello"}
 1
+1
 422
 ```
 
 - 第 1 条请求通过 `POST /_rpc/notes.create` 调用 `create` 拿到新建便签。
-- 第 2 条请求通过 REST 路径 `GET /notes/count` 调用 `count` 拿到计数 `1`。
-- 第 3 条请求向 `POST /notes` 提交空文本，进入函数体前即被参数校验拦截返回 `422`。
+- 第 2 和第 3 条请求分别用 REST 和 RPC 调用同一个 `count` 函数，均返回 `1`。
+- 第 4 条请求向 `POST /notes` 提交空文本。校验在进入函数前返回 `422`。
+
+完成后，可以接入[关系数据库](05-database.md)或[认证](07-auth.md)，也可继续尝试下面的在线查询。
 
 ## 在线运行
 
-文档站顶部的搜索框背后就是一个真实的只读接口 `docs.search`，同时挂载了 `GET /api/docs/search` 和 `POST /_rpc/docs.search`。在官网浏览本页时，可以直接输入关键词查看实时返回：
+官网的在线演示使用只读函数 `docs.search`。它同时提供 `GET /api/docs/search` 和 `POST /_rpc/docs.search`。在官网浏览本页时，可输入关键词查看返回结果。
 
 <!-- 不编译：由官网 examples/site 编译并在页面上方实时运行 -->
 ```rust,ignore demo=rpc/docs-search

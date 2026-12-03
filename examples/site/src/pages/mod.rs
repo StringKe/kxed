@@ -3,10 +3,8 @@
 pub mod components;
 pub mod docs;
 pub mod examples;
-mod features;
 pub mod home;
 mod landing;
-mod live;
 pub mod missing;
 
 use crate::catalog::Catalog;
@@ -28,16 +26,16 @@ pub struct Site {
 
 impl Site {
     pub fn search(&self) -> GlobalSearchState {
-        GlobalSearchState::new("site", SiteSearch(self.library.clone()))
+        GlobalSearchState::new(
+            "site",
+            SiteSearch::new(self.library.clone(), self.catalog.clone()),
+        )
     }
 }
 
 /// 首页、落地页、特性展示与页脚按仓库路径链接的全部文档。
 pub fn linked() -> impl Iterator<Item = &'static str> {
-    home::linked()
-        .chain(landing::linked())
-        .chain(features::linked())
-        .chain(live::linked())
+    landing::linked()
         .chain(crate::layout::footer_links())
         .chain(crate::layout::search_links())
 }

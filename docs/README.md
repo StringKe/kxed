@@ -1,29 +1,21 @@
 # kxed 文档索引
 
-本页汇总全仓库所有技术文档的查阅入口、自动化门禁规则映射与跨文档细节归属表。初次使用建议按「[上手教程](guide/README.md) -> [运行模型](MODEL.md) -> [Procedure 指南](PROCEDURE.md)」阅读；日常编码与排障可直接按下表检索。
-
-```mermaid
-flowchart LR
-    start["1. 快速跑通<br/>README · guide/01"] --> model["2. 能力选型<br/>MODEL.md"]
-    model --> proc["3. 编写业务接口<br/>PROCEDURE.md · COOKBOOK.md"]
-    proc --> ref["4. 查配置与插件<br/>CONFIGURATION.md · REFERENCE.md"]
-    ref --> ops["5. 部署与扩容<br/>OPERATIONS.md · SCALING.md"]
-```
+第一次用 kxed，请按[快速上手](guide/README.md#快速上手)启动服务，确认健康检查，再用 REST 和 RPC 调用同一个业务函数。已有项目可从下表按任务找文档。
 
 ## 快速上手与日常检索
 
 | 我想做什么 | 推荐入口 |
 | --- | --- |
-| 了解 kxed 核心特性并 3 步跑通最小服务 | [仓库 README](../README.md) |
-| 搞懂 Procedure、Task、Event、Resident 各自适用什么业务场景 | [运行模型](MODEL.md) |
-| 编写 `#[query]`、`#[mutation]`、`#[subscription]` 业务契约与生成客户端 | [Procedure 指南](PROCEDURE.md) |
-| 动手跟随 30 篇独立可运行工程学会全部常用功能 | [上手教程](guide/README.md) |
+| 跑起服务并调用第一个业务接口 | [快速上手](guide/README.md#快速上手) |
+| 添加数据库、登录、后台任务、实时推送或 Web 界面 | [按任务找教程](guide/README.md#按任务找教程) |
+| 选择 Procedure、Task、Event、Resident 或 Presence | [运行模型](MODEL.md)、[术语表](GLOSSARY.md) |
+| 查业务宏、API 规则、配置键或运行限制 | [Procedure 参考](PROCEDURE.md)、[参考概览](REFERENCE.md)、[配置参考](CONFIGURATION.md)、[容量与期限上限](LIMITS.md) |
+| 查看插件用途、feature、依赖与注册方式 | [官方插件接入指南](../crates/plugins/docs/README.md) |
+| 在线体验或在本地运行一个工程 | [案例与示例](../examples/README.md) |
+| 准备部署、增加实例或排查错误 | [部署指南](../deploy/README.md)、[扩容指南](SCALING.md)、[常见问题](guide/troubleshooting.md) |
 | 用 `ai create` 生成定制 `AGENTS.md`，用 `ai describe` 导出应用契约图谱给 AI 代理 | [运维命令的 AI 辅助开发](guide/04-commands.md#ai-辅助开发ai-describe-与-ai-create)、[Inspect 插件](../crates/plugins/docs/INSPECT.md) |
 | 用 `TestApp` 编写无需外部端口的 HTTP、Procedure、WebSocket、Task 与快照集成测试 | [HTTP 路由的自动化测试](guide/18-http.md#自动化测试)、[快照测试](guide/29-snapshot-tests.md)、[testing 说明](../crates/kxed/src/testing/README.md) |
 | 查找倒计时、跨时区整点开赛、Webhook 去重、单设备互斥与双人复核写法 | [场景配方](COOKBOOK.md) |
-| 查阅全部官方插件与内置能力的配置键、Feature 与合同索引 | [参考概览](REFERENCE.md)、[配置参考](CONFIGURATION.md) |
-| 运行单功能演示或完整后台示例工程 | [示例目录](../examples/README.md) |
-| 速查框架专有概念、类型定义与失败分类 | [术语表](GLOSSARY.md) |
 | 确认框架能力边界与进程级缺省行为 | [产品规格第 1.1 节](SPEC.md#11-能力边界)、[进程缺省行为](CONFIGURATION.md#进程缺省行为) |
 | 查阅跨实例互斥写法（命令单实例、请求去重、自定义锁、唯一任务） | [运维命令](guide/04-commands.md#写一条命令)、[任务去重](guide/10-tasks.md#去重与并发限制)、[Cache 句柄](../crates/plugins/docs/CACHE.md#cache-句柄) |
 

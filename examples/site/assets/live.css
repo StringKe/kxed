@@ -237,66 +237,7 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--kxed-success) 20%, transparent);
 }
 
-/* 首页 2×2 实时沙盒网格 */
-.site-home-live {
-  display: grid;
-  gap: var(--kxed-space-5);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.site-home-live-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--kxed-space-3);
-  min-width: 0;
-  padding: var(--kxed-space-5);
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius-md);
-  background: var(--kxed-surface);
-  box-shadow: var(--kxed-shadow-xs);
-}
-
-.site-home-live-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--kxed-space-2);
-}
-
-.site-live-badge {
-  padding: 2px var(--kxed-space-2);
-  border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius-sm);
-  background: var(--site-code-bar-bg);
-  color: var(--kxed-primary-text);
-  font-family: var(--kxed-font-mono);
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-medium);
-}
-
-.site-home-live-card > p {
-  margin: 0;
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-sm);
-  line-height: 1.62;
-}
-
-.site-home-live-card .site-demo {
-  flex: 1 1 auto;
-  margin: 0;
-  padding-top: var(--kxed-space-3);
-  border: 0;
-  border-top: 1px solid var(--kxed-divider);
-  border-radius: 0;
-  background: transparent;
-}
-
-.site-home-live-card .site-demo-stage {
-  padding: 0;
-}
-
 @media (max-width: 52rem) {
-  .site-home-live,
   .site-like-grid {
     grid-template-columns: minmax(0, 1fr);
   }

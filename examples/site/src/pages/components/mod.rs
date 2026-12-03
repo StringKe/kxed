@@ -17,7 +17,7 @@ use kxed::plugins::livecell::sdui::{
     MountCtx, RenderCtx, StreamItem, StreamSpec,
 };
 
-const TITLE: &str = "组件库 - kxed";
+const TITLE: &str = "SDUI 组件库 - kxed";
 const DESCRIPTION: &str = "在一个页面里实时体验 kxed 全部 SDUI 组件：Apache ECharts 6.1 全图谱、原生 Canvas 页面热力图、数据表格、层级树、表单字段、编辑器、布局与浮层。";
 
 pub struct ComponentsPage {
@@ -136,7 +136,7 @@ impl ComponentsPage {
             .child(
                 HtmlH1::new()
                     .class("site-components-title")
-                    .child(Html::text("SDUI 全组件实时展厅"))
+                    .child(Html::text("SDUI 组件库"))
                     .to_html(),
             )
             .child(

@@ -50,20 +50,6 @@ pub const HELP: &str = line_icon!(
     "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3\"/><path d=\"M12 17h.01\"/>"
 );
 
-pub const GLOBE: &str = line_icon!(
-    "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18\"/><path d=\"M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0 -18\"/>"
-);
-pub const CLOCK: &str =
-    line_icon!("<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>");
-pub const DATABASE: &str = line_icon!(
-    "<ellipse cx=\"12\" cy=\"5.5\" rx=\"8\" ry=\"3\"/><path d=\"M4 5.5v13c0 1.7 3.6 3 8 3s8 -1.3 8 -3v-13\"/><path d=\"M4 12c0 1.7 3.6 3 8 3s8 -1.3 8 -3\"/>"
-);
-pub const LAYOUT: &str = line_icon!(
-    "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M9 9v11\"/>"
-);
-pub const SHIELD: &str = line_icon!(
-    "<path d=\"M12 3l8 3v6c0 4.5 -3.2 7.9 -8 9c-4.8 -1.1 -8 -4.5 -8 -9v-6z\"/><path d=\"M9 12l2 2l4 -4\"/>"
-);
 pub const SERVER: &str = line_icon!(
     "<rect x=\"3\" y=\"4\" width=\"18\" height=\"6\" rx=\"1.5\"/><rect x=\"3\" y=\"14\" width=\"18\" height=\"6\" rx=\"1.5\"/><path d=\"M7 7h.01M7 17h.01\"/>"
 );

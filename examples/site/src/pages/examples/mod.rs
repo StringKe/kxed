@@ -1,27 +1,23 @@
-//! 示例栏目：顶部置顶三个在线可交互演示站，下方按 `examples/README.md` 的场景分类列出全部 24 个独立工程；
-//! 单个示例详情页见 [`ExamplePage`]。
-
 mod card;
 mod detail;
 
 pub use detail::ExamplePage;
 
 use super::{home::demo_showcase, search_event, Site};
-use crate::layout::{examples_sidebar, shell, Place, Shell};
+use crate::catalog::category_anchor;
+use crate::layout::{shell, Place, Shell};
 use crate::meta::PageMeta;
-use card::{card, clone_block};
+use card::card;
 use kxed::plugins::livecell::elements::{
-    HtmlArticle, HtmlDiv, HtmlH1, HtmlH2, HtmlP, HtmlSection, HtmlSpan, HtmlUl, ToHtml,
+    HtmlA, HtmlArticle, HtmlH1, HtmlH2, HtmlH3, HtmlLi, HtmlNav, HtmlP, HtmlSection, HtmlUl, ToHtml,
 };
 use kxed::plugins::livecell::sdui::{
     ComponentEvent, EventCtx, GlobalSearchState, HeadTag, Html, LiveComponent, LiveResult,
     RenderCtx,
 };
 
-const TITLE: &str = "示例与在线演示 - kxed";
-const LEAD: &str = "全部 24 个示例均只调用公开 API，涵盖接口契约、前后端分离与 SPA 托管、持久队列、实时状态、复式账本与分布式共识集群、插件组合与纯 Rust 管理后台。带在线演示的工程可直接在浏览器中登录操作。";
-pub(super) const RUN_NOTE: &str =
-    "示例共享本仓库的 Cargo workspace，首次在本地试跑前先克隆仓库并进入根目录：";
+const TITLE: &str = "案例与示例 - kxed";
+const LEAD: &str = "看看 kxed 能交付什么，再按任务选择可以在浏览器体验或本地复现的工程。";
 
 pub struct ExamplesPage {
     site: Site,
@@ -51,53 +47,61 @@ impl LiveComponent for ExamplesPage {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let catalog = &self.site.catalog;
-        let repository = &self.site.library.repository;
-        let sections = catalog
-            .categories()
-            .into_iter()
-            .map(|(category, examples)| {
-                HtmlSection::new()
-                    .class("site-example-category")
-                    .child(
-                        HtmlH2::new()
-                            .child(Html::text(category))
-                            .child(
-                                HtmlSpan::new()
-                                    .class("site-example-count")
-                                    .child(Html::text(&format!("{} 个工程", examples.len())))
-                                    .to_html(),
-                            )
-                            .to_html(),
-                    )
-                    .child(
-                        HtmlUl::new()
-                            .class("site-example-grid")
-                            .children(examples.iter().map(|example| card(example, repository)))
-                            .to_html(),
-                    )
-                    .to_html()
-            });
+        let groups = self.site.catalog.categories();
+        let jump_links = groups.iter().map(|(category, _)| {
+            HtmlLi::new()
+                .child(
+                    HtmlA::new()
+                        .href(format!("#{}", category_anchor(category)))
+                        .child(Html::text(category))
+                        .to_html(),
+                )
+                .to_html()
+        });
+        let sections = groups.iter().map(|(category, examples)| {
+            HtmlSection::new()
+                .class("site-example-category")
+                .child(
+                    HtmlH3::new()
+                        .id(category_anchor(category))
+                        .child(Html::text(category))
+                        .to_html(),
+                )
+                .child(
+                    HtmlUl::new()
+                        .class("site-example-list")
+                        .children(examples.iter().map(|example| card(example)))
+                        .to_html(),
+                )
+                .to_html()
+        });
         let main = HtmlArticle::new()
             .class("site-prose site-examples")
-            .child(HtmlH1::new().child(Html::text("示例与在线演示")).to_html())
+            .child(HtmlH1::new().child(Html::text("案例与示例")).to_html())
             .child(
                 HtmlP::new()
                     .class("site-lead")
                     .child(Html::text(LEAD))
                     .to_html(),
             )
+            .child(
+                HtmlA::new()
+                    .href("#example-directory")
+                    .child(Html::text("按任务找工程"))
+                    .to_html(),
+            )
             .child(demo_showcase(&self.site.demos))
             .child(
-                HtmlDiv::new()
-                    .class("site-example-clone-banner")
-                    .child(
-                        HtmlP::new()
-                            .class("site-example-run-note")
-                            .child(Html::text(RUN_NOTE))
-                            .to_html(),
-                    )
-                    .child(Html::dangerously_from_raw(clone_block(repository)))
+                HtmlH2::new()
+                    .id("example-directory")
+                    .child(Html::text("按任务找工程"))
+                    .to_html(),
+            )
+            .child(
+                HtmlNav::new()
+                    .class("site-example-jumps")
+                    .aria("label", "按任务选择示例")
+                    .child(HtmlUl::new().children(jump_links).to_html())
                     .to_html(),
             )
             .children(sections)
@@ -108,7 +112,7 @@ impl LiveComponent for ExamplesPage {
                 library: &self.site.library,
                 place: Place::Examples,
                 search: &self.search,
-                sidebar: Some(examples_sidebar(catalog, "/examples")),
+                sidebar: None,
                 main,
                 toc: &[],
             },

@@ -57,7 +57,7 @@ async fn index() -> &'static str {
 
 ## 验证
 
-第一次运行 `cargo run` 需要下载并编译约 280 个依赖包，普通开发机大约耗时 1 分钟，后续改代码重新编译只需几秒。在工程目录启动服务：
+首次运行会下载并编译依赖。在工程目录启动服务：
 
 ```bash run
 cargo run
@@ -85,7 +85,9 @@ ready
 - `GET /healthz` 是进程存活探针，只要进程还在运行就返回 `ok`。
 - `GET /readyz` 是流量就绪探针，所有依赖准备就绪后返回 `ready`，容器编排平台可直接拿这两个路径做健康检查。
 
-测试完成后在第一个终端按 `Ctrl-C` 即可停止服务。仓库里的 [examples/hello](../../examples/hello/README.md) 提供了同款示例，克隆仓库后可在根目录运行 `cargo run --locked -p kxed-example-hello` 直接体验。
+看到预期输出后，在第一个终端按 `Ctrl-C` 停止服务。接下来用一个 Rust 函数同时提供 REST 和 RPC 接口，见 [Procedure](02-procedures.md)。
+
+如需运行仓库中的同款工程，见[最小 HTTP 示例](../../examples/hello/README.md)。
 
 ## 固定工具链版本（可选）
 
@@ -104,7 +106,7 @@ channel = "1.98.1"
 
 ## 按需开启官方插件
 
-登录、安全限流、数据库、搜索等扩展功能都做成了可选的官方插件，需要哪个就在 `Cargo.toml` 的 `features` 里填上对应名字。例如同时开启安全防护与 Cookie 会话可写 `kxed = { version = "0.0.8-alpha", features = ["security", "session"] }`，全部可选功能见 [官方插件总表](../../crates/plugins/docs/README.md)。
+要接入登录、限流、数据库或搜索，请在 `Cargo.toml` 中开启对应 feature，再按手册注册插件。开启安全防护与 Cookie 会话时，可写 `kxed = { version = "0.0.8-alpha", features = ["security", "session"] }`。具体注册方法见[官方插件接入指南](../../crates/plugins/docs/README.md)。
 
 ## 常用开发约定
 
@@ -126,4 +128,4 @@ channel = "1.98.1"
 
 - [SPEC 第 2 节](../SPEC.md#2-应用依赖和入口)：`prelude` 导出清单与各功能模块路径
 - [配置参考的进程缺省行为](../CONFIGURATION.md#进程缺省行为)：零配置下的默认端口与目录约定
-- [官方插件总表](../../crates/plugins/docs/README.md)：所有官方插件的 feature 名称与功能说明
+- [官方插件接入指南](../../crates/plugins/docs/README.md)列出各插件的 feature 和接入方式。

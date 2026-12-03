@@ -59,30 +59,6 @@
     }
   }
 
-  function siteTabs(initial) {
-    return {
-      active: initial,
-      select: function (id) { this.active = id },
-      isSelected: function (id) { return this.active === id },
-      ariaSelected: function (id) { return this.active === id ? 'true' : 'false' },
-      tabKey: function (event) {
-        var list = event.currentTarget
-        var tabs = list ? Array.prototype.slice.call(list.querySelectorAll('[role="tab"]')) : []
-        var idx = tabs.indexOf(event.target)
-        if (idx < 0 || tabs.length < 2) return
-        var next = -1
-        if (event.key === 'ArrowRight') next = (idx + 1) % tabs.length
-        else if (event.key === 'ArrowLeft') next = (idx - 1 + tabs.length) % tabs.length
-        else if (event.key === 'Home') next = 0
-        else if (event.key === 'End') next = tabs.length - 1
-        if (next < 0) return
-        event.preventDefault()
-        tabs[next].focus()
-        tabs[next].click()
-      },
-    }
-  }
-
   function siteMobileToc() {
     return {
       open: false,
@@ -95,7 +71,6 @@
   document.addEventListener('alpine:init', function () {
     window.Alpine.data('siteCopy', siteCopy)
     window.Alpine.data('siteTheme', siteTheme)
-    window.Alpine.data('siteTabs', siteTabs)
     window.Alpine.data('siteMobileToc', siteMobileToc)
   })
 

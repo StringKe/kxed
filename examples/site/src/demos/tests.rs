@@ -231,7 +231,7 @@ async fn components_gallery_mounts_filters_and_handles_chart_and_overlay_events(
         .test("/components", Viewer::anonymous())
         .await
         .expect("mount /components");
-    page.assert_see("SDUI 全组件实时展厅");
+    page.assert_see("SDUI 组件库");
     page.assert_see("data-livecell-island-kind=\"kxed.echarts\"");
     page.assert_see("data-livecell-island-kind=\"kxed.heatmap-overlay\"");
     page.call("gallery_filter:charts", [])

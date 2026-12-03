@@ -1,18 +1,18 @@
-//! 内存全文搜索：每个查询词都须出现在同一页内；标题整句精确匹配的页面排在最前，其次为术语表词条与标题命中页。
+//! 内存全文搜索：先列对象和快捷词的精确结果，再按标题、术语词条、小节与正文命中排序。
 //! 其后按大区顺序（教程、概念在前，参考、架构在后）排列小节标题整词命中项与正文命中项（取完整命中句作摘要），同大区内词频高者靠前。
 
+mod discovery;
 mod snippet;
 
+pub use discovery::SiteSearch;
 pub use snippet::{fold, lead};
 
 use super::{Doc, Library};
-use kxed::plugins::livecell::sdui::{
-    GlobalSearchError, GlobalSearchSource, SearchQuery, SearchResult,
-};
+use crate::catalog::{Catalog, Example};
+use kxed::plugins::livecell::sdui::SearchResult;
 use snippet::{best, excerpt, gist};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 /// 一页最多列出的小节数，避免一个长文档占满结果面板。
 const SECTIONS_PER_DOC: usize = 3;
@@ -21,17 +21,19 @@ const BODY_PAGES_PER_DOC: usize = 3;
 /// 正文里词出现次数按这个数封顶，再多也不更相关。
 const COUNT_CAP: usize = 10;
 
-pub struct SiteSearch(pub Arc<Library>);
-
-impl GlobalSearchSource for SiteSearch {
-    async fn search(&self, query: &SearchQuery) -> Result<Vec<SearchResult>, GlobalSearchError> {
-        Ok(self.0.search(query.term(), query.limit()))
-    }
-}
-
 impl Library {
     pub fn search(&self, term: &str, limit: usize) -> Vec<SearchResult> {
-        let words: Vec<String> = fold(term).split_whitespace().map(str::to_owned).collect();
+        self.search_with_catalog(term, limit, None)
+    }
+
+    fn search_with_catalog(
+        &self,
+        term: &str,
+        limit: usize,
+        catalog: Option<&Catalog>,
+    ) -> Vec<SearchResult> {
+        let query = fold(term.trim());
+        let words: Vec<String> = query.split_whitespace().map(str::to_owned).collect();
         if words.is_empty() {
             return Vec::new();
         }
@@ -40,9 +42,12 @@ impl Library {
             .iter()
             .enumerate()
             .flat_map(|(index, doc)| {
+                let example = catalog
+                    .filter(|_| doc.section.is_none())
+                    .and_then(|catalog| catalog.get(&doc.title));
                 term_hit(index, doc, &words)
                     .into_iter()
-                    .chain(hit(index, doc, &words))
+                    .chain(hit(index, doc, &words, example))
             })
             .collect();
         hits.sort_by_key(Hit::order);
@@ -50,7 +55,8 @@ impl Library {
         let mut by_document: HashMap<&str, usize> = HashMap::new();
         // 多页包含同一引导短句时，命中词所在的短句相同就只列最靠前的一页。
         let mut sentences: HashSet<String> = HashSet::new();
-        hits.into_iter()
+        let ranked = hits
+            .into_iter()
             .filter(|hit| {
                 if hit.rank < BODY {
                     return true;
@@ -63,7 +69,12 @@ impl Library {
                             .insert(gist(result.description_text().unwrap_or_default(), &words))
                     })
             })
-            .flat_map(|hit| hit.results)
+            .flat_map(|hit| hit.results);
+        let mut seen = HashSet::new();
+        discovery::direct(self, query.trim_matches('`'))
+            .into_iter()
+            .chain(ranked)
+            .filter(|result| seen.insert(result.url().to_owned()))
             .take(limit)
             .collect()
     }
@@ -136,8 +147,18 @@ fn term_hit<'a>(index: usize, doc: &'a Doc, words: &[String]) -> Option<Hit<'a>>
     })
 }
 
-fn hit<'a>(index: usize, doc: &'a Doc, words: &[String]) -> Option<Hit<'a>> {
-    let heading = fold(&doc.heading_text());
+fn hit<'a>(
+    index: usize,
+    doc: &'a Doc,
+    words: &[String],
+    example: Option<&Example>,
+) -> Option<Hit<'a>> {
+    let label = example.map(|example| fold(&example.title));
+    let mut heading = fold(&doc.heading_text());
+    if let Some(label) = &label {
+        heading.push(' ');
+        heading.push_str(label);
+    }
     let appears = |word: &str| {
         heading.contains(word) || doc.headings.contains(word) || doc.lower.contains(word)
     };
@@ -170,28 +191,47 @@ fn hit<'a>(index: usize, doc: &'a Doc, words: &[String]) -> Option<Hit<'a>> {
             results,
         })
     };
-    let entry = |url: String, title: &str| SearchResult::new(title, url).group(doc.trail.clone());
+    let group = example.map(|example| format!("示例 · {}", example.category));
+    let visible_title =
+        || example.map_or_else(|| doc.display_title(), |example| example.title.clone());
+    let entry = |url: String, title: &str| {
+        SearchResult::new(title, url).group(group.as_deref().unwrap_or(&doc.trail))
+    };
     let (strong, weak) = section_hits(doc, words, &entry);
     let own = fold(&doc.title);
+    let names = [Some(own.as_str()), label.as_deref()];
     // 子页的标题命中要求小节自己的名字里有整词，只靠整篇文档名命中的子页不算，否则搜文档名会列出它的每一页。
     let title_hit = words
         .iter()
         .all(|word| heading.contains(word.as_str()) || heading.contains(bare_token(word)))
-        && words
-            .iter()
-            .any(|word| whole_word(&own, word) || whole_word(&own, bare_token(word)));
+        && words.iter().any(|word| {
+            names
+                .into_iter()
+                .flatten()
+                .any(|name| whole_word(name, word) || whole_word(name, bare_token(word)))
+        });
     if title_hit {
-        let summary = lead(&doc.text).unwrap_or_else(|| doc.doc_title.clone());
-        let mut results = vec![entry(doc.route.clone(), &doc.display_title()).description(summary)];
+        let summary = example.map_or_else(
+            || lead(&doc.text).unwrap_or_else(|| doc.doc_title.clone()),
+            |example| example.summary.clone(),
+        );
+        let mut results = vec![entry(doc.route.clone(), &visible_title()).description(summary)];
         results.extend(strong);
         let bare_joined = words
             .iter()
             .map(|word| bare_token(word))
             .collect::<Vec<_>>()
             .join(" ");
-        let tier = if own == words.join(" ") || own == bare_joined {
+        let joined = words.join(" ");
+        let tier = if names
+            .into_iter()
+            .flatten()
+            .any(|name| name == joined || name == bare_joined)
+        {
             0
-        } else if own.starts_with(words[0].as_str()) || own.starts_with(bare_token(&words[0])) {
+        } else if names.into_iter().flatten().any(|name| {
+            name.starts_with(words[0].as_str()) || name.starts_with(bare_token(&words[0]))
+        }) {
             1
         } else {
             2
@@ -219,7 +259,7 @@ fn hit<'a>(index: usize, doc: &'a Doc, words: &[String]) -> Option<Hit<'a>> {
         Some(sentence) => make(
             BODY,
             0,
-            vec![entry(doc.route.clone(), &doc.display_title()).description(sentence)],
+            vec![entry(doc.route.clone(), &visible_title()).description(sentence)],
         ),
         // 词只在小节标题里作为词的一部分出现（owner 之于 ownership）：仍列出，但排在正文命中之后。
         None if !weak.is_empty() => make(BODY, 1, weak),

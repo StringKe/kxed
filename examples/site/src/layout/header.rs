@@ -88,44 +88,19 @@ fn site_nav(shell: &Shell<'_>) -> Html {
         }
         link.to_html()
     };
-    let in_sec = |k: &str| matches!(shell.place, Place::Section(open) if open.key == k);
+    let plugins = matches!(shell.place, Place::Section(section) if section.key == "plugins");
     let in_docs = matches!(shell.place, Place::Docs)
-        || matches!(shell.place, Place::Section(open) if !matches!(open.key.as_str(), "tutorial" | "concepts" | "reference"));
-    let route_or = |key: &str, fallback: &'static str| {
-        shell
-            .library
-            .section_by_key(key)
-            .map_or(fallback, |section| section.landing.as_str())
-    };
+        || matches!(shell.place, Place::Components | Place::Section(_)) && !plugins;
     HtmlNav::new()
         .class("site-nav")
         .aria("label", "主导航")
+        .child(link("文档", "/docs", in_docs))
         .child(link(
-            "教程",
-            route_or("tutorial", "/docs/guide"),
-            in_sec("tutorial"),
-        ))
-        .child(link(
-            "概念",
-            route_or("concepts", "/docs/concepts"),
-            in_sec("concepts"),
-        ))
-        .child(link(
-            "参考",
-            route_or("reference", "/docs/reference"),
-            in_sec("reference"),
-        ))
-        .child(link(
-            "组件库",
-            "/components",
-            matches!(shell.place, Place::Components),
-        ))
-        .child(link("文档总览", "/docs", in_docs))
-        .child(link(
-            "示例",
+            "案例与示例",
             "/examples",
             matches!(shell.place, Place::Examples),
         ))
+        .child(link("插件", "/plugins", plugins))
         .to_html()
 }
 
@@ -139,11 +114,8 @@ fn drawer(ctx: &RenderCtx<'_>, shell: &Shell<'_>) -> Html {
         .extra_classes
         .push(Closure::value("site-menu-button".to_owned()));
     let body = Html::fragment([
-        sidebar::sections_nav(shell.library, shell.place),
-        shell
-            .sidebar
-            .clone()
-            .unwrap_or_else(|| sidebar::docs_home_sidebar(shell.library)),
+        sidebar::sections_nav(shell.place),
+        shell.sidebar.clone().unwrap_or_default(),
     ]);
     ctx.render(
         Drawer::make("docs-nav")
@@ -162,13 +134,14 @@ const SUGGESTED: [&str; 4] = [
     "docs/CONFIGURATION.md",
 ];
 
-const QUICK_QUERIES: [&str; 6] = [
+const QUICK_QUERIES: [&str; 7] = [
     "#[query]",
     "#[task]",
     "#[resident]",
     "database.url",
     "Fly",
     "集群扩容",
+    "验证码",
 ];
 
 pub fn suggested() -> impl Iterator<Item = &'static str> {
@@ -244,7 +217,7 @@ fn search_trigger() -> Html {
         .r#type("button")
         .class("site-search-trigger")
         .aria("haspopup", "dialog")
-        .aria("label", "搜索文档")
+        .aria("label", "搜索全站")
         .attr("x-on:click", "show()")
         .child(
             HtmlSpan::new()
@@ -255,7 +228,7 @@ fn search_trigger() -> Html {
         .child(
             HtmlSpan::new()
                 .class("site-search-label")
-                .child(Html::text("搜索文档、#[query]、配置键与插件..."))
+                .child(Html::text("搜索教程、插件、示例或配置键"))
                 .to_html(),
         )
         .child(
@@ -275,8 +248,8 @@ fn search_trigger() -> Html {
 pub fn search_modal(ctx: &RenderCtx<'_>, library: &Library, search: &GlobalSearchState) -> Html {
     let input = ctx.render(
         GlobalSearch::make(search)
-            .label("搜索文档")
-            .placeholder("输入关键词，如 #[query]、database.url、SeaORM 或报错信息")
+            .label("搜索全站")
+            .placeholder("例如 OTP、集群扩容、database.url")
             .debounce(Duration::from_millis(120))
             .hint_message("按大区与分组实时列出命中的标题、小节与正文")
             .empty_message("没有找到直接匹配的条目，可以换个短词或点击下方推荐关键词"),
@@ -291,7 +264,7 @@ pub fn search_modal(ctx: &RenderCtx<'_>, library: &Library, search: &GlobalSearc
         .class("site-search-dialog")
         .role("dialog")
         .aria("modal", "true")
-        .aria("label", "搜索文档")
+        .aria("label", "搜索全站")
         .attr("x-on:click", "pick($event)")
         .attr("x-on:keydown.capture", "dialogKey($event)")
         .child(input)

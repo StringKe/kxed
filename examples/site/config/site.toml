@@ -11,5 +11,5 @@ url = "https://foundation.kxed.dev"
 
 [[demos]]
 example = "fly-tenant"
-url = "https://tenant.kxed.dev"
+url = "https://tenant.kxed.dev/account/login"
 note = "演示账户 alice（acme 租户管理员），密码 tenant-demo-2026。容器休眠后数据回到种子状态。"

@@ -75,6 +75,20 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -G -H "authorizati
 cargo test --locked -p kxed-example-procedure-cluster
 ```
 
+## 一次接管实录
+
+2026-12-03 在本机用同一个可执行文件启动两个进程。任务在 PID `70836` 开始后终止该进程。以下摘录合并了执行日志、进程状态和 HTTP 查询结果，时间为 UTC。
+
+```text
+12:41:42.392  start import 70836
+12:41:42.401  process 70836 exited (SIGKILL)
+12:41:43.923  start import 70842
+12:41:44.008  done import 70842
+12:41:44.008  HTTP 200 {"status":"succeeded","output":70842}
+```
+
+任务由 PID `70842` 完成，日志中只有一条 `done`。重新运行时进程号与时间会变化。
+
 ## 关键源码
 
 | 文件 | 职责 |

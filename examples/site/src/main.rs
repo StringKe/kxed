@@ -69,6 +69,10 @@ async fn main() -> kxed::Result<()> {
             let docs = docs.clone();
             move || DocPage::new(docs.clone())
         })?
+        .cacheable_page("/plugins", {
+            let docs = docs.clone();
+            move || DocPage::new(docs.clone())
+        })?
         .cacheable_page("/docs/{*path}", move || DocPage::new(docs.clone()))?
         .cacheable_page("/examples", move || ExamplesPage::new(examples.clone()))?
         .cacheable_page("/examples/{name}", move || {

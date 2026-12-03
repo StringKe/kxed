@@ -110,10 +110,6 @@ fn view(library: &Library) -> Html {
     HtmlArticle::new()
         .class("site-prose site-landing site-missing")
         .child(head)
-        .child(landing::block(
-            "按分区浏览",
-            "site-card-grid",
-            landing::section_cards(library),
-        ))
+        .child(landing::reference_sections(library))
         .to_html()
 }

@@ -1,128 +1,117 @@
-//! 首页与示例页共用的在线演示橱窗。
-
-use crate::library::example_route;
+use crate::brand::{SCREEN_DARK, SCREEN_LIGHT};
+use crate::config::Demo;
 use kxed::plugins::livecell::elements::{
-    HtmlA, HtmlCode, HtmlDiv, HtmlH2, HtmlH3, HtmlLi, HtmlP, HtmlSection, HtmlSpan, HtmlUl, ToHtml,
+    HtmlA, HtmlDiv, HtmlH2, HtmlH3, HtmlImg, HtmlP, HtmlSection, ToHtml,
 };
 use kxed::plugins::livecell::sdui::Html;
 
-pub fn demo_showcase(demos: &[crate::config::Demo]) -> Html {
-    if demos.is_empty() {
-        return Html::default();
-    }
-    let cards = demos.iter().map(|demo| {
-        let (title, summary, tags): (&str, &str, &[&str]) = match demo.example.as_str() {
-            "full-admin" => (
-                "电商与运营管理后台",
-                "完整演示商品、订单、客户 CRUD、近 30 天销售分析图表、队列与死信监控、请求调试及 TOTP 两步登录。",
-                &["Fly", "SeaORM", "队列看板", "TOTP"],
-            ),
-            "fly-tenant" => (
-                "多租户 SaaS 协作后台",
-                "演示租户隔离作用域 #[tenant]、成员邀请与角色管理、对象级权限控制及跨页面即时通知推送。",
-                &["多租户", "RBAC", "Procedure", "实时通知"],
-            ),
-            "livecell-foundation" => (
-                "Livecell 协议与底座体验站",
-                "演示纯 Rust 服务端状态同步、WebSocket/POST 传输回退、跨页面 DOM Morph 导航、面板布局及流式直传；完整 SDUI 组件画廊见官网 /components。",
-                &["Livecell", "DOM Morph", "直传上传", "无障碍"],
-            ),
-            other => (other, "可直接在线操作的完整示例部署。", &["kxed", "Livecell"]),
-        };
-        let chips = tags.iter().map(|tag| {
-            HtmlSpan::new()
-                .class("site-demo-chip")
-                .child(Html::text(tag))
-                .to_html()
-        });
-        let mut card = HtmlLi::new()
-            .class("site-demo-card")
-            .child(
-                HtmlDiv::new()
-                    .class("site-demo-card-head")
-                    .child(
-                        HtmlH3::new()
-                            .class("site-demo-card-title")
-                            .child(Html::text(title))
-                            .to_html(),
-                    )
-                    .child(
-                        HtmlCode::new()
-                            .class("site-demo-card-slug")
-                            .child(Html::text(&demo.example))
-                            .to_html(),
-                    )
-                    .to_html(),
-            )
-            .child(
-                HtmlP::new()
-                    .class("site-demo-card-text")
-                    .child(Html::text(summary))
-                    .to_html(),
-            )
-            .child(
-                HtmlDiv::new()
-                    .class("site-demo-chips")
-                    .children(chips)
-                    .to_html(),
-            );
-        if let Some(note) = &demo.note {
-            card = card.child(
-                HtmlP::new()
-                    .class("site-demo-card-note")
-                    .child(Html::text(note))
-                    .to_html(),
-            );
-        }
-        card.child(
+pub fn demo_showcase(demos: &[Demo]) -> Html {
+    HtmlSection::new()
+        .class("site-home-section site-case-section")
+        .child(
+            HtmlH2::new()
+                .class("site-case-heading")
+                .child(Html::text("精选案例"))
+                .to_html(),
+        )
+        .child(admin_case(demos))
+        .child(
             HtmlDiv::new()
-                .class("site-demo-card-actions")
-                .child(
-                    HtmlA::new()
-                        .class("site-button site-button-primary")
-                        .href(demo.url.clone())
-                        .attr("rel", "noopener")
-                        .child(Html::text("打开在线演示"))
-                        .to_html(),
-                )
-                .child(
-                    HtmlA::new()
-                        .class("site-button")
-                        .href(example_route(&demo.example))
-                        .data("livecell-navigate", "")
-                        .child(Html::text("示例说明与源码"))
-                        .to_html(),
-                )
+                .class("site-related-cases")
+                .child(case_link(
+                    "/examples/site",
+                    "kxed 官网与文档站",
+                    "用 kxed 提供本文档站、全文搜索和交互演示。查看官网怎样缓存匿名首屏和按需挂载交互。",
+                ))
+                .child(case_link(
+                    "/examples/procedure-cluster",
+                    "双实例任务接管",
+                    "用同一个可执行文件启动两个实例，验证正在执行的任务怎样由存活实例接管。",
+                ))
                 .to_html(),
         )
         .to_html()
-    });
-    HtmlSection::new()
-        .class("site-home-section")
+}
+
+fn admin_case(demos: &[Demo]) -> Html {
+    let mut actions = HtmlDiv::new().class("site-actions");
+    if let Some(demo) = demos.iter().find(|demo| demo.example == "full-admin") {
+        actions = actions.child(
+            HtmlA::new()
+                .class("site-button site-button-primary")
+                .href(demo.url.clone())
+                .child(Html::text("打开在线演示"))
+                .to_html(),
+        );
+    }
+    let image = |src: &str, class: &str| {
+        HtmlImg::new()
+            .class(class.to_owned())
+            .src(src.to_owned())
+            .alt("电商后台分析页的销售指标与趋势图")
+            .attr("loading", "lazy")
+            .width(2848)
+            .height(1250)
+            .to_html()
+    };
+    HtmlDiv::new()
+        .class("site-main-case")
         .child(
             HtmlDiv::new()
-                .class("site-section-head")
+                .class("site-main-case-copy")
                 .child(
-                    HtmlH2::new()
-                        .class("site-home-heading")
-                        .child(Html::text("在线演示应用"))
+                    HtmlH3::new()
+                        .child(Html::text("电商运营后台"))
                         .to_html(),
                 )
                 .child(
                     HtmlP::new()
-                        .class("site-section-sub")
                         .child(Html::text(
-                            "三个真实部署在生产容器上的完整示例应用，免本地编译即可直接在浏览器里登录体验。",
+                            "在 Fly 后台管理商品和订单、执行发货并查看销售报表。四种导航布局共用同一套 Rust 业务代码。",
                         ))
+                        .to_html(),
+                )
+                .child(
+                    actions
+                        .child(
+                            HtmlA::new()
+                                .class("site-button")
+                                .href("/examples/full-admin")
+                                .data("livecell-navigate", "")
+                                .child(Html::text("案例说明与源码"))
+                                .to_html(),
+                        )
                         .to_html(),
                 )
                 .to_html(),
         )
         .child(
-            HtmlUl::new()
-                .class("site-demo-showcase")
-                .children(cards)
+            HtmlA::new()
+                .class("site-feature-screen")
+                .href("/examples/full-admin")
+                .data("livecell-navigate", "")
+                .aria("label", "查看电商运营后台案例")
+                .child(image(SCREEN_LIGHT, "site-screen-light"))
+                .child(image(SCREEN_DARK, "site-screen-dark"))
                 .to_html(),
         )
+        .to_html()
+}
+
+fn case_link(href: &str, title: &str, summary: &str) -> Html {
+    HtmlDiv::new()
+        .class("site-related-case")
+        .child(
+            HtmlH3::new()
+                .child(
+                    HtmlA::new()
+                        .href(href.to_owned())
+                        .data("livecell-navigate", "")
+                        .child(Html::text(title))
+                        .to_html(),
+                )
+                .to_html(),
+        )
+        .child(HtmlP::new().child(Html::text(summary)).to_html())
         .to_html()
 }

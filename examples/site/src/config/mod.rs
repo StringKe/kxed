@@ -115,6 +115,8 @@ pub struct NavPage {
     /// 总览页里读完这一篇得到什么。
     #[serde(default)]
     pub outcome: String,
+    #[serde(default)]
+    pub features: Vec<String>,
 }
 
 /// 已列出的页面：仓库路径与路由各自唯一。
@@ -171,9 +173,11 @@ fn check_landing(
     landings: &mut HashSet<String>,
 ) -> Result<(), String> {
     let landing = section.landing_route();
-    if !landing.starts_with("/docs/") || listed.routes.contains(&landing) {
+    let supported =
+        landing.starts_with("/docs/") || (section.key == "plugins" && landing == "/plugins");
+    if !supported || listed.routes.contains(&landing) {
         return Err(format!(
-            "section {}: landing {landing} must be a /docs/ route no document uses",
+            "section {}: landing {landing} must be a supported route no document uses",
             section.key
         ));
     }

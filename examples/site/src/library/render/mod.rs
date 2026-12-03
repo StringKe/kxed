@@ -9,8 +9,8 @@ mod slug;
 mod terms;
 mod types;
 
+pub use code::code_block;
 use code::Fence;
-pub use code::{code_block, diagram};
 pub use demo::{pieces, Piece};
 pub use slug::{escape, PartNames};
 pub use types::{Chunk, DemoBlock, Part, Rendered, Term, TocEntry};

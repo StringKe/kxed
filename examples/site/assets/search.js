@@ -1,7 +1,8 @@
 // kxed.dev 的全局搜索弹窗：开合焦点管理、键盘上下移动自动滚入可视区、空态推荐直达与关键词高亮。
 ;(function () {
-  var RESELECT_MS = 800
-  var reselect = null
+  var returnFocus = null
+  var suggestIdx = -1
+  var openedAt = null
 
   function typing(target) {
     if (!(target instanceof Element)) return false
@@ -20,14 +21,15 @@
     return document.querySelector('.site-search-overlay') !== null && document.documentElement.classList.contains('site-search-locked')
   }
 
-  function focusInput(tries) {
+  function focusInput(tries, select) {
+    if (!searchOpen()) return
     var input = inputEl()
-    if (input && input.getClientRects().length > 0) {
+    if (input && window.getComputedStyle(input).visibility === 'visible') {
       input.focus()
-      input.select()
+      if (select) input.select()
       if (document.activeElement === input) return
     }
-    if (tries > 0) window.setTimeout(function () { focusInput(tries - 1) }, 16)
+    if (tries > 0) window.setTimeout(function () { focusInput(tries - 1, select) }, 16)
   }
 
   function suggestLinks() {
@@ -83,54 +85,42 @@
   }
 
   function siteSearch() {
-    var returnFocus = null
-    var suggestIdx = -1
     return {
-      open: false,
       show: function () {
-        if (this.open) return
+        if (searchOpen()) return
         returnFocus = document.activeElement
-        suggestIdx = -1
-        setSuggestActive(-1)
-        this.open = true
+        openedAt = pageLocation()
         document.documentElement.classList.add('site-search-locked')
         this.$nextTick(function () {
-          focusInput(40)
-          var input = inputEl()
-          reselect = input && input.value ? { value: input.value, until: Date.now() + RESELECT_MS } : null
+          focusInput(40, true)
+          highlightResults()
         })
       },
       hide: function () {
-        if (!this.open) return
-        this.open = false
-        suggestIdx = -1
-        setSuggestActive(-1)
-        document.documentElement.classList.remove('site-search-locked')
-        if (returnFocus && typeof returnFocus.focus === 'function' && returnFocus.isConnected) returnFocus.focus()
-        else if (document.activeElement instanceof HTMLElement && this.$root.contains(document.activeElement)) document.activeElement.blur()
-        returnFocus = null
+        closeSearch(true)
       },
       hotkey: function (event) {
-        if (this.open && event.key === 'Tab') {
+        var open = searchOpen()
+        if (open && event.key === 'Tab') {
           var dialog = dialogEl()
           if (!dialog || !dialog.contains(document.activeElement)) trapTab(event)
           return
         }
         var key = typeof event.key === 'string' ? event.key.toLowerCase() : ''
-        if (key === 'escape' && this.open) {
+        if (key === 'escape' && open) {
           event.preventDefault()
           this.hide()
         } else if (key === 'k' && (event.metaKey || event.ctrlKey)) {
           event.preventDefault()
-          if (this.open) this.hide()
+          if (open) this.hide()
           else this.show()
-        } else if (key === '/' && !this.open && !typing(event.target)) {
+        } else if (key === '/' && !open && !typing(event.target)) {
           event.preventDefault()
           this.show()
         }
       },
       dialogKey: function (event) {
-        if (!this.open) return
+        if (!searchOpen()) return
         if (event.key === 'Tab') {
           trapTab(event)
           return
@@ -185,6 +175,28 @@
     }
   }
 
+  function pageLocation() {
+    return window.location.pathname + window.location.search
+  }
+
+  function closeSearch(restoreFocus) {
+    if (openedAt === null) return
+    var dialog = dialogEl()
+    var focused = document.activeElement
+    suggestIdx = -1
+    setSuggestActive(-1)
+    openedAt = null
+    document.documentElement.classList.remove('site-search-locked')
+    var anchor = returnFocus instanceof HTMLElement && returnFocus.isConnected && returnFocus !== document.body
+      ? returnFocus : document.querySelector('button.site-search-trigger')
+    if (restoreFocus && anchor instanceof HTMLElement) {
+      anchor.focus()
+    } else if (focused instanceof HTMLElement && dialog && dialog.contains(focused)) {
+      focused.blur()
+    }
+    returnFocus = null
+  }
+
   document.addEventListener('alpine:init', function () {
     window.Alpine.data('siteSearch', siteSearch)
   })
@@ -222,18 +234,22 @@
     node.replaceChildren(fragment)
   }
 
-  window.addEventListener('kxed:page.changed', function () {
-    document.documentElement.classList.remove('site-search-locked')
+  // 匿名缓存首屏首次挂载也会更换 page ID。只有 URL 变化才结束搜索。
+  function syncPage() {
+    if (openedAt !== null && openedAt !== pageLocation()) closeSearch(false)
+  }
+
+  window.addEventListener('popstate', syncPage)
+  window.addEventListener('kxed:message.received', function () {
+    syncPage()
+    if (searchOpen()) highlightResults()
   })
-  window.addEventListener('kxed:message.received', highlightResults)
   window.addEventListener('kxed:morph.updated', function () {
     if (!searchOpen()) return
     var dialog = dialogEl()
     var panel = dialog && dialog.querySelector('.kxed-global-search-panel')
     if (panel && panel.children.length > 0 && panel.style.display === 'none') panel.style.display = ''
-    if (document.activeElement === document.body) focusInput(5)
-    var input = inputEl()
-    if (reselect && input && Date.now() < reselect.until && input.value === reselect.value) input.select()
+    if (document.activeElement === document.body) focusInput(5, false)
     highlightResults()
   })
 })()

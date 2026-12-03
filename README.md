@@ -121,7 +121,7 @@ kxed = { version = "0.0.8-alpha", features = ["security", "auth", "session", "se
 | 服务端驱动 UI（Livecell / SDUI）与 Fly 后台 | 纯服务端 Rust 编写实时局部更新页面，内置声明式表单、数据表格、统计图表（含漏斗与热力图）、`JsIsland` 前端孤岛桥接与双主题令牌系统；Fly 提供多租户 RBAC、TOTP 登录、个人 API Token 自助页与可插拔 CSV/XLSX 导入导出，无需前端打包工具链 | [Livecell](crates/livecell/README.md)、[SDUI](crates/livecell/docs/SDUI.md)、[Fly 后台](crates/livecell/docs/FLY.md) |
 | 前后端分离、多语言 SSR 与 SEO/GEO | 内置 PHP/Blade 风格多语言模板 SSR（`t()` / `csrf_field()` / 官方插件桥接 / 局部刷新 / 单二进制嵌入）、CSR SPA 首屏 `<head>` 与初始态注入、`robots.txt` / `llms.txt` / JSON-LD / `accepts_markdown` 原语、单文件 Vite 插件及 `@stringke/game-framework-{core,pixi,web}` | [模板手册](crates/plugins/docs/TEMPLATES.md)、[HTTP 参考](docs/HTTP.md)、[Vite 集成教程](docs/guide/31-frontend-vite.md) |
 | 状态机、复式账本、增量预聚合与 Raft 共识 | 提供带守卫与幂等重放的持久化状态机、两阶段预留复式账本、基于 SeaORM 强类型派生宏的 5 分钟刻度增量预聚合引擎，以及内置 WAL 与快照的 Raft 复制状态机 | [状态机](docs/guide/26-state-machine.md)、[复式账本](docs/guide/27-ledger.md)、[增量预聚合](docs/guide/30-rollups.md)、[Raft 共识](docs/guide/28-consensus.md) |
-| 通用工具库 `kxed-utils` 与 36 个官方插件 | `kxed-utils` 提供零运行时依赖的编码、压缩、加解密、ID、LRU/图算法、重试与脱敏能力；按需开启 Security、Auth、Authz、Session、SeaORM、Redis、Cache、Search、Notify、Mail（SMTP/IMAP/POP3）、Object Store、HTTP Client、Spreadsheet、Rollups、Device、Batch Ingest 等 36 个插件 | [通用工具库](crates/utils/README.md)、[官方插件总表](crates/plugins/docs/README.md)、[Plugin 开发](crates/core/docs/PLUGIN.md) |
+| 通用工具库 `kxed-utils` 与官方插件 | `kxed-utils` 提供编码、压缩、加解密、ID、图算法、重试与脱敏。按需接入认证、数据库、缓存、搜索、邮件、对象存储和数据处理插件 | [通用工具库](crates/utils/README.md)、[官方插件接入指南](crates/plugins/docs/README.md)、[插件开发](crates/core/docs/PLUGIN.md) |
 | 内置运维与 AI 自省 CLI | 编译产物自带 `routes`、`rpc list/describe`、`config check`、`migrate`、`task dead` 等运维子命令；`ai create`、`ai describe --json` 与 `InspectPlugin` MCP 接口直接向 AI 编码代理输出项目契约与慢 SQL 诊断；`TestApp` 免外部端口完成全栈集成测试 | [运维命令与 AI 自省](docs/guide/04-commands.md)、[测试工具](crates/kxed/src/testing/README.md) |
 
 编译产出的应用二进制常用内建命令速查：
@@ -163,7 +163,7 @@ sequenceDiagram
 
 | 目录 | 职责说明 | 索引入口 |
 | --- | --- | --- |
-| `crates/` | 9 个可发布核心与聚合包（连同 `third_party/` 共 13 个可发布包）：`duration`、`i18n`、`macros`、`utils`（`kxed-utils` 通用工具库）、`core`、`livecell`（引擎/SDUI/Fly）、`runtime`（6 大运行时能力）、`plugins`（36 个官方插件）与主包 `kxed` | [仓库布局](docs/LAYOUT.md)、[通用工具库](crates/utils/README.md)、[官方插件总表](crates/plugins/docs/README.md) |
+| `crates/` | 9 个可发布核心与聚合包（连同 `third_party/` 共 13 个可发布包）：`duration`、`i18n`、`macros`、`utils`（`kxed-utils` 通用工具库）、`core`、`livecell`（引擎/SDUI/Fly）、`runtime`（6 大运行时能力）、`plugins` 与主包 `kxed` | [仓库布局](docs/LAYOUT.md)、[通用工具库](crates/utils/README.md)、[官方插件接入指南](crates/plugins/docs/README.md) |
 | `third_party/` | 4 个第 0~1 层上游改名直接依赖发布包与本地补丁副本 | [上游副本说明](third_party/README.md) |
 | `examples/` | 24 个可独立运行的完整示例工程（含官网 `examples/site`、`web-spa` 前后端分离、复式账本集群与多租户管理后台） | [示例总览](examples/README.md) |
 | `packages/` | 通用前端游戏框架 `@stringke/game-framework-{core,pixi,web}`（经 GitHub Packages `@stringke` 发布），支持 Web、`kxed-tauri` 与移动端 | [core](packages/game-framework-core/README.md)、[pixi](packages/game-framework-pixi/README.md)、[web](packages/game-framework-web/README.md) |

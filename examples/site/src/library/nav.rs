@@ -66,6 +66,7 @@ pub(super) struct Entry<'a> {
     pub contract: bool,
     pub summary: &'a str,
     pub outcome: &'a str,
+    pub features: &'a [String],
 }
 
 /// 导航里的发布条目，加上按路径排序的示例 README；导航里缺源文件的条目跳过。
@@ -87,6 +88,7 @@ pub(super) fn entries<'a>(
                         contract: section.contract,
                         summary: &page.summary,
                         outcome: &page.outcome,
+                        features: &page.features,
                     });
                 }
             }
@@ -107,6 +109,7 @@ pub(super) fn entries<'a>(
         contract: false,
         summary: "",
         outcome: "",
+        features: &[],
     }));
     entries
 }

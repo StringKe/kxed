@@ -1,59 +1,64 @@
-//! 示例目录里的一张卡，以及示例页共用的源码链接与克隆块。
-
-use crate::catalog::{clone_command, Example};
-use crate::library::{code_block, example_route};
-use kxed::plugins::livecell::elements::{HtmlA, HtmlDiv, HtmlLi, HtmlP, HtmlSpan, ToHtml};
+use crate::catalog::Example;
+use crate::library::example_route;
+use kxed::plugins::livecell::elements::{HtmlA, HtmlDiv, HtmlH4, HtmlLi, HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::Html;
 
-pub fn source_url(repository: &str, example: &Example) -> String {
+pub(super) const LOCAL_RUN: &str = "example-local";
+pub(super) const ONLINE_DEMO: &str = "example-online";
+
+pub(super) fn source_url(repository: &str, example: &Example) -> String {
     format!("{repository}/tree/main/examples/{}", example.name)
 }
 
-pub fn clone_block(repository: &str) -> String {
-    code_block("bash", &clone_command(repository))
-}
-
-pub fn card(example: &Example, repository: &str) -> Html {
-    let mut meta = HtmlDiv::new().class("site-example-meta").child(
-        HtmlSpan::new()
-            .class("site-example-tag")
-            .child(Html::text(&format!("端口 {}", example.ports)))
-            .to_html(),
-    );
+pub(super) fn card(example: &Example) -> Html {
+    let route = example_route(&example.name);
+    let mut actions = HtmlDiv::new().class("site-example-actions");
     if let Some(demo) = &example.demo {
-        meta = meta.child(
+        let (href, label) = if demo.note.is_some() {
+            (format!("{route}#{ONLINE_DEMO}"), "演示与登录说明")
+        } else {
+            (demo.url.clone(), "在线体验")
+        };
+        actions = actions.child(
             HtmlA::new()
-                .class("site-example-tag site-example-demo")
-                .href(demo.url.clone())
-                .attr("rel", "noopener")
-                .child(Html::text("在线演示"))
+                .href(href)
+                .class("site-example-open")
+                .aria("label", format!("{label} {}", example.title))
+                .child(Html::text(label))
                 .to_html(),
         );
     }
-    meta = meta.child(
-        HtmlA::new()
-            .class("site-example-source")
-            .href(source_url(repository, example))
-            .attr("rel", "noopener")
-            .child(Html::text("源码 ->"))
-            .to_html(),
-    );
+    let run = HtmlA::new()
+        .href(format!("{route}#{LOCAL_RUN}"))
+        .class("site-example-open")
+        .aria("label", format!("本地运行：{}", example.title))
+        .child(Html::text("本地运行"))
+        .to_html();
     HtmlLi::new()
-        .class("site-example-card")
+        .class("site-example-row")
         .child(
-            HtmlA::new()
-                .class("site-example-name")
-                .href(example_route(&example.name))
-                .data("livecell-navigate", "")
-                .child(Html::text(&example.name))
+            HtmlDiv::new()
+                .class("site-example-row-copy")
+                .child(
+                    HtmlH4::new()
+                        .class("site-example-name")
+                        .child(
+                            HtmlA::new()
+                                .href(route)
+                                .data("livecell-navigate", "")
+                                .child(Html::text(&example.title))
+                                .to_html(),
+                        )
+                        .to_html(),
+                )
+                .child(
+                    HtmlP::new()
+                        .class("site-example-summary")
+                        .child(Html::text(&example.summary))
+                        .to_html(),
+                )
                 .to_html(),
         )
-        .child(
-            HtmlP::new()
-                .class("site-example-summary")
-                .child(Html::text(example.brief()))
-                .to_html(),
-        )
-        .child(meta.to_html())
+        .child(actions.child(run).to_html())
         .to_html()
 }

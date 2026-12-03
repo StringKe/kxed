@@ -1,15 +1,22 @@
-//! 示例目录取自 `examples/README.md` 的分类表：分类是表格上方的二级标题，每行给出示例名、演示内容与端口。
+//! 示例名称和说明取自仓库目录，README 链接中的目录名用于保留稳定的网页地址。
 
 use crate::config::Demo;
-use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Example {
     pub name: String,
+    pub title: String,
     pub category: String,
     pub summary: String,
     pub ports: String,
     pub demo: Option<Demo>,
+}
+
+#[derive(Default)]
+struct CatalogRow {
+    cells: Vec<String>,
+    name: Option<String>,
 }
 
 pub struct Catalog {
@@ -20,32 +27,48 @@ impl Catalog {
     pub fn parse(source: &str, demos: &[Demo]) -> Self {
         let mut examples = Vec::new();
         let mut category = String::new();
-        let mut heading: Option<String> = None;
-        let mut row: Option<Vec<String>> = None;
+        let mut heading = None;
+        let mut row: Option<CatalogRow> = None;
         let mut in_head = false;
         for event in Parser::new_ext(source, Options::ENABLE_TABLES) {
             match event {
-                Event::Start(Tag::Heading { .. }) => heading = Some(String::new()),
-                Event::End(TagEnd::Heading(_)) => category = heading.take().unwrap_or_default(),
+                Event::Start(Tag::Heading {
+                    level: HeadingLevel::H2,
+                    ..
+                }) => {
+                    heading = Some(String::new());
+                }
+                Event::End(TagEnd::Heading(HeadingLevel::H2)) => {
+                    category = heading.take().unwrap_or_default();
+                }
                 Event::Start(Tag::TableHead) => in_head = true,
                 Event::End(TagEnd::TableHead) => in_head = false,
-                Event::Start(Tag::TableRow) if !in_head => row = Some(Vec::new()),
+                Event::Start(Tag::TableRow) if !in_head => row = Some(CatalogRow::default()),
                 Event::Start(Tag::TableCell) => {
-                    if let Some(cells) = row.as_mut() {
-                        cells.push(String::new());
+                    if let Some(row) = &mut row {
+                        row.cells.push(String::new());
+                    }
+                }
+                Event::Start(Tag::Link { dest_url, .. }) => {
+                    if let Some(row) = row.as_mut().filter(|row| row.cells.len() == 1) {
+                        row.name = dest_url
+                            .strip_prefix("./")
+                            .unwrap_or(&dest_url)
+                            .strip_suffix("/README.md")
+                            .map(str::to_owned);
                     }
                 }
                 Event::End(TagEnd::TableRow) => {
-                    if let Some(cells) = row.take() {
-                        examples.extend(example(&category, &cells, demos));
+                    if let Some(row) = row.take() {
+                        examples.extend(example(&category, row, demos));
                     }
                 }
-                Event::Text(text) | Event::Code(text) => {
+                Event::Text(value) | Event::Code(value) => {
                     if let Some(heading) = heading.as_mut() {
-                        heading.push_str(&text);
+                        heading.push_str(&value);
                     }
-                    if let Some(cell) = row.as_mut().and_then(|cells| cells.last_mut()) {
-                        cell.push_str(&text);
+                    if let Some(cell) = row.as_mut().and_then(|row| row.cells.last_mut()) {
+                        cell.push_str(&value);
                     }
                 }
                 _ => {}
@@ -58,17 +81,10 @@ impl Catalog {
         self.examples.iter().find(|example| example.name == name)
     }
 
-    pub fn neighbors(&self, name: &str) -> (Option<&Example>, Option<&Example>) {
-        let Some(idx) = self
-            .examples
+    pub fn related<'a>(&'a self, current: &'a Example) -> impl Iterator<Item = &'a Example> {
+        self.examples
             .iter()
-            .position(|example| example.name == name)
-        else {
-            return (None, None);
-        };
-        let previous = idx.checked_sub(1).and_then(|i| self.examples.get(i));
-        let next = self.examples.get(idx + 1);
-        (previous, next)
+            .filter(|example| example.category == current.category && example.name != current.name)
     }
 
     pub fn categories(&self) -> Vec<(&str, Vec<&Example>)> {
@@ -86,21 +102,21 @@ impl Catalog {
     }
 }
 
-impl Example {
-    /// 目录卡片上的一句话用途：分类表的说明在第一个「；」之后多是运行方式与补充写法，留给详情页。
-    pub fn brief(&self) -> &str {
-        self.summary
-            .split_once('；')
-            .map_or(self.summary.as_str(), |(head, _)| head)
-    }
+pub fn category_anchor(category: &str) -> String {
+    format!(
+        "examples-{}",
+        category.split_whitespace().collect::<Vec<_>>().join("-")
+    )
 }
 
-fn example(category: &str, cells: &[String], demos: &[Demo]) -> Option<Example> {
-    let [name, summary, ports, ..] = cells else {
+fn example(category: &str, row: CatalogRow, demos: &[Demo]) -> Option<Example> {
+    let [title, summary, ports, ..] = row.cells.as_slice() else {
         return None;
     };
-    let name = name.trim().to_owned();
-    if name.is_empty()
+    let title = title.trim();
+    let name = row.name.as_deref().unwrap_or(title);
+    if title.is_empty()
+        || name.is_empty()
         || !name
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || character == '-')
@@ -109,14 +125,14 @@ fn example(category: &str, cells: &[String], demos: &[Demo]) -> Option<Example> 
     }
     Some(Example {
         demo: demos.iter().find(|demo| demo.example == name).cloned(),
-        name,
+        name: name.to_owned(),
+        title: title.to_owned(),
         category: category.trim().to_owned(),
         summary: without_run_hint(summary),
         ports: ports.trim().to_owned(),
     })
 }
 
-/// 分类表的说明按「；」分成几段，讲怎么运行的那一段（「要先进入示例目录再运行」）不是用途：运行命令只在示例自己的 README 里。
 fn without_run_hint(summary: &str) -> String {
     summary
         .split('；')
@@ -126,8 +142,6 @@ fn without_run_hint(summary: &str) -> String {
         .join("；")
 }
 
-/// 示例依赖仓库里的 workspace，必须先克隆整个仓库：`repository` 是 GitHub 仓库地址，目录名取它的最后一段。
-/// 只到进入仓库为止：运行命令在每个示例自己的 README 里，页面上不重复写。
 pub fn clone_command(repository: &str) -> String {
     let directory = repository.rsplit('/').next().unwrap_or(repository);
     format!("git clone {repository}.git\ncd {directory}")
@@ -135,15 +149,15 @@ pub fn clone_command(repository: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{clone_command, Catalog, Example};
+    use super::{clone_command, Catalog};
     use crate::config::Demo;
 
     #[test]
     fn rows_take_the_category_above_their_table_and_the_configured_demo() {
-        let source = "# 示例\n\n## 入门\n\n| 示例 | 演示什么 | 端口 | 怎么验证 |\n| --- | --- | --- | --- |\n| [hello](hello/README.md) | 最小 HTTP 应用；要先进入示例目录再运行 | 8080 | `curl` |\n\n## 界面\n\n| 示例 | 演示什么 | 端口 | 怎么验证 |\n| --- | --- | --- | --- |\n| [fly-tenant](fly-tenant/README.md) | 多租户后台 | 8080 | `cargo test` |\n";
+        let source = "# 示例\n\n## 入门\n\n| 示例 | 说明 | 端口 |\n| --- | --- | --- |\n| [启动 HTTP 服务](hello/README.md) | 最小 HTTP 应用 | 8080 |\n\n## 界面\n\n| 示例 | 说明 | 端口 |\n| --- | --- | --- |\n| [体验多租户后台](fly-tenant/README.md) | 多租户后台 | 8080 |\n| [体验表单](./forms/README.md) | 表单 | 8080 |\n";
         let demos = [Demo {
             example: "fly-tenant".into(),
-            url: "https://tenant.kxed.dev".into(),
+            url: "https://tenant.kxed.dev/account/login".into(),
             note: None,
         }];
         let catalog = Catalog::parse(source, &demos);
@@ -153,22 +167,23 @@ mod tests {
             .map(|(category, examples)| (category, examples[0].name.as_str()))
             .collect();
         assert_eq!(names, [("入门", "hello"), ("界面", "fly-tenant")]);
+        let hello = catalog.get("hello").unwrap();
+        assert_eq!(hello.title, "启动 HTTP 服务");
+        assert_eq!(hello.summary, "最小 HTTP 应用");
+        assert!(hello.demo.is_none());
+        let tenant = catalog.get("fly-tenant").unwrap();
+        assert_eq!(tenant.title, "体验多租户后台");
         assert_eq!(
-            catalog.get("hello").map(Example::brief),
-            Some("最小 HTTP 应用")
-        );
-        assert_eq!(
-            catalog.get("fly-tenant").map(Example::brief),
-            Some("多租户后台")
+            tenant.demo.as_ref().map(|demo| demo.url.as_str()),
+            Some("https://tenant.kxed.dev/account/login")
         );
         assert_eq!(
             catalog
-                .get("fly-tenant")
-                .and_then(|example| example.demo.as_ref())
-                .map(|demo| demo.url.as_str()),
-            Some("https://tenant.kxed.dev")
+                .related(tenant)
+                .map(|example| example.name.as_str())
+                .collect::<Vec<_>>(),
+            ["forms"]
         );
-        assert!(catalog.get("hello").unwrap().demo.is_none());
     }
 
     #[test]

@@ -11,25 +11,6 @@
   margin-top: 0;
 }
 
-.site-prose .site-landing-note {
-  margin: 0;
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-sm);
-}
-
-.site-landing-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--kxed-space-3);
-  margin-top: var(--kxed-space-7);
-  padding: var(--kxed-space-4) var(--kxed-space-5);
-  border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius-md);
-  background: var(--site-rail-bg);
-}
-
 /* 404 的插图、标题、说明与按钮同一条左边线，相邻两项之间同一间距。 */
 .site-prose .site-missing-head {
   display: grid;
@@ -59,103 +40,6 @@
   .site-hint-touch {
     display: inline;
   }
-}
-
-.site-prose .site-card-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--kxed-space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.site-prose .site-card-grid-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-/* 卡片数是奇数时，最后一张占满整行，不留半行空白。 */
-.site-prose .site-card-grid:not(.site-card-grid-3) > .site-card-item:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
-.site-prose .site-card-item {
-  margin: 0;
-}
-
-.site-prose .site-card {
-  display: grid;
-  align-content: start;
-  gap: var(--kxed-space-1);
-  height: 100%;
-  box-sizing: border-box;
-  padding: var(--kxed-space-4) var(--kxed-space-5);
-  border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius-md);
-  background: var(--kxed-surface);
-  color: var(--kxed-text);
-  text-decoration: none;
-  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out);
-}
-
-.site-prose .site-card:hover {
-  border-color: var(--kxed-primary);
-  box-shadow: var(--kxed-shadow-sm);
-}
-
-.site-prose .site-card:focus-visible {
-  outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
-}
-
-.site-card-head {
-  display: flex;
-  align-items: center;
-  gap: var(--kxed-space-2);
-  margin-bottom: var(--kxed-space-1);
-}
-
-.site-card-number {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  min-width: 1.625rem;
-  height: 1.5rem;
-  padding: 0 var(--kxed-space-1);
-  border-radius: var(--kxed-radius-sm);
-  background: var(--kxed-primary-light);
-  color: var(--kxed-primary-light-color);
-  font-family: var(--kxed-font-mono);
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
-}
-
-.site-card-icon {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 1px solid var(--kxed-divider);
-  border-radius: var(--kxed-radius-sm);
-  background: var(--site-rail-bg);
-  color: var(--kxed-primary-text);
-  font-size: var(--kxed-icon-size-md);
-}
-
-.site-card-title {
-  color: var(--kxed-bright);
-  font-weight: var(--kxed-font-weight-semibold);
-}
-
-.site-card:hover .site-card-title {
-  color: var(--kxed-primary-text);
-}
-
-.site-card-text {
-  color: var(--kxed-muted);
-  font-size: var(--kxed-font-size-sm);
-  line-height: var(--kxed-line-height-sm);
 }
 
 .site-prose .site-path-list {
@@ -213,19 +97,6 @@
   font-size: var(--kxed-font-size-xs);
 }
 
-.site-lesson-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--kxed-space-2);
-}
-
-.site-lesson-num {
-  color: var(--kxed-primary-text);
-  font-family: var(--kxed-font-mono);
-  font-size: var(--kxed-font-size-xs);
-  font-weight: var(--kxed-font-weight-semibold);
-}
-
 .site-prose a.site-step {
   color: var(--kxed-primary-text);
   text-decoration: none;
@@ -276,21 +147,119 @@
   line-height: var(--kxed-line-height-sm);
 }
 
-.site-lesson-label {
-  margin-right: var(--kxed-space-2);
-  color: var(--kxed-success-text);
-  font-weight: var(--kxed-font-weight-medium);
-}
-
 @media (max-width: 64rem) {
-  .site-prose .site-card-grid-3,
   .site-prose .site-path-list {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 40rem) {
-  .site-prose .site-card-grid {
+.site-prose .site-quick-start {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(12rem, 1fr);
+  gap: 1rem 2.25rem;
+  align-items: center;
+  padding: clamp(1rem, 2.5vw, 1.8rem);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-md);
+  background: light-dark(#edf5fe, #17283e);
+}
+
+.site-prose .site-quick-start h2 {
+  margin: 0;
+  border: 0;
+}
+
+.site-prose .site-quick-start-copy {
+  margin: 0.55rem 0 0;
+}
+
+.site-prose .site-quick-start .site-step {
+  padding-block: 0.36rem;
+  font-weight: 650;
+}
+
+.site-prose .site-doc-index {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(1rem, 4vw, 3rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-prose .site-doc-index > li {
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--kxed-divider);
+}
+
+.site-prose a.site-doc-index-title {
+  color: var(--kxed-primary-text);
+  font-weight: 650;
+  text-underline-offset: 0.25em;
+}
+
+.site-plugin-filter {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 28rem;
+  margin-block: 1.5rem 0.9rem;
+}
+
+.site-plugin-filter > label {
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.site-plugin-filter > input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-sm);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+}
+
+.site-plugin-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin-block: 1rem;
+}
+
+.site-plugin-topics a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  text-underline-offset: 0.25em;
+}
+
+.site-plugin-group {
+  scroll-margin-top: calc(var(--site-header-height) + 1rem);
+}
+
+.site-plugin-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+
+.site-plugin-directory [hidden] {
+  display: none;
+}
+
+.site-plugin-directory [data-site-plugin-status]:empty {
+  margin: 0;
+}
+
+@media (max-width: 42rem) {
+  .site-prose .site-quick-start,
+  .site-prose .site-doc-index {
     grid-template-columns: minmax(0, 1fr);
   }
 }

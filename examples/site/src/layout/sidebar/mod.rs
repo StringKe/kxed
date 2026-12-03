@@ -8,7 +8,7 @@ use super::{icons, Place};
 use crate::catalog::Catalog;
 use crate::library::{example_route, Library, Section, EXAMPLES};
 use kxed::plugins::livecell::elements::{
-    HtmlA, HtmlDiv, HtmlLi, HtmlNav, HtmlP, HtmlSpan, HtmlUl, ToHtml,
+    HtmlA, HtmlDetails, HtmlDiv, HtmlLi, HtmlNav, HtmlP, HtmlSpan, HtmlSummary, HtmlUl, ToHtml,
 };
 use kxed::plugins::livecell::sdui::Html;
 
@@ -68,7 +68,7 @@ fn section_switcher(library: &Library, active_key: Option<&str>) -> Html {
         HtmlLi::new().child(link.to_html()).to_html()
     };
     let mut items = vec![row(
-        "文档导览",
+        "文档首页",
         "/docs",
         icons::COMPASS,
         active_key.is_none(),
@@ -88,42 +88,19 @@ fn section_switcher(library: &Library, active_key: Option<&str>) -> Html {
         .to_html()
 }
 
-/// `/docs` 文档首页的左栏：顶部大区导航列表，下方列出新手起步必读路线。
 pub fn docs_home_sidebar(library: &Library) -> Html {
-    let quick_paths = [
-        "docs/guide/01-start.md",
-        "docs/guide/02-procedures.md",
-        "docs/guide/05-database.md",
-        "docs/guide/07-auth.md",
-        "docs/MODEL.md",
-        "docs/CONFIGURATION.md",
-    ];
-    let quick_items = quick_paths.iter().enumerate().filter_map(|(idx, path)| {
-        let doc = library.doc(library.route(path)?)?;
-        Some(Item {
-            label: doc.title.clone(),
-            href: doc.route.clone(),
-            nested: false,
-            step: Some(idx + 1),
-        })
-    });
     HtmlNav::new()
         .class("site-sidebar-nav")
         .aria("label", "文档目录")
         .child(section_switcher(library, None))
-        .child(group_html("推荐起步顺序", quick_items, "/docs"))
         .to_html()
 }
 
-/// 当前大区的左栏：顶部是垂直大区导航，接着是本区「总览与路线」，再按业务分组列出各篇。
 pub fn sidebar(library: &Library, section: &Section, current: &str, path: Option<&str>) -> Html {
-    let overview = group_html(
-        &format!("{}概览", section.title),
-        [Item::plain("总览与阅读路线", section.landing.clone())].into_iter(),
-        current,
-    );
-    let numbered = section.key == "tutorial";
-    let mut step = 0usize;
+    let steps = library
+        .quick_start()
+        .map(|path| path.steps.as_slice())
+        .unwrap_or_default();
     let groups: Vec<Html> = library
         .tree(section)
         .map(|(group, docs)| {
@@ -131,28 +108,40 @@ pub fn sidebar(library: &Library, section: &Section, current: &str, path: Option
                 .iter()
                 .filter(|doc| !doc.is_part() || Some(doc.path.as_str()) == path)
                 .map(|doc| {
-                    let num = if numbered && !doc.is_part() {
-                        step += 1;
-                        Some(step)
-                    } else {
-                        None
-                    };
+                    let step = steps
+                        .iter()
+                        .position(|(route, _)| route == &doc.route)
+                        .map(|index| index + 1);
                     Item {
                         label: doc.title.clone(),
                         href: doc.route.clone(),
                         nested: doc.is_part(),
-                        step: num,
+                        step,
                     }
                 })
                 .collect();
-            group_html(group, items.into_iter(), current)
+            let open = items.iter().any(|item| {
+                item.href == current || (current == section.landing && item.step.is_some())
+            });
+            let mut details = HtmlDetails::new().class("site-sidebar-group");
+            if open {
+                details = details.open();
+            }
+            details
+                .child(
+                    HtmlSummary::new()
+                        .class("site-sidebar-heading")
+                        .child(Html::text(group))
+                        .to_html(),
+                )
+                .child(item_list(items.into_iter(), current))
+                .to_html()
         })
         .collect();
     HtmlNav::new()
         .class("site-sidebar-nav")
         .aria("label", "文档目录")
         .child(section_switcher(library, Some(&section.key)))
-        .child(overview)
         .children(groups)
         .to_html()
 }
@@ -161,7 +150,7 @@ pub fn sidebar(library: &Library, section: &Section, current: &str, path: Option
 pub fn examples_sidebar(catalog: &Catalog, current: &str) -> Html {
     let overview = group_html(
         EXAMPLES,
-        [Item::plain("全部示例与在线演示", "/examples")].into_iter(),
+        [Item::plain("案例与示例", "/examples")].into_iter(),
         current,
     );
     let groups = catalog
@@ -170,7 +159,7 @@ pub fn examples_sidebar(catalog: &Catalog, current: &str) -> Html {
         .map(|(category, examples)| {
             let items = examples
                 .into_iter()
-                .map(|example| Item::plain(&example.name, example_route(&example.name)));
+                .map(|example| Item::plain(&example.title, example_route(&example.name)));
             group_html(category, items, current)
         });
     HtmlNav::new()
@@ -189,7 +178,7 @@ pub fn components_sidebar(active_group: Option<&str>) -> Html {
         None => "/components".to_owned(),
     };
     let overview = group_html(
-        "组件库",
+        "SDUI 组件库",
         [
             Item::plain("全部组件一览", "/components"),
             Item::plain("SDUI 参考手册", "/docs/reference/sdui"),
@@ -213,36 +202,43 @@ pub fn components_sidebar(active_group: Option<&str>) -> Html {
 }
 
 /// 抽屉顶部的栏目列表：顶栏在窄屏放不下各大区，在这里一并列出。
-pub fn sections_nav(library: &Library, place: Place<'_>) -> Html {
-    let guide = Item::plain("文档导览", "/docs");
-    let components = Item::plain("组件库", "/components");
-    let sections = library
-        .sections()
-        .iter()
-        .map(|section| Item::plain(&section.title, section.landing.clone()));
-    let examples = Item::plain(EXAMPLES, "/examples");
+pub fn sections_nav(place: Place<'_>) -> Html {
     let current = match place {
-        Place::Home | Place::Missing => "/".to_owned(),
-        Place::Docs => "/docs".to_owned(),
-        Place::Components => components.href.clone(),
-        Place::Examples => examples.href.clone(),
-        Place::Section(section) => section.landing.clone(),
+        Place::Home | Place::Missing => "/",
+        Place::Examples => "/examples",
+        Place::Section(section) if section.key == "plugins" => "/plugins",
+        Place::Docs | Place::Components | Place::Section(_) => "/docs",
     };
     HtmlNav::new()
         .class("site-sidebar-nav site-sidebar-sections")
-        .aria("label", "栏目")
+        .aria("label", "主导航")
         .child(group_html(
-            "栏目",
-            [guide, components]
-                .into_iter()
-                .chain(sections)
-                .chain([examples]),
-            &current,
+            "站点",
+            [
+                Item::plain("文档", "/docs"),
+                Item::plain("案例与示例", "/examples"),
+                Item::plain("插件", "/plugins"),
+            ]
+            .into_iter(),
+            current,
         ))
         .to_html()
 }
 
 fn group_html(title: &str, items: impl Iterator<Item = Item>, current: &str) -> Html {
+    HtmlDiv::new()
+        .class("site-sidebar-group")
+        .child(
+            HtmlP::new()
+                .class("site-sidebar-heading")
+                .child(Html::text(title))
+                .to_html(),
+        )
+        .child(item_list(items, current))
+        .to_html()
+}
+
+fn item_list(items: impl Iterator<Item = Item>, current: &str) -> Html {
     let items = items.map(|item| {
         let mut link = HtmlA::new()
             .class(if item.nested {
@@ -277,19 +273,8 @@ fn group_html(title: &str, items: impl Iterator<Item = Item>, current: &str) -> 
         }
         HtmlLi::new().child(link.to_html()).to_html()
     });
-    HtmlDiv::new()
-        .class("site-sidebar-group")
-        .child(
-            HtmlP::new()
-                .class("site-sidebar-heading")
-                .child(Html::text(title))
-                .to_html(),
-        )
-        .child(
-            HtmlUl::new()
-                .class("site-sidebar-list")
-                .children(items)
-                .to_html(),
-        )
+    HtmlUl::new()
+        .class("site-sidebar-list")
+        .children(items)
         .to_html()
 }

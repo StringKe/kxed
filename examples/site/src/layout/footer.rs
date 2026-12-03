@@ -72,8 +72,13 @@ pub fn footer(library: &Library) -> Html {
         "项目",
         vec![
             Link {
-                label: "示例".to_owned(),
+                label: "案例与示例".to_owned(),
                 href: "/examples".to_owned(),
+                external: false,
+            },
+            Link {
+                label: "插件".to_owned(),
+                href: "/plugins".to_owned(),
                 external: false,
             },
             external("GitHub", repository.clone()),
@@ -93,7 +98,7 @@ pub fn footer(library: &Library) -> Html {
                         .child(
                             HtmlP::new()
                                 .class("site-footer-tagline")
-                                .child(Html::text("一份代码，一个 binary，一个或多个实例。"))
+                                .child(Html::text("用 Rust 写后端，从单机跑到集群。"))
                                 .to_html(),
                         )
                         .child(

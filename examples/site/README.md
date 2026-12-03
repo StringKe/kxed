@@ -11,10 +11,11 @@
 
 | 站点路由 | 页面职责 |
 | --- | --- |
-| `/` | 产品定位、在线人数徽章、能力切换展台、六个实时后端沙盒、在线演示橱窗与全栈模块矩阵 |
+| `/` | REST 与 RPC 真实请求对照、双实例验证入口与精选案例 |
 | `/docs`、`/docs/<大区>`、`/docs/<大区>/<slug>` | 文档总览、各大区导读路径、正文章节（超长文档自动拆出 `/<短名>` 子页）与 `Ctrl+K` / `/` 全文搜索 |
-| `/examples`、`/examples/<名字>` | 按 `examples/README.md` 分类生成的示例目录卡片、在线演示入口与各示例详情导读页 |
-| `/live/ws`、`/_rpc/docs.search` | 在线人数 Presence WebSocket 端点与匿名可调的标题检索 procedure |
+| `/plugins` | 以导航清单生成的官方插件目录，可按用途、名称和 Cargo feature 浏览，详情继续使用 `/docs/reference/<slug>` |
+| `/examples`、`/examples/<名字>` | 精选案例、按任务分组的完整示例目录与详情。场景名和稳定的工程 slug 取自 `examples/README.md` |
+| `/live/ws`、`/api/docs/search`、`/_rpc/docs.search` | 在线人数的 Presence 端点，以及同一个只读文档检索 Procedure 的 REST 和 RPC 入口 |
 | `/robots.txt`、`/sitemap.xml` | 启动期由已发布目录生成的搜索引擎索引，每条收录地址均由冒烟门禁逐一核对返回 `200` |
 
 ## 本地运行
@@ -35,7 +36,7 @@ cargo run --locked -p kxed-example-site
 
 ## 验证请求
 
-浏览器打开 `http://127.0.0.1:18084/` 浏览文档、按 `/` 检索词条并点击首页实时沙盒。在终端核对匿名首屏缓存头（无 `Set-Cookie`）、条件请求 `304` 与压缩响应：
+浏览器打开 `http://127.0.0.1:18084/`，在首页分别发送 REST 与 RPC 请求。在搜索框试搜「集群扩容」「OTP」或示例场景名，在插件目录按 Cargo feature 查找。在终端核对匿名首屏缓存头（无 `Set-Cookie`）、条件请求 `304` 与压缩响应：
 
 ```bash
 curl --fail --silent -I -H 'Accept-Encoding: gzip' http://127.0.0.1:18084/docs/guide/start
@@ -52,7 +53,7 @@ cargo xtask cloudflare smoke http://127.0.0.1:18084
 
 Livecell、SDUI 与扩展指南文档中标记为 `rust,ignore demo=<主题>/<名字>` 的代码块，在站内上方挂载真实的交互式组件预览，下方展示 `src/demos/<主题>.rs` 中 `// demo: <名字>` 至 `// end` 之间逐字相同的源码。站点启动时由 `demos::verify` 强制校验注册名与代码一致性，失配即拒绝启动。
 
-此外，首页与六篇核心教程嵌入了运行在站点进程内的六个真实后端示例（源码位于 `src/demos/backend_*.rs`，页面可见时由 `assets/live.js` 发送 `site_attach` 挂载）：
+首页直接调用 `GET /api/docs/search` 和 `POST /_rpc/docs.search`，使用同一个只读 Procedure。以下后端示例嵌在对应教程中，页面可见时由 `assets/live.js` 发送 `site_attach` 挂载：
 
 | 示例标识 | 嵌入教程 | 真实运行的后端能力 |
 | --- | --- | --- |
@@ -81,7 +82,7 @@ Livecell、SDUI 与扩展指南文档中标记为 `rust,ignore demo=<主题>/<�
 | 文件或目录 | 职责 |
 | --- | --- |
 | [src/main.rs](src/main.rs)、[config/site.toml](config/site.toml) | 站点配置预检、文档库编译、静态资源路由与 `LivecellPlugin` 挂载 |
-| [config/nav.toml](config/nav.toml)、[config/parts.toml](config/parts.toml) | 六大文档分区目录、阅读路径编排与超长合同文档子页短名映射 |
+| [config/nav.toml](config/nav.toml)、[config/parts.toml](config/parts.toml) | 发版文档与插件目录、快速上手和专题路线、旧地址与拆分页映射 |
 | [src/library/](src/library)、[src/catalog.rs](src/catalog.rs) | Markdown 双遍编译、服务端代码高亮、内存全文索引与 `examples/README.md` 目录解析 |
 | [src/demos/](src/demos)、[src/live/](src/live) | 文档内嵌 SDUI 组件预览、六类后端实时演示以及公开访问限频与容量门控 |
 | [src/pages/](src/pages)、[src/layout/](src/layout) | 首页、分区总览、文档详情、示例卡片页与响应式顶栏/侧栏骨架 |

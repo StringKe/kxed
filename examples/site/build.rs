@@ -1,6 +1,5 @@
 //! 编译期生成站点嵌入的清单：`docs/images/` 的图片（同源提供，镜像不必带文件）；
-//! 首页截图的内容哈希（换图后地址随之改变，浏览器与 CDN 不会继续用旧图）；
-//! 首页多实例集群示意图取 `docs/guide/16-cluster.md` 的第一个 mermaid 块，首页与教程用同一份源。
+//! 首页截图的内容哈希（换图后地址随之改变，浏览器与 CDN 不会继续用旧图）。
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -19,6 +18,7 @@ const BUNDLES: [(&str, &[&str]); 2] = [
             "site.css",
             "footer.css",
             "sidebar.css",
+            "toc.css",
             "search.css",
             "search-suggest.css",
             "prose.css",
@@ -31,9 +31,7 @@ const BUNDLES: [(&str, &[&str]); 2] = [
             "highlight.css",
             "examples.css",
             "home.css",
-            "features.css",
             "showcase.css",
-            "art.css",
             "demos.css",
             "components.css",
             "live.css",
@@ -45,6 +43,7 @@ const BUNDLES: [(&str, &[&str]); 2] = [
             "site.js",
             "anchors.js",
             "search.js",
+            "product.js",
             "diagrams.js",
             "live-presence.js",
             "live.js",
@@ -57,7 +56,6 @@ fn main() -> io::Result<()> {
     let out = PathBuf::from(env::var("OUT_DIR").map_err(io::Error::other)?);
     fs::write(out.join("doc_images.rs"), doc_images(&manifest)?)?;
     fs::write(out.join("screens.rs"), screens(&manifest)?)?;
-    fs::write(out.join("cluster_diagram.rs"), cluster_diagram(&manifest)?)?;
     for (name, parts) in BUNDLES {
         fs::write(out.join(name), bundle(&manifest, parts)?)?;
     }
@@ -126,18 +124,6 @@ fn hashed_name(file: &str, body: &[u8]) -> String {
         Some((stem, extension)) => format!("{stem}.{hash:016x}.{extension}"),
         None => format!("{file}.{hash:016x}"),
     }
-}
-
-fn cluster_diagram(manifest: &Path) -> io::Result<String> {
-    let path = manifest.join("../../docs/guide/16-cluster.md");
-    println!("cargo:rerun-if-changed={}", path.display());
-    let source = fs::read_to_string(&path)?;
-    let body = source
-        .split_once("```mermaid\n")
-        .and_then(|(_, rest)| rest.split_once("```"))
-        .map(|(body, _)| body)
-        .ok_or_else(|| io::Error::other("docs/guide/16-cluster.md has no mermaid block"))?;
-    Ok(format!("pub const CLUSTER_DIAGRAM: &str = {body:?};\n"))
 }
 
 /// 递归收集图片，名字是相对 `docs/images/` 的路径，与文档里 `docs/images/<名字>` 的写法一一对应。

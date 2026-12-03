@@ -184,8 +184,11 @@ impl LiveComponent for DocPage {
                     return Html::default();
                 };
                 let route = &section.landing;
-                let crumbs = breadcrumb(&[("文档", Some("/docs")), (&section.title, None)]);
-                let footer = doc_footer(None, Some(library.first(section)), None);
+                let crumbs = if section.key == "plugins" {
+                    Html::default()
+                } else {
+                    breadcrumb(&[("文档", Some("/docs")), (&section.title, None)])
+                };
                 shell(
                     &ctx,
                     Shell {
@@ -193,7 +196,7 @@ impl LiveComponent for DocPage {
                         place: Place::Section(section),
                         search: &self.search,
                         sidebar: Some(sidebar(library, section, route, None)),
-                        main: Html::fragment([crumbs, landing::overview(library, section), footer]),
+                        main: Html::fragment([crumbs, landing::overview(library, section)]),
                         toc: &[],
                     },
                 )
@@ -227,7 +230,19 @@ impl DocPage {
             article = article.child(parts_switcher(library, parent, doc));
         }
         let (previous, next) = library.neighbors(&doc.route);
-        let footer = doc_footer(previous, next, Some(&library.edit_url(&doc.path)));
+        let steps = library
+            .quick_start()
+            .map(|path| path.steps.as_slice())
+            .unwrap_or_default();
+        let in_start = |route: &str| steps.iter().any(|(step, _)| step == route);
+        let related = |peer: &&crate::library::Doc| {
+            peer.path == doc.path || in_start(&doc.route) && in_start(&peer.route)
+        };
+        let footer = doc_footer(
+            previous.filter(related),
+            next.filter(related),
+            Some(&library.edit_url(&doc.path)),
+        );
         shell(
             ctx,
             Shell {

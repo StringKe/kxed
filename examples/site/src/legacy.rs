@@ -164,6 +164,24 @@ mod tests {
         assert_eq!(to("/examples/hello"), None);
     }
 
+    #[test]
+    fn restored_public_aliases_point_to_current_pages() {
+        let site = crate::checked_in_site();
+        let moves = site.library.moved();
+        for (old, current) in [
+            ("/docs/guide/04-tasks", "/docs/guide/tasks"),
+            ("/docs/guide/21-routing", "/docs/guide/http-advanced"),
+            ("/docs/plugins/auth", "/docs/reference/auth-plugin"),
+            ("/docs/plugins/auth/docs/AUTH", "/docs/reference/auth"),
+        ] {
+            let legacy = format!("{old}/?from=readme").parse::<Uri>().unwrap();
+            let expected = format!("{current}?from=readme");
+            assert_eq!(target(moves, &legacy).as_deref(), Some(expected.as_str()));
+            assert!(site.library.doc(current).is_some());
+            assert_eq!(target(moves, &current.parse::<Uri>().unwrap()), None);
+        }
+    }
+
     fn slashless(path: &str) -> Option<String> {
         unslashed(&path.parse::<Uri>().unwrap())
     }

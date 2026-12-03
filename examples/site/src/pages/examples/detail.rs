@@ -1,13 +1,12 @@
-//! 单个示例详情页：左栏目录、位置面包屑、结构化元信息头卡、README 正文与上下示例导航。
-
-use super::card::{clone_block, source_url};
-use super::RUN_NOTE;
-use crate::layout::{examples_sidebar, icons, mobile_toc, shell, Place, Shell};
-use crate::library::{escape, example_route};
+use super::card::{source_url, LOCAL_RUN, ONLINE_DEMO};
+use crate::catalog::{category_anchor, clone_command, Example};
+use crate::layout::{doc_footer, examples_sidebar, mobile_toc, shell, Place, Shell};
+use crate::library::{code_block, example_route, TocEntry};
 use crate::meta::PageMeta;
 use crate::pages::{docs::breadcrumb, search_event, Site};
 use kxed::plugins::livecell::elements::{
-    HtmlA, HtmlArticle, HtmlDiv, HtmlFooter, HtmlNav, HtmlP, HtmlSection, HtmlSpan, ToHtml,
+    HtmlA, HtmlArticle, HtmlDetails, HtmlDiv, HtmlH1, HtmlH2, HtmlLi, HtmlP, HtmlSection,
+    HtmlSummary, HtmlUl, ToHtml,
 };
 use kxed::plugins::livecell::sdui::{
     ComponentEvent, EventCtx, GlobalSearchState, HeadTag, Html, LiveComponent, LiveError,
@@ -43,12 +42,10 @@ impl LiveComponent for ExamplePage {
     }
 
     fn title(&self) -> Option<String> {
-        let heading = self
-            .site
-            .library
-            .doc(&example_route(&self.name))
-            .map_or(self.name.as_str(), |doc| doc.title.as_str());
-        Some(format!("{heading} - kxed 示例"))
+        self.site
+            .catalog
+            .get(&self.name)
+            .map(|example| format!("{} - kxed 示例", example.title))
     }
 
     fn head(&self) -> Vec<HeadTag> {
@@ -58,8 +55,7 @@ impl LiveComponent for ExamplePage {
         let Some(title) = self.title() else {
             return Vec::new();
         };
-        let route = example_route(&example.name);
-        PageMeta::new(route, format!("{}：{}", example.name, example.brief()))
+        PageMeta::new(example_route(&example.name), example.summary.clone())
             .article()
             .head_tags(&title)
     }
@@ -75,72 +71,30 @@ impl LiveComponent for ExamplePage {
         let library = &self.site.library;
         let route = example_route(&example.name);
         let readme = library.doc(&route);
+        let group = format!("/examples#{}", category_anchor(&example.category));
         let crumbs = breadcrumb(&[
-            ("示例", Some("/examples")),
-            (&example.category, Some("/examples")),
-            (&example.name, None),
+            ("案例与示例", Some("/examples")),
+            (&example.category, Some(&group)),
+            (&example.title, None),
         ]);
-        let mut actions = HtmlDiv::new().class("site-actions");
-        if let Some(demo) = &example.demo {
-            actions = actions.child(
-                HtmlA::new()
-                    .class("site-button site-button-primary")
-                    .href(demo.url.clone())
-                    .attr("rel", "noopener")
-                    .child(Html::text("打开在线演示"))
-                    .to_html(),
-            );
-        }
-        actions = actions.child(
-            HtmlA::new()
-                .class("site-button")
-                .href(source_url(&library.repository, example))
-                .attr("rel", "noopener")
-                .child(Html::text("查看源码"))
-                .to_html(),
-        );
-        let mut facts = HtmlDiv::new()
-            .class("site-example-facts")
-            .child(fact("所属分类", &example.category))
-            .child(fact("监听端口", &example.ports));
-        if let Some(note) = example.demo.as_ref().and_then(|demo| demo.note.as_ref()) {
-            facts = facts.child(fact("演示凭据", note));
-        }
-        let intro = HtmlSection::new()
-            .class("site-example-intro")
-            .child(
-                HtmlP::new()
-                    .class("site-lead")
-                    .child(Html::text(&example.summary))
-                    .to_html(),
-            )
-            .child(facts.to_html())
-            .child(actions.to_html())
-            .child(
-                HtmlP::new()
-                    .class("site-example-run-note")
-                    .child(Html::text(RUN_NOTE))
-                    .to_html(),
-            )
-            .child(Html::dangerously_from_raw(clone_block(&library.repository)));
+        let toc = readme.map(|doc| doc.toc.as_slice()).unwrap_or_default();
         let body = readme.map(|doc| doc.html.as_str()).unwrap_or_default();
         let rest = match body.split_once("</h1>") {
             Some((title, rest)) if title.starts_with("<h1") => rest,
             _ => body,
         };
-        let title = format!("<h1>{}</h1>", escape(&example.name));
-        let mut main = vec![HtmlArticle::new()
+        let main = HtmlArticle::new()
             .class("site-prose")
             .child(crumbs)
-            .child(Html::dangerously_from_raw(title))
-            .child(intro.to_html())
-            .child(mobile_toc(readme.map_or(&[], |doc| doc.toc.as_slice())))
+            .child(HtmlH1::new().child(Html::text(&example.title)).to_html())
+            .child(intro(example, &library.repository))
+            .child(mobile_toc(toc))
+            .child(local_run(example, &library.repository, toc))
             .child(Html::dangerously_from_raw(rest.to_owned()))
-            .to_html()];
-        if let Some(doc) = readme {
-            let (previous, next) = self.site.catalog.neighbors(&example.name);
-            main.push(example_footer(previous, next, &library.edit_url(&doc.path)));
-        }
+            .child(related(self.site.catalog.related(example).take(3), &group))
+            .to_html();
+        let edit = readme.map(|doc| library.edit_url(&doc.path));
+        let main = Html::fragment([main, doc_footer(None, None, edit.as_deref())]);
         shell(
             &ctx,
             Shell {
@@ -148,105 +102,119 @@ impl LiveComponent for ExamplePage {
                 place: Place::Examples,
                 search: &self.search,
                 sidebar: Some(examples_sidebar(&self.site.catalog, &route)),
-                main: Html::fragment(main),
-                toc: readme.map_or(&[], |doc| doc.toc.as_slice()),
+                main,
+                toc,
             },
         )
     }
 }
 
-fn fact(label: &str, value: &str) -> Html {
-    HtmlDiv::new()
-        .class("site-fact")
+fn intro(example: &Example, repository: &str) -> Html {
+    let plain = "site-button";
+    let primary = "site-button site-button-primary";
+    let mut actions = HtmlDiv::new().class("site-actions");
+    if let Some(demo) = &example.demo {
+        actions = actions.child(action(primary, &demo.url, "打开在线演示"));
+    }
+    let local_class = if example.demo.is_some() {
+        plain
+    } else {
+        primary
+    };
+    let mut intro = HtmlSection::new()
+        .class("site-example-overview")
+        .id(ONLINE_DEMO)
         .child(
-            HtmlSpan::new()
-                .class("site-fact-label")
-                .child(Html::text(label))
+            HtmlP::new()
+                .class("site-lead")
+                .child(Html::text(&example.summary))
                 .to_html(),
-        )
+        );
+    if let Some(note) = example.demo.as_ref().and_then(|demo| demo.note.as_deref()) {
+        intro = intro.child(
+            HtmlP::new()
+                .class("site-example-demo-note")
+                .child(Html::text(note))
+                .to_html(),
+        );
+    }
+    intro
         .child(
-            HtmlSpan::new()
-                .class("site-fact-value")
-                .child(Html::text(value))
+            actions
+                .child(action(local_class, &format!("#{LOCAL_RUN}"), "本地运行"))
+                .child(action(plain, &source_url(repository, example), "查看源码"))
                 .to_html(),
         )
         .to_html()
 }
 
-fn example_footer(
-    previous: Option<&crate::catalog::Example>,
-    next: Option<&crate::catalog::Example>,
-    edit_url: &str,
-) -> Html {
-    let item = |target: Option<&crate::catalog::Example>,
-                cls: &str,
-                label: &str,
-                icon: &str,
-                left: bool| {
-        let Some(ex) = target else {
-            return HtmlSpan::new().class("site-pager-gap").to_html();
-        };
-        let icon_el = HtmlSpan::new()
-            .class("site-pager-icon")
-            .aria("hidden", "true")
-            .child(Html::dangerously_from_raw(icon))
-            .to_html();
-        let text_el = HtmlSpan::new()
-            .class("site-pager-text")
-            .child(
-                HtmlSpan::new()
-                    .class("site-pager-label")
-                    .child(Html::text(label))
-                    .to_html(),
-            )
-            .child(
-                HtmlSpan::new()
-                    .class("site-pager-title")
-                    .child(Html::text(&ex.name))
-                    .to_html(),
-            )
-            .to_html();
-        let link = HtmlA::new()
-            .class(format!("site-pager-link {cls}"))
-            .href(example_route(&ex.name))
-            .data("livecell-navigate", "");
-        if left {
-            link.child(icon_el).child(text_el).to_html()
-        } else {
-            link.child(text_el).child(icon_el).to_html()
-        }
-    };
-    let mut footer = HtmlFooter::new().class("site-doc-footer");
-    if previous.is_some() || next.is_some() {
-        footer = footer.child(
-            HtmlNav::new()
-                .class("site-pager")
-                .aria("label", "上一个与下一个示例")
-                .child(item(
-                    previous,
-                    "site-pager-previous",
-                    "上一个示例",
-                    icons::ARROW_LEFT,
-                    true,
-                ))
-                .child(item(
-                    next,
-                    "site-pager-next",
-                    "下一个示例",
-                    icons::ARROW_RIGHT,
-                    false,
-                ))
+fn action(class: &str, href: &str, label: &str) -> Html {
+    HtmlA::new()
+        .href(href.to_owned())
+        .class(class.to_owned())
+        .child(Html::text(label))
+        .to_html()
+}
+
+fn local_run(example: &Example, repository: &str, toc: &[TocEntry]) -> Html {
+    let prepare = HtmlDetails::new()
+        .child(
+            HtmlSummary::new()
+                .child(Html::text("第一次运行，先克隆仓库"))
+                .to_html(),
+        )
+        .child(Html::dangerously_from_raw(code_block(
+            "bash",
+            &clone_command(repository),
+        )))
+        .to_html();
+    let mut section = HtmlSection::new()
+        .class("site-example-setup")
+        .child(
+            HtmlH2::new()
+                .id(LOCAL_RUN)
+                .child(Html::text("本地运行准备"))
+                .to_html(),
+        )
+        .child(
+            HtmlP::new()
+                .child(Html::text(&format!("本地端口 {}", example.ports)))
+                .to_html(),
+        )
+        .child(prepare);
+    if let Some(entry) = toc.iter().find(|entry| {
+        matches!(entry.text.as_str(), "本地运行" | "单机运行")
+            || entry.text.starts_with("1. 开发启动")
+    }) {
+        section = section.child(
+            HtmlA::new()
+                .href(format!("#{}", entry.id))
+                .child(Html::text("查看启动命令"))
                 .to_html(),
         );
     }
-    footer
+    section.to_html()
+}
+
+fn related<'a>(examples: impl Iterator<Item = &'a Example>, group: &str) -> Html {
+    let links = examples.map(|example| {
+        HtmlLi::new()
+            .child(
+                HtmlA::new()
+                    .href(example_route(&example.name))
+                    .data("livecell-navigate", "")
+                    .child(Html::text(&example.title))
+                    .to_html(),
+            )
+            .to_html()
+    });
+    HtmlSection::new()
+        .child(HtmlH2::new().child(Html::text("同类示例")).to_html())
+        .child(HtmlUl::new().children(links).to_html())
         .child(
             HtmlA::new()
-                .class("site-edit-link")
-                .href(edit_url.to_owned())
-                .attr("rel", "noopener")
-                .child(Html::dangerously_from_raw(icons::EDIT))
-                .child(Html::text("在 GitHub 上编辑此页"))
+                .href(group.to_owned())
+                .child(Html::text("查看本组全部示例"))
                 .to_html(),
         )
         .to_html()
