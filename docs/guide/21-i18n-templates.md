@@ -182,8 +182,9 @@ data: maintenance at noon
 | 模板内建安全与路由函数 | `csrf_field()`、`route("name", params)`、`TemplateFormErrors::from_validation(&report)` | `csrf_field()` 自动转义隐藏域；表单校验失败用 `TemplateFormErrors` 按字段聚合错误直接回显 |
 | 局部块刷新与单二进制嵌入 | `ctx.render_template_block("page.html", "rows", data)`、`TemplatesPlugin::new().with_embedded(..)` | 适配 HTMX/Turbo 局部替换；嵌入后生产零外部模板文件，本地开 `templates-autoreload` 仍走热重载 |
 | 官方插件只读桥接与扩展 | `kxed.user`、`is_authenticated()`、`has_role()`、`has_permission()`、`can()`、`feature_enabled()` | 按 Cargo feature 隔离，只读不写库且 `kxed.user` 脱敏；自定义键值用 `with_request_context`，异步 `settings` 由 handler 传入 |
-| 多语言与校验文案 | `RequestLanguage` 按 `kxed_locale` cookie -> 偏好 -> `Accept-Language` -> 默认值协商 | 启用 `I18nPlugin` 后 `Valid<..>` 与 Procedure 的 422 错误自动查找本地化字段文案（见 [i18n README](../../crates/plugins/docs/I18N.md)） |
+| 多语言与校验文案 | `RequestLanguage` 按语言 Cookie（默认 `<slug>_locale`，回退 `kxed_locale`）-> 偏好 -> `Accept-Language` 协商 | `switch_cookie_auto` 自动按 HTTP/HTTPS 设置 `Secure`；`Valid<..>` 与 Procedure 的 422 自动翻译字段文案（见 [i18n README](../../crates/plugins/docs/I18N.md)） |
 | 模板热重载与错误页 | 开发期开 `templates-autoreload` 设 `templates.autoreload = true` | `.with_error_pages("errors")` 可为浏览器请求渲染 HTML 错误页，API 仍返回 JSON（见 [templates README](../../crates/plugins/docs/TEMPLATES.md)） |
+| 多 Host 模板与分层词库 | `SitePolicy::with_template_namespace` / `with_error_pages_dir` / `with_locale_catalog` | 配合 `[templates.sites.*]`、`[i18n.sites.*]` 与 `ctx.site_i18n()` 实现按域名隔离模板、品牌错误页与站点优先词库回退 |
 | 标签失效与多实例缓存 | `cache.tags(&["user:7"]).invalidate()`、`get_or_compute_stale` | 多实例集群须开启 `cache-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `cache.backend = "redis"`（见 [cache README](../../crates/plugins/docs/CACHE.md)） |
 | 原生 SSE 停机与失效 | `Sse::new(&ctx, stream)` 自动响应停机排空与登录撤销 | 停机发 `kxed.drain` 指导重连，令牌注销自动发 `kxed.unauthorized` 结束流（见 [SPEC 的 SSE](../SPEC.md#server-sent-events-与长响应)） |
 | 内容协商与提前校验 | `Accepts::negotiate(&[..])`、`accepts_markdown`、请求头 `Precognition: true` | `Valid<..>` 收到 `Precognition: true` 校验通过直接返 204 不执行 handler |

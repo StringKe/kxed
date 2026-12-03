@@ -152,6 +152,14 @@ App::new().routes(|router| {
 - **配置键动态开关与冲突拦截**：`host_from_config` 启动前自动认领该精确键路径（不触发 `config.strict` 未认领报错），配置值为 `""` 或 `null` 时禁用该组，缺键、非字符串或非法域名在 `config check`、`routes` 与启动期统一报配置错误；重复绑定同一域名会自动合并路由（冲突路径、重复 WS 或抢占 `/healthz`、`/readyz`、`/metrics` 直接报错），`Router::into_axum` 仅支持静态 `Router::host`。
 - **`./app routes` 输出 `host` 列**：存在至少一条生效的域名路由时，`./app routes` 表格自动追加 `host` 列（`--json` 条目同步附带 `host` 字段），默认路由树上的条目该列为空。
 
+#### 多 Host `SitePolicy` 的模板、品牌错误页与词库域
+
+在 `Router::host`、`Router::hosts`、`Router::host_pattern` 或路径分组上调用 `.site_policy(SitePolicy::new()...)` 时，可一并声明该站点的模板命名空间、品牌错误页目录与 i18n 词库域，由前置阶段按「Host 策略 -> 路径前缀策略」顺序叠加（`merge_overlay`）后写入请求扩展：
+
+- **模板命名空间与品牌错误页（`SiteTemplatePolicy`）**：`with_template_namespace("brand-a")` 绑定 `[templates.sites.brand-a]` 或 `TemplatesPlugin::with_site_dir` / `with_site_embedded` 注册的独立模板环境；`with_error_pages_dir("brand-a/errors")` 覆写该站点错误页目录。`HttpStage::ErrorPages` 按「`SitePolicy.template.error_pages` -> 站点配置 `error_pages` -> 站点命名空间 + 全局 `error_pages` -> 基础默认错误页」逐级查找并回退。
+- **词库域与语言边界（`SiteLocalePolicy`）**：`with_locale("zh-CN", ["zh-CN", "en"])` 约束站点可协商语言，`.with_locale_catalog("brand-a")` 绑定 `[i18n.sites.brand-a]` 或 `I18nPlugin::with_site_dir` / `with_site_catalog` 词库域。`RequestLanguage`、模板内建 `t()` 与 `ctx.site_i18n()` 均按「站点词库优先，未命中沿 `[locale, fallback, en]` 交错回退全局词库」查找。
+- **上下文读取与中间件位置**：handler 可通过 `ctx.site_policy()` 读取当前请求生效的 `Option<&SitePolicy>`；`TemplatesPlugin` 请求上下文中间件挂接在 `Authorization` 之后、`HostDispatch` 之前，保证全部域名子树均可读取完整 `kxed` 上下文与站点分层 `t()`。
+
 ## 上下文的方法
 
 `AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx` 与 `ResidentCtx` 共用同一套扩展方法（Livecell 页面动作先调 `LivecellPlugin::app_ctx()` 获取上下文，见 [页面动作调用能力](../crates/livecell/docs/LIVECELL.md#页面动作调用-kxed-能力)）：
@@ -162,6 +170,7 @@ App::new().routes(|router| {
 | `config::<T>()` / `environment()` | `Result<Arc<T>, ConfigError>` / `Result<String, ConfigError>` | 读取按类型缓存的 `ConfigSection` 配置段与当前 `KXED_ENV` 环境名 |
 | `app()` | `&AppCtx` | 转为 `&AppCtx` 引用，便于编写跨 HTTP / Task / WS 通用的业务辅助函数 |
 | `client_ip()` | `Option<IpAddr>` | 按 `security.trusted_proxy` 还原后的真实客户端 IP（HTTP handler 也可直接提取 `ClientIp`，切勿手读 `X-Forwarded-For`；TCP/UDP/Task/Resident 中为 `None`） |
+| `site_policy()` | `Option<&SitePolicy>` | 读取当前 HTTP 请求按 Host 与路径前缀叠加后的前置站点策略（包含会话、安全、语言与模板覆写；非 HTTP 场景为 `None`） |
 | `require_identity().await` / `grants().await` | `Result<Arc<Identity>, AppErr>` / `Result<Grants, AppErr>` | 获取已登录身份与权限集（未登录 401，认证存储暂不可用返带 `Retry-After` 的 503；Task 与 Resident 不继承请求身份，调用恒返 401） |
 | `require_role(r).await` / `require_permission(p).await` | `Result<(), AppErr>` | 校验角色或权限，缺失返 `403 forbidden`（支持 `*_of(guard)` 多域变体） |
 | `authorize(action, &obj).await` / `can(action, &obj).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | 执行 `App::policy` 注册的对象级授权判定（见 [认证教程](guide/07-auth.md#对象级授权)） |

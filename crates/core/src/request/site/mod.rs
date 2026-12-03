@@ -90,11 +90,13 @@ impl SiteSecurityPolicy {
     }
 }
 
-/// 按站点或路径组声明的语言边界配置。
+/// 按站点或路径组声明的语言边界与词库域配置。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SiteLocalePolicy {
     pub default_locale: Option<String>,
     pub supported_locales: Vec<String>,
+    /// 站点专属 i18n 词库域名称（对应 `[i18n.sites.<catalog>]`），未设置时直接使用全局词库。
+    pub catalog: Option<String>,
 }
 
 impl SiteLocalePolicy {
@@ -109,6 +111,34 @@ impl SiteLocalePolicy {
             } else {
                 overlay.supported_locales.clone()
             },
+            catalog: overlay.catalog.clone().or_else(|| self.catalog.clone()),
+        }
+    }
+}
+
+/// 按站点或路径组声明的模板命名空间与品牌错误页目录覆写。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SiteTemplatePolicy {
+    /// 站点模板命名空间（对应 `[templates.sites.<namespace>]` 或 `TemplatesPlugin::with_site_*`）。
+    pub namespace: Option<String>,
+    /// 站点品牌错误页目录（相对于站点或基础模板根），优先于站点配置与全局错误页目录。
+    pub error_pages: Option<String>,
+}
+
+impl SiteTemplatePolicy {
+    /// 是否未声明任何模板覆写。
+    pub fn is_empty(&self) -> bool {
+        self.namespace.is_none() && self.error_pages.is_none()
+    }
+
+    /// 合并叠加更具体作用域的模板策略（显式字段优先，未声明字段继承父级）。
+    pub fn merge_overlay(&self, overlay: &Self) -> Self {
+        Self {
+            namespace: overlay.namespace.clone().or_else(|| self.namespace.clone()),
+            error_pages: overlay
+                .error_pages
+                .clone()
+                .or_else(|| self.error_pages.clone()),
         }
     }
 }
@@ -119,6 +149,7 @@ pub struct SitePolicy {
     pub session: SiteSessionPolicy,
     pub security: SiteSecurityPolicy,
     pub locale: SiteLocalePolicy,
+    pub template: SiteTemplatePolicy,
 }
 
 impl SitePolicy {
@@ -173,6 +204,32 @@ impl SitePolicy {
         self
     }
 
+    /// 设置本站点或路径组的专属 i18n 词库域名称（可与 [`SitePolicy::with_locale`] 组合使用）。
+    pub fn with_locale_catalog(mut self, catalog: impl Into<String>) -> Self {
+        let value = catalog.into();
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            self.locale.catalog = Some(trimmed.to_owned());
+        }
+        self
+    }
+
+    /// 设置本站点或路径组的模板命名空间。
+    pub fn with_template_namespace(mut self, namespace: impl Into<String>) -> Self {
+        let value = namespace.into();
+        let trimmed = value.trim();
+        if !trimmed.is_empty() {
+            self.template.namespace = Some(trimmed.to_owned());
+        }
+        self
+    }
+
+    /// 设置本站点或路径组的品牌错误页目录（相对于站点或基础模板根）。
+    pub fn with_error_pages_dir(mut self, dir: impl Into<String>) -> Self {
+        self.template.error_pages = Some(dir.into().trim().trim_matches('/').to_owned());
+        self
+    }
+
     /// 是否与全默认空策略等价。
     pub fn is_default(&self) -> bool {
         self.session == SiteSessionPolicy::Default
@@ -180,6 +237,8 @@ impl SitePolicy {
             && self.security.csrf == SiteCsrfPolicy::Default
             && self.locale.default_locale.is_none()
             && self.locale.supported_locales.is_empty()
+            && self.locale.catalog.is_none()
+            && self.template.is_empty()
     }
 
     /// 合并叠加更具体作用域（如路由组叠加在 Host 策略之上）的策略。
@@ -188,6 +247,7 @@ impl SitePolicy {
             session: self.session.merge_overlay(&overlay.session),
             security: self.security.merge_overlay(&overlay.security),
             locale: self.locale.merge_overlay(&overlay.locale),
+            template: self.template.merge_overlay(&overlay.template),
         }
     }
 
@@ -231,5 +291,39 @@ mod tests {
                 "https://analytics.example.com".to_owned(),
             ]
         );
+    }
+
+    #[test]
+    fn merges_template_and_locale_catalog_across_host_and_path_overlays() {
+        let host = SitePolicy::new()
+            .with_template_namespace("brand-a")
+            .with_error_pages_dir("/brand-a/errors/")
+            .with_locale("zh-CN", ["zh-CN", "en"])
+            .with_locale_catalog("brand-a");
+        assert!(!host.is_default());
+        assert!(!host.template.is_empty());
+
+        let path = SitePolicy::new()
+            .with_error_pages_dir("docs/errors")
+            .with_locale("en", ["en"]);
+
+        let merged = host.merge_overlay(&path);
+        assert_eq!(merged.template.namespace.as_deref(), Some("brand-a"));
+        assert_eq!(merged.template.error_pages.as_deref(), Some("docs/errors"));
+        assert_eq!(merged.locale.catalog.as_deref(), Some("brand-a"));
+        assert_eq!(merged.locale.default_locale.as_deref(), Some("en"));
+        assert_eq!(merged.locale.supported_locales, vec!["en".to_owned()]);
+
+        let override_all = SitePolicy::new()
+            .with_template_namespace("brand-b")
+            .with_locale_catalog("brand-b");
+        let replaced = merged.merge_overlay(&override_all);
+        assert_eq!(replaced.template.namespace.as_deref(), Some("brand-b"));
+        assert_eq!(
+            replaced.template.error_pages.as_deref(),
+            Some("docs/errors")
+        );
+        assert_eq!(replaced.locale.catalog.as_deref(), Some("brand-b"));
+        assert!(SitePolicy::new().is_default());
     }
 }

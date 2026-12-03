@@ -2,9 +2,20 @@ use kxed_core::{ConfigError, ConfigSection};
 use kxed_i18n::Locale;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 #[cfg(feature = "i18n-db")]
 use std::time::Duration;
+
+/// `i18n.sites.<catalog>`：按站点词库域声明的独立 FTL 目录，未命中的 key 自动回退全局词库。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct SiteI18nConfig {
+    /// `<dir>/<locale>/*.ftl`；相对路径按进程工作目录解析。
+    #[serde(default)]
+    pub dir: Option<PathBuf>,
+}
 
 /// `i18n.db.*`：数据库动态覆盖翻译的兜底轮询配置。
 #[cfg(feature = "i18n-db")]
@@ -50,10 +61,16 @@ pub struct I18nConfig {
     /// 可协商的语言，列表或环境变量里的逗号分隔文本（`en,zh-CN`），必须非空并包含默认语言。
     #[serde(deserialize_with = "list_or_text")]
     pub supported: Vec<String>,
+    /// 显式覆盖语言偏好 Cookie 名；未配置时自动按 `app.slug` 派生 `<slug>_locale`，无 slug 时使用 `kxed_locale`。
+    #[serde(default)]
+    pub cookie_name: Option<String>,
     /// 数据库动态覆盖翻译配置（开启 `i18n-db` feature 时生效）。
     #[cfg(feature = "i18n-db")]
     #[serde(default)]
     pub db: I18nDbConfig,
+    /// 按站点词库域配置的专属 FTL 目录（`[i18n.sites.<catalog>]`）。
+    #[serde(default)]
+    pub sites: BTreeMap<String, SiteI18nConfig>,
 }
 
 kxed_core::config_section!(
@@ -72,12 +89,20 @@ impl ConfigSection for I18nConfig {
                 "dir": "locales",
                 "default_locale": "en",
                 "supported": ["en"],
-                "db": { "refresh_interval": "60s" }
+                "cookie_name": null,
+                "db": { "refresh_interval": "60s" },
+                "sites": {}
             })
         }
         #[cfg(not(feature = "i18n-db"))]
         {
-            json!({ "dir": "locales", "default_locale": "en", "supported": ["en"] })
+            json!({
+                "dir": "locales",
+                "default_locale": "en",
+                "supported": ["en"],
+                "cookie_name": null,
+                "sites": {}
+            })
         }
     }
 
@@ -85,7 +110,22 @@ impl ConfigSection for I18nConfig {
         if self.dir.as_os_str().is_empty() {
             return Err(section_error("dir must not be empty"));
         }
+        if let Some(name) = &self.cookie_name {
+            if name.trim().is_empty() {
+                return Err(section_error("cookie_name must not be empty"));
+            }
+        }
         self.locales().map(drop)?;
+        for (name, site) in &self.sites {
+            if name.trim().is_empty() {
+                return Err(section_error("sites key must not be empty"));
+            }
+            if let Some(dir) = &site.dir {
+                if dir.as_os_str().is_empty() {
+                    return Err(section_error(format!("sites.{name}.dir must not be empty")));
+                }
+            }
+        }
         #[cfg(feature = "i18n-db")]
         self.db.validate()?;
         Ok(())

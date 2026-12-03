@@ -1,41 +1,83 @@
 use crate::templates::embedded::{has_dot_segment, normalize_name, EmbeddedTemplates};
-use crate::templates::request_ctx::ContextExtender;
-use axum::http::header::CONTENT_TYPE;
-use axum::http::HeaderValue;
-use axum::response::{IntoResponse, Response};
+use crate::templates::rendered::{Format, Rendered};
+use crate::templates::request_ctx::{current_request_data, ContextExtender};
+use crate::templates::sites::SiteTemplateEntry;
+#[cfg(feature = "templates-autoreload")]
+use crate::templates::sites::{reload_if_changed, BaseOrigin};
 use kxed_core::AppErr;
 use minijinja::value::Serde;
-use minijinja::{path_loader, AutoEscape, Environment};
+use minijinja::{path_loader, Environment, ErrorKind};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 #[cfg(feature = "templates-autoreload")]
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
 pub(crate) type EnvSetup = Arc<dyn Fn(&mut Environment<'static>) + Send + Sync>;
 
 /// `TemplatesPlugin` 在 start 时提供的模板句柄，按 `Arc<Templates>` 放在 `AppState`。
 pub struct Templates {
     source: Source,
+    sites: BTreeMap<String, SiteTemplateEntry>,
     context_extenders: Arc<[ContextExtender]>,
 }
 
-enum Source {
+pub(crate) enum Source {
     Fixed(Environment<'static>),
     /// reloader 在渲染期间持有锁，同一时刻只渲染一个模板，只用于开发态。
     #[cfg(feature = "templates-autoreload")]
     Reloading {
-        env: Mutex<(u64, Environment<'static>)>,
+        env: Mutex<((u64, u64), Environment<'static>)>,
         watch: Arc<crate::templates::fingerprint::Watch>,
+        base_watch: Option<Arc<crate::templates::fingerprint::Watch>>,
         dir: std::path::PathBuf,
+        fallback: Option<BaseOrigin>,
         setup: Option<EnvSetup>,
     },
+}
+
+impl Source {
+    #[cfg(feature = "templates-autoreload")]
+    pub(crate) fn watch(&self) -> Option<&Arc<crate::templates::fingerprint::Watch>> {
+        match self {
+            Source::Fixed(_) => None,
+            Source::Reloading { watch, .. } => Some(watch),
+        }
+    }
+
+    fn with_env(
+        &self,
+        f: impl FnOnce(&Environment<'static>) -> Result<String, minijinja::Error>,
+    ) -> Result<String, minijinja::Error> {
+        match self {
+            Source::Fixed(env) => f(env),
+            #[cfg(feature = "templates-autoreload")]
+            Source::Reloading {
+                env,
+                watch,
+                base_watch,
+                dir,
+                fallback,
+                setup,
+            } => reload_if_changed(
+                env,
+                watch,
+                base_watch.as_ref(),
+                dir,
+                fallback.as_ref(),
+                setup.as_ref(),
+                f,
+            ),
+        }
+    }
 }
 
 impl Templates {
     pub(crate) fn fixed(dir: &Path, setup: Option<&EnvSetup>) -> Self {
         Self {
             source: Source::Fixed(environment(dir, setup)),
+            sites: BTreeMap::new(),
             context_extenders: Arc::from([]),
         }
     }
@@ -43,6 +85,7 @@ impl Templates {
     pub(crate) fn embedded(embedded: &EmbeddedTemplates, setup: Option<&EnvSetup>) -> Self {
         Self {
             source: Source::Fixed(embedded_environment(embedded, setup)),
+            sites: BTreeMap::new(),
             context_extenders: Arc::from([]),
         }
     }
@@ -52,8 +95,19 @@ impl Templates {
         self
     }
 
+    pub(crate) fn with_sites(mut self, sites: BTreeMap<String, SiteTemplateEntry>) -> Self {
+        self.sites = sites;
+        self
+    }
+
     pub(crate) fn context_extenders(&self) -> &[ContextExtender] {
         &self.context_extenders
+    }
+
+    pub(crate) fn site_error_pages(&self, namespace: &str) -> Option<&str> {
+        self.sites
+            .get(namespace)
+            .and_then(|site| site.error_pages.as_deref())
     }
 
     /// 在这里先建一次，start 返回时 `with_env` 已执行过一次。指纹在建 `Environment` 之前取，之后后台线程看到的改动都会让下一次渲染重建；渲染时只比较两个数，不遍历目录。
@@ -64,31 +118,58 @@ impl Templates {
     ) -> Result<Self, String> {
         let watch = crate::templates::fingerprint::Watch::start(dir.clone())
             .map_err(|error| format!("starting the directory watch thread: {error}"))?;
-        let built = watch.current();
+        let built = (watch.current(), 0);
         let env = Mutex::new((built, environment(&dir, setup.as_ref())));
         Ok(Self {
             source: Source::Reloading {
                 env,
                 watch,
+                base_watch: None,
                 dir,
+                fallback: None,
                 setup,
             },
+            sites: BTreeMap::new(),
             context_extenders: Arc::from([]),
         })
     }
 
     #[cfg(feature = "templates-autoreload")]
     pub(crate) fn watch(&self) -> Option<&Arc<crate::templates::fingerprint::Watch>> {
-        match &self.source {
-            Source::Fixed(_) => None,
-            Source::Reloading { watch, .. } => Some(watch),
+        self.source.watch()
+    }
+
+    #[cfg(feature = "templates-autoreload")]
+    pub(crate) fn all_watches(&self) -> Vec<Arc<crate::templates::fingerprint::Watch>> {
+        let mut watches = Vec::new();
+        if let Some(watch) = self.source.watch() {
+            watches.push(Arc::clone(watch));
         }
+        for site in self.sites.values() {
+            if let Some(watch) = site.watch() {
+                watches.push(Arc::clone(watch));
+            }
+        }
+        watches
     }
 
     /// 模板缺失、语法或渲染错误都是 [`AppErr::wiring`] 的 500，响应体固定为 `internal error`，模板名与错误细节只写日志。
+    /// 在 HTTP 请求作用域内自动感知当前请求的 `SitePolicy.template.namespace`。
     #[track_caller]
     pub fn render<S: Serialize>(&self, name: &str, context: S) -> Result<Rendered, AppErr> {
-        match self.render_body(name, context) {
+        let namespace = current_request_data().and_then(|data| data.template_namespace.clone());
+        self.render_for_site(namespace.as_deref(), name, context)
+    }
+
+    /// 按显式站点命名空间渲染模板；`namespace` 为 `None` 或未注册时使用基础模板环境。
+    #[track_caller]
+    pub fn render_for_site<S: Serialize>(
+        &self,
+        namespace: Option<&str>,
+        name: &str,
+        context: S,
+    ) -> Result<Rendered, AppErr> {
+        match self.render_body_for_site(namespace, name, context) {
             Ok(body) => Ok(Rendered {
                 body,
                 format: Format::of(name),
@@ -105,7 +186,20 @@ impl Templates {
         block: &str,
         context: S,
     ) -> Result<Rendered, AppErr> {
-        match self.render_block_body(name, block, context) {
+        let namespace = current_request_data().and_then(|data| data.template_namespace.clone());
+        self.render_block_for_site(namespace.as_deref(), name, block, context)
+    }
+
+    /// 按显式站点命名空间仅渲染指定 `{% block ... %}` 片段。
+    #[track_caller]
+    pub fn render_block_for_site<S: Serialize>(
+        &self,
+        namespace: Option<&str>,
+        name: &str,
+        block: &str,
+        context: S,
+    ) -> Result<Rendered, AppErr> {
+        match self.render_block_body_for_site(namespace, name, block, context) {
             Ok(body) => Ok(Rendered {
                 body,
                 format: Format::of(name),
@@ -116,120 +210,57 @@ impl Templates {
         }
     }
 
-    pub(crate) fn render_body<S: Serialize>(
+    pub(crate) fn render_body_base<S: Serialize>(
         &self,
         name: &str,
         context: S,
     ) -> Result<String, minijinja::Error> {
-        self.with_env(|env| render_in(env, name, context))
+        self.source.with_env(|env| render_in(env, name, context))
     }
 
-    fn render_block_body<S: Serialize>(
+    pub(crate) fn render_body_for_site<S: Serialize>(
         &self,
+        namespace: Option<&str>,
+        name: &str,
+        context: S,
+    ) -> Result<String, minijinja::Error> {
+        self.resolve_source(namespace, name)?
+            .with_env(|env| render_in(env, name, context))
+    }
+
+    fn render_block_body_for_site<S: Serialize>(
+        &self,
+        namespace: Option<&str>,
         name: &str,
         block: &str,
         context: S,
     ) -> Result<String, minijinja::Error> {
-        self.with_env(|env| render_block_in(env, name, block, context))
+        self.resolve_source(namespace, name)?
+            .with_env(|env| render_block_in(env, name, block, context))
     }
 
-    fn with_env<R>(&self, f: impl FnOnce(&Environment<'static>) -> R) -> R {
-        match &self.source {
-            Source::Fixed(env) => f(env),
-            #[cfg(feature = "templates-autoreload")]
-            Source::Reloading {
-                env,
-                watch,
-                dir,
-                setup,
-            } => {
-                let mut held = env.lock().unwrap_or_else(PoisonError::into_inner);
-                let current = watch.current();
-                if held.0 != current {
-                    *held = (current, environment(dir, setup.as_ref()));
-                }
-                f(&held.1)
-            }
+    fn resolve_source(
+        &self,
+        namespace: Option<&str>,
+        name: &str,
+    ) -> Result<&Source, minijinja::Error> {
+        let Some(ns) = namespace else {
+            return Ok(&self.source);
+        };
+        let Some(site) = self.sites.get(ns) else {
+            return Ok(&self.source);
+        };
+        if let Some(source) = &site.source {
+            return Ok(source);
         }
-    }
-}
-
-/// 一次渲染的结果；作为响应返回时 `Content-Type` 与转义方式取自同一个按模板名的判定。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Rendered {
-    body: String,
-    format: Format,
-}
-
-impl Rendered {
-    pub fn body(&self) -> &str {
-        &self.body
-    }
-
-    pub fn into_body(self) -> String {
-        self.body
-    }
-
-    /// `.html`、`.htm` 是 `text/html`，`.xml` 是 `application/xml`，其余是 `text/plain`，都带 `charset=utf-8`。
-    pub fn content_type(&self) -> &'static str {
-        self.format.content_type()
-    }
-}
-
-impl IntoResponse for Rendered {
-    fn into_response(self) -> Response {
-        let content_type = HeaderValue::from_static(self.content_type());
-        ([(CONTENT_TYPE, content_type)], self.body).into_response()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Format {
-    Html,
-    Xml,
-    Text,
-}
-
-impl Format {
-    /// 与 MiniJinja 默认回调相同：先去掉 `.j2`、`.jinja`、`.jinja2` 后缀再取扩展名，另外不区分大小写。
-    fn of(name: &str) -> Self {
-        let name = [".j2", ".jinja", ".jinja2"]
-            .iter()
-            .find_map(|suffix| strip_suffix_ignore_case(name, suffix))
-            .unwrap_or(name);
-        match name
-            .rsplit('.')
-            .next()
-            .map(str::to_ascii_lowercase)
-            .as_deref()
-        {
-            Some("html" | "htm") => Self::Html,
-            Some("xml") => Self::Xml,
-            _ => Self::Text,
+        if site.fallback_to_default {
+            return Ok(&self.source);
         }
+        Err(minijinja::Error::new(
+            ErrorKind::TemplateNotFound,
+            format!("template {name:?} not found in site {ns:?}"),
+        ))
     }
-
-    fn auto_escape(self) -> AutoEscape {
-        match self {
-            Self::Html | Self::Xml => AutoEscape::Html,
-            Self::Text => AutoEscape::None,
-        }
-    }
-
-    fn content_type(self) -> &'static str {
-        match self {
-            Self::Html => "text/html; charset=utf-8",
-            Self::Xml => "application/xml; charset=utf-8",
-            Self::Text => "text/plain; charset=utf-8",
-        }
-    }
-}
-
-fn strip_suffix_ignore_case<'a>(name: &'a str, suffix: &str) -> Option<&'a str> {
-    let split = name.len().checked_sub(suffix.len())?;
-    let tail = name.get(split..)?;
-    name.get(..split)
-        .filter(|_| tail.eq_ignore_ascii_case(suffix))
 }
 
 fn render_in<S: Serialize>(
@@ -277,7 +308,7 @@ fn embedded_environment(
     env
 }
 
-fn configure_environment(env: &mut Environment<'static>, setup: Option<&EnvSetup>) {
+pub(crate) fn configure_environment(env: &mut Environment<'static>, setup: Option<&EnvSetup>) {
     crate::templates::head::install(env);
     crate::templates::builtins::install(env);
     if let Some(setup) = setup {

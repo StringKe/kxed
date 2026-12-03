@@ -163,3 +163,23 @@ async fn the_supported_list_is_the_negotiable_set() {
     );
     running.shutdown().await.unwrap();
 }
+
+#[test]
+fn sites_section_parses_site_catalog_directories() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/i18n.toml"),
+        "dir = \"locales\"\ndefault_locale = \"en\"\nsupported = [\"en\", \"zh-CN\"]\n[sites.brand_a]\ndir = \"locales/brand_a\"\n",
+    )
+    .unwrap();
+    let config = ConfigLoader::testing()
+        .root(root.path())
+        .read_files(true)
+        .load()
+        .unwrap()
+        .config::<I18nConfig>()
+        .unwrap();
+    let brand_a = config.sites.get("brand_a").expect("brand_a i18n site");
+    assert_eq!(brand_a.dir.as_deref(), Some(Path::new("locales/brand_a")));
+}

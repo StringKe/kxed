@@ -28,12 +28,17 @@ pub(crate) struct TemplateUserView {
 #[derive(Default)]
 pub(crate) struct RequestTemplateData {
     pub(crate) path: Option<String>,
+    pub(crate) template_namespace: Option<String>,
     #[cfg(feature = "i18n")]
     pub(crate) locale: Option<kxed_i18n::Locale>,
+    #[cfg(feature = "i18n")]
+    pub(crate) fallback_locale: Option<kxed_i18n::Locale>,
     #[cfg(feature = "i18n")]
     pub(crate) locales: Vec<String>,
     #[cfg(feature = "i18n")]
     pub(crate) catalog: Option<Arc<kxed_i18n::Catalog>>,
+    #[cfg(feature = "i18n")]
+    pub(crate) site_catalog: Option<Arc<kxed_i18n::Catalog>>,
     #[cfg(feature = "auth")]
     pub(crate) user: Option<TemplateUserView>,
     #[cfg(feature = "auth")]
@@ -46,11 +51,20 @@ pub(crate) struct RequestTemplateData {
     pub(crate) old: Option<Value>,
 }
 
+/// 同步模板渲染期间 `t()` 所需的站点分层词库运行态。
+#[cfg(feature = "i18n")]
+pub(crate) struct I18nRenderRuntime {
+    pub(crate) locale: kxed_i18n::Locale,
+    pub(crate) fallback_locale: kxed_i18n::Locale,
+    pub(crate) catalog: Arc<kxed_i18n::Catalog>,
+    pub(crate) site_catalog: Option<Arc<kxed_i18n::Catalog>>,
+}
+
 /// 同步模板渲染期间供内建函数（`t`、`route`、`has_role`、`can`、`feature_enabled`）读取的运行态。
 pub(crate) struct RenderRuntime {
     pub(crate) ctx: AppCtx,
     #[cfg(feature = "i18n")]
-    pub(crate) i18n: Option<(kxed_i18n::Locale, Arc<kxed_i18n::Catalog>)>,
+    pub(crate) i18n: Option<I18nRenderRuntime>,
     #[cfg(feature = "auth")]
     pub(crate) grants: Option<kxed_core::access::Grants>,
 }
@@ -140,10 +154,12 @@ pub(crate) fn with_render_runtime<R>(ctx: &AppCtx, f: impl FnOnce() -> R) -> R {
     f()
 }
 
-/// `HttpStage::ApplicationHooks` 中间件：只读采集当前请求的 path、语言、脱敏身份与会话闪存，并绑定到本次请求作用域。
+/// `HttpStage::ApplicationHooks` 中间件：只读采集当前请求的 path、站点模板命名空间、语言与词库域、脱敏身份与会话闪存，并绑定到本次请求作用域。
 pub(crate) async fn middleware(request: Request, next: Next) -> Response {
     // `Request<Body>` 不是 `Sync`，借用它跨 `.await` 会导致 future 失去 `Send`；同步先提取所需句柄再执行异步读取。
     let path = request.uri().path().to_owned();
+    let template_namespace = kxed_core::SitePolicy::from_extensions(request.extensions())
+        .and_then(|policy| policy.template.namespace.clone());
     #[cfg(feature = "i18n")]
     let i18n_fields = extract_i18n_fields(&request);
     #[cfg(feature = "auth")]
@@ -154,6 +170,7 @@ pub(crate) async fn middleware(request: Request, next: Next) -> Response {
     let data = Arc::new(
         collect_request_data(
             path,
+            template_namespace,
             #[cfg(feature = "i18n")]
             i18n_fields,
             #[cfg(feature = "auth")]
@@ -171,33 +188,38 @@ pub(crate) async fn middleware(request: Request, next: Next) -> Response {
 }
 
 #[cfg(feature = "i18n")]
-type ExtractedI18n = (
-    kxed_i18n::Locale,
-    Vec<String>,
-    Option<Arc<kxed_i18n::Catalog>>,
-);
+struct ExtractedI18n {
+    locale: kxed_i18n::Locale,
+    fallback_locale: kxed_i18n::Locale,
+    locales: Vec<String>,
+    catalog: Option<Arc<kxed_i18n::Catalog>>,
+    site_catalog: Option<Arc<kxed_i18n::Catalog>>,
+}
 
 #[cfg(feature = "i18n")]
 fn extract_i18n_fields(request: &Request) -> Option<ExtractedI18n> {
     let ctx = AppCtx::from_extensions(request.extensions()).ok()?;
     let setup = ctx.state::<crate::i18n::LanguageSetup>()?;
     let policy = kxed_core::SitePolicy::from_extensions(request.extensions()).map(Arc::as_ref);
-    let locales = setup
-        .supported()
+    let language =
+        crate::i18n::RequestLanguage::negotiate_with_policy(setup, request.headers(), policy);
+    let locales = language
+        .effective_supported()
         .iter()
         .map(|locale| locale.as_str().to_owned())
         .collect();
-    let language =
-        crate::i18n::RequestLanguage::negotiate_with_policy(setup, request.headers(), policy);
-    Some((
-        language.locale().clone(),
+    Some(ExtractedI18n {
+        locale: language.locale().clone(),
+        fallback_locale: language.effective_default_locale().clone(),
         locales,
-        language.language().shared_catalog(),
-    ))
+        catalog: language.language().shared_catalog(),
+        site_catalog: language.site_catalog(),
+    })
 }
 
 async fn collect_request_data(
     path: String,
+    template_namespace: Option<String>,
     #[cfg(feature = "i18n")] i18n_fields: Option<ExtractedI18n>,
     #[cfg(feature = "auth")] auth_ctx: Option<AppCtx>,
     #[cfg(feature = "session")] session: Option<crate::session::Session>,
@@ -205,16 +227,22 @@ async fn collect_request_data(
     #[cfg(any(feature = "i18n", feature = "auth", feature = "session"))]
     let mut data = RequestTemplateData {
         path: Some(path),
+        template_namespace,
         ..RequestTemplateData::default()
     };
     #[cfg(not(any(feature = "i18n", feature = "auth", feature = "session")))]
-    let data = RequestTemplateData { path: Some(path) };
+    let data = RequestTemplateData {
+        path: Some(path),
+        template_namespace,
+    };
 
     #[cfg(feature = "i18n")]
-    if let Some((locale, locales, catalog)) = i18n_fields {
-        data.locale = Some(locale);
-        data.locales = locales;
-        data.catalog = catalog;
+    if let Some(i18n) = i18n_fields {
+        data.locale = Some(i18n.locale);
+        data.fallback_locale = Some(i18n.fallback_locale);
+        data.locales = i18n.locales;
+        data.catalog = i18n.catalog;
+        data.site_catalog = i18n.site_catalog;
     }
 
     #[cfg(feature = "auth")]

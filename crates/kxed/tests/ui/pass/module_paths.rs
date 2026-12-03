@@ -31,7 +31,7 @@ mod paths {
         use kxed::http::{
             sse, HttpDrainSignal, RequestContext, Router, SiteCsrfPolicy, SiteLocalePolicy,
             SitePolicy, SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride,
-            SiteSessionPolicy, StatusCode,
+            SiteSessionPolicy, SiteTemplatePolicy, StatusCode,
         };
     }
 

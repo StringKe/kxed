@@ -116,7 +116,7 @@ pub use bytes::Bytes;
 pub use kxed_core::{
     ClientIp, Collection, CursorQuery, Form, HostCaptures, Json, PageQuery, Path, PeerAddr, Query,
     RawRequestUri, RequestScheme, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite,
-    SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
+    SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy,
 };
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。
 pub use kxed_macros::{

@@ -23,18 +23,23 @@ mod fingerprint;
 mod form_errors;
 mod head;
 mod plugin;
+#[cfg(test)]
+mod plugin_tests;
 mod render;
+mod rendered;
 mod request_ctx;
+mod sites;
 mod sync;
 mod watch;
 
-pub use config::TemplatesConfig;
+pub use config::{SiteTemplatesConfig, TemplatesConfig};
 pub use ctx::AppCtxTemplates;
 pub use embedded::EmbeddedTemplates;
 pub use form_errors::TemplateFormErrors;
 pub use minijinja;
 pub use plugin::{TemplatesCapability, TemplatesPlugin};
-pub use render::{Rendered, Templates};
+pub use render::Templates;
+pub use rendered::Rendered;
 
 #[cfg(doctest)]
 mod readme_examples {}

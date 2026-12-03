@@ -50,7 +50,7 @@ pub use raw_uri::RawRequestUri;
 pub use scheme::RequestScheme;
 pub use site::{
     HostCaptures, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy,
-    SiteSessionCookieOverride, SiteSessionPolicy,
+    SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy,
 };
 pub use tenant::{
     tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,

@@ -1,3 +1,5 @@
+#[cfg(feature = "i18n")]
+use super::I18nRenderRuntime;
 #[cfg(any(feature = "i18n", feature = "auth"))]
 use super::RequestTemplateData;
 #[cfg(feature = "auth")]
@@ -130,14 +132,34 @@ fn insert_i18n_fields(
 pub(super) fn resolve_i18n_runtime(
     ctx: &AppCtx,
     request: Option<&RequestTemplateData>,
-) -> Option<(kxed_i18n::Locale, Arc<kxed_i18n::Catalog>)> {
+) -> Option<I18nRenderRuntime> {
     if let Some(data) = request {
         if let (Some(locale), Some(catalog)) = (&data.locale, &data.catalog) {
-            return Some((locale.clone(), Arc::clone(catalog)));
+            return Some(I18nRenderRuntime {
+                locale: locale.clone(),
+                fallback_locale: data
+                    .fallback_locale
+                    .clone()
+                    .unwrap_or_else(|| catalog.fallback().clone()),
+                catalog: Arc::clone(catalog),
+                site_catalog: data.site_catalog.clone(),
+            });
         }
     }
     if let Some(i18n) = ctx.state::<kxed_i18n::I18n>() {
-        return Some((i18n.default_locale().clone(), i18n.shared_catalog()));
+        let site_catalog = ctx
+            .site_policy()
+            .and_then(|policy| policy.locale.catalog.as_deref())
+            .and_then(|name| {
+                ctx.state::<crate::i18n::sites::SiteCatalogRegistry>()
+                    .and_then(|registry| registry.get(name))
+            });
+        return Some(I18nRenderRuntime {
+            locale: i18n.default_locale().clone(),
+            fallback_locale: i18n.default_locale().clone(),
+            catalog: i18n.shared_catalog(),
+            site_catalog,
+        });
     }
     None
 }

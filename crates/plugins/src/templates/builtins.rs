@@ -103,7 +103,7 @@ fn extract_route_params(
     Ok(pairs)
 }
 
-/// 桥接 `I18n` 目录（含 `i18n-db` 动态覆盖层）翻译文案；未注册 `I18nPlugin` 或缺 key 时安全回退原 key。
+/// 桥接 `I18n` 分层目录（站点专属词库优先、回退全局目录及 `i18n-db` 动态覆盖层）翻译文案；未注册 `I18nPlugin` 或缺 key 时安全回退原 key。
 #[cfg(feature = "i18n")]
 fn translate_fn(state: &State<'_, '_>, key: &str, args: Option<Value>) -> String {
     let override_locale = state
@@ -112,19 +112,33 @@ fn translate_fn(state: &State<'_, '_>, key: &str, args: Option<Value>) -> String
         .and_then(|val| val.as_str().map(str::to_owned))
         .and_then(|tag| kxed_i18n::Locale::parse(&tag).ok());
     with_current_render(|runtime| {
-        let Some((default_locale, catalog)) = runtime.and_then(|rt| rt.i18n.as_ref()) else {
+        let Some(i18n) = runtime.and_then(|rt| rt.i18n.as_ref()) else {
             return key.to_owned();
         };
-        let locale = override_locale.as_ref().unwrap_or(default_locale);
+        let locale = override_locale.as_ref().unwrap_or(&i18n.locale);
         let owned_args = extract_message_args(args);
         if owned_args.is_empty() {
-            return catalog.message(locale, key);
+            return crate::i18n::sites::lookup_layered_message(
+                &i18n.catalog,
+                i18n.site_catalog.as_deref(),
+                locale,
+                &i18n.fallback_locale,
+                key,
+                &[],
+            );
         }
         let arg_refs: Vec<(&str, kxed_i18n::MessageArg)> = owned_args
             .iter()
             .map(|(name, arg)| (name.as_str(), arg.clone()))
             .collect();
-        catalog.message_with(locale, key, &arg_refs)
+        crate::i18n::sites::lookup_layered_message(
+            &i18n.catalog,
+            i18n.site_catalog.as_deref(),
+            locale,
+            &i18n.fallback_locale,
+            key,
+            &arg_refs,
+        )
     })
 }
 

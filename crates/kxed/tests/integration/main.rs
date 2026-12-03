@@ -134,6 +134,8 @@ mod metrics_catalog;
 #[cfg(feature = "testing")]
 mod metrics_upkeep;
 mod multi_site;
+#[cfg(all(feature = "templates", feature = "i18n"))]
+mod multi_site_i18n_templates;
 #[cfg(feature = "multipart")]
 mod multipart_uploads;
 #[cfg(all(

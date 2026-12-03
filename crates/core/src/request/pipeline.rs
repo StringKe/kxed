@@ -83,6 +83,7 @@ type HttpTransform = Box<dyn FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send
 
 struct HttpRegistration {
     owner: &'static str,
+    substage: u8,
     rank: usize,
     stage: HttpStage,
     transform: HttpTransform,
@@ -103,6 +104,32 @@ impl HttpPipelineRegistry {
     pub(crate) fn register<F>(
         &self,
         owner: &'static str,
+        rank: usize,
+        stage: HttpStage,
+        transform: F,
+    ) -> PluginResult
+    where
+        F: FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static,
+    {
+        self.register_with_substage(owner, 1, rank, stage, transform)
+    }
+
+    pub(crate) fn register_request_hook<F>(
+        &self,
+        owner: &'static str,
+        rank: usize,
+        transform: F,
+    ) -> PluginResult
+    where
+        F: FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static,
+    {
+        self.register_with_substage(owner, 0, rank, HttpStage::ApplicationHooks, transform)
+    }
+
+    fn register_with_substage<F>(
+        &self,
+        owner: &'static str,
+        substage: u8,
         rank: usize,
         stage: HttpStage,
         transform: F,
@@ -133,6 +160,7 @@ impl HttpPipelineRegistry {
         }
         state.registrations.push(HttpRegistration {
             owner,
+            substage,
             rank,
             stage,
             transform: Box::new(transform),
@@ -147,7 +175,9 @@ impl HttpPipelineRegistry {
         }
         state.sealed = true;
         let mut registrations = std::mem::take(&mut state.registrations);
-        registrations.sort_by_key(|registration| (registration.stage, registration.rank));
+        registrations.sort_by_key(|registration| {
+            (registration.stage, registration.substage, registration.rank)
+        });
         Ok(SealedHttpPipeline { registrations })
     }
 }

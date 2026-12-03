@@ -125,4 +125,16 @@ impl PluginRun {
         self.gate
             .while_open(|| self.http.register(self.plugin, self.rank, stage, transform))
     }
+
+    /// 注册位于 `Authorization` 之后、`HostDispatch` 之前的全 Host 请求级钩子（如 `TemplatesPlugin` 请求上下文采集）。
+    #[doc(hidden)]
+    pub fn http_request_hook<F>(&self, transform: F) -> PluginResult
+    where
+        F: FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static,
+    {
+        self.gate.while_open(|| {
+            self.http
+                .register_request_hook(self.plugin, self.rank, transform)
+        })
+    }
 }

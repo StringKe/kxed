@@ -19,12 +19,15 @@ mod db;
 mod metrics;
 mod plugin;
 mod request;
+#[cfg(test)]
+mod request_tests;
+pub(crate) mod sites;
 mod validation;
 
-pub use config::I18nConfig;
 #[cfg(feature = "i18n-db")]
 #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
 pub use config::I18nDbConfig;
+pub use config::{I18nConfig, SiteI18nConfig};
 pub use ctx::AppCtxI18n;
 #[cfg(feature = "i18n-db")]
 #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]
@@ -42,6 +45,7 @@ pub use kxed_i18n::{
 pub use metrics::render_metrics;
 pub use plugin::{I18nCapability, I18nPlugin};
 pub use request::{LanguageSetup, LocaleCookie, RequestLanguage};
+pub use sites::SiteI18n;
 
 #[cfg(doctest)]
 mod readme_examples {}

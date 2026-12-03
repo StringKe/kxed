@@ -108,3 +108,30 @@ async fn autoreload_without_the_feature_fails_start() {
         .expect("autoreload needs the crate feature");
     assert!(error.to_string().contains("autoreload"), "{error}");
 }
+
+#[test]
+fn sites_section_parses_dir_error_pages_and_fallback_default() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("config")).unwrap();
+    std::fs::write(
+        root.path().join("config/templates.toml"),
+        "dir = \"templates\"\n[sites.brand_a]\ndir = \"templates/brand_a\"\nerror_pages = \"brand_a_errors\"\n[sites.brand_b]\ndir = \"templates/brand_b\"\nfallback_to_default = false\n",
+    )
+    .unwrap();
+    let config = ConfigLoader::testing()
+        .root(root.path())
+        .read_files(true)
+        .load()
+        .unwrap()
+        .config::<TemplatesConfig>()
+        .unwrap();
+    let brand_a = config.sites.get("brand_a").expect("brand_a site config");
+    assert_eq!(brand_a.dir.as_deref(), Some(Path::new("templates/brand_a")));
+    assert_eq!(brand_a.error_pages.as_deref(), Some("brand_a_errors"));
+    assert!(brand_a.fallback_to_default);
+
+    let brand_b = config.sites.get("brand_b").expect("brand_b site config");
+    assert_eq!(brand_b.dir.as_deref(), Some(Path::new("templates/brand_b")));
+    assert_eq!(brand_b.error_pages, None);
+    assert!(!brand_b.fallback_to_default);
+}

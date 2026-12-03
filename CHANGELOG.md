@@ -6,6 +6,11 @@
 
 ### 新增
 
+- **多 Host 路由与多套 I18n / 模板分层隔离（`kxed-core`、`kxed`、`kxed-plugins`）**：
+  - `kxed-core` / `kxed::http` / `kxed::prelude` 新增 `SiteTemplatePolicy`（`namespace`、`error_pages`、`is_empty`、`merge_overlay`），扩展 `SiteLocalePolicy.catalog` 与 `SitePolicy` 链式方法 `with_template_namespace`、`with_error_pages_dir`、`with_locale_catalog`（支持 Host 与路径前缀策略叠加），并新增 `AppCtx::site_policy()`。
+  - `templates` 插件新增 `SiteTemplatesConfig`（`[templates.sites.<namespace>]` 的 `dir`、`error_pages`、`fallback_to_default`）与 `TemplatesPlugin::with_site_dir` / `with_site_embedded` / `with_site_fallback`，新增 `Templates::render_for_site` / `render_block_for_site`（常规渲染自动感知请求 `SitePolicy.template.namespace`，兼容 `templates-autoreload`），`HttpStage::ErrorPages` 支持按站点品牌错误页目录逐级回退，请求上下文中间件前置至 `HostDispatch` 之前覆盖全部域名路由树。
+  - `i18n` 插件新增 `SiteI18nConfig`（`[i18n.sites.<catalog>]`）、`I18nPlugin::with_site_dir` / `with_site_catalog`、`SiteI18n` 与 `AppCtxI18n::site_i18n` / `i18n_for_site`，扩展 `LanguageSetup::with_site_catalogs` / `site_catalog` 与 `RequestLanguage::catalog_name`；`RequestLanguage`、模板内建 `t()` 与 `SiteI18n` 共用按 `[locale, fallback, en]` 站点优先交错回退全局词库及 `i18n-db` 动态覆盖的查词策略。
+  - `I18nConfig` 新增可选 `cookie_name`（未配置时自动按 `app.slug` 派生 `<slug>_locale`，解析请求时未命中自动兼容回退旧 `kxed_locale`）；`RequestLanguage` 新增协议感知的 `switch_cookie_auto(&self, tag)`，按当前请求是否 HTTPS 自动设置 `Secure` 属性。
 - **多实例长任务滚动预排空与协作交还原语（`kxed-runtime`、`kxed`）**：
   - `TaskCtx` 新增 `is_draining()`、`drain_token()` 与 `yield_for_handoff(&checkpoint)`：与业务 `TaskHandle::cancel()` 严格解耦，在优雅停机或任务预排空时保存检查点并返回 `503 task_handoff_draining`，调度器随即零延迟释放租约退回 `Queued`，供其他存活实例秒级续跑且不消耗业务 `attempt` 重试次数（连续交还达 `MAX_HANDOFFS` 后回落 `RetryPolicy`）。
   - `TaskService` 新增 `begin_task_drain()`、`is_task_draining()`、`in_flight_tasks()`、`task_drain_status()` 与状态快照 `kxed_runtime::task::TaskDrainStatus`，内网管理端口（`server.management.bind`）同步暴露 `GET /drain/tasks` 与 `POST /drain/tasks` 支持两阶段滚动预排空。

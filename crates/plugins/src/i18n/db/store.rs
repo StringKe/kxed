@@ -20,6 +20,7 @@ pub struct TranslationEntry {
 }
 
 /// 数据库动态覆盖翻译的运行期句柄：基于 `ArcSwap<OverlayCatalog>` 提供无锁热读，变更落库后即时更新本地并经 Fabric 全节点广播刷新。
+/// 多站点场景下表结构保持 `(locale, message_key)` 兼容，动态覆盖层作用于全局公共词库（站点未覆写的公共 key 自动继承数据库动态覆盖）。
 pub struct DynamicTranslations {
     db: Arc<DatabaseConnection>,
     i18n: Arc<I18n>,

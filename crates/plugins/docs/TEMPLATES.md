@@ -172,6 +172,40 @@ let _custom = TemplatesPlugin::new().with_embedded_templates(EmbeddedTemplates::
 - **安全脱敏与响应头保留**：模板仅注入 `status`、`code` 与 `request_id` 三个变量（不注入内部 `message`，防止泄露 5xx 堆栈或内部信息），并完整保留原响应的状态码、`Set-Cookie`、`Retry-After`、`WWW-Authenticate` 及追加 `Vary: Accept`。建议保持 `errors/429.html` 简洁无复杂嵌套，降低限流拦截时的渲染开销。
 - **宿主底层直返豁免**：进程级 panic 500、请求超时 504/408、宿主级 `server.http.max_body_bytes` 413 与停机/维护模式 503 由底层准入层直接返回，不经过模板替换。
 
+### 多站点模板命名空间与品牌错误页
+
+同一进程承载多个品牌或子域名时，可通过 `[templates.sites.<namespace>]` 或代码链式方法为各站点绑定独立模板目录与嵌入式集合，并在路由上通过 `SitePolicy` 声明当前站点的模板命名空间与品牌错误页目录：
+
+```toml
+[templates]
+dir = "templates"
+
+[templates.sites.brand-a]
+dir = "templates/brand-a"
+error_pages = "brand-a-errors"
+fallback_to_default = true
+```
+
+<!-- 不编译：多站点模板命名空间与品牌错误页绑定示意 -->
+```rust,ignore
+use kxed::plugins::templates::{EmbeddedTemplates, TemplatesPlugin};
+use kxed::prelude::*;
+
+let templates = TemplatesPlugin::new()
+    .with_error_pages("errors")
+    .with_site_dir("brand-a", "templates/brand-a")
+    .with_site_fallback("brand-a", true)
+    .with_site_embedded("brand-b", EmbeddedTemplates::from_static(&[("home.html", "<h1>B</h1>")]));
+
+let policy = SitePolicy::new()
+    .with_template_namespace("brand-a")
+    .with_error_pages_dir("brand-a-errors");
+```
+
+- **自动路由感知与显式渲染**：`ctx.render_template`、`Templates::render` 与 `Templates::render_block` 自动读取当前请求 `SitePolicy.template.namespace` 对应的站点环境，共享全局 `with_env` 过滤器、全局变量与内建函数；后台任务或跨站点渲染可调用 `Templates::render_for_site` 与 `render_block_for_site` 显式指定命名空间。
+- **回退与热重载**：`SiteTemplatesConfig.fallback_to_default` 默认为 `true`，站点目录未命中时自动回退基础模板目录；设为 `false` 则严格隔离。开启 `templates-autoreload` 时各站点目录均支持热重载，并在停机 `shutdown` 时统一停止全部 watch 线程。
+- **品牌错误页优先级**：命中站点策略的浏览器错误响应按「`SitePolicy.template.error_pages` -> `[templates.sites.<namespace>].error_pages` -> 站点命名空间下的全局 `error_pages` -> 基础默认错误页」顺序逐级探测。
+
 ### 表单校验失败后重渲染
 
 HTML 表单校验失败需回显字段错误与原输入时，使用 `TemplateFormErrors` 将 `garde::Report`、`AppErr` 或 `ValidationRejection` 聚合为按字段索引的映射（支持 `.first(field)`、`.has(field)`、`.get(field)`，也可搭配 `Session::flash_input` 走 PRG 重定向，见 [Session 闪存与表单回显](SESSION.md#闪存与表单回显)）：
@@ -205,3 +239,4 @@ async fn signup(ctx: AppCtx, Form(input): Form<Signup>) -> Result<Response, AppE
 | --- | --- | --- |
 | `templates.dir` | `templates` | 模板根目录路径（未配置嵌入式模板且目录不存在时预检与启动直接报错；多实例集群内必须一致） |
 | `templates.autoreload` | `false` | 设为 `true` 时后台线程每 250ms 扫描目录变更并在下次渲染前自动重建模板环境（需开启 `templates-autoreload` 特性，仅限本地开发使用） |
+| `templates.sites` | `{}` | 按站点命名空间映射的 `SiteTemplatesConfig` 集合（`[templates.sites.<namespace>]`），包含可选 `dir`、`error_pages` 与 `fallback_to_default`（默认 `true`） |

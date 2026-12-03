@@ -131,7 +131,7 @@ pub mod http {
         source_prefix, ArticleJsonLd, Collection, Cursor, HeadAlternate, HeadPreload,
         HttpDrainSignal, OpenGraph, PageHead, PageLinks, PageMeta, RequestContext, SiteCsrfPolicy,
         SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride,
-        SiteSessionPolicy, SoftwareJsonLd, TwitterCard, MAX_RETURN_PATH_BYTES,
+        SiteSessionPolicy, SiteTemplatePolicy, SoftwareJsonLd, TwitterCard, MAX_RETURN_PATH_BYTES,
     };
 
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，总量受 `server.http.max_body_bytes` 约束。

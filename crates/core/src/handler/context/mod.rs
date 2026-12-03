@@ -10,7 +10,9 @@ pub use after_response::AfterWork;
 
 use crate::handler::AppErr;
 use crate::plugin::AppState;
-use crate::{ClientIp, ConfigError, ConfigRepository, ConfigSection, RequestContext, TenantId};
+use crate::{
+    ClientIp, ConfigError, ConfigRepository, ConfigSection, RequestContext, SitePolicy, TenantId,
+};
 use axum::{extract::FromRequestParts, http::request::Parts};
 use recheck::ConnectionChecks;
 use std::net::IpAddr;
@@ -30,6 +32,8 @@ pub struct AppCtx {
     tenant: Option<TenantId>,
     /// 持有 `ctx.after_response` 队列的 HTTP 请求；`rescoped` 换了 request scope 后仍登记到它。
     after_response: Option<RequestContext>,
+    /// 当前 HTTP 请求解析得到的站点策略；非 HTTP 请求或未配置站点策略时为 `None`。
+    site_policy: Option<Arc<SitePolicy>>,
 }
 
 impl AppCtx {
@@ -43,6 +47,7 @@ impl AppCtx {
             client_ip: None,
             tenant: None,
             after_response: None,
+            site_policy: None,
         }
     }
 
@@ -116,7 +121,13 @@ impl AppCtx {
         let mut ctx = Self::with_request(request.clone());
         ctx.client_ip = ClientIp::from_extensions(extensions).map(|ClientIp(ip)| ip);
         ctx.after_response = Some(request.clone());
+        ctx.site_policy = SitePolicy::from_extensions(extensions).cloned();
         Ok(ctx)
+    }
+
+    /// 当前 HTTP 请求解析得到的站点策略；非 HTTP 请求或未配置站点策略时为 `None`。
+    pub fn site_policy(&self) -> Option<&SitePolicy> {
+        self.site_policy.as_deref()
     }
 
     /// 发起请求的客户端 IP。HTTP 请求里与 handler 参数 [`ClientIp`] 同一个地址，WebSocket 连接上是握手请求的地址；
