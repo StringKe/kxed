@@ -103,6 +103,17 @@ pub(crate) fn decide_verify(
         };
     }
     let now_ms = to_unix_ms(kxed_core::clock::now());
+    if record.attempts >= record.max_attempts {
+        let mutation = if now_ms >= record.cooldown_until_ms {
+            OtpStoreMutation::Delete
+        } else {
+            OtpStoreMutation::Keep
+        };
+        return OtpStoreDecision {
+            mutation,
+            outcome: Err(OtpError::NotFound),
+        };
+    }
     if now_ms >= record.expires_at_ms {
         let mutation = if now_ms >= record.cooldown_until_ms {
             OtpStoreMutation::Delete
@@ -129,6 +140,17 @@ pub(crate) fn decide_verify(
     }
     record.attempts = record.attempts.saturating_add(1);
     if record.attempts >= record.max_attempts {
+        // 锁定时立即作废原码，但在冷却期内保留记录以防通过刷错绕过重发冷却。
+        if now_ms < record.cooldown_until_ms {
+            record.code_hash.clear();
+            record.salt.clear();
+            record.expires_at_ms = now_ms;
+            let ttl = remaining_ms(record.cooldown_until_ms, now_ms).max(Duration::from_millis(1));
+            return OtpStoreDecision {
+                mutation: OtpStoreMutation::Save { record, ttl },
+                outcome: Err(OtpError::Locked),
+            };
+        }
         return OtpStoreDecision {
             mutation: OtpStoreMutation::Delete,
             outcome: Err(OtpError::Locked),

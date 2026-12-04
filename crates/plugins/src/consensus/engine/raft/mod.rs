@@ -3,10 +3,10 @@ mod apply;
 mod driver;
 mod election;
 mod engine;
-#[cfg(test)]
-mod replication_tests;
 mod proposals;
 mod replication;
+#[cfg(test)]
+mod replication_tests;
 mod snapshot;
 
 pub use actor::RaftActor;

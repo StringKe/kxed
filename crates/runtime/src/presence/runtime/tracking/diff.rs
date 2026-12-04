@@ -114,7 +114,11 @@ mod tests {
         let diffs = merge(changes);
         assert_eq!(
             diffs,
-            vec![PresenceDiff::new("room", vec![member("alice", "v1")], Vec::new())]
+            vec![PresenceDiff::new(
+                "room",
+                vec![member("alice", "v1")],
+                Vec::new()
+            )]
         );
     }
 
@@ -127,8 +131,14 @@ mod tests {
                 for step in 0..len {
                     let is_join = (step % 2 == 0) == start_join;
                     let tag: &'static str = match step {
-                        0 => "0", 1 => "1", 2 => "2", 3 => "3",
-                        4 => "4", 5 => "5", 6 => "6", _ => "7",
+                        0 => "0",
+                        1 => "1",
+                        2 => "2",
+                        3 => "3",
+                        4 => "4",
+                        5 => "5",
+                        6 => "6",
+                        _ => "7",
                     };
                     let ev = if is_join {
                         PresenceChange::Joined(member("u", tag))

@@ -8,9 +8,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-/// INV-02 反例：同任期乱序到达的旧 AppendEntries 心跳会把 follower 的 `commit_index` 回退到 `last_applied` 之下。
+/// INV-02 回归保护：同任期乱序到达的旧 AppendEntries 心跳绝不能使 follower 的 `commit_index` 倒退。
 #[tokio::test]
-async fn counterexample_reordered_append_entries_regresses_commit_index() {
+async fn reordered_append_entries_never_regresses_commit_index() {
     let config = ConsensusConfig {
         node_id: 2,
         peers: vec![
@@ -34,7 +34,6 @@ async fn counterexample_reordered_append_entries_regresses_commit_index() {
     .unwrap();
     let mut actor = driver.split().actor;
 
-    // 正常收到任期 1 的 5 条日志并推进 commit_index 与 last_applied 至 5。
     let entries: Vec<LogEntry> = (1..=5).map(|idx| LogEntry::blank(idx, 1)).collect();
     let (resp, _) = actor.on_append_entries(AppendEntriesReq {
         term: 1,
@@ -49,7 +48,7 @@ async fn counterexample_reordered_append_entries_regresses_commit_index() {
     assert_eq!(actor.last_applied, 5);
     assert_eq!(store.last_log_id().unwrap().index, 5);
 
-    // 同一任期一条携带更小 prev_log_index=2、空条目、leader_commit=6 的延迟心跳到达。
+    // 同一任期携带更小 prev_log_index=2、空条目、leader_commit=6 的延迟心跳到达。
     let (stale_resp, _) = actor.on_append_entries(AppendEntriesReq {
         term: 1,
         leader_id: 1,
@@ -60,7 +59,6 @@ async fn counterexample_reordered_append_entries_regresses_commit_index() {
     });
     assert!(stale_resp.success);
 
-    // 反例证成：commit_index 从 5 倒退为 2，破坏单调性与 commit_index >= last_applied 不变量。
-    assert_eq!(actor.commit_index, 2);
-    assert!(actor.commit_index < actor.last_applied);
+    assert_eq!(actor.commit_index, 5);
+    assert!(actor.commit_index >= actor.last_applied);
 }

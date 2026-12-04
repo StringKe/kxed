@@ -67,7 +67,12 @@ impl FenceSource {
 
     fn observe_at(&self, fence: u64, now: u64) -> bool {
         self.record_skew(fence, now);
-        let lead = (fence >> SECOND_SHIFT).saturating_sub(now);
+        // 校验后继值 `fence + 1` 不溢出且仍在领先上限内，避免接受边界值后本机下次发放立即自触发 runaway。
+        let Some(next) = fence.checked_add(1) else {
+            tracing::warn!("rejected a predecessor resident fence at u64::MAX");
+            return false;
+        };
+        let lead = (next >> SECOND_SHIFT).saturating_sub(now);
         if lead > MAX_FENCE_LEAD_SECS {
             tracing::warn!(
                 lead_secs = lead,
@@ -297,29 +302,29 @@ mod tests {
         assert!(source.next() > issued);
     }
 
-    /// INV-03a 反例：接受恰好位于 MAX_FENCE_LEAD_SECS 边界且低 32 位全 1 的前任 fence 后，下一次发放立即越界并遭同钟对端拒收。
+    /// INV-03a 回归保护：恰好处于 MAX_FENCE_LEAD_SECS 边界且低 32 位全 1 的前任 fence 被拒收，防止本机下次发放自触发 runaway。
     #[test]
-    fn counterexample_accepted_boundary_observe_triggers_self_runaway() {
+    fn boundary_observe_with_carry_into_next_second_is_rejected() {
         let now: u64 = 1_796_000_000;
         let boundary_fence = ((now + MAX_FENCE_LEAD_SECS) << SECOND_SHIFT) | 0xFFFF_FFFF;
         let source = FenceSource::new();
-        assert!(source.observe_at(boundary_fence, now));
+        assert!(!source.observe_at(boundary_fence, now));
 
+        let safe_boundary = boundary_fence - 1;
+        assert!(source.observe_at(safe_boundary, now));
         let next = source.next_at(now);
-        assert_eq!(next, (now + MAX_FENCE_LEAD_SECS + 1) << SECOND_SHIFT);
-        let peer = FenceSource::new();
-        assert!(!peer.observe_at(next, now));
+        assert_eq!(next, boundary_fence);
+        assert!(next > safe_boundary);
     }
 
-    /// INV-03b 反例：当高水位达到 u64::MAX 时，saturating_add(1) 饱和导致 next_at 重复返回同值，破坏严格递增不变量。
+    /// INV-03b 回归保护：observe_at 拒绝 u64::MAX，防止高水位饱和破坏严格递增不变量。
     #[test]
-    fn counterexample_u64_max_high_water_breaks_strict_monotonicity() {
+    fn u64_max_observe_is_rejected_preserving_strict_monotonicity() {
         let now = u64::from(u32::MAX);
         let source = FenceSource::new();
-        assert!(source.observe_at(u64::MAX, now));
+        assert!(!source.observe_at(u64::MAX, now));
         let first = source.next_at(now);
         let second = source.next_at(now);
-        assert_eq!(first, u64::MAX);
-        assert_eq!(second, u64::MAX);
+        assert!(second > first);
     }
 }

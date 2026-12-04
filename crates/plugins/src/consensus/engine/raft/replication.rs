@@ -145,8 +145,11 @@ where
         }
 
         if req.leader_commit > self.commit_index {
-            self.commit_index = req.leader_commit.min(last_new_index);
-            self.apply_committed();
+            let next_commit = req.leader_commit.min(last_new_index);
+            if next_commit > self.commit_index {
+                self.commit_index = next_commit;
+                self.apply_committed();
+            }
         }
 
         (

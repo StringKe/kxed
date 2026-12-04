@@ -36,6 +36,9 @@ impl Entry {
             self.top = counter;
         }
         let age = self.top - counter;
+        if age >= WINDOW {
+            return;
+        }
         self.seen[(age / 64) as usize] |= 1 << (age % 64);
     }
 }
@@ -96,6 +99,9 @@ impl ReplayWindow {
             return;
         }
         let Some(key) = key else { return };
+        if self.capacity == 0 {
+            return;
+        }
         self.evict(now);
         let mut entry = Entry {
             key,
@@ -215,21 +221,23 @@ mod tests {
         assert!(window.key(&salt(0)).is_none());
     }
 
-    /// INV-04a 反例：未先调 is_replayed 直接 commit 窗口外旧序号会触发 seen 数组越界 panic。
+    /// INV-04a 回归保护：即使未先调 is_replayed 直接 commit 窗口外旧序号，也不会越界 panic 且保留窗口状态。
     #[test]
-    #[should_panic(expected = "index out of bounds")]
-    fn counterexample_unchecked_stale_commit_panics_out_of_bounds() {
+    fn unchecked_stale_commit_is_ignored_without_panic() {
         let mut window = ReplayWindow::new(Duration::from_secs(60));
         window.commit(salt(1), WINDOW + 100, Some(key()));
         window.commit(salt(1), 0, None);
+        assert!(window.is_replayed(&salt(1), WINDOW + 100));
+        assert!(window.is_replayed(&salt(1), 0));
+        assert!(!window.is_replayed(&salt(1), WINDOW + 99));
     }
 
-    /// INV-04b 反例：capacity=0 在首次 commit 时触发 evict 的 expect panic。
+    /// INV-04b 回归保护：capacity=0 在首次 commit 时安全忽略而不触发 evict panic。
     #[test]
-    #[should_panic(expected = "a full replay window has entries")]
-    fn counterexample_zero_capacity_window_panics_on_first_commit() {
+    fn zero_capacity_window_ignores_commits_without_panic() {
         let mut window = ReplayWindow::with_capacity(Duration::from_secs(60), 0);
         window.commit(salt(1), 1, Some(key()));
+        assert_eq!(window.len(), 0);
     }
 
     /// INV-04c 反例：容量逐出在 retention 内抹掉活跃发送方记录，使已见序号可被再次接受。
@@ -249,7 +257,9 @@ mod tests {
         let mut window = ReplayWindow::new(Duration::from_secs(60));
         let mut seen = std::collections::HashSet::new();
         let mut top = 0u64;
-        let sequence = [0u64, 1, 63, 64, 65, 127, 128, 191, 511, 512, 1023, 1024, 1025, 2500];
+        let sequence = [
+            0u64, 1, 63, 64, 65, 127, 128, 191, 511, 512, 1023, 1024, 1025, 2500,
+        ];
         window.commit(salt(9), 0, Some(key()));
         seen.insert(0);
         for &c in &sequence[1..] {
@@ -260,7 +270,11 @@ mod tests {
             }
             for probe in top.saturating_sub(WINDOW + 8)..=top + 4 {
                 let expected = seen.contains(&probe) || (top >= probe && top - probe >= WINDOW);
-                assert_eq!(window.is_replayed(&salt(9), probe), expected, "top={top} probe={probe}");
+                assert_eq!(
+                    window.is_replayed(&salt(9), probe),
+                    expected,
+                    "top={top} probe={probe}"
+                );
             }
         }
     }
