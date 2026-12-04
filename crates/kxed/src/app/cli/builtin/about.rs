@@ -169,6 +169,7 @@ features!(
     "batch-ingest-redis",
     "cache",
     "cache-redis",
+    "cache-sql",
     "consensus",
     "device",
     "device-update",

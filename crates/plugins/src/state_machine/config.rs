@@ -15,9 +15,11 @@ pub enum StateMachineBackendKind {
     /// 进程内内存后端（默认），适合单进程开发与测试。
     #[default]
     Memory,
-    /// 基于 `SeaOrmPlugin` 的关系型数据库后端。
+    /// 基于 `SeaOrmPlugin` 的关系型数据库后端（支持 `sql` 别名）。
+    #[serde(alias = "sql")]
     Database,
-    /// 基于 `RedisPlugin` 的 Redis 后端。
+    /// 基于 `RedisPlugin` 的 Redis / Valkey 后端（支持 `valkey` 别名）。
+    #[serde(alias = "valkey")]
     Redis,
 }
 
@@ -62,4 +64,30 @@ fn check_config(config: &StateMachineConfig) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{StateMachineBackendKind, StateMachineConfig};
+    use kxed_core::ConfigLoader;
+
+    #[test]
+    fn backend_kind_accepts_valkey_and_sql_aliases() {
+        for (value, expected) in [
+            ("memory", StateMachineBackendKind::Memory),
+            ("redis", StateMachineBackendKind::Redis),
+            ("valkey", StateMachineBackendKind::Redis),
+            ("database", StateMachineBackendKind::Database),
+            ("sql", StateMachineBackendKind::Database),
+        ] {
+            let loaded = ConfigLoader::testing()
+                .with_override("state_machine.backend", value)
+                .unwrap()
+                .load()
+                .unwrap()
+                .config::<StateMachineConfig>()
+                .unwrap();
+            assert_eq!(loaded.backend, expected, "value={value}");
+        }
+    }
 }

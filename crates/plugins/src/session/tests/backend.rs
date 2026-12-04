@@ -40,7 +40,21 @@ fn backend_defaults_to_memory_overrides_win_and_unknown_values_list_the_choices(
     let config = layered.config::<SessionConfig>().unwrap();
     assert_eq!(config.backend, SessionBackendKind::Redis);
 
-    for unknown in ["sql", "auto"] {
+    for (alias, expected) in [
+        ("valkey", SessionBackendKind::Redis),
+        ("sql", SessionBackendKind::Database),
+    ] {
+        let aliased = ConfigLoader::testing()
+            .with_override("session.backend", alias)
+            .unwrap()
+            .load()
+            .unwrap()
+            .config::<SessionConfig>()
+            .unwrap();
+        assert_eq!(aliased.backend, expected, "alias={alias}");
+    }
+
+    for unknown in ["sqlite", "auto"] {
         let error = ConfigLoader::testing()
             .with_override("session.backend", unknown)
             .unwrap()

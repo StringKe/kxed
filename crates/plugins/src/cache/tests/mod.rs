@@ -18,6 +18,10 @@ mod lock_table;
 mod primitives;
 mod scope;
 mod sorted;
+#[cfg(all(feature = "cache-sql", feature = "seaorm-sqlite"))]
+mod sql;
+#[cfg(all(feature = "cache-sql", feature = "seaorm-sqlite"))]
+mod sql_integration;
 mod stale;
 mod tags;
 
@@ -26,6 +30,8 @@ fn local(cache: &Cache) -> Arc<LocalCache> {
         Backend::Local(local) => local.cache.clone(),
         #[cfg(feature = "cache-redis")]
         Backend::Redis(_) => panic!("expected the local backend"),
+        #[cfg(feature = "cache-sql")]
+        Backend::Sql(_) => panic!("expected the local backend"),
     }
 }
 

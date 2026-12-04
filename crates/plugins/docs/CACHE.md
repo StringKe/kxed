@@ -2,11 +2,11 @@
 
 > 属于 [kxed](https://crates.io/crates/kxed) 全栈 Rust 后端框架生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包 crates.io](https://crates.io/crates/kxed)
 
-提供统一的 `Cache` 句柄，底层通过配置 `cache.backend` 在进程内有界 Moka 缓存与全集群共享 Redis 缓存之间无缝切换，内置 JSON 读穿、后台旧值刷新（SWR）、按标签批量失效、跨实例互斥锁、表单/Webhook 去重与排行榜有序集合。实战用法见 [多语言、模板与 SSE 教程](../../../docs/guide/21-i18n-templates.md)。
+提供统一的 `Cache` 句柄，底层通过配置 `cache.backend` 在进程内有界 Moka 缓存、基于 SeaORM 的 SQL 共享缓存与全集群共享 Redis / Valkey 缓存之间无缝切换，内置 JSON 读穿、后台旧值刷新（SWR）、按标签批量失效、跨实例互斥锁、表单/Webhook 去重与排行榜有序集合。实战用法见 [多语言、模板与 SSE 教程](../../../docs/guide/21-i18n-templates.md)。
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `cache` 特性（多实例共享 Redis 缓存时改开 `cache-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.12-alpha", features = ["cache"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `cache` 特性（多实例共享 SQL 缓存开 `cache-sql` 并搭配任一 `seaorm-*` 驱动；共享 Redis / Valkey 缓存改开 `cache-redis` 或 `cluster-backends`；独立组装可依赖 `kxed-plugins = { version = "0.0.12-alpha", features = ["cache"] }`）：
 
 ```toml
 [dependencies]
@@ -142,7 +142,7 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 
 | key | default | contract |
 |---|---:|---|
-| `cache.backend` | `memory` | `memory`（进程内 Moka）或 `redis`（需开启 `cache-redis` 并注册配置了 `redis.url` 的 `RedisPlugin`） |
+| `cache.backend` | `memory` | `memory`（进程内 Moka）、`database` / `sql`（需开启 `cache-sql` 并注册 `SeaOrmPlugin`）或 `redis` / `valkey`（需开启 `cache-redis` 并注册配置了 `redis.url` 的 `RedisPlugin`） |
 | `cache.max_capacity_bytes` | `67108864` | 内存后端总字节权重上限（默认 64 MiB），范围 `1..=1073741824` |
 | `cache.max_entries` | `65536` | 内存后端最大条目数上限，范围 `1..=1048576` |
 | `cache.time_to_live` | `5m` | 默认绝对过期时间，`null` 或 `1s..=31536000000s`（Redis 后端下与 `time_to_idle` 至少配一项） |
@@ -170,5 +170,5 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 
 ### Redis 后端
 
-- **兼容单机、Sentinel 与 Cluster**：普通读写、计数、互斥锁、标签代次与 `invalidate_all`（递增 `kxed:cache:<prefix>:gen`）均为单键操作，无需跨槽位，只有 `sorted_in(group, name)` 使用 `{group}` hash tag。读取通过 `GETRANGE` 限制最大拉取字节数，版本格式不匹配的旧值自动按未命中处理并计入 `kxed_cache_value_format_unknown_total`。
-- **生产驱逐策略要求**：承载互斥锁、Webhook 去重标记或排行榜有序集合的 Redis 实例，必须将 `maxmemory-policy` 设为 `noeviction`，防止内存满时提前驱逐尚未到期的锁或榜单成员；主从异步复制故障切换期间刚写入的缓存或锁存在回退窗口。
+- **Redis / Valkey 后端（兼容单机、Sentinel 与 Cluster）**：`cache.backend = "redis"`（别名 `"valkey"`）下，普通读写、计数、互斥锁、标签代次与 `invalidate_all`（递增 `kxed:cache:<prefix>:gen`）均为单键操作，无需跨槽位，只有 `sorted_in(group, name)` 使用 `{group}` hash tag。读取通过 `GETRANGE` 限制最大拉取字节数，版本格式不匹配的旧值自动按未命中处理并计入 `kxed_cache_value_format_unknown_total`。承载互斥锁、Webhook 去重标记或排行榜有序集合的 Redis / Valkey 实例必须将 `maxmemory-policy` 设为 `noeviction`。
+- **SQL 后端（`cache-sql`）**：`cache.backend = "database"`（别名 `"sql"`）复用 `SeaOrmPlugin` 连接，兼容 SQLite、PostgreSQL 与 MySQL；启动时自动幂等建表（`kxed_cache_entries`、`kxed_cache_locks`、`kxed_cache_meta`、`kxed_cache_sorted_sets`），也可将 `cache_migrations()` 并入应用 `Migrator::migrations()` 统一管理。`OtpPlugin` 与 `DeviceLeasePlugin` 复用 `Cache` 时天然支持 SQL 后端。

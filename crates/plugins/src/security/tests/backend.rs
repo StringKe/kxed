@@ -35,6 +35,14 @@ fn backend_defaults_to_memory_overrides_win_and_unknown_values_list_the_choices(
         .unwrap();
     let config = layered.config::<SecurityConfig>().unwrap();
     assert_eq!(config.rate_limit.backend, RateLimitBackendKind::Redis);
+    let valkey = ConfigLoader::testing()
+        .with_override("security.rate_limit.backend", "valkey")
+        .unwrap()
+        .load()
+        .unwrap()
+        .config::<SecurityConfig>()
+        .unwrap();
+    assert_eq!(valkey.rate_limit.backend, RateLimitBackendKind::Redis);
     for unknown in ["governor", "auto"] {
         let error = ConfigLoader::testing()
             .with_override("security.rate_limit.backend", unknown)

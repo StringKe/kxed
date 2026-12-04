@@ -93,6 +93,7 @@ cache = [
     "dep:tracing",
 ]
 cache-redis = ["cache", "redis", "dep:fred", "fred/i-scripts"]
+cache-sql = ["cache", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
 cache-http = [
     "cache",
     "dep:axum",

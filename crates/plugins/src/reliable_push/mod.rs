@@ -33,8 +33,8 @@ impl ReliablePushPlugin {
 fn uses_shared_redis(probe: &ProcessLocalProbe, backend: &str) -> PluginResult<bool> {
     match backend {
         "memory" => Ok(false),
-        "redis" if pool_provided(probe)? => Ok(true),
-        "redis" => Err(PluginError::config(
+        "redis" | "valkey" if pool_provided(probe)? => Ok(true),
+        "redis" | "valkey" => Err(PluginError::config(
             if cfg!(feature = "reliable-push-redis") {
                 "reliable_push.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
             } else {
@@ -42,7 +42,7 @@ fn uses_shared_redis(probe: &ProcessLocalProbe, backend: &str) -> PluginResult<b
             },
         )),
         other => Err(PluginError::config(format!(
-            "reliable_push.backend must be memory or redis, not {other}"
+            "reliable_push.backend must be memory or redis (alias: valkey), not {other}"
         ))),
     }
 }

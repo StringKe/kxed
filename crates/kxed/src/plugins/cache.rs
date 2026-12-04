@@ -1,3 +1,6 @@
+#[cfg(feature = "cache-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "cache-sql")))]
+pub use kxed_plugins::cache::{cache_migrations, SqlCacheStore};
 #[cfg(feature = "cache-http")]
 #[cfg_attr(docsrs, doc(cfg(feature = "cache-http")))]
 pub use kxed_plugins::cache::{

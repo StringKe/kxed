@@ -245,7 +245,24 @@ fn has_shared_cache_in_probe(probe: &ProcessLocalProbe) -> PluginResult<bool> {
         return Ok(false);
     }
     let cache = probe.config::<crate::cache::CacheConfig>()?;
-    Ok(cache.backend == crate::cache::CacheBackendKind::Redis && cfg!(feature = "cache-redis"))
+    match cache.backend {
+        crate::cache::CacheBackendKind::Memory => Ok(false),
+        crate::cache::CacheBackendKind::Redis => Ok(cfg!(feature = "cache-redis")),
+        crate::cache::CacheBackendKind::Database => {
+            #[cfg(feature = "cache-sql")]
+            {
+                if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
+                    return Ok(false);
+                }
+                let database = probe.config::<crate::seaorm::DatabaseConfig>()?;
+                Ok(!database.is_process_local())
+            }
+            #[cfg(not(feature = "cache-sql"))]
+            {
+                Ok(false)
+            }
+        }
+    }
 }
 
 #[cfg(not(feature = "cache"))]

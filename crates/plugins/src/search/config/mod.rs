@@ -18,6 +18,7 @@ pub(super) const MAX_TEXT_SEARCH_CONFIG_BYTES: usize = 63;
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum SearchEngineKind {
+    #[serde(alias = "sql")]
     Database,
     /// 进程内内存索引，适用于单进程开发与测试；集群模式下需显式登记 `fabric.allow_process_local`。
     Memory,
@@ -195,4 +196,24 @@ impl SearchConfig {
 
 pub(crate) fn duration_text(duration: Duration) -> String {
     kxed_duration::format_duration(duration).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SearchConfig, SearchEngineKind};
+    use kxed_core::ConfigLoader;
+
+    #[test]
+    fn engine_accepts_sql_alias_for_database() {
+        for value in ["database", "sql"] {
+            let loaded = ConfigLoader::testing()
+                .with_override("search.engine", value)
+                .unwrap()
+                .load()
+                .unwrap()
+                .config::<SearchConfig>()
+                .unwrap();
+            assert_eq!(loaded.engine, SearchEngineKind::Database, "value={value}");
+        }
+    }
 }

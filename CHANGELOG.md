@@ -4,7 +4,11 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 新增
+
+- **SQL 缓存后端与全仓 `valkey` / `sql` 配置别名（`kxed-plugins`、`kxed`）**：
+  - 新增 `cache-sql` feature（`kxed` 主包同步转发），提供 `SqlCacheStore` 与 `cache_migrations()`，复用 `SeaOrmPlugin` 支持 SQLite / PostgreSQL / MySQL（涵盖 KV、TTL、原子 `increment`、`insert_if_absent`、`compare_and_swap`、分布式锁 `try_lock`/`renew`/`release`、`invalidate_all` 代次失效与 `SortedSet`），`OtpPlugin` 与 `DeviceLeasePlugin` 复用 `Cache` 时天然支持 SQL 后端。
+  - `CacheBackendKind` 新增 `Database` 变体；全仓插件后端配置枚举（`CacheBackendKind`、`SessionBackendKind`、`RateLimitBackendKind`、`StateMachineBackendKind`、`BatchIngestBackendKind`、`ReliablePushConfig`、`LedgerBackendKind`、`SearchEngineKind`）统一支持 `valkey`（映射到 `Redis`）与 `sql` / `database` 别名。
 
 ## [0.0.12-alpha]
 

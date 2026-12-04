@@ -72,7 +72,7 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 | --- | --- | --- |
 | [关系数据库（`seaorm`）](SEAORM.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-decimal`、`seaorm-object-store` | SeaORM 连接池、串行迁移、读写分离、事务重试、分页与附件列；过程宏 `#[audit]`、`#[tenant]`、`#[lock_version]` 由 [kxed-macros](../../macros/README.md) 提供 |
 | [Redis（`redis`）](REDIS.md) | `redis`、`redis-tls`、`redis-tls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`、`cluster-backends` | Fred 连接池、超时控制、自动重连与健康探针，为 Session、Cache、限流与业务命令提供共享连接 |
-| [缓存（`cache`）](CACHE.md) | `cache`、`cache-redis`、`cache-http` | 统一 `Cache` 句柄，支持 Moka 进程内缓存或 Redis 集群共享缓存、标签失效、有序集合、互斥锁与防投毒匿名整页响应缓存 |
+| [缓存（`cache`）](CACHE.md) | `cache`、`cache-sql`、`cache-redis`、`cache-http` | 统一 `Cache` 句柄，支持 Moka 进程内缓存、SeaORM SQL 共享缓存或 Redis/Valkey 集群共享缓存、标签失效、有序集合、互斥锁与防投毒匿名整页响应缓存 |
 | [检索与分析（`search`）](SEARCH.md) | `search`（外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-lake`、`search-meilisearch`、`search-typesense`） | 业务数据的全文检索、聚合分析与基于 outbox 的异步索引同步 |
 | [对象存储（`object-store`）](OBJECT-STORE.md) | `object-store`、`object-store-tus` | S3 兼容存储与本地目录客户端，支持流式上传、签名 URL、分段读写、多盘镜像、图片变体与 TUS 1.0 断点续传协议 |
 | [电子表格（`spreadsheet`）](SPREADSHEET.md) | `spreadsheet`、`spreadsheet-xlsx` | 统一 CSV/XLSX 模式声明、标准模板下载、Zip Bomb 与公式注入防护、双事务导入回执、流式导出与 Fly 后台适配 |

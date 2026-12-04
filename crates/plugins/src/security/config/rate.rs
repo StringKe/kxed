@@ -37,7 +37,8 @@ pub struct RateLimitConfig {
 pub enum RateLimitBackendKind {
     /// 进程内内存 GCRA 计数（默认）。
     Memory,
-    /// 基于 `RedisPlugin` 连接池的跨实例共享 GCRA 计数。
+    /// 基于 `RedisPlugin` 连接池的跨实例共享 GCRA 计数（支持 `valkey` 别名）。
+    #[serde(alias = "valkey")]
     Redis,
 }
 

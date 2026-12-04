@@ -55,6 +55,7 @@ batch-ingest-redis = ["batch-ingest", "redis", "kxed-plugins/batch-ingest-redis"
 cache = ["dep:kxed-plugins", "kxed-plugins/cache"]
 cache-http = ["cache", "kxed-plugins/cache-http"]
 cache-redis = ["cache", "redis", "kxed-plugins/cache-redis"]
+cache-sql = ["cache", "kxed-plugins/cache-sql"]
 consensus = ["dep:kxed-plugins", "kxed-plugins/consensus"]
 device = ["dep:kxed-plugins", "kxed-plugins/device"]
 device-update = ["device", "http-client", "kxed-plugins/device-update"]

@@ -28,12 +28,15 @@ pub struct CacheConfig {
     pub redis: CacheRedisConfig,
 }
 
-/// `memory`（缺省）是进程内 Moka；`redis` 要求 `RedisPlugin` 提供连接池（`redis.url` 非空），缺时预检与启动同样失败。
+/// `memory`（缺省）是进程内 Moka；`redis`（别名 `valkey`）要求 `RedisPlugin` 提供连接池（`redis.url` 非空）；`database`（别名 `sql`）要求 `SeaOrmPlugin` 提供 SQL 连接，缺时预检与启动同样失败。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CacheBackendKind {
     Memory,
+    #[serde(alias = "valkey")]
     Redis,
+    #[serde(alias = "sql")]
+    Database,
 }
 
 /// 只被 Redis 后端读取；容量由 Redis 的 `maxmemory` 承担，`max_capacity_bytes` 与 `max_entries` 只约束 Moka。

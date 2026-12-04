@@ -43,7 +43,8 @@ pub enum BatchIngestBackendKind {
     /// 进程内有界内存缓冲（默认）；节点突然崩溃会丢失未落盘内存记录。
     #[default]
     Memory,
-    /// 基于共享 Redis Streams 的持久化缓冲，支持多实例崩溃接管。
+    /// 基于共享 Redis / Valkey Streams 的持久化缓冲，支持多实例崩溃接管（支持 `valkey` 别名）。
+    #[serde(alias = "valkey")]
     Redis,
 }
 
@@ -289,6 +290,25 @@ mod tests {
             .with_max_batch_items(200)
             .with_max_buffered_items(100);
         assert!(bad.resolve(&base).is_err());
+    }
+
+    #[test]
+    fn backend_kind_accepts_valkey_alias() {
+        use super::BatchIngestBackendKind;
+        for (value, expected) in [
+            ("memory", BatchIngestBackendKind::Memory),
+            ("redis", BatchIngestBackendKind::Redis),
+            ("valkey", BatchIngestBackendKind::Redis),
+        ] {
+            let loaded = ConfigLoader::testing()
+                .with_override("batch_ingest.backend", value)
+                .unwrap()
+                .load()
+                .unwrap()
+                .config::<BatchIngestConfig>()
+                .unwrap();
+            assert_eq!(loaded.backend, expected, "value={value}");
+        }
     }
 
     #[test]

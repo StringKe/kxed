@@ -17,7 +17,7 @@ flowchart LR
 | 集群密钥与规模 | 回环免配 | 离开回环必填同一份 `fabric.psk`（>= 32 字节），设 `fabric.placement.expected_nodes` 为稳态实例数以计算多数派 quorum |
 | 应用主密钥与站点 URL | 单实例自洽即可 | 全实例必须统一 `app.key`、`app.previous_keys` 与 `app.url`（[集群一致键](CONFIGURATION.md#集群一致键)），确保跨实例验签与加解密互通 |
 | Task 存储与维护控制 | 默认复用非内存 SQL 业务库、`kxed-tasks.sqlite` 或内存 | 共用 PostgreSQL / MySQL / TiDB / Redis 及同一 `tasks.storage.namespace`（维护开关 `down`/`up` 与队列启停随之全集群同步） |
-| Session、Cache、限流、可靠推送、状态机 | 默认进程内内存实现 | 开启 `cluster-backends` feature（一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis`），注册 `RedisPlugin` 并显式设各插件 `backend = "redis"`（Session 与状态机也可选 SQL） |
+| Session、Cache、限流、可靠推送、状态机 | 默认进程内内存实现 | 开启 `cluster-backends` feature（一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis`），注册 `RedisPlugin` 并显式设各插件 `backend = "redis"`（别名 `"valkey"`）；Session、Cache 与状态机也可选 `backend = "database"`（别名 `"sql"`） |
 | 认证存储与复式账本 | 内存或单机文件 | `AuthPlugin::new().with_database(accounts)` 连共享 SQL；`LedgerPlugin` 开 `ledger-sql` 并设 `ledger.backend = "sql"` |
 | Notify / Features / Settings | 单实例 `database.url` | 共用同一 SQL 业务库（Notify 按租约分摊 outbox，Features 与 Settings 按 `refresh_interval` 轮询同步） |
 | Search、对象存储、Livecell | 内存引擎与本地目录可用 | Search 改用 `database` 或外部引擎；对象存储改配 `object_store.s3.*`；Livecell 上传写共享存储且各实例静态资产目录一致 |
@@ -67,7 +67,7 @@ flowchart LR
 | 名字 | 进程内实现 | 按实例分裂的后果 | 生产共享方案 |
 | --- | --- | --- | --- |
 | `session` | `SessionPlugin::new()` 默认 Moka 存储 | 请求落到其他实例即丢失登录会话 | 开 `session-redis`（或 `cluster-backends`）配 `RedisPlugin` + `session.backend = "redis"`；或配 `SeaOrmPlugin` + `session.backend = "database"`（Fly 可直接用 `FlyAccountPlugin::seaorm`） |
-| `cache` | `CachePlugin::new()` 默认 Moka 缓存 | 缓存命中率按实例数稀释，单机失效不通知其他实例 | 开 `cache-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `cache.backend = "redis"` |
+| `cache` | `CachePlugin::new()` 默认 Moka 缓存 | 缓存命中率按实例数稀释，单机失效不通知其他实例 | 开 `cache-redis`（或 `cluster-backends`）注册 `RedisPlugin` 设 `cache.backend = "redis"`（别名 `"valkey"`），或开 `cache-sql` 注册 `SeaOrmPlugin` 设 `cache.backend = "database"`（别名 `"sql"`） |
 | `rate_limit` | `SecurityPlugin` 内存令牌桶，以及未装 `SecurityPlugin` 时 `AuthPlugin` 的进程内登录/TOTP/密码确认失败计数（`SOURCE_QUOTA`、`LOGIN_QUOTA`、`ACCOUNT_LOGIN_QUOTA`、`TWO_FACTOR_QUOTA`、`PASSWORD_CONFIRMATION_QUOTA`） | 攻击者轮询 N 个实例可获 N 倍请求与口令猜测配额 | 开 `security-redis`（或 `cluster-backends`），同时注册 `SecurityPlugin` 与 `RedisPlugin`，设 `security.rate_limit.backend = "redis"` |
 | `task_storage` | 进程内存或相对路径 SQLite 文件 | 任务、结果与 Cron 在实例间不可见且随进程销毁 | 将 `tasks.storage.url`（或默认复用的 `database.url`）指向共享 PostgreSQL / MySQL / TiDB / Redis |
 | `search` | `MemoryEngine` 进程内存索引 | 索引写入仅在本实例可见 | 设 `search.engine = "database"` 或接入外部检索引擎 |

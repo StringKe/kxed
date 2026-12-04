@@ -38,7 +38,7 @@ impl ConfigSection for ReliablePushConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         match self.backend.as_str() {
             "memory" => {}
-            "redis" => {
+            "redis" | "valkey" => {
                 #[cfg(not(feature = "reliable-push-redis"))]
                 return Err(ConfigError::section(
                     Self::NAMESPACE,
@@ -48,7 +48,7 @@ impl ConfigSection for ReliablePushConfig {
             other => {
                 return Err(ConfigError::section(
                     Self::NAMESPACE,
-                    format!("backend must be memory or redis, not {other}"),
+                    format!("backend must be memory or redis (alias: valkey), not {other}"),
                 ));
             }
         }
@@ -90,5 +90,23 @@ mod tests {
         assert!(load_retention(MAX_RETENTION).is_ok());
         assert!(load_retention(0).is_err());
         assert!(load_retention(MAX_RETENTION + 1).is_err());
+    }
+
+    #[test]
+    fn backend_accepts_valkey_alias() {
+        let result = ConfigLoader::testing()
+            .with_override("reliable_push.backend", "valkey")
+            .unwrap()
+            .load()
+            .unwrap()
+            .config::<ReliablePushConfig>();
+        #[cfg(feature = "reliable-push-redis")]
+        assert_eq!(result.unwrap().backend, "valkey");
+        #[cfg(not(feature = "reliable-push-redis"))]
+        assert!(result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("reliable-push-redis"));
     }
 }

@@ -44,6 +44,7 @@ async fn maintain(cache: Arc<LocalCache>, stop: PluginStopToken) -> PluginResult
 enum Choice {
     Memory,
     Redis,
+    Database(CacheLocality),
 }
 
 impl Choice {
@@ -51,11 +52,12 @@ impl Choice {
         match self {
             Self::Memory => CacheLocality::ProcessLocal,
             Self::Redis => CacheLocality::Shared,
+            Self::Database(locality) => locality,
         }
     }
 }
 
-/// 按 `cache.backend` 装配进程内 Moka 或跨进程共享 Redis 缓存并提供 [`Cache`] 与 [`CacheScope`] 的插件。
+/// 按 `cache.backend` 装配进程内 Moka、SQL 数据库或跨进程共享 Redis/Valkey 缓存并提供 [`Cache`] 与 [`CacheScope`] 的插件。
 #[derive(Default)]
 pub struct CachePlugin {
     local: Option<Arc<LocalCache>>,
@@ -73,6 +75,8 @@ impl Plugin for CachePlugin {
         dependencies.provide_capability::<CacheCapability>();
         #[cfg(feature = "cache-redis")]
         dependencies.after::<crate::redis::RedisPlugin>();
+        #[cfg(feature = "cache-sql")]
+        dependencies.after::<crate::seaorm::SeaOrmPlugin>();
     }
 
     fn process_local_surfaces(
@@ -134,6 +138,28 @@ impl Plugin for CachePlugin {
             }
             #[cfg(not(feature = "cache-redis"))]
             Choice::Redis => return Err(redis_missing()),
+            #[cfg(feature = "cache-sql")]
+            Choice::Database(_) => {
+                let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
+                crate::cache::SqlCacheStore::migrate(&database)
+                    .await
+                    .map_err(|error| PluginError::context("cache table migration", error))?;
+                let namespace = if probe.configured("cache.redis.prefix")? {
+                    config.redis.prefix.clone()
+                } else {
+                    ctx.config::<kxed_core::crypto::AppConfig>()?
+                        .namespace(&config.redis.prefix)
+                };
+                let max_bytes = usize::try_from(config.redis.max_value_bytes).unwrap_or(usize::MAX);
+                let store = crate::cache::SqlCacheStore::new((*database).clone())
+                    .map_err(|error| PluginError::context("sql cache store", error))?
+                    .with_namespace(namespace)
+                    .with_expiration(config.time_to_live, config.time_to_idle)
+                    .with_max_value_bytes(max_bytes);
+                Backend::Sql(store)
+            }
+            #[cfg(not(feature = "cache-sql"))]
+            Choice::Database(_) => return Err(database_missing()),
         };
         ctx.provide(Cache::new(backend).with_tasks(ctx.tasks()?))?;
         ctx.provide(scope)?;
@@ -162,6 +188,7 @@ fn choose(probe: &ProcessLocalProbe, kind: CacheBackendKind) -> PluginResult<Cho
         CacheBackendKind::Memory => Ok(Choice::Memory),
         CacheBackendKind::Redis if pool_provided(probe)? => Ok(Choice::Redis),
         CacheBackendKind::Redis => Err(redis_missing()),
+        CacheBackendKind::Database => database_locality(probe).map(Choice::Database),
     }
 }
 
@@ -171,6 +198,32 @@ fn redis_missing() -> PluginError {
     } else {
         "cache.backend = \"redis\" requires the kxed feature `cache-redis` or `cluster-backends` (kxed-plugins feature `cache-redis`)"
     })
+}
+
+fn database_missing() -> PluginError {
+    PluginError::message(if cfg!(feature = "cache-sql") {
+        "cache.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin (kxed::plugins::seaorm) and set database.url"
+    } else {
+        "cache.backend = \"database\" requires the kxed feature `cache-sql` (kxed-plugins feature `cache-sql`) and a registered SeaOrmPlugin"
+    })
+}
+
+#[cfg(feature = "cache-sql")]
+fn database_locality(probe: &ProcessLocalProbe) -> PluginResult<CacheLocality> {
+    if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
+        return Err(database_missing());
+    }
+    let database = probe.config::<crate::seaorm::DatabaseConfig>()?;
+    Ok(if database.is_process_local() {
+        CacheLocality::ProcessLocal
+    } else {
+        CacheLocality::Shared
+    })
+}
+
+#[cfg(not(feature = "cache-sql"))]
+fn database_locality(_: &ProcessLocalProbe) -> PluginResult<CacheLocality> {
+    Err(database_missing())
 }
 
 #[cfg(feature = "cache-redis")]

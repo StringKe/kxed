@@ -28,6 +28,20 @@ fn backend_defaults_to_memory_overrides_win_and_unknown_values_list_the_choices(
         layered.config::<CacheConfig>().unwrap().backend,
         CacheBackendKind::Redis
     );
+    for (alias, expected) in [
+        ("valkey", CacheBackendKind::Redis),
+        ("database", CacheBackendKind::Database),
+        ("sql", CacheBackendKind::Database),
+    ] {
+        let aliased = ConfigLoader::testing()
+            .with_override("cache.backend", alias)
+            .unwrap()
+            .load()
+            .unwrap()
+            .config::<CacheConfig>()
+            .unwrap();
+        assert_eq!(aliased.backend, expected, "alias={alias}");
+    }
     for unknown in ["moka", "auto"] {
         let error = ConfigLoader::testing()
             .with_override("cache.backend", unknown)
@@ -38,7 +52,7 @@ fn backend_defaults_to_memory_overrides_win_and_unknown_values_list_the_choices(
             .err()
             .expect("an unknown backend must fail closed")
             .to_string();
-        for choice in ["memory", "redis"] {
+        for choice in ["memory", "redis", "database"] {
             assert!(error.contains(choice), "{error}");
         }
     }

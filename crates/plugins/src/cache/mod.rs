@@ -1,4 +1,4 @@
-//! 统一缓存与互斥锁插件：支持进程内有界 Moka 后端与基于 Redis 连接池的跨进程共享后端。
+//! 统一缓存与互斥锁插件：支持进程内有界 Moka 后端、基于 SeaORM 的 SQL 后端与基于 Redis/Valkey 连接池的跨进程共享后端。
 
 mod config;
 mod ctx;
@@ -12,6 +12,8 @@ mod plugin;
 #[cfg(feature = "cache-redis")]
 mod redis;
 mod sorted;
+#[cfg(feature = "cache-sql")]
+mod sql;
 mod tags;
 mod topology;
 
@@ -30,6 +32,9 @@ pub use http::{
 pub use lock::{CacheLock, CacheLockRenewal};
 pub use plugin::{CacheCapability, CachePlugin};
 pub use sorted::SortedSet;
+#[cfg(feature = "cache-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "cache-sql")))]
+pub use sql::{cache_migrations, SqlCacheStore};
 pub use tags::{TaggedCache, TAG_GENERATION_TTL};
 pub use topology::{CacheLocality, CacheScope};
 

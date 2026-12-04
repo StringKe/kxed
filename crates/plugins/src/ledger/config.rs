@@ -20,6 +20,7 @@ pub enum LedgerBackendKind {
     #[default]
     Memory,
     Wal,
+    #[serde(alias = "database")]
     Sql,
 }
 
@@ -113,5 +114,25 @@ impl ConfigSection for LedgerConfig {
             MAX_LINKED_CHAIN as u64,
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LedgerBackendKind, LedgerConfig};
+    use kxed_core::ConfigLoader;
+
+    #[test]
+    fn backend_kind_accepts_database_alias_for_sql() {
+        for value in ["sql", "database"] {
+            let loaded = ConfigLoader::testing()
+                .with_override("ledger.backend", value)
+                .unwrap()
+                .load()
+                .unwrap()
+                .config::<LedgerConfig>()
+                .unwrap();
+            assert_eq!(loaded.backend, LedgerBackendKind::Sql, "value={value}");
+        }
     }
 }

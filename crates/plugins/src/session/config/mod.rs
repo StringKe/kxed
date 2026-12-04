@@ -51,9 +51,11 @@ pub struct SessionConfig {
 pub enum SessionBackendKind {
     /// 进程内双池 LRU 内存存储（默认）。
     Memory,
-    /// 基于 `RedisPlugin` 连接池的共享 Redis 存储。
+    /// 基于 `RedisPlugin` 连接池的共享 Redis / Valkey 存储。
+    #[serde(alias = "valkey")]
     Redis,
     /// 基于 `SeaOrmPlugin` 连接的共享或本地 SQL 数据库存储。
+    #[serde(alias = "sql")]
     Database,
     /// 无服务端存储的 AEAD 加密客户端 Cookie 会话（受 4 KiB 浏览器限制）。
     Cookie,

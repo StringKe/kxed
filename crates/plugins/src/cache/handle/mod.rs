@@ -27,6 +27,8 @@ pub(crate) enum Backend {
     Local(LocalBackend),
     #[cfg(feature = "cache-redis")]
     Redis(crate::cache::redis::RedisCache),
+    #[cfg(feature = "cache-sql")]
+    Sql(crate::cache::sql::SqlCacheStore),
 }
 
 /// Local 后端的瞬时占用：条目数与 weigher 计出的字节数，统计在维护结束时更新。
@@ -64,6 +66,8 @@ impl Cache {
             Backend::Local(local) => Ok(local.get(key).await),
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.get(key).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.get(key).await,
         }
     }
 
@@ -97,6 +101,8 @@ impl Cache {
             Backend::Local(local) => local.insert(key, value, ttl).await,
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.insert(&key, &value, ttl).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.insert(&key, &value, ttl).await,
         }
     }
 
@@ -113,6 +119,8 @@ impl Cache {
             Backend::Local(local) => local.insert_if_absent(key, value, ttl).await,
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.insert_if_absent(&key, &value, ttl).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.insert_if_absent(&key, &value, ttl).await,
         }
     }
 
@@ -140,6 +148,8 @@ impl Cache {
             Backend::Local(local) => local.increment(key, delta, ttl).await,
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.increment(&key, delta, ttl).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.increment(&key, delta, ttl).await,
         }
     }
 
@@ -151,6 +161,8 @@ impl Cache {
             Backend::Local(local) => Ok(local.touch(key, ttl).await),
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.touch(key, ttl).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.touch(key, ttl).await,
         }
     }
 
@@ -163,6 +175,8 @@ impl Cache {
             }
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.invalidate(key).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.invalidate(key).await,
         }
     }
 
@@ -177,6 +191,8 @@ impl Cache {
             Backend::Local(local) => Ok(local.remove_if_equal(key, expected.as_bytes()).await),
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.remove_if_equal(key, expected).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.remove_if_equal(key, expected).await,
         }
     }
 
@@ -194,10 +210,12 @@ impl Cache {
             Backend::Local(local) => local.compare_and_swap(key, expected, new, ttl).await,
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.compare_and_swap(&key, expected, &new, ttl).await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.compare_and_swap(&key, expected, &new, ttl).await,
         }
     }
 
-    /// Redis 后端在本地 generation 缓存到期后的缓存操作中重新查询，传播还包含查询耗时。
+    /// Redis 后端在本地 generation 缓存到期后的缓存操作中重新查询，传播还包含查询耗时；SQL 后端立即递增命名空间代次。
     pub async fn invalidate_all(&self) -> Result<(), CacheError> {
         match &self.backend {
             Backend::Local(local) => {
@@ -206,10 +224,12 @@ impl Cache {
             }
             #[cfg(feature = "cache-redis")]
             Backend::Redis(redis) => redis.invalidate_all().await,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(sql) => sql.invalidate_all().await,
         }
     }
 
-    /// `backend = "memory"` 时先跑完挂起的维护再读统计；Redis 后端的容量归服务端管，返回 `None`。
+    /// `backend = "memory"` 时先跑完挂起的维护再读统计；Redis 与 SQL 后端的容量归服务端管，返回 `None`。
     pub async fn memory_usage(&self) -> Option<CacheUsage> {
         match &self.backend {
             Backend::Local(local) => {
@@ -222,6 +242,8 @@ impl Cache {
             }
             #[cfg(feature = "cache-redis")]
             Backend::Redis(_) => None,
+            #[cfg(feature = "cache-sql")]
+            Backend::Sql(_) => None,
         }
     }
 }
