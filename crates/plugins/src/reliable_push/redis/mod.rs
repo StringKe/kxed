@@ -165,6 +165,12 @@ fn replay_from_snapshot(
         Some(first) => first > 1 && after < first - 1,
         None => highest > 0 && after < highest,
     };
+    // 同代缺号检测：若窗口首项未紧接 after+1、中间跳号或尾部缺失至 highest，均判 lagged。
+    let gap = limit > 0
+        && (events.is_empty()
+            || events[0].seq != after + 1
+            || events.windows(2).any(|w| w[1].seq != w[0].seq + 1)
+            || (events.len() < limit && events.last().is_some_and(|e| e.seq < highest)));
     let more = if limit == 0 {
         highest > after
     } else {
@@ -172,7 +178,7 @@ fn replay_from_snapshot(
     };
     Replay {
         events,
-        lagged: truncated || more,
+        lagged: truncated || gap || more,
         epoch,
     }
 }
