@@ -6,11 +6,11 @@
 
 ## 快速上手与独立组装
 
-业务应用直接使用主包 `kxed = "0.0.13-alpha"` 即可（见[仓库 README 快速开始](../../../README.md#快速开始)）。单独依赖底层 crate 时在 `Cargo.toml` 中声明：
+业务应用直接使用主包 `kxed = "0.0.14-alpha"` 即可（见[仓库 README 快速开始](../../../README.md#快速开始)）。单独依赖底层 crate 时在 `Cargo.toml` 中声明：
 
 ```toml
 [dependencies]
-kxed-runtime = { version = "0.0.13-alpha", features = ["presence"] }
+kxed-runtime = { version = "0.0.14-alpha", features = ["presence"] }
 ```
 
 使用 `PluginManager` 独立组装时，组合根负责注入并在停机最后关闭 `FabricHandle`（单个 `FabricHandle` 只承载一个 `PresenceRuntime`，重复启动返回 `PresenceStartError::FabricInUse`）：

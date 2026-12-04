@@ -8,11 +8,11 @@
 
 ### 第 1 步：开启特性并生成 `.php` 源文件
 
-在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-php` 特性（或独立依赖 `kxed-plugins = { version = "0.0.13-alpha", features = ["rpc-php"] }`）：
+在后端 `Cargo.toml` 开启主包 `kxed` 的 `rpc-php` 特性（或独立依赖 `kxed-plugins = { version = "0.0.14-alpha", features = ["rpc-php"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.13-alpha", features = ["rpc-php"] }
+kxed = { version = "0.0.14-alpha", features = ["rpc-php"] }
 ```
 
 导出契约描述并指定 PHP 命名空间生成客户端文件（`--check` 用于门禁校验生成物是否同步）：

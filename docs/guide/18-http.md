@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-http"
-version = "0.0.13-alpha"
+version = "0.0.14-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.13-alpha"
+kxed = "0.0.14-alpha"
 ```
 
 第 2 步，新建 `src/web.rs`，声明带范围预检的 `ChatConfig` 配置段，以及读取配置的 `show_config` 和校验文本长度的 `echo` 两个处理函数：
@@ -150,7 +150,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 ```toml
 [dev-dependencies]
-kxed = { version = "0.0.13-alpha", features = ["testing"] }
+kxed = { version = "0.0.14-alpha", features = ["testing"] }
 ```
 
 新建 `src/tests.rs`：

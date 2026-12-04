@@ -14,12 +14,12 @@
 ```toml
 [package]
 name = "guide-accounts"
-version = "0.0.13-alpha"
+version = "0.0.14-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.13-alpha", features = ["auth", "seaorm-sqlite", "security"] }
+kxed = { version = "0.0.14-alpha", features = ["auth", "seaorm-sqlite", "security"] }
 ```
 
 第 2 步，新建 `config/database.toml`，指向本地 SQLite 文件（将 `accounts.sqlite*` 加入 `.gitignore`）：

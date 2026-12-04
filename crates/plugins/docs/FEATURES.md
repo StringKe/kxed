@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的功能开关与数据库特性（独立组装可依赖 `kxed-plugins = { version = "0.0.13-alpha", features = ["features", "seaorm-sqlite"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的功能开关与数据库特性（独立组装可依赖 `kxed-plugins = { version = "0.0.14-alpha", features = ["features", "seaorm-sqlite"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.13-alpha", features = [
+kxed = { version = "0.0.14-alpha", features = [
     "features",
     "seaorm-sqlite",
     "seaorm-migration",

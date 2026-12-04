@@ -1,6 +1,6 @@
 # 发布流程
 
-kxed 所有公开 crate 同步发布至 crates.io，并通过 GitHub Actions 统一执行持续集成与版本发布流程。业务项目按 [README 快速开始](../README.md#快速开始) 直接从 crates.io 引入依赖（`cargo add kxed@0.0.13-alpha` 或在 `Cargo.toml` 声明 `kxed = "0.0.13-alpha"`），无需配置任何本地路径或依赖补丁。
+kxed 所有公开 crate 同步发布至 crates.io，并通过 GitHub Actions 统一执行持续集成与版本发布流程。业务项目按 [README 快速开始](../README.md#快速开始) 直接从 crates.io 引入依赖（`cargo add kxed@0.0.14-alpha` 或在 `Cargo.toml` 声明 `kxed = "0.0.14-alpha"`），无需配置任何本地路径或依赖补丁。
 
 ## 版本号规范与发布渠道门禁
 

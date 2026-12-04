@@ -14,7 +14,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.13-alpha", features = ["mail", "templates", "object-store"] }
+kxed = { version = "0.0.14-alpha", features = ["mail", "templates", "object-store"] }
 ```
 
 在配置文件声明 SMTP 服务器与默认发件人（`mail.password` 属于 `SecretString`，建议经环境变量 `KXED__MAIL__PASSWORD` 或加密配置文件注入）：
@@ -113,7 +113,7 @@ async fn send_as_tenant(token: SecretString) -> Result<(), kxed::plugins::mail::
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.13-alpha", features = ["mail", "mail-imap", "mail-pop3"] }
+kxed = { version = "0.0.14-alpha", features = ["mail", "mail-imap", "mail-pop3"] }
 ```
 
 - **IMAP（`kxed::plugins::mail::imap`）**：注册 `ImapPlugin::new()` 后通过 `ctx.imap()?` 获取句柄，或用 `ImapClient::connect(&ImapAccountConfig)` 动态建连多账号。支持 `list_mailboxes`、`select_mailbox`、`fetch_since_uid`（返回 `UIDVALIDITY` 变更标记）、`search`、`fetch_uid`、`set_seen`/`add_flags`/`remove_flags`、`move_uid`、`delete_uid` 与 `idle`（`ImapIdleCancel` 优雅 `DONE` 退出）；测试中使用 `ImapPlugin::fake(ImapFake::new())`。

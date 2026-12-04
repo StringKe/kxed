@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `redis` 特性（连接 `rediss://` / `valkeys://` 加密实例时加开 `redis-tls` 或 `redis-tls-ring`；独立组装可依赖 `kxed-plugins = { version = "0.0.13-alpha", features = ["redis"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `redis` 特性（连接 `rediss://` / `valkeys://` 加密实例时加开 `redis-tls` 或 `redis-tls-ring`；独立组装可依赖 `kxed-plugins = { version = "0.0.14-alpha", features = ["redis"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.13-alpha", features = ["redis"] }
+kxed = { version = "0.0.14-alpha", features = ["redis"] }
 ```
 
 在应用配置文件中填写连接地址（单实例、Sentinel 与 Cluster 均通过 URL 协议区分）：
