@@ -315,9 +315,9 @@ dependencies = [
 
 [[package]]
 name = "async-task"
-version = "4.7.1"
+version = "4.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b75356056920673b02621b35afd0f7dda9306d03c79a30f5c56c44cf256e3de"
+checksum = "ba73fde82d895a41b0f864a3657264424d9804474e343edc5ca2a4a804218736"
 
 [[package]]
 name = "async-trait"
@@ -3393,7 +3393,7 @@ dependencies = [
 
 [[package]]
 name = "kxed"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "anstream",
  "anstyle",
@@ -3440,7 +3440,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-chitchat"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3457,7 +3457,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-core"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -3512,7 +3512,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-duration"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "jiff 1.0.0",
  "serde",
@@ -3520,7 +3520,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-i18n"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg 0.14.2",
@@ -3538,7 +3538,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-livecell"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "blake3",
  "fnv",
@@ -3560,7 +3560,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-macros"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "kxed-duration",
  "proc-macro-crate",
@@ -3571,7 +3571,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-plugins"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "argon2",
  "axum",
@@ -3611,7 +3611,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-runtime"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3659,7 +3659,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-sea-orm"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3684,7 +3684,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-tauri"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "apple-native-keyring-store",
  "axum",
@@ -3711,7 +3711,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-tauri-example"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "axum",
  "futures-util",
@@ -3730,7 +3730,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-utils"
-version = "0.0.11-alpha"
+version = "0.0.12-alpha"
 dependencies = [
  "base64 0.23.1",
  "const-hex",
@@ -4714,16 +4714,16 @@ dependencies = [
 
 [[package]]
 name = "polling"
-version = "3.11.0"
+version = "3.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d0e4f59085d47d8241c88ead0f274e8a0cb551f3625263c05eb8dd897c34218"
+checksum = "7ef68681b8567f8908e84dbaf3e0ca8d6200671d9c4b6b791b6ced20341465bb"
 dependencies = [
  "cfg-if",
  "concurrent-queue",
  "hermit-abi",
  "pin-project-lite",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -7637,6 +7637,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b39de7c7fe78858b0144c50c3fc000bab3be17d5e9b85b1053871693c7f7415"
 
 [[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
 name = "windows-native-keyring-store"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7731,6 +7737,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link 0.101.0",
 ]
 
 [[package]]

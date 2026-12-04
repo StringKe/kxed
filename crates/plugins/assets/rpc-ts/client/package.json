@@ -1,6 +1,6 @@
 {
   "name": "@kxed/rpc-client",
-  "version": "0.0.11-alpha",
+  "version": "0.0.12-alpha",
   "private": true,
   "description": "Dependency-free TypeScript runtime for kxed procedures: fetch and Tauri transports, AsyncIterable streams and RpcError",
   "license": "MIT",
