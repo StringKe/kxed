@@ -109,9 +109,18 @@ async fn form(
     let username = AccountInput::text("username", t("fly-account-username"), username)
         .autocomplete("username")
         .required();
-    let password = AccountInput::new_password("password", t("fly-account-password")).required();
+    let password = AccountInput::new_password("password", t("fly-account-password"))
+        .reveal_labels(
+            t("fly-account-password-show"),
+            t("fly-account-password-hide"),
+        )
+        .required();
     let confirmation =
         AccountInput::new_password("password_confirmation", t("fly-account-repeat-password"))
+            .reveal_labels(
+                t("fly-account-password-show"),
+                t("fly-account-password-hide"),
+            )
             .required();
     let mut register = AccountForm::new(accounts.path("register"), t("fly-account-register"))
         .primary()

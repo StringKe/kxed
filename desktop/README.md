@@ -26,14 +26,16 @@ flowchart LR
 
 ### 第 1 步：配置宿主工程依赖与构建脚本
 
+`kxed` 与 `kxed-tauri` 须指向同一仓库来源与版本标签，避免 Cargo 解析出两份不同来源的 `kxed` 导致 `App` 类型不匹配：
+
 ```toml
 [dependencies]
-kxed = { version = "0.0.14-alpha", features = ["procedure-client"] }
-kxed-tauri = { git = "https://github.com/StringKe/kxed.git" }
+kxed = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.14-alpha", features = ["procedure-client"] }
+kxed-tauri = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.14-alpha" }
 tauri = "2"
 
 [build-dependencies]
-kxed-tauri = { git = "https://github.com/StringKe/kxed.git" }
+kxed-tauri = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.14-alpha" }
 tauri-build = "2"
 ```
 
@@ -53,6 +55,7 @@ fn main() {
 
 <!-- 不编译：桌面端主程序示例，依赖 Tauri wry 窗口运行时 -->
 ```rust,ignore
+use kxed::identity::GuardName;
 use kxed::prelude::*;
 use kxed_tauri::{DesktopOptions, Keychain, SnapshotPlugin};
 
@@ -64,9 +67,8 @@ fn main() {
         .plugin(kxed_tauri::single_instance("main"))
         .setup(|app| {
             let handle = app.handle().clone();
-            let kxed = App::builder()
-                .plugin(SnapshotPlugin::new().trust_guard(GuardName::new("user")?))
-                .build();
+            let kxed = App::new()
+                .plugin(SnapshotPlugin::new().trust_guard(GuardName::new("user")?));
             let keychain = Keychain::system("dev.example.desk")?;
             let options = DesktopOptions::new().login("account.login").logout("account.logout");
             tauri::async_runtime::block_on(kxed_tauri::start_embedded(kxed, &handle, keychain, options))?;

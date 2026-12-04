@@ -6,20 +6,16 @@ export { RpcError, isRpcError } from './errors'
 export type { ErrorBody, FailureClass, Violation } from './errors'
 
 export type ProcedureKind = 'query' | 'mutation' | 'subscription'
-
 export interface ProcedureInfo {
   kind: ProcedureKind
   stream: boolean
   idempotent?: boolean
 }
-
 export interface CallOptions {
   signal?: AbortSignal
   headers?: Record<string, string>
 }
-
 export type Frame = { kind: 'item'; payload: unknown; seq?: number } | { kind: 'error'; payload: ErrorBody } | { kind: 'done' }
-
 /** 一次流式调用的帧；`kind` 来自响应，页面脚本没有描述时据它决定断线后是否重调；响应是一个值时另放在 `single`。 */
 export interface FrameStream {
   kind?: ProcedureKind
@@ -98,7 +94,6 @@ async function readBody(response: Response): Promise<ErrorBody | null> {
     return null
   }
 }
-
 async function* single(value: unknown): AsyncGenerator<Frame> {
   yield { kind: 'item', payload: value }
   yield { kind: 'done' }
@@ -243,17 +238,24 @@ export interface RpcOptions {
 
 const RECONNECT: Reconnect = { baseMs: 500, maxMs: 10_000 }
 
+const dropLastEventId = (call: CallOptions): CallOptions => (call.headers ? { ...call, headers: Object.fromEntries(Object.entries(call.headers).filter(([k]) => k.toLowerCase() !== 'last-event-id')) } : call)
+
 /** query 流与 subscription 断线后重新调用并继续产出；mutation 流断线时报错，重调会重复副作用。 */
 async function* iterate(options: RpcOptions, name: string, input: unknown, call: CallOptions, known?: ProcedureKind, first?: Promise<FrameStream>): AsyncGenerator<unknown> {
   const policy = options.reconnect ?? RECONNECT
   let attempt = 0
   let pending = first
+  let kind = known
   let lastSeq: number | undefined
+  let resume = call
+  const resetCursor = () => {
+    lastSeq = undefined
+    resume = dropLastEventId(resume)
+  }
   for (;;) {
-    let kind = known
     let opened: FrameStream | undefined
     try {
-      const nextCall = lastSeq === undefined ? call : { ...call, headers: { ...Object.fromEntries(Object.entries(call.headers ?? {}).filter(([k]) => k.toLowerCase() !== 'last-event-id')), 'last-event-id': String(lastSeq) } }
+      const nextCall = lastSeq === undefined ? resume : { ...resume, headers: { ...dropLastEventId(resume).headers, 'last-event-id': String(lastSeq) } }
       const source = pending ?? options.transport.stream(name, input, nextCall)
       pending = undefined
       opened = await source
@@ -270,15 +272,16 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
           yield frame.payload
           continue
         }
-        if (frame.payload.error === LAGGED && kind === 'subscription') {
-          lastSeq = undefined
+        if ((frame.payload.error === LAGGED || frame.payload.code === LAGGED) && kind === 'subscription') {
+          resetCursor()
           break
         }
         throw frame.payload instanceof RpcError ? frame.payload : new RpcError(frame.payload.status ?? 0, frame.payload)
       }
     } catch (error) {
       if (call.signal?.aborted) return
-      if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
+      if (isRpcError(error, LAGGED) && kind === 'subscription') resetCursor()
+      else if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
     } finally {
       await opened?.frames.return?.()
     }
@@ -286,18 +289,15 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
     if (call.signal?.aborted) return
   }
 }
-
-function delay(policy: Reconnect, attempt: number): number {
+const delay = (policy: Reconnect, attempt: number): number => {
   const ceiling = Math.min(policy.maxMs, policy.baseMs * 2 ** attempt)
   return ceiling / 2 + Math.random() * (ceiling / 2)
 }
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
+const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
     const timer = setTimeout(resolve, ms)
     signal?.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true })
   })
-}
 
 /** 没有描述的一次调用立即发出：值的响应用 `await` 取，流的响应用 `for await` 读，两者共用这一次请求。 */
 export type RpcCall<T = unknown> = Promise<T> & AsyncIterable<T>

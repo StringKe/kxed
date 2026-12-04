@@ -119,20 +119,36 @@ test('a subscription calls again after topic_lagged and after a dropped connecti
   assert.equal(sent.length, 3)
 })
 
+function rawSse(chunks: string[], cut = false): Response {
+  const encoder = new TextEncoder()
+  const pending = [...chunks]
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const next = pending.shift()
+      if (next) controller.enqueue(encoder.encode(next))
+      else if (cut) controller.error(new TypeError('network error'))
+      else controller.close()
+    },
+  })
+  return new Response(body, { headers: { 'content-type': 'text/event-stream', 'x-kxed-kind': 'subscription' } })
+}
+
+test('a subscription clears Last-Event-ID and reconnects when SSE open returns HTTP 503 topic_lagged JSON', async () => {
+  const { sent, fetch } = server([
+    () => rawSse(['id: 10\nevent: item\ndata: {"kind":"item","payload":"a"}\n\n'], true),
+    () => json({ error: 'topic_lagged', status: 503, message: 'topic fell behind its retention window' }, 503),
+    () => json({ code: 'topic_lagged', status: 503, message: 'topic fell behind its retention window' }, 503),
+    () => rawSse(['id: 99\nevent: item\ndata: {"kind":"item","payload":"fresh"}\n\n', 'event: done\ndata: {"kind":"done"}\n\n']),
+  ])
+  const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }), reconnect: fast })
+  assert.deepEqual(await collect(rpc.orders.feed({})), ['a', 'fresh'])
+  assert.deepEqual(
+    sent.map((req) => (req.init.headers as Record<string, string>)['last-event-id']),
+    [undefined, '10', undefined, undefined],
+  )
+})
+
 test('fetch SSE parses wire id lines and sends Last-Event-ID on reconnect', async () => {
-  const rawSse = (chunks: string[], cut = false): Response => {
-    const encoder = new TextEncoder()
-    const pending = [...chunks]
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        const next = pending.shift()
-        if (next) controller.enqueue(encoder.encode(next))
-        else if (cut) controller.error(new TypeError('network error'))
-        else controller.close()
-      },
-    })
-    return new Response(body, { headers: { 'content-type': 'text/event-stream', 'x-kxed-kind': 'subscription' } })
-  }
   const { sent, fetch } = server([() => rawSse(['id: 1\nevent: item\ndata: {"kind":"item","payload":"m1"}\n\n'], true), () => rawSse(['id: 2\nevent: item\ndata: {"kind":"item","payload":"m2","seq":2}\n\n', 'event: done\ndata: {"kind":"done"}\n\n'])])
   const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch }), reconnect: fast })
   assert.deepEqual(await collect(rpc.orders.feed({})), ['m1', 'm2'])
@@ -142,19 +158,6 @@ test('fetch SSE parses wire id lines and sends Last-Event-ID on reconnect', asyn
 })
 
 test('fetch SSE overwrites Last-Event-ID case-insensitively across call and transport headers', async () => {
-  const rawSse = (chunks: string[], cut = false): Response => {
-    const encoder = new TextEncoder()
-    const pending = [...chunks]
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        const next = pending.shift()
-        if (next) controller.enqueue(encoder.encode(next))
-        else if (cut) controller.error(new TypeError('network error'))
-        else controller.close()
-      },
-    })
-    return new Response(body, { headers: { 'content-type': 'text/event-stream', 'x-kxed-kind': 'subscription' } })
-  }
   const { sent, fetch } = server([() => rawSse(['id: 5\nevent: item\ndata: {"kind":"item","payload":"m5"}\n\n'], true), () => rawSse(['id: 6\nevent: item\ndata: {"kind":"item","payload":"m6"}\n\n', 'event: done\ndata: {"kind":"done"}\n\n'])])
   const rpc = createRpcClient<any>({ transport: fetchTransport('', { fetch, headers: { 'LAST-EVENT-ID': '1' } }), reconnect: fast })
   assert.deepEqual(await collect(rpc.orders.feed({}, { headers: { 'Last-Event-ID': '4' } })), ['m5', 'm6'])

@@ -210,9 +210,9 @@ lede = "按用途选插件，进入手册查看 feature、依赖与接入步骤�
 [[section.group]]
 title = "身份与安全"
 pages = [
-  { path = "crates/plugins/docs/AUTH-README.md", slug = "auth-plugin", summary = "接入账号密码登录、Cookie 会话、可撤销 Token 与两步验证。", features = ["auth", "auth-session", "auth-oauth", "auth-sqlite", "auth-postgres", "auth-mysql"] },
+  { path = "crates/plugins/docs/AUTH-README.md", slug = "auth-plugin", summary = "接入账号密码登录、Cookie 会话、可撤销 Token、OAuth/OIDC 与两步验证。", features = ["auth", "auth-session", "auth-oauth", "auth-redis", "auth-sql", "auth-sqlite", "auth-postgres", "auth-mysql", "cluster-backends"] },
   { path = "crates/plugins/docs/AUTHZ.md", slug = "authz", summary = "按请求方法、路径和租户配置角色权限。", features = ["authz"] },
-  { path = "crates/plugins/docs/SESSION.md", slug = "session", summary = "管理 Cookie 会话、CSRF 令牌与表单回显。支持内存、Redis 和 SQL 存储。", features = ["session", "session-redis"] },
+  { path = "crates/plugins/docs/SESSION.md", slug = "session", summary = "管理 Cookie 会话、CSRF 令牌与表单回显。支持内存、Redis 和 SQL 存储。", features = ["session", "session-redis", "session-sql", "cluster-backends"] },
   { path = "crates/plugins/docs/OTP.md", slug = "otp", summary = "签发和校验短信或邮件验证码以及一次性链接令牌。", features = ["otp"] },
   { path = "crates/plugins/docs/SECURITY.md", slug = "security", summary = "保护请求入口，设置可信代理、跨域、CSRF 和限流。", features = ["security", "security-redis"] },
   { path = "crates/plugins/docs/DEVICE.md", slug = "device", summary = "从浏览器请求头识别设备、浏览器和操作系统。", features = ["device", "device-update"] },
@@ -225,7 +225,7 @@ title = "数据与文件"
 pages = [
   { path = "crates/plugins/docs/SEAORM.md", slug = "seaorm", summary = "连接 SQLite、PostgreSQL 或 MySQL，接入迁移、分页和多租户数据隔离。", features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration", "seaorm-time", "seaorm-decimal", "seaorm-object-store"] },
   { path = "crates/plugins/docs/REDIS.md", slug = "redis", summary = "为缓存、会话和业务命令提供共享 Redis 或 Valkey 连接池。", features = ["redis", "redis-sentinel", "redis-tls", "redis-tls-ring", "redis-replicas", "redis-unix-sockets", "cluster-backends"] },
-  { path = "crates/plugins/docs/CACHE.md", slug = "cache", summary = "按需使用进程内缓存或共享 Redis 缓存。", features = ["cache", "cache-redis", "cache-http"] },
+  { path = "crates/plugins/docs/CACHE.md", slug = "cache", summary = "按需使用进程内缓存、共享 Redis/Valkey 或 SQL 缓存。", features = ["cache", "cache-redis", "cache-sql", "cache-http", "cluster-backends"] },
   { path = "crates/plugins/docs/SEARCH.md", slug = "search", summary = "为业务数据添加全文检索、聚合分析和外部索引同步。", features = ["search", "search-elasticsearch", "search-opensearch", "search-clickhouse", "search-lake", "search-meilisearch", "search-typesense"] },
   { path = "crates/plugins/docs/OBJECT-STORE.md", slug = "object-store", summary = "读写 S3 兼容存储或本地文件，支持流式上传和签名下载链接。", features = ["object-store", "object-store-tus"] },
   { path = "crates/plugins/docs/SPREADSHEET.md", slug = "spreadsheet", summary = "按统一模板导入和导出 CSV 或 XLSX 数据。", features = ["spreadsheet", "spreadsheet-xlsx"] },
@@ -234,7 +234,7 @@ pages = [
 [[section.group]]
 title = "业务规则与数据处理"
 pages = [
-  { path = "crates/plugins/docs/STATE-MACHINE.md", slug = "state-machine", summary = "用校验规则控制状态转移，支持幂等重放和持久化。", features = ["state-machine", "state-machine-redis", "cluster-backends"] },
+  { path = "crates/plugins/docs/STATE-MACHINE.md", slug = "state-machine", summary = "用校验规则控制状态转移，支持幂等重放和持久化。", features = ["state-machine", "state-machine-redis", "state-machine-sql", "cluster-backends"] },
   { path = "crates/plugins/docs/LEDGER.md", slug = "ledger", summary = "记录复式分录与资金预留，支持内存、日志和 SQL 存储。", features = ["ledger", "ledger-sql"] },
   { path = "crates/plugins/docs/CONSENSUS.md", slug = "consensus", summary = "用 Raft 将确定性状态机复制到多个节点。", features = ["consensus"] },
   { path = "crates/plugins/docs/ROLLUPS.md", slug = "rollups", summary = "预聚合按时间分组的业务数据，回填和重算历史区间。", features = ["rollups"] },
@@ -245,6 +245,7 @@ pages = [
 [[section.group]]
 title = "通知与外部服务"
 pages = [
+  { path = "crates/plugins/docs/MESH.md", slug = "mesh", summary = "多 kxed 应用内网双向对等互联，支持类型化 RPC、通知、广播、双向流与跨应用统一身份（Mesh IAM）。", features = ["mesh", "mesh-iam", "mesh-iam-sql", "mesh-iam-redis"] },
   { path = "crates/plugins/docs/NOTIFY.md", slug = "notify", summary = "随业务事务保存站内信，异步投递 Webhook、邮件和推送通知。", features = ["notify", "notify-webpush", "notify-fcm"] },
   { path = "crates/plugins/docs/MAIL.md", slug = "mail", summary = "通过 SMTP 发信，并通过 IMAP 或 POP3 收取邮件。", features = ["mail", "mail-imap", "mail-pop3"] },
   { path = "crates/plugins/docs/RELIABLE-PUSH.md", slug = "reliable-push", summary = "给实时订阅分配消息序号，客户端断线重连后补收。", features = ["reliable-push", "reliable-push-redis", "cluster-backends"] },
@@ -276,7 +277,7 @@ pages = [
 title = "配置与调试"
 pages = [
   { path = "crates/plugins/docs/FEATURES.md", slug = "features", summary = "按账号、租户或比例控制功能开放范围。", features = ["features"] },
-  { path = "crates/plugins/docs/SETTINGS.md", slug = "settings", summary = "在应用运行时修改业务设置，并在多个实例间刷新。", features = ["settings", "livecell-fly"] },
+  { path = "crates/plugins/docs/SETTINGS.md", slug = "settings", summary = "在应用运行时修改业务设置，并在多个实例间刷新。", features = ["settings", "settings-fly", "livecell-fly"] },
   { path = "crates/plugins/docs/INSPECT.md", slug = "inspect", summary = "查看近期请求、SQL 耗时和应用事件。", features = ["inspect"] },
 ]
 

@@ -58,7 +58,7 @@ pub fn shell(ctx: &RenderCtx<'_>, shell: Shell<'_>) -> Html {
                 .to_html(),
         );
     }
-    let main = HtmlMain::new().class("site-main").id("main");
+    let main = HtmlMain::new().class("site-main").id("main").tabindex(-1);
     body = body.child(main.child(shell.main.clone()).to_html());
     if toc {
         body = body.child(
@@ -69,10 +69,16 @@ pub fn shell(ctx: &RenderCtx<'_>, shell: Shell<'_>) -> Html {
                 .to_html(),
         );
     }
+    let skip_link = HtmlA::new()
+        .class("site-skip-link")
+        .href("#main")
+        .child(Html::text("跳至正文"))
+        .to_html();
     let mut site = HtmlDiv::new()
         .class("site")
         .attr("x-data", "siteSearch")
         .attr("x-on:keydown.window", "hotkey($event)")
+        .child(skip_link)
         .child(header::header(ctx, &shell))
         .child(header::search_modal(ctx, shell.library, shell.search))
         .child(body.to_html());

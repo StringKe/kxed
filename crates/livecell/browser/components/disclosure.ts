@@ -31,6 +31,7 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
   let panelEl: HTMLElement | null = null
   let modalRoot: HTMLElement | null = null
   let stackEntry: StackEntry | null = null
+  let returnFocus: HTMLElement | null = null
   const resolvePanel = () => self.$refs[panel] || panelEl || undefined
   const resolveModalRoot = () => modalRoot || resolvePanel()?.closest<HTMLElement>('.kxed-modal') || null
   const enterStack = () => {
@@ -82,6 +83,7 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
       else self.show(focus)
     },
     show(focus) {
+      returnFocus = typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null
       self.open = true
       if (focus) {
         queueMicrotask(() => {
@@ -92,10 +94,14 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
     },
     close() {
       self.open = false
+      returnFocus = null
     },
     dismiss() {
       self.open = false
-      self.$refs[trigger]?.focus()
+      leaveStack(true)
+      const target = self.$refs[trigger] ?? (returnFocus?.isConnected ? returnFocus : null)
+      returnFocus = null
+      target?.focus()
     },
     escape(event) {
       if (!self.open) return
@@ -107,8 +113,11 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
     release() {
       if (!self.open) return
       self.open = false
+      leaveStack(true)
       const active = document.activeElement
-      if (!active || active === document.body || resolvePanel()?.contains(active)) self.$refs[trigger]?.focus()
+      const target = self.$refs[trigger] ?? (returnFocus?.isConnected ? returnFocus : null)
+      returnFocus = null
+      if (!active || active === document.body || resolvePanel()?.contains(active)) target?.focus()
     },
     focusOut(event) {
       const root = event.currentTarget as Element | null

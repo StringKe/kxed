@@ -20,6 +20,8 @@ const state: AppState = {
   feedback: { text: '就绪', kind: 'info' },
 }
 
+let taskDraft = ''
+
 const root = document.getElementById('app')
 if (!root) {
   throw new Error('missing #app root element')
@@ -126,6 +128,13 @@ function applyBoardEvent(ev: BoardEvent): void {
     state.tasks.push(ev.task)
   }
   state.events = [ev, ...state.events].slice(0, 12)
+  const taskList = root!.querySelector<HTMLUListElement>('[data-role="task-list"]')
+  const eventList = root!.querySelector<HTMLUListElement>('[data-role="event-list"]')
+  if (state.route === '/' && taskList && eventList) {
+    renderTaskItems(taskList)
+    renderEventItems(eventList)
+    return
+  }
   render()
 }
 
@@ -208,16 +217,33 @@ function renderSessionCard(): HTMLElement {
   return card
 }
 
+function renderTaskItems(list: HTMLUListElement): void {
+  list.replaceChildren(
+    ...state.tasks.map((task) => {
+      const li = el('li', 'task-item')
+      const info = el('div')
+      info.append(el('div', task.done ? 'task-title done' : 'task-title', `#${task.id} ${task.title}`), el('div', 'task-meta', `创建者：${task.author}`))
+      const toggleBtn = el('button', 'btn btn-secondary', task.done ? '标为未完成' : '标为完成')
+      toggleBtn.type = 'button'
+      toggleBtn.addEventListener('click', () => void toggleTask(task.id))
+      li.append(info, toggleBtn)
+      return li
+    }),
+  )
+}
+
 function renderTasksCard(): HTMLElement {
   const card = el('section', 'card')
   card.append(el('h2', undefined, '任务列表（匿名 Query + 鉴权 Mutation）'))
-
   const form = el('form', 'row')
   const input = el('input', 'input')
   input.type = 'text'
-  input.placeholder = state.session.authenticated
-    ? '输入新任务标题并回车'
-    : '未登录时提交将返回 401（演示鉴权门禁）'
+  input.dataset.role = 'task-draft'
+  input.value = taskDraft
+  input.placeholder = state.session.authenticated ? '输入新任务标题并回车' : '未登录时提交将返回 401（演示鉴权门禁）'
+  input.addEventListener('input', () => {
+    taskDraft = input.value
+  })
   const submitBtn = el('button', 'btn', '新建任务')
   submitBtn.type = 'submit'
   form.append(input, submitBtn)
@@ -225,50 +251,31 @@ function renderTasksCard(): HTMLElement {
     event.preventDefault()
     const title = input.value.trim()
     if (!title) return
+    taskDraft = ''
     input.value = ''
     void createTask(title)
   })
-  card.append(form)
-
   const list = el('ul', 'list')
-  for (const task of state.tasks) {
-    const li = el('li', 'task-item')
-    const info = el('div')
-    info.append(el('div', task.done ? 'task-title done' : 'task-title', `#${task.id} ${task.title}`))
-    info.append(el('div', 'task-meta', `创建者：${task.author}`))
-
-    const toggleBtn = el('button', 'btn btn-secondary', task.done ? '标为未完成' : '标为完成')
-    toggleBtn.type = 'button'
-    toggleBtn.addEventListener('click', () => {
-      void toggleTask(task.id)
-    })
-    li.append(info, toggleBtn)
-    list.append(li)
-  }
-  card.append(list)
+  list.dataset.role = 'task-list'
+  renderTaskItems(list)
+  card.append(form, list)
   return card
+}
+
+function renderEventItems(list: HTMLUListElement): void {
+  if (state.events.length === 0) {
+    list.replaceChildren(el('li', 'event-row', '尚无实时事件，登录后创建或切换任务即可看到推送。'))
+    return
+  }
+  list.replaceChildren(...state.events.map((ev) => el('li', 'event-row', `[${ev.kind}] #${ev.task.id} "${ev.task.title}" (done=${String(ev.task.done)}) by ${ev.actor}`)))
 }
 
 function renderEventsCard(): HTMLElement {
   const card = el('section', 'card')
-  card.append(el('h2', undefined, '实时订阅流（/_rpc/ws）'))
-  card.append(el('p', 'status-line', state.wsStatus))
-
   const list = el('ul', 'events')
-  if (state.events.length === 0) {
-    list.append(el('li', 'event-row', '尚无实时事件，登录后创建或切换任务即可看到推送。'))
-  } else {
-    for (const ev of state.events) {
-      list.append(
-        el(
-          'li',
-          'event-row',
-          `[${ev.kind}] #${ev.task.id} "${ev.task.title}" (done=${String(ev.task.done)}) by ${ev.actor}`,
-        ),
-      )
-    }
-  }
-  card.append(list)
+  list.dataset.role = 'event-list'
+  renderEventItems(list)
+  card.append(el('h2', undefined, '实时订阅流（/_rpc/ws）'), el('p', 'status-line', state.wsStatus), list)
   return card
 }
 
@@ -293,6 +300,11 @@ function renderAboutCard(): HTMLElement {
 }
 
 function render(): void {
+  const active = document.activeElement
+  const draftFocused = active instanceof HTMLInputElement && active.dataset.role === 'task-draft'
+  const selectionStart = draftFocused ? active.selectionStart : null
+  const selectionEnd = draftFocused ? active.selectionEnd : null
+
   const shell = el('div', 'shell')
   shell.append(renderHeader())
 
@@ -304,6 +316,16 @@ function render(): void {
   }
   shell.append(grid)
   root!.replaceChildren(shell)
+
+  if (draftFocused) {
+    const nextInput = root!.querySelector<HTMLInputElement>('[data-role="task-draft"]')
+    if (nextInput) {
+      nextInput.focus()
+      if (selectionStart !== null && selectionEnd !== null) {
+        nextInput.setSelectionRange(selectionStart, selectionEnd)
+      }
+    }
+  }
 }
 
 window.addEventListener('popstate', () => {

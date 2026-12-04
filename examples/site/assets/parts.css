@@ -1,4 +1,27 @@
 /* 按钮、位置面包屑、分片长文档双列章节导读卡片与示例元信息头卡。 */
+.site-skip-link {
+  position: fixed;
+  top: var(--kxed-space-3);
+  left: var(--kxed-space-3);
+  z-index: var(--kxed-z-overlay);
+  padding: var(--kxed-space-2) var(--kxed-space-4);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-primary);
+  color: var(--kxed-white);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  text-decoration: none;
+  transform: translateY(-200%);
+  opacity: 0;
+}
+
+.site-skip-link:focus-visible {
+  transform: translateY(0);
+  opacity: 1;
+  outline: 2px solid var(--kxed-focus-ring);
+  outline-offset: 2px;
+}
+
 .site-actions {
   display: flex;
   flex-wrap: wrap;

@@ -108,7 +108,14 @@ fn login_form(
                     .autocomplete("username")
                     .required(),
             )
-            .input(AccountInput::current_password("password", t("fly-account-password")).required())
+            .input(
+                AccountInput::current_password("password", t("fly-account-password"))
+                    .reveal_labels(
+                        t("fly-account-password-show"),
+                        t("fly-account-password-hide"),
+                    )
+                    .required(),
+            )
             .input(AccountInput::checkbox(
                 "remember",
                 t("fly-account-remember"),

@@ -13,6 +13,7 @@ export type FailureClass = 'not_executed' | 'indeterminate' | 'settled'
 export interface ErrorBody {
   status?: number
   error?: string
+  code?: string
   message?: string
   fields?: Record<string, string[]>
   violations?: Violation[]
@@ -34,7 +35,7 @@ export class RpcError extends Error {
     super(body?.message ?? `rpc failed with ${status}`)
     this.name = 'RpcError'
     this.status = body?.status ?? status
-    this.code = body?.error ?? 'rpc_failed'
+    this.code = body?.error ?? body?.code ?? 'rpc_failed'
     this.fields = body?.fields ?? {}
     this.violations = body?.violations ?? []
     this.details = body?.details ?? {}
@@ -205,7 +206,8 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transpor
     pending.set(id, inbox)
     call.signal?.addEventListener('abort', onAbort, { once: true })
     try {
-      const frame: Record<string, unknown> = { corr: id, kind: 'call', name, input: input ?? null, ...meta(call.headers) }
+      const frame: Record<string, unknown> = { corr: id, kind: 'call', name, ...meta(call.headers) }
+      if (input !== undefined) frame.input = input
       if (typeof resumeFrom === 'number') frame.resume_from = resumeFrom
       ws.send(JSON.stringify(frame))
     } catch (error) {
@@ -279,19 +281,16 @@ export function autoTransport(ws: Transport, http: Transport): Transport {
 
 
 export type ProcedureKind = 'query' | 'mutation' | 'subscription'
-
 export interface ProcedureInfo {
   kind: ProcedureKind
   stream: boolean
+  idempotent?: boolean
 }
-
 export interface CallOptions {
   signal?: AbortSignal
   headers?: Record<string, string>
 }
-
 export type Frame = { kind: 'item'; payload: unknown; seq?: number } | { kind: 'error'; payload: ErrorBody } | { kind: 'done' }
-
 /** 一次流式调用的帧；`kind` 来自响应，页面脚本没有描述时据它决定断线后是否重调；响应是一个值时另放在 `single`。 */
 export interface FrameStream {
   kind?: ProcedureKind
@@ -322,13 +321,19 @@ export interface FetchOptions {
 /** `POST <baseUrl>/_rpc/{name}`；带 token 时发 Bearer，否则沿用同源 cookie。 */
 export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transport {
   const request = async (name: string, input: unknown, call: CallOptions): Promise<Response> => {
-    const headers: Record<string, string> = { 'content-type': 'application/json', ...options.headers, ...call.headers }
+    const headers: Record<string, string> = { 'content-type': 'application/json' }
+    for (const [k, v] of [...Object.entries(options.headers ?? {}), ...Object.entries(call.headers ?? {})]) {
+      if (k.toLowerCase() === 'last-event-id') for (const p of Object.keys(headers)) if (p.toLowerCase() === 'last-event-id') delete headers[p]
+      headers[k] = v
+    }
     const token = options.token?.()
     if (token) headers.authorization = `Bearer ${token}`
     const send = options.fetch ?? fetch
     let response: Response
     try {
-      response = await send(`${baseUrl}/_rpc/${name}`, { method: 'POST', credentials: 'same-origin', headers, body: JSON.stringify(input === undefined ? null : input), signal: call.signal })
+      const init: RequestInit = { method: 'POST', credentials: 'same-origin', headers, signal: call.signal }
+      if (input !== undefined) init.body = JSON.stringify(input)
+      response = await send(`${baseUrl}/_rpc/${name}`, init)
     } catch (error) {
       throw call.signal?.aborted ? error : disconnected(error)
     }
@@ -364,7 +369,6 @@ async function readBody(response: Response): Promise<ErrorBody | null> {
     return null
   }
 }
-
 async function* single(value: unknown): AsyncGenerator<Frame> {
   yield { kind: 'item', payload: value }
   yield { kind: 'done' }
@@ -380,14 +384,22 @@ async function* sseFrames(response: Response): AsyncGenerator<Frame> {
     for (;;) {
       let split = buffer.indexOf('\n\n')
       while (split >= 0) {
-        const data = buffer
-          .slice(0, split)
-          .split('\n')
-          .filter((line) => line.startsWith('data:'))
-          .map((line) => line.slice(5).trimStart())
-          .join('\n')
+        let id: number | undefined
+        const dataLines: string[] = []
+        for (const raw of buffer.slice(0, split).split('\n')) {
+          const line = raw.replace(/\r$/, '')
+          if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
+          else if (line.startsWith('id:')) {
+            const parsed = Number(line.slice(3).trimStart())
+            if (Number.isSafeInteger(parsed) && parsed >= 0) id = parsed
+          }
+        }
         buffer = buffer.slice(split + 2)
-        if (data) yield JSON.parse(data) as Frame
+        if (dataLines.length > 0) {
+          const frame = JSON.parse(dataLines.join('\n')) as Frame
+          if (frame.kind === 'item' && frame.seq === undefined && id !== undefined) frame.seq = id
+          yield frame
+        }
         split = buffer.indexOf('\n\n')
       }
       let chunk: ReadableStreamReadResult<Uint8Array>
@@ -501,16 +513,25 @@ export interface RpcOptions {
 
 const RECONNECT: Reconnect = { baseMs: 500, maxMs: 10_000 }
 
+const dropLastEventId = (call: CallOptions): CallOptions => (call.headers ? { ...call, headers: Object.fromEntries(Object.entries(call.headers).filter(([k]) => k.toLowerCase() !== 'last-event-id')) } : call)
+
 /** query 流与 subscription 断线后重新调用并继续产出；mutation 流断线时报错，重调会重复副作用。 */
 async function* iterate(options: RpcOptions, name: string, input: unknown, call: CallOptions, known?: ProcedureKind, first?: Promise<FrameStream>): AsyncGenerator<unknown> {
   const policy = options.reconnect ?? RECONNECT
   let attempt = 0
   let pending = first
+  let kind = known
+  let lastSeq: number | undefined
+  let resume = call
+  const resetCursor = () => {
+    lastSeq = undefined
+    resume = dropLastEventId(resume)
+  }
   for (;;) {
-    let kind = known
     let opened: FrameStream | undefined
     try {
-      const source = pending ?? options.transport.stream(name, input, call)
+      const nextCall = lastSeq === undefined ? resume : { ...resume, headers: { ...dropLastEventId(resume).headers, 'last-event-id': String(lastSeq) } }
+      const source = pending ?? options.transport.stream(name, input, nextCall)
       pending = undefined
       opened = await source
       kind ??= opened.kind
@@ -522,15 +543,20 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
         if (frame.kind === 'done') return
         if (frame.kind === 'item') {
           attempt = 0
+          if (typeof frame.seq === 'number') lastSeq = frame.seq
           yield frame.payload
           continue
         }
-        if (frame.payload.error === LAGGED && kind === 'subscription') break
+        if ((frame.payload.error === LAGGED || frame.payload.code === LAGGED) && kind === 'subscription') {
+          resetCursor()
+          break
+        }
         throw frame.payload instanceof RpcError ? frame.payload : new RpcError(frame.payload.status ?? 0, frame.payload)
       }
     } catch (error) {
       if (call.signal?.aborted) return
-      if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
+      if (isRpcError(error, LAGGED) && kind === 'subscription') resetCursor()
+      else if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
     } finally {
       await opened?.frames.return?.()
     }
@@ -538,18 +564,15 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
     if (call.signal?.aborted) return
   }
 }
-
-function delay(policy: Reconnect, attempt: number): number {
+const delay = (policy: Reconnect, attempt: number): number => {
   const ceiling = Math.min(policy.maxMs, policy.baseMs * 2 ** attempt)
   return ceiling / 2 + Math.random() * (ceiling / 2)
 }
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
+const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
     const timer = setTimeout(resolve, ms)
     signal?.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true })
   })
-}
 
 /** 没有描述的一次调用立即发出：值的响应用 `await` 取，流的响应用 `for await` 读，两者共用这一次请求。 */
 export type RpcCall<T = unknown> = Promise<T> & AsyncIterable<T>
@@ -701,15 +724,15 @@ export interface Rpc {
   }
 }
 
-const PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {
-  "board.create": { kind: 'mutation', stream: false },
-  "board.events": { kind: 'subscription', stream: true },
-  "board.status": { kind: 'query', stream: false },
-  "board.toggle": { kind: 'mutation', stream: false },
-  "session.current": { kind: 'query', stream: false },
-  "task.cancel": { kind: 'mutation', stream: false },
-  "task.status": { kind: 'query', stream: false },
-  "upload.begin": { kind: 'mutation', stream: false },
+export const PROCEDURES: Readonly<Record<string, ProcedureInfo>> = {
+  "board.create": { kind: 'mutation', stream: false, idempotent: false },
+  "board.events": { kind: 'subscription', stream: true, idempotent: true },
+  "board.status": { kind: 'query', stream: false, idempotent: true },
+  "board.toggle": { kind: 'mutation', stream: false, idempotent: false },
+  "session.current": { kind: 'query', stream: false, idempotent: true },
+  "task.cancel": { kind: 'mutation', stream: false, idempotent: false },
+  "task.status": { kind: 'query', stream: false, idempotent: true },
+  "upload.begin": { kind: 'mutation', stream: false, idempotent: false },
 }
 
 /** 带上生成时的 `API_VERSION`；服务端 `rpc.min_api_version` 高于它时调用返回 426 `rpc_upgrade_required`。 */

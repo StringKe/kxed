@@ -8,7 +8,7 @@ export {
   type PixiStageMountFn,
   type PixiStageProps,
   type PixiStageSize,
-} from './pixi_stage'
+} from './pixi_stage.js'
 
 export {
   GameShell,
@@ -17,7 +17,7 @@ export {
   type GameShellProps,
   type OrientationRequirement,
   type ScreenOrientation,
-} from './game_shell'
+} from './game_shell.js'
 
 export {
   OverlayModal,
@@ -27,7 +27,7 @@ export {
   type OverlayManager,
   type OverlayModalProps,
   type OverlayOpenInput,
-} from './overlay_modal'
+} from './overlay_modal.js'
 
 export {
   CountdownBar,
@@ -36,7 +36,7 @@ export {
   type CountdownBarProps,
   type CountdownFormat,
   type CountdownState,
-} from './countdown'
+} from './countdown.js'
 
 export {
   VirtualList,
@@ -44,4 +44,4 @@ export {
   type VirtualListProps,
   type VirtualWindowInput,
   type VirtualWindowResult,
-} from './virtual_list'
+} from './virtual_list.js'

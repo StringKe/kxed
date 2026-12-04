@@ -6,7 +6,7 @@ kxed 不是通用 CLI 框架、代码生成器、持久消息系统或服务网�
 
 ## 结构
 
-- `crates/`：12-Crate 架构中的 8 个主包与冒烟测试，含 `duration`、`i18n`、`macros`、`core`、`livecell`（引擎/SDUI/Fly）、`runtime`（fabric/procedure/task/event/presence/resident）、`plugins`（30 个官方插件按 feature 隔离）、顶层 facade `kxed` 与 `smoke`。
+- `crates/`：12-Crate 架构中的 8 个主包与冒烟测试，含 `duration`、`i18n`、`macros`、`core`、`livecell`（引擎/SDUI/Fly）、`runtime`（fabric/procedure/task/event/presence/resident）、`plugins`（39 个官方插件按 feature 隔离）、顶层 facade `kxed` 与 `smoke`。
 - `third_party/`：4 个改名直接依赖发布包（`kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-sea-orm-migration`）与 3 个 `[patch.crates-io]` 本地补丁副本。
 - `examples/`：普通 consumer。
 - `benchmark/`：唯一性能、容量与多进程资产。
@@ -22,7 +22,7 @@ kxed 不是通用 CLI 框架、代码生成器、持久消息系统或服务网�
 - 行为变化时同步相关合同、教程和示例。README 只承担用途与入口，设计解释机制与取舍；不写工作流水账，不在多处复制同一细节。
 - 仓库自动化只用 Rust `xtask`，不引入 Python 或 Ruby 脚手架。
 - 依赖选择优先成熟通用库。标准库或生态已有稳定实现的功能不自行实现；判断依据是维护状态、传递依赖规模与是否已在锁文件，不是依赖数量。
-- 版本与发布体系支持 `0.0.x-alpha` -> `0.0.x-beta` -> `0.0.x` 正式版三档渠道，当前阶段门禁锁定仅向 crates.io 发布 `0.0.x-alpha`（首发 `0.0.1-alpha`），通过 `.github/workflows/ci.yml`（`CI`）执行日常检查、`.github/workflows/publish.yml`（`Publish`）响应 `v0.0.*` tag 执行发版；全量多后端与内核级故障注入收尾验证在本机由 `cargo xtask verify-all` 执行。Windows 保证 `cargo check`（gate 的 `windows-check`），不做运行验证。认证只做用户名、密码与可选 TOTP，邮件与 OIDC 不做。
+- 版本与发布体系支持 `0.0.x-alpha` -> `0.0.x-beta` -> `0.0.x` 正式版三档渠道，当前阶段门禁锁定仅向 crates.io 发布 `0.0.x-alpha`（首发 `0.0.1-alpha`），通过 `.github/workflows/ci.yml`（`CI`）执行日常检查、`.github/workflows/publish.yml`（`Publish`）响应 `v0.0.*` tag 执行发版；全量多后端与内核级故障注入收尾验证在本机由 `cargo xtask verify-all` 执行。Windows 保证 `cargo check`（gate 的 `windows-check`），不做运行验证。认证默认提供用户名、密码与可选 TOTP，同时支持按需启用可选的 OAuth/OIDC 登录（`auth-oauth`）。
 - 用户可见的行为变化写进 `CHANGELOG.md`。文档只有简体中文版。
 
 ## Done means

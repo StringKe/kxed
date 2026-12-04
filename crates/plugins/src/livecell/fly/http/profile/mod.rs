@@ -78,7 +78,13 @@ async fn profile_page(
         } else {
             AccountInput::current_password(name, t(key))
         };
-        mark(input.required(), form, name)
+        let input = input
+            .reveal_labels(
+                t("fly-account-password-show"),
+                t("fly-account-password-hide"),
+            )
+            .required();
+        mark(input, form, name)
     };
     let viewer = match authenticated(accounts, session).await {
         Ok(viewer) => viewer,

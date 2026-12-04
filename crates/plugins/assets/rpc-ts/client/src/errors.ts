@@ -12,6 +12,7 @@ export type FailureClass = 'not_executed' | 'indeterminate' | 'settled'
 export interface ErrorBody {
   status?: number
   error?: string
+  code?: string
   message?: string
   fields?: Record<string, string[]>
   violations?: Violation[]
@@ -33,7 +34,7 @@ export class RpcError extends Error {
     super(body?.message ?? `rpc failed with ${status}`)
     this.name = 'RpcError'
     this.status = body?.status ?? status
-    this.code = body?.error ?? 'rpc_failed'
+    this.code = body?.error ?? body?.code ?? 'rpc_failed'
     this.fields = body?.fields ?? {}
     this.violations = body?.violations ?? []
     this.details = body?.details ?? {}
