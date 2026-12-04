@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-files-storage"
-version = "0.0.15-alpha"
+version = "0.0.16-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.15-alpha", features = ["multipart", "static-files", "object-store"] }
+kxed = { version = "0.0.16-alpha", features = ["multipart", "static-files", "object-store"] }
 ```
 
 第 2 步，新建 `config/static_files.toml`，把相对工作目录的 `public` 文件夹挂载到 `/assets` 前缀：

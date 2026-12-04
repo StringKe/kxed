@@ -17,12 +17,12 @@ flowchart LR
 ```toml
 [package]
 name = "guide-cron"
-version = "0.0.15-alpha"
+version = "0.0.16-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.15-alpha"
+kxed = "0.0.16-alpha"
 ```
 
 第 2 步：新建 `src/jobs.rs`，定义一个每次执行把计数器加 1 的后台任务：
@@ -179,12 +179,12 @@ async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
 ```toml
 [package]
 name = "guide-cron"
-version = "0.0.15-alpha"
+version = "0.0.16-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.15-alpha", features = ["seaorm-sqlite", "seaorm-migration"] }
+kxed = { version = "0.0.16-alpha", features = ["seaorm-sqlite", "seaorm-migration"] }
 ```
 
 第 2 步：新建 `config/database.toml`：

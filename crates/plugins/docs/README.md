@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.15-alpha", features = [
+kxed = { version = "0.0.16-alpha", features = [
     "security",
     "session",
     "auth",

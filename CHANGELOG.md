@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.16-alpha]
+
 ### 新增
 
 - **`MeshPlugin` 外网组网安全与性能增强（`kxed-plugins`、`kxed`：`mesh`）**：
