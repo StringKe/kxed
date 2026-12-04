@@ -146,6 +146,18 @@ fn equivalent_spellings_fire_at_the_same_times() {
     assert!(!stepped.same_occurrences(&other));
 }
 
+/// INV-05b 反例：4 月无 31 日，两表达式触发集合完全一致，但按字段相等判定的 same_occurrences 返回 false。
+#[test]
+fn counterexample_calendar_equivalent_schedules_report_not_same_occurrences() {
+    let april_30 = Schedule::parse("0 0 0 30 4 * *").unwrap();
+    let april_30_31 = Schedule::parse("0 0 0 30,31 4 * *").unwrap();
+    assert_eq!(
+        next("0 0 0 30 4 * *", "2026-01-01T00:00:00"),
+        next("0 0 0 30,31 4 * *", "2026-01-01T00:00:00")
+    );
+    assert!(!april_30.same_occurrences(&april_30_31));
+}
+
 #[test]
 #[ignore = "manual release microbenchmark for cron schedule advancement"]
 fn bench_cron_schedule_hotpaths() {

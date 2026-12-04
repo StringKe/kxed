@@ -139,3 +139,46 @@ fn projection_digest_differs_from_view_digest_on_the_same_nodes() {
         view_digest(&[(node(1), 1), (node(2), 1)])
     );
 }
+
+/// INV-07 穷举有界检验：4 节点全部 24 种排列、重复节点幂等性与增删节点最小扰动一致性。
+#[test]
+fn bounded_model_check_hrw_permutation_idempotence_and_consistency() {
+    let nodes = [node(1), node(2), node(3), node(4)];
+    let mut perms = Vec::new();
+    let mut cur = nodes;
+    fn permute(k: usize, arr: &mut [NodeId; 4], out: &mut Vec<[NodeId; 4]>) {
+        if k == 1 {
+            out.push(*arr);
+            return;
+        }
+        permute(k - 1, arr, out);
+        for i in 0..k - 1 {
+            arr.swap(if k % 2 == 0 { i } else { 0 }, k - 1);
+            permute(k - 1, arr, out);
+        }
+    }
+    permute(4, &mut cur, &mut perms);
+    assert_eq!(perms.len(), 24);
+
+    for k in 0..32u32 {
+        let key = key_digest("resident", &format!("k-{k}"));
+        let winner = hrw_winner(key, &nodes).unwrap();
+        for p in &perms {
+            assert_eq!(hrw_winner(key, p), Some(winner));
+        }
+        let with_dups = [nodes[0], nodes[1], nodes[2], nodes[3], winner, nodes[0]];
+        assert_eq!(hrw_winner(key, &with_dups), Some(winner));
+
+        let extra = node(99);
+        let expanded = [nodes[0], nodes[1], nodes[2], nodes[3], extra];
+        let w_expanded = hrw_winner(key, &expanded).unwrap();
+        assert!(w_expanded == winner || w_expanded == extra);
+
+        for &removed in &nodes {
+            if removed != winner {
+                let shrunk: Vec<NodeId> = nodes.into_iter().filter(|&n| n != removed).collect();
+                assert_eq!(hrw_winner(key, &shrunk), Some(winner));
+            }
+        }
+    }
+}

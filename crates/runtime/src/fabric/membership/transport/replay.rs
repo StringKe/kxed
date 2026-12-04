@@ -214,4 +214,54 @@ mod tests {
         assert_eq!(window.len(), MAX_SENDERS);
         assert!(window.key(&salt(0)).is_none());
     }
+
+    /// INV-04a 反例：未先调 is_replayed 直接 commit 窗口外旧序号会触发 seen 数组越界 panic。
+    #[test]
+    #[should_panic(expected = "index out of bounds")]
+    fn counterexample_unchecked_stale_commit_panics_out_of_bounds() {
+        let mut window = ReplayWindow::new(Duration::from_secs(60));
+        window.commit(salt(1), WINDOW + 100, Some(key()));
+        window.commit(salt(1), 0, None);
+    }
+
+    /// INV-04b 反例：capacity=0 在首次 commit 时触发 evict 的 expect panic。
+    #[test]
+    #[should_panic(expected = "a full replay window has entries")]
+    fn counterexample_zero_capacity_window_panics_on_first_commit() {
+        let mut window = ReplayWindow::with_capacity(Duration::from_secs(60), 0);
+        window.commit(salt(1), 1, Some(key()));
+    }
+
+    /// INV-04c 反例：容量逐出在 retention 内抹掉活跃发送方记录，使已见序号可被再次接受。
+    #[test]
+    fn counterexample_capacity_eviction_allows_replay_within_retention() {
+        let mut window = ReplayWindow::with_capacity(Duration::from_secs(60), 2);
+        window.commit(salt(1), 42, Some(key()));
+        assert!(window.is_replayed(&salt(1), 42));
+        window.commit(salt(2), 1, Some(key()));
+        window.commit(salt(3), 1, Some(key()));
+        assert!(!window.is_replayed(&salt(1), 42));
+    }
+
+    /// INV-06 有界模型检验：跨词边界与整窗偏移后，位图与精确 HashSet 参考模型在全窗口及边界外完全一致。
+    #[test]
+    fn bounded_model_check_sliding_window_matches_reference_set() {
+        let mut window = ReplayWindow::new(Duration::from_secs(60));
+        let mut seen = std::collections::HashSet::new();
+        let mut top = 0u64;
+        let sequence = [0u64, 1, 63, 64, 65, 127, 128, 191, 511, 512, 1023, 1024, 1025, 2500];
+        window.commit(salt(9), 0, Some(key()));
+        seen.insert(0);
+        for &c in &sequence[1..] {
+            if !window.is_replayed(&salt(9), c) {
+                window.commit(salt(9), c, None);
+                seen.insert(c);
+                top = top.max(c);
+            }
+            for probe in top.saturating_sub(WINDOW + 8)..=top + 4 {
+                let expected = seen.contains(&probe) || (top >= probe && top - probe >= WINDOW);
+                assert_eq!(window.is_replayed(&salt(9), probe), expected, "top={top} probe={probe}");
+            }
+        }
+    }
 }

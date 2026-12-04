@@ -3,6 +3,8 @@ mod apply;
 mod driver;
 mod election;
 mod engine;
+#[cfg(test)]
+mod replication_tests;
 mod proposals;
 mod replication;
 mod snapshot;

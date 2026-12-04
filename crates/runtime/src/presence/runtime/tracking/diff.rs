@@ -102,4 +102,62 @@ mod tests {
         ];
         assert!(merge(cancelled).is_empty(), "no frame for a net no-op");
     }
+
+    /// INV-05a 反例：若输入违反 Table 严格交替前提（连续两次 Joined 后 Left），旧 Joined 会残留泄漏。
+    #[test]
+    fn counterexample_consecutive_joins_leak_stale_join_after_leave() {
+        let changes = vec![
+            change("room", PresenceChange::Joined(member("alice", "v1"))),
+            change("room", PresenceChange::Joined(member("alice", "v2"))),
+            change("room", PresenceChange::Left(member("alice", "v2"))),
+        ];
+        let diffs = merge(changes);
+        assert_eq!(
+            diffs,
+            vec![PresenceDiff::new("room", vec![member("alice", "v1")], Vec::new())]
+        );
+    }
+
+    /// INV-13 穷举有界检验：在严格交替前提下，长度 1..=8 的全部交替序列都坍缩到精确的最小净迁移。
+    #[test]
+    fn bounded_model_check_all_alternating_sequences_up_to_len_8() {
+        for start_join in [true, false] {
+            for len in 1..=8usize {
+                let mut changes = Vec::with_capacity(len);
+                for step in 0..len {
+                    let is_join = (step % 2 == 0) == start_join;
+                    let tag: &'static str = match step {
+                        0 => "0", 1 => "1", 2 => "2", 3 => "3",
+                        4 => "4", 5 => "5", 6 => "6", _ => "7",
+                    };
+                    let ev = if is_join {
+                        PresenceChange::Joined(member("u", tag))
+                    } else {
+                        PresenceChange::Left(member("u", tag))
+                    };
+                    changes.push(change("t", ev));
+                }
+                let diffs = merge(changes);
+                let end_join = ((len - 1) % 2 == 0) == start_join;
+                match (start_join, end_join) {
+                    (true, false) => assert!(diffs.is_empty()),
+                    (true, true) => {
+                        assert_eq!(diffs.len(), 1);
+                        assert_eq!(diffs[0].joins.len(), 1);
+                        assert!(diffs[0].leaves.is_empty());
+                    }
+                    (false, false) => {
+                        assert_eq!(diffs.len(), 1);
+                        assert!(diffs[0].joins.is_empty());
+                        assert_eq!(diffs[0].leaves.len(), 1);
+                    }
+                    (false, true) => {
+                        assert_eq!(diffs.len(), 1);
+                        assert_eq!(diffs[0].joins.len(), 1);
+                        assert_eq!(diffs[0].leaves.len(), 1);
+                    }
+                }
+            }
+        }
+    }
 }

@@ -296,4 +296,30 @@ mod tests {
         assert_eq!(source.high_water(), issued);
         assert!(source.next() > issued);
     }
+
+    /// INV-03a 反例：接受恰好位于 MAX_FENCE_LEAD_SECS 边界且低 32 位全 1 的前任 fence 后，下一次发放立即越界并遭同钟对端拒收。
+    #[test]
+    fn counterexample_accepted_boundary_observe_triggers_self_runaway() {
+        let now: u64 = 1_796_000_000;
+        let boundary_fence = ((now + MAX_FENCE_LEAD_SECS) << SECOND_SHIFT) | 0xFFFF_FFFF;
+        let source = FenceSource::new();
+        assert!(source.observe_at(boundary_fence, now));
+
+        let next = source.next_at(now);
+        assert_eq!(next, (now + MAX_FENCE_LEAD_SECS + 1) << SECOND_SHIFT);
+        let peer = FenceSource::new();
+        assert!(!peer.observe_at(next, now));
+    }
+
+    /// INV-03b 反例：当高水位达到 u64::MAX 时，saturating_add(1) 饱和导致 next_at 重复返回同值，破坏严格递增不变量。
+    #[test]
+    fn counterexample_u64_max_high_water_breaks_strict_monotonicity() {
+        let now = u64::from(u32::MAX);
+        let source = FenceSource::new();
+        assert!(source.observe_at(u64::MAX, now));
+        let first = source.next_at(now);
+        let second = source.next_at(now);
+        assert_eq!(first, u64::MAX);
+        assert_eq!(second, u64::MAX);
+    }
 }
