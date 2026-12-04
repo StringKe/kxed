@@ -20,7 +20,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.16-alpha", features = ["mesh"] }
+kxed = { version = "0.0.17-alpha", features = ["mesh"] }
 ```
 
 在服务端与调用端注册 `MeshPlugin`（同一应用可同时暴露处理器并主动拨号其他服务）：
@@ -248,10 +248,10 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.16-alpha", features = ["mesh-iam"] }
+kxed = { version = "0.0.17-alpha", features = ["mesh-iam"] }
 # 持久化后端按需二选一或同时启用（`mesh-iam-redis` 已纳入 `cluster-backends`）：
-# kxed = { version = "0.0.16-alpha", features = ["mesh-iam-sql", "seaorm-sqlite"] }
-# kxed = { version = "0.0.16-alpha", features = ["mesh-iam-redis"] }
+# kxed = { version = "0.0.17-alpha", features = ["mesh-iam-sql", "seaorm-sqlite"] }
+# kxed = { version = "0.0.17-alpha", features = ["mesh-iam-redis"] }
 ```
 
 ### Hub（总台）与 Spoke（子站）装配

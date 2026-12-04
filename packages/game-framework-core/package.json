@@ -1,6 +1,6 @@
 {
   "name": "@stringke/game-framework-core",
-  "version": "0.0.16-alpha",
+  "version": "0.0.17-alpha",
   "description": "Web-first, cross-platform game framework core built on SolidJS reactive primitives",
   "license": "MIT",
   "type": "module",

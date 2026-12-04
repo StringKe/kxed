@@ -2,7 +2,7 @@
 edition = "2024"
 rust-version = "1.87"
 name = "kxed-chitchat"
-version = "0.0.16-alpha"
+version = "0.0.17-alpha"
 authors = ["Quickwit, Inc. <hello@quickwit.io>"]
 build = false
 exclude = ["tests/**"]

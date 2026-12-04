@@ -6,6 +6,25 @@
 
 暂无未发布变更。
 
+## [0.0.17-alpha]
+
+### 修复
+
+- **核心不变量边界修复（`kxed-plugins`、`kxed-runtime`）**：
+  - **OTP 锁定后防绕过重发冷却（`otp`）**：`decide_verify` 在尝试次数耗尽且仍处于重发冷却期时立即作废验证码并保留冷却记录至冷却结束，杜绝通过连续输错触发删除记录来绕过重发冷却。
+  - **Raft `commit_index` 单调性保护（`consensus`）**：`AppendEntries` 处理推进 `commit_index` 时确保新值严格大于当前 `commit_index`，消除在乱序或短日志批次回放下的提交位点回退风险。
+  - **Resident `FenceSource` 边界防自触发（`kxed-runtime`）**：`observe_at` 改为校验后继值 `fence + 1` 不溢出（拒绝 `u64::MAX`）且仍在 `MAX_FENCE_LEAD_SECS` 领先上限内，防止接受边界前任 fence 后本机下次发放立即自触发 runaway 或破坏严格递增不变量。
+  - **Fabric `ReplayWindow` 窗口与零容量防护（`kxed-runtime`）**：`Entry::record` 忽略超出滑动窗口的陈旧 counter 以避免移位越界，`ReplayWindow` 在 `capacity == 0` 时直接返回避免空容量写入。
+- **可靠推送 Redis 快照回放同代缺号检测（`kxed-plugins`：`reliable-push-redis`）**：
+  - `replay_from_snapshot` 补齐首项未紧接 `after + 1`、中间跳号以及返回条数未满上限却未追平 `highest` 的尾部缺号检测，任一缺号均立即返回 `lagged = true`，与 Memory/SQL 后端严格连续性语义保持一致。
+
+### 变更
+
+- **热路径性能优化（`kxed-plugins`、`kxed-runtime`、`kxed-duration`、`kxed-livecell`）**：
+  - 内存搜索（`search`）引入倒排索引与高效分词匹配，本地缓存有序集合（`cache`）优化区间与排行操作，Cron 触发调度器改用位图跳跃计算下次触发时间，`kxed-duration` 与 `kxed-livecell` HTML 转义路径减少热路径分配；新增 `micro_hotpaths` 基准套件（`benchmark/`）。
+- **跨包代码去重与属性/不变量测试覆盖（全仓）**：
+  - 合并 `kxed-plugins`、`kxed-runtime` 与 `kxed-livecell` 中重复的同步原语、日志限频、HTTP RPC 协议校验、有界字节编解码与数字格式化实现；补充跨包 `proptest` 属性测试及 OTP / Raft / FenceSource / ReplayWindow / Presence 等隐式不变量模型检验用例。
+
 ## [0.0.16-alpha]
 
 ### 新增
