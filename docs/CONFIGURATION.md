@@ -483,7 +483,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `health_checks.timeout` | `KXED__HEALTH_CHECKS__TIMEOUT` | `5s`，范围 `10ms..=interval`；单次自定义就绪探测超时上限 |
 | `health_checks.failure_threshold` | `KXED__HEALTH_CHECKS__FAILURE_THRESHOLD` | `3`，范围 `1..=100`；连续失败多少次后将 `/readyz` 置为 503（恢复只需成功一次） |
 | `config.strict` | `KXED__CONFIG__STRICT` | `true`；遇到无人认领的未知顶层配置段时拒绝启动（设为 `false` 仅打印 warn） |
-| `presence.single_connection` | `KXED__PRESENCE__SINGLE_CONNECTION` | `false`；设为 `true` 时同一用户新连接上线会自动踢掉旧连接（WebSocket 关闭码 1008），集群内必须一致 |
+| `presence.single_connection` | `KXED__PRESENCE__SINGLE_CONNECTION` | `false`；设为 `true` 时同一用户新连接上线会自动踢掉旧连接（WebSocket 关闭码 4002 `session_replaced`），集群内必须一致 |
 | `presence.max_owner_routes` | `KXED__PRESENCE__MAX_OWNER_ROUTES` | `8192`，范围 `1..=262144`；单节点持有的不同在线用户路由上限，集群内必须一致 |
 
 ### `tasks.*`

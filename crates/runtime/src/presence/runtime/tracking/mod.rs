@@ -12,7 +12,7 @@ pub(super) use deliver::delivery_loop;
 
 use super::PresenceRuntime;
 use crate::fabric::{ConnId, NodeId, Reject, TopicId, Uid, KIND_PRESENCE_SYNC};
-use crate::presence::members::{validate, TopicMembersError};
+use crate::presence::members::{validate, validate_topic, TopicMembersError};
 use crate::presence::tracking::{
     validate_item, TopicFrame, TopicPresence, TopicPresenceListener, Tracked, MAX_TRACKED_PRESENCES,
 };
@@ -180,6 +180,28 @@ impl PresenceRuntime {
             return Ok(TopicPresence::default());
         }
         Ok(self.tracking.lock().table.presence(topic, limit))
+    }
+
+    /// 零跨进程请求判断本机同步副本中 `topic` 是否有已登记成员；runtime 关闭后返回 `false`。
+    /// # Errors
+    /// topic 名为空或超过上限时返回 [`TopicMembersError::InvalidTopic`]。
+    pub fn has_topic_presence(&self, topic: &str) -> Result<bool, TopicMembersError> {
+        validate_topic(topic)?;
+        if self.gate.is_closed() {
+            return Ok(false);
+        }
+        Ok(self.tracking.lock().table.has_presence(topic))
+    }
+
+    /// 零跨进程请求返回本机同步副本中 `topic` 的去重在线成员数；runtime 关闭后返回 `0`。
+    /// # Errors
+    /// topic 名为空或超过上限时返回 [`TopicMembersError::InvalidTopic`]。
+    pub fn topic_presence_count(&self, topic: &str) -> Result<usize, TopicMembersError> {
+        validate_topic(topic)?;
+        if self.gate.is_closed() {
+            return Ok(0);
+        }
+        Ok(self.tracking.lock().table.presence_count(topic))
     }
 
     /// 对端跟踪帧的接纳入口。发送方不是本代 live 成员时丢弃，它的条目由 membership 清理负责。

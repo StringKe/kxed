@@ -174,6 +174,16 @@ impl Table {
             .collect()
     }
 
+    pub(crate) fn has_presence(&self, topic: &str) -> bool {
+        self.topics
+            .get(topic)
+            .is_some_and(|members| !members.is_empty())
+    }
+
+    pub(crate) fn presence_count(&self, topic: &str) -> usize {
+        self.topics.get(topic).map_or(0, HashMap::len)
+    }
+
     pub(crate) fn presence(&self, topic: &str, limit: usize) -> TopicPresence {
         let Some(members) = self.topics.get(topic) else {
             return TopicPresence::default();

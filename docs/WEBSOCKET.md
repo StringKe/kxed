@@ -68,6 +68,9 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 
 | 方法 | 网络开销 | 返回内容与适用场景 |
 | --- | --- | --- |
+| `ctx.has_topic_subscribers_local(topic)` | O(1) 零跨进程请求 | 判断本进程是否有至少 1 条连接或 `TopicSubscription` 订阅了该 `topic`（等价于 `topic_connection_count_local(topic) > 0`），适合本机事件短路 |
+| `ctx.has_topic_presence(topic)?` | O(1) 零跨进程请求（直读本机同步副本） | 判断全集群 `topic_presence` 副本中是否有已登记观众，适合多实例下「有人看才查库发广播」短路优化 |
+| `ctx.topic_presence_count(topic)?` | O(1) 零跨进程请求（直读本机同步副本） | 返回全集群 `topic_presence` 副本中该 `topic` 的在线去重成员数，适合房间/大屏在线人数展示，避免克隆整份成员列表 |
 | `ctx.topic_presence(topic, limit)?` | 零跨进程请求（直读本机同步副本） | 返回成员列表及 `App::presence_info` 登记的扩展元数据（未登记为 `null`），适合高频读取房间在线名单 |
 | `ctx.topic_members(topic, limit).await?` | 实时并发询问各存活实例（2 秒期限） | 返回在线 `uids` 与超时未答节点数 `unreachable`，适合需要当场核实存活状态的逻辑 |
 
@@ -91,7 +94,7 @@ async fn chat_ws(mut socket: kxed::net::Ws) -> Result<(), AppErr> {
 
 权限变更、封号或会话吊销时，按范围选择断连方式：
 
-- **主动踢出全集群连接**：调用 `ctx.disconnect_user(uid, CloseReason::Unauthorized)?`（客户端收 `4001`；违规封禁传 `CloseReason::PolicyViolation` 对应 `1008`）。返回本进程关闭条数，若有远端节点繁忙未收下通知则返回 `Rejected(Busy)`，原样重试幂等。
+- **主动踢出全集群连接**：调用 `ctx.disconnect_user(uid, reason)?`，按原因区分关闭码与客户端行为：`CloseReason::Unauthorized`（`4001` / `unauthorized`，令牌失效或登出）、`CloseReason::Replaced`（`4002` / `session_replaced`，顶号抢占，`presence.single_connection = true` 自动使用此原因踢掉旧连接）、`CloseReason::PolicyViolation`（`1008` / `policy_violation`，违规封禁）。返回本进程关闭条数，若有远端节点繁忙未收下通知则返回 `Rejected(Busy)`，原样重试幂等。
 - **吊销全部凭据联动断连**：在认证插件上执行 `revoke(subject, RevokeScope::All)` 会自动断开对应 `Uid::of(guard, subject)` 的连接，不影响其他 guard。
 - **单设备或单会话吊销**：依托连接复查机制生效，内置 `/_rpc/ws` 每秒自动复查，原始 `Ws` 在下次 `require_*` 复查未通过时断开。
 

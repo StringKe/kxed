@@ -47,6 +47,22 @@ impl PresenceService {
     ) -> Result<crate::presence::TopicPresence, crate::presence::TopicMembersError> {
         self.runtime.topic_presence(topic, limit)
     }
+
+    /// 零跨进程请求判断本机同步副本中指定 `topic` 是否有已登记成员。
+    pub fn has_topic_presence(
+        &self,
+        topic: &str,
+    ) -> Result<bool, crate::presence::TopicMembersError> {
+        self.runtime.has_topic_presence(topic)
+    }
+
+    /// 零跨进程请求返回本机同步副本中指定 `topic` 的去重在线成员数。
+    pub fn topic_presence_count(
+        &self,
+        topic: &str,
+    ) -> Result<usize, crate::presence::TopicMembersError> {
+        self.runtime.topic_presence_count(topic)
+    }
 }
 
 /// 在线状态能力插件：启动反熵协调循环、提供 [`PresenceService`] 与连接控制接口，并在停机时广播最终空快照。

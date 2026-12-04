@@ -70,6 +70,8 @@ pub trait AppCtxPresence {
     fn online_count_local(&self) -> usize;
     /// 本进程加入 `topic` 的连接数，同一 uid 的两条连接计 2；集群级去重的成员 uid 用 [`Self::topic_members`]。
     fn topic_connection_count_local(&self, topic: &str) -> usize;
+    /// 判断本进程是否有至少 1 条连接或 `TopicSubscription` 订阅了 `topic`（O(1)，不发网络请求）。
+    fn has_topic_subscribers_local(&self, topic: &str) -> bool;
     /// 集群级 topic 成员 uid（去重、按字节序，至多 `limit` 个，`limit` 取 1..=1024）。本进程部分强一致，远端是各 live 成员应答那一刻的视图；2 秒内没应答的成员计入 `unreachable`。runtime 不可用时返回空结果。
     fn topic_members(
         &self,
@@ -81,7 +83,13 @@ pub trait AppCtxPresence {
     fn topic_presence(&self, topic: &str, limit: usize)
         -> Result<TopicPresence, TopicMembersError>;
 
-    /// 关闭全集群绑定到 `uid` 的连接，客户端收到 `reason` 对应的终局 close code（4001 或 1008）后停止重连；返回本进程关闭的条数。
+    /// 零跨进程请求判断本机同步的全集群 `topic_presence` 副本中 `topic` 是否有已登记成员，适合「有人看才查库发广播」短路优化。
+    fn has_topic_presence(&self, topic: &str) -> Result<bool, TopicMembersError>;
+
+    /// 零跨进程请求返回本机同步的全集群 `topic_presence` 副本中 `topic` 的去重在线成员数，避免克隆成员列表。
+    fn topic_presence_count(&self, topic: &str) -> Result<usize, TopicMembersError>;
+
+    /// 关闭全集群绑定到 `uid` 的连接，客户端收到 `reason` 对应的终局 close code（4001、4002 或 1008）后停止重连；返回本进程关闭的条数。
     /// 投递面已停止 `Rejected(Closed)`（运维命令进程同样如此）；有存活进程没收到通知 `Rejected(Busy)`，本进程的连接已关闭，重试是幂等的；guard 段不合规则是 `InvalidGuard`，没有关闭任何连接。
     fn disconnect_user(&self, uid: impl Into<Uid>, reason: CloseReason)
         -> Result<usize, PushError>;
@@ -114,6 +122,10 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
         })
     }
 
+    fn has_topic_subscribers_local(&self, topic: &str) -> bool {
+        self.topic_connection_count_local(topic) > 0
+    }
+
     fn topic_members(
         &self,
         topic: &str,
@@ -139,6 +151,18 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
     ) -> Result<TopicPresence, TopicMembersError> {
         presence_runtime(self.as_ref()).map_or(Ok(TopicPresence::default()), |runtime| {
             runtime.presence.topic_presence(topic, limit)
+        })
+    }
+
+    fn has_topic_presence(&self, topic: &str) -> Result<bool, TopicMembersError> {
+        presence_runtime(self.as_ref()).map_or(Ok(false), |runtime| {
+            runtime.presence.has_topic_presence(topic)
+        })
+    }
+
+    fn topic_presence_count(&self, topic: &str) -> Result<usize, TopicMembersError> {
+        presence_runtime(self.as_ref()).map_or(Ok(0), |runtime| {
+            runtime.presence.topic_presence_count(topic)
         })
     }
 

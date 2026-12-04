@@ -19,9 +19,9 @@ impl Preempted {
             preempted = self.0.len(),
             "single connection gate closed superseded connections"
         );
-        // 被顶掉的客户端若自动重连，又会顶掉新连接；1008 让遵守 close code 的客户端停在这里。
+        // 被顶掉的客户端若自动重连，又会顶掉新连接；4002 session_replaced 让遵守 close code 的客户端识别顶号并停在这里。
         for sink in self.0 {
-            sink.close_with(kxed_core::CloseReason::PolicyViolation);
+            sink.close_with(kxed_core::CloseReason::Replaced);
         }
     }
 }

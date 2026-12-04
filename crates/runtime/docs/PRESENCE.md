@@ -46,7 +46,7 @@ flowchart LR
 | 远端 Put、Evict 或 Sync 帧解码失败（截断、尾随字节、超长 uid） | 以 `NoRoute` 拒绝该帧 | `kxed_presence_peer_decode_reject_total{operation}`（`put` / `evict` / `sync`） |
 | 本机墙钟曾前跳超 24 小时后拨回，导致本机序号超前自身墙钟上限 | 下一轮 reconcile 将本机时钟与本机路由重编号至当前墙钟，清零退避并重拉快照 | `kxed_presence_clock_rebase_total` |
 
-- **单登录策略 `presence.single_connection`**：默认 `false`，新节点抢占只改写 canonical owner 而不踢旧连接；抢占者全部下线后，旧节点在下一个 250ms reconcile 周期自动为存活连接重发路由。设为 `true`（须全集群一致，仅调代码 API 未配键会写 warn）时，同一 uid 新 `bind` 立即关闭其余连接，被顶掉的 WebSocket 收到 1008 `policy_violation`（客户端收到该码不应自动重连，否则会互顶）。
+- **单登录策略 `presence.single_connection`**：默认 `false`，新节点抢占只改写 canonical owner 而不踢旧连接；抢占者全部下线后，旧节点在下一个 250ms reconcile 周期自动为存活连接重发路由。设为 `true`（须全集群一致，仅调代码 API 未配键会写 warn）时，同一 uid 新 `bind` 立即关闭其余连接，被顶掉的 WebSocket 收到 4002 `session_replaced`（`CloseReason::Replaced`，客户端收到该码应提示被顶号且不自动重连，否则会互顶）。
 
 ### 单播 push 与收敛期扇出
 
@@ -107,6 +107,6 @@ flowchart LR
 
 强制踢下线与房间在线成员列表维护规则如下：
 
-- **全集群主动断连 `ctx.disconnect_user(uid, CloseReason)`**：同步关闭本机连接并向全集群广播 `SyncFrame::Disconnect { uid, code }`（`Unauthorized` 对应 4001 `unauthorized`，`PolicyViolation` 对应 1008 `policy_violation`），返回本机关闭条数 `Result<usize, PushError>`。远端未全部入队返回 `Rejected(Busy)`，服务关闭或命令进程返回 `Rejected(Closed)`，非法 guard 返回 `InvalidGuard`（全端凭据撤销联动见 [AUTH 撤销与活动](../../plugins/docs/AUTH.md#撤销与活动)）。
-- **房间成员同步与故障摘除**：`join_with` 登记的房间成员按每实例序号增量广播，接收端发现缺号或每秒摘要不一致时拉取整表快照（1 秒至数秒内收敛）；节点崩溃或移出成员视图后，其余节点在下一个 250ms reconcile 周期清理其成员并触发离开事件。
+- **全集群主动断连 `ctx.disconnect_user(uid, CloseReason)`**：同步关闭本机连接并向全集群广播 `SyncFrame::Disconnect { uid, code }`（`Unauthorized` 对应 4001 `unauthorized`，`Replaced` 对应 4002 `session_replaced`，`PolicyViolation` 对应 1008 `policy_violation`；`presence.single_connection = true` 抢占旧连接时统一发送 `CloseReason::Replaced`），返回本机关闭条数 `Result<usize, PushError>`。远端未全部入队返回 `Rejected(Busy)`，服务关闭或命令进程返回 `Rejected(Closed)`，非法 guard 返回 `InvalidGuard`（全端凭据撤销联动见 [AUTH 撤销与活动](../../plugins/docs/AUTH.md#撤销与活动)）。
+- **房间成员同步与故障摘除**：`join_with` 登记的房间成员按每实例序号增量广播，接收端发现缺号或每秒摘要不一致时拉取整表快照（1 秒至数秒内收敛）；节点崩溃或移出成员视图后，其余节点在下一个 250ms reconcile 周期清理其成员并触发离开事件。本机副本同时提供 O(1) 的 `has_topic_presence(topic)` 与 `topic_presence_count(topic)` 轻量查询。
 - **成员变更通知 `presence_diff`**：单次变更在每个 topic 合成一帧 `presence_diff`（先 `leaves` 后 `joins`）串行送交 `TopicPresenceListener`，积压超 16384 条时丢弃增量并经 `presence_resync` 全量重同步；默认组装不注册 listener，业务直接通过 `ctx.topic_presence` 查询成员快照（见 [WebSocket 参考的 presence 成员表](../../../docs/WEBSOCKET.md#presence-成员表)）。

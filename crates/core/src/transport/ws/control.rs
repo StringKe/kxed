@@ -18,12 +18,14 @@ impl ConnectionId {
     }
 }
 
-/// 服务端主动断开连接的原因，决定写给客户端的 close code；客户端遇到 4001 与 1008 不自动重连，遇到 1012 退避后重连到其他进程。
+/// 服务端主动断开连接的原因，决定写给客户端的 close code；客户端遇到 4001、4002 与 1008 不自动重连，遇到 1012 退避后重连到其他进程。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum CloseReason {
     /// 凭据已撤销或失效，close code 4001：客户端重新登录后再连。
     Unauthorized,
+    /// 同一用户在另一端或新连接上线触发顶号，close code 4002：客户端提示被顶号并停止自动重连。
+    Replaced,
     /// 业务策略要求断开（封禁、踢下线），close code 1008。
     PolicyViolation,
     /// 进程正在停机或滚动发布，close code 1012：客户端退避后重连。
@@ -34,6 +36,7 @@ impl CloseReason {
     pub const fn code(self) -> u16 {
         match self {
             Self::Unauthorized => 4001,
+            Self::Replaced => 4002,
             Self::PolicyViolation => 1008,
             Self::ServiceRestart => 1012,
         }
@@ -42,6 +45,7 @@ impl CloseReason {
     pub const fn reason(self) -> &'static str {
         match self {
             Self::Unauthorized => "unauthorized",
+            Self::Replaced => "session_replaced",
             Self::PolicyViolation => "policy_violation",
             Self::ServiceRestart => "service_restart",
         }
@@ -50,6 +54,7 @@ impl CloseReason {
     pub const fn from_code(code: u16) -> Option<Self> {
         match code {
             4001 => Some(Self::Unauthorized),
+            4002 => Some(Self::Replaced),
             1008 => Some(Self::PolicyViolation),
             1012 => Some(Self::ServiceRestart),
             _ => None,
@@ -89,12 +94,23 @@ mod tests {
 
     #[test]
     fn close_reasons_round_trip_through_their_codes() {
-        for reason in [CloseReason::Unauthorized, CloseReason::PolicyViolation] {
+        for reason in [
+            CloseReason::Unauthorized,
+            CloseReason::Replaced,
+            CloseReason::PolicyViolation,
+            CloseReason::ServiceRestart,
+        ] {
             assert_eq!(CloseReason::from_code(reason.code()), Some(reason));
         }
         assert_eq!(CloseReason::Unauthorized.code(), 4001);
+        assert_eq!(CloseReason::Unauthorized.reason(), "unauthorized");
+        assert_eq!(CloseReason::Replaced.code(), 4002);
+        assert_eq!(CloseReason::Replaced.reason(), "session_replaced");
         assert_eq!(CloseReason::PolicyViolation.code(), 1008);
+        assert_eq!(CloseReason::PolicyViolation.reason(), "policy_violation");
+        assert_eq!(CloseReason::ServiceRestart.code(), 1012);
+        assert_eq!(CloseReason::ServiceRestart.reason(), "service_restart");
         assert_eq!(CloseReason::from_code(1000), None);
-        assert_eq!(CloseReason::from_code(4002), None);
+        assert_eq!(CloseReason::from_code(4003), None);
     }
 }

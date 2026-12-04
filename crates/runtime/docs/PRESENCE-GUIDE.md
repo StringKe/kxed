@@ -83,6 +83,8 @@ async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>
 | `track(topic, conn, uid, meta)` | 登记或更新连接的房间元数据（单条 `meta` 上限 512 字节，`uid` 上限 1024 字节，单实例上限 16384 条） |
 | `untrack(topic, conn)`、`untrack_connection(conn)` | 移除单个房间登记，或在连接关闭时移除该连接的全部登记 |
 | `topic_presence(topic, limit)` | 零网络开销读取本机副本，同一用户多连接时确定性选取最小 `(node, generation, 连接号)` 的 `meta` |
+| `has_topic_presence(topic)` | O(1) 零网络开销判断本机副本中该 `topic` 是否有已登记成员，适合「有人看才查库发广播」短路优化 |
+| `topic_presence_count(topic)` | O(1) 零网络开销返回本机副本中该 `topic` 的去重在线成员数，避免克隆成员列表 |
 | `set_presence_listener(listener)` | 注册监听器串行接收 `PresenceDiff`（先处理 `leaves` 再处理 `joins`）与积压超 16384 条时的 `presence_resync` |
 
 跨节点增量按发送端序号广播，遇缺号或每秒摘要比对不符时自动单点拉取快照补齐；节点下线后在下一个 250ms 对账周期批量生成 `leaves`。

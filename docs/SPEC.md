@@ -206,7 +206,7 @@ kxed 明确不做以下类型的产品：
 #### 补充细则：在线查询与出站 HTTP 错误码
 
 - **在线计数与跨节点房间成员聚合**：`is_online`、`online_count` 读本机副本（高频展示勿调逐分片加锁的 `online_count_local`）。`topic_members(topic, limit)` 跨集群去重聚合（`limit <= 1024`，单节点回包 64 KiB，2s 超时记入 `unreachable`，参数非法回 400 `presence_invalid_topic` / `presence_invalid_limit`；单实例在途上限 `MAX_CONCURRENT_TOPIC_MEMBER_QUERIES = 64`，余量不足 `min(对端数, 8)` 回 503 `presence_topic_members_busy`）。
-- **房间成员元数据与服务端订阅**：`Ws::join_with(topic, meta)`（元数据至多 512 字节，单实例 16384 条）由 `ctx.topic_presence(topic, limit)` 读取；`ctx.subscribe_topic` 计入 `kxed_connection_registry_entries`，满队丢弃计 `kxed_topic_subscription_drop_total`。
+- **房间成员元数据与服务端订阅**：`Ws::join_with(topic, meta)`（元数据至多 512 字节，单实例 16384 条）由 `ctx.topic_presence(topic, limit)`、`ctx.has_topic_presence(topic)` 与 `ctx.topic_presence_count(topic)` 零跨进程请求读取，本进程订阅存在性由 `ctx.has_topic_subscribers_local(topic)` 判定；`ctx.subscribe_topic` 计入 `kxed_connection_registry_entries`，满队丢弃计 `kxed_topic_subscription_drop_total`。
 - **`HttpClientError` 可重试与未知分类**：未执行（`NotExecuted`，均转 503）含建连/上游 503/408 的 `http_client_unavailable`、上游 429 的 `http_client_rate_limited`（透传 `Retry-After`）、发出前耗尽 `deadline()` 的 `http_client_deadline_exceeded`、等不到 `max_in_flight` 的 `http_client_busy`。结果未知（`Indeterminate`）含超时或等不到 `max_in_flight_response_bytes` 的 504 `http_client_timeout`、断连 502 `http_client_transfer_failed`、上游其他 5xx 的 502 `http_client_server_error`。
 - **`HttpClientError` 定论分类**：结局已定（`Settled`）含上游 4xx / 未跟随 3xx 的 502 `http_client_rejected`（调 `response()` 取回包）、超 16 MiB 的 502 `http_client_response_too_large`、解码失败 502 `http_client_invalid_response`、非法请求 500 `http_client_invalid_request`、`HttpFake` 漏网 500 `http_client_fake_route_not_found`，以及请求级 `only_public_targets()` 拦截内网的 422 `http_client_private_target_denied` 与全局拦截的 500 `http_client_private_upstream_denied`。
 
@@ -1457,7 +1457,7 @@ kxed 全链路严禁使用无界队列掩盖背压：Fabric 本机邮箱限 4096
 | `AppCtxEvent` | `ctx.emit(event)`（链式 `.key(k)` / `.within(&txn)`）`.await`；持久订阅内 `ctx.delivery_key()` | `EmitError` |
 | `AppCtxResidents` | `ctx.resident::<R>(id).call(msg).await`、`call_until(..).await`、`notify(msg).await` | `ResidentCallError<E>` |
 | `AppCtxPush` | `ctx.push(uid, event).await`、`ctx.broadcast(topic, event).await`、`ctx.subscribe_topic(topic)` | `PushError`、`BroadcastError`、`Reject` |
-| `AppCtxPresence` | `is_online`、`is_online_local`、`online_count`、`online_count_local`、`topic_connection_count_local`、`topic_members(topic, limit).await`、`disconnect_user(uid, reason).await`（见 [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)） | 前五项无错（服务停止后回离线/0）；后两项回 `TopicMembersError`、`PushError` |
+| `AppCtxPresence` | `is_online`、`is_online_local`、`online_count`、`online_count_local`、`topic_connection_count_local`、`has_topic_subscribers_local`、`topic_members(topic, limit).await`、`topic_presence(topic, limit)`、`has_topic_presence(topic)`、`topic_presence_count(topic)`、`disconnect_user(uid, reason)`（见 [PRESENCE 第 1 节](../crates/runtime/docs/PRESENCE.md#1-presencepush-和-broadcast)） | 前六项无错（服务停止后回离线/0/false）；成员与 presence 查询回 `TopicMembersError`；`disconnect_user` 回 `PushError` |
 | `#[dispatch]` 函数 | `func(&ctx, arg1, arg2).await` | 业务错误 `E`（框架错误经 `From<DispatchError>` 转入） |
 
 所有框架与官方插件错误均通过 `CallFailure::class()` 汇聚为三种标准重试决策，贯穿 `CallRetry`、Task 重试、持久事件、HTTP/gRPC 状态码与 Fly 后台：

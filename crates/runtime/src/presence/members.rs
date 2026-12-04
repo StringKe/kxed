@@ -94,10 +94,15 @@ impl From<TopicMembersError> for AppErr {
     }
 }
 
-pub(crate) fn validate(topic: &str, limit: usize) -> Result<(), TopicMembersError> {
+pub(crate) fn validate_topic(topic: &str) -> Result<(), TopicMembersError> {
     if topic.is_empty() || topic.len() > MAX_TOPIC_NAME_BYTES {
         return Err(TopicMembersError::InvalidTopic);
     }
+    Ok(())
+}
+
+pub(crate) fn validate(topic: &str, limit: usize) -> Result<(), TopicMembersError> {
+    validate_topic(topic)?;
     if limit == 0 || limit > MAX_TOPIC_MEMBERS {
         return Err(TopicMembersError::InvalidLimit);
     }

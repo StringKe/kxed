@@ -116,12 +116,18 @@ async fn a_uid_is_announced_once_however_many_connections_it_tracks() {
     let alice = Uid::from("alice");
     let alice_meta = meta(r#"{"name":"Alice"}"#);
     let (first_tab, second_tab) = (presence.conns.alloc(), presence.conns.alloc());
+    assert!(!presence.has_topic_presence(ROOM).unwrap());
+    assert_eq!(presence.topic_presence_count(ROOM).unwrap(), 0);
     presence
         .track(ROOM, first_tab, alice.clone(), alice_meta.clone())
         .unwrap();
+    assert!(presence.has_topic_presence(ROOM).unwrap());
+    assert_eq!(presence.topic_presence_count(ROOM).unwrap(), 1);
     presence
         .track(ROOM, second_tab, alice.clone(), alice_meta.clone())
         .unwrap();
+    assert!(presence.has_topic_presence(ROOM).unwrap());
+    assert_eq!(presence.topic_presence_count(ROOM).unwrap(), 1);
     let member = PresenceMember::new(alice.clone(), alice_meta);
     assert_eq!(
         recorder.take(&presence).await,
@@ -133,16 +139,30 @@ async fn a_uid_is_announced_once_however_many_connections_it_tracks() {
     let name: serde_json::Value = here.members[0].meta_as().unwrap();
     assert_eq!(name["name"], "Alice");
 
+    let bob = Uid::from("bob");
+    let bob_tab = presence.conns.alloc();
+    presence
+        .track(ROOM, bob_tab, bob, meta(r#"{"name":"Bob"}"#))
+        .unwrap();
+    assert_eq!(presence.topic_presence_count(ROOM).unwrap(), 2);
+    presence.untrack(ROOM, bob_tab);
+    assert_eq!(presence.topic_presence_count(ROOM).unwrap(), 1);
+    let _ = recorder.take(&presence).await;
+
     presence.untrack(ROOM, first_tab);
     assert!(
         recorder.take(&presence).await.is_empty(),
         "the second tab keeps alice in the room"
     );
+    assert!(presence.has_topic_presence(ROOM).unwrap());
+    assert_eq!(presence.topic_presence_count(ROOM).unwrap(), 1);
     presence.untrack_connection(second_tab);
     assert_eq!(
         recorder.take(&presence).await,
         vec![(ROOM.to_owned(), PresenceChange::Left(member))]
     );
+    assert!(!presence.has_topic_presence(ROOM).unwrap());
+    assert_eq!(presence.topic_presence_count(ROOM).unwrap(), 0);
     assert_eq!(
         presence.topic_presence(ROOM, 10).unwrap(),
         TopicPresence::default()
@@ -189,10 +209,28 @@ async fn tracking_rejects_what_the_wire_cannot_carry_and_stops_after_close() {
         presence.topic_presence("", 1),
         Err(TopicMembersError::InvalidTopic)
     );
+    assert_eq!(
+        presence.has_topic_presence(""),
+        Err(TopicMembersError::InvalidTopic)
+    );
+    assert_eq!(
+        presence.topic_presence_count(""),
+        Err(TopicMembersError::InvalidTopic)
+    );
+    assert_eq!(
+        presence.has_topic_presence(&long_topic),
+        Err(TopicMembersError::InvalidTopic)
+    );
+    assert_eq!(
+        presence.topic_presence_count(&long_topic),
+        Err(TopicMembersError::InvalidTopic)
+    );
 
     presence
         .track(ROOM, conn, alice.clone(), meta("null"))
         .unwrap();
+    assert!(presence.has_topic_presence(ROOM).unwrap());
+    assert_eq!(presence.topic_presence_count(ROOM).unwrap(), 1);
     presence.begin_shutdown();
     assert_eq!(
         presence.track(ROOM, presence.conns.alloc(), alice, meta("null")),
@@ -202,6 +240,8 @@ async fn tracking_rejects_what_the_wire_cannot_carry_and_stops_after_close() {
         presence.topic_presence(ROOM, 1).unwrap(),
         TopicPresence::default()
     );
+    assert!(!presence.has_topic_presence(ROOM).unwrap());
+    assert_eq!(presence.topic_presence_count(ROOM).unwrap(), 0);
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
 }

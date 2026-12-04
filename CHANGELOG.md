@@ -9,16 +9,17 @@
 - **可靠推送可配置 `ttl` 与 SQL 后端（`kxed-plugins`、`kxed`：`reliable-push`、`reliable-push-sql`）**：
   - `ReliablePushConfig` 新增 `ttl: Duration`（默认 `"24h"`，支持标准时长文本，要求 `ttl > 0`），并将 `backend` 升级为 `ReliablePushBackendKind`（支持 `memory`、`database` 别名 `sql`、`redis` 别名 `valkey`）；`MemoryPush`、`RedisPush`（Lua `EXPIRE` 至少 1 秒）与 `SqlPush` 统一按 `ttl` 过期清理，不再返回陈旧事件。
   - 新增 `reliable-push-sql` feature（`kxed` 主包同步转发并登记至 `./app about`），提供 `SqlPush` 与 `reliable_push_migrations()`（建表 `kxed_reliable_push_topics` / `kxed_reliable_push_events`，兼容 SQLite / PostgreSQL / MySQL / TiDB，事务原子递增序号与 `retention`/`ttl` 裁剪），`ReliablePushPlugin` 启动自动建表并按 `DatabaseConfig::is_process_local()` 准确上报 `ProcessLocalSurface::ReliablePush`。
+- **Presence 轻量「有人看才发」查询助手（`kxed-runtime`、`kxed`）**：
+  - 在 `AppCtxPresence` 新增 `has_topic_subscribers_local(topic)`（O(1) 判断本进程是否存在连接或 `TopicSubscription` 订阅）、`has_topic_presence(topic)` 与 `topic_presence_count(topic)`（同步在 `PresenceRuntime` / `PresenceService` 暴露），零跨进程请求直读本机同步副本，便于「有人看才查库发广播」短路优化与房间在线人数展示。
+- **`CloseReason::Replaced` 顶号断开区分（`kxed-core`、`kxed-runtime`、`kxed`）**：
+  - `CloseReason` 新增 `Replaced` 变体，映射 WebSocket 关闭码 `4002` 与原因 `"session_replaced"`，支持单实例与跨实例 `SyncFrame::Disconnect` 编解码与透传。
+  - `presence.single_connection = true` 触发的旧连接抢占下线改为发送 `CloseReason::Replaced`（`4002 session_replaced`），与违规封禁 `CloseReason::PolicyViolation`（`1008 policy_violation`）和令牌失效 `CloseReason::Unauthorized`（`4001 unauthorized`）清晰区分。
 
 ### 修复
 
 - **可靠推送 `resume_from > latest` 重置保护（`kxed-plugins`：`reliable-push`）**：`MemoryPush`、`RedisPush` 与 `SqlPush` 在客户端游标 `resume_from` 大于服务端最新序号 `latest`（含主题重建或重启归零 `latest == 0 && resume_from > 0`）时返回 `lagged: true`（触发 503 `topic_lagged` 引导客户端重拉全量快照），不再静默返回空补发列表。
 
 ## [0.0.14-alpha]
-
-本次 `0.0.14-alpha` 预发布版本更新内容待补充。
-
-## [Unreleased]
 
 ### 新增
 

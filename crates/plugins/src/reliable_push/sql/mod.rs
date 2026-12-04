@@ -316,7 +316,7 @@ fn storage_error(error: DbErr) -> AppErr {
         StatusCode::SERVICE_UNAVAILABLE,
         "reliable_push SQL storage unavailable",
     )
-    .with_code("push_unavailable")
+    .with_code("database_unavailable")
 }
 
 #[cfg(all(test, feature = "seaorm-sqlite"))]

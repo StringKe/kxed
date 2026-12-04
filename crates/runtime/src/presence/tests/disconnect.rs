@@ -107,6 +107,37 @@ async fn connections_on_a_non_owner_process_close_on_the_notice() {
     .expect("the other process never closed its connection");
     assert_eq!(on_a.reasons(), vec![CloseReason::PolicyViolation]);
 
+    // 顶号原因 `CloseReason::Replaced`（4002）跨实例同步同样精确透传。
+    let replaced_uid = Uid(Bytes::from_static(b"replaced-across-nodes"));
+    let (replaced_a, replaced_b) = (Closing::default(), Closing::default());
+    a_presence
+        .bind_user(
+            replaced_uid.clone(),
+            a_presence.conns.alloc(),
+            replaced_a.clone(),
+        )
+        .unwrap();
+    b_presence
+        .bind_user(
+            replaced_uid.clone(),
+            b_presence.conns.alloc(),
+            replaced_b.clone(),
+        )
+        .unwrap();
+    assert_eq!(
+        b_presence.disconnect_user(&replaced_uid, CloseReason::Replaced),
+        Ok(1)
+    );
+    assert_eq!(replaced_b.reasons(), vec![CloseReason::Replaced]);
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while replaced_a.reasons().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the other process never closed its replaced connection");
+    assert_eq!(replaced_a.reasons(), vec![CloseReason::Replaced]);
+
     a_presence.shutdown().await.unwrap();
     b_presence.shutdown().await.unwrap();
     a_fabric.shutdown().await;
@@ -180,7 +211,68 @@ fn a_notice_with_an_unknown_close_code_does_not_decode() {
         decode_sync(&encode(4001)),
         Some(SyncFrame::Disconnect { code: 4001, .. })
     ));
+    assert!(matches!(
+        decode_sync(&encode(4002)),
+        Some(SyncFrame::Disconnect { code: 4002, .. })
+    ));
     assert_eq!(decode_sync(&encode(1000)), None);
+    assert_eq!(decode_sync(&encode(4003)), None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn single_connection_preemption_closes_old_connections_with_replaced_reason() {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence(FabricSettings::with_isolated_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricSettings::with_isolated_ephemeral_ports().unwrap();
+    b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    b_config.placement_quorum = 2;
+    let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
+    a_presence.set_single_connection(true);
+    b_presence.set_single_connection(true);
+    wait_pair_ready(&a_fabric, &b_fabric).await;
+
+    let uid = Uid(Bytes::from_static(b"single-login-replaced-reason"));
+    let first_on_a = Closing::default();
+    let second_on_a = Closing::default();
+    a_presence
+        .bind_user(uid.clone(), a_presence.conns.alloc(), first_on_a.clone())
+        .expect("first bind");
+    a_presence
+        .bind_user(uid.clone(), a_presence.conns.alloc(), second_on_a.clone())
+        .expect("second bind on same node");
+    assert_eq!(first_on_a.reasons(), vec![CloseReason::Replaced]);
+    assert!(second_on_a.reasons().is_empty());
+
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while b_fabric
+            .presence()
+            .get_owner(&uid, a_fabric.local_id())
+            .is_none()
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("route propagated to node b");
+
+    let third_on_b = Closing::default();
+    b_presence
+        .bind_user(uid.clone(), b_presence.conns.alloc(), third_on_b.clone())
+        .expect("third bind on remote node");
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while second_on_a.reasons().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("remote preemption closes old connection");
+    assert_eq!(second_on_a.reasons(), vec![CloseReason::Replaced]);
+    assert!(third_on_b.reasons().is_empty());
+
+    a_presence.shutdown().await.unwrap();
+    b_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
 }
 
 use super::*;

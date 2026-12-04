@@ -255,7 +255,7 @@ fn send_members(socket: &Ws, topic: &str) -> Result<(), AppErr> {
 ## 心跳保活与踢人下线
 
 - **自动 Ping 与空闲回收**：服务端默认每隔 `min(15s, read_idle_timeout / 4)` 自动向客户端发送 WebSocket Ping；连续超过 `server.websocket.read_idle_timeout`（默认 60 秒）未收到任何入站帧或 Pong 时自动回收死连接。
-- **全集群强制踢下线**：后台封禁账号或会话注销时，调用 `ctx.disconnect_user(uid, CloseReason::Unauthorized)?` 可立即关闭该用户在全集群的所有连接（客户端收到关闭码 `4001`；违规封禁传 `CloseReason::PolicyViolation` 对应关闭码 `1008`）。
+- **全集群强制踢下线**：后台封禁账号、顶号抢占或会话注销时，调用 `ctx.disconnect_user(uid, reason)?` 可立即关闭该用户在全集群的所有连接（`CloseReason::Unauthorized` 对应 `4001`；`CloseReason::Replaced` 对应 `4002` `session_replaced`，`presence.single_connection = true` 顶号也使用此原因；违规封禁传 `CloseReason::PolicyViolation` 对应 `1008`）。
 
 ## 自动化测试
 
