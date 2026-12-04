@@ -9,12 +9,12 @@
 ```toml
 [package]
 name = "guide-events"
-version = "0.0.12-alpha"
+version = "0.0.13-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.12-alpha"
+kxed = "0.0.13-alpha"
 ```
 
 第 2 步，新建 `src/orders.rs`，用进程内原子计数生成演示订单号，通过 `orders.place` 发布 `OrderPlaced` 事件，再挂载默认订阅者与 `every_process` 订阅者：
@@ -242,7 +242,7 @@ pub(crate) async fn place_order_in_tx(ctx: AppCtx, Path(id): Path<i64>) -> Resul
 
 ```toml
 [dev-dependencies]
-kxed = { version = "0.0.12-alpha", features = ["testing"] }
+kxed = { version = "0.0.13-alpha", features = ["testing"] }
 ```
 
 第 2 步，新建 `src/tests.rs`：

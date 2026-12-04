@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的动态设置与数据库特性（同时开启 `livecell-fly` 时自动解锁后台设置页面 `SettingsPage`；独立组装可依赖 `kxed-plugins = { version = "0.0.12-alpha", features = ["settings", "seaorm-sqlite"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的动态设置与数据库特性（同时开启 `livecell-fly` 时自动解锁后台设置页面 `SettingsPage`；独立组装可依赖 `kxed-plugins = { version = "0.0.13-alpha", features = ["settings", "seaorm-sqlite"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.12-alpha", features = [
+kxed = { version = "0.0.13-alpha", features = [
     "settings",
     "seaorm-sqlite",
     "seaorm-migration",

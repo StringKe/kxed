@@ -33,12 +33,12 @@ sequenceDiagram
 ```toml
 [package]
 name = "guide-cluster"
-version = "0.0.12-alpha"
+version = "0.0.13-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.12-alpha"
+kxed = "0.0.13-alpha"
 ```
 
 第 2 步，新建 `src/main.rs`，定义一个返回累计次数与自身进程 PID 的 `Room` 有状态房间，并用 HTTP 路由同时返回接收入口实例 PID（`handled_by`）和实际执行房间的 `owner_pid`：

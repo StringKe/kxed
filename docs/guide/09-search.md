@@ -20,12 +20,12 @@ flowchart LR
 ```toml
 [package]
 name = "guide-search"
-version = "0.0.12-alpha"
+version = "0.0.13-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.12-alpha", features = ["seaorm-sqlite", "seaorm-migration", "search"] }
+kxed = { version = "0.0.13-alpha", features = ["seaorm-sqlite", "seaorm-migration", "search"] }
 ```
 
 指定本地 SQLite 数据库文件（请把运行生成的 `chat.sqlite`、`-wal` 与 `-shm` 加入 `.gitignore`）。
