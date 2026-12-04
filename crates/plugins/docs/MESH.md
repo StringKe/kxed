@@ -1,8 +1,8 @@
-# 内网双向对等互联（Mesh）
+# 内外网双向对等互联（Mesh）
 
 > 属于 [kxed](https://crates.io/crates/kxed) 官方插件（[官网](https://kxed.dev) | [源码](https://github.com/StringKe/kxed)）。
 
-`MeshPlugin`（Cargo feature：`mesh`）用于同一私网内多个独立 `kxed` 应用之间建立全双工、对称多路复用的 WebSocket 长连接（路径默认 `/_mesh/v1`，子协议 `kxed-mesh-v1`，线缆协议版本 `1`，帧与业务载荷均采用 `postcard` 二进制编码）。单条连接同时承载同步 RPC、异步通知、实例扇出广播与带信用背压的双向实时流，且无需部署独立消息队列或 RPC 中间件。
+`MeshPlugin`（Cargo feature：`mesh`）用于多个独立 `kxed` 应用之间（同内网、跨云或跨机房公网）建立全双工、对称多路复用的 WebSocket / `wss://` 长连接（路径默认 `/_mesh/v1`，子协议 `kxed-mesh-v1`，线缆协议版本 `1`，帧与业务载荷均采用 `postcard` 二进制编码）。单条或多条池化连接同时承载同步 RPC、异步通知、实例扇出广播与带信用背压的双向实时流，并内置 `wss://` 私有 CA、Nonce 防重放、可选应用层 E2E AEAD 加密、来源 IP/CIDR 白名单、自适应透明压缩与 EWMA RTT 感知负载均衡。
 
 ## 适用边界：Fabric 与 MeshPlugin
 
@@ -108,14 +108,22 @@ async fn invoke(ctx: &AppCtx) -> Result<(), AppErr> {
 | `psk` | `null` | 预共享密钥（`SecretString`），`enabled = true` 时必填且长度至少 32 字节（`MIN_PSK_BYTES`） |
 | `previous_psks` | `[]` | 历史预共享密钥列表，仅用于握手验签，每项长度同样至少 32 字节，用于无停机密钥轮转 |
 | `allow_peers` | `[]` | 允许接入的对端 `app.slug` 白名单；为空数组时允许任意通过 PSK 验签的实例 |
-| `heartbeat_interval` | `"10s"` | `Ping` 心跳发送周期，必须大于 0；连续 `3 * heartbeat_interval` 未收到任何帧即判定断连 |
-| `reconnect_backoff` | `"500ms"` | 出站拨号断线重连初始退避时长，必须大于 0，每次失败倍增至上限 30 秒 |
+| `allow_ips` | `[]` | 入站来源 IP / CIDR 白名单（支持 IPv4/IPv6 精确 IP 与 CIDR）；为空数组时不限来源，非空时在 WebSocket 升级前拒绝未命中请求（HTTP `403`） |
+| `require_tls` | `false` | 是否强制 TLS；为 `true` 时校验阶段拒绝任何 `ws://` 出站 URL，且入站仅接受经 HTTPS/TLS 或受信任代理 `X-Forwarded-Proto: https` 接入的请求（否则回 `426`） |
+| `tls_ca_pem` | `null` | 可选自定义 PEM 根证书（X.509），叠加于 `webpki-roots` 之上，用于跨云私有 CA 或自签证书 `wss://` 校验 |
+| `e2e_encryption` | `false` | 是否开启应用层端到端 AEAD 加密（ChaCha20-Poly1305）；开启后两端须同时开启，握手后由匹配 PSK 与双方 nonce 派生出双向独立会话密钥，穿透不可信 CDN/反代且明文帧 fail-closed 断连 |
+| `dial_timeout` | `"5s"` | 出站 TCP / TLS / WebSocket 建链总超时，必须大于 0 |
+| `handshake_timeout` | `"5s"` | 双向 Hello 握手超时，必须大于 0，超时立即断连抵御慢速连接攻击 |
+| `heartbeat_interval` | `"10s"` | `Ping` 心跳发送周期，必须大于 0；连续 `3 * heartbeat_interval` 未收到任何帧即判定断连，并经 `Pong` 更新 EWMA RTT |
+| `reconnect_backoff` | `"500ms"` | 出站拨号断线重连初始退避时长，必须大于 0，每次失败按 Equal Jitter 指数退避倍增至上限 30 秒 |
 | `default_call_timeout` | `"10s"` | 同步 RPC 与带确认通知的默认超时，必须大于 0 |
 | `max_frame_bytes` | `65536` | 单帧最大字节数（`DEFAULT_MAX_FRAME_BYTES`），允许范围 `1024..=65536`（`MIN_FRAME_BYTES` 至 64 KiB） |
 | `max_in_flight` | `256` | 单条连接最大在途请求数（`DEFAULT_MAX_IN_FLIGHT`），必须大于 0，超限拒绝新请求并返回 `Overloaded` |
+| `max_connections` | `256` | 入站最大并发连接上限（`DEFAULT_MAX_CONNECTIONS`），必须大于 0，超限拒绝新入站连接（HTTP `503`） |
 | `stream_initial_credits` | `32` | 每条双向流初始信用窗口（`DEFAULT_STREAM_INITIAL_CREDITS`），必须大于 0 |
+| `compression_threshold_bytes` | `1024` | 自适应透明帧压缩阈值（`DEFAULT_COMPRESSION_THRESHOLD_BYTES`，`0` 关闭）；业务帧字节数不小于阈值且压缩后更小时启用 Deflate 封套（先压缩后加密），解压严格受 `max_frame_bytes` 上限保护防压缩炸弹 |
 | `instance_id` | `null` | 本实例对外通告的稳定标识；省略或为空时启动期自动生成 UUIDv4 |
-| `peers` | `{}` | 主动拨号的对端服务表（`BTreeMap<String, MeshPeerConfig>`），每项包含 `urls: Vec<String>`（须以 `ws://` 或 `wss://` 开头） |
+| `peers` | `{}` | 主动拨号的对端服务表（`BTreeMap<String, MeshPeerConfig>`），每项包含 `urls: Vec<String>`（须以 `ws://` 或 `wss://` 开头）与 `connections: usize`（默认 `1`，范围 `1..=16`，支持跨云多连接池化） |
 
 典型 TOML 配置示例：
 
@@ -145,9 +153,9 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 建链后双方在 5 秒握手窗口内互发 `Hello` 帧，包含 `protocol_version`、`app_slug`、`instance_id`、`timestamp_ms`、16 字节随机 `nonce` 与 32 字节 `blake3` keyed-MAC（上下文 `"kxed-mesh-v1-hello-mac"`）。校验规则如下：
 
 1. 核对 `protocol_version == MESH_PROTOCOL_VERSION`（当前为 `1`）且 `app_slug`、`instance_id` 非空。
-2. 核对对端时间戳与本机系统时钟偏差不超过 60 秒，抵御跨窗口重放。
+2. 核对对端时间戳与本机系统时钟偏差不超过 60 秒，并通过有界防重放窗口（125 秒 TTL 覆盖完整 `±60s` 偏差窗、上限 16,384 条）拦截重复 `(app_slug, nonce)` 重放（记入 `kxed_mesh_handshakes_total{result="replayed"}`）。
 3. 使用主 `psk` 与 `previous_psks` 依次计算 MAC 并执行常量时间比对，全部不匹配则回发 `HelloReject` 并返回 `MeshError::AuthFailed`。
-4. 若本地配置了非空 `allow_peers`，校验对端 `app_slug` 位于白名单内，否则返回 `MeshError::PeerNotAllowed`。
+4. 若本地配置了非空 `allow_peers`，校验对端 `app_slug` 位于白名单内，否则返回 `MeshError::PeerNotAllowed`；出站拨号时同时校验对端回发的 `app_slug` 与本地 `peers.<slug>` 配置名严格一致。
 
 生产环境轮转 PSK 按三步执行，全程不断流：
 
@@ -160,9 +168,9 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 握手成功后，主动拨号方（`MeshDirection::Outbound`）与被动接收方（`MeshDirection::Inbound`）在同一条全双工 WebSocket 上完全对等：
 
 - **NAT 友好单向建链**：若服务 A 位于私网或防火墙后无法被 B 直接访问，只需由 A 主动拨号连入 B；连接建立后，B 可直接通过 `ctx.mesh().peer("a")` 反向发起 RPC、通知、广播或打开双向流，复用同一条连接。
-- **负载均衡与定向路由**：`ctx.mesh().peer("slug")` 默认在目标服务的全部健康非排水连接中按轮询起点选出当前 `in_flight` 最小的一条；需要命中特定实例时，链式调用 `.instance("instance-id")`。
+- **负载均衡与定向路由**：`ctx.mesh().peer("slug")` 默认在目标服务的全部健康非排水连接中按轮询起点综合 `in_flight` 与心跳测得的 EWMA RTT（优先低在途，同等在途优先低延迟）选路；需要命中特定实例时，链式调用 `.instance("instance-id")`。
 - **上下文与链路透传**：每次调用自动附加 `x-caller-app`（本地 `app.slug`），并从当前 `AppCtx` 自动继承 `x-request-id` 与 W3C `traceparent`；对端在处理器参数 `MeshCaller` 中读取 `peer_slug`、`instance_id`、`request_id`、`traceparent`、`meta` 及 `caller.ctx()`（可在处理器内部继续反向调用其他服务）。
-- **在线视图查询**：调用 `ctx.mesh().peers()` 返回排序后的 `Vec<MeshPeerInfo>`（含 `slug`、`instance_id`、`direction`、`draining`、`in_flight`），`ctx.mesh().local_instance_id()` 返回本实例标识。
+- **在线视图查询**：调用 `ctx.mesh().peers()` 返回排序后的 `Vec<MeshPeerInfo>`（含 `slug`、`instance_id`、`direction`、`draining`、`in_flight`、`rtt_ms`），`ctx.mesh().local_instance_id()` 返回本实例标识。
 
 ## 同步 RPC、异步通知与双向实时流
 
@@ -227,11 +235,12 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 | 指标名 | 类型 | 标签 | 说明 |
 | --- | --- | --- | --- |
 | `kxed_mesh_connections` | Gauge | `direction`（`inbound` / `outbound`） | 当前活跃的 Mesh 对等连接数 |
-| `kxed_mesh_handshakes_total` | Counter | `result`（`ok` / `rejected`） | 双向握手成功与拒绝次数 |
+| `kxed_mesh_handshakes_total` | Counter | `result`（`ok` / `rejected` / `replayed`） | 双向握手成功、拒绝与重放拦截次数 |
 | `kxed_mesh_calls_total` | Counter | `direction`、`outcome`（`ok` / `error` / `timeout` / `cancelled`） | 同步 RPC 调用次数统计 |
 | `kxed_mesh_notifies_total` | Counter | `direction`、`ack`（`true` / `false`） | 异步通知收发次数统计 |
 | `kxed_mesh_streams_total` | Counter | `direction` | 双向实时流打开次数统计 |
 | `kxed_mesh_drains_total` | Counter | `direction` | 本机发出与收到对端 `Drain` 排水通知次数 |
+| `kxed_mesh_rtt_seconds` | Histogram | `peer` | 心跳 `Ping`/`Pong` 测得的连接往返延迟分布（秒） |
 
 ## 跨应用统一身份与 RBAC（`mesh-iam`）
 

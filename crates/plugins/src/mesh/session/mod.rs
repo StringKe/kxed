@@ -1,14 +1,15 @@
 mod dialer;
+mod handshake;
 mod inbound;
 mod outbound;
 
-pub(crate) use dialer::drive_dialer;
+pub(crate) use dialer::spawn_peer_dialers;
 
-use crate::mesh::auth::{build_hello, verify_hello};
+use crate::mesh::codec::{FrameDecoder, FrameEncoder};
 use crate::mesh::config::MeshConfig;
 use crate::mesh::error::{MeshError, RemoteError};
 use crate::mesh::handlers::MeshHandlers;
-use crate::mesh::protocol::{decode_frame, encode_frame, MeshFrame};
+use crate::mesh::protocol::MeshFrame;
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::stream::{StreamEntry, StreamEvent};
 use crate::mesh::transport::{TransportReader, TransportWriter};
@@ -18,11 +19,10 @@ use parking_lot::Mutex;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio_util::sync::CancellationToken;
 
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 type PendingCallTx = oneshot::Sender<Result<Vec<u8>, RemoteError>>;
 type PendingAckTx = oneshot::Sender<Option<RemoteError>>;
 
@@ -30,6 +30,7 @@ type PendingAckTx = oneshot::Sender<Option<RemoteError>>;
 pub(crate) struct SessionContext {
     pub(crate) local_slug: String,
     pub(crate) local_instance_id: String,
+    pub(crate) expected_peer_slug: Option<String>,
     pub(crate) config: Arc<MeshConfig>,
     pub(crate) handlers: Arc<MeshHandlers>,
     pub(crate) registry: Arc<MeshRegistry>,
@@ -54,6 +55,8 @@ pub(crate) struct SessionShared {
     pub(crate) next_stream_id: AtomicU64,
     pub(crate) peer_draining: AtomicBool,
     pub(crate) in_flight: AtomicUsize,
+    pub(crate) ewma_rtt_us: AtomicU64,
+    pub(crate) pending_ping: Mutex<Option<(u64, Instant)>>,
     pub(crate) frame_tx: mpsc::Sender<MeshFrame>,
     pub(crate) pending_calls: Mutex<HashMap<u64, PendingCallTx>>,
     pub(crate) pending_acks: Mutex<HashMap<u64, PendingAckTx>>,
@@ -89,6 +92,45 @@ impl PeerSession {
         self.shared.in_flight.load(Ordering::Acquire)
     }
 
+    pub(crate) fn ewma_rtt_us(&self) -> u64 {
+        self.shared.ewma_rtt_us.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn rtt_ms(&self) -> Option<u64> {
+        let us = self.ewma_rtt_us();
+        (us > 0).then_some(us / 1000)
+    }
+
+    /// 收到对端 `Pong` 后按 EWMA（α = 1/4）更新连接 RTT 并记录观测直方图。
+    pub(crate) fn record_pong(&self, seq: u64) {
+        let sent_at = {
+            let mut guard = self.shared.pending_ping.lock();
+            match *guard {
+                Some((pending_seq, ts)) if pending_seq == seq => {
+                    *guard = None;
+                    Some(ts)
+                }
+                _ => None,
+            }
+        };
+        if let Some(ts) = sent_at {
+            let elapsed = ts.elapsed();
+            let sample_us = elapsed.as_micros().clamp(1, u64::MAX as u128) as u64;
+            let prev = self.shared.ewma_rtt_us.load(Ordering::Acquire);
+            let next = if prev == 0 {
+                sample_us
+            } else {
+                ((prev.saturating_mul(3)).saturating_add(sample_us) / 4).max(1)
+            };
+            self.shared.ewma_rtt_us.store(next, Ordering::Release);
+            metrics::histogram!(
+                "kxed_mesh_rtt_seconds",
+                "peer" => self.shared.peer_slug.clone()
+            )
+            .record(elapsed.as_secs_f64());
+        }
+    }
+
     pub(crate) fn send_drain(&self) {
         let _ = self.shared.frame_tx.try_send(MeshFrame::Drain);
     }
@@ -109,52 +151,7 @@ pub(crate) async fn run_session(
     direction: MeshDirection,
     ctx: SessionContext,
 ) -> Result<(), MeshError> {
-    let psk = ctx.config.psk.as_ref().ok_or_else(|| MeshError::Config {
-        message: "mesh.psk is required".to_owned(),
-    })?;
-    let local_hello = build_hello(&ctx.local_slug, &ctx.local_instance_id, psk);
-    let encoded_hello = encode_frame(&MeshFrame::Hello(local_hello), ctx.config.max_frame_bytes)?;
-    writer.send_binary(encoded_hello).await?;
-
-    let peer_bytes = tokio::time::timeout(HANDSHAKE_TIMEOUT, reader.recv_binary())
-        .await
-        .map_err(|_| MeshError::AuthFailed {
-            reason: "hello handshake timed out".to_owned(),
-        })??
-        .ok_or_else(|| MeshError::AuthFailed {
-            reason: "peer closed connection before hello".to_owned(),
-        })?;
-    let peer_frame = decode_frame(&peer_bytes, ctx.config.max_frame_bytes)?;
-    let peer_hello = match peer_frame {
-        MeshFrame::Hello(hello) => hello,
-        MeshFrame::HelloReject { reason } => {
-            metrics::counter!("kxed_mesh_handshakes_total", "result" => "rejected").increment(1);
-            writer.close().await;
-            return Err(MeshError::AuthFailed { reason });
-        }
-        _ => {
-            metrics::counter!("kxed_mesh_handshakes_total", "result" => "rejected").increment(1);
-            let _ = send_reject(
-                &mut writer,
-                "expected hello frame",
-                ctx.config.max_frame_bytes,
-            )
-            .await;
-            writer.close().await;
-            return Err(MeshError::Protocol {
-                message: "first mesh frame must be Hello".to_owned(),
-            });
-        }
-    };
-
-    let verify_keys = ctx.config.verify_keys();
-    if let Err(err) = verify_hello(&peer_hello, &verify_keys, &ctx.config.allow_peers) {
-        metrics::counter!("kxed_mesh_handshakes_total", "result" => "rejected").increment(1);
-        let _ = send_reject(&mut writer, &err.to_string(), ctx.config.max_frame_bytes).await;
-        writer.close().await;
-        return Err(err);
-    }
-    metrics::counter!("kxed_mesh_handshakes_total", "result" => "ok").increment(1);
+    let outcome = handshake::perform_handshake(&mut reader, &mut writer, direction, &ctx).await?;
 
     let queue_capacity = ctx.config.max_in_flight.saturating_mul(4).max(256);
     let (frame_tx, frame_rx) = mpsc::channel(queue_capacity);
@@ -165,8 +162,8 @@ pub(crate) async fn run_session(
     let session = PeerSession {
         shared: Arc::new(SessionShared {
             session_id: ctx.registry.next_session_id(),
-            peer_slug: peer_hello.app_slug,
-            instance_id: peer_hello.instance_id,
+            peer_slug: outcome.peer_slug,
+            instance_id: outcome.instance_id,
             direction,
             max_frame_bytes: ctx.config.max_frame_bytes,
             max_in_flight: ctx.config.max_in_flight,
@@ -174,6 +171,8 @@ pub(crate) async fn run_session(
             next_stream_id: AtomicU64::new(initial_id),
             peer_draining: AtomicBool::new(false),
             in_flight: AtomicUsize::new(0),
+            ewma_rtt_us: AtomicU64::new(0),
+            pending_ping: Mutex::new(None),
             frame_tx,
             pending_calls: Mutex::new(HashMap::new()),
             pending_acks: Mutex::new(HashMap::new()),
@@ -186,37 +185,33 @@ pub(crate) async fn run_session(
     };
 
     ctx.registry.register(session.clone());
-    metrics::gauge!(
-        "kxed_mesh_connections",
-        "direction" => direction.as_label()
-    )
-    .increment(1.0);
+    metrics::gauge!("kxed_mesh_connections", "direction" => direction.as_label()).increment(1.0);
     if ctx.registry.is_local_draining() {
         session.send_drain();
     }
 
-    let writer_max = ctx.config.max_frame_bytes;
     let writer_closed = session.shared.closed.clone();
-    let writer_handle = tokio::spawn(drive_writer(writer, frame_rx, writer_max, writer_closed));
+    let writer_handle = tokio::spawn(drive_writer(
+        writer,
+        frame_rx,
+        outcome.encoder,
+        writer_closed,
+    ));
 
-    let result = drive_reader(reader, &session, &ctx).await;
+    let result = drive_reader(reader, outcome.decoder, &session, &ctx).await;
 
     session.shared.closed.cancel();
     ctx.registry.unregister(session.session_id());
     cleanup_session(&session);
     writer_handle.abort();
-    metrics::gauge!(
-        "kxed_mesh_connections",
-        "direction" => direction.as_label()
-    )
-    .decrement(1.0);
+    metrics::gauge!("kxed_mesh_connections", "direction" => direction.as_label()).decrement(1.0);
     result
 }
 
 async fn drive_writer(
     mut writer: TransportWriter,
     mut frame_rx: mpsc::Receiver<MeshFrame>,
-    max_frame_bytes: usize,
+    mut encoder: FrameEncoder,
     closed: CancellationToken,
 ) {
     loop {
@@ -224,7 +219,7 @@ async fn drive_writer(
             biased;
             () = closed.cancelled() => {
                 while let Ok(frame) = frame_rx.try_recv() {
-                    if let Ok(bytes) = encode_frame(&frame, max_frame_bytes) {
+                    if let Ok(bytes) = encoder.encode(&frame) {
                         let _ = writer.send_binary(bytes).await;
                     }
                 }
@@ -236,7 +231,7 @@ async fn drive_writer(
                     writer.close().await;
                     return;
                 };
-                match encode_frame(&frame, max_frame_bytes) {
+                match encoder.encode(&frame) {
                     Ok(bytes) => {
                         if writer.send_binary(bytes).await.is_err() {
                             closed.cancel();
@@ -244,7 +239,7 @@ async fn drive_writer(
                         }
                     }
                     Err(err) => {
-                        tracing::warn!(error = %err, "dropping oversized outbound mesh frame");
+                        tracing::warn!(error = %err, "dropping oversized or unencodable outbound mesh frame");
                     }
                 }
             }
@@ -254,6 +249,7 @@ async fn drive_writer(
 
 async fn drive_reader(
     mut reader: TransportReader,
+    mut decoder: FrameDecoder,
     session: &PeerSession,
     ctx: &SessionContext,
 ) -> Result<(), MeshError> {
@@ -277,28 +273,20 @@ async fn drive_reader(
                     });
                 }
                 ping_seq = ping_seq.wrapping_add(1);
+                *session.shared.pending_ping.lock() = Some((ping_seq, Instant::now()));
                 let _ = session.shared.frame_tx.try_send(MeshFrame::Ping { seq: ping_seq });
             }
             recv = reader.recv_binary() => {
                 match recv? {
                     Some(bytes) => {
                         last_rx = Instant::now();
-                        let frame = decode_frame(&bytes, session.shared.max_frame_bytes)?;
+                        let frame = decoder.decode(&bytes)?;
                         inbound::dispatch_frame(session, ctx, frame);
                     }
                     None => return Ok(()),
                 }
             }
         }
-    }
-}
-
-async fn send_reject(writer: &mut TransportWriter, reason: &str, max_frame_bytes: usize) {
-    let frame = MeshFrame::HelloReject {
-        reason: reason.to_owned(),
-    };
-    if let Ok(bytes) = encode_frame(&frame, max_frame_bytes) {
-        let _ = writer.send_binary(bytes).await;
     }
 }
 

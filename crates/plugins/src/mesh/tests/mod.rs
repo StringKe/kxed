@@ -1,3 +1,5 @@
+mod wan;
+
 use crate::mesh::auth::{build_hello, verify_hello};
 use crate::mesh::config::{MeshConfig, MeshPeerConfig, DEFAULT_MAX_FRAME_BYTES};
 use crate::mesh::error::MeshError;

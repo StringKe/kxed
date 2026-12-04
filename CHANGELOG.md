@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **`MeshPlugin` 外网组网安全与性能增强（`kxed-plugins`、`kxed`：`mesh`）**：
+  - **真实 `wss://` TLS 拨号、私有 CA 与 `require_tls` 策略**：出站拨号显式基于 `rustls::crypto::ring::default_provider()` 与 `webpki-roots` 实现 `wss://` TLS 升级（不抢占全局 provider），支持 `tls_ca_pem` 自定义根证书、`dial_timeout`（默认 `"5s"`）与 `TCP_NODELAY`；`require_tls = true` 时校验拒绝 `ws://` 出站 URL 且入站强制要求经 TLS 或可信代理协商后的 HTTPS 请求（否则返回 `426`）。
+  - **握手防重放、出站身份核验与可选 E2E AEAD 加密**：新增有界 Nonce 防重放窗口（125 秒 TTL 覆盖完整 `±60s` 时钟偏差窗、容量上限 16,384，重放拒绝并记入 `kxed_mesh_handshakes_total{result="replayed"}`）；出站握手严格校验对端 `HelloFrame.app_slug` 与本地 `peers.<slug>` 一致；新增 `e2e_encryption`（默认 `false`），基于双方 PSK（兼容双密钥轮转）与 `(client_nonce, server_nonce)` 派生双向独立 ChaCha20-Poly1305 会话密钥并按严格递增 counter 加密业务帧（明文帧 fail-closed 拒绝）。
+  - **入站防护、自适应压缩、多连接池化与 RTT 感知选路**：新增 `allow_ips`（IPv4/IPv6 与 CIDR 白名单）、`handshake_timeout`（默认 `"5s"`）、`max_connections`（默认 `256`）、`compression_threshold_bytes`（默认 `1024`，Deflate 先压缩后加密并防压缩炸弹）、`MeshPeerConfig::connections`（默认 `1`，范围 `1..=16`，配 Equal Jitter 指数退避）以及心跳 EWMA RTT 测量（暴露 `MeshPeerInfo::rtt_ms` 与 `kxed_mesh_rtt_seconds` 直方图，`MeshRegistry::select` 综合在途数与 RTT 选路）。
+
 ### 修复
 
 - **TypeScript 客户端游标恢复、终局关闭与 Golden 同步（`kxed-plugins`、`kxed-runtime`、`examples/web-spa`）**：

@@ -2,6 +2,7 @@ use crate::mesh::client::MeshRuntime;
 use crate::mesh::config::MeshConfig;
 #[cfg(feature = "mesh-iam")]
 use crate::mesh::ctx::AppCtxMesh;
+use crate::mesh::guard::{mount_inbound_guard, IpAllowlist};
 use crate::mesh::handlers::MeshHandlers;
 #[cfg(feature = "mesh-iam")]
 use crate::mesh::iam::hub_mount::IamHubMount;
@@ -9,7 +10,7 @@ use crate::mesh::iam::hub_mount::IamHubMount;
 use crate::mesh::iam::MeshIamSpoke;
 use crate::mesh::protocol::MESH_SUBPROTOCOL;
 use crate::mesh::registry::MeshRegistry;
-use crate::mesh::session::{drive_dialer, run_session, SessionContext};
+use crate::mesh::session::{run_session, spawn_peer_dialers, SessionContext};
 use crate::mesh::stream::MeshStream;
 use crate::mesh::transport::split_inbound;
 use crate::mesh::types::{MeshCaller, MeshDirection};
@@ -204,23 +205,43 @@ impl Plugin for MeshPlugin {
         let ws_slug = local_slug.clone();
         let ws_instance = local_instance_id.clone();
 
+        let allow_ips =
+            Arc::new(IpAllowlist::parse(&config.allow_ips).map_err(PluginError::config)?);
         let routes = ctx.require_state::<WsRoutes>()?;
         routes.ws_with_protocols_and_get(
             &config.path,
             &[MESH_SUBPROTOCOL],
             move |socket| {
-                let app_ctx = socket.ctx().clone();
-                let (reader, writer) = split_inbound(socket);
-                let session_ctx = SessionContext {
-                    local_slug: ws_slug.clone(),
-                    local_instance_id: ws_instance.clone(),
-                    config: Arc::clone(&ws_config),
-                    handlers: Arc::clone(&handlers),
-                    registry: Arc::clone(&registry),
-                    app_ctx,
-                    stop: stop.clone(),
-                };
+                let client_ip = socket.client_ip();
+                let allow_ips = Arc::clone(&allow_ips);
+                let registry = Arc::clone(&registry);
+                let ws_config = Arc::clone(&ws_config);
+                let handlers = Arc::clone(&handlers);
+                let ws_slug = ws_slug.clone();
+                let ws_instance = ws_instance.clone();
+                let stop = stop.clone();
                 async move {
+                    if !allow_ips.is_empty() && !client_ip.is_some_and(|ip| allow_ips.allows(ip)) {
+                        let _ = socket.close();
+                        return Ok(());
+                    }
+                    let Some(_conn_guard) = registry.try_acquire_inbound(ws_config.max_connections)
+                    else {
+                        let _ = socket.close();
+                        return Ok(());
+                    };
+                    let app_ctx = socket.ctx().clone();
+                    let (reader, writer) = split_inbound(socket);
+                    let session_ctx = SessionContext {
+                        local_slug: ws_slug,
+                        local_instance_id: ws_instance,
+                        expected_peer_slug: None,
+                        config: ws_config,
+                        handlers,
+                        registry,
+                        app_ctx,
+                        stop,
+                    };
                     if let Err(err) =
                         run_session(reader, writer, MeshDirection::Inbound, session_ctx).await
                     {
@@ -248,6 +269,7 @@ impl Plugin for MeshPlugin {
         let Some(config) = self.resolved_config.clone() else {
             return Ok(());
         };
+        mount_inbound_guard(&ctx, &config, &self.registry)?;
         #[cfg(feature = "mesh-iam")]
         if let Some(hub) = &self.iam_hub {
             hub.resolve_on_start(&ctx).await?;
@@ -267,37 +289,16 @@ impl Plugin for MeshPlugin {
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let handlers = Arc::new(self.handlers.clone());
         let app_ctx = AppCtx::new(ctx.app_state());
-
-        for (peer_name, peer_cfg) in &config.peers {
-            if peer_cfg.urls.is_empty() {
-                continue;
-            }
-            let dial_cfg = Arc::clone(&config);
-            let dial_peer = peer_cfg.clone();
-            let dial_handlers = Arc::clone(&handlers);
-            let dial_registry = Arc::clone(&self.registry);
-            let dial_stop = self.stop.clone();
-            let dial_slug = local_slug.clone();
-            let dial_instance = local_instance_id.clone();
-            let dial_ctx = app_ctx.clone();
-            let task_name = format!("mesh-dialer-{peer_name}");
-            let peer_label = peer_name.clone();
-            ctx.spawn(&task_name, async move {
-                drive_dialer(
-                    peer_label,
-                    dial_peer,
-                    dial_slug,
-                    dial_instance,
-                    dial_cfg,
-                    dial_handlers,
-                    dial_registry,
-                    dial_ctx,
-                    dial_stop,
-                )
-                .await;
-                Ok(())
-            })?;
-        }
+        spawn_peer_dialers(
+            &ctx,
+            &config,
+            &local_slug,
+            &local_instance_id,
+            &handlers,
+            &self.registry,
+            &app_ctx,
+            &self.stop,
+        )?;
         #[cfg(feature = "mesh-iam")]
         if let Some(spoke) = self.iam_spoke.clone() {
             let mesh = app_ctx.mesh();

@@ -29,12 +29,12 @@ pub(crate) fn build_hello(app_slug: &str, instance_id: &str, psk: &SecretString)
     }
 }
 
-/// 校验对端 `HelloFrame`：协议版本、时钟偏差、白名单与主/旧 PSK 常量时间验签。
-pub(crate) fn verify_hello(
+/// 校验对端 `HelloFrame`：协议版本、时钟偏差、白名单与主/旧 PSK 常量时间验签，返回匹配成功的 PSK。
+pub(crate) fn verify_hello<'a>(
     hello: &HelloFrame,
-    verify_keys: &[&SecretString],
+    verify_keys: &[&'a SecretString],
     allow_peers: &[String],
-) -> Result<(), MeshError> {
+) -> Result<&'a SecretString, MeshError> {
     if hello.protocol_version != MESH_PROTOCOL_VERSION {
         return Err(MeshError::AuthFailed {
             reason: format!(
@@ -54,7 +54,7 @@ pub(crate) fn verify_hello(
             reason: "hello timestamp skew exceeds allowed window".to_owned(),
         });
     }
-    let mac_ok = verify_keys.iter().any(|key| {
+    let matched = verify_keys.iter().copied().find(|key| {
         let expected = compute_mac(
             key,
             hello.protocol_version,
@@ -65,17 +65,17 @@ pub(crate) fn verify_hello(
         );
         bool::from(expected.ct_eq(&hello.mac))
     });
-    if !mac_ok {
+    let Some(matched_psk) = matched else {
         return Err(MeshError::AuthFailed {
             reason: "invalid mesh PSK signature".to_owned(),
         });
-    }
+    };
     if !allow_peers.is_empty() && !allow_peers.iter().any(|slug| slug == &hello.app_slug) {
         return Err(MeshError::PeerNotAllowed {
             peer: hello.app_slug.clone(),
         });
     }
-    Ok(())
+    Ok(matched_psk)
 }
 
 fn compute_mac(

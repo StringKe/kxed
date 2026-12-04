@@ -82,7 +82,9 @@ pub(super) fn dispatch_frame(session: &PeerSession, ctx: &SessionContext, frame:
         MeshFrame::Ping { seq } => {
             let _ = session.shared.frame_tx.try_send(MeshFrame::Pong { seq });
         }
-        MeshFrame::Pong { .. } => {}
+        MeshFrame::Pong { seq } => {
+            session.record_pong(seq);
+        }
         MeshFrame::Drain => {
             session.shared.peer_draining.store(true, Ordering::Release);
             metrics::counter!("kxed_mesh_drains_total", "direction" => "inbound").increment(1);

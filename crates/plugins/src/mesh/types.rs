@@ -28,6 +28,7 @@ pub struct MeshPeerInfo {
     pub direction: MeshDirection,
     pub draining: bool,
     pub in_flight: usize,
+    pub rtt_ms: Option<u64>,
 }
 
 /// 服务端处理器收到的对端调用方上下文。

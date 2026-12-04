@@ -6,3 +6,5 @@ mod iam;
 mod rpc_notify;
 mod stream_auth;
 mod support;
+mod wan_perf;
+mod wan_security;

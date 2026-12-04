@@ -339,21 +339,36 @@ mesh = [
     "axum/ws",
     "dep:blake3",
     "dep:bytes",
+    "dep:chacha20poly1305",
+    "dep:flate2",
     "dep:futures-util",
+    "dep:getrandom",
+    "dep:ipnet",
     "dep:kxed-duration",
     "dep:metrics",
     "dep:parking_lot",
     "dep:postcard",
+    "dep:rustls",
+    "rustls/ring",
+    "rustls/std",
+    "rustls/tls12",
+    "rustls/logging",
     "dep:serde",
     "dep:serde_json",
     "dep:subtle",
     "dep:thiserror",
     "dep:tokio",
+    "dep:tokio-rustls",
+    "tokio-rustls/ring",
+    "tokio-rustls/tls12",
+    "tokio-rustls/logging",
     "dep:tokio-tungstenite",
     "dep:tokio-util",
     "dep:tracing",
+    "dep:url",
     "dep:uuid",
     "uuid/v4",
+    "dep:webpki-roots",
 ]
 mesh-iam = ["mesh", "dep:moka"]
 mesh-iam-sql = ["mesh-iam", "seaorm", "dep:sea-orm", "dep:sea-orm-migration"]
@@ -732,8 +747,10 @@ base64 = { workspace = true, default-features = true, optional = true }
 blake3 = { workspace = true, default-features = true, optional = true }
 bytes = { workspace = true, default-features = true, optional = true }
 calamine = { workspace = true, default-features = true, optional = true }
+chacha20poly1305 = { workspace = true, features = ["alloc", "zeroize"], optional = true }
 const-hex = { workspace = true, default-features = true, optional = true }
 data-encoding = { version = "2", optional = true }
+flate2 = { version = "1.1", optional = true }
 form_urlencoded = { workspace = true, default-features = true, optional = true }
 fred = { workspace = true, default-features = true, features = ["custom-reconnect-errors", "tcp-user-timeouts"], optional = true }
 futures-util = { workspace = true, default-features = true, optional = true }

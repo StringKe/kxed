@@ -1,4 +1,5 @@
 use crate::mesh::error::MeshError;
+use crate::mesh::replay::ReplayWindow;
 use crate::mesh::session::PeerSession;
 use crate::mesh::types::MeshPeerInfo;
 use parking_lot::RwLock;
@@ -8,13 +9,26 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-/// 在线对等会话注册表：维护正向与反向连接、负载均衡选路与本机排水状态。
+/// 入站连接并发配额守卫，释放时自动归还计数。
+pub(crate) struct InboundConnectionGuard {
+    counter: Arc<AtomicUsize>,
+}
+
+impl Drop for InboundConnectionGuard {
+    fn drop(&mut self) {
+        self.counter.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// 在线对等会话注册表：维护正向与反向连接、防重放窗口、入站连接上限、RTT 感知负载均衡与本机排水状态。
 pub(crate) struct MeshRegistry {
     next_session_id: AtomicU64,
     rr_cursor: AtomicUsize,
     local_draining: AtomicBool,
     global_in_flight: Arc<AtomicUsize>,
+    inbound_connections: Arc<AtomicUsize>,
     drain_notify: Arc<Notify>,
+    replay: ReplayWindow,
     sessions: RwLock<HashMap<u64, PeerSession>>,
 }
 
@@ -31,7 +45,9 @@ impl MeshRegistry {
             rr_cursor: AtomicUsize::new(0),
             local_draining: AtomicBool::new(false),
             global_in_flight: Arc::new(AtomicUsize::new(0)),
+            inbound_connections: Arc::new(AtomicUsize::new(0)),
             drain_notify: Arc::new(Notify::new()),
+            replay: ReplayWindow::new(),
             sessions: RwLock::new(HashMap::new()),
         }
     }
@@ -52,6 +68,41 @@ impl MeshRegistry {
         self.local_draining.load(Ordering::Acquire)
     }
 
+    pub(crate) fn inbound_connections(&self) -> usize {
+        self.inbound_connections.load(Ordering::Acquire)
+    }
+
+    /// 原子占用一条入站连接配额；超过 `max_connections` 返回 `None`。
+    pub(crate) fn try_acquire_inbound(
+        &self,
+        max_connections: usize,
+    ) -> Option<InboundConnectionGuard> {
+        let mut current = self.inbound_connections.load(Ordering::Acquire);
+        loop {
+            if current >= max_connections {
+                return None;
+            }
+            match self.inbound_connections.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => {
+                    return Some(InboundConnectionGuard {
+                        counter: Arc::clone(&self.inbound_connections),
+                    });
+                }
+                Err(observed) => current = observed,
+            }
+        }
+    }
+
+    /// 校验 `(app_slug, nonce)` 是否未在防重放窗口内出现。
+    pub(crate) fn accepts_nonce(&self, app_slug: &str, nonce: [u8; 16]) -> bool {
+        self.replay.accepts(app_slug, nonce)
+    }
+
     pub(crate) fn register(&self, session: PeerSession) {
         self.sessions.write().insert(session.session_id(), session);
     }
@@ -60,7 +111,7 @@ impl MeshRegistry {
         self.sessions.write().remove(&session_id);
     }
 
-    /// 选出目标服务的一个健康非排水连接；支持定向到具体 `instance_id` 或按最小在途负载均衡。
+    /// 选出目标服务的一个健康非排水连接；支持定向到具体 `instance_id` 或综合在途数与 EWMA RTT 负载均衡。
     pub(crate) fn select(
         &self,
         slug: &str,
@@ -93,7 +144,7 @@ impl MeshRegistry {
         let start = self.rr_cursor.fetch_add(1, Ordering::Relaxed) % healthy.len();
         let best = (0..healthy.len())
             .map(|offset| healthy[(start + offset) % healthy.len()])
-            .min_by_key(|s| s.in_flight())
+            .min_by_key(|s| (s.in_flight(), s.ewma_rtt_us()))
             .expect("healthy is non-empty");
         Ok(best.clone())
     }
@@ -126,6 +177,7 @@ impl MeshRegistry {
                 direction: s.direction(),
                 draining: s.is_draining(),
                 in_flight: s.in_flight(),
+                rtt_ms: s.rtt_ms(),
             })
             .collect();
         list.sort_by(|a, b| {
