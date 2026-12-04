@@ -15,6 +15,7 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 const HSTS: &str = "strict-transport-security";
+const XCTO: &str = "x-content-type-options";
 
 pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let routes = Router::new()
@@ -48,7 +49,8 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let router = running.http().expect("HTTP graph");
     let first = router.clone().oneshot(request("/public", None)).await?;
     assert_eq!(first.status(), StatusCode::OK);
-    assert!(first.headers().contains_key(HSTS));
+    assert_eq!(first.headers()[XCTO], "nosniff");
+    assert!(!first.headers().contains_key(HSTS));
     let cookie = first
         .headers()
         .get(SET_COOKIE)
