@@ -81,7 +81,7 @@ mod mutex {
     feature = "templates"
 ))]
 pub(crate) use mutex::Mutex;
-#[cfg(feature = "templates")]
+#[cfg(any(feature = "livecell", feature = "templates"))]
 pub(crate) use mutex::MutexGuard;
 
 #[cfg(feature = "inspect")]
