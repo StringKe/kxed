@@ -24,7 +24,7 @@ priority = 100
 
 # trybuild 在同一个用例里逐个编译全部 UI fixture：本机全量运行约 20s，CI 4 核冷缓存时多个 trybuild 并发会互相抢核超 180s，串行并放宽至 480s。
 [[profile.default.overrides]]
-filter = '(package(kxed) & binary(macro_ui)) | (package(kxed-plugins) & binary(seaorm_audit_ui)) | (package(kxed-runtime) & binary(procedure_ui))'
+filter = '(package(kxed) & binary(macro_ui)) | (package(kxed-plugins) & binary(seaorm_audit_ui)) | (package(kxed-plugins) & binary(rollups_macro_ui)) | (package(kxed-runtime) & binary(procedure_ui))'
 slow-timeout = { period = "120s", terminate-after = 4 }
 test-group = "trybuild-ui"
 
