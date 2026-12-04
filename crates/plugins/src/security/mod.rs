@@ -14,7 +14,7 @@ mod reject;
 mod route_rate;
 #[cfg(feature = "security-redis")]
 mod shared_rate;
-mod sync;
+pub(crate) use crate::sync;
 
 pub use config::{
     CorsConfig, CspPreset, CsrfConfig, HttpsRedirectConfig, RateLimitBackendKind, RateLimitConfig,

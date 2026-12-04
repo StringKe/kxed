@@ -152,3 +152,49 @@ pub(super) fn boolean_value(state: &str) -> String {
         None => state.to_string(),
     }
 }
+
+/// 生成 `CheckboxOption` / `RadioOption` 共享的选项结构与构建器，保留各自独立公开类型。
+macro_rules! define_choice_option {
+    ($name:ident) => {
+        pub struct $name {
+            pub(super) value: Closure<String>,
+            pub(super) label: Closure<String>,
+            description: Option<Closure<String>>,
+            pub(super) disabled: Closure<bool>,
+        }
+
+        impl $name {
+            pub fn new(value: impl IntoClosure<String>, label: impl IntoClosure<String>) -> Self {
+                Self {
+                    value: value.into_closure(),
+                    label: label.into_closure(),
+                    description: None,
+                    disabled: Closure::value(false),
+                }
+            }
+
+            /// 选项的副标题，排在标签下面，与标签同属一个 `<label>` 因此点击区域不变。
+            pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
+                self.description = Some(description.into_closure());
+                self
+            }
+
+            pub fn disabled(self) -> Self {
+                self.disabled_if(true)
+            }
+
+            pub fn disabled_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
+                self.disabled = disabled.into_closure();
+                self
+            }
+
+            pub(super) fn description_text(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
+                self.description
+                    .as_ref()
+                    .map(|description| description.get(ctx))
+                    .filter(|text| !text.is_empty())
+            }
+        }
+    };
+}
+pub(super) use define_choice_option;

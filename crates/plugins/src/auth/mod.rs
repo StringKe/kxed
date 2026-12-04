@@ -26,7 +26,7 @@ mod recent_auth;
 mod redis;
 mod scope;
 mod stateful;
-mod sync;
+pub(crate) use crate::sync;
 mod two_factor;
 
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]

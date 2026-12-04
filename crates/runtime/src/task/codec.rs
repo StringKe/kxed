@@ -1,7 +1,7 @@
 //! 两套编码：框架内部传输帧与持久信封使用 postcard（紧凑且容量可预算）；业务载荷（Task 输入、结果、业务错误、reducer 状态）使用按字段名编码的 CBOR。
 
-use bytes::{Bytes, BytesMut};
-use postcard::ser_flavors::Flavor;
+use crate::capped_bytes::CappedBytes;
+use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
@@ -45,53 +45,6 @@ pub(crate) fn encode_payload<T: Serialize + ?Sized>(
 pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, PayloadError> {
     kxed_core::__private::decode_framework_payload(|| kxed_core::__private::decode_cbor(bytes))
         .ok_or(PayloadError::Invalid)
-}
-
-struct CappedBytes {
-    bytes: BytesMut,
-    limit: usize,
-}
-
-impl CappedBytes {
-    fn new(limit: usize) -> Self {
-        Self {
-            bytes: BytesMut::with_capacity(limit.min(256)),
-            limit,
-        }
-    }
-
-    fn ensure(&self, additional: usize) -> postcard::Result<()> {
-        if self
-            .bytes
-            .len()
-            .checked_add(additional)
-            .is_some_and(|length| length <= self.limit)
-        {
-            Ok(())
-        } else {
-            Err(postcard::Error::SerializeBufferFull)
-        }
-    }
-}
-
-impl Flavor for CappedBytes {
-    type Output = Bytes;
-
-    fn try_push(&mut self, data: u8) -> postcard::Result<()> {
-        self.ensure(1)?;
-        self.bytes.extend_from_slice(&[data]);
-        Ok(())
-    }
-
-    fn try_extend(&mut self, data: &[u8]) -> postcard::Result<()> {
-        self.ensure(data.len())?;
-        self.bytes.extend_from_slice(data);
-        Ok(())
-    }
-
-    fn finalize(self) -> postcard::Result<Self::Output> {
-        Ok(self.bytes.freeze())
-    }
 }
 
 #[cfg(test)]

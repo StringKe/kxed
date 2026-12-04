@@ -1,4 +1,4 @@
-pub(crate) mod announce;
+pub(crate) use crate::announce;
 pub(crate) mod saturation;
 
 use crate::auth::stateful::store::timed::StoreTimeouts;

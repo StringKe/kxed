@@ -235,7 +235,6 @@ crates/runtime/src/fabric/
   inbound.rs               入站租约与空闲回收
   metrics/                 低基数底座 Prometheus 指标
   parts.rs                 零拷贝分段载荷 Bytes 组装
-  sync.rs                  支持 loom 模型检查的同步原语入口
   task_gate.rs             外部根任务与内部子任务双层准入门控
   task_load.rs             执行节点队列深度快照广播
   types/                   NodeId、Dest、Envelope、保留 KIND_* 与固定容量常量

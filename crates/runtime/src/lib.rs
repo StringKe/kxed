@@ -2,6 +2,11 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(any(feature = "resident", feature = "task"))]
+mod capped_bytes;
+#[cfg(any(feature = "fabric", feature = "presence", feature = "resident"))]
+mod sync;
+
 #[cfg(feature = "fabric")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fabric")))]
 pub mod fabric;

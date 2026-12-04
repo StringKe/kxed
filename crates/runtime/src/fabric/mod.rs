@@ -17,7 +17,7 @@ mod metrics;
 mod parts;
 pub mod placement;
 mod session;
-mod sync;
+pub(crate) use crate::sync;
 mod task_gate;
 mod task_load;
 mod types;

@@ -22,7 +22,7 @@ mod reference;
 mod registration;
 mod service;
 mod settings;
-mod sync;
+pub(crate) use crate::sync;
 mod table;
 mod wire;
 

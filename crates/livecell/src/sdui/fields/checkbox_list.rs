@@ -1,4 +1,6 @@
-use super::choice::{apply_grid, choice_style, GridDirection, OptionGrid, OptionText};
+use super::choice::{
+    apply_grid, choice_style, define_choice_option, GridDirection, OptionGrid, OptionText,
+};
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
@@ -6,45 +8,7 @@ use crate::sdui::schema::{
 };
 use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlLabel, ToHtml};
 
-pub struct CheckboxOption {
-    value: Closure<String>,
-    label: Closure<String>,
-    description: Option<Closure<String>>,
-    disabled: Closure<bool>,
-}
-
-impl CheckboxOption {
-    pub fn new(value: impl IntoClosure<String>, label: impl IntoClosure<String>) -> Self {
-        Self {
-            value: value.into_closure(),
-            label: label.into_closure(),
-            description: None,
-            disabled: Closure::value(false),
-        }
-    }
-
-    /// 选项的副标题，排在标签下面，与标签同属一个 `<label>` 因此点击区域不变。
-    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
-        self.description = Some(description.into_closure());
-        self
-    }
-
-    pub fn disabled(self) -> Self {
-        self.disabled_if(true)
-    }
-
-    pub fn disabled_if(mut self, disabled: impl IntoClosure<bool>) -> Self {
-        self.disabled = disabled.into_closure();
-        self
-    }
-
-    fn description_text(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
-        self.description
-            .as_ref()
-            .map(|description| description.get(ctx))
-            .filter(|text| !text.is_empty())
-    }
-}
+define_choice_option!(CheckboxOption);
 
 pub struct CheckboxList {
     pub(super) field: Field,

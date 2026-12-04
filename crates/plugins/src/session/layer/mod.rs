@@ -1,4 +1,4 @@
-pub(crate) mod announce;
+pub(crate) use crate::announce;
 pub(crate) mod class;
 pub(crate) mod failure;
 pub(crate) mod partitioned;

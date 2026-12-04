@@ -34,7 +34,7 @@ mod http;
 mod hydrate;
 #[cfg(feature = "search-lake")]
 mod lake;
-mod log_gate;
+pub(crate) use crate::log_gate;
 #[cfg(feature = "search-meilisearch")]
 mod meilisearch;
 mod memory;

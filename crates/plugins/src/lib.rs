@@ -1,6 +1,20 @@
 #![doc = include_str!("../README.md")]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(any(feature = "auth", feature = "session"))]
+mod announce;
+#[cfg(any(feature = "notify", feature = "search"))]
+mod log_gate;
+#[cfg(any(
+    feature = "auth",
+    feature = "inspect",
+    feature = "livecell",
+    feature = "security",
+    feature = "session",
+    feature = "templates"
+))]
+mod sync;
+
 #[cfg(feature = "auth")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
 pub mod auth;
@@ -76,6 +90,8 @@ pub mod rollups;
 #[cfg(feature = "rpc-grpc")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rpc-grpc")))]
 pub mod rpc_grpc;
+#[cfg(any(feature = "rpc-jsonrpc", feature = "rpc-mcp"))]
+mod rpc_http;
 #[cfg(any(feature = "rpc-jsonrpc", feature = "rpc-mcp"))]
 mod rpc_idempotency;
 #[cfg(feature = "rpc-java")]

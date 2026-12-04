@@ -6,22 +6,19 @@ use super::error::{
 use super::idempotency::derive_batch_key;
 use super::plugin::JsonRpcState;
 use super::types::{parse_call_object, JsonRpcId, JsonRpcResponse, ParsedCall};
+use crate::rpc_http::{check_origin, is_json_content, resolve_bearer_credential};
 use axum::body::to_bytes;
 use axum::extract::{Request, State};
-use axum::http::{header, HeaderMap, StatusCode, Uri};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use kxed_core::{
-    accepts_with_scheme, AllowedOrigins, AppCtx, AppErr, IdempotencyKeyHeader, RequestScheme,
-};
+use kxed_core::{AppCtx, AppErr, IdempotencyKeyHeader};
 use kxed_runtime::procedure::{
-    find, schema, BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Origin,
-    Session, WireOutput, CONFIRMATION_HEADER, TRANSPORT_UNSUPPORTED,
+    find, schema, CallMeta, CallRequest, Capabilities, Origin, Session, WireOutput,
+    CONFIRMATION_HEADER, TRANSPORT_UNSUPPORTED,
 };
 use serde_json::Value;
 use std::sync::Arc;
-
-const JSON_MEDIA: &str = "application/json";
 
 pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
@@ -33,7 +30,7 @@ pub(crate) async fn handle(State(state): State<Arc<JsonRpcState>>, request: Requ
         .with_code("unsupported_media_type")
         .into_response();
     }
-    if let Err(error) = check_origin(&parts.headers, &parts.uri, &parts.extensions) {
+    if let Err(error) = check_origin(&parts.headers, &parts.uri, &parts.extensions, "JSON-RPC") {
         return error.into_response();
     }
     let Ok(bytes) = to_bytes(body, state.max_body_bytes).await else {
@@ -159,7 +156,7 @@ impl PreparedSession {
 
 async fn prepare_session(ctx: AppCtx, headers: &HeaderMap) -> Result<PreparedSession, AppErr> {
     let client_ip = ctx.client_ip();
-    let credential = resolve_credential(&ctx, headers).await?;
+    let credential = resolve_bearer_credential(&ctx, headers, "a JSON-RPC").await?;
     let idempotency_key = IdempotencyKeyHeader::client_key(headers)?.map(Into::into);
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let meta = CallMeta {
@@ -235,76 +232,6 @@ fn accepts_unit(input_schema: fn() -> Value) -> bool {
         .unwrap_or(false)
 }
 
-async fn resolve_credential(
-    ctx: &AppCtx,
-    headers: &HeaderMap,
-) -> Result<Option<Credential>, AppErr> {
-    if ctx.identity().is_some() {
-        return Ok(None);
-    }
-    let token = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| {
-            let (scheme, token) = value.split_once(' ')?;
-            scheme
-                .eq_ignore_ascii_case("Bearer")
-                .then_some(token.trim())
-        })
-        .filter(|token| !token.is_empty());
-    let Some(token) = token else {
-        return Ok(None);
-    };
-    let Some(resolution) = ctx.state::<BearerResolution>() else {
-        return Err(AppErr::wiring(
-            "a JSON-RPC bearer needs AuthPlugin; register it to accept credentials",
-        ));
-    };
-    let identity = resolution.resolve(Arc::from(token)).await?;
-    Ok(Some(Credential {
-        guard: identity.guard().clone(),
-        auth_session: Arc::from(identity.auth_session().unwrap_or(identity.subject())),
-        subject: Arc::from(identity.subject()),
-        tenant: identity.tenant().map(Arc::from),
-    }))
-}
-
 fn single_error(id: JsonRpcId, error: super::types::JsonRpcError) -> Response {
     Json(JsonRpcResponse::err(id, error)).into_response()
-}
-
-fn is_json_content(headers: &HeaderMap) -> bool {
-    headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(';').next())
-        .is_some_and(|media| media.trim().eq_ignore_ascii_case(JSON_MEDIA))
-}
-
-fn check_origin(
-    headers: &HeaderMap,
-    uri: &Uri,
-    extensions: &axum::http::Extensions,
-) -> Result<(), AppErr> {
-    let Ok(ctx) = AppCtx::from_extensions(extensions) else {
-        return Ok(());
-    };
-    let cookie = ctx
-        .identity()
-        .is_some_and(|identity| identity.is_cookie_session());
-    let browser_headers =
-        headers.contains_key(header::ORIGIN) || headers.contains_key("sec-fetch-site");
-    if !cookie && !browser_headers {
-        return Ok(());
-    }
-    let allowed = ctx.state::<AllowedOrigins>().unwrap_or_default();
-    let scheme = RequestScheme::from_extensions(extensions);
-    if accepts_with_scheme(headers, uri, allowed.as_slice(), Some(scheme)) {
-        return Ok(());
-    }
-    Err(AppErr::new(
-        StatusCode::FORBIDDEN,
-        "cross-site requests to the JSON-RPC endpoint are refused; send from the app's own origin or use a Bearer token",
-    )
-    .with_code("rpc_cross_site_denied"))
 }

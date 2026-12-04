@@ -29,7 +29,7 @@ mod render;
 mod rendered;
 mod request_ctx;
 mod sites;
-mod sync;
+pub(crate) use crate::sync;
 mod watch;
 
 pub use config::{SiteTemplatesConfig, TemplatesConfig};

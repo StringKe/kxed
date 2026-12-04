@@ -11,7 +11,7 @@ mod handler;
 mod members;
 mod plugin;
 mod runtime;
-mod sync;
+pub(crate) use crate::sync;
 mod tracking;
 mod types;
 

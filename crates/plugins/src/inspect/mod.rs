@@ -7,7 +7,7 @@ mod mcp;
 mod plugin;
 mod shape;
 mod store;
-mod sync;
+pub(crate) use crate::sync;
 
 pub use config::{InspectConfig, MAX_ENTRIES};
 pub use layer::layer;

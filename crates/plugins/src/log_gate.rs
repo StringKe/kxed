@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 const WINDOW: Duration = Duration::from_secs(10);
 
-/// 引擎或回表库故障期间每个请求都会失败，逐条写日志随请求量放大；失败次数由调用方的 metrics 计数，每个调用点每个窗口只写一条，并带上窗口内被省略的次数。
+/// 下游故障期间每次调用都会失败，逐条写日志随调用量放大；失败次数由 metrics 计数，每个调用点每个窗口只写一条，并带上窗口内被省略的次数。
 pub(crate) struct LogGate {
     window: Mutex<Window>,
 }

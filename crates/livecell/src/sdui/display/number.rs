@@ -8,42 +8,121 @@ use crate::sdui::{Html, HtmlSpan, ToHtml};
 /// 金额的小数位，各组件的 `currency` 共用。
 pub(crate) const CURRENCY_PRECISION: u8 = 2;
 
-pub struct NumberFormatter {
-    value: Closure<f64>,
+/// `NumberFormatter`、`NumberEntry` 与 `NumberColumn` 共用的数值格式配置与渲染。
+pub(crate) struct NumberFormat {
     precision: Option<u8>,
     group_separator: String,
     decimal_separator: String,
+    currency: Option<Closure<String>>,
+    viewer_locale: bool,
+}
+
+impl Default for NumberFormat {
+    fn default() -> Self {
+        Self {
+            precision: None,
+            group_separator: ",".to_string(),
+            decimal_separator: ".".to_string(),
+            currency: None,
+            viewer_locale: false,
+        }
+    }
+}
+
+impl NumberFormat {
+    pub(crate) fn set_precision(&mut self, precision: u8) {
+        self.precision = Some(precision);
+    }
+
+    pub(crate) fn set_group_separator(&mut self, separator: impl Into<String>) {
+        self.group_separator = separator.into();
+    }
+
+    pub(crate) fn set_decimal_separator(&mut self, separator: impl Into<String>) {
+        self.decimal_separator = separator.into();
+    }
+
+    pub(crate) fn set_currency(&mut self, symbol: impl IntoClosure<String>) {
+        self.precision = Some(CURRENCY_PRECISION);
+        self.currency = Some(symbol.into_closure());
+    }
+
+    pub(crate) fn enable_viewer_locale(&mut self) {
+        self.viewer_locale = true;
+    }
+
+    pub(crate) fn format(&self, ctx: &ClosureCtx<'_>, value: f64) -> String {
+        let currency = self.currency.as_ref().map(|symbol| symbol.get(ctx));
+        if self.viewer_locale {
+            return viewer_locale_text(ctx.locale(), value, self.precision, currency.as_deref());
+        }
+        let number = format_number(
+            value,
+            self.precision,
+            &self.group_separator,
+            &self.decimal_separator,
+        );
+        match &currency {
+            Some(symbol) => currency_text(&number, symbol),
+            None => number,
+        }
+    }
+}
+
+macro_rules! number_format_builders {
+    ($ty:ty) => {
+        impl $ty {
+            /// 固定小数位并四舍五入。
+            pub fn precision(mut self, precision: u8) -> Self {
+                self.format.set_precision(precision);
+                self
+            }
+
+            pub fn group_separator(mut self, separator: impl Into<String>) -> Self {
+                self.format.set_group_separator(separator);
+                self
+            }
+
+            pub fn decimal_separator(mut self, separator: impl Into<String>) -> Self {
+                self.format.set_decimal_separator(separator);
+                self
+            }
+
+            /// 金额：两位小数加货币符号，例如 `¥`、`CNY `，负号在符号前（`-¥345.00`）。
+            pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
+                self.format.set_currency(symbol);
+                self
+            }
+        }
+    };
+    ($ty:ty, viewer_locale) => {
+        number_format_builders!($ty);
+        impl $ty {
+            /// 按页面语言格式化，忽略 `group_separator` 与 `decimal_separator`。
+            pub fn viewer_locale(mut self) -> Self {
+                self.format.enable_viewer_locale();
+                self
+            }
+        }
+    };
+}
+pub(crate) use number_format_builders;
+
+pub struct NumberFormatter {
+    value: Closure<f64>,
+    format: NumberFormat,
     prefix: Option<Closure<String>>,
     suffix: Option<Closure<String>>,
-    currency: Option<Closure<String>>,
 }
 
 impl NumberFormatter {
     pub fn make(value: impl IntoClosure<f64>) -> Self {
         Self {
             value: value.into_closure(),
-            precision: None,
-            group_separator: ",".to_string(),
-            decimal_separator: ".".to_string(),
+            format: NumberFormat::default(),
             prefix: None,
             suffix: None,
-            currency: None,
         }
-    }
-
-    pub fn precision(mut self, precision: u8) -> Self {
-        self.precision = Some(precision);
-        self
-    }
-
-    pub fn group_separator(mut self, separator: impl Into<String>) -> Self {
-        self.group_separator = separator.into();
-        self
-    }
-
-    pub fn decimal_separator(mut self, separator: impl Into<String>) -> Self {
-        self.decimal_separator = separator.into();
-        self
     }
 
     pub fn prefix(mut self, prefix: impl IntoClosure<String>) -> Self {
@@ -56,17 +135,12 @@ impl NumberFormatter {
         self
     }
 
-    /// 金额：与 `NumberColumn::currency`、`NumberEntry::currency`、`Stat::currency` 同签名同输出，两位小数，负号在符号前，例如 `-¥345.00`。
-    pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
-        self.precision = Some(CURRENCY_PRECISION);
-        self.currency = Some(symbol.into_closure());
-        self
-    }
-
     pub fn render(&self) -> Html {
         self.render_schema(&ClosureCtx::empty())
     }
 }
+
+number_format_builders!(NumberFormatter);
 
 impl SchemaComponent for NumberFormatter {
     fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
@@ -74,16 +148,7 @@ impl SchemaComponent for NumberFormatter {
         if let Some(prefix) = &self.prefix {
             text.push_str(&prefix.get(ctx));
         }
-        let number = format_number(
-            self.value.get(ctx),
-            self.precision,
-            &self.group_separator,
-            &self.decimal_separator,
-        );
-        match &self.currency {
-            Some(symbol) => text.push_str(&currency_text(&number, &symbol.get(ctx))),
-            None => text.push_str(&number),
-        }
+        text.push_str(&self.format.format(ctx, self.value.get(ctx)));
         if let Some(suffix) = &self.suffix {
             text.push_str(&suffix.get(ctx));
         }

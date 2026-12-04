@@ -1,5 +1,5 @@
 use crate::mesh::error::MeshError;
-use crate::mesh::protocol::{decode_frame, encode_frame, MeshFrame};
+use crate::mesh::protocol::{decode_frame, MeshFrame};
 use crate::mesh::types::MeshDirection;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Nonce};
@@ -326,12 +326,4 @@ fn decompress_capped(input: &[u8], limit: usize) -> Result<Vec<u8>, MeshError> {
         });
     }
     Ok(out)
-}
-
-#[allow(dead_code)]
-pub(crate) fn encode_plain_frame(
-    frame: &MeshFrame,
-    max_frame_bytes: usize,
-) -> Result<Vec<u8>, MeshError> {
-    encode_frame(frame, max_frame_bytes)
 }

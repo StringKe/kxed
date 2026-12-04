@@ -37,7 +37,7 @@ mod error;
 #[cfg(feature = "notify-fcm")]
 mod fcm;
 mod inbox;
-mod log_gate;
+pub(crate) use crate::log_gate;
 mod notification;
 mod plugin;
 mod relay;

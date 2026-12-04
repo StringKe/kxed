@@ -1,7 +1,7 @@
 //! 限频日志时间窗：每个时间窗内至多放行一条日志，期间抑制的次数累计至下一次放行时一并输出。
 
-use crate::auth::sync::atomic::{AtomicU64, Ordering};
-use crate::auth::sync::Mutex;
+use crate::sync::atomic::{AtomicU64, Ordering};
+use crate::sync::Mutex;
 
 pub(crate) struct Announce {
     next_log: AtomicU64,
