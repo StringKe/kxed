@@ -6,6 +6,10 @@
 
 ### 新增
 
+- **纯 Rust 后量子密码扩展与跨生态密码工具箱（`kxed-utils`、`kxed`）**：
+  - 新增可选特性 `crypto-pq`（主包 `utils-crypto-pq`，纳入 `utils-all`），基于零 C 工具链依赖的 `fips203` / `fips204` 提供 NIST FIPS 203 `ML-KEM-768`（`MlKem768KeyPair` 等）、一键后量子信封 `pq_seal` / `pq_open`（ML-KEM-768 + BLAKE3 KDF + AES-256-GCM，带版本号、随机 Nonce 与敏感材料 `Zeroize`）以及 NIST FIPS 204 `ML-DSA-65`（`MlDsa65KeyPair` 等，支持带上下文签验）。
+  - `kxed-utils`（`crypto` feature）新增 Laravel `Crypt` 字节级兼容（`LaravelCipher` / `LaravelCrypt`，支持 CBC Encrypt-then-MAC、GCM 与历史密钥轮换）、Python `Fernet`（`Fernet`，含 TTL 校验）、现代 AEAD（`aes128_gcm_*`、`chacha20_poly1305_*`、`xchacha20_poly1305_*`）、`SHA-384/512` / `HMAC-SHA384/512` / `HKDF-SHA512` 及显式 `legacy_` 前缀的遗留 `SHA-1` / `MD5` 互操作函数。
+  - 收紧 `crypto-rsa` 安全护栏：`RsaPublicKey` 与 `RsaPrivateKey` 在生成及 PEM/DER 解析入口统一拒绝 `< 2048` 位弱密钥（返回 `CipherError::KeyTooWeak`），并在 `SECURITY.md` 补充全栈密码学清单（CBOM）与后量子迁移指引。
 - **TLS 混合后量子密钥交换治理、握手可观测性与应用加密敏捷性（`kxed`、`kxed-core`）**：
   - `server.tls` 新增可选配置 `key_exchange_policy`（`hybrid_preferred` 默认 / `hybrid_only` / `classic`）：`hybrid_preferred` 在 `tls`（`aws-lc-rs`）下优先协商 `X25519MLKEM768` 并保留经典 ECDHE 回退；`hybrid_only` 强制 TLS 1.3 混合后量子密钥交换（在 `tls-ring` 构建或 `min_version = "1.2"` 时 fail-closed）；`classic` 仅保留经典 ECDHE。
   - 新增 Prometheus 指标 `kxed_tls_handshakes_total{protocol,version,key_exchange}`（`key_exchange` 取 `"hybrid_pq"` 或 `"classic"`），按实际协商的 TLS 版本与密钥交换组精确计数。

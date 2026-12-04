@@ -145,6 +145,14 @@ mod rsa_cases {
 
         let pss_sig = loaded_priv.sign_pss_sha256(message).unwrap();
         assert!(loaded_pub.verify_pss_sha256(message, &pss_sig).is_ok());
+
+        assert!(matches!(
+            RsaPrivateKey::generate(1024),
+            Err(CipherError::KeyTooWeak {
+                min_bits: 2048,
+                actual_bits: 1024,
+            })
+        ));
     }
 }
 

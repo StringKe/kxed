@@ -149,6 +149,22 @@ Fabric 集群端口（默认 `7900/tcp` 与 `7901/udp`）全程经 Noise 握手�
 | 子密钥派生、MAC、密码哈希与认证摘要 | `blake3`、RustCrypto `argon2` 0.6、`sha2` 0.10 / 0.11 |
 | 应用数据加解密、TOTP、Cookie 保护与驱动握手 | RustCrypto `aes-gcm` 0.10 / 0.11、`hmac` 0.12 / 0.13、`hkdf` 0.12 / 0.13、`sha1` 0.10 / 0.11（`cookie` 0.18） |
 | 进程内 TLS 与 Redis TLS | 默认 `aws-lc-rs`（`tls` / `redis-tls`），可选纯 `ring`（`*-ring` / `task-redis-tls`） |
+| 后量子与传统 RSA 工具（`kxed-utils`） | 纯 Rust `fips203` / `fips204`（`utils-crypto-pq`）、`chacha20poly1305`（`utils-crypto`）、`rsa` 0.10（`utils-crypto-rsa`，拒收 `< 2048` 位） |
+
+### 密码学清单（CBOM）与后量子迁移指引
+
+下表列出 `kxed` 全栈算法、量子抗性评估与长期机密数据迁移建议：
+
+| 层级 / 能力 | 算法与参数 | 量子抗性 | 迁移与使用指引 |
+| --- | --- | --- | --- |
+| 应用对称加密与凭证 | AES-256-GCM、BLAKE3 KDF、HMAC-SHA256 | 抗量子（256 位密钥，Grover 后仍达 128 位） | 保持现状；按用途派生子密钥并配合 `app.previous_keys` 轮换 |
+| 密码哈希 | Argon2id（`argon2` 0.6） | 抗量子（内存困难抗暴力破解） | 保持现状；维持有界并发与常量时间校验 |
+| 进程内 TLS（`tls`） | `aws-lc-rs` + TLS 1.3 `X25519MLKEM768` 混合密钥交换 | 抗「先截获后解密」（HNDL） | 公网与长期机密流量优先开启 `tls`（`aws-lc-rs`）；`tls-ring` 仅作纯 `ring` 兜底 |
+| Fabric / Mesh 集群传输 | Noise XX/IK + 256 位 `fabric.psk` / Mesh PSK + AES-256-GCM | 预共享 256 位 PSK 混入握手提供 HNDL 抗性 | 非回环必须配置 >= 32 字节真随机 PSK，并按三步法滚动轮换 |
+| 后量子扩展（`utils-crypto-pq`） | NIST FIPS 203 ML-KEM-768、`pq_seal`/`pq_open`（+ BLAKE3 + AES-256-GCM）、FIPS 204 ML-DSA-65 | 抗量子（NIST 3 级标准） | 跨系统信封加密、长期归档密文与代码/配置签名优先采用纯 Rust `crypto-pq` |
+| 跨生态对称与摘要（`utils-crypto`） | AES-128/256-GCM、(X)ChaCha20-Poly1305、SHA-384/512、HKDF-SHA512、`LaravelCrypt`、Python `Fernet` | 256 位 AEAD/SHA-384/512 抗量子；AES-128 降为 64 位 | 新协议优先 AES-256-GCM 或 XChaCha20-Poly1305；`LaravelCrypt`/`Fernet` 仅用于跨生态互通 |
+| 传统 RSA（`utils-crypto-rsa`） | RSA `>= 2048` 位（OAEP-SHA256 / PSS / PKCS#1 v1.5） | 不抗量子（Shor 算法可破） | 仅作传统系统互操作；强制拒收 `< 2048` 位，优先 OAEP-SHA256，长期机密改用对称或 `pq_seal` |
+| 遗留摘要（`legacy_*`） | `legacy_sha1_*`、`legacy_hmac_sha1*`、`legacy_md5_*` | 已不安全 / 仅限协议兼容 | 仅用于 S3 `Content-MD5`、旧支付回调与 OAuth1/TOTP，严禁用于密码或新安全协议 |
 
 `cargo xtask gate` 对主工作区、`fuzz/Cargo.lock`、`third_party/` 合成锁文件及 `desktop/Cargo.lock` 执行零豁免漏洞审计，并为所有外部字节解码器配备 fuzz 目标（见 [贡献指南](CONTRIBUTING.md#fuzz)）：
 
