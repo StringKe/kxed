@@ -20,7 +20,7 @@ pub(crate) use server::CompressionLevel;
 pub(crate) use server::{
     is_grpc, process_capabilities, validate_listener_name, validate_udp_idle_timeout,
     CompressionSettings, H2Settings, HttpServeConfig, ListenerBinds, ServerBindings, ServerConfig,
-    TlsSettings,
+    TlsKeyExchangePolicy, TlsSettings,
 };
 pub(crate) use static_files::{StaticFilesConfig, StaticMount, StaticSpa};
 pub(crate) use tasks::{

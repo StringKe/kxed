@@ -15,7 +15,7 @@
 
 ## 密钥派生
 
-每把主密钥在加载时经 BLAKE3 `derive_key` 派生出严格隔离的 AES-256-GCM 加密子密钥、BLAKE3 MAC 签名子密钥、4 字节密钥编号与扩展派生根（原始主密钥不常驻内存）。其他官方子系统在未显式配置独立密钥时，自动通过 `AppKey::derive(purpose, out)` 从 `app.key` 派生并随其轮换：
+每把主密钥在加载时经 BLAKE3 `derive_key` 派生出严格隔离的 AES-256-GCM 加密子密钥、BLAKE3 MAC 签名子密钥、4 字节密钥编号与扩展派生根（原始主密钥不常驻内存，且 `AppKey`、派生中间缓冲与 base64 解码缓冲在离开作用域时经 `zeroize` / `ZeroizeOnDrop` 清零）。其他官方子系统在未显式配置独立密钥时，自动通过 `AppKey::derive(purpose, out)` 从 `app.key` 派生并随其轮换：
 
 | 派生用途名 | 长度 | 消费模块 | 独立覆盖配置键 |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@
 签发与加密始终使用当前 `app.key`；验签按 `app.key` -> `app.previous_keys` 依次匹配，解密按头部 4 字节密钥编号直接定位。标准三步不停机轮换流程：
 
 1. 生成新密钥填入 `app.key`，将原密钥移入 `app.previous_keys`，滚动重启全部节点。
-2. 等待短期签名 URL / Token 自然过期（Session Cookie 验签通过后当次响应自动用新密钥重签）；对持久加密数据执行迁移：SeaORM `Encrypted<T>` 列逐列运行 `./app db rekey <entity> <column>`，TOTP 密钥分别运行 `./app fly totp rekey` 或 `./app auth totp rekey`，确认均输出 `unreadable 0`（若有历史业务记录仍引用旧密钥签发的 Livecell 上传令牌，需继续保留该旧密钥）。
+2. 等待短期签名 URL / Token 自然过期（Session Cookie 验签通过后当次响应自动用新密钥重签）；业务在读取持久化密文后可调用 `Crypto::needs_reencrypt(token)` 校验头部版本字节与当前主密钥编号，命中时无感用当前主密钥重加密回写；对官方持久加密列也可批量执行迁移：SeaORM `Encrypted<T>` 列逐列运行 `./app db rekey <entity> <column>`，TOTP 密钥分别运行 `./app fly totp rekey` 或 `./app auth totp rekey`，确认均输出 `unreadable 0`（若有历史业务记录仍引用旧密钥签发的 Livecell 上传令牌，需继续保留该旧密钥）。
 3. 从 `app.previous_keys` 移除旧密钥并滚动重启，旧密钥签发物即刻全部作废。
 
 ## 失败语义与 Cookies

@@ -3,6 +3,7 @@ use crate::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode
 use aes_gcm::aead::{Aead, Payload};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use secrecy::zeroize::Zeroizing;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::fmt;
@@ -133,8 +134,9 @@ impl Crypto {
         purpose: &str,
         value: &T,
     ) -> Result<String, CryptoError> {
-        let plaintext =
-            serde_json::to_vec(value).map_err(|error| CryptoError::Encode(error.to_string()))?;
+        let plaintext = Zeroizing::new(
+            serde_json::to_vec(value).map_err(|error| CryptoError::Encode(error.to_string()))?,
+        );
         self.encrypt(purpose, &plaintext)
     }
 
@@ -145,6 +147,21 @@ impl Crypto {
     ) -> Result<T, CryptoError> {
         serde_json::from_slice(&self.decrypt(purpose, token)?)
             .map_err(|error| CryptoError::Decode(error.to_string()))
+    }
+
+    /// 校验密文 header 的版本字节与密钥编号：合法格式且不是当前加密版本或不是当前主密钥时返回 `true`，
+    /// 便于业务在读取旧密文后用当前主密钥重加密迁移；非法格式或已是最新主密钥返回 `false`。
+    pub fn needs_reencrypt(&self, token: &str) -> bool {
+        if token.len() > MAX_CIPHERTEXT_BYTES {
+            return false;
+        }
+        let Ok(bytes) = URL_SAFE_NO_PAD.decode(token) else {
+            return false;
+        };
+        if bytes.len() < SEALED_OVERHEAD {
+            return false;
+        }
+        bytes[0] != VERSION || bytes[1..HEADER_BYTES] != self.keys.current().id()[..]
     }
 
     /// `context` 进认证数据不进密文：同一明文换一个上下文（例如另一个 cookie 名）就解不开。

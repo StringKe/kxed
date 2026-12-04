@@ -51,6 +51,7 @@ pub(crate) fn plaintext_secure_cookie_hint(
     if http_tls || behind_forwarded_proxy(repository, registered) {
         return None;
     }
+    #[cfg_attr(not(any(feature = "session", feature = "livecell")), allow(unused_mut))]
     let mut keys: Vec<&'static str> = Vec::new();
     #[cfg(feature = "session")]
     if registered.contains(&PluginId::of::<crate::plugins::session::SessionPlugin>())

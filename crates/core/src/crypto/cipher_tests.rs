@@ -218,3 +218,33 @@ fn keys_shorter_than_64_bytes_are_rejected_and_never_printed() {
     );
     assert!(AppKeyError.to_string().contains("setup --keygen"));
 }
+
+#[test]
+fn needs_reencrypt_flags_previous_key_and_non_current_version_and_ignores_current_or_malformed() {
+    use super::cipher::MAX_CIPHERTEXT_BYTES;
+    let old = Crypto::new(key(1));
+    let before = old.encrypt(PURPOSE, b"issued before rotation").unwrap();
+    let rotated = Crypto::new(key(2)).with_previous(key(1));
+
+    assert!(rotated.needs_reencrypt(&before));
+    let plaintext = rotated.decrypt(PURPOSE, &before).unwrap();
+    let migrated = rotated.encrypt(PURPOSE, &plaintext).unwrap();
+    assert!(!rotated.needs_reencrypt(&migrated));
+    assert!(!old.needs_reencrypt(&before));
+
+    let mut wrong_version = URL_SAFE_NO_PAD.decode(&migrated).unwrap();
+    wrong_version[0] = 2;
+    let other_version = URL_SAFE_NO_PAD.encode(wrong_version);
+    assert!(rotated.needs_reencrypt(&other_version));
+
+    let oversized = "A".repeat(MAX_CIPHERTEXT_BYTES + 1);
+    for malformed in ["", "!!", "AQ", &migrated[..10], &oversized] {
+        assert!(!rotated.needs_reencrypt(malformed), "{malformed}");
+    }
+}
+
+#[test]
+fn app_key_implements_zeroize_on_drop() {
+    fn assert_zeroize_on_drop<T: secrecy::zeroize::ZeroizeOnDrop>() {}
+    assert_zeroize_on_drop::<AppKey>();
+}

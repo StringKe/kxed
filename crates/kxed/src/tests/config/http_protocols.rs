@@ -71,6 +71,85 @@ fn tls_without_paths_or_out_of_range_fails_closed_without_echoing_values() {
     assert!(!error.contains("61s"), "{error}");
     let error = rejection(&[("server.tls.min_version", "1.1")]);
     assert!(!error.contains("1.1"), "{error}");
+    let error = rejection(&[("server.tls.key_exchange_policy", "quantum_magic")]);
+    assert!(!error.contains("quantum_magic"), "{error}");
+}
+
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+#[test]
+fn tls_key_exchange_policy_defaults_and_enforces_hybrid_only_constraints() {
+    use crate::runtime::TlsKeyExchangePolicy;
+
+    let with_tls = |extra: &[(&str, &str)]| {
+        let mut loader = ConfigLoader::testing()
+            .with_override("server.tls.enabled", "true")
+            .unwrap()
+            .with_override("server.tls.cert_path", "/etc/tls/a.crt")
+            .unwrap()
+            .with_override("server.tls.key_path", "/etc/tls/a.key")
+            .unwrap();
+        for (path, value) in extra {
+            loader = loader.with_override(path, *value).unwrap();
+        }
+        loader.load().unwrap()
+    };
+
+    let default_tls = serve(with_tls(&[])).tls.expect("default TLS");
+    assert_eq!(
+        default_tls.key_exchange_policy,
+        TlsKeyExchangePolicy::HybridPreferred
+    );
+    let classic_tls = serve(with_tls(&[("server.tls.key_exchange_policy", "classic")]))
+        .tls
+        .expect("classic TLS");
+    assert_eq!(
+        classic_tls.key_exchange_policy,
+        TlsKeyExchangePolicy::Classic
+    );
+
+    #[cfg(feature = "tls")]
+    {
+        let err = rejection(&[
+            ("server.tls.enabled", "true"),
+            ("server.tls.cert_path", "/etc/tls/a.crt"),
+            ("server.tls.key_path", "/etc/tls/a.key"),
+            ("server.tls.key_exchange_policy", "hybrid_only"),
+        ]);
+        assert!(err.contains("min_version"), "{err}");
+
+        let err = rejection(&[
+            ("server.tls.enabled", "true"),
+            ("server.tls.cert_path", "/etc/tls/a.crt"),
+            ("server.tls.key_path", "/etc/tls/a.key"),
+            ("server.tls.min_version", "1.2"),
+            ("server.tls.key_exchange_policy", "hybrid_only"),
+        ]);
+        assert!(err.contains("min_version"), "{err}");
+
+        let hybrid_only = serve(with_tls(&[
+            ("server.tls.min_version", "1.3"),
+            ("server.tls.key_exchange_policy", "hybrid_only"),
+        ]))
+        .tls
+        .expect("hybrid_only TLS");
+        assert_eq!(
+            hybrid_only.key_exchange_policy,
+            TlsKeyExchangePolicy::HybridOnly
+        );
+        assert!(hybrid_only.tls13_only());
+    }
+
+    #[cfg(all(feature = "tls-ring", not(feature = "tls")))]
+    {
+        let err = rejection(&[
+            ("server.tls.enabled", "true"),
+            ("server.tls.cert_path", "/etc/tls/a.crt"),
+            ("server.tls.key_path", "/etc/tls/a.key"),
+            ("server.tls.min_version", "1.3"),
+            ("server.tls.key_exchange_policy", "hybrid_only"),
+        ]);
+        assert!(err.contains("feature tls"), "{err}");
+    }
 }
 
 #[cfg(not(any(feature = "tls", feature = "tls-ring")))]

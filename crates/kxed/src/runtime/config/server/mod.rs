@@ -14,7 +14,7 @@ pub(crate) use grpc::{is_grpc, GrpcLimits};
 pub(crate) use h2::H2Settings;
 pub(crate) use listeners::{validate_name as validate_listener_name, ListenerBinds};
 pub(crate) use shutdown::ShutdownBudget;
-pub(crate) use tls::TlsSettings;
+pub(crate) use tls::{TlsKeyExchangePolicy, TlsSettings};
 pub(crate) use values::validate_udp_idle_timeout;
 use values::{
     bounded_count, bounded_duration, config_addr, exempt_sources, optional_config_addr,

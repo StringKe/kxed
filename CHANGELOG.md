@@ -4,7 +4,13 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 新增
+
+- **TLS 混合后量子密钥交换治理、握手可观测性与应用加密敏捷性（`kxed`、`kxed-core`）**：
+  - `server.tls` 新增可选配置 `key_exchange_policy`（`hybrid_preferred` 默认 / `hybrid_only` / `classic`）：`hybrid_preferred` 在 `tls`（`aws-lc-rs`）下优先协商 `X25519MLKEM768` 并保留经典 ECDHE 回退；`hybrid_only` 强制 TLS 1.3 混合后量子密钥交换（在 `tls-ring` 构建或 `min_version = "1.2"` 时 fail-closed）；`classic` 仅保留经典 ECDHE。
+  - 新增 Prometheus 指标 `kxed_tls_handshakes_total{protocol,version,key_exchange}`（`key_exchange` 取 `"hybrid_pq"` 或 `"classic"`），按实际协商的 TLS 版本与密钥交换组精确计数。
+  - `config check` 在启用 `server.tls.enabled = true` 但构建于 `tls-ring`、`key_exchange_policy = "classic"` 或允许 TLS 1.2 时，输出非阻断后量子就绪提示（`hints`）。
+  - `Crypto` 新增 `needs_reencrypt(&self, token: &str) -> bool` 辅助检测非当前加密版本或旧主密钥密文，便于业务读取后无感重加密迁移；`AppKey` 及密钥派生/解码缓冲全面接入 `zeroize` / `ZeroizeOnDrop` 内存清零。
 
 ## [0.0.11-alpha]
 

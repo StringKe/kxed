@@ -66,11 +66,31 @@ impl TlsAcceptors {
 
 const LISTENERS: [&str; 3] = ["http", "websocket", "tcp"];
 const RELOAD_RESULTS: [&str; 3] = ["ok", "error", "unchanged"];
+const HANDSHAKE_PROFILES: [(&str, &str); 3] =
+    [("1.3", "hybrid_pq"), ("1.3", "classic"), ("1.2", "classic")];
 
+static HANDSHAKES: [[AtomicU64; 3]; 3] = [
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
+    [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)],
+];
 static HANDSHAKE_FAILURES: [AtomicU64; 3] =
     [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 static RELOADS: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 static NOT_AFTER_SECONDS: AtomicI64 = AtomicI64::new(0);
+
+#[cfg_attr(not(any(feature = "tls", feature = "tls-ring")), allow(dead_code))]
+fn record_handshake(listener: &'static str, version: &'static str, key_exchange: &'static str) {
+    let Some(listener_index) = LISTENERS.iter().position(|label| *label == listener) else {
+        return;
+    };
+    if let Some(profile_index) = HANDSHAKE_PROFILES
+        .iter()
+        .position(|&(ver, kx)| ver == version && kx == key_exchange)
+    {
+        HANDSHAKES[listener_index][profile_index].fetch_add(1, Ordering::Relaxed);
+    }
+}
 
 #[cfg_attr(not(any(feature = "tls", feature = "tls-ring")), allow(dead_code))]
 fn record_handshake_failure(listener: &'static str) {
@@ -91,7 +111,7 @@ fn record_not_after(seconds: i64) {
     NOT_AFTER_SECONDS.store(seconds, Ordering::Relaxed);
 }
 
-/// 只在启用 TLS 的 feature 下输出：没有编进 TLS 的二进制不声明这三个 family。
+/// 只在启用 TLS 的 feature 下输出：没有编进 TLS 的二进制不声明这组 family。
 pub(crate) fn render_tls_metrics(output: &mut String) {
     if !cfg!(any(feature = "tls", feature = "tls-ring")) {
         return;
@@ -117,6 +137,20 @@ pub(crate) fn render_tls_metrics(output: &mut String) {
             "kxed_tls_reload_total{{outcome=\"{outcome}\"}} {}",
             value.load(Ordering::Relaxed)
         );
+    }
+    let _ = writeln!(
+        output,
+        "# HELP kxed_tls_handshakes_total Completed TLS handshakes, by listener protocol, TLS version, and key exchange class."
+    );
+    let _ = writeln!(output, "# TYPE kxed_tls_handshakes_total counter");
+    for (protocol, counts) in LISTENERS.iter().zip(&HANDSHAKES) {
+        for ((version, key_exchange), value) in HANDSHAKE_PROFILES.iter().zip(counts) {
+            let _ = writeln!(
+                output,
+                "kxed_tls_handshakes_total{{protocol=\"{protocol}\",version=\"{version}\",key_exchange=\"{key_exchange}\"}} {}",
+                value.load(Ordering::Relaxed)
+            );
+        }
     }
     let _ = writeln!(output, "# HELP kxed_tls_handshake_failure_total TLS handshakes that failed or timed out, by listener protocol.");
     let _ = writeln!(output, "# TYPE kxed_tls_handshake_failure_total counter");

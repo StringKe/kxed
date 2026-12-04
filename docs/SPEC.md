@@ -1084,7 +1084,7 @@ handler 从准入到产出响应头受 `server.http.handler_timeout`（默认 `3
 
 #### TLS、HTTP/2 与 HTTP 层可选能力
 
-- **进程内 TLS（`tls` / `tls-ring`）**：通过 `server.tls.*` 为公网 HTTP、独立 WS 与业务 TCP 开启加密（运维端口保持明文），证书按 `reload_interval` 热轮询平滑切换，无效新证书自动保留旧证书并写 warn。
+- **进程内 TLS（`tls` / `tls-ring`）**：通过 `server.tls.*` 为公网 HTTP、独立 WS 与业务 TCP 开启加密（运维端口保持明文），证书按 `reload_interval` 热轮询平滑切换，无效新证书自动保留旧证书并写 warn；`server.tls.key_exchange_policy` 支持 `hybrid_preferred`（默认，在 `tls` 下优先 `X25519MLKEM768` 并保留经典 ECDHE 回退）、`hybrid_only`（仅允许 TLS 1.3 混合后量子密钥交换，`tls-ring` 或 `min_version = "1.2"` 时 fail-closed）与 `classic`，握手结果计入 `kxed_tls_handshakes_total{protocol,version,key_exchange}`。
 - **HTTP/2（`http2`）**：仅作用于公网 HTTP 端口（TLS 下走 ALPN，明文 `h2c = true` 仅收 prior knowledge），内置 Rapid Reset 与本地重置帧限流防护（`max_pending_accept_reset_streams = 20`、`max_local_error_reset_streams = 64`）。
 - **静态文件、压缩、上传、追踪与校验插件位置**：`static-files` 挂在安全与认证层之内（拒绝符号链接越界，支持强 ETag）；`compression` 包在最外层仅压缩已知长度的可压缩业务响应（排除 SSE 与 gRPC）。
 
@@ -1092,7 +1092,7 @@ handler 从准入到产出响应头受 `server.http.handler_timeout`（默认 `3
 
 配置 `app.key`（及平滑换钥列表 `app.previous_keys`）后，上下文解锁对称加密、防篡改签名与入站 Webhook 验签：
 
-- **`Crypto`、`Signer` 与统一应用前缀**：`ctx.crypto()?` 使用 AES-256-GCM 并把 `purpose` 绑定进认证附加数据（跨用途密文不可互解）；`ctx.signer()?` 提供对路径与排序查询串签名的 `sign_url` 及带过期秒数的 `sign_token`（`require_signature()` 路由层自动核验原始请求 URI）；`Cookies` 提供签名与加密 Cookie，`cookies.scoped()` 返回 `ScopedCookies` 自动拼接 `app.slug`/`app.name` 前缀（并保持 `__Host-`/`__Secure-` 置顶）。`AppConfig` 同时提供 `effective_slug()`、`namespace()`、`prefixed_key()` 与 `redis_prefix()` 供 Cookie、Redis、Task 及未来 MQ 统一命名空间隔离。
+- **`Crypto`、`Signer` 与统一应用前缀**：`ctx.crypto()?` 使用 AES-256-GCM 并把 `purpose` 绑定进认证附加数据（跨用途密文不可互解），提供 `Crypto::needs_reencrypt(token)` 识别旧版本或旧主密钥密文以便无感重加密迁移，且 `AppKey` 与派生中间缓冲实现 `ZeroizeOnDrop` 清零内存；`ctx.signer()?` 提供对路径与排序查询串签名的 `sign_url` 及带过期秒数的 `sign_token`（`require_signature()` 路由层自动核验原始请求 URI）；`Cookies` 提供签名与加密 Cookie，`cookies.scoped()` 返回 `ScopedCookies` 自动拼接 `app.slug`/`app.name` 前缀（并保持 `__Host-`/`__Secure-` 置顶）。`AppConfig` 同时提供 `effective_slug()`、`namespace()`、`prefixed_key()` 与 `redis_prefix()` 供 Cookie、Redis、Task 及未来 MQ 统一命名空间隔离。
 - **入站 Webhook 统一验签 `VerifiedWebhook<S>`**：按 `S::NAME` 读取 `webhooks.<name>` 密钥，按 `S::SCHEME` 常量时间核验 HMAC-SHA256 签名与 5 分钟防重放时间窗（`WEBHOOK_TOLERANCE`）：
 
 | `WebhookScheme` | 校验请求头 | 签名拼接原文 | 密钥来源 |

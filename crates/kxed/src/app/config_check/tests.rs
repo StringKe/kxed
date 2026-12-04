@@ -69,3 +69,78 @@ async fn the_config_check_reads_values_published_in_declare() {
     let message = started.err().expect("start fails").to_string();
     assert!(message.contains(expected), "{message}");
 }
+
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+#[test]
+fn config_check_emits_non_blocking_post_quantum_readiness_hints() {
+    let generated =
+        rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).expect("certificate");
+    let dir = tempfile::tempdir().expect("tempdir");
+    let cert_path = dir.path().join("tls.crt");
+    let key_path = dir.path().join("tls.key");
+    std::fs::write(&cert_path, generated.cert.pem()).expect("write cert");
+    std::fs::write(&key_path, generated.signing_key.serialize_pem()).expect("write key");
+    let cert = cert_path.display().to_string();
+    let key = key_path.display().to_string();
+
+    let check = |extra: &[(&str, serde_json::Value)]| {
+        let mut overrides = vec![
+            ("server.tls.enabled", serde_json::json!(true)),
+            ("server.tls.cert_path", serde_json::json!(cert)),
+            ("server.tls.key_path", serde_json::json!(key)),
+        ];
+        overrides.extend_from_slice(extra);
+        App::new().config(runtime_with(&overrides)).check_config()
+    };
+
+    let tls12 = check(&[]);
+    assert!(tls12.is_ok(), "{tls12}");
+    assert!(
+        tls12
+            .hints
+            .iter()
+            .any(|hint| hint.contains("post-quantum ready") && hint.contains("TLS 1.2")),
+        "{tls12}"
+    );
+
+    let classic = check(&[
+        ("server.tls.min_version", serde_json::json!("1.3")),
+        (
+            "server.tls.key_exchange_policy",
+            serde_json::json!("classic"),
+        ),
+    ]);
+    assert!(classic.is_ok(), "{classic}");
+    assert!(
+        classic
+            .hints
+            .iter()
+            .any(|hint| hint.contains("post-quantum ready") && hint.contains("classic")),
+        "{classic}"
+    );
+
+    let tls13_hybrid = check(&[
+        ("server.tls.min_version", serde_json::json!("1.3")),
+        (
+            "server.tls.key_exchange_policy",
+            serde_json::json!("hybrid_preferred"),
+        ),
+    ]);
+    assert!(tls13_hybrid.is_ok(), "{tls13_hybrid}");
+    #[cfg(feature = "tls")]
+    assert!(
+        !tls13_hybrid
+            .hints
+            .iter()
+            .any(|hint| hint.contains("post-quantum ready")),
+        "{tls13_hybrid}"
+    );
+    #[cfg(all(feature = "tls-ring", not(feature = "tls")))]
+    assert!(
+        tls13_hybrid
+            .hints
+            .iter()
+            .any(|hint| hint.contains("post-quantum ready") && hint.contains("tls-ring")),
+        "{tls13_hybrid}"
+    );
+}

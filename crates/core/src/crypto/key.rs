@@ -2,6 +2,7 @@ use aes_gcm::aead::KeyInit;
 use aes_gcm::Aes256Gcm;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use secrecy::zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 use std::fmt;
 use std::sync::Arc;
 
@@ -11,14 +12,24 @@ pub(super) const KEY_ID_BYTES: usize = 4;
 const MAX_APP_KEY_BASE64_BYTES: usize = 4_096;
 
 /// 一把应用密钥派生出的加密子密钥、签名子密钥、密钥编号与供其他组件再派生的根；主密钥本身不保留。
-/// 加密与签名用不同子密钥，泄露一种用途的输出不帮助伪造另一种。
+/// 加密与签名用不同子密钥，泄露一种用途的输出不帮助伪造另一种；离开作用域时清零内存中的密钥字节。
 #[derive(Clone)]
 pub struct AppKey {
     id: [u8; KEY_ID_BYTES],
     cipher: Aes256Gcm,
-    mac: [u8; blake3::KEY_LEN],
-    derivation: [u8; blake3::KEY_LEN],
+    mac: Zeroizing<[u8; blake3::KEY_LEN]>,
+    derivation: Zeroizing<[u8; blake3::KEY_LEN]>,
 }
+
+impl Drop for AppKey {
+    fn drop(&mut self) {
+        self.id.zeroize();
+        self.mac.zeroize();
+        self.derivation.zeroize();
+    }
+}
+
+impl ZeroizeOnDrop for AppKey {}
 
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,15 +52,15 @@ impl AppKey {
         if bytes.len() < MIN_APP_KEY_BYTES {
             return Err(AppKeyError);
         }
-        let encryption = blake3::derive_key("kxed app.key 2026 encryption", bytes);
-        let mac = blake3::derive_key("kxed app.key 2026 signing", bytes);
-        let fingerprint = blake3::derive_key("kxed app.key 2026 key id", bytes);
-        let derivation = blake3::derive_key("kxed app.key 2026 subkeys", bytes);
+        let encryption = Zeroizing::new(blake3::derive_key("kxed app.key 2026 encryption", bytes));
+        let mac = Zeroizing::new(blake3::derive_key("kxed app.key 2026 signing", bytes));
+        let fingerprint = Zeroizing::new(blake3::derive_key("kxed app.key 2026 key id", bytes));
+        let derivation = Zeroizing::new(blake3::derive_key("kxed app.key 2026 subkeys", bytes));
         let mut id = [0; KEY_ID_BYTES];
         id.copy_from_slice(&fingerprint[..KEY_ID_BYTES]);
         Ok(Self {
             id,
-            cipher: Aes256Gcm::new(&encryption.into()),
+            cipher: Aes256Gcm::new(&(*encryption).into()),
             mac,
             derivation,
         })
@@ -66,9 +77,9 @@ impl AppKey {
 
     /// 生成 64 字节真随机主密钥并编码为标准 base64，可直接写入 `KXED__APP__KEY`。
     pub fn generate_base64() -> Result<String, AppKeyError> {
-        let mut bytes = [0u8; MIN_APP_KEY_BYTES];
-        getrandom::fill(&mut bytes).map_err(|_| AppKeyError)?;
-        Ok(STANDARD.encode(bytes))
+        let mut bytes = Zeroizing::new([0u8; MIN_APP_KEY_BYTES]);
+        getrandom::fill(bytes.as_mut()).map_err(|_| AppKeyError)?;
+        Ok(STANDARD.encode(bytes.as_ref()))
     }
 
     /// 配置里的写法：标准 base64，可带 `base64:` 前缀，空白（`openssl rand -base64` 的折行）忽略；错误不回显输入。
@@ -78,11 +89,11 @@ impl AppKey {
         }
         let text = text.trim();
         let text = text.strip_prefix("base64:").unwrap_or(text);
-        let compact: String = text.split_ascii_whitespace().collect();
+        let compact: Zeroizing<String> = Zeroizing::new(text.split_ascii_whitespace().collect());
         if has_placeholder_pattern(&compact) {
             return Err(AppKeyError);
         }
-        let bytes = STANDARD.decode(compact).map_err(|_| AppKeyError)?;
+        let bytes = Zeroizing::new(STANDARD.decode(compact.as_str()).map_err(|_| AppKeyError)?);
         if is_weak_key_bytes(&bytes) {
             return Err(AppKeyError);
         }

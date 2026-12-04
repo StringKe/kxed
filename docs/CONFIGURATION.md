@@ -705,6 +705,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `server.tls.reload_interval` | `30s`，范围 `1s..=1h`；后台轮询证书文件变更并无损热重载的间隔 |
 | `server.tls.handshake_timeout` | `10s`，范围 `100ms..=60s`；TLS 握手超时（业务 TCP 取它与 `first_frame_timeout` 的较小值） |
 | `server.tls.min_version` | `"1.2"`，可选 `"1.3"` |
+| `server.tls.key_exchange_policy` | `"hybrid_preferred"`，可选 `"hybrid_only"`、`"classic"`；`hybrid_preferred` 在 `tls`（aws-lc-rs）下优先协商 `X25519MLKEM768` 并保留经典 ECDHE 回退，`hybrid_only` 仅允许混合后量子密钥交换且要求同时开启 `tls` 与 `min_version = "1.3"`，`classic` 仅保留经典 ECDHE；开启 TLS 但未同时满足 `tls`、`min_version = "1.3"` 与非 `classic` 时，`config check` 输出非阻断后量子就绪提示 |
 | `server.tls.listeners.http`、`.websocket`、`.tcp` | 分别为 `true`、`true`、`false`（运维端口始终保持明文） |
 
 **HTTP/2（feature `http2`）：**

@@ -13,6 +13,7 @@ pub(super) struct TlsSection {
     #[serde(with = "kxed_duration")]
     handshake_timeout: Duration,
     min_version: TlsVersion,
+    key_exchange_policy: TlsKeyExchangePolicy,
     listeners: TlsListeners,
 }
 
@@ -22,6 +23,15 @@ pub(crate) enum TlsVersion {
     Tls12,
     #[serde(rename = "1.3")]
     Tls13,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TlsKeyExchangePolicy {
+    #[default]
+    HybridPreferred,
+    HybridOnly,
+    Classic,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -39,6 +49,7 @@ pub(crate) struct TlsSettings {
     pub(crate) reload_interval: Duration,
     pub(crate) handshake_timeout: Duration,
     pub(crate) min_version: TlsVersion,
+    pub(crate) key_exchange_policy: TlsKeyExchangePolicy,
     pub(crate) listeners: TlsListeners,
 }
 
@@ -46,6 +57,7 @@ pub(crate) struct TlsSettings {
 impl TlsSettings {
     pub(crate) fn tls13_only(&self) -> bool {
         self.min_version == TlsVersion::Tls13
+            || self.key_exchange_policy == TlsKeyExchangePolicy::HybridOnly
     }
 }
 
@@ -57,6 +69,7 @@ pub(super) fn defaults() -> serde_json::Value {
         "reload_interval": "30s",
         "handshake_timeout": "10s",
         "min_version": "1.2",
+        "key_exchange_policy": "hybrid_preferred",
         "listeners": { "http": true, "websocket": true, "tcp": false }
     })
 }
@@ -71,6 +84,20 @@ impl TlsSection {
                 ServerConfig::NAMESPACE,
                 "tls.enabled requires kxed built with feature tls or tls-ring",
             ));
+        }
+        if self.key_exchange_policy == TlsKeyExchangePolicy::HybridOnly {
+            if !cfg!(feature = "tls") {
+                return Err(config_error(
+                    ServerConfig::NAMESPACE,
+                    "tls.key_exchange_policy \"hybrid_only\" requires kxed built with feature tls (aws-lc-rs)",
+                ));
+            }
+            if self.min_version != TlsVersion::Tls13 {
+                return Err(config_error(
+                    ServerConfig::NAMESPACE,
+                    "tls.key_exchange_policy \"hybrid_only\" requires server.tls.min_version = \"1.3\"",
+                ));
+            }
         }
         let required = |key: &str, path: &Option<PathBuf>| {
             path.clone()
@@ -98,6 +125,7 @@ impl TlsSection {
                 Duration::from_secs(60),
             )?,
             min_version: self.min_version,
+            key_exchange_policy: self.key_exchange_policy,
             listeners: self.listeners,
         }))
     }

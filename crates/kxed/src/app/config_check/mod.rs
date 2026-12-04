@@ -126,6 +126,28 @@ fn resident_call_timeout_hint(
     })
 }
 
+/// 启用进程内 TLS 但尚未就绪混合后量子密钥交换时给出非阻断提示。
+fn tls_pqc_readiness_hint(tls: &crate::runtime::TlsSettings) -> Option<String> {
+    let mut reasons = Vec::new();
+    if cfg!(all(feature = "tls-ring", not(feature = "tls"))) {
+        reasons.push(
+            "binary is built with feature `tls-ring` (switch to feature `tls` for X25519MLKEM768)",
+        );
+    }
+    if tls.key_exchange_policy == crate::runtime::TlsKeyExchangePolicy::Classic {
+        reasons.push("server.tls.key_exchange_policy is \"classic\"");
+    }
+    if !tls.tls13_only() {
+        reasons.push("server.tls.min_version allows TLS 1.2");
+    }
+    (!reasons.is_empty()).then(|| {
+        format!(
+            "server.tls is not fully post-quantum ready ({}); consider feature `tls`, server.tls.min_version = \"1.3\", and key_exchange_policy = \"hybrid_preferred\" or \"hybrid_only\"",
+            reasons.join("; ")
+        )
+    })
+}
+
 /// 只依赖加载结果，校验失败时也给出，多机对比指纹时 FAIL 的进程同样可比。
 /// 取指纹要读各键，读过的 section 会被算作应用自用，所以要在全部判定之后调用。
 fn cluster_fingerprints(repository: &ConfigRepository) -> Vec<(String, String)> {
@@ -234,6 +256,11 @@ impl App {
         }
         if let Some(hint) = resident_call_timeout_hint(&parts.resident) {
             report.hints.push(hint);
+        }
+        if let Some(tls) = parts.server.serve.tls.as_ref() {
+            if let Some(hint) = tls_pqc_readiness_hint(tls) {
+                report.hints.push(hint);
+            }
         }
         let http_tls = parts
             .server

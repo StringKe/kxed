@@ -222,6 +222,8 @@ mod testing_harness;
 #[cfg(feature = "tls")]
 mod tls_http;
 #[cfg(feature = "tls")]
+mod tls_key_exchange;
+#[cfg(feature = "tls")]
 mod tls_support;
 #[cfg(feature = "tls")]
 mod tls_tcp;

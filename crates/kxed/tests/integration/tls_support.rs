@@ -79,12 +79,25 @@ pub(crate) fn tls_config(files: &CertFiles, overrides: &[(&str, &str)]) -> Confi
 }
 
 pub(crate) fn client_config(trusted: &[&Identity], alpn: &[&[u8]]) -> rustls::ClientConfig {
+    client_config_with_kx(
+        trusted,
+        alpn,
+        rustls::crypto::aws_lc_rs::default_provider().kx_groups,
+    )
+}
+
+pub(crate) fn client_config_with_kx(
+    trusted: &[&Identity],
+    alpn: &[&[u8]],
+    kx_groups: Vec<&'static dyn rustls::crypto::SupportedKxGroup>,
+) -> rustls::ClientConfig {
     let mut roots = rustls::RootCertStore::empty();
     for identity in trusted {
         roots.add(identity.der.clone()).expect("trust anchor");
     }
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let mut config = rustls::ClientConfig::builder_with_provider(provider)
+    let mut provider = rustls::crypto::aws_lc_rs::default_provider();
+    provider.kx_groups = kx_groups;
+    let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(provider))
         .with_safe_default_protocol_versions()
         .expect("protocol versions")
         .with_root_certificates(roots)
