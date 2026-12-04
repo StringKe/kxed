@@ -97,8 +97,7 @@ fn memory_push_state_machine_matches_epoch_and_gap_reference_model() {
                     );
                     assert_eq!(seq, expected_seq, "seed={seed} step={step} topic={topic}");
                     assert_eq!(
-                        epoch,
-                        model.logs[&topic].epoch,
+                        epoch, model.logs[&topic].epoch,
                         "seed={seed} step={step} epoch must stay stable within active topic"
                     );
                     if !known_epochs.contains(&epoch) {
@@ -111,7 +110,10 @@ fn memory_push_state_machine_matches_epoch_and_gap_reference_model() {
                     let after = match rng.usize(4) {
                         0 => 0,
                         1 => model.logs.get(topic).map_or(1, |l| l.next),
-                        2 => model.logs.get(topic).map_or(2, |l| l.next + rng.range(1, 3) as u64),
+                        2 => model
+                            .logs
+                            .get(topic)
+                            .map_or(2, |l| l.next + rng.range(1, 3) as u64),
                         _ => rng.range(0, 12) as u64,
                     };
                     let client_epoch: Option<String> = match rng.usize(3) {

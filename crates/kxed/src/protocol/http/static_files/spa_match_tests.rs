@@ -34,14 +34,7 @@ fn spa_accepts_html_matches_core_negotiation_and_rejects_substring_spoofs() {
         "*/*",
     ];
     const QUERIES: &[&str] = &[
-        "",
-        ";q=0",
-        ";q=0.0",
-        ";q=0.000",
-        ";q=0.5",
-        ";q=0.9",
-        ";q=1",
-        "; q=0",
+        "", ";q=0", ";q=0.0", ";q=0.000", ";q=0.5", ";q=0.9", ";q=1", "; q=0",
     ];
 
     for case in 0..256u64 {

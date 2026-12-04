@@ -38,9 +38,7 @@ async fn inverted_index_handles_upsert_overwrite_delete_and_stale_versions() {
     let hits = engine
         .search(
             &s,
-            &SearchRequest::new(Scope::global())
-                .text("rust")
-                .page(0, 10),
+            &SearchRequest::new(Scope::global()).text("rust").page(0, 10),
         )
         .await
         .unwrap();
@@ -66,9 +64,7 @@ async fn inverted_index_handles_upsert_overwrite_delete_and_stale_versions() {
     let hits = engine
         .search(
             &s,
-            &SearchRequest::new(Scope::global())
-                .text("rust")
-                .page(0, 10),
+            &SearchRequest::new(Scope::global()).text("rust").page(0, 10),
         )
         .await
         .unwrap();
@@ -79,9 +75,7 @@ async fn inverted_index_handles_upsert_overwrite_delete_and_stale_versions() {
     let hits = engine
         .search(
             &s,
-            &SearchRequest::new(Scope::global())
-                .text("rust")
-                .page(0, 10),
+            &SearchRequest::new(Scope::global()).text("rust").page(0, 10),
         )
         .await
         .unwrap();
@@ -132,9 +126,7 @@ async fn repeated_terms_cjk_integer_tiebreak_and_schema_rebuild_match_contract()
     let hits = engine
         .search(
             &narrowed,
-            &SearchRequest::new(Scope::global())
-                .text("rust")
-                .page(0, 10),
+            &SearchRequest::new(Scope::global()).text("rust").page(0, 10),
         )
         .await
         .unwrap();

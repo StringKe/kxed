@@ -185,7 +185,10 @@ mod tests {
             assert!(hash_tag(&k1).is_some(), "seed={seed}");
 
             if p1 != p2 {
-                assert_ne!(k1, k2, "seed={seed} distinct app prefixes must isolate keys");
+                assert_ne!(
+                    k1, k2,
+                    "seed={seed} distinct app prefixes must isolate keys"
+                );
             }
             if (q1.name(), q1.count(), q1.period(), q1.burst())
                 != (q2.name(), q2.count(), q2.period(), q2.burst())

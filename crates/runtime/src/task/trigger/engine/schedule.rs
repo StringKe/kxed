@@ -84,7 +84,9 @@ impl Schedule {
                 return None;
             }
             if let Some(years) = &self.years {
-                let next_y = i16::try_from(years.next_at_or_after(u32::try_from(year).unwrap_or(0))?).ok()?;
+                let next_y =
+                    i16::try_from(years.next_at_or_after(u32::try_from(year).unwrap_or(0))?)
+                        .ok()?;
                 if next_y > limit {
                     return None;
                 }
@@ -171,7 +173,8 @@ impl Schedule {
                 return None;
             }
             if let Some(years) = &self.years {
-                let prev_y = i16::try_from(years.prev_at_or_before(u32::try_from(year).ok()?)?).ok()?;
+                let prev_y =
+                    i16::try_from(years.prev_at_or_before(u32::try_from(year).ok()?)?).ok()?;
                 if prev_y < floor {
                     return None;
                 }

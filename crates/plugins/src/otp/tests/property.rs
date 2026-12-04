@@ -42,7 +42,11 @@ async fn otp_state_machine_never_double_spends_and_enforces_attempt_limit() {
         let mut wrong_attempts = 0u32;
 
         for (step, try_correct) in ops.into_iter().enumerate() {
-            let code = if try_correct { &issued.code } else { &wrong_code };
+            let code = if try_correct {
+                &issued.code
+            } else {
+                &wrong_code
+            };
             let res = otp.verify(&purpose, &subject, code).await;
 
             if consumed {
@@ -52,7 +56,9 @@ async fn otp_state_machine_never_double_spends_and_enforces_attempt_limit() {
                 );
             } else if try_correct {
                 let verified = res.unwrap_or_else(|err| {
-                    panic!("seed={seed} step={step} valid OTP before exhaustion must succeed: {err:?}")
+                    panic!(
+                        "seed={seed} step={step} valid OTP before exhaustion must succeed: {err:?}"
+                    )
                 });
                 assert_eq!(verified.purpose, purpose, "seed={seed}");
                 assert_eq!(verified.target, subject, "seed={seed}");

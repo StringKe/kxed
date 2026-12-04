@@ -235,7 +235,10 @@ mod tests {
             }
             if base1 != base2 {
                 let k_other_base = derive_batch_key(&d1, &prefix, &base2, i1);
-                assert_ne!(k1, k_other_base, "seed={seed} distinct base_key must differ");
+                assert_ne!(
+                    k1, k_other_base,
+                    "seed={seed} distinct base_key must differ"
+                );
             }
 
             // 长度前缀编码必须避免拼接边界歧义（如 domain="ab", base="cd" vs domain="a", base="bcd"）。

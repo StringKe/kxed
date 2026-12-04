@@ -214,8 +214,16 @@ mod tests {
 
             let suffix = rng.ident(1, 6);
             let clean_public = format!("/{pub_seg}/{suffix}");
-            assert_eq!(config.requires_identity(&clean_public, &[]), Some(false), "seed={seed}");
-            assert_eq!(guards.requires_identity(&clean_public), Some(false), "seed={seed}");
+            assert_eq!(
+                config.requires_identity(&clean_public, &[]),
+                Some(false),
+                "seed={seed}"
+            );
+            assert_eq!(
+                guards.requires_identity(&clean_public),
+                Some(false),
+                "seed={seed}"
+            );
 
             // 对公开前缀的任意 ASCII 字节做百分号编码伪装，均不可绕过身份要求。
             let idx = rng.usize(pub_seg.len());
@@ -226,11 +234,23 @@ mod tests {
                 byte,
                 &pub_seg[idx + 1..]
             );
-            assert_eq!(config.requires_identity(&disguised, &[]), Some(true), "seed={seed} disguised={disguised}");
-            assert_eq!(guards.requires_identity(&disguised), Some(true), "seed={seed} disguised={disguised}");
+            assert_eq!(
+                config.requires_identity(&disguised, &[]),
+                Some(true),
+                "seed={seed} disguised={disguised}"
+            );
+            assert_eq!(
+                guards.requires_identity(&disguised),
+                Some(true),
+                "seed={seed} disguised={disguised}"
+            );
 
             // POST-only 桥接端点：纯路径入口始终需认证；仅精确 POST 且无编码伪装可放行。
-            assert_eq!(guards.requires_identity(&rpc_path), Some(true), "seed={seed}");
+            assert_eq!(
+                guards.requires_identity(&rpc_path),
+                Some(true),
+                "seed={seed}"
+            );
             let rpc_idx = rng.usize(rpc_seg.len());
             let rpc_byte = rpc_seg.as_bytes()[rpc_idx];
             let disguised_rpc = format!(

@@ -122,7 +122,9 @@ async fn bench_memory_search() {
     let queries: [(&str, SearchRequest, usize); 4] = [
         (
             "SEARCH_RARE",
-            SearchRequest::new(Scope::global()).text("quantum").page(0, 10),
+            SearchRequest::new(Scope::global())
+                .text("quantum")
+                .page(0, 10),
             200,
         ),
         (

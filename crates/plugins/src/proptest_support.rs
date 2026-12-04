@@ -46,7 +46,12 @@ impl Rng {
         (0..len).map(|_| self.next_u64() as u8).collect()
     }
 
-    pub(crate) fn string_from(&mut self, alphabet: &[char], min_len: usize, max_len: usize) -> String {
+    pub(crate) fn string_from(
+        &mut self,
+        alphabet: &[char],
+        min_len: usize,
+        max_len: usize,
+    ) -> String {
         let len = self.range(min_len, max_len);
         (0..len).map(|_| *self.choose(alphabet)).collect()
     }

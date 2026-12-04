@@ -94,13 +94,22 @@ fn inline_script_and_style_never_leak_closing_raw_text_tags() {
         HeadTag::inline_script(raw.clone()).write(&mut js_out);
         let js_inner = &js_out["<script>".len()..js_out.len() - "</script>".len()];
         let js_lower = js_inner.to_ascii_lowercase();
-        assert!(!js_lower.contains("</script"), "seed={seed} js_inner={js_inner}");
-        assert!(!js_lower.contains("<!--"), "seed={seed} js_inner={js_inner}");
+        assert!(
+            !js_lower.contains("</script"),
+            "seed={seed} js_inner={js_inner}"
+        );
+        assert!(
+            !js_lower.contains("<!--"),
+            "seed={seed} js_inner={js_inner}"
+        );
 
         let mut css_out = String::new();
         HeadTag::inline_style(raw).write(&mut css_out);
         let css_inner = &css_out["<style>".len()..css_out.len() - "</style>".len()];
         let css_lower = css_inner.to_ascii_lowercase();
-        assert!(!css_lower.contains("</style"), "seed={seed} css_inner={css_inner}");
+        assert!(
+            !css_lower.contains("</style"),
+            "seed={seed} css_inner={css_inner}"
+        );
     }
 }

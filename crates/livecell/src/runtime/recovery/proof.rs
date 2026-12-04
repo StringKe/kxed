@@ -206,8 +206,14 @@ mod property_tests {
             )
             .signer
             .unwrap();
-            assert!(verifier.verify(&field, &v1), "seed={seed} valid rotated proof must pass");
-            assert!(!verifier.verify(&field, &v1), "seed={seed} proof must be one-shot");
+            assert!(
+                verifier.verify(&field, &v1),
+                "seed={seed} valid rotated proof must pass"
+            );
+            assert!(
+                !verifier.verify(&field, &v1),
+                "seed={seed} proof must be one-shot"
+            );
 
             // 2. 篡改版本、字段名、页面名、路径或移除旧密钥均必须失败。
             let mut wrong_ver = MountRecovery::new(
@@ -220,7 +226,10 @@ mod property_tests {
             )
             .signer
             .unwrap();
-            assert!(!wrong_ver.verify(&field, &v2), "seed={seed} tampered version must fail");
+            assert!(
+                !wrong_ver.verify(&field, &v2),
+                "seed={seed} tampered version must fail"
+            );
 
             let mut wrong_field = MountRecovery::new(
                 Some(rotated_keys.clone()),
@@ -232,7 +241,10 @@ mod property_tests {
             )
             .signer
             .unwrap();
-            assert!(!wrong_field.verify(&format!("{field}_x"), &v1), "seed={seed}");
+            assert!(
+                !wrong_field.verify(&format!("{field}_x"), &v1),
+                "seed={seed}"
+            );
 
             let mut wrong_path = MountRecovery::new(
                 Some(rotated_keys),
@@ -244,7 +256,10 @@ mod property_tests {
             )
             .signer
             .unwrap();
-            assert!(!wrong_path.verify(&field, &v1), "seed={seed} wrong path must fail");
+            assert!(
+                !wrong_path.verify(&field, &v1),
+                "seed={seed} wrong path must fail"
+            );
 
             let mut dropped_old_key = MountRecovery::new(
                 Some(Arc::new(Keys(vec![k_new]))),
@@ -256,7 +271,10 @@ mod property_tests {
             )
             .signer
             .unwrap();
-            assert!(!dropped_old_key.verify(&field, &v1), "seed={seed} retired key must fail");
+            assert!(
+                !dropped_old_key.verify(&field, &v1),
+                "seed={seed} retired key must fail"
+            );
         }
     }
 }
