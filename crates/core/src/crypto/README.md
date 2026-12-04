@@ -7,7 +7,7 @@
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
 | `app.key` | 未设置 | 标准 base64（可带 `base64:` 前缀），解码后至少 64 字节；生成命令 `openssl rand 64 \| base64 \| tr -d '\n'` |
-| `app.previous_keys` | `[]` | 平滑轮换期间保留的旧主密钥，仅用于解密与验签；环境变量用逗号分隔 |
+| `app.previous_keys` | `[]` | 平滑轮换期间保留的旧主密钥，仅用于解密与验签（兼容旧版重复字节密钥过渡，完成后移除）；环境变量用逗号分隔 |
 | `app.url` | 未设置 | 对外绝对根地址（如 `https://app.example.com`）；`sign_url` 据此拼接完整链接（不读请求 `Host` 头），未设置时输出站内相对路径 |
 
 - `app` 命名空间由框架独占，三个键均为集群一致键；`app.key` 与 `app.previous_keys` 在 `config show` 中自动脱敏为 `<redacted>`。

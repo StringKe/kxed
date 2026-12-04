@@ -32,7 +32,10 @@ pub(crate) fn loader(directory: &Path) -> ConfigLoader {
         .unwrap()
         .with_override("fly.accounts.totp_key", TOTP_KEY)
         .unwrap()
-        .with_override("app.key", format!("{}==", "A".repeat(86)))
+        .with_override(
+            "app.key",
+            "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw==",
+        )
         .unwrap()
 }
 

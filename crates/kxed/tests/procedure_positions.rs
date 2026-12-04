@@ -93,7 +93,9 @@ async fn visit(_ctx: &AppCtx, counter: &mut Counter, _input: Visit) -> Result<u6
 async fn start() -> TestApp {
     let mut access = GuardAccessRegistry::new();
     assert!(access.register(guard(), SharedGuardAccess::new(Roles), UNTESTED_DEADLINE));
-    let key = serde_json::json!(format!("{}==", "A".repeat(86)));
+    let key = serde_json::json!(
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+    );
     let loader = kxed::testing::config()
         .with_override("app.key", key)
         .unwrap();

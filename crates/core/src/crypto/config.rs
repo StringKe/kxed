@@ -164,8 +164,22 @@ fn valid_base_url(url: &str) -> bool {
             .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
 }
 
+static WARNED_WEAK_PREVIOUS_KEY: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 fn parse<E: serde::de::Error>(text: &SecretString) -> Result<AppKey, E> {
     AppKey::from_base64(text.expose_secret()).map_err(config_schema_error)
+}
+
+fn parse_previous<E: serde::de::Error>(text: &SecretString) -> Result<AppKey, E> {
+    let (key, weak) =
+        AppKey::from_base64_previous(text.expose_secret()).map_err(config_schema_error)?;
+    if weak && !WARNED_WEAK_PREVIOUS_KEY.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        tracing::warn!(
+            "app.previous_keys contains a legacy low-entropy or placeholder key; complete re-encryption and remove it from app.previous_keys"
+        );
+    }
+    Ok(key)
 }
 
 fn optional_key<'de, D>(deserializer: D) -> Result<Option<AppKey>, D::Error>
@@ -185,6 +199,6 @@ where
 {
     Vec::<SecretString>::deserialize(deserializer)?
         .iter()
-        .map(parse)
+        .map(parse_previous)
         .collect()
 }

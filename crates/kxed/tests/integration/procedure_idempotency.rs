@@ -44,7 +44,9 @@ async fn started() -> (kxed::app::Running, reqwest::Client, String) {
     let auth = AuthPlugin::new()
         .with_store(MemoryAuthStore::new(16).unwrap(), Active)
         .with_access(Everyone);
-    let key = serde_json::json!(format!("{}==", "A".repeat(86)));
+    let key = serde_json::json!(
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+    );
     let config = crate::ephemeral::config()
         .with_override("app.key", key)
         .unwrap();

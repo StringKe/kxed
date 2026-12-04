@@ -84,20 +84,18 @@ impl AppKey {
 
     /// 配置里的写法：标准 base64，可带 `base64:` 前缀，空白（`openssl rand -base64` 的折行）忽略；错误不回显输入。
     pub fn from_base64(text: &str) -> Result<Self, AppKeyError> {
-        if text.len() > MAX_APP_KEY_BASE64_BYTES {
-            return Err(AppKeyError);
-        }
-        let text = text.trim();
-        let text = text.strip_prefix("base64:").unwrap_or(text);
-        let compact: Zeroizing<String> = Zeroizing::new(text.split_ascii_whitespace().collect());
-        if has_placeholder_pattern(&compact) {
-            return Err(AppKeyError);
-        }
-        let bytes = Zeroizing::new(STANDARD.decode(compact.as_str()).map_err(|_| AppKeyError)?);
-        if is_weak_key_bytes(&bytes) {
+        let (bytes, weak) = decode_base64_key(text)?;
+        if weak {
             return Err(AppKeyError);
         }
         Self::from_bytes(&bytes)
+    }
+
+    /// 供 `app.previous_keys` 轮换兼容旧版密钥使用：仅校验长度与标准 base64 编码，不拦截弱密钥或占位词，
+    /// 让旧版本（如 `v0.0.10-alpha`）生成的密文可零停机过渡到新主密钥。返回值第二项表示该密钥是否属于弱密钥。
+    pub(super) fn from_base64_previous(text: &str) -> Result<(Self, bool), AppKeyError> {
+        let (bytes, weak) = decode_base64_key(text)?;
+        Ok((Self::from_bytes(&bytes)?, weak))
     }
 
     pub(super) fn id(&self) -> [u8; KEY_ID_BYTES] {
@@ -171,6 +169,19 @@ impl MacInput {
 /// `blake3::Hash` 与字节切片的比较是常量时间的；长度不符直接不等。
 pub(super) fn mac_matches(expected: &blake3::Hash, provided: &[u8]) -> bool {
     provided.len() == blake3::OUT_LEN && PartialEq::<[u8]>::eq(expected, provided)
+}
+
+fn decode_base64_key(text: &str) -> Result<(Zeroizing<Vec<u8>>, bool), AppKeyError> {
+    if text.len() > MAX_APP_KEY_BASE64_BYTES {
+        return Err(AppKeyError);
+    }
+    let text = text.trim();
+    let text = text.strip_prefix("base64:").unwrap_or(text);
+    let compact: Zeroizing<String> = Zeroizing::new(text.split_ascii_whitespace().collect());
+    let placeholder = has_placeholder_pattern(&compact);
+    let bytes = Zeroizing::new(STANDARD.decode(compact.as_str()).map_err(|_| AppKeyError)?);
+    let weak = placeholder || is_weak_key_bytes(&bytes);
+    Ok((bytes, weak))
 }
 
 /// 拦截全同字节、1..=4 字节短周期重复、单调递增字节或明显占位词，防止示例密钥漏进生产。

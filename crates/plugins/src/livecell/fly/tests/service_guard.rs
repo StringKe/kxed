@@ -26,7 +26,9 @@ async fn service(directory: &Path) -> (SeaOrmAccountService, String) {
 }
 
 fn harness(url: &str, accounts: Arc<FlyAccounts>) -> PluginHarness {
-    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    let app_key =
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+            .to_owned();
     let migrate = SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.tests"));
     PluginHarness::new()
         .config_override("app.key", app_key.as_str())

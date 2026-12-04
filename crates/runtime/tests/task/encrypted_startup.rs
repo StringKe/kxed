@@ -26,9 +26,10 @@ impl NormalTask for SealedNote {
     }
 }
 
-/// 64 个 0x07 字节的标准 base64。
+/// 固定高熵 64 字节测试主密钥的标准 base64。
 fn app_key() -> String {
-    format!("{}Bw==", "BwcH".repeat(21))
+    "By1TdZ/F4w0nXXOVz+UDPUdts9X/BSNNZ73T9Q8lQ52H7dM1H0WjjefdMxVPpYP9xy1zVb+F480nfVO1j+XDHQ=="
+        .to_owned()
 }
 
 #[tokio::test]

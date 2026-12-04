@@ -24,6 +24,12 @@ fn secret(byte: u8, len: usize) -> String {
     STANDARD.encode(vec![byte; len])
 }
 
+fn app_key_b64(seed: u8) -> String {
+    let bytes: [u8; 64] =
+        std::array::from_fn(|i| seed.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
+    STANDARD.encode(bytes)
+}
+
 fn stores(store: Arc<dyn ObjectStore>) -> crate::object_store::ObjectStorePlugin {
     let stores = crate::object_store::ObjectStoreClient::new(store);
     crate::object_store::ObjectStorePlugin::with_stores(stores)
@@ -55,7 +61,7 @@ async fn the_plugin_switch_installs_a_shared_handler_over_the_object_store_plugi
         .config_override("livecell.uploads.prefix", "media")
         .config_override("livecell.uploads.timeout", "2s")
         .config_override("livecell.uploads.token_key", TOKEN_KEY)
-        .config_override("app.key", secret(1, 64))
+        .config_override("app.key", app_key_b64(1))
         .plugin(in_memory_stores())
         .plugin(livecell)
         .boot()
@@ -77,7 +83,7 @@ async fn the_plugin_switch_installs_a_shared_handler_over_the_object_store_plugi
 async fn tokens_derived_from_app_key_survive_a_rotation_until_the_old_key_is_removed() {
     let store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
     let viewer = Viewer::authenticated("alice").with_tenant("a");
-    let mut before = boot(&store, &[("app.key", json!(secret(1, 64)))]).await;
+    let mut before = boot(&store, &[("app.key", json!(app_key_b64(1)))]).await;
     let old = before.state::<ObjectStoreUploads>().unwrap();
     let old = old
         .put(request_by("a.txt", b"a", viewer.clone()))
@@ -86,8 +92,8 @@ async fn tokens_derived_from_app_key_survive_a_rotation_until_the_old_key_is_rem
     before.shutdown().await.unwrap();
 
     let rotation = [
-        ("app.key", json!(secret(2, 64))),
-        ("app.previous_keys", json!([secret(1, 64)])),
+        ("app.key", json!(app_key_b64(2))),
+        ("app.previous_keys", json!([app_key_b64(1)])),
     ];
     let mut rotated = boot(&store, &rotation).await;
     let uploads = rotated.state::<ObjectStoreUploads>().unwrap();
@@ -101,7 +107,7 @@ async fn tokens_derived_from_app_key_survive_a_rotation_until_the_old_key_is_rem
         .unwrap();
     rotated.shutdown().await.unwrap();
 
-    let mut dropped = boot(&store, &[("app.key", json!(secret(2, 64)))]).await;
+    let mut dropped = boot(&store, &[("app.key", json!(app_key_b64(2)))]).await;
     let uploads = dropped.state::<ObjectStoreUploads>().unwrap();
     assert!(uploads.accepts(&fresh.token, &viewer));
     assert!(!uploads.accepts(&old.token, &viewer));
@@ -278,7 +284,7 @@ fn explicit_keys_keep_their_own_previous_keys() {
 #[tokio::test]
 async fn uploads_over_a_mirrored_default_disk_reach_the_mirror() {
     let mut running = PluginHarness::new()
-        .config_override("app.key", secret(1, 64))
+        .config_override("app.key", app_key_b64(1))
         .config_override("object_store.default", "primary")
         .config_override("object_store.disks.primary.mirror_to", "backup")
         .config_override("object_store.disks.backup.prefix", "b")

@@ -91,7 +91,9 @@ impl Fixture {
     /// 认证事件交给 `observer`；带 `app.key`，JSON 两步登录能签 challenge。
     pub async fn observed(observer: impl AuthObserver) -> Self {
         let store = Arc::new(MemoryAuthStore::new(256).unwrap());
-        let app_key = format!("{}AQ==", "AQEB".repeat(21));
+        let app_key =
+            "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+                .to_owned();
         let harness = PluginHarness::new().config_override("app.key", app_key.as_str());
         let observe = |auth: AuthPlugin| auth.with_observer(observer);
         Self::assemble(store, LivecellPlugin::new(), harness, observe, |fly| fly).await

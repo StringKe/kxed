@@ -110,7 +110,9 @@ async fn a_missing_seaorm_plugin_or_totp_key_fails_the_check_and_start_alike() {
     assert!(checked.contains("64 hexadecimal"), "{checked}");
     assert!(!checked.contains("not-a-hex-secret"), "{checked}");
     preflight(&key, seaorm()).expect("SeaOrmPlugin and a valid key pass");
-    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    let app_key =
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+            .to_owned();
     preflight(&[("app.key", app_key.as_str())], seaorm())
         .expect("without totp_key the TOTP key is derived from app.key");
     let orphan = [("fly.accounts.previous_totp_keys", TOTP_KEY)];

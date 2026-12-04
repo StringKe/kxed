@@ -17,8 +17,12 @@ const LEGACY_SEALED: &str =
 const SECRET: &[u8] = b"totp-secret";
 const PREVIOUS_KEY: &str = "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100";
 
+fn app_key_bytes(seed: u8) -> [u8; 64] {
+    std::array::from_fn(|i| seed.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8))
+}
+
 fn app_key(seed: u8) -> AppKey {
-    AppKey::from_bytes(&[seed; 64]).unwrap()
+    AppKey::from_bytes(&app_key_bytes(seed)).unwrap()
 }
 
 fn key_bytes(hex: &str) -> [u8; 32] {
@@ -146,9 +150,7 @@ fn without_a_totp_key_app_keys_encrypt_and_their_derived_keys_open_legacy() {
     };
     let b64 = |seed: u8| {
         use base64::Engine;
-        let bytes: [u8; 64] =
-            std::array::from_fn(|i| seed.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
-        base64::engine::general_purpose::STANDARD.encode(bytes)
+        base64::engine::general_purpose::STANDARD.encode(app_key_bytes(seed))
     };
     let overrides = [
         ("app.key", json!(b64(1))),

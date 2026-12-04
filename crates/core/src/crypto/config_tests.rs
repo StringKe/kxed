@@ -213,6 +213,50 @@ fn derived_subkeys_depend_on_the_key_and_the_purpose_and_follow_rotation_order()
 }
 
 #[test]
+fn legacy_weak_previous_key_allows_rotation_while_weak_primary_key_is_rejected() {
+    let legacy_raw = [0x42u8; MIN_APP_KEY_BYTES];
+    let legacy_b64 = STANDARD.encode(legacy_raw);
+
+    // 弱密钥直接设为 app.key 仍严格拒绝且不回显输入。
+    let rejected = ConfigLoader::testing()
+        .with_override("app.key", legacy_b64.as_str())
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = rejected
+        .config::<AppConfig>()
+        .err()
+        .expect("weak primary app.key must be rejected")
+        .to_string();
+    assert!(!error.contains(&legacy_b64), "{error}");
+
+    // 强主密钥 + 旧版重复字节密钥放进 app.previous_keys 可通过配置校验并零停机解密重加密。
+    let legacy_crypto = Crypto::new(AppKey::from_bytes(&legacy_raw).unwrap());
+    let legacy_ciphertext = legacy_crypto
+        .encrypt_string("users.phone", "13800138000")
+        .unwrap();
+
+    let rotated = ConfigLoader::testing()
+        .with_override("app.key", encoded(9))
+        .unwrap()
+        .with_override("app.previous_keys", vec![legacy_b64])
+        .unwrap()
+        .load()
+        .unwrap();
+    let ctx = context(rotated);
+    let crypto = ctx.crypto().unwrap();
+    assert!(crypto.needs_reencrypt(&legacy_ciphertext));
+    assert_eq!(
+        crypto
+            .decrypt_string("users.phone", &legacy_ciphertext)
+            .unwrap(),
+        "13800138000"
+    );
+    let fresh = crypto.encrypt_string("users.phone", "13800138000").unwrap();
+    assert!(!crypto.needs_reencrypt(&fresh));
+}
+
+#[test]
 fn app_keys_are_registered_as_cluster_consistent_secrets() {
     let check = crate::section_checks()
         .into_iter()

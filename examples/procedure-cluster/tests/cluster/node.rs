@@ -195,7 +195,9 @@ fn spawn(home: &Path, reservation: GossipPort, shared: &Shared<'_>) -> Node {
     let log = home.join("node.log");
     let output = std::fs::File::create(&log).expect("log file");
     drop(reservation);
-    let key = format!("{}==", "A".repeat(86));
+    let key =
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+            .to_owned();
     let child = Command::new(env!("CARGO_BIN_EXE_kxed-example-procedure-cluster"))
         .current_dir(home)
         .env_clear()

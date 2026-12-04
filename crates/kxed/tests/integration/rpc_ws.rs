@@ -92,7 +92,7 @@ async fn started() -> (kxed::app::Running, SocketAddr, String) {
         .with_store(MemoryAuthStore::new(16).unwrap(), Active)
         .with_access(Everyone);
     let config = crate::ephemeral::config()
-        .with_override("app.key", json!(format!("{}==", "A".repeat(86))))
+        .with_override("app.key", kxed::crypto::AppKey::generate_base64().unwrap())
         .expect("app key override");
     let running = App::new()
         .config(config)

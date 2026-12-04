@@ -44,17 +44,15 @@ impl NormalTask for SealedProbe {
     }
 }
 
-/// 64 个同值字节的标准 base64（`app.key` 至少 64 字节）：21 组 3 字节加最后 1 字节。
-fn key_of(group: &str, last: &str) -> String {
-    format!("{}{last}", group.repeat(21))
-}
-
+/// 固定高熵 64 字节测试主密钥的标准 base64（`app.key` 至少 64 字节）。
 pub(super) fn first_key() -> String {
-    key_of("BwcH", "Bw==")
+    "By1TdZ/F4w0nXXOVz+UDPUdts9X/BSNNZ73T9Q8lQ52H7dM1H0WjjefdMxVPpYP9xy1zVb+F480nfVO1j+XDHQ=="
+        .to_owned()
 }
 
 fn second_key() -> String {
-    key_of("CAgI", "CA==")
+    "CCxQdJjE4Aw4XHCUyOQAPEhssNT4BCBMmLzQ9AgkQJyI7NA0GESgjPjcMBRIpID8yCxwVLiE4MwYfFC0iOTAHA=="
+        .to_owned()
 }
 
 pub(super) struct Sealed {

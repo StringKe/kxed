@@ -21,7 +21,10 @@ async fn create_account_signs_in_through_acting_as() {
     let loader = config()
         .with_override("database.url", url)
         .unwrap()
-        .with_override("app.key", json!(format!("{}==", "A".repeat(86))))
+        .with_override(
+            "app.key",
+            json!("ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="),
+        )
         .unwrap()
         .with_override("auth.password.hash_memory_kib", 8)
         .unwrap()

@@ -35,7 +35,9 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
         *slot.lock().unwrap() = Some(ready.accounts());
         Ok(())
     });
-    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    let app_key =
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+            .to_owned();
     let mut running = database()
         .config_override("app.key", app_key.as_str())
         .plugin(plugin)
@@ -146,7 +148,9 @@ async fn the_database_entry_serves_json_login_on_the_guard_written_once() {
         .unwrap();
     let accounts = FlyAccounts::new("/account", "/t/{tenant}/admin", service).unwrap();
     let accounts = Arc::new(accounts.with_guard("admin").unwrap());
-    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    let app_key =
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+            .to_owned();
     let migrate =
         SeaOrmPlugin::from_connection(db).migrate::<Migrator>(MigrationLock::new("fly.tests"));
     let mut running = PluginHarness::new()

@@ -29,7 +29,9 @@ async fn invite(ctx: AppCtx, Path(user): Path<i64>) -> Result<StatusCode, AppErr
 
 #[tokio::test]
 async fn admin_of_refuses_anonymous_and_narrowed_tokens_and_serves_a_session() {
-    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    let app_key =
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+            .to_owned();
     let mut running = database()
         .config_override("app.key", app_key.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)

@@ -29,9 +29,13 @@ fn an_invalid_accept_key_fails_closed_without_echoing_it() {
         (
             Some(PRIMARY),
             short.as_str(),
-            "fabric.psk_accept must be at least 32 bytes",
+            "fabric.psk_accept must be at least 32 bytes; generate one with `openssl rand -hex 32`",
         ),
-        (Some(PRIMARY), "  ", "fabric.psk_accept cannot be empty"),
+        (
+            Some(PRIMARY),
+            "  ",
+            "fabric.psk_accept cannot be empty; generate one with `openssl rand -hex 32`",
+        ),
         (
             Some(PRIMARY),
             PRIMARY,
@@ -42,7 +46,7 @@ fn an_invalid_accept_key_fails_closed_without_echoing_it() {
         let error = with(psk, Some(accept)).unwrap_err().to_string();
         assert_eq!(error, expected);
         assert!(
-            !error.contains(PRIMARY) && !error.contains(ACCEPT),
+            !error.contains(PRIMARY) && !error.contains(ACCEPT) && !error.contains(&short),
             "{error}"
         );
     }

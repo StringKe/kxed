@@ -115,7 +115,9 @@ impl AccountService for Directory {
 async fn json_login_runs_on_an_application_account_service() {
     let directory = Arc::new(Directory::default());
     let accounts = FlyAccounts::new("/account", "/admin", directory.clone()).unwrap();
-    let app_key = format!("{}AQ==", "AQEB".repeat(21));
+    let app_key =
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+            .to_owned();
     let mut running = PluginHarness::new()
         .config_override("app.key", app_key.as_str())
         .config_override("audit.actor_id_type", "varchar")

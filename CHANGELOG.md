@@ -31,6 +31,11 @@
 - **集群 `fabric.placement.expected_nodes` 上限预检对齐（`kxed-runtime`）**：收紧 `expected_nodes` 配置校验上限为 `<= 32`，与运行时 32 节点硬上限保持一致，`config check` 与启动预检提前拦截超限配置。
 - **`server.addr_file` 退出清理与二次 SIGTERM 停机合同对齐（`kxed`）**：`Running` 持有 `server.addr_file` 守卫，在正常 `shutdown`、Drop 或启动中止回滚时自动删除本进程写入的地址文件（不误删被其他进程覆盖的文件）；摘流缓冲期（`drain_delay`）内收到第二次停机信号时按 `SPEC.md` 合同立即清理地址文件并以非零退出码终止。
 - **持久事件缺少 Task 存储前置到 `config check`（`kxed`）**：当二进制注册了 `#[on(E, durable)]` 订阅者但 Task 仍为内存存储且未通过 `App::task_store` 注入后端时，在 `config check` 与启动预检阶段即报错列出受影响的 durable 订阅者与所需持久化 Task 存储，避免启动后首次 `ctx.emit` 才返回 500 `event_durable_storage_required`。
+- **`app.previous_keys` 旧版弱密钥轮换兼容（`kxed-core`）**：保持当前主密钥 `app.key` 严格拒绝重复字节与占位词等弱密钥，同时对仅用于解密旧密文与历史验签的 `app.previous_keys` 放开弱密钥拦截（仍校验标准 base64 编码与 64 字节最小长度，命中时限频输出一条告警提示完成重加密后移除），保障 `v0.0.10-alpha` 等旧版本升级时按文档零停机轮换。
+- **前端客户端、SDK、官网目录与无障碍修复（`kxed-plugins`、`kxed-livecell`、`packages/game-framework-web`、`examples/site`、`examples/web-spa`、`desktop`）**：
+  - `rpc-ts` 客户端在 HTTP SSE 503 JSON `topic_lagged` 响应下自动清空 `Last-Event-ID` 游标并恢复订阅拉取快照，同步刷新 `examples/web-spa/web/src/kxed-rpc.ts`；
+  - 官网 `nav.toml` 与 `crates/plugins/README.md` 补齐全部 39 个公开插件（含 `mesh` / `mesh-iam-*`、`auth-redis`、`cache-sql`、`reliable-push-sql`）；修复 `desktop/README.md` Tauri 接入示例；
+  - `packages/game-framework-web` 补齐 ESM `.js` 导出扩展名兼容 TypeScript `NodeNext`；SPA 实时推送改为局部更新保留任务草稿与焦点；官网补齐「跳至正文」无障碍链接；Livecell 弹窗 Escape 关闭后恢复触发元素焦点，中文后台密码显示/隐藏按钮完成本地化。
 
 ## [0.0.14-alpha]
 

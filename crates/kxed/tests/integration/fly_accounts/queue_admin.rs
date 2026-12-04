@@ -72,7 +72,12 @@ async fn the_queue_admin_reaches_the_panels_callback_and_its_pages_render() {
     let config =
         crate::transport_limits::transport_config(&[("session.cookie.secure", json!(false))])
             .with_override("database.url", json!("sqlite::memory:"))
-            .and_then(|loader| loader.with_override("app.key", format!("{}==", "A".repeat(86))))
+            .and_then(|loader| {
+                loader.with_override(
+                    "app.key",
+                    "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw==",
+                )
+            })
             .unwrap();
     let running = App::new()
         .config(config)

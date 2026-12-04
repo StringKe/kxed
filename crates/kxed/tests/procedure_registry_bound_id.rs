@@ -38,7 +38,9 @@ async fn rename(_ctx: &AppCtx, _row: Found<RowTable>, _input: Rename) -> Result<
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_input_that_redeclares_id_stops_the_start() {
-    let key = serde_json::json!(format!("{}==", "A".repeat(86)));
+    let key = serde_json::json!(
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+    );
     let loader = kxed::testing::config()
         .with_override("app.key", key)
         .unwrap();

@@ -36,7 +36,7 @@ kxed 所有公开 crate 同步发布至 crates.io，并通过 GitHub Actions 统
 2. **执行本地静态与全栈门禁**：运行 `cargo xtask gate` 确保全步骤 `PASS`；运行 `KXED_DEPLOY_DOCKER=1 cargo xtask release` 确保打包、许可证、rustdoc 与部署静态校验全部 `PASS` 且无 `SKIP`（前置工具见 [贡献指南](../CONTRIBUTING.md#本地门禁)）。
 3. **执行可靠性与全量聚合验证**：在具备 root 权限的 Linux 环境运行 `cargo xtask reliability`；收尾阶段执行统一入口 `cargo xtask verify-all`（覆盖 gate、release、基准、部署冒烟、真实数据库/KV 轮次、fuzz、reliability 与 `readme-consumer`），确保报告零 `FAIL`、零 `UNKNOWN`。
 4. **本地干跑打包与独立消费者验证**：运行 `cargo xtask publish --alpha --dry-run`（命令同时支持 `--beta`、`--stable` 或 `--stage <alpha|beta|stable>`，当前门禁仅放行 `alpha`）预检全部 13 个 crate 的可打包性，并执行 `cargo xtask readme-consumer --out <dir>` 确认根 README「快速开始」工程在零补丁下编译启动并响应 `GET / -> 200`。
-5. **单线快进推送主干**：提交版本变更并以单线历史快进（fast-forward）推送到 `main` 分支，等待 GitHub Actions 工作流 `CI`（`.github/workflows/ci.yml`）全部通过。
+5. **单线快进推送主干并核对同 SHA CI**：提交版本变更并以单线历史快进（fast-forward）推送到 `main` 分支，确认同一提交 SHA 对应的 GitHub Actions 工作流 `CI`（`.github/workflows/ci.yml`）全部作业均已成功且无失败或因 fail-fast 跳过的测试批次（可用 `gh run list --workflow ci.yml --commit "$(git rev-parse HEAD)"` 核对；`Publish` 工作流仅复核打包、代码形状与文档门禁，不会替代同 SHA 的全仓 `CI`）。
 6. **推送版本标签触发全自动发版**：创建并推送签名标签 `git tag -s v0.0.<N>-alpha -m "kxed v0.0.<N>-alpha" && git push origin v0.0.<N>-alpha`，触发 GitHub Actions 工作流 `Publish`（`.github/workflows/publish.yml`，监听 `v0.0.*` 标签与 `workflow_dispatch` 手动触发）。工作流核验 `RELEASE_STAGE_GATE: alpha` 与 `tag == v<version>` 通过后，按拓扑顺序自动发布全部 13 个 crate（已上架版本自动 `SKIP`），并在 13/13 全部上架后自动创建 GitHub Release（`alpha` / `beta` 标记 `prerelease: true`）。
 
 ## 打包依赖顺序

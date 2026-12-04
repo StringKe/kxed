@@ -6,9 +6,11 @@ use kxed::http::get;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
-/// 64 个 0 字节的标准 base64。
+/// 固定高熵 64 字节测试主密钥的标准 base64。
 fn test_key() -> Value {
-    json!(format!("{}==", "A".repeat(86)))
+    json!(
+        "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
+    )
 }
 
 async fn link(ctx: AppCtx) -> Result<String, AppErr> {
