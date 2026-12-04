@@ -62,18 +62,13 @@ impl MeshIamHub {
         self.store.list_user_grants(user_id, tenant_id).await
     }
 
-    /// 写入或更新授权，并自动向受影响的在线子站扇出 `iam.invalidate` 缓存失效通知。
+    /// 写入或更新授权，并自动向全部已注册在线子站扇出 `iam.invalidate` 缓存失效通知（确保目标站权限与其他子站侧栏 `accessible_apps` 同步更新）。
     pub async fn grant(&self, mesh: &MeshClient, grant: AppGrant) -> Result<AppGrant, IamError> {
         let saved = self.store.upsert_grant(grant).await?;
-        let app_scope = if saved.app_slug == WILDCARD_APP_SLUG {
-            None
-        } else {
-            Some(saved.app_slug.clone())
-        };
         let invalidation = IamInvalidation::for_user_tenant(
             &saved.user_id,
             &saved.tenant_id,
-            app_scope,
+            None,
             "grant_updated",
         );
         self.broadcast_invalidation(mesh, Some(&saved.app_slug), &invalidation)
@@ -81,7 +76,7 @@ impl MeshIamHub {
         Ok(saved)
     }
 
-    /// 撤销单条应用授权，并自动向受影响的在线子站扇出 `iam.invalidate` 缓存失效通知。
+    /// 撤销单条应用授权，并自动向全部已注册在线子站扇出 `iam.invalidate` 缓存失效通知（确保目标站权限与其他子站侧栏 `accessible_apps` 同步更新）。
     pub async fn revoke(
         &self,
         mesh: &MeshClient,
@@ -93,13 +88,8 @@ impl MeshIamHub {
             .store
             .revoke_grant(user_id, tenant_id, app_slug)
             .await?;
-        let app_scope = if app_slug == WILDCARD_APP_SLUG {
-            None
-        } else {
-            Some(app_slug.to_owned())
-        };
         let invalidation =
-            IamInvalidation::for_user_tenant(user_id, tenant_id, app_scope, "grant_revoked");
+            IamInvalidation::for_user_tenant(user_id, tenant_id, None, "grant_revoked");
         self.broadcast_invalidation(mesh, Some(app_slug), &invalidation)
             .await;
         Ok(removed)
@@ -116,28 +106,30 @@ impl MeshIamHub {
     async fn broadcast_invalidation(
         &self,
         mesh: &MeshClient,
-        target_app: Option<&str>,
+        extra_target_app: Option<&str>,
         invalidation: &IamInvalidation,
     ) {
-        let targets: Vec<String> = match target_app {
-            Some(slug) if slug != WILDCARD_APP_SLUG => vec![slug.to_owned()],
-            _ => match self.store.list_apps().await {
-                Ok(apps) => apps
-                    .into_iter()
-                    .map(|app| app.app_slug)
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .collect(),
-                Err(err) => {
-                    tracing::warn!(
-                        error = %err,
-                        reason = %invalidation.reason,
-                        "failed to list apps for mesh iam invalidation fanout"
-                    );
-                    return;
-                }
-            },
+        let mut target_set = match self.store.list_apps().await {
+            Ok(apps) => apps
+                .into_iter()
+                .map(|app| app.app_slug)
+                .collect::<BTreeSet<_>>(),
+            Err(err) => {
+                tracing::warn!(
+                    error = %err,
+                    reason = %invalidation.reason,
+                    "failed to list apps for mesh iam invalidation fanout"
+                );
+                BTreeSet::new()
+            }
         };
+        if let Some(slug) = extra_target_app.filter(|slug| *slug != WILDCARD_APP_SLUG) {
+            target_set.insert(slug.to_owned());
+        }
+        if target_set.is_empty() {
+            return;
+        }
+        let targets: Vec<String> = target_set.into_iter().collect();
 
         let futures = targets.into_iter().map(|target| {
             let mesh = mesh.clone();

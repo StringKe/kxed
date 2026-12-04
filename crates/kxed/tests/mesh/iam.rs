@@ -177,6 +177,45 @@ async fn hub_spoke_end_to_end_rbac_cache_and_millisecond_invalidation() {
     assert_eq!(alice_a.accessible_apps.len(), 2);
     assert_eq!(alice_b.accessible_apps.len(), 2);
 
+    // 新增非通配授权（为 bob 授予 billing）：Spoke A 侧栏缓存的 accessible_apps 亦须毫秒级同步更新。
+    let nav_grant_started = Instant::now();
+    hub_handle
+        .grant(&hub_mesh, AppGrant::new("bob", "acme", "billing", "viewer"))
+        .await
+        .expect("grant bob billing");
+    let bob_a_after_billing_grant = spoke_a
+        .app()
+        .resolve_mesh_access("bob", "acme")
+        .await
+        .expect("resolve bob on spoke A after billing grant");
+    let nav_slugs_added: Vec<&str> = bob_a_after_billing_grant
+        .accessible_apps
+        .iter()
+        .map(|app| app.app_slug.as_str())
+        .collect();
+    assert_eq!(nav_slugs_added, vec!["billing", "shubh_oracle"]);
+    assert!(nav_grant_started.elapsed() < EVENT_LIMIT);
+
+    // 撤销非通配授权（撤销 bob 的 billing）：Spoke A 侧栏缓存的 accessible_apps 亦须毫秒级同步移除。
+    let nav_revoke_started = Instant::now();
+    let revoked_billing = hub_handle
+        .revoke(&hub_mesh, "bob", "acme", "billing")
+        .await
+        .expect("revoke bob billing");
+    assert!(revoked_billing);
+    let bob_a_after_billing_revoke = spoke_a
+        .app()
+        .resolve_mesh_access("bob", "acme")
+        .await
+        .expect("resolve bob on spoke A after billing revoke");
+    let nav_slugs_removed: Vec<&str> = bob_a_after_billing_revoke
+        .accessible_apps
+        .iter()
+        .map(|app| app.app_slug.as_str())
+        .collect();
+    assert_eq!(nav_slugs_removed, vec!["shubh_oracle"]);
+    assert!(nav_revoke_started.elapsed() < EVENT_LIMIT);
+
     // 封号/全量撤销触发 Hub broadcast_all("iam.invalidate")，Spoke A 缓存毫秒级失效（无需等待 60s TTL）。
     let started = Instant::now();
     let removed = hub_handle

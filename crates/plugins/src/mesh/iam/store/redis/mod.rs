@@ -1,12 +1,20 @@
+mod scripts;
+#[cfg(test)]
+mod tests;
+
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::store::{
-    compute_resolved_access, next_version, validate_grant, validate_manifest, validate_non_empty,
-    IamStore,
+    compute_resolved_access, validate_grant, validate_manifest, validate_non_empty, IamStore,
 };
 use crate::mesh::iam::types::{AppGrant, AppManifest, ResolvedAccess};
-use crate::redis::fred::prelude::{HashesInterface, KeysInterface, SetsInterface};
+use crate::redis::fred::prelude::{HashesInterface, LuaInterface, SetsInterface};
 use crate::redis::RedisPool;
 use futures_util::future::BoxFuture;
+use scripts::{
+    apps_key, decode_grant, decode_manifest, encode_grant_template, encode_manifest,
+    format_app_prefix, grants_key, normalize_prefix, user_tenants_key, MAX_REVOKE_ALL_ROUNDS,
+    REVOKE_ALL_CHUNK_SIZE, REVOKE_GRANT_LUA, REVOKE_USER_ALL_LUA, UPSERT_GRANT_LUA,
+};
 
 /// `RedisIamStore` 默认键前缀。
 pub const DEFAULT_REDIS_PREFIX: &str = "kxed:mesh_iam";
@@ -55,12 +63,12 @@ impl RedisIamStore {
         apps_key(&self.prefix)
     }
 
-    /// 返回主体在指定租户下的授权 Hash 键名：`<prefix>:grants:{user_id}:{tenant_id}`。
+    /// 返回主体在指定租户下的授权 Hash 键名：`<prefix>:{user:<escaped>}:grants:<tenant_id>`。
     pub fn grants_key(&self, user_id: &str, tenant_id: &str) -> String {
         grants_key(&self.prefix, user_id, tenant_id)
     }
 
-    /// 返回用户已授权租户索引 Set 键名：`<prefix>:user_tenants:{user_id}`。
+    /// 返回用户已授权租户索引 Set 键名：`<prefix>:{user:<escaped>}:user_tenants`。
     pub fn user_tenants_key(&self, user_id: &str) -> String {
         user_tenants_key(&self.prefix, user_id)
     }
@@ -101,29 +109,26 @@ impl IamStore for RedisIamStore {
         Box::pin(async move {
             validate_grant(&grant)?;
             let grants_key = self.grants_key(&grant.user_id, &grant.tenant_id);
-            let existing_raw: Option<String> = self
-                .pool
-                .hget(&grants_key, &grant.app_slug)
-                .await
-                .map_err(redis_err("hget grant"))?;
-            let existing_ver = match existing_raw {
-                Some(raw) => Some(decode_grant(&raw)?.version),
-                None => None,
-            };
-            grant.version = next_version(existing_ver, grant.version);
-
-            let encoded = encode_grant(&grant)?;
-            let _: i64 = self
-                .pool
-                .hset(&grants_key, (grant.app_slug.as_str(), encoded.as_str()))
-                .await
-                .map_err(redis_err("hset grant"))?;
             let tenants_key = self.user_tenants_key(&grant.user_id);
-            let _: i64 = self
+            let (json_prefix, json_suffix) = encode_grant_template(&grant)?;
+            let version_raw: String = self
                 .pool
-                .sadd(&tenants_key, grant.tenant_id.as_str())
+                .eval(
+                    UPSERT_GRANT_LUA,
+                    vec![grants_key, tenants_key],
+                    vec![
+                        grant.app_slug.clone(),
+                        grant.tenant_id.clone(),
+                        grant.version.to_string(),
+                        json_prefix,
+                        json_suffix,
+                    ],
+                )
                 .await
-                .map_err(redis_err("sadd user_tenants"))?;
+                .map_err(redis_err("eval upsert_grant"))?;
+            grant.version = version_raw.parse::<u64>().map_err(|err| {
+                IamError::storage(format!("invalid version from upsert_grant script: {err}"))
+            })?;
             Ok(grant)
         })
     }
@@ -142,26 +147,16 @@ impl IamStore for RedisIamStore {
             validate_non_empty("tenant_id", &tenant_id)?;
             validate_non_empty("app_slug", &app_slug)?;
             let grants_key = self.grants_key(&user_id, &tenant_id);
+            let tenants_key = self.user_tenants_key(&user_id);
             let deleted: i64 = self
                 .pool
-                .hdel(&grants_key, app_slug.as_str())
+                .eval(
+                    REVOKE_GRANT_LUA,
+                    vec![grants_key, tenants_key],
+                    vec![app_slug, tenant_id],
+                )
                 .await
-                .map_err(redis_err("hdel grant"))?;
-            if deleted > 0 {
-                let remaining: i64 = self
-                    .pool
-                    .hlen(&grants_key)
-                    .await
-                    .map_err(redis_err("hlen grants"))?;
-                if remaining == 0 {
-                    let tenants_key = self.user_tenants_key(&user_id);
-                    let _: i64 = self
-                        .pool
-                        .srem(&tenants_key, tenant_id.as_str())
-                        .await
-                        .map_err(redis_err("srem user_tenants"))?;
-                }
-            }
+                .map_err(redis_err("eval revoke_grant"))?;
             Ok(deleted > 0)
         })
     }
@@ -171,32 +166,38 @@ impl IamStore for RedisIamStore {
         Box::pin(async move {
             validate_non_empty("user_id", &user_id)?;
             let tenants_key = self.user_tenants_key(&user_id);
-            let tenants: Vec<String> = self
-                .pool
-                .smembers(&tenants_key)
-                .await
-                .map_err(redis_err("smembers user_tenants"))?;
             let mut total_removed = 0_u64;
-            for tenant_id in &tenants {
-                let grants_key = self.grants_key(&user_id, tenant_id);
-                let count: i64 = self
+            for _ in 0..MAX_REVOKE_ALL_ROUNDS {
+                let tenants: Vec<String> = self
                     .pool
-                    .hlen(&grants_key)
+                    .smembers(&tenants_key)
                     .await
-                    .map_err(redis_err("hlen grants"))?;
-                total_removed = total_removed.saturating_add(u64::try_from(count).unwrap_or(0));
-                let _: i64 = self
-                    .pool
-                    .del(&grants_key)
-                    .await
-                    .map_err(redis_err("del grants"))?;
-            }
-            if !tenants.is_empty() {
-                let _: i64 = self
-                    .pool
-                    .del(&tenants_key)
-                    .await
-                    .map_err(redis_err("del user_tenants"))?;
+                    .map_err(redis_err("smembers user_tenants"))?;
+                if tenants.is_empty() {
+                    break;
+                }
+                let mut remaining_after_round = 0_i64;
+                for chunk in tenants.chunks(REVOKE_ALL_CHUNK_SIZE) {
+                    let mut keys = Vec::with_capacity(1 + chunk.len());
+                    keys.push(tenants_key.clone());
+                    let mut args = Vec::with_capacity(chunk.len());
+                    for tenant_id in chunk {
+                        keys.push(self.grants_key(&user_id, tenant_id));
+                        args.push(tenant_id.clone());
+                    }
+                    let reply: Vec<i64> = self
+                        .pool
+                        .eval(REVOKE_USER_ALL_LUA, keys, args)
+                        .await
+                        .map_err(redis_err("eval revoke_user_all"))?;
+                    let removed = reply.first().copied().unwrap_or(0);
+                    remaining_after_round = reply.get(1).copied().unwrap_or(0);
+                    total_removed =
+                        total_removed.saturating_add(u64::try_from(removed).unwrap_or(0));
+                }
+                if remaining_after_round == 0 {
+                    break;
+                }
             }
             Ok(total_removed)
         })
@@ -256,88 +257,8 @@ impl IamStore for RedisIamStore {
     }
 }
 
-pub(crate) fn normalize_prefix(raw: &str) -> String {
-    raw.trim().trim_end_matches(':').to_owned()
-}
-
-pub(crate) fn format_app_prefix(app_slug: &str) -> String {
-    let slug = app_slug.trim().trim_matches(':');
-    if slug.is_empty() {
-        DEFAULT_REDIS_PREFIX.to_owned()
-    } else {
-        format!("{DEFAULT_REDIS_PREFIX}:{slug}")
-    }
-}
-
-pub(crate) fn apps_key(prefix: &str) -> String {
-    format!("{prefix}:apps")
-}
-
-pub(crate) fn grants_key(prefix: &str, user_id: &str, tenant_id: &str) -> String {
-    format!("{prefix}:grants:{user_id}:{tenant_id}")
-}
-
-pub(crate) fn user_tenants_key(prefix: &str, user_id: &str) -> String {
-    format!("{prefix}:user_tenants:{user_id}")
-}
-
-pub(crate) fn encode_grant(grant: &AppGrant) -> Result<String, IamError> {
-    serde_json::to_string(grant).map_err(|err| IamError::storage(format!("encode grant: {err}")))
-}
-
-pub(crate) fn decode_grant(raw: &str) -> Result<AppGrant, IamError> {
-    serde_json::from_str(raw).map_err(|err| IamError::storage(format!("decode grant: {err}")))
-}
-
-pub(crate) fn encode_manifest(manifest: &AppManifest) -> Result<String, IamError> {
-    serde_json::to_string(manifest)
-        .map_err(|err| IamError::storage(format!("encode manifest: {err}")))
-}
-
-pub(crate) fn decode_manifest(raw: &str) -> Result<AppManifest, IamError> {
-    serde_json::from_str(raw).map_err(|err| IamError::storage(format!("decode manifest: {err}")))
-}
-
 fn redis_err(operation: &'static str) -> impl Fn(crate::redis::fred::error::Error) -> IamError {
     move |error| IamError::Unavailable {
         message: format!("redis {operation}: {error}"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::mesh::iam::types::PermissionSpec;
-
-    #[test]
-    fn key_builders_and_prefix_isolation() {
-        assert_eq!(format_app_prefix("hub_prod"), "kxed:mesh_iam:hub_prod");
-        assert_eq!(format_app_prefix("  "), DEFAULT_REDIS_PREFIX);
-        assert_eq!(normalize_prefix("custom:ns:::"), "custom:ns");
-
-        let prefix = format_app_prefix("hub_a");
-        assert_eq!(apps_key(&prefix), "kxed:mesh_iam:hub_a:apps");
-        assert_eq!(
-            grants_key(&prefix, "u42", "tenant_x"),
-            "kxed:mesh_iam:hub_a:grants:u42:tenant_x"
-        );
-        assert_eq!(
-            user_tenants_key(&prefix, "u42"),
-            "kxed:mesh_iam:hub_a:user_tenants:u42"
-        );
-    }
-
-    #[test]
-    fn grant_and_manifest_json_round_trip() {
-        let grant =
-            AppGrant::new("u1", "t1", "billing", "editor").with_permissions(["billing.read"]);
-        let raw = encode_grant(&grant).expect("encode grant");
-        assert_eq!(decode_grant(&raw).expect("decode grant"), grant);
-
-        let manifest = AppManifest::new("billing", "Billing", "https://billing.local")
-            .with_role("editor")
-            .with_permission(PermissionSpec::new("billing.read", "Read"));
-        let raw = encode_manifest(&manifest).expect("encode manifest");
-        assert_eq!(decode_manifest(&raw).expect("decode manifest"), manifest);
     }
 }

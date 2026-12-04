@@ -24,7 +24,7 @@ flowchart LR
 | 公网安全与运维端口 | 回环监听可省略 | 业务端口离开回环必须注册 `SecurityPlugin`、显式设 `security.trusted_proxy.policy` 并配置独立 `server.management.bind` |
 
 > [!NOTE]
-> `cluster-backends` 汇总 feature 会同时编入 `redis`、`task-redis`、`auth-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis` 与 `batch-ingest-redis`，但各插件的 `backend` 配置默认值仍为 `"memory"`，必须在配置文件中显式改为 `"redis"`（或 SQL）。若应用既无持久 Task 存储也无共享 SQL 业务库，`down` / `up` 维护命令在多实例配置下会直接拒绝执行。
+> `cluster-backends` 汇总 feature 会同时编入 `redis`、`task-redis`、`auth-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis`、`batch-ingest-redis` 与 `mesh-iam-redis`，但各插件的 `backend` 配置默认值仍为 `"memory"`，必须在配置文件中显式改为 `"redis"`（或 SQL）。若应用既无持久 Task 存储也无共享 SQL 业务库，`down` / `up` 维护命令在多实例配置下会直接拒绝执行。
 
 ## 代码要核对的两处
 

@@ -18,6 +18,14 @@
 ### 修复
 
 - **可靠推送 `resume_from > latest` 重置保护（`kxed-plugins`：`reliable-push`）**：`MemoryPush`、`RedisPush` 与 `SqlPush` 在客户端游标 `resume_from` 大于服务端最新序号 `latest`（含主题重建或重启归零 `latest == 0 && resume_from > 0`）时返回 `lagged: true`（触发 503 `topic_lagged` 引导客户端重拉全量快照），不再静默返回空补发列表。
+- **Mesh IAM Redis/Valkey 原子 Lua 提交、Cluster 同槽位与跨站导航失效（`kxed-plugins`：`mesh-iam`、`mesh-iam-redis`，`kxed`：`cluster-backends`）**：
+  - `RedisIamStore` 的 `grants` Hash 与 `user_tenants` Set 键统一增加带转义的同槽位 `{user:<escaped>}` Cluster hash tag，并将 `upsert_grant`（读取版本、单调递增 `next_version`、`HSET` 与 `SADD`）、`revoke_grant`（`HDEL` 与空 Hash 时 `SREM`）及 `revoke_user_all`（按单用户同槽位原子清理 `grants` 与 `user_tenants`）全部改为原子 Lua 脚本，消除并发写入下的版本号回退、索引分裂与 Cluster `CROSSSLOT` 错误。
+  - `MeshIamHub::grant` 与 `MeshIamHub::revoke` 在非通配授权变更时向全部已注册在线子站扇出 `(user_id, tenant_id)` 失效通知，确保跨站侧栏缓存的 `accessible_apps` 导航列表毫秒级同步更新。
+  - 将 `mesh-iam-redis` 纳入主包 `kxed` 的 `cluster-backends` 汇总 feature。
+- **OTP 一次性消费乐观原子提交防双花（`kxed-plugins`：`otp`）**：
+  - `CacheOtpStore::transact` 在分布式锁内读取原记录字节，写回与删除分别改用 `Cache::compare_and_swap` 与 `Cache::remove_if_equal` 校验原值未变化，冲突时返回 `OtpError::Busy`，彻底消除锁租约过期后的双重消费与旧记录覆写竞态；同步在 `OtpStore::transact` 文档与 `OTP.md` 中明确自定义存储必须覆写 `transact` 提供原子读-改-写保证。
+- **Batch Ingest 文档口径修正（`kxed-plugins`：`batch-ingest`）**：
+  - 修正 `BATCH-INGEST.md` 中内存管道停机排空超时可能中止 worker 与 Redis Streams 采用 Lua 硬上限拒绝整批（而非 `MAXLEN ~` 近似裁剪）的说明，与代码实现保持一致。
 
 ## [0.0.14-alpha]
 

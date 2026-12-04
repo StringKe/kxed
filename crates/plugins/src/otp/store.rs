@@ -101,6 +101,7 @@ pub trait OtpStore: Send + Sync + 'static {
     fn delete<'a>(&'a self, storage_key: &'a str) -> OtpStoreFuture<'a, Result<(), OtpError>>;
 
     /// 在针对 `storage_key` 的互斥临界区内原子读取当前记录、计算决策并应用变更，防止并发验证双花。
+    /// 自定义 [`OtpStore`] 必须覆写本方法以提供原子读-改-写保证；默认实现无并发控制，仅限单线程测试，不可用于生产。
     fn transact<'a>(
         &'a self,
         storage_key: &'a str,
@@ -175,16 +176,25 @@ impl CacheOtpStore {
         &self.local_locks[(hash as usize) % LOCAL_LOCK_SHARDS]
     }
 
-    async fn load_raw(&self, storage_key: &str) -> Result<Option<OtpRecord>, OtpError> {
+    async fn load_raw_with_bytes(
+        &self,
+        storage_key: &str,
+    ) -> Result<Option<(OtpRecord, Vec<u8>)>, OtpError> {
         let key = self.record_key(storage_key);
         let Some(bytes) = self.cache.get(&key).await? else {
             return Ok(None);
         };
-        serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(|error| OtpError::Store {
-                message: format!("corrupted otp record: {error}"),
-            })
+        let record = serde_json::from_slice(&bytes).map_err(|error| OtpError::Store {
+            message: format!("corrupted otp record: {error}"),
+        })?;
+        Ok(Some((record, bytes.to_vec())))
+    }
+
+    async fn load_raw(&self, storage_key: &str) -> Result<Option<OtpRecord>, OtpError> {
+        Ok(self
+            .load_raw_with_bytes(storage_key)
+            .await?
+            .map(|(record, _)| record))
     }
 
     async fn save_raw(
@@ -201,9 +211,50 @@ impl CacheOtpStore {
         Ok(())
     }
 
+    async fn save_if_unchanged(
+        &self,
+        storage_key: &str,
+        expected: Option<&[u8]>,
+        record: &OtpRecord,
+        ttl: Duration,
+    ) -> Result<(), OtpError> {
+        let key = self.record_key(storage_key);
+        let payload = serde_json::to_vec(record).map_err(|error| OtpError::Store {
+            message: format!("failed to serialize otp record: {error}"),
+        })?;
+        let swapped = self
+            .cache
+            .compare_and_swap(key, expected, payload, ttl)
+            .await?;
+        if !swapped {
+            return Err(OtpError::Busy);
+        }
+        Ok(())
+    }
+
     async fn delete_raw(&self, storage_key: &str) -> Result<(), OtpError> {
         let key = self.record_key(storage_key);
         self.cache.invalidate(&key).await?;
+        Ok(())
+    }
+
+    async fn delete_if_unchanged(
+        &self,
+        storage_key: &str,
+        expected: Option<&[u8]>,
+    ) -> Result<(), OtpError> {
+        let Some(expected_bytes) = expected else {
+            return Ok(());
+        };
+        let expected_str =
+            std::str::from_utf8(expected_bytes).map_err(|error| OtpError::Store {
+                message: format!("corrupted non-utf8 otp record: {error}"),
+            })?;
+        let key = self.record_key(storage_key);
+        let removed = self.cache.remove_if_equal(&key, expected_str).await?;
+        if !removed {
+            return Err(OtpError::Busy);
+        }
         Ok(())
     }
 }
@@ -247,15 +298,30 @@ impl OtpStore for CacheOtpStore {
                     other => OtpError::Cache(other),
                 })?;
 
-            let result = match self.load_raw(storage_key).await {
-                Ok(current) => {
+            // 锁内读回原字节，落盘或删除时通过 CAS / remove_if_equal 校验原值未变化，
+            // 即使读写之间越过锁租约期限，旧持有者也绝不会双花消费或覆盖新记录。
+            let result = match self.load_raw_with_bytes(storage_key).await {
+                Ok(loaded) => {
+                    let (current, current_bytes) = match loaded {
+                        Some((record, bytes)) => (Some(record), Some(bytes)),
+                        None => (None, None),
+                    };
                     let decision = decide(current);
                     let applied = match decision.mutation {
                         OtpStoreMutation::Keep => Ok(()),
                         OtpStoreMutation::Save { record, ttl } => {
-                            self.save_raw(storage_key, &record, ttl).await
+                            self.save_if_unchanged(
+                                storage_key,
+                                current_bytes.as_deref(),
+                                &record,
+                                ttl,
+                            )
+                            .await
                         }
-                        OtpStoreMutation::Delete => self.delete_raw(storage_key).await,
+                        OtpStoreMutation::Delete => {
+                            self.delete_if_unchanged(storage_key, current_bytes.as_deref())
+                                .await
+                        }
                     };
                     applied.and(decision.outcome)
                 }

@@ -240,14 +240,14 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 ```toml
 [dependencies]
 kxed = { version = "0.0.14-alpha", features = ["mesh-iam"] }
-# 持久化后端按需二选一或同时启用：
+# 持久化后端按需二选一或同时启用（`mesh-iam-redis` 已纳入 `cluster-backends`）：
 # kxed = { version = "0.0.14-alpha", features = ["mesh-iam-sql", "seaorm-sqlite"] }
 # kxed = { version = "0.0.14-alpha", features = ["mesh-iam-redis"] }
 ```
 
 ### Hub（总台）与 Spoke（子站）装配
 
-- **Hub（总台）**：通过 `MeshPlugin::new().with_iam_hub(hub)` 挂载显式 `MeshIamHub`，或使用延迟装配方法 `with_iam_hub_sql()`（`mesh-iam-sql`，在 `start` 阶段自动从 `SeaOrmPlugin` 取连接并幂等建表）与 `with_iam_hub_redis()`（`mesh-iam-redis`，在 `start` 阶段自动从 `RedisPlugin` 取连接池并按 `app.slug` 隔离）。三者均自动注册 `iam.register_app`、`iam.resolve_access`、`iam.list_apps`；经 `AppCtxMeshIam::iam_hub()` 写入授权或封号后，自动向受影响在线子站扇出 `iam.invalidate` 毫秒级失效通知。
+- **Hub（总台）**：通过 `MeshPlugin::new().with_iam_hub(hub)` 挂载显式 `MeshIamHub`，或使用延迟装配方法 `with_iam_hub_sql()`（`mesh-iam-sql`，在 `start` 阶段自动从 `SeaOrmPlugin` 取连接并幂等建表）与 `with_iam_hub_redis()`（`mesh-iam-redis`，在 `start` 阶段自动从 `RedisPlugin` 取连接池并按 `app.slug` 隔离）。三者均自动注册 `iam.register_app`、`iam.resolve_access`、`iam.list_apps`；经 `AppCtxMeshIam::iam_hub()` 写入授权、撤销单条授权或封号后，自动向全部已注册在线子站扇出 `iam.invalidate` 毫秒级失效通知（同步更新目标站权限与其他子站侧栏 `accessible_apps` 导航）。
 - **Spoke（子站）**：通过 `MeshPlugin::new().with_iam_spoke(spoke)` 挂载 `MeshIamSpoke`（配置 `hub_peer`、`AppManifest`、`cache_ttl` 默认 60 秒、`max_cache_entries` 默认 10,000），启动后后台自动向 Hub 注册与断线重连注册应用清单与权限字典，并自动监听 `iam.invalidate` 通知按 `(user_id, tenant_id)`、`user_id` 或全量精准驱逐本地 Moka 缓存。业务侧可直接调用 `ctx.resolve_mesh_access(user_id, tenant_id).await`（命中缓存零网络开销）或 `ctx.iam_spoke()?.accessible_apps(...)` 获取可直接映射为 Fly 侧栏 `AppLink` 的 `Vec<AccessibleApp>`。
 
 ### 存储后端（内存 / SQL / Redis & Valkey）
@@ -256,7 +256,7 @@ kxed = { version = "0.0.14-alpha", features = ["mesh-iam"] }
 | --- | --- | --- |
 | `MemoryIamStore` | `mesh-iam` | 默认进程内 `RwLock` 内存实现，无外部数据库依赖，适用于单机总台与测试 |
 | `SqlIamStore` + `iam_migrations()` | `mesh-iam-sql` | 基于 SeaORM 建表 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants`，兼容 SQLite、PostgreSQL 与 MySQL |
-| `RedisIamStore` | `mesh-iam-redis` | 基于 `RedisPool`（`fred`），原生兼容 **Redis 与 Valkey**（RESP2/RESP3）；支持 `for_app(pool, app_slug)` 与 `with_prefix(...)` 命名空间隔离，使用 `<prefix>:apps` Hash、`<prefix>:grants:{user_id}:{tenant_id}` Hash 与 `<prefix>:user_tenants:{user_id}` Set 索引，全量撤销零 `KEYS *` 扫描 |
+| `RedisIamStore` | `mesh-iam-redis`（或 `cluster-backends`） | 基于 `RedisPool`（`fred`），原生兼容 **Redis 与 Valkey**（RESP2/RESP3 及 Cluster）；支持 `for_app(pool, app_slug)` 与 `with_prefix(...)` 命名空间隔离，使用 `<prefix>:apps` Hash、带同槽位 Cluster hash tag 的 `<prefix>:{user:<escaped>}:grants:<tenant_id>` Hash 与 `<prefix>:{user:<escaped>}:user_tenants` Set 索引，授权写入/单条撤销/全量撤销均通过原子 Lua 脚本完成，版本号严格单调且零 `KEYS *` 扫描 |
 
 ### `IamError` 机器错误码
 

@@ -2,7 +2,7 @@
 
 > 归属 [kxed](https://crates.io/crates/kxed) 插件生态：[官网](https://kxed.dev) | [在线文档](https://kxed.dev/docs) | [源码仓库](https://github.com/StringKe/kxed) | [主包主页](https://crates.io/crates/kxed)
 
-面向埋点上报、审计日志、行情流水与 IoT 遥测等高频写入场景的协议无关攒批缓冲引擎。应用在同一个进程内可注册多条具名强类型独立管道，按「条数上限 / 字节上限 / 刷新周期」三触发条件聚合成批后调用业务 `BatchSink` 落盘，内置双水位背压、指数退避重试、二分拆条毒丸隔离、死信回调、停机零丢数排空，以及可选的 Redis Streams 持久化与多实例崩溃接管后端。
+面向埋点上报、审计日志、行情流水与 IoT 遥测等高频写入场景的协议无关攒批缓冲引擎。应用在同一个进程内可注册多条具名强类型独立管道，按「条数上限 / 字节上限 / 刷新周期」三触发条件聚合成批后调用业务 `BatchSink` 落盘，内置双水位背压、指数退避重试、二分拆条毒丸隔离、死信回调、预算内优雅停机排空，以及可选的 Redis Streams 持久化与多实例崩溃接管后端。
 
 ```mermaid
 flowchart LR
@@ -114,10 +114,10 @@ async fn main() -> kxed::Result<()> {
 | `Poisoned { message }` | 开启 `isolate_poisoned = true`（默认）时自动二分拆批重试，放行所有正常记录，将定位到的坏记录交 `BatchDeadLetterSink`（`DeadLetterKind::Poisoned`） |
 | `Fatal { message }` | 永久错误（权限失效、表缺失），立即停止重试并整批交 `BatchDeadLetterSink`（`DeadLetterKind::Fatal`） |
 
-### 停机零丢数排空与多实例 Redis Streams
+### 优雅停机排空与多实例 Redis Streams
 
-- **优雅停机排空**：进程收到停机信号进入 `begin_drain` 时，所有管道立即拒绝新入队（返回 503 `batch_ingest_draining`）并触发冲刷；`drain` 阶段在 `min(drain_timeout, ctx.remaining())` 预算内等待全部已入队内存数据落盘或转入死信，确保滚动发布零丢数。
-- **多实例集群部署**：集群拓扑下若仍有管道使用 `memory` 后端，启动阶段会打印醒目告警（提示 `kill -9` 强杀会丢失进程内未落盘数据）。生产多实例需强持久与崩溃接管时，开启 `batch-ingest-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设置 `batch_ingest.backend = "redis"`：写入先落 Redis Stream（键名 `<redis_key_prefix><pipeline>`，受 `MAXLEN ~ redis_stream_max_len` 保护），消费组按 `XREADGROUP` 攒批落盘后 `XACK`，崩溃节点遗留的空闲消息超过 `redis_claim_idle_timeout` 后由存活实例通过 `XAUTOCLAIM` 自动接管。
+- **优雅停机排空**：进程收到停机信号进入 `begin_drain` 时，所有管道立即拒绝新入队（返回 503 `batch_ingest_draining`）并触发冲刷；`drain` 阶段在 `min(drain_timeout, ctx.remaining())` 预算内等待已入队内存数据落盘或转入死信。若超出排空截止时间仍未排空，内存管道会记录剩余条数与字节数、中止后台刷批 worker（`abort`）并返回 `BatchIngestError::DeadlineExceeded`，尚未落盘的内存数据可能丢失；对停机超时或强杀要求零丢数的生产场景请使用 `redis` 后端。
+- **多实例集群部署**：集群拓扑下若仍有管道使用 `memory` 后端，启动阶段会打印醒目告警（提示 `kill -9` 强杀会丢失进程内未落盘数据）。生产多实例需强持久与崩溃接管时，开启 `batch-ingest-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设置 `batch_ingest.backend = "redis"`：写入经单次原子 Lua 脚本校验 `XLEN + count <= redis_stream_max_len` 硬上限后再批量 `XADD` 写入 Redis Stream（键名 `<redis_key_prefix><pipeline>`），超限时直接拒绝整批（或按 `BackpressurePolicy::Wait` 等待释放）而不会近似裁剪头部未消费消息；消费组按 `XREADGROUP` 攒批落盘后 `XACK`，崩溃节点遗留的空闲消息超过 `redis_claim_idle_timeout` 后由存活实例通过 `XAUTOCLAIM` 自动接管。
 
 ## 配置
 
@@ -138,7 +138,7 @@ async fn main() -> kxed::Result<()> {
 | `batch_ingest.dead_letter_policy` | `log_and_drop` | 无死信接收器时策略：`log_and_drop`（默认，记错确认）或 `require_sink`（强制要求死信接收器且拒绝无死信 `XACK`） |
 | `batch_ingest.drain_timeout` | `15s` | 停机排空单管道最大等待时长，范围 `100ms..=10m` |
 | `batch_ingest.redis_key_prefix` | `kxed:batch_ingest:` | Redis Stream 键名前缀，1..=128 字节无空白 |
-| `batch_ingest.redis_stream_max_len` | `100000` | 单管道 Redis Stream 近似最大保留条数，范围 `1..=10000000` |
+| `batch_ingest.redis_stream_max_len` | `100000` | 单管道 Redis Stream 硬上限最大积压条数（Lua 原子校验 `XLEN + count <= redis_stream_max_len`，超限拒绝整批且不裁剪未消费消息），范围 `1..=10000000` |
 | `batch_ingest.redis_consumer_group` | `kxed-batch-ingest` | Redis Streams 消费组名称，1..=64 字节无空白 |
 | `batch_ingest.redis_claim_idle_timeout` | `30s` | 崩溃节点挂起消息被 `XAUTOCLAIM` 接管前的空闲阈值，范围 `100ms..=1h` |
 | `batch_ingest.redis_poll_interval` | `100ms` | Redis Streams 后台拉取轮询间隔，范围 `10ms..=30s` |
