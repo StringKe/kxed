@@ -112,6 +112,7 @@ fn frames(body: Bytes) -> BoxStream<'static, Result<WireItem, AppErr>> {
                             Ok(WireItem {
                                 value,
                                 seq: reader.seq,
+                                epoch: None,
                             }),
                             reader,
                         ));

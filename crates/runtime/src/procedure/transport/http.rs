@@ -129,14 +129,16 @@ pub(crate) async fn call_session_with_status(
         Ok(key) => key.map(Into::into),
         Err(error) => return error.into_response(),
     };
-    let resume_from = if descriptor.stream && descriptor.delivery == Delivery::Reliable {
-        match resume_from_headers(headers) {
-            Ok(seq) => seq,
-            Err(error) => return error.into_response(),
-        }
-    } else {
-        None
-    };
+    let (resume_from, resume_epoch) =
+        if descriptor.stream && descriptor.delivery == Delivery::Reliable {
+            match resume_from_headers(headers) {
+                Ok(Some((epoch, seq))) => (Some(seq), epoch),
+                Ok(None) => (None, None),
+                Err(error) => return error.into_response(),
+            }
+        } else {
+            (None, None)
+        };
     let text = |header: &str| headers.get(header).and_then(|value| value.to_str().ok());
     let meta = CallMeta {
         idempotency_key,
@@ -154,7 +156,8 @@ pub(crate) async fn call_session_with_status(
     let request = CallRequest::new(name, input)
         .with_omitted_input(input_omitted)
         .with_meta(meta)
-        .resume_from(resume_from);
+        .resume_from(resume_from)
+        .resume_epoch(resume_epoch);
     match session.call(request).await {
         Ok(WireOutput::Value(value)) => match status {
             Some(StatusCode::NO_CONTENT) if value.is_null() => {
@@ -235,19 +238,33 @@ fn unsupported_media() -> AppErr {
     .with_code("unsupported_media_type")
 }
 
-fn resume_from_headers(headers: &HeaderMap) -> Result<Option<u64>, AppErr> {
+fn resume_from_headers(headers: &HeaderMap) -> Result<Option<(Option<String>, u64)>, AppErr> {
     let Some(value) = headers.get(LAST_EVENT_ID_HEADER) else {
         return Ok(None);
     };
     let raw = value.to_str().map_err(|_| invalid_last_event_id())?.trim();
+    if let Some((epoch, seq_raw)) = raw.split_once(':') {
+        if epoch.is_empty()
+            || epoch.len() > 64
+            || !epoch
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+        {
+            return Err(invalid_last_event_id());
+        }
+        let seq = seq_raw
+            .parse::<u64>()
+            .map_err(|_| invalid_last_event_id())?;
+        return Ok(Some((Some(epoch.to_owned()), seq)));
+    }
     let seq = raw.parse::<u64>().map_err(|_| invalid_last_event_id())?;
-    Ok(Some(seq))
+    Ok(Some((None, seq)))
 }
 
 fn invalid_last_event_id() -> AppErr {
     AppErr::new(
         StatusCode::BAD_REQUEST,
-        "Last-Event-ID must be a non-negative integer sequence number",
+        "Last-Event-ID must be a non-negative integer sequence number or <epoch>:<seq> cursor",
     )
     .with_code("invalid_last_event_id")
 }

@@ -15,6 +15,7 @@ pub(super) async fn merge(
     descriptor: &ProcedureDescriptor,
     input: &Value,
     resume_from: Option<u64>,
+    resume_epoch: Option<String>,
 ) -> Result<BoxStream<'static, Result<WireItem, AppErr>>, AppErr> {
     let mut stream = body;
     if let Some(declaration) = &descriptor.event {
@@ -38,10 +39,11 @@ pub(super) async fn merge(
             if let Some(from) = resume_from {
                 let replay = push
                     .inner()
-                    .replay(
+                    .replay_with_epoch(
                         ctx.clone(),
                         topic.clone(),
                         from,
+                        resume_epoch,
                         crate::procedure::topic::REPLAY_LIMIT,
                     )
                     .await?;
@@ -52,12 +54,14 @@ pub(super) async fn merge(
                     )
                     .with_code(crate::procedure::topic::TOPIC_LAGGED));
                 }
+                let replay_epoch = replay.epoch;
                 for event in replay.events {
                     after = after.max(event.seq);
                     if event.name == name {
                         prefix.push(Ok(WireItem {
                             value: event.payload,
                             seq: event.seq,
+                            epoch: event.epoch.or_else(|| replay_epoch.clone()),
                         }));
                     }
                 }
@@ -71,6 +75,7 @@ pub(super) async fn merge(
                         Some(Ok(WireItem {
                             value: event.payload,
                             seq: event.seq,
+                            epoch: event.epoch,
                         }))
                     }
                     Ok(_) => None,
@@ -88,6 +93,7 @@ pub(super) async fn merge(
             Ok(WireItem {
                 value: snapshot,
                 seq: 0,
+                epoch: None,
             })
         })
         .chain(stream)

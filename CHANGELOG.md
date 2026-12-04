@@ -21,6 +21,11 @@
   - 官网同页锚点跳转（`anchors.js`）在滚动至可聚焦目标（如带 `tabindex="-1"` 的 `#main`）后调用 `focus({ preventScroll: true })`，确保点击「跳至正文」后下一次 Tab 直接进入正文。
   - `examples/web-spa` 改为仅在新建任务成功后清空标题草稿，提交失败时保留用户输入。
   - `desktop/README.md` 补齐 `rpc-ts` feature 与 `./app rpc ts --target desktop` 的必需描述及输出路径参数。
+- **可靠推送主题代际、SQL 命名空间隔离与同代严格连续性（`kxed-runtime`、`kxed-plugins`、`kxed`：`reliable-push`、`reliable-push-redis`、`reliable-push-sql`）**：
+  - 为 Memory、Redis/Valkey（同槽位 `epoch` 键）与 SQL（`kxed_reliable_push_topics.epoch` 列，旧表自动 `ALTER TABLE` 补列）三后端统一引入主题代际 `epoch`；SSE `id:` 发出 `<epoch>:<seq>`，`Last-Event-ID` 同时兼容 `<epoch>:<seq>` 与旧版纯数字 `<seq>`，WS/TCP 订阅帧新增可选 `resume_epoch` 与下行 `epoch` 字段。代际不匹配时即使新主题序号追平或超过旧游标也立即返回 `topic_lagged`，消除重建掩盖换代风险。
+  - `SqlPush` 接入 `AppConfig::namespace("kxed")`（与 `RedisPush` 按 `app.slug` 隔离对齐），防止同库不同应用串序号与串回放，同应用多副本继续共享命名空间。
+  - `SqlPush::replay` 增加一致快照上限（`seq <= latest`）与同代严格连续性校验，任意单条过期或缺失导致的缺号均立即返回空事件列表与 `lagged = true`，绝不静默跳号。
+  - 官网插件目录 `examples/site/config/nav.toml` 为 `reliable-push` 补齐 `"reliable-push-sql"` 搜索词，并在 `RELIABLE-PUSH.md` 明确 Redis 按主题闲置续期 TTL 与 Memory/SQL 按单条记录过期 TTL 的语义差异。
 
 ## [0.0.15-alpha]
 

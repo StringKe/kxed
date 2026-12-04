@@ -248,7 +248,7 @@ pages = [
   { path = "crates/plugins/docs/MESH.md", slug = "mesh", summary = "多 kxed 应用内网双向对等互联，支持类型化 RPC、通知、广播、双向流与跨应用统一身份（Mesh IAM）。", features = ["mesh", "mesh-iam", "mesh-iam-sql", "mesh-iam-redis"] },
   { path = "crates/plugins/docs/NOTIFY.md", slug = "notify", summary = "随业务事务保存站内信，异步投递 Webhook、邮件和推送通知。", features = ["notify", "notify-webpush", "notify-fcm"] },
   { path = "crates/plugins/docs/MAIL.md", slug = "mail", summary = "通过 SMTP 发信，并通过 IMAP 或 POP3 收取邮件。", features = ["mail", "mail-imap", "mail-pop3"] },
-  { path = "crates/plugins/docs/RELIABLE-PUSH.md", slug = "reliable-push", summary = "给实时订阅分配消息序号，客户端断线重连后补收。", features = ["reliable-push", "reliable-push-redis", "cluster-backends"] },
+  { path = "crates/plugins/docs/RELIABLE-PUSH.md", slug = "reliable-push", summary = "给实时订阅分配消息序号，客户端断线重连后补收。", features = ["reliable-push", "reliable-push-redis", "reliable-push-sql", "cluster-backends"] },
   { path = "crates/plugins/docs/HTTP-CLIENT.md", slug = "http-client", summary = "调用第三方 HTTP API，为出站请求设置超时、重试和测试替身。", features = ["http-client"] },
 ]
 

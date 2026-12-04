@@ -27,7 +27,14 @@ impl TopicBus for InstalledTopicBus {
         Box::pin(async move {
             let runtime = delivering_runtime(&ctx)?;
             let scoped = scoped_topic(&topic);
-            broadcast_named(&runtime, &scoped, &event.name, &event.payload, event.seq)?;
+            broadcast_named(
+                &runtime,
+                &scoped,
+                &event.name,
+                &event.payload,
+                event.seq,
+                event.epoch.as_deref(),
+            )?;
             Ok(1)
         })
     }
@@ -45,6 +52,7 @@ impl TopicBus for InstalledTopicBus {
                 .map(|item| {
                     item.map(|message| TopicEvent {
                         seq: message.seq,
+                        epoch: message.epoch,
                         name: message.name,
                         payload: message.payload,
                     })

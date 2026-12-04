@@ -72,7 +72,20 @@ pub(super) type SseStream = (
     String,
 );
 
-pub(super) async fn next_sse((stream, buf): &mut SseStream) -> (Option<u64>, Option<u64>, String) {
+pub(super) async fn next_sse(sse: &mut SseStream) -> (Option<u64>, Option<u64>, String) {
+    let (raw_id, seq, _, text) = next_sse_with_id(sse).await;
+    let id_seq = raw_id.and_then(|raw| {
+        raw.split_once(':')
+            .map_or(raw.as_str(), |(_, seq_part)| seq_part)
+            .parse()
+            .ok()
+    });
+    (id_seq, seq, text)
+}
+
+pub(super) async fn next_sse_with_id(
+    (stream, buf): &mut SseStream,
+) -> (Option<String>, Option<u64>, Option<String>, String) {
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         loop {
             if let Some(pos) = buf.find("\n\n") {
@@ -80,14 +93,15 @@ pub(super) async fn next_sse((stream, buf): &mut SseStream) -> (Option<u64>, Opt
                 if block.lines().any(|l| l == "event: item") {
                     let id = block
                         .lines()
-                        .find_map(|l| l.strip_prefix("id: ")?.parse().ok());
+                        .find_map(|l| l.strip_prefix("id: ").map(str::to_owned));
                     let data = block
                         .lines()
                         .find_map(|l| l.strip_prefix("data: "))
                         .unwrap();
                     let f: Value = serde_json::from_str(data).unwrap();
                     let text = f["payload"]["text"].as_str().unwrap().into();
-                    return (id, f["seq"].as_u64(), text);
+                    let epoch = f["epoch"].as_str().map(str::to_owned);
+                    return (id, f["seq"].as_u64(), epoch, text);
                 }
                 continue;
             }

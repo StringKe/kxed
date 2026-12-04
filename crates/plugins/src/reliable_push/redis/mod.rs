@@ -11,18 +11,24 @@ use std::time::Duration;
 
 const APPEND: &str = r#"
 local seq = redis.call('INCR', KEYS[1])
+local epoch = redis.call('GET', KEYS[3])
+if seq == 1 or not epoch or epoch == '' then
+    epoch = ARGV[4]
+    redis.call('SET', KEYS[3], epoch)
+end
 redis.call('RPUSH', KEYS[2], tostring(seq) .. ':' .. ARGV[1])
 redis.call('LTRIM', KEYS[2], -tonumber(ARGV[2]), -1)
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
 redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))
-return seq
+redis.call('EXPIRE', KEYS[3], tonumber(ARGV[3]))
+return { tostring(seq), epoch }
 "#;
 
 const REPLAY: &str = r#"
-local out = { redis.call('GET', KEYS[1]) or '0' }
+local out = { redis.call('GET', KEYS[1]) or '0', redis.call('GET', KEYS[3]) or '' }
 local items = redis.call('LRANGE', KEYS[2], 0, -1)
 for i = 1, #items do
-    out[i + 1] = items[i]
+    out[i + 2] = items[i]
 end
 return out
 "#;
@@ -57,6 +63,10 @@ impl RedisPush {
     fn log_key(&self, topic: &str) -> String {
         log_key_for(&self.prefix, topic)
     }
+
+    fn epoch_key(&self, topic: &str) -> String {
+        epoch_key_for(&self.prefix, topic)
+    }
 }
 
 fn ttl_to_redis_secs(ttl: Duration) -> u64 {
@@ -85,27 +95,49 @@ fn log_key_for(prefix: &str, topic: &str) -> String {
     format!("{prefix}{{topic:{}}}:log", escape_hash_tag(topic))
 }
 
+fn epoch_key_for(prefix: &str, topic: &str) -> String {
+    format!("{prefix}{{topic:{}}}:epoch", escape_hash_tag(topic))
+}
+
 fn encode_payload(name: String, payload: Value) -> Result<String, AppErr> {
     serde_json::to_string(&StoredPayload { name, payload }).map_err(AppErr::internal)
 }
 
-fn decode_entry(raw: &str) -> Option<TopicEvent> {
+fn decode_entry(raw: &str, epoch: Option<&str>) -> Option<TopicEvent> {
     let (seq_raw, json_raw) = raw.split_once(':')?;
     let seq = seq_raw.parse::<u64>().ok().filter(|&seq| seq > 0)?;
     let stored = serde_json::from_str::<StoredPayload>(json_raw).ok()?;
     Some(TopicEvent {
         seq,
+        epoch: epoch.map(str::to_owned),
         name: stored.name,
         payload: stored.payload,
     })
 }
 
-fn replay_from_snapshot(current_seq: u64, entries: &[String], after: u64, limit: usize) -> Replay {
+fn replay_from_snapshot(
+    current_seq: u64,
+    current_epoch: Option<&str>,
+    entries: &[String],
+    after: u64,
+    client_epoch: Option<&str>,
+    limit: usize,
+) -> Replay {
+    let epoch = current_epoch
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned);
+    if client_epoch.is_some() && epoch.as_deref() != client_epoch {
+        return Replay {
+            events: Vec::new(),
+            lagged: true,
+            epoch,
+        };
+    }
     let mut events = Vec::new();
     let mut first = None;
     let mut last = None;
     for entry in entries {
-        let Some(event) = decode_entry(entry) else {
+        let Some(event) = decode_entry(entry, epoch.as_deref()) else {
             continue;
         };
         first.get_or_insert(event.seq);
@@ -119,10 +151,15 @@ fn replay_from_snapshot(current_seq: u64, entries: &[String], after: u64, limit:
         return Replay {
             events: Vec::new(),
             lagged: true,
+            epoch,
         };
     }
     if after == highest {
-        return Replay::default();
+        return Replay {
+            events: Vec::new(),
+            lagged: false,
+            epoch,
+        };
     }
     let truncated = match first {
         Some(first) => first > 1 && after < first - 1,
@@ -136,156 +173,114 @@ fn replay_from_snapshot(current_seq: u64, entries: &[String], after: u64, limit:
     Replay {
         events,
         lagged: truncated || more,
+        epoch,
     }
 }
 
 impl ReliablePush for RedisPush {
     fn append(
         &self,
-        _ctx: AppCtx,
+        ctx: AppCtx,
         topic: String,
         name: String,
         payload: Value,
     ) -> BoxFuture<'static, Result<u64, AppErr>> {
+        let future = self.append_with_epoch(ctx, topic, name, payload);
+        Box::pin(async move { Ok(future.await?.0) })
+    }
+
+    fn append_with_epoch(
+        &self,
+        _ctx: AppCtx,
+        topic: String,
+        name: String,
+        payload: Value,
+    ) -> BoxFuture<'static, Result<(u64, Option<String>), AppErr>> {
         let pool = self.pool.clone();
-        let (seq_key, log_key) = (self.seq_key(&topic), self.log_key(&topic));
+        let (seq_key, log_key, epoch_key) = (
+            self.seq_key(&topic),
+            self.log_key(&topic),
+            self.epoch_key(&topic),
+        );
         let retention = self.retention;
         let ttl_secs = self.ttl_secs;
+        let candidate_epoch = super::new_epoch();
         Box::pin(async move {
             let entry = encode_payload(name, payload)?;
-            let seq: u64 = pool
+            let raw: Vec<String> = pool
                 .eval(
                     APPEND,
-                    vec![seq_key, log_key],
-                    vec![entry, retention.to_string(), ttl_secs.to_string()],
+                    vec![seq_key, log_key, epoch_key],
+                    vec![
+                        entry,
+                        retention.to_string(),
+                        ttl_secs.to_string(),
+                        candidate_epoch,
+                    ],
                 )
                 .await
                 .map_err(redis_error_of)?;
-            Ok(seq)
+            let seq = raw
+                .first()
+                .and_then(|value| value.parse::<u64>().ok())
+                .ok_or_else(|| {
+                    AppErr::internal("reliable_push Redis APPEND returned invalid seq")
+                })?;
+            let epoch = raw.get(1).filter(|value| !value.is_empty()).cloned();
+            Ok((seq, epoch))
         })
     }
 
     fn replay(
         &self,
-        _ctx: AppCtx,
+        ctx: AppCtx,
         topic: String,
         after: u64,
         limit: usize,
     ) -> BoxFuture<'static, Result<Replay, AppErr>> {
+        self.replay_with_epoch(ctx, topic, after, None, limit)
+    }
+
+    fn replay_with_epoch(
+        &self,
+        _ctx: AppCtx,
+        topic: String,
+        after: u64,
+        epoch: Option<String>,
+        limit: usize,
+    ) -> BoxFuture<'static, Result<Replay, AppErr>> {
         let pool = self.pool.clone();
-        let (seq_key, log_key) = (self.seq_key(&topic), self.log_key(&topic));
+        let (seq_key, log_key, epoch_key) = (
+            self.seq_key(&topic),
+            self.log_key(&topic),
+            self.epoch_key(&topic),
+        );
         Box::pin(async move {
             let raw: Vec<String> = pool
-                .eval(REPLAY, vec![seq_key, log_key], Vec::<String>::new())
+                .eval(
+                    REPLAY,
+                    vec![seq_key, log_key, epoch_key],
+                    Vec::<String>::new(),
+                )
                 .await
                 .map_err(redis_error_of)?;
             let current_seq = raw
                 .first()
                 .and_then(|head| head.parse::<u64>().ok())
                 .unwrap_or(0);
-            let entries = raw.get(1..).unwrap_or_default();
-            Ok(replay_from_snapshot(current_seq, entries, after, limit))
+            let current_epoch = raw.get(1).map(String::as_str);
+            let entries = raw.get(2..).unwrap_or_default();
+            Ok(replay_from_snapshot(
+                current_seq,
+                current_epoch,
+                entries,
+                after,
+                epoch.as_deref(),
+                limit,
+            ))
         })
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn item(seq: u64, n: u64) -> String {
-        let body = encode_payload("Msg".to_owned(), json!({ "n": n })).unwrap();
-        format!("{seq}:{body}")
-    }
-
-    #[test]
-    fn encoded_entries_preserve_real_seq_and_legacy_entries_are_skipped() {
-        let legacy = r#"{"seq":0,"name":"Old","payload":{"n":1}}"#.to_owned();
-        let entries = vec![legacy, item(3, 30), item(4, 40), item(5, 50)];
-
-        let from_zero = replay_from_snapshot(5, &entries, 0, 10);
-        assert!(from_zero.lagged, "seq 1 and 2 were trimmed");
-        assert_eq!(
-            from_zero.events.iter().map(|e| e.seq).collect::<Vec<_>>(),
-            vec![3, 4, 5]
-        );
-
-        let caught_up = replay_from_snapshot(5, &entries, 2, 10);
-        assert!(!caught_up.lagged);
-        assert_eq!(
-            caught_up.events.iter().map(|e| e.seq).collect::<Vec<_>>(),
-            vec![3, 4, 5]
-        );
-
-        let partial = replay_from_snapshot(5, &entries, 3, 1);
-        assert!(partial.lagged, "cut by limit");
-        assert_eq!(partial.events.len(), 1);
-        assert_eq!(partial.events[0].seq, 4);
-    }
-
-    #[test]
-    fn resume_from_past_latest_and_reset_topic_report_lagged() {
-        let entries = vec![item(3, 30), item(4, 40)];
-        for cursor in [5, 100, u64::MAX] {
-            let past = replay_from_snapshot(4, &entries, cursor, 10);
-            assert!(past.lagged, "cursor {cursor} > latest 4 must lag");
-            assert!(past.events.is_empty());
-        }
-
-        let reset = replay_from_snapshot(0, &[], 1, 10);
-        assert!(reset.lagged, "latest == 0 with resume_from > 0 must lag");
-        assert!(reset.events.is_empty());
-
-        let only_legacy = vec![r#"{"seq":0,"name":"Old","payload":null}"#.to_owned()];
-        let gap = replay_from_snapshot(2, &only_legacy, 0, 10);
-        assert!(
-            gap.lagged,
-            "seq_key advanced while valid log items are gone"
-        );
-        assert!(gap.events.is_empty());
-
-        let fresh = replay_from_snapshot(0, &[], 0, 10);
-        assert!(!fresh.lagged);
-        assert!(fresh.events.is_empty());
-    }
-
-    #[test]
-    fn redis_ttl_seconds_clamps_subsecond_durations_to_one_second() {
-        assert_eq!(ttl_to_redis_secs(Duration::from_millis(250)), 1);
-        assert_eq!(ttl_to_redis_secs(Duration::from_secs(300)), 300);
-        assert_eq!(ttl_to_redis_secs(Duration::from_secs(86_400)), 86_400);
-    }
-
-    /// 按 Redis Cluster 规范提取首个非空 `{...}` hash tag。
-    fn cluster_hash_tag(key: &str) -> Option<&str> {
-        let start = key.find('{')? + 1;
-        let end = key[start..].find('}')?;
-        (end > 0).then_some(&key[start..start + end])
-    }
-
-    #[test]
-    fn seq_and_log_keys_share_identical_cluster_hash_tag_for_any_topic() {
-        let topics = [
-            "orders",
-            "room:42",
-            "",
-            "a{b}c",
-            "}leading{trailing}",
-            "percent%7Bescaped%7D",
-        ];
-        let mut seen_seq = std::collections::BTreeSet::new();
-        for topic in topics {
-            let seq = seq_key_for("kxed:push:", topic);
-            let log = log_key_for("kxed:push:", topic);
-            assert_ne!(seq, log);
-            let seq_tag = cluster_hash_tag(&seq).expect("seq_key must have non-empty hash tag");
-            let log_tag = cluster_hash_tag(&log).expect("log_key must have non-empty hash tag");
-            assert_eq!(seq_tag, log_tag, "topic `{topic}` must map to same slot");
-            assert!(
-                seen_seq.insert(seq),
-                "distinct topic `{topic}` must not collide"
-            );
-        }
-    }
-}
+mod tests;

@@ -59,6 +59,7 @@ impl TopicBus for ResetTopicBus {
     ) -> BoxFuture<'static, Result<EventStream, AppErr>> {
         let ev = TopicEvent {
             seq: 1,
+            epoch: None,
             name: "ResettableEvent".to_owned(),
             payload: json!({ "id": 7 }),
         };
@@ -92,6 +93,7 @@ impl ReliablePush for ResetPush {
         Box::pin(std::future::ready(Ok(Replay {
             events: Vec::new(),
             lagged,
+            epoch: None,
         })))
     }
 }

@@ -33,6 +33,8 @@ pub struct TopicMessage {
     pub payload: Value,
     #[serde(default)]
     pub seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epoch: Option<String>,
 }
 
 impl TopicMessage {
@@ -176,6 +178,8 @@ impl Forward {
             body: Value,
             #[serde(default)]
             seq: u64,
+            #[serde(default)]
+            epoch: Option<String>,
         }
         let ConnectionFrame::Shared(frame @ ClientFrame::Event { .. }) = frame else {
             return None;
@@ -187,6 +191,7 @@ impl Forward {
             name: envelope.kind,
             payload: envelope.body,
             seq: envelope.seq,
+            epoch: envelope.epoch,
         })
     }
 }

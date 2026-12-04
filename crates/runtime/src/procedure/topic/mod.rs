@@ -85,10 +85,11 @@ pub const TOPIC_LAGGED: &str = "topic_lagged";
 /// 一次续订至多补发的条数，超过时同样按 `topic_lagged` 让客户端重取快照。
 pub const REPLAY_LIMIT: usize = 1024;
 
-/// topic 上的一条事件：`name` 是契约里的事件名，`payload` 是它的 JSON；`seq` 是可靠订阅的序号，普通投递为 0。
+/// topic 上的一条事件：`name` 是契约里的事件名，`payload` 是它的 JSON；`seq` 是可靠订阅的序号，普通投递为 0；`epoch` 是可靠订阅的主题代际标识。
 #[derive(Clone, Debug, PartialEq)]
 pub struct TopicEvent {
     pub seq: u64,
+    pub epoch: Option<String>,
     pub name: String,
     pub payload: Value,
 }
@@ -123,6 +124,18 @@ pub trait ReliablePush: Send + Sync {
         payload: Value,
     ) -> BoxFuture<'static, Result<u64, AppErr>>;
 
+    /// 分配 topic 的下一个序号并返回当前主题代际 `epoch`；默认委托 [`Self::append`] 并返回 `(seq, None)`。
+    fn append_with_epoch(
+        &self,
+        ctx: AppCtx,
+        topic: String,
+        name: String,
+        payload: Value,
+    ) -> BoxFuture<'static, Result<(u64, Option<String>), AppErr>> {
+        let future = self.append(ctx, topic, name, payload);
+        Box::pin(async move { Ok((future.await?, None)) })
+    }
+
     /// 补发 `after` 之后的至多 `limit` 条；`lagged` 表示保留期已经丢掉更早的序号。
     fn replay(
         &self,
@@ -131,6 +144,20 @@ pub trait ReliablePush: Send + Sync {
         after: u64,
         limit: usize,
     ) -> BoxFuture<'static, Result<Replay, AppErr>>;
+
+    /// 带主题代际校验的补发：若调用方提供 `epoch` 且与当前主题代际不一致，无论 `after` 大小如何均返回 `lagged = true`；
+    /// 默认委托 [`Self::replay`]。
+    fn replay_with_epoch(
+        &self,
+        ctx: AppCtx,
+        topic: String,
+        after: u64,
+        epoch: Option<String>,
+        limit: usize,
+    ) -> BoxFuture<'static, Result<Replay, AppErr>> {
+        let _ = epoch;
+        self.replay(ctx, topic, after, limit)
+    }
 }
 
 /// 一次补发的结果。
@@ -138,6 +165,7 @@ pub trait ReliablePush: Send + Sync {
 pub struct Replay {
     pub events: Vec<TopicEvent>,
     pub lagged: bool,
+    pub epoch: Option<String>,
 }
 
 /// 宿主在 `build` 阶段放进 `AppState`；没有它时 `delivery = reliable` 的订阅启动失败。
@@ -207,7 +235,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPublish for C {
                     "ctx.publish needs a TopicBus; the host registers one in build",
                 ));
             };
-            let seq = if declaration.delivery == super::Delivery::Reliable {
+            let (seq, epoch) = if declaration.delivery == super::Delivery::Reliable {
                 let Some(reliable) = ctx.state::<SharedReliablePush>() else {
                     return Err(AppErr::wiring(
                         "delivery = reliable needs the `reliable-push` feature and ReliablePushPlugin",
@@ -215,13 +243,22 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPublish for C {
                 };
                 reliable
                     .inner()
-                    .append(ctx.clone(), topic.clone(), name.clone(), payload.clone())
+                    .append_with_epoch(ctx.clone(), topic.clone(), name.clone(), payload.clone())
                     .await?
             } else {
-                0
+                (0, None)
             };
             bus.inner()
-                .publish(ctx.clone(), topic, TopicEvent { seq, name, payload })
+                .publish(
+                    ctx.clone(),
+                    topic,
+                    TopicEvent {
+                        seq,
+                        epoch,
+                        name,
+                        payload,
+                    },
+                )
                 .await
         })
     }

@@ -36,8 +36,8 @@ fn event_stream(
         let encoded = encode_frame(&frame);
         let data = serde_json::to_string(&encoded).unwrap_or_else(|_| "{}".to_owned());
         let mut event = Event::default().event(frame.kind()).data(data);
-        if let Some(seq) = frame.seq() {
-            event = event.id(seq.to_string());
+        if let Some(cursor) = frame.cursor() {
+            event = event.id(cursor);
         }
         Ok(event)
     })

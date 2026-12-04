@@ -37,6 +37,9 @@ pub enum ClientFrame {
         /// `delivery = reliable` 的订阅重连时，客户端已经收到的最后一个序号。
         #[serde(default)]
         resume_from: Option<u64>,
+        /// `delivery = reliable` 的订阅重连时，客户端持有的主题代际标识（可选）。
+        #[serde(default)]
+        resume_epoch: Option<String>,
     },
     Cancel {
         corr: u64,
@@ -57,6 +60,9 @@ pub fn encode(corr: u64, frame: &Frame) -> String {
     }
     if let Some(seq) = frame.seq() {
         body.insert("seq".to_owned(), Value::from(seq));
+    }
+    if let Some(epoch) = frame.epoch() {
+        body.insert("epoch".to_owned(), Value::from(epoch));
     }
     Value::Object(body).to_string()
 }

@@ -20,6 +20,25 @@ use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use kxed_runtime::procedure::{ReliablePush, SharedReliablePush};
 use std::sync::Arc;
 
+/// 为新建或重建的主题生成稳定、非空、仅含小写十六进制字符的 16 字节代际标识。
+pub(crate) fn new_epoch() -> String {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::UNIX_EPOCH;
+
+    static COUNTER: AtomicU64 = AtomicU64::new(1);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = kxed_core::clock::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0_u128, |elapsed| elapsed.as_nanos());
+    let mut hasher = RandomState::new().build_hasher();
+    hasher.write_u64(seq);
+    hasher.write_u128(nanos);
+    hasher.write_u32(std::process::id());
+    format!("{:016x}", hasher.finish())
+}
+
 const PROCESS_LOCAL_MEMORY: &str = "reliable_push.backend = \"memory\" numbers and buffers events per process, so clients reconnecting to another node cannot resume by seq; set reliable_push.backend = \"redis\" with RedisPlugin (facade feature reliable-push-redis) or reliable_push.backend = \"database\" with shared SeaOrmPlugin (facade feature reliable-push-sql), or set fabric.allow_process_local = [\"reliable_push\"]";
 #[cfg(feature = "reliable-push-sql")]
 const PROCESS_LOCAL_DATABASE: &str = "reliable_push.backend = \"database\" points at an in-memory SQLite database, so clients reconnecting to another node cannot resume by seq; use PostgreSQL/MySQL/TiDB, switch to reliable_push.backend = \"redis\", or set fabric.allow_process_local = [\"reliable_push\"]";
@@ -178,14 +197,16 @@ impl Plugin for ReliablePushPlugin {
                         }
                     }
                     let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
+                    let namespace = ctx
+                        .config::<kxed_core::crypto::AppConfig>()?
+                        .namespace("kxed");
                     sql::SqlPush::migrate(&database).await.map_err(|error| {
                         PluginError::context("reliable_push table migration", error)
                     })?;
-                    Arc::new(sql::SqlPush::new(
-                        (*database).clone(),
-                        config.retention,
-                        config.ttl,
-                    ))
+                    Arc::new(
+                        sql::SqlPush::new((*database).clone(), config.retention, config.ttl)
+                            .with_namespace(namespace),
+                    )
                 }
                 #[cfg(not(feature = "reliable-push-sql"))]
                 {

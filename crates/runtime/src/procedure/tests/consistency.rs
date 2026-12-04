@@ -284,11 +284,13 @@ impl TopicBus for RacyTopicBus {
         Box::pin(std::future::ready(Ok(futures_util::stream::iter([
             Ok(TopicEvent {
                 seq: 1,
+                epoch: None,
                 name: "CursorEvent".to_owned(),
                 payload: json!({ "n": 1 }),
             }),
             Ok(TopicEvent {
                 seq: 2,
+                epoch: None,
                 name: "CursorEvent".to_owned(),
                 payload: json!({ "n": 2 }),
             }),

@@ -2,6 +2,9 @@
 
 mod events;
 mod input;
+mod request;
+
+pub use request::CallRequest;
 
 use super::registry::{find_visible, plugin_builtins_active};
 use super::{
@@ -78,76 +81,6 @@ impl Capabilities {
     }
 }
 
-/// 一次调用：名字、JSON input 与传输带来的元信息。
-#[derive(Clone, Debug)]
-pub struct CallRequest {
-    pub name: String,
-    pub input: Value,
-    pub meta: CallMeta,
-    /// `delivery = reliable` 的订阅断线重连时，客户端已经收到的最后一个序号。
-    pub resume_from: Option<u64>,
-    input_omitted: bool,
-    dry_run: bool,
-    expected_version: Option<i64>,
-}
-
-impl CallRequest {
-    pub fn new(name: impl Into<String>, input: Value) -> Self {
-        Self {
-            name: name.into(),
-            input,
-            meta: CallMeta::default(),
-            resume_from: None,
-            input_omitted: false,
-            dry_run: false,
-            expected_version: None,
-        }
-    }
-
-    /// 标记调用方省略了入参（空体或缺省字段），仅此时允许对非空对象入参补 `{}`。
-    #[must_use]
-    pub fn with_omitted_input(mut self, omitted: bool) -> Self {
-        self.input_omitted = omitted;
-        self
-    }
-
-    #[must_use]
-    pub fn with_meta(mut self, meta: CallMeta) -> Self {
-        self.meta = meta;
-        self
-    }
-
-    #[must_use]
-    pub fn resume_from(mut self, seq: Option<u64>) -> Self {
-        self.resume_from = seq;
-        self
-    }
-
-    /// 标记本次调用在 `dry_run` 演练预览模式下执行。
-    #[must_use]
-    pub fn with_dry_run(mut self, dry_run: bool) -> Self {
-        self.dry_run = dry_run;
-        self
-    }
-
-    /// 透传调用方期望的乐观锁版本号。
-    #[must_use]
-    pub fn with_expected_version(mut self, version: Option<i64>) -> Self {
-        self.expected_version = version;
-        self
-    }
-
-    /// 读取本次调用是否请求 `dry_run` 预览。
-    pub fn is_dry_run(&self) -> bool {
-        self.dry_run
-    }
-
-    /// 读取本次调用携带的期望版本号。
-    pub fn expected_version(&self) -> Option<i64> {
-        self.expected_version
-    }
-}
-
 /// 一条连接或一次请求的会话：持有来源、待核对凭据与传输能力。身份由 ctx 携带时 `credential` 为 None。
 #[derive(Clone)]
 pub struct Session {
@@ -199,6 +132,7 @@ impl Session {
         };
         let events = input.clone();
         let resume_from = request.resume_from;
+        let resume_epoch = request.resume_epoch;
         match (registration.call)(self.ctx.clone(), caller, input).await? {
             WireOutput::Stream(stream) => {
                 let stream = events::merge(
@@ -207,6 +141,7 @@ impl Session {
                     registration.descriptor,
                     &events,
                     resume_from,
+                    resume_epoch,
                 )
                 .await?;
                 Ok(WireOutput::Stream(self.guard(stream).await?))

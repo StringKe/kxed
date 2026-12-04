@@ -39,6 +39,8 @@ enum ClientFrame {
         confirmation: Option<String>,
         #[serde(default)]
         resume_from: Option<u64>,
+        #[serde(default)]
+        resume_epoch: Option<String>,
     },
     Cancel {
         corr: u64,
@@ -91,6 +93,7 @@ pub(crate) async fn serve(mut socket: Tcp) -> Result<(), AppErr> {
                     api_version,
                     confirmation,
                     resume_from,
+                    resume_epoch,
                 } => {
                     calls.retain(|_, task| !task.is_finished());
                     if calls.contains_key(&corr) {
@@ -131,7 +134,8 @@ pub(crate) async fn serve(mut socket: Tcp) -> Result<(), AppErr> {
                     };
                     let request = CallRequest::new(name, input)
                         .with_meta(meta)
-                        .resume_from(resume_from);
+                        .resume_from(resume_from)
+                        .resume_epoch(resume_epoch);
                     calls.insert(
                         corr,
                         tokio::spawn(run_call(Arc::clone(&sink), session, corr, request)),
@@ -227,6 +231,9 @@ fn encode(corr: u64, frame: &Frame) -> Result<Bytes, AppErr> {
     }
     if let Some(seq) = frame.seq() {
         body.insert("seq".to_owned(), Value::from(seq));
+    }
+    if let Some(epoch) = frame.epoch() {
+        body.insert("epoch".to_owned(), Value::from(epoch));
     }
     let out = kxed_core::__private::encode_cbor_into(
         &Value::Object(body),

@@ -108,11 +108,12 @@ impl<T> std::fmt::Debug for Streamed<T> {
     }
 }
 
-/// 流元素：`value` 是元素本身，`seq` 是可靠订阅的发布序号，普通流为 0。
+/// 流元素：`value` 是元素本身，`seq` 是可靠订阅的发布序号，普通流为 0；`epoch` 是可靠订阅的主题代际标识。
 #[derive(Clone, Debug, PartialEq)]
 pub struct WireItem {
     pub value: Value,
     pub seq: u64,
+    pub epoch: Option<String>,
 }
 
 /// 对外入口拿到的结果：一个值，或逐个元素的流。
@@ -214,7 +215,13 @@ where
         Ok(WireOutput::Stream(
             self.for_kind(kind)
                 .map(|item| {
-                    item.and_then(|value| encode(&value).map(|value| WireItem { value, seq: 0 }))
+                    item.and_then(|value| {
+                        encode(&value).map(|value| WireItem {
+                            value,
+                            seq: 0,
+                            epoch: None,
+                        })
+                    })
                 })
                 .boxed(),
         ))

@@ -80,11 +80,13 @@ impl TopicBus for Feeding {
         Box::pin(std::future::ready(Ok(futures_util::stream::iter([
             Ok(TopicEvent {
                 seq: 0,
+                epoch: None,
                 name: "NoteChanged".to_owned(),
                 payload: serde_json::json!({ "id": 42 }),
             }),
             Ok(TopicEvent {
                 seq: 0,
+                epoch: None,
                 name: "SomethingElse".to_owned(),
                 payload: serde_json::json!({ "id": 7 }),
             }),

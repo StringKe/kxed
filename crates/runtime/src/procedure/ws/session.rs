@@ -47,6 +47,7 @@ pub(crate) async fn serve(mut ws: Ws, capabilities: Capabilities) -> Result<(), 
                 api_version,
                 confirmation,
                 resume_from,
+                resume_epoch,
             } => {
                 calls.retain(|_, task| !task.is_finished());
                 if calls.contains_key(&corr) {
@@ -95,7 +96,8 @@ pub(crate) async fn serve(mut ws: Ws, capabilities: Capabilities) -> Result<(), 
                 let request = CallRequest::new(name, input)
                     .with_omitted_input(input_omitted)
                     .with_meta(meta)
-                    .resume_from(resume_from);
+                    .resume_from(resume_from)
+                    .resume_epoch(resume_epoch);
                 let task = tokio::spawn(run_call(Arc::clone(&sink), session, corr, request));
                 calls.insert(corr, task);
             }

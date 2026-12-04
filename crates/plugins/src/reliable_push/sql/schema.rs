@@ -16,7 +16,7 @@ const PG_DDL_LOCK_KEY: (i32, i32) = (1_803_052_388, 1_886_745_448);
 /// 结构完整时只读探测目录跳过 DDL；PostgreSQL 下通过 advisory lock 串行建表避免并发目录冲突。
 pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), DbErr> {
     let probes = [
-        "SELECT topic, latest_seq, updated_at FROM kxed_reliable_push_topics WHERE 1 = 0",
+        "SELECT topic, latest_seq, epoch, updated_at FROM kxed_reliable_push_topics WHERE 1 = 0",
         "SELECT topic, seq, name, payload, expires_at FROM kxed_reliable_push_events WHERE 1 = 0",
     ];
     let sql_dialect = dialect(database).await?;
@@ -40,6 +40,7 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect) -> Vec<String> {
             "CREATE TABLE IF NOT EXISTS {TOPICS_TABLE} (\
                 topic VARCHAR(512) NOT NULL PRIMARY KEY, \
                 latest_seq BIGINT NOT NULL DEFAULT 0, \
+                epoch VARCHAR(64) NOT NULL DEFAULT '', \
                 updated_at BIGINT NOT NULL\
             ){MYSQL_OPTIONS}"
         )
@@ -48,6 +49,7 @@ pub(crate) fn create_statements(sql_dialect: SqlDialect) -> Vec<String> {
             "CREATE TABLE IF NOT EXISTS {TOPICS_TABLE} (\
                 topic TEXT NOT NULL PRIMARY KEY, \
                 latest_seq BIGINT NOT NULL DEFAULT 0, \
+                epoch TEXT NOT NULL DEFAULT '', \
                 updated_at BIGINT NOT NULL\
             )"
         )
@@ -91,6 +93,15 @@ async fn execute_create(
 ) -> Result<(), DbErr> {
     for statement in create_statements(sql_dialect) {
         connection.execute_unprepared(&statement).await?;
+    }
+    let epoch_probe = format!("SELECT epoch FROM {TOPICS_TABLE} WHERE 1 = 0");
+    if connection.execute_unprepared(&epoch_probe).await.is_err() {
+        let alter = if sql_dialect.is_mysql_family() {
+            format!("ALTER TABLE {TOPICS_TABLE} ADD COLUMN epoch VARCHAR(64) NOT NULL DEFAULT ''")
+        } else {
+            format!("ALTER TABLE {TOPICS_TABLE} ADD COLUMN epoch TEXT NOT NULL DEFAULT ''")
+        };
+        connection.execute_unprepared(&alter).await?;
     }
     Ok(())
 }

@@ -1,12 +1,13 @@
 //! SQL 可靠推送后端：复用 `SeaOrmPlugin` 连接池，兼容 SQLite / PostgreSQL / MySQL / TiDB。
 
+mod replay;
 mod schema;
 
 pub use schema::reliable_push_migrations;
 
 use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr, StatusCode};
-use kxed_runtime::procedure::{ReliablePush, Replay, TopicEvent};
+use kxed_runtime::procedure::{ReliablePush, Replay};
 use schema::{EVENTS_TABLE, TOPICS_TABLE};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement, TransactionTrait,
@@ -19,6 +20,7 @@ use std::time::{Duration, UNIX_EPOCH};
 #[derive(Clone)]
 pub struct SqlPush {
     database: DatabaseConnection,
+    namespace: String,
     retention: usize,
     ttl_ms: i64,
 }
@@ -28,6 +30,7 @@ impl std::fmt::Debug for SqlPush {
         formatter
             .debug_struct("SqlPush")
             .field("backend", &self.database.get_database_backend())
+            .field("namespace", &self.namespace)
             .field("retention", &self.retention)
             .field("ttl_ms", &self.ttl_ms)
             .finish()
@@ -35,18 +38,36 @@ impl std::fmt::Debug for SqlPush {
 }
 
 impl SqlPush {
-    /// 基于已连接的 [`DatabaseConnection`] 构造 SQL 可靠推送存储。
+    /// 基于已连接的 [`DatabaseConnection`] 构造 SQL 可靠推送存储，默认使用 `"kxed"` 命名空间。
     pub fn new(database: DatabaseConnection, retention: usize, ttl: Duration) -> Self {
         Self {
             database,
+            namespace: "kxed".to_owned(),
             retention: retention.max(1),
             ttl_ms: duration_ms(ttl).max(1),
         }
     }
 
+    /// 设置应用级命名空间（通常来自 `AppConfig::namespace("kxed")`），使共享库中的不同应用互不串读。
+    #[must_use]
+    pub fn with_namespace(mut self, namespace: impl Into<String>) -> Self {
+        let raw = namespace.into();
+        let trimmed = raw.trim();
+        self.namespace = if trimmed.is_empty() {
+            "kxed".to_owned()
+        } else {
+            trimmed.to_owned()
+        };
+        self
+    }
+
     /// 幂等创建 `kxed_reliable_push_topics` 与 `kxed_reliable_push_events` 表及索引。
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), DbErr> {
         schema::migrate(database).await
+    }
+
+    fn scoped_topic(&self, topic: &str) -> String {
+        format!("{}:{topic}", self.namespace)
     }
 
     async fn append_at(
@@ -55,55 +76,82 @@ impl SqlPush {
         name: String,
         payload: Value,
         now_ms: i64,
-    ) -> Result<u64, AppErr> {
+    ) -> Result<(u64, String), AppErr> {
+        let storage_topic = self.scoped_topic(&topic);
+        let candidate_epoch = super::new_epoch();
         let payload_json = serde_json::to_string(&payload).map_err(AppErr::internal)?;
         let backend = self.database.get_database_backend();
         let expires_at = now_ms.saturating_add(self.ttl_ms);
         let txn = self.database.begin().await.map_err(storage_error)?;
 
-        let seq_i64: i64 = if backend == DbBackend::MySql {
+        let (seq_i64, epoch): (i64, String) = if backend == DbBackend::MySql {
             let upsert_sql = format!(
-                "INSERT INTO {TOPICS_TABLE} (topic, latest_seq, updated_at) \
-                 VALUES (?, 1, ?) \
-                 ON DUPLICATE KEY UPDATE latest_seq = latest_seq + 1, updated_at = ?"
+                "INSERT INTO {TOPICS_TABLE} (topic, latest_seq, epoch, updated_at) \
+                 VALUES (?, 1, ?, ?) \
+                 ON DUPLICATE KEY UPDATE \
+                 latest_seq = latest_seq + 1, \
+                 epoch = CASE WHEN epoch = '' THEN ? ELSE epoch END, \
+                 updated_at = ?"
             );
             txn.execute_raw(bind_statement(
                 backend,
                 &upsert_sql,
-                vec![topic.clone().into(), now_ms.into(), now_ms.into()],
+                vec![
+                    storage_topic.clone().into(),
+                    candidate_epoch.clone().into(),
+                    now_ms.into(),
+                    candidate_epoch.into(),
+                    now_ms.into(),
+                ],
             ))
             .await
             .map_err(storage_error)?;
 
-            let select_sql = format!("SELECT latest_seq FROM {TOPICS_TABLE} WHERE topic = ?");
+            let select_sql =
+                format!("SELECT latest_seq, epoch FROM {TOPICS_TABLE} WHERE topic = ?");
             let row = txn
                 .query_one_raw(bind_statement(
                     backend,
                     &select_sql,
-                    vec![topic.clone().into()],
+                    vec![storage_topic.clone().into()],
                 ))
                 .await
                 .map_err(storage_error)?
                 .ok_or_else(|| AppErr::internal("reliable_push topic row disappeared"))?;
-            row.try_get_by_index::<i64>(0).map_err(storage_error)?
+            (
+                row.try_get_by_index::<i64>(0).map_err(storage_error)?,
+                row.try_get_by_index::<String>(1).map_err(storage_error)?,
+            )
         } else {
             let upsert_sql = format!(
-                "INSERT INTO {TOPICS_TABLE} (topic, latest_seq, updated_at) \
-                 VALUES (?, 1, ?) \
+                "INSERT INTO {TOPICS_TABLE} (topic, latest_seq, epoch, updated_at) \
+                 VALUES (?, 1, ?, ?) \
                  ON CONFLICT(topic) DO UPDATE \
-                 SET latest_seq = {TOPICS_TABLE}.latest_seq + 1, updated_at = excluded.updated_at \
-                 RETURNING latest_seq"
+                 SET latest_seq = {TOPICS_TABLE}.latest_seq + 1, \
+                     epoch = CASE \
+                         WHEN {TOPICS_TABLE}.epoch = '' THEN excluded.epoch \
+                         ELSE {TOPICS_TABLE}.epoch \
+                     END, \
+                     updated_at = excluded.updated_at \
+                 RETURNING latest_seq, epoch"
             );
             let row = txn
                 .query_one_raw(bind_statement(
                     backend,
                     &upsert_sql,
-                    vec![topic.clone().into(), now_ms.into()],
+                    vec![
+                        storage_topic.clone().into(),
+                        candidate_epoch.into(),
+                        now_ms.into(),
+                    ],
                 ))
                 .await
                 .map_err(storage_error)?
                 .ok_or_else(|| AppErr::internal("reliable_push upsert returned no row"))?;
-            row.try_get_by_index::<i64>(0).map_err(storage_error)?
+            (
+                row.try_get_by_index::<i64>(0).map_err(storage_error)?,
+                row.try_get_by_index::<String>(1).map_err(storage_error)?,
+            )
         };
 
         let insert_event_sql = format!(
@@ -114,7 +162,7 @@ impl SqlPush {
             backend,
             &insert_event_sql,
             vec![
-                topic.clone().into(),
+                storage_topic.clone().into(),
                 seq_i64.into(),
                 name.into(),
                 payload_json.into(),
@@ -131,125 +179,13 @@ impl SqlPush {
         txn.execute_raw(bind_statement(
             backend,
             &prune_sql,
-            vec![topic.into(), cutoff.into(), now_ms.into()],
+            vec![storage_topic.into(), cutoff.into(), now_ms.into()],
         ))
         .await
         .map_err(storage_error)?;
 
         txn.commit().await.map_err(storage_error)?;
-        Ok(seq)
-    }
-
-    async fn replay_at(
-        &self,
-        topic: &str,
-        after: u64,
-        limit: usize,
-        now_ms: i64,
-    ) -> Result<Replay, AppErr> {
-        let backend = self.database.get_database_backend();
-        let topic_sql = format!("SELECT latest_seq FROM {TOPICS_TABLE} WHERE topic = ?");
-        let Some(topic_row) = self
-            .database
-            .query_one_raw(bind_statement(
-                backend,
-                &topic_sql,
-                vec![topic.to_owned().into()],
-            ))
-            .await
-            .map_err(storage_error)?
-        else {
-            return Ok(if after > 0 {
-                Replay {
-                    events: Vec::new(),
-                    lagged: true,
-                }
-            } else {
-                Replay::default()
-            });
-        };
-
-        let latest_i64 = topic_row
-            .try_get_by_index::<i64>(0)
-            .map_err(storage_error)?;
-        let latest = u64::try_from(latest_i64).unwrap_or(0);
-        if after > latest {
-            return Ok(Replay {
-                events: Vec::new(),
-                lagged: true,
-            });
-        }
-        if after == latest {
-            return Ok(Replay::default());
-        }
-
-        let first_sql =
-            format!("SELECT MIN(seq) FROM {EVENTS_TABLE} WHERE topic = ? AND expires_at > ?");
-        let first_row = self
-            .database
-            .query_one_raw(bind_statement(
-                backend,
-                &first_sql,
-                vec![topic.to_owned().into(), now_ms.into()],
-            ))
-            .await
-            .map_err(storage_error)?;
-        let first = first_row
-            .and_then(|row| row.try_get_by_index::<Option<i64>>(0).ok().flatten())
-            .and_then(|seq| u64::try_from(seq).ok());
-
-        let mut events = Vec::new();
-        if limit > 0 {
-            let after_i64 = i64::try_from(after).unwrap_or(i64::MAX);
-            let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
-            let events_sql = format!(
-                "SELECT seq, name, payload FROM {EVENTS_TABLE} \
-                 WHERE topic = ? AND seq > ? AND expires_at > ? \
-                 ORDER BY seq ASC LIMIT ?"
-            );
-            let rows = self
-                .database
-                .query_all_raw(bind_statement(
-                    backend,
-                    &events_sql,
-                    vec![
-                        topic.to_owned().into(),
-                        after_i64.into(),
-                        now_ms.into(),
-                        limit_i64.into(),
-                    ],
-                ))
-                .await
-                .map_err(storage_error)?;
-            events.reserve(rows.len());
-            for row in rows {
-                let seq_i64 = row.try_get_by_index::<i64>(0).map_err(storage_error)?;
-                let name = row.try_get_by_index::<String>(1).map_err(storage_error)?;
-                let payload_raw = row.try_get_by_index::<String>(2).map_err(storage_error)?;
-                let payload =
-                    serde_json::from_str::<Value>(&payload_raw).map_err(AppErr::internal)?;
-                events.push(TopicEvent {
-                    seq: u64::try_from(seq_i64).unwrap_or(0),
-                    name,
-                    payload,
-                });
-            }
-        }
-
-        let highest = events.last().map_or(latest, |event| event.seq.max(latest));
-        let truncated = match first {
-            Some(first) => first > 1 && after < first - 1,
-            None => after < highest,
-        };
-        let more = if limit == 0 {
-            highest > after
-        } else {
-            events.len() == limit && events.last().is_some_and(|event| event.seq < highest)
-        };
-        Ok(Replay {
-            events,
-            lagged: truncated || more,
-        })
+        Ok((seq, epoch))
     }
 }
 
@@ -263,7 +199,22 @@ impl ReliablePush for SqlPush {
     ) -> BoxFuture<'static, Result<u64, AppErr>> {
         let store = self.clone();
         let now_ms = now_unix_ms();
-        Box::pin(async move { store.append_at(topic, name, payload, now_ms).await })
+        Box::pin(async move { Ok(store.append_at(topic, name, payload, now_ms).await?.0) })
+    }
+
+    fn append_with_epoch(
+        &self,
+        _ctx: AppCtx,
+        topic: String,
+        name: String,
+        payload: Value,
+    ) -> BoxFuture<'static, Result<(u64, Option<String>), AppErr>> {
+        let store = self.clone();
+        let now_ms = now_unix_ms();
+        Box::pin(async move {
+            let (seq, epoch) = store.append_at(topic, name, payload, now_ms).await?;
+            Ok((seq, Some(epoch)))
+        })
     }
 
     fn replay(
@@ -275,7 +226,24 @@ impl ReliablePush for SqlPush {
     ) -> BoxFuture<'static, Result<Replay, AppErr>> {
         let store = self.clone();
         let now_ms = now_unix_ms();
-        Box::pin(async move { store.replay_at(&topic, after, limit, now_ms).await })
+        Box::pin(async move { store.replay_at(&topic, after, None, limit, now_ms).await })
+    }
+
+    fn replay_with_epoch(
+        &self,
+        _ctx: AppCtx,
+        topic: String,
+        after: u64,
+        epoch: Option<String>,
+        limit: usize,
+    ) -> BoxFuture<'static, Result<Replay, AppErr>> {
+        let store = self.clone();
+        let now_ms = now_unix_ms();
+        Box::pin(async move {
+            store
+                .replay_at(&topic, after, epoch.as_deref(), limit, now_ms)
+                .await
+        })
     }
 }
 

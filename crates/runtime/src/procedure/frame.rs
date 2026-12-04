@@ -4,10 +4,14 @@ use super::WireOutput;
 use kxed_core::AppErr;
 use serde_json::Value;
 
-/// 一帧的三种形态。`Item` 带上可靠订阅的发布序号，普通流为 0。
+/// 一帧的三种形态。`Item` 带上可靠订阅的发布序号与主题代际，普通流为 0。
 #[derive(Clone, Debug, PartialEq)]
 pub enum Frame {
-    Item { value: Value, seq: u64 },
+    Item {
+        value: Value,
+        seq: u64,
+        epoch: Option<String>,
+    },
     Error(Box<AppErr>),
     Done,
 }
@@ -38,9 +42,30 @@ impl Frame {
             _ => None,
         }
     }
+
+    /// 可靠订阅的主题代际标识；普通帧或未启用代际时没有。
+    pub fn epoch(&self) -> Option<&str> {
+        match self {
+            Self::Item {
+                seq,
+                epoch: Some(epoch),
+                ..
+            } if *seq > 0 && !epoch.is_empty() => Some(epoch.as_str()),
+            _ => None,
+        }
+    }
+
+    /// SSE `id:` 游标：带 `epoch` 时为 `<epoch>:<seq>`，否则保持纯数字 `<seq>`。
+    pub fn cursor(&self) -> Option<String> {
+        let seq = self.seq()?;
+        Some(match self.epoch() {
+            Some(epoch) => format!("{epoch}:{seq}"),
+            None => seq.to_string(),
+        })
+    }
 }
 
-/// `{ "kind": .., "payload": .., "seq": .. }`；`done` 不带 `payload` 键，普通帧不带 `seq` 键，客户端按 `kind` 分支。
+/// `{ "kind": .., "payload": .., "seq": .., "epoch": .. }`；`done` 不带 `payload` 键，普通帧不带 `seq`/`epoch` 键，客户端按 `kind` 分支。
 pub fn encode(frame: &Frame) -> Value {
     let mut body = serde_json::Map::new();
     body.insert("kind".to_owned(), Value::String(frame.kind().to_owned()));
@@ -49,6 +74,9 @@ pub fn encode(frame: &Frame) -> Value {
     }
     if let Some(seq) = frame.seq() {
         body.insert("seq".to_owned(), Value::from(seq));
+    }
+    if let Some(epoch) = frame.epoch() {
+        body.insert("epoch".to_owned(), Value::from(epoch));
     }
     Value::Object(body)
 }
@@ -62,9 +90,15 @@ fn error_body(error: &AppErr) -> Value {
 pub fn frames(output: WireOutput) -> impl futures_util::Stream<Item = Frame> {
     use futures_util::StreamExt;
     match output {
-        WireOutput::Value(value) => {
-            futures_util::stream::iter([Frame::Item { value, seq: 0 }, Frame::Done]).boxed()
-        }
+        WireOutput::Value(value) => futures_util::stream::iter([
+            Frame::Item {
+                value,
+                seq: 0,
+                epoch: None,
+            },
+            Frame::Done,
+        ])
+        .boxed(),
         WireOutput::Stream(stream) => {
             futures_util::stream::unfold(Some(stream), |state| async move {
                 let mut stream = state?;
@@ -73,6 +107,7 @@ pub fn frames(output: WireOutput) -> impl futures_util::Stream<Item = Frame> {
                         Frame::Item {
                             value: item.value,
                             seq: item.seq,
+                            epoch: item.epoch,
                         },
                         Some(stream),
                     )),

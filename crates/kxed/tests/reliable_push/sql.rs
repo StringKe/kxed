@@ -86,3 +86,90 @@ async fn sql_backend_refuses_to_start_without_seaorm_plugin() {
         .expect("database backend without SeaOrmPlugin must fail");
     assert!(error.to_string().contains("SeaOrmPlugin"), "{error}");
 }
+
+#[cfg(feature = "seaorm-sqlite")]
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn sql_backend_isolates_shared_database_by_app_slug() {
+    use kxed::plugins::seaorm::SeaOrmPlugin;
+
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("shared-apps.sqlite");
+    let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    // 应用 A（app.slug = "audit_a"）写入 2 条事件。
+    let cfg_a = config()
+        .with_override("app.slug", "audit_a")
+        .unwrap()
+        .with_override("database.url", db_url.clone())
+        .unwrap()
+        .with_override("reliable_push.backend", "sql")
+        .unwrap();
+    let app_a = App::new()
+        .config(cfg_a)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(ReliablePushPlugin::new())
+        .start()
+        .await
+        .expect("start audit_a");
+    let addr_a = app_a.http_addr();
+    say_room(&http, addr_a, "shared-room", "from-a-1").await;
+    say_room(&http, addr_a, "shared-room", "from-a-2").await;
+    app_a.shutdown().await.unwrap();
+
+    // 应用 B（app.slug = "audit_b"）连同一 SQLite 文件：读不到 A 的记录且独立从 seq=1 计数。
+    let cfg_b = config()
+        .with_override("app.slug", "audit_b")
+        .unwrap()
+        .with_override("database.url", db_url.clone())
+        .unwrap()
+        .with_override("reliable_push.backend", "sql")
+        .unwrap();
+    let app_b = App::new()
+        .config(cfg_b)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(ReliablePushPlugin::new())
+        .start()
+        .await
+        .expect("start audit_b");
+    let addr_b = app_b.http_addr();
+    let r_b = open_sse(&http, addr_b, "shared-room", false, Some("0")).await;
+    assert_eq!(r_b.status(), 200);
+    let mut s_b = (r_b.bytes_stream().boxed(), String::new());
+    say_room(&http, addr_b, "shared-room", "from-b-1").await;
+    assert_eq!(
+        next_sse(&mut s_b).await,
+        (Some(1), Some(1), "from-b-1".into())
+    );
+    drop(s_b);
+    app_b.shutdown().await.unwrap();
+
+    // 应用 A 重启连同一数据库，仍可回放自己的 [1, 2]。
+    let cfg_a2 = config()
+        .with_override("app.slug", "audit_a")
+        .unwrap()
+        .with_override("database.url", db_url)
+        .unwrap()
+        .with_override("reliable_push.backend", "sql")
+        .unwrap();
+    let app_a2 = App::new()
+        .config(cfg_a2)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(ReliablePushPlugin::new())
+        .start()
+        .await
+        .expect("restart audit_a");
+    let addr_a2 = app_a2.http_addr();
+    let r_a = open_sse(&http, addr_a2, "shared-room", false, Some("0")).await;
+    assert_eq!(r_a.status(), 200);
+    let mut s_a = (r_a.bytes_stream().boxed(), String::new());
+    assert_eq!(
+        [next_sse(&mut s_a).await, next_sse(&mut s_a).await],
+        [
+            (Some(1), Some(1), "from-a-1".into()),
+            (Some(2), Some(2), "from-a-2".into()),
+        ]
+    );
+    drop(s_a);
+    app_a2.shutdown().await.unwrap();
+}

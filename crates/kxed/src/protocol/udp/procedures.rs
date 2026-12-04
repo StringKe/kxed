@@ -66,7 +66,11 @@ pub(crate) async fn serve(datagram: Udp, window: Arc<Window>) -> Result<(), AppE
         ..CallMeta::default()
     });
     let frame = match session.call(request).await {
-        Ok(WireOutput::Value(value)) => Frame::Item { value, seq: 0 },
+        Ok(WireOutput::Value(value)) => Frame::Item {
+            value,
+            seq: 0,
+            epoch: None,
+        },
         Ok(WireOutput::Stream(_)) => Frame::Error(Box::new(AppErr::new(
             axum::http::StatusCode::BAD_REQUEST,
             "UDP cannot carry a stream",

@@ -11,7 +11,7 @@ use kxed::plugins::reliable_push::ReliablePushPlugin;
 use kxed::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use support::{config, next_sse, open_sse, say_room, Client};
+use support::{config, next_sse, next_sse_with_id, open_sse, say_room, Client};
 use tokio_tungstenite::tungstenite::Message;
 
 #[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
@@ -213,6 +213,8 @@ async fn http_sse_get_and_post_resume_from_last_event_id_and_reject_bad_cursors(
         drop(s3);
         for (cursor, status, code) in [
             ("not-a-seq", 400, "invalid_last_event_id"),
+            (":1", 400, "invalid_last_event_id"),
+            ("bad epoch:1", 400, "invalid_last_event_id"),
             ("1", 503, "topic_lagged"),
             ("99", 503, "topic_lagged"),
         ] {
@@ -222,4 +224,91 @@ async fn http_sse_get_and_post_resume_from_last_event_id_and_reject_bad_cursors(
         }
     }
     running.shutdown().await.unwrap();
+}
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn topic_epoch_change_rejects_stale_cursor_over_sse_and_ws() {
+    let http = reqwest::Client::builder().no_proxy().build().unwrap();
+
+    // 第一代实例：写入 1、2 并获取 (epoch1, 2)。
+    let app1 = App::new()
+        .config(config())
+        .plugin(ReliablePushPlugin::new())
+        .start()
+        .await
+        .expect("start app1");
+    let addr1 = app1.http_addr();
+    let r1 = open_sse(&http, addr1, "epoch-room", false, None).await;
+    assert_eq!(r1.status(), 200);
+    let mut s1 = (r1.bytes_stream().boxed(), String::new());
+    say_room(&http, addr1, "epoch-room", "old-1").await;
+    say_room(&http, addr1, "epoch-room", "old-2").await;
+    let (_, seq1, ep1_a, _) = next_sse_with_id(&mut s1).await;
+    let (raw_id1, seq2, ep1_b, _) = next_sse_with_id(&mut s1).await;
+    assert_eq!((seq1, seq2), (Some(1), Some(2)));
+    let epoch1 = ep1_a.expect("live frame must include epoch");
+    assert_eq!(Some(epoch1.as_str()), ep1_b.as_deref());
+    let stale_cursor = raw_id1.expect("SSE id must carry <epoch>:<seq>");
+    assert_eq!(stale_cursor, format!("{epoch1}:2"));
+    drop(s1);
+    app1.shutdown().await.unwrap();
+
+    // 第二代实例（Memory 重建）：写入新 1、2 追平旧游标 2，生成 epoch2。
+    let app2 = App::new()
+        .config(config())
+        .plugin(ReliablePushPlugin::new())
+        .start()
+        .await
+        .expect("start app2");
+    let addr2 = app2.http_addr();
+    let r2 = open_sse(&http, addr2, "epoch-room", false, None).await;
+    assert_eq!(r2.status(), 200);
+    let mut s2 = (r2.bytes_stream().boxed(), String::new());
+    say_room(&http, addr2, "epoch-room", "new-1").await;
+    say_room(&http, addr2, "epoch-room", "new-2").await;
+    let _ = next_sse_with_id(&mut s2).await;
+    let (_, _, ep2, _) = next_sse_with_id(&mut s2).await;
+    let epoch2 = ep2.expect("new instance must include epoch");
+    assert_ne!(epoch1, epoch2);
+    drop(s2);
+
+    // SSE 带旧游标 <epoch1>:2 重连：即使新主题已追平到 seq=2，也必须返回 503 topic_lagged。
+    let stale_sse = open_sse(&http, addr2, "epoch-room", false, Some(&stale_cursor)).await;
+    assert_eq!(stale_sse.status().as_u16(), 503);
+    assert_eq!(
+        stale_sse.json::<Value>().await.unwrap()["error"],
+        "topic_lagged"
+    );
+
+    // WS 带旧 (resume_from=2, resume_epoch=epoch1) 重连同样返回 topic_lagged 错误帧。
+    let mut ws = Client::connect(addr2).await;
+    let corr = ws.corr;
+    ws.corr += 1;
+    ws.send(json!({
+        "corr": corr,
+        "kind": "call",
+        "name": "rp_it.room",
+        "input": { "id": "epoch-room" },
+        "resume_from": 2,
+        "resume_epoch": epoch1,
+    }))
+    .await;
+    let err_frame = ws.next().await;
+    assert_eq!(err_frame["corr"], corr);
+    assert_eq!(err_frame["kind"], "error");
+    assert_eq!(err_frame["payload"]["error"], "topic_lagged");
+
+    // 带当前代际 <epoch2>:1 重连正常补发 seq=2。
+    let valid_cursor = format!("{epoch2}:1");
+    let ok_sse = open_sse(&http, addr2, "epoch-room", false, Some(&valid_cursor)).await;
+    assert_eq!(ok_sse.status(), 200);
+    let mut s_ok = (ok_sse.bytes_stream().boxed(), String::new());
+    let (id_ok, seq_ok, ep_ok, text_ok) = next_sse_with_id(&mut s_ok).await;
+    assert_eq!(id_ok.as_deref(), Some(format!("{epoch2}:2").as_str()));
+    assert_eq!(seq_ok, Some(2));
+    assert_eq!(ep_ok.as_deref(), Some(epoch2.as_str()));
+    assert_eq!(text_ok, "new-2");
+    drop(s_ok);
+
+    app2.shutdown().await.unwrap();
 }
