@@ -96,6 +96,9 @@ async function signOut(): Promise<void> {
 async function createTask(title: string): Promise<void> {
   try {
     await rpc.board.create({ title })
+    if (taskDraft.trim() === title) {
+      taskDraft = ''
+    }
     setFeedback(`已创建任务：${title}`, 'ok')
     await refreshBoard()
   } catch (err) {
@@ -251,8 +254,6 @@ function renderTasksCard(): HTMLElement {
     event.preventDefault()
     const title = input.value.trim()
     if (!title) return
-    taskDraft = ''
-    input.value = ''
     void createTask(title)
   })
   const list = el('ul', 'list')

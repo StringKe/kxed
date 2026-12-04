@@ -130,9 +130,26 @@ function meta(headers: Record<string, string> | undefined): Record<string, unkno
   return frame
 }
 
-/** `wsTransport('/_rpc/ws')`：连接懒建立，调用按 corr 复用；断线让在途调用以 `rpc_disconnected` 失败，下一次调用重连。 */
+/** 终局关闭码：收到后绝不自动重连，直接关闭通道并向活跃订阅/调用抛出明确错误。 */
+const TERMINAL_CLOSE: Record<number, { error: string; status: number; message: string }> = {
+  1008: { error: 'policy_violation', status: 403, message: 'the WebSocket closed due to policy violation (1008)' },
+  4001: { error: 'unauthorized', status: 401, message: 'the WebSocket closed as unauthorized (4001)' },
+  4002: { error: 'session_replaced', status: 409, message: 'the WebSocket session was replaced (4002)' },
+}
+
+function terminalClose(event: { code: number; reason?: string }): RpcError | undefined {
+  const spec = TERMINAL_CLOSE[event.code]
+  if (!spec) return undefined
+  return new RpcError(spec.status, {
+    error: spec.error,
+    message: event.reason ? `${spec.message}: ${event.reason}` : spec.message,
+  })
+}
+
+/** `wsTransport('/_rpc/ws')`：连接懒建立，调用按 corr 复用；断线让在途调用以 `rpc_disconnected` 失败，下一次调用重连；终局关闭码停止重连。 */
 export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transport {
   let ready: Promise<WebSocket> | undefined
+  let terminal: RpcError | undefined
   let corr = 1
   const pending = new Map<number, Inbox>()
 
@@ -154,6 +171,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transpor
   }
 
   const connect = (): Promise<WebSocket> => {
+    if (terminal) return Promise.reject(terminal)
     if (ready) return ready
     const token = options.token?.()
     const protocols = [...(options.protocols ?? ['kxed-rpc']), ...(token ? [`bearer.${token}`] : [])]
@@ -177,9 +195,12 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transpor
       }
       ws.onclose = (event) => {
         ready = undefined
-        if (!opened) reject(disconnected(`the WebSocket closed before opening with ${event.code}`))
+        const fatal = terminalClose(event)
+        if (fatal) terminal = fatal
+        const failure = fatal ?? disconnected('the WebSocket closed')
+        if (!opened) reject(fatal ?? disconnected(`the WebSocket closed before opening with ${event.code}`))
         for (const [id, inbox] of pending) {
-          inbox.fail(disconnected('the WebSocket closed'))
+          inbox.fail(failure)
           pending.delete(id)
         }
       }
@@ -323,7 +344,10 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
   const request = async (name: string, input: unknown, call: CallOptions): Promise<Response> => {
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     for (const [k, v] of [...Object.entries(options.headers ?? {}), ...Object.entries(call.headers ?? {})]) {
-      if (k.toLowerCase() === 'last-event-id') for (const p of Object.keys(headers)) if (p.toLowerCase() === 'last-event-id') delete headers[p]
+      if (k.toLowerCase() === 'last-event-id') {
+        for (const p of Object.keys(headers)) if (p.toLowerCase() === 'last-event-id') delete headers[p]
+        if (v === '') continue
+      }
       headers[k] = v
     }
     const token = options.token?.()
@@ -521,16 +545,12 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
   let attempt = 0
   let pending = first
   let kind = known
-  let lastSeq: number | undefined
-  let resume = call
-  const resetCursor = () => {
-    lastSeq = undefined
-    resume = dropLastEventId(resume)
-  }
+  let cursor: string | undefined
+  const resetCursor = () => ((kind = 'subscription'), (cursor = ''))
   for (;;) {
     let opened: FrameStream | undefined
     try {
-      const nextCall = lastSeq === undefined ? resume : { ...resume, headers: { ...dropLastEventId(resume).headers, 'last-event-id': String(lastSeq) } }
+      const nextCall = cursor === undefined ? call : { ...call, headers: { ...dropLastEventId(call).headers, 'last-event-id': cursor } }
       const source = pending ?? options.transport.stream(name, input, nextCall)
       pending = undefined
       opened = await source
@@ -543,11 +563,11 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
         if (frame.kind === 'done') return
         if (frame.kind === 'item') {
           attempt = 0
-          if (typeof frame.seq === 'number') lastSeq = frame.seq
+          if (typeof frame.seq === 'number') cursor = String(frame.seq)
           yield frame.payload
           continue
         }
-        if ((frame.payload.error === LAGGED || frame.payload.code === LAGGED) && kind === 'subscription') {
+        if ((frame.payload.error === LAGGED || frame.payload.code === LAGGED) && (kind === 'subscription' || kind === undefined)) {
           resetCursor()
           break
         }
@@ -555,7 +575,7 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
       }
     } catch (error) {
       if (call.signal?.aborted) return
-      if (isRpcError(error, LAGGED) && kind === 'subscription') resetCursor()
+      if (isRpcError(error, LAGGED) && (kind === 'subscription' || kind === undefined)) resetCursor()
       else if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
     } finally {
       await opened?.frames.return?.()

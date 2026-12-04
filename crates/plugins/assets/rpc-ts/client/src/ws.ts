@@ -83,9 +83,26 @@ function meta(headers: Record<string, string> | undefined): Record<string, unkno
   return frame
 }
 
-/** `wsTransport('/_rpc/ws')`：连接懒建立，调用按 corr 复用；断线让在途调用以 `rpc_disconnected` 失败，下一次调用重连。 */
+/** 终局关闭码：收到后绝不自动重连，直接关闭通道并向活跃订阅/调用抛出明确错误。 */
+const TERMINAL_CLOSE: Record<number, { error: string; status: number; message: string }> = {
+  1008: { error: 'policy_violation', status: 403, message: 'the WebSocket closed due to policy violation (1008)' },
+  4001: { error: 'unauthorized', status: 401, message: 'the WebSocket closed as unauthorized (4001)' },
+  4002: { error: 'session_replaced', status: 409, message: 'the WebSocket session was replaced (4002)' },
+}
+
+function terminalClose(event: { code: number; reason?: string }): RpcError | undefined {
+  const spec = TERMINAL_CLOSE[event.code]
+  if (!spec) return undefined
+  return new RpcError(spec.status, {
+    error: spec.error,
+    message: event.reason ? `${spec.message}: ${event.reason}` : spec.message,
+  })
+}
+
+/** `wsTransport('/_rpc/ws')`：连接懒建立，调用按 corr 复用；断线让在途调用以 `rpc_disconnected` 失败，下一次调用重连；终局关闭码停止重连。 */
 export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transport {
   let ready: Promise<WebSocket> | undefined
+  let terminal: RpcError | undefined
   let corr = 1
   const pending = new Map<number, Inbox>()
 
@@ -107,6 +124,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transpor
   }
 
   const connect = (): Promise<WebSocket> => {
+    if (terminal) return Promise.reject(terminal)
     if (ready) return ready
     const token = options.token?.()
     const protocols = [...(options.protocols ?? ['kxed-rpc']), ...(token ? [`bearer.${token}`] : [])]
@@ -130,9 +148,12 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transpor
       }
       ws.onclose = (event) => {
         ready = undefined
-        if (!opened) reject(disconnected(`the WebSocket closed before opening with ${event.code}`))
+        const fatal = terminalClose(event)
+        if (fatal) terminal = fatal
+        const failure = fatal ?? disconnected('the WebSocket closed')
+        if (!opened) reject(fatal ?? disconnected(`the WebSocket closed before opening with ${event.code}`))
         for (const [id, inbox] of pending) {
-          inbox.fail(disconnected('the WebSocket closed'))
+          inbox.fail(failure)
           pending.delete(id)
         }
       }

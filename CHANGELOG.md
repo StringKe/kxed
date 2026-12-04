@@ -4,7 +4,16 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 修复
+
+- **TypeScript 客户端游标恢复、终局关闭与 Golden 同步（`kxed-plugins`、`kxed-runtime`、`examples/web-spa`）**：
+  - `fetchTransport` 在 HTTP 503 `topic_lagged` 清空游标重连时按大小写不敏感移除合并后请求头中的 `Last-Event-ID`，避免全局 `fetchTransport({ headers })` 将旧游标重新带回；未描述客户端在首个带游标请求即返回 HTTP 503 `topic_lagged` 时也能识别为订阅游标过期并自动清游标重连拉取最新快照。
+  - `wsTransport` 收到终局关闭码 `4002`（`session_replaced`）、`4001`（`unauthorized`）或 `1008`（`policy_violation`）后立即关闭通道并向活跃订阅与调用抛出明确 `RpcError`，不再自动重连或触发顶号互抢循环。
+  - 重新打包内嵌客户端 `crates/runtime/assets/procedure/client.js`，同步更新 `rpc-ts` 插件 Golden 基准与 `examples/web-spa/web/src/kxed-rpc.ts`。
+- **官网无障碍、SPA 表单与 Tauri 文档修正（`examples/site`、`examples/web-spa`、`desktop`）**：
+  - 官网同页锚点跳转（`anchors.js`）在滚动至可聚焦目标（如带 `tabindex="-1"` 的 `#main`）后调用 `focus({ preventScroll: true })`，确保点击「跳至正文」后下一次 Tab 直接进入正文。
+  - `examples/web-spa` 改为仅在新建任务成功后清空标题草稿，提交失败时保留用户输入。
+  - `desktop/README.md` 补齐 `rpc-ts` feature 与 `./app rpc ts --target desktop` 的必需描述及输出路径参数。
 
 ## [0.0.15-alpha]
 

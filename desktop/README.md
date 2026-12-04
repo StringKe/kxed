@@ -30,7 +30,7 @@ flowchart LR
 
 ```toml
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.15-alpha", features = ["procedure-client"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.15-alpha", features = ["procedure-client", "rpc-ts"] }
 kxed-tauri = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.15-alpha" }
 tauri = "2"
 
@@ -95,7 +95,17 @@ fn main() {
 
 ### 第 3 步：前端调用与 CSP 配置
 
-执行 `./app rpc ts --target desktop` 生成 `kxed-rpc.ts`，在前端直接调用查询、变更与流式订阅：
+启用 `kxed` 的 `rpc-ts` feature 后，传入契约描述与输出路径生成 `kxed-rpc.ts`（格式为 `./app rpc ts --target desktop <server.json|-> [desktop.json] <out.ts|->`）：
+
+```bash
+# 单进程内嵌模式：直接把离线描述经 stdin 管道输出为 kxed-rpc.ts
+./app rpc describe | ./app rpc ts --target desktop - src/kxed-rpc.ts
+
+# 混合或远程模式：合并服务端与桌面端本机描述
+./app rpc ts --target desktop server.json desktop.json src/kxed-rpc.ts
+```
+
+随后在前端直接调用查询、变更与流式订阅：
 
 ```typescript
 import { invoke, Channel } from '@tauri-apps/api/core'

@@ -48,7 +48,10 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
   const request = async (name: string, input: unknown, call: CallOptions): Promise<Response> => {
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     for (const [k, v] of [...Object.entries(options.headers ?? {}), ...Object.entries(call.headers ?? {})]) {
-      if (k.toLowerCase() === 'last-event-id') for (const p of Object.keys(headers)) if (p.toLowerCase() === 'last-event-id') delete headers[p]
+      if (k.toLowerCase() === 'last-event-id') {
+        for (const p of Object.keys(headers)) if (p.toLowerCase() === 'last-event-id') delete headers[p]
+        if (v === '') continue
+      }
       headers[k] = v
     }
     const token = options.token?.()
@@ -246,16 +249,12 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
   let attempt = 0
   let pending = first
   let kind = known
-  let lastSeq: number | undefined
-  let resume = call
-  const resetCursor = () => {
-    lastSeq = undefined
-    resume = dropLastEventId(resume)
-  }
+  let cursor: string | undefined
+  const resetCursor = () => ((kind = 'subscription'), (cursor = ''))
   for (;;) {
     let opened: FrameStream | undefined
     try {
-      const nextCall = lastSeq === undefined ? resume : { ...resume, headers: { ...dropLastEventId(resume).headers, 'last-event-id': String(lastSeq) } }
+      const nextCall = cursor === undefined ? call : { ...call, headers: { ...dropLastEventId(call).headers, 'last-event-id': cursor } }
       const source = pending ?? options.transport.stream(name, input, nextCall)
       pending = undefined
       opened = await source
@@ -268,11 +267,11 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
         if (frame.kind === 'done') return
         if (frame.kind === 'item') {
           attempt = 0
-          if (typeof frame.seq === 'number') lastSeq = frame.seq
+          if (typeof frame.seq === 'number') cursor = String(frame.seq)
           yield frame.payload
           continue
         }
-        if ((frame.payload.error === LAGGED || frame.payload.code === LAGGED) && kind === 'subscription') {
+        if ((frame.payload.error === LAGGED || frame.payload.code === LAGGED) && (kind === 'subscription' || kind === undefined)) {
           resetCursor()
           break
         }
@@ -280,7 +279,7 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
       }
     } catch (error) {
       if (call.signal?.aborted) return
-      if (isRpcError(error, LAGGED) && kind === 'subscription') resetCursor()
+      if (isRpcError(error, LAGGED) && (kind === 'subscription' || kind === undefined)) resetCursor()
       else if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
     } finally {
       await opened?.frames.return?.()

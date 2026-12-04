@@ -13,6 +13,7 @@ export type FailureClass = 'not_executed' | 'indeterminate' | 'settled'
 export interface ErrorBody {
   status?: number
   error?: string
+  code?: string
   message?: string
   fields?: Record<string, string[]>
   violations?: Violation[]
@@ -34,7 +35,7 @@ export class RpcError extends Error {
     super(body?.message ?? `rpc failed with ${status}`)
     this.name = 'RpcError'
     this.status = body?.status ?? status
-    this.code = body?.error ?? 'rpc_failed'
+    this.code = body?.error ?? body?.code ?? 'rpc_failed'
     this.fields = body?.fields ?? {}
     this.violations = body?.violations ?? []
     this.details = body?.details ?? {}
@@ -129,9 +130,26 @@ function meta(headers: Record<string, string> | undefined): Record<string, unkno
   return frame
 }
 
-/** `wsTransport('/_rpc/ws')`：连接懒建立，调用按 corr 复用；断线让在途调用以 `rpc_disconnected` 失败，下一次调用重连。 */
+/** 终局关闭码：收到后绝不自动重连，直接关闭通道并向活跃订阅/调用抛出明确错误。 */
+const TERMINAL_CLOSE: Record<number, { error: string; status: number; message: string }> = {
+  1008: { error: 'policy_violation', status: 403, message: 'the WebSocket closed due to policy violation (1008)' },
+  4001: { error: 'unauthorized', status: 401, message: 'the WebSocket closed as unauthorized (4001)' },
+  4002: { error: 'session_replaced', status: 409, message: 'the WebSocket session was replaced (4002)' },
+}
+
+function terminalClose(event: { code: number; reason?: string }): RpcError | undefined {
+  const spec = TERMINAL_CLOSE[event.code]
+  if (!spec) return undefined
+  return new RpcError(spec.status, {
+    error: spec.error,
+    message: event.reason ? `${spec.message}: ${event.reason}` : spec.message,
+  })
+}
+
+/** `wsTransport('/_rpc/ws')`：连接懒建立，调用按 corr 复用；断线让在途调用以 `rpc_disconnected` 失败，下一次调用重连；终局关闭码停止重连。 */
 export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transport {
   let ready: Promise<WebSocket> | undefined
+  let terminal: RpcError | undefined
   let corr = 1
   const pending = new Map<number, Inbox>()
 
@@ -153,6 +171,7 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transpor
   }
 
   const connect = (): Promise<WebSocket> => {
+    if (terminal) return Promise.reject(terminal)
     if (ready) return ready
     const token = options.token?.()
     const protocols = [...(options.protocols ?? ['kxed-rpc']), ...(token ? [`bearer.${token}`] : [])]
@@ -176,9 +195,12 @@ export function wsTransport(url = '/_rpc/ws', options: WsOptions = {}): Transpor
       }
       ws.onclose = (event) => {
         ready = undefined
-        if (!opened) reject(disconnected(`the WebSocket closed before opening with ${event.code}`))
+        const fatal = terminalClose(event)
+        if (fatal) terminal = fatal
+        const failure = fatal ?? disconnected('the WebSocket closed')
+        if (!opened) reject(fatal ?? disconnected(`the WebSocket closed before opening with ${event.code}`))
         for (const [id, inbox] of pending) {
-          inbox.fail(disconnected('the WebSocket closed'))
+          inbox.fail(failure)
           pending.delete(id)
         }
       }
@@ -280,20 +302,16 @@ export function autoTransport(ws: Transport, http: Transport): Transport {
 
 
 export type ProcedureKind = 'query' | 'mutation' | 'subscription'
-
 export interface ProcedureInfo {
   kind: ProcedureKind
   stream: boolean
   idempotent?: boolean
 }
-
 export interface CallOptions {
   signal?: AbortSignal
   headers?: Record<string, string>
 }
-
 export type Frame = { kind: 'item'; payload: unknown; seq?: number } | { kind: 'error'; payload: ErrorBody } | { kind: 'done' }
-
 /** 一次流式调用的帧；`kind` 来自响应，页面脚本没有描述时据它决定断线后是否重调；响应是一个值时另放在 `single`。 */
 export interface FrameStream {
   kind?: ProcedureKind
@@ -326,7 +344,10 @@ export function fetchTransport(baseUrl = '', options: FetchOptions = {}): Transp
   const request = async (name: string, input: unknown, call: CallOptions): Promise<Response> => {
     const headers: Record<string, string> = { 'content-type': 'application/json' }
     for (const [k, v] of [...Object.entries(options.headers ?? {}), ...Object.entries(call.headers ?? {})]) {
-      if (k.toLowerCase() === 'last-event-id') for (const p of Object.keys(headers)) if (p.toLowerCase() === 'last-event-id') delete headers[p]
+      if (k.toLowerCase() === 'last-event-id') {
+        for (const p of Object.keys(headers)) if (p.toLowerCase() === 'last-event-id') delete headers[p]
+        if (v === '') continue
+      }
       headers[k] = v
     }
     const token = options.token?.()
@@ -372,7 +393,6 @@ async function readBody(response: Response): Promise<ErrorBody | null> {
     return null
   }
 }
-
 async function* single(value: unknown): AsyncGenerator<Frame> {
   yield { kind: 'item', payload: value }
   yield { kind: 'done' }
@@ -517,17 +537,20 @@ export interface RpcOptions {
 
 const RECONNECT: Reconnect = { baseMs: 500, maxMs: 10_000 }
 
+const dropLastEventId = (call: CallOptions): CallOptions => (call.headers ? { ...call, headers: Object.fromEntries(Object.entries(call.headers).filter(([k]) => k.toLowerCase() !== 'last-event-id')) } : call)
+
 /** query 流与 subscription 断线后重新调用并继续产出；mutation 流断线时报错，重调会重复副作用。 */
 async function* iterate(options: RpcOptions, name: string, input: unknown, call: CallOptions, known?: ProcedureKind, first?: Promise<FrameStream>): AsyncGenerator<unknown> {
   const policy = options.reconnect ?? RECONNECT
   let attempt = 0
   let pending = first
-  let lastSeq: number | undefined
+  let kind = known
+  let cursor: string | undefined
+  const resetCursor = () => ((kind = 'subscription'), (cursor = ''))
   for (;;) {
-    let kind = known
     let opened: FrameStream | undefined
     try {
-      const nextCall = lastSeq === undefined ? call : { ...call, headers: { ...Object.fromEntries(Object.entries(call.headers ?? {}).filter(([k]) => k.toLowerCase() !== 'last-event-id')), 'last-event-id': String(lastSeq) } }
+      const nextCall = cursor === undefined ? call : { ...call, headers: { ...dropLastEventId(call).headers, 'last-event-id': cursor } }
       const source = pending ?? options.transport.stream(name, input, nextCall)
       pending = undefined
       opened = await source
@@ -540,19 +563,20 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
         if (frame.kind === 'done') return
         if (frame.kind === 'item') {
           attempt = 0
-          if (typeof frame.seq === 'number') lastSeq = frame.seq
+          if (typeof frame.seq === 'number') cursor = String(frame.seq)
           yield frame.payload
           continue
         }
-        if (frame.payload.error === LAGGED && kind === 'subscription') {
-          lastSeq = undefined
+        if ((frame.payload.error === LAGGED || frame.payload.code === LAGGED) && (kind === 'subscription' || kind === undefined)) {
+          resetCursor()
           break
         }
         throw frame.payload instanceof RpcError ? frame.payload : new RpcError(frame.payload.status ?? 0, frame.payload)
       }
     } catch (error) {
       if (call.signal?.aborted) return
-      if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
+      if (isRpcError(error, LAGGED) && (kind === 'subscription' || kind === undefined)) resetCursor()
+      else if (!isRpcError(error, DISCONNECTED) || kind === 'mutation' || kind === undefined) throw error
     } finally {
       await opened?.frames.return?.()
     }
@@ -560,18 +584,15 @@ async function* iterate(options: RpcOptions, name: string, input: unknown, call:
     if (call.signal?.aborted) return
   }
 }
-
-function delay(policy: Reconnect, attempt: number): number {
+const delay = (policy: Reconnect, attempt: number): number => {
   const ceiling = Math.min(policy.maxMs, policy.baseMs * 2 ** attempt)
   return ceiling / 2 + Math.random() * (ceiling / 2)
 }
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
+const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
     const timer = setTimeout(resolve, ms)
     signal?.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true })
   })
-}
 
 /** 没有描述的一次调用立即发出：值的响应用 `await` 取，流的响应用 `for await` 读，两者共用这一次请求。 */
 export type RpcCall<T = unknown> = Promise<T> & AsyncIterable<T>

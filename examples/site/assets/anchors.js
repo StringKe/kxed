@@ -25,13 +25,21 @@
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   }
 
-  function scrollToElement(el, smooth, fromDrawer) {
+  function focusTarget(el) {
+    if (!el || typeof el.focus !== 'function') return
+    if (el.hasAttribute('tabindex') || el.tabIndex >= 0) {
+      el.focus({ preventScroll: true })
+    }
+  }
+
+  function scrollToElement(el, smooth, fromDrawer, shouldFocus) {
     var frames = 0
     function jumpNow() {
       var rect = el.getBoundingClientRect()
       var far = Math.abs(rect.top) > window.innerHeight * 2
       var useSmooth = smooth && !fromDrawer && !far && !isCalmMotion()
       el.scrollIntoView({ behavior: useSmooth ? 'smooth' : 'auto', block: 'start' })
+      if (shouldFocus) focusTarget(el)
       if (fromDrawer) {
         window.setTimeout(function () {
           if (!el.isConnected) return
@@ -93,7 +101,7 @@
     if (id) revealSidebarAnchor()
   }
 
-  function jumpToHash(rawHash, smooth, historyMode, fromDrawer) {
+  function jumpToHash(rawHash, smooth, historyMode, fromDrawer, shouldFocus) {
     var id = decodeHash(rawHash)
     if (!id) {
       pendingHash = ''
@@ -112,7 +120,7 @@
     if (target) {
       pendingHash = ''
       markTarget(id)
-      scrollToElement(target, smooth, !!fromDrawer)
+      scrollToElement(target, smooth, !!fromDrawer, !!shouldFocus)
       return true
     }
     var showAll = document.querySelector('[data-livecell-click="gallery_filter_all"]')
@@ -192,12 +200,12 @@
     var fromDrawer = !!link.closest('.kxed-drawer')
     event.preventDefault()
     stopInitialCalibration()
-    jumpToHash(url.hash, true, 'push', fromDrawer)
+    jumpToHash(url.hash, true, 'push', fromDrawer, true)
   })
 
   window.addEventListener('hashchange', function () {
     stopInitialCalibration()
-    jumpToHash(window.location.hash, true, 'none')
+    jumpToHash(window.location.hash, true, 'none', false, true)
   })
 
   window.addEventListener('kxed:morph.updated', function () {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { createRpcClient, isRpcError, type Transport } from '../src/runtime.ts'
 import { autoTransport, wsTransport } from '../src/ws.ts'
-import type { Transport } from '../src/runtime.ts'
 
 type Sent = Record<string, unknown>
 
@@ -10,7 +10,7 @@ class FakeSocket {
   onopen: (() => void) | null = null
   onerror: (() => void) | null = null
   onmessage: ((event: { data: unknown }) => void) | null = null
-  onclose: ((event: { code: number }) => void) | null = null
+  onclose: ((event: { code: number; reason?: string }) => void) | null = null
   readonly sent: Sent[] = []
 
   constructor(
@@ -35,8 +35,8 @@ class FakeSocket {
     this.onclose?.({ code: 1006 })
   }
 
-  close(code = 1000) {
-    this.onclose?.({ code })
+  close(code = 1000, reason?: string) {
+    this.onclose?.({ code, reason })
   }
 }
 
@@ -203,3 +203,31 @@ test('wsTransport omits input field for undefined and sends explicit null for nu
   assert.equal(await omitted, 7)
   assert.equal(await explicitNull, null)
 })
+
+for (const [code, reason, expected] of [
+  [4002, 'session_replaced', 'session_replaced'],
+  [4001, 'unauthorized', 'unauthorized'],
+  [1008, 'policy_violation', 'policy_violation'],
+] as const) {
+  test(`terminal close code ${code} (${expected}) stops reconnecting for subscriptions and closes the transport`, async () => {
+    const { opened, socket } = sockets()
+    const transport = wsTransport('ws://test/_rpc/ws', { socket })
+    const rpc = createRpcClient<any>({ transport, reconnect: { baseMs: 1, maxMs: 2 } }, { 'orders.feed': { kind: 'subscription', stream: true }, 'orders.ping': { kind: 'query', stream: false } })
+    const seen: unknown[] = []
+    const consuming = (async () => {
+      for await (const item of rpc.orders.feed({})) seen.push(item)
+    })()
+    await tick()
+    opened[0].open()
+    await tick()
+    opened[0].receive({ corr: 1, kind: 'item', payload: 'a', seq: 1 })
+    await tick()
+    opened[0].close(code, reason)
+    await assert.rejects(consuming, (error: unknown) => isRpcError(error, expected))
+    await tick()
+    assert.deepEqual(seen, ['a'])
+    assert.equal(opened.length, 1, 'must not reconnect after terminal close')
+    await assert.rejects(rpc.orders.ping({}), (error: unknown) => isRpcError(error, expected))
+    assert.equal(opened.length, 1, 'subsequent calls must not open a new socket after terminal close')
+  })
+}
