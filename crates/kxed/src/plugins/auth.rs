@@ -2,6 +2,7 @@
     feature = "auth-oauth",
     feature = "seaorm-migration",
     any(
+        feature = "auth-sql",
         feature = "auth-sqlite",
         feature = "auth-postgres",
         feature = "auth-mysql",
@@ -16,6 +17,7 @@
         feature = "auth-oauth",
         feature = "seaorm-migration",
         any(
+            feature = "auth-sql",
             feature = "auth-sqlite",
             feature = "auth-postgres",
             feature = "auth-mysql",
@@ -32,6 +34,7 @@ pub use kxed_plugins::auth::RedisAuthStore;
 #[cfg(all(
     feature = "auth-oauth",
     any(
+        feature = "auth-sql",
         feature = "auth-sqlite",
         feature = "auth-postgres",
         feature = "auth-mysql",
@@ -45,6 +48,7 @@ pub use kxed_plugins::auth::RedisAuthStore;
     doc(cfg(all(
         feature = "auth-oauth",
         any(
+            feature = "auth-sql",
             feature = "auth-sqlite",
             feature = "auth-postgres",
             feature = "auth-mysql",
@@ -88,6 +92,7 @@ pub use kxed_plugins::auth::{
     RECOVERY_CODE_COUNT, TOTP_SETUP_LIFETIME,
 };
 #[cfg(any(
+    feature = "auth-sql",
     feature = "auth-sqlite",
     feature = "auth-postgres",
     feature = "auth-mysql",
@@ -98,6 +103,7 @@ pub use kxed_plugins::auth::{
 #[cfg_attr(
     docsrs,
     doc(cfg(any(
+        feature = "auth-sql",
         feature = "auth-sqlite",
         feature = "auth-postgres",
         feature = "auth-mysql",

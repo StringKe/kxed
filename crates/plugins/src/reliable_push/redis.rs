@@ -51,12 +51,34 @@ impl RedisPush {
     }
 
     fn seq_key(&self, topic: &str) -> String {
-        format!("{}seq:{topic}", self.prefix)
+        seq_key_for(&self.prefix, topic)
     }
 
     fn log_key(&self, topic: &str) -> String {
-        format!("{}log:{topic}", self.prefix)
+        log_key_for(&self.prefix, topic)
     }
+}
+
+/// 转义 Cluster hash tag 保留字符，保证任意 topic（含 `{`/`}`/`%` 或空串）都能落入唯一且非空的同槽位标签。
+fn escape_hash_tag(topic: &str) -> String {
+    let mut escaped = String::with_capacity(topic.len());
+    for ch in topic.chars() {
+        match ch {
+            '%' => escaped.push_str("%25"),
+            '{' => escaped.push_str("%7B"),
+            '}' => escaped.push_str("%7D"),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
+}
+
+fn seq_key_for(prefix: &str, topic: &str) -> String {
+    format!("{prefix}{{topic:{}}}:seq", escape_hash_tag(topic))
+}
+
+fn log_key_for(prefix: &str, topic: &str) -> String {
+    format!("{prefix}{{topic:{}}}:log", escape_hash_tag(topic))
 }
 
 fn encode_payload(name: String, payload: Value) -> Result<String, AppErr> {
@@ -206,5 +228,37 @@ mod tests {
         let fresh = replay_from_snapshot(0, &[], 0, 10);
         assert!(!fresh.lagged);
         assert!(fresh.events.is_empty());
+    }
+
+    /// 按 Redis Cluster 规范提取首个非空 `{...}` hash tag。
+    fn cluster_hash_tag(key: &str) -> Option<&str> {
+        let start = key.find('{')? + 1;
+        let end = key[start..].find('}')?;
+        (end > 0).then_some(&key[start..start + end])
+    }
+
+    #[test]
+    fn seq_and_log_keys_share_identical_cluster_hash_tag_for_any_topic() {
+        let topics = [
+            "orders",
+            "room:42",
+            "",
+            "a{b}c",
+            "}leading{trailing}",
+            "percent%7Bescaped%7D",
+        ];
+        let mut seen_seq = std::collections::BTreeSet::new();
+        for topic in topics {
+            let seq = seq_key_for("kxed:push:", topic);
+            let log = log_key_for("kxed:push:", topic);
+            assert_ne!(seq, log);
+            let seq_tag = cluster_hash_tag(&seq).expect("seq_key must have non-empty hash tag");
+            let log_tag = cluster_hash_tag(&log).expect("log_key must have non-empty hash tag");
+            assert_eq!(seq_tag, log_tag, "topic `{topic}` must map to same slot");
+            assert!(
+                seen_seq.insert(seq),
+                "distinct topic `{topic}` must not collide"
+            );
+        }
     }
 }

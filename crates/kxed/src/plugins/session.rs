@@ -2,6 +2,7 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "session-redis")))]
 pub use kxed_plugins::session::RedisSessionStore;
 #[cfg(any(
+    feature = "session-sql",
     feature = "seaorm-sqlite",
     feature = "seaorm-postgres",
     feature = "seaorm-mysql"
@@ -9,6 +10,7 @@ pub use kxed_plugins::session::RedisSessionStore;
 #[cfg_attr(
     docsrs,
     doc(cfg(any(
+        feature = "session-sql",
         feature = "seaorm-sqlite",
         feature = "seaorm-postgres",
         feature = "seaorm-mysql"

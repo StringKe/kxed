@@ -3,7 +3,7 @@
 use crate::support::{RecordingSink, TrackEvent};
 use async_trait::async_trait;
 use kxed_core::testing::PluginHarness;
-use kxed_core::{AppCtx, AppErr, ProcessTopology, StatusCode};
+use kxed_core::{AppCtx, AppErr, ProcessLocalSurface, ProcessTopology, StatusCode};
 use kxed_plugins::batch_ingest::{
     AppCtxBatchIngest, BatchFlushError, BatchIngestError, BatchIngestPlugin, BatchIngestService,
     BatchPipelineOptions, BatchPipelineSpec, BatchSink,
@@ -93,8 +93,10 @@ async fn multiple_named_pipelines_stay_isolated_and_validate_types() {
         )
         .with_pipeline("audit", audit_sink.clone());
 
+    let topology = ProcessTopology::cluster();
+    topology.allow_process_local(ProcessLocalSurface::BatchIngest);
     let mut running = PluginHarness::new()
-        .topology(ProcessTopology::cluster())
+        .topology(topology)
         .plugin(plugin)
         .boot()
         .await
@@ -238,4 +240,27 @@ fn end_to_end_pipeline_emits_expected_prometheus_metrics() {
         seen.contains("kxed_batch_ingest_buffered_bytes{name=metrics_pipe}"),
         "{seen:?}"
     );
+}
+
+#[tokio::test]
+async fn clustered_memory_pipeline_is_refused_unless_acknowledged() {
+    let sink = RecordingSink::new();
+    let error = PluginHarness::new()
+        .topology(ProcessTopology::cluster())
+        .plugin(BatchIngestPlugin::new().with_pipeline("events", sink.clone()))
+        .boot()
+        .await
+        .err()
+        .expect("clustered memory batch_ingest must fail closed");
+    assert!(error.to_string().contains("batch_ingest"), "{error}");
+
+    let acknowledged = ProcessTopology::cluster();
+    acknowledged.allow_process_local(ProcessLocalSurface::BatchIngest);
+    let mut running = PluginHarness::new()
+        .topology(acknowledged)
+        .plugin(BatchIngestPlugin::new().with_pipeline("events", sink))
+        .boot()
+        .await
+        .unwrap();
+    running.shutdown().await.unwrap();
 }

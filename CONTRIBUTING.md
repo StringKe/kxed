@@ -65,7 +65,7 @@
 测试必须通过公开 API、编译结果、协议往返、存储状态、Prometheus 指标或进程退出码验证契约，严禁读取产品 `.rs` 源码文本断言实现。
 
 - **插件与打包验证**：单测使用 `PluginHarness` 或 `TestApp`；跨包消费者经 `cargo xtask package` 对真实打包出的 `.crate` 归档独立解析编译；宏重命名夹具位于 `crates/macros/tests/fixtures/`。
-- **新增功能配套要求**：新增配置段须覆盖优先级、脱敏与未知字段拒绝；新增 Plugin 须覆盖依赖、就绪、回滚与两轮逆序排空；新增不可信字节解码入口须补充 fuzz target 与初始种子。
+- **新增功能配套要求**：新增配置段须覆盖优先级、脱敏与未知字段拒绝；新增 Plugin 须覆盖依赖、就绪、回滚与两轮逆序排空，有状态存储插件须按 [插件存储后端标准](crates/core/docs/PLUGIN.md#15-插件存储后端) 对齐 `memory`/`sql`/`redis`/`valkey` 四基准后端、集群预检与 facade 转发；新增不可信字节解码入口须补充 fuzz target 与初始种子。
 
 ## 前置工具
 

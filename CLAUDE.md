@@ -41,6 +41,7 @@ cargo xtask code-shape
 - @.claude/rules/code-shape.md -- 代码形状
 - @.claude/rules/dependency-direction.md -- 依赖方向
 - @.claude/rules/livecell-boundary.md -- Livecell 应用边界
+- @.claude/rules/plugin-storage.md -- 插件存储后端标准
 - @.claude/rules/testing-contract.md -- 测试合同
 - @.claude/rules/verification-gates.md -- 验证门禁
 - @.claude/rules/commit-and-pr.md -- 提交规范

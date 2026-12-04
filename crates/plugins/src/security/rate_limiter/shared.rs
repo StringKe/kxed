@@ -8,19 +8,20 @@ use std::time::Duration;
 use tokio::sync::OnceCell;
 
 const SCRIPT: &str = include_str!("../shared_rate/quota.lua");
-const KEY_PREFIX: &str = "kxed:security:rate:";
 
 pub(super) struct SharedCounter {
     pool: RedisPool,
     script: OnceCell<String>,
+    key_prefix: String,
     timeout: Duration,
 }
 
 impl SharedCounter {
-    pub(super) fn new(pool: RedisPool, timeout: Duration) -> Self {
+    pub(super) fn new(pool: RedisPool, timeout: Duration, key_prefix: String) -> Self {
         Self {
             pool,
             script: OnceCell::new(),
+            key_prefix,
             timeout,
         }
     }
@@ -56,7 +57,7 @@ impl SharedCounter {
 
     pub(super) async fn clear(&self, quota: &RateQuota, key: &str) -> Result<(), RateLimitError> {
         let connection = self.pool.next_connected();
-        self.bounded(connection.del::<i64, _>(counter_key(quota, key)))
+        self.bounded(connection.del::<i64, _>(counter_key(&self.key_prefix, quota, key)))
             .await
             .map(drop)
     }
@@ -78,7 +79,7 @@ impl SharedCounter {
 
     /// 返回（需要等待的微秒数, 理论到达时刻领先 Redis 当前时刻的微秒数）。
     async fn run(&self, quota: &RateQuota, key: &str, cost: i64) -> Result<(u64, u64), Error> {
-        let keys = vec![counter_key(quota, key)];
+        let keys = vec![counter_key(&self.key_prefix, quota, key)];
         let emission = emission_micros(quota.emission());
         let args = vec![
             emission.to_string(),
@@ -104,14 +105,48 @@ impl SharedCounter {
 }
 
 /// 以主体键摘要作为 Cluster hash tag，并将配额名称、次数、周期与突发上限编码进键名以隔离不同配额计数器。
-fn counter_key(quota: &RateQuota, key: &str) -> String {
+fn counter_key(key_prefix: &str, quota: &RateQuota, key: &str) -> String {
     let digest = blake3::hash(key.as_bytes()).to_hex();
     format!(
-        "{KEY_PREFIX}{{key:{}}}:op:{}:{}/{}ns:{}",
+        "{key_prefix}{{key:{}}}:op:{}:{}/{}ns:{}",
         &digest[..16],
         quota.name(),
         quota.count(),
         quota.period().as_nanos(),
         quota.burst()
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::security::shared_rate::rate_key_prefix;
+    use kxed_core::crypto::AppConfig;
+    use kxed_core::ConfigLoader;
+
+    fn load_app(slug: Option<&str>) -> std::sync::Arc<AppConfig> {
+        let mut loader = ConfigLoader::testing();
+        if let Some(slug) = slug {
+            loader = loader.with_override("app.slug", slug).unwrap();
+        }
+        loader.load().unwrap().config::<AppConfig>().unwrap()
+    }
+
+    #[test]
+    fn counter_key_uses_app_slug_prefix_and_preserves_default() {
+        let quota = RateQuota::new("login", 5, 5);
+        let default_prefix = rate_key_prefix(&load_app(None));
+        let alpha_prefix = rate_key_prefix(&load_app(Some("alpha_app")));
+        let beta_prefix = rate_key_prefix(&load_app(Some("beta_app")));
+
+        let default_key = counter_key(&default_prefix, &quota, "alice");
+        let alpha_key = counter_key(&alpha_prefix, &quota, "alice");
+        let beta_key = counter_key(&beta_prefix, &quota, "alice");
+
+        assert!(default_key.starts_with("kxed:security:rate:{key:"));
+        assert!(alpha_key.starts_with("alpha_app:security:rate:{key:"));
+        assert!(beta_key.starts_with("beta_app:security:rate:{key:"));
+        assert_ne!(alpha_key, beta_key);
+        assert_ne!(alpha_key, default_key);
+    }
 }

@@ -218,9 +218,12 @@ impl RateLimiter {
         #[cfg(feature = "security-redis")]
         if let RateStage::Shared(_) = stage {
             let pool = ctx.require_state::<crate::redis::RedisPool>()?;
+            let app = ctx.config::<kxed_core::crypto::AppConfig>()?;
+            let key_prefix = crate::security::shared_rate::rate_key_prefix(&app);
             let counter = shared::SharedCounter::new(
                 pool.as_ref().clone(),
                 config.rate_limit.backend_timeout,
+                key_prefix,
             );
             return Ok(Self {
                 backend: Arc::new(Backend::Shared(counter)),

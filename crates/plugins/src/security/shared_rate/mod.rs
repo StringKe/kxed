@@ -17,8 +17,17 @@ use std::time::Duration;
 use tokio::sync::OnceCell;
 
 const SCRIPT: &str = include_str!("gcra.lua");
-const KEY_PREFIX: &str = "kxed:security:rate:";
+const RATE_KEY_SEGMENT: &str = "security:rate:";
 const GLOBAL_SCOPE: &str = "*";
+
+/// 按 `AppConfig::redis_prefix` 派生共享限流键前缀；未配置 `app.slug`/`app.name` 时保持 `kxed:security:rate:`。
+pub(crate) fn rate_key_prefix(app: &kxed_core::crypto::AppConfig) -> String {
+    app.redis_prefix(RATE_KEY_SEGMENT)
+}
+
+fn rate_key(prefix: &str, client: &str, scope: &str) -> String {
+    format!("{prefix}{{{client}}}:{scope}")
+}
 
 struct Tier {
     scope: String,
@@ -39,6 +48,7 @@ impl Tier {
 pub(crate) struct SharedLimits {
     pool: RedisPool,
     script: OnceCell<String>,
+    key_prefix: String,
     global: Tier,
     routes: Vec<Tier>,
     key: ClientKey,
@@ -49,6 +59,7 @@ pub(crate) struct SharedLimits {
 impl SharedLimits {
     pub(crate) fn new(
         pool: RedisPool,
+        key_prefix: String,
         config: &RateLimitConfig,
         key: ClientKey,
         metrics: SecurityMetrics,
@@ -61,6 +72,7 @@ impl SharedLimits {
         Arc::new(Self {
             pool,
             script: OnceCell::new(),
+            key_prefix,
             global: Tier::new(GLOBAL_SCOPE, config.emission(), config.burst),
             routes,
             key,
@@ -78,7 +90,7 @@ impl SharedLimits {
         let mut keys = Vec::with_capacity(2);
         let mut args = Vec::with_capacity(4);
         for tier in std::iter::once(&self.global).chain(self.tier(path)) {
-            keys.push(format!("{KEY_PREFIX}{{{client}}}:{}", tier.scope));
+            keys.push(rate_key(&self.key_prefix, client, &tier.scope));
             args.push(tier.emission_micros.to_string());
             args.push(tier.burst.to_string());
         }
@@ -133,5 +145,39 @@ fn shared_label(client: Client) -> String {
         Client::Address(address) => {
             address.map_or_else(|| "unknown".to_owned(), |address| address.to_string())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::crypto::AppConfig;
+    use kxed_core::ConfigLoader;
+
+    fn load_app(slug: Option<&str>) -> Arc<AppConfig> {
+        let mut loader = ConfigLoader::testing();
+        if let Some(slug) = slug {
+            loader = loader.with_override("app.slug", slug).unwrap();
+        }
+        loader.load().unwrap().config::<AppConfig>().unwrap()
+    }
+
+    #[test]
+    fn rate_key_prefix_defaults_without_slug_and_isolates_by_app_slug() {
+        let default_prefix = rate_key_prefix(&load_app(None));
+        assert_eq!(default_prefix, "kxed:security:rate:");
+        assert_eq!(
+            rate_key(&default_prefix, "127.0.0.1", GLOBAL_SCOPE),
+            "kxed:security:rate:{127.0.0.1}:*"
+        );
+
+        let alpha_prefix = rate_key_prefix(&load_app(Some("alpha_app")));
+        let beta_prefix = rate_key_prefix(&load_app(Some("beta_app")));
+        assert_eq!(alpha_prefix, "alpha_app:security:rate:");
+        assert_eq!(beta_prefix, "beta_app:security:rate:");
+        assert_ne!(
+            rate_key(&alpha_prefix, "127.0.0.1", GLOBAL_SCOPE),
+            rate_key(&beta_prefix, "127.0.0.1", GLOBAL_SCOPE)
+        );
     }
 }

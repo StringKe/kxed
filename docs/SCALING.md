@@ -62,7 +62,7 @@ flowchart LR
 
 ## 进程内数据的判定
 
-配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode`（`"multicast"` / `"storage"` / `"seeds"`）时，下表列出的 10 个数据面若仍停留在单机内存或本地目录实现，启动预检会直接报错拦截。部署方必须将其切换为共享后端，或在 `fabric.allow_process_local` 数组中显式写入对应名字承认按实例分裂：
+配置了 `fabric.seeds` 或开启了 `fabric.discovery.mode`（`"multicast"` / `"storage"` / `"seeds"`）时，下表列出的 11 个数据面若仍停留在单机内存或本地目录实现，启动预检会直接报错拦截。部署方必须将其切换为共享后端，或在 `fabric.allow_process_local` 数组中显式写入对应名字承认按实例分裂：
 
 | 名字 | 进程内实现 | 按实例分裂的后果 | 生产共享方案 |
 | --- | --- | --- | --- |
@@ -76,6 +76,7 @@ flowchart LR
 | `reliable_push` | `ReliablePushPlugin::new()` 进程内存重放缓冲 | 客户端断线重连到另一实例时无法按 `resume_from` 补发漏帧 | 开 `reliable-push-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `reliable_push.backend = "redis"`（见 [可靠推送](../crates/plugins/docs/RELIABLE-PUSH.md)） |
 | `ledger` | `LedgerPlugin::new()` 的 `memory` 内存存储或 `wal` 本机日志目录 | 跨实例无法共享账本状态，切主后无法恢复历史余额与流水 | 开 `ledger-sql` 与 `seaorm-postgres` / `seaorm-sqlite`，注册 `SeaOrmPlugin` 并设 `ledger.backend = "sql"`（见 [复式账本](../crates/plugins/docs/LEDGER.md)） |
 | `state_machine` | `StateMachinePlugin::new()` 的 `memory` 内存适配器 | 各实例状态转移、乐观锁版本与幂等重放记录互不相通 | 开 `state-machine-redis`（或 `cluster-backends`）注册 `RedisPlugin` 并设 `state_machine.backend = "redis"`；或配 `SeaOrmPlugin` 设 `state_machine.backend = "database"`（见 [持久化状态机](../crates/plugins/docs/STATE-MACHINE.md)） |
+| `batch_ingest` | `BatchIngestPlugin::new()` 的 `memory` 内存攒批缓冲 | 未刷盘批次留在单进程内存，进程被 `kill -9` 时丢失且无法由其他实例接管 | 开 `batch-ingest-redis`（或 `cluster-backends`），注册 `RedisPlugin` 并设 `batch_ingest.backend = "redis"`（见 [攒批写入](../crates/plugins/docs/BATCH-INGEST.md)） |
 
 未配置 `fabric.seeds` 且未开启 `fabric.discovery.mode` 的独立实例（注意：充当其他实例 seed 的首节点必须显式固定 `fabric.cluster.bind` 端口）若在运行期被其他实例拉入集群且未声明承认，实例保持在线但会打 warn 日志并将 `kxed_session_store_degraded`、`kxed_cache_degraded`、`kxed_task_storage_degraded` 等降级指标置 `1`（即使列入 `fabric.allow_process_local` 豁免，限流指标 `kxed_security_rate_limit_process_local_clustered` 仍保持 `1` 以提示 N 倍配额）。
 

@@ -11,7 +11,7 @@ use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
     ProcessLocalProbe,
 };
-use kxed_core::{AppCtx, ProcessTopology};
+use kxed_core::{AppCtx, ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::{BTreeSet, HashMap};
@@ -163,6 +163,8 @@ impl BatchIngestPlugin {
     }
 }
 
+const PROCESS_LOCAL: &str = "batch_ingest buffers items in process memory, so uncommitted batches are lost on abrupt kill -9 and cannot be taken over by other instances; enable feature `batch-ingest-redis` or `cluster-backends` and set batch_ingest.backend = \"redis\" with RedisPlugin, or set fabric.allow_process_local = [\"batch_ingest\"]";
+
 impl Plugin for BatchIngestPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration.provide_capability::<BatchIngestCapability>();
@@ -170,6 +172,35 @@ impl Plugin for BatchIngestPlugin {
         declaration.after::<crate::seaorm::SeaOrmPlugin>();
         #[cfg(feature = "batch-ingest-redis")]
         declaration.after::<crate::redis::RedisPlugin>();
+    }
+
+    fn process_local_surfaces(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Vec<ProcessLocalUse>> {
+        let base = probe.config::<BatchIngestConfig>()?;
+        let uses_memory = if self.factories.is_empty() {
+            base.backend == BatchIngestBackendKind::Memory
+        } else {
+            let mut any_memory = false;
+            for factory in &self.factories {
+                let resolved = factory.resolve_config(&base).map_err(|message| {
+                    PluginError::config(format!("batch_ingest `{}`: {message}", factory.name()))
+                })?;
+                if resolved.backend == BatchIngestBackendKind::Memory {
+                    any_memory = true;
+                }
+            }
+            any_memory
+        };
+        Ok(if uses_memory {
+            vec![ProcessLocalUse::new(
+                ProcessLocalSurface::BatchIngest,
+                PROCESS_LOCAL,
+            )]
+        } else {
+            Vec::new()
+        })
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {

@@ -6,6 +6,9 @@
 
 ### 新增
 
+- **跨应用统一身份与 RBAC 扩展（`kxed`、`kxed-plugins`：`mesh-iam`、`mesh-iam-sql`、`mesh-iam-redis`）**：
+  - 在 `MeshPlugin` 之上新增独立可选 `mesh::iam` 子模块：包含 `MeshIamHub`（自动注册 `iam.register_app` / `iam.resolve_access` / `iam.list_apps` RPC 并在授权/撤销/封号写库后通过 `broadcast_all("iam.invalidate")` 毫秒级向在线子站扇出缓存失效通知）、`MeshIamSpoke`（本地 Moka 缓存、启动/重连自动注册 `AppManifest` 与权限字典、监听 `iam.invalidate` 精准驱逐）、`AppCtxMeshIam`（`ctx.iam_hub()`、`ctx.iam_spoke()`、`ctx.resolve_mesh_access()`）及核心契约 `PermissionSpec`、`AppManifest`、`AppGrant`（含 `WILDCARD_APP_SLUG = "*"` 全局超管）、`AccessibleApp`、`ResolvedAccess`、`IamInvalidation` 与 `IamError`（`#[non_exhaustive]`）。
+  - 提供 `IamStore` 存储抽象与三类实现：默认零依赖 `MemoryIamStore`、`mesh-iam-sql` 下的 `SqlIamStore` + `iam_migrations()`（建表 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants`，兼容 SQLite/PostgreSQL/MySQL），以及 `mesh-iam-redis` 下原生兼容 Redis 与 Valkey 的 `RedisIamStore`（支持 `app.slug` 命名空间隔离与 `user_tenants` 索引零 `KEYS *` 批量清理）。
 - **SQL 缓存后端与全仓 `valkey` / `sql` 配置别名（`kxed-plugins`、`kxed`）**：
   - 新增 `cache-sql` feature（`kxed` 主包同步转发），提供 `SqlCacheStore` 与 `cache_migrations()`，复用 `SeaOrmPlugin` 支持 SQLite / PostgreSQL / MySQL（涵盖 KV、TTL、原子 `increment`、`insert_if_absent`、`compare_and_swap`、分布式锁 `try_lock`/`renew`/`release`、`invalidate_all` 代次失效与 `SortedSet`），`OtpPlugin` 与 `DeviceLeasePlugin` 复用 `Cache` 时天然支持 SQL 后端。
   - `CacheBackendKind` 新增 `Database` 变体；全仓插件后端配置枚举（`CacheBackendKind`、`SessionBackendKind`、`RateLimitBackendKind`、`StateMachineBackendKind`、`BatchIngestBackendKind`、`ReliablePushConfig`、`LedgerBackendKind`、`SearchEngineKind`）统一支持 `valkey`（映射到 `Redis`）与 `sql` / `database` 别名。
@@ -13,6 +16,13 @@
   - 新增 `RedisAuthStore`，基于 `RedisPlugin` / `fred` 连接池完整实现 `AuthStore` 契约，原生兼容 Redis 与 Valkey（单机、哨兵与 Cluster 拓扑），按 `key_prefix`（默认取 `auth.redis_key_prefix` 或 `app.slug` / `kxed`）与守卫 `namespace` 两级隔离键空间。
   - 按主体维护带松弛 TTL 的辅助 Set 索引并自动清理过期成员（绝不使用 `KEYS *`），使用单键分布式锁串行化同主体签发/替换/撤销，并用单键 CAS 保证活动续期与 Cookie 改绑的并发安全。
   - 新增 `AuthBackendKind`（支持 `redis` 别名 `valkey`、`database` 别名 `sql`）、`AuthPlugin::with_redis` / `AuthGuard::with_redis` 与 `AuthPlugin::with_backend` / `AuthGuard::with_backend` 自动装配入口，并将 `auth-redis` 纳入 `cluster-backends`。
+
+### 修复
+
+- **多应用共享 Redis/Valkey 限流键隔离（`kxed-plugins`：`security-redis`）**：`SharedLimits` 与 `RateLimiter` 共享计数后端改为经 `AppConfig::redis_prefix("security:rate:")` 派生键前缀，配置 `app.slug` 后自动按应用隔离限流计数，未配置时保持 `kxed:security:rate:` 向后兼容。
+- **可靠推送 Redis/Valkey Cluster `CROSSSLOT` 修复（`kxed-plugins`：`reliable-push-redis`）**：`RedisPush` 的 `seq_key` 与 `log_key` 统一增加带转义的同槽位 `{topic:<escaped>}` Cluster hash tag，避免多键 Lua 脚本在 Cluster 拓扑下触发 `CROSSSLOT`。
+- **`kxed` facade feature 转发与 `settings-fly` 组合编译修复（`kxed`）**：补齐 `auth-sql`、`session-sql`、`state-machine-sql` 与 `settings-fly` 转发及对应 `Sql*Store`/`SettingsPage` 导出守卫，修复仅开 `settings` + `livecell-fly` 时的导出缺口与 `session` feature 缺失 `dep:percent-encoding` 的编译问题；同步补全内置 `./app about` 的 `FEATURES` 清单。
+- **攒批写入多实例进程内预检（`kxed-core`、`kxed-plugins`：`batch-ingest`）**：新增 `ProcessLocalSurface::BatchIngest`（`"batch_ingest"`），`BatchIngestPlugin` 在选用 `memory` 后端时接入集群启动预检。
 
 ## [0.0.12-alpha]
 
@@ -106,9 +116,6 @@
   - 新增 `MeshPlugin`、`MeshCapability`、`AppCtxMesh`（`ctx.mesh()`）、`MeshClient`、`MeshPeerClient`、`MeshStream`（含 `MeshStreamSender` / `MeshStreamReceiver`）、`MeshConfig` / `MeshPeerConfig`、`MeshCaller`、`MeshDirection`、`MeshPeerInfo`、`MeshBroadcastReport` / `MeshBroadcastFailure` 与 `MeshError`。
   - 在默认 `/_mesh/v1`（子协议 `kxed-mesh-v1`）单条全双工对称多路复用 WebSocket 上同时承载同步 RPC（`with_call_handler` / `call`，带超时与 drop 取消传播）、异步通知与确认（`with_notify_handler` / `notify` / `notify_ack`）、全实例扇出（`broadcast_all`）与信用背压双向实时流（`with_stream_handler` / `open_stream`），建链后正反向完全对等。
   - 内置 `blake3` keyed-MAC 双向握手、60 秒时钟窗口、`allow_peers` 白名单与 `previous_psks` 无停机密钥轮转；联动 `Plugin::begin_drain` 广播 `Drain` 控制帧实现滚动排水切流，并在断线时按 `reconnect_backoff` 轮询指数退避重连。
-- **跨应用统一身份与 RBAC 扩展（`kxed`、`kxed-plugins`：`mesh-iam`、`mesh-iam-sql`、`mesh-iam-redis`）**：
-  - 在 `MeshPlugin` 之上新增独立可选 `mesh::iam` 子模块：包含 `MeshIamHub`（自动注册 `iam.register_app` / `iam.resolve_access` / `iam.list_apps` RPC 并在授权/撤销/封号写库后通过 `broadcast_all("iam.invalidate")` 毫秒级向在线子站扇出缓存失效通知）、`MeshIamSpoke`（本地 Moka 缓存、启动/重连自动注册 `AppManifest` 与权限字典、监听 `iam.invalidate` 精准驱逐）、`AppCtxMeshIam`（`ctx.iam_hub()`、`ctx.iam_spoke()`、`ctx.resolve_mesh_access()`）及核心契约 `PermissionSpec`、`AppManifest`、`AppGrant`（含 `WILDCARD_APP_SLUG = "*"` 全局超管）、`AccessibleApp`、`ResolvedAccess`、`IamInvalidation` 与 `IamError`（`#[non_exhaustive]`）。
-  - 提供 `IamStore` 存储抽象与三类实现：默认零依赖 `MemoryIamStore`、`mesh-iam-sql` 下的 `SqlIamStore` + `iam_migrations()`（建表 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants`，兼容 SQLite/PostgreSQL/MySQL），以及 `mesh-iam-redis` 下原生兼容 Redis 与 Valkey 的 `RedisIamStore`（支持 `app.slug` 命名空间隔离与 `user_tenants` 索引零 `KEYS *` 批量清理）。
 - **多 Host 路由与多套 I18n / 模板分层隔离（`kxed-core`、`kxed`、`kxed-plugins`）**：
   - `kxed-core` / `kxed::http` / `kxed::prelude` 新增 `SiteTemplatePolicy`（`namespace`、`error_pages`、`is_empty`、`merge_overlay`），扩展 `SiteLocalePolicy.catalog` 与 `SitePolicy` 链式方法 `with_template_namespace`、`with_error_pages_dir`、`with_locale_catalog`（支持 Host 与路径前缀策略叠加），并新增 `AppCtx::site_policy()`。
   - `templates` 插件新增 `SiteTemplatesConfig`（`[templates.sites.<namespace>]` 的 `dir`、`error_pages`、`fallback_to_default`）与 `TemplatesPlugin::with_site_dir` / `with_site_embedded` / `with_site_fallback`，新增 `Templates::render_for_site` / `render_block_for_site`（常规渲染自动感知请求 `SitePolicy.template.namespace`，兼容 `templates-autoreload`），`HttpStage::ErrorPages` 支持按站点品牌错误页目录逐级回退，请求上下文中间件前置至 `HostDispatch` 之前覆盖全部域名路由树。

@@ -73,8 +73,11 @@ fn rate_stage(
     #[cfg(feature = "security-redis")]
     if process_local.is_empty() {
         let pool = ctx.require_state::<crate::redis::RedisPool>()?;
+        let app = ctx.config::<kxed_core::crypto::AppConfig>()?;
+        let key_prefix = crate::security::shared_rate::rate_key_prefix(&app);
         let limits = crate::security::shared_rate::SharedLimits::new(
             pool.as_ref().clone(),
+            key_prefix,
             &config.rate_limit,
             key,
             metrics,

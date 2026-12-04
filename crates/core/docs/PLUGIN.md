@@ -202,7 +202,7 @@ Plugin 身份由 `PluginId::of::<P>()` 唯一标识，同一类型在一个组�
 
 静态预检、复合插件与错误处理细则：
 
-- **只读预检方法**：`process_local_surfaces` 报告选用的进程内后端（覆盖 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine` 十个 `ProcessLocalSurface`，供 `N>1` 拦截未在 `fabric.allow_process_local` 承认的本地实现）；`check_config` 与无 `self` 的 `check_type_config` 在 `build` 前与离线 `config check` 执行配置校验。
+- **只读预检方法**：`process_local_surfaces` 报告选用的进程内后端（覆盖 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`、`reliable_push`、`ledger`、`state_machine`、`batch_ingest` 十一个 `ProcessLocalSurface`，供 `N>1` 拦截未在 `fabric.allow_process_local` 承认的本地实现）；`check_config` 与无 `self` 的 `check_type_config` 在 `build` 前与离线 `config check` 执行配置校验。
 - **配置错误归类**：`build`、`check_config`、`process_local_surfaces` 及 `ctx.config::<T>()?` 自动归为配置错误（退出码见 [配置预检](../../../docs/CONFIGURATION.md#配置预检)）；`start` 内判定的配置错误须显式调 `PluginError::config("..")` 或 `.map_err(PluginError::into_config)?`，否则按外部连接失败处理（`serve` 退出 1，启动档命令退出 69）。
 - **复合插件转发**：组合其他插件的复合插件通过 `embedded_plugins()` 声明内嵌 `PluginId`，并必须在全部钩子中完整转发内嵌插件的同名钩子（参考 [`FlyDatabaseAccountPlugin`](../../plugins/src/livecell/fly/database.rs)）。
 - **上下文时效与脱敏**：`PluginRun` 仅在当次钩子内有效，运行期派生任务须在 `start` 保存 `ctx.tasks()?`；SeaORM `DbErr` 可直接 `?` 自动脱敏，切勿将含连接串或 SQL 的原始 `DbErr` 传给 `PluginError::context` 拼接；重复注入同类型状态返回 `DuplicateState`。
@@ -763,3 +763,15 @@ impl Command for MailPending {
 | 资源回收与预算 | `start` 获取的资源在 `drain`/`shutdown` 幂等释放并有 `Drop` 兜底；停机超时从 `slice(fraction, floor)` 派生，不占满全部 `remaining()` |
 | 就绪与状态边界 | 外部短暂抖动用 `not_ready_soft`；不使用全局静态变量保存状态，不在请求热路径重解析配置，不占用 `/healthz`、`/readyz`、`/metrics` |
 | 文档与外部验证 | README 列全配置键默认值与 `N>1` 行为，公开项带 rustdoc；发布前跑通 `cargo test`、`clippy -D warnings` 与仓库外真实 consumer 编译 |
+
+## 15. 插件存储后端
+
+需要保存运行期状态、会话、缓存或队列数据的官方插件，统一按四基准后端（`memory`、`sql`、`redis`、`valkey`）设计存储适配层，确保单机开发零依赖、生产可平滑切换：
+
+| 约束项 | 标准写法 |
+|---|---|
+| Trait 与类型命名 | 抽象为 `<Domain>Store`，内置适配依次命名 `Memory<Domain>Store`、`Sql<Domain>Store`、`Redis<Domain>Store`（`valkey` 与 `redis` 走同一协议实现） |
+| 配置枚举与别名 | 后端选择枚举 `<Domain>BackendKind` 的 `Database` 项接受 `sql` 别名、`Redis` 项接受 `valkey` 别名 |
+| 连接池与命名空间 | SQL 复用 `SeaOrmPlugin`，KV 复用 `RedisPlugin`（`fred`）；KV 键前缀默认调用 `AppConfig::redis_prefix` 跟随 `app.slug` 隔离 |
+| Cluster 与命令集 | 多键脚本或事务必须携带相同且非空的 `{...}` 槽位标签并对动态片段中的花括号转义；禁止 `KEYS *` 与单厂商专有指令 |
+| 多实例预检与门面 | 进程内内存实现须声明 `ProcessLocalSurface` 并在 `docs/SCALING.md` 建行；后端 Cargo feature 同步转发到 `kxed` 与 `about` 清单 |

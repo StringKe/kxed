@@ -632,6 +632,7 @@ session = [
     "dep:kxed-duration",
     "dep:moka",
     "moka/sync",
+    "dep:percent-encoding",
     "dep:serde",
     "dep:serde_json",
     "dep:sha2",

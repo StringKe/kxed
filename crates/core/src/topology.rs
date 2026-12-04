@@ -33,10 +33,11 @@ pub enum ProcessLocalSurface {
     ReliablePush,
     Ledger,
     StateMachine,
+    BatchIngest,
 }
 
 impl ProcessLocalSurface {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Session,
         Self::Cache,
         Self::RateLimit,
@@ -47,6 +48,7 @@ impl ProcessLocalSurface {
         Self::ReliablePush,
         Self::Ledger,
         Self::StateMachine,
+        Self::BatchIngest,
     ];
 
     /// 配置里的写法。
@@ -62,6 +64,7 @@ impl ProcessLocalSurface {
             Self::ReliablePush => "reliable_push",
             Self::Ledger => "ledger",
             Self::StateMachine => "state_machine",
+            Self::BatchIngest => "batch_ingest",
         }
     }
 
