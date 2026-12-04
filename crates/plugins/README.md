@@ -28,7 +28,7 @@
 | `object_store` | `object-store` | 本地与 S3 对象存储与直传 | `object-store-multipart`, `object-store-s3` |
 | `openapi` | `openapi` | OpenAPI / AsyncAPI 文档与 Scalar 交互页 | 无 |
 | `redis` | `redis` | Redis 连接池、哨兵与集群拓扑 | `redis-tls`, `redis-tls-ring`, `redis-sentinel`, `redis-replicas`, `redis-unix-sockets` |
-| `reliable_push` | `reliable-push` | 面向客户端的可靠消息推送 | `reliable-push-redis` |
+| `reliable_push` | `reliable-push` | 面向客户端的可靠消息推送 | `reliable-push-sql`, `reliable-push-redis` |
 | `rpc_grpc` | `rpc-grpc` | gRPC 协议适配与反射 | 无 |
 | `rpc_java` | `rpc-java` | Java RPC 客户端代码生成 | 无 |
 | `rpc_mcp` | `rpc-mcp` | Model Context Protocol (MCP) 接入 | 无 |

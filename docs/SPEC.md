@@ -384,7 +384,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::plugins::inspect`（feature） | `InspectPlugin`、`InspectConfig`、`InspectedRequests`、`InspectedRequest`、`InspectedStatement`、`InspectedLog`、`layer`、`MAX_ENTRIES` |
 | `kxed::plugins::openapi`（feature） | `OpenApiPlugin`、`OpenApiConfig`、`Routes`、宏 `routes!`、上游 crate `utoipa` |
 | `kxed::plugins::otp`（feature） | `OtpPlugin`、`OtpCapability`、`OtpConfig`、`OtpService`、`AppCtxOtp`、`OtpMetrics`、`OtpStore`、`CacheOtpStore`、`OtpFormat`、`OtpIssueOptions`、`IssuedOtp`、`OtpVerification`、`OtpStatus`、`OtpRecord`、`OtpStoreFuture`、`OtpStoreDecision`、`OtpStoreMutation`、`OtpError`、`MIN_CODE_LEN`、`MAX_CODE_LEN`、`MIN_TOKEN_BYTES`、`MAX_TOKEN_BYTES`、`MAX_PURPOSE_BYTES`、`MAX_TARGET_BYTES`、`MAX_METADATA_BYTES`、`ALPHANUMERIC_UPPER_ALPHABET` |
-| `kxed::plugins::reliable_push`（feature） | `ReliablePushPlugin`、`ReliablePushConfig` |
+| `kxed::plugins::reliable_push`（feature） | `ReliablePushPlugin`、`ReliablePushConfig`、`ReliablePushBackendKind`，另有 `reliable-push-sql` feature 下的 `SqlPush`、`reliable_push_migrations` |
 | `kxed::plugins::redis`（feature） | `RedisPlugin`、`RedisConfig`、`RedisCapability`、`RedisPool`、`AppCtxRedis`、`RedisError`、`redis_error_of`、上游 crate `fred`，另有 `redis-replicas` feature 下的 `RedisReplicaConfig` |
 | `kxed::plugins::rollups`（feature） | 插件与核心（`RollupsPlugin`、`RollupsConfig`、`RollupsGuardMode`、`RollupsCapability`、`AppCtxRollups`、`Rollups`、`RollupEngine`、`RollupError`、`UnmarkedSourceWriteError`、`ReportCutoff`）、契约与时钟（`RollupKey`、`RollupSlice`、`RollupMeasures`、`RollupRow`、`RollupSpec`、`RollupSource`、`RollupSourceSpec`、`WatchedTableRule`、`RollupClock`、`SharedRollupClock`、`SystemRollupClock`、`UtcDay`、`RollupDayValue`）、存储与快照护栏（`RollupStore`、`WindowRow`、`MarkRow`、`DoneDays`、`RollupWriteLock`、`WriteLockGuard`、`SnapshotBackend`、`SnapshotSession`、`SnapshotCtx`、`SnapshotUsage`、`SnapshotUsageCollector`、`NoopSnapshotUsageCollector`、`WriteGuard`、`GuardedConnection`、`GuardedTransaction`）、报告与事实流（`TickReport`、`WorkReport`、`RollupWorkKind`、`CheckReport`、`RollupsStatusSnapshot`、`RollupStatusEntry`、`FactFeed`、`SourceFacts`、`FactSourceSpec`、`FactPageOptions`、`FactPage`、`FactRecord`、`FactCountEntry`、`SinceCursor`）、函数（`add_duration`、`build_insert_statement`、`compute_cell_diff`、`cutoff_not_published_response`、`datetime_to_micros`、`elapsed_secs`、`floor_tick`、`format_sql_timestamp`、`into_fact_http_response`、`is_untracked`、`is_within_migration`、`load_existing_rows`、`micros_to_datetime`、`mysql_physical_clock_sql`、`next_tick_after`、`postgres_physical_clock_sql`、`refresh_rollup`、`refresh_rollup_day`、`refresh_rollup_slices`、`require_published_cutoff`、`sub_duration`、`tidb_as_of_sql`、`tidb_physical_clock_sql`、`tidb_session_snapshot_sql`、`transaction_options_for`、`untracked`、`upsert_typed_rows_within`、`validate_table_prefix`、`within_marked_tx`、`within_migration`）与常量（`APP_WINDOW_KEY`、`DEFAULT_FACT_PAGE_LIMIT`、`DEFAULT_MAX_RECOMPUTE_BYTES`、`DEFAULT_MAX_ROWS_PER_TX`、`DEFAULT_SLICES_PER_CALL`、`DEFAULT_SLICE_CHUNK_SIZE`、`DEFAULT_TABLE_PREFIX`、`FACT_RETRY_AFTER_SECS`、`MARKS_TABLE_SUFFIX`、`MAX_FACT_PAGE_LIMIT`、`MAX_TABLE_PREFIX_BYTES`、`METRIC_DRIFT_TOTAL`、`METRIC_LAG_SECONDS`、`METRIC_ROUND_DURATION_SECONDS`、`METRIC_WRITTEN_ROWS_TOTAL`、`WINDOWS_TABLE_SUFFIX`） |
 | `kxed::plugins::rpc_grpc`（feature `rpc-grpc`） | `GrpcProceduresPlugin` |
@@ -593,7 +593,7 @@ flowchart TD
 | `settings` | `SettingsPlugin::new()` | `settings` | 依赖 `SeaOrmPlugin`，将 `#[derive(SettingsGroup)]` 结构化配置带乐观锁版本存入 `kxed_settings` 并定时热刷新 |
 | `i18n` | `I18nPlugin::new()` | `i18n` | 加载 Fluent 多语言目录，提供 `RequestLanguage` 自动协商与 ICU4X 本地化格式器 |
 | `seaorm-postgres/mysql/sqlite`、`seaorm-migration` | `SeaOrmPlugin` | `database` | 数据库连接池、健康探针、跨节点串行迁移，以及自动带租户与软删除过滤的路由模型绑定 `Found<E>` / `FoundWithTrashed<E>` |
-| `reliable-push`、`reliable-push-redis` | `ReliablePushPlugin::new()` | `reliable_push` | 为 `delivery = "reliable"` 订阅流分配单调序号并缓存最近 `retention` 条事件（支持 `memory` 与 `redis` 后端） |
+| `reliable-push`、`reliable-push-sql`、`reliable-push-redis` | `ReliablePushPlugin::new()` | `reliable_push` | 为 `delivery = "reliable"` 订阅流分配单调序号并按 `retention` 与 `ttl` 保留事件（支持 `memory`、`database` / `sql` 与 `redis` / `valkey` 后端，含 `resume_from > latest` 重置保护） |
 | `state-machine`、`state-machine-redis` | `StateMachinePlugin::new()` | `state_machine` | 声明式持久化有限状态机，支持守卫、异步回调、CAS 并发控制与幂等重放（支持 `memory`、`database` 与 `redis` 后端） |
 | `ledger`、`ledger-sql` | `LedgerPlugin::new()` | `ledger` | Sans-I/O 复式账本状态机、按 `group_id` 分片的攒批运行时与局内子账本（支持 `memory`、`wal` 与 `sql` 后端） |
 | `search` | `SearchPlugin` | `search` | 依赖 `SeaOrmPlugin`，提供强制带 `Scope` 的全文检索回表、UTC 时间分桶分析聚合与版本化索引同步（外部搜索引擎故障不摘除主进程 `/readyz`） |
@@ -727,7 +727,7 @@ flowchart LR
 | Search `engine = memory` | 启动失败 | 写告警日志 | `search` |
 | Auth `MemoryAuthStore` 或内存 SQLite | 启动失败 | 写 warn | `auth` |
 | ObjectStore `memory()` 或本地目录 `local.root` | `build` 阶段拒绝启动 | 写 warn | `object_store` |
-| ReliablePush `backend = "memory"` | `build` 阶段拒绝启动 | 写 warn | `reliable_push` |
+| ReliablePush `backend = "memory"` 或内存 SQLite | `build` 阶段拒绝启动 | 写 warn | `reliable_push` |
 | Ledger `backend = "memory"` 或 `"wal"` | `build` 阶段拒绝启动 | 写 warn | `ledger` |
 | Livecell `UploadHandler` 声明 `ProcessLocal` | 启动失败 | 写日志，`kxed_livecell_upload_store_degraded = 1` | 无承认名，必须改用共享存储 |
 

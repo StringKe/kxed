@@ -211,6 +211,7 @@ features!(
     "procedure-client",
     "reliable-push",
     "reliable-push-redis",
+    "reliable-push-sql",
     "rollups",
     "redis",
     "rpc-grpc",

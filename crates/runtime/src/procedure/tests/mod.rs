@@ -7,6 +7,7 @@ mod input;
 mod layers;
 mod pipeline;
 mod positions;
+mod reliable_reset;
 mod session;
 mod stream_alias;
 mod stream_macro;

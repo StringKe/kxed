@@ -372,7 +372,7 @@ crates/kxed/src/
 | `crates/plugins/src/search` | `search` 及 `search-elasticsearch` 等六种外部引擎特性 | `kxed::plugins::search` | 全文检索、分析查询与业务表 outbox 同步、重建及死信管理 |
 | `crates/plugins/src/object_store` | `object-store`（分片上传配 `multipart`） | `kxed::plugins::object_store` | S3 与本地目录存储、流式读写缓冲配额、Range 下载、签名 URL 与图片变体 |
 | `crates/plugins/src/notify` | `notify`（同开 `http-client` 时含 `HttpChannel`） | `kxed::plugins::notify` | 站内信、在线推送与自定义通道的事务 outbox relay 及死信重放 |
-| `crates/plugins/src/reliable_push` | `reliable-push`、`reliable-push-redis` | `kxed::plugins::reliable_push` | 为 `delivery = reliable` 订阅提供按主题递增序号与断线补发保留日志 |
+| `crates/plugins/src/reliable_push` | `reliable-push`、`reliable-push-sql`、`reliable-push-redis` | `kxed::plugins::reliable_push` | 为 `delivery = reliable` 订阅提供按主题递增序号与断线补发保留日志 |
 | `crates/plugins/src/http_client` | `http-client` | `kxed::plugins::http_client` | 同源重定向限制、公网目标 SSRF 拦截、在途回包预算与 `HttpFake` |
 | `crates/plugins/src/state_machine` | `state-machine`、`state-machine-redis`（SQL 随 `seaorm-*`） | `kxed::plugins::state_machine` | 声明式持久化有限状态机，支持守卫、异步回调、CAS 并发控制与幂等重放 |
 | `crates/plugins/src/ledger` | `ledger`、`ledger-sql` | `kxed::plugins::ledger` | Sans-I/O 复式账本引擎、按分片攒批运行时、两阶段预留与内存/WAL/SQL 存储 |

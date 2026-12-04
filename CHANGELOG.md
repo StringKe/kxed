@@ -4,7 +4,15 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 新增
+
+- **可靠推送可配置 `ttl` 与 SQL 后端（`kxed-plugins`、`kxed`：`reliable-push`、`reliable-push-sql`）**：
+  - `ReliablePushConfig` 新增 `ttl: Duration`（默认 `"24h"`，支持标准时长文本，要求 `ttl > 0`），并将 `backend` 升级为 `ReliablePushBackendKind`（支持 `memory`、`database` 别名 `sql`、`redis` 别名 `valkey`）；`MemoryPush`、`RedisPush`（Lua `EXPIRE` 至少 1 秒）与 `SqlPush` 统一按 `ttl` 过期清理，不再返回陈旧事件。
+  - 新增 `reliable-push-sql` feature（`kxed` 主包同步转发并登记至 `./app about`），提供 `SqlPush` 与 `reliable_push_migrations()`（建表 `kxed_reliable_push_topics` / `kxed_reliable_push_events`，兼容 SQLite / PostgreSQL / MySQL / TiDB，事务原子递增序号与 `retention`/`ttl` 裁剪），`ReliablePushPlugin` 启动自动建表并按 `DatabaseConfig::is_process_local()` 准确上报 `ProcessLocalSurface::ReliablePush`。
+
+### 修复
+
+- **可靠推送 `resume_from > latest` 重置保护（`kxed-plugins`：`reliable-push`）**：`MemoryPush`、`RedisPush` 与 `SqlPush` 在客户端游标 `resume_from` 大于服务端最新序号 `latest`（含主题重建或重启归零 `latest == 0 && resume_from > 0`）时返回 `lagged: true`（触发 503 `topic_lagged` 引导客户端重拉全量快照），不再静默返回空补发列表。
 
 ## [0.0.14-alpha]
 

@@ -6,14 +6,20 @@ use kxed_runtime::procedure::{ReliablePush, Replay, TopicEvent};
 use parking_lot::Mutex;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::time::{Duration, Instant};
 
 /// 内存后端缓存的最大 topic 数，超出时淘汰最久未写入的 topic，防随机 topic 名打爆内存。
 pub(crate) const MAX_TOPICS: usize = 10_000;
 
+struct RecordedEvent {
+    event: TopicEvent,
+    expires_at: Instant,
+}
+
 struct Log {
     next: u64,
     touched: u64,
-    events: VecDeque<TopicEvent>,
+    events: VecDeque<RecordedEvent>,
 }
 
 #[derive(Default)]
@@ -25,24 +31,30 @@ struct State {
 
 pub(crate) struct MemoryPush {
     retention: usize,
+    ttl: Duration,
     max_topics: usize,
     state: Mutex<State>,
 }
 
 impl MemoryPush {
-    pub(crate) fn new(retention: usize) -> Self {
-        Self::with_limits(retention, MAX_TOPICS)
+    pub(crate) fn new(retention: usize, ttl: Duration) -> Self {
+        Self::with_limits(retention, ttl, MAX_TOPICS)
     }
 
-    pub(crate) fn with_limits(retention: usize, max_topics: usize) -> Self {
+    pub(crate) fn with_limits(retention: usize, ttl: Duration, max_topics: usize) -> Self {
         Self {
             retention: retention.max(1),
+            ttl,
             max_topics: max_topics.max(1),
             state: Mutex::new(State::default()),
         }
     }
 
     fn record(&self, topic: String, name: String, payload: Value) -> u64 {
+        self.record_at(topic, name, payload, kxed_core::clock::instant())
+    }
+
+    fn record_at(&self, topic: String, name: String, payload: Value, now: Instant) -> u64 {
         let mut state = self.state.lock();
         if !state.logs.contains_key(&topic) {
             while state.logs.len() >= self.max_topics {
@@ -64,9 +76,13 @@ impl MemoryPush {
             events: VecDeque::new(),
         });
         log.touched = touched;
+        prune_expired(log, now);
         log.next = log.next.saturating_add(1);
         let seq = log.next;
-        log.events.push_back(TopicEvent { seq, name, payload });
+        log.events.push_back(RecordedEvent {
+            event: TopicEvent { seq, name, payload },
+            expires_at: now + self.ttl,
+        });
         while log.events.len() > self.retention {
             log.events.pop_front();
         }
@@ -74,26 +90,61 @@ impl MemoryPush {
     }
 
     fn replay_sync(&self, topic: &str, after: u64, limit: usize) -> Replay {
-        let state = self.state.lock();
-        let Some(log) = state.logs.get(topic) else {
-            return Replay::default();
+        self.replay_at(topic, after, limit, kxed_core::clock::instant())
+    }
+
+    fn replay_at(&self, topic: &str, after: u64, limit: usize, now: Instant) -> Replay {
+        let mut state = self.state.lock();
+        let Some(log) = state.logs.get_mut(topic) else {
+            return if after > 0 {
+                Replay {
+                    events: Vec::new(),
+                    lagged: true,
+                }
+            } else {
+                Replay::default()
+            };
         };
+        prune_expired(log, now);
+        if after > log.next {
+            return Replay {
+                events: Vec::new(),
+                lagged: true,
+            };
+        }
+        if after == log.next {
+            return Replay::default();
+        }
         let truncated = match log.events.front() {
-            Some(oldest) => oldest.seq > 1 && after < oldest.seq - 1,
+            Some(oldest) => oldest.event.seq > 1 && after < oldest.event.seq - 1,
             None => after < log.next,
         };
         let events: Vec<_> = log
             .events
             .iter()
-            .filter(|event| event.seq > after)
+            .filter(|entry| entry.event.seq > after)
             .take(limit)
-            .cloned()
+            .map(|entry| entry.event.clone())
             .collect();
-        let more = events.len() == limit && events.last().is_some_and(|event| event.seq < log.next);
+        let more = if limit == 0 {
+            log.next > after
+        } else {
+            events.len() == limit && events.last().is_some_and(|event| event.seq < log.next)
+        };
         Replay {
             events,
             lagged: truncated || more,
         }
+    }
+}
+
+fn prune_expired(log: &mut Log, now: Instant) {
+    while log
+        .events
+        .front()
+        .is_some_and(|entry| entry.expires_at <= now)
+    {
+        log.events.pop_front();
     }
 }
 
@@ -125,9 +176,11 @@ impl ReliablePush for MemoryPush {
 mod tests {
     use super::*;
 
+    const DEFAULT_TTL: Duration = Duration::from_secs(60);
+
     #[test]
     fn seq_is_per_topic_and_survives_retention_trimming() {
-        let push = MemoryPush::new(3);
+        let push = MemoryPush::new(3, DEFAULT_TTL);
         for n in 1..=5 {
             let seq = push.record(
                 "room.1".to_owned(),
@@ -155,7 +208,7 @@ mod tests {
 
     #[test]
     fn replay_returns_what_the_client_missed_and_never_repeats() {
-        let push = MemoryPush::new(10);
+        let push = MemoryPush::new(10, DEFAULT_TTL);
         for n in 1..=4 {
             push.record(
                 "room.1".to_owned(),
@@ -177,7 +230,7 @@ mod tests {
 
     #[test]
     fn a_replay_cut_by_the_limit_reports_lagged() {
-        let push = MemoryPush::new(10);
+        let push = MemoryPush::new(10, DEFAULT_TTL);
         for n in 1..=5 {
             push.record(
                 "room.1".to_owned(),
@@ -191,14 +244,21 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_topic_replays_nothing() {
-        let push = MemoryPush::new(10);
+    fn an_unknown_topic_replays_nothing_from_zero_and_lags_for_nonzero_cursor() {
+        let push = MemoryPush::new(10, DEFAULT_TTL);
         assert_eq!(push.replay_sync("room.9", 0, 10), Replay::default());
+        assert_eq!(
+            push.replay_sync("room.9", 1, 10),
+            Replay {
+                events: Vec::new(),
+                lagged: true,
+            }
+        );
     }
 
     #[test]
-    fn max_u64_resume_from_does_not_overflow() {
-        let push = MemoryPush::new(3);
+    fn resume_from_past_latest_reports_lagged_without_overflow() {
+        let push = MemoryPush::new(3, DEFAULT_TTL);
         for n in 1..=5 {
             push.record(
                 "room.1".to_owned(),
@@ -206,14 +266,58 @@ mod tests {
                 serde_json::json!({ "n": n }),
             );
         }
-        let replay = push.replay_sync("room.1", u64::MAX, 10);
-        assert!(!replay.lagged);
-        assert!(replay.events.is_empty());
+        for cursor in [6, 100, u64::MAX] {
+            let replay = push.replay_sync("room.1", cursor, 10);
+            assert!(replay.lagged, "cursor {cursor} > latest 5 must lag");
+            assert!(replay.events.is_empty());
+        }
+    }
+
+    #[test]
+    fn expired_events_are_pruned_and_never_replayed() {
+        let push = MemoryPush::new(10, Duration::from_secs(10));
+        let start = Instant::now();
+        push.record_at(
+            "room.1".to_owned(),
+            "Typing".to_owned(),
+            serde_json::json!({ "n": 1 }),
+            start,
+        );
+        push.record_at(
+            "room.1".to_owned(),
+            "Typing".to_owned(),
+            serde_json::json!({ "n": 2 }),
+            start + Duration::from_secs(6),
+        );
+
+        let mid = start + Duration::from_secs(11);
+        let from_zero = push.replay_at("room.1", 0, 10, mid);
+        assert!(from_zero.lagged, "seq 1 expired before replay");
+        assert_eq!(
+            from_zero.events.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![2]
+        );
+
+        let from_one = push.replay_at("room.1", 1, 10, mid);
+        assert!(!from_one.lagged);
+        assert_eq!(
+            from_one.events.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            vec![2]
+        );
+
+        let after_all = start + Duration::from_secs(20);
+        let stale = push.replay_at("room.1", 0, 10, after_all);
+        assert!(stale.lagged, "all events expired");
+        assert!(stale.events.is_empty());
+
+        let caught_up = push.replay_at("room.1", 2, 10, after_all);
+        assert!(!caught_up.lagged);
+        assert!(caught_up.events.is_empty());
     }
 
     #[test]
     fn topic_cache_evicts_least_recently_written_topics_when_full() {
-        let push = MemoryPush::with_limits(4, 3);
+        let push = MemoryPush::with_limits(4, DEFAULT_TTL, 3);
         for id in ["a", "b", "c"] {
             push.record(id.to_owned(), "Ev".to_owned(), Value::Null);
         }

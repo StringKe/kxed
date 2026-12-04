@@ -673,8 +673,9 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `ip.database` | `KXED__IP__DATABASE` | 必填（开启 `ip` feature 时）；本地离线 GeoIP MMDB 数据库文件路径 |
 | `ip.update.url` | `KXED__IP__UPDATE__URL` | 空串（不自动更新，按 secret 脱敏）；开启 `ip-update` 并注册 `HttpClientPlugin` 时定时拉取新库的下载地址 |
 | `ip.update.interval` | `KXED__IP__UPDATE__INTERVAL` | `24h`，范围 `10ms..=365d`；自动下载更新 IP 库的间隔 |
-| `reliable_push.backend` | `KXED__RELIABLE_PUSH__BACKEND` | `memory`（单机内存）或 `redis`（跨节点与重启后仍可断线续传，需 `reliable-push-redis` feature） |
+| `reliable_push.backend` | `KXED__RELIABLE_PUSH__BACKEND` | `memory`（单机内存）、`database`（别名 `sql`，需 `reliable-push-sql` feature 与 `SeaOrmPlugin`）或 `redis`（别名 `valkey`，需 `reliable-push-redis` feature 与 `RedisPlugin`） |
 | `reliable_push.retention` | `KXED__RELIABLE_PUSH__RETENTION` | `1024`，范围 `1..=100000`；每个订阅主题缓存的最近事件条数，供客户端断线重连按序号补发 |
+| `reliable_push.ttl` | `KXED__RELIABLE_PUSH__TTL` | `24h`，大于 `0`；保留事件日志的存活时长，过期条不再参与补发（Redis 按秒取 `EXPIRE`，至少 1 秒） |
 | `reliable_push.key_prefix` | `KXED__RELIABLE_PUSH__KEY_PREFIX` | `kxed:push:`（配了 `app.name`/`app.slug` 且未显式设置时默认 `<slug>:push:`；非空）；Redis 后端键前缀 |
 | `ledger.backend` | `KXED__LEDGER__BACKEND` | `memory`（默认）、`wal`（本机日志与快照）或 `sql`（需 `ledger-sql` feature 与 `SeaOrmPlugin`） |
 | `ledger.wal_dir` | `KXED__LEDGER__WAL_DIR` | `./data/ledger-wal`；`ledger.backend = "wal"` 时的本地目录，不可为空 |

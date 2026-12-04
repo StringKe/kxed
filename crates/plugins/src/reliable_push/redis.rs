@@ -7,9 +7,7 @@ use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::{ReliablePush, Replay, TopicEvent};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
-/// 每次写入刷新的键存活秒数（24 小时），防动态 topic 键永久残留。
-const TOPIC_TTL_SECS: u64 = 86_400;
+use std::time::Duration;
 
 const APPEND: &str = r#"
 local seq = redis.call('INCR', KEYS[1])
@@ -38,14 +36,16 @@ struct StoredPayload {
 pub(crate) struct RedisPush {
     pool: RedisPool,
     retention: usize,
+    ttl_secs: u64,
     prefix: String,
 }
 
 impl RedisPush {
-    pub(crate) fn new(pool: RedisPool, retention: usize, prefix: String) -> Self {
+    pub(crate) fn new(pool: RedisPool, retention: usize, ttl: Duration, prefix: String) -> Self {
         Self {
             pool,
             retention,
+            ttl_secs: ttl_to_redis_secs(ttl),
             prefix,
         }
     }
@@ -57,6 +57,10 @@ impl RedisPush {
     fn log_key(&self, topic: &str) -> String {
         log_key_for(&self.prefix, topic)
     }
+}
+
+fn ttl_to_redis_secs(ttl: Duration) -> u64 {
+    ttl.as_secs().max(1)
 }
 
 /// 转义 Cluster hash tag 保留字符，保证任意 topic（含 `{`/`}`/`%` 或空串）都能落入唯一且非空的同槽位标签。
@@ -111,6 +115,15 @@ fn replay_from_snapshot(current_seq: u64, entries: &[String], after: u64, limit:
         }
     }
     let highest = last.map_or(current_seq, |last| last.max(current_seq));
+    if after > highest {
+        return Replay {
+            events: Vec::new(),
+            lagged: true,
+        };
+    }
+    if after == highest {
+        return Replay::default();
+    }
     let truncated = match first {
         Some(first) => first > 1 && after < first - 1,
         None => highest > 0 && after < highest,
@@ -137,13 +150,14 @@ impl ReliablePush for RedisPush {
         let pool = self.pool.clone();
         let (seq_key, log_key) = (self.seq_key(&topic), self.log_key(&topic));
         let retention = self.retention;
+        let ttl_secs = self.ttl_secs;
         Box::pin(async move {
             let entry = encode_payload(name, payload)?;
             let seq: u64 = pool
                 .eval(
                     APPEND,
                     vec![seq_key, log_key],
-                    vec![entry, retention.to_string(), TOPIC_TTL_SECS.to_string()],
+                    vec![entry, retention.to_string(), ttl_secs.to_string()],
                 )
                 .await
                 .map_err(redis_error_of)?;
@@ -211,11 +225,17 @@ mod tests {
     }
 
     #[test]
-    fn max_u64_resume_from_and_empty_trimmed_lists_do_not_overflow() {
+    fn resume_from_past_latest_and_reset_topic_report_lagged() {
         let entries = vec![item(3, 30), item(4, 40)];
-        let at_max = replay_from_snapshot(4, &entries, u64::MAX, 10);
-        assert!(!at_max.lagged);
-        assert!(at_max.events.is_empty());
+        for cursor in [5, 100, u64::MAX] {
+            let past = replay_from_snapshot(4, &entries, cursor, 10);
+            assert!(past.lagged, "cursor {cursor} > latest 4 must lag");
+            assert!(past.events.is_empty());
+        }
+
+        let reset = replay_from_snapshot(0, &[], 1, 10);
+        assert!(reset.lagged, "latest == 0 with resume_from > 0 must lag");
+        assert!(reset.events.is_empty());
 
         let only_legacy = vec![r#"{"seq":0,"name":"Old","payload":null}"#.to_owned()];
         let gap = replay_from_snapshot(2, &only_legacy, 0, 10);
@@ -228,6 +248,13 @@ mod tests {
         let fresh = replay_from_snapshot(0, &[], 0, 10);
         assert!(!fresh.lagged);
         assert!(fresh.events.is_empty());
+    }
+
+    #[test]
+    fn redis_ttl_seconds_clamps_subsecond_durations_to_one_second() {
+        assert_eq!(ttl_to_redis_secs(Duration::from_millis(250)), 1);
+        assert_eq!(ttl_to_redis_secs(Duration::from_secs(300)), 300);
+        assert_eq!(ttl_to_redis_secs(Duration::from_secs(86_400)), 86_400);
     }
 
     /// 按 Redis Cluster 规范提取首个非空 `{...}` hash tag。

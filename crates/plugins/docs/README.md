@@ -94,7 +94,7 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 | --- | --- | --- |
 | [通知（`notify`）](NOTIFY.md) | `notify`、`notify-webpush`、`notify-fcm`（驱动由 `seaorm-*` 选择） | 业务同事务站内信与 outbox 异步多通道投递（含内置 `HttpChannel`、`SmtpChannel`、`WebPushChannel` 与 `FcmChannel`），带租约抢占、失效订阅丢弃、死信队列与运维命令 |
 | [邮件客户端（`mail`）](MAIL.md) | `mail` / `mail-imap` / `mail-pop3` | 异步 SMTP（多账号与 `XOAUTH2`）、IMAP4rev1（`UID` 增量与 `IDLE`）与 POP3 客户端（rustls + ring），含入站 MIME 解析、对象存储附件与测试替身 |
-| [可靠补发（`reliable-push`）](RELIABLE-PUSH.md) | `reliable-push`、`reliable-push-redis`、`cluster-backends` | `delivery = reliable` 订阅的序号分配与断线补发日志，支持内存或 Redis 后端 |
+| [可靠补发（`reliable-push`）](RELIABLE-PUSH.md) | `reliable-push`、`reliable-push-sql`、`reliable-push-redis`、`cluster-backends` | `delivery = reliable` 订阅的序号分配与断线补发日志，支持内存、SQL（SQLite/PostgreSQL/MySQL/TiDB）或 Redis/Valkey 后端 |
 | [出站 HTTP（`http-client`）](HTTP-CLIENT.md) | `http-client` | 受请求与任务剩余期限约束的出站 HTTP 连接池，内置 SSRF 防护、状态码映射与测试替身 `HttpFake` |
 | [内网双向互联（`mesh`）](MESH.md) | `mesh` | 多 kxed 应用间基于全双工 WebSocket 的对等互联，支持同步 RPC、异步通知、全实例扇出、双向实时流、PSK 轮转与滚动排水切流 |
 
@@ -129,7 +129,7 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 
 Feature 组合与激活规则：
 
-- **自动隐含关系**：`authz` 隐含 `auth`；`auth-session` 隐含 `auth` 与 `session`；`auth-oauth` 隐含 `auth` 与 `http-client`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`batch-ingest-redis`、`cache-redis`、`reliable-push-redis`、`security-redis`、`session-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`cache-http`、`device-lease`、`otp` 隐含 `cache`；`device-update` 隐含 `device` 与 `http-client`；`i18n-db` 隐含 `i18n`；`ip-update` 隐含 `ip` 与 `http-client`；`ledger-sql` 隐含 `ledger`；`notify-webpush` 与 `notify-fcm` 隐含 `notify` 与 `http-client`；`object-store-tus` 隐含 `object-store` 与 `cache`；`spreadsheet-xlsx` 隐含 `spreadsheet`。
+- **自动隐含关系**：`authz` 隐含 `auth`；`auth-session` 隐含 `auth` 与 `session`；`auth-oauth` 隐含 `auth` 与 `http-client`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`batch-ingest-redis`、`cache-redis`、`reliable-push-redis`、`security-redis`、`session-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`reliable-push-sql` 隐含 `reliable-push`；`cache-http`、`device-lease`、`otp` 隐含 `cache`；`device-update` 隐含 `device` 与 `http-client`；`i18n-db` 隐含 `i18n`；`ip-update` 隐含 `ip` 与 `http-client`；`ledger-sql` 隐含 `ledger`；`notify-webpush` 与 `notify-fcm` 隐含 `notify` 与 `http-client`；`object-store-tus` 隐含 `object-store` 与 `cache`；`spreadsheet-xlsx` 隐含 `spreadsheet`。
 - **集群后端一键开启**：`cluster-backends` 一次性展开 `redis`、`task-redis`、`auth-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis` 与 `batch-ingest-redis` 共 9 项，解锁全部官方插件的 Redis 集群后端。
 - **注册与运行**。开启 Cargo feature 后，按对应手册注册插件才能启动连接或挂载中间件。完整 feature 定义见 [facade manifest](../../kxed/Cargo.toml)。
 

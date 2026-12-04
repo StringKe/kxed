@@ -477,6 +477,7 @@ reliable-push = [
     "dep:tracing",
 ]
 reliable-push-redis = ["reliable-push", "redis", "dep:fred", "fred/i-lists", "fred/i-scripts"]
+reliable-push-sql = ["reliable-push", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
 
 rollups = [
     "seaorm",

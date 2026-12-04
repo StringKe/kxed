@@ -5,8 +5,13 @@ mod config;
 mod memory;
 #[cfg(feature = "reliable-push-redis")]
 mod redis;
+#[cfg(feature = "reliable-push-sql")]
+mod sql;
 
-pub use config::ReliablePushConfig;
+pub use config::{ReliablePushBackendKind, ReliablePushConfig};
+#[cfg(feature = "reliable-push-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "reliable-push-sql")))]
+pub use sql::{reliable_push_migrations, SqlPush};
 
 use kxed_core::plugin::{
     Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
@@ -15,9 +20,11 @@ use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 use kxed_runtime::procedure::{ReliablePush, SharedReliablePush};
 use std::sync::Arc;
 
-const PROCESS_LOCAL: &str = "reliable_push.backend = \"memory\" numbers and buffers events per process, so clients reconnecting to another node cannot resume by seq; set reliable_push.backend = \"redis\" with RedisPlugin and redis.url (facade feature reliable-push-redis), or set fabric.allow_process_local = [\"reliable_push\"]";
+const PROCESS_LOCAL_MEMORY: &str = "reliable_push.backend = \"memory\" numbers and buffers events per process, so clients reconnecting to another node cannot resume by seq; set reliable_push.backend = \"redis\" with RedisPlugin (facade feature reliable-push-redis) or reliable_push.backend = \"database\" with shared SeaOrmPlugin (facade feature reliable-push-sql), or set fabric.allow_process_local = [\"reliable_push\"]";
+#[cfg(feature = "reliable-push-sql")]
+const PROCESS_LOCAL_DATABASE: &str = "reliable_push.backend = \"database\" points at an in-memory SQLite database, so clients reconnecting to another node cannot resume by seq; use PostgreSQL/MySQL/TiDB, switch to reliable_push.backend = \"redis\", or set fabric.allow_process_local = [\"reliable_push\"]";
 
-/// 可靠推送插件：默认使用进程内内存后端；配置 `reliable_push.backend = "redis"` 时支持跨进程与重启后按序号补发。
+/// 可靠推送插件：默认使用进程内内存后端；配置 `reliable_push.backend = "redis"`（别名 `"valkey"`）或 `"database"`（别名 `"sql"`）时支持跨进程与重启后按序号补发。
 #[derive(Default)]
 pub struct ReliablePushPlugin {
     _private: (),
@@ -30,21 +37,36 @@ impl ReliablePushPlugin {
     }
 }
 
-fn uses_shared_redis(probe: &ProcessLocalProbe, backend: &str) -> PluginResult<bool> {
+#[derive(Clone, Copy)]
+enum Choice {
+    Memory,
+    Redis,
+    Database { process_local: bool },
+}
+
+fn choose(probe: &ProcessLocalProbe, backend: ReliablePushBackendKind) -> PluginResult<Choice> {
     match backend {
-        "memory" => Ok(false),
-        "redis" | "valkey" if pool_provided(probe)? => Ok(true),
-        "redis" | "valkey" => Err(PluginError::config(
-            if cfg!(feature = "reliable-push-redis") {
-                "reliable_push.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
-            } else {
-                "reliable_push.backend = \"redis\" requires the kxed feature `reliable-push-redis` or `cluster-backends` (kxed-plugins feature `reliable-push-redis`)"
-            },
-        )),
-        other => Err(PluginError::config(format!(
-            "reliable_push.backend must be memory or redis (alias: valkey), not {other}"
-        ))),
+        ReliablePushBackendKind::Memory => Ok(Choice::Memory),
+        ReliablePushBackendKind::Redis if pool_provided(probe)? => Ok(Choice::Redis),
+        ReliablePushBackendKind::Redis => Err(redis_missing()),
+        ReliablePushBackendKind::Database => database_choice(probe),
     }
+}
+
+fn redis_missing() -> PluginError {
+    PluginError::config(if cfg!(feature = "reliable-push-redis") {
+        "reliable_push.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
+    } else {
+        "reliable_push.backend = \"redis\" requires the kxed feature `reliable-push-redis` or `cluster-backends` (kxed-plugins feature `reliable-push-redis`)"
+    })
+}
+
+fn database_missing() -> PluginError {
+    PluginError::config(if cfg!(feature = "reliable-push-sql") {
+        "reliable_push.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin (kxed::plugins::seaorm) and set database.url"
+    } else {
+        "reliable_push.backend = \"database\" requires the kxed feature `reliable-push-sql` (kxed-plugins feature `reliable-push-sql`) and a registered SeaOrmPlugin"
+    })
 }
 
 #[cfg(feature = "reliable-push-redis")]
@@ -57,10 +79,28 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(false)
 }
 
+#[cfg(feature = "reliable-push-sql")]
+fn database_choice(probe: &ProcessLocalProbe) -> PluginResult<Choice> {
+    if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
+        return Err(database_missing());
+    }
+    let database = probe.config::<crate::seaorm::DatabaseConfig>()?;
+    Ok(Choice::Database {
+        process_local: database.is_process_local(),
+    })
+}
+
+#[cfg(not(feature = "reliable-push-sql"))]
+fn database_choice(_: &ProcessLocalProbe) -> PluginResult<Choice> {
+    Err(database_missing())
+}
+
 impl Plugin for ReliablePushPlugin {
     fn declare(&self, _declaration: &mut PluginDeclaration) {
         #[cfg(feature = "reliable-push-redis")]
         _declaration.after::<crate::redis::RedisPlugin>();
+        #[cfg(feature = "reliable-push-sql")]
+        _declaration.after::<crate::seaorm::SeaOrmPlugin>();
     }
 
     fn process_local_surfaces(
@@ -68,52 +108,153 @@ impl Plugin for ReliablePushPlugin {
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         let config = probe.config::<ReliablePushConfig>()?;
-        Ok(if uses_shared_redis(probe, &config.backend)? {
-            Vec::new()
-        } else {
-            vec![ProcessLocalUse::new(
-                ProcessLocalSurface::ReliablePush,
-                PROCESS_LOCAL,
-            )]
-        })
+        let detail = match choose(probe, config.backend)? {
+            Choice::Memory => Some(PROCESS_LOCAL_MEMORY),
+            Choice::Redis => None,
+            #[cfg(feature = "reliable-push-sql")]
+            Choice::Database {
+                process_local: true,
+            } => Some(PROCESS_LOCAL_DATABASE),
+            #[cfg(not(feature = "reliable-push-sql"))]
+            Choice::Database {
+                process_local: true,
+            } => unreachable!("checked by database_choice"),
+            Choice::Database {
+                process_local: false,
+            } => None,
+        };
+        Ok(detail
+            .into_iter()
+            .map(|reason| ProcessLocalUse::new(ProcessLocalSurface::ReliablePush, reason))
+            .collect())
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<ReliablePushConfig>()?;
-        uses_shared_redis(probe, &config.backend).map(drop)
+        choose(probe, config.backend).map(drop)
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<ReliablePushConfig>()?;
         let probe = ctx.process_local_probe()?;
-        let shared = uses_shared_redis(&probe, &config.backend)?;
-        let push: Arc<dyn ReliablePush> = if shared {
-            #[cfg(feature = "reliable-push-redis")]
-            {
-                let pool = ctx.require_state::<crate::redis::RedisPool>()?;
-                let key_prefix = if probe.configured("reliable_push.key_prefix")? {
-                    config.key_prefix.clone()
-                } else {
-                    ctx.config::<kxed_core::crypto::AppConfig>()?
-                        .redis_prefix("push:")
-                };
-                Arc::new(crate::reliable_push::redis::RedisPush::new(
-                    (*pool).clone(),
-                    config.retention,
-                    key_prefix,
-                ))
+        let choice = choose(&probe, config.backend)?;
+        let push: Arc<dyn ReliablePush> = match choice {
+            Choice::Memory => {
+                if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
+                    topology.when_clustered(|| {
+                        tracing::warn!("reliable_push: this process is part of a cluster but reliable_push.backend = \"memory\" is process-local; set reliable_push.backend = \"redis\" with RedisPlugin (facade feature reliable-push-redis) or reliable_push.backend = \"database\" with shared SeaOrmPlugin (facade feature reliable-push-sql)");
+                    });
+                }
+                Arc::new(memory::MemoryPush::new(config.retention, config.ttl))
             }
-            #[cfg(not(feature = "reliable-push-redis"))]
-            unreachable!("checked by uses_shared_redis")
-        } else {
-            if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
-                topology.when_clustered(|| {
-                    tracing::warn!("reliable_push: this process is part of a cluster but reliable_push.backend = \"memory\" is process-local; set reliable_push.backend = \"redis\" with RedisPlugin and redis.url (facade feature reliable-push-redis)");
-                });
+            Choice::Redis => {
+                #[cfg(feature = "reliable-push-redis")]
+                {
+                    let pool = ctx.require_state::<crate::redis::RedisPool>()?;
+                    let key_prefix = if probe.configured("reliable_push.key_prefix")? {
+                        config.key_prefix.clone()
+                    } else {
+                        ctx.config::<kxed_core::crypto::AppConfig>()?
+                            .redis_prefix("push:")
+                    };
+                    Arc::new(crate::reliable_push::redis::RedisPush::new(
+                        (*pool).clone(),
+                        config.retention,
+                        config.ttl,
+                        key_prefix,
+                    ))
+                }
+                #[cfg(not(feature = "reliable-push-redis"))]
+                unreachable!("checked by choose")
             }
-            Arc::new(memory::MemoryPush::new(config.retention))
+            Choice::Database { process_local } => {
+                #[cfg(feature = "reliable-push-sql")]
+                {
+                    if process_local {
+                        if let Ok(topology) = ctx.require_state::<ProcessTopology>() {
+                            topology.when_clustered(|| {
+                                tracing::warn!("reliable_push: this process is part of a cluster but reliable_push.backend = \"database\" points at a process-local SQLite database; use PostgreSQL/MySQL/TiDB or reliable_push.backend = \"redis\"");
+                            });
+                        }
+                    }
+                    let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
+                    sql::SqlPush::migrate(&database).await.map_err(|error| {
+                        PluginError::context("reliable_push table migration", error)
+                    })?;
+                    Arc::new(sql::SqlPush::new(
+                        (*database).clone(),
+                        config.retention,
+                        config.ttl,
+                    ))
+                }
+                #[cfg(not(feature = "reliable-push-sql"))]
+                {
+                    let _ = process_local;
+                    unreachable!("checked by choose")
+                }
+            }
         };
         ctx.provide(SharedReliablePush::new(push))?;
         Ok(())
+    }
+}
+
+#[cfg(all(test, feature = "reliable-push-sql"))]
+mod plugin_tests {
+    use super::*;
+    use kxed_core::plugin::PluginId;
+    use kxed_core::ConfigLoader;
+
+    fn probe_with(overrides: &[(&str, &str)], registered: &[PluginId]) -> ProcessLocalProbe {
+        let mut loader = ConfigLoader::testing();
+        for (key, value) in overrides {
+            loader = loader.with_override(key, *value).unwrap();
+        }
+        let repo = loader.load().unwrap();
+        ProcessLocalProbe::new(repo, registered.to_vec())
+    }
+
+    #[test]
+    fn database_backend_without_seaorm_plugin_fails_config_check() {
+        let probe = probe_with(&[("reliable_push.backend", "sql")], &[]);
+        let error = ReliablePushPlugin::check_type_config(&probe)
+            .expect_err("database backend without SeaOrmPlugin must fail");
+        assert!(
+            error.to_string().contains("SeaOrmPlugin"),
+            "error should guide SeaOrmPlugin registration: {error}"
+        );
+    }
+
+    #[cfg(feature = "seaorm-sqlite")]
+    #[test]
+    fn database_backend_reports_process_local_for_sqlite_memory_and_shared_for_file_db() {
+        let registered = [PluginId::of::<crate::seaorm::SeaOrmPlugin>()];
+        let sqlite_probe = probe_with(
+            &[
+                ("reliable_push.backend", "database"),
+                ("database.url", "sqlite::memory:"),
+            ],
+            &registered,
+        );
+        let surfaces = ReliablePushPlugin::new()
+            .process_local_surfaces(&sqlite_probe)
+            .unwrap();
+        assert_eq!(surfaces.len(), 1);
+        assert_eq!(surfaces[0].surface, ProcessLocalSurface::ReliablePush);
+
+        let file_probe = probe_with(
+            &[
+                ("reliable_push.backend", "sql"),
+                ("database.url", "sqlite:///tmp/kxed-reliable-push-shared.db"),
+            ],
+            &registered,
+        );
+        let shared = ReliablePushPlugin::new()
+            .process_local_surfaces(&file_probe)
+            .unwrap();
+        assert!(
+            shared.is_empty(),
+            "non-memory database is not process-local"
+        );
     }
 }
