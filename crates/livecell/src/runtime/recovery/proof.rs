@@ -146,7 +146,7 @@ mod property_tests {
         }
         fn key(&mut self) -> Key {
             let mut out = [0u8; blake3::KEY_LEN];
-            for chunk in out.chunks_exact_mut(8) {
+            for chunk in out.as_chunks_mut::<8>().0 {
                 chunk.copy_from_slice(&self.next().to_le_bytes());
             }
             out

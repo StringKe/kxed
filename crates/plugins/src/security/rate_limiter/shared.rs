@@ -166,12 +166,12 @@ mod tests {
             let p2 = format!("{}:security:rate:", rng.ident(1, 10));
             let subject = rng.string_from(&['a', 'b', '0', ':', '{', '}', '%', '/'], 0, 20);
             let q1 = RateQuota::new(
-                *rng.choose(QUOTA_NAMES),
+                rng.choose(QUOTA_NAMES),
                 rng.range(1, 50) as u32,
                 rng.range(1, 50) as u32,
             );
             let q2 = RateQuota::new(
-                *rng.choose(QUOTA_NAMES),
+                rng.choose(QUOTA_NAMES),
                 rng.range(1, 50) as u32,
                 rng.range(1, 50) as u32,
             );

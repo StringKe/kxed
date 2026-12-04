@@ -153,7 +153,7 @@ fn bounded_model_check_hrw_permutation_idempotence_and_consistency() {
         }
         permute(k - 1, arr, out);
         for i in 0..k - 1 {
-            arr.swap(if k % 2 == 0 { i } else { 0 }, k - 1);
+            arr.swap(if k.is_multiple_of(2) { i } else { 0 }, k - 1);
             permute(k - 1, arr, out);
         }
     }

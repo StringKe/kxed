@@ -13,27 +13,37 @@ struct ModelLog {
     events: VecDeque<(u64, String, u64, Instant)>,
 }
 
-#[derive(Default)]
 struct Model {
+    retention: usize,
+    ttl: Duration,
+    max_topics: usize,
     clock: u64,
     logs: HashMap<String, ModelLog>,
     order: BTreeMap<u64, String>,
 }
 
 impl Model {
+    fn new(retention: usize, ttl: Duration, max_topics: usize) -> Self {
+        Self {
+            retention,
+            ttl,
+            max_topics,
+            clock: 0,
+            logs: HashMap::new(),
+            order: BTreeMap::new(),
+        }
+    }
+
     fn record(
         &mut self,
         topic: String,
         name: String,
         val: u64,
         now: Instant,
-        retention: usize,
-        ttl: Duration,
-        max_topics: usize,
         actual_epoch: &str,
     ) -> u64 {
         if !self.logs.contains_key(&topic) {
-            while self.logs.len() >= max_topics {
+            while self.logs.len() >= self.max_topics {
                 if let Some((_, oldest)) = self.order.pop_first() {
                     self.logs.remove(&oldest);
                 } else {
@@ -58,8 +68,8 @@ impl Model {
             log.events.pop_front();
         }
         log.next += 1;
-        log.events.push_back((log.next, name, val, now + ttl));
-        while log.events.len() > retention {
+        log.events.push_back((log.next, name, val, now + self.ttl));
+        while log.events.len() > self.retention {
             log.events.pop_front();
         }
         log.next
@@ -74,7 +84,7 @@ fn memory_push_state_machine_matches_epoch_and_gap_reference_model() {
         let ttl = Duration::from_secs(rng.range(2, 10) as u64);
         let max_topics = rng.range(2, 4);
         let push = MemoryPush::with_limits(retention, ttl, max_topics);
-        let mut model = Model::default();
+        let mut model = Model::new(retention, ttl, max_topics);
         let mut now = Instant::now();
         let mut known_epochs: Vec<String> = vec!["stale-epoch".to_owned()];
 
@@ -85,16 +95,7 @@ fn memory_push_state_machine_matches_epoch_and_gap_reference_model() {
                     let name = format!("ev_{step}");
                     let val = rng.next_u64() % 1000;
                     let (seq, epoch) = push.record_at(topic.clone(), name.clone(), json!(val), now);
-                    let expected_seq = model.record(
-                        topic.clone(),
-                        name,
-                        val,
-                        now,
-                        retention,
-                        ttl,
-                        max_topics,
-                        &epoch,
-                    );
+                    let expected_seq = model.record(topic.clone(), name, val, now, &epoch);
                     assert_eq!(seq, expected_seq, "seed={seed} step={step} topic={topic}");
                     assert_eq!(
                         epoch, model.logs[&topic].epoch,
