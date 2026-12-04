@@ -206,9 +206,10 @@ pub struct StoredAuthSession {
 }
 
 impl StoredAuthSession {
-    /// 解码 SQL 存储 `body` 列并校验记录长度与行字段一致性；报错仅返回损坏类别而不回显记录体。
+    /// 解码存储记录体并校验长度与字段一致性；报错仅返回损坏类别而不回显记录体。
     #[cfg(any(
         any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
+        feature = "auth-redis",
         feature = "fuzz"
     ))]
     pub(crate) fn decode_body(body: &str, id: &str) -> Result<Self, AuthError> {

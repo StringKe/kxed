@@ -3,6 +3,7 @@ mod builder;
 mod builtins;
 mod cleanup;
 mod login_pages;
+pub(crate) mod store_select;
 mod topology;
 
 use cleanup::Janitor;
@@ -65,9 +66,13 @@ impl Plugin for AuthPlugin {
         if self.uses_sessions() {
             dependencies.require_capability::<crate::session::SessionCapability>();
         }
-        // 缺少 SeaOrmPlugin 时由 check_config 输出含 feature 指引的明确报错，此处仅声明拓扑顺序。
+        // 缺少 RedisPlugin 或 SeaOrmPlugin 时由 check_config 输出含 feature 指引的明确报错，此处仅声明拓扑顺序。
+        #[cfg(feature = "auth-redis")]
+        if self.uses_redis() || self.uses_configured_backend() {
+            dependencies.after::<crate::redis::RedisPlugin>();
+        }
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-        if self.uses_database() {
+        if self.uses_database() || self.uses_configured_backend() {
             dependencies.after::<crate::seaorm::SeaOrmPlugin>();
         }
     }
@@ -98,6 +103,11 @@ impl Plugin for AuthPlugin {
         crate::auth::accounts::require_app_key(&self.default, probe)?;
         let config = probe.config::<AuthConfig>()?;
         let declared = self.declared(&config)?;
+        for guard in declared.values() {
+            if let Some((store, _)) = &guard.store {
+                store.check_config(probe)?;
+            }
+        }
         let names: BTreeSet<GuardName> = declared.keys().cloned().collect();
         self.resolve_login_pages(&config, &names, probe)?;
         if !self.uses_sessions() {

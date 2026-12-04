@@ -1,17 +1,29 @@
 #[cfg(all(
-    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
+    any(
+        feature = "auth-redis",
+        feature = "auth-sql",
+        all(feature = "auth", feature = "seaorm")
+    ),
     not(all(kxed_loom, test))
 ))]
 use crate::auth::metrics::announce::Announce;
 #[cfg(not(all(kxed_loom, test)))]
 use crate::auth::sync::atomic::{AtomicU64, Ordering};
 #[cfg(all(
-    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
+    any(
+        feature = "auth-redis",
+        feature = "auth-sql",
+        all(feature = "auth", feature = "seaorm")
+    ),
     not(all(kxed_loom, test))
 ))]
 use std::sync::OnceLock;
 #[cfg(all(
-    any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")),
+    any(
+        feature = "auth-redis",
+        feature = "auth-sql",
+        all(feature = "auth", feature = "seaorm")
+    ),
     not(all(kxed_loom, test))
 ))]
 use std::time::Instant;
@@ -31,7 +43,11 @@ pub(crate) fn failures() -> u64 {
 }
 
 /// 记录认证已通过但活动续期写入失败或超预算的事件，按进程 10 秒时间窗限频输出告警。
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+#[cfg(any(
+    feature = "auth-redis",
+    feature = "auth-sql",
+    all(feature = "auth", feature = "seaorm")
+))]
 pub(crate) fn failed(detail: impl std::fmt::Display) {
     #[cfg(not(all(kxed_loom, test)))]
     {

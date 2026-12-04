@@ -20,6 +20,10 @@ mod reads;
 mod rebind;
 #[cfg(feature = "auth-session")]
 mod rebind_fixtures;
+#[cfg(feature = "auth-redis")]
+mod redis;
+#[cfg(feature = "auth-redis")]
+mod redis_live;
 #[cfg(feature = "auth-session")]
 mod remember;
 #[cfg(feature = "auth-sqlite")]

@@ -53,6 +53,7 @@ auth-oauth = [
     "dep:form_urlencoded",
     "dep:url",
 ]
+auth-redis = ["auth", "redis"]
 auth-sql = ["auth", "seaorm", "dep:sea-orm", "kxed-core/sea-orm"]
 auth-sqlite = ["auth-sql", "seaorm-sqlite"]
 auth-postgres = ["auth-sql", "seaorm-postgres"]

@@ -3,6 +3,8 @@ use std::future::Future;
 
 pub(crate) mod exhausted;
 mod memory;
+#[cfg(feature = "auth-redis")]
+pub(crate) mod redis_ops;
 pub(crate) mod renew;
 mod shared;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
@@ -133,7 +135,11 @@ impl<T: AuthStore> AuthStore for std::sync::Arc<T> {
     }
 }
 
-fn replaced(policy: LoginPolicy, old: &StoredAuthSession, new: &StoredAuthSession) -> bool {
+pub(crate) fn replaced(
+    policy: LoginPolicy,
+    old: &StoredAuthSession,
+    new: &StoredAuthSession,
+) -> bool {
     old.principal.subject == new.principal.subject
         && match policy {
             LoginPolicy::Concurrent => false,

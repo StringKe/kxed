@@ -9,6 +9,10 @@
 - **SQL 缓存后端与全仓 `valkey` / `sql` 配置别名（`kxed-plugins`、`kxed`）**：
   - 新增 `cache-sql` feature（`kxed` 主包同步转发），提供 `SqlCacheStore` 与 `cache_migrations()`，复用 `SeaOrmPlugin` 支持 SQLite / PostgreSQL / MySQL（涵盖 KV、TTL、原子 `increment`、`insert_if_absent`、`compare_and_swap`、分布式锁 `try_lock`/`renew`/`release`、`invalidate_all` 代次失效与 `SortedSet`），`OtpPlugin` 与 `DeviceLeasePlugin` 复用 `Cache` 时天然支持 SQL 后端。
   - `CacheBackendKind` 新增 `Database` 变体；全仓插件后端配置枚举（`CacheBackendKind`、`SessionBackendKind`、`RateLimitBackendKind`、`StateMachineBackendKind`、`BatchIngestBackendKind`、`ReliablePushConfig`、`LedgerBackendKind`、`SearchEngineKind`）统一支持 `valkey`（映射到 `Redis`）与 `sql` / `database` 别名。
+- **`AuthPlugin` Redis / Valkey 认证存储后端（`kxed-plugins`：`auth-redis`，`kxed`：`auth-redis` / `cluster-backends`）**：
+  - 新增 `RedisAuthStore`，基于 `RedisPlugin` / `fred` 连接池完整实现 `AuthStore` 契约，原生兼容 Redis 与 Valkey（单机、哨兵与 Cluster 拓扑），按 `key_prefix`（默认取 `auth.redis_key_prefix` 或 `app.slug` / `kxed`）与守卫 `namespace` 两级隔离键空间。
+  - 按主体维护带松弛 TTL 的辅助 Set 索引并自动清理过期成员（绝不使用 `KEYS *`），使用单键分布式锁串行化同主体签发/替换/撤销，并用单键 CAS 保证活动续期与 Cookie 改绑的并发安全。
+  - 新增 `AuthBackendKind`（支持 `redis` 别名 `valkey`、`database` 别名 `sql`）、`AuthPlugin::with_redis` / `AuthGuard::with_redis` 与 `AuthPlugin::with_backend` / `AuthGuard::with_backend` 自动装配入口，并将 `auth-redis` 纳入 `cluster-backends`。
 
 ## [0.0.12-alpha]
 

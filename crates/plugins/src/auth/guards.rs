@@ -1,78 +1,13 @@
 use crate::auth::layer::anonymous::Registered;
 use crate::auth::layer::path_policy::PathPolicy;
+use crate::auth::plugin::store_select::GuardStore;
 use crate::auth::plugin::LoginPage;
 use crate::auth::stateful::SharedValidator;
 use crate::auth::{AuthConfig, AuthSessionValidator, AuthSessions, AuthStore, SharedAuthStore};
 use kxed_core::access::{GuardAccess, IdentityRevalidation, Initiator, SharedGuardAccess};
-use kxed_core::audit::ActorIdKind;
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-use kxed_core::plugin::PluginError;
-use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::{canonical_path, GuardName, GuardNameError, PathPrefixTable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-
-/// 认证记录存储：构造时给出的实例，或 start 时在 `SeaOrmPlugin` 的库上建表并构造的 `SqlAuthStore`。
-#[derive(Clone)]
-pub(crate) enum GuardStore {
-    Ready(SharedAuthStore),
-    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-    Database,
-    /// 同 `Database`，另在同一个库上建账户表并把账户句柄填进 validator。
-    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-    Accounts(crate::auth::accounts::AccountSlot),
-}
-
-#[cfg_attr(
-    not(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))),
-    allow(unused_variables)
-)]
-impl GuardStore {
-    pub(crate) fn is_process_local(&self, probe: &ProcessLocalProbe) -> PluginResult<bool> {
-        match self {
-            Self::Ready(store) => Ok(store.is_process_local()),
-            #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-            Self::Database | Self::Accounts(_) => Ok(probe
-                .config::<crate::seaorm::DatabaseConfig>()?
-                .is_process_local()),
-        }
-    }
-
-    pub(crate) async fn resolve(
-        &self,
-        ctx: &PluginRun,
-        guard: &GuardName,
-        actor_id: ActorIdKind,
-    ) -> PluginResult<SharedAuthStore> {
-        match self {
-            Self::Ready(store) => Ok(store.clone()),
-            #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-            Self::Database => database_store(ctx, guard, actor_id).await,
-            #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-            Self::Accounts(slot) => {
-                let store = database_store(ctx, guard, actor_id).await?;
-                slot.install(ctx, guard).await?;
-                Ok(store)
-            }
-        }
-    }
-}
-
-#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-async fn database_store(
-    ctx: &PluginRun,
-    guard: &GuardName,
-    actor_id: ActorIdKind,
-) -> PluginResult<SharedAuthStore> {
-    let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-    crate::auth::SqlAuthStore::migrate_explained(&database, actor_id)
-        .await
-        .map_err(|error| PluginError::context("authentication table migration", error))?;
-    let store = crate::auth::SqlAuthStore::new((*database).clone(), guard.as_str())
-        .await
-        .map_err(|error| PluginError::context("authentication store", error))?;
-    Ok(SharedAuthStore::new(store))
-}
 
 /// 独立用户身份体系守卫声明：定义守卫名称、认证记录存储、账户状态校验器、角色权限来源、Cookie 会话支持与登录页。
 #[derive(Clone, Default)]
@@ -115,6 +50,23 @@ impl AuthGuard {
         self
     }
 
+    /// 按配置 `auth.backend`（`memory`、`redis`/`valkey`、`database`/`sql`）自动装配认证记录存储。
+    pub fn with_backend(mut self, validator: impl AuthSessionValidator) -> Self {
+        self.store = Some((
+            GuardStore::Configured,
+            crate::auth::stateful::share(validator),
+        ));
+        self
+    }
+
+    /// 将认证记录存入 `RedisPlugin` 连接的 Redis / Valkey 实例，按应用前缀与 guard 名隔离命名空间。
+    #[cfg(feature = "auth-redis")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
+    pub fn with_redis(mut self, validator: impl AuthSessionValidator) -> Self {
+        self.store = Some((GuardStore::Redis, crate::auth::stateful::share(validator)));
+        self
+    }
+
     /// 将认证记录存入 `SeaOrmPlugin` 连接的数据库，启动时按 `audit.actor_id_type` 自动建表并以 guard 名隔离命名空间。
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     #[cfg_attr(
@@ -138,6 +90,20 @@ impl AuthGuard {
             crate::auth::stateful::share(slot),
         ));
         self
+    }
+
+    #[cfg(any(
+        feature = "auth-redis",
+        feature = "auth-sql",
+        all(feature = "auth", feature = "seaorm")
+    ))]
+    pub(crate) fn uses_configured_backend(&self) -> bool {
+        matches!(self.store, Some((GuardStore::Configured, _)))
+    }
+
+    #[cfg(feature = "auth-redis")]
+    pub(crate) fn uses_redis(&self) -> bool {
+        matches!(self.store, Some((GuardStore::Redis, _)))
     }
 
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]

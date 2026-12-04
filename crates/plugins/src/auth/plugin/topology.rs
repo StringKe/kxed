@@ -82,9 +82,10 @@ pub(super) fn warn_when_clustered(topology: &ProcessTopology, guard: &GuardName)
     });
 }
 
-const REMEDY: &str = "Use SqlAuthStore on a shared PostgreSQL, MySQL or TiDB database (kxed feature `auth-postgres` \
-     or `auth-mysql`), or set `fabric.allow_process_local = [\"auth\"]` to record that per-process \
-     authentication records are intended.";
+const REMEDY: &str = "Use RedisAuthStore on a shared Redis or Valkey instance (kxed feature `auth-redis` \
+     or `cluster-backends`), or SqlAuthStore on a shared PostgreSQL, MySQL or TiDB database (kxed feature \
+     `auth-postgres` or `auth-mysql`), or set `fabric.allow_process_local = [\"auth\"]` to record that \
+     per-process authentication records are intended.";
 
 const TWO_FACTOR_COUNTS: &str = "without SecurityPlugin the failure counts of account-table login, custom auth rate limiting, JSON \
      two-factor login, TOTP setup and recent authentication (ctx.accounts(), ctx.auth_rate_limiter(), ctx.two_factor_login(), ctx.totp_setup(..), \

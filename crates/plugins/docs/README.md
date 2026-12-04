@@ -130,7 +130,7 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 Feature 组合与激活规则：
 
 - **自动隐含关系**：`authz` 隐含 `auth`；`auth-session` 隐含 `auth` 与 `session`；`auth-oauth` 隐含 `auth` 与 `http-client`；`livecell-fly` 隐含 `livecell-sdui`、`auth-session` 与 `session`；`batch-ingest-redis`、`cache-redis`、`reliable-push-redis`、`security-redis`、`session-redis`、`state-machine-redis` 分别隐含对应插件主 feature 与 `redis`；`cache-http`、`device-lease`、`otp` 隐含 `cache`；`device-update` 隐含 `device` 与 `http-client`；`i18n-db` 隐含 `i18n`；`ip-update` 隐含 `ip` 与 `http-client`；`ledger-sql` 隐含 `ledger`；`notify-webpush` 与 `notify-fcm` 隐含 `notify` 与 `http-client`；`object-store-tus` 隐含 `object-store` 与 `cache`；`spreadsheet-xlsx` 隐含 `spreadsheet`。
-- **集群后端一键开启**：`cluster-backends` 一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis` 与 `batch-ingest-redis` 共 8 项，解锁全部官方插件的 Redis 集群后端。
+- **集群后端一键开启**：`cluster-backends` 一次性展开 `redis`、`task-redis`、`auth-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis` 与 `batch-ingest-redis` 共 9 项，解锁全部官方插件的 Redis 集群后端。
 - **注册与运行**。开启 Cargo feature 后，按对应手册注册插件才能启动连接或挂载中间件。完整 feature 定义见 [facade manifest](../../kxed/Cargo.toml)。
 
 部分 feature 会引入底层密码学实现，供应链审计与构建环境按下表准备：

@@ -23,6 +23,20 @@ impl AuthPlugin {
         self
     }
 
+    /// 按配置 `auth.backend`（`memory`、`redis`/`valkey`、`database`/`sql`）为默认 guard 自动装配认证记录存储，详见 [`AuthGuard::with_backend`]。
+    pub fn with_backend(mut self, validator: impl AuthSessionValidator) -> Self {
+        self.default = std::mem::take(&mut self.default).with_backend(validator);
+        self
+    }
+
+    /// 将默认 guard 的认证记录存入 `RedisPlugin` 连接的 Redis / Valkey 实例，详见 [`AuthGuard::with_redis`]。
+    #[cfg(feature = "auth-redis")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
+    pub fn with_redis(mut self, validator: impl AuthSessionValidator) -> Self {
+        self.default = std::mem::take(&mut self.default).with_redis(validator);
+        self
+    }
+
     /// 将默认 guard 的认证记录存入 `SeaOrmPlugin` 连接的数据库并在启动时自动建表，详见 [`AuthGuard::with_database`]。
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     #[cfg_attr(
@@ -126,6 +140,24 @@ impl AuthPlugin {
             .any(|guard| guard.sessions);
         #[cfg(not(feature = "auth-session"))]
         false
+    }
+
+    #[cfg(any(
+        feature = "auth-redis",
+        feature = "auth-sql",
+        all(feature = "auth", feature = "seaorm")
+    ))]
+    pub(super) fn uses_configured_backend(&self) -> bool {
+        std::iter::once(&self.default)
+            .chain(&self.guards)
+            .any(AuthGuard::uses_configured_backend)
+    }
+
+    #[cfg(feature = "auth-redis")]
+    pub(super) fn uses_redis(&self) -> bool {
+        std::iter::once(&self.default)
+            .chain(&self.guards)
+            .any(AuthGuard::uses_redis)
     }
 
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]

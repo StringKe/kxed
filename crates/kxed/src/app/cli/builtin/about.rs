@@ -160,6 +160,7 @@ features!(
     "task-redis",
     "task-redis-tls",
     "auth",
+    "auth-redis",
     "auth-session",
     "auth-sqlite",
     "auth-postgres",

@@ -22,6 +22,8 @@ mod password;
 mod plugin;
 mod rate_limit;
 mod recent_auth;
+#[cfg(feature = "auth-redis")]
+mod redis;
 mod scope;
 mod stateful;
 mod sync;
@@ -42,7 +44,9 @@ pub use accounts::{
     user_recovery_codes, users, SeaOrmAccounts, TotpRekey, ACCOUNT_LOGIN_QUOTA, LOGIN_QUOTA,
     MIN_PASSWORD_CHARS, SOURCE_QUOTA,
 };
-pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
+pub use config::{
+    AuthBackendKind, AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig,
+};
 pub use ctx::AppCtxAuth;
 pub use guards::{AuthGuard, AuthGuards};
 pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};
@@ -93,6 +97,9 @@ pub use recent_auth::{
     PASSWORD_CONFIRMATION_QUOTA, RECENT_AUTH_HEADER, RECENT_AUTH_LIFETIME, RECENT_AUTH_QUOTA,
     RECENT_AUTH_SESSION_KEY,
 };
+#[cfg(feature = "auth-redis")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
+pub use redis::RedisAuthStore;
 pub use scope::TokenScope;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 #[cfg_attr(

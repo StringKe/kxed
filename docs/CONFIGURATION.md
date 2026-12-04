@@ -93,7 +93,7 @@ async fn chat_limit(ctx: &AppCtx) -> Result<usize, AppErr> {
 
 - 纯接口服务无需 Cookie 防护时：若服务不使用 Cookie 会话且已有其他跨站防护，可设 `server.http.allow_without_security = true` 跳过 `SecurityPlugin` 检查（注意：此时不校验 CSRF 与 WebSocket Origin，详见 [运维端口](../deploy/README.md#运维端口)）。
 - Release 构建的环境检查：未设置 `KXED_ENV` 且读取了默认 `local` 环境文件时，release 构建即使绑定 `127.0.0.1`（常见于同机反向代理转发公网流量）也会拒绝启动；`cargo run` 的 debug 构建仅在监听非回环地址时拦截。
-- `cluster-backends` 包含的能力：开启该 feature 会一次性展开 `redis`、`task-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis` 与 `batch-ingest-redis` 全部 8 个 Redis 集群后端（也可按需单独开启其中某几项）。
+- `cluster-backends` 包含的能力：开启该 feature 会一次性展开 `redis`、`task-redis`、`auth-redis`、`session-redis`、`cache-redis`、`security-redis`、`state-machine-redis`、`reliable-push-redis` 与 `batch-ingest-redis` 全部 9 个 Redis 集群后端（也可按需单独开启其中某几项）。
 
 ## 配置预检
 

@@ -354,6 +354,8 @@ async fn check_password(
 
 | key | default | contract |
 |---|---:|---|
+| `auth.backend` | `memory` | `with_backend` 使用的认证存储后端：`memory`、`redis`（别名 `valkey`）或 `database`（别名 `sql`） |
+| `auth.redis_key_prefix` | 无 | `RedisAuthStore` 应用级键前缀（1..=64 ASCII 字符，默认取 `app.slug` 或 `kxed`） |
 | `auth.default_guard` | `user` | `with_*` 声明的默认 guard 名 |
 | `auth.guard_paths` | `[]` | `{ prefix, guard }` 列表，按最长前缀选择请求的 primary guard |
 | `auth.guards.<guard>.stateful` | 无 | 指定 guard 的有状态配置，整体覆盖 `auth.stateful` |

@@ -11,10 +11,26 @@ const MAX_ARGON2_MEMORY_KIB: u32 = 262_144;
 const MAX_ARGON2_TOTAL_MEMORY_KIB: u64 = 524_288;
 const MAX_ARGON2_TOTAL_WORK_KIB_PASSES: u64 = 4_194_304;
 
+/// 有状态认证记录存储后端类型。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthBackendKind {
+    #[default]
+    Memory,
+    #[serde(alias = "valkey")]
+    Redis,
+    #[serde(alias = "sql")]
+    Database,
+}
+
 /// `auth` 配置段：定义默认守卫、路径准入策略、密码工作因子、JWT 验签与有状态会话参数。
 #[derive(Deserialize)]
 #[non_exhaustive]
 pub struct AuthConfig {
+    #[serde(default)]
+    pub backend: AuthBackendKind,
+    #[serde(default)]
+    pub redis_key_prefix: Option<String>,
     pub default_guard: GuardName,
     pub default_policy: AuthPolicy,
     #[serde(default)]
@@ -138,6 +154,8 @@ impl ConfigSection for AuthConfig {
 
     fn defaults() -> Value {
         json!({
+            "backend": "memory",
+            "redis_key_prefix": null,
             "default_guard": "user",
             "default_policy": "required",
             "anonymous_paths": [],
@@ -197,6 +215,9 @@ impl ConfigSection for AuthConfig {
         }
         if self.guards.len() > kxed_core::MAX_REQUEST_GUARDS {
             return Err(section_error("auth.guards exceed 16 entries"));
+        }
+        if let Some(prefix) = &self.redis_key_prefix {
+            validate_redis_key_prefix(prefix)?;
         }
         self.password.validate()?;
         self.stateful.validate()?;
@@ -289,6 +310,25 @@ fn validate_paths(anonymous: &[String], required: &[String]) -> Result<(), Confi
         }
     }
     Ok(())
+}
+
+pub(crate) fn is_valid_redis_key_prefix(prefix: &str) -> bool {
+    !prefix.is_empty()
+        && prefix.len() <= 64
+        && !prefix.starts_with(':')
+        && !prefix.ends_with(':')
+        && prefix
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-:".contains(&b))
+}
+
+fn validate_redis_key_prefix(prefix: &str) -> Result<(), ConfigError> {
+    if is_valid_redis_key_prefix(prefix) {
+        return Ok(());
+    }
+    Err(section_error(
+        "auth.redis_key_prefix must be 1..=64 ASCII alphanumeric or `._-:` characters without leading or trailing `:`",
+    ))
 }
 
 pub(crate) fn whole_seconds(name: &str, value: Duration) -> Result<(), ConfigError> {
