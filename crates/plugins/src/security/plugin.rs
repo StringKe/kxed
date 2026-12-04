@@ -155,7 +155,7 @@ impl Plugin for SecurityPlugin {
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<SecurityConfig>()?;
         shared_counter(probe, config.rate_limit.backend)?;
-        crate::security::layer::prepare(&config, None).map(drop)
+        crate::security::layer::prepare(&config, None, &[]).map(drop)
     }
 
     /// 在 `build` 阶段发布 `AllowedOrigins`，确保不声明直接依赖的 `/_rpc` 也能在 `start` 时读取跨源白名单。
@@ -182,9 +182,32 @@ impl Plugin for SecurityPlugin {
             limiter.clone(),
         ))?;
         ctx.provide(limiter)?;
-        let transform =
-            build_transform(config.as_ref(), rate, metrics, has_session, self.csp_preset)?;
+        let extra_ws_exempt = plugin_ws_origin_exempt_paths(&ctx);
+        let transform = build_transform(
+            config.as_ref(),
+            rate,
+            metrics,
+            has_session,
+            self.csp_preset,
+            &extra_ws_exempt,
+        )?;
         ctx.http_transform(HttpStage::Security, transform)
+    }
+}
+
+/// 收集在 `build` 阶段注册的非浏览器服务端 WebSocket 端点路径（如 `MeshPlugin`），避免同端口被 CSWSH 守卫误拦。
+fn plugin_ws_origin_exempt_paths(ctx: &PluginRun) -> Vec<String> {
+    #[cfg(feature = "mesh")]
+    {
+        ctx.app_state()
+            .get::<crate::mesh::MeshEndpointPath>()
+            .map(|mesh_path| vec![mesh_path.0.clone()])
+            .unwrap_or_default()
+    }
+    #[cfg(not(feature = "mesh"))]
+    {
+        let _ = ctx;
+        Vec::new()
     }
 }
 

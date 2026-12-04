@@ -1,13 +1,13 @@
 use crate::mesh::config::MeshConfig;
 use crate::mesh::registry::MeshRegistry;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use ipnet::IpNet;
 use kxed_core::plugin::{HttpStage, PluginError, PluginResult, PluginRun};
 use kxed_core::{ClientIp, RequestScheme};
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::Arc;
 
 /// 解析后的来源 IP / CIDR 白名单。
@@ -26,7 +26,7 @@ impl IpAllowlist {
                 return Err(format!("allow_ips[{idx}] must not be empty"));
             }
             if let Ok(ip) = trimmed.parse::<IpAddr>() {
-                nets.push(IpNet::from(ip));
+                nets.push(IpNet::from(ip.to_canonical()));
             } else if let Ok(net) = trimmed.parse::<IpNet>() {
                 nets.push(net);
             } else {
@@ -43,6 +43,7 @@ impl IpAllowlist {
     }
 
     pub(crate) fn allows(&self, ip: IpAddr) -> bool {
+        let ip = ip.to_canonical();
         self.nets.is_empty() || self.nets.iter().any(|net| net.contains(&ip))
     }
 }
@@ -78,16 +79,7 @@ pub(crate) async fn enforce_inbound_guard(
             .into_response();
     }
     if !state.allow_ips.is_empty() {
-        let client_ip = request
-            .extensions()
-            .get::<ClientIp>()
-            .map(|ClientIp(ip)| *ip)
-            .or_else(|| {
-                request
-                    .extensions()
-                    .get::<ConnectInfo<SocketAddr>>()
-                    .map(|ConnectInfo(addr)| addr.ip())
-            });
+        let client_ip = ClientIp::from_extensions(request.extensions()).map(|ClientIp(ip)| ip);
         if !client_ip.is_some_and(|ip| state.allow_ips.allows(ip)) {
             return (
                 StatusCode::FORBIDDEN,

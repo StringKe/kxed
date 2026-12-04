@@ -4,7 +4,11 @@
 
 ## [Unreleased]
 
-暂无未发布变更。
+### 修复
+
+- **`SecurityPlugin` 与 `MeshPlugin` 同端口 WebSocket Origin 精确豁免及反代 `allow_ips` 加固（`kxed-plugins`：`security`、`mesh`）**：
+  - `CorsConfig` 新增 `security.cors.websocket_origin_exempt_paths`（默认 `[]`，最多 64 项非根规范路径），同时 `MeshPlugin` 启用时自动向 `SecurityPlugin` 注册 `mesh.path`（默认 `/_mesh/v1`）精确豁免；同端口部署下无 `Origin` 的 Mesh 拨号正常握手，浏览器 WebSocket 继续受 `enforce_websocket_origin = true` 保护，豁免匹配同时核对规范化路径与保留 ASCII 转义的线缆路径，拦截路径穿越、百分号编码、尾斜杠与前缀混淆绕过。
+  - `MeshConfig::validate` 收紧 `mesh.path` 为非根规范路径；`MeshPlugin` 入站 `allow_ips` 统一经 `ClientIp::from_extensions` 取值并在匹配前规整 IPv4-mapped IPv6，确保反向代理后复用 `security.trusted_proxy` 校验结果且忽略不可信对端伪造转发头。
 
 ## [0.0.17-alpha]
 

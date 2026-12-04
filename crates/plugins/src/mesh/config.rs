@@ -225,8 +225,10 @@ impl ConfigSection for MeshConfig {
         if !self.enabled {
             return Ok(());
         }
-        if !self.path.starts_with('/') {
-            return Err(config_err("path must start with '/'"));
+        if !kxed_core::is_path_rule(&self.path) || self.path == "/" {
+            return Err(config_err(
+                "path must be a non-root canonical path starting with '/' without trailing slash, dot segments, or percent escapes",
+            ));
         }
         self.validate_keys()?;
         self.validate_timeouts_and_limits()?;

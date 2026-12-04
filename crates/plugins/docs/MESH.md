@@ -104,11 +104,11 @@ async fn invoke(ctx: &AppCtx) -> Result<(), AppErr> {
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
 | `enabled` | `false` | 是否启用 `MeshPlugin`；为 `false` 时不挂载端点也不启动拨号器 |
-| `path` | `"/_mesh/v1"` | 入站 WebSocket 挂载路径（常量 `DEFAULT_MESH_PATH`），必须以 `/` 开头；非 WS GET 请求返回 `426 Upgrade Required` |
+| `path` | `"/_mesh/v1"` | 入站 WebSocket 挂载路径（常量 `DEFAULT_MESH_PATH`），须为非根规范路径（以 `/` 开头，不含尾斜杠、`.`/`..` 或 `%XX` 转义）；非 WS GET 请求返回 `426 Upgrade Required` |
 | `psk` | `null` | 预共享密钥（`SecretString`），`enabled = true` 时必填且长度至少 32 字节（`MIN_PSK_BYTES`） |
 | `previous_psks` | `[]` | 历史预共享密钥列表，仅用于握手验签，每项长度同样至少 32 字节，用于无停机密钥轮转 |
 | `allow_peers` | `[]` | 允许接入的对端 `app.slug` 白名单；为空数组时允许任意通过 PSK 验签的实例 |
-| `allow_ips` | `[]` | 入站来源 IP / CIDR 白名单（支持 IPv4/IPv6 精确 IP 与 CIDR）；为空数组时不限来源，非空时在 WebSocket 升级前拒绝未命中请求（HTTP `403`） |
+| `allow_ips` | `[]` | 入站来源 IP / CIDR 白名单（支持 IPv4/IPv6、自动规整 IPv4-mapped IPv6）；为空时不限来源，非空时取 `ClientIp`（配 `SecurityPlugin` `trusted_proxy` 时取可信代理还原的真实客户端 IP，不可信对端伪造转发头一律忽略）在升级前拒绝未命中请求（HTTP `403`） |
 | `require_tls` | `false` | 是否强制 TLS；为 `true` 时校验阶段拒绝任何 `ws://` 出站 URL，且入站仅接受经 HTTPS/TLS 或受信任代理 `X-Forwarded-Proto: https` 接入的请求（否则回 `426`） |
 | `tls_ca_pem` | `null` | 可选自定义 PEM 根证书（X.509），叠加于 `webpki-roots` 之上，用于跨云私有 CA 或自签证书 `wss://` 校验 |
 | `e2e_encryption` | `false` | 是否开启应用层端到端 AEAD 加密（ChaCha20-Poly1305）；开启后两端须同时开启，握手后由匹配 PSK 与双方 nonce 派生出双向独立会话密钥，穿透不可信 CDN/反代且明文帧 fail-closed 断连 |
@@ -162,6 +162,11 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 1. 在所有应用配置中将当前 `psk` 复制到 `previous_psks`，将新密钥写入 `psk`，滚动发布各应用。
 2. 新旧实例并存期间，新实例用新 `psk` 签名、可同时验签新旧密钥；旧实例用旧 `psk` 签名，握手全部通过。
 3. 全部实例完成上线后，清空 `previous_psks` 并再次滚动发布。
+
+### 与 `SecurityPlugin` 同端口及反向代理协同
+
+- **CSWSH `Origin` 自动精确豁免**：同应用同时注册 `SecurityPlugin`（默认 `security.cors.enforce_websocket_origin = true`）与已启用的 `MeshPlugin` 时，`SecurityPlugin` 自动对 `mesh.path`（默认 `/_mesh/v1`）执行精确路径豁免，使无 `Origin` 头的服务端 Mesh 拨号直接通过，同时 Livecell、`/admin` 与其他浏览器 WebSocket 继续受完整 CSWSH 保护，路径穿越（`/_mesh/v1/../ws`）、百分号伪装（`/%5fmesh/v1`）、尾斜杠与前缀混淆（`/_mesh/v1_evil`）仍被 403 拦截。
+- **反代后 `allow_ips` 与 `require_tls`**：位于 Nginx 等反向代理后方时，在 `[security.trusted_proxy]` 配置 `policy = "forwarded_headers"` 与代理 `cidrs`（如 `["127.0.0.1/32"]`）；`MeshPlugin` 的 `allow_ips` 与 `require_tls` 直接复用 `SecurityPlugin` 校验后注入的 `ClientIp` 与 `RequestScheme`，直连或来自非可信网段的伪造 `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Proto` 绝不采信。
 
 ## 正向与反向双向调用
 

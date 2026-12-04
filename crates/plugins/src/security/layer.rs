@@ -16,6 +16,7 @@ use axum::extract::DefaultBodyLimit;
 use axum::http::header::REFERRER_POLICY;
 use axum::http::{HeaderName, HeaderValue, Method};
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceBuilder;
@@ -29,6 +30,7 @@ pub(crate) struct PreparedSecurity {
     rate_burst: u32,
     cors: Option<PreflightLayer>,
     websocket_origins: Option<Arc<Vec<String>>>,
+    websocket_exempt_paths: Arc<BTreeSet<Box<str>>>,
     csrf_origins: Option<Arc<Vec<String>>>,
     forwarded_ignored: bool,
     trusted_hosts: Option<TrustedHosts>,
@@ -52,8 +54,9 @@ pub(crate) fn build_transform(
     metrics: SecurityMetrics,
     has_session: bool,
     csp_preset: Option<CspPreset>,
+    extra_ws_exempt_paths: &[String],
 ) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static> {
-    let prepared = prepare(config, csp_preset)?;
+    let prepared = prepare(config, csp_preset, extra_ws_exempt_paths)?;
     #[cfg(feature = "security-redis")]
     let shared = match &rate {
         RateStage::Shared(limits) => {
@@ -94,6 +97,7 @@ pub(crate) fn build_transform(
         .option_layer(prepared.websocket_origins.map(|allowed| {
             GuardLayer::new(WebsocketOrigin {
                 allowed,
+                exempt_paths: prepared.websocket_exempt_paths,
                 scheme_resolver: forwarded_client.clone(),
                 metrics: guard_metrics(),
             })
@@ -162,6 +166,7 @@ fn rate_layers(
 pub(crate) fn prepare(
     config: &SecurityConfig,
     csp_preset: Option<CspPreset>,
+    extra_ws_exempt_paths: &[String],
 ) -> PluginResult<PreparedSecurity> {
     let cors = build_cors(config)?;
     let headers = &config.headers;
@@ -179,6 +184,15 @@ pub(crate) fn prepare(
     ];
     let rate_period = config.rate_limit.emission();
     let explicit = Arc::new(config.cors.explicit_origins());
+    let websocket_exempt_paths = Arc::new(
+        config
+            .cors
+            .websocket_origin_exempt_paths
+            .iter()
+            .chain(extra_ws_exempt_paths)
+            .map(|path| Box::<str>::from(path.as_str()))
+            .collect::<BTreeSet<_>>(),
+    );
     Ok(PreparedSecurity {
         body_limit: config.max_body_bytes,
         rate_period,
@@ -188,6 +202,7 @@ pub(crate) fn prepare(
             .cors
             .enforce_websocket_origin
             .then(|| explicit.clone()),
+        websocket_exempt_paths,
         csrf_origins: config.csrf.enabled.then_some(explicit),
         forwarded_ignored: config.trusted_proxy.policy != TrustedProxyPolicy::ForwardedHeaders,
         trusted_hosts: TrustedHosts::new(&config.trusted_hosts),

@@ -124,3 +124,55 @@ fn contradictory_cors_and_header_policies_are_rejected() {
         assert_rejected(repository(&[(path, value)]), expected);
     }
 }
+
+#[test]
+fn websocket_origin_exempt_paths_validation_enforces_canonical_non_root_unique_entries() {
+    let accepted = repository(&[(
+        "security.cors.websocket_origin_exempt_paths",
+        json!(["/_mesh/v1", "/s2s/ws"]),
+    )]);
+    assert_eq!(
+        accepted
+            .config::<SecurityConfig>()
+            .unwrap()
+            .cors
+            .websocket_origin_exempt_paths,
+        vec!["/_mesh/v1", "/s2s/ws"]
+    );
+
+    for bad in [
+        "/",
+        "",
+        "_mesh/v1",
+        "/_mesh/v1/",
+        "/_mesh/v1/../ws",
+        "/_mesh/./v1",
+        "/_mesh//v1",
+        "/%5fmesh/v1",
+        "/_mesh%2fv1",
+        "/_mesh/v1?x=1",
+        "/_mesh/v1#frag",
+    ] {
+        assert_rejected(
+            repository(&[("security.cors.websocket_origin_exempt_paths", json!([bad]))]),
+            "websocket_origin_exempt_paths",
+        );
+    }
+
+    assert_rejected(
+        repository(&[(
+            "security.cors.websocket_origin_exempt_paths",
+            json!(["/_mesh/v1", "/_mesh/v1"]),
+        )]),
+        "duplicate",
+    );
+
+    let too_many: Vec<String> = (0..65).map(|i| format!("/s2s/ws-{i}")).collect();
+    assert_rejected(
+        repository(&[(
+            "security.cors.websocket_origin_exempt_paths",
+            json!(too_many),
+        )]),
+        "at most 64",
+    );
+}

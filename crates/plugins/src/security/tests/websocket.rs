@@ -193,3 +193,67 @@ async fn cross_site_fetch_metadata_or_http_downgrade_over_https_is_refused() {
     server.abort();
     app.manager.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn websocket_origin_exempt_paths_allows_exact_path_only_and_blocks_bypasses() {
+    let ws_router = Router::new()
+        .route("/s2s/ws", get(upgrade))
+        .route("/ws", get(upgrade))
+        .fallback(get(upgrade));
+    let mut app = secured(
+        repository(&[(
+            "security.cors.websocket_origin_exempt_paths",
+            json!(["/s2s/ws"]),
+        )]),
+        Router::new().route("/plain", get(|| async { "ok" })),
+        Some(ws_router),
+    )
+    .await;
+    let websocket = app.websocket.take().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        axum::serve(listener, websocket).await.unwrap();
+    });
+
+    // 精确豁免路径无 Origin 放行。
+    let exempt_req = format!("ws://{address}/s2s/ws")
+        .into_client_request()
+        .unwrap();
+    let (socket, response) = connect_async(exempt_req).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SWITCHING_PROTOCOLS);
+    drop(socket);
+
+    // 非豁免路径与全部路径穿越、百分号编码、尾斜杠、前缀混淆均须 403 拒绝。
+    let blocked_paths = [
+        "/ws",
+        "/s2s/ws/",
+        "/s2s/ws_evil",
+        "/s2s/ws/extra",
+        "/s2s/ws/../ws",
+        "/s2s/./ws",
+        "/s2s//ws",
+        "/%732s/ws",
+        "/s2s%2fws",
+    ];
+    for raw_path in blocked_paths {
+        let req = Request::builder()
+            .uri(raw_path)
+            .header("connection", "Upgrade")
+            .header("upgrade", "websocket")
+            .header("sec-websocket-version", "13")
+            .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.http.clone().oneshot(req).await.unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::FORBIDDEN,
+            "path `{raw_path}` must not bypass websocket origin check"
+        );
+    }
+    assert_eq!(origin_rejects(&app), blocked_paths.len() as u64);
+
+    server.abort();
+    app.manager.shutdown().await.unwrap();
+}

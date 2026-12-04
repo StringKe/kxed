@@ -1,3 +1,5 @@
+#[cfg(feature = "security")]
+mod security_interop;
 mod wan;
 
 use crate::mesh::auth::{build_hello, verify_hello};
@@ -23,6 +25,15 @@ fn config_validation_enforces_psk_and_limits() {
 
     cfg.psk = Some(SecretString::from(PSK_PRIMARY.to_owned()));
     assert!(cfg.validate().is_ok());
+
+    for bad_path in ["/", "_mesh/v1", "/_mesh/v1/", "/_mesh/../ws", "/%5fmesh/v1"] {
+        cfg.path = bad_path.to_owned();
+        assert!(
+            cfg.validate().is_err(),
+            "invalid mesh.path `{bad_path}` must fail"
+        );
+    }
+    cfg.path = "/_mesh/v1".to_owned();
 
     cfg.previous_psks = vec![SecretString::from("short".to_owned())];
     assert!(cfg.validate().is_err(), "short previous_psk must fail");

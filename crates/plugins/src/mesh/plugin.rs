@@ -37,6 +37,10 @@ pub struct MeshCapability;
 
 impl PluginCapability for MeshCapability {}
 
+/// `build` 阶段发布的已启用 Mesh WebSocket 端点路径，供 `SecurityPlugin` 精确豁免 CSWSH `Origin` 校验。
+#[cfg(feature = "security")]
+pub(crate) struct MeshEndpointPath(pub(crate) String);
+
 /// 多 kxed 实例内网双向对等互联插件，支持同步 RPC、异步通知、双向实时流与反向调用。
 pub struct MeshPlugin {
     config_override: Option<MeshConfig>,
@@ -189,6 +193,8 @@ impl Plugin for MeshPlugin {
             registry: Arc::clone(&self.registry),
         };
         ctx.provide(runtime)?;
+        #[cfg(feature = "security")]
+        ctx.provide(MeshEndpointPath(config.path.clone()))?;
         #[cfg(feature = "mesh-iam")]
         if let Some(hub) = &self.iam_hub {
             hub.provide_on_build(ctx)?;
