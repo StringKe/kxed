@@ -23,6 +23,7 @@ mod group;
 mod grpc;
 mod host;
 mod resource;
+mod routes_exposure;
 mod secret_paths;
 mod section_defaults;
 mod show;

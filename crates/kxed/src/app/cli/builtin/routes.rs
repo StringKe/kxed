@@ -25,8 +25,9 @@ pub(super) const ROUTES: Builtin = Builtin {
     run,
 };
 
-/// `GET /stat` 只挂在分离的 management 监听上，不在保留路径表里。
+/// `GET /stat` 与 `GET, POST /drain/tasks` 只挂在分离的 management 监听上，不在保留路径表里。
 const STAT_PATH: &str = "/stat";
+const DRAIN_TASKS_PATH: &str = "/drain/tasks";
 
 struct Row {
     info: RouteInfo,
@@ -60,22 +61,28 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         RouteKind::Management => "management",
         _ => "http",
     };
-    let host_routes = app
-        .router
-        .check_host_routes(&repository)
-        .map_err(config_error)?;
+    let host_routes = if public {
+        app.router
+            .check_host_routes(&repository)
+            .map_err(config_error)?
+    } else {
+        Vec::new()
+    };
     let has_hosts = host_routes.iter().any(|(_, infos)| !infos.is_empty());
-    let mut rows: Vec<Row> = app
-        .router
-        .route_table()
-        .iter()
-        .map(|info| Row {
-            listener: listener_of(info.kind),
-            info: info.clone(),
-            source: "app".to_owned(),
-            host: None,
-        })
-        .collect();
+    let mut rows: Vec<Row> = if public {
+        app.router
+            .route_table()
+            .iter()
+            .map(|info| Row {
+                listener: listener_of(info.kind),
+                info: info.clone(),
+                source: "app".to_owned(),
+                host: None,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     for (host, infos) in host_routes {
         for info in infos {
             rows.push(Row {
@@ -86,32 +93,38 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
             });
         }
     }
-    rows.extend(parts.server.serve.static_mounts.iter().map(|mount| Row {
-        info: RouteInfo::mount(mount.route.clone()),
-        source: "kxed".to_owned(),
-        listener: "http",
-        host: None,
-    }));
-    for info in kxed_runtime::procedure::route_table(
-        &repository,
-        app.api_version,
-        app.serves_plugin_procedures(),
-    )
-    .map_err(config_error)?
-    {
-        rows.push(Row {
-            listener: listener_of(info.kind),
-            info,
-            source: "procedure".to_owned(),
+    if public {
+        rows.extend(parts.server.serve.static_mounts.iter().map(|mount| Row {
+            info: RouteInfo::mount(mount.route.clone()),
+            source: "kxed".to_owned(),
+            listener: "http",
             host: None,
-        });
+        }));
+        for info in kxed_runtime::procedure::route_table(
+            &repository,
+            app.api_version,
+            app.serves_plugin_procedures(),
+        )
+        .map_err(config_error)?
+        {
+            rows.push(Row {
+                listener: listener_of(info.kind),
+                info,
+                source: "procedure".to_owned(),
+                host: None,
+            });
+        }
     }
     let mut instances = Vec::new();
     for (plugin, routes) in app.plugins.routes(&repository) {
         instances.push(plugin);
         let source = short_type_name(plugin.name()).to_owned();
         for info in routes.map_err(config_error)? {
-            if info.kind == RouteKind::Management && !management {
+            if info.kind == RouteKind::Management {
+                if !management {
+                    continue;
+                }
+            } else if !public {
                 continue;
             }
             rows.push(Row {
@@ -135,6 +148,12 @@ pub(super) fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     }
     if management {
         rows.push(kxed_row(STAT_PATH, "management"));
+        rows.push(Row {
+            info: RouteInfo::http([Method::GET, Method::POST], DRAIN_TASKS_PATH),
+            source: "kxed".to_owned(),
+            listener: "management",
+            host: None,
+        });
     }
     if let Some(prefix) = prefix.as_deref() {
         rows.retain(|row| serves(&row.info, prefix));

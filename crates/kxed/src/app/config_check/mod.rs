@@ -230,6 +230,10 @@ impl App {
                 &parts.task_storage,
                 self.task_store.is_some(),
             ),
+            crate::assembly::durable_event::check_configured(
+                &parts.task_storage,
+                self.task_store.is_some(),
+            ),
             TransportPlugin::check_configured_registrations(self, &parts),
             TransportPlugin::check_configured_listeners(self, &parts),
             TransportPlugin::check_configured_serve_files(self, &parts),

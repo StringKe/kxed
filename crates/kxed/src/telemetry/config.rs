@@ -55,6 +55,7 @@ pub(crate) enum OtlpProtocol {
 #[derive(Clone)]
 pub(crate) struct TelemetrySettings {
     pub(crate) service_name: String,
+    pub(crate) service_instance_id: String,
     pub(crate) endpoint: String,
     pub(crate) protocol: OtlpProtocol,
     pub(crate) timeout: Duration,
@@ -144,6 +145,7 @@ impl TelemetryConfig {
         }
         Ok(Some(TelemetrySettings {
             service_name: service_name.to_owned(),
+            service_instance_id: resolve_service_instance_id(),
             endpoint,
             protocol: self.otlp.protocol,
             timeout: self.otlp.timeout,
@@ -174,4 +176,70 @@ fn error(message: impl Into<String>) -> ConfigError {
         namespace: TelemetryConfig::NAMESPACE,
         message: message.into(),
     }
+}
+
+/// 优先从 `OTEL_RESOURCE_ATTRIBUTES` 读取 `service.instance.id`，缺失或为空时回落到进程级稳定 UUID v4，
+/// 确保多副本同名进程推送到同一 OTLP 管线时遵循 OTel Single Writer 规范。
+pub(crate) fn resolve_service_instance_id() -> String {
+    let env_value = std::env::var("OTEL_RESOURCE_ATTRIBUTES").ok();
+    resolve_service_instance_id_from(env_value.as_deref())
+}
+
+pub(crate) fn resolve_service_instance_id_from(otel_resource_attributes: Option<&str>) -> String {
+    if let Some(id) = otel_resource_attributes.and_then(parse_instance_id) {
+        return id.to_owned();
+    }
+    process_instance_id().to_owned()
+}
+
+fn parse_instance_id(attributes: &str) -> Option<&str> {
+    attributes.split(',').find_map(|entry| {
+        let (key, value) = entry.split_once('=')?;
+        (key.trim() == "service.instance.id")
+            .then_some(value.trim())
+            .filter(|value| !value.is_empty())
+    })
+}
+
+fn process_instance_id() -> &'static str {
+    static ID: std::sync::LazyLock<String> = std::sync::LazyLock::new(generate_uuid_v4);
+    ID.as_str()
+}
+
+fn generate_uuid_v4() -> String {
+    use std::hash::{BuildHasher, RandomState};
+    let mut hasher = blake3::Hasher::new_derive_key("kxed.telemetry.service.instance.id.v1");
+    hasher.update(
+        &RandomState::new()
+            .hash_one(std::process::id())
+            .to_le_bytes(),
+    );
+    hasher.update(&RandomState::new().hash_one(0_u8).to_le_bytes());
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    hasher.update(&now.as_nanos().to_le_bytes());
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&hasher.finalize().as_bytes()[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15],
+    )
 }

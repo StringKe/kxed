@@ -26,6 +26,11 @@
   - `CacheOtpStore::transact` 在分布式锁内读取原记录字节，写回与删除分别改用 `Cache::compare_and_swap` 与 `Cache::remove_if_equal` 校验原值未变化，冲突时返回 `OtpError::Busy`，彻底消除锁租约过期后的双重消费与旧记录覆写竞态；同步在 `OtpStore::transact` 文档与 `OTP.md` 中明确自定义存储必须覆写 `transact` 提供原子读-改-写保证。
 - **Batch Ingest 文档口径修正（`kxed-plugins`：`batch-ingest`）**：
   - 修正 `BATCH-INGEST.md` 中内存管道停机排空超时可能中止 worker 与 Redis Streams 采用 Lua 硬上限拒绝整批（而非 `MAXLEN ~` 近似裁剪）的说明，与代码实现保持一致。
+- **OTLP Resource 自动注入 `service.instance.id`（`kxed`：`otel`）**：OTLP 指标桥接与 SDK Resource 统一注入 `service.instance.id`（优先取 `OTEL_RESOURCE_ATTRIBUTES` 中的 `service.instance.id`，未配置时使用进程级稳定 UUID v4），确保多副本同名进程满足 OpenTelemetry Single Writer 规范，避免指标落入同一时间序列；同步更新 `deploy/observability/README.md`。
+- **`routes` / `routes --json` 与实际暴露面对齐（`kxed`）**：管理端路由清单补齐 `GET, POST /drain/tasks`；当 `server.public.enabled = false`（如纯 background worker 角色）时不再列出未对外暴露的业务 HTTP/WS/mount 路由。
+- **集群 `fabric.placement.expected_nodes` 上限预检对齐（`kxed-runtime`）**：收紧 `expected_nodes` 配置校验上限为 `<= 32`，与运行时 32 节点硬上限保持一致，`config check` 与启动预检提前拦截超限配置。
+- **`server.addr_file` 退出清理与二次 SIGTERM 停机合同对齐（`kxed`）**：`Running` 持有 `server.addr_file` 守卫，在正常 `shutdown`、Drop 或启动中止回滚时自动删除本进程写入的地址文件（不误删被其他进程覆盖的文件）；摘流缓冲期（`drain_delay`）内收到第二次停机信号时按 `SPEC.md` 合同立即清理地址文件并以非零退出码终止。
+- **持久事件缺少 Task 存储前置到 `config check`（`kxed`）**：当二进制注册了 `#[on(E, durable)]` 订阅者但 Task 仍为内存存储且未通过 `App::task_store` 注入后端时，在 `config check` 与启动预检阶段即报错列出受影响的 durable 订阅者与所需持久化 Task 存储，避免启动后首次 `ctx.emit` 才返回 500 `event_durable_storage_required`。
 
 ## [0.0.14-alpha]
 

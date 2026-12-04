@@ -22,3 +22,72 @@ pub(crate) fn needs_task_storage(tasks: &kxed_runtime::task::Tasks) -> bool {
         .any(|declaration| declaration.name != DURABLE_EVENT_NAME)
         || kxed_runtime::event::has_durable_subscribers()
 }
+
+/// 预检 `#[on(E, durable)]` 持久事件订阅是否具备持久 Task 存储：
+/// 内存 Task 存储无法承接 durable 投递，启动后首次 `ctx.emit` 才会报 500 `event_durable_storage_required`，
+/// 因此在 `config check` 与 `App::start` 阶段即前置拦截并列出受影响的订阅者。
+pub(crate) fn check_configured(
+    task_storage: &crate::runtime::TaskStorageBackend,
+    has_custom_task_store: bool,
+) -> crate::plugin::PluginResult {
+    let mut subscribers: Vec<String> = inventory::iter::<kxed_runtime::event::EventOn>
+        .into_iter()
+        .filter(|on| on.delivery == kxed_runtime::event::OnDelivery::Durable)
+        .map(|on| format!("{} ({})", on.handler, on.event))
+        .collect();
+    subscribers.sort();
+    subscribers.dedup();
+    check_configured_for(task_storage, has_custom_task_store, &subscribers)
+}
+
+fn check_configured_for(
+    task_storage: &crate::runtime::TaskStorageBackend,
+    has_custom_task_store: bool,
+    subscribers: &[String],
+) -> crate::plugin::PluginResult {
+    if subscribers.is_empty()
+        || has_custom_task_store
+        || !matches!(task_storage, crate::runtime::TaskStorageBackend::Memory)
+    {
+        return Ok(());
+    }
+    Err(crate::plugin::PluginError::config(format!(
+        "#[on(E, durable)] subscribers ({}) require persistent Task storage, but Task storage is configured in memory; enable feature task-sqlite, task-postgres, task-mysql or task-redis and set tasks.storage.url (or database.url), or inject a store with App::task_store",
+        subscribers.join(", ")
+    )))
+}
+
+#[cfg(test)]
+mod preflight_tests {
+    use super::check_configured_for;
+    use crate::runtime::TaskStorageBackend;
+
+    #[test]
+    fn memory_storage_is_rejected_when_durable_subscribers_exist() {
+        let subscribers = vec!["billing::charge (OrderPaid)".to_owned()];
+        let err = check_configured_for(&TaskStorageBackend::Memory, false, &subscribers)
+            .expect_err("must reject memory task storage for durable subscribers");
+        let message = err.to_string();
+        assert!(message.contains("billing::charge (OrderPaid)"), "{message}");
+        assert!(message.contains("tasks.storage.url"), "{message}");
+    }
+
+    #[test]
+    fn memory_storage_is_allowed_without_durable_subscribers_or_with_custom_store() {
+        check_configured_for(&TaskStorageBackend::Memory, false, &[])
+            .expect("plain in-memory tasks without durable subscribers must pass");
+        let subscribers = vec!["billing::charge (OrderPaid)".to_owned()];
+        check_configured_for(&TaskStorageBackend::Memory, true, &subscribers)
+            .expect("custom App::task_store satisfies durable subscriber storage");
+    }
+
+    #[cfg(feature = "task-sql")]
+    #[test]
+    fn sql_storage_satisfies_durable_subscriber_preflight() {
+        let subscribers = vec!["billing::charge (OrderPaid)".to_owned()];
+        let backend =
+            TaskStorageBackend::Sql(kxed_runtime::task::storage::SqlTaskStoreConfig::default());
+        check_configured_for(&backend, false, &subscribers)
+            .expect("SQL task storage satisfies durable subscriber preflight");
+    }
+}

@@ -170,7 +170,7 @@ impl DefaultAssembly {
             && matches!(task_storage, crate::runtime::TaskStorageBackend::Memory)
             && Self::opens_task_storage(&task_storage)
         {
-            tracing::warn!("tasks: this binary declares #[task] or #[on(E, durable)] subscribers but no Task storage is configured, so Tasks run in memory and are lost on restart; enable the task-sqlite, task-postgres, task-mysql or task-redis feature and set tasks.storage.url, or inject a store with App::task_store");
+            tracing::warn!("tasks: this binary declares #[task] handlers but no Task storage is configured, so Tasks run in memory and are lost on restart; enable the task-sqlite, task-postgres, task-mysql or task-redis feature and set tasks.storage.url, or inject a store with App::task_store");
         }
         #[cfg(feature = "task-sql")]
         if app.task_store.is_none()

@@ -46,16 +46,21 @@ fn parse_expected_nodes(value: Option<&str>) -> Result<Option<u16>, FabricConfig
     let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
-    value
+    let expected = value
         .parse::<u16>()
         .ok()
         .filter(|expected| *expected >= 1)
-        .map(Some)
         .ok_or_else(|| {
             FabricConfigError::Invalid(
                 "fabric.placement.expected_nodes must be an integer >= 1".into(),
             )
-        })
+        })?;
+    if usize::from(expected) > MAX_NODES {
+        return Err(FabricConfigError::Invalid(format!(
+            "fabric.placement.expected_nodes must not exceed the {MAX_NODES}-member cluster limit"
+        )));
+    }
+    Ok(Some(expected))
 }
 
 /// `boot` 对 direct 构造的配置复核同一条判据，所以判据与文案只有这一份。

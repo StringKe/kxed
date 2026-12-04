@@ -1,6 +1,6 @@
 mod cron_placement;
 mod default;
-mod durable_event;
+pub(crate) mod durable_event;
 #[cfg(all(feature = "livecell-fly", feature = "inspect"))]
 mod fly_inspect;
 #[cfg(all(feature = "livecell-fly", feature = "notify"))]

@@ -1,4 +1,4 @@
-//! 真实信号下的摘流段：SIGTERM 先撤 readiness、业务照常，期间再来一个信号立即收尾；SIGINT 不等摘流延迟。
+//! 真实信号下的摘流段：SIGTERM 先撤 readiness、业务照常，期间再来一个信号立即强制非零退出；SIGINT 不等摘流延迟。
 //! 子进程重新执行本测试二进制的 `signal_entry`，`drain_delay` 取上限 60s，长于 `EVENT_LIMIT`。
 
 use kxed_core::testing::EVENT_LIMIT;
@@ -133,5 +133,10 @@ async fn sigterm_withdraws_readiness_keeps_serving_and_a_second_signal_ends_the_
     );
 
     child.signal("-TERM");
-    assert!(child.exit().await.success());
+    let status = child.exit().await;
+    assert_eq!(
+        status.code(),
+        Some(1),
+        "second SIGTERM forces non-zero exit: {status}"
+    );
 }

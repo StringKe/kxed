@@ -31,7 +31,7 @@ fn metrics() -> Vec<Metric> {
         start_unix_nano: 1,
         now_unix_nano: 2,
     };
-    let mut request = request("orders", "kxed", &parse(TEXT), clock);
+    let mut request = request("orders", "instance-a", "kxed", &parse(TEXT), clock);
     request
         .resource_metrics
         .remove(0)
@@ -125,4 +125,43 @@ fn otlp_bridge_maps_counters_gauges_histograms_and_summaries() {
         named(&metrics, "orders_untyped"),
         metric::Data::Gauge(_)
     ));
+}
+
+#[test]
+fn otlp_bridge_sets_non_empty_service_instance_id_on_resource() {
+    let clock = Clock {
+        start_unix_nano: 1,
+        now_unix_nano: 2,
+    };
+    let instance_id = crate::telemetry::config::resolve_service_instance_id_from(None);
+    assert!(!instance_id.is_empty());
+    assert_eq!(
+        instance_id,
+        crate::telemetry::config::resolve_service_instance_id_from(None),
+        "process-level service.instance.id must remain stable across exports"
+    );
+    let request = request("orders", &instance_id, "kxed", &parse(TEXT), clock);
+    let resource = request.resource_metrics[0]
+        .resource
+        .as_ref()
+        .expect("resource");
+    assert_eq!(
+        label(&resource.attributes, "service.name").as_deref(),
+        Some("orders")
+    );
+    let emitted = label(&resource.attributes, "service.instance.id")
+        .expect("service.instance.id must be present on OTLP Resource");
+    assert_eq!(emitted, instance_id);
+    assert!(!emitted.is_empty());
+
+    assert_eq!(
+        crate::telemetry::config::resolve_service_instance_id_from(Some(
+            "deployment.environment=prod, service.instance.id = pod-orders-0 , region=us-east"
+        )),
+        "pod-orders-0"
+    );
+    assert_eq!(
+        crate::telemetry::config::resolve_service_instance_id_from(Some("service.instance.id=  ")),
+        instance_id
+    );
 }

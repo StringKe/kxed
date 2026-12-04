@@ -18,6 +18,7 @@ pub struct Running {
     pub(super) app: AppCtx,
     pub(super) runtime: Arc<Runtime>,
     pub(super) owner: Option<RuntimeOwner>,
+    pub(super) addr_file: Option<super::addr_file::AddrFileGuard>,
 }
 
 impl Running {
@@ -91,6 +92,12 @@ impl Running {
         self.runtime.fabric.reset_peak_live_nodes()
     }
 
+    pub(super) fn cleanup_addr_file(&mut self) {
+        if let Some(mut guard) = self.addr_file.take() {
+            guard.cleanup();
+        }
+    }
+
     pub async fn shutdown(mut self) -> Result<()> {
         let mut owner = self
             .owner
@@ -106,6 +113,7 @@ impl Running {
             Ok(result) => result,
             Err(error) => Err(format!("runtime shutdown task failed: {error}").into()),
         };
+        self.cleanup_addr_file();
         tracing::info!(
             target: "kxed::plugin",
             elapsed_ms = started.elapsed().as_millis() as u64,
@@ -125,6 +133,7 @@ impl AsRef<AppCtx> for Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
+        self.cleanup_addr_file();
         let Some(owner) = self.owner.as_mut() else {
             return;
         };

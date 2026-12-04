@@ -98,6 +98,8 @@ impl App {
             self.task_store.is_some(),
         )
         .map_err(PluginError::into_config)?;
+        crate::assembly::durable_event::check_configured(&task_storage, self.task_store.is_some())
+            .map_err(PluginError::into_config)?;
         tokio::select! {
             biased;
             _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),
@@ -204,15 +206,18 @@ impl App {
             Some(Err(error)) => return Err(abandon_with(owner, error).await),
             None => return Ok(Startup::Aborted(owner.abandon().await)),
         }
-        if let Some(path) = addr_file {
-            if let Err(error) = super::addr_file::write(&path, &transport, &fabric) {
-                return Err(abandon_with(owner, error).await);
-            }
-        }
+        let addr_file = match addr_file {
+            Some(path) => match super::addr_file::write(&path, &transport, &fabric) {
+                Ok(guard) => Some(guard),
+                Err(error) => return Err(abandon_with(owner, error).await),
+            },
+            None => None,
+        };
         Ok(Startup::Ready(Box::new(Running {
             app: crate::AppCtx::new(runtime.plugin_state.clone()),
             runtime,
             owner: Some(owner),
+            addr_file,
             http: transport.http,
             ws: transport.ws,
             tcp: transport.tcp.clone(),

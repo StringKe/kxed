@@ -82,6 +82,7 @@ struct Target {
     timeout: Duration,
     headers: Vec<(String, String)>,
     service_name: String,
+    service_instance_id: String,
     start_unix_nano: u64,
 }
 
@@ -97,6 +98,7 @@ impl Target {
                 .map(|(name, value)| (name.clone(), value.expose_secret().to_owned()))
                 .collect(),
             service_name: settings.service_name.clone(),
+            service_instance_id: settings.service_instance_id.clone(),
             start_unix_nano: unix_nanos(),
         }
     }
@@ -120,7 +122,13 @@ impl Target {
             start_unix_nano: self.start_unix_nano,
             now_unix_nano: unix_nanos(),
         };
-        let request = otlp::request(&self.service_name, SCOPE, &families, clock);
+        let request = otlp::request(
+            &self.service_name,
+            &self.service_instance_id,
+            SCOPE,
+            &families,
+            clock,
+        );
         let (body, content_type) = match self.protocol {
             OtlpProtocol::HttpProtobuf => (request.encode_to_vec(), "application/x-protobuf"),
             OtlpProtocol::HttpJson => match serde_json::to_vec(&request) {

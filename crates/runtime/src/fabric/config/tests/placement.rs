@@ -232,3 +232,17 @@ fn repository_expected_nodes_wins_over_the_section_default() {
     let config = FabricSettings::from_repository(&repository).unwrap();
     assert_eq!(config.placement_quorum, 3);
 }
+
+#[test]
+fn expected_nodes_cannot_exceed_the_runtime_cluster_limit() {
+    let ok = clustered(None, Some("32")).unwrap();
+    assert_eq!(ok.placement_quorum, 17);
+    ok.validate_for_boot().unwrap();
+
+    for over in ["33", "63", "64"] {
+        let error = clustered(None, Some(over)).unwrap_err().to_string();
+        assert!(error.contains("fabric.placement.expected_nodes"), "{error}");
+        assert!(error.contains("32-member"), "{error}");
+        assert!(!error.contains(over), "错误文案不得回显输入：{error}");
+    }
+}

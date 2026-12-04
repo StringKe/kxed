@@ -46,6 +46,7 @@ async fn the_address_file_lists_every_bound_listener_once_ready() {
     assert!(written.fabric_gossip.is_some_and(|addr| addr.port() != 0));
     assert_eq!(written.pid, std::process::id());
     running.shutdown().await.expect("shutdown");
+    assert!(!path.exists(), "addr_file must be removed on shutdown");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -62,4 +63,5 @@ async fn an_unwritable_address_file_fails_startup_and_releases_the_process() {
     let running = app(&path).start().await.expect("restart after rollback");
     assert!(AddrFile::read(&path).is_ok());
     running.shutdown().await.expect("shutdown");
+    assert!(!path.exists(), "addr_file must be removed on shutdown");
 }

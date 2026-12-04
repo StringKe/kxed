@@ -65,6 +65,10 @@ pub(crate) fn build(
 ) -> Result<(Providers, Option<SdkTracer>), String> {
     let resource = Resource::builder()
         .with_service_name(settings.service_name.clone())
+        .with_attribute(opentelemetry::KeyValue::new(
+            "service.instance.id",
+            settings.service_instance_id.clone(),
+        ))
         .build();
     let tracer_provider = settings
         .traces

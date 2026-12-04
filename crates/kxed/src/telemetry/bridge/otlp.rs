@@ -21,6 +21,7 @@ pub(super) struct Clock {
 
 pub(super) fn request(
     service_name: &str,
+    service_instance_id: &str,
     scope: &str,
     families: &[Family],
     clock: Clock,
@@ -38,7 +39,10 @@ pub(super) fn request(
     ExportMetricsServiceRequest {
         resource_metrics: vec![ResourceMetrics {
             resource: Some(Resource {
-                attributes: vec![attribute("service.name", service_name)],
+                attributes: vec![
+                    attribute("service.name", service_name),
+                    attribute("service.instance.id", service_instance_id),
+                ],
                 ..Resource::default()
             }),
             scope_metrics: vec![ScopeMetrics {

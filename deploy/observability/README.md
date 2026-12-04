@@ -161,7 +161,7 @@ receivers:
 
 ## 经 OpenTelemetry Collector 汇入
 
-启用 `otel` 编译特性并保持默认 `telemetry.metrics.enabled = true` 时，进程按 `telemetry.metrics.interval` 将 `/metrics` 同名同标签的全部 `kxed_*`、业务指标及两项 HTTP semconv 指标经 OTLP/HTTP 推送至 Collector `/v1/metrics`（此时切勿再对同一批实例开 prometheus receiver 抓取，以免序列翻倍）：
+启用 `otel` 编译特性并保持默认 `telemetry.metrics.enabled = true` 时，进程按 `telemetry.metrics.interval` 将 `/metrics` 同名同标签的全部 `kxed_*`、业务指标及两项 HTTP semconv 指标经 OTLP/HTTP 推送至 Collector `/v1/metrics`（此时切勿再对同一批实例开 prometheus receiver 抓取，以免序列翻倍）。OTLP Resource 自动携带 `service.name` 与 `service.instance.id`（优先读取环境变量 `OTEL_RESOURCE_ATTRIBUTES` 中的 `service.instance.id`，未显式指定时自动生成进程级稳定 UUID v4），确保多副本同名进程满足 OpenTelemetry Single Writer 规范、各自落在独立时间序列上：
 
 ```yaml
 receivers:

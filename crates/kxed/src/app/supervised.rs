@@ -118,14 +118,14 @@ impl Supervised {
     /// 终局失败返回错误，进程非零退出后由进程管理器重启，否则 `/healthz` 仍为 ok 而 `/readyz` 永久 503。
     pub async fn wait(self) -> Result<()> {
         let Self {
-            running,
+            mut running,
             mut signals,
             _logs,
         } = self;
         let failed = tokio::select! {
             signal = signals.recv() => {
                 if matches!(signal, Ok(ShutdownSignal::Terminate)) {
-                    retire(&running, &mut signals).await;
+                    retire(&mut running, &mut signals).await;
                 }
                 tracing::info!(target: "kxed::plugin", "shutdown signal received, shutting down");
                 let shutdown = or_force_exit(&mut signals, true, running.shutdown()).await;
@@ -157,19 +157,32 @@ impl Supervised {
     }
 }
 
-/// Kubernetes 的 endpoint 摘除与 SIGTERM 并行发生，摘流段里 readyz 已是 503 但业务照常接纳，等 `server.shutdown.drain_delay` 让负载均衡停止转发；期间再收到信号就立即进入收尾。
-async fn retire(running: &Running, signals: &mut ShutdownSignals) {
+/// Kubernetes 的 endpoint 摘除与 SIGTERM 并行发生，摘流段里 readyz 已是 503 但业务照常接纳，等 `server.shutdown.drain_delay` 让负载均衡停止转发；
+/// 期间收到第二个停机信号按 SPEC 合同立刻中止等待并以非零退出码终止进程。
+async fn retire(running: &mut Running, signals: &mut ShutdownSignals) {
     let delay = running.runtime.limits.shutdown.drain_delay;
     if delay.is_zero() {
         return;
     }
     running.runtime.begin_retiring();
     tracing::info!(target: "kxed::plugin", drain_delay_ms = delay.as_millis() as u64, "SIGTERM received, readiness withdrawn before shutdown");
+    if wait_drain_delay(delay, async {
+        let _ = signals.recv().await;
+    })
+    .await
+    {
+        running.cleanup_addr_file();
+        tracing::error!(target: "kxed::plugin", "second shutdown signal received during drain delay, forcing exit");
+        std::process::exit(FORCED_EXIT_CODE);
+    }
+}
+
+/// 返回 `true` 表示在摘流等待期间收到了第二个停机信号，调用方应立刻强制非零退出。
+async fn wait_drain_delay(delay: Duration, second_signal: impl Future<Output = ()>) -> bool {
     tokio::select! {
-        () = tokio::time::sleep(delay) => {}
-        _ = signals.recv() => {
-            tracing::info!(target: "kxed::plugin", "shutdown signal received during drain delay, shutting down now");
-        }
+        biased;
+        () = second_signal => true,
+        () = tokio::time::sleep(delay) => false,
     }
 }
 
@@ -220,5 +233,21 @@ mod tests {
             elapsed < std::time::Duration::from_millis(6_325),
             "{elapsed:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn second_signal_during_drain_delay_requests_forced_exit() {
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        tx.send(()).unwrap();
+        let forced = super::wait_drain_delay(std::time::Duration::from_secs(60), async {
+            let _ = rx.await;
+        })
+        .await;
+        assert!(forced);
+
+        let forced =
+            super::wait_drain_delay(std::time::Duration::from_millis(10), std::future::pending())
+                .await;
+        assert!(!forced);
     }
 }
