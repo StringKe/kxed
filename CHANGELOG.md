@@ -17,6 +17,8 @@
   - **Fabric `ReplayWindow` 窗口与零容量防护（`kxed-runtime`）**：`Entry::record` 忽略超出滑动窗口的陈旧 counter 以避免移位越界，`ReplayWindow` 在 `capacity == 0` 时直接返回避免空容量写入。
 - **可靠推送 Redis 快照回放同代缺号检测（`kxed-plugins`：`reliable-push-redis`）**：
   - `replay_from_snapshot` 补齐首项未紧接 `after + 1`、中间跳号以及返回条数未满上限却未追平 `highest` 的尾部缺号检测，任一缺号均立即返回 `lagged = true`，与 Memory/SQL 后端严格连续性语义保持一致。
+- **依赖安全通告升级（`kxed-plugins`、`kxed-runtime`）**：
+  - 升级 `calamine` 至 `0.39.0`（修复 `RUSTSEC-2026-0628`）、`snow` 至 `0.10.3`（修复 `RUSTSEC-2026-0626`）及 `pin-project-lite` 至 `0.2.19`（替换已撤回版本），同步更新根、`fuzz/` 与 `desktop/` 锁文件。
 
 ### 变更
 
