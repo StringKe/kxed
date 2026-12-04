@@ -17,12 +17,12 @@ flowchart LR
 ```toml
 [package]
 name = "guide-auth"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.17-alpha", features = ["auth", "security"] }
+kxed = { version = "0.0.18-alpha", features = ["auth", "security"] }
 ```
 
 挂载 `AuthPlugin` 后，`auth.default_policy` 默认值是 `required`（除了标了 `public` 的 Procedure 和列入 `anonymous_paths` 的路径外，所有请求都必须登录）。这里为了演示按路径前缀指定保护范围，设为默认允许匿名访问，只要求 `/me` 开头的接口必须登录。新建 `config/auth.toml`：

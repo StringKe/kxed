@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-state-machine"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.17-alpha", features = ["state-machine"] }
+kxed = { version = "0.0.18-alpha", features = ["state-machine"] }
 ```
 
 第 2 步，定义订单状态与事件并挂载支付接口，写 `src/main.rs`：

@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.17-alpha", features = ["state-machine", "seaorm-sqlite"] }
+kxed = { version = "0.0.18-alpha", features = ["state-machine", "seaorm-sqlite"] }
 ```
 
 在应用配置中选择存储适配器（默认 `memory`）：

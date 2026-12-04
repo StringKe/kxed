@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.18-alpha]
+
 ### 修复
 
 - **`SecurityPlugin` 与 `MeshPlugin` 同端口 WebSocket Origin 精确豁免及反代 `allow_ips` 加固（`kxed-plugins`：`security`、`mesh`）**：

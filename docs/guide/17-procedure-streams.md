@@ -21,14 +21,14 @@
 ```toml
 [package]
 name = "guide-procedure-streams"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
 async-stream = "0.3"
 futures-util = "0.3"
-kxed = { version = "0.0.17-alpha", features = ["auth", "security", "seaorm-sqlite", "seaorm-migration"] }
+kxed = { version = "0.0.18-alpha", features = ["auth", "security", "seaorm-sqlite", "seaorm-migration"] }
 ```
 
 第 2 步，新建 `config/database.toml`：

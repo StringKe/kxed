@@ -30,12 +30,12 @@ flowchart LR
 
 ```toml
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.17-alpha", features = ["procedure-client", "rpc-ts"] }
-kxed-tauri = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.17-alpha" }
+kxed = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.18-alpha", features = ["procedure-client", "rpc-ts"] }
+kxed-tauri = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.18-alpha" }
 tauri = "2"
 
 [build-dependencies]
-kxed-tauri = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.17-alpha" }
+kxed-tauri = { git = "https://github.com/StringKe/kxed.git", tag = "v0.0.18-alpha" }
 tauri-build = "2"
 ```
 

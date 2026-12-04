@@ -10,7 +10,7 @@
 
 ```toml
 [dependencies]
-kxed-i18n = "0.0.17-alpha"
+kxed-i18n = "0.0.18-alpha"
 ```
 
 ## 核心类型速查

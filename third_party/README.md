@@ -1,6 +1,6 @@
 # third_party
 
-这里是打过补丁的上游 crate 副本。chitchat、fred、sea-orm 与 sea-orm-migration 改名为 `kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-sea-orm-migration`，`[lib] name` 保持上游名，赋予统一版本号 `0.0.17-alpha` 作为第 0 层包发布至 crates.io，并由根 `Cargo.toml` 的 `[workspace.dependencies]` 引用，`Cargo.toml` 的 `[package.metadata.kxed] upstream` 记录上游名；sqlx-core、sqlx-sqlite 与 object_store 是传递依赖，由仓库根 `Cargo.toml` 的 `[patch.crates-io]` 在本仓库构建与门禁测试中替换。副本取上游发布包的内容，统一删掉打包元数据 `.cargo_vcs_info.json`、`Cargo.toml.orig` 与 `Cargo.lock`（发布包里有哪几件就删哪几件），其余只在标注 `kxed patch` 的位置修改；`cargo xtask code-shape` 不审计本目录。
+这里是打过补丁的上游 crate 副本。chitchat、fred、sea-orm 与 sea-orm-migration 改名为 `kxed-chitchat`、`kxed-fred`、`kxed-sea-orm`、`kxed-sea-orm-migration`，`[lib] name` 保持上游名，赋予统一版本号 `0.0.18-alpha` 作为第 0 层包发布至 crates.io，并由根 `Cargo.toml` 的 `[workspace.dependencies]` 引用，`Cargo.toml` 的 `[package.metadata.kxed] upstream` 记录上游名；sqlx-core、sqlx-sqlite 与 object_store 是传递依赖，由仓库根 `Cargo.toml` 的 `[patch.crates-io]` 在本仓库构建与门禁测试中替换。副本取上游发布包的内容，统一删掉打包元数据 `.cargo_vcs_info.json`、`Cargo.toml.orig` 与 `Cargo.lock`（发布包里有哪几件就删哪几件），其余只在标注 `kxed patch` 的位置修改；`cargo xtask code-shape` 不审计本目录。
 
 `src/lib.rs` 与 `rustfmt.toml` 的 `kxed patch`：
 

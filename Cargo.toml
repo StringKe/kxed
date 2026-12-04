@@ -90,7 +90,7 @@ sqlx-sqlite = { path = "third_party/sqlx-sqlite" }
 object_store = { path = "third_party/object_store" }
 
 [workspace.package]
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 edition = "2021"
 rust-version = "1.98.1"
 license = "MIT OR Apache-2.0"
@@ -102,15 +102,15 @@ keywords = ["backend", "framework", "async", "websocket", "rpc"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
 
 [workspace.dependencies]
-kxed = { version = "0.0.17-alpha", path = "crates/kxed" }
-kxed-core = { version = "0.0.17-alpha", path = "crates/core" }
-kxed-duration = { version = "0.0.17-alpha", path = "crates/duration" }
-kxed-i18n = { version = "0.0.17-alpha", path = "crates/i18n" }
-kxed-livecell = { version = "0.0.17-alpha", path = "crates/livecell" }
-kxed-macros = { version = "0.0.17-alpha", path = "crates/macros" }
-kxed-plugins = { version = "0.0.17-alpha", path = "crates/plugins" }
-kxed-runtime = { version = "0.0.17-alpha", path = "crates/runtime" }
-kxed-utils = { version = "0.0.17-alpha", path = "crates/utils" }
+kxed = { version = "0.0.18-alpha", path = "crates/kxed" }
+kxed-core = { version = "0.0.18-alpha", path = "crates/core" }
+kxed-duration = { version = "0.0.18-alpha", path = "crates/duration" }
+kxed-i18n = { version = "0.0.18-alpha", path = "crates/i18n" }
+kxed-livecell = { version = "0.0.18-alpha", path = "crates/livecell" }
+kxed-macros = { version = "0.0.18-alpha", path = "crates/macros" }
+kxed-plugins = { version = "0.0.18-alpha", path = "crates/plugins" }
+kxed-runtime = { version = "0.0.18-alpha", path = "crates/runtime" }
+kxed-utils = { version = "0.0.18-alpha", path = "crates/utils" }
 anstream = { version = "1.0.0", default-features = false }
 anstyle = { version = "1.0.14", default-features = false }
 anyhow = { version = "1.0.104", default-features = false }
@@ -126,7 +126,7 @@ blake3 = { version = "1.8.7", default-features = false }
 bytes = { version = "1.12.1", default-features = false }
 calamine = { version = "0.39.0", default-features = false }
 chacha20poly1305 = { version = "0.11.0", default-features = false }
-chitchat = { package = "kxed-chitchat", version = "=0.0.17-alpha", path = "third_party/chitchat", default-features = false }
+chitchat = { package = "kxed-chitchat", version = "=0.0.18-alpha", path = "third_party/chitchat", default-features = false }
 ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
 ciborium-ll = { version = "0.2.2", default-features = false, features = ["std"] }
 clap = { version = "4.6.7", default-features = false }
@@ -135,7 +135,7 @@ const-hex = { version = "1.19.3", default-features = false }
 fips203 = { version = "0.5.0", default-features = false }
 fips204 = { version = "0.5.0", default-features = false }
 form_urlencoded = { version = "1.2.2", default-features = false }
-fred = { package = "kxed-fred", version = "=0.0.17-alpha", path = "third_party/fred", default-features = false }
+fred = { package = "kxed-fred", version = "=0.0.18-alpha", path = "third_party/fred", default-features = false }
 futures-util = { version = "0.3.34", default-features = false }
 garde = { version = "0.23.0", default-features = false, features = ["derive"] }
 heck = { version = "0.5.0", default-features = false }
@@ -182,8 +182,8 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 ring = { version = "0.17.14", default-features = false }
 rust_xlsxwriter = { version = "0.104.0", default-features = false }
 rustls = { version = "0.23.46", default-features = false }
-sea-orm = { package = "kxed-sea-orm", version = "=0.0.17-alpha", path = "third_party/sea-orm", default-features = false }
-sea-orm-migration = { package = "kxed-sea-orm-migration", version = "=0.0.17-alpha", path = "third_party/sea-orm-migration", default-features = false, features = ["runtime-tokio-rustls"] }
+sea-orm = { package = "kxed-sea-orm", version = "=0.0.18-alpha", path = "third_party/sea-orm", default-features = false }
+sea-orm-migration = { package = "kxed-sea-orm-migration", version = "=0.0.18-alpha", path = "third_party/sea-orm-migration", default-features = false, features = ["runtime-tokio-rustls"] }
 serde = { version = "1.0.229", default-features = false }
 serde_json = { version = "1.0.154", default-features = false }
 subtle = { version = "2.6.1", default-features = false }

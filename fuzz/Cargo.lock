@@ -2627,7 +2627,7 @@ dependencies = [
 
 [[package]]
 name = "kxed"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "anstream",
  "anstyle",
@@ -2672,7 +2672,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-chitchat"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2689,7 +2689,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-core"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "aes-gcm 0.11.1",
  "axum",
@@ -2743,7 +2743,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-duration"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "jiff",
  "serde",
@@ -2751,7 +2751,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-fred"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "arc-swap",
  "async-trait",
@@ -2794,7 +2794,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-i18n"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg 0.14.2",
@@ -2812,7 +2812,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-livecell"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "ammonia",
  "argon2",
@@ -2852,7 +2852,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-macros"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "kxed-duration",
  "proc-macro-crate",
@@ -2863,7 +2863,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-plugins"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "argon2",
  "async-trait",
@@ -2922,7 +2922,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-runtime"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -2968,7 +2968,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-sea-orm"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3001,7 +3001,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-sea-orm-migration"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "async-trait",
  "kxed-sea-orm",
@@ -3012,7 +3012,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-utils"
-version = "0.0.17-alpha"
+version = "0.0.18-alpha"
 dependencies = [
  "base64 0.23.1",
  "const-hex",
