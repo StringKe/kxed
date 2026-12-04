@@ -71,6 +71,7 @@ impl App {
         self.fabric_membership = None;
         // 计划按名字对账：命令进程排程会用它的声明替换服务进程正在用的同名计划。
         self.crons.clear();
+        self.is_command_process = true;
         self.provided.push(Box::new(|plugins: &mut PluginManager| {
             plugins.provide_framework_state(CommandProcess)
         }));

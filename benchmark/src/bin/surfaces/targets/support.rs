@@ -21,10 +21,15 @@ pub(crate) fn text(error: impl std::fmt::Display) -> String {
 /// 指令数测量设了它：Task 的空闲领取每 100ms 一次，在 valgrind 里按墙钟计，会随吞吐摇摆地混进每请求的 Ir。
 pub(crate) const QUIET_ENV: &str = "KXED_BENCH_SURFACES_QUIET_BACKGROUND";
 
-/// 全部 listener 用 loopback 临时端口，Task 用内存 SQLite，同机多个 worker 进程互不冲突。
+/// 全部 listener 用 loopback 临时端口，Task 用每实例隔离临时 SQLite 文件，同机多个 worker 进程互不冲突。
 fn base_loader() -> Result<ConfigLoader, String> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let p = std::env::temp_dir().join(format!("kxed-s-{}-{n}.sqlite", std::process::id()));
+    let _ = std::fs::remove_file(&p);
+    let url = format!("sqlite://{}?mode=rwc", p.display());
     let mut loader = ConfigLoader::testing()
-        .with_override("tasks.storage.url", "sqlite::memory:")
+        .with_override("tasks.storage.url", url)
         .map_err(text)?;
     if std::env::var_os(QUIET_ENV).is_some() {
         loader = loader

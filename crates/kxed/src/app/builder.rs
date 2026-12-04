@@ -74,6 +74,8 @@ pub struct App {
     pub(crate) reporting: kxed_core::report::ErrorReporting,
     /// 命令行 `serve -v` 的次数，入口安装日志时据此提高级别。
     pub(crate) log_verbosity: u8,
+    /// 启动档运维命令进程（经 `boot_command` 改写，不对外服务也不领取/投递 Task）。
+    pub(crate) is_command_process: bool,
 }
 
 pub(crate) type StateProvider = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
@@ -120,6 +122,7 @@ impl App {
             logging: super::log_setup::LogSetup::FromEnv,
             reporting: kxed_core::report::ErrorReporting::default(),
             log_verbosity: 0,
+            is_command_process: false,
         }
     }
 

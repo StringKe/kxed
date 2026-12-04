@@ -98,8 +98,13 @@ impl App {
             self.task_store.is_some(),
         )
         .map_err(PluginError::into_config)?;
-        crate::assembly::durable_event::check_configured(&task_storage, self.task_store.is_some())
+        if !self.is_command_process {
+            crate::assembly::durable_event::check_configured(
+                &task_storage,
+                self.task_store.is_some(),
+            )
             .map_err(PluginError::into_config)?;
+        }
         tokio::select! {
             biased;
             _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),

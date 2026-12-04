@@ -147,9 +147,23 @@ async fn smtp_failures_map_to_their_failure_class() {
     );
 }
 
+fn temp_sqlite_url() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "kxed-example-mailer-{}-{}.sqlite",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_file(&path);
+    format!("sqlite://{}?mode=rwc", path.display())
+}
+
 fn loader(address: SocketAddr) -> kxed::Result<ConfigLoader> {
+    let sqlite = temp_sqlite_url();
     Ok(kxed::testing::config()
-        .with_override("database.url", "sqlite::memory:")?
+        .with_override("database.url", sqlite.as_str())?
+        .with_override("tasks.storage.url", sqlite)?
         .with_override("auth.jwt.secret", JWT_KEY)?
         .with_override("smtp.host", address.ip().to_string())?
         .with_override("smtp.port", address.port())?)

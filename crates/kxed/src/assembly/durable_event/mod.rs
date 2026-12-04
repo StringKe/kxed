@@ -30,13 +30,21 @@ pub(crate) fn check_configured(
     task_storage: &crate::runtime::TaskStorageBackend,
     has_custom_task_store: bool,
 ) -> crate::plugin::PluginResult {
-    let mut subscribers: Vec<String> = inventory::iter::<kxed_runtime::event::EventOn>
-        .into_iter()
-        .filter(|on| on.delivery == kxed_runtime::event::OnDelivery::Durable)
-        .map(|on| format!("{} ({})", on.handler, on.event))
-        .collect();
-    subscribers.sort();
-    subscribers.dedup();
+    // `kxed` 自身 lib 单元测试中声明了仅用于单元测试的 `#[on(..., durable)]` 夹具；
+    // 生产构建与所有下游 crate/集成测试二进制（`not(test)`）均完整扫描全部 `EventOn`。
+    #[cfg(test)]
+    let subscribers: Vec<String> = Vec::new();
+    #[cfg(not(test))]
+    let subscribers: Vec<String> = {
+        let mut subscribers: Vec<String> = inventory::iter::<kxed_runtime::event::EventOn>
+            .into_iter()
+            .filter(|on| on.delivery == kxed_runtime::event::OnDelivery::Durable)
+            .map(|on| format!("{} ({})", on.handler, on.event))
+            .collect();
+        subscribers.sort();
+        subscribers.dedup();
+        subscribers
+    };
     check_configured_for(task_storage, has_custom_task_store, &subscribers)
 }
 

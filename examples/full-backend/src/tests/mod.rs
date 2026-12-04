@@ -51,8 +51,25 @@ async fn upgrade(
     }
 }
 
+fn temp_sqlite_url() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "kxed-example-full-backend-{}-{}.sqlite",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = std::fs::remove_file(&path);
+    format!("sqlite://{}?mode=rwc", path.display())
+}
+
 fn local_loader() -> ConfigLoader {
+    let sqlite = temp_sqlite_url();
     kxed::testing::ephemeral(loader("local"))
+        .with_override("database.url", sqlite.as_str())
+        .unwrap()
+        .with_override("tasks.storage.url", sqlite)
+        .unwrap()
         .with_override("server.tcp.listeners.main.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("server.udp.listeners.main.bind", "127.0.0.1:0")
