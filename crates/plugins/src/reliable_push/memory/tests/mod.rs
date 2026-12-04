@@ -1,5 +1,7 @@
 use super::*;
 
+mod property;
+
 const DEFAULT_TTL: Duration = Duration::from_secs(60);
 
 #[test]

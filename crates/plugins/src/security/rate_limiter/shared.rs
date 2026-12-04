@@ -149,4 +149,49 @@ mod tests {
         assert_ne!(alpha_key, beta_key);
         assert_ne!(alpha_key, default_key);
     }
+
+    #[test]
+    fn counter_key_isolates_distinct_prefixes_and_quotas_while_preserving_subject_slot() {
+        use crate::proptest_support::run_cases;
+
+        fn hash_tag(key: &str) -> Option<&str> {
+            let start = key.find('{')? + 1;
+            let end = key[start..].find('}')?;
+            (end > 0).then_some(&key[start..start + end])
+        }
+
+        const QUOTA_NAMES: &[&str] = &["login", "api", "upload", "search", "webhook", "export"];
+        run_cases(256, 0x4a7e_1501, |rng, seed| {
+            let p1 = format!("{}:security:rate:", rng.ident(1, 10));
+            let p2 = format!("{}:security:rate:", rng.ident(1, 10));
+            let subject = rng.string_from(&['a', 'b', '0', ':', '{', '}', '%', '/'], 0, 20);
+            let q1 = RateQuota::new(
+                *rng.choose(QUOTA_NAMES),
+                rng.range(1, 50) as u32,
+                rng.range(1, 50) as u32,
+            );
+            let q2 = RateQuota::new(
+                *rng.choose(QUOTA_NAMES),
+                rng.range(1, 50) as u32,
+                rng.range(1, 50) as u32,
+            );
+
+            let k1 = counter_key(&p1, &q1, &subject);
+            let k2 = counter_key(&p2, &q1, &subject);
+            let k3 = counter_key(&p1, &q2, &subject);
+
+            // 同一主体无论配额如何变化，必须落在同一 Redis Cluster hash tag。
+            assert_eq!(hash_tag(&k1), hash_tag(&k3), "seed={seed}");
+            assert!(hash_tag(&k1).is_some(), "seed={seed}");
+
+            if p1 != p2 {
+                assert_ne!(k1, k2, "seed={seed} distinct app prefixes must isolate keys");
+            }
+            if (q1.name(), q1.count(), q1.period(), q1.burst())
+                != (q2.name(), q2.count(), q2.period(), q2.burst())
+            {
+                assert_ne!(k1, k3, "seed={seed} distinct quotas must isolate keys");
+            }
+        });
+    }
 }

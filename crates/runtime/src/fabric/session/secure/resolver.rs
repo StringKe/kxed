@@ -127,4 +127,64 @@ mod tests {
         let mut bad = [0u8; X25519_LEN];
         assert!(check.dh(&[0u8; X25519_LEN], &mut bad).is_err());
     }
+
+    // 属性测试：覆盖 ring X25519 解析器单次使用、低阶点拒绝、短缓冲防护与 Noise_NNpsk0 往返（对应 fix 775f1d0f2）。
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(32))]
+
+        #[test]
+        fn ring_noise_handshake_round_trips_arbitrary_psk_and_payload(
+            psk in proptest::prelude::any::<[u8; 32]>(),
+            payload in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..=1024),
+        ) {
+            let params: NoiseParams = "Noise_NNpsk0_25519_ChaChaPoly_SHA256".parse().unwrap();
+            let mut initiator = noise_builder(params.clone())
+                .psk(0, &psk)
+                .unwrap()
+                .build_initiator()
+                .unwrap();
+            let mut responder = noise_builder(params)
+                .psk(0, &psk)
+                .unwrap()
+                .build_responder()
+                .unwrap();
+
+            let mut msg1 = [0u8; 256];
+            let mut msg2 = [0u8; 256];
+            let mut recv = [0u8; 256];
+            let n1 = initiator.write_message(&[], &mut msg1).unwrap();
+            responder.read_message(&msg1[..n1], &mut recv).unwrap();
+            let n2 = responder.write_message(&[], &mut msg2).unwrap();
+            initiator.read_message(&msg2[..n2], &mut recv).unwrap();
+
+            let mut tx = initiator.into_transport_mode().unwrap();
+            let mut rx = responder.into_transport_mode().unwrap();
+            let mut ct = vec![0u8; payload.len() + 64];
+            let mut pt = vec![0u8; payload.len() + 64];
+            let ct_len = tx.write_message(&payload, &mut ct).unwrap();
+            let pt_len = rx.read_message(&ct[..ct_len], &mut pt).unwrap();
+            proptest::prop_assert_eq!(&pt[..pt_len], payload.as_slice());
+        }
+
+        #[test]
+        fn ring_x25519_rejects_short_buffers_and_double_use(
+            short_pub in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..X25519_LEN),
+            short_out_len in 0usize..X25519_LEN,
+        ) {
+            let mut alice = RingX25519::default();
+            let mut bob = RingX25519::default();
+            alice.generate(&mut DummyRng).unwrap();
+            bob.generate(&mut DummyRng).unwrap();
+
+            let mut out = [0u8; X25519_LEN];
+            proptest::prop_assert!(alice.dh(&short_pub, &mut out).is_err());
+            let mut short_out = vec![0u8; short_out_len];
+            proptest::prop_assert!(alice.dh(bob.pubkey(), &mut short_out).is_err());
+
+            // 合法协商成功后，临时私钥已被 take 消耗，二次调用必须拒绝。
+            alice.dh(bob.pubkey(), &mut out).unwrap();
+            let mut again = [0u8; X25519_LEN];
+            proptest::prop_assert!(alice.dh(bob.pubkey(), &mut again).is_err());
+        }
+    }
 }

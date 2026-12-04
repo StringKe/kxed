@@ -10,6 +10,7 @@ mod credentials;
 mod env;
 mod environment;
 mod list;
+mod property;
 mod section;
 mod section_defaults;
 

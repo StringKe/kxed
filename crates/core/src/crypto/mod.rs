@@ -20,6 +20,8 @@ mod cipher_tests;
 #[cfg(test)]
 mod config_tests;
 #[cfg(test)]
+mod key_tests;
+#[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
 mod signer_tests;

@@ -6,6 +6,7 @@ mod detector;
 mod discovery;
 mod endpoint;
 mod placement;
+mod property;
 mod psk;
 mod session;
 

@@ -136,3 +136,6 @@ pub mod templates;
 #[cfg(feature = "vite")]
 #[cfg_attr(docsrs, doc(cfg(feature = "vite")))]
 pub mod vite;
+
+#[cfg(test)]
+pub(crate) mod proptest_support;

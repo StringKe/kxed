@@ -1,6 +1,8 @@
 use super::*;
 use serde_json::json;
 
+mod property;
+
 fn item(seq: u64, n: u64) -> String {
     let body = encode_payload("Msg".to_owned(), json!({ "n": n })).unwrap();
     format!("{seq}:{body}")

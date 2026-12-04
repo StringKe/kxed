@@ -171,3 +171,75 @@ pub(in crate::task::storage::sql) fn busy(error: &DbErr) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::is_memory;
+    use proptest::prelude::*;
+
+    fn query_param() -> impl Strategy<Value = String> {
+        prop::sample::select(vec![
+            "cache=shared".to_owned(),
+            "cache=private".to_owned(),
+            "mode=rwc".to_owned(),
+            "mode=rw".to_owned(),
+            "mode=ro".to_owned(),
+            "immutable=0".to_owned(),
+        ])
+    }
+
+    // 属性测试：覆盖内存 SQLite URL 识别不变量（对应 fix 9744a247e）。
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(128))]
+
+        #[test]
+        fn memory_sqlite_urls_with_any_query_params_are_detected(
+            double_slash in any::<bool>(),
+            db_kind in 0u8..3,
+            name in "[a-zA-Z0-9_.-]{1,16}",
+            prefix_params in prop::collection::vec(query_param(), 0..=3),
+            suffix_params in prop::collection::vec(query_param(), 0..=3),
+        ) {
+            let slash = if double_slash { "//" } else { "" };
+            let url = match db_kind {
+                0 => {
+                    let qs = prefix_params.join("&");
+                    if qs.is_empty() {
+                        format!("sqlite:{slash}:memory:")
+                    } else {
+                        format!("sqlite:{slash}:memory:?{qs}")
+                    }
+                }
+                1 => {
+                    let qs = prefix_params.join("&");
+                    if qs.is_empty() {
+                        format!("sqlite:{slash}file::memory:")
+                    } else {
+                        format!("sqlite:{slash}file::memory:?{qs}")
+                    }
+                }
+                _ => {
+                    let mut all = prefix_params;
+                    all.push("mode=memory".to_owned());
+                    all.extend(suffix_params);
+                    format!("sqlite:{slash}file:{name}?{}", all.join("&"))
+                }
+            };
+            prop_assert!(is_memory(&url), "must detect in-memory sqlite url: {url}");
+        }
+
+        #[test]
+        fn persistent_file_and_non_sqlite_urls_are_never_classified_as_memory(
+            scheme in prop::sample::select(vec!["sqlite:", "postgres://", "mysql://"]),
+            path in "/[a-zA-Z0-9_/-]{1,24}\\.db",
+            params in prop::collection::vec(query_param(), 0..=3),
+        ) {
+            let url = if params.is_empty() {
+                format!("{scheme}{path}")
+            } else {
+                format!("{scheme}{path}?{}", params.join("&"))
+            };
+            prop_assert!(!is_memory(&url), "must not misclassify persistent url: {url}");
+        }
+    }
+}

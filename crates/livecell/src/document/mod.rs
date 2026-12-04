@@ -4,6 +4,8 @@ use std::fmt::{Display, Formatter};
 
 mod head;
 #[cfg(test)]
+mod head_tests;
+#[cfg(test)]
 mod tests;
 mod theme;
 

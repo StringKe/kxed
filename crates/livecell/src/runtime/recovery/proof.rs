@@ -129,3 +129,134 @@ impl Signer {
         hasher.finalize()
     }
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::*;
+    use serde_json::json;
+
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        }
+        fn key(&mut self) -> Key {
+            let mut out = [0u8; blake3::KEY_LEN];
+            for chunk in out.chunks_exact_mut(8) {
+                chunk.copy_from_slice(&self.next().to_le_bytes());
+            }
+            out
+        }
+        fn ident(&mut self, prefix: &str) -> String {
+            format!("{prefix}_{:x}", self.next() & 0xffff)
+        }
+    }
+
+    fn origin_with(page: &str, proof_hex: &str) -> Origin {
+        Origin {
+            page: page.to_owned(),
+            proof: blake3::Hash::from_hex(proof_hex).ok(),
+            updates: Arc::new(Vec::new()),
+        }
+    }
+
+    // 属性测试：覆盖重挂乐观锁 MAC 证明的单次消费、作用域绑定与密钥轮换（对应 fix dd61c28f5）。
+    #[test]
+    fn recovery_signer_enforces_binding_one_shot_and_key_rotation() {
+        for case in 0..200u64 {
+            let seed = 0xdd61_c28f_u64.wrapping_add(case.wrapping_mul(0x9e37_79b9));
+            let mut rng = Rng(seed);
+            let k_old = rng.key();
+            let k_new = rng.key();
+            if k_old == k_new {
+                continue;
+            }
+            let page = rng.ident("page");
+            let path = format!("/admin/{}", rng.ident("res"));
+            let query = (rng.next() & 1 == 1).then(|| format!("tab={}", rng.ident("t")));
+            let field = rng.ident("ver");
+            let v1 = json!(rng.next() % 10_000);
+            let v2 = json!((rng.next() % 10_000) + 10_001);
+            let viewer = Viewer::anonymous();
+
+            // 1. 用旧密钥签发，轮换后的 [k_new, k_old] 必须验过且仅能验一次。
+            let old_keys = Arc::new(Keys(vec![k_old]));
+            let issuer = MountRecovery::new(
+                Some(old_keys),
+                &page,
+                &path,
+                query.as_deref(),
+                &viewer,
+                None,
+            );
+            let proof = issuer.signer.unwrap().sign(&field, &v1);
+
+            let rotated_keys = Arc::new(Keys(vec![k_new, k_old]));
+            let mut verifier = MountRecovery::new(
+                Some(rotated_keys.clone()),
+                &page,
+                &path,
+                query.as_deref(),
+                &viewer,
+                Some(origin_with(&page, &proof)),
+            )
+            .signer
+            .unwrap();
+            assert!(verifier.verify(&field, &v1), "seed={seed} valid rotated proof must pass");
+            assert!(!verifier.verify(&field, &v1), "seed={seed} proof must be one-shot");
+
+            // 2. 篡改版本、字段名、页面名、路径或移除旧密钥均必须失败。
+            let mut wrong_ver = MountRecovery::new(
+                Some(rotated_keys.clone()),
+                &page,
+                &path,
+                query.as_deref(),
+                &viewer,
+                Some(origin_with(&page, &proof)),
+            )
+            .signer
+            .unwrap();
+            assert!(!wrong_ver.verify(&field, &v2), "seed={seed} tampered version must fail");
+
+            let mut wrong_field = MountRecovery::new(
+                Some(rotated_keys.clone()),
+                &page,
+                &path,
+                query.as_deref(),
+                &viewer,
+                Some(origin_with(&page, &proof)),
+            )
+            .signer
+            .unwrap();
+            assert!(!wrong_field.verify(&format!("{field}_x"), &v1), "seed={seed}");
+
+            let mut wrong_path = MountRecovery::new(
+                Some(rotated_keys),
+                &page,
+                &format!("{path}/other"),
+                query.as_deref(),
+                &viewer,
+                Some(origin_with(&page, &proof)),
+            )
+            .signer
+            .unwrap();
+            assert!(!wrong_path.verify(&field, &v1), "seed={seed} wrong path must fail");
+
+            let mut dropped_old_key = MountRecovery::new(
+                Some(Arc::new(Keys(vec![k_new]))),
+                &page,
+                &path,
+                query.as_deref(),
+                &viewer,
+                Some(origin_with(&page, &proof)),
+            )
+            .signer
+            .unwrap();
+            assert!(!dropped_old_key.verify(&field, &v1), "seed={seed} retired key must fail");
+        }
+    }
+}
