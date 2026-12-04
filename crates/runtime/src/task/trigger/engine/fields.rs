@@ -94,6 +94,73 @@ impl Field {
         let word = (offset / WORD_BITS) as usize;
         word < self.bits.len() && self.bits[word] & (1 << (offset % WORD_BITS)) != 0
     }
+
+    pub(super) fn first(&self) -> Option<u32> {
+        if self.bits[0] != 0 {
+            return Some(self.min + self.bits[0].trailing_zeros());
+        }
+        if self.bits[1] != 0 {
+            return Some(self.min + WORD_BITS + self.bits[1].trailing_zeros());
+        }
+        None
+    }
+
+    pub(super) fn last(&self) -> Option<u32> {
+        if self.bits[1] != 0 {
+            return Some(self.min + WORD_BITS + (WORD_BITS - 1 - self.bits[1].leading_zeros()));
+        }
+        if self.bits[0] != 0 {
+            return Some(self.min + (WORD_BITS - 1 - self.bits[0].leading_zeros()));
+        }
+        None
+    }
+
+    pub(super) fn next_at_or_after(&self, value: u32) -> Option<u32> {
+        if value <= self.min {
+            return self.first();
+        }
+        let offset = value - self.min;
+        if offset < WORD_BITS {
+            let masked = self.bits[0] & (!0u128 << offset);
+            if masked != 0 {
+                return Some(self.min + masked.trailing_zeros());
+            }
+            if self.bits[1] != 0 {
+                return Some(self.min + WORD_BITS + self.bits[1].trailing_zeros());
+            }
+            None
+        } else if offset < 2 * WORD_BITS {
+            let masked = self.bits[1] & (!0u128 << (offset - WORD_BITS));
+            (masked != 0).then(|| self.min + WORD_BITS + masked.trailing_zeros())
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn prev_at_or_before(&self, value: u32) -> Option<u32> {
+        if value < self.min {
+            return None;
+        }
+        let offset = value - self.min;
+        if offset >= 2 * WORD_BITS {
+            return self.last();
+        }
+        if offset >= WORD_BITS {
+            let mask = !0u128 >> (WORD_BITS - 1 - (offset - WORD_BITS));
+            let masked = self.bits[1] & mask;
+            if masked != 0 {
+                return Some(self.min + WORD_BITS + (WORD_BITS - 1 - masked.leading_zeros()));
+            }
+            if self.bits[0] != 0 {
+                return Some(self.min + (WORD_BITS - 1 - self.bits[0].leading_zeros()));
+            }
+            None
+        } else {
+            let mask = !0u128 >> (WORD_BITS - 1 - offset);
+            let masked = self.bits[0] & mask;
+            (masked != 0).then(|| self.min + (WORD_BITS - 1 - masked.leading_zeros()))
+        }
+    }
 }
 
 fn value(text: &str, min: u32, max: u32, names: &[&str]) -> Result<u32, Error> {

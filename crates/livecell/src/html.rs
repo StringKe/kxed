@@ -83,18 +83,34 @@ pub fn escape_attribute(value: &str) -> String {
 }
 
 fn escape(value: &str, attribute: bool) -> String {
-    let mut output = String::with_capacity(value.len());
-    for character in value.chars() {
-        match character {
-            '&' => output.push_str("&amp;"),
-            '<' => output.push_str("&lt;"),
-            '>' => output.push_str("&gt;"),
-            '"' if attribute => output.push_str("&quot;"),
-            '\'' if attribute => output.push_str("&#39;"),
-            _ => output.push(character),
+    let bytes = value.as_bytes();
+    let mut last = 0;
+    let mut output: Option<String> = None;
+    for (index, &byte) in bytes.iter().enumerate() {
+        let replacement = match byte {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' if attribute => "&quot;",
+            b'\'' if attribute => "&#39;",
+            _ => continue,
+        };
+        let buf = output.get_or_insert_with(|| String::with_capacity(value.len() + 16));
+        if index > last {
+            buf.push_str(&value[last..index]);
         }
+        buf.push_str(replacement);
+        last = index + 1;
     }
-    output
+    match output {
+        Some(mut buf) => {
+            if last < value.len() {
+                buf.push_str(&value[last..]);
+            }
+            buf
+        }
+        None => value.to_owned(),
+    }
 }
 
 #[cfg(test)]
@@ -109,5 +125,34 @@ mod tests {
     #[test]
     fn escapes_attribute_quotes() {
         assert_eq!(escape_attribute("<a>&\"'"), "&lt;a&gt;&amp;&quot;&#39;");
+    }
+
+    #[test]
+    #[ignore = "manual release microbenchmark for HTML escaping"]
+    fn bench_html_escape_hotpaths() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        let clean = "The quick brown fox jumps over the lazy dog 0123456789 ".repeat(8);
+        let mixed = "<div class=\"card\" data-name='o&b'>Hello <world> & friends</div>".repeat(6);
+        let iters = 200_000usize;
+        for (label, input, attr) in [
+            ("HTML_ESCAPE_CLEAN", clean.as_str(), false),
+            ("HTML_ESCAPE_MIXED_ATTR", mixed.as_str(), true),
+        ] {
+            let started = Instant::now();
+            for _ in 0..iters {
+                let out = if attr {
+                    escape_attribute(black_box(input))
+                } else {
+                    escape_text(black_box(input))
+                };
+                black_box(out);
+            }
+            let ms = started.elapsed().as_secs_f64() * 1_000.0;
+            println!(
+                "{label} iters={iters} total_ms={ms:.3} per_op_ns={:.2}",
+                ms * 1_000_000.0 / iters as f64
+            );
+        }
     }
 }

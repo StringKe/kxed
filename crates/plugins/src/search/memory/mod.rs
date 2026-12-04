@@ -1,9 +1,13 @@
 //! 进程内索引，供测试、示例与单进程开发使用。它不持久化，也不跨进程共享。
 
 mod aggregate;
+mod index;
 mod matching;
+#[cfg(test)]
+mod tests;
 mod text;
 
+use self::index::MemoryIndex;
 use crate::search::{
     AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCapabilities, IndexSchema,
     IndexWriter, OperationOutcome, SearchEngine, SearchError, SearchHits, SearchRequest, Total,
@@ -22,17 +26,6 @@ pub struct MemoryEngine {
     indexes: RwLock<HashMap<String, MemoryIndex>>,
     /// 别名到物理索引名，读写前先解析；物理索引与别名不能同名。
     aliases: RwLock<HashMap<String, String>>,
-}
-
-struct MemoryIndex {
-    schema: IndexSchema,
-    entries: HashMap<String, Entry>,
-}
-
-/// 删除操作保留携带版本号的墓碑，以识别并丢弃乱序到达的低版本 upsert。
-struct Entry {
-    version: u64,
-    document: Option<Value>,
 }
 
 impl MemoryEngine {
@@ -58,17 +51,7 @@ impl MemoryEngine {
         let name = self.resolve(index);
         let mut indexes = self.indexes.write().unwrap_or_else(PoisonError::into_inner);
         let index = indexes.get_mut(&name).ok_or_else(|| missing_index(&name))?;
-        let outdated = index
-            .entries
-            .get(key)
-            .is_some_and(|entry| entry.version >= version);
-        if outdated {
-            return Ok(OperationOutcome::Ignored);
-        }
-        index
-            .entries
-            .insert(key.to_owned(), Entry { version, document });
-        Ok(OperationOutcome::Applied)
+        Ok(index.write(key, version, document))
     }
 
     fn search_now(
@@ -81,41 +64,10 @@ impl MemoryEngine {
         let name = self.resolve(schema.index());
         let indexes = self.indexes.read().unwrap_or_else(PoisonError::into_inner);
         let index = indexes.get(&name).ok_or_else(|| missing_index(&name))?;
-        let terms = text::tokenize(request.query_text());
-        let mut matched: Vec<(&str, u32, &Value)> = index
-            .entries
-            .iter()
-            .filter_map(|(key, entry)| {
-                let document = entry.document.as_ref()?;
-                if !request
-                    .all_filters()
-                    .all(|filter| matching::matches(document, filter))
-                {
-                    return None;
-                }
-                let score = if terms.is_empty() {
-                    0
-                } else {
-                    text::score(document, index.schema.searchable_fields(), &terms)?
-                };
-                Some((key.as_str(), score, document))
-            })
-            .collect();
-        matched.sort_by(|left, right| {
-            matching::by_sorts(left.2, right.2, request.sorts())
-                .then_with(|| right.1.cmp(&left.1))
-                .then_with(|| matching::by_key(left.0, right.0))
-        });
-        let total = Total::Exact(matched.len() as u64);
-        let keys = matched
-            .into_iter()
-            .skip(request.offset() as usize)
-            .take(request.limit() as usize)
-            .map(|(key, _, _)| key.to_owned())
-            .collect();
+        let (keys, total) = index.search(request);
         Ok(SearchHits {
             keys,
-            total,
+            total: Total::Exact(total),
             took: started.elapsed(),
         })
     }
@@ -125,11 +77,7 @@ impl MemoryEngine {
         let name = self.resolve(query.source().index());
         let indexes = self.indexes.read().unwrap_or_else(PoisonError::into_inner);
         let index = indexes.get(&name).ok_or_else(|| missing_index(&name))?;
-        let documents = index
-            .entries
-            .values()
-            .filter_map(|entry| entry.document.as_ref());
-        Ok(aggregate::aggregate(documents, query))
+        Ok(aggregate::aggregate(index.documents(), query))
     }
 }
 
@@ -168,15 +116,9 @@ impl IndexWriter for MemoryEngine {
         let name = self.resolve(schema.index());
         let mut indexes = self.indexes.write().unwrap_or_else(PoisonError::into_inner);
         match indexes.get_mut(&name) {
-            Some(index) => index.schema = schema.clone(),
+            Some(index) => index.update_schema(schema.clone()),
             None => {
-                indexes.insert(
-                    name,
-                    MemoryIndex {
-                        schema: schema.clone(),
-                        entries: HashMap::new(),
-                    },
-                );
+                indexes.insert(name, MemoryIndex::new(schema.clone()));
             }
         }
         Ok(())

@@ -97,3 +97,25 @@ fn formatting_is_the_inverse_of_parsing() {
         "1year"
     );
 }
+
+#[test]
+#[ignore = "manual release microbenchmark for parse_duration"]
+fn bench_parse_duration_hotpaths() {
+    use std::hint::black_box;
+    use std::time::Instant;
+    let inputs = ["1h 30m 45s", "250ms", "1.5s", "7d 12h", "163µs"];
+    let iters = 200_000usize;
+    let started = Instant::now();
+    for _ in 0..iters {
+        for input in inputs {
+            let parsed = parse_duration(black_box(input)).unwrap();
+            black_box(parsed);
+        }
+    }
+    let total_ops = iters * inputs.len();
+    let ms = started.elapsed().as_secs_f64() * 1_000.0;
+    println!(
+        "PARSE_DURATION ops={total_ops} total_ms={ms:.3} per_op_ns={:.2}",
+        ms * 1_000_000.0 / total_ops as f64
+    );
+}

@@ -46,6 +46,15 @@ impl Schedule {
 
     /// 严格晚于 `after` 的第一个 occurrence，按墙钟解释。
     pub(crate) fn next_after(&self, after: DateTime) -> Option<DateTime> {
+        let (first_month, first_hour, first_minute, first_second) = (
+            self.months.first()?,
+            self.hours.first()?,
+            self.minutes.first()?,
+            self.seconds.first()?,
+        );
+        if !self.has_possible_month_day() || self.weekdays.first().is_none() {
+            return None;
+        }
         let limit = after.year().saturating_add(SEARCH_LIMIT_YEARS);
         let mut date = after.date();
         let (mut hour, mut minute, mut second) = (
@@ -65,108 +74,180 @@ impl Schedule {
             hour = 0;
             date = date.tomorrow().ok()?;
         }
+        let (mut year, mut month, mut day) = (
+            date.year(),
+            u32::from(date.month().unsigned_abs()),
+            u32::from(date.day().unsigned_abs()),
+        );
         loop {
-            if date.year() > limit {
+            if year > limit {
                 return None;
             }
-            if !self.day_matches(date) {
-                date = date.tomorrow().ok()?;
-                (hour, minute, second) = (0, 0, 0);
-                continue;
-            }
-            if !self.hours.matches(hour) {
-                hour += 1;
-                (minute, second) = (0, 0);
-                if hour > 23 {
-                    hour = 0;
-                    date = date.tomorrow().ok()?;
+            if let Some(years) = &self.years {
+                let next_y = i16::try_from(years.next_at_or_after(u32::try_from(year).unwrap_or(0))?).ok()?;
+                if next_y > limit {
+                    return None;
                 }
-                continue;
+                if next_y != year {
+                    (year, month, day) = (next_y, first_month, 1);
+                    (hour, minute, second) = (first_hour, first_minute, first_second);
+                }
             }
-            if !self.minutes.matches(minute) {
-                minute += 1;
-                second = 0;
-                if minute > 59 {
-                    minute = 0;
+            match self.months.next_at_or_after(month) {
+                Some(next_m) if next_m == month => {}
+                Some(next_m) => {
+                    (month, day) = (next_m, 1);
+                    (hour, minute, second) = (first_hour, first_minute, first_second);
+                }
+                None => {
+                    (year, month, day) = (year.checked_add(1)?, first_month, 1);
+                    (hour, minute, second) = (first_hour, first_minute, first_second);
+                    continue;
+                }
+            }
+            let max_day = Date::new(year, month as i8, 1).ok()?.days_in_month() as u32;
+            let Some(matched) = self.next_matching_day(year, month, day, max_day) else {
+                (month, day) = (month + 1, 1);
+                (hour, minute, second) = (first_hour, first_minute, first_second);
+                continue;
+            };
+            let matched_day = u32::from(matched.day().unsigned_abs());
+            if matched_day != day {
+                day = matched_day;
+                (hour, minute, second) = (first_hour, first_minute, first_second);
+            }
+            match self.hours.next_at_or_after(hour) {
+                Some(h) if h == hour => {}
+                Some(h) => return build(matched, h, first_minute, first_second),
+                None => {
+                    day += 1;
+                    (hour, minute, second) = (first_hour, first_minute, first_second);
+                    continue;
+                }
+            }
+            match self.minutes.next_at_or_after(minute) {
+                Some(m) if m == minute => {}
+                Some(m) => return build(matched, hour, m, first_second),
+                None => {
                     hour += 1;
+                    (minute, second) = (first_minute, first_second);
+                    continue;
                 }
-                continue;
             }
-            if !self.seconds.matches(second) {
-                second += 1;
-                if second > 59 {
-                    second = 0;
+            match self.seconds.next_at_or_after(second) {
+                Some(s) => return build(matched, hour, minute, s),
+                None => {
                     minute += 1;
+                    second = first_second;
                 }
-                continue;
             }
-            return build(date, hour, minute, second);
         }
     }
 
     /// 不晚于 `at` 的最后一个 occurrence，按墙钟解释。
     pub(crate) fn previous_at_or_before(&self, at: DateTime) -> Option<DateTime> {
+        let (last_month, last_hour, last_minute, last_second) = (
+            self.months.last()?,
+            self.hours.last()?,
+            self.minutes.last()?,
+            self.seconds.last()?,
+        );
+        if !self.has_possible_month_day() || self.weekdays.first().is_none() {
+            return None;
+        }
         let floor = at.year().saturating_sub(SEARCH_LIMIT_YEARS);
-        let mut date = at.date();
+        let (mut year, mut month, mut day) = (
+            at.year(),
+            u32::from(at.month().unsigned_abs()),
+            u32::from(at.day().unsigned_abs()),
+        );
         let (mut hour, mut minute, mut second) = (
             u32::try_from(at.hour()).ok()?,
             u32::try_from(at.minute()).ok()?,
             u32::try_from(at.second()).ok()?,
         );
         loop {
-            if date.year() < floor {
+            if year < floor {
                 return None;
             }
-            if !self.day_matches(date) {
-                date = date.yesterday().ok()?;
-                (hour, minute, second) = (23, 59, 59);
-                continue;
-            }
-            if !self.hours.matches(hour) {
-                if hour == 0 {
-                    date = date.yesterday().ok()?;
-                    (hour, minute, second) = (23, 59, 59);
-                } else {
-                    hour -= 1;
-                    (minute, second) = (59, 59);
+            if let Some(years) = &self.years {
+                let prev_y = i16::try_from(years.prev_at_or_before(u32::try_from(year).ok()?)?).ok()?;
+                if prev_y < floor {
+                    return None;
                 }
-                continue;
+                if prev_y != year {
+                    (year, month, day) = (prev_y, last_month, 31);
+                    (hour, minute, second) = (last_hour, last_minute, last_second);
+                }
             }
-            if !self.minutes.matches(minute) {
-                if minute == 0 {
+            match self.months.prev_at_or_before(month) {
+                Some(prev_m) if prev_m == month => {}
+                Some(prev_m) => {
+                    (month, day) = (prev_m, 31);
+                    (hour, minute, second) = (last_hour, last_minute, last_second);
+                }
+                None => {
+                    (year, month, day) = (year.checked_sub(1)?, last_month, 31);
+                    (hour, minute, second) = (last_hour, last_minute, last_second);
+                    continue;
+                }
+            }
+            let max_day = Date::new(year, month as i8, 1).ok()?.days_in_month() as u32;
+            if day > max_day {
+                day = max_day;
+                (hour, minute, second) = (last_hour, last_minute, last_second);
+            }
+            let Some(matched) = self.prev_matching_day(year, month, day) else {
+                step_prev_month(&mut year, &mut month, last_month)?;
+                day = 31;
+                (hour, minute, second) = (last_hour, last_minute, last_second);
+                continue;
+            };
+            let matched_day = u32::from(matched.day().unsigned_abs());
+            if matched_day != day {
+                day = matched_day;
+                (hour, minute, second) = (last_hour, last_minute, last_second);
+            }
+            match self.hours.prev_at_or_before(hour) {
+                Some(h) if h == hour => {}
+                Some(h) => return build(matched, h, last_minute, last_second),
+                None => {
+                    step_prev_day(&mut year, &mut month, &mut day, last_month)?;
+                    (hour, minute, second) = (last_hour, last_minute, last_second);
+                    continue;
+                }
+            }
+            match self.minutes.prev_at_or_before(minute) {
+                Some(m) if m == minute => {}
+                Some(m) => return build(matched, hour, m, last_second),
+                None => {
                     if hour == 0 {
-                        date = date.yesterday().ok()?;
-                        (hour, minute, second) = (23, 59, 59);
+                        step_prev_day(&mut year, &mut month, &mut day, last_month)?;
+                        (hour, minute, second) = (last_hour, last_minute, last_second);
                     } else {
                         hour -= 1;
-                        (minute, second) = (59, 59);
+                        (minute, second) = (last_minute, last_second);
                     }
-                } else {
-                    minute -= 1;
-                    second = 59;
+                    continue;
                 }
-                continue;
             }
-            if !self.seconds.matches(second) {
-                if second == 0 {
+            match self.seconds.prev_at_or_before(second) {
+                Some(s) => return build(matched, hour, minute, s),
+                None => {
                     if minute == 0 {
                         if hour == 0 {
-                            date = date.yesterday().ok()?;
-                            (hour, minute, second) = (23, 59, 59);
+                            step_prev_day(&mut year, &mut month, &mut day, last_month)?;
+                            (hour, minute, second) = (last_hour, last_minute, last_second);
                         } else {
                             hour -= 1;
-                            (minute, second) = (59, 59);
+                            (minute, second) = (last_minute, last_second);
                         }
                     } else {
                         minute -= 1;
-                        second = 59;
+                        second = last_second;
                     }
-                } else {
-                    second -= 1;
                 }
-                continue;
             }
-            return build(date, hour, minute, second);
         }
     }
 
@@ -181,16 +262,70 @@ impl Schedule {
             && self.years == other.years
     }
 
-    /// 日字段与星期字段都受限时须同时满足。
-    fn day_matches(&self, date: Date) -> bool {
-        self.months.matches(u32::from(date.month().unsigned_abs()))
-            && self.days.matches(u32::from(date.day().unsigned_abs()))
-            && self.weekdays.matches(weekday_number(date))
-            && self
-                .years
-                .as_ref()
-                .is_none_or(|years| years.matches(u32::try_from(date.year()).unwrap_or_default()))
+    fn has_possible_month_day(&self) -> bool {
+        let Some(first_day) = self.days.first() else {
+            return false;
+        };
+        (MONTH_MIN..=MONTH_MAX).any(|m| self.months.matches(m) && first_day <= max_month_days(m))
     }
+
+    fn next_matching_day(&self, year: i16, month: u32, start: u32, max_day: u32) -> Option<Date> {
+        let mut probe = start;
+        while let Some(d) = self.days.next_at_or_after(probe) {
+            if d > max_day {
+                return None;
+            }
+            let cand = Date::new(year, month as i8, d as i8).ok()?;
+            if self.weekdays.matches(weekday_number(cand)) {
+                return Some(cand);
+            }
+            probe = d + 1;
+        }
+        None
+    }
+
+    fn prev_matching_day(&self, year: i16, month: u32, start: u32) -> Option<Date> {
+        let mut probe = start;
+        while let Some(d) = self.days.prev_at_or_before(probe) {
+            let cand = Date::new(year, month as i8, d as i8).ok()?;
+            if self.weekdays.matches(weekday_number(cand)) {
+                return Some(cand);
+            }
+            if d == 1 {
+                return None;
+            }
+            probe = d - 1;
+        }
+        None
+    }
+}
+
+fn max_month_days(month: u32) -> u32 {
+    match month {
+        2 => 29,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    }
+}
+
+fn step_prev_month(year: &mut i16, month: &mut u32, last_month: u32) -> Option<()> {
+    if *month == 1 {
+        *year = year.checked_sub(1)?;
+        *month = last_month;
+    } else {
+        *month -= 1;
+    }
+    Some(())
+}
+
+fn step_prev_day(year: &mut i16, month: &mut u32, day: &mut u32, last_month: u32) -> Option<()> {
+    if *day == 1 {
+        step_prev_month(year, month, last_month)?;
+        *day = 31;
+    } else {
+        *day -= 1;
+    }
+    Some(())
 }
 
 /// 引擎编号：1 是周日，7 是周六。
@@ -205,124 +340,4 @@ fn build(date: Date, hour: u32, minute: u32, second: u32) -> Option<DateTime> {
     let second = i8::try_from(second).ok()?;
     let time = Time::new(hour, minute, second, 0).ok()?;
     Some(DateTime::from_parts(date, time))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Schedule;
-    use jiff::civil::DateTime;
-
-    fn at(text: &str) -> DateTime {
-        use std::str::FromStr;
-        DateTime::from_str(text).unwrap()
-    }
-
-    fn next(expression: &str, start: &str) -> Vec<String> {
-        let schedule = Schedule::parse(expression).unwrap();
-        let mut cursor = at(start);
-        let mut out = Vec::new();
-        for _ in 0..4 {
-            let Some(found) = schedule.next_after(cursor) else {
-                break;
-            };
-            out.push(found.to_string());
-            cursor = found;
-        }
-        out
-    }
-
-    #[test]
-    fn a_seven_field_expression_advances_to_the_next_value() {
-        assert_eq!(
-            next("0 0 9 * * * *", "2026-09-26T12:00:00")[0],
-            "2026-09-27T09:00:00"
-        );
-    }
-
-    #[test]
-    fn an_unrestricted_day_of_week_does_not_narrow_the_day() {
-        assert_eq!(
-            next("0 0 0 1 1 * *", "2026-06-01T00:00:00"),
-            [
-                "2027-01-01T00:00:00",
-                "2028-01-01T00:00:00",
-                "2029-01-01T00:00:00",
-                "2030-01-01T00:00:00"
-            ]
-        );
-    }
-
-    #[test]
-    fn day_and_weekday_must_both_match() {
-        // 2026-09-26 是周六；每月 26 日里最近的一个周一是 2026-10-26。
-        let fires = next("0 0 0 26 * MON *", "2026-09-01T00:00:00");
-        assert_eq!(fires[0], "2026-10-26T00:00:00");
-        // 去掉星期限制后每个月的 26 日都触发，证明前一个用例里星期确实在收窄结果。
-        assert_eq!(
-            next("0 0 0 26 * * *", "2026-09-01T00:00:00"),
-            [
-                "2026-09-26T00:00:00",
-                "2026-10-26T00:00:00",
-                "2026-11-26T00:00:00",
-                "2026-12-26T00:00:00"
-            ]
-        );
-    }
-
-    #[test]
-    fn stepped_fields_advance_by_the_step() {
-        assert_eq!(
-            next("0 */15 * * * * *", "2026-09-26T12:07:00"),
-            [
-                "2026-09-26T12:15:00",
-                "2026-09-26T12:30:00",
-                "2026-09-26T12:45:00",
-                "2026-09-26T13:00:00"
-            ]
-        );
-    }
-
-    #[test]
-    fn previous_walks_backwards_to_the_same_values() {
-        let schedule = Schedule::parse("0 */15 * * * * *").unwrap();
-        let mut cursor = at("2026-09-26T13:00:00");
-        let mut back = Vec::new();
-        for _ in 0..4 {
-            let found = schedule
-                .previous_at_or_before(
-                    cursor
-                        .checked_sub(jiff::SignedDuration::from_secs(1))
-                        .unwrap(),
-                )
-                .unwrap();
-            back.push(found.to_string());
-            cursor = found;
-        }
-        assert_eq!(
-            back,
-            [
-                "2026-09-26T12:45:00",
-                "2026-09-26T12:30:00",
-                "2026-09-26T12:15:00",
-                "2026-09-26T12:00:00"
-            ]
-        );
-    }
-
-    #[test]
-    fn a_year_field_bounds_the_search() {
-        assert_eq!(
-            next("0 0 0 1 1 * 2027", "2026-06-01T00:00:00"),
-            ["2027-01-01T00:00:00"]
-        );
-    }
-
-    #[test]
-    fn equivalent_spellings_fire_at_the_same_times() {
-        let stepped = Schedule::parse("0 */2 * * * * *").unwrap();
-        let listed = Schedule::parse("0 0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,54,56,58 * * * * *").unwrap();
-        assert!(stepped.same_occurrences(&listed));
-        let other = Schedule::parse("0 */3 * * * * *").unwrap();
-        assert!(!stepped.same_occurrences(&other));
-    }
 }

@@ -60,6 +60,10 @@ path = "src/bin/dispatch_orchestrator/main.rs"
 name = "kxed-bench-compare"
 path = "src/bin/bench_compare/main.rs"
 
+[[bin]]
+name = "kxed-micro-hotpaths"
+path = "src/bin/micro_hotpaths/main.rs"
+
 [dependencies]
 bytes = { workspace = true, default-features = true, features = ["serde"] }
 futures-util = { workspace = true, default-features = true }

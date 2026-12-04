@@ -5,18 +5,21 @@ use std::ops::Bound;
 
 /// 数组字段任一元素满足即命中，与常见搜索引擎对多值字段的语义一致。
 pub(super) fn matches(document: &Value, filter: &Filter) -> bool {
-    let candidates: Vec<&Value> = match document.get(filter.field()) {
-        Some(Value::Array(items)) => items.iter().collect(),
-        Some(value) => vec![value],
-        None => Vec::new(),
-    };
-    candidates.into_iter().any(|candidate| match filter {
+    match document.get(filter.field()) {
+        Some(Value::Array(items)) => items.iter().any(|candidate| matches_one(candidate, filter)),
+        Some(value) => matches_one(value, filter),
+        None => false,
+    }
+}
+
+fn matches_one(candidate: &Value, filter: &Filter) -> bool {
+    match filter {
         Filter::Eq(_, value) => compare(candidate, value) == Some(Ordering::Equal),
         Filter::In(_, values) => values
             .iter()
             .any(|value| compare(candidate, value) == Some(Ordering::Equal)),
         Filter::Range { lower, upper, .. } => above(candidate, lower) && below(candidate, upper),
-    })
+    }
 }
 
 fn above(candidate: &Value, bound: &Bound<FilterValue>) -> bool {
@@ -79,9 +82,14 @@ pub(super) fn by_sorts(left: &Value, right: &Value, sorts: &[Sort]) -> Ordering 
 }
 
 /// 两个 key 都是整数时按数值比较，与数据库按整数主键排序的结果一致。
-pub(super) fn by_key(left: &str, right: &str) -> Ordering {
-    match (left.parse::<i64>(), right.parse::<i64>()) {
-        (Ok(left), Ok(right)) => left.cmp(&right),
+pub(super) fn by_parsed_key(
+    left_int: Option<i64>,
+    left: &str,
+    right_int: Option<i64>,
+    right: &str,
+) -> Ordering {
+    match (left_int, right_int) {
+        (Some(left), Some(right)) => left.cmp(&right),
         _ => left.cmp(right),
     }
 }

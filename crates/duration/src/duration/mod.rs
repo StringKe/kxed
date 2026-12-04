@@ -48,12 +48,9 @@ pub fn parse_duration(text: &str) -> Result<Duration, Error> {
     if text == "0" {
         return Ok(Duration::ZERO);
     }
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let mut cursor = Cursor {
-        chars: &chars,
-        at: 0,
-    };
+    let mut cursor = Cursor { text, pos: 0 };
     let mut total = Duration::ZERO;
+    let mut parsed_any = false;
     loop {
         cursor.skip_space();
         if cursor.done() {
@@ -63,86 +60,116 @@ pub fn parse_duration(text: &str) -> Result<Duration, Error> {
         let fraction = cursor.fraction()?;
         let unit = cursor.unit()?;
         add(&mut total, unit.scaled(value, fraction)?)?;
+        parsed_any = true;
     }
-    if total.is_zero() && chars.iter().all(|(_, c)| c.is_whitespace()) {
+    if !parsed_any {
         return Err(Error::Empty);
     }
     Ok(total)
 }
 
 struct Cursor<'a> {
-    chars: &'a [(usize, char)],
-    at: usize,
+    text: &'a str,
+    pos: usize,
 }
 
-impl Cursor<'_> {
+impl<'a> Cursor<'a> {
+    #[inline]
     fn done(&self) -> bool {
-        self.at == self.chars.len()
+        self.pos == self.text.len()
     }
 
-    fn offset(&self) -> usize {
-        self.chars.get(self.at).map_or_else(
-            || self.chars.last().map_or(0, |(at, c)| at + c.len_utf8()),
-            |(at, _)| *at,
-        )
+    #[inline]
+    fn rest(&self) -> &'a str {
+        &self.text[self.pos..]
+    }
+
+    #[inline]
+    fn peek_byte(&self) -> Option<u8> {
+        self.text.as_bytes().get(self.pos).copied()
     }
 
     fn skip_space(&mut self) {
-        while !self.done() && self.chars[self.at].1.is_whitespace() {
-            self.at += 1;
+        let bytes = self.text.as_bytes();
+        while let Some(&b) = bytes.get(self.pos) {
+            if b.is_ascii_whitespace() {
+                self.pos += 1;
+            } else if b >= 0x80 {
+                let Some(c) = self.rest().chars().next() else {
+                    break;
+                };
+                if c.is_whitespace() {
+                    self.pos += c.len_utf8();
+                } else {
+                    break;
+                }
+            } else {
+                break;
+            }
         }
     }
 
     fn number(&mut self) -> Result<u64, Error> {
-        let start = self.at;
+        let start = self.pos;
+        let bytes = self.text.as_bytes();
         let mut value: u64 = 0;
-        while !self.done() && self.chars[self.at].1.is_ascii_digit() {
+        while let Some(&b) = bytes.get(self.pos) {
+            if !b.is_ascii_digit() {
+                break;
+            }
             value = value
                 .checked_mul(10)
-                .and_then(|value| value.checked_add(self.chars[self.at].1 as u64 - '0' as u64))
+                .and_then(|v| v.checked_add(u64::from(b - b'0')))
                 .ok_or(Error::NumberOverflow)?;
-            self.at += 1;
+            self.pos += 1;
         }
-        if self.at == start {
-            return Err(Error::NumberExpected(self.offset()));
+        if self.pos == start {
+            return Err(Error::NumberExpected(self.pos));
         }
         Ok(value)
     }
 
     fn fraction(&mut self) -> Result<Option<(u64, u64)>, Error> {
-        if self.done() || self.chars[self.at].1 != '.' {
+        if self.peek_byte() != Some(b'.') {
             return Ok(None);
         }
-        self.at += 1;
-        let start = self.at;
+        self.pos += 1;
+        let start = self.pos;
+        let bytes = self.text.as_bytes();
         let mut numerator: u64 = 0;
         let mut denominator: u64 = 1;
-        while !self.done() && self.chars[self.at].1.is_ascii_digit() {
+        while let Some(&b) = bytes.get(self.pos) {
+            if !b.is_ascii_digit() {
+                break;
+            }
             numerator = numerator
                 .checked_mul(10)
-                .and_then(|value| value.checked_add(self.chars[self.at].1 as u64 - '0' as u64))
+                .and_then(|v| v.checked_add(u64::from(b - b'0')))
                 .ok_or(Error::NumberOverflow)?;
             denominator = denominator.checked_mul(10).ok_or(Error::NumberOverflow)?;
-            self.at += 1;
+            self.pos += 1;
         }
-        if self.at == start {
-            return Err(Error::InvalidCharacter(self.offset()));
+        if self.pos == start {
+            return Err(Error::InvalidCharacter(self.pos));
         }
         Ok(Some((numerator, denominator)))
     }
 
     fn unit(&mut self) -> Result<Unit, Error> {
-        let start = self.at;
-        while !self.done() {
-            let c = self.chars[self.at].1;
-            if c.is_ascii_alphabetic() || c == 'µ' {
-                self.at += 1;
+        let start = self.pos;
+        let bytes = self.text.as_bytes();
+        while let Some(&b) = bytes.get(self.pos) {
+            if b.is_ascii_alphabetic() {
+                self.pos += 1;
+            } else if b == 0xC2 && bytes.get(self.pos + 1) == Some(&0xB5) {
+                // UTF-8 编码的 `µ` (U+00B5)。
+                self.pos += 2;
             } else {
                 break;
             }
         }
-        let text: String = self.chars[start..self.at].iter().map(|(_, c)| *c).collect();
-        Unit::parse(&text).ok_or(Error::UnknownUnit(text))
+        let unit_text = &self.text[start..self.pos];
+        Unit::parse(unit_text).ok_or_else(|| Error::UnknownUnit(unit_text.to_owned()))
     }
 }
 

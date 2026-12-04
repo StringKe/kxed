@@ -1,6 +1,8 @@
 //! Cron 表达式的解析与 occurrence 推进，按 UTC 或指定时区的墙钟解释。
 
 mod fields;
+#[cfg(test)]
+mod perf_bench;
 mod schedule;
 
 pub(crate) use schedule::Schedule;

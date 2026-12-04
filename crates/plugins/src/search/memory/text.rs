@@ -1,53 +1,55 @@
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// 小写化后按非字母数字切分；CJK 字符没有空格分词，每个字单独成词。
 pub(super) fn tokenize(text: &str) -> Vec<String> {
     let mut tokens = Vec::new();
-    let mut current = String::new();
-    for character in text.chars().flat_map(char::to_lowercase) {
-        if is_cjk(character) {
-            flush(&mut current, &mut tokens);
-            tokens.push(character.to_string());
-        } else if character.is_alphanumeric() {
-            current.push(character);
-        } else {
-            flush(&mut current, &mut tokens);
-        }
-    }
-    flush(&mut current, &mut tokens);
+    visit_tokens(text, |token| tokens.push(token));
     tokens
 }
 
-/// 每个查询词都必须出现；得分是全部查询词在可搜索字段里的出现次数之和。
-pub(super) fn score(document: &Value, fields: &[String], terms: &[String]) -> Option<u32> {
-    let tokens: Vec<String> = fields
-        .iter()
-        .filter_map(|field| document.get(field))
-        .flat_map(strings)
-        .flat_map(|text| tokenize(&text))
-        .collect();
-    let mut total = 0_u32;
-    for term in terms {
-        let count = tokens.iter().filter(|token| *token == term).count();
-        if count == 0 {
-            return None;
+/// 统计文档各可搜索字段中每个词项的出现次数，供倒排索引增量维护。
+pub(super) fn term_freqs(document: &Value, fields: &[String]) -> Vec<(String, u32)> {
+    let mut counts: HashMap<String, u32> = HashMap::new();
+    for field in fields {
+        if let Some(value) = document.get(field) {
+            visit_value_tokens(value, &mut counts);
         }
-        total = total.saturating_add(u32::try_from(count).unwrap_or(u32::MAX));
     }
-    Some(total)
+    counts.into_iter().collect()
 }
 
-fn strings(value: &Value) -> Vec<String> {
+fn visit_value_tokens(value: &Value, counts: &mut HashMap<String, u32>) {
     match value {
-        Value::String(text) => vec![text.clone()],
-        Value::Array(items) => items.iter().flat_map(strings).collect(),
-        _ => Vec::new(),
+        Value::String(text) => visit_tokens(text, |token| {
+            let entry = counts.entry(token).or_insert(0);
+            *entry = entry.saturating_add(1);
+        }),
+        Value::Array(items) => {
+            for item in items {
+                visit_value_tokens(item, counts);
+            }
+        }
+        _ => {}
     }
 }
 
-fn flush(current: &mut String, tokens: &mut Vec<String>) {
+fn visit_tokens(text: &str, mut emit: impl FnMut(String)) {
+    let mut current = String::new();
+    for character in text.chars().flat_map(char::to_lowercase) {
+        if is_cjk(character) {
+            if !current.is_empty() {
+                emit(std::mem::take(&mut current));
+            }
+            emit(character.to_string());
+        } else if character.is_alphanumeric() {
+            current.push(character);
+        } else if !current.is_empty() {
+            emit(std::mem::take(&mut current));
+        }
+    }
     if !current.is_empty() {
-        tokens.push(std::mem::take(current));
+        emit(current);
     }
 }
 
