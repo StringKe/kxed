@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+暂无未发布变更。
+
+## [0.0.15-alpha]
+
 ### 新增
 
 - **可靠推送可配置 `ttl` 与 SQL 后端（`kxed-plugins`、`kxed`：`reliable-push`、`reliable-push-sql`）**：

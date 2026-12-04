@@ -10,4 +10,4 @@ keywords = ["backend", "framework", "async", "websocket", "cluster"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
 
 [dependencies]
-backend = { package = "kxed", version = "=0.0.14-alpha", features = ["task-sqlite", "testing"] }
+backend = { package = "kxed", version = "=0.0.15-alpha", features = ["task-sqlite", "testing"] }

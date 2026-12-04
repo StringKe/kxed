@@ -11,12 +11,12 @@
 ```toml
 [package]
 name = "guide-frontend-vite"
-version = "0.0.14-alpha"
+version = "0.0.15-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.14-alpha", features = ["vite", "static-files", "security"] }
+kxed = { version = "0.0.15-alpha", features = ["vite", "static-files", "security"] }
 ```
 
 第 2 步，新建 `config/static_files.toml`，开启同源 SPA 托管并将产物目录指向 `dist`：

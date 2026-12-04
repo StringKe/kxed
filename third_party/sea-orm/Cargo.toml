@@ -2,7 +2,7 @@
 edition = "2024"
 rust-version = "1.94.0"
 name = "kxed-sea-orm"
-version = "0.0.14-alpha"
+version = "0.0.15-alpha"
 authors = ["Chris Tsang <chris.2y3@outlook.com>"]
 build = false
 exclude = [

@@ -12,11 +12,11 @@
 - Redis / Valkey 共享后端：`reliable-push-redis` 或 `cluster-backends`；
 - SQL 共享后端（SQLite / PostgreSQL / MySQL / TiDB）：`reliable-push-sql` 搭配对应 `seaorm-*` 驱动。
 
-独立组装可依赖 `kxed-plugins = { version = "0.0.14-alpha", features = ["reliable-push"] }`：
+独立组装可依赖 `kxed-plugins = { version = "0.0.15-alpha", features = ["reliable-push"] }`：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.14-alpha", features = ["reliable-push-redis"] }
+kxed = { version = "0.0.15-alpha", features = ["reliable-push-redis"] }
 ```
 
 在应用配置文件中设置保留日志后端、每个主题的缓存条数与事件存活时长：

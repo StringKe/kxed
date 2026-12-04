@@ -19,12 +19,12 @@ flowchart LR
 ```toml
 [package]
 name = "guide-start"
-version = "0.0.14-alpha"
+version = "0.0.15-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.14-alpha"
+kxed = "0.0.15-alpha"
 ```
 
 如果你习惯先跑 `cargo new guide-start` 初始化目录，请直接用上面的内容替换生成的 `Cargo.toml`，确保 `edition` 为 `2024`。默认配置不连外部数据库，只需要声明 `kxed` 这一个依赖。
@@ -106,7 +106,7 @@ channel = "1.98.1"
 
 ## 按需开启官方插件
 
-要接入登录、限流、数据库或搜索，请在 `Cargo.toml` 中开启对应 feature，再按手册注册插件。开启安全防护与 Cookie 会话时，可写 `kxed = { version = "0.0.14-alpha", features = ["security", "session"] }`。具体注册方法见[官方插件接入指南](../../crates/plugins/docs/README.md)。
+要接入登录、限流、数据库或搜索，请在 `Cargo.toml` 中开启对应 feature，再按手册注册插件。开启安全防护与 Cookie 会话时，可写 `kxed = { version = "0.0.15-alpha", features = ["security", "session"] }`。具体注册方法见[官方插件接入指南](../../crates/plugins/docs/README.md)。
 
 ## 常用开发约定
 

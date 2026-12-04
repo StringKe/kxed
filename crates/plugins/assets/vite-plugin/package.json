@@ -1,6 +1,6 @@
 {
   "name": "@kxed/vite-plugin",
-  "version": "0.0.14-alpha",
+  "version": "0.0.15-alpha",
   "private": true,
   "description": "Vite integration plugin for kxed: backend supervisor, same-origin proxy, and offline RPC contract sync",
   "license": "MIT",

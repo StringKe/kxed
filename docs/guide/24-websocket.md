@@ -31,12 +31,12 @@ sequenceDiagram
 ```toml
 [package]
 name = "guide-websocket"
-version = "0.0.14-alpha"
+version = "0.0.15-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = "0.0.14-alpha"
+kxed = "0.0.15-alpha"
 ```
 
 第 2 步，新建 `src/chat.rs`，定义入站发言结构 `Say`、出站广播事件 `Said` 与连接处理函数 `chat`：
@@ -265,7 +265,7 @@ fn send_members(socket: &Ws, topic: &str) -> Result<(), AppErr> {
 
 ```toml
 [dev-dependencies]
-kxed = { version = "0.0.14-alpha", features = ["testing"] }
+kxed = { version = "0.0.15-alpha", features = ["testing"] }
 ```
 
 新建 `src/tests.rs`：
