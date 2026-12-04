@@ -4,7 +4,9 @@ use crate::mesh::config::MeshConfig;
 use crate::mesh::ctx::AppCtxMesh;
 use crate::mesh::handlers::MeshHandlers;
 #[cfg(feature = "mesh-iam")]
-use crate::mesh::iam::{MeshIamHub, MeshIamSpoke};
+use crate::mesh::iam::hub_mount::IamHubMount;
+#[cfg(feature = "mesh-iam")]
+use crate::mesh::iam::MeshIamSpoke;
 use crate::mesh::protocol::MESH_SUBPROTOCOL;
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::session::{drive_dialer, run_session, SessionContext};
@@ -37,16 +39,16 @@ impl PluginCapability for MeshCapability {}
 /// 多 kxed 实例内网双向对等互联插件，支持同步 RPC、异步通知、双向实时流与反向调用。
 pub struct MeshPlugin {
     config_override: Option<MeshConfig>,
-    handlers: MeshHandlers,
+    pub(crate) handlers: MeshHandlers,
     registry: Arc<MeshRegistry>,
     stop: CancellationToken,
     resolved_config: Option<Arc<MeshConfig>>,
     local_slug: Option<String>,
     local_instance_id: Option<String>,
     #[cfg(feature = "mesh-iam")]
-    iam_hub: Option<MeshIamHub>,
+    pub(crate) iam_hub: Option<IamHubMount>,
     #[cfg(feature = "mesh-iam")]
-    iam_spoke: Option<MeshIamSpoke>,
+    pub(crate) iam_spoke: Option<MeshIamSpoke>,
 }
 
 impl Default for MeshPlugin {
@@ -121,26 +123,6 @@ impl MeshPlugin {
         self
     }
 
-    /// 挂载跨应用统一身份与 RBAC 总台（Hub），自动注册 `iam.*` RPC 处理器。
-    #[cfg(feature = "mesh-iam")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam")))]
-    #[must_use]
-    pub fn with_iam_hub(mut self, hub: MeshIamHub) -> Self {
-        hub.install_handlers(&mut self.handlers);
-        self.iam_hub = Some(hub);
-        self
-    }
-
-    /// 挂载跨应用统一身份与 RBAC 子站（Spoke），自动注册 `iam.invalidate` 缓存驱逐通知处理器与自动注册任务。
-    #[cfg(feature = "mesh-iam")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam")))]
-    #[must_use]
-    pub fn with_iam_spoke(mut self, spoke: MeshIamSpoke) -> Self {
-        spoke.install_handlers(&mut self.handlers);
-        self.iam_spoke = Some(spoke);
-        self
-    }
-
     fn load_config(
         &self,
         config_result: PluginResult<Arc<MeshConfig>>,
@@ -165,6 +147,10 @@ impl MeshPlugin {
 impl Plugin for MeshPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration.provide_capability::<MeshCapability>();
+        #[cfg(feature = "mesh-iam")]
+        if let Some(hub) = &self.iam_hub {
+            hub.declare(declaration);
+        }
     }
 
     fn embedded_plugins() -> Vec<PluginId> {
@@ -172,7 +158,14 @@ impl Plugin for MeshPlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
-        let _ = self.load_config(probe.config::<MeshConfig>())?;
+        let cfg = self.load_config(probe.config::<MeshConfig>())?;
+        #[cfg(feature = "mesh-iam")]
+        if cfg.enabled {
+            if let Some(hub) = &self.iam_hub {
+                hub.check_config(probe)?;
+            }
+        }
+        let _ = cfg;
         Ok(())
     }
 
@@ -197,7 +190,7 @@ impl Plugin for MeshPlugin {
         ctx.provide(runtime)?;
         #[cfg(feature = "mesh-iam")]
         if let Some(hub) = &self.iam_hub {
-            ctx.provide(hub.clone())?;
+            hub.provide_on_build(ctx)?;
         }
         #[cfg(feature = "mesh-iam")]
         if let Some(spoke) = &self.iam_spoke {
@@ -255,6 +248,10 @@ impl Plugin for MeshPlugin {
         let Some(config) = self.resolved_config.clone() else {
             return Ok(());
         };
+        #[cfg(feature = "mesh-iam")]
+        if let Some(hub) = &self.iam_hub {
+            hub.resolve_on_start(&ctx).await?;
+        }
         let bridge_stop = ctx.stop_token();
         let mesh_stop = self.stop.clone();
         ctx.spawn("mesh-stop-bridge", async move {

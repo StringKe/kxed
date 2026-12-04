@@ -29,6 +29,19 @@ impl SqlIamStore {
         Self { db: Arc::new(db) }
     }
 
+    /// 幂等创建 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants` 表及索引（兼容 SQLite、PostgreSQL、MySQL 与 TiDB）。
+    pub async fn migrate(db: &DatabaseConnection) -> Result<(), IamError> {
+        let dialect = crate::seaorm::dialect(db)
+            .await
+            .map_err(db_err("detect dialect"))?;
+        for stmt in crate::mesh::iam::store::schema::create_statements(dialect) {
+            db.execute_unprepared(&stmt)
+                .await
+                .map_err(db_err("migrate iam schema"))?;
+        }
+        Ok(())
+    }
+
     fn backend(&self) -> DbBackend {
         self.db.get_database_backend()
     }

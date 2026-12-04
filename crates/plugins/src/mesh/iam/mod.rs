@@ -3,6 +3,7 @@
 pub mod ctx;
 pub mod error;
 pub mod hub;
+pub(crate) mod hub_mount;
 pub mod spoke;
 pub mod store;
 #[cfg(test)]

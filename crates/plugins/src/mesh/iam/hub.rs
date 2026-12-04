@@ -1,15 +1,11 @@
 use crate::mesh::client::MeshClient;
 use crate::mesh::error::MeshError;
-use crate::mesh::handlers::MeshHandlers;
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::store::{IamStore, MemoryIamStore};
 use crate::mesh::iam::types::{
-    AppGrant, AppManifest, IamInvalidation, RegisterAppAck, ResolveAccessRequest, ResolvedAccess,
-    WILDCARD_APP_SLUG,
+    AppGrant, AppManifest, IamInvalidation, ResolvedAccess, WILDCARD_APP_SLUG,
 };
-use crate::mesh::iam::{RPC_LIST_APPS, RPC_REGISTER_APP, RPC_RESOLVE_ACCESS, TOPIC_INVALIDATE};
-use crate::mesh::types::MeshCaller;
-use kxed_core::AppErr;
+use crate::mesh::iam::TOPIC_INVALIDATE;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -181,40 +177,5 @@ impl MeshIamHub {
             }
         });
         futures_util::future::join_all(futures).await;
-    }
-
-    pub(crate) fn install_handlers(&self, handlers: &mut MeshHandlers) {
-        let reg_store = Arc::clone(&self.store);
-        handlers.insert_call(
-            RPC_REGISTER_APP,
-            move |_caller: MeshCaller, manifest: AppManifest| {
-                let store = Arc::clone(&reg_store);
-                async move {
-                    let app_slug = manifest.app_slug.clone();
-                    store.register_app(manifest).await.map_err(AppErr::from)?;
-                    Ok(RegisterAppAck { app_slug })
-                }
-            },
-        );
-
-        let resolve_store = Arc::clone(&self.store);
-        handlers.insert_call(
-            RPC_RESOLVE_ACCESS,
-            move |_caller: MeshCaller, req: ResolveAccessRequest| {
-                let store = Arc::clone(&resolve_store);
-                async move {
-                    store
-                        .resolve_access(&req.user_id, &req.tenant_id, &req.app_slug)
-                        .await
-                        .map_err(AppErr::from)
-                }
-            },
-        );
-
-        let list_store = Arc::clone(&self.store);
-        handlers.insert_call(RPC_LIST_APPS, move |_caller: MeshCaller, _req: ()| {
-            let store = Arc::clone(&list_store);
-            async move { store.list_apps().await.map_err(AppErr::from) }
-        });
     }
 }

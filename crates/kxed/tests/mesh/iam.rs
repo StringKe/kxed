@@ -201,3 +201,69 @@ async fn hub_spoke_end_to_end_rbac_cache_and_millisecond_invalidation() {
     spoke_b.shutdown().await;
     let _ = hub.shutdown().await;
 }
+
+#[cfg(all(feature = "mesh-iam-sql", feature = "seaorm-sqlite"))]
+#[tokio::test]
+async fn lazy_sql_hub_auto_migrates_and_serves_spoke() {
+    use crate::support::app_config;
+    use kxed::plugins::seaorm::SeaOrmPlugin;
+    use kxed::App;
+
+    let hub_cfg = mesh_config(PSK_PRIMARY, &[], &["growth"], "hub-sql-1", vec![]);
+    let hub = App::new()
+        .without_logging()
+        .config(
+            app_config("iam_hub", None)
+                .with_override("database.url", "sqlite::memory:")
+                .expect("database.url"),
+        )
+        .plugin(MeshPlugin::new().with_config(hub_cfg).with_iam_hub_sql())
+        .plugin(SeaOrmPlugin::new())
+        .start()
+        .await
+        .expect("start lazy sql hub");
+    let hub_url = mesh_url(hub.http_addr());
+
+    let spoke = start_peer(
+        "growth",
+        MeshPlugin::new()
+            .with_config(mesh_config(
+                PSK_PRIMARY,
+                &[],
+                &["iam_hub"],
+                "growth-1",
+                vec![("iam_hub", vec![hub_url])],
+            ))
+            .with_iam_spoke(MeshIamSpoke::new(
+                "iam_hub",
+                AppManifest::new("growth", "Growth", "https://growth.internal/admin")
+                    .with_roles(["operator"]),
+            )),
+    )
+    .await;
+
+    wait_for_peers(hub.app(), "growth", 1).await;
+    let hub_handle = hub.app().iam_hub().expect("lazy sql hub registered");
+    let apps = wait_for_registered_apps(&hub_handle, 1).await;
+    assert_eq!(apps[0].app_slug, "growth");
+
+    hub_handle
+        .grant(
+            &hub.app().mesh(),
+            AppGrant::new("u42", "t1", "growth", "operator").with_permissions(["campaign.write"]),
+        )
+        .await
+        .expect("grant on lazy sql hub");
+
+    let access = spoke
+        .app()
+        .resolve_mesh_access("u42", "t1")
+        .await
+        .expect("resolve access via lazy sql hub");
+    assert!(access.has_access());
+    assert!(access.has_role("operator"));
+    assert!(access.has_permission("campaign.write"));
+
+    spoke.shutdown().await;
+    let _ = hub.shutdown().await;
+}

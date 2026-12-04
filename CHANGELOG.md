@@ -6,6 +6,13 @@
 
 暂无未发布变更。
 
+## [Unreleased]
+
+### 新增
+
+- **`MeshPlugin` IAM Hub 延迟装配（`kxed-plugins`、`kxed`：`mesh-iam-sql`、`mesh-iam-redis`）**：
+  - 新增 `MeshPlugin::with_iam_hub_sql()` 与 `MeshPlugin::with_iam_hub_redis()`，在 `Plugin::start()` 阶段自动从容器获取 `SeaOrmPlugin` 的 `DatabaseConnection`（并调用 `SqlIamStore::migrate` 幂等建表）或 `RedisPlugin` 的 `RedisPool`（按 `app.slug` 命名空间隔离），无需在 `App::new()` 同步阶段提前持有数据库连接或连接池，单行即可从 `MeshIamHub::in_memory()` 切换为 SQL 或 Redis / Valkey 持久化存储。
+
 ## [0.0.13-alpha]
 
 ### 新增

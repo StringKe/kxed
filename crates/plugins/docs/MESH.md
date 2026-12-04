@@ -247,7 +247,7 @@ kxed = { version = "0.0.13-alpha", features = ["mesh-iam"] }
 
 ### Hub（总台）与 Spoke（子站）装配
 
-- **Hub（总台）**：通过 `MeshPlugin::new().with_iam_hub(hub)` 挂载 `MeshIamHub`，自动注册内部 RPC 处理器 `iam.register_app`、`iam.resolve_access`、`iam.list_apps`。业务侧经 `AppCtxMeshIam::iam_hub()` 调用 `grant`、`revoke`、`revoke_user_all`、`registered_apps` 与 `resolve_local`；每次授权、撤销或封号落库成功后，自动通过 `mesh.peer(target).broadcast_all("iam.invalidate", &invalidation)` 毫秒级扇出缓存失效通知（通配授权 `app_slug = "*"` 或 `revoke_user_all` 自动向所有已注册在线子站广播）。
+- **Hub（总台）**：通过 `MeshPlugin::new().with_iam_hub(hub)` 挂载显式 `MeshIamHub`，或使用延迟装配方法 `with_iam_hub_sql()`（`mesh-iam-sql`，在 `start` 阶段自动从 `SeaOrmPlugin` 取连接并幂等建表）与 `with_iam_hub_redis()`（`mesh-iam-redis`，在 `start` 阶段自动从 `RedisPlugin` 取连接池并按 `app.slug` 隔离）。三者均自动注册 `iam.register_app`、`iam.resolve_access`、`iam.list_apps`；经 `AppCtxMeshIam::iam_hub()` 写入授权或封号后，自动向受影响在线子站扇出 `iam.invalidate` 毫秒级失效通知。
 - **Spoke（子站）**：通过 `MeshPlugin::new().with_iam_spoke(spoke)` 挂载 `MeshIamSpoke`（配置 `hub_peer`、`AppManifest`、`cache_ttl` 默认 60 秒、`max_cache_entries` 默认 10,000），启动后后台自动向 Hub 注册与断线重连注册应用清单与权限字典，并自动监听 `iam.invalidate` 通知按 `(user_id, tenant_id)`、`user_id` 或全量精准驱逐本地 Moka 缓存。业务侧可直接调用 `ctx.resolve_mesh_access(user_id, tenant_id).await`（命中缓存零网络开销）或 `ctx.iam_spoke()?.accessible_apps(...)` 获取可直接映射为 Fly 侧栏 `AppLink` 的 `Vec<AccessibleApp>`。
 
 ### 存储后端（内存 / SQL / Redis & Valkey）
