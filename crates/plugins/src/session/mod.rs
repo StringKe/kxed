@@ -15,7 +15,6 @@ mod metrics;
 pub(crate) mod overrides;
 mod plugin;
 mod store;
-pub(crate) use crate::sync;
 mod topology;
 
 pub use config::{
