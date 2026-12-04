@@ -72,12 +72,12 @@ impl BatchIngestService {
         }
     }
 
-    /// 在给定时长上限内等待全部管道完成零丢数排空。
+    /// 在给定时长上限内等待全部管道完成有界排空。
     pub async fn drain_for(&self, timeout: Duration) -> Result<(), BatchIngestError> {
         self.drain_by(Instant::now() + timeout).await
     }
 
-    /// 在给定绝对截止时刻前等待全部管道完成零丢数排空。
+    /// 在给定绝对截止时刻前等待全部管道完成有界排空。
     pub async fn drain_by(&self, deadline: Instant) -> Result<(), BatchIngestError> {
         self.begin_drain();
         let mut handles = Vec::with_capacity(self.pipelines.len());

@@ -1,4 +1,4 @@
-//! `BatchIngestPlugin` 生命周期实现：多管道注册、配置预检、多实例内存告警、启动装配与停机零丢数排空。
+//! `BatchIngestPlugin` 生命周期实现：多管道注册、配置预检、多实例内存告警、启动装配与停机有界排空。
 
 use crate::batch_ingest::config::validate_pipeline_name;
 use crate::batch_ingest::memory_pipeline::MemoryPipeline;
@@ -120,7 +120,7 @@ fn build_redis_pipeline<T: Clone + Send + 'static>(
     )))
 }
 
-/// 高吞吐通用攒批管道插件，支持在同应用内注册多个具名独立管道并编排优雅停机零丢数排空。
+/// 高吞吐通用攒批管道插件，支持在同应用内注册多个具名独立管道并编排优雅停机有界排空。
 #[derive(Default)]
 pub struct BatchIngestPlugin {
     factories: Vec<Box<dyn PipelineFactory>>,

@@ -122,7 +122,7 @@ fn invite_options() -> OtpIssueOptions {
 - **域严格隔离**：同一 `target` 下不同 `purpose`（如 `"login"` 与 `"withdraw"`）键空间与摘要域完全独立，严禁跨场景串用。
 - **防键注入与 PII 泄露**：缓存键名经 `SHA-256("kxed-otp-key-v1\0" || purpose || "\0" || target)` 映射为定长十六进制摘要，手机号、邮箱等原始目标标识绝不出现在 Redis 键名中；`IssuedOtp` 与 `OtpRecord` 的 `Debug` 输出自动隐藏明文与摘要。
 - **并发防双花**：默认 `CacheOtpStore` 通过进程内分片互斥、`CacheLock` 分布式锁与乐观原子提交（`Cache::compare_and_swap` / `Cache::remove_if_equal`）三重保护 `transact` 临界区；即便读写之间越过锁租约期限，旧持有者提交时也会因原值不匹配被拒绝（返回 `OtpError::Busy`），彻底杜绝并发验证双花与旧记录覆写。
-- **自定义存储原子性要求**：业务注入自定义 `OtpStore` 时**必须覆写 `transact`** 以提供原子读-改-写保证（如数据库行锁或条件更新/删除）；trait 默认实现不带并发控制，仅限单线程测试使用，不可用于生产并发环境。
+- **自定义存储原子性要求**：`OtpStore::transact` 为必需实现的 trait 方法（不提供非原子默认实现），业务注入自定义 `OtpStore` 时必须通过数据库行锁、CAS、Lua 脚本或进程内互斥锁等原语显式提供原子读-改-写保证，并发冲突时返回 `OtpError::Busy`。
 - **防延长生命周期**：校验失败写回 `attempts` 时严格按剩余时长写入，不会延长原验证码有效期。
 
 ## 配置项

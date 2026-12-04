@@ -38,7 +38,7 @@ const SECURITY_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugins --features s
 const SESSION_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugins --features session-redis --test session_topology -- --ignored --test-threads=1 --nocapture";
 /// `use_log` 是每进程只能设置一次的 `OnceLock`，这组用例必须一进程一用例，所以用 nextest 而不是 `cargo test`。
 const EVENT_DURABLE_NEXTEST: &str =
-    "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E";
+    "nextest run --locked -p kxed --all-features --run-ignored only --test durable_event -E";
 /// `Cache::once` 在共享 Redis cache 上的失败撤销与崩溃标记过期，用例在 facade 的 integration binary 里。
 const WEBHOOK_REPLAY_NEXTEST: &str = "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E test(/^webhook_replay::/)";
 /// 命令单实例经共享 Redis 互斥：测试可执行文件按角色重跑自己，起两个命令进程竞争同一把锁。

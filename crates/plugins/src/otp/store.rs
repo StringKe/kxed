@@ -101,27 +101,12 @@ pub trait OtpStore: Send + Sync + 'static {
     fn delete<'a>(&'a self, storage_key: &'a str) -> OtpStoreFuture<'a, Result<(), OtpError>>;
 
     /// 在针对 `storage_key` 的互斥临界区内原子读取当前记录、计算决策并应用变更，防止并发验证双花。
-    /// 自定义 [`OtpStore`] 必须覆写本方法以提供原子读-改-写保证；默认实现无并发控制，仅限单线程测试，不可用于生产。
+    /// 实现方必须通过行锁、CAS、Lua 或互斥锁等原语保证读-改-写原子性，并发冲突时返回 [`OtpError::Busy`]。
     fn transact<'a>(
         &'a self,
         storage_key: &'a str,
         decide: Box<dyn FnOnce(Option<OtpRecord>) -> OtpStoreDecision + Send + 'a>,
-    ) -> OtpStoreFuture<'a, Result<Option<OtpRecord>, OtpError>> {
-        Box::pin(async move {
-            let current = self.load(storage_key).await?;
-            let decision = decide(current);
-            match decision.mutation {
-                OtpStoreMutation::Keep => {}
-                OtpStoreMutation::Save { record, ttl } => {
-                    self.save(storage_key, record, ttl).await?;
-                }
-                OtpStoreMutation::Delete => {
-                    self.delete(storage_key).await?;
-                }
-            }
-            decision.outcome
-        })
-    }
+    ) -> OtpStoreFuture<'a, Result<Option<OtpRecord>, OtpError>>;
 }
 
 /// 基于 [`Cache`] 与 [`CacheLock`](crate::cache::CacheLock) 的默认 OTP 存储，自动继承 Moka 内存与 Redis 集群后端。

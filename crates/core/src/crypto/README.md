@@ -36,11 +36,12 @@
 
 ## 轮换
 
-签发与加密始终使用当前 `app.key`；验签按 `app.key` -> `app.previous_keys` 依次匹配，解密按头部 4 字节密钥编号直接定位。标准三步不停机轮换流程：
+签发与加密始终使用当前 `app.key`；验签按 `app.key` -> `app.previous_keys` 依次匹配，解密按头部 4 字节密钥编号直接定位。标准不停机滚动轮换流程：
 
-1. 生成新密钥填入 `app.key`，将原密钥移入 `app.previous_keys`，滚动重启全部节点。
-2. 等待短期签名 URL / Token 自然过期（Session Cookie 验签通过后当次响应自动用新密钥重签）；业务在读取持久化密文后可调用 `Crypto::needs_reencrypt(token)` 校验头部版本字节与当前主密钥编号，命中时无感用当前主密钥重加密回写；对官方持久加密列也可批量执行迁移：SeaORM `Encrypted<T>` 列逐列运行 `./app db rekey <entity> <column>`，TOTP 密钥分别运行 `./app fly totp rekey` 或 `./app auth totp rekey`，确认均输出 `unreadable 0`（若有历史业务记录仍引用旧密钥签发的 Livecell 上传令牌，需继续保留该旧密钥）。
-3. 从 `app.previous_keys` 移除旧密钥并滚动重启，旧密钥签发物即刻全部作废。
+1. **多节点滚动混跑预装新密钥**（单节点部署可跳过）：先生成新密钥并加入全部节点的 `app.previous_keys`（当前主密钥 `app.key` 暂保持旧密钥），滚动重启全部节点，使旧节点先具备解密与验签新密钥的能力，避免混跑期间新节点签发物路由到旧节点后不可读。
+2. **切换主密钥**：将新密钥填入 `app.key`，将原主密钥移入 `app.previous_keys`，滚动重启全部节点。
+3. **重加密与等待过期**：等待短期签名 URL / Token 自然过期（Session Cookie 验签通过后当次响应自动用新密钥重签）；业务在读取持久化密文后可调用 `Crypto::needs_reencrypt(token)` 校验头部版本字节与当前主密钥编号，命中时无感用当前主密钥重加密回写；对官方持久加密列也可批量执行迁移：SeaORM `Encrypted<T>` 列逐列运行 `./app db rekey <entity> <column>`，TOTP 密钥分别运行 `./app fly totp rekey` 或 `./app auth totp rekey`，确认均输出 `unreadable 0`（若有历史业务记录仍引用旧密钥签发的 Livecell 上传令牌，需继续保留该旧密钥）。
+4. **退役旧密钥**：从 `app.previous_keys` 移除旧密钥并滚动重启，旧密钥签发物即刻全部作废。
 
 ## 失败语义与 Cookies
 

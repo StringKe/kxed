@@ -2,6 +2,7 @@ use super::DEFAULT_REDIS_PREFIX;
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::types::{AppGrant, AppManifest};
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 pub(super) const REVOKE_ALL_CHUNK_SIZE: usize = 512;
 pub(super) const MAX_REVOKE_ALL_ROUNDS: usize = 16;
@@ -94,6 +95,28 @@ pub(super) fn user_tenants_key(prefix: &str, user_id: &str) -> String {
         "{prefix}:{{user:{}}}:user_tenants",
         escape_hash_tag(user_id)
     )
+}
+
+/// `v0.0.14-alpha` 遗留授权 Hash 键名：`<prefix>:grants:<user_id>:<tenant_id>`。
+pub(super) fn legacy_grants_key(prefix: &str, user_id: &str, tenant_id: &str) -> String {
+    format!("{prefix}:grants:{user_id}:{tenant_id}")
+}
+
+/// `v0.0.14-alpha` 遗留用户已授权租户索引 Set 键名：`<prefix>:user_tenants:<user_id>`。
+pub(super) fn legacy_user_tenants_key(prefix: &str, user_id: &str) -> String {
+    format!("{prefix}:user_tenants:{user_id}")
+}
+
+/// 合并新键与遗留旧键的授权记录：同 `app_slug` 以新键为准，输出按 `app_slug` 字典序排列。
+pub(super) fn merge_grants(current: Vec<AppGrant>, legacy: Vec<AppGrant>) -> Vec<AppGrant> {
+    let mut merged = BTreeMap::new();
+    for grant in legacy {
+        merged.insert(grant.app_slug.clone(), grant);
+    }
+    for grant in current {
+        merged.insert(grant.app_slug.clone(), grant);
+    }
+    merged.into_values().collect()
 }
 
 pub(super) fn encode_grant_template(grant: &AppGrant) -> Result<(String, String), IamError> {

@@ -1,3 +1,6 @@
+mod legacy;
+#[cfg(test)]
+mod legacy_tests;
 mod scripts;
 #[cfg(test)]
 mod tests;
@@ -12,8 +15,9 @@ use crate::redis::RedisPool;
 use futures_util::future::BoxFuture;
 use scripts::{
     apps_key, decode_grant, decode_manifest, encode_grant_template, encode_manifest,
-    format_app_prefix, grants_key, normalize_prefix, user_tenants_key, MAX_REVOKE_ALL_ROUNDS,
-    REVOKE_ALL_CHUNK_SIZE, REVOKE_GRANT_LUA, REVOKE_USER_ALL_LUA, UPSERT_GRANT_LUA,
+    format_app_prefix, grants_key, merge_grants, normalize_prefix, user_tenants_key,
+    MAX_REVOKE_ALL_ROUNDS, REVOKE_ALL_CHUNK_SIZE, REVOKE_GRANT_LUA, REVOKE_USER_ALL_LUA,
+    UPSERT_GRANT_LUA,
 };
 
 /// `RedisIamStore` 默认键前缀。
@@ -73,19 +77,28 @@ impl RedisIamStore {
         user_tenants_key(&self.prefix, user_id)
     }
 
-    async fn load_grants(&self, user_id: &str, tenant_id: &str) -> Result<Vec<AppGrant>, IamError> {
-        let key = self.grants_key(user_id, tenant_id);
+    async fn read_grants_hash(&self, key: &str) -> Result<Vec<AppGrant>, IamError> {
         let raw_values: Vec<String> = self
             .pool
-            .hvals(&key)
+            .hvals(key)
             .await
             .map_err(redis_err("hvals grants"))?;
         let mut grants = Vec::with_capacity(raw_values.len());
         for raw in raw_values {
             grants.push(decode_grant(&raw)?);
         }
-        grants.sort_by(|a, b| a.app_slug.cmp(&b.app_slug));
         Ok(grants)
+    }
+
+    async fn load_grants(&self, user_id: &str, tenant_id: &str) -> Result<Vec<AppGrant>, IamError> {
+        let key = self.grants_key(user_id, tenant_id);
+        let current = self.read_grants_hash(&key).await?;
+        let legacy_key = self.legacy_grants_key(user_id, tenant_id);
+        if legacy_key == key {
+            return Ok(merge_grants(current, Vec::new()));
+        }
+        let legacy = self.read_grants_hash(&legacy_key).await?;
+        Ok(merge_grants(current, legacy))
     }
 
     async fn load_apps(&self) -> Result<Vec<AppManifest>, IamError> {
@@ -110,6 +123,12 @@ impl IamStore for RedisIamStore {
             validate_grant(&grant)?;
             let grants_key = self.grants_key(&grant.user_id, &grant.tenant_id);
             let tenants_key = self.user_tenants_key(&grant.user_id);
+            let (has_legacy_field, legacy_version) = self
+                .probe_legacy_grant_version(&grant.user_id, &grant.tenant_id, &grant.app_slug)
+                .await?;
+            let requested_version = legacy_version.map_or(grant.version, |version| {
+                grant.version.max(version.saturating_add(1))
+            });
             let (json_prefix, json_suffix) = encode_grant_template(&grant)?;
             let version_raw: String = self
                 .pool
@@ -119,7 +138,7 @@ impl IamStore for RedisIamStore {
                     vec![
                         grant.app_slug.clone(),
                         grant.tenant_id.clone(),
-                        grant.version.to_string(),
+                        requested_version.to_string(),
                         json_prefix,
                         json_suffix,
                     ],
@@ -129,6 +148,11 @@ impl IamStore for RedisIamStore {
             grant.version = version_raw.parse::<u64>().map_err(|err| {
                 IamError::storage(format!("invalid version from upsert_grant script: {err}"))
             })?;
+            if has_legacy_field {
+                let _ = self
+                    .remove_legacy_grant_field(&grant.user_id, &grant.tenant_id, &grant.app_slug)
+                    .await?;
+            }
             Ok(grant)
         })
     }
@@ -152,12 +176,18 @@ impl IamStore for RedisIamStore {
                 .pool
                 .eval(
                     REVOKE_GRANT_LUA,
-                    vec![grants_key, tenants_key],
-                    vec![app_slug, tenant_id],
+                    vec![grants_key.clone(), tenants_key],
+                    vec![app_slug.clone(), tenant_id.clone()],
                 )
                 .await
                 .map_err(redis_err("eval revoke_grant"))?;
-            Ok(deleted > 0)
+            let deleted_legacy = if self.legacy_grants_key(&user_id, &tenant_id) != grants_key {
+                self.remove_legacy_grant_field(&user_id, &tenant_id, &app_slug)
+                    .await?
+            } else {
+                0
+            };
+            Ok(deleted > 0 || deleted_legacy > 0)
         })
     }
 
@@ -167,6 +197,8 @@ impl IamStore for RedisIamStore {
             validate_non_empty("user_id", &user_id)?;
             let tenants_key = self.user_tenants_key(&user_id);
             let mut total_removed = 0_u64;
+            let mut completed = false;
+            let mut last_remaining = 0_i64;
             for _ in 0..MAX_REVOKE_ALL_ROUNDS {
                 let tenants: Vec<String> = self
                     .pool
@@ -174,6 +206,7 @@ impl IamStore for RedisIamStore {
                     .await
                     .map_err(redis_err("smembers user_tenants"))?;
                 if tenants.is_empty() {
+                    completed = true;
                     break;
                 }
                 let mut remaining_after_round = 0_i64;
@@ -195,11 +228,21 @@ impl IamStore for RedisIamStore {
                     total_removed =
                         total_removed.saturating_add(u64::try_from(removed).unwrap_or(0));
                 }
+                last_remaining = remaining_after_round;
                 if remaining_after_round == 0 {
+                    completed = true;
                     break;
                 }
             }
-            Ok(total_removed)
+            if !completed {
+                return Err(IamError::Unavailable {
+                    message: format!(
+                        "redis revoke_user_all: exceeded {MAX_REVOKE_ALL_ROUNDS} rounds with {last_remaining} tenant(s) remaining"
+                    ),
+                });
+            }
+            let legacy_removed = self.revoke_user_all_legacy(&user_id).await?;
+            Ok(total_removed.saturating_add(legacy_removed))
         })
     }
 

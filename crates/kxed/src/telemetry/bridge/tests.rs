@@ -31,7 +31,7 @@ fn metrics() -> Vec<Metric> {
         start_unix_nano: 1,
         now_unix_nano: 2,
     };
-    let mut request = request("orders", "instance-a", "kxed", &parse(TEXT), clock);
+    let mut request = request("orders", "instance-a", None, "kxed", &parse(TEXT), clock);
     request
         .resource_metrics
         .remove(0)
@@ -140,7 +140,7 @@ fn otlp_bridge_sets_non_empty_service_instance_id_on_resource() {
         crate::telemetry::config::resolve_service_instance_id_from(None),
         "process-level service.instance.id must remain stable across exports"
     );
-    let request = request("orders", &instance_id, "kxed", &parse(TEXT), clock);
+    let request = request("orders", &instance_id, None, "kxed", &parse(TEXT), clock);
     let resource = request.resource_metrics[0]
         .resource
         .as_ref()
@@ -164,4 +164,58 @@ fn otlp_bridge_sets_non_empty_service_instance_id_on_resource() {
         crate::telemetry::config::resolve_service_instance_id_from(Some("service.instance.id=  ")),
         instance_id
     );
+}
+
+#[test]
+fn otlp_bridge_propagates_service_namespace_from_sdk_resource() {
+    use opentelemetry_sdk::Resource;
+
+    let clock = Clock {
+        start_unix_nano: 1,
+        now_unix_nano: 2,
+    };
+
+    let without_ns = Resource::builder_empty()
+        .with_service_name("orders")
+        .build();
+    assert_eq!(
+        crate::telemetry::export::extract_service_namespace(&without_ns),
+        None
+    );
+
+    let with_ns = Resource::builder_empty()
+        .with_service_name("orders")
+        .with_attribute(opentelemetry::KeyValue::new(
+            "service.namespace",
+            "payments-prod",
+        ))
+        .build();
+    let namespace = crate::telemetry::export::extract_service_namespace(&with_ns);
+    assert_eq!(namespace.as_deref(), Some("payments-prod"));
+
+    let emitted_with_ns = request(
+        "orders",
+        "instance-a",
+        namespace.as_deref(),
+        "kxed",
+        &parse(TEXT),
+        clock,
+    );
+    let attrs_with_ns = &emitted_with_ns.resource_metrics[0]
+        .resource
+        .as_ref()
+        .expect("resource")
+        .attributes;
+    assert_eq!(
+        label(attrs_with_ns, "service.namespace").as_deref(),
+        Some("payments-prod")
+    );
+
+    let emitted_without_ns = request("orders", "instance-a", None, "kxed", &parse(TEXT), clock);
+    let attrs_without_ns = &emitted_without_ns.resource_metrics[0]
+        .resource
+        .as_ref()
+        .expect("resource")
+        .attributes;
+    assert_eq!(label(attrs_without_ns, "service.namespace"), None);
 }

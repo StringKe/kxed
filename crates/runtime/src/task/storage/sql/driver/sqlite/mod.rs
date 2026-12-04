@@ -124,14 +124,16 @@ pub(in crate::task::storage::sql) type Keepalive = sea_orm::sqlx::SqliteConnecti
 #[cfg(not(feature = "task-sqlite"))]
 pub(in crate::task::storage::sql) type Keepalive = std::convert::Infallible;
 
-/// 与 sqlx 解析规则一致：库名为 `:memory:` 或带 `mode=memory` 参数。
+/// 与 sqlx 解析规则一致：库名为 `:memory:` / `file::memory:` 或带 `mode=memory` 参数。
 pub(in crate::task::storage::sql) fn is_memory(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("sqlite:") else {
         return false;
     };
     let rest = rest.strip_prefix("//").unwrap_or(rest);
     let (database, params) = rest.split_once('?').unwrap_or((rest, ""));
-    database == ":memory:" || params.split('&').any(|pair| pair == "mode=memory")
+    database == ":memory:"
+        || database == "file::memory:"
+        || params.split('&').any(|pair| pair == "mode=memory")
 }
 
 /// 用池自己的连接参数打开，连到同一个共享缓存内存库。

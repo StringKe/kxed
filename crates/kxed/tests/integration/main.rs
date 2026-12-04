@@ -33,7 +33,6 @@ mod dispatch_reroute;
 mod dispatch_wire;
 mod dispatch_wire_golden;
 mod drain_semantics;
-mod durable_event;
 mod ephemeral;
 mod error_report;
 mod etag;

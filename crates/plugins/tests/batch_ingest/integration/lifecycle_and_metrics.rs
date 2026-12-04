@@ -1,4 +1,4 @@
-//! 优雅停机零丢数排空、多管道隔离、插件预检与 Prometheus 指标端到端集成测试。
+//! 优雅停机有界排空、多管道隔离、插件预检与 Prometheus 指标端到端集成测试。
 
 use crate::support::{RecordingSink, TrackEvent};
 use async_trait::async_trait;

@@ -22,6 +22,7 @@ pub(super) struct Clock {
 pub(super) fn request(
     service_name: &str,
     service_instance_id: &str,
+    service_namespace: Option<&str>,
     scope: &str,
     families: &[Family],
     clock: Clock,
@@ -36,13 +37,17 @@ pub(super) fn request(
             ..Metric::default()
         })
         .collect();
+    let mut resource_attributes = vec![
+        attribute("service.name", service_name),
+        attribute("service.instance.id", service_instance_id),
+    ];
+    if let Some(namespace) = service_namespace.map(str::trim).filter(|ns| !ns.is_empty()) {
+        resource_attributes.push(attribute("service.namespace", namespace));
+    }
     ExportMetricsServiceRequest {
         resource_metrics: vec![ResourceMetrics {
             resource: Some(Resource {
-                attributes: vec![
-                    attribute("service.name", service_name),
-                    attribute("service.instance.id", service_instance_id),
-                ],
+                attributes: resource_attributes,
                 ..Resource::default()
             }),
             scope_metrics: vec![ScopeMetrics {

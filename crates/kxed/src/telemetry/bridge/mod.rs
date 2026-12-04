@@ -37,8 +37,12 @@ pub(crate) struct MetricsBridge {
 }
 
 impl MetricsBridge {
-    pub(crate) fn start(settings: &TelemetrySettings, interval: Duration) -> Result<Self, String> {
-        let target = Target::new(settings);
+    pub(crate) fn start(
+        settings: &TelemetrySettings,
+        interval: Duration,
+        service_namespace: Option<String>,
+    ) -> Result<Self, String> {
+        let target = Target::new(settings, service_namespace);
         let (stop, stopped) = mpsc::channel::<()>();
         let thread = std::thread::Builder::new()
             .name("kxed-otlp-metrics".to_owned())
@@ -83,11 +87,12 @@ struct Target {
     headers: Vec<(String, String)>,
     service_name: String,
     service_instance_id: String,
+    service_namespace: Option<String>,
     start_unix_nano: u64,
 }
 
 impl Target {
-    fn new(settings: &TelemetrySettings) -> Self {
+    fn new(settings: &TelemetrySettings, service_namespace: Option<String>) -> Self {
         Self {
             url: format!("{}/v1/metrics", settings.endpoint),
             protocol: settings.protocol,
@@ -99,6 +104,7 @@ impl Target {
                 .collect(),
             service_name: settings.service_name.clone(),
             service_instance_id: settings.service_instance_id.clone(),
+            service_namespace,
             start_unix_nano: unix_nanos(),
         }
     }
@@ -125,6 +131,7 @@ impl Target {
         let request = otlp::request(
             &self.service_name,
             &self.service_instance_id,
+            self.service_namespace.as_deref(),
             SCOPE,
             &families,
             clock,

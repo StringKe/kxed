@@ -24,7 +24,7 @@ pub(crate) fn needs_task_storage(tasks: &kxed_runtime::task::Tasks) -> bool {
 }
 
 /// 预检 `#[on(E, durable)]` 持久事件订阅是否具备持久 Task 存储：
-/// 内存 Task 存储无法承接 durable 投递，启动后首次 `ctx.emit` 才会报 500 `event_durable_storage_required`，
+/// 内存 Task 存储与内存 SQLite（如 `sqlite::memory:` / `mode=memory`）无法在重启后保留 durable 投递，
 /// 因此在 `config check` 与 `App::start` 阶段即前置拦截并列出受影响的订阅者。
 pub(crate) fn check_configured(
     task_storage: &crate::runtime::TaskStorageBackend,
@@ -45,14 +45,11 @@ fn check_configured_for(
     has_custom_task_store: bool,
     subscribers: &[String],
 ) -> crate::plugin::PluginResult {
-    if subscribers.is_empty()
-        || has_custom_task_store
-        || !matches!(task_storage, crate::runtime::TaskStorageBackend::Memory)
-    {
+    if subscribers.is_empty() || has_custom_task_store || !task_storage.is_ephemeral() {
         return Ok(());
     }
     Err(crate::plugin::PluginError::config(format!(
-        "#[on(E, durable)] subscribers ({}) require persistent Task storage, but Task storage is configured in memory; enable feature task-sqlite, task-postgres, task-mysql or task-redis and set tasks.storage.url (or database.url), or inject a store with App::task_store",
+        "#[on(E, durable)] subscribers ({}) require persistent Task storage, but Task storage is configured in memory (or in-memory SQLite); enable feature task-sqlite, task-postgres, task-mysql or task-redis and set a persistent tasks.storage.url (or database.url, not sqlite::memory:), or inject a store with App::task_store",
         subscribers.join(", ")
     )))
 }
@@ -79,6 +76,36 @@ mod preflight_tests {
         let subscribers = vec!["billing::charge (OrderPaid)".to_owned()];
         check_configured_for(&TaskStorageBackend::Memory, true, &subscribers)
             .expect("custom App::task_store satisfies durable subscriber storage");
+    }
+
+    #[cfg(feature = "task-sql")]
+    #[test]
+    fn in_memory_sqlite_is_rejected_when_durable_subscribers_exist() {
+        let subscribers = vec!["billing::charge (OrderPaid)".to_owned()];
+        for url in [
+            "sqlite::memory:",
+            "sqlite://:memory:",
+            "sqlite:file::memory:",
+            "sqlite:file:durable_test?mode=memory&cache=shared",
+        ] {
+            let config = kxed_runtime::task::storage::SqlTaskStoreConfig::default().with_url(url);
+            let sql_backend = TaskStorageBackend::Sql(config.clone());
+            let err = check_configured_for(&sql_backend, false, &subscribers)
+                .expect_err(&format!("must reject in-memory SQLite `{url}`"));
+            let message = err.to_string();
+            assert!(message.contains("billing::charge (OrderPaid)"), "{message}");
+            assert!(message.contains("sqlite::memory:"), "{message}");
+
+            let business_backend = TaskStorageBackend::Business(config);
+            check_configured_for(&business_backend, false, &subscribers).expect_err(&format!(
+                "must reject in-memory SQLite business storage `{url}`"
+            ));
+
+            check_configured_for(&sql_backend, false, &[])
+                .expect("in-memory SQLite without durable subscribers must pass");
+            check_configured_for(&sql_backend, true, &subscribers)
+                .expect("custom App::task_store overrides in-memory SQLite");
+        }
     }
 
     #[cfg(feature = "task-sql")]

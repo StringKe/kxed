@@ -49,7 +49,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流程。Livecell 的引擎、SDUI 组件与 Fly 后台由独立库提供，经 Livecell 宿主接入应用。
+Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流程。上方示例启用了 `AuthPlugin::new().with_accounts()` 与 `SessionPlugin`，启动前需在配置中提供 `database.url` 与 `app.key`（可通过 `<app> setup --keygen` 生成），否则 `config check` 与启动预检会前置拦截。Livecell 的引擎、SDUI 组件与 Fly 后台由独立库提供，经 Livecell 宿主接入应用。
 
 ## Integration Plugin
 
@@ -85,7 +85,7 @@ Integration Plugin 接入统一的依赖顺序、就绪探针和优雅退出流�
 | [复式账本（`ledger`）](LEDGER.md) | `ledger`、`ledger-sql` | 面向金融、游戏与虚拟币的 Sans-I/O 复式账本引擎、分片攒批运行时、多后端存储与局内子账本 |
 | [分布式共识（`consensus`）](CONSENSUS.md) | `consensus` | 复制状态机与 Raft 共识插件，支持单机直通与多节点 Raft 集群、顺序追加 WAL、快照压缩、ReadIndex 线性一致读与平滑切主 |
 | [增量预聚合（`rollups`）](ROLLUPS.md) | `rollups`（驱动由 `seaorm-*` 选择） | 基于 SeaORM 派生宏的 5 分钟刻度增量预聚合引擎，支持四库一致快照、逐格 Diff、单一水位线发布、写入护栏与跨服务事实流 |
-| [攒批管道（`batch-ingest`）](BATCH-INGEST.md) | `batch-ingest`、`batch-ingest-redis`、`cluster-backends` | 协议无关多管道有界攒批引擎，支持三触发刷批、双水位背压、毒丸二分隔离、停机零丢数排空与 Redis Streams 崩溃接管 |
+| [攒批管道（`batch-ingest`）](BATCH-INGEST.md) | `batch-ingest`、`batch-ingest-redis`、`cluster-backends` | 协议无关多管道有界攒批引擎，支持三触发刷批、双水位背压、毒丸二分隔离、停机有界排空与 Redis Streams 崩溃接管 |
 | [公平随机（`draw`）](DRAW.md) | `draw` | 无状态公平随机工具库：操作系统随机源无偏洗牌、不放回抽取与 blake3 承诺揭示（commit-reveal） |
 
 ### 通知与外部服务

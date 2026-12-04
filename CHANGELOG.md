@@ -26,6 +26,16 @@
   - `SqlPush` 接入 `AppConfig::namespace("kxed")`（与 `RedisPush` 按 `app.slug` 隔离对齐），防止同库不同应用串序号与串回放，同应用多副本继续共享命名空间。
   - `SqlPush::replay` 增加一致快照上限（`seq <= latest`）与同代严格连续性校验，任意单条过期或缺失导致的缺号均立即返回空事件列表与 `lagged = true`，绝不静默跳号。
   - 官网插件目录 `examples/site/config/nav.toml` 为 `reliable-push` 补齐 `"reliable-push-sql"` 搜索词，并在 `RELIABLE-PUSH.md` 明确 Redis 按主题闲置续期 TTL 与 Memory/SQL 按单条记录过期 TTL 的语义差异。
+- **`RedisIamStore` 存量旧键平滑兼容与自动迁移（`kxed-plugins`：`mesh-iam-redis`）**：
+  - 保留 `v0.0.14-alpha` 遗留键格式（`<prefix>:grants:<user_id>:<tenant_id>` 与 `<prefix>:user_tenants:<user_id>`）的读路径双读合并（新键优先）、写路径单调升版本迁移并清理旧字段，以及 `revoke_grant` / `revoke_user_all` 对新旧键与旧索引的完整清理；`revoke_user_all` 在达到循环轮数上限仍有残留租户时改为返回 `IamError::Unavailable` 而非静默成功。
+- **`OtpStore::transact` 移除非原子默认方法体（`kxed-plugins`：`otp`）**：
+  - 移除 `OtpStore::transact` 的非原子读后写/删默认实现，改为编译期必需实现的 trait 方法，杜绝自定义存储适配器因漏覆写而在并发验证下双花。
+- **持久事件预检拒绝内存 SQLite（`kxed`、`kxed-runtime`）**：
+  - `durable_event::check_configured` 复用 Task 存储的内存判据，在 `config check` 与 `App::start` 阶段同步拒绝 `sqlite::memory:`、`sqlite:file::memory:` 及 `mode=memory` 等内存 SQLite 承载 `#[on(E, durable)]` 订阅，避免发布 200 但重启后未执行持久事件丢失。
+- **OTLP 指标桥接对齐 `service.namespace` 与文档收口（`kxed`、`kxed-core`、`kxed-plugins`）**：
+  - OTLP 指标桥接从 SDK `Resource` 同步提取并注入 `service.namespace`，与 traces/logs/SDK metrics 保持同一 Resource 维度；
+  - 修正 `crates/plugins/docs/README.md` 与 `batch_ingest` 模块文档中残余的「停机零丢数排空」表述为「停机有界排空」，并在账户快速接入示例旁补充 `database.url` 与 `app.key` 前置说明；
+  - 在 `crates/core/src/crypto/README.md` 补充多节点滚动混跑密钥轮换预装阶段（旧节点先在 `app.previous_keys` 预装新密钥，再切新节点主密钥）。
 
 ## [0.0.15-alpha]
 

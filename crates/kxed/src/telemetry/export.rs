@@ -114,9 +114,12 @@ pub(crate) fn build(
         use opentelemetry::metrics::MeterProvider as _;
         super::http_metrics::install(&meter.meter(INSTRUMENTATION_SCOPE));
     }
+    let service_namespace = extract_service_namespace(&resource);
     let bridge = settings
         .metrics
-        .map(|interval| super::bridge::MetricsBridge::start(settings, interval))
+        .map(|interval| {
+            super::bridge::MetricsBridge::start(settings, interval, service_namespace.clone())
+        })
         .transpose()?;
     let tracer = tracer_provider
         .as_ref()
@@ -145,4 +148,12 @@ fn headers(settings: &TelemetrySettings) -> HashMap<String, String> {
         .iter()
         .map(|(name, value)| (name.clone(), value.expose_secret().to_owned()))
         .collect()
+}
+
+/// 从 SDK `Resource` 读取 `service.namespace`（如经 `OTEL_RESOURCE_ATTRIBUTES` 注入），供指标桥接对齐 Resource 属性。
+pub(super) fn extract_service_namespace(resource: &Resource) -> Option<String> {
+    resource
+        .get(&opentelemetry::Key::from_static_str("service.namespace"))
+        .map(|value| value.as_str().trim().to_owned())
+        .filter(|value| !value.is_empty())
 }

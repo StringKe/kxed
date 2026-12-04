@@ -66,7 +66,7 @@ const CACHE_EXTRA: &[&str] = &[
 ];
 const DURABLE_EVENT_EXTRA: &[&str] = &[
     "crates/kxed/src/assembly/durable_event/",
-    "crates/kxed/tests/integration/durable_event/",
+    "crates/kxed/tests/durable_event/",
     "third_party/fred/",
 ];
 const RESIDENT_SQL_EXTRA: &[&str] = &["examples/resident-sql/", "crates/kxed/"];

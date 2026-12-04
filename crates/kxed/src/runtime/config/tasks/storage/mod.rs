@@ -205,6 +205,17 @@ impl TaskStorageBackend {
         matches!(self, Self::Sql(config) if config.is_memory())
     }
 
+    /// Task 存储仅驻留进程内存（无持久化后端或指向内存 SQLite），进程重启后未完成记录即丢失。
+    pub(crate) fn is_ephemeral(&self) -> bool {
+        match self {
+            Self::Memory => true,
+            #[cfg(feature = "task-sql")]
+            Self::Sql(config) | Self::Business(config) => config.is_memory(),
+            #[cfg(feature = "task-redis")]
+            Self::Redis(_) => false,
+        }
+    }
+
     /// 只给 URL 的 scheme，凭据与主机不出现在命令输出里。
     pub(crate) fn scheme(&self) -> &str {
         let url: &str = match self {
