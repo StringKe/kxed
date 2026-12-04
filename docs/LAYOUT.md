@@ -124,6 +124,7 @@ benchmark/                 唯一的性能、容量饱和与多进程门禁套�
       fabric_orchestrator/ Fabric 汇合、流控、死节点摘除与 33 节点超限门禁
       gates/               单进程微基准、框架持久 Task 与多进程容量门禁
       livecell_browser/    真实无头 Chrome 下的 Livecell 首连与 morph 延迟测量
+      micro_hotpaths/      内存检索、本地有序集合、Duration 与 HTML 转义热路径微基准
       resident_node/       带持久计数与 fence 存储的 Resident 被测节点
       resident_orchestrator/ Resident 稳态、冻结、崩溃接管、网络分区与虚拟机暂停门禁
       saturate/            各容量上限持续 60s 超限施压的内存与句柄稳定性驱动
