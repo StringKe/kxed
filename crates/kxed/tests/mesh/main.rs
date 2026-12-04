@@ -1,6 +1,8 @@
 #![cfg(feature = "mesh")]
 
 mod drain_reconnect;
+#[cfg(feature = "mesh-iam")]
+mod iam;
 mod rpc_notify;
 mod stream_auth;
 mod support;

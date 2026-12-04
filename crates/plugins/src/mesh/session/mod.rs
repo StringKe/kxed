@@ -1,5 +1,8 @@
+mod dialer;
 mod inbound;
 mod outbound;
+
+pub(crate) use dialer::drive_dialer;
 
 use crate::mesh::auth::{build_hello, verify_hello};
 use crate::mesh::config::MeshConfig;

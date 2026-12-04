@@ -1,11 +1,15 @@
 use crate::mesh::client::MeshRuntime;
-use crate::mesh::config::{MeshConfig, MeshPeerConfig};
+use crate::mesh::config::MeshConfig;
+#[cfg(feature = "mesh-iam")]
+use crate::mesh::ctx::AppCtxMesh;
 use crate::mesh::handlers::MeshHandlers;
+#[cfg(feature = "mesh-iam")]
+use crate::mesh::iam::{MeshIamHub, MeshIamSpoke};
 use crate::mesh::protocol::MESH_SUBPROTOCOL;
 use crate::mesh::registry::MeshRegistry;
-use crate::mesh::session::{run_session, SessionContext};
+use crate::mesh::session::{drive_dialer, run_session, SessionContext};
 use crate::mesh::stream::MeshStream;
-use crate::mesh::transport::{dial_outbound, split_inbound};
+use crate::mesh::transport::split_inbound;
 use crate::mesh::types::{MeshCaller, MeshDirection};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -22,7 +26,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
-const MAX_RECONNECT_BACKOFF: Duration = Duration::from_secs(30);
 const DRAIN_FRACTION: f32 = 0.5;
 const DRAIN_FLOOR: Duration = Duration::from_millis(200);
 
@@ -40,6 +43,10 @@ pub struct MeshPlugin {
     resolved_config: Option<Arc<MeshConfig>>,
     local_slug: Option<String>,
     local_instance_id: Option<String>,
+    #[cfg(feature = "mesh-iam")]
+    iam_hub: Option<MeshIamHub>,
+    #[cfg(feature = "mesh-iam")]
+    iam_spoke: Option<MeshIamSpoke>,
 }
 
 impl Default for MeshPlugin {
@@ -59,6 +66,10 @@ impl MeshPlugin {
             resolved_config: None,
             local_slug: None,
             local_instance_id: None,
+            #[cfg(feature = "mesh-iam")]
+            iam_hub: None,
+            #[cfg(feature = "mesh-iam")]
+            iam_spoke: None,
         }
     }
 
@@ -107,6 +118,26 @@ impl MeshPlugin {
         Fut: Future<Output = Result<(), AppErr>> + Send + 'static,
     {
         self.handlers.insert_stream(method, handler);
+        self
+    }
+
+    /// 挂载跨应用统一身份与 RBAC 总台（Hub），自动注册 `iam.*` RPC 处理器。
+    #[cfg(feature = "mesh-iam")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam")))]
+    #[must_use]
+    pub fn with_iam_hub(mut self, hub: MeshIamHub) -> Self {
+        hub.install_handlers(&mut self.handlers);
+        self.iam_hub = Some(hub);
+        self
+    }
+
+    /// 挂载跨应用统一身份与 RBAC 子站（Spoke），自动注册 `iam.invalidate` 缓存驱逐通知处理器与自动注册任务。
+    #[cfg(feature = "mesh-iam")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam")))]
+    #[must_use]
+    pub fn with_iam_spoke(mut self, spoke: MeshIamSpoke) -> Self {
+        spoke.install_handlers(&mut self.handlers);
+        self.iam_spoke = Some(spoke);
         self
     }
 
@@ -164,6 +195,14 @@ impl Plugin for MeshPlugin {
             registry: Arc::clone(&self.registry),
         };
         ctx.provide(runtime)?;
+        #[cfg(feature = "mesh-iam")]
+        if let Some(hub) = &self.iam_hub {
+            ctx.provide(hub.clone())?;
+        }
+        #[cfg(feature = "mesh-iam")]
+        if let Some(spoke) = &self.iam_spoke {
+            ctx.provide(spoke.clone())?;
+        }
 
         let handlers = Arc::new(self.handlers.clone());
         let registry = Arc::clone(&self.registry);
@@ -262,6 +301,15 @@ impl Plugin for MeshPlugin {
                 Ok(())
             })?;
         }
+        #[cfg(feature = "mesh-iam")]
+        if let Some(spoke) = self.iam_spoke.clone() {
+            let mesh = app_ctx.mesh();
+            let stop = self.stop.clone();
+            ctx.spawn("mesh-iam-spoke-register", async move {
+                spoke.run_auto_register(mesh, stop).await;
+                Ok(())
+            })?;
+        }
         Ok(())
     }
 
@@ -288,59 +336,5 @@ impl Plugin for MeshPlugin {
 impl Drop for MeshPlugin {
     fn drop(&mut self) {
         self.stop.cancel();
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn drive_dialer(
-    peer_name: String,
-    peer_cfg: MeshPeerConfig,
-    local_slug: String,
-    local_instance_id: String,
-    config: Arc<MeshConfig>,
-    handlers: Arc<MeshHandlers>,
-    registry: Arc<MeshRegistry>,
-    app_ctx: AppCtx,
-    stop: CancellationToken,
-) {
-    let base_backoff = config.reconnect_backoff;
-    let mut backoff = base_backoff;
-    let mut url_index = 0usize;
-
-    while !stop.is_cancelled() {
-        let url = &peer_cfg.urls[url_index % peer_cfg.urls.len()];
-        url_index = url_index.wrapping_add(1);
-
-        match dial_outbound(url).await {
-            Ok((reader, writer)) => {
-                backoff = base_backoff;
-                let session_ctx = SessionContext {
-                    local_slug: local_slug.clone(),
-                    local_instance_id: local_instance_id.clone(),
-                    config: Arc::clone(&config),
-                    handlers: Arc::clone(&handlers),
-                    registry: Arc::clone(&registry),
-                    app_ctx: app_ctx.clone(),
-                    stop: stop.clone(),
-                };
-                if let Err(err) =
-                    run_session(reader, writer, MeshDirection::Outbound, session_ctx).await
-                {
-                    tracing::debug!(peer = %peer_name, url = %url, error = %err, "outbound mesh session ended");
-                }
-            }
-            Err(err) => {
-                tracing::debug!(peer = %peer_name, url = %url, error = %err, "mesh dial failed");
-            }
-        }
-
-        if stop.is_cancelled() {
-            return;
-        }
-        tokio::select! {
-            () = stop.cancelled() => return,
-            () = tokio::time::sleep(backoff) => {}
-        }
-        backoff = backoff.saturating_mul(2).min(MAX_RECONNECT_BACKOFF);
     }
 }

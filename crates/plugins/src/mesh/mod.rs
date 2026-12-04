@@ -7,6 +7,9 @@ pub mod config;
 pub mod ctx;
 pub mod error;
 mod handlers;
+#[cfg(feature = "mesh-iam")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam")))]
+pub mod iam;
 pub mod plugin;
 pub mod protocol;
 mod registry;

@@ -353,6 +353,9 @@ mesh = [
     "dep:uuid",
     "uuid/v4",
 ]
+mesh-iam = ["mesh", "dep:moka"]
+mesh-iam-sql = ["mesh-iam", "seaorm", "dep:sea-orm", "dep:sea-orm-migration"]
+mesh-iam-redis = ["mesh-iam", "redis", "dep:fred"]
 
 notify = [
     "seaorm",

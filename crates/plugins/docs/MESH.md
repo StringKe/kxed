@@ -232,3 +232,41 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 | `kxed_mesh_notifies_total` | Counter | `direction`、`ack`（`true` / `false`） | 异步通知收发次数统计 |
 | `kxed_mesh_streams_total` | Counter | `direction` | 双向实时流打开次数统计 |
 | `kxed_mesh_drains_total` | Counter | `direction` | 本机发出与收到对端 `Drain` 排水通知次数 |
+
+## 跨应用统一身份与 RBAC（`mesh-iam`）
+
+启用可选 feature `mesh-iam`（按需叠加 `mesh-iam-sql` 或 `mesh-iam-redis`）可在 `MeshPlugin` 之上构建 **Hub-Spoke 跨应用统一身份、权限字典与 RBAC 体系**，未开启时零默认依赖与零运行开销。
+
+```toml
+[dependencies]
+kxed = { version = "0.0.12-alpha", features = ["mesh-iam"] }
+# 持久化后端按需二选一或同时启用：
+# kxed = { version = "0.0.12-alpha", features = ["mesh-iam-sql", "seaorm-sqlite"] }
+# kxed = { version = "0.0.12-alpha", features = ["mesh-iam-redis"] }
+```
+
+### Hub（总台）与 Spoke（子站）装配
+
+- **Hub（总台）**：通过 `MeshPlugin::new().with_iam_hub(hub)` 挂载 `MeshIamHub`，自动注册内部 RPC 处理器 `iam.register_app`、`iam.resolve_access`、`iam.list_apps`。业务侧经 `AppCtxMeshIam::iam_hub()` 调用 `grant`、`revoke`、`revoke_user_all`、`registered_apps` 与 `resolve_local`；每次授权、撤销或封号落库成功后，自动通过 `mesh.peer(target).broadcast_all("iam.invalidate", &invalidation)` 毫秒级扇出缓存失效通知（通配授权 `app_slug = "*"` 或 `revoke_user_all` 自动向所有已注册在线子站广播）。
+- **Spoke（子站）**：通过 `MeshPlugin::new().with_iam_spoke(spoke)` 挂载 `MeshIamSpoke`（配置 `hub_peer`、`AppManifest`、`cache_ttl` 默认 60 秒、`max_cache_entries` 默认 10,000），启动后后台自动向 Hub 注册与断线重连注册应用清单与权限字典，并自动监听 `iam.invalidate` 通知按 `(user_id, tenant_id)`、`user_id` 或全量精准驱逐本地 Moka 缓存。业务侧可直接调用 `ctx.resolve_mesh_access(user_id, tenant_id).await`（命中缓存零网络开销）或 `ctx.iam_spoke()?.accessible_apps(...)` 获取可直接映射为 Fly 侧栏 `AppLink` 的 `Vec<AccessibleApp>`。
+
+### 存储后端（内存 / SQL / Redis & Valkey）
+
+| 后端 | Feature | 说明 |
+| --- | --- | --- |
+| `MemoryIamStore` | `mesh-iam` | 默认进程内 `RwLock` 内存实现，无外部数据库依赖，适用于单机总台与测试 |
+| `SqlIamStore` + `iam_migrations()` | `mesh-iam-sql` | 基于 SeaORM 建表 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants`，兼容 SQLite、PostgreSQL 与 MySQL |
+| `RedisIamStore` | `mesh-iam-redis` | 基于 `RedisPool`（`fred`），原生兼容 **Redis 与 Valkey**（RESP2/RESP3）；支持 `for_app(pool, app_slug)` 与 `with_prefix(...)` 命名空间隔离，使用 `<prefix>:apps` Hash、`<prefix>:grants:{user_id}:{tenant_id}` Hash 与 `<prefix>:user_tenants:{user_id}` Set 索引，全量撤销零 `KEYS *` 扫描 |
+
+### `IamError` 机器错误码
+
+`IamError`（`#[non_exhaustive]`）实现 `CallFailure` 与 `Into<AppErr>`：
+
+| `IamError` 变体 | 机器错误码 | 失败分类 | HTTP 状态码 | 触发场景 |
+| --- | --- | --- | --- | --- |
+| `NotRegistered` | `mesh_iam_not_registered` | `Settled` | `500` | 当前实例未挂载 Hub 或 Spoke 角色 |
+| `InvalidInput` | `mesh_iam_rejected` | `Settled` | `400` | `user_id`、`tenant_id`、`app_slug` 或 `role` 为空或非法 |
+| `Forbidden` | `mesh_iam_forbidden` | `Settled` | `403` | 主体无权访问目标应用或缺少所需权限 |
+| `Unavailable` | `mesh_iam_unavailable` | `NotExecuted` | `503` | 总台或 Redis/Valkey 存储暂不可用 |
+| `Storage` | `mesh_iam_failed` | `Settled` | `500` | 数据库读写或 JSON 编解码失败 |
+| `Mesh` | `mesh_iam_unavailable` / `mesh_iam_failed` | 透传底层 `MeshError::class()` | `503` / `504` / `502` | 底层 Mesh RPC 或通知传输错误 |

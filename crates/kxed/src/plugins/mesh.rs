@@ -1,3 +1,6 @@
+#[cfg(feature = "mesh-iam")]
+#[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam")))]
+pub use kxed_plugins::mesh::iam;
 pub use kxed_plugins::mesh::{
     AppCtxMesh, MeshBroadcastFailure, MeshBroadcastReport, MeshCaller, MeshCapability, MeshClient,
     MeshConfig, MeshDirection, MeshError, MeshPeerClient, MeshPeerConfig, MeshPeerInfo, MeshPlugin,
