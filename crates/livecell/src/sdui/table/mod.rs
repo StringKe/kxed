@@ -8,6 +8,8 @@ pub mod query;
 pub mod records;
 mod render;
 pub mod state;
+pub mod summary;
+pub mod tab;
 #[cfg(test)]
 mod tests;
 pub mod url;
@@ -15,19 +17,21 @@ pub mod wire;
 
 pub use column::{
     cell_text, column_style, escape_segment, unescape_segment, BadgeColumn, CheckboxColumn,
-    ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnOption, DateColumn,
-    IconColumn, ImageColumn, NumberColumn, PreparedColumn, ProgressColumn, RatingColumn,
-    RecordLink, SelectColumn, TableColumn, TextColumn, TextInputColumn, ToggleColumn, EDIT_SEGMENT,
+    ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnGroup, ColumnOption,
+    DateColumn, IconColumn, ImageColumn, NumberColumn, PreparedColumn, ProgressColumn,
+    RatingColumn, RecordLink, SelectColumn, TableColumn, TextColumn, TextInputColumn, ToggleColumn,
+    EDIT_SEGMENT,
 };
 pub use component::{ExpandRender, ExpandedRow, Table};
 pub use filter::{
-    filter_layout_style, CustomFilter, DateRangeFilter, FilterOption, FilterState, FilterTexts,
-    FiltersLayout, LightFilter, PreparedFilter, QueryFilter, SelectFilter, TableFilter,
-    TernaryFilter, DEFAULT_VISIBLE_FILTERS,
+    filter_layout_style, next_day_ymd, today_in_offset, CustomFilter, DateRangeBounds,
+    DateRangeFilter, DateRangePreset, FilterOption, FilterState, FilterTexts, FiltersLayout,
+    LightFilter, PreparedFilter, QueryFilter, SelectFilter, TableFilter, TernaryFilter,
+    DEFAULT_VISIBLE_FILTERS,
 };
 pub use query::{
-    SortDirection, TableCapabilities, TableDensity, TableGroup, TablePagination, TableQuery,
-    TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE, MAX_SEARCH_CHARS,
+    PaginationMode, SortDirection, TableCapabilities, TableDensity, TableGroup, TablePagination,
+    TableQuery, TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE, MAX_SEARCH_CHARS,
 };
 pub use records::{
     list_input, record_failure, record_loader, record_page, tree_records, MemoryRecords,
@@ -40,8 +44,11 @@ pub use state::{
     FILTER_RESET, FILTER_SUBMIT, KEY_DETAILS, KEY_EXPANDED, KEY_FILTERS_OPEN, KEY_SELECTED,
     REORDER_SEGMENT, SELECT_PAGE, SET_ALL, SET_TOGGLE, TABLE_FIELD_ROOT,
 };
+pub use summary::{SummaryCell, SummaryCompute, SummaryRow};
+pub use tab::{FilterTabs, TableTab};
 pub use url::{
     TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_DIRECTION, KEY_GROUP,
-    KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, SEARCH_PREFIX,
+    KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, KEY_TAB,
+    SEARCH_PREFIX,
 };
 pub use wire::{selected_keys, TableEdit, TableReorder};

@@ -3,6 +3,8 @@
 mod events;
 mod header_widgets;
 mod presentation;
+#[cfg(test)]
+mod tests;
 mod transfer;
 mod trash;
 
@@ -16,7 +18,9 @@ use crate::fly::resource::{
     actions::ActionState, records::ScopedRecords, ActionKind, ResourceAccess, ResourceContract,
     ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
 };
-use crate::sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
+use crate::sdui::table::{
+    FilterTabs, MemoryRecords, SortDirection, TableEvent, TableQuery, TableState,
+};
 use crate::sdui::ProcedureRunner;
 use crate::sdui::{
     cell_text, ComponentEvent, EventCtx, Html, Language, LiveComponent, LiveResult, MountCtx,
@@ -59,6 +63,7 @@ pub struct ListPage<R: ResourceContract> {
     /// 地址带 `trashed=1` 时是回收站：取已删除的记录，行操作只有恢复。
     trash: bool,
     header_widgets: header_widgets::HeaderWidgetsState<R>,
+    tabs: FilterTabs,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -94,6 +99,7 @@ impl<R: ResourceContract> ListPage<R> {
             language: Language::default(),
             trash: false,
             header_widgets: header_widgets::HeaderWidgetsState::default(),
+            tabs: FilterTabs::new(),
         }
     }
 
@@ -122,7 +128,6 @@ impl<R: ResourceContract> ListPage<R> {
         self.default_heading = false;
         self
     }
-
     pub fn subheading(mut self, subheading: impl Into<Text>) -> Self {
         self.copy.subheading = Some(subheading.into());
         self
@@ -131,15 +136,12 @@ impl<R: ResourceContract> ListPage<R> {
     pub fn resource(&self) -> &R {
         &self.resource
     }
-
     pub fn table_state(&self) -> &TableState {
         &self.table
     }
-
     pub fn document_title(&self) -> Option<&str> {
         self.page.document_title()
     }
-
     fn reject(&mut self, error: ResourceError) {
         self.access = ResourceAccess::none();
         self.row_access.clear();
@@ -246,6 +248,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        self.init_tabs(ctx.viewer());
         let path = ctx.path().to_string();
         let query = ctx.query().map(str::to_string);
         self.table.read_location(&path, query.as_deref());

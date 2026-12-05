@@ -57,9 +57,13 @@ fn details(frame: &Frame<'_>) -> Option<Html> {
     if filters.is_empty() {
         return None;
     }
+    let mut active = 0usize;
     let mut body = HtmlDiv::new();
     for filter in filters {
         let prepared = PreparedFilter::new(frame.state, frame.ctx, filter.keys());
+        if filter.summary(&prepared).is_some() {
+            active += 1;
+        }
         body = body.child(
             HtmlDiv::new()
                 .class(ElementKind::FIELD.default_classes())
@@ -71,12 +75,20 @@ fn details(frame: &Frame<'_>) -> Option<Html> {
                 .child(filter.control(&prepared)),
         );
     }
+    let mut summary = HtmlSummary::new().child(Html::text(
+        &frame.table.toolbar.filter_texts.label.get(&frame.ctx),
+    ));
+    if active > 0 {
+        summary = summary.child(
+            HtmlSpan::new()
+                .class("kxed-table-filter-count")
+                .child(Html::text(&active.to_string())),
+        );
+    }
     Some(
         HtmlDetails::new()
             .class(ElementKind::TABLE_FILTER_PANEL.default_classes())
-            .child(HtmlSummary::new().child(Html::text(
-                &frame.table.toolbar.filter_texts.label.get(&frame.ctx),
-            )))
+            .child(summary)
             .child(body)
             .to_html(),
     )

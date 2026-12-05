@@ -10,8 +10,9 @@ use crate::sdui::{
     StatusView, Table, TableQuery, ViewState,
 };
 
-/// 树形 Resource 的父字段是服务端声明，随默认查询交给数据源，不经过 URL。
+/// 树形父字段与分页模式是服务端声明，随默认查询交给数据源，不经过 URL。
 pub(super) fn tree_defaults<R: ResourceContract>(defaults: TableQuery) -> TableQuery {
+    let defaults = defaults.with_pagination_mode(R::pagination_mode());
     match R::tree_parent() {
         Some(parent) => defaults.with_tree(parent),
         None => defaults,
@@ -79,9 +80,23 @@ impl<R: ResourceContract> ListPage<R> {
         }
     }
 
-    /// 回收站为空不是首次使用：空态留在表格里，说明回收站是空的，不给新建。
+    pub(super) fn init_tabs(&mut self, viewer: &crate::sdui::Viewer) {
+        self.tabs = self.resource.filter_tabs(viewer);
+        if !self.tabs.is_empty() {
+            self.table.declare_tabs(&self.tabs);
+        }
+    }
+
+    /// 回收站为空或停在非默认标签页时不是首次使用：保留表格与标签栏供用户切换。
     fn first_use(&self) -> bool {
+        let on_non_default_tab = !self.tabs.is_empty()
+            && self
+                .table
+                .query()
+                .tab()
+                .is_some_and(|key| Some(key) != self.tabs.default_key());
         !self.trash
+            && !on_non_default_tab
             && matches!(self.table.status(), LoadStatus::Ready)
             && self.table.records().is_empty()
             && self.table.query().pagination() == self.table.defaults().pagination()
@@ -113,7 +128,11 @@ impl<R: ResourceContract> ListPage<R> {
     pub(super) fn table(&self) -> Table {
         let mut table = R::table(&self.table)
             .stacked_on_narrow()
+            .pagination_mode(R::pagination_mode())
             .per_page_options_or([10, 25, 50, 100]);
+        if !self.tabs.is_empty() && !self.trash {
+            table = table.filter_tabs(self.tabs.clone());
+        }
         if self.trash {
             if let Some(back) = self.back_link() {
                 table = table.forbidden_actions([back.button()]);

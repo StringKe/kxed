@@ -13,7 +13,7 @@ pub(super) use toolbar::TableToolbar;
 pub(super) use view::TableView;
 pub use view::{ExpandRender, ExpandedRow};
 
-use super::column::{PreparedColumn, TableColumn};
+use super::column::{ColumnGroup, ColumnGroupMeta, PreparedColumn, TableColumn};
 use super::query::TableCapabilities;
 use super::state::TableState;
 use super::wire::TableEdit;
@@ -29,6 +29,7 @@ use std::collections::BTreeMap;
 pub struct Table {
     pub(super) state: TableState,
     pub(super) columns: Vec<Box<dyn TableColumn>>,
+    pub(super) column_groups: Vec<ColumnGroupMeta>,
     pub(super) caption: Option<Closure<String>>,
     pub(super) toolbar: TableToolbar,
     pub(super) rows: TableRows,
@@ -45,6 +46,7 @@ impl Table {
         Self {
             state: state.clone(),
             columns: Vec::new(),
+            column_groups: Vec::new(),
             caption: None,
             toolbar: TableToolbar::new(),
             rows: TableRows::new(),
@@ -74,6 +76,19 @@ impl Table {
         self
     }
 
+    /// 追加一组多级表头列：组内列按声明顺序加入表格，并在 `<thead>` 渲染为两级表头。
+    pub fn column_group(mut self, group: ColumnGroup) -> Self {
+        let (label, align, cols) = group.into_parts();
+        let names = cols.iter().map(|col| col.column().name.clone()).collect();
+        self.columns.extend(cols);
+        self.column_groups.push(ColumnGroupMeta {
+            label,
+            align,
+            columns: names,
+        });
+        self
+    }
+
     /// 表格标题，渲染成 `<caption>`。
     pub fn caption(mut self, caption: impl IntoClosure<String>) -> Self {
         self.caption = Some(caption.into_closure());
@@ -97,7 +112,20 @@ impl Table {
                     .filter(|column| column.searchable)
                     .map(|column| column.search_key().to_string()),
             )
-            .filters(self.toolbar.filters.iter().flat_map(|filter| filter.keys()))
+            .filters(
+                self.toolbar
+                    .filters
+                    .iter()
+                    .flat_map(|filter| filter.keys())
+                    .chain(self.toolbar.tabs.filter_keys()),
+            )
+            .tabs(
+                self.toolbar
+                    .tabs
+                    .items()
+                    .iter()
+                    .map(|tab| tab.key().to_string()),
+            )
             .groups(self.toolbar.groups.iter().map(|(column, _)| column.clone()));
         if self.toolbar.searchable {
             capabilities = capabilities.global_search();

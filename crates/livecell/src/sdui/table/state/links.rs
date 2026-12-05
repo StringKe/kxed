@@ -1,7 +1,8 @@
 //! 由当前查询派生的地址。排序、分页、清除筛选与分组都是可分享、可回退的链接。
 
 use super::TableState;
-use crate::sdui::table::query::{SortDirection, TableGroup, TableQuery};
+use crate::sdui::table::query::{SortDirection, TableGroup, TablePagination, TableQuery};
+use crate::sdui::table::tab::FilterTabs;
 
 impl TableState {
     /// 把一个查询写成本页地址。其他表与未知键原样保留，浏览器 Navigate 回来后 `read_query_string` 能重建出同一个查询。
@@ -66,5 +67,66 @@ impl TableState {
             .then(|| TableGroup::new(column, SortDirection::Ascending));
         query.set_group(next);
         self.url_for(&query)
+    }
+
+    /// 切换顶部筛选标签的链接：保留当前筛选器与搜索词，并重置分页。
+    pub fn tab_url(&self, tab: &str) -> String {
+        let mut query = self.query.clone();
+        query.set_tab((!tab.is_empty()).then(|| tab.to_string()));
+        self.url_for(&query)
+    }
+
+    /// 同时写入多维筛选值之后的地址，日期区间预设用它一步写入起止两端并重置分页。
+    pub fn set_filters_url(&self, pairs: &[(&str, &str)]) -> String {
+        let mut query = self.query.clone();
+        for (name, value) in pairs {
+            query.set_filter(*name, serde_json::Value::String((*value).to_string()));
+        }
+        self.url_for(&query)
+    }
+
+    /// 登记顶部标签组的能力与附加筛选条件；激活标签时自动把附加筛选并入发给数据源的查询。
+    pub fn declare_tabs(&mut self, tabs: &FilterTabs) {
+        if tabs.is_empty() {
+            return;
+        }
+        let merged = self
+            .url
+            .capabilities()
+            .clone()
+            .tabs(tabs.items().iter().map(|tab| tab.key().to_string()))
+            .filters(tabs.filter_keys());
+        self.url = self.url.clone().with_capabilities(merged);
+        self.tab_filters = tabs.tab_filters_map();
+        self.default_tab = tabs.default_key().map(str::to_string);
+    }
+
+    pub(super) fn source_query(&self) -> TableQuery {
+        let mut capabilities = self.capabilities().including(&self.defaults);
+        let mut query = self.query.clone();
+        let active_tab = query
+            .tab()
+            .or(self.defaults.tab())
+            .or(self.default_tab.as_deref())
+            .map(str::to_string);
+        if let Some(extra) = active_tab
+            .as_deref()
+            .and_then(|key| self.tab_filters.get(key))
+        {
+            let page = query.pagination().clone();
+            capabilities = capabilities.filters(extra.keys().cloned());
+            for (name, value) in extra {
+                query.set_filter(name.clone(), value.clone());
+            }
+            self.restore_pagination(&mut query, page);
+        }
+        query.with_capabilities(capabilities)
+    }
+
+    pub(super) fn restore_pagination(&self, query: &mut TableQuery, page: TablePagination) {
+        match page {
+            TablePagination::Page(n) => query.set_page(n),
+            TablePagination::Cursor(token) => query.set_cursor(token),
+        }
     }
 }

@@ -1,25 +1,33 @@
 use super::{LoadStatus, TableState};
 
 impl TableState {
-    /// 页码模式下取回的总数说明当前页已越界时给出最后一页：删掉末页唯一一行或打开过期的深链接后，表格回到仍有数据的页，而不是停在空页上。游标模式下 `total_pages` 为 None，不回退。
+    /// 页码模式下当前页越界或末页被清空时给出回退页码：有总数时回最后一页，无总数（Simple）时回上一页。游标模式不回退。
     pub(super) fn overflowed_last_page(&self) -> Option<u32> {
-        if !matches!(self.status, LoadStatus::Ready) {
+        if !matches!(self.status, LoadStatus::Ready) || self.query.uses_cursor() {
             return None;
         }
-        self.total_pages().filter(|&last| self.query.page() > last)
+        if let Some(last) = self.total_pages() {
+            return (self.query.page() > last).then_some(last);
+        }
+        (self.query.is_simple_pagination() && self.query.page() > 1 && self.snapshot.is_empty())
+            .then(|| self.query.page().saturating_sub(1))
     }
 
     pub fn total_pages(&self) -> Option<u32> {
-        if self.query.uses_cursor() {
+        if self.query.uses_cursor() || self.query.is_simple_pagination() {
             None
         } else {
             self.snapshot.page_count(self.query.per_page())
         }
     }
 
-    /// 数据源报告的符合条件的记录总数；游标分页或数据源不数总数时为 None。
+    /// 数据源报告的符合条件的记录总数；游标分页、Simple 分页或数据源不数总数时为 None。
     pub fn total_records(&self) -> Option<u64> {
-        self.snapshot.total()
+        if self.query.is_simple_pagination() {
+            None
+        } else {
+            self.snapshot.total()
+        }
     }
 
     pub fn has_previous_page(&self) -> bool {

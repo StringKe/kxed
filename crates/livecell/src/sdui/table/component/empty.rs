@@ -2,6 +2,7 @@
 
 use super::Table;
 use crate::sdui::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
+use crate::sdui::table::query::PaginationMode;
 use crate::sdui::Html;
 
 pub(crate) struct TableEmpty {
@@ -38,6 +39,7 @@ pub(crate) struct TablePagination {
     pub previous_label: Closure<String>,
     pub next_label: Closure<String>,
     pub label: Closure<String>,
+    pub mode: PaginationMode,
 }
 
 impl TablePagination {
@@ -46,6 +48,7 @@ impl TablePagination {
             previous_label: crate::sdui::i18n::msg("sdui-previous"),
             next_label: crate::sdui::i18n::msg("sdui-next"),
             label: crate::sdui::i18n::msg("sdui-pagination"),
+            mode: PaginationMode::Standard,
         }
     }
 }
@@ -98,5 +101,15 @@ impl Table {
     pub fn pagination_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.pagination.label = label.into_closure();
         self
+    }
+
+    /// 分页渲染模式：`Simple` 只渲染上一页与下一页，不显示总数与页码窗口。
+    pub fn pagination_mode(mut self, mode: PaginationMode) -> Self {
+        self.pagination.mode = mode;
+        self
+    }
+
+    pub fn simple_pagination(self) -> Self {
+        self.pagination_mode(PaginationMode::Simple)
     }
 }

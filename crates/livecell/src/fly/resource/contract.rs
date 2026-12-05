@@ -7,7 +7,9 @@ use super::procedures::{
 use super::{ActionTarget, ResourceAccess, ResourceAction, ResourceError, ResourceRoutes};
 use crate::sdui::infolist::Infolist;
 use crate::sdui::schema::{Dehydrator, Schema, Validator};
-use crate::sdui::table::{RecordPage, SharedRecordSource, Table, TableQuery, TableState};
+use crate::sdui::table::{
+    FilterTabs, PaginationMode, RecordPage, SharedRecordSource, Table, TableQuery, TableState,
+};
 use crate::sdui::{cell_text, Html, Link, MountReason, PageLanguage, SearchQuery, Viewer};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -33,67 +35,62 @@ pub trait ResourceContract: Send + Sync + 'static {
 
     /// 单数的稳定名字：默认路由、日志与不翻译的界面用它，页面显示的资源名取 `localized_label`。
     fn label() -> String;
-
     /// 复数的稳定名字，默认路由由它规整。默认与单数相同：kxed 不做词形变化。
     fn plural_label() -> String {
         Self::label()
     }
-
     /// 页面上按 page 语言显示的单数标题，默认取 `label`。`label` 仍是默认路由与日志用的稳定名字，界面要翻译时只实现这一对方法；`page` 与其他取文案入口相同，写 `MESSAGES.text(page, key)`。
     fn localized_label(_page: &impl PageLanguage) -> String {
         Self::label()
     }
-
     /// 页面上按 page 语言显示的复数标题，用于列表页、导航与返回链接，默认取 `plural_label`。
     fn localized_plural_label(_page: &impl PageLanguage) -> String {
         Self::plural_label()
     }
-
     /// Panel 侧栏里列表条目的图标，例如一段内联 SVG；与 `DashboardContract::icon`、`Label::icon` 同名同义。缺省没有图标，桌面折叠侧栏后条目显示标题首字。
     fn icon() -> Option<Html> {
         None
     }
-
     /// 一条记录在详情与编辑页头里的称呼，例如 `Edit User 01` 里的 `User 01`；默认是按 page 语言的 `localized_label`。
     fn record_label(_record: &Value, page: &impl PageLanguage) -> String {
         Self::localized_label(page)
     }
-
     /// 记录里承载身份的字段名。列表页按它拼行链接，因此必须与 `Self::Id` 的文本形式一致。
     fn key_field() -> &'static str {
         "id"
     }
-
     /// 乐观锁版本列在记录里的字段名，缺省 `None` 不检查。编辑页把 mount 时读到的版本留在服务端状态里，保存时写进 `update` 的 `data`，成功后重读记录取新版本；版本已变时 `update` 返回 [`ResourceError::version_conflict`]，表单保留已填内容。
     fn version_field() -> Option<&'static str> {
         None
     }
-
     /// 列表页的表格，默认 `form()` 的每个顶层字段一列文本。排序、筛选与表单外的列要自己实现；取数由 `records` 提供。
     fn table(state: &TableState) -> Table {
         Table::from_schema(state, Self::form())
     }
-
+    /// 列表页顶部筛选标签，支持角标计数、URL `?tab=` 同步与可选列集/附加筛选；缺省为空。
+    fn filter_tabs(&self, _viewer: &Viewer) -> FilterTabs {
+        FilterTabs::new()
+    }
+    /// 列表页分页模式，缺省 `Standard`；千万级大表可设为 `Simple` 跳过 `COUNT(*)`。
+    fn pagination_mode() -> PaginationMode {
+        PaginationMode::Standard
+    }
     /// 列表每行操作列里的导航链接，排在 Record 动作之前，与动作及删除共用每行平铺 3 个控件的上限，超出部分收进「More」；求值根是整条记录，用 `Link::visible` 按行控制显隐。
     fn row_links() -> Vec<Link> {
         Vec::new()
     }
-
     /// 关联页面与普通列表共用查询默认值，URL 仍可覆盖分页、排序和筛选。
     fn table_defaults() -> TableQuery {
         TableQuery::new()
     }
-
     /// 列表首次使用空态的标题，例如死信页的「没有死信」；缺省 `None` 用 Fly 的通用文案。
     fn empty_heading(_page: &impl PageLanguage) -> Option<String> {
         None
     }
-
     /// 首次使用空态的说明，返回 `Some` 时有无新建权限都用它；缺省 `None` 按新建权限取 Fly 的通用说明。
     fn empty_description(_page: &impl PageLanguage) -> Option<String> {
         None
     }
-
     /// 树形列表：返回指向父记录的字段名时，列表按 parent_id 关系渲染成树形表格，只对根行分页，展开时经 `RecordSource::children` 懒加载子行。`records` 返回的数据源负责按 `TableQuery::tree_parent` 只取根行并实现 `children`，子行同样必须应用 viewer 的租户与行级条件。
     fn tree_parent() -> Option<&'static str> {
         None

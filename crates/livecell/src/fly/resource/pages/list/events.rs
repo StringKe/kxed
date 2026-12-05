@@ -16,8 +16,9 @@ use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 impl<R: ResourceContract> ListPage<R> {
-    /// 写入之后重新取数。删光末页时表格回到最后一页，地址随之改写，回退与重挂得到的是同一页。
+    /// 写入之后重新取数。删光或审批清空末页时表格回到上一页，地址随之改写，同时刷新标签角标计数。
     pub(super) async fn reload(&mut self, ctx: &mut EventCtx<'_>) {
+        self.init_tabs(ctx.viewer());
         self.table.load().await;
         if !self.table.matches_location() {
             self.table.sync_url(ctx);

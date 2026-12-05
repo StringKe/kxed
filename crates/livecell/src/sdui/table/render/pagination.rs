@@ -5,6 +5,7 @@ use super::Frame;
 use crate::sdui::pagination::markup::{self, Step};
 use crate::sdui::pagination::{page_items, PageItem};
 use crate::sdui::schema::{ElementKind, Size};
+use crate::sdui::table::query::PaginationMode;
 use crate::sdui::{Html, HtmlSpan, MessageArg, ToHtml};
 
 /// 页码窗口与独立 `Pagination` 同一套折叠：首尾各留一页，当前页左右各留一页，其余写成省略号。
@@ -27,20 +28,29 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
         previous,
         Step::Previous,
     )];
+    let simple = frame.state.query().is_simple_pagination()
+        || frame.table.pagination.mode == PaginationMode::Simple;
     let current = frame.state.query().page();
-    if let Some(total) = frame.state.total_pages() {
-        for item in page_items(current, total, AROUND, EDGE) {
-            items.push(match item {
-                PageItem::Page(page) => page_link(frame, page, page == current),
-                PageItem::Gap => markup::gap(),
-            });
+    if !simple {
+        if let Some(total) = frame.state.total_pages() {
+            for item in page_items(current, total, AROUND, EDGE) {
+                items.push(match item {
+                    PageItem::Page(page) => page_link(frame, page, page == current),
+                    PageItem::Gap => markup::gap(),
+                });
+            }
         }
     }
     items.push(step(&texts.next_label.get(&frame.ctx), next, Step::Next));
     let mut nav = markup::nav(SIZE, &texts.label.get(&frame.ctx))
         .class(ElementKind::TABLE_PAGINATION.default_classes());
-    if let Some(total) = total_text(frame) {
-        nav = nav.child(total);
+    if simple {
+        nav = nav.data("pagination-mode", "simple");
+    }
+    if !simple {
+        if let Some(total) = total_text(frame) {
+            nav = nav.child(total);
+        }
     }
     nav = nav.child(markup::list(items));
     if let Some(size) = size {

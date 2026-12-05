@@ -1,5 +1,13 @@
 use super::TableQuery;
 
+/// 分页计数策略：`Standard` 统计总数并渲染页码窗口；`Simple` 跳过 `COUNT(*)`，仅渲染上一页/下一页（适配 TiDB 等超大表）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PaginationMode {
+    #[default]
+    Standard,
+    Simple,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TablePagination {
     Page(u32),
@@ -9,6 +17,29 @@ pub enum TablePagination {
 impl TableQuery {
     pub const fn pagination(&self) -> &TablePagination {
         &self.pagination
+    }
+
+    pub const fn pagination_mode(&self) -> PaginationMode {
+        self.pagination_mode
+    }
+
+    pub const fn is_simple_pagination(&self) -> bool {
+        matches!(self.pagination_mode, PaginationMode::Simple)
+    }
+
+    pub fn set_pagination_mode(&mut self, mode: PaginationMode) {
+        self.pagination_mode = mode;
+    }
+
+    pub fn with_pagination_mode(mut self, mode: PaginationMode) -> Self {
+        self.pagination_mode = mode;
+        self
+    }
+
+    /// 启用简单分页：跳过 `COUNT(*)`，仅渲染上一页与下一页。
+    pub fn simple_pagination(mut self) -> Self {
+        self.pagination_mode = PaginationMode::Simple;
+        self
     }
 
     pub const fn uses_cursor(&self) -> bool {

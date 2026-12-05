@@ -5,8 +5,10 @@ mod body;
 mod empty;
 mod fixed;
 mod head;
+mod head_groups;
 mod pagination;
 mod summary;
+mod tabs;
 mod toolbar;
 
 use super::column::{css_length, Column, ColumnFixed, TableColumn};
@@ -109,6 +111,9 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
         wrap = wrap.data("livecell-reorder", frame.state.reorder_action());
     }
     wrap = toolbar::query_wrap(&frame, wrap);
+    if let Some(tabs) = tabs::render(&frame) {
+        wrap = wrap.child(tabs);
+    }
     if let Some(form) = toolbar::query_form(&frame) {
         wrap = wrap.child(form);
     }
@@ -178,13 +183,20 @@ pub(super) fn visible_columns<'a>(
     table: &'a Table,
     ctx: &ClosureCtx<'_>,
 ) -> Vec<&'a dyn TableColumn> {
+    let tab_columns = table
+        .toolbar
+        .tabs
+        .active(table.state.query().tab())
+        .and_then(|tab| tab.column_names());
     let mut columns: Vec<&'a dyn TableColumn> = table
         .columns
         .iter()
         .map(|column| &**column)
         .filter(|column: &&dyn TableColumn| {
             let chrome = column.column();
-            chrome.visible.get(ctx) && toggled_on(table, chrome)
+            let in_tab =
+                tab_columns.is_none_or(|allowed| allowed.iter().any(|name| name == &chrome.name));
+            in_tab && chrome.visible.get(ctx) && toggled_on(table, chrome)
         })
         .collect();
     if let Some(order) = table.state.query().column_order() {
@@ -193,6 +205,14 @@ pub(super) fn visible_columns<'a>(
                 .iter()
                 .position(|item| item == name)
                 .unwrap_or(order.len())
+        };
+        columns.sort_by_key(|column| rank(&column.column().name));
+    } else if let Some(tab_order) = tab_columns {
+        let rank = |name: &str| {
+            tab_order
+                .iter()
+                .position(|item| item == name)
+                .unwrap_or(tab_order.len())
         };
         columns.sort_by_key(|column| rank(&column.column().name));
     }

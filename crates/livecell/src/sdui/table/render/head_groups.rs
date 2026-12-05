@@ -1,0 +1,143 @@
+//! 两级表头渲染：当可见列存在 `ColumnGroup` 归属时，拆成组头行与叶列行，自动计算 `colspan` 与 `rowspan="2"` 并兼容固定列与排序列。
+
+use super::fixed::{Sticky, FIXED_END, FIXED_END_EDGE, FIXED_START, FIXED_START_EDGE};
+use super::head::{actions_header, header_cell, leading_headers};
+use super::Frame;
+use crate::sdui::schema::ElementKind;
+use crate::sdui::table::column::{ColumnAlign, ColumnFixed};
+use crate::sdui::{Html, HtmlAttributes, HtmlTh, HtmlTr, ToHtml};
+
+/// 若当前可见列没有任何列属于已声明的 `ColumnGroup`，返回 `None` 走单级表头。
+pub(super) fn grouped_rows(frame: &Frame<'_>) -> Option<[Html; 2]> {
+    if frame.table.column_groups.is_empty() {
+        return None;
+    }
+    let memberships: Vec<Option<usize>> = frame
+        .columns
+        .iter()
+        .map(|col| group_of(frame, &col.column().name))
+        .collect();
+    if memberships.iter().all(Option::is_none) {
+        return None;
+    }
+
+    let mut top = HtmlTr::new()
+        .class(ElementKind::TABLE_ROW.default_classes())
+        .data("header-level", "group");
+    for cell in leading_headers(frame, Some(2)) {
+        top = top.child(cell);
+    }
+
+    let mut leaf = HtmlTr::new()
+        .class(ElementKind::TABLE_ROW.default_classes())
+        .data("header-level", "leaf");
+
+    let mut idx = 0;
+    while idx < frame.columns.len() {
+        match memberships[idx] {
+            None => {
+                top = top.child(header_cell(
+                    frame,
+                    idx,
+                    frame.columns[idx].column(),
+                    Some(2),
+                ));
+                idx += 1;
+            }
+            Some(group_id) => {
+                let fixed = frame.columns[idx].column().fixed;
+                let mut end = idx + 1;
+                while end < frame.columns.len()
+                    && memberships[end] == Some(group_id)
+                    && frame.columns[end].column().fixed == fixed
+                {
+                    end += 1;
+                }
+                let span = (end - idx) as u32;
+                top = top.child(group_cell(frame, group_id, idx, end, span, fixed));
+                for pos in idx..end {
+                    leaf = leaf.child(header_cell(frame, pos, frame.columns[pos].column(), None));
+                }
+                idx = end;
+            }
+        }
+    }
+
+    if let Some(actions) = actions_header(frame, Some(2)) {
+        top = top.child(actions);
+    }
+
+    Some([top.to_html(), leaf.to_html()])
+}
+
+fn group_of(frame: &Frame<'_>, name: &str) -> Option<usize> {
+    frame
+        .table
+        .column_groups
+        .iter()
+        .position(|group| group.columns.iter().any(|item| item == name))
+}
+
+fn group_cell(
+    frame: &Frame<'_>,
+    group_id: usize,
+    start: usize,
+    end: usize,
+    span: u32,
+    fixed: Option<ColumnFixed>,
+) -> Html {
+    let group = &frame.table.column_groups[group_id];
+    let label = group.label.get(&frame.ctx);
+    let sticky = group_sticky(frame, start, end, fixed);
+    let mut attrs = HtmlAttributes::new()
+        .class(ElementKind::TABLE_HEADER_CELL.default_classes())
+        .class("kxed-table-group-col");
+    if let Some(align) = group.align {
+        attrs = attrs.class(align_class(align));
+    }
+    HtmlTh::new()
+        .with_attributes(sticky.styled(attrs))
+        .scope("colgroup")
+        .colspan(span)
+        .child(Html::text(&label))
+        .to_html()
+}
+
+/// 组头在固定列上的 sticky 偏移与边缘阴影：Start 取组内首列偏移、末列边缘；End 取组内末列偏移、首列边缘。
+fn group_sticky(frame: &Frame<'_>, start: usize, end: usize, fixed: Option<ColumnFixed>) -> Sticky {
+    match fixed {
+        Some(ColumnFixed::Start) => {
+            let mut sticky = frame.sticky(start);
+            let is_edge = frame.columns[end..]
+                .iter()
+                .all(|later| later.column().fixed != Some(ColumnFixed::Start));
+            sticky.classes = if is_edge {
+                vec![FIXED_START, FIXED_START_EDGE]
+            } else {
+                vec![FIXED_START]
+            };
+            sticky
+        }
+        Some(ColumnFixed::End) => {
+            let mut sticky = frame.sticky(end - 1);
+            let is_edge = frame.columns[..start]
+                .iter()
+                .all(|earlier| earlier.column().fixed != Some(ColumnFixed::End));
+            sticky.classes = if is_edge {
+                vec![FIXED_END, FIXED_END_EDGE]
+            } else {
+                vec![FIXED_END]
+            };
+            sticky
+        }
+        None => Sticky::default(),
+    }
+}
+
+const fn align_class(align: ColumnAlign) -> &'static str {
+    match align {
+        ColumnAlign::Start => "kxed-align-start",
+        ColumnAlign::Center => "kxed-align-center",
+        ColumnAlign::End => "kxed-align-end",
+    }
+}

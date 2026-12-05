@@ -2,6 +2,7 @@
 //! 筛选值仍然进 URL 的 `<表>_f_<键>` 命名空间，`TableQuery` 只负责携带，判定与取数由 `RecordSource` 实现。
 
 mod custom;
+mod date_preset;
 mod date_range;
 mod layout;
 mod select;
@@ -9,6 +10,7 @@ mod standalone;
 mod ternary;
 
 pub use custom::CustomFilter;
+pub use date_preset::{next_day_ymd, today_in_offset, DateRangeBounds, DateRangePreset};
 pub use date_range::DateRangeFilter;
 pub use layout::{filter_layout_style, FilterTexts, FiltersLayout, DEFAULT_VISIBLE_FILTERS};
 pub(crate) use layout::{
@@ -127,6 +129,11 @@ impl<'a> PreparedFilter<'a> {
     /// 清掉本筛选器全部维度之后的地址。清除走链接而不是按钮：它是可分享、可回退的状态。
     pub fn clear_url(&self) -> String {
         self.state.clear_filters_url(&self.keys)
+    }
+
+    /// 一次性写入多维筛选值之后的地址，供日期预设等组合筛选控件使用。
+    pub fn set_filters_url(&self, pairs: &[(&str, &str)]) -> String {
+        self.state.set_filters_url(pairs)
     }
 }
 

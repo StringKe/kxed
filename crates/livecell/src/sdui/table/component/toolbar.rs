@@ -6,6 +6,7 @@ use crate::sdui::table::filter::{
     FilterTexts, FiltersLayout, TableFilter, DEFAULT_VISIBLE_FILTERS,
 };
 use crate::sdui::table::query::MAX_PER_PAGE;
+use crate::sdui::table::tab::{FilterTabs, TableTab};
 use crate::sdui::Size;
 use std::time::Duration;
 
@@ -29,6 +30,7 @@ pub(crate) struct TableToolbar {
     pub groups: Vec<(String, Closure<String>)>,
     pub group_label: Closure<String>,
     pub group_none_label: Closure<String>,
+    pub tabs: FilterTabs,
 }
 
 impl TableToolbar {
@@ -50,6 +52,7 @@ impl TableToolbar {
             groups: Vec::new(),
             group_label: crate::sdui::i18n::msg("sdui-table-group-by"),
             group_none_label: crate::sdui::i18n::msg("sdui-table-no-grouping"),
+            tabs: FilterTabs::new(),
         }
     }
 }
@@ -181,6 +184,18 @@ impl Table {
     /// 「不分组」那一项的文字。
     pub fn group_none_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.toolbar.group_none_label = label.into_closure();
+        self
+    }
+
+    /// 表格顶部筛选标签组，支持角标计数、URL `?tab=` 同步与可选列集/附加筛选。
+    pub fn filter_tabs(mut self, tabs: FilterTabs) -> Self {
+        self.toolbar.tabs = tabs;
+        self
+    }
+
+    /// 向顶部筛选标签组追加一个标签。
+    pub fn tab(mut self, tab: TableTab) -> Self {
+        self.toolbar.tabs = self.toolbar.tabs.tab(tab);
         self
     }
 }

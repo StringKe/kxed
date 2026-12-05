@@ -72,11 +72,15 @@ impl MemoryRecords {
             .collect();
         let has_more = (offset + records.len()) < total as usize;
         let groups = self.groups(query, &rows, offset, records.len());
-        RecordPage::new(records)
-            .with_total(total)
+        let page = RecordPage::new(records)
             .with_more(has_more)
             .with_summaries(self.summaries(&rows))
-            .with_groups(groups)
+            .with_groups(groups);
+        if query.is_simple_pagination() {
+            page
+        } else {
+            page.with_total(total)
+        }
     }
 
     /// 先按排序列排，再按分组列稳定重排。排序是稳定的，两趟之后组之间归分组维度，组内顺序仍归排序维度。

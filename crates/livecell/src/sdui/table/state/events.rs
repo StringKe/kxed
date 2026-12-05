@@ -8,7 +8,7 @@ use crate::sdui::table::query::{
 use crate::sdui::table::url::{
     decode_filter_value, element_shape, FILTER_PREFIX, KEY_COLUMNS, KEY_CURSOR, KEY_DENSITY,
     KEY_DIRECTION, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH,
-    KEY_SORT, SEARCH_PREFIX,
+    KEY_SORT, KEY_TAB, SEARCH_PREFIX,
 };
 use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx};
 use serde_json::Value;
@@ -130,6 +130,14 @@ impl TableState {
             KEY_DIRECTION => self.apply_direction(value),
             KEY_GROUP => self.apply_group(value),
             KEY_GROUP_DIRECTION => self.apply_group_direction(value),
+            KEY_TAB => {
+                let tab = text(value);
+                if tab.is_empty() {
+                    self.query.set_tab(None);
+                } else if self.capabilities().allows_tab_in(&tab, &self.defaults) {
+                    self.query.set_tab(Some(tab));
+                }
+            }
             KEY_COLUMNS => self.query.set_visible_columns(Some(strings(value))),
             KEY_ORDER => self.apply_order(value),
             KEY_DENSITY => self

@@ -6,7 +6,7 @@ mod sort;
 mod view;
 
 pub use capabilities::TableCapabilities;
-pub use pagination::TablePagination;
+pub use pagination::{PaginationMode, TablePagination};
 pub use sort::{SortDirection, TableGroup, TableSort};
 pub use view::TableDensity;
 
@@ -31,11 +31,13 @@ pub struct TableQuery {
     sort: Option<TableSort>,
     group: Option<TableGroup>,
     filters: BTreeMap<String, Value>,
+    tab: Option<String>,
     visible_columns: Option<BTreeSet<String>>,
     column_order: Option<Vec<String>>,
     density: Option<TableDensity>,
     tree_parent: Option<String>,
     pagination: TablePagination,
+    pagination_mode: PaginationMode,
     per_page: u32,
     capabilities: Option<Arc<TableCapabilities>>,
 }
@@ -54,11 +56,13 @@ impl TableQuery {
             sort: None,
             group: None,
             filters: BTreeMap::new(),
+            tab: None,
             visible_columns: None,
             column_order: None,
             density: None,
             tree_parent: None,
             pagination: TablePagination::Page(1),
+            pagination_mode: PaginationMode::Standard,
             per_page: DEFAULT_PER_PAGE,
             capabilities: None,
         }
@@ -111,6 +115,21 @@ impl TableQuery {
         self.filters.get(name)
     }
 
+    pub fn tab(&self) -> Option<&str> {
+        self.tab.as_deref()
+    }
+
+    /// 切换顶部标签页，保留现有筛选器并复位分页。
+    pub fn set_tab(&mut self, tab: Option<String>) {
+        self.tab = tab.filter(|key| !key.is_empty());
+        self.reset_pagination();
+    }
+
+    pub fn with_tab(mut self, tab: impl Into<String>) -> Self {
+        self.set_tab(Some(tab.into()));
+        self
+    }
+
     /// 当前显式勾选的可切换列。None 表示用户没碰过开关，此时按各列自己的默认可见性渲染。
     pub fn visible_columns(&self) -> Option<&BTreeSet<String>> {
         self.visible_columns.as_ref()
@@ -136,7 +155,9 @@ impl TableQuery {
             && self.sort == other.sort
             && self.group == other.group
             && self.filters == other.filters
+            && self.tab == other.tab
             && self.pagination == other.pagination
+            && self.pagination_mode == other.pagination_mode
             && self.per_page == other.per_page
     }
 

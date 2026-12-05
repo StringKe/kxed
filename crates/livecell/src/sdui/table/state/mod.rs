@@ -59,6 +59,8 @@ pub struct TableState {
     pending_writes: Vec<(String, Value)>,
     drafts: BTreeMap<String, Value>,
     filters_open: bool,
+    tab_filters: BTreeMap<String, BTreeMap<String, Value>>,
+    default_tab: Option<String>,
 }
 
 impl TableState {
@@ -81,6 +83,8 @@ impl TableState {
             pending_writes: Vec::new(),
             drafts: BTreeMap::new(),
             filters_open: false,
+            tab_filters: BTreeMap::new(),
+            default_tab: None,
         }
     }
 
@@ -306,11 +310,6 @@ impl TableState {
             }
             Err(error) => self.fail(error),
         }
-    }
-
-    fn source_query(&self) -> TableQuery {
-        let capabilities = self.capabilities().including(&self.defaults);
-        self.query.clone().with_capabilities(capabilities)
     }
 
     /// 意图在应用时解析出的结果，由 `handle` 经 `EventCtx::write_field` 写回 store。

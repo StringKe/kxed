@@ -1,6 +1,7 @@
 //! 表头：列标题、排序链接、单列搜索、整页选择与全部展开。排序状态写在 `<th>` 的 `aria-sort` 上，屏幕阅读器与 CSS 三角读同一个来源。
 
 use super::fixed::Sticky;
+use super::head_groups;
 use super::Frame;
 use crate::sdui::overlay::hashed_key;
 use crate::sdui::schema::{ElementKind, SchemaComponent};
@@ -15,9 +16,12 @@ use crate::sdui::{
 use serde_json::json;
 
 pub(super) fn render(frame: &Frame<'_>) -> Html {
-    let mut head = HtmlThead::new()
-        .class(ElementKind::TABLE_HEAD.default_classes())
-        .child(header_row(frame));
+    let mut head = HtmlThead::new().class(ElementKind::TABLE_HEAD.default_classes());
+    if let Some([group_row, leaf_row]) = head_groups::grouped_rows(frame) {
+        head = head.child(group_row).child(leaf_row);
+    } else {
+        head = head.child(header_row(frame));
+    }
     if let Some(row) = search_row(frame) {
         head = head.child(row);
     }
@@ -26,36 +30,53 @@ pub(super) fn render(frame: &Frame<'_>) -> Html {
 
 fn header_row(frame: &Frame<'_>) -> Html {
     let mut row = HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes());
+    for cell in leading_headers(frame, None) {
+        row = row.child(cell);
+    }
+    for (position, column) in frame.columns.iter().enumerate() {
+        row = row.child(header_cell(frame, position, column.column(), None));
+    }
+    if let Some(actions) = actions_header(frame, None) {
+        row = row.child(actions);
+    }
+    row.to_html()
+}
+
+pub(super) fn leading_headers(frame: &Frame<'_>, rowspan: Option<u32>) -> Vec<Html> {
+    let mut cells = Vec::new();
     let mut lead = 0;
     if frame.reorderable {
-        row = row.child(labelled_header(
+        cells.push(labelled_header(
             frame,
             lead,
             &frame.table.rows.reorder_label.get(&frame.ctx),
+            rowspan,
         ));
         lead += 1;
     }
     if frame.is_expandable() {
-        row = row.child(expand_all(frame, lead));
+        cells.push(expand_all(frame, lead, rowspan));
         lead += 1;
     }
     if frame.table.rows.selectable {
-        row = row.child(select_all(frame, lead));
+        cells.push(select_all(frame, lead, rowspan));
     }
-    for (position, column) in frame.columns.iter().enumerate() {
-        row = row.child(header_cell(frame, position, column.column()));
+    cells
+}
+
+pub(super) fn actions_header(frame: &Frame<'_>, rowspan: Option<u32>) -> Option<Html> {
+    frame.table.rows.actions.as_ref()?;
+    let label = frame.table.rows.actions_label.get(&frame.ctx);
+    let mut cell = plain_header(&frame.actions_sticky())
+        .scope("col")
+        .child(Html::text(&label));
+    if let Some(span) = rowspan {
+        cell = cell.rowspan(span);
     }
-    if frame.table.rows.actions.is_some() {
-        let label = frame.table.rows.actions_label.get(&frame.ctx);
-        let mut cell = plain_header(&frame.actions_sticky())
-            .scope("col")
-            .child(Html::text(&label));
-        if frame.has_content_sized_actions() {
-            cell = cell.data("kxed-table-actions", "");
-        }
-        row = row.child(cell);
+    if frame.has_content_sized_actions() {
+        cell = cell.data("kxed-table-actions", "");
     }
-    row.to_html()
+    Some(cell.to_html())
 }
 
 fn plain_header(sticky: &Sticky) -> HtmlTh {
@@ -118,12 +139,20 @@ fn search_input(frame: &Frame<'_>, column: &Column) -> Html {
         .to_html()
 }
 
-fn header_cell(frame: &Frame<'_>, position: usize, column: &Column) -> Html {
+pub(super) fn header_cell(
+    frame: &Frame<'_>,
+    position: usize,
+    column: &Column,
+    rowspan: Option<u32>,
+) -> Html {
     let label = column.header_label(&frame.ctx);
     let sticky = frame.sticky(position);
-    let cell = HtmlTh::new()
+    let mut cell = HtmlTh::new()
         .with_attributes(sticky.apply(column.header_attributes_with(&frame.ctx, &sticky.style)))
         .scope("col");
+    if let Some(span) = rowspan {
+        cell = cell.rowspan(span);
+    }
     if !column.sortable {
         return cell.child(Html::text(&label)).to_html();
     }
@@ -147,16 +176,19 @@ fn sr_only(label: &str) -> Html {
         .to_html()
 }
 
-fn labelled_header(frame: &Frame<'_>, lead: u32, label: &str) -> Html {
-    HtmlTh::new()
+fn labelled_header(frame: &Frame<'_>, lead: u32, label: &str, rowspan: Option<u32>) -> Html {
+    let mut cell = HtmlTh::new()
         .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
         .scope("col")
-        .child(sr_only(label))
-        .to_html()
+        .child(sr_only(label));
+    if let Some(span) = rowspan {
+        cell = cell.rowspan(span);
+    }
+    cell.to_html()
 }
 
 /// 全部展开发意图 `{"$all": true}`，在应用时取当时这一页全部行；全部收起发空数组。
-fn expand_all(frame: &Frame<'_>, lead: u32) -> Html {
+fn expand_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>) -> Html {
     let loaded = frame.state.loaded_records();
     let all_open = !loaded.is_empty()
         && loaded
@@ -168,7 +200,7 @@ fn expand_all(frame: &Frame<'_>, lead: u32) -> Html {
         (json!({ SET_ALL: true }), &frame.table.view.expand_all_label)
     };
     let target = frame.state.details_target();
-    HtmlTh::new()
+    let mut cell = HtmlTh::new()
         .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
         .scope("col")
         .child(intent_button(
@@ -176,12 +208,15 @@ fn expand_all(frame: &Frame<'_>, lead: u32) -> Html {
             all_open,
             &target,
             &next,
-        ))
-        .to_html()
+        ));
+    if let Some(span) = rowspan {
+        cell = cell.rowspan(span);
+    }
+    cell.to_html()
 }
 
 /// 全选需要通知 TableState 解除失效标记，不能使用只写 store 的框架字段动作。全选发意图 `{"$page": true}`，TableState 在应用时取那一刻已经取回的全部行（树形表格含子行）；清空发空数组。
-fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
+fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>) -> Html {
     let records = frame.state.loaded_records();
     let all_selected = !records.is_empty()
         && records
@@ -222,7 +257,7 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
                 .class("kxed-sr-only")
                 .child(Html::text(&label)),
         );
-    HtmlTh::new()
+    let mut cell = HtmlTh::new()
         .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
         .scope("col")
         .child(
@@ -230,8 +265,11 @@ fn select_all(frame: &Frame<'_>, lead: u32) -> Html {
                 .key(format!("select-all-{}", hashed_key(&frame.field_root)))
                 .placement(OverlayPlacement::End)
                 .render_schema(&frame.ctx),
-        )
-        .to_html()
+        );
+    if let Some(span) = rowspan {
+        cell = cell.rowspan(span);
+    }
+    cell.to_html()
 }
 
 /// 发一次字段意图的按钮。意图经 `data-livecell-update` 送到组件 event，由 TableState 在应用时解析。

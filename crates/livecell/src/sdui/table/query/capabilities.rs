@@ -11,6 +11,7 @@ pub struct TableCapabilities {
     searchable: BTreeSet<String>,
     filters: BTreeSet<String>,
     groups: BTreeSet<String>,
+    tabs: BTreeSet<String>,
     columns: Vec<String>,
 }
 
@@ -49,6 +50,12 @@ impl TableCapabilities {
         self
     }
 
+    /// 可作为顶部筛选标签的键。
+    pub fn tabs(mut self, keys: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.tabs.extend(keys.into_iter().map(Into::into));
+        self
+    }
+
     /// 表格声明的列名，按声明顺序。列设置的顺序与 URL 上的 `<表>_order` 只能排列这些列，未声明的名字被丢弃。
     pub fn columns(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
         for name in names.into_iter().map(Into::into) {
@@ -66,6 +73,7 @@ impl TableCapabilities {
         self.searchable.extend(other.searchable);
         self.filters.extend(other.filters);
         self.groups.extend(other.groups);
+        self.tabs.extend(other.tabs);
         self.columns(other.columns)
     }
 
@@ -112,6 +120,14 @@ impl TableCapabilities {
         self.groups.contains(column)
     }
 
+    pub fn allows_tab(&self, key: &str) -> bool {
+        self.tabs.contains(key)
+    }
+
+    pub fn has_tabs(&self) -> bool {
+        !self.tabs.is_empty()
+    }
+
     /// 声明了可排序的键。
     pub fn sortable_columns(&self) -> impl Iterator<Item = &str> + '_ {
         self.sortable.iter().map(String::as_str)
@@ -134,6 +150,10 @@ impl TableCapabilities {
                 .is_some_and(|group| group.column() == column)
     }
 
+    pub(crate) fn allows_tab_in(&self, key: &str, defaults: &TableQuery) -> bool {
+        self.allows_tab(key) || defaults.tab() == Some(key)
+    }
+
     /// 交给数据源的那一份：服务端写进 defaults 的维度同样是声明，数据源照常执行它们。
     pub(crate) fn including(&self, defaults: &TableQuery) -> Self {
         let mut merged = self.clone();
@@ -142,6 +162,9 @@ impl TableCapabilities {
         }
         if let Some(group) = defaults.group() {
             merged.groups.insert(group.column().to_string());
+        }
+        if let Some(tab) = defaults.tab() {
+            merged.tabs.insert(tab.to_string());
         }
         merged.filters.extend(defaults.filters().keys().cloned());
         merged

@@ -20,6 +20,7 @@ pub const KEY_DENSITY: &str = "density";
 pub const KEY_PAGE: &str = "page";
 pub const KEY_CURSOR: &str = "cursor";
 pub const KEY_PER_PAGE: &str = "per_page";
+pub const KEY_TAB: &str = "tab";
 
 /// 筛选键的命名空间。有了它，名叫 `page` 的筛选也不会顶掉页码键。
 pub const FILTER_PREFIX: &str = "f_";
@@ -108,6 +109,11 @@ impl TableUrl {
         self.decode_view(&pairs, &mut result);
         self.decode_column_searches(&pairs, defaults, &mut result);
         self.decode_filters(&pairs, defaults, &mut result);
+        if let Some(tab) = pairs.get(&self.key(KEY_TAB)).or_else(|| pairs.get(KEY_TAB)) {
+            if tab.is_empty() || allowed.allows_tab_in(tab, defaults) {
+                result.set_tab((!tab.is_empty()).then(|| tab.clone()));
+            }
+        }
         if defaults.uses_cursor() {
             let cursor = pairs
                 .get(&self.key(KEY_CURSOR))
@@ -131,6 +137,9 @@ impl TableUrl {
     }
 
     fn owns(&self, key: &str) -> bool {
+        if key == KEY_TAB && self.capabilities.has_tabs() {
+            return true;
+        }
         let Some(name) = key.strip_prefix(self.prefix.as_str()) else {
             return false;
         };
@@ -147,6 +156,7 @@ impl TableUrl {
                 | KEY_PAGE
                 | KEY_CURSOR
                 | KEY_PER_PAGE
+                | KEY_TAB
         ) || name.starts_with(FILTER_PREFIX)
             || name.starts_with(SEARCH_PREFIX)
     }
@@ -252,6 +262,9 @@ impl TableUrl {
         }
         pairs.extend(self.column_search_pairs(query, defaults));
         pairs.extend(self.filter_pairs(query, defaults));
+        if query.tab() != defaults.tab() {
+            pairs.push(pair(&self.key(KEY_TAB), query.tab().unwrap_or_default()));
+        }
         pairs.extend(self.view_pairs(query, defaults));
         if query.uses_cursor() {
             pairs.push(pair(

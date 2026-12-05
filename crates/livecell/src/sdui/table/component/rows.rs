@@ -5,6 +5,7 @@ use crate::sdui::action_bar::{ActionBarPosition, ActionBarTexts};
 use crate::sdui::schema::{
     Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
 };
+use crate::sdui::table::summary::SummaryRow;
 use serde_json::Value;
 
 pub(crate) struct TableRows {
@@ -29,6 +30,7 @@ pub(crate) struct TableRows {
     pub move_up_label: Closure<String>,
     pub move_down_label: Closure<String>,
     pub added: Option<Closure<Vec<String>>>,
+    pub summary_rows: Vec<SummaryRow>,
 }
 
 impl TableRows {
@@ -55,6 +57,7 @@ impl TableRows {
             move_up_label: crate::sdui::i18n::msg("sdui-move-up"),
             move_down_label: crate::sdui::i18n::msg("sdui-move-down"),
             added: None,
+            summary_rows: Vec::new(),
         }
     }
 }
@@ -197,6 +200,17 @@ impl Table {
     /// 产品在新增成功的 event 里记下 key，下一次换页或筛选时清掉，重挂就不会再闪。
     pub fn added_rows(mut self, keys: impl IntoClosure<Vec<String>>) -> Self {
         self.rows.added = Some(keys.into_closure());
+        self
+    }
+
+    /// 追加一行自定义合计行，支持服务端计算闭包（如加权 CPA、失败率）或静态数据行。
+    pub fn summary_row(mut self, row: SummaryRow) -> Self {
+        self.rows.summary_rows.push(row);
+        self
+    }
+
+    pub fn summary_rows(mut self, rows: impl IntoIterator<Item = SummaryRow>) -> Self {
+        self.rows.summary_rows.extend(rows);
         self
     }
 }

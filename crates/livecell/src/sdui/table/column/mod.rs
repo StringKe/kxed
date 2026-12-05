@@ -9,6 +9,7 @@ mod date_tests;
 mod decorate;
 mod display;
 mod editable;
+mod group;
 mod measure;
 mod number;
 mod prepared;
@@ -31,6 +32,8 @@ pub use display::{ColorColumn, IconColumn, ImageColumn, TextColumn};
 pub use editable::{
     CheckboxColumn, ColumnEdit, ColumnOption, SelectColumn, TextInputColumn, ToggleColumn,
 };
+pub use group::ColumnGroup;
+pub(crate) use group::ColumnGroupMeta;
 pub use measure::{ProgressColumn, RatingColumn};
 pub use number::NumberColumn;
 pub use prepared::{PreparedColumn, RecordLink};
