@@ -102,3 +102,49 @@ fn map_error(error: SpreadsheetError) -> SheetError {
         other => SheetError::Invalid(other.to_string()),
     }
 }
+
+pub(super) fn render_error_receipt_xlsx(
+    sheet_name: &str,
+    headers: &[String],
+    rows: &[kxed_livecell::fly::resource::ImportErrorRow],
+    sanitize_formulas: bool,
+) -> Result<Vec<u8>, String> {
+    use crate::spreadsheet::{CellValue, ColumnFormat, XlsxOptions, XlsxWriter};
+    let options = XlsxOptions::default()
+        .with_formula_sanitization(sanitize_formulas)
+        .with_constant_memory(true);
+    let mut writer = XlsxWriter::new(options);
+    let mut receipt_headers = Vec::with_capacity(headers.len() + 2);
+    receipt_headers.push("Row".to_owned());
+    receipt_headers.push("Error".to_owned());
+    receipt_headers.extend(headers.iter().cloned());
+    let mut formats = Vec::with_capacity(receipt_headers.len());
+    formats.push(ColumnFormat::Integer);
+    formats.push(ColumnFormat::Text);
+    formats.resize(receipt_headers.len(), ColumnFormat::General);
+    let mut widths = Vec::with_capacity(receipt_headers.len());
+    widths.push(10.0);
+    widths.push(36.0);
+    widths.resize(receipt_headers.len(), 18.0);
+    let name = format!("{sheet_name}-errors");
+    writer
+        .begin_raw_sheet(&name, &receipt_headers, &formats, &widths)
+        .map_err(|error| error.to_string())?;
+    for row in rows {
+        let mut cells = Vec::with_capacity(receipt_headers.len());
+        cells.push(CellValue::Integer(row.line as i64));
+        cells.push(CellValue::Text(row.reason.clone()));
+        for index in 0..headers.len() {
+            let raw = row.cells.get(index).map_or("", String::as_str);
+            cells.push(if raw.is_empty() {
+                CellValue::Empty
+            } else {
+                CellValue::Text(raw.to_owned())
+            });
+        }
+        writer
+            .write_row(&cells)
+            .map_err(|error| error.to_string())?;
+    }
+    writer.finish_bytes().map_err(|error| error.to_string())
+}

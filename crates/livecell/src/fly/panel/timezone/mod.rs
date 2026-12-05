@@ -35,6 +35,7 @@ thread_local! {
 }
 
 /// 非法 IANA 时区标识错误。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimezoneError(pub String);
 

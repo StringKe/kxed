@@ -168,7 +168,7 @@ impl TableWidget {
         self
     }
 
-    pub fn column(mut self, key: impl Into<String>, label: impl Into<String>) -> Self {
+    pub fn column(self, key: impl Into<String>, label: impl Into<String>) -> Self {
         self.column_with(TableWidgetColumn::make(key, label))
     }
 

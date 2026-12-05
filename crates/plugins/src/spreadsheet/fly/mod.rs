@@ -256,36 +256,43 @@ impl ExportFormat for XlsxExportFormat {
         headers: &[String],
         rows: &[ImportErrorRow],
     ) -> Result<Vec<u8>, String> {
-        let mut receipt_cols = Vec::with_capacity(headers.len() + 2);
-        receipt_cols.push(ExportColumn {
-            name: "Row".to_owned(),
-            label: "Row".to_owned(),
-        });
-        receipt_cols.push(ExportColumn {
-            name: "Error".to_owned(),
-            label: "Error".to_owned(),
-        });
-        for header in headers {
-            receipt_cols.push(ExportColumn {
-                name: header.clone(),
-                label: header.clone(),
-            });
+        #[cfg(feature = "spreadsheet-xlsx")]
+        {
+            import::render_error_receipt_xlsx(sheet_name, headers, rows, self.sanitize_formulas)
         }
-        let receipt_rows: Vec<Vec<String>> = rows
-            .iter()
-            .map(|row| {
-                let mut cells = Vec::with_capacity(headers.len() + 2);
-                cells.push(row.line.to_string());
-                cells.push(row.reason.clone());
-                for index in 0..headers.len() {
-                    cells.push(row.cells.get(index).cloned().unwrap_or_default());
-                }
-                cells
-            })
-            .collect();
-        let sheet =
-            ExportSheetPayload::new(format!("{sheet_name}-errors"), receipt_cols, receipt_rows);
-        self.export_sheets(&[sheet])
+        #[cfg(not(feature = "spreadsheet-xlsx"))]
+        {
+            let mut receipt_cols = Vec::with_capacity(headers.len() + 2);
+            receipt_cols.push(ExportColumn {
+                name: "Row".to_owned(),
+                label: "Row".to_owned(),
+            });
+            receipt_cols.push(ExportColumn {
+                name: "Error".to_owned(),
+                label: "Error".to_owned(),
+            });
+            for header in headers {
+                receipt_cols.push(ExportColumn {
+                    name: header.clone(),
+                    label: header.clone(),
+                });
+            }
+            let receipt_rows: Vec<Vec<String>> = rows
+                .iter()
+                .map(|row| {
+                    let mut cells = Vec::with_capacity(headers.len() + 2);
+                    cells.push(row.line.to_string());
+                    cells.push(row.reason.clone());
+                    for index in 0..headers.len() {
+                        cells.push(row.cells.get(index).cloned().unwrap_or_default());
+                    }
+                    cells
+                })
+                .collect();
+            let sheet =
+                ExportSheetPayload::new(format!("{sheet_name}-errors"), receipt_cols, receipt_rows);
+            self.export_sheets(&[sheet])
+        }
     }
 
     fn supports_multi_sheet(&self) -> bool {
