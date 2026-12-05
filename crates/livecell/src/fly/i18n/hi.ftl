@@ -409,3 +409,65 @@ fly-audit-log-tenant = टेनेंट
 fly-audit-log-changes = परिवर्तन
 fly-audit-log-redacted = छिपाए गए फ़ील्ड
 fly-audit-log-redacted-none = कोई नहीं
+
+## व्यक्तिगत API टोकन
+
+fly-api-tokens-impersonation-forbidden = किसी अन्य उपयोगकर्ता के रूप में कार्य करते समय व्यक्तिगत API टोकन जारी नहीं किए जा सकते
+fly-api-tokens-invalid-name = टोकन नाम 1 से 64 वर्ण का होना चाहिए और इसमें नियंत्रण या अदृश्य वर्ण नहीं होने चाहिए
+fly-api-tokens-invalid-abilities = अनुमत सूची से बिना दोहराव के कम से कम एक अनुमति चुनें
+fly-api-tokens-invalid-expiry = टोकन की समाप्ति अवधि अनुमत सीमा से बाहर है
+fly-api-tokens-not-found = यह API टोकन मौजूद नहीं है या पहले ही निरस्त किया जा चुका है
+fly-api-tokens-signed-out = आपका सत्र समाप्त हो गया है; API टोकन प्रबंधित करने के लिए फिर से साइन इन करें
+fly-api-tokens-denied = आपका वर्तमान सत्र व्यक्तिगत API टोकन प्रबंधित नहीं कर सकता
+fly-api-tokens-limit-reached = सक्रिय सत्र और टोकन की सीमा पूरी हो गई है; पहले किसी अप्रयुक्त टोकन को निरस्त करें
+fly-api-tokens-unavailable = API टोकन सेवा उपलब्ध नहीं है; कृपया बाद में प्रयास करें
+fly-api-tokens-title = API टोकन
+fly-api-tokens-subheading = स्वचालित कॉल के लिए सीमित अनुमतियों वाले व्यक्तिगत API टोकन बनाएं और निरस्त करें।
+fly-api-tokens-create-heading = API टोकन बनाएं
+fly-api-tokens-list-heading = सक्रिय API टोकन
+fly-api-tokens-name = नाम
+fly-api-tokens-abilities = अनुमतियाँ
+fly-api-tokens-expires-in = समाप्ति अवधि
+fly-api-tokens-expiry-days = { $days } दिन
+fly-api-tokens-create = टोकन बनाएं
+fly-api-tokens-reveal-title = अपना व्यक्तिगत API टोकन अभी कॉपी करें
+fly-api-tokens-reveal-warning = इस पृष्ठ को छोड़ने या रीफ़्रेश करने के बाद आप यह टोकन फिर से नहीं देख पाएंगे।
+fly-api-tokens-copy = टोकन कॉपी करें
+fly-api-tokens-dismiss = मैंने इसे सहेज लिया है
+fly-api-tokens-issued = API टोकन बनाया गया
+fly-api-tokens-revoked = API टोकन निरस्त किया गया
+fly-api-tokens-created-at = निर्माण समय
+fly-api-tokens-last-used-at = अंतिम उपयोग
+fly-api-tokens-expires-at = समाप्ति समय
+fly-api-tokens-actions = क्रियाएँ
+fly-api-tokens-never-used = कभी नहीं
+fly-api-tokens-empty = कोई सक्रिय API टोकन नहीं
+fly-api-tokens-empty-description = आपके बनाए गए व्यक्तिगत API टोकन समाप्त या निरस्त होने तक यहाँ दिखाई देंगे।
+fly-api-tokens-revoke = निरस्त करें
+fly-api-tokens-revoke-confirm = इस टोकन को निरस्त करें?
+fly-api-tokens-revoke-confirm-action = निरस्त करने की पुष्टि करें
+fly-api-tokens-manage = API टोकन प्रबंधित करें
+fly-api-tokens-profile-note = MCP क्लाइंट और स्वचालित एकीकरण के लिए सीमित अनुमति वाले व्यक्तिगत API टोकन बनाएं।
+fly-api-tokens-back-to-account = खाते पर लौटें
+
+## शीर्ष पट्टी स्विचर, सहायता और तालिका/क्रिया UX
+
+fly-locale-switch = भाषा बदलें
+fly-locale-switch-current = भाषा: { $locale }
+fly-timezone-switch = समय क्षेत्र
+fly-timezone-switch-current = समय क्षेत्र: { $timezone }
+fly-help = सहायता
+fly-filter-tabs-all = सभी
+fly-filter-no-match = कोई मेल खाता रिकॉर्ड नहीं
+fly-filter-clear = फ़िल्टर साफ़ करें
+fly-pagination-previous = पिछला
+fly-pagination-next = अगला
+fly-range-today = आज
+fly-range-yesterday = कल
+fly-range-last-7-days = पिछले 7 दिन
+fly-range-last-30-days = पिछले 30 दिन
+fly-range-this-month = इस महीने
+fly-range-last-month = पिछले महीने
+fly-operation-confirm-heading = यह क्रिया चलाएं?
+fly-operation-confirm-action = पुष्टि करें
+fly-operation-done = क्रिया पूर्ण हुई

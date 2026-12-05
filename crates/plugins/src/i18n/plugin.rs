@@ -126,10 +126,15 @@ impl Plugin for I18nPlugin {
         ctx.provide(
             LanguageSetup::from(&*i18n)
                 .with_cookie_name(cookie_name.clone())
+                .with_negotiation(config.negotiation)
                 .with_site_catalogs(registry.map().clone()),
         )?;
         let registry = ctx.provide(registry)?;
-        ctx.provide(validation_messages(i18n.clone(), cookie_name))?;
+        ctx.provide(validation_messages(
+            i18n.clone(),
+            cookie_name,
+            config.negotiation,
+        ))?;
         if config.auto_reload && !CommandProcess::is_active(&ctx.app_state()) {
             let mut targets = vec![WatchTarget {
                 name: "default".to_owned(),

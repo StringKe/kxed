@@ -20,11 +20,13 @@ fn assert_covers(locale: &str, source: &str, keys: &[String]) {
 }
 
 #[test]
-fn every_english_message_has_a_simplified_chinese_translation() {
+fn every_english_message_has_a_simplified_chinese_and_hindi_translation() {
     let english = message_keys(EN_FTL);
     assert!(english.len() > 20, "{}", english.len());
     assert_covers("zh-CN", ZH_CN_FTL, &english);
     assert_covers("en", EN_FTL, &message_keys(ZH_CN_FTL));
+    assert_covers("hi", HI_FTL, &english);
+    assert_covers("en", EN_FTL, &message_keys(HI_FTL));
 }
 
 /// FLY-DESIGN 的确认标题句式「动词 + 这个 + 对象？」，不加「确定」「吗」；占位不写「请选择」这类无信息提示。

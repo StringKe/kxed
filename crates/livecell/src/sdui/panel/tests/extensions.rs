@@ -1,7 +1,10 @@
 use super::super::{
-    HelpAction, HelpCallout, HelpCalloutTone, HelpVideo, NavigationItem, PageHeader, PanelLayout,
-    SubNavigation, SubNavigationPosition, TimezoneChoice, TimezoneSwitch,
+    HelpAction, HelpCallout, HelpCalloutTone, HelpVideo, LocaleChoice, LocaleSwitch,
+    NavigationItem, PageHeader, PanelLayout, SubNavigation, SubNavigationPosition, TimezoneChoice,
+    TimezoneSwitch,
 };
+use crate::sdui::schema::{ClosureCtx, SchemaComponent};
+use crate::sdui::Locale;
 
 #[test]
 fn page_header_help_action_renders_callout_and_safe_video_modal() {
@@ -108,4 +111,50 @@ fn timezone_switch_renders_clock_pinned_group_and_csp_safe_actions() {
         "{html}"
     );
     crate::sdui::csp_subset::assert_csp_subset(&html);
+}
+
+#[test]
+fn locale_switch_renders_short_label_and_csp_safe_click() {
+    let zh = Locale::parse("zh-CN").unwrap();
+    let ctx = ClosureCtx::empty().with_language(&zh, None);
+    let html = LocaleSwitch::make(
+        "zh-CN",
+        [
+            LocaleChoice::new("zh-CN", "简体中文"),
+            LocaleChoice::new("en", "English"),
+        ],
+    )
+    .cookie_name("ops_locale")
+    .render_schema(&ctx)
+    .into_string();
+
+    assert!(html.contains(">中文<"), "{html}");
+    assert!(html.contains("语言：简体中文"), "{html}");
+    assert!(html.contains("data-kxed-locale=\"zh-CN\""), "{html}");
+    assert!(
+        html.contains("data-kxed-locale-cookie=\"ops_locale\""),
+        "{html}"
+    );
+    assert!(html.contains("$kxed.setLocale(&quot;en&quot;)"), "{html}");
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+}
+
+#[test]
+fn help_action_and_timezone_switch_localize_defaults_in_zh_cn() {
+    let zh = Locale::parse("zh-CN").unwrap();
+    let ctx = ClosureCtx::empty().with_language(&zh, None);
+    let help = HelpAction::make("操作说明")
+        .render_schema(&ctx)
+        .into_string();
+    assert!(help.contains(">帮助<"), "{help}");
+    assert!(!help.contains(">Help<"), "{help}");
+
+    let tz = TimezoneSwitch::make(
+        "Asia/Shanghai",
+        [TimezoneChoice::new("Asia/Shanghai", "上海 (UTC+8)")],
+    )
+    .render_schema(&ctx)
+    .into_string();
+    assert!(tz.contains("时区：上海 (UTC+8)"), "{tz}");
+    assert!(!tz.contains("Timezone:"), "{tz}");
 }

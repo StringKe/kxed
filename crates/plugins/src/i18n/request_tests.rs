@@ -1,4 +1,4 @@
-use crate::i18n::{I18nPlugin, LanguageSetup, RequestLanguage};
+use crate::i18n::{I18nPlugin, LanguageSetup, LocaleNegotiation, RequestLanguage};
 use axum::extract::FromRequestParts;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::{HeaderMap, Request};
@@ -185,4 +185,114 @@ async fn i18n_plugin_derives_slug_cookie_name_and_respects_explicit_override() {
         "custom_lang"
     );
     overridden.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn default_first_ignores_accept_language_but_honors_cookie_query_and_viewer() {
+    let zh = Locale::parse("zh-CN").unwrap();
+    let en = Locale::parse("en-US").unwrap();
+    let setup = LanguageSetup::new(zh.clone(), vec![zh, en], None)
+        .with_cookie_name("ops_locale")
+        .with_negotiation(LocaleNegotiation::DefaultFirst);
+    let state = AppState::with_framework_state(setup).expect("state");
+
+    // 1. 英文浏览器 Accept-Language 不覆盖中文默认语言。
+    let mut browser = Request::builder()
+        .uri("/admin")
+        .header(ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+        .body(())
+        .unwrap();
+    browser
+        .extensions_mut()
+        .insert(RequestContext::new("req-df-1", state.clone()));
+    let lang = extract_language(browser).await;
+    assert_eq!(lang.locale().as_str(), "zh-CN");
+    // viewer 偏好在 DefaultFirst 下仍然生效。
+    assert_eq!(lang.prefer(Some("en-US")).locale().as_str(), "en-US");
+
+    // 2. 显式 Cookie 生效。
+    let mut with_cookie = Request::builder()
+        .uri("/admin")
+        .header(ACCEPT_LANGUAGE, "en-US")
+        .header(COOKIE, "ops_locale=en-US")
+        .body(())
+        .unwrap();
+    with_cookie
+        .extensions_mut()
+        .insert(RequestContext::new("req-df-2", state.clone()));
+    assert_eq!(
+        extract_language(with_cookie).await.locale().as_str(),
+        "en-US"
+    );
+
+    // 3. URL Query ?locale= 显式覆写生效。
+    let mut with_query = Request::builder()
+        .uri("/admin?tab=orders&locale=en-US")
+        .header(ACCEPT_LANGUAGE, "zh-CN")
+        .body(())
+        .unwrap();
+    with_query
+        .extensions_mut()
+        .insert(RequestContext::new("req-df-3", state));
+    assert_eq!(
+        extract_language(with_query).await.locale().as_str(),
+        "en-US"
+    );
+}
+
+#[tokio::test]
+async fn explicit_only_ignores_accept_language_and_viewer_preference() {
+    let zh = Locale::parse("zh-CN").unwrap();
+    let en = Locale::parse("en-US").unwrap();
+    let setup = LanguageSetup::new(zh.clone(), vec![zh, en], None)
+        .with_negotiation(LocaleNegotiation::ExplicitOnly);
+    let state = AppState::with_framework_state(setup).expect("state");
+
+    let mut req = Request::builder()
+        .uri("/admin")
+        .header(ACCEPT_LANGUAGE, "en-US")
+        .body(())
+        .unwrap();
+    req.extensions_mut()
+        .insert(RequestContext::new("req-eo-1", state.clone()));
+    let lang = extract_language(req).await.prefer(Some("en-US"));
+    assert_eq!(lang.locale().as_str(), "zh-CN");
+
+    let mut with_cookie = Request::builder()
+        .uri("/admin")
+        .header(COOKIE, "kxed_locale=en-US")
+        .body(())
+        .unwrap();
+    with_cookie
+        .extensions_mut()
+        .insert(RequestContext::new("req-eo-2", state));
+    assert_eq!(
+        extract_language(with_cookie).await.locale().as_str(),
+        "en-US"
+    );
+}
+
+#[tokio::test]
+async fn i18n_plugin_loads_negotiation_policy_from_config() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    for tag in ["zh-CN", "en"] {
+        let sub = dir.path().join(tag);
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("common.ftl"), "hello = hi\n").unwrap();
+    }
+
+    let mut app = PluginHarness::new()
+        .config_override("i18n.dir", dir.path().display().to_string())
+        .config_override("i18n.default_locale", "zh-CN")
+        .config_override("i18n.supported", "zh-CN,en")
+        .config_override("i18n.negotiation", "default_first")
+        .plugin(I18nPlugin::new())
+        .boot()
+        .await
+        .expect("boot with default_first");
+    assert_eq!(
+        app.require_state::<LanguageSetup>().unwrap().negotiation(),
+        LocaleNegotiation::DefaultFirst
+    );
+    app.shutdown().await.unwrap();
 }

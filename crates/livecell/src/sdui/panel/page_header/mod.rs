@@ -8,12 +8,12 @@ use crate::sdui::elements::{
     HtmlButton, HtmlDiv, HtmlH1, HtmlH2, HtmlHeader, HtmlP, HtmlSpan, ToHtml,
 };
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
-use crate::sdui::Html;
+use crate::sdui::{Html, PageLanguage};
 
 /// 页头帮助入口：按钮 + 客户端开合弹窗，不额外占用服务端往返。
 #[derive(Clone)]
 pub struct HelpAction {
-    trigger_label: String,
+    trigger_label: Option<String>,
     title: String,
     description: Option<String>,
     blocks: Vec<HelpContent>,
@@ -22,7 +22,7 @@ pub struct HelpAction {
 impl HelpAction {
     pub fn make(title: impl Into<String>) -> Self {
         Self {
-            trigger_label: "Help".to_owned(),
+            trigger_label: None,
             title: title.into(),
             description: None,
             blocks: Vec::new(),
@@ -30,7 +30,7 @@ impl HelpAction {
     }
 
     pub fn trigger_label(mut self, label: impl Into<String>) -> Self {
-        self.trigger_label = label.into();
+        self.trigger_label = Some(label.into());
         self
     }
 
@@ -59,7 +59,7 @@ impl HelpAction {
     }
 
     pub fn trigger_text(&self) -> &str {
-        &self.trigger_label
+        self.trigger_label.as_deref().unwrap_or("Help")
     }
 
     pub fn blocks(&self) -> &[HelpContent] {
@@ -73,6 +73,10 @@ impl HelpAction {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let title_id = "kxed-page-help-title";
         let close_label = ctx.sdui("sdui-close");
+        let trigger_label = self
+            .trigger_label
+            .clone()
+            .unwrap_or_else(|| default_help_label(ctx));
         let trigger = HtmlButton::new()
             .r#type("button")
             .class("kxed-button kxed-page-help-trigger")
@@ -86,7 +90,7 @@ impl HelpAction {
                     .aria("hidden", "true")
                     .child(Html::dangerously_from_raw(HELP_ICON)),
             )
-            .child(Html::text(&self.trigger_label));
+            .child(Html::text(&trigger_label));
 
         let mut body = HtmlDiv::new().class("kxed-modal-body kxed-page-help-body");
         if let Some(description) = &self.description {
@@ -234,6 +238,26 @@ impl PageHeader {
 impl SchemaComponent for PageHeader {
     fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         self.render_with_context(ctx)
+    }
+}
+
+fn default_help_label(ctx: &ClosureCtx<'_>) -> String {
+    if let Some(catalog) = ctx.catalog() {
+        let resolved = catalog.message(ctx.locale(), "fly-help");
+        if resolved != "fly-help" {
+            return resolved;
+        }
+    }
+    match ctx
+        .locale()
+        .as_str()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("en")
+    {
+        "zh" => "帮助".to_owned(),
+        "hi" => "सहायता".to_owned(),
+        _ => "Help".to_owned(),
     }
 }
 

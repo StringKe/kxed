@@ -1,9 +1,13 @@
 //! 顶栏时区切换器配置与会话存储：支持置顶常用时区、事件切换与持久化。
 
 use super::{ViewerTimezone, ACTION_SET_TIMEZONE, TIMEZONE_COOKIE};
+use crate::fly::i18n;
 use crate::fly::panel::defaults::PanelDefaults;
 use crate::sdui::panel::{TimezoneChoice, TimezoneSwitch};
-use crate::sdui::{ComponentEvent, ComponentFuture, ComponentOperation, Html, Viewer};
+use crate::sdui::{
+    ComponentEvent, ComponentFuture, ComponentOperation, Html, MessageArg, RenderCtx, SchemaRender,
+    Viewer,
+};
 use percent_encoding::percent_decode_str;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -203,14 +207,29 @@ impl TimezoneSwitcher {
         Some(tz)
     }
 
-    pub(in crate::fly::panel) fn render(&self, current: &ViewerTimezone) -> Html {
+    pub(in crate::fly::panel) fn render(
+        &self,
+        ctx: &RenderCtx<'_>,
+        current: &ViewerTimezone,
+    ) -> Html {
+        let display = self
+            .options
+            .iter()
+            .find(|opt| opt.iana() == current.as_str())
+            .map_or(current.as_str(), TimezoneChoice::label);
+        let aria = i18n::text(
+            ctx,
+            "fly-timezone-switch-current",
+            &[("timezone", MessageArg::from(display))],
+        );
         let mut switch = TimezoneSwitch::make(current.as_str(), self.options.clone())
             .action(ACTION_SET_TIMEZONE)
-            .cookie_name(&self.cookie_name);
+            .cookie_name(&self.cookie_name)
+            .aria_label(aria);
         if self.show_clock {
             switch = switch.clock_text(ViewerTimezone::format_clock_hm(SystemTime::now()));
         }
-        switch.render()
+        ctx.render(switch)
     }
 }
 

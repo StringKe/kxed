@@ -1,3 +1,4 @@
+use crate::i18n::config::LocaleNegotiation;
 use crate::i18n::request::negotiation_inputs;
 use kxed_core::{validation_message_key, FieldViolation, ValidationMessages, CUSTOM_RULE};
 use kxed_i18n::{Catalog, I18n, Locale, LocaleInputs, MessageArg};
@@ -33,16 +34,20 @@ fn builtin() -> &'static Catalog {
 }
 
 /// `Valid<..>` 的字段文案按请求协商出的语言查 `validation-<rule>--<field>` 与 `validation-<rule>`；都没有时保留 garde 的英文原文。
-pub(crate) fn validation_messages(i18n: Arc<I18n>, cookie_name: String) -> ValidationMessages {
+pub(crate) fn validation_messages(
+    i18n: Arc<I18n>,
+    cookie_name: String,
+    negotiation: LocaleNegotiation,
+) -> ValidationMessages {
     builtin();
     ValidationMessages::new(move |headers, violations| {
         let (cookie, accept_language) = negotiation_inputs(headers, &cookie_name);
-        let locale = i18n.negotiate(LocaleInputs {
+        let locale = i18n.negotiate(negotiation.filter_inputs(LocaleInputs {
             path: None,
             cookie: cookie.as_deref(),
             viewer: None,
             accept_language: accept_language.as_deref(),
-        });
+        }));
         let requested = Requested {
             i18n: &i18n,
             locale: &locale,

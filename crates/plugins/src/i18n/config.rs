@@ -1,11 +1,42 @@
 use kxed_core::{ConfigError, ConfigSection};
-use kxed_i18n::Locale;
-use serde::Deserialize;
+use kxed_i18n::{Locale, LocaleInputs};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 #[cfg(feature = "i18n-db")]
 use std::time::Duration;
+
+/// 请求语言协商策略：控制未显式指定语言时是否采信浏览器 `Accept-Language` 请求头。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LocaleNegotiation {
+    /// 默认（向后兼容）：路径/Query > 显式 Cookie > 用户偏好 > `Accept-Language` > `default_locale`。
+    #[default]
+    AcceptLanguage,
+    /// 默认语言优先：路径/Query > 显式 Cookie > 用户偏好 > `default_locale`，忽略 `Accept-Language`。
+    DefaultFirst,
+    /// 仅显式覆写：仅认路径/Query 与显式 Cookie，忽略用户偏好与 `Accept-Language`，未命中时严格使用 `default_locale`。
+    ExplicitOnly,
+}
+
+impl LocaleNegotiation {
+    /// 按当前协商策略裁剪请求输入。
+    pub const fn filter_inputs<'a>(self, inputs: LocaleInputs<'a>) -> LocaleInputs<'a> {
+        match self {
+            Self::AcceptLanguage => inputs,
+            Self::DefaultFirst => LocaleInputs {
+                accept_language: None,
+                ..inputs
+            },
+            Self::ExplicitOnly => LocaleInputs {
+                viewer: None,
+                accept_language: None,
+                ..inputs
+            },
+        }
+    }
+}
 
 /// `i18n.sites.<catalog>`：按站点词库域声明的独立 FTL 目录，未命中的 key 自动回退全局词库。
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -64,6 +95,10 @@ pub struct I18nConfig {
     /// 显式覆盖语言偏好 Cookie 名；未配置时自动按 `app.slug` 派生 `<slug>_locale`，无 slug 时使用 `kxed_locale`。
     #[serde(default)]
     pub cookie_name: Option<String>,
+    /// 语言协商策略（`accept_language` | `default_first` | `explicit_only`），默认 `accept_language` 保持向后兼容。
+    /// 设为 `default_first` 或 `explicit_only` 时忽略 `Accept-Language`，防止英文浏览器把中文后台切回英语。
+    #[serde(default)]
+    pub negotiation: LocaleNegotiation,
     /// 开发态监听 `.ftl` 文件变更并原子热重载词库（默认 `false`；仅建议在本地开发开启）。
     #[serde(default)]
     pub auto_reload: bool,
@@ -93,6 +128,7 @@ impl ConfigSection for I18nConfig {
                 "default_locale": "en",
                 "supported": ["en"],
                 "cookie_name": null,
+                "negotiation": "accept_language",
                 "auto_reload": false,
                 "db": { "refresh_interval": "60s" },
                 "sites": {}
@@ -105,6 +141,7 @@ impl ConfigSection for I18nConfig {
                 "default_locale": "en",
                 "supported": ["en"],
                 "cookie_name": null,
+                "negotiation": "accept_language",
                 "auto_reload": false,
                 "sites": {}
             })

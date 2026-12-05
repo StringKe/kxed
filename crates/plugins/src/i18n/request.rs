@@ -1,3 +1,4 @@
+use crate::i18n::setup::LanguageSetup;
 use crate::i18n::sites::{lookup_layered_message, resolve_site_locale};
 use axum::extract::FromRequestParts;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
@@ -7,77 +8,11 @@ use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponseParts, ResponseParts};
 use kxed_core::{AppCtx, AppErr, RequestScheme, SitePolicy};
 use kxed_i18n::{
-    cookie_locale_named, locale_set_cookie_named, negotiate, Catalog, I18n, Language, Locale,
+    cookie_locale_named, locale_set_cookie_named, negotiate, Catalog, Language, Locale,
     LocaleInputs, MessageArg, PageLanguage, TextDirection, LOCALE_COOKIE,
 };
-use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::sync::Arc;
-
-/// 请求语言的协商设置：`i18n.default_locale`、`i18n.supported` 与取文案的目录。`I18nPlugin` 在 start 时按 `i18n.dir` 的目录提供它；没有注册 `I18nPlugin` 时由 `LivecellPlugin` 按页面目录提供，同一个应用里只有一份，API 与页面因此协商出同一种语言。
-#[derive(Debug)]
-pub struct LanguageSetup {
-    default: Locale,
-    supported: Vec<Locale>,
-    catalog: Option<Arc<Catalog>>,
-    site_catalogs: BTreeMap<String, Arc<Catalog>>,
-    cookie_name: String,
-}
-
-impl LanguageSetup {
-    pub fn new(default: Locale, supported: Vec<Locale>, catalog: Option<Arc<Catalog>>) -> Self {
-        Self {
-            default,
-            supported,
-            catalog,
-            site_catalogs: BTreeMap::new(),
-            cookie_name: LOCALE_COOKIE.to_owned(),
-        }
-    }
-
-    #[must_use]
-    pub fn with_cookie_name(mut self, name: impl Into<String>) -> Self {
-        self.cookie_name = name.into();
-        self
-    }
-
-    /// 绑定按站点词库域索引的分层词库表（由 `I18nPlugin` 在启动时注入）。
-    #[must_use]
-    pub fn with_site_catalogs(mut self, catalogs: BTreeMap<String, Arc<Catalog>>) -> Self {
-        self.site_catalogs = catalogs;
-        self
-    }
-
-    pub fn site_catalog(&self, name: &str) -> Option<Arc<Catalog>> {
-        self.site_catalogs.get(name).cloned()
-    }
-
-    pub fn cookie_name(&self) -> &str {
-        &self.cookie_name
-    }
-
-    pub fn default_locale(&self) -> &Locale {
-        &self.default
-    }
-
-    pub fn supported(&self) -> &[Locale] {
-        &self.supported
-    }
-
-    pub fn negotiate(&self, inputs: LocaleInputs<'_>) -> Locale {
-        negotiate(inputs, &self.supported, &self.default)
-    }
-}
-
-impl From<&I18n> for LanguageSetup {
-    fn from(i18n: &I18n) -> Self {
-        Self::new(
-            i18n.default_locale().clone(),
-            i18n.supported().to_vec(),
-            Some(i18n.shared_catalog()),
-        )
-    }
-}
 
 /// handler 参数：按路径语言前缀（`SitePolicy::locale`）、`kxed_locale` cookie 与 `Accept-Language` 在 `i18n.supported` 里协商出的语言，带应用目录。
 /// 取文案写 `language.t(key)`，交给收 `&impl PageLanguage` 的方法时传 `&language`；账户里存了语言偏好时用 [`RequestLanguage::prefer`] 重新协商。
@@ -157,7 +92,7 @@ impl RequestLanguage {
         }
     }
 
-    /// 偏好排在路径语言与 cookie 之后、请求头之前。
+    /// 偏好排在路径语言与 cookie 之后、请求头之前；按 `i18n.negotiation` 裁剪 `viewer` 与 `Accept-Language`。
     #[must_use]
     pub fn prefer(mut self, viewer: Option<&str>) -> Self {
         let supported = self
@@ -168,16 +103,13 @@ impl RequestLanguage {
             .site_default
             .as_ref()
             .unwrap_or_else(|| self.setup.default_locale());
-        let locale = negotiate(
-            LocaleInputs {
-                path: self.path.as_deref(),
-                cookie: self.cookie.as_deref(),
-                viewer,
-                accept_language: self.accept_language.as_deref(),
-            },
-            supported,
-            default,
-        );
+        let inputs = self.setup.negotiation().filter_inputs(LocaleInputs {
+            path: self.path.as_deref(),
+            cookie: self.cookie.as_deref(),
+            viewer,
+            accept_language: self.accept_language.as_deref(),
+        });
+        let locale = negotiate(inputs, supported, default);
         self.language = Language::new(locale, self.language.shared_catalog());
         self
     }
@@ -209,21 +141,21 @@ impl RequestLanguage {
         headers: &HeaderMap,
         policy: Option<&SitePolicy>,
     ) -> Self {
-        Self::negotiate_with_policy_and_scheme(setup, headers, policy, false)
+        Self::negotiate_with_request(setup, headers, None, policy, false)
     }
 
-    fn negotiate_with_policy_and_scheme(
+    fn negotiate_with_request(
         setup: Arc<LanguageSetup>,
         headers: &HeaderMap,
+        query: Option<&str>,
         policy: Option<&SitePolicy>,
         is_https: bool,
     ) -> Self {
         let (cookie, accept_language) = negotiation_inputs(headers, setup.cookie_name());
-        let (path, site_supported, site_default) = resolve_site_locale(&setup, policy);
+        let (site_path, site_supported, site_default) = resolve_site_locale(&setup, policy);
+        let path = site_path.or_else(|| query_locale(query));
         let catalog_name = policy.and_then(|p| p.locale.catalog.clone());
-        let site_catalog = catalog_name
-            .as_deref()
-            .and_then(|name| setup.site_catalog(name));
+        let site_catalog = catalog_name.as_deref().and_then(|n| setup.site_catalog(n));
         let catalog = setup.catalog.clone();
         Self {
             language: Language::new(Locale::default(), catalog),
@@ -239,6 +171,14 @@ impl RequestLanguage {
         }
         .prefer(None)
     }
+}
+
+fn query_locale(query: Option<&str>) -> Option<String> {
+    query?.split('&').find_map(|pair| {
+        let (key, val) = pair.split_once('=')?;
+        let trimmed = val.trim();
+        (key == "locale" && !trimmed.is_empty()).then(|| trimmed.to_owned())
+    })
 }
 
 /// 请求头里的语言 cookie 与 `Accept-Language`，`RequestLanguage` 与校验文案的改写共用。
@@ -340,9 +280,10 @@ impl<S: Send + Sync> FromRequestParts<S> for RequestLanguage {
             .require_state::<LanguageSetup>()?;
         let policy = SitePolicy::from_extensions(&parts.extensions).map(Arc::as_ref);
         let is_https = detect_https(parts);
-        Ok(Self::negotiate_with_policy_and_scheme(
+        Ok(Self::negotiate_with_request(
             setup,
             &parts.headers,
+            parts.uri.query(),
             policy,
             is_https,
         ))

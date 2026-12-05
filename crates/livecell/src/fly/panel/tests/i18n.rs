@@ -1,7 +1,7 @@
 //! Panel 的目录：与 `LivecellPlugin::with_messages` 同一种装法，装下内置与应用 FTL 的全部语言，页面按 mount 协商出的 locale 渲染。
 
 use super::{counters, Access};
-use crate::fly::panel::Panel;
+use crate::fly::panel::{LocaleSwitcher, Panel};
 use crate::fly::resource::tests::support::Notes;
 use crate::fly::{ResourceAccess, ACTION_DELETE, ACTION_SAVE};
 use crate::sdui::i18n::Builtin;
@@ -273,4 +273,41 @@ async fn a_denied_panel_explains_itself_in_the_negotiated_locale() {
         Err(MountError::Component(error))
             if error.kind() == LiveErrorKind::Forbidden && error.message() == "无权访问此后台"
     ));
+}
+
+#[tokio::test]
+async fn panel_locale_switcher_renders_current_short_label_and_cookie_metadata() {
+    let viewer = Viewer::authenticated("alice");
+    let notes = Notes::seed();
+    notes.require_viewer(viewer.clone());
+    let runtime = LivecellRuntime::default();
+    let catalog = catalog_with(&[]);
+    let supported = catalog.locales();
+    panel()
+        .locale_switcher(LocaleSwitcher::new().app_slug("ops"))
+        .resource(notes)
+        .register(&runtime)
+        .unwrap();
+    runtime.i18n(catalog, zh(), supported).unwrap();
+
+    let zh_page = runtime
+        .mount_localized("/admin/notes", None, viewer.clone(), None, zh())
+        .await
+        .unwrap();
+    let zh_html = zh_page.html.__rendered();
+    assert!(zh_html.contains("kxed-locale-switch-trigger"), "{zh_html}");
+    assert!(zh_html.contains(">中文<"), "{zh_html}");
+    assert!(zh_html.contains("语言：简体中文"), "{zh_html}");
+    assert!(
+        zh_html.contains("data-kxed-locale-cookie=\"ops_locale\""),
+        "{zh_html}"
+    );
+
+    let en_page = runtime
+        .mount_localized("/admin/notes", None, viewer, None, Locale::en())
+        .await
+        .unwrap();
+    let en_html = en_page.html.__rendered();
+    assert!(en_html.contains(">EN<"), "{en_html}");
+    assert!(en_html.contains("Language: English"), "{en_html}");
 }

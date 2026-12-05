@@ -4,6 +4,7 @@
 mod brand;
 mod breadcrumb;
 mod layout;
+mod locale_switch;
 mod mode;
 pub mod navigation;
 mod page_header;
@@ -20,6 +21,7 @@ mod width;
 pub use brand::Brand;
 pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
 pub use layout::PanelLayout;
+pub use locale_switch::{LocaleChoice, LocaleSwitch};
 pub use mode::NavigationMode;
 pub use navigation::{
     navigation_access, navigation_badge_html, navigation_badge_name_html,

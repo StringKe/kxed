@@ -437,3 +437,25 @@ fly-api-tokens-revoke-confirm-action = 确认吊销
 fly-api-tokens-manage = 管理 API 令牌
 fly-api-tokens-profile-note = 为 MCP 客户端与自动化集成创建最小权限的个人 API 令牌。
 fly-api-tokens-back-to-account = 返回账户页
+
+## 顶栏切换器、帮助与列表/操作体验
+
+fly-locale-switch = 切换语言
+fly-locale-switch-current = 语言：{ $locale }
+fly-timezone-switch = 时区
+fly-timezone-switch-current = 时区：{ $timezone }
+fly-help = 帮助
+fly-filter-tabs-all = 全部
+fly-filter-no-match = 没有匹配的记录
+fly-filter-clear = 清除筛选
+fly-pagination-previous = 上一页
+fly-pagination-next = 下一页
+fly-range-today = 今天
+fly-range-yesterday = 昨天
+fly-range-last-7-days = 近 7 天
+fly-range-last-30-days = 近 30 天
+fly-range-this-month = 本月
+fly-range-last-month = 上月
+fly-operation-confirm-heading = 执行这个操作？
+fly-operation-confirm-action = 确认执行
+fly-operation-done = 操作已完成

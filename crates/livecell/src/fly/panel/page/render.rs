@@ -93,7 +93,7 @@ impl PanelPage {
                 self.shared
                     .timezone_switcher
                     .as_ref()
-                    .map(|switcher| switcher.render(&self.timezone)),
+                    .map(|switcher| switcher.render(&ctx, &self.timezone)),
             );
             live.extend(self.inbox.as_ref().map(|inbox| inbox.render(&ctx)));
         }
@@ -196,6 +196,9 @@ impl Shell<'_> {
         if let Some(topbar) = topbar {
             for item in self.live.into_iter().flatten() {
                 layout = layout.topbar_end(item);
+            }
+            if let Some(switcher) = &self.shared.locale_switcher {
+                layout = layout.topbar_end(switcher.render(ctx));
             }
             for item in &self.shared.topbar_items {
                 layout = layout.topbar_end(item(ctx, &topbar));

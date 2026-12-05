@@ -45,6 +45,7 @@ impl TimezoneChoice {
 pub struct TimezoneSwitch {
     current: String,
     clock_text: Option<String>,
+    aria_label: Option<String>,
     action: String,
     cookie_name: String,
     options: Vec<TimezoneChoice>,
@@ -58,6 +59,7 @@ impl TimezoneSwitch {
         Self {
             current: current.into(),
             clock_text: None,
+            aria_label: None,
             action: "$panel.set_timezone".to_owned(),
             cookie_name: "kxed_tz".to_owned(),
             options: options.into_iter().collect(),
@@ -66,6 +68,11 @@ impl TimezoneSwitch {
 
     pub fn clock_text(mut self, text: impl Into<String>) -> Self {
         self.clock_text = Some(text.into());
+        self
+    }
+
+    pub fn aria_label(mut self, label: impl Into<String>) -> Self {
+        self.aria_label = Some(label.into());
         self
     }
 
@@ -83,7 +90,7 @@ impl TimezoneSwitch {
         self.render_with_context(&ClosureCtx::empty())
     }
 
-    pub(crate) fn render_with_context(&self, _ctx: &ClosureCtx<'_>) -> Html {
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         if self.options.is_empty() {
             return Html::default();
         }
@@ -93,11 +100,15 @@ impl TimezoneSwitch {
             .iter()
             .find(|opt| opt.iana == self.current)
             .map_or(self.current.as_str(), |opt| opt.label.as_str());
+        let aria = self
+            .aria_label
+            .clone()
+            .unwrap_or_else(|| localized_timezone_label(ctx, current_label));
 
         let mut trigger = dropdown::trigger(
             HtmlButton::new()
                 .class("kxed-timezone-switch-trigger")
-                .aria("label", format!("Timezone: {current_label}"))
+                .aria("label", &aria)
                 .attr("title", current_label),
             &ids,
         )
@@ -194,6 +205,20 @@ impl TimezoneSwitch {
 impl SchemaComponent for TimezoneSwitch {
     fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         self.render_with_context(ctx)
+    }
+}
+
+fn localized_timezone_label(ctx: &ClosureCtx<'_>, current: &str) -> String {
+    match ctx
+        .locale()
+        .as_str()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("en")
+    {
+        "zh" => format!("时区：{current}"),
+        "hi" => format!("समय क्षेत्र: {current}"),
+        _ => format!("Timezone: {current}"),
     }
 }
 

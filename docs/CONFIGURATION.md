@@ -815,6 +815,7 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `i18n.dir` | `locales`；存放 `<locale>/*.ftl` 翻译文件的根目录（仅注册 `I18nPlugin` 时生效；只用 `LivecellPlugin` 时请勿配置此项，改用 `with_messages`），集群内必须一致 |
 | `i18n.default_locale` | `en`；请求语言未命中支持列表时的回退默认语言，集群内必须一致 |
 | `i18n.supported` | `["en"]`；全应用统一支持的语言标签列表（必须包含 `default_locale`），集群内必须一致 |
+| `i18n.negotiation` | `"accept_language"`；语言协商策略：`accept_language`（默认，向后兼容）、`default_first`（忽略 `Accept-Language`，仅认路径/Query、Cookie 与用户偏好，否则回退 `default_locale`）或 `explicit_only`（仅认路径/Query 与显式 Cookie，否则严格使用 `default_locale`） |
 
 **复制状态机与共识插件（feature `consensus`，见 [`crates/plugins/docs/CONSENSUS.md`](../crates/plugins/docs/CONSENSUS.md)）：**
 

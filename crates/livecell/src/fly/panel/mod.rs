@@ -7,6 +7,7 @@ mod defaults;
 mod frame;
 mod label;
 mod layout;
+mod locale;
 mod navigation;
 mod not_found;
 mod notifications;
@@ -27,6 +28,7 @@ pub use defaults::{PaginationMode, PanelDefaults, PanelTableDensity};
 pub(crate) use frame::{FrameVisit, PanelFrame, PanelFramer};
 pub use label::{IntoLabel, Label};
 pub use layout::Layout;
+pub use locale::LocaleSwitcher;
 pub use notifications::{PanelNotification, PanelNotificationPage, PanelNotificationSource};
 pub use timezone::{
     MemoryTimezoneStore, TimezoneError, TimezoneStore, TimezoneSwitcher, ViewerTimezone,
@@ -86,6 +88,7 @@ struct Shared {
     groups: Vec<Label>,
     clusters: Vec<cluster::ClusterMeta>,
     defaults: PanelDefaults,
+    locale_switcher: Option<LocaleSwitcher>,
     timezone_switcher: Option<TimezoneSwitcher>,
     layout: Layout,
     deadlines: Deadlines,
@@ -144,6 +147,7 @@ impl Panel {
                 groups: Vec::new(),
                 clusters: Vec::new(),
                 defaults: PanelDefaults::new(),
+                locale_switcher: None,
                 timezone_switcher: None,
                 layout: Layout::side(),
                 deadlines: Deadlines {

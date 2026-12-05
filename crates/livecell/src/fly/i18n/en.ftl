@@ -449,3 +449,25 @@ fly-api-tokens-revoke-confirm-action = Confirm revoke
 fly-api-tokens-manage = Manage API tokens
 fly-api-tokens-profile-note = Create scoped personal API tokens for MCP clients and automated integrations.
 fly-api-tokens-back-to-account = Back to account
+
+## Topbar switchers, help and table/operation UX
+
+fly-locale-switch = Language
+fly-locale-switch-current = Language: { $locale }
+fly-timezone-switch = Timezone
+fly-timezone-switch-current = Timezone: { $timezone }
+fly-help = Help
+fly-filter-tabs-all = All
+fly-filter-no-match = No matching records
+fly-filter-clear = Clear filters
+fly-pagination-previous = Previous
+fly-pagination-next = Next
+fly-range-today = Today
+fly-range-yesterday = Yesterday
+fly-range-last-7-days = Last 7 days
+fly-range-last-30-days = Last 30 days
+fly-range-this-month = This month
+fly-range-last-month = Last month
+fly-operation-confirm-heading = Run this action?
+fly-operation-confirm-action = Confirm
+fly-operation-done = Action completed
