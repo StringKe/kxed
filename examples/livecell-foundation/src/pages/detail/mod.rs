@@ -10,11 +10,12 @@ use kxed::serde_json::{json, Value};
 use std::sync::Arc;
 
 /// 自定义色画在图形上而不是文字上：单一色值无法在亮暗两套底色上都达到文字 4.5 的对比度。
-const SHIPPED_ICON: &str = concat!(
-    "<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" aria-hidden=\"true\">",
-    "<path d=\"M3 8.5l3 3 7-7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>",
-    "<span class=\"kxed-sr-only\">shipped</span>"
-);
+fn shipped_icon() -> Html {
+    Html::fragment([
+        kxed::plugins::livecell::sdui::icons::check(),
+        Html::dangerously_from_raw("<span class=\"kxed-sr-only\">shipped</span>"),
+    ])
+}
 
 /// 订单金额按美元存储，详情条目与仪表盘统计卡都写成带千分位与两位小数的 `$1,200.00`。
 const CURRENCY: &str = "$";
@@ -82,7 +83,7 @@ impl DetailPage {
             )
             .entry(
                 IconEntry::make("status")
-                    .icon("shipped", Html::dangerously_from_raw(SHIPPED_ICON))
+                    .icon("shipped", shipped_icon())
                     .color("shipped", "#16a34a")
                     .fallback(Html::text("pending"))
                     .inline(),

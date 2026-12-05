@@ -269,15 +269,15 @@ fn search_input(
 
 /// 移动按钮默认禁用，插件在对侧栏有勾选项时才放开，没有脚本时不会发出空移动。
 fn move_button(to: Side, label: &str, interactive: bool) -> HtmlButton {
-    let symbol = match to {
-        Side::Target => "›",
-        Side::Source => "‹",
+    let icon = match to {
+        Side::Target => crate::sdui::icons::chevron_right(),
+        Side::Source => crate::sdui::icons::chevron_left(),
     };
     let mut button = HtmlButton::new()
         .r#type("button")
         .aria("label", label)
         .disabled()
-        .child(Html::text(symbol));
+        .child(icon);
     if interactive {
         button = button.data("kxed-transfer-move", to.token());
     }

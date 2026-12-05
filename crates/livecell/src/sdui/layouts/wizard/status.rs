@@ -2,7 +2,7 @@
 
 use super::Progress;
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
-use crate::sdui::{Html, HtmlElement, ToHtml};
+use crate::sdui::Html;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StepStatus {
@@ -25,19 +25,7 @@ impl StepStatus {
 
 /// 已完成步骤的序号位换成对勾，读者不必靠填充色分辨完成与进行中。
 pub(super) fn finish_icon() -> Html {
-    HtmlElement::new("svg")
-        .attr("xmlns", "http://www.w3.org/2000/svg")
-        .attr("viewBox", "0 0 16 16")
-        .attr("width", "1em")
-        .attr("height", "1em")
-        .attr("fill", "none")
-        .attr("stroke", "currentColor")
-        .attr("stroke-width", "2")
-        .attr("stroke-linecap", "round")
-        .attr("stroke-linejoin", "round")
-        .aria("hidden", "true")
-        .child(HtmlElement::new("path").attr("d", "M3.5 8.5 6.5 11.5 12.5 4.5"))
-        .to_html()
+    crate::sdui::icons::check()
 }
 
 impl<F> IntoClosure<StepStatus> for F

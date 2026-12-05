@@ -4,7 +4,7 @@ use super::feedback_style;
 use crate::sdui::schema::{
     Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaComponent, SchemaSource,
 };
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlElement, HtmlP, ToHtml};
+use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlP, ToHtml};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AlertKind {
@@ -206,29 +206,12 @@ impl SchemaComponent for Alert {
     }
 }
 
-/// 默认图标：实心圆加一个反白笔画，颜色取语义色。
+/// 默认图标：统一使用 `sdui::icons` 的语义线性图标，颜色随当前角色色渲染。
 fn glyph(kind: AlertKind) -> Html {
-    let mark = match kind {
-        AlertKind::Success => "M7.5 12.5 l3 3 l6 -7",
-        AlertKind::Info => "M12 11 V17 M12 7.5 V8",
-        AlertKind::Warning => "M12 7 V13 M12 16.5 V17",
-        AlertKind::Error => "M9 9 L15 15 M15 9 L9 15",
-    };
-    HtmlElement::new("svg")
-        .attr("xmlns", "http://www.w3.org/2000/svg")
-        .attr("viewBox", "0 0 24 24")
-        .attr("focusable", "false")
-        .child(
-            HtmlElement::new("circle")
-                .class("kxed-alert-glyph-disc")
-                .attr("cx", "12")
-                .attr("cy", "12")
-                .attr("r", "10"),
-        )
-        .child(
-            HtmlElement::new("path")
-                .class("kxed-alert-glyph-mark")
-                .attr("d", mark),
-        )
-        .to_html()
+    match kind {
+        AlertKind::Success => crate::sdui::icons::check_circle(),
+        AlertKind::Info => crate::sdui::icons::info(),
+        AlertKind::Warning => crate::sdui::icons::alert_triangle(),
+        AlertKind::Error => crate::sdui::icons::x_circle(),
+    }
 }

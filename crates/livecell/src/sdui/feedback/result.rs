@@ -4,9 +4,7 @@ use super::{feedback_style, illustration};
 use crate::sdui::schema::{
     Closure, ClosureCtx, Color, IntoClosure, IntoSchema, SchemaComponent, SchemaSource,
 };
-use crate::sdui::{
-    Html, HtmlDiv, HtmlElement, HtmlH1, HtmlH2, HtmlP, HtmlSection, HtmlSpan, ToHtml,
-};
+use crate::sdui::{Html, HtmlDiv, HtmlH1, HtmlH2, HtmlP, HtmlSection, HtmlSpan, ToHtml};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ResultStatus {
@@ -255,28 +253,12 @@ impl SchemaComponent for ResultView {
     }
 }
 
-/// 四种语义结论的默认图形：圆圈加一个笔画，颜色取语义色 `currentcolor`。
+/// 四种语义结论的默认图形：统一使用 `sdui::icons` 的语义线性图标，颜色取 `currentColor`。
 fn glyph(status: ResultStatus) -> Html {
-    let mark = match status {
-        ResultStatus::Success => "M15 25 l7 7 l12 -14",
-        ResultStatus::Error => "M17 17 L31 31 M31 17 L17 31",
-        ResultStatus::Info => "M24 21 V34 M24 14 V15",
-        _ => "M24 13 V27 M24 33 V34",
-    };
-    HtmlElement::new("svg")
-        .attr("xmlns", "http://www.w3.org/2000/svg")
-        .attr("viewBox", "0 0 48 48")
-        .attr("fill", "none")
-        .attr("stroke", "currentcolor")
-        .attr("stroke-width", "3")
-        .attr("stroke-linecap", "round")
-        .attr("stroke-linejoin", "round")
-        .child(
-            HtmlElement::new("circle")
-                .attr("cx", "24")
-                .attr("cy", "24")
-                .attr("r", "21"),
-        )
-        .child(HtmlElement::new("path").attr("d", mark))
-        .to_html()
+    match status {
+        ResultStatus::Success => crate::sdui::icons::check_circle(),
+        ResultStatus::Error => crate::sdui::icons::x_circle(),
+        ResultStatus::Info => crate::sdui::icons::info(),
+        _ => crate::sdui::icons::alert_triangle(),
+    }
 }

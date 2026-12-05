@@ -168,6 +168,8 @@
 }
 
 .kxed-cascader-chevron {
+  display: inline-flex;
+  align-items: center;
   margin-inline-start: auto;
   color: var(--kxed-muted);
 }

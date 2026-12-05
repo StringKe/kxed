@@ -198,7 +198,7 @@ fn option(
             HtmlSpan::new()
                 .class(CHEVRON.default_classes())
                 .attr("aria-hidden", "true")
-                .child(Html::text("›")),
+                .child(crate::sdui::icons::chevron_right()),
         );
     }
     item.to_html()

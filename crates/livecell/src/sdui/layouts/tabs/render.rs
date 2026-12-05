@@ -79,7 +79,7 @@ impl Tabs {
                     .child(
                         HtmlSpan::new()
                             .aria("hidden", "true")
-                            .child(Html::text("+")),
+                            .child(crate::sdui::icons::plus()),
                     ),
             );
         }

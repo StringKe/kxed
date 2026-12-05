@@ -37,6 +37,10 @@ const ZAP_BODY: &str = r#"<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 
 const GRID_BODY: &str = r#"<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>"#;
 const LIST_BODY: &str = r#"<line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/>"#;
 const TABLE_BODY: &str = r#"<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>"#;
+const RECEIPT_BODY: &str = r#"<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>"#;
+const TRUCK_BODY: &str = r#"<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>"#;
+const TICKET_BODY: &str = r#"<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/>"#;
+const CIRCLE_BODY: &str = r#"<circle cx="12" cy="12" r="10"/>"#;
 
 pub fn user() -> Html {
     render(USER_BODY)
@@ -125,6 +129,18 @@ pub fn list() -> Html {
 pub fn table() -> Html {
     render(TABLE_BODY)
 }
+pub fn receipt() -> Html {
+    render(RECEIPT_BODY)
+}
+pub fn truck() -> Html {
+    render(TRUCK_BODY)
+}
+pub fn ticket() -> Html {
+    render(TICKET_BODY)
+}
+pub fn circle() -> Html {
+    render(CIRCLE_BODY)
+}
 
 pub(super) fn lookup(name: &str) -> Option<&'static str> {
     Some(match name {
@@ -157,6 +173,10 @@ pub(super) fn lookup(name: &str) -> Option<&'static str> {
         "grid" => GRID_BODY,
         "list" => LIST_BODY,
         "table" => TABLE_BODY,
+        "receipt" => RECEIPT_BODY,
+        "truck" => TRUCK_BODY,
+        "ticket" => TICKET_BODY,
+        "circle" => CIRCLE_BODY,
         _ => return None,
     })
 }

@@ -256,18 +256,6 @@
   height: 100%;
 }
 
-.kxed-alert-glyph-disc {
-  fill: currentcolor;
-}
-
-.kxed-alert-glyph-mark {
-  fill: none;
-  stroke: var(--kxed-surface);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .kxed-alert-body {
   display: grid;
   flex: 1;

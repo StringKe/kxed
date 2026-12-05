@@ -118,7 +118,7 @@ impl HelpAction {
                     .class("kxed-modal-close")
                     .aria("label", &close_label)
                     .attr("x-on:click", "dismiss()")
-                    .child(Html::text("×")),
+                    .child(crate::sdui::icons::x()),
             );
 
         let panel = HtmlDiv::new()
