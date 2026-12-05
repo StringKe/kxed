@@ -5,6 +5,7 @@ use serde_json::Value;
 
 /// `ActionSet` 收入的触发方式：按钮式 `Action`（可带 modal）或行内 `Popconfirm`，两者都要先 `.run(procedure)`。
 #[derive(Clone)]
+#[allow(clippy::large_enum_variant)]
 pub enum ActionTrigger {
     Action(Action),
     Popconfirm(Popconfirm),

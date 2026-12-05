@@ -22,11 +22,13 @@ pub trait AsyncExportSink: Send + Sync + 'static {
     ) -> ComponentFuture<'a, Result<StoredExport, String>>;
 }
 
+type StoredObject = (String, Vec<u8>);
+
 /// 内存对象存储实现：用于本地开发与测试验证异步导出产物与下载链接。
 #[derive(Clone)]
 pub struct MemoryExportSink {
     base_url: String,
-    objects: Arc<Mutex<BTreeMap<String, (String, Vec<u8>)>>>,
+    objects: Arc<Mutex<BTreeMap<String, StoredObject>>>,
 }
 
 impl MemoryExportSink {

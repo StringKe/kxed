@@ -52,6 +52,7 @@ pub(super) fn initial_month(range: &DateRange) -> CivilMonth {
         .unwrap_or_else(|| CivilMonth::of(civil::today_utc()))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn panel(
     ctx: &ClosureCtx<'_>,
     panel_id: &str,

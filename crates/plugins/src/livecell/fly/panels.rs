@@ -43,7 +43,7 @@ pub(super) async fn run_panels_ctx(
         let _ = plugin.accounts.uninstall();
         if let Some(guard) = plugin.bound_guard.take() {
             if let Ok(service) = plugin.accounts.service() {
-                let _ = service.clear_guard(&guard);
+                service.clear_guard(&guard);
             }
         }
     }

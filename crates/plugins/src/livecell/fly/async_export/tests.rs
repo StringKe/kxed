@@ -153,10 +153,12 @@ async fn async_export_failure_notifies_operator_without_download_url() {
     assert_eq!(page.notifications.len(), 1);
     assert!(page.notifications[0].url.is_none());
 
-    let recorded = audits.lock().unwrap();
-    assert_eq!(recorded.len(), 1);
-    assert!(!recorded[0].succeeded);
-    assert!(recorded[0].error.is_some());
+    {
+        let recorded = audits.lock().unwrap();
+        assert_eq!(recorded.len(), 1);
+        assert!(!recorded[0].succeeded);
+        assert!(recorded[0].error.is_some());
+    }
 
     let marked = inbox.mark_all_read(&operator).await.unwrap();
     assert_eq!(marked, 1);

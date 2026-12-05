@@ -100,6 +100,7 @@ impl BooleanColumn {
     }
 
     /// 切换为内置简洁 SVG 图标模式（绿勾 / 灰叉），仍通过 `aria-label` 与 `title` 保留语义文案。
+    #[allow(clippy::wrong_self_convention)]
     pub fn as_icon(mut self) -> Self {
         self.as_icon = true;
         self

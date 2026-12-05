@@ -9,18 +9,10 @@ use serde_json::json;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+#[derive(Default)]
 struct ContextProbe {
     mounted_density: String,
     mounted_tz: String,
-}
-
-impl Default for ContextProbe {
-    fn default() -> Self {
-        Self {
-            mounted_density: String::new(),
-            mounted_tz: String::new(),
-        }
-    }
 }
 
 impl LiveComponent for ContextProbe {

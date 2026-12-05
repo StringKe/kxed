@@ -97,6 +97,7 @@ impl DateRangeBounds {
     }
 
     /// 起始闭端在展示时区零点的 RFC 3339 时间戳，例如 `2026-03-01T00:00:00+08:00`。
+    #[allow(clippy::wrong_self_convention)]
     pub fn from_rfc3339(&self) -> Option<String> {
         self.from
             .as_deref()
