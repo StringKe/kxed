@@ -101,6 +101,7 @@ mod repetition_tests;
 mod round_commands;
 #[cfg(test)]
 mod round_commands_tests;
+mod rule_globs;
 mod rule_tables;
 #[cfg(test)]
 mod rule_tables_tests;
@@ -138,12 +139,19 @@ use std::path::Path;
 use std::time::Instant;
 pub use tracked::{join, Tracked};
 
-pub fn run() -> Result<()> {
+pub fn run(args: Vec<String>) -> Result<()> {
+    let mut strict_prose = false;
+    for arg in args {
+        match arg.as_str() {
+            "--strict-prose" => strict_prose = true,
+            other => bail!("docs-check accepts only --strict-prose, got `{other}`"),
+        }
+    }
     let started = Instant::now();
     let root = support::workspace_root();
     let tracked = Tracked::from_git(&root)?;
     let known = features::known(&root)?;
-    let failures = check(&root, &tracked, &known)?;
+    let failures = check_with_options(&root, &tracked, &known, strict_prose)?;
     if failures.is_empty() {
         let seconds = started.elapsed().as_secs_f64();
         println!("PASS: docs check ({} rules, {seconds:.1}s)", RULES.len());
@@ -158,8 +166,18 @@ pub fn run() -> Result<()> {
     bail!("docs check found {} problems", failures.len())
 }
 
+#[allow(dead_code)]
 fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec<String>> {
-    steps::run(root, tracked, known)
+    check_with_options(root, tracked, known, true)
+}
+
+fn check_with_options(
+    root: &Path,
+    tracked: &Tracked,
+    known: &BTreeSet<String>,
+    strict_prose: bool,
+) -> Result<Vec<String>> {
+    steps::run(root, tracked, known, strict_prose)
 }
 
 pub fn read(root: &Path, relative: &str) -> Result<String> {

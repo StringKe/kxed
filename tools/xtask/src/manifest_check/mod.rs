@@ -2,14 +2,17 @@
 //! 否则同一个包在各 manifest 里各写一份版本与 feature，升级时漏改一处就分叉。根上没有条目的依赖不作要求。
 //! 同一份 `cargo metadata` 还核对 crate 之间的依赖方向，见 `direction`。
 
+mod about_features;
 mod default_tree;
 mod direction;
 mod driver_storage;
+mod facade_exports;
 mod host_feature;
 mod metadata;
 mod naming;
 #[cfg(test)]
 mod naming_tests;
+mod plugin_migrations;
 #[cfg(test)]
 mod tests;
 pub(crate) mod version;
@@ -54,6 +57,9 @@ pub fn run() -> Result<()> {
     let directions = direction::violations(&direction::packages(&metadata, &root)?);
     let facade = std::fs::read_to_string(root.join("crates/kxed/Cargo.toml"))
         .context("reading crates/kxed/Cargo.toml")?;
+    let about_rs = std::fs::read_to_string(root.join("crates/kxed/src/app/cli/builtin/about.rs"))
+        .context("reading crates/kxed/src/app/cli/builtin/about.rs")?;
+    let about_feats = about_features::violations(&facade, &about_rs)?;
     let storages = driver_storage::violations(&facade)?;
     let names = naming::violations(&tracked_manifests(&root)?)?;
     let hosts = host_feature::violations(&tracked_manifests(&root)?)?;
@@ -62,6 +68,7 @@ pub fn run() -> Result<()> {
     for violation in violations
         .iter()
         .chain(&directions)
+        .chain(&about_feats)
         .chain(&storages)
         .chain(&names)
         .chain(&hosts)
@@ -72,6 +79,7 @@ pub fn run() -> Result<()> {
     }
     if !violations.is_empty()
         || !directions.is_empty()
+        || !about_feats.is_empty()
         || !storages.is_empty()
         || !names.is_empty()
         || !hosts.is_empty()
@@ -79,9 +87,10 @@ pub fn run() -> Result<()> {
         || !versions.is_empty()
     {
         bail!(
-            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/LAYOUT.md; {} facade driver features miss an auth or session storage; {} package, binary or feature names break docs/NAMING.md; {} manifests enable kxed-runtime/procedure-host without being a host adapter; {} default dependency trees hold a patched or optional crate; {} version or crates.io metadata checks failed",
+            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/LAYOUT.md; {} about.rs features drift from crates/kxed/Cargo.toml; {} facade driver features miss an auth or session storage; {} package, binary or feature names break docs/NAMING.md; {} manifests enable kxed-runtime/procedure-host without being a host adapter; {} default dependency trees hold a patched or optional crate; {} version or crates.io metadata checks failed",
             violations.len(),
             directions.len(),
+            about_feats.len(),
             storages.len(),
             names.len(),
             hosts.len(),

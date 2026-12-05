@@ -1,3 +1,4 @@
+use super::sd_notify::SdNotifier;
 use super::start::{aborted_startup, spawn_startup, Startup};
 use super::{App, Running};
 use crate::logging::LogGuard;
@@ -7,6 +8,7 @@ use std::future::Future;
 use std::ops::Deref;
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
+use tokio_util::task::AbortOnDropHandle;
 
 /// 第二个停机信号强制结束进程时的退出码。
 const FORCED_EXIT_CODE: i32 = 1;
@@ -31,6 +33,8 @@ pub fn run_main<T>(main: impl Future<Output = T>) -> T {
 pub struct Supervised {
     running: Running,
     signals: ShutdownSignals,
+    sd_notify: Option<SdNotifier>,
+    watchdog: Option<AbortOnDropHandle<()>>,
     _logs: Option<LogGuard>,
 }
 
@@ -81,7 +85,20 @@ impl App {
                 Startup::Ready(running) => Ok(running),
                 Startup::Aborted(result) => result.and_then(|()| Err(aborted_startup())),
             }) {
-                Ok(running) => Ok(Some(Supervised { running: *running, signals, _logs: logs })),
+                Ok(running) => {
+                    let sd_notify = SdNotifier::from_process_env();
+                    let watchdog = sd_notify.as_ref().and_then(|notifier| {
+                        notifier.notify_ready();
+                        notifier.spawn_watchdog(running.runtime.clone())
+                    });
+                    Ok(Some(Supervised {
+                        running: *running,
+                        signals,
+                        sd_notify,
+                        watchdog,
+                        _logs: logs,
+                    }))
+                }
                 // main 返回的 Err 只在 stderr 写一行文本；JSON 日志的采集方要在这里看到启动失败。
                 Err(error) => {
                     tracing::error!(target: "kxed::plugin", error = %error, "startup failed");
@@ -120,10 +137,16 @@ impl Supervised {
         let Self {
             mut running,
             mut signals,
+            sd_notify,
+            mut watchdog,
             _logs,
         } = self;
         let failed = tokio::select! {
             signal = signals.recv() => {
+                drop(watchdog.take());
+                if let Some(notifier) = &sd_notify {
+                    notifier.notify_stopping();
+                }
                 if matches!(signal, Ok(ShutdownSignal::Terminate)) {
                     retire(&mut running, &mut signals).await;
                 }
@@ -134,6 +157,10 @@ impl Supervised {
             }
             failures = running.terminal_failure() => failures,
         };
+        drop(watchdog.take());
+        if let Some(notifier) = &sd_notify {
+            notifier.notify_stopping();
+        }
         let summary = failed
             .iter()
             .map(|(plugin, reasons)| format!("{plugin}: {}", reasons.join("; ")))
@@ -151,8 +178,14 @@ impl Supervised {
         let Self {
             running,
             mut signals,
+            sd_notify,
+            watchdog,
             _logs,
         } = self;
+        drop(watchdog);
+        if let Some(notifier) = &sd_notify {
+            notifier.notify_stopping();
+        }
         or_force_exit(&mut signals, false, running.shutdown()).await
     }
 }

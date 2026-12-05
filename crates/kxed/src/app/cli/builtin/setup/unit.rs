@@ -25,7 +25,8 @@ impl ServiceUnit<'_> {
             "After=network-online.target".to_owned(),
             String::new(),
             "[Service]".to_owned(),
-            "Type=simple".to_owned(),
+            "Type=notify".to_owned(),
+            "WatchdogSec=30s".to_owned(),
         ];
         let optional = |key: &str, value: Option<&str>| value.map(|value| format!("{key}={value}"));
         lines.extend(optional("User", self.user));

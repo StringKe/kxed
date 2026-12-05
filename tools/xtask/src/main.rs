@@ -61,7 +61,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
     let command = args.remove(0);
     match command.as_str() {
         "code-shape" => code_shape::run(args),
-        "docs-check" => no_arguments(&command, args, docs_check::run),
+        "docs-check" => docs_check::run(args),
         "manifest-check" => no_arguments(&command, args, manifest_check::run),
         "target-gc" => target_gc::run(args),
         "perf-smoke" => perf_smoke::run(args),

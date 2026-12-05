@@ -7,6 +7,7 @@ mod confirm;
 mod dispatch;
 pub(crate) mod exit;
 mod globals;
+pub(crate) mod local_http;
 mod render;
 pub(crate) mod stat;
 #[cfg(test)]

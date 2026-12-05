@@ -69,6 +69,9 @@ jobs:
       - name: Lint workspace (default features)
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+      - name: Lint single-backend feature combinations
+        run: cargo xtask gate --only clippy-backends
+
       - name: Run core, runtime & livecell tests
         run: |
           cargo nextest run --locked --all-targets --all-features -p kxed-core -p kxed-duration -p kxed-i18n -p kxed-macros -p kxed-livecell -p kxed-runtime

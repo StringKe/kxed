@@ -21,6 +21,7 @@ mod provide;
 mod provide_tests;
 pub(crate) mod roster;
 mod running;
+mod sd_notify;
 mod start;
 pub(crate) mod supervised;
 mod task_middleware;

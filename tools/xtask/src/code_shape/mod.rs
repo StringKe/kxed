@@ -18,8 +18,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const MAX_FILE_LINES: usize = 350;
-/// 通过时列出达到这个行数的文件，下一次加几行就要拆分，提前按职责规划。
-const NEAR_FILE_LINES: usize = 340;
+/// 纯测试文件与观测规则测试文件的行数上限：避免为躲避 350 行红线产生大量无语义测试碎片。
+const MAX_TEST_FILE_LINES: usize = 500;
+/// 通过时列出达到这个行数的生产代码文件，提前按职责规划拆分。
+const NEAR_FILE_LINES: usize = 300;
 const MAX_COMMENT_LINES: usize = 3;
 const SOURCE_SUFFIXES: &[&str] = &[
     "c", "cc", "cpp", "css", "cjs", "cts", "env", "go", "h", "hpp", "java", "js", "jsx", "json",
@@ -55,7 +57,10 @@ pub fn run(args: Vec<String>) -> Result<()> {
     for path in &files {
         let (lines, found) = audit_path(path)?;
         failures.extend(found);
-        sizes.push((shown(path), lines));
+        let rel = shown(path);
+        if !is_test_file(&rel) {
+            sizes.push((rel, lines));
+        }
     }
     let names: Vec<String> = files
         .iter()
@@ -179,9 +184,14 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     let shown = shown(path);
     let mut failures = Vec::new();
     let is_manifest = path.file_name().and_then(|name| name.to_str()) == Some("Cargo.toml");
-    if !is_manifest && lines.len() > MAX_FILE_LINES {
+    let line_limit = if is_test_file(&shown) {
+        MAX_TEST_FILE_LINES
+    } else {
+        MAX_FILE_LINES
+    };
+    if !is_manifest && lines.len() > line_limit {
         failures.push(format!(
-            "{}:1: code file has {} lines",
+            "{}:1: code file has {} lines (limit: {line_limit})",
             shown.display(),
             lines.len()
         ));
@@ -194,6 +204,22 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(layout::renamed_path_modules(&shown, &lines));
     failures.extend(naming::file_failures(&shown, &lines));
     Ok((lines.len(), failures))
+}
+
+fn is_test_file(path: &Path) -> bool {
+    let text = path.to_string_lossy().replace('\\', "/");
+    let file_name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("");
+    text.starts_with("tests/")
+        || text.contains("/tests/")
+        || text.contains("/e2e/")
+        || file_name == "tests.rs"
+        || file_name.ends_with("_tests.rs")
+        || file_name.ends_with(".test.mjs")
+        || file_name.ends_with(".test.ts")
+        || file_name.ends_with(".test.yaml")
 }
 
 #[cfg(test)]

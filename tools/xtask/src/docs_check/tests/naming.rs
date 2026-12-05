@@ -54,7 +54,7 @@ fn production_code_reads_only_bootstrap_single_underscore_variables() {
     let source = "const FORMAT_VARIABLE: &str = \"KXED_LOG_FORMAT\";\nlet url = std::env::var(\"KXED_REDIS_URL\");\nconst KEEP: &str = \"KXED_TEST_SEAORM_KEEP_DATABASE\";\nconst CHROME: &str = \"KXED_BROWSER_CHROME\";\n// std::env::var(\"KXED_OLD\")\nif details.contains(\"KXED_CONFLICT\") {}\n#[cfg(test)]\nmod tests {\n    fn read() { std::env::var(\"KXED_TEST_SEARCH_DATABASE_URL\"); }\n}\n";
     assert_eq!(
         env_names::reader_failures("plugins/x/src/lib.rs", source),
-        ["plugins/x/src/lib.rs:2: reads `KXED_REDIS_URL`; set config keys through `KXED__<NS>__<PATH>`, single-underscore names are only KXED_ENV, KXED_CONFIG_DIR, KXED_LOG_FORMAT, KXED_BUILD_REVISION, KXED_CREDENTIALS_KEY"]
+        ["plugins/x/src/lib.rs:2: reads `KXED_REDIS_URL`; set config keys through `KXED__<NS>__<PATH>`, single-underscore names are only KXED_ENV, KXED_CONFIG_DIR, KXED_LOG_FORMAT, KXED_BUILD_REVISION, KXED_CREDENTIALS_KEY, KXED_CREDENTIALS_KEY_FILE"]
     );
 }
 

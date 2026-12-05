@@ -18,6 +18,8 @@ pub struct ConfigSources {
     pub process_environment: bool,
     /// 读入的加密配置文件 `<config-dir>/credentials/<environment>.toml.enc`。
     pub credentials: Option<PathBuf>,
+    /// 经 `CREDENTIALS_DIRECTORY` 或 `KXED__*_FILE` 读入的机密文件路径（只记录路径不记录值）。
+    pub secret_files: Vec<PathBuf>,
     pub(super) credential_keys: Vec<String>,
 }
 

@@ -1,6 +1,9 @@
 use super::credentials::{self, CredentialsFile};
 use super::dotenv::DotenvFile;
-use super::selector::{self, os_string, validate_environment, ConfigLayout};
+use super::layer::build_layers;
+pub(crate) use super::layer::{serialized_layer, validate_path};
+use super::secret_files;
+use super::selector::{self, validate_environment, ConfigLayout};
 use super::source::{add_config_files, LayerReport};
 use super::{ConfigError, ConfigRepository, ConfigSources, EnvironmentOrigin};
 use crate::SecretString;
@@ -21,6 +24,7 @@ pub struct ConfigLoader {
     dotenv: bool,
     process_environment: bool,
     credentials_key: Option<SecretString>,
+    credentials_dir: Option<PathBuf>,
 }
 
 impl ConfigLoader {
@@ -37,6 +41,7 @@ impl ConfigLoader {
             dotenv: true,
             process_environment: true,
             credentials_key: None,
+            credentials_dir: None,
         }
     }
 
@@ -87,6 +92,12 @@ impl ConfigLoader {
     /// 写法与 `app.key` 相同（标准 base64，至少 64 字节）。
     pub fn credentials_key(mut self, key: impl Into<SecretString>) -> Self {
         self.credentials_key = Some(key.into());
+        self
+    }
+
+    /// 指定 systemd 风格的只读凭据目录（优先于进程环境变量 `CREDENTIALS_DIRECTORY`）。
+    pub fn credentials_dir(mut self, directory: impl Into<PathBuf>) -> Self {
+        self.credentials_dir = Some(directory.into());
         self
     }
 
@@ -212,9 +223,24 @@ impl ConfigLoader {
             builder = file.add_to(builder, &mut dotenv_ignored);
             dotenv.push(file.into_path());
         }
+        let mut secret_files = Vec::new();
+        let mut secret_keys = Vec::new();
+        if let Some(dir) = secret_files::resolve_credentials_dir(
+            self.credentials_dir.as_deref(),
+            self.process_environment,
+        )? {
+            let loaded = secret_files::load_credentials_dir(&dir)?;
+            if !loaded.env_map.is_empty() {
+                builder = builder.add_source(kxed_environment(Some(loaded.env_map)));
+            }
+            secret_files.extend(loaded.files);
+            secret_keys.extend(loaded.keys);
+        }
         if self.process_environment {
-            validate_process_environment()?;
-            builder = builder.add_source(kxed_environment(None));
+            let loaded = secret_files::load_process_env(std::env::vars_os())?;
+            builder = builder.add_source(kxed_environment(Some(loaded.env_map)));
+            secret_files.extend(loaded.files);
+            secret_keys.extend(loaded.keys);
         }
         let values = builder
             .add_source(self.overrides)
@@ -223,6 +249,8 @@ impl ConfigLoader {
                 message: super::error::sanitized(&error),
             })?;
         let (credentials, credential_keys) = credentials.unzip();
+        let mut credential_keys = credential_keys.unwrap_or_default();
+        credential_keys.extend(secret_keys);
         let sources = ConfigSources {
             environment,
             environment_source,
@@ -233,7 +261,8 @@ impl ConfigLoader {
             dotenv_ignored,
             process_environment: self.process_environment,
             credentials,
-            credential_keys: credential_keys.unwrap_or_default(),
+            secret_files,
+            credential_keys,
         };
         Ok(ConfigRepository::new(
             values,
@@ -251,10 +280,17 @@ impl ConfigLoader {
     }
 
     fn resolved_key(&self) -> Result<Option<SecretString>, ConfigError> {
-        match &self.credentials_key {
-            Some(key) => Ok(Some(key.clone())),
-            None => credentials::process_key(self.process_environment),
+        if let Some(key) = &self.credentials_key {
+            return Ok(Some(key.clone()));
         }
+        if let Some(key) = credentials::process_key(self.process_environment)? {
+            return Ok(Some(key));
+        }
+        let dir = secret_files::resolve_credentials_dir(
+            self.credentials_dir.as_deref(),
+            self.process_environment,
+        )?;
+        secret_files::resolve_credentials_key_fallback(self.process_environment, dir.as_deref())
     }
 }
 
@@ -264,57 +300,12 @@ impl Default for ConfigLoader {
     }
 }
 
-pub(crate) fn serialized_layer<T>(path: &str, value: T) -> Result<Config, ConfigError>
-where
-    T: Serialize,
-{
-    validate_path(path)?;
-    let value = serde_json::to_value(value).map_err(|error| ConfigError::Value {
-        path: path.to_string(),
-        message: error.to_string(),
-    })?;
-    super::layer::json_layer(path, value).map_err(|error| ConfigError::Value {
-        path: path.to_string(),
-        message: super::error::sanitized(&error),
-    })
-}
-
-fn build_layers(base: Config, incoming: Config) -> Result<Config, ConfigError> {
-    Config::builder()
-        .add_source(base)
-        .add_source(incoming)
-        .build()
-        .map_err(|error| ConfigError::Sources {
-            message: super::error::sanitized(&error),
-        })
-}
-
-pub(crate) fn validate_path(path: &str) -> Result<(), ConfigError> {
-    Config::builder()
-        .set_override(path, true)
-        .map(|_| ())
-        .map_err(|_| ConfigError::InvalidPath(path.to_string()))
-}
-
 // 不开 try_parsing：它会把 `0010`、`1.10` 这类文本改写成数字再丢掉原文，类型交给 typed schema 决定。
 pub(super) fn kxed_environment(source: Option<config::Map<String, String>>) -> Environment {
     Environment::with_prefix("KXED")
         .prefix_separator("__")
         .separator("__")
         .source(source)
-}
-
-fn validate_process_environment() -> Result<(), ConfigError> {
-    for (key, value) in std::env::vars_os() {
-        let Some(key) = key.to_str() else {
-            continue;
-        };
-        reject_legacy(key)?;
-        if key.starts_with("KXED__") {
-            os_string(key, value)?;
-        }
-    }
-    Ok(())
 }
 
 // 无前缀的通用名（`ROLE`、`POD_IP`）常被 compose 插值、sidecar 或基础镜像占用，框架从不读取，只检查自身命名空间。

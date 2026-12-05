@@ -37,6 +37,7 @@ pub(super) fn log_sources(repository: &ConfigRepository) {
         dotenv = ?sources.dotenv,
         dotenv_ignored = ?sources.dotenv_ignored,
         credentials = %sources.credentials.as_deref().map_or_else(|| "none".into(), |file| relative(file, config_dir)),
+        secret_files = ?sources.secret_files,
         "configuration loaded"
     );
 }

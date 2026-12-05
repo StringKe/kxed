@@ -1,9 +1,7 @@
 use super::super::builtin::BuiltinOutcome;
-use super::super::exit;
 use super::aggregate;
-use crate::app::{AddrFile, App};
+use crate::app::App;
 use crate::protocol::http::stat::NodeStat;
-use crate::runtime::RuntimeConfig;
 use crate::AppErr;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
@@ -12,7 +10,7 @@ use hyper_util::rt::TokioIo;
 use kxed_core::command::usage_error;
 use serde::de::DeserializeOwned;
 use std::collections::BTreeSet;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio_util::task::AbortOnDropHandle;
@@ -76,41 +74,13 @@ fn failed(value: &str, error: String) -> Target {
 /// `--remote` 不带值：地址文件记着服务进程实际绑定的地址（`:0` 绑定也拿得到），没有时退回配置的 bind。
 /// 两者都只描述本机的服务进程。
 pub(super) fn local_management(app: &App) -> Result<SocketAddr, AppErr> {
-    let repository = app.loader().load().map_err(exit::config_failure)?;
-    let server = RuntimeConfig::from_repository(repository)
-        .map_err(|error| exit::startup_failure(&*error))?
-        .into_parts()
-        .server;
-    if let Some(path) = &server.addr_file {
-        match AddrFile::read(path) {
-            Ok(AddrFile {
-                management: Some(addr),
-                ..
-            }) => return Ok(addr),
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => tracing::warn!(
-                target: "kxed::stat",
-                path = %path.display(),
-                error = %error,
-                "server.addr_file is unreadable; falling back to server.management.bind"
-            ),
+    super::super::local_http::local_management(app).map_err(|error| {
+        if error.to_string().contains("pass --addr") {
+            usage_error("server.management.bind is not set; pass --remote <HOST:PORT>")
+        } else {
+            error
         }
-    }
-    app.management_addr
-        .or(server.management)
-        .map(dialable)
-        .ok_or_else(|| usage_error("server.management.bind is not set; pass --remote <HOST:PORT>"))
-}
-
-/// 通配 bind 不能作为目的地址，换成同协议族的回环地址。
-fn dialable(bind: SocketAddr) -> SocketAddr {
-    let ip = match bind.ip() {
-        IpAddr::V4(ip) if ip.is_unspecified() => IpAddr::V4(Ipv4Addr::LOCALHOST),
-        IpAddr::V6(ip) if ip.is_unspecified() => IpAddr::V6(Ipv6Addr::LOCALHOST),
-        ip => ip,
-    };
-    SocketAddr::new(ip, bind.port())
+    })
 }
 
 pub(super) async fn stat(targets: Vec<Target>, json: bool) -> Result<BuiltinOutcome, AppErr> {

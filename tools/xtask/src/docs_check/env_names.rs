@@ -14,6 +14,7 @@ pub const BOOTSTRAP: &[&str] = &[
     "KXED_LOG_FORMAT",
     "KXED_BUILD_REVISION",
     "KXED_CREDENTIALS_KEY",
+    "KXED_CREDENTIALS_KEY_FILE",
 ];
 /// `testing` feature 的测试支持代码按路径算生产代码，它读的 `KXED_TEST_*` 不是配置键。
 const TEST_PREFIX: &str = "KXED_TEST_";

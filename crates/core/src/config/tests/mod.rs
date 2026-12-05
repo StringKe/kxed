@@ -11,6 +11,7 @@ mod env;
 mod environment;
 mod list;
 mod property;
+mod secret_files;
 mod section;
 mod section_defaults;
 

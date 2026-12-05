@@ -164,6 +164,10 @@ pub const RULES: &[Rule] = &[
         text: "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations, and the reserved command names in kxed-macros equal those in kxed-core with the facade spelling no reserved word",
     },
     Rule {
+        modules: &["rule_globs.rs"],
+        text: "every frontmatter paths glob in .claude/rules/*.md matches at least one tracked file",
+    },
+    Rule {
         modules: &["rule_tables.rs"],
         text: "this rule list and the rule tables in docs/README.md and CONTRIBUTING.md each cover exactly the rule modules under tools/xtask/src/docs_check",
     },

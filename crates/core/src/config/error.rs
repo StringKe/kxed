@@ -40,6 +40,19 @@ pub enum ConfigError {
     /// 加密配置文件读不出来：密钥缺失或格式不对、密文被改或密钥不对、明文不是 TOML；不带明文与密钥。
     #[error("credentials file {path}: {message}")]
     Credentials { path: PathBuf, message: String },
+    /// 经 `KXED__*_FILE` 或 `CREDENTIALS_DIRECTORY` 读入的机密文件非法或超限；不带明文内容。
+    #[error("secret file for {variable}{}: {message}", path.as_ref().map(|p| format!(" ({})", p.display())).unwrap_or_default())]
+    SecretFile {
+        variable: String,
+        path: Option<PathBuf>,
+        message: String,
+    },
+    /// 同名直接环境变量与 `*_FILE` 变量同时非空，拒绝静默覆盖。
+    #[error("both {variable} and {file_variable} are set; keep only one")]
+    EnvFileConflict {
+        variable: String,
+        file_variable: String,
+    },
     #[error("configuration sources are invalid: {message}")]
     Sources { message: String },
     #[error("environment variable {0} must contain valid UTF-8")]

@@ -25,6 +25,10 @@ kxed_core::command_group!(
     "Show or replace the encrypted credentials file"
 );
 kxed_core::command_group!(
+    "probe",
+    "Probe readiness or liveness of a running process without curl"
+);
+kxed_core::command_group!(
     "service",
     "Register this binary as a systemd service and control it"
 );

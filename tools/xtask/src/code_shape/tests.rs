@@ -11,24 +11,30 @@ fn rejects_more_than_350_physical_lines() {
     let (lines, failures) = audit_path(&path).unwrap();
     assert_eq!(lines, 351);
     assert!(failures.iter().any(|failure| failure.contains("351 lines")));
+
+    let test_path = directory.path().join("large_tests.rs");
+    std::fs::write(&test_path, "let value = 1;\n".repeat(380)).unwrap();
+    let (test_lines, test_failures) = audit_path(&test_path).unwrap();
+    assert_eq!(test_lines, 380);
+    assert!(test_failures.is_empty(), "{test_failures:?}");
 }
 
 #[test]
-fn files_from_340_to_350_lines_are_listed_longest_first() {
+fn files_from_300_to_350_lines_are_listed_longest_first() {
     let sizes = [
-        ("b.rs", 340),
-        ("c.rs", 339),
+        ("b.rs", 300),
+        ("c.rs", 299),
         ("a.rs", 350),
         ("d.rs", 351),
         ("e.rs", 345),
-        ("a2.rs", 340),
+        ("a2.rs", 300),
     ]
     .map(|(path, lines)| (PathBuf::from(path), lines));
     let listed: Vec<_> = near_limit(sizes.to_vec())
         .into_iter()
         .map(|(path, lines)| (path.display().to_string(), lines))
         .collect();
-    let expected = [("a.rs", 350), ("e.rs", 345), ("a2.rs", 340), ("b.rs", 340)];
+    let expected = [("a.rs", 350), ("e.rs", 345), ("a2.rs", 300), ("b.rs", 300)];
     assert_eq!(
         listed,
         expected.map(|(path, lines)| (path.to_owned(), lines))

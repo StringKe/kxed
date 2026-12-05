@@ -6,6 +6,7 @@ mod layer;
 mod loader;
 mod repository;
 mod secret;
+mod secret_files;
 mod selector;
 mod source;
 mod sources;

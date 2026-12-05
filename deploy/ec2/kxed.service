@@ -4,7 +4,8 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-Type=simple
+Type=notify
+WatchdogSec=30s
 User=kxed
 Group=kxed
 StateDirectory=kxed

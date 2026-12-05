@@ -12,9 +12,11 @@ pub const VERBS: &[&str] = &[
 ];
 /// `rpc` 域的客户端生成命令以目标语言结尾，`rpc ts` 读作「生成 TS 客户端」。
 pub const RPC_TARGETS: &[&str] = &["ts", "java", "php"];
+/// `probe` 域的健康探针命令以目标探针结尾：`probe ready`、 `probe live`。
+pub const PROBE_TARGETS: &[&str] = &["ready", "live"];
 /// 只有框架内建命令可以只有一段。
 pub const SINGLE: &[&str] = &[
-    "serve", "help", "about", "routes", "doctor", "down", "up", "stat", "setup",
+    "serve", "help", "about", "routes", "doctor", "drain", "down", "up", "stat", "setup",
 ];
 /// 执行后无法撤回的动作，确认提示靠 `destructive` 标记。
 pub const DESTRUCTIVE: &[&str] = &["delete", "purge", "revoke", "reset", "fresh", "refresh"];
@@ -34,8 +36,9 @@ pub fn check(shipped: &BTreeMap<String, bool>, samples: &BTreeSet<String>) -> Ve
             }
             continue;
         }
-        let generator =
-            (segments[0] == "rpc" && RPC_TARGETS.contains(&last)) || segments == ["vite", "plugin"];
+        let generator = (segments[0] == "rpc" && RPC_TARGETS.contains(&last))
+            || (segments[0] == "probe" && PROBE_TARGETS.contains(&last))
+            || segments == ["vite", "plugin"];
         if !VERBS.contains(&last) && !generator {
             failures.push(format!("command `{path}` ends with `{last}`, which is not an action; end it with one of {} (docs/NAMING.md section 8)", VERBS.join(", ")));
         }

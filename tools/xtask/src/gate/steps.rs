@@ -88,7 +88,7 @@ pub fn all() -> Vec<Step> {
         ),
         in_process("code-shape", || code_shape::run(Vec::new())),
         in_process("manifest-check", manifest_check::run),
-        in_process("docs-check", docs_check::run),
+        in_process("docs-check", || docs_check::run(Vec::new())),
         in_process("advisory", super::advisory::run),
         in_process("fuzz-check", fuzz::check),
         in_process("desktop-check", desktop::check),

@@ -109,6 +109,7 @@ kxed 由单人维护。接手维护或做较大改动前先按下表建立上下
 | 命名规范：例外表、开关状态词、文档与脚本文件名、环境变量、配置键、错误码、指标名、命令末段动词 | `naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` |
 | 表格每行的单元格数等于表头列数、`docs/` 下每篇文档都在本索引登记 | `table_columns.rs`、`doc_index.rs` |
 | 已发布文档不引用外部框架名作对照、纯文本代码块不画 ASCII 连线图 | `published_docs.rs` |
+| `.claude/rules/*.md` frontmatter `paths` glob 至少命中一个仓库文件 | `rule_globs.rs` |
 | 本表、贡献指南的规则模块表、打印的规则清单与规则模块一一对应 | `rule_tables.rs` |
 
 ## 细节归属

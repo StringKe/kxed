@@ -56,7 +56,7 @@
 | 公开导出、枚举与术语覆盖 | `non_exhaustive.rs`、`config_fields.rs`、`enum_tables.rs`、`prelude.rs`、`spec_modules.rs`、`glossary_coverage.rs` | `DESIGN` 的 `#[non_exhaustive]` 清单与源码一致，`SPEC`/`DESIGN`/`SDUI` 枚举表对齐，prelude 与模块表对齐，全部公开类型在 `GLOSSARY` 有条目 |
 | 命令、打包、夹具与插件索引 | `command_names.rs`、`command_reserved.rs`、`releasing.rs`、`fixtures.rs`、`plugin_index.rs`、`round_commands.rs` | CLI 命令表、破坏性命令与保留名对齐源码，`RELEASING` 打包顺序拓扑正确，`tests/repo` 夹具、`crates/plugins/docs/README.md` 索引与真实库轮次命令副本对齐 |
 | 旧名拦截与命名规范 | `removed_names.rs`、`code_identifiers.rs`、`naming_exceptions.rs`、`doc_names.rs`、`env_names.rs`、`config_names.rs`、`code_names.rs`、`metric_names.rs`、`command_verbs.rs` | 拦截文档、配置与代码中的已废弃旧名；核对 `NAMING` 例外表、文件名、环境变量、配置键、错误码词表、指标词形与命令末段动词 |
-| 散文去重、归属、篇幅与规则表 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs`、`rule_tables.rs` | 散文连续重复不超过 50 字，登记细节不越出主参考，段落与单元格字数不超上限，教程结构合规，三处规则清单与模块文件严格一一对应 |
+| 散文去重、归属、篇幅与规则表 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs`、`rule_globs.rs`、`rule_tables.rs` | `--strict-prose` 下检查散文连续重复与段落字数；常驻检查归属、教程结构、`.claude/rules` 路径 glob 活性与三处规则清单严格一一对应 |
 
 此外，`markdown.rs`、`tracked.rs`、`registry.rs`、`steps.rs`、`documents.rs` 与 `rust_text.rs` 为共用的解析与调度基础设施，不单独对应业务约定。
 

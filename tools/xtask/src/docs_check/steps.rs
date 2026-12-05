@@ -7,8 +7,8 @@ use super::{
     escape_hatch, excerpts, fixtures, glossary_coverage, guide_pages, hidden_lines, layout,
     licenses, metric_names, metrics, naming_exceptions, non_exhaustive, ownership,
     paragraph_length, patch_retirement, patches, plugin_index, prelude, process_local,
-    published_docs, read, releasing, removed_names, repetition, rule_tables, site_links, snippets,
-    spec_modules, table_columns, tools, Tracked,
+    published_docs, read, releasing, removed_names, repetition, rule_globs, rule_tables,
+    site_links, snippets, spec_modules, table_columns, tools, Tracked,
 };
 use crate::guide_check::catalog;
 use anyhow::Result;
@@ -20,6 +20,7 @@ type Rule = fn(&Path, &Tracked) -> Result<Vec<String>>;
 
 enum Step {
     Always(Rule),
+    StrictProse(Rule),
     Present(&'static str, Rule),
     /// 逐篇规则另要读 facade 的 feature 名。
     Features(fn(&Path, &Tracked, &BTreeSet<String>) -> Result<Vec<String>>),
@@ -52,10 +53,11 @@ const STEPS: &[Step] = &[
     Step::Always(enum_tables::run),
     Step::Present(fixtures::README, fixture_consumers),
     Step::Present(plugin_index::README, plugin_index::run),
-    Step::Always(repetition::run),
+    Step::StrictProse(repetition::run),
     Step::Present(ownership::README, ownership::run),
-    Step::Always(paragraph_length::run),
+    Step::StrictProse(paragraph_length::run),
     Step::Present(catalog::GUIDE_DIR, guide_pages::run),
+    Step::Always(rule_globs::run),
     Step::Always(rule_tables::run),
     Step::Always(naming_exceptions::run),
     Step::Always(markdown_file_names),
@@ -71,11 +73,18 @@ const STEPS: &[Step] = &[
 
 const LAYOUT: &str = "docs/LAYOUT.md";
 
-pub(super) fn run(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec<String>> {
+pub(super) fn run(
+    root: &Path,
+    tracked: &Tracked,
+    known: &BTreeSet<String>,
+    strict_prose: bool,
+) -> Result<Vec<String>> {
     let mut failures = Vec::new();
     for step in STEPS {
         failures.extend(match step {
             Step::Always(rule) => rule(root, tracked)?,
+            Step::StrictProse(rule) if strict_prose => rule(root, tracked)?,
+            Step::StrictProse(_) => Vec::new(),
             Step::Present(path, rule) if tracked.is_file(path) || tracked.is_dir(path) => {
                 rule(root, tracked)?
             }

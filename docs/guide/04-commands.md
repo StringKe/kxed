@@ -131,6 +131,9 @@ order  7
 | `routes [--path <prefix>]` | 列出全部 HTTP、WebSocket 与 gRPC（`/<package.Service>/*`）路由；原生 axum 嵌套记入 `unexpanded_mounts`，`plugins_with` 动态插件记入 `unlisted_plugins` |
 | `config check` | 按启动标准检查全部配置是否合法，通过退出 `0`、失败退出 `78`，见 [配置预检](../CONFIGURATION.md#配置预检) |
 | `doctor` | 启动所有插件并执行一遍全部 `App::health_check`，逐项打印 PASS、FAIL（自动隐藏密码与密钥，附脱敏根因与修复建议）或 UNKNOWN；插件阶段失败时同步附带 `config_check` 静态预检摘要；全过退出 `0`，失败退出 `69` |
+| `drain [--addr <host:port>] [--wait] [--status] [--timeout <duration>] [--interval <duration>]` | 触发或查询运行中进程管理端口的 `/drain/tasks`；加 `--wait` 轮询至在途任务归零（超时退出 `69`），加 `--status` 仅查询不触发排空 |
+| `probe ready [--addr <host:port>] [--wait] [--timeout <duration>] [--interval <duration>]` | 免 `curl` 原生探测运行中进程的 `/readyz`；就绪退出 `0`，未就绪或不可达退出 `69`，加 `--wait` 持续轮询至就绪或超时 |
+| `probe live [--addr <host:port>] [--wait] [--timeout <duration>] [--interval <duration>]` | 免 `curl` 原生探测运行中进程的 `/healthz`；存活退出 `0`，不可达退出 `69`，加 `--wait` 持续轮询至存活或超时 |
 | `config show [<namespace>] [--all]` | 查看最终生效的配置值，可按配置段或前缀过滤，敏感字段自动显示为 `<redacted>` |
 | `credentials show` | 用环境变量 `KXED_CREDENTIALS_KEY` 解密输出当前环境的 `config/credentials/<env>.toml.enc` 明文，见 [加密配置文件](../CONFIGURATION.md#加密配置文件) |
 | `credentials update [--rekey]` | 从标准输入读取 TOML 校验后加密写入当前环境凭据文件；更换密钥时加 `--rekey`，校验失败不会破坏原文件 |

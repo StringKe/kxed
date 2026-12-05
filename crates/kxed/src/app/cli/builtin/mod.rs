@@ -6,8 +6,10 @@ mod ai;
 mod config;
 mod credentials;
 mod doctor;
+mod drain;
 mod events;
 mod maintenance;
+mod probe;
 mod redact;
 mod routes;
 mod setup;
@@ -83,6 +85,9 @@ pub(crate) const BUILTINS: &[Builtin] = &[
     credentials::SHOW,
     credentials::UPDATE,
     doctor::DOCTOR,
+    drain::DRAIN,
+    probe::READY,
+    probe::LIVE,
     setup::SETUP,
     setup::SERVICE_ADD,
     setup::SERVICE_REMOVE,
