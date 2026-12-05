@@ -167,12 +167,12 @@ pub(super) fn render_bar(schema: &Schema, filters: &DashboardFilters, ctx: &Rend
     let fields = schema.render(&closure_ctx);
     let apply = ctx.render(
         Action::make(ACTION_FILTER_APPLY)
-            .label("Apply")
+            .label(crate::sdui::i18n::msg("sdui-filters-apply"))
             .color(Color::Primary),
     );
     let reset = ctx.render(
         Action::make(ACTION_FILTER_RESET)
-            .label("Reset")
+            .label(crate::sdui::i18n::msg("sdui-filters-reset"))
             .color(Color::Default)
             .outlined(),
     );

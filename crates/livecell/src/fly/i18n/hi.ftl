@@ -127,6 +127,7 @@ fly-import-blank-column = शीर्षक पंक्ति में एक
 fly-import-duplicate-column = शीर्षक पंक्ति में स्तंभ { $column } दो बार आता है
 fly-import-encoding = पंक्ति { $line } UTF-8 टेक्स्ट नहीं है; फ़ाइल को UTF-8 CSV के रूप में सहेजें
 fly-import-malformed = पंक्ति { $line } मान्य CSV नहीं है; इसके उद्धरण चिह्न जाँचें
+fly-import-download-failed = विफल पंक्तियाँ डाउनलोड करें ({ $format })
 
 ## अंतर्निहित डेटा विफलताएँ: Resource पहुँच जाँच और SeaORM सेवा
 

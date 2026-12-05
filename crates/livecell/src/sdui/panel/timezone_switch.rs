@@ -209,15 +209,5 @@ impl SchemaComponent for TimezoneSwitch {
 }
 
 fn localized_timezone_label(ctx: &ClosureCtx<'_>, current: &str) -> String {
-    match ctx
-        .locale()
-        .as_str()
-        .split(['-', '_'])
-        .next()
-        .unwrap_or("en")
-    {
-        "zh" => format!("时区：{current}"),
-        "hi" => format!("समय क्षेत्र: {current}"),
-        _ => format!("Timezone: {current}"),
-    }
+    ctx.sdui_with("sdui-timezone-current", &[("timezone", current.into())])
 }

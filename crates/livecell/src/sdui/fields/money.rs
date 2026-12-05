@@ -34,8 +34,8 @@ impl MoneyInput {
         let scale_rule = Arc::clone(&scale);
         field
             .rules
-            .push(Rule::custom_with_key("money_decimal", move |value, _| {
-                validate_money_value(value, scale_rule.load(AtomicOrdering::Relaxed))
+            .push(Rule::custom_with_key("money_decimal", move |value, ctx| {
+                validate_money_value(ctx, value, scale_rule.load(AtomicOrdering::Relaxed))
             }));
         Self {
             field,
@@ -72,7 +72,7 @@ impl MoneyInput {
             .rules
             .push(Rule::custom_with_key("money_min", move |value, ctx| {
                 let floor = bound.get(ctx);
-                validate_money_min(value, &floor)
+                validate_money_min(ctx, value, &floor)
             }));
         self.min = Some(min);
         self
@@ -86,7 +86,7 @@ impl MoneyInput {
             .rules
             .push(Rule::custom_with_key("money_max", move |value, ctx| {
                 let ceiling = bound.get(ctx);
-                validate_money_max(value, &ceiling)
+                validate_money_max(ctx, value, &ceiling)
             }));
         self.max = Some(max);
         self
@@ -242,57 +242,75 @@ impl Decimal {
     }
 }
 
-fn validate_money_value(value: Option<&Value>, scale: u8) -> Result<(), String> {
-    let Some(text) = non_empty_text(value)? else {
+fn validate_money_value(
+    ctx: &ClosureCtx<'_>,
+    value: Option<&Value>,
+    scale: u8,
+) -> Result<(), String> {
+    let Some(text) = non_empty_text(ctx, value)? else {
         return Ok(());
     };
     let Some(parsed) = Decimal::parse(text) else {
-        return Err("请输入合法的金额数字".to_string());
+        return Err(ctx.sdui("sdui-rule-money-invalid"));
     };
     if parsed.frac.len() > usize::from(scale) {
-        return Err(format!("最多允许 {scale} 位小数"));
+        return Err(ctx.sdui_with(
+            "sdui-rule-money-scale",
+            &[("scale", i64::from(scale).into())],
+        ));
     }
     Ok(())
 }
 
-fn validate_money_min(value: Option<&Value>, floor: &str) -> Result<(), String> {
+fn validate_money_min(
+    ctx: &ClosureCtx<'_>,
+    value: Option<&Value>,
+    floor: &str,
+) -> Result<(), String> {
     if floor.is_empty() {
         return Ok(());
     }
-    let Some(text) = non_empty_text(value)? else {
+    let Some(text) = non_empty_text(ctx, value)? else {
         return Ok(());
     };
     let (Some(actual), Some(bound)) = (Decimal::parse(text), Decimal::parse(floor)) else {
         return Ok(());
     };
     if actual.cmp_exact(&bound) == Ordering::Less {
-        return Err(format!("金额不能小于 {floor}"));
+        return Err(ctx.sdui_with("sdui-rule-money-min", &[("min", floor.into())]));
     }
     Ok(())
 }
 
-fn validate_money_max(value: Option<&Value>, ceiling: &str) -> Result<(), String> {
+fn validate_money_max(
+    ctx: &ClosureCtx<'_>,
+    value: Option<&Value>,
+    ceiling: &str,
+) -> Result<(), String> {
     if ceiling.is_empty() {
         return Ok(());
     }
-    let Some(text) = non_empty_text(value)? else {
+    let Some(text) = non_empty_text(ctx, value)? else {
         return Ok(());
     };
     let (Some(actual), Some(bound)) = (Decimal::parse(text), Decimal::parse(ceiling)) else {
         return Ok(());
     };
     if actual.cmp_exact(&bound) == Ordering::Greater {
-        return Err(format!("金额不能大于 {ceiling}"));
+        return Err(ctx.sdui_with("sdui-rule-money-max", &[("max", ceiling.into())]));
     }
     Ok(())
 }
 
-fn non_empty_text(value: Option<&Value>) -> Result<Option<&str>, String> {
+fn non_empty_text<'a>(
+    ctx: &ClosureCtx<'_>,
+    value: Option<&'a Value>,
+) -> Result<Option<&'a str>, String> {
     match value {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(text)) if text.trim().is_empty() => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.as_str())),
-        Some(_) => Err("请输入合法的金额数字".to_string()),
+        Some(_) => Err(ctx.sdui("sdui-rule-money-invalid")),
     }
 }
 

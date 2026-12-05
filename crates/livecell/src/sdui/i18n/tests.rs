@@ -25,7 +25,61 @@ fn every_english_message_has_a_simplified_chinese_translation() {
     let english = message_keys(EN_FTL);
     assert!(english.len() > 100, "{}", english.len());
     assert_covers("zh-CN", ZH_CN_FTL, &english);
+    assert_covers("hi", HI_FTL, &english);
     assert_covers("en", EN_FTL, &message_keys(ZH_CN_FTL));
+    assert_covers("en", EN_FTL, &message_keys(HI_FTL));
+}
+
+#[test]
+fn newly_localized_sdui_components_resolve_across_en_zh_and_hi() {
+    use crate::sdui::fields::MoneyInput;
+    use crate::sdui::{ChartKind, ClosureCtx, RenderOperation, Validator, Viewer};
+    use serde_json::json;
+
+    for (tag, expected_chart, expected_invalid, expected_min) in [
+        ("en", "Sankey chart", "Enter a valid amount", "10.00"),
+        (
+            "zh-CN",
+            "桑基图",
+            "请输入合法的金额数字",
+            "金额不能小于 10.00",
+        ),
+        ("hi", "सैंकी चार्ट", "मान्य राशि दर्ज करें", "10.00"),
+    ] {
+        let locale = Locale::parse(tag).unwrap();
+        let page = RenderCtx::new("p", 0).with_locale(&locale, None);
+        let ctx = ClosureCtx::empty().with_page_language(page);
+        assert_eq!(ChartKind::Sankey.label(&ctx), expected_chart);
+
+        let field = MoneyInput::make("amount").min("10.00").max("99.99");
+        let validator = Validator::new().field(&field);
+        let bad = validator.run_localized(
+            &json!({"amount": "abc"}),
+            &Viewer::anonymous(),
+            RenderOperation::Event,
+            &page,
+        );
+        assert_eq!(
+            bad.get("amount")
+                .and_then(|v| v.first())
+                .map(String::as_str),
+            Some(expected_invalid),
+            "{tag}"
+        );
+        let low = validator.run_localized(
+            &json!({"amount": "5.00"}),
+            &Viewer::anonymous(),
+            RenderOperation::Event,
+            &page,
+        );
+        assert!(
+            low.get("amount")
+                .and_then(|v| v.first())
+                .is_some_and(|msg| msg.contains(expected_min)),
+            "{tag}: {:?}",
+            low.get("amount")
+        );
+    }
 }
 
 /// 校验文案显示在输入框下，按单句省略句号；中文里字段称呼直接接在文字前后。

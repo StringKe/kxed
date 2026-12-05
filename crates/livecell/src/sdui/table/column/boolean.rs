@@ -23,20 +23,14 @@ enum BooleanPreset {
 }
 
 impl BooleanPreset {
-    const fn label(self, flag: bool, zh: bool) -> &'static str {
-        match (self, zh, flag) {
-            (Self::YesNo, true, true) => "是",
-            (Self::YesNo, true, false) => "否",
-            (Self::YesNo, false, true) => "Yes",
-            (Self::YesNo, false, false) => "No",
-            (Self::Enabled, true, true) => "已启用",
-            (Self::Enabled, true, false) => "已停用",
-            (Self::Enabled, false, true) => "Enabled",
-            (Self::Enabled, false, false) => "Disabled",
-            (Self::OnOff, true, true) => "开启",
-            (Self::OnOff, true, false) => "关闭",
-            (Self::OnOff, false, true) => "On",
-            (Self::OnOff, false, false) => "Off",
+    const fn i18n_key(self, flag: bool) -> &'static str {
+        match (self, flag) {
+            (Self::YesNo, true) => "sdui-yes",
+            (Self::YesNo, false) => "sdui-no",
+            (Self::Enabled, true) => "sdui-boolean-enabled",
+            (Self::Enabled, false) => "sdui-boolean-disabled",
+            (Self::OnOff, true) => "sdui-boolean-on",
+            (Self::OnOff, false) => "sdui-boolean-off",
         }
     }
 }
@@ -125,9 +119,7 @@ impl BooleanColumn {
         if let Some(label) = custom {
             return label.get(ctx);
         }
-        self.preset
-            .label(flag, is_zh_locale(ctx.locale()))
-            .to_owned()
+        ctx.sdui(self.preset.i18n_key(flag))
     }
 }
 
@@ -157,11 +149,6 @@ impl TableColumn for BooleanColumn {
         };
         cell.decorated(body)
     }
-}
-
-pub(crate) fn is_zh_locale(locale: &Locale) -> bool {
-    let tag = locale.as_str();
-    tag.len() >= 2 && tag[..2].eq_ignore_ascii_case("zh")
 }
 
 /// 识别 `Value::Bool`、数字 `1`/`0` 与常见布尔文本（忽略大小写与前后空白）。
@@ -197,11 +184,12 @@ fn is_empty_value(value: Option<&Value>) -> bool {
     }
 }
 
-/// 渲染默认语义布尔徽章（`true` 绿 / `false` 灰，按 locale 显示「是/否」或「Yes/No」）。
+/// 渲染默认语义布尔徽章（`true` 绿 / `false` 灰，按 locale 显示对应本地化文案）。
 pub(crate) fn render_bool_badge(flag: bool, locale: &Locale) -> Html {
     let color = if flag { Color::Success } else { Color::Gray };
-    let label = BooleanPreset::YesNo.label(flag, is_zh_locale(locale));
-    render_colored_badge(color, label)
+    let page = crate::sdui::i18n::Language::from(locale.clone());
+    let label = crate::sdui::i18n::builtin().text(&page, BooleanPreset::YesNo.i18n_key(flag));
+    render_colored_badge(color, &label)
 }
 
 /// 渲染柔和空值占位符 `—`。

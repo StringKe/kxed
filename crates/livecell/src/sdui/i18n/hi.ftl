@@ -43,6 +43,10 @@ sdui-no = नहीं
 sdui-all = सभी
 sdui-boolean-true = सही
 sdui-boolean-false = गलत
+sdui-boolean-enabled = सक्षम
+sdui-boolean-disabled = अक्षम
+sdui-boolean-on = चालू
+sdui-boolean-off = बंद
 sdui-authentication-code = प्रमाणीकरण कोड
 
 ## क्रियाएं
@@ -96,6 +100,9 @@ sdui-table-density-middle = मध्यम
 sdui-table-density-small = छोटा
 sdui-table-move-left = बाएं ले जाएं
 sdui-table-move-right = दाएं ले जाएं
+sdui-table-pin-left = बाईं ओर पिन करें
+sdui-table-pin-right = दाईं ओर पिन करें
+sdui-table-unpin = अनपिन करें
 sdui-table-forbidden = पहुंच अस्वीकृत
 sdui-toggle-on = चालू
 sdui-toggle-off = बंद
@@ -139,6 +146,12 @@ sdui-chart-line = लाइन चार्ट
 sdui-chart-area = एरिया चार्ट
 sdui-chart-doughnut = डोनट चार्ट
 sdui-chart-pie = पाई चार्ट
+sdui-chart-funnel = फ़नल चार्ट
+sdui-chart-heatmap = हीटमैप
+sdui-chart-sankey = सैंकी चार्ट
+sdui-chart-boxplot = बॉक्सप्लॉट चार्ट
+sdui-chart-scatter = स्कैटर चार्ट
+sdui-chart-custom = चार्ट
 sdui-gauge = गेज
 sdui-widget-empty = कोई डेटा नहीं
 sdui-widget-updated = अपडेट किया गया
@@ -179,6 +192,9 @@ sdui-theme-current = { $label }: { $mode }
 sdui-theme-light = हल्का
 sdui-theme-dark = गहरा
 sdui-theme-system = स्वचालित
+sdui-locale-current = भाषा: { $locale }
+sdui-timezone-current = समय क्षेत्र: { $timezone }
+sdui-help = सहायता
 
 ## खाता
 
@@ -366,3 +382,7 @@ sdui-rule-file-invalid = :attribute फ़ाइल अब उपलब्ध �
 sdui-rule-file-too-large = :attribute फ़ाइल अनुमत से बड़ी है
 sdui-rule-file-too-small = :attribute फ़ाइल अनुमत से छोटी है
 sdui-rule-file-unsupported = :attribute फ़ाइल प्रकार समर्थित नहीं है
+sdui-rule-money-invalid = मान्य राशि दर्ज करें
+sdui-rule-money-scale = अधिकतम { NUMBER($scale, useGrouping: "false") } दशमलव स्थान अनुमत हैं
+sdui-rule-money-min = राशि { $min } से कम नहीं हो सकती
+sdui-rule-money-max = राशि { $max } से अधिक नहीं हो सकती

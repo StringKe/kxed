@@ -115,6 +115,7 @@ fly-import-blank-column = 列名行里有一列没有名字
 fly-import-duplicate-column = 列名 { $column } 在列名行里出现了两次
 fly-import-encoding = 第 { $line } 行不是 UTF-8 文本，请把文件另存为 UTF-8 CSV
 fly-import-malformed = 第 { $line } 行不是合法的 CSV，请检查引号
+fly-import-download-failed = 下载失败行（{ $format }）
 
 ## 内置数据失败：Resource 权限检查与 SeaORM service
 

@@ -127,6 +127,7 @@ fly-import-blank-column = A column in the header row has no name
 fly-import-duplicate-column = The column { $column } appears twice in the header row
 fly-import-encoding = Row { $line } is not UTF-8 text; save the file as UTF-8 CSV
 fly-import-malformed = Row { $line } is not valid CSV; check its quotes
+fly-import-download-failed = Download failed rows ({ $format })
 
 ## Built-in data failures: Resource access checks and the SeaORM service
 

@@ -209,9 +209,5 @@ pub(crate) fn default_short_label(tag: &str) -> String {
 }
 
 fn localized_aria_label(ctx: &ClosureCtx<'_>, current: &str) -> String {
-    match primary_subtag(ctx.locale().as_str()) {
-        "zh" => format!("语言：{current}"),
-        "hi" => format!("भाषा: {current}"),
-        _ => format!("Language: {current}"),
-    }
+    ctx.sdui_with("sdui-locale-current", &[("locale", current.into())])
 }

@@ -227,7 +227,7 @@ pub(super) fn error_receipt_form(
     csrf: &str,
     action: &str,
     payload: &str,
-    formats: &[(&'static str, &'static str)],
+    formats: &[(&'static str, String)],
 ) -> Html {
     let token = HtmlInput::new()
         .attr("type", "hidden")
@@ -245,7 +245,7 @@ pub(super) fn error_receipt_form(
                 .attr("name", "format")
                 .attr("value", *id)
                 .class("kxed-button")
-                .child(Html::text(&format!("Download failed rows ({label})"))),
+                .child(Html::text(label)),
         );
     }
     HtmlForm::new()

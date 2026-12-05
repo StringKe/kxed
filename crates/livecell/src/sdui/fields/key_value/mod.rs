@@ -145,13 +145,29 @@ impl KeyValue {
 
     pub(super) fn row_plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> RowPlan {
         let interactive = self.field.is_interactive(ctx);
+        let key_placeholder = self.key_placeholder.get(ctx);
+        let value_placeholder = self.value_placeholder.get(ctx);
+        let key_aria_label = self
+            .key_label
+            .as_ref()
+            .map(|label| label.get(ctx))
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or_else(|| key_placeholder.clone());
+        let value_aria_label = self
+            .value_label
+            .as_ref()
+            .map(|label| label.get(ctx))
+            .filter(|text| !text.trim().is_empty())
+            .unwrap_or_else(|| value_placeholder.clone());
         RowPlan {
             count,
             interactive,
             editable_keys: self.editable_keys.get(ctx),
             reorderable: interactive && self.reorderable.get(ctx),
-            key_placeholder: self.key_placeholder.get(ctx),
-            value_placeholder: self.value_placeholder.get(ctx),
+            key_placeholder,
+            value_placeholder,
+            key_aria_label,
+            value_aria_label,
         }
     }
 
@@ -190,6 +206,8 @@ pub(super) struct RowPlan {
     pub reorderable: bool,
     pub key_placeholder: String,
     pub value_placeholder: String,
+    pub key_aria_label: String,
+    pub value_aria_label: String,
 }
 
 fn resolve(action: &Option<Closure<String>>, default: &str, ctx: &ClosureCtx<'_>) -> String {

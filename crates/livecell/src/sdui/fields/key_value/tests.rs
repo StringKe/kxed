@@ -135,3 +135,15 @@ fn row_inputs_bind_the_identity_paths_item_path_gives() {
         assert!(html.contains(&model), "{model} in {html}");
     }
 }
+
+#[test]
+fn key_value_row_inputs_have_accessible_names_without_lint_warnings() {
+    let html = headers().render().into_string();
+    assert!(html.contains("aria-label=\"Key\""), "{html}");
+    assert!(html.contains("aria-label=\"Value\""), "{html}");
+    let unlabeled: Vec<_> = crate::lint::page_warnings(&html)
+        .into_iter()
+        .filter(|w| w.rule == crate::lint::PageRule::UnlabeledControl)
+        .collect();
+    assert!(unlabeled.is_empty(), "{unlabeled:?}");
+}

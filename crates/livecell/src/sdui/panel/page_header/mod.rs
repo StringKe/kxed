@@ -248,15 +248,5 @@ fn default_help_label(ctx: &ClosureCtx<'_>) -> String {
             return resolved;
         }
     }
-    match ctx
-        .locale()
-        .as_str()
-        .split(['-', '_'])
-        .next()
-        .unwrap_or("en")
-    {
-        "zh" => "帮助".to_owned(),
-        "hi" => "सहायता".to_owned(),
-        _ => "Help".to_owned(),
-    }
+    ctx.sdui("sdui-help")
 }

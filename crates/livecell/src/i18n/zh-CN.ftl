@@ -18,6 +18,6 @@ livecell-command-failed-dismiss = 关闭
 livecell-command-waiting-title = 仍在等待服务器响应
 livecell-command-waiting-message = 操作已经发出，服务器还没有确认。页面上的输入仍保留。
 livecell-copy-done = 已复制
-livecell-copy-failed = 复制失败，请选中文字后手动复制
+livecell-copy-failed = 复制失败，请选中文字后手动复制。
 livecell-copy-dismiss = 关闭
 livecell-notification-close = 关闭通知

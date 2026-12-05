@@ -9,34 +9,26 @@ use serde_json::json;
 /// 渲染单列的「固定左侧 / 固定右侧 / 取消固定」按钮组。
 pub(super) fn pin_controls(frame: &Frame<'_>, column: &Column) -> Html {
     let current = frame.effective_pin(column);
-    let zh = frame
-        .ctx
-        .locale()
-        .to_string()
-        .to_ascii_lowercase()
-        .starts_with("zh");
-    let (pin_start, pin_end, unpin) = if zh {
-        ("固定左侧", "固定右侧", "取消固定")
-    } else {
-        ("Pin left", "Pin right", "Unpin")
-    };
+    let pin_start = frame.ctx.sdui("sdui-table-pin-left");
+    let pin_end = frame.ctx.sdui("sdui-table-pin-right");
+    let unpin = frame.ctx.sdui("sdui-table-unpin");
     HtmlDiv::new()
         .class("kxed-table-column-pin")
         .child(pin_button(
             frame,
             column,
-            pin_start,
+            &pin_start,
             "start",
             current == Some(ColumnFixed::Start),
         ))
         .child(pin_button(
             frame,
             column,
-            pin_end,
+            &pin_end,
             "end",
             current == Some(ColumnFixed::End),
         ))
-        .child(pin_button(frame, column, unpin, "none", current.is_none()))
+        .child(pin_button(frame, column, &unpin, "none", current.is_none()))
         .to_html()
 }
 

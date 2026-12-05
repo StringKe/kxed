@@ -43,6 +43,10 @@ sdui-no = No
 sdui-all = All
 sdui-boolean-true = true
 sdui-boolean-false = false
+sdui-boolean-enabled = Enabled
+sdui-boolean-disabled = Disabled
+sdui-boolean-on = On
+sdui-boolean-off = Off
 sdui-authentication-code = Authentication code
 
 ## Actions
@@ -96,6 +100,9 @@ sdui-table-density-middle = Middle
 sdui-table-density-small = Small
 sdui-table-move-left = Move left
 sdui-table-move-right = Move right
+sdui-table-pin-left = Pin left
+sdui-table-pin-right = Pin right
+sdui-table-unpin = Unpin
 sdui-table-forbidden = Access denied
 sdui-toggle-on = On
 sdui-toggle-off = Off
@@ -139,6 +146,12 @@ sdui-chart-line = Line chart
 sdui-chart-area = Area chart
 sdui-chart-doughnut = Doughnut chart
 sdui-chart-pie = Pie chart
+sdui-chart-funnel = Funnel chart
+sdui-chart-heatmap = Heatmap
+sdui-chart-sankey = Sankey chart
+sdui-chart-boxplot = Boxplot chart
+sdui-chart-scatter = Scatter chart
+sdui-chart-custom = Chart
 sdui-gauge = Gauge
 sdui-widget-empty = No data
 sdui-widget-updated = Updated
@@ -179,6 +192,9 @@ sdui-theme-current = { $label }: { $mode }
 sdui-theme-light = Light
 sdui-theme-dark = Dark
 sdui-theme-system = Auto
+sdui-locale-current = Language: { $locale }
+sdui-timezone-current = Timezone: { $timezone }
+sdui-help = Help
 
 ## Account
 
@@ -366,3 +382,7 @@ sdui-rule-file-invalid = The :attribute file is no longer available; upload it a
 sdui-rule-file-too-large = The :attribute file is larger than allowed
 sdui-rule-file-too-small = The :attribute file is smaller than allowed
 sdui-rule-file-unsupported = The :attribute file type is not supported
+sdui-rule-money-invalid = Enter a valid amount
+sdui-rule-money-scale = At most { NUMBER($scale, useGrouping: "false") } decimal places allowed
+sdui-rule-money-min = Amount must not be less than { $min }
+sdui-rule-money-max = Amount must not be greater than { $max }

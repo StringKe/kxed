@@ -37,13 +37,24 @@ impl DateRangePreset {
         }
     }
 
+    pub const fn i18n_key(self) -> &'static str {
+        match self {
+            Self::Today => "sdui-range-preset-today",
+            Self::Yesterday => "sdui-range-preset-yesterday",
+            Self::Last7Days => "sdui-range-preset-last-7-days",
+            Self::Last30Days => "sdui-range-preset-last-30-days",
+            Self::ThisMonth => "sdui-range-preset-this-month",
+            Self::LastMonth => "sdui-range-preset-last-month",
+        }
+    }
+
     pub fn label(self, locale: &str) -> &'static str {
         let zh = locale.to_ascii_lowercase().starts_with("zh");
         match (self, zh) {
             (Self::Today, true) => "今日",
             (Self::Yesterday, true) => "昨日",
-            (Self::Last7Days, true) => "近7天",
-            (Self::Last30Days, true) => "近30天",
+            (Self::Last7Days, true) => "近 7 天",
+            (Self::Last30Days, true) => "近 30 天",
             (Self::ThisMonth, true) => "本月",
             (Self::LastMonth, true) => "上月",
             (Self::Today, false) => "Today",

@@ -125,6 +125,7 @@ impl KeyValue {
             .r#type("text")
             .name(format!("{name}[{index}][key]"))
             .value(key)
+            .aria("label", &plan.key_aria_label)
             .placeholder(&plan.key_placeholder);
         if !plan.editable_keys {
             key_input = key_input.readonly();
@@ -139,6 +140,7 @@ impl KeyValue {
                     .r#type("text")
                     .name(format!("{name}[{index}][value]"))
                     .value(value)
+                    .aria("label", &plan.value_aria_label)
                     .placeholder(&plan.value_placeholder),
             );
         let target = row.target;

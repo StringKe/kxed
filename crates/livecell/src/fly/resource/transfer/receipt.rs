@@ -77,11 +77,19 @@ pub(super) fn outcome<R: ResourceContract>(report: &Report, page: &Page<'_>) -> 
             })
             .collect();
         if let Some(payload) = encode_payload(&report.headers, &error_rows) {
-            let format_buttons: Vec<(&'static str, &'static str)> = page
+            let format_buttons: Vec<(&'static str, String)> = page
                 .formats
                 .export_formats()
                 .iter()
-                .map(|format| (format.id(), format.label()))
+                .map(|format| {
+                    (
+                        format.id(),
+                        t(
+                            "fly-import-download-failed",
+                            &[("format", MessageArg::from(format.label()))],
+                        ),
+                    )
+                })
                 .collect();
             blocks.push(document::error_receipt_form(
                 &page.request.csrf,

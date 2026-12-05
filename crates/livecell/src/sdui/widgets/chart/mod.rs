@@ -55,16 +55,12 @@ impl ChartKind {
             Self::Area => ctx.sdui("sdui-chart-area"),
             Self::Doughnut => ctx.sdui("sdui-chart-doughnut"),
             Self::Pie => ctx.sdui("sdui-chart-pie"),
-            Self::Funnel => resolve_localized(ctx, "sdui-chart-funnel", "Funnel chart", "漏斗图"),
-            Self::Heatmap => resolve_localized(ctx, "sdui-chart-heatmap", "Heatmap", "热力图"),
-            Self::Sankey => resolve_localized(ctx, "sdui-chart-sankey", "Sankey chart", "桑基图"),
-            Self::Boxplot => {
-                resolve_localized(ctx, "sdui-chart-boxplot", "Boxplot chart", "箱线图")
-            }
-            Self::Scatter => {
-                resolve_localized(ctx, "sdui-chart-scatter", "Scatter chart", "散点图")
-            }
-            Self::Custom => resolve_localized(ctx, "sdui-chart-custom", "Chart", "图表"),
+            Self::Funnel => ctx.sdui("sdui-chart-funnel"),
+            Self::Heatmap => ctx.sdui("sdui-chart-heatmap"),
+            Self::Sankey => ctx.sdui("sdui-chart-sankey"),
+            Self::Boxplot => ctx.sdui("sdui-chart-boxplot"),
+            Self::Scatter => ctx.sdui("sdui-chart-scatter"),
+            Self::Custom => ctx.sdui("sdui-chart-custom"),
         }
     }
 
@@ -86,17 +82,6 @@ impl ChartKind {
             Self::Scatter => "scatter",
             Self::Custom => "custom",
         }
-    }
-}
-
-fn resolve_localized(ctx: &ClosureCtx<'_>, key: &str, en: &str, zh: &str) -> String {
-    if crate::sdui::i18n::builtin().defines(key) {
-        return ctx.sdui(key);
-    }
-    if ctx.locale().as_str().starts_with("zh") {
-        zh.to_string()
-    } else {
-        en.to_string()
     }
 }
 

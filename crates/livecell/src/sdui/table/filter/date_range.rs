@@ -122,7 +122,7 @@ impl DateRangeFilter {
             return None;
         }
         let (y, m, d) = self.today();
-        let locale = filter.ctx().locale().as_str();
+        let ctx = filter.ctx();
         let start_key = self.start_key();
         let end_key = self.end_key();
         let cur_from = filter.text(&start_key);
@@ -130,7 +130,7 @@ impl DateRangeFilter {
         let mut bar = HtmlDiv::new()
             .class("kxed-date-range-presets")
             .role("group")
-            .aria("label", self.label(filter.ctx()));
+            .aria("label", self.label(ctx));
         for preset in &self.presets {
             let (from, until) = preset.resolve_on(y, m, d);
             let active = cur_from == from && cur_to == until;
@@ -140,7 +140,7 @@ impl DateRangeFilter {
                 .href(url)
                 .data("livecell-navigate", "")
                 .data("preset", preset.key())
-                .child(Html::text(preset.label(locale)));
+                .child(Html::text(&ctx.sdui(preset.i18n_key())));
             if active {
                 link = link.data("kxed-active", "true").aria("current", "true");
             }
@@ -186,17 +186,7 @@ impl TableFilter for DateRangeFilter {
                 crate::sdui::i18n::msg("sdui-date-to-placeholder"),
             ));
         if filter.is_active() {
-            let clear_label = if filter
-                .ctx()
-                .locale()
-                .as_str()
-                .to_ascii_lowercase()
-                .starts_with("zh")
-            {
-                "清除"
-            } else {
-                "Clear"
-            };
+            let clear_label = filter.ctx().sdui("sdui-clear");
             inputs = inputs.child(
                 HtmlA::new()
                     .class("kxed-date-range-clear")
@@ -206,7 +196,7 @@ impl TableFilter for DateRangeFilter {
                         "label",
                         format!("{clear_label} {}", self.label(filter.ctx())),
                     )
-                    .child(Html::text(clear_label)),
+                    .child(Html::text(&clear_label)),
             );
         }
         let mut root = HtmlDiv::new()
