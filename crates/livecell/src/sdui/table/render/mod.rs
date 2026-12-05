@@ -168,7 +168,9 @@ fn scroll_region(frame: &Frame<'_>) -> Html {
     if let Some(height) = height {
         region = region.attr("style", format!("max-height:{height}"));
     }
-    let horizontal = view.scroll_x_enabled || view.min_width.is_some() || frame.has_fixed();
+    let horizontal = view.min_width.is_some()
+        || frame.has_fixed()
+        || (view.scroll_x_enabled && frame.columns.len() >= 6);
     if horizontal || height.is_some() {
         region = region.data("overflow", "auto");
     }

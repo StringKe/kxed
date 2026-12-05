@@ -91,6 +91,7 @@ fn group_cell(
     let sticky = group_sticky(frame, start, end, fixed);
     let mut attrs = HtmlAttributes::new()
         .class(ElementKind::TABLE_HEADER_CELL.default_classes())
+        .class("kxed-table-column-group")
         .class("kxed-table-group-col");
     if let Some(align) = group.align {
         attrs = attrs.class(align_class(align));

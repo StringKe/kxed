@@ -35,7 +35,9 @@ pub(super) fn panel(frame: &Frame<'_>) -> Option<Html> {
                 .child(move_button(frame, column, -1, position > 0))
                 .child(move_button(frame, column, 1, position < last));
         }
-        row = row.child(super::columns::pin_controls(frame, column));
+        if pinnable {
+            row = row.child(super::columns::pin_controls(frame, column));
+        }
         entries.push(row.to_html());
     }
     if entries.is_empty() {

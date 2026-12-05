@@ -285,9 +285,9 @@ test('pinned table shows no floating shadow or inner vertical scrollbar when con
         fitShadowEnd: fitScroll.getAttribute('data-shadow-end'),
         fitOverflowY: getComputedStyle(fitScroll).overflowY,
         fitHasVerticalScroll: fitScroll.scrollHeight > fitScroll.clientHeight,
-        fitEndBoxShadow: getComputedStyle(fitEnd).boxShadow,
+        fitEndBoxShadow: getComputedStyle(fitEnd, '::after').boxShadow,
         wideShadowEnd: wideScroll.getAttribute('data-shadow-end'),
-        wideEndBoxShadow: getComputedStyle(wideEnd).boxShadow,
+        wideEndBoxShadow: getComputedStyle(wideEnd, '::after').boxShadow,
       }
     })
     assert.equal(state.fitShadowStart, null)

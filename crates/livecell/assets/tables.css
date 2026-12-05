@@ -9,8 +9,6 @@
   position: relative;
   min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
-  overflow-y: clip;
 }
 
 .kxed-table-scroll:focus-visible {
@@ -19,7 +17,12 @@
 }
 
 @media (max-width: 48rem) {
-  .kxed-table-cell {
+  .kxed-table-scroll {
+    overflow-x: auto;
+    overflow-y: clip;
+  }
+
+  .kxed-table-cell:not(.kxed-table-lead, .kxed-table-reorder-handle, :has(> input[type="checkbox"]), :has(> .kxed-table-tree-toggle)) {
     min-width: 8ch;
   }
 }

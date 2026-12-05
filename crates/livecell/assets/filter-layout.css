@@ -46,7 +46,7 @@
   }
 
   .kxed-table-wrap > .kxed-query-filter + .kxed-table-toolbar > .kxed-table-toolbar-search {
-    margin-top: calc(-1 * var(--kxed-space-4));
+    margin-top: calc(-1 * var(--kxed-space-3));
     border: 1px solid var(--kxed-divider);
     border-top: 0;
     border-end-start-radius: var(--kxed-radius-md);
@@ -177,13 +177,9 @@
     background: var(--kxed-overlay);
   }
 
-  /* 搜索框、「筛选」与列设置并在一行。 */
-  .kxed-table-wrap > .kxed-query-filter + .kxed-table-toolbar {
-    flex-wrap: nowrap;
-  }
-
+  /* 窄屏下允许工具栏选项折行，仅搜索框与「筛选」按钮保持同行。 */
   .kxed-table-wrap > .kxed-query-filter + .kxed-table-toolbar > .kxed-table-toolbar-search {
-    flex: 1 1 0;
+    flex: 1 1 12rem;
     flex-wrap: nowrap;
   }
 }

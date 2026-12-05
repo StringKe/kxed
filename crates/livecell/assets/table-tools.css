@@ -59,16 +59,33 @@
   opacity: 1;
 }
 
-.kxed-table-column-toggle > div,
-.kxed-table-filter-panel > div {
+/* 列设置面板采用浮层定位，展开时不顶开工具栏与下方表格。 */
+.kxed-table-column-toggle {
+  position: relative;
+}
+
+.kxed-table-column-toggle > div {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + var(--kxed-space-1));
+  z-index: var(--kxed-z-dropdown);
+  min-width: 15rem;
+  max-height: calc(var(--kxed-row-height-default) * 6);
+  overflow-y: auto;
   display: grid;
   gap: var(--kxed-space-2);
-  padding: var(--kxed-space-2) var(--kxed-space-3) var(--kxed-space-3);
+  padding: var(--kxed-space-3);
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow-lg);
 }
 
 .kxed-table-filter-panel > div {
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  display: grid;
   gap: var(--kxed-space-3) var(--kxed-space-4);
+  padding: var(--kxed-space-2) var(--kxed-space-3) var(--kxed-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
 }
 
 .kxed-table-filter-indicator {
@@ -82,6 +99,7 @@
 .kxed-table-group-header > th {
   position: sticky;
   inset-inline-start: 0;
+  z-index: calc(var(--kxed-z-sticky) - 1);
   padding: var(--kxed-space-2) var(--kxed-table-cell-x);
   border-top: 1px solid var(--kxed-divider);
   background: var(--kxed-subtle);

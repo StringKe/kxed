@@ -83,7 +83,9 @@ impl Frame<'_> {
             .data("pin", ColumnFixed::Start.as_str())
             .attr(
                 "style",
-                format!("inset-inline-start:calc(var(--kxed-table-lead) * {index})"),
+                format!(
+                    "inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * {index}))"
+                ),
             )
     }
 
@@ -173,15 +175,15 @@ impl Frame<'_> {
         sticky
     }
 
-    /// 固定行动作列的宽度是 `max-content` 这类关键字时，`calc()` 里不能直接累加，末端固定列改读 runtime 实测后写在滚动区上的 `--kxed-table-actions-width`。
+    /// 固定行动作列未声明显式数值宽度（含 `max-content` 或默认 `sticky_actions`）时，末端固定列读 runtime 实测的 `--kxed-table-actions-width`。
     pub fn has_content_sized_actions(&self) -> bool {
-        self.table.rows.actions.is_some()
-            && self
-                .table
-                .view
-                .fixed_actions
-                .as_deref()
-                .is_some_and(|raw| css_length(raw).is_some() && width(Some(raw)).is_none())
+        if !self.has_sticky_actions() {
+            return false;
+        }
+        match self.table.view.fixed_actions.as_deref() {
+            Some(raw) => css_length(raw).is_some() && width(Some(raw)).is_none(),
+            None => true,
+        }
     }
 
     fn actions_offset(&self) -> Option<String> {

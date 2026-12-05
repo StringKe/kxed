@@ -6,23 +6,24 @@
 }
 
 .kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) .kxed-table-cell {
-  background: linear-gradient(var(--kxed-primary-light-hover), var(--kxed-primary-light-hover)) var(--kxed-surface);
-  box-shadow: inset 0 1px 0 0 color-mix(in srgb, var(--kxed-primary) 24%, transparent), inset 0 -1px 0 0 color-mix(in srgb, var(--kxed-primary) 24%, transparent);
+  background: color-mix(in srgb, var(--kxed-primary) 16%, var(--kxed-surface));
+  box-shadow: inset 0 1px 0 0 color-mix(in srgb, var(--kxed-ring) 38%, transparent), inset 0 -1px 0 0 color-mix(in srgb, var(--kxed-ring) 38%, transparent);
 }
 
 .kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted):is(:hover, :has(:focus-visible)) .kxed-table-cell {
-  background: linear-gradient(var(--kxed-primary-light-hover), var(--kxed-primary-light-hover)) var(--kxed-surface);
+  background: color-mix(in srgb, var(--kxed-primary) 22%, var(--kxed-surface));
 }
 
-/* 多级表头 ColumnGroup：分组表头居中、浅底分层并补齐纵向细分隔线。 */
-.kxed-table-head tr:has(.kxed-table-column-group) .kxed-table-header-cell,
+/* 多级表头 ColumnGroup：基于表头底色轻度分层，明暗主题均不与固定列表头色块撕裂。 */
+.kxed-table-head tr:has(.kxed-table-column-group, .kxed-table-group-col) .kxed-table-header-cell,
 .kxed-table-head .kxed-table-column-group,
+.kxed-table-head .kxed-table-group-col,
 .kxed-table-head .kxed-table-header-group {
-  background: var(--kxed-subtle);
+  background: color-mix(in srgb, var(--kxed-table-head-bg) 82%, var(--kxed-text) 5%);
   border-bottom: 1px solid var(--kxed-divider);
 }
 
-.kxed-table-head :is(.kxed-table-column-group, .kxed-table-header-group, .kxed-table-header-cell[colspan]) {
+.kxed-table-head :is(.kxed-table-column-group, .kxed-table-group-col, .kxed-table-header-group, .kxed-table-header-cell[colspan]) {
   text-align: center;
   font-size: var(--kxed-font-size-xs);
   line-height: var(--kxed-line-height-xs);
@@ -156,62 +157,16 @@
   text-align: center;
 }
 
-/* 多列固定：由前端累加宽度写入 --kxed-pin-offset，垫实色 surface 防透字，仅最内侧边界列显示分割阴影。 */
-.kxed-table :is(th, td)[data-pin="start"],
-.kxed-table :is(th, td)[data-pin="end"] {
-  position: sticky;
-  z-index: var(--kxed-z-sticky);
-  background: var(--kxed-surface);
+/* 列宽拖拽手柄：中心对齐列右缘，表头预留 6px 右内边距避免与排序三角重叠。 */
+.kxed-table-header-cell:has(> .kxed-col-resize-handle) {
+  padding-inline-end: calc(var(--kxed-table-cell-x) + 6px);
 }
 
-.kxed-table :is(th, td)[data-pin="start"] {
-  inset-inline-start: var(--kxed-pin-offset, 0px);
-}
-
-.kxed-table :is(th, td)[data-pin="end"] {
-  inset-inline-end: var(--kxed-pin-offset, 0px);
-}
-
-.kxed-table-head :is(th, td)[data-pin="start"],
-.kxed-table-head :is(th, td)[data-pin="end"] {
-  z-index: calc(var(--kxed-z-sticky) + 3);
-  background: var(--kxed-table-head-bg);
-}
-
-.kxed-table-summary :is(th, td)[data-pin="start"],
-.kxed-table-summary :is(th, td)[data-pin="end"] {
-  background: var(--kxed-subtle);
-}
-
-.kxed-table-body :is(th, td)[data-pin]:has([aria-haspopup][aria-expanded="true"]) {
-  z-index: var(--kxed-z-dropdown);
-}
-
-.kxed-table-body :is(th, td)[data-pin]:has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
-  z-index: var(--kxed-z-overlay);
-}
-
-.kxed-table-scroll[data-shadow-start] .kxed-table :is(th, td)[data-pin-edge="start"] {
-  box-shadow: inset -1px 0 0 var(--kxed-divider), var(--kxed-space-1) 0 var(--kxed-space-2) calc(-1 * var(--kxed-space-1)) var(--kxed-shadow-c2);
-}
-
-.kxed-table-scroll[data-shadow-end] .kxed-table :is(th, td)[data-pin-edge="end"] {
-  box-shadow: inset 1px 0 0 var(--kxed-divider), calc(-1 * var(--kxed-space-1)) 0 var(--kxed-space-2) calc(-1 * var(--kxed-space-1)) var(--kxed-shadow-c2);
-}
-
-[dir="rtl"] .kxed-table-scroll[data-shadow-start] .kxed-table :is(th, td)[data-pin-edge="start"] {
-  box-shadow: inset 1px 0 0 var(--kxed-divider), calc(-1 * var(--kxed-space-1)) 0 var(--kxed-space-2) calc(-1 * var(--kxed-space-1)) var(--kxed-shadow-c2);
-}
-
-[dir="rtl"] .kxed-table-scroll[data-shadow-end] .kxed-table :is(th, td)[data-pin-edge="end"] {
-  box-shadow: inset -1px 0 0 var(--kxed-divider), var(--kxed-space-1) 0 var(--kxed-space-2) calc(-1 * var(--kxed-space-1)) var(--kxed-shadow-c2);
-}
-
-/* 列宽拖拽手柄：表头右缘 6px 隐形热区，悬停或拖拽时高亮 2px 主色竖线。 */
 .kxed-col-resize-handle {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: 0;
+  inset-inline-end: -3px;
+  z-index: 1;
   width: 6px;
   padding: 0;
   border: 0;
@@ -225,7 +180,7 @@
   content: "";
   position: absolute;
   inset-block: var(--kxed-space-1);
-  inset-inline-end: 0;
+  inset-inline-end: 2px;
   width: 2px;
   border-radius: var(--kxed-radius-pill);
   background: transparent;
@@ -236,11 +191,11 @@
   background: var(--kxed-primary);
 }
 
-/* 单元格焦点态、多列排序优先级序号与选中汇总状态栏。 */
-.kxed-table-cell[data-kxed-cell-focused="true"] {
+/* 单元格焦点态特异性高于行 hover/selected/highlighted/pinned，确保方向键导航清晰可见。 */
+.kxed-table .kxed-table-body .kxed-table-row .kxed-table-cell[data-kxed-cell-focused="true"] {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
-  background: color-mix(in srgb, var(--kxed-primary-light) 65%, var(--kxed-surface));
+  background: color-mix(in srgb, var(--kxed-ring) 18%, var(--kxed-surface));
 }
 
 .kxed-sort-index {

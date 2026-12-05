@@ -266,7 +266,7 @@ fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>) -> Html {
     } else {
         "false"
     };
-    let control = HtmlButton::new()
+    let mut control = HtmlButton::new()
         .class("kxed-table-select-all")
         .r#type("button")
         .attr("role", "checkbox")
@@ -280,6 +280,9 @@ fn select_all(frame: &Frame<'_>, lead: u32, rowspan: Option<u32>) -> Html {
                 .class("kxed-sr-only")
                 .child(Html::text(&label)),
         );
+    if records.is_empty() {
+        control = control.disabled();
+    }
     let mut cell = HtmlTh::new()
         .with_attributes(frame.lead(lead, ElementKind::TABLE_HEADER_CELL))
         .scope("col")

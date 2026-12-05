@@ -45,24 +45,43 @@ fn render_html(table: Table) -> String {
 #[tokio::test]
 async fn wide_table_scroll_wrap_min_width_and_resizable_handles() {
     let state = make_state(None, TableCapabilities::new()).await;
-    let html = render_html(
+    let narrow = render_html(
         Table::make(&state)
             .column(TextColumn::make("name").min_width("140"))
             .column(TextColumn::make("note").wrap().min_width("12rem"))
             .column(TextColumn::make("team").without_resizable()),
     );
-    assert!(html.contains("data-overflow=\"auto\""), "{html}");
-    assert!(html.contains("x-data=\"kxedScrollShadow()\""), "{html}");
-    assert!(html.contains("min-width:140px"), "{html}");
-    assert!(html.contains("min-width:12rem"), "{html}");
-    assert!(html.contains("data-wrap=\"true\""), "{html}");
-    assert!(html.contains("data-kxed-col-resize=\"name\""), "{html}");
-    assert!(html.contains("data-kxed-col-resize=\"note\""), "{html}");
-    assert!(!html.contains("data-kxed-col-resize=\"team\""), "{html}");
+    assert!(!narrow.contains("data-overflow=\"auto\""), "{narrow}");
+    assert!(narrow.contains("min-width:140px"), "{narrow}");
+    assert!(narrow.contains("min-width:12rem"), "{narrow}");
+    assert!(narrow.contains("data-wrap=\"true\""), "{narrow}");
+    assert!(narrow.contains("data-kxed-col-resize=\"name\""), "{narrow}");
+    assert!(narrow.contains("data-kxed-col-resize=\"note\""), "{narrow}");
+    assert!(
+        !narrow.contains("data-kxed-col-resize=\"team\""),
+        "{narrow}"
+    );
+
+    let wide = render_html(
+        Table::make(&state)
+            .column(TextColumn::make("id"))
+            .column(TextColumn::make("name"))
+            .column(TextColumn::make("team"))
+            .column(TextColumn::make("note"))
+            .column(TextColumn::make("amount"))
+            .column(TextColumn::make("status")),
+    );
+    assert!(wide.contains("data-overflow=\"auto\""), "{wide}");
+    assert!(wide.contains("x-data=\"kxedScrollShadow()\""), "{wide}");
 
     let opt_out = render_html(
         Table::make(&state)
+            .column(TextColumn::make("id"))
             .column(TextColumn::make("name"))
+            .column(TextColumn::make("team"))
+            .column(TextColumn::make("note"))
+            .column(TextColumn::make("amount"))
+            .column(TextColumn::make("status"))
             .without_scroll_x(),
     );
     assert!(!opt_out.contains("data-overflow=\"auto\""), "{opt_out}");

@@ -9,7 +9,7 @@
 }
 
 [data-density="middle"] {
-  --kxed-table-cell-x: var(--kxed-space-2);
+  --kxed-table-cell-x: var(--kxed-space-3);
   --kxed-table-cell-y: var(--kxed-space-3);
 }
 
@@ -125,6 +125,10 @@ button.kxed-table-tree-toggle:hover {
   background: var(--kxed-table-head-bg);
 }
 
+.kxed-table[data-sticky-head] > .kxed-table-head > tr + tr .kxed-table-header-cell {
+  top: var(--kxed-head-row-1-height, 0px);
+}
+
 /* Panel 里没有自己滚动区的表格，表头随页面滚动吸在顶栏下沿；窄屏表格自带横向滚动区，吸顶对页面滚动不起作用，不在此列。 */
 @media (min-width: 48rem) {
   .kxed-panel .kxed-table-scroll:not([data-overflow="auto"]) > .kxed-table > .kxed-table-head .kxed-table-header-cell {
@@ -135,38 +139,38 @@ button.kxed-table-tree-toggle:hover {
   }
 }
 
-/* 表内层级都从 z-sticky 起算：固定列、固定表头、两者的交角、刷新遮罩依次叠高；展开浮层的固定格例外，见下。 */
-.kxed-table-fixed-start,
-.kxed-table-fixed-end {
+/* 固定列统一由 data-pin 与 fixed-* 驱动：仅在对应方向存在横向溢出（data-shadow-start/end）时显示单层边缘阴影。 */
+:is(.kxed-table-fixed-start, .kxed-table-fixed-end, .kxed-table [data-pin="start"], .kxed-table [data-pin="end"]) {
   position: sticky;
   z-index: var(--kxed-z-sticky);
   background: var(--kxed-surface);
 }
 
-.kxed-table-head .kxed-table-fixed-start,
-.kxed-table-head .kxed-table-fixed-end {
+.kxed-table [data-pin="start"] { inset-inline-start: var(--kxed-pin-offset, 0px); }
+.kxed-table [data-pin="end"] { inset-inline-end: var(--kxed-pin-offset, 0px); }
+
+.kxed-table-head :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin="start"], [data-pin="end"]) {
   z-index: calc(var(--kxed-z-sticky) + 3);
+  background: var(--kxed-table-head-bg);
 }
 
-/* 固定列自成叠放上下文，格子里展开的确认框与菜单困在格子里：展开期间把格子抬到浮层层级，才压得过后面行、合计行与 sticky 顶栏。只认带 aria-haspopup 的浮层触发器；树节点与行详情的展开按钮常驻 aria-expanded="true"，命中会让格子一直盖住顶栏、侧栏与遮罩。 */
-.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end):has([aria-haspopup][aria-expanded="true"]) {
-  z-index: var(--kxed-z-dropdown);
+/* 仅不支持 Anchor Positioning 时抬高固定格以免菜单被邻格压住，层级仍低于顶栏。 */
+@supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
+  .kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has([aria-haspopup][aria-expanded="true"]) {
+    z-index: calc(var(--kxed-z-topbar) - 1);
+  }
 }
 
-/* 格子里的 Modal 是 fixed 层，却困在格子的叠放上下文里：显示期间（含离场过渡）把格子抬到 Modal 层，遮罩才盖得住顶栏与固定表头。 */
-.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end):has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
+.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
   z-index: var(--kxed-z-overlay);
 }
 
-.kxed-table-summary .kxed-table-fixed-start,
-.kxed-table-summary .kxed-table-fixed-end {
+.kxed-table-summary :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]) {
   background: var(--kxed-subtle);
 }
 
-.kxed-table-fixed-start-edge::after,
-.kxed-table-fixed-end-edge::after {
-  --kxed-table-edge-shadow: color-mix(in srgb, var(--kxed-black) 15%, transparent);
-  --kxed-table-edge-shadow: light-dark(color-mix(in srgb, var(--kxed-black) 15%, transparent), color-mix(in srgb, var(--kxed-black) 45%, transparent));
+:is(.kxed-table-fixed-start-edge, .kxed-table-fixed-end-edge, [data-pin-edge="start"], [data-pin-edge="end"])::after {
+  --kxed-table-edge-shadow: light-dark(color-mix(in srgb, var(--kxed-black) 14%, transparent), color-mix(in srgb, var(--kxed-black) 42%, transparent));
   content: "";
   position: absolute;
   top: 0;
@@ -176,27 +180,22 @@ button.kxed-table-tree-toggle:hover {
   transition: box-shadow var(--kxed-duration-mid) var(--kxed-ease-out);
 }
 
-.kxed-table-fixed-start-edge::after {
-  inset-inline-end: calc(-1 * var(--kxed-space-3));
-}
+:is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after { inset-inline-end: calc(-1 * var(--kxed-space-3)); }
+:is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after { inset-inline-start: calc(-1 * var(--kxed-space-3)); }
 
-.kxed-table-fixed-end-edge::after {
-  inset-inline-start: calc(-1 * var(--kxed-space-3));
-}
-
-.kxed-table-scroll[data-shadow-start] .kxed-table-fixed-start-edge::after {
+.kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after {
   box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
 }
 
-.kxed-table-scroll[data-shadow-end] .kxed-table-fixed-end-edge::after {
+.kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after {
   box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
 }
 
-[dir="rtl"] .kxed-table-scroll[data-shadow-start] .kxed-table-fixed-start-edge::after {
+[dir="rtl"] .kxed-table-scroll[data-shadow-start] :is(.kxed-table-fixed-start-edge, [data-pin-edge="start"])::after {
   box-shadow: inset -0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
 }
 
-[dir="rtl"] .kxed-table-scroll[data-shadow-end] .kxed-table-fixed-end-edge::after {
+[dir="rtl"] .kxed-table-scroll[data-shadow-end] :is(.kxed-table-fixed-end-edge, [data-pin-edge="end"])::after {
   box-shadow: inset 0.6rem 0 0.5rem -0.5rem var(--kxed-table-edge-shadow);
 }
 

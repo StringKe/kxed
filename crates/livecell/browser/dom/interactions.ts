@@ -116,8 +116,11 @@ export class KxedInteractions {
   private click(event: Event) {
     if (!(event.target instanceof Element)) return
     const link = event.target.closest<HTMLAnchorElement>('[data-livecell-navigate]')
-    if (link && this.canNavigate(link, event as MouseEvent)) {
-      const url = new URL(link.href)
+    const mouseEvent = event as MouseEvent
+    if (link && this.canNavigate(link, mouseEvent)) {
+      const multiSort = link.dataset?.kxedMultiSortUrl || link.getAttribute?.('data-kxed-multi-sort-url')
+      const targetHref = (mouseEvent.shiftKey && multiSort) || link.href
+      const url = new URL(targetHref, window.location.href)
       if (url.origin !== window.location.origin || url.hash) return
       // 没有 page root 的宿主页面（例如 Fly 导入页）没有页面连接，可缓存首屏在第一次交互之前也没有服务端 page，链接交给浏览器整页跳转。
       const root = document.querySelector<HTMLElement>('[data-livecell-page]')
@@ -244,7 +247,8 @@ export class KxedInteractions {
   }
 
   private canNavigate(link: HTMLAnchorElement, event: MouseEvent) {
-    return !event.defaultPrevented && !link.download && (!link.target || link.target.toLowerCase() === '_self') && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0
+    const allowShift = event.shiftKey && Boolean(link.dataset?.kxedMultiSortUrl || link.getAttribute?.('data-kxed-multi-sort-url'))
+    return !event.defaultPrevented && !link.download && (!link.target || link.target.toLowerCase() === '_self') && !event.metaKey && !event.ctrlKey && (!event.shiftKey || allowShift) && !event.altKey && event.button === 0
   }
 
   private interact(event: Event, trigger: string) {

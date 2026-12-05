@@ -27,9 +27,13 @@ export function scrollShadow(): Component<ScrollShadowState> {
     init() {
       self = this
       const element = this.$el
-      self.sync(element)
-      // 图片、字体晚到会改变表格宽度：只在滚动与窗口缩放时重算，初始瞬间溢出的 end 会一直停在 true，固定列无端出阴影。
-      observer = new ResizeObserver(() => self.sync(element))
+      const refresh = () => {
+        measure(element)
+        self.sync(element)
+      }
+      refresh()
+      // 图片、字体晚到会改变表格宽度：只在尺寸变化时重测动作列宽并同步阴影，避免 scroll 路径强制回流。
+      observer = new ResizeObserver(refresh)
       observer.observe(element)
       for (const child of Array.from(element.children)) observer.observe(child)
       const cell = element.querySelector('th[data-kxed-table-actions]')
@@ -42,9 +46,8 @@ export function scrollShadow(): Component<ScrollShadowState> {
     },
     sync(element) {
       const left = Math.abs(element.scrollLeft)
-      self.start = left > 0
-      self.end = left + element.clientWidth < element.scrollWidth - 1
-      measure(element)
+      self.start = left > 1.5
+      self.end = left + element.clientWidth < element.scrollWidth - 2
     },
   }
 }

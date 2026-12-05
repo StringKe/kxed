@@ -67,9 +67,55 @@ export function restoreTableWidths(table: HTMLTableElement) {
   }
 }
 
+export function buildLogicalGrid(rows: Iterable<HTMLTableRowElement>): Map<HTMLElement, { colStart: number; colEnd: number }> {
+  const map = new Map<HTMLElement, { colStart: number; colEnd: number }>()
+  const occupied: boolean[][] = []
+  let rowIndex = 0
+  for (const row of rows) {
+    if (!occupied[rowIndex]) occupied[rowIndex] = []
+    let col = 0
+    for (let i = 0; i < row.children.length; i += 1) {
+      const cell = row.children[i]
+      if (!(cell instanceof HTMLElement) || (cell.tagName !== 'TH' && cell.tagName !== 'TD')) continue
+      while (occupied[rowIndex][col]) col += 1
+      const colSpan = Math.max(1, Number(cell.getAttribute('colspan')) || 1)
+      const rowSpan = Math.max(1, Number(cell.getAttribute('rowspan')) || 1)
+      map.set(cell, { colStart: col, colEnd: col + colSpan })
+      for (let r = rowIndex; r < rowIndex + rowSpan; r += 1) {
+        if (!occupied[r]) occupied[r] = []
+        for (let c = col; c < col + colSpan; c += 1) occupied[r][c] = true
+      }
+      col += colSpan
+    }
+    rowIndex += 1
+  }
+  return map
+}
+
+function headerDataRows(table: HTMLTableElement): HTMLTableRowElement[] {
+  const tHead = table.tHead
+  if (!tHead) return []
+  return Array.from(tHead.rows).filter((tr) => !tr.classList.contains('kxed-table-search-row') && !tr.querySelector('input[type="search"], input[data-kxed-column-search]'))
+}
+
+function headerLabelMap(table: HTMLTableElement): Map<number, string> {
+  const labels = new Map<number, string>()
+  const rows = headerDataRows(table)
+  const grid = buildLogicalGrid(rows)
+  for (const [cell, span] of grid.entries()) {
+    if (span.colEnd - span.colStart !== 1) continue
+    const clone = cell.cloneNode(true) as HTMLElement
+    clone.querySelectorAll('.kxed-sort-index, .kxed-sr-only, [data-kxed-col-resize]').forEach((n) => n.remove())
+    const text = (clone.textContent || '').trim()
+    if (text) labels.set(span.colStart, text)
+  }
+  return labels
+}
+
 function measureCellIntrinsicWidth(cell: HTMLElement): number {
   const style = window.getComputedStyle(cell)
-  const extras = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderLeftWidth) || 0) + (Number.parseFloat(style.borderRightWidth) || 0) + 8
+  const handleExtra = cell.querySelector('[data-kxed-col-resize]') ? 16 : 8
+  const extras = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0) + (Number.parseFloat(style.borderLeftWidth) || 0) + (Number.parseFloat(style.borderRightWidth) || 0) + handleExtra
   const nodes = Array.from(cell.childNodes).filter((node) => {
     if (node instanceof Element && node.matches('[data-kxed-col-resize]')) return false
     return node.nodeType === Node.ELEMENT_NODE || Boolean(node.textContent?.trim())
@@ -83,29 +129,60 @@ function measureCellIntrinsicWidth(cell: HTMLElement): number {
 }
 
 export function measureAutoFitWidth(table: HTMLTableElement, th: HTMLElement): number {
-  const row = th.parentElement
-  if (!row) return MIN_COL_WIDTH
-  const colIndex = Array.from(row.children).indexOf(th)
+  const headGrid = buildLogicalGrid(headerDataRows(table))
+  const span = headGrid.get(th)
+  const colIndex = span ? span.colStart : th.parentElement ? Array.from(th.parentElement.children).indexOf(th) : -1
   if (colIndex < 0) return MIN_COL_WIDTH
   let maxWidth = measureCellIntrinsicWidth(th)
   const sections = [...Array.from(table.tBodies), ...(table.tFoot ? [table.tFoot] : [])]
   for (const section of sections) {
     for (let i = 0; i < section.rows.length; i += 1) {
-      const cell = section.rows[i].cells[colIndex]
+      const tr = section.rows[i]
+      if (tr.classList.contains('kxed-table-group-header') || tr.classList.contains('kxed-table-expanded-row')) continue
+      const cell = tr.cells[colIndex]
       if (cell) maxWidth = Math.max(maxWidth, measureCellIntrinsicWidth(cell))
     }
   }
   return Math.min(MAX_AUTOFIT_WIDTH, Math.max(MIN_COL_WIDTH, maxWidth))
 }
 
-function parseNumericCell(text: string): { value: number; decimals: number } | null {
-  const cleaned = text.replace(/[\s,¥￥$€£+]/g, '')
-  if (!/^-?\d+(?:\.\d+)?$/.test(cleaned)) return null
-  const value = Number(cleaned)
-  if (!Number.isFinite(value)) return null
-  const dot = cleaned.indexOf('.')
-  const decimals = dot >= 0 ? Math.min(4, cleaned.length - dot - 1) : 0
-  return { value, decimals }
+function extractPrimaryCellText(cell: HTMLElement): string {
+  const attr = cell.getAttribute('data-numeric-value')
+  if (attr !== null && attr.trim() !== '') return attr.trim()
+  let out = ''
+  for (const node of Array.from(cell.childNodes)) {
+    if (node instanceof Element && node.matches('.kxed-table-description, .kxed-sr-only, button, [data-kxed-copy], [data-livecell-copy]')) continue
+    const piece = (node.textContent || '').trim()
+    if (!piece) continue
+    out = out ? `${out} ${piece}` : piece
+  }
+  return out
+}
+
+function parseNumericCell(raw: string): { value: number; decimals: number } | null {
+  let text = raw.trim().replace(/\u2212/g, '-')
+  if (!text) return null
+  let negative = false
+  if (text.startsWith('(') && text.endsWith(')')) {
+    negative = true
+    text = text.slice(1, -1).trim()
+  }
+  text = text.replace(/^(?:R\$|US\$|HK\$|NT\$|[¥￥$€£])\s*/, '').trim()
+  if (text.startsWith('-')) {
+    negative = !negative
+    text = text.slice(1).trim()
+  }
+  if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(text)) {
+    text = text.replace(/\./g, '').replace(',', '.')
+  } else if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(text)) {
+    text = text.replace(/,/g, '')
+  }
+  if (!/^\d+(?:\.\d+)?$/.test(text)) return null
+  const num = Number(text)
+  if (!Number.isFinite(num)) return null
+  const dot = text.indexOf('.')
+  const decimals = dot >= 0 ? Math.min(4, text.length - dot - 1) : 0
+  return { value: negative ? -num : num, decimals }
 }
 
 function findStatsTarget(table: HTMLTableElement): HTMLElement | null {
@@ -145,24 +222,28 @@ export function updateSelectionStats(table: HTMLTableElement) {
     target.removeAttribute('data-selected-count')
     return
   }
-  const headRows = table.tHead?.rows
-  const headerRow = headRows && headRows.length > 0 ? headRows[headRows.length - 1] : null
+  const labels = headerLabelMap(table)
   const sums = new Map<number, { label: string; sum: number; decimals: number }>()
   for (const row of selectedRows) {
     for (let colIdx = 0; colIdx < row.cells.length; colIdx += 1) {
       const cell = row.cells[colIdx]
       if (!cell.matches('.kxed-table-number, [data-numeric="true"]')) continue
-      const parsed = parseNumericCell(cell.textContent ?? '')
+      const parsed = parseNumericCell(extractPrimaryCellText(cell))
       if (!parsed) continue
       const existing = sums.get(colIdx)
       if (existing) {
         existing.sum += parsed.value
         existing.decimals = Math.max(existing.decimals, parsed.decimals)
       } else {
-        const label = headerRow?.cells[colIdx]?.textContent?.trim() || ''
-        sums.set(colIdx, { label, sum: parsed.value, decimals: parsed.decimals })
+        sums.set(colIdx, { label: labels.get(colIdx) || '', sum: parsed.value, decimals: parsed.decimals })
       }
     }
+  }
+  const hasActionBar = table.closest('.kxed-table-wrap')?.querySelector('.kxed-action-bar') !== null
+  if (sums.size === 0 && hasActionBar) {
+    target.textContent = ''
+    target.removeAttribute('data-selected-count')
+    return
   }
   const isZh = (document.documentElement.lang || '').toLowerCase().startsWith('zh')
   target.setAttribute('data-selected-count', String(selectedRows.length))

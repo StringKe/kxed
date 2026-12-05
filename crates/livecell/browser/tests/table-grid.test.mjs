@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from './support/real-browser.mjs'
 
 const ASSETS = resolve(import.meta.dirname, '../../assets')
-const STYLE = ['tokens.css', 'motion.css', 'surface.css', 'tables.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('\n')
+const STYLE = ['tokens.css', 'motion.css', 'surface.css', 'tables.css', 'table-view.css', 'table-column.css', 'fly-table-ux.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('\n')
 
 let browser
 
@@ -32,7 +32,7 @@ test('wide table enables horizontal scroll, default nowrap cells, [data-wrap="tr
   const body = `
     <div style="width: 480px;">
       <div class="kxed-table-wrap">
-        <div id="scroll" class="kxed-table-scroll">
+        <div id="scroll" class="kxed-table-scroll" data-overflow="auto">
           <table class="kxed-table">
             <thead class="kxed-table-head">
               <tr>
