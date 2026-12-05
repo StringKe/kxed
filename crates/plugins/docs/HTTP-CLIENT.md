@@ -6,14 +6,14 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `http-client` 特性（编写单元测试替身时在 `[dev-dependencies]` 加开 `testing`；独立组装可依赖 `kxed-plugins = { version = "0.0.18-alpha", features = ["http-client"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `http-client` 特性（编写单元测试替身时在 `[dev-dependencies]` 加开 `testing`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["http-client"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.18-alpha", features = ["http-client"] }
+kxed = { version = "0.0.19-alpha", features = ["http-client"] }
 
 [dev-dependencies]
-kxed = { version = "0.0.18-alpha", features = ["http-client", "testing"] }
+kxed = { version = "0.0.19-alpha", features = ["http-client", "testing"] }
 ```
 
 在应用配置文件中设置默认超时（可选，开箱即有合理默认值）：

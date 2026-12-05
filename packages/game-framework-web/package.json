@@ -1,6 +1,6 @@
 {
   "name": "@stringke/game-framework-web",
-  "version": "0.0.18-alpha",
+  "version": "0.0.19-alpha",
   "description": "Universal SolidJS game WebUI shell, Pixi stage bridge, overlays, and HUD components",
   "license": "MIT",
   "type": "module",
@@ -31,8 +31,8 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "@stringke/game-framework-core": "^0.0.18-alpha",
-    "@stringke/game-framework-pixi": "^0.0.18-alpha",
+    "@stringke/game-framework-core": "^0.0.19-alpha",
+    "@stringke/game-framework-pixi": "^0.0.19-alpha",
     "solid-js": "^1.9.0"
   },
   "peerDependenciesMeta": {

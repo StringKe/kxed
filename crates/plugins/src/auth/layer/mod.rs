@@ -6,7 +6,9 @@ mod resolve;
 mod tests;
 
 pub use anonymous::{AnonymousPaths, AnonymousRule};
-pub(crate) use cookie_fallback::{StatelessCookieFallback, StatelessCookieVerifier};
+pub(crate) use cookie_fallback::StatelessCookieFallback;
+#[cfg(feature = "livecell-fly")]
+pub(crate) use cookie_fallback::StatelessCookieVerifier;
 #[cfg(feature = "fuzz")]
 pub(crate) use resolve::{bearer_token, Rejection};
 

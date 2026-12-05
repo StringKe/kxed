@@ -199,6 +199,7 @@ impl AuthSessions {
     }
 
     /// 仅核对底层 `AuthStore` 与 validator（跳过服务端 `SessionReader` 回读），用于 `session.backend = "cookie"` 场景。
+    #[cfg(feature = "livecell-fly")]
     pub(crate) async fn session_in_store(
         &self,
         id: &str,

@@ -3383,7 +3383,7 @@ dependencies = [
 
 [[package]]
 name = "kxed"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "anstream",
  "anstyle",
@@ -3430,7 +3430,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-chitchat"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3447,7 +3447,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-core"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -3502,7 +3502,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-duration"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "jiff 1.0.0",
  "serde",
@@ -3510,7 +3510,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-i18n"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "fluent-bundle",
  "fluent-langneg 0.14.2",
@@ -3528,7 +3528,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-livecell"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "blake3",
  "fnv",
@@ -3550,7 +3550,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-macros"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "kxed-duration",
  "proc-macro-crate",
@@ -3561,7 +3561,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-plugins"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "argon2",
  "axum",
@@ -3601,7 +3601,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-runtime"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -3649,7 +3649,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-sea-orm"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "async-stream",
  "async-trait",
@@ -3674,7 +3674,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-tauri"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "apple-native-keyring-store",
  "axum",
@@ -3701,7 +3701,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-tauri-example"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "axum",
  "futures-util",
@@ -3720,7 +3720,7 @@ dependencies = [
 
 [[package]]
 name = "kxed-utils"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 dependencies = [
  "base64 0.23.1",
  "const-hex",
@@ -3997,10 +3997,11 @@ dependencies = [
 
 [[package]]
 name = "muda"
-version = "0.22.1"
+version = "0.22.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe2b1ef95ccb2983c8459d869337c0d5a9e2a2c52b32a994f185111cb59f9b52"
+checksum = "3e7609cfd65ff44fcff6158e8213370778297a978c1bc0633be63a79b8900a73"
 dependencies = [
+ "block2",
  "crossbeam-channel",
  "dpi",
  "gtk",
@@ -4010,6 +4011,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-core-foundation",
  "objc2-foundation",
+ "objc2-ui-kit",
  "png",
  "serde",
  "thiserror 2.0.21",

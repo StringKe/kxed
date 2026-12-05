@@ -2,7 +2,7 @@
 
 ## 报告漏洞
 
-请勿在公开 Issue、Pull Request 或讨论区贴出安全漏洞、真实凭据或可利用载荷。发现安全问题请通过 GitHub 仓库的 **Private Vulnerability Reporting** 提交私密报告（操作指引见 [GitHub 私密漏洞报告说明](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/privately-reporting-a-security-vulnerability)），附上受影响的 `kxed` 版本号（如 `0.0.18-alpha`）或提交哈希、最小复现步骤、攻击前提与影响范围。维护者将在同一私密线程内确认、修复并发布安全公告。
+请勿在公开 Issue、Pull Request 或讨论区贴出安全漏洞、真实凭据或可利用载荷。发现安全问题请通过 GitHub 仓库的 **Private Vulnerability Reporting** 提交私密报告（操作指引见 [GitHub 私密漏洞报告说明](https://docs.github.com/en/code-security/security-advisories/working-with-repository-security-advisories/privately-reporting-a-security-vulnerability)），附上受影响的 `kxed` 版本号（如 `0.0.19-alpha`）或提交哈希、最小复现步骤、攻击前提与影响范围。维护者将在同一私密线程内确认、修复并发布安全公告。
 
 ## 支持版本
 
@@ -10,7 +10,7 @@ kxed 当前处于 `0.0.x-alpha` 快速迭代阶段，安全修复仅针对最新
 
 | 版本分支 | 安全更新支持状态 |
 | --- | --- |
-| 最新 `0.0.x-alpha`（当前为 `0.0.18-alpha`） | 支持（发布新 `0.0.<N>-alpha` 修复版与安全公告） |
+| 最新 `0.0.x-alpha`（当前为 `0.0.19-alpha`） | 支持（发布新 `0.0.<N>-alpha` 修复版与安全公告） |
 | 较早的历史 `0.0.x-alpha` 版本 | 不支持向后移植，请升级至最新 `0.0.x-alpha` |
 
 ## Framework 安全边界

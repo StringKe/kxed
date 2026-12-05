@@ -19,12 +19,14 @@ pub(crate) struct StatelessCookieFallback {
 }
 
 impl StatelessCookieFallback {
+    #[cfg(feature = "livecell-fly")]
     pub(crate) fn install(&self, verifier: Arc<dyn StatelessCookieVerifier>) {
         if let Ok(mut slot) = self.verifier.write() {
             *slot = Some(verifier);
         }
     }
 
+    #[cfg(feature = "livecell-fly")]
     pub(crate) fn clear(&self) {
         if let Ok(mut slot) = self.verifier.write() {
             *slot = None;

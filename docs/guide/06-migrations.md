@@ -16,12 +16,12 @@ flowchart LR
 ```toml
 [package]
 name = "guide-migrations"
-version = "0.0.18-alpha"
+version = "0.0.19-alpha"
 edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { version = "0.0.18-alpha", features = ["seaorm-sqlite", "seaorm-migration"] }
+kxed = { version = "0.0.19-alpha", features = ["seaorm-sqlite", "seaorm-migration"] }
 ```
 
 指定本地 SQLite 数据库文件（请把生成的 `notes.sqlite`、`-wal` 与 `-shm` 加入 `.gitignore`）。

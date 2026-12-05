@@ -10,8 +10,8 @@ keywords = ["backend", "framework", "async", "websocket", "cluster"]
 categories = ["web-programming::http-server", "web-programming::websocket", "asynchronous", "network-programming"]
 
 [dependencies]
-kxed-core = { version = "=0.0.18-alpha" }
-kxed-livecell = { version = "=0.0.18-alpha" }
-kxed-plugins = { version = "=0.0.18-alpha", features = ["cache"] }
+kxed-core = { version = "=0.0.19-alpha" }
+kxed-livecell = { version = "=0.0.19-alpha" }
+kxed-plugins = { version = "=0.0.19-alpha", features = ["cache"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
