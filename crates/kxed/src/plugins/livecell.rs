@@ -3,6 +3,7 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub mod fly {
     pub use kxed_livecell::fly::*;
+    pub use kxed_macros::{FlyForm, FlyRecord, FlyResource};
     pub use kxed_plugins::livecell::into_resource_error;
 }
 #[cfg(feature = "livecell-sdui")]
@@ -33,7 +34,8 @@ pub use kxed_plugins::livecell::{
     RenderOperation, RequestLanguage, RequestViewer, RuntimeError, Script, ScriptOrder,
     ServerMessage, Slot, StreamAt, StreamItem, StreamSpec, Style, Text, TopicMessage,
     UploadCredentials, UploadHandler, UploadLocality, UploadRequest, UploadReservation,
-    UploadTokenKey, UploadedFile, Viewer, ViewerProfile, ViewerTenant, ALPINE_VERSION,
+    UploadTokenKey, UploadedFile, Viewer, ViewerGrants, ViewerProfile, ViewerTenant,
+    ALPINE_VERSION,
     ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE,
     FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE,
     MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS,
@@ -43,7 +45,8 @@ pub use kxed_plugins::livecell::{
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use kxed_plugins::livecell::{
     FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin,
-    FlyRecordAudit, FlySsoConfig, FlyTwoFactor, USERNAME_TAKEN_CODE,
+    FlyRecordAudit, FlySsoConfig, FlyTwoFactor, RequireTotpPolicy, SsoRevocationCheck,
+    StatelessSsoClaims, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]

@@ -2,8 +2,8 @@ mod erased;
 
 use super::service::AccountService;
 use super::{
-    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
-    NewAccount, PendingTotp,
+    AccountAdminRef, AccountCompliance, AccountError, AccountLogin, AccountPrincipal,
+    AccountProfile, AccountTenant, NewAccount, PendingTotp,
 };
 use crate::sdui::Viewer;
 use erased::ErasedAccountService;
@@ -55,6 +55,13 @@ impl SharedAccountService {
 
     pub async fn profile(&self, viewer: &Viewer) -> Result<AccountProfile, AccountError> {
         ErasedAccountService::profile(&*self.0, viewer).await
+    }
+
+    pub async fn compliance_state(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<AccountCompliance, AccountError> {
+        ErasedAccountService::compliance_state(&*self.0, viewer).await
     }
 
     pub async fn update_profile(&self, viewer: &Viewer, name: &str) -> Result<(), AccountError> {

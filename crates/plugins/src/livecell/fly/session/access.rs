@@ -17,6 +17,14 @@ impl PanelAccess for FlyAccounts {
         if self.allows_sso_without_local_db(viewer) {
             return Ok(true);
         }
+        if self
+            .pending_compliance_redirect(viewer)
+            .await
+            .map_err(|error| error.to_string())?
+            .is_some()
+        {
+            return Ok(false);
+        }
         self.service()
             .map_err(|error| error.to_string())?
             .allows(panel, viewer, path)
@@ -39,6 +47,14 @@ impl PanelAccess for FlyAccounts {
         }
         if self.allows_sso_without_local_db(viewer) {
             return Ok(vec![true; paths.len()]);
+        }
+        if self
+            .pending_compliance_redirect(viewer)
+            .await
+            .map_err(|error| error.to_string())?
+            .is_some()
+        {
+            return Ok(vec![false; paths.len()]);
         }
         let service = self.service().map_err(|error| error.to_string())?;
         authorize_bounded(paths.iter().map(|path| service.allows(panel, viewer, path)))

@@ -1,7 +1,9 @@
 use super::tables::{membership, tenant, user};
 use super::username::{escape_like, LIKE_ESCAPE};
 use super::{new_stamp, unavailable, SeaOrmAccountService};
-use crate::fly::account::{is_valid_account_name, AccountError, AccountProfile, AccountTenant};
+use crate::fly::account::{
+    is_valid_account_name, AccountCompliance, AccountError, AccountProfile, AccountTenant,
+};
 use crate::sdui::Viewer;
 use sea_orm::sea_query::{Expr, ExprTrait, Func, LikeExpr, Query};
 use sea_orm::{ColumnTrait, Condition, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
@@ -63,6 +65,17 @@ impl SeaOrmAccountService {
         })
     }
 
+    pub(super) async fn read_compliance(
+        &self,
+        viewer: &Viewer,
+    ) -> Result<AccountCompliance, AccountError> {
+        let found = self.active_user(self.user_id(viewer)?).await?;
+        Ok(AccountCompliance {
+            must_change_password: found.must_change_password,
+            totp_enabled: found.totp_secret.is_some(),
+        })
+    }
+
     pub(super) async fn rename(
         &self,
         viewer: &Viewer,
@@ -118,9 +131,15 @@ impl SeaOrmAccountService {
     ) -> Result<u64, AccountError> {
         let hash = self.passwords.hash(password).await?;
         let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
+        let must_change = if active_only {
+            false
+        } else {
+            self.force_password_change_on_reset
+        };
         let mut update = user::Entity::update_many()
             .col_expr(user::Column::PasswordHash, Expr::val(hash))
             .col_expr(user::Column::Stamp, Expr::val(stamp))
+            .col_expr(user::Column::MustChangePassword, Expr::val(must_change))
             .filter(user::Column::Id.eq(id));
         if active_only {
             update = update.filter(user::Column::Disabled.eq(false));

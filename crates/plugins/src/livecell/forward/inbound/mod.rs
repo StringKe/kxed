@@ -65,7 +65,13 @@ impl LivecellInbound {
         let source: Option<OwnerId> = inbound.source();
         let op = header.op;
         let started = Instant::now();
-        let viewer = header.viewer();
+        let viewer = match crate::livecell::procedures::HostProcedures::app_state_of(&self.runtime)
+        {
+            Some(state) => {
+                crate::livecell::viewer_grants::enrich_viewer(&state, header.viewer(), None).await
+            }
+            None => header.viewer(),
+        };
         let outcome: Result<(LcReply, Bytes), InboundFailure> =
             crate::livecell::as_viewer(&self.runtime, &viewer, async {
                 if carries_viewer(op) {
@@ -130,7 +136,13 @@ impl LivecellInbound {
     ) -> Result<(LcReply, Bytes), InboundFailure> {
         let request: LcRender =
             serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
-        let viewer = header.viewer();
+        let viewer = match crate::livecell::procedures::HostProcedures::app_state_of(&self.runtime)
+        {
+            Some(state) => {
+                crate::livecell::viewer_grants::enrich_viewer(&state, header.viewer(), None).await
+            }
+            None => header.viewer(),
+        };
         let locale = crate::livecell::locale::from_wire(&self.runtime, request.locale.as_deref());
         let mounted = self.runtime.mount_localized(
             &request.path,
@@ -187,7 +199,13 @@ impl LivecellInbound {
     ) -> Result<(LcReply, Bytes), InboundFailure> {
         let request: LcMessage =
             serde_json::from_slice(payload).map_err(|_| InboundFailure::Payload)?;
-        let viewer = header.viewer();
+        let viewer = match crate::livecell::procedures::HostProcedures::app_state_of(&self.runtime)
+        {
+            Some(state) => {
+                crate::livecell::viewer_grants::enrich_viewer(&state, header.viewer(), None).await
+            }
+            None => header.viewer(),
+        };
         let message = self
             .runtime
             .decode_command(request.body.get().as_bytes())

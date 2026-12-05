@@ -49,6 +49,12 @@ pub(super) async fn websocket(
         .authorize(&socket, runtime.as_ref(), echo)
         .await?;
     let checked = access::identity(&socket, &viewer);
+    let viewer = match crate::livecell::procedures::HostProcedures::app_state_of(&runtime) {
+        Some(state) => {
+            crate::livecell::viewer_grants::enrich_viewer(&state, viewer, checked.as_deref()).await
+        }
+        None => viewer,
+    };
     let scope = viewer.clone();
     let commands = forward_slot.commands.clone();
     let scoped = runtime.clone();

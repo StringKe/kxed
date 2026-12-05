@@ -1,20 +1,24 @@
 //! Panel 仪表盘页：每块卡片在进入页面、刷新与重试时各自取数，结果按卡片落成就绪、无数据、读取失败、无权、不存在或过期，一块卡片失败或超时时其余卡片照常显示读数；render 只用取好的数据同步组装 SDUI widget。
 
+mod context;
 mod fetch;
 mod filters;
 mod page;
 mod page_schema;
 mod table_widget;
+mod table_widget_column;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use context::DashboardLoadCtx;
 pub use filters::{DashboardFilters, ACTION_FILTER_APPLY, ACTION_FILTER_RESET, FILTER_FIELD_ROOT};
 pub use page::{
     DashboardPage, ACTION_REFRESH, ACTION_RETRY, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
     WIDGET_ROUND_TIMEOUT,
 };
 pub use page_schema::PageSchema;
-pub use table_widget::{TableCard, TableWidget, TableWidgetAlign, TableWidgetColumn};
+pub use table_widget::{TableCard, TableWidget};
+pub use table_widget_column::{TableWidgetAlign, TableWidgetColumn};
 
 use crate::fly::ResourceError;
 use crate::sdui::panel::HelpAction;
@@ -74,6 +78,15 @@ pub trait DashboardContract: Send + Sync + 'static {
         DashboardFilters::new()
     }
 
+    /// 页面级共享取数上下文：每轮加载（首屏、刷新、筛选变更）只执行一次，结果经 [`DashboardLoadCtx`] 扇出给同页全部卡片。
+    fn load_context(
+        &self,
+        _viewer: &Viewer,
+        _filters: &DashboardFilters,
+    ) -> impl Future<Output = Result<DashboardLoadCtx, ResourceError>> + Send {
+        std::future::ready(Ok(DashboardLoadCtx::empty()))
+    }
+
     fn widgets(&self) -> DashboardWidgets;
 }
 
@@ -96,6 +109,16 @@ pub trait DashboardWidget: Send + Sync + 'static {
         _filters: &DashboardFilters,
     ) -> impl Future<Output = Result<WidgetData<Self::Data>, ResourceError>> + Send {
         self.load(viewer)
+    }
+
+    /// 带页面级共享 [`DashboardLoadCtx`] 的取数入口；缺省委托给 `load_with_filters`。
+    fn load_with_context(
+        &self,
+        viewer: &Viewer,
+        filters: &DashboardFilters,
+        _context: &DashboardLoadCtx,
+    ) -> impl Future<Output = Result<WidgetData<Self::Data>, ResourceError>> + Send {
+        self.load_with_filters(viewer, filters)
     }
 
     /// 标题、说明与跨度在任何状态下都显示；`data` 只在就绪时是 `Some`，读数只在这时组装。
@@ -175,6 +198,7 @@ trait ErasedWidget: Send + Sync + 'static {
         &'a self,
         viewer: &'a Viewer,
         filters: &'a DashboardFilters,
+        context: &'a DashboardLoadCtx,
     ) -> ComponentFuture<'a, Result<WidgetData<Reading>, ResourceError>>;
 
     fn build(&self, data: Option<&(dyn Any + Send + Sync)>) -> Box<dyn Widget>;
@@ -185,9 +209,10 @@ impl<W: DashboardWidget> ErasedWidget for W {
         &'a self,
         viewer: &'a Viewer,
         filters: &'a DashboardFilters,
+        context: &'a DashboardLoadCtx,
     ) -> ComponentFuture<'a, Result<WidgetData<Reading>, ResourceError>> {
         Box::pin(async move {
-            DashboardWidget::load_with_filters(self, viewer, filters)
+            DashboardWidget::load_with_context(self, viewer, filters, context)
                 .await
                 .map(WidgetData::erase)
         })

@@ -22,6 +22,7 @@ impl SeaOrmAccountService {
             Box::new(NormalizedUsernames),
             Box::new(AccountIndexes),
             Box::new(AccountLookupIndexes),
+            Box::new(UserMustChangePasswordColumn),
         ]
     }
 }
@@ -77,6 +78,40 @@ impl MigrationTrait for UserDisabledColumn {
         alter
             .table(user::Entity)
             .drop_column(user::Column::Disabled);
+        manager.alter_table(alter).await
+    }
+}
+
+/// 为尚无 `must_change_password` 列的 `fly_users` 表补齐该列；列已存在时跳过。
+struct UserMustChangePasswordColumn;
+
+impl MigrationName for UserMustChangePasswordColumn {
+    fn name(&self) -> &str {
+        "m20261205_000001_fly_users_must_change_password"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for UserMustChangePasswordColumn {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        if manager.has_column("fly_users", "must_change_password").await? {
+            return Ok(());
+        }
+        let mut col = ColumnDef::new(user::Column::MustChangePassword);
+        col.boolean().not_null().default(false);
+        let mut alter = Table::alter();
+        alter.table(user::Entity).add_column(col);
+        manager.alter_table(alter).await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        if !manager.has_column("fly_users", "must_change_password").await? {
+            return Ok(());
+        }
+        let mut alter = Table::alter();
+        alter
+            .table(user::Entity)
+            .drop_column(user::Column::MustChangePassword);
         manager.alter_table(alter).await
     }
 }

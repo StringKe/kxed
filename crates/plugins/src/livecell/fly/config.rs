@@ -1,9 +1,34 @@
 use super::sso::FlySsoConfig;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use std::time::Duration;
+
+/// 强制绑定 TOTP 策略：支持 TOML 中写 `false`、`true` 或角色名列表 `["admin", "owner"]`。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum RequireTotpPolicy {
+    #[default]
+    Off,
+    All,
+    Roles(Vec<String>),
+}
+
+impl<'de> Deserialize<'de> for RequireTotpPolicy {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Raw {
+            Bool(bool),
+            Roles(Vec<String>),
+        }
+        match Raw::deserialize(deserializer)? {
+            Raw::Bool(false) => Ok(Self::Off),
+            Raw::Bool(true) => Ok(Self::All),
+            Raw::Roles(roles) => Ok(Self::Roles(roles)),
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[non_exhaustive]
@@ -20,6 +45,15 @@ pub struct FlyAccountConfig {
     pub previous_totp_keys: Vec<SecretString>,
     /// 验证器 App 里显示的服务名。
     pub totp_issuer: String,
+    /// 开启后管理员开户与重置密码自动置位 `must_change_password`，用户首次登录必须先改密才能进入业务后台。
+    #[serde(default)]
+    pub force_password_change_on_reset: bool,
+    /// 强制绑定 TOTP 策略：`false` 关闭、`true` 全员强制、`["admin", ...]` 指定角色强制。
+    #[serde(default)]
+    pub require_totp: RequireTotpPolicy,
+    /// 受保护的种子超管用户名列表，禁止在后台停用或删除。
+    #[serde(default)]
+    pub protected_usernames: Vec<String>,
     /// 跨应用统一登录态（SSO）配置段 `[fly.accounts.sso]`。
     #[serde(default)]
     pub sso: FlySsoConfig,
@@ -60,6 +94,9 @@ impl ConfigSection for FlyAccountConfig {
             "max_form_bytes": 16384,
             "max_credential_bytes": 1024,
             "totp_issuer": "kxed",
+            "force_password_change_on_reset": false,
+            "require_totp": false,
+            "protected_usernames": [],
             "sso": {
                 "enabled": false,
                 "stateless": false,
@@ -98,6 +135,20 @@ impl ConfigSection for FlyAccountConfig {
         if self.totp_issuer.trim().is_empty() || self.totp_issuer.chars().any(char::is_control) {
             return Err(invalid(
                 "totp_issuer must be a non-empty name without control characters",
+            ));
+        }
+        if let RequireTotpPolicy::Roles(roles) = &self.require_totp {
+            if roles.iter().any(|r| r.trim().is_empty() || r.chars().any(char::is_control)) {
+                return Err(invalid("require_totp roles must be non-empty names without control characters"));
+            }
+        }
+        if self
+            .protected_usernames
+            .iter()
+            .any(|u| u.trim().is_empty() || u.chars().any(char::is_control))
+        {
+            return Err(invalid(
+                "protected_usernames entries must be non-empty names without control characters",
             ));
         }
         self.sso.validate()?;

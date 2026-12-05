@@ -22,6 +22,7 @@ const CSRF_REJECTED_CODE: &str = "csrf_token_mismatch";
 /// 账户在这次操作期间被并发改动的 409，与用户名占用、外键引用和最后一个管理员的 409 区分。
 const CONFLICT_CODE: &str = "fly_account_conflict";
 const ACCOUNT_REFERENCED_CODE: &str = "account_referenced";
+const PROTECTED_ACCOUNT_CODE: &str = "fly_account_protected";
 const WRONG_DATABASE_CODE: &str = "account_transaction_database_mismatch";
 /// auth 账户表的同类失败是 `auth_unavailable`；Fly 的账户 service 可以由应用替换，原因不止认证存储，所以带 `fly_` 前缀。
 pub(super) const UNAVAILABLE_CODE: &str = "fly_account_unavailable";
@@ -73,6 +74,10 @@ pub(crate) fn account_error_of(error: AccountError) -> AppErr {
             "the transaction is not on the database of the account table; open it with ctx.db()?.begin_write(), nothing was changed",
         )
         .with_code(WRONG_DATABASE_CODE),
+        AccountError::ProtectedAccount => AppErr::conflict(
+            "this account is protected and cannot be disabled or deleted; nothing was changed",
+        )
+        .with_code(PROTECTED_ACCOUNT_CODE),
         AccountError::Unavailable => AppErr::new(
             StatusCode::SERVICE_UNAVAILABLE,
             format!("{error}; the warn log names the cause, and a missing table or column means the migrations have not run (migrate up)"),

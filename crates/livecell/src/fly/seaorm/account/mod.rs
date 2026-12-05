@@ -26,8 +26,8 @@ pub use secrets::TotpSealer;
 
 use super::error::log_cause;
 use crate::fly::account::{
-    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
-    AccountTenant, GuardBinding, NewAccount, PendingTotp,
+    AccountAdminRef, AccountCompliance, AccountError, AccountLogin, AccountPrincipal,
+    AccountProfile, AccountService, AccountTenant, GuardBinding, NewAccount, PendingTotp,
 };
 use crate::sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -53,6 +53,8 @@ pub struct SeaOrmAccountService {
     table: OnceLock<Option<String>>,
     /// `FlyAccounts` 在 start 时经 `AccountService::set_guard` 绑定，停机与回滚时经 `clear_guard` 撤回。
     guard: GuardBinding,
+    /// 开启后管理员开户或重置密码时自动置位 `must_change_password = true`。
+    force_password_change_on_reset: bool,
 }
 
 impl SeaOrmAccountService {
@@ -71,6 +73,7 @@ impl SeaOrmAccountService {
             challenge_saturated_warnings: WarnWindow::default(),
             table: OnceLock::new(),
             guard: GuardBinding::default(),
+            force_password_change_on_reset: false,
         };
         service.table_identity().await?;
         Ok(service)
@@ -87,6 +90,12 @@ impl SeaOrmAccountService {
     /// 名额满时登录、改密与开户直接返回 `AccountError::Unavailable`，不排队。
     pub fn with_password_concurrency(mut self, concurrency: usize) -> Self {
         self.passwords = self.passwords.with_concurrency(concurrency);
+        self
+    }
+
+    /// 开启后管理面开户（`create_user`）与重置密码（`set_password`）自动置位 `must_change_password`，用户自助改密后自动清零。
+    pub fn with_force_password_change_on_reset(mut self, enabled: bool) -> Self {
+        self.force_password_change_on_reset = enabled;
         self
     }
 
@@ -215,6 +224,10 @@ impl AccountService for SeaOrmAccountService {
 
     async fn profile(&self, viewer: &Viewer) -> Result<AccountProfile, AccountError> {
         self.read_profile(viewer).await
+    }
+
+    async fn compliance_state(&self, viewer: &Viewer) -> Result<AccountCompliance, AccountError> {
+        self.read_compliance(viewer).await
     }
 
     async fn update_profile(

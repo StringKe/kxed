@@ -10,8 +10,8 @@ use super::account_error::{account_error_of, PASSWORD_TOO_SHORT_CODE, TENANT_NOT
 use super::FlyAccounts;
 use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
 use kxed_livecell::fly::account::{
-    AccountAdminRef, AccountError, AccountRecord, AccountTenant, FlyActor, ManagerGuard,
-    MemberRecord, NewAccount, TotpRekey,
+    AccountAdminRef, AccountError, AccountLifecycleEvent, AccountRecord, AccountTenant, FlyActor,
+    ManagerGuard, MemberRecord, NewAccount, TotpRekey,
 };
 
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -194,26 +194,36 @@ impl FlyAdmin<'_> {
         listed.map_err(|error| self.failure(error))
     }
 
+    async fn emit(&self, event: AccountLifecycleEvent) {
+        if let Some(accounts) = self.accounts { accounts.emit_lifecycle(event).await; }
+    }
+    async fn check_not_protected(&self, user: i64) -> Result<(), AppErr> {
+        match self.accounts {
+            Some(accounts) => accounts.check_not_protected(user).await.map_err(|e| self.failure(e)),
+            None => Ok(()),
+        }
+    }
+
     pub async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AppErr> {
         self.check_operator().await?;
-        let updated = self.admin.set_disabled(user, disabled).await;
-        updated.map_err(|error| self.failure(error))?;
-        let action = if disabled {
-            "user.disable"
+        if disabled {
+            self.check_not_protected(user).await?;
+        }
+        self.admin.set_disabled(user, disabled).await.map_err(|e| self.failure(e))?;
+        let (action, event) = if disabled {
+            ("user.disable", AccountLifecycleEvent::UserDisabled { user_id: user })
         } else {
-            "user.enable"
+            ("user.enable", AccountLifecycleEvent::UserEnabled { user_id: user })
         };
+        self.emit(event).await;
         self.record(action, Some(user), None, None);
         Ok(())
     }
 
     pub async fn set_password(&self, user: i64, password: SecretString) -> Result<(), AppErr> {
         self.check_operator().await?;
-        let updated = self
-            .admin
-            .set_password(user, password.expose_secret())
-            .await;
-        updated.map_err(|error| self.failure(error))?;
+        self.admin.set_password(user, password.expose_secret()).await.map_err(|e| self.failure(e))?;
+        self.emit(AccountLifecycleEvent::PasswordChanged { user_id: user }).await;
         self.record("user.password", Some(user), None, None);
         Ok(())
     }
@@ -221,8 +231,9 @@ impl FlyAdmin<'_> {
     /// 删除账户连同成员关系与两步验证，见 `AccountAdmin::delete_user`；账户不存在是 404，业务表经外键引用它时是 409 `account_referenced`。
     pub async fn delete_user(&self, user: i64) -> Result<(), AppErr> {
         self.check_operator().await?;
-        let deleted = self.admin.delete_user(user).await;
-        deleted.map_err(|error| self.failure(error))?;
+        self.check_not_protected(user).await?;
+        self.admin.delete_user(user).await.map_err(|e| self.failure(e))?;
+        self.emit(AccountLifecycleEvent::UserDeleted { user_id: user }).await;
         self.record("user.delete", Some(user), None, None);
         Ok(())
     }
@@ -266,8 +277,8 @@ impl FlyAdmin<'_> {
     pub async fn update_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AppErr> {
         self.check_role(tenant, role)?;
         let guard = self.member_guard(tenant)?;
-        let updated = self.admin.update_member(user, tenant, role, guard).await;
-        updated.map_err(|error| self.failure(error))?;
+        self.admin.update_member(user, tenant, role, guard).await.map_err(|e| self.failure(e))?;
+        self.emit(AccountLifecycleEvent::MemberRoleChanged { user_id: user, tenant_id: tenant.to_owned(), role: role.to_owned() }).await;
         self.record("member.update", Some(user), Some(tenant), Some(role));
         Ok(())
     }
@@ -275,8 +286,8 @@ impl FlyAdmin<'_> {
     /// 移出租户，见 `AccountAdmin::remove_member`；守卫与失败同 [`Self::update_member`]。
     pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AppErr> {
         let guard = self.member_guard(tenant)?;
-        let removed = self.admin.remove_member(user, tenant, guard).await;
-        removed.map_err(|error| self.failure(error))?;
+        self.admin.remove_member(user, tenant, guard).await.map_err(|e| self.failure(e))?;
+        self.emit(AccountLifecycleEvent::MemberRemoved { user_id: user, tenant_id: tenant.to_owned() }).await;
         self.record("member.remove", Some(user), Some(tenant), None);
         Ok(())
     }
@@ -317,6 +328,8 @@ impl FlyAdmin<'_> {
         self.check_operator().await?;
         let reset = self.admin.reset_totp(user).await;
         reset.map_err(|error| self.failure(error))?;
+        self.emit(AccountLifecycleEvent::TotpReset { user_id: user })
+            .await;
         self.record("totp.reset", Some(user), None, None);
         Ok(())
     }

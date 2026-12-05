@@ -4,7 +4,7 @@ use axum::http::header::COOKIE;
 use axum::http::{HeaderMap, HeaderValue};
 use kxed_core::crypto::{AppKey, Crypto};
 use kxed_core::{ExposeSecret, GuardName, Identity};
-use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
+use kxed_livecell::{Viewer, ViewerGrants, ViewerProfile, ViewerTenant};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
@@ -90,11 +90,9 @@ impl StatelessSsoClaims {
     }
 
     pub fn to_viewer(&self, guard: &str) -> Viewer {
-        let viewer = Viewer::authenticated(self.user_id.clone()).with_guard(guard);
-        match self.tenant.as_deref() {
-            Some(tenant) => viewer.with_tenant(tenant),
-            None => viewer,
-        }
+        let v = Viewer::authenticated(self.user_id.clone()).with_guard(guard);
+        let v = match self.tenant.as_deref() { Some(t) => v.with_tenant(t), None => v };
+        if self.roles.is_empty() { v } else { v.with_grants(ViewerGrants::new().with_roles(self.roles.iter().cloned())) }
     }
 
     pub fn to_viewer_profile(&self) -> ViewerProfile {

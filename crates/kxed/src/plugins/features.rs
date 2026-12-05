@@ -1,5 +1,8 @@
+#[cfg(feature = "livecell-fly")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "features", feature = "livecell-fly"))))]
+pub use kxed_plugins::features::FeaturesPage;
 pub use kxed_plugins::features::{
-    require_feature, AppCtxFeatures, FeatureRollout, Features, FeaturesConfig, FeaturesError,
-    FeaturesPlugin, RequireFeature, RequireFeatureService, FEATURES_TABLE, MAX_FEATURE_NAME_BYTES,
-    MAX_OVERRIDES, MAX_SCOPE_BYTES,
+    require_feature, AppCtxFeatures, FeatureRollout, FeatureScopeOverride, FeatureSummary,
+    Features, FeaturesConfig, FeaturesError, FeaturesPlugin, RequireFeature, RequireFeatureService,
+    FEATURES_TABLE, MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES, MAX_SCOPE_BYTES,
 };

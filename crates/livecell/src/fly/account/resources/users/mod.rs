@@ -8,7 +8,9 @@ mod provision;
 use super::recent::Recent;
 use super::roles::{Operators, OperatorsError, TenantRoles};
 use super::{denied, input_failure, write_failure, Accounts, Read};
-use crate::fly::account::{AccountError, AccountRecord, SharedAccountService};
+use crate::fly::account::{
+    AccountError, AccountLifecycleEvent, AccountLifecycleSink, AccountRecord, SharedAccountService,
+};
 use crate::fly::ResourceError;
 use crate::sdui::{cell_text, ComponentFuture, Viewer};
 use presentation::{DELETE, DISABLE, ENABLE, RESET_PASSWORD, RESET_TWO_FACTOR};
@@ -33,6 +35,8 @@ pub struct UsersResource<R> {
     operators: Arc<Operators>,
     rows: Recent<i64, Option<AccountRecord>>,
     revoke: Revoker,
+    lifecycle: Option<AccountLifecycleSink>,
+    protected_usernames: Arc<[String]>,
     impersonate: Option<Arc<str>>,
     roles: PhantomData<fn() -> R>,
 }
@@ -44,6 +48,8 @@ impl<R> Clone for UsersResource<R> {
             operators: self.operators.clone(),
             rows: self.rows.clone(),
             revoke: self.revoke.clone(),
+            lifecycle: self.lifecycle.clone(),
+            protected_usernames: self.protected_usernames.clone(),
             impersonate: self.impersonate.clone(),
             roles: PhantomData,
         }
@@ -70,9 +76,42 @@ impl<R: TenantRoles> UsersResource<R> {
             revoke: Arc::new(move |user| -> ComponentFuture<'static, ()> {
                 Box::pin(revoke_sessions(user))
             }),
+            lifecycle: None,
+            protected_usernames: Arc::from([]),
             impersonate: None,
             roles: PhantomData,
         })
+    }
+
+    /// 绑定账户生命周期钩子（停用/启用/改密/重置 TOTP/删除提交成功后统一触发）。
+    pub fn with_lifecycle(mut self, sink: AccountLifecycleSink) -> Self {
+        self.lifecycle = Some(sink);
+        self
+    }
+
+    /// 配置受保护的种子超管用户名列表，禁止在用户管理页对其进行停用或删除。
+    pub fn with_protected_usernames(
+        mut self,
+        usernames: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        let names: Vec<String> = usernames
+            .into_iter()
+            .map(|u| u.into().trim().to_ascii_lowercase())
+            .filter(|u| !u.is_empty())
+            .collect();
+        self.protected_usernames = Arc::from(names);
+        self
+    }
+
+    fn is_protected(&self, username: &str) -> bool {
+        let lower = username.trim().to_ascii_lowercase();
+        self.protected_usernames.iter().any(|p| p == &lower)
+    }
+
+    async fn emit(&self, event: AccountLifecycleEvent) {
+        if let Some(sink) = &self.lifecycle {
+            sink(event).await;
+        }
     }
 
     /// 返回调用者的账户 id；角色被撤销后，最迟在近期读数过期后页面隐藏，写入则立即被拒。
@@ -119,11 +158,13 @@ impl<R: TenantRoles> UsersResource<R> {
             return Ok(false);
         }
         let account = self.account(id, read).await?;
+        let protected = self.is_protected(&account.username);
         Ok(match action {
-            DISABLE => !account.disabled,
+            DISABLE => !account.disabled && !protected,
             ENABLE => account.disabled,
             RESET_TWO_FACTOR => account.totp_enabled,
-            RESET_PASSWORD | DELETE => true,
+            RESET_PASSWORD => true,
+            DELETE => !protected,
             _ => false,
         })
     }
@@ -141,23 +182,33 @@ impl<R: TenantRoles> UsersResource<R> {
                 let password = cell_text(data.get("password"));
                 let reset = admin.set_password(id, &password).await;
                 reset.map_err(|error| input_failure(error, "password"))?;
+                self.emit(AccountLifecycleEvent::PasswordChanged { user_id: id })
+                    .await;
                 Ok("user.password")
             }
             RESET_TWO_FACTOR => {
                 admin.reset_totp(id).await?;
+                self.emit(AccountLifecycleEvent::TotpReset { user_id: id })
+                    .await;
                 Ok("totp.reset")
             }
             DELETE => {
                 admin.delete_user(id).await.map_err(write_failure)?;
                 (self.revoke)(id).await;
+                self.emit(AccountLifecycleEvent::UserDeleted { user_id: id })
+                    .await;
                 Ok("user.delete")
             }
             DISABLE => {
                 admin.set_disabled(id, true).await?;
+                self.emit(AccountLifecycleEvent::UserDisabled { user_id: id })
+                    .await;
                 Ok("user.disable")
             }
             _ => {
                 admin.set_disabled(id, false).await?;
+                self.emit(AccountLifecycleEvent::UserEnabled { user_id: id })
+                    .await;
                 Ok("user.enable")
             }
         }

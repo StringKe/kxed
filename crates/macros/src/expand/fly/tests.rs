@@ -1,4 +1,4 @@
-use super::{form, record};
+use super::{form, record, resource};
 use crate::support::FlyPaths;
 use quote::quote;
 use syn::{parse_quote, DeriveInput};
@@ -149,6 +149,59 @@ fn fly_form_rejects_invalid_attributes_and_shapes() {
     ];
     for (input, expected) in cases {
         let err = form::expand(&input, &test_paths()).unwrap_err().to_string();
+        assert!(err.contains(expected), "{err}");
+    }
+}
+
+#[test]
+fn fly_resource_expands_seaorm_bridge_with_permissions_and_soft_delete() {
+    let input: DeriveInput = parse_quote! {
+        #[fly(
+            entity = post::Entity,
+            label = "Post",
+            plural = "Posts",
+            permission = "cms:posts",
+            soft_delete,
+            version_field = "lock_version",
+            custom_table,
+            custom_actions
+        )]
+        pub struct PostsResource {
+            store: SeaOrmStore<post::Entity>,
+        }
+    };
+    let rendered = resource::expand(&input, &test_paths()).unwrap().to_string();
+    assert!(rendered.contains("ResourceContract for PostsResource"));
+    assert!(rendered.contains("fn label () -> :: std :: string :: String { \"Post\" . to_owned () }"));
+    assert!(rendered.contains("fn plural_label () -> :: std :: string :: String { \"Posts\" . to_owned () }"));
+    assert!(rendered.contains("viewer . can (\"cms:posts:list\")"));
+    assert!(rendered.contains("viewer . can (\"cms:posts:restore\")"));
+    assert!(rendered.contains("list_deleted"));
+    assert!(rendered.contains("restore"));
+    assert!(rendered.contains("version_field () -> :: core :: option :: Option < & 'static str > { :: core :: option :: Option :: Some (\"lock_version\") }"));
+    assert!(rendered.contains("Self :: resource_table (state)"));
+    assert!(rendered.contains("Self :: resource_actions ()"));
+}
+
+#[test]
+fn fly_resource_rejects_missing_entity_and_conflicting_access() {
+    let cases: [(DeriveInput, &str); 2] = [
+        (
+            parse_quote! { struct MissingEntity { store: i32 } },
+            "requires #[fly(entity = path::Entity)]",
+        ),
+        (
+            parse_quote! {
+                #[fly(entity = post::Entity, permission = "cms:posts", custom_access)]
+                struct ConflictAccess { store: i32 }
+            },
+            "cannot combine `permission = ...` with `custom_access`",
+        ),
+    ];
+    for (input, expected) in cases {
+        let err = resource::expand(&input, &test_paths())
+            .unwrap_err()
+            .to_string();
         assert!(err.contains(expected), "{err}");
     }
 }

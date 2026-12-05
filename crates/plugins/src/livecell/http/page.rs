@@ -71,7 +71,7 @@ pub(super) fn page_route(
                         Ok(guard) => guard,
                         Err(status) => return status.into_response(),
                     };
-                    let viewer = match ctx_viewer(&ctx, guard.as_deref()) {
+                    let viewer = match crate::livecell::viewer_grants::ctx_enriched_viewer(&ctx, guard.as_deref()).await {
                         Ok(viewer) => viewer,
                         Err(error) => return error.into_response(),
                     };

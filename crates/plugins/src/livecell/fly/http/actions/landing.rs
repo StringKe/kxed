@@ -14,6 +14,9 @@ pub(super) async fn landing(
     let Some(viewer) = accounts.current(session).await? else {
         return Ok(accounts.home(None));
     };
+    if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
+        return Ok(required);
+    }
     let named = intended
         .as_deref()
         .and_then(|path| accounts.tenant_in_path(path))

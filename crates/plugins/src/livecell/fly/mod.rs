@@ -8,6 +8,7 @@ mod audit;
 mod audit_log;
 mod call_failure;
 mod commands;
+mod compliance;
 mod config;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod database;
@@ -17,6 +18,7 @@ mod database_session;
 mod export;
 mod grants;
 pub(crate) mod http;
+mod lifecycle;
 mod panels;
 mod proxy_notice;
 mod public_paths;
@@ -47,7 +49,7 @@ pub use audit::FlyRecordAudit;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use audit_log::SeaOrmAuditLog;
 pub use call_failure::into_resource_error;
-pub use config::FlyAccountConfig;
+pub use config::{FlyAccountConfig, RequireTotpPolicy};
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
 /// `LivecellPlugin` 在 build 期按生效的 Layout 算出的 head 元素，导入页与账户中心页面据此加载 runtime 与 Alpine。
@@ -77,7 +79,7 @@ use std::sync::Arc;
 
 /// Fly 账户路由。常用入口是 [`FlyAccountPlugin::seaorm`]；`new` 只注册账户路由，`SessionPlugin` 与带 session 的 `AuthPlugin` 由应用另行注册，用于自选认证存储或 session 后端。
 pub struct FlyAccountPlugin {
-    accounts: Arc<FlyAccounts>,
+    pub(super) accounts: Arc<FlyAccounts>,
     bound_guard: Option<String>,
     sso: Option<FlySsoConfig>,
     shared_session_store: bool,
@@ -323,6 +325,7 @@ impl Plugin for FlyAccountPlugin {
             self.accounts.uninstall().map_err(|e| e.to_string())?;
             return Err(error);
         }
+        self.accounts.install_auto_mesh_iam(&context.app_state());
         self.bound_guard = Some(guard.to_string());
         if let Some(register) = self.panels_ctx.take() {
             panels::run_panels_ctx(self, register, &context).await?;
@@ -337,14 +340,9 @@ impl Plugin for FlyAccountPlugin {
         }
         let uninstalled = self.accounts.uninstall();
         let released = match self.bound_guard.take() {
-            Some(guard) => self
-                .accounts
-                .service()
-                .map(|service| service.clear_guard(&guard)),
+            Some(guard) => self.accounts.service().map(|s| s.clear_guard(&guard)),
             None => Ok(()),
         };
-        uninstalled
-            .and(released)
-            .map_err(|error| error.to_string().into())
+        uninstalled.and(released).map_err(|e| e.to_string().into())
     }
 }

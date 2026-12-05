@@ -44,11 +44,11 @@ pub use i18n::{
     Text, LOCALE_COOKIE,
 };
 pub use live::{
-    current_procedures, ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation,
-    EventCtx, FieldErrors, LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt,
-    LiveStream, MountCtx, MountReason, OwnedProcedures, PageChrome, ProcedureInfo, ProcedureKind,
-    ProcedureRunner, Procedures, QueryCtx, StreamItem, StreamSpec, Viewer, ViewerProfile,
-    ViewerTenant,
+    current_procedures, matches_viewer_permission, ComponentBox, ComponentEvent, ComponentFuture,
+    ComponentOperation, EventCtx, FieldErrors, LiveComponent, LiveError, LiveErrorKind, LiveResult,
+    LiveResultExt, LiveStream, MountCtx, MountReason, OwnedProcedures, PageChrome, ProcedureInfo,
+    ProcedureKind, ProcedureRunner, Procedures, QueryCtx, StreamItem, StreamSpec, Viewer,
+    ViewerGrants, ViewerProfile, ViewerTenant,
 };
 #[doc(hidden)]
 pub use markup::append_html;

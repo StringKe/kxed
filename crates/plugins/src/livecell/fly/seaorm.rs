@@ -134,7 +134,8 @@ pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun)
         .map_err(|error| match error {
             AccountError::Unavailable => PluginError::message("Fly account service: the account table database could not be read; the warn log names the cause"),
             error => PluginError::config(format!("Fly account service: {error}")),
-        })?;
+        })?
+        .with_force_password_change_on_reset(config.force_password_change_on_reset);
     accounts
         .provide_service(service)
         .map_err(PluginError::config)

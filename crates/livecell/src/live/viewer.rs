@@ -1,3 +1,4 @@
+use super::viewer_grants::ViewerGrants;
 use std::net::IpAddr;
 use std::sync::Arc;
 
@@ -12,6 +13,8 @@ pub struct Viewer {
     impersonator: Option<Arc<str>>,
     /// 连接元信息，不参与比对：同一页面换了网络仍属于同一访问者。匿名调用按它限流。
     client_ip: Option<IpAddr>,
+    /// 经宿主验签后注入的不可变角色与权限快照；不参与页面身份比对（避免权限刷新误触发 403 重载）。
+    grants: Option<Arc<ViewerGrants>>,
 }
 
 impl PartialEq for Viewer {
@@ -44,6 +47,7 @@ impl Viewer {
             auth_session: None,
             impersonator: None,
             client_ip: None,
+            grants: None,
         }
     }
 
@@ -101,6 +105,49 @@ impl Viewer {
     pub fn is_authenticated(&self) -> bool {
         self.subject.is_some()
     }
+
+    /// 注入经宿主验签后的不可变角色与权限快照；不改变页面身份比对语义。
+    pub fn with_grants(mut self, grants: ViewerGrants) -> Self {
+        self.grants = (!grants.is_empty()).then(|| Arc::new(grants));
+        self
+    }
+
+    pub fn grants(&self) -> Option<&ViewerGrants> {
+        self.is_authenticated()
+            .then_some(self.grants.as_deref())
+            .flatten()
+    }
+
+    pub fn roles(&self) -> &[Arc<str>] {
+        self.grants().map(ViewerGrants::roles).unwrap_or(&[])
+    }
+
+    pub fn permissions(&self) -> &[Arc<str>] {
+        self.grants().map(ViewerGrants::permissions).unwrap_or(&[])
+    }
+
+    pub fn is_super_admin(&self) -> bool {
+        self.grants()
+            .is_some_and(ViewerGrants::is_super_admin)
+    }
+
+    pub fn has_role(&self, role: &str) -> bool {
+        self.grants().is_some_and(|grants| grants.has_role(role))
+    }
+
+    pub fn has_any_role(&self, roles: &[&str]) -> bool {
+        self.grants()
+            .is_some_and(|grants| grants.has_any_role(roles))
+    }
+
+    pub fn can(&self, permission: &str) -> bool {
+        self.grants().is_some_and(|grants| grants.can(permission))
+    }
+
+    pub fn can_quad(&self, app: &str, domain: &str, resource: &str, action: &str) -> bool {
+        self.grants()
+            .is_some_and(|grants| grants.can_quad(app, domain, resource, action))
+    }
 }
 
 impl std::fmt::Debug for Viewer {
@@ -115,6 +162,7 @@ impl std::fmt::Debug for Viewer {
                 &self.auth_session.as_ref().map(|_| "[REDACTED]"),
             )
             .field("impersonator", &self.impersonator)
+            .field("grants", &self.grants)
             .finish()
     }
 }
@@ -218,5 +266,28 @@ mod tests {
             profile.current_tenant().map(|tenant| tenant.id.as_str()),
             Some("acme")
         );
+    }
+
+    #[test]
+    fn viewer_grants_do_not_affect_identity_equality_and_anonymous_never_passes() {
+        let base = Viewer::authenticated("alice").with_guard("admin");
+        let enriched = base.clone().with_grants(
+            ViewerGrants::new()
+                .with_role("operator")
+                .with_permission("orders:billing:*"),
+        );
+        assert_eq!(base, enriched);
+        assert!(enriched.has_role("operator"));
+        assert!(enriched.can("orders:billing:invoice:read"));
+        assert!(enriched.can_quad("orders", "billing", "invoice", "read"));
+        assert!(!enriched.can_quad("orders", "shipping", "parcel", "read"));
+
+        let anon = Viewer::anonymous()
+            .with_guard("admin")
+            .with_grants(ViewerGrants::new().with_super_admin(true).with_role("admin"));
+        assert!(!anon.is_super_admin());
+        assert!(!anon.has_role("admin"));
+        assert!(!anon.can("anything"));
+        assert!(!anon.can_quad("a", "b", "c", "d"));
     }
 }

@@ -1,6 +1,8 @@
 //! 一块卡片的一次取数，以及进入页面时逐卡在后台取数：期限、限流与结果交接。
 
-use super::{DashboardFilters, ErasedWidget, Reading, WidgetData};
+use super::{
+    DashboardContract, DashboardFilters, DashboardLoadCtx, ErasedWidget, Reading, WidgetData,
+};
 use crate::fly::{ResourceError, ResourceErrorKind};
 use crate::sdui::{
     ClosureCtx, ComponentEvent, ComponentOperation, Html, Language, MountCtx, TopicMessage,
@@ -10,8 +12,11 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::Semaphore;
+use tokio::sync::{OnceCell, Semaphore};
 use tokio::time::{timeout_at, Instant};
+
+/// 整页共享上下文的一次加载结果；`Err(None)` 表示超时，`Err(Some(err))` 表示业务错误。
+pub(super) type ContextOutcome = Result<DashboardLoadCtx, Option<ResourceError>>;
 
 /// 一块卡片一次取数的结局：`load` 的结果，或在期限内没有返回。
 pub(super) enum Loaded {
@@ -29,6 +34,7 @@ pub(super) async fn fetch(
     widget: &dyn ErasedWidget,
     viewer: &Viewer,
     filters: &DashboardFilters,
+    context: &DashboardLoadCtx,
     limit: Duration,
     round: Instant,
 ) -> Loaded {
@@ -36,15 +42,38 @@ pub(super) async fn fetch(
     if started >= round {
         return Loaded::TimedOut;
     }
-    match timeout_at((started + limit).min(round), widget.load(viewer, filters)).await {
+    match timeout_at(
+        (started + limit).min(round),
+        widget.load(viewer, filters, context),
+    )
+    .await
+    {
         Ok(result) => Loaded::Done(result),
         Err(_) => Loaded::TimedOut,
     }
 }
 
-/// 每块卡片一个 `load_async`，共用一个按 `concurrency` 限流的名额池：先取完的卡片立即让出名额，卡住的卡片只占自己那一个；整轮到期时还在排队的卡片直接记为超时。
-pub(super) fn schedule(
+pub(super) async fn load_context<D: DashboardContract>(
+    contract: &D,
+    viewer: &Viewer,
+    filters: &DashboardFilters,
+    round: Instant,
+) -> ContextOutcome {
+    if Instant::now() >= round {
+        return Err(None);
+    }
+    match timeout_at(round, contract.load_context(viewer, filters)).await {
+        Ok(Ok(ctx)) => Ok(ctx),
+        Ok(Err(error)) => Err(Some(error)),
+        Err(_) => Err(None),
+    }
+}
+
+/// 每块卡片一个 `load_async`，共用一个 `OnceCell` 确保 `load_context` 整轮只执行一次，并共用一个按 `concurrency` 限流的名额池。
+#[allow(clippy::too_many_arguments)]
+pub(super) fn schedule<D: DashboardContract>(
     ctx: &mut MountCtx<'_>,
+    contract: Arc<D>,
     widgets: Vec<(usize, Arc<dyn ErasedWidget>)>,
     filters: DashboardFilters,
     arrivals: &Arrivals,
@@ -53,17 +82,29 @@ pub(super) fn schedule(
     round: Instant,
 ) {
     let gate = Arc::new(Semaphore::new(concurrency.max(1)));
+    let shared_context: Arc<OnceCell<ContextOutcome>> = Arc::new(OnceCell::new());
     let viewer = ctx.viewer().clone();
     let filters = Arc::new(filters);
     for (index, widget) in widgets {
         let gate = Arc::clone(&gate);
+        let contract = Arc::clone(&contract);
+        let shared_context = Arc::clone(&shared_context);
         let viewer = viewer.clone();
         let filters = Arc::clone(&filters);
         let arrivals = Arc::clone(arrivals);
         ctx.load_async(format!("{LOAD_KEY}{index}"), async move {
-            let loaded = match timeout_at(round, gate.acquire_owned()).await {
-                Ok(Ok(_permit)) => fetch(&*widget, &viewer, &filters, limit, round).await,
-                _ => Loaded::TimedOut,
+            let outcome = shared_context
+                .get_or_init(|| load_context(&*contract, &viewer, &filters, round))
+                .await;
+            let loaded = match outcome {
+                Ok(context) => match timeout_at(round, gate.acquire_owned()).await {
+                    Ok(Ok(_permit)) => {
+                        fetch(&*widget, &viewer, &filters, context, limit, round).await
+                    }
+                    _ => Loaded::TimedOut,
+                },
+                Err(Some(error)) => Loaded::Done(Err(error.clone())),
+                Err(None) => Loaded::TimedOut,
             };
             arrivals
                 .lock()

@@ -1,6 +1,6 @@
 use crate::fly::account::{
-    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
-    AccountTenant, NewAccount, PendingTotp,
+    AccountAdminRef, AccountCompliance, AccountError, AccountLogin, AccountPrincipal,
+    AccountProfile, AccountService, AccountTenant, NewAccount, PendingTotp,
 };
 use crate::sdui::{ComponentFuture, Viewer};
 use std::net::IpAddr;
@@ -32,6 +32,7 @@ pub(super) trait ErasedAccountService: Send + Sync + 'static {
         path: &'a str,
     ) -> AccountFuture<'a, bool>;
     fn profile<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountProfile>;
+    fn compliance_state<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountCompliance>;
     fn update_profile<'a>(&'a self, viewer: &'a Viewer, name: &'a str) -> AccountFuture<'a, ()>;
     fn change_password<'a>(
         &'a self,
@@ -123,6 +124,10 @@ impl<S: AccountService> ErasedAccountService for S {
 
     fn profile<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountProfile> {
         Box::pin(AccountService::profile(self, viewer))
+    }
+
+    fn compliance_state<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountCompliance> {
+        Box::pin(AccountService::compliance_state(self, viewer))
     }
 
     fn update_profile<'a>(&'a self, viewer: &'a Viewer, name: &'a str) -> AccountFuture<'a, ()> {

@@ -6,7 +6,8 @@ use super::recent::Recent;
 use super::roles::{self, TenantRoles};
 use super::{admin_log, after, denied, id_cursor, input_failure, page, Accounts, Read};
 use crate::fly::account::{
-    AccountError, FlyActor, ManagerGuard, MemberRecord, SharedAccountService,
+    AccountError, AccountLifecycleEvent, AccountLifecycleSink, FlyActor, ManagerGuard,
+    MemberRecord, SharedAccountService,
 };
 use crate::fly::i18n::text;
 use crate::fly::{
@@ -28,16 +29,13 @@ const SOURCE: &str = "members_page";
 pub struct MembersResource<R> {
     accounts: Accounts,
     members: Recent<(String, i64), Option<MemberRecord>>,
+    lifecycle: Option<AccountLifecycleSink>,
     roles: PhantomData<fn() -> R>,
 }
 
 impl<R> Clone for MembersResource<R> {
     fn clone(&self) -> Self {
-        Self {
-            accounts: self.accounts.clone(),
-            members: self.members.clone(),
-            roles: PhantomData,
-        }
+        Self { accounts: self.accounts.clone(), members: self.members.clone(), lifecycle: self.lifecycle.clone(), roles: PhantomData }
     }
 }
 
@@ -52,12 +50,9 @@ struct Scope {
 impl<R: TenantRoles> MembersResource<R> {
     /// `guard` 是这套账户所属的 guard，viewer 属于别的 guard 时这一页对他不存在。
     pub fn new(service: SharedAccountService, guard: impl AsRef<str>) -> Self {
-        Self {
-            accounts: Accounts::new(service, guard.as_ref()),
-            members: Recent::default(),
-            roles: PhantomData,
-        }
+        Self { accounts: Accounts::new(service, guard.as_ref()), members: Recent::default(), lifecycle: None, roles: PhantomData }
     }
+    pub fn with_lifecycle(mut self, sink: AccountLifecycleSink) -> Self { self.lifecycle = Some(sink); self }
 
     async fn scope(&self, viewer: &Viewer, read: Read) -> Result<Option<Scope>, ResourceError> {
         let (Some(actor), Some(tenant)) = (self.accounts.actor(viewer), viewer.tenant()) else {
@@ -152,10 +147,13 @@ impl<R: TenantRoles> MembersResource<R> {
             AccountError::Denied => denied(),
             other => input_failure(other, "role"),
         })?;
-        let action = match role {
-            Some(_) => "member.update",
-            None => "member.remove",
+        let (action, event) = match role {
+            Some(role) => ("member.update", AccountLifecycleEvent::MemberRoleChanged { user_id: id, tenant_id: scope.tenant.clone(), role: role.to_owned() }),
+            None => ("member.remove", AccountLifecycleEvent::MemberRemoved { user_id: id, tenant_id: scope.tenant.clone() }),
         };
+        if let Some(sink) = &self.lifecycle {
+            sink(event).await;
+        }
         let tenant = Some(scope.tenant.as_str());
         admin_log::record(
             SOURCE,

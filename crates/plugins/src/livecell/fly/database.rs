@@ -19,7 +19,7 @@ use std::sync::Arc;
 /// [`FlyAccountPlugin::seaorm`] 与 [`FlyAccountPlugin::database`] 返回的组合 plugin：账户路由加内嵌的 `SessionPlugin` 与 `AuthPlugin`。
 /// 内嵌 `AuthPlugin` 的 builder 只在这个类型上，写在 `FlyAccountPlugin::new` 上编译失败。
 pub struct FlyDatabaseAccountPlugin {
-    routes: FlyAccountPlugin,
+    pub(super) routes: FlyAccountPlugin,
     session: SessionPlugin,
     session_mode: SessionMode,
     access: Option<SharedGuardAccess>,

@@ -1,7 +1,7 @@
 use super::AccountService;
 use crate::fly::account::{
-    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
-    NewAccount, PendingTotp,
+    AccountAdminRef, AccountCompliance, AccountError, AccountLogin, AccountPrincipal,
+    AccountProfile, AccountTenant, NewAccount, PendingTotp,
 };
 use crate::sdui::Viewer;
 use std::future::Future;
@@ -49,6 +49,13 @@ impl<S: AccountService> AccountService for Arc<S> {
         viewer: &Viewer,
     ) -> impl Future<Output = Result<AccountProfile, AccountError>> + Send {
         S::profile(self, viewer)
+    }
+
+    fn compliance_state(
+        &self,
+        viewer: &Viewer,
+    ) -> impl Future<Output = Result<AccountCompliance, AccountError>> + Send {
+        S::compliance_state(self, viewer)
     }
 
     fn update_profile(

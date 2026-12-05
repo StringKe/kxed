@@ -22,6 +22,13 @@ pub enum AccountLogin {
     Challenge(AccountPrincipal),
 }
 
+/// 账户当前合规状态：是否需要首次改密、是否已绑定 TOTP。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AccountCompliance {
+    pub must_change_password: bool,
+    pub totp_enabled: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AccountProfile {
     pub username: String,
@@ -98,6 +105,8 @@ pub enum AccountError {
     Referenced,
     /// 传入的事务开在账户表以外的库上，删除没有执行；在账户表所在的库上开事务，重试不会成功。
     WrongDatabase,
+    /// 受保护的种子超管或最后一个有效运维账户禁止被停用或删除。
+    ProtectedAccount,
 }
 
 impl AccountError {
@@ -121,6 +130,7 @@ impl AccountError {
             Self::Unavailable => "fly-account-unavailable",
             Self::Referenced => "fly-account-referenced",
             Self::WrongDatabase => "fly-account-wrong-database",
+            Self::ProtectedAccount => "fly-account-protected",
         }
     }
 }
@@ -156,6 +166,9 @@ impl std::fmt::Display for AccountError {
             Self::WrongDatabase => {
                 "The operation could not be completed because of a system configuration problem; contact an operator"
             }
+            Self::ProtectedAccount => {
+                "This account is protected and cannot be disabled or deleted"
+            }
         })
     }
 }
@@ -170,7 +183,9 @@ impl From<AccountError> for crate::fly::ResourceError {
             AccountError::NotFound | AccountError::NotMember => {
                 Self::builtin(Kind::NotFound, error.message_key())
             }
-            AccountError::LastManager => Self::builtin(Kind::Conflict, error.message_key()),
+            AccountError::LastManager | AccountError::ProtectedAccount => {
+                Self::builtin(Kind::Conflict, error.message_key())
+            }
             AccountError::InvalidCredentials
             | AccountError::SignedOut
             | AccountError::ChallengeInvalid

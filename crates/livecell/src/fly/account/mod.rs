@@ -3,6 +3,7 @@ mod admin;
 mod admin_ref;
 mod guard;
 mod guard_binding;
+mod lifecycle;
 mod model;
 mod resources;
 mod service;
@@ -18,8 +19,10 @@ pub use admin::{
 pub use admin_ref::AccountAdminRef;
 pub use guard::{ManagerFacts, ManagerGuard};
 pub use guard_binding::GuardBinding;
+pub use lifecycle::{AccountLifecycleEvent, AccountLifecycleSink};
 pub use model::{
-    AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant, PendingTotp,
+    AccountCompliance, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
+    PendingTotp,
 };
 pub use resources::{
     MembersResource, Operators, OperatorsError, TenantRole, TenantRoles, UsersResource,

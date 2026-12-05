@@ -13,6 +13,7 @@ mod audit;
 mod challenge;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod commands;
+mod compliance_and_lifecycle;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod database;
 #[cfg(feature = "livecell-fly-seaorm")]

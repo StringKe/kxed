@@ -1,8 +1,8 @@
 mod arc;
 
 use super::{
-    AccountAdminRef, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
-    NewAccount, PendingTotp,
+    AccountAdminRef, AccountCompliance, AccountError, AccountLogin, AccountPrincipal,
+    AccountProfile, AccountTenant, NewAccount, PendingTotp,
 };
 use crate::sdui::Viewer;
 use std::future::Future;
@@ -49,6 +49,20 @@ pub trait AccountService: Send + Sync + 'static {
         &self,
         viewer: &Viewer,
     ) -> impl Future<Output = Result<AccountProfile, AccountError>> + Send;
+
+    /// 查询账户合规状态（是否需首次改密、是否已绑定 TOTP）；缺省基于 `profile()` 推导。
+    fn compliance_state(
+        &self,
+        viewer: &Viewer,
+    ) -> impl Future<Output = Result<AccountCompliance, AccountError>> + Send {
+        async move {
+            let profile = self.profile(viewer).await?;
+            Ok(AccountCompliance {
+                must_change_password: false,
+                totp_enabled: profile.totp_enabled,
+            })
+        }
+    }
 
     fn update_profile(
         &self,

@@ -101,7 +101,10 @@ impl SeaOrmAccountService {
     /// 返回新账户的 id，它就是 `Viewer::subject`。`password` 至少 `MIN_PASSWORD_CHARS` 个字符，否则返回 `PasswordRejected`；
     /// 用户名先 NFKC、转小写、去首尾空白再存，规整后已被占用返回 `UsernameTaken`，用户名或显示名不合 [`is_valid_account_name`] 返回 `InvalidName`。
     pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {
-        Ok(self.insert_user(account).await?.0)
+        Ok(self
+            .insert_user(account, self.force_password_change_on_reset)
+            .await?
+            .0)
     }
 
     /// 自助注册：先占登录同一份来源额度 [`MAX_SOURCE_FAILURES`]，满额是 `RateLimited`，再按 `create_user` 开户，返回建立登录用的 principal。
@@ -117,14 +120,18 @@ impl SeaOrmAccountService {
         if !admitted.map_err(unavailable)? {
             return Err(AccountError::RateLimited);
         }
-        let (id, stamp) = self.insert_user(account).await?;
+        let (id, stamp) = self.insert_user(account, false).await?;
         Ok(AccountPrincipal {
             subject: id.to_string(),
             security_stamp: stamp,
         })
     }
 
-    async fn insert_user(&self, account: NewAccount<'_>) -> Result<(i64, String), AccountError> {
+    async fn insert_user(
+        &self,
+        account: NewAccount<'_>,
+        must_change_password: bool,
+    ) -> Result<(i64, String), AccountError> {
         let username = normalized(account.username);
         if !is_valid_account_name(&username) || !is_valid_account_name(account.display_name) {
             return Err(AccountError::InvalidName);
@@ -137,6 +144,7 @@ impl SeaOrmAccountService {
             password_hash: Set(hash),
             stamp: Set(stamp.clone()),
             disabled: Set(false),
+            must_change_password: Set(must_change_password),
             challenge_failures: Set(0),
             challenge_window: Set(0),
             totp_secret: Set(None),

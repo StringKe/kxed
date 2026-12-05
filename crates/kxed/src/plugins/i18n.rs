@@ -1,10 +1,12 @@
 pub use kxed_plugins::i18n::{
-    check_setup, cookie_locale, load_dir, locale_set_cookie, negotiate, render_metrics,
-    validate_message_ftl, AppCtxI18n, Catalog, CatalogBuilder, CatalogLookup, DateLength, I18n,
-    I18nCapability, I18nConfig, I18nError, I18nPlugin, Language, LanguageSetup, Locale,
-    LocaleCookie, LocaleInputs, MessageArg, OverlayCatalog, PageLanguage, RequestLanguage,
-    SiteI18n, SiteI18nConfig, TextDirection, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE,
-    MAX_ACCEPT_LANGUAGE_BYTES, MAX_LOCALE_BYTES,
+    check_catalog_integrity, check_setup, cookie_locale, cookie_locale_named, load_dir,
+    locale_set_cookie, locale_set_cookie_named, negotiate, render_metrics, validate_message_ftl,
+    AppCtxI18n, Catalog, CatalogBuilder, CatalogLookup, DateLength, I18n, I18nCapability,
+    I18nConfig, I18nError, I18nIntegrityReport, I18nPlugin, Language, LanguageSetup, Locale,
+    LocaleCookie, LocaleInputs, LocaleKeyIssue, LocaleNegotiation, MessageArg, OverlayCatalog,
+    PageLanguage, PlaceholderMismatch, RequestLanguage, SiteI18n, SiteI18nConfig, SyntaxIssue,
+    TextDirection, LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE, MAX_ACCEPT_LANGUAGE_BYTES,
+    MAX_LOCALE_BYTES,
 };
 #[cfg(feature = "i18n-db")]
 #[cfg_attr(docsrs, doc(cfg(feature = "i18n-db")))]

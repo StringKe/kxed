@@ -6,7 +6,7 @@ use crate::session::Session;
 use kxed_core::plugin::PluginError;
 use kxed_core::{AppErr, GuardName, GuardNameError};
 use kxed_livecell::fly::account::{
-    AbilityOption, AccountError, AccountService, SharedAccountService,
+    AbilityOption, AccountError, AccountLifecycleSink, AccountService, SharedAccountService,
 };
 use kxed_livecell::{Html, Text, Viewer};
 use std::sync::{Arc, OnceLock, RwLock};
@@ -63,6 +63,7 @@ pub struct FlyAccounts {
     /// `FlyAccountPlugin::seaorm` 到 start 才有连接，service 在那时填入；`new` 构造时立即填入。
     service: Arc<OnceLock<SharedAccountService>>,
     installed: Arc<RwLock<Option<Arc<Installed>>>>,
+    lifecycle: Arc<RwLock<Vec<AccountLifecycleSink>>>,
 }
 
 impl FlyAccounts {
@@ -93,7 +94,21 @@ impl FlyAccounts {
             account_brand: None,
             service: Arc::new(OnceLock::new()),
             installed: Arc::new(RwLock::new(None)),
+            lifecycle: Arc::new(RwLock::new(Vec::new())),
         })
+    }
+
+    pub(in crate::livecell::fly) fn push_lifecycle_sink(&self, sink: AccountLifecycleSink) {
+        if let Ok(mut guard) = self.lifecycle.write() {
+            guard.push(sink);
+        }
+    }
+
+    pub(in crate::livecell::fly) fn lifecycle_sinks(&self) -> Vec<AccountLifecycleSink> {
+        self.lifecycle
+            .read()
+            .map(|guard| guard.clone())
+            .unwrap_or_default()
     }
 
     pub(super) fn provide_service(&self, service: impl AccountService) -> Result<(), String> {

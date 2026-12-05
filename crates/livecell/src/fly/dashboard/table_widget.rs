@@ -1,6 +1,6 @@
 //! 一等公民 `TableWidget`：实现 `DashboardWidget` 与 `Widget`，支持基于任意内存数组/聚合查询结果渲染表格卡片，零 Model 强绑定。
 
-use super::{DashboardFilters, DashboardWidget, WidgetData};
+use super::{DashboardFilters, DashboardLoadCtx, DashboardWidget, TableWidgetColumn, WidgetData};
 use crate::fly::panel::PanelDefaults;
 use crate::fly::ResourceError;
 use crate::i18n::Locale;
@@ -8,7 +8,6 @@ use crate::sdui::elements::{
     HtmlDiv, HtmlP, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
 };
 use crate::sdui::schema::ClosureCtx;
-use crate::sdui::table::column::{render_bool_badge, render_empty_cell};
 use crate::sdui::table::TableDensity;
 use crate::sdui::{ComponentFuture, Html, Viewer, Widget, WidgetChrome};
 use serde::Serialize;
@@ -16,80 +15,11 @@ use serde_json::Value;
 use std::future::Future;
 use std::sync::Arc;
 
-/// 表格卡片列的文本对齐方式。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TableWidgetAlign {
-    #[default]
-    Left,
-    Center,
-    Right,
-}
-
-impl TableWidgetAlign {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Left => "left",
-            Self::Center => "center",
-            Self::Right => "right",
-        }
-    }
-}
-
-type CellFormatter = Arc<dyn Fn(&Value) -> String + Send + Sync>;
-
-/// `TableWidget` 的一列声明。
-#[derive(Clone)]
-pub struct TableWidgetColumn {
-    key: String,
-    label: String,
-    align: TableWidgetAlign,
-    formatter: Option<CellFormatter>,
-}
-
-impl TableWidgetColumn {
-    pub fn make(key: impl Into<String>, label: impl Into<String>) -> Self {
-        Self {
-            key: key.into(),
-            label: label.into(),
-            align: TableWidgetAlign::Left,
-            formatter: None,
-        }
-    }
-
-    pub fn align(mut self, align: TableWidgetAlign) -> Self {
-        self.align = align;
-        self
-    }
-
-    pub fn align_center(self) -> Self {
-        self.align(TableWidgetAlign::Center)
-    }
-    pub fn align_right(self) -> Self {
-        self.align(TableWidgetAlign::Right)
-    }
-    pub fn format(mut self, formatter: impl Fn(&Value) -> String + Send + Sync + 'static) -> Self {
-        self.formatter = Some(Arc::new(formatter));
-        self
-    }
-
-    fn render_cell(&self, row: &Value, locale: &Locale) -> Html {
-        let cell = row.get(&self.key).unwrap_or(&Value::Null);
-        if let Some(formatter) = &self.formatter {
-            return Html::text(&formatter(cell));
-        }
-        match cell {
-            Value::Bool(flag) => render_bool_badge(*flag, locale),
-            Value::Null => render_empty_cell(),
-            Value::String(s) => Html::text(s),
-            other => Html::text(&other.to_string()),
-        }
-    }
-}
-
 type TableLoader = Arc<
     dyn Fn(
             &Viewer,
             &DashboardFilters,
+            &DashboardLoadCtx,
         ) -> ComponentFuture<'static, Result<WidgetData<Vec<Value>>, ResourceError>>
         + Send
         + Sync,
@@ -214,7 +144,9 @@ impl TableWidget {
         F: Fn(Viewer) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<WidgetData<Vec<Value>>, ResourceError>> + Send + 'static,
     {
-        self.loader = Some(Arc::new(move |viewer, _| Box::pin(loader(viewer.clone()))));
+        self.loader = Some(Arc::new(move |viewer, _, _| {
+            Box::pin(loader(viewer.clone()))
+        }));
         self
     }
 
@@ -223,8 +155,20 @@ impl TableWidget {
         F: Fn(Viewer, DashboardFilters) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = Result<WidgetData<Vec<Value>>, ResourceError>> + Send + 'static,
     {
-        self.loader = Some(Arc::new(move |viewer, filters| {
+        self.loader = Some(Arc::new(move |viewer, filters, _| {
             Box::pin(loader(viewer.clone(), filters.clone()))
+        }));
+        self
+    }
+
+    /// 绑定读取页面级共享 [`DashboardLoadCtx`] 的异步数据源（避免同页多卡片重复查库）。
+    pub fn load_with_context<F, Fut>(mut self, loader: F) -> Self
+    where
+        F: Fn(Viewer, DashboardFilters, DashboardLoadCtx) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<WidgetData<Vec<Value>>, ResourceError>> + Send + 'static,
+    {
+        self.loader = Some(Arc::new(move |viewer, filters, context| {
+            Box::pin(loader(viewer.clone(), filters.clone(), context.clone()))
         }));
         self
     }
@@ -269,8 +213,18 @@ impl DashboardWidget for TableWidget {
         viewer: &Viewer,
         filters: &DashboardFilters,
     ) -> Result<WidgetData<Self::Data>, ResourceError> {
+        self.load_with_context(viewer, filters, &DashboardLoadCtx::empty())
+            .await
+    }
+
+    async fn load_with_context(
+        &self,
+        viewer: &Viewer,
+        filters: &DashboardFilters,
+        context: &DashboardLoadCtx,
+    ) -> Result<WidgetData<Self::Data>, ResourceError> {
         if let Some(loader) = &self.loader {
-            return loader(viewer, filters).await;
+            return loader(viewer, filters, context).await;
         }
         if self.rows.is_empty() {
             Ok(WidgetData::empty())

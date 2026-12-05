@@ -89,7 +89,7 @@ impl FlyAccounts {
             .map(|claims| claims.to_viewer(rt.guard().as_str())))
     }
 
-    pub(in crate::livecell::fly) fn stateless_claims(
+    pub(in crate::livecell) fn stateless_claims(
         &self,
         viewer: &Viewer,
     ) -> Option<StatelessSsoClaims> {

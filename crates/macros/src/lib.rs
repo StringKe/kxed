@@ -189,3 +189,9 @@ pub fn derive_fly_record(item: TokenStream) -> TokenStream {
 pub fn derive_fly_form(item: TokenStream) -> TokenStream {
     expand::fly_form(item)
 }
+
+/// 为持有 `SeaOrmStore<E>` 的 Fly 资源结构体声明式实现 `ResourceContract`（SQL 分页、租户作用域、软删除、权限前缀门禁）。
+#[proc_macro_derive(FlyResource, attributes(fly))]
+pub fn derive_fly_resource(item: TokenStream) -> TokenStream {
+    expand::fly_resource(item)
+}

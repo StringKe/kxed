@@ -1,3 +1,4 @@
+use crate::fly::panel::AppLink;
 use crate::fly::authorize_bounded;
 use crate::sdui::{ComponentFuture, Text, Viewer, ViewerProfile, WarnWindow};
 use std::future::Future;
@@ -104,6 +105,14 @@ pub trait PanelAccess: Send + Sync + 'static {
     fn api_tokens(&self) -> Option<crate::fly::account::SharedApiTokenService> {
         None
     }
+
+    /// 返回当前 `viewer` 有权进入的跨应用侧栏链接列表；缺省返回空列表。
+    fn accessible_apps(
+        &self,
+        _viewer: &Viewer,
+    ) -> impl Future<Output = Vec<AppLink>> + Send {
+        std::future::ready(Vec::new())
+    }
 }
 
 /// Panel 以 `Arc<dyn>` 持有裁决者，而返回 `impl Future` 的 trait 不能做成 trait object，经这一层装箱。
@@ -128,6 +137,12 @@ pub(crate) trait ErasedPanelAccess: Send + Sync + 'static {
     ) -> ComponentFuture<'a, Result<ViewerProfile, String>>;
 
     fn role_label(&self, role: &str) -> Option<Text>;
+
+    #[allow(dead_code)]
+    fn accessible_apps<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+    ) -> ComponentFuture<'a, Vec<AppLink>>;
 }
 
 impl<A: PanelAccess> ErasedPanelAccess for A {
@@ -158,5 +173,12 @@ impl<A: PanelAccess> ErasedPanelAccess for A {
 
     fn role_label(&self, role: &str) -> Option<Text> {
         PanelAccess::role_label(self, role)
+    }
+
+    fn accessible_apps<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+    ) -> ComponentFuture<'a, Vec<AppLink>> {
+        Box::pin(PanelAccess::accessible_apps(self, viewer))
     }
 }

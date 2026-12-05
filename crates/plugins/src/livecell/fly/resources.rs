@@ -54,10 +54,10 @@ impl FlyAccounts {
         &self,
     ) -> Result<MembersResource<R>, FlyAccountResourceError> {
         self.require_roles::<R>()?;
-        Ok(MembersResource::new(
-            self.service()?.clone(),
-            self.account_guard()?,
-        ))
+        Ok(
+            MembersResource::new(self.service()?.clone(), self.account_guard()?)
+                .with_lifecycle(self.lifecycle_sink()),
+        )
     }
 
     /// 全站用户管理页，只对当前在 `with_operators` 登记的租户里、角色属于登记的运维角色的人开放；「开通租户」给新租户的第一个管理员 `R` 里排在最前的管理员角色。
@@ -89,7 +89,14 @@ impl FlyAccounts {
         };
         let operators = self.operators().cloned();
         let operators = operators.ok_or(FlyAccountResourceError::OperatorsNotRegistered)?;
-        let users = UsersResource::<R>::new(service, guard, operators, revoke)?;
+        let users = UsersResource::<R>::new(service, guard, operators, revoke)?
+            .with_lifecycle(self.lifecycle_sink());
+        let users = match self.installed() {
+            Ok(installed) if !installed.config.protected_usernames.is_empty() => {
+                users.with_protected_usernames(installed.config.protected_usernames.iter().cloned())
+            }
+            _ => users,
+        };
         // 模拟登录要从 Fly 的 SeaORM 账户表读目标的安全戳，没有这张表时不给这个动作；没登记 `Policy<AuthPrincipal>` 时确认页只会是 500，也不给。
         #[cfg(feature = "livecell-fly-seaorm")]
         let users = match self

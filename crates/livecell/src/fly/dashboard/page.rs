@@ -1,6 +1,6 @@
 use super::fetch::{self, failure_state, read_failed, retry_index, Arrivals, Hosted, Loaded};
 use super::filters::{self, DashboardFilters, ACTION_FILTER_RESET};
-use super::{DashboardContract, ErasedWidget, Reading, WidgetData};
+use super::{DashboardContract, DashboardLoadCtx, ErasedWidget, Reading, WidgetData};
 use crate::fly::{i18n, ResourceError};
 use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::{
@@ -101,12 +101,13 @@ impl Slot {
 /// `Panel::dashboard` 注册的页面组件。进入页面时首屏先出加载态，各卡片在后台取数、取完逐卡写入；
 /// 刷新、筛选变更与重试在事件里取数，render 是同步的。
 pub struct DashboardPage<D> {
-    contract: D,
+    contract: Arc<D>,
     slots: Vec<Slot>,
     arrivals: Arrivals,
     filters_schema: Option<Schema>,
     default_filters: DashboardFilters,
     filters: DashboardFilters,
+    last_context: Option<DashboardLoadCtx>,
     /// `title` 与 `heading` 没有 ctx，名字按 mount 存下的语言取。
     language: Language,
     /// Panel 按 `command_timeout` 给出的一轮取数上限，与 `D::round_timeout()` 取较小的一个。
@@ -115,6 +116,7 @@ pub struct DashboardPage<D> {
 
 impl<D: DashboardContract> DashboardPage<D> {
     pub fn make(contract: D) -> Self {
+        let contract = Arc::new(contract);
         let slots = contract
             .widgets()
             .0
@@ -136,6 +138,7 @@ impl<D: DashboardContract> DashboardPage<D> {
             filters_schema,
             default_filters,
             filters,
+            last_context: None,
             language: Language::default(),
             round_cap: Duration::MAX,
         }
@@ -155,15 +158,41 @@ impl<D: DashboardContract> DashboardPage<D> {
         Instant::now() + D::round_timeout().min(self.round_cap)
     }
 
-    /// 选中的卡片按 `D::load_concurrency()` 限流、不保序地取数，每块卡片从开始取数起各有 `D::load_timeout()`，整轮以 `round` 为界，结果按卡片序号写回，一块卡片的失败或超时不会让整页出错。
-    async fn load(&mut self, viewer: &Viewer, picked: Vec<usize>) {
+    /// 选中的卡片按 `D::load_concurrency()` 限流、不保序地取数；整轮先调用一次 `D::load_context` 并共享给全部卡片。
+    async fn load(&mut self, viewer: &Viewer, picked: Vec<usize>, refresh_context: bool) {
         let (limit, round) = (D::load_timeout(), self.round());
         for &index in &picked {
             self.slots[index].awaiting = false;
         }
+        let context = if !refresh_context {
+            self.last_context.clone()
+        } else {
+            None
+        };
+        let context = match context {
+            Some(ctx) => ctx,
+            None => match fetch::load_context(&*self.contract, viewer, &self.filters, round).await {
+                Ok(ctx) => {
+                    self.last_context = Some(ctx.clone());
+                    ctx
+                }
+                Err(failure) => {
+                    self.last_context = None;
+                    for index in picked {
+                        let loaded = match &failure {
+                            Some(err) => Loaded::Done(Err(err.clone())),
+                            None => Loaded::TimedOut,
+                        };
+                        self.slots[index].settle(loaded, &self.language, index);
+                    }
+                    return;
+                }
+            },
+        };
         // 先收成 Vec 再进 stream：stream 里留着借用参数的闭包时，组件的 future 证明不了 Send。
         let slots = &self.slots;
         let filters = &self.filters;
+        let context = &context;
         let loads: Vec<_> = picked
             .into_iter()
             .map(|index| {
@@ -171,7 +200,7 @@ impl<D: DashboardContract> DashboardPage<D> {
                 async move {
                     (
                         index,
-                        fetch::fetch(widget, viewer, filters, limit, round).await,
+                        fetch::fetch(widget, viewer, filters, context, limit, round).await,
                     )
                 }
             })
@@ -196,7 +225,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
         self.language = ctx.language();
         if ctx.reason() == MountReason::Remount {
             let viewer = ctx.viewer().clone();
-            self.load(&viewer, self.all()).await;
+            self.load(&viewer, self.all(), true).await;
             return Ok(());
         }
         let widgets = self
@@ -211,6 +240,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
         let (concurrency, limit) = (D::load_concurrency(), D::load_timeout());
         fetch::schedule(
             ctx,
+            Arc::clone(&self.contract),
             widgets,
             self.filters.clone(),
             &self.arrivals,
@@ -245,25 +275,25 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
         if let Some(next_filters) = filters::apply_event(&event, ctx, &self.filters) {
             self.filters = next_filters;
             let viewer = ctx.viewer().clone();
-            self.load(&viewer, self.all()).await;
+            self.load(&viewer, self.all(), true).await;
             return Ok(());
         }
-        let picked = match event.target.as_str() {
-            ACTION_REFRESH => self.all(),
+        let (picked, refresh_context) = match event.target.as_str() {
+            ACTION_REFRESH => (self.all(), true),
             ACTION_FILTER_RESET => {
                 self.filters = self.default_filters.clone();
-                self.all()
+                (self.all(), true)
             }
             ACTION_RETRY => {
                 let index = retry_index(&event)
                     .filter(|index| *index < self.slots.len())
                     .ok_or_else(|| LiveError::invalid("dashboard retry names no widget"))?;
-                vec![index]
+                (vec![index], false)
             }
             target => return Err(LiveError::not_found(format!("unknown event {target}"))),
         };
         let viewer = ctx.viewer().clone();
-        self.load(&viewer, picked).await;
+        self.load(&viewer, picked, refresh_context).await;
         Ok(())
     }
 

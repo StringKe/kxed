@@ -19,8 +19,8 @@ pub use kxed_livecell::{
     ProcedureUsage, Procedures, ProtocolError, QueryCtx, RemountReason, Remounted, RenderCtx,
     RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage, Slot, StreamAt, StreamItem,
     StreamSpec, Style, TopicMessage, UploadCredentials, UploadHandler, UploadLocality,
-    UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer, ViewerProfile,
-    ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE,
+    UploadRequest, UploadReservation, UploadTokenKey, UploadedFile, Viewer, ViewerGrants,
+    ViewerProfile, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_APPEND, FIELD_DATE,
     FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
     FIELD_SELECT, FIELD_TOGGLE, MAX_TOPIC_MESSAGE_BYTES, PROTOCOL_VERSION, REQUIRED_CSP,
     RUNTIME_JS, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
@@ -53,8 +53,8 @@ mod fly;
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use fly::{
     into_resource_error, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts,
-    FlyActor, FlyAdmin, FlyRecordAudit, FlySsoConfig, FlyTwoFactor, SsoRevocationCheck,
-    StatelessSsoClaims, USERNAME_TAKEN_CODE,
+    FlyActor, FlyAdmin, FlyRecordAudit, FlySsoConfig, FlyTwoFactor, RequireTotpPolicy,
+    SsoRevocationCheck, StatelessSsoClaims, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
@@ -93,6 +93,7 @@ pub(crate) use crate::sync;
 #[cfg(all(test, feature = "livecell-fly"))]
 mod tests;
 mod upload_scope;
+mod viewer_grants;
 mod viewer_identity;
 #[cfg(test)]
 mod warn_count;
