@@ -20,7 +20,7 @@ async fn fly_panel_supports_pluggable_csv_and_xlsx_export_with_rbac_tenant_and_a
     let csv = browser.get("/t/acme/items/export?format=csv").await;
     assert_eq!(csv.status, StatusCode::OK);
     assert_eq!(csv.content_type, "text/csv; charset=utf-8");
-    assert_eq!(csv.text(), "\u{feff}title\nVisible\n'=SUM(A1)\n");
+    assert_eq!(csv.text(), "\u{feff}Title\nVisible\n'=SUM(A1)\n");
 
     let xlsx = browser.get("/t/acme/items/export?format=xlsx").await;
     assert_eq!(xlsx.status, StatusCode::OK);

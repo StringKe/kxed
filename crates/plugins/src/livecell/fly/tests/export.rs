@@ -180,7 +180,7 @@ async fn export_and_import_routes_follow_the_panel_csrf_and_tenant() {
 
     let exported = browser.get("/t/acme/notes/export").await;
     assert_eq!(exported.status, StatusCode::OK);
-    assert_eq!(exported.html, "\u{feff}title\nFirst\nSecond\n");
+    assert_eq!(exported.html, "\u{feff}Title\nFirst\nSecond\n");
     for path in ["/t/globex/notes/export", "/t/globex/notes/import"] {
         assert_eq!(
             browser.get(path).await.status,
