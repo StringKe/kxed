@@ -25,7 +25,7 @@ impl RuntimeInner {
         locale: &crate::Locale,
         replacing_page: Option<&str>,
     ) -> Result<(String, Arc<AtomicUsize>), RuntimeError> {
-        let mut sessions = self.sessions.lock().expect("Livecell sessions");
+        let mut sessions = self.sessions.write().expect("Livecell sessions");
         if let Some(session) = requested {
             let state = sessions
                 .get_mut(session)
@@ -44,9 +44,9 @@ impl RuntimeInner {
             // 导航与重挂产物接替同 session 的被替换 page，浏览器已出示过凭据的事实随之继承。
             let claimed = replacing_page
                 .and_then(|old| state.pages.get(old))
-                .is_some_and(|lease| lease.claimed);
-            let mut lease = PageLease::new(self.config.unconnected_idle_timeout, locale.clone());
-            lease.claimed = claimed;
+                .is_some_and(PageLease::is_claimed);
+            let lease = PageLease::new(self.config.unconnected_idle_timeout, locale.clone());
+            lease.set_claimed(claimed);
             state.pages.insert(page.to_string(), lease);
             return Ok((session.to_string(), Arc::clone(&state.queued_commands)));
         }
@@ -82,7 +82,7 @@ impl RuntimeInner {
 
     pub(in super::super) fn remove_page(&self, session: &str, page: &str) {
         let lane = {
-            let mut sessions = self.sessions.lock().expect("Livecell sessions");
+            let mut sessions = self.sessions.write().expect("Livecell sessions");
             let Some(state) = sessions.get_mut(session) else {
                 return;
             };
@@ -102,15 +102,14 @@ impl RuntimeInner {
         session: &str,
         page: &str,
     ) -> Result<(), RuntimeError> {
-        let mut sessions = self.sessions.lock().expect("Livecell sessions");
+        let sessions = self.sessions.read().expect("Livecell sessions");
         let lease = sessions
-            .get_mut(session)
+            .get(session)
             .ok_or(RuntimeError::SessionNotFound)?
             .pages
-            .get_mut(page)
+            .get(page)
             .ok_or(RuntimeError::PageNotFound)?;
-        lease.last_seen = Instant::now();
-        lease.claimed = true;
+        lease.touch_page(Instant::now());
         Ok(())
     }
 }
@@ -124,7 +123,7 @@ impl LivecellRuntime {
         let state = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(page)
             .cloned()

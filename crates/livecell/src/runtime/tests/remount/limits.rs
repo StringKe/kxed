@@ -40,7 +40,7 @@ async fn remount_skips_snapshot_entries_over_the_field_store_budget_and_restores
     assert!(html.contains("\"name\":\"restored\""));
     assert!(html.contains("\"extra\":\"kept\""));
     assert!(!html.contains(&oversize));
-    let pages = runtime.inner.pages.lock().unwrap().clone();
+    let pages = runtime.inner.pages.read().unwrap().clone();
     assert_eq!(pages.len(), 1);
     let state = pages[&remounted.response.page].lock().await;
     assert!(state.store_bytes <= 64);
@@ -119,7 +119,7 @@ async fn remount_skips_snapshot_entries_over_the_path_limits_and_restores_the_re
     let html = morph_html(&remounted.response);
     assert!(html.contains("\"name\":\"restored\""));
     assert!(html.contains("\"extra\":\"kept\""));
-    let pages = runtime.inner.pages.lock().unwrap().clone();
+    let pages = runtime.inner.pages.read().unwrap().clone();
     let state = pages[&remounted.response.page].lock().await;
     assert!(state.field_store.get("grid").is_none());
     assert!(state.field_store.get("deep").is_none());

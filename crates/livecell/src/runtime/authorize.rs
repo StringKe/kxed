@@ -79,6 +79,13 @@ impl super::LivecellRuntime {
         viewer: &Viewer,
         reason: AuthorizeReason,
     ) -> Result<NavigationDecision, super::RuntimeError> {
+        if !self
+            .inner
+            .has_navigation_authorizer
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            return Ok(NavigationDecision::Allow);
+        }
         let authorizer = self
             .inner
             .navigation_authorizer

@@ -57,14 +57,14 @@ fn age_out(runtime: &LivecellRuntime, mounted: &MountedPage) {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&mounted.session)
+        .get(&mounted.session)
         .unwrap()
         .pages
-        .get_mut(&mounted.page)
+        .get(&mounted.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(2);
+        .touch_last_seen(Instant::now() - Duration::from_secs(2));
 }
 
 #[tokio::test]
@@ -91,7 +91,7 @@ async fn an_expired_page_is_released_even_when_the_releasing_sweep_is_cancelled(
     .await
     .expect("mount does not wait on expired drops")
     .unwrap();
-    assert!(!runtime.inner.pages.lock().unwrap().contains_key(&idle.page));
+    assert!(!runtime.inner.pages.read().unwrap().contains_key(&idle.page));
     assert_eq!(runtime.metrics_snapshot().retiring_components, 1);
 
     tokio::select! {

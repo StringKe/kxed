@@ -143,7 +143,7 @@ async fn navigating_into_another_guard_reloads_and_keeps_the_current_page() {
     assert_eq!(reload.event_id.as_deref(), Some("nav-1"));
     assert_eq!((reload.connection, reload.csrf), (None, None));
     assert_eq!(mounts.load(Ordering::Acquire), 1);
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
     // 整页加载可能失败，重发同一条 navigate 仍得到同样的 Redirect，旧 page 继续可用。
     let again = runtime
         .handle(navigate(&mounted, "nav-1", "/admin?tab=1"), &user)
@@ -191,7 +191,7 @@ async fn an_event_that_navigates_into_another_guard_returns_a_redirect_effect() 
         .iter()
         .any(|effect| matches!(effect, Effect::Navigate { .. })));
     assert_eq!(mounts.load(Ordering::Acquire), 1);
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -206,5 +206,5 @@ async fn remount_into_another_guard_is_forbidden() {
         RuntimeError::Forbidden
     );
     assert_eq!(mounts.load(Ordering::Acquire), 1);
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }

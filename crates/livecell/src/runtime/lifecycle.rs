@@ -24,14 +24,14 @@ impl LivecellRuntime {
         let pages: Vec<_> = self
             .inner
             .pages
-            .lock()
+            .write()
             .expect("Livecell pages")
             .drain()
             .collect();
         self.inner.topics.lock().expect("Livecell topics").clear();
         self.inner
             .sessions
-            .lock()
+            .write()
             .expect("Livecell sessions")
             .clear();
         let mut dropping: FuturesUnordered<BoxFuture<'static, (String, crate::LiveResult)>> = pages

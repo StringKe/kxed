@@ -77,7 +77,7 @@ async fn the_per_page_dedup_ring_stays_within_its_own_byte_budget_below_the_resp
     let state = runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .get(&mounted.page)
         .unwrap()
@@ -168,7 +168,7 @@ async fn encoded_responses_share_the_dedup_entry_and_match_a_fresh_encoding() {
     let state = runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .get(&mounted.page)
         .unwrap()
@@ -213,7 +213,7 @@ async fn a_decoded_command_charges_its_wire_length_to_the_dedup_ring() {
 
     let handled = runtime.handle_decoded(decoded, &viewer).await.unwrap();
     assert_eq!(handled.response.error, None);
-    let cell = runtime.inner.pages.lock().unwrap()[&mounted.page].clone();
+    let cell = runtime.inner.pages.read().unwrap()[&mounted.page].clone();
     let state = cell.lock().await;
     assert_eq!(
         state.processed.bytes(),

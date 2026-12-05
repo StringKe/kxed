@@ -105,7 +105,7 @@ async fn a_navigation_mount_past_the_deadline_is_judged_by_the_mount_itself() {
         runtime
             .inner
             .pages
-            .lock()
+            .read()
             .unwrap()
             .contains_key(&mounted.page),
         "the old page stays live when the target mount times out"
@@ -150,13 +150,13 @@ async fn a_navigation_whose_old_drop_outlives_the_deadline_still_returns_the_new
     assert!(runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&response.page));
     assert!(!runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&mounted.page));
     let stats = runtime.metrics_snapshot();
@@ -220,13 +220,13 @@ async fn a_cancelled_retire_requeues_the_component_and_clears_the_session_entry(
     assert!(!runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&mounted.page));
     assert!(runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
         .get(&mounted.session)
         .is_none_or(|session| !session.pages.contains_key(&mounted.page)));

@@ -131,7 +131,7 @@ impl LivecellRuntime {
             let cell = self
                 .inner
                 .pages
-                .lock()
+                .read()
                 .expect("Livecell pages")
                 .get(page)
                 .cloned()
@@ -186,7 +186,7 @@ impl LivecellRuntime {
         let cell = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(page)
             .cloned();
@@ -265,7 +265,7 @@ impl RuntimeInner {
     fn note_unsent_load(&self, page: &str, state: &mut PageState) {
         let connected = self
             .sessions
-            .lock()
+            .read()
             .expect("Livecell sessions")
             .get(&state.session)
             .and_then(|session| session.pages.get(page))
@@ -286,7 +286,7 @@ impl RuntimeInner {
         &self,
         targets: std::collections::HashMap<String, std::collections::HashSet<String>>,
     ) {
-        let sessions = self.sessions.lock().expect("Livecell sessions");
+        let sessions = self.sessions.read().expect("Livecell sessions");
         for (session, pages) in targets {
             if let Some(state) = sessions.get(&session) {
                 let _ = state.channel.sender.send(SessionPush::lagged(pages));

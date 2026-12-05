@@ -117,7 +117,7 @@ async fn unavailable_page_mint_aborts_mount_as_addressing_error() {
         runtime.mount("/blocked", None, Viewer::anonymous()).await,
         Err(MountError::Addressing)
     ));
-    assert!(runtime.inner.pages.lock().unwrap().is_empty());
+    assert!(runtime.inner.pages.read().unwrap().is_empty());
 }
 
 /// page token 铸造成功而 session token 铸造失败，覆盖 session 调用点的错误映射。
@@ -142,8 +142,8 @@ async fn unavailable_session_mint_aborts_mount_as_addressing_error() {
         runtime.mount("/blocked", None, Viewer::anonymous()).await,
         Err(MountError::Addressing)
     ));
-    assert!(runtime.inner.pages.lock().unwrap().is_empty());
-    assert!(runtime.inner.sessions.lock().unwrap().is_empty());
+    assert!(runtime.inner.pages.read().unwrap().is_empty());
+    assert!(runtime.inner.sessions.read().unwrap().is_empty());
 }
 
 /// 集群里另一个节点从没 mount 过这个页面，也要能按 URL 服务它渲染期带出的 file 资产。

@@ -26,13 +26,24 @@ pub(super) async fn send_bytes(
     let Ok(json) = String::from_utf8(bytes) else {
         return Err(AppErr::invariant("Livecell response frame is not UTF-8"));
     };
-    let frames = chunks::frames(json, runtime.config().max_websocket_chunks).map_err(|total| {
+    let max_chunks = runtime.config().max_websocket_chunks;
+    if json.len() <= chunks::LOCAL_THRESHOLD && max_chunks > 0 {
+        return chunks::written(socket.send_text_wait(json).await);
+    }
+    let frames = chunks::frames(json, max_chunks).map_err(|total| {
         AppErr::new(
             axum::http::StatusCode::PAYLOAD_TOO_LARGE,
             format!("Livecell response requires {total} WebSocket chunks"),
         )
     })?;
     chunks::write_frames(socket, frames).await
+}
+
+pub(super) fn frame_slice(frame: &WsFrame) -> &[u8] {
+    match frame {
+        WsFrame::Text(text) => text.as_bytes(),
+        WsFrame::Binary(bytes) => bytes.as_ref(),
+    }
 }
 
 pub(crate) fn frame_bytes(frame: WsFrame) -> Vec<u8> {

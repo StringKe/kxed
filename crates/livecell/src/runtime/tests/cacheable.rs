@@ -83,8 +83,8 @@ async fn a_cacheable_first_screen_has_no_page_and_the_same_bytes_for_every_reade
     assert_eq!(first.page, DETACHED_PAGE);
     assert!(first.html.rendered().contains("id=\"lc-detached\""));
     assert_eq!(first.html.rendered(), second.html.rendered());
-    assert!(runtime.inner.pages.lock().unwrap().is_empty());
-    assert_eq!(runtime.inner.sessions.lock().unwrap().len(), 0);
+    assert!(runtime.inner.pages.read().unwrap().is_empty());
+    assert_eq!(runtime.inner.sessions.read().unwrap().len(), 0);
 }
 
 #[tokio::test]
@@ -123,7 +123,7 @@ async fn topics_and_background_loads_are_session_content_and_fail_the_mount() {
             matches!(error, MountError::CacheViolation { .. }),
             "{reason}: {error:?}"
         );
-        assert!(runtime.inner.pages.lock().unwrap().is_empty());
+        assert!(runtime.inner.pages.read().unwrap().is_empty());
     }
 }
 
@@ -171,7 +171,7 @@ async fn the_first_interaction_mounts_a_real_page_without_recovery() {
     assert!(runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&response.page));
     assert_eq!(*reasons.lock().unwrap(), vec![MountReason::Initial]);
@@ -198,5 +198,5 @@ async fn only_cacheable_pages_accept_the_placeholder_page() {
         .await
         .unwrap_err();
     assert_eq!(error, RuntimeError::UnsupportedKind);
-    assert!(runtime.inner.pages.lock().unwrap().is_empty());
+    assert!(runtime.inner.pages.read().unwrap().is_empty());
 }

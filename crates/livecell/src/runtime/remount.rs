@@ -174,7 +174,7 @@ impl LivecellRuntime {
         let state = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(page)
             .cloned()?;
@@ -214,7 +214,7 @@ impl LivecellRuntime {
         let state = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(&mounted.page)
             .cloned()

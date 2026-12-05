@@ -12,7 +12,6 @@ use kxed_livecell::{
 };
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use tracing::Instrument;
@@ -92,10 +91,10 @@ pub(crate) async fn remount_detached(
     spawn_tracked(
         &busy,
         tasks,
-        Box::pin(carry_settled(async move {
+        carry_settled(async move {
             let remounted = runtime.remount_localized(message, &viewer, session.as_deref(), locale);
             as_viewer(&runtime, &viewer, remounted).await
-        })),
+        }),
     )
     .await
 }
@@ -131,20 +130,17 @@ async fn run_tracked(
     spawn_tracked(
         busy,
         tasks,
-        Box::pin(carry_settled(async move {
+        carry_settled(async move {
             as_viewer(
                 &runtime,
                 &viewer,
                 handle(&runtime, message, &viewer, frames),
             )
             .await
-        })),
+        }),
     )
     .await
 }
-
-/// 命令 future 的状态机有数 KB，按值传过 catch_unwind、span 与 detachable 每层都要整块拷贝；创建时装箱后各层只搬指针。
-type CommandFuture<T> = Pin<Box<dyn Future<Output = Result<T, RuntimeError>> + Send>>;
 
 /// 调用方在命令结束前离开时置位：此后的 panic 已无人接收，只能记日志。
 /// 置位在 `Drop` 里先于字段析构，命令转交 task group 之前标记已经可见。
@@ -161,11 +157,15 @@ impl<F> Drop for Departure<F> {
     }
 }
 
-pub(crate) async fn spawn_tracked<T: Send + 'static>(
+pub(crate) async fn spawn_tracked<T, F>(
     runtime: &LivecellRuntime,
     tasks: &PluginTasks,
-    work: CommandFuture<T>,
-) -> Result<T, RuntimeError> {
+    work: F,
+) -> Result<T, RuntimeError>
+where
+    T: Send + 'static,
+    F: Future<Output = Result<T, RuntimeError>> + Send + 'static,
+{
     // 命令 panic 只回给发起它的调用方：转交 task group 后的 panic 不算 plugin task 失败，不让 readiness 变红。
     let left = Arc::new(AtomicBool::new(false));
     let caller_left = left.clone();

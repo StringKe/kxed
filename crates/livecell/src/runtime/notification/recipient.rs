@@ -98,7 +98,7 @@ impl LivecellRuntime {
 
 impl RuntimeInner {
     pub(in crate::runtime) fn sessions_of(&self, to: &Viewer) -> Vec<String> {
-        self.sessions.lock().expect("Livecell sessions").of(to)
+        self.sessions.read().expect("Livecell sessions").of(to)
     }
 }
 

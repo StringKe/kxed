@@ -56,7 +56,7 @@ impl LivecellRuntime {
             .subscribers(&message.topic);
         self.expire_stale_subscribers(&targets);
         let live: Vec<String> = {
-            let sessions = self.inner.sessions.lock().expect("Livecell sessions");
+            let sessions = self.inner.sessions.read().expect("Livecell sessions");
             let now = Instant::now();
             targets
                 .into_iter()
@@ -77,7 +77,7 @@ impl LivecellRuntime {
                 .collect()
         };
         let cells: Vec<(String, Arc<PageCell>)> = {
-            let pages = self.inner.pages.lock().expect("Livecell pages");
+            let pages = self.inner.pages.read().expect("Livecell pages");
             live.into_iter()
                 .filter_map(|page| pages.get(&page).cloned().map(|cell| (page, cell)))
                 .collect()

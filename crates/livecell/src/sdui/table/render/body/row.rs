@@ -16,7 +16,11 @@ pub(super) fn render(
     index: Option<usize>,
     depth: usize,
 ) -> Html {
-    let check = frame.state.check_state(record.key(), &frame.selected);
+    let check = frame
+        .check_states
+        .get(record.key())
+        .copied()
+        .unwrap_or(RowCheckState::Unchecked);
     let row_ctx = frame.ctx.for_record(record.value());
     let link = record_link(frame, &row_ctx, record);
     let mut row = HtmlTr::new()
@@ -28,7 +32,7 @@ pub(super) fn render(
     if check == RowCheckState::Checked {
         row = row.aria("selected", "true");
     }
-    if frame.added.iter().any(|key| key == record.key()) {
+    if frame.added.contains(record.key()) {
         row = row.data("livecell-added", "");
     }
     let mut lead = 0;

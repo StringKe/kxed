@@ -14,10 +14,11 @@ mod toolbar;
 use super::column::{css_length, Column, ColumnFixed, TableColumn};
 use super::component::Table;
 use super::query::TableDensity;
-use super::state::TableState;
+use super::state::{RowCheckState, TableState};
 use crate::sdui::action_bar::ActionBarPosition;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{Html, HtmlCaption, HtmlDiv, HtmlTable, Style, ToHtml};
+use std::collections::{HashMap, HashSet};
 
 /// 树形、展开行、密度、固定列与加载遮罩的样式。只在渲染表格时挂上，没有表格的页面不加载它。
 pub fn table_view_style() -> Style {
@@ -31,8 +32,9 @@ pub(super) struct Frame<'a> {
     pub ctx: ClosureCtx<'a>,
     pub columns: Vec<&'a dyn TableColumn>,
     pub selected: Vec<String>,
+    pub check_states: HashMap<&'a str, RowCheckState>,
     /// 刚新增、需要高亮一次的行 key。
-    pub added: Vec<String>,
+    pub added: HashSet<String>,
     /// 本表在 field store 里的命名空间，行内编辑路径以它为前缀。
     pub field_root: String,
     pub tree: bool,
@@ -82,17 +84,20 @@ impl Frame<'_> {
 }
 
 pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
+    let selected = table.state.selected(ctx);
+    let check_states = table.state.check_states(&selected);
     let frame = Frame {
         table,
         state: &table.state,
         ctx: *ctx,
         columns: visible_columns(table, ctx),
-        selected: table.state.selected(ctx),
+        selected,
+        check_states,
         added: table
             .rows
             .added
             .as_ref()
-            .map_or_else(Vec::new, |keys| keys.get(ctx)),
+            .map_or_else(HashSet::new, |keys| keys.get(ctx).into_iter().collect()),
         field_root: table.state.field_root(),
         tree: table.state.is_tree(),
         reorderable: table.rows.reorderable.get(ctx),

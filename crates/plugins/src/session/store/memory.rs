@@ -6,10 +6,12 @@ use moka::sync::Cache;
 use moka::Expiry;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use time::OffsetDateTime;
 use tower_sessions::session_store;
+
+const LOCK_STRIPES: usize = 64;
 
 /// 进程内内存会话存储后端，为已登录与匿名会话分别维护按记录到期时间和 LRU 淘汰的独立缓存池。
 /// 采用纯 LRU 而非 TinyLFU 准入策略，确保新签发 Cookie 的首次写入必定留存。
@@ -18,7 +20,7 @@ pub struct MemorySessionStore {
     authenticated: Cache<SessionKey, Entry>,
     anonymous: Cache<SessionKey, Entry>,
     counters: EvictionCounters,
-    operations: Arc<Mutex<()>>,
+    stripes: Arc<[Mutex<()>; LOCK_STRIPES]>,
     leases: Arc<Mutex<HashMap<SessionKey, Lease>>>,
 }
 
@@ -45,9 +47,15 @@ impl MemorySessionStore {
             authenticated: pool(authenticated_capacity, counters.authenticated.clone()),
             anonymous: pool(anonymous_capacity, counters.anonymous.clone()),
             counters,
-            operations: Arc::default(),
+            stripes: Arc::new(std::array::from_fn(|_| Mutex::new(()))),
             leases: Arc::default(),
         }
+    }
+
+    fn lock_key(&self, key: &SessionKey) -> MutexGuard<'_, ()> {
+        self.stripes[key.stripe(LOCK_STRIPES - 1)]
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// 已登录池因容量上限触发淘汰的累计会话数（不含自然到期与显式删除）。
@@ -114,10 +122,7 @@ fn entry(record: &StoredRecord) -> Entry {
 
 impl SessionBackend for MemorySessionStore {
     async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
-        let _guard = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _guard = self.lock_key(&key);
         if self.has_live_record(&key) {
             return Ok(false);
         }
@@ -128,10 +133,7 @@ impl SessionBackend for MemorySessionStore {
 
     /// 会话认证状态切换时同步失效另一分池中的副本，避免读取到迁移前的数据。
     async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
-        let _guard = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _guard = self.lock_key(&key);
         let (target, other) = self.pools(record.class);
         if self.has_live_record(&key) {
             target.insert(key, entry(record));
@@ -141,10 +143,7 @@ impl SessionBackend for MemorySessionStore {
     }
 
     async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
-        let _guard = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _guard = self.lock_key(&key);
         let now = app_now();
         let found = self
             .live_in(&self.authenticated, &key, now)
@@ -157,10 +156,7 @@ impl SessionBackend for MemorySessionStore {
     }
 
     async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
-        let _guard = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _guard = self.lock_key(&key);
         self.authenticated.invalidate(&key);
         self.anonymous.invalidate(&key);
         Ok(())
@@ -168,10 +164,6 @@ impl SessionBackend for MemorySessionStore {
 
     /// 先推进 moka 待处理的过期与淘汰任务，再汇总两个池内的有效条目数。
     async fn count(&self) -> session_store::Result<Option<u64>> {
-        let _guard = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
         self.authenticated.run_pending_tasks();
         self.anonymous.run_pending_tasks();
         Ok(Some(

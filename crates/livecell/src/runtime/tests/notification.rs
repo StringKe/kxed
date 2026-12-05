@@ -229,14 +229,14 @@ async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&mounted.session)
+        .get(&mounted.session)
         .unwrap()
         .pages
-        .get_mut(&mounted.page)
+        .get(&mounted.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(120);
+        .touch_last_seen(Instant::now() - Duration::from_secs(120));
 
     assert_eq!(
         runtime

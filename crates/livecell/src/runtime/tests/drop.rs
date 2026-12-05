@@ -81,13 +81,13 @@ async fn failed_drop_hook_still_removes_page_membership() {
     assert!(!runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&mounted.page));
     assert!(runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
         .get(&mounted.session)
         .is_none_or(|session| !session.pages.contains_key(&mounted.page)));

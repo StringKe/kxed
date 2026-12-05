@@ -7,7 +7,7 @@ fn retained(runtime: &LivecellRuntime, session: &str) -> usize {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
         .get(session)
         .unwrap()

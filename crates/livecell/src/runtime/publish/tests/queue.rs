@@ -66,7 +66,7 @@ async fn a_forbidden_info_retires_only_that_page() {
         !runtime
             .inner
             .pages
-            .lock()
+            .read()
             .unwrap()
             .contains_key(&mallory_page.page)
     })

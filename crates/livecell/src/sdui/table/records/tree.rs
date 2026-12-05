@@ -3,7 +3,7 @@
 use super::page::Record;
 use crate::sdui::value::cell_text;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{HashMap, HashSet};
 
 /// 把按 `parent_field` 指向父记录的扁平行建成一棵完整展开的树，适合一次取回全部节点的数据源。
 /// 父字段为空、缺席或指向集合外的行是根行；身份按 `key_field` 取，重复身份与成环的行被丢弃。
@@ -12,33 +12,36 @@ pub fn tree_records(
     key_field: &str,
     parent_field: &str,
 ) -> Vec<Record> {
-    let rows: Vec<Value> = rows.into_iter().collect();
+    let mut rows: Vec<Option<Value>> = rows.into_iter().map(Some).collect();
     let keys: Vec<String> = rows
         .iter()
-        .map(|row| cell_text(row.get(key_field)))
+        .map(|row| cell_text(row.as_ref().and_then(|value| value.get(key_field))))
         .collect();
-    let mut children: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    let key_set: HashSet<&str> = keys.iter().map(String::as_str).collect();
+    let mut children: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut roots = Vec::new();
     for (index, row) in rows.iter().enumerate() {
-        let parent = cell_text(row.get(parent_field));
-        if parent.is_empty() || !keys.contains(&parent) || parent == keys[index] {
+        let parent = cell_text(row.as_ref().and_then(|value| value.get(parent_field)));
+        if parent.is_empty() || parent == keys[index] {
             roots.push(index);
+        } else if let Some(&parent_key) = key_set.get(parent.as_str()) {
+            children.entry(parent_key).or_default().push(index);
         } else {
-            children.entry(parent).or_default().push(index);
+            roots.push(index);
         }
     }
     let mut used = vec![false; rows.len()];
     roots
         .into_iter()
-        .filter_map(|index| build(index, &rows, &keys, &children, &mut used))
+        .filter_map(|index| build(index, &mut rows, &keys, &children, &mut used))
         .collect()
 }
 
 fn build(
     index: usize,
-    rows: &[Value],
+    rows: &mut [Option<Value>],
     keys: &[String],
-    children: &BTreeMap<String, Vec<usize>>,
+    children: &HashMap<&str, Vec<usize>>,
     used: &mut [bool],
 ) -> Option<Record> {
     if keys[index].is_empty() || used[index] {
@@ -46,12 +49,13 @@ fn build(
     }
     used[index] = true;
     let nested: Vec<Record> = children
-        .get(&keys[index])
+        .get(keys[index].as_str())
         .into_iter()
         .flatten()
         .filter_map(|child| build(*child, rows, keys, children, used))
         .collect();
-    Some(Record::new(keys[index].clone(), rows[index].clone()).with_children(nested))
+    let row = rows[index].take().unwrap_or(Value::Null);
+    Some(Record::new(keys[index].clone(), row).with_children(nested))
 }
 
 /// 深度优先访问全部已取回的节点，`depth` 从 0 起。
@@ -69,13 +73,15 @@ pub(crate) fn walk<'a>(
 }
 
 pub(crate) fn find<'a>(records: &'a [Record], key: &str) -> Option<&'a Record> {
-    let mut found = None;
-    walk(records, 0, &mut |record, _| {
-        if found.is_none() && record.key() == key {
-            found = Some(record);
+    for record in records {
+        if record.key() == key {
+            return Some(record);
         }
-    });
-    found
+        if let Some(found) = record.children().and_then(|children| find(children, key)) {
+            return Some(found);
+        }
+    }
+    None
 }
 
 pub(crate) fn find_mut<'a>(records: &'a mut [Record], key: &str) -> Option<&'a mut Record> {
@@ -95,19 +101,25 @@ pub(crate) fn find_mut<'a>(records: &'a mut [Record], key: &str) -> Option<&'a m
 
 /// 从根到目标节点（含）的一串 key，找不到时为空。
 pub(crate) fn lineage(records: &[Record], key: &str) -> Vec<String> {
+    let mut path = Vec::new();
+    collect_lineage(records, key, &mut path);
+    path
+}
+
+fn collect_lineage(records: &[Record], key: &str, path: &mut Vec<String>) -> bool {
     for record in records {
+        path.push(record.key().to_string());
         if record.key() == key {
-            return vec![key.to_string()];
+            return true;
         }
         if let Some(children) = record.children() {
-            let mut path = lineage(children, key);
-            if !path.is_empty() {
-                path.insert(0, record.key().to_string());
-                return path;
+            if collect_lineage(children, key, path) {
+                return true;
             }
         }
+        path.pop();
     }
-    Vec::new()
+    false
 }
 
 /// 一个节点全部已取回的后代 key。

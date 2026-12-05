@@ -20,14 +20,14 @@ impl RuntimeInner {
         &self,
         session: &str,
     ) -> Result<(NotificationLane, PushChannel), RuntimeError> {
-        let sessions = self.sessions.lock().expect("Livecell sessions");
+        let sessions = self.sessions.read().expect("Livecell sessions");
         let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
         Ok((Arc::clone(&state.mailbox), state.channel.clone()))
     }
 
     /// 已摘除的 page 不接收推送，取不到时按默认语言渲染。
     fn page_locale(&self, session: &str, page: &str) -> crate::Locale {
-        let sessions = self.sessions.lock().expect("Livecell sessions");
+        let sessions = self.sessions.read().expect("Livecell sessions");
         sessions
             .get(session)
             .and_then(|state| state.pages.get(page))
@@ -36,7 +36,7 @@ impl RuntimeInner {
     }
 
     fn visible_pages(&self, session: &str) -> Result<HashSet<String>, RuntimeError> {
-        let sessions = self.sessions.lock().expect("Livecell sessions");
+        let sessions = self.sessions.read().expect("Livecell sessions");
         let state = sessions.get(session).ok_or(RuntimeError::SessionNotFound)?;
         Ok(state.live_pages(
             Instant::now(),
@@ -89,11 +89,18 @@ impl RuntimeInner {
         effects: &mut Vec<Effect>,
         assets: &mut Assets,
     ) -> Result<(), RuntimeError> {
-        let records = self.notifications_from_drafts(drafts)?;
-        if records.is_empty() {
-            self.session_lane(session)?;
+        if drafts.is_empty() {
+            if !self
+                .sessions
+                .read()
+                .expect("Livecell sessions")
+                .contains_key(session)
+            {
+                return Err(RuntimeError::SessionNotFound);
+            }
             return Ok(());
         }
+        let records = self.notifications_from_drafts(drafts)?;
         let locale = self.page_locale(session, page);
         let current = self.notification_transaction(session, |next| {
             for notification in &records {

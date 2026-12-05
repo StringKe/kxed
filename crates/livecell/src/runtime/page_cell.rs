@@ -12,6 +12,7 @@ pub(super) struct PageCell {
     connection: String,
     csrf: String,
     viewer: Viewer,
+    session: Arc<str>,
     path: Arc<str>,
     query: Option<Arc<str>>,
     queued: AtomicUsize,
@@ -30,12 +31,17 @@ impl PageCell {
             connection: state.connection.clone(),
             csrf: state.csrf.clone(),
             viewer: state.viewer.clone(),
+            session: state.session.as_str().into(),
             path: route.0.into(),
             query: route.1.map(Into::into),
             queued: AtomicUsize::new(0),
             session_queued,
             state: Arc::new(AsyncMutex::new(state)),
         }
+    }
+
+    pub(super) fn session(&self) -> &str {
+        &self.session
     }
 
     pub(super) fn component_name(&self) -> &'static str {

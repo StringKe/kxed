@@ -3,22 +3,16 @@ use super::{routes::RouteRegistry, upload, LivecellRuntime, MountError, RuntimeI
 use crate::address::{AddressError, LocalAddressing, PageAddressing};
 use crate::{ComponentBox, LiveComponent, NotificationRenderer};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 impl RuntimeInner {
     pub(super) fn max_store_bytes(&self) -> usize {
-        self.host_limits
-            .lock()
-            .expect("Livecell host limits")
-            .max_store_bytes
+        self.max_store_bytes.load(Ordering::Relaxed)
     }
 
     pub(super) fn max_pending_uploads(&self) -> usize {
-        self.host_limits
-            .lock()
-            .expect("Livecell host limits")
-            .max_pending_uploads
+        self.max_pending_uploads.load(Ordering::Relaxed)
     }
 
     /// page 与 session token 统一经注入的归址铸造；默认 LocalAddressing 产出与 opaque_token() 相同的 32 hex，宿主注入后决定是否内嵌 Pinned tag。
@@ -41,9 +35,11 @@ impl LivecellRuntime {
     }
 
     pub(super) fn from_validated_config(config: super::LivecellLimits) -> Self {
+        let host_limits = super::page_render::HostLimits::default();
         Self {
             inner: Arc::new(RuntimeInner {
-                host_limits: Mutex::new(super::page_render::HostLimits::default()),
+                max_store_bytes: AtomicUsize::new(host_limits.max_store_bytes),
+                max_pending_uploads: AtomicUsize::new(host_limits.max_pending_uploads),
                 config,
                 accepting: AtomicBool::new(true),
                 recovery: AtomicBool::new(false),
@@ -51,15 +47,16 @@ impl LivecellRuntime {
                 recovery_keys: Default::default(),
                 addressing: Mutex::new(Arc::new(LocalAddressing)),
                 cluster_relay: Mutex::new(None),
+                has_navigation_authorizer: AtomicBool::new(false),
                 navigation_authorizer: Mutex::new(None),
                 routes: Mutex::new(RouteRegistry::default()),
-                pages: Mutex::new(HashMap::new()),
+                pages: RwLock::new(HashMap::new()),
                 mounting: Default::default(),
                 retiring: Mutex::new(Vec::new()),
                 deferred_retirements: Mutex::new(tokio::task::JoinSet::new()),
                 counters: Default::default(),
                 topics: Mutex::new(Default::default()),
-                sessions: Mutex::new(Default::default()),
+                sessions: RwLock::new(Default::default()),
                 pending_uploads: Mutex::new(upload::PendingUploads::default()),
                 notification_renderer: Mutex::new(NotificationRenderer::default()),
                 upload_handler: Mutex::new(None),
@@ -69,6 +66,7 @@ impl LivecellRuntime {
                 procedures: Default::default(),
                 procedure_uses: Mutex::new(Vec::new()),
                 assets: Mutex::new(crate::Assets::default()),
+                has_retired: AtomicBool::new(false),
                 retired: Mutex::new(Default::default()),
                 remounts: Mutex::new(Default::default()),
                 mount_capacity_reject_total: Default::default(),
@@ -157,9 +155,12 @@ impl LivecellRuntime {
                     .to_string(),
             );
         }
-        let mut limits = self.inner.host_limits.lock().expect("Livecell host limits");
-        limits.max_store_bytes = max_store_bytes;
-        limits.max_pending_uploads = max_pending_uploads;
+        self.inner
+            .max_store_bytes
+            .store(max_store_bytes, Ordering::Relaxed);
+        self.inner
+            .max_pending_uploads
+            .store(max_pending_uploads, Ordering::Relaxed);
         Ok(())
     }
 
@@ -184,6 +185,9 @@ impl LivecellRuntime {
             .navigation_authorizer
             .lock()
             .expect("Livecell navigation authorizer") = Some(Arc::new(authorizer));
+        self.inner
+            .has_navigation_authorizer
+            .store(true, Ordering::Release);
     }
 
     /// 宿主把 store 快照上限一并发给浏览器，重挂的表单态截断才按真实配置而不是硬编码常量。

@@ -4,9 +4,9 @@
 
 use super::expansion::{key_text, SET_TOGGLE};
 use super::TableState;
-use crate::sdui::table::records::tree;
+use crate::sdui::table::records::{tree, Record};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// 一个勾选框的三态。`Mixed` 表示自身未选而有后代被选，渲染成 indeterminate。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,19 +47,36 @@ impl TableState {
         if selected.iter().any(|item| item == key) {
             return RowCheckState::Checked;
         }
-        if self.check_strictly {
+        if self.check_strictly || selected.is_empty() {
             return RowCheckState::Unchecked;
         }
         let mixed = self.find_record(key).is_some_and(|record| {
-            tree::descendants(record)
-                .iter()
-                .any(|child| selected.contains(child))
+            if selected.len() <= 16 {
+                has_selected_descendant(record, &|child| selected.iter().any(|item| item == child))
+            } else {
+                let set: HashSet<&str> = selected.iter().map(String::as_str).collect();
+                has_selected_descendant(record, &|child| set.contains(child))
+            }
         });
         if mixed {
             RowCheckState::Mixed
         } else {
             RowCheckState::Unchecked
         }
+    }
+
+    /// 一次自底向上遍历计算全部已取回行的勾选态，避免表体逐行渲染时重复扫描子树与选中集合。
+    pub(crate) fn check_states<'a>(
+        &'a self,
+        selected: &[String],
+    ) -> HashMap<&'a str, RowCheckState> {
+        let mut out = HashMap::new();
+        if selected.is_empty() {
+            return out;
+        }
+        let selected_set: HashSet<&str> = selected.iter().map(String::as_str).collect();
+        collect_check_states(self.records(), &selected_set, self.check_strictly, &mut out);
+        out
     }
 
     /// 已勾中的父行取回子行之后，子行一并勾上。
@@ -144,6 +161,36 @@ impl TableState {
             .filter(|key| set.contains(key))
             .collect()
     }
+}
+
+fn has_selected_descendant(record: &Record, is_selected: &impl Fn(&str) -> bool) -> bool {
+    record.children().is_some_and(|children| {
+        children
+            .iter()
+            .any(|child| is_selected(child.key()) || has_selected_descendant(child, is_selected))
+    })
+}
+
+fn collect_check_states<'a>(
+    records: &'a [Record],
+    selected: &HashSet<&str>,
+    strictly: bool,
+    out: &mut HashMap<&'a str, RowCheckState>,
+) -> bool {
+    let mut any_selected = false;
+    for record in records {
+        let child_selected = record
+            .children()
+            .is_some_and(|children| collect_check_states(children, selected, strictly, out));
+        if selected.contains(record.key()) {
+            out.insert(record.key(), RowCheckState::Checked);
+            any_selected = true;
+        } else if !strictly && child_selected {
+            out.insert(record.key(), RowCheckState::Mixed);
+            any_selected = true;
+        }
+    }
+    any_selected
 }
 
 fn stored_array(value: &Value) -> Vec<String> {

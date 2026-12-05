@@ -138,7 +138,7 @@ fn cell(runtime: &LivecellRuntime, page: &str) -> Arc<PageCell> {
     runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .get(page)
         .unwrap()

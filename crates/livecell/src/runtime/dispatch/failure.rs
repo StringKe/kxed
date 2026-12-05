@@ -103,6 +103,9 @@ impl LivecellRuntime {
         page: &str,
         deadline: Instant,
     ) -> Result<tokio::sync::MutexGuard<'a, PageState>, RuntimeError> {
+        if let Ok(state) = cell.try_lock() {
+            return Ok(state);
+        }
         match tokio::time::timeout_at(deadline, cell.lock()).await {
             Ok(state) => Ok(state),
             Err(_) => Err(self.lock_timed_out(page)),

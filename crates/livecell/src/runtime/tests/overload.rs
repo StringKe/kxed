@@ -82,14 +82,14 @@ fn age_out(runtime: &LivecellRuntime, mounted: &MountedPage) {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&mounted.session)
+        .get(&mounted.session)
         .unwrap()
         .pages
-        .get_mut(&mounted.page)
+        .get(&mounted.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(2);
+        .touch_last_seen(Instant::now() - Duration::from_secs(2));
 }
 
 #[tokio::test]
@@ -271,13 +271,13 @@ async fn only_a_full_process_scans_leases_on_mount() {
         .mount("/p", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(runtime.inner.pages.lock().unwrap().contains_key(&idle.page));
+    assert!(runtime.inner.pages.read().unwrap().contains_key(&idle.page));
 
     runtime
         .mount("/p", None, Viewer::anonymous())
         .await
         .unwrap();
-    assert!(!runtime.inner.pages.lock().unwrap().contains_key(&idle.page));
+    assert!(!runtime.inner.pages.read().unwrap().contains_key(&idle.page));
     assert_eq!(runtime.metrics_snapshot().mount_capacity_reject_total, 0);
 }
 
@@ -304,7 +304,7 @@ async fn a_page_that_never_connected_expires_on_the_shorter_ttl() {
     age_out(&runtime, &once);
 
     assert_eq!(runtime.sweep_expired().await, 1);
-    let pages = runtime.inner.pages.lock().unwrap();
+    let pages = runtime.inner.pages.read().unwrap();
     assert!(!pages.contains_key(&never.page));
     assert!(
         pages.contains_key(&once.page),

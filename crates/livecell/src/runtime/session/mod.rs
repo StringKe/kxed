@@ -90,7 +90,7 @@ impl LivecellRuntime {
     pub fn has_session(&self, session: &str) -> bool {
         self.inner
             .sessions
-            .lock()
+            .read()
             .expect("Livecell sessions")
             .contains_key(session)
     }
@@ -113,7 +113,7 @@ impl LivecellRuntime {
         let page = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(&message.page)
             .cloned();
@@ -199,7 +199,7 @@ impl LivecellRuntime {
             effects,
         };
         self.inner.check_response(&response)?;
-        let mut sessions = self.inner.sessions.lock().expect("Livecell sessions");
+        let mut sessions = self.inner.sessions.write().expect("Livecell sessions");
         let lease = sessions
             .get_mut(&page_state.session)
             .ok_or(RuntimeError::SessionNotFound)?
@@ -209,10 +209,10 @@ impl LivecellRuntime {
         for delivery in &deliveries {
             self.inner.register_delivery(delivery);
         }
-        lease.last_seen = Instant::now();
-        lease.connection_seen = Instant::now();
+        let now = Instant::now();
+        lease.touch_page(now);
+        lease.touch_connection(now);
         lease.active_connections = lease.active_connections.saturating_add(1);
-        lease.claimed = true;
         page_state.loads.mark_sent();
         Ok(ConnectOutcome::Attached(ConnectedPage {
             page: message.page.clone(),
@@ -224,14 +224,14 @@ impl LivecellRuntime {
 
     /// 刷新活跃连接的可达时刻。宿主在本地 WS 每帧与远端 keepalive 上调用；长时间无帧的连接到期后，`active_connections` 不无条件保活 page。
     pub fn touch_connection(&self, session: &str, page: &str) -> Result<(), RuntimeError> {
-        let mut sessions = self.inner.sessions.lock().expect("Livecell sessions");
+        let sessions = self.inner.sessions.read().expect("Livecell sessions");
         let lease = sessions
-            .get_mut(session)
+            .get(session)
             .ok_or(RuntimeError::SessionNotFound)?
             .pages
-            .get_mut(page)
+            .get(page)
             .ok_or(RuntimeError::PageNotFound)?;
-        lease.connection_seen = Instant::now();
+        lease.touch_connection(Instant::now());
         Ok(())
     }
 
@@ -239,13 +239,13 @@ impl LivecellRuntime {
         if let Some(state) = self
             .inner
             .sessions
-            .lock()
+            .write()
             .expect("Livecell sessions")
             .get_mut(session)
         {
             if let Some(lease) = state.pages.get_mut(page) {
                 lease.active_connections = lease.active_connections.saturating_sub(1);
-                lease.last_seen = Instant::now();
+                lease.touch_last_seen(Instant::now());
             }
         }
     }
@@ -259,22 +259,22 @@ impl LivecellRuntime {
         if old_page == new_page {
             return Ok(());
         }
-        let mut sessions = self.inner.sessions.lock().expect("Livecell sessions");
+        let mut sessions = self.inner.sessions.write().expect("Livecell sessions");
         let state = sessions
             .get_mut(session)
             .ok_or(RuntimeError::SessionNotFound)?;
+        let now = Instant::now();
         if let Some(old) = state.pages.get_mut(old_page) {
             old.active_connections = old.active_connections.saturating_sub(1);
-            old.last_seen = Instant::now();
+            old.touch_last_seen(now);
         }
         let new = state
             .pages
             .get_mut(new_page)
             .ok_or(RuntimeError::PageNotFound)?;
         new.active_connections = new.active_connections.saturating_add(1);
-        new.last_seen = Instant::now();
-        new.connection_seen = Instant::now();
-        new.claimed = true;
+        new.touch_page(now);
+        new.touch_connection(now);
         Ok(())
     }
 }

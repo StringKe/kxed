@@ -28,7 +28,7 @@ mod tests;
 pub(crate) use channels::{ChannelReceiver, ChannelRegistration, LivecellChannels};
 pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
 pub(crate) use forward_slot::ForwardSlot;
-use frames::{decode_frame_bytes, send, send_bytes};
+use frames::{decode_frame_bytes, frame_slice, send, send_bytes};
 pub(crate) use frames::{frame_bytes, validate_limits};
 pub(crate) use rejection::{Echo, Echoed};
 
@@ -181,14 +181,14 @@ async fn connected_loop(
                 let Some(frame) = frame? else {
                     return Ok(());
                 };
-                let bytes = frame_bytes(frame);
-                if let Some(answered) = chunks::answer_probe(&socket, &bytes).await {
+                let bytes = frame_slice(&frame);
+                if let Some(answered) = chunks::answer_probe(&socket, bytes).await {
                     if answered?.is_break() {
                         return Ok(());
                     }
                     continue;
                 }
-                let message = decode_frame_bytes(runtime.as_ref(), &bytes)?;
+                let message = decode_frame_bytes(runtime.as_ref(), bytes)?;
                 if ack && chunks::send_ack(&socket, &message.event_id).await?.is_break() {
                     return Ok(());
                 }
@@ -222,8 +222,8 @@ async fn connected_loop(
                         .transfer_connection(&session, &page, &response.page)
                         .map_err(runtime_app_error)?;
                     lease.page.clone_from(&response.page);
+                    page.clone_from(&response.page);
                 }
-                page = response.page.clone();
                 if send_bytes(&socket, runtime.as_ref(), encoded.bytes).await?.is_break() {
                     return Ok(());
                 }

@@ -25,7 +25,7 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
         .unwrap();
     // 用块作用域而不是显式 drop：确保 guard 的 storage 在离开块时就结束，不给 clippy 的 await_holding_lock 分析留下跨越后续 await 的机会。
     {
-        let sessions = runtime.inner.sessions.lock().unwrap();
+        let sessions = runtime.inner.sessions.read().unwrap();
         let session = sessions.get(&mounted.session).unwrap();
         assert!(!session.pages.contains_key(&mounted.page));
         assert_eq!(
@@ -42,14 +42,14 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&mounted.session)
+        .get(&mounted.session)
         .unwrap()
         .pages
-        .get_mut(&navigated.page)
+        .get(&navigated.page)
         .unwrap()
-        .last_seen = stale;
+        .touch_last_seen(stale);
     assert_eq!(
         runtime.handle(navigation.clone(), &viewer).await.unwrap(),
         navigated
@@ -58,14 +58,14 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
         runtime
             .inner
             .sessions
-            .lock()
+            .read()
             .unwrap()
             .get(&mounted.session)
             .unwrap()
             .pages
             .get(&navigated.page)
             .unwrap()
-            .last_seen
+            .last_seen()
             > stale
     );
 
@@ -74,7 +74,7 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
         runtime
             .inner
             .sessions
-            .lock()
+            .read()
             .unwrap()
             .get(&mounted.session)
             .unwrap()
@@ -87,14 +87,14 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&mounted.session)
+        .get(&mounted.session)
         .unwrap()
         .pages
-        .get_mut(&navigated.page)
+        .get(&navigated.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(2);
+        .touch_last_seen(Instant::now() - Duration::from_secs(2));
     assert_eq!(
         runtime.handle(navigation, &viewer).await,
         Err(RuntimeError::PageNotFound)
@@ -121,28 +121,28 @@ async fn stale_connections_only_survive_through_their_connection_freshness() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&mounted.session)
+        .get(&mounted.session)
         .unwrap()
         .pages
-        .get_mut(&mounted.page)
+        .get(&mounted.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(2);
+        .touch_last_seen(Instant::now() - Duration::from_secs(2));
     assert_eq!(runtime.sweep_expired().await, 0);
 
     // keepalive 停止后 page 已到死线：宿主的一次 touch_connection 即可复活。
     let stale = Instant::now() - Duration::from_secs(10);
     {
-        let mut sessions = runtime.inner.sessions.lock().unwrap();
+        let sessions = runtime.inner.sessions.read().unwrap();
         let lease = sessions
-            .get_mut(&mounted.session)
+            .get(&mounted.session)
             .unwrap()
             .pages
-            .get_mut(&mounted.page)
+            .get(&mounted.page)
             .unwrap();
-        lease.connection_seen = stale;
-        lease.last_seen = stale;
+        lease.touch_connection(stale);
+        lease.touch_last_seen(stale);
     }
     runtime
         .touch_connection(&mounted.session, &mounted.page)
@@ -153,19 +153,19 @@ async fn stale_connections_only_survive_through_their_connection_freshness() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&mounted.session)
+        .get(&mounted.session)
         .unwrap()
         .pages
-        .get_mut(&mounted.page)
+        .get(&mounted.page)
         .unwrap()
-        .connection_seen = Instant::now() - Duration::from_millis(60);
+        .touch_connection(Instant::now() - Duration::from_millis(60));
     assert_eq!(runtime.sweep_expired().await, 1);
     assert!(!runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&mounted.page));
 }
@@ -193,14 +193,14 @@ fn age_lease(runtime: &LivecellRuntime, session: &str, page: &str) {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(session)
+        .get(session)
         .unwrap()
         .pages
-        .get_mut(page)
+        .get(page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(2);
+        .touch_last_seen(Instant::now() - Duration::from_secs(2));
 }
 
 #[tokio::test]
@@ -236,7 +236,7 @@ async fn http_only_pages_with_page_credentials_keep_the_full_resume_window() {
 
     // 没有 WS 的页面靠带凭据的 HTTP 命令认领；凭据不符的命令不算认领。
     assert_eq!(runtime.sweep_expired().await, 1);
-    let pages = runtime.inner.pages.lock().unwrap();
+    let pages = runtime.inner.pages.read().unwrap();
     assert!(!pages.contains_key(&forged.page));
     assert!(pages.contains_key(&polled.page));
     assert!(pages.contains_key(&navigated.page));
@@ -256,19 +256,19 @@ async fn commands_leave_unrelated_stale_pages_to_the_periodic_sweep() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&idle.session)
+        .get(&idle.session)
         .unwrap()
         .pages
-        .get_mut(&idle.page)
+        .get(&idle.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(2);
+        .touch_last_seen(Instant::now() - Duration::from_secs(2));
 
     runtime
         .connect(message(&active, ClientKind::Connect, "connect"), &viewer)
         .await
         .unwrap();
-    assert!(runtime.inner.pages.lock().unwrap().contains_key(&idle.page));
+    assert!(runtime.inner.pages.read().unwrap().contains_key(&idle.page));
     assert_eq!(runtime.sweep_expired().await, 1);
 }

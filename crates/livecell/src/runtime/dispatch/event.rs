@@ -298,7 +298,9 @@ impl LivecellRuntime {
                 },
             );
             state.sensitive = known_sensitive;
-            state.collections = std::sync::Arc::new(collections);
+            if !collections.is_empty() || !state.collections.is_empty() {
+                state.collections = std::sync::Arc::new(collections);
+            }
             assets.extend(rendered.assets());
             effects.insert(
                 0,

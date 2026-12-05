@@ -107,18 +107,21 @@ impl LivecellRuntime {
         viewer: &Viewer,
         frames: Option<UnboundedSender<EncodedResponse>>,
     ) -> Result<Handled, RuntimeError> {
-        self.expire_page_if_stale(&message.page);
-        if let Some(response) = self.replay_retired(&message, viewer).await {
-            return response.map(Handled::from);
-        }
         let page = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(&message.page)
-            .cloned()
-            .ok_or(RuntimeError::PageNotFound)?;
+            .cloned();
+        let page = match page {
+            Some(cell) if !self.expire_cell_if_stale(&message.page, &cell) => Some(cell),
+            _ => None,
+        };
+        if let Some(response) = self.replay_retired(&message, viewer).await {
+            return response.map(Handled::from);
+        }
+        let page = page.ok_or(RuntimeError::PageNotFound)?;
         // 凭据与排队名额都在等页锁之前判定：慢 page 的锁队列只容纳本页持有者的有限条命令。
         page.authorize(&message.connection, &message.csrf, viewer)?;
         // Navigate 的目标由导航自己裁决；Drop 是 pagehide 回收，撤权后也要能释放。

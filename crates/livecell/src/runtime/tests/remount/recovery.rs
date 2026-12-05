@@ -60,7 +60,7 @@ async fn remount_rebuilds_the_page_with_restored_form_state() {
     assert!(html.contains("\"name\":\"restored\""));
     assert!(html.contains("\"note\":\"typed\""));
     // 旧 page 让位：registry 里只剩重挂产物。
-    let pages = runtime.inner.pages.lock().unwrap();
+    let pages = runtime.inner.pages.read().unwrap();
     assert!(!pages.contains_key(&dead.page));
     assert!(pages.contains_key(&response.page));
 }
@@ -102,8 +102,8 @@ async fn remount_rejects_updates_outside_the_field_namespace() {
         .unwrap_err();
     assert_eq!(error, RuntimeError::InvalidMessage);
     // 防御失败后不留下半注册的 page。
-    assert!(runtime.inner.pages.lock().unwrap().is_empty());
-    assert!(runtime.inner.sessions.lock().unwrap().is_empty());
+    assert!(runtime.inner.pages.read().unwrap().is_empty());
+    assert!(runtime.inner.sessions.read().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -195,7 +195,7 @@ async fn a_replayed_remount_returns_the_first_product_instead_of_minting_a_secon
     assert_eq!(second.session, first.session);
     assert_eq!(second.session_changed, first.session_changed);
     // 重放不得再建一页：新建的 page 无人 drop，会一直占住 max_pages_per_session。
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -243,7 +243,7 @@ async fn a_replay_hit_from_another_viewer_or_another_message_is_refused() {
         .await
         .unwrap();
     assert_eq!(replayed.response.page, first.response.page);
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -272,7 +272,7 @@ async fn remount_with_a_foreign_page_token_neither_drops_it_nor_skips_the_capaci
         .unwrap_err();
     assert_eq!(error, RuntimeError::Navigation(MountError::Capacity));
     // 受害者的 page 既没被摘除也没让位；容量闸没有被别人的 token 短路。
-    let pages = runtime.inner.pages.lock().unwrap();
+    let pages = runtime.inner.pages.read().unwrap();
     assert_eq!(pages.len(), 1);
     assert!(pages.contains_key(&victim.page));
 }
@@ -304,7 +304,7 @@ async fn an_anonymous_remount_without_the_session_cookie_cannot_replace_another_
         .await
         .unwrap_err();
     assert_eq!(error, RuntimeError::Navigation(MountError::Capacity));
-    let pages = runtime.inner.pages.lock().unwrap();
+    let pages = runtime.inner.pages.read().unwrap();
     assert_eq!(pages.len(), 1);
     assert!(pages.contains_key(&victim.page));
 }

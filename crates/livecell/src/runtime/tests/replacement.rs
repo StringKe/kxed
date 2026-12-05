@@ -148,7 +148,7 @@ async fn concurrent_navigations_from_one_page_replace_it_only_once() {
     assert!(first.is_ok_and(|response| response.error.is_none()));
     assert_eq!(second, Err(RuntimeError::PageNotFound));
     assert_eq!(fixture.entered.load(Ordering::Acquire), 1);
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -181,7 +181,7 @@ async fn concurrent_remounts_of_one_page_share_a_single_capacity_exemption() {
     assert!(outcomes
         .iter()
         .any(|outcome| matches!(outcome, Err(RuntimeError::Navigation(MountError::Capacity)))));
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -204,7 +204,7 @@ async fn a_replayed_event_navigation_waits_for_and_returns_the_original_outcome(
     assert_ne!(original.page, origin.page);
     assert_eq!(replay.await.unwrap(), Ok(original));
     assert_eq!(fixture.entered.load(Ordering::Acquire), 1);
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -219,7 +219,7 @@ async fn a_replayed_drop_queued_behind_the_original_returns_the_same_outcome() {
     let page = runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .get(&origin.page)
         .unwrap()
@@ -233,5 +233,5 @@ async fn a_replayed_drop_queued_behind_the_original_returns_the_same_outcome() {
     drop(busy);
     let original = original.await.unwrap().unwrap();
     assert_eq!(replay.await.unwrap(), Ok(original));
-    assert!(runtime.inner.pages.lock().unwrap().is_empty());
+    assert!(runtime.inner.pages.read().unwrap().is_empty());
 }

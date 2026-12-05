@@ -39,7 +39,7 @@ async fn store_len(runtime: &LivecellRuntime, page: &str) -> usize {
     let state = runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .get(page)
         .unwrap()
@@ -123,7 +123,7 @@ async fn field_add_stops_at_the_array_item_limit() {
     let state = runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .get(&mounted.page)
         .unwrap()

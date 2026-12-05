@@ -30,7 +30,7 @@ impl LivecellRuntime {
         let page = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(&credentials.page)
             .cloned()
@@ -176,7 +176,7 @@ impl LivecellRuntime {
         let registered = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(&credentials.page)
             .is_some_and(|current| Arc::ptr_eq(current, page));
@@ -267,7 +267,7 @@ impl LivecellRuntime {
         let page = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(&credentials.page)
             .cloned()

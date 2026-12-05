@@ -181,7 +181,7 @@ async fn topic_push_reaches_a_busy_page_without_waiting_for_its_lock() {
     let page = runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .get(&mounted.page)
         .unwrap()

@@ -87,7 +87,7 @@ async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new
     assert_eq!(response.page, mounted.page);
     assert_eq!(response.revision, 1);
     assert_eq!(response.error.as_ref().unwrap().code, "resource_limit");
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
     let (lane, _) = runtime.inner.session_lane(&mounted.session).unwrap();
     assert!(lane.lock().unwrap().is_empty());
     let mut explicit = message(&mounted, "unused", 1, "navigate-explicit");
@@ -101,7 +101,7 @@ async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new
             ..
         }))
     ));
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
     runtime
         .handle(message(&mounted, "shrink", 1, "after-navigation"), &viewer)
         .await
@@ -164,12 +164,12 @@ async fn navigation_can_replace_the_page_at_global_and_session_capacity() {
     navigate.calls.clear();
     let response = runtime.handle(navigate, &viewer).await.unwrap();
     assert_ne!(response.page, mounted.page);
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
     assert_eq!(
         runtime
             .inner
             .sessions
-            .lock()
+            .read()
             .unwrap()
             .get(&mounted.session)
             .unwrap()

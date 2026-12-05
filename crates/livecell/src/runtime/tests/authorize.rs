@@ -93,7 +93,7 @@ async fn an_injected_authorizer_denies_navigate_and_remount_targets() {
     );
     // 被拒的目标既不 mount 组件也不建 page，旧 page 原样保留。
     assert_eq!(mounts.load(Ordering::Acquire), mounts_after_initial);
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
     assert_eq!(
         *seen.lock().unwrap(),
         vec![
@@ -153,7 +153,7 @@ async fn an_unavailable_authorization_backend_is_a_retryable_busy_not_a_denial()
         busy
     );
     assert_eq!(runtime.metrics_snapshot().navigation_unavailable_total, 2);
-    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+    assert_eq!(runtime.inner.pages.read().unwrap().len(), 1);
 }
 
 #[tokio::test]

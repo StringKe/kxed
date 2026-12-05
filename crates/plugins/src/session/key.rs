@@ -13,6 +13,10 @@ impl SessionKey {
     pub fn of(id: &Id) -> Self {
         Self(Sha256::digest(id.to_string().as_bytes()).into())
     }
+
+    pub(crate) fn stripe(&self, mask: usize) -> usize {
+        usize::from(self.0[0]) & mask
+    }
 }
 
 /// 格式化为 64 位小写十六进制字符串，与 SQL `id` 列及 Redis 键后缀一致。

@@ -2,7 +2,7 @@ use crate::address::PageAddressing;
 use crate::{ClientKind, ComponentBox, MountReason, NotificationRenderer, ServerMessage, Viewer};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 #[cfg(test)]
 use crate::{
@@ -57,7 +57,7 @@ use model::navigation_target;
 pub(crate) use model::opaque_token;
 pub use model::{MountError, MountedPage, RuntimeError};
 use page_cell::PageCell;
-use page_render::{render_page, HostLimits, Snapshot};
+use page_render::{render_page, Snapshot};
 pub use procedure_uses::{
     is_recording_procedure_uses, probe_page_uses, record_procedure_use, ProcedureUsage,
 };
@@ -82,7 +82,7 @@ impl LivecellRuntime {
     pub(crate) fn page_component(&self, page: &str) -> Option<&'static str> {
         self.inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell page table")
             .get(page)
             .map(|cell| cell.component_name())
@@ -92,7 +92,8 @@ impl LivecellRuntime {
 struct RuntimeInner {
     config: LivecellLimits,
     /// 宿主在 start 期才拿得到的两个限额（recovery.max_store_bytes 与 forward.max_pending_uploads）：构造期的 LivecellLimits 承载不了它们。
-    host_limits: Mutex<HostLimits>,
+    max_store_bytes: AtomicUsize,
+    max_pending_uploads: AtomicUsize,
     accepting: AtomicBool,
     /// recovery 开关：关闭时不渲染 store 块与 restore 标记，死 page 保持 404，N=1 的 HTML 与响应不含恢复元数据。
     recovery: AtomicBool,
@@ -103,10 +104,11 @@ struct RuntimeInner {
     /// 宿主集群扇出回调；未注入时 push/realtime/broadcast 只做本地投递。
     cluster_relay: Mutex<Option<relay::ClusterRelay>>,
     /// 宿主注入的目标路径裁决；未注入时 navigate 与 remount 的目标不额外复核，与不装 authz 的单机部署行为一致。
+    has_navigation_authorizer: AtomicBool,
     navigation_authorizer: Mutex<Option<Arc<dyn authorize::ErasedNavigationAuthorizer>>>,
     routes: Mutex<RouteRegistry>,
-    pages: Mutex<HashMap<String, Arc<PageCell>>>,
-    /// 已预留名额、尚未登记进 `pages` 的在途 mount 数；只在持 `pages` 锁时递增，与 `pages.len()` 一并对照 `max_pages`。
+    pages: RwLock<HashMap<String, Arc<PageCell>>>,
+    /// 已预留名额、尚未登记进 `pages` 的在途 mount 数；只在持 `pages` 写锁时递增，与 `pages.len()` 一并对照 `max_pages`。
     mounting: AtomicUsize,
     /// 已摘除、等待 `drop_component` 的组件，由周期 sweep 与 shutdown 执行。
     retiring: Mutex<Vec<retiring::Retiring>>,
@@ -115,7 +117,7 @@ struct RuntimeInner {
     counters: counters::RuntimeCounters,
     /// 与 pages 同步增删；加锁顺序固定为 pages -> topics。
     topics: Mutex<topics::TopicIndex>,
-    sessions: Mutex<SessionTable>,
+    sessions: RwLock<SessionTable>,
     pending_uploads: Mutex<upload::PendingUploads>,
     notification_renderer: Mutex<NotificationRenderer>,
     upload_handler: Mutex<Option<crate::UploadHandler>>,
@@ -125,6 +127,7 @@ struct RuntimeInner {
     procedures: std::sync::OnceLock<Arc<dyn crate::ProcedureRunner>>,
     procedure_uses: Mutex<Vec<procedure_uses::ProcedureUse>>,
     assets: Mutex<crate::Assets>,
+    has_retired: AtomicBool,
     retired: Mutex<replay::ReplayRing<replay::PageEvent, retired::RetiredEvent>>,
     /// 重挂产物的回放环：浏览器超时后会以同一 event_id 重放同一条 POST，不回放就每次净多建一个 page 并占住 max_pages_per_session。
     remounts: Mutex<replay::ReplayRing<replay::PageEvent, remount::RemountEcho>>,

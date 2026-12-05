@@ -6,7 +6,7 @@ use std::time::Instant;
 impl RuntimeInner {
     fn expired_page_candidates(&self, now: Instant) -> Vec<(String, String)> {
         self.sessions
-            .lock()
+            .read()
             .expect("Livecell sessions")
             .iter()
             .flat_map(|(session, state)| {
@@ -26,9 +26,24 @@ impl RuntimeInner {
             .collect()
     }
 
+    fn is_page_expired(&self, session: &str, page: &str, now: Instant) -> bool {
+        self.sessions
+            .read()
+            .expect("Livecell sessions")
+            .get(session)
+            .and_then(|state| state.pages.get(page))
+            .is_some_and(|lease| {
+                !lease.is_live(
+                    now,
+                    self.config.resume_idle_timeout,
+                    self.config.connection_idle_timeout,
+                )
+            })
+    }
+
     fn expire_page_membership(&self, session: &str, page: &str, now: Instant) -> bool {
         let lane = {
-            let mut sessions = self.sessions.lock().expect("Livecell sessions");
+            let mut sessions = self.sessions.write().expect("Livecell sessions");
             let expired = sessions
                 .get(session)
                 .and_then(|state| state.pages.get(page))
@@ -60,7 +75,7 @@ impl RuntimeInner {
         for (session, page) in candidates {
             let state = self
                 .pages
-                .lock()
+                .read()
                 .expect("Livecell pages")
                 .get(&page)
                 .cloned();
@@ -102,21 +117,43 @@ impl LivecellRuntime {
     }
 
     pub(in crate::runtime) fn expire_page_if_stale(&self, page: &str) {
-        let state = self
+        let cell = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(page)
             .cloned();
-        let Some(state) = state else {
+        let Some(cell) = cell else {
             return;
         };
-        let Ok(session) = state.try_lock().map(|state| state.session.clone()) else {
-            return;
+        let _ = self.expire_cell_if_stale(page, &cell);
+    }
+
+    /// 检查给定 `PageCell` 是否已过期；热路径仅持 `sessions` 读锁校验，未过期时零分配返回 `false`。
+    pub(in crate::runtime) fn expire_cell_if_stale(
+        &self,
+        page: &str,
+        cell: &crate::runtime::PageCell,
+    ) -> bool {
+        let now = Instant::now();
+        let session = cell.session();
+        if !self.inner.is_page_expired(session, page, now) {
+            return false;
+        }
+        let Ok(mut state) = cell.try_lock() else {
+            return false;
         };
-        self.inner
-            .expire_candidates(vec![(session, page.to_string())], Instant::now());
+        if state.retired || !self.inner.expire_page_membership(session, page, now) {
+            return false;
+        }
+        if self.inner.forget_page(page) {
+            state.retired = true;
+            state.loads.abort();
+            let component = std::mem::replace(&mut state.component, Tombstone::boxed());
+            self.inner.queue_retiring(page.to_string(), component);
+        }
+        true
     }
 
     pub(in crate::runtime) fn expire_stale_subscribers(
@@ -125,7 +162,7 @@ impl LivecellRuntime {
     ) {
         let now = Instant::now();
         let stale: Vec<(String, String)> = {
-            let sessions = self.inner.sessions.lock().expect("Livecell sessions");
+            let sessions = self.inner.sessions.read().expect("Livecell sessions");
             targets
                 .iter()
                 .flat_map(|(session, pages)| pages.iter().map(move |page| (session, page)))

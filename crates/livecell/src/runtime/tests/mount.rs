@@ -60,5 +60,5 @@ async fn a_failed_component_mount_drops_the_component() {
         Err(MountError::Component(_))
     ));
     assert!(dropped.load(Ordering::Acquire));
-    assert!(runtime.inner.pages.lock().unwrap().is_empty());
+    assert!(runtime.inner.pages.read().unwrap().is_empty());
 }

@@ -1,5 +1,6 @@
 use super::{LivecellRuntime, PageState, ProcessedOutcome, RuntimeError};
 use crate::{ClientMessage, DecodedMessage, ServerMessage, Viewer};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -18,10 +19,17 @@ impl LivecellRuntime {
         message: &ClientMessage,
         viewer: &Viewer,
     ) -> Option<Result<Arc<ServerMessage>, RuntimeError>> {
+        if !self.inner.has_retired.load(Ordering::Acquire) {
+            return None;
+        }
         let mut retired = self.inner.retired.lock().expect("Livecell retired events");
         retired.expire_while(|event| {
             event.completed_at.elapsed() >= self.inner.config.resume_idle_timeout
         });
+        if retired.is_empty() {
+            self.inner.has_retired.store(false, Ordering::Release);
+            return None;
+        }
         let event = retired.get(&(message.page.clone(), message.event_id.clone()))?;
         if !super::credentials::credentials_match(
             &event.connection,
@@ -76,16 +84,14 @@ impl LivecellRuntime {
     }
 
     fn push_retired(&self, key: super::replay::PageEvent, event: RetiredEvent, bytes: usize) {
-        self.inner
-            .retired
-            .lock()
-            .expect("Livecell retired events")
-            .push(
-                key,
-                event,
-                bytes,
-                self.inner.config.max_retired_events,
-                self.inner.config.max_replay_bytes,
-            );
+        let mut retired = self.inner.retired.lock().expect("Livecell retired events");
+        retired.push(
+            key,
+            event,
+            bytes,
+            self.inner.config.max_retired_events,
+            self.inner.config.max_replay_bytes,
+        );
+        self.inner.has_retired.store(true, Ordering::Release);
     }
 }

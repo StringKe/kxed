@@ -165,7 +165,7 @@ impl LivecellRuntime {
         let state = self
             .inner
             .pages
-            .lock()
+            .read()
             .expect("Livecell pages")
             .get(page)
             .cloned()
@@ -176,7 +176,7 @@ impl LivecellRuntime {
     }
 
     pub(super) fn busy_page(&self, page: &str) -> Option<Arc<AsyncMutex<PageState>>> {
-        let pages = self.inner.pages.lock().expect("Livecell pages");
+        let pages = self.inner.pages.read().expect("Livecell pages");
         let shared = pages.get(page)?.shared();
         let busy = shared.try_lock().is_err();
         busy.then_some(shared)
@@ -259,7 +259,7 @@ impl LivecellRuntime {
 impl super::RuntimeInner {
     /// 从 page 表与 topic 索引移除；返回 page 表里是否确有该项。
     pub(super) fn forget_page(&self, page: &str) -> bool {
-        let mut pages = self.pages.lock().expect("Livecell pages");
+        let mut pages = self.pages.write().expect("Livecell pages");
         self.topics.lock().expect("Livecell topics").remove(page);
         pages.remove(page).is_some()
     }

@@ -222,7 +222,7 @@ async fn a_busy_old_page_that_outlasts_the_lock_wait_is_counted_and_kept() {
         .mount("/parked", None, viewer.clone())
         .await
         .unwrap();
-    let cell = runtime.inner.pages.lock().unwrap()[&old.page].clone();
+    let cell = runtime.inner.pages.read().unwrap()[&old.page].clone();
     let held = cell.lock().await;
 
     let remount = remount_message(&old.page, old.revision, "r1", "/parked", Vec::new());

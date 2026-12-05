@@ -188,7 +188,7 @@ async fn a_command_that_waits_past_the_deadline_for_the_page_lock_is_counted_apa
         .unwrap();
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
-    let cell = runtime.inner.pages.lock().unwrap()[&mounted.page].clone();
+    let cell = runtime.inner.pages.read().unwrap()[&mounted.page].clone();
     let held = cell.lock().await;
 
     let answered = runtime.handle(event(&mounted, "waiting"), &viewer).await;
@@ -276,7 +276,7 @@ async fn connect_and_upload_checks_refuse_forged_credentials_first_and_bound_the
         .unwrap();
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime.mount("/slow", None, viewer.clone()).await.unwrap();
-    let cell = runtime.inner.pages.lock().unwrap()[&mounted.page].clone();
+    let cell = runtime.inner.pages.read().unwrap()[&mounted.page].clone();
     let held = cell.lock().await;
     let bounded = Duration::from_secs(1);
     let deadline = || RuntimeError::Busy {

@@ -95,6 +95,10 @@ impl<K: Hash + Eq + Clone, T> ReplayRing<K, T> {
         Some((slot.key, slot.bytes, slot.entry))
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     pub(super) fn bytes(&self) -> usize {
         self.bytes
     }

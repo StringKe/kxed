@@ -78,7 +78,7 @@ async fn the_recipient_index_follows_sessions_as_they_come_and_go() {
     let laptop = mount(user("alice")).await.unwrap();
     let phone = mount(user("alice")).await.unwrap();
     let bob = mount(user("bob")).await.unwrap();
-    let indexed = || runtime.inner.sessions.lock().unwrap().indexed_sessions();
+    let indexed = || runtime.inner.sessions.read().unwrap().indexed_sessions();
     assert_eq!(indexed(), 3);
 
     runtime.inner.remove_page(&laptop.session, &laptop.page);

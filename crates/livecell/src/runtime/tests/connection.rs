@@ -98,19 +98,19 @@ async fn active_connection_prevents_expiry_until_disconnect() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&connected.session)
+        .get(&connected.session)
         .unwrap()
         .pages
-        .get_mut(&mounted.page)
+        .get(&mounted.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(120);
+        .touch_last_seen(Instant::now() - Duration::from_secs(120));
     runtime.sweep_expired().await;
     assert!(runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&mounted.page));
 
@@ -118,19 +118,19 @@ async fn active_connection_prevents_expiry_until_disconnect() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&connected.session)
+        .get(&connected.session)
         .unwrap()
         .pages
-        .get_mut(&mounted.page)
+        .get(&mounted.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(120);
+        .touch_last_seen(Instant::now() - Duration::from_secs(120));
     runtime.sweep_expired().await;
     assert!(!runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&mounted.page));
 }
@@ -214,14 +214,14 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&second.session)
+        .get(&second.session)
         .unwrap()
         .pages
-        .get_mut(&second.page)
+        .get(&second.page)
         .unwrap()
-        .last_seen = Instant::now() - Duration::from_secs(120);
+        .touch_last_seen(Instant::now() - Duration::from_secs(120));
 
     assert_eq!(
         runtime
@@ -249,13 +249,13 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
     assert!(runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&first.page));
     assert!(!runtime
         .inner
         .pages
-        .lock()
+        .read()
         .unwrap()
         .contains_key(&second.page));
 }
@@ -274,14 +274,14 @@ async fn valid_query_refreshes_only_its_page_lease() {
     runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
-        .get_mut(&mounted.session)
+        .get(&mounted.session)
         .unwrap()
         .pages
-        .get_mut(&mounted.page)
+        .get(&mounted.page)
         .unwrap()
-        .last_seen = stale;
+        .touch_last_seen(stale);
     let mut query = connect_message(&mounted);
     query.kind = ClientKind::Query;
     query.event_id = "query-1".to_string();
@@ -297,14 +297,14 @@ async fn valid_query_refreshes_only_its_page_lease() {
     let last_seen = runtime
         .inner
         .sessions
-        .lock()
+        .read()
         .unwrap()
         .get(&mounted.session)
         .unwrap()
         .pages
         .get(&mounted.page)
         .unwrap()
-        .last_seen;
+        .last_seen();
     assert!(last_seen > stale);
     assert_eq!(runtime.sweep_expired().await, 0);
 }

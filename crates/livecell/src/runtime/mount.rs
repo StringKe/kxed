@@ -200,7 +200,7 @@ impl LivecellRuntime {
             loads: Default::default(),
         });
         let registration = {
-            let mut pages = self.inner.pages.lock().expect("Livecell pages");
+            let mut pages = self.inner.pages.write().expect("Livecell pages");
             if !self.inner.accepting.load(Ordering::Acquire) {
                 Err(MountError::Draining)
             } else if at_capacity(&pages, self.inner.config.max_pages, replacing_page) {
@@ -288,7 +288,7 @@ impl Drop for MountSlot<'_> {
 impl RuntimeInner {
     /// 检查与预留在同一把 `pages` 锁下完成；替换本进程仍在册 page 的重挂不改变名额，不占预留。
     fn reserve_mount(&self, replacing_page: Option<&str>) -> Option<MountSlot<'_>> {
-        let pages = self.pages.lock().expect("Livecell pages");
+        let pages = self.pages.write().expect("Livecell pages");
         if replacing_page.is_some_and(|old| pages.contains_key(old)) {
             return Some(MountSlot(None));
         }
