@@ -56,13 +56,13 @@ pub fn code_block(language: &str, body: &str) -> String {
         language
     };
     format!(
-        "<div class=\"site-code\" data-language=\"{label}\"><div class=\"site-code-bar\"><span class=\"site-code-lang\">{name}</span><button type=\"button\" class=\"site-code-copy\" data-livecell-copy=\"{copy}\" x-data=\"siteCopy\" x-on:click=\"copy()\" x-bind:aria-label=\"label()\" x-bind:data-copied=\"copiedAttr()\" aria-label=\"复制代码\">{icon}<span class=\"site-code-copied\" x-show=\"done\" x-cloak>{check}</span><span class=\"site-code-copy-text\" x-text=\"shortLabel()\">复制</span></button></div><pre><code class=\"language-{label}\">{code}</code></pre></div>",
+        "<div class=\"site-code\" data-language=\"{label}\"><div class=\"site-code-bar\"><span class=\"site-code-lang\">{name}</span><button type=\"button\" class=\"site-code-copy\" data-livecell-copy=\"{copy}\" x-data=\"siteCopy\" x-on:click=\"copy()\" x-bind:aria-label=\"label()\" x-bind:data-copied=\"copiedAttr()\" aria-label=\"复制代码\"><span class=\"site-code-icon\" x-show=\"idle()\">{icon}</span><span class=\"site-code-copied\" x-show=\"done\" x-cloak><span class=\"site-code-icon\">{check}</span></span><span class=\"site-code-copy-text\" x-text=\"shortLabel()\">复制</span></button></div><pre><code class=\"language-{label}\">{code}</code></pre></div>",
         label = escape(label),
         name = escape(&language_name(label)),
         copy = escape(body),
         code = highlight(label, body),
-        icon = COPY_ICON,
-        check = CHECK_ICON,
+        icon = icons::copy(),
+        check = icons::check(),
     )
 }
 
@@ -102,9 +102,6 @@ pub fn diagram(body: &str) -> String {
     format!(
         "<div class=\"site-diagram\"><div class=\"site-diagram-bar\"><span class=\"site-diagram-label\">架构图示</span><button type=\"button\" class=\"site-diagram-zoom\" aria-label=\"放大检视架构图\">{zoom}<span class=\"site-diagram-zoom-text\">放大检视</span></button></div><div class=\"site-mermaid\" role=\"img\" aria-label=\"图示\" data-source=\"{source}\"><pre>{source}</pre></div></div>",
         source = escape(body),
-        zoom = icons::ZOOM_IN,
+        zoom = icons::zoom_in(),
     )
 }
-
-const COPY_ICON: &str = "<svg class=\"site-code-icon\" x-show=\"idle()\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect x=\"8\" y=\"8\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2\"/></svg>";
-const CHECK_ICON: &str = "<svg class=\"site-code-icon\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12l5 5L20 7\"/></svg>";

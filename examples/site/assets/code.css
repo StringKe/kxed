@@ -103,7 +103,7 @@
 }
 
 .site-code-icon {
-  display: block;
+  display: inline-grid;
   font-size: var(--kxed-icon-size-sm);
 }
 

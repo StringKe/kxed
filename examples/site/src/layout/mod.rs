@@ -108,14 +108,14 @@ fn with_demos(html: &str, demo: &impl Fn(&str) -> Html) -> Html {
 
 /// 文档正文底部：上一篇、下一篇按阅读顺序且不越过大区，右侧一个不显眼的编辑链接（生成的页面没有源文件，不给）。
 pub fn doc_footer(previous: Option<&Doc>, next: Option<&Doc>, edit: Option<&str>) -> Html {
-    let pager_link = |target: Option<&Doc>, class: &str, label: &str, icon: &str, before: bool| {
+    let pager_link = |target: Option<&Doc>, class: &str, label: &str, icon: Html, before: bool| {
         let Some(target) = target else {
             return HtmlSpan::new().class("site-pager-gap").to_html();
         };
         let icon = HtmlSpan::new()
             .class("site-pager-icon")
             .aria("hidden", "true")
-            .child(Html::dangerously_from_raw(icon))
+            .child(icon)
             .to_html();
         let text = HtmlSpan::new()
             .class("site-pager-text")
@@ -153,14 +153,14 @@ pub fn doc_footer(previous: Option<&Doc>, next: Option<&Doc>, edit: Option<&str>
                     previous,
                     "site-pager-previous",
                     "上一篇",
-                    icons::ARROW_LEFT,
+                    icons::arrow_left(),
                     true,
                 ))
                 .child(pager_link(
                     next,
                     "site-pager-next",
                     "下一篇",
-                    icons::ARROW_RIGHT,
+                    icons::arrow_right(),
                     false,
                 ))
                 .to_html(),
@@ -172,7 +172,7 @@ pub fn doc_footer(previous: Option<&Doc>, next: Option<&Doc>, edit: Option<&str>
                 .class("site-edit-link")
                 .href(edit.to_owned())
                 .attr("rel", "noopener")
-                .child(Html::dangerously_from_raw(icons::EDIT))
+                .child(icons::edit())
                 .child(Html::text("在 GitHub 上编辑此页"))
                 .to_html(),
         );

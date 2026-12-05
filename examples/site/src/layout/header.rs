@@ -60,7 +60,7 @@ pub fn header(ctx: &RenderCtx<'_>, shell: &Shell<'_>) -> Html {
                 .attr("rel", "noopener")
                 .aria("label", "GitHub 仓库")
                 .title("GitHub 仓库")
-                .child(Html::dangerously_from_raw(icons::GITHUB))
+                .child(icons::github())
                 .to_html(),
         );
     HtmlHeader::new()
@@ -107,7 +107,7 @@ fn site_nav(shell: &Shell<'_>) -> Html {
 /// 窄屏的抽屉：顶栏的栏目列在最上面，其下是当前大区的左栏目录。
 fn drawer(ctx: &RenderCtx<'_>, shell: &Shell<'_>) -> Html {
     let mut trigger = ActionChrome::new("打开导航");
-    trigger.icon = Some(Closure::value(Html::dangerously_from_raw(icons::MENU)));
+    trigger.icon = Some(Closure::value(icons::menu()));
     trigger.hidden_label = Closure::value(true);
     trigger.variant = Closure::value(Variant::Ghost);
     trigger
@@ -222,7 +222,7 @@ fn search_trigger() -> Html {
         .child(
             HtmlSpan::new()
                 .class("site-search-icon")
-                .child(Html::dangerously_from_raw(icons::SEARCH))
+                .child(icons::search())
                 .to_html(),
         )
         .child(
@@ -275,7 +275,7 @@ pub fn search_modal(ctx: &RenderCtx<'_>, library: &Library, search: &GlobalSearc
                 .class("site-search-close")
                 .aria("label", "关闭搜索")
                 .attr("x-on:click", "hide()")
-                .child(Html::dangerously_from_raw(icons::CLOSE))
+                .child(icons::close())
                 .to_html(),
         )
         .child(hints.to_html());
@@ -295,14 +295,14 @@ fn hint(key: &str, label: &str) -> Html {
 }
 
 fn theme_button() -> Html {
-    let icon = |show: &str, svg: &str, cloak: bool| {
+    let icon = |show: &str, svg: Html, cloak: bool| {
         let mut span = HtmlSpan::new()
             .class("site-theme-icon")
             .attr("x-show", show);
         if cloak {
             span = span.attr("x-cloak", "");
         }
-        span.child(Html::dangerously_from_raw(svg)).to_html()
+        span.child(svg).to_html()
     };
     HtmlButton::new()
         .r#type("button")
@@ -312,8 +312,8 @@ fn theme_button() -> Html {
         .aria("label", "配色：跟随系统，点击切换")
         .attr("x-bind:aria-label", "label()")
         .attr("x-bind:title", "title()")
-        .child(icon("isLight()", icons::SUN, true))
-        .child(icon("isDark()", icons::MOON, true))
-        .child(icon("isSystem()", icons::DESKTOP, false))
+        .child(icon("isLight()", icons::sun(), true))
+        .child(icon("isDark()", icons::moon(), true))
+        .child(icon("isSystem()", icons::desktop(), false))
         .to_html()
 }

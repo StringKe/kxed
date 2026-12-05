@@ -19,7 +19,7 @@ pub(super) fn demo_box(name: &str, code: &str) -> String {
     let name = escape(name);
     format!(
         "<figure class=\"site-demo\" data-livecell-key=\"demo:{name}\"><div class=\"site-demo-bar\"><span class=\"site-demo-live\"><span class=\"site-demo-dot\" aria-hidden=\"true\"></span>实时交互沙盒</span><code class=\"site-demo-id\">{name}</code></div><div class=\"site-demo-stage\" role=\"group\" aria-label=\"实时示例\">{OPEN}{name}{CLOSE}</div><details class=\"site-demo-source\" open><summary class=\"site-demo-source-bar\"><span class=\"site-demo-source-title\"><span class=\"site-demo-source-chevron\" aria-hidden=\"true\">{chevron}</span>查看后端实现源码（Rust）</span><span class=\"site-demo-source-hint\">折叠 / 展开</span></summary>{code}</details></figure>",
-        chevron = icons::CHEVRON_DOWN,
+        chevron = icons::chevron_down(),
     )
 }
 

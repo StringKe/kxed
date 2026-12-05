@@ -30,21 +30,21 @@ impl Item {
     }
 }
 
-fn section_icon(key: &str) -> &'static str {
+fn section_icon(key: &str) -> Html {
     match key {
-        "tutorial" => icons::TERMINAL,
-        "concepts" => icons::LAYERS,
-        "reference" => icons::BOOK,
-        "architecture" => icons::CPU,
-        "operations" => icons::SERVER,
-        "faq" => icons::HELP,
-        _ => icons::COMPASS,
+        "tutorial" => icons::terminal(),
+        "concepts" => icons::layers(),
+        "reference" => icons::book(),
+        "architecture" => icons::cpu(),
+        "operations" => icons::server(),
+        "faq" => icons::help(),
+        _ => icons::compass(),
     }
 }
 
 /// 左栏顶部的垂直带图标大区导航列表：清晰展示文档全景，一键切换大区。
 fn section_switcher(library: &Library, active_key: Option<&str>) -> Html {
-    let row = |label: &str, href: &str, icon: &str, active: bool| {
+    let row = |label: &str, href: &str, icon: Html, active: bool| {
         let mut link = HtmlA::new()
             .class("site-section-row")
             .href(href.to_owned())
@@ -53,7 +53,7 @@ fn section_switcher(library: &Library, active_key: Option<&str>) -> Html {
                 HtmlSpan::new()
                     .class("site-section-icon")
                     .aria("hidden", "true")
-                    .child(Html::dangerously_from_raw(icon))
+                    .child(icon)
                     .to_html(),
             )
             .child(
@@ -70,7 +70,7 @@ fn section_switcher(library: &Library, active_key: Option<&str>) -> Html {
     let mut items = vec![row(
         "文档首页",
         "/docs",
-        icons::COMPASS,
+        icons::compass(),
         active_key.is_none(),
     )];
     items.extend(library.sections().iter().map(|section| {

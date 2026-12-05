@@ -98,7 +98,7 @@ pub fn mobile_toc(entries: &[TocEntry]) -> Html {
                     HtmlSpan::new()
                         .class("site-toc-mobile-chevron")
                         .aria("hidden", "true")
-                        .child(Html::dangerously_from_raw(icons::CHEVRON_DOWN))
+                        .child(icons::chevron_down())
                         .to_html(),
                 )
                 .to_html(),

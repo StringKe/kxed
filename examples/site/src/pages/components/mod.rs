@@ -214,7 +214,7 @@ impl ComponentsPage {
                                 HtmlSpan::new()
                                     .class("site-demo-source-chevron")
                                     .aria("hidden", "true")
-                                    .child(Html::dangerously_from_raw(icons::CHEVRON_DOWN))
+                                    .child(icons::chevron_down())
                                     .to_html(),
                             )
                             .child(Html::text("查看 Rust 源码"))
