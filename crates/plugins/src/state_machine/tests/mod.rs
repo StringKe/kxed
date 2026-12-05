@@ -1,4 +1,5 @@
 mod core;
+mod invariants;
 mod plugin;
 #[cfg(any(
     feature = "state-machine-sql",

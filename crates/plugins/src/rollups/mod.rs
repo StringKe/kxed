@@ -15,6 +15,8 @@ mod model;
 mod plugin;
 mod snapshot;
 mod store;
+#[cfg(test)]
+mod tests;
 
 /// 供 `#[derive(RollupKey)]`、`#[derive(RollupSlice)]` 与 `#[derive(RollupMeasures)]` 展开引用的隐藏路径。
 #[doc(hidden)]

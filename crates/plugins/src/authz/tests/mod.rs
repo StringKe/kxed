@@ -3,6 +3,7 @@ mod config;
 mod failures;
 mod guards;
 mod http;
+mod invariants;
 mod limits;
 mod logs;
 mod metrics;

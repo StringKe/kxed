@@ -12,6 +12,7 @@ mod csrf;
 mod database;
 mod flash;
 mod http;
+mod invariants;
 mod keys;
 mod lease;
 mod limits;

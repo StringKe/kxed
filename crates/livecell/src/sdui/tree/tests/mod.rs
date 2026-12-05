@@ -1,6 +1,7 @@
 //! 树的合同：勾选联动算法、渲染出的 aria 与键盘落点、搜索过滤与重挂后的 store 读回。断言基于公开 API 与渲染出的 HTML。
 
 mod check;
+mod invariants;
 mod render;
 
 use crate::sdui::schema::ClosureCtx;

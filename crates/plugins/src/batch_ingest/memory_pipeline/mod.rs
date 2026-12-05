@@ -1,6 +1,8 @@
 //! 进程内有界内存攒批管道：支持条数/字节/时间三触发刷批、Reject/Wait 双背压策略与停机有界排空。
 
 mod state;
+#[cfg(test)]
+mod state_tests;
 mod worker;
 
 use crate::batch_ingest::flush_engine::FlushEngine;

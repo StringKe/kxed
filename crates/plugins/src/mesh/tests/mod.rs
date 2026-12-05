@@ -1,3 +1,4 @@
+mod invariants;
 mod property;
 #[cfg(feature = "security")]
 mod security_interop;
