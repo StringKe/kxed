@@ -1,6 +1,6 @@
 //! 请求侧的 locale 协商与切换 action：接入节点按 `kxed_locale` cookie 与 `Accept-Language` 协商，转发时把结果交给 owner，owner 只按本机可协商集合复核。
 
-use crate::i18n::{resolve_cookie_name, I18nConfig, I18nPlugin, LanguageSetup};
+use crate::i18n::{resolve_cookie_name, I18nConfig, I18nPlugin, LanguageSetup, LocaleNegotiation};
 use axum::extract::State;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
@@ -14,7 +14,8 @@ use kxed_livecell::i18n::{
     cookie_locale, cookie_locale_named, locale_set_cookie_named, LOCALE_COOKIE,
 };
 use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, NoticeCopy};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock, RwLock};
 
 // `LivecellPlugin` 也读 `i18n.*`：只注册它的应用不算漏注册，两个 owner 都没注册时按配了没人读拒绝。
 kxed_core::config_section!(I18nConfig, owners = [crate::livecell::LivecellPlugin]);
@@ -27,48 +28,85 @@ pub(crate) fn check_unread_dir(probe: &ProcessLocalProbe) -> PluginResult {
     Err("livecell: i18n.dir is read only by I18nPlugin, which this App does not register; register I18nPlugin to load handler messages from that directory, or remove i18n.dir and give page messages with LivecellPlugin::with_messages".into())
 }
 
+fn negotiation_store() -> &'static RwLock<HashMap<usize, LocaleNegotiation>> {
+    static STORE: OnceLock<RwLock<HashMap<usize, LocaleNegotiation>>> = OnceLock::new();
+    STORE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn runtime_key(runtime: &LivecellRuntime) -> Option<usize> {
+    if let Some(catalog) = runtime.catalog() {
+        return Some(std::ptr::from_ref(catalog) as usize);
+    }
+    let cookie = runtime.locale_cookie_name();
+    (!std::ptr::eq(cookie, LOCALE_COOKIE)).then_some(cookie.as_ptr() as usize)
+}
+
+pub(crate) fn set_negotiation(runtime: &LivecellRuntime, policy: LocaleNegotiation) {
+    if let Some(key) = runtime_key(runtime) {
+        if let Ok(mut guard) = negotiation_store().write() {
+            guard.insert(key, policy);
+        }
+    }
+}
+
+fn negotiation_for(runtime: &LivecellRuntime) -> LocaleNegotiation {
+    let Some(key) = runtime_key(runtime) else {
+        return LocaleNegotiation::AcceptLanguage;
+    };
+    negotiation_store()
+        .read()
+        .ok()
+        .and_then(|guard| guard.get(&key).copied())
+        .unwrap_or(LocaleNegotiation::AcceptLanguage)
+}
+
 /// 没有注册 `I18nPlugin` 时由页面目录补一份 `LanguageSetup`，handler 参数 `RequestLanguage` 因此与页面同一协商、同一目录；
 /// 注册了时沿用它的那一份，两边读的是同一组 `i18n.*` 与同一个语言 Cookie 名。
 pub(crate) fn provide_language_setup(ctx: &PluginRun, runtime: &LivecellRuntime) -> PluginResult {
     if let Some(existing) = ctx.app_state().get::<LanguageSetup>() {
         runtime.set_locale_cookie_name(existing.cookie_name());
+        set_negotiation(runtime, existing.negotiation());
         return Ok(());
     }
     let config = ctx.config::<I18nConfig>()?;
     let app = ctx.config::<AppConfig>()?;
     let cookie_name = resolve_cookie_name(&config, &app);
     runtime.set_locale_cookie_name(cookie_name.clone());
+    set_negotiation(runtime, config.negotiation);
     let catalog = runtime.language(runtime.default_locale()).shared_catalog();
     let setup = LanguageSetup::new(
         runtime.default_locale(),
         runtime.supported_locales(),
         catalog,
     )
-    .with_cookie_name(cookie_name);
+    .with_cookie_name(cookie_name)
+    .with_negotiation(config.negotiation);
     ctx.provide(setup).map(drop)
 }
 
 pub(crate) fn negotiate(runtime: &LivecellRuntime, headers: &HeaderMap) -> Locale {
-    runtime.negotiate_locale(LocaleInputs {
+    let inputs = negotiation_for(runtime).filter_inputs(LocaleInputs {
         path: None,
         cookie: cookie(headers, runtime.locale_cookie_name()),
         viewer: None,
         accept_language: headers
             .get(ACCEPT_LANGUAGE)
             .and_then(|value| value.to_str().ok()),
-    })
+    });
+    runtime.negotiate_locale(inputs)
 }
 
-/// 公共可缓存首屏的 `Vary` 不含 `Cookie`，语言只能按 `Accept-Language` 协商，防止私有 Cookie 污染共享缓存。
+/// 公共可缓存首屏的 `Vary` 不含 `Cookie`，语言不读私有 Cookie；按 `i18n.negotiation` 决定是否采信 `Accept-Language`。
 pub(crate) fn negotiate_public(runtime: &LivecellRuntime, headers: &HeaderMap) -> Locale {
-    runtime.negotiate_locale(LocaleInputs {
+    let inputs = negotiation_for(runtime).filter_inputs(LocaleInputs {
         path: None,
         cookie: None,
         viewer: None,
         accept_language: headers
             .get(ACCEPT_LANGUAGE)
             .and_then(|value| value.to_str().ok()),
-    })
+    });
+    runtime.negotiate_locale(inputs)
 }
 
 /// 接入节点协商出的标签：解析失败或不在本机集合里时回到默认值，mount 时再按集合复核。
@@ -248,5 +286,43 @@ mod tests {
             set_cookie.starts_with("acme_locale=zh-CN;"),
             "unexpected Set-Cookie: {set_cookie}"
         );
+    }
+
+    #[test]
+    fn negotiation_policy_controls_accept_language_on_first_screen() {
+        use super::{negotiate, negotiate_public, set_negotiation};
+        use crate::i18n::LocaleNegotiation;
+        use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
+        use axum::http::HeaderMap;
+
+        let runtime = LivecellRuntime::default();
+        let zh = Locale::parse("zh-CN").expect("zh-CN");
+        let catalog = Catalog::builder()
+            .add_ftl("zh-CN", "hello = 你好")
+            .and_then(|builder| builder.add_ftl("en", "hello = Hello"))
+            .expect("catalog")
+            .build();
+        runtime
+            .i18n(catalog, zh.clone(), vec![zh, Locale::en()])
+            .expect("install i18n");
+
+        let mut en_browser = HeaderMap::new();
+        en_browser.insert(ACCEPT_LANGUAGE, "en-US,en;q=0.9".parse().unwrap());
+        let mut with_cookie = en_browser.clone();
+        with_cookie.insert(COOKIE, "kxed_locale=en".parse().unwrap());
+
+        set_negotiation(&runtime, LocaleNegotiation::AcceptLanguage);
+        assert_eq!(negotiate(&runtime, &en_browser).as_str(), "en");
+        assert_eq!(negotiate_public(&runtime, &en_browser).as_str(), "en");
+
+        set_negotiation(&runtime, LocaleNegotiation::DefaultFirst);
+        assert_eq!(negotiate(&runtime, &en_browser).as_str(), "zh-CN");
+        assert_eq!(negotiate_public(&runtime, &en_browser).as_str(), "zh-CN");
+        assert_eq!(negotiate(&runtime, &with_cookie).as_str(), "en");
+
+        set_negotiation(&runtime, LocaleNegotiation::ExplicitOnly);
+        assert_eq!(negotiate(&runtime, &en_browser).as_str(), "zh-CN");
+        assert_eq!(negotiate_public(&runtime, &en_browser).as_str(), "zh-CN");
+        assert_eq!(negotiate(&runtime, &with_cookie).as_str(), "en");
     }
 }

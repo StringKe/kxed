@@ -1,6 +1,9 @@
 //! 列：列类型、对齐、取值、单元格内容装饰与单元格渲染。列不复用 `Field`，因为字段 chrome 是纵向表单外壳，而列的 label 属于 `<th>` 且每列只出现一次，硬套会产出错误的 DOM。
 
 mod badge;
+mod boolean;
+#[cfg(test)]
+mod boolean_tests;
 mod builders;
 mod chrome;
 mod date;
@@ -18,6 +21,8 @@ mod tests;
 
 pub use crate::sdui::value::cell_text;
 pub use badge::BadgeColumn;
+pub use boolean::BooleanColumn;
+pub(crate) use boolean::{render_bool_badge, render_empty_cell};
 pub use builders::{
     column_builders, column_common_builders, column_edit_builders, column_link_builders,
     column_text_builders,

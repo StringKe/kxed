@@ -174,8 +174,8 @@ pub use schema::{
 };
 pub use table::{
     column_style, filter_layout_style, list_input, record_failure, record_loader, record_page,
-    selected_keys, BadgeColumn, CheckboxColumn, ColorColumn, Column, ColumnAlign, ColumnEdit,
-    ColumnFixed, ColumnOption, CustomFilter, DateColumn, DateRangeFilter, FilterOption,
+    selected_keys, BadgeColumn, BooleanColumn, CheckboxColumn, ColorColumn, Column, ColumnAlign,
+    ColumnEdit, ColumnFixed, ColumnOption, CustomFilter, DateColumn, DateRangeFilter, FilterOption,
     FilterState, FilterTexts, FiltersLayout, IconColumn, ImageColumn, LightFilter, LoadStatus,
     MemoryRecords, NumberColumn, PageCursors, PreparedColumn, PreparedFilter, ProcedureRecords,
     ProcedureRecordsExt, ProgressColumn, QueryFilter, RatingColumn, Record, RecordError,

@@ -17,6 +17,7 @@ pub struct TextColumn {
     text: Option<Closure<String>>,
     html: Option<Closure<Html>>,
     badge: bool,
+    raw_bool: bool,
 }
 
 impl TextColumn {
@@ -26,6 +27,7 @@ impl TextColumn {
             text: None,
             html: None,
             badge: false,
+            raw_bool: false,
         }
     }
 
@@ -46,6 +48,12 @@ impl TextColumn {
         self.badge = true;
         self
     }
+
+    /// 布尔值按原始 `"true"` / `"false"` 文本输出，不自动转成语义徽章。
+    pub fn raw_bool(mut self) -> Self {
+        self.raw_bool = true;
+        self
+    }
 }
 
 impl TableColumn for TextColumn {
@@ -56,6 +64,12 @@ impl TableColumn for TextColumn {
     fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
         if let Some(html) = &self.html {
             return cell.decorated(html.get(cell.ctx()));
+        }
+        if self.text.is_none() && !self.raw_bool {
+            if let Some(flag) = cell.raw_bool() {
+                return cell
+                    .decorated(super::boolean::render_bool_badge(flag, cell.ctx().locale()));
+            }
         }
         let text = match &self.text {
             Some(text) => cell.decorated_text(&text.get(cell.ctx())),

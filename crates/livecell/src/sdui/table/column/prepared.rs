@@ -132,6 +132,14 @@ impl<'a> PreparedColumn<'a> {
         cell_text(self.value())
     }
 
+    /// 底层记录字段为真实 JSON 布尔值时返回 `Some(flag)`，普通字符串与数字返回 `None`。
+    pub fn raw_bool(&self) -> Option<bool> {
+        match self.value() {
+            Some(Value::Bool(flag)) => Some(*flag),
+            _ => None,
+        }
+    }
+
     /// 本列取值的数值化结果。字符串按十进制解析，布尔算 1 与 0，非有限数一律视为缺席，进度条与星级因此不会把 NaN 写进 aria 值属性。
     pub fn number(&self) -> Option<f64> {
         match self.value()? {

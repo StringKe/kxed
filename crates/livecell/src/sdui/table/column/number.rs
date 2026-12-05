@@ -6,7 +6,8 @@ use super::decorate::column_style;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::display::{number_format_builders, NumberFormat};
-use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
+use crate::sdui::value::cell_text;
 use crate::sdui::{Assets, Html};
 
 /// 数值列。取值不是有限数时退回原文，空值走列的 placeholder。
@@ -27,6 +28,23 @@ impl NumberColumn {
             column,
             format: NumberFormat::default(),
         }
+    }
+
+    /// 从同行记录读取币种字段（如 `BRL`/`INR`/`USD`）并拼在千分位金额前，适配多币种对账表。
+    pub fn currency_field(self, field_name: impl Into<String>) -> Self {
+        let field = field_name.into();
+        self.currency(move |ctx: &ClosureCtx<'_>| {
+            let raw = cell_text(ctx.get(&field));
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return String::new();
+            }
+            if trimmed.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+                format!("{trimmed} ")
+            } else {
+                trimmed.to_string()
+            }
+        })
     }
 }
 

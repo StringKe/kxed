@@ -3,10 +3,12 @@
 use super::{DashboardFilters, DashboardWidget, WidgetData};
 use crate::fly::panel::PanelDefaults;
 use crate::fly::ResourceError;
+use crate::i18n::Locale;
 use crate::sdui::elements::{
     HtmlDiv, HtmlP, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml,
 };
 use crate::sdui::schema::ClosureCtx;
+use crate::sdui::table::column::{render_bool_badge, render_empty_cell};
 use crate::sdui::table::TableDensity;
 use crate::sdui::{ComponentFuture, Html, Viewer, Widget, WidgetChrome};
 use serde::Serialize;
@@ -70,12 +72,17 @@ impl TableWidgetColumn {
         self
     }
 
-    fn render_value(&self, row: &Value) -> String {
+    fn render_cell(&self, row: &Value, locale: &Locale) -> Html {
         let cell = row.get(&self.key).unwrap_or(&Value::Null);
         if let Some(formatter) = &self.formatter {
-            return formatter(cell);
+            return Html::text(&formatter(cell));
         }
-        format_cell_value(cell)
+        match cell {
+            Value::Bool(flag) => render_bool_badge(*flag, locale),
+            Value::Null => render_empty_cell(),
+            Value::String(s) => Html::text(s),
+            other => Html::text(&other.to_string()),
+        }
     }
 }
 
@@ -103,13 +110,14 @@ impl Widget for TableCard {
         &self.chrome
     }
 
-    fn body(&self, _ctx: &ClosureCtx<'_>) -> Html {
+    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
         render_table_body(
             &self.columns,
             &self.rows,
             self.density,
             self.striped,
             &self.empty_message,
+            ctx.locale(),
         )
     }
 }
@@ -235,13 +243,14 @@ impl Widget for TableWidget {
         &self.chrome
     }
 
-    fn body(&self, _ctx: &ClosureCtx<'_>) -> Html {
+    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
         render_table_body(
             &self.columns,
             &self.rows,
             self.effective_density(),
             self.striped,
             &self.empty_message,
+            ctx.locale(),
         )
     }
 }
@@ -295,6 +304,7 @@ fn render_table_body(
     density: TableDensity,
     striped: bool,
     empty_message: &str,
+    locale: &Locale,
 ) -> Html {
     if rows.is_empty() {
         return HtmlP::new()
@@ -314,7 +324,7 @@ fn render_table_body(
             HtmlTd::new()
                 .class("kxed-table-widget-td")
                 .data("align", col.align.as_str())
-                .child(Html::text(&col.render_value(row)))
+                .child(col.render_cell(row, locale))
                 .to_html()
         });
         HtmlTr::new().children(cells).to_html()
@@ -331,12 +341,4 @@ fn render_table_body(
         .class("kxed-table-widget-scroll")
         .child(table)
         .to_html()
-}
-
-fn format_cell_value(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
 }

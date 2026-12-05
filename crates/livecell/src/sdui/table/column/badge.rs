@@ -13,6 +13,7 @@ use crate::sdui::{Assets, Html, HtmlSpan, ToHtml};
 pub struct BadgeColumn {
     column: Column,
     text: Option<Closure<String>>,
+    labels: Vec<(String, Closure<String>)>,
     colors: Vec<(String, Color)>,
     icons: Vec<(String, Closure<Html>)>,
 }
@@ -24,6 +25,7 @@ impl BadgeColumn {
         Self {
             column,
             text: None,
+            labels: Vec::new(),
             colors: Vec::new(),
             icons: Vec::new(),
         }
@@ -32,6 +34,26 @@ impl BadgeColumn {
     /// 自定义药丸文字。闭包上下文以整条记录为求值根，取值到展示名的映射在这里完成。
     pub fn format_state_using(mut self, text: impl IntoClosure<String>) -> Self {
         self.text = Some(text.into_closure());
+        self
+    }
+
+    /// 取值文本化后等于 `value` 时显示指定文案，免去手写 `format_state_using` 样板。
+    pub fn label_for(mut self, value: impl Into<String>, label: impl IntoClosure<String>) -> Self {
+        let value = value.into();
+        self.labels.retain(|(known, _)| known != &value);
+        self.labels.push((value, label.into_closure()));
+        self
+    }
+
+    /// 批量登记枚举值到展示文案的映射。
+    pub fn labels<S, L>(mut self, labels: impl IntoIterator<Item = (S, L)>) -> Self
+    where
+        S: Into<String>,
+        L: IntoClosure<String>,
+    {
+        for (value, label) in labels {
+            self = self.label_for(value, label);
+        }
         self
     }
 
@@ -70,7 +92,10 @@ impl TableColumn for BadgeColumn {
         let state = cell.state();
         let text = match &self.text {
             Some(text) => cell.decorated_text(&text.get(cell.ctx())),
-            None => cell.display_text(),
+            None => match self.labels.iter().find(|(value, _)| value == &state) {
+                Some((_, label)) => cell.decorated_text(&label.get(cell.ctx())),
+                None => cell.display_text(),
+            },
         };
         // 空值不套药丸：一个空药丸看起来像一处渲染故障，占位文本按普通文本出。
         if state.is_empty() {
