@@ -202,6 +202,14 @@ sdui-totp-code-format = six digits
 ## Fields
 
 sdui-password-show = Show
+sdui-password-hide = Hide
+sdui-number-increase = Increase
+sdui-number-decrease = Decrease
+sdui-color-saturation = Saturation and brightness
+sdui-color-hue = Hue
+sdui-table-filter-tabs = Filter tabs
+sdui-chart-distribution = Distribution
+sdui-chart-outlier = Outlier
 sdui-rating-clear = Clear rating
 sdui-upload-failed = Upload failed
 sdui-file-invalid = File is no longer available; upload it again

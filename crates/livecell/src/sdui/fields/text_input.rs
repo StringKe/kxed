@@ -186,13 +186,57 @@ impl TextInput {
 }
 
 fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> Html {
+    let show = ctx.sdui("sdui-password-show");
+    let hide = ctx.sdui("sdui-password-hide");
+    let show_js = serde_json::to_string(&show).expect("show label serializes");
+    let hide_js = serde_json::to_string(&hide).expect("hide label serializes");
+    let toggle_label = format!("reveal ? {hide_js} : {show_js}");
     HtmlButton::new()
         .r#type("button")
         .class(ElementKind::PASSWORD_REVEAL.default_classes())
         .attr("x-on:click", "reveal=!reveal")
         .attr(":aria-pressed", "reveal")
-        .child(Html::text(&ctx.sdui("sdui-password-show")))
+        .attr("aria-label", &show)
+        .attr(":aria-label", &toggle_label)
+        .attr("x-text", &toggle_label)
+        .child(Html::text(&show))
         .to_html()
 }
 
 field_builders!(TextInput);
+
+#[cfg(test)]
+mod tests {
+    use super::TextInput;
+    use crate::sdui::schema::ClosureCtx;
+    use crate::Locale;
+
+    #[test]
+    fn revealable_toggles_localized_show_and_hide_labels() {
+        let field = TextInput::make("secret").password().revealable();
+
+        let zh = Locale::parse("zh-CN").unwrap();
+        let zh_html = field
+            .render_with_context(&ClosureCtx::empty().with_language(&zh, None))
+            .into_string();
+        assert!(zh_html.contains("aria-label=\"显示\""), "{zh_html}");
+        assert!(
+            zh_html.contains("x-text=\"reveal ? &quot;隐藏&quot; : &quot;显示&quot;\""),
+            "{zh_html}"
+        );
+        assert!(
+            zh_html.contains(":aria-label=\"reveal ? &quot;隐藏&quot; : &quot;显示&quot;\""),
+            "{zh_html}"
+        );
+
+        let en = Locale::parse("en").unwrap();
+        let en_html = field
+            .render_with_context(&ClosureCtx::empty().with_language(&en, None))
+            .into_string();
+        assert!(en_html.contains("aria-label=\"Show\""), "{en_html}");
+        assert!(
+            en_html.contains("x-text=\"reveal ? &quot;Hide&quot; : &quot;Show&quot;\""),
+            "{en_html}"
+        );
+    }
+}

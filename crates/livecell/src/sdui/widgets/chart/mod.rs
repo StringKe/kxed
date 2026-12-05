@@ -323,7 +323,7 @@ impl ChartWidget {
 
     /// 导出本图表生成的标准 ECharts JSON 选项；空数据时返回 `None`。
     pub fn to_echarts_option(&self) -> Option<Value> {
-        option::build(self).map(|built| built.option)
+        option::build(self, &ClosureCtx::empty()).map(|built| built.option)
     }
 
     pub fn render(&self) -> Html {

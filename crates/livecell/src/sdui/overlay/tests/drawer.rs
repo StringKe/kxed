@@ -80,7 +80,9 @@ fn closed_drawer_is_a_labelled_modal_dialog_bound_to_the_field_store() {
     assert!(html.contains("x-on:keydown.tab=\"kxedTrap($event)\""));
     assert!(html.contains("x-on:keydown.escape=\"kxedEscape($event)\""));
     assert!(html.contains("x-effect=\"kxedSync()\""));
-    assert!(html.contains("class=\"kxed-drawer-backdrop\" x-on:click=\"kxedSet(false)\""));
+    assert!(html.contains("class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\""));
+    assert!(!html
+        .contains("class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\" x-on:click"));
     assert!(html.contains("aria-label=\"Close\""));
     assert!(
         html.contains("class=\"kxed-drawer-close kxed-close-button kxed-color-default\""),
@@ -222,5 +224,23 @@ fn non_modal_drawer_drops_backdrop_trap_and_aria_modal() {
         .without_close_on_backdrop()
         .render()
         .into_string();
-    assert!(fixed.contains("<div class=\"kxed-drawer-backdrop\"></div>"));
+    assert!(fixed
+        .contains("<div class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"false\"></div>"));
+
+    let allowed = edit_drawer("allow")
+        .close_on_backdrop()
+        .render()
+        .into_string();
+    assert!(allowed.contains(
+        "class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"true\" x-on:click=\"kxedSet(false)\""
+    ));
+
+    let readonly = Drawer::make("preview")
+        .heading("Preview")
+        .schema(Schema::new().component(Button::make("ok").label("OK")))
+        .render()
+        .into_string();
+    assert!(readonly.contains(
+        "class=\"kxed-drawer-backdrop\" data-kxed-backdrop-close=\"true\" x-on:click=\"kxedSet(false)\""
+    ));
 }

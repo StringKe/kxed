@@ -11,7 +11,7 @@ pub(super) const ECHARTS_ISLAND_KIND: &str = "kxed.echarts";
 const DEFAULT_CHART_HEIGHT: &str = "280px";
 
 pub(super) fn render(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Html {
-    let Some(built) = option::build(chart) else {
+    let Some(built) = option::build(chart, ctx) else {
         return HtmlP::new()
             .class("kxed-chart-empty")
             .child(Html::text(&chart.empty_message.get(ctx)))

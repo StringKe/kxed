@@ -108,7 +108,7 @@ impl ColorPicker {
             .data("kxed-color-sat", "")
             .role("application")
             .attr("tabindex", if interactive { "0" } else { "-1" })
-            .aria("label", "Saturation and brightness")
+            .aria("label", ctx.sdui("sdui-color-saturation"))
             .attr(
                 "style",
                 format!(
@@ -125,7 +125,7 @@ impl ColorPicker {
             .data("kxed-color-hue", "")
             .role("slider")
             .attr("tabindex", if interactive { "0" } else { "-1" })
-            .aria("label", "Hue")
+            .aria("label", ctx.sdui("sdui-color-hue"))
             .aria("valuemin", "0")
             .aria("valuemax", "360")
             .aria("valuenow", format!("{hue:.0}"))
@@ -229,3 +229,32 @@ fn affix(content: Html) -> Html {
 }
 
 field_builders!(ColorPicker);
+
+#[cfg(test)]
+mod tests {
+    use super::ColorPicker;
+    use crate::sdui::schema::ClosureCtx;
+    use crate::Locale;
+
+    #[test]
+    fn color_picker_aria_labels_follow_locale() {
+        let field = ColorPicker::make("accent");
+
+        let zh = Locale::parse("zh-CN").unwrap();
+        let zh_html = field
+            .render_with_context(&ClosureCtx::empty().with_language(&zh, None))
+            .into_string();
+        assert!(zh_html.contains("aria-label=\"饱和度与亮度\""), "{zh_html}");
+        assert!(zh_html.contains("aria-label=\"色相\""), "{zh_html}");
+
+        let en = Locale::parse("en").unwrap();
+        let en_html = field
+            .render_with_context(&ClosureCtx::empty().with_language(&en, None))
+            .into_string();
+        assert!(
+            en_html.contains("aria-label=\"Saturation and brightness\""),
+            "{en_html}"
+        );
+        assert!(en_html.contains("aria-label=\"Hue\""), "{en_html}");
+    }
+}

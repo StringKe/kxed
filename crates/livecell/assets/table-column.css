@@ -50,6 +50,7 @@
   align-items: center;
   gap: var(--kxed-space-half);
   vertical-align: middle;
+  white-space: nowrap;
 }
 
 /* 星形用 clip-path 绘制，不依赖图标集或外部字体。 */
@@ -91,6 +92,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--kxed-space-2);
+  white-space: nowrap;
 }
 
 .kxed-toggle-cell > .kxed-toggle:checked ~ .kxed-toggle-off,

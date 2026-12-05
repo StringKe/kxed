@@ -65,7 +65,7 @@ impl AccountForm {
         self
     }
 
-    fn render(self, csrf: &str, index: usize) -> Html {
+    fn render(self, csrf: &str, index: usize, lang: &str) -> Html {
         let mut form = HtmlForm::new()
             .attr("method", "post")
             .attr("action", &self.action)
@@ -112,8 +112,12 @@ impl AccountForm {
                 "kxed-button kxed-color-default"
             })
             .child(Html::text(&self.label));
-        form.children(self.inputs.into_iter().map(|input| input.render(&prefix)))
-            .child(button)
-            .to_html()
+        form.children(
+            self.inputs
+                .into_iter()
+                .map(|input| input.render(&prefix, lang)),
+        )
+        .child(button)
+        .to_html()
     }
 }

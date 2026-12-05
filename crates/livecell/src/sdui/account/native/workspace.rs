@@ -18,7 +18,7 @@ struct Card {
     body: Vec<Html>,
 }
 
-pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str) -> Html {
+pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str, lang: &str) -> Html {
     let mut lead = Vec::new();
     let mut cards: Vec<Card> = Vec::new();
     for (index, block) in blocks.into_iter().enumerate() {
@@ -26,7 +26,7 @@ pub(super) fn render(parts: Parts<'_>, blocks: Vec<AccountBlock>, csrf: &str) ->
             AccountBlock::Form(form) => {
                 let label = form.heading.clone();
                 let continued = form.continues;
-                let html = form.render(csrf, index);
+                let html = form.render(csrf, index, lang);
                 match cards.last_mut() {
                     Some(card) if continued => card.body.push(html),
                     _ => cards.push(Card {

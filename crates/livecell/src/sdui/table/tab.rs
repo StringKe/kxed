@@ -102,7 +102,7 @@ impl FilterTabs {
         Self {
             tabs: Vec::new(),
             default_tab: None,
-            label: Closure::value("Filter tabs".to_string()),
+            label: crate::sdui::i18n::msg("sdui-table-filter-tabs"),
         }
     }
 
@@ -175,5 +175,27 @@ impl FilterTabs {
             .iter()
             .flat_map(|tab| tab.filters.keys().cloned())
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FilterTabs;
+    use crate::sdui::schema::ClosureCtx;
+    use crate::Locale;
+
+    #[test]
+    fn default_aria_label_follows_locale() {
+        let tabs = FilterTabs::new();
+        let zh = Locale::parse("zh-CN").unwrap();
+        let en = Locale::parse("en").unwrap();
+        assert_eq!(
+            tabs.aria_label(&ClosureCtx::empty().with_language(&zh, None)),
+            "筛选标签页"
+        );
+        assert_eq!(
+            tabs.aria_label(&ClosureCtx::empty().with_language(&en, None)),
+            "Filter tabs"
+        );
     }
 }

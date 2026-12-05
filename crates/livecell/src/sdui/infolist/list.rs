@@ -3,7 +3,7 @@
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
-use crate::sdui::schema::ElementKind;
+use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::value::cell_text;
 use crate::sdui::{Html, HtmlLi, HtmlUl, ToHtml};
 use serde_json::Value;
@@ -36,7 +36,7 @@ impl InfolistEntry for ListEntry {
 
     fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
         let resolved = prepared.resolved();
-        let items = items(resolved.as_deref());
+        let items = items(resolved.as_deref(), prepared.ctx());
         if items.is_empty() {
             return prepared.placeholder();
         }
@@ -63,15 +63,15 @@ fn badge(body: Html) -> Html {
 }
 
 /// 空项在展开时丢弃：数组里的 null 会文本化成空串，留着只会渲染出一个空药丸。
-fn items(value: Option<&Value>) -> Vec<String> {
+fn items(value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Vec<String> {
     match value {
         Some(Value::Array(values)) => values
             .iter()
-            .map(|item| cell_text(Some(item)))
+            .map(|item| item_text(Some(item), ctx))
             .filter(|item| !item.is_empty())
             .collect(),
         other => {
-            let text = cell_text(other);
+            let text = item_text(other, ctx);
             if text.is_empty() {
                 Vec::new()
             } else {
@@ -81,4 +81,41 @@ fn items(value: Option<&Value>) -> Vec<String> {
     }
 }
 
+fn item_text(value: Option<&Value>, ctx: &ClosureCtx<'_>) -> String {
+    match value {
+        Some(Value::Bool(flag)) => ctx.sdui(if *flag { "sdui-yes" } else { "sdui-no" }),
+        other => cell_text(other),
+    }
+}
+
 entry_builders!(ListEntry);
+
+#[cfg(test)]
+mod tests {
+    use super::ListEntry;
+    use crate::sdui::infolist::Infolist;
+    use crate::sdui::schema::{ClosureCtx, SchemaComponent};
+    use crate::Locale;
+    use serde_json::json;
+
+    #[test]
+    fn renders_boolean_list_items_in_locale() {
+        let record = json!({"flags": [true, false, "custom"]});
+        let infolist = Infolist::make(record).entry(ListEntry::make("flags"));
+
+        let zh = Locale::parse("zh-CN").unwrap();
+        let zh_html = infolist
+            .render_schema(&ClosureCtx::empty().with_language(&zh, None))
+            .into_string();
+        assert!(zh_html.contains(">是</li>"), "{zh_html}");
+        assert!(zh_html.contains(">否</li>"), "{zh_html}");
+        assert!(!zh_html.contains(">true</li>"), "{zh_html}");
+
+        let en = Locale::parse("en").unwrap();
+        let en_html = infolist
+            .render_schema(&ClosureCtx::empty().with_language(&en, None))
+            .into_string();
+        assert!(en_html.contains(">Yes</li>"), "{en_html}");
+        assert!(en_html.contains(">No</li>"), "{en_html}");
+    }
+}

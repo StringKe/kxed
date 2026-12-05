@@ -84,7 +84,7 @@ pub struct Drawer {
     pub(super) live: bool,
     pub(super) modal: bool,
     pub(super) close_on_escape: Closure<bool>,
-    pub(super) close_on_backdrop: Closure<bool>,
+    pub(super) close_on_backdrop: Option<Closure<bool>>,
     pub(super) closable: bool,
     pub(super) close_label: Closure<String>,
     pub(super) close_after: Option<Closure<String>>,
@@ -107,7 +107,7 @@ impl Drawer {
             live: false,
             modal: true,
             close_on_escape: Closure::value(true),
-            close_on_backdrop: Closure::value(true),
+            close_on_backdrop: None,
             closable: true,
             close_label: crate::sdui::i18n::msg("sdui-close"),
             close_after: None,
@@ -189,15 +189,32 @@ impl Drawer {
         self
     }
 
-    /// 点击遮罩不关闭面板；默认点击遮罩关闭面板。
+    /// 显式允许点击遮罩关闭面板；未声明时含表单输入控件的抽屉默认 `false` 防误触，纯展示抽屉默认 `true`。
+    pub fn close_on_backdrop(self) -> Self {
+        self.close_on_backdrop_if(true)
+    }
+
+    pub fn close_on_backdrop_if(mut self, allow: impl IntoClosure<bool>) -> Self {
+        self.close_on_backdrop = Some(allow.into_closure());
+        self
+    }
+
+    /// 点击遮罩不关闭面板。
     pub fn without_close_on_backdrop(self) -> Self {
         self.without_close_on_backdrop_if(true)
     }
 
     pub fn without_close_on_backdrop_if(mut self, off: impl IntoClosure<bool>) -> Self {
         let off = off.into_closure();
-        self.close_on_backdrop = Closure::new(move |ctx| !off.get(ctx));
+        self.close_on_backdrop = Some(Closure::new(move |ctx| !off.get(ctx)));
         self
+    }
+
+    pub(super) fn resolve_backdrop_close(&self, ctx: &ClosureCtx<'_>, body_html: &str) -> bool {
+        match &self.close_on_backdrop {
+            Some(explicit) => explicit.get(ctx),
+            None => !has_form_inputs(body_html),
+        }
     }
 
     /// 去掉右上角关闭按钮。Escape 与遮罩仍按各自开关生效。
@@ -241,4 +258,11 @@ impl SchemaComponent for Drawer {
     fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
         render::render(self, ctx)
     }
+}
+
+fn has_form_inputs(html: &str) -> bool {
+    html.contains("<input")
+        || html.contains("<textarea")
+        || html.contains("<select")
+        || html.contains("contenteditable=\"true\"")
 }

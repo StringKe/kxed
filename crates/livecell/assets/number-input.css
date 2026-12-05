@@ -1,5 +1,9 @@
 /* NumberInput：右侧 Mantine 风格上下步进按钮组，随字段档位撑满 .kxed-input-wrap 高度。 */
 
+.kxed-input-wrap[data-livecell-number-input] > .kxed-input {
+  font-variant-numeric: tabular-nums;
+}
+
 .kxed-number-controls {
   display: flex;
   flex: none;

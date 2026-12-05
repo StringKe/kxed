@@ -202,6 +202,14 @@ sdui-totp-code-format = छह अंक
 ## फ़ील्ड
 
 sdui-password-show = दिखाएं
+sdui-password-hide = छिपाएं
+sdui-number-increase = बढ़ाएं
+sdui-number-decrease = घटाएं
+sdui-color-saturation = संतृप्ति और चमक
+sdui-color-hue = रंगत
+sdui-table-filter-tabs = फ़िल्टर टैब
+sdui-chart-distribution = वितरण
+sdui-chart-outlier = आउटलायर
 sdui-rating-clear = रेटिंग साफ़ करें
 sdui-upload-failed = अपलोड विफल
 sdui-file-invalid = फ़ाइल अब उपलब्ध नहीं है; इसे फिर से अपलोड करें

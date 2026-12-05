@@ -126,14 +126,14 @@ impl NumberInput {
             .class(NUMBER_STEP_UP.default_classes())
             .attr("tabindex", "-1")
             .data("kxed-number-step", "up")
-            .aria("label", "Increase")
+            .aria("label", ctx.sdui("sdui-number-increase"))
             .child(chevron(true));
         let mut down = HtmlButton::new()
             .r#type("button")
             .class(NUMBER_STEP_DOWN.default_classes())
             .attr("tabindex", "-1")
             .data("kxed-number-step", "down")
-            .aria("label", "Decrease")
+            .aria("label", ctx.sdui("sdui-number-decrease"))
             .child(chevron(false));
         if !interactive {
             up = up.disabled();
@@ -212,3 +212,29 @@ fn pad_to_step(value: &str, step: &str) -> String {
 }
 
 field_builders!(NumberInput);
+
+#[cfg(test)]
+mod tests {
+    use super::NumberInput;
+    use crate::sdui::schema::ClosureCtx;
+    use crate::Locale;
+
+    #[test]
+    fn stepper_aria_labels_follow_locale() {
+        let field = NumberInput::make("qty");
+
+        let zh = Locale::parse("zh-CN").unwrap();
+        let zh_html = field
+            .render_with_context(&ClosureCtx::empty().with_language(&zh, None))
+            .into_string();
+        assert!(zh_html.contains("aria-label=\"增加\""), "{zh_html}");
+        assert!(zh_html.contains("aria-label=\"减少\""), "{zh_html}");
+
+        let en = Locale::parse("en").unwrap();
+        let en_html = field
+            .render_with_context(&ClosureCtx::empty().with_language(&en, None))
+            .into_string();
+        assert!(en_html.contains("aria-label=\"Increase\""), "{en_html}");
+        assert!(en_html.contains("aria-label=\"Decrease\""), "{en_html}");
+    }
+}

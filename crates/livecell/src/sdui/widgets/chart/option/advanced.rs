@@ -1,6 +1,7 @@
 //! 高级分析图谱（桑基、箱线、二维散点/气泡）的 ECharts JSON 选项编译器。
 
 use super::{legend_json, BuiltOption};
+use crate::sdui::schema::ClosureCtx;
 use crate::sdui::widgets::chart::ChartWidget;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
@@ -79,7 +80,7 @@ pub(super) fn build_sankey(chart: &ChartWidget) -> Option<BuiltOption> {
     })
 }
 
-pub(super) fn build_boxplot(chart: &ChartWidget) -> Option<BuiltOption> {
+pub(super) fn build_boxplot(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Option<BuiltOption> {
     let valid: Vec<_> = chart
         .boxplot_groups
         .iter()
@@ -102,13 +103,21 @@ pub(super) fn build_boxplot(chart: &ChartWidget) -> Option<BuiltOption> {
             outliers.push(json!([idx, out]));
         }
     }
+    let distribution = chart
+        .y_axis_label
+        .clone()
+        .unwrap_or_else(|| ctx.sdui("sdui-chart-distribution"));
     let mut series = vec![json!({
         "type": "boxplot",
-        "name": chart.y_axis_label.as_deref().unwrap_or("Distribution"),
+        "name": distribution,
         "data": boxes,
     })];
     if !outliers.is_empty() {
-        series.push(json!({ "type": "scatter", "name": "Outlier", "data": outliers }));
+        series.push(json!({
+            "type": "scatter",
+            "name": ctx.sdui("sdui-chart-outlier"),
+            "data": outliers,
+        }));
     }
     let option = json!({
         "tooltip": { "trigger": "item" },
@@ -210,4 +219,32 @@ pub(super) fn build_scatter(chart: &ChartWidget) -> Option<BuiltOption> {
         meta,
         aria_detail: names.join(", "),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_boxplot;
+    use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::widgets::{BoxplotGroup, ChartWidget};
+    use crate::Locale;
+
+    #[test]
+    fn boxplot_series_names_follow_locale() {
+        let chart = ChartWidget::boxplot()
+            .boxplot_group(BoxplotGroup::new("API", 10.0, 20.0, 30.0, 40.0, 50.0).outliers([95.0]));
+
+        let zh = Locale::parse("zh-CN").unwrap();
+        let zh_opt = build_boxplot(&chart, &ClosureCtx::empty().with_language(&zh, None))
+            .unwrap()
+            .option;
+        assert_eq!(zh_opt["series"][0]["name"], "分布");
+        assert_eq!(zh_opt["series"][1]["name"], "异常值");
+
+        let en = Locale::parse("en").unwrap();
+        let en_opt = build_boxplot(&chart, &ClosureCtx::empty().with_language(&en, None))
+            .unwrap()
+            .option;
+        assert_eq!(en_opt["series"][0]["name"], "Distribution");
+        assert_eq!(en_opt["series"][1]["name"], "Outlier");
+    }
 }

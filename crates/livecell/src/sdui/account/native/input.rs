@@ -100,7 +100,7 @@ impl AccountInput {
         self
     }
 
-    pub(super) fn render(self, prefix: &str) -> Html {
+    pub(super) fn render(self, prefix: &str, lang: &str) -> Html {
         let id = format!("{prefix}-{}", self.name);
         let checkbox = self.kind == "checkbox";
         let mut input = HtmlInput::new()
@@ -164,7 +164,7 @@ impl AccountInput {
             if self.kind == "password" && self.revealable {
                 let (show, hide) = self
                     .reveal_labels
-                    .unwrap_or_else(|| ("Show".to_owned(), "Hide".to_owned()));
+                    .unwrap_or_else(|| default_reveal_labels(lang));
                 wrap = wrap.child(
                     HtmlButton::new()
                         .r#type("button")
@@ -195,5 +195,50 @@ impl AccountInput {
                 .to_html()
         });
         field.children(helper).children(error).to_html()
+    }
+}
+
+fn default_reveal_labels(lang: &str) -> (String, String) {
+    let locale = crate::Locale::parse(lang).unwrap_or_default();
+    let page = crate::sdui::i18n::Language::from(locale);
+    let builtin = crate::sdui::i18n::builtin();
+    (
+        builtin.text(&page, "sdui-password-show"),
+        builtin.text(&page, "sdui-password-hide"),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AccountInput;
+    use crate::sdui::{AccountForm, AccountPage};
+
+    #[test]
+    fn password_reveal_labels_follow_page_locale_and_allow_override() {
+        let zh_doc = AccountPage::new("登录")
+            .lang("zh-CN")
+            .form(
+                AccountForm::new("/login", "登录")
+                    .input(AccountInput::current_password("password", "密码")),
+            )
+            .document("csrf");
+        assert!(zh_doc.contains("data-kxed-show-label=\"显示\""), "{zh_doc}");
+        assert!(zh_doc.contains("data-kxed-hide-label=\"隐藏\""), "{zh_doc}");
+        assert!(zh_doc.contains("aria-label=\"显示\""), "{zh_doc}");
+
+        let custom_doc = AccountPage::new("登录")
+            .lang("zh-CN")
+            .form(AccountForm::new("/login", "登录").input(
+                AccountInput::current_password("password", "密码").reveal_labels("明文", "密文"),
+            ))
+            .document("csrf");
+        assert!(
+            custom_doc.contains("data-kxed-show-label=\"明文\""),
+            "{custom_doc}"
+        );
+        assert!(
+            custom_doc.contains("data-kxed-hide-label=\"密文\""),
+            "{custom_doc}"
+        );
     }
 }

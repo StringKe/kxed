@@ -96,6 +96,7 @@ details.kxed-section-collapsible {
 /* 熔接：边框与圆角都长在 .kxed-input-wrap 上，子字段外壳本身没有边框，因此熔接选择器必须落到控件层，只留整组外缘的圆角。 */
 .kxed-fused-group > * {
   flex: 1 1 auto;
+  min-width: 0;
 }
 
 .kxed-fused-group .kxed-input-wrap {

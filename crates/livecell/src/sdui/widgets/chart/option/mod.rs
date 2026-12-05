@@ -3,6 +3,7 @@
 mod advanced;
 
 use super::{ChartKind, ChartSeries, ChartWidget, SliceLabels};
+use crate::sdui::schema::ClosureCtx;
 use serde_json::{json, Map, Value};
 
 pub(crate) struct BuiltOption {
@@ -11,11 +12,11 @@ pub(crate) struct BuiltOption {
     pub(crate) aria_detail: String,
 }
 
-pub(crate) fn build(chart: &ChartWidget) -> Option<BuiltOption> {
+pub(crate) fn build(chart: &ChartWidget, ctx: &ClosureCtx<'_>) -> Option<BuiltOption> {
     let mut built = match chart.kind {
         ChartKind::Custom => build_custom(chart)?,
         ChartKind::Sankey => advanced::build_sankey(chart)?,
-        ChartKind::Boxplot => advanced::build_boxplot(chart)?,
+        ChartKind::Boxplot => advanced::build_boxplot(chart, ctx)?,
         ChartKind::Scatter => advanced::build_scatter(chart)?,
         ChartKind::Pie | ChartKind::Doughnut => build_pie(chart)?,
         ChartKind::Funnel => build_funnel(chart)?,

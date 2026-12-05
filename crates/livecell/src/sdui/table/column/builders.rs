@@ -4,6 +4,19 @@
 #[macro_export]
 macro_rules! column_common_builders {
     ($type:ty) => {
+        $crate::sdui::column_common_builders!($type, custom_summarize);
+        impl $type {
+            /// 在汇总行里显示本列的汇总值。值由 `RecordPage::with_summaries` 提供，列只负责渲染，不负责计算。
+            pub fn summarize(mut self) -> Self {
+                let name = self.column.name.clone();
+                self.column.summary = Some($crate::sdui::Closure::new(move |ctx| {
+                    $crate::sdui::cell_text(ctx.get(&name))
+                }));
+                self
+            }
+        }
+    };
+    ($type:ty, custom_summarize) => {
         impl $type {
             pub fn label(mut self, label: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.column.label = Some(label.into_closure());
@@ -122,14 +135,6 @@ macro_rules! column_common_builders {
                 self.column.description_below = Some(description.into_closure());
                 self
             }
-            /// 在汇总行里显示本列的汇总值。值由 `RecordPage::with_summaries` 提供，列只负责渲染，不负责计算。
-            pub fn summarize(mut self) -> Self {
-                let name = self.column.name.clone();
-                self.column.summary = Some($crate::sdui::Closure::new(move |ctx| {
-                    $crate::sdui::cell_text(ctx.get(&name))
-                }));
-                self
-            }
             /// 自定义汇总文本。闭包的求值根是汇总值映射，按列名取值。
             pub fn summarize_with(mut self, text: impl $crate::sdui::IntoClosure<String>) -> Self {
                 self.column.summary = Some(text.into_closure());
@@ -240,6 +245,13 @@ macro_rules! column_text_builders {
 macro_rules! column_builders {
     ($type:ty) => {
         $crate::sdui::column_common_builders!($type);
+        $crate::sdui::column_builders!(@decorations $type);
+    };
+    ($type:ty, custom_summarize) => {
+        $crate::sdui::column_common_builders!($type, custom_summarize);
+        $crate::sdui::column_builders!(@decorations $type);
+    };
+    (@decorations $type:ty) => {
         impl $type {
             /// 取值旁边的装饰图标。schema 层不自带图标集，图标由产品提供。
             pub fn icon(

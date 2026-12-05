@@ -54,9 +54,13 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>) -> Html {
         }
         scope = scope.child(trigger.render_control(ctx));
     }
+    let body_html = drawer.schema.get(ctx).render(ctx);
+    let backdrop_close = drawer.resolve_backdrop_close(ctx, body_html.rendered());
+    let backdrop_token = if backdrop_close { "true" } else { "false" };
     let mut root = HtmlDiv::new()
         .class("kxed-drawer")
         .data("placement", drawer.placement.token())
+        .data("kxed-backdrop-close", backdrop_token)
         .attr("x-show", "kxedOpen()");
     if let Some(size) = drawer.size.get(ctx).data_value() {
         root = root.data(crate::sdui::OverlaySize::DATA, size);
@@ -68,14 +72,16 @@ pub(super) fn render(drawer: &Drawer, ctx: &ClosureCtx<'_>) -> Html {
         root = root.attr("x-cloak", "");
     }
     if drawer.modal {
-        let backdrop = HtmlDiv::new().class("kxed-drawer-backdrop");
-        root = root.child(if drawer.close_on_backdrop.get(ctx) {
+        let backdrop = HtmlDiv::new()
+            .class("kxed-drawer-backdrop")
+            .data("kxed-backdrop-close", backdrop_token);
+        root = root.child(if backdrop_close {
             backdrop.attr("x-on:click", "kxedSet(false)")
         } else {
             backdrop
         });
     }
-    root = root.child(panel(drawer, ctx, &ids));
+    root = root.child(panel(drawer, ctx, &ids, body_html));
     let html = scope
         .child(root)
         .to_html()
@@ -119,7 +125,7 @@ fn state_input(path: &str, open: bool, live: bool) -> Html {
     input.data("livecell-restore", marker).to_html()
 }
 
-fn panel(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids) -> Html {
+fn panel(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids, body_html: Html) -> Html {
     let description = drawer
         .description
         .as_ref()
@@ -151,11 +157,7 @@ fn panel(drawer: &Drawer, ctx: &ClosureCtx<'_>, ids: &Ids) -> Html {
                 .child(Html::text(&description)),
         );
     }
-    panel = panel.child(
-        HtmlDiv::new()
-            .class("kxed-drawer-body")
-            .child(drawer.schema.get(ctx).render(ctx)),
-    );
+    panel = panel.child(HtmlDiv::new().class("kxed-drawer-body").child(body_html));
     if let Some(footer) = &drawer.footer {
         panel = panel.child(
             HtmlFooter::new()

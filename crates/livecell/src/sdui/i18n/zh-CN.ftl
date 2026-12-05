@@ -202,6 +202,14 @@ sdui-totp-code-format = 六位数字
 ## 字段
 
 sdui-password-show = 显示
+sdui-password-hide = 隐藏
+sdui-number-increase = 增加
+sdui-number-decrease = 减少
+sdui-color-saturation = 饱和度与亮度
+sdui-color-hue = 色相
+sdui-table-filter-tabs = 筛选标签页
+sdui-chart-distribution = 分布
+sdui-chart-outlier = 异常值
 sdui-rating-clear = 清除评分
 sdui-upload-failed = 上传失败
 sdui-file-invalid = 文件已失效，请重新上传

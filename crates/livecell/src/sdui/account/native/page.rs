@@ -156,16 +156,18 @@ impl AccountPage {
                     },
                     self.blocks,
                     csrf,
+                    &self.lang,
                 ),
                 None,
             ),
             None => {
                 let heading = (!self.headless).then_some(self.title.as_str());
                 let page = single(heading, self.subheading, self.brand, feedback);
+                let lang = self.lang.as_str();
                 let page =
                     page.children(self.blocks.into_iter().enumerate().map(|(index, block)| {
                         match block {
-                            AccountBlock::Form(form) => form.render(csrf, index),
+                            AccountBlock::Form(form) => form.render(csrf, index, lang),
                             AccountBlock::Card(_, html) | AccountBlock::Content(html) => html,
                         }
                     }));
