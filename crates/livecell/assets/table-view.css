@@ -101,15 +101,20 @@ button.kxed-table-tree-toggle:hover {
   flex: 1 1 auto;
 }
 
-/* 固定表头与横向滚动：只在声明了 max_height、scroll_x 或固定列的表格上打开区域滚动，其余表格保留单元格弹层的溢出空间。贴边的格子必须是实色底，否则滚过的内容会透出来。 */
+/* 固定表头与横向滚动：默认仅允许横向滚动并用 overflow-y: clip 杜绝内部垂直滚动条；仅在显式声明 max_height 时开启纵向滚动。 */
 .kxed-table-scroll[data-overflow="auto"] {
+  overflow-x: auto;
+  overflow-y: clip;
+}
+
+.kxed-table-scroll[data-overflow="auto"]:is([style*="max-height"], :has(> .kxed-table[data-sticky-head])) {
   overflow: auto;
 }
 
 /* 滚动区（含窄屏横向滚动）里的菜单、确认弹窗与 Tooltip 按 menu.css 与 overlay.css 锚定触发器 fixed 定位，越过滚动区完整显示；触发器滚出可视区时一起隐藏。不支持 anchor positioning 的浏览器保留绝对定位，在滚动区内滚动可达。 */
 @supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
   .kxed-table-scroll :is(.kxed-menu-panel:not(.kxed-menu-submenu), .kxed-overlay-panel, .kxed-tooltip-panel)[data-placement] {
-    position-visibility: anchors-visible;
+    position-visibility: anchor-visible;
   }
 }
 
@@ -165,7 +170,7 @@ button.kxed-table-tree-toggle:hover {
   content: "";
   position: absolute;
   top: 0;
-  bottom: -1px;
+  bottom: 0;
   width: var(--kxed-space-3);
   pointer-events: none;
   transition: box-shadow var(--kxed-duration-mid) var(--kxed-ease-out);
@@ -218,13 +223,14 @@ button.kxed-table-tree-toggle:hover {
 /* 遮罩旋转指示与遮罩同时淡入：长表格中点常在首屏之下，因此水平居中、纵向固定在表头下约三行处；transform 留给 kxed-spin。 */
 .kxed-table-scroll::before {
   content: "";
+  display: none;
   position: absolute;
   inset: 0;
   z-index: calc(var(--kxed-z-sticky) + 5);
   box-sizing: border-box;
   width: var(--kxed-icon-size-lg);
   height: var(--kxed-icon-size-lg);
-  margin: calc(var(--kxed-row-height-default) * 3) auto auto;
+  margin: min(calc(var(--kxed-row-height-default) * 3), 50%) auto auto;
   border: 2px solid var(--kxed-primary);
   border-inline-end-color: transparent;
   border-radius: 50%;
@@ -235,6 +241,7 @@ button.kxed-table-tree-toggle:hover {
 .kxed-table-wrap[aria-busy="true"] > .kxed-table-scroll::before,
 .kxed-table-wrap:has([data-kxed-busy="true"]) > .kxed-table-scroll::before,
 [data-kxed-busy="true"] .kxed-table-wrap > .kxed-table-scroll::before {
+  display: block;
   opacity: 1;
   transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out) var(--kxed-delay-busy);
   animation: kxed-spin var(--kxed-loop-spin) linear infinite;

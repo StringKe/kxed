@@ -5,7 +5,7 @@ import { afterAll, beforeAll, test } from 'vite-plus/test'
 import { launchBrowser, openPage } from './support/real-browser.mjs'
 
 const ASSETS = resolve(import.meta.dirname, '../../assets')
-const STYLE = ['tokens.css', 'motion.css', 'surface.css', 'card.css', 'tables.css', 'actions.css', 'drawer.css', 'collection.css', 'fly-table-ux.css', 'fly-enhancements.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('\n')
+const STYLE = ['tokens.css', 'motion.css', 'surface.css', 'card.css', 'tables.css', 'table-view.css', 'actions.css', 'drawer.css', 'collection.css', 'fly-table-ux.css', 'fly-enhancements.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('\n')
 
 let browser
 
@@ -103,7 +103,6 @@ test('compact theme, tabular-nums, FilterTabs, topbar clock, MoneyInput and scro
     assert.equal(metrics.grpAlign, 'center')
   })
   assert.deepEqual(failures, [])
-  assert.match(STYLE, /animation-timeline:\s*scroll\(x\)/)
 })
 
 test('table row click highlights, ignores interactive controls, survives morph by data-row-key, and clears on Escape', async () => {
@@ -230,5 +229,74 @@ test('delegated [data-kxed-copy] copies text, toggles copied state and announces
     },
     { init },
   )
+  assert.deepEqual(failures, [])
+})
+
+test('pinned table shows no floating shadow or inner vertical scrollbar when content fits, and enables shadow only on horizontal overflow', async () => {
+  const body = `
+    <div style="width: 900px">
+      <div id="fit-scroll" class="kxed-table-scroll" data-overflow="auto">
+        <table class="kxed-table" style="width: 100%">
+          <thead class="kxed-table-head">
+            <tr>
+              <th class="kxed-table-header-cell">商品</th>
+              <th class="kxed-table-header-cell">价格</th>
+              <th id="fit-end" class="kxed-table-header-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end">操作</th>
+            </tr>
+          </thead>
+          <tbody class="kxed-table-body">
+            <tr class="kxed-table-row">
+              <td class="kxed-table-cell">手表</td>
+              <td class="kxed-table-cell">¥999.00</td>
+              <td class="kxed-table-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end">编辑</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div style="width: 320px; margin-top: 24px">
+      <div id="wide-scroll" class="kxed-table-scroll" data-overflow="auto">
+        <table class="kxed-table" style="min-width: 720px">
+          <thead class="kxed-table-head">
+            <tr>
+              <th class="kxed-table-header-cell" style="width: 260px">商品</th>
+              <th class="kxed-table-header-cell" style="width: 260px">规格</th>
+              <th id="wide-end" class="kxed-table-header-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end" style="width: 120px">操作</th>
+            </tr>
+          </thead>
+          <tbody class="kxed-table-body">
+            <tr class="kxed-table-row">
+              <td class="kxed-table-cell">手表</td>
+              <td class="kxed-table-cell">46mm</td>
+              <td class="kxed-table-cell kxed-table-fixed-end kxed-table-fixed-end-edge" data-pin="end">编辑</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>`
+  const failures = await within(body, async (page) => {
+    const state = await page.evaluate(() => {
+      const fitScroll = document.getElementById('fit-scroll')
+      const fitEnd = document.getElementById('fit-end')
+      const wideScroll = document.getElementById('wide-scroll')
+      const wideEnd = document.getElementById('wide-end')
+      return {
+        fitShadowStart: fitScroll.getAttribute('data-shadow-start'),
+        fitShadowEnd: fitScroll.getAttribute('data-shadow-end'),
+        fitOverflowY: getComputedStyle(fitScroll).overflowY,
+        fitHasVerticalScroll: fitScroll.scrollHeight > fitScroll.clientHeight,
+        fitEndBoxShadow: getComputedStyle(fitEnd).boxShadow,
+        wideShadowEnd: wideScroll.getAttribute('data-shadow-end'),
+        wideEndBoxShadow: getComputedStyle(wideEnd).boxShadow,
+      }
+    })
+    assert.equal(state.fitShadowStart, null)
+    assert.equal(state.fitShadowEnd, null)
+    assert.equal(state.fitOverflowY, 'clip')
+    assert.equal(state.fitHasVerticalScroll, false)
+    assert.equal(state.fitEndBoxShadow, 'none')
+    assert.equal(state.wideShadowEnd, 'true')
+    assert.notEqual(state.wideEndBoxShadow, 'none')
+  })
   assert.deepEqual(failures, [])
 })

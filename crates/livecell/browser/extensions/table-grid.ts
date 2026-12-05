@@ -11,7 +11,19 @@ function cellWidth(cell: HTMLElement): number {
   return Math.round(cell.getBoundingClientRect().width || cell.offsetWidth || 0)
 }
 
+export function syncScrollShadows(scroll: HTMLElement) {
+  const left = Math.abs(scroll.scrollLeft)
+  const hasStart = left > 1
+  const hasEnd = left + scroll.clientWidth < scroll.scrollWidth - 1
+  if (hasStart) scroll.setAttribute('data-shadow-start', 'true')
+  else scroll.removeAttribute('data-shadow-start')
+  if (hasEnd) scroll.setAttribute('data-shadow-end', 'true')
+  else scroll.removeAttribute('data-shadow-end')
+}
+
 export function syncPinnedColumns(table: HTMLTableElement) {
+  const scroll = table.closest<HTMLElement>('.kxed-table-scroll')
+  if (scroll) syncScrollShadows(scroll)
   const rows = table.querySelectorAll('tr')
   for (let r = 0; r < rows.length; r += 1) {
     const cells = Array.from(rows[r].children).filter((el): el is HTMLElement => el instanceof HTMLElement && (el.tagName === 'TH' || el.tagName === 'TD'))
@@ -249,11 +261,18 @@ export const tableGridPlugin: KxedPlugin = {
       }
     }
 
+    const onScroll = (event: Event) => {
+      if (event.target instanceof HTMLElement && event.target.classList.contains('kxed-table-scroll')) {
+        syncScrollShadows(event.target)
+      }
+    }
+
     refreshScope(document)
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('dblclick', onDblClick)
     document.addEventListener('click', onClick, true)
     document.addEventListener('change', onChange)
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true })
     window.addEventListener('keydown', onKeydown)
     const disposers = [
       kxed.hook('morph.updated', (detail) => refreshScope((detail as { element?: Element } | undefined)?.element || document)),
@@ -269,6 +288,7 @@ export const tableGridPlugin: KxedPlugin = {
       document.removeEventListener('dblclick', onDblClick)
       document.removeEventListener('click', onClick, true)
       document.removeEventListener('change', onChange)
+      document.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('keydown', onKeydown)
       for (const dispose of disposers) dispose()
       setFocusedCell(null)

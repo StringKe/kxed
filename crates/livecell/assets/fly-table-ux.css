@@ -1,45 +1,4 @@
-/* 表格 UX 增强：纯 CSS Scroll-Driven 固定列滚动阴影、表行点击高亮、多级表头 ColumnGroup 与紧凑表格 Repeater/RepeatableEntry。 */
-
-/* 纯 CSS Scroll-Driven 固定列滚动阴影（渐进增强；不支持浏览器沿用 table-view.css 的 data-shadow-start/end 规则）。 */
-@supports (animation-timeline: scroll(x)) {
-  .kxed-table-scroll {
-    scroll-timeline-name: --kxed-table-scroll-x;
-    scroll-timeline-axis: x;
-  }
-
-  .kxed-table-scroll .kxed-table-fixed-start-edge::after,
-  .kxed-table-scroll .kxed-table-fixed-end-edge::after {
-    transition: none;
-  }
-
-  .kxed-table-scroll .kxed-table-fixed-start-edge::after {
-    box-shadow: inset 10px 0 8px -8px var(--kxed-table-edge-shadow);
-    opacity: 0;
-    animation-name: kxed-scroll-shadow-start;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: --kxed-table-scroll-x;
-    animation-range: 0 var(--kxed-space-6);
-  }
-
-  .kxed-table-scroll .kxed-table-fixed-end-edge::after {
-    box-shadow: inset -10px 0 8px -8px var(--kxed-table-edge-shadow);
-    opacity: 1;
-    animation-name: kxed-scroll-shadow-end;
-    animation-timing-function: linear;
-    animation-fill-mode: both;
-    animation-timeline: --kxed-table-scroll-x;
-    animation-range: calc(100% - var(--kxed-space-6)) 100%;
-  }
-
-  [dir="rtl"] .kxed-table-scroll .kxed-table-fixed-start-edge::after {
-    box-shadow: inset -10px 0 8px -8px var(--kxed-table-edge-shadow);
-  }
-
-  [dir="rtl"] .kxed-table-scroll .kxed-table-fixed-end-edge::after {
-    box-shadow: inset 10px 0 8px -8px var(--kxed-table-edge-shadow);
-  }
-}
+/* 表格 UX 增强：表行点击高亮、多级表头 ColumnGroup、紧凑表格与多列固定交互。 */
 
 /* 表行点击高亮：方便核对超宽财务/报表行，垫实色 surface 防止横向滚动时固定列透底。 */
 .kxed-table:not([data-kxed-row-highlight="false"]) .kxed-table-body .kxed-table-row:is([data-row-key], [data-livecell-key]) {
@@ -232,19 +191,19 @@
   z-index: var(--kxed-z-overlay);
 }
 
-.kxed-table :is(th, td)[data-pin-edge="start"] {
+.kxed-table-scroll[data-shadow-start] .kxed-table :is(th, td)[data-pin-edge="start"] {
   box-shadow: inset -1px 0 0 var(--kxed-divider), var(--kxed-space-1) 0 var(--kxed-space-2) calc(-1 * var(--kxed-space-1)) var(--kxed-shadow-c2);
 }
 
-.kxed-table :is(th, td)[data-pin-edge="end"] {
+.kxed-table-scroll[data-shadow-end] .kxed-table :is(th, td)[data-pin-edge="end"] {
   box-shadow: inset 1px 0 0 var(--kxed-divider), calc(-1 * var(--kxed-space-1)) 0 var(--kxed-space-2) calc(-1 * var(--kxed-space-1)) var(--kxed-shadow-c2);
 }
 
-[dir="rtl"] .kxed-table :is(th, td)[data-pin-edge="start"] {
+[dir="rtl"] .kxed-table-scroll[data-shadow-start] .kxed-table :is(th, td)[data-pin-edge="start"] {
   box-shadow: inset 1px 0 0 var(--kxed-divider), calc(-1 * var(--kxed-space-1)) 0 var(--kxed-space-2) calc(-1 * var(--kxed-space-1)) var(--kxed-shadow-c2);
 }
 
-[dir="rtl"] .kxed-table :is(th, td)[data-pin-edge="end"] {
+[dir="rtl"] .kxed-table-scroll[data-shadow-end] .kxed-table :is(th, td)[data-pin-edge="end"] {
   box-shadow: inset -1px 0 0 var(--kxed-divider), var(--kxed-space-1) 0 var(--kxed-space-2) calc(-1 * var(--kxed-space-1)) var(--kxed-shadow-c2);
 }
 
