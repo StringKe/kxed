@@ -19,7 +19,7 @@ Fly 将视觉变量、通用组件、后台模板与业务逻辑拆分为四层�
 | Fly | Panel 导航组织、Resource 页面模板、CRUD 与关联流程、操作授权、账户与租户流程、`.kxed-fly` 结构样式 |
 | 应用 service | 业务规则、数据范围、事务、幂等控制、真实统计与操作结果 |
 
-- 视觉 token 落在 `crates/livecell/assets/tokens.css` 与 `color.css`；实心色与文字色在同一色阶内取满足 WCAG AA 对比度的最浅档位（明暗同档，成功与警告自动配深色前景），`ADMIN_STYLE` 只引用 `--kxed-*` 变量。
+- 视觉 token 落在 `crates/livecell/assets/tokens.css` 与 `color.css`；实心色与文字色在同一色阶内取满足 WCAG AA 对比度的档位（全部语义实心底配白字），`ADMIN_STYLE` 只引用 `--kxed-*` 变量。
 - 页面方法论覆盖企业后台设计规范的全部 42 个主题（布局、导航、表格、表单、详情、反馈、文案与无障碍），其中圆角、色板与模块数量示例仅供理解场景，不作为 Fly 取值或硬性指标。
 - Fly 保持独立 Rust crate，样式使用普通 CSS、语义 class 与主题 token，不引入外部前端组件库、原子类 CSS 框架（utility CSS framework）或 PostCSS。
 
@@ -39,7 +39,7 @@ Fly 用四条标准取舍页面结构与交互设计：
 | 项目 | 规则 | token |
 | --- | --- | --- |
 | 主色 | blue：实心 blue-8、hover blue-9、白字；light 底取 blue-6 的 10%（dark 15%），文字取 light blue-9 / dark blue-3 | `--kxed-primary` 及 `-hover`、`-fg`、`-light`、`-light-hover`、`-text`、`-outline-hover` |
-| 语义色 | 错误 red-8、信息 cyan-9 配白字；成功 green-6、警告 orange-6 配 gray-9 字；light 底与 hover 规则同主色 | `--kxed-{success,warning,danger,info}*` |
+| 语义色 | 成功 green-8、警告 orange-8、错误 red-8、信息 cyan-9 均配白字（对比度 >= 4.5:1）；light 底与 hover 规则同主色 | `--kxed-{success,warning,danger,info}*` |
 | 中性色 | 白底黑字；控件与浮层边框 gray-4；卡片、查询区、分组与详情外框及分隔线 gray-3；次要字 gray-6；暗色取 dark 色阶 | `--kxed-body`、`--kxed-surface`、`--kxed-text`、`--kxed-muted`、`--kxed-border`、`--kxed-divider` |
 | 按钮外观 | filled、light、outline、subtle、default 五种；缺省为中性 `Color::Default`，仅页头主入口与表单提交取主色 | `.kxed-color-*` 的 `--kxed-role-*` |
 | 圆角 | 控件与浮层取 sm（4px）；卡片、查询区、表单分组、折叠面板、详情纸面与模态框取 md（8px） | `--kxed-radius`、`--kxed-radius-md` |

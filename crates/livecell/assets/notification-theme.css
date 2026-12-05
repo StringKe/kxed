@@ -15,7 +15,7 @@
   align-items: flex-start;
   gap: var(--kxed-space-3);
 }
-/* 图标前景按级别取 --kxed-*-fg：success 与 warning 的实心底上是 gray-9，对比满足 3:1。 */
+/* 图标前景按级别取 --kxed-*-fg，与实心底色统一满足 WCAG AA 对比度。 */
 .kxed-notification-icon {
   display: inline-flex;
   flex: none;

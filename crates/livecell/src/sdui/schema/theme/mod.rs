@@ -5,6 +5,8 @@ use super::{Closure, ClosureCtx, IntoClosure};
 mod account;
 mod action;
 mod color;
+#[cfg(test)]
+mod tests;
 mod fields;
 mod icon;
 mod infolist;

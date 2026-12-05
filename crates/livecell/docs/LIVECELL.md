@@ -145,7 +145,7 @@ Alpine CSP 构建（`3.17.5`）禁止字符串求值，模板与 `.alpine(direct
 
 | 分类 | 核心变量 | 取值与规则 |
 | --- | --- | --- |
-| 色阶与语义色 | `--kxed-<color>-0..9`（14 色）、`--kxed-{primary,danger,success,warning,info}*` | primary/danger/info 取 blue-8/red-8/cyan-9，success/warning 取 6 档配 gray-9 前景（见 [SDUI 配色与对比度](SDUI.md#配色与对比度)） |
+| 色阶与语义色 | `--kxed-<color>-0..9`（14 色）、`--kxed-{primary,danger,success,warning,info}*` | primary/success/warning/danger/info 分别取 blue-8/green-8/orange-8/red-8/cyan-9 配白字（见 [SDUI 配色与对比度](SDUI.md#配色与对比度)） |
 | 中性色与焦点 | `--kxed-{body,surface,subtle,text,bright,muted,placeholder,overlay,border,border-hover,divider,skeleton,readonly}`、`--kxed-focus-*` | `readonly`（gray-3/dark-9）与页面、卡片及禁用底色均区分；`border-hover` 提供双主题控件悬停边框；焦点为 2px 主色 outline（输入框只改边框色） |
 | 圆角、阴影与字阶 | `--kxed-radius-{xs,sm,md,xl,pill}`（2/4/8/32/999px）、`--kxed-shadow-xs..xl`、`--kxed-font-size-xs..h1`（12-38px） | 正文 `14px/22px`，行高为字号加 8px，字重分 regular/medium/semibold |
 | 间距与控件尺寸 | `--kxed-space-half`、`--kxed-space-1..8`（2-64px）；`--kxed-control-height-compact..lg`（22-42px） | 8px 网格；按钮、输入框、开关、头像、缩略图、环形图与行高均按 `data-kxed-size` 分档（见 [SDUI 尺寸体系](SDUI.md#尺寸体系)） |

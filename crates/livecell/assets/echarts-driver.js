@@ -6,8 +6,8 @@
 
   var DEFAULT_COLORS = [
     ["var(--kxed-primary)", "#1971c2"],
-    ["var(--kxed-success)", "#40c057"],
-    ["var(--kxed-warning)", "#fd7e14"],
+    ["var(--kxed-success)", "#15803d"],
+    ["var(--kxed-warning)", "#b45309"],
     ["var(--kxed-info)", "#0b7285"],
     ["var(--kxed-danger)", "#e03131"],
     ["var(--kxed-violet-6)", "#7950f2"],
