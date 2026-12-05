@@ -59,7 +59,7 @@ button.kxed-nav-group-header::after {
   border-right: var(--kxed-icon-stroke) solid currentcolor;
   border-bottom: var(--kxed-icon-stroke) solid currentcolor;
   rotate: 45deg;
-  transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  transition: rotate var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 button.kxed-nav-group-header[aria-expanded='false']::after {
@@ -211,7 +211,7 @@ a.kxed-nav-item:hover {
 /* 桌面折叠只留图标列：图标按 12px 内边距落在 64px 栏正中，展开与折叠同一列，收窄途中不跳动；文字先淡出再被侧栏裁掉，展开时等宽度到位才淡入，仍留在可访问树里提供链接名称。 */
 @media (width > 48rem) {
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-item-label {
-    transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out) var(--kxed-duration-mid);
+    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-item-label {

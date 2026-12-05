@@ -68,13 +68,18 @@ pub(super) fn render(ctx: &RenderCtx<'_>, apps: &[AppLink]) -> Option<Html> {
     let current = apps.iter().find(|app| app.active).unwrap_or(first);
     let ids = DropdownIds::new("kxed-fly-app-switcher", "fly-apps");
     let switch_label = i18n::text(ctx, "fly-apps-switch", &[]);
+    let leading = current
+        .icon
+        .as_ref()
+        .map(render_icon)
+        .unwrap_or_else(|| render_initial(&current.name));
     let trigger = dropdown::trigger(
         HtmlButton::new()
             .class("kxed-fly-app-switcher-trigger")
             .aria("label", format!("{switch_label}: {}", current.name)),
         &ids,
     )
-    .children(current.icon.iter().map(render_icon))
+    .child(leading)
     .child(
         HtmlSpan::new()
             .class("kxed-fly-app-switcher-label")
@@ -118,6 +123,19 @@ fn render_icon(icon: &Html) -> Html {
         .class("kxed-fly-app-icon")
         .aria("hidden", "true")
         .child(icon.clone())
+        .to_html()
+}
+
+fn render_initial(name: &str) -> Html {
+    let initial: String = name
+        .chars()
+        .next()
+        .map(|ch| ch.to_uppercase().collect())
+        .unwrap_or_default();
+    HtmlSpan::new()
+        .class("kxed-fly-app-badge")
+        .aria("hidden", "true")
+        .child(Html::text(&initial))
         .to_html()
 }
 

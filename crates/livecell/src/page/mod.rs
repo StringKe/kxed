@@ -29,7 +29,8 @@ pub const STYLE_CSS: &str = concat!(
     include_str!("../../assets/slots.css"),
     include_str!("../../assets/table-tools.css"),
     include_str!("../../assets/fly-table-ux.css"),
-    include_str!("../../assets/fly-enhancements.css")
+    include_str!("../../assets/fly-enhancements.css"),
+    include_str!("../../assets/fly-polish.css")
 );
 pub const RUNTIME_JS: &str = include_str!("../../assets/runtime.js");
 /// 页面能工作所需的最小 Content-Security-Policy。Alpine CSP 构建不求值字符串，脚本全部同源加载。

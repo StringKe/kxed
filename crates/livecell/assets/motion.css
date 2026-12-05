@@ -85,11 +85,11 @@
 }
 
 .kxed-motion-zoom-enter {
-  animation: kxed-zoom var(--kxed-duration-mid) var(--kxed-ease-out-circ) both;
+  animation: kxed-zoom var(--kxed-duration-mid) var(--kxed-ease-out-quint) both;
 }
 
 .kxed-motion-zoom-leave {
-  animation: kxed-zoom var(--kxed-duration-fast) var(--kxed-ease-out-back) reverse both;
+  animation: kxed-zoom var(--kxed-duration-fast) var(--kxed-ease-out-quint) reverse both;
 }
 
 .kxed-motion-slide-enter,

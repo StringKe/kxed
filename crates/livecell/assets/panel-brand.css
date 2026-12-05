@@ -102,7 +102,7 @@ a.kxed-brand:focus-visible {
 
 @media (width > 48rem) {
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar :is(.kxed-brand-name, .kxed-brand-wordmark) {
-    transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out) var(--kxed-duration-mid);
+    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-brand-name {

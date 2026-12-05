@@ -1,9 +1,20 @@
-/* 卡片外壳与嵌套指标块。Stat 放进已有外框的容器（Widget、Card 与 data-kxed-surface）时转为无框指标块；StatWidget 外壳不画外框，内部的 Stat 保持贴地卡片。 */
+/* 卡片外壳与嵌套指标块。Stat 放进已有外框的容器时转为紧凑微底色指标格，字号克制且按列宽自适应，避免窄卡片把大数字劈成两半。 */
 :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat {
   border: 0;
-  border-radius: 0;
-  padding: 0;
-  background: none;
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  background: color-mix(in srgb, var(--kxed-subtle) 55%, transparent);
+}
+
+:is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-label {
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+:is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-value {
+  font-size: var(--kxed-font-size-md);
+  line-height: var(--kxed-line-height-md);
+  letter-spacing: -0.015em;
 }
 
 :is(.kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)), [data-kxed-surface="card"], [data-kxed-surface="filled"], [data-kxed-surface="auto"]) .kxed-stat-icon {

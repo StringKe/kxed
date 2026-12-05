@@ -18,9 +18,9 @@
   grid-template-columns: var(--kxed-sidebar-collapsed) minmax(0, 1fr);
 }
 
-/* 过渡只在 Alpine 接管之后生效，没有脚本的首帧直接落在服务端给的宽度上。 */
+/* 过渡只在 Alpine 接管之后生效，使用利落的指数减速曲线避免迟钝黏滞。 */
 .kxed-panel[data-kxed-sidebar-ready='true'] {
-  transition: grid-template-columns var(--kxed-duration-mid) var(--kxed-ease-in-out);
+  transition: grid-template-columns var(--kxed-duration-mid) var(--kxed-ease-out-quint);
 }
 
 /* border-box 让 max-height 连上下内边距一起算：content-box 会让侧栏比视口高出两倍 padding，内部滚到底的最后一项落在屏外，页底滚动时粘性侧栏被顶起、logo 被切。 */
@@ -65,7 +65,7 @@
 }
 
 .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar-section {
-  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out) var(--kxed-duration-mid);
+  transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
 .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar-section {
@@ -320,10 +320,10 @@
   }
 
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar {
-    transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out);
+    transition: transform var(--kxed-duration-mid) var(--kxed-ease-out-quint);
   }
   .kxed-panel[data-kxed-sidebar-ready='true']:not([data-kxed-drawer='open']) .kxed-panel-sidebar {
-    transition: transform var(--kxed-duration-mid) var(--kxed-ease-in-out), visibility var(--kxed-duration-mid);
+    transition: transform var(--kxed-duration-fast) var(--kxed-ease-out), visibility var(--kxed-duration-fast);
   }
   .kxed-panel[data-kxed-sidebar-collapsible='true']:not([data-kxed-drawer='open']) .kxed-panel-sidebar {
     transform: translateX(-100%);

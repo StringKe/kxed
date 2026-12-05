@@ -1,0 +1,76 @@
+/* Fly 后台默认视觉精修：画布层次、排版字阶、卡片呼吸感、嵌套指标自适应与侧栏/顶栏细节，全部读取 design tokens。 */
+
+:where(.kxed-fly) {
+  --kxed-fly-canvas: var(--kxed-gray-0);
+  --kxed-fly-canvas: light-dark(var(--kxed-gray-0), var(--kxed-body));
+  text-rendering: optimizeLegibility;
+}
+
+.kxed-fly .kxed-panel-topbar {
+  border-bottom-color: var(--kxed-divider);
+}
+
+.kxed-fly .kxed-panel-sidebar {
+  gap: var(--kxed-space-3);
+}
+
+/* 侧栏分组标签更克制，与正文导航项拉开明显层次。 */
+.kxed-fly .kxed-nav-group-header {
+  height: auto;
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  letter-spacing: 0.03em;
+  color: var(--kxed-muted);
+}
+
+.kxed-fly .kxed-navigation {
+  gap: var(--kxed-space-3);
+}
+
+.kxed-fly .kxed-nav-item {
+  min-height: var(--kxed-row-height-dense);
+  padding: var(--kxed-space-1) var(--kxed-space-3);
+  border-radius: var(--kxed-radius);
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+.kxed-fly .kxed-nav-item[data-kxed-active="true"] {
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+/* 页头标题收紧字距，卡片与表格容器加一层极轻柔微阴影与清晰边线。 */
+.kxed-fly :is(.kxed-resource-page-heading, .kxed-panel-heading) {
+  letter-spacing: -0.02em;
+  color: var(--kxed-bright);
+}
+
+.kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) {
+  border-color: var(--kxed-divider);
+  box-shadow: var(--kxed-shadow-xs);
+}
+
+.kxed-fly .kxed-widget-heading {
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  letter-spacing: -0.01em;
+  color: var(--kxed-bright);
+}
+
+.kxed-fly .kxed-widget-description {
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+/* 卡片内部放多列指标格时，按可用宽度自动折列，杜绝窄卡片内 3 列被压成 100px 导致数字与状态折碎。 */
+.kxed-fly .kxed-widget-body > .kxed-grid:has(.kxed-stat) {
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  gap: var(--kxed-space-2);
+}
+
+/* 按钮字重由粗重 600 调为干练 500，描边默认按钮加微阴影提升触感。 */
+.kxed-fly .kxed-button {
+  font-weight: var(--kxed-font-weight-medium);
+}
+
+.kxed-fly .kxed-button.kxed-color-default:not(.kxed-button-ghost) {
+  box-shadow: var(--kxed-shadow-xs);
+}

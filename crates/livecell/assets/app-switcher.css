@@ -1,13 +1,22 @@
-/* 侧栏顶部多应用切换器：与租户切换器同一套轻量外框与折角，宽侧栏铺满、收窄折叠时隐藏。 */
+/* 侧栏顶部多应用切换器：启用时接管侧栏品牌槽铺满整行，折叠侧栏时自动切回品牌首字图标，杜绝左右并排挤压截断。 */
+
+.kxed-fly .kxed-panel-sidebar-header:has(> .kxed-fly-app-switcher) > .kxed-brand {
+  display: none;
+}
+
+.kxed-fly .kxed-panel[data-kxed-sidebar="collapsed"]:not([data-kxed-drawer="open"]) .kxed-panel-sidebar-header:has(> .kxed-fly-app-switcher) > .kxed-brand {
+  display: flex;
+}
 
 .kxed-fly .kxed-fly-app-switcher {
   position: relative;
   display: block;
   width: 100%;
-  margin-top: var(--kxed-space-2);
+  margin-top: 0;
 }
 
 .kxed-fly .kxed-fly-app-switcher-trigger {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: var(--kxed-space-2);
@@ -15,17 +24,35 @@
   min-height: var(--kxed-control-height-md);
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius);
-  padding: 0 var(--kxed-space-3);
-  background: var(--kxed-subtle);
-  color: var(--kxed-text);
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+  background: var(--kxed-surface);
+  color: var(--kxed-bright);
   font: inherit;
-  font-weight: var(--kxed-font-weight-medium);
+  font-weight: var(--kxed-font-weight-semibold);
   text-align: start;
   cursor: pointer;
-  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-fly .kxed-fly-app-switcher-trigger:hover { background: var(--kxed-default-hover); }
+.kxed-fly .kxed-fly-app-switcher-trigger:hover {
+  background: var(--kxed-default-hover);
+  border-color: var(--kxed-border);
+}
+
+.kxed-fly .kxed-fly-app-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-control-height-sm);
+  height: var(--kxed-control-height-sm);
+  border-radius: var(--kxed-radius-sm);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
+}
 .kxed-fly .kxed-fly-app-switcher-trigger:focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
 .kxed-fly .kxed-fly-app-switcher-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -47,16 +74,18 @@
 }
 
 .kxed-fly .kxed-fly-app-switcher-panel {
+  box-sizing: border-box;
   position: absolute;
   z-index: var(--kxed-z-dropdown);
   top: calc(100% + var(--kxed-space-1));
   inset-inline-start: 0;
-  min-width: 100%;
+  width: 100%;
+  min-width: 14.5rem;
   max-width: 18rem;
   max-height: var(--kxed-panel-max-height);
   overflow-y: auto;
   border: 1px solid var(--kxed-border);
-  border-radius: var(--kxed-radius);
+  border-radius: var(--kxed-radius-md);
   padding: var(--kxed-space-1);
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow-md);

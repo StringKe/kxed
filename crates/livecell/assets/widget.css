@@ -1,9 +1,9 @@
-/* 卡片按可用宽度自适应铺开；同一行的卡片按各自内容高度顶部对齐，不被相邻的高卡片拉出大块空白。 */
+/* 卡片按可用宽度自适应铺开；同一行卡片等高拉伸对齐，内部正文靠顶排列，消除参差底边。 */
 .kxed-widgets {
-  --kxed-widgets-track: 28rem;
+  --kxed-widgets-track: 24rem;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(var(--kxed-widgets-track), 100%), 1fr));
-  align-items: start;
+  align-items: stretch;
   gap: var(--kxed-space-4);
 }
 
@@ -166,11 +166,13 @@
 }
 
 .kxed-stat-value {
-  font-size: var(--kxed-font-size-xl);
+  font-size: var(--kxed-font-size-lg);
   font-weight: var(--kxed-font-weight-semibold);
-  line-height: var(--kxed-line-height-xl);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  line-height: var(--kxed-line-height-lg);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums lining-nums;
+  overflow-wrap: break-word;
+  word-break: keep-all;
 }
 
 .kxed-stat-description {

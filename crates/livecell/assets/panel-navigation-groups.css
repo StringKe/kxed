@@ -1,27 +1,19 @@
 /* 侧栏分组标题的桌面折叠态：文字与折角淡出，非首组收成一条细分隔线；窄屏侧栏是覆盖层，无折叠态。展开态样式在 panel-navigation.css。 */
 @media (width > 48rem) {
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-group-label {
-    transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out) var(--kxed-duration-mid);
+    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-group-header::before {
-    transition: opacity var(--kxed-duration-mid) var(--kxed-ease-in-out);
-  }
-
-  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-navigation {
-    transition: gap var(--kxed-duration-mid) var(--kxed-ease-in-out);
+    transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-group-header {
-    transition: height var(--kxed-duration-mid) var(--kxed-ease-in-out), padding var(--kxed-duration-mid) var(--kxed-ease-in-out);
-  }
-
-  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-group-items {
-    transition: margin-top var(--kxed-duration-mid) var(--kxed-ease-in-out);
+    transition: height var(--kxed-duration-mid) var(--kxed-ease-out-quint), padding var(--kxed-duration-mid) var(--kxed-ease-out-quint);
   }
 
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar button.kxed-nav-group-header::after {
-    transition: rotate var(--kxed-duration-mid) var(--kxed-ease-in-out), opacity var(--kxed-duration-mid) var(--kxed-ease-in-out);
+    transition: rotate var(--kxed-duration-fast) var(--kxed-ease-out), opacity var(--kxed-duration-fast) var(--kxed-ease-out);
   }
 
   .kxed-panel-sidebar .kxed-nav-group-header {
