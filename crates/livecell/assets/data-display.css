@@ -11,7 +11,8 @@
   border-radius: var(--kxed-radius-pill);
   padding: 0 var(--kxed-pill-px);
   font-size: var(--kxed-pill-font-size);
-  font-weight: var(--kxed-font-weight-semibold);
+  font-weight: var(--kxed-font-weight-medium);
+  letter-spacing: 0.01em;
   line-height: 1;
   white-space: nowrap;
 }
@@ -22,6 +23,7 @@
 }
 
 .kxed-badge[data-variant="light"] {
+  border-color: color-mix(in srgb, currentcolor 16%, transparent);
   background: var(--kxed-role-light, var(--kxed-primary-light));
   color: var(--kxed-role-light-color, var(--kxed-primary-light-color));
 }
@@ -33,7 +35,7 @@
 }
 
 .kxed-badge[data-variant="dot"] {
-  border-color: var(--kxed-border);
+  border-color: var(--kxed-divider);
   background: var(--kxed-surface);
   color: var(--kxed-text);
 }

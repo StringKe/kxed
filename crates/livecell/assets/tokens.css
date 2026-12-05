@@ -102,7 +102,8 @@
   --kxed-text: var(--kxed-gray-9); --kxed-text: light-dark(var(--kxed-gray-9), var(--kxed-dark-0));
   --kxed-bright: var(--kxed-gray-9); --kxed-bright: light-dark(var(--kxed-gray-9), var(--kxed-white));
   --kxed-muted: color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)); --kxed-muted: light-dark(color-mix(in srgb, var(--kxed-gray-6) 40%, var(--kxed-gray-7)), var(--kxed-dark-1));
-  --kxed-placeholder: var(--kxed-gray-5); --kxed-placeholder: light-dark(var(--kxed-gray-5), var(--kxed-dark-3));
+  --kxed-placeholder: color-mix(in srgb, var(--kxed-gray-6) 55%, var(--kxed-gray-7)); --kxed-placeholder: light-dark(color-mix(in srgb, var(--kxed-gray-6) 55%, var(--kxed-gray-7)), color-mix(in srgb, var(--kxed-dark-1) 65%, var(--kxed-dark-2)));
+  --kxed-table-head-bg: var(--kxed-gray-0); --kxed-table-head-bg: light-dark(var(--kxed-gray-0), var(--kxed-dark-7));
   --kxed-border: var(--kxed-gray-3); --kxed-border: light-dark(var(--kxed-gray-3), var(--kxed-dark-2));
   --kxed-border-hover: var(--kxed-gray-4); --kxed-border-hover: light-dark(var(--kxed-gray-4), var(--kxed-dark-1));
   --kxed-divider: var(--kxed-gray-2); --kxed-divider: light-dark(var(--kxed-gray-2), var(--kxed-dark-3));
@@ -119,8 +120,8 @@
 
   /* 焦点环取高对比主色实线 outline 加 2px 偏移；暗色改取 blue-4 保证 >= 4.5:1，会裁切的容器里改用向内偏移。 */
   --kxed-ring: var(--kxed-primary); --kxed-ring: light-dark(var(--kxed-primary), var(--kxed-blue-4));
-  --kxed-focus-ring-shadow: 0 0 0 2px color-mix(in srgb, var(--kxed-ring) 25%, transparent);
-  --kxed-danger-ring-shadow: 0 0 0 2px color-mix(in srgb, var(--kxed-danger-text) 25%, transparent);
+  --kxed-focus-ring-shadow: 0 0 0 2px color-mix(in srgb, var(--kxed-ring) 22%, transparent);
+  --kxed-danger-ring-shadow: 0 0 0 2px color-mix(in srgb, var(--kxed-danger-text) 22%, transparent);
   --kxed-focus-width: 2px;
   --kxed-focus-outline: var(--kxed-focus-width) solid var(--kxed-ring);
   --kxed-focus-offset: 2px;
@@ -302,9 +303,9 @@
   --kxed-ease-in: cubic-bezier(0.55, 0.055, 0.675, 0.19);
   --kxed-ease-in-out: cubic-bezier(0.645, 0.045, 0.355, 1);
   --kxed-ease-out-circ: cubic-bezier(0.08, 0.82, 0.17, 1);
-  --kxed-ease-in-back: cubic-bezier(0.71, -0.46, 0.88, 0.6);
+  --kxed-ease-in-back: cubic-bezier(0.32, 0, 0.67, 0);
   --kxed-ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
-  --kxed-ease-out-back: cubic-bezier(0.12, 0.4, 0.29, 1.46);
+  --kxed-ease-out-back: cubic-bezier(0.16, 1, 0.3, 1);
   --kxed-motion-scale-from: 0.96;
   --kxed-motion-scale-y-from: 0.8;
   --kxed-motion-shift: 0.5rem;

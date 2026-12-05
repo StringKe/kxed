@@ -2,7 +2,7 @@
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--kxed-space-4);
+  gap: var(--kxed-space-3);
 }
 
 .kxed-table-scroll {
@@ -104,8 +104,12 @@
 
 .kxed-table-header-cell {
   border-bottom: 1px solid var(--kxed-divider);
-  color: var(--kxed-text);
-  font-weight: var(--kxed-font-weight-semibold);
+  background: var(--kxed-table-head-bg);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xs);
+  letter-spacing: 0.02em;
   text-align: inherit;
   white-space: nowrap;
 }
@@ -171,7 +175,7 @@
 
 /* 行本身不进 tab 序，键盘焦点落在行内控件上时整行取 hover 底色，焦点所在的记录一眼可辨。 */
 .kxed-table-body .kxed-table-row:is(:hover, :has(:focus-visible)) .kxed-table-cell {
-  background: var(--kxed-default-hover);
+  background: color-mix(in srgb, var(--kxed-default-hover) 72%, var(--kxed-surface));
 }
 
 /* 选中行叠一层主色 light 底，再垫上 surface，固定列在横向滚动时不会透出下面的内容；悬停时仍是选中色，只加深一档。 */
@@ -215,7 +219,9 @@
   height: var(--kxed-control-height-compact);
   min-height: 0;
   padding-inline: var(--kxed-space-2);
-  font-size: var(--kxed-font-size-sm);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  box-shadow: none;
 }
 
 /* 新增的行铺一层主色 light 底，按 slow 淡回透明一次；把手等 lead 列也是 <td>，固定列本身是定位容器。 */
@@ -257,9 +263,10 @@
   margin-block-start: var(--kxed-space-3);
 }
 
-/* 分页条的页码与下拉由 SDUI pagination.css 提供，这里只把它摆到末尾侧。 */
+/* 分页条的页码与下拉由 SDUI pagination.css 提供，这里只把它摆到末尾侧并与表体保持统一呼吸间距。 */
 .kxed-table-pagination {
   justify-content: flex-end;
+  padding-block-start: var(--kxed-space-1);
 }
 
 /* 工具条里的下拉是「label + select」同一行，不按表单字段纵向堆叠。 */

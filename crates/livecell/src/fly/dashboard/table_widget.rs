@@ -128,14 +128,19 @@ pub struct TableWidget {
     loader: Option<TableLoader>,
 }
 
+const DEFAULT_SPAN: u8 = 12;
+
 impl TableWidget {
     pub fn make(heading: impl Into<String>) -> Self {
         let heading = heading.into();
+        let chrome = WidgetChrome::new()
+            .heading(heading.clone())
+            .column_span(DEFAULT_SPAN);
         Self {
-            chrome: WidgetChrome::new().heading(heading.clone()),
+            chrome,
             heading,
             description: None,
-            column_span: 1,
+            column_span: DEFAULT_SPAN,
             columns: Vec::new(),
             rows: Vec::new(),
             density: None,
@@ -144,49 +149,40 @@ impl TableWidget {
             loader: None,
         }
     }
-
     pub fn description(mut self, description: impl Into<String>) -> Self {
         let description = description.into();
         self.chrome = self.chrome.description(description.clone());
         self.description = Some(description);
         self
     }
-
     pub fn column_span(mut self, span: u8) -> Self {
         self.column_span = span;
         self.chrome = self.chrome.column_span(span);
         self
     }
-
     pub fn extra(mut self, extra: Html) -> Self {
         self.chrome = self.chrome.extra(extra);
         self
     }
-
     pub fn footer(mut self, footer: Html) -> Self {
         self.chrome = self.chrome.footer(footer);
         self
     }
-
     pub fn column(self, key: impl Into<String>, label: impl Into<String>) -> Self {
         self.column_with(TableWidgetColumn::make(key, label))
     }
-
     pub fn column_with(mut self, column: TableWidgetColumn) -> Self {
         self.columns.push(column);
         self
     }
-
     pub fn density(mut self, density: TableDensity) -> Self {
         self.density = Some(density);
         self
     }
-
     pub fn striped(mut self) -> Self {
         self.striped = true;
         self
     }
-
     pub fn empty_message(mut self, message: impl Into<String>) -> Self {
         self.empty_message = message.into();
         self

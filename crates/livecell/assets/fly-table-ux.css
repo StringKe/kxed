@@ -48,14 +48,7 @@
 
 .kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) .kxed-table-cell {
   background: linear-gradient(var(--kxed-primary-light-hover), var(--kxed-primary-light-hover)) var(--kxed-surface);
-}
-
-.kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) .kxed-table-cell:first-child {
-  box-shadow: inset 3px 0 0 0 var(--kxed-primary);
-}
-
-[dir="rtl"] .kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) .kxed-table-cell:first-child {
-  box-shadow: inset -3px 0 0 0 var(--kxed-primary);
+  box-shadow: inset 0 1px 0 0 color-mix(in srgb, var(--kxed-primary) 24%, transparent), inset 0 -1px 0 0 color-mix(in srgb, var(--kxed-primary) 24%, transparent);
 }
 
 .kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted):is(:hover, :has(:focus-visible)) .kxed-table-cell {
@@ -138,4 +131,68 @@
 .kxed-repeater-table .kxed-repeater-row:hover > td,
 .kxed-repeatable-table tbody > tr:hover > td {
   background: var(--kxed-default-hover);
+}
+
+/* Dashboard TableWidget 卡片表格：与主表格保持同一表头底色、字阶、等宽数字与柔和悬停反馈。 */
+.kxed-table-widget-scroll {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.kxed-table-widget {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  line-height: var(--kxed-line-height-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+
+.kxed-table-widget-th {
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-bottom: 1px solid var(--kxed-divider);
+  background: var(--kxed-table-head-bg);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xs);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.kxed-table-widget-td {
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border-bottom: 1px solid var(--kxed-divider);
+  vertical-align: middle;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-table-widget tbody tr:last-child > .kxed-table-widget-td {
+  border-bottom: 0;
+}
+
+.kxed-table-widget[data-striped="true"] tbody tr:nth-child(even) > .kxed-table-widget-td {
+  background: color-mix(in srgb, var(--kxed-subtle) 45%, var(--kxed-surface));
+}
+
+.kxed-table-widget tbody tr:hover > .kxed-table-widget-td {
+  background: color-mix(in srgb, var(--kxed-default-hover) 72%, var(--kxed-surface));
+}
+
+:is(.kxed-table-widget-th, .kxed-table-widget-td)[data-align="center"] {
+  text-align: center;
+}
+
+:is(.kxed-table-widget-th, .kxed-table-widget-td)[data-align="right"] {
+  text-align: end;
+}
+
+.kxed-table-widget-empty {
+  margin: 0;
+  padding: var(--kxed-space-5) var(--kxed-space-4);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  text-align: center;
 }

@@ -1,6 +1,6 @@
 /* 卡片按可用宽度自适应铺开；同一行卡片等高拉伸对齐，内部正文靠顶排列，消除参差底边。 */
 .kxed-widgets {
-  --kxed-widgets-track: 24rem;
+  --kxed-widgets-track: 26rem;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(var(--kxed-widgets-track), 100%), 1fr));
   align-items: stretch;

@@ -128,6 +128,7 @@ a.kxed-nav-item:hover {
   background: var(--kxed-primary-light);
   color: var(--kxed-primary-light-color);
   font-weight: var(--kxed-font-weight-medium);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kxed-primary) 14%, transparent);
 }
 
 .kxed-nav-item[data-kxed-active='true']:hover {
@@ -210,6 +211,10 @@ a.kxed-nav-item:hover {
 
 /* 桌面折叠只留图标列：图标按 12px 内边距落在 64px 栏正中，展开与折叠同一列，收窄途中不跳动；文字先淡出再被侧栏裁掉，展开时等宽度到位才淡入，仍留在可访问树里提供链接名称。 */
 @media (width > 48rem) {
+  .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-item {
+    transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out), color var(--kxed-duration-fast) var(--kxed-ease-out), padding-inline var(--kxed-duration-mid) var(--kxed-ease-out-quint);
+  }
+
   .kxed-panel[data-kxed-sidebar-ready='true'] .kxed-panel-sidebar .kxed-nav-item-label {
     transition: opacity var(--kxed-duration-fast) var(--kxed-ease-out);
   }
@@ -223,7 +228,7 @@ a.kxed-nav-item:hover {
     position: relative;
   }
 
-  /* 没有图标的条目展开时没有标记列，折叠后首字徽记宽度随字数变，只能整体居中，文字改为仅读屏可见。 */
+  /* 没有图标的条目展开时没有标记列，折叠后首字徽记随侧栏平滑淡入居中，文字改为仅读屏可见。 */
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar .kxed-nav-item:has(> .kxed-nav-initial) {
     justify-content: center;
     padding-inline: 0;
@@ -259,7 +264,7 @@ a.kxed-nav-item:hover {
     padding-inline-start: 0;
   }
 
-  /* 首字重复时徽记是两个字，宽度随字数放开，高度仍与图标同档。 */
+  /* 首字重复时徽记是两个字，宽度随字数放开，高度与图标同档，折叠时柔和淡入不跳帧。 */
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-initial {
     display: inline-flex;
     flex: 0 0 auto;
@@ -274,6 +279,20 @@ a.kxed-nav-item:hover {
     font-size: var(--kxed-font-size-xs);
     line-height: 1;
     font-weight: var(--kxed-font-weight-semibold);
+    opacity: 1;
+    scale: 1;
+    transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), scale var(--kxed-duration-mid) var(--kxed-ease-out);
+  }
+
+  @starting-style {
+    .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-initial {
+      opacity: 0;
+      scale: var(--kxed-motion-scale-from);
+    }
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item[data-kxed-active='true'] .kxed-nav-initial {
+    background: transparent;
   }
 
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-tooltip > .kxed-tooltip-panel {

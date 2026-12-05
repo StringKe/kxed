@@ -43,9 +43,26 @@
   color: var(--kxed-bright);
 }
 
+.kxed-fly .kxed-widgets {
+  --kxed-widgets-track: 26rem;
+  gap: var(--kxed-space-5);
+}
+
 .kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) {
   border-color: var(--kxed-divider);
+  padding: var(--kxed-space-5);
   box-shadow: var(--kxed-shadow-xs);
+}
+
+.kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) > .kxed-widget-header {
+  margin-inline: calc(-1 * var(--kxed-space-5));
+  margin-block-start: calc(-1 * var(--kxed-space-5));
+  padding: var(--kxed-space-3) var(--kxed-space-5);
+}
+
+.kxed-fly .kxed-widget:not(:has(> .kxed-widget-body > .kxed-stat-grid)) > .kxed-widget-footer {
+  margin-inline: calc(-1 * var(--kxed-space-5));
+  padding: var(--kxed-space-3) var(--kxed-space-5) 0;
 }
 
 .kxed-fly .kxed-widget-heading {
@@ -73,4 +90,8 @@
 
 .kxed-fly .kxed-button.kxed-color-default:not(.kxed-button-ghost) {
   box-shadow: var(--kxed-shadow-xs);
+}
+
+.kxed-fly .kxed-table-row-actions .kxed-button.kxed-color-default:not(.kxed-button-ghost) {
+  box-shadow: none;
 }

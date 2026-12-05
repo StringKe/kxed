@@ -12,6 +12,15 @@
   color: var(--kxed-placeholder);
 }
 
+/* 输入框与下拉悬停边框与聚焦光晕平滑过渡，错误态与禁用态保持自身边框色。 */
+:is(.kxed-input-wrap, .kxed-table-search, .kxed-options-search, .kxed-select-panel .kxed-select, :is(.kxed-field, .kxed-pagination-size) > .kxed-select) {
+  transition: border-color var(--kxed-duration-fast) var(--kxed-ease-out), box-shadow var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+:is(.kxed-input-wrap, .kxed-table-search, .kxed-options-search, .kxed-select-panel .kxed-select, :is(.kxed-field, .kxed-pagination-size) > .kxed-select):hover:not(:focus-within, :focus, :disabled, .kxed-field-invalid *) {
+  border-color: var(--kxed-border-hover);
+}
+
 .kxed-input-wrap:has(> :is(.kxed-input, .kxed-select, .kxed-textarea):disabled:not([data-kxed-readonly="true"])) {
   border-color: var(--kxed-disabled-border);
   background: var(--kxed-disabled);

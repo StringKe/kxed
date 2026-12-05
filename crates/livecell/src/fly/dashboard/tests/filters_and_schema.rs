@@ -146,6 +146,10 @@ async fn dashboard_global_filters_refresh_all_widgets_including_table_widget() {
     assert!(html.contains("acme:2026-01-01..2026-01-31"), "{html}");
     assert!(html.contains("acme-US"), "{html}");
     assert!(html.contains("$4200"), "{html}");
+    assert!(
+        html.contains("--kxed-widget-span:12"),
+        "TableWidget should default to full-width span: {html}"
+    );
 
     // 变更全局筛选：并发刷新全部卡片（StatWidget 与 TableWidget）。
     page.call(

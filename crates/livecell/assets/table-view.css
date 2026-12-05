@@ -117,7 +117,7 @@ button.kxed-table-tree-toggle:hover {
   position: sticky;
   top: 0;
   z-index: calc(var(--kxed-z-sticky) + 2);
-  background: var(--kxed-surface);
+  background: var(--kxed-table-head-bg);
 }
 
 /* Panel 里没有自己滚动区的表格，表头随页面滚动吸在顶栏下沿；窄屏表格自带横向滚动区，吸顶对页面滚动不起作用，不在此列。 */
@@ -126,7 +126,7 @@ button.kxed-table-tree-toggle:hover {
     position: sticky;
     top: var(--kxed-topbar-height);
     z-index: calc(var(--kxed-z-sticky) + 2);
-    background: var(--kxed-surface);
+    background: var(--kxed-table-head-bg);
   }
 }
 
