@@ -14,8 +14,8 @@ fn inv22_allowlist_ipv4_mapped_ipv6_cidr_matches_ipv4_and_mapped_ipv6() {
     let cidr_list = IpAllowlist::parse(&["::ffff:10.0.0.0/104".to_owned()]).unwrap();
     let v4: IpAddr = "10.0.0.5".parse().unwrap();
     let v4_mapped: IpAddr = "::ffff:10.0.0.5".parse().unwrap();
-    let outside_v4: IpAddr = "10.1.0.5".parse().unwrap();
-    let outside_mapped: IpAddr = "::ffff:10.1.0.5".parse().unwrap();
+    let outside_v4: IpAddr = "11.0.0.5".parse().unwrap();
+    let outside_mapped: IpAddr = "::ffff:11.0.0.5".parse().unwrap();
 
     assert!(cidr_list.allows(v4));
     assert!(cidr_list.allows(v4_mapped));
