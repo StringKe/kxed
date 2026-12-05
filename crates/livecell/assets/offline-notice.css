@@ -51,3 +51,38 @@
     bottom: calc(2 * var(--kxed-space-3) + var(--kxed-offline-notice-block-size));
   }
 }
+
+/* 正在编辑未保存表单时收到会话过期，改为底部浮动非阻断提示条，允许继续编辑、复制内容或稍后刷新。 */
+.kxed-expired-banner {
+  position: fixed;
+  z-index: var(--kxed-z-expired);
+  inset-inline: 0;
+  bottom: var(--kxed-space-5);
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--kxed-space-2);
+  inline-size: min(32rem, calc(100vw - 2 * var(--kxed-space-5)));
+  margin-inline: auto;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: var(--kxed-shadow-lg);
+  transition: opacity var(--kxed-duration-mid) var(--kxed-ease-out), translate var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+.kxed-expired-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+  margin-top: var(--kxed-space-1);
+}
+
+@starting-style {
+  .kxed-expired-banner {
+    opacity: 0;
+    translate: 0 var(--kxed-motion-shift);
+  }
+}

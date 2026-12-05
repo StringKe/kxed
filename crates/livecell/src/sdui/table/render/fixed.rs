@@ -206,7 +206,10 @@ fn sticky(
     }
     Sticky {
         classes,
-        style: vec![format!("{side}:calc({})", parts.join(" + "))],
+        style: vec![format!(
+            "{side}:var(--kxed-pin-offset, calc({}))",
+            parts.join(" + ")
+        )],
         pin: Some(pin),
     }
 }

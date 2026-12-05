@@ -159,9 +159,12 @@ async fn fixed_columns_stick_with_accumulated_offsets_inside_a_scrolling_region(
     assert!(page.contains("data-sticky-head"));
     assert!(page.contains("style=\"min-width:60rem\""));
     assert!(page.contains("x-bind:data-shadow-start=\"start\""));
-    assert!(page.contains("inset-inline-start:calc(var(--kxed-table-lead) * 1)"));
-    assert!(page.contains("inset-inline-start:calc(var(--kxed-table-lead) * 1 + 8rem)"));
-    assert!(page.contains("inset-inline-end:calc(0px)"));
+    assert!(page
+        .contains("inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * 1))"));
+    assert!(page.contains(
+        "inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * 1 + 8rem))"
+    ));
+    assert!(page.contains("inset-inline-end:var(--kxed-pin-offset, calc(0px))"));
     assert!(page.contains("kxed-table-fixed-start kxed-table-fixed-start-edge"));
     assert!(page.contains("kxed-table-lead kxed-table-fixed-start"));
 }
@@ -185,20 +188,24 @@ async fn end_fixed_columns_sit_beside_a_content_sized_actions_column() {
     assert!(!measured.contains("+ max-content"), "{measured}");
     assert!(!measured.contains("+ auto"), "{measured}");
     assert!(
-        measured.contains("inset-inline-end:calc(0px + var(--kxed-table-actions-width, 0px))"),
+        measured.contains(
+            "inset-inline-end:var(--kxed-pin-offset, calc(0px + var(--kxed-table-actions-width, 0px)))"
+        ),
         "{measured}"
     );
     assert!(measured.contains("x-bind:style=\"actions\""), "{measured}");
     assert!(measured.contains("data-kxed-table-actions"), "{measured}");
     assert!(measured.contains("width:max-content"), "{measured}");
     assert!(
-        measured.contains("inset-inline-start:calc(var(--kxed-table-lead) * 0)"),
+        measured.contains(
+            "inset-inline-start:var(--kxed-pin-offset, calc(var(--kxed-table-lead) * 0))"
+        ),
         "{measured}"
     );
 
     let declared = table("7rem");
     assert!(
-        declared.contains("inset-inline-end:calc(0px + 7rem)"),
+        declared.contains("inset-inline-end:var(--kxed-pin-offset, calc(0px + 7rem))"),
         "{declared}"
     );
     assert!(

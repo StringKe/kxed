@@ -197,6 +197,16 @@ export const tableGridPlugin: KxedPlugin = {
         suppressClickHandle = null
         return
       }
+      if (event.shiftKey) {
+        const sortLink = event.target.closest<HTMLAnchorElement>('a[data-kxed-multi-sort-url]')
+        const multiUrl = sortLink?.getAttribute('data-kxed-multi-sort-url')
+        if (sortLink && multiUrl) {
+          event.preventDefault()
+          event.stopPropagation()
+          window.location.assign(multiUrl)
+          return
+        }
+      }
       const selectAll = event.target.closest('.kxed-table-select-all')
       if (selectAll) {
         const table = selectAll.closest('table')
