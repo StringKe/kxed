@@ -88,12 +88,12 @@ mod tests {
         let tz = CronSchedule::daily_at(3, 15)
             .unwrap()
             .with_misfire(CronMisfire::Skip)
-            .with_overlap(CronOverlap::Forbid)
+            .with_overlap(CronOverlap::Skip)
             .with_timezone("Asia/Shanghai")
             .unwrap();
         assert_eq!(tz.misfire(), CronMisfire::Skip);
-        assert_eq!(tz.overlap(), CronOverlap::Forbid);
-        assert!(tz.expression().starts_with("CRON_TZ=Asia/Shanghai "));
+        assert_eq!(tz.overlap(), CronOverlap::Skip);
+        assert!(tz.persisted_expression().starts_with("CRON_TZ=Asia/Shanghai "));
         assert!(CronSchedule::daily_at(3, 15).unwrap().with_timezone("").is_err());
     }
 }
