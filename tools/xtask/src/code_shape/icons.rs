@@ -11,20 +11,13 @@ const SVG_ALLOWED_DIRS: &[&str] = &[
     "crates/livecell/src/sdui/widgets",
 ];
 
-/// 允许手写 SVG 的单文件：整页插画、空态、内置单测/fuzz 样例与示例占位缩略图生成器。
+/// 允许手写 SVG 的单文件：整页插画、空态、fuzz 样例、示例占位缩略图与文档站点独有图标。
 const SVG_ALLOWED_FILES: &[&str] = &[
     "crates/livecell/src/sdui/feedback/illustration.rs",
     "crates/livecell/src/sdui/feedback/empty.rs",
-    "crates/livecell/src/lint/access.rs",
     "crates/livecell/src/sdui/notification/fuzz.rs",
     "examples/full-admin/src/media.rs",
-];
-
-/// 临时白名单：待本轮并行图标迁移分支合入后由 coordinator 移除。
-const SVG_TEMP_ALLOWED_FILES: &[&str] = &[
-    "crates/livecell/src/sdui/fields/rich_text/toolbar.rs",
     "examples/site/src/layout/icons.rs",
-    "examples/site/src/library/render/code.rs",
 ];
 
 const SVG_PATTERNS: &[&str] = &["<svg", "HtmlElement::new(\"svg\")"];
@@ -47,7 +40,11 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
     }
     let mut failures = Vec::new();
     for (index, line) in lines.iter().enumerate() {
-        if line.trim_start().starts_with("//") {
+        let trimmed = line.trim_start();
+        if trimmed == "#[cfg(test)]" {
+            break;
+        }
+        if trimmed.starts_with("//") {
             continue;
         }
         let line_number = index + 1;
@@ -78,9 +75,6 @@ fn in_svg_scope(path: &Path) -> bool {
 fn is_svg_allowed(path: &Path) -> bool {
     SVG_ALLOWED_DIRS.iter().any(|dir| path.starts_with(dir))
         || SVG_ALLOWED_FILES.iter().any(|file| path == Path::new(file))
-        || SVG_TEMP_ALLOWED_FILES
-            .iter()
-            .any(|file| path == Path::new(file))
 }
 
 fn is_test_file(path: &Path) -> bool {

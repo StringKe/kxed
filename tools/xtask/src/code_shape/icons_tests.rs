@@ -43,12 +43,9 @@ fn allows_svg_in_allowlisted_paths_and_tests() {
         "crates/livecell/src/sdui/feedback/progress/svg.rs",
         "crates/livecell/src/sdui/feedback/progress/semi_circle.rs",
         "crates/livecell/src/sdui/widgets/svg.rs",
-        "crates/livecell/src/lint/access.rs",
         "crates/livecell/src/sdui/notification/fuzz.rs",
         "examples/full-admin/src/media.rs",
-        "crates/livecell/src/sdui/fields/rich_text/toolbar.rs",
         "examples/site/src/layout/icons.rs",
-        "examples/site/src/library/render/code.rs",
         "crates/livecell/src/sdui/actions/tests/chrome.rs",
         "crates/livecell/src/sdui/notification/tests.rs",
         "crates/livecell/src/sdui/table/column/boolean_tests.rs",
@@ -122,6 +119,18 @@ fn ignores_svg_and_bare_symbols_in_line_comments_and_non_rust_files() {
     assert!(icons::failures(
         Path::new("examples/site/assets/missing.svg"),
         &["<svg viewBox=\"0 0 10 10\"></svg>"]
+    )
+    .is_empty());
+    let inline_test = [
+        "pub fn ok() -> &'static str { \"ok\" }",
+        "#[cfg(test)]",
+        "mod tests {",
+        "    const S: &str = \"<svg></svg>\";",
+        "}",
+    ];
+    assert!(icons::failures(
+        Path::new("crates/livecell/src/notification.rs"),
+        &inline_test
     )
     .is_empty());
 }
