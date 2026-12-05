@@ -177,3 +177,15 @@ pub fn derive_rollup_slice(item: TokenStream) -> TokenStream {
 pub fn derive_rollup_measures(item: TokenStream) -> TokenStream {
     expand::rollup_measures(item)
 }
+
+/// 为 Fly 领域记录结构体生成主键提取（`#[fly(id)]`）、字段常量模块、`Map`/`Record` 双向映射及行投影辅助。
+#[proc_macro_derive(FlyRecord, attributes(fly))]
+pub fn derive_fly_record(item: TokenStream) -> TokenStream {
+    expand::fly_record(item)
+}
+
+/// 为 Fly 强类型表单结构体生成提交载荷反序列化、按字段名汇总 `FieldErrors` 与 `#[fly(trim)]` 去空白辅助。
+#[proc_macro_derive(FlyForm, attributes(fly))]
+pub fn derive_fly_form(item: TokenStream) -> TokenStream {
+    expand::fly_form(item)
+}

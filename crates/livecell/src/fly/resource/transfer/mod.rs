@@ -16,8 +16,9 @@ mod tests;
 pub use export::CsvDownload;
 pub(crate) use export::MAX_EXPORT_ROWS;
 pub use format::{
-    CsvExportFormat, CsvImportFormat, ExportColumn, ExportFormat, ExportSession, ImportErrorRow,
-    ImportFormat, TemplateColumn, TransferDownload, TransferFormats,
+    CsvExportFormat, CsvImportFormat, ExportColumn, ExportFormat, ExportSession,
+    ExportSheetPayload, ImportErrorRow, ImportFormat, TemplateColumn, TransferDownload,
+    TransferFormats,
 };
 pub(crate) use resource::{PanelGate, ResourceTransfer};
 

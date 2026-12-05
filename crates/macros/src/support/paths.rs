@@ -7,8 +7,13 @@ use syn::{Ident, LitStr};
 const FACADE_PACKAGE: &str = "kxed";
 const CORE_PACKAGE: &str = "kxed-core";
 const RUNTIME_PACKAGE: &str = "kxed-runtime";
-#[cfg(any(feature = "seaorm", feature = "settings", feature = "rollups"))]
+const LIVECELL_PACKAGE: &str = "kxed-livecell";
 const PLUGINS_PACKAGE: &str = "kxed-plugins";
+
+pub(crate) struct FlyPaths {
+    pub(crate) livecell: TokenStream2,
+    pub(crate) serde_json: TokenStream2,
+}
 
 pub(crate) struct CratePath {
     pub(crate) tokens: TokenStream2,
@@ -153,6 +158,45 @@ pub(crate) fn seaorm_path(name: &str) -> syn::Result<TokenStream2> {
 #[cfg(feature = "settings")]
 pub(crate) fn settings_path() -> syn::Result<TokenStream2> {
     plugin_path("settings", "#[derive(SettingsGroup)]")
+}
+
+/// 依次兼容 `kxed::plugins::livecell`、`kxed_livecell` 与 `kxed_plugins::livecell`。
+pub(crate) fn fly_paths(macro_label: &str) -> syn::Result<FlyPaths> {
+    let facade_error = match dependency_path(FACADE_PACKAGE) {
+        Ok(path) => {
+            let root = path.tokens;
+            return Ok(FlyPaths {
+                livecell: quote!(#root::plugins::livecell),
+                serde_json: quote!(#root::serde_json),
+            });
+        }
+        Err(error) => error,
+    };
+    let livecell_error = match dependency_path(LIVECELL_PACKAGE) {
+        Ok(path) => {
+            let root = path.tokens;
+            return Ok(FlyPaths {
+                livecell: root,
+                serde_json: quote!(::serde_json),
+            });
+        }
+        Err(error) => error,
+    };
+    match dependency_path(PLUGINS_PACKAGE) {
+        Ok(path) => {
+            let root = path.tokens;
+            Ok(FlyPaths {
+                livecell: quote!(#root::livecell),
+                serde_json: quote!(::serde_json),
+            })
+        }
+        Err(plugins_error) => Err(syn::Error::new(
+            Span::call_site(),
+            format!(
+                "{macro_label} requires kxed, {LIVECELL_PACKAGE}, or {PLUGINS_PACKAGE}: {facade_error}; {livecell_error}; {plugins_error}"
+            ),
+        )),
+    }
 }
 
 fn dependency_path(package: &'static str) -> Result<CratePath, proc_macro_crate::Error> {

@@ -19,6 +19,28 @@ pub struct ExportColumn {
     pub label: String,
 }
 
+/// 多 Sheet 同步导出的单张工作表载荷。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportSheetPayload {
+    pub name: String,
+    pub columns: Vec<ExportColumn>,
+    pub rows: Vec<Vec<String>>,
+}
+
+impl ExportSheetPayload {
+    pub fn new(
+        name: impl Into<String>,
+        columns: Vec<ExportColumn>,
+        rows: Vec<Vec<String>>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            columns,
+            rows,
+        }
+    }
+}
+
 /// 导入模板列的字段名、标签与是否必填。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TemplateColumn {
@@ -69,6 +91,26 @@ pub trait ExportFormat: Send + Sync {
         headers: &[String],
         rows: &[ImportErrorRow],
     ) -> Result<Vec<u8>, String>;
+
+    fn supports_multi_sheet(&self) -> bool {
+        false
+    }
+
+    fn export_multi_sheet(&self, sheets: &[ExportSheetPayload]) -> Result<Vec<u8>, String> {
+        let Some(first) = sheets.first() else {
+            return Err("multi-sheet export requires at least one sheet".to_owned());
+        };
+        if sheets.len() > 1 {
+            return Err(format!(
+                "export format `{}` does not support multiple sheets",
+                self.id()
+            ));
+        }
+        let (mut out, mut session) = self.begin(&first.name, &first.columns)?;
+        out.extend(session.write_rows(first.rows.clone())?);
+        out.extend(session.finish()?);
+        Ok(out)
+    }
 }
 
 /// 可插拔导入格式：按扩展名或文件魔数接管解析，返回统一的 [`Sheet`]。

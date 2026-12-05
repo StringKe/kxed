@@ -74,7 +74,7 @@ fn resolve_formats(context: &PluginRun) -> TransferFormats {
     if let Some(formats) = context.app_state().get::<TransferFormats>() {
         return (*formats).clone();
     }
-    #[cfg(feature = "spreadsheet-xlsx")]
+    #[cfg(feature = "spreadsheet")]
     {
         let config = context
             .app_state()
@@ -83,7 +83,7 @@ fn resolve_formats(context: &PluginRun) -> TransferFormats {
             .unwrap_or_default();
         crate::spreadsheet::fly_transfer_formats(&config)
     }
-    #[cfg(not(feature = "spreadsheet-xlsx"))]
+    #[cfg(not(feature = "spreadsheet"))]
     {
         TransferFormats::csv_only()
     }

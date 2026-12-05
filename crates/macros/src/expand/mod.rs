@@ -3,6 +3,7 @@ mod command;
 mod config_section;
 mod dispatch;
 mod events;
+mod fly;
 mod handles;
 mod procedure;
 mod resident;
@@ -22,6 +23,7 @@ pub(crate) use command::expand as command;
 pub(crate) use config_section::expand as config_section;
 pub(crate) use dispatch::expand as dispatch;
 pub(crate) use events::{expand_event as event, expand_on as on};
+pub(crate) use fly::{expand_form as fly_form, expand_record as fly_record};
 pub(crate) use handles::expand as handles;
 pub(crate) use procedure::{
     expand_mutation as mutation, expand_query as query, expand_subscription as subscription,

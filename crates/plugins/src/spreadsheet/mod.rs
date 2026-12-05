@@ -6,11 +6,8 @@ pub mod csv;
 mod ctx;
 mod error;
 pub mod export;
-#[cfg(all(feature = "spreadsheet-xlsx", feature = "livecell-fly"))]
-#[cfg_attr(
-    docsrs,
-    doc(cfg(all(feature = "spreadsheet-xlsx", feature = "livecell-fly")))
-)]
+#[cfg(feature = "livecell-fly")]
+#[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub mod fly;
 mod format;
 pub mod import;
@@ -50,7 +47,10 @@ pub use export::{CursorPage, ExportAuditEvent, ExportOptions, ExportSheet, Strea
     docsrs,
     doc(cfg(all(feature = "spreadsheet-xlsx", feature = "livecell-fly")))
 )]
-pub use fly::{fly_transfer_formats, XlsxExportFormat, XlsxImportFormat};
+pub use fly::XlsxImportFormat;
+#[cfg(feature = "livecell-fly")]
+#[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
+pub use fly::{fly_transfer_formats, MultiSheetExport, XlsxExportFormat};
 pub use format::{CellValue, RawRow, TabularFormat};
 pub use import::{
     run_import, BatchApplyOutcome, ImportMode, ImportOptions, ImportReport, ImportRowError,

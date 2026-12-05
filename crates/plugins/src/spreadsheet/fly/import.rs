@@ -1,0 +1,104 @@
+use super::XLSX_MIME;
+use crate::spreadsheet::xlsx::{XlsxOptions, XlsxReader};
+use crate::spreadsheet::{SpreadsheetConfig, SpreadsheetError};
+use kxed_livecell::fly::resource::transfer::sheet::{
+    Sheet, SheetError, SheetRow, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS,
+};
+use kxed_livecell::fly::resource::transfer::ImportFormat;
+use std::collections::BTreeSet;
+
+/// Fly 后台 XLSX/XLS/ODS 导入格式：内置 Zip Bomb 预检、列数上限与 1,000 行同步上限。
+#[derive(Clone, Debug)]
+pub struct XlsxImportFormat {
+    options: XlsxOptions,
+}
+
+impl Default for XlsxImportFormat {
+    fn default() -> Self {
+        Self::from_config(&SpreadsheetConfig::default())
+    }
+}
+
+impl XlsxImportFormat {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn from_config(config: &SpreadsheetConfig) -> Self {
+        let options = XlsxOptions::from_config(config)
+            .with_max_bytes(config.max_sync_bytes.min(MAX_IMPORT_BYTES))
+            .with_max_rows(config.max_sync_rows.min(MAX_IMPORT_ROWS));
+        Self { options }
+    }
+}
+
+impl ImportFormat for XlsxImportFormat {
+    fn id(&self) -> &'static str {
+        "xlsx"
+    }
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &[".xlsx", ".xls", ".ods"]
+    }
+
+    fn mime_types(&self) -> &'static [&'static str] {
+        &[XLSX_MIME]
+    }
+
+    fn accepts(&self, filename: Option<&str>, bytes: &[u8]) -> bool {
+        let is_workbook_magic = bytes.starts_with(b"PK\x03\x04")
+            || bytes.starts_with(b"PK\x05\x06")
+            || bytes.starts_with(b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1");
+        if is_workbook_magic {
+            return true;
+        }
+        filename.is_some_and(|name| {
+            let lower = name.to_ascii_lowercase();
+            lower.ends_with(".xlsx") || lower.ends_with(".xls") || lower.ends_with(".ods")
+        })
+    }
+
+    fn parse(&self, bytes: &[u8]) -> Result<Sheet, SheetError> {
+        let mut reader = XlsxReader::from_bytes(bytes, self.options.clone()).map_err(map_error)?;
+        let (raw_header, raw_rows) = reader.read_first_sheet().map_err(map_error)?;
+        let header = validate_headers(raw_header)?;
+        let rows = raw_rows
+            .into_iter()
+            .map(|row| SheetRow {
+                line: row.line,
+                cells: row.to_text_cells(),
+            })
+            .collect();
+        Ok(Sheet::new(header, rows))
+    }
+}
+
+fn validate_headers(raw: Vec<String>) -> Result<Vec<String>, SheetError> {
+    if raw.is_empty() {
+        return Err(SheetError::NoHeader);
+    }
+    let mut seen = BTreeSet::new();
+    let mut names = Vec::with_capacity(raw.len());
+    for cell in raw {
+        let trimmed = cell.trim();
+        if trimmed.is_empty() {
+            return Err(SheetError::BlankColumn);
+        }
+        if !seen.insert(trimmed.to_owned()) {
+            return Err(SheetError::DuplicateColumn(trimmed.to_owned()));
+        }
+        names.push(trimmed.to_owned());
+    }
+    Ok(names)
+}
+
+fn map_error(error: SpreadsheetError) -> SheetError {
+    match error {
+        SpreadsheetError::SyncLimitExceeded { .. } => SheetError::TooLarge,
+        SpreadsheetError::TooManyRows { .. } => SheetError::TooManyRows,
+        SpreadsheetError::EmptyHeader => SheetError::NoHeader,
+        SpreadsheetError::BlankHeaderColumn { .. } => SheetError::BlankColumn,
+        SpreadsheetError::DuplicateHeaderColumn { name } => SheetError::DuplicateColumn(name),
+        other => SheetError::Invalid(other.to_string()),
+    }
+}

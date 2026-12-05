@@ -1,6 +1,8 @@
 mod account_error;
 mod admin;
 mod api_tokens;
+#[allow(dead_code)]
+mod async_export;
 mod audit;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod audit_log;
@@ -30,6 +32,12 @@ mod two_factor;
 pub(crate) use account_error::account_error_of;
 pub use account_error::USERNAME_TAKEN_CODE;
 pub use admin::FlyAdmin;
+#[allow(unused_imports)]
+pub use async_export::{
+    AsyncExportAction, AsyncExportAuditEvent, AsyncExportHandle, AsyncExportJob,
+    AsyncExportNotifier, AsyncExportRunner, AsyncExportSink, AsyncExportStatus, FlyExportInbox,
+    MemoryExportSink, StoredExport,
+};
 pub use audit::FlyRecordAudit;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use audit_log::SeaOrmAuditLog;
