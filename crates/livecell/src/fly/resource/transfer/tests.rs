@@ -233,3 +233,82 @@ fn template_columns_reflect_required_and_optional_form_fields() {
         ]
     );
 }
+
+#[derive(Clone)]
+struct LabeledProducts;
+
+impl ResourceContract for LabeledProducts {
+    type Record = Value;
+    type Id = u64;
+
+    fn label() -> String {
+        "Product".to_owned()
+    }
+
+    fn form() -> Schema {
+        Schema::new()
+            .component(TextInput::make("title").label("商品名称"))
+            .component(TextInput::make("price").label("单价"))
+    }
+
+    fn table(state: &crate::sdui::TableState) -> crate::sdui::Table {
+        crate::sdui::Table::make(state)
+            .column(
+                crate::sdui::TextColumn::make("title")
+                    .label("商品名称")
+                    .sortable(),
+            )
+            .column(crate::sdui::TextColumn::make("price").label("单价"))
+    }
+
+    async fn access(&self, _: &Viewer, _: Option<&u64>) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
+    }
+
+    async fn list(&self, _: &Viewer, _: &TableQuery) -> Result<RecordPage, ResourceError> {
+        Ok(RecordPage::new(vec![crate::sdui::Record::new(
+            "1",
+            json!({"id": 1, "title": "咖啡", "price": "32"}),
+        )]))
+    }
+}
+
+#[tokio::test]
+async fn csv_export_preserves_chinese_column_labels_and_falls_back_when_empty() {
+    use super::format::CsvExportFormat;
+    use futures_util::StreamExt;
+
+    let download = super::export::run(
+        Arc::new(LabeledProducts),
+        LabeledProducts::routes(),
+        &request(None),
+        &TransferFormats::csv_only(),
+    )
+    .await
+    .expect("export products");
+    let bytes: Vec<u8> = download
+        .body
+        .map(|chunk| chunk.expect("chunk"))
+        .collect::<Vec<_>>()
+        .await
+        .concat();
+    let csv = String::from_utf8(bytes).expect("utf8 csv");
+    assert_eq!(csv, "\u{feff}商品名称,单价\n咖啡,32\n");
+
+    let (header, _) = CsvExportFormat
+        .begin(
+            "items",
+            &[
+                ExportColumn {
+                    name: "title".to_owned(),
+                    label: "商品名称".to_owned(),
+                },
+                ExportColumn {
+                    name: "sku".to_owned(),
+                    label: "   ".to_owned(),
+                },
+            ],
+        )
+        .expect("begin csv");
+    assert_eq!(String::from_utf8(header).unwrap(), "\u{feff}商品名称,sku\n");
+}

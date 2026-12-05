@@ -317,7 +317,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         let body = form::render(
             &ctx,
             FormView {
-                schema: R::form(),
+                schema: self.resource.edit_form(),
                 key: Some(self.version.form_key()),
                 submit,
                 cancel: Link::make(i18n::label(&ctx, &self.cancel_label), self.cancel_url())

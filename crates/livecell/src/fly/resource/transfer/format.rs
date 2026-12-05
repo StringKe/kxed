@@ -156,8 +156,17 @@ impl ExportFormat for CsvExportFormat {
         _sheet_name: &str,
         columns: &[ExportColumn],
     ) -> Result<(Vec<u8>, Box<dyn ExportSession>), String> {
-        let names: Vec<String> = columns.iter().map(|col| col.name.clone()).collect();
-        Ok((sheet::header_chunk(&names), Box::new(CsvExportSession)))
+        let headers: Vec<String> = columns
+            .iter()
+            .map(|col| {
+                if col.label.trim().is_empty() {
+                    col.name.clone()
+                } else {
+                    col.label.clone()
+                }
+            })
+            .collect();
+        Ok((sheet::header_chunk(&headers), Box::new(CsvExportSession)))
     }
 
     fn render_template(

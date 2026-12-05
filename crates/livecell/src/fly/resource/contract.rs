@@ -4,7 +4,9 @@ use super::action_slot;
 use super::procedures::{
     self as slots, not_implemented, slot_write, ResourceProcedures, Unimplemented,
 };
-use super::{ActionTarget, ResourceAccess, ResourceAction, ResourceError, ResourceRoutes};
+use super::{
+    ActionTarget, EmbeddedRelation, ResourceAccess, ResourceAction, ResourceError, ResourceRoutes,
+};
 use crate::sdui::infolist::Infolist;
 use crate::sdui::schema::{Dehydrator, Schema, Validator};
 use crate::sdui::table::{
@@ -96,29 +98,40 @@ pub trait ResourceContract: Send + Sync + 'static {
         None
     }
 
-    /// 新建与编辑共用的表单。要按操作分叉时读 `ClosureCtx::operation`。
+    /// 新建与编辑共用的表单。要按操作分叉时读 `ClosureCtx::operation`，或分别覆盖 `create_form` / `edit_form`。
     fn form() -> Schema;
+
+    /// 新建页表单，默认委托 `form()`。
+    fn create_form(&self) -> Schema {
+        Self::form()
+    }
+
+    /// 编辑页表单，默认委托 `form()`。
+    fn edit_form(&self) -> Schema {
+        Self::form()
+    }
+
+    /// 详情页下方的内嵌关联子表 Tab，默认空；`Panel::resource::<R>()` 构造 `ViewPage` 时自动挂载。
+    fn embedded_relations(&self) -> Vec<EmbeddedRelation<Self::Id>> {
+        Vec::new()
+    }
 
     /// 详情页的只读视图，求值根是这条记录。默认把 `form()` 的每个顶层字段列成一条文本 entry。
     fn infolist(record: &Value) -> Infolist {
         Infolist::from_schema(record.clone(), Self::form())
     }
-
     /// 详情页正文，求值根是这条记录。默认就是 `infolist()` 一张卡；内容分几块时返回由多个 `Section` 组成的 `Schema`，每块一张卡片。
     fn detail(record: &Value) -> Schema {
         Schema::new().component(Self::infolist(record))
     }
-
     /// 保存前的服务端校验，默认按 `form()` 派生：字段规则在服务端执行，不可见字段不校验。增减字段写成 `Validator::from_schema(Self::form()).field(&extra).without("name")`。
     fn validator() -> Validator {
         Validator::from_schema(Self::form())
     }
-
     /// 提交面转换，默认按 `form()` 派生：disabled 与不可见字段不进提交面，表单外的键一律丢弃，`create` 与 `update` 只收到表单字段。增减字段的写法同 `validator`。
     fn dehydrator() -> Dehydrator {
         Dehydrator::from_schema(Self::form())
     }
-
     /// 详情与编辑表单读的记录投影，默认只取 `key_field`、`version_field` 与 `form()` 的顶层字段，租户 ID、密码哈希这类其他列不进 store。详情要展示表单外的字段时自己实现。序列化失败是实现错误。
     fn record_value(record: &Self::Record) -> Value {
         let value = serde_json::to_value(record).unwrap_or_else(|error| {
@@ -134,7 +147,6 @@ pub trait ResourceContract: Send + Sync + 'static {
         }
         projected
     }
-
     /// 一条记录的身份；默认取 `record_value` 里 `key_field` 的文本再按 `FromStr` 解析，`key_field` 必须与 `Self::Id` 的文本形式一致。
     fn record_id(record: &Self::Record) -> Self::Id {
         let value = Self::record_value(record);
@@ -147,12 +159,14 @@ pub trait ResourceContract: Send + Sync + 'static {
             )
         })
     }
-
     /// 新建表单的初始值。它必须是纯函数：重挂会再执行一次。不是表单字段的键不会进入提交面。
     fn blank_form(&self) -> Value {
         Value::Object(Map::new())
     }
-
+    /// 按当前 viewer 生成新建表单初始值，默认委托 `blank_form()`。
+    fn blank_form_for(&self, _viewer: &Viewer) -> Value {
+        self.blank_form()
+    }
     /// 数据方法与动作改由 procedure 提供时返回槽位；同一个 Resource 要么返回槽位，要么手写，不混用。
     fn procedures() -> Option<ResourceProcedures> {
         None
@@ -260,13 +274,8 @@ pub trait ResourceContract: Send + Sync + 'static {
         _viewer: &Viewer,
         id: &Self::Id,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
-        slot_write::<Self>(
-            |procedures| procedures.delete,
-            "delete",
-            slots::id_input(id),
-        )
+        slot_write::<Self>(|p| p.delete, "delete", slots::id_input(id))
     }
-
     /// 回收站的一页：已软删除的记录，租户与行级条件同 `list`。`access(viewer, None)` 放行 `Restore` 时列表页顶部才有「回收站」切换。
     fn list_deleted(
         &self,
@@ -282,20 +291,14 @@ pub trait ResourceContract: Send + Sync + 'static {
             }
         }
     }
-
     /// 恢复一条已删除的记录。回收站每行经 `access(viewer, Some(id))` 裁决，放行 `Restore` 的行才能恢复，`access` 因此要能对已删除的 id 作答；写入本身仍须带租户与行级条件。`SeaOrmStore::restore` 是现成实现。
     fn restore(
         &self,
         _viewer: &Viewer,
         id: &Self::Id,
     ) -> impl Future<Output = Result<(), ResourceError>> + Send {
-        slot_write::<Self>(
-            |procedures| procedures.restore,
-            "restore",
-            slots::id_input(id),
-        )
+        slot_write::<Self>(|p| p.restore, "restore", slots::id_input(id))
     }
-
     fn actions() -> Vec<ResourceAction> {
         Vec::new()
     }

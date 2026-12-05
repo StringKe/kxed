@@ -1,6 +1,7 @@
 use super::bulk::{format_bulk_report, BulkReport};
 use super::procedure::{self, denied};
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
+use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::access::authorize_bounded;
 use crate::fly::resource::feedback::{add_field_errors, notify_error};
 use crate::fly::{ResourceContract, ResourceError, ResourceErrorKind};
@@ -93,9 +94,10 @@ impl ActionState {
         };
         let validator = action.submit_validator();
         let dehydrator = action.submit_dehydrator();
-        let Some(data) = form.submit(&validator, &dehydrator, ctx) else {
+        let Some(mut data) = form.submit(&validator, &dehydrator, ctx) else {
             return Ok(ActionOutcome::NoReload);
         };
+        PanelDefaults::current().normalize_json_text(&mut data);
         let called = resource
             .run_action(ctx.viewer(), &action.name, &target, &data)
             .await;
@@ -120,9 +122,10 @@ impl ActionState {
         let form = self.forms.get(key).filter(|_| granted).ok_or_else(denied)?;
         let validator = action.submit_validator();
         let dehydrator = action.submit_dehydrator();
-        let Some(data) = form.submit(&validator, &dehydrator, ctx) else {
+        let Some(mut data) = form.submit(&validator, &dehydrator, ctx) else {
             return Ok(ActionOutcome::NoReload);
         };
+        PanelDefaults::current().normalize_json_text(&mut data);
         let input = procedure::input(data, target);
         let procedures = ctx.procedures().map_err(|_| procedure::missing_runner())?;
         let called = procedures

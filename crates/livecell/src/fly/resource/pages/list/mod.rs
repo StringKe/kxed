@@ -8,9 +8,10 @@ mod tests;
 mod transfer;
 mod trash;
 
-use presentation::tree_defaults;
+use presentation::{merge_panel_defaults, tree_defaults};
 
 use super::runner_of;
+use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::procedures as slots;
@@ -19,7 +20,7 @@ use crate::fly::resource::{
     ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
 };
 use crate::sdui::table::{
-    FilterTabs, MemoryRecords, SortDirection, TableEvent, TableQuery, TableState,
+    FilterTabs, MemoryRecords, SortDirection, TableEvent, TableQuery, TableSort, TableState,
 };
 use crate::sdui::ProcedureRunner;
 use crate::sdui::{
@@ -45,6 +46,7 @@ pub enum RecordTarget {
 pub struct ListPage<R: ResourceContract> {
     resource: Arc<R>,
     routes: ResourceRoutes,
+    base_defaults: TableQuery,
     table: TableState,
     page: ResourcePage,
     default_title: bool,
@@ -75,14 +77,17 @@ impl<R: ResourceContract> ListPage<R> {
     /// 关联页面绑定父记录后的地址必须贯穿表格链接与后续导航。
     /// URL 与 wire 能驱动的查询维度取自 `R::table` 声明的列与筛选器，未展示的字段不能被拿来筛选、搜索或排序。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
+        let base_defaults = tree_defaults::<R>(R::table_defaults());
+        let effective = merge_panel_defaults(base_defaults.clone(), &PanelDefaults::current());
         let table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
-            .with_defaults(tree_defaults::<R>(R::table_defaults()));
+            .with_defaults(effective);
         let capabilities = R::table(&table).capabilities();
         let table = table.declare(capabilities);
         let page = ResourcePage::make(R::plural_label()).title(R::plural_label());
         Self {
             resource: Arc::new(resource),
             routes,
+            base_defaults,
             table,
             page,
             default_title: true,
@@ -105,12 +110,16 @@ impl<R: ResourceContract> ListPage<R> {
 
     /// 表格查询的初始值，必须在 mount 之前设好：URL 上的筛选值按它回解形状。
     pub fn defaults(mut self, defaults: TableQuery) -> Self {
-        self.table = self.table.with_defaults(tree_defaults::<R>(defaults));
+        self.base_defaults = tree_defaults::<R>(defaults);
+        let effective = merge_panel_defaults(self.base_defaults.clone(), &PanelDefaults::current());
+        self.table = self.table.with_defaults(effective);
         self
     }
 
     pub fn default_sort(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
-        self.table = self.table.default_sort(column, direction);
+        let sort = TableSort::new(column, direction);
+        self.base_defaults.set_sort(Some(sort.clone()));
+        self.table = self.table.default_sort(sort.column(), sort.direction());
         self
     }
 
@@ -248,6 +257,8 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     async fn mount(&mut self, ctx: &mut MountCtx<'_>) -> LiveResult {
+        let effective = merge_panel_defaults(self.base_defaults.clone(), &PanelDefaults::current());
+        self.table = self.table.clone().with_defaults(effective);
         self.init_tabs(ctx.viewer());
         let path = ctx.path().to_string();
         let query = ctx.query().map(str::to_string);

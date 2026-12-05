@@ -80,9 +80,9 @@ async fn export_writes_the_filtered_rows_the_viewer_may_view() {
     let notes = allowed(3);
     notes.set_record_access(2, ResourceAccess::none().allow(ResourceOperation::List));
     let text = exported(&notes, None).await;
-    assert_eq!(text, "\u{feff}title\nNote 1\nNote 3\n");
+    assert_eq!(text, "\u{feff}Title\nNote 1\nNote 3\n");
     let text = exported(&notes, Some("notes_s_title=3")).await;
-    assert_eq!(text, "\u{feff}title\nNote 3\n");
+    assert_eq!(text, "\u{feff}Title\nNote 3\n");
 }
 
 #[tokio::test]

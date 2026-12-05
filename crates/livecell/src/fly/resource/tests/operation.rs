@@ -213,3 +213,78 @@ async fn operation_action_maps_field_errors_and_supports_page_and_bulk_scopes() 
     assert!(matches!(anon, OperationOutcome::Failed(e) if e.kind() == ResourceErrorKind::Denied));
     assert_eq!(bulk_count.load(Ordering::Relaxed), 3);
 }
+
+#[tokio::test]
+async fn operation_preview_writes_confirm_state_and_completes_on_second_call() {
+    let executed = Arc::new(AtomicUsize::new(0));
+    let count = executed.clone();
+    let op = OperationAction::<u64>::record("void_invoice")
+        .success_notification("Voided")
+        .preview(|_| {
+            Box::pin(async {
+                Ok(OperationPreview::new("将作废 1 张发票")
+                    .affected_count(1)
+                    .detail("不可撤销")
+                    .confirm_token("tok-void-1"))
+            })
+        })
+        .handler(move |ctx| {
+            let count = count.clone();
+            Box::pin(async move {
+                assert_eq!(ctx.confirm_token(), Some("tok-void-1"));
+                count.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            })
+        });
+
+    let viewer = Viewer::authenticated("ops");
+    let mut first_ctx = EventCtx::new(&viewer);
+    let first = op
+        .execute_in_event(
+            &OperationRequest::record(viewer.clone(), 9, json!({})),
+            &mut first_ctx,
+        )
+        .await;
+    assert!(matches!(first, OperationOutcome::NeedsConfirmation(_)));
+    assert_eq!(executed.load(Ordering::Relaxed), 0);
+    let writes = first_ctx.take_field_writes();
+    let confirm_path = op.confirm_state_path(None);
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0].0, confirm_path);
+    assert_eq!(writes[0].1["pending"], json!(true));
+    assert_eq!(writes[0].1["confirm_token"], json!("tok-void-1"));
+    assert_eq!(writes[0].1["summary"], json!("将作废 1 张发票"));
+    let first_out = first_ctx.into_output();
+    assert_eq!(first_out.notifications.len(), 1);
+    assert_eq!(first_out.notifications[0].level, "info");
+    assert!(first_out.notifications[0]
+        .message
+        .contains("将作废 1 张发票"));
+    assert_eq!(first_out.dispatches.len(), 1);
+    assert_eq!(first_out.dispatches[0].name, "$operation.confirm");
+
+    // 二次携带 field_store 里的确认态与 confirm_token 自动放行并清空确认态。
+    let mut second_ctx = EventCtx::new(&viewer);
+    second_ctx.set_fields(Some((
+        Arc::new(json!({
+            "$operation": {
+                "void_invoice": {
+                    "confirm": writes[0].1.clone()
+                }
+            }
+        })),
+        Arc::new(Default::default()),
+    )));
+    let second = op
+        .execute_in_event(
+            &OperationRequest::record(viewer.clone(), 9, json!({"confirm_token": "tok-void-1"})),
+            &mut second_ctx,
+        )
+        .await;
+    assert_eq!(second, OperationOutcome::Succeeded);
+    assert_eq!(executed.load(Ordering::Relaxed), 1);
+    let cleared = second_ctx.take_field_writes();
+    assert_eq!(cleared, vec![(confirm_path, serde_json::Value::Null)]);
+    let second_out = second_ctx.into_output();
+    assert_eq!(second_out.notifications[0].level, "success");
+}

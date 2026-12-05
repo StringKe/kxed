@@ -1,6 +1,13 @@
 //! 顶栏时区切换器配置与会话存储：支持置顶常用时区、事件切换与持久化。
 
+#[path = "clock.rs"]
+mod clock;
+
+pub use clock::format_clock_hm_for_tz;
+
 use super::{ViewerTimezone, ACTION_SET_TIMEZONE, TIMEZONE_COOKIE};
+use crate::asset::{AssetSource, Script, ScriptOrder};
+use crate::elements::{HtmlSpan, ToHtml};
 use crate::fly::i18n;
 use crate::fly::panel::defaults::PanelDefaults;
 use crate::sdui::panel::{TimezoneChoice, TimezoneSwitch};
@@ -207,6 +214,10 @@ impl TimezoneSwitcher {
         Some(tz)
     }
 
+    pub fn set_cookie_header(&self, timezone: &ViewerTimezone) -> String {
+        timezone.set_cookie_header_named(&self.cookie_name)
+    }
+
     pub(in crate::fly::panel) fn render(
         &self,
         ctx: &RenderCtx<'_>,
@@ -227,9 +238,35 @@ impl TimezoneSwitcher {
             .cookie_name(&self.cookie_name)
             .aria_label(aria);
         if self.show_clock {
-            switch = switch.clock_text(ViewerTimezone::format_clock_hm(SystemTime::now()));
+            switch = switch.clock_text(format_clock_hm_for_tz(SystemTime::now(), current.as_str()));
         }
-        ctx.render(switch)
+        let cookie_marker = HtmlSpan::new()
+            .attr("hidden", "")
+            .data("kxed-tz-set-cookie", self.set_cookie_header(current))
+            .to_html();
+        Html::fragment([ctx.render(switch), cookie_marker]).script(timezone_cookie_script())
+    }
+}
+
+const TIMEZONE_COOKIE_PATH: &str = "fly/timezone-cookie.js";
+const TIMEZONE_COOKIE_JS: &str = r#"(function(){if(window.__kxedTzCookieHook)return;window.__kxedTzCookieHook=true;function write(el){var v=el&&el.getAttribute('data-kxed-tz-set-cookie');if(v){document.cookie=v;}}document.addEventListener('click',function(e){var btn=e.target&&e.target.closest&&e.target.closest('[data-kxed-timezone-option]');if(!btn)return;var root=btn.closest('[data-kxed-tz-cookie]');var name=(root&&root.getAttribute('data-kxed-tz-cookie'))||'kxed_tz';var tz=btn.getAttribute('data-kxed-timezone-option');if(tz){document.cookie=encodeURIComponent(name)+'='+encodeURIComponent(tz)+'; Path=/; Max-Age=31536000; SameSite=Lax';}});var obs=new MutationObserver(function(){document.querySelectorAll('[data-kxed-tz-set-cookie]').forEach(write);});if(document.documentElement){obs.observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['data-kxed-tz-set-cookie']});}})();"#;
+
+inventory::submit! {
+    crate::__private::CompiledAsset {
+        logical_path: TIMEZONE_COOKIE_PATH,
+        content: TIMEZONE_COOKIE_JS,
+    }
+}
+
+fn timezone_cookie_script() -> Script {
+    Script {
+        source: AssetSource::File {
+            logical_path: TIMEZONE_COOKIE_PATH,
+            content: TIMEZONE_COOKIE_JS,
+        },
+        defer: true,
+        module: false,
+        order: ScriptOrder::Application,
     }
 }
 
@@ -251,5 +288,24 @@ impl crate::fly::panel::Panel {
     pub fn timezone_switcher(mut self, switcher: TimezoneSwitcher) -> Self {
         self.shared.timezone_switcher = Some(switcher);
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TimezoneSwitcher, ViewerTimezone, TIMEZONE_COOKIE_PATH};
+    use crate::sdui::RenderCtx;
+
+    #[test]
+    fn render_includes_cookie_marker_and_script_hook() {
+        let switcher = TimezoneSwitcher::new();
+        let tz = ViewerTimezone::new("Asia/Shanghai").unwrap();
+        let html = switcher.render(&RenderCtx::new("p", 0), &tz);
+        assert!(html.assets().file(TIMEZONE_COOKIE_PATH).is_some());
+        let rendered = html.into_string();
+        assert!(
+            rendered.contains("data-kxed-tz-set-cookie=\"kxed_tz=Asia%2FShanghai"),
+            "{rendered}"
+        );
     }
 }

@@ -86,16 +86,16 @@ async fn exported(subject: &str, query: Option<&str>) -> String {
 
 #[tokio::test]
 async fn export_leaves_out_the_columns_hidden_from_this_viewer_even_when_the_url_names_them() {
-    assert_eq!(exported("clerk", None).await, "\u{feff}name,note\nAda,ok\n");
+    assert_eq!(exported("clerk", None).await, "\u{feff}Name,Note\nAda,ok\n");
     assert_eq!(
         exported("boss", None).await,
-        "\u{feff}name,salary,note\nAda,900,ok\n"
+        "\u{feff}Name,Salary,Note\nAda,900,ok\n"
     );
     let named = Some("payroll_cols=name,salary,internal");
-    assert_eq!(exported("clerk", named).await, "\u{feff}name\nAda\n");
+    assert_eq!(exported("clerk", named).await, "\u{feff}Name\nAda\n");
     assert_eq!(
         exported("boss", named).await,
-        "\u{feff}name,salary\nAda,900\n"
+        "\u{feff}Name,Salary\nAda,900\n"
     );
 }
 

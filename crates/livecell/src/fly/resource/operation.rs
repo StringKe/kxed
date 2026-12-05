@@ -1,5 +1,6 @@
 //! 统一业务操作契约组合器：权限校验、可选 R2 干跑影响摘要二次确认、幂等键传递、字段错误回填、Actor 审计回调与 Toast 反馈。
 
+use super::operation_types::{format_preview_message, resolve_confirmed_request};
 pub use super::operation_types::{
     OperationAuditEvent, OperationCtx, OperationOutcome, OperationPreview, OperationRequest,
 };
@@ -224,18 +225,41 @@ impl<I: Clone + Send + Sync + 'static> OperationAction<I> {
         }
     }
 
-    /// 在 Livecell 事件上下文中执行操作，自动完成字段错误回填与成功/失败 Toast 通知。
+    /// 确认预览状态写入 `EventCtx` field store 的路径。
+    pub fn confirm_state_path(&self, modal_key: Option<&str>) -> String {
+        match modal_key {
+            Some(key) => modal_field(key, "$confirm"),
+            None => format!("$operation.{}.confirm", self.action.name()),
+        }
+    }
+
+    /// 在 Livecell 事件上下文中执行操作，自动完成干跑确认态写入、二次确认执行、字段错误回填与 Toast 通知。
     pub async fn execute_in_event(
         &self,
         request: &OperationRequest<I>,
         ctx: &mut EventCtx<'_>,
     ) -> OperationOutcome {
-        let outcome = self.execute(request).await;
+        let confirm_path = self.confirm_state_path(request.modal_key.as_deref());
+        let effective = resolve_confirmed_request(request, ctx.field_store(), &confirm_path);
+        let outcome = self.execute(&effective).await;
         match &outcome {
             OperationOutcome::Succeeded => {
+                ctx.write_field(confirm_path, Value::Null);
                 ctx.notify("success", self.action.success_text(&*ctx));
             }
-            OperationOutcome::NeedsConfirmation(_) => {}
+            OperationOutcome::NeedsConfirmation(preview) => {
+                let payload = serde_json::json!({
+                    "action": self.action.name(),
+                    "summary": preview.summary,
+                    "affected_count": preview.affected_count,
+                    "details": preview.details,
+                    "confirm_token": preview.confirm_token,
+                    "pending": true,
+                });
+                ctx.write_field(confirm_path, payload.clone());
+                ctx.dispatch("$operation.confirm", [payload]);
+                ctx.notify("info", format_preview_message(preview));
+            }
             OperationOutcome::Failed(error) => {
                 write_error_to_event(ctx, error, request.modal_key.as_deref());
             }

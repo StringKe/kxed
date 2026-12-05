@@ -3,6 +3,7 @@
 use super::form::{self, FormView};
 use super::runner_of;
 use crate::fly::i18n;
+use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::{back_link, failure_view, form_write_error, notify_error};
 use crate::fly::resource::{
     access::authorize,
@@ -131,9 +132,10 @@ impl<R: ResourceContract> CreatePage<R> {
         self.form_error = None;
         let validator = R::validator();
         let dehydrator = R::dehydrator();
-        let Some(data) = self.form.submit(&validator, &dehydrator, ctx) else {
+        let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
             return;
         };
+        PanelDefaults::current().normalize_json_text(&mut data);
         let outcome = self.resource.create(ctx.viewer(), &data).await;
         match outcome {
             Ok(id) => {
@@ -197,7 +199,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             self.error = Some(error);
             return super::mount_outcome(ctx, self.error.as_ref());
         }
-        let blank = self.resource.blank_form();
+        let blank = self.resource.blank_form_for(ctx.viewer());
         let prepared = self.resource.mount_form(ctx.viewer(), reason, blank).await;
         match prepared {
             Ok(form) => self.form.fill(form),
@@ -300,7 +302,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         let body = form::render(
             &ctx,
             FormView {
-                schema: R::form(),
+                schema: self.resource.create_form(),
                 key: None,
                 submit: Button::make(i18n::label(&ctx, &self.submit_label))
                     .action(ACTION_SAVE)

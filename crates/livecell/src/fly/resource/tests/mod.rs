@@ -15,6 +15,7 @@ mod import_rows;
 mod inline_edit;
 mod last_page;
 mod operation;
+mod p0_wiring;
 mod pages;
 mod procedure_actions;
 mod procedure_checks;

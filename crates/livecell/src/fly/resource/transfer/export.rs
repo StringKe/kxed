@@ -1,6 +1,9 @@
 //! 导出：按列表页同一份 `TableState` 声明解出筛选、排序与搜索，逐页经 `list` 取数，每行再按 `access(viewer, Some(id))`
 //! 要求 `View`，没放行的行不写出。通过可插拔 [`ExportFormat`] 按 `?format=` 切换 CSV/XLSX 等格式。
 
+#[path = "export_labels.rs"]
+mod export_labels;
+
 use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
 use super::sheet;
 use super::TransferRequest;
@@ -57,7 +60,14 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     let mut state = state.declare(capabilities);
     state.read_location(&routes.index(), request.query.as_deref());
     // 列与列表页同一个判定：按这个 viewer 求值每列的 `visible`，URL 的列选择只能在可见列里挑。
-    let columns = Arc::new(R::table(&state).visible_column_names(&request.viewer));
+    let table = R::table(&state);
+    let columns = Arc::new(table.visible_column_names(&request.viewer));
+    let labels = export_labels::visible_column_labels(
+        &table,
+        &request.viewer,
+        &request.language,
+        columns.len(),
+    );
     let mut query = state.query().clone();
     query.set_per_page(MAX_PER_PAGE);
     match query.uses_cursor() {
@@ -73,9 +83,19 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     }
     let export_columns: Vec<ExportColumn> = columns
         .iter()
-        .map(|name| ExportColumn {
-            name: name.clone(),
-            label: name.clone(),
+        .enumerate()
+        .map(|(index, name)| {
+            let label = labels
+                .get(index)
+                .map(String::as_str)
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+                .unwrap_or(name.as_str())
+                .to_owned();
+            ExportColumn {
+                name: name.clone(),
+                label,
+            }
         })
         .collect();
     let (head_chunk, session) = format

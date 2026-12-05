@@ -2,6 +2,7 @@
 
 use super::EditPage;
 use crate::fly::i18n;
+use crate::fly::panel::PanelDefaults;
 use crate::fly::resource::feedback::form_write_error;
 use crate::fly::resource::{ResourceContract, ResourceError, ResourceOperation};
 use crate::sdui::{EventCtx, MountReason};
@@ -28,6 +29,7 @@ impl<R: ResourceContract> EditPage<R> {
         let Some(mut data) = self.form.submit(&validator, &dehydrator, ctx) else {
             return;
         };
+        PanelDefaults::current().normalize_json_text(&mut data);
         let version = R::version_field();
         if let (Some(field), Value::Object(fields)) = (version, &mut data) {
             fields.insert(field.to_owned(), self.version.expected().clone());

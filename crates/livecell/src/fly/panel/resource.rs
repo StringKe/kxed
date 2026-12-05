@@ -111,7 +111,12 @@ impl Panel {
                         PageKind::Create => {
                             ComponentBox::new(CreatePage::with_routes(resource, bound))
                         }
-                        PageKind::View => ComponentBox::new(ViewPage::with_routes(resource, bound)),
+                        PageKind::View => {
+                            let relations = resource.embedded_relations();
+                            ComponentBox::new(
+                                ViewPage::with_routes(resource, bound).relations(relations),
+                            )
+                        }
                         PageKind::Edit => ComponentBox::new(EditPage::with_routes(resource, bound)),
                     })
                 }),
