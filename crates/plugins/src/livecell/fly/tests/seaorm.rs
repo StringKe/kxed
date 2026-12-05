@@ -255,3 +255,37 @@ async fn a_failing_panels_callback_fails_start_and_rolls_the_accounts_back() {
         "rollback uninstalls the account routes"
     );
 }
+
+#[tokio::test]
+async fn auto_migrate_publishes_fly_account_and_audit_migrations_without_explicit_migrator() {
+    use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
+
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .plugin(SeaOrmPlugin::new().with_auto_migrate(MigrationLock::new("fly.auto_migrate")))
+        .plugin(plugin().with_audit_log())
+        .boot()
+        .await
+        .expect("FlyDatabaseAccountPlugin must auto-publish account and audit migrations");
+
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    admin.create_tenant("acme", "Acme").await.unwrap();
+    let user = admin
+        .create_user(NewAccount {
+            username: "auto-migrated",
+            display_name: "Auto",
+            password: PASSWORD,
+        })
+        .await
+        .unwrap();
+    admin.add_member(user, "acme", "admin").await.unwrap();
+
+    let db = running.require_state::<DatabaseConnection>().unwrap();
+    db.execute_unprepared("SELECT COUNT(*) FROM kxed_audit_log")
+        .await
+        .expect("with_audit_log must auto-publish kxed_audit_log migration");
+
+    running.shutdown().await.unwrap();
+}

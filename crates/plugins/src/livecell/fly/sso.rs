@@ -36,7 +36,7 @@ pub struct FlySsoConfig {
     pub login_url: Option<String>,
     /// 允许作为 `next` 跨站回跳目标的主机白名单（支持精确主机名或 `*.example.com` 子域通配）。
     pub allowed_redirect_hosts: Vec<String>,
-    /// 跨应用共享 AEAD Cookie-Session / 签名密钥（Base64，>= 32 字节），与各应用 `app.key` 解耦；兼容别名 `cookie_key`。
+    /// 跨应用共享 AEAD Cookie-Session / 签名密钥（标准 Base64，>= 64 字节，与 `app.key` 同格式），与各应用 `app.key` 解耦；兼容别名 `cookie_key`。
     #[serde(alias = "cookie_key")]
     pub shared_key: Option<SecretString>,
     /// 是否启用无状态自包含 AEAD 签名 Cookie SSO：子应用无需共享 Hub 数据库或 Redis，直接验签构建 `Viewer` 与 `ViewerProfile`。
@@ -169,13 +169,9 @@ impl FlySsoConfig {
             }
         }
         if let Some(key) = &self.shared_key {
-            AppKey::from_base64(key.expose_secret()).map_err(|_| {
-                invalid("sso.shared_key must be valid base64 encoding at least 32 bytes")
-            })?;
+            AppKey::from_base64(key.expose_secret()).map_err(|_| invalid("sso.shared_key must be valid base64 encoding at least 64 bytes (high-entropy, same format as app.key)"))?;
         } else if self.stateless {
-            return Err(invalid(
-                "sso.stateless requires sso.shared_key (or sso.cookie_key) with at least 32 bytes base64",
-            ));
+            return Err(invalid("sso.stateless requires sso.shared_key (or sso.cookie_key) with at least 64 bytes base64"));
         }
         if self.stateless_ttl_secs == Some(0) {
             return Err(invalid("sso.stateless_ttl_secs must be greater than 0"));

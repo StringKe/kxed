@@ -1106,7 +1106,7 @@ cookie_domain = ".example.com"    # 同根域共享；同域反代下留空走 h
 session_namespace = "corp_sso"    # 方案 B：共享 Redis / Valkey 时统一命名空间与键前缀
 login_url = "https://hub.example.com/account/login" # 子站未登录时 302 跳转总台并附带校验后的 next
 allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
-shared_key = "base64:..."         # AEAD 加密共享密钥（>= 32 字节，别名 cookie_key），与各应用 app.key 解耦
+shared_key = "base64:..."         # AEAD 加密共享密钥（标准 Base64，>= 64 字节，与 app.key 同格式，别名 cookie_key），与各应用 app.key 解耦
 ```
 
 多应用使用 `FlyAccountPlugin::seaorm` 时，为避免被迫共用同一个业务数据库，提供两种免同库一等方案：

@@ -202,6 +202,8 @@ impl Plugin for FlyDatabaseAccountPlugin {
         declaration.publish(super::public_paths::login_page(self.accounts()));
         self.routes.publish_sso_surface(declaration);
         FlyAccountPlugin::declare_after_security(declaration);
+        #[cfg(feature = "seaorm-migration")]
+        seaorm::publish_migrations(declaration, self.builds_service, self.export_audit || self.audit_log);
     }
 
     fn routes(

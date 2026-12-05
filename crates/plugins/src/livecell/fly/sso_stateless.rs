@@ -165,10 +165,12 @@ impl StatelessSsoRuntime {
         default_ttl: Duration,
     ) -> Result<Self, String> {
         let key = sso.shared_key.as_ref().ok_or_else(|| {
-            "sso.stateless requires sso.shared_key (or sso.cookie_key)".to_owned()
+            "sso.stateless requires sso.shared_key (or sso.cookie_key) with at least 64 bytes base64"
+                .to_owned()
         })?;
         let app_key = AppKey::from_base64(key.expose_secret()).map_err(|_| {
-            "sso.shared_key must be valid base64 encoding at least 32 bytes".to_owned()
+            "sso.shared_key must be valid base64 encoding at least 64 bytes (high-entropy, same format as app.key)"
+                .to_owned()
         })?;
         let ttl = sso
             .stateless_ttl_secs

@@ -65,11 +65,29 @@ impl FlyPanels {
 }
 
 impl FlyAccountPlugin {
-    /// 用 SeaORM 账户表接好登录、两步验证、租户切换、数据库 session 与成员角色授权；依赖 `SeaOrmPlugin`，账户表的迁移由应用排进 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`。`base` 与 `home` 及其错误同 [`FlyAccounts::new`]。
+    /// 用 SeaORM 账户表接好登录、两步验证、租户切换、数据库 session 与成员角色授权；依赖 `SeaOrmPlugin`，并自动发布账户表 `PluginMigrations` 供 `SeaOrmPlugin` 聚合迁移。`base` 与 `home` 及其错误同 [`FlyAccounts::new`]。
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
     pub fn seaorm(base: &str, home: &str) -> Result<FlyDatabaseAccountPlugin, PluginError> {
         let accounts = Arc::new(FlyAccounts::deferred(base, home)?);
         Ok(FlyDatabaseAccountPlugin::new(Self::new(accounts), true))
+    }
+}
+
+#[cfg(feature = "seaorm-migration")]
+pub(super) fn publish_migrations(
+    declaration: &mut kxed_core::plugin::PluginDeclaration,
+    builds_service: bool,
+    audit: bool,
+) {
+    if builds_service {
+        declaration.publish(crate::seaorm::PluginMigrations::new(
+            "fly_accounts",
+            crate::seaorm::PRIORITY_ACCOUNTS,
+            SeaOrmAccountService::migrations,
+        ));
+    }
+    if audit {
+        declaration.publish(crate::seaorm::PluginMigrations::audit("fly_accounts"));
     }
 }
 

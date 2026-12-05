@@ -126,7 +126,7 @@ impl FlyStatelessSpokePlugin {
         }
         if sso.shared_key.is_none() {
             return Err(PluginError::config(
-                "FlyAccountPlugin::stateless_spoke requires sso.shared_key (base64 >= 32 bytes)",
+                "FlyAccountPlugin::stateless_spoke requires sso.shared_key (base64 >= 64 bytes)",
             ));
         }
         if sso

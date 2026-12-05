@@ -81,15 +81,88 @@ fn sso_config_validation_rejects_invalid_inputs() {
         .with_stateless(true)
         .validate()
         .is_err());
-    assert!(FlySsoConfig::enabled()
+    let valid_64b_key = SecretString::from(base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        std::array::from_fn::<u8, 64, _>(|i| (i as u8).wrapping_mul(37).wrapping_add(13)),
+    ));
+    let ttl_err = FlySsoConfig::enabled()
         .with_stateless(true)
-        .with_cookie_key(SecretString::from(base64::Engine::encode(
-            &base64::engine::general_purpose::STANDARD,
-            [7u8; 32]
-        ),))
+        .with_cookie_key(valid_64b_key)
         .with_stateless_ttl(std::time::Duration::ZERO)
         .validate()
-        .is_err());
+        .unwrap_err()
+        .to_string();
+    assert!(ttl_err.contains("stateless_ttl_secs"), "{ttl_err}");
+}
+
+#[test]
+fn sso_shared_key_requires_at_least_64_bytes_base64() {
+    use crate::livecell::fly::sso_stateless::StatelessSsoRuntime;
+    use kxed_core::GuardName;
+    use std::time::Duration;
+
+    let encode = |len: usize| {
+        let bytes: Vec<u8> = (0..len)
+            .map(|i| (i as u8).wrapping_mul(37).wrapping_add(13))
+            .collect();
+        base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes)
+    };
+
+    let missing_err = FlySsoConfig::enabled()
+        .with_stateless(true)
+        .validate()
+        .unwrap_err()
+        .to_string();
+    assert!(missing_err.contains("at least 64 bytes"), "{missing_err}");
+    assert!(!missing_err.contains("32 bytes"), "{missing_err}");
+
+    for len in [32usize, 48usize] {
+        let key = SecretString::from(encode(len));
+        let sso = FlySsoConfig::enabled()
+            .with_stateless(true)
+            .with_shared_key(key);
+        let config_err = sso.validate().unwrap_err().to_string();
+        assert!(
+            config_err.contains("at least 64 bytes"),
+            "len={len}: {config_err}"
+        );
+        assert!(
+            !config_err.contains("32 bytes"),
+            "len={len}: {config_err}"
+        );
+
+        let runtime_err = StatelessSsoRuntime::from_config(
+            &sso,
+            GuardName::new("web").unwrap(),
+            false,
+            Duration::from_secs(3600),
+        )
+        .err()
+        .expect("short key must be rejected");
+        assert!(
+            runtime_err.contains("at least 64 bytes"),
+            "len={len}: {runtime_err}"
+        );
+        assert!(
+            !runtime_err.contains("32 bytes"),
+            "len={len}: {runtime_err}"
+        );
+    }
+
+    let raw_64 = encode(64);
+    for formatted in [raw_64.clone(), format!("base64:{raw_64}")] {
+        let sso = FlySsoConfig::enabled()
+            .with_stateless(true)
+            .with_shared_key(SecretString::from(formatted));
+        sso.validate().expect("64-byte base64 key must pass validate");
+        StatelessSsoRuntime::from_config(
+            &sso,
+            GuardName::new("web").unwrap(),
+            false,
+            Duration::from_secs(3600),
+        )
+        .expect("64-byte base64 key must pass StatelessSsoRuntime::from_config");
+    }
 }
 
 #[test]

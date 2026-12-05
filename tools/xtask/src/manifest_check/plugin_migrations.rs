@@ -28,7 +28,7 @@ pub(crate) fn violations(plugin_sources: &BTreeMap<String, String>) -> Vec<Strin
     found
 }
 
-/// 扫描 `crates/plugins/src/<plugin>` 下所有非测试 `.rs` 文件并核对迁移注册完整性。
+/// 扫描 `crates/plugins/src/<plugin>`（以及若存在的同名底包 `crates/<plugin>/src`，如 `crates/livecell/src`）下所有非测试 `.rs` 文件并核对迁移注册完整性。
 pub(crate) fn workspace_violations(root: &Path) -> Vec<String> {
     let plugins_dir = root.join("crates/plugins/src");
     let Ok(entries) = std::fs::read_dir(&plugins_dir) else {
@@ -45,6 +45,10 @@ pub(crate) fn workspace_violations(root: &Path) -> Vec<String> {
         };
         let mut combined = String::new();
         collect_prod_rs(&path, &mut combined);
+        let companion_crate_src = root.join("crates").join(name).join("src");
+        if companion_crate_src.is_dir() {
+            collect_prod_rs(&companion_crate_src, &mut combined);
+        }
         sources.insert(name.to_owned(), combined);
     }
     violations(&sources)
@@ -96,5 +100,34 @@ mod tests {
         let found = violations(&sources);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].contains("crates/plugins/src/audit"), "{found:?}");
+    }
+
+    #[test]
+    fn scans_companion_crate_migrations_for_plugin_wrapper() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path();
+        std::fs::create_dir_all(root.join("crates/plugins/src/livecell/fly")).unwrap();
+        std::fs::create_dir_all(root.join("crates/livecell/src/fly/seaorm")).unwrap();
+        std::fs::write(
+            root.join("crates/livecell/src/fly/seaorm/migration.rs"),
+            "impl MigrationTrait for AccountTables {}",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("crates/plugins/src/livecell/fly/database.rs"),
+            "impl Plugin for FlyDatabaseAccountPlugin { fn declare(&self, _: &mut PluginDeclaration) {} }",
+        )
+        .unwrap();
+
+        let found = super::workspace_violations(root);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].contains("crates/plugins/src/livecell"), "{found:?}");
+
+        std::fs::write(
+            root.join("crates/plugins/src/livecell/fly/database.rs"),
+            "impl Plugin for FlyDatabaseAccountPlugin { fn declare(&self, d: &mut PluginDeclaration) { d.publish(PluginMigrations::new(\"fly_accounts\", 20, m)); } }",
+        )
+        .unwrap();
+        assert!(super::workspace_violations(root).is_empty());
     }
 }
