@@ -7,24 +7,29 @@ use kxed_core::SecretString;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-/// INV-22 反例：`IpAllowlist::parse` 未将 IPv4-mapped IPv6 CIDR 规范化为 IPv4 CIDR，
-/// 而 `allows` 将入站 IP 规范化为 IPv4，导致 `::ffff:10.0.0.0/104` 既拒绝 IPv4 也拒绝自身 IPv4-mapped 地址。
+/// INV-22 回归护栏：`IpAllowlist::parse` 将 IPv4-mapped IPv6 CIDR 规范化为 IPv4 CIDR，
+/// 使 `::ffff:10.0.0.0/104` 同时放行网段内的 IPv4 与 IPv4-mapped IPv6 地址，并拒绝网段外地址。
 #[test]
-fn inv22_poc_allowlist_ipv4_mapped_ipv6_cidr_rejects_itself() {
+fn inv22_allowlist_ipv4_mapped_ipv6_cidr_matches_ipv4_and_mapped_ipv6() {
     let cidr_list = IpAllowlist::parse(&["::ffff:10.0.0.0/104".to_owned()]).unwrap();
     let v4: IpAddr = "10.0.0.5".parse().unwrap();
     let v4_mapped: IpAddr = "::ffff:10.0.0.5".parse().unwrap();
+    let outside_v4: IpAddr = "10.1.0.5".parse().unwrap();
+    let outside_mapped: IpAddr = "::ffff:10.1.0.5".parse().unwrap();
 
-    assert!(!cidr_list.allows(v4));
-    assert!(!cidr_list.allows(v4_mapped));
+    assert!(cidr_list.allows(v4));
+    assert!(cidr_list.allows(v4_mapped));
+    assert!(!cidr_list.allows(outside_v4));
+    assert!(!cidr_list.allows(outside_mapped));
 
     let single_cidr = IpAllowlist::parse(&["::ffff:127.0.0.1/128".to_owned()]).unwrap();
     let bare_ip = IpAllowlist::parse(&["::ffff:127.0.0.1".to_owned()]).unwrap();
+    let loopback_v4: IpAddr = "127.0.0.1".parse().unwrap();
     let loopback_mapped: IpAddr = "::ffff:127.0.0.1".parse().unwrap();
     assert!(bare_ip.allows(loopback_mapped));
     assert!(
-        !single_cidr.allows(loopback_mapped),
-        "反例复现：单主机 CIDR `::ffff:127.0.0.1/128` 拒绝完全相同的 `::ffff:127.0.0.1`"
+        single_cidr.allows(loopback_v4) && single_cidr.allows(loopback_mapped),
+        "回归护栏：单主机 CIDR `::ffff:127.0.0.1/128` 必须同时匹配 IPv4 与 `::ffff:127.0.0.1`"
     );
 }
 
