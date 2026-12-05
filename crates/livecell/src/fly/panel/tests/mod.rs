@@ -3,9 +3,11 @@
 mod account_menu;
 mod apps;
 mod authorized_page;
+mod cluster;
 mod concurrency;
 mod deadlines;
 mod decisions;
+mod defaults_and_tz;
 mod global_search;
 mod i18n;
 mod import;

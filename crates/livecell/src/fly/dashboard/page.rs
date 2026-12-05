@@ -1,14 +1,15 @@
-use super::fetch::{self, Arrivals, Loaded};
+use super::fetch::{self, failure_state, read_failed, retry_index, Arrivals, Hosted, Loaded};
+use super::filters::{self, DashboardFilters, ACTION_FILTER_RESET};
 use super::{DashboardContract, ErasedWidget, Reading, WidgetData};
-use crate::fly::{i18n, ResourceError, ResourceErrorKind};
+use crate::fly::{i18n, ResourceError};
+use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::{
-    Action, ClosureCtx, ComponentEvent, ComponentOperation, Dashboard, EventCtx, Html, Language,
-    LiveComponent, LiveError, LiveResult, MountCtx, MountReason, RenderCtx, ResourcePage, Style,
-    TopicMessage, ViewState, Viewer, WarnWindow, Widget, WidgetChrome, WidgetStatus,
+    Action, ComponentEvent, Dashboard, EventCtx, Html, Language, LiveComponent, LiveError,
+    LiveResult, MountCtx, MountReason, RenderCtx, ResourcePage, Schema, Style, TopicMessage,
+    ViewState, Viewer, WarnWindow, WidgetStatus,
 };
 use futures_util::stream::{self, StreamExt};
-use serde_json::{json, Value};
-use std::marker::PhantomData;
+use serde_json::json;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -97,71 +98,19 @@ impl Slot {
     }
 }
 
-/// 卡片取数只读不写，`Unconfirmed` 的「可能已经生效」不成立；`From<DbErr>` 把可能执行过的查询归到它，与 `Failed` 同样按读取失败处理。
-fn read_failed(error: &ResourceError) -> bool {
-    matches!(
-        error.kind(),
-        ResourceErrorKind::Failed | ResourceErrorKind::Unconfirmed
-    )
-}
-
-/// 依赖故障的原文可能带连接串或 SQL，卡片只说读取失败；其余种类的文案本来就写给用户看。
-fn failure_state(error: &ResourceError, language: &Language) -> ViewState {
-    match error.kind() {
-        ResourceErrorKind::Denied => ViewState::Forbidden,
-        ResourceErrorKind::NotFound => ViewState::NotFound,
-        _ if read_failed(error) => ViewState::Error(String::new()),
-        _ => ViewState::Error(error.localized_message(language)),
-    }
-}
-
-/// 重试按钮带的卡片序号；数字与数字字符串都接受，与表格行序号的解析一致。
-fn retry_index(event: &ComponentEvent) -> Option<usize> {
-    let ComponentOperation::Call { params, .. } = &event.operation else {
-        return None;
-    };
-    match params.first()? {
-        Value::Number(number) => number.as_u64(),
-        Value::String(text) => text.trim().parse::<u64>().ok(),
-        _ => None,
-    }
-    .and_then(|index| usize::try_from(index).ok())
-}
-
-/// 把页面裁决的状态交给 SDUI 外壳，应用的 widget 不必知道状态从哪来。
-struct Hosted {
-    inner: Box<dyn Widget>,
-    status: WidgetStatus,
-}
-
-impl Widget for Hosted {
-    fn chrome(&self) -> &WidgetChrome {
-        self.inner.chrome()
-    }
-
-    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.inner.body(ctx)
-    }
-
-    fn status(&self, _ctx: &ClosureCtx<'_>) -> Option<WidgetStatus> {
-        Some(self.status.clone())
-    }
-
-    fn skeleton(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
-        self.inner.skeleton(ctx)
-    }
-}
-
 /// `Panel::dashboard` 注册的页面组件。进入页面时首屏先出加载态，各卡片在后台取数、取完逐卡写入；
-/// 刷新与重试在事件里取数，render 是同步的。
+/// 刷新、筛选变更与重试在事件里取数，render 是同步的。
 pub struct DashboardPage<D> {
+    contract: D,
     slots: Vec<Slot>,
     arrivals: Arrivals,
+    filters_schema: Option<Schema>,
+    default_filters: DashboardFilters,
+    filters: DashboardFilters,
     /// `title` 与 `heading` 没有 ctx，名字按 mount 存下的语言取。
     language: Language,
     /// Panel 按 `command_timeout` 给出的一轮取数上限，与 `D::round_timeout()` 取较小的一个。
     round_cap: Duration,
-    contract: PhantomData<fn() -> D>,
 }
 
 impl<D: DashboardContract> DashboardPage<D> {
@@ -177,13 +126,23 @@ impl<D: DashboardContract> DashboardPage<D> {
                 awaiting: false,
             })
             .collect();
+        let filters_schema = contract.filters_schema();
+        let default_filters = contract.default_filters();
+        let filters = default_filters.clone();
         Self {
+            contract,
             slots,
             arrivals: Arrivals::default(),
+            filters_schema,
+            default_filters,
+            filters,
             language: Language::default(),
             round_cap: Duration::MAX,
-            contract: PhantomData,
         }
+    }
+
+    pub fn current_filters(&self) -> &DashboardFilters {
+        &self.filters
     }
 
     pub(crate) fn round_within(mut self, cap: Duration) -> Self {
@@ -204,11 +163,17 @@ impl<D: DashboardContract> DashboardPage<D> {
         }
         // 先收成 Vec 再进 stream：stream 里留着借用参数的闭包时，组件的 future 证明不了 Send。
         let slots = &self.slots;
+        let filters = &self.filters;
         let loads: Vec<_> = picked
             .into_iter()
             .map(|index| {
                 let widget = &*slots[index].widget;
-                async move { (index, fetch::fetch(widget, viewer, limit, round).await) }
+                async move {
+                    (
+                        index,
+                        fetch::fetch(widget, viewer, filters, limit, round).await,
+                    )
+                }
             })
             .collect();
         let outcomes: Vec<_> = stream::iter(loads)
@@ -247,6 +212,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
         fetch::schedule(
             ctx,
             widgets,
+            self.filters.clone(),
             &self.arrivals,
             concurrency,
             limit,
@@ -276,8 +242,18 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
     }
 
     async fn event(&mut self, event: ComponentEvent, ctx: &mut EventCtx<'_>) -> LiveResult {
+        if let Some(next_filters) = filters::apply_event(&event, ctx, &self.filters) {
+            self.filters = next_filters;
+            let viewer = ctx.viewer().clone();
+            self.load(&viewer, self.all()).await;
+            return Ok(());
+        }
         let picked = match event.target.as_str() {
             ACTION_REFRESH => self.all(),
+            ACTION_FILTER_RESET => {
+                self.filters = self.default_filters.clone();
+                self.all()
+            }
             ACTION_RETRY => {
                 let index = retry_index(&event)
                     .filter(|index| *index < self.slots.len())
@@ -309,11 +285,14 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
         if let Some(description) = D::description(&ctx) {
             page = page.subheading(description);
         }
+        if let Some(help) = self.contract.help_action(&ctx) {
+            page = page.action(help);
+        }
         if let Some(refresh) = D::refresh_label(&ctx) {
             page = page.action(Action::make(ACTION_REFRESH).label(refresh));
         }
         let dashboard = self.slots.iter().fold(
-            Dashboard::make(String::new()).page(page),
+            Dashboard::make(String::new()).page(page.clone()),
             |dashboard, slot| {
                 dashboard.widget(Hosted {
                     inner: slot.widget.build(slot.data.as_deref()),
@@ -321,6 +300,17 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
                 })
             },
         );
+        if let Some(schema) = &self.filters_schema {
+            let filter_bar = filters::render_bar(schema, &self.filters, &ctx);
+            let empty = serde_json::Value::Null;
+            let closure = filters::closure_ctx(&ctx, ctx.schema_state().unwrap_or(&empty));
+            let body = HtmlDiv::new()
+                .class("kxed-dashboard-with-filters")
+                .child(filter_bar)
+                .child(dashboard.render_widgets(&closure))
+                .to_html();
+            return page.render(&ctx, body);
+        }
         LiveComponent::render(&dashboard, ctx)
     }
 

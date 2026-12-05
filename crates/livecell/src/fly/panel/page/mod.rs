@@ -1,14 +1,16 @@
+mod context;
 mod render;
 
 pub(in crate::fly::panel) use render::{viewer_profile, Shell};
 
 use super::notifications::Inbox;
-use super::{navigation, not_found, search, Crumb, Factory, Shared};
+use super::{navigation, search, Crumb, Factory, Shared, ViewerTimezone};
+use crate::sdui::panel::SubNavigation;
 use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, EventCtx, GlobalSearchState, Html, Language,
-    LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt, MountCtx, Navigation,
-    QueryCtx, RenderCtx, ResolvedNavigation, Script, StreamItem, StreamSpec, Style, TopicMessage,
-    Viewer, ViewerProfile,
+    LiveComponent, LiveErrorKind, LiveResult, LiveResultExt, MountCtx, Navigation, QueryCtx,
+    RenderCtx, ResolvedNavigation, Script, StreamItem, StreamSpec, Style, TopicMessage, Viewer,
+    ViewerProfile,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -20,6 +22,7 @@ pub(super) struct PanelPage {
     shared: Arc<Shared>,
     factory: Factory,
     crumb: Option<Crumb>,
+    cluster: Option<usize>,
     /// mount 时按 `crumb` 算出的中间一段，例如从详情进入编辑时的详情。
     middle: Option<(String, String)>,
     inner: Option<ComponentBox>,
@@ -29,9 +32,11 @@ pub(super) struct PanelPage {
     tenant: Option<String>,
     entries: Navigation,
     navigation: ResolvedNavigation,
+    sub_navigation: Option<SubNavigation>,
     /// 授权与查询入口没有 ctx，拒绝文案按 mount 存下的语言取。
     language: Language,
     profile: ViewerProfile,
+    timezone: ViewerTimezone,
     search: Option<GlobalSearchState>,
     inbox: Option<Inbox>,
     api_tokens_url: Option<String>,
@@ -44,6 +49,7 @@ impl PanelPage {
         shared: Arc<Shared>,
         factory: Factory,
         crumb: Option<Crumb>,
+        cluster: Option<usize>,
         catch_all: bool,
     ) -> Self {
         Self {
@@ -51,6 +57,7 @@ impl PanelPage {
             shared,
             factory,
             crumb,
+            cluster,
             middle: None,
             inner: None,
             path: String::new(),
@@ -58,17 +65,15 @@ impl PanelPage {
             tenant: None,
             entries: Navigation::new(),
             navigation: ResolvedNavigation::default(),
+            sub_navigation: None,
             language: Language::default(),
             profile: ViewerProfile::default(),
+            timezone: ViewerTimezone::utc(),
             search: None,
             inbox: None,
             api_tokens_url: None,
             missing: false,
         }
-    }
-
-    fn denied(&self) -> LiveError {
-        LiveError::forbidden(crate::fly::i18n::text(&self.language, ACCESS_DENIED, &[]))
     }
 
     /// 只借字段：内层 `ComponentBox` 不是 `Sync`，借整个页面的 future 不能跨线程。
@@ -77,45 +82,16 @@ impl PanelPage {
         viewer: &'a Viewer,
     ) -> impl Future<Output = LiveResult<Option<ResolvedNavigation>>> + Send + 'a {
         let allowed = self.tenant_matches(viewer);
-        let (shared, entries, path) = (&self.shared, &self.entries, &self.path);
+        let (shared, entries, path, cluster) =
+            (&self.shared, &self.entries, &self.path, self.cluster);
         async move {
-            if !allowed {
+            if !allowed || !context::check_cluster_gate(shared, cluster, viewer).await? {
                 return Ok(None);
             }
             navigation::authorize(shared, entries, viewer, path)
                 .await
                 .or_unavailable()
         }
-    }
-
-    fn tenant_matches(&self, viewer: &Viewer) -> bool {
-        self.shared.tenant_parameter.is_none()
-            || self
-                .tenant
-                .as_deref()
-                .is_some_and(|tenant| viewer.tenant() == Some(tenant))
-    }
-
-    /// 内层页面 mount 报 `NotFound`（记录不存在）：外壳、导航与权限结论保留，主体换成面板内的「记录不存在」结果页，不让这类错误掉出后台变成站点根的 404。
-    fn show_missing(&mut self, ctx: &MountCtx<'_>, error: &LiveError) {
-        let trail = self.navigation.active_trail();
-        let missing = not_found::Missing::new(&self.shared, ctx, trail.last().copied(), error);
-        self.inner = Some(ComponentBox::new(missing));
-        self.missing = true;
-    }
-
-    async fn clear(&mut self) -> LiveResult {
-        self.navigation = ResolvedNavigation::default();
-        self.search = None;
-        self.inbox = None;
-        self.missing = false;
-        let Some(inner) = &mut self.inner else {
-            return Ok(());
-        };
-        // 释放完成后才摘掉内层：中途取消时外层回到待释放队列，重试仍能释放内层。
-        let released = inner.drop_component().await;
-        self.inner = None;
-        released
     }
 }
 
@@ -139,7 +115,9 @@ impl LiveComponent for PanelPage {
             .api_tokens
             .as_ref()
             .and_then(|config| config.bound_url(|name| ctx.param(name)));
-        if !self.tenant_matches(ctx.viewer()) {
+        if !self.tenant_matches(ctx.viewer())
+            || !context::check_cluster_gate(&self.shared, self.cluster, ctx.viewer()).await?
+        {
             return Err(self.denied());
         }
         self.entries = navigation::bind(&self.shared, ctx);
@@ -152,6 +130,19 @@ impl LiveComponent for PanelPage {
             return Err(self.denied());
         };
         self.navigation = resolved;
+        let params = ctx.params().clone();
+        let query = ctx.query().map(str::to_owned);
+        self.sub_navigation = context::build_cluster_subnav(
+            &self.shared,
+            self.cluster,
+            &self.path,
+            &self.language,
+            ctx.viewer(),
+            &params,
+        )
+        .await?;
+        self.timezone =
+            context::resolve_timezone(&self.shared, ctx.viewer(), query.as_deref()).await;
         self.profile = viewer_profile(&self.shared, ctx.viewer()).await;
         ctx.set_viewer_profile(self.profile.clone());
         if self.shared.global_search {
@@ -165,7 +156,13 @@ impl LiveComponent for PanelPage {
         let inner = self
             .inner
             .insert((self.factory)(ctx, &self.shared.deadlines)?);
-        if let Err(error) = inner.mount(ctx).await {
+        let mounted = context::scope_async(
+            self.shared.defaults.clone(),
+            self.timezone.clone(),
+            inner.mount(ctx),
+        )
+        .await;
+        if let Err(error) = mounted {
             if error.kind() != LiveErrorKind::NotFound {
                 self.clear().await?;
                 return Err(error);
@@ -214,8 +211,19 @@ impl LiveComponent for PanelPage {
                 return Ok(());
             }
         }
+        if let Some(tz) = context::handle_timezone_event(&self.shared, &event, ctx.viewer()).await {
+            self.timezone = tz;
+            return Ok(());
+        }
         match &mut self.inner {
-            Some(inner) => inner.event(event, ctx).await,
+            Some(inner) => {
+                context::scope_async(
+                    self.shared.defaults.clone(),
+                    self.timezone.clone(),
+                    inner.event(event, ctx),
+                )
+                .await
+            }
             None => Ok(()),
         }
     }
@@ -264,6 +272,7 @@ impl LiveComponent for PanelPage {
 
     async fn authorize_query(&mut self, viewer: &Viewer) -> LiveResult {
         let allowed = self.tenant_matches(viewer)
+            && context::check_cluster_gate(&self.shared, self.cluster, viewer).await?
             && self
                 .shared
                 .access

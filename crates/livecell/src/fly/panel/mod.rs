@@ -1,7 +1,9 @@
 mod access;
 mod api_tokens;
 mod apps;
+mod cluster;
 mod dashboard;
+mod defaults;
 mod frame;
 mod label;
 mod layout;
@@ -15,21 +17,28 @@ mod routes;
 mod search;
 #[cfg(test)]
 mod tests;
+mod timezone;
 mod topbar;
 
 pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
 pub use apps::AppLink;
+pub use cluster::Cluster;
+pub use defaults::{PaginationMode, PanelDefaults, PanelTableDensity};
 pub(crate) use frame::{FrameVisit, PanelFrame, PanelFramer};
 pub use label::{IntoLabel, Label};
 pub use layout::Layout;
 pub use notifications::{PanelNotification, PanelNotificationPage, PanelNotificationSource};
+pub use timezone::{
+    MemoryTimezoneStore, TimezoneError, TimezoneStore, TimezoneSwitcher, ViewerTimezone,
+    ACTION_SET_TIMEZONE, TIMEZONE_COOKIE, TIMEZONE_COOKIE_MAX_AGE,
+};
 pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
 
-use access::ErasedPanelAccess;
+use access::{Deadlines, ErasedPanelAccess};
 
 use crate::sdui::{
-    Brand, ComponentBox, Html, LiveComponent, LiveResult, LivecellRuntime, MountCtx, MountError,
-    RenderCtx, RouteSkeleton, Viewer,
+    Brand, ComponentBox, Html, LiveComponent, LiveResult, MountCtx, RenderCtx, RouteSkeleton,
+    Viewer,
 };
 use std::future::Future;
 use std::sync::Arc;
@@ -57,22 +66,10 @@ struct Entry {
     group: Option<usize>,
     /// 跨页导航在途时的内容区占位形状，`None` 用通用页面形状。
     skeleton: Option<RouteSkeleton>,
-}
-
-/// register 时按 runtime 的 `command_timeout` 收紧后的期限：导航裁决每段，以及仪表盘一轮取数的上限。
-#[derive(Clone, Copy)]
-struct Deadlines {
-    navigation: Duration,
-    round: Duration,
-}
-
-impl Deadlines {
-    fn within(command_timeout: Duration, navigation: Duration) -> Self {
-        Self {
-            navigation: access::navigation_budget(command_timeout, navigation),
-            round: access::round_budget(command_timeout),
-        }
-    }
+    /// 所属业务 Cluster 的下标；存在时受 Cluster 权限门禁保护并共享渲染 `SubNavigation`。
+    cluster: Option<usize>,
+    /// Cluster 侧栏根入口的前缀匹配路径。
+    cluster_root: Option<String>,
 }
 
 struct Shared {
@@ -87,6 +84,9 @@ struct Shared {
     account_links: Option<AccountLinks>,
     entries: Vec<Entry>,
     groups: Vec<Label>,
+    clusters: Vec<cluster::ClusterMeta>,
+    defaults: PanelDefaults,
+    timezone_switcher: Option<TimezoneSwitcher>,
     layout: Layout,
     deadlines: Deadlines,
     global_search: bool,
@@ -142,6 +142,9 @@ impl Panel {
                 account_menu: true,
                 entries: Vec::new(),
                 groups: Vec::new(),
+                clusters: Vec::new(),
+                defaults: PanelDefaults::new(),
+                timezone_switcher: None,
                 layout: Layout::side(),
                 deadlines: Deadlines {
                     navigation: NAVIGATION_DECISION_TIMEOUT,
@@ -287,6 +290,8 @@ impl Panel {
             crumb: None,
             group: self.group,
             skeleton: None,
+            cluster: None,
+            cluster_root: None,
         });
         self
     }
@@ -307,31 +312,9 @@ impl Panel {
             crumb: None,
             group: self.group,
             skeleton: None,
+            cluster: None,
+            cluster_root: None,
         });
         self
-    }
-
-    /// 注册失败必须终止宿主启动，不能继续使用部分注册的路由。
-    pub fn register(mut self, runtime: &LivecellRuntime) -> Result<(), MountError> {
-        self.prepare_api_tokens()?;
-        self.validate()?;
-        if let Some(entry) = not_found::entry(&self.base, &self.shared.entries) {
-            self.shared.entries.push(entry);
-        }
-        self.procedures.register(&self.shared.id, runtime)?;
-        self.shared.deadlines =
-            Deadlines::within(runtime.config().command_timeout, self.navigation_timeout);
-        let shared = Arc::new(self.shared);
-        for entry in &shared.entries {
-            let factory = entry.factory.clone();
-            let crumb = entry.crumb.clone();
-            let shared = shared.clone();
-            let catch_all = not_found::is_entry(&entry.path);
-            runtime.page(entry.path.clone(), move || {
-                page::PanelPage::new(shared.clone(), factory.clone(), crumb.clone(), catch_all)
-            })?;
-        }
-        resource::offer_transfers(&shared, self.transfers);
-        Ok(())
     }
 }

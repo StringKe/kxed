@@ -5,10 +5,28 @@ use super::navigation::NavigationItem;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::{Html, HtmlA, HtmlNav, HtmlSpan, ToHtml};
 
+/// 二级导航摆放位置：内容区顶部横排或左侧子侧栏。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SubNavigationPosition {
+    #[default]
+    Top,
+    Sidebar,
+}
+
+impl SubNavigationPosition {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Top => "top",
+            Self::Sidebar => "sidebar",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct SubNavigation {
     current_path: String,
     label: Option<Closure<String>>,
+    position: SubNavigationPosition,
     items: Vec<NavigationItem>,
 }
 
@@ -18,8 +36,18 @@ impl SubNavigation {
         Self {
             current_path: current_path.into(),
             label: None,
+            position: SubNavigationPosition::Top,
             items: Vec::new(),
         }
+    }
+
+    pub fn position(mut self, position: SubNavigationPosition) -> Self {
+        self.position = position;
+        self
+    }
+
+    pub const fn current_position(&self) -> SubNavigationPosition {
+        self.position
     }
 
     pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
@@ -53,11 +81,12 @@ impl SubNavigation {
             .label
             .as_ref()
             .map_or_else(|| ctx.sdui("sdui-subnav"), |label| label.get(ctx));
-        HtmlNav::new()
+        let mut nav = HtmlNav::new()
             .class(ElementKind::SUB_NAVIGATION.default_classes())
             .aria("label", label)
-            .children(self.items.iter().map(|item| self.entry(item, ctx)))
-            .to_html()
+            .data("kxed-subnav-position", self.position.as_str());
+        nav = nav.children(self.items.iter().map(|item| self.entry(item, ctx)));
+        nav.to_html()
             .style(crate::sdui::style!(file: "assets/panel-page-nav.css"))
     }
 

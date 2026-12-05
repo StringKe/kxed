@@ -7,6 +7,7 @@ use super::brand::Brand;
 use super::breadcrumb::Breadcrumb;
 use super::mode::NavigationMode;
 use super::navigation::ResolvedNavigation;
+use super::page_header::{HelpAction, PageHeader};
 use super::subnav::SubNavigation;
 use super::theme_switch::ThemeSwitch;
 use super::width::ContentWidth;
@@ -258,6 +259,18 @@ impl PanelLayout {
     /// 页面标题右侧的动作区。传进来的是已渲染的 `Html`，`Action` 与 `ActionGroup` 各自 `render_with_context` 之后放进来。
     pub fn header_action(mut self, content: impl IntoClosure<Html>) -> Self {
         self.header_actions.push(content.into_closure());
+        self
+    }
+
+    /// 页面标题右侧的帮助/使用说明弹窗入口。
+    pub fn help_action(self, help: HelpAction) -> Self {
+        self.header_action(move |ctx: &ClosureCtx<'_>| help.render_with_context(ctx))
+    }
+
+    /// 用声明式 `PageHeader` 一次性设置页头。
+    pub fn page_header(mut self, header: PageHeader) -> Self {
+        self.header_actions
+            .push(Closure::new(move |ctx| header.render_with_context(ctx)));
         self
     }
 

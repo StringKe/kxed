@@ -93,6 +93,8 @@ impl Panel {
                 crumb,
                 group: self.group,
                 skeleton: matches!(kind, PageKind::List).then(|| list_skeleton::<R>(&routes)),
+                cluster: None,
+                cluster_root: None,
                 factory: Arc::new(move |ctx, _| {
                     let bound = routes.bind(ctx).ok_or_else(|| {
                         LiveError::not_found("Resource route parameter is missing")

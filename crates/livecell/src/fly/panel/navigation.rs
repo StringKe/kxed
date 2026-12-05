@@ -23,8 +23,20 @@ pub(super) fn bind_with<'a>(
         let label = entry.label.as_ref()?;
         let path = ResourceRoutes::new(&entry.path).bind_with(&param)?.index();
         let mut item = NavigationItem::make(label.text(language), path);
-        // Panel 首页这类挂在别的导航条目上一级的页面只在自己的地址上激活，否则子页面会同时点亮两条菜单。
-        if parents_another(shared, &entry.path) {
+        // Cluster 侧栏根入口在命中 Cluster 前缀下任意子路由时保持高亮。
+        if let Some(root) = &entry.cluster_root {
+            if let Some(bound_root) = ResourceRoutes::new(root).bind_with(&param) {
+                let prefix = bound_root.index().trim_end_matches('/').to_owned();
+                item = item.active_with(move |current| {
+                    let current = current.trim_end_matches('/');
+                    current == prefix
+                        || current
+                            .strip_prefix(&prefix)
+                            .is_some_and(|rest| rest.starts_with('/'))
+                });
+            }
+        } else if parents_another(shared, &entry.path) {
+            // Panel 首页这类挂在别的导航条目上一级的页面只在自己的地址上激活，否则子页面会同时点亮两条菜单。
             item = item.active_exact();
         }
         if let Some(icon) = &label.icon {

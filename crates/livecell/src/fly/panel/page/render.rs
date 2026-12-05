@@ -1,8 +1,9 @@
 //! Panel 页面的外壳：侧栏导航、面包屑、顶栏（全局搜索、应用条目与账户菜单）与内层页面内容。
 
-use super::{PanelPage, ACCESS_DENIED};
-use crate::fly::panel::{search, Shared, TopbarCtx};
+use super::{context, PanelPage, ACCESS_DENIED};
+use crate::fly::panel::{search, Shared, TopbarCtx, ViewerTimezone};
 use crate::sdui::elements::{HtmlDiv, ToHtml};
+use crate::sdui::panel::SubNavigation;
 use crate::sdui::LiveComponent;
 use crate::sdui::{
     Breadcrumb, Html, OfflineNotice, PanelLayout, RenderCtx, ResolvedNavigation, ResultView,
@@ -71,10 +72,16 @@ impl PanelPage {
 
     pub(super) fn render_shell(&self, ctx: RenderCtx<'_>) -> Html {
         let ctx = ctx.with_viewer_profile(&self.profile);
-        let content = self.inner.as_ref().map_or_else(
-            || ctx.render(ResultView::forbidden().subtitle(crate::fly::i18n::msg(ACCESS_DENIED))),
-            |inner| inner.render(ctx),
-        );
+        let content = context::scope_sync(&self.shared.defaults, &self.timezone, || {
+            self.inner.as_ref().map_or_else(
+                || {
+                    ctx.render(
+                        ResultView::forbidden().subtitle(crate::fly::i18n::msg(ACCESS_DENIED)),
+                    )
+                },
+                |inner| inner.render(ctx),
+            )
+        });
         let mut live = Vec::new();
         if ctx.viewer().is_some() {
             live.extend(
@@ -82,12 +89,20 @@ impl PanelPage {
                     .as_ref()
                     .map(|state| search::render(&ctx, state)),
             );
+            live.extend(
+                self.shared
+                    .timezone_switcher
+                    .as_ref()
+                    .map(|switcher| switcher.render(&self.timezone)),
+            );
             live.extend(self.inbox.as_ref().map(|inbox| inbox.render(&ctx)));
         }
         Shell {
             shared: &self.shared,
             navigation: &self.navigation,
+            sub_navigation: self.sub_navigation.as_ref(),
             profile: &self.profile,
+            timezone: &self.timezone,
             return_to: &self.return_to,
             api_tokens_url: self.api_tokens_url.as_deref(),
             breadcrumb: self.breadcrumb(),
@@ -105,7 +120,9 @@ impl PanelPage {
 pub(in crate::fly::panel) struct Shell<'a> {
     pub shared: &'a Shared,
     pub navigation: &'a ResolvedNavigation,
+    pub sub_navigation: Option<&'a SubNavigation>,
     pub profile: &'a ViewerProfile,
+    pub timezone: &'a ViewerTimezone,
     pub return_to: &'a str,
     pub api_tokens_url: Option<&'a str>,
     pub breadcrumb: Breadcrumb,
@@ -125,6 +142,8 @@ impl Shell<'_> {
             return_to: self.return_to,
             links: self.shared.account_links.as_ref(),
             api_tokens_url: self.api_tokens_url,
+            defaults: &self.shared.defaults,
+            timezone: self.timezone,
             access: &*self.shared.access,
         });
         let content = match topbar
@@ -160,6 +179,9 @@ impl Shell<'_> {
             .apply(layout, &self.shared.id, self.tracked);
         if let Some(switcher) = crate::fly::panel::apps::render(ctx, &self.shared.apps) {
             layout = layout.sidebar_header(switcher);
+        }
+        if let Some(sub_navigation) = self.sub_navigation {
+            layout = layout.sub_navigation(sub_navigation.clone());
         }
         if let Some(heading) = self.heading {
             layout = layout.heading(heading);

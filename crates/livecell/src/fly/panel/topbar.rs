@@ -2,7 +2,7 @@
 //! Livecell 页面拿不到账户表单的 session CSRF 令牌，切换与退出都落到账户页的确认表单上，由那里的 POST 完成。
 
 use super::access::ErasedPanelAccess;
-use super::AccountLinks;
+use super::{AccountLinks, PanelDefaults, ViewerTimezone};
 use crate::sdui::{
     Alert, Html, Link, MessageArg, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu,
     Viewer, ViewerProfile, ViewerTenant,
@@ -26,6 +26,8 @@ pub struct TopbarCtx<'a> {
     pub(super) return_to: &'a str,
     pub(super) links: Option<&'a AccountLinks>,
     pub(super) api_tokens_url: Option<&'a str>,
+    pub(super) defaults: &'a PanelDefaults,
+    pub(super) timezone: &'a ViewerTimezone,
     pub(super) access: &'a dyn ErasedPanelAccess,
 }
 
@@ -36,6 +38,14 @@ impl<'a> TopbarCtx<'a> {
 
     pub fn profile(&self) -> &'a ViewerProfile {
         self.profile
+    }
+
+    pub fn defaults(&self) -> &'a PanelDefaults {
+        self.defaults
+    }
+
+    pub fn timezone(&self) -> &'a ViewerTimezone {
+        self.timezone
     }
 
     /// 本页地址，确认页的「返回」据此回到原页；自己的链接要带回原页时用它。

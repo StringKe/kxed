@@ -1,5 +1,6 @@
 //! 仪表盘页经真实 runtime 走 mount、刷新与重试事件：每块卡片各自落下取数结论，相邻卡片不受影响，刷新遇到暂时故障保留上一次读数并标过期，撤权后读数撤下，超时与失败的卡片可以单独重取。
 
+mod filters_and_schema;
 mod first_screen;
 mod loading;
 mod outcomes;

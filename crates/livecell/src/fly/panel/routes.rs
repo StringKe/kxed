@@ -1,6 +1,7 @@
-use super::Panel;
-use crate::sdui::MountError;
+use super::{not_found, page, resource, Deadlines, Panel};
+use crate::sdui::{LivecellRuntime, MountError};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 pub(super) fn join(base: &str, path: &str) -> String {
     crate::fly::ResourceRoutes::new(format!(
@@ -39,6 +40,37 @@ impl Panel {
                 return Err(MountError::DuplicatePath(entry.path.clone()));
             }
         }
+        Ok(())
+    }
+
+    /// 注册失败必须终止宿主启动，不能继续使用部分注册的路由。
+    pub fn register(mut self, runtime: &LivecellRuntime) -> Result<(), MountError> {
+        self.prepare_api_tokens()?;
+        self.validate()?;
+        if let Some(entry) = not_found::entry(&self.base, &self.shared.entries) {
+            self.shared.entries.push(entry);
+        }
+        self.procedures.register(&self.shared.id, runtime)?;
+        self.shared.deadlines =
+            Deadlines::within(runtime.config().command_timeout, self.navigation_timeout);
+        let shared = Arc::new(self.shared);
+        for entry in &shared.entries {
+            let factory = entry.factory.clone();
+            let crumb = entry.crumb.clone();
+            let cluster = entry.cluster;
+            let shared = shared.clone();
+            let catch_all = not_found::is_entry(&entry.path);
+            runtime.page(entry.path.clone(), move || {
+                page::PanelPage::new(
+                    shared.clone(),
+                    factory.clone(),
+                    crumb.clone(),
+                    cluster,
+                    catch_all,
+                )
+            })?;
+        }
+        resource::offer_transfers(&shared, self.transfers);
         Ok(())
     }
 }

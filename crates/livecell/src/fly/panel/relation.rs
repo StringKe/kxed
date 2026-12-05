@@ -24,6 +24,8 @@ impl Panel {
                         crumb: Some(crumb.clone()),
                         group: self.group,
                         skeleton: None,
+                        cluster: None,
+                        cluster_root: None,
                         factory: Arc::new(move |_, _| Ok(ComponentBox::new(page()))),
                     });
                 }

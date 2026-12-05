@@ -51,6 +51,8 @@ pub(super) fn entry(base: &str, entries: &[Entry]) -> Option<Entry> {
         crumb: None,
         group: None,
         skeleton: None,
+        cluster: None,
+        cluster_root: None,
     })
 }
 

@@ -121,6 +121,8 @@ impl Panel {
             crumb: None,
             group: None,
             skeleton: Some(RouteSkeleton::Detail),
+            cluster: None,
+            cluster_root: None,
         });
         Ok(())
     }

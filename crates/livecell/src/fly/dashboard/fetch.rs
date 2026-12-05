@@ -1,8 +1,12 @@
 //! 一块卡片的一次取数，以及进入页面时逐卡在后台取数：期限、限流与结果交接。
 
-use super::{ErasedWidget, Reading, WidgetData};
-use crate::fly::ResourceError;
-use crate::sdui::{MountCtx, TopicMessage, Viewer};
+use super::{DashboardFilters, ErasedWidget, Reading, WidgetData};
+use crate::fly::{ResourceError, ResourceErrorKind};
+use crate::sdui::{
+    ClosureCtx, ComponentEvent, ComponentOperation, Html, Language, MountCtx, TopicMessage,
+    ViewState, Viewer, Widget, WidgetChrome, WidgetStatus,
+};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -24,6 +28,7 @@ const LOAD_KEY: &str = "$dashboard.load.";
 pub(super) async fn fetch(
     widget: &dyn ErasedWidget,
     viewer: &Viewer,
+    filters: &DashboardFilters,
     limit: Duration,
     round: Instant,
 ) -> Loaded {
@@ -31,7 +36,7 @@ pub(super) async fn fetch(
     if started >= round {
         return Loaded::TimedOut;
     }
-    match timeout_at((started + limit).min(round), widget.load(viewer)).await {
+    match timeout_at((started + limit).min(round), widget.load(viewer, filters)).await {
         Ok(result) => Loaded::Done(result),
         Err(_) => Loaded::TimedOut,
     }
@@ -41,6 +46,7 @@ pub(super) async fn fetch(
 pub(super) fn schedule(
     ctx: &mut MountCtx<'_>,
     widgets: Vec<(usize, Arc<dyn ErasedWidget>)>,
+    filters: DashboardFilters,
     arrivals: &Arrivals,
     concurrency: usize,
     limit: Duration,
@@ -48,13 +54,15 @@ pub(super) fn schedule(
 ) {
     let gate = Arc::new(Semaphore::new(concurrency.max(1)));
     let viewer = ctx.viewer().clone();
+    let filters = Arc::new(filters);
     for (index, widget) in widgets {
         let gate = Arc::clone(&gate);
         let viewer = viewer.clone();
+        let filters = Arc::clone(&filters);
         let arrivals = Arc::clone(arrivals);
         ctx.load_async(format!("{LOAD_KEY}{index}"), async move {
             let loaded = match timeout_at(round, gate.acquire_owned()).await {
-                Ok(Ok(_permit)) => fetch(&*widget, &viewer, limit, round).await,
+                Ok(Ok(_permit)) => fetch(&*widget, &viewer, &filters, limit, round).await,
                 _ => Loaded::TimedOut,
             };
             arrivals
@@ -71,4 +79,56 @@ pub(super) fn arrived(message: &TopicMessage) -> Option<usize> {
         return None;
     }
     message.name.strip_prefix(LOAD_KEY)?.parse().ok()
+}
+
+pub(super) fn read_failed(error: &ResourceError) -> bool {
+    matches!(
+        error.kind(),
+        ResourceErrorKind::Failed | ResourceErrorKind::Unconfirmed
+    )
+}
+
+pub(super) fn failure_state(error: &ResourceError, language: &Language) -> ViewState {
+    match error.kind() {
+        ResourceErrorKind::Denied => ViewState::Forbidden,
+        ResourceErrorKind::NotFound => ViewState::NotFound,
+        _ if read_failed(error) => ViewState::Error(String::new()),
+        _ => ViewState::Error(error.localized_message(language)),
+    }
+}
+
+pub(super) fn retry_index(event: &ComponentEvent) -> Option<usize> {
+    let ComponentOperation::Call { params, .. } = &event.operation else {
+        return None;
+    };
+    match params.first()? {
+        Value::Number(number) => number.as_u64(),
+        Value::String(text) => text.trim().parse::<u64>().ok(),
+        _ => None,
+    }
+    .and_then(|index| usize::try_from(index).ok())
+}
+
+/// 把页面裁决的状态交给 SDUI 外壳，应用的 widget 不必知道状态从哪来。
+pub(super) struct Hosted {
+    pub inner: Box<dyn Widget>,
+    pub status: WidgetStatus,
+}
+
+impl Widget for Hosted {
+    fn chrome(&self) -> &WidgetChrome {
+        self.inner.chrome()
+    }
+
+    fn body(&self, ctx: &ClosureCtx<'_>) -> Html {
+        self.inner.body(ctx)
+    }
+
+    fn status(&self, _ctx: &ClosureCtx<'_>) -> Option<WidgetStatus> {
+        Some(self.status.clone())
+    }
+
+    fn skeleton(&self, ctx: &ClosureCtx<'_>) -> Option<Html> {
+        self.inner.skeleton(ctx)
+    }
 }

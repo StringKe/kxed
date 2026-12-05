@@ -16,6 +16,22 @@ pub(super) fn round_budget(command_timeout: Duration) -> Duration {
     command_timeout / 2
 }
 
+/// register 时按 runtime 的 `command_timeout` 收紧后的期限：导航裁决每段，以及仪表盘一轮取数的上限。
+#[derive(Clone, Copy)]
+pub(super) struct Deadlines {
+    pub navigation: Duration,
+    pub round: Duration,
+}
+
+impl Deadlines {
+    pub fn within(command_timeout: Duration, navigation: Duration) -> Self {
+        Self {
+            navigation: navigation_budget(command_timeout, navigation),
+            round: round_budget(command_timeout),
+        }
+    }
+}
+
 /// 权限服务卡住时每次进入页面都会走到这里，逐条 warn 会让日志量随页面打开速率增长。
 static DECISION_TIMEOUTS: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::default);
 

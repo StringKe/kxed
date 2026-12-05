@@ -87,10 +87,14 @@ impl PanelFrame {
             .with_locale(language.locale(), language.catalog());
         let ctx = base.with_schema(&state, &self.viewer, RenderOperation::Direct);
         let ctx = ctx.with_viewer_profile(&self.profile);
+        let timezone = super::ViewerTimezone::new(self.shared.defaults.current_timezone())
+            .unwrap_or_else(|_| super::ViewerTimezone::utc());
         Shell {
             shared: &self.shared,
             navigation: &self.navigation,
+            sub_navigation: None,
             profile: &self.profile,
+            timezone: &timezone,
             return_to: &self.return_to,
             api_tokens_url: self.api_tokens_url.as_deref(),
             breadcrumb: Breadcrumb::from_navigation(&self.navigation).text(heading.to_owned()),

@@ -1,17 +1,24 @@
 //! Panel 仪表盘页：每块卡片在进入页面、刷新与重试时各自取数，结果按卡片落成就绪、无数据、读取失败、无权、不存在或过期，一块卡片失败或超时时其余卡片照常显示读数；render 只用取好的数据同步组装 SDUI widget。
 
 mod fetch;
+mod filters;
 mod page;
+mod page_schema;
+mod table_widget;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub use filters::{DashboardFilters, ACTION_FILTER_APPLY, ACTION_FILTER_RESET, FILTER_FIELD_ROOT};
 pub use page::{
     DashboardPage, ACTION_REFRESH, ACTION_RETRY, WIDGET_LOAD_CONCURRENCY, WIDGET_LOAD_TIMEOUT,
     WIDGET_ROUND_TIMEOUT,
 };
+pub use page_schema::PageSchema;
+pub use table_widget::{TableCard, TableWidget, TableWidgetAlign, TableWidgetColumn};
 
 use crate::fly::ResourceError;
-use crate::sdui::{ComponentFuture, Html, PageLanguage, Viewer, Widget};
+use crate::sdui::panel::HelpAction;
+use crate::sdui::{ComponentFuture, Html, PageLanguage, Schema, Viewer, Widget};
 use std::any::Any;
 use std::future::Future;
 use std::time::{Duration, SystemTime};
@@ -52,6 +59,21 @@ pub trait DashboardContract: Send + Sync + 'static {
         WIDGET_ROUND_TIMEOUT
     }
 
+    /// 可选的页头帮助/使用说明弹窗入口；缺省 `None`。
+    fn help_action(&self, _page: &impl PageLanguage) -> Option<HelpAction> {
+        None
+    }
+
+    /// 可选的全局筛选栏 Schema（如日期范围、租户、维度）；缺省 `None` 不渲染筛选栏。
+    fn filters_schema(&self) -> Option<Schema> {
+        None
+    }
+
+    /// 全局筛选栏的初始默认值。
+    fn default_filters(&self) -> DashboardFilters {
+        DashboardFilters::new()
+    }
+
     fn widgets(&self) -> DashboardWidgets;
 }
 
@@ -66,6 +88,15 @@ pub trait DashboardWidget: Send + Sync + 'static {
         &self,
         viewer: &Viewer,
     ) -> impl Future<Output = Result<WidgetData<Self::Data>, ResourceError>> + Send;
+
+    /// 带全局筛选上下文的取数入口；缺省委托给 `load(viewer)`，需要响应仪表盘筛选栏的卡片覆写此方法。
+    fn load_with_filters(
+        &self,
+        viewer: &Viewer,
+        _filters: &DashboardFilters,
+    ) -> impl Future<Output = Result<WidgetData<Self::Data>, ResourceError>> + Send {
+        self.load(viewer)
+    }
 
     /// 标题、说明与跨度在任何状态下都显示；`data` 只在就绪时是 `Some`，读数只在这时组装。
     fn build(&self, data: Option<&Self::Data>) -> Self::Widget;
@@ -143,6 +174,7 @@ trait ErasedWidget: Send + Sync + 'static {
     fn load<'a>(
         &'a self,
         viewer: &'a Viewer,
+        filters: &'a DashboardFilters,
     ) -> ComponentFuture<'a, Result<WidgetData<Reading>, ResourceError>>;
 
     fn build(&self, data: Option<&(dyn Any + Send + Sync)>) -> Box<dyn Widget>;
@@ -152,9 +184,10 @@ impl<W: DashboardWidget> ErasedWidget for W {
     fn load<'a>(
         &'a self,
         viewer: &'a Viewer,
+        filters: &'a DashboardFilters,
     ) -> ComponentFuture<'a, Result<WidgetData<Reading>, ResourceError>> {
         Box::pin(async move {
-            DashboardWidget::load(self, viewer)
+            DashboardWidget::load_with_filters(self, viewer, filters)
                 .await
                 .map(WidgetData::erase)
         })

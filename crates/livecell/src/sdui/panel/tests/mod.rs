@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod breadcrumb;
 mod chrome;
+mod extensions;
 mod layouts;
 mod navigation;
 
