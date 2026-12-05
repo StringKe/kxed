@@ -3,6 +3,7 @@ mod comments;
 mod copies;
 mod css_calc;
 mod css_tokens;
+mod icons;
 mod layout;
 mod limits;
 pub(crate) mod naming;
@@ -72,7 +73,7 @@ pub fn run(args: Vec<String>) -> Result<()> {
     failures.extend(wire_names::stale_exemptions(&read));
     if failures.is_empty() {
         println!(
-            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, facade/xtask copies are byte-identical, no binary declares a Task or Event name twice, names follow docs/NAMING.md and Livecell CSS reads design tokens",
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines, comment blocks are <= {MAX_COMMENT_LINES} lines, modules with submodules use mod.rs, #[path] keeps module names, shared test limits are not copied, tests do not wait under literal durations, facade/xtask copies are byte-identical, no binary declares a Task or Event name twice, names follow docs/NAMING.md, Livecell CSS reads design tokens and UI icons go through sdui::icons",
             files.len()
         );
         let near = near_limit(sizes);
@@ -189,6 +190,7 @@ fn audit_path(path: &Path) -> Result<(usize, Vec<String>)> {
     failures.extend(limits::failures(&shown, &lines));
     failures.extend(waits::failures(&shown, &lines));
     failures.extend(css_tokens::failures(&shown, &lines));
+    failures.extend(icons::failures(&shown, &lines));
     failures.extend(layout::renamed_path_modules(&shown, &lines));
     failures.extend(naming::file_failures(&shown, &lines));
     Ok((lines.len(), failures))
@@ -200,6 +202,8 @@ mod copies_tests;
 mod css_calc_tests;
 #[cfg(test)]
 mod css_tokens_tests;
+#[cfg(test)]
+mod icons_tests;
 #[cfg(test)]
 mod layout_tests;
 #[cfg(test)]
