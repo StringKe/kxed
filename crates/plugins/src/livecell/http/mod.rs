@@ -95,6 +95,7 @@ pub(super) fn router(
     );
     router = router.route(&format!("{endpoint}/runtime.js"), get(assets::runtime));
     router = router.route(&format!("{endpoint}/style.css"), get(assets::style));
+    router = router.route(&format!("{endpoint}/favicon.svg"), get(assets::favicon));
     let asset_layout = layout.clone();
     let asset_runtime = runtime.clone();
     router = router.route(

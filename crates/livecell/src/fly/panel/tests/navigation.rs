@@ -196,7 +196,10 @@ async fn a_missing_record_names_the_breadcrumb_tail_and_the_tab_title_record_not
     assert_eq!(trail.matches(">Widget<").count(), 1, "{trail}");
     assert_eq!(trail.matches(">Record not found<").count(), 1, "{trail}");
     assert!(!trail.contains("Widget details"), "{trail}");
-    assert_eq!(page.chrome.title.as_deref(), Some("Record not found"));
+    assert_eq!(
+        page.chrome.title.as_deref(),
+        Some("Record not found · admin")
+    );
     assert!(
         !html.contains("kxed-resource-page-heading"),
         "结果页自带标题，页头不再重复：{html}"

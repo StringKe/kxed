@@ -85,6 +85,10 @@ impl Brand {
         self
     }
 
+    pub(crate) fn name_text(&self, ctx: &ClosureCtx<'_>) -> String {
+        self.name.get(ctx)
+    }
+
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let name = self.name.get(ctx);
         let hidden = self.hidden_name.get(ctx) || self.wordmark.is_some();

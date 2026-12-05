@@ -33,6 +33,8 @@ pub const STYLE_CSS: &str = concat!(
     include_str!("../../assets/fly-polish.css")
 );
 pub const RUNTIME_JS: &str = include_str!("../../assets/runtime.js");
+/// 框架内置默认 SVG 站点图标，通过 `{endpoint}/favicon.svg` 同源下发并自动注入所有文档 `<head>`。
+pub const FAVICON_SVG: &str = include_str!("../../assets/favicon.svg");
 /// 页面能工作所需的最小 Content-Security-Policy。Alpine CSP 构建不求值字符串，脚本全部同源加载。
 /// `style-src` 仍需 `'unsafe-inline'`：style 属性里的动态 CSS 变量、morph 同步 style 属性与 Trix 注入的 `<style>` 都受它约束。
 /// `connect-src 'self'` 按 CSP3 覆盖同源的 ws 与 wss；`form-action` 不回落 `default-src`，需单独收窄。
@@ -47,6 +49,8 @@ type DocumentTransform = Arc<dyn Fn(&mut Document) + Send + Sync>;
 pub struct Layout {
     endpoint: String,
     base_path: Option<String>,
+    favicon: Option<String>,
+    title_suffix: Option<String>,
     assets: Assets,
     asset_base_url: Option<String>,
     html_transforms: Vec<HtmlTransform>,
@@ -60,6 +64,8 @@ impl Layout {
         Self {
             endpoint: "/_livecell".to_owned(),
             base_path: None,
+            favicon: None,
+            title_suffix: None,
             assets: Assets::livecell(),
             asset_base_url: None,
             html_transforms: Vec::new(),
@@ -72,6 +78,26 @@ impl Layout {
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
         self
+    }
+
+    /// 覆盖默认框架图标的 `<link rel="icon">` 地址；传入空字符串表示不自动注入默认图标。
+    pub fn with_favicon(mut self, href: impl Into<String>) -> Self {
+        self.favicon = Some(href.into());
+        self
+    }
+
+    /// 声明应用级文档标题后缀（例如应用名或产品名），使多应用标签页自动呈现为「页面标题 · 应用名」。
+    pub fn with_title_suffix(mut self, suffix: impl Into<String>) -> Self {
+        let suffix = suffix.into();
+        let trimmed = suffix.trim();
+        self.title_suffix = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        self
+    }
+
+    /// 按 `title_suffix` 组合最终 `<title>`，避免重复追加或让裸路径盖住应用名。
+    pub fn format_title(&self, title: &str) -> String {
+        format_document_title(Some(title), self.title_suffix.as_deref())
+            .unwrap_or_else(|| title.to_owned())
     }
 
     /// 声明页面所属 Livecell/Panel 前缀（写入根元素的 `data-livecell-base`），使浏览器点击前缀外的原站链接直接整页跳转。
@@ -156,6 +182,7 @@ impl Layout {
         for transform in &self.head_transforms {
             transform(&mut tags);
         }
+        self.ensure_favicon(&mut tags);
         tags
     }
 
@@ -165,7 +192,29 @@ impl Layout {
         for transform in &self.head_transforms {
             transform(&mut tags);
         }
+        self.ensure_favicon(&mut tags);
         tags
+    }
+
+    fn default_favicon_tag(&self) -> Option<HeadTag> {
+        match self.favicon.as_deref() {
+            Some("") => None,
+            Some(href) if href.ends_with(".svg") => Some(HeadTag::icon_svg(href)),
+            Some(href) => Some(HeadTag::icon(href)),
+            None => Some(HeadTag::icon_svg(format!(
+                "{}/favicon.svg",
+                self.endpoint.trim_end_matches('/')
+            ))),
+        }
+    }
+
+    fn ensure_favicon(&self, tags: &mut Vec<HeadTag>) {
+        if has_icon_tag(tags) {
+            return;
+        }
+        if let Some(tag) = self.default_favicon_tag() {
+            tags.push(tag);
+        }
     }
 
     /// 只取同步配色脚本的 head 元素：账户页、结果页这类没有 runtime 的宿主页面带上它，才跟随访客选过的明暗方案。
@@ -201,9 +250,10 @@ impl Layout {
         html.attributes_mut().set_lang(mounted.locale.as_str());
         html.attributes_mut()
             .set_dir(mounted.locale.direction().as_str());
+        let raw_title = title.into();
         let mut document = Document {
             html,
-            title: title.into(),
+            title: self.format_title(&raw_title),
             head: {
                 let mut tags = vec![
                     HeadTag::charset("utf-8"),
@@ -243,6 +293,7 @@ impl Layout {
         for transform in &self.head_transforms {
             transform(&mut document.head);
         }
+        self.ensure_favicon(&mut document.head);
         document.merge_head(mounted.chrome.head.iter().cloned());
         for transform in &self.body_transforms {
             transform(&mut document.body);
@@ -261,6 +312,36 @@ impl Layout {
 impl Default for Layout {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+fn has_icon_tag(tags: &[HeadTag]) -> bool {
+    tags.iter().any(|tag| {
+        matches!(tag, HeadTag::Link(attrs) if attrs
+            .get("rel")
+            .is_some_and(|rel| matches!(rel.to_ascii_lowercase().as_str(), "icon" | "shortcut icon")))
+    })
+}
+
+/// 统一文档标题组合规则：「页面标题 · 应用名」。避免重复拼接，且页面标题为空或裸根路径 `/` 时直接用应用名。
+pub(crate) fn format_document_title(page: Option<&str>, app: Option<&str>) -> Option<String> {
+    let page = page.map(str::trim).filter(|text| !text.is_empty());
+    let app = app.map(str::trim).filter(|text| !text.is_empty());
+    match (page, app) {
+        (None, None) => None,
+        (None, Some(app)) | (Some("/"), Some(app)) => Some(app.to_owned()),
+        (Some(page), None) => Some(page.to_owned()),
+        (Some(page), Some(app)) => {
+            if page == app
+                || page.ends_with(&format!(" · {app}"))
+                || page.ends_with(&format!(" - {app}"))
+                || page.ends_with(&format!(" | {app}"))
+            {
+                Some(page.to_owned())
+            } else {
+                Some(format!("{page} · {app}"))
+            }
+        }
     }
 }
 

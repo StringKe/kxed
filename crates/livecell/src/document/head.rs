@@ -23,6 +23,7 @@ enum HeadKey {
     MetaProperty(String),
     MetaHttpEquiv(String),
     Canonical,
+    Icon,
     AlternateHreflang(String),
 }
 
@@ -54,6 +55,18 @@ impl HeadTag {
 
     pub fn canonical(href: impl Into<String>) -> Self {
         Self::link("canonical", href)
+    }
+
+    pub fn icon(href: impl Into<String>) -> Self {
+        Self::link("icon", href)
+    }
+
+    pub fn icon_svg(href: impl Into<String>) -> Self {
+        Self::Link(BTreeMap::from([
+            ("href".to_string(), href.into()),
+            ("rel".to_string(), "icon".to_string()),
+            ("type".to_string(), "image/svg+xml".to_string()),
+        ]))
     }
 
     pub fn alternate_hreflang(hreflang: impl Into<String>, href: impl Into<String>) -> Self {
@@ -178,6 +191,8 @@ impl HeadTag {
                 let rel = attributes.get("rel")?.to_ascii_lowercase();
                 if rel == "canonical" {
                     Some(HeadKey::Canonical)
+                } else if rel == "icon" || rel == "shortcut icon" {
+                    Some(HeadKey::Icon)
                 } else if rel == "alternate" {
                     attributes
                         .get("hreflang")

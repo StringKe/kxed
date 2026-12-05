@@ -111,3 +111,61 @@ async fn component_head_tags_are_injected_and_override_site_defaults() {
         serde_json::from_str(&head[ld_start..ld_end]).expect("valid json-ld");
     assert_eq!(parsed["headline"], "Guide </script> intro");
 }
+
+#[tokio::test]
+async fn layout_injects_default_favicon_and_title_suffix_with_override_support() {
+    #[derive(Default)]
+    struct IntroPage;
+
+    impl crate::LiveComponent for IntroPage {
+        fn title(&self) -> Option<String> {
+            Some("Intro".to_string())
+        }
+
+        fn render(&self, _ctx: crate::RenderCtx<'_>) -> Html {
+            Html::text("intro")
+        }
+    }
+
+    let runtime = crate::LivecellRuntime::default();
+    runtime.page("/", IntroPage::default).unwrap();
+    let mounted = runtime
+        .mount("/", None, crate::Viewer::anonymous())
+        .await
+        .unwrap();
+
+    let default_html = Layout::new()
+        .with_title_suffix("增长后台")
+        .document(mounted.chrome.title_or("/"), &mounted)
+        .to_html()
+        .unwrap();
+    assert!(
+        default_html.contains("<title>Intro · 增长后台</title>"),
+        "{default_html}"
+    );
+    assert!(
+        default_html.contains(r#"href="/_livecell/favicon.svg" rel="icon" type="image/svg+xml""#),
+        "{default_html}"
+    );
+    assert_eq!(default_html.matches(r#"rel="icon""#).count(), 1);
+
+    let root_fallback = Layout::new()
+        .with_title_suffix("客户门户")
+        .format_title("/");
+    assert_eq!(root_fallback, "客户门户");
+
+    let custom_html = Layout::new()
+        .with_favicon("/brand.png")
+        .document("Intro · 增长后台", &mounted)
+        .to_html()
+        .unwrap();
+    assert!(
+        custom_html.contains(r#"href="/brand.png" rel="icon""#),
+        "{custom_html}"
+    );
+    assert!(
+        !custom_html.contains("/_livecell/favicon.svg"),
+        "{custom_html}"
+    );
+    assert_eq!(custom_html.matches(r#"rel="icon""#).count(), 1);
+}

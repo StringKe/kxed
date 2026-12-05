@@ -78,6 +78,8 @@ pub(super) async fn layout(
         "text/css; charset=utf-8"
     } else if asset.ends_with(".js") {
         "text/javascript; charset=utf-8"
+    } else if asset.ends_with(".svg") {
+        "image/svg+xml; charset=utf-8"
     } else {
         "application/octet-stream"
     };
@@ -100,6 +102,17 @@ pub(super) async fn style(headers: HeaderMap) -> axum::response::Response {
     static ETAG: OnceLock<HeaderValue> = OnceLock::new();
     let etag = ETAG.get_or_init(|| static_etag(STYLE_CSS));
     revalidated(&headers, STYLE_CSS, "text/css; charset=utf-8", etag)
+}
+
+pub(super) async fn favicon(headers: HeaderMap) -> axum::response::Response {
+    static ETAG: OnceLock<HeaderValue> = OnceLock::new();
+    let etag = ETAG.get_or_init(|| static_etag(kxed_livecell::FAVICON_SVG));
+    revalidated(
+        &headers,
+        kxed_livecell::FAVICON_SVG,
+        "image/svg+xml; charset=utf-8",
+        etag,
+    )
 }
 
 fn static_etag(content: &str) -> HeaderValue {

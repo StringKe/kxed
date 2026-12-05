@@ -145,7 +145,7 @@ async fn resource_labels_follow_the_negotiated_locale() {
         .mount_localized("/admin/notes/create", None, viewer.clone(), None, zh())
         .await
         .unwrap();
-    assert_eq!(create.chrome.title.as_deref(), Some("新建便签"));
+    assert_eq!(create.chrome.title.as_deref(), Some("新建便签 · admin"));
 
     let english = runtime
         .mount_localized("/admin/notes", None, viewer, None, Locale::en())
@@ -168,7 +168,7 @@ async fn application_overrides_reach_mount_headings_and_event_notifications() {
         .mount_localized("/admin/notes/create", None, viewer.clone(), None, zh())
         .await
         .unwrap();
-    assert_eq!(create.chrome.title.as_deref(), Some("写一条便签"));
+    assert_eq!(create.chrome.title.as_deref(), Some("写一条便签 · admin"));
 
     let mut list = runtime
         .test_localized("/admin/notes", viewer, zh())

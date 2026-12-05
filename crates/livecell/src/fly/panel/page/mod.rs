@@ -35,6 +35,7 @@ pub(super) struct PanelPage {
     sub_navigation: Option<SubNavigation>,
     /// 授权与查询入口没有 ctx，拒绝文案按 mount 存下的语言取。
     language: Language,
+    brand_name: String,
     profile: ViewerProfile,
     timezone: ViewerTimezone,
     search: Option<GlobalSearchState>,
@@ -67,6 +68,7 @@ impl PanelPage {
             navigation: ResolvedNavigation::default(),
             sub_navigation: None,
             language: Language::default(),
+            brand_name: String::new(),
             profile: ViewerProfile::default(),
             timezone: ViewerTimezone::utc(),
             search: None,
@@ -103,6 +105,9 @@ impl LiveComponent for PanelPage {
             _ => self.path.clone(),
         };
         self.language = ctx.language();
+        let brand_ctx =
+            crate::sdui::schema::ClosureCtx::empty().with_language(ctx.locale(), ctx.catalog());
+        self.brand_name = self.shared.brand.name_text(&brand_ctx);
         self.middle = self.crumb.as_ref().and_then(|crumb| crumb(ctx));
         self.tenant = self
             .shared
@@ -174,7 +179,8 @@ impl LiveComponent for PanelPage {
     }
 
     fn title(&self) -> Option<String> {
-        self.inner.as_ref().and_then(|inner| inner.title())
+        let inner = self.inner.as_ref().and_then(|inner| inner.title());
+        crate::page::format_document_title(inner.as_deref(), Some(&self.brand_name))
     }
 
     fn heading(&self) -> Option<String> {

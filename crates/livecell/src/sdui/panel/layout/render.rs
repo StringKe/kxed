@@ -51,6 +51,24 @@ impl PanelLayout {
         if let Some(base) = &self.base_path {
             root = root.data("livecell-base", base);
         }
+        let page_title = self
+            .tab_title
+            .as_ref()
+            .or(self.heading.as_ref())
+            .map(|t| t.get(ctx))
+            .or_else(|| self.breadcrumb.items().last().map(|i| i.label_text(ctx)))
+            .or_else(|| {
+                self.navigation
+                    .active_trail()
+                    .last()
+                    .map(|i| i.label_text(ctx))
+            });
+        let brand_name = self.brand.as_ref().map(|brand| brand.name_text(ctx));
+        if let Some(doc_title) =
+            crate::page::format_document_title(page_title.as_deref(), brand_name.as_deref())
+        {
+            root = root.data("kxed-title", doc_title);
+        }
         if side.is_some() {
             root = root.data("kxed-sidebar", self.default_sidebar_state());
             if drawer {

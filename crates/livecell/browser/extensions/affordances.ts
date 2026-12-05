@@ -15,6 +15,7 @@ export const affordancesPlugin: KxedPlugin = {
         performCopy(element, text)
       }),
       kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element || document)),
+      kxed.hook('page.changed', () => settle(document)),
     ]
     document.addEventListener('error', hideBroken, true)
     window.addEventListener('keydown', shortcut)
@@ -42,6 +43,15 @@ function settle(scope: ParentNode) {
     const mixed = box.hasAttribute(INDETERMINATE)
     if (box.indeterminate !== mixed) box.indeterminate = mixed
   })
+  syncDocumentTitle()
+}
+
+// SPA 换页或局部 morph 更新页面根节点上的 data-kxed-title 时同步浏览器标签页标题，优先取面板壳携带的品牌组合标题。
+function syncDocumentTitle() {
+  if (typeof document === 'undefined') return
+  const host = document.querySelector<HTMLElement>('.kxed-panel[data-kxed-title]') ?? document.querySelector<HTMLElement>('[data-kxed-title]')
+  const title = host?.getAttribute('data-kxed-title')?.trim()
+  if (title && document.title !== title) document.title = title
 }
 
 const EDITABLE = 'input,textarea,select,[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],trix-editor'
