@@ -94,7 +94,7 @@ fn default_toolbar_groups_adjacent_tools_and_pushes_history_right() {
 fn buttons_carry_the_trix_attribute_action_and_key_contract() {
     let html = RichText::make("body").render().into_string();
     assert!(html.contains(
-        "class=\"kxed-rich-text-button\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\">B</button>"
+        "class=\"kxed-rich-text-button\" tabindex=\"-1\" aria-label=\"Bold\" data-trix-attribute=\"bold\" data-trix-key=\"b\" type=\"button\"><svg viewBox=\"0 0 24 24\""
     ));
     assert!(!html.contains("title=\"Bold\""), "{html}");
     assert!(
@@ -108,8 +108,9 @@ fn buttons_carry_the_trix_attribute_action_and_key_contract() {
 }
 
 #[test]
-fn indent_buttons_draw_an_icon_and_keep_the_accessible_name() {
+fn toolbar_buttons_draw_lucide_icons_and_keep_the_accessible_name() {
     let html = RichText::make("body").render().into_string();
+    assert!(!html.contains("viewBox=\"0 0 16 16\""), "{html}");
     for (label, action) in [
         ("Decrease indent", "decreaseNestingLevel"),
         ("Increase indent", "increaseNestingLevel"),
@@ -119,18 +120,20 @@ fn indent_buttons_draw_an_icon_and_keep_the_accessible_name() {
             .expect("indent button");
         let button = &html[start..start + html[start..].find("</button>").expect("closed")];
         assert!(button.contains(&format!("data-trix-action=\"{action}\"")));
-        assert!(button.contains("<svg"), "{button}");
+        assert!(button.contains("<svg viewBox=\"0 0 24 24\""), "{button}");
         assert!(button.contains("aria-hidden=\"true\""), "{button}");
         assert!(
             !button.contains("-&gt;") && !button.contains("&lt;-"),
             "{button}"
         );
     }
-    assert_eq!(RichTextTool::Indent.symbol_key(), None);
     assert_eq!(
-        RichTextTool::Bold.symbol_key(),
-        Some("sdui-richtext-bold-symbol")
+        html.matches("<svg viewBox=\"0 0 24 24\"").count(),
+        RichTextTool::DEFAULT.len()
     );
+    for tool in RichTextTool::DEFAULT {
+        assert_eq!(tool.symbol_key(), None);
+    }
 }
 
 #[test]

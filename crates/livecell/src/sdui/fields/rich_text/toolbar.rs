@@ -1,6 +1,6 @@
 //! 工具栏 DOM。按声明顺序把相邻同组按钮收进一个 `trix-button-group`，并在链接按钮出现时带出 Trix 的 href 对话框，否则点击链接按钮无处输入 URL。
 
-use super::tool::{RichTextTool, RichTextToolGroup, ToolFace};
+use super::tool::{RichTextTool, RichTextToolGroup};
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlElement, HtmlInput, HtmlSpan, ToHtml, Tooltip};
 
@@ -64,11 +64,8 @@ fn button(tool: RichTextTool, toolbar: &Toolbar<'_>) -> Html {
         .r#type("button")
         .class(ElementKind::RICH_TEXT_BUTTON.default_classes())
         .tabindex(-1)
-        .aria("label", &label);
-    button = match spec.face {
-        ToolFace::Symbol(key) => button.child(Html::text(&toolbar.ctx.sdui(key))),
-        ToolFace::Icon(path) => button.child(icon(path)),
-    };
+        .aria("label", &label)
+        .child((spec.icon)());
     if let Some(attribute) = spec.attribute {
         button = button.data("trix-attribute", attribute);
     }
@@ -86,22 +83,6 @@ fn button(tool: RichTextTool, toolbar: &Toolbar<'_>) -> Html {
     Tooltip::html(label, button.to_html())
         .key(format!("{}-{}", toolbar.id, tool.label_key()))
         .render_schema(toolbar.ctx)
-}
-
-/// 可访问名称已在按钮的 `aria-label` 上，图标对读屏隐藏。
-fn icon(path: &str) -> Html {
-    HtmlElement::new("svg")
-        .attr("xmlns", "http://www.w3.org/2000/svg")
-        .attr("viewBox", "0 0 16 16")
-        .attr("fill", "none")
-        .attr("stroke", "currentColor")
-        .attr("stroke-width", "1.5")
-        .attr("stroke-linecap", "round")
-        .attr("stroke-linejoin", "round")
-        .attr("focusable", "false")
-        .aria("hidden", "true")
-        .child(HtmlElement::new("path").attr("d", path))
-        .to_html()
 }
 
 /// Trix 按 `data-trix-dialog` 找对话框、按 `data-trix-input` 找输入框，显隐由它自己加的 `data-trix-active` 与 `<trix-toolbar>` 作用域内的默认样式驱动。

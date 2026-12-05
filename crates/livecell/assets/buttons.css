@@ -226,30 +226,19 @@
   animation: kxed-spin var(--kxed-loop-spin) linear infinite;
 }
 
-/* 关闭与移除键的叉号：两条 currentcolor 细线交叉，边长取 --kxed-close-icon-size，粗细取 --kxed-icon-stroke。 */
+/* 关闭与移除键的叉号：内联渲染 Lucide SVG，边长取 --kxed-close-icon-size。 */
 .kxed-close-icon {
-  position: relative;
-  display: inline-block;
+  display: inline-flex;
   flex: none;
-  vertical-align: middle;
+  align-items: center;
+  justify-content: center;
   width: var(--kxed-close-icon-size, var(--kxed-icon-size-sm));
   height: var(--kxed-close-icon-size, var(--kxed-icon-size-sm));
 }
 
-.kxed-close-icon::before,
-.kxed-close-icon::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  height: var(--kxed-icon-stroke);
-  margin: auto 0;
-  border-radius: var(--kxed-radius-pill);
-  background: currentcolor;
-  transform: rotate(45deg);
-}
-
-.kxed-close-icon::after {
-  transform: rotate(-45deg);
+.kxed-close-icon > svg {
+  width: 100%;
+  height: 100%;
 }
 
 /* Modal、Drawer 与通知共用的关闭键：透明底、次要文字色的方形图标按钮，hover 取 default-hover。焦点偏移由所在容器改写，通知贴边裁切，焦点画在内侧。 */

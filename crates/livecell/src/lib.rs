@@ -9,6 +9,10 @@ pub mod elements;
 pub mod fly;
 mod html;
 pub mod i18n;
+#[cfg(not(feature = "sdui"))]
+#[allow(dead_code, unused_imports)]
+#[path = "sdui/icons/mod.rs"]
+mod icons;
 pub mod lint;
 mod live;
 mod markup;

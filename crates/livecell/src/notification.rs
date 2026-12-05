@@ -142,7 +142,9 @@ mod tests {
         assert!(html.contains("data-livecell-click=\"$notifications.close\""));
         assert!(html.contains("class=\"kxed-close-button\""), "{html}");
         assert!(
-            html.contains("<span class=\"kxed-close-icon\" aria-hidden=\"true\"></span></button>"),
+            html.contains(
+                "<span class=\"kxed-close-icon\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\""
+            ),
             "{html}"
         );
         let params = "data-livecell-params=\"[{&quot;id&quot;:&quot;a&#39;1\\&quot;&quot;}]\"";

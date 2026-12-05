@@ -3,10 +3,12 @@
 
 mod actions;
 mod business;
+mod editor;
 mod navigation;
 
 pub use actions::*;
 pub use business::*;
+pub use editor::*;
 pub use navigation::*;
 
 use crate::Html;
@@ -28,6 +30,7 @@ pub fn by_name(name: &str) -> Option<Html> {
     actions::lookup(name)
         .or_else(|| navigation::lookup(name))
         .or_else(|| business::lookup(name))
+        .or_else(|| editor::lookup(name))
         .map(render)
 }
 
@@ -45,6 +48,18 @@ mod tests {
         assert!(by_name("eye-off").is_some());
         assert!(by_name("layout-dashboard").is_some());
         assert!(by_name("users").is_some());
+        assert_eq!(by_name("bold").unwrap().into_string(), bold().into_string());
+        assert!(by_name("italic").is_some());
+        assert!(by_name("strikethrough").is_some());
+        assert!(by_name("heading").is_some());
+        assert!(by_name("quote").is_some());
+        assert!(by_name("code").is_some());
+        assert!(by_name("list-ordered").is_some());
+        assert!(by_name("undo").is_some());
+        assert!(by_name("redo").is_some());
+        assert!(by_name("indent-increase").is_some());
+        assert!(by_name("indent-decrease").is_some());
+        assert!(by_name("paperclip").is_some());
         assert!(by_name("unknown-icon-xyz").is_none());
     }
 }

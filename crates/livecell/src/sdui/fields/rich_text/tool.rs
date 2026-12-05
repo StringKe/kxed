@@ -1,5 +1,8 @@
 //! 工具栏按钮与它到 Trix DOM 契约的映射。Trix 只认 `data-trix-attribute`（切换文本或块属性）与 `data-trix-action`（执行一次命令）两类按钮，分组与键位沿用 Trix 默认工具栏的约定。
 
+use crate::sdui::icons;
+use crate::Html;
+
 /// 工具栏分组，写成 `data-trix-button-group`。分组只影响排版：相邻同组按钮共用一个圆角边框，history 组前面还会插入一段弹性留白。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -26,33 +29,18 @@ pub(super) struct ToolSpec {
     pub action: Option<&'static str>,
     pub key: Option<&'static str>,
     pub label: &'static str,
-    pub face: ToolFace,
+    pub icon: fn() -> Html,
     pub group: RichTextToolGroup,
 }
 
-/// 按钮上可见的内容：目录里的短文本，或 16×16 viewBox 内的一条描边路径。
-#[derive(Clone, Copy)]
-pub(super) enum ToolFace {
-    Symbol(&'static str),
-    Icon(&'static str),
-}
-
 impl ToolSpec {
-    const fn new(label: &'static str, symbol: &'static str, group: RichTextToolGroup) -> Self {
-        Self::with_face(label, ToolFace::Symbol(symbol), group)
-    }
-
-    const fn icon(label: &'static str, path: &'static str, group: RichTextToolGroup) -> Self {
-        Self::with_face(label, ToolFace::Icon(path), group)
-    }
-
-    const fn with_face(label: &'static str, face: ToolFace, group: RichTextToolGroup) -> Self {
+    const fn new(label: &'static str, icon: fn() -> Html, group: RichTextToolGroup) -> Self {
         Self {
             attribute: None,
             action: None,
             key: None,
             label,
-            face,
+            icon,
             group,
         }
     }
@@ -72,10 +60,6 @@ impl ToolSpec {
         self
     }
 }
-
-/// 右侧三行文字，左侧箭头指向行首或行尾。
-const OUTDENT_ICON: &str = "M7 4h7M7 8h7M7 12h7M5 5.5 2.5 8 5 10.5";
-const INDENT_ICON: &str = "M7 4h7M7 8h7M7 12h7M2.5 5.5 5 8 2.5 10.5";
 
 /// 一个工具栏按钮。附件按钮不在其中：Trix 的 attachment 上传通道本 crate 没有接。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -114,17 +98,14 @@ impl RichTextTool {
         Self::Redo,
     ];
 
-    /// 按钮无障碍名称的目录 key，名称同时写进 `aria-label` 与 `title`。
+    /// 按钮无障碍名称的目录 key，名称同时写进 `aria-label` 与 Tooltip。
     pub const fn label_key(self) -> &'static str {
         self.spec().label
     }
 
-    /// 按钮上可见短文本的目录 key。缩进这类方向按钮画内联 SVG，没有短文本，返回 `None`；工具栏不用图标字体，含义由 label 承担。
+    /// 按钮上可见短文本的目录 key。全部工具栏按钮统一使用内置线性图标，返回 `None`，含义由 label 承担。
     pub const fn symbol_key(self) -> Option<&'static str> {
-        match self.spec().face {
-            ToolFace::Symbol(key) => Some(key),
-            ToolFace::Icon(_) => None,
-        }
+        None
     }
 
     pub const fn group(self) -> RichTextToolGroup {
@@ -134,50 +115,39 @@ impl RichTextTool {
     pub(super) const fn spec(self) -> ToolSpec {
         use RichTextToolGroup::{Block, History, Text};
         match self {
-            Self::Bold => ToolSpec::new("sdui-richtext-bold", "sdui-richtext-bold-symbol", Text)
+            Self::Bold => ToolSpec::new("sdui-richtext-bold", icons::bold, Text)
                 .attribute("bold")
                 .key("b"),
-            Self::Italic => {
-                ToolSpec::new("sdui-richtext-italic", "sdui-richtext-italic-symbol", Text)
-                    .attribute("italic")
-                    .key("i")
-            }
-            Self::Strike => {
-                ToolSpec::new("sdui-richtext-strike", "sdui-richtext-strike-symbol", Text)
-                    .attribute("strike")
-            }
+            Self::Italic => ToolSpec::new("sdui-richtext-italic", icons::italic, Text)
+                .attribute("italic")
+                .key("i"),
+            Self::Strike => ToolSpec::new("sdui-richtext-strike", icons::strikethrough, Text)
+                .attribute("strike"),
             // link 同时是属性与动作：按钮切换 href 属性，动作负责弹出 URL 对话框。
-            Self::Link => ToolSpec::new("sdui-richtext-link", "sdui-richtext-link", Text)
+            Self::Link => ToolSpec::new("sdui-richtext-link", icons::link, Text)
                 .attribute("href")
                 .action("link")
                 .key("k"),
-            Self::Heading => ToolSpec::new(
-                "sdui-richtext-heading",
-                "sdui-richtext-heading-symbol",
-                Block,
-            )
-            .attribute("heading1"),
-            Self::Quote => ToolSpec::new("sdui-richtext-quote", "sdui-richtext-quote", Block)
-                .attribute("quote"),
-            Self::Code => {
-                ToolSpec::new("sdui-richtext-code", "sdui-richtext-code", Block).attribute("code")
+            Self::Heading => {
+                ToolSpec::new("sdui-richtext-heading", icons::heading, Block).attribute("heading1")
             }
+            Self::Quote => {
+                ToolSpec::new("sdui-richtext-quote", icons::quote, Block).attribute("quote")
+            }
+            Self::Code => ToolSpec::new("sdui-richtext-code", icons::code, Block).attribute("code"),
             Self::BulletList => {
-                ToolSpec::new("sdui-richtext-bullet", "sdui-richtext-bullet-symbol", Block)
-                    .attribute("bullet")
+                ToolSpec::new("sdui-richtext-bullet", icons::list, Block).attribute("bullet")
             }
-            Self::NumberList => {
-                ToolSpec::new("sdui-richtext-number", "sdui-richtext-number-symbol", Block)
-                    .attribute("number")
-            }
-            Self::Outdent => ToolSpec::icon("sdui-richtext-outdent", OUTDENT_ICON, Block)
+            Self::NumberList => ToolSpec::new("sdui-richtext-number", icons::list_ordered, Block)
+                .attribute("number"),
+            Self::Outdent => ToolSpec::new("sdui-richtext-outdent", icons::indent_decrease, Block)
                 .action("decreaseNestingLevel"),
-            Self::Indent => ToolSpec::icon("sdui-richtext-indent", INDENT_ICON, Block)
+            Self::Indent => ToolSpec::new("sdui-richtext-indent", icons::indent_increase, Block)
                 .action("increaseNestingLevel"),
-            Self::Undo => ToolSpec::new("sdui-richtext-undo", "sdui-richtext-undo", History)
+            Self::Undo => ToolSpec::new("sdui-richtext-undo", icons::undo, History)
                 .action("undo")
                 .key("z"),
-            Self::Redo => ToolSpec::new("sdui-richtext-redo", "sdui-richtext-redo", History)
+            Self::Redo => ToolSpec::new("sdui-richtext-redo", icons::redo, History)
                 .action("redo")
                 .key("shift+z"),
         }

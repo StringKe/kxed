@@ -76,7 +76,8 @@ fn a_plain_message_shaped_like_a_rich_payload_never_emits_trusted_html() {
         let seal = seal.as_str();
         let html = render(forged(seal));
         assert!(!html.contains("<img"), "{html}");
-        assert!(!html.contains("<svg"), "{html}");
+        assert!(!html.contains("<svg onload"), "{html}");
+        assert!(!html.contains("kxed-notification-icon"), "{html}");
         assert!(!html.contains("kxed-notification-actions"), "{html}");
         assert!(html.contains(">Saved</p>"), "{html}");
     }
@@ -112,7 +113,8 @@ fn the_sender_strips_html_it_cannot_vouch_for() {
     let (resealed, refused) = reseal_peer_html(&stripped, admit_all);
     assert_eq!(refused, 0);
     let html = render(resealed);
-    assert!(!html.contains("<svg"), "{html}");
+    assert!(!html.contains("<svg></svg>"), "{html}");
+    assert!(!html.contains("kxed-notification-icon"), "{html}");
     assert!(!html.contains("kxed-notification-actions"), "{html}");
     assert!(html.contains(">Saved</p>"), "{html}");
 }
