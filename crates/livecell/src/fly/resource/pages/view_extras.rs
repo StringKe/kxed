@@ -1,0 +1,147 @@
+//! 详情页扩展能力：主标题一键复制按钮与内嵌关联子表渲染组装。
+
+use super::ViewPage;
+use crate::elements::{HtmlButton, ToHtml};
+use crate::fly::i18n;
+use crate::fly::resource::{EmbeddedRelation, ResourceContract, ResourcePage};
+use crate::sdui::{Html, Language, Style, Text};
+use serde_json::Value;
+
+/// 详情页标题复制配置。
+#[derive(Clone, Default)]
+pub(crate) struct CopyableHeading {
+    enabled: bool,
+    label: Option<Text>,
+}
+
+impl CopyableHeading {
+    pub(crate) fn enable(&mut self) {
+        self.enabled = true;
+    }
+
+    pub(crate) fn set_label(&mut self, label: Text) {
+        self.enabled = true;
+        self.label = Some(label);
+    }
+
+    pub(crate) fn render(&self, heading: &str, language: &Language) -> Option<Html> {
+        if !self.enabled || heading.is_empty() {
+            return None;
+        }
+        let copy_word = match &self.label {
+            Some(label) => i18n::label(language, label),
+            None => crate::sdui::i18n::builtin().text(language, "sdui-copy"),
+        };
+        let aria_label = match &self.label {
+            Some(_) => copy_word.clone(),
+            None => format!("{copy_word} {heading}"),
+        };
+        Some(
+            HtmlButton::new()
+                .r#type("button")
+                .class("kxed-copy-button")
+                .data("kxed-copy", heading)
+                .data("livecell-copy", heading)
+                .aria("label", aria_label)
+                .child(Html::text(&copy_word))
+                .to_html(),
+        )
+    }
+}
+
+/// 将详情页正文与可选的内嵌关联子表拼成同一份主体内容。
+pub(crate) fn combine_detail_and_relations(detail: Html, relations: Option<Html>) -> Html {
+    match relations {
+        Some(relations) => Html::fragment([detail, relations]),
+        None => detail,
+    }
+}
+
+pub(crate) fn merge_styles(mut base: Vec<Style>, extra: Vec<Style>) -> Vec<Style> {
+    base.extend(extra);
+    base
+}
+
+impl<R: ResourceContract> ViewPage<R> {
+    pub fn page(mut self, page: ResourcePage) -> Self {
+        self.page = page;
+        self.auto_heading = false;
+        self.default_title = false;
+        self
+    }
+
+    /// 固定标题。不设时标题就是 `ResourceContract::record_label`。
+    pub fn heading(mut self, heading: impl Into<Text>) -> Self {
+        self.copy.heading = Some(heading.into());
+        self.auto_heading = false;
+        self
+    }
+
+    pub fn subheading(mut self, subheading: impl Into<Text>) -> Self {
+        self.copy.subheading = Some(subheading.into());
+        self
+    }
+
+    pub fn edit_label(mut self, label: impl Into<Text>) -> Self {
+        self.edit_label = label.into();
+        self
+    }
+
+    /// 去掉页头的编辑链接。
+    pub fn without_edit(mut self) -> Self {
+        self.editable = false;
+        self
+    }
+
+    /// 去掉页头的删除动作，删除事件也一并拒绝。
+    pub fn without_delete(mut self) -> Self {
+        self.deletable = false;
+        self
+    }
+
+    pub fn resource(&self) -> &R {
+        &self.resource
+    }
+
+    pub fn record(&self) -> &Value {
+        &self.record
+    }
+
+    pub fn document_title(&self) -> Option<&str> {
+        self.page.document_title()
+    }
+
+    /// 在详情页主标题旁显示一键复制按钮（带 `data-kxed-copy` 与无障碍 `aria-label`）。
+    pub fn copyable(mut self) -> Self {
+        self.copyable.enable();
+        self
+    }
+
+    /// 自定义详情页主标题复制按钮的文案与无障碍标签。
+    pub fn copy_label(mut self, label: impl Into<Text>) -> Self {
+        self.copyable.set_label(label.into());
+        self
+    }
+
+    /// 在详情页下方追加一个内嵌关联子表 Tab，支持 `?relation=` 同步与懒加载。
+    pub fn relation(mut self, relation: EmbeddedRelation<R::Id>) -> Self {
+        self.relations.push(relation);
+        self
+    }
+
+    /// 在详情页下方批量追加多个内嵌关联子表 Tab。
+    pub fn relations(
+        mut self,
+        relations: impl IntoIterator<Item = EmbeddedRelation<R::Id>>,
+    ) -> Self {
+        for relation in relations {
+            self.relations.push(relation);
+        }
+        self
+    }
+
+    /// 当前激活的内嵌关联子表 slug；未配置内嵌子表时为 `None`。
+    pub fn active_relation(&self) -> Option<&str> {
+        self.relations.active_slug()
+    }
+}

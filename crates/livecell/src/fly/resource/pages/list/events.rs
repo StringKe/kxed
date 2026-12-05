@@ -22,6 +22,7 @@ impl<R: ResourceContract> ListPage<R> {
         if !self.table.matches_location() {
             self.table.sync_url(ctx);
         }
+        self.refresh_header_widgets(ctx.viewer()).await;
     }
 
     /// 清掉当前选择和重挂会回放的字段值。没有勾选过时不在快照里新增字段。

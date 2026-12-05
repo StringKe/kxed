@@ -1,7 +1,9 @@
 //! 详情页：按 URL 里的 id 取回记录，渲染成只读 Infolist。这一页不写状态，记录每次 mount 重新取回。
 
 use super::runner_of;
+use super::view_extras::{combine_detail_and_relations, merge_styles, CopyableHeading};
 use crate::fly::i18n;
+use crate::fly::resource::embedded_relations::EmbeddedRelationsState;
 use crate::fly::resource::feedback::{back_link, failure_view, header_delete, notify_error};
 use crate::fly::resource::{
     access::authorize,
@@ -18,25 +20,27 @@ use crate::sdui::{
 use serde_json::Value;
 
 pub struct ViewPage<R: ResourceContract> {
-    resource: R,
+    pub(super) resource: R,
     routes: ResourceRoutes,
     location: String,
     /// 回列表的地址，带着进入本页前列表的筛选、排序与分页。
     list: String,
     id: Option<R::Id>,
-    record: Value,
-    page: ResourcePage,
-    edit_label: Text,
-    auto_heading: bool,
-    copy: super::PageCopy,
-    default_title: bool,
-    editable: bool,
-    deletable: bool,
+    pub(super) record: Value,
+    pub(super) page: ResourcePage,
+    pub(super) edit_label: Text,
+    pub(super) auto_heading: bool,
+    pub(super) copy: super::PageCopy,
+    pub(super) default_title: bool,
+    pub(super) editable: bool,
+    pub(super) deletable: bool,
     access: ResourceAccess,
     actions: ActionState,
     error: Option<ResourceError>,
     /// `heading` 没有 ctx，页头按 mount 存下的语言取文案。
     language: Language,
+    pub(super) copyable: CopyableHeading,
+    pub(super) relations: EmbeddedRelationsState<R::Id>,
 }
 
 impl<R: ResourceContract> ViewPage<R> {
@@ -65,55 +69,9 @@ impl<R: ResourceContract> ViewPage<R> {
             actions: ActionState::new(R::actions()),
             error: None,
             language: Language::default(),
+            copyable: CopyableHeading::default(),
+            relations: EmbeddedRelationsState::default(),
         }
-    }
-
-    pub fn page(mut self, page: ResourcePage) -> Self {
-        self.page = page;
-        self.auto_heading = false;
-        self.default_title = false;
-        self
-    }
-
-    /// 固定标题。不设时标题就是 `ResourceContract::record_label`。
-    pub fn heading(mut self, heading: impl Into<Text>) -> Self {
-        self.copy.heading = Some(heading.into());
-        self.auto_heading = false;
-        self
-    }
-
-    pub fn subheading(mut self, subheading: impl Into<Text>) -> Self {
-        self.copy.subheading = Some(subheading.into());
-        self
-    }
-
-    pub fn edit_label(mut self, label: impl Into<Text>) -> Self {
-        self.edit_label = label.into();
-        self
-    }
-
-    /// 去掉页头的编辑链接。
-    pub fn without_edit(mut self) -> Self {
-        self.editable = false;
-        self
-    }
-
-    /// 去掉页头的删除动作，删除事件也一并拒绝。
-    pub fn without_delete(mut self) -> Self {
-        self.deletable = false;
-        self
-    }
-
-    pub fn resource(&self) -> &R {
-        &self.resource
-    }
-
-    pub fn record(&self) -> &Value {
-        &self.record
-    }
-
-    pub fn document_title(&self) -> Option<&str> {
-        self.page.document_title()
     }
 
     /// 全部取数成功才替换状态，失败时当前记录、权限与动作保持原样，由调用方按错误种类处理。
@@ -138,6 +96,7 @@ impl<R: ResourceContract> ViewPage<R> {
         self.access = ResourceAccess::none();
         self.record = Value::Null;
         self.actions.clear();
+        self.relations.clear();
         self.error = Some(error);
     }
 
@@ -187,6 +146,9 @@ impl<R: ResourceContract> ViewPage<R> {
         };
         if self.error.is_some() {
             return page;
+        }
+        if let Some(button) = self.copyable.render(page.current_heading(), language) {
+            page = page.status(button);
         }
         let mut header = PageHeader::default();
         if self.editable && self.access.allows(ResourceOperation::Update) {
@@ -252,8 +214,13 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             }
             None => Err(super::missing_id()),
         };
-        if let Err(error) = loaded {
-            self.fail(error);
+        match loaded {
+            Ok(()) => {
+                if let Some(id) = self.id.clone() {
+                    self.relations.mount(id, ctx).await?;
+                }
+            }
+            Err(error) => self.fail(error),
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -298,7 +265,10 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         if self.actions.apply(&event) {
             return Ok(());
         }
-        let ComponentOperation::Call { .. } = &event.operation else {
+        let ComponentOperation::Call { params, .. } = &event.operation else {
+            if !self.relations.is_empty() {
+                self.relations.dispatch_event(event, ctx).await?;
+            }
             return Ok(());
         };
         if let Some(success) = self
@@ -320,14 +290,17 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             }
             return Ok(());
         }
-        if event.target != ACTION_DELETE {
-            return Err(LiveError::not_found(format!(
-                "unknown event {}",
-                event.target
-            )));
+        if event.target == ACTION_DELETE && (params.is_empty() || self.relations.is_empty()) {
+            self.delete(ctx).await;
+            return Ok(());
         }
-        self.delete(ctx).await;
-        Ok(())
+        if self.relations.dispatch_event(event.clone(), ctx).await? {
+            return Ok(());
+        }
+        Err(LiveError::not_found(format!(
+            "unknown event {}",
+            event.target
+        )))
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
@@ -336,11 +309,12 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             let body = ctx.render(failure_view(error, Some(back), self.location.clone()));
             return self.chrome().render_outcome(body);
         }
-        self.chrome()
-            .render(&ctx, ctx.render(R::detail(&self.record)))
+        let detail = ctx.render(R::detail(&self.record));
+        let body = combine_detail_and_relations(detail, self.relations.render(ctx));
+        self.chrome().render(&ctx, body)
     }
 
     fn styles(&self) -> Vec<Style> {
-        ResourcePage::styles()
+        merge_styles(ResourcePage::styles(), self.relations.styles())
     }
 }

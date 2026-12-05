@@ -32,6 +32,23 @@ fn filtered(state: &TableState) -> bool {
 }
 
 impl<R: ResourceContract> ListPage<R> {
+    pub fn record_target(mut self, target: RecordTarget) -> Self {
+        self.record_target = target;
+        self
+    }
+
+    /// 账户页地址。列表挂在根路径、没有上一级时，无权行与终局失败结果页的出口去这里；Panel 用 `AccountLinks::profile` 填它。
+    pub fn account_url(mut self, url: impl Into<String>) -> Self {
+        self.account_url = Some(url.into());
+        self
+    }
+
+    /// 去掉默认的行内删除动作。
+    pub fn without_row_delete(mut self) -> Self {
+        self.row_delete = false;
+        self
+    }
+
     /// 页面主体的四种状态：终局失败换成结果页并给出回上一级的出路，首次使用换成空态，其余交给表格。
     /// 筛选后为空、读取失败与服务拒绝留在表格里，工具条和筛选仍可操作。
     pub(super) fn body(&self) -> StatusView {

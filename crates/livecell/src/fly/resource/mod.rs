@@ -3,8 +3,11 @@ mod access_slot;
 pub(crate) mod action_slot;
 mod actions;
 mod contract;
+mod embedded_relations;
 mod error;
 mod feedback;
+mod operation;
+mod operation_types;
 mod pages;
 mod procedures;
 mod records;
@@ -21,7 +24,15 @@ pub use actions::{
     ResourceAction,
 };
 pub use contract::ResourceContract;
+pub use embedded_relations::{
+    parse_relation_query, with_relation_query, EmbeddedRelation, ACTION_SELECT_RELATION,
+    RELATION_QUERY_KEY,
+};
 pub use error::{ResourceError, ResourceErrorKind};
+pub use operation::{
+    field_errors_to_resource_error, OperationAction, OperationAuditEvent, OperationCtx,
+    OperationOutcome, OperationPreview, OperationRequest,
+};
 pub(crate) use pages::view_return;
 pub use pages::{AfterCreate, CreatePage, EditPage, ListPage, RecordTarget, ViewPage};
 pub(crate) use procedures::unsortable;

@@ -3,6 +3,7 @@ mod edit;
 mod form;
 mod list;
 mod view;
+mod view_extras;
 
 pub use create::{AfterCreate, CreatePage};
 pub use edit::EditPage;

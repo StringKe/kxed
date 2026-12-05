@@ -1,6 +1,7 @@
 //! 列表页：表格加页头动作。查询状态全部在 URL 里，翻页、排序、筛选与整行链接因此可分享、可回退，换进程重挂后仍停在同一页。
 
 mod events;
+mod header_widgets;
 mod presentation;
 mod transfer;
 mod trash;
@@ -57,6 +58,7 @@ pub struct ListPage<R: ResourceContract> {
     language: Language,
     /// 地址带 `trashed=1` 时是回收站：取已删除的记录，行操作只有恢复。
     trash: bool,
+    header_widgets: header_widgets::HeaderWidgetsState<R>,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -91,6 +93,7 @@ impl<R: ResourceContract> ListPage<R> {
             account_url: None,
             language: Language::default(),
             trash: false,
+            header_widgets: header_widgets::HeaderWidgetsState::default(),
         }
     }
 
@@ -125,23 +128,6 @@ impl<R: ResourceContract> ListPage<R> {
         self
     }
 
-    pub fn record_target(mut self, target: RecordTarget) -> Self {
-        self.record_target = target;
-        self
-    }
-
-    /// 账户页地址。列表挂在根路径、没有上一级时，无权行与终局失败结果页的出口去这里；Panel 用 `AccountLinks::profile` 填它。
-    pub fn account_url(mut self, url: impl Into<String>) -> Self {
-        self.account_url = Some(url.into());
-        self
-    }
-
-    /// 去掉默认的行内删除动作。
-    pub fn without_row_delete(mut self) -> Self {
-        self.row_delete = false;
-        self
-    }
-
     pub fn resource(&self) -> &R {
         &self.resource
     }
@@ -159,6 +145,7 @@ impl<R: ResourceContract> ListPage<R> {
         self.row_access.clear();
         self.actions.clear();
         self.table.set_source(Arc::new(MemoryRecords::new([])));
+        self.header_widgets.clear();
         self.error = Some(error);
     }
 
@@ -294,6 +281,8 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             .await
         {
             self.reject(error);
+        } else {
+            self.refresh_header_widgets(ctx.viewer()).await;
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -314,6 +303,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                 // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页；列显隐、列顺序与密度不重新取数，但同样要进 URL。
                 TableEvent::Reload => {
                     self.table.sync_url(ctx);
+                    self.refresh_header_widgets(ctx.viewer()).await;
                     Ok(())
                 }
                 TableEvent::Unchanged if !self.table.matches_location() => {
@@ -336,7 +326,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        let body = ctx.render(self.body());
+        let body = self.render_with_header_widgets(ctx, ctx.render(self.body()));
         self.chrome().render(&ctx, body)
     }
 
