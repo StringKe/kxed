@@ -22,6 +22,6 @@
     var label = btn.getAttribute(showing ? 'data-kxed-hide-label' : 'data-kxed-show-label') || (showing ? 'Hide' : 'Show')
     btn.setAttribute('aria-pressed', showing ? 'true' : 'false')
     btn.setAttribute('aria-label', label)
-    btn.textContent = label
+    btn.setAttribute('title', label)
   })
 })()

@@ -64,6 +64,7 @@ body.kxed-account-body {
   margin: 0;
   color: var(--kxed-muted);
   text-align: center;
+  text-wrap: balance;
 }
 
 .kxed-simple-page-body {

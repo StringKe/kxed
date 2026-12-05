@@ -5,13 +5,23 @@ body.kxed-account-body {
 }
 
 .kxed-password-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-input-height);
+  height: var(--kxed-input-height);
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--kxed-muted);
-  font: inherit;
-  font-size: var(--kxed-font-size-xs);
-  line-height: var(--kxed-line-height-xs);
   cursor: pointer;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-password-toggle[aria-pressed="false"] .kxed-icon-eye-off,
+.kxed-password-toggle[aria-pressed="true"] .kxed-icon-eye {
+  display: none;
 }
 
 .kxed-password-toggle:hover {
@@ -84,11 +94,6 @@ body.kxed-account-body {
   box-sizing: border-box;
   width: min(28rem, 100%);
   padding: var(--kxed-space-6) var(--kxed-space-5);
-}
-
-.kxed-account-page .kxed-simple-page-heading {
-  font-weight: var(--kxed-font-weight-semibold);
-  text-align: start;
 }
 
 /* 整页结果（403、404、500 与 data-full-page）在账户页的面板里只占自身高度，不按后台内容区的视口高度撑开。 */

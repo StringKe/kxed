@@ -239,3 +239,38 @@ input[data-kxed-money] {
   background: var(--kxed-danger-light);
   color: var(--kxed-danger-text);
 }
+
+/* 9. SDUI 密码显隐图标按钮：透明内嵌输入框右缘，与账户页密码框保持完全一致的眼睛/闭眼图标交互。 */
+.kxed-affix:has(> .kxed-password-reveal) {
+  padding: 0;
+  background: transparent;
+}
+
+.kxed-password-reveal {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--kxed-input-height);
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--kxed-muted);
+  cursor: pointer;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-password-reveal:hover {
+  color: var(--kxed-text);
+}
+
+.kxed-password-reveal:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-password-reveal[aria-pressed="false"] .kxed-icon-eye-off,
+.kxed-password-reveal[aria-pressed="true"] .kxed-icon-eye {
+  display: none;
+}
