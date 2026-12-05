@@ -61,16 +61,16 @@ pub use kxed_plugins::auth::RedisAuthStore;
 pub use kxed_plugins::auth::SqlOAuthIdentityStore;
 pub use kxed_plugins::auth::{
     argon2, hash_recovery_code, install_crypto_provider, jsonwebtoken, login_url,
-    matches_recovery_code, recovery_codes, return_path, AnonymousPaths, AnonymousRule, AppCtxAuth,
-    AuthAudit, AuthBackendKind, AuthCapability, AuthConfig, AuthError, AuthGuard, AuthGuardConfig,
-    AuthGuards, AuthKind, AuthMetrics, AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal,
-    AuthSessionInfo, AuthSessionValidator, AuthSessions, AuthStore, AuthStoreOrigin,
-    GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig, JwtKeyConfig,
-    JwtKeyMaterial, LoginOptions, LoginPageRegistration, LoginPolicy, LoginStep, MemoryAuthStore,
-    PasswordConfig, PasswordVerifier, PasswordVerifyError, PendingLogin, RevokeScope,
-    SharedAuthStore, StatefulAuthConfig, StoredAuthSession, StoredTotp, TokenScope, TotpError,
-    TotpSecret, TwoFactorAccounts, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_LIFETIME,
-    RING_PROVIDER, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
+    matches_recovery_code, recovery_codes, return_path, AlwaysValidSession, AnonymousPaths,
+    AnonymousRule, AppCtxAuth, AuthAudit, AuthBackendKind, AuthCapability, AuthConfig, AuthError,
+    AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics, AuthOutcome, AuthPlugin,
+    AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator, AuthSessions, AuthStore,
+    AuthStoreOrigin, GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig,
+    JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPageRegistration, LoginPolicy, LoginStep,
+    MemoryAuthStore, PasswordConfig, PasswordVerifier, PasswordVerifyError, PendingLogin,
+    PersonalAccessTokens, RevokeScope, SharedAuthStore, StatefulAuthConfig, StoredAuthSession,
+    StoredTotp, TokenScope, TotpError, TotpSecret, TwoFactorAccounts, TwoFactorLogin,
+    UnavailableCause, LOGIN_CHALLENGE_LIFETIME, RING_PROVIDER, TOTP_STEP_SECONDS, TWO_FACTOR_QUOTA,
 };
 #[cfg(feature = "auth-oauth")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth")))]

@@ -6,6 +6,8 @@ mod error;
 mod handle;
 #[cfg(feature = "cache-http")]
 mod http;
+#[cfg(feature = "cache-http")]
+mod idempotency;
 mod local;
 mod lock;
 mod plugin;
@@ -28,6 +30,13 @@ pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL, WEBHOOK_PROCESSING_T
 pub use http::{
     response_cache, ResponseCache, ResponseCacheConfig, ResponseCacheLayer, ResponseCacheQueryMode,
     ResponseCacheService, DEFAULT_MAX_BODY_BYTES, DEFAULT_RESPONSE_CACHE_TTL,
+};
+#[cfg(feature = "cache-http")]
+#[cfg_attr(docsrs, doc(cfg(feature = "cache-http")))]
+pub use idempotency::{
+    idempotency, IdempotencyConfig, IdempotencyLayer, IdempotencyService,
+    DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL, DEFAULT_MAX_IDEMPOTENCY_REQUEST_BYTES,
+    DEFAULT_MAX_IDEMPOTENCY_RESPONSE_BYTES,
 };
 pub use lock::{CacheLock, CacheLockRenewal};
 pub use plugin::{CacheCapability, CachePlugin};

@@ -37,6 +37,9 @@ pub struct AuthConfig {
     pub anonymous_paths: Vec<String>,
     #[serde(default)]
     pub required_paths: Vec<String>,
+    /// 透传路径前缀：跳过 `AuthLayer` 的凭据提取与校验，将原始 `Authorization` 头原样交给下游。
+    #[serde(default)]
+    pub passthrough_paths: Vec<String>,
     #[serde(default)]
     pub guard_paths: Vec<GuardPathConfig>,
     pub max_bearer_bytes: usize,
@@ -160,6 +163,7 @@ impl ConfigSection for AuthConfig {
             "default_policy": "required",
             "anonymous_paths": [],
             "required_paths": [],
+            "passthrough_paths": [],
             "guard_paths": [],
             "max_bearer_bytes": 8_192,
             "stateful": {
@@ -206,7 +210,11 @@ impl ConfigSection for AuthConfig {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        validate_paths(&self.anonymous_paths, &self.required_paths)?;
+        validate_paths(
+            &self.anonymous_paths,
+            &self.required_paths,
+            &self.passthrough_paths,
+        )?;
         validate_guard_paths(&self.guard_paths)?;
         if !(128..=16_384).contains(&self.max_bearer_bytes) {
             return Err(section_error(
@@ -248,65 +256,47 @@ fn validate_guard_paths(rules: &[GuardPathConfig]) -> Result<(), ConfigError> {
 
 impl PasswordConfig {
     fn validate(&self) -> Result<(), ConfigError> {
-        if !(1..=MAX_ARGON2_CONCURRENCY).contains(&self.max_concurrency) {
-            return Err(section_error(
-                "password.max_concurrency must be between 1 and 32",
-            ));
-        }
-        if !(1..=16_384).contains(&self.max_password_bytes) {
-            return Err(section_error("password.max_password_bytes is out of range"));
-        }
-        if !(64..=16_384).contains(&self.max_hash_bytes) {
-            return Err(section_error("password.max_hash_bytes is out of range"));
-        }
-        if !(8..=MAX_ARGON2_MEMORY_KIB).contains(&self.max_memory_kib) {
-            return Err(section_error("password.max_memory_kib is out of range"));
-        }
-        if !(1..=64).contains(&self.max_iterations) {
-            return Err(section_error("password.max_iterations is out of range"));
-        }
-        if !(1..=32).contains(&self.max_parallelism) {
-            return Err(section_error("password.max_parallelism is out of range"));
-        }
-        if !(1..=self.max_parallelism).contains(&self.hash_parallelism)
-            || !(8 * self.hash_parallelism..=self.max_memory_kib).contains(&self.hash_memory_kib)
-            || !(1..=self.max_iterations).contains(&self.hash_iterations)
-        {
-            return Err(section_error(
-                "password.hash_memory_kib, hash_iterations and hash_parallelism must stay within the max_* verification limits, with at least 8 KiB per lane",
-            ));
-        }
+        let range = |ok: bool, msg: &str| ok.then_some(()).ok_or_else(|| section_error(msg));
+        range((1..=MAX_ARGON2_CONCURRENCY).contains(&self.max_concurrency), "password.max_concurrency must be between 1 and 32")?;
+        range((1..=16_384).contains(&self.max_password_bytes), "password.max_password_bytes is out of range")?;
+        range((64..=16_384).contains(&self.max_hash_bytes), "password.max_hash_bytes is out of range")?;
+        range((8..=MAX_ARGON2_MEMORY_KIB).contains(&self.max_memory_kib), "password.max_memory_kib is out of range")?;
+        range((1..=64).contains(&self.max_iterations), "password.max_iterations is out of range")?;
+        range((1..=32).contains(&self.max_parallelism), "password.max_parallelism is out of range")?;
+        range(
+            (1..=self.max_parallelism).contains(&self.hash_parallelism)
+                && (8 * self.hash_parallelism..=self.max_memory_kib).contains(&self.hash_memory_kib)
+                && (1..=self.max_iterations).contains(&self.hash_iterations),
+            "password.hash_memory_kib, hash_iterations and hash_parallelism must stay within the max_* verification limits, with at least 8 KiB per lane",
+        )?;
         let total_memory = (self.max_concurrency as u64) * u64::from(self.max_memory_kib);
-        if total_memory > MAX_ARGON2_TOTAL_MEMORY_KIB {
-            return Err(section_error(
-                "password concurrency and memory limits exceed the 512 MiB budget",
-            ));
-        }
+        range(total_memory <= MAX_ARGON2_TOTAL_MEMORY_KIB, "password concurrency and memory limits exceed the 512 MiB budget")?;
         let total_work = total_memory * u64::from(self.max_iterations);
-        if total_work > MAX_ARGON2_TOTAL_WORK_KIB_PASSES {
-            return Err(section_error(
-                "password concurrency, memory, and iteration limits exceed the work budget",
-            ));
-        }
-        Ok(())
+        range(total_work <= MAX_ARGON2_TOTAL_WORK_KIB_PASSES, "password concurrency, memory, and iteration limits exceed the work budget")
     }
 }
 
-fn validate_paths(anonymous: &[String], required: &[String]) -> Result<(), ConfigError> {
-    if anonymous.len().saturating_add(required.len()) > MAX_PATH_RULES {
+fn validate_paths(
+    anonymous: &[String],
+    required: &[String],
+    passthrough: &[String],
+) -> Result<(), ConfigError> {
+    let total = anonymous
+        .len()
+        .saturating_add(required.len())
+        .saturating_add(passthrough.len());
+    if total > MAX_PATH_RULES {
         return Err(section_error("authentication path rules exceed 64 entries"));
     }
     let mut seen = HashSet::new();
-    for path in anonymous.iter().chain(required) {
+    for path in anonymous.iter().chain(required).chain(passthrough) {
         if !is_path_rule(path) {
             return Err(section_error(
-                "authentication paths must be path rules accepted by kxed_core::is_path_rule: decoded absolute paths of at most 512 bytes without trailing `/`, `?`, `#`, control characters, %XX escapes, or empty, `.` or `..` segments; a decoded path that still contains `?`, `#` or %XX needs a rule on its parent prefix",
+                "authentication paths must be path rules accepted by kxed_core::is_path_rule",
             ));
         }
         if !seen.insert(path) {
-            return Err(section_error(
-                "authentication path rules contain a duplicate",
-            ));
+            return Err(section_error("authentication path rules contain a duplicate"));
         }
     }
     Ok(())

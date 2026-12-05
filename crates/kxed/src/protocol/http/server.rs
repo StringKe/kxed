@@ -1,6 +1,7 @@
 use super::drive::{drive, Connection};
 use super::linger::LingeringClose;
 use super::negotiate::{sniff_h2c, Protocol};
+use super::trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy};
 use crate::protocol::tls::TlsHandshake;
 use crate::runtime::{wait_for_watch, H2Settings, HttpConnectionLimit, HttpConnectionPermit};
 use axum::extract::ConnectInfo;
@@ -24,6 +25,8 @@ pub(crate) struct ServeOptions {
     pub(crate) h2: Option<H2Settings>,
     /// 取消时已建连接开始收口，早于整体停机信号。
     pub(crate) goaway: Option<CancellationToken>,
+    /// 最终 HTTP `Service` 外层的尾斜杠归一化策略（显式放行探针端点）。
+    pub(crate) trailing_slash: TrailingSlashPolicy,
 }
 
 /// 每条连接 task 共用的归属：连接与 h2 stream 归 `connections`，lingering close 归 `lingers`。
@@ -97,7 +100,10 @@ async fn accept_loop(
                     router.clone()
                 };
                 let connection = Connection {
-                    service: TowerToHyperService::new(Extension(ConnectInfo(peer)).layer(router)),
+                    service: TowerToHyperService::new(
+                        TrailingSlashLayer::new(options.trailing_slash)
+                            .layer(Extension(ConnectInfo(peer)).layer(router)),
+                    ),
                     closing: closing.clone(),
                     scope: scope.clone(),
                     timeouts: (limit.header_read_timeout(), limit.write_idle_timeout()),

@@ -1,0 +1,327 @@
+use super::config::{IdempotencyConfig, MAX_CLIENT_KEY_BYTES};
+use super::store::{
+    attach_replay_header, decode_entry, encode_in_flight, request_fingerprint, storage_key,
+    CompletedRecord, StoredEntry,
+};
+use crate::cache::Cache;
+use axum::body::Body;
+use axum::http::header::{HeaderValue, RETRY_AFTER};
+use axum::http::{Request, StatusCode};
+use axum::response::{IntoResponse, Response};
+use http_body_util::{BodyExt, Limited};
+use kxed_core::{AppErr, IdempotencyKeyHeader, RequestContext};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
+use tower::{Layer, Service};
+
+fn record_outcome(outcome: &'static str) {
+    metrics::counter!("kxed_http_idempotency_requests_total", "outcome" => outcome).increment(1);
+}
+
+/// 声明式 HTTP 路由级幂等 Tower 层。
+#[derive(Clone)]
+pub struct IdempotencyLayer {
+    cache: Cache,
+    config: Arc<IdempotencyConfig>,
+}
+
+impl IdempotencyLayer {
+    pub fn new(cache: Cache, config: IdempotencyConfig) -> Self {
+        Self {
+            cache,
+            config: Arc::new(config),
+        }
+    }
+}
+
+impl<S> Layer<S> for IdempotencyLayer {
+    type Service = IdempotencyService<S>;
+
+    fn layer(&self, inner: S) -> Self::Service {
+        IdempotencyService {
+            inner,
+            cache: self.cache.clone(),
+            config: Arc::clone(&self.config),
+        }
+    }
+}
+
+/// 声明式 HTTP 路由级幂等 Tower 服务。
+#[derive(Clone)]
+pub struct IdempotencyService<S> {
+    inner: S,
+    cache: Cache,
+    config: Arc<IdempotencyConfig>,
+}
+
+type ResponseFuture<E> = Pin<Box<dyn Future<Output = Result<Response, E>> + Send + 'static>>;
+
+impl<S> Service<Request<Body>> for IdempotencyService<S>
+where
+    S: Service<Request<Body>, Response = Response> + Clone + Send + 'static,
+    S::Future: Send + 'static,
+    S::Error: Send + 'static,
+{
+    type Response = Response;
+    type Error = S::Error;
+    type Future = ResponseFuture<S::Error>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.inner.poll_ready(cx)
+    }
+
+    fn call(&mut self, request: Request<Body>) -> Self::Future {
+        let mut inner = self.inner.clone();
+        std::mem::swap(&mut self.inner, &mut inner);
+        let cache = self.cache.clone();
+        let config = Arc::clone(&self.config);
+        Box::pin(async move { handle(inner, cache, config, request).await })
+    }
+}
+
+async fn handle<S>(
+    mut inner: S,
+    cache: Cache,
+    config: Arc<IdempotencyConfig>,
+    request: Request<Body>,
+) -> Result<Response, S::Error>
+where
+    S: Service<Request<Body>, Response = Response>,
+{
+    if !config.applies_to(request.method()) {
+        return inner.call(request).await;
+    }
+    let raw_key = match IdempotencyKeyHeader::client_key(request.headers()) {
+        Ok(Some(key)) => {
+            if key.len() > MAX_CLIENT_KEY_BYTES {
+                return Ok(AppErr::bad_request("idempotency-key exceeds 256 bytes")
+                    .with_code("task_invalid_idempotency_key")
+                    .into_response());
+            }
+            key
+        }
+        Ok(None) if config.require_key => {
+            return Ok(AppErr::bad_request("idempotency-key header is required")
+                .with_code("idempotency_key_required")
+                .into_response());
+        }
+        Ok(None) => return inner.call(request).await,
+        Err(err) => return Ok(err.into_response()),
+    };
+    let scoped = match IdempotencyKeyHeader::scope(
+        request.extensions().get::<RequestContext>(),
+        &raw_key,
+    ) {
+        Ok(scoped) => scoped,
+        Err(err) => return Ok(err.into_response()),
+    };
+    let cache_key = storage_key(&config.namespace, scoped.as_str());
+    let (parts, body) = request.into_parts();
+    let bytes = match Limited::new(body, config.max_request_bytes).collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(_) => {
+            return Ok(
+                AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, "request body too large for idempotency")
+                    .with_code("idempotency_body_too_large")
+                    .into_response(),
+            );
+        }
+    };
+    let path_and_query = parts
+        .uri
+        .path_and_query()
+        .map_or("/", axum::http::uri::PathAndQuery::as_str);
+    let fingerprint = request_fingerprint(&parts.method, path_and_query, &bytes);
+    let request = Request::from_parts(parts, Body::from(bytes));
+    let marker = encode_in_flight(&fingerprint);
+
+    for attempt in 0..2 {
+        match cache
+            .insert_if_absent(cache_key.clone(), marker.as_bytes().to_vec(), config.in_flight_ttl)
+            .await
+        {
+            Ok(true) => {
+                return execute_and_commit(inner, cache, &config, cache_key, marker, fingerprint, request).await;
+            }
+            Ok(false) => match cache.get(&cache_key).await {
+                Ok(Some(raw)) => {
+                    return Ok(resolve_existing(&raw, &fingerprint, config.replay_header));
+                }
+                Ok(None) if attempt == 0 => continue,
+                Ok(None) => return Ok(conflict_in_flight()),
+                Err(err) => return store_failure(inner, &config, err, request).await,
+            },
+            Err(err) => return store_failure(inner, &config, err, request).await,
+        }
+    }
+    Ok(conflict_in_flight())
+}
+
+async fn execute_and_commit<S>(
+    mut inner: S,
+    cache: Cache,
+    config: &IdempotencyConfig,
+    cache_key: String,
+    marker: String,
+    fingerprint: String,
+    request: Request<Body>,
+) -> Result<Response, S::Error>
+where
+    S: Service<Request<Body>, Response = Response>,
+{
+    let mut guard = InFlightGuard::new(cache.clone(), cache_key.clone(), marker.clone());
+    let response = inner.call(request).await?;
+    let status = response.status();
+    if status.is_server_error() && !config.cache_5xx {
+        guard.release_now().await;
+        record_outcome("bypass_5xx");
+        return Ok(response);
+    }
+    let (parts, body) = response.into_parts();
+    let Ok(collected) = Limited::new(body, config.max_response_bytes).collect().await else {
+        guard.release_now().await;
+        tracing::warn!(key = %cache_key, "idempotency: response exceeds max_response_bytes; skipping cache");
+        record_outcome("bypass_large");
+        return Ok(
+            AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "idempotent response exceeded buffer limit")
+                .with_code("idempotency_response_too_large")
+                .into_response(),
+        );
+    };
+    let bytes = collected.to_bytes();
+    let record = CompletedRecord::from_response(fingerprint, &parts, bytes.clone());
+    if let Some(encoded) = record.encode() {
+        match cache
+            .compare_and_swap(cache_key.clone(), Some(marker.as_bytes()), encoded, config.ttl)
+            .await
+        {
+            Ok(_) => guard.disarm(),
+            Err(error) => {
+                guard.disarm();
+                tracing::warn!(key = %cache_key, %error, "idempotency: failed to commit completed response");
+            }
+        }
+    } else {
+        guard.release_now().await;
+    }
+    record_outcome("executed");
+    let mut rebuilt = Response::from_parts(parts, Body::from(bytes));
+    attach_replay_header(&mut rebuilt, config.replay_header, false);
+    Ok(rebuilt)
+}
+
+fn resolve_existing(raw: &[u8], fingerprint: &str, replay_header: bool) -> Response {
+    match decode_entry(raw) {
+        StoredEntry::InFlight { fingerprint: stored } => {
+            if stored == fingerprint {
+                record_outcome("conflict_in_flight");
+                conflict_in_flight()
+            } else {
+                record_outcome("conflict_mismatch");
+                conflict_mismatch()
+            }
+        }
+        StoredEntry::Completed(record) => {
+            if record.fingerprint == fingerprint {
+                record_outcome("replayed");
+                record.to_http_response(replay_header)
+            } else {
+                record_outcome("conflict_mismatch");
+                conflict_mismatch()
+            }
+        }
+        StoredEntry::Corrupt => {
+            record_outcome("store_error");
+            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "idempotency record is corrupt")
+                .with_code("idempotency_store_unavailable")
+                .into_response()
+        }
+    }
+}
+
+fn conflict_in_flight() -> Response {
+    let mut response = AppErr::new(
+        StatusCode::CONFLICT,
+        "a request with this idempotency-key is currently in progress",
+    )
+    .with_code("idempotency_in_flight")
+    .into_response();
+    response
+        .headers_mut()
+        .insert(RETRY_AFTER, HeaderValue::from_static("1"));
+    response
+}
+
+fn conflict_mismatch() -> Response {
+    AppErr::new(
+        StatusCode::CONFLICT,
+        "idempotency-key was already used with a different request payload",
+    )
+    .with_code("idempotency_payload_mismatch")
+    .into_response()
+}
+
+async fn store_failure<S>(
+    mut inner: S,
+    config: &IdempotencyConfig,
+    error: crate::cache::CacheError,
+    request: Request<Body>,
+) -> Result<Response, S::Error>
+where
+    S: Service<Request<Body>, Response = Response>,
+{
+    record_outcome("store_error");
+    if config.fail_open {
+        tracing::warn!(%error, "idempotency: store unavailable, failing open");
+        return inner.call(request).await;
+    }
+    tracing::warn!(%error, "idempotency: store unavailable, failing closed with 503");
+    Ok(
+        AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "idempotency store is unavailable")
+            .with_code("idempotency_store_unavailable")
+            .into_response(),
+    )
+}
+
+/// 保证 handler panic 或请求取消丢弃 future 时仅释放自己写入的占坑标记。
+struct InFlightGuard {
+    cache: Cache,
+    key: String,
+    marker: Option<String>,
+}
+
+impl InFlightGuard {
+    fn new(cache: Cache, key: String, marker: String) -> Self {
+        Self {
+            cache,
+            key,
+            marker: Some(marker),
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.marker = None;
+    }
+
+    async fn release_now(&mut self) {
+        if let Some(marker) = self.marker.take() {
+            let _ = self.cache.remove_if_equal(&self.key, &marker).await;
+        }
+    }
+}
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        let Some(marker) = self.marker.take() else {
+            return;
+        };
+        let (cache, key) = (self.cache.clone(), std::mem::take(&mut self.key));
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                let _ = cache.remove_if_equal(&key, &marker).await;
+            });
+        }
+    }
+}

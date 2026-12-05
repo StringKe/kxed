@@ -16,28 +16,42 @@ pub struct AnonymousPaths {
 struct Registry {
     prefixes: BTreeSet<String>,
     exact: BTreeSet<String>,
+    passthrough_prefixes: BTreeSet<String>,
+    passthrough_exact: BTreeSet<String>,
     sealed: bool,
 }
 
-/// 单条匿名放行规则：`Prefix` 覆盖自身及段边界下的子路径，`Exact` 仅覆盖精确路径本身（不含子路径与尾斜杠）。
+/// 单条匿名或透传放行规则：`Prefix` 覆盖段边界子树，`Exact` 仅覆盖精确路径；`Passthrough*` 同时跳过凭据校验。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnonymousRule<'a> {
     Prefix(&'a str),
     Exact(&'a str),
+    PassthroughPrefix(&'a str),
+    PassthroughExact(&'a str),
 }
 
 #[derive(Default)]
 pub(crate) struct Registered {
     prefixes: Vec<String>,
     exact: Vec<String>,
+    passthrough_prefixes: Vec<String>,
+    passthrough_exact: Vec<String>,
     pub(crate) login_pages: BTreeMap<GuardName, LoginPage>,
 }
 
 impl Registered {
     pub(crate) fn rules(&self) -> Vec<AnonymousRule<'_>> {
-        let prefixes = self.prefixes.iter().map(|path| AnonymousRule::Prefix(path));
-        let exact = self.exact.iter().map(|path| AnonymousRule::Exact(path));
-        prefixes.chain(exact).collect()
+        let prefixes = self.prefixes.iter().map(|p| AnonymousRule::Prefix(p));
+        let exact = self.exact.iter().map(|p| AnonymousRule::Exact(p));
+        let pt_prefixes = self
+            .passthrough_prefixes
+            .iter()
+            .map(|p| AnonymousRule::PassthroughPrefix(p));
+        let pt_exact = self
+            .passthrough_exact
+            .iter()
+            .map(|p| AnonymousRule::PassthroughExact(p));
+        prefixes.chain(exact).chain(pt_prefixes).chain(pt_exact).collect()
     }
 }
 
@@ -52,6 +66,16 @@ impl AnonymousPaths {
     /// 登记单条精确匿名路径，挂在其下的子路由仍遵循 `auth.default_policy`；登录页请改为在 `Plugin::declare` 中发布 [`crate::auth::LoginPageRegistration`]。
     pub fn register_exact(&self, path: &str) -> PluginResult {
         self.insert(path, |registry| &mut registry.exact)
+    }
+
+    /// 登记透传路径前缀：跳过 `AuthLayer` 的凭据提取与校验，将原始 `Authorization` 头交由下游自验。
+    pub fn register_passthrough(&self, prefix: &str) -> PluginResult {
+        self.insert(prefix, |registry| &mut registry.passthrough_prefixes)
+    }
+
+    /// 登记单条精确透传路径，仅该路径本身跳过 `AuthLayer` 的凭据提取与校验。
+    pub fn register_passthrough_exact(&self, path: &str) -> PluginResult {
+        self.insert(path, |registry| &mut registry.passthrough_exact)
     }
 
     fn insert(
@@ -91,28 +115,49 @@ impl AnonymousPaths {
             .prefixes
             .iter()
             .chain(&exact)
+            .chain(&registry.passthrough_prefixes)
+            .chain(&registry.passthrough_exact)
             .find(|path| config.required_paths.contains(path));
         if let Some(conflict) = conflict {
             return Err(PluginError::config(format!(
-                "path {conflict} is registered as anonymous by a plugin and also listed in auth.required_paths: remove it from auth.required_paths"
+                "path {conflict} is registered as anonymous/passthrough by a plugin and also listed in auth.required_paths: remove it from auth.required_paths"
             )));
         }
-        let added = |paths: &BTreeSet<String>| -> Vec<String> {
+        let passthrough_conflict = registry
+            .passthrough_prefixes
+            .iter()
+            .chain(&registry.passthrough_exact)
+            .find(|path| {
+                config.anonymous_paths.contains(path)
+                    || registry.prefixes.contains(*path)
+                    || exact.contains(*path)
+            });
+        if let Some(conflict) = passthrough_conflict {
+            return Err(PluginError::config(format!(
+                "path {conflict} is registered as both anonymous and passthrough"
+            )));
+        }
+        let added = |paths: &BTreeSet<String>, existing: &[String]| -> Vec<String> {
             paths
                 .iter()
-                .filter(|path| !config.anonymous_paths.contains(path))
+                .filter(|path| !existing.contains(path))
                 .cloned()
                 .collect()
         };
         let registered = Registered {
-            prefixes: added(&registry.prefixes),
-            exact: added(&exact),
+            prefixes: added(&registry.prefixes, &config.anonymous_paths),
+            exact: added(&exact, &config.anonymous_paths),
+            passthrough_prefixes: added(&registry.passthrough_prefixes, &config.passthrough_paths),
+            passthrough_exact: added(&registry.passthrough_exact, &config.passthrough_paths),
             login_pages,
         };
         let total = config.anonymous_paths.len()
             + config.required_paths.len()
+            + config.passthrough_paths.len()
             + registered.prefixes.len()
-            + registered.exact.len();
+            + registered.exact.len()
+            + registered.passthrough_prefixes.len()
+            + registered.passthrough_exact.len();
         if total > MAX_PATH_RULES {
             return Err(format!(
                 "authentication path rules exceed {MAX_PATH_RULES} entries including plugin-registered anonymous paths"

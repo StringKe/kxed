@@ -6,6 +6,7 @@ mod client_source;
 pub(crate) mod compression;
 mod deadline;
 mod drive;
+mod embedded;
 pub(crate) mod error_page;
 pub(crate) mod error_report;
 mod etag;
@@ -26,13 +27,16 @@ pub mod sse;
 pub(crate) mod stat;
 pub(crate) mod static_files;
 pub(crate) mod trace;
+mod trailing_slash;
 mod write_deadline;
 
 pub(crate) use admission::track_http_requests;
 pub(crate) use body_budget::BodyBudget;
+pub use embedded::{EmbeddedAsset, EmbeddedAssets};
 pub use etag::Etagged;
 pub use kxed_core::AssetManifest;
 pub(crate) use server::{serve, ConnectionScope, ServeOptions};
+pub use trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy, TrailingSlashService};
 #[cfg(feature = "otel")]
 pub(crate) use trace::TraceParent;
 #[cfg(feature = "fuzz")]

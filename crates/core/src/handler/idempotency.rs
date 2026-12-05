@@ -79,9 +79,7 @@ fn read(parts: &Parts) -> Result<Option<IdempotencyKeyHeader>, AppErr> {
     let value = value
         .to_str()
         .map_err(|_| invalid("idempotency-key must be visible ASCII"))?;
-    if value.is_empty() {
-        return Err(invalid("idempotency-key must not be empty"));
-    }
+    let value = IdempotencyKeyHeader::check_client_key(value)?;
     IdempotencyKeyHeader::scope(parts.extensions.get::<RequestContext>(), value).map(Some)
 }
 
@@ -221,6 +219,33 @@ mod tests {
         for error in [optional, required] {
             assert_eq!(error.status(), StatusCode::BAD_REQUEST);
             assert_eq!(error.code(), Some(INVALID));
+        }
+    }
+
+    #[tokio::test]
+    async fn all_four_entry_points_agree_on_every_single_byte_header_value() {
+        for byte in 0u8..=255 {
+            let Ok(hv) = HeaderValue::from_bytes(&[byte]) else {
+                continue;
+            };
+            let mut headers = axum::http::HeaderMap::new();
+            headers.insert(IDEMPOTENCY_KEY, hv.clone());
+            let expected_ok = byte.is_ascii_graphic() || byte == b' ';
+            assert_eq!(
+                IdempotencyKeyHeader::client_key(&headers).is_ok(),
+                expected_ok,
+                "client_key mismatch for byte 0x{byte:02x}"
+            );
+            assert_eq!(
+                optional(Some(hv.clone())).await.is_ok(),
+                expected_ok,
+                "OptionalFromRequestParts mismatch for byte 0x{byte:02x}"
+            );
+            assert_eq!(
+                required(Some(hv)).await.is_ok(),
+                expected_ok,
+                "FromRequestParts mismatch for byte 0x{byte:02x}"
+            );
         }
     }
 }

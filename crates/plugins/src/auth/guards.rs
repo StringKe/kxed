@@ -1,5 +1,6 @@
 use crate::auth::layer::anonymous::Registered;
-use crate::auth::layer::path_policy::PathPolicy;
+use crate::auth::layer::path_policy::{PathAuthMode, PathPolicy};
+use crate::auth::pat::{AlwaysValidSession, PersonalAccessTokens};
 use crate::auth::plugin::store_select::GuardStore;
 use crate::auth::plugin::LoginPage;
 use crate::auth::stateful::SharedValidator;
@@ -17,6 +18,7 @@ pub struct AuthGuard {
     pub(crate) access: Option<SharedGuardAccess>,
     pub(crate) login_page: Option<String>,
     pub(crate) account_routes: Vec<String>,
+    pub(crate) token_only: bool,
     #[cfg(feature = "auth-session")]
     pub(crate) sessions: bool,
 }
@@ -37,6 +39,18 @@ impl AuthGuard {
             name: Some(GuardName::new(name.as_ref())?),
             ..Self::default()
         })
+    }
+
+    /// 创建仅接受 Personal Access Token（Bearer）的身份守卫，默认使用 [`AlwaysValidSession`] 并禁用 Cookie 会话。
+    pub fn personal_access_token(name: impl AsRef<str>) -> Result<Self, GuardNameError> {
+        Ok(Self::new(name)?
+            .with_backend(AlwaysValidSession)
+            .mark_token_only())
+    }
+
+    fn mark_token_only(mut self) -> Self {
+        self.token_only = true;
+        self
     }
 
     /// 绑定认证记录存储与账户状态校验器，确保停用或删除账户后已签发的记录立即失效。
@@ -225,6 +239,7 @@ impl AuthGuards {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn requires_identity_for_request(
         &self,
         method: &axum::http::Method,
@@ -233,6 +248,20 @@ impl AuthGuards {
     ) -> bool {
         self.policy
             .requires_identity_for_request(method, raw_path, canonical_path)
+    }
+
+    pub(crate) fn path_mode_for_request(
+        &self,
+        method: &axum::http::Method,
+        raw_path: &str,
+        canonical_path: &str,
+    ) -> PathAuthMode {
+        self.policy.mode_for_request(method, raw_path, canonical_path)
+    }
+
+    /// 获取具名 `guard` 的 Personal Access Token 管理句柄。
+    pub fn pat(&self, guard: impl AsRef<str>) -> Option<PersonalAccessTokens> {
+        self.get(guard).cloned().map(PersonalAccessTokens::new)
     }
 
     /// 解析原始请求路径归属的主守卫；路径存在歧义无法规范化时返回 `None`。

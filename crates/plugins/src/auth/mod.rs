@@ -19,6 +19,7 @@ mod metrics;
 mod oauth;
 mod observer;
 mod password;
+mod pat;
 mod plugin;
 mod rate_limit;
 mod recent_auth;
@@ -89,6 +90,7 @@ pub use oauth::{
 };
 pub use observer::{AuthEvent, AuthObserver};
 pub use password::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
+pub use pat::{AlwaysValidSession, PersonalAccessTokens};
 pub use plugin::{AuthCapability, AuthPlugin, BuiltinAccountsCapability, LoginPageRegistration};
 pub use rate_limit::{
     AuthRateLimiter, AuthRateQuotas, AUTH_IDENTIFIER_QUOTA, AUTH_IDENTIFIER_SOURCE_QUOTA,

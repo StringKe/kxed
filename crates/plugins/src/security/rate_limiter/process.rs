@@ -204,11 +204,19 @@ impl Table {
     }
 
     fn reserve_slot(&self) -> bool {
-        self.entries
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
-                (count < self.capacity).then_some(count + 1)
-            })
-            .is_ok()
+        let mut count = self.entries.load(Ordering::Acquire);
+        while count < self.capacity {
+            match self.entries.compare_exchange_weak(
+                count,
+                count + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return true,
+                Err(observed) => count = observed,
+            }
+        }
+        false
     }
 
     /// 满表时按固定时间间隔回收已恢复满额的过期键，保留底层哈希表分配以避免高频流量下反复扩容。

@@ -5,15 +5,32 @@ use kxed_core::{canonical_path, PathPrefixTable};
 use kxed_runtime::procedure::ProcedureTransportEndpoint;
 use std::collections::BTreeSet;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PathAuthMode {
+    Required,
+    Anonymous,
+    Passthrough,
+}
+
+impl From<AuthPolicy> for PathAuthMode {
+    fn from(policy: AuthPolicy) -> Self {
+        match policy {
+            AuthPolicy::Required => Self::Required,
+            AuthPolicy::Anonymous => Self::Anonymous,
+        }
+    }
+}
+
 pub(crate) struct PathPolicy {
     default: AuthPolicy,
-    rules: PathPrefixTable<AuthPolicy>,
+    rules: PathPrefixTable<PathAuthMode>,
     exact: BTreeSet<Box<str>>,
+    passthrough_exact: BTreeSet<Box<str>>,
     transports: Vec<ProcedureTransportEndpoint>,
 }
 
 impl PathPolicy {
-    /// 编译路径准入策略：精确匿名路径优先于前缀表，同长度前缀中显式配置的 `required_paths` 覆盖插件登记前缀。
+    /// 编译路径准入策略：精确透传/匿名路径优先于前缀表，同长度前缀中显式配置的 `required_paths` 覆盖插件登记前缀。
     pub(crate) fn compile(
         config: &AuthConfig,
         registered: &[AnonymousRule<'_>],
@@ -22,57 +39,99 @@ impl PathPolicy {
         let anonymous = config
             .anonymous_paths
             .iter()
-            .map(|prefix| (prefix.as_str(), AuthPolicy::Anonymous));
+            .map(|prefix| (prefix.as_str(), PathAuthMode::Anonymous));
         let required = config
             .required_paths
             .iter()
-            .map(|prefix| (prefix.as_str(), AuthPolicy::Required));
+            .map(|prefix| (prefix.as_str(), PathAuthMode::Required));
+        let passthrough = config
+            .passthrough_paths
+            .iter()
+            .map(|prefix| (prefix.as_str(), PathAuthMode::Passthrough));
         let prefixes = registered.iter().filter_map(|rule| match rule {
-            AnonymousRule::Prefix(prefix) => Some((*prefix, AuthPolicy::Anonymous)),
-            AnonymousRule::Exact(_) => None,
+            AnonymousRule::Prefix(prefix) => Some((*prefix, PathAuthMode::Anonymous)),
+            AnonymousRule::PassthroughPrefix(prefix) => Some((*prefix, PathAuthMode::Passthrough)),
+            AnonymousRule::Exact(_) | AnonymousRule::PassthroughExact(_) => None,
         });
         let exact = registered
             .iter()
             .filter_map(|rule| match rule {
                 AnonymousRule::Exact(path) => Some(Box::from(*path)),
-                AnonymousRule::Prefix(_) => None,
+                _ => None,
+            })
+            .collect();
+        let passthrough_exact = registered
+            .iter()
+            .filter_map(|rule| match rule {
+                AnonymousRule::PassthroughExact(path) => Some(Box::from(*path)),
+                _ => None,
             })
             .collect();
         Self {
             default: config.default_policy,
-            rules: PathPrefixTable::new(anonymous.chain(required).chain(prefixes)),
+            rules: PathPrefixTable::new(
+                anonymous.chain(required).chain(passthrough).chain(prefixes),
+            ),
             exact,
+            passthrough_exact,
             transports,
         }
     }
 
-    /// 判定 HTTP 请求是否要求已认证身份：匿名放行时同时要求未解码路径匹配静态规则，防止百分号编码绕过认证落入动态参数或回退路由。
+    /// 判定 HTTP 请求的准入模式（需认证 / 可选匿名 / 凭据透传）；放行或透传均要求未解码路径同步匹配静态规则，防百分号编码绕过。
+    pub(crate) fn mode_for_request(
+        &self,
+        method: &Method,
+        raw_path: &str,
+        canonical_path: &str,
+    ) -> PathAuthMode {
+        self.mode_raw_and_canonical(Some(method), raw_path, canonical_path)
+    }
+
+    /// 判定 HTTP 请求是否要求已认证身份：匿名与透传路径均返回 `false`。
     pub(crate) fn requires_identity_for_request(
         &self,
         method: &Method,
         raw_path: &str,
         canonical_path: &str,
     ) -> bool {
-        self.requires_identity_raw_and_canonical(Some(method), raw_path, canonical_path)
+        self.mode_for_request(method, raw_path, canonical_path) == PathAuthMode::Required
     }
 
-    fn requires_identity_raw_and_canonical(
+    fn mode_raw_and_canonical(
         &self,
         method: Option<&Method>,
         raw_path: &str,
         canonical_path: &str,
-    ) -> bool {
+    ) -> PathAuthMode {
         let Some(wire_path) = kxed_core::decode_non_ascii_path(raw_path) else {
-            return true;
+            return PathAuthMode::Required;
         };
         let wire_path = wire_path.as_ref();
-        if self.exact.contains(canonical_path) {
-            return !self.exact.contains(wire_path);
+        if self.passthrough_exact.contains(canonical_path) {
+            return if self.passthrough_exact.contains(wire_path) {
+                PathAuthMode::Passthrough
+            } else {
+                PathAuthMode::Required
+            };
         }
-        if let Some((prefix, &policy)) = self.rules.get_matched(canonical_path) {
-            return match policy {
-                AuthPolicy::Required => true,
-                AuthPolicy::Anonymous => !kxed_core::matches_path_prefix(wire_path, prefix),
+        if self.exact.contains(canonical_path) {
+            return if self.exact.contains(wire_path) {
+                PathAuthMode::Anonymous
+            } else {
+                PathAuthMode::Required
+            };
+        }
+        if let Some((prefix, &mode)) = self.rules.get_matched(canonical_path) {
+            return match mode {
+                PathAuthMode::Required => PathAuthMode::Required,
+                PathAuthMode::Anonymous | PathAuthMode::Passthrough => {
+                    if kxed_core::matches_path_prefix(wire_path, prefix) {
+                        mode
+                    } else {
+                        PathAuthMode::Required
+                    }
+                }
             };
         }
         let public = match method {
@@ -97,9 +156,9 @@ impl PathPolicy {
             }
         };
         if public {
-            return false;
+            return PathAuthMode::Anonymous;
         }
-        self.default == AuthPolicy::Required
+        PathAuthMode::from(self.default)
     }
 }
 
@@ -113,7 +172,8 @@ impl AuthConfig {
     ) -> Option<bool> {
         canonical_path(raw_path).map(|canonical| {
             PathPolicy::compile(self, registered, Vec::new())
-                .requires_identity_raw_and_canonical(None, raw_path, &canonical)
+                .mode_raw_and_canonical(None, raw_path, &canonical)
+                == PathAuthMode::Required
         })
     }
 }

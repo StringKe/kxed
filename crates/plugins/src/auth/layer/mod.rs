@@ -161,6 +161,16 @@ where
     let path = path.as_ref();
     let primary = runtime.guards.guard_for_canonical(path);
     let guard = Some(primary);
+    let mode = runtime
+        .guards
+        .path_mode_for_request(request.method(), raw_path, path);
+    // 透传路径跳过全部凭据提取与校验，原样保留 Authorization 头且不注入任何 Cookie 身份。
+    if mode == path_policy::PathAuthMode::Passthrough {
+        metrics.record(guard, AuthOutcome::Anonymous);
+        let Ok(response) = next.call(request).await;
+        return response;
+    }
+    let required = mode == path_policy::PathAuthMode::Required;
     #[cfg(feature = "auth-session")]
     let stateless_session = SitePolicy::from_extensions(request.extensions())
         .is_some_and(|policy| policy.session.is_stateless());
@@ -182,9 +192,6 @@ where
         },
         Err(rejection) => return rejection.record(metrics, guard),
     };
-    let required = runtime
-        .guards
-        .requires_identity_for_request(request.method(), raw_path, path);
     let bearer = credentials.token.is_some();
     #[cfg(feature = "auth-session")]
     let session = credentials.session.as_session().cloned();

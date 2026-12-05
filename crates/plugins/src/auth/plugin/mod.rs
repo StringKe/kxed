@@ -115,6 +115,14 @@ impl Plugin for AuthPlugin {
         }
         #[cfg(feature = "auth-session")]
         {
+            if let Some((name, _)) = declared
+                .iter()
+                .find(|(_, guard)| guard.token_only && guard.sessions)
+            {
+                return Err(PluginError::config(format!(
+                    "personal access token guard {name} does not allow Cookie sessions; remove with_sessions()"
+                )));
+            }
             let session = probe.config::<crate::session::SessionConfig>()?;
             if !session.cookie.http_only || session.cookie.path != "/" {
                 return Err(
@@ -189,6 +197,11 @@ impl Plugin for AuthPlugin {
             }
             #[cfg(feature = "auth-session")]
             if guard.sessions {
+                if guard.token_only {
+                    return Err(PluginError::config(format!(
+                        "personal access token guard {name} does not allow Cookie sessions; remove with_sessions()"
+                    )));
+                }
                 sessions = sessions.with_cookie_store(
                     ctx.require_state::<crate::session::SessionReader>()?,
                     peers.clone(),

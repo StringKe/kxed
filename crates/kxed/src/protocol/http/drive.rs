@@ -1,5 +1,6 @@
 use super::server::ConnectionScope;
 use super::signals::{Signal, Signals};
+use super::trailing_slash::TrailingSlashService;
 use super::write_deadline::WriteDeadline;
 use crate::runtime::{H2Settings, HTTP_CONNECTION_BUFFER_BYTES};
 use axum::extract::ConnectInfo;
@@ -14,8 +15,9 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
 
-pub(super) type Service =
-    TowerToHyperService<axum::middleware::AddExtension<AxumRouter, ConnectInfo<SocketAddr>>>;
+pub(super) type Service = TowerToHyperService<
+    TrailingSlashService<axum::middleware::AddExtension<AxumRouter, ConnectInfo<SocketAddr>>>,
+>;
 
 /// ConnectInfo 每连接注入，handler 才能拿到真实对端地址；否则限流 key 只能退回客户端可伪造的 header。
 pub(super) struct Connection {

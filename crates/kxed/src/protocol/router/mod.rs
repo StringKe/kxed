@@ -1,6 +1,7 @@
 #[cfg(feature = "openapi")]
 mod api;
 mod deprecation;
+mod embedded;
 mod group;
 mod host;
 mod host_config;
@@ -54,6 +55,7 @@ pub struct Router<Scope = TopLevel> {
     /// 只有组能设，见 `RouteGroup::deprecated`。
     deprecation: Deprecation,
     site_policies: SitePolicyScope,
+    trailing_slash: crate::protocol::http::TrailingSlashPolicy,
     #[cfg(feature = "openapi")]
     pub(crate) api_docs: kxed_plugins::openapi::RouteDocs,
     scope: PhantomData<fn() -> Scope>,
@@ -87,6 +89,7 @@ impl<Scope> Router<Scope> {
             layers: Vec::new(),
             deprecation: Deprecation::default(),
             site_policies: SitePolicyScope::default(),
+            trailing_slash: crate::protocol::http::TrailingSlashPolicy::Strict,
             #[cfg(feature = "openapi")]
             api_docs: Default::default(),
             scope: PhantomData,

@@ -3,8 +3,8 @@ use crate::auth::accounts::AccountTable;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 use crate::auth::SeaOrmAccounts;
 use crate::auth::{
-    AuthGuards, AuthRateLimiter, AuthSessions, PasswordVerifier, RecentAuth, TotpAccounts,
-    TotpSetup, TwoFactorLogin,
+    AuthGuards, AuthRateLimiter, AuthSessions, PasswordVerifier, PersonalAccessTokens, RecentAuth,
+    TotpAccounts, TotpSetup, TwoFactorLogin,
 };
 use crate::security::RateLimiter;
 use kxed_core::crypto::AppCtxCrypto;
@@ -21,6 +21,9 @@ pub trait AppCtxAuth {
 
     /// 获取具名 `guard` 的有状态会话与令牌管理器；守卫未声明或未绑定认证存储时返回 500 `auth_store_not_registered`。
     fn auth_sessions_of(&self, guard: impl AsRef<str>) -> Result<Arc<AuthSessions>, AppErr>;
+
+    /// 获取具名 `guard` 的 Personal Access Token 管理句柄；未声明或未绑定存储时返回 500 `auth_store_not_registered`。
+    fn pat(&self, guard: impl AsRef<str>) -> Result<PersonalAccessTokens, AppErr>;
 
     /// 获取按 `auth.password.*` 配置运行的 Argon2id 密码哈希生成与校验服务。
     fn password_verifier(&self) -> Result<Arc<PasswordVerifier>, AppErr>;
@@ -84,6 +87,11 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxAuth for C {
             "authentication guard {guard} {reason}; declare it with AuthGuard::with_store or AuthGuard::with_database"
         ))
         .with_code("auth_store_not_registered"))
+    }
+
+    #[track_caller]
+    fn pat(&self, guard: impl AsRef<str>) -> Result<PersonalAccessTokens, AppErr> {
+        Ok(PersonalAccessTokens::new(self.auth_sessions_of(guard)?))
     }
 
     #[track_caller]

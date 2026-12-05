@@ -15,6 +15,7 @@ mod metrics;
 mod observer;
 mod password;
 mod password_upgrade;
+mod passthrough_pat;
 mod policy;
 mod rate_limit;
 mod recent_auth;

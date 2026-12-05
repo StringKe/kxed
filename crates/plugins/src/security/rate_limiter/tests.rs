@@ -320,3 +320,27 @@ fn fresh_account() -> String {
         .as_nanos();
     format!("account-{nanos}")
 }
+
+#[test]
+fn concurrent_reserve_slot_never_exceeds_capacity() {
+    use super::process::Limiters;
+    use std::sync::{Arc, Barrier};
+
+    let capacity = 32;
+    let limiters = Arc::new(Limiters::with_capacity(capacity));
+    let export = quota("cap", 1);
+    let barrier = Arc::new(Barrier::new(8));
+    let mut handles = Vec::new();
+    for thread in 0..8 {
+        let (limiters, barrier, export) =
+            (Arc::clone(&limiters), Arc::clone(&barrier), export.clone());
+        handles.push(std::thread::spawn(move || {
+            barrier.wait();
+            (0..16)
+                .filter(|i| limiters.check(&export, &format!("k-{thread}-{i}")).is_ok())
+                .count()
+        }));
+    }
+    let admitted: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
+    assert_eq!(admitted, capacity);
+}

@@ -101,6 +101,13 @@ impl AuthPlugin {
         self
     }
 
+    /// 追加一套仅接受 Personal Access Token（Bearer）的独立守卫，强制禁用 Cookie 会话。
+    pub fn with_pat_guard(mut self, mut guard: AuthGuard) -> Self {
+        guard.token_only = true;
+        self.guards.push(guard);
+        self
+    }
+
     /// 判断当前插件实例是否显式启用了内置 SeaORM 密码账户表（`AuthPlugin::with_accounts`）。
     pub fn uses_builtin_accounts(&self) -> bool {
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]

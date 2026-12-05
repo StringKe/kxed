@@ -90,6 +90,7 @@ impl TransportPlugin {
         } else {
             health.clone()
         };
+        let trailing_slash = routes.router.trailing_slash_policy();
         let (http_router, separate_ws_router) = self.merge_public_routes(
             public_health,
             routes,
@@ -113,6 +114,7 @@ impl TransportPlugin {
                 .plugin_state
                 .get::<kxed_core::HttpDrainSignal>()
                 .map(|signal| signal.0.clone()),
+            trailing_slash,
         };
         spawn_http(
             &runtime,
