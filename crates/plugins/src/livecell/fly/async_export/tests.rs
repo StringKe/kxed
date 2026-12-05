@@ -2,7 +2,9 @@ use super::{
     AsyncExportAction, AsyncExportAuditEvent, AsyncExportRunner, AsyncExportStatus, FlyExportInbox,
     MemoryExportSink,
 };
-use kxed_livecell::fly::resource::transfer::{ExportColumn, ExportSheetPayload, TransferFormats};
+use kxed_livecell::fly::resource::transfer::TransferFormats;
+#[cfg(feature = "spreadsheet")]
+use kxed_livecell::fly::resource::transfer::{ExportColumn, ExportSheetPayload};
 use kxed_livecell::fly::PanelNotificationSource;
 use kxed_livecell::sdui::Viewer;
 use std::sync::{Arc, Mutex};
