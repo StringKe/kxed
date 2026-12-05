@@ -12,9 +12,6 @@ use crate::sdui::{
 };
 use serde_json::json;
 
-/// 铃铛图标，与文字同高，颜色跟随按钮文字色。
-const BELL: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6\"/><path d=\"M9 17v1a3 3 0 0 0 6 0v-1\"/></svg>";
-
 /// 徽标最多写到 99，更多写 `99+`，与 SDUI `Indicator` 的缺省上限一致。
 const BADGE_MAX: u64 = 99;
 
@@ -39,7 +36,7 @@ impl Inbox {
             None => title.clone(),
         };
         let mut trigger = ActionChrome::new(label);
-        trigger.icon = Some(Closure::value(Html::dangerously_from_raw(BELL)));
+        trigger.icon = Some(Closure::value(crate::sdui::icons::bell()));
         trigger.hidden_label = Closure::value(true);
         trigger.tooltip = Some(Closure::value(title.clone()));
         trigger.variant = Closure::value(Variant::Ghost);

@@ -3,7 +3,7 @@
 use super::media_style;
 use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::widgets::css_length;
-use crate::sdui::{Html, HtmlElement, HtmlFigcaption, HtmlFigure, HtmlImg, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlFigcaption, HtmlFigure, HtmlImg, HtmlSpan, ToHtml};
 
 const IMAGE: ElementKind = ElementKind::new("kxed-image");
 const IMAGE_IMG: ElementKind = ElementKind::new("kxed-image-img");
@@ -166,22 +166,7 @@ impl Image {
 
 crate::sdui::schema::impl_schema_render!(Image);
 
-/// 默认占位图形：一张斜置的相框加一个裂角，线条取 `currentcolor` 跟随文字色。
+/// 默认占位图形：使用统一图标包的 `image` 线性图标，线条取 `currentColor` 跟随文字色。
 fn placeholder_glyph() -> Html {
-    HtmlElement::new("svg")
-        .attr("xmlns", "http://www.w3.org/2000/svg")
-        .attr("viewBox", "0 0 24 24")
-        .attr("fill", "none")
-        .attr("stroke", "currentcolor")
-        .attr("stroke-width", "1.5")
-        .attr("stroke-linejoin", "round")
-        .child(HtmlElement::new("path").attr("d", "M4 5h16v14H4z"))
-        .child(HtmlElement::new("path").attr("d", "M4 16l5-5 4 4 3-3 4 4"))
-        .child(
-            HtmlElement::new("circle")
-                .attr("cx", "8.5")
-                .attr("cy", "8.5")
-                .attr("r", "1.5"),
-        )
-        .to_html()
+    crate::sdui::icons::image()
 }

@@ -12,6 +12,7 @@ pub mod fields;
 #[doc(hidden)]
 pub use notification::fuzz as fuzz_entry;
 pub mod i18n;
+pub mod icons;
 pub mod infolist;
 pub mod json_view;
 pub mod layouts;

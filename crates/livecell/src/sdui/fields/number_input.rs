@@ -12,8 +12,6 @@ const NUMBER_CONTROLS: ElementKind = ElementKind::new("kxed-number-controls");
 const NUMBER_STEP_UP: ElementKind = ElementKind::new("kxed-number-step kxed-number-step-up");
 const NUMBER_STEP_DOWN: ElementKind = ElementKind::new("kxed-number-step kxed-number-step-down");
 
-const CHEVRON_FRAME: &str = "viewBox=\"0 0 16 16\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"";
-
 pub struct NumberInput {
     pub(super) field: Field,
     value: Closure<String>,
@@ -181,8 +179,11 @@ impl NumberInput {
 }
 
 fn chevron(up: bool) -> Html {
-    let path = if up { "M4 10l4-4 4 4" } else { "M4 6l4 4 4-4" };
-    Html::dangerously_from_raw(format!("<svg {CHEVRON_FRAME}><path d=\"{path}\"/></svg>"))
+    if up {
+        crate::sdui::icons::chevron_up()
+    } else {
+        crate::sdui::icons::chevron_down()
+    }
 }
 
 fn affix(content: Html) -> Html {

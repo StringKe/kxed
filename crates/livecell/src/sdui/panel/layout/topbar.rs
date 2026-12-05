@@ -8,10 +8,6 @@ use crate::sdui::panel::NavigationMode;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlHeader, HtmlSpan, ToHtml};
 
-/// 顶栏图标与主题切换同一套线框：24 网格、2px 线宽、随字号缩放。
-const MENU_ICON: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg>";
-pub(super) const CLOSE_ICON: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6L6 18M6 6l12 12\"/></svg>";
-
 impl PanelLayout {
     pub(super) fn topbar_html(&self, ctx: &ClosureCtx<'_>, drawer: bool) -> Html {
         let mut start = HtmlDiv::new().class(ElementKind::PANEL_TOPBAR_START.default_classes());
@@ -66,7 +62,7 @@ impl PanelLayout {
                 HtmlSpan::new()
                     .class(ElementKind::PANEL_TOGGLE_ICON.default_classes())
                     .aria("hidden", "true")
-                    .child(Html::dangerously_from_raw(MENU_ICON))
+                    .child(crate::sdui::icons::menu())
                     .to_html(),
             )
             .to_html()

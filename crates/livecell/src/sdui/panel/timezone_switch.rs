@@ -116,7 +116,7 @@ impl TimezoneSwitch {
             HtmlSpan::new()
                 .class("kxed-timezone-switch-icon")
                 .aria("hidden", "true")
-                .child(Html::dangerously_from_raw(CLOCK_ICON)),
+                .child(crate::sdui::icons::clock()),
         )
         .child(
             HtmlSpan::new()
@@ -221,5 +221,3 @@ fn localized_timezone_label(ctx: &ClosureCtx<'_>, current: &str) -> String {
         _ => format!("Timezone: {current}"),
     }
 }
-
-const CLOCK_ICON: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/></svg>";

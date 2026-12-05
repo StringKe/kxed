@@ -5,7 +5,7 @@ use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::sdui::schema::{Closure, Color, ElementKind, IntoClosure};
 use crate::sdui::value::is_truthy;
-use crate::sdui::{Html, HtmlElement, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlSpan, ToHtml};
 
 /// 布尔条目。真假判定与 checkbox 的 `is_truthy` 同源，`"yes"`、`1` 与 `true` 都算真。
 pub struct BooleanEntry {
@@ -89,29 +89,12 @@ impl InfolistEntry for BooleanEntry {
     }
 }
 
-/// 内置图标用 inline SVG 而不是字符或图标字体：schema 层不带图标集，也不能假设页面装了哪套字体，SVG 则跟随当前 `color` 与字号。
 fn check_icon() -> Html {
-    stroke_icon("M3.5 8.5 6.5 11.5 12.5 4.5")
+    crate::sdui::icons::check()
 }
 
 fn cross_icon() -> Html {
-    stroke_icon("M4 4 12 12M12 4 4 12")
-}
-
-fn stroke_icon(path: &str) -> Html {
-    HtmlElement::new("svg")
-        .attr("xmlns", "http://www.w3.org/2000/svg")
-        .attr("viewBox", "0 0 16 16")
-        .attr("width", "1em")
-        .attr("height", "1em")
-        .attr("fill", "none")
-        .attr("stroke", "currentColor")
-        .attr("stroke-width", "2")
-        .attr("stroke-linecap", "round")
-        .attr("stroke-linejoin", "round")
-        .aria("hidden", "true")
-        .child(HtmlElement::new("path").attr("d", path))
-        .to_html()
+    crate::sdui::icons::x()
 }
 
 entry_builders!(BooleanEntry);

@@ -1,7 +1,6 @@
 //! 骨架的 DOM 组装。折叠态是 `data-kxed-sidebar` 上的取值而不是第二套 class，服务端先写默认值，runtime 的 `kxedSidebar` 读本地偏好后再改同一个属性，首帧因此不会闪一下宽侧栏。
 //! Top 与 Mix 把顶栏提到根节点下横跨整行，网格按 `data-kxed-layout` 切换；窄屏抽屉的开合另写 `data-kxed-drawer`，与折叠偏好分开。
 
-use super::topbar::CLOSE_ICON;
 use super::PanelLayout;
 use crate::sdui::panel::navigation::{render_navigation, sections, ResolvedNavigation};
 use crate::sdui::panel::NavigationMode;
@@ -203,7 +202,7 @@ impl PanelLayout {
                 .aria("label", &label)
                 .attr("title", &label)
                 .attr("x-on:click", "close()")
-                .child(Html::dangerously_from_raw(CLOSE_ICON))
+                .child(crate::sdui::icons::x())
                 .to_html()
         });
         if brand.is_some() || close.is_some() || !extra.__rendered().is_empty() {

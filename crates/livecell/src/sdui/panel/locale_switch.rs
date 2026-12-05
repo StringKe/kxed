@@ -111,7 +111,7 @@ impl LocaleSwitch {
             HtmlSpan::new()
                 .class("kxed-locale-switch-icon")
                 .aria("hidden", "true")
-                .child(Html::dangerously_from_raw(GLOBE_ICON)),
+                .child(crate::sdui::icons::globe()),
         )
         .child(
             HtmlSpan::new()
@@ -215,5 +215,3 @@ fn localized_aria_label(ctx: &ClosureCtx<'_>, current: &str) -> String {
         _ => format!("Language: {current}"),
     }
 }
-
-const GLOBE_ICON: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M3 12h18\"/><path d=\"M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0 -18\"/></svg>";

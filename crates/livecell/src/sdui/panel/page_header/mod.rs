@@ -88,7 +88,7 @@ impl HelpAction {
                 HtmlSpan::new()
                     .class("kxed-page-help-icon")
                     .aria("hidden", "true")
-                    .child(Html::dangerously_from_raw(HELP_ICON)),
+                    .child(crate::sdui::icons::help_circle()),
             )
             .child(Html::text(&trigger_label));
 
@@ -260,5 +260,3 @@ fn default_help_label(ctx: &ClosureCtx<'_>) -> String {
         _ => "Help".to_owned(),
     }
 }
-
-const HELP_ICON: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9.5 9a2.5 2.5 0 1 1 3.8 2.1c-.8.5-1.3 1-1.3 1.9\"/><path d=\"M12 17h.01\"/></svg>";

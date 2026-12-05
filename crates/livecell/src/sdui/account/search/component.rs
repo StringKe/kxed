@@ -103,7 +103,7 @@ impl GlobalSearch {
             .attr("x-on:keydown.ctrl.k.window.prevent", "$refs.input.focus()")
             .child(decoration(
                 ElementKind::GLOBAL_SEARCH_ICON,
-                Html::dangerously_from_raw(SEARCH_ICON),
+                crate::sdui::icons::search(),
             ))
             .child(self.input(ctx, &panel_id))
             .child(decoration(
@@ -149,9 +149,6 @@ impl GlobalSearch {
             .to_html()
     }
 }
-
-/// 放大镜与快捷键提示只是装饰：输入框自带可访问名与 `aria-keyshortcuts`，⌘K 与 Ctrl+K 都聚焦搜索框。
-const SEARCH_ICON: &str = "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"10\" cy=\"10\" r=\"7\"/><path d=\"M21 21l-6 -6\"/></svg>";
 
 fn decoration(kind: ElementKind, content: Html) -> Html {
     HtmlSpan::new()

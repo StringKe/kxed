@@ -13,8 +13,6 @@ use crate::sdui::{Assets, Html, HtmlSpan, ToHtml};
 use serde_json::Value;
 
 const EMPTY_DASH: &str = "—";
-const CHECK_SVG: &str = "<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3.5 8.5 6.5 11.5 12.5 4.5\"/></svg>";
-const CROSS_SVG: &str = "<svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5\"/></svg>";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum BooleanPreset {
@@ -226,14 +224,18 @@ fn render_colored_badge(color: Color, label: &str) -> Html {
 }
 
 fn render_bool_icon(flag: bool, color: Color, label: &str) -> Html {
-    let svg = if flag { CHECK_SVG } else { CROSS_SVG };
+    let icon = if flag {
+        crate::sdui::icons::check()
+    } else {
+        crate::sdui::icons::x()
+    };
     HtmlSpan::new()
         .class(color.class())
         .attr("style", format!("color:{}", color.text_var()))
         .role("img")
         .aria("label", label)
         .attr("title", label)
-        .child(Html::dangerously_from_raw(svg))
+        .child(icon)
         .to_html()
         .style(display_style())
 }

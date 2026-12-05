@@ -12,12 +12,6 @@ pub const LEVEL_SUCCESS: &str = "success";
 pub const LEVEL_WARNING: &str = "warning";
 pub const LEVEL_DANGER: &str = "danger";
 
-fn glyph(shapes: &str) -> Html {
-    Html::dangerously_from_raw(format!(
-        "<svg viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">{shapes}</svg>"
-    ))
-}
-
 /// 一条待投递的通知。不取数也不写状态，标题、正文与动作都在构造时定好，渲染发生在 runtime 的通知槽位里，与组件 render 不共享上下文。
 /// 数据库通知与广播通知都不做：前者要持久化 schema，后者用 kxed 已有的 realtime push 发。
 #[derive(Clone, Debug)]
@@ -45,16 +39,14 @@ impl Notification {
         Self::make(title)
             .level(LEVEL_SUCCESS)
             .color(Color::Success)
-            .icon(glyph(
-                "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12.5l3 3 5-6\"/>",
-            ))
+            .icon(crate::sdui::icons::check_circle())
     }
 
     pub fn warning(title: impl Into<String>) -> Self {
         Self::make(title)
             .level(LEVEL_WARNING)
             .color(Color::Warning)
-            .icon(glyph("<path d=\"M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z\"/>"))
+            .icon(crate::sdui::icons::alert_triangle())
     }
 
     /// 失败通知默认常驻，只能由用户关闭：几秒后自动消失的失败提示容易被错过。需要自动消失时调 `duration(..)`。
@@ -62,9 +54,7 @@ impl Notification {
         Self::make(title)
             .level(LEVEL_DANGER)
             .color(Color::Danger)
-            .icon(glyph(
-                "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9 9l6 6M15 9l-6 6\"/>",
-            ))
+            .icon(crate::sdui::icons::x_circle())
             .persistent()
     }
 
@@ -72,9 +62,7 @@ impl Notification {
         Self::make(title)
             .level(LEVEL_INFO)
             .color(Color::Info)
-            .icon(glyph(
-                "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 11v5M12 8h.01\"/>",
-            ))
+            .icon(crate::sdui::icons::info())
     }
 
     pub fn title(mut self, title: impl Into<String>) -> Self {
