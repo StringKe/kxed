@@ -1,7 +1,7 @@
 //! 行内小组件：键盘按键 `Kbd` 与搜索词高亮 `Highlight`。两者只产出短语级元素，可以放进表格单元格、infolist 值或任意 `Html` 里。
 
 use super::display_style;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::{Html, HtmlKbd, HtmlMark, ToHtml};
 
 /// 键盘按键或组合键。组合键按 HTML 规范写成外层 `<kbd>` 嵌套每个按键的 `<kbd>`，读屏软件因此能区分「一次输入」与「其中的单个按键」。
@@ -31,10 +31,6 @@ impl Kbd {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let keys: Vec<String> = self.keys.iter().map(|key| key.get(ctx)).collect();
         let html = match keys.as_slice() {
@@ -57,11 +53,7 @@ impl Kbd {
     }
 }
 
-impl SchemaComponent for Kbd {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Kbd);
 
 /// 在一段文本里标出搜索词。匹配不区分大小写、按 char 比较，多个词重叠时取最长的那个；文本与词都经 `Html::text` 转义，高亮不会把记录内容变成 trusted HTML。
 pub struct Highlight {
@@ -83,20 +75,12 @@ impl Highlight {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         highlight(&self.text.get(ctx), &self.terms.get(ctx))
     }
 }
 
-impl SchemaComponent for Highlight {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Highlight);
 
 /// `Highlight` 的函数形态，供表格列与自定义组件直接调用。没有命中时只返回转义文本。
 pub fn highlight<S: AsRef<str>>(text: &str, terms: &[S]) -> Html {

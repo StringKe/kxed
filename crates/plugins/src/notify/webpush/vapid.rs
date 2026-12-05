@@ -6,7 +6,7 @@ use base64::Engine;
 use ring::rand::SystemRandom;
 use ring::signature::EcdsaKeyPair;
 use serde::Serialize;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use url::Url;
 
 const VAPID_JWT_HEADER_B64: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiJ9";
@@ -70,8 +70,4 @@ pub(super) fn authorization_header(jwt: &str, public_key_b64: &str) -> String {
     format!("vapid t={jwt}, k={public_key_b64}")
 }
 
-pub(super) fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
-}
+pub(super) use crate::time::now_unix_secs_u64 as current_unix_secs;

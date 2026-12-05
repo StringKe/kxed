@@ -108,10 +108,6 @@ impl Section {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let collapsed = self.collapsed.get(ctx);
         let collapsible = self.collapsible.get(ctx) || collapsed;

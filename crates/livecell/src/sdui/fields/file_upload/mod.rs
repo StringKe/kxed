@@ -165,10 +165,6 @@ impl FileUpload {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, parent_ctx: &ClosureCtx<'_>) -> Html {
         let prepared = self.field.prepare(parent_ctx);
         let ctx = prepared.ctx();

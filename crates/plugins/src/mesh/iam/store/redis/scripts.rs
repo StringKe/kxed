@@ -66,18 +66,7 @@ pub(super) fn format_app_prefix(app_slug: &str) -> String {
 }
 
 /// 转义 Cluster hash tag 保留字符，保证任意 `user_id`（含 `{` / `}` / `%`）都能落入唯一且非空的同槽位标签。
-pub(super) fn escape_hash_tag(raw: &str) -> String {
-    let mut escaped = String::with_capacity(raw.len());
-    for ch in raw.chars() {
-        match ch {
-            '%' => escaped.push_str("%25"),
-            '{' => escaped.push_str("%7B"),
-            '}' => escaped.push_str("%7D"),
-            _ => escaped.push(ch),
-        }
-    }
-    escaped
-}
+pub(super) use crate::redis::escape_hash_tag;
 
 pub(super) fn apps_key(prefix: &str) -> String {
     format!("{prefix}:apps")

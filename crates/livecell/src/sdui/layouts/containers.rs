@@ -64,10 +64,6 @@ impl Fieldset {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut fieldset = HtmlFieldset::new()
             .class(ElementKind::FIELDSET.default_classes())
@@ -136,10 +132,6 @@ impl Grid {
     pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
         self.children.extend(children);
         self
-    }
-
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {

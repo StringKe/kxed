@@ -186,10 +186,6 @@ macro_rules! temporal_builders {
                 self.temporal.calendar.next_decade_label = label.into_closure();
                 self
             }
-
-            pub fn render(&self) -> $crate::sdui::Html {
-                self.render_with_context(&$crate::sdui::ClosureCtx::empty())
-            }
         }
     };
 }

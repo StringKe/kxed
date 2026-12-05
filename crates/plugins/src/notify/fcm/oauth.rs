@@ -10,7 +10,7 @@ use ring::rand::SystemRandom;
 use ring::signature::{RsaKeyPair, RSA_PKCS1_SHA256};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 const FCM_OAUTH_SCOPE: &str = "https://www.googleapis.com/auth/firebase.messaging";
@@ -219,8 +219,4 @@ fn map_oauth_http_error(error: HttpClientError) -> FcmError {
     }
 }
 
-fn current_unix_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
-}
+use crate::time::now_unix_secs_u64 as current_unix_secs;

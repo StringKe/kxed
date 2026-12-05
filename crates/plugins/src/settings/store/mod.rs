@@ -12,7 +12,6 @@ use crate::seaorm::sea_orm::{
 use crate::settings::SettingsError;
 use serde_json::json;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const SETTINGS_TABLE: &str = "kxed_settings";
 
@@ -134,22 +133,7 @@ impl SettingsRows {
 
     /// 语句统一用 `?` 书写，PostgreSQL 在这里改写为 `$n`；本模块语句的字面量里没有问号。
     fn statement(&self, sql: &str, values: Vec<Value>) -> Statement {
-        let backend = self.backend();
-        if backend != DbBackend::Postgres {
-            return Statement::from_sql_and_values(backend, sql, values);
-        }
-        let mut text = String::with_capacity(sql.len() + 8);
-        let mut position = 0_usize;
-        for character in sql.chars() {
-            if character == '?' {
-                position += 1;
-                text.push('$');
-                text.push_str(&position.to_string());
-            } else {
-                text.push(character);
-            }
-        }
-        Statement::from_sql_and_values(backend, text, values)
+        crate::seaorm::sql::statement(self.backend(), sql, values)
     }
 }
 
@@ -158,9 +142,5 @@ fn failed(operation: &'static str) -> impl Fn(DbErr) -> SettingsError {
 }
 
 fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        })
+    crate::time::now_unix_ms_i64()
 }

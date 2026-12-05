@@ -38,14 +38,4 @@ pub use theme_switch::ThemeSwitch;
 pub use timezone_switch::{TimezoneChoice, TimezoneSwitch};
 pub use width::ContentWidth;
 
-macro_rules! schema_panel {
-    ($($component:ty),+ $(,)?) => {$(
-        impl crate::sdui::schema::SchemaComponent for $component {
-            fn render_schema(&self, ctx: &crate::sdui::ClosureCtx<'_>) -> crate::sdui::Html {
-                self.render_with_context(ctx)
-            }
-        }
-    )+};
-}
-
-schema_panel!(Brand, Breadcrumb, SubNavigation, ThemeSwitch);
+crate::sdui::schema::impl_schema_render!(Brand, Breadcrumb, SubNavigation, ThemeSwitch);

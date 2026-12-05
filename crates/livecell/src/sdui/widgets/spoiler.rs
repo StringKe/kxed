@@ -3,9 +3,7 @@
 use super::display_style;
 use super::length::css_length;
 use crate::sdui::layouts::token;
-use crate::sdui::schema::{
-    Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
-};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaSource};
 use crate::sdui::{Html, HtmlButton, HtmlDiv, ToHtml};
 
 const DEFAULT_MAX_HEIGHT: &str = "6rem";
@@ -69,10 +67,6 @@ impl Spoiler {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let open = self.expanded.get(ctx);
         let body_id = format!("{}-spoiler", self.key);
@@ -113,8 +107,4 @@ impl Spoiler {
     }
 }
 
-impl SchemaComponent for Spoiler {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Spoiler);

@@ -85,17 +85,7 @@ fn collection_field(
     field
 }
 
-macro_rules! schema_field {
-    ($($field:ty),+ $(,)?) => {$(
-        impl crate::sdui::schema::SchemaComponent for $field {
-            fn render_schema(&self, ctx: &crate::sdui::ClosureCtx<'_>) -> crate::sdui::Html {
-                self.render_with_context(ctx)
-            }
-        }
-    )+};
-}
-
-schema_field!(
+crate::sdui::schema::impl_schema_render!(
     Autocomplete,
     Builder,
     Cascader,

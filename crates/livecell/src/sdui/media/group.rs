@@ -48,10 +48,6 @@ impl AvatarGroup {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let total = self.avatars.len();
         let shown = self.max.unwrap_or(total).min(total);
@@ -112,8 +108,4 @@ impl AvatarGroup {
     }
 }
 
-impl SchemaComponent for AvatarGroup {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(AvatarGroup);

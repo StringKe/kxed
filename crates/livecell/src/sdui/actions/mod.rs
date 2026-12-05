@@ -29,14 +29,4 @@ pub use modal::{modal_field, modal_scope, Modal, MODAL_FIELD_ROOT};
 pub use presets::{CreateAction, DeleteAction, EditAction, ReplicateAction, ViewAction};
 pub use set::{ActionOutcome, ActionPlacement, ActionSet, ActionTrigger};
 
-macro_rules! schema_action {
-    ($($action:ty),+ $(,)?) => {$(
-        impl crate::sdui::schema::SchemaComponent for $action {
-            fn render_schema(&self, ctx: &crate::sdui::ClosureCtx<'_>) -> crate::sdui::Html {
-                self.render_with_context(ctx)
-            }
-        }
-    )+};
-}
-
-schema_action!(Action, ActionGroup, Button, Link);
+crate::sdui::schema::impl_schema_render!(Action, ActionGroup, Button, Link);

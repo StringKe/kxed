@@ -1,13 +1,13 @@
 //! 唯一键控制行以 `(namespace, UNIQUE, 摘要)` 为主键并在 `payload` 记录持有者 `TaskId`；准入阻塞仅由持有者当前状态与窗口截止时刻决定，结算或取消无需回写控制行。
 
-use super::{COLUMNS, CONTROL, KEY};
+use super::CONTROL;
 use crate::task::storage::sql::audit::UpdatedBy;
 use crate::task::storage::sql::outbox::On;
 use crate::task::storage::sql::{SqlTaskStore, FORMAT, TABLE};
 use crate::task::storage::{cancelled_result, TaskAdmission, TaskStoreError, UniqueKey};
 use crate::task::{TaskId, TaskStatus};
 use kxed_core::audit::Stamp;
-use sea_orm::sea_query::{Expr, ExprTrait, OnConflict, Order, Query};
+use sea_orm::sea_query::{Expr, ExprTrait, Order, Query};
 use sea_orm::{ConnectionTrait, DbErr};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -49,13 +49,7 @@ impl SqlTaskStore {
                 until()?,
                 own.clone().into(),
             ];
-            let insert = Query::insert()
-                .into_table(CONTROL)
-                .columns(COLUMNS)
-                .values(values)
-                .map_err(|_| TaskStoreError::InvalidRecord)?
-                .on_conflict(OnConflict::new().do_nothing_on(KEY).to_owned())
-                .to_owned();
+            let insert = Self::build_control_insert_ignore(values)?;
             connection.execute(&insert).await.map_err(failed)?;
             let read = Query::select()
                 .columns(["payload", "until_unix_ms"])

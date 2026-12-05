@@ -23,10 +23,6 @@ impl Checkbox {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, checked) = self.field.bind_bool(&self.checked, ctx);
         let mut input = HtmlInput::new()

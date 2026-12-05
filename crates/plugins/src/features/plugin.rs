@@ -11,7 +11,6 @@ use kxed_core::plugin::{
 };
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -117,27 +116,16 @@ where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<(), FeaturesError>>,
 {
-    let failing = AtomicBool::new(false);
-    loop {
-        tokio::select! {
-            () = stop.cancelled() => return Ok(()),
-            () = tokio::time::sleep(interval) => {}
-        }
-        let reloaded = tokio::select! {
-            () = stop.cancelled() => return Ok(()),
-            reloaded = reload() => reloaded,
-        };
-        match reloaded {
-            Ok(()) if failing.swap(false, Ordering::Relaxed) => {
-                tracing::info!("feature overrides are readable again");
-            }
-            Ok(()) => {}
-            Err(error) if !failing.swap(true, Ordering::Relaxed) => {
-                tracing::warn!(%error, "feature overrides could not be reloaded; keeping the last snapshot");
-            }
-            Err(_) => {}
-        }
-    }
+    crate::seaorm::sql::run_reload_loop(
+        reload,
+        interval,
+        stop,
+        || tracing::info!("feature overrides are readable again"),
+        |error| {
+            tracing::warn!(%error, "feature overrides could not be reloaded; keeping the last snapshot");
+        },
+    )
+    .await
 }
 
 fn missing_table(error: FeaturesError) -> PluginError {

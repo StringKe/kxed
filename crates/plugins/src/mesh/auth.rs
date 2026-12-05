@@ -1,7 +1,6 @@
 use crate::mesh::error::MeshError;
 use crate::mesh::protocol::{HelloFrame, MESH_PROTOCOL_VERSION};
 use kxed_core::{ExposeSecret, SecretString};
-use std::time::{SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 
 const MAC_KEY_CONTEXT: &str = "kxed-mesh-v1-hello-mac";
@@ -98,9 +97,4 @@ fn compute_mac(
     *hasher.finalize().as_bytes()
 }
 
-pub(crate) fn now_unix_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
+pub(crate) use crate::time::now_unix_ms_u64 as now_unix_ms;

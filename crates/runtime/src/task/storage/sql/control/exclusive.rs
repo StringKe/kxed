@@ -1,10 +1,10 @@
 //! 互斥键与全局并发名额占用：以控制表 `(namespace, kind, key)` 主键行存储持有者 `TaskId`、租约 `generation` 与随续租延长的 `until_unix_ms`，凭单条 `UPDATE` 原子判定。
 
-use super::{COLUMNS, CONTROL, KEY};
+use super::CONTROL;
 use crate::task::storage::sql::{SqlTaskStore, TABLE};
 use crate::task::storage::{lease_ms, ClaimedTasks, TaskLease, TaskStoreError};
 use crate::task::TaskId;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, OnConflict, Query};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -196,16 +196,7 @@ impl SqlTaskStore {
             self.now().add(millis),
             id.to_owned().into(),
         ];
-        let insert = Query::insert()
-            .into_table(CONTROL)
-            .columns(COLUMNS)
-            .values(values)
-            .map_err(|_| TaskStoreError::InvalidRecord)?
-            .on_conflict(OnConflict::new().do_nothing_on(KEY).to_owned())
-            .to_owned();
-        self.execute_write(&insert)
-            .await
-            .map_err(|error| self.acquire_or_unavailable(error))?;
+        self.insert_control_ignore(values).await?;
         let query = Query::select()
             .columns(["payload", "state"])
             .from(CONTROL)

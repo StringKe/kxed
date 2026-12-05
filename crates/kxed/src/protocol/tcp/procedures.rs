@@ -9,7 +9,7 @@ use kxed_runtime::procedure::{
     BearerResolution, CallMeta, CallRequest, Capabilities, Credential, Frame, Origin, Session,
 };
 use serde::Deserialize;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::task::JoinHandle;
@@ -223,20 +223,9 @@ fn decode(bytes: &Bytes) -> Result<ClientFrame, AppErr> {
 }
 
 fn encode(corr: u64, frame: &Frame) -> Result<Bytes, AppErr> {
-    let mut body = Map::new();
-    body.insert("corr".to_owned(), Value::from(corr));
-    body.insert("kind".to_owned(), Value::from(frame.kind()));
-    if let Some(payload) = frame.payload() {
-        body.insert("payload".to_owned(), payload);
-    }
-    if let Some(seq) = frame.seq() {
-        body.insert("seq".to_owned(), Value::from(seq));
-    }
-    if let Some(epoch) = frame.epoch() {
-        body.insert("epoch".to_owned(), Value::from(epoch));
-    }
+    let body = kxed_runtime::procedure::ws::encode_value(corr, frame);
     let out = kxed_core::__private::encode_cbor_into(
-        &Value::Object(body),
+        &body,
         Vec::new(),
         kxed_runtime::fabric::MAX_PAYLOAD,
     )

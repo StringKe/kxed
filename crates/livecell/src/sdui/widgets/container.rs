@@ -1,9 +1,7 @@
 //! widget 容器：把一组卡片铺成响应式栅格。列数由容器宽度决定，页面不声明断点，卡片只用 `column_span` 表达自己想占几列。
 
 use super::{render_widget, Widget};
-use crate::sdui::schema::{
-    field_api::component_asset_builders, ClosureCtx, ElementKind, SchemaComponent,
-};
+use crate::sdui::schema::{field_api::component_asset_builders, ClosureCtx, ElementKind};
 use crate::sdui::{Assets, Html, HtmlDiv, ToHtml};
 
 pub struct Widgets {
@@ -52,10 +50,6 @@ impl Widgets {
         self.widgets.is_empty()
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         HtmlDiv::new()
             .class(ElementKind::WIDGETS.default_classes())
@@ -75,8 +69,4 @@ impl Default for Widgets {
     }
 }
 
-impl SchemaComponent for Widgets {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Widgets);

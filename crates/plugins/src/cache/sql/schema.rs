@@ -173,10 +173,7 @@ async fn execute_create(
     connection: &impl ConnectionTrait,
     sql_dialect: SqlDialect,
 ) -> Result<(), DbErr> {
-    for statement in create_statements(sql_dialect) {
-        connection.execute_unprepared(&statement).await?;
-    }
-    Ok(())
+    crate::seaorm::sql::execute_statements(connection, &create_statements(sql_dialect)).await
 }
 
 /// 返回 SQL 缓存表（`kxed_cache_entries`、`kxed_cache_locks`、`kxed_cache_meta`、`kxed_cache_sorted_sets`）的 SeaORM 迁移条目，可并入应用 `Migrator::migrations()` 统一执行。

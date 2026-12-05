@@ -1,6 +1,6 @@
 //! SQL 后端行编解码与方言占位符适配工具（兼容 SQLite / PostgreSQL）。
 
-use crate::seaorm::sea_orm::{DbBackend, DbErr, Statement, Value};
+use crate::seaorm::sea_orm::DbErr;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
@@ -8,24 +8,7 @@ use crate::ledger::core::{PendingState, TransferStatus};
 
 use super::super::error::StoreError;
 
-/// 将 `?` 占位符按方言转换为 PostgreSQL `$1..$N` 或保留 SQLite `?`。
-pub(super) fn sql_stmt(backend: DbBackend, template: &str, values: Vec<Value>) -> Statement {
-    if backend != DbBackend::Postgres {
-        return Statement::from_sql_and_values(backend, template, values);
-    }
-    let mut rendered = String::with_capacity(template.len() + 16);
-    let mut idx = 1usize;
-    for ch in template.chars() {
-        if ch == '?' {
-            rendered.push('$');
-            rendered.push_str(&idx.to_string());
-            idx += 1;
-        } else {
-            rendered.push(ch);
-        }
-    }
-    Statement::from_sql_and_values(backend, rendered, values)
-}
+pub(super) use crate::seaorm::sql::statement as sql_stmt;
 
 /// 32 位定长小写十六进制，保证 `u128` 零精度损失且字典序与数值序一致。
 pub(super) fn encode_u128(value: u128) -> String {

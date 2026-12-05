@@ -43,14 +43,7 @@ pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), OAuthEr
 
 pub(crate) fn create_statements(sql_dialect: SqlDialect) -> Vec<String> {
     let mysql = sql_dialect.is_mysql_family();
-    let (id_column, options) = match sql_dialect {
-        SqlDialect::Postgres => ("id BIGSERIAL PRIMARY KEY", ""),
-        SqlDialect::Sqlite => ("id INTEGER PRIMARY KEY AUTOINCREMENT", ""),
-        SqlDialect::MySql | SqlDialect::TiDb => (
-            "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY",
-            MYSQL_OPTIONS,
-        ),
-    };
+    let (id_column, options) = crate::seaorm::sql::auto_increment_pk(sql_dialect, MYSQL_OPTIONS);
     let inline_indexes = if mysql {
         format!(
             ", UNIQUE INDEX {EXTERNAL_INDEX} (provider, external_sub), INDEX {SUBJECT_INDEX} (subject)"
@@ -86,10 +79,7 @@ async fn execute_create(
     connection: &impl ConnectionTrait,
     sql_dialect: SqlDialect,
 ) -> Result<(), DbErr> {
-    for statement in create_statements(sql_dialect) {
-        connection.execute_unprepared(&statement).await?;
-    }
-    Ok(())
+    crate::seaorm::sql::execute_statements(connection, &create_statements(sql_dialect)).await
 }
 
 fn probe() -> String {

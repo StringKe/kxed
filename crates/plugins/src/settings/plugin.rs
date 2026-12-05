@@ -10,7 +10,6 @@ use kxed_core::plugin::{
     ProcessLocalProbe,
 };
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// 在 SeaORM 连接之上提供运行期设置。设置组在代码里声明（`#[derive(SettingsGroup)]`），设置表由应用的 Migrator 建立
@@ -82,27 +81,16 @@ where
     F: Fn() -> Fut,
     Fut: Future<Output = Result<(), SettingsError>>,
 {
-    let failing = AtomicBool::new(false);
-    loop {
-        tokio::select! {
-            () = stop.cancelled() => return Ok(()),
-            () = tokio::time::sleep(interval) => {}
-        }
-        let reloaded = tokio::select! {
-            () = stop.cancelled() => return Ok(()),
-            reloaded = reload() => reloaded,
-        };
-        match reloaded {
-            Ok(()) if failing.swap(false, Ordering::Relaxed) => {
-                tracing::info!("settings are readable again");
-            }
-            Ok(()) => {}
-            Err(error) if !failing.swap(true, Ordering::Relaxed) => {
-                tracing::warn!(%error, "settings could not be reloaded; keeping the last snapshot");
-            }
-            Err(_) => {}
-        }
-    }
+    crate::seaorm::sql::run_reload_loop(
+        reload,
+        interval,
+        stop,
+        || tracing::info!("settings are readable again"),
+        |error| {
+            tracing::warn!(%error, "settings could not be reloaded; keeping the last snapshot");
+        },
+    )
+    .await
 }
 
 fn missing_table(error: SettingsError) -> PluginError {

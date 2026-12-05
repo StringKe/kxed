@@ -14,7 +14,6 @@ use crate::sdui::schema::{
     ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
     SchemaSource,
 };
-use crate::sdui::Html;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -234,10 +233,6 @@ impl Repeater {
                 ))
             }));
         self
-    }
-
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
     }
 
     pub(super) fn layout(&self) -> RepeaterLayout {

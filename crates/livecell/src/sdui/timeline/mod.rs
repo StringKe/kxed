@@ -7,8 +7,7 @@ mod tests;
 pub use item::{TimelineItem, TimelineSide};
 
 use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
-    SchemaComponent, Size,
+    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, Size,
 };
 use crate::sdui::{Assets, Html, HtmlDiv, HtmlLi, HtmlOl, HtmlSpan, ToHtml};
 
@@ -111,10 +110,6 @@ impl Timeline {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut rows: Vec<Html> = self
             .items
@@ -201,11 +196,7 @@ impl Default for Timeline {
     }
 }
 
-impl SchemaComponent for Timeline {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Timeline);
 
 pub(crate) fn timeline_style() -> crate::sdui::Style {
     crate::sdui::style!(file: "assets/timeline.css")

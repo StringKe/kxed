@@ -5,8 +5,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-const MAX_URL_BYTES: u64 = 8_192;
-
 /// `search.meilisearch` 配置段，由 `search.engine = "meilisearch"` 选用；`url` 与 `api_key` 是 secret。
 #[derive(Deserialize)]
 #[non_exhaustive]
@@ -57,27 +55,12 @@ impl MeilisearchConfig {
         }
         crate::search::http::index_prefix("meilisearch", self.index_prefix.clone())
             .map_err(|error| section(&error.to_string()))?;
-        let url = self.url.expose_secret();
-        if url.is_empty() {
-            return if required {
-                Err(section(
-                    "meilisearch.url is required when engine = meilisearch",
-                ))
-            } else {
-                Ok(())
-            };
-        }
-        let valid = url.len() as u64 <= MAX_URL_BYTES
-            && url.trim() == url
-            && !url.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
-            && (url.starts_with("http://") || url.starts_with("https://"));
-        if valid {
-            Ok(())
-        } else {
-            Err(section(
-                "meilisearch.url must be an http or https URL of at most 8192 bytes",
-            ))
-        }
+        crate::search::http::validate_http_url(
+            namespace,
+            "meilisearch",
+            self.url.expose_secret(),
+            required,
+        )
     }
 
     /// 只解析参数、不建连，Meilisearch 在启动时不可达不影响 readiness。

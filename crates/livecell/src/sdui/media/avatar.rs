@@ -2,9 +2,7 @@
 
 use super::{media_style, stable_hash};
 use super::{AVATAR, AVATAR_FALLBACK, AVATAR_IMAGE, AVATAR_SQUARE};
-use crate::sdui::schema::{
-    Closure, ClosureCtx, Color, ElementKind, IntoClosure, SchemaComponent, Size,
-};
+use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure, Size};
 use crate::sdui::{Html, HtmlImg, HtmlSpan, ToHtml};
 
 /// 首字母背景色的候选语义色，不含 `Gray`：灰色专留给取不出任何字母的空名字。
@@ -64,10 +62,6 @@ impl Avatar {
     pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
         self.color = Some(color.into_closure());
         self
-    }
-
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
     }
 
     /// 供 `AvatarGroup` 在同一次求值上下文里内联渲染每个头像。
@@ -147,11 +141,7 @@ pub(crate) fn decorative(initials: &str, src: Option<&str>, size: Size, slot: El
     root.to_html().style(media_style())
 }
 
-impl SchemaComponent for Avatar {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Avatar);
 
 /// 最多取两个词的首字母，取不出任何字母时退回 `?`，头像永远有内容可显示。
 fn initials(name: &str) -> String {

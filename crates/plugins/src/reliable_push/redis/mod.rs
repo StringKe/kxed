@@ -74,18 +74,7 @@ fn ttl_to_redis_secs(ttl: Duration) -> u64 {
 }
 
 /// 转义 Cluster hash tag 保留字符，保证任意 topic（含 `{`/`}`/`%` 或空串）都能落入唯一且非空的同槽位标签。
-fn escape_hash_tag(topic: &str) -> String {
-    let mut escaped = String::with_capacity(topic.len());
-    for ch in topic.chars() {
-        match ch {
-            '%' => escaped.push_str("%25"),
-            '{' => escaped.push_str("%7B"),
-            '}' => escaped.push_str("%7D"),
-            _ => escaped.push(ch),
-        }
-    }
-    escaped
-}
+use crate::redis::escape_hash_tag;
 
 fn seq_key_for(prefix: &str, topic: &str) -> String {
     format!("{prefix}{{topic:{}}}:seq", escape_hash_tag(topic))

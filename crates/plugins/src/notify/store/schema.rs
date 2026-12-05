@@ -61,10 +61,7 @@ impl MigrationTrait for NotifyTables {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let db = manager.get_connection();
         let dialect = crate::seaorm::dialect(db).await?;
-        for statement in create_statements(dialect) {
-            db.execute_unprepared(&statement).await?;
-        }
-        Ok(())
+        crate::seaorm::sql::execute_statements(db, &create_statements(dialect)).await
     }
 
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
@@ -122,14 +119,7 @@ fn widen_statements(dialect: SqlDialect) -> Vec<String> {
 /// MySQL 与 TiDB 没有 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其余方言单独建。
 pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
     let mysql = dialect.is_mysql_family();
-    let (id, options) = match dialect {
-        SqlDialect::Postgres => ("id BIGSERIAL PRIMARY KEY", ""),
-        SqlDialect::Sqlite => ("id INTEGER PRIMARY KEY AUTOINCREMENT", ""),
-        SqlDialect::MySql | SqlDialect::TiDb => (
-            "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY",
-            MYSQL_OPTIONS,
-        ),
-    };
+    let (id, options) = crate::seaorm::sql::auto_increment_pk(dialect, MYSQL_OPTIONS);
     let inline = |indexes: &[(&str, &str)]| -> String {
         if !mysql {
             return String::new();

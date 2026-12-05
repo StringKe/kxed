@@ -29,14 +29,6 @@ pub use wizard::{
 /// `Split` 收任意 `SchemaComponent`，表单字段、只读 entry 与自定义组件能排在同一行，因此它同时是 infolist 的分栏与布局层的分栏，两处指向同一个类型。
 pub use crate::sdui::infolist::Split;
 
-macro_rules! schema_layout {
-    ($($layout:ty),+ $(,)?) => {$(
-        impl crate::sdui::schema::SchemaComponent for $layout {
-            fn render_schema(&self, ctx: &crate::sdui::ClosureCtx<'_>) -> crate::sdui::Html {
-                self.render_with_context(ctx)
-            }
-        }
-    )+};
-}
-
-schema_layout!(Collapse, Fieldset, FusedGroup, Grid, Group, Section, Tabs, Wizard);
+crate::sdui::schema::impl_schema_render!(
+    Collapse, Fieldset, FusedGroup, Grid, Group, Section, Tabs, Wizard
+);

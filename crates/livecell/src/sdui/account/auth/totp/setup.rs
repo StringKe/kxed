@@ -132,10 +132,6 @@ impl TotpSetupForm {
         }
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         Html::fragment([
             self.schema().render(ctx),

@@ -50,8 +50,8 @@ pub enum ClientFrame {
     },
 }
 
-/// 下行一帧：`corr` 让客户端把元素、错误与结束帧对回发出的调用；可靠订阅的 `seq` 与 `payload` 并列。
-pub fn encode(corr: u64, frame: &Frame) -> String {
+/// 下行一帧的 JSON 对象：`corr` 对回调用，可靠订阅的 `seq` 与 `epoch` 并列在顶层。
+pub fn encode_value(corr: u64, frame: &Frame) -> Value {
     let mut body = Map::new();
     body.insert("corr".to_owned(), Value::from(corr));
     body.insert("kind".to_owned(), Value::from(frame.kind()));
@@ -64,7 +64,12 @@ pub fn encode(corr: u64, frame: &Frame) -> String {
     if let Some(epoch) = frame.epoch() {
         body.insert("epoch".to_owned(), Value::from(epoch));
     }
-    Value::Object(body).to_string()
+    Value::Object(body)
+}
+
+/// 下行一帧：`corr` 让客户端把元素、错误与结束帧对回发出的调用；可靠订阅的 `seq` 与 `payload` 并列。
+pub fn encode(corr: u64, frame: &Frame) -> String {
+    encode_value(corr, frame).to_string()
 }
 
 /// 帧解不出或协程超限时的回执：没有可对应的调用，`corr` 取客户端给出的值，给不出时用 0。

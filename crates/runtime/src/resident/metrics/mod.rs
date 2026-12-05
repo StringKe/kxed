@@ -15,6 +15,7 @@ use clock::{PhaseClock, PhaseTimer};
 pub(crate) use help::write_header;
 use log_gate::LogGate;
 pub(crate) use log_gate::OwnerLog;
+pub(crate) use render::{write_counter, write_gauge, write_single_labeled};
 pub use snapshot::ResidentMetricsSnapshot;
 
 /// `activate` 回调的五种结局分类；`Interrupted` 表示回调返回前收到让出、关停信号或租约过期。

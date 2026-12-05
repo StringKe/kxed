@@ -164,10 +164,6 @@ impl TenantSwitcher {
         &self.tenants
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         if !self.chrome.is_rendered(ctx) {
             return Html::default();

@@ -1,9 +1,7 @@
 //! `CardSection`：贴满卡片宽度的分区。默认用负外边距抵消 `Card` 正文的内边距，贴满卡片宽度，`inherit_padding` 保留内边距，`divided` 在上下加分隔线。
 
 use super::card_style;
-use crate::sdui::schema::{
-    ClosureCtx, ElementKind, IntoSchema, Schema, SchemaComponent, SchemaSource,
-};
+use crate::sdui::schema::{ClosureCtx, ElementKind, IntoSchema, Schema, SchemaSource};
 use crate::sdui::{Html, HtmlDiv, ToHtml};
 
 const CARD_SECTION: ElementKind = ElementKind::new("kxed-card-section");
@@ -60,10 +58,6 @@ impl CardSection {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut section = HtmlDiv::new().class(CARD_SECTION.default_classes());
         if self.divided {
@@ -80,8 +74,4 @@ impl CardSection {
     }
 }
 
-impl SchemaComponent for CardSection {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(CardSection);

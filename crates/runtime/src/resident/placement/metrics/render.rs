@@ -2,9 +2,9 @@
 
 use super::{claim_index, ClaimOutcome, PlacementMetrics, CLAIM_OUTCOMES, DEGRADED_REASONS};
 use crate::fabric::DegradedReason;
-use crate::resident::metrics::write_header;
+use crate::resident::metrics::{write_counter, write_gauge, write_header, write_single_labeled};
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 /// `kxed_placement_*` 指标的类型化快照，与 [`crate::resident::ResidentService::render_metrics`] 读取同一组原子计数器。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -162,29 +162,5 @@ impl PlacementMetrics {
             &self.claim,
         );
         output
-    }
-}
-
-fn write_gauge(output: &mut String, name: &str, value: u64) {
-    write_header(output, name, "gauge");
-    let _ = writeln!(output, "{name} {value}");
-}
-
-fn write_counter(output: &mut String, name: &str, value: u64) {
-    write_header(output, name, "counter");
-    let _ = writeln!(output, "{name} {value}");
-}
-
-fn write_single_labeled(
-    output: &mut String,
-    name: &str,
-    label: &str,
-    values: &[&str],
-    slots: &[AtomicU64],
-) {
-    write_header(output, name, "counter");
-    for (index, value_name) in values.iter().enumerate() {
-        let value = slots[index].load(Ordering::Relaxed);
-        let _ = writeln!(output, "{name}{{{label}=\"{value_name}\"}} {value}");
     }
 }

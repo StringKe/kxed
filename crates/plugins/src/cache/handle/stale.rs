@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::fmt::Display;
 use std::future::Future;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 /// 刷新锁只在刷新进程崩溃、来不及释放时兜底；刷新结束（成功或失败）立即释放。
 const REFRESH_LOCK_TTL: Duration = Duration::from_secs(60);
@@ -159,8 +159,4 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, millis)
-}
+use crate::time::now_unix_ms_u64 as now_ms;

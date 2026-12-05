@@ -7,7 +7,6 @@ mod tests;
 use crate::sdui::schema::{
     field::Field, field_api::field_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::Html;
 
 #[derive(Clone)]
 pub struct KeyValueEntry {
@@ -136,10 +135,6 @@ impl KeyValue {
     /// `add_label` 的同义入口，两者写同一个槽位。
     pub fn add_action_label(self, label: impl IntoClosure<String>) -> Self {
         self.add_label(label)
-    }
-
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
     }
 
     pub(super) fn declared_entries(&self, ctx: &ClosureCtx<'_>) -> Vec<KeyValueEntry> {

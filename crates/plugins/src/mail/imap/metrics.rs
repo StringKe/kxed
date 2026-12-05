@@ -7,14 +7,7 @@ const MESSAGES_TOTAL: &str = "kxed_mail_imap_messages_total";
 const IN_FLIGHT: &str = "kxed_mail_imap_in_flight";
 
 pub(crate) fn error_outcome(error: &MailError) -> &'static str {
-    match error {
-        MailError::InvalidRequest { .. } => "invalid",
-        MailError::DeadlineExceeded | MailError::Timeout { .. } => "timeout",
-        MailError::Unavailable { .. } | MailError::Transient { .. } => "transient",
-        MailError::Interrupted { .. } => "interrupted",
-        MailError::Rejected { .. } => "rejected",
-        _ => "error",
-    }
+    crate::mail::metrics::inbound_error_outcome(error, "error")
 }
 
 pub(crate) fn record_fetched_messages(count: usize) {

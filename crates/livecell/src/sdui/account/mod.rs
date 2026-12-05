@@ -26,17 +26,7 @@ pub use tenant::{
     TenantChoice, TenantSubmit, TenantSwitcher, DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER,
 };
 
-macro_rules! schema_account {
-    ($($component:ty),+ $(,)?) => {$(
-        impl crate::sdui::schema::SchemaComponent for $component {
-            fn render_schema(&self, ctx: &crate::sdui::ClosureCtx<'_>) -> crate::sdui::Html {
-                self.render_with_context(ctx)
-            }
-        }
-    )+};
-}
-
-schema_account!(
+crate::sdui::schema::impl_schema_render!(
     GlobalSearch,
     SimplePage,
     TenantSwitcher,

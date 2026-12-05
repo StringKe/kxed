@@ -9,12 +9,9 @@ use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_runtime::procedure::{ReliablePush, Replay};
 use schema::{EVENTS_TABLE, TOPICS_TABLE};
-use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DbBackend, DbErr, Statement, TransactionTrait,
-    Value as SeaValue,
-};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, DbErr, TransactionTrait};
 use serde_json::Value;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 
 /// 基于 SeaORM 的 SQL 可靠推送实现，兼容 SQLite、PostgreSQL、MySQL 与 TiDB。
 #[derive(Clone)]
@@ -247,36 +244,8 @@ impl ReliablePush for SqlPush {
     }
 }
 
-/// 语句统一使用 `?` 占位符，PostgreSQL 在此自动改写为 `$1, $2, ...`。
-fn bind_statement(backend: DbBackend, sql: &str, values: Vec<SeaValue>) -> Statement {
-    if backend != DbBackend::Postgres {
-        return Statement::from_sql_and_values(backend, sql, values);
-    }
-    let mut rewritten = String::with_capacity(sql.len() + 16);
-    let mut index = 0_usize;
-    for ch in sql.chars() {
-        if ch == '?' {
-            index += 1;
-            rewritten.push('$');
-            rewritten.push_str(&index.to_string());
-        } else {
-            rewritten.push(ch);
-        }
-    }
-    Statement::from_sql_and_values(backend, rewritten, values)
-}
-
-fn now_unix_ms() -> i64 {
-    kxed_core::clock::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
-        .unwrap_or(i64::MAX)
-}
-
-fn duration_ms(duration: Duration) -> i64 {
-    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
-}
+use crate::seaorm::sql::statement as bind_statement;
+use crate::time::{clock_unix_ms_i64 as now_unix_ms, duration_ms_i64 as duration_ms};
 
 fn storage_error(error: DbErr) -> AppErr {
     tracing::debug!(error = %error, "sql reliable_push query failed");

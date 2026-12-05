@@ -8,7 +8,7 @@ use kxed_runtime::procedure::{
     CallMeta, CallRequest, Capabilities, Frame, Origin, Session, WireOutput,
 };
 use serde::Deserialize;
-use serde_json::{Map, Value};
+use serde_json::Value;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
@@ -116,17 +116,8 @@ fn decode(bytes: &Bytes) -> Result<Datagram, AppErr> {
 
 /// 回包的 `payload` 与 `/_rpc/ws` 同源：值本身或完整 `ErrorBody`，由 `REPLY_FLOOR` 保证已注册契约的错误帧放得下。
 fn encode(corr: u64, frame: &Frame) -> Result<Bytes, AppErr> {
-    let mut body = Map::new();
-    body.insert("corr".to_owned(), Value::from(corr));
-    body.insert("kind".to_owned(), Value::from(frame.kind()));
-    if let Some(payload) = frame.payload() {
-        body.insert("payload".to_owned(), payload);
-    }
-    if let Some(seq) = frame.seq() {
-        body.insert("seq".to_owned(), Value::from(seq));
-    }
-    let out =
-        kxed_core::__private::encode_cbor_into(&Value::Object(body), Vec::new(), MAX_UDP_REPLY)
-            .map_err(|_| AppErr::internal("the UDP reply exceeds the datagram limit"))?;
+    let body = kxed_runtime::procedure::ws::encode_value(corr, frame);
+    let out = kxed_core::__private::encode_cbor_into(&body, Vec::new(), MAX_UDP_REPLY)
+        .map_err(|_| AppErr::internal("the UDP reply exceeds the datagram limit"))?;
     Ok(Bytes::from(out))
 }

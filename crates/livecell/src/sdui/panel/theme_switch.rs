@@ -42,10 +42,6 @@ impl ThemeSwitch {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     /// 外层持有当前档位 `mode`，内层是 Menu 同一份开合状态；Alpine 的嵌套作用域让菜单项读写外层的 `mode`。
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         if self.options.is_empty() {

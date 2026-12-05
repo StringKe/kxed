@@ -1,12 +1,12 @@
 //! 声明级跨进程限额：全局并发名额使用 `SLOT` 占用行并与互斥键共用续期和释放；时间窗限速使用 `RATE` 行记录当前窗口计数 `state` 与截止时刻 `until_unix_ms`。
 
 use super::exclusive::SLOT;
-use super::{COLUMNS, CONTROL, KEY};
+use super::CONTROL;
 use crate::task::storage::sql::SqlTaskStore;
 use crate::task::storage::{
     ClaimLimit, ClaimedTasks, StoredTask, TaskClaim, TaskRate, TaskStoreError,
 };
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, LikeExpr, OnConflict, Query};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, LikeExpr, Query};
 use sea_orm::ConnectionTrait;
 use std::collections::HashSet;
 use std::time::Duration;
@@ -255,16 +255,7 @@ impl SqlTaskStore {
             0_i64.into(),
             String::new().into(),
         ];
-        let insert = Query::insert()
-            .into_table(CONTROL)
-            .columns(COLUMNS)
-            .values(values)
-            .map_err(|_| TaskStoreError::InvalidRecord)?
-            .on_conflict(OnConflict::new().do_nothing_on(KEY).to_owned())
-            .to_owned();
-        self.execute_write(&insert)
-            .await
-            .map_err(|error| self.acquire_or_unavailable(error))?;
+        self.insert_control_ignore(values).await?;
         self.rate_write(&take).await
     }
 

@@ -8,7 +8,7 @@ pub use item::MenuItem;
 
 use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::overlay::{state_key, DROPDOWN_TRANSITION};
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent, Size};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, Size};
 use crate::sdui::{Action, Html, HtmlButton, HtmlDiv, Link, Popconfirm, ToHtml};
 
 const TRIGGER: ElementKind = ElementKind::new("kxed-menu-trigger");
@@ -126,10 +126,6 @@ impl Menu {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     /// 没有任何可见菜单项时连触发按钮也不渲染，用户不会点开一个空菜单。
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         if !self.chrome.is_rendered(ctx) {
@@ -221,11 +217,7 @@ impl Menu {
     }
 }
 
-impl SchemaComponent for Menu {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Menu);
 
 crate::sdui::action_chrome_builders!(Menu);
 crate::sdui::action_control_builders!(Menu);

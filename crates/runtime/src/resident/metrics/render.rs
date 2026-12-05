@@ -62,10 +62,10 @@ impl ResidentMetrics {
         mailbox_bytes: usize,
     ) -> String {
         let mut output = String::new();
-        write_gauge(&mut output, "kxed_resident_instances", instances);
-        write_gauge(&mut output, "kxed_resident_mailbox_depth", mailbox_depth);
-        write_gauge(&mut output, "kxed_resident_mailbox_bytes", mailbox_bytes);
-        write_gauge(&mut output, "kxed_resident_instance_limit", instance_limit);
+        write_gauge_usize(&mut output, "kxed_resident_instances", instances);
+        write_gauge_usize(&mut output, "kxed_resident_mailbox_depth", mailbox_depth);
+        write_gauge_usize(&mut output, "kxed_resident_mailbox_bytes", mailbox_bytes);
+        write_gauge_usize(&mut output, "kxed_resident_instance_limit", instance_limit);
         write_single_labeled(
             &mut output,
             "kxed_resident_activate_total",
@@ -289,12 +289,16 @@ pub(super) fn release_index(outcome: ReleaseOutcome) -> usize {
     }
 }
 
-fn write_gauge(output: &mut String, name: &str, value: usize) {
+fn write_gauge_usize(output: &mut String, name: &str, value: usize) {
+    write_gauge(output, name, value as u64);
+}
+
+pub(crate) fn write_gauge(output: &mut String, name: &str, value: u64) {
     write_header(output, name, "gauge");
     let _ = writeln!(output, "{name} {value}");
 }
 
-fn write_counter(output: &mut String, name: &str, value: u64) {
+pub(crate) fn write_counter(output: &mut String, name: &str, value: u64) {
     write_header(output, name, "counter");
     let _ = writeln!(output, "{name} {value}");
 }
@@ -313,7 +317,7 @@ fn write_handle(output: &mut String, slots: &[[AtomicU64; 6]; 2]) {
     }
 }
 
-fn write_single_labeled(
+pub(crate) fn write_single_labeled(
     output: &mut String,
     name: &str,
     label: &str,

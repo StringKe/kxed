@@ -68,10 +68,6 @@ impl FusedGroup {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         if !self.visible.get(ctx) {
             return Html::default();

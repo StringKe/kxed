@@ -7,6 +7,7 @@ use axum::response::IntoResponse;
 use kxed_core::plugin::PluginResult;
 use kxed_core::WsRoutes;
 
+pub use frames::encode_value;
 pub use session::CAPABILITIES;
 
 pub(crate) fn mount(routes: &WsRoutes) -> PluginResult {

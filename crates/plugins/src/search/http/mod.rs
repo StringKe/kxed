@@ -267,6 +267,41 @@ impl<T> Reply<T> {
     }
 }
 
+#[cfg(any(
+    feature = "search-clickhouse",
+    feature = "search-meilisearch",
+    feature = "search-typesense"
+))]
+pub(crate) fn validate_http_url(
+    namespace: &'static str,
+    engine: &'static str,
+    url: &str,
+    required: bool,
+) -> Result<(), kxed_core::ConfigError> {
+    const MAX_URL_BYTES: u64 = 8_192;
+    let section = |message: String| kxed_core::ConfigError::Section { namespace, message };
+    if url.is_empty() {
+        return if required {
+            Err(section(format!(
+                "{engine}.url is required when engine = {engine}"
+            )))
+        } else {
+            Ok(())
+        };
+    }
+    let valid = url.len() as u64 <= MAX_URL_BYTES
+        && url.trim() == url
+        && !url.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
+        && (url.starts_with("http://") || url.starts_with("https://"));
+    if valid {
+        Ok(())
+    } else {
+        Err(section(format!(
+            "{engine}.url must be an http or https URL of at most {MAX_URL_BYTES} bytes"
+        )))
+    }
+}
+
 #[cfg(all(
     test,
     any(

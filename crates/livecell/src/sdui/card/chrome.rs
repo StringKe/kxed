@@ -2,8 +2,7 @@
 
 use super::card_style;
 use crate::sdui::schema::{
-    Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent,
-    SchemaSource, Size, Surface,
+    Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaSource, Size, Surface,
 };
 use crate::sdui::{Html, HtmlDiv, HtmlH2, ToHtml};
 
@@ -113,10 +112,6 @@ impl Card {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut root = HtmlDiv::new().class(CARD.default_classes());
         if let Some(size) = self.size.get(ctx).data_value() {
@@ -183,8 +178,4 @@ impl Card {
     }
 }
 
-impl SchemaComponent for Card {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Card);

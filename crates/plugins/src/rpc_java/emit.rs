@@ -45,7 +45,7 @@ pub fn generate(server: &Value, package: Option<&str>, class: &str) -> Result<St
         return Err(format!("`{package}` is not a Java package name"));
     }
     let description = ProcedureDescription::read(&[server])?;
-    let idempotent = idempotent_by_name(server);
+    let idempotent = crate::rpc_codegen::idempotent_by_name(&[server])?;
     let mut types = Types::new(&description.types);
     if description.types.contains_key(class) {
         return Err(format!("type `{class}` has the same name as the client class; name the output file differently"));
@@ -169,25 +169,6 @@ fn methods(
         out.push(text);
     }
     Ok(out)
-}
-
-fn idempotent_by_name(document: &Value) -> BTreeMap<String, bool> {
-    let mut map = BTreeMap::new();
-    let Some(listed) = document.get("procedures").and_then(Value::as_array) else {
-        return map;
-    };
-    for entry in listed {
-        let Some(name) = entry.get("name").and_then(Value::as_str) else {
-            continue;
-        };
-        let default_idempotent = entry.get("kind").and_then(Value::as_str) != Some("mutation");
-        let idempotent = entry
-            .get("idempotent")
-            .and_then(Value::as_bool)
-            .unwrap_or(default_idempotent);
-        map.insert(name.to_owned(), idempotent);
-    }
-    map
 }
 
 fn is_identifier(name: &str) -> bool {

@@ -92,10 +92,6 @@ impl Split {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let total = self
             .columns
@@ -130,11 +126,7 @@ impl Split {
     }
 }
 
-impl SchemaComponent for Split {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Split);
 
 /// entry 单独占一列时要自带 `<dl>`：dt 与 dd 只能出现在定义列表里，直接铺在列容器下会产出非法 DOM。
 struct EntryColumn(Box<dyn InfolistEntry>);

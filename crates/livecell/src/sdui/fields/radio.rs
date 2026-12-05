@@ -74,10 +74,6 @@ impl Radio {
         ])
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, bound) = match &self.value {
             Some(value) => self.field.bind(value, ctx),

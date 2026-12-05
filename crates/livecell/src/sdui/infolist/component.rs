@@ -5,7 +5,6 @@ use super::render::render_entry;
 use super::InfolistEntry;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
-    SchemaComponent,
 };
 use crate::sdui::{Assets, Html, HtmlDl, ToHtml};
 use serde_json::Value;
@@ -47,10 +46,6 @@ impl Infolist {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let record = self.record.get(ctx);
         let record_ctx = ctx.for_record(&record);
@@ -71,8 +66,4 @@ impl Infolist {
     }
 }
 
-impl SchemaComponent for Infolist {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Infolist);

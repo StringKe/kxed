@@ -1,7 +1,7 @@
 //! `Image`：独立图片组件。`src` 走 `is_safe_href` 白名单，被拒或运行期加载失败都回退到 `fallback`；失败回退靠 `data-livecell-hide-broken` 把 `<img>` 藏起来。
 
 use super::media_style;
-use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure, SchemaComponent};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::sdui::widgets::css_length;
 use crate::sdui::{Html, HtmlElement, HtmlFigcaption, HtmlFigure, HtmlImg, HtmlSpan, ToHtml};
 
@@ -99,10 +99,6 @@ impl Image {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn frame_style(&self) -> String {
         let mut style = format!("border-radius:{}", self.radius);
         if let Some(width) = self.width {
@@ -168,11 +164,7 @@ impl Image {
     }
 }
 
-impl SchemaComponent for Image {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Image);
 
 /// 默认占位图形：一张斜置的相框加一个裂角，线条取 `currentcolor` 跟随文字色。
 fn placeholder_glyph() -> Html {

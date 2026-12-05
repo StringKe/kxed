@@ -3,7 +3,6 @@
 use super::status::{finish_icon, StatusLabels, StepStatus};
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
-    SchemaComponent,
 };
 use crate::sdui::value::standard_date_time;
 use crate::sdui::{Assets, Html, HtmlDiv, HtmlSpan, HtmlTime, ToHtml};
@@ -83,10 +82,6 @@ impl FlowSteps {
     pub fn status_label(mut self, status: StepStatus, label: impl IntoClosure<String>) -> Self {
         self.status_labels.set(status, label.into_closure());
         self
-    }
-
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
@@ -179,8 +174,4 @@ impl Default for FlowSteps {
     }
 }
 
-impl SchemaComponent for FlowSteps {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(FlowSteps);

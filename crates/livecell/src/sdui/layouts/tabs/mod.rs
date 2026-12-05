@@ -227,10 +227,6 @@ impl Tabs {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     /// 本组页签在 URL 里占用的键，形如 `settings_tab`。
     pub fn url_key(&self, ctx: &ClosureCtx<'_>) -> String {
         tab_url_key(&self.name.get(ctx))

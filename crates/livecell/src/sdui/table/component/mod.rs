@@ -17,9 +17,7 @@ use super::column::{ColumnGroup, ColumnGroupMeta, PreparedColumn, TableColumn};
 use super::query::TableCapabilities;
 use super::state::TableState;
 use super::wire::TableEdit;
-use crate::sdui::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent,
-};
+use crate::sdui::schema::{field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure};
 use crate::sdui::{Assets, ComponentEvent, Html, RenderOperation, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -164,17 +162,9 @@ impl Table {
             .collect()
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         super::render::render(self, ctx)
     }
 }
 
-impl SchemaComponent for Table {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Table);

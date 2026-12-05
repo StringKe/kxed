@@ -18,7 +18,7 @@ use format::{Stored, HEADER};
 use outcome::not_a_counter;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 #[derive(Clone)]
 pub(crate) struct RedisCache {
@@ -64,11 +64,7 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, millis)
-}
+use crate::time::now_unix_ms_u64 as now_ms;
 
 fn px(milliseconds: u64) -> i64 {
     i64::try_from(milliseconds.max(1)).unwrap_or(i64::MAX)

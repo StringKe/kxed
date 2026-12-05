@@ -88,10 +88,6 @@ impl TreeSelect {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     fn mode(&self) -> ValueMode {
         if self.state.is_checkable() {
             ValueMode::Checked(self.strategy)

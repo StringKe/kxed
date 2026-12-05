@@ -51,14 +51,7 @@ pub(super) fn create_statements(
     marks_table: &str,
 ) -> Vec<String> {
     let mysql = dialect.is_mysql_family();
-    let (id_col, options) = match dialect {
-        SqlDialect::Postgres => ("id BIGSERIAL PRIMARY KEY", ""),
-        SqlDialect::Sqlite => ("id INTEGER PRIMARY KEY AUTOINCREMENT", ""),
-        SqlDialect::MySql | SqlDialect::TiDb => (
-            "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY",
-            MYSQL_OPTIONS,
-        ),
-    };
+    let (id_col, options) = crate::seaorm::sql::auto_increment_pk(dialect, MYSQL_OPTIONS);
     let idx_rollup_created = format!("idx_{marks_table}_rollup_created");
     let idx_created = format!("idx_{marks_table}_created");
     let inline_marks = if mysql {

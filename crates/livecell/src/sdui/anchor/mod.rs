@@ -7,7 +7,7 @@ mod tests;
 pub use link::AnchorLink;
 
 use crate::sdui::overlay::state_key;
-use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent};
+use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::sdui::{Html, HtmlNav, ToHtml};
 use link::{list, render_links, Level};
 
@@ -127,10 +127,6 @@ impl Anchor {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     /// 没有任何合法链接时整个导航不渲染，页面上不会出现空的目录区。
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let active = self.active.as_ref().map(|active| active.get(ctx));
@@ -167,8 +163,4 @@ impl Anchor {
     }
 }
 
-impl SchemaComponent for Anchor {
-    fn render_schema(&self, ctx: &ClosureCtx<'_>) -> Html {
-        self.render_with_context(ctx)
-    }
-}
+crate::sdui::schema::impl_schema_render!(Anchor);

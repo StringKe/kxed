@@ -42,10 +42,6 @@ impl Hidden {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, value) = self.field.bind(&self.value, ctx);
         prepared.lock();

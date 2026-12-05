@@ -177,10 +177,6 @@ impl Mentions {
         self
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, text) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();

@@ -84,7 +84,7 @@ pub fn generate_with(
         (RpcTarget::Desktop, desktop) => std::iter::once(server).chain(desktop).collect(),
     };
     let model = Model::read(&documents)?;
-    let idempotent = idempotent_by_name(&documents)?;
+    let idempotent = crate::rpc_codegen::idempotent_by_name(&documents)?;
     let reserved = runtime_exports();
     let int64_banner = match int64 {
         RpcInt64Mode::Number => "",
@@ -248,33 +248,4 @@ fn method(procedure: &Procedure, pad: &str, segment: &str, int64: RpcInt64Mode) 
         "{pad}{segment}({input}, options?: CallOptions): {result}"
     ));
     lines
-}
-
-fn idempotent_by_name(documents: &[&Value]) -> Result<BTreeMap<String, bool>, String> {
-    let mut map = BTreeMap::new();
-    for document in documents {
-        let Some(listed) = document.get("procedures").and_then(Value::as_array) else {
-            continue;
-        };
-        for entry in listed {
-            let Some(name) = entry.get("name").and_then(Value::as_str) else {
-                continue;
-            };
-            let default_idempotent = entry.get("kind").and_then(Value::as_str) != Some("mutation");
-            let idempotent = entry
-                .get("idempotent")
-                .and_then(Value::as_bool)
-                .unwrap_or(default_idempotent);
-            if let Some(&existing) = map.get(name) {
-                if existing != idempotent {
-                    return Err(format!(
-                        "procedure `{name}` is described differently in the two files"
-                    ));
-                }
-            } else {
-                map.insert(name.to_owned(), idempotent);
-            }
-        }
-    }
-    Ok(map)
 }

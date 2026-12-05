@@ -54,10 +54,6 @@ impl Button {
         self.button_type("submit")
     }
 
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
-    }
-
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let button = self.render_control(ctx);
         if button.__rendered().is_empty() {

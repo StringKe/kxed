@@ -8,14 +8,7 @@ const IN_FLIGHT: &str = "kxed_mail_pop3_in_flight";
 
 /// 将 POP3 错误映射为 Prometheus `outcome` 标签取值。
 pub(crate) fn error_outcome(error: &MailError) -> &'static str {
-    match error {
-        MailError::InvalidRequest { .. } => "invalid",
-        MailError::DeadlineExceeded | MailError::Timeout { .. } => "timeout",
-        MailError::Unavailable { .. } | MailError::Transient { .. } => "transient",
-        MailError::Interrupted { .. } => "interrupted",
-        MailError::Rejected { .. } => "rejected",
-        _ => "failed",
-    }
+    crate::mail::metrics::inbound_error_outcome(error, "failed")
 }
 
 /// 跟踪单次 POP3 操作在途计数并在结束时记录耗时与结局指标。

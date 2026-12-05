@@ -14,7 +14,7 @@ use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 
 pub(super) const KIND_VALUE: i16 = 0;
 pub(super) const KIND_COUNTER: i16 = 1;
@@ -299,17 +299,7 @@ pub(super) fn stale_condition(now: i64, generation: i64) -> Condition {
         )
 }
 
-pub(super) fn now_unix_ms() -> i64 {
-    kxed_core::clock::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
-        .unwrap_or(i64::MAX)
-}
-
-pub(super) fn duration_ms(duration: Duration) -> i64 {
-    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
-}
+pub(super) use crate::time::{clock_unix_ms_i64 as now_unix_ms, duration_ms_i64 as duration_ms};
 
 pub(super) fn unavailable(error: DbErr) -> CacheError {
     let kind = match error {

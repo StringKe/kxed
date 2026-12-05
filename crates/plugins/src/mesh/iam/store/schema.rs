@@ -1,10 +1,9 @@
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::types::{AppGrant, AppManifest, PermissionSpec};
 use crate::seaorm::SqlDialect;
-use sea_orm::{ConnectionTrait, DbBackend, DbErr, QueryResult, Statement, Value};
+use sea_orm::{ConnectionTrait, DbErr, QueryResult};
 use sea_orm_migration::async_trait::async_trait;
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 已注册子应用清单表名。
 pub const IAM_APPS_TABLE: &str = "kxed_mesh_iam_apps";
@@ -100,35 +99,11 @@ pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
     }
 }
 
-/// 语句统一使用 `?` 占位符，PostgreSQL 在此自动改写为 `$1, $2, ...`。
-pub(crate) fn bind_statement(backend: DbBackend, sql: &str, values: Vec<Value>) -> Statement {
-    if backend != DbBackend::Postgres {
-        return Statement::from_sql_and_values(backend, sql, values);
-    }
-    let mut rewritten = String::with_capacity(sql.len() + 16);
-    let mut idx = 0_usize;
-    for ch in sql.chars() {
-        if ch == '?' {
-            idx += 1;
-            rewritten.push('$');
-            rewritten.push_str(&idx.to_string());
-        } else {
-            rewritten.push(ch);
-        }
-    }
-    Statement::from_sql_and_values(backend, rewritten, values)
-}
+pub(crate) use crate::seaorm::sql::statement as bind_statement;
+pub(crate) use crate::time::now_unix_ms_i64 as now_ms;
 
 pub(crate) fn db_err(operation: &'static str) -> impl Fn(DbErr) -> IamError {
     move |error| IamError::storage(format!("{operation}: {error}"))
-}
-
-pub(crate) fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        })
 }
 
 pub(crate) fn decode_grant_row(row: &QueryResult) -> Result<AppGrant, IamError> {

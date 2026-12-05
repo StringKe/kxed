@@ -6,7 +6,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-const MAX_URL_BYTES: u64 = 8_192;
 const MAX_BATCH_DOCS: u64 = 100_000;
 const MAX_BATCH_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -79,23 +78,9 @@ impl ClickHouseConfig {
             ));
         }
         let url = self.url.expose_secret();
+        crate::search::http::validate_http_url(namespace, "clickhouse", url, required)?;
         if url.is_empty() {
-            return if required {
-                Err(section(
-                    "clickhouse.url is required when engine = clickhouse",
-                ))
-            } else {
-                Ok(())
-            };
-        }
-        let valid = url.len() as u64 <= MAX_URL_BYTES
-            && url.trim() == url
-            && !url.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
-            && (url.starts_with("http://") || url.starts_with("https://"));
-        if !valid {
-            return Err(section(
-                "clickhouse.url must be an http or https URL of at most 8192 bytes",
-            ));
+            return Ok(());
         }
         let url_has_user = reqwest::Url::parse(url).is_ok_and(|url| !url.username().is_empty());
         if !self.password.expose_secret().is_empty() && self.user.is_empty() && !url_has_user {

@@ -8,7 +8,6 @@ use kxed_i18n::{validate_message_ftl, I18n, I18nError, Locale, OverlayCatalog};
 use kxed_runtime::event::EventService;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 数据库中的单条动态翻译覆盖记录。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -209,24 +208,8 @@ impl DynamicTranslations {
         self.db.get_database_backend()
     }
 
-    /// 语句统一用 `?` 书写，PostgreSQL 在这里转换为 `$n`；本模块语句字面量不含问号。
     fn statement(&self, sql: &str, values: Vec<Value>) -> Statement {
-        let backend = self.backend();
-        if backend != DbBackend::Postgres {
-            return Statement::from_sql_and_values(backend, sql, values);
-        }
-        let mut text = String::with_capacity(sql.len() + 8);
-        let mut position = 0usize;
-        for character in sql.chars() {
-            if character == '?' {
-                position += 1;
-                text.push('$');
-                text.push_str(&position.to_string());
-            } else {
-                text.push(character);
-            }
-        }
-        Statement::from_sql_and_values(backend, text, values)
+        crate::seaorm::sql::statement(self.backend(), sql, values)
     }
 }
 
@@ -237,10 +220,4 @@ fn storage_error(operation: &str, error: DbErr) -> I18nError {
     }
 }
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| {
-            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
-        })
-}
+use crate::time::now_unix_ms_i64 as now_ms;

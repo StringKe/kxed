@@ -12,7 +12,6 @@ use crate::sdui::schema::{
     field::Field, field_api::field_builders, nested::collecting, validation::Rule, Closure,
     ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::Html;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -158,10 +157,6 @@ impl Builder {
                 ))
             }));
         self
-    }
-
-    pub fn render(&self) -> Html {
-        self.render_with_context(&ClosureCtx::empty())
     }
 
     pub(super) fn block_types(&self) -> &[BuilderType] {

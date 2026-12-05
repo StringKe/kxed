@@ -14,6 +14,7 @@ mod log_gate;
     feature = "templates"
 ))]
 mod sync;
+mod time;
 
 #[cfg(feature = "auth")]
 #[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
@@ -87,6 +88,8 @@ pub mod reliable_push;
 #[cfg(feature = "rollups")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rollups")))]
 pub mod rollups;
+#[cfg(any(feature = "rpc-ts", feature = "rpc-java", feature = "rpc-php"))]
+mod rpc_codegen;
 #[cfg(feature = "rpc-grpc")]
 #[cfg_attr(docsrs, doc(cfg(feature = "rpc-grpc")))]
 pub mod rpc_grpc;

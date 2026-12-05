@@ -25,6 +25,29 @@ const COLUMNS: [&str; 6] = [
 const KEY: [&str; 3] = ["namespace", "kind", "name"];
 
 impl SqlTaskStore {
+    pub(super) fn build_control_insert_ignore(
+        values: [Expr; 6],
+    ) -> Result<sea_orm::sea_query::InsertStatement, TaskStoreError> {
+        Ok(Query::insert()
+            .into_table(CONTROL)
+            .columns(COLUMNS)
+            .values(values)
+            .map_err(|_| TaskStoreError::InvalidRecord)?
+            .on_conflict(OnConflict::new().do_nothing_on(KEY).to_owned())
+            .to_owned())
+    }
+
+    pub(super) async fn insert_control_ignore(
+        &self,
+        values: [Expr; 6],
+    ) -> Result<(), TaskStoreError> {
+        let insert = Self::build_control_insert_ignore(values)?;
+        self.execute_write(&insert)
+            .await
+            .map_err(|error| self.acquire_or_unavailable(error))?;
+        Ok(())
+    }
+
     fn control_row(&self, kind: i64, name: &str) -> Cond {
         Cond::all()
             .add(Expr::col("namespace").eq(self.namespace.clone()))
@@ -91,16 +114,7 @@ impl SqlTaskStore {
             until(),
             row.payload.clone().into(),
         ];
-        let insert = Query::insert()
-            .into_table(CONTROL)
-            .columns(COLUMNS)
-            .values(values)
-            .map_err(|_| TaskStoreError::InvalidRecord)?
-            .on_conflict(OnConflict::new().do_nothing_on(KEY).to_owned())
-            .to_owned();
-        self.execute_write(&insert)
-            .await
-            .map_err(|error| self.acquire_or_unavailable(error))?;
+        self.insert_control_ignore(values).await?;
         let update = Query::update()
             .table(CONTROL)
             .value("state", row.state)

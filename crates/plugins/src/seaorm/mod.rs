@@ -20,6 +20,7 @@ mod plugin;
 mod pool;
 mod procedure;
 mod seed;
+pub(crate) mod sql;
 pub mod tenant;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]

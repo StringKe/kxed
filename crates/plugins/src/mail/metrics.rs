@@ -21,6 +21,19 @@ pub(crate) fn error_outcome(error: &MailError) -> &'static str {
     }
 }
 
+/// 将收信（IMAP / POP3）错误映射为 Prometheus `outcome` 标签取值。
+#[cfg(any(feature = "mail-imap", feature = "mail-pop3"))]
+pub(crate) fn inbound_error_outcome(error: &MailError, fallback: &'static str) -> &'static str {
+    match error {
+        MailError::InvalidRequest { .. } => "invalid",
+        MailError::DeadlineExceeded | MailError::Timeout { .. } => "timeout",
+        MailError::Unavailable { .. } | MailError::Transient { .. } => "transient",
+        MailError::Interrupted { .. } => "interrupted",
+        MailError::Rejected { .. } => "rejected",
+        _ => fallback,
+    }
+}
+
 /// 跟踪单次发信在途计数并在结束时记录耗时与结局指标。
 pub(crate) struct SendMetricGuard {
     finished: bool,

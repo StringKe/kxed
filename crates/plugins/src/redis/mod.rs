@@ -17,6 +17,21 @@ pub use fred;
 pub use fred::clients::Pool as RedisPool;
 pub use plugin::{RedisCapability, RedisPlugin};
 
+/// 转义 Redis Cluster hash tag 内的 `{`/`}`/`%`，防止动态键名破坏 `{...}` 槽位绑定。
+#[allow(dead_code)]
+pub(crate) fn escape_hash_tag(raw: &str) -> String {
+    let mut escaped = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '%' => escaped.push_str("%25"),
+            '{' => escaped.push_str("%7B"),
+            '}' => escaped.push_str("%7D"),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
+}
+
 #[cfg(test)]
 mod tests;
 
