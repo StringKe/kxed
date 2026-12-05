@@ -1,7 +1,9 @@
 //! 数组取值：扁平数组展开成 badge，对象数组嵌套成子 `<dl>`。
 
 use super::render;
-use crate::sdui::infolist::{ListEntry, RepeatableEntry, TextEntry};
+use crate::sdui::infolist::{
+    EntryAlign, ListEntry, NumberEntry, RepeatableColumn, RepeatableEntry, TextEntry,
+};
 use serde_json::json;
 
 #[test]
@@ -136,4 +138,38 @@ fn nested_entries_read_the_item_record_not_the_outer_one() {
             .count(),
         2
     );
+}
+
+#[test]
+fn compact_table_repeatable_renders_readonly_grid_with_column_headers_and_alignment() {
+    let html = render(
+        json!({
+            "rates": [
+                {"tier": "VIP1", "rate": 1.25},
+                {"tier": "VIP2", "rate": 2.50}
+            ]
+        }),
+        |infolist| {
+            infolist.entry(
+                RepeatableEntry::make("rates").compact_table([
+                    RepeatableColumn::new("等级", TextEntry::make("tier")).width_percent(40),
+                    RepeatableColumn::new("费率(%)", NumberEntry::make("rate").suffix("%"))
+                        .align(EntryAlign::End)
+                        .width_percent(60),
+                ]),
+            )
+        },
+    );
+    assert!(html.contains("kxed-infolist-compact-table"), "{html}");
+    assert!(html.contains("data-density=\"compact\""), "{html}");
+    assert!(html.contains("data-kxed-compact-table=\"true\""), "{html}");
+    assert!(html.contains("style=\"width:40%\""), "{html}");
+    assert!(
+        html.contains("style=\"text-align:end;width:60%\""),
+        "{html}"
+    );
+    assert!(html.contains(">等级<"), "{html}");
+    assert!(html.contains(">费率(%)<"), "{html}");
+    assert!(html.contains("VIP1") && html.contains("1.25%"), "{html}");
+    assert!(html.contains("VIP2") && html.contains("2.5%"), "{html}");
 }

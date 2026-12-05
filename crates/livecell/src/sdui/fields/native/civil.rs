@@ -35,6 +35,22 @@ impl CivilDate {
         format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
     }
 
+    pub(super) fn shift_days(self, delta: i64) -> Self {
+        from_epoch_days(self.to_epoch_days() + delta)
+    }
+
+    /// Howard Hinnant 的 days_from_civil：公历日期转为自 1970-01-01 起的天数。
+    fn to_epoch_days(self) -> i64 {
+        let year = i64::from(self.year) - i64::from(self.month <= 2);
+        let era = year.div_euclid(400);
+        let yoe = year - era * 400;
+        let month = i64::from(self.month);
+        let doy =
+            (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(self.day) - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        era * 146_097 + doe - 719_468
+    }
+
     /// 星期几，0 表示周日。Sakamoto 算法只对公元后年份成立，`new` 已把年份限制在 1..=9999。
     pub(super) fn weekday(self) -> u32 {
         const SHIFT: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];

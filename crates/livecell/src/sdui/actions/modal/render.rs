@@ -60,10 +60,11 @@ pub(super) fn render(
                 .child(Html::text(&description)),
         );
     }
+    let (body_div, backdrop_close) = body(modal, ctx, key);
     panel = panel
-        .child(body(modal, ctx, key))
+        .child(body_div)
         .child(footer(modal, ctx, action, arguments, metadata));
-    root(modal, ctx, action, panel)
+    root(modal, ctx, action, panel, backdrop_close)
 }
 
 fn header(modal: &Modal, ctx: &ClosureCtx<'_>, heading_id: &str, heading: &str) -> HtmlDiv {
@@ -96,12 +97,15 @@ fn header(modal: &Modal, ctx: &ClosureCtx<'_>, heading_id: &str, heading: &str) 
 }
 
 /// 表单节点在 modal 自己的作用域下渲染：字段名前缀是 `$modal:<key>`，两个 modal 同时声明 `reason` 也各写各的 store 键。
-fn body(modal: &Modal, ctx: &ClosureCtx<'_>, key: &str) -> HtmlDiv {
+fn body(modal: &Modal, ctx: &ClosureCtx<'_>, key: &str) -> (HtmlDiv, bool) {
     let scope = super::modal_scope(key);
     let form = ctx.for_page_scope(&scope);
-    HtmlDiv::new()
-        .class("kxed-modal-body")
-        .child(modal.schema.get(&form).render(&form))
+    let rendered = modal.schema.get(&form).render(&form);
+    let backdrop_close = modal.resolve_backdrop_close(ctx, rendered.rendered());
+    (
+        HtmlDiv::new().class("kxed-modal-body").child(rendered),
+        backdrop_close,
+    )
 }
 
 fn footer(
@@ -127,21 +131,31 @@ fn footer(
         .child(submit.render_with_context(ctx))
 }
 
-fn root(modal: &Modal, ctx: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -> Html {
+fn root(
+    modal: &Modal,
+    ctx: &ClosureCtx<'_>,
+    action: &str,
+    panel: HtmlDiv,
+    backdrop_close: bool,
+) -> Html {
     let action_json = serde_json::to_string(action).expect("action name serializes");
+    let backdrop_token = if backdrop_close { "true" } else { "false" };
+    let mut backdrop = HtmlDiv::new()
+        .class("kxed-modal-backdrop")
+        .data("kxed-backdrop-close", backdrop_token);
+    if backdrop_close {
+        backdrop = backdrop.attr("x-on:click", CLOSE_EXPRESSION);
+    }
     let mut root = HtmlDiv::new()
         .class("kxed-modal")
+        .data("kxed-backdrop-close", backdrop_token)
         .attr("x-show", "open")
         .attr("x-cloak", "")
         .attr(
             "x-on:kxed:message-completed.dot.window",
             format!("completed($event, {action_json})"),
         )
-        .child(
-            HtmlDiv::new()
-                .class("kxed-modal-backdrop")
-                .attr("x-on:click", CLOSE_EXPRESSION),
-        )
+        .child(backdrop)
         .child(panel);
     for (name, value) in TRANSITION {
         root = root.attr(name, value);

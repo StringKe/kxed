@@ -9,6 +9,7 @@ mod level;
 mod pickers;
 mod range;
 mod range_calendar;
+mod range_presets;
 #[cfg(test)]
 mod range_tests;
 mod range_value;
@@ -21,4 +22,5 @@ pub use color::ColorPicker;
 pub use level::CalendarLevel;
 pub use pickers::{DatePicker, DateTimePicker, TimePicker};
 pub use range::RangePicker;
+pub use range_presets::RangePreset;
 pub use range_value::DateRange;

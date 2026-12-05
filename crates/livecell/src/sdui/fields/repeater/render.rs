@@ -103,7 +103,17 @@ impl Repeater {
     ) -> Html {
         let mut control = HtmlDiv::new().class(ElementKind::REPEATER.default_classes());
         control = match layout {
-            RepeaterLayout::Table => control.class(ElementKind::REPEATER_TABLE.default_classes()),
+            RepeaterLayout::Table => {
+                let table = control.class(ElementKind::REPEATER_TABLE.default_classes());
+                if self.compact {
+                    table
+                        .class("kxed-repeater-compact-table")
+                        .data("density", "compact")
+                        .data("kxed-compact-table", "true")
+                } else {
+                    table
+                }
+            }
             RepeaterLayout::Simple => control.class(ElementKind::REPEATER_SIMPLE.default_classes()),
             RepeaterLayout::Stacked => control,
         };

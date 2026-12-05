@@ -112,3 +112,40 @@ fn simple_mode_keeps_scalar_items_out_of_the_block_shape() {
     assert!(!html.contains("name=\"emails.0.\""), "{html}");
     assert!(html.contains("aria-label=\"Remove\""), "{html}");
 }
+
+#[test]
+fn compact_table_renders_dense_grid_headers_and_inline_editable_cells() {
+    let html = with_state(
+        json!({"tiers": [{"id": "t1", "threshold": "1000.00", "rate": "0.05"}]}),
+        |ctx: &ClosureCtx<'_>| {
+            Repeater::make("tiers")
+                .compact_table([
+                    RepeaterColumn::new("门槛金额")
+                        .width_percent(50)
+                        .align(ColumnAlign::End)
+                        .mark_as_required()
+                        .component(
+                            crate::sdui::fields::MoneyInput::make("threshold").currency("¥"),
+                        ),
+                    RepeaterColumn::new("返佣比例")
+                        .width_percent(30)
+                        .align(ColumnAlign::End)
+                        .component(TextInput::make("rate").live()),
+                ])
+                .render_with_context(ctx)
+                .into_string()
+        },
+    );
+    assert!(html.contains("kxed-repeater-compact-table"), "{html}");
+    assert!(html.contains("kxed-repeater-compact-grid"), "{html}");
+    assert!(html.contains("data-density=\"compact\""), "{html}");
+    assert!(html.contains("data-kxed-compact-table=\"true\""), "{html}");
+    assert!(html.contains("kxed-repeater-compact-cell"), "{html}");
+    assert!(html.contains("data-label=\"门槛金额\""), "{html}");
+    assert!(html.contains("style=\"text-align:end\""), "{html}");
+    assert!(html.contains("name=\"tiers.0.threshold\""), "{html}");
+    assert!(
+        html.contains("data-livecell-model=\"field:tiers.@t1.rate\""),
+        "{html}"
+    );
+}

@@ -29,7 +29,7 @@ const PRESET_SWATCHES: [&str; 14] = [
 ];
 
 pub struct ColorPicker {
-    pub(super) field: Field,
+    pub(crate) field: Field,
     value: Closure<String>,
 }
 

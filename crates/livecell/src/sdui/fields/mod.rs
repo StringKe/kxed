@@ -8,10 +8,12 @@ mod choice;
 mod code_editor;
 mod file_upload;
 mod hidden;
+mod hint_action;
 mod key_value;
 mod markdown;
 mod mask_input;
 mod mentions;
+mod money;
 mod native;
 mod number_input;
 mod pin_input;
@@ -49,8 +51,10 @@ pub use key_value::{KeyValue, KeyValueEntry};
 pub use markdown::{MarkdownButton, MarkdownEditor};
 pub use mask_input::MaskInput;
 pub use mentions::{MentionOption, MentionQuery, Mentions};
+pub use money::MoneyInput;
 pub use native::{
-    CalendarLevel, ColorPicker, DatePicker, DateRange, DateTimePicker, RangePicker, TimePicker,
+    CalendarLevel, ColorPicker, DatePicker, DateRange, DateTimePicker, RangePicker, RangePreset,
+    TimePicker,
 };
 pub use number_input::NumberInput;
 pub use pin_input::{PinInput, PinInputType};
@@ -109,6 +113,7 @@ schema_field!(
     MarkdownEditor,
     MaskInput,
     Mentions,
+    MoneyInput,
     NumberInput,
     PinInput,
     Placeholder,
@@ -127,5 +132,29 @@ schema_field!(
     Toggle,
     ToggleButtons,
     Transfer,
+    TreeSelect
+);
+
+hint_action::field_hint_action_builders!(
+    Autocomplete,
+    Cascader,
+    CodeEditor,
+    ColorPicker,
+    DatePicker,
+    DateTimePicker,
+    MarkdownEditor,
+    MaskInput,
+    Mentions,
+    MoneyInput,
+    NumberInput,
+    PinInput,
+    RangePicker,
+    RichText,
+    Select,
+    Slider,
+    TagsInput,
+    TextInput,
+    Textarea,
+    TimePicker,
     TreeSelect
 );

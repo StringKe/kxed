@@ -10,7 +10,7 @@ use crate::sdui::Html;
 
 /// 日期选择器。默认渲染自定义月历面板，支持日、月、年三种取值粒度。
 pub struct DatePicker {
-    pub(super) field: Field,
+    pub(crate) field: Field,
     temporal: Temporal,
 }
 
@@ -38,7 +38,7 @@ field_builders!(DatePicker);
 
 /// 日期时间选择器。自定义月历面板底部附带时/分/秒选择区，选日只改日期部分，已有时刻原样保留。
 pub struct DateTimePicker {
-    pub(super) field: Field,
+    pub(crate) field: Field,
     temporal: Temporal,
 }
 
@@ -61,7 +61,7 @@ field_builders!(DateTimePicker);
 
 /// 时间选择器。渲染自定义多列时/分/秒浮层与可选快捷芯片，不依赖浏览器原生时间弹窗。
 pub struct TimePicker {
-    pub(super) field: Field,
+    pub(crate) field: Field,
     temporal: Temporal,
 }
 

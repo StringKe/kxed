@@ -1,12 +1,14 @@
 //! 确认弹窗：一个 action 的第二步。表单字段写在独立的 `$modal:<key>` 命名空间下，两个 modal 用同名字段不会共用一份状态；开合是纯客户端状态，服务端只收提交那一次调用。
 
 mod render;
+mod slide_over;
 
+use crate::sdui::actions::chrome::ActionChrome;
 use crate::sdui::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, Color, IntoClosure, IntoSchema,
     Schema, SchemaSource,
 };
-use crate::sdui::{Assets, Html, OverlaySize};
+use crate::sdui::{Assets, DrawerPlacement, Html, OverlaySize};
 
 /// modal 表单在 field store 里的顶层命名空间。它与页面字段分处不同顶层键，modal 内的 `reason` 因此不会覆盖页面上的 `reason`。
 pub const MODAL_FIELD_ROOT: &str = "$modal";
@@ -46,8 +48,11 @@ pub struct Modal {
     close_label: Closure<String>,
     color: Closure<Color>,
     close_on_escape: Closure<bool>,
+    close_on_backdrop_click: Option<Closure<bool>>,
     closable: Closure<bool>,
     size: Closure<OverlaySize>,
+    slide_over: Closure<bool>,
+    slide_over_placement: DrawerPlacement,
     assets: Assets,
 }
 
@@ -65,8 +70,11 @@ impl Default for Modal {
             close_label: crate::sdui::i18n::msg("sdui-close"),
             color: Closure::value(Color::Primary),
             close_on_escape: Closure::value(true),
+            close_on_backdrop_click: None,
             closable: Closure::value(true),
             size: Closure::value(OverlaySize::default()),
+            slide_over: Closure::value(false),
+            slide_over_placement: DrawerPlacement::End,
             assets: Assets::default(),
         }
     }
@@ -144,10 +152,66 @@ impl Modal {
         self
     }
 
+    /// 切换为侧滑抽屉渲染（复用 `Drawer`），支持宽/窄 `OverlaySize`。
+    pub fn slide_over(self) -> Self {
+        self.slide_over_if(true)
+    }
+
+    pub fn slide_over_if(mut self, slide_over: impl IntoClosure<bool>) -> Self {
+        self.slide_over = slide_over.into_closure();
+        self
+    }
+
+    /// 侧滑抽屉的滑出方向，默认 `DrawerPlacement::End`。
+    pub fn slide_over_placement(mut self, placement: DrawerPlacement) -> Self {
+        self.slide_over_placement = placement;
+        self
+    }
+
+    /// 显式允许点击遮罩关闭弹窗；未声明时含表单输入字段的弹窗默认 `false` 防误触，纯确认/纯阅读弹窗默认 `true`。
+    pub fn close_on_backdrop_click(self) -> Self {
+        self.close_on_backdrop_click_if(true)
+    }
+
+    pub fn close_on_backdrop_click_if(mut self, allow: impl IntoClosure<bool>) -> Self {
+        self.close_on_backdrop_click = Some(allow.into_closure());
+        self
+    }
+
+    /// 显式禁止点击遮罩关闭弹窗。
+    pub fn without_close_on_backdrop_click(self) -> Self {
+        self.close_on_backdrop_click_if(false)
+    }
+
+    pub fn without_close_on_backdrop_click_if(mut self, off: impl IntoClosure<bool>) -> Self {
+        let off = off.into_closure();
+        self.close_on_backdrop_click = Some(Closure::new(move |ctx| !off.get(ctx)));
+        self
+    }
+
+    pub(crate) fn is_slide_over(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.slide_over.get(ctx)
+    }
+
+    pub(super) fn resolve_backdrop_close(&self, ctx: &ClosureCtx<'_>, body_html: &str) -> bool {
+        match &self.close_on_backdrop_click {
+            Some(explicit) => explicit.get(ctx),
+            None => !(self.form && has_form_inputs(body_html)),
+        }
+    }
+
     /// 去掉右上角关闭按钮。取消按钮与 Escape 仍然可用。
     pub fn without_close_button(mut self) -> Self {
         self.closable = Closure::value(false);
         self
+    }
+
+    fn resolve_heading(&self, ctx: &ClosureCtx<'_>, label: &str) -> String {
+        match &self.heading {
+            Some(heading) => heading.get(ctx),
+            None if self.form => label.to_owned(),
+            None => ctx.sdui("sdui-modal-heading"),
+        }
     }
 
     pub(crate) fn render_with_context(
@@ -159,11 +223,33 @@ impl Modal {
         arguments: Vec<serde_json::Value>,
         metadata: serde_json::Value,
     ) -> Html {
-        let heading = match &self.heading {
-            Some(heading) => heading.get(ctx),
-            None if self.form => label.to_owned(),
-            None => ctx.sdui("sdui-modal-heading"),
-        };
+        let heading = self.resolve_heading(ctx, label);
         render::render(self, ctx, key, action, &heading, arguments, metadata)
     }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn render_slide_over_with_context(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        chrome: &ActionChrome,
+        shortcut: Option<String>,
+        hint: Option<String>,
+        key: &str,
+        action: &str,
+        label: &str,
+        arguments: Vec<serde_json::Value>,
+        metadata: serde_json::Value,
+    ) -> Html {
+        let heading = self.resolve_heading(ctx, label);
+        slide_over::render(
+            self, ctx, chrome, shortcut, hint, key, action, &heading, arguments, metadata,
+        )
+    }
+}
+
+fn has_form_inputs(html: &str) -> bool {
+    html.contains("<input")
+        || html.contains("<textarea")
+        || html.contains("<select")
+        || html.contains("contenteditable=\"true\"")
 }

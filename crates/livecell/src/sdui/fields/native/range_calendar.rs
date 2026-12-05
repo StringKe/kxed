@@ -6,9 +6,11 @@ use super::range_value::DateRange;
 use crate::sdui::fields::autocomplete::listbox::slide_motion;
 use crate::sdui::schema::{ClosureCtx, ElementKind};
 use crate::sdui::{
-    Html, HtmlButton, HtmlDiv, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr,
-    ToHtml,
+    Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd,
+    HtmlTh, HtmlThead, HtmlTr, ToHtml,
 };
+
+const ISO_DATE_PATTERN: &str = r"\d{4}-\d{2}-\d{2}";
 
 const RANGE_CALENDAR: ElementKind = ElementKind::new("kxed-calendar kxed-range-calendar");
 
@@ -58,6 +60,7 @@ pub(super) fn panel(
     min: Option<&str>,
     max: Option<&str>,
     interactive: bool,
+    presets: Option<Html>,
 ) -> Html {
     let months = month_names(ctx);
     let weekdays: Vec<String> = WEEKDAYS.iter().map(|key| ctx.sdui(key)).collect();
@@ -103,15 +106,16 @@ pub(super) fn panel(
         .child(head)
         .child(HtmlTbody::new().data("kxed-range-body", "").children(rows));
 
-    slide_motion(HtmlDiv::new())
+    let mut panel = slide_motion(HtmlDiv::new())
         .id(panel_id)
         .class(RANGE_CALENDAR.default_classes())
         .data("kxed-calendar-view", "day")
         .attr("x-show", "open")
-        .attr("x-cloak", "")
-        .child(header)
-        .child(grid)
-        .to_html()
+        .attr("x-cloak", "");
+    if let Some(presets) = presets {
+        panel = panel.child(presets);
+    }
+    panel.child(header).child(grid).to_html()
 }
 
 fn nav_button(delta: i32, label: &str, interactive: bool) -> HtmlButton {
@@ -178,4 +182,39 @@ fn blank() -> Html {
     HtmlTd::new()
         .class(ElementKind::CALENDAR_CELL.default_classes())
         .to_html()
+}
+
+/// 一端文本输入框。只带编辑面属性，`name` 与 wire 契约都在载体上，表单提交因此只出现一次整值。
+pub(super) struct Part {
+    pub(super) id: String,
+    pub(super) role: &'static str,
+    pub(super) value: Option<String>,
+    pub(super) label: String,
+    pub(super) placeholder: String,
+    pub(super) disabled: bool,
+    pub(super) opens_panel: bool,
+}
+
+impl Part {
+    pub(super) fn render(self, attributes: HtmlAttributes) -> Html {
+        let mut input = HtmlInput::new()
+            .with_attributes(attributes)
+            .id(self.id)
+            .r#type("text")
+            .autocomplete("off")
+            .pattern(ISO_DATE_PATTERN)
+            .value(self.value.unwrap_or_default())
+            .placeholder(self.placeholder)
+            .aria("label", self.label)
+            .data("kxed-range-part", self.role);
+        if self.opens_panel {
+            input = input
+                .attr("x-on:focus", "open = true")
+                .attr("x-on:click", "open = true");
+        }
+        if self.disabled {
+            input = input.disabled();
+        }
+        input.to_html()
+    }
 }

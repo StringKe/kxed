@@ -1,6 +1,6 @@
 //! RangePicker 的合同：起止文本输入与自定义区间月历浮层、隐藏载体、单端禁用、清空按钮与服务端区间规则。
 
-use super::{DateRange, RangePicker};
+use super::{DateRange, RangePicker, RangePreset};
 use crate::sdui::schema::{ClosureCtx, Validator};
 use crate::sdui::{RenderOperation, Viewer};
 use serde_json::{json, Value};
@@ -228,4 +228,99 @@ fn date_range_parses_and_writes_the_iso_interval() {
     assert!(DateRange::parse("2026-01-05").is_none());
     assert_eq!(DateRange::new("", "").to_value(), "");
     assert_eq!(DateRange::new("2026-01-05", "").to_value(), "2026-01-05/");
+}
+
+#[test]
+fn range_presets_resolve_calendar_windows_across_month_and_leap_boundaries() {
+    assert_eq!(
+        RangePreset::Today
+            .resolve_iso("2026-01-01")
+            .unwrap()
+            .to_value(),
+        "2026-01-01/2026-01-01"
+    );
+    assert_eq!(
+        RangePreset::Yesterday
+            .resolve_iso("2026-01-01")
+            .unwrap()
+            .to_value(),
+        "2025-12-31/2025-12-31"
+    );
+    assert_eq!(
+        RangePreset::Last7Days
+            .resolve_iso("2026-01-05")
+            .unwrap()
+            .to_value(),
+        "2025-12-30/2026-01-05"
+    );
+    assert_eq!(
+        RangePreset::Last30Days
+            .resolve_iso("2026-03-10")
+            .unwrap()
+            .to_value(),
+        "2026-02-09/2026-03-10"
+    );
+    assert_eq!(
+        RangePreset::ThisMonth
+            .resolve_iso("2024-02-15")
+            .unwrap()
+            .to_value(),
+        "2024-02-01/2024-02-29"
+    );
+    assert_eq!(
+        RangePreset::LastMonth
+            .resolve_iso("2024-03-01")
+            .unwrap()
+            .to_value(),
+        "2024-02-01/2024-02-29"
+    );
+    assert_eq!(
+        RangePreset::LastMonth
+            .resolve_iso("2026-01-15")
+            .unwrap()
+            .to_value(),
+        "2025-12-01/2025-12-31"
+    );
+}
+
+#[test]
+fn default_presets_render_all_shortcuts_with_inline_clear_and_bound_guards() {
+    let html = render_with(
+        &RangePicker::make("stay")
+            .with_default_presets()
+            .reference_date("2026-04-15")
+            .min("2026-04-01"),
+        json!({"stay": "2026-04-15/2026-04-15"}),
+        false,
+    );
+    assert!(html.contains("data-kxed-range-presets"), "{html}");
+    for (key, label) in [
+        ("today", "今日"),
+        ("yesterday", "昨日"),
+        ("last_7_days", "近7天"),
+        ("last_30_days", "近30天"),
+        ("this_month", "本月"),
+        ("last_month", "上月"),
+    ] {
+        assert!(
+            html.contains(&format!("data-kxed-range-preset=\"{key}\"")),
+            "{html}"
+        );
+        assert!(html.contains(label), "{html}");
+    }
+    assert!(
+        html.contains("data-kxed-range-value=\"2026-04-15/2026-04-15\""),
+        "{html}"
+    );
+    assert!(html.contains("aria-pressed=\"true\""), "{html}");
+    assert!(html.contains("data-kxed-range-clear"), "{html}");
+    let last_month_at = html
+        .find("data-kxed-range-preset=\"last_month\"")
+        .expect("last_month preset");
+    let tag_start = html[..last_month_at].rfind('<').unwrap();
+    let tag_end = last_month_at + html[last_month_at..].find('>').unwrap();
+    assert!(
+        html[tag_start..tag_end].contains(" disabled"),
+        "out-of-bounds preset must be disabled"
+    );
 }

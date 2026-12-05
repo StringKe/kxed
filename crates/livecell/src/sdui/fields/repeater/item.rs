@@ -86,6 +86,10 @@ impl RepeaterColumn {
         self.required
     }
 
+    pub(super) fn cell_style(&self) -> Option<&'static str> {
+        self.align.style()
+    }
+
     /// 对齐与宽度拼成一条声明串：`HtmlAttributes::attr` 对同名属性是覆盖式写入，分开写会互相吃掉。
     pub(super) fn header_style(&self) -> Option<String> {
         let mut declarations: Vec<String> = Vec::new();

@@ -249,6 +249,51 @@ macro_rules! action_modal_builders {
                 self.modal = Some(self.modal.take().unwrap_or_default().schema(schema));
                 self
             }
+            /// 弹窗切换为侧滑抽屉渲染（复用 `Drawer`）。
+            pub fn slide_over(mut self) -> Self {
+                self.modal = Some(self.modal.take().unwrap_or_default().slide_over());
+                self
+            }
+            /// 设置弹窗或侧滑抽屉的尺寸档位（宽/窄尺寸）。
+            pub fn modal_size(
+                mut self,
+                size: impl $crate::sdui::IntoClosure<$crate::sdui::OverlaySize>,
+            ) -> Self {
+                self.modal = Some(self.modal.take().unwrap_or_default().size(size));
+                self
+            }
+            /// 显式允许点击遮罩关闭弹窗/抽屉。
+            pub fn close_on_backdrop_click(self) -> Self {
+                self.close_on_backdrop_click_if(true)
+            }
+            pub fn close_on_backdrop_click_if(
+                mut self,
+                allow: impl $crate::sdui::IntoClosure<bool>,
+            ) -> Self {
+                self.modal = Some(
+                    self.modal
+                        .take()
+                        .unwrap_or_default()
+                        .close_on_backdrop_click_if(allow),
+                );
+                self
+            }
+            /// 显式禁止点击遮罩关闭弹窗/抽屉。
+            pub fn without_close_on_backdrop_click(self) -> Self {
+                self.close_on_backdrop_click_if(false)
+            }
+            pub fn without_close_on_backdrop_click_if(
+                mut self,
+                off: impl $crate::sdui::IntoClosure<bool>,
+            ) -> Self {
+                self.modal = Some(
+                    self.modal
+                        .take()
+                        .unwrap_or_default()
+                        .without_close_on_backdrop_click_if(off),
+                );
+                self
+            }
         }
     };
 }

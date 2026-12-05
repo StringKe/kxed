@@ -36,7 +36,7 @@ pub use link::UrlEntry;
 pub use list::ListEntry;
 pub use media::{ColorEntry, IconEntry, ImageEntry};
 pub use number::NumberEntry;
-pub use repeatable::RepeatableEntry;
+pub use repeatable::{RepeatableColumn, RepeatableEntry};
 pub use split::Split;
 pub use text::TextEntry;
 

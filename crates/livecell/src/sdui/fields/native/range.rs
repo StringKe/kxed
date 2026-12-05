@@ -2,7 +2,8 @@
 //! browser runtime 的 date-range 插件负责翻月、两次点选区间并把两端拼成 `start/end` 写进载体后派发 input/change；顺序、完整性与边界由服务端规则复核。
 
 use super::calendar::icons;
-use super::range_calendar;
+use super::range_calendar::{self, Part};
+use super::range_presets::{self, RangePreset};
 use super::range_value::{self, DateRange};
 use crate::sdui::fields::pin_input::carrier;
 use crate::sdui::schema::{
@@ -11,17 +12,16 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::{Html, HtmlAttributes, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 
 const RANGE_PICKER: ElementKind = ElementKind::new("kxed-date-picker kxed-range-picker");
 const DATE_RANGE: ElementKind = ElementKind::new("kxed-date-range");
 const RANGE_SEPARATOR: ElementKind = ElementKind::new("kxed-date-range-separator");
 const RANGE_CLEAR: ElementKind = ElementKind::new("kxed-date-range-clear");
-const ISO_DATE_PATTERN: &str = r"\d{4}-\d{2}-\d{2}";
 
 /// 日期区间字段。
 pub struct RangePicker {
-    pub(super) field: Field,
+    pub(crate) field: Field,
     value: Closure<String>,
     min: Option<Closure<String>>,
     max: Option<Closure<String>>,
@@ -34,6 +34,8 @@ pub struct RangePicker {
     disable_end: Closure<bool>,
     clearable: Closure<bool>,
     clear_label: Closure<String>,
+    pub(super) presets: Vec<RangePreset>,
+    pub(super) reference_date: Option<Closure<String>>,
 }
 
 impl RangePicker {
@@ -58,6 +60,8 @@ impl RangePicker {
             disable_end: Closure::value(false),
             clearable: Closure::value(false),
             clear_label: crate::sdui::i18n::msg("sdui-clear"),
+            presets: Vec::new(),
+            reference_date: None,
         }
     }
 
@@ -248,6 +252,15 @@ impl RangePicker {
         let month = range_calendar::initial_month(&range);
         let month_json = serde_json::to_string(&range_calendar::month_names(&ctx))
             .unwrap_or_else(|_| "[]".to_string());
+        let presets_bar = range_presets::render_bar(
+            self,
+            &ctx,
+            &target,
+            &range,
+            min.as_deref(),
+            max.as_deref(),
+            can_pick,
+        );
         let calendar = range_calendar::panel(
             &ctx,
             &panel_id,
@@ -256,6 +269,7 @@ impl RangePicker {
             min.as_deref(),
             max.as_deref(),
             can_pick,
+            presets_bar,
         );
 
         let mut root = HtmlDiv::new()
@@ -285,41 +299,6 @@ impl RangePicker {
         prepared
             .wrap(control, FieldChrome::Group, None)
             .style(crate::sdui::style!(file: "assets/datetime.css"))
-    }
-}
-
-/// 一端文本输入框。只带编辑面属性，`name` 与 wire 契约都在载体上，表单提交因此只出现一次整值。
-struct Part {
-    id: String,
-    role: &'static str,
-    value: Option<String>,
-    label: String,
-    placeholder: String,
-    disabled: bool,
-    opens_panel: bool,
-}
-
-impl Part {
-    fn render(self, attributes: HtmlAttributes) -> Html {
-        let mut input = HtmlInput::new()
-            .with_attributes(attributes)
-            .id(self.id)
-            .r#type("text")
-            .autocomplete("off")
-            .pattern(ISO_DATE_PATTERN)
-            .value(self.value.unwrap_or_default())
-            .placeholder(self.placeholder)
-            .aria("label", self.label)
-            .data("kxed-range-part", self.role);
-        if self.opens_panel {
-            input = input
-                .attr("x-on:focus", "open = true")
-                .attr("x-on:click", "open = true");
-        }
-        if self.disabled {
-            input = input.disabled();
-        }
-        input.to_html()
     }
 }
 

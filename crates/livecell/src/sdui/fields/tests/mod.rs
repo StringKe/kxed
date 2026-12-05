@@ -6,6 +6,7 @@ use crate::sdui::{LiveBinding, Schema, TextInput};
 
 mod live;
 mod locked;
+mod money;
 mod motion;
 mod number_input;
 mod readonly;

@@ -44,7 +44,8 @@ pub struct Repeater {
     items: Vec<RepeaterItem>,
     items_resolver: Closure<Vec<RepeaterItem>>,
     item_schema: SchemaSource,
-    columns: Vec<RepeaterColumn>,
+    pub(super) columns: Vec<RepeaterColumn>,
+    pub(super) compact: bool,
     simple: Option<SimpleItem>,
     add_action: Option<Closure<String>>,
     delete_action: Option<Closure<String>>,
@@ -67,6 +68,7 @@ impl Repeater {
             items_resolver: Closure::value(Vec::new()),
             item_schema: Schema::new().into_schema(),
             columns: Vec::new(),
+            compact: false,
             simple: None,
             add_action: None,
             delete_action: None,
@@ -102,7 +104,7 @@ impl Repeater {
     }
 
     /// 条目来源每变一次就重新登记快照，服务端据此按条目展开子字段的校验与提交面。
-    fn with_nested(mut self) -> Self {
+    pub(super) fn with_nested(mut self) -> Self {
         let mut snapshot = self.clone();
         snapshot.field.nested = None;
         self.field.nested = Some(Arc::new(move |ctx: &ClosureCtx<'_>| {

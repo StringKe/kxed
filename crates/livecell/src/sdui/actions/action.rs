@@ -175,6 +175,19 @@ impl Action {
             return Scope::new(None).keyboard(hint).wrap(button);
         };
         let key = self.resolved_key(ctx);
+        if modal.is_slide_over(ctx) {
+            return modal.render_slide_over_with_context(
+                ctx,
+                &self.chrome,
+                shortcut,
+                hint,
+                &key,
+                &name,
+                &self.chrome.label_text(ctx),
+                arguments,
+                metadata,
+            );
+        }
         let tooltip_key = format!("action-{key}");
         let mut trigger = trigger
             .alpine("x-ref", TRIGGER_REF)
