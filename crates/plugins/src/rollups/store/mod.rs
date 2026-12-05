@@ -64,6 +64,7 @@ impl RollupStore {
 
     /// 返回建立 `<prefix>rollup_windows` 与 `<prefix>rollup_marks` 两张账本表的 SeaORM 迁移清单。
     /// 传入空串时表名为 `rollup_windows` / `rollup_marks`，默认推荐传入 `DEFAULT_TABLE_PREFIX`（`"kxed_"`）。
+    // migrations-manual: RollupStore::migrations(prefix) takes a caller-defined table prefix per store instance
     pub fn migrations(prefix: impl Into<String>) -> Vec<Box<dyn MigrationTrait>> {
         let prefix = prefix.into();
         let safe_prefix = match validate_table_prefix(&prefix) {

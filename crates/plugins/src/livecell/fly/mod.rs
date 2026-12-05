@@ -30,6 +30,7 @@ mod session;
 mod sso;
 mod sso_csp;
 mod sso_stateless;
+mod stateless_spoke;
 #[cfg(test)]
 mod tests;
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -60,6 +61,7 @@ pub use seaorm::FlyPanels;
 pub use session::{FlyAccounts, FlyActor};
 pub use sso::FlySsoConfig;
 pub use sso_stateless::{SsoRevocationCheck, StatelessSsoClaims};
+pub use stateless_spoke::FlyStatelessSpokePlugin;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use totp_vault::TotpVault;
 pub use two_factor::FlyTwoFactor;
@@ -81,7 +83,7 @@ use std::sync::Arc;
 pub struct FlyAccountPlugin {
     pub(super) accounts: Arc<FlyAccounts>,
     bound_guard: Option<String>,
-    sso: Option<FlySsoConfig>,
+    pub(super) sso: Option<FlySsoConfig>,
     shared_session_store: bool,
     cookie_fallback: Option<Arc<crate::auth::StatelessCookieFallback>>,
     /// `with_panels` 回调交出的导出与导入路由，随账户路由的 transform 一起并入主 router。
@@ -102,6 +104,7 @@ impl FlyAccountPlugin {
         }
     }
 
+    #[cfg(feature = "livecell-fly-seaorm")]
     pub(super) fn mark_shared_session_store(&mut self, shared: bool) {
         self.shared_session_store = shared;
     }
@@ -112,12 +115,7 @@ impl FlyAccountPlugin {
         self
     }
 
-    #[cfg(feature = "livecell-fly-seaorm")]
-    pub(super) fn publish_sso(&self, declaration: &mut PluginDeclaration) {
-        self.publish_sso_surface(declaration);
-    }
-
-    fn publish_sso_surface(&self, declaration: &mut PluginDeclaration) {
+    pub(super) fn publish_sso_surface(&self, declaration: &mut PluginDeclaration) {
         session::publish_sso_surface(&self.accounts, self.sso.as_ref(), declaration);
     }
 
@@ -295,6 +293,8 @@ impl Plugin for FlyAccountPlugin {
                 .app_state()
                 .get::<PolicyRegistry>()
                 .is_some_and(|policies| policies.contains::<AuthPrincipal>()),
+            #[cfg(feature = "mesh-iam")]
+            mesh_iam: session::resolve_mesh_iam(&context),
         })?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
             self.accounts

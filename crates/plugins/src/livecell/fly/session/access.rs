@@ -1,7 +1,7 @@
 use super::FlyAccounts;
 use kxed_livecell::fly::{
     account::SharedApiTokenService, authorize_bounded, panel::MENU_TENANT_LIMIT, AccountLinks,
-    PanelAccess,
+    AppLink, PanelAccess,
 };
 use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 
@@ -15,7 +15,7 @@ impl PanelAccess for FlyAccounts {
             return Ok(false);
         }
         if self.allows_sso_without_local_db(viewer) {
-            return Ok(true);
+            return self.allows_mesh_iam_spoke(viewer).await;
         }
         if self
             .pending_compliance_redirect(viewer)
@@ -46,7 +46,8 @@ impl PanelAccess for FlyAccounts {
             return Ok(vec![false; paths.len()]);
         }
         if self.allows_sso_without_local_db(viewer) {
-            return Ok(vec![true; paths.len()]);
+            let allowed = self.allows_mesh_iam_spoke(viewer).await?;
+            return Ok(vec![allowed; paths.len()]);
         }
         if self
             .pending_compliance_redirect(viewer)
@@ -127,9 +128,59 @@ impl PanelAccess for FlyAccounts {
     fn api_tokens(&self) -> Option<SharedApiTokenService> {
         Some(SharedApiTokenService::new(self.clone()))
     }
+
+    async fn accessible_apps(&self, viewer: &Viewer) -> Vec<AppLink> {
+        self.mesh_accessible_apps(viewer).await
+    }
 }
 
 impl FlyAccounts {
+    async fn allows_mesh_iam_spoke(&self, viewer: &Viewer) -> Result<bool, String> {
+        #[cfg(feature = "mesh-iam")]
+        {
+            let Ok(installed) = self.installed() else {
+                return Ok(false);
+            };
+            if let Some((spoke, mesh)) = &installed.mesh_iam.spoke {
+                let (Some(subject), Some(tenant)) = (viewer.subject(), viewer.tenant()) else {
+                    return Ok(false);
+                };
+                let resolved = spoke
+                    .resolve(mesh, subject, tenant)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                return Ok(resolved.role.is_some() || resolved.is_super_admin);
+            }
+        }
+        #[cfg(not(feature = "mesh-iam"))]
+        let _ = viewer;
+        Ok(true)
+    }
+
+    async fn mesh_accessible_apps(&self, viewer: &Viewer) -> Vec<AppLink> {
+        #[cfg(feature = "mesh-iam")]
+        {
+            let Ok(installed) = self.installed() else {
+                return Vec::new();
+            };
+            let (Some(subject), Some(tenant)) = (viewer.subject(), viewer.tenant()) else {
+                return Vec::new();
+            };
+            if let Some((spoke, mesh)) = &installed.mesh_iam.spoke {
+                if let Ok(apps) = spoke.accessible_apps(mesh, subject, tenant).await {
+                    return to_app_links(apps, spoke.app_slug());
+                }
+            } else if let Some(hub) = &installed.mesh_iam.hub {
+                let slug = &installed.mesh_iam.local_slug;
+                if let Ok(resolved) = hub.resolve_local(subject, tenant, slug).await {
+                    return to_app_links(resolved.accessible_apps, slug);
+                }
+            }
+        }
+        #[cfg(not(feature = "mesh-iam"))]
+        let _ = viewer;
+        Vec::new()
+    }
     fn allows_sso_without_local_db(&self, viewer: &Viewer) -> bool {
         let Ok(installed) = self.installed() else {
             return false;
@@ -158,4 +209,24 @@ fn spoke_fallback_profile(viewer: &Viewer) -> ViewerProfile {
         roles: Vec::new(),
         menu_tenants,
     }
+}
+
+#[cfg(feature = "mesh-iam")]
+fn to_app_links(
+    apps: Vec<crate::mesh::iam::AccessibleApp>,
+    current_slug: &str,
+) -> Vec<AppLink> {
+    apps.into_iter()
+        .filter(|app| kxed_livecell::url::is_safe_href(&app.admin_url))
+        .map(|app| {
+            let mut link = AppLink::new(app.display_name, app.admin_url);
+            if let Some(desc) = app.description {
+                link = link.description(desc);
+            }
+            if app.app_slug == current_slug {
+                link = link.active();
+            }
+            link
+        })
+        .collect()
 }

@@ -138,7 +138,6 @@ pub(crate) trait ErasedPanelAccess: Send + Sync + 'static {
 
     fn role_label(&self, role: &str) -> Option<Text>;
 
-    #[allow(dead_code)]
     fn accessible_apps<'a>(
         &'a self,
         viewer: &'a Viewer,

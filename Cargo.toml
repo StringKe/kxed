@@ -215,6 +215,7 @@ zeroize = { version = "1.9.1", default-features = false }
 # unsafe 只允许出现在带 `#[allow(unsafe_code)]` 与 SAFETY 说明的 FFI 调用点；rustdoc 断链在 release 的 rustdoc 步失败。
 [workspace.lints.rust]
 unsafe_code = "deny"
+deprecated = "deny"
 # tokio 在 `cfg(loom)` 下会关掉 `net`，依赖图里的 tokio-tungstenite 随之编译失败，所以 loom 模型用自己的 cfg 名。
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kxed_loom)"] }
 

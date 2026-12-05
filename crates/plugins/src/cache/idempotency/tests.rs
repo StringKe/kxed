@@ -101,16 +101,16 @@ async fn replays_completed_response_and_detects_payload_or_route_mismatch() {
     assert_eq!(replay, (StatusCode::CREATED, Some("true".into()), r#"order-1:{"a":1}"#.into()));
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    // 同 Key 不同 body -> 409 idempotency_payload_mismatch。
+    // 同 Key 不同 body -> 409 cache_idempotency_payload_mismatch。
     let diff_body = send(&router, post_req("/orders", Some("k1"), r#"{"a":2}"#, Some("alice"))).await;
     assert_eq!(diff_body.0, StatusCode::CONFLICT);
-    assert!(diff_body.2.contains("idempotency_payload_mismatch"));
+    assert!(diff_body.2.contains("cache_idempotency_payload_mismatch"));
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    // 同 Key 不同路径 -> 409 idempotency_payload_mismatch。
+    // 同 Key 不同路径 -> 409 cache_idempotency_payload_mismatch。
     let diff_route = send(&router, post_req("/refunds", Some("k1"), r#"{"a":1}"#, Some("alice"))).await;
     assert_eq!(diff_route.0, StatusCode::CONFLICT);
-    assert!(diff_route.2.contains("idempotency_payload_mismatch"));
+    assert!(diff_route.2.contains("cache_idempotency_payload_mismatch"));
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
     // 不同用户使用相同 Key 互相隔离。
@@ -144,10 +144,10 @@ async fn concurrent_in_flight_returns_409_and_single_execution() {
         )
         .layer(idempotency(cache, IdempotencyConfig::new().with_require_key(true)));
 
-    // 缺失 Key 时 400 idempotency_key_required。
+    // 缺失 Key 时 400 cache_idempotency_key_required。
     let missing = send(&router, post_req("/charge", None, "{}", Some("alice"))).await;
     assert_eq!(missing.0, StatusCode::BAD_REQUEST);
-    assert!(missing.2.contains("idempotency_key_required"));
+    assert!(missing.2.contains("cache_idempotency_key_required"));
 
     let r1 = router.clone();
     let first = tokio::spawn(async move {
@@ -155,15 +155,15 @@ async fn concurrent_in_flight_returns_409_and_single_execution() {
     });
     entered.notified().await;
 
-    // 执行中同 Key 并发请求立即返回 409 idempotency_in_flight。
+    // 执行中同 Key 并发请求立即返回 409 cache_idempotency_in_flight_conflict。
     let in_flight = send(&router, post_req("/charge", Some("pay-1"), "{}", Some("alice"))).await;
     assert_eq!(in_flight.0, StatusCode::CONFLICT);
-    assert!(in_flight.2.contains("idempotency_in_flight"));
+    assert!(in_flight.2.contains("cache_idempotency_in_flight_conflict"));
 
-    // 执行中同 Key 不同载荷立即返回 409 idempotency_payload_mismatch。
+    // 执行中同 Key 不同载荷立即返回 409 cache_idempotency_payload_mismatch。
     let mismatch = send(&router, post_req("/charge", Some("pay-1"), "{\"x\":1}", Some("alice"))).await;
     assert_eq!(mismatch.0, StatusCode::CONFLICT);
-    assert!(mismatch.2.contains("idempotency_payload_mismatch"));
+    assert!(mismatch.2.contains("cache_idempotency_payload_mismatch"));
 
     release.notify_one();
     assert_eq!(first.await.unwrap(), (StatusCode::OK, Some("false".into()), "charged-1".into()));

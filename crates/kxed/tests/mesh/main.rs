@@ -9,3 +9,4 @@ mod stream_auth;
 mod support;
 mod wan_perf;
 mod wan_security;
+mod wave2b;

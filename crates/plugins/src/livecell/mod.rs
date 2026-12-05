@@ -58,8 +58,8 @@ mod fly;
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
 pub use fly::{
     into_resource_error, FlyAccountConfig, FlyAccountPlugin, FlyAccountResourceError, FlyAccounts,
-    FlyActor, FlyAdmin, FlyRecordAudit, FlySsoConfig, FlyTwoFactor, RequireTotpPolicy,
-    SsoRevocationCheck, StatelessSsoClaims, USERNAME_TAKEN_CODE,
+    FlyActor, FlyAdmin, FlyRecordAudit, FlySsoConfig, FlyStatelessSpokePlugin, FlyTwoFactor,
+    RequireTotpPolicy, SsoRevocationCheck, StatelessSsoClaims, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]

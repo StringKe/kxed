@@ -77,6 +77,12 @@ impl Plugin for CachePlugin {
         dependencies.after::<crate::redis::RedisPlugin>();
         #[cfg(feature = "cache-sql")]
         dependencies.after::<crate::seaorm::SeaOrmPlugin>();
+        #[cfg(all(feature = "cache-sql", feature = "seaorm-migration"))]
+        dependencies.publish(crate::seaorm::PluginMigrations::new(
+            "cache",
+            crate::seaorm::PRIORITY_PLUGIN,
+            crate::cache::cache_migrations,
+        ));
     }
 
     fn process_local_surfaces(

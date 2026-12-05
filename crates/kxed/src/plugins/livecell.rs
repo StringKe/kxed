@@ -1,3 +1,4 @@
+// facade-omit: into_resource_error
 /// `kxed-livecell::fly` 整体再导出；Resource service 用的 host 侧错误映射也放在这里，与 `ResourceError` 同一处导入。
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
@@ -46,8 +47,8 @@ pub use kxed_plugins::livecell::{
 pub use kxed_plugins::livecell::{
     CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource, FlyAccountConfig,
     FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin, FlyRecordAudit,
-    FlySsoConfig, FlyTwoFactor, RequireTotpPolicy, SsoRevocationCheck, StatelessSsoClaims,
-    USERNAME_TAKEN_CODE,
+    FlySsoConfig, FlyStatelessSpokePlugin, FlyTwoFactor, RequireTotpPolicy, SsoRevocationCheck,
+    StatelessSsoClaims, USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]

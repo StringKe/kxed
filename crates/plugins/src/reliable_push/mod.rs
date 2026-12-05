@@ -120,6 +120,12 @@ impl Plugin for ReliablePushPlugin {
         _declaration.after::<crate::redis::RedisPlugin>();
         #[cfg(feature = "reliable-push-sql")]
         _declaration.after::<crate::seaorm::SeaOrmPlugin>();
+        #[cfg(all(feature = "reliable-push-sql", feature = "seaorm-migration"))]
+        _declaration.publish(crate::seaorm::PluginMigrations::new(
+            "reliable_push",
+            crate::seaorm::PRIORITY_PLUGIN,
+            reliable_push_migrations,
+        ));
     }
 
     fn process_local_surfaces(

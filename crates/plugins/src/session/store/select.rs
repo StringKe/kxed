@@ -65,6 +65,19 @@ fn database_locality(_: &ProcessLocalProbe) -> PluginResult<SessionStoreLocality
     Err(database_missing())
 }
 
+/// 校验内嵌客户端 AEAD Cookie 会话模式：`session.backend` 仅允许省略或显式设为 `cookie`。
+pub(crate) fn check_embedded_cookie(
+    probe: &ProcessLocalProbe,
+    kind: SessionBackendKind,
+) -> PluginResult {
+    if probe.configured("session.backend")? && kind != SessionBackendKind::Cookie {
+        return Err(PluginError::message(
+            "this plugin uses client-side AEAD cookie sessions, so session.backend must be left unset or set to \"cookie\"",
+        ));
+    }
+    Ok(())
+}
+
 /// 校验内嵌数据库会话模式：`session.backend` 仅允许省略或显式设为 `database`。
 #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
 pub(crate) fn check_embedded_database(

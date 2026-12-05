@@ -57,12 +57,13 @@ pub(crate) async fn enrich_viewer(
     }
 
     #[cfg(feature = "mesh-iam")]
-    if let (Some(spoke), Some(mesh), Some(subject), Some(tenant)) = (
+    if let (Some(spoke), Some(subject), Some(tenant)) = (
         state.get::<crate::mesh::iam::MeshIamSpoke>(),
-        state.get::<crate::mesh::MeshClient>(),
         viewer.subject(),
         viewer.tenant(),
     ) {
+        use crate::mesh::AppCtxMesh as _;
+        let mesh = AppCtx::new(state.clone()).mesh();
         if let Ok(resolved) = spoke.resolve(&mesh, subject, tenant).await {
             if let Some(role) = resolved.role {
                 grants = grants.with_role(role);

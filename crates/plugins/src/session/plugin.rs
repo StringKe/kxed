@@ -62,6 +62,7 @@ enum StoreSource {
     },
     #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
     Database,
+    Cookie,
 }
 
 /// [`SessionPlugin`] 注册后向插件依赖图提供的会话能力标记。
@@ -96,6 +97,14 @@ impl SessionPlugin {
             }),
             SessionStoreLocality::CallerDefined,
         )
+    }
+
+    #[doc(hidden)]
+    pub fn embedded_cookie() -> Self {
+        Self {
+            source: StoreSource::Cookie,
+            scope: None,
+        }
     }
 
     #[doc(hidden)]
@@ -150,6 +159,7 @@ impl SessionPlugin {
             StoreSource::Provided { locality, .. } => Ok(Some(*locality)),
             #[cfg(any(feature = "session-sql", all(feature = "session", feature = "seaorm")))]
             StoreSource::Database => select::database_locality(probe).map(Some),
+            StoreSource::Cookie => Ok(Some(SessionStoreLocality::Shared)),
         }
     }
 }
@@ -229,6 +239,14 @@ impl Plugin for SessionPlugin {
                 resolve_keys(&session, &app, overrides.shared_key.as_ref())?;
                 select::check_embedded_database(probe, session.backend)
             }
+            StoreSource::Cookie => {
+                let session = probe.config::<SessionConfig>()?;
+                let app = probe.config::<AppConfig>()?;
+                let overrides = resolve_overrides(probe, None)?;
+                resolve_effective_cookie(probe, &session, &app, &overrides)?;
+                resolve_cookie_backend(probe, &session, &app, overrides.shared_key.as_ref())?;
+                select::check_embedded_cookie(probe, session.backend)
+            }
         }
     }
 
@@ -294,6 +312,11 @@ impl Plugin for SessionPlugin {
                         .await?,
                     evaluated(&mut self.scope)?,
                 )
+            }
+            StoreSource::Cookie => {
+                let ck = resolve_cookie_backend(&probe, &config, &app, shared_key)?;
+                let store = select::install(select::Choice::Cookie, &ctx, config.as_ref(), base_cookie, None, Some(ck), namespace).await?;
+                (store, evaluated(&mut self.scope)?)
             }
         };
         let transform = match overrides.login_redirect {

@@ -28,6 +28,7 @@ pub const DEFAULT_CACHE_TTL: Duration = Duration::from_secs(60);
 /// 子站本地权限缓存默认最大条目数（10,000）。
 pub const DEFAULT_MAX_CACHE_ENTRIES: u64 = 10_000;
 
+pub use crate::mesh::config::MeshIamConfig;
 pub use ctx::AppCtxMeshIam;
 pub use error::IamError;
 #[cfg(feature = "livecell-fly")]

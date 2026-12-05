@@ -12,6 +12,7 @@ mod handlers;
 #[cfg(feature = "mesh-iam")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam")))]
 pub mod iam;
+mod iam_config;
 pub mod plugin;
 pub mod protocol;
 mod registry;
@@ -25,13 +26,14 @@ pub mod types;
 
 pub use client::{MeshClient, MeshPeerClient};
 pub use config::{
-    MeshConfig, MeshPeerConfig, DEFAULT_COMPRESSION_THRESHOLD_BYTES, DEFAULT_MAX_CONNECTIONS,
-    DEFAULT_MAX_FRAME_BYTES, DEFAULT_MAX_IN_FLIGHT, DEFAULT_MESH_PATH, DEFAULT_PEER_CONNECTIONS,
-    DEFAULT_STREAM_INITIAL_CREDITS, MAX_PEER_CONNECTIONS, MIN_FRAME_BYTES, MIN_PSK_BYTES,
+    MeshConfig, MeshIamConfig, MeshPeerConfig, DEFAULT_COMPRESSION_THRESHOLD_BYTES,
+    DEFAULT_MAX_CONNECTIONS, DEFAULT_MAX_FRAME_BYTES, DEFAULT_MAX_IN_FLIGHT, DEFAULT_MESH_PATH,
+    DEFAULT_PEER_CONNECTIONS, DEFAULT_STREAM_INITIAL_CREDITS, MAX_PEER_CONNECTIONS,
+    MIN_FRAME_BYTES, MIN_PSK_BYTES,
 };
 pub use ctx::AppCtxMesh;
 pub use error::MeshError;
-#[cfg(feature = "security")]
+#[cfg(any(feature = "security", feature = "auth"))]
 pub(crate) use plugin::MeshEndpointPath;
 pub use plugin::{MeshCapability, MeshPlugin};
 pub use protocol::{MESH_PROTOCOL_VERSION, MESH_SUBPROTOCOL};

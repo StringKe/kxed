@@ -49,11 +49,10 @@ impl FlyAccounts {
     pub(super) fn install_auto_mesh_iam(&self, state: &AppState) {
         #[cfg(feature = "mesh-iam")]
         {
-            if let (Some(hub), Some(mesh)) = (
-                state.get::<crate::mesh::iam::MeshIamHub>(),
-                state.get::<crate::mesh::MeshClient>(),
-            ) {
-                self.push_lifecycle_sink(mesh_iam_adapter((*hub).clone(), (*mesh).clone()));
+            use crate::mesh::AppCtxMesh as _;
+            if let Some(hub) = state.get::<crate::mesh::iam::MeshIamHub>() {
+                let mesh = kxed_core::AppCtx::new(state.clone()).mesh();
+                self.push_lifecycle_sink(mesh_iam_adapter((*hub).clone(), mesh));
             }
         }
         #[cfg(not(feature = "mesh-iam"))]
@@ -136,68 +135,16 @@ pub fn mesh_iam_adapter(
                 }
                 AccountLifecycleEvent::PasswordChanged { .. }
                 | AccountLifecycleEvent::TotpReset { .. } => {
-                    let inv = crate::mesh::iam::IamInvalidation::for_user(&uid, event.reason());
-                    broadcast_invalidation(&hub, &mesh, &inv).await;
+                    hub.broadcast_user_invalidation(&mesh, &uid, event.reason())
+                        .await;
                 }
                 AccountLifecycleEvent::MemberRoleChanged { tenant_id, .. }
                 | AccountLifecycleEvent::MemberRemoved { tenant_id, .. } => {
-                    let inv = crate::mesh::iam::IamInvalidation::for_user_tenant(
-                        &uid,
-                        tenant_id,
-                        None,
-                        event.reason(),
-                    );
-                    broadcast_invalidation(&hub, &mesh, &inv).await;
+                    hub.broadcast_user_tenant_invalidation(&mesh, &uid, tenant_id, event.reason())
+                        .await;
                 }
                 AccountLifecycleEvent::UserEnabled { .. } | _ => {}
             }
         })
     })
-}
-
-#[cfg(feature = "mesh-iam")]
-async fn broadcast_invalidation(
-    hub: &crate::mesh::iam::MeshIamHub,
-    mesh: &crate::mesh::MeshClient,
-    invalidation: &crate::mesh::iam::IamInvalidation,
-) {
-    let apps = match hub.registered_apps().await {
-        Ok(apps) => apps,
-        Err(error) => {
-            tracing::warn!(
-                target: "kxed::livecell",
-                reason = %invalidation.reason,
-                %error,
-                "failed to list registered apps for account lifecycle invalidation"
-            );
-            return;
-        }
-    };
-    let futures = apps.into_iter().map(|app| {
-        let mesh = mesh.clone();
-        let invalidation = invalidation.clone();
-        async move {
-            match mesh
-                .peer(&app.app_slug)
-                .broadcast_all(crate::mesh::iam::TOPIC_INVALIDATE, &invalidation)
-                .await
-            {
-                Ok(_) => {}
-                Err(
-                    crate::mesh::MeshError::PeerOffline { .. }
-                    | crate::mesh::MeshError::NotRegistered,
-                ) => {}
-                Err(error) => {
-                    tracing::warn!(
-                        target: "kxed::livecell",
-                        target_app = %app.app_slug,
-                        reason = %invalidation.reason,
-                        %error,
-                        "mesh iam invalidation broadcast failed"
-                    );
-                }
-            }
-        }
-    });
-    futures_util::future::join_all(futures).await;
 }

@@ -200,7 +200,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
         declaration.after::<crate::redis::RedisPlugin>();
         declaration.provide_capability::<AuthCapability>();
         declaration.publish(super::public_paths::login_page(self.accounts()));
-        self.routes.publish_sso(declaration);
+        self.routes.publish_sso_surface(declaration);
         FlyAccountPlugin::declare_after_security(declaration);
     }
 

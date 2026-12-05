@@ -1,1 +1,3 @@
-pub use kxed_plugins::openapi::{routes, utoipa, OpenApiConfig, OpenApiPlugin, Routes};
+pub use kxed_plugins::openapi::{
+    methods, routes, utoipa, OpenApiConfig, OpenApiPlugin, RouteDocs, Routes,
+};

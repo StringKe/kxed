@@ -72,7 +72,7 @@ impl IdempotencyConfig {
         self
     }
 
-    /// 是否强制要求客户端携带 `Idempotency-Key` 头；为 `true` 时缺失返回 400 `idempotency_key_required`。
+    /// 是否强制要求客户端携带 `Idempotency-Key` 头；为 `true` 时缺失返回 400 `cache_idempotency_key_required`。
     pub fn with_require_key(mut self, required: bool) -> Self {
         self.require_key = required;
         self

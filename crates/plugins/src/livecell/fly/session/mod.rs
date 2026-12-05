@@ -24,6 +24,8 @@ pub(in crate::livecell::fly) use login::PendingChallenge;
 use paths::checked_account_paths;
 pub(super) use roles::ROLES_NOT_REGISTERED_CODE;
 pub(in crate::livecell::fly) use sso::{install_sso, publish_sso_surface};
+#[cfg(feature = "mesh-iam")]
+pub(in crate::livecell::fly) use sso::{resolve_mesh_iam, MeshIamRuntime};
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const PENDING_TOTP_KEY: &str = "fly.totp_enrollment";
@@ -45,6 +47,8 @@ pub(in crate::livecell::fly) struct Installed {
     /// 应用登记了 `Policy<AuthPrincipal>`：用户管理页据此才给「以此用户身份」，没登记时它的确认页只会是 500。
     #[cfg(feature = "livecell-fly-seaorm")]
     pub impersonation: bool,
+    #[cfg(feature = "mesh-iam")]
+    pub mesh_iam: MeshIamRuntime,
 }
 
 /// 账户句柄：账户路由的前缀与登录后的落点、所属 guard 与账户 service。克隆共享同一份状态。

@@ -1,9 +1,9 @@
 //! 导入页与导入结果页是 host 的原生 HTTP 页面（表单要带 session CSRF 令牌，Livecell 页面拿不到它），外壳在这里静态渲染：准入与侧栏导航同一次裁决，没有 Livecell 连接，因此不带全局搜索、通知中心与断线提示；
 //! host 交来的 `head` 加载主题脚本、runtime 与 Alpine，账户菜单、侧栏折叠与配色切换照常可用。
 
-use super::page::{viewer_profile, Shell};
+use super::page::{viewer_apps, viewer_profile, Shell};
 use super::resource::tenant_admits;
-use super::{navigation, Shared};
+use super::{navigation, AppLink, Shared};
 use crate::sdui::{
     Breadcrumb, ComponentFuture, HeadTag, Html, Language, RenderCtx, RenderOperation,
     ResolvedNavigation, Viewer, ViewerProfile,
@@ -33,6 +33,7 @@ pub(crate) struct PanelFrame {
     viewer: Viewer,
     navigation: ResolvedNavigation,
     profile: ViewerProfile,
+    apps: Vec<AppLink>,
     return_to: String,
     api_tokens_url: Option<String>,
     head: Arc<[HeadTag]>,
@@ -53,6 +54,7 @@ pub(super) fn framer(shared: Arc<Shared>) -> PanelFramer {
                 return Ok(None);
             };
             let profile = viewer_profile(&shared, &visit.viewer).await;
+            let apps = viewer_apps(&shared, &visit.viewer).await;
             let api_tokens_url = shared
                 .api_tokens
                 .as_ref()
@@ -62,6 +64,7 @@ pub(super) fn framer(shared: Arc<Shared>) -> PanelFramer {
                 viewer: visit.viewer,
                 navigation,
                 profile,
+                apps,
                 return_to: visit.return_to,
                 api_tokens_url,
                 head: Arc::from([]),
@@ -94,6 +97,7 @@ impl PanelFrame {
             navigation: &self.navigation,
             sub_navigation: None,
             profile: &self.profile,
+            apps: &self.apps,
             timezone: &timezone,
             return_to: &self.return_to,
             api_tokens_url: self.api_tokens_url.as_deref(),

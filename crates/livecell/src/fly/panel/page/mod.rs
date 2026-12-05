@@ -1,10 +1,10 @@
 mod context;
 mod render;
 
-pub(in crate::fly::panel) use render::{viewer_profile, Shell};
+pub(in crate::fly::panel) use render::{viewer_apps, viewer_profile, Shell};
 
 use super::notifications::Inbox;
-use super::{navigation, search, Crumb, Factory, Shared, ViewerTimezone};
+use super::{navigation, search, AppLink, Crumb, Factory, Shared, ViewerTimezone};
 use crate::sdui::panel::SubNavigation;
 use crate::sdui::{
     ComponentBox, ComponentEvent, ComponentFuture, EventCtx, GlobalSearchState, Html, Language,
@@ -37,6 +37,7 @@ pub(super) struct PanelPage {
     language: Language,
     brand_name: String,
     profile: ViewerProfile,
+    apps: Vec<AppLink>,
     timezone: ViewerTimezone,
     search: Option<GlobalSearchState>,
     inbox: Option<Inbox>,
@@ -70,6 +71,7 @@ impl PanelPage {
             language: Language::default(),
             brand_name: String::new(),
             profile: ViewerProfile::default(),
+            apps: Vec::new(),
             timezone: ViewerTimezone::utc(),
             search: None,
             inbox: None,
@@ -149,6 +151,7 @@ impl LiveComponent for PanelPage {
         self.timezone =
             context::resolve_timezone(&self.shared, ctx.viewer(), query.as_deref()).await;
         self.profile = viewer_profile(&self.shared, ctx.viewer()).await;
+        self.apps = viewer_apps(&self.shared, ctx.viewer()).await;
         ctx.set_viewer_profile(self.profile.clone());
         if self.shared.global_search {
             self.search = search::state(&self.shared, ctx, &self.navigation);

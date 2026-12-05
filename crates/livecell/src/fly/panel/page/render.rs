@@ -1,7 +1,7 @@
 //! Panel 页面的外壳：侧栏导航、面包屑、顶栏（全局搜索、应用条目与账户菜单）与内层页面内容。
 
 use super::{context, PanelPage, ACCESS_DENIED};
-use crate::fly::panel::{search, Shared, TopbarCtx, ViewerTimezone};
+use crate::fly::panel::{search, AppLink, Shared, TopbarCtx, ViewerTimezone};
 use crate::sdui::elements::{HtmlDiv, ToHtml};
 use crate::sdui::panel::SubNavigation;
 use crate::sdui::LiveComponent;
@@ -34,6 +34,10 @@ pub(in crate::fly::panel) async fn viewer_profile(
             ViewerProfile::default()
         }
     }
+}
+
+pub(in crate::fly::panel) async fn viewer_apps(shared: &Shared, viewer: &Viewer) -> Vec<AppLink> {
+    shared.access.accessible_apps(viewer).await
 }
 
 impl PanelPage {
@@ -102,6 +106,7 @@ impl PanelPage {
             navigation: &self.navigation,
             sub_navigation: self.sub_navigation.as_ref(),
             profile: &self.profile,
+            apps: &self.apps,
             timezone: &self.timezone,
             return_to: &self.return_to,
             api_tokens_url: self.api_tokens_url.as_deref(),
@@ -122,6 +127,7 @@ pub(in crate::fly::panel) struct Shell<'a> {
     pub navigation: &'a ResolvedNavigation,
     pub sub_navigation: Option<&'a SubNavigation>,
     pub profile: &'a ViewerProfile,
+    pub apps: &'a [AppLink],
     pub timezone: &'a ViewerTimezone,
     pub return_to: &'a str,
     pub api_tokens_url: Option<&'a str>,
@@ -177,7 +183,12 @@ impl Shell<'_> {
             .shared
             .layout
             .apply(layout, &self.shared.id, self.tracked);
-        if let Some(switcher) = crate::fly::panel::apps::render(ctx, &self.shared.apps) {
+        let apps = if self.apps.is_empty() {
+            &self.shared.apps
+        } else {
+            self.apps
+        };
+        if let Some(switcher) = crate::fly::panel::apps::render(ctx, apps) {
             layout = layout.sidebar_header(switcher);
         }
         if let Some(sub_navigation) = self.sub_navigation {

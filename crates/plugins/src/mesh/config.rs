@@ -1,3 +1,4 @@
+pub use crate::mesh::iam_config::MeshIamConfig;
 use crate::mesh::guard::IpAllowlist;
 use crate::mesh::transport::validate_tls_ca_pem;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
@@ -111,6 +112,8 @@ pub struct MeshConfig {
     pub instance_id: Option<String>,
     #[serde(default)]
     pub peers: BTreeMap<String, MeshPeerConfig>,
+    #[serde(default)]
+    pub iam: MeshIamConfig,
 }
 
 fn default_enabled() -> bool {
@@ -189,6 +192,7 @@ impl Default for MeshConfig {
             compression_threshold_bytes: default_compression_threshold_bytes(),
             instance_id: None,
             peers: BTreeMap::new(),
+            iam: MeshIamConfig::default(),
         }
     }
 }
@@ -217,11 +221,13 @@ impl ConfigSection for MeshConfig {
             "max_connections": DEFAULT_MAX_CONNECTIONS,
             "stream_initial_credits": DEFAULT_STREAM_INITIAL_CREDITS,
             "compression_threshold_bytes": DEFAULT_COMPRESSION_THRESHOLD_BYTES,
-            "peers": {}
+            "peers": {},
+            "iam": {}
         })
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
+        self.iam.validate()?;
         if !self.enabled {
             return Ok(());
         }
@@ -268,33 +274,26 @@ impl MeshConfig {
     }
 
     fn validate_timeouts_and_limits(&self) -> Result<(), ConfigError> {
-        let durations = [
+        for (name, value) in [
             ("dial_timeout", self.dial_timeout),
             ("handshake_timeout", self.handshake_timeout),
             ("heartbeat_interval", self.heartbeat_interval),
             ("reconnect_backoff", self.reconnect_backoff),
             ("default_call_timeout", self.default_call_timeout),
-        ];
-        for (name, value) in durations {
+        ] {
             if value.is_zero() {
                 return Err(config_err(format!("{name} must be greater than zero")));
             }
         }
-        if self.max_frame_bytes < MIN_FRAME_BYTES || self.max_frame_bytes > DEFAULT_MAX_FRAME_BYTES
-        {
+        if !(MIN_FRAME_BYTES..=DEFAULT_MAX_FRAME_BYTES).contains(&self.max_frame_bytes) {
             return Err(config_err(format!(
                 "max_frame_bytes must be between {MIN_FRAME_BYTES} and {DEFAULT_MAX_FRAME_BYTES}"
             )));
         }
-        if self.max_in_flight == 0 {
-            return Err(config_err("max_in_flight must be greater than zero"));
-        }
-        if self.max_connections == 0 {
-            return Err(config_err("max_connections must be greater than zero"));
-        }
-        if self.stream_initial_credits == 0 {
+        if self.max_in_flight == 0 || self.max_connections == 0 || self.stream_initial_credits == 0
+        {
             return Err(config_err(
-                "stream_initial_credits must be greater than zero",
+                "max_in_flight, max_connections and stream_initial_credits must be greater than zero",
             ));
         }
         Ok(())

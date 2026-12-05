@@ -4,7 +4,6 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 /// 对单个插件域比对 `plugin_mod_source` 与 `facade_source`，返回漏导出的符号违规列表。
-#[allow(dead_code)]
 pub(crate) fn domain_violations(
     domain: &str,
     plugin_mod_source: &str,
@@ -32,7 +31,6 @@ pub(crate) fn domain_violations(
 }
 
 /// 扫描仓库内所有与 `crates/kxed/src/plugins/<domain>.rs` 成对的插件模块。
-#[allow(dead_code)]
 pub(crate) fn workspace_violations(root: &Path) -> Vec<String> {
     let facade_dir = root.join("crates/kxed/src/plugins");
     let Ok(entries) = std::fs::read_dir(&facade_dir) else {
@@ -88,56 +86,80 @@ fn extract_public_exports(source: &str) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     let cleaned = strip_comments(source);
     let mut in_test = false;
+    let mut doc_hidden = false;
+    let mut brace_depth: usize = 0;
     let mut buf = String::new();
     let mut collecting_use = false;
 
     for raw in cleaned.lines() {
         let line = raw.trim();
-        if line.starts_with("#[cfg(test)]") {
+        let opens = line.bytes().filter(|&b| b == b'{').count();
+        let closes = line.bytes().filter(|&b| b == b'}').count();
+        let starts_at_top = brace_depth == 0;
+
+        if starts_at_top && line.starts_with("#[cfg(test)]") {
             in_test = true;
+            brace_depth = brace_depth.saturating_add(opens).saturating_sub(closes);
             continue;
         }
-        if in_test {
-            if line.starts_with("mod ") || line.starts_with("pub ") {
-                in_test = false;
-            }
+        if starts_at_top && line.starts_with("#[doc(hidden)]") {
+            doc_hidden = true;
+            brace_depth = brace_depth.saturating_add(opens).saturating_sub(closes);
+            continue;
+        }
+        if starts_at_top && line.starts_with("#[") {
+            brace_depth = brace_depth.saturating_add(opens).saturating_sub(closes);
             continue;
         }
         if collecting_use {
             buf.push(' ');
             buf.push_str(line);
             if line.contains(';') {
-                parse_pub_use_statement(&buf, &mut names);
+                if !in_test && !doc_hidden {
+                    parse_pub_use_statement(&buf, &mut names);
+                }
                 buf.clear();
                 collecting_use = false;
+                in_test = false;
+                doc_hidden = false;
             }
+            brace_depth = brace_depth.saturating_add(opens).saturating_sub(closes);
             continue;
         }
-        if let Some(rest) = line.strip_prefix("pub use ") {
-            if rest.contains(';') {
-                parse_pub_use_statement(rest, &mut names);
-            } else {
-                buf.push_str(rest);
-                collecting_use = true;
-            }
-            continue;
-        }
-        for kw in [
-            "pub struct ",
-            "pub enum ",
-            "pub trait ",
-            "pub fn ",
-            "pub async fn ",
-            "pub const ",
-            "pub type ",
-        ] {
-            if let Some(rest) = line.strip_prefix(kw) {
-                let ident = take_ident(rest);
-                if !ident.is_empty() {
-                    names.insert(ident.to_owned());
+        if starts_at_top {
+            if !in_test && !doc_hidden {
+                if let Some(rest) = line.strip_prefix("pub use ") {
+                    if rest.contains(';') {
+                        parse_pub_use_statement(rest, &mut names);
+                    } else {
+                        buf.push_str(rest);
+                        collecting_use = true;
+                    }
+                } else {
+                    for kw in [
+                        "pub struct ",
+                        "pub enum ",
+                        "pub trait ",
+                        "pub fn ",
+                        "pub async fn ",
+                        "pub const ",
+                        "pub type ",
+                    ] {
+                        if let Some(rest) = line.strip_prefix(kw) {
+                            let ident = take_ident(rest);
+                            if !ident.is_empty() {
+                                names.insert(ident.to_owned());
+                            }
+                        }
+                    }
                 }
             }
+            if !collecting_use && !line.is_empty() {
+                in_test = false;
+                doc_hidden = false;
+            }
         }
+        brace_depth = brace_depth.saturating_add(opens).saturating_sub(closes);
     }
     names
 }

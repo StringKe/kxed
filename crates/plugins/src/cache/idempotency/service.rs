@@ -104,7 +104,7 @@ where
         }
         Ok(None) if config.require_key => {
             return Ok(AppErr::bad_request("idempotency-key header is required")
-                .with_code("idempotency_key_required")
+                .with_code("cache_idempotency_key_required")
                 .into_response());
         }
         Ok(None) => return inner.call(request).await,
@@ -124,7 +124,7 @@ where
         Err(_) => {
             return Ok(
                 AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, "request body too large for idempotency")
-                    .with_code("idempotency_body_too_large")
+                    .with_code("cache_idempotency_body_too_large")
                     .into_response(),
             );
         }
@@ -186,7 +186,7 @@ where
         record_outcome("bypass_large");
         return Ok(
             AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "idempotent response exceeded buffer limit")
-                .with_code("idempotency_response_too_large")
+                .with_code("cache_idempotency_response_too_large")
                 .into_response(),
         );
     };
@@ -235,7 +235,7 @@ fn resolve_existing(raw: &[u8], fingerprint: &str, replay_header: bool) -> Respo
         StoredEntry::Corrupt => {
             record_outcome("store_error");
             AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "idempotency record is corrupt")
-                .with_code("idempotency_store_unavailable")
+                .with_code("cache_idempotency_store_unavailable")
                 .into_response()
         }
     }
@@ -246,7 +246,7 @@ fn conflict_in_flight() -> Response {
         StatusCode::CONFLICT,
         "a request with this idempotency-key is currently in progress",
     )
-    .with_code("idempotency_in_flight")
+    .with_code("cache_idempotency_in_flight_conflict")
     .into_response();
     response
         .headers_mut()
@@ -259,7 +259,7 @@ fn conflict_mismatch() -> Response {
         StatusCode::CONFLICT,
         "idempotency-key was already used with a different request payload",
     )
-    .with_code("idempotency_payload_mismatch")
+    .with_code("cache_idempotency_payload_mismatch")
     .into_response()
 }
 
@@ -280,7 +280,7 @@ where
     tracing::warn!(%error, "idempotency: store unavailable, failing closed with 503");
     Ok(
         AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "idempotency store is unavailable")
-            .with_code("idempotency_store_unavailable")
+            .with_code("cache_idempotency_store_unavailable")
             .into_response(),
     )
 }

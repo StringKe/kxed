@@ -97,6 +97,19 @@ impl MeshIamSpoke {
         )
     }
 
+    /// 用 `[mesh.iam].admin_url` 等外部配置覆盖应用清单中的 `admin_url`。
+    #[must_use]
+    pub fn with_admin_url(self, admin_url: impl Into<String>) -> Self {
+        let mut manifest = self.inner.manifest.clone();
+        manifest.admin_url = admin_url.into();
+        Self::build_inner(
+            self.inner.hub_peer.clone(),
+            manifest,
+            self.inner.cache_ttl,
+            self.inner.max_cache_entries,
+        )
+    }
+
     /// 返回总台（Hub）在 Mesh 中的对端 `slug`。
     pub fn hub_peer(&self) -> &str {
         &self.inner.hub_peer

@@ -37,8 +37,8 @@ pub struct MeshCapability;
 
 impl PluginCapability for MeshCapability {}
 
-/// `build` 阶段发布的已启用 Mesh WebSocket 端点路径，供 `SecurityPlugin` 精确豁免 CSWSH `Origin` 校验。
-#[cfg(feature = "security")]
+/// `build` 阶段发布的已启用 Mesh WebSocket 端点路径，供 `SecurityPlugin` 精确豁免 CSWSH `Origin` 校验，并供 `AuthPlugin` 放行 Mesh 自身 PSK 握手。
+#[cfg(any(feature = "security", feature = "auth"))]
 pub(crate) struct MeshEndpointPath(pub(crate) String);
 
 /// 多 kxed 实例内网双向对等互联插件，支持同步 RPC、异步通知、双向实时流与反向调用。
@@ -194,15 +194,20 @@ impl Plugin for MeshPlugin {
             registry: Arc::clone(&self.registry),
         };
         ctx.provide(runtime)?;
-        #[cfg(feature = "security")]
+        #[cfg(any(feature = "security", feature = "auth"))]
         ctx.provide(MeshEndpointPath(config.path.clone()))?;
         #[cfg(feature = "mesh-iam")]
         if let Some(hub) = &self.iam_hub {
             hub.provide_on_build(ctx)?;
         }
         #[cfg(feature = "mesh-iam")]
-        if let Some(spoke) = &self.iam_spoke {
+        if let Some(mut spoke) = self.iam_spoke.take() {
+            if let Some(url) = config.iam.admin_url.as_deref().filter(|s| !s.trim().is_empty()) {
+                spoke = spoke.with_admin_url(url.trim());
+                spoke.install_handlers(&mut self.handlers);
+            }
             ctx.provide(spoke.clone())?;
+            self.iam_spoke = Some(spoke);
         }
 
         let handlers = Arc::new(self.handlers.clone());

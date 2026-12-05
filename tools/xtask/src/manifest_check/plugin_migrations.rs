@@ -4,7 +4,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// 对给定插件源码映射（插件名 -> 合并后的生产源码）核对迁移注册完整性。
-#[allow(dead_code)]
 pub(crate) fn violations(plugin_sources: &BTreeMap<String, String>) -> Vec<String> {
     let mut found = Vec::new();
     for (plugin, source) in plugin_sources {
@@ -30,7 +29,6 @@ pub(crate) fn violations(plugin_sources: &BTreeMap<String, String>) -> Vec<Strin
 }
 
 /// 扫描 `crates/plugins/src/<plugin>` 下所有非测试 `.rs` 文件并核对迁移注册完整性。
-#[allow(dead_code)]
 pub(crate) fn workspace_violations(root: &Path) -> Vec<String> {
     let plugins_dir = root.join("crates/plugins/src");
     let Ok(entries) = std::fs::read_dir(&plugins_dir) else {
