@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { afterAll, beforeAll, test } from 'vite-plus/test'
+import { launchBrowser, openPage } from './support/real-browser.mjs'
+
+const ASSETS = resolve(import.meta.dirname, '../../assets')
+const STYLE = ['tokens.css', 'motion.css', 'surface.css', 'card.css', 'tables.css', 'actions.css', 'drawer.css', 'collection.css', 'fly-table-ux.css', 'fly-enhancements.css'].map((name) => readFileSync(resolve(ASSETS, name), 'utf8')).join('\n')
+
+let browser
+
+beforeAll(async () => {
+  browser = await launchBrowser()
+}, 60_000)
+
+afterAll(async () => {
+  await browser?.close()
+}, 30_000)
+
+async function within(body, run, options = {}) {
+  const head = `<style>${STYLE}</style>${options.head || ''}`
+  const opened = await openPage(browser, body, { ...options, head })
+  try {
+    await run(opened.page)
+    return await opened.failures()
+  } finally {
+    await opened.close()
+  }
+}
+
+test('nested cards inside section/fieldset/tabs/card drop duplicate borders and shadows in light and dark themes', async () => {
+  const body = `
+    <section id="outer" class="kxed-section" data-kxed-surface="card">
+      <div id="inner-card" class="kxed-card" data-kxed-surface="card">inner</div>
+      <div id="forced-card" class="kxed-card" data-kxed-surface="card" data-kxed-surface-force="card">forced</div>
+    </section>
+    <div id="outer-tabs" class="kxed-tabs" data-kxed-surface="card">
+      <fieldset id="inner-fieldset" class="kxed-fieldset" data-kxed-surface="card"><legend>sub</legend></fieldset>
+    </div>`
+  const failures = await within(body, async (page) => {
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => document.documentElement.setAttribute('data-kxed-theme', value), theme)
+      const styles = await page.evaluate(() => {
+        const read = (id) => {
+          const s = getComputedStyle(document.getElementById(id))
+          return { border: s.borderTopWidth, shadow: s.boxShadow }
+        }
+        return { outer: read('outer'), inner: read('inner-card'), forced: read('forced-card'), fieldset: read('inner-fieldset') }
+      })
+      assert.equal(styles.outer.border, '1px')
+      assert.equal(styles.inner.border, '0px')
+      assert.equal(styles.inner.shadow, 'none')
+      assert.equal(styles.fieldset.border, '0px')
+      assert.equal(styles.fieldset.shadow, 'none')
+      assert.equal(styles.forced.border, '1px')
+    }
+  })
+  assert.deepEqual(failures, [])
+})
+
+test('compact theme, tabular-nums, FilterTabs, topbar clock, MoneyInput and scroll-driven table shadow styles apply cleanly', async () => {
+  const body = `
+    <div id="compact-root" class="kxed-fly kxed-density-compact">
+      <div class="kxed-topbar-clock"><span id="clock">12:34:56</span><span class="kxed-topbar-clock-tz">UTC+8</span></div>
+      <ul class="kxed-filter-tabs" role="tablist">
+        <li><button id="tab-all" type="button" class="kxed-filter-tab" role="tab" aria-selected="true">全部 <span class="kxed-filter-tab-badge">12</span></button></li>
+        <li><button id="tab-paid" type="button" class="kxed-filter-tab" role="tab" aria-selected="false">已支付</button></li>
+      </ul>
+      <input id="money" class="kxed-input kxed-money-input" value="1280.50" />
+      <div class="kxed-table-scroll" data-overflow="auto">
+        <table class="kxed-table">
+          <thead class="kxed-table-head">
+            <tr><th id="grp" class="kxed-table-header-cell kxed-table-column-group" colspan="2">金额</th></tr>
+            <tr><th class="kxed-table-header-cell">实付</th><th class="kxed-table-header-cell">税额</th></tr>
+          </thead>
+          <tbody class="kxed-table-body">
+            <tr class="kxed-table-row"><td id="num-cell" class="kxed-table-cell kxed-table-cell-money">100.00</td><td class="kxed-table-cell">10.00</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>`
+  const failures = await within(body, async (page) => {
+    const metrics = await page.evaluate(() => {
+      const compact = getComputedStyle(document.getElementById('compact-root'))
+      const money = getComputedStyle(document.getElementById('money'))
+      const numCell = getComputedStyle(document.getElementById('num-cell'))
+      const tabAll = getComputedStyle(document.getElementById('tab-all'))
+      const grp = getComputedStyle(document.getElementById('grp'))
+      return {
+        compactFontSize: compact.fontSize,
+        moneyAlign: money.textAlign,
+        moneyTabular: money.fontVariantNumeric,
+        cellTabular: numCell.fontVariantNumeric,
+        tabBorderBottom: tabAll.borderBottomWidth,
+        grpAlign: grp.textAlign,
+      }
+    })
+    assert.equal(metrics.compactFontSize, '12px')
+    assert.match(metrics.moneyAlign, /end|right/)
+    assert.equal(metrics.moneyTabular, 'tabular-nums')
+    assert.equal(metrics.cellTabular, 'tabular-nums')
+    assert.equal(metrics.tabBorderBottom, '2px')
+    assert.equal(metrics.grpAlign, 'center')
+  })
+  assert.deepEqual(failures, [])
+  assert.match(STYLE, /animation-timeline:\s*scroll\(x\)/)
+})
+
+test('table row click highlights, ignores interactive controls, survives morph by data-row-key, and clears on Escape', async () => {
+  const body = `
+    <div id="host">
+      <table id="ledger" class="kxed-table">
+        <tbody class="kxed-table-body">
+          <tr id="r1" class="kxed-table-row" data-row-key="order-1">
+            <td id="r1-cell" class="kxed-table-cell">Order 1</td>
+            <td class="kxed-table-cell">
+              <button id="r1-btn" type="button">Edit</button>
+              <a id="r1-link" href="#detail">Detail</a>
+              <input id="r1-chk" type="checkbox" />
+            </td>
+          </tr>
+          <tr id="r2" class="kxed-table-row" data-row-key="order-2">
+            <td id="r2-cell" class="kxed-table-cell">Order 2</td>
+            <td class="kxed-table-cell"><span>Done</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>`
+  const failures = await within(body, async (page) => {
+    const highlighted = () => page.evaluate(() => [...document.querySelectorAll('tr[data-kxed-highlighted="true"]')].map((row) => row.dataset.rowKey))
+    await page.click('#r1-btn')
+    await page.click('#r1-link')
+    await page.click('#r1-chk')
+    assert.deepEqual(await highlighted(), [])
+
+    await page.click('#r1-cell')
+    assert.deepEqual(await highlighted(), ['order-1'])
+
+    await page.click('#r2-cell')
+    assert.deepEqual(await highlighted(), ['order-2'])
+
+    // 模拟 Livecell/Alpine DOM morph 重建 tbody 后通过 morph.updated 恢复高亮。
+    await page.evaluate(() => {
+      const host = document.getElementById('host')
+      host.innerHTML = `
+        <table id="ledger" class="kxed-table">
+          <tbody class="kxed-table-body">
+            <tr class="kxed-table-row" data-row-key="order-1"><td class="kxed-table-cell">Order 1</td></tr>
+            <tr class="kxed-table-row" data-row-key="order-2"><td class="kxed-table-cell">Order 2 updated</td></tr>
+          </tbody>
+        </table>`
+      window.$kxed.hooks.emit('morph.updated', { element: host })
+    })
+    assert.deepEqual(await highlighted(), ['order-2'])
+
+    await page.keyboard.press('Escape')
+    assert.deepEqual(await highlighted(), [])
+  })
+  assert.deepEqual(failures, [])
+})
+
+test('backdrop guard blocks closing modals/drawers marked backdrop-close=false or with dirty form controls, while allowing clean confirm dialogs', async () => {
+  const body = `
+    <div id="guard-modal" class="kxed-modal" data-kxed-backdrop-close="false" x-data="{ open: true }" x-show="open">
+      <div id="guard-backdrop" class="kxed-modal-backdrop" x-on:click="open = false"></div>
+      <div class="kxed-modal-panel" role="dialog" aria-modal="true"><p>Locked form</p></div>
+    </div>
+    <div id="dirty-modal" class="kxed-modal" x-data="{ open: true }" x-show="open">
+      <div id="dirty-backdrop" class="kxed-modal-backdrop" x-on:click="open = false"></div>
+      <div class="kxed-modal-panel" role="dialog" aria-modal="true">
+        <input id="dirty-input" type="text" value="" />
+      </div>
+    </div>
+    <div id="confirm-modal" class="kxed-modal" x-data="{ open: true }" x-show="open">
+      <div id="confirm-backdrop" class="kxed-modal-backdrop" x-on:click="open = false"></div>
+      <div class="kxed-modal-panel" role="dialog" aria-modal="true"><p>Readonly confirm</p></div>
+    </div>`
+  const failures = await within(body, async (page) => {
+    await page.evaluate(() => {
+      window.__blocked = []
+      document.addEventListener('kxed:backdrop-blocked', (event) => window.__blocked.push(event.target.id))
+    })
+
+    // 显式禁止点遮罩关闭
+    await page.evaluate(() => document.getElementById('guard-backdrop').click())
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('guard-modal')).display !== 'none'), true)
+    assert.equal(await page.evaluate(() => document.getElementById('guard-modal').getAttribute('data-kxed-backdrop-blocked')), 'true')
+
+    // 填过表单的弹窗阻止误触关闭
+    await page.fill('#dirty-input', 'draft note')
+    await page.evaluate(() => document.getElementById('dirty-backdrop').click())
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('dirty-modal')).display !== 'none'), true)
+    assert.deepEqual(await page.evaluate(() => window.__blocked), ['guard-modal', 'dirty-modal'])
+
+    // 纯确认/只读弹窗保持点击遮罩可关闭
+    await page.evaluate(() => document.getElementById('confirm-backdrop').click())
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('confirm-modal')).display === 'none')
+  })
+  assert.deepEqual(failures, [])
+})
+
+test('delegated [data-kxed-copy] copies text, toggles copied state and announces via polite live region without inline scripts', async () => {
+  const body = `
+    <button id="copy-btn" type="button" data-kxed-copy="INV-2026-0001" data-kxed-copy-done="已复制">复制单号</button>
+    <button id="copy-fail" type="button" data-kxed-copy="SECRET">复制失败</button>`
+  const init = () => {
+    window.__copied = []
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: (text) => {
+          if (text === 'SECRET') return Promise.reject(new Error('denied'))
+          window.__copied.push(text)
+          return Promise.resolve()
+        },
+      },
+    })
+  }
+  const failures = await within(
+    body,
+    async (page) => {
+      await page.click('#copy-btn')
+      await page.waitForFunction(() => document.getElementById('copy-btn')?.getAttribute('data-kxed-copied') === 'true')
+      assert.deepEqual(await page.evaluate(() => window.__copied), ['INV-2026-0001'])
+      assert.equal(await page.textContent('#copy-btn'), '已复制')
+      assert.equal(await page.evaluate(() => document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent), 'Copied')
+
+      await page.click('#copy-fail')
+      await page.waitForFunction(() => document.getElementById('copy-fail')?.getAttribute('data-kxed-copied') === 'false')
+      assert.match(await page.evaluate(() => document.querySelector('[data-kxed-copy-live]')?.textContent || ''), /Could not copy/)
+    },
+    { init },
+  )
+  assert.deepEqual(failures, [])
+})

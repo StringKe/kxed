@@ -1,0 +1,241 @@
+/* Fly / Livecell UI 与 UX 增强：单层卡片去重框、高密度 Compact 主题、tabular-nums、防误触遮罩微抖动、FilterTabs、顶栏时区时钟、MoneyInput 与一键复制成功态。 */
+
+/* 1. 单层卡片去重框：嵌套在 Section / Fieldset / Tabs / Card 内部的次级卡片自动去掉重复边框与阴影，保持亮暗主题下清爽单层层次。 */
+:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card)
+  :is(.kxed-card, .kxed-section, .kxed-fieldset, .kxed-tabs, [data-kxed-surface="card"]):not([data-kxed-surface-force="card"]) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  --kxed-card-pad: 0;
+  --kxed-surface-pad: 0;
+}
+
+:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card)
+  :is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-infolist):not([data-kxed-surface-force="card"]) {
+  padding: 0;
+}
+
+:is(.kxed-section, .kxed-fieldset, .kxed-tabs, .kxed-card)
+  :is(.kxed-card, .kxed-section, .kxed-fieldset):not([data-kxed-surface-force="card"])
+  + :is(.kxed-card, .kxed-section, .kxed-fieldset):not([data-kxed-surface-force="card"]) {
+  border-block-start: 1px solid var(--kxed-divider);
+  padding-block-start: var(--kxed-space-3);
+}
+
+/* 2. 高密度 Compact 主题预设：对齐 CompactTheme 字号、行高、紧凑间距与全宽布局。 */
+.kxed-density-compact {
+  --kxed-fly-form-width: 100%;
+  --kxed-surface-pad: var(--kxed-space-3);
+  --kxed-card-pad: var(--kxed-space-3);
+  --kxed-table-cell-x: var(--kxed-space-2);
+  --kxed-table-cell-y: var(--kxed-space-1);
+  --kxed-input-height: var(--kxed-control-height-sm);
+  --kxed-button-height: var(--kxed-control-height-sm);
+  --kxed-input-px: var(--kxed-input-px-sm);
+  --kxed-button-px: var(--kxed-button-px-sm);
+  --kxed-input-font-size: var(--kxed-font-size-xs);
+  --kxed-input-line-height: var(--kxed-line-height-xs);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-density-compact .kxed-table {
+  --kxed-table-cell-x: var(--kxed-space-2);
+  --kxed-table-cell-y: var(--kxed-space-1);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-density-compact .kxed-panel-content-inner,
+.kxed-density-compact .kxed-resource-page,
+.kxed-density-compact .kxed-resource-page-body > .kxed-resource-form {
+  max-inline-size: 100%;
+}
+
+.kxed-density-compact .kxed-resource-page-header {
+  padding-bottom: var(--kxed-space-2);
+}
+
+.kxed-density-compact .kxed-table-wrap,
+.kxed-density-compact .kxed-section-body,
+.kxed-density-compact .kxed-fieldset-body,
+.kxed-density-compact .kxed-card-body {
+  gap: var(--kxed-space-2);
+}
+
+.kxed-density-compact .kxed-field {
+  gap: var(--kxed-space-1);
+}
+
+/* 3. 金额、数字与时间默认启用等宽数字 tabular-nums，纵向扫读对齐。 */
+.kxed-table-cell-numeric,
+.kxed-table-cell-money,
+.kxed-table-cell-time,
+.kxed-table-cell[data-kxed-numeric],
+.kxed-table-cell[data-kxed-money],
+.kxed-table-cell[data-kxed-time],
+[data-kxed-numeric],
+[data-kxed-money],
+.kxed-money-input,
+.kxed-topbar-clock,
+.kxed-stat-value,
+time {
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-table-cell-numeric,
+.kxed-table-cell-money,
+.kxed-table-cell[data-kxed-numeric],
+.kxed-table-cell[data-kxed-money],
+.kxed-table-header-cell-numeric,
+.kxed-table-header-cell-money {
+  text-align: end;
+}
+
+/* 4. 含表单弹窗/抽屉防误触关闭守卫：点击遮罩被拦截时的微抖动与边框提示。 */
+.kxed-modal[data-kxed-backdrop-blocked="true"] > .kxed-modal-panel,
+.kxed-drawer[data-kxed-backdrop-blocked="true"] > .kxed-drawer-panel {
+  border-color: var(--kxed-warning);
+  animation: kxed-backdrop-shake var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+/* 5. FilterTabs：下划线页签 + 角标。 */
+.kxed-filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-block-end: 1px solid var(--kxed-divider);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.kxed-filter-tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-height: var(--kxed-control-height-md);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  border: 0;
+  border-block-end: 2px solid transparent;
+  margin-block-end: -1px;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-sm);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out), border-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-filter-tab:hover {
+  color: var(--kxed-text);
+}
+
+.kxed-filter-tab:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-filter-tab:is([aria-selected="true"], [data-kxed-active="true"], .kxed-filter-tab-active) {
+  border-block-end-color: var(--kxed-primary);
+  color: var(--kxed-primary-text);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-filter-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--kxed-pill-height-sm);
+  padding: 0 var(--kxed-space-2);
+  border-radius: var(--kxed-radius-pill);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-filter-tab:is([aria-selected="true"], [data-kxed-active="true"], .kxed-filter-tab-active) .kxed-filter-tab-badge {
+  background: var(--kxed-primary-light);
+  color: var(--kxed-primary-light-color);
+}
+
+.kxed-density-compact .kxed-filter-tab {
+  min-height: var(--kxed-control-height-sm);
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+/* 6. 顶栏时区时钟。 */
+.kxed-topbar-clock {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--kxed-space-1);
+  min-height: var(--kxed-control-height-sm);
+  padding: 0 var(--kxed-space-2);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: var(--kxed-line-height-xs);
+  white-space: nowrap;
+}
+
+.kxed-topbar-clock-tz {
+  color: var(--kxed-muted);
+  font-weight: var(--kxed-font-weight-regular);
+}
+
+/* 7. MoneyInput 右对齐与币种前后缀。 */
+.kxed-money-input,
+.kxed-field-money .kxed-input,
+input[data-kxed-money] {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-money-prefix,
+.kxed-money-suffix {
+  flex: none;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium);
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* 8. 一键复制 [data-kxed-copy] 交互态与成功态反馈。 */
+[data-kxed-copy] {
+  cursor: pointer;
+  transition:
+    background-color var(--kxed-duration-fast) var(--kxed-ease-out),
+    border-color var(--kxed-duration-fast) var(--kxed-ease-out),
+    color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+[data-kxed-copy][data-kxed-copied="true"] {
+  border-color: var(--kxed-success);
+  background: var(--kxed-success-light);
+  color: var(--kxed-success-text);
+}
+
+[data-kxed-copy][data-kxed-copied="false"] {
+  border-color: var(--kxed-danger);
+  background: var(--kxed-danger-light);
+  color: var(--kxed-danger-text);
+}

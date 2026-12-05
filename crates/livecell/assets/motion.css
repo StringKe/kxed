@@ -130,3 +130,44 @@
 [data-livecell-page][data-kxed-entering]:not(:has(main)) > * {
   animation: kxed-fade var(--kxed-duration-mid) var(--kxed-ease-out);
 }
+
+/* 宽表格横向滚动驱动阴影：配合 animation-timeline: scroll(x) 在起止边缘平滑显隐，无需 JS 滚动监听。 */
+@keyframes kxed-scroll-shadow-start {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes kxed-scroll-shadow-end {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+/* 含表单弹窗防误触关闭守卫触发时的微抖动提示；prefers-reduced-motion 下时长归零自动静默。 */
+@keyframes kxed-backdrop-shake {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+
+  25% {
+    translate: calc(-1 * var(--kxed-space-1)) 0;
+  }
+
+  50% {
+    translate: var(--kxed-space-1) 0;
+  }
+
+  75% {
+    translate: calc(-1 * var(--kxed-space-half)) 0;
+  }
+}

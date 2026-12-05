@@ -1,0 +1,141 @@
+/* 表格 UX 增强：纯 CSS Scroll-Driven 固定列滚动阴影、表行点击高亮、多级表头 ColumnGroup 与紧凑表格 Repeater/RepeatableEntry。 */
+
+/* 纯 CSS Scroll-Driven 固定列滚动阴影（渐进增强；不支持浏览器沿用 table-view.css 的 data-shadow-start/end 规则）。 */
+@supports (animation-timeline: scroll(x)) {
+  .kxed-table-scroll {
+    scroll-timeline-name: --kxed-table-scroll-x;
+    scroll-timeline-axis: x;
+  }
+
+  .kxed-table-scroll .kxed-table-fixed-start-edge::after,
+  .kxed-table-scroll .kxed-table-fixed-end-edge::after {
+    transition: none;
+  }
+
+  .kxed-table-scroll .kxed-table-fixed-start-edge::after {
+    box-shadow: inset 10px 0 8px -8px var(--kxed-table-edge-shadow);
+    opacity: 0;
+    animation-name: kxed-scroll-shadow-start;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: --kxed-table-scroll-x;
+    animation-range: 0 var(--kxed-space-6);
+  }
+
+  .kxed-table-scroll .kxed-table-fixed-end-edge::after {
+    box-shadow: inset -10px 0 8px -8px var(--kxed-table-edge-shadow);
+    opacity: 1;
+    animation-name: kxed-scroll-shadow-end;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: --kxed-table-scroll-x;
+    animation-range: calc(100% - var(--kxed-space-6)) 100%;
+  }
+
+  [dir="rtl"] .kxed-table-scroll .kxed-table-fixed-start-edge::after {
+    box-shadow: inset -10px 0 8px -8px var(--kxed-table-edge-shadow);
+  }
+
+  [dir="rtl"] .kxed-table-scroll .kxed-table-fixed-end-edge::after {
+    box-shadow: inset 10px 0 8px -8px var(--kxed-table-edge-shadow);
+  }
+}
+
+/* 表行点击高亮：方便核对超宽财务/报表行，垫实色 surface 防止横向滚动时固定列透底。 */
+.kxed-table:not([data-kxed-row-highlight="false"]) .kxed-table-body .kxed-table-row:is([data-row-key], [data-livecell-key]) {
+  cursor: pointer;
+}
+
+.kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) .kxed-table-cell {
+  background: linear-gradient(var(--kxed-primary-light-hover), var(--kxed-primary-light-hover)) var(--kxed-surface);
+}
+
+.kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) .kxed-table-cell:first-child {
+  box-shadow: inset 3px 0 0 0 var(--kxed-primary);
+}
+
+[dir="rtl"] .kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted) .kxed-table-cell:first-child {
+  box-shadow: inset -3px 0 0 0 var(--kxed-primary);
+}
+
+.kxed-table-body .kxed-table-row:is([data-kxed-highlighted="true"], .kxed-table-row-highlighted):is(:hover, :has(:focus-visible)) .kxed-table-cell {
+  background: linear-gradient(var(--kxed-primary-light-hover), var(--kxed-primary-light-hover)) var(--kxed-surface);
+}
+
+/* 多级表头 ColumnGroup：分组表头居中、浅底分层并补齐纵向细分隔线。 */
+.kxed-table-head tr:has(.kxed-table-column-group) .kxed-table-header-cell,
+.kxed-table-head .kxed-table-column-group,
+.kxed-table-head .kxed-table-header-group {
+  background: var(--kxed-subtle);
+  border-bottom: 1px solid var(--kxed-divider);
+}
+
+.kxed-table-head :is(.kxed-table-column-group, .kxed-table-header-group, .kxed-table-header-cell[colspan]) {
+  text-align: center;
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  color: var(--kxed-muted);
+  border-inline-end: 1px solid var(--kxed-divider);
+}
+
+.kxed-table-head :is(.kxed-table-column-group, .kxed-table-header-group, .kxed-table-header-cell[colspan]):last-child {
+  border-inline-end: 0;
+}
+
+.kxed-table-head tr + tr .kxed-table-header-cell {
+  border-inline-end: 1px solid var(--kxed-divider);
+  padding-block: var(--kxed-space-2);
+}
+
+.kxed-table-head tr + tr .kxed-table-header-cell:last-child {
+  border-inline-end: 0;
+}
+
+/* 紧凑表格 Repeater 与 RepeatableEntry：缩减行高与内边距，密集录入与只读明细表同观感。 */
+.kxed-table[data-density="compact"],
+.kxed-infolist .kxed-table[data-density="compact"] {
+  --kxed-table-cell-x: var(--kxed-space-2);
+  --kxed-table-cell-y: var(--kxed-space-1);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-repeater-table > table,
+.kxed-repeatable-table > table {
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-repeater-table th,
+.kxed-repeatable-table th {
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+}
+
+.kxed-repeater-table td,
+.kxed-repeatable-table td {
+  padding: var(--kxed-space-1) var(--kxed-space-2);
+  vertical-align: middle;
+}
+
+.kxed-repeater-table.kxed-repeater-compact td,
+.kxed-repeater-table.kxed-repeater-compact th,
+.kxed-density-compact .kxed-repeater-table td,
+.kxed-density-compact .kxed-repeater-table th {
+  padding: var(--kxed-space-half) var(--kxed-space-2);
+}
+
+.kxed-repeater-table .kxed-repeater-row:last-child > td,
+.kxed-repeatable-table tbody > tr:last-child > td {
+  border-bottom: 0;
+}
+
+.kxed-repeater-table .kxed-repeater-row:hover > td,
+.kxed-repeatable-table tbody > tr:hover > td {
+  background: var(--kxed-default-hover);
+}
