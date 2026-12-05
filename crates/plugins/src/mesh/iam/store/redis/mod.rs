@@ -1,3 +1,4 @@
+mod index;
 mod legacy;
 #[cfg(test)]
 mod legacy_tests;
@@ -7,7 +8,8 @@ mod tests;
 
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::store::{
-    compute_resolved_access, validate_grant, validate_manifest, validate_non_empty, IamStore,
+    compute_resolved_access, validate_grant, validate_manifest, validate_non_empty, GrantFilter,
+    GrantPage, IamStore,
 };
 use crate::mesh::iam::types::{AppGrant, AppManifest, ResolvedAccess};
 use crate::redis::fred::prelude::{HashesInterface, LuaInterface, SetsInterface};
@@ -15,9 +17,9 @@ use crate::redis::RedisPool;
 use futures_util::future::BoxFuture;
 use scripts::{
     apps_key, decode_grant, decode_manifest, encode_grant_template, encode_manifest,
-    format_app_prefix, grants_key, merge_grants, normalize_prefix, user_tenants_key,
-    MAX_REVOKE_ALL_ROUNDS, REVOKE_ALL_CHUNK_SIZE, REVOKE_GRANT_LUA, REVOKE_USER_ALL_LUA,
-    UPSERT_GRANT_LUA,
+    format_app_prefix, grant_users_key, grants_key, merge_grants, normalize_prefix,
+    user_tenants_key, MAX_REVOKE_ALL_ROUNDS, REVOKE_ALL_CHUNK_SIZE, REVOKE_GRANT_LUA,
+    REVOKE_USER_ALL_LUA, UPSERT_GRANT_LUA,
 };
 
 /// `RedisIamStore` 默认键前缀。
@@ -65,6 +67,11 @@ impl RedisIamStore {
     /// 返回应用清单 Hash 键名：`<prefix>:apps`。
     pub fn apps_key(&self) -> String {
         apps_key(&self.prefix)
+    }
+
+    /// 返回有授权用户的全局索引 Set 键名：`<prefix>:grant_users`。
+    pub fn grant_users_key(&self) -> String {
+        grant_users_key(&self.prefix)
     }
 
     /// 返回主体在指定租户下的授权 Hash 键名：`<prefix>:{user:<escaped>}:grants:<tenant_id>`。
@@ -153,6 +160,7 @@ impl IamStore for RedisIamStore {
                     .remove_legacy_grant_field(&grant.user_id, &grant.tenant_id, &grant.app_slug)
                     .await?;
             }
+            self.index_grant_user(&grant.user_id).await?;
             Ok(grant)
         })
     }
@@ -187,7 +195,11 @@ impl IamStore for RedisIamStore {
             } else {
                 0
             };
-            Ok(deleted > 0 || deleted_legacy > 0)
+            let removed = deleted > 0 || deleted_legacy > 0;
+            if removed {
+                self.prune_grant_user_if_empty(&user_id).await?;
+            }
+            Ok(removed)
         })
     }
 
@@ -242,6 +254,7 @@ impl IamStore for RedisIamStore {
                 });
             }
             let legacy_removed = self.revoke_user_all_legacy(&user_id).await?;
+            self.unindex_grant_user(&user_id).await?;
             Ok(total_removed.saturating_add(legacy_removed))
         })
     }
@@ -258,6 +271,25 @@ impl IamStore for RedisIamStore {
             validate_non_empty("tenant_id", &tenant_id)?;
             self.load_grants(&user_id, &tenant_id).await
         })
+    }
+
+    fn list_grants(
+        &self,
+        filter: GrantFilter,
+        offset: u64,
+        limit: u64,
+    ) -> BoxFuture<'_, Result<GrantPage, IamError>> {
+        Box::pin(async move { self.query_grants(filter, offset, limit).await })
+    }
+
+    fn get_grant(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+        app_slug: &str,
+    ) -> BoxFuture<'_, Result<Option<AppGrant>, IamError>> {
+        let (u, t, a) = (user_id.to_owned(), tenant_id.to_owned(), app_slug.to_owned());
+        Box::pin(async move { self.query_single_grant(&u, &t, &a).await })
     }
 
     fn resolve_access(
@@ -293,6 +325,11 @@ impl IamStore for RedisIamStore {
                 .map_err(redis_err("hset app"))?;
             Ok(())
         })
+    }
+
+    fn remove_app(&self, app_slug: &str) -> BoxFuture<'_, Result<bool, IamError>> {
+        let app_slug = app_slug.to_owned();
+        Box::pin(async move { self.delete_app(&app_slug).await })
     }
 
     fn list_apps(&self) -> BoxFuture<'_, Result<Vec<AppManifest>, IamError>> {

@@ -163,20 +163,21 @@ impl Plugin for MeshPlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
-        let cfg = self.load_config(probe.config::<MeshConfig>())?;
+        let _cfg = self.load_config(probe.config::<MeshConfig>())?;
         #[cfg(feature = "mesh-iam")]
-        if cfg.enabled {
-            if let Some(hub) = &self.iam_hub {
-                hub.check_config(probe)?;
-            }
+        if let Some(hub) = &self.iam_hub {
+            hub.check_config(probe)?;
         }
-        let _ = cfg;
         Ok(())
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let config = Arc::new(self.load_config(ctx.config::<MeshConfig>())?);
         if !config.enabled {
+            #[cfg(feature = "mesh-iam")]
+            if let Some(hub) = &self.iam_hub {
+                hub.provide_on_build(ctx)?;
+            }
             return Ok(());
         }
         let local_slug = Self::resolve_slug(ctx.config::<AppConfig>());
@@ -272,14 +273,14 @@ impl Plugin for MeshPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let Some(config) = self.resolved_config.clone() else {
-            return Ok(());
-        };
-        mount_inbound_guard(&ctx, &config, &self.registry)?;
         #[cfg(feature = "mesh-iam")]
         if let Some(hub) = &self.iam_hub {
             hub.resolve_on_start(&ctx).await?;
         }
+        let Some(config) = self.resolved_config.clone() else {
+            return Ok(());
+        };
+        mount_inbound_guard(&ctx, &config, &self.registry)?;
         let bridge_stop = ctx.stop_token();
         let mesh_stop = self.stop.clone();
         ctx.spawn("mesh-stop-bridge", async move {

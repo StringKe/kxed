@@ -1,0 +1,182 @@
+use super::{iam_error, OperatorCheck};
+use crate::mesh::iam::hub::MeshIamHub;
+use crate::mesh::iam::types::AppManifest;
+use kxed_livecell::fly::account::{Operators, OperatorsError};
+use kxed_livecell::fly::sdui::{
+    cell_text, Infolist, NumberColumn, NumberEntry, PageLanguage, Record, RecordPage, Schema,
+    Table, TableQuery, TableState, TextColumn, TextEntry, Viewer,
+};
+use kxed_livecell::fly::{
+    ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
+    ResourceRoutes,
+};
+use serde_json::{json, Value};
+use std::future::Future;
+
+/// 跨应用统一 IAM 已注册子应用管理资源，直接读取 [`MeshIamHub`]（兼容内存/SQL/Redis 全后端）。
+#[derive(Clone)]
+pub struct IamAppsResource {
+    hub: MeshIamHub,
+    gate: OperatorCheck,
+}
+
+impl IamAppsResource {
+    /// 构造已注册子应用管理资源；仅对 `operators` 登记的运维开放查看与下线移除。
+    pub fn new<F, Fut>(
+        hub: MeshIamHub,
+        operators: Operators,
+        role_of: F,
+    ) -> Result<Self, OperatorsError>
+    where
+        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Option<String>, ResourceError>> + Send + 'static,
+    {
+        Ok(Self {
+            hub,
+            gate: OperatorCheck::new(operators, role_of)?,
+        })
+    }
+}
+
+fn manifest_to_value(app: &AppManifest) -> Value {
+    let roles_summary = app.roles.join(", ");
+    let perms_summary = app
+        .permissions
+        .iter()
+        .map(|p| p.key.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    json!({
+        "app_slug": app.app_slug,
+        "display_name": app.display_name,
+        "admin_url": app.admin_url,
+        "description": app.description.clone().unwrap_or_default(),
+        "icon": app.icon.clone().unwrap_or_default(),
+        "roles_count": app.roles.len(),
+        "permissions_count": app.permissions.len(),
+        "roles": roles_summary,
+        "permissions": perms_summary,
+    })
+}
+
+impl ResourceContract for IamAppsResource {
+    type Record = Value;
+    type Id = String;
+
+    fn routes() -> ResourceRoutes {
+        ResourceRoutes::new("iam-apps")
+    }
+
+    fn label() -> String {
+        "IAM Application".to_owned()
+    }
+
+    fn plural_label() -> String {
+        "IAM Applications".to_owned()
+    }
+
+    fn key_field() -> &'static str {
+        "app_slug"
+    }
+
+    fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
+        cell_text(record.get("app_slug"))
+    }
+
+    fn table(state: &TableState) -> Table {
+        Table::make(state)
+            .searchable()
+            .column(TextColumn::make("app_slug").label("App Slug").nowrap())
+            .column(TextColumn::make("display_name").label("Display Name"))
+            .column(TextColumn::make("admin_url").label("Admin URL"))
+            .column(NumberColumn::make("roles_count").label("Roles"))
+            .column(NumberColumn::make("permissions_count").label("Permissions"))
+    }
+
+    fn form() -> Schema {
+        Schema::new()
+    }
+
+    fn infolist(record: &Value) -> Infolist {
+        Infolist::make(record.clone())
+            .columns(1u8)
+            .columns_sm(2u8)
+            .entry(TextEntry::make("app_slug").label("App Slug").copyable())
+            .entry(TextEntry::make("display_name").label("Display Name"))
+            .entry(TextEntry::make("admin_url").label("Admin URL").copyable())
+            .entry(TextEntry::make("description").label("Description"))
+            .entry(NumberEntry::make("roles_count").label("Roles"))
+            .entry(NumberEntry::make("permissions_count").label("Permissions"))
+            .entry(TextEntry::make("roles").label("Role Dictionary"))
+            .entry(TextEntry::make("permissions").label("Permission Dictionary"))
+    }
+
+    fn record_value(record: &Value) -> Value {
+        record.clone()
+    }
+
+    async fn access(
+        &self,
+        viewer: &Viewer,
+        _id: Option<&String>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        if self.gate.is_operator(viewer).await? {
+            Ok(ResourceAccess::none()
+                .allow(ResourceOperation::List)
+                .allow(ResourceOperation::View)
+                .allow(ResourceOperation::Delete))
+        } else {
+            Ok(ResourceAccess::none())
+        }
+    }
+
+    async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
+        if !self.gate.is_operator(viewer).await? {
+            return Err(ResourceError::operation(ResourceErrorKind::Denied));
+        }
+        let mut apps = self.hub.registered_apps().await.map_err(iam_error)?;
+        let search = query.search().trim();
+        if !search.is_empty() {
+            let needle = search.to_ascii_lowercase();
+            apps.retain(|app| {
+                app.app_slug.to_ascii_lowercase().contains(&needle)
+                    || app.display_name.to_ascii_lowercase().contains(&needle)
+                    || app.admin_url.to_ascii_lowercase().contains(&needle)
+            });
+        }
+        let total = u64::try_from(apps.len()).unwrap_or(u64::MAX);
+        let per_page = usize::try_from(query.per_page().max(1)).unwrap_or(usize::MAX);
+        let offset = usize::try_from(query.page().saturating_sub(1))
+            .unwrap_or(usize::MAX)
+            .saturating_mul(per_page);
+        let records = apps
+            .into_iter()
+            .skip(offset)
+            .take(per_page)
+            .map(|app| Record::new(app.app_slug.clone(), manifest_to_value(&app)));
+        Ok(RecordPage::new(records).with_total(total))
+    }
+
+    async fn find(&self, viewer: &Viewer, id: &String) -> Result<Value, ResourceError> {
+        if !self.gate.is_operator(viewer).await? {
+            return Err(ResourceError::operation(ResourceErrorKind::Denied));
+        }
+        let apps = self.hub.registered_apps().await.map_err(iam_error)?;
+        apps.into_iter()
+            .find(|app| &app.app_slug == id)
+            .map(|app| manifest_to_value(&app))
+            .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))
+    }
+
+    async fn delete(&self, viewer: &Viewer, id: &String) -> Result<(), ResourceError> {
+        if !self.gate.is_operator(viewer).await? {
+            return Err(ResourceError::operation(ResourceErrorKind::Denied));
+        }
+        let removed = self.hub.remove_app(id).await.map_err(iam_error)?;
+        if removed {
+            Ok(())
+        } else {
+            Err(ResourceError::operation(ResourceErrorKind::NotFound))
+        }
+    }
+}

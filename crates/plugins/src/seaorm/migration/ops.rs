@@ -1,6 +1,6 @@
-use super::{MigrationLock, RollbackError, SerializedMigration};
+use super::{CombinedMigrator, MigrationLock, RollbackError, SerializedMigration};
 use sea_orm::{DatabaseConnection, DbErr};
-use sea_orm_migration::{MigrationStatus, MigratorTrait};
+use sea_orm_migration::{MigrationStatus, MigratorTrait, MigratorTraitSelf};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -8,26 +8,120 @@ use std::sync::Arc;
 type OpFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DbErr>> + Send + 'a>>;
 type DownFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<String>, RollbackError>> + Send + 'a>>;
 
-/// `SeaOrmPlugin::migrate` 登记时把泛型 `M` 固定成函数指针，plugin 与 [`SeaOrmMigrations`] 都不必带类型参数。
-#[derive(Clone, Copy)]
-pub(crate) struct MigrationOps {
-    pub(crate) up:
-        for<'a> fn(&'a DatabaseConnection, MigrationLock, Option<u32>) -> OpFuture<'a, Vec<String>>,
-    pub(crate) down: for<'a> fn(&'a DatabaseConnection, MigrationLock, u32) -> DownFuture<'a>,
-    pub(crate) status: for<'a> fn(&'a DatabaseConnection) -> OpFuture<'a, Vec<MigrationState>>,
-    pub(crate) fresh:
-        for<'a> fn(&'a DatabaseConnection, MigrationLock) -> OpFuture<'a, Vec<String>>,
+/// `SeaOrmPlugin::migrate` 登记的迁移执行器：支持静态泛型 `MigratorTrait`（具名连接）与运行期聚合 `CombinedMigrator`（主连接）。
+#[derive(Clone)]
+pub(crate) enum MigrationOps {
+    Static {
+        up: for<'a> fn(&'a DatabaseConnection, MigrationLock, Option<u32>) -> OpFuture<'a, Vec<String>>,
+        down: for<'a> fn(&'a DatabaseConnection, MigrationLock, u32) -> DownFuture<'a>,
+        status: for<'a> fn(&'a DatabaseConnection) -> OpFuture<'a, Vec<MigrationState>>,
+        fresh: for<'a> fn(&'a DatabaseConnection, MigrationLock) -> OpFuture<'a, Vec<String>>,
+    },
+    Combined(CombinedMigrator),
 }
 
 impl MigrationOps {
     pub(crate) fn of<M: MigratorTrait + 'static>() -> Self {
-        Self {
+        Self::Static {
             up: up::<M>,
             down: down::<M>,
             status: status::<M>,
             fresh: fresh::<M>,
         }
     }
+
+    pub(crate) fn combined(migrator: CombinedMigrator) -> Self {
+        Self::Combined(migrator)
+    }
+
+    pub(crate) async fn run_up(
+        &self,
+        db: &DatabaseConnection,
+        lock: MigrationLock,
+        steps: Option<u32>,
+    ) -> Result<Vec<String>, DbErr> {
+        match self {
+            Self::Static { up, .. } => up(db, lock, steps).await,
+            Self::Combined(m) => SerializedMigration::begin(db, lock).await?.apply_self(m, steps).await,
+        }
+    }
+
+    pub(crate) async fn run_down(
+        &self,
+        db: &DatabaseConnection,
+        lock: MigrationLock,
+        steps: u32,
+    ) -> Result<Vec<String>, RollbackError> {
+        match self {
+            Self::Static { down, .. } => down(db, lock, steps).await,
+            Self::Combined(m) => down_self(m, db, lock, steps).await,
+        }
+    }
+
+    pub(crate) async fn run_status(
+        &self,
+        db: &DatabaseConnection,
+    ) -> Result<Vec<MigrationState>, DbErr> {
+        match self {
+            Self::Static { status, .. } => status(db).await,
+            Self::Combined(m) => status_self(m, db).await,
+        }
+    }
+
+    pub(crate) async fn run_fresh(
+        &self,
+        db: &DatabaseConnection,
+        lock: MigrationLock,
+    ) -> Result<Vec<String>, DbErr> {
+        match self {
+            Self::Static { fresh, .. } => fresh(db, lock).await,
+            Self::Combined(m) => SerializedMigration::begin(db, lock).await?.fresh_self(m).await,
+        }
+    }
+}
+
+async fn down_self(
+    migrator: &CombinedMigrator,
+    db: &DatabaseConnection,
+    lock: MigrationLock,
+    steps: u32,
+) -> Result<Vec<String>, RollbackError> {
+    let migration = SerializedMigration::begin(db, lock)
+        .await
+        .map_err(RollbackError::before_rollback)?;
+    let interrupted = match migration.roll_back_self(migrator, steps).await {
+        Ok(names) => return Ok(names),
+        Err(interrupted) => interrupted,
+    };
+    let states = status_self(migrator, db).await;
+    if let Err(error) = &states {
+        crate::seaorm::connection::cause::warn(
+            "migration status read failed after a rollback error",
+            error,
+        );
+    }
+    let (rolled_back, state_unknown) = left_rolled_back(interrupted.planned, states.ok());
+    Err(RollbackError {
+        migration: interrupted.migration,
+        rolled_back,
+        state_unknown,
+        error: interrupted.error,
+    })
+}
+
+async fn status_self(
+    migrator: &CombinedMigrator,
+    db: &DatabaseConnection,
+) -> Result<Vec<MigrationState>, DbErr> {
+    Ok(migrator
+        .get_migration_with_status_read_only(db)
+        .await?
+        .into_iter()
+        .map(|migration| MigrationState {
+            name: migration.name().to_owned(),
+            applied: migration.status() == MigrationStatus::Applied,
+        })
+        .collect())
 }
 
 fn fresh<M: MigratorTrait + 'static>(
@@ -150,21 +244,25 @@ impl SeaOrmMigrations {
     /// # Errors
     /// 查询失败，或数据库记录了 `migrations()` 里没有的迁移时返回错误。
     pub async fn status(&self) -> Result<Vec<MigrationState>, DbErr> {
-        (self.ops.status)(&self.connection).await
+        self.ops.run_status(&self.connection).await
     }
 
     /// 执行最早的 `steps` 个待执行迁移（`None` 为全部），返回本次执行的迁移名。
     /// # Errors
     /// 取锁、迁移或提交失败时返回错误，事务回滚。
     pub async fn up(&self, steps: Option<u32>) -> Result<Vec<String>, DbErr> {
-        (self.ops.up)(&self.connection, self.lock.clone(), steps).await
+        self.ops
+            .run_up(&self.connection, self.lock.clone(), steps)
+            .await
     }
 
     /// 从最近执行的迁移开始回滚 `steps` 个，返回本次回滚的迁移名，最近的在前。迁移要自己实现 `MigrationTrait::down`。
     /// # Errors
     /// 取锁、回滚或提交失败时返回 [`RollbackError`]，它指出失败的迁移与数据库里已经回滚的迁移。
     pub async fn down(&self, steps: u32) -> Result<Vec<String>, RollbackError> {
-        (self.ops.down)(&self.connection, self.lock.clone(), steps).await
+        self.ops
+            .run_down(&self.connection, self.lock.clone(), steps)
+            .await
     }
 
     /// 回滚全部已执行的迁移，即步数取全部的 [`Self::down`]；之后再调用 [`Self::up`] 就是 `migrate refresh`。
@@ -178,7 +276,7 @@ impl SeaOrmMigrations {
     /// # Errors
     /// 取锁、删表、迁移或提交失败时返回错误。PostgreSQL 与 SQLite 整体回滚；MySQL 与 TiDB 的 DDL 隐式提交，已删的表不恢复。
     pub async fn fresh(&self) -> Result<Vec<String>, DbErr> {
-        (self.ops.fresh)(&self.connection, self.lock.clone()).await
+        self.ops.run_fresh(&self.connection, self.lock.clone()).await
     }
 }
 

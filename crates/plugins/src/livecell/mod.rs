@@ -48,6 +48,11 @@ mod config;
 mod ctx;
 mod error_response;
 #[cfg(feature = "livecell-fly")]
+mod cron_ops;
+#[cfg(feature = "livecell-fly")]
+#[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
+pub use cron_ops::{CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource};
+#[cfg(feature = "livecell-fly")]
 mod fly;
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]

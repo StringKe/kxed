@@ -72,6 +72,11 @@ pub(super) fn apps_key(prefix: &str) -> String {
     format!("{prefix}:apps")
 }
 
+/// 独立于单用户槽位的全局有授权用户集合键：`<prefix>:grant_users`，所有 `SADD`/`SREM`/`SSCAN` 单独执行，绝不并入单用户多键 Lua，防止 Redis Cluster `CROSSSLOT`。
+pub(super) fn grant_users_key(prefix: &str) -> String {
+    format!("{prefix}:grant_users")
+}
+
 pub(super) fn grants_key(prefix: &str, user_id: &str, tenant_id: &str) -> String {
     format!(
         "{prefix}:{{user:{}}}:grants:{tenant_id}",

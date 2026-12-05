@@ -279,6 +279,9 @@ impl App {
         ) {
             report.hints.push(hint);
         }
+        if let Some(hint) = plugin_checks::mesh_trusted_proxy_hint(repository, &registered) {
+            report.hints.push(hint);
+        }
         report.push_unique(self.plugin_errors(parts, registered));
         report.push_unique(self.logging_error());
         report.cluster_consistent = cluster_fingerprints(repository);

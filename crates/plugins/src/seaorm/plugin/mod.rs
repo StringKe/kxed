@@ -32,11 +32,33 @@ pub struct SeaOrmPlugin {
     pub(super) named: Named,
     pub(crate) named_ops: NamedOps,
     #[cfg(feature = "seaorm-migration")]
-    pub(super) migration: Option<(
-        crate::seaorm::MigrationLock,
-        crate::seaorm::migration::MigrationOps,
-    )>,
+    pub(super) migration: Option<MigrationRegistration>,
     pub(crate) seeders: Vec<crate::seaorm::seed::Registered>,
+}
+
+#[cfg(feature = "seaorm-migration")]
+#[derive(Clone)]
+pub(super) struct MigrationRegistration {
+    pub(super) lock: crate::seaorm::MigrationLock,
+    pub(super) app: Option<crate::seaorm::migration::AppMigrationsFn>,
+    pub(super) table_name: Option<fn() -> sea_orm::DynIden>,
+    pub(super) include_plugins: bool,
+}
+
+#[cfg(feature = "seaorm-migration")]
+impl MigrationRegistration {
+    pub(super) fn resolve(
+        &self,
+        probe: &kxed_core::plugin::ProcessLocalProbe,
+    ) -> crate::seaorm::migration::MigrationOps {
+        let combined = crate::seaorm::migration::CombinedMigrator::from_probe(
+            probe,
+            self.app,
+            self.table_name,
+            self.include_plugins,
+        );
+        crate::seaorm::migration::MigrationOps::combined(combined)
+    }
 }
 
 impl SeaOrmPlugin {
@@ -45,14 +67,47 @@ impl SeaOrmPlugin {
         Self::default()
     }
 
-    /// 登记主连接启动迁移：服务进程在发布 [`DatabaseConnection`] 前按 `lock` 串行执行 `M` 的待执行迁移，命令进程仅发布 [`crate::seaorm::SeaOrmMigrations`] 供 `migrate` 命令使用。
+    /// 登记主连接启动迁移：自动聚合已注册官方插件声明的 [`crate::seaorm::PluginMigrations`]（按优先级排序去重）与应用 `M` 的迁移；
+    /// 服务进程在发布 [`DatabaseConnection`] 前按 `lock` 串行执行，命令进程发布 [`crate::seaorm::SeaOrmMigrations`] 供 `migrate` 命令使用。
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
     pub fn migrate<M: sea_orm_migration::MigratorTrait + 'static>(
         mut self,
         lock: crate::seaorm::MigrationLock,
     ) -> Self {
-        self.migration = Some((lock, crate::seaorm::migration::MigrationOps::of::<M>()));
+        let include_plugins = self
+            .migration
+            .as_ref()
+            .is_none_or(|reg| reg.include_plugins);
+        self.migration = Some(MigrationRegistration {
+            lock,
+            app: Some(M::migrations),
+            table_name: Some(M::migration_table_name),
+            include_plugins,
+        });
+        self
+    }
+
+    /// 仅按已注册插件声明自动执行迁移，无需应用手写空 `Migrator`。
+    #[cfg(feature = "seaorm-migration")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
+    pub fn with_auto_migrate(mut self, lock: crate::seaorm::MigrationLock) -> Self {
+        self.migration = Some(MigrationRegistration {
+            lock,
+            app: None,
+            table_name: None,
+            include_plugins: true,
+        });
+        self
+    }
+
+    /// 禁用插件迁移自动聚合（逃生舱：仅执行 `migrate::<M>` 显式传入的迁移列表）。
+    #[cfg(feature = "seaorm-migration")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
+    pub fn without_plugin_migrations(mut self) -> Self {
+        if let Some(reg) = &mut self.migration {
+            reg.include_plugins = false;
+        }
         self
     }
 
@@ -69,9 +124,13 @@ impl SeaOrmPlugin {
         &self,
         ctx: &PluginRun,
         connection: Arc<DatabaseConnection>,
+        #[cfg(feature = "seaorm-migration")] resolved_ops: Option<(
+            crate::seaorm::MigrationLock,
+            crate::seaorm::migration::MigrationOps,
+        )>,
     ) -> PluginResult<Arc<DatabaseConnection>> {
         #[cfg(feature = "seaorm-migration")]
-        if let Some((lock, ops)) = self.migration.clone() {
+        if let Some((lock, ops)) = resolved_ops {
             ctx.provide(crate::seaorm::SeaOrmMigrations::new(
                 connection.clone(),
                 lock,

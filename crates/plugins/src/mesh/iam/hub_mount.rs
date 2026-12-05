@@ -98,6 +98,12 @@ impl IamHubMount {
             #[cfg(feature = "mesh-iam-sql")]
             HubMountMode::Sql => {
                 declaration.after::<crate::seaorm::SeaOrmPlugin>();
+                #[cfg(feature = "seaorm-migration")]
+                declaration.publish(crate::seaorm::PluginMigrations::new(
+                    "mesh_iam",
+                    crate::seaorm::PRIORITY_PLUGIN,
+                    crate::mesh::iam::iam_migrations,
+                ));
             }
             #[cfg(feature = "mesh-iam-redis")]
             HubMountMode::Redis => {

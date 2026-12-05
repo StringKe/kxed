@@ -54,6 +54,17 @@ impl FeaturesPlugin {
 impl Plugin for FeaturesPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
         dependencies.require::<SeaOrmPlugin>();
+        #[cfg(feature = "seaorm-migration")]
+        {
+            dependencies.publish(crate::seaorm::PluginMigrations::new(
+                "features",
+                crate::seaorm::PRIORITY_PLUGIN,
+                Self::migrations,
+            ));
+            if self.audit_log {
+                dependencies.publish(crate::seaorm::PluginMigrations::audit("features"));
+            }
+        }
     }
 
     /// 预检对没有任何取值的 section 不做校验，这里读一次才与 start 同结论。

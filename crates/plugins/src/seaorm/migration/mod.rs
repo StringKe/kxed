@@ -2,19 +2,22 @@
 
 mod fresh;
 mod ops;
+mod plan;
 mod rollback;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod tests;
 
 pub(crate) use ops::MigrationOps;
 pub use ops::{MigrationState, SeaOrmMigrations};
+pub(crate) use plan::{AppMigrationsFn, CombinedMigrator};
+pub use plan::{PluginMigrations, PRIORITY_ACCOUNTS, PRIORITY_AUDIT, PRIORITY_PLUGIN};
 pub use rollback::RollbackError;
 
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
     SqliteTransactionMode, Statement, TransactionOptions, TransactionTrait,
 };
-use sea_orm_migration::{MigrationStatus, MigratorTrait};
+use sea_orm_migration::{MigrationStatus, MigratorTrait, MigratorTraitSelf};
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -157,11 +160,40 @@ impl SerializedMigration {
         Ok(take(planned, steps))
     }
 
+    /// 运行期聚合迁移器的串行 `up`，语义与 [`Self::apply`] 一致。
+    pub(crate) async fn apply_self<M: MigratorTraitSelf>(
+        self,
+        migrator: &M,
+        steps: Option<u32>,
+    ) -> Result<Vec<String>, DbErr> {
+        let planned = match self.planned_self(migrator, MigrationStatus::Pending).await {
+            Ok(names) => names,
+            Err(error) => return Err(self.give_up(error).await),
+        };
+        let migrated = migrator.up(&self.transaction, steps).await;
+        self.finish(migrated).await?;
+        Ok(take(planned, steps))
+    }
+
     async fn planned<M: MigratorTrait>(
         &self,
         status: MigrationStatus,
     ) -> Result<Vec<String>, DbErr> {
         Ok(M::get_migration_with_status(&self.transaction)
+            .await?
+            .into_iter()
+            .filter(|migration| migration.status() == status)
+            .map(|migration| migration.name().to_owned())
+            .collect())
+    }
+
+    pub(super) async fn planned_self<M: MigratorTraitSelf>(
+        &self,
+        migrator: &M,
+        status: MigrationStatus,
+    ) -> Result<Vec<String>, DbErr> {
+        Ok(migrator
+            .get_migration_with_status(&self.transaction)
             .await?
             .into_iter()
             .filter(|migration| migration.status() == status)

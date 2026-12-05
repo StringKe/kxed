@@ -78,7 +78,11 @@ async fn a_missing_audit_table_fails_the_start() {
     let lock = MigrationLock::new("kxed-settings-bare-tests");
     let booted = PluginHarness::new()
         .config_override("database.url", &db.url)
-        .plugin(SeaOrmPlugin::new().migrate::<WithoutAuditLog>(lock))
+        .plugin(
+            SeaOrmPlugin::new()
+                .migrate::<WithoutAuditLog>(lock)
+                .without_plugin_migrations(),
+        )
         .plugin(SettingsPlugin::new().with_audit_log())
         .boot()
         .await;

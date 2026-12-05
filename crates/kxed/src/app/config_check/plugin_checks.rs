@@ -33,3 +33,45 @@ pub(super) fn errors(
 ) -> Vec<String> {
     Vec::new()
 }
+
+/// `mesh.enabled = true` 时 `mesh.allow_ips` 与 `mesh.require_tls` 依赖 `SecurityPlugin` 还原客户端 IP 与协议；
+/// 缺少 `SecurityPlugin` 或 `security.trusted_proxy.policy` 仍为 `unset` 时给出非阻断提示。
+#[cfg(feature = "mesh")]
+pub(super) fn mesh_trusted_proxy_hint(
+    repository: &ConfigRepository,
+    registered: &[PluginId],
+) -> Option<String> {
+    if !registered.contains(&PluginId::of::<kxed_plugins::mesh::MeshPlugin>()) {
+        return None;
+    }
+    let mesh = repository.config::<kxed_plugins::mesh::MeshConfig>().ok()?;
+    if !mesh.enabled {
+        return None;
+    }
+    let trusted_proxy_configured = {
+        #[cfg(feature = "security")]
+        {
+            use crate::plugins::security::{SecurityConfig, SecurityPlugin, TrustedProxyPolicy};
+            registered.contains(&PluginId::of::<SecurityPlugin>())
+                && repository
+                    .config::<SecurityConfig>()
+                    .ok()
+                    .is_some_and(|cfg| cfg.trusted_proxy.policy != TrustedProxyPolicy::Unset)
+        }
+        #[cfg(not(feature = "security"))]
+        {
+            false
+        }
+    };
+    (!trusted_proxy_configured).then(|| {
+        "mesh.enabled is true without a configured security.trusted_proxy.policy: behind a reverse proxy mesh.allow_ips and mesh.require_tls cannot verify forwarded client IPs or HTTPS; register SecurityPlugin and set security.trusted_proxy.policy to \"forwarded_headers\" (with cidrs) or \"peer\" when peers connect directly".to_owned()
+    })
+}
+
+#[cfg(not(feature = "mesh"))]
+pub(super) fn mesh_trusted_proxy_hint(
+    _repository: &ConfigRepository,
+    _registered: &[PluginId],
+) -> Option<String> {
+    None
+}

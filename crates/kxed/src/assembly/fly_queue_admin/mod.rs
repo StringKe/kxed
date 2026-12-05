@@ -5,9 +5,10 @@ use kxed_core::CallFailure;
 use kxed_livecell::fly::ops::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
 use kxed_livecell::fly::sdui::{ComponentFuture, WarnWindow};
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
+use kxed_plugins::livecell::{CronAdmin, CronSchedulePageView, CronScheduleView};
 use kxed_runtime::task::{
-    DeadLetterCursor, DeadLetterQuery, QueueControlError, QueueState, TaskBacklog,
-    TaskControlError, TaskService,
+    CronReadError, CronScheduleId, CronTriggerError, DeadLetterCursor, DeadLetterQuery,
+    QueueControlError, QueueState, TaskBacklog, TaskControlError, TaskService,
 };
 use std::sync::{Arc, LazyLock};
 
@@ -23,8 +24,12 @@ impl Plugin for FlyQueueAdminPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let service = ctx.require_state::<TaskService>()?;
-        let admin: Arc<dyn QueueAdmin> = Arc::new(TaskQueueAdmin { service });
-        ctx.provide(admin)?;
+        let queue_admin: Arc<dyn QueueAdmin> = Arc::new(TaskQueueAdmin {
+            service: service.clone(),
+        });
+        let cron_admin: Arc<dyn CronAdmin> = Arc::new(TaskQueueAdmin { service });
+        ctx.provide(queue_admin)?;
+        ctx.provide(cron_admin)?;
         Ok(())
     }
 }
@@ -100,6 +105,80 @@ impl QueueAdmin for TaskQueueAdmin {
     fn purge<'a>(&'a self, ids: &'a [String]) -> ComponentFuture<'a, Result<u64, ResourceError>> {
         let ids = ids.iter().map(String::as_str);
         Box::pin(async move { self.service.purge_dead(ids).await.map_err(control_error) })
+    }
+}
+
+impl CronAdmin for TaskQueueAdmin {
+    fn schedules<'a>(
+        &'a self,
+        task: Option<&'a str>,
+        after: Option<&'a str>,
+        limit: usize,
+    ) -> ComponentFuture<'a, Result<CronSchedulePageView, ResourceError>> {
+        Box::pin(async move {
+            let after = after
+                .map(str::parse::<CronScheduleId>)
+                .transpose()
+                .map_err(|_| ResourceError::operation(ResourceErrorKind::Invalid))?;
+            let page = self
+                .service
+                .cron_schedule_page(task, after, limit)
+                .await
+                .map_err(cron_read_error)?;
+            let rows = page
+                .rows
+                .into_iter()
+                .map(|row| CronScheduleView {
+                    id: row.info.id.to_string(),
+                    name: row.info.name.unwrap_or_else(|| row.task.clone()),
+                    task: row.task,
+                    expression: row.info.expression,
+                    misfire: "default".to_owned(),
+                    overlap: "default".to_owned(),
+                    declared: row.declared,
+                    next_fire_at: row.info.next_due,
+                })
+                .collect();
+            Ok(CronSchedulePageView {
+                rows,
+                next: page.next.map(|id| id.to_string()),
+            })
+        })
+    }
+
+    fn trigger<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> ComponentFuture<'a, Result<String, ResourceError>> {
+        Box::pin(async move {
+            let task_id = self
+                .service
+                .trigger_cron(id)
+                .await
+                .map_err(cron_trigger_error)?;
+            Ok(task_id.to_string())
+        })
+    }
+}
+
+fn cron_read_error(error: CronReadError) -> ResourceError {
+    match error {
+        CronReadError::InvalidLimit | CronReadError::UnknownTask(_) => {
+            ResourceError::operation(ResourceErrorKind::Invalid)
+        }
+        _ => failed("cron_read_storage"),
+    }
+}
+
+fn cron_trigger_error(error: CronTriggerError) -> ResourceError {
+    match error {
+        CronTriggerError::Lookup(kxed_runtime::task::CronLookupError::NotFound) => {
+            ResourceError::operation(ResourceErrorKind::NotFound)
+        }
+        CronTriggerError::Lookup(kxed_runtime::task::CronLookupError::InvalidId(_)) => {
+            ResourceError::operation(ResourceErrorKind::Invalid)
+        }
+        _ => failed("cron_trigger"),
     }
 }
 

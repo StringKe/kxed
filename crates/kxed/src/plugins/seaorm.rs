@@ -25,5 +25,6 @@ pub use kxed_plugins::seaorm::{
 #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
 pub use kxed_plugins::seaorm::{
     down_serialized, migrate_serialized, MigrationLock, MigrationState, NamedMigrations,
-    RollbackError, SeaOrmMigrations, SerializedMigration,
+    PluginMigrations, RollbackError, SeaOrmMigrations, SerializedMigration, PRIORITY_ACCOUNTS,
+    PRIORITY_AUDIT, PRIORITY_PLUGIN,
 };

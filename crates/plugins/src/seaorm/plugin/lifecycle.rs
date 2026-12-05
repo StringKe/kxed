@@ -93,9 +93,17 @@ impl Plugin for SeaOrmPlugin {
             }
         };
         #[cfg(feature = "seaorm-migration")]
-        if let Some((lock, ops)) = self.migration.clone() {
+        let resolved_migration = match &self.migration {
+            Some(reg) => match ctx.process_local_probe() {
+                Ok(probe) => Some((reg.lock.clone(), reg.resolve(&probe))),
+                Err(error) => return Err(self.abandon(&connection, rollback(), error).await),
+            },
+            None => None,
+        };
+        #[cfg(feature = "seaorm-migration")]
+        if let Some((lock, ops)) = resolved_migration.clone() {
             if !CommandProcess::is_active(&ctx.app_state()) {
-                if let Err(error) = (ops.up)(&connection, lock, None).await {
+                if let Err(error) = ops.run_up(&connection, lock, None).await {
                     cause::warn("database migration failed", &error);
                     let error = PluginError::message(format!("database migration failed: {error}"));
                     return Err(self.abandon(&connection, rollback(), error).await);
@@ -120,7 +128,14 @@ impl Plugin for SeaOrmPlugin {
             .and_then(|_| self.named_ops.provide(&ctx, &self.named))
             .and_then(|_| replica::install(&ctx, &config))
             .and_then(|_| ctx.provide(connection.clone()))
-            .and_then(|connection| self.provide_registered(&ctx, connection));
+            .and_then(|connection| {
+                self.provide_registered(
+                    &ctx,
+                    connection,
+                    #[cfg(feature = "seaorm-migration")]
+                    resolved_migration,
+                )
+            });
         let connection = match provided {
             Ok(connection) => connection,
             Err(error) => return Err(self.abandon(&connection, rollback(), error).await),

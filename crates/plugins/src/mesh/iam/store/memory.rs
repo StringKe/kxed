@@ -1,7 +1,7 @@
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::store::{
     compute_resolved_access, next_version, validate_grant, validate_manifest, validate_non_empty,
-    IamStore,
+    GrantFilter, GrantPage, IamStore,
 };
 use crate::mesh::iam::types::{AppGrant, AppManifest, ResolvedAccess};
 use futures_util::future::BoxFuture;
@@ -100,6 +100,46 @@ impl IamStore for MemoryIamStore {
         })
     }
 
+    fn list_grants(
+        &self,
+        filter: GrantFilter,
+        offset: u64,
+        limit: u64,
+    ) -> BoxFuture<'_, Result<GrantPage, IamError>> {
+        Box::pin(async move {
+            let state = self.state.read();
+            let matched: Vec<AppGrant> = state
+                .grants
+                .values()
+                .filter(|grant| filter.matches(grant))
+                .cloned()
+                .collect();
+            let total = u64::try_from(matched.len()).unwrap_or(u64::MAX);
+            let start = usize::try_from(offset).unwrap_or(usize::MAX);
+            let take = usize::try_from(limit).unwrap_or(usize::MAX);
+            let items = matched.into_iter().skip(start).take(take).collect();
+            Ok(GrantPage { items, total })
+        })
+    }
+
+    fn get_grant(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+        app_slug: &str,
+    ) -> BoxFuture<'_, Result<Option<AppGrant>, IamError>> {
+        let user_id = user_id.to_owned();
+        let tenant_id = tenant_id.to_owned();
+        let app_slug = app_slug.to_owned();
+        Box::pin(async move {
+            validate_non_empty("user_id", &user_id)?;
+            validate_non_empty("tenant_id", &tenant_id)?;
+            validate_non_empty("app_slug", &app_slug)?;
+            let state = self.state.read();
+            Ok(state.grants.get(&(user_id, tenant_id, app_slug)).cloned())
+        })
+    }
+
     fn resolve_access(
         &self,
         user_id: &str,
@@ -133,6 +173,15 @@ impl IamStore for MemoryIamStore {
             let mut state = self.state.write();
             state.apps.insert(manifest.app_slug.clone(), manifest);
             Ok(())
+        })
+    }
+
+    fn remove_app(&self, app_slug: &str) -> BoxFuture<'_, Result<bool, IamError>> {
+        let app_slug = app_slug.to_owned();
+        Box::pin(async move {
+            validate_non_empty("app_slug", &app_slug)?;
+            let mut state = self.state.write();
+            Ok(state.apps.remove(&app_slug).is_some())
         })
     }
 

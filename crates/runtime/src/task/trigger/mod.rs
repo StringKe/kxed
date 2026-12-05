@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime};
 mod calendar;
 mod compiled;
 mod crontab;
+mod dsl;
 mod engine;
 mod policy;
 #[cfg(test)]

@@ -101,6 +101,12 @@ impl Plugin for I18nPlugin {
         if self.database_overrides {
             declaration.require::<SeaOrmPlugin>();
             declaration.after::<EventPlugin>();
+            #[cfg(feature = "seaorm-migration")]
+            declaration.publish(crate::seaorm::PluginMigrations::new(
+                "i18n",
+                crate::seaorm::PRIORITY_PLUGIN,
+                Self::migrations,
+            ));
         }
     }
 

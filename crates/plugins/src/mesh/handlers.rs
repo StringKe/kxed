@@ -1,9 +1,10 @@
 use crate::mesh::error::RemoteError;
+use crate::mesh::plugin::MeshPlugin;
 use crate::mesh::protocol::{decode_payload, encode_payload};
 use crate::mesh::stream::MeshStream;
 use crate::mesh::types::MeshCaller;
 use futures_util::future::BoxFuture;
-use kxed_core::AppErr;
+use kxed_core::{AppCtx, AppErr};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -109,5 +110,70 @@ impl MeshHandlers {
 
     pub(crate) fn get_stream(&self, method: &str) -> Option<StreamHandlerFn> {
         self.streams.get(method).cloned()
+    }
+}
+
+impl MeshPlugin {
+    /// 注册带 [`AppCtx`] 注入的同步 RPC 处理器，签名与 HTTP/Procedure 保持一致。
+    #[must_use]
+    pub fn with_call_handler_ctx<Req, Resp, F, Fut>(
+        mut self,
+        method: impl Into<String>,
+        handler: F,
+    ) -> Self
+    where
+        Req: DeserializeOwned + Send + 'static,
+        Resp: Serialize + Send + 'static,
+        F: Fn(AppCtx, MeshCaller, Req) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<Resp, AppErr>> + Send + 'static,
+    {
+        self.handlers
+            .insert_call(method, move |caller: MeshCaller, req: Req| {
+                let ctx = caller.ctx().clone();
+                handler(ctx, caller, req)
+            });
+        self
+    }
+
+    /// 注册带 [`AppCtx`] 注入的异步通知处理器。
+    #[must_use]
+    pub fn with_notify_handler_ctx<Evt, F, Fut>(
+        mut self,
+        topic: impl Into<String>,
+        handler: F,
+    ) -> Self
+    where
+        Evt: DeserializeOwned + Send + 'static,
+        F: Fn(AppCtx, MeshCaller, Evt) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), AppErr>> + Send + 'static,
+    {
+        self.handlers
+            .insert_notify(topic, move |caller: MeshCaller, evt: Evt| {
+                let ctx = caller.ctx().clone();
+                handler(ctx, caller, evt)
+            });
+        self
+    }
+
+    /// 注册带 [`AppCtx`] 注入的双向实时流处理器。
+    #[must_use]
+    pub fn with_stream_handler_ctx<Req, F, Fut>(
+        mut self,
+        method: impl Into<String>,
+        handler: F,
+    ) -> Self
+    where
+        Req: DeserializeOwned + Send + 'static,
+        F: Fn(AppCtx, MeshCaller, Req, MeshStream) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<(), AppErr>> + Send + 'static,
+    {
+        self.handlers.insert_stream(
+            method,
+            move |caller: MeshCaller, req: Req, stream: MeshStream| {
+                let ctx = caller.ctx().clone();
+                handler(ctx, caller, req, stream)
+            },
+        );
+        self
     }
 }

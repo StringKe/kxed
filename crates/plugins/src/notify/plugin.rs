@@ -53,6 +53,12 @@ impl Plugin for NotifyPlugin {
         dependencies
             .require::<SeaOrmPlugin>()
             .provide_capability::<NotifyCapability>();
+        #[cfg(feature = "seaorm-migration")]
+        dependencies.publish(crate::seaorm::PluginMigrations::new(
+            "notify",
+            crate::seaorm::PRIORITY_PLUGIN,
+            NotifyStore::migrations,
+        ));
         self.channels.declare(dependencies);
     }
 

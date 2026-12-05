@@ -2,7 +2,7 @@
 
 use super::SerializedMigration;
 use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, Statement};
-use sea_orm_migration::MigratorTrait;
+use sea_orm_migration::{MigratorTrait, MigratorTraitSelf};
 
 /// 框架自己建的表（Task、Cron、session、认证记录）都以它开头且表名不可配置，`fresh` 靠它认出不该删的表。
 const FRAMEWORK_PREFIX: &str = "kxed_";
@@ -28,6 +28,17 @@ impl SerializedMigration {
             return Err(self.give_up(error).await);
         }
         self.apply::<M>(None).await
+    }
+
+    /// 运行期聚合迁移器的 `fresh`。
+    pub(crate) async fn fresh_self<M: MigratorTraitSelf>(
+        self,
+        migrator: &M,
+    ) -> Result<Vec<String>, DbErr> {
+        if let Err(error) = drop_application_objects(&self.transaction).await {
+            return Err(self.give_up(error).await);
+        }
+        self.apply_self(migrator, None).await
     }
 }
 

@@ -87,7 +87,7 @@ impl NamedOps {
     pub(crate) async fn migrate(&self, named: &Named) -> PluginResult {
         for (name, (lock, ops)) in &self.migrations {
             let connection = named.shared(name)?;
-            if let Err(error) = (ops.up)(&connection, lock.clone(), None).await {
+            if let Err(error) = ops.run_up(&connection, lock.clone(), None).await {
                 cause::warn("named database migration failed", &error);
                 return Err(PluginError::message(format!(
                     "named database `{name}` migration failed: {error}"
@@ -103,7 +103,7 @@ impl NamedOps {
             let mut migrations = BTreeMap::new();
             for (name, (lock, ops)) in &self.migrations {
                 let connection = named.shared(name)?;
-                let registered = SeaOrmMigrations::new(connection, lock.clone(), *ops);
+                let registered = SeaOrmMigrations::new(connection, lock.clone(), ops.clone());
                 migrations.insert(name.clone(), Arc::new(registered));
             }
             ctx.provide(NamedMigrations(migrations))?;

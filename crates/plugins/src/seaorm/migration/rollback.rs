@@ -2,7 +2,7 @@
 
 use super::{take, SerializedMigration};
 use sea_orm::DbErr;
-use sea_orm_migration::{MigrationStatus, MigratorTrait};
+use sea_orm_migration::{MigrationStatus, MigratorTrait, MigratorTraitSelf};
 use std::fmt::{Display, Formatter};
 
 /// `MigrationTrait::down` 缺省实现返回的文案。sea-orm-migration 没有给它单独的错误类型，只能按文本认。
@@ -84,6 +84,44 @@ impl SerializedMigration {
         let mut failed = None;
         for name in &planned {
             if let Err(error) = M::down(&self.transaction, Some(1)).await {
+                failed = Some((name.clone(), error));
+                break;
+            }
+        }
+        let (migration, error) = match failed {
+            Some((name, error)) => (Some(name), self.give_up(error).await),
+            None => match self.finish(Ok(())).await {
+                Ok(()) => return Ok(planned),
+                Err(error) => (None, error),
+            },
+        };
+        Err(Interrupted {
+            planned,
+            migration,
+            error,
+        })
+    }
+
+    /// 运行期聚合迁移器的逐个回滚，语义与 [`Self::roll_back`] 一致。
+    pub(crate) async fn roll_back_self<M: MigratorTraitSelf>(
+        self,
+        migrator: &M,
+        steps: u32,
+    ) -> Result<Vec<String>, Interrupted> {
+        let planned = match self.planned_self(migrator, MigrationStatus::Applied).await {
+            Ok(names) => take(names.into_iter().rev().collect(), Some(steps)),
+            Err(error) => {
+                let error = self.give_up(error).await;
+                return Err(Interrupted {
+                    planned: Vec::new(),
+                    migration: None,
+                    error,
+                });
+            }
+        };
+        let mut failed = None;
+        for name in &planned {
+            if let Err(error) = migrator.down(&self.transaction, Some(1)).await {
                 failed = Some((name.clone(), error));
                 break;
             }

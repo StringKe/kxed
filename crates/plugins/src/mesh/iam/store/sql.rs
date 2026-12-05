@@ -4,8 +4,8 @@ use crate::mesh::iam::store::schema::{
     IAM_GRANTS_TABLE,
 };
 use crate::mesh::iam::store::{
-    compute_resolved_access, next_version, validate_grant, validate_manifest, validate_non_empty,
-    IamStore,
+    compute_resolved_access, next_version, sql_query, validate_grant, validate_manifest,
+    validate_non_empty, GrantFilter, GrantPage, IamStore,
 };
 use crate::mesh::iam::types::{AppGrant, AppManifest, ResolvedAccess};
 use futures_util::future::BoxFuture;
@@ -222,6 +222,25 @@ impl IamStore for SqlIamStore {
         })
     }
 
+    fn list_grants(
+        &self,
+        filter: GrantFilter,
+        offset: u64,
+        limit: u64,
+    ) -> BoxFuture<'_, Result<GrantPage, IamError>> {
+        Box::pin(async move { sql_query::list_grants(&self.db, filter, offset, limit).await })
+    }
+
+    fn get_grant(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+        app_slug: &str,
+    ) -> BoxFuture<'_, Result<Option<AppGrant>, IamError>> {
+        let (u, t, a) = (user_id.to_owned(), tenant_id.to_owned(), app_slug.to_owned());
+        Box::pin(async move { sql_query::get_grant(&self.db, &u, &t, &a).await })
+    }
+
     fn resolve_access(
         &self,
         user_id: &str,
@@ -312,6 +331,11 @@ impl IamStore for SqlIamStore {
             txn.commit().await.map_err(db_err("register_app commit"))?;
             Ok(())
         })
+    }
+
+    fn remove_app(&self, app_slug: &str) -> BoxFuture<'_, Result<bool, IamError>> {
+        let app_slug = app_slug.to_owned();
+        Box::pin(async move { sql_query::remove_app(&self.db, &app_slug).await })
     }
 
     fn list_apps(&self) -> BoxFuture<'_, Result<Vec<AppManifest>, IamError>> {

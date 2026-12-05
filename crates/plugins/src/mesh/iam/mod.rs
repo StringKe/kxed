@@ -2,6 +2,9 @@
 
 pub mod ctx;
 pub mod error;
+#[cfg(feature = "livecell-fly")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "mesh-iam", feature = "livecell-fly"))))]
+pub mod fly;
 pub mod hub;
 pub(crate) mod hub_mount;
 pub mod spoke;
@@ -27,12 +30,15 @@ pub const DEFAULT_MAX_CACHE_ENTRIES: u64 = 10_000;
 
 pub use ctx::AppCtxMeshIam;
 pub use error::IamError;
+#[cfg(feature = "livecell-fly")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "mesh-iam", feature = "livecell-fly"))))]
+pub use fly::{IamAppsResource, IamGrantsResource};
 pub use hub::MeshIamHub;
 pub use spoke::MeshIamSpoke;
 #[cfg(feature = "mesh-iam-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam-sql")))]
 pub use store::{iam_migrations, SqlIamStore, IAM_APPS_TABLE, IAM_GRANTS_TABLE};
-pub use store::{IamStore, MemoryIamStore};
+pub use store::{GrantFilter, GrantPage, IamStore, MemoryIamStore};
 #[cfg(feature = "mesh-iam-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam-redis")))]
 pub use store::{RedisIamStore, DEFAULT_REDIS_PREFIX};

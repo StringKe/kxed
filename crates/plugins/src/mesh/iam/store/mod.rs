@@ -5,6 +5,8 @@ mod redis;
 mod schema;
 #[cfg(feature = "mesh-iam-sql")]
 mod sql;
+#[cfg(feature = "mesh-iam-sql")]
+mod sql_query;
 
 pub use memory::MemoryIamStore;
 #[cfg(feature = "mesh-iam-redis")]
@@ -23,6 +25,53 @@ use crate::mesh::iam::types::{
 };
 use futures_util::future::BoxFuture;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// 授权分页查询过滤条件（全部字段为可选 `AND` 组合）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GrantFilter {
+    pub user_id: Option<String>,
+    pub tenant_id: Option<String>,
+    pub app_slug: Option<String>,
+    pub search: Option<String>,
+}
+
+impl GrantFilter {
+    pub(crate) fn matches(&self, grant: &AppGrant) -> bool {
+        if let Some(uid) = self.user_id.as_deref().filter(|s| !s.is_empty()) {
+            if grant.user_id != uid {
+                return false;
+            }
+        }
+        if let Some(tid) = self.tenant_id.as_deref().filter(|s| !s.is_empty()) {
+            if grant.tenant_id != tid {
+                return false;
+            }
+        }
+        if let Some(slug) = self.app_slug.as_deref().filter(|s| !s.is_empty()) {
+            if grant.app_slug != slug {
+                return false;
+            }
+        }
+        if let Some(q) = self.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let needle = q.to_ascii_lowercase();
+            let hit = grant.user_id.to_ascii_lowercase().contains(&needle)
+                || grant.tenant_id.to_ascii_lowercase().contains(&needle)
+                || grant.app_slug.to_ascii_lowercase().contains(&needle)
+                || grant.role.to_ascii_lowercase().contains(&needle);
+            if !hit {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// 授权分页查询结果。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GrantPage {
+    pub items: Vec<AppGrant>,
+    pub total: u64,
+}
 
 /// 跨应用统一身份与权限存储抽象，默认提供内存实现，可选启用 SQL 与 Redis/Valkey 后端。
 pub trait IamStore: Send + Sync {
@@ -47,6 +96,22 @@ pub trait IamStore: Send + Sync {
         tenant_id: &str,
     ) -> BoxFuture<'_, Result<Vec<AppGrant>, IamError>>;
 
+    /// 按过滤条件分页查询全部授权记录（按 `(user_id, tenant_id, app_slug)` 升序）。
+    fn list_grants(
+        &self,
+        filter: GrantFilter,
+        offset: u64,
+        limit: u64,
+    ) -> BoxFuture<'_, Result<GrantPage, IamError>>;
+
+    /// 按主键读取单条授权记录。
+    fn get_grant(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+        app_slug: &str,
+    ) -> BoxFuture<'_, Result<Option<AppGrant>, IamError>>;
+
     /// 解析主体在指定租户与目标应用下的最终权限及可进入的应用列表。
     fn resolve_access(
         &self,
@@ -57,6 +122,9 @@ pub trait IamStore: Send + Sync {
 
     /// 注册或更新子应用的应用清单与权限字典。
     fn register_app(&self, manifest: AppManifest) -> BoxFuture<'_, Result<(), IamError>>;
+
+    /// 移除已下线的子应用清单，返回是否存在并被删除。
+    fn remove_app(&self, app_slug: &str) -> BoxFuture<'_, Result<bool, IamError>>;
 
     /// 返回当前已注册的全部子应用清单（按 `app_slug` 排序）。
     fn list_apps(&self) -> BoxFuture<'_, Result<Vec<AppManifest>, IamError>>;

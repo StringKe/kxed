@@ -1,7 +1,7 @@
 use crate::mesh::client::MeshClient;
 use crate::mesh::error::MeshError;
 use crate::mesh::iam::error::IamError;
-use crate::mesh::iam::store::{IamStore, MemoryIamStore};
+use crate::mesh::iam::store::{GrantFilter, GrantPage, IamStore, MemoryIamStore};
 use crate::mesh::iam::types::{
     AppGrant, AppManifest, IamInvalidation, ResolvedAccess, WILDCARD_APP_SLUG,
 };
@@ -39,6 +39,31 @@ impl MeshIamHub {
     /// 查询所有已向总台注册的子应用清单（按 `app_slug` 排序）。
     pub async fn registered_apps(&self) -> Result<Vec<AppManifest>, IamError> {
         self.store.list_apps().await
+    }
+
+    /// 移除已下线的子应用清单。
+    pub async fn remove_app(&self, app_slug: &str) -> Result<bool, IamError> {
+        self.store.remove_app(app_slug).await
+    }
+
+    /// 按过滤条件分页查询全部授权记录。
+    pub async fn list_grants(
+        &self,
+        filter: GrantFilter,
+        offset: u64,
+        limit: u64,
+    ) -> Result<GrantPage, IamError> {
+        self.store.list_grants(filter, offset, limit).await
+    }
+
+    /// 按主键读取单条授权记录。
+    pub async fn get_grant(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+        app_slug: &str,
+    ) -> Result<Option<AppGrant>, IamError> {
+        self.store.get_grant(user_id, tenant_id, app_slug).await
     }
 
     /// 在总台本地解析主体对目标应用的最终权限与可进入应用列表。
@@ -101,6 +126,29 @@ impl MeshIamHub {
         let invalidation = IamInvalidation::for_user(user_id, "user_revoked");
         self.broadcast_invalidation(mesh, None, &invalidation).await;
         Ok(removed)
+    }
+
+    /// 仅向全部已注册在线子站广播指定用户的缓存失效（不删除授权），供改密/重置 2FA 等场景使用；Mesh 未启用时安全 no-op。
+    pub async fn broadcast_user_invalidation(
+        &self,
+        mesh: &MeshClient,
+        user_id: &str,
+        reason: &str,
+    ) {
+        let invalidation = IamInvalidation::for_user(user_id, reason);
+        self.broadcast_invalidation(mesh, None, &invalidation).await;
+    }
+
+    /// 仅向全部已注册在线子站广播指定用户在某租户下的缓存失效（不删除授权），供改角色/移出租户等场景使用；Mesh 未启用时安全 no-op。
+    pub async fn broadcast_user_tenant_invalidation(
+        &self,
+        mesh: &MeshClient,
+        user_id: &str,
+        tenant_id: &str,
+        reason: &str,
+    ) {
+        let invalidation = IamInvalidation::for_user_tenant(user_id, tenant_id, None, reason);
+        self.broadcast_invalidation(mesh, None, &invalidation).await;
     }
 
     async fn broadcast_invalidation(
