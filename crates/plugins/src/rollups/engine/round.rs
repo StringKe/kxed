@@ -301,6 +301,11 @@ fn resolve_effective_cutoff(
             }
         }
     }
+    if let Some(prev) = last_cutoff {
+        if cutoff < prev {
+            cutoff = prev;
+        }
+    }
     (cutoff, skipped)
 }
 

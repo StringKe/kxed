@@ -1,13 +1,13 @@
 use crate::task::{RetryPolicy, TaskId, MAX_RETRY_BACKOFF};
 use std::time::Duration;
 
-/// INV-30 反例：公开构造函数 `RetryPolicy::fixed` 允许任意 `Duration`，
-/// 传入 `Duration::MAX` 时 `RetryPolicy::delay` 在叠加 25% 抖动处发生 `Duration` 加法溢出并 panic。
+/// INV-30 回归护栏：即使对未经提交校验的 `RetryPolicy::fixed(2, Duration::MAX)` 直接调用 `delay`，
+/// 叠加抖动也采用饱和加法而不 panic。
 #[test]
-#[should_panic(expected = "overflow when adding durations")]
-fn inv30_poc_unvalidated_fixed_duration_max_delay_panics() {
+fn inv30_unvalidated_fixed_duration_max_delay_saturates_without_panic() {
     let policy = RetryPolicy::fixed(2, Duration::MAX);
-    let _ = policy.delay(TaskId::from_bytes([1; 16]), 1);
+    let delay = policy.delay(TaskId::from_bytes([1; 16]), 1);
+    assert_eq!(delay, Duration::MAX);
 }
 
 /// INV-30 有界验证：在通过提交校验的退避范围 `backoff <= MAX_RETRY_BACKOFF` 内，

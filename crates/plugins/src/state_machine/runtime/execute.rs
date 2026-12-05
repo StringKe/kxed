@@ -2,17 +2,15 @@ use crate::state_machine::core::{
     AfterTransitionEvent, EventKey, FireOptions, GuardCtx, StateKey, TransitionOutcome,
 };
 use crate::state_machine::runtime::{
-    run_hooks, BoundMachine, FinalizedCommit, PreparedCommit, TypedRecord,
+    run_hooks, with_timeout, BoundMachine, FinalizedCommit, PreparedCommit, TypedRecord,
 };
 use crate::state_machine::store::{
     now_unix_ms, CommitRequest, CommitResult, CreateResult, HistoryQuery, MachineRecord,
-    StoreError, TransitionRecord,
+    TransitionRecord,
 };
 use crate::state_machine::StateMachineError;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use std::future::Future;
-use std::time::Duration;
 
 impl<S, E, C> BoundMachine<S, E, C>
 where
@@ -77,7 +75,7 @@ where
             )
             .await?
             {
-                return self.outcome_from_replay(replayed);
+                return self.outcome_from_replay(replayed, &event);
             }
         }
         let current = self
@@ -161,6 +159,16 @@ where
         options: FireOptions<C>,
     ) -> Result<PreparedCommit<S, E, C>, StateMachineError> {
         let machine = self.definition.name();
+        if let Some(expected) = options.expected_version {
+            if expected != current.version {
+                return Err(StateMachineError::VersionConflict {
+                    machine: machine.to_owned(),
+                    entity_id: current.entity_id.clone(),
+                    expected,
+                    actual: current.version,
+                });
+            }
+        }
         let rule = self
             .definition
             .find_rule(&current.state, &event)
@@ -272,7 +280,7 @@ where
                 })
             }
             CommitResult::IdempotentReplay(replayed) => Ok(FinalizedCommit {
-                outcome: self.outcome_from_replay(replayed)?,
+                outcome: self.outcome_from_replay(replayed, &prepared.event)?,
                 hook_event: None,
             }),
             CommitResult::NotFound => Err(StateMachineError::NotFound {
@@ -291,7 +299,17 @@ where
     pub(super) fn outcome_from_replay(
         &self,
         record: TransitionRecord,
+        requested_event: &E,
     ) -> Result<TransitionOutcome<S, E, C>, StateMachineError> {
+        if record.event != requested_event.as_str() {
+            return Err(StateMachineError::IdempotencyConflict {
+                machine: record.machine,
+                entity_id: record.entity_id,
+                key: record.idempotency_key.unwrap_or_default(),
+                recorded_event: record.event,
+                requested_event: requested_event.as_str().to_owned(),
+            });
+        }
         let from =
             S::from_str(&record.from_state).ok_or_else(|| StateMachineError::UnknownState {
                 machine: record.machine.clone(),
@@ -321,13 +339,4 @@ where
             idempotent_replay: true,
         })
     }
-}
-
-async fn with_timeout<T, F>(duration: Duration, future: F) -> Result<T, StoreError>
-where
-    F: Future<Output = Result<T, StoreError>>,
-{
-    tokio::time::timeout(duration, future)
-        .await
-        .map_err(|_| StoreError::Unavailable("storage adapter operation timed out".to_owned()))?
 }

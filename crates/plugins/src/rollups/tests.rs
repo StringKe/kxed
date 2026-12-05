@@ -1,10 +1,10 @@
 use crate::rollups::{RollupsGuardMode, UnmarkedSourceWriteError, WatchedTableRule, WriteGuard};
 use std::collections::BTreeSet;
 
-/// INV-20 反例：`run_tick_at` 未约束 `cutoff >= last_cutoff`，传入早于已发布水位线的刻度会使全局 `published_at` 倒退。
+/// INV-20 回归护栏：`run_tick_at` 强制 `cutoff >= last_cutoff`，传入早于已发布水位线的刻度不会使 `published_at` 倒退。
 #[cfg(feature = "seaorm-sqlite")]
 #[tokio::test]
-async fn inv20_poc_run_tick_at_regresses_published_watermark() {
+async fn inv20_run_tick_at_never_regresses_published_watermark() {
     use crate::rollups::{
         sub_duration, RollupClock, RollupEngine, RollupStore, RollupsConfig, SnapshotBackend,
         SystemRollupClock,
@@ -34,17 +34,16 @@ async fn inv20_poc_run_tick_at_regresses_published_watermark() {
     let second = engine.run_tick_at(t1).await.unwrap();
     assert_eq!(
         second.published_at,
-        Some(t1),
-        "反例复现：published_at 从 t2 倒退到更早的 t1"
+        Some(t2),
+        "published_at 必须单调不降，不得倒退到更早的 t1"
     );
-    assert_eq!(store.published_cutoff().await.unwrap(), Some(t1));
-    assert!(second.published_at.unwrap() < first.published_at.unwrap());
+    assert_eq!(store.published_cutoff().await.unwrap(), Some(t2));
+    assert!(second.published_at.unwrap() >= first.published_at.unwrap());
 }
 
-/// INV-21 反例：`WriteGuard` 在 `Enforce` 模式下以 `starts_with("update"/"delete")` 解析 SQL，
-/// 前置注释或 CTE 语法会令 `parse_mutation_sql` 返回 `None` 从而绕过写入护栏。
+/// INV-21 回归护栏：`WriteGuard` 在 `Enforce` 模式下剥离前导注释与 CTE 前缀，阻断经注释或 `WITH` 发起的未打标写操作。
 #[test]
-fn inv21_poc_write_guard_bypassed_by_leading_comment_and_cte() {
+fn inv21_write_guard_blocks_leading_comment_and_cte_mutations() {
     let guard = WriteGuard::new(RollupsGuardMode::Enforce);
     guard.register_rule(WatchedTableRule {
         rollup: "daily_sales".to_owned(),
@@ -54,30 +53,38 @@ fn inv21_poc_write_guard_bypassed_by_leading_comment_and_cte() {
     });
     let empty_marks = BTreeSet::new();
 
-    let bare_update =
-        guard.check_sql_with_marks("UPDATE orders SET amount = 10 WHERE id = 1", &empty_marks);
-    assert!(matches!(
-        bare_update,
-        Err(crate::rollups::RollupError::UnmarkedSourceWrite(
-            UnmarkedSourceWriteError::MissingCursorUpdate { .. }
-        ))
-    ));
-
-    let commented_update = guard.check_sql_with_marks(
+    for sql in [
+        "UPDATE orders SET amount = 10 WHERE id = 1",
         "/* bulk */ UPDATE orders SET amount = 10 WHERE id = 1",
-        &empty_marks,
-    );
-    assert!(
-        commented_update.is_ok(),
-        "反例复现：前置块注释绕过 WriteGuard::Enforce"
-    );
+        "-- hotfix\nUPDATE orders SET amount = 10 WHERE id = 1",
+        "WITH a AS (SELECT 1), b AS (SELECT 2) UPDATE orders SET amount = 10 WHERE id = 1",
+    ] {
+        let result = guard.check_sql_with_marks(sql, &empty_marks);
+        assert!(
+            matches!(
+                result,
+                Err(crate::rollups::RollupError::UnmarkedSourceWrite(
+                    UnmarkedSourceWriteError::MissingCursorUpdate { .. }
+                ))
+            ),
+            "未刷游标列的 UPDATE 必须被拦截: {sql}"
+        );
+    }
 
     let cte_delete = guard.check_sql_with_marks(
         "WITH target AS (SELECT 1 AS id) DELETE FROM orders WHERE id IN (SELECT id FROM target)",
         &empty_marks,
     );
-    assert!(
-        cte_delete.is_ok(),
-        "反例复现：CTE 前缀绕过 WriteGuard::Enforce 的硬删除拦截"
+    assert!(matches!(
+        cte_delete,
+        Err(crate::rollups::RollupError::UnmarkedSourceWrite(
+            UnmarkedSourceWriteError::MissingRollupMark { .. }
+        ))
+    ));
+
+    let cte_select = guard.check_sql_with_marks(
+        "WITH target AS (SELECT 1 AS id) SELECT * FROM orders WHERE id IN (SELECT id FROM target)",
+        &empty_marks,
     );
+    assert!(cte_select.is_ok(), "只读 CTE SELECT 必须放行");
 }

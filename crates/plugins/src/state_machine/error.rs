@@ -46,6 +46,16 @@ pub enum StateMachineError {
         actual: u64,
     },
 
+    /// 同一幂等键被用于不同的事件，拒绝静默重放原转移结果。
+    #[error("state machine idempotency conflict for {machine}/{entity_id} key `{key}`: recorded event `{recorded_event}`, requested `{requested_event}`")]
+    IdempotencyConflict {
+        machine: String,
+        entity_id: String,
+        key: String,
+        recorded_event: String,
+        requested_event: String,
+    },
+
     /// 存储层返回的状态名无法解析为目标状态类型。
     #[error("unknown stored state `{state}` for machine `{machine}`")]
     UnknownState { machine: String, state: String },
@@ -85,6 +95,10 @@ impl From<StateMachineError> for AppErr {
             .with_detail("reason", error.to_string()),
             StateMachineError::VersionConflict { .. } => {
                 AppErr::new(StatusCode::CONFLICT, "state_machine_version_conflict")
+                    .with_detail("reason", error.to_string())
+            }
+            StateMachineError::IdempotencyConflict { .. } => {
+                AppErr::new(StatusCode::CONFLICT, "state_machine_idempotency_conflict")
                     .with_detail("reason", error.to_string())
             }
             StateMachineError::InvalidDefinition(_)

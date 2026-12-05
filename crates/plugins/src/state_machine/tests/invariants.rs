@@ -54,10 +54,10 @@ impl EventKey for OrderEvent {
     }
 }
 
-/// INV-17 反例：显式 `expected_version` 与 `load` 快照版本不一致时，`prepare_commit` 未校验二者相等，
-/// 导致在旧状态 `Draft(v0)` 通过规则与守卫校验的转移可以 CAS 覆盖并发进入的终态 `Cancelled(v1)`。
+/// INV-17 回归护栏：显式 `expected_version` 与 `load` 快照版本不一致时，`prepare_commit` 立即报 `VersionConflict`，
+/// 防止基于旧状态 `Draft(v0)` 校验通过的转移在并发落盘时越权覆盖终态 `Cancelled(v1)`。
 #[tokio::test]
-async fn inv17_poc_expected_version_toctou_exits_terminal_state() {
+async fn inv17_expected_version_mismatch_is_rejected_before_cas() {
     let store = Arc::new(MemoryStateMachineStore::default());
     let handle = StateMachineHandle::new(store, Duration::from_secs(5));
     let cancel_def = MachineDefinition::<OrderState, OrderEvent, serde_json::Value>::builder(
@@ -81,13 +81,9 @@ async fn inv17_poc_expected_version_toctou_exits_terminal_state() {
         move |_ctx| {
             let racer = racer.clone();
             Box::pin(async move {
-                // 在 load(Draft, v0) 与 compare_and_swap 之间推进实体至终态 Cancelled(v1)。
-                let cancelled = racer
+                let _ = racer
                     .fire("o-1", OrderEvent::Cancel, FireOptions::new())
-                    .await
-                    .unwrap();
-                assert_eq!(cancelled.to, OrderState::Cancelled);
-                assert_eq!(cancelled.version, 1);
+                    .await;
                 Ok(())
             })
         },
@@ -102,32 +98,33 @@ async fn inv17_poc_expected_version_toctou_exits_terminal_state() {
         .await
         .unwrap();
 
-    let outcome = machine
+    let err = machine
         .fire(
             "o-1",
             OrderEvent::Submit,
             FireOptions::new().with_expected_version(1),
         )
         .await
-        .expect("反例复现：未校验 expected_version == current.version 导致终态被覆盖");
+        .expect_err("expected_version 与快照版本不一致时必须在守卫与 CAS 之前拒绝");
 
-    assert_eq!(outcome.from, OrderState::Draft);
-    assert_eq!(outcome.to, OrderState::Submitted);
-    assert_eq!(outcome.version, 2);
+    assert!(matches!(
+        err,
+        StateMachineError::VersionConflict {
+            expected: 1,
+            actual: 0,
+            ..
+        }
+    ));
 
     let current = machine.load("o-1").await.unwrap().unwrap();
-    assert_eq!(current.state, OrderState::Submitted);
-    let history = machine.history("o-1", 10, None).await.unwrap();
-    assert_eq!(history.len(), 2);
-    // 审计链断裂：v1 落在 Cancelled，v2 却声称从 Draft 转移到 Submitted。
-    assert_eq!(history[1].to_state, "cancelled");
-    assert_eq!(history[0].from_state, "draft");
-    assert_ne!(history[1].to_state, history[0].from_state);
+    assert_eq!(current.state, OrderState::Draft);
+    assert_eq!(current.version, 0);
 }
 
-/// INV-18 反例：复用已有 `idempotency_key` 触发不同事件时，`fire` 直接重放原事件结果而不校验事件一致性。
+/// INV-18 回归护栏：复用已有 `idempotency_key` 触发不同事件时拒绝静默重放并返回 `IdempotencyConflict`，
+/// 同事件重试仍正常返回 `idempotent_replay = true`。
 #[tokio::test]
-async fn inv18_poc_idempotency_key_replays_mismatched_event() {
+async fn inv18_idempotency_key_rejects_mismatched_event_and_replays_same_event() {
     let store = Arc::new(MemoryStateMachineStore::default());
     let handle = StateMachineHandle::new(store, Duration::from_secs(5));
     let def = MachineDefinition::<OrderState, OrderEvent, serde_json::Value>::builder(
@@ -152,14 +149,31 @@ async fn inv18_poc_idempotency_key_replays_mismatched_event() {
     assert_eq!(first.event, OrderEvent::Submit);
     assert!(!first.idempotent_replay);
 
-    let replayed = machine
+    let conflict = machine
         .fire(
             "o-2",
             OrderEvent::Cancel,
             FireOptions::new().with_key("k-shared"),
         )
         .await
-        .expect("反例复现：不同事件复用同一幂等键被静默重放而非拒绝");
+        .expect_err("不同事件复用同一幂等键必须返回 IdempotencyConflict");
+    assert!(matches!(
+        conflict,
+        StateMachineError::IdempotencyConflict {
+            recorded_event,
+            requested_event,
+            ..
+        } if recorded_event == "submit" && requested_event == "cancel"
+    ));
+
+    let replayed = machine
+        .fire(
+            "o-2",
+            OrderEvent::Submit,
+            FireOptions::new().with_key("k-shared"),
+        )
+        .await
+        .unwrap();
     assert!(replayed.idempotent_replay);
     assert_eq!(replayed.event, OrderEvent::Submit);
     assert_eq!(replayed.to, OrderState::Submitted);

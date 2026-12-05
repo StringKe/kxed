@@ -77,7 +77,7 @@ where
                 SqlStateMachineStore::find_by_idempotency_on(tx, machine, entity_id, idem_key)
                     .await?
             {
-                let outcome = self.outcome_from_replay(replayed)?;
+                let outcome = self.outcome_from_replay(replayed, &event)?;
                 return Ok(PendingTxTransition {
                     outcome,
                     hook_event: None,

@@ -153,7 +153,7 @@ impl RetryPolicy {
         hasher.update(&attempt.to_be_bytes());
         let digest = hasher.finalize();
         let word = u64::from_be_bytes(digest.as_bytes()[..8].try_into().expect("8 bytes"));
-        base + (base / 4).mul_f64(word as f64 / u64::MAX as f64)
+        base.saturating_add((base / 4).mul_f64(word as f64 / u64::MAX as f64))
     }
 
     fn base_delay(self, attempt: u32) -> Duration {

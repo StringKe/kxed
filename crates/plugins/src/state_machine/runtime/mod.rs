@@ -193,3 +193,17 @@ where
     }
     Ok(())
 }
+
+pub(super) async fn with_timeout<T, F>(
+    duration: Duration,
+    future: F,
+) -> Result<T, crate::state_machine::store::StoreError>
+where
+    F: std::future::Future<Output = Result<T, crate::state_machine::store::StoreError>>,
+{
+    tokio::time::timeout(duration, future).await.map_err(|_| {
+        crate::state_machine::store::StoreError::Unavailable(
+            "storage adapter operation timed out".to_owned(),
+        )
+    })?
+}
