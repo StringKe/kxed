@@ -18,3 +18,7 @@ async fn read(db: &DatabaseConnection) {
 fn main() {
     let _ = read;
 }
+
+// 无论是否启用 state-machine 等其他含同名 `history` 的特性，都让 rustc 输出完整路径以保持快照稳定。
+#[allow(dead_code)]
+fn history() {}
