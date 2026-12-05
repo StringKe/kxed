@@ -1,10 +1,12 @@
 pub(crate) mod anonymous;
+pub(crate) mod cookie_fallback;
 pub(crate) mod path_policy;
 mod resolve;
 #[cfg(test)]
 mod tests;
 
 pub use anonymous::{AnonymousPaths, AnonymousRule};
+pub(crate) use cookie_fallback::{StatelessCookieFallback, StatelessCookieVerifier};
 #[cfg(feature = "fuzz")]
 pub(crate) use resolve::{bearer_token, Rejection};
 
@@ -38,6 +40,7 @@ pub(crate) struct AuthRuntime {
     jwt: Option<JwtVerifier>,
     pub(super) guards: Arc<AuthGuards>,
     metrics: Arc<AuthMetrics>,
+    pub(super) cookie_fallback: Arc<StatelessCookieFallback>,
 }
 
 impl AuthRuntime {
@@ -46,12 +49,14 @@ impl AuthRuntime {
         guards: Arc<AuthGuards>,
         metrics: Arc<AuthMetrics>,
         actor_id: ActorIdKind,
+        cookie_fallback: Arc<StatelessCookieFallback>,
     ) -> PluginResult<Arc<Self>> {
         Ok(Arc::new(Self {
             max_bearer_bytes: config.max_bearer_bytes,
             jwt: JwtVerifier::compile(config, actor_id)?,
             guards,
             metrics,
+            cookie_fallback,
         }))
     }
 
@@ -181,7 +186,15 @@ where
     let bearer = credentials.token.is_some();
     #[cfg(feature = "auth-session")]
     let session = credentials.session.as_session().cloned();
-    if let Err(rejection) = resolve_identities(runtime, credentials, context, path, required).await
+    if let Err(rejection) = resolve_identities(
+        runtime,
+        credentials,
+        request.headers(),
+        context,
+        path,
+        required,
+    )
+    .await
     {
         return rejection.record(metrics, guard);
     }

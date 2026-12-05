@@ -118,16 +118,17 @@ pub(super) async fn login(
             {
                 Ok(()) => {
                     let _ = session.remove_value(session::SSO_NEXT_KEY).await;
+                    let sso_cookie = accounts.issue_stateless_cookie(&session).await;
                     if let Some(target) = sso_next
                         .as_deref()
                         .and_then(|raw| accounts.validate_sso_next(raw))
                     {
-                        return Ok(redirect(&target));
+                        return Ok(attach_cookie(redirect(&target), sso_cookie));
                     }
                     let intended = landing::take_intended(&accounts, &session).await?;
-                    Ok(redirect(
-                        &landing::landing(&accounts, &session, intended).await?,
-                    ))
+                    let response =
+                        redirect(&landing::landing(&accounts, &session, intended).await?);
+                    Ok(attach_cookie(response, sso_cookie))
                 }
                 Err(AccountError::InvalidCredentials) => {
                     let username = fields.username.as_deref().unwrap_or("");
@@ -228,8 +229,10 @@ pub(super) async fn challenge(
         );
         return Ok(failure.page(&words, Some(recovery)));
     }
-    Ok(redirect(
-        &landing::landing(&accounts, &session, return_to).await?,
+    let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+    Ok(attach_cookie(
+        redirect(&landing::landing(&accounts, &session, return_to).await?),
+        sso_cookie,
     ))
 }
 
@@ -247,4 +250,16 @@ fn record_rejection(accounts: &FlyAccounts, error: AccountError, subject: Option
 
 fn redirect(path: &str) -> Response {
     protected(Redirect::to(path).into_response())
+}
+
+pub(super) fn attach_cookie(
+    mut response: Response,
+    cookie: Option<axum::http::HeaderValue>,
+) -> Response {
+    if let Some(value) = cookie {
+        response
+            .headers_mut()
+            .append(axum::http::header::SET_COOKIE, value);
+    }
+    response
 }

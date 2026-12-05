@@ -29,7 +29,12 @@ pub struct FlyAccountConfig {
 kxed_core::config_section!(
     FlyAccountConfig,
     owners = [crate::livecell::FlyAccountPlugin],
-    secret_keys = ["totp_key", "previous_totp_keys", "sso.shared_key"]
+    secret_keys = [
+        "totp_key",
+        "previous_totp_keys",
+        "sso.shared_key",
+        "sso.cookie_key"
+    ]
 );
 #[cfg(feature = "livecell-fly-seaorm")]
 kxed_core::config_section!(
@@ -38,7 +43,12 @@ kxed_core::config_section!(
         crate::livecell::FlyAccountPlugin,
         crate::livecell::FlyDatabaseAccountPlugin
     ],
-    secret_keys = ["totp_key", "previous_totp_keys", "sso.shared_key"]
+    secret_keys = [
+        "totp_key",
+        "previous_totp_keys",
+        "sso.shared_key",
+        "sso.cookie_key"
+    ]
 );
 
 impl ConfigSection for FlyAccountConfig {
@@ -52,6 +62,7 @@ impl ConfigSection for FlyAccountConfig {
             "totp_issuer": "kxed",
             "sso": {
                 "enabled": false,
+                "stateless": false,
                 "allowed_redirect_hosts": []
             }
         })

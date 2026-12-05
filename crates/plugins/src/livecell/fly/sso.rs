@@ -1,17 +1,23 @@
 use super::config::FlyAccountConfig;
+use super::sso_stateless::{RevocationHook, StatelessSsoClaims};
 use crate::session::overrides::{
     build_sso_login_redirect, expand_next_with_request_host, validate_redirect_next,
     SessionLoginRedirect, SessionOverrides,
 };
+use crate::session::SessionBackendKind;
 use axum::http::{HeaderMap, Uri};
 use kxed_core::crypto::AppKey;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
 
 const MAX_COOKIE_NAME_BYTES: usize = 128;
 const MAX_COOKIE_DOMAIN_BYTES: usize = 253;
 const MAX_NAMESPACE_BYTES: usize = 64;
 const MAX_LOGIN_URL_BYTES: usize = 1_024;
+const DEFAULT_STATELESS_COOKIE_NAME: &str = "kxed_sso";
 
 /// Fly 跨应用统一登录态（SSO）配置，挂载在 `[fly.accounts.sso]`，也可经 `with_sso` 传入。
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -30,8 +36,17 @@ pub struct FlySsoConfig {
     pub login_url: Option<String>,
     /// 允许作为 `next` 跨站回跳目标的主机白名单（支持精确主机名或 `*.example.com` 子域通配）。
     pub allowed_redirect_hosts: Vec<String>,
-    /// 跨应用共享 AEAD Cookie-Session / 签名密钥（Base64，>= 32 字节），与各应用 `app.key` 解耦。
+    /// 跨应用共享 AEAD Cookie-Session / 签名密钥（Base64，>= 32 字节），与各应用 `app.key` 解耦；兼容别名 `cookie_key`。
+    #[serde(alias = "cookie_key")]
     pub shared_key: Option<SecretString>,
+    /// 是否启用无状态自包含 AEAD 签名 Cookie SSO：子应用无需共享 Hub 数据库或 Redis，直接验签构建 `Viewer` 与 `ViewerProfile`。
+    #[serde(default)]
+    pub stateless: bool,
+    /// 无状态 SSO Cookie 有效期（秒）；省略时沿用 `auth.stateful.session_lifetime`。
+    #[serde(default)]
+    pub stateless_ttl_secs: Option<u64>,
+    #[serde(skip)]
+    pub(crate) revocation_check: Option<RevocationHook>,
 }
 
 impl FlySsoConfig {
@@ -74,6 +89,41 @@ impl FlySsoConfig {
     pub fn with_shared_key(mut self, key: SecretString) -> Self {
         self.shared_key = Some(key);
         self
+    }
+
+    /// `with_shared_key` 别名：设置跨应用 AEAD 加密 Cookie 密钥。
+    pub fn with_cookie_key(self, key: SecretString) -> Self {
+        self.with_shared_key(key)
+    }
+
+    /// 启用或关闭无状态自包含 AEAD 加密 Cookie SSO 模式（零共享库、零额外中间件）。
+    pub fn with_stateless(mut self, enabled: bool) -> Self {
+        self.stateless = enabled;
+        self
+    }
+
+    /// 设置无状态 SSO Cookie 有效期。
+    pub fn with_stateless_ttl(mut self, ttl: Duration) -> Self {
+        self.stateless_ttl_secs = Some(ttl.as_secs());
+        self
+    }
+
+    /// 注册无状态 SSO 票据撤销检查钩子（返回 `true` 表示已撤销，拒绝放行）。
+    pub fn with_revocation_check<F, Fut>(mut self, check: F) -> Self
+    where
+        F: Fn(&StatelessSsoClaims) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = bool> + Send + 'static,
+    {
+        self.revocation_check = Some(RevocationHook(Arc::new(move |claims| {
+            Box::pin(check(claims))
+        })));
+        self
+    }
+
+    pub fn effective_cookie_name(&self) -> &str {
+        self.cookie_name
+            .as_deref()
+            .unwrap_or(DEFAULT_STATELESS_COOKIE_NAME)
     }
 
     pub(crate) fn normalized_cookie_domain(&self) -> Option<String> {
@@ -122,6 +172,13 @@ impl FlySsoConfig {
             AppKey::from_base64(key.expose_secret()).map_err(|_| {
                 invalid("sso.shared_key must be valid base64 encoding at least 32 bytes")
             })?;
+        } else if self.stateless {
+            return Err(invalid(
+                "sso.stateless requires sso.shared_key (or sso.cookie_key) with at least 32 bytes base64",
+            ));
+        }
+        if self.stateless_ttl_secs == Some(0) {
+            return Err(invalid("sso.stateless_ttl_secs must be greater than 0"));
         }
         Ok(())
     }
@@ -140,6 +197,12 @@ impl FlySsoConfig {
             allowed_redirect_hosts: self.allowed_redirect_hosts.clone(),
             excluded_routes: excluded_routes.to_vec(),
         });
+        if self.stateless {
+            return Some(SessionOverrides {
+                login_redirect,
+                ..SessionOverrides::default()
+            });
+        }
         Some(SessionOverrides {
             cookie_name: self.cookie_name.clone(),
             cookie_domain: self.normalized_cookie_domain(),
@@ -169,6 +232,24 @@ impl FlySsoConfig {
         let login_url = self.login_url.as_deref()?;
         Some(build_sso_login_redirect(login_url, next))
     }
+}
+
+/// 若启用了 Fly SSO 且既未开启无状态 Cookie 模式也未使用共享 Redis 会话，返回面向运维的切换提示。
+pub(crate) fn diagnose_topology(
+    sso: &FlySsoConfig,
+    uses_shared_redis: bool,
+    session_backend: SessionBackendKind,
+) -> Option<&'static str> {
+    if !sso.enabled
+        || sso.stateless
+        || uses_shared_redis
+        || session_backend == SessionBackendKind::Redis
+    {
+        return None;
+    }
+    Some(
+        "Fly SSO is enabled without stateless cookies or shared Redis sessions, which requires all apps to share the same SeaORM database; for independent business databases, enable FlySsoConfig::with_stateless(true).with_cookie_key(...) (or [fly.accounts.sso] stateless = true) or switch to shared Redis/Valkey via FlyDatabaseAccountPlugin::with_redis_sessions() / auth.backend = \"redis\"",
+    )
 }
 
 fn invalid(message: &str) -> ConfigError {

@@ -142,8 +142,9 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
                 move |State(accounts): State<Arc<FlyAccounts>>,
                       words: Words,
                       session: Session,
+                      headers: axum::http::HeaderMap,
                       forms::PostedForm(fields): forms::PostedForm| async move {
-                    actions::account_action(accounts, words, session, fields, action).await
+                    actions::account_action(accounts, words, session, headers, fields, action).await
                 },
             ),
         );

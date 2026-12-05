@@ -1,7 +1,8 @@
 use super::forms::FieldIssue;
 use super::pages::Feedback;
-use super::{forms, pages, redirect, session, Failure, FlyAccounts, Words};
+use super::{attach_cookie, forms, pages, redirect, session, Failure, FlyAccounts, Words};
 use crate::session::Session;
+use axum::http::HeaderMap;
 use axum::response::Response;
 use kxed_livecell::fly::account::AccountError;
 use std::sync::Arc;
@@ -10,14 +11,23 @@ pub(in crate::livecell::fly::http) async fn account_action(
     accounts: Arc<FlyAccounts>,
     words: Words,
     session: Session,
+    headers: HeaderMap,
     fields: forms::Fields,
     action: &'static str,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
     if action == "logout" {
+        let viewer = accounts
+            .current_with_headers(&session, &headers)
+            .await
+            .ok()
+            .flatten();
         session.remove_value(session::PENDING_KEY).await?;
         accounts.installed()?.auth.logout(&session).await?;
-        return super::totp::signed_out(&accounts, &session, "fly-account-signed-out-by-you").await;
+        let clear = accounts.clear_stateless_cookie(viewer.as_ref());
+        let response =
+            super::totp::signed_out(&accounts, &session, "fly-account-signed-out-by-you").await?;
+        return Ok(attach_cookie(response, clear));
     }
     let viewer = super::super::authenticated(&accounts, &session).await?;
     let limit = accounts.installed()?.config.max_credential_bytes;
@@ -47,7 +57,11 @@ pub(in crate::livecell::fly::http) async fn account_action(
                             .auth
                             .change_session_tenant(&session, Some(tenant.to_string()))
                             .await?;
-                        return Ok(redirect(&accounts.home(Some(tenant))));
+                        let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+                        return Ok(attach_cookie(
+                            redirect(&accounts.home(Some(tenant))),
+                            sso_cookie,
+                        ));
                     }
                     Err(error) => Err(Feedback::Account(error)),
                 }

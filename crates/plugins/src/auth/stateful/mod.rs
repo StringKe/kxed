@@ -198,6 +198,20 @@ impl AuthSessions {
             .map(|record| record.info))
     }
 
+    /// 仅核对底层 `AuthStore` 与 validator（跳过服务端 `SessionReader` 回读），用于 `session.backend = "cookie"` 场景。
+    pub(crate) async fn session_in_store(
+        &self,
+        id: &str,
+    ) -> Result<Option<AuthSessionInfo>, AuthError> {
+        let Some(record) = self.load_record(id).await? else {
+            return Ok(None);
+        };
+        if !self.is_owned_and_valid(&record).await? {
+            return Ok(None);
+        }
+        Ok(self.reread(record, false).await?.map(|r| r.info))
+    }
+
     /// 清理至多 `limit` 条已过期或超过撤销保留期的认证记录。
     pub async fn prune(&self, limit: usize) -> Result<u64, AuthError> {
         if !(1..=kxed_core::command::MAX_RUN_ROWS).contains(&limit) {

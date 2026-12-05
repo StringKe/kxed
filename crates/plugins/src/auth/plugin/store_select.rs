@@ -123,9 +123,18 @@ fn redis_store(ctx: &PluginRun, guard: &GuardName) -> PluginResult<SharedAuthSto
     let pool = ctx.require_state::<crate::redis::RedisPool>()?;
     let auth = ctx.config::<AuthConfig>()?;
     let app = ctx.config::<kxed_core::crypto::AppConfig>()?;
+    #[cfg(feature = "auth-session")]
+    let sso_namespace = ctx
+        .process_local_probe()
+        .ok()
+        .and_then(|probe| crate::session::overrides::resolve_overrides(&probe, None).ok())
+        .and_then(|overrides| overrides.session_namespace);
+    #[cfg(not(feature = "auth-session"))]
+    let sso_namespace: Option<String> = None;
     let prefix = auth
         .redis_key_prefix
         .clone()
+        .or(sso_namespace)
         .unwrap_or_else(|| app.namespace("kxed"));
     let store = crate::auth::RedisAuthStore::new(pool.as_ref().clone(), guard.as_str())
         .and_then(|store| store.with_key_prefix(prefix))

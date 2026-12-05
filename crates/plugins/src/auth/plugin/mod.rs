@@ -247,9 +247,11 @@ impl Plugin for AuthPlugin {
         ctx.provide::<std::sync::Arc<dyn kxed_runtime::procedure::RecentAuthVerifier>>(
             std::sync::Arc::new(crate::auth::recent_auth::ProcedureRecentAuth),
         )?;
+        let cookie_fallback = ctx.provide(crate::auth::layer::StatelessCookieFallback::default())?;
         // JWT 密钥与签发方编译只依赖配置，失败按配置错误上报以对齐预检。
-        let runtime = AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id)
-            .map_err(PluginError::into_config)?;
+        let runtime =
+            AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id, cookie_fallback)
+                .map_err(PluginError::into_config)?;
         let bearer = runtime.clone();
         ctx.provide(kxed_runtime::procedure::BearerResolution::new(
             move |token: std::sync::Arc<str>| {

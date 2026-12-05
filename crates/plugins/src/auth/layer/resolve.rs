@@ -7,7 +7,6 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use kxed_core::{AppErr, GuardName, IdentitySet, RequestContext};
-#[cfg(feature = "auth-session")]
 use std::sync::Arc;
 
 pub(super) struct Credentials<'a> {
@@ -38,6 +37,7 @@ impl SessionCredential {
 pub(super) async fn resolve(
     runtime: &AuthRuntime,
     credentials: Credentials<'_>,
+    headers: &axum::http::HeaderMap,
     context: &RequestContext,
     path: &str,
     #[cfg_attr(not(feature = "auth-session"), allow(unused_variables))] required: bool,
@@ -77,6 +77,13 @@ pub(super) async fn resolve(
         identities
             .insert(identity)
             .map_err(|_| Rejection::Conflict)?;
+    }
+    if identities.is_empty() && !context.has_identity() {
+        if let Some(identity) = runtime.cookie_fallback.verify(headers).await {
+            identities
+                .insert(Arc::new(identity))
+                .map_err(|_| Rejection::Conflict)?;
+        }
     }
     if context.has_identity() {
         return if identities.is_empty() {

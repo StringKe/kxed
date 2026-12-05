@@ -38,7 +38,7 @@ pub(super) async fn login(
         _ => None,
     };
     let return_to = back.return_to.as_deref();
-    if let Some(viewer) = accounts.current(&session).await? {
+    if let Some(viewer) = accounts.current_with_headers(&session, &headers).await? {
         let target = validated_next
             .or_else(|| return_to.and_then(|path| accounts.return_path(path)))
             .unwrap_or_else(|| accounts.home(viewer.tenant()));
@@ -205,9 +205,10 @@ pub(super) async fn logout(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
+    headers: HeaderMap,
     Query(back): Query<Back>,
 ) -> Result<Response, Failure> {
-    let Some(viewer) = accounts.current(&session).await? else {
+    let Some(viewer) = accounts.current_with_headers(&session, &headers).await? else {
         return Ok(sign_in_again(&accounts, back.return_to.as_deref()));
     };
     let back = back_link(&accounts, &words, &viewer, back.return_to.as_deref());

@@ -5,10 +5,11 @@ mod tenants;
 use super::forms::FieldIssue;
 use super::pages::{render, render_error, sign_in_again};
 use super::words::Words;
-use super::{authenticated, Failure};
+use super::Failure;
 use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::extract::{Query, State};
+use axum::http::HeaderMap;
 use axum::response::Response;
 use kxed_livecell::fly::account::{AccountError, AccountForm, AccountInput};
 use serde::Deserialize;
@@ -25,9 +26,10 @@ pub(super) async fn profile(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
+    headers: HeaderMap,
     Query(query): Query<ProfileQuery>,
 ) -> Result<Response, Failure> {
-    profile_page(&accounts, &words, &session, None, None, &query).await
+    profile_page(&accounts, &words, &session, &headers, None, None, &query).await
 }
 
 /// 账户页的失败反馈：服务端结论显示在页首，输入问题显示在对应字段旁。
@@ -51,13 +53,24 @@ pub(super) async fn profile_response(
     display_name: Option<&str>,
 ) -> Result<Response, Failure> {
     let query = ProfileQuery::default();
-    profile_page(accounts, words, session, feedback, display_name, &query).await
+    let headers = HeaderMap::new();
+    profile_page(
+        accounts,
+        words,
+        session,
+        &headers,
+        feedback,
+        display_name,
+        &query,
+    )
+    .await
 }
 
 async fn profile_page(
     accounts: &FlyAccounts,
     words: &Words,
     session: &Session,
+    headers: &HeaderMap,
     feedback: Option<Feedback>,
     display_name: Option<&str>,
     query: &ProfileQuery,
@@ -86,16 +99,46 @@ async fn profile_page(
             .required();
         mark(input, form, name)
     };
-    let viewer = match authenticated(accounts, session).await {
-        Ok(viewer) => viewer,
-        Err(Failure(AccountError::SignedOut)) => {
-            return Ok(sign_in_again(accounts, query.return_to.as_deref()));
-        }
-        Err(error) => return Err(error),
+    let Some(viewer) = accounts.current_with_headers(session, headers).await? else {
+        return Ok(sign_in_again(accounts, query.return_to.as_deref()));
     };
     let service = accounts.service()?;
     let supports_password = service.supports_password();
-    let profile = service.profile(&viewer).await?;
+    let profile = match service.profile(&viewer).await {
+        Ok(profile) => profile,
+        Err(AccountError::SignedOut | AccountError::NotFound) => {
+            if let Some(claims) = accounts.stateless_claims(&viewer) {
+                let mut page = super::status::blank(words, "fly-account-title").user(
+                    &claims.display_name(),
+                    claims.email.as_deref().unwrap_or(claims.user_id.as_str()),
+                );
+                let href = query
+                    .return_to
+                    .as_deref()
+                    .and_then(|path| accounts.return_path(path))
+                    .unwrap_or_else(|| accounts.home(viewer.tenant()));
+                page = page.workspace(href, t("fly-account-back-to-panel"));
+                return render(page, session).await;
+            }
+            if accounts
+                .installed()
+                .ok()
+                .is_some_and(|installed| installed.spoke_shared_store)
+            {
+                let sub = viewer.subject().unwrap_or_default();
+                let mut page = super::status::blank(words, "fly-account-title").user(sub, sub);
+                let href = query
+                    .return_to
+                    .as_deref()
+                    .and_then(|path| accounts.return_path(path))
+                    .unwrap_or_else(|| accounts.home(viewer.tenant()));
+                page = page.workspace(href, t("fly-account-back-to-panel"));
+                return render(page, session).await;
+            }
+            return Err(Failure(AccountError::SignedOut));
+        }
+        Err(error) => return Err(Failure(error)),
+    };
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
     let mut page = super::status::blank(words, "fly-account-title");
     if viewer.impersonator().is_some() {

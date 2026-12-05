@@ -17,11 +17,13 @@ mod login;
 mod paths;
 mod register;
 mod roles;
+mod sso;
 
 pub use kxed_livecell::fly::account::FlyActor;
 pub(in crate::livecell::fly) use login::PendingChallenge;
 use paths::checked_account_paths;
 pub(super) use roles::ROLES_NOT_REGISTERED_CODE;
+pub(in crate::livecell::fly) use sso::{install_sso, publish_sso_surface};
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const PENDING_TOTP_KEY: &str = "fly.totp_enrollment";
@@ -32,6 +34,9 @@ pub(in crate::livecell::fly) struct Installed {
     pub auth: Arc<AuthSessions>,
     pub config: Arc<FlyAccountConfig>,
     pub sso: FlySsoConfig,
+    pub stateless_sso: Option<Arc<super::sso_stateless::StatelessSsoRuntime>>,
+    pub spoke_shared_store: bool,
+    pub cookie_session_backend: bool,
     pub token_lifetime: Duration,
     /// 账户页的语言协商、文案目录与配色脚本；没有注册 `LivecellPlugin` 时两者都为 None，配色跟随操作系统。
     pub runtime: Option<Arc<crate::livecell::LivecellRuntime>>,
@@ -216,20 +221,35 @@ impl FlyAccounts {
     }
 
     async fn session_matches(&self, viewer: &Viewer) -> Result<bool, AccountError> {
-        let Some(session) = viewer.auth_session() else {
+        let installed = self.installed()?;
+        if let Some(session) = viewer.auth_session() {
+            let auth = &installed.auth;
+            if viewer.guard() != Some(auth.guard().as_str()) {
+                return Ok(false);
+            }
+            let record = if installed.cookie_session_backend {
+                auth.session_in_store(session).await.map_err(auth_error)?
+            } else {
+                auth.session(session).await.map_err(auth_error)?
+            };
+            let Some(record) = record else {
+                return Ok(false);
+            };
+            // Viewer 不带 token 的 abilities 上限，Panel 只认浏览器 session 记录；`actor_of` 与 `member_role_of` 另读记录核对。
+            return Ok(record.kind == AuthKind::Session
+                && viewer.subject() == Some(record.subject.as_str())
+                && viewer.tenant() == record.tenant.as_deref());
+        }
+        let Some(rt) = installed.stateless_sso.as_ref() else {
             return Ok(false);
         };
-        let auth = &self.installed()?.auth;
-        if viewer.guard() != Some(auth.guard().as_str()) {
+        if viewer.guard() != Some(rt.guard().as_str()) {
             return Ok(false);
         }
-        let Some(record) = auth.session(session).await.map_err(auth_error)? else {
+        let Some(subject) = viewer.subject() else {
             return Ok(false);
         };
-        // Viewer 不带 token 的 abilities 上限，Panel 只认浏览器 session 记录；`actor_of` 与 `member_role_of` 另读记录核对。
-        Ok(record.kind == AuthKind::Session
-            && viewer.subject() == Some(record.subject.as_str())
-            && viewer.tenant() == record.tenant.as_deref())
+        Ok(rt.is_claims_valid(subject, viewer.tenant()).await)
     }
 }
 
@@ -238,6 +258,13 @@ impl AuthSessionValidator for FlyAccounts {
         let Some(stamp) = &session.principal.security_stamp else {
             return Ok(false);
         };
+        if self
+            .installed()
+            .ok()
+            .is_some_and(|installed| installed.spoke_shared_store)
+        {
+            return Ok(true);
+        }
         let viewer = crate::livecell::assembly::viewer(Some(&session.identity()?));
         let unavailable = |error: AccountError| {
             AuthError::unavailable_detailed(UnavailableCause::ValidatorFailed, error)

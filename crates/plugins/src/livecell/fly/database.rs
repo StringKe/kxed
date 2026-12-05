@@ -1,9 +1,12 @@
 //! `FlyAccountPlugin::seaorm` 与 `database` 在同一个 plugin 里接好 Session 与 Auth：认证记录与 session 存进 `SeaOrmPlugin` 的库，start 时建表，各 hook 按 Session、Auth、Fly 账户、`with_panels` 回调的顺序转发，停机与回滚反序。
 
+use super::database_session::{check_database_session_backend, check_session_plugin, SessionMode};
 use super::seaorm::{self, FlyPanels, Panels};
 use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlySsoConfig};
-use crate::auth::{AuthCapability, AuthGuard, AuthPlugin};
-use crate::session::{SessionBackendKind, SessionConfig, SessionPlugin};
+use crate::auth::{
+    AuthBackendKind, AuthCapability, AuthConfig, AuthGuard, AuthPlugin, AuthStore, SharedAuthStore,
+};
+use crate::session::SessionPlugin;
 use kxed_core::access::{GuardAccess, SharedGuardAccess};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun,
@@ -18,6 +21,7 @@ use std::sync::Arc;
 pub struct FlyDatabaseAccountPlugin {
     routes: FlyAccountPlugin,
     session: SessionPlugin,
+    session_mode: SessionMode,
     access: Option<SharedGuardAccess>,
     guards: Vec<AuthGuard>,
     auth: AuthPlugin,
@@ -33,6 +37,7 @@ impl FlyDatabaseAccountPlugin {
         let mut plugin = Self {
             routes,
             session: SessionPlugin::embedded_database(),
+            session_mode: SessionMode::Database,
             access: None,
             guards: Vec::new(),
             auth: AuthPlugin::new(),
@@ -43,6 +48,26 @@ impl FlyDatabaseAccountPlugin {
         };
         plugin.assemble();
         plugin
+    }
+
+    /// 切换内嵌认证会话至共享 Redis / Valkey（`RedisAuthStore`），使多应用业务库完全独立并支持即时全网撤销。
+    #[cfg(feature = "auth-redis")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "auth-redis")))]
+    pub fn with_redis_sessions(mut self) -> Self {
+        self.session_mode = SessionMode::Redis;
+        self.session = SessionPlugin::new();
+        self.routes.mark_shared_session_store(true);
+        self.assemble();
+        self
+    }
+
+    /// 注入自定义共享 `AuthStore`（如共享 Redis/Valkey 或测试共享存储），HTTP 会话按 `session.backend` 装配。
+    pub fn with_auth_store(mut self, store: impl AuthStore) -> Self {
+        self.session_mode = SessionMode::CustomStore(SharedAuthStore::new(store));
+        self.session = SessionPlugin::new();
+        self.routes.mark_shared_session_store(true);
+        self.assemble();
+        self
     }
 
     /// 账户就绪后注册 Panel 与业务 Resource：回调在服务进程与启动档命令的 start 里执行一次，拿到账户句柄与 `SeaOrmPlugin` 的连接；返回错误时启动失败并回滚。
@@ -144,29 +169,12 @@ impl FlyDatabaseAccountPlugin {
 
     /// 账户 guard 已推进 `AuthPlugin` 后无法再改，builder 每次从零件重建，调用顺序因此不影响结果。
     fn assemble(&mut self) {
-        let validator = self.accounts().clone();
-        let access = self
-            .access
-            .clone()
-            .unwrap_or_else(|| SharedGuardAccess::new(validator.clone()));
-        let auth = match self.accounts().guard() {
-            None => AuthPlugin::new()
-                .with_database(validator)
-                .with_sessions()
-                .with_access(access),
-            Some(name) => AuthPlugin::new().guard(
-                AuthGuard::from(name.clone())
-                    .with_database(validator)
-                    .with_sessions()
-                    .with_access(access),
-            ),
-        };
-        let auth = self.guards.iter().cloned().fold(auth, AuthPlugin::guard);
-        self.auth = if self.audit_log {
-            auth.with_audit_log()
-        } else {
-            auth
-        };
+        self.auth = self.session_mode.assemble_auth(
+            self.accounts(),
+            self.access.as_ref(),
+            &self.guards,
+            self.audit_log,
+        );
     }
 }
 
@@ -174,6 +182,8 @@ impl Plugin for FlyDatabaseAccountPlugin {
     /// Auth 的声明要求本 plugin 自己提供的 `SessionCapability`，这里只取 Session 的声明，再补上 Auth 提供的能力与账户登录页。
     fn declare(&self, declaration: &mut PluginDeclaration) {
         self.session.declare(declaration);
+        #[cfg(feature = "auth-redis")]
+        declaration.after::<crate::redis::RedisPlugin>();
         declaration.provide_capability::<AuthCapability>();
         declaration.publish(super::public_paths::login_page(self.accounts()));
         self.routes.publish_sso(declaration);
@@ -209,23 +219,26 @@ impl Plugin for FlyDatabaseAccountPlugin {
             return Err(PluginError::message("FlyAccountPlugin::seaorm and FlyAccountPlugin::database require SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs `livecell-fly-seaorm` together with any `seaorm-*` feature, because `livecell-fly-seaorm` alone does not export kxed::plugins::seaorm"));
         }
         FlyAccountPlugin::check_type_config(probe)?;
-        if probe.configured("session.backend")?
-            && probe.config::<SessionConfig>()?.backend != SessionBackendKind::Database
-        {
-            return Err(PluginError::message("Fly accounts store sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\""));
-        }
+        check_database_session_backend(probe)?;
         AuthPlugin::check_type_config(probe)
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
-        Self::check_type_config(probe)?;
+        if !probe.is_registered::<crate::seaorm::SeaOrmPlugin>() {
+            return Self::check_type_config(probe);
+        }
+        FlyAccountPlugin::check_type_config(probe)?;
+        if self.session_mode.is_database() {
+            check_database_session_backend(probe)?;
+        }
+        AuthPlugin::check_type_config(probe)?;
         if self.builds_service {
             seaorm::totp_vault(
                 &*probe.config::<FlyAccountConfig>()?,
                 &*probe.config::<kxed_core::crypto::AppConfig>()?,
             )?;
         }
-        self.session.check_config(probe)?;
+        check_session_plugin(&self.session_mode, &self.session, probe)?;
         self.auth.check_config(probe)?;
         self.routes.check_config(probe)
     }
@@ -245,6 +258,21 @@ impl Plugin for FlyDatabaseAccountPlugin {
         self.accounts()
             .check_registration()
             .map_err(PluginError::config)?;
+        if matches!(self.session_mode, SessionMode::Database)
+            && context.config::<AuthConfig>()?.backend == AuthBackendKind::Redis
+        {
+            #[cfg(feature = "auth-redis")]
+            {
+                self.session_mode = SessionMode::Redis;
+                self.session = SessionPlugin::new();
+                self.routes.mark_shared_session_store(true);
+                self.assemble();
+            }
+            #[cfg(not(feature = "auth-redis"))]
+            return Err(PluginError::config(
+                "auth.backend = \"redis\" requires the kxed feature `auth-redis` or `cluster-backends`",
+            ));
+        }
         if self.builds_service {
             seaorm::install_service(self.accounts(), &context).await?;
         }

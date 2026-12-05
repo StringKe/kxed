@@ -75,6 +75,7 @@ fn layer_router(running: &RunningPluginHarness) -> Router {
         guards,
         running.state::<AuthMetrics>().unwrap(),
         ActorIdKind::Varchar(64),
+        Arc::new(super::StatelessCookieFallback::default()),
     )
     .unwrap();
     Router::new()

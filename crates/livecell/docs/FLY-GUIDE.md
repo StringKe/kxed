@@ -1100,15 +1100,20 @@ Ship the admin panel
 ```toml
 [fly.accounts.sso]
 enabled = true
+stateless = true                  # 方案 A：无状态自包含 AEAD Cookie SSO，子应用无需共享 Hub 数据库
 cookie_name = "kxed_sso"          # 覆盖各自 app.slug 前缀
 cookie_domain = ".example.com"    # 同根域共享；同域反代下留空走 host-only
-session_namespace = "corp_sso"    # 共享 Redis / SQL DB 时统一命名空间
+session_namespace = "corp_sso"    # 方案 B：共享 Redis / Valkey 时统一命名空间与键前缀
 login_url = "https://hub.example.com/account/login" # 子站未登录时 302 跳转总台并附带校验后的 next
 allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
-# shared_key = "base64:..."       # 可选：AEAD Cookie-Session 共享密钥，与各应用 app.key 解耦
+shared_key = "base64:..."         # AEAD 加密共享密钥（>= 32 字节，别名 cookie_key），与各应用 app.key 解耦
 ```
 
-- **三种共享模式**：共享 Redis（`session.backend = "redis"` + `session_namespace`）、共享 SQL 数据库（`session.backend = "database"` 或 `FlyAccountPlugin::seaorm` + `session_namespace`）、共享密钥 AEAD Cookie-Session（`session.backend = "cookie"` + `shared_key`）。
+多应用使用 `FlyAccountPlugin::seaorm` 时，为避免被迫共用同一个业务数据库，提供两种免同库一等方案：
+
+- **方案 A：无状态自包含 AEAD 签名 Cookie（零共享库、零额外中间件）**：在总台与子站开启 `FlySsoConfig::enabled().with_stateless(true).with_cookie_key(key)`（或 TOML `stateless = true` + `shared_key` / `cookie_key`）。总台登录、两步验证与切租户时自动签发 AEAD 加密 Cookie（携带 `user_id`/`email`/`name`/`tenant`/`roles`/`issued_at`/`exp` 与可选 `version`）；子站连接各自独立 SeaORM 业务库即可直接验签构建 `Viewer` 与 `ViewerProfile`，并完整支持 `login_url` 跨站回跳、跨子域登出清 Cookie 以及 `with_revocation_check` 撤销钩子。
+- **方案 B：共享 Redis / Valkey 会话池（独立业务库 + 即时全网撤销）**：启用 `auth-redis` 后，在 `FlyAccountPlugin::seaorm(..)` 上链式调用 `.with_redis_sessions()`，或在配置中设置 `auth.backend = "redis"`（配合 `session.backend = "redis"` 或 `"cookie"`）。各应用业务表保持完全独立、仅共享同一 Redis/Valkey 会话池（自动复用 `sso.session_namespace` 对齐键前缀），总台撤销或踢下线后全网即时失效。
+- **启动诊断**：若开启 `sso.enabled = true` 但既未启用 `stateless` 也未配置共享 Redis，启动日志会输出 `WARN` 提示当前仍要求共用同一 SeaORM 数据库，并给出上述两种免同库切换指引。
 - **防开放重定向**：子站跳转与总台登录回跳均只接受合法站内路径或命中 `allowed_redirect_hosts` 白名单（支持精确主机与 `*.example.com` 通配）的 `http`/`https` 地址，恶意外部 `next` 直接返回 `400 Bad Request`。
 - 未开启 `sso.enabled`（默认 `false`）时行为与原有单应用完全一致。
 

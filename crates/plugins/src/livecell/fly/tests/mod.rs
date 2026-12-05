@@ -54,6 +54,8 @@ mod service;
 mod service_guard;
 mod source;
 mod sso;
+#[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
+mod sso_multi_db;
 mod sso_store;
 mod states;
 mod support;

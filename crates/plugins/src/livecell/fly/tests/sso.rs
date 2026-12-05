@@ -24,7 +24,7 @@ impl LiveComponent for MiniWork {
     }
 }
 
-fn b64_key(byte: u8) -> String {
+pub(super) fn b64_key(byte: u8) -> String {
     let bytes: [u8; MIN_APP_KEY_BYTES] =
         std::array::from_fn(|i| byte.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
     STANDARD.encode(bytes)
@@ -65,7 +65,7 @@ async fn boot_cookie_app(
     (running, router)
 }
 
-async fn send(
+pub(super) async fn send(
     router: &Router,
     method: &str,
     uri: &str,
@@ -109,15 +109,15 @@ async fn send(
     )
 }
 
-fn cookie_pair(cookies: &[String], name: &str) -> Option<String> {
-    cookies.iter().find_map(|raw| {
+pub(super) fn cookie_pair(cookies: &[String], name: &str) -> Option<String> {
+    cookies.iter().rev().find_map(|raw| {
         let pair = raw.split(';').next()?.trim();
         pair.starts_with(&format!("{name}="))
             .then(|| pair.to_owned())
     })
 }
 
-fn csrf_of(html: &str) -> String {
+pub(super) fn csrf_of(html: &str) -> String {
     let tag = html
         .split("<input")
         .filter_map(|part| part.split_once('>'))

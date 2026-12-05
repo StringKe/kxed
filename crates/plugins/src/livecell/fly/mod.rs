@@ -12,6 +12,8 @@ mod config;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod database;
 #[cfg(feature = "livecell-fly-seaorm")]
+mod database_session;
+#[cfg(feature = "livecell-fly-seaorm")]
 mod export;
 mod grants;
 pub(crate) mod http;
@@ -23,6 +25,7 @@ mod resources;
 mod seaorm;
 mod session;
 mod sso;
+mod sso_stateless;
 #[cfg(test)]
 mod tests;
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -52,6 +55,7 @@ pub use resources::FlyAccountResourceError;
 pub use seaorm::FlyPanels;
 pub use session::{FlyAccounts, FlyActor};
 pub use sso::FlySsoConfig;
+pub use sso_stateless::{SsoRevocationCheck, StatelessSsoClaims};
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use totp_vault::TotpVault;
 pub use two_factor::FlyTwoFactor;
@@ -74,6 +78,8 @@ pub struct FlyAccountPlugin {
     accounts: Arc<FlyAccounts>,
     bound_guard: Option<String>,
     sso: Option<FlySsoConfig>,
+    shared_session_store: bool,
+    cookie_fallback: Option<Arc<crate::auth::StatelessCookieFallback>>,
     /// `with_panels` 回调交出的导出与导入路由，随账户路由的 transform 一起并入主 router。
     transfers: Arc<std::sync::Mutex<Option<axum::Router>>>,
 }
@@ -84,8 +90,14 @@ impl FlyAccountPlugin {
             accounts,
             bound_guard: None,
             sso: None,
+            shared_session_store: false,
+            cookie_fallback: None,
             transfers: Arc::default(),
         }
+    }
+
+    pub(super) fn mark_shared_session_store(&mut self, shared: bool) {
+        self.shared_session_store = shared;
     }
 
     /// 配置跨应用统一登录态（SSO），覆盖 TOML `[fly.accounts.sso]`。
@@ -100,22 +112,7 @@ impl FlyAccountPlugin {
     }
 
     fn publish_sso_surface(&self, declaration: &mut PluginDeclaration) {
-        let excluded: Vec<String> = self
-            .accounts
-            .account_routes()
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-        let login_path = self.accounts.login_path();
-        declaration.publish(crate::session::overrides::PublishedFlyLoginSurface {
-            local_login_path: login_path.clone(),
-            excluded_routes: excluded.clone(),
-        });
-        if let Some(sso) = &self.sso {
-            declaration.publish(crate::session::overrides::PublishedSessionOverrides(
-                sso.to_session_overrides(&login_path, &excluded),
-            ));
-        }
+        session::publish_sso_surface(&self.accounts, self.sso.as_ref(), declaration);
     }
 
     #[cfg(feature = "livecell-fly-seaorm")]
@@ -261,10 +258,20 @@ impl Plugin for FlyAccountPlugin {
             .token_lifetime;
         let sso = self.sso.clone().unwrap_or_else(|| config.sso.clone());
         sso.validate().map_err(PluginError::config)?;
+        let (stateless_sso, spoke_shared_store, cookie_session_backend) = session::install_sso(
+            &context,
+            &sso,
+            guard,
+            self.shared_session_store,
+            &mut self.cookie_fallback,
+        )?;
         self.accounts.install(session::Installed {
             auth: sessions,
             config: config.clone(),
             sso,
+            stateless_sso,
+            spoke_shared_store,
+            cookie_session_backend,
             token_lifetime,
             runtime,
             theme: context
@@ -316,6 +323,9 @@ impl Plugin for FlyAccountPlugin {
 
     /// 卸载与撤回绑定各自执行，一步失败不跳过另一步；两步都失败时报卸载的错误。
     async fn shutdown(&mut self, _context: PluginStop) -> PluginResult {
+        if let Some(fallback) = self.cookie_fallback.take() {
+            fallback.clear();
+        }
         let uninstalled = self.accounts.uninstall();
         let released = match self.bound_guard.take() {
             Some(guard) => self
