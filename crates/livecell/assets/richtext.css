@@ -114,6 +114,7 @@ trix-editor.kxed-rich-text[aria-disabled="true"] {
 .kxed-rich-text-button > svg {
   width: var(--kxed-icon-size-md);
   height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
 }
 
 .kxed-rich-text-button:hover:not([disabled]) {

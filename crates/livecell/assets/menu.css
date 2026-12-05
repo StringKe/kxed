@@ -283,3 +283,44 @@
     }
   }
 }
+
+/* 顶栏语言与时区切换器沿用 menu 面板，触发器与主题切换同高、图标居中防挤压。 */
+.kxed-locale-switch,
+.kxed-timezone-switch { display: inline-flex; flex: none; }
+
+.kxed-locale-switch-trigger,
+.kxed-timezone-switch-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: var(--kxed-space-1);
+  min-height: var(--kxed-control-height-md);
+  padding: 0 var(--kxed-space-2);
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+:is(.kxed-locale-switch-trigger, .kxed-timezone-switch-trigger):is(:hover, [aria-expanded='true']) { background: var(--kxed-default-hover); }
+:is(.kxed-locale-switch-trigger, .kxed-timezone-switch-trigger):focus-visible { outline: var(--kxed-focus-outline); outline-offset: var(--kxed-focus-offset); }
+:is(.kxed-locale-switch-trigger, .kxed-timezone-switch-trigger):disabled { color: var(--kxed-disabled-color); cursor: not-allowed; }
+
+.kxed-locale-switch-icon,
+.kxed-timezone-switch-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+:is(.kxed-locale-switch-icon, .kxed-timezone-switch-icon) > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
+.kxed-timezone-switch-clock { color: var(--kxed-muted); font-variant-numeric: tabular-nums; }
+.kxed-menu-panel :is(.kxed-locale-option, .kxed-timezone-option)[aria-current='true'] { color: var(--kxed-primary-light-color); font-weight: var(--kxed-font-weight-medium); }
+
+@media (max-width: 48rem) {
+  .kxed-timezone-switch-name,
+  .kxed-timezone-switch-clock { display: none; }
+}

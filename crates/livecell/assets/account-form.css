@@ -24,13 +24,24 @@ body.kxed-account-body {
   display: none;
 }
 
-.kxed-password-toggle:hover {
+.kxed-password-toggle:hover:not(:disabled) {
   color: var(--kxed-text);
+}
+
+.kxed-password-toggle:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
 }
 
 .kxed-password-toggle:focus-visible {
   outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-password-toggle > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
 }
 
 .kxed-account-form {
@@ -120,4 +131,10 @@ body.kxed-account-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: all;
+}
+
+@media (max-width: 40rem) {
+  .kxed-account-page .kxed-simple-page-panel {
+    padding: var(--kxed-space-5) var(--kxed-space-4);
+  }
 }

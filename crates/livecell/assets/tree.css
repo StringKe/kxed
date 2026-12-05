@@ -155,7 +155,14 @@
   display: inline-flex;
   flex: none;
   align-items: center;
+  justify-content: center;
   color: var(--kxed-muted);
+}
+
+.kxed-tree-icon > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
 }
 
 .kxed-tree-label {

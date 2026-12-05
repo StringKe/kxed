@@ -237,8 +237,9 @@ input.kxed-toggle:disabled:not([data-kxed-readonly="true"])::after {
 }
 
 :is(.kxed-radio-group, .kxed-checkbox-list).kxed-options-inline {
-  grid-auto-flow: column;
-  justify-content: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--kxed-space-3) var(--kxed-space-5);
 }
 

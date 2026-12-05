@@ -31,8 +31,16 @@
 .kxed-global-search-icon {
   inset-inline-start: 0;
   justify-content: center;
+  flex-shrink: 0;
   width: var(--kxed-control-height-md);
   font-size: var(--kxed-icon-size-md);
+}
+
+.kxed-global-search-icon > svg,
+.kxed-global-search-result-icon > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
 }
 
 .kxed-global-search > .kxed-global-search-shortcut {

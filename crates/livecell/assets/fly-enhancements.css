@@ -261,13 +261,24 @@ input[data-kxed-money] {
   transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-password-reveal:hover {
+.kxed-password-reveal:hover:not(:disabled) {
   color: var(--kxed-text);
+}
+
+.kxed-password-reveal:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
 }
 
 .kxed-password-reveal:focus-visible {
   outline: var(--kxed-focus-outline);
   outline-offset: var(--kxed-focus-offset-inset);
+}
+
+.kxed-password-reveal > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
 }
 
 .kxed-password-reveal[aria-pressed="false"] .kxed-icon-eye-off,

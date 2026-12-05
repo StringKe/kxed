@@ -52,15 +52,16 @@ label.kxed-chip-field,
   align-items: center;
   gap: var(--kxed-space-1);
   width: fit-content;
+  max-width: 100%;
   min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-chip-border);
   border-radius: var(--kxed-radius-pill);
-  padding: 0 calc(var(--kxed-input-px) + var(--kxed-space-1));
+  padding: var(--kxed-space-1) calc(var(--kxed-input-px) + var(--kxed-space-1));
   background: var(--kxed-chip-bg);
   color: var(--kxed-chip-color);
   font-size: var(--kxed-input-font-size);
   font-weight: var(--kxed-font-weight-regular);
-  line-height: 1;
+  line-height: var(--kxed-line-height-sm);
   outline: var(--kxed-chip-outline);
   outline-offset: var(--kxed-focus-offset);
   cursor: var(--kxed-chip-cursor);
@@ -86,11 +87,21 @@ label.kxed-chip-field:hover,
   flex-basis: 100%;
 }
 
-/* 对勾字形只在选中态出现，插在药丸文字之前。 */
+/* 对勾字形只在选中态出现，插在药丸文字之前；ChipGroup 内的文字容器同样走 flex 对齐，避免基线偏移。 */
+.kxed-chip-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kxed-space-1);
+}
+
 .kxed-chip-single:has(> input:checked) > .kxed-label::before,
 .kxed-chip-single:has(> input:checked) > .kxed-field-title > .kxed-label::before,
 label.kxed-chip-field > input:checked + .kxed-chip-text::before {
-  content: "\2713 " / "";
+  content: "\2713" / "";
+  display: inline-block;
+  flex-shrink: 0;
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: 1;
 }
 
 .kxed-chip-group {

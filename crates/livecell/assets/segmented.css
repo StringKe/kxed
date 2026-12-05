@@ -8,6 +8,8 @@
   box-sizing: border-box;
   display: inline-flex;
   align-items: stretch;
+  max-width: 100%;
+  overflow-x: auto;
   gap: var(--kxed-space-half);
   height: var(--kxed-input-height);
   border-radius: var(--kxed-radius);
@@ -88,10 +90,18 @@
 
 .kxed-segmented input:focus-visible + .kxed-segmented-item {
   outline: var(--kxed-focus-outline);
-  outline-offset: var(--kxed-focus-offset);
+  outline-offset: var(--kxed-focus-offset-inset);
 }
 
 .kxed-segmented-icon {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kxed-segmented-icon > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
 }

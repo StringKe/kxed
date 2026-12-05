@@ -258,6 +258,13 @@
   display: inline-flex;
   flex: none;
   align-items: center;
+  justify-content: center;
+}
+
+:is(.kxed-action-icon, .kxed-infolist-entry-icon) > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
 }
 
 .kxed-infolist-entry-value {

@@ -34,8 +34,19 @@
 /* 可点的指标在标签后带一个右指向的箭头，数字可以点这件事一眼可见。 */
 .kxed-stat-link::after {
   content: "›";
+  display: inline-block;
   margin-inline-start: var(--kxed-space-1);
   color: var(--kxed-muted);
+  line-height: 1;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-stat:hover > .kxed-stat-label > .kxed-stat-link::after {
+  color: currentcolor;
+}
+
+[dir="rtl"] .kxed-stat-link::after {
+  transform: scaleX(-1);
 }
 
 /* 并排的图形：组名靠起点，图形在列内居中，高矮不同的两张图落在同一条水平中线上。 */

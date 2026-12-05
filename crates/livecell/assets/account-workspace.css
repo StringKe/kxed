@@ -28,6 +28,7 @@
 
 /* 与面板品牌位同尺寸，logo 不按图片原始大小撑开顶栏。 */
 .kxed-account-bar .kxed-account-brand-logo {
+  flex: none;
   width: var(--kxed-row-height-dense);
   height: var(--kxed-row-height-dense);
 }
@@ -74,6 +75,7 @@
 
 .kxed-account-avatar {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: var(--kxed-avatar-size-md);
   height: var(--kxed-avatar-size-md);
@@ -146,6 +148,7 @@
 .kxed-account-card {
   display: grid;
   gap: var(--kxed-space-3);
+  min-width: 0;
   scroll-margin-top: var(--kxed-space-8);
   border: 1px solid var(--kxed-divider);
   border-radius: var(--kxed-radius-md);
@@ -198,7 +201,17 @@
     white-space: nowrap;
   }
 
+  .kxed-account-nav-link:focus-visible {
+    outline-offset: var(--kxed-focus-offset-inset);
+  }
+
+  .kxed-account-card {
+    padding: var(--kxed-space-4);
+  }
+
   .kxed-account-bar {
+    flex-wrap: wrap;
+    gap: var(--kxed-space-2);
     padding-inline: var(--kxed-space-4);
   }
 }

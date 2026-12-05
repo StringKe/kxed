@@ -144,8 +144,18 @@
   z-index: var(--kxed-z-sticky);
   background: var(--kxed-body);
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--kxed-space-2);
   border-top: 1px solid var(--kxed-divider);
   padding: var(--kxed-space-3) var(--kxed-space-5);
+}
+
+@media (max-width: 40rem) {
+  .kxed-drawer-header,
+  .kxed-drawer-description,
+  .kxed-drawer-body,
+  .kxed-drawer-footer {
+    padding-inline: var(--kxed-space-4);
+  }
 }

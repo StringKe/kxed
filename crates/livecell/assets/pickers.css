@@ -170,9 +170,13 @@
 .kxed-cascader-chevron {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   margin-inline-start: auto;
   color: var(--kxed-muted);
 }
+
+:is(.kxed-cascader-chevron, .kxed-transfer-remove, .kxed-transfer-actions button) > svg { width: var(--kxed-icon-size-sm); height: var(--kxed-icon-size-sm); flex-shrink: 0; }
 
 /* 与 input.kxed-checkbox 同一份几何：边长随所在字段的 --kxed-check-size，勾与半选横线按边长等比推出。 */
 .kxed-cascader-check {
@@ -286,9 +290,12 @@
   cursor: pointer;
 }
 
-.kxed-transfer-remove:hover {
+.kxed-transfer-remove:hover:not(:disabled) {
+  background: var(--kxed-danger-light);
   color: var(--kxed-danger-text);
 }
+
+.kxed-transfer-remove:disabled { color: var(--kxed-disabled-color); cursor: not-allowed; }
 
 .kxed-transfer-actions {
   display: flex;
@@ -298,6 +305,10 @@
 }
 
 .kxed-transfer-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   min-width: var(--kxed-input-height);
   min-height: var(--kxed-input-height);
   border: 1px solid var(--kxed-border);

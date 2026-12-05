@@ -48,6 +48,7 @@ body.kxed-account-body {
 }
 
 .kxed-account-brand-logo {
+  flex: none;
   width: var(--kxed-control-height-md);
   height: var(--kxed-control-height-md);
 }
@@ -74,6 +75,7 @@ body.kxed-account-body {
 
 .kxed-simple-page-footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: var(--kxed-space-3);
   border-top: 1px solid var(--kxed-divider);
@@ -81,7 +83,7 @@ body.kxed-account-body {
   font-size: var(--kxed-font-size-sm);
 }
 
-/* 二维码固定白底：暗色方案下扫码器仍需要深码浅底的对比。 */
+/* 二维码固定白底黑码：暗色方案下扫码器仍需要深码浅底的对比，避免继承浅色文字。 */
 .kxed-totp-qr {
   display: flex;
   align-items: center;
@@ -90,10 +92,12 @@ body.kxed-account-body {
   border-radius: var(--kxed-radius);
   padding: var(--kxed-space-3);
   background: var(--kxed-white);
+  color: var(--kxed-black);
 }
 
 .kxed-totp-qr :is(img, svg) {
   width: var(--kxed-qr-size);
+  max-width: 100%;
   height: var(--kxed-qr-size);
 }
 
@@ -115,4 +119,10 @@ body.kxed-account-body {
   font-variant-numeric: tabular-nums;
   line-height: var(--kxed-line-height-xs);
   user-select: all;
+}
+
+@media (max-width: 40rem) {
+  .kxed-simple-page-panel {
+    padding: var(--kxed-space-5) var(--kxed-space-4);
+  }
 }

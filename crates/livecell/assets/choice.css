@@ -61,14 +61,30 @@
 .kxed-toggle-off {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   gap: var(--kxed-space-1);
   color: var(--kxed-muted);
+}
+
+:is(.kxed-toggle-on, .kxed-toggle-off) > svg {
+  width: var(--kxed-icon-size-sm);
+  height: var(--kxed-icon-size-sm);
+  flex-shrink: 0;
 }
 
 .kxed-toggle-button-icon {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   margin-inline-end: var(--kxed-space-2);
+}
+
+.kxed-toggle-button-icon > svg {
+  width: var(--kxed-icon-size-md);
+  height: var(--kxed-icon-size-md);
+  flex-shrink: 0;
 }
 
 /* ToggleButtons 是一排 default variant 按钮，选中项换成 filled；语义色经角色变量注入，缺省为主色。 */

@@ -10,6 +10,7 @@
 .kxed-tenant-switcher-trigger {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--kxed-space-2);
   min-height: var(--kxed-control-height-md);
   border: 1px solid transparent;
@@ -22,9 +23,15 @@
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
 }
 
-.kxed-user-menu-trigger:hover,
-.kxed-tenant-switcher-trigger:hover {
+.kxed-user-menu-trigger:hover:not(:disabled),
+.kxed-tenant-switcher-trigger:hover:not(:disabled) {
   background: var(--kxed-default-hover);
+}
+
+.kxed-user-menu-trigger:disabled,
+.kxed-tenant-switcher-trigger:disabled {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
 }
 
 .kxed-user-menu-trigger:focus-visible,
@@ -119,7 +126,13 @@
   color: var(--kxed-text);
   font: inherit;
   text-decoration: none;
+  cursor: pointer;
   transition: background-color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:is(:disabled, [aria-disabled="true"]) {
+  color: var(--kxed-disabled-color);
+  cursor: not-allowed;
 }
 
 .kxed-user-menu-panel .kxed-user-menu-items > [role="menuitem"]:hover,

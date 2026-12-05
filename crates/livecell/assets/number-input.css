@@ -44,9 +44,15 @@
   cursor: not-allowed;
 }
 
+.kxed-number-step:focus-visible {
+  outline: var(--kxed-focus-outline);
+  outline-offset: var(--kxed-focus-offset-inset);
+}
+
 .kxed-number-step > svg {
   width: var(--kxed-icon-size-sm);
   height: var(--kxed-icon-size-sm);
+  flex-shrink: 0;
 }
 
 .kxed-input-wrap:has(> .kxed-input[readonly]) .kxed-number-step:disabled {

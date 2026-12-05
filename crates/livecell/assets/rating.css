@@ -40,6 +40,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  min-width: var(--kxed-icon-button-sm);
+  min-height: var(--kxed-icon-button-sm);
   color: var(--kxed-rating-empty);
   font-size: var(--kxed-rating-size);
   line-height: 1;
@@ -49,6 +52,8 @@
 
 .kxed-rating-star::before {
   content: "\2605" / "";
+  display: block;
+  line-height: 1;
 }
 
 /* 半星取比整星低两级的字阶，与整星拼在一起读出「N 又半颗」的层级，不拆分单个字形。 */
@@ -58,8 +63,15 @@
 
 .kxed-rating-clear::before {
   content: "\2715" / "";
+  display: block;
   color: var(--kxed-muted);
   font-size: var(--kxed-font-size-xs);
+  line-height: 1;
+  transition: color var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-rating:not(:has(:disabled)) .kxed-rating-clear:hover::before {
+  color: var(--kxed-text);
 }
 
 .kxed-rating-input:checked ~ .kxed-rating-star {
@@ -102,8 +114,17 @@
   line-height: 1;
 }
 
+.kxed-rating-display-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
 .kxed-rating-display-star::before {
   content: "\2605" / "";
+  display: block;
+  line-height: 1;
 }
 
 .kxed-rating-display-star[data-filled] {

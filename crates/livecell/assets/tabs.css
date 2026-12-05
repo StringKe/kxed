@@ -213,11 +213,15 @@ a.kxed-tab-link {
   font-size: var(--kxed-font-size-md);
 }
 
-.kxed-tab-close:hover,
-.kxed-tab-add:hover {
+.kxed-tab-close:hover:not(:disabled),
+.kxed-tab-add:hover:not(:disabled) {
   background: var(--kxed-default-hover);
   color: var(--kxed-text);
 }
+
+.kxed-tab-close:disabled,
+.kxed-tab-add:disabled { color: var(--kxed-disabled-color); cursor: not-allowed; }
+:is(.kxed-tab-close, .kxed-tab-add) > svg { width: var(--kxed-icon-size-sm); height: var(--kxed-icon-size-sm); flex-shrink: 0; }
 
 .kxed-tab-close:focus-visible,
 .kxed-tab-add:focus-visible {

@@ -165,8 +165,13 @@
 /* 折叠键与主题切换、抽屉关闭键是同一套 2px 线框图标，同为 16px。 */
 .kxed-panel-toggle-icon {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   font-size: var(--kxed-icon-size-md);
 }
+
+:is(.kxed-panel-toggle-icon, .kxed-panel-sidebar-close) > svg { width: var(--kxed-icon-size-md); height: var(--kxed-icon-size-md); flex-shrink: 0; }
 
 /* 抽屉关闭键是与折叠键同形的 subtle 图标按钮，在侧栏头部行尾，与品牌位同一行。 */
 .kxed-panel-sidebar-close {
