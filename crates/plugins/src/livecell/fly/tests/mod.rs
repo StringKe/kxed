@@ -59,6 +59,8 @@ mod sso;
 mod sso_csp;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
 mod sso_multi_db;
+#[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
+mod sso_stateless_tenant;
 mod sso_store;
 mod states;
 mod support;

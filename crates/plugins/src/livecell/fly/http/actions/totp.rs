@@ -132,7 +132,11 @@ pub(super) async fn revoke(
     if let Err(error) = auth.logout(session).await {
         tracing::warn!(target: "kxed::livecell", %error, "Fly credential change committed but signing out the current session failed");
     }
-    signed_out(accounts, session, notice).await
+    let clear = accounts.clear_stateless_cookie(Some(viewer));
+    Ok(super::attach_cookie(
+        signed_out(accounts, session, notice).await?,
+        clear,
+    ))
 }
 
 /// 退出已清空 session，内置登录模式下把结果提示写进新的匿名 session 供登录页读出后删除。

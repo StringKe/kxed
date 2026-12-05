@@ -44,10 +44,10 @@ pub(in crate::livecell::fly::http) async fn submit(
                 .await
             {
                 Ok(_) => {
-                    let sso_cookie = accounts.issue_stateless_cookie(&session).await;
                     let intended = landing::take_intended(&accounts, &session).await?;
                     let target = return_to.or(intended);
                     let target = landing::landing(&accounts, &session, target).await?;
+                    let sso_cookie = accounts.issue_stateless_cookie(&session).await;
                     return Ok(super::attach_cookie(redirect(&target), sso_cookie));
                 }
                 // 账户页的同一结论说的是「新密码」，注册页另用自己的文案，就近报在密码字段旁。

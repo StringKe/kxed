@@ -1,6 +1,6 @@
 //! 登录页、两步验证页、自助注册与外部身份回调共用的 cookie 登录签发。
 
-use super::{auth_error, FlyAccounts, PENDING_KEY};
+use super::{auth_error, FlyAccounts, PENDING_KEY, SSO_NEXT_KEY};
 use crate::auth::{AuthError, AuthPrincipal, LoginOptions};
 use crate::livecell::fly::account_error::{account_error_of, DENIED_CODE, UNAVAILABLE_CODE};
 use crate::session::Session;
@@ -23,6 +23,9 @@ pub(in crate::livecell::fly) struct PendingChallenge {
     /// 登录前要打开的站内地址；挑战前的退出会清空 session，所以随挑战保存。
     #[serde(default)]
     pub return_to: Option<String>,
+    /// 跨站 SSO 登录回调地址；挑战前的退出会清空 session，随挑战一并保留。
+    #[serde(default)]
+    pub sso_next: Option<String>,
 }
 
 impl PendingChallenge {
@@ -103,6 +106,10 @@ impl FlyAccounts {
             .take_intended(session)
             .await
             .map_err(|_| AccountError::Unavailable)?;
+        let sso_next = session
+            .get::<String>(SSO_NEXT_KEY)
+            .await
+            .map_err(|_| AccountError::Unavailable)?;
         auth.logout(session).await.map_err(auth_error)?;
         auth.cycle_session(session).await.map_err(auth_error)?;
         session
@@ -116,6 +123,7 @@ impl FlyAccounts {
                     verified: false,
                     remember,
                     return_to,
+                    sso_next,
                 },
             )
             .await

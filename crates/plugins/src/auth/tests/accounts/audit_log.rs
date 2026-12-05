@@ -44,6 +44,84 @@ async fn sqlite_a_missing_audit_log_table_fails_start() {
     std::fs::remove_file(path).unwrap();
 }
 
+/// 命令进程（如 `migrate up` / `doctor`）下跳过 `kxed_audit_log` 探测与观察器挂载：空库可正常启动，建表后也不写认证审计行。
+#[tokio::test]
+async fn sqlite_command_process_skips_audit_log_probe_and_observer() {
+    let app_key = STANDARD.encode(std::array::from_fn::<u8, MIN_APP_KEY_BYTES, _>(|i| {
+        KEY.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8)
+    }));
+    let build_manager = |url: &str| {
+        let repository = kxed_core::ConfigLoader::testing()
+            .with_override("database.url", url)
+            .unwrap()
+            .with_override("app.key", app_key.as_str())
+            .unwrap()
+            .with_override("auth.password.hash_memory_kib", 8)
+            .unwrap()
+            .with_override("auth.password.hash_iterations", 1)
+            .unwrap()
+            .with_override("auth.password.hash_parallelism", 1)
+            .unwrap()
+            .load()
+            .unwrap();
+        let mut manager = kxed_core::plugin::PluginManager::new();
+        manager.provide_framework_state(repository).unwrap();
+        manager
+            .provide_framework_state(kxed_core::ProcessTopology::single_process())
+            .unwrap();
+        manager
+            .provide_framework_state(kxed_core::command::CommandProcess)
+            .unwrap();
+        manager.register(SeaOrmPlugin::new()).unwrap();
+        manager
+            .register(AuthPlugin::new().with_accounts().with_audit_log())
+            .unwrap();
+        manager
+    };
+
+    let empty_path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("cmd-empty")));
+    let empty_url = format!("sqlite://{}?mode=rwc", empty_path.display());
+    let mut empty_mgr = build_manager(&empty_url);
+    empty_mgr
+        .boot()
+        .await
+        .expect("command process must boot without kxed_audit_log");
+    empty_mgr.shutdown().await.unwrap();
+    std::fs::remove_file(empty_path).unwrap();
+
+    let table_path = std::env::temp_dir().join(format!("kxed-{}.sqlite", unique("cmd-table")));
+    let table_url = format!("sqlite://{}?mode=rwc", table_path.display());
+    let migrated = sea_orm::Database::connect(&table_url).await.unwrap();
+    migrated.execute_unprepared(AUDIT_LOG_TABLE).await.unwrap();
+    migrated.close().await.unwrap();
+    let mut table_mgr = build_manager(&table_url);
+    table_mgr.boot().await.unwrap();
+    let accounts = {
+        use crate::auth::AppCtxAuth as _;
+        kxed_core::AppCtx::new(table_mgr.app_state())
+            .accounts()
+            .unwrap()
+    };
+    let erin = unique("erin-cmd");
+    accounts.register(&erin, password()).await.unwrap();
+    let _ = accounts.login(&erin, wrong()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+    let db = table_mgr
+        .app_state()
+        .get::<DatabaseConnection>()
+        .unwrap();
+    let stmt = Statement::from_string(
+        db.get_database_backend(),
+        "SELECT id FROM kxed_audit_log WHERE kind = 'auth'",
+    );
+    assert!(
+        db.query_all_raw(stmt).await.unwrap().is_empty(),
+        "command process must not attach audit_log observer"
+    );
+    table_mgr.shutdown().await.unwrap();
+    std::fs::remove_file(table_path).unwrap();
+}
+
 /// SQLite 上 `audit::history_migrations()` 建出的同一张表；auth 的测试不带 seaorm 的 `migration` feature。
 const AUDIT_LOG_TABLE: &str = "CREATE TABLE kxed_audit_log (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, kind VARCHAR(16) NOT NULL, subject VARCHAR(64) NOT NULL, subject_id VARCHAR(255) NOT NULL, tenant_id VARCHAR(255) NOT NULL, action VARCHAR(32) NOT NULL, changes TEXT NOT NULL, actor_type VARCHAR(32) NOT NULL, actor_id VARCHAR(255) NOT NULL, created_at TEXT NOT NULL)";
 

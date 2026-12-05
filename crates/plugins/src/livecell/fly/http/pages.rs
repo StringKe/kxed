@@ -42,6 +42,21 @@ pub(super) async fn login(
         let target = validated_next
             .or_else(|| return_to.and_then(|path| accounts.return_path(path)))
             .unwrap_or_else(|| accounts.home(viewer.tenant()));
+        if accounts.current(&session).await?.is_some() {
+            if viewer.tenant().is_none() {
+                super::actions::ensure_session_tenant(
+                    &accounts,
+                    &session,
+                    super::actions::url_path(&target),
+                )
+                .await?;
+            }
+            let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+            return Ok(super::actions::attach_cookie(
+                protected(Redirect::to(&target).into_response()),
+                sso_cookie,
+            ));
+        }
         return Ok(protected(Redirect::to(&target).into_response()));
     }
     if sso.enabled && sso.login_url.is_some() {

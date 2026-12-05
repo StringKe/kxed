@@ -125,6 +125,19 @@ impl MeshIamSpoke {
         &self.inner.manifest.app_slug
     }
 
+    #[cfg(test)]
+    pub(crate) async fn seed_cache_for_test(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+        access: ResolvedAccess,
+    ) {
+        self.inner
+            .cache
+            .insert((user_id.to_owned(), tenant_id.to_owned()), access)
+            .await;
+    }
+
     /// 返回本地权限缓存 TTL。
     pub fn cache_ttl(&self) -> Duration {
         self.inner.cache_ttl

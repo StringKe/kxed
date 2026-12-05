@@ -83,7 +83,13 @@ pub(super) async fn submit(
     };
     let auth = &accounts.installed()?.auth;
     match auth.impersonate(&ctx, &session, principal).await {
-        Ok(_) => Ok(redirect(&accounts.home(None))),
+        Ok(_) => {
+            let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+            Ok(super::actions::attach_cookie(
+                redirect(&accounts.home(None)),
+                sso_cookie,
+            ))
+        }
         Err(error) => Ok(refused(error)),
     }
 }
@@ -127,7 +133,20 @@ pub(super) async fn stop(
         .stop_impersonating(&session)
         .await
     {
-        Ok(_) | Err(AuthError::Invalid) => Ok(redirect(&accounts.home(None))),
+        Ok(_) => {
+            let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+            Ok(super::actions::attach_cookie(
+                redirect(&accounts.home(None)),
+                sso_cookie,
+            ))
+        }
+        Err(AuthError::Invalid) => {
+            let clear = accounts.clear_stateless_cookie(None);
+            Ok(super::actions::attach_cookie(
+                redirect(&accounts.home(None)),
+                clear,
+            ))
+        }
         Err(error) => Err(error.into()),
     }
 }

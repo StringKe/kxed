@@ -125,7 +125,7 @@ impl AuthPlugin {
         ctx: &kxed_core::plugin::PluginRun,
     ) -> PluginResult<Vec<crate::auth::observer::SharedObserver>> {
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
-        if self.audit_log {
+        if self.audit_log && !kxed_core::command::CommandProcess::is_active(&ctx.app_state()) {
             let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
             let log =
                 crate::auth::observer::audit_log::AuditLog::checked((*database).clone()).await?;

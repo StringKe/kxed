@@ -17,31 +17,53 @@ pub(super) async fn landing(
     if let Some(required) = accounts.pending_compliance_redirect(&viewer).await? {
         return Ok(required);
     }
-    let named = intended
-        .as_deref()
+    let entered = ensure_session_tenant(accounts, session, intended.as_deref()).await?;
+    Ok(intended.unwrap_or_else(|| accounts.home(entered.as_deref())))
+}
+
+/// 为已建立登录的会话确定当前租户：若路径带可进入的租户段则优先进入，否则账户仅属于单一租户时自动进入该租户，并写回 session。
+pub(in crate::livecell::fly::http) async fn ensure_session_tenant(
+    accounts: &FlyAccounts,
+    session: &Session,
+    path_hint: Option<&str>,
+) -> Result<Option<String>, Failure> {
+    let Some(viewer) = accounts.current(session).await? else {
+        return Ok(None);
+    };
+    let named = path_hint
         .and_then(|path| accounts.tenant_in_path(path))
         .filter(|tenant| is_enterable(tenant));
     let tenant = match named {
         Some(tenant) => Some(tenant),
         None => sole_tenant(accounts, &viewer).await?,
     };
-    let entered = match tenant {
+    match tenant {
         Some(tenant) if viewer.tenant() != Some(tenant.as_str()) => {
             match accounts.service()?.select_tenant(&viewer, &tenant).await {
                 Ok(()) => {
                     let auth = &accounts.installed()?.auth;
                     auth.change_session_tenant(session, Some(tenant.clone()))
                         .await?;
-                    Some(tenant)
+                    Ok(Some(tenant))
                 }
                 // 原地址写的租户不是成员：照原地址打开，Panel 的结果页给出换租户的出口。
-                Err(AccountError::NotMember) => None,
-                Err(error) => return Err(Failure(error)),
+                Err(AccountError::NotMember) => Ok(None),
+                Err(error) => Err(Failure(error)),
             }
         }
-        other => other,
-    };
-    Ok(intended.unwrap_or_else(|| accounts.home(entered.as_deref())))
+        other => Ok(other),
+    }
+}
+
+/// 从站内相对路径或绝对 HTTP(S) URL 中提取路径段，供 `tenant_in_path` 识别。
+pub(in crate::livecell::fly::http) fn url_path(raw: &str) -> Option<&str> {
+    if raw.starts_with('/') {
+        return Some(raw);
+    }
+    let rest = raw
+        .strip_prefix("https://")
+        .or_else(|| raw.strip_prefix("http://"))?;
+    rest.find('/').map(|idx| &rest[idx..])
 }
 
 /// 账户所属 guard 的登录页存下的原地址，取出即删除；另一个 guard 的登录页存下的地址不在这里取出。

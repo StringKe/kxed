@@ -100,7 +100,11 @@ pub(in crate::livecell::fly::http) async fn account_action(
     session
         .insert(session::NOTICE_KEY, "fly-account-profile-saved")
         .await?;
-    Ok(redirect(&accounts.path("profile")))
+    let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+    Ok(attach_cookie(
+        redirect(&accounts.path("profile")),
+        sso_cookie,
+    ))
 }
 
 fn password_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), FieldIssue> {

@@ -19,6 +19,7 @@ mod qr;
 pub(super) mod register;
 mod totp;
 
+pub(super) use landing::{ensure_session_tenant, url_path};
 pub(super) use mutations::account_action;
 
 /// 校验待完成挑战仍然有效，并返回代码是否已通过。
@@ -118,17 +119,23 @@ pub(super) async fn login(
             {
                 Ok(()) => {
                     let _ = session.remove_value(session::SSO_NEXT_KEY).await;
-                    let sso_cookie = accounts.issue_stateless_cookie(&session).await;
                     if let Some(target) = sso_next
                         .as_deref()
                         .and_then(|raw| accounts.validate_sso_next(raw))
                     {
+                        landing::ensure_session_tenant(
+                            &accounts,
+                            &session,
+                            landing::url_path(&target),
+                        )
+                        .await?;
+                        let sso_cookie = accounts.issue_stateless_cookie(&session).await;
                         return Ok(attach_cookie(redirect(&target), sso_cookie));
                     }
                     let intended = landing::take_intended(&accounts, &session).await?;
-                    let response =
-                        redirect(&landing::landing(&accounts, &session, intended).await?);
-                    Ok(attach_cookie(response, sso_cookie))
+                    let target = landing::landing(&accounts, &session, intended).await?;
+                    let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+                    Ok(attach_cookie(redirect(&target), sso_cookie))
                 }
                 Err(AccountError::InvalidCredentials) => {
                     let username = fields.username.as_deref().unwrap_or("");
@@ -158,6 +165,7 @@ pub(super) async fn challenge(
     forms::verify(&session, &fields).await?;
     let pending = load_pending(&accounts, &session).await?;
     let return_to = pending.return_to.clone();
+    let sso_next = pending.sso_next.clone();
     let challenge = pending.principal();
     let principal = if pending.verified {
         challenge
@@ -229,11 +237,18 @@ pub(super) async fn challenge(
         );
         return Ok(failure.page(&words, Some(recovery)));
     }
+    let _ = session.remove_value(session::SSO_NEXT_KEY).await;
+    if let Some(target) = sso_next
+        .as_deref()
+        .and_then(|raw| accounts.validate_sso_next(raw))
+    {
+        landing::ensure_session_tenant(&accounts, &session, landing::url_path(&target)).await?;
+        let sso_cookie = accounts.issue_stateless_cookie(&session).await;
+        return Ok(attach_cookie(redirect(&target), sso_cookie));
+    }
+    let target = landing::landing(&accounts, &session, return_to).await?;
     let sso_cookie = accounts.issue_stateless_cookie(&session).await;
-    Ok(attach_cookie(
-        redirect(&landing::landing(&accounts, &session, return_to).await?),
-        sso_cookie,
-    ))
+    Ok(attach_cookie(redirect(&target), sso_cookie))
 }
 
 /// 凭据或验证码不符发 `LoginFailed`、限流发 `LoginRateLimited`，与 auth 账户表同一口径；签发时被 validator 拒绝由 auth 自己发，这里不重复。
