@@ -7,7 +7,7 @@ use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountP
 use crate::seaorm::sea_orm::DatabaseConnection;
 use kxed_core::crypto::{AppConfig, AppKey, MIN_APP_KEY_BYTES};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun};
-use kxed_core::{ExposeSecret, SecretString};
+use kxed_core::{AppCtx, ExposeSecret, SecretString};
 use kxed_livecell::fly::account::AccountError;
 use kxed_livecell::fly::ops::{AuditLogSource, QueueAdmin, RequestLog};
 use kxed_livecell::fly::seaorm::SeaOrmAccountService;
@@ -15,12 +15,13 @@ use kxed_livecell::fly::PanelNotificationSource;
 use std::sync::Arc;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
-pub(super) type Panels = Box<dyn FnOnce(FlyPanels) -> Result<(), BoxError> + Send>;
+pub(super) type Panels = Box<dyn FnOnce(FlyPanels, AppCtx) -> Result<(), BoxError> + Send>;
 
-/// `with_panels` 回调拿到的已就绪依赖：账户句柄交给 `Panel::new` 的 access 参数，连接交给业务 Resource 的 store。
+/// `with_panels` / `with_panels_ctx` 回调拿到的已就绪依赖：账户句柄交给 `Panel::new` 的 access 参数，连接交给业务 Resource 的 store。
 pub struct FlyPanels {
     accounts: Arc<FlyAccounts>,
     connection: DatabaseConnection,
+    ctx: AppCtx,
     notifications: Option<Arc<dyn PanelNotificationSource>>,
     queue_admin: Option<Arc<dyn QueueAdmin>>,
     request_log: Option<Arc<dyn RequestLog>>,
@@ -55,6 +56,11 @@ impl FlyPanels {
     /// `SeaOrmPlugin` 发布的连接池，账户表与业务表在同一个库里。
     pub fn connection(&self) -> DatabaseConnection {
         self.connection.clone()
+    }
+
+    /// 已就绪的应用上下文，可直接调用 `ctx.db()?`、`ctx.state::<T>()`，避免跨插件生命周期偷渡状态。
+    pub fn ctx(&self) -> &AppCtx {
+        &self.ctx
     }
 }
 
@@ -144,19 +150,21 @@ pub(super) async fn register_panels(
 ) -> PluginResult {
     let connection = context.require_state::<DatabaseConnection>()?;
     let state = context.app_state();
+    let app_ctx = AppCtx::new(state.clone());
     let notifications = state.get::<Arc<dyn PanelNotificationSource>>();
     let queue_admin = state.get::<Arc<dyn QueueAdmin>>();
     let request_log = state.get::<Arc<dyn RequestLog>>();
     let ready = FlyPanels {
         accounts: accounts.clone(),
         connection: (*connection).clone(),
+        ctx: app_ctx.clone(),
         notifications: notifications.map(|source| (*source).clone()),
         queue_admin: queue_admin.map(|admin| (*admin).clone()),
         request_log: request_log.map(|log| (*log).clone()),
     };
     let audit = export_audit.then(|| (*connection).clone());
     super::export::collect(context, transfers, audit, || {
-        panels(ready).map_err(|error| PluginError::message(format!("Fly panels: {error}")))
+        panels(ready, app_ctx).map_err(|error| PluginError::message(format!("Fly panels: {error}")))
     })
     .await
 }

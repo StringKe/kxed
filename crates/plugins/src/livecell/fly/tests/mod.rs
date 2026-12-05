@@ -38,6 +38,7 @@ mod login_events;
 mod member_commands;
 mod operators;
 mod panel_access;
+mod panels_ctx;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod prompted_commands;
 mod public_paths;
@@ -54,6 +55,7 @@ mod service;
 mod service_guard;
 mod source;
 mod sso;
+mod sso_csp;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
 mod sso_multi_db;
 mod sso_store;

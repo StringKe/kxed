@@ -232,6 +232,16 @@ impl FlySsoConfig {
         let login_url = self.login_url.as_deref()?;
         Some(build_sso_login_redirect(login_url, next))
     }
+
+    /// 返回应自动纳入 CSP `form-action` 的 SSO 来源列表（未启用时为空）。
+    pub fn form_action_origins(&self) -> Vec<String> {
+        super::sso_csp::form_action_origins(self)
+    }
+
+    /// 将当前 SSO 允许的来源并入 CSP 策略的 `form-action` 指令（不放开任意域）。
+    pub fn apply_form_action_csp(&self, policy: &str) -> String {
+        super::sso_csp::extend_form_action(policy, &self.form_action_origins())
+    }
 }
 
 /// 若启用了 Fly SSO 且既未开启无状态 Cookie 模式也未使用共享 Redis 会话，返回面向运维的切换提示。
@@ -323,7 +333,7 @@ fn valid_login_url(value: &str) -> bool {
     !authority.as_str().contains('@') && !authority.host().is_empty()
 }
 
-fn valid_allowed_host(value: &str) -> bool {
+pub(super) fn valid_allowed_host(value: &str) -> bool {
     let trimmed = value.trim();
     if trimmed.is_empty()
         || trimmed.len() > MAX_COOKIE_DOMAIN_BYTES

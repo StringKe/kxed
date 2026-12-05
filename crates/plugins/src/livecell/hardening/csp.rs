@@ -115,6 +115,17 @@ fn too_wide(policy: &str) -> Option<Vec<String>> {
             wide.push(format!("{required} (missing)"));
         }
     }
+    if let Some((_, value)) = effective(&directives, &["form-action"]) {
+        for source in value.split_whitespace().map(str::to_ascii_lowercase) {
+            if matches!(
+                source.as_str(),
+                "*" | "http:" | "https:" | "data:" | "blob:"
+            ) || any_host(&source)
+            {
+                push_unique(&mut wide, format!("form-action {source}"));
+            }
+        }
+    }
     (!wide.is_empty()).then_some(wide)
 }
 
@@ -317,5 +328,18 @@ mod tests {
             ),
             Some(vec!["connect-src".to_string()])
         );
+    }
+
+    #[test]
+    fn wildcard_form_action_is_too_wide_while_scoped_sso_origins_pass() {
+        let base = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";
+        for bad in ["*", "https:", "http:", "https://*", "*:8080"] {
+            let policy = format!("{base}; form-action 'self' {bad}");
+            assert_eq!(too_wide(&policy), Some(vec![format!("form-action {bad}")]));
+        }
+        let ok = format!(
+            "{base}; form-action 'self' https://hub.example.com 127.0.0.1:* *.corp.example.com:*"
+        );
+        assert!(validate_policy("/_livecell", &ok).is_ok());
     }
 }

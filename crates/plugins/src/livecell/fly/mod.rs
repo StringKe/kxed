@@ -17,6 +17,7 @@ mod database_session;
 mod export;
 mod grants;
 pub(crate) mod http;
+mod panels;
 mod proxy_notice;
 mod public_paths;
 mod record_access;
@@ -25,6 +26,7 @@ mod resources;
 mod seaorm;
 mod session;
 mod sso;
+mod sso_csp;
 mod sso_stateless;
 #[cfg(test)]
 mod tests;
@@ -82,6 +84,7 @@ pub struct FlyAccountPlugin {
     cookie_fallback: Option<Arc<crate::auth::StatelessCookieFallback>>,
     /// `with_panels` 回调交出的导出与导入路由，随账户路由的 transform 一起并入主 router。
     transfers: Arc<std::sync::Mutex<Option<axum::Router>>>,
+    panels_ctx: Option<panels::PanelsCtx>,
 }
 
 impl FlyAccountPlugin {
@@ -93,6 +96,7 @@ impl FlyAccountPlugin {
             shared_session_store: false,
             cookie_fallback: None,
             transfers: Arc::default(),
+            panels_ctx: None,
         }
     }
 
@@ -247,7 +251,10 @@ impl Plugin for FlyAccountPlugin {
         let service = self.accounts.service().map_err(|error| error.to_string())?;
         proxy_notice::warn_if_login_source_is_undeclared(&context.app_state());
         let livecell = context.config::<crate::livecell::LivecellConfig>()?;
-        let csp = crate::livecell::hardening::csp_layer(&livecell)?;
+        let sso = self.sso.clone().unwrap_or_else(|| config.sso.clone());
+        sso.validate().map_err(PluginError::config)?;
+        let csp = sso_csp::csp_layer(&livecell, &sso)?;
+        let form_action_origins = sso.form_action_origins();
         // runtime 在 LivecellPlugin 的 build 里装进 app state，全部 build 先于任何 start。
         let runtime = context
             .app_state()
@@ -256,8 +263,6 @@ impl Plugin for FlyAccountPlugin {
             .config::<crate::auth::AuthConfig>()?
             .stateful_of(guard.as_str())
             .token_lifetime;
-        let sso = self.sso.clone().unwrap_or_else(|| config.sso.clone());
-        sso.validate().map_err(PluginError::config)?;
         let (stateless_sso, spoke_shared_store, cookie_session_backend) = session::install_sso(
             &context,
             &sso,
@@ -299,11 +304,14 @@ impl Plugin for FlyAccountPlugin {
         let transfers = self.transfers.clone();
         let result = context
             .http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                let taken = transfers.lock().ok().and_then(|mut slot| slot.take());
-                match taken {
-                    Some(extra) => graphs.merge_main(router.merge(extra)),
-                    None => graphs.merge_main(router),
-                }
+                let extra = transfers.lock().ok().and_then(|mut slot| slot.take());
+                let merged = match extra {
+                    Some(extra) => router.merge(extra),
+                    None => router,
+                };
+                graphs
+                    .merge_main(merged)
+                    .map_main(|main| sso_csp::apply_form_action_middleware(main, form_action_origins))
             })
             .and_then(|()| {
                 // 绑定放在最后，失败时这里不必撤回；只撤回自己成立的绑定，别的 FlyAccounts 占着的不动。
@@ -311,14 +319,15 @@ impl Plugin for FlyAccountPlugin {
                     PluginError::config(format!("the Fly account service is already bound to another guard than `{guard}`; FlyAccounts binds it at start, so give each FlyAccounts its own service"))
                 })
             });
-        match result {
-            Ok(()) => self.bound_guard = Some(guard.to_string()),
-            Err(_) => self
-                .accounts
-                .uninstall()
-                .map_err(|error| error.to_string())?,
+        if let Err(error) = result {
+            self.accounts.uninstall().map_err(|e| e.to_string())?;
+            return Err(error);
         }
-        result
+        self.bound_guard = Some(guard.to_string());
+        if let Some(register) = self.panels_ctx.take() {
+            panels::run_panels_ctx(self, register, &context).await?;
+        }
+        Ok(())
     }
 
     /// 卸载与撤回绑定各自执行，一步失败不跳过另一步；两步都失败时报卸载的错误。
