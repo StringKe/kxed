@@ -1,5 +1,5 @@
 import { reportError } from '../client/errors'
-import { showCopyResult } from '../dom/toast'
+import { performCopy } from './copy'
 import type { KxedPlugin } from './hooks'
 
 const HIDE_BROKEN = 'data-livecell-hide-broken'
@@ -12,14 +12,7 @@ export const affordancesPlugin: KxedPlugin = {
   setup(kxed) {
     const disposers = [
       kxed.directive('copy', ['click'], (element, _event, text) => {
-        const written = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('Clipboard is unavailable'))
-        void written.then(
-          () => showCopyResult(element, true),
-          (error) => {
-            showCopyResult(element, false)
-            reportError(error)
-          },
-        )
+        performCopy(element, text)
       }),
       kxed.hook('morph.updated', (detail) => settle((detail as { element?: Element } | undefined)?.element || document)),
     ]

@@ -33,9 +33,7 @@ pub(super) fn render(
     let form_html = modal.schema.get(&form_ctx).render(&form_ctx);
     let backdrop_close = modal.resolve_backdrop_close(ctx, form_html.rendered());
 
-    let mut body_box = HtmlDiv::new()
-        .class("kxed-modal-body")
-        .data("livecell-validate-scope", "");
+    let mut body_box = HtmlDiv::new().class("kxed-modal-body");
     if let Some(error) = ctx.validation_error(&scope_name) {
         body_box = body_box.child(
             HtmlP::new()
@@ -90,6 +88,7 @@ pub(super) fn render(
     let rendered = HtmlDiv::new()
         .class("kxed-action-slide-over")
         .data("kxed-slide-over", "true")
+        .data("livecell-validate-scope", "")
         .data(
             "kxed-backdrop-close",
             if backdrop_close { "true" } else { "false" },
@@ -101,4 +100,53 @@ pub(super) fn render(
         return rendered;
     }
     Scope::new(None).keyboard(hint).wrap(rendered)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sdui::actions::Action;
+    use crate::sdui::{Schema, TextInput};
+
+    fn opening_tag(html: &str, marker: &str) -> String {
+        let at = html
+            .find(marker)
+            .unwrap_or_else(|| panic!("missing {marker} in {html}"));
+        let start = html[..at].rfind('<').unwrap();
+        let end = at + html[at..].find('>').unwrap();
+        html[start..=end].to_string()
+    }
+
+    #[test]
+    fn slide_over_validate_scope_wraps_both_body_and_footer_submit() {
+        let html = Action::make("editTier")
+            .label("编辑阶梯")
+            .slide_over()
+            .modal_schema(Schema::new().component(TextInput::make("tier").required()))
+            .render()
+            .into_string();
+
+        let outer_tag = opening_tag(&html, "class=\"kxed-action-slide-over\"");
+        assert!(
+            outer_tag.contains("data-livecell-validate-scope"),
+            "outer slide-over container must carry validate scope: {outer_tag}"
+        );
+
+        let body_tag = opening_tag(&html, "class=\"kxed-modal-body\"");
+        assert!(
+            !body_tag.contains("data-livecell-validate-scope"),
+            "modal body must not isolate validate scope away from footer: {body_tag}"
+        );
+
+        let outer_at = html.find("class=\"kxed-action-slide-over\"").unwrap();
+        let body_at = html.find("class=\"kxed-modal-body\"").unwrap();
+        let submit_at = html.find("data-livecell-validate=\"true\"").unwrap();
+        assert!(
+            outer_at < body_at && body_at < submit_at,
+            "outer scope must enclose both body and footer submit button: {html}"
+        );
+        assert!(
+            html.trim_end().ends_with("</div>"),
+            "outer slide-over wrapper must close after drawer body and footer: {html}"
+        );
+    }
 }

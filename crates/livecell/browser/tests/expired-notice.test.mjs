@@ -26,7 +26,18 @@ class FakeElement {
 
   append(...children) {
     this.children.push(...children)
-    for (const child of children) if (child.id) registry.set(child.id, child)
+    for (const child of children) {
+      child.parentElement = this
+      if (child.id) registry.set(child.id, child)
+    }
+  }
+
+  remove() {
+    if (this.parentElement) {
+      this.parentElement.children = this.parentElement.children.filter((child) => child !== this)
+      this.parentElement = null
+    }
+    if (this.id) registry.delete(this.id)
   }
 
   focus() {
@@ -159,4 +170,63 @@ test('repeated expiry reports every event but shows a single notice', () => {
     [{ reason: 'remount' }, { reason: 'gone' }],
   )
   assert.equal(notices(body).length, 1)
+})
+
+test('a page with a dirty form shows a non-blocking banner instead of locking the page', () => {
+  const { reloads, root, body } = bootDocument()
+  const dirtyFlag = new FakeElement('div')
+  globalThis.document.querySelector = (selector) => {
+    if (selector === '[data-livecell-page]') return root
+    if (selector.includes('data-livecell-dirty="true"')) return dirtyFlag
+    return null
+  }
+
+  announceExpired('gone')
+
+  assert.equal(notices(body).length, 0, 'must not render blocking alertdialog overlay')
+  assert.equal(root.getAttribute('inert'), null, 'dirty page must remain interactive for copying drafts')
+  assert.equal(focused, null, 'must not steal focus away from user input')
+
+  const banner = body.children.find((child) => child.className === 'kxed-expired-banner')
+  assert.ok(banner, 'non-blocking banner is attached')
+  assert.equal(banner.getAttribute('role'), 'status')
+  assert.equal(banner.getAttribute('aria-modal'), null)
+
+  const reload = banner.find('kxed-expired-reload')
+  const dismiss = banner.find('kxed-expired-dismiss')
+  assert.ok(reload && dismiss, 'banner provides reload and dismiss buttons')
+
+  reload.listeners.get('click')()
+  assert.equal(reloads.length, 1)
+
+  dismiss.listeners.get('click')()
+  assert.equal(body.children.includes(banner), false, 'dismiss removes the banner')
+})
+
+test('a page with an edited textarea or focused input shows the non-blocking banner without stealing focus', () => {
+  const { root, body } = bootDocument()
+  class FakeTextArea extends FakeElement {
+    constructor() {
+      super('textarea')
+      this.defaultValue = ''
+      this.value = 'unsaved draft'
+      this.disabled = false
+      this.readOnly = false
+    }
+  }
+  const draft = new FakeTextArea()
+  body.querySelector = () => null
+  body.querySelectorAll = (selector) => (selector.includes('textarea') ? [draft] : [])
+  const prevTextArea = globalThis.HTMLTextAreaElement
+  globalThis.HTMLTextAreaElement = FakeTextArea
+  globalThis.document.activeElement = draft
+  try {
+    announceExpired('gone')
+    assert.equal(notices(body).length, 0)
+    assert.equal(root.getAttribute('inert'), null)
+    assert.equal(focused, null)
+    assert.ok(body.children.some((child) => child.className === 'kxed-expired-banner'))
+  } finally {
+    globalThis.HTMLTextAreaElement = prevTextArea
+  }
 })

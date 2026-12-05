@@ -295,12 +295,12 @@ fn default_presets_render_all_shortcuts_with_inline_clear_and_bound_guards() {
     );
     assert!(html.contains("data-kxed-range-presets"), "{html}");
     for (key, label) in [
-        ("today", "今日"),
-        ("yesterday", "昨日"),
-        ("last_7_days", "近7天"),
-        ("last_30_days", "近30天"),
-        ("this_month", "本月"),
-        ("last_month", "上月"),
+        ("today", "Today"),
+        ("yesterday", "Yesterday"),
+        ("last_7_days", "Last 7 days"),
+        ("last_30_days", "Last 30 days"),
+        ("this_month", "This month"),
+        ("last_month", "Last month"),
     ] {
         assert!(
             html.contains(&format!("data-kxed-range-preset=\"{key}\"")),

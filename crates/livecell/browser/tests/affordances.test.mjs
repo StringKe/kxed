@@ -55,8 +55,8 @@ test('copy, broken images, indeterminate checkboxes and shortcuts work from data
   )
 })
 
-test('a copy button answers with a toast that says whether the text reached the clipboard and leaves on its own', async () => {
-  const body = '<button id="copy" type="button" data-livecell-copy="token-123">copy</button>'
+test('a copy button answers with a toast, brief copied state and polite live announcement', async () => {
+  const body = '<button id="copy" type="button" data-livecell-copy="token-123" data-kxed-copy-done="Copied!">copy</button>'
   const granted = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.resolve() } })
   const denied = () => Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) } })
   const toast = (page) => page.evaluate(() => [...document.querySelectorAll('.kxed-notification')].map((item) => [item.dataset.level, item.textContent.trim()]))
@@ -66,6 +66,11 @@ test('a copy button answers with a toast that says whether the text reached the 
       await page.click('#copy')
       await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="success"]'))
       assert.deepEqual(await toast(page), [['success', 'Copied']])
+      assert.equal(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied')), 'true')
+      assert.equal(await page.textContent('#copy'), 'Copied!')
+      assert.equal(await page.evaluate(() => document.querySelector('[data-kxed-copy-live][role="status"][aria-live="polite"]')?.textContent), 'Copied')
+      await page.waitForFunction(() => !document.getElementById('copy')?.hasAttribute('data-kxed-copied'), undefined, { timeout: 5000 })
+      assert.equal(await page.textContent('#copy'), 'copy')
       await page.waitForFunction(() => !document.querySelector('.kxed-notification'), undefined, { timeout: 8000 })
     },
     { init: granted },
@@ -76,6 +81,8 @@ test('a copy button answers with a toast that says whether the text reached the 
       await page.click('#copy')
       await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="danger"]'))
       assert.match((await toast(page))[0][1], /Could not copy/)
+      assert.equal(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied')), 'false')
+      assert.match(await page.evaluate(() => document.querySelector('[data-kxed-copy-live]')?.textContent || ''), /Could not copy/)
     },
     { init: denied },
   )

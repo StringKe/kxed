@@ -179,3 +179,39 @@ test('manual text edits, single-end disable and static clear button stay synchro
   assert.equal(end.value, '')
   assert.equal(carrier.value, '')
 })
+
+test('clicking a preset button writes start/end inputs, dispatches input/change and syncs carrier offline', () => {
+  const { root, start, end, carrier, fire } = mountRange({ month: '2026-02' })
+  const today = new MiniElement('button', {
+    kxedRangePreset: 'today',
+    kxedRangeValue: '2026-04-15/2026-04-15',
+    start: '2026-04-15',
+    end: '2026-04-15',
+  })
+  const last7 = new MiniElement('button', {
+    kxedRangePreset: 'last_7_days',
+    start: '2026-04-09',
+    end: '2026-04-15',
+  })
+  const disabledPreset = new MiniElement('button', {
+    kxedRangePreset: 'last_month',
+    start: '2026-03-01',
+    end: '2026-03-31',
+  })
+  disabledPreset.disabled = true
+  root.append(today, last7, disabledPreset)
+
+  fire(last7, 'click')
+  assert.equal(start.value, '2026-04-09')
+  assert.equal(end.value, '2026-04-15')
+  assert.equal(carrier.value, '2026-04-09/2026-04-15')
+  assert.deepEqual(start.events.slice(-2), ['input', 'change'])
+  assert.deepEqual(end.events.slice(-2), ['input', 'change'])
+  assert.deepEqual(carrier.events.slice(-2), ['input', 'change'])
+  assert.equal(last7.getAttribute('aria-pressed'), 'true')
+  assert.equal(today.getAttribute('aria-pressed'), 'false')
+
+  fire(disabledPreset, 'click')
+  assert.equal(start.value, '2026-04-09')
+  assert.equal(end.value, '2026-04-15')
+})

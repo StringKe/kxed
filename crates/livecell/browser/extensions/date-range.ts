@@ -161,6 +161,37 @@ function rangeClick(root: HTMLElement, target: Element) {
     return
   }
 
+  const preset = target.closest<HTMLButtonElement>('button[data-kxed-range-preset]')
+  if (preset) {
+    if (preset.disabled || locked) return
+    const [fallbackStart = '', fallbackEnd = ''] = (preset.dataset.kxedRangeValue || '').split('/')
+    const nextStart = (preset.dataset.start ?? fallbackStart).trim()
+    const nextEnd = (preset.dataset.end ?? fallbackEnd).trim()
+    if (!nextStart && !nextEnd) return
+    const disableStart = start.disabled || start.readOnly
+    const disableEnd = end.disabled || end.readOnly
+    const appliedStart = disableStart ? start.value.trim() : nextStart
+    const appliedEnd = disableEnd ? end.value.trim() : nextEnd
+    start.value = appliedStart
+    end.value = appliedEnd
+    delete root.dataset.kxedRangePhase
+    for (const input of [disableStart ? null : start, disableEnd ? null : end]) {
+      if (!input) continue
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    if (ISO_DATE.test(appliedStart)) renderMonth(root, appliedStart.slice(0, 7), appliedStart, appliedEnd, locked)
+    else if (ISO_DATE.test(appliedEnd)) renderMonth(root, appliedEnd.slice(0, 7), appliedStart, appliedEnd, locked)
+    else refreshHighlights(root, appliedStart, appliedEnd, locked)
+    const joined = joinRange(appliedStart, appliedEnd)
+    for (const button of Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-kxed-range-preset]'))) {
+      const btnVal = button.dataset.kxedRangeValue || joinRange(button.dataset.start || '', button.dataset.end || '')
+      button.setAttribute('aria-pressed', btnVal === joined ? 'true' : 'false')
+    }
+    writeCarrier(carrier, joined, true)
+    return
+  }
+
   const clear = target.closest<HTMLButtonElement>('button[data-kxed-range-clear]')
   if (clear && !root.closest('[data-livecell-page]')) {
     if (locked) return

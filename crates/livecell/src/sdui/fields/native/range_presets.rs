@@ -41,15 +41,19 @@ impl RangePreset {
         }
     }
 
-    pub const fn label(self) -> &'static str {
+    pub const fn label_key(self) -> &'static str {
         match self {
-            Self::Today => "今日",
-            Self::Yesterday => "昨日",
-            Self::Last7Days => "近7天",
-            Self::Last30Days => "近30天",
-            Self::ThisMonth => "本月",
-            Self::LastMonth => "上月",
+            Self::Today => "sdui-range-preset-today",
+            Self::Yesterday => "sdui-range-preset-yesterday",
+            Self::Last7Days => "sdui-range-preset-last-7-days",
+            Self::Last30Days => "sdui-range-preset-last-30-days",
+            Self::ThisMonth => "sdui-range-preset-this-month",
+            Self::LastMonth => "sdui-range-preset-last-month",
         }
+    }
+
+    pub fn label(self, ctx: &ClosureCtx<'_>) -> String {
+        ctx.sdui(self.label_key())
     }
 
     pub(super) fn resolve(self, today: CivilDate) -> DateRange {
@@ -130,16 +134,20 @@ pub(super) fn render_bar(
         let active = current == &resolved;
         let out_of_bounds = min.is_some_and(|lo| resolved.start.as_deref().is_some_and(|s| s < lo))
             || max.is_some_and(|hi| resolved.end.as_deref().is_some_and(|e| e > hi));
+        let start_val = resolved.start.as_deref().unwrap_or("");
+        let end_val = resolved.end.as_deref().unwrap_or("");
         let mut button = HtmlButton::new()
             .r#type("button")
             .class(RANGE_PRESET.default_classes())
             .data("kxed-range-preset", preset.key())
             .data("kxed-range-value", &value)
+            .data("start", start_val)
+            .data("end", end_val)
             .data("livecell-click", crate::sdui::FIELD_SELECT)
             .data("livecell-params", params.to_string())
             .aria("pressed", if active { "true" } else { "false" })
             .attr("x-on:click", "open = false")
-            .child(Html::text(preset.label()));
+            .child(Html::text(&preset.label(ctx)));
         if !interactive || out_of_bounds {
             button = button.disabled();
         }
@@ -153,4 +161,64 @@ pub(super) fn render_bar(
             .children(buttons)
             .to_html(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::Locale;
+    use crate::sdui::RenderCtx;
+
+    #[test]
+    fn range_presets_render_localized_labels_and_start_end_attributes() {
+        let picker = RangePicker::make("stay")
+            .with_default_presets()
+            .reference_date("2026-04-15");
+
+        for (locale_tag, expected) in [
+            (
+                "en",
+                [
+                    "Today",
+                    "Yesterday",
+                    "Last 7 days",
+                    "Last 30 days",
+                    "This month",
+                    "Last month",
+                ],
+            ),
+            ("zh-CN", ["今日", "昨日", "近7天", "近30天", "本月", "上月"]),
+            (
+                "hi",
+                [
+                    "आज",
+                    "कल",
+                    "पिछले 7 दिन",
+                    "पिछले 30 दिन",
+                    "इस महीने",
+                    "पिछले महीने",
+                ],
+            ),
+        ] {
+            let locale = Locale::parse(locale_tag).unwrap();
+            let page = RenderCtx::new("p", 0).with_locale(&locale, None);
+            let ctx = ClosureCtx::empty().with_page_language(page);
+            let html = picker.render_with_context(&ctx).into_string();
+            for label in expected {
+                assert!(
+                    html.contains(&format!(">{label}</button>")),
+                    "missing {locale_tag} label {label} in {html}"
+                );
+            }
+            assert!(
+                html.contains("data-start=\"2026-04-15\"")
+                    && html.contains("data-end=\"2026-04-15\""),
+                "preset button must carry data-start/data-end: {html}"
+            );
+            assert!(
+                html.contains("data-start=\"2026-04-09\""),
+                "last_7_days preset must carry resolved start: {html}"
+            );
+        }
+    }
 }
