@@ -4,7 +4,8 @@ use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::sdui::display::{number_format_builders, NumberFormat};
-use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
+use crate::sdui::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
+use crate::sdui::value::cell_text;
 use crate::sdui::Html;
 use serde_json::Value;
 
@@ -34,6 +35,23 @@ impl NumberEntry {
     /// 计量单位等后缀，例如 ` kg`。
     pub fn suffix(mut self, suffix: impl IntoClosure<String>) -> Self {
         self.suffix = Some(suffix.into_closure());
+        self
+    }
+
+    /// 从同条记录的指定字段动态读取币种（如 `BRL`/`INR`/`USD`）拼在千分位金额前，默认保留两位小数。
+    pub fn currency_field(mut self, field: impl Into<String>) -> Self {
+        let field = field.into();
+        self.format.set_currency(move |ctx: &ClosureCtx| {
+            let code = cell_text(ctx.get(&field));
+            let trimmed = code.trim();
+            if trimmed.is_empty() {
+                String::new()
+            } else if trimmed.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+                format!("{trimmed} ")
+            } else {
+                trimmed.to_string()
+            }
+        });
         self
     }
 }

@@ -35,6 +35,11 @@ impl DateColumn {
         self
     }
 
+    /// 按业务时区显示：与 `viewer_time_zone` 共用 `<time>` 标记并在存在 `ViewerTimezone::current()` 时输出 `data-livecell-tz`。
+    pub fn business_time_zone(self) -> Self {
+        self.viewer_time_zone()
+    }
+
     /// 人读文本。闭包上下文以整条记录为求值根，本地化与时区换算由产品在这里完成。
     pub fn format_state_using(mut self, text: impl IntoClosure<String>) -> Self {
         self.text = Some(text.into_closure());
@@ -87,10 +92,11 @@ impl TableColumn for DateColumn {
         }
         // runtime 改写整个 `<time>` 的文字，前后缀因此放在它外面。
         let style = if self.date_only { "date" } else { "datetime" };
-        let time = element
-            .data("livecell-local-time", style)
-            .child(Html::text(&raw))
-            .to_html();
+        let mut time = element.data("livecell-local-time", style);
+        if let Some(tz) = current_viewer_tz() {
+            time = time.data("livecell-tz", tz);
+        }
+        let time = time.child(Html::text(&raw)).to_html();
         let column = cell.column();
         let affix = |slot: &Option<Closure<String>>| {
             slot.as_ref().map(|text| Html::text(&text.get(cell.ctx())))
@@ -111,5 +117,123 @@ fn split_date(state: &str) -> &str {
     }
 }
 
+#[cfg(feature = "fly")]
+fn current_viewer_tz() -> Option<String> {
+    let tz = crate::fly::panel::ViewerTimezone::current();
+    let iana = tz.as_str();
+    (!iana.is_empty()).then(|| iana.to_owned())
+}
+
+#[cfg(not(feature = "fly"))]
+fn current_viewer_tz() -> Option<String> {
+    None
+}
+
 column_builders!(DateColumn);
 column_link_builders!(DateColumn);
+
+#[cfg(all(test, feature = "fly"))]
+mod tz_tests {
+    use super::DateColumn;
+    use crate::fly::panel::{
+        MemoryTimezoneStore, Panel, PanelAccess, PanelDefaults, TimezoneSwitcher,
+        ACTION_SET_TIMEZONE,
+    };
+    use crate::sdui::table::column::tests::cell;
+    use crate::sdui::{ClosureCtx, Html, LiveComponent, LivecellRuntime, RenderCtx, Viewer};
+    use serde_json::json;
+    use std::sync::Arc;
+
+    struct AllowAll;
+
+    impl PanelAccess for AllowAll {
+        async fn allows(
+            &self,
+            _panel: &str,
+            _viewer: &Viewer,
+            _path: &str,
+        ) -> Result<bool, String> {
+            Ok(true)
+        }
+    }
+
+    #[derive(Default)]
+    struct DateProbe;
+
+    impl LiveComponent for DateProbe {
+        fn render(&self, _ctx: RenderCtx<'_>) -> Html {
+            let record = json!({"created_at": "2026-09-05T11:22:33Z"});
+            let viewer = cell(
+                &DateColumn::make("created_at").viewer_time_zone(),
+                record.clone(),
+            );
+            let biz = cell(
+                &DateColumn::make("created_at")
+                    .date_only()
+                    .business_time_zone(),
+                record.clone(),
+            );
+            let plain = cell(&DateColumn::make("created_at"), record.clone());
+            let custom = cell(
+                &DateColumn::make("created_at")
+                    .viewer_time_zone()
+                    .format_state_using(|_: &ClosureCtx| "刚刚"),
+                record,
+            );
+            Html::dangerously_from_raw(format!(
+                "<div data-case=\"viewer\">{viewer}</div>\
+                 <div data-case=\"biz\">{biz}</div>\
+                 <div data-case=\"plain\">{plain}</div>\
+                 <div data-case=\"custom\">{custom}</div>"
+            ))
+        }
+    }
+
+    #[tokio::test]
+    async fn date_column_emits_data_livecell_tz_from_viewer_timezone_context() {
+        let runtime = LivecellRuntime::default();
+        let store = Arc::new(MemoryTimezoneStore::new());
+        Panel::new("admin", "/admin", Arc::new(AllowAll))
+            .defaults(PanelDefaults::new().timezone("America/Sao_Paulo"))
+            .timezone_switcher(TimezoneSwitcher::new().store(store))
+            .page("/dates", "Dates", DateProbe::default)
+            .register(&runtime)
+            .expect("register panel");
+
+        let mut test = runtime
+            .test("/admin/dates", Viewer::authenticated("alice"))
+            .await
+            .expect("mount dates");
+        let initial = test.html().to_owned();
+        assert!(
+            initial.contains("data-livecell-local-time=\"datetime\"")
+                && initial.contains("data-livecell-tz=\"America/Sao_Paulo\""),
+            "{initial}"
+        );
+        assert!(
+            initial.contains("data-livecell-local-time=\"date\""),
+            "{initial}"
+        );
+
+        // 顶栏切换业务时区后，DateColumn 立即联动更新 data-livecell-tz。
+        test.call(ACTION_SET_TIMEZONE, vec![json!("Asia/Shanghai")])
+            .await
+            .expect("switch timezone");
+        let switched = test.html().to_owned();
+        assert!(
+            switched.contains("data-livecell-tz=\"Asia/Shanghai\""),
+            "{switched}"
+        );
+        // 未启用时区或自定义格式化时，对应列不输出 data-livecell-tz。
+        let plain_part = switched
+            .split("data-case=\"plain\"")
+            .nth(1)
+            .unwrap()
+            .split("data-case=\"custom\"")
+            .next()
+            .unwrap();
+        assert!(!plain_part.contains("data-livecell-tz"), "{plain_part}");
+        let custom_part = switched.split("data-case=\"custom\"").nth(1).unwrap();
+        assert!(!custom_part.contains("data-livecell-tz"), "{custom_part}");
+    }
+}

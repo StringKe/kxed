@@ -3,9 +3,11 @@
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
-use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
+use crate::sdui::display::display_style;
+use crate::sdui::schema::{Closure, ClosureCtx, Color, ElementKind, IntoClosure};
 use crate::sdui::value::{standard_date_time, truncate};
-use crate::sdui::{sanitize_html, Html, HtmlTime, ToHtml};
+use crate::sdui::{sanitize_html, Html, HtmlSpan, HtmlTime, ToHtml};
+use serde_json::Value;
 
 /// 文本条目。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则；除非显式调用 `html`，结果一律经 `Html::text` 转义。
 pub struct TextEntry {
@@ -17,6 +19,8 @@ pub struct TextEntry {
     html: bool,
     markdown: bool,
     viewer_time_zone: bool,
+    raw_bool: bool,
+    labels: Vec<(String, Closure<String>)>,
 }
 
 impl TextEntry {
@@ -30,6 +34,8 @@ impl TextEntry {
             html: false,
             markdown: false,
             viewer_time_zone: false,
+            raw_bool: false,
+            labels: Vec::new(),
         }
     }
 
@@ -72,6 +78,39 @@ impl TextEntry {
         self.markdown = true;
         self
     }
+
+    /// 遇到 JSON 布尔值时关闭默认语义徽章，保留原始字面量 `true`/`false`。
+    pub fn raw_bool(mut self) -> Self {
+        self.raw_bool = true;
+        self
+    }
+
+    /// 为指定取值登记展示文案；同一取值重复登记时后者覆盖前者。
+    pub fn label_for(mut self, value: impl Into<String>, label: impl IntoClosure<String>) -> Self {
+        let value = value.into();
+        self.labels.retain(|(known, _)| known != &value);
+        self.labels.push((value, label.into_closure()));
+        self
+    }
+
+    /// 批量登记取值到展示文案的映射。
+    pub fn labels<S, L>(mut self, labels: impl IntoIterator<Item = (S, L)>) -> Self
+    where
+        S: Into<String>,
+        L: IntoClosure<String>,
+    {
+        for (value, label) in labels {
+            self = self.label_for(value, label);
+        }
+        self
+    }
+
+    fn mapped_label(&self, value: &str, ctx: &ClosureCtx<'_>) -> Option<String> {
+        self.labels
+            .iter()
+            .find(|(known, _)| known == value)
+            .map(|(_, label)| label.get(ctx))
+    }
 }
 
 impl InfolistEntry for TextEntry {
@@ -80,9 +119,37 @@ impl InfolistEntry for TextEntry {
     }
 
     fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+        if self.text.is_none()
+            && !self.raw_bool
+            && !self.html
+            && !self.markdown
+            && !self.viewer_time_zone
+        {
+            if let Some(Value::Bool(flag)) = prepared.resolved().as_deref() {
+                let raw = if *flag { "true" } else { "false" };
+                let label = self.mapped_label(raw, prepared.ctx()).unwrap_or_else(|| {
+                    let key = if *flag { "sdui-yes" } else { "sdui-no" };
+                    crate::sdui::i18n::msg(key).get(prepared.ctx())
+                });
+                let color = if *flag { Color::Success } else { Color::Gray };
+                return HtmlSpan::new()
+                    .class("kxed-badge")
+                    .class(color.class())
+                    .data("variant", "light")
+                    .child(Html::text(&label))
+                    .to_html()
+                    .style(display_style());
+            }
+        }
         let mut text = match &self.text {
             Some(text) => text.get(prepared.ctx()),
-            None => prepared.state(),
+            None => {
+                let state = prepared.state();
+                if state.is_empty() {
+                    return prepared.placeholder();
+                }
+                self.mapped_label(&state, prepared.ctx()).unwrap_or(state)
+            }
         };
         if text.is_empty() {
             return prepared.placeholder();

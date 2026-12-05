@@ -121,6 +121,7 @@ use error_response::{reject_app_error, runtime_app_error, runtime_error_response
 
 pub struct LivecellPlugin {
     endpoint: String,
+    host: Option<String>,
     runtime: LivecellRuntime,
     layout: Layout,
     catalog: Option<Catalog>,

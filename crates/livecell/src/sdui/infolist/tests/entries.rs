@@ -160,3 +160,32 @@ fn number_entries_format_amounts_like_the_number_column() {
         "{html}"
     );
 }
+
+#[test]
+fn number_entries_read_dynamic_currency_from_the_same_record() {
+    let brl = render(
+        json!({"amount": 12345.6, "currency": "BRL", "refund": -12.5, "nested": {"ccy": "INR"}}),
+        |infolist| {
+            infolist
+                .entry(NumberEntry::make("amount").currency_field("currency"))
+                .entry(NumberEntry::make("refund").currency_field("currency"))
+                .entry(NumberEntry::make("amount").currency_field("nested.ccy"))
+        },
+    );
+    assert!(brl.contains(">BRL 12,345.60<"), "{brl}");
+    assert!(brl.contains(">-BRL 12.50<"), "{brl}");
+    assert!(brl.contains(">INR 12,345.60<"), "{brl}");
+
+    let fallback = render(
+        json!({"amount": 9876, "usd": "USD", "sym": "¥", "empty": null}),
+        |infolist| {
+            infolist
+                .entry(NumberEntry::make("amount").currency_field("usd"))
+                .entry(NumberEntry::make("amount").currency_field("sym"))
+                .entry(NumberEntry::make("amount").currency_field("empty"))
+        },
+    );
+    assert!(fallback.contains(">USD 9,876.00<"), "{fallback}");
+    assert!(fallback.contains(">¥9,876.00<"), "{fallback}");
+    assert!(fallback.contains(">9,876.00<"), "{fallback}");
+}

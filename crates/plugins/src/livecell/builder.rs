@@ -26,6 +26,7 @@ impl LivecellPlugin {
         runtime.set_notification_renderer(kxed_livecell::sdui::notification_renderer());
         Self {
             endpoint: DEFAULT_ENDPOINT.to_string(),
+            host: None,
             runtime,
             layout: Layout::new(),
             catalog: None,
@@ -68,6 +69,13 @@ impl LivecellPlugin {
     pub fn with_endpoint(mut self, endpoint: impl Into<String>) -> Self {
         self.endpoint = endpoint.into();
         self.layout = self.layout.with_endpoint(self.endpoint.clone());
+        self
+    }
+
+    /// 将 Livecell 的 HTTP 路由限定在指定域名下（不区分大小写，入站自动剥离合法 `:port` 与尾点），
+    /// 使单进程内前后台各自独占根路径 `/` 且互不串路由；未调用时保持全局挂载。
+    pub fn with_host(mut self, host: impl Into<String>) -> Self {
+        self.host = Some(host.into());
         self
     }
 

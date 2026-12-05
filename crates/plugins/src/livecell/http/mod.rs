@@ -18,6 +18,9 @@ mod cache_tests;
 mod cacheable;
 mod command;
 mod exits;
+mod host;
+#[cfg(test)]
+mod host_tests;
 mod page;
 mod reply;
 pub(crate) mod slash;
@@ -26,6 +29,7 @@ pub(crate) mod upload;
 pub(super) use admit::{admit, peer_addr, proxied_client, rejection_response, Caller, LocalGate};
 pub(super) use command::raw_message_payload;
 use command::{command, Target};
+pub(crate) use host::{mount_host, normalize_host};
 pub use page::not_found_page;
 pub(crate) use page::{LayoutExtraHead, PageCsp};
 pub(super) use reply::{

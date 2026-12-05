@@ -86,8 +86,9 @@ fn value_html(entry: &dyn InfolistEntry, prepared: &PreparedEntry<'_>) -> Html {
 
 /// 装饰顺序：图标贴着值，badge 药丸包住图标与值，链接再包住 badge；反过来会让药丸只裹住一半内容，或者在链接里再嵌一个链接。
 fn decorated(entry: &Entry, ctx: &ClosureCtx<'_>, value: Html) -> Html {
+    let already_badge = value.__rendered().starts_with("<span class=\"kxed-badge");
     let mut content = attach_icon(entry, ctx, value);
-    if entry.badge.get(ctx) {
+    if entry.badge.get(ctx) && !already_badge {
         content = HtmlSpan::new()
             .class("kxed-badge")
             .data("variant", "light")

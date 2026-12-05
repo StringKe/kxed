@@ -76,6 +76,9 @@ impl Plugin for LivecellPlugin {
             object_upload::check(probe)?;
         }
         validate_endpoint(&self.endpoint)?;
+        if let Some(host) = &self.host {
+            http::normalize_host(host).map_err(PluginError::config)?;
+        }
         self.runtime.config().validate()?;
         socket::validate_limits(self.runtime.config())?;
         let section = probe.config::<LivecellConfig>()?;
@@ -198,6 +201,12 @@ impl Plugin for LivecellPlugin {
         )?;
         let local_gate = Arc::new(http::LocalGate::new(&section.forward()));
         let csp = hardening::csp_layer(&section)?;
+        let host = self
+            .host
+            .as_deref()
+            .map(http::normalize_host)
+            .transpose()
+            .map_err(PluginError::config)?;
         let endpoint = self.endpoint.clone();
         let layout = self.layout.clone();
         let secure_cookie = section.session_cookie().secure;
@@ -221,7 +230,11 @@ impl Plugin for LivecellPlugin {
                 cache_max_age,
             );
             let router = locale::switch_route(router, &endpoint, locale_runtime, secure_cookie);
-            graphs.merge_main(session_cookie::finalize(router, secure_cookie).layer(csp))
+            let livecell = session_cookie::finalize(router, secure_cookie).layer(csp);
+            match host {
+                Some(host) => graphs.map_main(|main| http::mount_host(host, livecell, main)),
+                None => graphs.merge_main(livecell),
+            }
         })
     }
 

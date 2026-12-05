@@ -98,7 +98,8 @@ fn null_and_blank_reach_the_placeholder_while_false_and_zero_stay_visible() {
             "{empty} did not reach its placeholder"
         );
     }
-    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">false</dd>"));
+    assert!(html
+        .contains("<span class=\"kxed-badge kxed-color-gray\" data-variant=\"light\">No</span>"));
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">0</dd>"));
 }
 
@@ -202,4 +203,116 @@ fn markdown_renders_through_the_markdown_body_without_raw_html() {
     assert!(html.contains("<h2>Specs</h2>"), "{html}");
     assert!(html.contains("<li>Material: TPU</li>"), "{html}");
     assert!(!html.contains("<script"), "{html}");
+}
+
+#[test]
+fn boolean_json_values_render_semantic_light_badges_and_support_raw_bool() {
+    let record = json!({
+        "enabled": true,
+        "archived": false,
+        "literal": "true"
+    });
+    let html = render(record.clone(), |infolist| {
+        infolist
+            .entry(TextEntry::make("enabled"))
+            .entry(TextEntry::make("archived"))
+            .entry(TextEntry::make("enabled").raw_bool().label("Raw enabled"))
+            .entry(TextEntry::make("archived").raw_bool().label("Raw archived"))
+            .entry(TextEntry::make("enabled").badge().label("Badged enabled"))
+            .entry(
+                TextEntry::make("enabled")
+                    .format_state_using("custom-yes")
+                    .label("Custom"),
+            )
+            .entry(TextEntry::make("literal"))
+    });
+    assert!(
+        html.contains(
+            "<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">Yes</span>"
+        ),
+        "{html}"
+    );
+    assert!(
+        html.contains(
+            "<span class=\"kxed-badge kxed-color-gray\" data-variant=\"light\">No</span>"
+        ),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dd class=\"kxed-infolist-entry-value\">true</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dd class=\"kxed-infolist-entry-value\">false</dd>"),
+        "{html}"
+    );
+    assert!(html.contains(">custom-yes</dd>"), "{html}");
+    // 配合 `.badge()` 时不嵌套两层 badge。
+    assert!(
+        !html
+            .contains("<span class=\"kxed-badge\" data-variant=\"light\"><span class=\"kxed-badge"),
+        "{html}"
+    );
+
+    let zh = crate::sdui::i18n::Locale::parse("zh-CN").unwrap();
+    let page = crate::sdui::RenderCtx::new("p", 0).with_locale(&zh, None);
+    let zh_ctx = ClosureCtx::empty().with_page_language(page);
+    let zh_html = crate::sdui::SchemaComponent::render_schema(
+        &crate::sdui::infolist::Infolist::make(record)
+            .entry(TextEntry::make("enabled"))
+            .entry(TextEntry::make("archived")),
+        &zh_ctx,
+    )
+    .into_string();
+    assert!(
+        zh_html.contains(
+            "<span class=\"kxed-badge kxed-color-success\" data-variant=\"light\">是</span>"
+        ),
+        "{zh_html}"
+    );
+    assert!(
+        zh_html.contains(
+            "<span class=\"kxed-badge kxed-color-gray\" data-variant=\"light\">否</span>"
+        ),
+        "{zh_html}"
+    );
+}
+
+#[test]
+fn label_for_and_labels_map_enum_values_for_plain_and_badged_text_entries() {
+    let html = render(
+        json!({"status": "paid", "channel": "pix", "other": "unknown", "empty": null}),
+        |infolist| {
+            infolist
+                .entry(
+                    TextEntry::make("status")
+                        .badge()
+                        .labels([("pending", "待支付"), ("paid", "已支付")])
+                        .label_for("paid", "支付完成"),
+                )
+                .entry(TextEntry::make("channel").label_for("pix", "PIX 即时付"))
+                .entry(TextEntry::make("other").label_for("known", "已知"))
+                .entry(
+                    TextEntry::make("empty")
+                        .label_for("", "不应命中")
+                        .placeholder("--"),
+                )
+        },
+    );
+    assert!(
+        html.contains("<span class=\"kxed-badge\" data-variant=\"light\">支付完成</span>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dd class=\"kxed-infolist-entry-value\">PIX 即时付</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<dd class=\"kxed-infolist-entry-value\">unknown</dd>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("<span class=\"kxed-infolist-placeholder\">--</span>"),
+        "{html}"
+    );
 }
