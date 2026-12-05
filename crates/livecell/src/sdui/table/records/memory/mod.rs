@@ -90,8 +90,9 @@ impl MemoryRecords {
             .iter()
             .filter(|row| self.matches(row, query))
             .collect();
-        if let Some(sort) = declared_sort(query) {
-            sort_rows(&mut rows, sort.column(), sort.direction());
+        let sorts = declared_sorts(query);
+        if !sorts.is_empty() {
+            sort_rows_multi(&mut rows, &sorts);
         }
         if let Some(group) = declared_group(query) {
             sort_rows(&mut rows, group.column(), group.direction());
@@ -179,12 +180,16 @@ impl MemoryRecords {
 }
 
 /// 排序与分组同样只认声明过的列：按隐藏列排序会从行序泄露它的取值。
-pub(super) fn declared_sort(query: &TableQuery) -> Option<&TableSort> {
-    query.sort().filter(|sort| {
-        query
-            .capabilities()
-            .is_none_or(|allowed| allowed.allows_sort(sort.column()))
-    })
+pub(super) fn declared_sorts(query: &TableQuery) -> Vec<&TableSort> {
+    query
+        .sorts()
+        .iter()
+        .filter(|sort| {
+            query
+                .capabilities()
+                .is_none_or(|allowed| allowed.allows_sort(sort.column()))
+        })
+        .collect()
 }
 
 pub(super) fn declared_group(query: &TableQuery) -> Option<&TableGroup> {
@@ -211,6 +216,22 @@ impl RecordSource for MemoryRecords {
 
 fn sort_rows(rows: &mut [&Value], column: &str, direction: SortDirection) {
     rows.sort_by(|left, right| order(value_at(left, column), value_at(right, column), direction));
+}
+
+fn sort_rows_multi(rows: &mut [&Value], sorts: &[&TableSort]) {
+    rows.sort_by(|left, right| {
+        for sort in sorts {
+            let ord = order(
+                value_at(left, sort.column()),
+                value_at(right, sort.column()),
+                sort.direction(),
+            );
+            if ord != std::cmp::Ordering::Equal {
+                return ord;
+            }
+        }
+        std::cmp::Ordering::Equal
+    });
 }
 
 fn column_matches(row: &Value, column: &str, needle: &str) -> bool {

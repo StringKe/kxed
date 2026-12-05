@@ -45,11 +45,11 @@ pub(super) fn grouped_rows(frame: &Frame<'_>) -> Option<[Html; 2]> {
                 idx += 1;
             }
             Some(group_id) => {
-                let fixed = frame.columns[idx].column().fixed;
+                let fixed = frame.effective_pin(frame.columns[idx].column());
                 let mut end = idx + 1;
                 while end < frame.columns.len()
                     && memberships[end] == Some(group_id)
-                    && frame.columns[end].column().fixed == fixed
+                    && frame.effective_pin(frame.columns[end].column()) == fixed
                 {
                     end += 1;
                 }
@@ -110,7 +110,7 @@ fn group_sticky(frame: &Frame<'_>, start: usize, end: usize, fixed: Option<Colum
             let mut sticky = frame.sticky(start);
             let is_edge = frame.columns[end..]
                 .iter()
-                .all(|later| later.column().fixed != Some(ColumnFixed::Start));
+                .all(|later| frame.effective_pin(later.column()) != Some(ColumnFixed::Start));
             sticky.classes = if is_edge {
                 vec![FIXED_START, FIXED_START_EDGE]
             } else {
@@ -122,7 +122,7 @@ fn group_sticky(frame: &Frame<'_>, start: usize, end: usize, fixed: Option<Colum
             let mut sticky = frame.sticky(end - 1);
             let is_edge = frame.columns[..start]
                 .iter()
-                .all(|earlier| earlier.column().fixed != Some(ColumnFixed::End));
+                .all(|earlier| frame.effective_pin(earlier.column()) != Some(ColumnFixed::End));
             sticky.classes = if is_edge {
                 vec![FIXED_END, FIXED_END_EDGE]
             } else {

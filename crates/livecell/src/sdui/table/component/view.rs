@@ -30,10 +30,13 @@ pub(crate) struct TableView {
     pub density_label: Closure<String>,
     pub density_labels: [Closure<String>; 3],
     pub reorderable_columns: bool,
+    pub pinnable_columns: bool,
     pub stack_narrow: bool,
     pub move_column_labels: (Closure<String>, Closure<String>),
     pub max_height: Option<String>,
+    pub scroll_x_enabled: bool,
     pub min_width: Option<String>,
+    pub sticky_actions: bool,
     pub fixed_actions: Option<String>,
     pub skeleton_rows: u32,
     pub loading_label: Closure<String>,
@@ -58,13 +61,16 @@ impl TableView {
                 crate::sdui::i18n::msg("sdui-table-density-small"),
             ],
             reorderable_columns: false,
+            pinnable_columns: false,
             stack_narrow: false,
             move_column_labels: (
                 crate::sdui::i18n::msg("sdui-table-move-left"),
                 crate::sdui::i18n::msg("sdui-table-move-right"),
             ),
             max_height: None,
+            scroll_x_enabled: true,
             min_width: None,
+            sticky_actions: true,
             fixed_actions: None,
             skeleton_rows: 5,
             loading_label: crate::sdui::i18n::msg("sdui-loading"),
@@ -137,6 +143,12 @@ impl Table {
         self
     }
 
+    /// 在工具条展示列管理面板，允许运行时把任意列固定到左侧、右侧或取消固定。
+    pub fn pinnable_columns(mut self) -> Self {
+        self.view.pinnable_columns = true;
+        self
+    }
+
     pub fn move_column_labels(
         mut self,
         earlier: impl IntoClosure<String>,
@@ -161,12 +173,34 @@ impl Table {
 
     /// 横向滚动：表格至少这么宽，区域内横向滚动，固定列贴边并在滚动时显示阴影。
     pub fn scroll_x(mut self, min_width: impl Into<String>) -> Self {
+        self.view.scroll_x_enabled = true;
         self.view.min_width = Some(min_width.into());
+        self
+    }
+
+    /// 关闭默认横向滚动容器行为，仅在声明了 `scroll_x` 或固定列时启用。
+    pub fn without_scroll_x(mut self) -> Self {
+        self.view.scroll_x_enabled = false;
+        self.view.min_width = None;
+        self
+    }
+
+    /// 开启行动作列右固定（宽表默认开启）。
+    pub fn sticky_actions(mut self) -> Self {
+        self.view.sticky_actions = true;
+        self
+    }
+
+    /// 关闭行动作列默认右固定。
+    pub fn without_sticky_actions(mut self) -> Self {
+        self.view.sticky_actions = false;
+        self.view.fixed_actions = None;
         self
     }
 
     /// 行动作列贴在右侧，`width` 是它的列宽，右侧固定列据此排在它的左边。
     pub fn fixed_actions(mut self, width: impl Into<String>) -> Self {
+        self.view.sticky_actions = true;
         self.view.fixed_actions = Some(width.into());
         self
     }

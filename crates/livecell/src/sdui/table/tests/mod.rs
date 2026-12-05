@@ -8,6 +8,7 @@ mod derived;
 mod filter_custom;
 mod filter_layout;
 mod filter_standalone;
+mod grid;
 mod last_page;
 mod layout;
 mod loading;

@@ -85,6 +85,16 @@ macro_rules! column_common_builders {
                 self.column.wrap = false;
                 self
             }
+            /// 允许表头拖拽调整列宽（默认开启）。
+            pub fn resizable(mut self) -> Self {
+                self.column.resizable = true;
+                self
+            }
+            /// 关闭本列表头拖拽调宽手柄。
+            pub fn without_resizable(mut self) -> Self {
+                self.column.resizable = false;
+                self
+            }
             /// 横向滚动时本列贴在起始侧。多列固定按 `width` 累加偏移。
             pub fn fixed_start(mut self) -> Self {
                 self.column.fixed = Some($crate::sdui::ColumnFixed::Start);

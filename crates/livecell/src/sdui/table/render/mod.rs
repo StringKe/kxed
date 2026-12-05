@@ -135,6 +135,9 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
     if let Some(bar) = action_bar::render(&frame, ActionBarPosition::Bottom) {
         wrap = wrap.child(bar);
     }
+    if frame.table.rows.selectable {
+        wrap = wrap.child(selection_stats());
+    }
     if let Some(pagination) = pagination::render(&frame) {
         wrap = wrap.child(pagination);
     }
@@ -165,7 +168,7 @@ fn scroll_region(frame: &Frame<'_>) -> Html {
     if let Some(height) = height {
         region = region.attr("style", format!("max-height:{height}"));
     }
-    let horizontal = view.min_width.is_some() || frame.has_fixed();
+    let horizontal = view.scroll_x_enabled || view.min_width.is_some() || frame.has_fixed();
     if horizontal || height.is_some() {
         region = region.data("overflow", "auto");
     }
@@ -221,12 +224,27 @@ pub(super) fn visible_columns<'a>(
         };
         columns.sort_by_key(|column| rank(&column.column().name));
     }
-    columns.sort_by_key(|column| match column.column().fixed {
-        Some(ColumnFixed::Start) => 0,
-        None => 1,
-        Some(ColumnFixed::End) => 2,
+    columns.sort_by_key(|column| {
+        let chrome = column.column();
+        let pin = match table.state.query().pinned_column(&chrome.name) {
+            Some(override_pin) => override_pin,
+            None => chrome.fixed,
+        };
+        match pin {
+            Some(ColumnFixed::Start) => 0,
+            None => 1,
+            Some(ColumnFixed::End) => 2,
+        }
     });
     columns
+}
+
+fn selection_stats() -> Html {
+    HtmlDiv::new()
+        .class("kxed-selection-stats")
+        .data("kxed-selection-stats", "")
+        .aria("live", "polite")
+        .to_html()
 }
 
 pub(super) fn toggled_on(table: &Table, column: &Column) -> bool {

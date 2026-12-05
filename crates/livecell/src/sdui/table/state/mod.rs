@@ -5,12 +5,15 @@ mod events;
 mod expansion;
 mod links;
 mod pagination;
+mod pin;
 mod selection;
+mod sort;
 mod status;
 
 pub use drafts::{DRAFT_PREFIX, FILTERS_SEGMENT, FILTER_RESET, FILTER_SUBMIT, KEY_FILTERS_OPEN};
 pub use events::{TableEvent, COLUMN_MOVE};
 pub use expansion::{KEY_DETAILS, KEY_EXPANDED, SET_ALL, SET_TOGGLE};
+pub use pin::{COLUMN_PIN, PIN_COLUMN_SEGMENT};
 pub use selection::RowCheckState;
 pub use status::LoadStatus;
 

@@ -140,7 +140,7 @@ impl TableCapabilities {
 
     /// 默认排序列已经决定了可见顺序，只翻转它的方向不暴露新信息，round-trip 也因此闭合。
     pub(crate) fn allows_sort_in(&self, column: &str, defaults: &TableQuery) -> bool {
-        self.allows_sort(column) || defaults.sort().is_some_and(|sort| sort.column() == column)
+        self.allows_sort(column) || defaults.sorts().iter().any(|sort| sort.column() == column)
     }
 
     pub(crate) fn allows_group_in(&self, column: &str, defaults: &TableQuery) -> bool {
@@ -157,7 +157,7 @@ impl TableCapabilities {
     /// 交给数据源的那一份：服务端写进 defaults 的维度同样是声明，数据源照常执行它们。
     pub(crate) fn including(&self, defaults: &TableQuery) -> Self {
         let mut merged = self.clone();
-        if let Some(sort) = defaults.sort() {
+        for sort in defaults.sorts() {
             merged.sortable.insert(sort.column().to_string());
         }
         if let Some(group) = defaults.group() {

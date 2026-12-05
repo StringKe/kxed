@@ -153,19 +153,42 @@ pub(super) fn header_cell(
     if let Some(span) = rowspan {
         cell = cell.rowspan(span);
     }
+    if column.resizable {
+        cell = cell.child(resize_handle(&column.name));
+    }
     if !column.sortable {
         return cell.child(Html::text(&label)).to_html();
     }
     let key = column.sort_key();
     let direction = frame.state.query().sort_direction(key);
-    // 排序走链接而不是按钮：排序键是可分享、可回退、可粘贴的状态，一次点击换一个地址，浏览器回退与换进程重挂之后都能从 URL 重建出同一个排序。
-    let link = HtmlA::new()
+    let priority = (frame.state.query().sorts().len() > 1)
+        .then(|| frame.state.query().sort_priority(key))
+        .flatten();
+    // 排序走链接而不是按钮：单列点击切换主排序，Shift+点击走 data-kxed-multi-sort-url 组合排序。
+    let mut link = HtmlA::new()
         .class(ElementKind::TABLE_SORT.default_classes())
         .href(frame.state.sort_url(key))
         .data("livecell-navigate", "")
+        .data("kxed-multi-sort-url", frame.state.multi_sort_url(key))
         .child(Html::text(&label));
+    if let Some(rank) = priority {
+        link = link.child(
+            HtmlSpan::new()
+                .class("kxed-sort-index")
+                .aria("hidden", "true")
+                .child(Html::text(&rank.to_string())),
+        );
+    }
     cell.aria("sort", direction.map_or("none", SortDirection::aria_sort))
         .child(link)
+        .to_html()
+}
+
+fn resize_handle(name: &str) -> Html {
+    HtmlSpan::new()
+        .class("kxed-col-resize-handle")
+        .data("kxed-col-resize", name)
+        .aria("hidden", "true")
         .to_html()
 }
 

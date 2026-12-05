@@ -13,11 +13,12 @@ use serde_json::json;
 pub(super) fn panel(frame: &Frame<'_>) -> Option<Html> {
     let table = frame.table;
     let reorder = table.view.reorderable_columns;
+    let pinnable = table.view.pinnable_columns;
     let columns = ordered(frame);
     let last = columns.len().saturating_sub(1);
     let mut entries = Vec::new();
     for (position, column) in columns.iter().enumerate() {
-        if !column.toggleable && !reorder {
+        if !column.toggleable && !reorder && !pinnable {
             continue;
         }
         let label = column.header_label(&frame.ctx);
@@ -26,18 +27,16 @@ pub(super) fn panel(frame: &Frame<'_>) -> Option<Html> {
         } else {
             HtmlSpan::new().child(Html::text(&label)).to_html()
         };
-        if !reorder {
-            entries.push(control);
-            continue;
-        }
-        entries.push(
-            HtmlDiv::new()
-                .class("kxed-table-column-setting")
-                .child(control)
+        let mut row = HtmlDiv::new()
+            .class("kxed-table-column-setting")
+            .child(control);
+        if reorder {
+            row = row
                 .child(move_button(frame, column, -1, position > 0))
-                .child(move_button(frame, column, 1, position < last))
-                .to_html(),
-        );
+                .child(move_button(frame, column, 1, position < last));
+        }
+        row = row.child(super::columns::pin_controls(frame, column));
+        entries.push(row.to_html());
     }
     if entries.is_empty() {
         return None;

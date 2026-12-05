@@ -1,11 +1,12 @@
 //! 查询状态与 URL query string 的双向转换。可分享、可回退、可粘贴的状态进 URL，表格因此在浏览器前进后退与换进程重挂之后仍然停在同一页。
 
 mod codec;
+mod sort;
 mod view;
 
 pub(crate) use codec::{decode_filter_value, element_shape};
 
-use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
+use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
 use codec::{encode_filter_value, pair, parse_pairs, raw_pairs, segment_key};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,6 +17,7 @@ pub const KEY_GROUP: &str = "group";
 pub const KEY_GROUP_DIRECTION: &str = "group_dir";
 pub const KEY_COLUMNS: &str = "cols";
 pub const KEY_ORDER: &str = "order";
+pub const KEY_PIN: &str = "pin";
 pub const KEY_DENSITY: &str = "density";
 pub const KEY_PAGE: &str = "page";
 pub const KEY_CURSOR: &str = "cursor";
@@ -96,9 +98,9 @@ impl TableUrl {
                 result.set_search(search.clone());
             }
         }
-        if let Some(column) = pairs.get(&self.key(KEY_SORT)) {
-            if column.is_empty() || allowed.allows_sort_in(column, defaults) {
-                result.set_sort(self.decode_sort(column, &pairs));
+        if let Some(raw) = pairs.get(&self.key(KEY_SORT)) {
+            if let Some(sorts) = self.decode_sorts(raw, &pairs, defaults) {
+                result.set_sorts(sorts);
             }
         }
         if let Some(column) = pairs.get(&self.key(KEY_GROUP)) {
@@ -152,6 +154,7 @@ impl TableUrl {
                 | KEY_GROUP_DIRECTION
                 | KEY_COLUMNS
                 | KEY_ORDER
+                | KEY_PIN
                 | KEY_DENSITY
                 | KEY_PAGE
                 | KEY_CURSOR
@@ -171,14 +174,6 @@ impl TableUrl {
             .strip_prefix(SEARCH_PREFIX)
     }
 
-    fn decode_sort(&self, column: &str, pairs: &BTreeMap<String, String>) -> Option<TableSort> {
-        if column.is_empty() {
-            return None;
-        }
-        let direction = self.decode_direction(pairs, KEY_DIRECTION);
-        Some(TableSort::new(column, direction))
-    }
-
     fn decode_group(&self, column: &str, pairs: &BTreeMap<String, String>) -> Option<TableGroup> {
         if column.is_empty() {
             return None;
@@ -187,7 +182,11 @@ impl TableUrl {
         Some(TableGroup::new(column, direction))
     }
 
-    fn decode_direction(&self, pairs: &BTreeMap<String, String>, key: &str) -> SortDirection {
+    pub(super) fn decode_direction(
+        &self,
+        pairs: &BTreeMap<String, String>,
+        key: &str,
+    ) -> SortDirection {
         pairs
             .get(&self.key(key))
             .map(String::as_str)
@@ -251,7 +250,7 @@ impl TableUrl {
         if query.search() != defaults.search() {
             pairs.push(pair(&self.key(KEY_SEARCH), query.search()));
         }
-        if query.sort() != defaults.sort() {
+        if query.sorts() != defaults.sorts() {
             pairs.extend(self.sort_pairs(query));
         }
         if query.group() != defaults.group() {
@@ -275,16 +274,6 @@ impl TableUrl {
             pairs.push(pair(&self.key(KEY_PAGE), &query.page().to_string()));
         }
         pairs
-    }
-
-    fn sort_pairs(&self, query: &TableQuery) -> Vec<String> {
-        match query.sort() {
-            Some(sort) => vec![
-                pair(&self.key(KEY_SORT), sort.column()),
-                pair(&self.key(KEY_DIRECTION), sort.direction().as_str()),
-            ],
-            None => vec![pair(&self.key(KEY_SORT), "")],
-        }
     }
 
     fn group_pairs(&self, query: &TableQuery) -> Vec<String> {

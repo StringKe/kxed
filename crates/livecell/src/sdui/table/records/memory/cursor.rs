@@ -1,5 +1,5 @@
 use super::{
-    declared_group, declared_sort,
+    declared_group, declared_sorts,
     order::{order, scalar_text, value_at},
     MemoryRecords,
 };
@@ -106,7 +106,7 @@ fn columns<'a>(query: &'a TableQuery, key: &'a str) -> Vec<(&'a str, SortDirecti
     if let Some(group) = declared_group(query) {
         columns.push((group.column(), group.direction()));
     }
-    if let Some(sort) = declared_sort(query) {
+    for sort in declared_sorts(query) {
         columns.push((sort.column(), sort.direction()));
     }
     columns.push((key, SortDirection::Ascending));

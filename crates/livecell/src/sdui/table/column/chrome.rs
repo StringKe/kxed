@@ -42,11 +42,28 @@ impl ColumnAlign {
     }
 }
 
-/// 固定列贴在哪一侧。横向滚动时它们以 `position: sticky` 贴边，多列固定按声明的 `width` 累加偏移，因此除最贴边的一列外都要声明宽度。
+/// 固定列贴在哪一侧。横向滚动时它们以 `position: sticky` 贴边，前端依据 `data-pin` 自动累加多列偏移。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ColumnFixed {
     Start,
     End,
+}
+
+impl ColumnFixed {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::End => "end",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "start" | "left" => Some(Self::Start),
+            "end" | "right" => Some(Self::End),
+            _ => None,
+        }
+    }
 }
 
 /// 所有列共用的状态。自定义列把它作为名为 `column` 的成员，再用 `column_builders!` 生成链式 builder。
@@ -73,6 +90,7 @@ pub struct Column {
     pub grow: bool,
     pub wrap: bool,
     pub nowrap: bool,
+    pub resizable: bool,
     pub fixed: Option<ColumnFixed>,
     pub cell_kind: ElementKind,
     pub extra_classes: Vec<Closure<String>>,
@@ -127,6 +145,7 @@ impl Column {
             grow: false,
             wrap: false,
             nowrap: false,
+            resizable: true,
             fixed: None,
             cell_kind: kind,
             extra_classes: Vec::new(),
@@ -241,7 +260,12 @@ impl Column {
             declarations.push(format!("width:{width}"));
         }
         if let Some(width) = self.min_width.as_deref().and_then(css_length) {
-            declarations.push(format!("min-width:{width}"));
+            let formatted = if width.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+                format!("{width}px")
+            } else {
+                width.to_string()
+            };
+            declarations.push(format!("min-width:{formatted}"));
         }
         if self.wrap {
             declarations.push("white-space:normal".to_string());
@@ -260,6 +284,9 @@ impl Column {
     ) -> HtmlAttributes {
         if self.narrow_hidden {
             attributes = attributes.class("kxed-col-narrow-hidden");
+        }
+        if self.wrap {
+            attributes = attributes.data("wrap", "true");
         }
         let mut declarations = self.box_style();
         declarations.extend_from_slice(extra_style);

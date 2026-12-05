@@ -1,6 +1,8 @@
 //! 视图偏好与树形维度。列顺序与密度只改渲染，不参与重新取数的判定；树形父字段是服务端声明，不进 URL，数据源据此只对根行分页。
 
 use super::TableQuery;
+use crate::sdui::table::column::ColumnFixed;
+use std::collections::BTreeMap;
 
 /// 行高密度：large 55、middle 47、small 39 三档，缺省 middle。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -53,6 +55,44 @@ impl TableQuery {
 
     pub fn with_column_order(mut self, order: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.set_column_order(Some(order.into_iter().map(Into::into).collect()));
+        self
+    }
+
+    /// 运行时列固定覆盖：`Some(ColumnFixed::Start/End)` 固定到对应侧，`None` 表示显式取消固定。
+    pub const fn pinned_columns(&self) -> &BTreeMap<String, Option<ColumnFixed>> {
+        &self.pinned_columns
+    }
+
+    /// 某列的运行时固定覆盖；返回 `None` 表示沿用列声明的默认 `fixed`。
+    pub fn pinned_column(&self, column: &str) -> Option<Option<ColumnFixed>> {
+        self.pinned_columns.get(column).copied()
+    }
+
+    /// 切换某一列的运行时固定状态；不改变结果集，不复位页码。
+    pub fn set_pinned_column(&mut self, column: impl Into<String>, side: Option<ColumnFixed>) {
+        let column = column.into();
+        if !column.is_empty() {
+            self.pinned_columns.insert(column, side);
+        }
+    }
+
+    pub fn set_pinned_columns(&mut self, pins: BTreeMap<String, Option<ColumnFixed>>) {
+        self.pinned_columns = pins
+            .into_iter()
+            .filter(|(column, _)| !column.is_empty())
+            .collect();
+    }
+
+    pub fn clear_pinned_columns(&mut self) {
+        self.pinned_columns.clear();
+    }
+
+    pub fn with_pinned_column(
+        mut self,
+        column: impl Into<String>,
+        side: Option<ColumnFixed>,
+    ) -> Self {
+        self.set_pinned_column(column, side);
         self
     }
 

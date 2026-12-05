@@ -10,6 +10,7 @@ pub use pagination::{PaginationMode, TablePagination};
 pub use sort::{SortDirection, TableGroup, TableSort};
 pub use view::TableDensity;
 
+use crate::sdui::table::column::ColumnFixed;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -28,12 +29,13 @@ pub const MAX_SEARCH_CHARS: usize = 256;
 pub struct TableQuery {
     search: String,
     column_searches: BTreeMap<String, String>,
-    sort: Option<TableSort>,
+    sorts: Vec<TableSort>,
     group: Option<TableGroup>,
     filters: BTreeMap<String, Value>,
     tab: Option<String>,
     visible_columns: Option<BTreeSet<String>>,
     column_order: Option<Vec<String>>,
+    pinned_columns: BTreeMap<String, Option<ColumnFixed>>,
     density: Option<TableDensity>,
     tree_parent: Option<String>,
     pagination: TablePagination,
@@ -53,12 +55,13 @@ impl TableQuery {
         Self {
             search: String::new(),
             column_searches: BTreeMap::new(),
-            sort: None,
+            sorts: Vec::new(),
             group: None,
             filters: BTreeMap::new(),
             tab: None,
             visible_columns: None,
             column_order: None,
+            pinned_columns: BTreeMap::new(),
             density: None,
             tree_parent: None,
             pagination: TablePagination::Page(1),
@@ -89,18 +92,6 @@ impl TableQuery {
 
     pub fn column_search(&self, column: &str) -> Option<&str> {
         self.column_searches.get(column).map(String::as_str)
-    }
-
-    pub fn sort(&self) -> Option<&TableSort> {
-        self.sort.as_ref()
-    }
-
-    /// 某一列当前的排序方向，列头据此渲染 `aria-sort` 与方向图标。
-    pub fn sort_direction(&self, column: &str) -> Option<SortDirection> {
-        self.sort
-            .as_ref()
-            .filter(|sort| sort.column() == column)
-            .map(TableSort::direction)
     }
 
     pub fn group(&self) -> Option<&TableGroup> {
@@ -152,34 +143,13 @@ impl TableQuery {
         self.search == other.search
             && self.tree_parent == other.tree_parent
             && self.column_searches == other.column_searches
-            && self.sort == other.sort
+            && self.sorts == other.sorts
             && self.group == other.group
             && self.filters == other.filters
             && self.tab == other.tab
             && self.pagination == other.pagination
             && self.pagination_mode == other.pagination_mode
             && self.per_page == other.per_page
-    }
-
-    /// 点一次列头之后的排序：升序 -> 降序 -> 清除，三态循环。
-    pub fn next_sort(&self, column: &str) -> Option<TableSort> {
-        match &self.sort {
-            Some(current) if current.column() == column => match current.direction() {
-                SortDirection::Ascending => Some(TableSort::descending(column)),
-                SortDirection::Descending => None,
-            },
-            _ => Some(TableSort::ascending(column)),
-        }
-    }
-
-    pub fn set_sort(&mut self, sort: Option<TableSort>) {
-        self.sort = sort;
-        self.reset_pagination();
-    }
-
-    pub fn toggle_sort(&mut self, column: &str) {
-        let next = self.next_sort(column);
-        self.set_sort(next);
     }
 
     pub fn set_group(&mut self, group: Option<TableGroup>) {
@@ -248,11 +218,6 @@ impl TableQuery {
         search: impl Into<String>,
     ) -> Self {
         self.set_column_search(column, search);
-        self
-    }
-
-    pub fn with_sort(mut self, sort: TableSort) -> Self {
-        self.set_sort(Some(sort));
         self
     }
 

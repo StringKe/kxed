@@ -33,6 +33,13 @@ impl TableState {
         self.url_for(&query)
     }
 
+    /// Shift+点击列头链接：保留其余排序键，对本列执行 升序 -> 降序 -> 移除。
+    pub fn multi_sort_url(&self, column: &str) -> String {
+        let mut query = self.query.clone();
+        query.toggle_multi_sort(column);
+        self.url_for(&query)
+    }
+
     /// 清掉这几维筛选之后的地址。指示条上的每一颗都是一个可分享、可回退的链接，浏览器回退因此能把刚清掉的筛选原样带回来。
     pub fn clear_filters_url<S: AsRef<str>>(&self, names: &[S]) -> String {
         let mut query = self.query.clone();

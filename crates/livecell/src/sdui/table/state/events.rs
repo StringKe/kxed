@@ -2,13 +2,11 @@
 
 use super::expansion::{KEY_DETAILS, KEY_EXPANDED};
 use super::{TableState, KEY_SELECTED, TABLE_FIELD_ROOT};
-use crate::sdui::table::query::{
-    SortDirection, TableDensity, TableGroup, TableSort, DEFAULT_PER_PAGE,
-};
+use crate::sdui::table::query::{SortDirection, TableDensity, TableGroup, DEFAULT_PER_PAGE};
 use crate::sdui::table::url::{
     decode_filter_value, element_shape, FILTER_PREFIX, KEY_COLUMNS, KEY_CURSOR, KEY_DENSITY,
-    KEY_DIRECTION, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH,
-    KEY_SORT, KEY_TAB, SEARCH_PREFIX,
+    KEY_DIRECTION, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER, KEY_PAGE, KEY_PER_PAGE, KEY_PIN,
+    KEY_SEARCH, KEY_SORT, KEY_TAB, SEARCH_PREFIX,
 };
 use crate::sdui::{ComponentEvent, ComponentOperation, EventCtx};
 use serde_json::Value;
@@ -51,6 +49,7 @@ impl TableState {
                 .is_some_and(|key| self.apply_key(key, value)),
             ComponentOperation::Call { params, .. } => {
                 self.apply_filters_call(&event.target, params)
+                    || self.apply_pin_call(&event.target, params)
             }
         };
         if !applied {
@@ -140,6 +139,7 @@ impl TableState {
             }
             KEY_COLUMNS => self.query.set_visible_columns(Some(strings(value))),
             KEY_ORDER => self.apply_order(value),
+            KEY_PIN => self.apply_pin(value),
             KEY_DENSITY => self
                 .query
                 .set_density(TableDensity::parse(&text(value)).or(self.query.density())),
@@ -195,26 +195,6 @@ impl TableState {
             }
             _ => self.query.set_column_order(None),
         }
-    }
-
-    /// 列头只回传列名，三态循环在服务端算：浏览器不持有排序状态。
-    fn apply_sort(&mut self, value: &Value) {
-        let column = text(value);
-        if column.is_empty() {
-            self.query.set_sort(None);
-        } else if self.capabilities().allows_sort_in(&column, &self.defaults) {
-            self.query.toggle_sort(&column);
-        }
-    }
-
-    fn apply_direction(&mut self, value: &Value) {
-        let Some(column) = self.query.sort().map(|sort| sort.column().to_string()) else {
-            return;
-        };
-        let Some(direction) = SortDirection::parse(&text(value)) else {
-            return;
-        };
-        self.query.set_sort(Some(TableSort::new(column, direction)));
     }
 
     /// 分组来自下拉而不是列头，同名不循环：选中同一列仍是同一个分组，只有空值取消分组。
