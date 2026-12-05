@@ -4,7 +4,7 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use ipnet::IpNet;
+use ipnet::{IpNet, Ipv4Net};
 use kxed_core::plugin::{HttpStage, PluginError, PluginResult, PluginRun};
 use kxed_core::{ClientIp, RequestScheme};
 use std::net::IpAddr;
@@ -28,7 +28,7 @@ impl IpAllowlist {
             if let Ok(ip) = trimmed.parse::<IpAddr>() {
                 nets.push(IpNet::from(ip.to_canonical()));
             } else if let Ok(net) = trimmed.parse::<IpNet>() {
-                nets.push(net);
+                nets.push(canonicalize_net(net));
             } else {
                 return Err(format!(
                     "allow_ips[{idx}] (`{trimmed}`) is not a valid IP or CIDR"
@@ -45,6 +45,17 @@ impl IpAllowlist {
     pub(crate) fn allows(&self, ip: IpAddr) -> bool {
         let ip = ip.to_canonical();
         self.nets.is_empty() || self.nets.iter().any(|net| net.contains(&ip))
+    }
+}
+
+fn canonicalize_net(net: IpNet) -> IpNet {
+    match net {
+        IpNet::V6(v6) if v6.prefix_len() >= 96 => v6
+            .addr()
+            .to_ipv4_mapped()
+            .and_then(|v4| Ipv4Net::new(v4, v6.prefix_len() - 96).ok())
+            .map_or(IpNet::V6(v6), IpNet::V4),
+        other => other,
     }
 }
 

@@ -1,5 +1,5 @@
 use super::{section_error, SecurityConfig};
-use ipnet::IpNet;
+use ipnet::{IpNet, Ipv4Net};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -201,7 +201,12 @@ impl TrustedProxyConfig {
             let value = value.trim();
             value
                 .parse::<IpNet>()
-                .or_else(|_| value.parse::<IpAddr>().map(IpNet::from))
+                .map(canonicalize_net)
+                .or_else(|_| {
+                    value
+                        .parse::<IpAddr>()
+                        .map(|ip| IpNet::from(ip.to_canonical()))
+                })
                 .map_err(|_| {
                     section_error(format!(
                         "trusted_proxy.cidrs[{index}] must be an IP address or CIDR network"
@@ -209,6 +214,17 @@ impl TrustedProxyConfig {
                 })
         };
         self.cidrs.iter().enumerate().map(network).collect()
+    }
+}
+
+fn canonicalize_net(net: IpNet) -> IpNet {
+    match net {
+        IpNet::V6(v6) if v6.prefix_len() >= 96 => v6
+            .addr()
+            .to_ipv4_mapped()
+            .and_then(|v4| Ipv4Net::new(v4, v6.prefix_len() - 96).ok())
+            .map_or(IpNet::V6(v6), IpNet::V4),
+        other => other,
     }
 }
 

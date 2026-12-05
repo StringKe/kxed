@@ -1,6 +1,6 @@
 //! IP 地址分类、CIDR 匹配与来源前缀聚合，支持自动解包 IPv4-mapped IPv6 以防范 SSRF 绕过。
 
-use ipnet::IpNet;
+use ipnet::{IpNet, Ipv4Net};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -93,10 +93,21 @@ pub fn source_prefix(ip: IpAddr) -> IpAddr {
     }
 }
 
+fn canonicalize_net(net: IpNet) -> IpNet {
+    match net {
+        IpNet::V6(v6) if v6.prefix_len() >= 96 => v6
+            .addr()
+            .to_ipv4_mapped()
+            .and_then(|v4| Ipv4Net::new(v4, v6.prefix_len() - 96).ok())
+            .map_or(IpNet::V6(v6), IpNet::V4),
+        other => other,
+    }
+}
+
 fn parse_network(raw: &str) -> Result<IpNet, CidrError> {
     let trimmed = raw.trim();
     if let Ok(net) = trimmed.parse::<IpNet>() {
-        return Ok(net);
+        return Ok(canonicalize_net(net));
     }
     if let Ok(ip) = trimmed.parse::<IpAddr>() {
         return Ok(IpNet::from(ip.to_canonical()));
@@ -151,4 +162,37 @@ fn is_public_unicast_v6(v6: Ipv6Addr) -> bool {
         || is_documentation
         || is_discard
         || is_site_local)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn proptest_cidr_set_canonicalizes_ipv4_mapped_ipv6_cidrs(
+            net_bits in any::<u32>(),
+            prefix in 0u8..=32,
+            query_bits in any::<u32>(),
+        ) {
+            let net_v4 = Ipv4Addr::from(net_bits);
+            let query_v4 = Ipv4Addr::from(query_bits);
+            let v4_cidr = format!("{net_v4}/{prefix}");
+            let mapped_cidr = format!("::ffff:{net_v4}/{}", prefix + 96);
+
+            let set_v4 = CidrSet::parse(&[&v4_cidr]).expect("v4 cidr");
+            let set_mapped = CidrSet::parse(&[&mapped_cidr]).expect("mapped cidr");
+
+            let expected = matches_cidr(IpAddr::V4(query_v4), &v4_cidr).expect("match");
+            prop_assert_eq!(set_v4.contains(IpAddr::V4(query_v4)), expected);
+            prop_assert_eq!(set_v4.contains(IpAddr::V6(query_v4.to_ipv6_mapped())), expected);
+            prop_assert_eq!(set_mapped.contains(IpAddr::V4(query_v4)), expected);
+            prop_assert_eq!(set_mapped.contains(IpAddr::V6(query_v4.to_ipv6_mapped())), expected);
+            prop_assert_eq!(
+                matches_cidr(IpAddr::V6(query_v4.to_ipv6_mapped()), &mapped_cidr).expect("match"),
+                expected
+            );
+        }
+    }
 }
