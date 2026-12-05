@@ -9,6 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 mod replay;
+#[cfg(test)]
+mod replay_tests;
 mod seal;
 mod sealed;
 #[cfg(test)]

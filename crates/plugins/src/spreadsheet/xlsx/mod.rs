@@ -1,6 +1,8 @@
 mod reader;
 mod writer;
 mod zip_guard;
+#[cfg(test)]
+mod zip_guard_tests;
 
 #[cfg(feature = "object-store")]
 pub(crate) use reader::stream_first_sheet_from_tempfile;

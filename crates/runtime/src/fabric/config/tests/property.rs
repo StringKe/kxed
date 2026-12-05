@@ -134,4 +134,50 @@ proptest! {
         let sized = expected_nodes.is_some_and(|n| n > 1) || quorum.is_some_and(|q| q > 1);
         prop_assert_eq!(actual, has_seed || discovering || sized);
     }
+
+    #[test]
+    fn proptest_placement_quorum_enforces_majority_and_cluster_bounds(
+        quorum in prop::option::of(0u16..=300),
+        expected in prop::option::of(0u16..=300),
+        clustered in any::<bool>(),
+    ) {
+        use crate::fabric::config::placement::placement_quorum;
+        use crate::fabric::types::MAX_NODES;
+
+        let q_str = quorum.map(|v| v.to_string());
+        let e_str = expected.map(|v| v.to_string());
+        let res = placement_quorum(q_str.as_deref(), e_str.as_deref(), clustered);
+
+        let expected_ok = match expected {
+            Some(0) => false,
+            Some(e) if usize::from(e) > MAX_NODES => false,
+            _ => match quorum {
+                Some(0) => false,
+                Some(q) => {
+                    usize::from(q) <= MAX_NODES
+                        && (!clustered || q >= 2)
+                        && (clustered || q <= 1)
+                        && expected.is_none_or(|e| u32::from(q) * 2 > u32::from(e) && q <= e)
+                }
+                None if !clustered => expected.is_none_or(|e| 2 > u32::from(e) && 1 <= e),
+                None => expected.is_some_and(|e| {
+                    let derived = e / 2 + 1;
+                    derived >= 2 && usize::from(derived) <= MAX_NODES && derived <= e
+                }),
+            },
+        };
+
+        prop_assert_eq!(res.is_ok(), expected_ok);
+        if let Ok(q) = res {
+            prop_assert!(q >= 1 && usize::from(q) <= MAX_NODES);
+            if clustered {
+                prop_assert!(q >= 2);
+            } else {
+                prop_assert_eq!(q, 1);
+            }
+            if let Some(e) = expected {
+                prop_assert!(u32::from(q) * 2 > u32::from(e) && q <= e);
+            }
+        }
+    }
 }

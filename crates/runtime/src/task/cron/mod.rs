@@ -161,3 +161,37 @@ pub(crate) trait CronControl<T: TaskSpec>: Send + Sync + 'static {
         limit: usize,
     ) -> TaskFuture<'_, Result<Vec<CronOccurrence<T>>, CronReadError>>;
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::*;
+    use crate::task::{CronSchedule, DeadLetterCursor};
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn proptest_config_value_parsers_round_trip_without_panic(
+            text in "[ -~]{0,96}",
+        ) {
+            if let Ok(id) = text.parse::<TaskId>() {
+                prop_assert_eq!(id.to_string(), text.to_ascii_lowercase());
+            }
+            if let Ok(id) = text.parse::<CronScheduleId>() {
+                prop_assert_eq!(id.to_string(), text.to_ascii_lowercase());
+            }
+            if let Ok(id) = text.parse::<CronOccurrenceId>() {
+                prop_assert_eq!(id.to_string().parse::<CronOccurrenceId>().ok(), Some(id));
+            }
+            if let Ok(cursor) = text.parse::<DeadLetterCursor>() {
+                prop_assert_eq!(cursor.to_string().parse::<DeadLetterCursor>().ok(), Some(cursor));
+            }
+            if let Ok(schedule) = CronSchedule::parse(text.as_str()) {
+                prop_assert_eq!(
+                    CronSchedule::parse(schedule.as_str()).ok(),
+                    Some(schedule.clone())
+                );
+                prop_assert!(CronSchedule::parse_normalized(schedule.normalized()).is_ok());
+            }
+        }
+    }
+}

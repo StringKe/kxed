@@ -6,6 +6,8 @@ mod contract;
 mod ctx;
 mod error;
 mod fence;
+#[cfg(test)]
+mod fence_tests;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;

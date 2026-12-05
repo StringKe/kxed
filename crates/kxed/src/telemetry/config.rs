@@ -243,3 +243,73 @@ fn generate_uuid_v4() -> String {
         bytes[15],
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn is_uuid_v4(s: &str) -> bool {
+        let b = s.as_bytes();
+        b.len() == 36
+            && b[8] == b'-'
+            && b[13] == b'-'
+            && b[18] == b'-'
+            && b[23] == b'-'
+            && b[14] == b'4'
+            && matches!(b[19], b'8' | b'9' | b'a' | b'b')
+            && b.iter()
+                .enumerate()
+                .all(|(i, c)| matches!(i, 8 | 13 | 18 | 23) || c.is_ascii_hexdigit())
+    }
+
+    #[test]
+    fn proptest_service_instance_id_parses_env_or_falls_back_to_stable_uuid_v4() {
+        let fallback = resolve_service_instance_id_from(None);
+        assert!(
+            is_uuid_v4(&fallback),
+            "fallback must be UUID v4: {fallback}"
+        );
+
+        let mut state: u64 = 0x9549_7923_0001;
+        let mut next = || {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        };
+
+        let keys = [
+            "service.instance.id",
+            "service.name",
+            "deployment.environment",
+            "host.name",
+            "service.instance.id.extra",
+        ];
+        for case in 0..160u64 {
+            let n = (next() % 6) as usize;
+            let mut parts = Vec::with_capacity(n);
+            let mut expected: Option<String> = None;
+            for _ in 0..n {
+                let k = keys[(next() as usize) % keys.len()];
+                let pad_l = if next() & 1 == 1 { " " } else { "" };
+                let pad_r = if next() & 1 == 1 { " " } else { "" };
+                let val = if next() % 4 == 0 {
+                    String::new()
+                } else {
+                    format!("node-{:x}", next() & 0xffff)
+                };
+                if expected.is_none() && k == "service.instance.id" && !val.is_empty() {
+                    expected = Some(val.clone());
+                }
+                parts.push(format!("{pad_l}{k}{pad_r}={pad_l}{val}{pad_r}"));
+            }
+            let raw = parts.join(",");
+            let actual = resolve_service_instance_id_from(Some(&raw));
+            match expected {
+                Some(exp) => assert_eq!(actual, exp, "case={case} raw={raw:?}"),
+                None => assert_eq!(actual, fallback, "case={case} raw={raw:?}"),
+            }
+        }
+    }
+}

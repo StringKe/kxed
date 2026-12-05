@@ -10,6 +10,7 @@ mod http;
 mod https_redirect;
 mod limits;
 mod preflight;
+mod property;
 mod rate_backend;
 mod rate_key;
 mod rejections;

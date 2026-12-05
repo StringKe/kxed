@@ -76,3 +76,61 @@ pub fn encode(corr: u64, frame: &Frame) -> String {
 pub fn encode_error(corr: u64, error: &AppErr) -> String {
     encode(corr, &Frame::Error(Box::new(error.clone())))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+    use serde_json::json;
+
+    fn arb_json_value() -> impl Strategy<Value = Value> {
+        prop_oneof![
+            Just(Value::Null),
+            any::<bool>().prop_map(Value::Bool),
+            any::<i64>().prop_map(Value::from),
+            "[a-zA-Z0-9 _-]{0,16}".prop_map(Value::String),
+            prop::collection::vec(any::<i32>(), 0..5).prop_map(|v| json!(v)),
+            prop::collection::btree_map("[a-z]{1,6}", any::<i32>(), 0..4).prop_map(|m| json!(m)),
+        ]
+    }
+
+    proptest! {
+        #[test]
+        fn proptest_ws_frame_input_distinguishes_omitted_from_explicit_null(
+            corr in any::<u64>(),
+            name in "[a-z][a-z0-9_.]{1,20}",
+            explicit_input in prop::option::of(arb_json_value()),
+        ) {
+            let mut obj = Map::new();
+            obj.insert("kind".to_owned(), Value::String("call".to_owned()));
+            obj.insert("corr".to_owned(), Value::from(corr));
+            obj.insert("name".to_owned(), Value::String(name.clone()));
+            if let Some(ref val) = explicit_input {
+                obj.insert("input".to_owned(), val.clone());
+            }
+            let raw = Value::Object(obj).to_string();
+            let frame: ClientFrame = serde_json::from_str(&raw).expect("valid call frame");
+            match frame {
+                ClientFrame::Call {
+                    corr: got_corr,
+                    name: got_name,
+                    input,
+                    ..
+                } => {
+                    prop_assert_eq!(got_corr, corr);
+                    prop_assert_eq!(got_name, name);
+                    match (explicit_input, input) {
+                        (None, FrameInput::Omitted) => {}
+                        (Some(expected), FrameInput::Present(actual)) => {
+                            prop_assert_eq!(actual, expected);
+                        }
+                        (expected, actual) => {
+                            prop_assert!(false, "expected {:?}, got {:?}", expected, actual);
+                        }
+                    }
+                }
+                other => prop_assert!(false, "expected Call frame, got {:?}", other),
+            }
+        }
+    }
+}

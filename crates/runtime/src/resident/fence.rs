@@ -4,10 +4,10 @@ use crate::resident::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 高 32 位存放激活时刻的 unix 秒，低 32 位存放同一秒内的单调递增序号。
-const SECOND_SHIFT: u32 = 32;
+pub(super) const SECOND_SHIFT: u32 = 32;
 
 /// 前任 fence 秒基数允许领先本机墙钟的上限（24 小时），防止异常极大值经握手污染全集群高水位。
-const MAX_FENCE_LEAD_SECS: u64 = 24 * 60 * 60;
+pub(super) const MAX_FENCE_LEAD_SECS: u64 = 24 * 60 * 60;
 
 /// 进程级围栏令牌发放源：以每次激活时刻的墙钟秒与已观测高水位取较大值推进，确保跨节点接管与本地重激活均严格递增。
 pub(crate) struct FenceSource {
@@ -40,7 +40,7 @@ impl FenceSource {
         self.next_at(unix_secs())
     }
 
-    fn next_at(&self, now: u64) -> u64 {
+    pub(super) fn next_at(&self, now: u64) -> u64 {
         let base = now << SECOND_SHIFT;
         let mut observed = self.high_water.load(Ordering::Acquire);
         loop {
@@ -65,7 +65,7 @@ impl FenceSource {
         self.observe_at(fence, unix_secs())
     }
 
-    fn observe_at(&self, fence: u64, now: u64) -> bool {
+    pub(super) fn observe_at(&self, fence: u64, now: u64) -> bool {
         self.record_skew(fence, now);
         // 校验后继值 `fence + 1` 不溢出且仍在领先上限内，避免接受边界值后本机下次发放立即自触发 runaway。
         let Some(next) = fence.checked_add(1) else {

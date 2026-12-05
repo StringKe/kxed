@@ -227,3 +227,66 @@ impl I18n {
         self.export_prefix(&resolved, prefix)
     }
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::*;
+
+    #[test]
+    fn proptest_i18n_locale_parse_and_negotiate_never_panic_and_round_trip() {
+        let supported = ["en", "zh-CN", "fr-CA"].map(|tag| Locale::parse(tag).expect("fixed tag"));
+        let default = supported[0].clone();
+
+        let mut state: u64 = 0x9088_7816_0001;
+        let mut next = || {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        };
+        let alphabet: &[u8] =
+            b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.,;=* /\0";
+
+        let mut gen_str = |max_len: usize| -> String {
+            let len = (next() as usize) % (max_len + 1);
+            (0..len)
+                .map(|_| alphabet[(next() as usize) % alphabet.len()] as char)
+                .collect()
+        };
+
+        for case in 0..256u64 {
+            let path = gen_str(24);
+            let cookie = gen_str(40);
+            let viewer = gen_str(24);
+            let accept = gen_str(48);
+
+            let chosen = negotiate(
+                LocaleInputs {
+                    path: Some(&path),
+                    cookie: Some(&cookie),
+                    viewer: Some(&viewer),
+                    accept_language: Some(&accept),
+                },
+                &supported,
+                &default,
+            );
+            assert!(
+                supported.contains(&chosen),
+                "case={case}: negotiated locale `{chosen}` not in supported set"
+            );
+
+            for raw in [&path, &cookie, &viewer] {
+                if let Ok(parsed) = Locale::parse(raw) {
+                    assert_eq!(
+                        Locale::parse(parsed.as_str()).ok(),
+                        Some(parsed.clone()),
+                        "case={case}: locale `{parsed}` must round-trip"
+                    );
+                    let header = format!("theme=dark; kxed_locale={parsed}; kxed_locale=en");
+                    assert_eq!(cookie_locale(&header), Some(parsed.as_str()));
+                }
+            }
+        }
+    }
+}

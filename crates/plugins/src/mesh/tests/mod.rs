@@ -1,3 +1,4 @@
+mod property;
 #[cfg(feature = "security")]
 mod security_interop;
 mod wan;

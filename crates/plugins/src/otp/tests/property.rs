@@ -83,3 +83,114 @@ async fn otp_state_machine_never_double_spends_and_enforces_attempt_limit() {
 
     running.shutdown().await.unwrap();
 }
+
+#[test]
+fn proptest_otp_locked_and_expired_preserve_cooldown_state_machine() {
+    use crate::otp::decision::{decide_issue, decide_verify, to_unix_ms, ResolvedIssueOptions};
+    use crate::otp::{OtpFormat, OtpRecord, OtpStoreMutation};
+
+    run_cases(128, 0x6ce5_8768_0001, |rng, seed| {
+        let purpose = format!("p_{}", rng.ident(1, 5));
+        let target = format!("u_{}_{seed:x}", rng.ident(1, 5));
+        let max_attempts = rng.range(1, 5) as u32;
+        let ttl_ms = rng.range(100, 60_000) as u64;
+        let cooldown_ms = rng.range(10_000, 120_000) as u64;
+
+        let mut issued_slot = None;
+        let issue_decision = decide_issue(
+            None,
+            &purpose,
+            &target,
+            ResolvedIssueOptions {
+                ttl: Duration::from_millis(ttl_ms),
+                cooldown: Duration::from_millis(cooldown_ms),
+                max_attempts,
+                format: OtpFormat::Numeric { len: 6 },
+                case_insensitive: false,
+                metadata: None,
+            },
+            &mut issued_slot,
+        );
+        let issued = issued_slot.expect("initial issue must produce code");
+        let mut stored: Option<OtpRecord> = match issue_decision.mutation {
+            OtpStoreMutation::Save { record, ttl } => {
+                assert!(
+                    ttl >= Duration::from_millis(ttl_ms.max(cooldown_ms)),
+                    "seed={seed}: storage ttl must cover max(ttl, cooldown)"
+                );
+                Some(record)
+            }
+            other => panic!("seed={seed}: expected Save, got {other:?}"),
+        };
+
+        let wrong_code = if issued.code.starts_with('0') {
+            format!("9{}", &issued.code[1..])
+        } else {
+            format!("0{}", &issued.code[1..])
+        };
+
+        // 刷错直至触发 Locked。
+        for attempt in 1..=max_attempts {
+            let dec = decide_verify(stored.clone(), &purpose, &target, &wrong_code);
+            match dec.mutation {
+                OtpStoreMutation::Save { record, .. } => stored = Some(record),
+                OtpStoreMutation::Delete => stored = None,
+                OtpStoreMutation::Keep => {}
+            }
+            if attempt < max_attempts {
+                assert!(
+                    matches!(dec.outcome, Err(OtpError::InvalidCode { .. })),
+                    "seed={seed}: attempt {attempt}/{max_attempts} expected InvalidCode"
+                );
+            } else {
+                assert!(
+                    matches!(dec.outcome, Err(OtpError::Locked)),
+                    "seed={seed}: attempt {attempt}/{max_attempts} expected Locked"
+                );
+            }
+        }
+
+        // 锁定后原码哈希已清空且仍在冷却期内：重发必须返回 Cooldown，且拿原码再验证也绝不可成功。
+        let now_ms = to_unix_ms(kxed_core::clock::now());
+        if let Some(rec) = stored.as_ref() {
+            assert!(
+                rec.code_hash.is_empty() && rec.salt.is_empty(),
+                "seed={seed}: locked record must wipe code_hash and salt"
+            );
+            if now_ms < rec.cooldown_until_ms {
+                let mut retry_slot = None;
+                let reissue = decide_issue(
+                    stored.clone(),
+                    &purpose,
+                    &target,
+                    ResolvedIssueOptions {
+                        ttl: Duration::from_secs(30),
+                        cooldown: Duration::from_secs(30),
+                        max_attempts,
+                        format: OtpFormat::Numeric { len: 6 },
+                        case_insensitive: false,
+                        metadata: None,
+                    },
+                    &mut retry_slot,
+                );
+                assert!(
+                    matches!(reissue.outcome, Err(OtpError::Cooldown { .. })),
+                    "seed={seed}: reissue during locked cooldown must fail with Cooldown"
+                );
+                assert!(retry_slot.is_none());
+
+                let replay = decide_verify(stored.clone(), &purpose, &target, &issued.code);
+                assert!(
+                    matches!(replay.outcome, Err(OtpError::NotFound)),
+                    "seed={seed}: verifying original code after lock must fail with NotFound"
+                );
+                assert!(
+                    matches!(replay.mutation, OtpStoreMutation::Keep),
+                    "seed={seed}: locked record must be kept during active cooldown"
+                );
+            }
+        } else {
+            panic!("seed={seed}: locked record with >=10s cooldown must remain stored");
+        }
+    });
+}

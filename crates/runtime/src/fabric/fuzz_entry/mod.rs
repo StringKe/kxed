@@ -158,3 +158,23 @@ fn hello_seed() -> Vec<u8> {
     ]);
     encode_hello(hello, &shapes)
 }
+
+#[cfg(test)]
+mod property_tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn proptest_fabric_wire_decoders_never_panic_on_arbitrary_bytes(
+            data in prop::collection::vec(any::<u8>(), 0..512),
+        ) {
+            let _ = frame(&data);
+            let _ = handshake(&data);
+            let _ = hello(&data);
+            let _ = record(&data);
+            let _ = gossip(&data);
+            let _ = gossip_values(&data);
+        }
+    }
+}
