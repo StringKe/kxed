@@ -9,12 +9,10 @@ use crate::sdui::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
+use crate::sdui::value::cell_text;
 use crate::sdui::{Html, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
 use kxed_utils::money::{parse_minor_units_i128, Currency, Money};
-use std::sync::{
-    atomic::{AtomicBool, AtomicU8, Ordering as AtomicOrdering},
-    Arc,
-};
+use std::sync::{Arc, RwLock};
 use validation::{
     dehydrate_minor_units, hydrate_display_value, validate_money_max, validate_money_min,
     validate_money_value,
@@ -23,12 +21,51 @@ use validation::{
 const MONEY_INPUT: ElementKind = ElementKind::new("kxed-money-input");
 const MONEY_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:right";
 
+#[derive(Clone, Debug)]
+struct MoneyConfig {
+    currency: Option<Currency>,
+    currency_field: Option<String>,
+    scale: u8,
+    minor_units: bool,
+}
+
+impl Default for MoneyConfig {
+    fn default() -> Self {
+        Self {
+            currency: None,
+            currency_field: None,
+            scale: 2,
+            minor_units: true,
+        }
+    }
+}
+
+impl MoneyConfig {
+    fn resolve_currency(&self, ctx: &ClosureCtx<'_>) -> Option<Currency> {
+        if let Some(field) = &self.currency_field {
+            let raw = cell_text(ctx.get(field));
+            if let Ok(currency) = Currency::custom(&raw) {
+                return Some(currency);
+            }
+        }
+        self.currency
+    }
+
+    fn resolve_scale(&self, ctx: &ClosureCtx<'_>) -> u8 {
+        if let Some(field) = &self.currency_field {
+            let raw = cell_text(ctx.get(field));
+            if let Ok(currency) = Currency::custom(&raw) {
+                return currency.decimals();
+            }
+        }
+        self.scale
+    }
+}
+
 pub struct MoneyInput {
     pub(crate) field: Field,
     value: Closure<String>,
-    currency: Option<Currency>,
-    scale: Arc<AtomicU8>,
-    minor_units: Arc<AtomicBool>,
+    config: Arc<RwLock<MoneyConfig>>,
     min: Option<Closure<String>>,
     max: Option<Closure<String>>,
 }
@@ -36,25 +73,25 @@ pub struct MoneyInput {
 impl MoneyInput {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         let mut field = Field::new(name, ElementKind::TEXT_INPUT);
-        let scale = Arc::new(AtomicU8::new(2));
-        let minor_units = Arc::new(AtomicBool::new(true));
-        let scale_rule = Arc::clone(&scale);
-        let minor_rule = Arc::clone(&minor_units);
+        let config = Arc::new(RwLock::new(MoneyConfig::default()));
+        let rule_config = Arc::clone(&config);
         field
             .rules
             .push(Rule::custom_with_key("money_decimal", move |value, ctx| {
-                validate_money_value(
-                    ctx,
-                    value,
-                    scale_rule.load(AtomicOrdering::Relaxed),
-                    minor_rule.load(AtomicOrdering::Relaxed),
-                )
+                let (scale, minor_units) = {
+                    let cfg = rule_config.read().expect("money input config lock");
+                    (cfg.resolve_scale(ctx), cfg.minor_units)
+                };
+                validate_money_value(ctx, value, scale, minor_units)
             }));
-        let dehydrate_scale = Arc::clone(&scale);
-        let dehydrate_minor = Arc::clone(&minor_units);
+        let dehydrate_config = Arc::clone(&config);
         field.dehydrate.state_using = Some(Closure::new(move |ctx| {
-            if dehydrate_minor.load(AtomicOrdering::Relaxed) {
-                dehydrate_minor_units(ctx, dehydrate_scale.load(AtomicOrdering::Relaxed))
+            let (scale, minor_units) = {
+                let cfg = dehydrate_config.read().expect("money input config lock");
+                (cfg.resolve_scale(ctx), cfg.minor_units)
+            };
+            if minor_units {
+                dehydrate_minor_units(ctx, scale)
             } else {
                 ctx.get(ctx.name())
                     .cloned()
@@ -64,9 +101,7 @@ impl MoneyInput {
         Self {
             field,
             value: Closure::value(String::new()),
-            currency: None,
-            scale,
-            minor_units,
+            config,
             min: None,
             max: None,
         }
@@ -83,23 +118,36 @@ impl MoneyInput {
             .value(money.format_plain_ungrouped())
     }
 
-    /// 绑定 `Currency`：自动同步 `scale = currency.decimals()`，并按币种习惯放到前缀或后缀（如 `USDT` 放后缀）。
-    pub fn currency(mut self, currency: Currency) -> Self {
-        self.scale
-            .store(currency.decimals(), AtomicOrdering::Relaxed);
-        self.currency = Some(currency);
+    /// 绑定静态 `Currency`：自动同步 `scale = currency.decimals()`，并按币种习惯放到前缀或后缀（如 `USDT` 放后缀）；与 `currency_field` 同时设置时作为动态字段未命中或非法时的兜底币种。
+    pub fn currency(self, currency: Currency) -> Self {
+        let mut cfg = self.config.write().expect("money input config lock");
+        cfg.scale = currency.decimals();
+        cfg.currency = Some(currency);
+        drop(cfg);
+        self
+    }
+
+    /// 动态读取当前记录或表单状态中的币种代码字段（如 `"currency"`），经 `Currency::custom` 安全解析并同步前后缀与小数位 `scale`；未命中或非法值时回退静态币种或默认 2 位小数无前缀。
+    pub fn currency_field(self, field_name: impl Into<String>) -> Self {
+        self.config
+            .write()
+            .expect("money input config lock")
+            .currency_field = Some(field_name.into());
         self
     }
 
     /// 允许的最大小数位数，默认 `2`。设为 `0` 时只接受整数金额。
     pub fn scale(self, scale: u8) -> Self {
-        self.scale.store(scale, AtomicOrdering::Relaxed);
+        self.config.write().expect("money input config lock").scale = scale;
         self
     }
 
     /// 改按主单位十进制字符串存储与提交（默认按最小货币单位整数 `i64` 双向转换）。
     pub fn major_units(self) -> Self {
-        self.minor_units.store(false, AtomicOrdering::Relaxed);
+        self.config
+            .write()
+            .expect("money input config lock")
+            .minor_units = false;
         self
     }
 
@@ -107,19 +155,16 @@ impl MoneyInput {
     pub fn min(mut self, value: impl IntoClosure<String>) -> Self {
         let min = value.into_closure();
         let bound = min.clone();
-        let scale = Arc::clone(&self.scale);
-        let minor_units = Arc::clone(&self.minor_units);
+        let config = Arc::clone(&self.config);
         self.field
             .rules
             .push(Rule::custom_with_key("money_min", move |value, ctx| {
                 let floor = bound.get(ctx);
-                validate_money_min(
-                    ctx,
-                    value,
-                    &floor,
-                    scale.load(AtomicOrdering::Relaxed),
-                    minor_units.load(AtomicOrdering::Relaxed),
-                )
+                let (scale, minor_units) = {
+                    let cfg = config.read().expect("money input config lock");
+                    (cfg.resolve_scale(ctx), cfg.minor_units)
+                };
+                validate_money_min(ctx, value, &floor, scale, minor_units)
             }));
         self.min = Some(min);
         self
@@ -129,19 +174,16 @@ impl MoneyInput {
     pub fn max(mut self, value: impl IntoClosure<String>) -> Self {
         let max = value.into_closure();
         let bound = max.clone();
-        let scale = Arc::clone(&self.scale);
-        let minor_units = Arc::clone(&self.minor_units);
+        let config = Arc::clone(&self.config);
         self.field
             .rules
             .push(Rule::custom_with_key("money_max", move |value, ctx| {
                 let ceiling = bound.get(ctx);
-                validate_money_max(
-                    ctx,
-                    value,
-                    &ceiling,
-                    scale.load(AtomicOrdering::Relaxed),
-                    minor_units.load(AtomicOrdering::Relaxed),
-                )
+                let (scale, minor_units) = {
+                    let cfg = config.read().expect("money input config lock");
+                    (cfg.resolve_scale(ctx), cfg.minor_units)
+                };
+                validate_money_max(ctx, value, &ceiling, scale, minor_units)
             }));
         self.max = Some(max);
         self
@@ -155,8 +197,14 @@ impl MoneyInput {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let (prepared, raw_value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
-        let scale = self.scale.load(AtomicOrdering::Relaxed);
-        let minor_units = self.minor_units.load(AtomicOrdering::Relaxed);
+        let (currency, scale, minor_units) = {
+            let cfg = self.config.read().expect("money input config lock");
+            (
+                cfg.resolve_currency(&ctx),
+                cfg.resolve_scale(&ctx),
+                cfg.minor_units,
+            )
+        };
         let display =
             hydrate_display_value(&raw_value, ctx.get(&prepared.name), scale, minor_units);
         let min = self
@@ -169,15 +217,11 @@ impl MoneyInput {
             .as_ref()
             .map(|bound| bound.get(&ctx))
             .filter(|text| !text.is_empty());
-        let currency_symbol = self
-            .currency
+        let currency_symbol = currency
             .as_ref()
             .map(|ccy| ccy.symbol().trim())
             .filter(|text| !text.is_empty());
-        let currency_as_suffix = self
-            .currency
-            .as_ref()
-            .is_some_and(Currency::is_symbol_suffix);
+        let currency_as_suffix = currency.as_ref().is_some_and(Currency::is_symbol_suffix);
 
         let mut input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())

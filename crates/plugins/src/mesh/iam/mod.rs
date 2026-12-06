@@ -35,7 +35,9 @@ pub use ctx::AppCtxMeshIam;
 pub use error::IamError;
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "mesh-iam", feature = "livecell-fly"))))]
-pub use fly::{IamAppsResource, IamRolesResource, IamUserOption, IamUserRolesResource};
+pub use fly::{
+    BroadcastCheck, IamAppsResource, IamRolesResource, IamUserOption, IamUserRolesResource,
+};
 pub use hub::MeshIamHub;
 pub use spoke::MeshIamSpoke;
 #[cfg(feature = "mesh-iam-sql")]

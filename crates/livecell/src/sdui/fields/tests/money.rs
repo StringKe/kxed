@@ -248,3 +248,183 @@ fn money_input_minor_units_round_trip_without_double_scaling() {
     assert!(init_html.contains(">R$<"), "{init_html}");
     assert!(init_html.contains("value=\"987.65\""), "{init_html}");
 }
+
+#[test]
+fn money_input_currency_field_hydrates_validates_and_dehydrates_dynamically() {
+    let field = MoneyInput::make("amount")
+        .currency_field("currency")
+        .min("0")
+        .max("100000");
+    let base = ClosureCtx::empty();
+    let validator = Validator::new().field(&field);
+    let dehydrator = Dehydrator::new().field(&field);
+
+    // 1. JPY（0 位小数，¥ 前缀）：整数 1500 直接回显为 "1500"，拒绝小数位，提交保持 1500
+    let jpy_record = json!({"currency": "JPY", "amount": 1500});
+    let jpy_html = field
+        .render_with_context(&base.for_record(&jpy_record))
+        .into_string();
+    assert!(
+        jpy_html.contains("data-kxed-money-scale=\"0\""),
+        "{jpy_html}"
+    );
+    assert!(jpy_html.contains(">¥<"), "{jpy_html}");
+    assert!(
+        jpy_html.find("data-kxed-money-currency").unwrap() < jpy_html.find("<input").unwrap(),
+        "JPY 符号应在前缀: {jpy_html}"
+    );
+    assert!(jpy_html.contains("value=\"1500\""), "{jpy_html}");
+    // 重渲染字符串不二次缩放
+    let jpy_rerender = field
+        .render_with_context(&base.for_record(&json!({"currency": "JPY", "amount": "1500"})))
+        .into_string();
+    assert!(jpy_rerender.contains("value=\"1500\""), "{jpy_rerender}");
+    assert!(validator
+        .run(&json!({"currency": "JPY", "amount": "1500"}))
+        .is_empty());
+    assert!(validator
+        .run(&json!({"currency": "JPY", "amount": "1500.5"}))
+        .contains_key("amount"));
+    assert_eq!(
+        dehydrator.apply(&json!({"currency": "JPY", "amount": "1500"}))["amount"],
+        json!(1500)
+    );
+    assert_eq!(
+        dehydrator.apply(&json!({"currency": "JPY", "amount": 1500}))["amount"],
+        json!(1500)
+    );
+
+    // 2. USD（2 位小数，$ 前缀）：同一表单字段切换到 USD 记录
+    let usd_html = field
+        .render_with_context(&base.for_record(&json!({"currency": "usd", "amount": 1234})))
+        .into_string();
+    assert!(
+        usd_html.contains("data-kxed-money-scale=\"2\""),
+        "{usd_html}"
+    );
+    assert!(usd_html.contains(">$<"), "{usd_html}");
+    assert!(usd_html.contains("value=\"12.34\""), "{usd_html}");
+    assert!(validator
+        .run(&json!({"currency": "USD", "amount": "12.34"}))
+        .is_empty());
+    assert!(validator
+        .run(&json!({"currency": "USD", "amount": "12.345"}))
+        .contains_key("amount"));
+    assert_eq!(
+        dehydrator.apply(&json!({"currency": "USD", "amount": "12.34"}))["amount"],
+        json!(1234)
+    );
+
+    // 3. KWD（3 位小数，KWD 前缀）：同一表单字段切换到 KWD 记录
+    let kwd_html = field
+        .render_with_context(&base.for_record(&json!({"currency": "KWD", "amount": 12345})))
+        .into_string();
+    assert!(
+        kwd_html.contains("data-kxed-money-scale=\"3\""),
+        "{kwd_html}"
+    );
+    assert!(kwd_html.contains(">KWD<"), "{kwd_html}");
+    assert!(kwd_html.contains("value=\"12.345\""), "{kwd_html}");
+    assert!(validator
+        .run(&json!({"currency": "KWD", "amount": "12.345"}))
+        .is_empty());
+    assert!(validator
+        .run(&json!({"currency": "KWD", "amount": "12.3456"}))
+        .contains_key("amount"));
+    assert_eq!(
+        dehydrator.apply(&json!({"currency": "KWD", "amount": "12.345"}))["amount"],
+        json!(12345)
+    );
+
+    // 4. USDT 后缀与 PKR / 自定义币种前缀
+    let usdt_html = field
+        .render_with_context(&base.for_record(&json!({"currency": "USDT", "amount": 9950})))
+        .into_string();
+    assert!(
+        usdt_html.find("data-kxed-money-currency").unwrap() > usdt_html.find("<input").unwrap(),
+        "USDT 应在后缀: {usdt_html}"
+    );
+    assert!(usdt_html.contains(">USDT<"), "{usdt_html}");
+    assert!(usdt_html.contains("value=\"99.50\""), "{usdt_html}");
+
+    let pkr_html = field
+        .render_with_context(&base.for_record(&json!({"currency": "PKR", "amount": 10000})))
+        .into_string();
+    assert!(pkr_html.contains(">PKR<"), "{pkr_html}");
+    assert!(pkr_html.contains("value=\"100.00\""), "{pkr_html}");
+
+    // 5. XSS 与非法币种值安全降级（无前缀、默认 2 位小数、不注入原始字符）
+    for bad in ["<script>alert(1)</script>", "USD\" onclick=x", "A", ""] {
+        let html = field
+            .render_with_context(&base.for_record(&json!({"currency": bad, "amount": 1234})))
+            .into_string();
+        assert!(!html.contains("data-kxed-money-currency"), "{bad}: {html}");
+        assert!(!html.contains("<script>"), "{bad}: {html}");
+        assert!(!html.contains("onclick=x"), "{bad}: {html}");
+        assert!(
+            html.contains("data-kxed-money-scale=\"2\""),
+            "{bad}: {html}"
+        );
+        assert!(html.contains("value=\"12.34\""), "{bad}: {html}");
+        assert!(validator
+            .run(&json!({"currency": bad, "amount": "12.34"}))
+            .is_empty());
+        assert!(validator
+            .run(&json!({"currency": bad, "amount": "12.345"}))
+            .contains_key("amount"));
+        assert_eq!(
+            dehydrator.apply(&json!({"currency": bad, "amount": "12.34"}))["amount"],
+            json!(1234)
+        );
+    }
+}
+
+#[test]
+fn money_input_currency_field_falls_back_to_static_currency() {
+    let field = MoneyInput::make("amount")
+        .currency(Currency::from_static("KWD"))
+        .currency_field("currency");
+    let base = ClosureCtx::empty();
+    let validator = Validator::new().field(&field);
+    let dehydrator = Dehydrator::new().field(&field);
+
+    // 动态币种命中时优先使用动态币种（JPY 0 位小数覆盖静态 KWD 3 位小数）
+    let jpy_html = field
+        .render_with_context(&base.for_record(&json!({"currency": "JPY", "amount": 2500})))
+        .into_string();
+    assert!(
+        jpy_html.contains("data-kxed-money-scale=\"0\""),
+        "{jpy_html}"
+    );
+    assert!(jpy_html.contains(">¥<"), "{jpy_html}");
+    assert!(jpy_html.contains("value=\"2500\""), "{jpy_html}");
+    assert_eq!(
+        dehydrator.apply(&json!({"currency": "JPY", "amount": "2500"}))["amount"],
+        json!(2500)
+    );
+
+    // 动态币种缺失或非法/XSS 时安全回退到静态兜底币种 KWD（3 位小数）
+    for fallback_record in [
+        json!({"amount": 12345}),
+        json!({"currency": "", "amount": 12345}),
+        json!({"currency": "<img onerror=alert(1)>", "amount": 12345}),
+    ] {
+        let html = field
+            .render_with_context(&base.for_record(&fallback_record))
+            .into_string();
+        assert!(html.contains("data-kxed-money-scale=\"3\""), "{html}");
+        assert!(html.contains(">KWD<"), "{html}");
+        assert!(html.contains("value=\"12.345\""), "{html}");
+        assert!(!html.contains("onerror="), "{html}");
+    }
+    assert!(validator
+        .run(&json!({"currency": "<img onerror=alert(1)>", "amount": "12.345"}))
+        .is_empty());
+    assert!(validator
+        .run(&json!({"currency": "<img onerror=alert(1)>", "amount": "12.3456"}))
+        .contains_key("amount"));
+    assert_eq!(
+        dehydrator.apply(&json!({"currency": "", "amount": "12.345"}))["amount"],
+        json!(12345)
+    );
+}

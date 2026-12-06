@@ -1,12 +1,15 @@
 use super::user_roles_ui::{
-    assignment_to_value, build_user_roles_form, default_user_roles_form, load_account_options,
-    parse_role_ids, required_trimmed, user_roles_infolist, user_roles_table, ROLES_META_KEY,
-    SINGLE_TENANT_META_KEY, USERS_META_KEY,
+    assignment_to_value, build_user_role_filter, build_user_roles_form, default_user_roles_form,
+    load_account_options, parse_role_ids, populate_user_roles_form_meta, required_trimmed,
+    roles_to_assignment_value, user_roles_infolist, user_roles_table, SINGLE_TENANT_META_KEY,
 };
-use super::{decode_user_tenant_id, encode_user_tenant_id, iam_error, text, OperatorCheck};
+use super::{
+    broadcast_mesh, decode_user_tenant_id, encode_user_tenant_id, iam_error, text, BroadcastCheck,
+    OperatorCheck,
+};
 use crate::mesh::client::MeshClient;
 use crate::mesh::iam::hub::MeshIamHub;
-use crate::mesh::iam::store::{build_assignment, RoleFilter, UserRoleFilter};
+use crate::mesh::iam::store::RoleFilter;
 use crate::mesh::iam::types::DEFAULT_TENANT_ID;
 use kxed_livecell::fly::account::{AccountService, Operators, OperatorsError, Tenancy};
 use kxed_livecell::fly::sdui::{
@@ -38,6 +41,7 @@ pub struct IamUserRolesResource {
     gate: OperatorCheck,
     tenancy: Tenancy,
     user_source: Option<UserSource>,
+    broadcast_check: Option<BroadcastCheck>,
 }
 
 impl IamUserRolesResource {
@@ -58,7 +62,18 @@ impl IamUserRolesResource {
             gate: OperatorCheck::new(operators, role_of)?,
             tenancy: Tenancy::Single,
             user_source: None,
+            broadcast_check: None,
         })
+    }
+
+    /// 配置动态广播开关钩子：返回 `true`（默认）时变更落库并向在线子站扇出 `iam.invalidate`，返回 `false` 时仅落库不广播。
+    #[must_use]
+    pub fn with_broadcast_check<F>(mut self, check: F) -> Self
+    where
+        F: Fn() -> bool + Send + Sync + 'static,
+    {
+        self.broadcast_check = Some(Arc::new(check));
+        self
     }
 
     /// 设置租户模式（可传 `accounts.tenancy_mode()`）：`Single` 下隐藏 `tenant_id` 并自动使用 `"default"`，`Multi` 下展示并要求填写 `tenant_id`。
@@ -91,19 +106,6 @@ impl IamUserRolesResource {
         } else {
             Err(ResourceError::operation(ResourceErrorKind::Denied))
         }
-    }
-
-    async fn set_roles(
-        &self,
-        user: &str,
-        tenant: &str,
-        roles: &[String],
-    ) -> Result<(), ResourceError> {
-        self.hub
-            .set_user_roles_in_tenant(Some(&self.mesh), user, tenant, roles)
-            .await
-            .map_err(iam_error)
-            .map(|_| ())
     }
 
     async fn load_user_labels(
@@ -210,24 +212,7 @@ impl ResourceContract for IamUserRolesResource {
             Some(source) => source(viewer.clone()).await?,
             None => Vec::new(),
         };
-        if let Value::Object(map) = &mut form {
-            let single = self.tenancy.is_single();
-            map.insert(SINGLE_TENANT_META_KEY.to_owned(), Value::Bool(single));
-            map.insert(
-                ROLES_META_KEY.to_owned(),
-                serde_json::to_value(roles).unwrap_or_default(),
-            );
-            map.insert(
-                USERS_META_KEY.to_owned(),
-                serde_json::to_value(users).unwrap_or_default(),
-            );
-            if single && !map.contains_key("tenant_id") {
-                map.insert(
-                    "tenant_id".to_owned(),
-                    Value::String(DEFAULT_TENANT_ID.to_owned()),
-                );
-            }
-        }
+        populate_user_roles_form_meta(&mut form, self.tenancy.is_single(), roles, users);
         Ok(form)
     }
 
@@ -245,24 +230,7 @@ impl ResourceContract for IamUserRolesResource {
 
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
         self.require_operator(viewer).await?;
-        let f = |k: &str| {
-            query
-                .filters()
-                .get(k)
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-        };
-        let search = query.search().trim();
-        let filter = UserRoleFilter {
-            user_id: f("user_id"),
-            tenant_id: if self.tenancy.is_single() {
-                Some(DEFAULT_TENANT_ID.to_owned())
-            } else {
-                f("tenant_id")
-            },
-            role_id: f("role_id"),
-            search: (!search.is_empty()).then(|| search.to_owned()),
-        };
+        let filter = build_user_role_filter(query, self.tenancy.is_single());
         let per_page = query.per_page().max(1);
         let offset = u64::from(query.page().saturating_sub(1)).saturating_mul(u64::from(per_page));
         let page = self
@@ -291,9 +259,10 @@ impl ResourceContract for IamUserRolesResource {
             return Err(ResourceError::operation(ResourceErrorKind::NotFound));
         }
         let user_labels = self.load_user_labels(viewer).await?;
-        let assignment = build_assignment(user_id, tenant_id, roles);
-        Ok(assignment_to_value(
-            &assignment,
+        Ok(roles_to_assignment_value(
+            user_id,
+            tenant_id,
+            &roles,
             &user_labels,
             self.tenancy.is_single(),
         ))
@@ -307,8 +276,15 @@ impl ResourceContract for IamUserRolesResource {
         } else {
             required_trimmed(data, "tenant_id")?
         };
-        let roles = parse_role_ids(data.get("role_ids"));
-        self.set_roles(&user_id, &tenant_id, &roles).await?;
+        self.hub
+            .set_user_roles_in_tenant(
+                broadcast_mesh(&self.mesh, self.broadcast_check.as_ref()),
+                &user_id,
+                &tenant_id,
+                &parse_role_ids(data.get("role_ids")),
+            )
+            .await
+            .map_err(iam_error)?;
         Ok(encode_user_tenant_id(&user_id, &tenant_id))
     }
 
@@ -326,8 +302,17 @@ impl ResourceContract for IamUserRolesResource {
         } else {
             tenant_id.as_str()
         };
-        self.set_roles(&user_id, tenant, &parse_role_ids(data.get("role_ids")))
+        let role_ids = parse_role_ids(data.get("role_ids"));
+        self.hub
+            .set_user_roles_in_tenant(
+                broadcast_mesh(&self.mesh, self.broadcast_check.as_ref()),
+                &user_id,
+                tenant,
+                &role_ids,
+            )
             .await
+            .map_err(iam_error)
+            .map(|_| ())
     }
 
     async fn delete(&self, viewer: &Viewer, id: &String) -> Result<(), ResourceError> {
@@ -342,6 +327,15 @@ impl ResourceContract for IamUserRolesResource {
         if existing.is_empty() {
             return Err(ResourceError::operation(ResourceErrorKind::NotFound));
         }
-        self.set_roles(&user_id, &tenant_id, &[]).await
+        self.hub
+            .set_user_roles_in_tenant(
+                broadcast_mesh(&self.mesh, self.broadcast_check.as_ref()),
+                &user_id,
+                &tenant_id,
+                &[],
+            )
+            .await
+            .map_err(iam_error)
+            .map(|_| ())
     }
 }

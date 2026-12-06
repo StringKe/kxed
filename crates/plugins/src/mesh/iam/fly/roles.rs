@@ -1,7 +1,7 @@
 use super::roles_ui::{
     parse_role_input, role_to_value, roles_form, roles_infolist, roles_table, APPS_META_KEY,
 };
-use super::{iam_error, text, OperatorCheck};
+use super::{broadcast_mesh, iam_error, text, BroadcastCheck, OperatorCheck};
 use crate::mesh::client::MeshClient;
 use crate::mesh::iam::hub::MeshIamHub;
 use crate::mesh::iam::store::RoleFilter;
@@ -15,6 +15,7 @@ use kxed_livecell::fly::{
 };
 use serde_json::Value;
 use std::future::Future;
+use std::sync::Arc;
 
 /// 跨应用统一 RBAC 一等角色管理资源（「角色管理」）：
 /// 新建/编辑时按已注册应用分组展示权限，支持按应用一键全选/取消全选与搜索过滤；
@@ -24,6 +25,7 @@ pub struct IamRolesResource {
     hub: MeshIamHub,
     mesh: MeshClient,
     gate: OperatorCheck,
+    broadcast_check: Option<BroadcastCheck>,
 }
 
 impl IamRolesResource {
@@ -42,7 +44,22 @@ impl IamRolesResource {
             hub,
             mesh,
             gate: OperatorCheck::new(operators, role_of)?,
+            broadcast_check: None,
         })
+    }
+
+    /// 配置动态广播开关钩子：返回 `true`（默认）时变更落库并向在线子站扇出 `iam.invalidate`，返回 `false` 时仅落库不广播。
+    #[must_use]
+    pub fn with_broadcast_check<F>(mut self, check: F) -> Self
+    where
+        F: Fn() -> bool + Send + Sync + 'static,
+    {
+        self.broadcast_check = Some(Arc::new(check));
+        self
+    }
+
+    fn mesh_for_broadcast(&self) -> Option<&MeshClient> {
+        broadcast_mesh(&self.mesh, self.broadcast_check.as_ref())
     }
 }
 
@@ -169,7 +186,7 @@ impl ResourceContract for IamRolesResource {
         let role = parse_role_input(data, None)?;
         let saved = self
             .hub
-            .upsert_role(Some(&self.mesh), role)
+            .upsert_role(self.mesh_for_broadcast(), role)
             .await
             .map_err(iam_error)?;
         Ok(saved.id)
@@ -190,7 +207,7 @@ impl ResourceContract for IamRolesResource {
         let role = parse_role_input(data, Some(id))?;
         let _ = self
             .hub
-            .upsert_role(Some(&self.mesh), role)
+            .upsert_role(self.mesh_for_broadcast(), role)
             .await
             .map_err(iam_error)?;
         Ok(())
@@ -202,7 +219,7 @@ impl ResourceContract for IamRolesResource {
         }
         let removed = self
             .hub
-            .delete_role(Some(&self.mesh), id)
+            .delete_role(self.mesh_for_broadcast(), id)
             .await
             .map_err(iam_error)?;
         if removed {

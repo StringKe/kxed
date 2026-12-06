@@ -11,6 +11,7 @@ pub use apps::IamAppsResource;
 pub use roles::IamRolesResource;
 pub use user_roles::{IamUserOption, IamUserRolesResource};
 
+use crate::mesh::client::MeshClient;
 use crate::mesh::iam::error::IamError;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
@@ -20,6 +21,19 @@ use kxed_livecell::fly::sdui::{Closure, ComponentFuture, PageLanguage, Viewer};
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use std::future::Future;
 use std::sync::Arc;
+
+/// 动态控制 IAM 变更后是否向在线子站扇出 `iam.invalidate` 广播的钩子类型。
+pub type BroadcastCheck = Arc<dyn Fn() -> bool + Send + Sync>;
+
+pub(super) fn broadcast_mesh<'a>(
+    mesh: &'a MeshClient,
+    check: Option<&BroadcastCheck>,
+) -> Option<&'a MeshClient> {
+    match check {
+        Some(f) if !f() => None,
+        _ => Some(mesh),
+    }
+}
 
 type RoleOf = Arc<
     dyn Fn(Viewer) -> ComponentFuture<'static, Result<Option<String>, ResourceError>> + Send + Sync,

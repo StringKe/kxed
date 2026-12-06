@@ -1,9 +1,10 @@
 use super::{encode_user_tenant_id, msg};
-use crate::mesh::iam::types::{IamRole, UserRoleAssignment};
+use crate::mesh::iam::store::UserRoleFilter;
+use crate::mesh::iam::types::{IamRole, UserRoleAssignment, DEFAULT_TENANT_ID};
 use kxed_livecell::fly::account::AccountService;
 use kxed_livecell::fly::sdui::{
     ClosureCtx, Infolist, NumberColumn, NumberEntry, Schema, Select, SelectOption, Table,
-    TableState, TextColumn, TextEntry, TextInput,
+    TableQuery, TableState, TextColumn, TextEntry, TextInput,
 };
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use serde::{Deserialize, Serialize};
@@ -227,6 +228,72 @@ pub(super) async fn load_account_options<S: AccountService>(
             IamUserOption::new(uid, label)
         })
         .collect())
+}
+
+pub(super) fn populate_user_roles_form_meta(
+    form: &mut Value,
+    single_tenant: bool,
+    roles: Vec<IamRole>,
+    users: Vec<IamUserOption>,
+) {
+    if let Value::Object(map) = form {
+        map.insert(
+            SINGLE_TENANT_META_KEY.to_owned(),
+            Value::Bool(single_tenant),
+        );
+        map.insert(
+            ROLES_META_KEY.to_owned(),
+            serde_json::to_value(roles).unwrap_or_default(),
+        );
+        map.insert(
+            USERS_META_KEY.to_owned(),
+            serde_json::to_value(users).unwrap_or_default(),
+        );
+        if single_tenant && !map.contains_key("tenant_id") {
+            map.insert(
+                "tenant_id".to_owned(),
+                Value::String(DEFAULT_TENANT_ID.to_owned()),
+            );
+        }
+    }
+}
+
+pub(super) fn build_user_role_filter(query: &TableQuery, single_tenant: bool) -> UserRoleFilter {
+    let f = |k: &str| {
+        query
+            .filters()
+            .get(k)
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    let search = query.search().trim();
+    UserRoleFilter {
+        user_id: f("user_id"),
+        tenant_id: if single_tenant {
+            Some(DEFAULT_TENANT_ID.to_owned())
+        } else {
+            f("tenant_id")
+        },
+        role_id: f("role_id"),
+        search: (!search.is_empty()).then(|| search.to_owned()),
+    }
+}
+
+pub(super) fn roles_to_assignment_value(
+    user_id: String,
+    tenant_id: String,
+    roles: &[IamRole],
+    user_labels: &HashMap<String, String>,
+    single_tenant: bool,
+) -> Value {
+    let assignment = UserRoleAssignment {
+        user_id,
+        tenant_id,
+        role_ids: roles.iter().map(|r| r.id.clone()).collect(),
+        role_slugs: roles.iter().map(|r| r.slug.clone()).collect(),
+        role_names: roles.iter().map(|r| r.name.clone()).collect(),
+    };
+    assignment_to_value(&assignment, user_labels, single_tenant)
 }
 
 pub(super) fn required_trimmed(data: &Value, key: &str) -> Result<String, ResourceError> {
