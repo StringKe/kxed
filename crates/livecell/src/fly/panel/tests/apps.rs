@@ -44,9 +44,26 @@ fn aside(html: &str) -> &str {
 }
 
 #[tokio::test]
-async fn panel_without_apps_renders_no_app_switcher() {
-    let html = render_panel(Vec::new()).await;
-    assert!(!html.contains("kxed-fly-app-switcher"), "{html}");
+async fn panel_degrades_to_static_brand_when_zero_or_one_app() {
+    for apps in [
+        Vec::new(),
+        vec![AppLink::new("OnlyApp", "https://only.example/admin")
+            .parent("MiniApp 裂变站")
+            .active()],
+    ] {
+        let html = render_panel(apps).await;
+        let sidebar = aside(&html);
+        assert!(sidebar.contains("kxed-brand"), "{sidebar}");
+        assert!(!sidebar.contains("kxed-fly-app-switcher"), "{sidebar}");
+        assert!(
+            !sidebar.contains("kxed-fly-app-switcher-trigger"),
+            "{sidebar}"
+        );
+        assert!(
+            !sidebar.contains("kxed-fly-app-switcher-panel"),
+            "{sidebar}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -208,4 +225,98 @@ async fn app_switcher_expands_folder_when_child_is_active_and_respects_explicit_
         !sidebar_menu.contains("kxed-fly-app-switcher-search"),
         "{sidebar_menu}"
     );
+}
+
+#[tokio::test]
+async fn single_root_folder_flattens_and_keeps_search_for_six_or_more() {
+    let three: Vec<AppLink> = (1..=3)
+        .map(|i| {
+            let link = AppLink::new(format!("Mini {i}"), format!("https://m{i}.example/admin"))
+                .parent("MiniApp 裂变站")
+                .order(i);
+            if i == 1 { link.active() } else { link }
+        })
+        .collect();
+    let html_three = render_panel(three).await;
+    let s3 = aside(&html_three);
+    assert!(s3.contains("data-kxed-switcher-mode=\"menu\""), "{s3}");
+    assert!(!s3.contains("kxed-fly-app-switcher-search"), "{s3}");
+    assert!(!s3.contains("kxed-fly-app-folder"), "{s3}");
+    assert!(!s3.contains("inert"), "{s3}");
+    assert!(s3.contains("MiniApp 裂变站"), "{s3}");
+    for i in 1..=3 {
+        assert!(s3.contains(&format!("Mini {i}")), "{s3}");
+    }
+
+    let eight: Vec<AppLink> = (1..=8)
+        .map(|i| {
+            let link = AppLink::new(format!("Mini {i}"), format!("https://m{i}.example/admin"))
+                .category("增长核心")
+                .parent("MiniApp 裂变站")
+                .order(i);
+            if i == 2 { link.active() } else { link }
+        })
+        .collect();
+    let html_eight = render_panel(eight).await;
+    let s8 = aside(&html_eight);
+    assert!(s8.contains("data-kxed-switcher-mode=\"panel\""), "{s8}");
+    assert!(s8.contains("kxed-fly-app-switcher-search"), "{s8}");
+    assert!(!s8.contains("kxed-fly-app-folder"), "{s8}");
+    assert!(!s8.contains("inert"), "{s8}");
+    assert!(s8.contains("增长核心"), "{s8}");
+    for i in 1..=8 {
+        assert!(s8.contains(&format!("Mini {i}")), "{s8}");
+    }
+}
+
+#[tokio::test]
+async fn core_and_miniapps_toggle_folder_expansion_by_active_location() {
+    let build = |active_mini: bool| {
+        let mut hub = AppLink::new("Hub", "https://hub.example/admin")
+            .category("核心")
+            .order(1);
+        let orders = AppLink::new("Orders", "https://orders.example/admin")
+            .category("核心")
+            .order(2);
+        let mut oracle = AppLink::new("Shubh Oracle", "https://oracle.example/admin")
+            .category("增长")
+            .parent("MiniApp 裂变站")
+            .order(10);
+        let wheel = AppLink::new("Lucky Wheel", "https://wheel.example/admin")
+            .category("增长")
+            .parent("MiniApp 裂变站")
+            .order(11);
+        let tool = AppLink::new("Export", "https://export.example/admin")
+            .category("增长")
+            .parent("辅助工具")
+            .order(20);
+        if active_mini {
+            oracle = oracle.active();
+        } else {
+            hub = hub.active();
+        }
+        vec![hub, orders, oracle, wheel, tool]
+    };
+
+    // active 在核心应用时，二级目录默认全部折叠
+    let core_html = render_panel(build(false)).await;
+    let s_core = aside(&core_html);
+    assert!(s_core.contains("kxed-fly-app-current"), "{s_core}");
+    assert!(!s_core.contains("data-kxed-folder-open=\"true\""), "{s_core}");
+    assert_eq!(s_core.matches("data-kxed-folder-open=\"false\"").count(), 2);
+    assert_eq!(s_core.matches("inert").count(), 2);
+
+    // active 在 MiniApp 时，所属目录默认展开并高亮当前应用，另一目录保持折叠
+    let mini_html = render_panel(build(true)).await;
+    let s_mini = aside(&mini_html);
+    assert_eq!(s_mini.matches("data-kxed-folder-open=\"true\"").count(), 1);
+    assert_eq!(s_mini.matches("data-kxed-folder-open=\"false\"").count(), 1);
+    assert_eq!(s_mini.matches("inert").count(), 1);
+    let mini_pos = s_mini.find("MiniApp 裂变站").unwrap();
+    let folder_start = s_mini[..mini_pos].rfind("data-kxed-folder-open=").unwrap();
+    assert!(
+        s_mini[folder_start..mini_pos].contains("data-kxed-folder-open=\"true\""),
+        "{s_mini}"
+    );
+    assert!(s_mini.contains("aria-current=\"true\""), "{s_mini}");
 }

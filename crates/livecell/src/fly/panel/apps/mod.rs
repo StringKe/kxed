@@ -1,6 +1,6 @@
-//! 侧栏多应用切换器：配合多后台 SSO（`FlySsoConfig`）与 `MeshIam` 在多个 Fly 后台之间跳转。
-//! 支持一级分类分组、二级默认折叠目录（收敛 `gw-miniapp-*` 等裂变站）及 `Auto`/`Menu`/`Panel`/`Launcher` 多模式展示；
-//! 链接一律走浏览器原生整页跳转（不挂 `data-livecell-navigate`），避免跨应用 Livecell 拦截导致卡死；未配置时返回 `None`，零 DOM 变化。
+//! 侧栏多应用切换器：配合多后台 SSO（`FlySsoConfig`）与 `MeshIam` 在多个 Fly 后台之间跳转，支持一级分类、二级折叠目录与多模式自适应。
+//! 链接一律走浏览器原生整页跳转（不挂 `data-livecell-navigate`），避免跨应用 Livecell 拦截导致卡死。
+//! 可见应用 `<= 1` 时返回 `None` 退化为侧栏静态品牌；孤立单一父目录自动扁平提升，含当前应用的目录默认展开。
 
 mod render;
 mod tree;
@@ -157,14 +157,17 @@ fn normalize_opt(raw: String) -> Option<String> {
     }
 }
 
-pub(super) fn resolve_mode(mode: AppSwitcherMode, apps: &[AppLink]) -> ResolvedMode {
+pub(super) fn resolve_mode(
+    mode: AppSwitcherMode,
+    apps: &[AppLink],
+    has_folders: bool,
+) -> ResolvedMode {
     match mode {
         AppSwitcherMode::Menu => ResolvedMode::Menu,
         AppSwitcherMode::Panel => ResolvedMode::Panel,
         AppSwitcherMode::Launcher => ResolvedMode::Launcher,
         AppSwitcherMode::Auto => {
             let total = apps.len();
-            let has_folders = apps.iter().any(|app| app.parent_text().is_some());
             let mut distinct_categories: Vec<&str> = Vec::new();
             for app in apps {
                 if let Some(cat) = app.category_text() {

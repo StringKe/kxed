@@ -14,10 +14,12 @@ pub(super) fn render(
     apps: &[AppLink],
     mode: AppSwitcherMode,
 ) -> Option<Html> {
-    let first = apps.first()?;
-    let current = apps.iter().find(|app| app.is_active()).unwrap_or(first);
-    let resolved = resolve_mode(mode, apps);
+    if apps.len() <= 1 {
+        return None;
+    }
+    let current = apps.iter().find(|app| app.is_active()).unwrap_or(&apps[0]);
     let tree = build_tree(apps);
+    let resolved = resolve_mode(mode, apps, tree.has_folders);
     let is_flat_menu = resolved == ResolvedMode::Menu && !tree.has_folders;
 
     let ids = DropdownIds::new("kxed-fly-app-switcher", "fly-apps");

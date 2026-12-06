@@ -80,17 +80,41 @@ pub(super) fn build_tree(apps: &[AppLink]) -> SwitcherTree<'_> {
 
     buckets.sort_by_key(|b| (b.min_order, b.first_seen));
 
-    let categories = buckets
+    let mut categories: Vec<CategorySection<'_>> = buckets
         .into_iter()
         .enumerate()
         .map(|(cat_idx, bucket)| build_category(cat_idx, bucket))
         .collect();
+
+    flatten_single_root_folder(&mut categories, &mut has_categories, &mut has_folders);
 
     SwitcherTree {
         categories,
         has_categories,
         has_folders,
     }
+}
+
+fn flatten_single_root_folder(
+    categories: &mut [CategorySection<'_>],
+    has_categories: &mut bool,
+    has_folders: &mut bool,
+) {
+    let [section] = categories else {
+        return;
+    };
+    if section.entries.len() != 1 || !matches!(section.entries[0], CategoryEntry::Folder(_)) {
+        return;
+    }
+    let Some(CategoryEntry::Folder(folder)) = section.entries.pop() else {
+        return;
+    };
+    if section.name.is_none() {
+        section.name = Some(folder.name);
+        *has_categories = true;
+    }
+    section.entries = folder.items.into_iter().map(CategoryEntry::App).collect();
+    *has_folders = false;
 }
 
 fn build_category<'a>(cat_idx: usize, bucket: CategoryBucket<'a>) -> CategorySection<'a> {
