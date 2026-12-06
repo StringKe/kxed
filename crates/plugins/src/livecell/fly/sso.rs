@@ -1,23 +1,36 @@
-use super::config::FlyAccountConfig;
 use super::sso_stateless::{RevocationHook, StatelessSsoClaims};
+pub(super) use super::sso_validate::valid_allowed_host;
+use super::sso_validate::{
+    invalid, valid_cookie_name, valid_domain, valid_login_url, valid_namespace,
+};
 use crate::session::overrides::{
     build_sso_login_redirect, expand_next_with_request_host, validate_redirect_next,
     SessionLoginRedirect, SessionOverrides,
 };
 use crate::session::SessionBackendKind;
-use axum::http::{HeaderMap, Uri};
+use axum::http::HeaderMap;
 use kxed_core::crypto::AppKey;
-use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
+use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use serde::Deserialize;
+use std::fmt;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-const MAX_COOKIE_NAME_BYTES: usize = 128;
-const MAX_COOKIE_DOMAIN_BYTES: usize = 253;
-const MAX_NAMESPACE_BYTES: usize = 64;
-const MAX_LOGIN_URL_BYTES: usize = 1_024;
 const DEFAULT_STATELESS_COOKIE_NAME: &str = "kxed_sso";
+
+/// 运行时 SSO 跳转来源严格校验开关钩子：返回 `true` 时强制按 `allowed_redirect_hosts` 白名单校验，
+/// 返回 `false` 时放行合法的 `http`/`https` 绝对地址（仍拦截非法协议、userinfo、路径穿越与控制字符）。
+pub type SsoStrictOriginCheck = Arc<dyn Fn() -> bool + Send + Sync>;
+
+#[derive(Clone)]
+pub(crate) struct StrictOriginHook(pub(crate) SsoStrictOriginCheck);
+
+impl fmt::Debug for StrictOriginHook {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<strict_origin_check>")
+    }
+}
 
 /// Fly 跨应用统一登录态（SSO）配置，挂载在 `[fly.accounts.sso]`，也可经 `with_sso` 传入。
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -47,6 +60,8 @@ pub struct FlySsoConfig {
     pub stateless_ttl_secs: Option<u64>,
     #[serde(skip)]
     pub(crate) revocation_check: Option<RevocationHook>,
+    #[serde(skip)]
+    pub(crate) strict_origin_check: Option<StrictOriginHook>,
 }
 
 impl FlySsoConfig {
@@ -118,6 +133,23 @@ impl FlySsoConfig {
             Box::pin(check(claims))
         })));
         self
+    }
+
+    /// 注册运行时动态来源白名单校验开关钩子（例如联动 Feature Flag `sso_strict_origin`）：
+    /// 返回 `true` 时严格按 `allowed_redirect_hosts` 白名单校验，返回 `false` 时放行合法的 `http`/`https` 绝对跳转地址，无需重启即可即时切换；未注册时默认严格校验。
+    pub fn with_strict_origin_check<F>(mut self, check: F) -> Self
+    where
+        F: Fn() -> bool + Send + Sync + 'static,
+    {
+        self.strict_origin_check = Some(StrictOriginHook(Arc::new(check)));
+        self
+    }
+
+    /// 查询当前时刻是否启用严格的 `allowed_redirect_hosts` 来源白名单校验（未注册钩子时默认 `true`）。
+    pub fn is_strict_origin_check(&self) -> bool {
+        self.strict_origin_check
+            .as_ref()
+            .is_none_or(|hook| (hook.0)())
     }
 
     pub fn effective_cookie_name(&self) -> &str {
@@ -192,6 +224,10 @@ impl FlySsoConfig {
             sso_login_url: url.clone(),
             allowed_redirect_hosts: self.allowed_redirect_hosts.clone(),
             excluded_routes: excluded_routes.to_vec(),
+            strict_origin_check: self
+                .strict_origin_check
+                .as_ref()
+                .map(|hook| Arc::clone(&hook.0)),
         });
         if self.stateless {
             return Some(SessionOverrides {
@@ -209,7 +245,12 @@ impl FlySsoConfig {
     }
 
     pub(crate) fn validate_next(&self, raw: &str, excluded_routes: &[&str]) -> Option<String> {
-        validate_redirect_next(raw, &self.allowed_redirect_hosts, excluded_routes)
+        validate_redirect_next(
+            raw,
+            &self.allowed_redirect_hosts,
+            excluded_routes,
+            self.is_strict_origin_check(),
+        )
     }
 
     pub(crate) fn expand_next(&self, next: &str, headers: &HeaderMap) -> String {
@@ -219,6 +260,7 @@ impl FlySsoConfig {
                 login_url,
                 &self.allowed_redirect_hosts,
                 headers,
+                self.is_strict_origin_check(),
             ),
             None => next.to_owned(),
         }
@@ -256,91 +298,4 @@ pub(crate) fn diagnose_topology(
     Some(
         "Fly SSO is enabled without stateless cookies or shared Redis sessions, which requires all apps to share the same SeaORM database; for independent business databases, enable FlySsoConfig::with_stateless(true).with_cookie_key(...) (or [fly.accounts.sso] stateless = true) or switch to shared Redis/Valkey via FlyDatabaseAccountPlugin::with_redis_sessions() / auth.backend = \"redis\"",
     )
-}
-
-fn invalid(message: &str) -> ConfigError {
-    ConfigError::Section {
-        namespace: FlyAccountConfig::NAMESPACE,
-        message: message.to_owned(),
-    }
-}
-
-fn valid_cookie_name(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= MAX_COOKIE_NAME_BYTES
-        && value
-            .bytes()
-            .all(|b| b > 0x20 && b < 0x7f && !b"()<>@,;:\\\"/[]?={}".contains(&b))
-}
-
-fn valid_domain(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= MAX_COOKIE_DOMAIN_BYTES
-        && !value.starts_with('.')
-        && !value.ends_with('.')
-        && value.split('.').all(valid_domain_label)
-}
-
-fn valid_domain_label(label: &str) -> bool {
-    !label.is_empty()
-        && label.len() <= 63
-        && label
-            .as_bytes()
-            .first()
-            .is_some_and(u8::is_ascii_alphanumeric)
-        && label
-            .as_bytes()
-            .last()
-            .is_some_and(u8::is_ascii_alphanumeric)
-        && label
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-}
-
-fn valid_namespace(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= MAX_NAMESPACE_BYTES
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
-}
-
-fn valid_login_url(value: &str) -> bool {
-    if value.is_empty()
-        || value.len() > MAX_LOGIN_URL_BYTES
-        || value
-            .bytes()
-            .any(|b| b.is_ascii_control() || b == b' ' || b == b'\\' || b == b'#')
-    {
-        return false;
-    }
-    if value.starts_with('/') {
-        return !value.starts_with("//");
-    }
-    if !(value.starts_with("http://") || value.starts_with("https://")) {
-        return false;
-    }
-    let Ok(uri) = Uri::try_from(value) else {
-        return false;
-    };
-    let Some(authority) = uri.authority() else {
-        return false;
-    };
-    !authority.as_str().contains('@') && !authority.host().is_empty()
-}
-
-pub(super) fn valid_allowed_host(value: &str) -> bool {
-    let trimmed = value.trim();
-    if trimmed.is_empty()
-        || trimmed.len() > MAX_COOKIE_DOMAIN_BYTES
-        || trimmed
-            .bytes()
-            .any(|b| b.is_ascii_control() || b == b' ' || b == b'/' || b == b'@' || b == b':')
-    {
-        return false;
-    }
-    if let Some(rest) = trimmed.strip_prefix("*.") {
-        return valid_domain(rest);
-    }
-    valid_domain(trimmed)
 }

@@ -267,3 +267,105 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
 
     running.shutdown().await.unwrap();
 }
+
+#[cfg(feature = "livecell-fly-seaorm")]
+#[tokio::test]
+async fn single_tenant_users_resource_hides_and_rejects_provision_tenant() {
+    use super::seaorm::{Migrator, PASSWORD, TOTP_KEY};
+    use super::sso::b64_key;
+    use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
+    use crate::seaorm::{MigrationLock, SeaOrmPlugin};
+    use axum::Router;
+    use kxed_core::testing::PluginHarness;
+    use kxed_livecell::fly::account::{NewAccount, Operators, TenantRole, TenantRoles};
+    use kxed_livecell::fly::{ActionTarget, ResourceContract, ResourceErrorKind};
+    use kxed_livecell::Viewer;
+    use serde_json::json;
+    use tempfile::NamedTempFile;
+
+    struct AppRoles;
+    impl TenantRoles for AppRoles {
+        const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
+    }
+
+    async fn boot_users(single_tenant: bool) -> (kxed_core::testing::RunningPluginHarness, i64) {
+        let db = NamedTempFile::new().unwrap();
+        let db_url = format!("sqlite://{}?mode=rwc", db.path().display());
+        let app_key = b64_key(if single_tenant { 81 } else { 82 });
+        let fly = FlyAccountPlugin::seaorm("/account", "/admin")
+            .unwrap()
+            .with_roles::<AppRoles>()
+            .with_operators(Operators::new("default", ["operator"]));
+        let running = PluginHarness::new()
+            .config_override("app.slug", "users_single_test")
+            .config_override("app.key", app_key.as_str())
+            .config_override("database.url", db_url.as_str())
+            .config_override("fly.accounts.totp_key", TOTP_KEY)
+            .config_override("fly.accounts.single_tenant", single_tenant)
+            .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("users.single")))
+            .plugin(fly)
+            .plugin(LivecellPlugin::new())
+            .boot_http(Router::new(), None)
+            .await
+            .unwrap();
+        let accounts = running.state::<FlyAccounts>().unwrap();
+        let admin = accounts.admin().unwrap();
+        let ops = admin
+            .create_user(NewAccount {
+                username: "ops",
+                display_name: "Ops",
+                password: PASSWORD,
+            })
+            .await
+            .unwrap();
+        admin.create_tenant("default", "Default").await.unwrap();
+        admin.add_member(ops, "default", "operator").await.unwrap();
+        std::mem::forget(db);
+        (running, ops)
+    }
+
+    // 1. single_tenant = true：FlyAccounts::users_resource 自动隐藏并拒绝 provision_tenant。
+    let (mut run_single, ops_single) = boot_users(true).await;
+    let accounts_single = run_single.state::<FlyAccounts>().unwrap();
+    let users_single = accounts_single.users_resource::<AppRoles>().unwrap();
+    let viewer_single = Viewer::authenticated(ops_single.to_string())
+        .with_guard("user")
+        .with_tenant("default");
+    assert!(!users_single
+        .authorize_action(&viewer_single, "provision_tenant", None)
+        .await
+        .unwrap());
+    let err = users_single
+        .run_action(
+            &viewer_single,
+            "provision_tenant",
+            &ActionTarget::Page,
+            &json!({"tenant_id": "newco", "tenant_name": "NewCo", "username": "ops"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err.kind(), ResourceErrorKind::Denied);
+    run_single.shutdown().await.unwrap();
+
+    // 2. single_tenant = false：FlyAccounts::users_resource 正常允许 provision_tenant。
+    let (mut run_multi, ops_multi) = boot_users(false).await;
+    let accounts_multi = run_multi.state::<FlyAccounts>().unwrap();
+    let users_multi = accounts_multi.users_resource::<AppRoles>().unwrap();
+    let viewer_multi = Viewer::authenticated(ops_multi.to_string())
+        .with_guard("user")
+        .with_tenant("default");
+    assert!(users_multi
+        .authorize_action(&viewer_multi, "provision_tenant", None)
+        .await
+        .unwrap());
+    users_multi
+        .run_action(
+            &viewer_multi,
+            "provision_tenant",
+            &ActionTarget::Page,
+            &json!({"tenant_id": "newco", "tenant_name": "NewCo", "username": "ops"}),
+        )
+        .await
+        .unwrap();
+    run_multi.shutdown().await.unwrap();
+}

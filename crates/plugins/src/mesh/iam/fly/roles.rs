@@ -169,7 +169,7 @@ impl ResourceContract for IamRolesResource {
         let role = parse_role_input(data, None)?;
         let saved = self
             .hub
-            .upsert_role(&self.mesh, role)
+            .upsert_role(Some(&self.mesh), role)
             .await
             .map_err(iam_error)?;
         Ok(saved.id)
@@ -190,7 +190,7 @@ impl ResourceContract for IamRolesResource {
         let role = parse_role_input(data, Some(id))?;
         let _ = self
             .hub
-            .upsert_role(&self.mesh, role)
+            .upsert_role(Some(&self.mesh), role)
             .await
             .map_err(iam_error)?;
         Ok(())
@@ -202,7 +202,7 @@ impl ResourceContract for IamRolesResource {
         }
         let removed = self
             .hub
-            .delete_role(&self.mesh, id)
+            .delete_role(Some(&self.mesh), id)
             .await
             .map_err(iam_error)?;
         if removed {

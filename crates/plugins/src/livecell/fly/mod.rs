@@ -30,6 +30,7 @@ mod session;
 mod sso;
 mod sso_csp;
 mod sso_stateless;
+mod sso_validate;
 mod stateless_spoke;
 #[cfg(test)]
 mod tests;
@@ -59,7 +60,7 @@ pub use resources::FlyAccountResourceError;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use seaorm::FlyPanels;
 pub use session::{FlyAccounts, FlyActor};
-pub use sso::FlySsoConfig;
+pub use sso::{FlySsoConfig, SsoStrictOriginCheck};
 pub use sso_stateless::{SsoRevocationCheck, StatelessSsoClaims};
 pub use stateless_spoke::FlyStatelessSpokePlugin;
 #[cfg(feature = "livecell-fly-seaorm")]

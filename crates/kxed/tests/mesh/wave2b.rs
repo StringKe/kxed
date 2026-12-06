@@ -7,7 +7,9 @@ use kxed::plugins::livecell::fly::PanelAccess;
 use kxed::plugins::livecell::{
     FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin, StatelessSsoClaims,
 };
-use kxed::plugins::mesh::iam::{AppCtxMeshIam, AppManifest, IamRole, MeshIamHub, MeshIamSpoke};
+use kxed::plugins::mesh::iam::{
+    AppCtxMeshIam, AppManifest, IamRole, MeshIamHub, MeshIamSpoke, PermissionSpec,
+};
 use kxed::plugins::mesh::{AppCtxMesh, MeshPlugin};
 use kxed::prelude::*;
 use kxed_core::crypto::{AppKey, Crypto};
@@ -180,28 +182,28 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
 
     let editor_role = hub_iam
         .upsert_role(
-            &hub_ctx.mesh(),
+            Some(&hub_ctx.mesh()),
             IamRole::new("editor", "Editor").with_permission("billing:*"),
         )
         .await
         .unwrap();
     let evil_role = hub_iam
         .upsert_role(
-            &hub_ctx.mesh(),
+            Some(&hub_ctx.mesh()),
             IamRole::new("evil_viewer", "Evil Viewer").with_permission("evil:*"),
         )
         .await
         .unwrap();
     let admin_role = hub_iam
         .upsert_role(
-            &hub_ctx.mesh(),
+            Some(&hub_ctx.mesh()),
             IamRole::new("admin", "Admin").with_permission("billing:*"),
         )
         .await
         .unwrap();
     hub_iam
         .set_user_roles(
-            &hub_ctx.mesh(),
+            Some(&hub_ctx.mesh()),
             "42",
             "t1",
             &[editor_role.id.clone(), evil_role.id.clone()],
@@ -312,6 +314,169 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
         );
         tokio::time::sleep(Duration::from_millis(30)).await;
     }
+
+    spoke.shutdown().await.unwrap();
+    hub.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn stateless_spoke_http_handler_receives_grants_from_claims_and_mesh_iam() {
+    let hub_iam = MeshIamHub::in_memory();
+    let editor_role = hub_iam
+        .upsert_role(
+            None,
+            IamRole::new("editor", "Billing Editor").with_permission("billing:*"),
+        )
+        .await
+        .unwrap();
+    hub_iam
+        .assign_role(None, "42", "t1", &editor_role.id)
+        .await
+        .unwrap();
+
+    let mut spoke_cfg = mesh_config(PSK_PRIMARY, &[], &[], "billing-http-1", Vec::new());
+    spoke_cfg.iam.admin_url = Some("https://billing.example.com/admin".to_owned());
+    let spoke_manifest = AppManifest::new("billing", "Billing", "http://127.0.0.1:18999/admin")
+        .with_permission(PermissionSpec::new("billing:invoice:read", "Read Invoice"))
+        .with_permission(PermissionSpec::new("billing:invoice:write", "Write Invoice"));
+    let spoke_iam =
+        MeshIamSpoke::new("hub", spoke_manifest).with_cache_ttl(Duration::from_secs(60));
+    let spoke_loader = app_config("billing", None)
+        .with_override("app.key", APP_KEY_B64)
+        .unwrap();
+
+    let spoke = App::new()
+        .without_logging()
+        .config(spoke_loader)
+        .plugin(LivecellPlugin::new())
+        .plugin(
+            MeshPlugin::new()
+                .with_config(spoke_cfg)
+                .with_iam_spoke(spoke_iam),
+        )
+        .plugin(
+            FlyAccountPlugin::stateless_spoke("/account", "/admin")
+                .unwrap()
+                .with_sso(sso_spoke_config()),
+        )
+        .routes(|router| {
+            router.route(
+                "/api/whoami",
+                get(|ctx: AppCtx| async move {
+                    let grants = ctx.grants().await?;
+                    let roles: Vec<&str> = grants.roles().collect();
+                    let permissions: Vec<&str> = grants.permissions().collect();
+                    Ok::<_, AppErr>(axum::Json(serde_json::json!({
+                        "roles": roles,
+                        "permissions": permissions,
+                    })))
+                }),
+            );
+            router.route(
+                "/api/editor-only",
+                get(|ctx: AppCtx| async move {
+                    ctx.require_role("editor").await?;
+                    ctx.require_permission("billing:invoice:read").await?;
+                    Ok::<_, AppErr>("ok")
+                }),
+            );
+            router.route(
+                "/api/sso-role-only",
+                get(|ctx: AppCtx| async move {
+                    ctx.require_role("sso_member").await?;
+                    Ok::<_, AppErr>("ok")
+                }),
+            );
+            router.route(
+                "/api/forbidden",
+                get(|ctx: AppCtx| async move {
+                    ctx.require_role("super_admin").await?;
+                    Ok::<_, AppErr>("ok")
+                }),
+            );
+        })
+        .start()
+        .await
+        .expect("start stateless spoke with http handlers");
+    let spoke_addr = spoke.http_addr();
+
+    let hub_cfg = mesh_config(
+        PSK_PRIMARY,
+        &[],
+        &[],
+        "hub-http-1",
+        vec![("billing", vec![mesh_url(spoke_addr)])],
+    );
+    let mut hub = PluginHarness::new()
+        .config_override("app.slug", "hub")
+        .config_override("app.key", APP_KEY_B64)
+        .plugin(LivecellPlugin::new())
+        .plugin(
+            MeshPlugin::new()
+                .with_config(hub_cfg)
+                .with_iam_hub(hub_iam.clone()),
+        )
+        .plugin(
+            FlyAccountPlugin::stateless_spoke("/account", "/admin")
+                .unwrap()
+                .with_sso(sso_spoke_config()),
+        )
+        .boot()
+        .await
+        .expect("boot hub");
+
+    let hub_ctx = AppCtx::new(hub.app_state());
+    let spoke_ctx = spoke.app().clone();
+    wait_for_peers(&hub_ctx, "billing", 1).await;
+    wait_for_peers(&spoke_ctx, "hub", 1).await;
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let claims = StatelessSsoClaims::new("42", now - 5, now + 300)
+        .with_tenant("t1")
+        .with_roles(["sso_member"]);
+    let cookie = seal_sso_cookie("kxed_sso", &claims);
+
+    let client = reqwest::Client::new();
+    let whoami = client
+        .get(format!("http://{spoke_addr}/api/whoami"))
+        .header("cookie", &cookie)
+        .send()
+        .await
+        .expect("GET /api/whoami");
+    assert_eq!(whoami.status(), axum::http::StatusCode::OK);
+    let body: serde_json::Value = whoami.json().await.expect("whoami json");
+    assert_eq!(body["roles"], serde_json::json!(["editor", "sso_member"]));
+    assert_eq!(
+        body["permissions"],
+        serde_json::json!(["billing:invoice:read", "billing:invoice:write"])
+    );
+
+    let editor_res = client
+        .get(format!("http://{spoke_addr}/api/editor-only"))
+        .header("cookie", &cookie)
+        .send()
+        .await
+        .expect("GET /api/editor-only");
+    assert_eq!(editor_res.status(), axum::http::StatusCode::OK);
+
+    let sso_res = client
+        .get(format!("http://{spoke_addr}/api/sso-role-only"))
+        .header("cookie", &cookie)
+        .send()
+        .await
+        .expect("GET /api/sso-role-only");
+    assert_eq!(sso_res.status(), axum::http::StatusCode::OK);
+
+    let forbidden_res = client
+        .get(format!("http://{spoke_addr}/api/forbidden"))
+        .header("cookie", &cookie)
+        .send()
+        .await
+        .expect("GET /api/forbidden");
+    assert_eq!(forbidden_res.status(), axum::http::StatusCode::FORBIDDEN);
 
     spoke.shutdown().await.unwrap();
     hub.shutdown().await.unwrap();

@@ -90,7 +90,8 @@ impl FlyAccounts {
         let operators = self.operators().cloned();
         let operators = operators.ok_or(FlyAccountResourceError::OperatorsNotRegistered)?;
         let users = UsersResource::<R>::new(service, guard, operators, revoke)?
-            .with_lifecycle(self.lifecycle_sink());
+            .with_lifecycle(self.lifecycle_sink())
+            .with_single_tenant(self.is_single_tenant());
         let users = match self.installed() {
             Ok(installed) if !installed.config.protected_usernames.is_empty() => {
                 users.with_protected_usernames(installed.config.protected_usernames.iter().cloned())

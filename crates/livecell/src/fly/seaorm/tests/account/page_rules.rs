@@ -301,6 +301,23 @@ pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &Dat
         )
         .await;
     assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
+
+    // single_tenant = true 时隐藏且服务端拒绝 provision_tenant，防手造请求绕过。
+    let single = pages.clone().with_single_tenant(true);
+    assert!(!single
+        .authorize_action(&operator, "provision_tenant", None)
+        .await
+        .unwrap());
+    let blocked = single
+        .run_action(
+            &operator,
+            "provision_tenant",
+            &page,
+            &provision("blocked", "bob"),
+        )
+        .await;
+    assert_eq!(failure(blocked).0, ResourceErrorKind::Denied);
+    assert!(accounts.find_tenant("blocked").await.unwrap().is_none());
 }
 
 /// 没有账户行的成员行不占一页的名额：先 LIMIT 再过滤时第二页取不到 dave。

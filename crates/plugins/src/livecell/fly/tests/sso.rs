@@ -297,3 +297,100 @@ async fn sso_disabled_preserves_app_slug_isolation() {
     );
     run.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn strict_origin_check_hook_toggles_runtime_login_next_validation() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let strict = Arc::new(AtomicBool::new(true));
+    let strict_flag = Arc::clone(&strict);
+
+    let sso = FlySsoConfig::enabled()
+        .with_cookie_name("kxed_sso")
+        .with_allowed_redirect_hosts(["spoke.example.com"])
+        .with_strict_origin_check(move || strict_flag.load(Ordering::Relaxed));
+
+    // 默认开严格校验：白名单外拒绝，白名单内放行。
+    assert!(sso.is_strict_origin_check());
+    assert!(sso
+        .validate_next("https://spoke.example.com/admin", &["/account"])
+        .is_some());
+    assert!(sso
+        .validate_next("https://preview.example.com/admin", &["/account"])
+        .is_none());
+
+    // 启动真实路由测试 /account/login?next=... 运行时热切换（无需重启）。
+    let store = Arc::new(MemoryAuthStore::new(64).unwrap());
+    let directory = Arc::new(Directory::default());
+    let (mut run, router) = boot_cookie_app("hub", 1, store, directory, sso.clone()).await;
+
+    // 1. 严格模式开启 -> 非白名单 origin 返回 400 BAD_REQUEST。
+    let (s_strict, _, _, _) = send(
+        &router,
+        "GET",
+        "/account/login?next=https%3A%2F%2Fpreview.example.com%2Fadmin",
+        None,
+        &[],
+        String::new(),
+    )
+    .await;
+    assert_eq!(s_strict, StatusCode::BAD_REQUEST);
+
+    // 2. 运行时动态关闭严格校验（模拟 Feature Flag 切换）-> 同一实例立即放行合法 https 地址，且完成登录后跳回目标地址。
+    strict.store(false, Ordering::Relaxed);
+    assert!(!sso.is_strict_origin_check());
+    let (s_relaxed, cookies, _, html) = send(
+        &router,
+        "GET",
+        "/account/login?next=https%3A%2F%2Fpreview.example.com%2Fadmin",
+        None,
+        &[],
+        String::new(),
+    )
+    .await;
+    assert_eq!(s_relaxed, StatusCode::OK);
+
+    // 宽松模式仍拒绝非法协议、userinfo、路径穿越与排除的账户路由。
+    assert!(sso
+        .validate_next("javascript:alert(1)", &["/account"])
+        .is_none());
+    assert!(sso
+        .validate_next("//evil.example.com/admin", &["/account"])
+        .is_none());
+    assert!(sso
+        .validate_next("https://user:pass@preview.example.com/admin", &["/account"])
+        .is_none());
+    assert!(sso
+        .validate_next("https://preview.example.com/../secret", &["/account"])
+        .is_none());
+    assert!(sso.validate_next("/account/login", &["/account"]).is_none());
+
+    // 登录后跳转应回到动态放行的目标地址。
+    let anon = cookie_pair(&cookies, "kxed_sso").unwrap();
+    let (s_post, _, loc, _) = send(
+        &router,
+        "POST",
+        "/account/login",
+        Some(&anon),
+        &[],
+        login_form(&csrf_of(&html)),
+    )
+    .await;
+    assert_eq!(s_post, StatusCode::SEE_OTHER);
+    assert_eq!(loc.as_deref(), Some("https://preview.example.com/admin"));
+
+    // 3. 运行时切回严格模式 -> 立即重新拒绝非白名单 origin。
+    strict.store(true, Ordering::Relaxed);
+    let (s_restored, _, _, _) = send(
+        &router,
+        "GET",
+        "/account/login?next=https%3A%2F%2Fpreview.example.com%2Fadmin",
+        None,
+        &[],
+        String::new(),
+    )
+    .await;
+    assert_eq!(s_restored, StatusCode::BAD_REQUEST);
+
+    run.shutdown().await.unwrap();
+}

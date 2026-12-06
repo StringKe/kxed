@@ -66,6 +66,7 @@ pub(crate) struct SessionLoginRedirect {
     pub(crate) sso_login_url: String,
     pub(crate) allowed_redirect_hosts: Vec<String>,
     pub(crate) excluded_routes: Vec<String>,
+    pub(crate) strict_origin_check: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 
 impl SessionOverrides {
@@ -115,15 +116,22 @@ async fn rewrite_login_redirect(
         return response;
     };
     let excluded: Vec<&str> = config.excluded_routes.iter().map(String::as_str).collect();
+    let strict_origin = config
+        .strict_origin_check
+        .as_ref()
+        .is_none_or(|check| check());
     let validated = return_to
         .as_deref()
-        .and_then(|raw| validate_redirect_next(raw, &config.allowed_redirect_hosts, &excluded))
+        .and_then(|raw| {
+            validate_redirect_next(raw, &config.allowed_redirect_hosts, &excluded, strict_origin)
+        })
         .map(|path| {
             expand_next_with_request_host(
                 &path,
                 &config.sso_login_url,
                 &config.allowed_redirect_hosts,
                 &headers,
+                strict_origin,
             )
         });
     let target = build_sso_login_redirect(&config.sso_login_url, validated.as_deref());
@@ -169,6 +177,7 @@ pub(crate) fn expand_next_with_request_host(
     login_url: &str,
     allowed_hosts: &[String],
     headers: &HeaderMap,
+    strict_origin: bool,
 ) -> String {
     if !next.starts_with('/') || login_url.starts_with('/') {
         return next.to_owned();
@@ -187,7 +196,7 @@ pub(crate) fn expand_next_with_request_host(
         return next.to_owned();
     };
     let host_only = strip_port(host_header);
-    if !host_allowed(host_only, allowed_hosts) {
+    if strict_origin && !host_allowed(host_only, allowed_hosts) {
         return next.to_owned();
     }
     let forwarded_proto = headers
@@ -203,11 +212,13 @@ pub(crate) fn expand_next_with_request_host(
     format!("{scheme}://{host_header}{next}")
 }
 
-/// 校验 SSO `next` 回跳地址：放行合法站内路径（排除账户路由）或命中 `allowed_hosts` 白名单的 `http`/`https` 绝对地址，拒绝开放重定向。
+/// 校验 SSO `next` 回跳地址：放行合法站内路径（排除账户路由）或 `http`/`https` 绝对地址；
+/// 当 `strict_origin == true` 时强制校验主机命中 `allowed_hosts` 白名单，防止开放重定向。
 pub(crate) fn validate_redirect_next(
     raw: &str,
     allowed_hosts: &[String],
     excluded_routes: &[&str],
+    strict_origin: bool,
 ) -> Option<String> {
     if raw.is_empty()
         || raw.len() > MAX_REDIRECT_BYTES
@@ -240,7 +251,7 @@ pub(crate) fn validate_redirect_next(
         return None;
     }
     let host = authority.host();
-    if host.is_empty() || !host_allowed(host, allowed_hosts) {
+    if host.is_empty() || (strict_origin && !host_allowed(host, allowed_hosts)) {
         return None;
     }
     if uri.path().split('/').any(|seg| matches!(seg, "." | "..")) {

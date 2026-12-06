@@ -53,14 +53,14 @@ async fn p2_4_disabled_mesh_mounts_local_iam_hub_with_noop_broadcast() {
 
     let role = local_hub
         .upsert_role(
-            &mesh,
+            Some(&mesh),
             IamRole::new("admin", "Admin").with_permission("billing:*"),
         )
         .await
         .expect("local upsert role succeeds");
     assert_eq!(role.version, 1);
     assert!(local_hub
-        .assign_role(&mesh, "u1", "t1", &role.id)
+        .assign_role(Some(&mesh), "u1", "t1", &role.id)
         .await
         .expect("local assign succeeds"));
 
@@ -78,10 +78,10 @@ async fn p2_4_disabled_mesh_mounts_local_iam_hub_with_noop_broadcast() {
     assert_eq!(fetched.len(), 1);
     assert_eq!(fetched[0].slug, "admin");
     assert!(local_hub
-        .unassign_role(&mesh, "u1", "t1", &role.id)
+        .unassign_role(Some(&mesh), "u1", "t1", &role.id)
         .await
         .unwrap());
-    assert_eq!(local_hub.revoke_user_all(&mesh, "u1").await.unwrap(), 0);
+    assert_eq!(local_hub.revoke_user_all(Some(&mesh), "u1").await.unwrap(), 0);
     harness.shutdown().await.unwrap();
 }
 

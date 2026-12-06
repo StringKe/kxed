@@ -157,7 +157,11 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         };
         match id {
             Some(id) => self.allows(actor, action, *id, Read::Recent).await,
-            None => Ok(action == presentation::PROVISION && provision::role::<R>().is_some()),
+            None => Ok(
+                !self.single_tenant
+                    && action == presentation::PROVISION
+                    && provision::role::<R>().is_some(),
+            ),
         }
     }
 
@@ -173,6 +177,9 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         let by = admin_log::impersonator_of(viewer);
         let id = match target {
             ActionTarget::Page if action == presentation::PROVISION => {
+                if self.single_tenant {
+                    return Err(denied());
+                }
                 let (tenant, user) = provision::run::<R>(&self.accounts, data).await?;
                 let (tenant, role) = (Some(tenant.as_str()), provision::role::<R>());
                 admin_log::record(SOURCE, actor, by, "tenant.provision", user, tenant, role);

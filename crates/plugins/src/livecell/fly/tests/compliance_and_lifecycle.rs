@@ -48,10 +48,10 @@ async fn mesh_iam_lifecycle_adapter_revokes_on_disable_and_preserves_grants_on_p
     let app_ctx = kxed_core::AppCtx::new(Default::default());
     let mesh = MeshClient::new(None, &app_ctx);
     let role = hub
-        .upsert_role(&mesh, IamRole::new("admin", "Admin").with_permission("billing:*"))
+        .upsert_role(Some(&mesh), IamRole::new("admin", "Admin").with_permission("billing:*"))
         .await
         .unwrap();
-    hub.assign_role(&mesh, "42", "acme", &role.id)
+    hub.assign_role(Some(&mesh), "42", "acme", &role.id)
         .await
         .unwrap();
 

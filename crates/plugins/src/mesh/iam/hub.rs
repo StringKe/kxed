@@ -94,51 +94,49 @@ impl MeshIamHub {
         self.store.list_roles(filter, offset, limit).await
     }
 
-    /// 创建或更新角色，并自动计算受影响用户向在线子站扇出 `iam.invalidate` 驱逐缓存。
+    /// 创建或更新角色；传入 `Some(mesh)` 时自动计算受影响用户向在线子站扇出 `iam.invalidate` 驱逐缓存，`None` 仅落库不广播。
     pub async fn upsert_role(
         &self,
-        mesh: &MeshClient,
+        mesh: Option<&MeshClient>,
         role: IamRole,
     ) -> Result<IamRole, IamError> {
         let saved = self.store.upsert_role(role).await?;
-        let assignees = self.store.list_role_assignees(&saved.id).await?;
-        self.invalidate_assignees(mesh, &assignees, "role_updated")
-            .await;
+        if let Some(mesh) = mesh {
+            let assignees = self.store.list_role_assignees(&saved.id).await?;
+            self.invalidate_assignees(mesh, &assignees, "role_updated")
+                .await;
+        }
         Ok(saved)
     }
 
-    /// 删除角色及其全部用户绑定，并自动向在线子站扇出 `iam.invalidate` 驱逐受影响用户缓存。
-    pub async fn delete_role(&self, mesh: &MeshClient, role_id: &str) -> Result<bool, IamError> {
+    /// 删除角色及其全部用户绑定；传入 `Some(mesh)` 时自动向在线子站扇出 `iam.invalidate` 驱逐受影响用户缓存，`None` 仅落库不广播。
+    pub async fn delete_role(&self, mesh: Option<&MeshClient>, role_id: &str) -> Result<bool, IamError> {
         let deleted = self.store.delete_role(role_id).await?;
-        if deleted.existed || !deleted.affected_users.is_empty() {
+        if let Some(mesh) = mesh.filter(|_| deleted.existed || !deleted.affected_users.is_empty()) {
             self.invalidate_assignees(mesh, &deleted.affected_users, "role_deleted")
                 .await;
         }
         Ok(deleted.existed)
     }
 
-    /// 为主体绑定单个角色，并自动向在线子站广播失效。
+    /// 为主体绑定单个角色；传入 `Some(mesh)` 时自动向在线子站广播失效，`None` 仅落库不广播。
     pub async fn assign_role(
         &self,
-        mesh: &MeshClient,
+        mesh: Option<&MeshClient>,
         user_id: &str,
         tenant_id: &str,
         role_id: &str,
     ) -> Result<bool, IamError> {
-        let added = self
-            .store
-            .assign_role(user_id, tenant_id, role_id)
-            .await?;
-        let invalidation =
-            IamInvalidation::for_user_tenant(user_id, tenant_id, None, "user_role_assigned");
-        self.broadcast_invalidation(mesh, None, &invalidation).await;
+        let added = self.store.assign_role(user_id, tenant_id, role_id).await?;
+        self.maybe_broadcast_user_tenant(mesh, user_id, tenant_id, "user_role_assigned")
+            .await;
         Ok(added)
     }
 
-    /// 解除主体的单个角色绑定，并自动向在线子站广播失效。
+    /// 解除主体的单个角色绑定；传入 `Some(mesh)` 时自动向在线子站广播失效，`None` 仅落库不广播。
     pub async fn unassign_role(
         &self,
-        mesh: &MeshClient,
+        mesh: Option<&MeshClient>,
         user_id: &str,
         tenant_id: &str,
         role_id: &str,
@@ -147,16 +145,15 @@ impl MeshIamHub {
             .store
             .unassign_role(user_id, tenant_id, role_id)
             .await?;
-        let invalidation =
-            IamInvalidation::for_user_tenant(user_id, tenant_id, None, "user_role_unassigned");
-        self.broadcast_invalidation(mesh, None, &invalidation).await;
+        self.maybe_broadcast_user_tenant(mesh, user_id, tenant_id, "user_role_unassigned")
+            .await;
         Ok(removed)
     }
 
-    /// 全量设置主体在指定租户下的角色集合（空集合即清空全部角色），并自动向在线子站广播失效。
+    /// 全量设置主体在指定租户下的角色集合（空集合即清空全部角色）；传入 `Some(mesh)` 时自动向在线子站广播失效，`None` 仅落库不广播。
     pub async fn set_user_roles(
         &self,
-        mesh: &MeshClient,
+        mesh: Option<&MeshClient>,
         user_id: &str,
         tenant_id: &str,
         role_ids: &[String],
@@ -165,9 +162,8 @@ impl MeshIamHub {
             .store
             .set_user_roles(user_id, tenant_id, role_ids)
             .await?;
-        let invalidation =
-            IamInvalidation::for_user_tenant(user_id, tenant_id, None, "user_roles_updated");
-        self.broadcast_invalidation(mesh, None, &invalidation).await;
+        self.maybe_broadcast_user_tenant(mesh, user_id, tenant_id, "user_roles_updated")
+            .await;
         Ok(saved)
     }
 
@@ -204,11 +200,17 @@ impl MeshIamHub {
             .await
     }
 
-    /// 撤销指定用户在全租户下的全部角色绑定（如封号/离职），并向所有已注册在线子站广播失效。
-    pub async fn revoke_user_all(&self, mesh: &MeshClient, user_id: &str) -> Result<u64, IamError> {
+    /// 撤销指定用户在全租户下的全部角色绑定（如封号/离职）；传入 `Some(mesh)` 时向所有已注册在线子站广播失效，`None` 仅落库不广播。
+    pub async fn revoke_user_all(
+        &self,
+        mesh: Option<&MeshClient>,
+        user_id: &str,
+    ) -> Result<u64, IamError> {
         let removed = self.store.revoke_user_all(user_id).await?;
-        let invalidation = IamInvalidation::for_user(user_id, "user_revoked");
-        self.broadcast_invalidation(mesh, None, &invalidation).await;
+        if let Some(mesh) = mesh {
+            let invalidation = IamInvalidation::for_user(user_id, "user_revoked");
+            self.broadcast_invalidation(mesh, None, &invalidation).await;
+        }
         Ok(removed)
     }
 
@@ -239,6 +241,19 @@ impl MeshIamHub {
     pub async fn broadcast_all_invalidation(&self, mesh: &MeshClient, reason: &str) {
         let invalidation = IamInvalidation::all(reason);
         self.broadcast_invalidation(mesh, None, &invalidation).await;
+    }
+
+    async fn maybe_broadcast_user_tenant(
+        &self,
+        mesh: Option<&MeshClient>,
+        user_id: &str,
+        tenant_id: &str,
+        reason: &str,
+    ) {
+        if let Some(mesh) = mesh {
+            self.broadcast_user_tenant_invalidation(mesh, user_id, tenant_id, reason)
+                .await;
+        }
     }
 
     async fn invalidate_assignees(

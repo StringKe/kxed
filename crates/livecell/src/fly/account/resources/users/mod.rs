@@ -38,6 +38,7 @@ pub struct UsersResource<R> {
     lifecycle: Option<AccountLifecycleSink>,
     protected_usernames: Arc<[String]>,
     impersonate: Option<Arc<str>>,
+    single_tenant: bool,
     roles: PhantomData<fn() -> R>,
 }
 
@@ -51,6 +52,7 @@ impl<R> Clone for UsersResource<R> {
             lifecycle: self.lifecycle.clone(),
             protected_usernames: self.protected_usernames.clone(),
             impersonate: self.impersonate.clone(),
+            single_tenant: self.single_tenant,
             roles: PhantomData,
         }
     }
@@ -79,8 +81,16 @@ impl<R: TenantRoles> UsersResource<R> {
             lifecycle: None,
             protected_usernames: Arc::from([]),
             impersonate: None,
+            single_tenant: false,
             roles: PhantomData,
         })
+    }
+
+    /// 单租户模式：隐藏并禁止「开通租户」（`provision_tenant`）动作（含服务端执行拦截）。
+    #[must_use]
+    pub fn with_single_tenant(mut self, single_tenant: bool) -> Self {
+        self.single_tenant = single_tenant;
+        self
     }
 
     /// 绑定账户生命周期钩子（停用/启用/改密/重置 TOTP/删除提交成功后统一触发）。

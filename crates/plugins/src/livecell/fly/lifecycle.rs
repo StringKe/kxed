@@ -123,7 +123,7 @@ pub fn mesh_iam_adapter(
             match &event {
                 AccountLifecycleEvent::UserDisabled { .. }
                 | AccountLifecycleEvent::UserDeleted { .. } => {
-                    if let Err(error) = hub.revoke_user_all(&mesh, &uid).await {
+                    if let Err(error) = hub.revoke_user_all(Some(&mesh), &uid).await {
                         tracing::warn!(
                             target: "kxed::livecell",
                             reason = event.reason(),

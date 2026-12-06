@@ -283,7 +283,7 @@ impl ResourceContract for IamUserRolesResource {
         let role_ids = parse_role_ids(data.get("role_ids"));
         let _ = self
             .hub
-            .set_user_roles(&self.mesh, &user_id, &tenant_id, &role_ids)
+            .set_user_roles(Some(&self.mesh), &user_id, &tenant_id, &role_ids)
             .await
             .map_err(iam_error)?;
         Ok(encode_user_tenant_id(&user_id, &tenant_id))
@@ -308,7 +308,7 @@ impl ResourceContract for IamUserRolesResource {
         let role_ids = parse_role_ids(data.get("role_ids"));
         let _ = self
             .hub
-            .set_user_roles(&self.mesh, &user_id, effective_tenant, &role_ids)
+            .set_user_roles(Some(&self.mesh), &user_id, effective_tenant, &role_ids)
             .await
             .map_err(iam_error)?;
         Ok(())
@@ -330,7 +330,7 @@ impl ResourceContract for IamUserRolesResource {
         }
         let _ = self
             .hub
-            .set_user_roles(&self.mesh, &user_id, &tenant_id, &[])
+            .set_user_roles(Some(&self.mesh), &user_id, &tenant_id, &[])
             .await
             .map_err(iam_error)?;
         Ok(())
