@@ -482,13 +482,18 @@ redis-replicas = ["redis", "fred/replicas"]
 redis-unix-sockets = ["redis", "fred/unix-sockets"]
 
 reliable-push = [
+    "dep:axum",
     "dep:futures-util",
     "dep:kxed-duration",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
+    "dep:kxed-utils",
     "dep:parking_lot",
     "dep:serde",
     "dep:serde_json",
+    "dep:thiserror",
+    "dep:tokio",
+    "dep:tokio-util",
     "dep:tracing",
 ]
 reliable-push-redis = ["reliable-push", "redis", "dep:fred", "fred/i-lists", "fred/i-scripts"]

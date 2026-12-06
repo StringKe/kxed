@@ -10,6 +10,7 @@ pub mod fuzz_entry;
 mod key;
 mod layer;
 mod scoped_cookies;
+mod secret;
 mod signer;
 mod slug;
 mod url;
@@ -24,6 +25,8 @@ mod key_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
+mod secret_tests;
+#[cfg(test)]
 mod signer_tests;
 #[cfg(test)]
 mod slug_tests;
@@ -36,6 +39,10 @@ pub use cookies::{Cookie, CookieFuture, CookieLayer, CookieService, Cookies, Sam
 pub use key::{is_weak_key_bytes, AppKey, AppKeyError, MIN_APP_KEY_BYTES};
 pub use layer::{require_signature, RequireSignature, RequireSignatureLayer};
 pub use scoped_cookies::ScopedCookies;
+pub use secret::{
+    decrypt_secret, decrypt_secret_with_aad, encrypt_secret, encrypt_secret_with_aad, mask_secret,
+    SECRET_CIPHERTEXT_PREFIX,
+};
 pub use signer::{SignatureError, Signer};
 pub use slug::{
     format_cookie_name, format_prefixed_name, is_valid_app_slug, slugify_app_name,

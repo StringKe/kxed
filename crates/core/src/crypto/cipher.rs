@@ -149,6 +149,34 @@ impl Crypto {
             .map_err(|error| CryptoError::Decode(error.to_string()))
     }
 
+    /// 使用当前 `app.key` 的 HKDF 字段子密钥加密敏感字符串，输出 `kxed:v1:...`。
+    pub fn encrypt_secret(&self, plaintext: &str) -> Result<String, CryptoError> {
+        super::secret::encrypt_secret(self.keys.current(), plaintext)
+    }
+
+    /// 解密 `kxed:v1:...` 密文；按 `app.key` -> `app.previous_keys` 顺序尝试以支持平滑轮换。
+    pub fn decrypt_secret(&self, ciphertext: &str) -> Result<String, CryptoError> {
+        super::secret::decrypt_secret_with_keys(self.keys.all(), ciphertext, b"")
+    }
+
+    /// 带 AAD 加密敏感字符串，输出 `kxed:v1:...`。
+    pub fn encrypt_secret_with_aad(
+        &self,
+        plaintext: &str,
+        aad: &[u8],
+    ) -> Result<String, CryptoError> {
+        super::secret::encrypt_secret_with_aad(self.keys.current(), plaintext, aad)
+    }
+
+    /// 带 AAD 解密 `kxed:v1:...` 密文，按 `app.key` -> `app.previous_keys` 顺序尝试。
+    pub fn decrypt_secret_with_aad(
+        &self,
+        ciphertext: &str,
+        aad: &[u8],
+    ) -> Result<String, CryptoError> {
+        super::secret::decrypt_secret_with_keys(self.keys.all(), ciphertext, aad)
+    }
+
     /// 校验密文 header 的版本字节与密钥编号：合法格式且不是当前加密版本或不是当前主密钥时返回 `true`，
     /// 便于业务在读取旧密文后用当前主密钥重加密迁移；非法格式或已是最新主密钥返回 `false`。
     pub fn needs_reencrypt(&self, token: &str) -> bool {

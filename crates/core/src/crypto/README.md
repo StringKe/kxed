@@ -23,12 +23,14 @@
 | `fly totp` | 32 字节 | Fly 后台账户 TOTP 密钥落库加密 | `fly.accounts.totp_key` |
 | `livecell upload token` | 32 字节 | Livecell 对象存储上传令牌 MAC | `livecell.uploads.token_key` |
 | `webhook <name>` | 32 字节 | 来源 `<name>` 的 `kxed` 自有格式 Webhook 验签 | `webhooks.<name>.secret` |
+| `kxed secret field v1` | 32 字节 | 应用级敏感字段加密（再经 HKDF-SHA256 派生 AES-256-GCM 密钥） | 无（始终绑定 `app.key`） |
 
 ## 格式
 
 | 接口 | 输出编码格式 | 安全与长度约束 |
 | --- | --- | --- |
 | `Crypto::encrypt*` | 无填充 base64url：`版本(1B) + 密钥号(4B) + 随机 nonce(12B) + 密文与 16B 标签` | 版本、密钥号与 `purpose` 写入 AAD 防跨字段挪用；密文上限 65536 字符（明文上限 49119 字节） |
+| `encrypt_secret*` | `kxed:v1:` 前缀 + 无填充 base64url：`随机 nonce(12B) + 密文与 16B 标签` | 独立 HKDF-SHA256 子密钥域隔离，域标签与可选业务 AAD 共同绑定认证；配套 `mask_secret` 脱敏展示 |
 | `Signer::sign_token` | `base64url(版本 1B + 大端过期秒 8B + JSON 载荷).base64url(MAC)` | 仅防篡改不加密，载荷可读；MAC 覆盖 `purpose` 与完整消息体 |
 | `Signer::sign_url` | 在原路径后追加可选 `expires=<unix 秒>` 与 `signature=<base64url(MAC)>` | MAC 覆盖百分号编码后的路径、按参数名排序的 query 与 `expires`（同名多值参数顺序敏感，不含 Host） |
 | `Cookies::add_signed` | `base64url(MAC).到期 unix 秒.原值` | MAC 同时绑定 Cookie 名称、到期秒数与原值 |

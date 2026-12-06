@@ -118,7 +118,8 @@ impl Webhook {
         self.verify_at(headers, body, unix_now()).map(drop)
     }
 
-    pub(in crate::crypto) fn sign_at(&self, body: &[u8], timestamp: u64, id: &str) -> HeaderMap {
+    /// 按指定时间戳与消息 ID 生成签名头，便于确定性测试与自定义出站签名控制。
+    pub fn sign_at(&self, body: &[u8], timestamp: u64, id: &str) -> HeaderMap {
         if let Some(header) = self.scheme.shared_header() {
             let token = String::from_utf8_lossy(&self.secrets[0]);
             let mut headers = HeaderMap::with_capacity(1);
@@ -133,8 +134,8 @@ impl Webhook {
         self.scheme.signed_headers(&timestamp, id, &tag)
     }
 
-    /// 验过时返回签发时刻；`github` 格式没有时间戳，返回 `None`。
-    pub(in crate::crypto) fn verify_at(
+    /// 按指定当前时刻校验签名与时间窗，返回签发时刻；`github` 格式没有时间戳，返回 `None`。
+    pub fn verify_at(
         &self,
         headers: &HeaderMap,
         body: &[u8],

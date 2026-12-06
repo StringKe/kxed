@@ -190,6 +190,18 @@ pub trait AppCtxCrypto {
 
     /// 来源 `S` 的验签与签名句柄，签名格式取 `S::SCHEME`，密钥按配置 `webhooks.<S::NAME>`。
     fn webhook<S: WebhookSource>(&self) -> Result<Webhook, AppErr>;
+
+    /// 使用已加载的 `app.key` 加密敏感字段，输出 `kxed:v1:...`。
+    fn encrypt_secret(&self, plaintext: &str) -> Result<String, AppErr>;
+
+    /// 使用 `app.key`（含 `app.previous_keys`）解密 `kxed:v1:...` 字段密文。
+    fn decrypt_secret(&self, ciphertext: &str) -> Result<String, AppErr>;
+
+    /// 带 AAD 加密敏感字段，输出 `kxed:v1:...`。
+    fn encrypt_secret_with_aad(&self, plaintext: &str, aad: &[u8]) -> Result<String, AppErr>;
+
+    /// 带 AAD 解密 `kxed:v1:...` 字段密文（支持 `app.previous_keys` 轮换）。
+    fn decrypt_secret_with_aad(&self, ciphertext: &str, aad: &[u8]) -> Result<String, AppErr>;
 }
 
 impl<C> AppCtxCrypto for C
@@ -208,5 +220,25 @@ where
 
     fn webhook<S: WebhookSource>(&self) -> Result<Webhook, AppErr> {
         crate::crypto::webhook_of::<S>(self.as_ref())
+    }
+
+    #[track_caller]
+    fn encrypt_secret(&self, plaintext: &str) -> Result<String, AppErr> {
+        Ok(self.crypto()?.encrypt_secret(plaintext)?)
+    }
+
+    #[track_caller]
+    fn decrypt_secret(&self, ciphertext: &str) -> Result<String, AppErr> {
+        Ok(self.crypto()?.decrypt_secret(ciphertext)?)
+    }
+
+    #[track_caller]
+    fn encrypt_secret_with_aad(&self, plaintext: &str, aad: &[u8]) -> Result<String, AppErr> {
+        Ok(self.crypto()?.encrypt_secret_with_aad(plaintext, aad)?)
+    }
+
+    #[track_caller]
+    fn decrypt_secret_with_aad(&self, ciphertext: &str, aad: &[u8]) -> Result<String, AppErr> {
+        Ok(self.crypto()?.decrypt_secret_with_aad(ciphertext, aad)?)
     }
 }
