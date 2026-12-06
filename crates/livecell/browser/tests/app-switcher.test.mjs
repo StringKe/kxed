@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, openPage, reaches } from './support/real-browser.mjs'
+import { launchBrowser, nextFrame, openPage, reaches } from './support/real-browser.mjs'
+
+const ASSETS = fileURLToPath(new URL('../../assets/', import.meta.url))
+const assetCss = (name) => readFileSync(ASSETS + name, 'utf8')
 
 let browser
 beforeAll(async () => {
@@ -10,8 +15,8 @@ afterAll(async () => {
   await browser?.close()
 }, 30_000)
 
-async function withPage(body, run) {
-  const opened = await openPage(browser, body)
+async function withPage(body, run, options) {
+  const opened = await openPage(browser, body, options)
   try {
     await run(opened.page)
     assert.deepEqual(await opened.failures(), [])
@@ -89,4 +94,156 @@ test('kxedAppSwitcher works under Alpine CSP: search auto-expands folders, clear
     assert.equal(await page.getAttribute('#switcher', 'data-kxed-switcher-open'), 'false')
     assert.equal(await page.evaluate(() => document.activeElement?.id), 'trigger')
   })
+})
+
+const MOBILE_DRAWER = `
+<div class="kxed-fly">
+  <div id="layout" class="kxed-panel" data-kxed-layout="side" data-kxed-sidebar="open" data-kxed-sidebar-collapsible="true"
+       x-data="kxedSidebar()" x-on:keydown.escape="close()" x-on:keydown.tab="trap($event)"
+       x-bind:data-kxed-sidebar="desktop ? 'open' : 'collapsed'"
+       x-bind:data-kxed-drawer="narrow && sidebar ? 'open' : 'closed'"
+       x-bind:data-kxed-sidebar-ready="ready">
+    <div id="backdrop" class="kxed-panel-backdrop" x-cloak x-show="narrow && sidebar" x-on:click="close()" aria-hidden="true"></div>
+    <aside id="kxed-panel-sidebar" class="kxed-panel-sidebar" x-ref="sidebar" x-on:click="closeOnLink($event)">
+      <div id="sidebar-header" class="kxed-panel-sidebar-header">
+        <div id="switcher" class="kxed-fly-app-switcher" data-kxed-switcher-mode="launcher" data-kxed-switcher-open="false"
+             x-data="kxedAppSwitcher()" x-bind:data-kxed-switcher-open="openAttr"
+             x-on:click.outside="close()" x-on:keydown.escape="escape($event)">
+          <button id="trigger" type="button" class="kxed-fly-app-switcher-trigger"
+                  aria-haspopup="dialog" aria-controls="panel" aria-expanded="false"
+                  x-ref="trigger" x-bind:aria-expanded="openAttr"
+                  x-on:click="toggle()"><span class="kxed-fly-app-switcher-label">Isobay 浏览器总控平台</span></button>
+          <div id="panel" class="kxed-fly-app-switcher-panel" role="dialog" tabindex="-1"
+               x-ref="panel" x-show="open" x-cloak x-on:keydown="panelKey($event)">
+            <div class="kxed-fly-app-switcher-search">
+              <input id="search" class="kxed-fly-app-switcher-search-input" type="search" x-ref="search" x-model="query" x-on:input="onSearch()">
+              <button id="clear" class="kxed-fly-app-switcher-search-clear" type="button" x-show="hasQuery" x-on:click="clearSearch()">×</button>
+            </div>
+            <div id="panel-body" class="kxed-fly-app-switcher-body">
+              <section id="cat-core" class="kxed-fly-app-category" data-kxed-app-category="">
+                <div class="kxed-fly-app-category-header"><span class="kxed-fly-app-category-title">核心业务</span></div>
+                <div class="kxed-fly-app-switcher-group">
+                  <a id="app-isobay" class="kxed-fly-app-item kxed-fly-app-current" href="/isobay" data-kxed-app-item="" data-kxed-app-search="isobay 浏览器总控">
+                    <span class="kxed-fly-app-meta">
+                      <span class="kxed-fly-app-name">Isobay 浏览器总控</span>
+                      <span class="kxed-fly-app-description">WG / 9Nice 平台网关与多环境浏览器调度中心</span>
+                    </span>
+                  </a>
+                </div>
+              </section>
+              <section id="cat-growth" class="kxed-fly-app-category" data-kxed-app-category="">
+                <div class="kxed-fly-app-category-header"><span class="kxed-fly-app-category-title">增长矩阵</span></div>
+                <div class="kxed-fly-app-switcher-group">
+                  <div id="folder-mini" class="kxed-fly-app-folder" data-kxed-app-folder="folder-1-0" data-kxed-folder-open="false">
+                    <button id="folder-btn" type="button" class="kxed-fly-app-folder-trigger" aria-expanded="false" x-on:click="toggleFolder($event)">
+                      <span class="kxed-fly-app-folder-name">MiniApps</span>
+                    </button>
+                    <div id="folder-body" class="kxed-fly-app-folder-body" inert>
+                      <div class="kxed-fly-app-folder-items">
+                        <div class="kxed-fly-app-folder-list">
+                          <a id="app-oracle" class="kxed-fly-app-item" href="/oracle" data-kxed-app-item="" data-kxed-app-search="shubh oracle miniapps">
+                            <span class="kxed-fly-app-meta"><span class="kxed-fly-app-name">Shubh Oracle</span></span>
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            </div>
+            <p id="empty" class="kxed-fly-app-switcher-empty" x-show="empty" x-cloak>No matching applications</p>
+          </div>
+        </div>
+        <button id="drawer-close" type="button" class="kxed-panel-sidebar-close" aria-label="Close" x-on:click="close()">×</button>
+      </div>
+      <div class="kxed-panel-sidebar-body">
+        <nav class="kxed-navigation">
+          <a id="nav-home" class="kxed-nav-item" href="#home"><span class="kxed-nav-item-label">概览</span></a>
+          <a id="nav-users" class="kxed-nav-item" href="#users"><span class="kxed-nav-item-label">用户管理</span></a>
+        </nav>
+      </div>
+    </aside>
+    <div class="kxed-panel-main">
+      <header class="kxed-panel-topbar">
+        <button id="drawer-toggle" type="button" class="kxed-panel-toggle" x-ref="toggle" x-on:click="toggle()">☰</button>
+      </header>
+      <main id="kxed-main-content" class="kxed-panel-content">Main</main>
+    </div>
+  </div>
+</div>
+`
+
+test('mobile drawer (390x844): app switcher overlays full drawer width without displacing close button', async () => {
+  const files = {
+    '/tokens.css': { type: 'text/css', body: assetCss('tokens.css') },
+    '/panel.css': { type: 'text/css', body: assetCss('panel.css') },
+    '/panel-navigation.css': { type: 'text/css', body: assetCss('panel-navigation.css') },
+    '/app-switcher.css': { type: 'text/css', body: assetCss('app-switcher.css') },
+  }
+  const head = '<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/panel.css"><link rel="stylesheet" href="/panel-navigation.css"><link rel="stylesheet" href="/app-switcher.css"><style>body{margin:0}</style>'
+  await withPage(
+    MOBILE_DRAWER,
+    async (page) => {
+      await page.waitForFunction(() => document.getElementById('layout')?.dataset.kxedSidebarReady === 'true')
+      await page.click('#drawer-toggle')
+      await page.waitForFunction(() => document.getElementById('layout')?.dataset.kxedDrawer === 'open')
+      await nextFrame(page)
+
+      await page.click('#trigger')
+      await reaches(page, '#panel', true)
+      await nextFrame(page)
+
+      const metrics = await page.evaluate(() => {
+        const sidebar = document.getElementById('kxed-panel-sidebar')
+        const header = document.getElementById('sidebar-header')
+        const close = document.getElementById('drawer-close')
+        const panel = document.getElementById('panel')
+        const body = document.getElementById('panel-body')
+        const panelStyle = getComputedStyle(panel)
+        return {
+          sidebarRect: sidebar.getBoundingClientRect().toJSON(),
+          sidebarClientWidth: sidebar.clientWidth,
+          headerRect: header.getBoundingClientRect().toJSON(),
+          closeRect: close.getBoundingClientRect().toJSON(),
+          panelRect: panel.getBoundingClientRect().toJSON(),
+          panelScrollOverflow: panel.scrollWidth - panel.clientWidth,
+          bodyScrollOverflow: body.scrollWidth - body.clientWidth,
+          boxShadow: panelStyle.boxShadow,
+          borderRadius: panelStyle.borderRadius,
+        }
+      })
+
+      // 抽屉宽度舒适且右侧留有遮罩点击区（390px 视口下 min(20rem, 86vw) = 320px）
+      assert.ok(metrics.sidebarRect.width >= 300 && metrics.sidebarRect.width <= 340, `unexpected drawer width: ${metrics.sidebarRect.width}`)
+      // 关闭按钮 × 稳稳留在顶部 header 内，不被切换器撑高错位
+      assert.ok(metrics.closeRect.top < 72, `close button drifted down: top=${metrics.closeRect.top}`)
+      assert.ok(metrics.headerRect.height < 72, `sidebar header stretched: height=${metrics.headerRect.height}`)
+      assert.ok(metrics.closeRect.bottom <= metrics.headerRect.bottom + 1, `close button outside header`)
+      // 切换器面板铺满整个抽屉宽度（不被 × 挤窄），从顶栏下方铺到底部且无套娃阴影与横向溢出
+      assert.ok(Math.abs(metrics.panelRect.width - metrics.sidebarClientWidth) <= 2, `panel width ${metrics.panelRect.width} != sidebar clientWidth ${metrics.sidebarClientWidth}`)
+      assert.ok(metrics.panelRect.top >= metrics.headerRect.bottom, `panel overlaps header: top=${metrics.panelRect.top}, headerBottom=${metrics.headerRect.bottom}`)
+      assert.ok(metrics.panelRect.bottom >= 840, `panel does not fill drawer height: bottom=${metrics.panelRect.bottom}`)
+      assert.equal(metrics.boxShadow, 'none')
+      assert.equal(metrics.borderRadius, '0px')
+      assert.ok(metrics.panelScrollOverflow <= 1, `panel horizontal overflow: ${metrics.panelScrollOverflow}`)
+      assert.ok(metrics.bodyScrollOverflow <= 1, `panel body horizontal overflow: ${metrics.bodyScrollOverflow}`)
+
+      // 搜索命中自动展开二级目录，清空恢复折叠，手动展开正常
+      await page.fill('#search', 'shubh')
+      assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'true')
+      assert.equal(await page.evaluate(() => document.getElementById('app-oracle').hidden), false)
+      await page.click('#clear')
+      assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'false')
+      await page.click('#folder-btn')
+      assert.equal(await page.getAttribute('#folder-mini', 'data-kxed-folder-open'), 'true')
+
+      // 关闭切换器后导航菜单正常可见可点
+      await page.click('#trigger')
+      await reaches(page, '#panel', false)
+      assert.equal(await page.isVisible('#nav-home'), true)
+      await page.click('#nav-home')
+      assert.equal(await page.evaluate(() => location.hash), '#home')
+    },
+    { head, files, viewport: { width: 390, height: 844 } },
+  )
 })

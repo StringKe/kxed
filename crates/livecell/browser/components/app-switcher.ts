@@ -65,6 +65,13 @@ export function appSwitcher(): Component<AppSwitcherState> {
     if (!panel || !trigger || !self.open) return
     if (isNarrow()) {
       clearPosition(panel)
+      const sidebar = panel.closest<HTMLElement>('.kxed-panel-sidebar')
+      const header = sidebar?.querySelector<HTMLElement>(':scope > .kxed-panel-sidebar-header')
+      if (sidebar && header && getComputedStyle(sidebar).position !== 'static') {
+        if (sidebar.scrollTop > 0) sidebar.scrollTop = 0
+        const gap = Math.max(PANEL_GAP * 2, header.offsetTop)
+        panel.style.top = `${Math.round(header.offsetTop + header.offsetHeight + gap)}px`
+      }
       return
     }
     const rect = trigger.getBoundingClientRect()

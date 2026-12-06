@@ -1,5 +1,5 @@
 /* 侧栏顶部多应用切换器：支持 Menu / Panel / Launcher 三形态、分类分组与二级折叠目录；
-   桌面端面板走 fixed 逃逸侧栏 overflow 裁切并抬升侧栏层叠上下文，移动端抽屉内自动回退静态流。 */
+   桌面端面板走 fixed 逃逸侧栏 overflow 裁切并抬升侧栏层叠上下文，移动端抽屉内全宽覆盖正文区。 */
 
 .kxed-fly .kxed-panel-sidebar-header:has(> .kxed-fly-app-switcher) > .kxed-brand { display: none; }
 .kxed-fly .kxed-panel[data-kxed-sidebar="collapsed"]:not([data-kxed-drawer="open"]) .kxed-panel-sidebar-header:has(> .kxed-fly-app-switcher) > .kxed-brand { display: flex; }
@@ -297,21 +297,23 @@
 .kxed-fly .kxed-panel[data-kxed-sidebar="collapsed"]:not([data-kxed-drawer="open"]) .kxed-fly-app-switcher { display: none; }
 
 @media (max-width: 48rem) {
+  .kxed-fly .kxed-panel-sidebar-header > .kxed-fly-app-switcher { flex: 1 1 auto; min-width: 0; }
   .kxed-fly .kxed-fly-app-switcher-panel,
   .kxed-fly .kxed-fly-app-switcher[data-kxed-switcher-mode="panel"] .kxed-fly-app-switcher-panel,
   .kxed-fly .kxed-fly-app-switcher[data-kxed-switcher-mode="launcher"] .kxed-fly-app-switcher-panel {
-    position: static;
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    max-height: 60dvh;
-    margin-top: var(--kxed-space-1);
-    box-shadow: var(--kxed-shadow-sm);
+    position: static; width: 100%; min-width: 0; max-width: 100%; max-height: 60dvh; margin-top: var(--kxed-space-1); box-shadow: var(--kxed-shadow-sm);
   }
-  .kxed-fly .kxed-fly-app-switcher[data-kxed-switcher-mode="launcher"] .kxed-fly-app-switcher-group,
-  .kxed-fly .kxed-fly-app-switcher[data-kxed-switcher-mode="launcher"] .kxed-fly-app-folder-list {
-    grid-template-columns: minmax(0, 1fr);
+  .kxed-fly .kxed-panel[data-kxed-sidebar-collapsible="true"] .kxed-panel-sidebar:has(.kxed-fly-app-switcher[data-kxed-switcher-open="true"]) { overflow: hidden; }
+  .kxed-fly .kxed-panel[data-kxed-sidebar-collapsible="true"] .kxed-panel-sidebar-header > .kxed-fly-app-switcher { position: static; }
+  .kxed-fly .kxed-panel[data-kxed-sidebar-collapsible="true"] .kxed-panel-sidebar-header > .kxed-fly-app-switcher .kxed-fly-app-switcher-panel {
+    position: absolute; inset: calc(var(--kxed-topbar-height) + var(--kxed-space-1)) 0 0 0; width: auto; max-width: none; max-height: none;
+    margin: 0; border: 0; border-top: 1px solid var(--kxed-divider); border-radius: 0; background: var(--kxed-body); box-shadow: none;
   }
+  .kxed-fly .kxed-panel[data-kxed-sidebar-collapsible="true"] .kxed-fly-app-switcher-search { padding: var(--kxed-space-2) var(--kxed-space-3); background: var(--kxed-body); }
+  .kxed-fly .kxed-panel[data-kxed-sidebar-collapsible="true"] .kxed-fly-app-switcher-search-icon { inset-inline-start: calc(var(--kxed-space-3) + var(--kxed-space-2)); }
+  .kxed-fly .kxed-panel[data-kxed-sidebar-collapsible="true"] .kxed-fly-app-switcher-search-clear { inset-inline-end: calc(var(--kxed-space-3) + var(--kxed-space-1)); }
+  .kxed-fly .kxed-panel[data-kxed-sidebar-collapsible="true"] .kxed-fly-app-switcher-body { padding: var(--kxed-space-3); overscroll-behavior: contain; }
+  .kxed-fly .kxed-fly-app-switcher[data-kxed-switcher-mode="launcher"] :is(.kxed-fly-app-switcher-group, .kxed-fly-app-folder-list) { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
