@@ -1,21 +1,24 @@
 //! Fly 后台 Cron 计划运维资源：`CronAdmin` 抽象与 `CronSchedulesResource`。
 //! `kxed-plugins` 不依赖 `kxed-runtime`，数据面经 [`CronAdmin`] 由 `kxed` facade 的 `FlyQueueAdminPlugin` 注入 `AppState`。
 
+mod presentation;
+#[cfg(test)]
+mod tests;
+
 use kxed_livecell::fly::account::{Operators, OperatorsError};
 use kxed_livecell::fly::sdui::{
-    cell_text, BadgeColumn, Color, DateColumn, Infolist, PageLanguage, Record, RecordPage, Schema,
-    Table, TableQuery, TableState, TextColumn, TextEntry, Viewer,
+    cell_text, Html, Infolist, PageLanguage, Record, RecordPage, Schema, Table, TableQuery,
+    TableState, Viewer,
 };
 use kxed_livecell::fly::{
-    ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
+    ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceErrorKind, ResourceOperation, ResourceRoutes,
 };
+use presentation::{text, ACTION_TRIGGER};
 use serde_json::{json, Value};
 use std::future::Future;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
-
-const ACTION_TRIGGER: &str = "trigger";
 
 /// 单条 Cron 计划视图。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,24 +150,32 @@ impl ResourceContract for CronSchedulesResource {
         "Cron Schedules".to_owned()
     }
 
+    fn localized_label(page: &impl PageLanguage) -> String {
+        text(page, "fly-cron-label")
+    }
+
+    fn localized_plural_label(page: &impl PageLanguage) -> String {
+        text(page, "fly-cron-plural-label")
+    }
+
+    fn icon() -> Option<Html> {
+        Some(kxed_livecell::sdui::icons::clock())
+    }
+
+    fn empty_heading(page: &impl PageLanguage) -> Option<String> {
+        Some(text(page, "fly-cron-empty"))
+    }
+
+    fn empty_description(page: &impl PageLanguage) -> Option<String> {
+        Some(text(page, "fly-cron-empty-description"))
+    }
+
     fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
         cell_text(record.get("name"))
     }
 
     fn table(state: &TableState) -> Table {
-        let declared = BadgeColumn::make("declared")
-            .label("Declared")
-            .color_for("true", Color::Success)
-            .color_for("false", Color::Warning);
-        Table::make(state)
-            .searchable()
-            .column(TextColumn::make("name").label("Name").nowrap())
-            .column(TextColumn::make("task").label("Task").nowrap())
-            .column(TextColumn::make("expression").label("Expression").nowrap())
-            .column(TextColumn::make("misfire").label("Misfire"))
-            .column(TextColumn::make("overlap").label("Overlap"))
-            .column(declared)
-            .column(DateColumn::make("next_fire_at").label("Next Fire").viewer_time_zone())
+        presentation::table(state)
     }
 
     fn form() -> Schema {
@@ -172,17 +183,7 @@ impl ResourceContract for CronSchedulesResource {
     }
 
     fn infolist(record: &Value) -> Infolist {
-        Infolist::make(record.clone())
-            .columns(1u8)
-            .columns_sm(2u8)
-            .entry(TextEntry::make("id").label("ID").copyable())
-            .entry(TextEntry::make("name").label("Name").copyable())
-            .entry(TextEntry::make("task").label("Task").copyable())
-            .entry(TextEntry::make("expression").label("Expression").copyable())
-            .entry(TextEntry::make("misfire").label("Misfire"))
-            .entry(TextEntry::make("overlap").label("Overlap"))
-            .entry(TextEntry::make("declared").label("Declared").badge())
-            .entry(TextEntry::make("next_fire_at").label("Next Fire"))
+        presentation::infolist(record)
     }
 
     fn record_value(record: &Value) -> Value {
@@ -190,8 +191,7 @@ impl ResourceContract for CronSchedulesResource {
     }
 
     fn actions() -> Vec<ResourceAction> {
-        vec![ResourceAction::new(ACTION_TRIGGER, ActionScope::Record)
-            .configure(|action| action.label("Trigger Now").requires_confirmation())]
+        presentation::actions()
     }
 
     async fn access(

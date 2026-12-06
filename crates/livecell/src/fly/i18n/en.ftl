@@ -415,6 +415,32 @@ fly-audit-log-tenant = Tenant
 fly-audit-log-changes = Changes
 fly-audit-log-redacted = Redacted fields
 fly-audit-log-redacted-none = None
+fly-cron-label = Cron Schedule
+fly-cron-plural-label = Cron Schedules
+fly-cron-empty = No cron schedules
+fly-cron-empty-description = Cron schedules declared or persisted by the application appear here with their next fire time and can be triggered immediately.
+fly-cron-id = Schedule ID
+fly-cron-name = Name
+fly-cron-task = Task
+fly-cron-expression = Expression
+fly-cron-misfire = Misfire
+fly-cron-overlap = Overlap
+fly-cron-declared = Status
+fly-cron-declared-yes = Declared
+fly-cron-declared-no = Undeclared
+fly-cron-next-fire = Next Fire
+fly-cron-not-scheduled = Not scheduled
+fly-cron-policy-default = Default
+fly-cron-misfire-latest = Latest
+fly-cron-misfire-catch-up = Catch up
+fly-cron-misfire-skip = Skip
+fly-cron-overlap-allow = Allow
+fly-cron-overlap-skip = Skip
+fly-cron-overlap-queue = Queue
+fly-cron-trigger = Trigger Now
+fly-cron-trigger-heading = Trigger this cron schedule now?
+fly-cron-trigger-description = Submits one immediate run to the task queue without changing the regular schedule.
+fly-cron-trigger-done = Cron schedule triggered
 
 ## Personal API tokens
 

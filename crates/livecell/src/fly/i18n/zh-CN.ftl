@@ -403,6 +403,32 @@ fly-audit-log-tenant = 租户
 fly-audit-log-changes = 变更明细
 fly-audit-log-redacted = 已脱敏字段
 fly-audit-log-redacted-none = 无
+fly-cron-label = 定时任务
+fly-cron-plural-label = 定时任务
+fly-cron-empty = 暂无定时任务
+fly-cron-empty-description = 应用声明或持久化的定时任务会显示在这里，可查看下次触发时间并手动立即执行。
+fly-cron-id = 计划 ID
+fly-cron-name = 任务名称
+fly-cron-task = 执行任务
+fly-cron-expression = Cron 表达式
+fly-cron-misfire = 错失策略
+fly-cron-overlap = 重叠策略
+fly-cron-declared = 声明状态
+fly-cron-declared-yes = 已声明
+fly-cron-declared-no = 未声明
+fly-cron-next-fire = 下次执行
+fly-cron-not-scheduled = 暂未排期
+fly-cron-policy-default = 默认
+fly-cron-misfire-latest = 仅补最后一次
+fly-cron-misfire-catch-up = 逐次补跑
+fly-cron-misfire-skip = 跳过
+fly-cron-overlap-allow = 允许重叠
+fly-cron-overlap-skip = 跳过
+fly-cron-overlap-queue = 排队等待
+fly-cron-trigger = 立即执行
+fly-cron-trigger-heading = 立即执行这个定时任务？
+fly-cron-trigger-description = 将立即向任务队列提交一次执行，不影响后续既定排期。
+fly-cron-trigger-done = 已触发定时任务
 
 ## 个人 API 令牌
 

@@ -415,6 +415,32 @@ fly-audit-log-tenant = टेनेंट
 fly-audit-log-changes = परिवर्तन
 fly-audit-log-redacted = छिपाए गए फ़ील्ड
 fly-audit-log-redacted-none = कोई नहीं
+fly-cron-label = क्रॉन शेड्यूल
+fly-cron-plural-label = क्रॉन शेड्यूल
+fly-cron-empty = कोई क्रॉन शेड्यूल नहीं
+fly-cron-empty-description = एप्लिकेशन द्वारा घोषित या सहेजे गए क्रॉन शेड्यूल अपने अगले निष्पादन समय के साथ यहाँ दिखते हैं और उन्हें तुरंत चलाया जा सकता है।
+fly-cron-id = शेड्यूल ID
+fly-cron-name = नाम
+fly-cron-task = कार्य
+fly-cron-expression = एक्सप्रेशन
+fly-cron-misfire = मिसफायर नीति
+fly-cron-overlap = ओवरलैप नीति
+fly-cron-declared = स्थिति
+fly-cron-declared-yes = घोषित
+fly-cron-declared-no = अघोषित
+fly-cron-next-fire = अगला निष्पादन
+fly-cron-not-scheduled = निर्धारित नहीं
+fly-cron-policy-default = डिफ़ॉल्ट
+fly-cron-misfire-latest = नवीनतम
+fly-cron-misfire-catch-up = कैच-अप
+fly-cron-misfire-skip = छोड़ें
+fly-cron-overlap-allow = अनुमति दें
+fly-cron-overlap-skip = छोड़ें
+fly-cron-overlap-queue = कतार में रखें
+fly-cron-trigger = अभी चलाएं
+fly-cron-trigger-heading = इस क्रॉन शेड्यूल को अभी चलाएं?
+fly-cron-trigger-description = नियमित शेड्यूल बदले बिना कार्य कतार में एक तत्काल निष्पादन सबमिट करता है।
+fly-cron-trigger-done = क्रॉन शेड्यूल चलाया गया
 
 ## व्यक्तिगत API टोकन
 
