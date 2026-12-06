@@ -1,5 +1,6 @@
 import type { KxedBrowser } from '../extensions/hooks'
 import type { AlpineRuntime } from '../globals'
+import { appSwitcher } from './app-switcher'
 import { codeEditor, type CodeEditorOptions } from './code-editor'
 import { disclosure, type DisclosureOptions } from './disclosure'
 import { drawer, type DrawerOptions } from './drawer'
@@ -16,6 +17,7 @@ export function registerComponents(alpine: AlpineRuntime, kxed: KxedBrowser) {
   alpine.data('kxedDisclosure', (options?: DisclosureOptions) => disclosure(options))
   alpine.data('kxedPicker', (options?: PickerOptions) => picker(options))
   alpine.data('kxedMenu', (options?: MenuOptions) => menu(options))
+  alpine.data('kxedAppSwitcher', () => appSwitcher())
   alpine.data('kxedSubmenu', () => submenu())
   alpine.data('kxedDrawer', (options: DrawerOptions) => drawer(kxed, options))
   alpine.data('kxedHover', (options?: HoverOptions) => hover(options))

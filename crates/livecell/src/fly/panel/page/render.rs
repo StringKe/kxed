@@ -188,7 +188,9 @@ impl Shell<'_> {
         } else {
             self.apps
         };
-        if let Some(switcher) = crate::fly::panel::apps::render(ctx, apps) {
+        if let Some(switcher) =
+            crate::fly::panel::apps::render(ctx, apps, self.shared.app_switcher_mode)
+        {
             layout = layout.sidebar_header(switcher);
         }
         if let Some(sub_navigation) = self.sub_navigation {

@@ -1,11 +1,10 @@
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::store::schema::{
-    bind_statement, db_err, decode_app_row, decode_grant_row, now_ms, IAM_APPS_TABLE,
-    IAM_GRANTS_TABLE,
+    bind_statement, db_err, decode_grant_row, ensure_hierarchy_columns, now_ms, IAM_GRANTS_TABLE,
 };
 use crate::mesh::iam::store::{
-    compute_resolved_access, next_version, sql_query, validate_grant, validate_manifest,
-    validate_non_empty, GrantFilter, GrantPage, IamStore,
+    compute_resolved_access, next_version, sql_query, validate_grant, validate_non_empty,
+    GrantFilter, GrantPage, IamStore,
 };
 use crate::mesh::iam::types::{AppGrant, AppManifest, ResolvedAccess};
 use futures_util::future::BoxFuture;
@@ -29,7 +28,7 @@ impl SqlIamStore {
         Self { db: Arc::new(db) }
     }
 
-    /// 幂等创建 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants` 表及索引（兼容 SQLite、PostgreSQL、MySQL 与 TiDB）。
+    /// 幂等创建 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants` 表及索引，并补齐分类/层级列（兼容 SQLite、PostgreSQL、MySQL 与 TiDB）。
     pub async fn migrate(db: &DatabaseConnection) -> Result<(), IamError> {
         let dialect = crate::seaorm::dialect(db)
             .await
@@ -39,6 +38,9 @@ impl SqlIamStore {
                 .await
                 .map_err(db_err("migrate iam schema"))?;
         }
+        ensure_hierarchy_columns(db, dialect)
+            .await
+            .map_err(db_err("migrate iam hierarchy columns"))?;
         Ok(())
     }
 
@@ -64,16 +66,7 @@ impl SqlIamStore {
     }
 
     async fn load_apps(&self) -> Result<Vec<AppManifest>, IamError> {
-        let sql = format!(
-            "SELECT app_slug, display_name, admin_url, description, icon, roles_json, permissions_json \
-             FROM {IAM_APPS_TABLE} ORDER BY app_slug"
-        );
-        let rows = self
-            .db
-            .query_all_raw(Statement::from_string(self.backend(), sql))
-            .await
-            .map_err(db_err("list_apps"))?;
-        rows.iter().map(decode_app_row).collect()
+        sql_query::load_apps(&self.db).await
     }
 }
 
@@ -263,74 +256,7 @@ impl IamStore for SqlIamStore {
     }
 
     fn register_app(&self, manifest: AppManifest) -> BoxFuture<'_, Result<(), IamError>> {
-        Box::pin(async move {
-            validate_manifest(&manifest)?;
-            let roles_json = serde_json::to_string(&manifest.roles)
-                .map_err(|err| IamError::storage(format!("encode roles: {err}")))?;
-            let perms_json = serde_json::to_string(&manifest.permissions)
-                .map_err(|err| IamError::storage(format!("encode permissions: {err}")))?;
-            let now = now_ms();
-            let txn = self
-                .db
-                .begin()
-                .await
-                .map_err(db_err("register_app begin"))?;
-
-            let check_sql = format!("SELECT app_slug FROM {IAM_APPS_TABLE} WHERE app_slug = ?");
-            let exists = txn
-                .query_one_raw(self.statement(&check_sql, vec![manifest.app_slug.clone().into()]))
-                .await
-                .map_err(db_err("register_app check"))?
-                .is_some();
-
-            if exists {
-                let update_sql = format!(
-                    "UPDATE {IAM_APPS_TABLE} \
-                     SET display_name = ?, admin_url = ?, description = ?, icon = ?, \
-                         roles_json = ?, permissions_json = ?, updated_at = ? \
-                     WHERE app_slug = ?"
-                );
-                txn.execute_raw(self.statement(
-                    &update_sql,
-                    vec![
-                        manifest.display_name.into(),
-                        manifest.admin_url.into(),
-                        manifest.description.into(),
-                        manifest.icon.into(),
-                        roles_json.into(),
-                        perms_json.into(),
-                        now.into(),
-                        manifest.app_slug.into(),
-                    ],
-                ))
-                .await
-                .map_err(db_err("register_app update"))?;
-            } else {
-                let insert_sql = format!(
-                    "INSERT INTO {IAM_APPS_TABLE} \
-                     (app_slug, display_name, admin_url, description, icon, roles_json, permissions_json, updated_at) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-                );
-                txn.execute_raw(self.statement(
-                    &insert_sql,
-                    vec![
-                        manifest.app_slug.into(),
-                        manifest.display_name.into(),
-                        manifest.admin_url.into(),
-                        manifest.description.into(),
-                        manifest.icon.into(),
-                        roles_json.into(),
-                        perms_json.into(),
-                        now.into(),
-                    ],
-                ))
-                .await
-                .map_err(db_err("register_app insert"))?;
-            }
-
-            txn.commit().await.map_err(db_err("register_app commit"))?;
-            Ok(())
-        })
+        Box::pin(async move { sql_query::register_app(&self.db, manifest).await })
     }
 
     fn remove_app(&self, app_slug: &str) -> BoxFuture<'_, Result<bool, IamError>> {

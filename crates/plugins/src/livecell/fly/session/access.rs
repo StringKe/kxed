@@ -242,11 +242,25 @@ fn to_app_links(
     apps.into_iter()
         .filter(|app| kxed_livecell::url::is_safe_href(&app.admin_url))
         .map(|app| {
-            let mut link = AppLink::new(app.display_name, app.admin_url);
+            let is_current = app.app_slug == current_slug;
+            let mut link = AppLink::new(app.display_name, app.admin_url)
+                .slug(app.app_slug)
+                .order(app.sort_order);
             if let Some(desc) = app.description {
                 link = link.description(desc);
             }
-            if app.app_slug == current_slug {
+            if let Some(cat) = app.category {
+                link = link.category(cat);
+            }
+            if let Some(parent) = app.parent {
+                link = link.parent(parent);
+            }
+            if let Some(icon_name) = app.icon.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                if let Some(svg) = kxed_livecell::sdui::icons::by_name(icon_name) {
+                    link = link.icon(svg);
+                }
+            }
+            if is_current {
                 link = link.active();
             }
             link

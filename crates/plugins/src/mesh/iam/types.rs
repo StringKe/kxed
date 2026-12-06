@@ -38,6 +38,12 @@ pub struct AppManifest {
     pub admin_url: String,
     pub description: Option<String>,
     pub icon: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub parent: Option<String>,
+    #[serde(default)]
+    pub sort_order: i32,
     pub roles: Vec<String>,
     pub permissions: Vec<PermissionSpec>,
 }
@@ -55,6 +61,9 @@ impl AppManifest {
             admin_url: admin_url.into(),
             description: None,
             icon: None,
+            category: None,
+            parent: None,
+            sort_order: 0,
             roles: Vec::new(),
             permissions: Vec::new(),
         }
@@ -71,6 +80,31 @@ impl AppManifest {
     #[must_use]
     pub fn with_icon(mut self, icon: impl Into<String>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    /// 设置应用所属一级分类分组（空白归一化为 `None`）。
+    #[must_use]
+    pub fn with_category(mut self, category: impl Into<String>) -> Self {
+        let raw = category.into();
+        let trimmed = raw.trim();
+        self.category = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        self
+    }
+
+    /// 设置应用所属二级可折叠目录（如「MiniApp 裂变站」，空白归一化为 `None`）。
+    #[must_use]
+    pub fn with_parent(mut self, parent: impl Into<String>) -> Self {
+        let raw = parent.into();
+        let trimmed = raw.trim();
+        self.parent = (!trimmed.is_empty()).then(|| trimmed.to_owned());
+        self
+    }
+
+    /// 设置切换器展示排序权重（升序，默认 `0`）。
+    #[must_use]
+    pub fn with_sort_order(mut self, order: i32) -> Self {
+        self.sort_order = order;
         self
     }
 
@@ -113,6 +147,9 @@ impl AppManifest {
             admin_url: self.admin_url.clone(),
             description: self.description.clone(),
             icon: self.icon.clone(),
+            category: self.category.clone(),
+            parent: self.parent.clone(),
+            sort_order: self.sort_order,
         }
     }
 }
@@ -182,6 +219,12 @@ pub struct AccessibleApp {
     pub admin_url: String,
     pub description: Option<String>,
     pub icon: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub parent: Option<String>,
+    #[serde(default)]
+    pub sort_order: i32,
 }
 
 /// 经 Hub 解析后的最终访问决策与可进入应用列表。

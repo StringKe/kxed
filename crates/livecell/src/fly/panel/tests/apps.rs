@@ -1,7 +1,7 @@
-//! 侧栏多应用切换器：未配置时零 DOM 变化；配置后渲染侧栏下拉菜单，外部链接不走 Livecell 内部拦截，非法 scheme 降级为不可点击项。
+//! 侧栏多应用切换器：未配置时零 DOM 变化；支持分类分组、二级默认折叠目录、多模式自适应、外部原生跳转与非法 URL 禁用。
 
 use super::{Access, Counter};
-use crate::fly::panel::{AppLink, Panel};
+use crate::fly::panel::{AppLink, AppSwitcherMode, Panel};
 use crate::sdui::{Html, LivecellRuntime, Viewer};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ fn counter() -> Counter {
     }
 }
 
-async fn render_panel(apps: Vec<AppLink>) -> String {
+async fn render_panel_with_mode(apps: Vec<AppLink>, mode: Option<AppSwitcherMode>) -> String {
     let runtime = LivecellRuntime::default();
     let mut panel = Panel::new("admin", "/admin", Arc::new(Access(AtomicBool::new(true)))).page(
         "work",
@@ -23,12 +23,19 @@ async fn render_panel(apps: Vec<AppLink>) -> String {
     if !apps.is_empty() {
         panel = panel.with_apps(apps);
     }
+    if let Some(mode) = mode {
+        panel = panel.app_switcher_mode(mode);
+    }
     panel.register(&runtime).unwrap();
     let page = runtime
         .mount("/admin/work", None, Viewer::authenticated("alice"))
         .await
         .unwrap();
     page.html.__rendered().to_string()
+}
+
+async fn render_panel(apps: Vec<AppLink>) -> String {
+    render_panel_with_mode(apps, None).await
 }
 
 fn aside(html: &str) -> &str {
@@ -56,14 +63,18 @@ async fn app_switcher_renders_in_sidebar_with_external_links_and_active_state() 
     let sidebar = aside(&html);
     assert!(sidebar.contains("kxed-fly-app-switcher"), "{sidebar}");
     assert!(
-        sidebar.contains("kxed-fly-app-switcher-trigger"),
+        sidebar.contains("data-kxed-switcher-mode=\"menu\""),
         "{sidebar}"
+    );
+    assert!(sidebar.contains("role=\"menu\""), "{sidebar}");
+    assert!(
+        !sidebar.contains("data-livecell-menu"),
+        "app switcher must not attach data-livecell-menu: {sidebar}"
     );
     assert!(sidebar.contains("Order fulfillment"), "{sidebar}");
     assert!(sidebar.contains("Invoices and payouts"), "{sidebar}");
     assert!(sidebar.contains("kxed-fly-app-current"), "{sidebar}");
     assert!(sidebar.contains("aria-current=\"true\""), "{sidebar}");
-    // 跨应用链接必须走浏览器整页跳转，不挂 data-livecell-navigate。
     let billing_href = "href=\"https://billing.example.com/admin\"";
     let at = sidebar.find(billing_href).expect("billing link");
     let tag_start = sidebar[..at].rfind("<a ").unwrap();
@@ -84,4 +95,117 @@ async fn app_switcher_disables_unsafe_urls() {
     let sidebar = aside(&html);
     assert!(!sidebar.contains("javascript:"), "{sidebar}");
     assert!(sidebar.contains("aria-disabled=\"true\""), "{sidebar}");
+}
+
+#[tokio::test]
+async fn app_switcher_groups_categories_collapses_folders_and_auto_selects_launcher() {
+    let apps = vec![
+        AppLink::new("Hub", "https://hub.example/admin")
+            .slug("gw_hub")
+            .category("身份与底座")
+            .order(1)
+            .active(),
+        AppLink::new("Binedge", "https://binedge.example/admin")
+            .slug("gw_binedge")
+            .category("身份与底座")
+            .order(2),
+        AppLink::new("Analytics", "https://analytics.example/admin")
+            .slug("gw_analytics")
+            .category("身份与底座")
+            .order(3),
+        AppLink::new("iGaming", "https://igaming.example/admin")
+            .slug("gw_igaming")
+            .category("增长核心")
+            .order(10),
+        AppLink::new("Attribution", "https://attr.example/admin")
+            .slug("gw_attr")
+            .category("增长核心")
+            .order(11),
+        AppLink::new("SCRM", "https://scrm.example/admin")
+            .slug("gw_scrm")
+            .category("增长核心")
+            .order(12),
+        AppLink::new("Telegram", "https://tg.example/admin")
+            .slug("gw_tg")
+            .category("增长核心")
+            .order(13),
+        AppLink::new("Call", "https://call.example/admin")
+            .slug("gw_call")
+            .category("外呼通道")
+            .order(20),
+        AppLink::new("Isobay", "https://isobay.example/admin")
+            .slug("gw_isobay")
+            .category("工作台")
+            .order(30),
+        AppLink::new("Shubh Oracle", "https://oracle.example/admin")
+            .slug("gw_miniapp_shubh_oracle")
+            .category("增长核心")
+            .parent("MiniApp 裂变站")
+            .description("印度占卜裂变站")
+            .order(90),
+        AppLink::new("Lucky Wheel", "https://wheel.example/admin")
+            .slug("gw_miniapp_wheel")
+            .category("增长核心")
+            .parent("MiniApp 裂变站")
+            .order(91),
+    ];
+    let html = render_panel(apps).await;
+    let sidebar = aside(&html);
+    assert!(
+        sidebar.contains("data-kxed-switcher-mode=\"launcher\""),
+        "{sidebar}"
+    );
+    assert!(sidebar.contains("role=\"dialog\""), "{sidebar}");
+    assert!(sidebar.contains("kxed-fly-app-switcher-search"), "{sidebar}");
+    assert!(sidebar.contains("MiniApp 裂变站"), "{sidebar}");
+    assert!(
+        sidebar.contains("data-kxed-folder-open=\"false\""),
+        "MiniApp folder must default to collapsed: {sidebar}"
+    );
+    assert!(sidebar.contains("aria-expanded=\"false\""), "{sidebar}");
+    assert!(sidebar.contains("inert"), "{sidebar}");
+    assert!(
+        sidebar.contains("gw_miniapp_shubh_oracle"),
+        "search haystack should include slug: {sidebar}"
+    );
+    let hub_pos = sidebar.find("身份与底座").unwrap();
+    let growth_pos = sidebar.find("增长核心").unwrap();
+    let call_pos = sidebar.find("外呼通道").unwrap();
+    let desk_pos = sidebar.find("工作台").unwrap();
+    assert!(hub_pos < growth_pos && growth_pos < call_pos && call_pos < desk_pos);
+}
+
+#[tokio::test]
+async fn app_switcher_expands_folder_when_child_is_active_and_respects_explicit_mode() {
+    let apps = vec![
+        AppLink::new("Hub", "https://hub.example/admin").category("Core"),
+        AppLink::new("Shubh Oracle", "https://oracle.example/admin")
+            .category("Core")
+            .parent("MiniApps")
+            .active(),
+    ];
+    // Auto with folder -> panel mode, active child auto-expands folder.
+    let html = render_panel(apps.clone()).await;
+    let sidebar = aside(&html);
+    assert!(
+        sidebar.contains("data-kxed-switcher-mode=\"panel\""),
+        "{sidebar}"
+    );
+    assert!(
+        sidebar.contains("data-kxed-folder-open=\"true\""),
+        "folder with active child must expand: {sidebar}"
+    );
+    assert!(sidebar.contains("role=\"dialog\""), "{sidebar}");
+
+    // Explicit override to Menu disables search bar while keeping dialog role for folder.
+    let html_menu = render_panel_with_mode(apps, Some(AppSwitcherMode::Menu)).await;
+    let sidebar_menu = aside(&html_menu);
+    assert!(
+        sidebar_menu.contains("data-kxed-switcher-mode=\"menu\""),
+        "{sidebar_menu}"
+    );
+    assert!(
+        !sidebar_menu.contains("kxed-fly-app-switcher-search"),
+        "{sidebar_menu}"
+    );
 }

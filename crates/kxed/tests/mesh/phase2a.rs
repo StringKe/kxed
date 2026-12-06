@@ -222,14 +222,56 @@ async fn p1_3_iam_store_parity_and_fly_resources_crud() {
             (viewer.subject() == Some("alice")).then(|| "admin".to_owned()),
         )
     };
-    let apps_res = IamAppsResource::new(hub.clone(), operators.clone(), role_of).unwrap();
+    let apps_res = IamAppsResource::new(hub.clone(), operators.clone(), role_of)
+        .unwrap()
+        .with_mesh(ctx.mesh());
     let grants_res = IamGrantsResource::new(hub, ctx.mesh(), operators, role_of).unwrap();
 
     let op = Viewer::authenticated("alice").with_tenant("t1");
     let guest = Viewer::authenticated("guest").with_tenant("t1");
-    assert!(apps_res.access(&op, None).await.unwrap().allows(ResourceOperation::List));
+    let op_access = apps_res.access(&op, None).await.unwrap();
+    assert!(op_access.allows(ResourceOperation::List));
+    assert!(op_access.allows(ResourceOperation::Update));
     assert!(!apps_res.access(&guest, None).await.unwrap().allows(ResourceOperation::List));
     assert_eq!(apps_res.list(&op, &TableQuery::new()).await.unwrap().records().len(), 1);
+
+    let billing_id = "billing".to_owned();
+    apps_res
+        .update(
+            &op,
+            &billing_id,
+            &json!({
+                "display_name": "Billing Hub",
+                "category": "增长核心",
+                "parent": "MiniApp 裂变站",
+                "sort_order": 42,
+                "icon": "layers",
+                "description": "账单与分润"
+            }),
+        )
+        .await
+        .unwrap();
+    let updated = apps_res.find(&op, &billing_id).await.unwrap();
+    assert_eq!(updated["display_name"], "Billing Hub");
+    assert_eq!(updated["category"], "增长核心");
+    assert_eq!(updated["parent"], "MiniApp 裂变站");
+    assert_eq!(updated["sort_order"], 42);
+    assert_eq!(updated["icon"], "layers");
+    assert_eq!(updated["roles"], "admin, viewer");
+
+    // 运维可显式清空 category/parent 并将 sort_order 归零。
+    apps_res
+        .update(
+            &op,
+            &billing_id,
+            &json!({ "category": "", "parent": "", "sort_order": "" }),
+        )
+        .await
+        .unwrap();
+    let cleared = apps_res.find(&op, &billing_id).await.unwrap();
+    assert_eq!(cleared["category"], "");
+    assert_eq!(cleared["parent"], "");
+    assert_eq!(cleared["sort_order"], 0);
 
     let created_id = grants_res
         .create(
@@ -279,6 +321,9 @@ async fn p1_4_seaorm_auto_migrate_aggregates_registered_plugin_migrations() {
     assert!(states.iter().all(|s| s.applied), "all applied: {states:?}");
     assert!(states.iter().any(|s| s.name.contains("audit_log")));
     assert!(states.iter().any(|s| s.name.contains("mesh_iam")));
+    assert!(states
+        .iter()
+        .any(|s| s.name.contains("mesh_iam_app_hierarchy")));
     assert!(states.iter().any(|s| s.name.contains("features")));
     harness.shutdown().await.unwrap();
 }

@@ -197,11 +197,16 @@ pub(crate) fn compute_resolved_access(
         .map(|app| (app.app_slug.as_str(), app))
         .collect();
 
-    let accessible_apps: Vec<AccessibleApp> = app_map
+    let mut accessible_apps: Vec<AccessibleApp> = app_map
         .into_values()
         .filter(|app| is_super_admin || granted_apps.contains(app.app_slug.as_str()))
         .map(AppManifest::to_accessible_app)
         .collect();
+    accessible_apps.sort_by(|a, b| {
+        a.sort_order
+            .cmp(&b.sort_order)
+            .then_with(|| a.app_slug.cmp(&b.app_slug))
+    });
 
     ResolvedAccess {
         user_id: user_id.to_owned(),

@@ -59,7 +59,7 @@ impl IamHubMount {
                 async move {
                     let hub = require_hub(&slot)?;
                     let app_slug = manifest.app_slug.clone();
-                    hub.register_app_local(manifest)
+                    hub.register_app_from_spoke(manifest)
                         .await
                         .map_err(AppErr::from)?;
                     Ok(RegisterAppAck { app_slug })

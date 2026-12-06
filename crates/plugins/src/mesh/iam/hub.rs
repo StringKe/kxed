@@ -31,8 +31,31 @@ impl MeshIamHub {
         &self.store
     }
 
-    /// 本地注册或更新子应用清单与权限字典。
+    /// 本地注册或更新子应用清单与权限字典（权威全量写入，供后台运维编辑或总台直写）。
     pub async fn register_app_local(&self, manifest: AppManifest) -> Result<(), IamError> {
+        self.store.register_app(manifest).await
+    }
+
+    /// 处理子站（Spoke）主动上报的清单：显式非空值优先，未声明的展示/层级元数据保留库中已有运维配置。
+    pub async fn register_app_from_spoke(
+        &self,
+        mut manifest: AppManifest,
+    ) -> Result<(), IamError> {
+        if let Some(existing) = self
+            .store
+            .list_apps()
+            .await?
+            .into_iter()
+            .find(|app| app.app_slug == manifest.app_slug)
+        {
+            manifest.description = manifest.description.or(existing.description);
+            manifest.icon = manifest.icon.or(existing.icon);
+            manifest.category = manifest.category.or(existing.category);
+            manifest.parent = manifest.parent.or(existing.parent);
+            if manifest.sort_order == 0 {
+                manifest.sort_order = existing.sort_order;
+            }
+        }
         self.store.register_app(manifest).await
     }
 
@@ -148,6 +171,12 @@ impl MeshIamHub {
         reason: &str,
     ) {
         let invalidation = IamInvalidation::for_user_tenant(user_id, tenant_id, None, reason);
+        self.broadcast_invalidation(mesh, None, &invalidation).await;
+    }
+
+    /// 仅向全部已注册在线子站广播全量缓存失效（供修改应用分类/目录/排序等清单元数据后实时刷新全站切换器）。
+    pub async fn broadcast_all_invalidation(&self, mesh: &MeshClient, reason: &str) {
+        let invalidation = IamInvalidation::all(reason);
         self.broadcast_invalidation(mesh, None, &invalidation).await;
     }
 

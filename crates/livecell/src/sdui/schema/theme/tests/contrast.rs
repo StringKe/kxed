@@ -471,3 +471,28 @@ fn contrast_formula_rejects_low_contrast_regression_pairs() {
     assert!(contrast_ratio(Rgba::WHITE, old_green_8) < WCAG_AA_TEXT);
     assert!(contrast_ratio(Rgba::WHITE, old_orange_6) < WCAG_AA_TEXT);
 }
+
+#[test]
+fn app_switcher_tokens_meet_wcag_aa_in_light_and_dark() {
+    let env = build_env(None);
+    for theme in [Theme::Light, Theme::Dark] {
+        let surface = eval_color("var(--kxed-surface)", &env, theme, 0);
+        let subtle = eval_color("var(--kxed-subtle)", &env, theme, 0).over(surface);
+        let hover = eval_color("var(--kxed-default-hover)", &env, theme, 0).over(surface);
+        let primary = eval_color("var(--kxed-primary)", &env, theme, 0).over(surface);
+        let primary_light = eval_color("var(--kxed-primary-light)", &env, theme, 0).over(surface);
+        let pairs = [
+            ("trigger bright/surface", "var(--kxed-bright)", surface),
+            ("badge fg/primary", "var(--kxed-primary-fg)", primary),
+            ("item text/surface", "var(--kxed-text)", surface),
+            ("item text/hover", "var(--kxed-text)", hover),
+            ("desc muted/surface", "var(--kxed-muted)", surface),
+            ("count text/subtle", "var(--kxed-text)", subtle),
+            ("current fg/light", "var(--kxed-primary-light-color)", primary_light),
+        ];
+        for (label, fg_expr, bg) in pairs {
+            let fg = eval_color(fg_expr, &env, theme, 0);
+            assert_contrast(&format!("{theme:?} app-switcher {label}"), fg, bg, WCAG_AA_TEXT);
+        }
+    }
+}

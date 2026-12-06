@@ -188,7 +188,13 @@ impl IamStore for MemoryIamStore {
     fn list_apps(&self) -> BoxFuture<'_, Result<Vec<AppManifest>, IamError>> {
         Box::pin(async move {
             let state = self.state.read();
-            Ok(state.apps.values().cloned().collect())
+            let mut apps: Vec<AppManifest> = state.apps.values().cloned().collect();
+            apps.sort_by(|a, b| {
+                a.sort_order
+                    .cmp(&b.sort_order)
+                    .then_with(|| a.app_slug.cmp(&b.app_slug))
+            });
+            Ok(apps)
         })
     }
 }

@@ -14,9 +14,9 @@ pub const IAM_GRANTS_TABLE: &str = "kxed_mesh_iam_grants";
 const IAM_GRANTS_USER_INDEX: &str = "idx_kxed_mesh_iam_grants_user";
 const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
 
-/// 返回 `mesh-iam-sql` 所需的 SeaORM 建表迁移（`kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants`）。
+/// 返回 `mesh-iam-sql` 所需的 SeaORM 建表与增量迁移（`kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants`）。
 pub fn iam_migrations() -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(IamTables)]
+    vec![Box::new(IamTables), Box::new(IamAppHierarchy)]
 }
 
 struct IamTables;
@@ -46,6 +46,47 @@ impl MigrationTrait for IamTables {
             .await?;
         Ok(())
     }
+}
+
+struct IamAppHierarchy;
+
+impl MigrationName for IamAppHierarchy {
+    fn name(&self) -> &str {
+        "m20261206_000002_kxed_mesh_iam_app_hierarchy"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for IamAppHierarchy {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let db = manager.get_connection();
+        let dialect = crate::seaorm::dialect(db).await?;
+        ensure_hierarchy_columns(db, dialect).await
+    }
+
+    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
+        Ok(())
+    }
+}
+
+/// 幂等补齐 `kxed_mesh_iam_apps` 的分类/父级目录/排序列（兼容 SQLite、PostgreSQL、MySQL 与 TiDB）。
+pub(crate) async fn ensure_hierarchy_columns(
+    db: &impl ConnectionTrait,
+    _dialect: SqlDialect,
+) -> Result<(), DbErr> {
+    let columns = [
+        ("category", "VARCHAR(128) NULL"),
+        ("parent", "VARCHAR(128) NULL"),
+        ("sort_order", "INTEGER NOT NULL DEFAULT 0"),
+    ];
+    for (col, spec) in columns {
+        let probe = format!("SELECT {col} FROM {IAM_APPS_TABLE} WHERE 1 = 0");
+        if db.execute_unprepared(&probe).await.is_err() {
+            let alter = format!("ALTER TABLE {IAM_APPS_TABLE} ADD COLUMN {col} {spec}");
+            db.execute_unprepared(&alter).await?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
@@ -135,15 +176,22 @@ pub(crate) fn decode_grant_row(row: &QueryResult) -> Result<AppGrant, IamError> 
 
 pub(crate) fn decode_app_row(row: &QueryResult) -> Result<AppManifest, IamError> {
     let roles_raw = row
-        .try_get_by_index::<String>(5)
+        .try_get_by_index::<String>(8)
         .map_err(db_err("decode app roles"))?;
     let perms_raw = row
-        .try_get_by_index::<String>(6)
+        .try_get_by_index::<String>(9)
         .map_err(db_err("decode app permissions"))?;
     let roles: Vec<String> = serde_json::from_str(&roles_raw)
         .map_err(|err| IamError::storage(format!("decode roles_json: {err}")))?;
     let permissions: Vec<PermissionSpec> = serde_json::from_str(&perms_raw)
         .map_err(|err| IamError::storage(format!("decode permissions_json: {err}")))?;
+    let sort_order = row
+        .try_get_by_index::<i32>(7)
+        .or_else(|_| {
+            row.try_get_by_index::<i64>(7)
+                .map(|v| i32::try_from(v).unwrap_or(0))
+        })
+        .map_err(db_err("decode sort_order"))?;
     Ok(AppManifest {
         app_slug: row
             .try_get_by_index::<String>(0)
@@ -160,6 +208,13 @@ pub(crate) fn decode_app_row(row: &QueryResult) -> Result<AppManifest, IamError>
         icon: row
             .try_get_by_index::<Option<String>>(4)
             .map_err(db_err("decode icon"))?,
+        category: row
+            .try_get_by_index::<Option<String>>(5)
+            .map_err(db_err("decode category"))?,
+        parent: row
+            .try_get_by_index::<Option<String>>(6)
+            .map_err(db_err("decode parent"))?,
+        sort_order,
         roles,
         permissions,
     })

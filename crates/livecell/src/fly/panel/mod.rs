@@ -22,7 +22,7 @@ mod timezone;
 mod topbar;
 
 pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
-pub use apps::AppLink;
+pub use apps::{AppLink, AppSwitcherMode};
 pub use cluster::Cluster;
 pub use defaults::{PaginationMode, PanelDefaults, PanelTableDensity};
 pub(crate) use frame::{FrameVisit, PanelFrame, PanelFramer};
@@ -97,6 +97,7 @@ struct Shared {
     notifications: Option<Arc<dyn PanelNotificationSource>>,
     api_tokens: Option<api_tokens::ApiTokensConfig>,
     apps: Vec<AppLink>,
+    app_switcher_mode: AppSwitcherMode,
 }
 
 /// 带导出或导入动作的 Resource 等到 register 拿到 Panel 准入与外壳后才能交给 host。
@@ -159,6 +160,7 @@ impl Panel {
                 notifications: None,
                 api_tokens: None,
                 apps: Vec::new(),
+                app_switcher_mode: AppSwitcherMode::Auto,
             },
             default_api_tokens,
             transfers: Vec::new(),
@@ -186,6 +188,12 @@ impl Panel {
     /// 列表为空时不渲染任何 DOM；条目一律走浏览器整页跳转，不经 Livecell 内部拦截。
     pub fn with_apps(mut self, apps: impl IntoIterator<Item = AppLink>) -> Self {
         self.shared.apps = apps.into_iter().collect();
+        self
+    }
+
+    /// 指定多应用切换器的展示形态（默认 [`AppSwitcherMode::Auto`] 按数量与分类/二级目录自适应）。
+    pub fn app_switcher_mode(mut self, mode: AppSwitcherMode) -> Self {
+        self.shared.app_switcher_mode = mode;
         self
     }
 

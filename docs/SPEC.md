@@ -161,7 +161,7 @@ kxed 明确不做以下类型的产品：
 | Fly 回收站与恢复 | 内置：`access(viewer, None)` 显式放行 `ResourceOperation::Restore`（不含在 `ResourceAccess::all()` 内）后展示 `trashed=1` 视图，调用 `list_deleted` 与逐行重鉴权的 `restore` | 过期软删除物理清理仍走 Cron 任务；见 [FLY 回收站](../crates/livecell/docs/FLY.md#回收站) |
 | Fly 表格导出与导入 | 内置：资源声明 `ExportAction::make()` / `ImportAction::make()` 且授权通过时，自动挂载 `{list}/export`（上限 10000 行带 BOM CSV）与 `{list}/import`（上限 1000 行 / 2 MiB） | 仅适用于挂在 `FlyAccountPlugin::with_panels` 下的面板；超万行大表异步导出请写 [自定义动作](../crates/livecell/docs/FLY.md#自定义动作)，见 [导出与导入](../crates/livecell/docs/FLY.md#导出与导入) |
 | Fly 自助注册页 | 内置（默认关闭）：`FlyAccountPlugin::seaorm(..)?.with_registration()` 开启 `{base}/register`，与登录共用按源限流并自动轮换会话 | 自定义 JSON 注册调 `ctx.fly_accounts()?.register(..)` 并放行匿名路径；见 [自助注册](../crates/livecell/docs/FLY.md#自助注册) |
-| Fly 跨应用 SSO 与导航降级 | 内置：`FlySsoConfig`（`[fly.accounts.sso]`、`with_sso`）支持共享 Redis / SQL DB / AEAD Cookie-Session 跨应用登录漫游与 `login_url` + `next` 白名单跳转；`Panel::with_apps` + `AppLink` 提供侧栏多应用外部跳转切换器；Livecell `data-livecell-navigate` 支持 `data-livecell-base` 边界放行及非片段响应自动整页降级 | 未开启 `sso.enabled` 或未配置 `with_apps` 时 100% 保持原隔离语义与零 DOM 变化；见 [跨应用统一登录态](../crates/livecell/docs/FLY-GUIDE.md#跨应用统一登录态sso) |
+| Fly 跨应用 SSO 与导航降级 | 内置：`FlySsoConfig`（`[fly.accounts.sso]`、`with_sso`）支持共享 Redis / SQL DB / AEAD Cookie-Session 跨应用登录漫游与 `login_url` + `next` 白名单跳转；`Panel::with_apps` + `AppLink` + `AppSwitcherMode`（`Auto`/`Menu`/`Panel`/`Launcher`）提供支持一级分类、二级折叠目录与即时搜索的侧栏多应用切换器；Livecell `data-livecell-navigate` 支持 `data-livecell-base` 边界放行及非片段响应自动整页降级 | 未开启 `sso.enabled` 或未配置 `with_apps` 时 100% 保持原隔离语义与零 DOM 变化；见 [跨应用统一登录态](../crates/livecell/docs/FLY-GUIDE.md#跨应用统一登录态sso) |
 
 #### 配置、运维与测试
 

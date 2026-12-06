@@ -119,7 +119,11 @@ impl RedisIamStore {
         for raw in raw_values {
             apps.push(decode_manifest(&raw)?);
         }
-        apps.sort_by(|a, b| a.app_slug.cmp(&b.app_slug));
+        apps.sort_by(|a, b| {
+            a.sort_order
+                .cmp(&b.sort_order)
+                .then_with(|| a.app_slug.cmp(&b.app_slug))
+        });
         Ok(apps)
     }
 }
