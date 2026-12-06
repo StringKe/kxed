@@ -66,9 +66,7 @@ impl ResolvedNavigation {
 
     /// 导航里有没有这个地址的条目。条目都已经过授权裁剪，有就说明 viewer 能进这个页面。
     pub fn has_path(&self, path: &str) -> bool {
-        self.groups
-            .iter()
-            .any(|group| group_has_path(group, path))
+        self.groups.iter().any(|group| group_has_path(group, path))
     }
 
     /// 导航里排在最前的站内可见条目，是面板的首页（多标签页栏据此固定首页标签）。
@@ -152,7 +150,10 @@ impl ResolvedItem {
 }
 
 /// 深度优先找第一个有站内地址的可见条目，只有标题的父条目继续往下找。
-fn first_group_page<'a>(group: &'a ResolvedGroup, ctx: &ClosureCtx<'_>) -> Option<&'a ResolvedItem> {
+fn first_group_page<'a>(
+    group: &'a ResolvedGroup,
+    ctx: &ClosureCtx<'_>,
+) -> Option<&'a ResolvedItem> {
     if !group.visible.get(ctx) {
         return None;
     }

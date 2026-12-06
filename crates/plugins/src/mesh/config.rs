@@ -1,5 +1,5 @@
-pub use crate::mesh::iam_config::MeshIamConfig;
 use crate::mesh::guard::IpAllowlist;
+pub use crate::mesh::iam_config::MeshIamConfig;
 use crate::mesh::transport::validate_tls_ca_pem;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;

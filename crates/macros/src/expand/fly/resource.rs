@@ -101,10 +101,7 @@ fn store_access_expr(input: &DeriveInput, explicit: Option<&Ident>) -> syn::Resu
     match &data.fields {
         Fields::Named(fields) => {
             if let Some(ident) = explicit {
-                let exists = fields
-                    .named
-                    .iter()
-                    .any(|f| f.ident.as_ref() == Some(ident));
+                let exists = fields.named.iter().any(|f| f.ident.as_ref() == Some(ident));
                 if !exists {
                     return Err(syn::Error::new_spanned(
                         ident,

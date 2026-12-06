@@ -2,26 +2,22 @@ use crate::mesh::client::MeshRuntime;
 use crate::mesh::config::MeshConfig;
 #[cfg(feature = "mesh-iam")]
 use crate::mesh::ctx::AppCtxMesh;
-use crate::mesh::guard::{mount_inbound_guard, IpAllowlist};
+use crate::mesh::guard::mount_inbound_guard;
 use crate::mesh::handlers::MeshHandlers;
 #[cfg(feature = "mesh-iam")]
 use crate::mesh::iam::hub_mount::IamHubMount;
 #[cfg(feature = "mesh-iam")]
 use crate::mesh::iam::MeshIamSpoke;
-use crate::mesh::protocol::MESH_SUBPROTOCOL;
 use crate::mesh::registry::MeshRegistry;
-use crate::mesh::session::{run_session, spawn_peer_dialers, SessionContext};
+use crate::mesh::session::spawn_peer_dialers;
 use crate::mesh::stream::MeshStream;
-use crate::mesh::transport::split_inbound;
-use crate::mesh::types::{MeshCaller, MeshDirection};
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use crate::mesh::types::MeshCaller;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginId, PluginResult,
     PluginRun, PluginStop, ProcessLocalProbe,
 };
-use kxed_core::{AppCtx, AppErr, WsRoutes};
+use kxed_core::{AppCtx, AppErr};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::future::Future;
@@ -202,73 +198,28 @@ impl Plugin for MeshPlugin {
         }
         #[cfg(feature = "mesh-iam")]
         if let Some(mut spoke) = self.iam_spoke.take() {
-            if let Some(url) = config.iam.admin_url.as_deref().filter(|s| !s.trim().is_empty()) {
-                spoke = spoke.with_admin_url(url.trim());
+            if let Some(url) = config
+                .iam
+                .admin_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                spoke = spoke.with_admin_url(url);
                 spoke.install_handlers(&mut self.handlers);
             }
             ctx.provide(spoke.clone())?;
             self.iam_spoke = Some(spoke);
         }
 
-        let handlers = Arc::new(self.handlers.clone());
-        let registry = Arc::clone(&self.registry);
-        let stop = self.stop.clone();
-        let ws_config = Arc::clone(&config);
-        let ws_slug = local_slug.clone();
-        let ws_instance = local_instance_id.clone();
-
-        let allow_ips =
-            Arc::new(IpAllowlist::parse(&config.allow_ips).map_err(PluginError::config)?);
-        let routes = ctx.require_state::<WsRoutes>()?;
-        routes.ws_with_protocols_and_get(
-            &config.path,
-            &[MESH_SUBPROTOCOL],
-            move |socket| {
-                let client_ip = socket.client_ip();
-                let allow_ips = Arc::clone(&allow_ips);
-                let registry = Arc::clone(&registry);
-                let ws_config = Arc::clone(&ws_config);
-                let handlers = Arc::clone(&handlers);
-                let ws_slug = ws_slug.clone();
-                let ws_instance = ws_instance.clone();
-                let stop = stop.clone();
-                async move {
-                    if !allow_ips.is_empty() && !client_ip.is_some_and(|ip| allow_ips.allows(ip)) {
-                        let _ = socket.close();
-                        return Ok(());
-                    }
-                    let Some(_conn_guard) = registry.try_acquire_inbound(ws_config.max_connections)
-                    else {
-                        let _ = socket.close();
-                        return Ok(());
-                    };
-                    let app_ctx = socket.ctx().clone();
-                    let (reader, writer) = split_inbound(socket);
-                    let session_ctx = SessionContext {
-                        local_slug: ws_slug,
-                        local_instance_id: ws_instance,
-                        expected_peer_slug: None,
-                        config: ws_config,
-                        handlers,
-                        registry,
-                        app_ctx,
-                        stop,
-                    };
-                    if let Err(err) =
-                        run_session(reader, writer, MeshDirection::Inbound, session_ctx).await
-                    {
-                        tracing::debug!(error = %err, "inbound mesh session ended");
-                    }
-                    Ok(())
-                }
-            },
-            |_request| async {
-                (
-                    StatusCode::UPGRADE_REQUIRED,
-                    "kxed mesh endpoint requires WebSocket upgrade",
-                )
-                    .into_response()
-            },
+        crate::mesh::guard::mount_inbound_ws(
+            ctx,
+            &config,
+            Arc::new(self.handlers.clone()),
+            Arc::clone(&self.registry),
+            local_slug.clone(),
+            local_instance_id.clone(),
+            self.stop.clone(),
         )?;
 
         self.resolved_config = Some(config);
@@ -294,7 +245,7 @@ impl Plugin for MeshPlugin {
             Ok(())
         })?;
 
-        let local_slug = self.local_slug.clone().unwrap_or_else(|| "kxed".to_owned());
+        let local_slug = self.local_slug.as_deref().unwrap_or("kxed");
         let local_instance_id = self
             .local_instance_id
             .clone()
@@ -304,7 +255,7 @@ impl Plugin for MeshPlugin {
         spawn_peer_dialers(
             &ctx,
             &config,
-            &local_slug,
+            local_slug,
             &local_instance_id,
             &handlers,
             &self.registry,

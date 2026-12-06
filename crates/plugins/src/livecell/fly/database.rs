@@ -208,7 +208,11 @@ impl Plugin for FlyDatabaseAccountPlugin {
         self.routes.publish_sso_surface(declaration);
         FlyAccountPlugin::declare_after_security(declaration);
         #[cfg(feature = "seaorm-migration")]
-        seaorm::publish_migrations(declaration, self.builds_service, self.export_audit || self.audit_log);
+        seaorm::publish_migrations(
+            declaration,
+            self.builds_service,
+            self.export_audit || self.audit_log,
+        );
     }
 
     fn routes(
@@ -300,18 +304,15 @@ impl Plugin for FlyDatabaseAccountPlugin {
         self.session.start(context.clone()).await?;
         self.auth.start(context.clone()).await?;
         self.routes.start(context.clone()).await?;
-        if context.app_state().get::<Arc<dyn kxed_livecell::fly::ops::AuditLogSource>>().is_none() {
-            if let Ok(conn) = context.require_state::<crate::seaorm::sea_orm::DatabaseConnection>() {
-                let source: Arc<dyn kxed_livecell::fly::ops::AuditLogSource> =
-                    Arc::new(super::SeaOrmAuditLog::new((*conn).clone()));
-                context.provide(source)?;
-            }
-        }
+        super::SeaOrmAuditLog::install_default(&context)?;
         match self.panels.take() {
             Some(panels) => {
-                let transfers = self.routes.transfer_slot();
-                let (accounts, audit) = (self.accounts(), self.export_audit);
-                seaorm::register_panels(panels, accounts, &context, &transfers, audit).await
+                let (t, a, audit) = (
+                    self.routes.transfer_slot(),
+                    self.accounts(),
+                    self.export_audit,
+                );
+                seaorm::register_panels(panels, a, &context, &t, audit).await
             }
             None => Ok(()),
         }

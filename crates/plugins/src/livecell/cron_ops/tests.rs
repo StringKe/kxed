@@ -36,10 +36,7 @@ impl CronAdmin for StubCronAdmin {
         })
     }
 
-    fn trigger<'a>(
-        &'a self,
-        _id: &'a str,
-    ) -> ComponentFuture<'a, Result<String, ResourceError>> {
+    fn trigger<'a>(&'a self, _id: &'a str) -> ComponentFuture<'a, Result<String, ResourceError>> {
         Box::pin(async move {
             self.triggers.fetch_add(1, Ordering::SeqCst);
             Ok("task-1".to_owned())
@@ -86,9 +83,7 @@ fn setup_runtime(rows: Vec<CronScheduleView>) -> (LivecellRuntime, Viewer, Arc<A
     };
     let resource = CronSchedulesResource::new(admin, operators, role_of).unwrap();
     let runtime = LivecellRuntime::default();
-    let catalog = kxed_livecell::fly::i18n::catalog_builder()
-        .unwrap()
-        .build();
+    let catalog = kxed_livecell::fly::i18n::catalog_builder().unwrap().build();
     let supported = catalog.locales();
     Panel::new("admin", "/admin", Arc::new(AllowAllPanel))
         .resource(resource)
@@ -128,7 +123,10 @@ fn contract_labels_empty_copy_and_clock_icon_match_locales() {
     );
 
     let icon = CronSchedulesResource::icon().expect("cron resource has default clock icon");
-    assert_eq!(icon.__rendered(), kxed_livecell::sdui::icons::clock().__rendered());
+    assert_eq!(
+        icon.__rendered(),
+        kxed_livecell::sdui::icons::clock().__rendered()
+    );
     assert!(icon.__rendered().contains("<svg"));
 }
 
@@ -139,12 +137,21 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
     let clock_svg = kxed_livecell::sdui::icons::clock().__rendered().to_owned();
 
     let zh_page = runtime
-        .mount_localized("/admin/cron-schedules", None, viewer.clone(), None, zh.clone())
+        .mount_localized(
+            "/admin/cron-schedules",
+            None,
+            viewer.clone(),
+            None,
+            zh.clone(),
+        )
         .await
         .unwrap();
     let zh_html = zh_page.html.__rendered();
     assert_eq!(zh_page.chrome.title.as_deref(), Some("定时任务 · admin"));
-    assert!(zh_html.contains(&clock_svg), "sidebar should render clock svg");
+    assert!(
+        zh_html.contains(&clock_svg),
+        "sidebar should render clock svg"
+    );
     for expected in [
         "定时任务",
         "任务名称",
@@ -165,7 +172,10 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
         "立即执行这个定时任务？",
         "将立即向任务队列提交一次执行，不影响后续既定排期。",
     ] {
-        assert!(zh_html.contains(expected), "zh-CN html missing `{expected}`");
+        assert!(
+            zh_html.contains(expected),
+            "zh-CN html missing `{expected}`"
+        );
     }
 
     let en_page = runtime
@@ -183,7 +193,10 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
         en_page.chrome.title.as_deref(),
         Some("Cron Schedules · admin")
     );
-    assert!(en_html.contains(&clock_svg), "sidebar should render clock svg");
+    assert!(
+        en_html.contains(&clock_svg),
+        "sidebar should render clock svg"
+    );
     for expected in [
         "Cron Schedules",
         "Name",
@@ -227,7 +240,10 @@ async fn list_page_renders_localized_sidebar_icon_columns_badges_and_confirm_mod
         .await
         .unwrap();
     let effects_en = serde_json::to_string(&triggered_en.effects).unwrap();
-    assert!(effects_en.contains("Cron schedule triggered"), "{effects_en}");
+    assert!(
+        effects_en.contains("Cron schedule triggered"),
+        "{effects_en}"
+    );
     assert_eq!(triggers.load(Ordering::SeqCst), 2);
 }
 
@@ -236,7 +252,13 @@ async fn empty_list_and_detail_page_render_localized_copy() {
     let (empty_runtime, viewer, _) = setup_runtime(Vec::new());
     let zh = Locale::parse("zh-CN").unwrap();
     let empty_zh = empty_runtime
-        .mount_localized("/admin/cron-schedules", None, viewer.clone(), None, zh.clone())
+        .mount_localized(
+            "/admin/cron-schedules",
+            None,
+            viewer.clone(),
+            None,
+            zh.clone(),
+        )
         .await
         .unwrap();
     assert!(empty_zh.html.__rendered().contains("暂无定时任务"));
@@ -255,12 +277,21 @@ async fn empty_list_and_detail_page_render_localized_copy() {
 
     let (runtime, viewer, _) = setup_runtime(sample_rows());
     let view_zh = runtime
-        .mount_localized("/admin/cron-schedules/cron-1", None, viewer.clone(), None, zh)
+        .mount_localized(
+            "/admin/cron-schedules/cron-1",
+            None,
+            viewer.clone(),
+            None,
+            zh,
+        )
         .await
         .unwrap();
     let view_zh_html = view_zh.html.__rendered();
     for expected in ["计划 ID", "任务名称", "声明状态", "已声明", "暂未排期"] {
-        assert!(view_zh_html.contains(expected), "detail zh missing `{expected}`");
+        assert!(
+            view_zh_html.contains(expected),
+            "detail zh missing `{expected}`"
+        );
     }
 
     let view_en = runtime
@@ -275,6 +306,9 @@ async fn empty_list_and_detail_page_render_localized_copy() {
         .unwrap();
     let view_en_html = view_en.html.__rendered();
     for expected in ["Schedule ID", "Name", "Status", "Declared", "Not scheduled"] {
-        assert!(view_en_html.contains(expected), "detail en missing `{expected}`");
+        assert!(
+            view_en_html.contains(expected),
+            "detail en missing `{expected}`"
+        );
     }
 }

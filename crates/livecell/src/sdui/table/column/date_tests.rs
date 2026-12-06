@@ -74,14 +74,8 @@ fn date_column_accepts_unix_seconds_and_millis_and_emits_utc_hover_and_relative(
         &DateColumn::make("created_at").viewer_time_zone(),
         json!({"created_at": 1_788_607_353_i64}),
     );
-    assert!(
-        secs.contains("datetime=\"2026-09-05T11:22:33Z\""),
-        "{secs}"
-    );
-    assert!(
-        secs.contains("title=\"2026-09-05 11:22:33 UTC\""),
-        "{secs}"
-    );
+    assert!(secs.contains("datetime=\"2026-09-05T11:22:33Z\""), "{secs}");
+    assert!(secs.contains("title=\"2026-09-05 11:22:33 UTC\""), "{secs}");
     assert!(secs.contains(">2026-09-05 11:22:33 UTC</time>"), "{secs}");
 
     let millis = cell(

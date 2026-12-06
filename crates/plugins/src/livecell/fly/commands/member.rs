@@ -56,7 +56,11 @@ impl Command for MemberAdd {
         admin.require_tenant(&self.tenant).await?;
         let before = admin.find_role_in_tenant(user.id, &self.tenant).await?;
         let added = match before {
-            None => admin.add_member_in_tenant(user.id, &self.tenant, &self.role).await?,
+            None => {
+                admin
+                    .add_member_in_tenant(user.id, &self.tenant, &self.role)
+                    .await?
+            }
             Some(_) => false,
         };
         // 输出回读到的角色：已有成员与并发的另一条命令都可能让它不是这次请求的那个。

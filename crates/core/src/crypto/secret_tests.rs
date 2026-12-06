@@ -72,7 +72,10 @@ fn wrong_key_wrong_aad_and_tampering_fail() {
     for index in [0, raw.len() / 2, raw.len() - 1] {
         let mut flipped = raw.clone();
         flipped[index] ^= 0x01;
-        let tampered = format!("{SECRET_CIPHERTEXT_PREFIX}{}", URL_SAFE_NO_PAD.encode(flipped));
+        let tampered = format!(
+            "{SECRET_CIPHERTEXT_PREFIX}{}",
+            URL_SAFE_NO_PAD.encode(flipped)
+        );
         assert!(
             matches!(
                 decrypt_secret_with_aad(&key_a, &tampered, b"tenant:42:col:api_key"),
@@ -161,7 +164,10 @@ fn mask_secret_handles_boundaries_and_utf8() {
     assert_eq!(mask_secret("short123456"), "***");
     assert_eq!(mask_secret("123456789012"), "1234***9012");
     assert_eq!(mask_secret("  sk_live_1234567890abcdef  "), "sk_l***cdef");
-    assert_eq!(mask_secret("密钥测试数据一二三四五六七"), "密钥测试***四五六七");
+    assert_eq!(
+        mask_secret("密钥测试数据一二三四五六七"),
+        "密钥测试***四五六七"
+    );
 }
 
 proptest! {

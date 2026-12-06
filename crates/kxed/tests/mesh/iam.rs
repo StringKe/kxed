@@ -48,8 +48,14 @@ async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidat
     )
     .with_description("Oracle operations")
     .with_icon("sparkles")
-    .with_permission(PermissionSpec::new("shubh_oracle:ops:page:edit", "Edit Oracle"))
-    .with_permission(PermissionSpec::new("shubh_oracle:ops:page:publish", "Publish Oracle"));
+    .with_permission(PermissionSpec::new(
+        "shubh_oracle:ops:page:edit",
+        "Edit Oracle",
+    ))
+    .with_permission(PermissionSpec::new(
+        "shubh_oracle:ops:page:publish",
+        "Publish Oracle",
+    ));
 
     let billing_manifest = AppManifest::new("billing", "Billing", "https://billing.internal/admin")
         .with_description("Billing console")
@@ -115,7 +121,10 @@ async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidat
         .await
         .expect("create oracle_publisher");
     let super_admin = hub_handle
-        .upsert_role(Some(&hub_mesh), IamRole::super_admin("super_admin", "Super Admin"))
+        .upsert_role(
+            Some(&hub_mesh),
+            IamRole::super_admin("super_admin", "Super Admin"),
+        )
         .await
         .expect("create super_admin");
 
@@ -355,7 +364,14 @@ async fn hub_write_methods_decouple_persistence_from_broadcast() {
         .await
         .expect("local assign_role"));
     // Hub 侧落库已生效。
-    assert_eq!(hub_handle.list_user_roles_in_tenant("bob", "acme").await.unwrap().len(), 1);
+    assert_eq!(
+        hub_handle
+            .list_user_roles_in_tenant("bob", "acme")
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
     // 短暂等待确认无广播送达，Spoke 仍命中旧缓存。
     tokio::time::sleep(Duration::from_millis(80)).await;
     let still_cached = spoke
@@ -387,7 +403,11 @@ async fn hub_write_methods_decouple_persistence_from_broadcast() {
         .unassign_role_in_tenant(None, "bob", "acme", &writer.id)
         .await
         .expect("local unassign_role"));
-    assert!(hub_handle.list_user_roles_in_tenant("bob", "acme").await.unwrap().is_empty());
+    assert!(hub_handle
+        .list_user_roles_in_tenant("bob", "acme")
+        .await
+        .unwrap()
+        .is_empty());
     let still_allowed = spoke
         .app()
         .resolve_mesh_access_in_tenant("bob", "acme")

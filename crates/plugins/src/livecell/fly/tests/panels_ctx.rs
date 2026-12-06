@@ -210,7 +210,10 @@ async fn fly_database_account_plugin_with_panels_ctx_supports_db_and_state() {
         })
         .await
         .unwrap();
-    admin.add_member_in_tenant(bob, "acme", "admin").await.unwrap();
+    admin
+        .add_member_in_tenant(bob, "acme", "admin")
+        .await
+        .unwrap();
 
     let router = running.http().unwrap();
     let cookie = login_cookie(&router, "bob", super::seaorm::PASSWORD).await;

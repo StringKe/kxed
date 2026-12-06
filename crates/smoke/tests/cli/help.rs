@@ -100,21 +100,21 @@ fn a_plugin_command_appears_only_when_its_plugin_is_registered() {
     let work = Workdir::create();
     let without = cli(&work, &["--help"]);
     without.expect_code(0);
-    assert!(!lists(&without.stdout, "probe"), "{without}");
-    let unregistered = cli(&work, &["probe", "ping"]);
+    assert!(!lists(&without.stdout, "canary"), "{without}");
+    let unregistered = cli(&work, &["canary", "ping"]);
     unregistered.expect_code(64);
     assert!(
         unregistered
             .stderr
-            .contains("\"probe ping\" belongs to ProbePlugin, which this app does not register"),
+            .contains("\"canary ping\" belongs to ProbePlugin, which this app does not register"),
         "{unregistered}"
     );
 
     let probe = [(PROBE_ENV, "1")];
     let with = cli_with(&work, &["--help"], &probe);
     with.expect_code(0);
-    assert!(lists(&with.stdout, "probe"), "{with}");
-    let pinged = cli_with(&work, &["probe", "ping"], &probe);
+    assert!(lists(&with.stdout, "canary"), "{with}");
+    let pinged = cli_with(&work, &["canary", "ping"], &probe);
     pinged.expect_code(0);
     assert_eq!(pinged.stdout.trim_end(), "pong", "{pinged}");
 }

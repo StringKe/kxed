@@ -173,7 +173,10 @@ async fn app_switcher_groups_categories_collapses_folders_and_auto_selects_launc
         "{sidebar}"
     );
     assert!(sidebar.contains("role=\"dialog\""), "{sidebar}");
-    assert!(sidebar.contains("kxed-fly-app-switcher-search"), "{sidebar}");
+    assert!(
+        sidebar.contains("kxed-fly-app-switcher-search"),
+        "{sidebar}"
+    );
     assert!(sidebar.contains("MiniApp 裂变站"), "{sidebar}");
     assert!(
         sidebar.contains("data-kxed-folder-open=\"false\""),
@@ -234,7 +237,11 @@ async fn single_root_folder_flattens_and_keeps_search_for_six_or_more() {
             let link = AppLink::new(format!("Mini {i}"), format!("https://m{i}.example/admin"))
                 .parent("MiniApp 裂变站")
                 .order(i);
-            if i == 1 { link.active() } else { link }
+            if i == 1 {
+                link.active()
+            } else {
+                link
+            }
         })
         .collect();
     let html_three = render_panel(three).await;
@@ -254,7 +261,11 @@ async fn single_root_folder_flattens_and_keeps_search_for_six_or_more() {
                 .category("增长核心")
                 .parent("MiniApp 裂变站")
                 .order(i);
-            if i == 2 { link.active() } else { link }
+            if i == 2 {
+                link.active()
+            } else {
+                link
+            }
         })
         .collect();
     let html_eight = render_panel(eight).await;
@@ -302,7 +313,10 @@ async fn core_and_miniapps_toggle_folder_expansion_by_active_location() {
     let core_html = render_panel(build(false)).await;
     let s_core = aside(&core_html);
     assert!(s_core.contains("kxed-fly-app-current"), "{s_core}");
-    assert!(!s_core.contains("data-kxed-folder-open=\"true\""), "{s_core}");
+    assert!(
+        !s_core.contains("data-kxed-folder-open=\"true\""),
+        "{s_core}"
+    );
     assert_eq!(s_core.matches("data-kxed-folder-open=\"false\"").count(), 2);
     assert_eq!(s_core.matches("inert").count(), 2);
 

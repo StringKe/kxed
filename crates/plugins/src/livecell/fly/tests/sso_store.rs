@@ -126,10 +126,7 @@ fn sso_shared_key_requires_at_least_64_bytes_base64() {
             config_err.contains("at least 64 bytes"),
             "len={len}: {config_err}"
         );
-        assert!(
-            !config_err.contains("32 bytes"),
-            "len={len}: {config_err}"
-        );
+        assert!(!config_err.contains("32 bytes"), "len={len}: {config_err}");
 
         let runtime_err = StatelessSsoRuntime::from_config(
             &sso,
@@ -154,7 +151,8 @@ fn sso_shared_key_requires_at_least_64_bytes_base64() {
         let sso = FlySsoConfig::enabled()
             .with_stateless(true)
             .with_shared_key(SecretString::from(formatted));
-        sso.validate().expect("64-byte base64 key must pass validate");
+        sso.validate()
+            .expect("64-byte base64 key must pass validate");
         StatelessSsoRuntime::from_config(
             &sso,
             GuardName::new("web").unwrap(),

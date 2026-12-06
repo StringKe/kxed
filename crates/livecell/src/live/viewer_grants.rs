@@ -137,11 +137,20 @@ mod tests {
         assert!(!matches_viewer_permission("user.*", "user."));
         assert!(!matches_viewer_permission("user.*", "username.add"));
 
-        assert!(matches_viewer_permission("orders:*", "orders:billing:invoice:read"));
-        assert!(matches_viewer_permission("orders:billing:*", "orders:billing:invoice:read"));
+        assert!(matches_viewer_permission(
+            "orders:*",
+            "orders:billing:invoice:read"
+        ));
+        assert!(matches_viewer_permission(
+            "orders:billing:*",
+            "orders:billing:invoice:read"
+        ));
         assert!(!matches_viewer_permission("orders:*", "orders"));
         assert!(!matches_viewer_permission("orders:*", "orders:"));
-        assert!(!matches_viewer_permission("orders:*", "orders_v2:billing:invoice:read"));
+        assert!(!matches_viewer_permission(
+            "orders:*",
+            "orders_v2:billing:invoice:read"
+        ));
     }
 
     #[test]

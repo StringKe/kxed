@@ -171,23 +171,25 @@ impl<D: DashboardContract> DashboardPage<D> {
         };
         let context = match context {
             Some(ctx) => ctx,
-            None => match fetch::load_context(&*self.contract, viewer, &self.filters, round).await {
-                Ok(ctx) => {
-                    self.last_context = Some(ctx.clone());
-                    ctx
-                }
-                Err(failure) => {
-                    self.last_context = None;
-                    for index in picked {
-                        let loaded = match &failure {
-                            Some(err) => Loaded::Done(Err(err.clone())),
-                            None => Loaded::TimedOut,
-                        };
-                        self.slots[index].settle(loaded, &self.language, index);
+            None => {
+                match fetch::load_context(&*self.contract, viewer, &self.filters, round).await {
+                    Ok(ctx) => {
+                        self.last_context = Some(ctx.clone());
+                        ctx
                     }
-                    return;
+                    Err(failure) => {
+                        self.last_context = None;
+                        for index in picked {
+                            let loaded = match &failure {
+                                Some(err) => Loaded::Done(Err(err.clone())),
+                                None => Loaded::TimedOut,
+                            };
+                            self.slots[index].settle(loaded, &self.language, index);
+                        }
+                        return;
+                    }
                 }
-            },
+            }
         };
         // 先收成 Vec 再进 stream：stream 里留着借用参数的闭包时，组件的 future 证明不了 Send。
         let slots = &self.slots;
@@ -324,10 +326,9 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
         let dashboard = self.slots.iter().fold(
             Dashboard::make(String::new()).page(page.clone()),
             |dashboard, slot| {
-                dashboard.widget(Hosted {
-                    inner: slot.widget.build(slot.data.as_deref()),
-                    status: slot.status.clone(),
-                })
+                let inner = slot.widget.build(slot.data.as_deref());
+                let status = slot.status.clone();
+                dashboard.widget(Hosted { inner, status })
             },
         );
         if let Some(schema) = &self.filters_schema {
@@ -336,8 +337,7 @@ impl<D: DashboardContract> LiveComponent for DashboardPage<D> {
             let closure = filters::closure_ctx(&ctx, ctx.schema_state().unwrap_or(&empty));
             let body = HtmlDiv::new()
                 .class("kxed-dashboard-with-filters")
-                .child(filter_bar)
-                .child(dashboard.render_widgets(&closure))
+                .children([filter_bar, dashboard.render_widgets(&closure)])
                 .to_html();
             return page.render(&ctx, body);
         }

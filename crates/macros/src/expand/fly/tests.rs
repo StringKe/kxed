@@ -172,8 +172,11 @@ fn fly_resource_expands_seaorm_bridge_with_permissions_and_soft_delete() {
     };
     let rendered = resource::expand(&input, &test_paths()).unwrap().to_string();
     assert!(rendered.contains("ResourceContract for PostsResource"));
-    assert!(rendered.contains("fn label () -> :: std :: string :: String { \"Post\" . to_owned () }"));
-    assert!(rendered.contains("fn plural_label () -> :: std :: string :: String { \"Posts\" . to_owned () }"));
+    assert!(
+        rendered.contains("fn label () -> :: std :: string :: String { \"Post\" . to_owned () }")
+    );
+    assert!(rendered
+        .contains("fn plural_label () -> :: std :: string :: String { \"Posts\" . to_owned () }"));
     assert!(rendered.contains("viewer . can (\"cms:posts:list\")"));
     assert!(rendered.contains("viewer . can (\"cms:posts:restore\")"));
     assert!(rendered.contains("list_deleted"));

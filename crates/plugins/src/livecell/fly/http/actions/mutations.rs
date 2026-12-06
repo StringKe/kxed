@@ -89,9 +89,14 @@ pub(in crate::livecell::fly::http) async fn account_action(
         .await;
     }
     if action == "password" {
-        if let Some(user_id) = viewer.subject().and_then(kxed_livecell::fly::account::account_id) {
+        if let Some(user_id) = viewer
+            .subject()
+            .and_then(kxed_livecell::fly::account::account_id)
+        {
             accounts
-                .emit_lifecycle(kxed_livecell::fly::account::AccountLifecycleEvent::PasswordChanged { user_id })
+                .emit_lifecycle(
+                    kxed_livecell::fly::account::AccountLifecycleEvent::PasswordChanged { user_id },
+                )
                 .await;
         }
         return super::totp::revoke(&accounts, &session, &viewer, "fly-account-password-changed")

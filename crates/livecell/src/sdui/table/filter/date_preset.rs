@@ -172,7 +172,11 @@ pub(crate) fn today_in_iana(now: SystemTime, iana: &str) -> Option<(i32, u32, u3
     let ts = jiff::Timestamp::from_second(secs).ok()?;
     let zone = jiff::tz::TimeZoneDatabase::bundled().get(iana).ok()?;
     let d = zone.to_datetime(ts).date();
-    Some((i32::from(d.year()), u32::from(d.month().unsigned_abs()), u32::from(d.day().unsigned_abs())))
+    Some((
+        i32::from(d.year()),
+        u32::from(d.month().unsigned_abs()),
+        u32::from(d.day().unsigned_abs()),
+    ))
 }
 
 fn local_date_midnight_utc_iso(iana: &str, ymd: &str) -> Option<String> {

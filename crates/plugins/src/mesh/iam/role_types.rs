@@ -148,11 +148,7 @@ pub fn matches_permission(grant: &str, permission: &str) -> bool {
 }
 
 /// 判断单条权限键是否归属指定 `app_slug`。
-pub fn is_app_permission(
-    perm: &str,
-    app_slug: &str,
-    manifest: Option<&AppManifest>,
-) -> bool {
+pub fn is_app_permission(perm: &str, app_slug: &str, manifest: Option<&AppManifest>) -> bool {
     if perm.is_empty() || app_slug.is_empty() {
         return false;
     }

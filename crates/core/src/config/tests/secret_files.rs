@@ -164,6 +164,24 @@ fn secret_file_rejects_missing_oversize_and_non_utf8_without_echoing_contents() 
     assert!(matches!(err, ConfigError::SecretFile { .. }), "{err}");
 }
 
+#[test]
+fn literal_file_path_variables_are_not_treated_as_secret_files() {
+    let result = load_process_env(vec![(
+        OsString::from("KXED__SERVER__ADDR_FILE"),
+        OsString::from("/nonexistent/path/addr.json"),
+    )])
+    .expect("KXED__SERVER__ADDR_FILE must remain a literal path, not a secret file");
+    assert_eq!(
+        result
+            .env_map
+            .get("KXED__SERVER__ADDR_FILE")
+            .map(String::as_str),
+        Some("/nonexistent/path/addr.json")
+    );
+    assert!(result.files.is_empty());
+    assert!(result.keys.is_empty());
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 

@@ -185,11 +185,16 @@ impl FlyAdmin<'_> {
     }
 
     pub(super) async fn emit(&self, event: AccountLifecycleEvent) {
-        if let Some(accounts) = self.accounts { accounts.emit_lifecycle(event).await; }
+        if let Some(accounts) = self.accounts {
+            accounts.emit_lifecycle(event).await;
+        }
     }
     async fn check_not_protected(&self, user: i64) -> Result<(), AppErr> {
         match self.accounts {
-            Some(accounts) => accounts.check_not_protected(user).await.map_err(|e| self.failure(e)),
+            Some(accounts) => accounts
+                .check_not_protected(user)
+                .await
+                .map_err(|e| self.failure(e)),
             None => Ok(()),
         }
     }
@@ -199,11 +204,20 @@ impl FlyAdmin<'_> {
         if disabled {
             self.check_not_protected(user).await?;
         }
-        self.admin.set_disabled(user, disabled).await.map_err(|e| self.failure(e))?;
+        self.admin
+            .set_disabled(user, disabled)
+            .await
+            .map_err(|e| self.failure(e))?;
         let (action, event) = if disabled {
-            ("user.disable", AccountLifecycleEvent::UserDisabled { user_id: user })
+            (
+                "user.disable",
+                AccountLifecycleEvent::UserDisabled { user_id: user },
+            )
         } else {
-            ("user.enable", AccountLifecycleEvent::UserEnabled { user_id: user })
+            (
+                "user.enable",
+                AccountLifecycleEvent::UserEnabled { user_id: user },
+            )
         };
         self.emit(event).await;
         self.record(action, Some(user), None, None);
@@ -212,8 +226,12 @@ impl FlyAdmin<'_> {
 
     pub async fn set_password(&self, user: i64, password: SecretString) -> Result<(), AppErr> {
         self.check_operator().await?;
-        self.admin.set_password(user, password.expose_secret()).await.map_err(|e| self.failure(e))?;
-        self.emit(AccountLifecycleEvent::PasswordChanged { user_id: user }).await;
+        self.admin
+            .set_password(user, password.expose_secret())
+            .await
+            .map_err(|e| self.failure(e))?;
+        self.emit(AccountLifecycleEvent::PasswordChanged { user_id: user })
+            .await;
         self.record("user.password", Some(user), None, None);
         Ok(())
     }
@@ -222,8 +240,12 @@ impl FlyAdmin<'_> {
     pub async fn delete_user(&self, user: i64) -> Result<(), AppErr> {
         self.check_operator().await?;
         self.check_not_protected(user).await?;
-        self.admin.delete_user(user).await.map_err(|e| self.failure(e))?;
-        self.emit(AccountLifecycleEvent::UserDeleted { user_id: user }).await;
+        self.admin
+            .delete_user(user)
+            .await
+            .map_err(|e| self.failure(e))?;
+        self.emit(AccountLifecycleEvent::UserDeleted { user_id: user })
+            .await;
         self.record("user.delete", Some(user), None, None);
         Ok(())
     }

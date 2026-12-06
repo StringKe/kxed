@@ -39,8 +39,8 @@ pub(super) async fn login(
     };
     let return_to = back.return_to.as_deref();
     if let Some(viewer) = accounts.current_with_headers(&session, &headers).await? {
-        let explicit_target = validated_next
-            .or_else(|| return_to.and_then(|path| accounts.return_path(path)));
+        let explicit_target =
+            validated_next.or_else(|| return_to.and_then(|path| accounts.return_path(path)));
         let mut target = explicit_target
             .clone()
             .unwrap_or_else(|| accounts.home(viewer.tenant()));

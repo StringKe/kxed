@@ -67,11 +67,31 @@ fn a_collapsible_group_uses_grid_transition_and_inert_without_x_show() {
         .split('<')
         .filter(|tag| tag.starts_with("div ") && tag.contains("kxed-nav-group-body"))
         .collect();
-    assert_eq!(bodies.len(), 2, "only collapsible groups wrap a body: {html}");
-    assert!(bodies[0].contains("x-bind:inert=\"collapsed\""), "{}", bodies[0]);
-    assert!(!bodies[0].contains(" inert "), "expanded starts interactive: {}", bodies[0]);
-    assert!(bodies[1].contains("x-bind:inert=\"collapsed\""), "{}", bodies[1]);
-    assert!(bodies[1].contains(" inert "), "collapsed starts inert: {}", bodies[1]);
+    assert_eq!(
+        bodies.len(),
+        2,
+        "only collapsible groups wrap a body: {html}"
+    );
+    assert!(
+        bodies[0].contains("x-bind:inert=\"collapsed\""),
+        "{}",
+        bodies[0]
+    );
+    assert!(
+        !bodies[0].contains(" inert "),
+        "expanded starts interactive: {}",
+        bodies[0]
+    );
+    assert!(
+        bodies[1].contains("x-bind:inert=\"collapsed\""),
+        "{}",
+        bodies[1]
+    );
+    assert!(
+        bodies[1].contains(" inert "),
+        "collapsed starts inert: {}",
+        bodies[1]
+    );
     assert_eq!(html.matches("kxed-nav-group-inner").count(), 2, "{html}");
     assert!(html.contains("aria-expanded=\"true\""), "{html}");
     assert!(html.contains("aria-expanded=\"false\""), "{html}");
@@ -102,10 +122,16 @@ fn nested_groups_resolve_render_and_expand_when_descendant_is_active() {
 
     assert_eq!(tree.groups().len(), 1);
     let platform = &tree.groups()[0];
-    assert!(platform.is_expanded(), "outer group expands for active descendant");
+    assert!(
+        platform.is_expanded(),
+        "outer group expands for active descendant"
+    );
     assert_eq!(platform.groups().len(), 1);
     let security = &platform.groups()[0];
-    assert!(security.is_expanded(), "middle group expands for active descendant");
+    assert!(
+        security.is_expanded(),
+        "middle group expands for active descendant"
+    );
     assert_eq!(security.groups().len(), 1);
     let keys = &security.groups()[0];
     assert_eq!(keys.group_key(), "security-group-0");
@@ -122,12 +148,19 @@ fn nested_groups_resolve_render_and_expand_when_descendant_is_active() {
     let html =
         crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
             .into_string();
-    assert_eq!(html.matches("x-data=\"kxedNavGroup()\"").count(), 3, "{html}");
+    assert_eq!(
+        html.matches("x-data=\"kxedNavGroup()\"").count(),
+        3,
+        "{html}"
+    );
     assert_eq!(html.matches("kxed-nav-group-body").count(), 3, "{html}");
     assert_eq!(html.matches("kxed-nav-group-inner").count(), 3, "{html}");
     assert!(html.contains("data-kxed-group=\"platform\""), "{html}");
     assert!(html.contains("data-kxed-group=\"security\""), "{html}");
-    assert!(html.contains("data-kxed-group=\"security-group-0\""), "{html}");
+    assert!(
+        html.contains("data-kxed-group=\"security-group-0\""),
+        "{html}"
+    );
     crate::sdui::csp_subset::assert_csp_subset(&html);
 }
 
@@ -446,10 +479,8 @@ async fn async_visibility_runs_only_for_granted_items_and_its_errors_fail_resolv
 
     let error = navigation(Err("visibility failed"))
         .resolve(&DenyPrefix("/admin"), &viewer, "/")
-        .await
-        .err();
-    assert_eq!(error.as_deref(), Some("visibility failed"));
-
+        .await;
+    assert_eq!(error.err().as_deref(), Some("visibility failed"));
     // resolve_public 不求值异步可见性。
     calls.store(0, Ordering::SeqCst);
     let public = navigation(Ok(false)).resolve_public("/");

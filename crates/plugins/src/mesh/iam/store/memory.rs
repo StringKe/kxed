@@ -130,7 +130,9 @@ impl IamStore for MemoryIamStore {
             validate_non_empty("role_id", &role_id)?;
             let mut state = self.state.write();
             if !state.roles.contains_key(&role_id) {
-                return Err(IamError::invalid(format!("role `{role_id}` does not exist")));
+                return Err(IamError::invalid(format!(
+                    "role `{role_id}` does not exist"
+                )));
             }
             Ok(state.bindings.insert((user_id, tenant_id, role_id)))
         })

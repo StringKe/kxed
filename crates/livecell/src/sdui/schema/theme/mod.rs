@@ -5,8 +5,6 @@ use super::{Closure, ClosureCtx, IntoClosure};
 mod account;
 mod action;
 mod color;
-#[cfg(test)]
-mod tests;
 mod fields;
 mod icon;
 mod infolist;
@@ -19,6 +17,8 @@ mod resource;
 mod sizing;
 mod surface;
 mod table;
+#[cfg(test)]
+mod tests;
 mod widget;
 
 pub use color::Color;

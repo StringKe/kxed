@@ -38,7 +38,8 @@ pub(crate) async fn enrich_viewer(
                     .with_permissions(resolved.permissions().map(str::to_owned));
             }
         }
-    } else if let Ok(Some(resolved_id)) = super::viewer_identity::resolve(state, &viewer, None).await
+    } else if let Ok(Some(resolved_id)) =
+        super::viewer_identity::resolve(state, &viewer, None).await
     {
         if let Some(registry) = state.get::<GuardAccessRegistry>() {
             if let Ok(resolved) = registry.grants(&resolved_id).await {

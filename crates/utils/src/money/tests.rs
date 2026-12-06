@@ -58,7 +58,11 @@ fn currency_lookup_and_metadata_cover_all_builtin_currencies() {
         ccy("IQD"),
         ccy("LYD"),
     ] {
-        assert_eq!(three_dec.decimals(), 3, "{three_dec:?} should have 3 decimals");
+        assert_eq!(
+            three_dec.decimals(),
+            3,
+            "{three_dec:?} should have 3 decimals"
+        );
     }
     assert!(ccy("USDT").is_symbol_suffix());
     assert!(ccy("USDC").is_symbol_suffix());
@@ -126,7 +130,10 @@ fn custom_currency_retains_code_prefix_and_rejects_invalid_or_xss_codes() {
     assert_eq!(money.format_with_symbol(), "XYZ 12.34");
     assert_eq!(money.format_with_code(), "XYZ 12.34");
     assert_eq!(money.format_signed(), "+XYZ 12.34");
-    assert_eq!(Money::from_minor(-1234, xyz).format_with_symbol(), "-XYZ 12.34");
+    assert_eq!(
+        Money::from_minor(-1234, xyz).format_with_symbol(),
+        "-XYZ 12.34"
+    );
 
     // 合法 2-8 位字母数字与 serde / FromStr 往返
     let pts: Currency = "pts2026".parse().unwrap();
@@ -158,7 +165,10 @@ fn custom_currency_retains_code_prefix_and_rejects_invalid_or_xss_codes() {
         "€€",
     ] {
         assert!(
-            matches!(Currency::custom(bad), Err(MoneyError::InvalidCurrencyCode { .. })),
+            matches!(
+                Currency::custom(bad),
+                Err(MoneyError::InvalidCurrencyCode { .. })
+            ),
             "invalid custom currency should fail: {bad:?}"
         );
     }
@@ -308,10 +318,7 @@ fn cross_currency_arithmetic_and_summary_reject_mismatch() {
         format_summary_i128(sum_i128, ccy("USD"), false, false),
         "$184,467,440,737,095,516.14"
     );
-    assert_eq!(
-        Money::checked_sum([huge, huge]),
-        Err(MoneyError::Overflow)
-    );
+    assert_eq!(Money::checked_sum([huge, huge]), Err(MoneyError::Overflow));
     assert_eq!(Money::checked_sum(std::iter::empty()), Ok(None));
 }
 

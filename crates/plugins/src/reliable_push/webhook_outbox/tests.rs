@@ -125,7 +125,10 @@ fn hmac_signer_round_trip_and_tamper_rejection() {
         (WebhookScheme::Kxed, secret),
         (WebhookScheme::Stripe, "whsec_stripe_secret"),
         (WebhookScheme::Github, "github_secret"),
-        (WebhookScheme::StandardWebhooks, "whsec_c2VjcmV0X2tleV8zMl9ieXRlcw=="),
+        (
+            WebhookScheme::StandardWebhooks,
+            "whsec_c2VjcmV0X2tleV8zMl9ieXRlcw==",
+        ),
     ] {
         let signer = WebhookSigner::with_scheme(scheme, key).expect("signer");
         assert!(format!("{signer:?}").contains("[redacted]"));
@@ -148,10 +151,16 @@ fn hmac_signer_round_trip_and_tamper_rejection() {
 async fn exponential_backoff_retry_and_dead_letter_transitions() {
     let store = MemoryWebhookOutboxStore::new();
     let transport = Arc::new(ScriptedTransport::new(vec![
-        Err(WebhookTransportError::retryable(Some(503), "upstream unavailable")),
+        Err(WebhookTransportError::retryable(
+            Some(503),
+            "upstream unavailable",
+        )),
         Err(WebhookTransportError::retryable(Some(502), "bad gateway")),
         Ok(WebhookDeliveryResponse { status: 200 }),
-        Err(WebhookTransportError::permanent(Some(400), "invalid payload")),
+        Err(WebhookTransportError::permanent(
+            Some(400),
+            "invalid payload",
+        )),
     ]));
     let signer = WebhookSigner::new("retry_secret_key").unwrap();
     let policy = WebhookBackoffPolicy {
@@ -171,7 +180,13 @@ async fn exponential_backoff_retry_and_dead_letter_transitions() {
         ))
         .await
         .unwrap();
-    let created = outbox.store().get(&id).await.unwrap().unwrap().created_at_ms;
+    let created = outbox
+        .store()
+        .get(&id)
+        .await
+        .unwrap()
+        .unwrap()
+        .created_at_ms;
 
     let first = outbox.drain_once_at(created).await.unwrap();
     assert_eq!(first.retried, 1);
@@ -245,7 +260,13 @@ async fn redacted_audit_trail_never_persists_plaintext_secrets_or_authorization(
         .await
         .unwrap();
 
-    let created = outbox.store().get(&id).await.unwrap().unwrap().created_at_ms;
+    let created = outbox
+        .store()
+        .get(&id)
+        .await
+        .unwrap()
+        .unwrap()
+        .created_at_ms;
     outbox.drain_once_at(created).await.unwrap();
 
     let record = outbox.store().get(&id).await.unwrap().unwrap();
@@ -255,7 +276,10 @@ async fn redacted_audit_trail_never_persists_plaintext_secrets_or_authorization(
     assert!(!serialized.contains(api_key));
     assert!(!serialized.contains("dbpass123"));
     assert_eq!(
-        record.headers_masked.get("authorization").map(String::as_str),
+        record
+            .headers_masked
+            .get("authorization")
+            .map(String::as_str),
         Some(REDACTED_HEADER_VALUE)
     );
     assert_eq!(

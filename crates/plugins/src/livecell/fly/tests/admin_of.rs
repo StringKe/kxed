@@ -51,7 +51,10 @@ async fn admin_of_refuses_anonymous_and_narrowed_tokens_and_serves_a_session() {
         };
         ids.push(admin.create_user(account).await.unwrap());
     }
-    admin.add_member_in_tenant(ids[0], "acme", "admin").await.unwrap();
+    admin
+        .add_member_in_tenant(ids[0], "acme", "admin")
+        .await
+        .unwrap();
 
     let anonymous = accounts.admin_of(&Viewer::anonymous()).await.err();
     let anonymous = anonymous.expect("an anonymous viewer has no actor");

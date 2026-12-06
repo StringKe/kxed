@@ -110,23 +110,22 @@ where
         Ok(None) => return inner.call(request).await,
         Err(err) => return Ok(err.into_response()),
     };
-    let scoped = match IdempotencyKeyHeader::scope(
-        request.extensions().get::<RequestContext>(),
-        &raw_key,
-    ) {
-        Ok(scoped) => scoped,
-        Err(err) => return Ok(err.into_response()),
-    };
+    let scoped =
+        match IdempotencyKeyHeader::scope(request.extensions().get::<RequestContext>(), &raw_key) {
+            Ok(scoped) => scoped,
+            Err(err) => return Ok(err.into_response()),
+        };
     let cache_key = storage_key(&config.namespace, scoped.as_str());
     let (parts, body) = request.into_parts();
     let bytes = match Limited::new(body, config.max_request_bytes).collect().await {
         Ok(collected) => collected.to_bytes(),
         Err(_) => {
-            return Ok(
-                AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, "request body too large for idempotency")
-                    .with_code("cache_idempotency_body_too_large")
-                    .into_response(),
-            );
+            return Ok(AppErr::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "request body too large for idempotency",
+            )
+            .with_code("cache_idempotency_body_too_large")
+            .into_response());
         }
     };
     let path_and_query = parts
@@ -139,11 +138,24 @@ where
 
     for attempt in 0..2 {
         match cache
-            .insert_if_absent(cache_key.clone(), marker.as_bytes().to_vec(), config.in_flight_ttl)
+            .insert_if_absent(
+                cache_key.clone(),
+                marker.as_bytes().to_vec(),
+                config.in_flight_ttl,
+            )
             .await
         {
             Ok(true) => {
-                return execute_and_commit(inner, cache, &config, cache_key, marker, fingerprint, request).await;
+                return execute_and_commit(
+                    inner,
+                    cache,
+                    &config,
+                    cache_key,
+                    marker,
+                    fingerprint,
+                    request,
+                )
+                .await;
             }
             Ok(false) => match cache.get(&cache_key).await {
                 Ok(Some(raw)) => {
@@ -180,21 +192,30 @@ where
         return Ok(response);
     }
     let (parts, body) = response.into_parts();
-    let Ok(collected) = Limited::new(body, config.max_response_bytes).collect().await else {
+    let Ok(collected) = Limited::new(body, config.max_response_bytes)
+        .collect()
+        .await
+    else {
         guard.release_now().await;
         tracing::warn!(key = %cache_key, "idempotency: response exceeds max_response_bytes; skipping cache");
         record_outcome("bypass_large");
-        return Ok(
-            AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "idempotent response exceeded buffer limit")
-                .with_code("cache_idempotency_response_too_large")
-                .into_response(),
-        );
+        return Ok(AppErr::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "idempotent response exceeded buffer limit",
+        )
+        .with_code("cache_idempotency_response_too_large")
+        .into_response());
     };
     let bytes = collected.to_bytes();
     let record = CompletedRecord::from_response(fingerprint, &parts, bytes.clone());
     if let Some(encoded) = record.encode() {
         match cache
-            .compare_and_swap(cache_key.clone(), Some(marker.as_bytes()), encoded, config.ttl)
+            .compare_and_swap(
+                cache_key.clone(),
+                Some(marker.as_bytes()),
+                encoded,
+                config.ttl,
+            )
             .await
         {
             Ok(_) => guard.disarm(),
@@ -214,7 +235,9 @@ where
 
 fn resolve_existing(raw: &[u8], fingerprint: &str, replay_header: bool) -> Response {
     match decode_entry(raw) {
-        StoredEntry::InFlight { fingerprint: stored } => {
+        StoredEntry::InFlight {
+            fingerprint: stored,
+        } => {
             if stored == fingerprint {
                 record_outcome("conflict_in_flight");
                 conflict_in_flight()
@@ -234,9 +257,12 @@ fn resolve_existing(raw: &[u8], fingerprint: &str, replay_header: bool) -> Respo
         }
         StoredEntry::Corrupt => {
             record_outcome("store_error");
-            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "idempotency record is corrupt")
-                .with_code("cache_idempotency_store_unavailable")
-                .into_response()
+            AppErr::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "idempotency record is corrupt",
+            )
+            .with_code("cache_idempotency_store_unavailable")
+            .into_response()
         }
     }
 }
@@ -278,11 +304,12 @@ where
         return inner.call(request).await;
     }
     tracing::warn!(%error, "idempotency: store unavailable, failing closed with 503");
-    Ok(
-        AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "idempotency store is unavailable")
-            .with_code("cache_idempotency_store_unavailable")
-            .into_response(),
+    Ok(AppErr::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "idempotency store is unavailable",
     )
+    .with_code("cache_idempotency_store_unavailable")
+    .into_response())
 }
 
 /// 保证 handler panic 或请求取消丢弃 future 时仅释放自己写入的占坑标记。
@@ -294,11 +321,8 @@ struct InFlightGuard {
 
 impl InFlightGuard {
     fn new(cache: Cache, key: String, marker: String) -> Self {
-        Self {
-            cache,
-            key,
-            marker: Some(marker),
-        }
+        let marker = Some(marker);
+        Self { cache, key, marker }
     }
 
     fn disarm(&mut self) {
@@ -314,14 +338,13 @@ impl InFlightGuard {
 
 impl Drop for InFlightGuard {
     fn drop(&mut self) {
-        let Some(marker) = self.marker.take() else {
-            return;
-        };
-        let (cache, key) = (self.cache.clone(), std::mem::take(&mut self.key));
-        if let Ok(handle) = tokio::runtime::Handle::try_current() {
-            handle.spawn(async move {
-                let _ = cache.remove_if_equal(&key, &marker).await;
-            });
+        if let Some(marker) = self.marker.take() {
+            let (cache, key) = (self.cache.clone(), std::mem::take(&mut self.key));
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    let _ = cache.remove_if_equal(&key, &marker).await;
+                });
+            }
         }
     }
 }

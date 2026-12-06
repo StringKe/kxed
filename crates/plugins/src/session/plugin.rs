@@ -315,7 +315,16 @@ impl Plugin for SessionPlugin {
             }
             StoreSource::Cookie => {
                 let ck = resolve_cookie_backend(&probe, &config, &app, shared_key)?;
-                let store = select::install(select::Choice::Cookie, &ctx, config.as_ref(), base_cookie, None, Some(ck), namespace).await?;
+                let store = select::install(
+                    select::Choice::Cookie,
+                    &ctx,
+                    config.as_ref(),
+                    base_cookie,
+                    None,
+                    Some(ck),
+                    namespace,
+                )
+                .await?;
                 (store, evaluated(&mut self.scope)?)
             }
         };

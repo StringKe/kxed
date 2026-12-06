@@ -151,9 +151,10 @@ fn render_feature_row(
     let status_cell = HtmlTd::new()
         .class("kxed-table-cell")
         .child(render_status(ctx, item));
-    let actions_cell = HtmlTd::new()
-        .class("kxed-table-cell")
-        .child(render_actions(ctx, item, is_expanded));
+    let actions_cell =
+        HtmlTd::new()
+            .class("kxed-table-cell")
+            .child(render_actions(ctx, item, is_expanded));
 
     HtmlTr::new()
         .class("kxed-table-row")
@@ -164,11 +165,7 @@ fn render_feature_row(
         .to_html()
 }
 
-fn render_identity(
-    item: &FeatureSummary,
-    label: Option<&str>,
-    description: Option<&str>,
-) -> Html {
+fn render_identity(item: &FeatureSummary, label: Option<&str>, description: Option<&str>) -> Html {
     let heading = match label {
         Some(display) if display != item.name => HtmlDiv::new()
             .class("kxed-features-heading")
@@ -189,7 +186,9 @@ fn render_identity(
         ),
     };
 
-    let mut box_div = HtmlDiv::new().class("kxed-features-identity").child(heading);
+    let mut box_div = HtmlDiv::new()
+        .class("kxed-features-identity")
+        .child(heading);
     if let Some(desc) = description {
         box_div = box_div.child(
             HtmlP::new()

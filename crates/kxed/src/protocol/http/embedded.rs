@@ -1,9 +1,7 @@
 //! 编译期内嵌静态资产辅助（配合 `include_bytes!` 使用）：零磁盘依赖，内置 blake3 强 ETag、304 条件协商、HEAD 空体与常见 MIME 推断。
 
 use axum::body::Body;
-use axum::http::header::{
-    CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ETAG, IF_NONE_MATCH,
-};
+use axum::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, ETAG, IF_NONE_MATCH};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use std::collections::HashMap;
@@ -127,7 +125,9 @@ impl EmbeddedAssets {
         let key = sanitize_lookup(path)?;
         self.files.get(key).or_else(|| {
             if key.is_empty() {
-                self.index_fallback.as_deref().and_then(|fb| self.files.get(fb))
+                self.index_fallback
+                    .as_deref()
+                    .and_then(|fb| self.files.get(fb))
             } else {
                 None
             }
@@ -136,9 +136,11 @@ impl EmbeddedAssets {
 
     pub(crate) fn resolve_with_fallback(&self, path: &str) -> Option<&EmbeddedAsset> {
         let key = sanitize_lookup(path)?;
-        self.files
-            .get(key)
-            .or_else(|| self.index_fallback.as_deref().and_then(|fb| self.files.get(fb)))
+        self.files.get(key).or_else(|| {
+            self.index_fallback
+                .as_deref()
+                .and_then(|fb| self.files.get(fb))
+        })
     }
 }
 
@@ -207,8 +209,17 @@ mod tests {
 
         let resp = asset.response_for(&Method::GET, &HeaderMap::new());
         assert_eq!(resp.status(), StatusCode::OK);
-        assert_eq!(resp.headers().get(CACHE_CONTROL).unwrap(), IMMUTABLE_CACHE_CONTROL);
-        let etag = resp.headers().get(ETAG).unwrap().to_str().unwrap().to_owned();
+        assert_eq!(
+            resp.headers().get(CACHE_CONTROL).unwrap(),
+            IMMUTABLE_CACHE_CONTROL
+        );
+        let etag = resp
+            .headers()
+            .get(ETAG)
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
         let body = to_bytes(resp.into_body(), 1024).await.unwrap();
         assert_eq!(&body[..], b"console.log(1);");
 
@@ -216,7 +227,10 @@ mod tests {
         cond.insert(IF_NONE_MATCH, HeaderValue::from_str(&etag).unwrap());
         let not_mod = asset.response_for(&Method::GET, &cond);
         assert_eq!(not_mod.status(), StatusCode::NOT_MODIFIED);
-        assert!(to_bytes(not_mod.into_body(), 1024).await.unwrap().is_empty());
+        assert!(to_bytes(not_mod.into_body(), 1024)
+            .await
+            .unwrap()
+            .is_empty());
 
         let head = asset.response_for(&Method::HEAD, &HeaderMap::new());
         assert_eq!(head.status(), StatusCode::OK);

@@ -27,7 +27,10 @@ fn only_an_operator_acts_as_a_business_member() {
             password: PASSWORD,
         };
         let oscar = admin.create_user(oscar).await.unwrap();
-        admin.add_member_in_tenant(oscar, OPERATIONS, OPERATOR).await.unwrap();
+        admin
+            .add_member_in_tenant(oscar, OPERATIONS, OPERATOR)
+            .await
+            .unwrap();
         let olivia = admin.require_user_id("olivia").await.unwrap().to_string();
         let alice = admin.require_user_id("alice").await.unwrap().to_string();
         let policy = Impersonation::default();

@@ -39,11 +39,7 @@ pub(crate) fn render_navigation(
         .style(crate::sdui::style!(file: "assets/panel-navigation-groups.css"))
 }
 
-fn render_group(
-    group: &ResolvedGroup,
-    ctx: &ClosureCtx<'_>,
-    initials: &Initials,
-) -> Option<Html> {
+fn render_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, initials: &Initials) -> Option<Html> {
     if !group.visible.get(ctx) {
         return None;
     }

@@ -121,7 +121,10 @@ mod tests {
 
         let found = super::workspace_violations(root);
         assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].contains("crates/plugins/src/livecell"), "{found:?}");
+        assert!(
+            found[0].contains("crates/plugins/src/livecell"),
+            "{found:?}"
+        );
 
         std::fs::write(
             root.join("crates/plugins/src/livecell/fly/database.rs"),

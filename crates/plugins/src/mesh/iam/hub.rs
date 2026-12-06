@@ -36,10 +36,7 @@ impl MeshIamHub {
     }
 
     /// 处理子站（Spoke）主动上报的清单：显式非空值优先，未声明的展示/层级元数据保留库中已有运维配置。
-    pub async fn register_app_from_spoke(
-        &self,
-        mut manifest: AppManifest,
-    ) -> Result<(), IamError> {
+    pub async fn register_app_from_spoke(&self, mut manifest: AppManifest) -> Result<(), IamError> {
         if let Some(existing) = self
             .store
             .list_apps()
@@ -104,7 +101,11 @@ impl MeshIamHub {
     }
 
     /// 删除角色及其全部用户绑定；传入 `Some(mesh)` 时自动向在线子站扇出 `iam.invalidate` 驱逐受影响用户缓存，`None` 仅落库不广播。
-    pub async fn delete_role(&self, mesh: Option<&MeshClient>, role_id: &str) -> Result<bool, IamError> {
+    pub async fn delete_role(
+        &self,
+        mesh: Option<&MeshClient>,
+        role_id: &str,
+    ) -> Result<bool, IamError> {
         let deleted = self.store.delete_role(role_id).await?;
         if let Some(mesh) = mesh.filter(|_| deleted.existed || !deleted.affected_users.is_empty()) {
             self.invalidate_assignees(mesh, &deleted.affected_users, "role_deleted")

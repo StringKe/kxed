@@ -33,7 +33,7 @@ impl Plugin for ProbePlugin {
 
 /// 确认 ProbePlugin 在命令进程里已经启动。
 #[derive(Command)]
-#[command(name = "probe ping", owners = [ProbePlugin])]
+#[command(name = "canary ping", owners = [ProbePlugin])]
 pub(crate) struct Ping {}
 
 impl Command for Ping {

@@ -247,10 +247,7 @@ impl ResourceContract for CronSchedulesResource {
             .map(str::trim)
             .filter(|s| !s.is_empty());
         let limit = usize::try_from(query.per_page().clamp(1, 256)).unwrap_or(50);
-        let page = self
-            .admin
-            .schedules(task, query.cursor(), limit)
-            .await?;
+        let page = self.admin.schedules(task, query.cursor(), limit).await?;
         let search = query.search().trim().to_ascii_lowercase();
         let records = page
             .rows

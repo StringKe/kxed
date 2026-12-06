@@ -41,16 +41,36 @@ async fn sole_tenant_auto_hides_switcher_and_profile_tenants_card() {
     // 顶栏自动隐藏租户切换下拉框。
     let panel = fixture.browser.get("/t/alpha/work").await;
     assert_eq!(panel.status, StatusCode::OK, "{}", panel.html);
-    assert!(!panel.html.contains("kxed-tenant-switcher"), "{}", panel.html);
+    assert!(
+        !panel.html.contains("kxed-tenant-switcher"),
+        "{}",
+        panel.html
+    );
 
     // 个人账户页（含带 search 参数）自动隐藏 Tenants 卡片与 Current tenant 提示。
     for url in ["/account/profile", "/account/profile?search=alpha"] {
         let profile = fixture.browser.get(url).await;
         assert_eq!(profile.status, StatusCode::OK, "{url}: {}", profile.html);
-        assert!(!profile.html.contains("kxed-account-tenants-heading"), "{url}: {}", profile.html);
-        assert!(!profile.html.contains(">Tenants</h2>"), "{url}: {}", profile.html);
-        assert!(!profile.html.contains("Switch to "), "{url}: {}", profile.html);
-        assert!(!profile.html.contains("Current tenant:"), "{url}: {}", profile.html);
+        assert!(
+            !profile.html.contains("kxed-account-tenants-heading"),
+            "{url}: {}",
+            profile.html
+        );
+        assert!(
+            !profile.html.contains(">Tenants</h2>"),
+            "{url}: {}",
+            profile.html
+        );
+        assert!(
+            !profile.html.contains("Switch to "),
+            "{url}: {}",
+            profile.html
+        );
+        assert!(
+            !profile.html.contains("Current tenant:"),
+            "{url}: {}",
+            profile.html
+        );
     }
     fixture.running.shutdown().await.unwrap();
 }
@@ -79,17 +99,37 @@ async fn explicit_single_tenant_hides_tenant_ui_even_with_multiple_tenants() {
     assert!(profile_data.menu_tenants.is_empty());
     let panel = fixture.browser.get("/t/alpha/work").await;
     assert_eq!(panel.status, StatusCode::OK, "{}", panel.html);
-    assert!(!panel.html.contains("kxed-tenant-switcher"), "{}", panel.html);
+    assert!(
+        !panel.html.contains("kxed-tenant-switcher"),
+        "{}",
+        panel.html
+    );
     assert!(!panel.html.contains("Alpha team"), "{}", panel.html);
 
     // 个人账户页（含带 search 参数）隐藏 Tenants 卡片与切换表单。
     for url in ["/account/profile", "/account/profile?search=gam"] {
         let profile = fixture.browser.get(url).await;
         assert_eq!(profile.status, StatusCode::OK, "{url}: {}", profile.html);
-        assert!(!profile.html.contains("kxed-account-tenants-heading"), "{url}: {}", profile.html);
-        assert!(!profile.html.contains(">Tenants</h2>"), "{url}: {}", profile.html);
-        assert!(!profile.html.contains("Switch to "), "{url}: {}", profile.html);
-        assert!(!profile.html.contains("Current tenant:"), "{url}: {}", profile.html);
+        assert!(
+            !profile.html.contains("kxed-account-tenants-heading"),
+            "{url}: {}",
+            profile.html
+        );
+        assert!(
+            !profile.html.contains(">Tenants</h2>"),
+            "{url}: {}",
+            profile.html
+        );
+        assert!(
+            !profile.html.contains("Switch to "),
+            "{url}: {}",
+            profile.html
+        );
+        assert!(
+            !profile.html.contains("Current tenant:"),
+            "{url}: {}",
+            profile.html
+        );
     }
 
     // 直接访问租户切换确认页不弹出确认表单，直接重定向回后台；手造 POST /account/tenant 被拒绝（403）。
@@ -105,7 +145,12 @@ async fn explicit_single_tenant_hides_tenant_ui_even_with_multiple_tenants() {
 
     // 403 无权页在 Tenancy::Single 模式下彻底隐藏「切换租户」出口按钮。
     let forbidden = fixture.browser.open("/t/gamma/work").await;
-    assert_eq!(forbidden.status, StatusCode::FORBIDDEN, "{}", forbidden.html);
+    assert_eq!(
+        forbidden.status,
+        StatusCode::FORBIDDEN,
+        "{}",
+        forbidden.html
+    );
     assert!(
         !forbidden.html.contains("switch tenant") && !forbidden.html.contains("/account/profile"),
         "{}",
@@ -154,8 +199,16 @@ async fn multi_tenant_still_shows_topbar_switcher_and_profile_tenants_card() {
     let profile = fixture.browser.get("/account/profile").await;
     assert_eq!(profile.status, StatusCode::OK, "{}", profile.html);
     assert!(profile.html.contains(">Tenants</h2>"), "{}", profile.html);
-    assert!(profile.html.contains("Switch to Alpha team"), "{}", profile.html);
-    assert!(profile.html.contains("Switch to Gamma team"), "{}", profile.html);
+    assert!(
+        profile.html.contains("Switch to Alpha team"),
+        "{}",
+        profile.html
+    );
+    assert!(
+        profile.html.contains("Switch to Gamma team"),
+        "{}",
+        profile.html
+    );
 
     // 切入 alpha 后顶栏正常渲染租户切换下拉框。
     let switched = fixture
@@ -165,7 +218,11 @@ async fn multi_tenant_still_shows_topbar_switcher_and_profile_tenants_card() {
     assert_eq!(switched.location.as_deref(), Some("/t/alpha/work"));
     let panel = fixture.browser.get("/t/alpha/work").await;
     assert_eq!(panel.status, StatusCode::OK, "{}", panel.html);
-    assert!(panel.html.contains("kxed-tenant-switcher-trigger"), "{}", panel.html);
+    assert!(
+        panel.html.contains("kxed-tenant-switcher-trigger"),
+        "{}",
+        panel.html
+    );
     fixture.running.shutdown().await.unwrap();
 }
 
@@ -242,7 +299,10 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
     admin.create_tenant("alpha", "Alpha").await.unwrap();
     // Tenancy::Single 启动已自动确保 "default" 组织存在，无需手写 create_tenant("default", ...)。
     assert!(admin.find_tenant("default").await.unwrap().is_some());
-    admin.add_member_in_tenant(user, "alpha", "viewer").await.unwrap();
+    admin
+        .add_member_in_tenant(user, "alpha", "viewer")
+        .await
+        .unwrap();
     admin.add_member(user, "admin").await.unwrap();
 
     let next = utf8_percent_encode("https://spoke.example.com/admin/work", NON_ALPHANUMERIC);
@@ -262,7 +322,8 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
         utf8_percent_encode(&csrf_of(&html), NON_ALPHANUMERIC),
         utf8_percent_encode(PASSWORD, NON_ALPHANUMERIC),
     );
-    let (s, cookies, loc, _) = send(&router, "POST", "/account/login", Some(&sess), &[], body).await;
+    let (s, cookies, loc, _) =
+        send(&router, "POST", "/account/login", Some(&sess), &[], body).await;
     assert_eq!(s, StatusCode::SEE_OTHER);
     assert_eq!(loc.as_deref(), Some("https://spoke.example.com/admin/work"));
 
@@ -300,7 +361,8 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
 
     struct AppRoles;
     impl TenantRoles for AppRoles {
-        const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
+        const ROLES: &'static [TenantRole] =
+            &[TenantRole::manager("admin"), TenantRole::new("member")];
     }
 
     async fn boot_app(tenancy: Tenancy) -> (kxed_core::testing::RunningPluginHarness, i64) {

@@ -36,7 +36,10 @@ impl GuardAccess for FlyAccounts {
             if let (Some((spoke, mesh)), Some(tenant)) =
                 (installed.mesh_iam.spoke.as_ref(), identity.tenant())
             {
-                match spoke.resolve_in_tenant(mesh, identity.subject(), tenant).await {
+                match spoke
+                    .resolve_in_tenant(mesh, identity.subject(), tenant)
+                    .await
+                {
                     Ok(resolved) => {
                         for role in resolved.roles {
                             if valid_role_name(&role) {

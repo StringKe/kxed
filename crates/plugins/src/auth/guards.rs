@@ -256,7 +256,8 @@ impl AuthGuards {
         raw_path: &str,
         canonical_path: &str,
     ) -> PathAuthMode {
-        self.policy.mode_for_request(method, raw_path, canonical_path)
+        self.policy
+            .mode_for_request(method, raw_path, canonical_path)
     }
 
     /// 获取具名 `guard` 的 Personal Access Token 管理句柄。

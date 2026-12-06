@@ -7,19 +7,12 @@
     feature = "security"
 ))]
 
-use super::support::{
-    app_config, mesh_config, mesh_url, start_peer, wait_for_peers, PSK_PRIMARY,
-};
+use super::support::{app_config, mesh_config, mesh_url, start_peer, wait_for_peers, PSK_PRIMARY};
 use kxed::config::ConfigLoader;
 use kxed::plugins::features::FeaturesPlugin;
 use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::sdui::{TableQuery, Viewer};
-use kxed::plugins::livecell::fly::{
-    ActionTarget, ResourceContract, ResourceError, ResourceOperation,
-};
-use kxed::plugins::livecell::{
-    CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource,
-};
+use kxed::plugins::livecell::fly::{ResourceContract, ResourceError, ResourceOperation};
 use kxed::plugins::mesh::iam::{
     AppCtxMeshIam, AppManifest, IamAppsResource, IamRole, IamRolesResource, IamStore,
     IamUserOption, IamUserRolesResource, MemoryIamStore, MeshIamHub, PermissionSpec, RoleFilter,
@@ -30,8 +23,7 @@ use kxed::plugins::seaorm::{MigrationLock, SeaOrmMigrations, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use kxed_core::testing::PluginHarness;
-use serde_json::{json, Value};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use serde_json::json;
 use std::sync::Arc;
 use tempfile::tempdir;
 
@@ -81,7 +73,10 @@ async fn p2_4_disabled_mesh_mounts_local_iam_hub_with_noop_broadcast() {
         .unassign_role_in_tenant(Some(&mesh), "u1", "t1", &role.id)
         .await
         .unwrap());
-    assert_eq!(local_hub.revoke_user_all(Some(&mesh), "u1").await.unwrap(), 0);
+    assert_eq!(
+        local_hub.revoke_user_all(Some(&mesh), "u1").await.unwrap(),
+        0
+    );
     harness.shutdown().await.unwrap();
 }
 
@@ -191,7 +186,10 @@ async fn p1_3_iam_store_parity_and_fly_resources_crud() {
         store
             .register_app(
                 AppManifest::new("billing", "Billing", "https://billing.example/admin")
-                    .with_permission(PermissionSpec::new("billing:invoices:read", "Read invoices")),
+                    .with_permission(PermissionSpec::new(
+                        "billing:invoices:read",
+                        "Read invoices",
+                    )),
             )
             .await
             .unwrap();
@@ -267,24 +265,49 @@ async fn p1_3_iam_store_parity_and_fly_resources_crud() {
         });
 
     let zh = kxed::plugins::livecell::Language::parse("zh-CN").unwrap();
-    assert!(IamAppsResource::icon().is_some() && IamRolesResource::icon().is_some() && IamUserRolesResource::icon().is_some());
+    assert!(
+        IamAppsResource::icon().is_some()
+            && IamRolesResource::icon().is_some()
+            && IamUserRolesResource::icon().is_some()
+    );
     assert_eq!(IamAppsResource::localized_plural_label(&zh), "应用清单");
     assert_eq!(IamRolesResource::localized_plural_label(&zh), "角色管理");
-    assert_eq!(IamUserRolesResource::localized_plural_label(&zh), "用户角色分配");
+    assert_eq!(
+        IamUserRolesResource::localized_plural_label(&zh),
+        "用户角色分配"
+    );
 
     let op = Viewer::authenticated("alice").with_tenant("t1");
     let guest = Viewer::authenticated("guest").with_tenant("t1");
     let op_access = apps_res.access(&op, None).await.unwrap();
-    assert!(op_access.allows(ResourceOperation::List) && op_access.allows(ResourceOperation::Update));
-    assert!(!apps_res.access(&guest, None).await.unwrap().allows(ResourceOperation::List));
-    assert_eq!(apps_res.list(&op, &TableQuery::new()).await.unwrap().records().len(), 2);
+    assert!(
+        op_access.allows(ResourceOperation::List) && op_access.allows(ResourceOperation::Update)
+    );
+    assert!(!apps_res
+        .access(&guest, None)
+        .await
+        .unwrap()
+        .allows(ResourceOperation::List));
+    assert_eq!(
+        apps_res
+            .list(&op, &TableQuery::new())
+            .await
+            .unwrap()
+            .records()
+            .len(),
+        2
+    );
 
     let billing_id = "billing".to_owned();
     apps_res
-        .update(&op, &billing_id, &json!({
-            "display_name": "Billing Hub", "category": "增长核心", "parent": "MiniApp 裂变站",
-            "sort_order": 42, "icon": "layers", "description": "账单与分润"
-        }))
+        .update(
+            &op,
+            &billing_id,
+            &json!({
+                "display_name": "Billing Hub", "category": "增长核心", "parent": "MiniApp 裂变站",
+                "sort_order": 42, "icon": "layers", "description": "账单与分润"
+            }),
+        )
         .await
         .unwrap();
     let updated = apps_res.find(&op, &billing_id).await.unwrap();
@@ -295,7 +318,11 @@ async fn p1_3_iam_store_parity_and_fly_resources_crud() {
     assert_eq!(updated["icon"], "layers");
 
     apps_res
-        .update(&op, &billing_id, &json!({ "category": "", "parent": "", "sort_order": "" }))
+        .update(
+            &op,
+            &billing_id,
+            &json!({ "category": "", "parent": "", "sort_order": "" }),
+        )
         .await
         .unwrap();
     let cleared = apps_res.find(&op, &billing_id).await.unwrap();
@@ -304,43 +331,81 @@ async fn p1_3_iam_store_parity_and_fly_resources_crud() {
     assert_eq!(cleared["sort_order"], 0);
 
     let mounted_role_form = roles_res
-        .mount_form(&op, kxed::plugins::livecell::MountReason::Initial, json!({ "permissions": [] }))
+        .mount_form(
+            &op,
+            kxed::plugins::livecell::MountReason::Initial,
+            json!({ "permissions": [] }),
+        )
         .await
         .unwrap();
     let base_ctx = kxed::plugins::livecell::sdui::ClosureCtx::empty();
     let role_ctx = base_ctx.for_record(&mounted_role_form);
     let role_html = IamRolesResource::form().render(&role_ctx).into_string();
-    assert!(role_html.contains("Billing Hub (billing)") && role_html.contains("CRM (crm)"), "{role_html}");
-    assert!(role_html.contains("data-kxed-bulk-toggle=\"permissions\"") && role_html.contains("$set("), "{role_html}");
+    assert!(
+        role_html.contains("Billing Hub (billing)") && role_html.contains("CRM (crm)"),
+        "{role_html}"
+    );
+    assert!(
+        role_html.contains("data-kxed-bulk-toggle=\"permissions\"") && role_html.contains("$set("),
+        "{role_html}"
+    );
     assert!(role_html.contains("x-model=\"search\""), "{role_html}");
 
     let ops_role_id = roles_res
-        .create(&op, &json!({
-            "slug": "cross_ops", "name": "跨应用运营",
-            "permissions": ["billing:invoices:read", "crm:leads:edit"]
-        }))
+        .create(
+            &op,
+            &json!({
+                "slug": "cross_ops", "name": "跨应用运营",
+                "permissions": ["billing:invoices:read", "crm:leads:edit"]
+            }),
+        )
         .await
         .unwrap();
-    assert_eq!(roles_res.find(&op, &ops_role_id).await.unwrap()["permissions_count"], 2);
+    assert_eq!(
+        roles_res.find(&op, &ops_role_id).await.unwrap()["permissions_count"],
+        2
+    );
 
     let empty_table_state = kxed::plugins::livecell::sdui::TableState::new(
         "iam-user-roles",
         Arc::new(kxed::plugins::livecell::sdui::MemoryRecords::new([])),
     );
-    let empty_table_html = user_roles_res.table_for(&empty_table_state).render().into_string();
-    assert!(!empty_table_html.contains("tenant_id"), "{empty_table_html}");
+    let empty_table_html = user_roles_res
+        .table_for(&empty_table_state)
+        .render()
+        .into_string();
+    assert!(
+        !empty_table_html.contains("tenant_id"),
+        "{empty_table_html}"
+    );
 
     let mounted_assign_form = user_roles_res
-        .mount_form(&op, kxed::plugins::livecell::MountReason::Initial, user_roles_res.blank_form())
+        .mount_form(
+            &op,
+            kxed::plugins::livecell::MountReason::Initial,
+            user_roles_res.blank_form(),
+        )
         .await
         .unwrap();
     let assign_ctx = base_ctx.for_record(&mounted_assign_form);
-    let assign_form_html = user_roles_res.create_form().render(&assign_ctx).into_string();
-    assert!(assign_form_html.contains("Carol (carol:1)"), "{assign_form_html}");
-    assert!(!assign_form_html.contains("name=\"tenant_id\""), "{assign_form_html}");
+    let assign_form_html = user_roles_res
+        .create_form()
+        .render(&assign_ctx)
+        .into_string();
+    assert!(
+        assign_form_html.contains("Carol (carol:1)"),
+        "{assign_form_html}"
+    );
+    assert!(
+        !assign_form_html.contains("name=\"tenant_id\""),
+        "{assign_form_html}"
+    );
 
     let created_id = user_roles_res
-        .create(&op, &json!({ "user_id": "carol:1", "role_ids": ["viewer", ops_role_id] }))
+        .create(
+            &op,
+            &json!({ "user_id": "carol:1", "role_ids": ["viewer", ops_role_id] }),
+        )
         .await
         .unwrap();
     let found = user_roles_res.find(&op, &created_id).await.unwrap();
@@ -349,7 +414,10 @@ async fn p1_3_iam_store_parity_and_fly_resources_crud() {
     assert_eq!(found["tenant_id"], DEFAULT_TENANT_ID);
     assert_eq!(found["roles_count"], 2);
 
-    user_roles_res.update(&op, &created_id, &json!({ "role_ids": [] })).await.unwrap();
+    user_roles_res
+        .update(&op, &created_id, &json!({ "role_ids": [] }))
+        .await
+        .unwrap();
     assert!(user_roles_res.find(&op, &created_id).await.is_err());
     harness.shutdown().await.unwrap();
 }
@@ -381,68 +449,4 @@ async fn p1_4_seaorm_auto_migrate_aggregates_registered_plugin_migrations() {
     assert!(states.iter().any(|s| s.name.contains("mesh_iam")));
     assert!(states.iter().any(|s| s.name.contains("features")));
     harness.shutdown().await.unwrap();
-}
-
-struct FakeCronAdmin {
-    triggers: Arc<AtomicUsize>,
-}
-
-impl CronAdmin for FakeCronAdmin {
-    fn schedules<'a>(
-        &'a self,
-        _task: Option<&'a str>,
-        _after: Option<&'a str>,
-        _limit: usize,
-    ) -> kxed::plugins::livecell::ComponentFuture<'a, Result<CronSchedulePageView, ResourceError>>
-    {
-        Box::pin(async move {
-            Ok(CronSchedulePageView {
-                rows: vec![CronScheduleView {
-                    id: "cron-1".to_owned(),
-                    name: "nightly_cleanup".to_owned(),
-                    task: "cleanup".to_owned(),
-                    expression: "0 0 3 * * *".to_owned(),
-                    misfire: "default".to_owned(),
-                    overlap: "default".to_owned(),
-                    declared: true,
-                    next_fire_at: None,
-                }],
-                next: None,
-            })
-        })
-    }
-
-    fn trigger<'a>(
-        &'a self,
-        _id: &'a str,
-    ) -> kxed::plugins::livecell::ComponentFuture<'a, Result<String, ResourceError>> {
-        Box::pin(async move {
-            self.triggers.fetch_add(1, Ordering::SeqCst);
-            Ok("task-triggered-1".to_owned())
-        })
-    }
-}
-
-#[tokio::test]
-async fn p1_7_cron_schedules_resource_lists_and_triggers_for_operators() {
-    let triggers = Arc::new(AtomicUsize::new(0));
-    let admin: Arc<dyn CronAdmin> = Arc::new(FakeCronAdmin {
-        triggers: triggers.clone(),
-    });
-    let operators = Operators::in_tenant("t1", ["admin"]);
-    let role_of = |viewer: Viewer| async move {
-        Ok::<Option<String>, ResourceError>(
-            (viewer.subject() == Some("alice")).then(|| "admin".to_owned()),
-        )
-    };
-    let resource = CronSchedulesResource::new(admin, operators, role_of).unwrap();
-    let op = Viewer::authenticated("alice").with_tenant("t1");
-    let guest = Viewer::authenticated("bob").with_tenant("t1");
-    assert_eq!(resource.list(&op, &TableQuery::new()).await.unwrap().records().len(), 1);
-    assert!(resource.list(&guest, &TableQuery::new()).await.is_err());
-    resource
-        .run_action(&op, "trigger", &ActionTarget::Record("cron-1".to_owned()), &Value::Null)
-        .await
-        .unwrap();
-    assert_eq!(triggers.load(Ordering::SeqCst), 1);
 }

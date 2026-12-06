@@ -6,6 +6,7 @@ mod account_api;
 mod accounts;
 mod commands;
 mod config;
+mod config_validate;
 mod ctx;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]

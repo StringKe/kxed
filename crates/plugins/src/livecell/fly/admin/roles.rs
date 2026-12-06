@@ -67,7 +67,9 @@ impl<'a> FlyAdmin<'a> {
         let Some(operators) = operators else {
             return Err(self.failure(AccountError::Denied));
         };
-        let role = self.find_role_in_tenant(actor.id(), &operators.tenant).await?;
+        let role = self
+            .find_role_in_tenant(actor.id(), &operators.tenant)
+            .await?;
         match role {
             Some(role) if operators.roles.contains(&role) => Ok(()),
             _ => Err(self.failure(AccountError::Denied)),

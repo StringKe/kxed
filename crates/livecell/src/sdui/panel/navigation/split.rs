@@ -136,10 +136,7 @@ fn is_target(item: &ResolvedItem) -> bool {
 fn group_has_visible(group: &ResolvedGroup, ctx: &ClosureCtx<'_>) -> bool {
     group.visible.get(ctx)
         && (group.items().iter().any(|item| item.is_visible(ctx))
-            || group
-                .groups()
-                .iter()
-                .any(|sub| group_has_visible(sub, ctx)))
+            || group.groups().iter().any(|sub| group_has_visible(sub, ctx)))
 }
 
 fn group_shows_active(group: &ResolvedGroup, ctx: &ClosureCtx<'_>) -> bool {

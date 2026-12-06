@@ -112,7 +112,8 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
         .is_session_valid(&session, &principal.security_stamp)
         .await
         .unwrap());
-    let removed = accounts.remove_member_in_tenant(fixture.carol, "globex", ManagerGuard::ALLOW_NONE);
+    let removed =
+        accounts.remove_member_in_tenant(fixture.carol, "globex", ManagerGuard::ALLOW_NONE);
     assert_eq!(removed.await, Ok(()));
     assert!(!accounts
         .is_session_valid(&session, &principal.security_stamp)
@@ -135,7 +136,10 @@ pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
             .map(|member| (member.account.id, member.role))
             .collect()
     };
-    let acme = accounts.list_members_in_tenant("acme", None, 10).await.unwrap();
+    let acme = accounts
+        .list_members_in_tenant("acme", None, 10)
+        .await
+        .unwrap();
     assert_eq!(
         listed(acme),
         [
@@ -144,7 +148,10 @@ pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
             (fixture.dave, "member".to_owned()),
         ]
     );
-    let globex = accounts.list_members_in_tenant("globex", None, 10).await.unwrap();
+    let globex = accounts
+        .list_members_in_tenant("globex", None, 10)
+        .await
+        .unwrap();
     assert_eq!(listed(globex), [(fixture.carol, "admin".to_owned())]);
     assert!(accounts
         .list_members_in_tenant("initech", None, 10)
@@ -152,7 +159,10 @@ pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
         .unwrap()
         .is_empty());
 
-    let first = accounts.list_members_in_tenant("acme", None, 2).await.unwrap();
+    let first = accounts
+        .list_members_in_tenant("acme", None, 2)
+        .await
+        .unwrap();
     assert_eq!(first.len(), 2);
     assert_eq!(first[0].account.username, "alice");
     let rest = accounts.list_members_in_tenant("acme", Some(fixture.bob), 2);
@@ -164,7 +174,10 @@ pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
     let removed = accounts.remove_member_in_tenant(fixture.bob, "acme", ManagerGuard::ALLOW_NONE);
     assert_eq!(removed.await, Ok(()));
     accounts.set_disabled(fixture.dave, true).await.unwrap();
-    let after = accounts.list_members_in_tenant("acme", None, 10).await.unwrap();
+    let after = accounts
+        .list_members_in_tenant("acme", None, 10)
+        .await
+        .unwrap();
     assert_eq!(
         listed(after.clone()),
         [

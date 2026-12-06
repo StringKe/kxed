@@ -1,15 +1,16 @@
+use super::config_validate::{validate_guard_paths, validate_paths};
 use crate::auth::{JwtConfig, JwtKeyConfig, StatefulAuthConfig};
-use kxed_core::{is_path_rule, ConfigError, ConfigSection, GuardName};
+use kxed_core::{ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 pub(crate) const MAX_PATH_RULES: usize = 64;
-const MAX_ARGON2_CONCURRENCY: usize = 32;
-const MAX_ARGON2_MEMORY_KIB: u32 = 262_144;
-const MAX_ARGON2_TOTAL_MEMORY_KIB: u64 = 524_288;
-const MAX_ARGON2_TOTAL_WORK_KIB_PASSES: u64 = 4_194_304;
+pub(super) const MAX_ARGON2_CONCURRENCY: usize = 32;
+pub(super) const MAX_ARGON2_MEMORY_KIB: u32 = 262_144;
+pub(super) const MAX_ARGON2_TOTAL_MEMORY_KIB: u64 = 524_288;
+pub(super) const MAX_ARGON2_TOTAL_WORK_KIB_PASSES: u64 = 4_194_304;
 
 /// 有状态认证记录存储后端类型。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, Deserialize)]
@@ -237,69 +238,6 @@ impl ConfigSection for AuthConfig {
         self.jwt.validate()?;
         self.validate_jwt_issuer_guards()
     }
-}
-
-fn validate_guard_paths(rules: &[GuardPathConfig]) -> Result<(), ConfigError> {
-    if rules.len() > MAX_PATH_RULES {
-        return Err(section_error("auth.guard_paths exceed 64 entries"));
-    }
-    let mut seen = HashSet::new();
-    for rule in rules {
-        if !is_path_rule(&rule.prefix) || !seen.insert(rule.prefix.as_str()) {
-            return Err(section_error(
-                "auth.guard_paths prefixes must be unique path rules accepted by kxed_core::is_path_rule: decoded absolute paths of at most 512 bytes without trailing `/`, `?`, `#`, control characters, %XX escapes, or empty, `.` or `..` segments; a decoded path that still contains `?`, `#` or %XX needs a rule on its parent prefix",
-            ));
-        }
-    }
-    Ok(())
-}
-
-impl PasswordConfig {
-    fn validate(&self) -> Result<(), ConfigError> {
-        let range = |ok: bool, msg: &str| ok.then_some(()).ok_or_else(|| section_error(msg));
-        range((1..=MAX_ARGON2_CONCURRENCY).contains(&self.max_concurrency), "password.max_concurrency must be between 1 and 32")?;
-        range((1..=16_384).contains(&self.max_password_bytes), "password.max_password_bytes is out of range")?;
-        range((64..=16_384).contains(&self.max_hash_bytes), "password.max_hash_bytes is out of range")?;
-        range((8..=MAX_ARGON2_MEMORY_KIB).contains(&self.max_memory_kib), "password.max_memory_kib is out of range")?;
-        range((1..=64).contains(&self.max_iterations), "password.max_iterations is out of range")?;
-        range((1..=32).contains(&self.max_parallelism), "password.max_parallelism is out of range")?;
-        range(
-            (1..=self.max_parallelism).contains(&self.hash_parallelism)
-                && (8 * self.hash_parallelism..=self.max_memory_kib).contains(&self.hash_memory_kib)
-                && (1..=self.max_iterations).contains(&self.hash_iterations),
-            "password.hash_memory_kib, hash_iterations and hash_parallelism must stay within the max_* verification limits, with at least 8 KiB per lane",
-        )?;
-        let total_memory = (self.max_concurrency as u64) * u64::from(self.max_memory_kib);
-        range(total_memory <= MAX_ARGON2_TOTAL_MEMORY_KIB, "password concurrency and memory limits exceed the 512 MiB budget")?;
-        let total_work = total_memory * u64::from(self.max_iterations);
-        range(total_work <= MAX_ARGON2_TOTAL_WORK_KIB_PASSES, "password concurrency, memory, and iteration limits exceed the work budget")
-    }
-}
-
-fn validate_paths(
-    anonymous: &[String],
-    required: &[String],
-    passthrough: &[String],
-) -> Result<(), ConfigError> {
-    let total = anonymous
-        .len()
-        .saturating_add(required.len())
-        .saturating_add(passthrough.len());
-    if total > MAX_PATH_RULES {
-        return Err(section_error("authentication path rules exceed 64 entries"));
-    }
-    let mut seen = HashSet::new();
-    for path in anonymous.iter().chain(required).chain(passthrough) {
-        if !is_path_rule(path) {
-            return Err(section_error(
-                "authentication paths must be path rules accepted by kxed_core::is_path_rule",
-            ));
-        }
-        if !seen.insert(path) {
-            return Err(section_error("authentication path rules contain a duplicate"));
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn is_valid_redis_key_prefix(prefix: &str) -> bool {

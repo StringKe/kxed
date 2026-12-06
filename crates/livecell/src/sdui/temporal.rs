@@ -132,11 +132,13 @@ pub(crate) fn build_time_element(spec: &TimeRenderSpec<'_>) -> (Html, bool) {
                 element = element.data("kxed-business-tz", tz);
             }
         }
-        return (element.child(Html::text(spec.display_text)).to_html(), false);
+        return (
+            element.child(Html::text(spec.display_text)).to_html(),
+            false,
+        );
     }
-    let localized = (spec.viewer_time_zone || spec.relative)
-        && !spec.custom_text
-        && !spec.machine.is_empty();
+    let localized =
+        (spec.viewer_time_zone || spec.relative) && !spec.custom_text && !spec.machine.is_empty();
     let show_title = spec.utc_tooltip.unwrap_or(localized);
     let mut element = HtmlTime::new();
     if !spec.machine.is_empty() {
@@ -160,7 +162,10 @@ pub(crate) fn build_time_element(spec: &TimeRenderSpec<'_>) -> (Html, bool) {
             element = element.data("livecell-tz", tz);
         }
     }
-    (element.child(Html::text(spec.display_text)).to_html(), localized)
+    (
+        element.child(Html::text(spec.display_text)).to_html(),
+        localized,
+    )
 }
 
 /// 按 `date_only` 规则生成默认人读文本（无自定义闭包时）。

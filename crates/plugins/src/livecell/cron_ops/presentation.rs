@@ -62,8 +62,16 @@ pub(super) fn table(state: &TableState) -> Table {
         .color_for("false", Color::Warning);
     Table::make(state)
         .searchable()
-        .column(TextColumn::make("name").label(msg("fly-cron-name")).nowrap())
-        .column(TextColumn::make("task").label(msg("fly-cron-task")).nowrap())
+        .column(
+            TextColumn::make("name")
+                .label(msg("fly-cron-name"))
+                .nowrap(),
+        )
+        .column(
+            TextColumn::make("task")
+                .label(msg("fly-cron-task"))
+                .nowrap(),
+        )
         .column(
             TextColumn::make("expression")
                 .label(msg("fly-cron-expression"))

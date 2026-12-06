@@ -146,10 +146,7 @@ impl CronAdmin for TaskQueueAdmin {
         })
     }
 
-    fn trigger<'a>(
-        &'a self,
-        id: &'a str,
-    ) -> ComponentFuture<'a, Result<String, ResourceError>> {
+    fn trigger<'a>(&'a self, id: &'a str) -> ComponentFuture<'a, Result<String, ResourceError>> {
         Box::pin(async move {
             let task_id = self
                 .service

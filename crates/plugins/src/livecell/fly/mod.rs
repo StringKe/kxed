@@ -185,11 +185,12 @@ impl FlyAccountPlugin {
     }
 
     /// 账户路由自身的声明；数据库入口自己提供 Session 与 Auth，不经这里。
-    fn declare_after_security(dependencies: &mut PluginDeclaration) {
-        #[cfg(any(feature = "livecell-security", all(feature = "livecell", feature = "security")))]
-        dependencies.after::<crate::security::SecurityPlugin>();
-        #[cfg(not(any(feature = "livecell-security", all(feature = "livecell", feature = "security"))))]
-        let _ = dependencies;
+    fn declare_after_security(_dependencies: &mut PluginDeclaration) {
+        #[cfg(any(
+            feature = "livecell-security",
+            all(feature = "livecell", feature = "security")
+        ))]
+        _dependencies.after::<crate::security::SecurityPlugin>();
     }
 }
 
@@ -245,12 +246,12 @@ impl Plugin for FlyAccountPlugin {
         let sessions = guards
             .get(guard.as_str())
             .cloned()
-            .filter(|sessions| sessions.supports_sessions());
-        let Some(sessions) = sessions else {
-            return Err(PluginError::config(format!(
-                "Fly accounts require AuthPlugin session authentication on guard `{guard}`"
-            )));
-        };
+            .filter(|s| s.supports_sessions())
+            .ok_or_else(|| {
+                PluginError::config(format!(
+                    "Fly accounts require AuthPlugin session authentication on guard `{guard}`"
+                ))
+            })?;
         let service = self.accounts.service().map_err(|error| error.to_string())?;
         proxy_notice::warn_if_login_source_is_undeclared(&context.app_state());
         let livecell = context.config::<crate::livecell::LivecellConfig>()?;
@@ -273,6 +274,7 @@ impl Plugin for FlyAccountPlugin {
             self.shared_session_store,
             &mut self.cookie_fallback,
         )?;
+        let state = context.app_state();
         self.accounts.install(session::Installed {
             auth: sessions,
             tenancy: self.accounts.resolve_tenancy(config.tenancy),
@@ -283,20 +285,17 @@ impl Plugin for FlyAccountPlugin {
             cookie_session_backend,
             token_lifetime,
             runtime,
-            theme: context
-                .app_state()
+            theme: state
                 .get::<crate::livecell::assets::ThemeScript>()
-                .and_then(|theme| theme.0.clone()),
-            layout_head: context
-                .app_state()
+                .and_then(|t| t.0.clone()),
+            layout_head: state
                 .get::<LayoutHead>()
-                .map(|head| head.0.clone())
+                .map(|h| h.0.clone())
                 .unwrap_or_default(),
             #[cfg(feature = "livecell-fly-seaorm")]
-            impersonation: context
-                .app_state()
+            impersonation: state
                 .get::<PolicyRegistry>()
-                .is_some_and(|policies| policies.contains::<AuthPrincipal>()),
+                .is_some_and(|p| p.contains::<AuthPrincipal>()),
             #[cfg(feature = "mesh-iam")]
             mesh_iam: session::resolve_mesh_iam(&context),
         })?;
@@ -314,10 +313,9 @@ impl Plugin for FlyAccountPlugin {
                 };
                 graphs
                     .merge_main(merged)
-                    .map_main(|main| sso_csp::apply_form_action_middleware(main, form_action_origins))
+                    .map_main(|m| sso_csp::apply_form_action_middleware(m, form_action_origins))
             })
             .and_then(|()| {
-                // 绑定放在最后，失败时这里不必撤回；只撤回自己成立的绑定，别的 FlyAccounts 占着的不动。
                 service.set_guard(guard.as_str()).then_some(()).ok_or_else(|| {
                     PluginError::config(format!("the Fly account service is already bound to another guard than `{guard}`; FlyAccounts binds it at start, so give each FlyAccounts its own service"))
                 })
@@ -340,10 +338,9 @@ impl Plugin for FlyAccountPlugin {
             fallback.clear();
         }
         let uninstalled = self.accounts.uninstall();
-        let released = match self.bound_guard.take() {
-            Some(guard) => self.accounts.service().map(|s| s.clear_guard(&guard)),
-            None => Ok(()),
-        };
+        let released = self.bound_guard.take().map_or(Ok(()), |g| {
+            self.accounts.service().map(|s| s.clear_guard(&g))
+        });
         uninstalled.and(released).map_err(|e| e.to_string().into())
     }
 }

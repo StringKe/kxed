@@ -34,7 +34,11 @@ impl SeaOrmAccountService {
         if let Some(after) = after {
             query = query.filter(tenant::Column::Id.gt(after));
         }
-        let rows = query.limit(limit).all(&self.db).await.map_err(unavailable)?;
+        let rows = query
+            .limit(limit)
+            .all(&self.db)
+            .await
+            .map_err(unavailable)?;
         Ok(rows
             .into_iter()
             .map(|row| AccountTenant {

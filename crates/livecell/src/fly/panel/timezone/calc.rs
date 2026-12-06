@@ -128,7 +128,11 @@ impl ViewerTimezone {
     }
 
     /// 将带时区的 UTC/ISO 时刻转换为本时区表单回显墙钟 `YYYY-MM-DDTHH:MM[:SS]`。
-    pub fn utc_iso_to_local_datetime(&self, utc_iso: &str, include_seconds: bool) -> Option<String> {
+    pub fn utc_iso_to_local_datetime(
+        &self,
+        utc_iso: &str,
+        include_seconds: bool,
+    ) -> Option<String> {
         let ts = parse_zoned_instant(utc_iso).ok()?;
         let dt = self.to_jiff().to_datetime(ts);
         if include_seconds || dt.second() != 0 {
@@ -170,7 +174,9 @@ impl ViewerTimezone {
             .to_jiff()
             .to_ambiguous_zoned_datetime(wall)
             .compatible()
-            .map_err(|err| TimezoneError(format!("cannot resolve local datetime `{input}`: {err}")))?;
+            .map_err(|err| {
+                TimezoneError(format!("cannot resolve local datetime `{input}`: {err}"))
+            })?;
         Ok(format_utc_iso(zdt.timestamp()))
     }
 

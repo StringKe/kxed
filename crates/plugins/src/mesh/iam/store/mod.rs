@@ -1,6 +1,7 @@
 mod memory;
 #[cfg(feature = "mesh-iam-redis")]
 mod redis;
+mod resolve;
 #[cfg(feature = "mesh-iam-sql")]
 mod schema;
 #[cfg(feature = "mesh-iam-sql")]
@@ -23,13 +24,14 @@ pub use schema::{iam_migrations, IAM_APPS_TABLE, IAM_ROLES_TABLE, IAM_USER_ROLES
 #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam-sql")))]
 pub use sql::SqlIamStore;
 
+pub(crate) use resolve::{build_assignment, compute_resolved_access};
+
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::types::{
-    is_app_permission, AccessibleApp, AppManifest, DeletedRole, IamRole, ResolvedAccess,
-    UserRoleAssignment, WILDCARD_APP_SLUG,
+    AppManifest, DeletedRole, IamRole, ResolvedAccess, UserRoleAssignment, WILDCARD_APP_SLUG,
 };
 use futures_util::future::BoxFuture;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// 角色分页查询过滤条件。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -45,7 +47,12 @@ impl RoleFilter {
                 return false;
             }
         }
-        if let Some(q) = self.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(q) = self
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let needle = q.to_ascii_lowercase();
             let hit = role.id.to_ascii_lowercase().contains(&needle)
                 || role.slug.to_ascii_lowercase().contains(&needle)
@@ -95,7 +102,12 @@ impl UserRoleFilter {
                 return false;
             }
         }
-        if let Some(q) = self.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(q) = self
+            .search
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let needle = q.to_ascii_lowercase();
             let hit = item.user_id.to_ascii_lowercase().contains(&needle)
                 || item.tenant_id.to_ascii_lowercase().contains(&needle)
@@ -240,8 +252,7 @@ pub(crate) fn validate_manifest(manifest: &AppManifest) -> Result<(), IamError> 
         return Err(IamError::invalid("app_slug cannot be wildcard `*`"));
     }
     validate_non_empty("display_name", &manifest.display_name)?;
-    validate_non_empty("admin_url", &manifest.admin_url)?;
-    Ok(())
+    validate_non_empty("admin_url", &manifest.admin_url)
 }
 
 pub(crate) fn normalize_role_ids(role_ids: &[String]) -> Result<Vec<String>, IamError> {
@@ -260,90 +271,5 @@ pub(crate) fn next_version(existing: Option<u64>, requested: u64) -> u64 {
     match existing {
         Some(prev) => prev.saturating_add(1).max(requested),
         None => requested.max(1),
-    }
-}
-
-/// 根据主体在目标租户下绑定的全部角色实体与已注册应用清单，自动推导最终 [`ResolvedAccess`]。
-pub(crate) fn compute_resolved_access(
-    user_id: &str,
-    tenant_id: &str,
-    app_slug: &str,
-    roles: &[IamRole],
-    apps: &[AppManifest],
-) -> ResolvedAccess {
-    let app_map: BTreeMap<&str, &AppManifest> = apps
-        .iter()
-        .map(|app| (app.app_slug.as_str(), app))
-        .collect();
-    let target_manifest = app_map.get(app_slug).copied();
-
-    let mut is_super_admin = false;
-    let mut effective_roles = BTreeSet::new();
-    let mut perm_set = BTreeSet::new();
-    let mut version = 0_u64;
-
-    for role in roles {
-        if role.is_super_admin {
-            is_super_admin = true;
-            effective_roles.insert(role.slug.clone());
-            perm_set.extend(role.permissions.iter().cloned());
-            version = version.saturating_add(role.version);
-            continue;
-        }
-        let mut matched = Vec::new();
-        for perm in &role.permissions {
-            if is_app_permission(perm, app_slug, target_manifest) {
-                matched.push(perm.clone());
-            }
-        }
-        if !matched.is_empty() {
-            effective_roles.insert(role.slug.clone());
-            perm_set.extend(matched);
-            version = version.saturating_add(role.version);
-        }
-    }
-
-    let mut accessible_apps: Vec<AccessibleApp> = app_map
-        .into_values()
-        .filter(|app| {
-            is_super_admin
-                || roles.iter().any(|role| {
-                    role.permissions
-                        .iter()
-                        .any(|perm| is_app_permission(perm, &app.app_slug, Some(app)))
-                })
-        })
-        .map(AppManifest::to_accessible_app)
-        .collect();
-    accessible_apps.sort_by(|a, b| {
-        a.sort_order
-            .cmp(&b.sort_order)
-            .then_with(|| a.app_slug.cmp(&b.app_slug))
-    });
-
-    ResolvedAccess {
-        user_id: user_id.to_owned(),
-        tenant_id: tenant_id.to_owned(),
-        app_slug: app_slug.to_owned(),
-        roles: effective_roles.into_iter().collect(),
-        permissions: perm_set.into_iter().collect(),
-        is_super_admin,
-        version,
-        accessible_apps,
-    }
-}
-
-pub(crate) fn build_assignment(
-    user_id: String,
-    tenant_id: String,
-    mut roles: Vec<IamRole>,
-) -> UserRoleAssignment {
-    roles.sort_by(|a, b| a.slug.cmp(&b.slug).then_with(|| a.id.cmp(&b.id)));
-    UserRoleAssignment {
-        user_id,
-        tenant_id,
-        role_ids: roles.iter().map(|r| r.id.clone()).collect(),
-        role_slugs: roles.iter().map(|r| r.slug.clone()).collect(),
-        role_names: roles.iter().map(|r| r.name.clone()).collect(),
     }
 }

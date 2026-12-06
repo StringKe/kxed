@@ -199,7 +199,13 @@ pub(super) fn read_secret_file(variable: &str, path: &Path) -> Result<String, Co
     Ok(strip_single_trailing_newline(text))
 }
 
+/// 自身语义就是「文件路径」而非机密文件注入后缀的内置配置键。
+const LITERAL_FILE_PATH_VARS: &[&str] = &["KXED__SERVER__ADDR_FILE"];
+
 fn strip_file_suffix(key: &str) -> Option<&str> {
+    if LITERAL_FILE_PATH_VARS.contains(&key) {
+        return None;
+    }
     let target = key.strip_suffix(FILE_SUFFIX)?;
     (target.len() > KXED_PREFIX.len() && !target.ends_with("__")).then_some(target)
 }

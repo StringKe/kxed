@@ -12,7 +12,12 @@ pub(crate) struct CurrencyMeta {
     pub(crate) suffix: bool,
 }
 
-const fn meta(code: &'static str, symbol: &'static str, decimals: u8, suffix: bool) -> CurrencyMeta {
+const fn meta(
+    code: &'static str,
+    symbol: &'static str,
+    decimals: u8,
+    suffix: bool,
+) -> CurrencyMeta {
     CurrencyMeta {
         code,
         symbol,

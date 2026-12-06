@@ -73,7 +73,10 @@ fn day_utc_range_handles_midnight_dst_gap_fold_and_skipped_day() {
     // 哈瓦那 2024-03-10 子夜春跳（00:00->01:00）与 2024-11-03 子夜秋回（01:00->00:00 重复）
     let havana = ViewerTimezone::new("America/Havana").unwrap();
     let h_spring = havana.day_utc_range("2024-03-10").unwrap();
-    assert_eq!(h_spring.end_unix_secs() - h_spring.start_unix_secs(), 23 * 3600);
+    assert_eq!(
+        h_spring.end_unix_secs() - h_spring.start_unix_secs(),
+        23 * 3600
+    );
     let h_fall = havana.day_utc_range("2024-11-03").unwrap();
     assert_eq!(h_fall.end_unix_secs() - h_fall.start_unix_secs(), 25 * 3600);
     assert_eq!(
@@ -123,7 +126,8 @@ fn server_side_formatting_and_local_utc_round_trip() {
         "2026-09-05T11:22:33Z"
     );
     assert_eq!(
-        sh.local_datetime_to_utc_iso("2026-09-05T11:22:33Z").unwrap(),
+        sh.local_datetime_to_utc_iso("2026-09-05T11:22:33Z")
+            .unwrap(),
         "2026-09-05T11:22:33Z"
     );
     assert_eq!(
@@ -202,8 +206,14 @@ fn week_month_ranges_and_utc_bucket_rollups_handle_india_half_hour_and_dst() {
     assert_eq!(rolled.get("2026-09-06"), Some(&40));
 
     // DST 春跳 23h 与秋回 25h 小时桶计数
-    assert_eq!(ny.day_utc_bucket_starts("2026-03-08", 3600).unwrap().len(), 23);
-    assert_eq!(ny.day_utc_bucket_starts("2026-11-01", 3600).unwrap().len(), 25);
+    assert_eq!(
+        ny.day_utc_bucket_starts("2026-03-08", 3600).unwrap().len(),
+        23
+    );
+    assert_eq!(
+        ny.day_utc_bucket_starts("2026-11-01", 3600).unwrap().len(),
+        25
+    );
 }
 
 const SAMPLE_ZONES: &[&str] = &[

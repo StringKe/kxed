@@ -105,9 +105,11 @@ pub(super) fn parse_role_ids(value: Option<&Value>) -> Vec<String> {
 }
 
 pub(super) fn user_roles_table(state: &TableState, single_tenant: bool) -> Table {
-    let mut table = Table::make(state)
-        .searchable()
-        .column(TextColumn::make("user_label").label(msg("fly-iam-user")).nowrap());
+    let mut table = Table::make(state).searchable().column(
+        TextColumn::make("user_label")
+            .label(msg("fly-iam-user"))
+            .nowrap(),
+    );
     if !single_tenant {
         table = table.column(
             TextColumn::make("tenant_id")

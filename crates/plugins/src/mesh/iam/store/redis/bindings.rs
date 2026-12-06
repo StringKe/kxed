@@ -46,7 +46,9 @@ impl RedisIamStore {
         validate_non_empty("tenant_id", tenant_id)?;
         validate_non_empty("role_id", role_id)?;
         if self.get_role_impl(role_id).await?.is_none() {
-            return Err(IamError::invalid(format!("role `{role_id}` does not exist")));
+            return Err(IamError::invalid(format!(
+                "role `{role_id}` does not exist"
+            )));
         }
         let roles_key = self.user_roles_key(user_id, tenant_id);
         let tenants_key = self.user_tenants_key(user_id);
@@ -124,7 +126,11 @@ impl RedisIamStore {
         args.extend(normalized.iter().cloned());
         let old_roles: Vec<String> = self
             .pool
-            .eval(SET_USER_ROLES_LUA, vec![roles_key, tenants_key.clone()], args)
+            .eval(
+                SET_USER_ROLES_LUA,
+                vec![roles_key, tenants_key.clone()],
+                args,
+            )
             .await
             .map_err(redis_err("eval set_user_roles"))?;
 
@@ -289,8 +295,7 @@ impl RedisIamStore {
                     .map_err(redis_err("eval revoke_user_all"))?;
                 let removed = reply.first().copied().unwrap_or(0);
                 remaining_after_round = reply.get(1).copied().unwrap_or(0);
-                total_removed =
-                    total_removed.saturating_add(u64::try_from(removed).unwrap_or(0));
+                total_removed = total_removed.saturating_add(u64::try_from(removed).unwrap_or(0));
             }
             last_remaining = remaining_after_round;
             if remaining_after_round == 0 {

@@ -86,15 +86,15 @@ impl DashboardContract for SharedContextBoard {
                         .to_html()
                 }),
             )
-            .column_with(
-                TableWidgetColumn::make("orders", "Orders").render_row_html(|row, _locale| {
+            .column_with(TableWidgetColumn::make("orders", "Orders").render_row_html(
+                |row, _locale| {
                     let count = row.get("orders").and_then(|v| v.as_u64()).unwrap_or(0);
                     HtmlSpan::new()
                         .class("kxed-count")
                         .child(Html::text(&format!("{count} items")))
                         .to_html()
-                }),
-            )
+                },
+            ))
             .load_with_context(|_viewer, _filters, ctx| async move {
                 let metrics = ctx
                     .get::<SharedMetrics>()

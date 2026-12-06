@@ -130,7 +130,6 @@ fn hint_action_mounts_server_actions_in_label_slot_across_common_fields() {
     assert!(!money_html.contains("hiddenAction"), "{money_html}");
 }
 
-
 #[test]
 fn money_input_currency_prefix_suffix_and_scale() {
     let usd = MoneyInput::make("amount")
@@ -166,7 +165,10 @@ fn money_input_currency_prefix_suffix_and_scale() {
         .max("500.000");
     let kwd_html = kwd.value("12.3").render().into_string();
     assert!(kwd_html.contains(">KWD<"), "{kwd_html}");
-    assert!(kwd_html.contains("data-kxed-money-scale=\"3\""), "{kwd_html}");
+    assert!(
+        kwd_html.contains("data-kxed-money-scale=\"3\""),
+        "{kwd_html}"
+    );
     assert!(kwd_html.contains("value=\"12.300\""), "{kwd_html}");
 
     let kwd_field = MoneyInput::make("amount").currency(Currency::from_static("KWD"));

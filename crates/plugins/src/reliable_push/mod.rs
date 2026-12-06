@@ -16,11 +16,6 @@ pub use sql::{reliable_push_migrations, SqlPush};
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
 pub use webhook_outbox::HttpWebhookTransport;
-#[cfg(feature = "reliable-push-sql")]
-#[cfg_attr(docsrs, doc(cfg(feature = "reliable-push-sql")))]
-pub use webhook_outbox::{
-    webhook_outbox_migrations, SqlWebhookOutboxStore, WEBHOOK_OUTBOX_TABLE,
-};
 pub use webhook_outbox::{
     is_sensitive_header_name, mask_header_map, mask_headers, MemoryWebhookOutboxStore,
     OutboxTickReport, SignedWebhookOutbox, WebhookAttemptRecord, WebhookBackoffPolicy,
@@ -28,6 +23,9 @@ pub use webhook_outbox::{
     WebhookOutboxError, WebhookOutboxRecord, WebhookOutboxStore, WebhookSigner, WebhookTransport,
     WebhookTransportError, REDACTED_HEADER_VALUE,
 };
+#[cfg(feature = "reliable-push-sql")]
+#[cfg_attr(docsrs, doc(cfg(feature = "reliable-push-sql")))]
+pub use webhook_outbox::{webhook_outbox_migrations, SqlWebhookOutboxStore, WEBHOOK_OUTBOX_TABLE};
 
 use kxed_core::plugin::{
     Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,

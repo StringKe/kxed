@@ -49,9 +49,10 @@ async fn echo_auth(headers: HeaderMap, context: RequestContext) -> String {
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .unwrap_or("none");
-    let who = context
-        .identity()
-        .map_or_else(|| "anon".to_owned(), |id| format!("{}:{}", id.guard(), id.subject()));
+    let who = context.identity().map_or_else(
+        || "anon".to_owned(),
+        |id| format!("{}:{}", id.guard(), id.subject()),
+    );
     format!("{who}|{auth}")
 }
 
@@ -110,7 +111,12 @@ async fn passthrough_preserves_third_party_bearer_while_anonymous_still_rejects_
         (StatusCode::OK, "anon|none".to_owned())
     );
     assert_eq!(
-        send(&router, make_request("/public", Some("Bearer invalid-token"))).await.0,
+        send(
+            &router,
+            make_request("/public", Some("Bearer invalid-token"))
+        )
+        .await
+        .0,
         StatusCode::UNAUTHORIZED
     );
 
@@ -157,7 +163,11 @@ fn passthrough_paths_validate_disjointness_and_percent_encoding_immunity() {
         assert!(config.validate().is_ok(), "seed={seed}");
 
         let clean = format!("/{seg}/{suffix}");
-        assert_eq!(config.requires_identity(&clean, &[]), Some(false), "seed={seed}");
+        assert_eq!(
+            config.requires_identity(&clean, &[]),
+            Some(false),
+            "seed={seed}"
+        );
 
         let idx = rng.usize(seg.len());
         let byte = seg.as_bytes()[idx];
@@ -187,7 +197,10 @@ async fn personal_access_token_guard_enforces_abilities_and_revocation() {
     let mut running = PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
         .config_override("auth.default_policy", "required")
-        .config_override("auth.guard_paths", json!([{ "prefix": "/api", "guard": "pat" }]))
+        .config_override(
+            "auth.guard_paths",
+            json!([{ "prefix": "/api", "guard": "pat" }]),
+        )
         .plugin(
             AuthPlugin::new()
                 .with_backend(AlwaysValidSession)
@@ -207,18 +220,27 @@ async fn personal_access_token_guard_enforces_abilities_and_revocation() {
         Err(AuthError::Invalid)
     ));
     assert!(matches!(
-        pat.issue("svc-1", "ci", ["orders.read"], Some(Duration::ZERO)).await,
+        pat.issue("svc-1", "ci", ["orders.read"], Some(Duration::ZERO))
+            .await,
         Err(AuthError::Invalid)
     ));
 
     let issued = pat
-        .issue("svc-1", "ci-bot", ["orders.read"], Some(Duration::from_secs(3600)))
+        .issue(
+            "svc-1",
+            "ci-bot",
+            ["orders.read"],
+            Some(Duration::from_secs(3600)),
+        )
         .await
         .unwrap();
     assert_eq!(pat.list("svc-1").await.unwrap().len(), 1);
 
     // 经 AuthLayer 校验成功并注入 pat 身份。
-    let router = apply_pipeline(&pipeline, Router::new().route("/api/orders", get(echo_auth)));
+    let router = apply_pipeline(
+        &pipeline,
+        Router::new().route("/api/orders", get(echo_auth)),
+    );
     let bearer = format!("Bearer {}", issued.token.expose_secret());
     let (status, body) = send(&router, make_request("/api/orders", Some(&bearer))).await;
     assert_eq!(status, StatusCode::OK);
@@ -243,7 +265,9 @@ async fn personal_access_token_guard_enforces_abilities_and_revocation() {
     // 撤销后立即 401。
     assert!(pat.revoke("svc-1", &issued.session.id).await.unwrap());
     assert_eq!(
-        send(&router, make_request("/api/orders", Some(&bearer))).await.0,
+        send(&router, make_request("/api/orders", Some(&bearer)))
+            .await
+            .0,
         StatusCode::UNAUTHORIZED
     );
 

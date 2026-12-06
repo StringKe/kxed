@@ -91,8 +91,15 @@ impl StatelessSsoClaims {
 
     pub fn to_viewer(&self, guard: &str) -> Viewer {
         let v = Viewer::authenticated(self.user_id.clone()).with_guard(guard);
-        let v = match self.tenant.as_deref() { Some(t) => v.with_tenant(t), None => v };
-        if self.roles.is_empty() { v } else { v.with_grants(ViewerGrants::new().with_roles(self.roles.iter().cloned())) }
+        let v = match self.tenant.as_deref() {
+            Some(t) => v.with_tenant(t),
+            None => v,
+        };
+        if self.roles.is_empty() {
+            v
+        } else {
+            v.with_grants(ViewerGrants::new().with_roles(self.roles.iter().cloned()))
+        }
     }
 
     pub fn to_viewer_profile(&self) -> ViewerProfile {
@@ -269,46 +276,39 @@ impl StatelessSsoRuntime {
         }
     }
 
-    pub(crate) fn set_cookie_header(&self, claims: &StatelessSsoClaims) -> Option<HeaderValue> {
-        let token = self.seal(claims).ok()?;
-        let now = now_unix().unwrap_or(claims.issued_at);
-        let max_age = (claims.exp - now).max(0);
-        let mut builder = Cookie::build((self.cookie_name.clone(), token))
+    fn cookie_header(&self, value: String, max_age: time::Duration) -> Option<HeaderValue> {
+        let mut builder = Cookie::build((self.cookie_name.clone(), value))
             .http_only(true)
             .same_site(SameSite::Lax)
             .secure(self.cookie_secure)
             .path("/")
-            .max_age(time::Duration::seconds(max_age));
+            .max_age(max_age);
         if let Some(domain) = &self.cookie_domain {
             builder = builder.domain(domain.clone());
         }
         HeaderValue::from_str(&builder.build().to_string()).ok()
+    }
+
+    pub(crate) fn set_cookie_header(&self, claims: &StatelessSsoClaims) -> Option<HeaderValue> {
+        let token = self.seal(claims).ok()?;
+        let max_age = (claims.exp - now_unix().unwrap_or(claims.issued_at)).max(0);
+        self.cookie_header(token, time::Duration::seconds(max_age))
     }
 
     pub(crate) fn clear_cookie_header(&self) -> Option<HeaderValue> {
-        let mut builder = Cookie::build((self.cookie_name.clone(), String::new()))
-            .http_only(true)
-            .same_site(SameSite::Lax)
-            .secure(self.cookie_secure)
-            .path("/")
-            .max_age(time::Duration::ZERO);
-        if let Some(domain) = &self.cookie_domain {
-            builder = builder.domain(domain.clone());
-        }
-        HeaderValue::from_str(&builder.build().to_string()).ok()
+        self.cookie_header(String::new(), time::Duration::ZERO)
     }
 
     fn remember(&self, claims: &StatelessSsoClaims, now_unix: i64) {
-        let Ok(mut guard) = self.verified.write() else {
-            return;
-        };
-        if guard.len() >= MAX_CACHED_CLAIMS {
-            guard.retain(|_, c| c.exp > now_unix);
+        if let Ok(mut guard) = self.verified.write() {
             if guard.len() >= MAX_CACHED_CLAIMS {
-                guard.clear();
+                guard.retain(|_, c| c.exp > now_unix);
+                if guard.len() >= MAX_CACHED_CLAIMS {
+                    guard.clear();
+                }
             }
+            guard.insert(claims.user_id.clone(), claims.clone());
         }
-        guard.insert(claims.user_id.clone(), claims.clone());
     }
 }
 
@@ -318,31 +318,30 @@ impl StatelessCookieVerifier for StatelessSsoRuntime {
         headers: &'a HeaderMap,
     ) -> Pin<Box<dyn Future<Output = Option<Identity>> + Send + 'a>> {
         Box::pin(async move {
-            let claims = self.verify_headers(headers).await?;
-            claims.to_identity(self.guard.clone())
+            self.verify_headers(headers)
+                .await?
+                .to_identity(self.guard.clone())
         })
     }
 }
 
 pub(crate) fn now_unix() -> Option<i64> {
-    kxed_core::clock::now()
-        .duration_since(UNIX_EPOCH)
-        .ok()
-        .and_then(|d| i64::try_from(d.as_secs()).ok())
+    i64::try_from(
+        kxed_core::clock::now()
+            .duration_since(UNIX_EPOCH)
+            .ok()?
+            .as_secs(),
+    )
+    .ok()
 }
 
 fn extract_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
-    for header in headers.get_all(COOKIE) {
-        let Ok(text) = header.to_str() else {
-            continue;
-        };
-        for pair in text.split(';') {
-            if let Ok(cookie) = Cookie::parse_encoded(pair.trim().to_owned()) {
-                if cookie.name() == name {
-                    return Some(cookie.value().to_owned());
-                }
-            }
-        }
-    }
-    None
+    headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|h| h.to_str().ok())
+        .flat_map(|text| text.split(';'))
+        .filter_map(|pair| Cookie::parse_encoded(pair.trim().to_owned()).ok())
+        .find(|cookie| cookie.name() == name)
+        .map(|cookie| cookie.value().to_owned())
 }

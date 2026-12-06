@@ -166,9 +166,7 @@ impl Money {
     }
 
     /// 同币种求和并安全收敛回 `Money`（`i128` 中间累加，最终范围检查 `i64`）。
-    pub fn checked_sum(
-        items: impl IntoIterator<Item = Self>,
-    ) -> Result<Option<Self>, MoneyError> {
+    pub fn checked_sum(items: impl IntoIterator<Item = Self>) -> Result<Option<Self>, MoneyError> {
         let Some((total, currency)) = Self::checked_sum_i128(items)? else {
             return Ok(None);
         };

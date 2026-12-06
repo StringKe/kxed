@@ -26,7 +26,10 @@ impl MemoryWebhookOutboxStore {
 }
 
 impl WebhookOutboxStore for MemoryWebhookOutboxStore {
-    fn enqueue(&self, record: WebhookOutboxRecord) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
+    fn enqueue(
+        &self,
+        record: WebhookOutboxRecord,
+    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
         Box::pin(async move {
             let mut guard = self.records.lock();
             if guard.contains_key(&record.id) {
@@ -126,7 +129,10 @@ impl WebhookOutboxStore for MemoryWebhookOutboxStore {
         })
     }
 
-    fn get(&self, id: &str) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>> {
+    fn get(
+        &self,
+        id: &str,
+    ) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>> {
         let id = id.to_owned();
         Box::pin(async move { Ok(self.records.lock().get(&id).cloned()) })
     }

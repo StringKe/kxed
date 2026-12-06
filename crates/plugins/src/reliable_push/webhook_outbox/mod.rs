@@ -90,7 +90,10 @@ where
     }
 
     /// 持久化一条待投递 Webhook 并立即唤醒后台外呼循环；敏感请求头在落库前自动脱敏，不落明文 secret/Authorization。
-    pub async fn enqueue(&self, request: WebhookEnqueueRequest) -> Result<String, WebhookOutboxError> {
+    pub async fn enqueue(
+        &self,
+        request: WebhookEnqueueRequest,
+    ) -> Result<String, WebhookOutboxError> {
         if request.url.trim().is_empty() {
             return Err(WebhookOutboxError::InvalidRequest(
                 "webhook url must not be empty".to_owned(),
@@ -227,9 +230,9 @@ fn build_wire_headers(
             headers.insert(HeaderName::from_static("x-kxed-event"), value);
         }
     }
-    headers.entry(HeaderName::from_static("content-type")).or_insert(
-        HeaderValue::from_static("application/json"),
-    );
+    headers
+        .entry(HeaderName::from_static("content-type"))
+        .or_insert(HeaderValue::from_static("application/json"));
     for (name, value) in &record.headers_masked {
         if is_sensitive_header_name(name) {
             continue;
@@ -247,7 +250,9 @@ fn build_wire_headers(
 fn current_time_ms() -> i64 {
     kxed_core::clock::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis().min(i64::MAX as u128) as i64)
+        .map_or(0, |elapsed| {
+            elapsed.as_millis().min(i64::MAX as u128) as i64
+        })
 }
 
 fn next_delivery_id(now_ms: i64) -> String {

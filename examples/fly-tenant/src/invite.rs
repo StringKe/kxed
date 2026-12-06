@@ -20,7 +20,9 @@ pub async fn invite_member(ctx: &AppCtx, input: InviteMember) -> Result<(), AppE
     let accounts = ctx.fly_accounts()?;
     let admin = accounts.admin_of(&ctx.viewer()?).await?;
     let user = admin.require_user_id(&input.username).await?;
-    admin.add_member_in_tenant(user, &input.tenant, &input.role).await?;
+    admin
+        .add_member_in_tenant(user, &input.tenant, &input.role)
+        .await?;
     Ok(())
 }
 

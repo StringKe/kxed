@@ -117,7 +117,8 @@ impl<T: TaskSpec> CronEntryBuilder<'_, T> {
     /// 设置 IANA 时区（如 `"Asia/Shanghai"`、`"UTC"`）。
     pub fn timezone(mut self, tz: &str) -> Self {
         let current = std::mem::replace(&mut self.schedule, Err(String::new()));
-        self.schedule = current.and_then(|s| s.with_timezone(tz).map_err(|error| error.to_string()));
+        self.schedule =
+            current.and_then(|s| s.with_timezone(tz).map_err(|error| error.to_string()));
         self
     }
 
@@ -143,16 +144,18 @@ impl<T: TaskSpec> Drop for CronEntryBuilder<'_, T> {
         };
         let name = self.name;
         let schedule = std::mem::replace(&mut self.schedule, Err(String::new()));
-        self.registrar.entries.push(Box::new(move |mut app| match schedule {
-            Ok(schedule) => app.cron_named(name, schedule, task),
-            Err(error) => {
-                app.startup_errors.push(format!(
-                    "Cron schedule for {} named {name} is invalid: {error}",
-                    T::NAME
-                ));
-                app
-            }
-        }));
+        self.registrar
+            .entries
+            .push(Box::new(move |mut app| match schedule {
+                Ok(schedule) => app.cron_named(name, schedule, task),
+                Err(error) => {
+                    app.startup_errors.push(format!(
+                        "Cron schedule for {} named {name} is invalid: {error}",
+                        T::NAME
+                    ));
+                    app
+                }
+            }));
     }
 }
 

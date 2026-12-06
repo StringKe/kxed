@@ -45,7 +45,10 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
 
     let olivia = signed_in(&ctx, &accounts, "olivia").await;
     let operator: i64 = olivia.parse().unwrap();
-    admin.add_member_in_tenant(operator, "ops", "operator").await.unwrap();
+    admin
+        .add_member_in_tenant(operator, "ops", "operator")
+        .await
+        .unwrap();
     let guard = sessions.sessions(&olivia).await.unwrap()[0].guard.clone();
     let viewer = Viewer::authenticated(olivia.as_str())
         .with_guard(guard.as_str())
@@ -163,7 +166,10 @@ async fn a_failed_revocation_still_deletes_and_the_next_check_signs_out() {
 
     let olivia = signed_in(&ctx, &accounts, "olivia").await;
     let operator: i64 = olivia.parse().unwrap();
-    admin.add_member_in_tenant(operator, "ops", "operator").await.unwrap();
+    admin
+        .add_member_in_tenant(operator, "ops", "operator")
+        .await
+        .unwrap();
     let guard = sessions.sessions(&olivia).await.unwrap()[0].guard.clone();
     let viewer = Viewer::authenticated(olivia.as_str())
         .with_guard(guard.as_str())
@@ -174,7 +180,10 @@ async fn a_failed_revocation_still_deletes_and_the_next_check_signs_out() {
         password: PASSWORD,
     };
     let erin = admin.create_user(account).await.unwrap();
-    admin.add_member_in_tenant(erin, "acme", "member").await.unwrap();
+    admin
+        .add_member_in_tenant(erin, "acme", "member")
+        .await
+        .unwrap();
     let login = ctx.fly_two_factor().unwrap();
     let login = login.login("erin", SecretString::from(PASSWORD), Some("acme"));
     let Ok(LoginStep::Authenticated(principal)) = login.await else {

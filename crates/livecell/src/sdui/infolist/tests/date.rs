@@ -31,10 +31,7 @@ fn date_entry_supports_iso_unix_timestamps_relative_and_utc_title() {
         html.contains("data-livecell-local-time=\"datetime\""),
         "{html}"
     );
-    assert!(
-        html.contains("title=\"2026-09-05 11:22:33 UTC\""),
-        "{html}"
-    );
+    assert!(html.contains("title=\"2026-09-05 11:22:33 UTC\""), "{html}");
     assert!(html.contains("at <time"), "{html}");
     assert!(html.contains("</time>."), "{html}");
     assert!(

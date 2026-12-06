@@ -155,8 +155,16 @@ pub(super) fn roles_table(state: &TableState) -> Table {
         .color_for("false", Color::Gray);
     Table::make(state)
         .searchable()
-        .column(TextColumn::make("name").label(msg("fly-iam-role-name")).nowrap())
-        .column(TextColumn::make("slug").label(msg("fly-iam-role-slug")).nowrap())
+        .column(
+            TextColumn::make("name")
+                .label(msg("fly-iam-role-name"))
+                .nowrap(),
+        )
+        .column(
+            TextColumn::make("slug")
+                .label(msg("fly-iam-role-slug"))
+                .nowrap(),
+        )
         .column(super_col)
         .column(
             NumberColumn::make("permissions_count").label(msg("fly-iam-role-permissions-count")),

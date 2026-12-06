@@ -41,7 +41,11 @@ impl PluginMigrations {
 
     /// 发布 `kxed_audit_log` 审计日志表迁移（`PRIORITY_AUDIT`）。
     pub fn audit(owner: &'static str) -> Self {
-        Self::new(owner, PRIORITY_AUDIT, crate::seaorm::audit::history_migrations)
+        Self::new(
+            owner,
+            PRIORITY_AUDIT,
+            crate::seaorm::audit::history_migrations,
+        )
     }
 
     /// 展开本次声明包含的迁移列表。

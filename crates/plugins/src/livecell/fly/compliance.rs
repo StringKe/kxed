@@ -30,7 +30,11 @@ impl FlyAccounts {
         if state.must_change_password {
             return Ok(Some(format!("{}?required=password", self.path("profile"))));
         }
-        if !state.totp_enabled && self.totp_required_for(viewer, &installed.config.require_totp).await? {
+        if !state.totp_enabled
+            && self
+                .totp_required_for(viewer, &installed.config.require_totp)
+                .await?
+        {
             return Ok(Some(format!("{}?required=totp", self.path("profile"))));
         }
         Ok(None)

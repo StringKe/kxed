@@ -117,8 +117,9 @@ fn clock_rollback_small_and_large_are_handled_safely_without_duplicates() {
     let config = SnowflakeConfig::new(11)
         .unwrap()
         .with_max_backward_drift_ms(5);
-    let generator = SnowflakeGenerator::with_clock(config, move || clock_reader.load(Ordering::SeqCst))
-        .unwrap();
+    let generator =
+        SnowflakeGenerator::with_clock(config, move || clock_reader.load(Ordering::SeqCst))
+            .unwrap();
 
     let first = generator.try_next_id().unwrap();
     assert_eq!(first.created_at_unix_ms(), base_ms);

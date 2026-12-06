@@ -165,7 +165,10 @@ impl IamStore for RedisIamStore {
         offset: u64,
         limit: u64,
     ) -> BoxFuture<'_, Result<UserRolePage, IamError>> {
-        Box::pin(async move { self.list_user_role_bindings_impl(filter, offset, limit).await })
+        Box::pin(async move {
+            self.list_user_role_bindings_impl(filter, offset, limit)
+                .await
+        })
     }
 
     fn list_role_assignees(

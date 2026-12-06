@@ -5,12 +5,22 @@ use std::fmt;
 
 /// 按小数位将最小货币单位整数格式化为无千分位主单位字符串（供表单回显与精确序列化）。
 pub fn format_minor_ungrouped_i64(amount: i64, decimals: u8) -> String {
-    format_minor_unsigned(amount < 0, u128::from(amount.unsigned_abs()), decimals, false)
+    format_minor_unsigned(
+        amount < 0,
+        u128::from(amount.unsigned_abs()),
+        decimals,
+        false,
+    )
 }
 
 /// 按小数位将最小货币单位整数格式化为带千分位的主单位字符串。
 pub fn format_minor_grouped_i64(amount: i64, decimals: u8) -> String {
-    format_minor_unsigned(amount < 0, u128::from(amount.unsigned_abs()), decimals, true)
+    format_minor_unsigned(
+        amount < 0,
+        u128::from(amount.unsigned_abs()),
+        decimals,
+        true,
+    )
 }
 
 /// 按小数位将 `i128` 最小货币单位汇总值格式化为带千分位的主单位字符串。

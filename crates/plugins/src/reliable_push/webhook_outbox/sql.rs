@@ -131,7 +131,10 @@ async fn execute_create(
 }
 
 impl WebhookOutboxStore for SqlWebhookOutboxStore {
-    fn enqueue(&self, record: WebhookOutboxRecord) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
+    fn enqueue(
+        &self,
+        record: WebhookOutboxRecord,
+    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
         Box::pin(async move {
             let backend = self.database.get_database_backend();
             let headers_json = serde_json::to_string(&record.headers_masked).map_err(store_err)?;
@@ -236,7 +239,10 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
         })
     }
 
-    fn get(&self, id: &str) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>> {
+    fn get(
+        &self,
+        id: &str,
+    ) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>> {
         let id = id.to_owned();
         Box::pin(async move {
             let backend = self.database.get_database_backend();

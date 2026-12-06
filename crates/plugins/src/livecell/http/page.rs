@@ -71,7 +71,12 @@ pub(super) fn page_route(
                         Ok(guard) => guard,
                         Err(status) => return status.into_response(),
                     };
-                    let viewer = match crate::livecell::viewer_grants::ctx_enriched_viewer(&ctx, guard.as_deref()).await {
+                    let viewer = match crate::livecell::viewer_grants::ctx_enriched_viewer(
+                        &ctx,
+                        guard.as_deref(),
+                    )
+                    .await
+                    {
                         Ok(viewer) => viewer,
                         Err(error) => return error.into_response(),
                     };
@@ -319,29 +324,26 @@ async fn local_render(
     let runtime = screen.runtime;
     let mounted =
         session_cookie::mount(runtime, path, query, screen.viewer.clone(), screen.headers).await;
-    match mounted {
-        // 组件未声明 title 时沿用请求路径作为默认 `<title>`。
-        Ok(mounted) => {
-            // 浏览器拿不到 page token，失败分支不回收就只能等过期，期间占着 max_pages。
-            let failure = match layout
-                .document(mounted.chrome.title_or(path), &mounted)
-                .to_html()
-            {
-                Ok(html) => match runtime.check_document_html(&html) {
-                    Ok(()) => {
-                        return session_cookie::status_page_response(
-                            mounted.chrome.status_or_ok(),
-                            html,
-                            Some(&mounted.session),
-                        )
-                    }
-                    Err(error) => screen.runtime_failure(error),
-                },
-                Err(error) => screen.document_failure(&error),
-            };
-            let _ = runtime.drop_page(&mounted.page).await;
-            failure
-        }
-        Err(error) => screen.mount_failure(error),
-    }
+    let mounted = match mounted {
+        Ok(mounted) => mounted,
+        Err(error) => return screen.mount_failure(error),
+    };
+    let failure = match layout
+        .document(mounted.chrome.title_or(path), &mounted)
+        .to_html()
+    {
+        Ok(html) => match runtime.check_document_html(&html) {
+            Ok(()) => {
+                return session_cookie::status_page_response(
+                    mounted.chrome.status_or_ok(),
+                    html,
+                    Some(&mounted.session),
+                )
+            }
+            Err(error) => screen.runtime_failure(error),
+        },
+        Err(error) => screen.document_failure(&error),
+    };
+    let _ = runtime.drop_page(&mounted.page).await;
+    failure
 }

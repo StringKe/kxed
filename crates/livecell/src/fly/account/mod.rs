@@ -15,10 +15,6 @@ mod tokens;
 pub use crate::sdui::{AccountForm, AccountInput, AccountPage};
 pub use actor::FlyActor;
 pub use admin::{AccountAdmin, AccountRecord, MemberRecord, NewAccount, TotpRekey};
-pub use names::{
-    account_id, decode_totp_secret, is_valid_account_name, is_valid_tenant_id,
-    MAX_ACCOUNT_NAME_CHARS,
-};
 pub use admin_ref::AccountAdminRef;
 pub use guard::{ManagerFacts, ManagerGuard};
 pub use guard_binding::GuardBinding;
@@ -26,6 +22,10 @@ pub use lifecycle::{AccountLifecycleEvent, AccountLifecycleSink};
 pub use model::{
     AccountCompliance, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
     PendingTotp,
+};
+pub use names::{
+    account_id, decode_totp_secret, is_valid_account_name, is_valid_tenant_id,
+    MAX_ACCOUNT_NAME_CHARS,
 };
 pub use resources::{
     MembersResource, Operators, OperatorsError, TenantRole, TenantRoles, TenantsResource,

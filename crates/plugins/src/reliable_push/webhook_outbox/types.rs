@@ -227,7 +227,8 @@ pub trait WebhookTransport: Send + Sync {
 
 /// 持久化 Outbox 存储抽象（支持内存实现与 SeaORM SQL 实现）。
 pub trait WebhookOutboxStore: Send + Sync {
-    fn enqueue(&self, record: WebhookOutboxRecord) -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
+    fn enqueue(&self, record: WebhookOutboxRecord)
+        -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
 
     fn claim_due(
         &self,
@@ -254,7 +255,10 @@ pub trait WebhookOutboxStore: Send + Sync {
         attempt: WebhookAttemptRecord,
     ) -> BoxFuture<'_, Result<(), WebhookOutboxError>>;
 
-    fn get(&self, id: &str) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>>;
+    fn get(
+        &self,
+        id: &str,
+    ) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>>;
 }
 
 pub(super) fn sanitize_error_text(raw: &str) -> String {

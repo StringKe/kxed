@@ -13,7 +13,11 @@ async fn allow_none(_: Viewer) -> Result<Option<String>, ResourceError> {
 #[test]
 fn empty_operator_roles_are_rejected() {
     let app = AppCtx::new(AppState::default());
-    let err = FeaturesPage::new(app, Operators::in_tenant("ops", Vec::<String>::new()), allow_none);
+    let err = FeaturesPage::new(
+        app,
+        Operators::in_tenant("ops", Vec::<String>::new()),
+        allow_none,
+    );
     assert!(err.is_err());
 }
 
@@ -281,8 +285,7 @@ mod integration {
             .config_override("database.url", "sqlite::memory:")
             .config_override("database.max_connections", 1)
             .plugin(
-                SeaOrmPlugin::new()
-                    .migrate::<Migrator>(MigrationLock::new("test_features_fly_ui")),
+                SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("test_features_fly_ui")),
             )
             .plugin(
                 FeaturesPlugin::new()
@@ -350,7 +353,10 @@ mod integration {
         assert!(!legacy_row.contains("kxed-features-label"), "{legacy_row}");
 
         // 3. 生效态按钮主次：克制 outlined/ghost，禁止无间距红绿实心按钮硬贴
-        assert!(billing_row.contains("kxed-features-actions"), "{billing_row}");
+        assert!(
+            billing_row.contains("kxed-features-actions"),
+            "{billing_row}"
+        );
         assert!(
             billing_row.contains("kxed-color-success kxed-button-outlined"),
             "{billing_row}"
@@ -439,7 +445,10 @@ mod integration {
             row_slice(&saved_html, "dark-mode").contains("Scopes (1)"),
             "{saved_html}"
         );
-        assert!(saved_html.contains("kxed-features-scope-list"), "{saved_html}");
+        assert!(
+            saved_html.contains("kxed-features-scope-list"),
+            "{saved_html}"
+        );
         assert!(saved_html.contains("tenant:beta-ops"), "{saved_html}");
 
         // 清除覆写后计数回到 Scopes (0)，覆写列表消失

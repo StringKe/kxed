@@ -144,7 +144,10 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
         password: "seaorm-entry-password",
     };
     let alice = admin.create_user(account).await.unwrap();
-    admin.add_member_in_tenant(alice, "acme", "admin").await.unwrap();
+    admin
+        .add_member_in_tenant(alice, "acme", "admin")
+        .await
+        .unwrap();
 
     let viewer = Viewer::authenticated(alice.to_string())
         .with_guard("user")
@@ -280,7 +283,10 @@ async fn auto_migrate_publishes_fly_account_and_audit_migrations_without_explici
         })
         .await
         .unwrap();
-    admin.add_member_in_tenant(user, "acme", "admin").await.unwrap();
+    admin
+        .add_member_in_tenant(user, "acme", "admin")
+        .await
+        .unwrap();
 
     let db = running.require_state::<DatabaseConnection>().unwrap();
     db.execute_unprepared("SELECT COUNT(*) FROM kxed_audit_log")

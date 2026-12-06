@@ -56,7 +56,9 @@ impl MoneyInput {
             if dehydrate_minor.load(AtomicOrdering::Relaxed) {
                 dehydrate_minor_units(ctx, dehydrate_scale.load(AtomicOrdering::Relaxed))
             } else {
-                ctx.get(ctx.name()).cloned().unwrap_or(serde_json::Value::Null)
+                ctx.get(ctx.name())
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null)
             }
         }));
         Self {

@@ -235,10 +235,7 @@ fn spoke_fallback_profile(viewer: &Viewer) -> ViewerProfile {
 }
 
 #[cfg(feature = "mesh-iam")]
-fn to_app_links(
-    apps: Vec<crate::mesh::iam::AccessibleApp>,
-    current_slug: &str,
-) -> Vec<AppLink> {
+fn to_app_links(apps: Vec<crate::mesh::iam::AccessibleApp>, current_slug: &str) -> Vec<AppLink> {
     apps.into_iter()
         .filter(|app| kxed_livecell::url::is_safe_href(&app.admin_url))
         .map(|app| {

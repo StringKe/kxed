@@ -51,7 +51,11 @@ impl Registered {
             .passthrough_exact
             .iter()
             .map(|p| AnonymousRule::PassthroughExact(p));
-        prefixes.chain(exact).chain(pt_prefixes).chain(pt_exact).collect()
+        prefixes
+            .chain(exact)
+            .chain(pt_prefixes)
+            .chain(pt_exact)
+            .collect()
     }
 }
 

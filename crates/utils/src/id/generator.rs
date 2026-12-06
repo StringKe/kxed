@@ -277,7 +277,10 @@ impl SnowflakeGenerator {
                 if last_seq < MAX_SEQUENCE {
                     (last_ts, last_seq + 1)
                 } else {
-                    (last_ts.saturating_add(1).min(MAX_TIMESTAMP_OFFSET_MS), 0_u16)
+                    (
+                        last_ts.saturating_add(1).min(MAX_TIMESTAMP_OFFSET_MS),
+                        0_u16,
+                    )
                 }
             };
             let packed = pack_state(next_ts, next_seq);

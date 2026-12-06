@@ -63,7 +63,12 @@ impl MoneyDisplay {
             None => format_unknown_currency(minor, decimals, self.signed),
         };
         let display_text = decorate_text(&formatted);
-        Some(render_money_span(minor, &display_text, self.colored, currency.is_none()))
+        Some(render_money_span(
+            minor,
+            &display_text,
+            self.colored,
+            currency.is_none(),
+        ))
     }
 
     /// 汇总行格式化：动态币种表必须汇总行本身携带单一合法币种（拒绝 `MIXED` 与非法币种），否则拒绝混算并降级返回空串。

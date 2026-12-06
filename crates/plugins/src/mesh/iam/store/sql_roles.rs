@@ -20,8 +20,7 @@ pub(super) async fn upsert_role(
     let backend = db.get_database_backend();
     let txn = db.begin().await.map_err(db_err("upsert_role begin"))?;
 
-    let conflict_sql =
-        format!("SELECT id FROM {IAM_ROLES_TABLE} WHERE slug = ? AND id <> ?");
+    let conflict_sql = format!("SELECT id FROM {IAM_ROLES_TABLE} WHERE slug = ? AND id <> ?");
     if txn
         .query_one_raw(bind_statement(
             backend,
@@ -165,7 +164,11 @@ pub(super) async fn list_roles(
         clauses.push("is_super_admin = ?".to_owned());
         values.push(i32::from(is_super).into());
     }
-    if let Some(q) = filter.search.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()) {
+    if let Some(q) = filter
+        .search
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+    {
         let pattern = format!("%{}%", q.to_ascii_lowercase());
         clauses.push(
             "(LOWER(id) LIKE ? OR LOWER(slug) LIKE ? OR LOWER(name) LIKE ? OR LOWER(COALESCE(description, '')) LIKE ?)"
@@ -230,9 +233,8 @@ pub(super) async fn delete_role(
     let backend = db.get_database_backend();
     let txn = db.begin().await.map_err(db_err("delete_role begin"))?;
 
-    let select_sql = format!(
-        "SELECT user_id, tenant_id FROM {IAM_USER_ROLES_TABLE} WHERE role_id = ?"
-    );
+    let select_sql =
+        format!("SELECT user_id, tenant_id FROM {IAM_USER_ROLES_TABLE} WHERE role_id = ?");
     let rows = txn
         .query_all_raw(bind_statement(backend, &select_sql, vec![role_id.into()]))
         .await

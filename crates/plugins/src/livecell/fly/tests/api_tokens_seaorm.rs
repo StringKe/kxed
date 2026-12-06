@@ -166,7 +166,10 @@ async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_pa
             })
             .await
             .unwrap();
-        admin.add_member_in_tenant(id, "alpha", "member").await.unwrap();
+        admin
+            .add_member_in_tenant(id, "alpha", "member")
+            .await
+            .unwrap();
         ids.push(id);
     }
     let (root_id, alice_id) = (ids[0].to_string(), ids[1].to_string());

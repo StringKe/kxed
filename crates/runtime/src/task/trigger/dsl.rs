@@ -93,7 +93,12 @@ mod tests {
             .unwrap();
         assert_eq!(tz.misfire(), CronMisfire::Skip);
         assert_eq!(tz.overlap(), CronOverlap::Skip);
-        assert!(tz.persisted_expression().starts_with("CRON_TZ=Asia/Shanghai "));
-        assert!(CronSchedule::daily_at(3, 15).unwrap().with_timezone("").is_err());
+        assert!(tz
+            .persisted_expression()
+            .starts_with("CRON_TZ=Asia/Shanghai "));
+        assert!(CronSchedule::daily_at(3, 15)
+            .unwrap()
+            .with_timezone("")
+            .is_err());
     }
 }

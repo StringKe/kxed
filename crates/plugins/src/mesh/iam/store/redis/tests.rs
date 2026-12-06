@@ -46,10 +46,7 @@ fn assignee_encoding_round_trips_arbitrary_separators() {
     let decoded = decode_assignee(&encoded).expect("decode assignee");
     assert_eq!(
         decoded,
-        (
-            "user.with:colon".to_owned(),
-            "tenant.with:colon".to_owned()
-        )
+        ("user.with:colon".to_owned(), "tenant.with:colon".to_owned())
     );
     assert!(decode_assignee("invalid").is_none());
 }

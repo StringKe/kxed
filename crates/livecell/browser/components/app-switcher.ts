@@ -39,9 +39,7 @@ function setFolderVisual(folder: HTMLElement, expanded: boolean) {
 }
 
 function visibleTargets(panel: HTMLElement): HTMLElement[] {
-  const nodes = panel.querySelectorAll<HTMLElement>(
-    'a.kxed-fly-app-item[href], button.kxed-fly-app-folder-trigger, span.kxed-fly-app-item[role="menuitem"]',
-  )
+  const nodes = panel.querySelectorAll<HTMLElement>('a.kxed-fly-app-item[href], button.kxed-fly-app-folder-trigger, span.kxed-fly-app-item[role="menuitem"]')
   return Array.from(nodes).filter((el) => !el.hidden && !el.closest('[hidden], [inert]'))
 }
 

@@ -19,6 +19,23 @@ impl SeaOrmAuditLog {
     pub fn new(db: DatabaseConnection) -> Self {
         Self { db }
     }
+
+    pub(super) fn install_default(
+        context: &kxed_core::plugin::PluginRun,
+    ) -> kxed_core::plugin::PluginResult {
+        if context
+            .app_state()
+            .get::<std::sync::Arc<dyn AuditLogSource>>()
+            .is_none()
+        {
+            if let Ok(conn) = context.require_state::<DatabaseConnection>() {
+                let src: std::sync::Arc<dyn AuditLogSource> =
+                    std::sync::Arc::new(Self::new((*conn).clone()));
+                context.provide(src)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl AuditLogSource for SeaOrmAuditLog {

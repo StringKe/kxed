@@ -192,13 +192,21 @@ fn parse_hex(s: &str) -> Option<Rgba> {
             let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
             let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
             let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
-            Some(Rgba::rgb(r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0))
+            Some(Rgba::rgb(
+                r as f64 / 255.0,
+                g as f64 / 255.0,
+                b as f64 / 255.0,
+            ))
         }
         6 => {
             let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
             let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
             let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-            Some(Rgba::rgb(r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0))
+            Some(Rgba::rgb(
+                r as f64 / 255.0,
+                g as f64 / 255.0,
+                b as f64 / 255.0,
+            ))
         }
         _ => None,
     }
@@ -422,42 +430,16 @@ fn semantic_light_outline_ghost_menu_and_tooltip_pass_wcag_aa_in_light_and_dark(
             let outline_hover =
                 eval_color("var(--kxed-role-outline-hover)", &env, theme, 0).over(surface);
 
-            assert_contrast(
-                &format!("{theme:?} {role} light"),
-                light_fg,
-                light_bg,
-                WCAG_AA_TEXT,
-            );
-            assert_contrast(
-                &format!("{theme:?} {role} light:hover"),
-                light_fg,
-                light_hover,
-                WCAG_AA_TEXT,
-            );
-            assert_contrast(
-                &format!("{theme:?} {role} outlined"),
-                outline_fg,
-                surface,
-                WCAG_AA_TEXT,
-            );
-            assert_contrast(
-                &format!("{theme:?} {role} outlined:hover"),
-                outline_fg,
-                outline_hover,
-                WCAG_AA_TEXT,
-            );
-            assert_contrast(
-                &format!("{theme:?} {role} ghost"),
-                light_fg,
-                surface,
-                WCAG_AA_TEXT,
-            );
-            assert_contrast(
-                &format!("{theme:?} {role} ghost:hover"),
-                light_fg,
-                light_hover,
-                WCAG_AA_TEXT,
-            );
+            for (kind, fg, bg) in [
+                ("light", light_fg, light_bg),
+                ("light:hover", light_fg, light_hover),
+                ("outlined", outline_fg, surface),
+                ("outlined:hover", outline_fg, outline_hover),
+                ("ghost", light_fg, surface),
+                ("ghost:hover", light_fg, light_hover),
+            ] {
+                assert_contrast(&format!("{theme:?} {role} {kind}"), fg, bg, WCAG_AA_TEXT);
+            }
         }
     }
 }
@@ -488,11 +470,20 @@ fn app_switcher_tokens_meet_wcag_aa_in_light_and_dark() {
             ("item text/hover", "var(--kxed-text)", hover),
             ("desc muted/surface", "var(--kxed-muted)", surface),
             ("count text/subtle", "var(--kxed-text)", subtle),
-            ("current fg/light", "var(--kxed-primary-light-color)", primary_light),
+            (
+                "current fg/light",
+                "var(--kxed-primary-light-color)",
+                primary_light,
+            ),
         ];
         for (label, fg_expr, bg) in pairs {
             let fg = eval_color(fg_expr, &env, theme, 0);
-            assert_contrast(&format!("{theme:?} app-switcher {label}"), fg, bg, WCAG_AA_TEXT);
+            assert_contrast(
+                &format!("{theme:?} app-switcher {label}"),
+                fg,
+                bg,
+                WCAG_AA_TEXT,
+            );
         }
     }
 }

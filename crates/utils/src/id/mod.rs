@@ -16,7 +16,7 @@ pub use extra::{
     canonical_json_blake3, canonical_json_string, canonical_json_u64, new_ulid, new_uuid_v7,
     new_uuid_v7_bytes, random_short_id, random_short_id_with_alphabet, DEFAULT_SHORT_ID_ALPHABET,
 };
-pub use generator::{DEFAULT_MAX_BACKWARD_DRIFT_MS, SnowflakeConfig, SnowflakeGenerator};
+pub use generator::{SnowflakeConfig, SnowflakeGenerator, DEFAULT_MAX_BACKWARD_DRIFT_MS};
 pub use global::{global_generator, init_node_id, next_id, next_id_i64};
 pub use serde_fmt::{serde_opt_string, serde_string, SnowflakeSerdeTarget};
 pub use snowflake::{

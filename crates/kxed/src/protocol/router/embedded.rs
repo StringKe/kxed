@@ -98,7 +98,10 @@ mod tests {
         let mut router = Router::new();
         router
             .trailing_slash(TrailingSlashPolicy::Trim)
-            .embedded_asset("/robots.txt", EmbeddedAsset::from_path("robots.txt", b"User-agent: *"))
+            .embedded_asset(
+                "/robots.txt",
+                EmbeddedAsset::from_path("robots.txt", b"User-agent: *"),
+            )
             .embedded_assets(
                 "/assets",
                 EmbeddedAssets::new()
@@ -112,14 +115,23 @@ mod tests {
         let resp = call_router(app.clone(), "/robots.txt").await;
         assert_eq!(resp.status(), StatusCode::OK);
         assert!(resp.headers().contains_key(ETAG));
-        assert_eq!(&to_bytes(resp.into_body(), 1024).await.unwrap()[..], b"User-agent: *");
+        assert_eq!(
+            &to_bytes(resp.into_body(), 1024).await.unwrap()[..],
+            b"User-agent: *"
+        );
 
         let css = call_router(app.clone(), "/assets/app.css").await;
         assert_eq!(css.status(), StatusCode::OK);
-        assert_eq!(&to_bytes(css.into_body(), 1024).await.unwrap()[..], b"body{color:red}");
+        assert_eq!(
+            &to_bytes(css.into_body(), 1024).await.unwrap()[..],
+            b"body{color:red}"
+        );
 
         let root = call_router(app, "/assets").await;
         assert_eq!(root.status(), StatusCode::OK);
-        assert_eq!(&to_bytes(root.into_body(), 1024).await.unwrap()[..], b"<html>ok</html>");
+        assert_eq!(
+            &to_bytes(root.into_body(), 1024).await.unwrap()[..],
+            b"<html>ok</html>"
+        );
     }
 }

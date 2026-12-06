@@ -127,8 +127,7 @@ impl Viewer {
     }
 
     pub fn is_super_admin(&self) -> bool {
-        self.grants()
-            .is_some_and(ViewerGrants::is_super_admin)
+        self.grants().is_some_and(ViewerGrants::is_super_admin)
     }
 
     pub fn has_role(&self, role: &str) -> bool {
@@ -282,9 +281,11 @@ mod tests {
         assert!(enriched.can_quad("orders", "billing", "invoice", "read"));
         assert!(!enriched.can_quad("orders", "shipping", "parcel", "read"));
 
-        let anon = Viewer::anonymous()
-            .with_guard("admin")
-            .with_grants(ViewerGrants::new().with_super_admin(true).with_role("admin"));
+        let anon = Viewer::anonymous().with_guard("admin").with_grants(
+            ViewerGrants::new()
+                .with_super_admin(true)
+                .with_role("admin"),
+        );
         assert!(!anon.is_super_admin());
         assert!(!anon.has_role("admin"));
         assert!(!anon.can("anything"));

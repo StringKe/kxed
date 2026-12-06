@@ -43,9 +43,7 @@ pub use spoke::MeshIamSpoke;
 pub use store::{
     iam_migrations, SqlIamStore, IAM_APPS_TABLE, IAM_ROLES_TABLE, IAM_USER_ROLES_TABLE,
 };
-pub use store::{
-    IamStore, MemoryIamStore, RoleFilter, RolePage, UserRoleFilter, UserRolePage,
-};
+pub use store::{IamStore, MemoryIamStore, RoleFilter, RolePage, UserRoleFilter, UserRolePage};
 #[cfg(feature = "mesh-iam-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam-redis")))]
 pub use store::{RedisIamStore, DEFAULT_REDIS_PREFIX};

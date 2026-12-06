@@ -28,7 +28,9 @@ pub(super) async fn assign_role(
         .map_err(db_err("assign_role check role"))?
         .is_none()
     {
-        return Err(IamError::invalid(format!("role `{role_id}` does not exist")));
+        return Err(IamError::invalid(format!(
+            "role `{role_id}` does not exist"
+        )));
     }
 
     let exists_sql = format!(
@@ -56,7 +58,12 @@ pub(super) async fn assign_role(
     txn.execute_raw(bind_statement(
         backend,
         &insert_sql,
-        vec![user_id.into(), tenant_id.into(), role_id.into(), now_ms().into()],
+        vec![
+            user_id.into(),
+            tenant_id.into(),
+            role_id.into(),
+            now_ms().into(),
+        ],
     ))
     .await
     .map_err(db_err("assign_role insert"))?;
@@ -102,7 +109,11 @@ pub(super) async fn set_user_roles(
     let role_check = format!("SELECT id FROM {IAM_ROLES_TABLE} WHERE id = ?");
     for rid in &normalized {
         if txn
-            .query_one_raw(bind_statement(backend, &role_check, vec![rid.clone().into()]))
+            .query_one_raw(bind_statement(
+                backend,
+                &role_check,
+                vec![rid.clone().into()],
+            ))
             .await
             .map_err(db_err("set_user_roles check role"))?
             .is_none()
@@ -111,8 +122,7 @@ pub(super) async fn set_user_roles(
         }
     }
 
-    let del_sql =
-        format!("DELETE FROM {IAM_USER_ROLES_TABLE} WHERE user_id = ? AND tenant_id = ?");
+    let del_sql = format!("DELETE FROM {IAM_USER_ROLES_TABLE} WHERE user_id = ? AND tenant_id = ?");
     txn.execute_raw(bind_statement(
         backend,
         &del_sql,
@@ -130,13 +140,20 @@ pub(super) async fn set_user_roles(
         txn.execute_raw(bind_statement(
             backend,
             &ins_sql,
-            vec![user_id.into(), tenant_id.into(), rid.clone().into(), now.into()],
+            vec![
+                user_id.into(),
+                tenant_id.into(),
+                rid.clone().into(),
+                now.into(),
+            ],
         ))
         .await
         .map_err(db_err("set_user_roles insert"))?;
     }
 
-    txn.commit().await.map_err(db_err("set_user_roles commit"))?;
+    txn.commit()
+        .await
+        .map_err(db_err("set_user_roles commit"))?;
     Ok(normalized)
 }
 

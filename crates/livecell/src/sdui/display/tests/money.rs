@@ -65,7 +65,10 @@ fn money_column_renders_tabular_right_aligned_static_and_dynamic_currencies() {
 
     let custom = render_column_cell(&dyn_col, json!({"amount": 1234, "currency": "xyz"}));
     assert!(custom.contains("XYZ 12.34"), "{custom}");
-    assert!(!custom.contains("data-kxed-money-unknown-currency"), "{custom}");
+    assert!(
+        !custom.contains("data-kxed-money-unknown-currency"),
+        "{custom}"
+    );
 }
 
 #[test]
@@ -95,7 +98,10 @@ fn money_column_signed_pnl_colors_and_xss_safe_fallback() {
         json!({"amount": 10000, "currency": "<script>alert(1)</script>"}),
     );
     assert!(!xss.contains("<script>"), "{xss}");
-    assert!(xss.contains("data-kxed-money-unknown-currency=\"true\""), "{xss}");
+    assert!(
+        xss.contains("data-kxed-money-unknown-currency=\"true\""),
+        "{xss}"
+    );
     assert!(xss.contains("100.00"), "{xss}");
 }
 

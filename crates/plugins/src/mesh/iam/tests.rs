@@ -150,7 +150,10 @@ async fn memory_store_multi_role_stacking_cross_app_and_revocation() {
         .expect("resolve bob billing after delete");
     assert!(!bob_billing_after.has_access());
     assert_eq!(bob_billing_after.accessible_apps.len(), 1);
-    assert_eq!(bob_billing_after.accessible_apps[0].app_slug, "shubh_oracle");
+    assert_eq!(
+        bob_billing_after.accessible_apps[0].app_slug,
+        "shubh_oracle"
+    );
 
     let removed = store.revoke_user_all("bob").await.expect("revoke bob all");
     assert_eq!(removed, 1);
@@ -244,7 +247,11 @@ async fn sql_store_sqlite_migrations_and_rbac_crud() {
         .await
         .expect("register oracle");
     store
-        .register_app(sample_manifest("billing", "Billing", "https://billing.local"))
+        .register_app(sample_manifest(
+            "billing",
+            "Billing",
+            "https://billing.local",
+        ))
         .await
         .expect("register billing");
 
@@ -274,7 +281,10 @@ async fn sql_store_sqlite_migrations_and_rbac_crud() {
     assert!(!store.assign_role("bob", "t1", &r1.id).await.unwrap());
     assert!(store.assign_role("bob", "t1", &r2.id).await.unwrap());
 
-    let roles_page = store.list_roles(RoleFilter::default(), 0, 10).await.unwrap();
+    let roles_page = store
+        .list_roles(RoleFilter::default(), 0, 10)
+        .await
+        .unwrap();
     assert_eq!(roles_page.total, 2);
 
     let bindings_page = store
@@ -282,7 +292,10 @@ async fn sql_store_sqlite_migrations_and_rbac_crud() {
         .await
         .unwrap();
     assert_eq!(bindings_page.total, 1);
-    assert_eq!(bindings_page.items[0].role_slugs, vec!["finance", "oracle_ops"]);
+    assert_eq!(
+        bindings_page.items[0].role_slugs,
+        vec!["finance", "oracle_ops"]
+    );
 
     let bob_access = store.resolve_access("bob", "t1", "billing").await.unwrap();
     assert!(bob_access.has_access());
@@ -321,8 +334,12 @@ async fn hub_spoke_register_preserves_operator_hierarchy_metadata() {
     .expect("seed manifest");
 
     hub.register_app_from_spoke(
-        AppManifest::new("gw_miniapp_oracle", "Oracle V2", "https://oracle.local/admin")
-            .with_role("editor"),
+        AppManifest::new(
+            "gw_miniapp_oracle",
+            "Oracle V2",
+            "https://oracle.local/admin",
+        )
+        .with_role("editor"),
     )
     .await
     .expect("spoke reconnect");

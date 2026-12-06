@@ -12,7 +12,11 @@ type DownFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<String>, RollbackEr
 #[derive(Clone)]
 pub(crate) enum MigrationOps {
     Static {
-        up: for<'a> fn(&'a DatabaseConnection, MigrationLock, Option<u32>) -> OpFuture<'a, Vec<String>>,
+        up: for<'a> fn(
+            &'a DatabaseConnection,
+            MigrationLock,
+            Option<u32>,
+        ) -> OpFuture<'a, Vec<String>>,
         down: for<'a> fn(&'a DatabaseConnection, MigrationLock, u32) -> DownFuture<'a>,
         status: for<'a> fn(&'a DatabaseConnection) -> OpFuture<'a, Vec<MigrationState>>,
         fresh: for<'a> fn(&'a DatabaseConnection, MigrationLock) -> OpFuture<'a, Vec<String>>,
@@ -42,7 +46,12 @@ impl MigrationOps {
     ) -> Result<Vec<String>, DbErr> {
         match self {
             Self::Static { up, .. } => up(db, lock, steps).await,
-            Self::Combined(m) => SerializedMigration::begin(db, lock).await?.apply_self(m, steps).await,
+            Self::Combined(m) => {
+                SerializedMigration::begin(db, lock)
+                    .await?
+                    .apply_self(m, steps)
+                    .await
+            }
         }
     }
 
@@ -75,7 +84,12 @@ impl MigrationOps {
     ) -> Result<Vec<String>, DbErr> {
         match self {
             Self::Static { fresh, .. } => fresh(db, lock).await,
-            Self::Combined(m) => SerializedMigration::begin(db, lock).await?.fresh_self(m).await,
+            Self::Combined(m) => {
+                SerializedMigration::begin(db, lock)
+                    .await?
+                    .fresh_self(m)
+                    .await
+            }
         }
     }
 }
@@ -276,7 +290,9 @@ impl SeaOrmMigrations {
     /// # Errors
     /// 取锁、删表、迁移或提交失败时返回错误。PostgreSQL 与 SQLite 整体回滚；MySQL 与 TiDB 的 DDL 隐式提交，已删的表不恢复。
     pub async fn fresh(&self) -> Result<Vec<String>, DbErr> {
-        self.ops.run_fresh(&self.connection, self.lock.clone()).await
+        self.ops
+            .run_fresh(&self.connection, self.lock.clone())
+            .await
     }
 }
 

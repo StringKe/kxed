@@ -6,8 +6,8 @@ use super::user_roles_ui::{
 use super::{decode_user_tenant_id, encode_user_tenant_id, iam_error, text, OperatorCheck};
 use crate::mesh::client::MeshClient;
 use crate::mesh::iam::hub::MeshIamHub;
-use crate::mesh::iam::store::{RoleFilter, UserRoleFilter};
-use crate::mesh::iam::types::{UserRoleAssignment, DEFAULT_TENANT_ID};
+use crate::mesh::iam::store::{build_assignment, RoleFilter, UserRoleFilter};
+use crate::mesh::iam::types::DEFAULT_TENANT_ID;
 use kxed_livecell::fly::account::{AccountService, Operators, OperatorsError, Tenancy};
 use kxed_livecell::fly::sdui::{
     cell_text, icons, ComponentFuture, Html, Infolist, MountReason, PageLanguage, Record,
@@ -83,6 +83,27 @@ impl IamUserRolesResource {
     #[must_use]
     pub fn with_account_service<S: AccountService>(self, service: Arc<S>) -> Self {
         self.with_user_source(move |_viewer| load_account_options(Arc::clone(&service)))
+    }
+
+    async fn require_operator(&self, viewer: &Viewer) -> Result<(), ResourceError> {
+        if self.gate.is_operator(viewer).await? {
+            Ok(())
+        } else {
+            Err(ResourceError::operation(ResourceErrorKind::Denied))
+        }
+    }
+
+    async fn set_roles(
+        &self,
+        user: &str,
+        tenant: &str,
+        roles: &[String],
+    ) -> Result<(), ResourceError> {
+        self.hub
+            .set_user_roles_in_tenant(Some(&self.mesh), user, tenant, roles)
+            .await
+            .map_err(iam_error)
+            .map(|_| ())
     }
 
     async fn load_user_labels(
@@ -192,10 +213,19 @@ impl ResourceContract for IamUserRolesResource {
         if let Value::Object(map) = &mut form {
             let single = self.tenancy.is_single();
             map.insert(SINGLE_TENANT_META_KEY.to_owned(), Value::Bool(single));
-            map.insert(ROLES_META_KEY.to_owned(), serde_json::to_value(roles).unwrap_or_default());
-            map.insert(USERS_META_KEY.to_owned(), serde_json::to_value(users).unwrap_or_default());
+            map.insert(
+                ROLES_META_KEY.to_owned(),
+                serde_json::to_value(roles).unwrap_or_default(),
+            );
+            map.insert(
+                USERS_META_KEY.to_owned(),
+                serde_json::to_value(users).unwrap_or_default(),
+            );
             if single && !map.contains_key("tenant_id") {
-                map.insert("tenant_id".to_owned(), Value::String(DEFAULT_TENANT_ID.to_owned()));
+                map.insert(
+                    "tenant_id".to_owned(),
+                    Value::String(DEFAULT_TENANT_ID.to_owned()),
+                );
             }
         }
         Ok(form)
@@ -206,24 +236,31 @@ impl ResourceContract for IamUserRolesResource {
         viewer: &Viewer,
         _id: Option<&String>,
     ) -> Result<ResourceAccess, ResourceError> {
-        if self.gate.is_operator(viewer).await? {
-            Ok(ResourceAccess::all())
+        Ok(if self.gate.is_operator(viewer).await? {
+            ResourceAccess::all()
         } else {
-            Ok(ResourceAccess::none())
-        }
+            ResourceAccess::none()
+        })
     }
 
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
-        if !self.gate.is_operator(viewer).await? {
-            return Err(ResourceError::operation(ResourceErrorKind::Denied));
-        }
-        let filter_str = |k: &str| query.filters().get(k).and_then(Value::as_str).map(str::to_owned);
+        self.require_operator(viewer).await?;
+        let f = |k: &str| {
+            query
+                .filters()
+                .get(k)
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
         let search = query.search().trim();
-        let tenant_id = if self.tenancy.is_single() { Some(DEFAULT_TENANT_ID.to_owned()) } else { filter_str("tenant_id") };
         let filter = UserRoleFilter {
-            user_id: filter_str("user_id"),
-            tenant_id,
-            role_id: filter_str("role_id"),
+            user_id: f("user_id"),
+            tenant_id: if self.tenancy.is_single() {
+                Some(DEFAULT_TENANT_ID.to_owned())
+            } else {
+                f("tenant_id")
+            },
+            role_id: f("role_id"),
             search: (!search.is_empty()).then(|| search.to_owned()),
         };
         let per_page = query.per_page().max(1);
@@ -236,16 +273,13 @@ impl ResourceContract for IamUserRolesResource {
         let user_labels = self.load_user_labels(viewer).await?;
         let records = page.items.iter().map(|item| {
             let value = assignment_to_value(item, &user_labels, self.tenancy.is_single());
-            let id = cell_text(value.get("id"));
-            Record::new(id, value)
+            Record::new(cell_text(value.get("id")), value)
         });
         Ok(RecordPage::new(records).with_total(page.total))
     }
 
     async fn find(&self, viewer: &Viewer, id: &String) -> Result<Value, ResourceError> {
-        if !self.gate.is_operator(viewer).await? {
-            return Err(ResourceError::operation(ResourceErrorKind::Denied));
-        }
+        self.require_operator(viewer).await?;
         let (user_id, tenant_id) = decode_user_tenant_id(id)
             .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
         let roles = self
@@ -257,13 +291,7 @@ impl ResourceContract for IamUserRolesResource {
             return Err(ResourceError::operation(ResourceErrorKind::NotFound));
         }
         let user_labels = self.load_user_labels(viewer).await?;
-        let assignment = UserRoleAssignment {
-            user_id,
-            tenant_id,
-            role_ids: roles.iter().map(|r| r.id.clone()).collect(),
-            role_slugs: roles.iter().map(|r| r.slug.clone()).collect(),
-            role_names: roles.iter().map(|r| r.name.clone()).collect(),
-        };
+        let assignment = build_assignment(user_id, tenant_id, roles);
         Ok(assignment_to_value(
             &assignment,
             &user_labels,
@@ -272,21 +300,15 @@ impl ResourceContract for IamUserRolesResource {
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<String, ResourceError> {
-        if !self.gate.is_operator(viewer).await? {
-            return Err(ResourceError::operation(ResourceErrorKind::Denied));
-        }
+        self.require_operator(viewer).await?;
         let user_id = required_trimmed(data, "user_id")?;
         let tenant_id = if self.tenancy.is_single() {
             DEFAULT_TENANT_ID.to_owned()
         } else {
             required_trimmed(data, "tenant_id")?
         };
-        let role_ids = parse_role_ids(data.get("role_ids"));
-        let _ = self
-            .hub
-            .set_user_roles_in_tenant(Some(&self.mesh), &user_id, &tenant_id, &role_ids)
-            .await
-            .map_err(iam_error)?;
+        let roles = parse_role_ids(data.get("role_ids"));
+        self.set_roles(&user_id, &tenant_id, &roles).await?;
         Ok(encode_user_tenant_id(&user_id, &tenant_id))
     }
 
@@ -296,29 +318,20 @@ impl ResourceContract for IamUserRolesResource {
         id: &String,
         data: &Value,
     ) -> Result<(), ResourceError> {
-        if !self.gate.is_operator(viewer).await? {
-            return Err(ResourceError::operation(ResourceErrorKind::Denied));
-        }
+        self.require_operator(viewer).await?;
         let (user_id, tenant_id) = decode_user_tenant_id(id)
             .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
-        let effective_tenant = if self.tenancy.is_single() {
+        let tenant = if self.tenancy.is_single() {
             DEFAULT_TENANT_ID
         } else {
             tenant_id.as_str()
         };
-        let role_ids = parse_role_ids(data.get("role_ids"));
-        let _ = self
-            .hub
-            .set_user_roles_in_tenant(Some(&self.mesh), &user_id, effective_tenant, &role_ids)
+        self.set_roles(&user_id, tenant, &parse_role_ids(data.get("role_ids")))
             .await
-            .map_err(iam_error)?;
-        Ok(())
     }
 
     async fn delete(&self, viewer: &Viewer, id: &String) -> Result<(), ResourceError> {
-        if !self.gate.is_operator(viewer).await? {
-            return Err(ResourceError::operation(ResourceErrorKind::Denied));
-        }
+        self.require_operator(viewer).await?;
         let (user_id, tenant_id) = decode_user_tenant_id(id)
             .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
         let existing = self
@@ -329,11 +342,6 @@ impl ResourceContract for IamUserRolesResource {
         if existing.is_empty() {
             return Err(ResourceError::operation(ResourceErrorKind::NotFound));
         }
-        let _ = self
-            .hub
-            .set_user_roles_in_tenant(Some(&self.mesh), &user_id, &tenant_id, &[])
-            .await
-            .map_err(iam_error)?;
-        Ok(())
+        self.set_roles(&user_id, &tenant_id, &[]).await
     }
 }

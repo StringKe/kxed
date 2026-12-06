@@ -172,7 +172,14 @@ mod tests {
             .route("/healthz", get(|| async { "ok" }));
         let svc = TrailingSlashLayer::new(TrailingSlashPolicy::Trim).layer(app);
 
-        let r = call_once(svc.clone(), Request::builder().uri("/users/?a=1").body(Body::empty()).unwrap()).await;
+        let r = call_once(
+            svc.clone(),
+            Request::builder()
+                .uri("/users/?a=1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK);
 
         let r = call_once(
@@ -186,11 +193,22 @@ mod tests {
         .await;
         assert_eq!(r.status(), StatusCode::OK);
 
-        let r = call_once(svc.clone(), Request::builder().uri("/").body(Body::empty()).unwrap()).await;
+        let r = call_once(
+            svc.clone(),
+            Request::builder().uri("/").body(Body::empty()).unwrap(),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK);
 
         // /healthz/ 不被归一化，显式放行保持原路径语义。
-        let r = call_once(svc, Request::builder().uri("/healthz/").body(Body::empty()).unwrap()).await;
+        let r = call_once(
+            svc,
+            Request::builder()
+                .uri("/healthz/")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
     }
 
@@ -199,16 +217,30 @@ mod tests {
         let app = AxumRouter::new().route("/users", get(|| async { "users" }));
         let svc = TrailingSlashLayer::new(TrailingSlashPolicy::Redirect308).layer(app);
 
-        let r = call_once(svc, Request::builder().uri("/users/?p=2").body(Body::empty()).unwrap()).await;
+        let r = call_once(
+            svc,
+            Request::builder()
+                .uri("/users/?p=2")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::PERMANENT_REDIRECT);
         assert_eq!(r.headers().get(LOCATION).unwrap(), "/users?p=2");
 
         // Property check：多前导斜杠伪装目标主机绝不产生协议相对 `//evil.com`。
-        for raw in ["//evil.com/", "///evil.com/a/", "////attacker.example/x/?q=1"] {
+        for raw in [
+            "//evil.com/",
+            "///evil.com/a/",
+            "////attacker.example/x/?q=1",
+        ] {
             let uri: Uri = raw.parse().unwrap();
             let loc = safe_redirect_location(&uri).unwrap();
             let s = loc.to_str().unwrap();
-            assert!(s.starts_with('/') && !s.starts_with("//"), "open redirect for {raw}: {s}");
+            assert!(
+                s.starts_with('/') && !s.starts_with("//"),
+                "open redirect for {raw}: {s}"
+            );
         }
     }
 }

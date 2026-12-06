@@ -143,8 +143,13 @@ impl ConfigSection for FlyAccountConfig {
             ));
         }
         if let RequireTotpPolicy::Roles(roles) = &self.require_totp {
-            if roles.iter().any(|r| r.trim().is_empty() || r.chars().any(char::is_control)) {
-                return Err(invalid("require_totp roles must be non-empty names without control characters"));
+            if roles
+                .iter()
+                .any(|r| r.trim().is_empty() || r.chars().any(char::is_control))
+            {
+                return Err(invalid(
+                    "require_totp roles must be non-empty names without control characters",
+                ));
             }
         }
         if self

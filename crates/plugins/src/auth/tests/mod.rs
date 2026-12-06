@@ -13,9 +13,9 @@ mod login_page;
 mod metrics;
 #[cfg(feature = "auth-session")]
 mod observer;
+mod passthrough_pat;
 mod password;
 mod password_upgrade;
-mod passthrough_pat;
 mod policy;
 mod rate_limit;
 mod recent_auth;

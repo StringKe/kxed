@@ -240,13 +240,20 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
         .to_owned();
     let viewer = claims.to_viewer(&guard_name);
     assert!(
-        spoke_accounts.allows("admin", &viewer, "/admin").await.unwrap(),
+        spoke_accounts
+            .allows("admin", &viewer, "/admin")
+            .await
+            .unwrap(),
         "authorized user must pass PanelAccess::allows"
     );
 
     // P1-2: 动态侧栏仅含已授权且 URL 安全的应用，且当前应用为 active
     let links = spoke_accounts.accessible_apps(&viewer).await;
-    assert_eq!(links.len(), 1, "unsafe javascript: URL must be filtered out");
+    assert_eq!(
+        links.len(),
+        1,
+        "unsafe javascript: URL must be filtered out"
+    );
     assert_eq!(links[0].name(), "Billing");
     assert_eq!(links[0].url(), "https://billing.example.com/admin");
     assert!(links[0].is_active());
@@ -305,7 +312,11 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
         .is_empty());
     let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
     loop {
-        if !spoke_accounts.allows("admin", &viewer, "/admin").await.unwrap() {
+        if !spoke_accounts
+            .allows("admin", &viewer, "/admin")
+            .await
+            .unwrap()
+        {
             break;
         }
         assert!(
@@ -338,7 +349,10 @@ async fn stateless_spoke_http_handler_receives_grants_from_claims_and_mesh_iam()
     spoke_cfg.iam.admin_url = Some("https://billing.example.com/admin".to_owned());
     let spoke_manifest = AppManifest::new("billing", "Billing", "http://127.0.0.1:18999/admin")
         .with_permission(PermissionSpec::new("billing:invoice:read", "Read Invoice"))
-        .with_permission(PermissionSpec::new("billing:invoice:write", "Write Invoice"));
+        .with_permission(PermissionSpec::new(
+            "billing:invoice:write",
+            "Write Invoice",
+        ));
     let spoke_iam =
         MeshIamSpoke::new("hub", spoke_manifest).with_cache_ttl(Duration::from_secs(60));
     let spoke_loader = app_config("billing", None)

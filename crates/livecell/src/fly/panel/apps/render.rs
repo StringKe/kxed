@@ -9,11 +9,7 @@ use crate::sdui::icons;
 use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::{Assets, Html, RenderCtx};
 
-pub(super) fn render(
-    ctx: &RenderCtx<'_>,
-    apps: &[AppLink],
-    mode: AppSwitcherMode,
-) -> Option<Html> {
+pub(super) fn render(ctx: &RenderCtx<'_>, apps: &[AppLink], mode: AppSwitcherMode) -> Option<Html> {
     if apps.len() <= 1 {
         return None;
     }
@@ -77,7 +73,11 @@ pub(super) fn render(
         HtmlDiv::new()
             .class("kxed-fly-app-switcher-body")
             .child(heading)
-            .children(tree.categories.iter().map(|s| render_category(ctx, s, is_flat_menu)))
+            .children(
+                tree.categories
+                    .iter()
+                    .map(|s| render_category(ctx, s, is_flat_menu)),
+            )
             .to_html()
     } else {
         let entries = tree
@@ -169,11 +169,7 @@ fn render_search(ctx: &RenderCtx<'_>) -> Html {
         .to_html()
 }
 
-fn render_category(
-    ctx: &RenderCtx<'_>,
-    section: &CategorySection<'_>,
-    is_flat_menu: bool,
-) -> Html {
+fn render_category(ctx: &RenderCtx<'_>, section: &CategorySection<'_>, is_flat_menu: bool) -> Html {
     let title = section
         .name
         .map(str::to_owned)
@@ -270,12 +266,24 @@ fn render_leading(app: &AppLink) -> Html {
 }
 
 fn render_icon(icon: &Html) -> Html {
-    HtmlSpan::new().class("kxed-fly-app-icon").aria("hidden", "true").child(icon.clone()).to_html()
+    HtmlSpan::new()
+        .class("kxed-fly-app-icon")
+        .aria("hidden", "true")
+        .child(icon.clone())
+        .to_html()
 }
 
 fn render_initial(name: &str) -> Html {
-    let initial: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
-    HtmlSpan::new().class("kxed-fly-app-badge").aria("hidden", "true").child(Html::text(&initial)).to_html()
+    let initial: String = name
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default();
+    HtmlSpan::new()
+        .class("kxed-fly-app-badge")
+        .aria("hidden", "true")
+        .child(Html::text(&initial))
+        .to_html()
 }
 
 fn search_haystack(app: &AppLink) -> String {
@@ -313,7 +321,6 @@ fn render_item(app: &AppLink, is_flat_menu: bool) -> Html {
     }
     let body = Html::fragment([render_leading(app), text.to_html()]);
     let haystack = search_haystack(app);
-
     if !crate::sdui::url::is_safe_href(app.url()) {
         let mut span = HtmlSpan::new()
             .class(classes)

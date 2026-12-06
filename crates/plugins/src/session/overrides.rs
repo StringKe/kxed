@@ -123,7 +123,12 @@ async fn rewrite_login_redirect(
     let validated = return_to
         .as_deref()
         .and_then(|raw| {
-            validate_redirect_next(raw, &config.allowed_redirect_hosts, &excluded, strict_origin)
+            validate_redirect_next(
+                raw,
+                &config.allowed_redirect_hosts,
+                &excluded,
+                strict_origin,
+            )
         })
         .map(|path| {
             expand_next_with_request_host(

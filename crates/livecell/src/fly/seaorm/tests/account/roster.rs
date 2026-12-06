@@ -208,7 +208,10 @@ pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection
     accounts.delete_user(fixture.dave).await.unwrap();
     assert_eq!(accounts.find_user_id("dave").await.unwrap(), None);
     assert_eq!(
-        accounts.find_role_in_tenant(fixture.dave, "acme").await.unwrap(),
+        accounts
+            .find_role_in_tenant(fixture.dave, "acme")
+            .await
+            .unwrap(),
         None
     );
     assert_eq!(recovery_codes(db, fixture.dave).await, 0);
@@ -236,7 +239,10 @@ pub(super) async fn a_deleted_account_frees_its_username(db: &DatabaseConnection
     };
     let fresh = accounts.create_user(again).await.unwrap();
     assert_ne!(fresh, fixture.dave);
-    assert_eq!(accounts.find_role_in_tenant(fresh, "acme").await.unwrap(), None);
+    assert_eq!(
+        accounts.find_role_in_tenant(fresh, "acme").await.unwrap(),
+        None
+    );
 }
 
 /// 业务表经外键引用账户时 `delete_user` 返回 `Referenced`，账户与成员关系不动；`delete_user_within` 与业务行同一事务提交或回滚。
@@ -280,7 +286,13 @@ pub(super) async fn a_referenced_account_is_kept(db: &DatabaseConnection) {
         .unwrap();
     txn.commit().await.unwrap();
     assert_eq!(accounts.find_user_id("bob").await.unwrap(), None);
-    assert_eq!(accounts.find_role_in_tenant(fixture.bob, "acme").await.unwrap(), None);
+    assert_eq!(
+        accounts
+            .find_role_in_tenant(fixture.bob, "acme")
+            .await
+            .unwrap(),
+        None
+    );
 
     let txn = db.begin().await.unwrap();
     accounts

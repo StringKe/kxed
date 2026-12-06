@@ -150,7 +150,7 @@ impl Fixture {
                     .with_sessions(),
             ))
             .plugin(fly(
-                FlyAccountPlugin::new(accounts.clone()).with_tenancy(Tenancy::Multi),
+                FlyAccountPlugin::new(accounts.clone()).with_tenancy(Tenancy::Multi)
             ))
             .plugin(livecell)
             .boot_http(

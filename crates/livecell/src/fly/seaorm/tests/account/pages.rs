@@ -68,7 +68,10 @@ pub(super) async fn grant_role(
 
 /// 把账户加进运维租户当运维，返回它在运维租户里的 viewer。
 pub(super) async fn operator(accounts: &SeaOrmAccountService, id: i64) -> Viewer {
-    accounts.add_member_in_tenant(id, OPERATIONS, OPERATOR).await.unwrap();
+    accounts
+        .add_member_in_tenant(id, OPERATIONS, OPERATOR)
+        .await
+        .unwrap();
     member_of(id, OPERATIONS)
 }
 
@@ -186,7 +189,11 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         .await
         .unwrap();
     assert_eq!(
-        accounts.find_role_in_tenant(bob, "acme").await.unwrap().as_deref(),
+        accounts
+            .find_role_in_tenant(bob, "acme")
+            .await
+            .unwrap()
+            .as_deref(),
         Some("editor")
     );
     let removed = members
@@ -215,14 +222,22 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
     let joined = json!({"username": "Carol", "role": "member"});
     assert_eq!(members.create(&admin, &joined).await.unwrap(), carol);
     assert_eq!(
-        accounts.find_role_in_tenant(carol, "acme").await.unwrap().as_deref(),
+        accounts
+            .find_role_in_tenant(carol, "acme")
+            .await
+            .unwrap()
+            .as_deref(),
         Some("member")
     );
     let again = json!({"username": "carol", "role": "admin"});
     let again = members.create(&admin, &again).await;
     assert_eq!(failure(again), on(ResourceErrorKind::Conflict, "username"));
     assert_eq!(
-        accounts.find_role_in_tenant(carol, "acme").await.unwrap().as_deref(),
+        accounts
+            .find_role_in_tenant(carol, "acme")
+            .await
+            .unwrap()
+            .as_deref(),
         Some("member")
     );
     let unknown = json!({"username": "nobody", "role": "member"});

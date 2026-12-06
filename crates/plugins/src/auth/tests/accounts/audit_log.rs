@@ -106,10 +106,7 @@ async fn sqlite_command_process_skips_audit_log_probe_and_observer() {
     accounts.register(&erin, password()).await.unwrap();
     let _ = accounts.login(&erin, wrong()).await;
     tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-    let db = table_mgr
-        .app_state()
-        .get::<DatabaseConnection>()
-        .unwrap();
+    let db = table_mgr.app_state().get::<DatabaseConnection>().unwrap();
     let stmt = Statement::from_string(
         db.get_database_backend(),
         "SELECT id FROM kxed_audit_log WHERE kind = 'auth'",

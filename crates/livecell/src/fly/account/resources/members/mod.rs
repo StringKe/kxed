@@ -1,14 +1,12 @@
 //! 本租户成员页：列表、按用户名加入已有账户、改角色与移出租户。租户只取自 `Viewer::tenant()`，记录 id、表单与动作参数都不参与租户判定，写入一律带这个租户；别的租户的成员在这里不存在。
 
+mod ops;
 mod presentation;
 
 use super::recent::Recent;
 use super::roles::{self, TenantRoles};
 use super::{admin_log, after, denied, id_cursor, input_failure, page, Accounts, Read};
-use crate::fly::account::{
-    AccountError, AccountLifecycleEvent, AccountLifecycleSink, FlyActor, ManagerGuard,
-    MemberRecord, SharedAccountService,
-};
+use crate::fly::account::{AccountError, AccountLifecycleSink, MemberRecord, SharedAccountService};
 use crate::fly::i18n::text;
 use crate::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
@@ -35,24 +33,37 @@ pub struct MembersResource<R> {
 
 impl<R> Clone for MembersResource<R> {
     fn clone(&self) -> Self {
-        Self { accounts: self.accounts.clone(), members: self.members.clone(), lifecycle: self.lifecycle.clone(), roles: PhantomData }
+        Self {
+            accounts: self.accounts.clone(),
+            members: self.members.clone(),
+            lifecycle: self.lifecycle.clone(),
+            roles: PhantomData,
+        }
     }
 }
 
 /// 本次操作的可信范围：调用者、模拟期间的真实操作者、他当前所在的租户与他的角色在 `R::ROLES` 里的位置。
-struct Scope {
-    actor: i64,
-    impersonator: Option<i64>,
-    tenant: String,
-    rank: usize,
+pub(super) struct Scope {
+    pub(super) actor: i64,
+    pub(super) impersonator: Option<i64>,
+    pub(super) tenant: String,
+    pub(super) rank: usize,
 }
 
 impl<R: TenantRoles> MembersResource<R> {
     /// `guard` 是这套账户所属的 guard，viewer 属于别的 guard 时这一页对他不存在。
     pub fn new(service: SharedAccountService, guard: impl AsRef<str>) -> Self {
-        Self { accounts: Accounts::new(service, guard.as_ref()), members: Recent::default(), lifecycle: None, roles: PhantomData }
+        Self {
+            accounts: Accounts::new(service, guard.as_ref()),
+            members: Recent::default(),
+            lifecycle: None,
+            roles: PhantomData,
+        }
     }
-    pub fn with_lifecycle(mut self, sink: AccountLifecycleSink) -> Self { self.lifecycle = Some(sink); self }
+    pub fn with_lifecycle(mut self, sink: AccountLifecycleSink) -> Self {
+        self.lifecycle = Some(sink);
+        self
+    }
 
     async fn scope(&self, viewer: &Viewer, read: Read) -> Result<Option<Scope>, ResourceError> {
         let (Some(actor), Some(tenant)) = (self.accounts.actor(viewer), viewer.tenant()) else {
@@ -124,47 +135,6 @@ impl<R: TenantRoles> MembersResource<R> {
             _ => return Ok(role),
         };
         Err(ResourceError::builtin(ResourceErrorKind::Invalid, key).on_field("role"))
-    }
-
-    /// 改角色（`role` 为新角色）或移出；改动会让租户里没有管理员时什么都不改，页面显示 `LastManager` 的文案。
-    /// 上面按读数判定的授予上限与可管范围，在写入的事务里按锁住的行再判一次，调用者与目标在其间被别人改了角色时不写。
-    async fn change(
-        &self,
-        scope: &Scope,
-        id: i64,
-        role: Option<&str>,
-    ) -> Result<(), ResourceError> {
-        let managers = R::managers();
-        let guard = ManagerGuard::keep(&managers).ok_or_else(denied)?;
-        let guard = guard.with_actor(FlyActor::trusted_unchecked(scope.actor), R::ROLES);
-        let admin = self.accounts.admin()?;
-        let changed = match role {
-            Some(role) => admin.update_member_in_tenant(id, &scope.tenant, role, guard).await,
-            None => admin.remove_member_in_tenant(id, &scope.tenant, guard).await,
-        };
-        self.members.forget(&(scope.tenant.clone(), id));
-        changed.map_err(|error| match error {
-            AccountError::Denied => denied(),
-            other => input_failure(other, "role"),
-        })?;
-        let (action, event) = match role {
-            Some(role) => ("member.update", AccountLifecycleEvent::MemberRoleChanged { user_id: id, tenant_id: scope.tenant.clone(), role: role.to_owned() }),
-            None => ("member.remove", AccountLifecycleEvent::MemberRemoved { user_id: id, tenant_id: scope.tenant.clone() }),
-        };
-        if let Some(sink) = &self.lifecycle {
-            sink(event).await;
-        }
-        let tenant = Some(scope.tenant.as_str());
-        admin_log::record(
-            SOURCE,
-            scope.actor,
-            scope.impersonator,
-            action,
-            id,
-            tenant,
-            role,
-        );
-        Ok(())
     }
 }
 

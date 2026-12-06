@@ -55,7 +55,10 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
             password: PASSWORD,
         };
         let id = admin.create_user(account).await.unwrap();
-        admin.add_member_in_tenant(id, "acme", "admin").await.unwrap();
+        admin
+            .add_member_in_tenant(id, "acme", "admin")
+            .await
+            .unwrap();
         ids.push(id);
     }
     let secret = TotpSecret::from_bytes(b"kxed-fly-json-second").unwrap();

@@ -106,7 +106,10 @@ fn patch_optional(data: &Value, key: &str, current: Option<String>) -> Option<St
     }
 }
 
-fn apply_manifest_update(existing: AppManifest, data: &Value) -> Result<AppManifest, ResourceError> {
+fn apply_manifest_update(
+    existing: AppManifest,
+    data: &Value,
+) -> Result<AppManifest, ResourceError> {
     let display_name = match data.get("display_name") {
         Some(Value::String(raw)) if !raw.trim().is_empty() => raw.trim().to_owned(),
         Some(_) => return Err(ResourceError::operation(ResourceErrorKind::Invalid)),
@@ -185,8 +188,7 @@ impl ResourceContract for IamAppsResource {
             .column(NumberColumn::make("sort_order").label(msg("fly-iam-app-sort-order")))
             .column(TextColumn::make("admin_url").label(msg("fly-iam-app-admin-url")))
             .column(
-                NumberColumn::make("permissions_count")
-                    .label(msg("fly-iam-app-permissions-count")),
+                NumberColumn::make("permissions_count").label(msg("fly-iam-app-permissions-count")),
             )
     }
 
@@ -230,8 +232,7 @@ impl ResourceContract for IamAppsResource {
             )
             .entry(TextEntry::make("description").label(msg("fly-iam-app-description")))
             .entry(
-                NumberEntry::make("permissions_count")
-                    .label(msg("fly-iam-app-permissions-count")),
+                NumberEntry::make("permissions_count").label(msg("fly-iam-app-permissions-count")),
             )
             .entry(TextEntry::make("permissions").label(msg("fly-iam-app-permissions-dict")))
     }
@@ -341,10 +342,8 @@ impl ResourceContract for IamAppsResource {
             return Err(ResourceError::operation(ResourceErrorKind::Denied));
         }
         let removed = self.hub.remove_app(id).await.map_err(iam_error)?;
-        if removed {
-            Ok(())
-        } else {
-            Err(ResourceError::operation(ResourceErrorKind::NotFound))
-        }
+        removed
+            .then_some(())
+            .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))
     }
 }

@@ -275,7 +275,10 @@ pub async fn boot_signed_in(items: &Items) -> (RunningPluginHarness, Browser) {
         })
         .await
         .unwrap();
-    admin.add_member_in_tenant(alice, "acme", "admin").await.unwrap();
+    admin
+        .add_member_in_tenant(alice, "acme", "admin")
+        .await
+        .unwrap();
     let mut browser = Browser {
         router: running.http().unwrap(),
         cookie: None,

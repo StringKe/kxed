@@ -187,7 +187,11 @@ mod tests {
                 for (username, _, tenant, role) in USERS {
                     let id = accounts.find_user_id(username).await.unwrap().unwrap();
                     assert_eq!(
-                        accounts.find_role_in_tenant(id, tenant).await.unwrap().as_deref(),
+                        accounts
+                            .find_role_in_tenant(id, tenant)
+                            .await
+                            .unwrap()
+                            .as_deref(),
                         Some(role)
                     );
                 }

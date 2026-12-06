@@ -36,11 +36,11 @@ pub use embedded::{EmbeddedAsset, EmbeddedAssets};
 pub use etag::Etagged;
 pub use kxed_core::AssetManifest;
 pub(crate) use server::{serve, ConnectionScope, ServeOptions};
-pub use trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy, TrailingSlashService};
 #[cfg(feature = "otel")]
 pub(crate) use trace::TraceParent;
 #[cfg(feature = "fuzz")]
 pub(crate) use trace::{inbound_request_id, trace_parent};
+pub use trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy, TrailingSlashService};
 
 use axum::extract::State;
 use axum::response::IntoResponse;

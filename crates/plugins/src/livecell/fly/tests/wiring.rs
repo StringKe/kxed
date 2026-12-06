@@ -189,7 +189,12 @@ mod elsewhere {
         async fn delete_user(&self, _: i64) -> Result<(), AccountError> {
             Err(UNUSED)
         }
-        async fn add_member_in_tenant(&self, _: i64, _: &str, _: &str) -> Result<bool, AccountError> {
+        async fn add_member_in_tenant(
+            &self,
+            _: i64,
+            _: &str,
+            _: &str,
+        ) -> Result<bool, AccountError> {
             Err(UNUSED)
         }
         async fn update_member_in_tenant(
@@ -209,7 +214,11 @@ mod elsewhere {
         ) -> Result<(), AccountError> {
             Err(UNUSED)
         }
-        async fn find_role_in_tenant(&self, _: i64, _: &str) -> Result<Option<String>, AccountError> {
+        async fn find_role_in_tenant(
+            &self,
+            _: i64,
+            _: &str,
+        ) -> Result<Option<String>, AccountError> {
             Err(UNUSED)
         }
         async fn import_totp(&self, _: i64, _: &[u8]) -> Result<(), AccountError> {

@@ -1,4 +1,4 @@
-//! `migrate down`：示例的订单与订单明细迁移、settings 迁移、Fly 的五条账户迁移与排在最前的 notify 迁移都实现了 `down`，从最近执行的开始按逆序回滚。
+//! `migrate down`：示例的订单与订单明细迁移、settings 迁移、Fly 的四条账户迁移与排在最前的 notify 迁移都实现了 `down`，从最近执行的开始按逆序回滚。
 
 use super::{app, json, refused, seeded, statuses, text};
 use kxed::plugins::notify::NotifyStore;
@@ -11,9 +11,8 @@ const ORDERS: &str = "m20261005_000001_orders";
 const LOOKUPS: &str = "m20261019_000002_fly_lookup_indexes";
 const INDEXES: &str = "m20261019_000001_fly_account_indexes";
 const USERNAMES: &str = "m20261015_000001_fly_usernames";
-const DISABLED_COLUMN: &str = "m20261012_000001_fly_users_disabled";
 const ACCOUNT_TABLES: &str = "m20261011_000001_fly_account_tables";
-const OWN: usize = 7;
+const OWN: usize = 6;
 
 fn migrations(listed: &Value) -> Vec<String> {
     let rows = listed.as_array().expect("one row per migration");
@@ -52,7 +51,7 @@ fn migrations_roll_back_newest_first_and_apply_again() {
     assert_eq!(statuses(directory.path()), after_two);
     json(&run(&["fly", "user", "show", "alice", "--json"]));
 
-    // 其余按逆序回滚：先删设置表，再删两批索引，用户名规整不改动，再删 `disabled` 列与五张账户表，最后删 notify 的表。
+    // 其余按逆序回滚：先删设置表与 notify 表（插件优先级 50 按 owner 逆序），再删两批索引、用户名规整与五张账户表（优先级 20）。
     let steps = total.to_string();
     let down = [
         "migrate",
@@ -64,9 +63,8 @@ fn migrations_roll_back_newest_first_and_apply_again() {
     ];
     let rest = json(&run(&down));
     let mut expected = settings;
-    expected
-        .extend([LOOKUPS, INDEXES, USERNAMES, DISABLED_COLUMN, ACCOUNT_TABLES].map(str::to_owned));
     expected.extend(notify);
+    expected.extend([LOOKUPS, INDEXES, USERNAMES, ACCOUNT_TABLES].map(str::to_owned));
     assert_eq!(migrations(&rest), expected);
     let after_all = statuses(directory.path());
     assert_eq!(after_all, vec!["pending"; total]);

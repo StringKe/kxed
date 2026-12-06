@@ -93,7 +93,10 @@ async fn privileged_writes_leave_one_event_each() {
     let admin = accounts.admin().unwrap();
     let olivia = signed_in(&ctx, &accounts, "olivia").await;
     let operator: i64 = olivia.parse().unwrap();
-    admin.add_member_in_tenant(operator, "ops", "operator").await.unwrap();
+    admin
+        .add_member_in_tenant(operator, "ops", "operator")
+        .await
+        .unwrap();
     let guard = ctx
         .auth_sessions()
         .unwrap()
@@ -172,7 +175,10 @@ async fn privileged_writes_leave_one_event_each() {
         .admin_for(FlyActor::trusted_unchecked(operator))
         .unwrap();
     handler.set_disabled(frank, true).await.unwrap();
-    assert!(handler.add_member_in_tenant(frank, "globex", "Admin").await.is_err());
+    assert!(handler
+        .add_member_in_tenant(frank, "globex", "Admin")
+        .await
+        .is_err());
     drop(subscriber);
 
     assert_eq!(

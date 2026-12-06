@@ -1,6 +1,5 @@
 use crate::livecell::{FlyAccountConfig, RequireTotpPolicy};
 use kxed_core::{ConfigLoader, ConfigSection};
-use kxed_livecell::fly::account::AccountLifecycleEvent;
 
 #[test]
 fn fly_account_config_parses_compliance_policies_and_validates() {
@@ -43,12 +42,16 @@ async fn mesh_iam_lifecycle_adapter_revokes_on_disable_and_preserves_grants_on_p
     use crate::livecell::fly::lifecycle::mesh_iam_adapter;
     use crate::mesh::iam::{IamRole, MeshIamHub};
     use crate::mesh::MeshClient;
+    use kxed_livecell::fly::account::AccountLifecycleEvent;
 
     let hub = MeshIamHub::in_memory();
     let app_ctx = kxed_core::AppCtx::new(Default::default());
     let mesh = MeshClient::new(None, &app_ctx);
     let role = hub
-        .upsert_role(Some(&mesh), IamRole::new("admin", "Admin").with_permission("billing:*"))
+        .upsert_role(
+            Some(&mesh),
+            IamRole::new("admin", "Admin").with_permission("billing:*"),
+        )
         .await
         .unwrap();
     hub.assign_role_in_tenant(Some(&mesh), "42", "acme", &role.id)

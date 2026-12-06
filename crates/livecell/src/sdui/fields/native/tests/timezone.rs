@@ -15,7 +15,10 @@ fn datetime_picker_explicit_time_zone_round_trips_utc_and_local() {
     // 渲染：UTC 11:22:33Z 回显为上海 19:22:33，且根节点带 data-livecell-tz
     let html = render(json!({"scheduled_at": "2026-09-05T11:22:33Z"}), make());
     assert!(html.contains("value=\"2026-09-05T19:22:33\""), "{html}");
-    assert!(html.contains("data-livecell-tz=\"Asia/Shanghai\""), "{html}");
+    assert!(
+        html.contains("data-livecell-tz=\"Asia/Shanghai\""),
+        "{html}"
+    );
 
     // 用户编辑后 store 里是本地无时区串：重渲染不二次偏移
     let edited = render(json!({"scheduled_at": "2026-09-05T20:15:00"}), make());
@@ -41,7 +44,10 @@ fn date_picker_converts_day_level_and_skips_month_or_year_level() {
         DatePicker::make("biz_date").time_zone("Asia/Shanghai"),
     );
     assert!(html.contains("value=\"2026-09-06\""), "{html}");
-    assert!(html.contains("data-livecell-tz=\"Asia/Shanghai\""), "{html}");
+    assert!(
+        html.contains("data-livecell-tz=\"Asia/Shanghai\""),
+        "{html}"
+    );
 
     let day = DatePicker::make("biz_date").time_zone("Asia/Shanghai");
     let dehydrator = Dehydrator::new().field(&day);
@@ -192,7 +198,9 @@ async fn picker_follows_panel_viewer_timezone_and_updates_on_switch() {
         .expect("switch tz");
     assert!(
         test.html().contains("value=\"2026-09-05T07:22\"")
-            && test.html().contains("data-livecell-tz=\"America/New_York\""),
+            && test
+                .html()
+                .contains("data-livecell-tz=\"America/New_York\""),
         "{}",
         test.html()
     );
