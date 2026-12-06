@@ -6,6 +6,7 @@ use super::procedures::{
 };
 use super::{
     ActionTarget, EmbeddedRelation, ResourceAccess, ResourceAction, ResourceError, ResourceRoutes,
+    SecretRevealStore,
 };
 use crate::sdui::infolist::Infolist;
 use crate::sdui::schema::{Dehydrator, Schema, Validator};
@@ -26,15 +27,12 @@ use std::{fmt::Display, future::Future, str::FromStr};
 pub trait ResourceContract: Send + Sync + 'static {
     /// 一条记录的领域类型。渲染面只认 `serde_json::Value`，默认的 `record_value` 经 `Serialize` 投影。
     type Record: Serialize + DeserializeOwned + Send + 'static;
-
     /// 记录身份。`Display` 用来拼 URL，`FromStr` 用来从路由参数取回。
     type Id: Clone + Send + Sync + Display + FromStr + 'static;
-
     /// 四条地址：列表、新建、详情、编辑。默认由 `plural_label` 规整成路径，`Articles` 得到 `/articles`；嵌套在父记录下的关联资源或要固定地址的资源自己实现。
     fn routes() -> ResourceRoutes {
         ResourceRoutes::new(super::routes::slug(&Self::plural_label()))
     }
-
     /// 单数的稳定名字：默认路由、日志与不翻译的界面用它，页面显示的资源名取 `localized_label`。
     fn label() -> String;
     /// 复数的稳定名字，默认路由由它规整。默认与单数相同：kxed 不做词形变化。
@@ -103,15 +101,12 @@ pub trait ResourceContract: Send + Sync + 'static {
     }
     /// 新建与编辑共用的表单。要按操作分叉时读 `ClosureCtx::operation`，或分别覆盖 `create_form` / `edit_form`。
     fn form() -> Schema;
-    /// 新建页表单，默认委托 `form()`。
     fn create_form(&self) -> Schema {
         Self::form()
     }
-    /// 编辑页表单，默认委托 `form()`。
     fn edit_form(&self) -> Schema {
         Self::form()
     }
-
     /// 详情页下方的内嵌关联子表 Tab，默认空；`Panel::resource::<R>()` 构造 `ViewPage` 时自动挂载。
     fn embedded_relations(&self) -> Vec<EmbeddedRelation<Self::Id>> {
         Vec::new()
@@ -222,7 +217,6 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn has_global_search() -> bool {
         Self::procedures().is_some_and(|procedures| procedures.search.is_some())
     }
-
     /// `Panel::with_global_search` 顶栏搜索取数：在 `access(viewer, None)` 放行 `List` 后调用，按 `query.term()` 返回至多 `query.limit()` 条记录（租户与行级条件同 `list`），每条再经 `access` 核对 `View`；缺省 `Ok(None)` 不参与搜索。
     fn global_search(
         &self,
@@ -346,5 +340,9 @@ pub trait ResourceContract: Send + Sync + 'static {
         form: Value,
     ) -> impl Future<Output = Result<Value, ResourceError>> + Send {
         async move { Ok(form) }
+    }
+    /// 绑定当前操作者会话的一次性密文回显存储；`create` 或 `run_action` 写入后由页面首次渲染时原子取出并销毁。
+    fn secret_reveal(&self) -> Option<&SecretRevealStore> {
+        None
     }
 }

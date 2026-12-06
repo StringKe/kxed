@@ -162,6 +162,7 @@ kxed 明确不做以下类型的产品：
 | Fly 表格导出与导入 | 内置：资源声明 `ExportAction::make()` / `ImportAction::make()` 且授权通过时，自动挂载 `{list}/export`（上限 10000 行带 BOM CSV）与 `{list}/import`（上限 1000 行 / 2 MiB） | 仅适用于挂在 `FlyAccountPlugin::with_panels` 下的面板；超万行大表异步导出请写 [自定义动作](../crates/livecell/docs/FLY.md#自定义动作)，见 [导出与导入](../crates/livecell/docs/FLY.md#导出与导入) |
 | Fly 自助注册页 | 内置（默认关闭）：`FlyAccountPlugin::seaorm(..)?.with_registration()` 开启 `{base}/register`，与登录共用按源限流并自动轮换会话 | 自定义 JSON 注册调 `ctx.fly_accounts()?.register(..)` 并放行匿名路径；见 [自助注册](../crates/livecell/docs/FLY.md#自助注册) |
 | Fly 跨应用 SSO 与导航降级 | 内置：`FlySsoConfig`（`[fly.accounts.sso]`、`with_sso`）支持共享 Redis / SQL DB / AEAD Cookie-Session 跨应用登录漫游与 `login_url` + `next` 白名单跳转；`Panel::with_apps` + `AppLink` + `AppSwitcherMode`（`Auto`/`Menu`/`Panel`/`Launcher`）提供支持一级分类、二级折叠目录与即时搜索的侧栏多应用切换器；Livecell `data-livecell-navigate` 支持 `data-livecell-base` 边界放行及非片段响应自动整页降级 | 未开启 `sso.enabled` 或未配置 `with_apps` 时 100% 保持原隔离语义与零 DOM 变化；见 [跨应用统一登录态](../crates/livecell/docs/FLY-GUIDE.md#跨应用统一登录态sso) |
+| Fly 一次性密文回显 | 内置：`SecretRevealStore` + `OneTimeSecret` + `SecretReveal`（在 `ResourceContract::secret_reveal()` 挂载），按当前 `Viewer` 的 `(guard, subject, auth_session, tenant, impersonator)` 会话绑定、Take-Once 首次渲染即销毁 + 默认 60s（`DEFAULT_SECRET_TTL`）TTL 过期清理，`Debug` 输出 `[REDACTED]` 且 `Drop` 清零明文 | 业务在 `create` 或自定义 `ResourceAction` 签发 API Token / HMAC 密钥后调 `put(viewer, OneTimeSecret::new(...))`，页面自动渲染警示卡片与 `data-livecell-copy` 一键复制按钮；不进 `schema_state()`，绝不向其他会话或只读 viewer 泄露 |
 
 #### 配置、运维与测试
 

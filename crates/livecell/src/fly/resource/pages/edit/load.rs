@@ -54,7 +54,14 @@ impl<R: ResourceContract> EditPage<R> {
                 self.record = Value::Null;
                 self.form = FormState::new();
                 self.actions.clear();
+                self.revealed_secret = None;
                 self.error = Some(error);
+            } else if let Some(secret) = self
+                .resource
+                .secret_reveal()
+                .and_then(|store| store.take(viewer))
+            {
+                self.revealed_secret = Some(secret);
             }
         }
     }

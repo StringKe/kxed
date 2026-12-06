@@ -525,3 +525,10 @@ fly-iam-user-id = 用户 ID
 fly-iam-tenant-id = 租户 ID
 fly-iam-assigned-roles = 已分配角色
 fly-iam-roles-count = 角色数
+
+## 一次性密文回显
+
+fly-secret-reveal-title = 请立即复制此密钥
+fly-secret-reveal-warning = 仅展示一次，关闭或刷新后无法再次查看。
+fly-secret-reveal-copy = 复制密钥
+fly-secret-reveal-dismiss = 我已保存

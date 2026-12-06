@@ -5,10 +5,10 @@ use crate::fly::resource::actions::{PageHeader, RowDelete, RowLink};
 use crate::fly::resource::feedback::failure_view;
 use crate::fly::resource::{ResourceContract, ResourceOperation, ResourcePage};
 use crate::sdui::actions::Link;
-use crate::sdui::table::{LoadStatus, TableState, DEFAULT_PER_PAGE};
+use crate::sdui::table::{LoadStatus, SortDirection, TableSort, TableState, DEFAULT_PER_PAGE};
 use crate::sdui::{
     cell_text, Closure, ClosureCtx, Color, EmptyState, MessageArg, RouteSkeleton, Schema,
-    StatusView, Table, TableQuery, ViewState,
+    StatusView, Table, TableQuery, Text, ViewState,
 };
 
 /// 树形父字段与分页模式是服务端声明，随默认查询交给数据源，不经过 URL。
@@ -56,6 +56,41 @@ fn filtered(state: &TableState) -> bool {
 }
 
 impl<R: ResourceContract> ListPage<R> {
+    /// 表格查询的初始值，必须在 mount 之前设好：URL 上的筛选值按它回解形状。
+    pub fn defaults(mut self, defaults: TableQuery) -> Self {
+        self.base_defaults = tree_defaults::<R>(defaults);
+        let effective = merge_panel_defaults(self.base_defaults.clone(), &PanelDefaults::current());
+        self.table = self.table.with_defaults(effective);
+        self
+    }
+
+    pub fn default_sort(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
+        let sort = TableSort::new(column, direction);
+        self.base_defaults.set_sort(Some(sort.clone()));
+        self.table = self.table.default_sort(sort.column(), sort.direction());
+        self
+    }
+
+    /// 整份替换页头，默认的新建链接同时消失。
+    pub fn page(mut self, page: ResourcePage) -> Self {
+        self.page = page;
+        self.create_link = false;
+        self.default_title = false;
+        self.default_heading = false;
+        self
+    }
+
+    pub fn heading(mut self, heading: impl Into<Text>) -> Self {
+        self.copy.heading = Some(heading.into());
+        self.default_heading = false;
+        self
+    }
+
+    pub fn subheading(mut self, subheading: impl Into<Text>) -> Self {
+        self.copy.subheading = Some(subheading.into());
+        self
+    }
+
     pub fn record_target(mut self, target: RecordTarget) -> Self {
         self.record_target = target;
         self

@@ -16,16 +16,15 @@ use crate::fly::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::procedures as slots;
 use crate::fly::resource::{
-    actions::ActionState, records::ScopedRecords, ActionKind, ResourceAccess, ResourceContract,
-    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
+    actions::ActionState, prepend_secret_reveal, records::ScopedRecords, ActionKind, OneTimeSecret,
+    ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
+    ResourceRoutes,
 };
-use crate::sdui::table::{
-    FilterTabs, MemoryRecords, SortDirection, TableEvent, TableQuery, TableSort, TableState,
-};
+use crate::sdui::table::{FilterTabs, MemoryRecords, TableEvent, TableQuery, TableState};
 use crate::sdui::ProcedureRunner;
 use crate::sdui::{
     cell_text, ComponentEvent, EventCtx, Html, Language, LiveComponent, LiveResult, MountCtx,
-    RenderCtx, SchemaRender, Style, Text, Viewer,
+    RenderCtx, SchemaRender, Style, Viewer,
 };
 use futures_util::FutureExt;
 use std::collections::BTreeMap;
@@ -66,6 +65,7 @@ pub struct ListPage<R: ResourceContract> {
     trash: bool,
     header_widgets: header_widgets::HeaderWidgetsState<R>,
     tabs: FilterTabs,
+    revealed_secret: Option<OneTimeSecret>,
 }
 
 impl<R: ResourceContract> ListPage<R> {
@@ -105,41 +105,8 @@ impl<R: ResourceContract> ListPage<R> {
             trash: false,
             header_widgets: header_widgets::HeaderWidgetsState::default(),
             tabs: FilterTabs::new(),
+            revealed_secret: None,
         }
-    }
-
-    /// 表格查询的初始值，必须在 mount 之前设好：URL 上的筛选值按它回解形状。
-    pub fn defaults(mut self, defaults: TableQuery) -> Self {
-        self.base_defaults = tree_defaults::<R>(defaults);
-        let effective = merge_panel_defaults(self.base_defaults.clone(), &PanelDefaults::current());
-        self.table = self.table.with_defaults(effective);
-        self
-    }
-
-    pub fn default_sort(mut self, column: impl Into<String>, direction: SortDirection) -> Self {
-        let sort = TableSort::new(column, direction);
-        self.base_defaults.set_sort(Some(sort.clone()));
-        self.table = self.table.default_sort(sort.column(), sort.direction());
-        self
-    }
-
-    /// 整份替换页头，默认的新建链接同时消失。
-    pub fn page(mut self, page: ResourcePage) -> Self {
-        self.page = page;
-        self.create_link = false;
-        self.default_title = false;
-        self.default_heading = false;
-        self
-    }
-
-    pub fn heading(mut self, heading: impl Into<Text>) -> Self {
-        self.copy.heading = Some(heading.into());
-        self.default_heading = false;
-        self
-    }
-    pub fn subheading(mut self, subheading: impl Into<Text>) -> Self {
-        self.copy.subheading = Some(subheading.into());
-        self
     }
 
     pub fn resource(&self) -> &R {
@@ -157,6 +124,7 @@ impl<R: ResourceContract> ListPage<R> {
         self.actions.clear();
         self.table.set_source(Arc::new(MemoryRecords::new([])));
         self.header_widgets.clear();
+        self.revealed_secret = None;
         self.error = Some(error);
     }
 
@@ -297,6 +265,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             self.reject(error);
         } else {
             self.refresh_header_widgets(ctx.viewer()).await;
+            self.take_revealed_secret(ctx.viewer());
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -341,6 +310,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
         let body = self.render_with_header_widgets(ctx, ctx.render(self.body()));
+        let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.chrome().render(&ctx, body)
     }
 

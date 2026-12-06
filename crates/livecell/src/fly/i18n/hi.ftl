@@ -537,3 +537,10 @@ fly-iam-user-id = उपयोगकर्ता ID
 fly-iam-tenant-id = टेनेंट ID
 fly-iam-assigned-roles = सौंपी गई भूमिकाएं
 fly-iam-roles-count = भूमिकाएं
+
+## एक-बार गुप्त मान प्रदर्शन
+
+fly-secret-reveal-title = इस गुप्त मान को अभी कॉपी करें
+fly-secret-reveal-warning = केवल एक बार दिखाया जाता है। इस पृष्ठ को बंद करने या रीफ़्रेश करने के बाद आप इसे फिर से नहीं देख पाएंगे।
+fly-secret-reveal-copy = गुप्त मान कॉपी करें
+fly-secret-reveal-dismiss = मैंने इसे सहेज लिया है

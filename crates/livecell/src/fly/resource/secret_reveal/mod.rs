@@ -1,0 +1,286 @@
+//! 绑定当前操作者会话的一次性密文回显存储（Take-Once + 短 TTL 兜底）。
+//! 业务在 `create` 或自定义 `ResourceAction` 签发密文后写入，页面渲染前按同一 `Viewer` 原子取出并销毁。
+
+mod render;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use render::prepend_secret_reveal;
+pub use render::SecretReveal;
+
+use crate::sdui::Viewer;
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// 一次性密文未读取时的默认存活时间；超时后自动清理。
+pub const DEFAULT_SECRET_TTL: Duration = Duration::from_secs(60);
+
+/// 单个 `SecretRevealStore` 最多保留的待回显密文条目数，防止异常写入导致内存无限增长。
+pub const MAX_PENDING_SECRETS: usize = 1024;
+
+/// Fly Resource 页面关闭当前一次性密文回显卡片的内置动作名。
+pub const ACTION_DISMISS_SECRET: &str = "$resource.dismiss_secret";
+
+/// 绑定到当前操作者认证会话的隔离键。
+/// 必须同时具备非空 `subject` 与非空 `auth_session`，拒绝匿名与无会话只读 viewer。
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct SecretViewerKey {
+    guard: Option<Arc<str>>,
+    subject: Arc<str>,
+    auth_session: Arc<str>,
+    tenant: Option<Arc<str>>,
+    impersonator: Option<Arc<str>>,
+}
+
+impl SecretViewerKey {
+    fn from_viewer(viewer: &Viewer) -> Option<Self> {
+        let subject = viewer.subject().filter(|value| !value.is_empty())?;
+        let auth_session = viewer.auth_session().filter(|value| !value.is_empty())?;
+        Some(Self {
+            guard: viewer.guard().map(Arc::from),
+            subject: Arc::from(subject),
+            auth_session: Arc::from(auth_session),
+            tenant: viewer.tenant().map(Arc::from),
+            impersonator: viewer.impersonator().map(Arc::from),
+        })
+    }
+}
+
+impl fmt::Debug for SecretViewerKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SecretViewerKey")
+            .field("guard", &self.guard)
+            .field("subject", &self.subject)
+            .field("auth_session", &"[REDACTED]")
+            .field("tenant", &self.tenant)
+            .field("impersonator", &self.impersonator)
+            .finish()
+    }
+}
+
+/// 一次性回显的明文载荷与展示文案；自定义 `Debug` 输出 `[REDACTED]`，`Drop` 时清零明文缓冲区。
+#[derive(Clone, PartialEq, Eq)]
+pub struct OneTimeSecret {
+    secret: String,
+    title: Option<String>,
+    warning: Option<String>,
+    label: Option<String>,
+    copy_label: Option<String>,
+    dismiss_label: Option<String>,
+}
+
+impl OneTimeSecret {
+    /// 构造一次性密文载荷；文案均可选，缺省使用 Fly 三语内置安全提示。
+    pub fn new(secret: impl Into<String>) -> Self {
+        Self {
+            secret: secret.into(),
+            title: None,
+            warning: None,
+            label: None,
+            copy_label: None,
+            dismiss_label: None,
+        }
+    }
+
+    pub fn title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    pub fn warning(mut self, warning: impl Into<String>) -> Self {
+        self.warning = Some(warning.into());
+        self
+    }
+
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn copy_label(mut self, label: impl Into<String>) -> Self {
+        self.copy_label = Some(label.into());
+        self
+    }
+
+    pub fn dismiss_label(mut self, label: impl Into<String>) -> Self {
+        self.dismiss_label = Some(label.into());
+        self
+    }
+
+    /// 显式读取明文，仅供渲染回显卡片与一次性复制使用。
+    pub fn expose(&self) -> &str {
+        &self.secret
+    }
+
+    pub fn title_text(&self) -> Option<&str> {
+        self.title.as_deref()
+    }
+
+    pub fn warning_text(&self) -> Option<&str> {
+        self.warning.as_deref()
+    }
+
+    pub fn label_text(&self) -> Option<&str> {
+        self.label.as_deref()
+    }
+
+    pub fn copy_label_text(&self) -> Option<&str> {
+        self.copy_label.as_deref()
+    }
+
+    pub fn dismiss_label_text(&self) -> Option<&str> {
+        self.dismiss_label.as_deref()
+    }
+}
+
+impl fmt::Debug for OneTimeSecret {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("OneTimeSecret")
+            .field("title", &self.title)
+            .field("label", &self.label)
+            .field("secret", &"[REDACTED]")
+            .finish()
+    }
+}
+
+impl Drop for OneTimeSecret {
+    fn drop(&mut self) {
+        let mut bytes = std::mem::take(&mut self.secret).into_bytes();
+        bytes.fill(0);
+    }
+}
+
+struct StoredSecret {
+    secret: OneTimeSecret,
+    expires_at: Instant,
+}
+
+/// 进程内按操作者会话隔离的一次性密文存储（Take-Once + TTL 自动过期）。
+/// 可直接作为字段嵌入 `ResourceContract` 实现并在 `secret_reveal(&self)` 返回其引用。
+#[derive(Clone)]
+pub struct SecretRevealStore {
+    ttl: Duration,
+    entries: Arc<Mutex<HashMap<SecretViewerKey, StoredSecret>>>,
+}
+
+impl Default for SecretRevealStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SecretRevealStore {
+    /// 使用默认 60 秒 TTL 构造存储。
+    pub fn new() -> Self {
+        Self::with_ttl(DEFAULT_SECRET_TTL)
+    }
+
+    /// 使用自定义 TTL 构造存储；零时长会被收敛为至少 1 毫秒，避免所有写入立刻失效。
+    pub fn with_ttl(ttl: Duration) -> Self {
+        let ttl = if ttl.is_zero() {
+            Duration::from_millis(1)
+        } else {
+            ttl
+        };
+        Self {
+            ttl,
+            entries: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    pub fn ttl(&self) -> Duration {
+        self.ttl
+    }
+
+    /// 绑定当前操作者会话存入一次性密文；匿名、无 `auth_session` 或空密文直接拒绝并返回 `false`。
+    pub fn put(&self, viewer: &Viewer, secret: OneTimeSecret) -> bool {
+        self.put_at(viewer, secret, Instant::now())
+    }
+
+    /// 原子取出并销毁当前操作者会话的一次性密文；过期、二次读取或会话不匹配均返回 `None`。
+    pub fn take(&self, viewer: &Viewer) -> Option<OneTimeSecret> {
+        self.take_at(viewer, Instant::now())
+    }
+
+    /// 主动销毁当前操作者会话下尚未读取的密文。
+    pub fn clear(&self, viewer: &Viewer) {
+        if let Some(key) = SecretViewerKey::from_viewer(viewer) {
+            let mut entries = self.lock();
+            entries.remove(&key);
+        }
+    }
+
+    /// 清理过期条目后返回当前待读取条目数量。
+    pub fn len(&self) -> usize {
+        self.len_at(Instant::now())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub(crate) fn put_at(&self, viewer: &Viewer, secret: OneTimeSecret, now: Instant) -> bool {
+        if secret.expose().is_empty() {
+            return false;
+        }
+        let Some(key) = SecretViewerKey::from_viewer(viewer) else {
+            return false;
+        };
+        let mut entries = self.lock();
+        prune_expired(&mut entries, now);
+        if entries.len() >= MAX_PENDING_SECRETS && !entries.contains_key(&key) {
+            if let Some(oldest_key) = entries
+                .iter()
+                .min_by_key(|(_, stored)| stored.expires_at)
+                .map(|(candidate, _)| candidate.clone())
+            {
+                entries.remove(&oldest_key);
+            }
+        }
+        entries.insert(
+            key,
+            StoredSecret {
+                secret,
+                expires_at: now + self.ttl,
+            },
+        );
+        true
+    }
+
+    pub(crate) fn take_at(&self, viewer: &Viewer, now: Instant) -> Option<OneTimeSecret> {
+        let key = SecretViewerKey::from_viewer(viewer)?;
+        let mut entries = self.lock();
+        prune_expired(&mut entries, now);
+        entries.remove(&key).map(|stored| stored.secret)
+    }
+
+    pub(crate) fn len_at(&self, now: Instant) -> usize {
+        let mut entries = self.lock();
+        prune_expired(&mut entries, now);
+        entries.len()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<SecretViewerKey, StoredSecret>> {
+        self.entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+impl fmt::Debug for SecretRevealStore {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SecretRevealStore")
+            .field("ttl", &self.ttl)
+            .field("pending", &self.len())
+            .finish()
+    }
+}
+
+fn prune_expired(entries: &mut HashMap<SecretViewerKey, StoredSecret>, now: Instant) {
+    entries.retain(|_, stored| stored.expires_at > now);
+}

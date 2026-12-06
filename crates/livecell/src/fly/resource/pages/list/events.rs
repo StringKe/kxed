@@ -7,15 +7,26 @@ use crate::fly::resource::actions::ActionOutcome;
 use crate::fly::resource::feedback::notify_error;
 use crate::fly::resource::{
     ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation, ACTION_DELETE,
+    ACTION_DISMISS_SECRET,
 };
 use crate::sdui::{
     cell_text, ClosureCtx, ComponentEvent, ComponentOperation, EventCtx, LiveError, LiveResult,
-    RenderOperation,
+    RenderOperation, Viewer,
 };
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 impl<R: ResourceContract> ListPage<R> {
+    pub(super) fn take_revealed_secret(&mut self, viewer: &Viewer) {
+        if let Some(secret) = self
+            .resource
+            .secret_reveal()
+            .and_then(|store| store.take(viewer))
+        {
+            self.revealed_secret = Some(secret);
+        }
+    }
+
     /// 写入之后重新取数。删光或审批清空末页时表格回到上一页，地址随之改写，同时刷新标签角标计数。
     pub(super) async fn reload(&mut self, ctx: &mut EventCtx<'_>) {
         self.init_tabs(ctx.viewer());
@@ -74,6 +85,12 @@ impl<R: ResourceContract> ListPage<R> {
         event: &ComponentEvent,
         ctx: &mut EventCtx<'_>,
     ) -> LiveResult {
+        if matches!(event.operation, ComponentOperation::Call { .. })
+            && event.target == ACTION_DISMISS_SECRET
+        {
+            self.revealed_secret = None;
+            return Ok(());
+        }
         if self.trash {
             return self.trash_event(event, ctx).await;
         }
@@ -96,7 +113,12 @@ impl<R: ResourceContract> ListPage<R> {
             .await
         {
             match outcome {
-                ActionOutcome::Succeeded | ActionOutcome::BulkCallFailed => {
+                ActionOutcome::Succeeded => {
+                    self.reload(ctx).await;
+                    self.clear_bulk_selection(ctx);
+                    self.take_revealed_secret(ctx.viewer());
+                }
+                ActionOutcome::BulkCallFailed => {
                     self.reload(ctx).await;
                     self.clear_bulk_selection(ctx);
                 }

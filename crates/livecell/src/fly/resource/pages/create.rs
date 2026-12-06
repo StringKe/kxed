@@ -8,7 +8,8 @@ use crate::fly::resource::feedback::{back_link, failure_view, form_write_error, 
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
-    ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_SAVE,
+    prepend_secret_reveal, OneTimeSecret, ResourceContract, ResourceError, ResourceOperation,
+    ResourcePage, ResourceRoutes, ACTION_DISMISS_SECRET, ACTION_SAVE,
 };
 use crate::sdui::{Button, Color, FormState, Link, SchemaRender};
 use crate::sdui::{
@@ -41,6 +42,7 @@ pub struct CreatePage<R: ResourceContract> {
     actions: ActionState,
     error: Option<ResourceError>,
     form_error: Option<String>,
+    revealed_secret: Option<OneTimeSecret>,
 }
 
 impl<R: ResourceContract> CreatePage<R> {
@@ -65,6 +67,7 @@ impl<R: ResourceContract> CreatePage<R> {
             actions: ActionState::new(R::actions()),
             error: None,
             form_error: None,
+            revealed_secret: None,
         }
     }
 
@@ -219,7 +222,14 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             {
                 self.form = FormState::new();
                 self.actions.clear();
+                self.revealed_secret = None;
                 self.error = Some(error);
+            } else if let Some(secret) = self
+                .resource
+                .secret_reveal()
+                .and_then(|store| store.take(ctx.viewer()))
+            {
+                self.revealed_secret = Some(secret);
             }
         }
         super::mount_outcome(ctx, self.error.as_ref())
@@ -260,6 +270,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             Err(error) => {
                 self.form = FormState::new();
                 self.actions.clear();
+                self.revealed_secret = None;
                 self.error = Some(error);
                 return Ok(());
             }
@@ -281,6 +292,10 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             if success {
                 ctx.navigate(self.location());
             }
+            return Ok(());
+        }
+        if event.target == ACTION_DISMISS_SECRET {
+            self.revealed_secret = None;
             return Ok(());
         }
         if event.target != ACTION_SAVE {
@@ -314,6 +329,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 submit_any_step: false,
             },
         );
+        let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.actions
             .page(self.page.clone(), None, PageHeader::default())
             .render(&ctx, body)

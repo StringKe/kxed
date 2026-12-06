@@ -8,8 +8,8 @@ use crate::fly::resource::feedback::{back_link, failure_view, header_delete, not
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
-    ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
-    ResourceRoutes, ACTION_DELETE,
+    prepend_secret_reveal, OneTimeSecret, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_SECRET,
 };
 use crate::sdui::actions::Link;
 use crate::sdui::ProcedureRunner;
@@ -41,6 +41,7 @@ pub struct ViewPage<R: ResourceContract> {
     language: Language,
     pub(super) copyable: CopyableHeading,
     pub(super) relations: EmbeddedRelationsState<R::Id>,
+    revealed_secret: Option<OneTimeSecret>,
 }
 
 impl<R: ResourceContract> ViewPage<R> {
@@ -71,6 +72,7 @@ impl<R: ResourceContract> ViewPage<R> {
             language: Language::default(),
             copyable: CopyableHeading::default(),
             relations: EmbeddedRelationsState::default(),
+            revealed_secret: None,
         }
     }
 
@@ -89,7 +91,18 @@ impl<R: ResourceContract> ViewPage<R> {
         self.access = access;
         self.record = R::record_value(&record);
         self.id = Some(id);
+        self.take_revealed_secret(viewer);
         Ok(())
+    }
+
+    fn take_revealed_secret(&mut self, viewer: &Viewer) {
+        if let Some(secret) = self
+            .resource
+            .secret_reveal()
+            .and_then(|store| store.take(viewer))
+        {
+            self.revealed_secret = Some(secret);
+        }
     }
 
     fn fail(&mut self, error: ResourceError) {
@@ -97,6 +110,7 @@ impl<R: ResourceContract> ViewPage<R> {
         self.record = Value::Null;
         self.actions.clear();
         self.relations.clear();
+        self.revealed_secret = None;
         self.error = Some(error);
     }
 
@@ -290,6 +304,10 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             }
             return Ok(());
         }
+        if event.target == ACTION_DISMISS_SECRET {
+            self.revealed_secret = None;
+            return Ok(());
+        }
         if event.target == ACTION_DELETE && (params.is_empty() || self.relations.is_empty()) {
             self.delete(ctx).await;
             return Ok(());
@@ -311,6 +329,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         }
         let detail = ctx.render(R::detail(&self.record));
         let body = combine_detail_and_relations(detail, self.relations.render(ctx));
+        let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.chrome().render(&ctx, body)
     }
 

@@ -14,8 +14,9 @@ use crate::fly::resource::feedback::{back_link, failure_view, header_delete};
 use crate::fly::resource::{
     access::authorize,
     actions::{ActionState, PageHeader},
-    ResourceAccess, ResourceContract, ResourceError, ResourceOperation, ResourcePage,
-    ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
+    prepend_secret_reveal, OneTimeSecret, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_DISMISS_SECRET,
+    ACTION_SAVE,
 };
 use crate::sdui::{Button, Color, FormState, Link, SchemaRender};
 use crate::sdui::{
@@ -49,6 +50,7 @@ pub struct EditPage<R: ResourceContract> {
     refresh_pending: bool,
     /// `heading` 没有 ctx，页头按 mount 存下的语言取文案。
     language: Language,
+    revealed_secret: Option<OneTimeSecret>,
 }
 
 impl<R: ResourceContract> EditPage<R> {
@@ -81,6 +83,7 @@ impl<R: ResourceContract> EditPage<R> {
             form_error: None,
             refresh_pending: false,
             language: Language::default(),
+            revealed_secret: None,
         }
     }
 
@@ -264,6 +267,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 self.record = Value::Null;
                 self.form = FormState::new();
                 self.actions.clear();
+                self.revealed_secret = None;
                 self.error = Some(error);
                 return Ok(());
             }
@@ -291,6 +295,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         }
         match event.target.as_str() {
             ACTION_SAVE => self.save(ctx).await,
+            ACTION_DISMISS_SECRET => self.revealed_secret = None,
             submit::ACTION_RELOAD => self.reload_record(ctx).await,
             ACTION_DELETE => self.delete(ctx).await,
             target => return Err(LiveError::not_found(format!("unknown event {target}"))),
@@ -327,6 +332,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 submit_any_step: true,
             },
         );
+        let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.chrome().render(&ctx, body)
     }
 

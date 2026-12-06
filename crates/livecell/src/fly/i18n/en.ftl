@@ -537,3 +537,10 @@ fly-iam-user-id = User ID
 fly-iam-tenant-id = Tenant ID
 fly-iam-assigned-roles = Assigned Roles
 fly-iam-roles-count = Roles
+
+## One-time secret reveal
+
+fly-secret-reveal-title = Copy this secret now
+fly-secret-reveal-warning = Shown only once. You will not be able to see it again after closing or refreshing this page.
+fly-secret-reveal-copy = Copy secret
+fly-secret-reveal-dismiss = I have saved it

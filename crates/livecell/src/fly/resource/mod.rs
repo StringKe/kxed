@@ -12,6 +12,7 @@ mod pages;
 mod procedures;
 mod records;
 mod routes;
+mod secret_reveal;
 #[cfg(test)]
 pub(crate) mod tests;
 #[doc(hidden)]
@@ -39,6 +40,10 @@ pub(crate) use procedures::unsortable;
 pub use procedures::ResourceProcedures;
 pub(crate) use routes::return_to_list;
 pub use routes::ResourceRoutes;
+pub(crate) use secret_reveal::prepend_secret_reveal;
+pub use secret_reveal::{
+    OneTimeSecret, SecretReveal, SecretRevealStore, ACTION_DISMISS_SECRET, DEFAULT_SECRET_TTL,
+};
 pub use transfer::{
     CsvExportFormat, CsvImportFormat, ExportColumn, ExportFormat, ExportSession, ImportErrorRow,
     ImportFormat, TemplateColumn, TransferDownload, TransferFormats,

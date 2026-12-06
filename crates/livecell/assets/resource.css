@@ -108,3 +108,37 @@
   padding-top: var(--kxed-space-4);
   border-top: 1px solid var(--kxed-divider);
 }
+
+/* 一次性密文回显卡片：亮/暗主题均基于语义 token，保证前景与表面对比度满足 WCAG AA ≥ 4.5:1。 */
+.kxed-secret-reveal {
+  display: grid;
+  gap: var(--kxed-space-3);
+  border: 1px solid var(--kxed-warning);
+  border-radius: var(--kxed-radius-md);
+  padding: var(--kxed-space-4);
+  background: var(--kxed-warning-light);
+  color: var(--kxed-text);
+}
+
+.kxed-secret-reveal-label {
+  margin: 0;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-secret-reveal-value .kxed-code-pre {
+  border: 1px solid var(--kxed-divider);
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font-family: var(--kxed-font-mono);
+  user-select: all;
+}
+
+.kxed-secret-reveal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
