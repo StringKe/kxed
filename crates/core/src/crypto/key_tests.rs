@@ -137,3 +137,70 @@ proptest! {
         prop_assert_eq!(crypto.decrypt_string(&purpose, &fresh_ct).unwrap(), plaintext);
     }
 }
+
+#[test]
+fn app_ctx_exposes_app_key_and_keyring_with_secret_round_trip_and_rotation() {
+    let old_b64 = AppKey::generate_base64().unwrap();
+    let new_b64 = AppKey::generate_base64().unwrap();
+
+    // 未配置 app.key 时返回 app_key_missing。
+    let empty_repo = ConfigLoader::testing().load().unwrap();
+    let empty_ctx = context(empty_repo);
+    assert_eq!(
+        empty_ctx.app_key().unwrap_err().code(),
+        Some("app_key_missing")
+    );
+    assert_eq!(
+        empty_ctx.app_keyring().unwrap_err().code(),
+        Some("app_key_missing")
+    );
+
+    // 经 ConfigRepository 加载的主密钥与轮换旧密钥可通过 AppCtx 直接获取，并与 encrypt_secret/decrypt_secret 闭环配合。
+    let repo = ConfigLoader::testing()
+        .with_override("app.key", new_b64.as_str())
+        .unwrap()
+        .with_override("app.previous_keys", vec![old_b64.clone()])
+        .unwrap()
+        .load()
+        .unwrap();
+    let ctx = context(repo);
+
+    let primary = ctx.app_key().unwrap();
+    let keyring = ctx.app_keyring().unwrap();
+    assert_eq!(keyring.len(), 2);
+    assert!(!keyring.is_empty());
+    assert_eq!(keyring.previous().len(), 1);
+    assert_eq!(keyring.all().len(), 2);
+
+    let sealed_with_primary = super::encrypt_secret(&primary, "sk-live-secret").unwrap();
+    assert_eq!(
+        super::decrypt_secret(keyring.current(), &sealed_with_primary).unwrap(),
+        "sk-live-secret"
+    );
+    assert_eq!(
+        ctx.decrypt_secret(&sealed_with_primary).unwrap(),
+        "sk-live-secret"
+    );
+
+    let sealed_with_old = super::encrypt_secret(&keyring.previous()[0], "legacy-token").unwrap();
+    assert!(super::decrypt_secret(&primary, &sealed_with_old).is_err());
+    assert_eq!(
+        super::decrypt_secret(&keyring.previous()[0], &sealed_with_old).unwrap(),
+        "legacy-token"
+    );
+    assert_eq!(
+        ctx.decrypt_secret(&sealed_with_old).unwrap(),
+        "legacy-token"
+    );
+
+    // 启动时直接挂载到 AppState 的 AppKey / AppKeyRing 也可零配置查询读取。
+    let mounted_state = AppState::default();
+    mounted_state.insert("framework", primary.clone()).unwrap();
+    mounted_state.insert("framework", keyring.clone()).unwrap();
+    let mounted_ctx = AppCtx::new(mounted_state);
+    let mounted_key = mounted_ctx.app_key().unwrap();
+    let mounted_ring = mounted_ctx.app_keyring().unwrap();
+    assert_eq!(mounted_ring.len(), 2);
+    let ct = super::encrypt_secret(&mounted_key, "mounted-value").unwrap();
+    assert_eq!(mounted_ctx.decrypt_secret(&ct).unwrap(), "mounted-value");
+}

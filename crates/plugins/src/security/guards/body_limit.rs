@@ -1,12 +1,13 @@
 use super::Guard;
 use crate::security::{SecurityMetrics, SecurityRejectReason};
 use axum::body::Body;
-use axum::extract::Request;
+use axum::extract::{DefaultBodyLimit, Request};
 use axum::http::header::CONNECTION;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::BoxError;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
+use kxed_core::SitePolicy;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -30,10 +31,14 @@ impl Guard for BodyLimits {
     type Ctx = BodyLimitProbe;
 
     fn enter(&self, request: &mut Request) -> Result<BodyLimitProbe, Box<Response>> {
+        let max_bytes = SitePolicy::from_extensions(request.extensions())
+            .and_then(|policy| policy.security.max_body_bytes)
+            .unwrap_or(self.max_bytes);
+        DefaultBodyLimit::max(max_bytes).apply(request);
         let probe = BodyLimitProbe::default();
         let exceeded = probe.clone();
         let body = std::mem::take(request.body_mut());
-        *request.body_mut() = Body::new(Limited::new(body, self.max_bytes).map_err(
+        *request.body_mut() = Body::new(Limited::new(body, max_bytes).map_err(
             move |error: BoxError| {
                 if error.is::<LengthLimitError>() {
                     exceeded.0.store(true, Ordering::Release);

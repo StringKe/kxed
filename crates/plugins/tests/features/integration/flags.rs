@@ -186,3 +186,45 @@ async fn a_full_override_table_refuses_new_scopes_but_rewrites_existing_rows() {
     drop((features, connection));
     running.shutdown().await.unwrap();
 }
+
+/// 内存快照同步读无需 async/block_on：初始反映声明放量，写操作后立即可见变化，scope 级覆盖不影响全局同步读，未知开关返回 false。
+#[tokio::test]
+async fn sync_snapshot_reflects_initial_defaults_writes_and_unknown_flags() {
+    let db = sqlite();
+    let mut running = serving(&db.url).boot().await.unwrap();
+    let features = running.app().features().unwrap();
+    let snapshot = features.snapshot();
+
+    // 初始快照：launched=all -> true，dark=none -> false，beta=10% -> false，未知 -> false。
+    assert!(features.is_enabled_sync("launched"));
+    assert!(!features.is_enabled_sync("dark"));
+    assert!(!features.is_enabled_sync("beta"));
+    assert!(!features.is_enabled_sync("unknown_flag"));
+    assert!(snapshot.is_enabled_sync("launched"));
+    assert!(!snapshot.is_enabled_sync("dark"));
+
+    // 仅写 scope 覆盖不改变全局同步读结果。
+    features.enable("dark", Some("user:7")).await.unwrap();
+    assert!(!features.is_enabled_sync("dark"));
+    assert!(!snapshot.is_enabled_sync("dark"));
+
+    // 写全局覆盖后同步读立即可见变化。
+    features.enable("dark", None).await.unwrap();
+    assert!(features.is_enabled_sync("dark"));
+    assert!(snapshot.is_enabled_sync("dark"));
+
+    features.disable("launched", None).await.unwrap();
+    assert!(!features.is_enabled_sync("launched"));
+    assert!(!snapshot.is_enabled_sync("launched"));
+
+    // reset 全局覆盖后立即回退到声明的默认放量。
+    features.reset("dark", None).await.unwrap();
+    features.reset("launched", None).await.unwrap();
+    assert!(!features.is_enabled_sync("dark"));
+    assert!(features.is_enabled_sync("launched"));
+    assert!(!snapshot.is_enabled_sync("dark"));
+    assert!(snapshot.is_enabled_sync("launched"));
+
+    drop((features, snapshot));
+    running.shutdown().await.unwrap();
+}

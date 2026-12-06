@@ -1,5 +1,5 @@
 use super::cipher::Crypto;
-use super::key::{mac_matches, AppKey, Keyring, MacInput};
+use super::key::{mac_matches, AppKey, AppKeyRing, MacInput};
 use super::scoped_cookies::ScopedCookies;
 use super::signer::unix_now;
 use super::slug::format_cookie_name;
@@ -29,7 +29,7 @@ const EXPIRY_BYTES: usize = 8;
 #[derive(Clone)]
 pub struct Cookies {
     jar: Arc<RequestJar>,
-    keys: Option<Keyring>,
+    keys: Option<AppKeyRing>,
     secure: bool,
     prefix: Option<Arc<str>>,
 }
@@ -139,7 +139,7 @@ fn live(expires: u64, now: u64) -> bool {
 }
 
 /// `base64url(MAC).到期 unix 秒.原值`，MAC 覆盖名字、到期时刻与原值。
-pub(super) fn signed_value(keys: &Keyring, name: &str, value: &str, expires: u64) -> String {
+pub(super) fn signed_value(keys: &AppKeyRing, name: &str, value: &str, expires: u64) -> String {
     let mac = cookie_mac(keys.current(), name, expires, value);
     format!(
         "{}.{expires}.{value}",
@@ -148,7 +148,7 @@ pub(super) fn signed_value(keys: &Keyring, name: &str, value: &str, expires: u64
 }
 
 /// `raw` 是客户端带回的 cookie 值；签名对不上任何一把已配置的密钥或已过期时返回 `None`。
-pub(super) fn verified_value(keys: &Keyring, name: &str, raw: &str, now: u64) -> Option<String> {
+pub(super) fn verified_value(keys: &AppKeyRing, name: &str, raw: &str, now: u64) -> Option<String> {
     let (mac, rest) = raw.split_once('.')?;
     let (expires, value) = rest.split_once('.')?;
     if expires.is_empty() || !expires.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -158,13 +158,14 @@ pub(super) fn verified_value(keys: &Keyring, name: &str, raw: &str, now: u64) ->
     let mac = URL_SAFE_NO_PAD.decode(mac).ok()?;
     let signed = keys
         .all()
+        .iter()
         .any(|key| mac_matches(&cookie_mac(key, name, expires, value), &mac));
     (signed && live(expires, now)).then(|| value.to_owned())
 }
 
 /// 明文是 8 字节大端到期时刻加原值，到期时刻随原值一起受认证加密保护。
 pub(super) fn sealed_value(
-    keys: &Keyring,
+    keys: &AppKeyRing,
     name: &str,
     value: &str,
     expires: u64,
@@ -175,7 +176,7 @@ pub(super) fn sealed_value(
 }
 
 /// `raw` 是客户端带回的 cookie 值；解不开、已过期或明文不是 UTF-8 时返回 `None`。
-pub(super) fn opened_value(keys: &Keyring, name: &str, raw: &str, now: u64) -> Option<String> {
+pub(super) fn opened_value(keys: &AppKeyRing, name: &str, raw: &str, now: u64) -> Option<String> {
     let plaintext = Crypto::from_keyring(keys.clone())
         .open(raw, &private_context(name))
         .ok()?;

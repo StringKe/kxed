@@ -3,7 +3,7 @@
 
 use super::cipher::{MAX_CIPHERTEXT_BYTES, SEALED_OVERHEAD};
 use super::cookies::{opened_value, sealed_value, signed_value, verified_value};
-use super::key::Keyring;
+use super::key::AppKeyRing;
 use super::{AppKey, Crypto, Signer, Webhook, WebhookScheme, WEBHOOK_TOLERANCE};
 use axum::http::{HeaderMap, HeaderValue};
 use std::time::Duration;
@@ -78,7 +78,7 @@ fn ciphertext((purpose, token): (&str, &str)) -> bool {
 const FUZZ_NOW: u64 = 1_800_000_000;
 
 fn private_cookie((name, raw): (&str, &str)) -> bool {
-    let keys = Keyring::new(key(), None);
+    let keys = AppKeyRing::new(key(), None);
     let Some(value) = opened_value(&keys, name, raw, FUZZ_NOW) else {
         return false;
     };
@@ -88,7 +88,7 @@ fn private_cookie((name, raw): (&str, &str)) -> bool {
 }
 
 fn signed_cookie((name, raw): (&str, &str)) -> bool {
-    let keys = Keyring::new(key(), None);
+    let keys = AppKeyRing::new(key(), None);
     let Some(value) = verified_value(&keys, name, raw, FUZZ_NOW) else {
         return false;
     };
@@ -106,7 +106,7 @@ fn prefixed(prefix: u8, parts: &[&str]) -> Vec<u8> {
 /// 合法种子：每个解码面各一个能通过校验的输入，签名 URL 另有一条带同名参数的，再有长度正好到上限的密文，最后一个是超过上限一个字符、在解码前被拒的密文。
 pub fn seeds() -> Vec<Vec<u8>> {
     let signer = Signer::new(key());
-    let keys = Keyring::new(key(), None);
+    let keys = AppKeyRing::new(key(), None);
     let century = Duration::from_secs(100 * 365 * 24 * 3_600);
     let token = signer
         .sign_token(

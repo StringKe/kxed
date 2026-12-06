@@ -36,7 +36,7 @@ mod tests;
 pub use cipher::{Crypto, CryptoError};
 pub use config::AppConfig;
 pub use cookies::{Cookie, CookieFuture, CookieLayer, CookieService, Cookies, SameSite};
-pub use key::{is_weak_key_bytes, AppKey, AppKeyError, MIN_APP_KEY_BYTES};
+pub use key::{is_weak_key_bytes, AppKey, AppKeyError, AppKeyRing, MIN_APP_KEY_BYTES};
 pub use layer::{require_signature, RequireSignature, RequireSignatureLayer};
 pub use scoped_cookies::ScopedCookies;
 pub use secret::{
@@ -59,21 +59,27 @@ use crate::{AppCtx, AppErr};
 use std::sync::Arc;
 
 #[track_caller]
-pub(crate) fn crypto_of(ctx: &AppCtx) -> Result<Crypto, AppErr> {
-    let config = app_config(ctx)?;
-    match config.keyring() {
-        Some(keys) => Ok(Crypto::from_keyring(keys)),
-        None => Err(key_missing()),
+pub(crate) fn keyring_of(ctx: &AppCtx) -> Result<AppKeyRing, AppErr> {
+    if let Some(keyring) = ctx.state::<AppKeyRing>() {
+        return Ok((*keyring).clone());
     }
+    let config = app_config(ctx)?;
+    config.keyring().ok_or_else(key_missing)
+}
+
+#[track_caller]
+pub(crate) fn crypto_of(ctx: &AppCtx) -> Result<Crypto, AppErr> {
+    Ok(Crypto::from_keyring(keyring_of(ctx)?))
 }
 
 #[track_caller]
 pub(crate) fn signer_of(ctx: &AppCtx) -> Result<Signer, AppErr> {
-    let config = app_config(ctx)?;
-    match config.keyring() {
-        Some(keys) => Ok(Signer::from_keyring(keys, config.url())),
-        None => Err(key_missing()),
-    }
+    let keys = keyring_of(ctx)?;
+    let url = app_config(ctx).ok();
+    Ok(Signer::from_keyring(
+        keys,
+        url.as_deref().and_then(AppConfig::url),
+    ))
 }
 
 pub(crate) fn webhook_of<S: WebhookSource>(ctx: &AppCtx) -> Result<Webhook, AppErr> {

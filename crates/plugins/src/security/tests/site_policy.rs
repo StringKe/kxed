@@ -177,3 +177,94 @@ async fn csrf_synchronizer_token_detects_registered_session_plugin() {
 
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn body_limit_honors_site_policy_override_without_relaxing_global_default() {
+    use axum::body::Bytes;
+    use axum::http::header::CONTENT_LENGTH;
+
+    const GLOBAL_LIMIT: usize = 2 * 1024 * 1024;
+    const UPLOAD_LIMIT: usize = 4 * 1024 * 1024;
+    const OVER_GLOBAL: usize = GLOBAL_LIMIT + 64 * 1024;
+
+    let routes = Router::new()
+        .route(
+            "/admin/save",
+            post(|body: Bytes| async move { body.len().to_string() }),
+        )
+        .route(
+            "/upload/media",
+            post(|body: Bytes| async move { body.len().to_string() }),
+        );
+    let mut app = secured(repository(&[]), routes, None).await;
+    let metrics = app.manager.app_state().get::<SecurityMetrics>().unwrap();
+
+    let make_post = |uri: &str, len: usize, policy: Option<SitePolicy>| {
+        let mut req = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header(HOST, HOST_NAME)
+            .header(CONTENT_LENGTH, len.to_string())
+            .body(Body::from(vec![b'x'; len]))
+            .unwrap();
+        if let Some(policy) = policy {
+            req.extensions_mut().insert(Arc::new(policy));
+        }
+        req
+    };
+
+    // 未命中 SitePolicy 的 /admin 路由保持全局 2 MiB 上限：超限被 413 拦截。
+    let admin_over = app
+        .http
+        .clone()
+        .oneshot(make_post("/admin/save", OVER_GLOBAL, None))
+        .await
+        .unwrap();
+    assert_eq!(admin_over.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 1);
+
+    // 命中 SitePolicy::with_max_body_bytes(4 MiB) 的上传路由放行超 2 MiB 的请求体。
+    let upload_policy = SitePolicy::new().with_max_body_bytes(UPLOAD_LIMIT);
+    let upload_ok = app
+        .http
+        .clone()
+        .oneshot(make_post(
+            "/upload/media",
+            OVER_GLOBAL,
+            Some(upload_policy.clone()),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(upload_ok.status(), StatusCode::OK);
+    assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 1);
+
+    // 上传路由自身超过 4 MiB 时仍按覆写上限拦截。
+    let upload_over = app
+        .http
+        .clone()
+        .oneshot(make_post(
+            "/upload/media",
+            UPLOAD_LIMIT + 1,
+            Some(upload_policy),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(upload_over.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 2);
+
+    // 未命中覆写的路由不受影响，依旧按全局 2 MiB 拦截。
+    let admin_still_limited = app
+        .http
+        .clone()
+        .oneshot(make_post(
+            "/admin/save",
+            OVER_GLOBAL,
+            Some(SitePolicy::new()),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(admin_still_limited.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(metrics.reject_total(SecurityRejectReason::BodyLimit), 3);
+
+    app.manager.shutdown().await.unwrap();
+}

@@ -33,22 +33,73 @@ pub(crate) struct DeclaredFeature {
     pub(crate) meta: FeatureMeta,
 }
 
+/// 线程安全的全局功能开关内存快照句柄，供同步钩子（如 `.with_strict_origin_check(move || snapshot.is_enabled_sync("..."))`）无阻塞读取。
+/// 在代码声明、插件启动、后台写操作（`enable`/`disable`/`reset`）与定时刷新时自动同步更新。
+#[derive(Clone, Debug, Default)]
+pub struct FeatureSnapshot {
+    global: Arc<RwLock<HashMap<String, bool>>>,
+}
+
+impl FeatureSnapshot {
+    /// 零阻塞读取已声明开关的当前全局生效态（`全局覆盖 -> 声明放量`；未声明开关返回 `false`）。
+    pub fn is_enabled_sync(&self, name: &str) -> bool {
+        self.global
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(name)
+            .copied()
+            .unwrap_or(false)
+    }
+
+    pub(crate) fn seed(&self, name: &str, enabled: bool) {
+        self.global
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(name.to_owned(), enabled);
+    }
+
+    pub(crate) fn replace(&self, next: HashMap<String, bool>) {
+        *self.global.write().unwrap_or_else(PoisonError::into_inner) = next;
+    }
+}
+
 /// `ctx.features()?` 返回的句柄。结论按「这个 scope 的覆盖 -> 全局覆盖 -> 声明的放量」依次取第一个有的；覆盖读自本进程最近一次重读的快照，服务进程每 `features.refresh_interval` 重读一次。
 pub struct Features {
     declared: HashMap<Arc<str>, DeclaredFeature>,
     store: FeatureStore,
     snapshot: RwLock<Option<Arc<Overrides>>>,
+    global_snapshot: FeatureSnapshot,
     reload: Mutex<()>,
 }
 
 impl Features {
-    pub(crate) fn new(declared: HashMap<Arc<str>, DeclaredFeature>, store: FeatureStore) -> Self {
+    pub(crate) fn new(
+        declared: HashMap<Arc<str>, DeclaredFeature>,
+        store: FeatureStore,
+        global_snapshot: FeatureSnapshot,
+    ) -> Self {
+        let initial = declared
+            .iter()
+            .map(|(name, entry)| (name.to_string(), entry.rollout.admits(name, None)))
+            .collect();
+        global_snapshot.replace(initial);
         Self {
             declared,
             store,
             snapshot: RwLock::new(None),
+            global_snapshot,
             reload: Mutex::new(()),
         }
+    }
+
+    /// 零阻塞读取已声明开关的当前全局生效态（`全局覆盖 -> 声明放量`；未声明开关返回 `false`），供同步钩子直接调用无需 `block_on`。
+    pub fn is_enabled_sync(&self, name: &str) -> bool {
+        self.global_snapshot.is_enabled_sync(name)
+    }
+
+    /// 返回与当前 [`Features`] 共享同一份全局内存快照的轻量克隆句柄。
+    pub fn snapshot(&self) -> FeatureSnapshot {
+        self.global_snapshot.clone()
     }
 
     /// `feature` 对 `scope` 是否打开。`scope` 是应用选定的放量对象，如 `user:42` 或 `tenant:acme`，1 到 `MAX_SCOPE_BYTES` 字节；同一个 scope 在全部进程上得到同一结论。
@@ -132,10 +183,21 @@ impl Features {
     pub(crate) async fn refresh(&self) -> Result<(), FeaturesError> {
         let _serial = self.reload.lock().await;
         let overrides = Overrides::from_rows(self.store.load().await?);
+        let global_states = self
+            .declared
+            .iter()
+            .map(|(name, entry)| {
+                let active = overrides
+                    .resolve(name, None)
+                    .unwrap_or_else(|| entry.rollout.admits(name, None));
+                (name.to_string(), active)
+            })
+            .collect();
         *self
             .snapshot
             .write()
             .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(overrides));
+        self.global_snapshot.replace(global_states);
         Ok(())
     }
 
@@ -251,38 +313,5 @@ pub(crate) fn check_name(name: &str) -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{check_name, check_scope, Overrides};
-    use crate::features::store::OverrideRow;
-
-    fn row(feature: &str, scope: &str, active: bool) -> OverrideRow {
-        OverrideRow {
-            feature: feature.to_owned(),
-            scope: scope.to_owned(),
-            active,
-        }
-    }
-
-    #[test]
-    fn a_scope_override_beats_the_global_one() {
-        let overrides =
-            Overrides::from_rows(vec![row("beta", "", true), row("beta", "user:7", false)]);
-        assert_eq!(overrides.resolve("beta", Some("user:7")), Some(false));
-        assert_eq!(overrides.resolve("beta", Some("user:8")), Some(true));
-        assert_eq!(overrides.resolve("beta", None), Some(true));
-        assert_eq!(overrides.resolve("other", Some("user:7")), None);
-    }
-
-    #[test]
-    fn names_and_scopes_are_bounded() {
-        assert!(check_name("billing-v2").is_ok());
-        assert!(check_name(&"a".repeat(64)).is_ok());
-        for bad in ["", "Billing", "billing v2", "billing/v2", &"a".repeat(65)] {
-            assert!(check_name(bad).is_err(), "{bad}");
-        }
-        assert!(check_scope("user:7").is_ok());
-        assert!(check_scope(&format!("{}:{}", "g".repeat(64), "s".repeat(256))).is_ok());
-        assert!(check_scope("").is_err());
-        assert!(check_scope(&"s".repeat(322)).is_err());
-    }
-}
+#[path = "handle_tests.rs"]
+mod handle_tests;

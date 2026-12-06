@@ -117,7 +117,15 @@ impl App {
         let custom_plugins = std::mem::take(&mut self.plugins);
         let mut plugins = PluginManager::new();
         plugins.hold_app_guard(app_guard)?;
+        let app_keyring = repository
+            .config::<kxed_core::crypto::AppConfig>()
+            .ok()
+            .and_then(|app| app.keyring());
         plugins.provide_framework_state(repository)?;
+        if let Some(keyring) = app_keyring {
+            plugins.provide_framework_state(keyring.current().clone())?;
+            plugins.provide_framework_state(keyring)?;
+        }
         plugins.provide_framework_state(kxed_core::WsRoutes::default())?;
         plugins.provide_framework_state(kxed_core::command::StatSections::default())?;
         let management_routes = kxed_core::ManagementRoutes::default();

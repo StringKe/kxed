@@ -1,6 +1,8 @@
 use crate::features::handle::{check_name, DeclaredFeature};
 use crate::features::store::{FeatureStore, FeaturesTables, FeaturesWriteLock};
-use crate::features::{FeatureMeta, FeatureRollout, Features, FeaturesConfig, FeaturesError};
+use crate::features::{
+    FeatureMeta, FeatureRollout, FeatureSnapshot, Features, FeaturesConfig, FeaturesError,
+};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::seaorm::sea_orm_migration::MigrationTrait;
 use crate::seaorm::SeaOrmPlugin;
@@ -20,11 +22,17 @@ use std::time::Duration;
 pub struct FeaturesPlugin {
     features: Vec<(String, FeatureRollout, FeatureMeta)>,
     audit_log: bool,
+    global_snapshot: FeatureSnapshot,
 }
 
 impl FeaturesPlugin {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 返回可在插件装配阶段传给同步钩子的全局开关快照句柄；启动、写操作与定时刷新时自动更新同一份底层快照。
+    pub fn snapshot(&self) -> FeatureSnapshot {
+        self.global_snapshot.clone()
     }
 
     /// `enable`、`disable` 与删到行的 `reset` 在同一事务里写一条 `audit::record`（entity `kxed_features`），记开关名与 scope；表由应用 Migrator 里的 `audit::history_migrations()` 建，服务进程启动时读不到这张表就启动失败。
@@ -48,7 +56,10 @@ impl FeaturesPlugin {
         rollout: FeatureRollout,
         meta: FeatureMeta,
     ) -> Self {
-        self.features.push((name.into(), rollout, meta));
+        let name = name.into();
+        self.global_snapshot
+            .seed(&name, rollout.admits(&name, None));
+        self.features.push((name, rollout, meta));
         self
     }
 
@@ -116,7 +127,7 @@ impl Plugin for FeaturesPlugin {
             })
             .collect();
         let store = FeatureStore::new(db.clone(), self.audit_log);
-        let features = ctx.provide(Features::new(declared, store))?;
+        let features = ctx.provide(Features::new(declared, store, self.global_snapshot.clone()))?;
         // 命令进程不自动迁移，`migrate up` 自己就要先启动全部 plugin：缺表与首次读表只在服务进程进行。
         if CommandProcess::is_active(&ctx.app_state()) {
             return Ok(());

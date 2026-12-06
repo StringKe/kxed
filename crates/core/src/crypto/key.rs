@@ -117,24 +117,45 @@ impl fmt::Debug for AppKey {
     }
 }
 
-/// 当前密钥在前，`app.previous_keys` 按配置顺序在后；只用第一把签发，全部用来验证。
+/// 应用密钥环：当前主密钥（`app.key`）在前，`app.previous_keys` 按配置顺序在后；
+/// 只用第一把签发/加密，全部用来验证/解密以支持无停机密钥轮换。
 #[derive(Clone, Debug)]
-pub(super) struct Keyring(Arc<[AppKey]>);
+pub struct AppKeyRing(Arc<[AppKey]>);
 
-impl Keyring {
-    pub(super) fn new(current: AppKey, previous: impl IntoIterator<Item = AppKey>) -> Self {
+impl AppKeyRing {
+    /// 以当前主密钥与轮换前旧密钥列表构造密钥环。
+    pub fn new(current: AppKey, previous: impl IntoIterator<Item = AppKey>) -> Self {
         Self(std::iter::once(current).chain(previous).collect())
     }
 
-    pub(super) fn current(&self) -> &AppKey {
+    /// 当前生效的主密钥（对应 `app.key`）。
+    pub fn current(&self) -> &AppKey {
         &self.0[0]
     }
 
-    pub(super) fn all(&self) -> impl Iterator<Item = &AppKey> {
-        self.0.iter()
+    /// 轮换保留的旧密钥切片（对应 `app.previous_keys`，按配置顺序排列）。
+    pub fn previous(&self) -> &[AppKey] {
+        &self.0[1..]
     }
 
-    pub(super) fn with_previous(&self, previous: AppKey) -> Self {
+    /// 全部密钥切片：当前主密钥在前，轮换旧密钥在后。
+    pub fn all(&self) -> &[AppKey] {
+        &self.0
+    }
+
+    /// 密钥环中密钥总数（至少为 1）。
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// 是否为空（经 [`Self::new`] 构造的密钥环始终非空）。
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// 追加一把只用于解密/验签的轮换前旧密钥并返回新的密钥环。
+    #[must_use]
+    pub fn with_previous(&self, previous: AppKey) -> Self {
         Self(
             self.0
                 .iter()

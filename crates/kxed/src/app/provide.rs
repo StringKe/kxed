@@ -179,9 +179,11 @@ fn provided_type<T: 'static>() -> ProvidedType {
 }
 
 /// 与 `start` 里 `provide_framework_state` 注入的、应用能写出类型的 state 保持一致。
-fn framework_states() -> [ProvidedType; 8] {
+fn framework_states() -> [ProvidedType; 10] {
     [
         provided_type::<ConfigRepository>(),
+        provided_type::<kxed_core::crypto::AppKey>(),
+        provided_type::<kxed_core::crypto::AppKeyRing>(),
         provided_type::<kxed_core::WsRoutes>(),
         provided_type::<kxed_core::command::StatSections>(),
         provided_type::<kxed_core::ManagementRoutes>(),

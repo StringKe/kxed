@@ -1,7 +1,7 @@
 //! kernel 自己的扩展 trait：全部上下文共用的 [`AppCtxAccess`] 与取应用密钥句柄的 [`AppCtxCrypto`]。
 
 use crate::access::{Decision, Grants};
-use crate::crypto::{Crypto, Signer, Webhook, WebhookSource};
+use crate::crypto::{AppKey, AppKeyRing, Crypto, Signer, Webhook, WebhookSource};
 use crate::{AppCtx, AppErr, CallFailure, ConfigError, ConfigSection, HttpDrainSignal, Identity};
 use std::future::Future;
 use std::sync::Arc;
@@ -184,6 +184,12 @@ where
 /// 任何上下文都能取 [`Crypto`] 与 [`Signer`]；facade prelude 匿名引入。
 /// `app.key` 未配置时返回 500、code `app_key_missing`，不退化成明文或不签名。
 pub trait AppCtxCrypto {
+    /// 读取当前生效的应用主密钥（`app.key`）。
+    fn app_key(&self) -> Result<AppKey, AppErr>;
+
+    /// 读取应用密钥环（`app.key` 与 `app.previous_keys`）。
+    fn app_keyring(&self) -> Result<AppKeyRing, AppErr>;
+
     fn crypto(&self) -> Result<Crypto, AppErr>;
 
     fn signer(&self) -> Result<Signer, AppErr>;
@@ -208,6 +214,16 @@ impl<C> AppCtxCrypto for C
 where
     C: AsRef<AppCtx> + ?Sized,
 {
+    #[track_caller]
+    fn app_key(&self) -> Result<AppKey, AppErr> {
+        self.as_ref().app_key()
+    }
+
+    #[track_caller]
+    fn app_keyring(&self) -> Result<AppKeyRing, AppErr> {
+        self.as_ref().app_keyring()
+    }
+
     #[track_caller]
     fn crypto(&self) -> Result<Crypto, AppErr> {
         crate::crypto::crypto_of(self.as_ref())

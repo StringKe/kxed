@@ -8,6 +8,7 @@ mod tests;
 pub use crate::ctx::AppCtxAccess;
 pub use after_response::AfterWork;
 
+use crate::crypto::{AppKey, AppKeyRing};
 use crate::handler::AppErr;
 use crate::plugin::AppState;
 use crate::{
@@ -180,6 +181,25 @@ impl AppCtx {
     /// 本进程选定的配置环境（`KXED_ENV`），例如 `local`、`test`、`production`。
     pub fn environment(&self) -> std::result::Result<String, ConfigError> {
         Ok(self.repository()?.environment().to_owned())
+    }
+
+    /// 读取当前生效的应用主密钥（`app.key`）：优先取启动时挂载到 `AppState` 的 `AppKey`，
+    /// 未单独挂载时从 `AppConfig` 解析；未配置 `app.key` 返回 500、code `app_key_missing`。
+    /// 配合 `kxed::crypto::{encrypt_secret, decrypt_secret}` 或 `ctx.encrypt_secret*` / `ctx.decrypt_secret*` 使用。
+    #[track_caller]
+    pub fn app_key(&self) -> Result<AppKey, AppErr> {
+        if let Some(key) = self.state::<AppKey>() {
+            return Ok((*key).clone());
+        }
+        Ok(self.app_keyring()?.current().clone())
+    }
+
+    /// 读取应用密钥环（当前 `app.key` 在前、`app.previous_keys` 按配置顺序在后）：
+    /// 优先取启动时挂载到 `AppState` 的 `AppKeyRing`，未单独挂载时从 `AppConfig` 解析；
+    /// 未配置 `app.key` 返回 500、code `app_key_missing`。
+    #[track_caller]
+    pub fn app_keyring(&self) -> Result<AppKeyRing, AppErr> {
+        crate::crypto::keyring_of(self)
     }
 
     fn repository(&self) -> std::result::Result<Arc<ConfigRepository>, ConfigError> {

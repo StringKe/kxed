@@ -1,4 +1,4 @@
-use super::key::{AppKey, Keyring};
+use super::key::{AppKey, AppKeyRing};
 use super::slug::{
     format_cookie_name, format_prefixed_name, is_valid_app_slug, slugify_app_name,
     MAX_APP_NAME_BYTES, MAX_APP_SLUG_BYTES,
@@ -143,9 +143,10 @@ impl AppConfig {
         self.key.iter().chain(&self.previous_keys)
     }
 
-    pub(super) fn keyring(&self) -> Option<Keyring> {
+    /// 构造应用密钥环（当前 `app.key` 在前、`app.previous_keys` 在后）；未配置 `app.key` 时返回 `None`。
+    pub fn keyring(&self) -> Option<AppKeyRing> {
         let current = self.key.clone()?;
-        Some(Keyring::new(current, self.previous_keys.iter().cloned()))
+        Some(AppKeyRing::new(current, self.previous_keys.iter().cloned()))
     }
 }
 

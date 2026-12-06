@@ -3,6 +3,7 @@
 pub use kxed_plugins::features::FeaturesPage;
 pub use kxed_plugins::features::{
     require_feature, AppCtxFeatures, FeatureMeta, FeatureRollout, FeatureScopeOverride,
-    FeatureSummary, Features, FeaturesConfig, FeaturesError, FeaturesPlugin, RequireFeature,
-    RequireFeatureService, FEATURES_TABLE, MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES, MAX_SCOPE_BYTES,
+    FeatureSnapshot, FeatureSummary, Features, FeaturesConfig, FeaturesError, FeaturesPlugin,
+    RequireFeature, RequireFeatureService, FEATURES_TABLE, MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES,
+    MAX_SCOPE_BYTES,
 };

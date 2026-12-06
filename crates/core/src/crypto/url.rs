@@ -116,6 +116,7 @@ impl Signer {
         if !self
             .keys
             .all()
+            .iter()
             .any(|key| mac_matches(&url_mac_sorted(key, path, &pairs), &provided))
         {
             return Err(SignatureError::Invalid);

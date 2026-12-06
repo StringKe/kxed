@@ -1,4 +1,4 @@
-use super::key::{mac_matches, AppKey, Keyring, MacInput};
+use super::key::{mac_matches, AppKey, AppKeyRing, MacInput};
 use crate::{AppErr, CallFailure, FailureClass};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -17,7 +17,7 @@ pub(super) const MAX_TOKEN_BYTES: usize = 16_384;
 /// 当前 `app.key` 签发，`app.previous_keys` 里的轮换前密钥签发的仍可验证。
 #[derive(Clone, Debug)]
 pub struct Signer {
-    pub(super) keys: Keyring,
+    pub(super) keys: AppKeyRing,
     pub(super) base_url: Option<Arc<str>>,
 }
 
@@ -78,7 +78,7 @@ impl From<SignatureError> for AppErr {
 impl Signer {
     pub fn new(key: AppKey) -> Self {
         Self {
-            keys: Keyring::new(key, None),
+            keys: AppKeyRing::new(key, None),
             base_url: None,
         }
     }
@@ -102,7 +102,7 @@ impl Signer {
         }
     }
 
-    pub(super) fn from_keyring(keys: Keyring, base_url: Option<&str>) -> Self {
+    pub(super) fn from_keyring(keys: AppKeyRing, base_url: Option<&str>) -> Self {
         Self {
             keys,
             base_url: base_url.map(Arc::from),
@@ -158,6 +158,7 @@ impl Signer {
         if !self
             .keys
             .all()
+            .iter()
             .any(|key| mac_matches(&token_mac(key, purpose, &body), &mac))
         {
             return Err(SignatureError::Invalid);

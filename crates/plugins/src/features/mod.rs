@@ -37,7 +37,8 @@ pub use error::FeaturesError;
 #[cfg_attr(docsrs, doc(cfg(all(feature = "features", feature = "livecell-fly"))))]
 pub use fly::FeaturesPage;
 pub use handle::{
-    FeatureScopeOverride, FeatureSummary, Features, MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES,
+    FeatureScopeOverride, FeatureSnapshot, FeatureSummary, Features, MAX_FEATURE_NAME_BYTES,
+    MAX_SCOPE_BYTES,
 };
 pub use layer::{require_feature, RequireFeature, RequireFeatureService};
 pub use meta::FeatureMeta;

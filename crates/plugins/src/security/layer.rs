@@ -12,7 +12,6 @@ use crate::security::rate::ClientKey;
 use crate::security::route_rate::{RouteLimits, RouteRate};
 use crate::security::{CspPreset, SecurityConfig, SecurityMetrics, TrustedProxyPolicy};
 use axum::body::Body;
-use axum::extract::DefaultBodyLimit;
 use axum::http::header::REFERRER_POLICY;
 use axum::http::{HeaderName, HeaderValue, Method};
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
@@ -125,7 +124,6 @@ pub(crate) fn build_transform(
         .option_layer(shared)
         .option_layer(governor)
         .option_layer(routes.map(|limits| GuardLayer::new(RouteRate(limits))))
-        .layer(DefaultBodyLimit::max(prepared.body_limit))
         .layer(GuardLayer::new(BodyLimits {
             max_bytes: prepared.body_limit,
             metrics: guard_metrics(),

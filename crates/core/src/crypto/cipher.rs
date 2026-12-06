@@ -1,4 +1,4 @@
-use super::key::{AppKey, Keyring, KEY_ID_BYTES};
+use super::key::{AppKey, AppKeyRing, KEY_ID_BYTES};
 use crate::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use aes_gcm::aead::{Aead, Payload};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -21,7 +21,7 @@ pub(super) const MAX_CIPHERTEXT_BYTES: usize = 65_536;
 /// 只用当前 `app.key` 加密；解密按密钥编号在当前与 `app.previous_keys` 中找，轮换期间轮换前密文仍可读。
 #[derive(Clone, Debug)]
 pub struct Crypto {
-    keys: Keyring,
+    keys: AppKeyRing,
 }
 
 /// 解密失败不区分密钥不对与内容被改，调用方不能据此试探密钥。
@@ -94,7 +94,7 @@ impl From<CryptoError> for AppErr {
 impl Crypto {
     pub fn new(key: AppKey) -> Self {
         Self {
-            keys: Keyring::new(key, None),
+            keys: AppKeyRing::new(key, None),
         }
     }
 
@@ -106,7 +106,7 @@ impl Crypto {
         }
     }
 
-    pub(super) fn from_keyring(keys: Keyring) -> Self {
+    pub(super) fn from_keyring(keys: AppKeyRing) -> Self {
         Self { keys }
     }
 
@@ -234,6 +234,7 @@ impl Crypto {
         // 4 字节编号可能撞车，编号相同的密钥逐把尝试。
         self.keys
             .all()
+            .iter()
             .filter(|key| key.id()[..] == header[1..])
             .find_map(|key| {
                 key.cipher()

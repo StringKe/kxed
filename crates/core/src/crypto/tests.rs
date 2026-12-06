@@ -1,5 +1,5 @@
 use super::cookies::{sealed_value, signed_value};
-use super::key::Keyring;
+use super::key::AppKeyRing;
 use super::*;
 use crate::plugin::AppState;
 use crate::{AppErrCode, ConfigLoader, RequestContext, StatusCode};
@@ -178,7 +178,7 @@ async fn signed_and_private_values_carry_their_expiry() {
     let state = state(Some(1));
     let raw: [u8; MIN_APP_KEY_BYTES] =
         std::array::from_fn(|i| 1u8.wrapping_add((i as u8).wrapping_mul(37)) ^ (i as u8));
-    let keys = Keyring::new(AppKey::from_bytes(&raw).unwrap(), None);
+    let keys = AppKeyRing::new(AppKey::from_bytes(&raw).unwrap(), None);
     let now = super::signer::unix_now();
     let expired = format!(
         "uid={}; cart={}",
