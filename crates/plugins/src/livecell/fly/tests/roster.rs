@@ -151,6 +151,13 @@ impl AccountAdmin for Roster {
     async fn find_tenant(&self, _: &str) -> Result<Option<AccountTenant>, AccountError> {
         Ok(None)
     }
+    async fn list_tenants(
+        &self,
+        _: Option<&str>,
+        _: u64,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        Ok(Vec::new())
+    }
     fn min_password_chars(&self) -> usize {
         12
     }
@@ -189,7 +196,7 @@ impl AccountAdmin for Roster {
     ) -> Result<Vec<AccountRecord>, AccountError> {
         Err(UNSUPPORTED)
     }
-    async fn list_members(
+    async fn list_members_in_tenant(
         &self,
         _: &str,
         _: Option<i64>,
@@ -211,10 +218,10 @@ impl AccountAdmin for Roster {
     async fn delete_user(&self, _: i64) -> Result<(), AccountError> {
         Err(UNSUPPORTED)
     }
-    async fn add_member(&self, _: i64, _: &str, _: &str) -> Result<bool, AccountError> {
+    async fn add_member_in_tenant(&self, _: i64, _: &str, _: &str) -> Result<bool, AccountError> {
         Err(UNSUPPORTED)
     }
-    async fn update_member(
+    async fn update_member_in_tenant(
         &self,
         _: i64,
         _: &str,
@@ -223,7 +230,7 @@ impl AccountAdmin for Roster {
     ) -> Result<(), AccountError> {
         Err(UNSUPPORTED)
     }
-    async fn remove_member(
+    async fn remove_member_in_tenant(
         &self,
         _: i64,
         _: &str,
@@ -231,7 +238,7 @@ impl AccountAdmin for Roster {
     ) -> Result<(), AccountError> {
         Err(UNSUPPORTED)
     }
-    async fn find_role(&self, _: i64, _: &str) -> Result<Option<String>, AccountError> {
+    async fn find_role_in_tenant(&self, _: i64, _: &str) -> Result<Option<String>, AccountError> {
         Ok(None)
     }
     async fn import_totp(&self, _: i64, _: &[u8]) -> Result<(), AccountError> {

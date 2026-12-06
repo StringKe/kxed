@@ -13,7 +13,7 @@ async fn allow_none(_: Viewer) -> Result<Option<String>, ResourceError> {
 #[test]
 fn empty_operator_roles_are_rejected() {
     let app = AppCtx::new(AppState::default());
-    let err = FeaturesPage::new(app, Operators::new("ops", Vec::<String>::new()), allow_none);
+    let err = FeaturesPage::new(app, Operators::in_tenant("ops", Vec::<String>::new()), allow_none);
     assert!(err.is_err());
 }
 
@@ -152,7 +152,7 @@ mod integration {
         let (mut running, db) = setup().await;
         let page = FeaturesPage::new(
             running.app().clone(),
-            Operators::new("ops", ["operator"]),
+            Operators::in_tenant("ops", ["operator"]),
             role_of,
         )
         .unwrap();
@@ -300,7 +300,7 @@ mod integration {
         let mut running = harness.boot().await.unwrap();
         let page = FeaturesPage::new(
             running.app().clone(),
-            Operators::new("ops", ["operator"]),
+            Operators::in_tenant("ops", ["operator"]),
             role_of,
         )
         .unwrap()

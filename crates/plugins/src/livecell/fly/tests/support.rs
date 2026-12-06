@@ -1,6 +1,6 @@
 use super::service::Directory;
 use crate::auth::{AuthObserver, AuthPlugin, AuthStore, MemoryAuthStore};
-use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
+use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Tenancy};
 use crate::session::{Session, SessionPlugin};
 use axum::{
     body::Body,
@@ -46,8 +46,15 @@ impl Fixture {
 
     pub async fn single_tenant() -> Self {
         let store = Arc::new(MemoryAuthStore::new(256).unwrap());
-        let harness = PluginHarness::new().config_override("fly.accounts.single_tenant", true);
-        Self::assemble(store, LivecellPlugin::new(), harness, |auth| auth, |fly| fly).await
+        let harness = PluginHarness::new().config_override("fly.accounts.tenancy", "single");
+        Self::assemble(
+            store,
+            LivecellPlugin::new(),
+            harness,
+            |auth| auth,
+            |fly| fly.with_tenancy(Tenancy::Single),
+        )
+        .await
     }
 
     pub async fn with_auth_capacity(capacity: usize) -> Self {
@@ -142,7 +149,9 @@ impl Fixture {
                     .with_store(store, accounts.clone())
                     .with_sessions(),
             ))
-            .plugin(fly(FlyAccountPlugin::new(accounts.clone())))
+            .plugin(fly(
+                FlyAccountPlugin::new(accounts.clone()).with_tenancy(Tenancy::Multi),
+            ))
             .plugin(livecell)
             .boot_http(
                 Router::new()

@@ -54,14 +54,14 @@ impl Command for MemberAdd {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let admin = accounts.command_admin()?;
         admin.require_tenant(&self.tenant).await?;
-        let before = admin.find_role(user.id, &self.tenant).await?;
+        let before = admin.find_role_in_tenant(user.id, &self.tenant).await?;
         let added = match before {
-            None => admin.add_member(user.id, &self.tenant, &self.role).await?,
+            None => admin.add_member_in_tenant(user.id, &self.tenant, &self.role).await?,
             Some(_) => false,
         };
         // 输出回读到的角色：已有成员与并发的另一条命令都可能让它不是这次请求的那个。
         let role = admin
-            .find_role(user.id, &self.tenant)
+            .find_role_in_tenant(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         if role != self.role {
@@ -100,8 +100,8 @@ async fn change(
     let guard = ManagerGuard::keep(&managers).unwrap_or(ManagerGuard::ALLOW_NONE);
     let admin = accounts.command_admin()?.with_manager_guard(guard);
     let changed = match role {
-        Some(role) => admin.update_member(user.id, tenant, role).await,
-        None => admin.remove_member(user.id, tenant).await,
+        Some(role) => admin.update_member_in_tenant(user.id, tenant, role).await,
+        None => admin.remove_member_in_tenant(user.id, tenant).await,
     };
     match changed {
         Ok(()) => Ok(()),
@@ -145,7 +145,7 @@ impl Command for MemberUpdate {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
         let before = accounts
             .command_admin()?
-            .find_role(user.id, &self.tenant)
+            .find_role_in_tenant(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         let updated = before != self.role;
@@ -187,7 +187,7 @@ impl Command for MemberRemove {
         let accounts = accounts(ctx)?;
         let role = accounts
             .command_admin()?
-            .find_role(user.id, &self.tenant)
+            .find_role_in_tenant(user.id, &self.tenant)
             .await?;
         role.map(drop)
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))
@@ -237,7 +237,7 @@ impl Command for MemberList {
         let accounts = accounts(ctx)?;
         let admin = accounts.command_admin()?;
         admin.require_tenant(&self.tenant).await?;
-        let read = admin.list_members(&self.tenant, self.after, self.limit as u64 + 1);
+        let read = admin.list_members_in_tenant(&self.tenant, self.after, self.limit as u64 + 1);
         let (page, more) = page_of(read.await?, self.limit);
         let next = page
             .last()
@@ -277,7 +277,7 @@ impl Command for MemberShow {
         let accounts = accounts(ctx)?;
         let role = accounts
             .command_admin()?
-            .find_role(user.id, &self.tenant)
+            .find_role_in_tenant(user.id, &self.tenant)
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         Ok(Record::new()

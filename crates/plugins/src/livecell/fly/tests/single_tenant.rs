@@ -1,22 +1,22 @@
-//! 单租户/单组织模式测试：覆盖配置开关、唯一租户自动隐藏、显式 `single_tenant = true` 隐藏（顶栏、账户页、登录/两步挑战/切换页与无状态 SSO Cookie 签发顺序）以及多租户保持显示。
+//! 单租户/单组织模式测试：覆盖 `Tenancy` 配置默认 `Single`、唯一租户自动隐藏、`Tenancy::Single` 隐藏（顶栏、账户页、403 无权页、登录/两步挑战/切换页与无状态 SSO Cookie 签发顺序）、启动自动初始化默认组织与 `TenantsResource` 解耦。
 
 use super::support::Fixture;
-use crate::livecell::FlyAccountConfig;
+use crate::livecell::{FlyAccountConfig, Tenancy};
 use axum::http::StatusCode;
 use kxed_core::ConfigSection;
 use kxed_livecell::fly::PanelAccess;
 
 #[test]
-fn single_tenant_config_defaults_false_and_accepts_true() {
+fn tenancy_config_defaults_single_and_accepts_multi() {
     let default: FlyAccountConfig = serde_json::from_value(FlyAccountConfig::defaults()).unwrap();
-    assert!(!default.single_tenant);
+    assert_eq!(default.tenancy, Tenancy::Single);
     default.validate().unwrap();
 
-    let mut enabled_json = FlyAccountConfig::defaults();
-    enabled_json["single_tenant"] = serde_json::json!(true);
-    let enabled: FlyAccountConfig = serde_json::from_value(enabled_json).unwrap();
-    assert!(enabled.single_tenant);
-    enabled.validate().unwrap();
+    let mut multi_json = FlyAccountConfig::defaults();
+    multi_json["tenancy"] = serde_json::json!("multi");
+    let multi: FlyAccountConfig = serde_json::from_value(multi_json).unwrap();
+    assert_eq!(multi.tenancy, Tenancy::Multi);
+    multi.validate().unwrap();
 }
 
 #[tokio::test]
@@ -92,10 +92,25 @@ async fn explicit_single_tenant_hides_tenant_ui_even_with_multiple_tenants() {
         assert!(!profile.html.contains("Current tenant:"), "{url}: {}", profile.html);
     }
 
-    // 直接访问租户切换确认页不弹出确认表单，直接重定向回后台。
+    // 直接访问租户切换确认页不弹出确认表单，直接重定向回后台；手造 POST /account/tenant 被拒绝（403）。
     let switch = fixture.browser.get("/account/tenant?tenant=gamma").await;
     assert_eq!(switch.status, StatusCode::SEE_OTHER);
     assert_eq!(switch.location.as_deref(), Some("/t/alpha/work"));
+    let profile = fixture.browser.get("/account/profile").await;
+    let post_switch = fixture
+        .browser
+        .post("/account/tenant", &profile.csrf(), &[("tenant", "gamma")])
+        .await;
+    assert_eq!(post_switch.status, StatusCode::FORBIDDEN);
+
+    // 403 无权页在 Tenancy::Single 模式下彻底隐藏「切换租户」出口按钮。
+    let forbidden = fixture.browser.open("/t/gamma/work").await;
+    assert_eq!(forbidden.status, StatusCode::FORBIDDEN, "{}", forbidden.html);
+    assert!(
+        !forbidden.html.contains("switch tenant") && !forbidden.html.contains("/account/profile"),
+        "{}",
+        forbidden.html
+    );
     fixture.running.shutdown().await.unwrap();
 }
 
@@ -206,7 +221,6 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
         .config_override("app.key", app_key.as_str())
         .config_override("database.url", db_url.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .config_override("fly.accounts.single_tenant", true)
         .config_override("session.cookie.secure", false)
         .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("sso.single")))
         .plugin(fly)
@@ -226,9 +240,10 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
         .await
         .unwrap();
     admin.create_tenant("alpha", "Alpha").await.unwrap();
-    admin.create_tenant("default", "Default").await.unwrap();
-    admin.add_member(user, "alpha", "viewer").await.unwrap();
-    admin.add_member(user, "default", "admin").await.unwrap();
+    // Tenancy::Single 启动已自动确保 "default" 组织存在，无需手写 create_tenant("default", ...)。
+    assert!(admin.find_tenant("default").await.unwrap().is_some());
+    admin.add_member_in_tenant(user, "alpha", "viewer").await.unwrap();
+    admin.add_member(user, "admin").await.unwrap();
 
     let next = utf8_percent_encode("https://spoke.example.com/admin/work", NON_ALPHANUMERIC);
     let (s, cookies, _, html) = send(
@@ -270,15 +285,15 @@ async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
 
 #[cfg(feature = "livecell-fly-seaorm")]
 #[tokio::test]
-async fn single_tenant_users_resource_hides_and_rejects_provision_tenant() {
+async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tenant() {
     use super::seaorm::{Migrator, PASSWORD, TOTP_KEY};
     use super::sso::b64_key;
-    use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
+    use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Tenancy};
     use crate::seaorm::{MigrationLock, SeaOrmPlugin};
     use axum::Router;
     use kxed_core::testing::PluginHarness;
     use kxed_livecell::fly::account::{NewAccount, Operators, TenantRole, TenantRoles};
-    use kxed_livecell::fly::{ActionTarget, ResourceContract, ResourceErrorKind};
+    use kxed_livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
     use kxed_livecell::Viewer;
     use serde_json::json;
     use tempfile::NamedTempFile;
@@ -288,20 +303,20 @@ async fn single_tenant_users_resource_hides_and_rejects_provision_tenant() {
         const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
     }
 
-    async fn boot_users(single_tenant: bool) -> (kxed_core::testing::RunningPluginHarness, i64) {
+    async fn boot_app(tenancy: Tenancy) -> (kxed_core::testing::RunningPluginHarness, i64) {
         let db = NamedTempFile::new().unwrap();
         let db_url = format!("sqlite://{}?mode=rwc", db.path().display());
-        let app_key = b64_key(if single_tenant { 81 } else { 82 });
+        let app_key = b64_key(if tenancy.is_single() { 81 } else { 82 });
         let fly = FlyAccountPlugin::seaorm("/account", "/admin")
             .unwrap()
+            .with_tenancy(tenancy)
             .with_roles::<AppRoles>()
-            .with_operators(Operators::new("default", ["operator"]));
+            .with_operators(Operators::new(["operator"]));
         let running = PluginHarness::new()
             .config_override("app.slug", "users_single_test")
             .config_override("app.key", app_key.as_str())
             .config_override("database.url", db_url.as_str())
             .config_override("fly.accounts.totp_key", TOTP_KEY)
-            .config_override("fly.accounts.single_tenant", single_tenant)
             .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("users.single")))
             .plugin(fly)
             .plugin(LivecellPlugin::new())
@@ -318,16 +333,21 @@ async fn single_tenant_users_resource_hides_and_rejects_provision_tenant() {
             })
             .await
             .unwrap();
-        admin.create_tenant("default", "Default").await.unwrap();
-        admin.add_member(ops, "default", "operator").await.unwrap();
+        if tenancy.is_multi() {
+            admin.ensure_default_tenant().await.unwrap();
+        } else {
+            assert!(admin.find_tenant("default").await.unwrap().is_some());
+        }
+        admin.add_member(ops, "operator").await.unwrap();
         std::mem::forget(db);
         (running, ops)
     }
 
-    // 1. single_tenant = true：FlyAccounts::users_resource 自动隐藏并拒绝 provision_tenant。
-    let (mut run_single, ops_single) = boot_users(true).await;
+    // 1. Tenancy::Single：UsersResource 无 provision_tenant，TenantsResource 自动隐藏并拒绝。
+    let (mut run_single, ops_single) = boot_app(Tenancy::Single).await;
     let accounts_single = run_single.state::<FlyAccounts>().unwrap();
     let users_single = accounts_single.users_resource::<AppRoles>().unwrap();
+    let tenants_single = accounts_single.tenants_resource::<AppRoles>().unwrap();
     let viewer_single = Viewer::authenticated(ops_single.to_string())
         .with_guard("user")
         .with_tenant("default");
@@ -335,37 +355,36 @@ async fn single_tenant_users_resource_hides_and_rejects_provision_tenant() {
         .authorize_action(&viewer_single, "provision_tenant", None)
         .await
         .unwrap());
-    let err = users_single
-        .run_action(
+    let access_single = tenants_single.access(&viewer_single, None).await.unwrap();
+    assert!(!access_single.allows(ResourceOperation::List));
+    assert!(!access_single.allows(ResourceOperation::Create));
+    let err = tenants_single
+        .create(
             &viewer_single,
-            "provision_tenant",
-            &ActionTarget::Page,
-            &json!({"tenant_id": "newco", "tenant_name": "NewCo", "username": "ops"}),
+            &json!({"id": "newco", "name": "NewCo", "username": "ops"}),
         )
         .await
         .unwrap_err();
     assert_eq!(err.kind(), ResourceErrorKind::Denied);
     run_single.shutdown().await.unwrap();
 
-    // 2. single_tenant = false：FlyAccounts::users_resource 正常允许 provision_tenant。
-    let (mut run_multi, ops_multi) = boot_users(false).await;
+    // 2. Tenancy::Multi：TenantsResource 正常允许列表与开通租户。
+    let (mut run_multi, ops_multi) = boot_app(Tenancy::Multi).await;
     let accounts_multi = run_multi.state::<FlyAccounts>().unwrap();
-    let users_multi = accounts_multi.users_resource::<AppRoles>().unwrap();
+    let tenants_multi = accounts_multi.tenants_resource::<AppRoles>().unwrap();
     let viewer_multi = Viewer::authenticated(ops_multi.to_string())
         .with_guard("user")
         .with_tenant("default");
-    assert!(users_multi
-        .authorize_action(&viewer_multi, "provision_tenant", None)
-        .await
-        .unwrap());
-    users_multi
-        .run_action(
+    let access_multi = tenants_multi.access(&viewer_multi, None).await.unwrap();
+    assert!(access_multi.allows(ResourceOperation::List));
+    assert!(access_multi.allows(ResourceOperation::Create));
+    let id = tenants_multi
+        .create(
             &viewer_multi,
-            "provision_tenant",
-            &ActionTarget::Page,
-            &json!({"tenant_id": "newco", "tenant_name": "NewCo", "username": "ops"}),
+            &json!({"id": "newco", "name": "NewCo", "username": "ops"}),
         )
         .await
         .unwrap();
+    assert_eq!(id, "newco");
     run_multi.shutdown().await.unwrap();
 }

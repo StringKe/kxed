@@ -190,6 +190,14 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::find_tenant(self, id).await
     }
 
+    async fn list_tenants(
+        &self,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        Self::list_tenants(self, after, limit).await
+    }
+
     fn min_password_chars(&self) -> usize {
         MIN_PASSWORD_CHARS
     }
@@ -234,13 +242,13 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::list_users_by_prefix(self, prefix, after, limit).await
     }
 
-    async fn list_members(
+    async fn list_members_in_tenant(
         &self,
         tenant: &str,
         after: Option<i64>,
         limit: u64,
     ) -> Result<Vec<MemberRecord>, AccountError> {
-        Self::list_members(self, tenant, after, limit).await
+        Self::list_members_in_tenant(self, tenant, after, limit).await
     }
 
     async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {
@@ -255,31 +263,40 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::delete_user(self, user).await
     }
 
-    async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<bool, AccountError> {
-        Self::add_member(self, user, tenant, role).await
+    async fn add_member_in_tenant(
+        &self,
+        user: i64,
+        tenant: &str,
+        role: &str,
+    ) -> Result<bool, AccountError> {
+        Self::add_member_in_tenant(self, user, tenant, role).await
     }
 
-    async fn update_member(
+    async fn update_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
         role: &str,
         manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        Self::update_member(self, user, tenant, role, manager_guard).await
+        Self::update_member_in_tenant(self, user, tenant, role, manager_guard).await
     }
 
-    async fn remove_member(
+    async fn remove_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
         manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        Self::remove_member(self, user, tenant, manager_guard).await
+        Self::remove_member_in_tenant(self, user, tenant, manager_guard).await
     }
 
-    async fn find_role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
-        Self::find_role(self, user, tenant).await
+    async fn find_role_in_tenant(
+        &self,
+        user: i64,
+        tenant: &str,
+    ) -> Result<Option<String>, AccountError> {
+        Self::find_role_in_tenant(self, user, tenant).await
     }
 
     async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AccountError> {

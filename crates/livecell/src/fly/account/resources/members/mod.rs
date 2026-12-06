@@ -98,7 +98,7 @@ impl<R: TenantRoles> MembersResource<R> {
 
     async fn lookup(&self, tenant: &str, id: i64) -> Result<Option<MemberRecord>, ResourceError> {
         let admin = self.accounts.admin()?;
-        let Some(role) = admin.find_role(id, tenant).await? else {
+        let Some(role) = admin.find_role_in_tenant(id, tenant).await? else {
             return Ok(None);
         };
         let account = admin.find_by_id(id).await?;
@@ -139,8 +139,8 @@ impl<R: TenantRoles> MembersResource<R> {
         let guard = guard.with_actor(FlyActor::trusted_unchecked(scope.actor), R::ROLES);
         let admin = self.accounts.admin()?;
         let changed = match role {
-            Some(role) => admin.update_member(id, &scope.tenant, role, guard).await,
-            None => admin.remove_member(id, &scope.tenant, guard).await,
+            Some(role) => admin.update_member_in_tenant(id, &scope.tenant, role, guard).await,
+            None => admin.remove_member_in_tenant(id, &scope.tenant, guard).await,
         };
         self.members.forget(&(scope.tenant.clone(), id));
         changed.map_err(|error| match error {
@@ -243,7 +243,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         let rows = self
             .accounts
             .admin()?
-            .list_members(&scope.tenant, after(query)?, limit)
+            .list_members_in_tenant(&scope.tenant, after(query)?, limit)
             .await?;
         let rows = rows
             .into_iter()
@@ -274,7 +274,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
                 ResourceError::builtin(ResourceErrorKind::NotFound, "fly-members-unknown-user");
             return Err(unknown.on_field("username"));
         };
-        let added = admin.add_member(user, &scope.tenant, &role).await;
+        let added = admin.add_member_in_tenant(user, &scope.tenant, &role).await;
         self.members.forget(&(scope.tenant.clone(), user));
         if added.map_err(|error| input_failure(error, "role"))? {
             let (tenant, role) = (Some(scope.tenant.as_str()), Some(role.as_str()));

@@ -43,7 +43,7 @@ pub(super) fn users_page_recording(
     shared: &SharedAccountService,
     revoked: Arc<Mutex<Vec<i64>>>,
 ) -> UsersResource<Roles> {
-    let operators = Operators::new(OPERATIONS, [OPERATOR]);
+    let operators = Operators::in_tenant(OPERATIONS, [OPERATOR]);
     let revoke = move |user| {
         revoked.lock().unwrap().push(user);
         std::future::ready(())
@@ -62,13 +62,13 @@ pub(super) async fn grant_role(
     tenant: &str,
     role: &str,
 ) {
-    let changed = accounts.update_member(user, tenant, role, ManagerGuard::ALLOW_NONE);
+    let changed = accounts.update_member_in_tenant(user, tenant, role, ManagerGuard::ALLOW_NONE);
     assert_eq!(changed.await, Ok(()));
 }
 
 /// 把账户加进运维租户当运维，返回它在运维租户里的 viewer。
 pub(super) async fn operator(accounts: &SeaOrmAccountService, id: i64) -> Viewer {
-    accounts.add_member(id, OPERATIONS, OPERATOR).await.unwrap();
+    accounts.add_member_in_tenant(id, OPERATIONS, OPERATOR).await.unwrap();
     member_of(id, OPERATIONS)
 }
 
@@ -186,7 +186,7 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         .await
         .unwrap();
     assert_eq!(
-        accounts.find_role(bob, "acme").await.unwrap().as_deref(),
+        accounts.find_role_in_tenant(bob, "acme").await.unwrap().as_deref(),
         Some("editor")
     );
     let removed = members
@@ -199,7 +199,7 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
     assert_eq!(failure(removed).0, ResourceErrorKind::NotFound);
     assert_eq!(
         accounts
-            .find_role(carol, "globex")
+            .find_role_in_tenant(carol, "globex")
             .await
             .unwrap()
             .as_deref(),
@@ -215,14 +215,14 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
     let joined = json!({"username": "Carol", "role": "member"});
     assert_eq!(members.create(&admin, &joined).await.unwrap(), carol);
     assert_eq!(
-        accounts.find_role(carol, "acme").await.unwrap().as_deref(),
+        accounts.find_role_in_tenant(carol, "acme").await.unwrap().as_deref(),
         Some("member")
     );
     let again = json!({"username": "carol", "role": "admin"});
     let again = members.create(&admin, &again).await;
     assert_eq!(failure(again), on(ResourceErrorKind::Conflict, "username"));
     assert_eq!(
-        accounts.find_role(carol, "acme").await.unwrap().as_deref(),
+        accounts.find_role_in_tenant(carol, "acme").await.unwrap().as_deref(),
         Some("member")
     );
     let unknown = json!({"username": "nobody", "role": "member"});
@@ -248,7 +248,7 @@ pub(super) async fn operators_are_not_managed_from_the_members_page(db: &Databas
     let members = members_page(&shared);
     operator(&accounts, bob).await;
     accounts
-        .add_member(alice, OPERATIONS, "owner")
+        .add_member_in_tenant(alice, OPERATIONS, "owner")
         .await
         .unwrap();
     let owner = member_of(alice, OPERATIONS);
@@ -267,7 +267,7 @@ pub(super) async fn operators_are_not_managed_from_the_members_page(db: &Databas
     assert_eq!(failure(granted), on(ResourceErrorKind::Invalid, "role"));
     // 清单外的角色同样不归租户管理员管，只能经运维命令或运维改走。
     assert!(accounts
-        .add_member(dave, OPERATIONS, "auditor")
+        .add_member_in_tenant(dave, OPERATIONS, "auditor")
         .await
         .unwrap());
     let legacy = members.authorize_action(&owner, "remove", Some(&dave));
@@ -275,7 +275,7 @@ pub(super) async fn operators_are_not_managed_from_the_members_page(db: &Databas
     let dave_row = ActionTarget::Record(dave);
     let refused = members.run_action(&owner, "remove", &dave_row, &Value::Null);
     assert_eq!(failure(refused.await).0, ResourceErrorKind::Denied);
-    let role = |user| accounts.find_role(user, OPERATIONS);
+    let role = |user| accounts.find_role_in_tenant(user, OPERATIONS);
     assert_eq!(role(bob).await.unwrap().as_deref(), Some(OPERATOR));
     assert_eq!(role(carol).await.unwrap(), None);
     assert_eq!(role(dave).await.unwrap().as_deref(), Some("auditor"));

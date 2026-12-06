@@ -78,7 +78,7 @@ pub(super) async fn take_intended(
 /// 自动绑定租户：单租户模式优先选 `default`（若是成员），否则选首个成员租户；多租户模式下仅当成员租户唯一时自动进入。
 async fn auto_tenant(accounts: &FlyAccounts, viewer: &Viewer) -> Result<Option<String>, Failure> {
     let service = accounts.service()?;
-    if accounts.is_single_tenant() {
+    if accounts.tenancy().is_single() {
         if let Some(default) = service.find_member_tenant(viewer, "default").await? {
             return Ok(Some(default.id));
         }

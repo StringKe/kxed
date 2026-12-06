@@ -25,7 +25,7 @@ pub(super) async fn a_page_mount_reads_the_caller_once(db: &DatabaseConnection) 
             password: PASSWORD,
         };
         let id = accounts.create_user(account).await.unwrap();
-        accounts.add_member(id, "acme", "member").await.unwrap();
+        accounts.add_member_in_tenant(id, "acme", "member").await.unwrap();
     }
     let ops = operator(&accounts, alice).await;
     let statements = Arc::new(AtomicUsize::new(0));
@@ -101,8 +101,8 @@ pub(super) async fn concurrent_changes_keep_a_manager(db: &DatabaseConnection) {
     let managers = Roles::managers();
     let guard = ManagerGuard::keep(&managers).unwrap();
     let (demoted, removed) = tokio::join!(
-        accounts.update_member(alice, "acme", "member", guard),
-        accounts.remove_member(bob, "acme", guard),
+        accounts.update_member_in_tenant(alice, "acme", "member", guard),
+        accounts.remove_member_in_tenant(bob, "acme", guard),
     );
     let mut outcomes = [demoted, removed];
     outcomes.sort_by_key(Result::is_err);
@@ -111,15 +111,15 @@ pub(super) async fn concurrent_changes_keep_a_manager(db: &DatabaseConnection) {
         [Ok(()), Err(AccountError::LastManager)],
         "{outcomes:?}"
     );
-    let members = accounts.list_members("acme", None, 10).await.unwrap();
+    let members = accounts.list_members_in_tenant("acme", None, 10).await.unwrap();
     let left = members
         .iter()
         .filter(|member| managers.iter().any(|role| *role == member.role));
     assert_eq!(left.count(), 1);
 
     let (first, second) = tokio::join!(
-        accounts.add_member(carol, "acme", "member"),
-        accounts.add_member(carol, "acme", "editor"),
+        accounts.add_member_in_tenant(carol, "acme", "member"),
+        accounts.add_member_in_tenant(carol, "acme", "editor"),
     );
     let added = [first.unwrap(), second.unwrap()];
     assert_eq!(added.iter().filter(|added| **added).count(), 1, "{added:?}");
@@ -139,22 +139,22 @@ pub(super) async fn the_caller_is_rechecked_inside_the_write(db: &DatabaseConnec
     let guard = ManagerGuard::keep(&managers).unwrap();
     let guard = guard.with_actor(FlyActor::trusted_unchecked(alice), Roles::ROLES);
     let denied = Err(AccountError::Denied);
-    let above = accounts.update_member(bob, "acme", "owner", guard).await;
+    let above = accounts.update_member_in_tenant(bob, "acme", "owner", guard).await;
     assert_eq!(above, denied);
     grant_role(&accounts, bob, "acme", "owner").await;
-    assert_eq!(accounts.remove_member(bob, "acme", guard).await, denied);
+    assert_eq!(accounts.remove_member_in_tenant(bob, "acme", guard).await, denied);
     assert_eq!(acme_role(&accounts, bob).await.as_deref(), Some("owner"));
     grant_role(&accounts, bob, "acme", "member").await;
     grant_role(&accounts, alice, "acme", "editor").await;
-    let demoted = accounts.update_member(bob, "acme", "editor", guard).await;
+    let demoted = accounts.update_member_in_tenant(bob, "acme", "editor", guard).await;
     assert_eq!(demoted, denied);
     assert_eq!(acme_role(&accounts, bob).await.as_deref(), Some("member"));
     grant_role(&accounts, alice, "acme", "admin").await;
-    let allowed = accounts.update_member(bob, "acme", "editor", guard).await;
+    let allowed = accounts.update_member_in_tenant(bob, "acme", "editor", guard).await;
     assert_eq!(allowed, Ok(()));
     assert_eq!(acme_role(&accounts, bob).await.as_deref(), Some("editor"));
 }
 
 async fn acme_role(accounts: &SeaOrmAccountService, user: i64) -> Option<String> {
-    accounts.find_role(user, "acme").await.unwrap()
+    accounts.find_role_in_tenant(user, "acme").await.unwrap()
 }

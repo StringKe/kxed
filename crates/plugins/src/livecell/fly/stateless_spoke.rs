@@ -13,7 +13,9 @@ use kxed_core::plugin::{
     PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{AppCtx, GuardNameError, ProcessLocalUse};
-use kxed_livecell::fly::account::{AccountError, AccountProfile, AccountService, AccountTenant};
+use kxed_livecell::fly::account::{
+    AccountError, AccountProfile, AccountService, AccountTenant, Tenancy,
+};
 use kxed_livecell::{Html, Viewer};
 use std::sync::Arc;
 
@@ -47,6 +49,13 @@ pub struct FlyStatelessSpokePlugin {
 }
 
 impl FlyStatelessSpokePlugin {
+    /// 显式设置租户模式（覆盖 TOML `[fly.accounts].tenancy`，默认 `Tenancy::Single`）。
+    pub fn with_tenancy(mut self, tenancy: Tenancy) -> Self {
+        self.routes = self.routes.with_tenancy(tenancy);
+        self.assemble();
+        self
+    }
+
     /// 配置跨应用无状态 SSO（覆盖 TOML `[fly.accounts.sso]`）。
     pub fn with_sso(mut self, sso: FlySsoConfig) -> Self {
         self.routes = self.routes.with_sso(sso);

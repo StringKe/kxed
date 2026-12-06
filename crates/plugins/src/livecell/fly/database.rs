@@ -13,7 +13,7 @@ use kxed_core::plugin::{
     PluginStop, ProcessLocalProbe,
 };
 use kxed_core::ProcessLocalUse;
-use kxed_livecell::fly::account::{Operators, TenantRoles};
+use kxed_livecell::fly::account::{Operators, Tenancy, TenantRoles};
 use std::sync::Arc;
 
 /// [`FlyAccountPlugin::seaorm`] 与 [`FlyAccountPlugin::database`] 返回的组合 plugin：账户路由加内嵌的 `SessionPlugin` 与 `AuthPlugin`。
@@ -147,6 +147,11 @@ impl FlyDatabaseAccountPlugin {
     pub fn with_external_login(self, login_url: impl Into<String>) -> Self {
         let login_url = login_url.into();
         self.with_accounts(|accounts| accounts.with_external_login(login_url))
+    }
+
+    /// 同 [`FlyAccountPlugin::with_tenancy`]：显式设置租户模式（覆盖 TOML `[fly.accounts].tenancy`，默认 `Tenancy::Single`）。
+    pub fn with_tenancy(self, tenancy: Tenancy) -> Self {
+        self.with_accounts(|accounts| accounts.with_tenancy(tenancy))
     }
 
     /// 同 [`FlyAccountPlugin::with_sso`]：配置跨应用统一登录态（SSO），覆盖 TOML `[fly.accounts.sso]`。
@@ -295,16 +300,10 @@ impl Plugin for FlyDatabaseAccountPlugin {
         self.session.start(context.clone()).await?;
         self.auth.start(context.clone()).await?;
         self.routes.start(context.clone()).await?;
-        if context
-            .app_state()
-            .get::<Arc<dyn kxed_livecell::fly::ops::AuditLogSource>>()
-            .is_none()
-        {
-            if let Ok(connection) =
-                context.require_state::<crate::seaorm::sea_orm::DatabaseConnection>()
-            {
+        if context.app_state().get::<Arc<dyn kxed_livecell::fly::ops::AuditLogSource>>().is_none() {
+            if let Ok(conn) = context.require_state::<crate::seaorm::sea_orm::DatabaseConnection>() {
                 let source: Arc<dyn kxed_livecell::fly::ops::AuditLogSource> =
-                    Arc::new(super::SeaOrmAuditLog::new((*connection).clone()));
+                    Arc::new(super::SeaOrmAuditLog::new((*conn).clone()));
                 context.provide(source)?;
             }
         }

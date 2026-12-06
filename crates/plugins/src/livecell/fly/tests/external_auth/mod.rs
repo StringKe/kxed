@@ -137,7 +137,7 @@ async fn external_login_passwordless_service_end_to_end_flow() {
                 .with_store(MemoryAuthStore::new(128).unwrap(), accounts.clone())
                 .with_sessions(),
         )
-        .plugin(plugin)
+        .plugin(plugin.with_tenancy(crate::livecell::Tenancy::Multi))
         .plugin(livecell)
         .boot_http(
             Router::new()

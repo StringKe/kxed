@@ -15,7 +15,7 @@ async fn impersonation_lands_on_the_tenantless_home_with_the_banner() {
     let admin = accounts.admin().unwrap();
     admin.create_tenant("ops", "Ops").await.unwrap();
     admin
-        .add_member(fixture.root, "ops", "operator")
+        .add_member_in_tenant(fixture.root, "ops", "operator")
         .await
         .unwrap();
     let mut browser = fixture.signed_in("root").await;

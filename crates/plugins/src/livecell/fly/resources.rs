@@ -3,7 +3,7 @@
 use super::FlyAccounts;
 use crate::auth::RevokeScope;
 use kxed_livecell::fly::account::{
-    AccountError, MembersResource, OperatorsError, TenantRoles, UsersResource,
+    AccountError, MembersResource, OperatorsError, TenantRoles, TenantsResource, UsersResource,
 };
 use std::fmt;
 
@@ -26,8 +26,8 @@ impl fmt::Display for FlyAccountResourceError {
         match self {
             Self::Account(error) => error.fmt(f),
             Self::Operators(error) => error.fmt(f),
-            Self::OperatorsNotRegistered => f.write_str("users_resource needs the operators registered with with_operators(Operators::new(tenant, roles))"),
-            Self::RolesNotRegistered => f.write_str("members_resource::<R>() and users_resource::<R>() need the tenant roles registered with with_roles::<R>() on FlyAccounts or on FlyAccountPlugin::seaorm(..)/database(..)"),
+            Self::OperatorsNotRegistered => f.write_str("users_resource and tenants_resource need the operators registered with with_operators(Operators::new(roles)) or Operators::in_tenant(tenant, roles)"),
+            Self::RolesNotRegistered => f.write_str("members_resource::<R>(), users_resource::<R>() and tenants_resource::<R>() need the tenant roles registered with with_roles::<R>() on FlyAccounts or on FlyAccountPlugin::seaorm(..)/database(..)"),
             Self::RolesMismatch => f.write_str("the resource names roles other than the ones registered with with_roles::<R>(); use the same TenantRoles type"),
         }
     }
@@ -60,7 +60,7 @@ impl FlyAccounts {
         )
     }
 
-    /// 全站用户管理页，只对当前在 `with_operators` 登记的租户里、角色属于登记的运维角色的人开放；「开通租户」给新租户的第一个管理员 `R` 里排在最前的管理员角色。
+    /// 全站用户管理页，只对当前在 `with_operators` 登记的租户里、角色属于登记的运维角色的人开放。
     /// `R` 的要求与调用时机同 [`Self::members_resource`]。
     pub fn users_resource<R: TenantRoles>(
         &self,
@@ -90,8 +90,7 @@ impl FlyAccounts {
         let operators = self.operators().cloned();
         let operators = operators.ok_or(FlyAccountResourceError::OperatorsNotRegistered)?;
         let users = UsersResource::<R>::new(service, guard, operators, revoke)?
-            .with_lifecycle(self.lifecycle_sink())
-            .with_single_tenant(self.is_single_tenant());
+            .with_lifecycle(self.lifecycle_sink());
         let users = match self.installed() {
             Ok(installed) if !installed.config.protected_usernames.is_empty() => {
                 users.with_protected_usernames(installed.config.protected_usernames.iter().cloned())
@@ -108,6 +107,21 @@ impl FlyAccounts {
             false => users,
         };
         Ok(users)
+    }
+
+    /// 多租户管理页（仅 `Tenancy::Multi` 生效，自动对齐本句柄 `tenancy_mode()`）：列表、详情与开通新租户并指派首位管理员。
+    pub fn tenants_resource<R: TenantRoles>(
+        &self,
+    ) -> Result<TenantsResource<R>, FlyAccountResourceError> {
+        self.require_roles::<R>()?;
+        let operators = self
+            .operators()
+            .cloned()
+            .ok_or(FlyAccountResourceError::OperatorsNotRegistered)?;
+        Ok(
+            TenantsResource::<R>::new(self.service()?.clone(), self.account_guard()?, operators)?
+                .tenancy(self.tenancy()),
+        )
     }
 
     /// 页面与 `fly member` 命令按同一份清单判定管理员。

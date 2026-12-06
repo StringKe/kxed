@@ -23,7 +23,7 @@ impl TenantRoles for Other {
 }
 
 fn operators() -> Operators {
-    Operators::new("ops", ["operator"])
+    Operators::in_tenant("ops", ["operator"])
 }
 
 /// 运行中的账户句柄加上登记：克隆共享 service 与认证状态。
@@ -45,7 +45,7 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
 
     let olivia = signed_in(&ctx, &accounts, "olivia").await;
     let operator: i64 = olivia.parse().unwrap();
-    admin.add_member(operator, "ops", "operator").await.unwrap();
+    admin.add_member_in_tenant(operator, "ops", "operator").await.unwrap();
     let guard = sessions.sessions(&olivia).await.unwrap()[0].guard.clone();
     let viewer = Viewer::authenticated(olivia.as_str())
         .with_guard(guard.as_str())
@@ -94,7 +94,7 @@ async fn deleting_from_the_users_page_revokes_the_sessions_at_once() {
         matches!(other, Some(FlyAccountResourceError::RolesMismatch)),
         "{other:?}"
     );
-    let shared = Operators::new("ops", ["admin"]);
+    let shared = Operators::in_tenant("ops", ["admin"]);
     let refused = registered(&accounts, shared)
         .users_resource::<Roles>()
         .err();
@@ -163,7 +163,7 @@ async fn a_failed_revocation_still_deletes_and_the_next_check_signs_out() {
 
     let olivia = signed_in(&ctx, &accounts, "olivia").await;
     let operator: i64 = olivia.parse().unwrap();
-    admin.add_member(operator, "ops", "operator").await.unwrap();
+    admin.add_member_in_tenant(operator, "ops", "operator").await.unwrap();
     let guard = sessions.sessions(&olivia).await.unwrap()[0].guard.clone();
     let viewer = Viewer::authenticated(olivia.as_str())
         .with_guard(guard.as_str())
@@ -174,7 +174,7 @@ async fn a_failed_revocation_still_deletes_and_the_next_check_signs_out() {
         password: PASSWORD,
     };
     let erin = admin.create_user(account).await.unwrap();
-    admin.add_member(erin, "acme", "member").await.unwrap();
+    admin.add_member_in_tenant(erin, "acme", "member").await.unwrap();
     let login = ctx.fly_two_factor().unwrap();
     let login = login.login("erin", SecretString::from(PASSWORD), Some("acme"));
     let Ok(LoginStep::Authenticated(principal)) = login.await else {

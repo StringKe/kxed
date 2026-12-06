@@ -1,4 +1,4 @@
-use super::super::admin::invisible;
+use super::super::names::invisible;
 use std::collections::HashSet;
 use std::fmt;
 

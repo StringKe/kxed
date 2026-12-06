@@ -78,7 +78,7 @@ fn setup_runtime(rows: Vec<CronScheduleView>) -> (LivecellRuntime, Viewer, Arc<A
         rows,
         triggers: triggers.clone(),
     });
-    let operators = Operators::new("ops", ["admin"]);
+    let operators = Operators::in_tenant("ops", ["admin"]);
     let role_of = |viewer: Viewer| async move {
         Ok::<Option<String>, ResourceError>(
             (viewer.subject() == Some("alice")).then(|| "admin".to_owned()),

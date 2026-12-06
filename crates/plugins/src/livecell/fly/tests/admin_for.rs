@@ -31,7 +31,7 @@ fn account(username: &str) -> NewAccount<'_> {
 async fn an_actor_grants_no_more_than_their_own_role() {
     let directory = scratch();
     let registered = |plugin: crate::livecell::FlyDatabaseAccountPlugin| {
-        let operators = Operators::new("ops", ["operator"]);
+        let operators = Operators::in_tenant("ops", ["operator"]);
         plugin.with_roles::<Roles>().with_operators(operators)
     };
     let mut running = booted_with(&directory, registered).await;
@@ -43,22 +43,22 @@ async fn an_actor_grants_no_more_than_their_own_role() {
     let carol = admin.create_user(account("carol")).await.unwrap();
     let dave = admin.create_user(account("dave")).await.unwrap();
     let olivia = admin.create_user(account("olivia")).await.unwrap();
-    admin.add_member(alice, "acme", "admin").await.unwrap();
-    admin.add_member(bob, "acme", "member").await.unwrap();
-    admin.add_member(olivia, "ops", "operator").await.unwrap();
+    admin.add_member_in_tenant(alice, "acme", "admin").await.unwrap();
+    admin.add_member_in_tenant(bob, "acme", "member").await.unwrap();
+    admin.add_member_in_tenant(olivia, "ops", "operator").await.unwrap();
     let forbidden = |status: StatusCode| assert_eq!(status, StatusCode::FORBIDDEN);
 
     // 管理员 alice 能加入与自己同级及以下的角色，邀请 owner 越过了她的角色。
     let as_alice = accounts
         .admin_for(FlyActor::trusted_unchecked(alice))
         .unwrap();
-    let above = as_alice.add_member(carol, "acme", "owner").await;
+    let above = as_alice.add_member_in_tenant(carol, "acme", "owner").await;
     forbidden(above.unwrap_err().status());
-    assert_eq!(admin.find_role(carol, "acme").await.unwrap(), None);
-    assert!(as_alice.add_member(carol, "acme", "admin").await.unwrap());
+    assert_eq!(admin.find_role_in_tenant(carol, "acme").await.unwrap(), None);
+    assert!(as_alice.add_member_in_tenant(carol, "acme", "admin").await.unwrap());
     // 不在登记清单里的角色先按 422 拒绝，与成员页的顺序相同。
     let typo = as_alice
-        .add_member(dave, "acme", "Owner")
+        .add_member_in_tenant(dave, "acme", "Owner")
         .await
         .unwrap_err();
     assert_eq!(typo.code(), Some("fly_invalid_role"));
@@ -66,20 +66,20 @@ async fn an_actor_grants_no_more_than_their_own_role() {
     let as_bob = accounts
         .admin_for(FlyActor::trusted_unchecked(bob))
         .unwrap();
-    let invited = as_bob.add_member(dave, "acme", "member").await;
+    let invited = as_bob.add_member_in_tenant(dave, "acme", "member").await;
     forbidden(invited.unwrap_err().status());
-    let changed = as_bob.update_member(carol, "acme", "member").await;
+    let changed = as_bob.update_member_in_tenant(carol, "acme", "member").await;
     forbidden(changed.unwrap_err().status());
-    let removed = as_bob.remove_member(carol, "acme").await;
+    let removed = as_bob.remove_member_in_tenant(carol, "acme").await;
     forbidden(removed.unwrap_err().status());
     // 改角色在事务里判同一个上限：alice 不能把人升到 owner，也不能改自己；能把成员升到自己的角色。
-    let promoted = as_alice.update_member(bob, "acme", "owner").await;
+    let promoted = as_alice.update_member_in_tenant(bob, "acme", "owner").await;
     forbidden(promoted.unwrap_err().status());
-    let own = as_alice.update_member(alice, "acme", "member").await;
+    let own = as_alice.update_member_in_tenant(alice, "acme", "member").await;
     forbidden(own.unwrap_err().status());
-    as_alice.update_member(bob, "acme", "admin").await.unwrap();
-    as_alice.remove_member(carol, "acme").await.unwrap();
-    assert_eq!(admin.find_role(carol, "acme").await.unwrap(), None);
+    as_alice.update_member_in_tenant(bob, "acme", "admin").await.unwrap();
+    as_alice.remove_member_in_tenant(carol, "acme").await.unwrap();
+    assert_eq!(admin.find_role_in_tenant(carol, "acme").await.unwrap(), None);
 
     // 开通租户与用户管理页同一个开放范围：业务租户的管理员是 403，运维 olivia 能开通。
     let opened = as_alice.provision_tenant("initech", "Initech", dave, "owner");
@@ -100,7 +100,7 @@ async fn an_actor_grants_no_more_than_their_own_role() {
 async fn only_an_operator_grants_or_revokes_an_operator_role() {
     let directory = scratch();
     let registered = |plugin: crate::livecell::FlyDatabaseAccountPlugin| {
-        let operators = Operators::new("ops", ["operator"]);
+        let operators = Operators::in_tenant("ops", ["operator"]);
         plugin.with_roles::<Roles>().with_operators(operators)
     };
     let mut running = booted_with(&directory, registered).await;
@@ -111,23 +111,23 @@ async fn only_an_operator_grants_or_revokes_an_operator_role() {
     let dave = admin.create_user(account("dave")).await.unwrap();
     let olivia = admin.create_user(account("olivia")).await.unwrap();
     let oscar = admin.create_user(account("oscar")).await.unwrap();
-    admin.add_member(alice, "ops", "owner").await.unwrap();
-    admin.add_member(olivia, "ops", "operator").await.unwrap();
-    admin.add_member(oscar, "ops", "operator").await.unwrap();
+    admin.add_member_in_tenant(alice, "ops", "owner").await.unwrap();
+    admin.add_member_in_tenant(olivia, "ops", "operator").await.unwrap();
+    admin.add_member_in_tenant(oscar, "ops", "operator").await.unwrap();
     let forbidden = |status: StatusCode| assert_eq!(status, StatusCode::FORBIDDEN);
-    let role = |user| admin.find_role(user, "ops");
+    let role = |user| admin.find_role_in_tenant(user, "ops");
 
     let as_alice = accounts
         .admin_for(FlyActor::trusted_unchecked(alice))
         .unwrap();
-    let granted = as_alice.add_member(dave, "ops", "operator").await;
+    let granted = as_alice.add_member_in_tenant(dave, "ops", "operator").await;
     forbidden(granted.unwrap_err().status());
     assert_eq!(role(dave).await.unwrap(), None);
-    let demoted = as_alice.update_member(oscar, "ops", "member").await;
+    let demoted = as_alice.update_member_in_tenant(oscar, "ops", "member").await;
     forbidden(demoted.unwrap_err().status());
-    let promoted = as_alice.update_member(alice, "ops", "operator").await;
+    let promoted = as_alice.update_member_in_tenant(alice, "ops", "operator").await;
     forbidden(promoted.unwrap_err().status());
-    let removed = as_alice.remove_member(oscar, "ops").await;
+    let removed = as_alice.remove_member_in_tenant(oscar, "ops").await;
     forbidden(removed.unwrap_err().status());
     assert_eq!(role(oscar).await.unwrap().as_deref(), Some("operator"));
     assert_eq!(role(alice).await.unwrap().as_deref(), Some("owner"));
@@ -135,16 +135,16 @@ async fn only_an_operator_grants_or_revokes_an_operator_role() {
     let as_olivia = accounts
         .admin_for(FlyActor::trusted_unchecked(olivia))
         .unwrap();
-    assert!(as_olivia.add_member(dave, "ops", "operator").await.unwrap());
+    assert!(as_olivia.add_member_in_tenant(dave, "ops", "operator").await.unwrap());
     as_olivia
-        .update_member(dave, "ops", "member")
+        .update_member_in_tenant(dave, "ops", "member")
         .await
         .unwrap();
     as_olivia
-        .update_member(dave, "ops", "operator")
+        .update_member_in_tenant(dave, "ops", "operator")
         .await
         .unwrap();
-    as_olivia.remove_member(oscar, "ops").await.unwrap();
+    as_olivia.remove_member_in_tenant(oscar, "ops").await.unwrap();
     assert_eq!(role(dave).await.unwrap().as_deref(), Some("operator"));
     assert_eq!(role(oscar).await.unwrap(), None);
 
@@ -157,7 +157,7 @@ async fn only_an_operator_grants_or_revokes_an_operator_role() {
 async fn account_writes_need_an_operator() {
     let directory = scratch();
     let registered = |plugin: crate::livecell::FlyDatabaseAccountPlugin| {
-        let operators = Operators::new("ops", ["operator"]);
+        let operators = Operators::in_tenant("ops", ["operator"]);
         plugin.with_roles::<Roles>().with_operators(operators)
     };
     let mut running = booted_with(&directory, registered).await;
@@ -167,9 +167,9 @@ async fn account_writes_need_an_operator() {
     let alice = admin.create_user(account("alice")).await.unwrap();
     let bob = admin.create_user(account("bob")).await.unwrap();
     let olivia = admin.create_user(account("olivia")).await.unwrap();
-    admin.add_member(alice, "acme", "owner").await.unwrap();
-    admin.add_member(bob, "acme", "member").await.unwrap();
-    admin.add_member(olivia, "ops", "operator").await.unwrap();
+    admin.add_member_in_tenant(alice, "acme", "owner").await.unwrap();
+    admin.add_member_in_tenant(bob, "acme", "member").await.unwrap();
+    admin.add_member_in_tenant(olivia, "ops", "operator").await.unwrap();
     let denied = |error: kxed_core::AppErr| {
         assert_eq!(error.status(), StatusCode::FORBIDDEN);
         assert_eq!(error.code(), Some("fly_account_denied"));
@@ -238,7 +238,7 @@ async fn account_writes_are_denied_without_registered_operators() {
     let accounts = running.require_state::<FlyAccounts>().unwrap();
     let admin = accounts.admin().unwrap();
     let alice = admin.create_user(account("alice")).await.unwrap();
-    admin.add_member(alice, "acme", "owner").await.unwrap();
+    admin.add_member_in_tenant(alice, "acme", "owner").await.unwrap();
     let as_alice = accounts
         .admin_for(FlyActor::trusted_unchecked(alice))
         .unwrap();
@@ -250,19 +250,19 @@ async fn account_writes_are_denied_without_registered_operators() {
     // 应用经 with_manager_guard 自己挂的运维范围不算数：未登记角色名恰好是 operator 的 alice 仍不是运维，改不了别人的角色。
     let raw = accounts.service().unwrap().admin_ref().unwrap();
     let bob = admin.create_user(account("bob")).await.unwrap();
-    raw.add_member(alice, "ops", "operator").await.unwrap();
-    raw.add_member(bob, "ops", "member").await.unwrap();
-    let operators = Operators::new("ops", ["operator"]);
+    raw.add_member_in_tenant(alice, "ops", "operator").await.unwrap();
+    raw.add_member_in_tenant(bob, "ops", "member").await.unwrap();
+    let operators = Operators::in_tenant("ops", ["operator"]);
     let scoped = accounts.manager_guard().unwrap();
     let scoped = scoped.with_operators_in(Some(&operators), "ops");
     let as_alice = as_alice.with_manager_guard(scoped);
     let error = as_alice
-        .update_member(bob, "ops", "admin")
+        .update_member_in_tenant(bob, "ops", "admin")
         .await
         .unwrap_err();
     assert_eq!(error.code(), Some("fly_account_denied"));
     assert_eq!(
-        admin.find_role(bob, "ops").await.unwrap().as_deref(),
+        admin.find_role_in_tenant(bob, "ops").await.unwrap().as_deref(),
         Some("member")
     );
 
@@ -282,7 +282,7 @@ async fn the_actor_comes_from_a_viewer_of_the_account_guard() {
     let admin = accounts.admin().unwrap();
     let bob = admin.create_user(account("bob")).await.unwrap();
     let carol = admin.create_user(account("carol")).await.unwrap();
-    admin.add_member(bob, "acme", "member").await.unwrap();
+    admin.add_member_in_tenant(bob, "acme", "member").await.unwrap();
     let guard = accounts.installed().unwrap().auth.guard().clone();
     let signed_in = |subject: &str| Viewer::authenticated(subject).with_guard(guard.as_str());
 
@@ -299,12 +299,12 @@ async fn the_actor_comes_from_a_viewer_of_the_account_guard() {
     }
     let as_bob = accounts.admin_for(actor).unwrap();
     let error = as_bob
-        .add_member(carol, "acme", "member")
+        .add_member_in_tenant(carol, "acme", "member")
         .await
         .unwrap_err();
     assert_eq!(error.code(), Some("fly_account_denied"));
     assert!(!error.to_string().contains("sign in"), "{error}");
-    assert_eq!(admin.find_role(carol, "acme").await.unwrap(), None);
+    assert_eq!(admin.find_role_in_tenant(carol, "acme").await.unwrap(), None);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

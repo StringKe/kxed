@@ -5,10 +5,12 @@ mod admin_log;
 mod members;
 mod recent;
 mod roles;
+mod tenants;
 mod users;
 
 pub use members::MembersResource;
 pub use roles::{Operators, OperatorsError, TenantRole, TenantRoles};
+pub use tenants::TenantsResource;
 pub use users::UsersResource;
 
 use super::{AccountAdminRef, AccountError, SharedAccountService};
@@ -76,7 +78,7 @@ impl Accounts {
                 return Ok(role);
             }
         }
-        let role = self.admin()?.find_role(actor, tenant).await?;
+        let role = self.admin()?.find_role_in_tenant(actor, tenant).await?;
         self.roles.put(key, role.clone());
         Ok(role)
     }

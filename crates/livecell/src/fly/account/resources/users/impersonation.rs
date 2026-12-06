@@ -41,7 +41,7 @@ impl<R: TenantRoles> UsersResource<R> {
         let mut after = None;
         loop {
             let members = admin
-                .list_members(&self.operators.tenant, after, OPERATOR_PAGE)
+                .list_members_in_tenant(&self.operators.tenant, after, OPERATOR_PAGE)
                 .await?;
             let operators = members
                 .iter()

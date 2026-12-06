@@ -34,6 +34,7 @@ fn admin_accounts(directory: Arc<Directory>) -> Arc<FlyAccounts> {
     Arc::new(
         FlyAccounts::new("/account", "/t/{tenant}/work", directory)
             .unwrap()
+            .with_tenancy(crate::livecell::Tenancy::Multi)
             .with_guard("admin")
             .unwrap(),
     )

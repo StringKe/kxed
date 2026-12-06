@@ -56,6 +56,7 @@ pub use config::{FlyAccountConfig, RequireTotpPolicy};
 pub use database::FlyDatabaseAccountPlugin;
 /// `LivecellPlugin` 在 build 期按生效的 Layout 算出的 head 元素，导入页与账户中心页面据此加载 runtime 与 Alpine。
 pub(crate) struct LayoutHead(pub(crate) Vec<kxed_livecell::HeadTag>);
+pub use kxed_livecell::fly::account::Tenancy;
 pub use resources::FlyAccountResourceError;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use seaorm::FlyPanels;
@@ -164,6 +165,13 @@ impl FlyAccountPlugin {
         self
     }
 
+    /// 显式设置租户模式（覆盖 TOML `[fly.accounts].tenancy`，默认 `Tenancy::Single`）。
+    pub fn with_tenancy(mut self, tenancy: Tenancy) -> Self {
+        let accounts = Arc::make_mut(&mut self.accounts);
+        *accounts = accounts.clone().with_tenancy(tenancy);
+        self
+    }
+
     /// 启用外部登录模式：校验 `login_url` 为合法站内路径，不挂载内置用户名+密码表单路由，未登录拦截与登出重定向到 `login_url`。
     pub fn with_external_login(mut self, login_url: impl Into<String>) -> Self {
         let accounts = Arc::make_mut(&mut self.accounts);
@@ -178,15 +186,9 @@ impl FlyAccountPlugin {
 
     /// 账户路由自身的声明；数据库入口自己提供 Session 与 Auth，不经这里。
     fn declare_after_security(dependencies: &mut PluginDeclaration) {
-        #[cfg(any(
-            feature = "livecell-security",
-            all(feature = "livecell", feature = "security")
-        ))]
+        #[cfg(any(feature = "livecell-security", all(feature = "livecell", feature = "security")))]
         dependencies.after::<crate::security::SecurityPlugin>();
-        #[cfg(not(any(
-            feature = "livecell-security",
-            all(feature = "livecell", feature = "security")
-        )))]
+        #[cfg(not(any(feature = "livecell-security", all(feature = "livecell", feature = "security"))))]
         let _ = dependencies;
     }
 }
@@ -273,6 +275,7 @@ impl Plugin for FlyAccountPlugin {
         )?;
         self.accounts.install(session::Installed {
             auth: sessions,
+            tenancy: self.accounts.resolve_tenancy(config.tenancy),
             config: config.clone(),
             sso,
             stateless_sso,
@@ -298,17 +301,14 @@ impl Plugin for FlyAccountPlugin {
             mesh_iam: session::resolve_mesh_iam(&context),
         })?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
-            self.accounts
-                .uninstall()
-                .map_err(|error| error.to_string())?;
+            self.accounts.uninstall().map_err(|e| e.to_string())?;
             return Err(error);
         }
         let router = http::router(self.accounts.clone(), config.max_form_bytes).layer(csp);
         let transfers = self.transfers.clone();
         let result = context
             .http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                let extra = transfers.lock().ok().and_then(|mut slot| slot.take());
-                let merged = match extra {
+                let merged = match transfers.lock().ok().and_then(|mut slot| slot.take()) {
                     Some(extra) => router.merge(extra),
                     None => router,
                 };
@@ -326,6 +326,7 @@ impl Plugin for FlyAccountPlugin {
             self.accounts.uninstall().map_err(|e| e.to_string())?;
             return Err(error);
         }
+        self.accounts.ensure_default_tenant_on_start().await;
         self.accounts.install_auto_mesh_iam(&context.app_state());
         self.bound_guard = Some(guard.to_string());
         if let Some(register) = self.panels_ctx.take() {
@@ -334,7 +335,6 @@ impl Plugin for FlyAccountPlugin {
         Ok(())
     }
 
-    /// 卸载与撤回绑定各自执行，一步失败不跳过另一步；两步都失败时报卸载的错误。
     async fn shutdown(&mut self, _context: PluginStop) -> PluginResult {
         if let Some(fallback) = self.cookie_fallback.take() {
             fallback.clear();

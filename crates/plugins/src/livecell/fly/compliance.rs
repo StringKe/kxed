@@ -87,11 +87,13 @@ impl FlyAccounts {
             return Err(AccountError::ProtectedAccount);
         }
         if let Some(operators) = self.operators() {
-            let role = admin.find_role(user_id, operators.tenant.as_str()).await?;
+            let role = admin
+                .find_role_in_tenant(user_id, operators.tenant.as_str())
+                .await?;
             let is_operator = role.is_some_and(|r| operators.roles.contains(&r));
             if is_operator && !account.disabled {
                 let members = admin
-                    .list_members(operators.tenant.as_str(), None, 256)
+                    .list_members_in_tenant(operators.tenant.as_str(), None, 256)
                     .await?;
                 let other_active = members.iter().any(|m| {
                     m.account.id != user_id

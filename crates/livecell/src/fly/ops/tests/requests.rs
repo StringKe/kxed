@@ -36,7 +36,7 @@ fn the_request_scope_must_name_at_least_one_valid_role() {
     let built = |operators| RequestsResource::new(operators).err();
     let none: [&str; 0] = [];
     assert_eq!(
-        built(crate::fly::account::Operators::new("ops", none)),
+        built(crate::fly::account::Operators::in_tenant("ops", none)),
         Some(crate::fly::account::OperatorsError::NoRoles)
     );
 }

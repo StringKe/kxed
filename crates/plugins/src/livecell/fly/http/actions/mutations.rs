@@ -48,6 +48,7 @@ pub(in crate::livecell::fly::http) async fn account_action(
                 .map_err(Feedback::Account),
             Err(issue) => Err(Feedback::Field(issue)),
         },
+        "tenant" if accounts.tenancy().is_single() => Err(Feedback::Account(AccountError::Denied)),
         "tenant" => match fields.required(&fields.tenant, 256) {
             Ok(tenant) if !matches!(tenant, "." | "..") => {
                 match accounts.service()?.select_tenant(&viewer, tenant).await {

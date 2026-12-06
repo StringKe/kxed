@@ -99,7 +99,7 @@ pub(super) async fn signed_in(ctx: &AppCtx, accounts: &FlyAccounts, username: &s
         password: PASSWORD,
     };
     let id = admin.create_user(account).await.unwrap();
-    admin.add_member(id, "acme", "member").await.unwrap();
+    admin.add_member_in_tenant(id, "acme", "member").await.unwrap();
     let two_factor = ctx.fly_two_factor().unwrap();
     let password = SecretString::from(PASSWORD);
     let login = two_factor.login(username, password, Some("acme")).await;

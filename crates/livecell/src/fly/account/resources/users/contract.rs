@@ -1,7 +1,7 @@
 use super::super::roles::TenantRoles;
 use super::super::{admin_log, after, denied, id_cursor, input_failure, page, Cursor, Read};
 use super::presentation::{self, CONFIRMED};
-use super::{provision, username_cursor, UsersResource, SOURCE};
+use super::{username_cursor, UsersResource, SOURCE};
 use crate::fly::account::{AccountError, NewAccount};
 use crate::fly::i18n::text;
 use crate::fly::{
@@ -157,11 +157,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         };
         match id {
             Some(id) => self.allows(actor, action, *id, Read::Recent).await,
-            None => Ok(
-                !self.single_tenant
-                    && action == presentation::PROVISION
-                    && provision::role::<R>().is_some(),
-            ),
+            None => Ok(false),
         }
     }
 
@@ -176,15 +172,6 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         let actor = self.require_operator(viewer, Read::Fresh).await?;
         let by = admin_log::impersonator_of(viewer);
         let id = match target {
-            ActionTarget::Page if action == presentation::PROVISION => {
-                if self.single_tenant {
-                    return Err(denied());
-                }
-                let (tenant, user) = provision::run::<R>(&self.accounts, data).await?;
-                let (tenant, role) = (Some(tenant.as_str()), provision::role::<R>());
-                admin_log::record(SOURCE, actor, by, "tenant.provision", user, tenant, role);
-                return Ok(());
-            }
             ActionTarget::Record(id) => *id,
             _ => return Err(denied()),
         };

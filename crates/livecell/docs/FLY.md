@@ -399,13 +399,13 @@ pass show app/alice | ./app fly user create alice
 
 ### 内置成员页与用户管理页
 
-Fly 开箱提供两个账户管理 Resource：面向租户管理员的本租户成员页 `MembersResource<R>`，以及面向平台运维的全站用户管理页 `UsersResource<R>`。
+Fly 开箱提供三张账户管理 Resource：面向组织/租户管理员的成员页 `MembersResource<R>`、面向平台运维的全站用户管理页 `UsersResource<R>`，以及仅在 `Tenancy::Multi` 多租户模式下生效的租户管理页 `TenantsResource<R>`。框架默认 `Tenancy::Single`（单组织无租户感），多租户通过 `.with_tenancy(Tenancy::Multi)` 或 `[fly.accounts] tenancy = "multi"` 显式开启。
 
 接入时先定义实现 `TenantRoles` 的角色枚举（按权限从高到低排列，至少包含一个 `TenantRole::manager`，用 `Text::msg` 或 `Text::literal` 声明显示标签），再在 `FlyAccountPlugin` 上通过 `.with_roles::<Roles>()` 和 `.with_operators(operators)` 登记角色表与运维租户范围：
 
 <!-- 不编译：片段在 main 里，runtime 来自 LivecellPlugin::runtime()，完整接线见 examples/fly-tenant -->
 ```rust,ignore
-use kxed::plugins::livecell::fly::account::{Operators, TenantRole, TenantRoles};
+use kxed::plugins::livecell::fly::account::{Operators, Tenancy, TenantRole, TenantRoles};
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::{FlyAccountPlugin, Text};
 
@@ -418,17 +418,21 @@ impl TenantRoles for Roles {
     ];
 }
 
-let operators = Operators::new("ops", ["operator"]).label("operator", Text::msg("role-operator"));
+// 单组织默认用 Operators::new(["operator"])；多租户显式用 Operators::in_tenant("ops", ["operator"]) + .with_tenancy(Tenancy::Multi)
+let operators = Operators::in_tenant("ops", ["operator"]).label("operator", Text::msg("role-operator"));
 let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
+    .with_tenancy(Tenancy::Multi)
     .with_roles::<Roles>()
     .with_operators(operators)
     .with_panels(move |ready| {
         let accounts = ready.accounts();
         let members = accounts.members_resource::<Roles>()?;
         let users = accounts.users_resource::<Roles>()?;
+        let tenants = accounts.tenants_resource::<Roles>()?;
         Panel::new("admin", "/t/{tenant}", accounts)
             .resource(members)
             .resource(users)
+            .resource(tenants)
             .register(&runtime)?;
         Ok(())
     });
@@ -438,8 +442,9 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 
 <!-- 不编译：片段在 main 里，config 是应用的 ConfigSection，ops_tenant 与 ops_roles 是其中的 String 与 Vec<String> -->
 ```rust,ignore
-let operators = Operators::new(&config.ops_tenant, &config.ops_roles);
+let operators = Operators::in_tenant(&config.ops_tenant, &config.ops_roles);
 let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
+    .with_tenancy(Tenancy::Multi)
     .with_roles::<Roles>()
     .with_operators(operators);
 ```
@@ -457,7 +462,8 @@ let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
 | Resource | 路由与准入条件 | 支持的操作与安全护栏 |
 | --- | --- | --- |
 | `MembersResource<R>`（「成员」） | `{panel}/members`；当前租户角色属于 `R` 中的 `manager` | 游标列出本租户成员（本人标「（你）」）；按用户名添加已有账户入租户；弹窗改角色与移出成员（服务端强制校验：不能操作自己、不能操作高于自身或不在 `R` 内的角色、至少保留一名管理员） |
-| `UsersResource<R>`（「用户」） | `{panel}/users`；当前租户为 `Operators::tenant` 且角色属于 `Operators::roles` | 游标列出全站用户并支持前缀搜索；新建账户；页头「开通租户」（单事务建租户并设首个管理员）；行内「启用」及需弹窗复核操作者本人密码的「停用」「重置密码」「重置两步验证」「删除」（外键引用时拒绝删除，由于 Livecell 事件不走 HTTP `require_recent_auth`，每次高危操作均调 `AccountService::confirm_password`，300 秒连错 5 次触发限流） |
+| `UsersResource<R>`（「用户」） | `{panel}/users`；当前租户为 `Operators::tenant` 且角色属于 `Operators::roles` | 游标列出全站用户并支持前缀搜索；新建账户；行内「启用」及需弹窗复核操作者本人密码的「停用」「重置密码」「重置两步验证」「删除」（外键引用时拒绝删除，由于 Livecell 事件不走 HTTP `require_recent_auth`，每次高危操作均调 `AccountService::confirm_password`，300 秒连错 5 次触发限流） |
+| `TenantsResource<R>`（「租户」） | `{panel}/tenants`；仅 `Tenancy::Multi` 且当前租户为 `Operators::tenant`、角色属于 `Operators::roles`（`Tenancy::Single` 下完全隐藏并拒绝） | 游标列出租户、查看租户与新建开通租户（单事务建租户并把指定已有账户设为 `R` 的首个管理员） |
 
 审计与被操作方会话失效时机（每次权限变更均写一条 `target = "kxed::livecell::admin"` 的 info 审计日志，详见 [SECURITY.md 的 Fly 账户](../../../SECURITY.md#fly-账户)）：
 

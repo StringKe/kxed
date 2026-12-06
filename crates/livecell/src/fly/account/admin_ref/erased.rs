@@ -19,6 +19,11 @@ pub(super) trait ErasedAccountAdmin: Send + Sync {
         role: &'a str,
     ) -> AdminFuture<'a, bool>;
     fn find_tenant<'a>(&'a self, id: &'a str) -> AdminFuture<'a, Option<AccountTenant>>;
+    fn list_tenants<'a>(
+        &'a self,
+        after: Option<&'a str>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountTenant>>;
     fn min_password_chars(&self) -> usize;
     fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
     fn find_user_id<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
@@ -85,6 +90,14 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::find_tenant(self, id))
     }
 
+    fn list_tenants<'a>(
+        &'a self,
+        after: Option<&'a str>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountTenant>> {
+        Box::pin(AccountAdmin::list_tenants(self, after, limit))
+    }
+
     fn min_password_chars(&self) -> usize {
         AccountAdmin::min_password_chars(self)
     }
@@ -130,7 +143,9 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         after: Option<i64>,
         limit: u64,
     ) -> AdminFuture<'a, Vec<MemberRecord>> {
-        Box::pin(AccountAdmin::list_members(self, tenant, after, limit))
+        Box::pin(AccountAdmin::list_members_in_tenant(
+            self, tenant, after, limit,
+        ))
     }
 
     fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()> {
@@ -151,7 +166,7 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         tenant: &'a str,
         role: &'a str,
     ) -> AdminFuture<'a, bool> {
-        Box::pin(AccountAdmin::add_member(self, user, tenant, role))
+        Box::pin(AccountAdmin::add_member_in_tenant(self, user, tenant, role))
     }
 
     fn update_member<'a>(
@@ -161,7 +176,7 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         role: &'a str,
         manager_guard: ManagerGuard<'a>,
     ) -> AdminFuture<'a, ()> {
-        Box::pin(AccountAdmin::update_member(
+        Box::pin(AccountAdmin::update_member_in_tenant(
             self,
             user,
             tenant,
@@ -176,7 +191,7 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         tenant: &'a str,
         manager_guard: ManagerGuard<'a>,
     ) -> AdminFuture<'a, ()> {
-        Box::pin(AccountAdmin::remove_member(
+        Box::pin(AccountAdmin::remove_member_in_tenant(
             self,
             user,
             tenant,
@@ -185,7 +200,7 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
     }
 
     fn find_role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {
-        Box::pin(AccountAdmin::find_role(self, user, tenant))
+        Box::pin(AccountAdmin::find_role_in_tenant(self, user, tenant))
     }
 
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()> {

@@ -17,7 +17,6 @@ pub(super) const ENABLE: &str = "enable";
 pub(super) const RESET_PASSWORD: &str = "reset_password";
 pub(super) const RESET_TWO_FACTOR: &str = "reset_two_factor";
 pub(super) const DELETE: &str = "delete";
-pub(super) const PROVISION: &str = "provision_tenant";
 
 /// 这几个动作接管或清掉别人的账户，执行前核对调用者自己的密码。
 pub(super) const CONFIRMED: [&str; 4] = [DISABLE, RESET_PASSWORD, RESET_TWO_FACTOR, DELETE];
@@ -176,7 +175,6 @@ pub(super) fn actions() -> Vec<ResourceAction> {
             .modal_submit_label(msg("fly-users-enable"))
     });
     vec![
-        provision(),
         record_action(DISABLE, "fly-users-disable", Color::Danger, disable)
             .success_notification(Text::msg("fly-users-disable-done")),
         enable.success_notification(Text::msg("fly-users-enable-done")),
@@ -197,35 +195,6 @@ pub(super) fn actions() -> Vec<ResourceAction> {
         record_action(DELETE, "fly-users-delete", Color::Danger, delete)
             .success_notification(Text::msg("fly-users-delete-done")),
     ]
-}
-
-/// 开通新租户：建租户并把一个已有账户设为它的第一个管理员，之后由那个人在成员页加人。
-fn provision() -> ResourceAction {
-    let form = modal(
-        "fly-users-provision-heading",
-        "fly-users-provision-description",
-        "fly-users-provision",
-    )
-    .schema((
-        name_field(
-            "tenant_id",
-            "fly-users-tenant-id",
-            "fly-users-tenant-id-hint",
-        ),
-        name_field(
-            "tenant_name",
-            "fly-users-tenant-name",
-            "fly-users-tenant-name-hint",
-        ),
-        name_field(
-            "username",
-            "fly-users-first-manager",
-            "fly-users-first-manager-hint",
-        ),
-    ));
-    ResourceAction::new(PROVISION, ActionScope::Page)
-        .configure(|action| action.label(msg("fly-users-provision")).modal(form))
-        .success_notification(Text::msg("fly-users-provision-done"))
 }
 
 #[cfg(test)]
@@ -255,7 +224,6 @@ mod tests {
         assert_eq!(
             notices,
             [
-                "已开通租户",
                 "已停用用户",
                 "已启用用户",
                 "已重置密码",

@@ -81,8 +81,11 @@ fn row(source: &str, action: &str, user: i64, tenant: &str) -> [String; 4] {
 async fn privileged_writes_leave_one_event_each() {
     let directory = scratch();
     let configure = |plugin: crate::livecell::FlyDatabaseAccountPlugin| {
-        let operators = Operators::new("ops", ["operator"]);
-        plugin.with_roles::<Roles>().with_operators(operators)
+        let operators = Operators::in_tenant("ops", ["operator"]);
+        plugin
+            .with_tenancy(crate::livecell::Tenancy::Multi)
+            .with_roles::<Roles>()
+            .with_operators(operators)
     };
     let mut running = booted_with(&directory, configure).await;
     let ctx = running.app().clone();
@@ -90,7 +93,7 @@ async fn privileged_writes_leave_one_event_each() {
     let admin = accounts.admin().unwrap();
     let olivia = signed_in(&ctx, &accounts, "olivia").await;
     let operator: i64 = olivia.parse().unwrap();
-    admin.add_member(operator, "ops", "operator").await.unwrap();
+    admin.add_member_in_tenant(operator, "ops", "operator").await.unwrap();
     let guard = ctx
         .auth_sessions()
         .unwrap()
@@ -107,7 +110,7 @@ async fn privileged_writes_leave_one_event_each() {
     let members = accounts.members_resource::<Roles>().unwrap();
     let unguarded = admin.with_manager_guard(ManagerGuard::ALLOW_NONE);
     unguarded
-        .update_member(operator, "acme", "admin")
+        .update_member_in_tenant(operator, "acme", "admin")
         .await
         .unwrap();
     let tenant_admin = Viewer::authenticated(olivia.as_str())
@@ -128,12 +131,9 @@ async fn privileged_writes_leave_one_event_each() {
         .run_action(&viewer, "disable", &target, &confirmed)
         .await
         .unwrap();
-    let provision = json!({"tenant_id": "initech", "tenant_name": "Initech", "username": "erin"});
-    let page = ActionTarget::Page;
-    users
-        .run_action(&viewer, "provision_tenant", &page, &provision)
-        .await
-        .unwrap();
+    let tenants = accounts.tenants_resource::<Roles>().unwrap();
+    let provision = json!({"id": "initech", "name": "Initech", "username": "erin"});
+    tenants.create(&viewer, &provision).await.unwrap();
     let promote = json!({"role": "admin"});
     members
         .run_action(&tenant_admin, "change_role", &target, &promote)
@@ -172,14 +172,14 @@ async fn privileged_writes_leave_one_event_each() {
         .admin_for(FlyActor::trusted_unchecked(operator))
         .unwrap();
     handler.set_disabled(frank, true).await.unwrap();
-    assert!(handler.add_member(frank, "globex", "Admin").await.is_err());
+    assert!(handler.add_member_in_tenant(frank, "globex", "Admin").await.is_err());
     drop(subscriber);
 
     assert_eq!(
         events.summary(),
         [
             row("users_page", "user.disable", erin, ""),
-            row("users_page", "tenant.provision", erin, "initech"),
+            row("tenants_page", "tenant.provision", erin, "initech"),
             row("members_page", "member.update", erin, "acme"),
             row("users_page", "user.create", frank, ""),
             row("members_page", "member.add", frank, "acme"),

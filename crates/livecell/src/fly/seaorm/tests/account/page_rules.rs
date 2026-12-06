@@ -45,7 +45,7 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
         .await;
     assert_eq!(failure(created), on(ResourceErrorKind::Invalid, "role"));
     assert_eq!(
-        accounts.find_role(bob, "acme").await.unwrap().as_deref(),
+        accounts.find_role_in_tenant(bob, "acme").await.unwrap().as_deref(),
         Some("member")
     );
 
@@ -83,12 +83,12 @@ pub(super) async fn roles_come_from_the_declared_list_and_stop_at_the_callers_ow
     let dave_admin = member_of(dave, "acme");
     let managers = Roles::managers();
     let guard = ManagerGuard::keep(&managers).unwrap();
-    let changed = accounts.remove_member(bob, "acme", guard).await;
+    let changed = accounts.remove_member_in_tenant(bob, "acme", guard).await;
     assert_eq!(changed, Ok(()));
-    let last = accounts.update_member(dave, "acme", "member", guard).await;
+    let last = accounts.update_member_in_tenant(dave, "acme", "member", guard).await;
     assert_eq!(last, Err(AccountError::LastManager));
     assert_eq!(
-        accounts.find_role(dave, "acme").await.unwrap().as_deref(),
+        accounts.find_role_in_tenant(dave, "acme").await.unwrap().as_deref(),
         Some("admin")
     );
     let dave_row = ActionTarget::Record(dave);
@@ -237,8 +237,11 @@ pub(super) async fn wrong_confirmations_share_the_password_quota(db: &DatabaseCo
     assert!(!accounts.find_by_id(bob).await.unwrap().unwrap().disabled);
 }
 
-/// 开通租户建出新租户并把已有账户设为第一个管理员；租户已存在与用户名不存在时错误落在对应字段上。
+/// 开通租户已拆至独立 `TenantsResource`：`Tenancy::Multi` 建出新租户并把已有账户设为第一个管理员，`Tenancy::Single` 彻底隐藏并拒绝；`UsersResource` 不再暴露 `provision_tenant`。
 pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &DatabaseConnection) {
+    use crate::fly::account::{Operators, Tenancy, TenantsResource};
+    use crate::fly::ResourceOperation;
+    use crate::sdui::TableQuery;
     let Fixture {
         accounts,
         alice,
@@ -247,74 +250,73 @@ pub(super) async fn operators_provision_a_tenant_with_its_first_manager(db: &Dat
     } = fixture(db).await;
     let operator = operator(&accounts, alice).await;
     let accounts = Arc::new(accounts);
-    let pages = users_page(&SharedAccountService::new(accounts.clone()));
-    assert!(pages
+    let shared = SharedAccountService::new(accounts.clone());
+    let users = users_page(&shared);
+    assert!(!users
         .authorize_action(&operator, "provision_tenant", None)
         .await
         .unwrap());
-    let page = ActionTarget::Page;
-    let provision = |tenant: &str, username: &str| json!({"tenant_id": tenant, "tenant_name": "Initech", "username": username});
+
+    let tenants = TenantsResource::<Roles>::new(
+        shared,
+        "web",
+        Operators::in_tenant("ops", ["operator"]),
+    )
+    .unwrap();
+    let access = tenants.access(&operator, None).await.unwrap();
+    assert!(access.allows(ResourceOperation::List));
+    assert!(access.allows(ResourceOperation::Create));
+    let provision = |id: &str, username: &str| json!({"id": id, "name": "Initech", "username": username});
     let cases = [
-        (
-            provision("acme", "bob"),
-            on(ResourceErrorKind::Conflict, "tenant_id"),
-        ),
-        (
-            provision("a/b", "bob"),
-            on(ResourceErrorKind::Invalid, "tenant_id"),
-        ),
+        (provision("acme", "bob"), on(ResourceErrorKind::Conflict, "id")),
+        (provision("a/b", "bob"), on(ResourceErrorKind::Invalid, "id")),
         (
             provision("initech", "nobody"),
             on(ResourceErrorKind::NotFound, "username"),
         ),
     ];
     for (data, expected) in cases {
-        let refused = pages
-            .run_action(&operator, "provision_tenant", &page, &data)
-            .await;
+        let refused = tenants.create(&operator, &data).await;
         assert_eq!(failure(refused), expected, "{data}");
     }
-    pages
-        .run_action(
-            &operator,
-            "provision_tenant",
-            &page,
-            &provision("initech", "Bob"),
-        )
+    let created_id = tenants
+        .create(&operator, &provision("initech", "Bob"))
         .await
         .unwrap();
+    assert_eq!(created_id, "initech");
     assert_eq!(
         accounts.find_tenant("initech").await.unwrap().unwrap().name,
         "Initech"
     );
     assert_eq!(
-        accounts.find_role(bob, "initech").await.unwrap().as_deref(),
+        accounts
+            .find_role_in_tenant(bob, "initech")
+            .await
+            .unwrap()
+            .as_deref(),
         Some("owner")
     );
+    let found = tenants.find(&operator, &"initech".to_owned()).await.unwrap();
+    assert_eq!(found["name"], "Initech");
+    let listed = tenants
+        .list(&operator, &TableQuery::new())
+        .await
+        .unwrap();
+    assert!(listed.records().iter().any(|r| r.key() == "initech"));
+
     let plain = member_of(bob, "acme");
-    let refused = pages
-        .run_action(
-            &plain,
-            "provision_tenant",
-            &page,
-            &provision("umbrella", "bob"),
-        )
+    let refused = tenants
+        .create(&plain, &provision("umbrella", "bob"))
         .await;
     assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
 
-    // single_tenant = true 时隐藏且服务端拒绝 provision_tenant，防手造请求绕过。
-    let single = pages.clone().with_single_tenant(true);
-    assert!(!single
-        .authorize_action(&operator, "provision_tenant", None)
-        .await
-        .unwrap());
+    // Tenancy::Single 时完全隐藏且服务端拒绝全部操作。
+    let single = tenants.clone().tenancy(Tenancy::Single);
+    let single_access = single.access(&operator, None).await.unwrap();
+    assert!(!single_access.allows(ResourceOperation::List));
+    assert!(!single_access.allows(ResourceOperation::Create));
     let blocked = single
-        .run_action(
-            &operator,
-            "provision_tenant",
-            &page,
-            &provision("blocked", "bob"),
-        )
+        .create(&operator, &provision("blocked", "bob"))
         .await;
     assert_eq!(failure(blocked).0, ResourceErrorKind::Denied);
     assert!(accounts.find_tenant("blocked").await.unwrap().is_none());

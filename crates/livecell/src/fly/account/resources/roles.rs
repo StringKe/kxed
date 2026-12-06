@@ -1,6 +1,6 @@
 //! 成员页与用户管理页的「谁能打开、能授予什么」：租户角色是类型上的常量，表单与动作弹窗是静态声明，选项要在编译期就确定。
 
-use crate::fly::account::{guard, is_valid_account_name, is_valid_tenant_id};
+use crate::fly::account::{guard, is_valid_account_name, is_valid_tenant_id, DEFAULT_TENANT};
 use crate::fly::i18n;
 use crate::sdui::{PageLanguage, Text};
 use std::fmt;
@@ -109,16 +109,18 @@ pub(super) fn is_manager<R: TenantRoles>(role: &str) -> bool {
     guard::is_manager(R::ROLES, role)
 }
 
-/// 用户管理页的开放范围：当前租户是 `tenant`，且在其中的角色属于 `roles`。
+/// 用户管理页的开放范围：当前租户是 `tenant`（单组织默认为 `"default"`），且在其中的角色属于 `roles`。
 /// `roles` 里的运维角色彼此平级，都能重置、清除两步验证或删除任何账户（含其他运维）。租户与角色可以直接取自配置节的 `String` 与 `Vec<String>`。
 ///
 /// ```
 /// use kxed_livecell::fly::account::{Operators, OperatorsError, TenantRole};
 ///
-/// let operators = Operators::new("ops", ["operator"]);
+/// let operators = Operators::new(["operator"]);
 /// let roles = [TenantRole::manager("admin"), TenantRole::new("member")];
 /// assert_eq!(operators.check(&roles), Ok(()));
-/// let clash = Operators::new("ops", ["admin"]);
+/// let multi = Operators::in_tenant("ops", ["operator"]);
+/// assert_eq!(multi.check(&roles), Ok(()));
+/// let clash = Operators::new(["admin"]);
 /// assert_eq!(clash.check(&roles), Err(OperatorsError::TenantRole("admin".into())));
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,7 +132,13 @@ pub struct Operators {
 }
 
 impl Operators {
-    pub fn new(
+    /// 单组织默认构造：租户自动使用 `"default"`。
+    pub fn new(roles: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self::in_tenant(DEFAULT_TENANT, roles)
+    }
+
+    /// 多租户显式构造：指定运维所在租户与运维角色列表。
+    pub fn in_tenant(
         tenant: impl Into<String>,
         roles: impl IntoIterator<Item = impl Into<String>>,
     ) -> Self {

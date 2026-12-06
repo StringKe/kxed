@@ -2,7 +2,7 @@ mod erased;
 
 use super::{
     AccountAdmin, AccountError, AccountRecord, AccountTenant, ManagerGuard, MemberRecord,
-    NewAccount, TotpRekey,
+    NewAccount, TotpRekey, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
 };
 use erased::ErasedAccountAdmin;
 
@@ -39,6 +39,20 @@ impl<'a> AccountAdminRef<'a> {
 
     pub async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError> {
         self.0.find_tenant(id).await
+    }
+
+    pub async fn list_tenants(
+        &self,
+        after: Option<&str>,
+        limit: u64,
+    ) -> Result<Vec<AccountTenant>, AccountError> {
+        self.0.list_tenants(after, limit).await
+    }
+
+    pub async fn ensure_default_tenant(&self) -> Result<bool, AccountError> {
+        self.0
+            .create_tenant(DEFAULT_TENANT, DEFAULT_TENANT_NAME)
+            .await
     }
 
     pub fn min_password_chars(&self) -> usize {
@@ -88,6 +102,15 @@ impl<'a> AccountAdminRef<'a> {
 
     pub async fn list_members(
         &self,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<MemberRecord>, AccountError> {
+        self.list_members_in_tenant(DEFAULT_TENANT, after, limit)
+            .await
+    }
+
+    pub async fn list_members_in_tenant(
+        &self,
         tenant: &str,
         after: Option<i64>,
         limit: u64,
@@ -107,8 +130,13 @@ impl<'a> AccountAdminRef<'a> {
         self.0.delete_user(user).await
     }
 
-    /// 返回是否新加了成员关系，见 [`AccountAdmin::add_member`]。
-    pub async fn add_member(
+    /// 返回是否新加了成员关系（单组织默认 `"default"`），见 [`AccountAdmin::add_member`]。
+    pub async fn add_member(&self, user: i64, role: &str) -> Result<bool, AccountError> {
+        self.add_member_in_tenant(user, DEFAULT_TENANT, role).await
+    }
+
+    /// 返回是否新加了成员关系，见 [`AccountAdmin::add_member_in_tenant`]。
+    pub async fn add_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
@@ -117,8 +145,19 @@ impl<'a> AccountAdminRef<'a> {
         self.0.add_member(user, tenant, role).await
     }
 
-    /// 会让租户里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::update_member`]。
+    /// 会让组织里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::update_member`]。
     pub async fn update_member(
+        &self,
+        user: i64,
+        role: &str,
+        manager_guard: ManagerGuard<'_>,
+    ) -> Result<(), AccountError> {
+        self.update_member_in_tenant(user, DEFAULT_TENANT, role, manager_guard)
+            .await
+    }
+
+    /// 会让租户里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::update_member_in_tenant`]。
+    pub async fn update_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
@@ -130,8 +169,18 @@ impl<'a> AccountAdminRef<'a> {
             .await
     }
 
-    /// 会让租户里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::remove_member`]。
+    /// 会让组织里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::remove_member`]。
     pub async fn remove_member(
+        &self,
+        user: i64,
+        manager_guard: ManagerGuard<'_>,
+    ) -> Result<(), AccountError> {
+        self.remove_member_in_tenant(user, DEFAULT_TENANT, manager_guard)
+            .await
+    }
+
+    /// 会让租户里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::remove_member_in_tenant`]。
+    pub async fn remove_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
@@ -140,7 +189,15 @@ impl<'a> AccountAdminRef<'a> {
         self.0.remove_member(user, tenant, manager_guard).await
     }
 
-    pub async fn find_role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
+    pub async fn find_role(&self, user: i64) -> Result<Option<String>, AccountError> {
+        self.find_role_in_tenant(user, DEFAULT_TENANT).await
+    }
+
+    pub async fn find_role_in_tenant(
+        &self,
+        user: i64,
+        tenant: &str,
+    ) -> Result<Option<String>, AccountError> {
         self.0.find_role(user, tenant).await
     }
 

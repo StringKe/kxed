@@ -121,7 +121,7 @@ async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidat
 
     // 多角色叠加绑定给 bob。
     hub_handle
-        .set_user_roles(
+        .set_user_roles_in_tenant(
             Some(&hub_mesh),
             "bob",
             "acme",
@@ -130,13 +130,13 @@ async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidat
         .await
         .expect("assign bob two roles");
     hub_handle
-        .assign_role(Some(&hub_mesh), "alice", "acme", &super_admin.id)
+        .assign_role_in_tenant(Some(&hub_mesh), "alice", "acme", &super_admin.id)
         .await
         .expect("assign alice super_admin");
 
     let bob_a = spoke_a
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("resolve bob on spoke A");
     assert!(bob_a.has_access());
@@ -152,7 +152,7 @@ async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidat
     // 预热 bob 在 spoke_b 的缓存（当前无 billing 权限）。
     let bob_b = spoke_b
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("resolve bob on spoke B");
     assert!(!bob_b.has_access());
@@ -170,7 +170,7 @@ async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidat
 
     let bob_b_after = spoke_b
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("resolve bob on spoke B after role edit");
     assert!(bob_b_after.has_access());
@@ -190,7 +190,7 @@ async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidat
         .expect("delete oracle_editor"));
     let bob_b_revoked = spoke_b
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("resolve bob on spoke B after role delete");
     assert!(!bob_b_revoked.has_access());
@@ -199,7 +199,7 @@ async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidat
     // 超管角色访问全部应用。
     let alice_b = spoke_b
         .app()
-        .resolve_mesh_access("alice", "acme")
+        .resolve_mesh_access_in_tenant("alice", "acme")
         .await
         .expect("resolve alice on spoke B");
     assert!(alice_b.has_access() && alice_b.is_super_admin);
@@ -213,7 +213,7 @@ async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidat
     assert_eq!(removed, 1);
     let bob_a_after = spoke_a
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("resolve bob after revoke");
     assert!(!bob_a_after.has_access());
@@ -280,13 +280,13 @@ async fn lazy_sql_hub_auto_migrates_and_serves_spoke() {
         .await
         .expect("upsert operator role");
     hub_handle
-        .assign_role(Some(&hub.app().mesh()), "u42", "t1", &op_role.id)
+        .assign_role_in_tenant(Some(&hub.app().mesh()), "u42", "t1", &op_role.id)
         .await
         .expect("assign operator role");
 
     let access = spoke
         .app()
-        .resolve_mesh_access("u42", "t1")
+        .resolve_mesh_access_in_tenant("u42", "t1")
         .await
         .expect("resolve access via lazy sql hub");
     assert!(access.has_access());
@@ -338,7 +338,7 @@ async fn hub_write_methods_decouple_persistence_from_broadcast() {
     // 1. 关闭广播（mesh = None）创建角色并绑定用户：落库成功，但 Spoke 预热的空缓存不会被驱逐。
     let before = spoke
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("warm empty cache");
     assert!(!before.has_access());
@@ -351,16 +351,16 @@ async fn hub_write_methods_decouple_persistence_from_broadcast() {
         .await
         .expect("local upsert_role");
     assert!(hub_handle
-        .assign_role(None, "bob", "acme", &reader.id)
+        .assign_role_in_tenant(None, "bob", "acme", &reader.id)
         .await
         .expect("local assign_role"));
     // Hub 侧落库已生效。
-    assert_eq!(hub_handle.list_user_roles("bob", "acme").await.unwrap().len(), 1);
+    assert_eq!(hub_handle.list_user_roles_in_tenant("bob", "acme").await.unwrap().len(), 1);
     // 短暂等待确认无广播送达，Spoke 仍命中旧缓存。
     tokio::time::sleep(Duration::from_millis(80)).await;
     let still_cached = spoke
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("cache should remain intact when broadcast disabled");
     assert!(!still_cached.has_access());
@@ -376,7 +376,7 @@ async fn hub_write_methods_decouple_persistence_from_broadcast() {
         .expect("broadcast upsert_role");
     let refreshed = spoke
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("refreshed access after broadcast");
     assert!(refreshed.has_access());
@@ -384,19 +384,19 @@ async fn hub_write_methods_decouple_persistence_from_broadcast() {
 
     // 3. 关闭广播执行 unassign_role / set_user_roles / revoke_user_all / delete_role：落库生效但不驱逐缓存。
     assert!(hub_handle
-        .unassign_role(None, "bob", "acme", &writer.id)
+        .unassign_role_in_tenant(None, "bob", "acme", &writer.id)
         .await
         .expect("local unassign_role"));
-    assert!(hub_handle.list_user_roles("bob", "acme").await.unwrap().is_empty());
+    assert!(hub_handle.list_user_roles_in_tenant("bob", "acme").await.unwrap().is_empty());
     let still_allowed = spoke
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("still cached after local unassign");
     assert!(still_allowed.has_access());
 
     hub_handle
-        .set_user_roles(None, "bob", "acme", std::slice::from_ref(&writer.id))
+        .set_user_roles_in_tenant(None, "bob", "acme", std::slice::from_ref(&writer.id))
         .await
         .expect("local set_user_roles");
     assert_eq!(hub_handle.revoke_user_all(None, "bob").await.unwrap(), 1);
@@ -404,7 +404,7 @@ async fn hub_write_methods_decouple_persistence_from_broadcast() {
     tokio::time::sleep(Duration::from_millis(80)).await;
     assert!(spoke
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .unwrap()
         .has_access());
@@ -419,7 +419,7 @@ async fn hub_write_methods_decouple_persistence_from_broadcast() {
     );
     let final_access = spoke
         .app()
-        .resolve_mesh_access("bob", "acme")
+        .resolve_mesh_access_in_tenant("bob", "acme")
         .await
         .expect("revoked after broadcast");
     assert!(!final_access.has_access());

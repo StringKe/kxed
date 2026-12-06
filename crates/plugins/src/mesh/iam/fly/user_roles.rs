@@ -8,7 +8,7 @@ use crate::mesh::client::MeshClient;
 use crate::mesh::iam::hub::MeshIamHub;
 use crate::mesh::iam::store::{RoleFilter, UserRoleFilter};
 use crate::mesh::iam::types::{UserRoleAssignment, DEFAULT_TENANT_ID};
-use kxed_livecell::fly::account::{AccountService, Operators, OperatorsError};
+use kxed_livecell::fly::account::{AccountService, Operators, OperatorsError, Tenancy};
 use kxed_livecell::fly::sdui::{
     cell_text, icons, ComponentFuture, Html, Infolist, MountReason, PageLanguage, Record,
     RecordPage, Schema, Table, TableQuery, TableState, Viewer,
@@ -36,12 +36,12 @@ pub struct IamUserRolesResource {
     hub: MeshIamHub,
     mesh: MeshClient,
     gate: OperatorCheck,
-    single_tenant: bool,
+    tenancy: Tenancy,
     user_source: Option<UserSource>,
 }
 
 impl IamUserRolesResource {
-    /// 构造用户角色分配资源；仅对 `operators` 登记的运维开放全量 CRUD。
+    /// 构造用户角色分配资源；仅对 `operators` 登记的运维开放全量 CRUD，默认单组织模式（`Tenancy::Single`）。
     pub fn new<F, Fut>(
         hub: MeshIamHub,
         mesh: MeshClient,
@@ -56,15 +56,15 @@ impl IamUserRolesResource {
             hub,
             mesh,
             gate: OperatorCheck::new(operators, role_of)?,
-            single_tenant: false,
+            tenancy: Tenancy::Single,
             user_source: None,
         })
     }
 
-    /// 启用单租户模式：表单、表格与详情页彻底隐藏 `tenant_id`，读写自动使用 `"default"`。
+    /// 设置租户模式（可传 `accounts.tenancy_mode()`）：`Single` 下隐藏 `tenant_id` 并自动使用 `"default"`，`Multi` 下展示并要求填写 `tenant_id`。
     #[must_use]
-    pub fn with_single_tenant(mut self, single_tenant: bool) -> Self {
-        self.single_tenant = single_tenant;
+    pub fn tenancy(mut self, tenancy: Tenancy) -> Self {
+        self.tenancy = tenancy;
         self
     }
 
@@ -142,7 +142,7 @@ impl ResourceContract for IamUserRolesResource {
     }
 
     fn table_for(&self, state: &TableState) -> Table {
-        user_roles_table(state, self.single_tenant)
+        user_roles_table(state, self.tenancy.is_single())
     }
 
     fn form() -> Schema {
@@ -150,11 +150,11 @@ impl ResourceContract for IamUserRolesResource {
     }
 
     fn create_form(&self) -> Schema {
-        build_user_roles_form(self.user_source.is_some(), self.single_tenant, false)
+        build_user_roles_form(self.user_source.is_some(), self.tenancy.is_single(), false)
     }
 
     fn edit_form(&self) -> Schema {
-        build_user_roles_form(self.user_source.is_some(), self.single_tenant, true)
+        build_user_roles_form(self.user_source.is_some(), self.tenancy.is_single(), true)
     }
 
     fn infolist(record: &Value) -> Infolist {
@@ -166,7 +166,7 @@ impl ResourceContract for IamUserRolesResource {
     }
 
     fn blank_form(&self) -> Value {
-        if self.single_tenant {
+        if self.tenancy.is_single() {
             json!({ "tenant_id": DEFAULT_TENANT_ID, "role_ids": [], SINGLE_TENANT_META_KEY: true })
         } else {
             json!({ "role_ids": [], SINGLE_TENANT_META_KEY: false })
@@ -190,10 +190,11 @@ impl ResourceContract for IamUserRolesResource {
             None => Vec::new(),
         };
         if let Value::Object(map) = &mut form {
-            map.insert(SINGLE_TENANT_META_KEY.to_owned(), Value::Bool(self.single_tenant));
+            let single = self.tenancy.is_single();
+            map.insert(SINGLE_TENANT_META_KEY.to_owned(), Value::Bool(single));
             map.insert(ROLES_META_KEY.to_owned(), serde_json::to_value(roles).unwrap_or_default());
             map.insert(USERS_META_KEY.to_owned(), serde_json::to_value(users).unwrap_or_default());
-            if self.single_tenant && !map.contains_key("tenant_id") {
+            if single && !map.contains_key("tenant_id") {
                 map.insert("tenant_id".to_owned(), Value::String(DEFAULT_TENANT_ID.to_owned()));
             }
         }
@@ -218,7 +219,7 @@ impl ResourceContract for IamUserRolesResource {
         }
         let filter_str = |k: &str| query.filters().get(k).and_then(Value::as_str).map(str::to_owned);
         let search = query.search().trim();
-        let tenant_id = if self.single_tenant { Some(DEFAULT_TENANT_ID.to_owned()) } else { filter_str("tenant_id") };
+        let tenant_id = if self.tenancy.is_single() { Some(DEFAULT_TENANT_ID.to_owned()) } else { filter_str("tenant_id") };
         let filter = UserRoleFilter {
             user_id: filter_str("user_id"),
             tenant_id,
@@ -234,7 +235,7 @@ impl ResourceContract for IamUserRolesResource {
             .map_err(iam_error)?;
         let user_labels = self.load_user_labels(viewer).await?;
         let records = page.items.iter().map(|item| {
-            let value = assignment_to_value(item, &user_labels, self.single_tenant);
+            let value = assignment_to_value(item, &user_labels, self.tenancy.is_single());
             let id = cell_text(value.get("id"));
             Record::new(id, value)
         });
@@ -249,7 +250,7 @@ impl ResourceContract for IamUserRolesResource {
             .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
         let roles = self
             .hub
-            .list_user_roles(&user_id, &tenant_id)
+            .list_user_roles_in_tenant(&user_id, &tenant_id)
             .await
             .map_err(iam_error)?;
         if roles.is_empty() {
@@ -266,7 +267,7 @@ impl ResourceContract for IamUserRolesResource {
         Ok(assignment_to_value(
             &assignment,
             &user_labels,
-            self.single_tenant,
+            self.tenancy.is_single(),
         ))
     }
 
@@ -275,7 +276,7 @@ impl ResourceContract for IamUserRolesResource {
             return Err(ResourceError::operation(ResourceErrorKind::Denied));
         }
         let user_id = required_trimmed(data, "user_id")?;
-        let tenant_id = if self.single_tenant {
+        let tenant_id = if self.tenancy.is_single() {
             DEFAULT_TENANT_ID.to_owned()
         } else {
             required_trimmed(data, "tenant_id")?
@@ -283,7 +284,7 @@ impl ResourceContract for IamUserRolesResource {
         let role_ids = parse_role_ids(data.get("role_ids"));
         let _ = self
             .hub
-            .set_user_roles(Some(&self.mesh), &user_id, &tenant_id, &role_ids)
+            .set_user_roles_in_tenant(Some(&self.mesh), &user_id, &tenant_id, &role_ids)
             .await
             .map_err(iam_error)?;
         Ok(encode_user_tenant_id(&user_id, &tenant_id))
@@ -300,7 +301,7 @@ impl ResourceContract for IamUserRolesResource {
         }
         let (user_id, tenant_id) = decode_user_tenant_id(id)
             .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
-        let effective_tenant = if self.single_tenant {
+        let effective_tenant = if self.tenancy.is_single() {
             DEFAULT_TENANT_ID
         } else {
             tenant_id.as_str()
@@ -308,7 +309,7 @@ impl ResourceContract for IamUserRolesResource {
         let role_ids = parse_role_ids(data.get("role_ids"));
         let _ = self
             .hub
-            .set_user_roles(Some(&self.mesh), &user_id, effective_tenant, &role_ids)
+            .set_user_roles_in_tenant(Some(&self.mesh), &user_id, effective_tenant, &role_ids)
             .await
             .map_err(iam_error)?;
         Ok(())
@@ -322,7 +323,7 @@ impl ResourceContract for IamUserRolesResource {
             .ok_or_else(|| ResourceError::operation(ResourceErrorKind::NotFound))?;
         let existing = self
             .hub
-            .list_user_roles(&user_id, &tenant_id)
+            .list_user_roles_in_tenant(&user_id, &tenant_id)
             .await
             .map_err(iam_error)?;
         if existing.is_empty() {
@@ -330,7 +331,7 @@ impl ResourceContract for IamUserRolesResource {
         }
         let _ = self
             .hub
-            .set_user_roles(Some(&self.mesh), &user_id, &tenant_id, &[])
+            .set_user_roles_in_tenant(Some(&self.mesh), &user_id, &tenant_id, &[])
             .await
             .map_err(iam_error)?;
         Ok(())

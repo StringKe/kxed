@@ -95,6 +95,7 @@ async fn boot_app(
     let runtime = livecell.runtime();
     let fly = FlyAccountPlugin::seaorm("/account", "/admin/work")
         .unwrap()
+        .with_tenancy(crate::livecell::Tenancy::Multi)
         .with_sso(sso)
         .with_panels(move |panels| {
             Panel::new("admin", "/admin", panels.accounts())
@@ -142,7 +143,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
         })
         .await
         .unwrap();
-    admin.add_member(alice, "acme", "owner").await.unwrap();
+    admin.add_member_in_tenant(alice, "acme", "owner").await.unwrap();
 
     let next_uri = "/account/login?next=https%3A%2F%2Fspoke.example.com%2Fadmin%2Fwork";
     let (s, _, loc, cookies) = post_login(&hub, next_uri, "alice", PASSWORD).await;
@@ -178,7 +179,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
         })
         .await
         .unwrap();
-    admin.add_member(bob, "acme", "editor").await.unwrap();
+    admin.add_member_in_tenant(bob, "acme", "editor").await.unwrap();
     let secret = TotpSecret::from_bytes(b"kxed-sso-totp-secret").unwrap();
     admin.import_totp(bob, secret.as_bytes()).await.unwrap();
 
@@ -225,8 +226,8 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
         })
         .await
         .unwrap();
-    admin.add_member(carol, "acme", "viewer").await.unwrap();
-    admin.add_member(carol, "beta", "admin").await.unwrap();
+    admin.add_member_in_tenant(carol, "acme", "viewer").await.unwrap();
+    admin.add_member_in_tenant(carol, "beta", "admin").await.unwrap();
 
     let (s, sess, _, _) = post_login(&hub, "/account/login", "carol", PASSWORD).await;
     assert_eq!(s, StatusCode::SEE_OTHER);
@@ -331,7 +332,7 @@ async fn stateless_sso_cookie_passes_mesh_iam_spoke_authorization() {
         })
         .await
         .unwrap();
-    admin.add_member(alice, "acme", "owner").await.unwrap();
+    admin.add_member_in_tenant(alice, "acme", "owner").await.unwrap();
 
     let iam_store = std::sync::Arc::new(MemoryIamStore::new());
     let spoke_manifest =
@@ -347,7 +348,7 @@ async fn stateless_sso_cookie_passes_mesh_iam_spoke_authorization() {
         .await
         .unwrap();
     let resolved = MeshIamHub::new(iam_store)
-        .resolve_local(&alice.to_string(), "acme", "spoke")
+        .resolve_local_in_tenant(&alice.to_string(), "acme", "spoke")
         .await
         .unwrap();
 

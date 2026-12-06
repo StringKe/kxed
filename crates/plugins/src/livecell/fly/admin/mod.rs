@@ -1,6 +1,7 @@
 //! 命令与 handler 用的账户管理面：`FlyAccounts::admin()` 与 `admin_for(actor)` 返回 [`FlyAdmin`]，它的失败已经是带状态码的 `AppErr`，转换表在 `account_error`；成员写入前的判定在 `roles`，审计日志在 `audit`，命令的名字检查在 `names`。
 
 mod audit;
+mod members;
 mod names;
 mod roles;
 
@@ -11,7 +12,7 @@ use super::FlyAccounts;
 use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
 use kxed_livecell::fly::account::{
     AccountAdminRef, AccountError, AccountLifecycleEvent, AccountRecord, AccountTenant, FlyActor,
-    ManagerGuard, MemberRecord, NewAccount, TotpRekey,
+    ManagerGuard, NewAccount, TotpRekey,
 };
 
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -84,7 +85,7 @@ impl<'a> FlyAdmin<'a> {
 
 impl FlyAdmin<'_> {
     /// 密码被拒时写出最短长度，运维不必去查所用 service 的规则。
-    fn failure(&self, error: AccountError) -> AppErr {
+    pub(super) fn failure(&self, error: AccountError) -> AppErr {
         match error {
             AccountError::PasswordRejected => AppErr::unprocessable(format!(
                 "the password must have at least {} characters",
@@ -183,18 +184,7 @@ impl FlyAdmin<'_> {
         listed.map_err(|error| self.failure(error))
     }
 
-    /// 按账户 id 升序列出租户的成员与角色，至多 `limit` 个；租户不存在时是空表，要报 404 先调 [`Self::require_tenant`]。
-    pub async fn list_members(
-        &self,
-        tenant: &str,
-        after: Option<i64>,
-        limit: u64,
-    ) -> Result<Vec<MemberRecord>, AppErr> {
-        let listed = self.admin.list_members(tenant, after, limit).await;
-        listed.map_err(|error| self.failure(error))
-    }
-
-    async fn emit(&self, event: AccountLifecycleEvent) {
+    pub(super) async fn emit(&self, event: AccountLifecycleEvent) {
         if let Some(accounts) = self.accounts { accounts.emit_lifecycle(event).await; }
     }
     async fn check_not_protected(&self, user: i64) -> Result<(), AppErr> {
@@ -259,41 +249,8 @@ impl FlyAdmin<'_> {
         deleted.map_err(|error| self.failure(error))
     }
 
-    /// 返回是否新加了成员关系：已存在时保留原角色并返回 `false`；用 [`Self::find_role`] 回读生效的角色，改角色用 [`Self::update_member`]。
-    /// 登记了 `with_roles` 时 `role` 要是登记的角色（运维租户另收运维角色），否则什么都不写，返回 422 `fly_invalid_role`；经 `admin_for(actor)` 取得时调用者此刻要是这个租户的管理员，`role` 不高于他的角色，运维角色只有运维能授予，否则是 403。
-    pub async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<bool, AppErr> {
-        self.check_role(tenant, role)?;
-        self.check_grant(tenant, role).await?;
-        let added = self.admin.add_member(user, tenant, role).await;
-        let added = added.map_err(|error| self.failure(error))?;
-        if added {
-            self.record("member.add", Some(user), Some(tenant), Some(role));
-        }
-        Ok(added)
-    }
-
-    /// 改成员角色，见 `AccountAdmin::update_member`；`role` 的核对同 [`Self::add_member`]。缺省保住 `with_roles` 登记的管理员角色（[`Self::with_manager_guard`] 换一份），经 `admin_for(actor)` 取得时另按内置成员页的上限在写入的事务里判定，改成、改走或移出运维角色要调用者本身是运维，越权是 403。
-    /// 改动会让租户里不再有管理员时什么都不改，返回带 code `fly_last_manager_conflict` 的 409；不是成员是带 code `fly_member_not_found` 的 404。
-    pub async fn update_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AppErr> {
-        self.check_role(tenant, role)?;
-        let guard = self.member_guard(tenant)?;
-        self.admin.update_member(user, tenant, role, guard).await.map_err(|e| self.failure(e))?;
-        self.emit(AccountLifecycleEvent::MemberRoleChanged { user_id: user, tenant_id: tenant.to_owned(), role: role.to_owned() }).await;
-        self.record("member.update", Some(user), Some(tenant), Some(role));
-        Ok(())
-    }
-
-    /// 移出租户，见 `AccountAdmin::remove_member`；守卫与失败同 [`Self::update_member`]。
-    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AppErr> {
-        let guard = self.member_guard(tenant)?;
-        self.admin.remove_member(user, tenant, guard).await.map_err(|e| self.failure(e))?;
-        self.emit(AccountLifecycleEvent::MemberRemoved { user_id: user, tenant_id: tenant.to_owned() }).await;
-        self.record("member.remove", Some(user), Some(tenant), None);
-        Ok(())
-    }
-
     /// 开通租户：建租户与它的第一个成员在一个事务里提交，返回是否建成；租户已存在时为 `false`，什么都不改，账户已不存在时是 404。
-    /// `role` 的核对同 [`Self::add_member`]，审计动作是 `tenant.provision`；经 `admin_for(actor)` 取得时调用者要是 `with_operators` 登记的运维，否则是 403。
+    /// `role` 的核对同 [`Self::add_member_in_tenant`]，审计动作是 `tenant.provision`；经 `admin_for(actor)` 取得时调用者要是 `with_operators` 登记的运维，否则是 403。
     pub async fn provision_tenant(
         &self,
         id: &str,
@@ -309,11 +266,6 @@ impl FlyAdmin<'_> {
             self.record("tenant.provision", Some(user), Some(id), Some(role));
         }
         Ok(created)
-    }
-
-    pub async fn find_role(&self, user: i64, tenant: &str) -> Result<Option<String>, AppErr> {
-        let found = self.admin.find_role(user, tenant).await;
-        found.map_err(|error| self.failure(error))
     }
 
     pub async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AppErr> {

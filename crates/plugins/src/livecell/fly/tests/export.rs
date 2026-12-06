@@ -149,7 +149,7 @@ async fn signed_in_on(
         password: PASSWORD,
     };
     let alice = admin.create_user(account).await.unwrap();
-    admin.add_member(alice, "acme", "admin").await.unwrap();
+    admin.add_member_in_tenant(alice, "acme", "admin").await.unwrap();
     let mut browser = Browser {
         router: running.http().unwrap(),
         cookie: None,

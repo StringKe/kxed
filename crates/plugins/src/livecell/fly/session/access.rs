@@ -65,7 +65,7 @@ impl PanelAccess for FlyAccounts {
 
     /// 显示名（没填时用主登录标识）与租户名取自账户 service，角色是当前租户里的成员角色；无状态或共享会话子站不依赖本地账户表。
     async fn profile(&self, viewer: &Viewer) -> Result<ViewerProfile, String> {
-        let single_tenant = self.is_single_tenant();
+        let single_tenant = self.tenancy().is_single();
         if viewer.auth_session().is_none() {
             if let Some(claims) = self.stateless_claims(viewer) {
                 let mut profile = claims.to_viewer_profile();
@@ -169,7 +169,7 @@ impl FlyAccounts {
                     return Ok(false);
                 };
                 let resolved = spoke
-                    .resolve(mesh, subject, tenant)
+                    .resolve_in_tenant(mesh, subject, tenant)
                     .await
                     .map_err(|error| error.to_string())?;
                 return Ok(resolved.has_access());
@@ -190,12 +190,12 @@ impl FlyAccounts {
                 return Vec::new();
             };
             if let Some((spoke, mesh)) = &installed.mesh_iam.spoke {
-                if let Ok(apps) = spoke.accessible_apps(mesh, subject, tenant).await {
+                if let Ok(apps) = spoke.accessible_apps_in_tenant(mesh, subject, tenant).await {
                     return to_app_links(apps, spoke.app_slug());
                 }
             } else if let Some(hub) = &installed.mesh_iam.hub {
                 let slug = &installed.mesh_iam.local_slug;
-                if let Ok(resolved) = hub.resolve_local(subject, tenant, slug).await {
+                if let Ok(resolved) = hub.resolve_local_in_tenant(subject, tenant, slug).await {
                     return to_app_links(resolved.accessible_apps, slug);
                 }
             }

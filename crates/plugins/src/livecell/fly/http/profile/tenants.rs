@@ -25,7 +25,7 @@ pub(super) async fn tenant_group(
         AccountForm::new(accounts.path("logout"), t("fly-account-sign-out"))
             .heading(t("fly-account-session"))
     };
-    if accounts.is_single_tenant() {
+    if accounts.tenancy().is_single() {
         return Ok(page.form(logout()));
     }
     let service = accounts.service()?;

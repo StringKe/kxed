@@ -155,7 +155,7 @@ async fn fixture(db: &DatabaseConnection) -> Fixture {
             password: PASSWORD,
         };
         let id = accounts.create_user(account).await.unwrap();
-        accounts.add_member(id, tenant, role).await.unwrap();
+        accounts.add_member_in_tenant(id, tenant, role).await.unwrap();
         ids.push(id);
     }
     accounts.import_totp(ids[3], DAVE_SECRET).await.unwrap();

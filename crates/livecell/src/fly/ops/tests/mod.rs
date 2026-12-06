@@ -25,7 +25,7 @@ pub(super) fn operator() -> Viewer {
 }
 
 pub(super) fn operators() -> Operators {
-    Operators::new("ops", ["operator"])
+    Operators::in_tenant("ops", ["operator"])
 }
 
 pub(super) async fn role_of(viewer: Viewer) -> Result<Option<String>, ResourceError> {

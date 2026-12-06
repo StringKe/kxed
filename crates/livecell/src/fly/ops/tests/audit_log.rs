@@ -29,10 +29,10 @@ fn empty_state_and_procedures_are_readonly_and_localized() {
 fn audit_log_scope_requires_valid_operator_roles() {
     let none: [&str; 0] = [];
     assert_eq!(
-        AuditLogResource::new(Operators::new("ops", none)).err(),
+        AuditLogResource::new(Operators::in_tenant("ops", none)).err(),
         Some(OperatorsError::NoRoles)
     );
-    assert!(AuditLogResource::new(Operators::new("ops", ["operator"])).is_ok());
+    assert!(AuditLogResource::new(Operators::in_tenant("ops", ["operator"])).is_ok());
 }
 
 #[test]

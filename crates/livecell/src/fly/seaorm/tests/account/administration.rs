@@ -43,12 +43,12 @@ pub(super) async fn administration(db: &DatabaseConnection) {
     );
     assert_eq!(accounts.find_user_id("erin").await.unwrap(), None);
     accounts
-        .add_member(fixture.alice, "acme", "member")
+        .add_member_in_tenant(fixture.alice, "acme", "member")
         .await
         .unwrap();
     assert_eq!(
         accounts
-            .find_role(fixture.alice, "acme")
+            .find_role_in_tenant(fixture.alice, "acme")
             .await
             .unwrap()
             .as_deref(),

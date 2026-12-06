@@ -50,8 +50,8 @@ pub async fn demo_account(admin: FlyAdmin<'_>) -> Result<(), AppErr> {
             admin.create_user(account).await?
         }
     };
-    if admin.find_role(id, TENANT).await?.is_none() {
-        admin.add_member(id, TENANT, roles::OWNER).await?;
+    if admin.find_role_in_tenant(id, TENANT).await?.is_none() {
+        admin.add_member_in_tenant(id, TENANT, roles::OWNER).await?;
     }
     Ok(())
 }

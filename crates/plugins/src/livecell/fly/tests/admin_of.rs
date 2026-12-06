@@ -23,7 +23,7 @@ async fn invite(ctx: AppCtx, Path(user): Path<i64>) -> Result<StatusCode, AppErr
     let viewer = crate::livecell::assembly::viewer(identity.as_deref());
     let accounts = ctx.fly_accounts()?;
     let admin = accounts.admin_of(&viewer).await?;
-    admin.add_member(user, "acme", "member").await?;
+    admin.add_member_in_tenant(user, "acme", "member").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -51,7 +51,7 @@ async fn admin_of_refuses_anonymous_and_narrowed_tokens_and_serves_a_session() {
         };
         ids.push(admin.create_user(account).await.unwrap());
     }
-    admin.add_member(ids[0], "acme", "admin").await.unwrap();
+    admin.add_member_in_tenant(ids[0], "acme", "admin").await.unwrap();
 
     let anonymous = accounts.admin_of(&Viewer::anonymous()).await.err();
     let anonymous = anonymous.expect("an anonymous viewer has no actor");
@@ -90,7 +90,7 @@ async fn admin_of_refuses_anonymous_and_narrowed_tokens_and_serves_a_session() {
     assert!(signed_in.location.is_some(), "{}", signed_in.html);
     let invited = browser.get(&format!("/invite/{}", ids[1])).await;
     assert_eq!(invited.status, StatusCode::NO_CONTENT, "{}", invited.html);
-    let role = admin.find_role(ids[1], "acme").await.unwrap();
+    let role = admin.find_role_in_tenant(ids[1], "acme").await.unwrap();
     assert_eq!(role.as_deref(), Some("member"));
     running.shutdown().await.unwrap();
 }

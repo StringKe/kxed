@@ -74,7 +74,7 @@ impl IamHubMount {
                 let slot = Arc::clone(&resolve_slot);
                 async move {
                     let hub = require_hub(&slot)?;
-                    hub.resolve_local(&req.user_id, &req.tenant_id, &req.app_slug)
+                    hub.resolve_local_in_tenant(&req.user_id, &req.tenant_id, &req.app_slug)
                         .await
                         .map_err(AppErr::from)
                 }

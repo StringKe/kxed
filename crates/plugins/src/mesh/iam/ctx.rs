@@ -14,8 +14,14 @@ pub trait AppCtxMeshIam {
     /// 获取本实例装配的 [`MeshIamSpoke`] 子站句柄。
     fn iam_spoke(&self) -> Result<MeshIamSpoke, IamError>;
 
-    /// 便捷方法：自动结合 `ctx.mesh()` 与 `ctx.iam_spoke()` 解析主体对本应用的访问权限。
+    /// 单组织默认便捷方法：解析主体在默认组织（`"default"`）下对本应用的访问权限。
     fn resolve_mesh_access(
+        &self,
+        user_id: &str,
+    ) -> impl Future<Output = Result<ResolvedAccess, IamError>> + Send;
+
+    /// 多租户便捷方法：解析主体在指定租户下对本应用的访问权限。
+    fn resolve_mesh_access_in_tenant(
         &self,
         user_id: &str,
         tenant_id: &str,
@@ -40,6 +46,19 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxMeshIam for C {
     fn resolve_mesh_access(
         &self,
         user_id: &str,
+    ) -> impl Future<Output = Result<ResolvedAccess, IamError>> + Send {
+        let spoke = self.iam_spoke();
+        let mesh = self.as_ref().mesh();
+        let user_id = user_id.to_owned();
+        async move {
+            let spoke = spoke?;
+            spoke.resolve(&mesh, &user_id).await
+        }
+    }
+
+    fn resolve_mesh_access_in_tenant(
+        &self,
+        user_id: &str,
         tenant_id: &str,
     ) -> impl Future<Output = Result<ResolvedAccess, IamError>> + Send {
         let spoke = self.iam_spoke();
@@ -48,7 +67,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxMeshIam for C {
         let tenant_id = tenant_id.to_owned();
         async move {
             let spoke = spoke?;
-            spoke.resolve(&mesh, &user_id, &tenant_id).await
+            spoke.resolve_in_tenant(&mesh, &user_id, &tenant_id).await
         }
     }
 }

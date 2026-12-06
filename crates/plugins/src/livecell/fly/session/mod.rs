@@ -7,6 +7,7 @@ use kxed_core::plugin::PluginError;
 use kxed_core::{AppErr, GuardName, GuardNameError};
 use kxed_livecell::fly::account::{
     AbilityOption, AccountError, AccountLifecycleSink, AccountService, SharedAccountService,
+    Tenancy,
 };
 use kxed_livecell::{Html, Text, Viewer};
 use std::sync::{Arc, OnceLock, RwLock};
@@ -35,6 +36,7 @@ pub(in crate::livecell::fly) const SSO_NEXT_KEY: &str = "fly.sso.next";
 pub(in crate::livecell::fly) struct Installed {
     pub auth: Arc<AuthSessions>,
     pub config: Arc<FlyAccountConfig>,
+    pub tenancy: Tenancy,
     pub sso: FlySsoConfig,
     pub stateless_sso: Option<Arc<super::sso_stateless::StatelessSsoRuntime>>,
     pub spoke_shared_store: bool,
@@ -58,6 +60,7 @@ pub struct FlyAccounts {
     home: Arc<str>,
     external_login: Option<Arc<str>>,
     guard: Option<GuardName>,
+    tenancy_override: Option<Tenancy>,
     registered: roles::Registration,
     self_signup: bool,
     pub(in crate::livecell::fly) api_token_abilities: Option<Arc<[AbilityOption]>>,
@@ -91,6 +94,7 @@ impl FlyAccounts {
             home: Arc::from(home),
             external_login: None,
             guard: None,
+            tenancy_override: None,
             registered: roles::Registration::default(),
             self_signup: false,
             api_token_abilities: None,
@@ -134,6 +138,40 @@ impl FlyAccounts {
     pub fn with_guard(mut self, guard: impl AsRef<str>) -> Result<Self, GuardNameError> {
         self.guard = Some(GuardName::new(guard.as_ref())?);
         Ok(self)
+    }
+
+    /// 显式设置租户模式（覆盖 TOML `[fly.accounts].tenancy`，默认 `Tenancy::Single`）。
+    #[must_use]
+    pub fn with_tenancy(mut self, tenancy: Tenancy) -> Self {
+        self.tenancy_override = Some(tenancy);
+        self
+    }
+
+    /// 当前生效的租户模式：启动后读取 `Installed.tenancy`（保证所有克隆句柄一致），启动前读显式覆盖或默认 `Tenancy::Single`。
+    pub fn tenancy(&self) -> Tenancy {
+        self.installed()
+            .map(|state| state.tenancy)
+            .unwrap_or_else(|_| self.tenancy_override.unwrap_or_default())
+    }
+
+    pub(in crate::livecell::fly) fn resolve_tenancy(&self, config: Tenancy) -> Tenancy {
+        self.tenancy_override.unwrap_or(config)
+    }
+
+    /// 单组织模式启动自动调用：幂等确保默认组织（`"default"`）存在；无管理面或只读 service 静默跳过。
+    pub(in crate::livecell::fly) async fn ensure_default_tenant_on_start(&self) {
+        if !self.tenancy().is_single() {
+            return;
+        }
+        let Some(admin) = self.service().ok().and_then(|s| s.admin_ref()) else {
+            return;
+        };
+        match admin.ensure_default_tenant().await {
+            Ok(_) | Err(AccountError::Denied) => {}
+            Err(error) => {
+                tracing::warn!(target: "kxed::livecell", %error, "failed to ensure default tenant in single-tenancy mode");
+            }
+        }
     }
 
     pub(super) fn guard(&self) -> Option<&GuardName> {
@@ -203,7 +241,7 @@ impl FlyAccounts {
             return Ok(None);
         };
         match self.service()?.admin_ref() {
-            Some(admin) => admin.find_role(user, tenant).await,
+            Some(admin) => admin.find_role_in_tenant(user, tenant).await,
             None => Ok(None),
         }
     }
@@ -223,12 +261,6 @@ impl FlyAccounts {
         self.installed()
             .map(|state| state.sso.clone())
             .unwrap_or_default()
-    }
-
-    pub(in crate::livecell::fly) fn is_single_tenant(&self) -> bool {
-        self.installed()
-            .ok()
-            .is_some_and(|state| state.config.single_tenant)
     }
 
     pub(in crate::livecell::fly) fn validate_sso_next(&self, raw: &str) -> Option<String> {

@@ -18,7 +18,7 @@ pub(super) async fn capped_memberships(db: &DatabaseConnection) {
     ] {
         accounts.create_tenant(id, name).await.unwrap();
         accounts
-            .add_member(fixture.carol, id, "member")
+            .add_member_in_tenant(fixture.carol, id, "member")
             .await
             .unwrap();
     }
@@ -45,7 +45,7 @@ pub(super) async fn capped_memberships(db: &DatabaseConnection) {
     for (id, name) in [("t4", "Ärzte"), ("t5", "Москва")] {
         accounts.create_tenant(id, name).await.unwrap();
         accounts
-            .add_member(fixture.carol, id, "member")
+            .add_member_in_tenant(fixture.carol, id, "member")
             .await
             .unwrap();
     }
@@ -95,7 +95,7 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
         .unwrap());
     assert_eq!(
         accounts
-            .find_role(fixture.alice, "acme")
+            .find_role_in_tenant(fixture.alice, "acme")
             .await
             .unwrap()
             .as_deref(),
@@ -112,7 +112,7 @@ pub(super) async fn memberships(db: &DatabaseConnection) {
         .is_session_valid(&session, &principal.security_stamp)
         .await
         .unwrap());
-    let removed = accounts.remove_member(fixture.carol, "globex", ManagerGuard::ALLOW_NONE);
+    let removed = accounts.remove_member_in_tenant(fixture.carol, "globex", ManagerGuard::ALLOW_NONE);
     assert_eq!(removed.await, Ok(()));
     assert!(!accounts
         .is_session_valid(&session, &principal.security_stamp)
@@ -135,7 +135,7 @@ pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
             .map(|member| (member.account.id, member.role))
             .collect()
     };
-    let acme = accounts.list_members("acme", None, 10).await.unwrap();
+    let acme = accounts.list_members_in_tenant("acme", None, 10).await.unwrap();
     assert_eq!(
         listed(acme),
         [
@@ -144,27 +144,27 @@ pub(super) async fn members_are_listed_per_tenant(db: &DatabaseConnection) {
             (fixture.dave, "member".to_owned()),
         ]
     );
-    let globex = accounts.list_members("globex", None, 10).await.unwrap();
+    let globex = accounts.list_members_in_tenant("globex", None, 10).await.unwrap();
     assert_eq!(listed(globex), [(fixture.carol, "admin".to_owned())]);
     assert!(accounts
-        .list_members("initech", None, 10)
+        .list_members_in_tenant("initech", None, 10)
         .await
         .unwrap()
         .is_empty());
 
-    let first = accounts.list_members("acme", None, 2).await.unwrap();
+    let first = accounts.list_members_in_tenant("acme", None, 2).await.unwrap();
     assert_eq!(first.len(), 2);
     assert_eq!(first[0].account.username, "alice");
-    let rest = accounts.list_members("acme", Some(fixture.bob), 2);
+    let rest = accounts.list_members_in_tenant("acme", Some(fixture.bob), 2);
     assert_eq!(
         listed(rest.await.unwrap()),
         [(fixture.dave, "member".to_owned())]
     );
 
-    let removed = accounts.remove_member(fixture.bob, "acme", ManagerGuard::ALLOW_NONE);
+    let removed = accounts.remove_member_in_tenant(fixture.bob, "acme", ManagerGuard::ALLOW_NONE);
     assert_eq!(removed.await, Ok(()));
     accounts.set_disabled(fixture.dave, true).await.unwrap();
-    let after = accounts.list_members("acme", None, 10).await.unwrap();
+    let after = accounts.list_members_in_tenant("acme", None, 10).await.unwrap();
     assert_eq!(
         listed(after.clone()),
         [

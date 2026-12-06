@@ -5,16 +5,19 @@ mod guard;
 mod guard_binding;
 mod lifecycle;
 mod model;
+mod names;
 mod resources;
 mod service;
 mod shared;
+mod tenancy;
 mod tokens;
 
 pub use crate::sdui::{AccountForm, AccountInput, AccountPage};
 pub use actor::FlyActor;
-pub use admin::{
-    account_id, decode_totp_secret, is_valid_account_name, is_valid_tenant_id, AccountAdmin,
-    AccountRecord, MemberRecord, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
+pub use admin::{AccountAdmin, AccountRecord, MemberRecord, NewAccount, TotpRekey};
+pub use names::{
+    account_id, decode_totp_secret, is_valid_account_name, is_valid_tenant_id,
+    MAX_ACCOUNT_NAME_CHARS,
 };
 pub use admin_ref::AccountAdminRef;
 pub use guard::{ManagerFacts, ManagerGuard};
@@ -25,10 +28,12 @@ pub use model::{
     PendingTotp,
 };
 pub use resources::{
-    MembersResource, Operators, OperatorsError, TenantRole, TenantRoles, UsersResource,
+    MembersResource, Operators, OperatorsError, TenantRole, TenantRoles, TenantsResource,
+    UsersResource,
 };
 pub use service::{cap_tenants, AccountService};
 pub use shared::SharedAccountService;
+pub use tenancy::{Tenancy, DEFAULT_TENANT, DEFAULT_TENANT_NAME};
 pub use tokens::{
     expiry_choices, format_timestamp, is_valid_ability_code, is_valid_api_token_name,
     validate_ability_catalog, validate_issue_request, AbilityOption, ApiTokenError,

@@ -17,6 +17,7 @@ pub use crate::sdui;
 pub use account::{
     AbilityOption, AccountLifecycleEvent, AccountLifecycleSink, ApiTokenError, ApiTokenService,
     ApiTokenSummary, ApiTokensPage, IssueApiTokenRequest, IssuedApiToken, SharedApiTokenService,
+    Tenancy,
 };
 pub use audit::{AuditActorId, AuditStamp, RecordAudit};
 pub use dashboard::{

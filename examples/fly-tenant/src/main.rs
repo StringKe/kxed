@@ -24,7 +24,7 @@ mod tests;
 
 use kxed::plugins::auth::AuthPrincipal;
 use kxed::plugins::inspect::InspectPlugin;
-use kxed::plugins::livecell::fly::account::Operators;
+use kxed::plugins::livecell::fly::account::{Operators, Tenancy};
 use kxed::plugins::livecell::fly::{Label, Panel};
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{FlyAccountPlugin, Layout, LivecellPlugin, Text};
@@ -50,13 +50,14 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
     let runtime = livecell.runtime();
     // 租户 admin 管本租户成员；用户管理只给单独的运维租户 ops 里的 operator，停用与重置密码对账户的全部租户生效。
     // 两项登记在 plugin 上：`fly member` 命令据此保住租户里的 admin，`config check` 不启动就能核对运维范围。
-    let operators = Operators::new(seed::OPERATIONS, [roles::OPERATOR])
+    let operators = Operators::in_tenant(seed::OPERATIONS, [roles::OPERATOR])
         .label(roles::OPERATOR, Text::msg("role-operator"));
     // 「以此用户身份」的准入；用户管理页只在登记了 `Policy<AuthPrincipal>` 时给这个链接。
     let impersonation = impersonation::Impersonation::default();
     let staff = impersonation.clone();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
     let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
+        .with_tenancy(Tenancy::Multi)
         .with_roles::<roles::Roles>()
         .with_operators(operators)
         .with_registration()
@@ -70,6 +71,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
             let overview = orders.clone();
             let members = accounts.members_resource::<roles::Roles>()?;
             let users = accounts.users_resource::<roles::Roles>()?;
+            let tenants = accounts.tenants_resource::<roles::Roles>()?;
             // 通知中心读的是 `NotifyPlugin` 的站内信，facade 同时开了 `livecell-fly` 与 `notify` 才有。
             let notifications = ready
                 .notifications()
@@ -98,7 +100,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                 .relation::<orders::Orders>(lines)
                 .group(
                     Label::new(|page| i18n::MESSAGES.text(page, "nav-access")),
-                    |panel| panel.resource(members).resource(users),
+                    |panel| panel.resource(members).resource(users).resource(tenants),
                 )
                 .register(&runtime)?;
             Ok(())

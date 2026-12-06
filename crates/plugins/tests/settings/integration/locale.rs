@@ -57,7 +57,7 @@ async fn denied(runtime: &LivecellRuntime, locale: Locale) -> String {
 async fn localized_runtime(running: &RunningPluginHarness) -> LivecellRuntime {
     let page = SettingsPage::<Mail>::new(
         running.app().clone(),
-        Operators::new("ops", ["operator"]),
+        Operators::in_tenant("ops", ["operator"]),
         role_of,
     )
     .unwrap();

@@ -29,3 +29,7 @@ pub(crate) fn audit_log() -> Html {
 pub(crate) fn key() -> Html {
     icons::key()
 }
+
+pub(crate) fn tenants() -> Html {
+    icons::building()
+}

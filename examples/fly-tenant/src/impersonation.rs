@@ -28,7 +28,7 @@ impl Impersonation {
         };
         Ok(accounts
             .admin()?
-            .find_role(user, OPERATIONS)
+            .find_role_in_tenant(user, OPERATIONS)
             .await?
             .is_some())
     }

@@ -10,7 +10,8 @@ use std::collections::BTreeSet;
 impl GuardAccess for FlyAccounts {
     async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
         let mut roles = BTreeSet::new();
-        let mut permissions = BTreeSet::new();
+        #[allow(unused_mut)]
+        let mut permissions: BTreeSet<String> = BTreeSet::new();
 
         if let Some(role) = self
             .role_of_subject(Some(identity.subject()), identity.tenant())
@@ -35,7 +36,7 @@ impl GuardAccess for FlyAccounts {
             if let (Some((spoke, mesh)), Some(tenant)) =
                 (installed.mesh_iam.spoke.as_ref(), identity.tenant())
             {
-                match spoke.resolve(mesh, identity.subject(), tenant).await {
+                match spoke.resolve_in_tenant(mesh, identity.subject(), tenant).await {
                     Ok(resolved) => {
                         for role in resolved.roles {
                             if valid_role_name(&role) {

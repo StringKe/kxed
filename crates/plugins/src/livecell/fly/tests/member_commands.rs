@@ -29,7 +29,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     let accounts = running.require_state::<FlyAccounts>().unwrap();
     let admin = accounts.admin().unwrap();
     let first = admin.create_user(account("alice")).await.unwrap();
-    admin.add_member(first, "acme", "member").await.unwrap();
+    admin.add_member_in_tenant(first, "acme", "member").await.unwrap();
     // 再开一个账户，重建的 alice 不会拿回被删掉的那个 id。
     admin.create_user(account("zed")).await.unwrap();
 
@@ -48,11 +48,11 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
     admin.delete_user(first).await.unwrap();
     let second = admin.create_user(account("alice")).await.unwrap();
     assert_ne!(second, first);
-    admin.add_member(second, "acme", "member").await.unwrap();
+    admin.add_member_in_tenant(second, "acme", "member").await.unwrap();
     let gone = (registration.run)(parsed, ctx.clone()).await.unwrap_err();
     assert_eq!(gone.status(), StatusCode::NOT_FOUND);
     assert!(gone.to_string().contains(&format!("id {first}")), "{gone}");
-    let kept = admin.find_role(second, "acme").await.unwrap();
+    let kept = admin.find_role_in_tenant(second, "acme").await.unwrap();
     assert_eq!(kept.as_deref(), Some("member"));
 
     let mut by_id = ParsedArgs::new();
@@ -62,7 +62,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
         .push("manager_roles", "owner");
     let removed = run(&ctx, &path, &by_id).await.unwrap();
     assert_eq!(removed.to_json()["user"], second);
-    assert_eq!(admin.find_role(second, "acme").await.unwrap(), None);
+    assert_eq!(admin.find_role_in_tenant(second, "acme").await.unwrap(), None);
     let again = run(&ctx, &path, &by_id).await.unwrap_err();
     assert!(
         again.to_string().contains("not a member of tenant acme"),
@@ -117,7 +117,7 @@ async fn removing_a_member_acts_on_the_account_shown_in_the_prompt() {
 #[tokio::test]
 async fn registered_roles_limit_the_role_option() {
     let directory = scratch();
-    let operators = Operators::new("ops", ["operator"]);
+    let operators = Operators::in_tenant("ops", ["operator"]);
     let registered = |plugin: crate::livecell::FlyDatabaseAccountPlugin| {
         plugin.with_roles::<Roles>().with_operators(operators)
     };
@@ -145,7 +145,7 @@ async fn registered_roles_limit_the_role_option() {
         let elsewhere = run(&ctx, &path, &args("acme", "operator")).await;
         assert_eq!(elsewhere.unwrap_err().code(), Some(USAGE_CODE));
     }
-    assert_eq!(admin.find_role(bob, "acme").await.unwrap(), None);
+    assert_eq!(admin.find_role_in_tenant(bob, "acme").await.unwrap(), None);
     let add = ["fly", "member", "add"];
     let ops = run(&ctx, &add, &args("ops", "Operator")).await.unwrap_err();
     let choices = "choose one of: admin, member, operator";
@@ -161,11 +161,11 @@ async fn registered_roles_limit_the_role_option() {
 
     // handler 经 `FlyAdmin` 写入时按同一份登记核对：不是登记的角色是 422，什么都不写。
     let carol = admin.create_user(account("carol")).await.unwrap();
-    let typo = admin.add_member(carol, "acme", "Admin").await.unwrap_err();
+    let typo = admin.add_member_in_tenant(carol, "acme", "Admin").await.unwrap_err();
     assert_eq!(typo.status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(typo.code(), Some("fly_invalid_role"));
-    assert_eq!(admin.find_role(carol, "acme").await.unwrap(), None);
-    let typo = admin.update_member(bob, "acme", "Member").await;
+    assert_eq!(admin.find_role_in_tenant(carol, "acme").await.unwrap(), None);
+    let typo = admin.update_member_in_tenant(bob, "acme", "Member").await;
     assert_eq!(typo.unwrap_err().code(), Some("fly_invalid_role"));
 
     running.shutdown().await.unwrap();
@@ -184,9 +184,9 @@ async fn members_are_listed_per_tenant_page_by_page() {
     let alice = admin.create_user(account("alice")).await.unwrap();
     let bob = admin.create_user(account("bob")).await.unwrap();
     let carol = admin.create_user(account("carol")).await.unwrap();
-    admin.add_member(alice, "acme", "admin").await.unwrap();
-    admin.add_member(bob, "acme", "member").await.unwrap();
-    admin.add_member(carol, "globex", "admin").await.unwrap();
+    admin.add_member_in_tenant(alice, "acme", "admin").await.unwrap();
+    admin.add_member_in_tenant(bob, "acme", "member").await.unwrap();
+    admin.add_member_in_tenant(carol, "globex", "admin").await.unwrap();
 
     let path = ["fly", "member", "list"];
     let mut first = ParsedArgs::new();
@@ -259,8 +259,8 @@ async fn registered_roles_guard_member_changes_by_default() {
     let admin = accounts.admin().unwrap();
     let alice = admin.create_user(account("alice")).await.unwrap();
     let bob = admin.create_user(account("bob")).await.unwrap();
-    admin.add_member(alice, "acme", "admin").await.unwrap();
-    admin.add_member(bob, "acme", "member").await.unwrap();
+    admin.add_member_in_tenant(alice, "acme", "admin").await.unwrap();
+    admin.add_member_in_tenant(bob, "acme", "member").await.unwrap();
 
     let named = |username: &str| {
         let mut args = ParsedArgs::new();
@@ -275,7 +275,7 @@ async fn registered_roles_guard_member_changes_by_default() {
     assert_eq!(last.code(), Some("fly_last_manager_conflict"));
     assert!(last.to_string().contains("holding admin"), "{last}");
     assert_eq!(
-        admin.find_role(alice, "acme").await.unwrap().as_deref(),
+        admin.find_role_in_tenant(alice, "acme").await.unwrap().as_deref(),
         Some("admin")
     );
     let mut overridden = demote.clone();
@@ -284,7 +284,7 @@ async fn registered_roles_guard_member_changes_by_default() {
     assert_eq!(updated.unwrap().to_json()["updated"], true);
     let removed = run(&ctx, &["fly", "member", "remove"], &named("bob")).await;
     assert_eq!(removed.unwrap().to_json()["removed"], true);
-    assert_eq!(admin.find_role(bob, "acme").await.unwrap(), None);
+    assert_eq!(admin.find_role_in_tenant(bob, "acme").await.unwrap(), None);
 
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();

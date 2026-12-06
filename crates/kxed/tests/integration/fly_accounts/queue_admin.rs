@@ -48,7 +48,7 @@ async fn the_queue_admin_reaches_the_panels_callback_and_its_pages_render() {
     let registered = runtime.clone();
     let reached = Arc::new(Mutex::new(false));
     let seen = reached.clone();
-    let operators = Operators::new("ops", ["operator"]);
+    let operators = Operators::in_tenant("ops", ["operator"]);
     let plugin = FlyAccountPlugin::seaorm("/account", "/ops")
         .unwrap()
         .with_roles::<Roles>()
@@ -58,7 +58,7 @@ async fn the_queue_admin_reaches_the_panels_callback_and_its_pages_render() {
                 .queue_admin()
                 .ok_or("the facade publishes the queue admin")?;
             *seen.lock().unwrap() = true;
-            let operators = Operators::new("ops", ["operator"]);
+            let operators = Operators::in_tenant("ops", ["operator"]);
             Panel::new("ops", "/ops", Arc::new(Open))
                 .resource(QueuesResource::new(
                     admin.clone(),

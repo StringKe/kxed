@@ -6,6 +6,7 @@ pub mod error;
 #[cfg_attr(docsrs, doc(cfg(all(feature = "mesh-iam", feature = "livecell-fly"))))]
 pub mod fly;
 pub mod hub;
+mod hub_broadcast;
 pub(crate) mod hub_mount;
 mod role_types;
 pub mod spoke;

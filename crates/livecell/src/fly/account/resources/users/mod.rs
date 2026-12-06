@@ -1,9 +1,8 @@
-//! 全站用户管理页：列表、按用户名开头搜索、开户、开通租户、停用与启用、重置密码、清除两步验证和删除。这些操作对账户所在的全部租户都生效，所以只对运维租户里持有运维角色的调用者开放，租户管理员管自己的成员用 [`super::MembersResource`]。
+//! 全站用户管理页：列表、按用户名开头搜索、开户、停用与启用、重置密码、清除两步验证和删除。这些操作对账户所在的全部租户都生效，所以只对运维租户里持有运维角色的调用者开放，租户管理员管自己的成员用 [`super::MembersResource`]，多租户开通租户用 [`super::TenantsResource`]。
 
 mod contract;
 mod impersonation;
 mod presentation;
-mod provision;
 
 use super::recent::Recent;
 use super::roles::{Operators, OperatorsError, TenantRoles};
@@ -28,7 +27,7 @@ fn username_cursor(_: i64, row: &Value) -> String {
     cell_text(row.get("username"))
 }
 
-/// `R` 是应用的租户角色：「开通租户」把指定账户设为新租户里 `R` 的第一个管理员角色。
+/// `R` 是应用的租户角色，用于核对 `Operators` 运维角色不与租户角色重名。
 /// service、guard、撤销与开放范围用 `FlyAccounts::users_resource` 给出的那一份。
 pub struct UsersResource<R> {
     accounts: Accounts,
@@ -38,7 +37,6 @@ pub struct UsersResource<R> {
     lifecycle: Option<AccountLifecycleSink>,
     protected_usernames: Arc<[String]>,
     impersonate: Option<Arc<str>>,
-    single_tenant: bool,
     roles: PhantomData<fn() -> R>,
 }
 
@@ -52,7 +50,6 @@ impl<R> Clone for UsersResource<R> {
             lifecycle: self.lifecycle.clone(),
             protected_usernames: self.protected_usernames.clone(),
             impersonate: self.impersonate.clone(),
-            single_tenant: self.single_tenant,
             roles: PhantomData,
         }
     }
@@ -81,16 +78,8 @@ impl<R: TenantRoles> UsersResource<R> {
             lifecycle: None,
             protected_usernames: Arc::from([]),
             impersonate: None,
-            single_tenant: false,
             roles: PhantomData,
         })
-    }
-
-    /// 单租户模式：隐藏并禁止「开通租户」（`provision_tenant`）动作（含服务端执行拦截）。
-    #[must_use]
-    pub fn with_single_tenant(mut self, single_tenant: bool) -> Self {
-        self.single_tenant = single_tenant;
-        self
     }
 
     /// 绑定账户生命周期钩子（停用/启用/改密/重置 TOTP/删除提交成功后统一触发）。

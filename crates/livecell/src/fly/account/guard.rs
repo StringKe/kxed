@@ -276,7 +276,7 @@ mod tests {
     /// 运维不受上限，能授予、改走或移出运维角色与未登记角色，但不能改自己；租户管理员照样动不了它们。
     #[test]
     fn only_an_operator_touches_an_operator_role() {
-        let operators = Operators::new("ops", ["operator"]);
+        let operators = Operators::in_tenant("ops", ["operator"]);
         let guard = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
             .with_actor(FlyActor::trusted_unchecked(1), ROLES)
@@ -313,7 +313,7 @@ mod tests {
     /// 业务租户里角色名恰好是运维角色的成员不是运维：守卫判定的租户不是 `operators.tenant` 或没有登记时不挂运维范围，先前挂上的也去掉。
     #[test]
     fn an_operator_role_name_outside_the_operator_tenant_is_not_an_operator() {
-        let operators = Operators::new("ops", ["operator"]);
+        let operators = Operators::in_tenant("ops", ["operator"]);
         let scoped = ManagerGuard::keep(&["owner", "admin"])
             .unwrap()
             .with_actor(FlyActor::trusted_unchecked(1), ROLES)

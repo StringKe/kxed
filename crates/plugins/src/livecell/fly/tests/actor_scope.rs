@@ -46,7 +46,7 @@ async fn a_narrowed_token_is_no_actor_and_holds_no_tenant_role() {
         };
         ids.push(admin.create_user(account).await.unwrap());
     }
-    admin.add_member(ids[0], "acme", "admin").await.unwrap();
+    admin.add_member_in_tenant(ids[0], "acme", "admin").await.unwrap();
     let ctx = running.app().clone();
     let two_factor = ctx.fly_two_factor().unwrap();
     let login = two_factor.login("alice", SecretString::from(PASSWORD), Some("acme"));
@@ -70,7 +70,7 @@ async fn a_narrowed_token_is_no_actor_and_holds_no_tenant_role() {
     let actor = accounts.actor_of(&full).await.unwrap();
     assert_eq!(actor.id(), ids[0]);
     let as_alice = accounts.admin_for(actor).unwrap();
-    assert!(as_alice.add_member(ids[1], "acme", "member").await.unwrap());
+    assert!(as_alice.add_member_in_tenant(ids[1], "acme", "member").await.unwrap());
 
     // 认证记录已撤销的 viewer 是 401，不按没有记录的身份放行。
     let revoked = token_viewer(&sessions, alice.clone(), &["*"]).await;

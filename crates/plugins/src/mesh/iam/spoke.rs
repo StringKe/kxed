@@ -4,7 +4,7 @@ use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::store::validate_non_empty;
 use crate::mesh::iam::types::{
     AccessibleApp, AppManifest, IamInvalidation, RegisterAppAck, ResolveAccessRequest,
-    ResolvedAccess, WILDCARD_APP_SLUG,
+    ResolvedAccess, DEFAULT_TENANT_ID, WILDCARD_APP_SLUG,
 };
 use crate::mesh::iam::{
     DEFAULT_CACHE_TTL, DEFAULT_MAX_CACHE_ENTRIES, RPC_REGISTER_APP, RPC_RESOLVE_ACCESS,
@@ -157,8 +157,18 @@ impl MeshIamSpoke {
         Ok(())
     }
 
-    /// 解析主体在指定租户下对本应用的访问权限；命中本地缓存零网络开销，未命中走 Mesh RPC 拉取并缓存。
+    /// 单组织默认入口：解析主体在默认组织（`"default"`）下对本应用的访问权限。
     pub async fn resolve(
+        &self,
+        mesh: &MeshClient,
+        user_id: &str,
+    ) -> Result<ResolvedAccess, IamError> {
+        self.resolve_in_tenant(mesh, user_id, DEFAULT_TENANT_ID)
+            .await
+    }
+
+    /// 解析主体在指定租户下对本应用的访问权限；命中本地缓存零网络开销，未命中走 Mesh RPC 拉取并缓存。
+    pub async fn resolve_in_tenant(
         &self,
         mesh: &MeshClient,
         user_id: &str,
@@ -183,15 +193,25 @@ impl MeshIamSpoke {
         Ok(resolved)
     }
 
-    /// 返回主体在指定租户下可进入的全部应用列表（复用本地缓存）。
+    /// 单组织默认入口：返回主体在默认组织（`"default"`）下可进入的全部应用列表。
     pub async fn accessible_apps(
+        &self,
+        mesh: &MeshClient,
+        user_id: &str,
+    ) -> Result<Vec<AccessibleApp>, IamError> {
+        self.accessible_apps_in_tenant(mesh, user_id, DEFAULT_TENANT_ID)
+            .await
+    }
+
+    /// 返回主体在指定租户下可进入的全部应用列表（复用本地缓存）。
+    pub async fn accessible_apps_in_tenant(
         &self,
         mesh: &MeshClient,
         user_id: &str,
         tenant_id: &str,
     ) -> Result<Vec<AccessibleApp>, IamError> {
         Ok(self
-            .resolve(mesh, user_id, tenant_id)
+            .resolve_in_tenant(mesh, user_id, tenant_id)
             .await?
             .accessible_apps)
     }

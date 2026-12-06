@@ -30,7 +30,7 @@ impl SeaOrmAccountService {
             return Ok(false);
         }
         match viewer.tenant() {
-            Some(tenant) => Ok(self.find_role(id, tenant).await?.is_some()),
+            Some(tenant) => Ok(self.find_role_in_tenant(id, tenant).await?.is_some()),
             None => Ok(true),
         }
     }
@@ -50,7 +50,7 @@ impl SeaOrmAccountService {
         if found.disabled {
             return Ok(false);
         }
-        Ok(self.find_role(id, tenant).await?.is_some())
+        Ok(self.find_role_in_tenant(id, tenant).await?.is_some())
     }
 
     pub(super) async fn read_profile(
@@ -221,7 +221,7 @@ impl SeaOrmAccountService {
         tenant_id: &str,
     ) -> Result<Option<AccountTenant>, AccountError> {
         if self
-            .find_role(self.user_id(viewer)?, tenant_id)
+            .find_role_in_tenant(self.user_id(viewer)?, tenant_id)
             .await?
             .is_none()
         {
@@ -244,7 +244,7 @@ impl SeaOrmAccountService {
     ) -> Result<(), AccountError> {
         let id = self.user_id(viewer)?;
         self.active_user(id).await?;
-        match self.find_role(id, tenant).await? {
+        match self.find_role_in_tenant(id, tenant).await? {
             Some(_) => Ok(()),
             None => Err(AccountError::NotMember),
         }

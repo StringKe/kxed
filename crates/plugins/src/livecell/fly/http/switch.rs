@@ -29,7 +29,7 @@ pub(super) async fn confirm(
     let Some(viewer) = accounts.current(&session).await? else {
         return Ok(pages::sign_in_again(&accounts, choice.return_to.as_deref()));
     };
-    if accounts.is_single_tenant() {
+    if accounts.tenancy().is_single() {
         let entered = super::actions::ensure_session_tenant(&accounts, &session, None).await?;
         let tenant = entered.as_deref().or_else(|| viewer.tenant());
         return Ok(redirect(&accounts.home(tenant)));

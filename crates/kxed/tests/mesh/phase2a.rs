@@ -60,7 +60,7 @@ async fn p2_4_disabled_mesh_mounts_local_iam_hub_with_noop_broadcast() {
         .expect("local upsert role succeeds");
     assert_eq!(role.version, 1);
     assert!(local_hub
-        .assign_role(Some(&mesh), "u1", "t1", &role.id)
+        .assign_role_in_tenant(Some(&mesh), "u1", "t1", &role.id)
         .await
         .expect("local assign succeeds"));
 
@@ -72,13 +72,13 @@ async fn p2_4_disabled_mesh_mounts_local_iam_hub_with_noop_broadcast() {
         .await;
 
     let fetched = local_hub
-        .list_user_roles("u1", "t1")
+        .list_user_roles_in_tenant("u1", "t1")
         .await
         .unwrap();
     assert_eq!(fetched.len(), 1);
     assert_eq!(fetched[0].slug, "admin");
     assert!(local_hub
-        .unassign_role(Some(&mesh), "u1", "t1", &role.id)
+        .unassign_role_in_tenant(Some(&mesh), "u1", "t1", &role.id)
         .await
         .unwrap());
     assert_eq!(local_hub.revoke_user_all(Some(&mesh), "u1").await.unwrap(), 0);
@@ -246,7 +246,7 @@ async fn p1_3_iam_store_parity_and_fly_resources_crud() {
         .await
         .unwrap();
     let ctx = AppCtx::new(harness.app_state());
-    let operators = Operators::new("t1", ["admin"]);
+    let operators = Operators::in_tenant("t1", ["admin"]);
     let role_of = |viewer: Viewer| async move {
         Ok::<Option<String>, ResourceError>(
             (viewer.subject() == Some("alice")).then(|| "admin".to_owned()),
@@ -259,7 +259,6 @@ async fn p1_3_iam_store_parity_and_fly_resources_crud() {
         IamRolesResource::new(hub.clone(), ctx.mesh(), operators.clone(), role_of).unwrap();
     let user_roles_res = IamUserRolesResource::new(hub, ctx.mesh(), operators, role_of)
         .unwrap()
-        .with_single_tenant(true)
         .with_user_source(|_viewer| async {
             Ok(vec![
                 IamUserOption::new("carol:1", "Carol (carol:1)"),
@@ -430,7 +429,7 @@ async fn p1_7_cron_schedules_resource_lists_and_triggers_for_operators() {
     let admin: Arc<dyn CronAdmin> = Arc::new(FakeCronAdmin {
         triggers: triggers.clone(),
     });
-    let operators = Operators::new("t1", ["admin"]);
+    let operators = Operators::in_tenant("t1", ["admin"]);
     let role_of = |viewer: Viewer| async move {
         Ok::<Option<String>, ResourceError>(
             (viewer.subject() == Some("alice")).then(|| "admin".to_owned()),

@@ -132,11 +132,11 @@ fn the_operator_scope_must_name_at_least_one_valid_role() {
     };
     let none: [&str; 0] = [];
     assert_eq!(
-        built(Operators::new("ops", none)),
+        built(Operators::in_tenant("ops", none)),
         Some(OperatorsError::NoRoles)
     );
     let invalid = Some(OperatorsError::InvalidName("a/b".to_owned()));
-    assert_eq!(built(Operators::new("a/b", ["operator"])), invalid);
+    assert_eq!(built(Operators::in_tenant("a/b", ["operator"])), invalid);
 }
 
 /// 每个动作的成功通知写出对象与结果，三种内置语言都有文案。

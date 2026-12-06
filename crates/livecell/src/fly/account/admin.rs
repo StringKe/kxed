@@ -1,8 +1,5 @@
-use super::{AccountError, AccountTenant, ManagerGuard};
+use super::{AccountError, AccountTenant, ManagerGuard, DEFAULT_TENANT, DEFAULT_TENANT_NAME};
 use std::future::Future;
-
-/// 用户名、显示名、租户 id、租户名与成员角色的字符数上限。
-pub const MAX_ACCOUNT_NAME_CHARS: usize = 80;
 
 /// 新账户。`password` 至少满足所用 service 的最短长度要求。
 #[derive(Clone)]
@@ -65,6 +62,18 @@ pub trait AccountAdmin: Send + Sync + 'static {
         id: &str,
     ) -> impl Future<Output = Result<Option<AccountTenant>, AccountError>> + Send;
 
+    /// 按租户 id 升序列出 id 大于 `after` 的租户，至多 `limit` 个；下一页把上一页最后一个 id 传回 `after`。
+    fn list_tenants(
+        &self,
+        after: Option<&str>,
+        limit: u64,
+    ) -> impl Future<Output = Result<Vec<AccountTenant>, AccountError>> + Send;
+
+    /// 单组织模式幂等确保默认组织（`"default"`）存在，返回是否新建。
+    fn ensure_default_tenant(&self) -> impl Future<Output = Result<bool, AccountError>> + Send {
+        self.create_tenant(DEFAULT_TENANT, DEFAULT_TENANT_NAME)
+    }
+
     /// 新密码至少要有的字符数，运维命令在提示与报错里写出它。
     fn min_password_chars(&self) -> usize;
 
@@ -116,12 +125,21 @@ pub trait AccountAdmin: Send + Sync + 'static {
 
     /// 按账户 id 升序列出租户 `tenant` 里 id 大于 `after` 的成员，至多 `limit` 个，带各自的角色；租户不存在时是空表。
     /// 每条查询都带租户条件，结果里不会出现别的租户的成员。
-    fn list_members(
+    fn list_members_in_tenant(
         &self,
         tenant: &str,
         after: Option<i64>,
         limit: u64,
     ) -> impl Future<Output = Result<Vec<MemberRecord>, AccountError>> + Send;
+
+    /// 单组织默认入口：列出默认组织（`"default"`）的成员与角色。
+    fn list_members(
+        &self,
+        after: Option<i64>,
+        limit: u64,
+    ) -> impl Future<Output = Result<Vec<MemberRecord>, AccountError>> + Send {
+        self.list_members_in_tenant(DEFAULT_TENANT, after, limit)
+    }
 
     /// 停用的账户登录得到与错误密码相同的 `InvalidCredentials`，停用同时换安全戳，已有 session 在下一次校验时失效；启用只恢复登录。账户不存在返回 `NotFound`。
     fn set_disabled(
@@ -144,16 +162,25 @@ pub trait AccountAdmin: Send + Sync + 'static {
 
     /// 返回是否新加了成员关系：已是成员时保留原角色，返回 `Ok(false)`，同时提交的两次加入只有一次得到 `true`。
     /// 租户 id 不合 [`is_valid_tenant_id`] 或角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
-    fn add_member(
+    fn add_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
         role: &str,
     ) -> impl Future<Output = Result<bool, AccountError>> + Send;
 
+    /// 单组织默认入口：向默认组织（`"default"`）加入成员。
+    fn add_member(
+        &self,
+        user: i64,
+        role: &str,
+    ) -> impl Future<Output = Result<bool, AccountError>> + Send {
+        self.add_member_in_tenant(user, DEFAULT_TENANT, role)
+    }
+
     /// 改成员角色：在一个事务里锁住这个租户里角色属于 `manager_guard.managers()` 的成员行、目标行与 `manager_guard.actor()` 的行，按 [`ManagerGuard::check`] 判定，不放行时什么都不改并返回它的 `LastManager` 或 `Denied`；两个管理员同时互相降级时只有一次生效。
     /// 新角色在该账户的下一次校验时生效。不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
-    fn update_member(
+    fn update_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
@@ -161,20 +188,47 @@ pub trait AccountAdmin: Send + Sync + 'static {
         manager_guard: ManagerGuard<'_>,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
+    /// 单组织默认入口：修改默认组织（`"default"`）中成员的角色。
+    fn update_member(
+        &self,
+        user: i64,
+        role: &str,
+        manager_guard: ManagerGuard<'_>,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send {
+        self.update_member_in_tenant(user, DEFAULT_TENANT, role, manager_guard)
+    }
+
     /// 移出租户，账户与它在其他租户的成员关系保留；它在这个租户下的 session 在下一次校验时失效。
-    /// 守卫、锁与被拒的结局同 [`Self::update_member`]，不是成员返回 `NotMember`。
-    fn remove_member(
+    /// 守卫、锁与被拒的结局同 [`Self::update_member_in_tenant`]，不是成员返回 `NotMember`。
+    fn remove_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
         manager_guard: ManagerGuard<'_>,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    fn find_role(
+    /// 单组织默认入口：从默认组织（`"default"`）移出成员。
+    fn remove_member(
+        &self,
+        user: i64,
+        manager_guard: ManagerGuard<'_>,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send {
+        self.remove_member_in_tenant(user, DEFAULT_TENANT, manager_guard)
+    }
+
+    fn find_role_in_tenant(
         &self,
         user: i64,
         tenant: &str,
     ) -> impl Future<Output = Result<Option<String>, AccountError>> + Send;
+
+    /// 单组织默认入口：查询用户在默认组织（`"default"`）中的角色。
+    fn find_role(
+        &self,
+        user: i64,
+    ) -> impl Future<Output = Result<Option<String>, AccountError>> + Send {
+        self.find_role_in_tenant(user, DEFAULT_TENANT)
+    }
 
     /// 迁入既有 TOTP 密钥（原始字节），清掉待启用状态与恢复码并换安全戳。账户不存在返回 `NotFound`。
     fn import_totp(
@@ -189,128 +243,4 @@ pub trait AccountAdmin: Send + Sync + 'static {
 
     /// 轮换 TOTP 加密密钥后，把只有轮换前密钥解得开的已存密钥按当前密钥重新加密；幂等，可重复执行。
     fn rekey_totp(&self) -> impl Future<Output = Result<TotpRekey, AccountError>> + Send;
-}
-
-/// 用户名、显示名、租户 id、租户名与成员角色的共同规则：非空、首尾没有空白、不超过 [`MAX_ACCOUNT_NAME_CHARS`] 个字符，不含控制字符、双向控制符与 `Default_Ignorable_Code_Point`。
-/// 这些值会出现在别人的页面与运维终端上：换行与方向控制符能伪造出另一行内容，零宽字符让 `admin\u{200B}` 看起来与 `admin` 相同。
-pub fn is_valid_account_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.trim() == name
-        && name.chars().count() <= MAX_ACCOUNT_NAME_CHARS
-        && !name.chars().any(|ch| ch.is_control() || invisible(ch))
-}
-
-/// 只解析 subject、不核对 guard：按 viewer 取账户 id 时 service 写 [`super::GuardBinding::account_id_of`]，handler 写 `FlyAccounts::actor_of`。
-/// 只认规范十进制写法，`007`、`+7` 与 `-0` 不是账户，与 `#[tenant]` 的租户值同一口径；上面两条路径与账户页面都按这一条解析。
-pub fn account_id(subject: &str) -> Option<i64> {
-    let id: i64 = subject.parse().ok()?;
-    (id.to_string() == subject).then_some(id)
-}
-
-/// 租户 id 另要能作一个路径段：它替换账户 home 里的 `{tenant}`，含 `/` 或等于点段的 id 入库后没有可达的地址。
-pub fn is_valid_tenant_id(id: &str) -> bool {
-    is_valid_account_name(id) && !id.contains('/') && !matches!(id, "." | "..")
-}
-
-/// 双向控制符加 Unicode `Default_Ignorable_Code_Point`，与 auth `with_accounts()` 的 `invisible` 同一份集合；
-/// 两侧的用例都逐码位核对同目录的 `invisible.txt`，改集合时先改这份清单。
-pub(super) fn invisible(ch: char) -> bool {
-    matches!(ch,
-        '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{115F}' | '\u{1160}' | '\u{17B4}' | '\u{17B5}'
-        | '\u{180B}'..='\u{180F}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
-        | '\u{2060}'..='\u{206F}' | '\u{3164}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{FFA0}'
-        | '\u{FFF0}'..='\u{FFF8}' | '\u{1BCA0}'..='\u{1BCA3}' | '\u{1D173}'..='\u{1D17A}'
-        | '\u{E0000}'..='\u{E0FFF}')
-}
-
-/// 验证器 App 与外部系统导出的 TOTP 密钥是 RFC 4648 base32 文本；忽略大小写、空白与 `=` 填充。
-pub fn decode_totp_secret(text: &str) -> Option<Vec<u8>> {
-    let normalized: String = text
-        .chars()
-        .filter(|ch| !ch.is_whitespace() && *ch != '=')
-        .map(|ch| ch.to_ascii_uppercase())
-        .collect();
-    let secret = data_encoding::BASE32_NOPAD
-        .decode(normalized.as_bytes())
-        .ok()?;
-    (!secret.is_empty()).then_some(secret)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn account_names_reject_control_direction_and_invisible_characters() {
-        for name in ["alice", "Alice Admin", "张伟", "a".repeat(80).as_str()] {
-            assert!(is_valid_account_name(name), "{name:?}");
-        }
-        let too_long = "a".repeat(81);
-        for name in [
-            "",
-            " alice",
-            "alice ",
-            "x\n1  root",
-            "tab\tbed",
-            "bell\u{7}",
-            "rtl\u{202E}txt",
-            "mark\u{200F}",
-            "isolate\u{2067}",
-            "admin\u{200B}",
-            "ad\u{00AD}min",
-            "join\u{2060}er",
-            "\u{FEFF}bom",
-            too_long.as_str(),
-        ] {
-            assert!(!is_valid_account_name(name), "{name:?}");
-        }
-    }
-
-    #[test]
-    fn invisible_characters_match_the_shared_list() {
-        let listed: Vec<std::ops::RangeInclusive<u32>> = include_str!("invisible.txt")
-            .lines()
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(|line| {
-                let (start, end) = line.split_once("..").unwrap_or((line, line));
-                let hex = |value: &str| u32::from_str_radix(value, 16).unwrap();
-                hex(start)..=hex(end)
-            })
-            .collect();
-        for code in 0..=0x10FFFF_u32 {
-            if let Some(ch) = char::from_u32(code) {
-                let expected = listed.iter().any(|range| range.contains(&code));
-                assert_eq!(invisible(ch), expected, "U+{code:04X}");
-            }
-        }
-    }
-
-    #[test]
-    fn account_ids_accept_only_the_canonical_decimal_form() {
-        assert_eq!(account_id("7"), Some(7));
-        assert_eq!(account_id("-3"), Some(-3));
-        assert_eq!(account_id("0"), Some(0));
-        for subject in [
-            "007",
-            "+7",
-            "-0",
-            " 7",
-            "7 ",
-            "",
-            "seven",
-            "9223372036854775808",
-        ] {
-            assert_eq!(account_id(subject), None, "{subject:?}");
-        }
-    }
-
-    #[test]
-    fn tenant_ids_must_also_fit_one_path_segment() {
-        for id in ["acme", "Acme Inc", "租户-1", "a.b", "a?b#c", "100%"] {
-            assert!(is_valid_tenant_id(id), "{id:?}");
-        }
-        for id in ["a/b", "/", ".", "..", "", " acme", "x\n1"] {
-            assert!(!is_valid_tenant_id(id), "{id:?}");
-        }
-    }
 }

@@ -20,7 +20,7 @@ pub async fn invite_member(ctx: &AppCtx, input: InviteMember) -> Result<(), AppE
     let accounts = ctx.fly_accounts()?;
     let admin = accounts.admin_of(&ctx.viewer()?).await?;
     let user = admin.require_user_id(&input.username).await?;
-    admin.add_member(user, &input.tenant, &input.role).await?;
+    admin.add_member_in_tenant(user, &input.tenant, &input.role).await?;
     Ok(())
 }
 
@@ -87,11 +87,11 @@ mod tests {
             let bob = create(&accounts, "bob").await;
             let carol = create(&accounts, "carol").await;
             admin
-                .add_member(alice.parse().unwrap(), "acme", "admin")
+                .add_member_in_tenant(alice.parse().unwrap(), "acme", "admin")
                 .await
                 .unwrap();
             admin
-                .add_member(bob.parse().unwrap(), "acme", "member")
+                .add_member_in_tenant(bob.parse().unwrap(), "acme", "member")
                 .await
                 .unwrap();
             let app = AppCtx::new(running.app_state());

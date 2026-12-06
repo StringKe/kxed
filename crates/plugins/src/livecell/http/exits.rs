@@ -14,6 +14,7 @@ pub(super) fn exits(ctx: &AppCtx, viewer: &Viewer, path: &str, query: Option<&st
         return Exits {
             home: (home != path).then_some(home),
             account: (viewer.is_authenticated()
+                && !accounts.tenancy().is_single()
                 && (viewer.tenant().is_none() || accounts.is_other_tenant_path(path, viewer)))
             .then(|| accounts.path("profile")),
             sign_in,

@@ -202,7 +202,7 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
         .await
         .unwrap();
     hub_iam
-        .set_user_roles(
+        .set_user_roles_in_tenant(
             Some(&hub_ctx.mesh()),
             "42",
             "t1",
@@ -253,7 +253,7 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
 
     // P0-4: 预热 Spoke 缓存后，在 Hub 改角色并派发 MemberRoleChanged，验证广播驱逐缓存且不删绑定
     let before = effective_spoke
-        .resolve(&spoke_ctx.mesh(), "42", "t1")
+        .resolve_in_tenant(&spoke_ctx.mesh(), "42", "t1")
         .await
         .unwrap();
     assert!(before.has_role("editor"));
@@ -273,7 +273,7 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
     let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
     loop {
         let resolved = effective_spoke
-            .resolve(&spoke_ctx.mesh(), "42", "t1")
+            .resolve_in_tenant(&spoke_ctx.mesh(), "42", "t1")
             .await
             .unwrap();
         if resolved.has_role("admin") {
@@ -287,7 +287,7 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
     }
     assert!(
         !hub_iam
-            .list_user_roles("42", "t1")
+            .list_user_roles_in_tenant("42", "t1")
             .await
             .unwrap()
             .is_empty(),
@@ -299,7 +299,7 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
         .emit_lifecycle(AccountLifecycleEvent::UserDisabled { user_id: 42 })
         .await;
     assert!(hub_iam
-        .list_user_roles("42", "t1")
+        .list_user_roles_in_tenant("42", "t1")
         .await
         .unwrap()
         .is_empty());
@@ -330,7 +330,7 @@ async fn stateless_spoke_http_handler_receives_grants_from_claims_and_mesh_iam()
         .await
         .unwrap();
     hub_iam
-        .assign_role(None, "42", "t1", &editor_role.id)
+        .assign_role_in_tenant(None, "42", "t1", &editor_role.id)
         .await
         .unwrap();
 

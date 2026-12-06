@@ -34,7 +34,7 @@ impl FlyAccounts {
         self
     }
 
-    /// 登记用户管理页的开放范围，`users_resource` 读这一份；运维租户与角色可以直接取自配置节（`Operators::new(&cfg.tenant, &cfg.roles)`）。
+    /// 登记用户管理页的开放范围，`users_resource` 与 `tenants_resource` 读这一份；单组织写 `Operators::new(&cfg.roles)`，多租户写 `Operators::in_tenant(&cfg.tenant, &cfg.roles)`。
     /// `config check` 与 start 按 `with_roles` 登记的角色用 `Operators::check` 核对，不能用时两处给出同一条配置错误。
     pub fn with_operators(mut self, operators: Operators) -> Self {
         self.registered.operators = Some(Arc::new(operators));

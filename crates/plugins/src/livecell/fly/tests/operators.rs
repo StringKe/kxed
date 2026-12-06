@@ -91,7 +91,7 @@ async fn boot(accounts: Arc<FlyAccounts>) -> Result<(), String> {
 
 #[tokio::test]
 async fn unusable_registrations_fail_the_config_check_and_the_boot_alike() {
-    let usable = Operators::new("ops", ["operator"]);
+    let usable = Operators::in_tenant("ops", ["operator"]);
     let cases: [(Option<Operators>, Registered, &str); 5] = [
         (
             None,
@@ -99,17 +99,17 @@ async fn unusable_registrations_fail_the_config_check_and_the_boot_alike() {
             "names no manager role among [owner, member]",
         ),
         (
-            Some(Operators::new("ops", Vec::<String>::new())),
+            Some(Operators::in_tenant("ops", Vec::<String>::new())),
             Registered::Roles,
             "Operators.roles is empty",
         ),
         (
-            Some(Operators::new("o/ps", ["operator"])),
+            Some(Operators::in_tenant("o/ps", ["operator"])),
             Registered::Roles,
             "`o/ps`",
         ),
         (
-            Some(Operators::new("ops", ["admin"])),
+            Some(Operators::in_tenant("ops", ["admin"])),
             Registered::Roles,
             "operator role `admin` is also a TenantRoles role",
         ),
@@ -147,7 +147,7 @@ async fn operators_may_come_from_runtime_values() {
         let tenant = String::from("ops");
         let roles = vec![String::from("operator")];
         let accounts = FlyAccounts::new("/account", "/admin", Directory::default()).unwrap();
-        let operators = Operators::new(&tenant, &roles);
+        let operators = Operators::in_tenant(&tenant, &roles);
         Arc::new(accounts.with_roles::<Roles>().with_operators(operators))
     };
     preflight(configured()).expect("copied operators pass the config check");

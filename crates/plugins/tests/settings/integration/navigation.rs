@@ -40,7 +40,7 @@ async fn role_of(viewer: Viewer) -> Result<Option<String>, ResourceError> {
 fn runtime(running: &RunningPluginHarness) -> LivecellRuntime {
     let page = SettingsPage::<Billing>::new(
         running.app().clone(),
-        Operators::new("ops", ["operator"]),
+        Operators::in_tenant("ops", ["operator"]),
         role_of,
     )
     .unwrap();

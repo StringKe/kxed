@@ -247,10 +247,10 @@ async fn offered_on_users_page(running: &RunningPluginHarness, root: i64, alice:
     let accounts = running.require_state::<FlyAccounts>().unwrap();
     let admin = accounts.admin().unwrap();
     admin.create_tenant("ops", "Ops").await.unwrap();
-    admin.add_member(root, "ops", "operator").await.unwrap();
+    admin.add_member_in_tenant(root, "ops", "operator").await.unwrap();
     let page = FlyAccounts::clone(&accounts)
         .with_roles::<Roles>()
-        .with_operators(OperatorScope::new("ops", ["operator"]))
+        .with_operators(OperatorScope::in_tenant("ops", ["operator"]))
         .users_resource::<Roles>()
         .unwrap();
     let guard = running.app().default_guard().unwrap();

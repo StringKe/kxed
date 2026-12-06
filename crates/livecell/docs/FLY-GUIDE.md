@@ -935,7 +935,7 @@ impl TenantRoles for Roles {
     const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
 }
 
-let operators = Operators::new("ops", ["operator"]);
+let operators = Operators::in_tenant("ops", ["operator"]);
 let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/articles")?
     .with_roles::<Roles>()
     .with_operators(operators)
@@ -1128,7 +1128,7 @@ use kxed::plugins::livecell::fly::ops::AuditLogResource;
 use kxed::plugins::livecell::fly::{AppLink, Panel};
 use kxed::plugins::settings::SettingsPage;
 
-let operators = Operators::new("ops", ["operator"]);
+let operators = Operators::in_tenant("ops", ["operator"]);
 let settings = SettingsPage::<Billing>::new(app.clone(), operators.clone(), role_of.clone())?;
 let settings_gate = settings.clone();
 let features = FeaturesPage::new(app, operators.clone(), role_of)?;
