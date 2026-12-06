@@ -14,6 +14,7 @@ pub struct NavigationGroup {
     pub(crate) sort: i32,
     pub(crate) visible: Closure<bool>,
     pub(crate) items: Vec<NavigationItem>,
+    pub(crate) groups: Vec<NavigationGroup>,
 }
 
 impl NavigationGroup {
@@ -27,6 +28,7 @@ impl NavigationGroup {
             sort: 0,
             visible: Closure::value(true),
             items: Vec::new(),
+            groups: Vec::new(),
         }
     }
 
@@ -41,6 +43,7 @@ impl NavigationGroup {
             sort: 0,
             visible: Closure::value(true),
             items: Vec::new(),
+            groups: Vec::new(),
         }
     }
 
@@ -98,11 +101,26 @@ impl NavigationGroup {
         self
     }
 
+    /// 在当前分组下嵌套子分组，支持多层菜单组折叠与独立展开态。
+    pub fn group(mut self, group: NavigationGroup) -> Self {
+        self.groups.push(group);
+        self
+    }
+
+    pub fn groups(mut self, groups: impl IntoIterator<Item = NavigationGroup>) -> Self {
+        self.groups.extend(groups);
+        self
+    }
+
     pub fn group_key(&self) -> &str {
         &self.key
     }
 
     pub fn declared_items(&self) -> &[NavigationItem] {
         &self.items
+    }
+
+    pub fn declared_groups(&self) -> &[NavigationGroup] {
+        &self.groups
     }
 }

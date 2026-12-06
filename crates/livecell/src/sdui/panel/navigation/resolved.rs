@@ -21,6 +21,7 @@ pub struct ResolvedGroup {
     pub(crate) collapsed: bool,
     pub(crate) visible: Closure<bool>,
     pub(crate) items: Vec<ResolvedItem>,
+    pub(crate) groups: Vec<ResolvedGroup>,
 }
 
 #[derive(Clone)]
@@ -49,14 +50,14 @@ impl ResolvedNavigation {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.groups.iter().all(|group| group.items.is_empty())
+        self.groups.iter().all(ResolvedGroup::is_empty)
     }
 
     /// 从顶层到激活条目的一条链。面包屑用它生成默认层级，没有条目激活时返回空，调用方自己决定要不要补一段。
     pub fn active_trail(&self) -> Vec<&ResolvedItem> {
         for group in &self.groups {
             let mut trail = Vec::new();
-            if collect_trail(&group.items, &mut trail) {
+            if collect_group_trail(group, &mut trail) {
                 return trail;
             }
         }
@@ -65,27 +66,21 @@ impl ResolvedNavigation {
 
     /// 导航里有没有这个地址的条目。条目都已经过授权裁剪，有就说明 viewer 能进这个页面。
     pub fn has_path(&self, path: &str) -> bool {
-        fn walk(items: &[ResolvedItem], path: &str) -> bool {
-            items
-                .iter()
-                .any(|item| item.url == path || walk(&item.children, path))
-        }
-        self.groups.iter().any(|group| walk(&group.items, path))
+        self.groups
+            .iter()
+            .any(|group| group_has_path(group, path))
     }
 
     /// 导航里排在最前的站内可见条目，是面板的首页（多标签页栏据此固定首页标签）。
     pub(crate) fn first_item(&self, ctx: &ClosureCtx<'_>) -> Option<&ResolvedItem> {
         self.groups
             .iter()
-            .filter(|group| group.visible.get(ctx))
-            .find_map(|group| first_page(&group.items, ctx))
+            .find_map(|group| first_group_page(group, ctx))
     }
 
     /// 激活条目所在的分组。侧栏之外的位置想复述当前所在业务域时用它。
     pub fn active_group(&self) -> Option<&ResolvedGroup> {
-        self.groups
-            .iter()
-            .find(|group| group.items.iter().any(ResolvedItem::contains_active))
+        self.groups.iter().find(|group| group.contains_active())
     }
 }
 
@@ -98,13 +93,26 @@ impl ResolvedGroup {
         &self.items
     }
 
+    pub fn groups(&self) -> &[ResolvedGroup] {
+        &self.groups
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty() && self.groups.iter().all(ResolvedGroup::is_empty)
+    }
+
+    pub fn contains_active(&self) -> bool {
+        self.items.iter().any(ResolvedItem::contains_active)
+            || self.groups.iter().any(ResolvedGroup::contains_active)
+    }
+
     pub fn label_text(&self, ctx: &ClosureCtx<'_>) -> Option<String> {
         self.label.as_ref().map(|label| label.get(ctx))
     }
 
     /// 分组是否展开。默认折叠的分组在内部有激活条目时仍然展开，否则用户当前所在的页面会藏在一个收起的分组里。
     pub fn is_expanded(&self) -> bool {
-        !self.collapsed || self.items.iter().any(ResolvedItem::contains_active)
+        !self.collapsed || self.contains_active()
     }
 
     pub fn is_collapsible(&self) -> bool {
@@ -144,6 +152,18 @@ impl ResolvedItem {
 }
 
 /// 深度优先找第一个有站内地址的可见条目，只有标题的父条目继续往下找。
+fn first_group_page<'a>(group: &'a ResolvedGroup, ctx: &ClosureCtx<'_>) -> Option<&'a ResolvedItem> {
+    if !group.visible.get(ctx) {
+        return None;
+    }
+    first_page(&group.items, ctx).or_else(|| {
+        group
+            .groups
+            .iter()
+            .find_map(|sub| first_group_page(sub, ctx))
+    })
+}
+
 fn first_page<'a>(items: &'a [ResolvedItem], ctx: &ClosureCtx<'_>) -> Option<&'a ResolvedItem> {
     items
         .iter()
@@ -155,6 +175,26 @@ fn first_page<'a>(items: &'a [ResolvedItem], ctx: &ClosureCtx<'_>) -> Option<&'a
                 first_page(&item.children, ctx)
             }
         })
+}
+
+fn group_has_path(group: &ResolvedGroup, path: &str) -> bool {
+    fn walk(items: &[ResolvedItem], path: &str) -> bool {
+        items
+            .iter()
+            .any(|item| item.url == path || walk(&item.children, path))
+    }
+    walk(&group.items, path) || group.groups.iter().any(|sub| group_has_path(sub, path))
+}
+
+fn collect_group_trail<'a>(group: &'a ResolvedGroup, trail: &mut Vec<&'a ResolvedItem>) -> bool {
+    if group
+        .groups
+        .iter()
+        .any(|sub| collect_group_trail(sub, trail))
+    {
+        return true;
+    }
+    collect_trail(&group.items, trail)
 }
 
 /// 深度优先找出激活分支。命中时 `trail` 自上而下记录整条链。

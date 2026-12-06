@@ -27,7 +27,7 @@ impl TopEntry<'_> {
     /// 只看可见条目：被 `visible` 藏起来的子项不能替一级入口占住当前位置。
     pub(crate) fn contains_active(&self, ctx: &ClosureCtx<'_>) -> bool {
         match self {
-            Self::Group(group) => group.items().iter().any(|item| shows_active(item, ctx)),
+            Self::Group(group) => group_shows_active(group, ctx),
             Self::Item(item) => shows_active(item, ctx),
         }
     }
@@ -35,8 +35,9 @@ impl TopEntry<'_> {
     /// 一级入口的落地条目：条目自己，没有地址时取第一个可见后代。
     pub(crate) fn landing_item(&self, ctx: &ClosureCtx<'_>) -> Option<&ResolvedItem> {
         match self {
+            Self::Group(group) => first_group_target(group, ctx),
             Self::Item(item) if is_target(item) => Some(item),
-            _ => first_target(self.children(), ctx),
+            Self::Item(item) => first_target(item.children(), ctx),
         }
     }
 
@@ -57,7 +58,7 @@ pub(crate) fn top_entries<'a>(
         .filter(|group| group.visible.get(ctx))
     {
         if group.label.is_some() {
-            if group.items().iter().any(|item| item.is_visible(ctx)) {
+            if group_has_visible(group, ctx) {
                 entries.push(TopEntry::Group(group));
             }
         } else {
@@ -92,7 +93,10 @@ pub(crate) fn sections(navigation: &ResolvedNavigation, ctx: &ClosureCtx<'_>) ->
     let sections: Vec<Section> = entries
         .iter()
         .enumerate()
-        .filter(|(_, entry)| entry.children().iter().any(|item| item.is_visible(ctx)))
+        .filter(|(_, entry)| match entry {
+            TopEntry::Group(group) => group_has_visible(group, ctx),
+            TopEntry::Item(item) => item.children().iter().any(|child| child.is_visible(ctx)),
+        })
         .map(|(index, entry)| Section {
             index,
             label: match entry {
@@ -109,6 +113,10 @@ pub(crate) fn sections(navigation: &ResolvedNavigation, ctx: &ClosureCtx<'_>) ->
                     collapsed: false,
                     visible: Closure::value(true),
                     items: entry.children().to_vec(),
+                    groups: match entry {
+                        TopEntry::Group(group) => group.groups().to_vec(),
+                        TopEntry::Item(_) => Vec::new(),
+                    },
                 }],
                 current_path: navigation.current_path().to_owned(),
             },
@@ -123,6 +131,39 @@ pub(crate) fn sections(navigation: &ResolvedNavigation, ctx: &ClosureCtx<'_>) ->
 
 fn is_target(item: &ResolvedItem) -> bool {
     !item.url_path().is_empty() && crate::sdui::url::is_safe_href(item.url_path())
+}
+
+fn group_has_visible(group: &ResolvedGroup, ctx: &ClosureCtx<'_>) -> bool {
+    group.visible.get(ctx)
+        && (group.items().iter().any(|item| item.is_visible(ctx))
+            || group
+                .groups()
+                .iter()
+                .any(|sub| group_has_visible(sub, ctx)))
+}
+
+fn group_shows_active(group: &ResolvedGroup, ctx: &ClosureCtx<'_>) -> bool {
+    group.visible.get(ctx)
+        && (group.items().iter().any(|item| shows_active(item, ctx))
+            || group
+                .groups()
+                .iter()
+                .any(|sub| group_shows_active(sub, ctx)))
+}
+
+fn first_group_target<'a>(
+    group: &'a ResolvedGroup,
+    ctx: &ClosureCtx<'_>,
+) -> Option<&'a ResolvedItem> {
+    if !group.visible.get(ctx) {
+        return None;
+    }
+    first_target(group.items(), ctx).or_else(|| {
+        group
+            .groups()
+            .iter()
+            .find_map(|sub| first_group_target(sub, ctx))
+    })
 }
 
 fn first_target<'a>(items: &'a [ResolvedItem], ctx: &ClosureCtx<'_>) -> Option<&'a ResolvedItem> {

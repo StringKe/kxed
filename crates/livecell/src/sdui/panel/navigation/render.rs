@@ -27,8 +27,7 @@ pub(crate) fn render_navigation(
         navigation
             .groups()
             .iter()
-            .filter(|group| group.visible.get(ctx))
-            .map(|group| render_group(group, ctx, &initials)),
+            .filter_map(|group| render_group(group, ctx, &initials)),
     );
     HtmlNav::new()
         .class(ElementKind::NAVIGATION.default_classes())
@@ -40,10 +39,28 @@ pub(crate) fn render_navigation(
         .style(crate::sdui::style!(file: "assets/panel-navigation-groups.css"))
 }
 
-fn render_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
+fn render_group(
+    group: &ResolvedGroup,
+    ctx: &ClosureCtx<'_>,
+    initials: &Initials,
+) -> Option<Html> {
+    if !group.visible.get(ctx) {
+        return None;
+    }
+    let has_items = group.items.iter().any(|item| item.is_visible(ctx));
+    let subgroups: Vec<Html> = group
+        .groups
+        .iter()
+        .filter_map(|sub| render_group(sub, ctx, initials))
+        .collect();
+    if !has_items && subgroups.is_empty() {
+        return None;
+    }
     let expanded = group.is_expanded();
     // 状态名不叫 open：分组头外层的 Tooltip 自带 open，同名会让点击切换说明而不是分组。
-    let items = render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS);
+    let items =
+        has_items.then(|| render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS));
+    let children = Html::fragment(items.into_iter().chain(subgroups));
     let mut block = HtmlDiv::new()
         .class(ElementKind::NAV_GROUP.default_classes())
         .data("kxed-group", group.group_key());
@@ -51,22 +68,26 @@ fn render_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, initials: &Initials
         block = block
             .attr("x-data", "kxedNavGroup()")
             .data("kxed-group-open", expanded.to_string())
-            .attr("x-bind:data-kxed-group-open", "expanded ? 'true' : 'false'");
+            .attr("x-bind:data-kxed-group-open", "openState");
+        let inner = HtmlDiv::new()
+            .class(ElementKind::NAV_GROUP_INNER.default_classes())
+            .child(children)
+            .to_html();
         let mut body = HtmlDiv::new()
             .class(ElementKind::NAV_GROUP_BODY.default_classes())
-            .attr("x-bind:inert", "!expanded")
-            .child(items);
+            .attr("x-bind:inert", "collapsed")
+            .child(inner);
         if !expanded {
             body = body.attr("inert", "");
         }
         body.to_html()
     } else {
-        items
+        children
     };
     if let Some(header) = group_header(group, ctx, expanded) {
         block = block.child(header);
     }
-    block.child(content).to_html()
+    Some(block.child(content).to_html())
 }
 
 /// 无标题分组不出分组头，条目直接平铺。分组头只有文字：分组图标只给顶栏一级入口用，侧栏里与组内条目的图标放在同一列会成对重复。

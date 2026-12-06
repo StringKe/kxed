@@ -193,6 +193,8 @@ function readGroups(group: HTMLElement): Record<string, boolean> {
 
 interface NavGroupState {
   expanded: boolean
+  collapsed: boolean
+  openState: 'true' | 'false'
   init(): void
   toggle(): void
 }
@@ -203,18 +205,25 @@ export function navGroup(): Component<NavGroupState> {
   // 开合由分组头里的按钮触发，那时 $el 是按钮而不是分组根，所以根在 init 时留下。
   let group: HTMLElement
   const name = () => group.dataset.kxedGroup || ''
+  const sync = (self: NavGroupState, next: boolean) => {
+    self.expanded = next
+    self.collapsed = !next
+    self.openState = next ? 'true' : 'false'
+  }
   return {
     expanded: true,
+    collapsed: false,
+    openState: 'true',
     init() {
       const self = this as NavGroupState & AlpineMagics
       group = self.$el
       const stored = readGroups(group)[name()]
       const holdsCurrent = !!group.querySelector('[aria-current="page"], [data-kxed-trail]')
-      self.expanded = holdsCurrent || (typeof stored === 'boolean' ? stored : group.dataset.kxedGroupOpen !== 'false')
+      sync(self, holdsCurrent || (typeof stored === 'boolean' ? stored : group.dataset.kxedGroupOpen !== 'false'))
     },
     toggle() {
       const self = this as NavGroupState
-      self.expanded = !self.expanded
+      sync(self, !self.expanded)
       writePreference(groupsKey(group), JSON.stringify({ ...readGroups(group), [name()]: self.expanded }))
     },
   }

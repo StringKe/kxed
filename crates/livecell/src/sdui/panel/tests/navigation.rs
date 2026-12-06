@@ -56,21 +56,106 @@ fn a_collapsible_group_uses_grid_transition_and_inert_without_x_show() {
             .into_string();
     assert!(!html.contains("x-show=\"expanded\""), "{html}");
     assert!(
-        html.contains("x-bind:data-kxed-group-open=\"expanded ? &#39;true&#39; : &#39;false&#39;\""),
+        html.contains("x-bind:data-kxed-group-open=\"openState\""),
         "{html}"
+    );
+    assert!(
+        !html.contains("expanded ?"),
+        "avoid ternary expressions in nav group bindings: {html}"
     );
     let bodies: Vec<&str> = html
         .split('<')
         .filter(|tag| tag.starts_with("div ") && tag.contains("kxed-nav-group-body"))
         .collect();
     assert_eq!(bodies.len(), 2, "only collapsible groups wrap a body: {html}");
-    assert!(bodies[0].contains("x-bind:inert=\"!expanded\""), "{}", bodies[0]);
+    assert!(bodies[0].contains("x-bind:inert=\"collapsed\""), "{}", bodies[0]);
     assert!(!bodies[0].contains(" inert "), "expanded starts interactive: {}", bodies[0]);
-    assert!(bodies[1].contains("x-bind:inert=\"!expanded\""), "{}", bodies[1]);
+    assert!(bodies[1].contains("x-bind:inert=\"collapsed\""), "{}", bodies[1]);
     assert!(bodies[1].contains(" inert "), "collapsed starts inert: {}", bodies[1]);
+    assert_eq!(html.matches("kxed-nav-group-inner").count(), 2, "{html}");
     assert!(html.contains("aria-expanded=\"true\""), "{html}");
     assert!(html.contains("aria-expanded=\"false\""), "{html}");
     crate::sdui::csp_subset::assert_csp_subset(&html);
+}
+
+#[test]
+fn nested_groups_resolve_render_and_expand_when_descendant_is_active() {
+    let tree = Navigation::new()
+        .group(
+            NavigationGroup::make("Platform")
+                .key("platform")
+                .collapsed()
+                .item(NavigationItem::make("Overview", "/platform"))
+                .group(
+                    NavigationGroup::make("Security")
+                        .key("security")
+                        .collapsed()
+                        .item(NavigationItem::make("Audit", "/platform/security/audit"))
+                        .group(
+                            NavigationGroup::make("Keys")
+                                .collapsed()
+                                .item(NavigationItem::make("API Keys", "/platform/security/keys")),
+                        ),
+                ),
+        )
+        .resolve_public("/platform/security/keys");
+
+    assert_eq!(tree.groups().len(), 1);
+    let platform = &tree.groups()[0];
+    assert!(platform.is_expanded(), "outer group expands for active descendant");
+    assert_eq!(platform.groups().len(), 1);
+    let security = &platform.groups()[0];
+    assert!(security.is_expanded(), "middle group expands for active descendant");
+    assert_eq!(security.groups().len(), 1);
+    let keys = &security.groups()[0];
+    assert_eq!(keys.group_key(), "security-group-0");
+    assert!(keys.is_expanded(), "inner group expands for active item");
+    assert!(tree.has_path("/platform/security/keys"));
+    assert_eq!(
+        tree.active_trail()
+            .into_iter()
+            .map(|item| item.url_path())
+            .collect::<Vec<_>>(),
+        ["/platform/security/keys"]
+    );
+
+    let html =
+        crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
+            .into_string();
+    assert_eq!(html.matches("x-data=\"kxedNavGroup()\"").count(), 3, "{html}");
+    assert_eq!(html.matches("kxed-nav-group-body").count(), 3, "{html}");
+    assert_eq!(html.matches("kxed-nav-group-inner").count(), 3, "{html}");
+    assert!(html.contains("data-kxed-group=\"platform\""), "{html}");
+    assert!(html.contains("data-kxed-group=\"security\""), "{html}");
+    assert!(html.contains("data-kxed-group=\"security-group-0\""), "{html}");
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+}
+
+#[tokio::test]
+async fn nested_groups_share_one_access_batch_and_drop_empty_subgroups() {
+    let access = Batch::default();
+    let tree = Navigation::new()
+        .group(
+            NavigationGroup::make("Platform")
+                .key("platform")
+                .group(
+                    NavigationGroup::make("Restricted")
+                        .key("restricted")
+                        .item(NavigationItem::make("Users", "/admin/users")),
+                )
+                .group(
+                    NavigationGroup::make("Allowed")
+                        .key("allowed")
+                        .item(NavigationItem::make("Billing", "/billing")),
+                ),
+        )
+        .resolve(&access, &Viewer::authenticated("alice"), "/")
+        .await
+        .expect("navigation resolves");
+    assert_eq!(access.batches.load(Ordering::SeqCst), 1);
+    let platform = &tree.groups()[0];
+    assert_eq!(platform.groups().len(), 1);
+    assert_eq!(platform.groups()[0].group_key(), "allowed");
 }
 
 #[test]
@@ -81,8 +166,11 @@ fn nav_group_css_supports_smooth_grid_transition_collapsed_rail_and_reduced_moti
         ".kxed-nav-group-body {",
         "grid-template-rows: 1fr;",
         "grid-template-rows: 0fr;",
+        "grid-template-rows var(--kxed-duration-mid) var(--kxed-ease-out), opacity var(--kxed-duration-mid) var(--kxed-ease-out)",
+        ".kxed-nav-group-inner {",
         "overflow: hidden;",
         "min-height: 0;",
+        ".kxed-nav-group .kxed-nav-group {",
         "opacity: 0;",
         "rotate: -45deg;",
         "@media (prefers-reduced-motion: reduce)",

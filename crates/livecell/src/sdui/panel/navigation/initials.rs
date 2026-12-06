@@ -1,6 +1,6 @@
 //! 折叠侧栏的首字徽记。折叠后整列条目挤在同一列，「订单」与「订单统计」都只剩「订」就分不出来，所以在整棵可见树里比较没有图标的标签：首字不重复时取首字，重复时逐字补到能区分为止。
 
-use super::resolved::{ResolvedItem, ResolvedNavigation};
+use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
 use crate::sdui::schema::ClosureCtx;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -12,12 +12,8 @@ pub(super) struct Initials(HashMap<String, String>);
 impl Initials {
     pub(super) fn collect(navigation: &ResolvedNavigation, ctx: &ClosureCtx<'_>) -> Self {
         let mut labels = BTreeSet::new();
-        for group in navigation
-            .groups()
-            .iter()
-            .filter(|group| group.visible.get(ctx))
-        {
-            collect_items(&group.items, ctx, &mut labels);
+        for group in navigation.groups() {
+            collect_group(group, ctx, &mut labels);
         }
         let labels: Vec<Vec<char>> = labels
             .iter()
@@ -43,6 +39,16 @@ impl Initials {
             .get(label)
             .cloned()
             .or_else(|| label.chars().next().map(upper))
+    }
+}
+
+fn collect_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, labels: &mut BTreeSet<String>) {
+    if !group.visible.get(ctx) {
+        return;
+    }
+    collect_items(&group.items, ctx, labels);
+    for subgroup in &group.groups {
+        collect_group(subgroup, ctx, labels);
     }
 }
 
