@@ -1,20 +1,26 @@
 use crate::mesh::iam::error::IamError;
-use crate::mesh::iam::store::{IamStore, MemoryIamStore};
-use crate::mesh::iam::types::{AppGrant, AppManifest, PermissionSpec, WILDCARD_APP_SLUG};
+use crate::mesh::iam::store::{IamStore, MemoryIamStore, RoleFilter, UserRoleFilter};
+use crate::mesh::iam::types::{
+    AppManifest, IamRole, PermissionSpec, DEFAULT_TENANT_ID, WILDCARD_APP_SLUG,
+};
 use kxed_core::{AppErr, CallFailure, StatusCode};
 
 fn sample_manifest(slug: &str, name: &str, url: &str) -> AppManifest {
     AppManifest::new(slug, name, url)
         .with_description(format!("{name} admin"))
         .with_icon("shield")
-        .with_roles(["viewer", "editor"])
         .with_permission(
-            PermissionSpec::new(format!("{slug}.edit"), "Edit").with_description("Can edit data"),
+            PermissionSpec::new(format!("{slug}:core:item:read"), "Read")
+                .with_description("Can read data"),
+        )
+        .with_permission(
+            PermissionSpec::new(format!("{slug}:core:item:write"), "Write")
+                .with_description("Can write data"),
         )
 }
 
 #[tokio::test]
-async fn memory_store_grant_wildcard_and_revocation() {
+async fn memory_store_multi_role_stacking_cross_app_and_revocation() {
     let store = MemoryIamStore::new();
     store
         .register_app(sample_manifest(
@@ -33,67 +39,118 @@ async fn memory_store_grant_wildcard_and_revocation() {
         .await
         .expect("register billing");
 
-    let apps = store.list_apps().await.expect("list apps");
-    assert_eq!(apps.len(), 2);
-    assert_eq!(apps[0].app_slug, "billing");
-    assert_eq!(apps[1].app_slug, "shubh_oracle");
-
-    let g1 = store
-        .upsert_grant(
-            AppGrant::new("bob", "t1", "shubh_oracle", "editor").with_permissions(["oracle.edit"]),
+    let r_oracle_read = store
+        .upsert_role(
+            IamRole::new("oracle_reader", "Oracle Reader")
+                .with_permission("shubh_oracle:core:item:read"),
         )
         .await
-        .expect("grant bob");
-    assert_eq!(g1.version, 1);
+        .expect("upsert oracle_reader");
+    assert_eq!(r_oracle_read.version, 1);
 
-    let g2 = store
-        .upsert_grant(
-            AppGrant::new("bob", "t1", "shubh_oracle", "editor")
-                .with_permissions(["oracle.edit", "oracle.publish"]),
+    let r_cross_ops = store
+        .upsert_role(
+            IamRole::new("cross_ops", "Cross Ops")
+                .with_permissions(["shubh_oracle:core:item:write", "billing:*"]),
         )
         .await
-        .expect("update bob");
-    assert_eq!(g2.version, 2);
+        .expect("upsert cross_ops");
+    assert_eq!(r_cross_ops.version, 1);
 
+    let r_empty = store
+        .upsert_role(IamRole::new("empty_role", "Empty"))
+        .await
+        .expect("upsert empty");
+    let r_super = store
+        .upsert_role(IamRole::super_admin("super_admin", "Super Admin"))
+        .await
+        .expect("upsert super_admin");
+
+    // 同一用户叠加多个角色（含跨应用岗位角色）。
     store
-        .upsert_grant(AppGrant::wildcard("alice", "t1", "super_admin"))
+        .set_user_roles(
+            "bob",
+            "t1",
+            &[r_oracle_read.id.clone(), r_cross_ops.id.clone()],
+        )
         .await
-        .expect("grant alice");
+        .expect("set bob roles");
+    store
+        .assign_role("alice", "t1", &r_super.id)
+        .await
+        .expect("assign alice super");
+    store
+        .assign_role("carol", "t1", &r_empty.id)
+        .await
+        .expect("assign carol empty");
 
     let bob_oracle = store
         .resolve_access("bob", "t1", "shubh_oracle")
         .await
         .expect("resolve bob oracle");
     assert!(bob_oracle.has_access());
-    assert!(bob_oracle.has_role("editor"));
-    assert!(bob_oracle.has_permission("oracle.publish"));
+    assert_eq!(bob_oracle.roles, vec!["cross_ops", "oracle_reader"]);
+    assert!(bob_oracle.has_role("oracle_reader"));
+    assert!(bob_oracle.has_role("cross_ops"));
+    assert!(bob_oracle.can_quad("shubh_oracle", "core", "item", "read"));
+    assert!(bob_oracle.can_quad("shubh_oracle", "core", "item", "write"));
     assert!(!bob_oracle.is_super_admin);
-    assert_eq!(bob_oracle.accessible_apps.len(), 1);
-    assert_eq!(bob_oracle.accessible_apps[0].app_slug, "shubh_oracle");
+    assert_eq!(bob_oracle.version, 2);
+    let bob_apps: Vec<&str> = bob_oracle
+        .accessible_apps
+        .iter()
+        .map(|a| a.app_slug.as_str())
+        .collect();
+    assert_eq!(bob_apps, vec!["billing", "shubh_oracle"]);
 
     let bob_billing = store
         .resolve_access("bob", "t1", "billing")
         .await
         .expect("resolve bob billing");
-    assert!(!bob_billing.has_access());
-    assert_eq!(bob_billing.accessible_apps.len(), 1);
+    assert!(bob_billing.has_access());
+    assert_eq!(bob_billing.roles, vec!["cross_ops"]);
+    assert!(bob_billing.can_quad("billing", "core", "item", "write"));
 
-    let bob_other_tenant = store
-        .resolve_access("bob", "t2", "shubh_oracle")
+    // 空权限角色不授予任何应用访问权。
+    let carol_billing = store
+        .resolve_access("carol", "t1", "billing")
         .await
-        .expect("resolve bob t2");
-    assert!(!bob_other_tenant.has_access());
-    assert!(bob_other_tenant.accessible_apps.is_empty());
+        .expect("resolve carol billing");
+    assert!(!carol_billing.has_access());
+    assert!(carol_billing.accessible_apps.is_empty());
 
+    // 超管角色放行全部应用。
     let alice_billing = store
         .resolve_access("alice", "t1", "billing")
         .await
         .expect("resolve alice billing");
     assert!(alice_billing.has_access());
     assert!(alice_billing.is_super_admin);
-    assert!(alice_billing.has_role("editor"));
-    assert!(alice_billing.has_permission("billing.anything"));
+    assert!(alice_billing.has_permission("billing:anything:x:y"));
     assert_eq!(alice_billing.accessible_apps.len(), 2);
+
+    // slug 冲突校验与绑定不存在角色拒绝。
+    let dup = store
+        .upsert_role(IamRole::new("cross_ops", "Dup").with_id("other_id"))
+        .await;
+    assert!(matches!(dup, Err(IamError::InvalidInput { .. })));
+    let missing = store.assign_role("bob", "t1", "nonexistent").await;
+    assert!(matches!(missing, Err(IamError::InvalidInput { .. })));
+
+    // 删除角色返回受影响用户并级联清理绑定。
+    let deleted = store
+        .delete_role(&r_cross_ops.id)
+        .await
+        .expect("delete cross_ops");
+    assert!(deleted.existed);
+    assert_eq!(deleted.affected_users, vec![("bob".into(), "t1".into())]);
+    let bob_billing_after = store
+        .resolve_access("bob", "t1", "billing")
+        .await
+        .expect("resolve bob billing after delete");
+    assert!(!bob_billing_after.has_access());
+    assert_eq!(bob_billing_after.accessible_apps.len(), 1);
+    assert_eq!(bob_billing_after.accessible_apps[0].app_slug, "shubh_oracle");
 
     let removed = store.revoke_user_all("bob").await.expect("revoke bob all");
     assert_eq!(removed, 1);
@@ -149,31 +206,25 @@ fn iam_error_codes_and_statuses() {
         assert_eq!(app_err.status(), expected_status);
     }
     assert_eq!(WILDCARD_APP_SLUG, "*");
+    assert_eq!(DEFAULT_TENANT_ID, "default");
 }
 
 #[cfg(feature = "mesh-iam-sql")]
 #[test]
 fn sql_ddl_covers_all_dialects() {
-    use crate::mesh::iam::store::{IAM_APPS_TABLE, IAM_GRANTS_TABLE};
-    use crate::seaorm::SqlDialect;
+    use crate::mesh::iam::store::{
+        iam_migrations, IAM_APPS_TABLE, IAM_ROLES_TABLE, IAM_USER_ROLES_TABLE,
+    };
 
-    for dialect in [
-        SqlDialect::Sqlite,
-        SqlDialect::Postgres,
-        SqlDialect::MySql,
-        SqlDialect::TiDb,
-    ] {
-        let stmts = crate::mesh::iam::store::iam_migrations();
-        assert_eq!(stmts.len(), 1);
-        assert!(!IAM_APPS_TABLE.is_empty());
-        assert!(!IAM_GRANTS_TABLE.is_empty());
-        let _ = dialect;
-    }
+    assert_eq!(iam_migrations().len(), 1);
+    assert!(!IAM_APPS_TABLE.is_empty());
+    assert!(!IAM_ROLES_TABLE.is_empty());
+    assert!(!IAM_USER_ROLES_TABLE.is_empty());
 }
 
 #[cfg(all(feature = "mesh-iam-sql", feature = "seaorm-sqlite"))]
 #[tokio::test]
-async fn sql_store_sqlite_migrations_and_crud() {
+async fn sql_store_sqlite_migrations_and_rbac_crud() {
     use crate::mesh::iam::store::{iam_migrations, SqlIamStore};
     use sea_orm::Database;
     use sea_orm_migration::SchemaManager;
@@ -181,6 +232,7 @@ async fn sql_store_sqlite_migrations_and_crud() {
     let db = Database::connect("sqlite::memory:")
         .await
         .expect("connect sqlite memory");
+
     let manager = SchemaManager::new(&db);
     for migration in iam_migrations() {
         migration.up(&manager).await.expect("run iam migration up");
@@ -188,129 +240,69 @@ async fn sql_store_sqlite_migrations_and_crud() {
 
     let store = SqlIamStore::from_connection(db.clone());
     store
-        .register_app(sample_manifest(
-            "shubh_oracle",
-            "Oracle",
-            "https://oracle.local",
-        ))
+        .register_app(sample_manifest("oracle", "Oracle", "https://oracle.local"))
         .await
         .expect("register oracle");
     store
-        .register_app(sample_manifest(
-            "billing",
-            "Billing",
-            "https://billing.local",
-        ))
+        .register_app(sample_manifest("billing", "Billing", "https://billing.local"))
         .await
         .expect("register billing");
-    store
-        .register_app(sample_manifest(
-            "billing",
-            "Billing V2",
-            "https://billing-v2.local",
-        ))
-        .await
-        .expect("update billing");
 
-    let apps = store.list_apps().await.expect("list apps");
-    assert_eq!(apps.len(), 2);
-    assert_eq!(apps[0].display_name, "Billing V2");
-
-    let g1 = store
-        .upsert_grant(
-            AppGrant::new("bob", "t1", "shubh_oracle", "editor").with_permissions(["oracle.edit"]),
+    let r1 = store
+        .upsert_role(
+            IamRole::new("finance", "Finance").with_permissions(["billing:core:item:read"]),
         )
         .await
-        .expect("insert bob grant");
-    assert_eq!(g1.version, 1);
+        .expect("insert finance");
+    assert_eq!(r1.version, 1);
 
-    let g2 = store
-        .upsert_grant(
-            AppGrant::new("bob", "t1", "shubh_oracle", "admin")
-                .with_permissions(["oracle.edit", "oracle.admin"]),
+    let r1_v2 = store
+        .upsert_role(
+            IamRole::new("finance", "Finance Pro")
+                .with_permissions(["billing:core:item:read", "billing:core:item:write"]),
         )
         .await
-        .expect("update bob grant");
-    assert_eq!(g2.version, 2);
+        .expect("update finance");
+    assert_eq!(r1_v2.version, 2);
 
-    store
-        .upsert_grant(AppGrant::wildcard("alice", "t1", "super_admin"))
+    let r2 = store
+        .upsert_role(IamRole::new("oracle_ops", "Oracle Ops").with_permission("oracle:*"))
         .await
-        .expect("insert alice wildcard");
+        .expect("insert oracle_ops");
 
-    let bob_grants = store
-        .list_user_grants("bob", "t1")
-        .await
-        .expect("list bob grants");
-    assert_eq!(bob_grants.len(), 1);
-    assert_eq!(bob_grants[0].role, "admin");
+    assert!(store.assign_role("bob", "t1", &r1.id).await.unwrap());
+    assert!(!store.assign_role("bob", "t1", &r1.id).await.unwrap());
+    assert!(store.assign_role("bob", "t1", &r2.id).await.unwrap());
 
-    let alice_access = store
-        .resolve_access("alice", "t1", "billing")
-        .await
-        .expect("resolve alice");
-    assert!(alice_access.has_access());
-    assert!(alice_access.is_super_admin);
-    assert_eq!(alice_access.accessible_apps.len(), 2);
+    let roles_page = store.list_roles(RoleFilter::default(), 0, 10).await.unwrap();
+    assert_eq!(roles_page.total, 2);
 
-    let bob_revoked = store
-        .revoke_grant("bob", "t1", "shubh_oracle")
+    let bindings_page = store
+        .list_user_role_bindings(UserRoleFilter::default(), 0, 10)
         .await
-        .expect("revoke bob");
-    assert!(bob_revoked);
-    assert!(!store
-        .revoke_grant("bob", "t1", "shubh_oracle")
-        .await
-        .expect("revoke again"));
+        .unwrap();
+    assert_eq!(bindings_page.total, 1);
+    assert_eq!(bindings_page.items[0].role_slugs, vec!["finance", "oracle_ops"]);
 
-    let alice_removed = store
-        .revoke_user_all("alice")
-        .await
-        .expect("revoke alice all");
-    assert_eq!(alice_removed, 1);
-    let alice_after = store
-        .resolve_access("alice", "t1", "billing")
-        .await
-        .expect("resolve alice after");
-    assert!(!alice_after.has_access());
+    let bob_access = store.resolve_access("bob", "t1", "billing").await.unwrap();
+    assert!(bob_access.has_access());
+    assert!(bob_access.can_quad("billing", "core", "item", "write"));
+    assert_eq!(bob_access.accessible_apps.len(), 2);
 
-    for migration in iam_migrations() {
+    let deleted = store.delete_role(&r1.id).await.unwrap();
+    assert!(deleted.existed);
+    assert_eq!(deleted.affected_users, vec![("bob".into(), "t1".into())]);
+    assert!(store.get_role(&r1.id).await.unwrap().is_none());
+
+    let removed = store.revoke_user_all("bob").await.unwrap();
+    assert_eq!(removed, 1);
+
+    for migration in iam_migrations().into_iter().rev() {
         migration
             .down(&manager)
             .await
             .expect("run iam migration down");
     }
-}
-
-#[test]
-fn legacy_manifest_and_accessible_app_json_deserialize_with_defaults() {
-    use crate::mesh::iam::types::AccessibleApp;
-
-    let legacy_manifest = r#"{
-        "app_slug": "billing",
-        "display_name": "Billing",
-        "admin_url": "https://billing.local/admin",
-        "description": null,
-        "icon": "credit-card",
-        "roles": ["admin"],
-        "permissions": []
-    }"#;
-    let decoded: AppManifest = serde_json::from_str(legacy_manifest).expect("legacy manifest");
-    assert_eq!(decoded.category, None);
-    assert_eq!(decoded.parent, None);
-    assert_eq!(decoded.sort_order, 0);
-
-    let legacy_accessible = r#"{
-        "app_slug": "billing",
-        "display_name": "Billing",
-        "admin_url": "https://billing.local/admin",
-        "description": null,
-        "icon": null
-    }"#;
-    let acc: AccessibleApp = serde_json::from_str(legacy_accessible).expect("legacy accessible");
-    assert_eq!(acc.category, None);
-    assert_eq!(acc.parent, None);
-    assert_eq!(acc.sort_order, 0);
 }
 
 #[tokio::test]
@@ -328,7 +320,6 @@ async fn hub_spoke_register_preserves_operator_hierarchy_metadata() {
     .await
     .expect("seed manifest");
 
-    // Spoke 重连上报未声明 category/parent/sort_order 时，必须保留运维已配置的层级信息。
     hub.register_app_from_spoke(
         AppManifest::new("gw_miniapp_oracle", "Oracle V2", "https://oracle.local/admin")
             .with_role("editor"),

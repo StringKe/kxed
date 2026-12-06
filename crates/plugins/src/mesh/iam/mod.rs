@@ -1,4 +1,4 @@
-//! 基于 `MeshPlugin` 的多 kxed 应用 Hub-Spoke 跨应用统一身份与 RBAC 权限体系（`mesh-iam`）。
+//! 基于 `MeshPlugin` 的多 kxed 应用 Hub-Spoke 跨应用统一身份与标准 RBAC 权限体系（`mesh-iam`）。
 
 pub mod ctx;
 pub mod error;
@@ -7,6 +7,7 @@ pub mod error;
 pub mod fly;
 pub mod hub;
 pub(crate) mod hub_mount;
+mod role_types;
 pub mod spoke;
 pub mod store;
 #[cfg(test)]
@@ -33,17 +34,22 @@ pub use ctx::AppCtxMeshIam;
 pub use error::IamError;
 #[cfg(feature = "livecell-fly")]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "mesh-iam", feature = "livecell-fly"))))]
-pub use fly::{IamAppsResource, IamGrantsResource};
+pub use fly::{IamAppsResource, IamRolesResource, IamUserOption, IamUserRolesResource};
 pub use hub::MeshIamHub;
 pub use spoke::MeshIamSpoke;
 #[cfg(feature = "mesh-iam-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam-sql")))]
-pub use store::{iam_migrations, SqlIamStore, IAM_APPS_TABLE, IAM_GRANTS_TABLE};
-pub use store::{GrantFilter, GrantPage, IamStore, MemoryIamStore};
+pub use store::{
+    iam_migrations, SqlIamStore, IAM_APPS_TABLE, IAM_ROLES_TABLE, IAM_USER_ROLES_TABLE,
+};
+pub use store::{
+    IamStore, MemoryIamStore, RoleFilter, RolePage, UserRoleFilter, UserRolePage,
+};
 #[cfg(feature = "mesh-iam-redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam-redis")))]
 pub use store::{RedisIamStore, DEFAULT_REDIS_PREFIX};
 pub use types::{
-    AccessibleApp, AppGrant, AppManifest, IamInvalidation, PermissionSpec, ResolvedAccess,
-    WILDCARD_APP_SLUG,
+    is_app_permission, matches_permission, AccessibleApp, AppManifest, DeletedRole,
+    IamInvalidation, IamRole, PermissionSpec, ResolvedAccess, UserRoleAssignment, UserRoleBinding,
+    DEFAULT_TENANT_ID, WILDCARD_APP_SLUG,
 };

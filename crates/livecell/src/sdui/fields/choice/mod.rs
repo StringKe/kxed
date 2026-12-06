@@ -156,6 +156,7 @@ pub(super) fn boolean_value(state: &str) -> String {
 /// 生成 `CheckboxOption` / `RadioOption` 共享的选项结构与构建器，保留各自独立公开类型。
 macro_rules! define_choice_option {
     ($name:ident) => {
+        #[derive(Clone)]
         pub struct $name {
             pub(super) value: Closure<String>,
             pub(super) label: Closure<String>,

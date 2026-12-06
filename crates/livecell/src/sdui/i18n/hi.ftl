@@ -29,6 +29,7 @@ sdui-select = चुनें
 sdui-select-placeholder = चुना नहीं गया
 sdui-options-search = { $label } खोजें
 sdui-select-all = सभी चुनें
+sdui-deselect-all = सभी अचयनित करें
 sdui-clear-selection = चयन साफ़ करें
 sdui-previous = पिछला
 sdui-next = आगे

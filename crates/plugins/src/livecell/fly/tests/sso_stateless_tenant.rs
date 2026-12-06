@@ -312,7 +312,7 @@ async fn stateless_sso_login_challenge_tenant_switch_and_password_change_issue_t
 #[cfg(feature = "mesh-iam")]
 #[tokio::test]
 async fn stateless_sso_cookie_passes_mesh_iam_spoke_authorization() {
-    use crate::mesh::iam::{AppGrant, AppManifest, IamStore, MemoryIamStore, MeshIamHub, MeshIamSpoke};
+    use crate::mesh::iam::{AppManifest, IamRole, IamStore, MemoryIamStore, MeshIamHub, MeshIamSpoke};
     use crate::mesh::{MeshConfig, MeshPlugin};
 
     let hub_db = NamedTempFile::new().unwrap();
@@ -338,8 +338,12 @@ async fn stateless_sso_cookie_passes_mesh_iam_spoke_authorization() {
         AppManifest::new("spoke", "Spoke App", "https://spoke.example.com/admin/work")
             .with_roles(["editor"]);
     iam_store.register_app(spoke_manifest.clone()).await.unwrap();
+    let role = iam_store
+        .upsert_role(IamRole::new("editor", "Editor").with_permission("spoke:*"))
+        .await
+        .unwrap();
     iam_store
-        .upsert_grant(AppGrant::new(alice.to_string(), "acme", "spoke", "editor"))
+        .assign_role(&alice.to_string(), "acme", &role.id)
         .await
         .unwrap();
     let resolved = MeshIamHub::new(iam_store)

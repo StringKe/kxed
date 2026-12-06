@@ -503,3 +503,39 @@ fly-range-last-month = पिछले महीने
 fly-operation-confirm-heading = यह क्रिया चलाएं?
 fly-operation-confirm-action = पुष्टि करें
 fly-operation-done = क्रिया पूर्ण हुई
+
+
+## Mesh IAM अनुप्रयोग, भूमिकाएं और असाइनमेंट
+
+fly-iam-app-label = IAM अनुप्रयोग
+fly-iam-apps-label = IAM अनुप्रयोग
+fly-iam-app-slug = ऐप स्लग
+fly-iam-app-display-name = प्रदर्शन नाम
+fly-iam-app-category = श्रेणी
+fly-iam-app-parent = मूल फ़ोल्डर
+fly-iam-app-sort-order = क्रम
+fly-iam-app-icon = आइकन नाम
+fly-iam-app-admin-url = एडमिन URL
+fly-iam-app-description = विवरण
+fly-iam-app-permissions-count = अनुमतियाँ
+fly-iam-app-permissions-dict = अनुमति शब्दकोश
+fly-iam-role-label = भूमिका
+fly-iam-roles-label = भूमिका प्रबंधन
+fly-iam-role-slug = भूमिका स्लग
+fly-iam-role-name = भूमिका नाम
+fly-iam-role-description = विवरण
+fly-iam-role-super-admin = सुपर एडमिन
+fly-iam-role-super-admin-yes = सुपर एडमिन
+fly-iam-role-super-admin-no = मानक
+fly-iam-role-permissions = अनुप्रयोग अनुमतियाँ
+fly-iam-role-permissions-count = अनुमतियाँ
+fly-iam-role-version = संस्करण
+fly-iam-role-app-all-permissions = इस ऐप की सभी अनुमतियाँ
+fly-iam-role-other-permissions = अन्य कस्टम अनुमतियाँ
+fly-iam-user-role-label = उपयोगकर्ता भूमिका असाइनमेंट
+fly-iam-user-roles-label = उपयोगकर्ता भूमिका असाइनमेंट
+fly-iam-user = उपयोगकर्ता
+fly-iam-user-id = उपयोगकर्ता ID
+fly-iam-tenant-id = टेनेंट ID
+fly-iam-assigned-roles = सौंपी गई भूमिकाएं
+fly-iam-roles-count = भूमिकाएं

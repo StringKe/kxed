@@ -1,11 +1,11 @@
-use super::{iam_error, OperatorCheck};
+use super::{iam_error, msg, text, OperatorCheck};
 use crate::mesh::client::MeshClient;
 use crate::mesh::iam::hub::MeshIamHub;
 use crate::mesh::iam::types::AppManifest;
 use kxed_livecell::fly::account::{Operators, OperatorsError};
 use kxed_livecell::fly::sdui::{
-    cell_text, Infolist, NumberColumn, NumberEntry, PageLanguage, Record, RecordPage, Schema,
-    Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Viewer,
+    cell_text, icons, Html, Infolist, NumberColumn, NumberEntry, PageLanguage, Record, RecordPage,
+    Schema, Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Viewer,
 };
 use kxed_livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
@@ -49,7 +49,6 @@ impl IamAppsResource {
 }
 
 fn manifest_to_value(app: &AppManifest) -> Value {
-    let roles_summary = app.roles.join(", ");
     let perms_summary = app
         .permissions
         .iter()
@@ -65,9 +64,7 @@ fn manifest_to_value(app: &AppManifest) -> Value {
         "category": app.category.clone().unwrap_or_default(),
         "parent": app.parent.clone().unwrap_or_default(),
         "sort_order": app.sort_order,
-        "roles_count": app.roles.len(),
         "permissions_count": app.permissions.len(),
-        "roles": roles_summary,
         "permissions": perms_summary,
     })
 }
@@ -101,59 +98,38 @@ fn parse_sort_order(data: &Value, fallback: i32) -> Result<i32, ResourceError> {
     }
 }
 
+fn patch_optional(data: &Value, key: &str, current: Option<String>) -> Option<String> {
+    if data.get(key).is_some() {
+        optional_trimmed(data, key)
+    } else {
+        current
+    }
+}
+
 fn apply_manifest_update(existing: AppManifest, data: &Value) -> Result<AppManifest, ResourceError> {
     let display_name = match data.get("display_name") {
-        Some(Value::String(raw)) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                return Err(ResourceError::operation(ResourceErrorKind::Invalid));
-            }
-            trimmed.to_owned()
-        }
+        Some(Value::String(raw)) if !raw.trim().is_empty() => raw.trim().to_owned(),
         Some(_) => return Err(ResourceError::operation(ResourceErrorKind::Invalid)),
         None => existing.display_name,
     };
     let admin_url = match data.get("admin_url") {
-        Some(Value::String(raw)) => {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() || !kxed_livecell::url::is_safe_href(trimmed) {
-                return Err(ResourceError::operation(ResourceErrorKind::Invalid));
-            }
-            trimmed.to_owned()
+        Some(Value::String(raw))
+            if !raw.trim().is_empty() && kxed_livecell::url::is_safe_href(raw.trim()) =>
+        {
+            raw.trim().to_owned()
         }
         Some(_) => return Err(ResourceError::operation(ResourceErrorKind::Invalid)),
         None => existing.admin_url,
     };
-    let description = if data.get("description").is_some() {
-        optional_trimmed(data, "description")
-    } else {
-        existing.description
-    };
-    let icon = if data.get("icon").is_some() {
-        optional_trimmed(data, "icon")
-    } else {
-        existing.icon
-    };
-    let category = if data.get("category").is_some() {
-        optional_trimmed(data, "category")
-    } else {
-        existing.category
-    };
-    let parent = if data.get("parent").is_some() {
-        optional_trimmed(data, "parent")
-    } else {
-        existing.parent
-    };
-    let sort_order = parse_sort_order(data, existing.sort_order)?;
     Ok(AppManifest {
         app_slug: existing.app_slug,
         display_name,
         admin_url,
-        description,
-        icon,
-        category,
-        parent,
-        sort_order,
+        description: patch_optional(data, "description", existing.description),
+        icon: patch_optional(data, "icon", existing.icon),
+        category: patch_optional(data, "category", existing.category),
+        parent: patch_optional(data, "parent", existing.parent),
+        sort_order: parse_sort_order(data, existing.sort_order)?,
         roles: existing.roles,
         permissions: existing.permissions,
     })
@@ -175,54 +151,89 @@ impl ResourceContract for IamAppsResource {
         "IAM Applications".to_owned()
     }
 
+    fn localized_label(page: &impl PageLanguage) -> String {
+        text(page, "fly-iam-app-label")
+    }
+
+    fn localized_plural_label(page: &impl PageLanguage) -> String {
+        text(page, "fly-iam-apps-label")
+    }
+
+    fn icon() -> Option<Html> {
+        Some(icons::grid())
+    }
+
     fn key_field() -> &'static str {
         "app_slug"
     }
 
     fn record_label(record: &Value, _page: &impl PageLanguage) -> String {
-        cell_text(record.get("app_slug"))
+        cell_text(record.get("display_name"))
     }
 
     fn table(state: &TableState) -> Table {
         Table::make(state)
             .searchable()
-            .column(TextColumn::make("app_slug").label("App Slug").nowrap())
-            .column(TextColumn::make("display_name").label("Display Name"))
-            .column(TextColumn::make("category").label("Category"))
-            .column(TextColumn::make("parent").label("Parent Folder"))
-            .column(NumberColumn::make("sort_order").label("Order"))
-            .column(TextColumn::make("admin_url").label("Admin URL"))
-            .column(NumberColumn::make("roles_count").label("Roles"))
-            .column(NumberColumn::make("permissions_count").label("Permissions"))
+            .column(
+                TextColumn::make("app_slug")
+                    .label(msg("fly-iam-app-slug"))
+                    .nowrap(),
+            )
+            .column(TextColumn::make("display_name").label(msg("fly-iam-app-display-name")))
+            .column(TextColumn::make("category").label(msg("fly-iam-app-category")))
+            .column(TextColumn::make("parent").label(msg("fly-iam-app-parent")))
+            .column(NumberColumn::make("sort_order").label(msg("fly-iam-app-sort-order")))
+            .column(TextColumn::make("admin_url").label(msg("fly-iam-app-admin-url")))
+            .column(
+                NumberColumn::make("permissions_count")
+                    .label(msg("fly-iam-app-permissions-count")),
+            )
     }
 
     fn form() -> Schema {
         Schema::new()
-            .component(TextInput::make("display_name").label("Display Name").required())
-            .component(TextInput::make("admin_url").label("Admin URL").required())
-            .component(TextInput::make("category").label("Category"))
-            .component(TextInput::make("parent").label("Parent Folder"))
-            .component(TextInput::make("sort_order").label("Sort Order"))
-            .component(TextInput::make("icon").label("Icon Name"))
-            .component(Textarea::make("description").label("Description"))
+            .component(
+                TextInput::make("display_name")
+                    .label(msg("fly-iam-app-display-name"))
+                    .required(),
+            )
+            .component(
+                TextInput::make("admin_url")
+                    .label(msg("fly-iam-app-admin-url"))
+                    .required(),
+            )
+            .component(TextInput::make("category").label(msg("fly-iam-app-category")))
+            .component(TextInput::make("parent").label(msg("fly-iam-app-parent")))
+            .component(TextInput::make("sort_order").label(msg("fly-iam-app-sort-order")))
+            .component(TextInput::make("icon").label(msg("fly-iam-app-icon")))
+            .component(Textarea::make("description").label(msg("fly-iam-app-description")))
     }
 
     fn infolist(record: &Value) -> Infolist {
         Infolist::make(record.clone())
             .columns(1u8)
             .columns_sm(2u8)
-            .entry(TextEntry::make("app_slug").label("App Slug").copyable())
-            .entry(TextEntry::make("display_name").label("Display Name"))
-            .entry(TextEntry::make("category").label("Category"))
-            .entry(TextEntry::make("parent").label("Parent Folder"))
-            .entry(NumberEntry::make("sort_order").label("Sort Order"))
-            .entry(TextEntry::make("icon").label("Icon Name"))
-            .entry(TextEntry::make("admin_url").label("Admin URL").copyable())
-            .entry(TextEntry::make("description").label("Description"))
-            .entry(NumberEntry::make("roles_count").label("Roles"))
-            .entry(NumberEntry::make("permissions_count").label("Permissions"))
-            .entry(TextEntry::make("roles").label("Role Dictionary"))
-            .entry(TextEntry::make("permissions").label("Permission Dictionary"))
+            .entry(
+                TextEntry::make("app_slug")
+                    .label(msg("fly-iam-app-slug"))
+                    .copyable(),
+            )
+            .entry(TextEntry::make("display_name").label(msg("fly-iam-app-display-name")))
+            .entry(TextEntry::make("category").label(msg("fly-iam-app-category")))
+            .entry(TextEntry::make("parent").label(msg("fly-iam-app-parent")))
+            .entry(NumberEntry::make("sort_order").label(msg("fly-iam-app-sort-order")))
+            .entry(TextEntry::make("icon").label(msg("fly-iam-app-icon")))
+            .entry(
+                TextEntry::make("admin_url")
+                    .label(msg("fly-iam-app-admin-url"))
+                    .copyable(),
+            )
+            .entry(TextEntry::make("description").label(msg("fly-iam-app-description")))
+            .entry(
+                NumberEntry::make("permissions_count")
+                    .label(msg("fly-iam-app-permissions-count")),
+            )
+            .entry(TextEntry::make("permissions").label(msg("fly-iam-app-permissions-dict")))
     }
 
     fn record_value(record: &Value) -> Value {

@@ -1,28 +1,27 @@
-mod index;
+mod apps;
+mod bindings;
+mod roles;
 mod scripts;
 #[cfg(test)]
 mod tests;
 
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::store::{
-    compute_resolved_access, validate_grant, validate_manifest, validate_non_empty, GrantFilter,
-    GrantPage, IamStore,
+    compute_resolved_access, validate_non_empty, IamStore, RoleFilter, RolePage, UserRoleFilter,
+    UserRolePage,
 };
-use crate::mesh::iam::types::{AppGrant, AppManifest, ResolvedAccess};
-use crate::redis::fred::prelude::{HashesInterface, LuaInterface, SetsInterface};
+use crate::mesh::iam::types::{AppManifest, DeletedRole, IamRole, ResolvedAccess};
 use crate::redis::RedisPool;
 use futures_util::future::BoxFuture;
 use scripts::{
-    apps_key, decode_grant, decode_manifest, encode_grant_template, encode_manifest,
-    format_app_prefix, grant_users_key, grants_key, normalize_prefix, user_tenants_key,
-    MAX_REVOKE_ALL_ROUNDS, REVOKE_ALL_CHUNK_SIZE, REVOKE_GRANT_LUA, REVOKE_USER_ALL_LUA,
-    UPSERT_GRANT_LUA,
+    apps_key, bound_users_key, format_app_prefix, normalize_prefix, role_assignees_key, roles_key,
+    user_roles_key, user_tenants_key,
 };
 
 /// `RedisIamStore` 默认键前缀。
 pub const DEFAULT_REDIS_PREFIX: &str = "kxed:mesh_iam";
 
-/// 基于 [`RedisPool`] 的持久化 [`IamStore`]，原生兼容 Redis 与 Valkey（RESP2/RESP3）。
+/// 基于 [`RedisPool`] 的持久化 [`IamStore`]，原生兼容 Redis/Valkey 与 Cluster 单槽安全。
 #[derive(Clone, Debug)]
 pub struct RedisIamStore {
     pool: RedisPool,
@@ -66,209 +65,120 @@ impl RedisIamStore {
         apps_key(&self.prefix)
     }
 
-    /// 返回有授权用户的全局索引 Set 键名：`<prefix>:grant_users`。
-    pub fn grant_users_key(&self) -> String {
-        grant_users_key(&self.prefix)
+    /// 返回角色字典 Hash 键名：`<prefix>:roles`。
+    pub fn roles_key(&self) -> String {
+        roles_key(&self.prefix)
     }
 
-    /// 返回主体在指定租户下的授权 Hash 键名：`<prefix>:{user:<escaped>}:grants:<tenant_id>`。
-    pub fn grants_key(&self, user_id: &str, tenant_id: &str) -> String {
-        grants_key(&self.prefix, user_id, tenant_id)
+    /// 返回指定角色的反向归属用户索引 Set 键名：`<prefix>:role_assignees:<role_id>`。
+    pub fn role_assignees_key(&self, role_id: &str) -> String {
+        role_assignees_key(&self.prefix, role_id)
     }
 
-    /// 返回用户已授权租户索引 Set 键名：`<prefix>:{user:<escaped>}:user_tenants`。
+    /// 返回全局已绑定角色的用户索引 Set 键名：`<prefix>:bound_users`。
+    pub fn bound_users_key(&self) -> String {
+        bound_users_key(&self.prefix)
+    }
+
+    /// 返回主体在指定租户下的角色集合 Set 键名：`<prefix>:{user:<escaped>}:roles:<tenant_id>`。
+    pub fn user_roles_key(&self, user_id: &str, tenant_id: &str) -> String {
+        user_roles_key(&self.prefix, user_id, tenant_id)
+    }
+
+    /// 返回主体已绑定租户索引 Set 键名：`<prefix>:{user:<escaped>}:user_tenants`。
     pub fn user_tenants_key(&self, user_id: &str) -> String {
         user_tenants_key(&self.prefix, user_id)
-    }
-
-    async fn read_grants_hash(&self, key: &str) -> Result<Vec<AppGrant>, IamError> {
-        let raw_values: Vec<String> = self
-            .pool
-            .hvals(key)
-            .await
-            .map_err(redis_err("hvals grants"))?;
-        let mut grants = Vec::with_capacity(raw_values.len());
-        for raw in raw_values {
-            grants.push(decode_grant(&raw)?);
-        }
-        Ok(grants)
-    }
-
-    async fn load_grants(&self, user_id: &str, tenant_id: &str) -> Result<Vec<AppGrant>, IamError> {
-        let key = self.grants_key(user_id, tenant_id);
-        let mut grants = self.read_grants_hash(&key).await?;
-        grants.sort_by(|a, b| a.app_slug.cmp(&b.app_slug));
-        Ok(grants)
-    }
-
-    async fn load_apps(&self) -> Result<Vec<AppManifest>, IamError> {
-        let key = self.apps_key();
-        let raw_values: Vec<String> = self
-            .pool
-            .hvals(&key)
-            .await
-            .map_err(redis_err("hvals apps"))?;
-        let mut apps = Vec::with_capacity(raw_values.len());
-        for raw in raw_values {
-            apps.push(decode_manifest(&raw)?);
-        }
-        apps.sort_by(|a, b| {
-            a.sort_order
-                .cmp(&b.sort_order)
-                .then_with(|| a.app_slug.cmp(&b.app_slug))
-        });
-        Ok(apps)
     }
 }
 
 impl IamStore for RedisIamStore {
-    fn upsert_grant(&self, mut grant: AppGrant) -> BoxFuture<'_, Result<AppGrant, IamError>> {
-        Box::pin(async move {
-            validate_grant(&grant)?;
-            let grants_key = self.grants_key(&grant.user_id, &grant.tenant_id);
-            let tenants_key = self.user_tenants_key(&grant.user_id);
-            let (json_prefix, json_suffix) = encode_grant_template(&grant)?;
-            let version_raw: String = self
-                .pool
-                .eval(
-                    UPSERT_GRANT_LUA,
-                    vec![grants_key, tenants_key],
-                    vec![
-                        grant.app_slug.clone(),
-                        grant.tenant_id.clone(),
-                        grant.version.to_string(),
-                        json_prefix,
-                        json_suffix,
-                    ],
-                )
-                .await
-                .map_err(redis_err("eval upsert_grant"))?;
-            grant.version = version_raw.parse::<u64>().map_err(|err| {
-                IamError::storage(format!("invalid version from upsert_grant script: {err}"))
-            })?;
-            self.index_grant_user(&grant.user_id).await?;
-            Ok(grant)
-        })
+    fn upsert_role(&self, role: IamRole) -> BoxFuture<'_, Result<IamRole, IamError>> {
+        Box::pin(async move { self.upsert_role_impl(role).await })
     }
 
-    fn revoke_grant(
+    fn get_role(&self, role_id: &str) -> BoxFuture<'_, Result<Option<IamRole>, IamError>> {
+        let role_id = role_id.to_owned();
+        Box::pin(async move { self.get_role_impl(&role_id).await })
+    }
+
+    fn get_role_by_slug(&self, slug: &str) -> BoxFuture<'_, Result<Option<IamRole>, IamError>> {
+        let slug = slug.to_owned();
+        Box::pin(async move { self.get_role_by_slug_impl(&slug).await })
+    }
+
+    fn list_roles(
+        &self,
+        filter: RoleFilter,
+        offset: u64,
+        limit: u64,
+    ) -> BoxFuture<'_, Result<RolePage, IamError>> {
+        Box::pin(async move { self.list_roles_impl(filter, offset, limit).await })
+    }
+
+    fn delete_role(&self, role_id: &str) -> BoxFuture<'_, Result<DeletedRole, IamError>> {
+        let role_id = role_id.to_owned();
+        Box::pin(async move { self.delete_role_impl(&role_id).await })
+    }
+
+    fn assign_role(
         &self,
         user_id: &str,
         tenant_id: &str,
-        app_slug: &str,
+        role_id: &str,
     ) -> BoxFuture<'_, Result<bool, IamError>> {
-        let user_id = user_id.to_owned();
-        let tenant_id = tenant_id.to_owned();
-        let app_slug = app_slug.to_owned();
-        Box::pin(async move {
-            validate_non_empty("user_id", &user_id)?;
-            validate_non_empty("tenant_id", &tenant_id)?;
-            validate_non_empty("app_slug", &app_slug)?;
-            let grants_key = self.grants_key(&user_id, &tenant_id);
-            let tenants_key = self.user_tenants_key(&user_id);
-            let deleted: i64 = self
-                .pool
-                .eval(
-                    REVOKE_GRANT_LUA,
-                    vec![grants_key, tenants_key],
-                    vec![app_slug, tenant_id],
-                )
-                .await
-                .map_err(redis_err("eval revoke_grant"))?;
-            let removed = deleted > 0;
-            if removed {
-                self.prune_grant_user_if_empty(&user_id).await?;
-            }
-            Ok(removed)
-        })
+        let (u, t, r) = (user_id.to_owned(), tenant_id.to_owned(), role_id.to_owned());
+        Box::pin(async move { self.assign_role_impl(&u, &t, &r).await })
+    }
+
+    fn unassign_role(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+        role_id: &str,
+    ) -> BoxFuture<'_, Result<bool, IamError>> {
+        let (u, t, r) = (user_id.to_owned(), tenant_id.to_owned(), role_id.to_owned());
+        Box::pin(async move { self.unassign_role_impl(&u, &t, &r).await })
+    }
+
+    fn set_user_roles(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+        role_ids: &[String],
+    ) -> BoxFuture<'_, Result<Vec<String>, IamError>> {
+        let (u, t, ids) = (user_id.to_owned(), tenant_id.to_owned(), role_ids.to_vec());
+        Box::pin(async move { self.set_user_roles_impl(&u, &t, &ids).await })
+    }
+
+    fn list_user_roles(
+        &self,
+        user_id: &str,
+        tenant_id: &str,
+    ) -> BoxFuture<'_, Result<Vec<IamRole>, IamError>> {
+        let (u, t) = (user_id.to_owned(), tenant_id.to_owned());
+        Box::pin(async move { self.list_user_roles_impl(&u, &t).await })
+    }
+
+    fn list_user_role_bindings(
+        &self,
+        filter: UserRoleFilter,
+        offset: u64,
+        limit: u64,
+    ) -> BoxFuture<'_, Result<UserRolePage, IamError>> {
+        Box::pin(async move { self.list_user_role_bindings_impl(filter, offset, limit).await })
+    }
+
+    fn list_role_assignees(
+        &self,
+        role_id: &str,
+    ) -> BoxFuture<'_, Result<Vec<(String, String)>, IamError>> {
+        let role_id = role_id.to_owned();
+        Box::pin(async move { self.list_role_assignees_impl(&role_id).await })
     }
 
     fn revoke_user_all(&self, user_id: &str) -> BoxFuture<'_, Result<u64, IamError>> {
         let user_id = user_id.to_owned();
-        Box::pin(async move {
-            validate_non_empty("user_id", &user_id)?;
-            let tenants_key = self.user_tenants_key(&user_id);
-            let mut total_removed = 0_u64;
-            let mut completed = false;
-            let mut last_remaining = 0_i64;
-            for _ in 0..MAX_REVOKE_ALL_ROUNDS {
-                let tenants: Vec<String> = self
-                    .pool
-                    .smembers(&tenants_key)
-                    .await
-                    .map_err(redis_err("smembers user_tenants"))?;
-                if tenants.is_empty() {
-                    completed = true;
-                    break;
-                }
-                let mut remaining_after_round = 0_i64;
-                for chunk in tenants.chunks(REVOKE_ALL_CHUNK_SIZE) {
-                    let mut keys = Vec::with_capacity(1 + chunk.len());
-                    keys.push(tenants_key.clone());
-                    let mut args = Vec::with_capacity(chunk.len());
-                    for tenant_id in chunk {
-                        keys.push(self.grants_key(&user_id, tenant_id));
-                        args.push(tenant_id.clone());
-                    }
-                    let reply: Vec<i64> = self
-                        .pool
-                        .eval(REVOKE_USER_ALL_LUA, keys, args)
-                        .await
-                        .map_err(redis_err("eval revoke_user_all"))?;
-                    let removed = reply.first().copied().unwrap_or(0);
-                    remaining_after_round = reply.get(1).copied().unwrap_or(0);
-                    total_removed =
-                        total_removed.saturating_add(u64::try_from(removed).unwrap_or(0));
-                }
-                last_remaining = remaining_after_round;
-                if remaining_after_round == 0 {
-                    completed = true;
-                    break;
-                }
-            }
-            if !completed {
-                return Err(IamError::Unavailable {
-                    message: format!(
-                        "redis revoke_user_all: exceeded {MAX_REVOKE_ALL_ROUNDS} rounds with {last_remaining} tenant(s) remaining"
-                    ),
-                });
-            }
-            self.unindex_grant_user(&user_id).await?;
-            Ok(total_removed)
-        })
-    }
-
-    fn list_user_grants(
-        &self,
-        user_id: &str,
-        tenant_id: &str,
-    ) -> BoxFuture<'_, Result<Vec<AppGrant>, IamError>> {
-        let user_id = user_id.to_owned();
-        let tenant_id = tenant_id.to_owned();
-        Box::pin(async move {
-            validate_non_empty("user_id", &user_id)?;
-            validate_non_empty("tenant_id", &tenant_id)?;
-            self.load_grants(&user_id, &tenant_id).await
-        })
-    }
-
-    fn list_grants(
-        &self,
-        filter: GrantFilter,
-        offset: u64,
-        limit: u64,
-    ) -> BoxFuture<'_, Result<GrantPage, IamError>> {
-        Box::pin(async move { self.query_grants(filter, offset, limit).await })
-    }
-
-    fn get_grant(
-        &self,
-        user_id: &str,
-        tenant_id: &str,
-        app_slug: &str,
-    ) -> BoxFuture<'_, Result<Option<AppGrant>, IamError>> {
-        let (u, t, a) = (user_id.to_owned(), tenant_id.to_owned(), app_slug.to_owned());
-        Box::pin(async move { self.query_single_grant(&u, &t, &a).await })
+        Box::pin(async move { self.revoke_user_all_impl(&user_id).await })
     }
 
     fn resolve_access(
@@ -277,33 +187,23 @@ impl IamStore for RedisIamStore {
         tenant_id: &str,
         app_slug: &str,
     ) -> BoxFuture<'_, Result<ResolvedAccess, IamError>> {
-        let user_id = user_id.to_owned();
-        let tenant_id = tenant_id.to_owned();
-        let app_slug = app_slug.to_owned();
+        let (u, t, a) = (
+            user_id.to_owned(),
+            tenant_id.to_owned(),
+            app_slug.to_owned(),
+        );
         Box::pin(async move {
-            validate_non_empty("user_id", &user_id)?;
-            validate_non_empty("tenant_id", &tenant_id)?;
-            validate_non_empty("app_slug", &app_slug)?;
-            let grants = self.load_grants(&user_id, &tenant_id).await?;
+            validate_non_empty("user_id", &u)?;
+            validate_non_empty("tenant_id", &t)?;
+            validate_non_empty("app_slug", &a)?;
+            let roles = self.list_user_roles_impl(&u, &t).await?;
             let apps = self.load_apps().await?;
-            Ok(compute_resolved_access(
-                &user_id, &tenant_id, &app_slug, &grants, &apps,
-            ))
+            Ok(compute_resolved_access(&u, &t, &a, &roles, &apps))
         })
     }
 
     fn register_app(&self, manifest: AppManifest) -> BoxFuture<'_, Result<(), IamError>> {
-        Box::pin(async move {
-            validate_manifest(&manifest)?;
-            let encoded = encode_manifest(&manifest)?;
-            let key = self.apps_key();
-            let _: i64 = self
-                .pool
-                .hset(&key, (manifest.app_slug.as_str(), encoded.as_str()))
-                .await
-                .map_err(redis_err("hset app"))?;
-            Ok(())
-        })
+        Box::pin(async move { self.register_app_impl(manifest).await })
     }
 
     fn remove_app(&self, app_slug: &str) -> BoxFuture<'_, Result<bool, IamError>> {

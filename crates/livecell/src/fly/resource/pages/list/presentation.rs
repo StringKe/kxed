@@ -149,7 +149,7 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     pub(super) fn table(&self) -> Table {
-        let mut table = R::table(&self.table)
+        let mut table = self.resource.table_for(&self.table)
             .stacked_on_narrow()
             .pagination_mode(R::pagination_mode())
             .per_page_options_or([10, 25, 50, 100]);

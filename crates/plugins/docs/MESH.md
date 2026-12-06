@@ -269,8 +269,8 @@ kxed = { version = "0.0.19-alpha", features = ["mesh-iam"] }
 | 后端 | Feature | 说明 |
 | --- | --- | --- |
 | `MemoryIamStore` | `mesh-iam` | 默认进程内 `RwLock` 内存实现，无外部数据库依赖，适用于单机总台与测试 |
-| `SqlIamStore` + `iam_migrations()` | `mesh-iam-sql` | 基于 SeaORM 建表 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants`，兼容 SQLite、PostgreSQL 与 MySQL |
-| `RedisIamStore` | `mesh-iam-redis`（或 `cluster-backends`） | 基于 `RedisPool`（`fred`），原生兼容 **Redis 与 Valkey**（RESP2/RESP3 及 Cluster）；支持 `for_app(pool, app_slug)` 与 `with_prefix(...)` 命名空间隔离，使用 `<prefix>:apps` Hash、带同槽位 Cluster hash tag 的 `<prefix>:{user:<escaped>}:grants:<tenant_id>` Hash 与 `<prefix>:{user:<escaped>}:user_tenants` Set 索引，授权写入/单条撤销/全量撤销均通过原子 Lua 脚本完成，版本号严格单调且零 `KEYS *` 扫描 |
+| `SqlIamStore` + `iam_migrations()` | `mesh-iam-sql` | 基于 SeaORM 建表 `kxed_mesh_iam_apps`、`kxed_mesh_iam_roles` 与 `kxed_mesh_iam_user_roles`，兼容 SQLite、PostgreSQL、MySQL 与 TiDB |
+| `RedisIamStore` | `mesh-iam-redis`（或 `cluster-backends`） | 基于 `RedisPool`（`fred`），原生兼容 **Redis 与 Valkey**（RESP2/RESP3 及 Cluster）；支持 `for_app(pool, app_slug)` 与 `with_prefix(...)` 命名空间隔离，使用 `<prefix>:apps` Hash、`<prefix>:roles` Hash、`<prefix>:role_assignees:<role_id>` / `<prefix>:bound_users` Set，以及带同槽位 Cluster hash tag 的 `<prefix>:{user:<escaped>}:roles:<tenant_id>` 与 `<prefix>:{user:<escaped>}:user_tenants` Set 索引，角色写入/删除与用户角色分配/撤销均通过原子 Lua 脚本完成，版本号严格单调且零 `KEYS *` 扫描 |
 
 ### `IamError` 机器错误码
 

@@ -7,7 +7,7 @@ use kxed::plugins::livecell::fly::PanelAccess;
 use kxed::plugins::livecell::{
     FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin, StatelessSsoClaims,
 };
-use kxed::plugins::mesh::iam::{AppCtxMeshIam, AppGrant, AppManifest, MeshIamHub, MeshIamSpoke};
+use kxed::plugins::mesh::iam::{AppCtxMeshIam, AppManifest, IamRole, MeshIamHub, MeshIamSpoke};
 use kxed::plugins::mesh::{AppCtxMesh, MeshPlugin};
 use kxed::prelude::*;
 use kxed_core::crypto::{AppKey, Crypto};
@@ -178,12 +178,34 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
         tokio::time::sleep(Duration::from_millis(30)).await;
     }
 
-    hub_iam
-        .grant(&hub_ctx.mesh(), AppGrant::new("42", "t1", "billing", "editor"))
+    let editor_role = hub_iam
+        .upsert_role(
+            &hub_ctx.mesh(),
+            IamRole::new("editor", "Editor").with_permission("billing:*"),
+        )
+        .await
+        .unwrap();
+    let evil_role = hub_iam
+        .upsert_role(
+            &hub_ctx.mesh(),
+            IamRole::new("evil_viewer", "Evil Viewer").with_permission("evil:*"),
+        )
+        .await
+        .unwrap();
+    let admin_role = hub_iam
+        .upsert_role(
+            &hub_ctx.mesh(),
+            IamRole::new("admin", "Admin").with_permission("billing:*"),
+        )
         .await
         .unwrap();
     hub_iam
-        .grant(&hub_ctx.mesh(), AppGrant::new("42", "t1", "evil", "viewer"))
+        .set_user_roles(
+            &hub_ctx.mesh(),
+            "42",
+            "t1",
+            &[editor_role.id.clone(), evil_role.id.clone()],
+        )
         .await
         .unwrap();
 
@@ -227,15 +249,15 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
     assert_eq!(links[0].url(), "https://billing.example.com/admin");
     assert!(links[0].is_active());
 
-    // P0-4: 预热 Spoke 缓存后，在 Hub 改角色并派发 MemberRoleChanged，验证广播驱逐缓存且不删授权
+    // P0-4: 预热 Spoke 缓存后，在 Hub 改角色并派发 MemberRoleChanged，验证广播驱逐缓存且不删绑定
     let before = effective_spoke
         .resolve(&spoke_ctx.mesh(), "42", "t1")
         .await
         .unwrap();
-    assert_eq!(before.role.as_deref(), Some("editor"));
+    assert!(before.has_role("editor"));
     hub_iam
         .store()
-        .upsert_grant(AppGrant::new("42", "t1", "billing", "admin"))
+        .set_user_roles("42", "t1", std::slice::from_ref(&admin_role.id))
         .await
         .unwrap();
     let hub_accounts = hub_ctx.state::<FlyAccounts>().expect("hub FlyAccounts");
@@ -252,7 +274,7 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
             .resolve(&spoke_ctx.mesh(), "42", "t1")
             .await
             .unwrap();
-        if resolved.role.as_deref() == Some("admin") {
+        if resolved.has_role("admin") {
             break;
         }
         assert!(
@@ -262,15 +284,23 @@ async fn wave2b_stateless_spoke_dynamic_apps_and_lifecycle_broadcast_e2e() {
         tokio::time::sleep(Duration::from_millis(30)).await;
     }
     assert!(
-        hub_iam.get_grant("42", "t1", "billing").await.unwrap().is_some(),
-        "MemberRoleChanged must NOT delete hub grants"
+        !hub_iam
+            .list_user_roles("42", "t1")
+            .await
+            .unwrap()
+            .is_empty(),
+        "MemberRoleChanged must NOT delete hub role bindings"
     );
 
-    // P0-4: 停用账号触发 revoke_user_all，授权清空且 Spoke 即时拒绝
+    // P0-4: 停用账号触发 revoke_user_all，绑定清空且 Spoke 即时拒绝
     hub_accounts
         .emit_lifecycle(AccountLifecycleEvent::UserDisabled { user_id: 42 })
         .await;
-    assert!(hub_iam.get_grant("42", "t1", "billing").await.unwrap().is_none());
+    assert!(hub_iam
+        .list_user_roles("42", "t1")
+        .await
+        .unwrap()
+        .is_empty());
     let deadline = tokio::time::Instant::now() + EVENT_LIMIT;
     loop {
         if !spoke_accounts.allows("admin", &viewer, "/admin").await.unwrap() {

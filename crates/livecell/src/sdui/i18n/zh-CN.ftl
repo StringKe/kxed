@@ -29,6 +29,7 @@ sdui-select = 选择
 sdui-select-placeholder = 未选择
 sdui-options-search = 搜索 { $label }
 sdui-select-all = 全选
+sdui-deselect-all = 取消全选
 sdui-clear-selection = 清除选择
 sdui-previous = 上一页
 sdui-next = 下一页

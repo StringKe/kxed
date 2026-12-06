@@ -41,35 +41,39 @@ fn fly_account_config_parses_compliance_policies_and_validates() {
 #[tokio::test]
 async fn mesh_iam_lifecycle_adapter_revokes_on_disable_and_preserves_grants_on_password_change() {
     use crate::livecell::fly::lifecycle::mesh_iam_adapter;
-    use crate::mesh::iam::{AppGrant, MeshIamHub};
+    use crate::mesh::iam::{IamRole, MeshIamHub};
     use crate::mesh::MeshClient;
 
     let hub = MeshIamHub::in_memory();
     let app_ctx = kxed_core::AppCtx::new(Default::default());
     let mesh = MeshClient::new(None, &app_ctx);
-    hub.grant(&mesh, AppGrant::new("42", "acme", "billing", "admin"))
+    let role = hub
+        .upsert_role(&mesh, IamRole::new("admin", "Admin").with_permission("billing:*"))
+        .await
+        .unwrap();
+    hub.assign_role(&mesh, "42", "acme", &role.id)
         .await
         .unwrap();
 
     let adapter = mesh_iam_adapter(hub.clone(), mesh.clone());
 
-    // Password change must NOT delete grants (only broadcast invalidation).
+    // Password change must NOT delete role bindings (only broadcast invalidation).
     adapter(AccountLifecycleEvent::PasswordChanged { user_id: 42 }).await;
-    let after_pw = hub.list_user_grants("42", "acme").await.unwrap();
+    let after_pw = hub.list_user_roles("42", "acme").await.unwrap();
     assert_eq!(after_pw.len(), 1);
 
-    // Role change must NOT delete grants either.
+    // Role change must NOT delete bindings either.
     adapter(AccountLifecycleEvent::MemberRoleChanged {
         user_id: 42,
         tenant_id: "acme".into(),
         role: "viewer".into(),
     })
     .await;
-    let after_role = hub.list_user_grants("42", "acme").await.unwrap();
+    let after_role = hub.list_user_roles("42", "acme").await.unwrap();
     assert_eq!(after_role.len(), 1);
 
-    // User disable MUST revoke all grants.
+    // User disable MUST revoke all role bindings.
     adapter(AccountLifecycleEvent::UserDisabled { user_id: 42 }).await;
-    let after_disable = hub.list_user_grants("42", "acme").await.unwrap();
+    let after_disable = hub.list_user_roles("42", "acme").await.unwrap();
     assert!(after_disable.is_empty());
 }

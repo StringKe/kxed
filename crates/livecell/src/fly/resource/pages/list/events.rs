@@ -124,7 +124,7 @@ impl<R: ResourceContract> ListPage<R> {
         let schema_ctx =
             ClosureCtx::for_render(&errors, &state, ctx.viewer(), RenderOperation::Event, false)
                 .with_language(ctx.locale(), ctx.catalog());
-        let Some(edit) = R::table(&self.table).edit(&schema_ctx, event) else {
+        let Some(edit) = self.resource.table_for(&self.table).edit(&schema_ctx, event) else {
             self.reload(ctx).await;
             notify_error(ctx, &ResourceError::operation(ResourceErrorKind::Invalid));
             return;

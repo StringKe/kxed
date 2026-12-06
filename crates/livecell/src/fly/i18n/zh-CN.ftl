@@ -491,3 +491,39 @@ fly-range-last-month = 上月
 fly-operation-confirm-heading = 执行这个操作？
 fly-operation-confirm-action = 确认执行
 fly-operation-done = 操作已完成
+
+
+## Mesh IAM 跨应用统一权限与角色管理
+
+fly-iam-app-label = 应用清单
+fly-iam-apps-label = 应用清单
+fly-iam-app-slug = 应用标识
+fly-iam-app-display-name = 显示名称
+fly-iam-app-category = 一级分类
+fly-iam-app-parent = 父级目录
+fly-iam-app-sort-order = 排序权重
+fly-iam-app-icon = 图标名称
+fly-iam-app-admin-url = 后台地址
+fly-iam-app-description = 应用简介
+fly-iam-app-permissions-count = 权限数
+fly-iam-app-permissions-dict = 权限字典
+fly-iam-role-label = 角色
+fly-iam-roles-label = 角色管理
+fly-iam-role-slug = 角色标识
+fly-iam-role-name = 角色名称
+fly-iam-role-description = 角色说明
+fly-iam-role-super-admin = 超级管理员
+fly-iam-role-super-admin-yes = 超管
+fly-iam-role-super-admin-no = 普通角色
+fly-iam-role-permissions = 应用权限
+fly-iam-role-permissions-count = 权限数
+fly-iam-role-version = 版本
+fly-iam-role-app-all-permissions = 该应用全部权限
+fly-iam-role-other-permissions = 其他自定义权限
+fly-iam-user-role-label = 用户角色分配
+fly-iam-user-roles-label = 用户角色分配
+fly-iam-user = 用户
+fly-iam-user-id = 用户 ID
+fly-iam-tenant-id = 租户 ID
+fly-iam-assigned-roles = 已分配角色
+fly-iam-roles-count = 角色数

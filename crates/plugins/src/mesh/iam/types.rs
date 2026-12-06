@@ -1,8 +1,15 @@
 pub use crate::mesh::iam::error::IamError;
+pub use crate::mesh::iam::role_types::{
+    is_app_permission, matches_permission, DeletedRole, IamRole, UserRoleAssignment,
+    UserRoleBinding,
+};
 use serde::{Deserialize, Serialize};
 
-/// 全局通配应用标识，用于授予跨所有已注册应用的超管/通配权限。
+/// 全局通配标识（用于通配权限 `*` 与全应用匹配）。
 pub const WILDCARD_APP_SLUG: &str = "*";
+
+/// 单租户模式默认租户标识。
+pub const DEFAULT_TENANT_ID: &str = "default";
 
 /// 子应用声明的单条细粒度权限字典项。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,6 +51,7 @@ pub struct AppManifest {
     pub parent: Option<String>,
     #[serde(default)]
     pub sort_order: i32,
+    #[serde(default)]
     pub roles: Vec<String>,
     pub permissions: Vec<PermissionSpec>,
 }
@@ -108,14 +116,14 @@ impl AppManifest {
         self
     }
 
-    /// 追加单个角色名。
+    /// 追加推荐角色标识（仅供元数据展示）。
     #[must_use]
     pub fn with_role(mut self, role: impl Into<String>) -> Self {
         self.roles.push(role.into());
         self
     }
 
-    /// 批量设置角色列表。
+    /// 批量设置推荐角色列表（仅供元数据展示）。
     #[must_use]
     pub fn with_roles(mut self, roles: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.roles.extend(roles.into_iter().map(Into::into));
@@ -154,63 +162,6 @@ impl AppManifest {
     }
 }
 
-/// 主体在指定租户与应用下的授权记录；`app_slug == "*"` 表示全局超管/通配授权。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AppGrant {
-    pub user_id: String,
-    pub tenant_id: String,
-    pub app_slug: String,
-    pub role: String,
-    pub permissions: Vec<String>,
-    pub version: u64,
-}
-
-impl AppGrant {
-    /// 构造应用级授权记录（默认版本号 `1`）。
-    pub fn new(
-        user_id: impl Into<String>,
-        tenant_id: impl Into<String>,
-        app_slug: impl Into<String>,
-        role: impl Into<String>,
-    ) -> Self {
-        Self {
-            user_id: user_id.into(),
-            tenant_id: tenant_id.into(),
-            app_slug: app_slug.into(),
-            role: role.into(),
-            permissions: Vec::new(),
-            version: 1,
-        }
-    }
-
-    /// 构造全局通配（`app_slug = "*"`）超管授权记录。
-    pub fn wildcard(
-        user_id: impl Into<String>,
-        tenant_id: impl Into<String>,
-        role: impl Into<String>,
-    ) -> Self {
-        Self::new(user_id, tenant_id, WILDCARD_APP_SLUG, role)
-    }
-
-    /// 附加细粒度权限键集合。
-    #[must_use]
-    pub fn with_permissions(
-        mut self,
-        permissions: impl IntoIterator<Item = impl Into<String>>,
-    ) -> Self {
-        self.permissions
-            .extend(permissions.into_iter().map(Into::into));
-        self
-    }
-
-    /// 指定初始或目标版本号。
-    #[must_use]
-    pub fn with_version(mut self, version: u64) -> Self {
-        self.version = version;
-        self
-    }
-}
-
 /// 当前主体有权限进入的应用摘要，可直接映射为 Fly 侧栏 `AppLink`。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccessibleApp {
@@ -233,31 +184,46 @@ pub struct ResolvedAccess {
     pub user_id: String,
     pub tenant_id: String,
     pub app_slug: String,
-    pub role: Option<String>,
+    /// 在该应用下生效的全部角色 `slug` 集合（已去重排序）。
+    #[serde(default)]
+    pub roles: Vec<String>,
+    /// 在该应用下生效的权限并集（含 `*`、`app:*`、`app:...`）。
     pub permissions: Vec<String>,
     pub is_super_admin: bool,
+    /// 参与本次生效计算的角色版本累计值（变更可观测）。
     pub version: u64,
     pub accessible_apps: Vec<AccessibleApp>,
 }
 
 impl ResolvedAccess {
-    /// 判断主体是否有权访问当前目标应用。
+    /// 判断主体是否有权访问当前目标应用（超管或拥有 `>= 1` 项生效权限/角色）。
     pub fn has_access(&self) -> bool {
-        self.is_super_admin || self.role.is_some()
+        self.is_super_admin || !self.permissions.is_empty() || !self.roles.is_empty()
     }
 
     /// 判断主体是否拥有指定角色（全局超管默认通过）。
     pub fn has_role(&self, role: &str) -> bool {
-        self.is_super_admin || self.role.as_deref() == Some(role)
+        !role.is_empty() && (self.is_super_admin || self.roles.iter().any(|r| r == role))
     }
 
-    /// 判断主体是否拥有指定细粒度权限（全局超管或通配权限 `*` 默认通过）。
+    /// 判断主体是否拥有指定细粒度权限（支持超管、`*`、`prefix:*`、`prefix.*` 与精确匹配）。
     pub fn has_permission(&self, perm: &str) -> bool {
+        if perm.is_empty() {
+            return false;
+        }
         self.is_super_admin
             || self
                 .permissions
                 .iter()
-                .any(|item| item == perm || item == WILDCARD_APP_SLUG)
+                .any(|grant| matches_permission(grant, perm))
+    }
+
+    /// 四元组权限查询：`"{app}:{domain}:{resource}:{action}"`。
+    pub fn can_quad(&self, app: &str, domain: &str, resource: &str, action: &str) -> bool {
+        if app.is_empty() || domain.is_empty() || resource.is_empty() || action.is_empty() {
+            return false;
+        }
+        self.has_permission(&format!("{app}:{domain}:{resource}:{action}"))
     }
 }
 

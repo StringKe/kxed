@@ -69,6 +69,10 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn table(state: &TableState) -> Table {
         Table::from_schema(state, Self::form())
     }
+    /// 按资源实例构造列表页表格（如单租户模式隐藏租户列），默认委托 `table()`。
+    fn table_for(&self, state: &TableState) -> Table {
+        Self::table(state)
+    }
     /// 列表页顶部筛选标签，支持角标计数、URL `?tab=` 同步与可选列集/附加筛选；缺省为空。
     fn filter_tabs(&self, _viewer: &Viewer) -> FilterTabs {
         FilterTabs::new()
@@ -97,15 +101,12 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn tree_parent() -> Option<&'static str> {
         None
     }
-
     /// 新建与编辑共用的表单。要按操作分叉时读 `ClosureCtx::operation`，或分别覆盖 `create_form` / `edit_form`。
     fn form() -> Schema;
-
     /// 新建页表单，默认委托 `form()`。
     fn create_form(&self) -> Schema {
         Self::form()
     }
-
     /// 编辑页表单，默认委托 `form()`。
     fn edit_form(&self) -> Schema {
         Self::form()
@@ -115,7 +116,6 @@ pub trait ResourceContract: Send + Sync + 'static {
     fn embedded_relations(&self) -> Vec<EmbeddedRelation<Self::Id>> {
         Vec::new()
     }
-
     /// 详情页的只读视图，求值根是这条记录。默认把 `form()` 的每个顶层字段列成一条文本 entry。
     fn infolist(record: &Value) -> Infolist {
         Infolist::from_schema(record.clone(), Self::form())

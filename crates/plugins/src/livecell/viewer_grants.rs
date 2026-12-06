@@ -65,11 +65,9 @@ pub(crate) async fn enrich_viewer(
         use crate::mesh::AppCtxMesh as _;
         let mesh = AppCtx::new(state.clone()).mesh();
         if let Ok(resolved) = spoke.resolve(&mesh, subject, tenant).await {
-            if let Some(role) = resolved.role {
-                grants = grants.with_role(role);
-            }
             let is_super = resolved.is_super_admin || grants.is_super_admin();
             grants = grants
+                .with_roles(resolved.roles)
                 .with_permissions(resolved.permissions)
                 .with_super_admin(is_super);
         }

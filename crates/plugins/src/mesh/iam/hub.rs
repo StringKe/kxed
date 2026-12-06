@@ -1,15 +1,20 @@
 use crate::mesh::client::MeshClient;
 use crate::mesh::error::MeshError;
 use crate::mesh::iam::error::IamError;
-use crate::mesh::iam::store::{GrantFilter, GrantPage, IamStore, MemoryIamStore};
+use crate::mesh::iam::store::{
+    IamStore, MemoryIamStore, RoleFilter, RolePage, UserRoleFilter, UserRolePage,
+};
 use crate::mesh::iam::types::{
-    AppGrant, AppManifest, IamInvalidation, ResolvedAccess, WILDCARD_APP_SLUG,
+    AppManifest, IamInvalidation, IamRole, ResolvedAccess, WILDCARD_APP_SLUG,
 };
 use crate::mesh::iam::TOPIC_INVALIDATE;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// 跨应用统一身份与 RBAC 总台（Hub）运行时句柄。
+/// 角色变更时逐用户精准广播的上限；受影响用户超过该阈值时退化为全量缓存失效以防广播风暴。
+const ROLE_BROADCAST_INDIVIDUAL_THRESHOLD: usize = 64;
+
+/// 跨应用统一身份与标准 RBAC 总台（Hub）运行时句柄。
 #[derive(Clone)]
 pub struct MeshIamHub {
     store: Arc<dyn IamStore>,
@@ -59,7 +64,7 @@ impl MeshIamHub {
         self.store.register_app(manifest).await
     }
 
-    /// 查询所有已向总台注册的子应用清单（按 `app_slug` 排序）。
+    /// 查询所有已向总台注册的子应用清单（按 `sort_order, app_slug` 排序）。
     pub async fn registered_apps(&self) -> Result<Vec<AppManifest>, IamError> {
         self.store.list_apps().await
     }
@@ -69,27 +74,125 @@ impl MeshIamHub {
         self.store.remove_app(app_slug).await
     }
 
-    /// 按过滤条件分页查询全部授权记录。
-    pub async fn list_grants(
-        &self,
-        filter: GrantFilter,
-        offset: u64,
-        limit: u64,
-    ) -> Result<GrantPage, IamError> {
-        self.store.list_grants(filter, offset, limit).await
+    /// 按主键读取单个角色。
+    pub async fn get_role(&self, role_id: &str) -> Result<Option<IamRole>, IamError> {
+        self.store.get_role(role_id).await
     }
 
-    /// 按主键读取单条授权记录。
-    pub async fn get_grant(
+    /// 按唯一 `slug` 读取单个角色。
+    pub async fn get_role_by_slug(&self, slug: &str) -> Result<Option<IamRole>, IamError> {
+        self.store.get_role_by_slug(slug).await
+    }
+
+    /// 按过滤条件分页查询角色。
+    pub async fn list_roles(
+        &self,
+        filter: RoleFilter,
+        offset: u64,
+        limit: u64,
+    ) -> Result<RolePage, IamError> {
+        self.store.list_roles(filter, offset, limit).await
+    }
+
+    /// 创建或更新角色，并自动计算受影响用户向在线子站扇出 `iam.invalidate` 驱逐缓存。
+    pub async fn upsert_role(
+        &self,
+        mesh: &MeshClient,
+        role: IamRole,
+    ) -> Result<IamRole, IamError> {
+        let saved = self.store.upsert_role(role).await?;
+        let assignees = self.store.list_role_assignees(&saved.id).await?;
+        self.invalidate_assignees(mesh, &assignees, "role_updated")
+            .await;
+        Ok(saved)
+    }
+
+    /// 删除角色及其全部用户绑定，并自动向在线子站扇出 `iam.invalidate` 驱逐受影响用户缓存。
+    pub async fn delete_role(&self, mesh: &MeshClient, role_id: &str) -> Result<bool, IamError> {
+        let deleted = self.store.delete_role(role_id).await?;
+        if deleted.existed || !deleted.affected_users.is_empty() {
+            self.invalidate_assignees(mesh, &deleted.affected_users, "role_deleted")
+                .await;
+        }
+        Ok(deleted.existed)
+    }
+
+    /// 为主体绑定单个角色，并自动向在线子站广播失效。
+    pub async fn assign_role(
+        &self,
+        mesh: &MeshClient,
+        user_id: &str,
+        tenant_id: &str,
+        role_id: &str,
+    ) -> Result<bool, IamError> {
+        let added = self
+            .store
+            .assign_role(user_id, tenant_id, role_id)
+            .await?;
+        let invalidation =
+            IamInvalidation::for_user_tenant(user_id, tenant_id, None, "user_role_assigned");
+        self.broadcast_invalidation(mesh, None, &invalidation).await;
+        Ok(added)
+    }
+
+    /// 解除主体的单个角色绑定，并自动向在线子站广播失效。
+    pub async fn unassign_role(
+        &self,
+        mesh: &MeshClient,
+        user_id: &str,
+        tenant_id: &str,
+        role_id: &str,
+    ) -> Result<bool, IamError> {
+        let removed = self
+            .store
+            .unassign_role(user_id, tenant_id, role_id)
+            .await?;
+        let invalidation =
+            IamInvalidation::for_user_tenant(user_id, tenant_id, None, "user_role_unassigned");
+        self.broadcast_invalidation(mesh, None, &invalidation).await;
+        Ok(removed)
+    }
+
+    /// 全量设置主体在指定租户下的角色集合（空集合即清空全部角色），并自动向在线子站广播失效。
+    pub async fn set_user_roles(
+        &self,
+        mesh: &MeshClient,
+        user_id: &str,
+        tenant_id: &str,
+        role_ids: &[String],
+    ) -> Result<Vec<String>, IamError> {
+        let saved = self
+            .store
+            .set_user_roles(user_id, tenant_id, role_ids)
+            .await?;
+        let invalidation =
+            IamInvalidation::for_user_tenant(user_id, tenant_id, None, "user_roles_updated");
+        self.broadcast_invalidation(mesh, None, &invalidation).await;
+        Ok(saved)
+    }
+
+    /// 查询主体在某租户下的全部角色实体。
+    pub async fn list_user_roles(
         &self,
         user_id: &str,
         tenant_id: &str,
-        app_slug: &str,
-    ) -> Result<Option<AppGrant>, IamError> {
-        self.store.get_grant(user_id, tenant_id, app_slug).await
+    ) -> Result<Vec<IamRole>, IamError> {
+        self.store.list_user_roles(user_id, tenant_id).await
     }
 
-    /// 在总台本地解析主体对目标应用的最终权限与可进入应用列表。
+    /// 分页查询按 `(user_id, tenant_id)` 聚合的用户角色分配记录。
+    pub async fn list_user_role_bindings(
+        &self,
+        filter: UserRoleFilter,
+        offset: u64,
+        limit: u64,
+    ) -> Result<UserRolePage, IamError> {
+        self.store
+            .list_user_role_bindings(filter, offset, limit)
+            .await
+    }
+
+    /// 在总台本地解析主体对目标应用的最终权限、生效角色与可进入应用列表。
     pub async fn resolve_local(
         &self,
         user_id: &str,
@@ -101,49 +204,7 @@ impl MeshIamHub {
             .await
     }
 
-    /// 查询主体在某租户下的全部授权记录。
-    pub async fn list_user_grants(
-        &self,
-        user_id: &str,
-        tenant_id: &str,
-    ) -> Result<Vec<AppGrant>, IamError> {
-        self.store.list_user_grants(user_id, tenant_id).await
-    }
-
-    /// 写入或更新授权，并自动向全部已注册在线子站扇出 `iam.invalidate` 缓存失效通知（确保目标站权限与其他子站侧栏 `accessible_apps` 同步更新）。
-    pub async fn grant(&self, mesh: &MeshClient, grant: AppGrant) -> Result<AppGrant, IamError> {
-        let saved = self.store.upsert_grant(grant).await?;
-        let invalidation = IamInvalidation::for_user_tenant(
-            &saved.user_id,
-            &saved.tenant_id,
-            None,
-            "grant_updated",
-        );
-        self.broadcast_invalidation(mesh, Some(&saved.app_slug), &invalidation)
-            .await;
-        Ok(saved)
-    }
-
-    /// 撤销单条应用授权，并自动向全部已注册在线子站扇出 `iam.invalidate` 缓存失效通知（确保目标站权限与其他子站侧栏 `accessible_apps` 同步更新）。
-    pub async fn revoke(
-        &self,
-        mesh: &MeshClient,
-        user_id: &str,
-        tenant_id: &str,
-        app_slug: &str,
-    ) -> Result<bool, IamError> {
-        let removed = self
-            .store
-            .revoke_grant(user_id, tenant_id, app_slug)
-            .await?;
-        let invalidation =
-            IamInvalidation::for_user_tenant(user_id, tenant_id, None, "grant_revoked");
-        self.broadcast_invalidation(mesh, Some(app_slug), &invalidation)
-            .await;
-        Ok(removed)
-    }
-
-    /// 撤销指定用户在全租户、全应用下的所有授权（如封号/离职），并向所有已注册在线子站广播失效。
+    /// 撤销指定用户在全租户下的全部角色绑定（如封号/离职），并向所有已注册在线子站广播失效。
     pub async fn revoke_user_all(&self, mesh: &MeshClient, user_id: &str) -> Result<u64, IamError> {
         let removed = self.store.revoke_user_all(user_id).await?;
         let invalidation = IamInvalidation::for_user(user_id, "user_revoked");
@@ -151,7 +212,7 @@ impl MeshIamHub {
         Ok(removed)
     }
 
-    /// 仅向全部已注册在线子站广播指定用户的缓存失效（不删除授权），供改密/重置 2FA 等场景使用；Mesh 未启用时安全 no-op。
+    /// 仅向全部已注册在线子站广播指定用户的缓存失效（不删除绑定），供改密/重置 2FA 等场景使用。
     pub async fn broadcast_user_invalidation(
         &self,
         mesh: &MeshClient,
@@ -162,7 +223,7 @@ impl MeshIamHub {
         self.broadcast_invalidation(mesh, None, &invalidation).await;
     }
 
-    /// 仅向全部已注册在线子站广播指定用户在某租户下的缓存失效（不删除授权），供改角色/移出租户等场景使用；Mesh 未启用时安全 no-op。
+    /// 仅向全部已注册在线子站广播指定用户在某租户下的缓存失效（不删除绑定）。
     pub async fn broadcast_user_tenant_invalidation(
         &self,
         mesh: &MeshClient,
@@ -174,10 +235,32 @@ impl MeshIamHub {
         self.broadcast_invalidation(mesh, None, &invalidation).await;
     }
 
-    /// 仅向全部已注册在线子站广播全量缓存失效（供修改应用分类/目录/排序等清单元数据后实时刷新全站切换器）。
+    /// 仅向全部已注册在线子站广播全量缓存失效（供修改应用分类/目录/排序后实时刷新全站切换器）。
     pub async fn broadcast_all_invalidation(&self, mesh: &MeshClient, reason: &str) {
         let invalidation = IamInvalidation::all(reason);
         self.broadcast_invalidation(mesh, None, &invalidation).await;
+    }
+
+    async fn invalidate_assignees(
+        &self,
+        mesh: &MeshClient,
+        assignees: &[(String, String)],
+        reason: &str,
+    ) {
+        if assignees.is_empty() {
+            return;
+        }
+        if assignees.len() > ROLE_BROADCAST_INDIVIDUAL_THRESHOLD {
+            self.broadcast_all_invalidation(mesh, reason).await;
+            return;
+        }
+        let futures = assignees.iter().map(|(uid, tid)| {
+            let invalidation = IamInvalidation::for_user_tenant(uid, tid, None, reason);
+            async move {
+                self.broadcast_invalidation(mesh, None, &invalidation).await;
+            }
+        });
+        futures_util::future::join_all(futures).await;
     }
 
     async fn broadcast_invalidation(

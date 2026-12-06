@@ -81,7 +81,7 @@ impl<R: ResourceContract> ListPage<R> {
         let effective = merge_panel_defaults(base_defaults.clone(), &PanelDefaults::current());
         let table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
             .with_defaults(effective);
-        let capabilities = R::table(&table).capabilities();
+        let capabilities = resource.table_for(&table).capabilities();
         let table = table.declare(capabilities);
         let page = ResourcePage::make(R::plural_label()).title(R::plural_label());
         Self {

@@ -1,0 +1,139 @@
+mod render;
+
+use super::choice::{choice_style, define_choice_option, GridDirection, OptionGrid};
+use crate::sdui::schema::{
+    field::Field, field_api::field_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
+};
+
+define_choice_option!(CheckboxOption);
+
+/// `CheckboxList` 内的分组定义（如按应用分组的权限集合）。
+#[derive(Clone)]
+pub struct CheckboxGroup {
+    pub(super) heading: Closure<String>,
+    pub(super) description: Option<Closure<String>>,
+    pub(super) options: Vec<CheckboxOption>,
+}
+
+impl CheckboxGroup {
+    pub fn new(
+        heading: impl IntoClosure<String>,
+        options: impl IntoIterator<Item = CheckboxOption>,
+    ) -> Self {
+        Self {
+            heading: heading.into_closure(),
+            description: None,
+            options: options.into_iter().collect(),
+        }
+    }
+
+    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
+        self.description = Some(description.into_closure());
+        self
+    }
+}
+
+pub struct CheckboxList {
+    pub(super) field: Field,
+    pub(super) values: Vec<Closure<String>>,
+    pub(super) options: Vec<CheckboxOption>,
+    pub(super) options_resolver: Closure<Vec<CheckboxOption>>,
+    pub(super) groups: Vec<CheckboxGroup>,
+    pub(super) groups_resolver: Closure<Vec<CheckboxGroup>>,
+    pub(super) searchable: Closure<bool>,
+    pub(super) search_placeholder: Closure<String>,
+    pub(super) bulk_toggleable: Closure<bool>,
+    pub(super) select_all_label: Closure<String>,
+    pub(super) deselect_all_label: Closure<String>,
+    pub(super) grid: OptionGrid,
+}
+
+impl CheckboxList {
+    pub fn make(name: impl IntoClosure<String>) -> Self {
+        let mut field = Field::new(name, ElementKind::CHECKBOX_LIST);
+        field.assets = std::mem::take(&mut field.assets).styles([choice_style()]);
+        Self {
+            field,
+            values: Vec::new(),
+            options: Vec::new(),
+            options_resolver: Closure::value(Vec::new()),
+            groups: Vec::new(),
+            groups_resolver: Closure::value(Vec::new()),
+            searchable: Closure::value(false),
+            search_placeholder: crate::sdui::i18n::msg("sdui-search"),
+            bulk_toggleable: Closure::value(false),
+            select_all_label: crate::sdui::i18n::msg("sdui-select-all"),
+            deselect_all_label: crate::sdui::i18n::msg("sdui-deselect-all"),
+            grid: OptionGrid::default(),
+        }
+    }
+
+    pub fn values(mut self, values: impl IntoIterator<Item = impl IntoClosure<String>>) -> Self {
+        self.values = values.into_iter().map(IntoClosure::into_closure).collect();
+        self
+    }
+
+    pub fn options(mut self, options: impl IntoIterator<Item = CheckboxOption>) -> Self {
+        self.options.extend(options);
+        self
+    }
+
+    pub fn options_with(
+        mut self,
+        options: impl Fn(&ClosureCtx<'_>) -> Vec<CheckboxOption> + Send + Sync + 'static,
+    ) -> Self {
+        self.options_resolver = Closure::new(options);
+        self
+    }
+
+    pub fn groups(mut self, groups: impl IntoIterator<Item = CheckboxGroup>) -> Self {
+        self.groups.extend(groups);
+        self
+    }
+
+    pub fn groups_with(
+        mut self,
+        groups: impl Fn(&ClosureCtx<'_>) -> Vec<CheckboxGroup> + Send + Sync + 'static,
+    ) -> Self {
+        self.groups_resolver = Closure::new(groups);
+        self
+    }
+
+    pub fn searchable(self) -> Self {
+        self.searchable_if(true)
+    }
+
+    pub fn searchable_if(mut self, searchable: impl IntoClosure<bool>) -> Self {
+        self.searchable = searchable.into_closure();
+        self
+    }
+
+    pub fn search_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
+        self.search_placeholder = placeholder.into_closure();
+        self
+    }
+
+    /// 启用一键「全选 / 取消全选」按钮；分组模式下每个分组独立拥有全选开关，变更直接同步至 Livecell 字段状态。
+    pub fn bulk_toggleable(self) -> Self {
+        self.bulk_toggleable_if(true)
+    }
+
+    pub fn bulk_toggleable_if(mut self, enabled: impl IntoClosure<bool>) -> Self {
+        self.bulk_toggleable = enabled.into_closure();
+        self
+    }
+
+    /// 选项分成几列排布。列数缺省时保持单列，输出不带任何栅格属性。
+    pub fn columns(mut self, columns: impl IntoClosure<u16>) -> Self {
+        self.grid.set_columns(columns);
+        self
+    }
+
+    /// 多列时的填充顺序，默认逐行铺开。
+    pub fn grid_direction(mut self, direction: GridDirection) -> Self {
+        self.grid.set_direction(direction);
+        self
+    }
+}
+
+field_builders!(CheckboxList);

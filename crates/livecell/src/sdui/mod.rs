@@ -115,7 +115,8 @@ pub use fields::{
     MentionQuery, Mentions, PinInput, PinInputType, Transfer, TransferItem,
 };
 pub use fields::{
-    Builder, BuilderBlock, BuilderType, Checkbox, CheckboxList, CheckboxOption, CodeEditor,
+    Builder, BuilderBlock, BuilderType, Checkbox, CheckboxGroup, CheckboxList, CheckboxOption,
+    CodeEditor,
     CodeSyntax, ColorPicker, DatePicker, DateTimePicker, FilePanelLayout, FileUpload,
     GridDirection, Hidden, KeyValue, KeyValueEntry, MarkdownButton, MarkdownEditor, MoneyInput,
     NumberInput,

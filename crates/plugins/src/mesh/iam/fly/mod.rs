@@ -1,17 +1,22 @@
-//! 基于 `IamStore` trait 的内置 Fly 后台管理资源：`IamAppsResource` 与 `IamGrantsResource`。
+//! 基于 `IamStore` trait 的内置 Fly 后台管理资源：`IamAppsResource`、`IamRolesResource` 与 `IamUserRolesResource`。
 //! 不直接依赖 SQL 表，切换 `MemoryIamStore`、`SqlIamStore` 或 `RedisIamStore` 均保持一致行为。
 
 mod apps;
-mod grants;
+mod roles;
+mod roles_ui;
+mod user_roles;
+mod user_roles_ui;
 
 pub use apps::IamAppsResource;
-pub use grants::IamGrantsResource;
+pub use roles::IamRolesResource;
+pub use user_roles::{IamUserOption, IamUserRolesResource};
 
 use crate::mesh::iam::error::IamError;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use kxed_livecell::fly::account::{Operators, OperatorsError};
-use kxed_livecell::fly::sdui::{ComponentFuture, Viewer};
+use kxed_livecell::fly::i18n::builtin;
+use kxed_livecell::fly::sdui::{Closure, ComponentFuture, PageLanguage, Viewer};
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use std::future::Future;
 use std::sync::Arc;
@@ -46,6 +51,14 @@ impl OperatorCheck {
     }
 }
 
+pub(super) fn text(page: &impl PageLanguage, key: &str) -> String {
+    builtin().text(page, key)
+}
+
+pub(super) fn msg(key: &'static str) -> Closure<String> {
+    Closure::new(move |ctx| builtin().text(ctx, key))
+}
+
 pub(super) fn iam_error(error: IamError) -> ResourceError {
     match error {
         IamError::InvalidInput { .. } => ResourceError::operation(ResourceErrorKind::Invalid),
@@ -57,29 +70,24 @@ pub(super) fn iam_error(error: IamError) -> ResourceError {
     }
 }
 
-/// 将三元组 `(user_id, tenant_id, app_slug)` 编为 URL 安全的复合记录 ID，避免原始字段含分隔符导致路由/解析注入。
-pub(super) fn encode_grant_id(user_id: &str, tenant_id: &str, app_slug: &str) -> String {
+/// 将二元组 `(user_id, tenant_id)` 编为 URL 安全的复合记录 ID，避免原始字段含分隔符导致路由/解析注入。
+pub(super) fn encode_user_tenant_id(user_id: &str, tenant_id: &str) -> String {
     format!(
-        "{}.{}.{}",
+        "{}.{}",
         URL_SAFE_NO_PAD.encode(user_id.as_bytes()),
         URL_SAFE_NO_PAD.encode(tenant_id.as_bytes()),
-        URL_SAFE_NO_PAD.encode(app_slug.as_bytes()),
     )
 }
 
-pub(super) fn decode_grant_id(id: &str) -> Option<(String, String, String)> {
-    let mut parts = id.split('.');
-    let u = parts.next()?;
-    let t = parts.next()?;
-    let a = parts.next()?;
-    if parts.next().is_some() {
+pub(super) fn decode_user_tenant_id(id: &str) -> Option<(String, String)> {
+    let (u, t) = id.split_once('.')?;
+    if t.contains('.') {
         return None;
     }
     let user_id = String::from_utf8(URL_SAFE_NO_PAD.decode(u).ok()?).ok()?;
     let tenant_id = String::from_utf8(URL_SAFE_NO_PAD.decode(t).ok()?).ok()?;
-    let app_slug = String::from_utf8(URL_SAFE_NO_PAD.decode(a).ok()?).ok()?;
-    if user_id.is_empty() || tenant_id.is_empty() || app_slug.is_empty() {
+    if user_id.is_empty() || tenant_id.is_empty() {
         return None;
     }
-    Some((user_id, tenant_id, app_slug))
+    Some((user_id, tenant_id))
 }

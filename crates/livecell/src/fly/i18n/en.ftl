@@ -503,3 +503,39 @@ fly-range-last-month = Last month
 fly-operation-confirm-heading = Run this action?
 fly-operation-confirm-action = Confirm
 fly-operation-done = Action completed
+
+
+## Mesh IAM applications, roles and assignments
+
+fly-iam-app-label = IAM Application
+fly-iam-apps-label = IAM Applications
+fly-iam-app-slug = App Slug
+fly-iam-app-display-name = Display Name
+fly-iam-app-category = Category
+fly-iam-app-parent = Parent Folder
+fly-iam-app-sort-order = Sort Order
+fly-iam-app-icon = Icon Name
+fly-iam-app-admin-url = Admin URL
+fly-iam-app-description = Description
+fly-iam-app-permissions-count = Permissions
+fly-iam-app-permissions-dict = Permission Dictionary
+fly-iam-role-label = Role
+fly-iam-roles-label = Role Management
+fly-iam-role-slug = Role Slug
+fly-iam-role-name = Role Name
+fly-iam-role-description = Description
+fly-iam-role-super-admin = Super Admin
+fly-iam-role-super-admin-yes = Super Admin
+fly-iam-role-super-admin-no = Standard
+fly-iam-role-permissions = Application Permissions
+fly-iam-role-permissions-count = Permissions
+fly-iam-role-version = Version
+fly-iam-role-app-all-permissions = All permissions in this app
+fly-iam-role-other-permissions = Other custom permissions
+fly-iam-user-role-label = User Role Assignment
+fly-iam-user-roles-label = User Role Assignments
+fly-iam-user = User
+fly-iam-user-id = User ID
+fly-iam-tenant-id = Tenant ID
+fly-iam-assigned-roles = Assigned Roles
+fly-iam-roles-count = Roles

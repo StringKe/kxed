@@ -41,7 +41,7 @@ pub use autocomplete::{Autocomplete, AutocompleteOption};
 pub use builder::{Builder, BuilderBlock, BuilderType};
 pub use cascader::{Cascader, CascaderOption};
 pub use checkbox::Checkbox;
-pub use checkbox_list::{CheckboxList, CheckboxOption};
+pub use checkbox_list::{CheckboxGroup, CheckboxList, CheckboxOption};
 pub use chip::{Chip, ChipGroup, ChipOption};
 pub use choice::GridDirection;
 pub use code_editor::{CodeEditor, CodeSyntax};

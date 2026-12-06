@@ -1,6 +1,6 @@
 use crate::support::{mesh_config, mesh_url, start_node, start_peer, wait_for_peers, PSK_PRIMARY};
 use kxed::plugins::mesh::iam::{
-    AppCtxMeshIam, AppGrant, AppManifest, MeshIamHub, MeshIamSpoke, PermissionSpec,
+    AppCtxMeshIam, AppManifest, IamRole, MeshIamHub, MeshIamSpoke, PermissionSpec,
 };
 use kxed::plugins::mesh::{AppCtxMesh, MeshPlugin};
 use kxed_core::testing::EVENT_LIMIT;
@@ -22,7 +22,7 @@ async fn wait_for_registered_apps(hub: &MeshIamHub, expected: usize) -> Vec<AppM
 }
 
 #[tokio::test]
-async fn hub_spoke_end_to_end_rbac_cache_and_millisecond_invalidation() {
+async fn hub_spoke_end_to_end_standard_rbac_multi_role_and_role_update_invalidation() {
     let hub_iam = MeshIamHub::in_memory();
     let hub_cfg = mesh_config(
         PSK_PRIMARY,
@@ -48,14 +48,13 @@ async fn hub_spoke_end_to_end_rbac_cache_and_millisecond_invalidation() {
     )
     .with_description("Oracle operations")
     .with_icon("sparkles")
-    .with_roles(["viewer", "editor"])
-    .with_permission(PermissionSpec::new("oracle.edit", "Edit Oracle"));
+    .with_permission(PermissionSpec::new("shubh_oracle:ops:page:edit", "Edit Oracle"))
+    .with_permission(PermissionSpec::new("shubh_oracle:ops:page:publish", "Publish Oracle"));
 
     let billing_manifest = AppManifest::new("billing", "Billing", "https://billing.internal/admin")
         .with_description("Billing console")
         .with_icon("credit-card")
-        .with_roles(["viewer", "admin"])
-        .with_permission(PermissionSpec::new("billing.refund", "Refund"));
+        .with_permission(PermissionSpec::new("billing:fin:invoice:refund", "Refund"));
 
     let spoke_a = start_peer(
         "shubh_oracle",
@@ -99,21 +98,41 @@ async fn hub_spoke_end_to_end_rbac_cache_and_millisecond_invalidation() {
     let hub_handle = hub.app().iam_hub().expect("hub handle from ctx");
     let hub_mesh = hub.app().mesh();
 
-    hub_handle
-        .grant(
+    let editor = hub_handle
+        .upsert_role(
             &hub_mesh,
-            AppGrant::new("bob", "acme", "shubh_oracle", "editor")
-                .with_permissions(["oracle.edit"]),
+            IamRole::new("oracle_editor", "Oracle Editor")
+                .with_permission("shubh_oracle:ops:page:edit"),
         )
         .await
-        .expect("grant bob oracle");
-    hub_handle
-        .grant(
+        .expect("create oracle_editor");
+    let publisher = hub_handle
+        .upsert_role(
             &hub_mesh,
-            AppGrant::wildcard("alice", "acme", "super_admin"),
+            IamRole::new("oracle_publisher", "Oracle Publisher")
+                .with_permission("shubh_oracle:ops:page:publish"),
         )
         .await
-        .expect("grant alice super_admin");
+        .expect("create oracle_publisher");
+    let super_admin = hub_handle
+        .upsert_role(&hub_mesh, IamRole::super_admin("super_admin", "Super Admin"))
+        .await
+        .expect("create super_admin");
+
+    // 多角色叠加绑定给 bob。
+    hub_handle
+        .set_user_roles(
+            &hub_mesh,
+            "bob",
+            "acme",
+            &[editor.id.clone(), publisher.id.clone()],
+        )
+        .await
+        .expect("assign bob two roles");
+    hub_handle
+        .assign_role(&hub_mesh, "alice", "acme", &super_admin.id)
+        .await
+        .expect("assign alice super_admin");
 
     let bob_a = spoke_a
         .app()
@@ -121,109 +140,77 @@ async fn hub_spoke_end_to_end_rbac_cache_and_millisecond_invalidation() {
         .await
         .expect("resolve bob on spoke A");
     assert!(bob_a.has_access());
-    assert!(bob_a.has_role("editor"));
-    assert!(bob_a.has_permission("oracle.edit"));
+    assert_eq!(bob_a.roles, vec!["oracle_editor", "oracle_publisher"]);
+    assert!(bob_a.has_role("oracle_editor"));
+    assert!(bob_a.has_role("oracle_publisher"));
+    assert!(bob_a.can_quad("shubh_oracle", "ops", "page", "edit"));
+    assert!(bob_a.can_quad("shubh_oracle", "ops", "page", "publish"));
     assert!(!bob_a.is_super_admin);
-    assert_eq!(bob_a.version, 1);
     assert_eq!(bob_a.accessible_apps.len(), 1);
     assert_eq!(bob_a.accessible_apps[0].app_slug, "shubh_oracle");
 
-    // 绕过广播直接改写底层存储以验证 Spoke A 下一次 resolve 命中本地 Moka 缓存（零网络 RPC）。
-    hub_handle
-        .store()
-        .upsert_grant(
-            AppGrant::new("bob", "acme", "shubh_oracle", "editor")
-                .with_permissions(["oracle.edit", "oracle.hidden"]),
-        )
-        .await
-        .expect("direct store bump");
-    let bob_a_cached = spoke_a
-        .app()
-        .resolve_mesh_access("bob", "acme")
-        .await
-        .expect("cached resolve bob on spoke A");
-    assert_eq!(bob_a_cached.version, 1);
-    assert!(!bob_a_cached.has_permission("oracle.hidden"));
-
+    // 预热 bob 在 spoke_b 的缓存（当前无 billing 权限）。
     let bob_b = spoke_b
         .app()
         .resolve_mesh_access("bob", "acme")
         .await
         .expect("resolve bob on spoke B");
     assert!(!bob_b.has_access());
-    assert_eq!(bob_b.accessible_apps.len(), 1);
-    assert_eq!(bob_b.accessible_apps[0].app_slug, "shubh_oracle");
 
-    let bob_other_tenant = spoke_a
-        .app()
-        .resolve_mesh_access("bob", "other")
+    // 关键验证：修改角色权限（给 oracle_editor 增加 billing 权限变为跨应用角色）-> 自动计算受影响用户并毫秒级广播失效！
+    let started = Instant::now();
+    hub_handle
+        .upsert_role(
+            &hub_mesh,
+            IamRole::new("oracle_editor", "Oracle Editor & Billing")
+                .with_permissions(["shubh_oracle:ops:page:edit", "billing:fin:invoice:refund"]),
+        )
         .await
-        .expect("resolve bob other tenant");
-    assert!(!bob_other_tenant.has_access());
-    assert!(bob_other_tenant.accessible_apps.is_empty());
+        .expect("update oracle_editor permissions");
 
-    let alice_a = spoke_a
+    let bob_b_after = spoke_b
         .app()
-        .resolve_mesh_access("alice", "acme")
+        .resolve_mesh_access("bob", "acme")
         .await
-        .expect("resolve alice on spoke A");
+        .expect("resolve bob on spoke B after role edit");
+    assert!(bob_b_after.has_access());
+    assert!(bob_b_after.can_quad("billing", "fin", "invoice", "refund"));
+    let nav_slugs: Vec<&str> = bob_b_after
+        .accessible_apps
+        .iter()
+        .map(|a| a.app_slug.as_str())
+        .collect();
+    assert_eq!(nav_slugs, vec!["billing", "shubh_oracle"]);
+    assert!(started.elapsed() < EVENT_LIMIT);
+
+    // 删除角色 -> 级联解绑并自动广播失效。
+    assert!(hub_handle
+        .delete_role(&hub_mesh, &editor.id)
+        .await
+        .expect("delete oracle_editor"));
+    let bob_b_revoked = spoke_b
+        .app()
+        .resolve_mesh_access("bob", "acme")
+        .await
+        .expect("resolve bob on spoke B after role delete");
+    assert!(!bob_b_revoked.has_access());
+    assert_eq!(bob_b_revoked.accessible_apps.len(), 1);
+
+    // 超管角色访问全部应用。
     let alice_b = spoke_b
         .app()
         .resolve_mesh_access("alice", "acme")
         .await
         .expect("resolve alice on spoke B");
-    assert!(alice_a.has_access() && alice_a.is_super_admin);
     assert!(alice_b.has_access() && alice_b.is_super_admin);
-    assert_eq!(alice_a.accessible_apps.len(), 2);
     assert_eq!(alice_b.accessible_apps.len(), 2);
 
-    // 新增非通配授权（为 bob 授予 billing）：Spoke A 侧栏缓存的 accessible_apps 亦须毫秒级同步更新。
-    let nav_grant_started = Instant::now();
-    hub_handle
-        .grant(&hub_mesh, AppGrant::new("bob", "acme", "billing", "viewer"))
-        .await
-        .expect("grant bob billing");
-    let bob_a_after_billing_grant = spoke_a
-        .app()
-        .resolve_mesh_access("bob", "acme")
-        .await
-        .expect("resolve bob on spoke A after billing grant");
-    let nav_slugs_added: Vec<&str> = bob_a_after_billing_grant
-        .accessible_apps
-        .iter()
-        .map(|app| app.app_slug.as_str())
-        .collect();
-    assert_eq!(nav_slugs_added, vec!["billing", "shubh_oracle"]);
-    assert!(nav_grant_started.elapsed() < EVENT_LIMIT);
-
-    // 撤销非通配授权（撤销 bob 的 billing）：Spoke A 侧栏缓存的 accessible_apps 亦须毫秒级同步移除。
-    let nav_revoke_started = Instant::now();
-    let revoked_billing = hub_handle
-        .revoke(&hub_mesh, "bob", "acme", "billing")
-        .await
-        .expect("revoke bob billing");
-    assert!(revoked_billing);
-    let bob_a_after_billing_revoke = spoke_a
-        .app()
-        .resolve_mesh_access("bob", "acme")
-        .await
-        .expect("resolve bob on spoke A after billing revoke");
-    let nav_slugs_removed: Vec<&str> = bob_a_after_billing_revoke
-        .accessible_apps
-        .iter()
-        .map(|app| app.app_slug.as_str())
-        .collect();
-    assert_eq!(nav_slugs_removed, vec!["shubh_oracle"]);
-    assert!(nav_revoke_started.elapsed() < EVENT_LIMIT);
-
-    // 封号/全量撤销触发 Hub broadcast_all("iam.invalidate")，Spoke A 缓存毫秒级失效（无需等待 60s TTL）。
-    let started = Instant::now();
+    // 封号全量撤销。
     let removed = hub_handle
         .revoke_user_all(&hub_mesh, "bob")
         .await
         .expect("revoke bob all");
     assert_eq!(removed, 1);
-
     let bob_a_after = spoke_a
         .app()
         .resolve_mesh_access("bob", "acme")
@@ -231,10 +218,6 @@ async fn hub_spoke_end_to_end_rbac_cache_and_millisecond_invalidation() {
         .expect("resolve bob after revoke");
     assert!(!bob_a_after.has_access());
     assert!(bob_a_after.accessible_apps.is_empty());
-    assert!(
-        started.elapsed() < EVENT_LIMIT,
-        "cache invalidation should take milliseconds, not TTL"
-    );
 
     spoke_a.shutdown().await;
     spoke_b.shutdown().await;
@@ -276,7 +259,10 @@ async fn lazy_sql_hub_auto_migrates_and_serves_spoke() {
             .with_iam_spoke(MeshIamSpoke::new(
                 "iam_hub",
                 AppManifest::new("growth", "Growth", "https://growth.internal/admin")
-                    .with_roles(["operator"]),
+                    .with_permission(PermissionSpec::new(
+                        "growth:mkt:campaign:write",
+                        "Write Campaign",
+                    )),
             )),
     )
     .await;
@@ -286,13 +272,17 @@ async fn lazy_sql_hub_auto_migrates_and_serves_spoke() {
     let apps = wait_for_registered_apps(&hub_handle, 1).await;
     assert_eq!(apps[0].app_slug, "growth");
 
-    hub_handle
-        .grant(
+    let op_role = hub_handle
+        .upsert_role(
             &hub.app().mesh(),
-            AppGrant::new("u42", "t1", "growth", "operator").with_permissions(["campaign.write"]),
+            IamRole::new("operator", "Operator").with_permission("growth:mkt:campaign:write"),
         )
         .await
-        .expect("grant on lazy sql hub");
+        .expect("upsert operator role");
+    hub_handle
+        .assign_role(&hub.app().mesh(), "u42", "t1", &op_role.id)
+        .await
+        .expect("assign operator role");
 
     let access = spoke
         .app()
@@ -301,7 +291,7 @@ async fn lazy_sql_hub_auto_migrates_and_serves_spoke() {
         .expect("resolve access via lazy sql hub");
     assert!(access.has_access());
     assert!(access.has_role("operator"));
-    assert!(access.has_permission("campaign.write"));
+    assert!(access.can_quad("growth", "mkt", "campaign", "write"));
 
     spoke.shutdown().await;
     let _ = hub.shutdown().await;

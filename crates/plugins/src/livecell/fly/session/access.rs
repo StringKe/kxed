@@ -172,7 +172,7 @@ impl FlyAccounts {
                     .resolve(mesh, subject, tenant)
                     .await
                     .map_err(|error| error.to_string())?;
-                return Ok(resolved.role.is_some() || resolved.is_super_admin);
+                return Ok(resolved.has_access());
             }
         }
         #[cfg(not(feature = "mesh-iam"))]
