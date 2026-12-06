@@ -220,6 +220,7 @@ sdui-totp-code-format = छह अंक
 
 sdui-password-show = दिखाएं
 sdui-password-hide = छिपाएं
+sdui-secret-existing-placeholder = •••••••• (कॉन्फ़िगर किया गया है, अपरिवर्तित रखने के लिए खाली छोड़ें)
 sdui-number-increase = बढ़ाएं
 sdui-number-decrease = घटाएं
 sdui-color-saturation = संतृप्ति और चमक

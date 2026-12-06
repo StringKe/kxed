@@ -48,6 +48,12 @@ pub trait TableFilter: Send + Sync + 'static {
             None => text,
         })
     }
+
+    /// 声明了 `options_async` 的筛选器返回 `(key, loader)`，由 `ListPage` 在 `mount` 阶段并发拉取并缓存。
+    #[cfg(feature = "fly")]
+    fn async_options_loader(&self) -> Option<(String, select::AsyncFilterOptionsLoader)> {
+        None
+    }
 }
 
 /// 一次筛选器渲染的已解析态：当前值、控件 target 与清除链接都已经按表名限定。

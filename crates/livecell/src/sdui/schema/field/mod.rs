@@ -89,6 +89,8 @@ pub struct Field {
     /// 远程选项的 query：`FormState::options` 按它取一页选项写进 `<name>:options`。
     pub options_procedure: Option<&'static str>,
     pub options_trigger: OptionsTrigger,
+    #[cfg(feature = "fly")]
+    pub(crate) async_options: Option<crate::sdui::fields::select::AsyncOptionsLoader>,
     pub validation_attribute: Option<Closure<String>>,
     pub validation_messages: BTreeMap<&'static str, Closure<String>>,
     pub dehydrate: Dehydrate,
@@ -153,6 +155,8 @@ impl Field {
             constraints: Vec::new(),
             options_procedure: None,
             options_trigger: OptionsTrigger::Search,
+            #[cfg(feature = "fly")]
+            async_options: None,
             validation_attribute: None,
             validation_messages: BTreeMap::new(),
             dehydrate: Dehydrate::default(),

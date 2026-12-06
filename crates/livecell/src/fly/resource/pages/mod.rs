@@ -1,6 +1,8 @@
 mod create;
 mod edit;
 mod form;
+#[cfg(test)]
+mod form_tests;
 mod list;
 mod view;
 mod view_extras;

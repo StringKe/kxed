@@ -20,6 +20,8 @@ pub struct FormState {
     initial: Value,
     dirty: bool,
     touched: BTreeSet<String>,
+    #[cfg(feature = "fly")]
+    async_options: Map<String, Value>,
 }
 
 impl FormState {
@@ -29,6 +31,8 @@ impl FormState {
             initial: object(),
             dirty: false,
             touched: BTreeSet::new(),
+            #[cfg(feature = "fly")]
+            async_options: Map::new(),
         }
     }
 
@@ -70,8 +74,24 @@ impl FormState {
         claimed
     }
 
+    /// 写入 `Select::options_async` 预加载结果；`fill()` 重置表单值时保留此缓存，且不进入提交面 `current()`。
+    #[cfg(feature = "fly")]
+    pub(crate) fn set_async_options(&mut self, options: Map<String, Value>) {
+        self.async_options = options;
+    }
+
     /// 组件 state。runtime 再把 field store 并到它上面渲染。
     pub fn state(&self) -> Value {
+        #[cfg(feature = "fly")]
+        if !self.async_options.is_empty() {
+            if let Value::Object(mut map) = self.initial.clone() {
+                map.insert(
+                    crate::sdui::fields::select::async_options::ASYNC_OPTIONS_KEY.to_string(),
+                    Value::Object(self.async_options.clone()),
+                );
+                return Value::Object(map);
+            }
+        }
         self.initial.clone()
     }
 

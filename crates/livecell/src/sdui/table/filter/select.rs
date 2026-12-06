@@ -7,6 +7,23 @@ use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlLabel, ToHtml};
 
 const CHECKLIST_OPTION: ElementKind = ElementKind::new("kxed-select-check");
 
+#[cfg(feature = "fly")]
+pub(crate) const ASYNC_FILTER_OPTIONS_KEY: &str = "$async_filter_options";
+
+#[cfg(feature = "fly")]
+pub(crate) type AsyncFilterOptionsLoader = std::sync::Arc<
+    dyn Fn(
+            &crate::sdui::Viewer,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<
+                        Output = Result<Vec<FilterOption>, crate::fly::ResourceError>,
+                    > + Send,
+            >,
+        > + Send
+        + Sync,
+>;
+
 /// 下拉筛选器的一个选项。
 pub struct FilterOption {
     value: String,
@@ -33,12 +50,19 @@ impl FilterOption {
     pub fn value(&self) -> &str {
         &self.value
     }
+
+    #[cfg(feature = "fly")]
+    pub(crate) fn label_text(&self, ctx: &ClosureCtx<'_>) -> String {
+        self.label.get(ctx)
+    }
 }
 
 pub struct SelectFilter {
     key: String,
     label: Option<Closure<String>>,
     options: Vec<FilterOption>,
+    #[cfg(feature = "fly")]
+    async_options: Option<AsyncFilterOptionsLoader>,
     multiple: bool,
     placeholder: Closure<String>,
 }
@@ -50,6 +74,8 @@ impl SelectFilter {
             key: key.into(),
             label: None,
             options: Vec::new(),
+            #[cfg(feature = "fly")]
+            async_options: None,
             multiple: false,
             placeholder: crate::sdui::i18n::msg("sdui-all"),
         }
@@ -65,6 +91,20 @@ impl SelectFilter {
         self
     }
 
+    /// 声明式异步动态筛选选项：Fly `ListPage` 在 `mount` 阶段并发拉取并缓存到本页状态，渲染时自动注入。
+    #[cfg(feature = "fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
+    pub fn options_async<F, Fut>(mut self, loader: F) -> Self
+    where
+        F: Fn(&crate::sdui::Viewer) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<Vec<FilterOption>, crate::fly::ResourceError>>
+            + Send
+            + 'static,
+    {
+        self.async_options = Some(std::sync::Arc::new(move |viewer| Box::pin(loader(viewer))));
+        self
+    }
+
     /// 允许多选。回传的是选中值的数组，URL 上写成逗号分隔。
     pub fn multiple(mut self) -> Self {
         self.multiple = true;
@@ -77,12 +117,47 @@ impl SelectFilter {
         self
     }
 
+    fn resolved_options(&self, filter: &PreparedFilter<'_>) -> Vec<(String, String)> {
+        let ctx = filter.ctx();
+        let pairs: Vec<(String, String)> = self
+            .options
+            .iter()
+            .map(|option| (option.value.clone(), option.label.get(ctx)))
+            .collect();
+        #[cfg(feature = "fly")]
+        let pairs = self.append_async_options(pairs, ctx);
+        pairs
+    }
+
+    #[cfg(feature = "fly")]
+    fn append_async_options(
+        &self,
+        mut pairs: Vec<(String, String)>,
+        ctx: &ClosureCtx<'_>,
+    ) -> Vec<(String, String)> {
+        if self.async_options.is_some() {
+            if let Some(serde_json::Value::Object(cache)) = ctx.get(ASYNC_FILTER_OPTIONS_KEY) {
+                if let Some(serde_json::Value::Array(items)) = cache.get(&self.key) {
+                    for item in items {
+                        if let (Some(value), Some(label)) = (
+                            item.get("value").and_then(serde_json::Value::as_str),
+                            item.get("label").and_then(serde_json::Value::as_str),
+                        ) {
+                            pairs.push((value.to_string(), label.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+        pairs
+    }
+
     fn labels(&self, filter: &PreparedFilter<'_>) -> Vec<String> {
         let value = filter.value(&self.key);
-        self.options
-            .iter()
-            .filter(|option| contains_option(value, &option.value))
-            .map(|option| option.label.get(filter.ctx()))
+        self.resolved_options(filter)
+            .into_iter()
+            .filter(|(option_value, _)| contains_option(value, option_value))
+            .map(|(_, label)| label)
             .collect()
     }
 }
@@ -105,14 +180,14 @@ impl TableFilter for SelectFilter {
         }
         let ctx = filter.ctx();
         let value = filter.value(&self.key);
-        let selected = self
-            .options
+        let resolved = self.resolved_options(filter);
+        let selected = resolved
             .iter()
-            .find(|option| contains_option(value, &option.value))
-            .map_or("", |option| option.value.as_str());
+            .find(|(option_value, _)| contains_option(value, option_value))
+            .map_or("", |(option_value, _)| option_value.as_str());
         let mut options = vec![SimpleOption::new("", self.placeholder.get(ctx))];
-        for option in &self.options {
-            options.push(SimpleOption::new(&option.value, option.label.get(ctx)));
+        for (option_value, label) in &resolved {
+            options.push(SimpleOption::new(option_value, label.clone()));
         }
         SimpleSelect::new(self.label(ctx), selected)
             .model(filter.target(&self.key))
@@ -129,6 +204,13 @@ impl TableFilter for SelectFilter {
         let labels = self.labels(filter);
         (!labels.is_empty()).then(|| labels.join(", "))
     }
+
+    #[cfg(feature = "fly")]
+    fn async_options_loader(&self) -> Option<(String, AsyncFilterOptionsLoader)> {
+        self.async_options
+            .as_ref()
+            .map(|loader| (self.key.clone(), loader.clone()))
+    }
 }
 
 impl SelectFilter {
@@ -139,22 +221,23 @@ impl SelectFilter {
         let value = filter.value(&self.key);
         let label = TableFilter::label(self, ctx);
         let target = filter.target(&self.key);
-        let items = self.options.iter().map(|option| {
+        let resolved = self.resolved_options(filter);
+        let items = resolved.into_iter().map(|(option_value, option_label)| {
             let mut input = HtmlInput::new()
                 .class(ElementKind::CHECKBOX.default_classes())
                 .r#type("checkbox")
-                .value(&option.value)
+                .value(&option_value)
                 .data("livecell-model", &target)
                 .data("livecell-events", "change")
                 .data("livecell-debounce", "0")
                 .data("livecell-value", "array");
-            if contains_option(value, &option.value) {
+            if contains_option(value, &option_value) {
                 input = input.checked();
             }
             HtmlLabel::new()
                 .class(CHECKLIST_OPTION.default_classes())
                 .child(input)
-                .child(Html::text(&option.label.get(ctx)))
+                .child(Html::text(&option_label))
                 .to_html()
         });
         let summary = self

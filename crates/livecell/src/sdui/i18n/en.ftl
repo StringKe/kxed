@@ -220,6 +220,7 @@ sdui-totp-code-format = six digits
 
 sdui-password-show = Show
 sdui-password-hide = Hide
+sdui-secret-existing-placeholder = •••••••• (leave blank to keep current)
 sdui-number-increase = Increase
 sdui-number-decrease = Decrease
 sdui-color-saturation = Saturation and brightness

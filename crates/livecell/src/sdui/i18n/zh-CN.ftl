@@ -220,6 +220,7 @@ sdui-totp-code-format = 六位数字
 
 sdui-password-show = 显示
 sdui-password-hide = 隐藏
+sdui-secret-existing-placeholder = ••••••••（已配置，留空保持不变）
 sdui-number-increase = 增加
 sdui-number-decrease = 减少
 sdui-color-saturation = 饱和度与亮度

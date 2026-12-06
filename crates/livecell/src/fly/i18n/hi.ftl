@@ -544,3 +544,11 @@ fly-secret-reveal-title = इस गुप्त मान को अभी क�
 fly-secret-reveal-warning = केवल एक बार दिखाया जाता है। इस पृष्ठ को बंद करने या रीफ़्रेश करने के बाद आप इसे फिर से नहीं देख पाएंगे।
 fly-secret-reveal-copy = गुप्त मान कॉपी करें
 fly-secret-reveal-dismiss = मैंने इसे सहेज लिया है
+
+## FormData निष्कर्षण त्रुटियां
+
+fly-form-required = यह फ़ील्ड आवश्यक है
+fly-form-invalid-string = कृपया एक मान्य टेक्स्ट मान दर्ज करें
+fly-form-invalid-integer = कृपया एक मान्य पूर्णांक दर्ज करें
+fly-form-invalid-unsigned = कृपया एक मान्य गैर-ऋणात्मक पूर्णांक दर्ज करें
+fly-form-invalid-boolean = कृपया एक मान्य बूलियन मान दर्ज करें

@@ -36,6 +36,20 @@ impl<R: ResourceContract> EditPage<R> {
                 self.record = form.clone();
                 self.form.fill(form);
                 self.id = Some(id);
+                let schema = self.resource.edit_form();
+                if let Err(error) = crate::fly::resource::pages::form::load_async_options(
+                    &schema,
+                    viewer,
+                    &self.language,
+                    &mut self.form,
+                )
+                .await
+                {
+                    self.record = Value::Null;
+                    self.form = FormState::new();
+                    self.id = None;
+                    self.error = Some(error);
+                }
             }
             Err(error) => self.error = Some(error),
         }

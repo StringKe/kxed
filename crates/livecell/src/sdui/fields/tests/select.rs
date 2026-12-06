@@ -147,3 +147,54 @@ fn required_single_select_placeholder_cannot_be_chosen_again() {
         "{optional}"
     );
 }
+
+#[cfg(feature = "fly")]
+#[tokio::test]
+async fn select_options_async_loads_concurrently_and_injects_into_render() {
+    use crate::sdui::fields::select::async_options::{load_schema_options, ASYNC_OPTIONS_KEY};
+    use crate::sdui::schema::ClosureCtx;
+    use crate::sdui::{Language, RenderOperation, Schema, Viewer};
+    use serde_json::{Map, Value};
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
+    use tokio::sync::Barrier;
+
+    let barrier = Arc::new(Barrier::new(2));
+    let b1 = barrier.clone();
+    let b2 = barrier.clone();
+
+    let schema = Schema::new()
+        .component(Select::make("dept").options_async(move |_viewer| {
+            let b = b1.clone();
+            async move {
+                b.wait().await;
+                Ok(vec![SelectOption::new("eng", "Engineering")
+                    .description("Core team")
+                    .group("Tech")])
+            }
+        }))
+        .component(Select::make("region").options_async(move |_viewer| {
+            let b = b2.clone();
+            async move {
+                b.wait().await;
+                Ok(vec![SelectOption::new("cn", "China").disabled()])
+            }
+        }));
+
+    let viewer = Viewer::anonymous();
+    let lang = Language::default();
+    let loaded = load_schema_options(&schema, &viewer, &lang)
+        .await
+        .expect("concurrent load");
+    let mut state = Map::new();
+    state.insert(ASYNC_OPTIONS_KEY.to_string(), Value::Object(loaded));
+    let state = Value::Object(state);
+    let errors = BTreeMap::new();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = schema.render(&ctx).into_string();
+
+    assert!(html.contains("Engineering"), "{html}");
+    assert!(html.contains("Core team"), "{html}");
+    assert!(html.contains("Tech"), "{html}");
+    assert!(html.contains("China"), "{html}");
+}

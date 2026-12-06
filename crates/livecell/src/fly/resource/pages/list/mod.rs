@@ -65,6 +65,7 @@ pub struct ListPage<R: ResourceContract> {
     trash: bool,
     header_widgets: header_widgets::HeaderWidgetsState<R>,
     tabs: FilterTabs,
+    filter_options: serde_json::Map<String, serde_json::Value>,
     revealed_secret: Option<OneTimeSecret>,
 }
 
@@ -105,6 +106,7 @@ impl<R: ResourceContract> ListPage<R> {
             trash: false,
             header_widgets: header_widgets::HeaderWidgetsState::default(),
             tabs: FilterTabs::new(),
+            filter_options: serde_json::Map::new(),
             revealed_secret: None,
         }
     }
@@ -124,6 +126,7 @@ impl<R: ResourceContract> ListPage<R> {
         self.actions.clear();
         self.table.set_source(Arc::new(MemoryRecords::new([])));
         self.header_widgets.clear();
+        self.filter_options.clear();
         self.revealed_secret = None;
         self.error = Some(error);
     }
@@ -264,8 +267,18 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         {
             self.reject(error);
         } else {
-            self.refresh_header_widgets(ctx.viewer()).await;
-            self.take_revealed_secret(ctx.viewer());
+            let table = self.resource.table_for(&self.table);
+            match table
+                .load_async_filter_options(ctx.viewer(), &self.language)
+                .await
+            {
+                Ok(options) => self.filter_options = options,
+                Err(error) => self.reject(error),
+            }
+            if self.error.is_none() {
+                self.refresh_header_widgets(ctx.viewer()).await;
+                self.take_revealed_secret(ctx.viewer());
+            }
         }
         super::mount_outcome(ctx, self.error.as_ref())
     }
@@ -312,6 +325,13 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let body = self.render_with_header_widgets(ctx, ctx.render(self.body()));
         let body = prepend_secret_reveal(&ctx, self.revealed_secret.as_ref(), body);
         self.chrome().render(&ctx, body)
+    }
+
+    fn schema_state(&self) -> serde_json::Value {
+        if self.filter_options.is_empty() {
+            return serde_json::Value::Null;
+        }
+        serde_json::json!({ "$async_filter_options": self.filter_options })
     }
 
     fn styles(&self) -> Vec<Style> {

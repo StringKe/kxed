@@ -544,3 +544,11 @@ fly-secret-reveal-title = Copy this secret now
 fly-secret-reveal-warning = Shown only once. You will not be able to see it again after closing or refreshing this page.
 fly-secret-reveal-copy = Copy secret
 fly-secret-reveal-dismiss = I have saved it
+
+## FormData extraction errors
+
+fly-form-required = This field is required
+fly-form-invalid-string = Enter a valid text value
+fly-form-invalid-integer = Enter a valid integer
+fly-form-invalid-unsigned = Enter a valid non-negative integer
+fly-form-invalid-boolean = Enter a valid boolean value

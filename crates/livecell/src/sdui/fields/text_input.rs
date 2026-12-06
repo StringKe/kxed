@@ -185,7 +185,7 @@ impl TextInput {
     }
 }
 
-fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> Html {
+pub(super) fn reveal_button(ctx: &crate::sdui::ClosureCtx<'_>) -> Html {
     let show = ctx.sdui("sdui-password-show");
     let hide = ctx.sdui("sdui-password-hide");
     let show_js = serde_json::to_string(&show).expect("show label serializes");

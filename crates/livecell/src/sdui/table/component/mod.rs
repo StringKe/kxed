@@ -176,6 +176,46 @@ impl Table {
             .collect()
     }
 
+    #[cfg(feature = "fly")]
+    pub(crate) async fn load_async_filter_options(
+        &self,
+        viewer: &Viewer,
+        page: &impl crate::sdui::PageLanguage,
+    ) -> Result<serde_json::Map<String, Value>, crate::fly::ResourceError> {
+        let loaders: Vec<_> = self
+            .toolbar
+            .filters
+            .iter()
+            .filter_map(|filter| filter.async_options_loader())
+            .collect();
+        if loaders.is_empty() {
+            return Ok(serde_json::Map::new());
+        }
+        let futures = loaders.into_iter().map(|(key, loader)| {
+            let future = loader(viewer);
+            async move { Ok::<_, crate::fly::ResourceError>((key, future.await?)) }
+        });
+        let resolved = futures_util::future::try_join_all(futures).await?;
+        let errors = BTreeMap::new();
+        let state = Value::Object(serde_json::Map::new());
+        let ctx = ClosureCtx::for_render(&errors, &state, viewer, RenderOperation::Direct, false)
+            .with_language(page.locale(), page.catalog());
+        let mut cache = serde_json::Map::with_capacity(resolved.len());
+        for (key, options) in resolved {
+            let items = options
+                .into_iter()
+                .map(|option| {
+                    serde_json::json!({
+                        "value": option.value(),
+                        "label": option.label_text(&ctx),
+                    })
+                })
+                .collect();
+            cache.insert(key, Value::Array(items));
+        }
+        Ok(cache)
+    }
+
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         super::render::render(self, ctx)
     }

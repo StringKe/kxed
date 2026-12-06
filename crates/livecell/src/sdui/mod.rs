@@ -119,8 +119,9 @@ pub use fields::{
     CodeEditor, CodeSyntax, ColorPicker, DatePicker, DateTimePicker, FilePanelLayout, FileUpload,
     GridDirection, Hidden, KeyValue, KeyValueEntry, MarkdownButton, MarkdownEditor, MoneyInput,
     NumberInput, Placeholder, Radio, RadioOption, Repeater, RepeaterColumn, RepeaterItem, RichText,
-    RichTextTool, RichTextToolGroup, Select, SelectOption, Slider, TagsInput, TextInput, Textarea,
-    TimePicker, Toggle, ToggleButtonOption, ToggleButtons, TreeSelect,
+    RichTextTool, RichTextToolGroup, SecretInput, Select, SelectOption, Slider, TagsInput,
+    TextInput, Textarea, TimePicker, Toggle, ToggleButtonOption, ToggleButtons, TreeSelect,
+    SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER,
 };
 pub use fields::{CalendarLevel, DateRange, RangePicker};
 pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};

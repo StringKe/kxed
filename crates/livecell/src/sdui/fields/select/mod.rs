@@ -1,7 +1,11 @@
 //! Select 字段。单选与多选一律走自定义浮层面板，选项渲染成按钮并由 hidden input 承载表单与 Livecell 提交值。
 
+#[cfg(feature = "fly")]
+pub(crate) mod async_options;
 mod option;
 
+#[cfg(feature = "fly")]
+pub(crate) use async_options::AsyncOptionsLoader;
 pub use option::SelectOption;
 
 use super::choice::choice_style;
@@ -81,6 +85,22 @@ impl Select {
         options: impl Fn(&ClosureCtx<'_>) -> Vec<SelectOption> + Send + Sync + 'static,
     ) -> Self {
         self.options_resolver = Closure::new(options);
+        self
+    }
+
+    /// 声明式异步动态选项：Fly 新建页与编辑页在 `mount` 阶段并发拉取所有带 `options_async` 的字段并缓存到本页状态，
+    /// 渲染时自动注入，无需业务在 `mount_form` 手写并发查库与 `_meta` JSON 透传。
+    #[cfg(feature = "fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
+    pub fn options_async<F, Fut>(mut self, loader: F) -> Self
+    where
+        F: Fn(&crate::sdui::Viewer) -> Fut + Send + Sync + 'static,
+        Fut: std::future::Future<Output = Result<Vec<SelectOption>, crate::fly::ResourceError>>
+            + Send
+            + 'static,
+    {
+        self.field.async_options =
+            Some(std::sync::Arc::new(move |viewer| Box::pin(loader(viewer))));
         self
     }
 
@@ -180,7 +200,7 @@ impl Select {
         let ctx = prepared.ctx();
         let multiple = self.multiple.get(&ctx);
         let searchable = self.searchable.get(&ctx);
-        let mut options = self.resolved_options(&ctx);
+        let mut options = self.resolved_options(&prepared.name, &ctx);
         let remote = self.field.options_procedure.is_some();
         if remote {
             options.extend(super::remote_options::loaded(&prepared.name, &ctx));
@@ -244,9 +264,15 @@ impl Select {
             .unwrap_or_else(|| self.search_value.get(ctx))
     }
 
-    fn resolved_options(&self, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
+    fn resolved_options(&self, name: &str, ctx: &ClosureCtx<'_>) -> Vec<SelectOption> {
         let mut options = self.options.clone();
         options.extend(self.options_resolver.get(ctx));
+        #[cfg(feature = "fly")]
+        if self.field.async_options.is_some() {
+            options.extend(async_options::loaded(name, ctx));
+        }
+        #[cfg(not(feature = "fly"))]
+        let _ = name;
         if let Some(limit) = &self.options_limit {
             options.truncate(limit.get(ctx));
         }

@@ -23,8 +23,9 @@ mod rating;
 pub(crate) mod remote_options;
 mod repeater;
 mod rich_text;
+pub(crate) mod secret;
 mod segmented;
-mod select;
+pub(crate) mod select;
 pub(crate) mod select_panel;
 mod slider;
 mod tags_input;
@@ -63,6 +64,7 @@ pub use radio::{Radio, RadioOption};
 pub use rating::Rating;
 pub use repeater::{Repeater, RepeaterColumn, RepeaterItem};
 pub use rich_text::{RichText, RichTextTool, RichTextToolGroup};
+pub use secret::{SecretInput, SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER};
 pub use segmented::{SegmentedControl, SegmentedOption};
 pub use select::{Select, SelectOption};
 pub use slider::Slider;
@@ -112,6 +114,7 @@ crate::sdui::schema::impl_schema_render!(
     Rating,
     Repeater,
     RichText,
+    SecretInput,
     SegmentedControl,
     Select,
     Slider,
@@ -140,6 +143,7 @@ hint_action::field_hint_action_builders!(
     PinInput,
     RangePicker,
     RichText,
+    SecretInput,
     Select,
     Slider,
     TagsInput,

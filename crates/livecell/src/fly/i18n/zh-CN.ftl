@@ -532,3 +532,11 @@ fly-secret-reveal-title = 请立即复制此密钥
 fly-secret-reveal-warning = 仅展示一次，关闭或刷新后无法再次查看。
 fly-secret-reveal-copy = 复制密钥
 fly-secret-reveal-dismiss = 我已保存
+
+## FormData 提取错误
+
+fly-form-required = 此字段为必填项
+fly-form-invalid-string = 请输入有效的文本内容
+fly-form-invalid-integer = 请输入有效的整数
+fly-form-invalid-unsigned = 请输入有效的非负整数
+fly-form-invalid-boolean = 请输入有效的布尔值

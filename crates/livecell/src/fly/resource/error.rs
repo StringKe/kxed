@@ -129,6 +129,11 @@ impl ResourceError {
         Self::new(ResourceErrorKind::Invalid, message)
     }
 
+    /// 构造带字段名的表单校验失败，页面会把文案直接落在该字段下方。
+    pub fn validation(field: impl Into<String>, message: impl Into<String>) -> Self {
+        Self::invalid(message).on_field(field)
+    }
+
     pub fn conflict(message: impl Into<String>) -> Self {
         Self::new(ResourceErrorKind::Conflict, message)
     }

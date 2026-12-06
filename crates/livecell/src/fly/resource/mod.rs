@@ -6,6 +6,7 @@ mod contract;
 mod embedded_relations;
 mod error;
 mod feedback;
+mod form_data;
 mod operation;
 mod operation_types;
 mod pages;
@@ -30,6 +31,7 @@ pub use embedded_relations::{
     RELATION_QUERY_KEY,
 };
 pub use error::{ResourceError, ResourceErrorKind};
+pub use form_data::FormData;
 pub use operation::{
     field_errors_to_resource_error, OperationAction, OperationAuditEvent, OperationCtx,
     OperationOutcome, OperationPreview, OperationRequest,

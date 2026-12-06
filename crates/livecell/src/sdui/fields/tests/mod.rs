@@ -10,6 +10,7 @@ mod money;
 mod motion;
 mod number_input;
 mod readonly;
+mod secret;
 mod select;
 mod size;
 mod stored;

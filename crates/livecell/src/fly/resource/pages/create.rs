@@ -202,11 +202,12 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             self.error = Some(error);
             return super::mount_outcome(ctx, self.error.as_ref());
         }
-        let blank = self.resource.blank_form_for(ctx.viewer());
-        let prepared = self.resource.mount_form(ctx.viewer(), reason, blank).await;
-        match prepared {
-            Ok(form) => self.form.fill(form),
-            Err(error) => self.error = Some(error),
+        let lang = ctx.language();
+        if let Err(error) =
+            form::mount_create_form(&self.resource, ctx.viewer(), reason, &lang, &mut self.form)
+                .await
+        {
+            self.error = Some(error);
         }
         if self.error.is_none() {
             if let Err(error) = self
