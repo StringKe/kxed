@@ -25,6 +25,7 @@ mod error;
 mod fly;
 mod handle;
 mod layer;
+mod meta;
 mod plugin;
 mod rollout;
 mod store;
@@ -39,6 +40,7 @@ pub use handle::{
     FeatureScopeOverride, FeatureSummary, Features, MAX_FEATURE_NAME_BYTES, MAX_SCOPE_BYTES,
 };
 pub use layer::{require_feature, RequireFeature, RequireFeatureService};
+pub use meta::FeatureMeta;
 pub use plugin::FeaturesPlugin;
 pub use rollout::FeatureRollout;
 pub use store::{FEATURES_TABLE, MAX_OVERRIDES};

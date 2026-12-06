@@ -1,6 +1,6 @@
-use crate::features::handle::check_name;
+use crate::features::handle::{check_name, DeclaredFeature};
 use crate::features::store::{FeatureStore, FeaturesScopeWidth, FeaturesTables, FeaturesWriteLock};
-use crate::features::{FeatureRollout, Features, FeaturesConfig, FeaturesError};
+use crate::features::{FeatureMeta, FeatureRollout, Features, FeaturesConfig, FeaturesError};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::seaorm::sea_orm_migration::MigrationTrait;
 use crate::seaorm::SeaOrmPlugin;
@@ -18,7 +18,7 @@ use std::time::Duration;
 /// （[`FeaturesPlugin::migrations`]），服务进程按 `features.refresh_interval` 重读覆盖表。
 #[derive(Default)]
 pub struct FeaturesPlugin {
-    features: Vec<(String, FeatureRollout)>,
+    features: Vec<(String, FeatureRollout, FeatureMeta)>,
     audit_log: bool,
 }
 
@@ -36,8 +36,19 @@ impl FeaturesPlugin {
 
     /// 声明一个开关与它没有覆盖时的放量。名字只用 `[a-z0-9_.-]`，1 到 `MAX_FEATURE_NAME_BYTES` 字节，不能重复；不合规的声明由预检与启动以同一条配置错误拒绝。
     #[must_use]
-    pub fn with_feature(mut self, name: impl Into<String>, rollout: FeatureRollout) -> Self {
-        self.features.push((name.into(), rollout));
+    pub fn with_feature(self, name: impl Into<String>, rollout: FeatureRollout) -> Self {
+        self.with_feature_meta(name, rollout, FeatureMeta::default())
+    }
+
+    /// 声明一个开关、缺省放量以及管理页展示用的业务名称与用途说明。
+    #[must_use]
+    pub fn with_feature_meta(
+        mut self,
+        name: impl Into<String>,
+        rollout: FeatureRollout,
+        meta: FeatureMeta,
+    ) -> Self {
+        self.features.push((name.into(), rollout, meta));
         self
     }
 
@@ -76,7 +87,7 @@ impl Plugin for FeaturesPlugin {
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
         let mut seen = std::collections::HashSet::new();
-        for (name, rollout) in &self.features {
+        for (name, rollout, _) in &self.features {
             check_name(name).map_err(PluginError::config)?;
             if !seen.insert(name.as_str()) {
                 return Err(PluginError::config(format!(
@@ -95,10 +106,18 @@ impl Plugin for FeaturesPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<FeaturesConfig>()?;
         let db = ctx.require_state::<DatabaseConnection>()?;
-        let declared: HashMap<Arc<str>, FeatureRollout> = self
+        let declared: HashMap<Arc<str>, DeclaredFeature> = self
             .features
             .iter()
-            .map(|(name, rollout)| (Arc::from(name.as_str()), *rollout))
+            .map(|(name, rollout, meta)| {
+                (
+                    Arc::from(name.as_str()),
+                    DeclaredFeature {
+                        rollout: *rollout,
+                        meta: meta.clone(),
+                    },
+                )
+            })
             .collect();
         let store = FeatureStore::new(db.clone(), self.audit_log);
         let features = ctx.provide(Features::new(declared, store))?;

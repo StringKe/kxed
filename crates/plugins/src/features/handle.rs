@@ -1,5 +1,5 @@
 use crate::features::store::{FeatureStore, OverrideRow};
-use crate::features::{FeatureRollout, FeaturesError};
+use crate::features::{FeatureMeta, FeatureRollout, FeaturesError};
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 use tokio::sync::Mutex;
@@ -16,25 +16,33 @@ pub struct FeatureScopeOverride {
     pub active: bool,
 }
 
-/// 一个已声明开关的当前状态：缺省放量、全局覆写与各范围覆写（按范围名排序）。
+/// 一个已声明开关的当前状态：业务元数据、缺省放量、全局覆写与各范围覆写（按范围名排序）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FeatureSummary {
     pub name: String,
+    pub label: Option<String>,
+    pub description: Option<String>,
     pub rollout: FeatureRollout,
     pub global: Option<bool>,
     pub scopes: Vec<FeatureScopeOverride>,
 }
 
+#[derive(Clone)]
+pub(crate) struct DeclaredFeature {
+    pub(crate) rollout: FeatureRollout,
+    pub(crate) meta: FeatureMeta,
+}
+
 /// `ctx.features()?` 返回的句柄。结论按「这个 scope 的覆盖 -> 全局覆盖 -> 声明的放量」依次取第一个有的；覆盖读自本进程最近一次重读的快照，服务进程每 `features.refresh_interval` 重读一次。
 pub struct Features {
-    declared: HashMap<Arc<str>, FeatureRollout>,
+    declared: HashMap<Arc<str>, DeclaredFeature>,
     store: FeatureStore,
     snapshot: RwLock<Option<Arc<Overrides>>>,
     reload: Mutex<()>,
 }
 
 impl Features {
-    pub(crate) fn new(declared: HashMap<Arc<str>, FeatureRollout>, store: FeatureStore) -> Self {
+    pub(crate) fn new(declared: HashMap<Arc<str>, DeclaredFeature>, store: FeatureStore) -> Self {
         Self {
             declared,
             store,
@@ -80,7 +88,7 @@ impl Features {
         Ok(names
             .into_iter()
             .map(|name| {
-                let rollout = self.declared[name];
+                let declared = &self.declared[name];
                 let (global, scopes) = match overrides.by_feature.get(name) {
                     Some(forced) => {
                         let mut scopes: Vec<FeatureScopeOverride> = forced
@@ -98,7 +106,9 @@ impl Features {
                 };
                 FeatureSummary {
                     name: name.to_owned(),
-                    rollout,
+                    label: declared.meta.label.clone(),
+                    description: declared.meta.description.clone(),
+                    rollout: declared.rollout,
                     global,
                     scopes,
                 }
@@ -161,7 +171,7 @@ impl Features {
     fn rollout(&self, feature: &str) -> Result<FeatureRollout, FeaturesError> {
         self.declared
             .get(feature)
-            .copied()
+            .map(|entry| entry.rollout)
             .ok_or_else(|| FeaturesError::UnknownFeature(feature.to_owned()))
     }
 

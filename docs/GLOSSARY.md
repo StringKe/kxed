@@ -782,6 +782,6 @@
 
 - **HTTP 资产与路径归一化**：`EmbeddedAssets` 与 `EmbeddedAsset` 用于编译期内嵌静态资产并带强 ETag 响应；`TrailingSlashPolicy`、`TrailingSlashLayer` 与 `TrailingSlashService` 在路由匹配前统一处理尾斜杠。
 - **认证与幂等**：`PersonalAccessTokens` 与 `AlwaysValidSession` 用于无状态 PAT 守卫；`IdempotencyConfig`、`IdempotencyLayer` 与 `IdempotencyService` 为路由提供基于 `Idempotency-Key` 的并发去重与结果重放。
-- **开关、国际化与表格导出**：`FeatureSummary` 与 `FeatureScopeOverride` 描述功能开关状态与作用域覆写；`LocaleNegotiation` 汇总请求语言协商结果；`MultiSheetExport` 支持多工作表流式导出。
+- **开关、国际化与表格导出**：`FeatureMeta`、`FeatureSummary` 与 `FeatureScopeOverride` 描述功能开关展示元数据、状态与作用域覆写；`LocaleNegotiation` 汇总请求语言协商结果；`MultiSheetExport` 支持多工作表流式导出。
 - **Fly 后台、无库 Spoke 与运维**：`FlyForm`、`FlyRecord` 与 `FlyResource` 派生宏减少表单、表格与资源样板代码；`ViewerGrants` 承载已验签角色与四元组权限快照；`FlyStatelessSpokePlugin`、`StatelessSsoClaims`、`SsoRevocationCheck` 与 `MeshIamConfig` 支撑无数据库 Spoke 与配置化侧栏；`RequireTotpPolicy` 控制强制两步验证合规基线；`CronEntryBuilder`、`CronRegistrar`、`CronAdmin`、`CronScheduleView`、`CronSchedulePageView` 与 `CronSchedulesResource` 提供声明式 Cron 与 Fly 运维页；`PluginMigrations` 自动聚合官方插件数据库迁移。
 

@@ -1,0 +1,168 @@
+/* 功能开关全宽紧凑管理表与行内范围覆写展开区。复用 design tokens，自动适配明暗主题。 */
+
+.kxed-features-table .kxed-table-header-cell,
+.kxed-features-table .kxed-table-cell {
+  padding-block: var(--kxed-table-cell-y, var(--kxed-space-3));
+  padding-inline: var(--kxed-table-cell-x, var(--kxed-space-4));
+}
+
+.kxed-features-col-actions {
+  text-align: end;
+}
+
+.kxed-features-identity {
+  display: grid;
+  gap: var(--kxed-space-1);
+  min-width: 0;
+}
+
+.kxed-features-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-features-label {
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-sm);
+}
+
+.kxed-features-key {
+  display: inline-block;
+  border-radius: var(--kxed-radius-sm, var(--kxed-radius));
+  padding: 0.0625rem var(--kxed-space-1);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-family: var(--kxed-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-features-key-primary {
+  padding: 0;
+  background: transparent;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-semibold);
+}
+
+.kxed-features-desc {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-sm);
+  overflow-wrap: anywhere;
+}
+
+.kxed-features-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-features-rollout-note {
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-features-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-features-actions-divider {
+  inline-size: 1px;
+  block-size: 1rem;
+  background: var(--kxed-divider);
+}
+
+.kxed-features-scope-toggle[aria-expanded="true"] {
+  background: var(--kxed-default-hover);
+  color: var(--kxed-text);
+}
+
+.kxed-features-table .kxed-table-expanded-cell {
+  padding: var(--kxed-space-3) var(--kxed-table-cell-x, var(--kxed-space-4)) var(--kxed-space-4);
+  border-top: 1px dashed var(--kxed-divider);
+  background: color-mix(in srgb, var(--kxed-default-hover) 60%, var(--kxed-surface));
+}
+
+.kxed-features-scope-panel {
+  display: grid;
+  gap: var(--kxed-space-3);
+}
+
+.kxed-features-scope-list {
+  display: grid;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-features-scope-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kxed-space-2);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-2) var(--kxed-space-3);
+  background: var(--kxed-surface);
+}
+
+.kxed-features-scope-row-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+  min-width: 0;
+}
+
+.kxed-features-scope-form {
+  display: grid;
+  gap: var(--kxed-space-3);
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius);
+  padding: var(--kxed-space-3) var(--kxed-space-4);
+  background: var(--kxed-surface);
+}
+
+.kxed-features-scope-form-title {
+  margin: 0;
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-xs);
+  font-weight: var(--kxed-font-weight-semibold);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-features-scope-form-fields {
+  display: grid;
+  grid-template-columns: minmax(14rem, 1fr) auto;
+  align-items: end;
+  gap: var(--kxed-space-3) var(--kxed-space-4);
+}
+
+.kxed-features-scope-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kxed-space-2);
+}
+
+@media (max-width: 48rem) {
+  .kxed-features-actions {
+    justify-content: flex-start;
+  }
+
+  .kxed-features-scope-form-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

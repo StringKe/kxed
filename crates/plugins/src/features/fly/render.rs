@@ -1,16 +1,20 @@
-//! 功能开关管理页的 SDUI 渲染：每个已声明开关一张区块（缺省放量、全局覆写操作与当前范围覆写列表），底部附新增/更新范围覆写表单。
+//! 功能开关管理页的 SDUI 渲染：全宽紧凑三列表格展示业务名称、放量与生效态、克制轻量操作组及范围覆写展开入口。
 
-use super::{GLOBAL_DISABLE, GLOBAL_ENABLE, GLOBAL_RESET, SCOPE_RESET, SCOPE_SAVE};
-use crate::features::{FeatureRollout, FeatureSummary};
+use super::scopes::render_expanded_row;
+use super::{GLOBAL_DISABLE, GLOBAL_ENABLE, GLOBAL_RESET, SCOPE_TOGGLE};
+use crate::features::{FeatureMeta, FeatureRollout, FeatureSummary};
 use kxed_core::audit::Actor;
-use kxed_livecell::fly::sdui::elements::{HtmlDiv, HtmlP, HtmlSpan, ToHtml};
+use kxed_livecell::elements::{
+    HtmlCode, HtmlDiv, HtmlP, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr,
+    ToHtml,
+};
 use kxed_livecell::fly::sdui::i18n::Builtin;
 use kxed_livecell::fly::sdui::{
-    render_form, Alert, Badge, Button, Color, EmptyState, Html, PageLanguage, RenderCtx,
-    ResourcePage, Schema, SchemaRender, Section, Select, SelectOption, Size, TextInput, Toggle,
-    Viewer,
+    Alert, Badge, Button, Color, EmptyState, Html, PageLanguage, RenderCtx, ResourcePage,
+    SchemaRender, Size, Style, Viewer,
 };
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 pub(super) const SOURCES: &[(&str, &str)] = &[
@@ -18,6 +22,10 @@ pub(super) const SOURCES: &[(&str, &str)] = &[
     ("hi", include_str!("hi.ftl")),
     ("zh-CN", include_str!("zh-CN.ftl")),
 ];
+
+pub(super) fn page_style() -> Style {
+    kxed_livecell::style!(file: "src/features/fly/features.css")
+}
 
 pub(super) fn messages() -> &'static Builtin {
     static MESSAGES: OnceLock<Builtin> = OnceLock::new();
@@ -44,34 +52,11 @@ pub(super) fn viewer_actor(viewer: &Viewer) -> Actor {
         .unwrap_or_else(Actor::system)
 }
 
-pub(super) fn scope_form_schema(page: &impl PageLanguage, items: &[FeatureSummary]) -> Schema {
-    let options: Vec<SelectOption> = items
-        .iter()
-        .map(|item| SelectOption::new(item.name.clone(), item.name.clone()))
-        .collect();
-    Schema::new()
-        .component(
-            Select::make("feature")
-                .label(text(page, "features-field-feature"))
-                .options(options)
-                .required(),
-        )
-        .component(
-            TextInput::make("scope")
-                .label(text(page, "features-field-scope"))
-                .helper_text(text(page, "features-field-scope-help"))
-                .required(),
-        )
-        .component(
-            Toggle::make("active")
-                .label(text(page, "features-field-active"))
-                .helper_text(text(page, "features-field-active-help")),
-        )
-}
-
 pub(super) fn render_page(
     ctx: &RenderCtx<'_>,
     items: &[FeatureSummary],
+    metas: &HashMap<String, FeatureMeta>,
+    expanded: Option<&str>,
     error: Option<&str>,
 ) -> Html {
     let mut body = Vec::new();
@@ -87,57 +72,212 @@ pub(super) fn render_page(
             ),
         );
     } else {
-        for item in items {
-            body.push(render_feature_section(ctx, item));
-        }
-        body.push(render_scope_form(ctx, items));
+        body.push(render_table(ctx, items, metas, expanded));
     }
     let title = text(ctx, "features-title");
     ResourcePage::make(title.clone())
         .title(title)
         .subheading(text(ctx, "features-subheading"))
         .render(ctx, Html::fragment(body))
+        .style(page_style())
 }
 
-fn render_feature_section(ctx: &RenderCtx<'_>, item: &FeatureSummary) -> Html {
-    let rollout_badge = render_rollout_badge(ctx, item.rollout);
-    let global_badge = match item.global {
-        Some(true) => {
-            ctx.render(Badge::make(text(ctx, "features-global-enabled")).color(Color::Success))
-        }
-        Some(false) => {
-            ctx.render(Badge::make(text(ctx, "features-global-disabled")).color(Color::Danger))
-        }
-        None => ctx.render(Badge::make(text(ctx, "features-global-default")).color(Color::Gray)),
-    };
-    let status_row = HtmlDiv::new()
-        .class("kxed-stack")
-        .child(rollout_badge)
-        .child(global_badge)
-        .to_html();
+fn render_table(
+    ctx: &RenderCtx<'_>,
+    items: &[FeatureSummary],
+    metas: &HashMap<String, FeatureMeta>,
+    expanded: Option<&str>,
+) -> Html {
+    let head = HtmlThead::new().class("kxed-table-head").child(
+        HtmlTr::new()
+            .child(
+                HtmlTh::new()
+                    .class("kxed-table-header-cell")
+                    .scope("col")
+                    .child(Html::text(&text(ctx, "features-col-feature"))),
+            )
+            .child(
+                HtmlTh::new()
+                    .class("kxed-table-header-cell")
+                    .scope("col")
+                    .child(Html::text(&text(ctx, "features-col-status"))),
+            )
+            .child(
+                HtmlTh::new()
+                    .class("kxed-table-header-cell kxed-features-col-actions")
+                    .scope("col")
+                    .child(Html::text(&text(ctx, "features-col-actions"))),
+            ),
+    );
 
-    let mut controls = HtmlDiv::new()
-        .class("kxed-stack")
-        .child(
-            ctx.render(
-                Button::make(text(ctx, "features-enable-global"))
-                    .color(Color::Success)
-                    .size(Size::Sm)
-                    .action(GLOBAL_ENABLE.to_owned())
-                    .arguments(vec![json!(item.name)]),
+    let mut rows = Vec::with_capacity(items.len() + 1);
+    for item in items {
+        let is_expanded = expanded == Some(item.name.as_str());
+        let page_meta = metas.get(&item.name);
+        rows.push(render_feature_row(ctx, item, page_meta, is_expanded));
+        if is_expanded {
+            rows.push(render_expanded_row(ctx, item));
+        }
+    }
+
+    let table = HtmlTable::new()
+        .class("kxed-table kxed-features-table")
+        .child(head)
+        .child(HtmlTbody::new().class("kxed-table-body").children(rows));
+
+    HtmlDiv::new()
+        .class("kxed-table-wrap")
+        .child(HtmlDiv::new().class("kxed-table-scroll").child(table))
+        .to_html()
+}
+
+fn render_feature_row(
+    ctx: &RenderCtx<'_>,
+    item: &FeatureSummary,
+    page_meta: Option<&FeatureMeta>,
+    is_expanded: bool,
+) -> Html {
+    let label = page_meta
+        .and_then(|meta| meta.label.as_deref())
+        .or(item.label.as_deref());
+    let description = page_meta
+        .and_then(|meta| meta.description.as_deref())
+        .or(item.description.as_deref());
+
+    let identity_cell = HtmlTd::new()
+        .class("kxed-table-cell")
+        .data("wrap", "true")
+        .child(render_identity(item, label, description));
+    let status_cell = HtmlTd::new()
+        .class("kxed-table-cell")
+        .child(render_status(ctx, item));
+    let actions_cell = HtmlTd::new()
+        .class("kxed-table-cell")
+        .child(render_actions(ctx, item, is_expanded));
+
+    HtmlTr::new()
+        .class("kxed-table-row")
+        .data("feature", item.name.clone())
+        .child(identity_cell)
+        .child(status_cell)
+        .child(actions_cell)
+        .to_html()
+}
+
+fn render_identity(
+    item: &FeatureSummary,
+    label: Option<&str>,
+    description: Option<&str>,
+) -> Html {
+    let heading = match label {
+        Some(display) if display != item.name => HtmlDiv::new()
+            .class("kxed-features-heading")
+            .child(
+                HtmlSpan::new()
+                    .class("kxed-features-label")
+                    .child(Html::text(display)),
+            )
+            .child(
+                HtmlCode::new()
+                    .class("kxed-features-key")
+                    .child(Html::text(&item.name)),
             ),
-        )
-        .child(
-            ctx.render(
-                Button::make(text(ctx, "features-disable-global"))
-                    .color(Color::Danger)
-                    .size(Size::Sm)
-                    .action(GLOBAL_DISABLE.to_owned())
-                    .arguments(vec![json!(item.name)]),
-            ),
+        _ => HtmlDiv::new().class("kxed-features-heading").child(
+            HtmlCode::new()
+                .class("kxed-features-key kxed-features-key-primary")
+                .child(Html::text(&item.name)),
+        ),
+    };
+
+    let mut box_div = HtmlDiv::new().class("kxed-features-identity").child(heading);
+    if let Some(desc) = description {
+        box_div = box_div.child(
+            HtmlP::new()
+                .class("kxed-features-desc")
+                .child(Html::text(desc)),
         );
+    }
+    box_div.to_html()
+}
+
+fn render_status(ctx: &RenderCtx<'_>, item: &FeatureSummary) -> Html {
+    let rollout_text = rollout_label(ctx, item.rollout);
+    let (primary_badge, note) = match item.global {
+        Some(true) => (
+            ctx.render(Badge::make(text(ctx, "features-global-enabled")).color(Color::Success)),
+            rollout_text,
+        ),
+        Some(false) => (
+            ctx.render(Badge::make(text(ctx, "features-global-disabled")).color(Color::Danger)),
+            rollout_text,
+        ),
+        None => {
+            let color = if item.rollout.is_all() {
+                Color::Success
+            } else if item.rollout.is_none() {
+                Color::Gray
+            } else {
+                Color::Warning
+            };
+            (
+                ctx.render(Badge::make(rollout_text).color(color)),
+                text(ctx, "features-global-default"),
+            )
+        }
+    };
+
+    HtmlDiv::new()
+        .class("kxed-features-status")
+        .child(primary_badge)
+        .child(
+            HtmlSpan::new()
+                .class("kxed-features-rollout-note")
+                .child(Html::text(&note)),
+        )
+        .to_html()
+}
+
+fn render_actions(ctx: &RenderCtx<'_>, item: &FeatureSummary, is_expanded: bool) -> Html {
+    let effective_all_on =
+        item.global == Some(true) || (item.global.is_none() && item.rollout.is_all());
+    let effective_all_off =
+        item.global == Some(false) || (item.global.is_none() && item.rollout.is_none());
+
+    let enable_btn = if effective_all_on {
+        Button::make(text(ctx, "features-enable-global"))
+            .ghost()
+            .size(Size::Sm)
+            .disabled()
+    } else {
+        Button::make(text(ctx, "features-enable-global"))
+            .outlined()
+            .color(Color::Success)
+            .size(Size::Sm)
+            .action(GLOBAL_ENABLE.to_owned())
+            .arguments(vec![json!(item.name)])
+    };
+
+    let disable_btn = if effective_all_off {
+        Button::make(text(ctx, "features-disable-global"))
+            .ghost()
+            .size(Size::Sm)
+            .disabled()
+    } else {
+        Button::make(text(ctx, "features-disable-global"))
+            .outlined()
+            .color(Color::Danger)
+            .size(Size::Sm)
+            .action(GLOBAL_DISABLE.to_owned())
+            .arguments(vec![json!(item.name)])
+    };
+
+    let mut group = HtmlDiv::new()
+        .class("kxed-table-row-actions kxed-features-actions")
+        .child(ctx.render(enable_btn))
+        .child(ctx.render(disable_btn));
+
     if item.global.is_some() {
-        controls = controls.child(
+        group = group.child(
             ctx.render(
                 Button::make(text(ctx, "features-reset-global"))
                     .ghost()
@@ -148,69 +288,41 @@ fn render_feature_section(ctx: &RenderCtx<'_>, item: &FeatureSummary) -> Html {
         );
     }
 
-    let scopes = render_scopes(ctx, item);
-    let content = Html::fragment([status_row, controls.to_html(), scopes]);
-    ctx.render(Section::make(item.name.clone()).child(content))
+    let scope_count = item.scopes.len();
+    let scope_label = messages().text_with(
+        ctx,
+        "features-scope-manage",
+        &[("count", (scope_count as i64).into())],
+    );
+    let mut toggle_btn = Button::make(scope_label)
+        .size(Size::Sm)
+        .class("kxed-features-scope-toggle")
+        .extra_attribute("aria-expanded", if is_expanded { "true" } else { "false" })
+        .action(SCOPE_TOGGLE.to_owned())
+        .arguments(vec![json!(item.name)]);
+    toggle_btn = if scope_count > 0 {
+        toggle_btn.light().color(Color::Info)
+    } else {
+        toggle_btn.ghost()
+    };
+
+    group
+        .child(HtmlSpan::new().class("kxed-features-actions-divider"))
+        .child(ctx.render(toggle_btn))
+        .to_html()
 }
 
-fn render_rollout_badge(ctx: &RenderCtx<'_>, rollout: FeatureRollout) -> Html {
+fn rollout_label(ctx: &RenderCtx<'_>, rollout: FeatureRollout) -> String {
     if rollout.is_all() {
-        ctx.render(Badge::make(text(ctx, "features-rollout-all")).color(Color::Info))
+        text(ctx, "features-rollout-all")
     } else if rollout.is_none() {
-        ctx.render(Badge::make(text(ctx, "features-rollout-none")).color(Color::Gray))
+        text(ctx, "features-rollout-none")
     } else {
         let percent = rollout.percent_value().unwrap_or(0);
-        let label = messages().text_with(
+        messages().text_with(
             ctx,
             "features-rollout-percent",
             &[("percent", i64::from(percent).into())],
-        );
-        ctx.render(Badge::make(label).color(Color::Warning))
+        )
     }
-}
-
-fn render_scopes(ctx: &RenderCtx<'_>, item: &FeatureSummary) -> Html {
-    if item.scopes.is_empty() {
-        return HtmlP::new()
-            .class("kxed-muted")
-            .child(Html::text(&text(ctx, "features-scope-empty")))
-            .to_html();
-    }
-    let mut rows = Vec::with_capacity(item.scopes.len() + 1);
-    rows.push(
-        HtmlP::new()
-            .child(Html::text(&text(ctx, "features-scope-overrides")))
-            .to_html(),
-    );
-    for entry in &item.scopes {
-        let badge = if entry.active {
-            ctx.render(Badge::make(text(ctx, "features-scope-enabled")).color(Color::Success))
-        } else {
-            ctx.render(Badge::make(text(ctx, "features-scope-disabled")).color(Color::Danger))
-        };
-        let reset = ctx.render(
-            Button::make(text(ctx, "features-scope-reset"))
-                .ghost()
-                .size(Size::Sm)
-                .action(SCOPE_RESET.to_owned())
-                .arguments(vec![json!(item.name), json!(entry.scope)]),
-        );
-        rows.push(
-            HtmlDiv::new()
-                .class("kxed-stack")
-                .child(HtmlSpan::new().child(Html::text(&entry.scope)))
-                .child(badge)
-                .child(reset)
-                .to_html(),
-        );
-    }
-    Html::fragment(rows)
-}
-
-fn render_scope_form(ctx: &RenderCtx<'_>, items: &[FeatureSummary]) -> Html {
-    let submit = Button::make(text(ctx, "features-scope-save"))
-        .action(SCOPE_SAVE)
-        .color(Color::Primary);
-    let form = render_form(ctx, scope_form_schema(ctx, items), submit, None);
-    ctx.render(Section::make(text(ctx, "features-scope-form-heading")).child(form))
 }

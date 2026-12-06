@@ -1,22 +1,23 @@
 //! Fly 功能开关管理页：列出已声明开关，按全局或范围强制开启、关闭或恢复默认放量；写入操作绑定当前 viewer 为审计操作者，联动 `FeaturesPlugin::with_audit_log()`。
 //! 只对 `Operators` 登记的运维开放，判定与 `SettingsPage` 相同：当前租户是 `Operators::tenant`，且 `role_of` 给出的角色属于 `Operators::roles`。
 
+mod actions;
 mod render;
+mod scopes;
 #[cfg(test)]
 mod tests;
 
-use crate::features::{AppCtxFeatures, FeatureSummary, FeaturesError, MAX_SCOPE_BYTES};
-use kxed_core::audit::within_actor;
+use crate::features::{AppCtxFeatures, FeatureMeta, FeatureSummary};
 use kxed_core::AppCtx;
 use kxed_livecell::fly::account::{Operators, OperatorsError};
 use kxed_livecell::fly::sdui::{
-    ComponentEvent, ComponentFuture, ComponentOperation, Dehydrator, EventCtx, FormState, Html,
-    Language, LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, ResourcePage, Style,
-    Validator, Viewer,
+    ComponentEvent, ComponentFuture, ComponentOperation, EventCtx, FormState, Html, Language,
+    LiveComponent, LiveError, LiveResult, MountCtx, RenderCtx, ResourcePage, Style, Viewer,
 };
 use kxed_livecell::fly::ResourceError;
-use render::{messages, parse_bool, text, viewer_actor};
+use render::text;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -25,16 +26,19 @@ pub(super) const GLOBAL_DISABLE: &str = "$features.global.disable";
 pub(super) const GLOBAL_RESET: &str = "$features.global.reset";
 pub(super) const SCOPE_SAVE: &str = "$features.scope.save";
 pub(super) const SCOPE_RESET: &str = "$features.scope.reset";
+pub(super) const SCOPE_TOGGLE: &str = "$features.scope.toggle";
 const OPERATORS_ONLY: &str = "features-operators-only";
 
 type RoleOf = Arc<
     dyn Fn(Viewer) -> ComponentFuture<'static, Result<Option<String>, ResourceError>> + Send + Sync,
 >;
 
-struct Shared {
-    app: AppCtx,
+#[derive(Clone)]
+pub(super) struct Shared {
+    pub(super) app: AppCtx,
     operators: Operators,
     role_of: RoleOf,
+    metas: HashMap<String, FeatureMeta>,
 }
 
 impl Shared {
@@ -50,10 +54,11 @@ impl Shared {
 
 /// 功能开关管理页，用 `Panel::authorized_page(path, "Features", move || page.clone(), move |viewer| gate.allows(viewer))` 注册，`gate` 是同一页的克隆；克隆得到的是一张没有状态的新页。
 pub struct FeaturesPage {
-    shared: Arc<Shared>,
-    items: Vec<FeatureSummary>,
-    form: FormState,
-    error: Option<String>,
+    pub(super) shared: Arc<Shared>,
+    pub(super) items: Vec<FeatureSummary>,
+    pub(super) expanded: Option<String>,
+    pub(super) form: FormState,
+    pub(super) error: Option<String>,
     language: Language,
 }
 
@@ -74,13 +79,38 @@ impl FeaturesPage {
             app,
             operators,
             role_of,
+            metas: HashMap::new(),
         })))
+    }
+
+    /// 为指定开关 key 注册页面展示元数据（业务名称与用途说明）；优先级高于 `FeaturesPlugin::with_feature_meta`。
+    #[must_use]
+    pub fn with_meta(mut self, name: impl Into<String>, meta: FeatureMeta) -> Self {
+        Arc::make_mut(&mut self.shared)
+            .metas
+            .insert(name.into(), meta);
+        self
+    }
+
+    /// 批量注册开关页面展示元数据。
+    #[must_use]
+    pub fn with_metas<I, K>(mut self, metas: I) -> Self
+    where
+        I: IntoIterator<Item = (K, FeatureMeta)>,
+        K: Into<String>,
+    {
+        let map = &mut Arc::make_mut(&mut self.shared).metas;
+        for (name, meta) in metas {
+            map.insert(name.into(), meta);
+        }
+        self
     }
 
     fn fresh(shared: Arc<Shared>) -> Self {
         Self {
             shared,
             items: Vec::new(),
+            expanded: None,
             form: FormState::new(),
             error: None,
             language: Language::default(),
@@ -108,138 +138,43 @@ impl FeaturesPage {
             .map_err(|_| LiveError::unavailable(text(&self.language, "features-role-unavailable")))
     }
 
-    async fn load(&mut self) -> Result<(), LiveError> {
+    pub(super) async fn load(&mut self) -> Result<(), LiveError> {
         let features = self.shared.app.features().map_err(LiveError::unavailable)?;
         self.items = features.list().await.map_err(LiveError::unavailable)?;
+        if let Some(current) = &self.expanded {
+            if !self.items.iter().any(|item| item.name == *current) {
+                self.expanded = None;
+            }
+        }
         let default_feature = self
-            .items
-            .first()
-            .map(|item| item.name.clone())
+            .expanded
+            .clone()
+            .or_else(|| self.items.first().map(|item| item.name.clone()))
             .unwrap_or_default();
-        self.form.fill(json!({
-            "feature": default_feature,
-            "scope": "",
-            "active": true,
-        }));
+        self.reset_scope_form(&default_feature);
         Ok(())
     }
 
-    async fn mutate_global(&mut self, ctx: &mut EventCtx<'_>, feature: &str, action: GlobalAction) {
-        self.error = None;
-        let Ok(features) = self.shared.app.features() else {
-            self.error = Some(text(&ctx, "features-save-failed"));
-            return;
-        };
-        let actor = viewer_actor(ctx.viewer());
-        let outcome = within_actor(actor, async {
-            match action {
-                GlobalAction::Enable => features.enable(feature, None).await.map(|()| false),
-                GlobalAction::Disable => features.disable(feature, None).await.map(|()| false),
-                GlobalAction::Reset => features.reset(feature, None).await,
-            }
-        })
-        .await;
-        self.finish_mutation(ctx, feature, matches!(action, GlobalAction::Reset), outcome)
-            .await;
+    fn reset_scope_form(&mut self, feature: &str) {
+        self.form.fill(json!({
+            "feature": feature,
+            "scope": "",
+            "active": true,
+        }));
     }
 
-    async fn save_scope(&mut self, ctx: &mut EventCtx<'_>) {
-        self.error = None;
-        let schema = render::scope_form_schema(&ctx, &self.items);
-        let validator = Validator::from_schema(schema.clone());
-        let Some(submitted) = self
-            .form
-            .submit(&validator, &Dehydrator::from_schema(schema), ctx)
-        else {
-            return;
-        };
-        let feature = submitted
-            .get("feature")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_owned();
-        if !self.items.iter().any(|item| item.name == feature) {
-            ctx.add_error("feature", text(&ctx, "features-invalid-feature"));
-            return;
-        }
-        let scope = submitted
-            .get("scope")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_owned();
-        if scope.is_empty() || scope.len() > MAX_SCOPE_BYTES {
-            let msg = messages().text_with(
-                &ctx,
-                "features-invalid-scope",
-                &[("max", (MAX_SCOPE_BYTES as i64).into())],
-            );
-            ctx.add_error("scope", msg);
-            return;
-        }
-        let active = parse_bool(submitted.get("active"));
-        let Ok(features) = self.shared.app.features() else {
-            self.error = Some(text(&ctx, "features-save-failed"));
-            return;
-        };
-        let actor = viewer_actor(ctx.viewer());
-        let outcome = within_actor(actor, async {
-            if active {
-                features
-                    .enable(&feature, Some(&scope))
-                    .await
-                    .map(|()| false)
-            } else {
-                features
-                    .disable(&feature, Some(&scope))
-                    .await
-                    .map(|()| false)
-            }
-        })
-        .await;
-        self.finish_mutation(ctx, &feature, false, outcome).await;
-    }
-
-    async fn reset_scope(&mut self, ctx: &mut EventCtx<'_>, feature: &str, scope: &str) {
-        self.error = None;
-        let Ok(features) = self.shared.app.features() else {
-            self.error = Some(text(&ctx, "features-save-failed"));
-            return;
-        };
-        let actor = viewer_actor(ctx.viewer());
-        let outcome = within_actor(actor, features.reset(feature, Some(scope))).await;
-        self.finish_mutation(ctx, feature, true, outcome).await;
-    }
-
-    async fn finish_mutation(
-        &mut self,
-        ctx: &mut EventCtx<'_>,
-        feature: &str,
-        reset: bool,
-        outcome: Result<bool, FeaturesError>,
-    ) {
-        match outcome {
-            Ok(_) => {
-                if let Err(error) = self.load().await {
-                    self.error = Some(error.to_string());
-                    return;
-                }
-                let key = if reset {
-                    "features-reset-done"
-                } else {
-                    "features-updated"
-                };
-                let notice = messages().text_with(&ctx, key, &[("feature", feature.into())]);
-                ctx.notify("success", notice);
-            }
-            Err(_) => self.error = Some(text(&ctx, "features-save-failed")),
+    fn toggle_scope_panel(&mut self, feature: &str) {
+        if self.expanded.as_deref() == Some(feature) {
+            self.expanded = None;
+        } else if self.items.iter().any(|item| item.name == feature) {
+            self.expanded = Some(feature.to_owned());
+            self.reset_scope_form(feature);
         }
     }
 }
 
 #[derive(Clone, Copy)]
-enum GlobalAction {
+pub(super) enum GlobalAction {
     Enable,
     Disable,
     Reset,
@@ -298,11 +233,16 @@ impl LiveComponent for FeaturesPage {
                 Ok(())
             }
             SCOPE_SAVE => {
-                self.save_scope(ctx).await;
+                let feature_arg = params.first().and_then(Value::as_str);
+                self.save_scope(ctx, feature_arg).await;
                 Ok(())
             }
             SCOPE_RESET => {
                 self.reset_scope(ctx, arg(0), arg(1)).await;
+                Ok(())
+            }
+            SCOPE_TOGGLE => {
+                self.toggle_scope_panel(arg(0));
                 Ok(())
             }
             target => Err(LiveError::not_found(format!("unknown event {target}"))),
@@ -310,7 +250,13 @@ impl LiveComponent for FeaturesPage {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        render::render_page(&ctx, &self.items, self.error.as_deref())
+        render::render_page(
+            &ctx,
+            &self.items,
+            &self.shared.metas,
+            self.expanded.as_deref(),
+            self.error.as_deref(),
+        )
     }
 
     fn schema_state(&self) -> Value {
@@ -318,6 +264,8 @@ impl LiveComponent for FeaturesPage {
     }
 
     fn styles(&self) -> Vec<Style> {
-        ResourcePage::styles()
+        let mut styles = ResourcePage::styles();
+        styles.push(render::page_style());
+        styles
     }
 }
