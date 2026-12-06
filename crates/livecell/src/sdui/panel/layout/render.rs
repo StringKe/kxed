@@ -248,7 +248,9 @@ impl PanelLayout {
 
     /// 面包屑在 Side 顶栏里；顶栏关掉，或 Top 与 Mix 把顶栏留给导航时，改挂在内容区顶部。
     fn content(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut inner = HtmlDiv::new().class(ElementKind::PANEL_CONTENT_INNER.default_classes());
+        let mut inner = HtmlDiv::new()
+            .class(ElementKind::PANEL_CONTENT_INNER.default_classes())
+            .data("kxed-content-width", self.width.name());
         if !self.topbar || self.mode != NavigationMode::Side {
             inner = inner.child(self.breadcrumb.render_with_context(ctx));
         }

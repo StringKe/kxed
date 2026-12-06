@@ -48,6 +48,7 @@ async fn panels_default_to_the_side_layout_and_show_groups_as_sidebar_sections()
     let html = html(&grouped(None), "/admin/notes").await;
     assert!(html.contains("data-kxed-layout=\"side\""), "{html}");
     assert!(html.contains("data-kxed-content=\"wide\""), "{html}");
+    assert!(html.contains("data-kxed-content-width=\"wide\""), "{html}");
     assert!(!html.contains("kxed-panel-tabs"), "{html}");
     let aside = aside(&html);
     let group = aside.find(">Content<").expect("group header");
@@ -142,6 +143,7 @@ async fn layout_switches_reach_the_shell_and_tabs_are_scoped_to_the_panel() {
     assert!(html.contains("data-kxed-layout=\"top\""), "{html}");
     assert!(html.contains("data-kxed-header=\"static\""), "{html}");
     assert!(html.contains("data-kxed-content=\"full\""), "{html}");
+    assert!(html.contains("data-kxed-content-width=\"full\""), "{html}");
     assert!(
         html.contains("data-kxed-tabs-key=\"kxed-tabs:admin\""),
         "{html}"

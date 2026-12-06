@@ -95,3 +95,37 @@
 .kxed-fly .kxed-table-row-actions .kxed-button.kxed-color-default:not(.kxed-button-ghost) {
   box-shadow: none;
 }
+
+/* ContentWidth::Full 下解除含表单页的强制居中窄列，让页面与表单铺满主内容区；单页或表单加 data-kxed-form-width="narrow" 可显式回退居中窄宽。 */
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-resource-page:has(.kxed-resource-form),
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-resource-page:has(.kxed-resource-form > .kxed-wizard) {
+  max-inline-size: none;
+  margin-inline: 0;
+}
+
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-resource-page-body > :is(.kxed-resource-form, .kxed-alert:has(+ .kxed-resource-form), :not(.kxed-resource-form):has(> .kxed-resource-form)),
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-resource-page-body > .kxed-resource-form:has(> .kxed-wizard),
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-fly-transfer {
+  max-inline-size: none;
+}
+
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] :is([data-kxed-form-width="narrow"] .kxed-resource-page, .kxed-resource-page[data-kxed-form-width="narrow"], .kxed-resource-page:has([data-kxed-form-width="narrow"])):has(.kxed-resource-form) {
+  max-inline-size: var(--kxed-fly-form-width);
+  margin-inline: auto;
+}
+
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] :is([data-kxed-form-width="narrow"] .kxed-resource-page, .kxed-resource-page[data-kxed-form-width="narrow"], .kxed-resource-page:has([data-kxed-form-width="narrow"])):has(.kxed-resource-form > .kxed-wizard) {
+  max-inline-size: calc(var(--kxed-fly-form-width) + 2 * var(--kxed-space-6));
+  margin-inline: auto;
+}
+
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] :is([data-kxed-form-width="narrow"] .kxed-resource-page-body, .kxed-resource-page-body[data-kxed-form-width="narrow"]) > :is(.kxed-resource-form, .kxed-alert:has(+ .kxed-resource-form), :not(.kxed-resource-form):has(> .kxed-resource-form)),
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-resource-page-body > .kxed-resource-form[data-kxed-form-width="narrow"],
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] :is([data-kxed-form-width="narrow"] .kxed-fly-transfer, .kxed-fly-transfer[data-kxed-form-width="narrow"]) {
+  max-inline-size: var(--kxed-fly-form-width);
+}
+
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] :is([data-kxed-form-width="narrow"] .kxed-resource-page-body, .kxed-resource-page-body[data-kxed-form-width="narrow"]) > .kxed-resource-form:has(> .kxed-wizard),
+.kxed-fly .kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-resource-page-body > .kxed-resource-form[data-kxed-form-width="narrow"]:has(> .kxed-wizard) {
+  max-inline-size: calc(var(--kxed-fly-form-width) + 2 * var(--kxed-space-6));
+}

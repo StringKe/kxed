@@ -2,7 +2,8 @@
 
 use super::admin_navigation;
 use crate::sdui::panel::{
-    Brand, Navigation, NavigationGroup, NavigationItem, NavigationMode, PanelLayout, RouteSkeleton,
+    Brand, ContentWidth, Navigation, NavigationGroup, NavigationItem, NavigationMode, PanelLayout,
+    RouteSkeleton,
 };
 
 /// 从含 `needle` 的开始标签起，到其后第一个 `close` 为止的片段。
@@ -265,4 +266,71 @@ fn the_tabs_bar_hands_the_browser_only_the_current_page_and_its_storage_key() {
 
     let plain = PanelLayout::make().render().into_string();
     assert!(!plain.contains("kxed-panel-tabs"), "{plain}");
+}
+
+#[test]
+fn content_width_marks_inner_container_and_preserves_non_full_tiers() {
+    let full = PanelLayout::make().full_width().render().into_string();
+    let full_inner = region(&full, "class=\"kxed-panel-content-inner\"", ">");
+    assert!(full.contains("data-kxed-content=\"full\""), "{full}");
+    assert!(full.contains("--kxed-content-max:none"), "{full}");
+    assert!(
+        full_inner.contains("data-kxed-content-width=\"full\""),
+        "{full_inner}"
+    );
+
+    for (width, expected_name, expected_max) in [
+        (ContentWidth::Narrow, "narrow", "48rem"),
+        (ContentWidth::Normal, "normal", "72rem"),
+        (ContentWidth::Wide, "wide", "96rem"),
+        (ContentWidth::custom("prose", "65ch"), "prose", "65ch"),
+    ] {
+        let html = PanelLayout::make().width(width).render().into_string();
+        let inner = region(&html, "class=\"kxed-panel-content-inner\"", ">");
+        assert!(
+            html.contains(&format!("data-kxed-content=\"{expected_name}\"")),
+            "{html}"
+        );
+        assert!(
+            html.contains(&format!("--kxed-content-max:{expected_max}")),
+            "{html}"
+        );
+        assert!(
+            inner.contains(&format!("data-kxed-content-width=\"{expected_name}\"")),
+            "{inner}"
+        );
+        assert!(
+            !inner.contains("data-kxed-content-width=\"full\""),
+            "{inner}"
+        );
+    }
+}
+
+#[test]
+fn full_width_css_unlocks_form_pages_and_supports_explicit_narrow_override() {
+    let css = crate::page::STYLE_CSS;
+    assert!(
+        css.contains(
+            ".kxed-panel-content-inner[data-kxed-content-width=\"full\"] .kxed-resource-page:has(.kxed-resource-form)"
+        ),
+        "full width rule for form page missing"
+    );
+    assert!(
+        css.contains("max-inline-size: none;") && css.contains("margin-inline: 0;"),
+        "full width reset declarations missing"
+    );
+    assert!(
+        css.contains("data-kxed-form-width=\"narrow\""),
+        "explicit narrow override selector missing"
+    );
+    let pat_css = include_str!("../../../../assets/api-tokens.css");
+    assert!(
+        pat_css
+            .contains(".kxed-panel-content-inner[data-kxed-content-width=\"full\"] .kxed-fly-pat"),
+        "full width rule for api-tokens page missing"
+    );
+    assert!(
+        pat_css.contains("data-kxed-form-width=\"narrow\""),
+        "narrow override rule for api-tokens page missing"
+    );
 }

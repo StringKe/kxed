@@ -8,6 +8,16 @@
   margin-inline: auto;
 }
 
+.kxed-panel-content-inner[data-kxed-content-width="full"] .kxed-fly-pat {
+  max-inline-size: none;
+  margin-inline: 0;
+}
+
+.kxed-panel-content-inner[data-kxed-content-width="full"] :is([data-kxed-form-width="narrow"] .kxed-fly-pat, .kxed-fly-pat[data-kxed-form-width="narrow"]) {
+  max-inline-size: var(--kxed-fly-form-width);
+  margin-inline: auto;
+}
+
 .kxed-fly-pat-header {
   display: grid;
   gap: var(--kxed-space-1);
