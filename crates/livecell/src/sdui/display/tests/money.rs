@@ -39,6 +39,33 @@ fn money_column_renders_tabular_right_aligned_static_and_dynamic_currencies() {
         .major_units();
     let inr = render_column_cell(&major_col, json!({"amount": "9007199254740993.99"}));
     assert!(inr.contains("₹9,007,199,254,740,993.99"), "{inr}");
+
+    // 全量 ISO 4217（含 0/2/3 位小数）与合法自定义币种均保留币种标识，绝不退化成裸数字
+    let pkr = render_column_cell(&dyn_col, json!({"amount": 621_180_000, "currency": "PKR"}));
+    assert!(pkr.contains("PKR 6,211,800.00"), "{pkr}");
+    assert!(!pkr.contains("data-kxed-money-unknown-currency"), "{pkr}");
+
+    let bdt = render_column_cell(&dyn_col, json!({"amount": 123450, "currency": "BDT"}));
+    assert!(bdt.contains("৳1,234.50"), "{bdt}");
+
+    let mxn = render_column_cell(&dyn_col, json!({"amount": 9999, "currency": "MXN"}));
+    assert!(mxn.contains("MX$99.99"), "{mxn}");
+
+    let cop = render_column_cell(&dyn_col, json!({"amount": 500000, "currency": "COP"}));
+    assert!(cop.contains("CO$5,000.00"), "{cop}");
+
+    let ngn = render_column_cell(&dyn_col, json!({"amount": 250000, "currency": "NGN"}));
+    assert!(ngn.contains("₦2,500.00"), "{ngn}");
+
+    let kwd = render_column_cell(&dyn_col, json!({"amount": 12345, "currency": "KWD"}));
+    assert!(kwd.contains("KWD 12.345"), "{kwd}");
+
+    let vnd = render_column_cell(&dyn_col, json!({"amount": 150000, "currency": "VND"}));
+    assert!(vnd.contains("₫150,000"), "{vnd}");
+
+    let custom = render_column_cell(&dyn_col, json!({"amount": 1234, "currency": "xyz"}));
+    assert!(custom.contains("XYZ 12.34"), "{custom}");
+    assert!(!custom.contains("data-kxed-money-unknown-currency"), "{custom}");
 }
 
 #[test]
@@ -101,6 +128,39 @@ fn money_column_summarize_rejects_mixed_or_unknown_currency() {
         "R$123.45"
     );
 
+    let pkr_total = json!({"amount": 621_180_000, "currency": "PKR"});
+    assert_eq!(
+        dyn_col
+            .column()
+            .summary
+            .as_ref()
+            .unwrap()
+            .get(&base.for_record(&pkr_total)),
+        "PKR 6,211,800.00"
+    );
+
+    let kwd_total = json!({"amount": 12345, "currency": "KWD"});
+    assert_eq!(
+        dyn_col
+            .column()
+            .summary
+            .as_ref()
+            .unwrap()
+            .get(&base.for_record(&kwd_total)),
+        "KWD 12.345"
+    );
+
+    let custom_total = json!({"amount": 1234, "currency": "XYZ"});
+    assert_eq!(
+        dyn_col
+            .column()
+            .summary
+            .as_ref()
+            .unwrap()
+            .get(&base.for_record(&custom_total)),
+        "XYZ 12.34"
+    );
+
     // 混币种或无币种汇总行拒绝混算，返回空串
     let mixed = json!({"amount": 12345, "currency": "MIXED"});
     assert_eq!(
@@ -130,6 +190,10 @@ fn money_entry_matches_money_column_formatting_and_colors() {
         "revenue": 123456,
         "loss": -5000,
         "ccy": "AED",
+        "pkr_amount": 621_180_000,
+        "pkr_ccy": "PKR",
+        "custom_amount": 1234,
+        "custom_ccy": "XYZ",
         "bad_ccy": "<img src=x onerror=alert(1)>",
     });
     let html = Infolist::make(record)
@@ -140,6 +204,8 @@ fn money_entry_matches_money_column_formatting_and_colors() {
                 .colored()
                 .with_code(),
         )
+        .entry(MoneyEntry::make("pkr_amount").currency_field("pkr_ccy"))
+        .entry(MoneyEntry::make("custom_amount").currency_field("custom_ccy"))
         .entry(MoneyEntry::make("revenue").currency_field("bad_ccy"))
         .render()
         .into_string();
@@ -147,6 +213,8 @@ fn money_entry_matches_money_column_formatting_and_colors() {
     assert!(html.contains("+$1,234.56"), "{html}");
     assert!(html.contains("kxed-money-positive"), "{html}");
     assert!(html.contains("-AED 50.00"), "{html}");
+    assert!(html.contains("PKR 6,211,800.00"), "{html}");
+    assert!(html.contains("XYZ 12.34"), "{html}");
     assert!(html.contains("kxed-money-negative"), "{html}");
     assert!(!html.contains("<img"), "{html}");
     assert!(html.contains("font-variant-numeric:tabular-nums"), "{html}");

@@ -157,6 +157,41 @@ fn money_input_iso_currency_prefix_suffix_and_scale() {
     let jpy = MoneyInput::make("amount").iso_currency(Currency::JPY);
     assert!(money_errors(&jpy, json!("1500")).is_empty());
     assert!(!money_errors(&jpy, json!("1500.5")).is_empty());
+
+    // 3 位小数币种（KWD）支持渲染补零、3 位校验与最小货币单位往返
+    let kwd = MoneyInput::make("amount")
+        .iso_currency(Currency::KWD)
+        .submit_minor_units()
+        .min("0.000")
+        .max("500.000");
+    let kwd_html = kwd.value("12.3").render().into_string();
+    assert!(kwd_html.contains(">KWD<"), "{kwd_html}");
+    assert!(kwd_html.contains("data-kxed-money-scale=\"3\""), "{kwd_html}");
+    assert!(kwd_html.contains("value=\"12.300\""), "{kwd_html}");
+
+    let kwd_field = MoneyInput::make("amount")
+        .iso_currency(Currency::KWD)
+        .submit_minor_units();
+    assert!(money_errors(&kwd_field, json!("12.345")).is_empty());
+    assert!(!money_errors(&kwd_field, json!("12.3456")).is_empty());
+    let base = ClosureCtx::empty();
+    let kwd_hydrated = kwd_field
+        .render_with_context(&base.for_record(&json!({"amount": 12345})))
+        .into_string();
+    assert!(kwd_hydrated.contains("value=\"12.345\""), "{kwd_hydrated}");
+    let kwd_submitted = Dehydrator::new()
+        .field(&kwd_field)
+        .apply(&json!({"amount": "12.345"}));
+    assert_eq!(kwd_submitted["amount"], json!(12345));
+
+    // 自定义币种与 PKR 前缀展示
+    let pkr_html = MoneyInput::make("amount")
+        .iso_currency(Currency::PKR)
+        .value("100")
+        .render()
+        .into_string();
+    assert!(pkr_html.contains(">PKR<"), "{pkr_html}");
+    assert!(pkr_html.contains("value=\"100.00\""), "{pkr_html}");
 }
 
 #[test]

@@ -112,8 +112,10 @@ fn attach_currency(sign: &str, body: &str, currency: Currency, show_code: bool) 
     }
     if currency.is_symbol_suffix() {
         format!("{sign}{body} {}", currency.symbol())
-    } else {
+    } else if currency.has_distinct_symbol() {
         format!("{sign}{}{body}", currency.symbol())
+    } else {
+        format!("{sign}{} {body}", currency.code())
     }
 }
 

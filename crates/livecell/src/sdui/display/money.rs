@@ -35,18 +35,18 @@ impl Default for MoneyDisplay {
 }
 
 impl MoneyDisplay {
-    /// 解析行内币种：优先读取 `currency_field`（经 `Currency::from_code` 白名单校验），失败时降级到静态币种。
+    /// 解析行内币种：优先读取 `currency_field`（支持全量 ISO 4217、稳定币及 2–8 位合法自定义代码，拒绝非法与 XSS 字符），失败时降级到静态币种。
     pub(crate) fn resolve_currency(&self, ctx: &ClosureCtx<'_>) -> Option<Currency> {
         if let Some(field) = &self.currency_field {
             let raw = cell_text(ctx.get(field));
-            if let Ok(currency) = Currency::from_code(&raw) {
+            if let Ok(currency) = Currency::from_code_or_custom(&raw) {
                 return Some(currency);
             }
         }
         self.currency
     }
 
-    /// 渲染金额节点：严格零 `f64`，未知币种不拼 raw 字符，所有文本经 `Html::text` 自动转义。
+    /// 渲染金额节点：严格零 `f64`，合法 ISO/自定义币种保留标识，非法/XSS 字符不拼 raw 字符，所有文本经 `Html::text` 自动转义。
     pub(crate) fn render_value(
         &self,
         ctx: &ClosureCtx<'_>,
@@ -55,7 +55,7 @@ impl MoneyDisplay {
     ) -> Option<Html> {
         let value = raw?;
         let currency = self.resolve_currency(ctx);
-        let decimals = currency.map_or(FALLBACK_DECIMALS, Currency::decimals);
+        let decimals = currency.map_or(FALLBACK_DECIMALS, |ccy| ccy.decimals());
         let minor = parse_value_minor_i128(value, decimals, self.minor_units)?;
 
         let formatted = match currency {
@@ -66,11 +66,14 @@ impl MoneyDisplay {
         Some(render_money_span(minor, &display_text, self.colored, currency.is_none()))
     }
 
-    /// 汇总行格式化：动态币种表必须汇总行本身携带单一合法币种，否则拒绝混算并降级返回空串。
+    /// 汇总行格式化：动态币种表必须汇总行本身携带单一合法币种（拒绝 `MIXED` 与非法币种），否则拒绝混算并降级返回空串。
     pub(crate) fn format_summary(&self, ctx: &ClosureCtx<'_>, field_name: &str) -> String {
         let currency = if let Some(field) = &self.currency_field {
             let raw_ccy = cell_text(ctx.get(field));
-            match Currency::from_code(&raw_ccy) {
+            if raw_ccy.trim().eq_ignore_ascii_case("MIXED") {
+                return String::new();
+            }
+            match Currency::from_code_or_custom(&raw_ccy) {
                 Ok(ccy) => ccy,
                 Err(_) => return String::new(),
             }

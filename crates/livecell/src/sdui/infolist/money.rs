@@ -35,7 +35,7 @@ impl MoneyEntry {
         self
     }
 
-    /// 动态读取同条记录中的币种代码字段（如 `"currency"`），经 `Currency::from_code` 安全解析。
+    /// 动态读取同条记录中的币种代码字段（如 `"currency"`），经 `Currency::from_code_or_custom` 安全解析。
     pub fn currency_field(mut self, field_name: impl Into<String>) -> Self {
         self.display.currency_field = Some(field_name.into());
         self

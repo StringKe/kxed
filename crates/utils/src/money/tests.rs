@@ -9,24 +9,54 @@ use proptest::prelude::*;
 
 #[test]
 fn currency_lookup_and_metadata_cover_all_builtin_currencies() {
+    assert!(Currency::ALL.len() >= 155);
+    let mut prev: Option<Currency> = None;
     for currency in Currency::ALL {
         let code = currency.code();
+        if let Some(last) = prev {
+            assert!(
+                last.code() < code,
+                "Currency::ALL must be strictly sorted: {} vs {code}",
+                last.code()
+            );
+        }
+        prev = Some(currency);
+        assert!(currency.is_builtin());
         assert_eq!(Currency::from_code(code), Ok(currency));
         assert_eq!(
             Currency::from_code(&format!("  {}  ", code.to_lowercase())),
             Ok(currency)
         );
         assert!(!currency.symbol().is_empty());
-        assert!(matches!(currency.decimals(), 0 | 2));
+        assert!(matches!(currency.decimals(), 0 | 2 | 3));
     }
     assert_eq!(Currency::JPY.decimals(), 0);
     assert_eq!(Currency::KRW.decimals(), 0);
     assert_eq!(Currency::VND.decimals(), 0);
+    assert_eq!(Currency::CLP.decimals(), 0);
     assert_eq!(Currency::USD.decimals(), 2);
     assert_eq!(Currency::BRL.decimals(), 2);
     assert_eq!(Currency::INR.decimals(), 2);
+    assert_eq!(Currency::PKR.decimals(), 2);
+    assert_eq!(Currency::BDT.decimals(), 2);
+    assert_eq!(Currency::MXN.decimals(), 2);
+    assert_eq!(Currency::COP.decimals(), 2);
+    assert_eq!(Currency::NGN.decimals(), 2);
     assert_eq!(Currency::USDT.decimals(), 2);
+    assert_eq!(Currency::USDC.decimals(), 2);
+    for three_dec in [
+        Currency::KWD,
+        Currency::BHD,
+        Currency::OMR,
+        Currency::JOD,
+        Currency::TND,
+        Currency::IQD,
+        Currency::LYD,
+    ] {
+        assert_eq!(three_dec.decimals(), 3, "{three_dec:?} should have 3 decimals");
+    }
     assert!(Currency::USDT.is_symbol_suffix());
+    assert!(Currency::USDC.is_symbol_suffix());
     assert!(!Currency::USD.is_symbol_suffix());
     assert_eq!(
         Currency::from_code("XYZ"),
@@ -34,6 +64,99 @@ fn currency_lookup_and_metadata_cover_all_builtin_currencies() {
             code: "XYZ".to_owned()
         })
     );
+}
+
+#[test]
+fn iso4217_global_currencies_and_three_decimal_minor_units_format_accurately() {
+    let pkr = Money::from_minor(621_180_000, Currency::PKR);
+    assert_eq!(pkr.format_with_symbol(), "PKR 6,211,800.00");
+    assert_eq!(pkr.format_with_code(), "PKR 6,211,800.00");
+    assert_eq!(pkr.format_signed(), "+PKR 6,211,800.00");
+
+    let bdt = Money::parse("1234.50", Currency::BDT).unwrap();
+    assert_eq!(bdt.format_with_symbol(), "৳1,234.50");
+
+    let mxn = Money::parse("-9876.54", Currency::MXN).unwrap();
+    assert_eq!(mxn.format_with_symbol(), "-MX$9,876.54");
+
+    let cop = Money::parse("50000.00", Currency::COP).unwrap();
+    assert_eq!(cop.format_with_symbol(), "CO$50,000.00");
+
+    let ngn = Money::parse("2500.00", Currency::NGN).unwrap();
+    assert_eq!(ngn.format_with_symbol(), "₦2,500.00");
+
+    let vnd = Money::parse("150000", Currency::VND).unwrap();
+    assert_eq!(vnd.amount(), 150_000);
+    assert_eq!(vnd.format_with_symbol(), "₫150,000");
+    assert_eq!(
+        Money::parse("150.5", Currency::VND),
+        Err(MoneyError::TooManyDecimalPlaces { max: 0, actual: 1 })
+    );
+
+    let kwd = Money::parse("12.345", Currency::KWD).unwrap();
+    assert_eq!(kwd.amount(), 12_345);
+    assert_eq!(kwd.format_plain(), "12.345");
+    assert_eq!(kwd.format_plain_ungrouped(), "12.345");
+    assert_eq!(kwd.format_with_symbol(), "KWD 12.345");
+    assert_eq!(kwd.format_signed(), "+KWD 12.345");
+    assert_eq!(
+        Money::parse("12.3456", Currency::KWD),
+        Err(MoneyError::TooManyDecimalPlaces { max: 3, actual: 4 })
+    );
+
+    let usdc = Money::parse("100.25", Currency::USDC).unwrap();
+    assert_eq!(usdc.format_with_symbol(), "100.25 USDC");
+}
+
+#[test]
+fn custom_currency_retains_code_prefix_and_rejects_invalid_or_xss_codes() {
+    let xyz = Currency::custom(" xyz ").unwrap();
+    assert_eq!(xyz.code(), "XYZ");
+    assert_eq!(xyz.symbol(), "XYZ");
+    assert_eq!(xyz.decimals(), 2);
+    assert!(!xyz.is_builtin());
+    assert!(!xyz.is_symbol_suffix());
+
+    let money = Money::parse("12.34", xyz).unwrap();
+    assert_eq!(money.format_with_symbol(), "XYZ 12.34");
+    assert_eq!(money.format_with_code(), "XYZ 12.34");
+    assert_eq!(money.format_signed(), "+XYZ 12.34");
+    assert_eq!(Money::from_minor(-1234, xyz).format_with_symbol(), "-XYZ 12.34");
+
+    // 合法 2-8 位字母数字与 serde / FromStr 往返
+    let pts: Currency = "pts2026".parse().unwrap();
+    assert_eq!(pts.code(), "PTS2026");
+    let json = serde_json::to_string(&Money::from_minor(500, pts)).unwrap();
+    assert!(json.contains("\"PTS2026\""), "{json}");
+    let decoded: Money = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded, Money::from_minor(500, pts));
+
+    // 传入内置标准码给 custom/from_code_or_custom 时自动复用标准元数据
+    let kwd = Currency::from_code_or_custom("kwd").unwrap();
+    assert_eq!(kwd, Currency::KWD);
+    assert!(kwd.is_builtin());
+    assert_eq!(kwd.decimals(), 3);
+
+    // 拒绝非法长度、内部空白与 XSS 载荷
+    for bad in [
+        "",
+        " ",
+        "A",
+        "ABCDEFGHI",
+        "US D",
+        "USD\n",
+        "US\tD",
+        "<script>",
+        "USD<",
+        "USD>",
+        "PKR\"'",
+        "€€",
+    ] {
+        assert!(
+            matches!(Currency::custom(bad), Err(MoneyError::InvalidCurrencyCode { .. })),
+            "invalid custom currency should fail: {bad:?}"
+        );
+    }
 }
 
 #[test]

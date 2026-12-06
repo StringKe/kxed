@@ -1,176 +1,135 @@
-//! 内置主流币种定义：ISO 4217 代码、货币符号、最小货币单位小数位与前缀/后缀布局。
+//! 币种定义：完整内置 ISO 4217 活跃标准币种与常见稳定币，同时支持合法自定义币种码（`[A-Z0-9]{2,8}`）。
 
+use super::currency_table::lookup_meta;
 use super::MoneyError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 use std::str::FromStr;
 
-/// 内置主流币种（面向多国增长与跨境账务，严禁浮点配置）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[allow(clippy::upper_case_acronyms)]
-pub enum Currency {
-    USD,
-    CNY,
-    BRL,
-    INR,
-    PHP,
-    IDR,
-    AED,
-    EUR,
-    GBP,
-    JPY,
-    KRW,
-    SGD,
-    HKD,
-    THB,
-    VND,
-    USDT,
+const MIN_CODE_LEN: usize = 2;
+const MAX_CODE_LEN: usize = 8;
+const DEFAULT_CUSTOM_DECIMALS: u8 = 2;
+
+/// 币种标识（值拷贝、零堆分配）：内置全量活跃 ISO 4217 币种与常见稳定币，并支持 2–8 位合法自定义币种码。
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Currency {
+    code: [u8; MAX_CODE_LEN],
+    len: u8,
 }
 
 impl Currency {
-    /// 全部内置币种列表。
-    pub const ALL: [Currency; 16] = [
-        Currency::USD,
-        Currency::CNY,
-        Currency::BRL,
-        Currency::INR,
-        Currency::PHP,
-        Currency::IDR,
-        Currency::AED,
-        Currency::EUR,
-        Currency::GBP,
-        Currency::JPY,
-        Currency::KRW,
-        Currency::SGD,
-        Currency::HKD,
-        Currency::THB,
-        Currency::VND,
-        Currency::USDT,
-    ];
-
-    /// 标准币种代码（大写 ISO 4217 或稳定币代码）。
-    pub const fn code(self) -> &'static str {
-        match self {
-            Self::USD => "USD",
-            Self::CNY => "CNY",
-            Self::BRL => "BRL",
-            Self::INR => "INR",
-            Self::PHP => "PHP",
-            Self::IDR => "IDR",
-            Self::AED => "AED",
-            Self::EUR => "EUR",
-            Self::GBP => "GBP",
-            Self::JPY => "JPY",
-            Self::KRW => "KRW",
-            Self::SGD => "SGD",
-            Self::HKD => "HKD",
-            Self::THB => "THB",
-            Self::VND => "VND",
-            Self::USDT => "USDT",
+    pub(super) const fn from_const(code: &str) -> Self {
+        let bytes = code.as_bytes();
+        assert!(
+            bytes.len() >= MIN_CODE_LEN && bytes.len() <= MAX_CODE_LEN,
+            "currency code length must be between 2 and 8"
+        );
+        let mut buf = [0u8; MAX_CODE_LEN];
+        let mut idx = 0;
+        while idx < bytes.len() {
+            let b = bytes[idx];
+            assert!(
+                b.is_ascii_uppercase() || b.is_ascii_digit(),
+                "currency code must be uppercase ASCII alphanumeric"
+            );
+            buf[idx] = b;
+            idx += 1;
+        }
+        Self {
+            code: buf,
+            len: bytes.len() as u8,
         }
     }
 
-    /// 展示用货币符号。
-    pub const fn symbol(self) -> &'static str {
-        match self {
-            Self::USD => "$",
-            Self::CNY => "¥",
-            Self::BRL => "R$",
-            Self::INR => "₹",
-            Self::PHP => "₱",
-            Self::IDR => "Rp",
-            Self::AED => "AED ",
-            Self::EUR => "€",
-            Self::GBP => "£",
-            Self::JPY => "¥",
-            Self::KRW => "₩",
-            Self::SGD => "S$",
-            Self::HKD => "HK$",
-            Self::THB => "฿",
-            Self::VND => "₫",
-            Self::USDT => "USDT",
+    /// 标准化大写币种代码（ISO 4217、稳定币或 2–8 位自定义代码）。
+    pub const fn code(&self) -> &str {
+        let slice = self.code.split_at(self.len as usize).0;
+        match std::str::from_utf8(slice) {
+            Ok(text) => text,
+            Err(_) => unreachable!(),
         }
     }
 
-    /// 最小货币单位对应的小数位数（0 位或 2 位）。
-    pub const fn decimals(self) -> u8 {
-        match self {
-            Self::JPY | Self::KRW | Self::VND => 0,
-            Self::USD
-            | Self::CNY
-            | Self::BRL
-            | Self::INR
-            | Self::PHP
-            | Self::IDR
-            | Self::AED
-            | Self::EUR
-            | Self::GBP
-            | Self::SGD
-            | Self::HKD
-            | Self::THB
-            | Self::USDT => 2,
+    /// 展示用货币符号；无专属符号或自定义币种时返回币种代码本身。
+    pub fn symbol(&self) -> &str {
+        match lookup_meta(self.code()) {
+            Some(meta) if !meta.symbol.is_empty() => meta.symbol,
+            _ => self.code(),
         }
     }
 
-    /// 符号是否习惯放在数字之后（例如 `1,234.56 USDT`）。
-    pub const fn is_symbol_suffix(self) -> bool {
-        matches!(self, Self::USDT)
+    /// 最小货币单位对应的小数位数（标准币种为 0、2 或 3 位，自定义币种默认 2 位）。
+    pub fn decimals(&self) -> u8 {
+        lookup_meta(self.code()).map_or(DEFAULT_CUSTOM_DECIMALS, |meta| meta.decimals)
     }
 
-    /// 按币种代码查找（忽略前后空白与大小写）。
+    /// 符号是否习惯放在数字之后（例如 `1,234.56 USDT`、`1,234.56 USDC`）。
+    pub fn is_symbol_suffix(&self) -> bool {
+        lookup_meta(self.code()).is_some_and(|meta| meta.suffix)
+    }
+
+    /// 是否为内置标准币种（ISO 4217 活跃币种或内置稳定币）。
+    pub fn is_builtin(&self) -> bool {
+        lookup_meta(self.code()).is_some()
+    }
+
+    /// 内置币种是否配置了专属符号；返回 `false` 时格式化默认采用 `<code> <amount>` 前缀。
+    pub(crate) fn has_distinct_symbol(&self) -> bool {
+        lookup_meta(self.code()).is_some_and(|meta| !meta.symbol.is_empty())
+    }
+
+    /// 按内置标准币种表查找（忽略前后空格与大小写）；未命中内置表返回 `UnknownCurrency`。
     pub fn from_code(code: &str) -> Result<Self, MoneyError> {
-        let trimmed = code.trim();
-        if trimmed.eq_ignore_ascii_case("USD") {
-            return Ok(Self::USD);
+        let trimmed = code.trim_matches(' ');
+        let Some(candidate) = normalize_code(trimmed) else {
+            return Err(MoneyError::UnknownCurrency {
+                code: trimmed.to_owned(),
+            });
+        };
+        if lookup_meta(candidate.code()).is_some() {
+            Ok(candidate)
+        } else {
+            Err(MoneyError::UnknownCurrency {
+                code: trimmed.to_owned(),
+            })
         }
-        if trimmed.eq_ignore_ascii_case("CNY") {
-            return Ok(Self::CNY);
-        }
-        if trimmed.eq_ignore_ascii_case("BRL") {
-            return Ok(Self::BRL);
-        }
-        if trimmed.eq_ignore_ascii_case("INR") {
-            return Ok(Self::INR);
-        }
-        if trimmed.eq_ignore_ascii_case("PHP") {
-            return Ok(Self::PHP);
-        }
-        if trimmed.eq_ignore_ascii_case("IDR") {
-            return Ok(Self::IDR);
-        }
-        if trimmed.eq_ignore_ascii_case("AED") {
-            return Ok(Self::AED);
-        }
-        if trimmed.eq_ignore_ascii_case("EUR") {
-            return Ok(Self::EUR);
-        }
-        if trimmed.eq_ignore_ascii_case("GBP") {
-            return Ok(Self::GBP);
-        }
-        if trimmed.eq_ignore_ascii_case("JPY") {
-            return Ok(Self::JPY);
-        }
-        if trimmed.eq_ignore_ascii_case("KRW") {
-            return Ok(Self::KRW);
-        }
-        if trimmed.eq_ignore_ascii_case("SGD") {
-            return Ok(Self::SGD);
-        }
-        if trimmed.eq_ignore_ascii_case("HKD") {
-            return Ok(Self::HKD);
-        }
-        if trimmed.eq_ignore_ascii_case("THB") {
-            return Ok(Self::THB);
-        }
-        if trimmed.eq_ignore_ascii_case("VND") {
-            return Ok(Self::VND);
-        }
-        if trimmed.eq_ignore_ascii_case("USDT") {
-            return Ok(Self::USDT);
-        }
-        Err(MoneyError::UnknownCurrency {
+    }
+
+    /// 构造合法自定义币种（忽略前后空格并转大写，严格校验 `[A-Z0-9]{2,8}`）；若命中内置表则自动具备标准元数据。
+    pub fn custom(code: &str) -> Result<Self, MoneyError> {
+        let trimmed = code.trim_matches(' ');
+        normalize_code(trimmed).ok_or_else(|| MoneyError::InvalidCurrencyCode {
             code: trimmed.to_owned(),
         })
+    }
+
+    /// 解析内置标准币种或合法自定义币种码（`[A-Z0-9]{2,8}`），拒绝空白、超长与 XSS 等非法字符。
+    pub fn from_code_or_custom(code: &str) -> Result<Self, MoneyError> {
+        Self::custom(code)
+    }
+}
+
+fn normalize_code(trimmed: &str) -> Option<Currency> {
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < MIN_CODE_LEN || bytes.len() > MAX_CODE_LEN {
+        return None;
+    }
+    let mut buf = [0u8; MAX_CODE_LEN];
+    for (idx, &byte) in bytes.iter().enumerate() {
+        if !byte.is_ascii_alphanumeric() {
+            return None;
+        }
+        buf[idx] = byte.to_ascii_uppercase();
+    }
+    Some(Currency {
+        code: buf,
+        len: bytes.len() as u8,
+    })
+}
+
+impl fmt::Debug for Currency {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("Currency").field(&self.code()).finish()
     }
 }
 
@@ -184,7 +143,7 @@ impl FromStr for Currency {
     type Err = MoneyError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::from_code(s)
+        Self::from_code_or_custom(s)
     }
 }
 
@@ -197,6 +156,6 @@ impl Serialize for Currency {
 impl<'de> Deserialize<'de> for Currency {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(deserializer)?;
-        Self::from_code(&raw).map_err(serde::de::Error::custom)
+        Self::from_code_or_custom(&raw).map_err(serde::de::Error::custom)
     }
 }

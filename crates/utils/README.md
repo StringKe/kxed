@@ -32,7 +32,7 @@ assert_eq!(utc_day_range_secs(86_400 + 123), (86_400, 172_800));
 | `crypto` | `crypto` + `crypto-pq` + `crypto-rsa` / `utils-crypto` + `utils-crypto-pq` + `utils-crypto-rsa` | 安全随机、常量时间比对、BLAKE3/SHA-256/384/512/HMAC/HKDF、AES-128/256-GCM、(X)ChaCha20-Poly1305、`LaravelCrypt`、Python `Fernet`、遗留 `legacy_` SHA-1/MD5、纯 Rust FIPS 203/204（ML-KEM-768、ML-DSA-65、`pq_seal`/`pq_open`）与传统 RSA（>= 2048 位） |
 | `time` | 默认 | 复用 `kxed-duration` 的时长编解码、UTC 日边界、时间分桶对齐、`BucketIter` 刻度序列与事件时钟纠偏 |
 | `id` | 默认 + `id` / `utils-id` | 默认内置无锁 64 位时间有序数字 ID（`SnowflakeId`、`SnowflakeGenerator`、`SnowflakeConfig`、`next_id`/`next_id_i64`/`init_node_id`、按毫秒区间直查主键 `min_for_timestamp_ms`/`max_for_timestamp_ms`、防 JS 53 位精度丢失 `serde_string`/`serde_opt_string`）；开启 `id` feature 额外提供传统互操作兼容（UUIDv7、ULID、随机短码、Canonical JSON 指纹） |
-| `money` | 默认 | 零 `f64` 多币种整数金额体系（`Money`、`Currency`、`MoneyError`，另经 `kxed::money::*` 顶层导出）：内置 16 种主流币种、纯按位十进制解析、千分位格式化、同币种 checked 算术与 `i128` 安全汇总 |
+| `money` | 默认 | 零 `f64` 多币种整数金额体系（`Money`、`Currency`、`MoneyError`，另经 `kxed::money::*` 顶层导出）：完整内置活跃 ISO 4217 标准币种（0/2/3 位小数）与常见稳定币（`USDT`/`USDC`），并支持合法自定义币种码（`Currency::custom` / `from_code_or_custom`，`[A-Z0-9]{2,8}`，无专属符号保留 `<code> <amount>` 前缀），提供纯按位十进制解析、千分位格式化、同币种 checked 算术与 `i128` 安全汇总 |
 | `text` | 默认 | NFKC 规范化、Slug、UTF-8 字符边界截断、电子表格公式防注入、敏感字段脱敏与 URL / Host 规范化 |
 | `algo` | 默认 + `algo-graph` / `utils-algo-graph` | 数量与字节分批、键值映射确定性 Diff、HRW 一致性哈希、稳定分桶、有界 LRU 微缓存、并查集与 DAG 拓扑排序 |
 | `retry` | 默认 | 指数退避 + Full / Equal Jitter 纯函数计算、令牌桶纯状态机、错误可重试分类 trait |

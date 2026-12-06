@@ -1,6 +1,8 @@
 //! 工业级多币种整数金额体系：全程以最小货币单位（`i64`）存储、解析、计算与格式化，严禁任何 `f64`。
 
 mod currency;
+mod currency_consts;
+mod currency_table;
 mod format;
 mod parse;
 #[cfg(test)]
@@ -28,8 +30,10 @@ pub enum MoneyError {
     Overflow,
     /// 跨币种算术操作被拒绝。
     CurrencyMismatch { left: Currency, right: Currency },
-    /// 未识别的币种代码。
+    /// 未识别的内置标准币种代码。
     UnknownCurrency { code: String },
+    /// 币种代码格式非法（仅允许 2–8 位 ASCII 字母或数字）。
+    InvalidCurrencyCode { code: String },
 }
 
 impl fmt::Display for MoneyError {
@@ -47,6 +51,7 @@ impl fmt::Display for MoneyError {
                 write!(f, "currency mismatch: {} vs {}", left.code(), right.code())
             }
             Self::UnknownCurrency { code } => write!(f, "unknown currency code: {code}"),
+            Self::InvalidCurrencyCode { code } => write!(f, "invalid currency code: {code}"),
         }
     }
 }

@@ -37,7 +37,7 @@ impl MoneyColumn {
         self
     }
 
-    /// 动态读取同行记录中的币种代码字段（如 `"currency"`），经 `Currency::from_code` 安全解析。
+    /// 动态读取同行记录中的币种代码字段（如 `"currency"`），经 `Currency::from_code_or_custom` 安全解析。
     pub fn currency_field(self, field_name: impl Into<String>) -> Self {
         self.display
             .write()
