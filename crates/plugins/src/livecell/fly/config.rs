@@ -2,6 +2,7 @@ use super::sso::FlySsoConfig;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use kxed_livecell::fly::account::Tenancy;
+use kxed_livecell::fly::{TimezoneConfig, TimezoneError, TimezoneSwitcher, ViewerTimezone};
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -186,5 +187,121 @@ fn invalid(message: &str) -> ConfigError {
     ConfigError::Section {
         namespace: FlyAccountConfig::NAMESPACE,
         message: message.to_string(),
+    }
+}
+
+/// `[fly]` 面板通用配置段：声明全站默认业务展示时区与顶栏置顶时区列表。
+/// 经 `FlyAccountPlugin` 启动后注入 `FlyAccounts`，由 `Panel::new(..., accounts)` 自动继承。
+#[derive(Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct FlyConfig {
+    /// 全局默认业务展示时区（合法 IANA 标识或旧别名，如 `"Asia/Shanghai"`；省略时默认 `"UTC"`）。
+    #[serde(default)]
+    pub default_timezone: Option<String>,
+    /// 顶栏时区切换器置顶展示的 IANA 时区列表（支持旧别名自动归一化；为空时沿用内置置顶列表）。
+    #[serde(default)]
+    pub pinned_timezones: Vec<String>,
+    /// `[fly.accounts]` 子段由 [`FlyAccountConfig`] 独立校验，这里只接住子树且不在 `Debug` 中打印。
+    #[serde(default, rename = "accounts")]
+    _accounts: Value,
+}
+
+impl std::fmt::Debug for FlyConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("FlyConfig")
+            .field("default_timezone", &self.default_timezone)
+            .field("pinned_timezones", &self.pinned_timezones)
+            .finish_non_exhaustive()
+    }
+}
+
+impl FlyConfig {
+    /// 是否显式配置了默认时区或置顶时区列表。
+    pub fn has_timezone_config(&self) -> bool {
+        self.default_timezone.is_some() || !self.pinned_timezones.is_empty()
+    }
+
+    /// 投影为 `kxed-livecell` 可直接消费的 [`TimezoneConfig`]。
+    pub fn timezone_config(&self) -> TimezoneConfig {
+        let mut config = TimezoneConfig::new().pinned_timezones(self.pinned_timezones.clone());
+        if let Some(default_tz) = &self.default_timezone {
+            config = config.default_timezone(default_tz.clone());
+        }
+        config
+    }
+
+    /// 校验并归一化后的默认展示时区（未配置时返回 `UTC`）。
+    pub fn normalized_default_timezone(&self) -> Result<ViewerTimezone, TimezoneError> {
+        match self.default_timezone.as_deref() {
+            Some(raw) => ViewerTimezone::new(raw),
+            None => Ok(ViewerTimezone::utc()),
+        }
+    }
+
+    /// 按 `[fly]` 配置构造 [`TimezoneSwitcher`]。
+    pub fn timezone_switcher(&self) -> Result<TimezoneSwitcher, TimezoneError> {
+        TimezoneSwitcher::from_config(self)
+    }
+}
+
+impl From<&FlyConfig> for TimezoneConfig {
+    fn from(config: &FlyConfig) -> Self {
+        config.timezone_config()
+    }
+}
+
+impl From<FlyConfig> for TimezoneConfig {
+    fn from(config: FlyConfig) -> Self {
+        let mut out = TimezoneConfig::new().pinned_timezones(config.pinned_timezones);
+        if let Some(default_tz) = config.default_timezone {
+            out = out.default_timezone(default_tz);
+        }
+        out
+    }
+}
+
+#[cfg(not(feature = "livecell-fly-seaorm"))]
+kxed_core::config_section!(
+    FlyConfig,
+    owners = [
+        crate::livecell::LivecellPlugin,
+        crate::livecell::FlyAccountPlugin
+    ]
+);
+#[cfg(feature = "livecell-fly-seaorm")]
+kxed_core::config_section!(
+    FlyConfig,
+    owners = [
+        crate::livecell::LivecellPlugin,
+        crate::livecell::FlyAccountPlugin,
+        crate::livecell::FlyDatabaseAccountPlugin
+    ]
+);
+
+impl ConfigSection for FlyConfig {
+    const NAMESPACE: &'static str = "fly";
+
+    fn defaults() -> Value {
+        json!({
+            "pinned_timezones": []
+        })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if let Some(raw) = &self.default_timezone {
+            ViewerTimezone::normalize_iana(raw).map_err(|err| ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: format!("default_timezone: {err}"),
+            })?;
+        }
+        for raw in &self.pinned_timezones {
+            ViewerTimezone::normalize_iana(raw).map_err(|err| ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: format!("pinned_timezones: {err}"),
+            })?;
+        }
+        Ok(())
     }
 }

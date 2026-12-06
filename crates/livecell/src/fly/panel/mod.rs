@@ -31,8 +31,8 @@ pub use layout::Layout;
 pub use locale::LocaleSwitcher;
 pub use notifications::{PanelNotification, PanelNotificationPage, PanelNotificationSource};
 pub use timezone::{
-    MemoryTimezoneStore, TimezoneError, TimezoneStore, TimezoneSwitcher, UtcRange, ViewerTimezone,
-    ACTION_SET_TIMEZONE, TIMEZONE_COOKIE, TIMEZONE_COOKIE_MAX_AGE,
+    MemoryTimezoneStore, TimezoneConfig, TimezoneError, TimezoneStore, TimezoneSwitcher, UtcRange,
+    ViewerTimezone, ACTION_SET_TIMEZONE, TIMEZONE_COOKIE, TIMEZONE_COOKIE_MAX_AGE,
 };
 pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};
 
@@ -133,6 +133,11 @@ impl Panel {
         let id = id.into();
         let base = crate::fly::ResourceRoutes::new(base).index();
         let default_api_tokens = access.api_tokens();
+        let inherited_timezone_switcher = access.timezone_switcher();
+        let mut defaults = PanelDefaults::new();
+        if let Some(switcher) = &inherited_timezone_switcher {
+            defaults = defaults.timezone(switcher.current_default_timezone().as_str());
+        }
         Self {
             navigation_timeout: NAVIGATION_DECISION_TIMEOUT,
             shared: Shared {
@@ -147,9 +152,9 @@ impl Panel {
                 entries: Vec::new(),
                 groups: Vec::new(),
                 clusters: Vec::new(),
-                defaults: PanelDefaults::new(),
+                defaults,
                 locale_switcher: None,
-                timezone_switcher: None,
+                timezone_switcher: inherited_timezone_switcher,
                 layout: Layout::side(),
                 deadlines: Deadlines {
                     navigation: NAVIGATION_DECISION_TIMEOUT,

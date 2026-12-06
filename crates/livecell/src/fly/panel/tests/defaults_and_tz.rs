@@ -201,3 +201,130 @@ async fn panel_propagates_defaults_and_persists_topbar_timezone_switch() {
         query_hit.html()
     );
 }
+
+#[test]
+fn timezone_switcher_from_config_normalizes_aliases_and_deduplicates() {
+    use crate::fly::panel::TimezoneConfig;
+
+    let default_switcher =
+        TimezoneSwitcher::from_config(TimezoneConfig::default()).expect("default config");
+    assert_eq!(default_switcher.current_default_timezone().as_str(), "UTC");
+    assert!(default_switcher
+        .current_options()
+        .iter()
+        .any(|opt| opt.iana() == "UTC" && opt.is_pinned()));
+
+    let custom = TimezoneSwitcher::from_config(
+        TimezoneConfig::new()
+            .default_timezone("PRC")
+            .pinned_timezones(["Asia/Calcutta", "PRC", "Asia/Shanghai", "GMT", "US/Eastern"]),
+    )
+    .expect("alias config");
+    assert_eq!(custom.current_default_timezone().as_str(), "Asia/Shanghai");
+
+    let pinned: Vec<&str> = custom
+        .current_options()
+        .iter()
+        .filter(|opt| opt.is_pinned())
+        .map(|opt| opt.iana())
+        .collect();
+    assert_eq!(
+        pinned,
+        vec!["Asia/Kolkata", "Asia/Shanghai", "UTC", "America/New_York"]
+    );
+
+    // 默认时区不在 pinned_timezones 中时也自动纳入置顶候选，确保可切回。
+    let auto_pin_default = TimezoneSwitcher::from_config(
+        TimezoneConfig::new()
+            .default_timezone("Asia/Singapore")
+            .pinned_timezones(["UTC"]),
+    )
+    .expect("auto pin default");
+    assert_eq!(
+        auto_pin_default.current_default_timezone().as_str(),
+        "Asia/Singapore"
+    );
+    assert!(auto_pin_default
+        .current_options()
+        .iter()
+        .any(|opt| opt.iana() == "Asia/Singapore" && opt.is_pinned()));
+
+    // 非法 IANA 标识在 default_timezone 与 pinned_timezones 中均被拒绝。
+    assert!(
+        TimezoneSwitcher::from_config(TimezoneConfig::new().default_timezone("Mars/Olympus"))
+            .is_err()
+    );
+    assert!(TimezoneSwitcher::from_config(
+        TimezoneConfig::new().pinned_timezones(["UTC", "Invalid/Zone"])
+    )
+    .is_err());
+}
+
+#[tokio::test]
+async fn panel_inherits_timezone_switcher_from_access_and_allows_override() {
+    use crate::fly::panel::{PanelAccess, TimezoneConfig};
+
+    struct ConfiguredAccess(TimezoneSwitcher);
+
+    impl PanelAccess for ConfiguredAccess {
+        async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+            Ok(true)
+        }
+
+        fn timezone_switcher(&self) -> Option<TimezoneSwitcher> {
+            Some(self.0.clone())
+        }
+    }
+
+    let inherited = TimezoneSwitcher::from_config(
+        TimezoneConfig::new()
+            .default_timezone("PRC")
+            .pinned_timezones(["PRC", "UTC"]),
+    )
+    .expect("switcher");
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/admin", Arc::new(ConfiguredAccess(inherited)))
+        .page("/probe", "Probe", ContextProbe::default)
+        .register(&runtime)
+        .expect("register inherited panel");
+
+    let page = runtime
+        .test("/admin/probe", Viewer::authenticated("alice"))
+        .await
+        .expect("mount inherited panel");
+    let html = page.html();
+    assert!(
+        html.contains("mount-tz=Asia/Shanghai render-tz=Asia/Shanghai"),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-kxed-timezone=\"Asia/Shanghai\""),
+        "{html}"
+    );
+
+    // 显式调用 Panel::timezone_switcher 覆盖继承配置。
+    let override_runtime = LivecellRuntime::default();
+    let base =
+        TimezoneSwitcher::from_config(TimezoneConfig::new().default_timezone("Asia/Shanghai"))
+            .expect("base switcher");
+    let explicit =
+        TimezoneSwitcher::from_config(TimezoneConfig::new().default_timezone("Asia/Tokyo"))
+            .expect("explicit switcher");
+    Panel::new("admin", "/admin", Arc::new(ConfiguredAccess(base)))
+        .timezone_switcher(explicit)
+        .page("/probe", "Probe", ContextProbe::default)
+        .register(&override_runtime)
+        .expect("register override panel");
+
+    let overridden = override_runtime
+        .test("/admin/probe", Viewer::authenticated("alice"))
+        .await
+        .expect("mount override panel");
+    assert!(
+        overridden
+            .html()
+            .contains("mount-tz=Asia/Tokyo render-tz=Asia/Tokyo"),
+        "{}",
+        overridden.html()
+    );
+}

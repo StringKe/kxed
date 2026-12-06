@@ -62,6 +62,13 @@ impl FlyPanels {
     pub fn ctx(&self) -> &AppCtx {
         &self.ctx
     }
+
+    /// 返回按 `[fly]` 配置构造的业务时区切换器（未显式配置时退回默认切换器）。
+    pub fn timezone_switcher(&self) -> kxed_livecell::fly::TimezoneSwitcher {
+        self.accounts
+            .configured_timezone_switcher()
+            .unwrap_or_default()
+    }
 }
 
 impl FlyAccountPlugin {

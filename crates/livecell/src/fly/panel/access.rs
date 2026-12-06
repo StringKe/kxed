@@ -110,6 +110,11 @@ pub trait PanelAccess: Send + Sync + 'static {
     fn accessible_apps(&self, _viewer: &Viewer) -> impl Future<Output = Vec<AppLink>> + Send {
         std::future::ready(Vec::new())
     }
+
+    /// 返回由宿主 `[fly]` 配置自动继承的业务时区切换器；缺省为 `None`，可由 `Panel::timezone_switcher` 显式覆盖。
+    fn timezone_switcher(&self) -> Option<crate::fly::panel::TimezoneSwitcher> {
+        None
+    }
 }
 
 /// Panel 以 `Arc<dyn>` 持有裁决者，而返回 `impl Future` 的 trait 不能做成 trait object，经这一层装箱。

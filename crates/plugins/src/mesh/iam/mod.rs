@@ -8,6 +8,9 @@ pub mod fly;
 pub mod hub;
 mod hub_broadcast;
 pub(crate) mod hub_mount;
+pub mod policy;
+#[cfg(test)]
+mod policy_tests;
 mod role_types;
 pub mod spoke;
 pub mod store;
@@ -39,6 +42,7 @@ pub use fly::{
     BroadcastCheck, IamAppsResource, IamRolesResource, IamUserOption, IamUserRolesResource,
 };
 pub use hub::MeshIamHub;
+pub use policy::{QuadAction, QuadPolicy};
 pub use spoke::MeshIamSpoke;
 #[cfg(feature = "mesh-iam-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "mesh-iam-sql")))]

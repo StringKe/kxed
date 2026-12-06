@@ -4,10 +4,12 @@ mod alias;
 mod calc;
 #[cfg(test)]
 mod calc_tests;
+mod config;
 mod rollup;
 mod switcher;
 
 pub use calc::UtcRange;
+pub use config::TimezoneConfig;
 pub use switcher::{MemoryTimezoneStore, TimezoneStore, TimezoneSwitcher};
 
 use super::defaults::PanelDefaults;

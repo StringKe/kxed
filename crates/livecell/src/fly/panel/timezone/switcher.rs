@@ -172,6 +172,10 @@ impl TimezoneSwitcher {
         &self.options
     }
 
+    pub fn current_default_timezone(&self) -> &ViewerTimezone {
+        &self.default_timezone
+    }
+
     pub(in crate::fly::panel) async fn resolve(
         &self,
         viewer: &Viewer,

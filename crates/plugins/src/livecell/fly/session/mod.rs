@@ -1,4 +1,4 @@
-use super::{FlyAccountConfig, FlyAdmin, FlySsoConfig};
+use super::{FlyAccountConfig, FlyAdmin, FlyConfig, FlySsoConfig};
 use crate::auth::{
     AuthError, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession, UnavailableCause,
 };
@@ -36,6 +36,7 @@ pub(in crate::livecell::fly) const SSO_NEXT_KEY: &str = "fly.sso.next";
 pub(in crate::livecell::fly) struct Installed {
     pub auth: Arc<AuthSessions>,
     pub config: Arc<FlyAccountConfig>,
+    pub fly_config: Arc<FlyConfig>,
     pub tenancy: Tenancy,
     pub sso: FlySsoConfig,
     pub stateless_sso: Option<Arc<super::sso_stateless::StatelessSsoRuntime>>,

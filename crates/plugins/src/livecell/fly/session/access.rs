@@ -155,9 +155,27 @@ impl PanelAccess for FlyAccounts {
     async fn accessible_apps(&self, viewer: &Viewer) -> Vec<AppLink> {
         self.mesh_accessible_apps(viewer).await
     }
+
+    fn timezone_switcher(&self) -> Option<kxed_livecell::fly::TimezoneSwitcher> {
+        self.configured_timezone_switcher()
+    }
 }
 
 impl FlyAccounts {
+    /// 读取已生效的 `[fly]` 配置段（插件未启动时返回 `None`）。
+    pub fn fly_config(&self) -> Option<std::sync::Arc<super::FlyConfig>> {
+        self.installed()
+            .ok()
+            .map(|installed| installed.fly_config.clone())
+    }
+
+    /// 按 `[fly]` 配置构造时区切换器；仅在配置了 `default_timezone` 或 `pinned_timezones` 时返回 `Some`。
+    pub fn configured_timezone_switcher(&self) -> Option<kxed_livecell::fly::TimezoneSwitcher> {
+        let cfg = self.fly_config()?;
+        cfg.has_timezone_config()
+            .then(|| cfg.timezone_switcher().ok())
+            .flatten()
+    }
     async fn allows_mesh_iam_spoke(&self, viewer: &Viewer) -> Result<bool, String> {
         #[cfg(feature = "mesh-iam")]
         {

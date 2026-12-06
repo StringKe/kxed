@@ -606,6 +606,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `auth.stateful.*` | `KXED__AUTH__STATEFUL__*` | 有状态 Token 与登录会话的有效期、闲置超时及容量设置，完整列表见 [认证配置](../crates/plugins/docs/AUTH.md#配置) |
 | `auth.stateful.remember_lifetime` | `KXED__AUTH__STATEFUL__REMEMBER_LIFETIME` | `30d`，范围 `session_lifetime..=365d`；勾选「记住我」时的登录会话有效期（期间免除闲置超时） |
 | `auth.password.hash_memory_kib`、`auth.password.hash_iterations`、`auth.password.hash_parallelism` | `KXED__AUTH__PASSWORD__HASH_MEMORY_KIB` 等 | `19456`、`2`、`1`；Argon2id 密码哈希计算参数，不得超过对应的 `auth.password.max_*` |
+| `fly.default_timezone` | `KXED__FLY__DEFAULT_TIMEZONE` | 可选（默认 `"UTC"`）；Fly 面板默认业务展示时区，启动时校验内置 IANA tzdb 并自动归一化旧别名（如 `PRC` -> `Asia/Shanghai`），经 `FlyAccountPlugin` 自动继承给 `Panel` |
+| `fly.pinned_timezones` | `KXED__FLY__PINNED_TIMEZONES` | `[]`；Fly 顶栏时区切换器置顶展示的 IANA 时区列表（逐项校验并自动归一化去重），配置后由 `TimezoneSwitcher::from_config` 与 `Panel` 自动继承 |
 | `fly.accounts.totp_key` | `KXED__FLY__ACCOUNTS__TOTP_KEY` | 可选（64 位十六进制，即 32 字节）；`FlyAccountPlugin::seaorm` 加密两步验证密钥用，省略时从 `app.key` 自动派生 |
 | `fly.accounts.previous_totp_keys` | `KXED__FLY__ACCOUNTS__PREVIOUS_TOTP_KEYS` | `[]`；显式 `totp_key` 轮换前的旧密钥列表（详见 [Fly 账户运维命令](../crates/livecell/docs/FLY.md#账户运维命令)） |
 | `fly.accounts.totp_issuer` | `KXED__FLY__ACCOUNTS__TOTP_ISSUER` | `kxed`；手机验证器 App 扫码后展示的服务名称 |

@@ -147,6 +147,12 @@ impl AppManifest {
         self
     }
 
+    /// 直接合并一份 [`crate::mesh::iam::QuadPolicy`] 声明的全部权限字典项。
+    #[must_use]
+    pub fn with_policy(self, policy: &crate::mesh::iam::QuadPolicy) -> Self {
+        self.with_permissions(policy.permission_specs())
+    }
+
     /// 投影为导航侧栏可展示的 [`AccessibleApp`]。
     pub fn to_accessible_app(&self) -> AccessibleApp {
         AccessibleApp {

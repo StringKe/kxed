@@ -51,7 +51,7 @@ pub use audit::FlyRecordAudit;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use audit_log::SeaOrmAuditLog;
 pub use call_failure::into_resource_error;
-pub use config::{FlyAccountConfig, RequireTotpPolicy};
+pub use config::{FlyAccountConfig, FlyConfig, RequireTotpPolicy};
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
 /// `LivecellPlugin` 在 build 期按生效的 Layout 算出的 head 元素，导入页与账户中心页面据此加载 runtime 与 Alpine。
@@ -238,6 +238,7 @@ impl Plugin for FlyAccountPlugin {
             .check_registration()
             .map_err(PluginError::config)?;
         let config = context.config::<FlyAccountConfig>()?;
+        let fly_config = context.config::<FlyConfig>()?;
         let guards = context.require_state::<AuthGuards>()?;
         let guard = self
             .accounts
@@ -279,6 +280,7 @@ impl Plugin for FlyAccountPlugin {
             auth: sessions,
             tenancy: self.accounts.resolve_tenancy(config.tenancy),
             config: config.clone(),
+            fly_config,
             sso,
             stateless_sso,
             spoke_shared_store,
