@@ -4,6 +4,7 @@ mod badge;
 mod code;
 mod divider;
 mod indicator;
+mod money;
 mod number;
 mod tag;
 #[cfg(test)]
@@ -13,6 +14,7 @@ pub use badge::{Badge, BadgeVariant};
 pub use code::Code;
 pub use divider::{Divider, DividerLabelPosition, DividerOrientation};
 pub use indicator::{Indicator, IndicatorPosition};
+pub(crate) use money::MoneyDisplay;
 pub(crate) use number::{
     currency_text, number_format_builders, viewer_locale_text, NumberFormat, CURRENCY_PRECISION,
 };

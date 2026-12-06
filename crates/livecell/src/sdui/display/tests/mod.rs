@@ -4,6 +4,7 @@ mod badge;
 mod code;
 mod divider;
 mod indicator;
+mod money;
 mod number;
 mod tag;
 

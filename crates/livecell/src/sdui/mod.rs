@@ -116,7 +116,8 @@ pub use fields::{
 pub use fields::{
     Builder, BuilderBlock, BuilderType, Checkbox, CheckboxList, CheckboxOption, CodeEditor,
     CodeSyntax, ColorPicker, DatePicker, DateTimePicker, FilePanelLayout, FileUpload,
-    GridDirection, Hidden, KeyValue, KeyValueEntry, MarkdownButton, MarkdownEditor, NumberInput,
+    GridDirection, Hidden, KeyValue, KeyValueEntry, MarkdownButton, MarkdownEditor, MoneyInput,
+    NumberInput,
     Placeholder, Radio, RadioOption, Repeater, RepeaterColumn, RepeaterItem, RichText,
     RichTextTool, RichTextToolGroup, Select, SelectOption, Slider, TagsInput, TextInput, Textarea,
     TimePicker, Toggle, ToggleButtonOption, ToggleButtons, TreeSelect,
@@ -126,7 +127,8 @@ pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, Segmente
 pub use infolist::DescriptionsLayout;
 pub use infolist::{
     BooleanEntry, CodeEntry, ColorEntry, Entry, EntryAlign, EntryDefault, EntryWeight, IconEntry,
-    ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, NumberEntry, PreparedEntry,
+    ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, MoneyEntry, NumberEntry,
+    PreparedEntry,
     RepeatableEntry, Split, TextEntry, UrlEntry,
 };
 pub use json_view::{render_json, JsonColumn, JsonEntry, JsonView};
@@ -178,7 +180,8 @@ pub use table::{
     selected_keys, BadgeColumn, BooleanColumn, CheckboxColumn, ColorColumn, Column, ColumnAlign,
     ColumnEdit, ColumnFixed, ColumnOption, CustomFilter, DateColumn, DateRangeFilter, FilterOption,
     FilterState, FilterTexts, FiltersLayout, IconColumn, ImageColumn, LightFilter, LoadStatus,
-    MemoryRecords, NumberColumn, PageCursors, PreparedColumn, PreparedFilter, ProcedureRecords,
+    MemoryRecords, MoneyColumn, NumberColumn, PageCursors, PreparedColumn, PreparedFilter,
+    ProcedureRecords,
     ProcedureRecordsExt, ProgressColumn, QueryFilter, RatingColumn, Record, RecordError,
     RecordGroup, RecordLink, RecordLoader, RecordPage, RecordSource, SelectColumn, SelectFilter,
     SharedRecordSource, SortDirection, Table, TableCapabilities, TableColumn, TableDensity,
@@ -193,6 +196,7 @@ pub use tree::{
     conduct, tree_loader, DropPosition, ShowChecked, Tree, TreeCheckState, TreeError, TreeEvent,
     TreeLoader, TreeMove, TreeNode, TreeState, TREE_FIELD_ROOT,
 };
+pub use kxed_utils::money::{Currency, Money, MoneyError};
 pub use value::{cell_text, css_color, is_truthy, truncate};
 pub use widgets::{
     render_widget, svg_number, tick_label, Bounds, BoxplotGroup, ChartKind, ChartRenderer,

@@ -10,9 +10,22 @@
 }
 
 /* 数值与金额列：右对齐由列声明写进 style，这里保证等宽数字与整段不折行。 */
-.kxed-table-number {
+.kxed-table-number,
+.kxed-money-value {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.kxed-money-positive {
+  color: var(--kxed-success-text);
+}
+
+.kxed-money-negative {
+  color: var(--kxed-danger-text);
+}
+
+.kxed-money-zero {
+  color: var(--kxed-muted);
 }
 
 .kxed-table-progress {

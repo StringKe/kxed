@@ -7,6 +7,7 @@ pub mod codec;
 #[cfg_attr(docsrs, doc(cfg(feature = "crypto")))]
 pub mod crypto;
 pub mod id;
+pub mod money;
 pub mod net;
 pub mod redact;
 pub mod retry;

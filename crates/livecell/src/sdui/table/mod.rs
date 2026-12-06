@@ -18,7 +18,7 @@ pub mod wire;
 pub use column::{
     cell_text, column_style, escape_segment, unescape_segment, BadgeColumn, BooleanColumn,
     CheckboxColumn, ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnGroup,
-    ColumnOption, DateColumn, IconColumn, ImageColumn, NumberColumn, PreparedColumn,
+    ColumnOption, DateColumn, IconColumn, ImageColumn, MoneyColumn, NumberColumn, PreparedColumn,
     ProgressColumn, RatingColumn, RecordLink, SelectColumn, TableColumn, TextColumn,
     TextInputColumn, ToggleColumn, EDIT_SEGMENT,
 };

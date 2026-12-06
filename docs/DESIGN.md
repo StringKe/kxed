@@ -49,7 +49,7 @@ flowchart LR
 - core（请求、身份与插件）：`Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`AppErr`、`ArgError`
 - core（配置、密码学与 Webhook）：`ConfigError`、`ReportingError`、`CryptoError`、`SignatureError`、`AppKeyError`、`WebhookScheme`、`WebhookConfigError`、`WebhookSecretError`
 - duration：`Error`
-- utils：`EncodingError`、`DecompressError`、`CipherError`、`TimeError`、`IdError`、`GraphError`、`CidrError`
+- utils：`EncodingError`、`DecompressError`、`CipherError`、`TimeError`、`IdError`、`MoneyError`、`GraphError`、`CidrError`
 - facade：`EmitError`、`DispatchError`、`LoggingError`、`SitemapError` 与 `testing` 的 `TestWsError`
 - resident：`ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`、`ResidentSettingsError`
 - Task（提交与控制）：`TaskSubmitError`、`TaskStatusError`、`ResultReadError`、`TaskControlError`、`QueueControlError`、`MaintenanceError`、`MaintenanceSnapshot`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronTriggerError`、`CronControlError`、`CronLookupError`、`CronReconcileError`

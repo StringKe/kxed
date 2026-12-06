@@ -56,8 +56,8 @@ pub mod tokio;
 pub use kxed_core::garde;
 /// 零运行时依赖的通用纯算法、编解码、时间分桶、文本清洗、网络判定与脱敏工具集；压缩、密码学、RSA、图算法与传统 ID 兼容工具按 `utils-*` feature 开启。
 pub use kxed_utils as utils;
-/// 64 位时间有序数字 ID（[`id::SnowflakeId`]）与防 JS 精度丢失序列化模块，默认可用。
-pub use kxed_utils::id;
+/// 64 位时间有序数字 ID（[`id::SnowflakeId`]）与零 `f64` 多币种整数金额体系（[`money::Money`]），默认可用。
+pub use kxed_utils::{id, money};
 
 pub use api::{AppErr, Result};
 pub use app::builder::App;

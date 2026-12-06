@@ -14,6 +14,7 @@ mod display;
 mod editable;
 mod group;
 mod measure;
+mod money;
 mod number;
 mod prepared;
 #[cfg(test)]
@@ -40,6 +41,7 @@ pub use editable::{
 pub use group::ColumnGroup;
 pub(crate) use group::ColumnGroupMeta;
 pub use measure::{ProgressColumn, RatingColumn};
+pub use money::MoneyColumn;
 pub use number::NumberColumn;
 pub use prepared::{PreparedColumn, RecordLink};
 
