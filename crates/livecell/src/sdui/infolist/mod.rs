@@ -5,6 +5,7 @@ mod builders;
 mod chrome;
 mod code;
 mod component;
+mod date;
 mod decorate;
 mod derived;
 mod descriptions;
@@ -29,6 +30,7 @@ pub use builders::{
 pub use chrome::{Entry, EntryDefault, PreparedEntry};
 pub use code::CodeEntry;
 pub use component::Infolist;
+pub use date::DateEntry;
 pub(crate) use decorate::text_size_style;
 pub use decorate::{EntryAlign, EntryWeight};
 pub use descriptions::DescriptionsLayout;

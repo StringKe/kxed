@@ -16,7 +16,7 @@ exclude = ["assets/runtime.js.map", "browser/**", "docs/**", "e2e/**", "node_mod
 [features]
 default = []
 testing = ["dep:tempfile", "dep:tokio-tungstenite", "futures-util/sink"]
-sdui = ["dep:ammonia", "dep:fluent-syntax", "dep:form_urlencoded", "dep:pulldown-cmark", "dep:regex", "dep:unicase"]
+sdui = ["dep:ammonia", "dep:fluent-syntax", "dep:form_urlencoded", "dep:jiff", "dep:pulldown-cmark", "dep:regex", "dep:unicase"]
 fly = ["sdui", "dep:csv", "dep:data-encoding", "dep:time"]
 fly-seaorm = ["fly", "dep:argon2", "dep:const-hex", "dep:hmac", "dep:metrics", "dep:sea-orm", "dep:sea-orm-migration", "dep:sha1", "dep:sha2", "dep:unicode-normalization"]
 fly-postgres = ["fly-seaorm", "sea-orm/sqlx-postgres", "sea-orm-migration/sqlx-postgres"]
@@ -39,6 +39,7 @@ getrandom = "0.4.3"
 hmac = { version = "0.13.0", optional = true }
 html5ever.workspace = true
 inventory = { workspace = true, default-features = true }
+jiff = { workspace = true, features = ["std", "tzdb-bundle-always"], optional = true }
 kxed-i18n.workspace = true
 kxed-utils.workspace = true
 metrics = { workspace = true, default-features = true, optional = true }
@@ -64,6 +65,7 @@ unicode-normalization = { version = "0.1", optional = true }
 [dev-dependencies]
 kxed-core = { workspace = true, features = ["testing"] }
 metrics-exporter-prometheus.workspace = true
+proptest = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
 
 [[test]]

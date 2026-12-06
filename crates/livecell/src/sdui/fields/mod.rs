@@ -14,7 +14,7 @@ mod markdown;
 mod mask_input;
 mod mentions;
 mod money;
-mod native;
+pub(crate) mod native;
 mod number_input;
 mod pin_input;
 mod placeholder;

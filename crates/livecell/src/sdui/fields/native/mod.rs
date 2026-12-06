@@ -17,6 +17,7 @@ mod temporal;
 #[cfg(test)]
 mod tests;
 mod time_panel;
+pub(crate) mod tz;
 
 pub use color::ColorPicker;
 pub use level::CalendarLevel;

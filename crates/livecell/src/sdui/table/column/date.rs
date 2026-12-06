@@ -1,21 +1,27 @@
-//! 日期列：把日期取值渲染成 `<time>`。schema 层不解析日期也不带区域设置与时区库，人读文本由调用方的闭包给出，机器读值留在 `datetime` 属性里；按查看者时区显示由浏览器 runtime 换算。
+//! 日期列：将 ISO 字符串或 Unix 秒/毫秒整数时间戳渲染成 `<time>`，支持业务时区、相对时间与 hover 完整 UTC 原值。
 
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::sdui::schema::{Closure, ElementKind, IntoClosure};
-use crate::sdui::value::standard_date_time;
-use crate::sdui::{Html, HtmlTime, ToHtml};
+use crate::sdui::temporal::{
+    build_time_element, default_display_text, normalize_temporal_value, split_date,
+    TemporalColumnKind, TimeRenderSpec, TimestampUnit,
+};
+use crate::sdui::Html;
 
-/// 日期列。`format_state_using` 给人读文本，`datetime` 给机器读值；
-/// 两者都不设置时取值原样进 `datetime`，ISO 8601 取值的展示文本改写成 `YYYY-MM-DD HH:mm:ss`。
+/// 日期列。支持 ISO 8601 字符串与 Unix 秒/毫秒整数时间戳；`format_state_using` 覆盖人读文本，`datetime` 覆盖机器读值。
 pub struct DateColumn {
     column: Column,
     text: Option<Closure<String>>,
     datetime: Option<Closure<String>>,
     date_only: bool,
+    calendar_date: bool,
     viewer_time_zone: bool,
+    relative: bool,
+    utc_tooltip: Option<bool>,
+    timestamp_unit: TimestampUnit,
 }
 
 impl DateColumn {
@@ -25,11 +31,15 @@ impl DateColumn {
             text: None,
             datetime: None,
             date_only: false,
+            calendar_date: false,
             viewer_time_zone: false,
+            relative: false,
+            utc_tooltip: None,
+            timestamp_unit: TimestampUnit::Auto,
         }
     }
 
-    /// 按查看者的时区显示：服务端照常写 UTC 文本，浏览器 runtime 把带 `Z` 或时差的 `datetime` 换算成本地时间，不带时区的取值与 JS 未执行时保留 UTC 文本。`format_state_using` 给出的文本是产品自己的写法，不换算。
+    /// 按查看者/业务时区显示：服务端写 UTC 文本与 hover `title`，浏览器 runtime 按 `data-livecell-tz` 或本地时区改写。
     pub fn viewer_time_zone(mut self) -> Self {
         self.viewer_time_zone = true;
         self
@@ -40,21 +50,61 @@ impl DateColumn {
         self.viewer_time_zone()
     }
 
+    /// 显示相对时间（如 `3 minutes ago`），同时在 hover `title` 保留完整 UTC 原值；无 JS 时降级显示 UTC 文本。
+    pub fn relative(mut self) -> Self {
+        self.relative = true;
+        self
+    }
+
+    /// 显式在 `<time>` 上输出 hover `title="YYYY-MM-DD HH:mm:ss UTC"`。
+    pub fn utc_tooltip(mut self) -> Self {
+        self.utc_tooltip = Some(true);
+        self
+    }
+
+    /// 关闭 `<time>` 上的 hover UTC `title` 提示。
+    pub fn without_utc_tooltip(mut self) -> Self {
+        self.utc_tooltip = Some(false);
+        self
+    }
+
+    /// 设置 Unix 整数时间戳的解析精度（默认 `TimestampUnit::Auto`）。
+    pub fn timestamp_unit(mut self, unit: TimestampUnit) -> Self {
+        self.timestamp_unit = unit;
+        self
+    }
+
+    /// 显式按 Unix 秒解析整数时间戳。
+    pub fn unix_secs(self) -> Self {
+        self.timestamp_unit(TimestampUnit::Seconds)
+    }
+
+    /// 显式按 Unix 毫秒解析整数时间戳。
+    pub fn unix_ms(self) -> Self {
+        self.timestamp_unit(TimestampUnit::Milliseconds)
+    }
+
     /// 人读文本。闭包上下文以整条记录为求值根，本地化与时区换算由产品在这里完成。
     pub fn format_state_using(mut self, text: impl IntoClosure<String>) -> Self {
         self.text = Some(text.into_closure());
         self
     }
 
-    /// `datetime` 属性的机器读值，默认是记录原文；与 `TimelineItem::datetime` 同签名。
+    /// `datetime` 属性的机器读值，默认是归一化后的 ISO 原文；与 `TimelineItem::datetime` 同签名。
     pub fn datetime(mut self, datetime: impl IntoClosure<String>) -> Self {
         self.datetime = Some(datetime.into_closure());
         self
     }
 
-    /// 只显示 ISO 8601 取值里的日期部分。它是纯字符串裁剪，不解析日期也不换算时区，因此不含 `T` 的取值原样通过，`datetime` 属性始终保留完整原文。
+    /// 只显示日期部分（`YYYY-MM-DD`），`datetime` 属性始终保留完整时刻。
     pub fn date_only(mut self) -> Self {
         self.date_only = true;
+        self
+    }
+
+    /// 业务日历日模式（如账单日/日结单）：纯 `YYYY-MM-DD`，严禁输出 `data-livecell-tz` 触发前端换算；可与 `business_time_zone()` 联用仅作口径标注。
+    pub fn calendar_date(mut self) -> Self {
+        self.calendar_date = true;
         self
     }
 }
@@ -64,39 +114,61 @@ impl TableColumn for DateColumn {
         &self.column
     }
 
+    fn temporal_kind(&self) -> Option<TemporalColumnKind> {
+        if self.calendar_date {
+            Some(TemporalColumnKind::CalendarDate)
+        } else if self.viewer_time_zone || self.relative {
+            Some(TemporalColumnKind::Instant {
+                date_only: self.date_only,
+                unit: self.timestamp_unit,
+            })
+        } else {
+            None
+        }
+    }
+
     fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
-        let state = cell.state();
-        if state.is_empty() && self.text.is_none() {
+        let raw_state = cell.state();
+        if raw_state.is_empty() && self.text.is_none() {
             return cell.decorated(Html::text(&cell.display_text()));
         }
+        let normalized = if self.calendar_date {
+            split_date(&raw_state).to_owned()
+        } else {
+            normalize_temporal_value(cell.value(), &raw_state, self.timestamp_unit)
+        };
         let raw = match &self.text {
             Some(text) => text.get(cell.ctx()),
-            None if self.date_only => split_date(&state).to_string(),
-            None => standard_date_time(&state),
+            None if self.calendar_date => normalized.clone(),
+            None => default_display_text(&normalized, self.date_only),
         };
         let machine = match &self.datetime {
             Some(datetime) => datetime.get(cell.ctx()),
-            None => state,
+            None => normalized,
         };
-        let localized = self.viewer_time_zone && self.text.is_none() && !machine.is_empty();
-        let mut element = HtmlTime::new();
-        // 空 datetime 属性不是合法的日期串，缺值时只留文本。
-        if !machine.is_empty() {
-            element = element.datetime(machine);
-        }
+        let localized_preview = !self.calendar_date
+            && (self.viewer_time_zone || self.relative)
+            && self.text.is_none()
+            && !machine.is_empty();
+        let display_text = if localized_preview {
+            raw
+        } else {
+            cell.decorated_text(&raw)
+        };
+        let (time, localized) = build_time_element(&TimeRenderSpec {
+            machine: &machine,
+            display_text: &display_text,
+            custom_text: self.text.is_some(),
+            date_only: self.date_only,
+            calendar_date: self.calendar_date,
+            viewer_time_zone: self.viewer_time_zone,
+            relative: self.relative,
+            utc_tooltip: self.utc_tooltip,
+        });
         if !localized {
-            let body = element
-                .child(Html::text(&cell.decorated_text(&raw)))
-                .to_html();
-            return cell.decorated(body);
+            return cell.decorated(time);
         }
         // runtime 改写整个 `<time>` 的文字，前后缀因此放在它外面。
-        let style = if self.date_only { "date" } else { "datetime" };
-        let mut time = element.data("livecell-local-time", style);
-        if let Some(tz) = current_viewer_tz() {
-            time = time.data("livecell-tz", tz);
-        }
-        let time = time.child(Html::text(&raw)).to_html();
         let column = cell.column();
         let affix = |slot: &Option<Closure<String>>| {
             slot.as_ref().map(|text| Html::text(&text.get(cell.ctx())))
@@ -107,26 +179,6 @@ impl TableColumn for DateColumn {
             .chain(affix(&column.suffix));
         cell.decorated(Html::fragment(parts))
     }
-}
-
-/// ISO 8601 的日期与时间以 `T` 分隔。空格分隔的变体同样常见，两个分隔符都认。
-fn split_date(state: &str) -> &str {
-    match state.split_once(['T', ' ']) {
-        Some((date, _)) => date,
-        None => state,
-    }
-}
-
-#[cfg(feature = "fly")]
-fn current_viewer_tz() -> Option<String> {
-    let tz = crate::fly::panel::ViewerTimezone::current();
-    let iana = tz.as_str();
-    (!iana.is_empty()).then(|| iana.to_owned())
-}
-
-#[cfg(not(feature = "fly"))]
-fn current_viewer_tz() -> Option<String> {
-    None
 }
 
 column_builders!(DateColumn);
@@ -211,11 +263,14 @@ mod tz_tests {
             "{initial}"
         );
         assert!(
+            initial.contains("title=\"2026-09-05 11:22:33 UTC\""),
+            "{initial}"
+        );
+        assert!(
             initial.contains("data-livecell-local-time=\"date\""),
             "{initial}"
         );
 
-        // 顶栏切换业务时区后，DateColumn 立即联动更新 data-livecell-tz。
         test.call(ACTION_SET_TIMEZONE, vec![json!("Asia/Shanghai")])
             .await
             .expect("switch timezone");
@@ -224,7 +279,6 @@ mod tz_tests {
             switched.contains("data-livecell-tz=\"Asia/Shanghai\""),
             "{switched}"
         );
-        // 未启用时区或自定义格式化时，对应列不输出 data-livecell-tz。
         let plain_part = switched
             .split("data-case=\"plain\"")
             .nth(1)

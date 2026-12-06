@@ -129,4 +129,36 @@ pub(super) async fn non_audited_columns(db: &DatabaseConnection) {
         grouped.iter().map(group_times).collect::<Vec<_>>(),
         [vec![times[1], times[0]], vec![times[3], times[2]]]
     );
+
+    // DateRangeFilter 下推：2026-01-01T18:00:00Z 在上海属 01-02（02:00 CST），在纽约属 01-01（13:00 EST）
+    let evening_id = store
+        .create(
+            member,
+            &json!({"title": "Evening", "startsAt": "2026-01-01T18:00:00Z"}),
+        )
+        .await
+        .unwrap()
+        .to_string();
+    let range_query = TableQuery::new()
+        .with_filter("startsAt_from", json!("2026-01-02"))
+        .with_filter("startsAt_to", json!("2026-01-02"));
+    let sh = crate::fly::panel::ViewerTimezone::new("Asia/Shanghai").unwrap();
+    let sh_page = crate::fly::panel::timezone::scope_async(sh, store.list(member, &range_query))
+        .await
+        .unwrap();
+    let sh_keys = keys(&sh_page);
+    assert!(sh_keys.contains(&evening_id), "{sh_keys:?}");
+    assert!(sh_keys.contains(&ids[0]), "{sh_keys:?}");
+    assert!(sh_keys.contains(&ids[3]), "{sh_keys:?}");
+    assert!(!sh_keys.contains(&ids[1]), "{sh_keys:?}");
+    assert!(!sh_keys.contains(&ids[2]), "{sh_keys:?}");
+
+    let ny = crate::fly::panel::ViewerTimezone::new("America/New_York").unwrap();
+    let ny_page = crate::fly::panel::timezone::scope_async(ny, store.list(member, &range_query))
+        .await
+        .unwrap();
+    let ny_keys = keys(&ny_page);
+    assert!(!ny_keys.contains(&evening_id), "{ny_keys:?}");
+    assert!(ny_keys.contains(&ids[0]), "{ny_keys:?}");
+    assert!(ny_keys.contains(&ids[3]), "{ny_keys:?}");
 }

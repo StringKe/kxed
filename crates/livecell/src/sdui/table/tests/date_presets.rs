@@ -61,6 +61,40 @@ fn date_range_bounds_expose_half_open_interval_in_display_timezone() {
         bounds.until_exclusive_rfc3339().as_deref(),
         Some("2026-03-08T00:00:00+08:00")
     );
+    assert_eq!(
+        bounds.from_utc_rfc3339().as_deref(),
+        Some("2026-02-28T16:00:00Z")
+    );
+    assert_eq!(
+        bounds.until_exclusive_utc_rfc3339().as_deref(),
+        Some("2026-03-07T16:00:00Z")
+    );
+
+    // IANA 时区精确处理 DST 春跳（纽约 2026-03-08：05:00Z -> 次日 04:00Z）与印度 +05:30
+    let ny_filter = DateRangeFilter::make("created").time_zone("America/New_York");
+    let ny_query = TableQuery::new()
+        .with_filter("created_from", json!("2026-03-08"))
+        .with_filter("created_to", json!("2026-03-08"));
+    let ny_bounds = ny_filter.bounds(&ny_query);
+    assert_eq!(
+        ny_bounds.from_utc_rfc3339().as_deref(),
+        Some("2026-03-08T05:00:00Z")
+    );
+    assert_eq!(
+        ny_bounds.until_exclusive_utc_rfc3339().as_deref(),
+        Some("2026-03-09T04:00:00Z")
+    );
+
+    let ist_filter = DateRangeFilter::make("created").time_zone("Asia/Kolkata");
+    let ist_bounds = ist_filter.bounds(&ny_query);
+    assert_eq!(
+        ist_bounds.from_utc_rfc3339().as_deref(),
+        Some("2026-03-07T18:30:00Z")
+    );
+    assert_eq!(
+        ist_bounds.until_exclusive_utc_rfc3339().as_deref(),
+        Some("2026-03-08T18:30:00Z")
+    );
 }
 
 #[tokio::test]

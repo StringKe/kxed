@@ -139,7 +139,7 @@ impl DashboardWidget for TenantOrders {
 }
 ```
 
-数值与时间展示：`Stat::number` 支持 `u64` 与 `f64`，与表格 `NumberColumn`、详情 `NumberEntry` 一样可通过 `.viewer_locale()` 和 `.currency("USD")` 按页面语言格式化千分位与货币符号。卡片页脚 `<time>` 服务端输出 UTC，浏览器端与 `DateColumn::viewer_time_zone` 共用脚本自动改写为查看者本地时区。
+数值与时间展示：`Stat::number` 支持 `u64` 与 `f64`，与表格 `NumberColumn`、详情 `NumberEntry` 一样可通过 `.viewer_locale()` 和 `.currency("USD")` 格式化。后端 `ViewerTimezone`（基于 `jiff` 内置 tzdb）提供旧 IANA 别名归一化、自然日/周/月 UTC 半开区间 `UtcRange`（含 DST 与 30 分钟/小时 UTC 桶重聚合）、服务端格式化与表单双向换算；`SeaOrmStore` 自动将 `DateRangeFilter` 的 `_from`/`_to` 下推为 UTC 半开区间，CSV/XLSX 导出按 `ViewerTimezone` 格式化 `Instant` 并在表头标注时区，同时保持 `CalendarDate` 为纯 `YYYY-MM-DD`。
 
 ### 卡片状态映射与并发预算
 

@@ -577,7 +577,7 @@ fn feed(source: SharedRecordSource) {
 - 树形行：记录带 `Record::with_children`/`with_lazy_children`（`tree_records` 组装），查询调 `TableQuery::with_tree`；首列按 `tree_indent` 缩进，写 `$table.<表>.expanded` 调 `RecordSource::children`（深度上限 `MAX_DEPTH` = 32）。
 - 树形勾选：`aria-checked="mixed"` 与 `data-livecell-indeterminate` 表达半选，`TableState::check_strictly()` 关联动，`check_state` 返回 `RowCheckState`。
 - 展开行：`expandable(|row| ...)` 接收 `ExpandedRow { ctx, record, detail }`，经 `$table.<表>.details` 调 `RecordSource::detail` 预取详情。
-- 数值与日期列：点分列名支持 `sortable_by`；`NumberColumn` 含 `format_number`、`currency`/`prefix`/`suffix`、`viewer_locale()`；`DateColumn` 含 `viewer_time_zone()`（`data-livecell-local-time`）。
+- 数值与日期列：点分列名支持 `sortable_by`；`NumberColumn` 含 `format_number`、`currency`/`prefix`/`suffix`、`viewer_locale()`；`DateColumn` 与详情 `DateEntry` 区分瞬时时刻（ISO/Unix `TimestampUnit`/`.unix_secs()`/`.unix_ms()`、`viewer_time_zone()`、`relative()`、hover `title`）与纯日历日（`.calendar_date()`，严禁 `data-livecell-tz`）；`DatePicker`/`DateTimePicker` 支持 `.viewer_time_zone()`/`.time_zone(...)` 双向换算；`DateRangeFilter` 支持按 `ViewerTimezone`/IANA 时区换算 UTC 半开区间。
 - 安全与扩展：编号列用 `nowrap()`/`wrap()`，行操作用 `ActionGroup::overflow(2)`；仅 `TextColumn::html` 直出 HTML，链接走 `is_safe_href`。
 - 自定义列：实现 `TableColumn` 并调 `column_builders!`、`column_link_builders!`、`column_edit_builders!`（见 `examples/livecell-foundation` `/users`）。
 

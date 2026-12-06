@@ -1,7 +1,13 @@
 //! `ViewerTimezone` 业务展示时区上下文与 Cookie 编解码。
 
+mod alias;
+mod calc;
+#[cfg(test)]
+mod calc_tests;
+mod rollup;
 mod switcher;
 
+pub use calc::UtcRange;
 pub use switcher::{MemoryTimezoneStore, TimezoneStore, TimezoneSwitcher};
 
 use super::defaults::PanelDefaults;
@@ -54,15 +60,15 @@ pub struct ViewerTimezone {
 }
 
 impl ViewerTimezone {
+    /// 归一化浏览器旧 IANA 别名并校验内置 tzdb 合法性。
+    pub fn normalize_iana(iana: &str) -> Result<String, TimezoneError> {
+        alias::normalize_iana(iana).map(|(canonical, _)| canonical)
+    }
+
     pub fn new(iana: impl Into<String>) -> Result<Self, TimezoneError> {
         let raw = iana.into();
-        let trimmed = raw.trim();
-        if !is_valid_iana(trimmed) {
-            return Err(TimezoneError(raw));
-        }
-        Ok(Self {
-            iana: trimmed.to_owned(),
-        })
+        let canonical = Self::normalize_iana(&raw)?;
+        Ok(Self { iana: canonical })
     }
 
     pub fn utc() -> Self {
@@ -131,15 +137,6 @@ impl fmt::Display for ViewerTimezone {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.iana)
     }
-}
-
-fn is_valid_iana(value: &str) -> bool {
-    if value.is_empty() || value.len() > 64 || value.contains("..") {
-        return false;
-    }
-    value
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_' | b'-' | b'+'))
 }
 
 pub(crate) async fn scope_async<F, R>(timezone: ViewerTimezone, future: F) -> R

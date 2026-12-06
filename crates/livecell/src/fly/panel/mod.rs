@@ -18,7 +18,7 @@ mod routes;
 mod search;
 #[cfg(test)]
 mod tests;
-mod timezone;
+pub(crate) mod timezone;
 mod topbar;
 
 pub use access::{AccountLinks, PanelAccess, NAVIGATION_DECISION_TIMEOUT};
@@ -31,7 +31,7 @@ pub use layout::Layout;
 pub use locale::LocaleSwitcher;
 pub use notifications::{PanelNotification, PanelNotificationPage, PanelNotificationSource};
 pub use timezone::{
-    MemoryTimezoneStore, TimezoneError, TimezoneStore, TimezoneSwitcher, ViewerTimezone,
+    MemoryTimezoneStore, TimezoneError, TimezoneStore, TimezoneSwitcher, UtcRange, ViewerTimezone,
     ACTION_SET_TIMEZONE, TIMEZONE_COOKIE, TIMEZONE_COOKIE_MAX_AGE,
 };
 pub use topbar::{TopbarCtx, MENU_TENANT_LIMIT};

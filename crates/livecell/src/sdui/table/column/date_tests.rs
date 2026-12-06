@@ -66,3 +66,101 @@ fn viewer_time_zone_cells_mark_the_time_for_the_runtime_and_keep_the_utc_fallbac
     );
     assert!(!custom.contains("data-livecell-local-time"), "{custom}");
 }
+
+#[test]
+fn date_column_accepts_unix_seconds_and_millis_and_emits_utc_hover_and_relative() {
+    // 2026-09-05T11:22:33Z == 1788607353s / 1788607353000ms
+    let secs = cell(
+        &DateColumn::make("created_at").viewer_time_zone(),
+        json!({"created_at": 1_788_607_353_i64}),
+    );
+    assert!(
+        secs.contains("datetime=\"2026-09-05T11:22:33Z\""),
+        "{secs}"
+    );
+    assert!(
+        secs.contains("title=\"2026-09-05 11:22:33 UTC\""),
+        "{secs}"
+    );
+    assert!(secs.contains(">2026-09-05 11:22:33 UTC</time>"), "{secs}");
+
+    let millis = cell(
+        &DateColumn::make("created_at").viewer_time_zone(),
+        json!({"created_at": 1_788_607_353_456_i64}),
+    );
+    assert!(
+        millis.contains("datetime=\"2026-09-05T11:22:33.456Z\""),
+        "{millis}"
+    );
+    assert!(
+        millis.contains("title=\"2026-09-05 11:22:33 UTC\""),
+        "{millis}"
+    );
+
+    // 显式毫秒覆盖 1970-1973 早期小数值
+    let early_ms = cell(
+        &DateColumn::make("created_at").unix_ms(),
+        json!({"created_at": 1_500_i64}),
+    );
+    assert!(
+        early_ms.contains("datetime=\"1970-01-01T00:00:01.500Z\""),
+        "{early_ms}"
+    );
+
+    // 1970 之前负秒数与相对时间模式
+    let pre_epoch = cell(
+        &DateColumn::make("created_at").unix_secs().relative(),
+        json!({"created_at": -86_400_i64}),
+    );
+    assert!(
+        pre_epoch.contains("datetime=\"1969-12-31T00:00:00Z\""),
+        "{pre_epoch}"
+    );
+    assert!(
+        pre_epoch.contains("data-livecell-local-time=\"relative\""),
+        "{pre_epoch}"
+    );
+    assert!(
+        pre_epoch.contains("title=\"1969-12-31 00:00:00 UTC\""),
+        "{pre_epoch}"
+    );
+
+    // 纯 4 位年份字符串不被 Auto 误判为 1970 Unix 秒
+    let year_str = cell(
+        &DateColumn::make("created_at"),
+        json!({"created_at": "2026"}),
+    );
+    assert!(
+        year_str.contains("<time datetime=\"2026\">2026</time>"),
+        "{year_str}"
+    );
+
+    // 显式关闭 UTC tooltip 与越界整数安全降级
+    let no_tip = cell(
+        &DateColumn::make("created_at")
+            .viewer_time_zone()
+            .without_utc_tooltip(),
+        json!({"created_at": 1_788_607_353_i64}),
+    );
+    assert!(!no_tip.contains("title="), "{no_tip}");
+
+    let overflow = cell(
+        &DateColumn::make("created_at").unix_secs(),
+        json!({"created_at": i64::MAX}),
+    );
+    assert!(overflow.contains(&i64::MAX.to_string()), "{overflow}");
+}
+
+#[test]
+fn calendar_date_never_emits_browser_timezone_rewrite_attributes() {
+    let html = cell(
+        &DateColumn::make("bill_date")
+            .calendar_date()
+            .business_time_zone(),
+        json!({"bill_date": "2026-09-05"}),
+    );
+    assert!(html.contains("datetime=\"2026-09-05\""), "{html}");
+    assert!(html.contains(">2026-09-05</time>"), "{html}");
+    assert!(!html.contains("data-livecell-local-time"), "{html}");
+    assert!(!html.contains("data-livecell-tz"), "{html}");
+}

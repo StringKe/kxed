@@ -100,6 +100,7 @@ pub struct DateRangeBounds {
     pub until: Option<String>,
     pub until_exclusive: Option<String>,
     pub tz_offset_minutes: i32,
+    pub iana_timezone: Option<String>,
 }
 
 impl DateRangeBounds {
@@ -107,20 +108,91 @@ impl DateRangeBounds {
         self.from.is_none() && self.until.is_none()
     }
 
-    /// 起始闭端在展示时区零点的 RFC 3339 时间戳，例如 `2026-03-01T00:00:00+08:00`。
+    /// 起始闭端在展示时区零点的 RFC 3339 时间戳；声明 IANA 时区时按精确 DST 转 UTC `...Z`。
     #[allow(clippy::wrong_self_convention)]
     pub fn from_rfc3339(&self) -> Option<String> {
+        if let Some(iana) = self.iana_timezone.as_deref() {
+            return self
+                .from
+                .as_deref()
+                .and_then(|ymd| local_date_midnight_utc_iso(iana, ymd));
+        }
         self.from
             .as_deref()
             .map(|ymd| format_midnight_rfc3339(ymd, self.tz_offset_minutes))
     }
 
-    /// 排他上界（`until + 1d`）在展示时区零点的 RFC 3339 时间戳，用于 `WHERE col < until_exclusive`。
+    /// 排他上界（`until + 1d`）在展示时区零点的 RFC 3339 时间戳；声明 IANA 时区时按精确 DST 转 UTC `...Z`。
     pub fn until_exclusive_rfc3339(&self) -> Option<String> {
+        if let Some(iana) = self.iana_timezone.as_deref() {
+            return self
+                .until_exclusive
+                .as_deref()
+                .and_then(|ymd| local_date_midnight_utc_iso(iana, ymd));
+        }
         self.until_exclusive
             .as_deref()
             .map(|ymd| format_midnight_rfc3339(ymd, self.tz_offset_minutes))
     }
+
+    /// 起始闭端换算为标准 UTC RFC 3339（`...Z`），供数据库 UTC 索引范围查询 `WHERE col >= start_utc`。
+    #[allow(clippy::wrong_self_convention)]
+    pub fn from_utc_rfc3339(&self) -> Option<String> {
+        if let Some(iana) = self.iana_timezone.as_deref() {
+            return self
+                .from
+                .as_deref()
+                .and_then(|ymd| local_date_midnight_utc_iso(iana, ymd));
+        }
+        self.from
+            .as_deref()
+            .and_then(|ymd| offset_midnight_utc_iso(ymd, self.tz_offset_minutes))
+    }
+
+    /// 排他上界（`until + 1d`）换算为标准 UTC RFC 3339（`...Z`），供 `WHERE col < end_utc`。
+    pub fn until_exclusive_utc_rfc3339(&self) -> Option<String> {
+        if let Some(iana) = self.iana_timezone.as_deref() {
+            return self
+                .until_exclusive
+                .as_deref()
+                .and_then(|ymd| local_date_midnight_utc_iso(iana, ymd));
+        }
+        self.until_exclusive
+            .as_deref()
+            .and_then(|ymd| offset_midnight_utc_iso(ymd, self.tz_offset_minutes))
+    }
+}
+
+/// 按 `SystemTime` 与 IANA 时区标识计算「今日」公历日期 `(year, month, day)`（精确含 DST）。
+pub(crate) fn today_in_iana(now: SystemTime, iana: &str) -> Option<(i32, u32, u32)> {
+    let secs = match now.duration_since(UNIX_EPOCH) {
+        Ok(d) => d.as_secs() as i64,
+        Err(e) => -(e.duration().as_secs() as i64),
+    };
+    let ts = jiff::Timestamp::from_second(secs).ok()?;
+    let zone = jiff::tz::TimeZoneDatabase::bundled().get(iana).ok()?;
+    let d = zone.to_datetime(ts).date();
+    Some((i32::from(d.year()), u32::from(d.month().unsigned_abs()), u32::from(d.day().unsigned_abs())))
+}
+
+fn local_date_midnight_utc_iso(iana: &str, ymd: &str) -> Option<String> {
+    crate::sdui::fields::native::tz::local_date_to_utc_iso(iana, ymd)
+}
+
+fn offset_midnight_utc_iso(ymd: &str, tz_offset_minutes: i32) -> Option<String> {
+    let (y, m, d) = parse_ymd(ymd)?;
+    let secs = days_from_civil(y, m, d) * 86_400 - i64::from(tz_offset_minutes) * 60;
+    let ts = jiff::Timestamp::from_second(secs).ok()?;
+    let dt = jiff::tz::Offset::UTC.to_datetime(ts);
+    Some(format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        dt.year(),
+        dt.month(),
+        dt.day(),
+        dt.hour(),
+        dt.minute(),
+        dt.second()
+    ))
 }
 
 /// 按 `SystemTime` 与展示时区分钟偏移计算「今日」公历日期 `(year, month, day)`。

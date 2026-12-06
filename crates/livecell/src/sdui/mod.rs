@@ -29,6 +29,7 @@ pub mod resource;
 mod sanitize;
 pub mod schema;
 pub mod table;
+pub(crate) mod temporal;
 pub mod timeline;
 pub mod tree;
 pub mod value;
@@ -126,10 +127,9 @@ pub use fields::{CalendarLevel, DateRange, RangePicker};
 pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};
 pub use infolist::DescriptionsLayout;
 pub use infolist::{
-    BooleanEntry, CodeEntry, ColorEntry, Entry, EntryAlign, EntryDefault, EntryWeight, IconEntry,
-    ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, MoneyEntry, NumberEntry,
-    PreparedEntry,
-    RepeatableEntry, Split, TextEntry, UrlEntry,
+    BooleanEntry, CodeEntry, ColorEntry, DateEntry, Entry, EntryAlign, EntryDefault, EntryWeight,
+    IconEntry, ImageEntry, Infolist, InfolistEntry, KeyValuesEntry, ListEntry, MoneyEntry,
+    NumberEntry, PreparedEntry, RepeatableEntry, Split, TextEntry, UrlEntry,
 };
 pub use json_view::{render_json, JsonColumn, JsonEntry, JsonView};
 pub use layouts::{
@@ -191,6 +191,7 @@ pub use table::{
     FILTER_SUBMIT, KEY_COLUMNS, KEY_FILTERS_OPEN, KEY_GROUP, KEY_GROUP_DIRECTION, MAX_PER_PAGE,
     MAX_SEARCH_CHARS, REORDER_SEGMENT, SEARCH_PREFIX,
 };
+pub use temporal::{TemporalColumnKind, TimestampUnit};
 pub use timeline::{Timeline, TimelineItem, TimelineMode, TimelineSide};
 pub use tree::{
     conduct, tree_loader, DropPosition, ShowChecked, Tree, TreeCheckState, TreeError, TreeEvent,

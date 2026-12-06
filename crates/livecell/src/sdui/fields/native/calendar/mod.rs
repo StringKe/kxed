@@ -47,6 +47,7 @@ pub(super) fn picker(
     temporal: &Temporal,
     kind: TemporalKind,
     display: &str,
+    active_tz: Option<&str>,
 ) -> Html {
     let calendar = Calendar::resolve(prepared, ctx, temporal, kind, display);
     let options = &temporal.calendar;
@@ -86,6 +87,9 @@ pub(super) fn picker(
         .attr("x-data", "kxedPicker()")
         .attr("x-on:click.outside", "open = false")
         .attr("x-on:keydown.escape", "escape($event)");
+    if let Some(tz) = active_tz {
+        root = root.data("livecell-tz", tz);
+    }
     if kind == TemporalKind::DateTime {
         let spec = time_panel::TimeStep::parse(step_raw.as_deref());
         root = root

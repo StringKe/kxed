@@ -5,14 +5,15 @@
 mod export_labels;
 
 use super::format::{ExportColumn, ExportSession, TransferDownload, TransferFormats};
-use super::sheet;
 use super::TransferRequest;
+use crate::fly::panel::ViewerTimezone;
 use crate::fly::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::fly::resource::{
     ResourceAccess, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
     ResourceRoutes,
 };
 use crate::sdui::table::{MemoryRecords, RecordPage, TableQuery, TableState, MAX_PER_PAGE};
+use crate::sdui::temporal::TemporalColumnKind;
 use crate::sdui::{cell_text, Viewer};
 use futures_util::stream::{self, BoxStream, StreamExt};
 use futures_util::FutureExt;
@@ -62,6 +63,8 @@ pub(super) async fn run_formatted<R: ResourceContract>(
     // 列与列表页同一个判定：按这个 viewer 求值每列的 `visible`，URL 的列选择只能在可见列里挑。
     let table = R::table(&state);
     let columns = Arc::new(table.visible_column_names(&request.viewer));
+    let temporal_kinds = Arc::new(table.visible_column_temporal_kinds(&request.viewer));
+    let export_tz = resolve_export_timezone(request.query.as_deref());
     let labels = export_labels::visible_column_labels(
         &table,
         &request.viewer,
@@ -85,13 +88,14 @@ pub(super) async fn run_formatted<R: ResourceContract>(
         .iter()
         .enumerate()
         .map(|(index, name)| {
-            let label = labels
+            let base = labels
                 .get(index)
                 .map(String::as_str)
                 .map(str::trim)
                 .filter(|text| !text.is_empty())
-                .unwrap_or(name.as_str())
-                .to_owned();
+                .unwrap_or(name.as_str());
+            let kind = temporal_kinds.get(index).copied().flatten();
+            let label = export_labels::annotate_export_header(base, kind, &export_tz);
             ExportColumn {
                 name: name.clone(),
                 label,
@@ -106,6 +110,8 @@ pub(super) async fn run_formatted<R: ResourceContract>(
         viewer: request.viewer.clone(),
         query,
         columns,
+        temporal_kinds,
+        export_tz,
         pending: Some(first),
         session: Some(session),
         sent: 0,
@@ -143,11 +149,20 @@ async fn load<R: ResourceContract>(
     resource.list(viewer, query).await
 }
 
+fn resolve_export_timezone(query: Option<&str>) -> ViewerTimezone {
+    query_param(query, "tz")
+        .and_then(|raw| percent_encoding::percent_decode_str(raw).decode_utf8().ok())
+        .and_then(|decoded| ViewerTimezone::new(decoded.as_ref()).ok())
+        .unwrap_or_else(ViewerTimezone::current)
+}
+
 struct Pager<R> {
     resource: Arc<R>,
     viewer: Viewer,
     query: TableQuery,
     columns: Arc<Vec<String>>,
+    temporal_kinds: Arc<Vec<Option<TemporalColumnKind>>>,
+    export_tz: ViewerTimezone,
     pending: Option<RecordPage>,
     session: Option<Box<dyn ExportSession>>,
     sent: u64,
@@ -183,6 +198,8 @@ impl<R: ResourceContract> Pager<R> {
                 self.resource.as_ref(),
                 &self.viewer,
                 &self.columns,
+                &self.temporal_kinds,
+                &self.export_tz,
                 &page,
             )
             .await
@@ -232,6 +249,8 @@ async fn collect_rows<R: ResourceContract>(
     resource: &R,
     viewer: &Viewer,
     columns: &[String],
+    temporal_kinds: &[Option<TemporalColumnKind>],
+    export_tz: &ViewerTimezone,
     page: &RecordPage,
 ) -> Result<Vec<Vec<String>>, ResourceError> {
     let candidates: Vec<(&Value, R::Id)> = page
@@ -255,7 +274,11 @@ async fn collect_rows<R: ResourceContract>(
         .map(|((value, _), _)| {
             columns
                 .iter()
-                .map(|column| sheet::cell(lookup(value, column)))
+                .enumerate()
+                .map(|(index, column)| {
+                    let kind = temporal_kinds.get(index).copied().flatten();
+                    export_labels::format_export_cell(lookup(value, column), kind, export_tz)
+                })
                 .collect()
         })
         .collect())

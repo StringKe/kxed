@@ -120,6 +120,9 @@ where
     }
 
     pub(super) fn column_filter(&self, name: &str, value: &Value) -> StoreResult<Condition> {
+        if let Some(condition) = self.date_range_filter(name, value)? {
+            return Ok(condition);
+        }
         let rule = self.column(name, |rule| rule.filter)?;
         let values = match value {
             Value::Array(values) => values.as_slice(),
@@ -131,6 +134,54 @@ where
             condition = condition.add(rule.column.eq(value));
         }
         Ok(condition)
+    }
+
+    /// 将 `DateRangeFilter` 的 `<col>_from` / `<col>_to` 按 `ViewerTimezone::current()` 换算为 UTC 半开区间 `[start_utc, end_utc)` 下推。
+    fn date_range_filter(&self, name: &str, value: &Value) -> StoreResult<Option<Condition>> {
+        if self.columns.contains_key(name) {
+            return Ok(None);
+        }
+        let (base, is_from) = if let Some(base) = name.strip_suffix("_from") {
+            (base, true)
+        } else if let Some(base) = name.strip_suffix("_to") {
+            (base, false)
+        } else {
+            return Ok(None);
+        };
+        let rule = self.column(base, |rule| rule.filter)?;
+        let raw = cell_text(Some(value));
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Ok(Some(Condition::all()));
+        }
+        let tz = crate::fly::panel::ViewerTimezone::current();
+        let range = tz
+            .day_utc_range(trimmed)
+            .map_err(|_| ResourceError::builtin(Invalid, "fly-error-filter-value"))?;
+        let (bound_iso, bound_secs) = if is_from {
+            (range.start_iso(), range.start_unix_secs())
+        } else {
+            (range.end_iso(), range.end_unix_secs())
+        };
+        // 优先按 UTC RFC3339 匹配 DateTimeUtc/文本列，其次尝试 Unix 秒整数列，最后回落纯 DATE 列。
+        let expr = if let Ok(typed) = self
+            .typed_value(rule.column, Value::String(bound_iso))
+            .or_else(|_| self.typed_value(rule.column, Value::Number(bound_secs.into())))
+        {
+            if is_from {
+                rule.column.gte(typed)
+            } else {
+                rule.column.lt(typed)
+            }
+        } else {
+            let typed = self.typed_value(rule.column, Value::String(trimmed.to_owned()))?;
+            if is_from {
+                rule.column.gte(typed)
+            } else {
+                rule.column.lte(typed)
+            }
+        };
+        Ok(Some(Condition::all().add(expr)))
     }
 
     pub(super) fn column(

@@ -6,7 +6,37 @@ const SELECTOR = `time[${LOCAL_TIME}]`
 // 只换算带 Z 或时差的时刻：不带时区的时间未知所属时区，new Date 会按本地时区解释，换算结果是错的。
 const ZONED = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/i
 
-// 服务端按 UTC 写出文本，浏览器知道查看者的时区：首屏与每次 morph 之后把标了 data-livecell-local-time 的 <time> 改写成本地时间或元素声明的 data-livecell-tz 业务时区。JS 没有执行或 datetime 不带时区时保留服务端的 UTC 文本。
+const LEGACY_IANA_ALIASES: Record<string, string> = {
+  'asia/calcutta': 'Asia/Kolkata',
+  'asia/saigon': 'Asia/Ho_Chi_Minh',
+  'asia/katmandu': 'Asia/Kathmandu',
+  'asia/rangoon': 'Asia/Yangon',
+  'asia/chungking': 'Asia/Shanghai',
+  'asia/chongqing': 'Asia/Shanghai',
+  'asia/harbin': 'Asia/Shanghai',
+  prc: 'Asia/Shanghai',
+  roc: 'Asia/Taipei',
+  rok: 'Asia/Seoul',
+  japan: 'Asia/Tokyo',
+  singapore: 'Asia/Singapore',
+  hongkong: 'Asia/Hong_Kong',
+  'us/eastern': 'America/New_York',
+  'us/central': 'America/Chicago',
+  'us/mountain': 'America/Denver',
+  'us/pacific': 'America/Los_Angeles',
+  'us/alaska': 'America/Anchorage',
+  'us/hawaii': 'Pacific/Honolulu',
+  'us/arizona': 'America/Phoenix',
+  'europe/kiev': 'Europe/Kyiv',
+  'europe/belfast': 'Europe/London',
+  'america/buenos_aires': 'America/Argentina/Buenos_Aires',
+  'etc/utc': 'UTC',
+  'etc/gmt': 'UTC',
+  gmt: 'UTC',
+  utc: 'UTC',
+}
+
+// 服务端按 UTC 写出文本，浏览器知道查看者的时区：首屏与每次 morph 之后把标了 data-livecell-local-time 的 <time> 改写成本地时间、相对时间或元素声明的 data-livecell-tz 业务时区。
 export const localTimePlugin: KxedPlugin = {
   name: 'kxed:local-time',
   setup(kxed) {
@@ -14,6 +44,12 @@ export const localTimePlugin: KxedPlugin = {
     localizeTimes(document)
     return dispose
   },
+}
+
+export function normalizeTimeZone(timeZone?: string): string | undefined {
+  const trimmed = timeZone?.trim()
+  if (!trimmed) return undefined
+  return LEGACY_IANA_ALIASES[trimmed.toLowerCase()] ?? trimmed
 }
 
 export function localizeTimes(scope: ParentNode, timeZone?: string) {
@@ -39,7 +75,7 @@ function formatParts(instant: Date, locale: string, timeZone?: string): Intl.Dat
     hourCycle: 'h23',
     numberingSystem: 'latn',
   }
-  const normalized = timeZone?.trim() || undefined
+  const normalized = normalizeTimeZone(timeZone)
   if (normalized) {
     try {
       return new Intl.DateTimeFormat(locale || undefined, { ...base, timeZone: normalized }).formatToParts(instant)
@@ -50,12 +86,37 @@ function formatParts(instant: Date, locale: string, timeZone?: string): Intl.Dat
   return new Intl.DateTimeFormat(locale || undefined, base).formatToParts(instant)
 }
 
-// 与服务端的 `YYYY-MM-DD HH:mm:ss` 同形，原文不带秒时也不写秒，`date` 只写日期。改写后就是目标时区，不再跟时区简称。
-export function localTimeText(datetime: string, style: string, locale: string, timeZone?: string): string | null {
+function formatRelative(instant: Date, locale: string, nowMs: number): string {
+  const diffSec = Math.round((instant.getTime() - nowMs) / 1000)
+  const absSec = Math.abs(diffSec)
+  const units: Array<[Intl.RelativeTimeFormatUnit, number]> = [
+    ['year', 31_536_000],
+    ['month', 2_592_000],
+    ['day', 86_400],
+    ['hour', 3_600],
+    ['minute', 60],
+    ['second', 1],
+  ]
+  const [unit, divisor] = units.find(([, size]) => absSec >= size) ?? ['second', 1]
+  const value = Math.trunc(diffSec / divisor)
+  if (typeof Intl !== 'undefined' && typeof Intl.RelativeTimeFormat === 'function') {
+    try {
+      return new Intl.RelativeTimeFormat(locale || undefined, { numeric: 'auto' }).format(value, unit)
+    } catch {
+      // 回退为无 locale 默认格式。
+    }
+  }
+  const suffix = unit[0]
+  return value >= 0 ? `+${value}${suffix}` : `${value}${suffix}`
+}
+
+// 与服务端的 `YYYY-MM-DD HH:mm:ss` 同形，原文不带秒时也不写秒，`date` 只写日期，`relative` 输出相对时间。
+export function localTimeText(datetime: string, style: string, locale: string, timeZone?: string, nowMs = Date.now()): string | null {
   const match = ZONED.exec(datetime.trim())
   if (!match) return null
   const instant = new Date(`${match[1]}T${match[2]}${match[3] ?? ''}${match[4] ?? ''}${match[5].toUpperCase()}`)
   if (Number.isNaN(instant.getTime())) return null
+  if (style === 'relative') return formatRelative(instant, locale, nowMs)
   const parts = formatParts(instant, locale, timeZone)
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((candidate) => candidate.type === type)?.value ?? ''
   const date = `${part('year')}-${part('month')}-${part('day')}`

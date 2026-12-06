@@ -30,13 +30,18 @@ pub struct Dehydrate {
     pub trim: bool,
     pub strip_characters: Vec<char>,
     pub transform: Option<TextTransform>,
+    pub(crate) temporal_timezone: Option<crate::sdui::fields::native::tz::TemporalTimezone>,
     pub state_using: Option<Closure<Value>>,
 }
 
 impl Dehydrate {
-    /// 先跑声明式管线，再把结果交给 `state_using`。闭包读 `ctx.state()` 拿到的是管线之后的文本，读 `ctx.get(path)` 拿到的仍是 store 原值。
+    /// 先跑声明式管线，再执行时区反水合，最后交给 `state_using`。
     pub fn apply(&self, value: Option<&Value>, ctx: &ClosureCtx<'_>) -> Value {
         let piped = self.pipe(value);
+        let piped = match &self.temporal_timezone {
+            Some(tz) => tz.dehydrate_value(piped, ctx),
+            None => piped,
+        };
         let Some(state) = &self.state_using else {
             return piped;
         };

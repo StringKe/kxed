@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vite-plus/test'
-import { localizeTimes, localTimeText } from '../extensions/local-time.ts'
+import { localizeTimes, localTimeText, normalizeTimeZone } from '../extensions/local-time.ts'
 
 test('zoned instants are rewritten in the viewer time zone with the server text shape', () => {
   assert.equal(localTimeText('2026-10-19T03:28:05Z', 'datetime', 'en-US', 'Asia/Shanghai'), '2026-10-19 11:28:05')
@@ -46,4 +46,16 @@ test('localizeTimes respects per-element data-livecell-tz and gracefully falls b
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+test('legacy IANA aliases normalize consistently and relative style formats human diffs', () => {
+  assert.equal(normalizeTimeZone('Asia/Calcutta'), 'Asia/Kolkata')
+  assert.equal(normalizeTimeZone('asia/saigon'), 'Asia/Ho_Chi_Minh')
+  assert.equal(normalizeTimeZone('Asia/Katmandu'), 'Asia/Kathmandu')
+  assert.equal(normalizeTimeZone('US/Eastern'), 'America/New_York')
+  assert.equal(localTimeText('2026-10-19T03:28:05Z', 'datetime', 'en-US', 'Asia/Calcutta'), '2026-10-19 08:58:05')
+
+  const nowMs = Date.parse('2026-10-19T04:00:00Z')
+  assert.equal(localTimeText('2026-10-19T03:55:00Z', 'relative', 'en-US', 'UTC', nowMs), '5 minutes ago')
+  assert.equal(localTimeText('2026-10-19T06:00:00Z', 'relative', 'en-US', 'UTC', nowMs), 'in 2 hours')
 })

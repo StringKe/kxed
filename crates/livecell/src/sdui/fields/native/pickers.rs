@@ -3,6 +3,7 @@
 use super::builders::{temporal_builders, temporal_seconds_builders};
 use super::level::CalendarLevel;
 use super::temporal::{self, Temporal, TemporalKind};
+use super::tz::{TemporalTimezone, TemporalTimezoneKind, TemporalTimezoneSource};
 use crate::sdui::schema::{
     field::Field, field_api::field_builders, ClosureCtx, ElementKind, IntoClosure,
 };
@@ -22,10 +23,44 @@ impl DatePicker {
         }
     }
 
-    /// 取值粒度：`Month` 取 `YYYY-MM`、`Year` 取 `YYYY`，即 MonthPicker 与 YearPicker。
+    /// 取值粒度：`Month` 取 `YYYY-MM`、`Year` 取 `YYYY`，即 MonthPicker 与 YearPicker。非 `Day` 级别跳过时区换算。
     pub fn level(mut self, level: CalendarLevel) -> Self {
         self.temporal.level = level;
+        self.sync_dehydrate_timezone();
         self
+    }
+
+    /// 启用 `ViewerTimezone` 双向时区换算：渲染时将 UTC 回显为展示时区日期，提交时将展示时区日期转为当日起始 UTC。
+    pub fn viewer_time_zone(mut self) -> Self {
+        self.temporal.timezone = Some(TemporalTimezoneSource::Viewer);
+        self.sync_dehydrate_timezone();
+        self
+    }
+
+    /// 按业务时区双向换算，与 `viewer_time_zone` 一致。
+    pub fn business_time_zone(self) -> Self {
+        self.viewer_time_zone()
+    }
+
+    /// 指定显式 IANA 时区执行双向换算（覆盖 `ViewerTimezone::current()`）。
+    pub fn time_zone(mut self, iana: impl IntoClosure<String>) -> Self {
+        self.temporal.timezone = Some(TemporalTimezoneSource::Explicit(iana.into_closure()));
+        self.sync_dehydrate_timezone();
+        self
+    }
+
+    fn sync_dehydrate_timezone(&mut self) {
+        self.field.dehydrate.temporal_timezone = if self.temporal.level == CalendarLevel::Day {
+            self.temporal
+                .timezone
+                .clone()
+                .map(|source| TemporalTimezone {
+                    source,
+                    kind: TemporalTimezoneKind::Date,
+                })
+        } else {
+            None
+        };
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
@@ -48,6 +83,32 @@ impl DateTimePicker {
             field: Field::new(name, ElementKind::TEXT_INPUT),
             temporal: Temporal::new(),
         }
+    }
+
+    /// 启用 `ViewerTimezone` 双向时区换算：渲染时将 UTC 回显为展示时区墙钟，提交时将展示时区墙钟转为标准 UTC。
+    pub fn viewer_time_zone(mut self) -> Self {
+        self.temporal.timezone = Some(TemporalTimezoneSource::Viewer);
+        self.field.dehydrate.temporal_timezone = Some(TemporalTimezone {
+            source: TemporalTimezoneSource::Viewer,
+            kind: TemporalTimezoneKind::DateTime,
+        });
+        self
+    }
+
+    /// 按业务时区双向换算，与 `viewer_time_zone` 一致。
+    pub fn business_time_zone(self) -> Self {
+        self.viewer_time_zone()
+    }
+
+    /// 指定显式 IANA 时区执行双向换算（覆盖 `ViewerTimezone::current()`）。
+    pub fn time_zone(mut self, iana: impl IntoClosure<String>) -> Self {
+        let source = TemporalTimezoneSource::Explicit(iana.into_closure());
+        self.temporal.timezone = Some(source.clone());
+        self.field.dehydrate.temporal_timezone = Some(TemporalTimezone {
+            source,
+            kind: TemporalTimezoneKind::DateTime,
+        });
+        self
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {

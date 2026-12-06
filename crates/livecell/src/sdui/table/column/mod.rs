@@ -64,4 +64,9 @@ pub trait TableColumn: Send + Sync + 'static {
     fn shows_thumbnail(&self) -> bool {
         false
     }
+
+    /// 导出时区语义元数据：区分 `Instant`（服务端按时区格式化）与 `CalendarDate`（纯 `YYYY-MM-DD` 不换算）。
+    fn temporal_kind(&self) -> Option<crate::sdui::temporal::TemporalColumnKind> {
+        None
+    }
 }

@@ -3,6 +3,7 @@
 use super::calendar::{self, CalendarOptions};
 use super::level::CalendarLevel;
 use super::time_panel;
+use super::tz::{self, TemporalTimezoneSource};
 use crate::sdui::schema::{
     field::{Field, FieldChrome},
     Closure, ClosureCtx,
@@ -18,6 +19,7 @@ pub(super) struct Temporal {
     pub(super) datalist: Option<Closure<Vec<String>>>,
     pub(super) level: CalendarLevel,
     pub(super) calendar: CalendarOptions,
+    pub(super) timezone: Option<TemporalTimezoneSource>,
 }
 
 impl Temporal {
@@ -30,6 +32,7 @@ impl Temporal {
             datalist: None,
             level: CalendarLevel::Day,
             calendar: CalendarOptions::new(),
+            timezone: None,
         }
     }
 }
@@ -67,8 +70,20 @@ pub(super) fn render(
     kind: TemporalKind,
     ctx: &ClosureCtx<'_>,
 ) -> Html {
-    let (prepared, display) = field.bind(&temporal.value, ctx);
+    let (prepared, bound) = field.bind(&temporal.value, ctx);
     let ctx = prepared.ctx();
+    let active_tz = resolve_active_tz(temporal, kind, &ctx);
+    let display = match active_tz.as_deref() {
+        Some(iana) if kind == TemporalKind::DateTime => {
+            let step_raw = temporal.step.as_ref().map(|step| step.get(&ctx));
+            let with_seconds = time_panel::TimeStep::parse(step_raw.as_deref()).seconds;
+            tz::utc_iso_to_local_datetime(iana, &bound, with_seconds).unwrap_or(bound)
+        }
+        Some(iana) if kind == TemporalKind::Date => {
+            tz::utc_iso_to_local_date(iana, &bound).unwrap_or(bound)
+        }
+        _ => bound,
+    };
     let mut input = HtmlInput::new()
         .with_attributes(prepared.control_attributes())
         .id(&prepared.name)
@@ -93,9 +108,15 @@ pub(super) fn render(
         TemporalKind::Time => {
             time_panel::picker(&prepared, &ctx, input.to_html(), temporal, &display)
         }
-        TemporalKind::Date | TemporalKind::DateTime => {
-            calendar::picker(&prepared, &ctx, input.to_html(), temporal, kind, &display)
-        }
+        TemporalKind::Date | TemporalKind::DateTime => calendar::picker(
+            &prepared,
+            &ctx,
+            input.to_html(),
+            temporal,
+            kind,
+            &display,
+            active_tz.as_deref(),
+        ),
     };
     let html = prepared
         .wrap(control, FieldChrome::Group, None)
@@ -105,4 +126,15 @@ pub(super) fn render(
     } else {
         html
     }
+}
+
+fn resolve_active_tz(
+    temporal: &Temporal,
+    kind: TemporalKind,
+    ctx: &ClosureCtx<'_>,
+) -> Option<String> {
+    let source = temporal.timezone.as_ref()?;
+    let eligible = kind == TemporalKind::DateTime
+        || (kind == TemporalKind::Date && temporal.level == CalendarLevel::Day);
+    eligible.then(|| tz::resolve_iana(source, ctx))
 }

@@ -162,6 +162,20 @@ impl Table {
             .collect()
     }
 
+    #[cfg(feature = "fly")]
+    pub(crate) fn visible_column_temporal_kinds(
+        &self,
+        viewer: &Viewer,
+    ) -> Vec<Option<crate::sdui::temporal::TemporalColumnKind>> {
+        let errors = BTreeMap::new();
+        let state = Value::Object(serde_json::Map::new());
+        let ctx = ClosureCtx::for_render(&errors, &state, viewer, RenderOperation::Direct, false);
+        super::render::visible_columns(self, &ctx)
+            .into_iter()
+            .map(|column| column.temporal_kind())
+            .collect()
+    }
+
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         super::render::render(self, ctx)
     }

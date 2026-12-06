@@ -1,6 +1,7 @@
 //! Infolist 合同测试：断言渲染出的 `<dl>` 与公开 builder 的行为，不断言实现细节。
 
 mod collection;
+mod date;
 mod decoration;
 mod descriptions;
 mod entries;
