@@ -48,11 +48,6 @@ impl DateEntry {
         self
     }
 
-    /// 按业务时区显示：与 `DateColumn::business_time_zone` 一致，存在 `ViewerTimezone::current()` 时输出 `data-livecell-tz`。
-    pub fn business_time_zone(self) -> Self {
-        self.viewer_time_zone()
-    }
-
     /// 显示相对时间并在 hover `title` 保留完整 UTC 原值；无 JS 时降级显示 UTC 文本。
     pub fn relative(mut self) -> Self {
         self.relative = true;
@@ -105,7 +100,7 @@ impl DateEntry {
         self
     }
 
-    /// 业务日历日模式（如账单日/日结单）：纯 `YYYY-MM-DD`，严禁输出 `data-livecell-tz` 触发前端换算；可与 `business_time_zone()` 联用仅作口径标注。
+    /// 业务日历日模式（如账单日/日结单）：纯 `YYYY-MM-DD`，严禁输出 `data-livecell-tz` 触发前端换算；可与 `viewer_time_zone()` 联用仅作口径标注。
     pub fn calendar_date(mut self) -> Self {
         self.calendar_date = true;
         self

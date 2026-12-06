@@ -26,10 +26,9 @@ const MONEY_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:right";
 pub struct MoneyInput {
     pub(crate) field: Field,
     value: Closure<String>,
-    currency: Option<Closure<String>>,
-    currency_as_suffix: bool,
+    currency: Option<Currency>,
     scale: Arc<AtomicU8>,
-    submit_minor: Arc<AtomicBool>,
+    minor_units: Arc<AtomicBool>,
     min: Option<Closure<String>>,
     max: Option<Closure<String>>,
 }
@@ -38,9 +37,9 @@ impl MoneyInput {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         let mut field = Field::new(name, ElementKind::TEXT_INPUT);
         let scale = Arc::new(AtomicU8::new(2));
-        let submit_minor = Arc::new(AtomicBool::new(false));
+        let minor_units = Arc::new(AtomicBool::new(true));
         let scale_rule = Arc::clone(&scale);
-        let minor_rule = Arc::clone(&submit_minor);
+        let minor_rule = Arc::clone(&minor_units);
         field
             .rules
             .push(Rule::custom_with_key("money_decimal", move |value, ctx| {
@@ -51,13 +50,21 @@ impl MoneyInput {
                     minor_rule.load(AtomicOrdering::Relaxed),
                 )
             }));
+        let dehydrate_scale = Arc::clone(&scale);
+        let dehydrate_minor = Arc::clone(&minor_units);
+        field.dehydrate.state_using = Some(Closure::new(move |ctx| {
+            if dehydrate_minor.load(AtomicOrdering::Relaxed) {
+                dehydrate_minor_units(ctx, dehydrate_scale.load(AtomicOrdering::Relaxed))
+            } else {
+                ctx.get(ctx.name()).cloned().unwrap_or(serde_json::Value::Null)
+            }
+        }));
         Self {
             field,
             value: Closure::value(String::new()),
             currency: None,
-            currency_as_suffix: false,
             scale,
-            submit_minor,
+            minor_units,
             min: None,
             max: None,
         }
@@ -70,28 +77,15 @@ impl MoneyInput {
 
     /// 以 `Money` 初始化主单位回显值，并自动同步对应币种与小数位。
     pub fn initial_money(self, money: Money) -> Self {
-        self.iso_currency(money.currency())
+        self.currency(money.currency())
             .value(money.format_plain_ungrouped())
     }
 
-    /// 币种符号或货币代码提示（如 `¥`、`$`、`USD`）。
-    pub fn currency(mut self, symbol: impl IntoClosure<String>) -> Self {
-        self.currency = Some(symbol.into_closure());
-        self
-    }
-
-    /// 绑定内置 `Currency`：自动同步 `scale = currency.decimals()`，并按币种习惯放到前缀或后缀（如 `USDT` 放后缀）。
-    pub fn iso_currency(mut self, currency: Currency) -> Self {
+    /// 绑定 `Currency`：自动同步 `scale = currency.decimals()`，并按币种习惯放到前缀或后缀（如 `USDT` 放后缀）。
+    pub fn currency(mut self, currency: Currency) -> Self {
         self.scale
             .store(currency.decimals(), AtomicOrdering::Relaxed);
-        self.currency = Some(Closure::value(currency.symbol().trim().to_owned()));
-        self.currency_as_suffix = currency.is_symbol_suffix();
-        self
-    }
-
-    /// 显式将币种提示放到输入框后缀位置。
-    pub fn currency_suffix(mut self) -> Self {
-        self.currency_as_suffix = true;
+        self.currency = Some(currency);
         self
     }
 
@@ -101,13 +95,9 @@ impl MoneyInput {
         self
     }
 
-    /// 开启最小货币单位双向转换：后端传入整数 `i64`（分）按主单位回显，表单提交经 `dehydrate` 无损转为整数 `i64`（分）。
-    pub fn submit_minor_units(mut self) -> Self {
-        self.submit_minor.store(true, AtomicOrdering::Relaxed);
-        let scale = Arc::clone(&self.scale);
-        self.field.dehydrate.state_using = Some(Closure::new(move |ctx| {
-            dehydrate_minor_units(ctx, scale.load(AtomicOrdering::Relaxed))
-        }));
+    /// 改按主单位十进制字符串存储与提交（默认按最小货币单位整数 `i64` 双向转换）。
+    pub fn major_units(self) -> Self {
+        self.minor_units.store(false, AtomicOrdering::Relaxed);
         self
     }
 
@@ -116,7 +106,7 @@ impl MoneyInput {
         let min = value.into_closure();
         let bound = min.clone();
         let scale = Arc::clone(&self.scale);
-        let submit_minor = Arc::clone(&self.submit_minor);
+        let minor_units = Arc::clone(&self.minor_units);
         self.field
             .rules
             .push(Rule::custom_with_key("money_min", move |value, ctx| {
@@ -126,7 +116,7 @@ impl MoneyInput {
                     value,
                     &floor,
                     scale.load(AtomicOrdering::Relaxed),
-                    submit_minor.load(AtomicOrdering::Relaxed),
+                    minor_units.load(AtomicOrdering::Relaxed),
                 )
             }));
         self.min = Some(min);
@@ -138,7 +128,7 @@ impl MoneyInput {
         let max = value.into_closure();
         let bound = max.clone();
         let scale = Arc::clone(&self.scale);
-        let submit_minor = Arc::clone(&self.submit_minor);
+        let minor_units = Arc::clone(&self.minor_units);
         self.field
             .rules
             .push(Rule::custom_with_key("money_max", move |value, ctx| {
@@ -148,7 +138,7 @@ impl MoneyInput {
                     value,
                     &ceiling,
                     scale.load(AtomicOrdering::Relaxed),
-                    submit_minor.load(AtomicOrdering::Relaxed),
+                    minor_units.load(AtomicOrdering::Relaxed),
                 )
             }));
         self.max = Some(max);
@@ -164,9 +154,9 @@ impl MoneyInput {
         let (prepared, raw_value) = self.field.bind(&self.value, ctx);
         let ctx = prepared.ctx();
         let scale = self.scale.load(AtomicOrdering::Relaxed);
-        let submit_minor = self.submit_minor.load(AtomicOrdering::Relaxed);
+        let minor_units = self.minor_units.load(AtomicOrdering::Relaxed);
         let display =
-            hydrate_display_value(&raw_value, ctx.get(&prepared.name), scale, submit_minor);
+            hydrate_display_value(&raw_value, ctx.get(&prepared.name), scale, minor_units);
         let min = self
             .min
             .as_ref()
@@ -177,11 +167,15 @@ impl MoneyInput {
             .as_ref()
             .map(|bound| bound.get(&ctx))
             .filter(|text| !text.is_empty());
-        let currency = self
+        let currency_symbol = self
             .currency
             .as_ref()
-            .map(|symbol| symbol.get(&ctx))
+            .map(|ccy| ccy.symbol().trim())
             .filter(|text| !text.is_empty());
+        let currency_as_suffix = self
+            .currency
+            .as_ref()
+            .is_some_and(Currency::is_symbol_suffix);
 
         let mut input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())
@@ -196,7 +190,7 @@ impl MoneyInput {
             .data("kxed-money", "")
             .data("kxed-money-scale", scale.to_string())
             .data("kxed-tabular-nums", "true");
-        if submit_minor {
+        if minor_units {
             input = input.data("kxed-money-minor-units", "true");
         }
         if let Some(min) = &min {
@@ -209,16 +203,16 @@ impl MoneyInput {
         let mut wrap = HtmlDiv::new().class(ElementKind::INPUT_WRAP.default_classes());
         if let Some(prefix) = &prepared.field().prefix {
             wrap = wrap.child(affix(prefix.get(&ctx), false));
-        } else if !self.currency_as_suffix {
-            if let Some(symbol) = &currency {
+        } else if !currency_as_suffix {
+            if let Some(symbol) = currency_symbol {
                 wrap = wrap.child(affix(Html::text(symbol), true));
             }
         }
         wrap = wrap.child(input);
         if let Some(suffix) = &prepared.field().suffix {
             wrap = wrap.child(affix(suffix.get(&ctx), false));
-        } else if self.currency_as_suffix {
-            if let Some(symbol) = &currency {
+        } else if currency_as_suffix {
+            if let Some(symbol) = currency_symbol {
                 wrap = wrap.child(affix(Html::text(symbol), true));
             }
         }

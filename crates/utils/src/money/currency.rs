@@ -1,6 +1,6 @@
 //! 币种定义：完整内置 ISO 4217 活跃标准币种与常见稳定币，同时支持合法自定义币种码（`[A-Z0-9]{2,8}`）。
 
-use super::currency_table::lookup_meta;
+use super::currency_table::{lookup_meta, BUILTIN_CURRENCIES};
 use super::MoneyError;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
@@ -18,7 +18,8 @@ pub struct Currency {
 }
 
 impl Currency {
-    pub(super) const fn from_const(code: &str) -> Self {
+    /// 编译期由合法大写 ASCII 币种码构造 `Currency`（长度 2–8，仅允许 `A-Z` 与 `0-9`）。
+    pub const fn from_static(code: &str) -> Self {
         let bytes = code.as_bytes();
         assert!(
             bytes.len() >= MIN_CODE_LEN && bytes.len() <= MAX_CODE_LEN,
@@ -95,17 +96,19 @@ impl Currency {
         }
     }
 
+    /// 全部内置标准币种（ISO 4217 活跃币种与内置稳定币），按代码 ASCII 升序迭代。
+    pub fn builtin() -> impl ExactSizeIterator<Item = Self> {
+        BUILTIN_CURRENCIES
+            .iter()
+            .map(|meta| Self::from_static(meta.code))
+    }
+
     /// 构造合法自定义币种（忽略前后空格并转大写，严格校验 `[A-Z0-9]{2,8}`）；若命中内置表则自动具备标准元数据。
     pub fn custom(code: &str) -> Result<Self, MoneyError> {
         let trimmed = code.trim_matches(' ');
         normalize_code(trimmed).ok_or_else(|| MoneyError::InvalidCurrencyCode {
             code: trimmed.to_owned(),
         })
-    }
-
-    /// 解析内置标准币种或合法自定义币种码（`[A-Z0-9]{2,8}`），拒绝空白、超长与 XSS 等非法字符。
-    pub fn from_code_or_custom(code: &str) -> Result<Self, MoneyError> {
-        Self::custom(code)
     }
 }
 
@@ -143,7 +146,7 @@ impl FromStr for Currency {
     type Err = MoneyError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::from_code_or_custom(s)
+        Self::custom(s)
     }
 }
 
@@ -156,6 +159,6 @@ impl Serialize for Currency {
 impl<'de> Deserialize<'de> for Currency {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = String::deserialize(deserializer)?;
-        Self::from_code_or_custom(&raw).map_err(serde::de::Error::custom)
+        Self::custom(&raw).map_err(serde::de::Error::custom)
     }
 }

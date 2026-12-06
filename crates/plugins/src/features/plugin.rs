@@ -1,5 +1,5 @@
 use crate::features::handle::{check_name, DeclaredFeature};
-use crate::features::store::{FeatureStore, FeaturesScopeWidth, FeaturesTables, FeaturesWriteLock};
+use crate::features::store::{FeatureStore, FeaturesTables, FeaturesWriteLock};
 use crate::features::{FeatureMeta, FeatureRollout, Features, FeaturesConfig, FeaturesError};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::seaorm::sea_orm_migration::MigrationTrait;
@@ -54,11 +54,7 @@ impl FeaturesPlugin {
 
     /// 覆盖表与跨进程写入锁的迁移。应用把它们并进自己的 `Migrator::migrations()`，与业务表在同一把迁移锁下执行；`down` 删除对应表。
     pub fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![
-            Box::new(FeaturesTables),
-            Box::new(FeaturesWriteLock),
-            Box::new(FeaturesScopeWidth),
-        ]
+        vec![Box::new(FeaturesTables), Box::new(FeaturesWriteLock)]
     }
 }
 

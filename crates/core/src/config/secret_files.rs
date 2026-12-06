@@ -128,7 +128,6 @@ pub(super) fn load_process_env(
         let Some(key) = raw_key.to_str() else {
             continue;
         };
-        super::loader::reject_legacy(key)?;
         if !key.starts_with(KXED_PREFIX) {
             continue;
         }

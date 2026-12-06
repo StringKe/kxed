@@ -82,11 +82,6 @@ impl DateRangeFilter {
         self
     }
 
-    /// 按业务时区计算预设与 UTC 半开区间，与 `viewer_time_zone` 一致。
-    pub fn business_time_zone(self) -> Self {
-        self.viewer_time_zone()
-    }
-
     /// 固定「今日」参考日期，供服务端快照或确定性测试使用。
     pub fn reference_date(mut self, year: i32, month: u32, day: u32) -> Self {
         self.reference_date = Some((year, month, day));

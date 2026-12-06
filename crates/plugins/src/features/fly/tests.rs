@@ -216,10 +216,6 @@ mod integration {
             &operator,
             vec![
                 ComponentUpdate {
-                    path: "field:feature".to_owned(),
-                    value: json!("dark-mode"),
-                },
-                ComponentUpdate {
                     path: "field:scope".to_owned(),
                     value: json!("tenant:acme"),
                 },
@@ -228,7 +224,7 @@ mod integration {
                     value: json!(true),
                 },
             ],
-            vec![call(SCOPE_SAVE, vec![])],
+            vec![call(SCOPE_SAVE, vec![json!("dark-mode")])],
         )
         .await;
         assert!(features

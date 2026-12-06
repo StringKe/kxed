@@ -2,7 +2,7 @@ use super::indexes::{AccountIndexes, AccountLookupIndexes};
 use super::tables::user;
 use super::username::normalized;
 use super::SeaOrmAccountService;
-use sea_orm::sea_query::{ColumnDef, Expr, Table};
+use sea_orm::sea_query::Expr;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, QueryOrder,
     QuerySelect, Statement, TryGetable,
@@ -13,16 +13,14 @@ use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl SeaOrmAccountService {
-    /// 账户存储五张表的迁移序列：建表、`disabled` 列、用户名规整与两批查询索引各占一条，应用并入自身 `Migrator::migrations()` 后与业务表共用同一把迁移锁执行。
-    /// `migrate down` 依次删除索引、跳过不可逆的用户名规整、删除 `disabled` 列，最后删除五张表及其中数据。
+    /// 账户存储五张表的迁移序列：建表、用户名规整与两批查询索引各占一条，应用并入自身 `Migrator::migrations()` 后与业务表共用同一把迁移锁执行。
+    /// `migrate down` 依次删除索引、跳过不可逆的用户名规整，最后删除五张表及其中数据。
     pub fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         vec![
             Box::new(AccountTables),
-            Box::new(UserDisabledColumn),
             Box::new(NormalizedUsernames),
             Box::new(AccountIndexes),
             Box::new(AccountLookupIndexes),
-            Box::new(UserMustChangePasswordColumn),
         ]
     }
 }
@@ -44,75 +42,6 @@ impl MigrationTrait for AccountTables {
     /// 账户、租户、成员关系与恢复码随表一起删除，只在这些数据可以丢弃的库上回滚。
     async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         SeaOrmAccountService::drop_tables(manager.get_connection()).await
-    }
-}
-
-/// 为尚无 `disabled` 列的 `fly_users` 表补齐该列；列已存在时跳过。
-struct UserDisabledColumn;
-
-impl MigrationName for UserDisabledColumn {
-    fn name(&self) -> &str {
-        "m20261012_000001_fly_users_disabled"
-    }
-}
-
-#[async_trait]
-impl MigrationTrait for UserDisabledColumn {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        if manager.has_column("fly_users", "disabled").await? {
-            return Ok(());
-        }
-        let mut disabled = ColumnDef::new(user::Column::Disabled);
-        disabled.boolean().not_null().default(false);
-        let mut alter = Table::alter();
-        alter.table(user::Entity).add_column(disabled);
-        manager.alter_table(alter).await
-    }
-
-    /// 实体读写都带 `disabled` 列：回滚到这一步之后账户读写不可用，直到再 `up` 或继续回滚建表迁移。
-    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        if !manager.has_column("fly_users", "disabled").await? {
-            return Ok(());
-        }
-        let mut alter = Table::alter();
-        alter
-            .table(user::Entity)
-            .drop_column(user::Column::Disabled);
-        manager.alter_table(alter).await
-    }
-}
-
-/// 为尚无 `must_change_password` 列的 `fly_users` 表补齐该列；列已存在时跳过。
-struct UserMustChangePasswordColumn;
-
-impl MigrationName for UserMustChangePasswordColumn {
-    fn name(&self) -> &str {
-        "m20261205_000001_fly_users_must_change_password"
-    }
-}
-
-#[async_trait]
-impl MigrationTrait for UserMustChangePasswordColumn {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        if manager.has_column("fly_users", "must_change_password").await? {
-            return Ok(());
-        }
-        let mut col = ColumnDef::new(user::Column::MustChangePassword);
-        col.boolean().not_null().default(false);
-        let mut alter = Table::alter();
-        alter.table(user::Entity).add_column(col);
-        manager.alter_table(alter).await
-    }
-
-    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        if !manager.has_column("fly_users", "must_change_password").await? {
-            return Ok(());
-        }
-        let mut alter = Table::alter();
-        alter
-            .table(user::Entity)
-            .drop_column(user::Column::MustChangePassword);
-        manager.alter_table(alter).await
     }
 }
 

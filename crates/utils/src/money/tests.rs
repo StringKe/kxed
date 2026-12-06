@@ -7,16 +7,21 @@ use super::{
 };
 use proptest::prelude::*;
 
+const fn ccy(code: &str) -> Currency {
+    Currency::from_static(code)
+}
+
 #[test]
 fn currency_lookup_and_metadata_cover_all_builtin_currencies() {
-    assert!(Currency::ALL.len() >= 155);
+    let all: Vec<Currency> = Currency::builtin().collect();
+    assert!(all.len() >= 155);
     let mut prev: Option<Currency> = None;
-    for currency in Currency::ALL {
+    for currency in all {
         let code = currency.code();
         if let Some(last) = prev {
             assert!(
                 last.code() < code,
-                "Currency::ALL must be strictly sorted: {} vs {code}",
+                "Currency::builtin() must be strictly sorted: {} vs {code}",
                 last.code()
             );
         }
@@ -30,34 +35,34 @@ fn currency_lookup_and_metadata_cover_all_builtin_currencies() {
         assert!(!currency.symbol().is_empty());
         assert!(matches!(currency.decimals(), 0 | 2 | 3));
     }
-    assert_eq!(Currency::JPY.decimals(), 0);
-    assert_eq!(Currency::KRW.decimals(), 0);
-    assert_eq!(Currency::VND.decimals(), 0);
-    assert_eq!(Currency::CLP.decimals(), 0);
-    assert_eq!(Currency::USD.decimals(), 2);
-    assert_eq!(Currency::BRL.decimals(), 2);
-    assert_eq!(Currency::INR.decimals(), 2);
-    assert_eq!(Currency::PKR.decimals(), 2);
-    assert_eq!(Currency::BDT.decimals(), 2);
-    assert_eq!(Currency::MXN.decimals(), 2);
-    assert_eq!(Currency::COP.decimals(), 2);
-    assert_eq!(Currency::NGN.decimals(), 2);
-    assert_eq!(Currency::USDT.decimals(), 2);
-    assert_eq!(Currency::USDC.decimals(), 2);
+    assert_eq!(ccy("JPY").decimals(), 0);
+    assert_eq!(ccy("KRW").decimals(), 0);
+    assert_eq!(ccy("VND").decimals(), 0);
+    assert_eq!(ccy("CLP").decimals(), 0);
+    assert_eq!(ccy("USD").decimals(), 2);
+    assert_eq!(ccy("BRL").decimals(), 2);
+    assert_eq!(ccy("INR").decimals(), 2);
+    assert_eq!(ccy("PKR").decimals(), 2);
+    assert_eq!(ccy("BDT").decimals(), 2);
+    assert_eq!(ccy("MXN").decimals(), 2);
+    assert_eq!(ccy("COP").decimals(), 2);
+    assert_eq!(ccy("NGN").decimals(), 2);
+    assert_eq!(ccy("USDT").decimals(), 2);
+    assert_eq!(ccy("USDC").decimals(), 2);
     for three_dec in [
-        Currency::KWD,
-        Currency::BHD,
-        Currency::OMR,
-        Currency::JOD,
-        Currency::TND,
-        Currency::IQD,
-        Currency::LYD,
+        ccy("KWD"),
+        ccy("BHD"),
+        ccy("OMR"),
+        ccy("JOD"),
+        ccy("TND"),
+        ccy("IQD"),
+        ccy("LYD"),
     ] {
         assert_eq!(three_dec.decimals(), 3, "{three_dec:?} should have 3 decimals");
     }
-    assert!(Currency::USDT.is_symbol_suffix());
-    assert!(Currency::USDC.is_symbol_suffix());
-    assert!(!Currency::USD.is_symbol_suffix());
+    assert!(ccy("USDT").is_symbol_suffix());
+    assert!(ccy("USDC").is_symbol_suffix());
+    assert!(!ccy("USD").is_symbol_suffix());
     assert_eq!(
         Currency::from_code("XYZ"),
         Err(MoneyError::UnknownCurrency {
@@ -68,43 +73,43 @@ fn currency_lookup_and_metadata_cover_all_builtin_currencies() {
 
 #[test]
 fn iso4217_global_currencies_and_three_decimal_minor_units_format_accurately() {
-    let pkr = Money::from_minor(621_180_000, Currency::PKR);
+    let pkr = Money::from_minor(621_180_000, ccy("PKR"));
     assert_eq!(pkr.format_with_symbol(), "PKR 6,211,800.00");
     assert_eq!(pkr.format_with_code(), "PKR 6,211,800.00");
     assert_eq!(pkr.format_signed(), "+PKR 6,211,800.00");
 
-    let bdt = Money::parse("1234.50", Currency::BDT).unwrap();
+    let bdt = Money::parse("1234.50", ccy("BDT")).unwrap();
     assert_eq!(bdt.format_with_symbol(), "৳1,234.50");
 
-    let mxn = Money::parse("-9876.54", Currency::MXN).unwrap();
+    let mxn = Money::parse("-9876.54", ccy("MXN")).unwrap();
     assert_eq!(mxn.format_with_symbol(), "-MX$9,876.54");
 
-    let cop = Money::parse("50000.00", Currency::COP).unwrap();
+    let cop = Money::parse("50000.00", ccy("COP")).unwrap();
     assert_eq!(cop.format_with_symbol(), "CO$50,000.00");
 
-    let ngn = Money::parse("2500.00", Currency::NGN).unwrap();
+    let ngn = Money::parse("2500.00", ccy("NGN")).unwrap();
     assert_eq!(ngn.format_with_symbol(), "₦2,500.00");
 
-    let vnd = Money::parse("150000", Currency::VND).unwrap();
+    let vnd = Money::parse("150000", ccy("VND")).unwrap();
     assert_eq!(vnd.amount(), 150_000);
     assert_eq!(vnd.format_with_symbol(), "₫150,000");
     assert_eq!(
-        Money::parse("150.5", Currency::VND),
+        Money::parse("150.5", ccy("VND")),
         Err(MoneyError::TooManyDecimalPlaces { max: 0, actual: 1 })
     );
 
-    let kwd = Money::parse("12.345", Currency::KWD).unwrap();
+    let kwd = Money::parse("12.345", ccy("KWD")).unwrap();
     assert_eq!(kwd.amount(), 12_345);
     assert_eq!(kwd.format_plain(), "12.345");
     assert_eq!(kwd.format_plain_ungrouped(), "12.345");
     assert_eq!(kwd.format_with_symbol(), "KWD 12.345");
     assert_eq!(kwd.format_signed(), "+KWD 12.345");
     assert_eq!(
-        Money::parse("12.3456", Currency::KWD),
+        Money::parse("12.3456", ccy("KWD")),
         Err(MoneyError::TooManyDecimalPlaces { max: 3, actual: 4 })
     );
 
-    let usdc = Money::parse("100.25", Currency::USDC).unwrap();
+    let usdc = Money::parse("100.25", ccy("USDC")).unwrap();
     assert_eq!(usdc.format_with_symbol(), "100.25 USDC");
 }
 
@@ -131,9 +136,9 @@ fn custom_currency_retains_code_prefix_and_rejects_invalid_or_xss_codes() {
     let decoded: Money = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, Money::from_minor(500, pts));
 
-    // 传入内置标准码给 custom/from_code_or_custom 时自动复用标准元数据
-    let kwd = Currency::from_code_or_custom("kwd").unwrap();
-    assert_eq!(kwd, Currency::KWD);
+    // 传入内置标准码给 custom 时自动复用标准元数据
+    let kwd = Currency::custom("kwd").unwrap();
+    assert_eq!(kwd, ccy("KWD"));
     assert!(kwd.is_builtin());
     assert_eq!(kwd.decimals(), 3);
 
@@ -161,36 +166,36 @@ fn custom_currency_retains_code_prefix_and_rejects_invalid_or_xss_codes() {
 
 #[test]
 fn parse_and_format_exact_without_float_precision_loss() {
-    let usd = Money::parse("0.10", Currency::USD)
+    let usd = Money::parse("0.10", ccy("USD"))
         .unwrap()
-        .checked_add(Money::parse("0.20", Currency::USD).unwrap())
+        .checked_add(Money::parse("0.20", ccy("USD")).unwrap())
         .unwrap();
     assert_eq!(usd.amount(), 30);
     assert_eq!(usd.format_plain(), "0.30");
     assert_eq!(usd.format_with_symbol(), "$0.30");
     assert_eq!(usd.format_signed(), "+$0.30");
 
-    let large = Money::parse("90,071,992,547,409.93", Currency::USD).unwrap();
+    let large = Money::parse("90,071,992,547,409.93", ccy("USD")).unwrap();
     assert_eq!(large.amount(), 9_007_199_254_740_993);
     assert_eq!(large.format_plain(), "90,071,992,547,409.93");
     assert_eq!(large.format_plain_ungrouped(), "90071992547409.93");
 
-    let brl = Money::parse("-1,234.5", Currency::BRL).unwrap();
+    let brl = Money::parse("-1,234.5", ccy("BRL")).unwrap();
     assert_eq!(brl.amount(), -123_450);
     assert_eq!(brl.format_with_symbol(), "-R$1,234.50");
     assert_eq!(brl.format_with_code(), "-BRL 1,234.50");
     assert_eq!(brl.format_signed(), "-R$1,234.50");
 
-    let jpy = Money::parse("+1,500", Currency::JPY).unwrap();
+    let jpy = Money::parse("+1,500", ccy("JPY")).unwrap();
     assert_eq!(jpy.amount(), 1_500);
     assert_eq!(jpy.format_with_symbol(), "¥1,500");
     assert_eq!(jpy.format_signed(), "+¥1,500");
 
-    let usdt = Money::parse("2500.75", Currency::USDT).unwrap();
+    let usdt = Money::parse("2500.75", ccy("USDT")).unwrap();
     assert_eq!(usdt.format_with_symbol(), "2,500.75 USDT");
     assert_eq!(usdt.format_signed(), "+2,500.75 USDT");
 
-    let neg_zero = Money::parse("-0.00", Currency::USD).unwrap();
+    let neg_zero = Money::parse("-0.00", ccy("USD")).unwrap();
     assert!(neg_zero.is_zero());
     assert_eq!(neg_zero.format_signed(), "$0.00");
 }
@@ -221,86 +226,86 @@ fn parse_rejects_scientific_notation_nan_bad_commas_and_excess_decimals() {
         "12_34",
     ] {
         assert_eq!(
-            Money::parse(invalid, Currency::USD),
+            Money::parse(invalid, ccy("USD")),
             Err(MoneyError::InvalidFormat),
             "input should fail: {invalid:?}"
         );
     }
 
     assert_eq!(
-        Money::parse("12.345", Currency::USD),
+        Money::parse("12.345", ccy("USD")),
         Err(MoneyError::TooManyDecimalPlaces { max: 2, actual: 3 })
     );
     assert_eq!(
-        Money::parse("100.5", Currency::JPY),
+        Money::parse("100.5", ccy("JPY")),
         Err(MoneyError::TooManyDecimalPlaces { max: 0, actual: 1 })
     );
 }
 
 #[test]
 fn i64_min_and_max_boundaries_and_overflow_protection() {
-    let min_usd = Money::from_minor(i64::MIN, Currency::USD);
+    let min_usd = Money::from_minor(i64::MIN, ccy("USD"));
     let min_plain = min_usd.format_plain();
     assert_eq!(min_plain, "-92,233,720,368,547,758.08");
-    assert_eq!(Money::parse(&min_plain, Currency::USD), Ok(min_usd));
+    assert_eq!(Money::parse(&min_plain, ccy("USD")), Ok(min_usd));
     assert_eq!(min_usd.checked_neg(), Err(MoneyError::Overflow));
     assert_eq!(min_usd.checked_abs(), Err(MoneyError::Overflow));
 
-    let max_usd = Money::from_minor(i64::MAX, Currency::USD);
+    let max_usd = Money::from_minor(i64::MAX, ccy("USD"));
     let max_plain = max_usd.format_plain();
     assert_eq!(max_plain, "92,233,720,368,547,758.07");
-    assert_eq!(Money::parse(&max_plain, Currency::USD), Ok(max_usd));
+    assert_eq!(Money::parse(&max_plain, ccy("USD")), Ok(max_usd));
     assert_eq!(
-        max_usd.checked_add(Money::from_minor(1, Currency::USD)),
+        max_usd.checked_add(Money::from_minor(1, ccy("USD"))),
         Err(MoneyError::Overflow)
     );
     assert_eq!(
-        min_usd.checked_sub(Money::from_minor(1, Currency::USD)),
+        min_usd.checked_sub(Money::from_minor(1, ccy("USD"))),
         Err(MoneyError::Overflow)
     );
     assert_eq!(max_usd.checked_mul(2), Err(MoneyError::Overflow));
     assert_eq!(
-        Money::parse("92233720368547758.08", Currency::USD),
+        Money::parse("92233720368547758.08", ccy("USD")),
         Err(MoneyError::Overflow)
     );
     assert_eq!(
-        Money::parse("-92233720368547758.09", Currency::USD),
+        Money::parse("-92233720368547758.09", ccy("USD")),
         Err(MoneyError::Overflow)
     );
 }
 
 #[test]
 fn cross_currency_arithmetic_and_summary_reject_mismatch() {
-    let usd = Money::from_minor(100, Currency::USD);
-    let brl = Money::from_minor(100, Currency::BRL);
+    let usd = Money::from_minor(100, ccy("USD"));
+    let brl = Money::from_minor(100, ccy("BRL"));
     assert_eq!(
         usd.checked_add(brl),
         Err(MoneyError::CurrencyMismatch {
-            left: Currency::USD,
-            right: Currency::BRL,
+            left: ccy("USD"),
+            right: ccy("BRL"),
         })
     );
     assert_eq!(
         usd.checked_sub(brl),
         Err(MoneyError::CurrencyMismatch {
-            left: Currency::USD,
-            right: Currency::BRL,
+            left: ccy("USD"),
+            right: ccy("BRL"),
         })
     );
     assert_eq!(
         Money::checked_sum([usd, brl]),
         Err(MoneyError::CurrencyMismatch {
-            left: Currency::USD,
-            right: Currency::BRL,
+            left: ccy("USD"),
+            right: ccy("BRL"),
         })
     );
 
-    let huge = Money::from_minor(i64::MAX, Currency::USD);
-    let (sum_i128, ccy) = Money::checked_sum_i128([huge, huge]).unwrap().unwrap();
-    assert_eq!(ccy, Currency::USD);
+    let huge = Money::from_minor(i64::MAX, ccy("USD"));
+    let (sum_i128, ccy_res) = Money::checked_sum_i128([huge, huge]).unwrap().unwrap();
+    assert_eq!(ccy_res, ccy("USD"));
     assert_eq!(sum_i128, i128::from(i64::MAX) * 2);
     assert_eq!(
-        format_summary_i128(sum_i128, Currency::USD, false, false),
+        format_summary_i128(sum_i128, ccy("USD"), false, false),
         "$184,467,440,737,095,516.14"
     );
     assert_eq!(
@@ -312,7 +317,7 @@ fn cross_currency_arithmetic_and_summary_reject_mismatch() {
 
 #[test]
 fn serde_round_trip_preserves_currency_and_minor_units() {
-    let original = Money::from_minor(-456_789, Currency::INR);
+    let original = Money::from_minor(-456_789, ccy("INR"));
     let json = serde_json::to_string(&original).unwrap();
     assert!(json.contains("\"INR\""), "{json}");
     let decoded: Money = serde_json::from_str(&json).unwrap();
@@ -328,7 +333,7 @@ fn serde_round_trip_preserves_currency_and_minor_units() {
 }
 
 fn any_currency() -> impl Strategy<Value = Currency> {
-    prop::sample::select(Currency::ALL.to_vec())
+    prop::sample::select(Currency::builtin().collect::<Vec<_>>())
 }
 
 proptest! {

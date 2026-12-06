@@ -5,7 +5,6 @@ pub(crate) mod dead_letter;
 mod dead_prune;
 pub(crate) mod notifications;
 pub(crate) mod outbox;
-mod recipients;
 #[cfg(not(test))]
 mod schema;
 #[cfg(test)]
@@ -15,7 +14,6 @@ pub(crate) mod sql;
 pub use backlog::MAX_COUNTED_PENDING_ROWS;
 pub use dead_letter::{DeadLetter, DeadLetterReplay, MAX_REPLAY_ROWS};
 pub use dead_prune::MAX_PURGE_IDS;
-pub use recipients::RecipientUpdate;
 
 use crate::notify::channel::ChannelRegistry;
 use crate::notify::inbox::Notifications;
@@ -24,7 +22,7 @@ use crate::notify::{Notification, NotifyError, Recipient};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
-use kxed_core::{GuardName, Uid};
+use kxed_core::Uid;
 use sql::{failed, int, statement, text};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -132,15 +130,6 @@ impl NotifyStore {
     pub(crate) async fn backlog(&self) -> Result<Vec<ChannelStatus>, NotifyError> {
         let known = std::iter::once(crate::notify::channel::PUSH).chain(self.channels.names());
         backlog::bounded(&*self.db, MAX_COUNTED_PENDING_ROWS, known).await
-    }
-
-    /// 将种类为 `user` 的无 guard 前缀收件人记录规整为 `Recipient::user_of(guard, subject)`，覆盖站内信、outbox 与死信，一次至多 `max_rows` 行，结果见 [`RecipientUpdate`]。已规整的记录种类为 `identity`，重跑只处理剩余的 `user` 记录。
-    pub async fn update_legacy_recipients(
-        &self,
-        guard: &GuardName,
-        max_rows: u64,
-    ) -> RecipientUpdate {
-        recipients::update(&self.db, guard, max_rows).await
     }
 
     /// 按 id 删除死信，不存在的 id 不报错，返回删除的条数；一次至多 [`MAX_PURGE_IDS`] 个，多出的不处理。

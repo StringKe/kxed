@@ -9,7 +9,7 @@ use axum::response::{IntoResponseParts, ResponseParts};
 use kxed_core::{AppCtx, AppErr, RequestScheme, SitePolicy};
 use kxed_i18n::{
     cookie_locale_named, locale_set_cookie_named, negotiate, Catalog, Language, Locale,
-    LocaleInputs, MessageArg, PageLanguage, TextDirection, LOCALE_COOKIE,
+    LocaleInputs, MessageArg, PageLanguage, TextDirection,
 };
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -182,24 +182,17 @@ fn query_locale(query: Option<&str>) -> Option<String> {
 }
 
 /// 请求头里的语言 cookie 与 `Accept-Language`，`RequestLanguage` 与校验文案的改写共用。
-/// 优先读取当前生效的 `cookie_name`（如 `<slug>_locale`），未命中且不是 `kxed_locale` 时兼容回退读取旧的 `kxed_locale`。
+/// 只读取当前生效的 `cookie_name`（如 `<slug>_locale`），避免同域多应用 cookie 串味。
 pub(crate) fn negotiation_inputs(
     headers: &HeaderMap,
     cookie_name: &str,
 ) -> (Option<String>, Option<String>) {
-    let read_cookie = |target: &str| {
-        headers
-            .get_all(COOKIE)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .find_map(|header| cookie_locale_named(header, target))
-            .map(str::to_owned)
-    };
-    let cookie = read_cookie(cookie_name).or_else(|| {
-        (cookie_name != LOCALE_COOKIE)
-            .then(|| read_cookie(LOCALE_COOKIE))
-            .flatten()
-    });
+    let cookie = headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|header| cookie_locale_named(header, cookie_name))
+        .map(str::to_owned);
     let accept_language = headers
         .get(ACCEPT_LANGUAGE)
         .and_then(|value| value.to_str().ok())

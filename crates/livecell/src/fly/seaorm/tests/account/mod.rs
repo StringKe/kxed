@@ -80,7 +80,6 @@ pub(super) async fn run(db: &DatabaseConnection) {
     roster::a_failed_import_keeps_the_previous_two_factor_secret(db).await;
     rekey::rekey_moves_old_secrets_to_the_new_key(db).await;
     rehash::a_login_upgrades_a_hash_with_old_parameters(db).await;
-    upgrade::an_older_users_table_gains_the_disabled_column(db).await;
     upgrade::migrations_roll_back_in_reverse_and_apply_again(db).await;
     upgrade::older_usernames_are_normalized(db).await;
     drop_tables(db).await;

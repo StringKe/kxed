@@ -17,7 +17,7 @@ fn render_column_cell(col: &MoneyColumn, data: serde_json::Value) -> String {
 
 #[test]
 fn money_column_renders_tabular_right_aligned_static_and_dynamic_currencies() {
-    let col = MoneyColumn::make("amount").currency(Currency::USD);
+    let col = MoneyColumn::make("amount").currency(Currency::from_static("USD"));
     assert_eq!(col.column().align, ColumnAlign::End);
     let html = render_column_cell(&col, json!({"amount": 123456}));
     assert!(html.contains("font-variant-numeric:tabular-nums"), "{html}");
@@ -35,7 +35,7 @@ fn money_column_renders_tabular_right_aligned_static_and_dynamic_currencies() {
     assert!(usdt.contains("2,500.75 USDT"), "{usdt}");
 
     let major_col = MoneyColumn::make("amount")
-        .currency(Currency::INR)
+        .currency(Currency::from_static("INR"))
         .major_units();
     let inr = render_column_cell(&major_col, json!({"amount": "9007199254740993.99"}));
     assert!(inr.contains("₹9,007,199,254,740,993.99"), "{inr}");
@@ -70,7 +70,9 @@ fn money_column_renders_tabular_right_aligned_static_and_dynamic_currencies() {
 
 #[test]
 fn money_column_signed_pnl_colors_and_xss_safe_fallback() {
-    let pnl = MoneyColumn::make("pnl").currency(Currency::USD).pnl();
+    let pnl = MoneyColumn::make("pnl")
+        .currency(Currency::from_static("USD"))
+        .pnl();
     let pos = render_column_cell(&pnl, json!({"pnl": 5000}));
     assert!(pos.contains("kxed-money-positive"), "{pos}");
     assert!(pos.contains("data-kxed-money-sign=\"positive\""), "{pos}");
@@ -100,7 +102,7 @@ fn money_column_signed_pnl_colors_and_xss_safe_fallback() {
 #[test]
 fn money_column_summarize_rejects_mixed_or_unknown_currency() {
     let static_col = MoneyColumn::make("amount")
-        .currency(Currency::USD)
+        .currency(Currency::from_static("USD"))
         .summarize();
     let base = ClosureCtx::empty();
     let ok_totals = json!({"amount": 9_007_199_254_740_993i64});
@@ -197,7 +199,11 @@ fn money_entry_matches_money_column_formatting_and_colors() {
         "bad_ccy": "<img src=x onerror=alert(1)>",
     });
     let html = Infolist::make(record)
-        .entry(MoneyEntry::make("revenue").currency(Currency::USD).pnl())
+        .entry(
+            MoneyEntry::make("revenue")
+                .currency(Currency::from_static("USD"))
+                .pnl(),
+        )
         .entry(
             MoneyEntry::make("loss")
                 .currency_field("ccy")

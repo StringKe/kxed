@@ -29,13 +29,13 @@ impl MoneyEntry {
         }
     }
 
-    /// 指定静态币种（如 `Currency::USD`）；与 `currency_field` 同时设置时作为未知币种的兜底币种。
+    /// 指定静态币种（如 `Currency::from_static("USD")`）；与 `currency_field` 同时设置时作为未知币种的兜底币种。
     pub fn currency(mut self, currency: Currency) -> Self {
         self.display.currency = Some(currency);
         self
     }
 
-    /// 动态读取同条记录中的币种代码字段（如 `"currency"`），经 `Currency::from_code_or_custom` 安全解析。
+    /// 动态读取同条记录中的币种代码字段（如 `"currency"`），经 `Currency::custom` 安全解析。
     pub fn currency_field(mut self, field_name: impl Into<String>) -> Self {
         self.display.currency_field = Some(field_name.into());
         self

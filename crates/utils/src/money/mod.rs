@@ -1,7 +1,6 @@
 //! 工业级多币种整数金额体系：全程以最小货币单位（`i64`）存储、解析、计算与格式化，严禁任何 `f64`。
 
 mod currency;
-mod currency_consts;
 mod currency_table;
 mod format;
 mod parse;

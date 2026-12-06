@@ -39,7 +39,7 @@ impl MoneyDisplay {
     pub(crate) fn resolve_currency(&self, ctx: &ClosureCtx<'_>) -> Option<Currency> {
         if let Some(field) = &self.currency_field {
             let raw = cell_text(ctx.get(field));
-            if let Ok(currency) = Currency::from_code_or_custom(&raw) {
+            if let Ok(currency) = Currency::custom(&raw) {
                 return Some(currency);
             }
         }
@@ -73,7 +73,7 @@ impl MoneyDisplay {
             if raw_ccy.trim().eq_ignore_ascii_case("MIXED") {
                 return String::new();
             }
-            match Currency::from_code_or_custom(&raw_ccy) {
+            match Currency::custom(&raw_ccy) {
                 Ok(ccy) => ccy,
                 Err(_) => return String::new(),
             }

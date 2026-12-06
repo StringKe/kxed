@@ -328,7 +328,6 @@ fn database() -> SeaOrmPlugin {
 | `notify dead list [--channel <name>] [--limit <n>] [--after <id>]` | 分页查看死信详情与失败原因 |
 | `notify dead retry (<id>... \| --all) [--channel <name>]` | 将指定或全部死信重新放回 Outbox 投递（单次至多 10,000 条） |
 | `notify dead purge (<id>... \| --all) [--channel <name>]` | 提前物理删除死信记录（破坏性命令，非交互终端带 `--force`） |
-| `notify recipient update --guard <name>` | 将缺少 guard 前缀的用户记录批量升级为 `<guard>:<subject>` |
 
 开启主包 `notify` 特性后，`/metrics` 自动输出以下指标（`NotifyError` 映射为 400 `notify_invalid_request`、503 `notify_unavailable` 与 500 `notify_failed`）：
 

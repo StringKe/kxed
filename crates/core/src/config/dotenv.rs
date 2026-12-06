@@ -1,4 +1,4 @@
-use super::loader::{kxed_environment, reject_legacy};
+use super::loader::kxed_environment;
 use super::source::present;
 use super::ConfigError;
 use config::builder::DefaultState;
@@ -25,7 +25,6 @@ impl DotenvFile {
         let mut entries = Vec::new();
         for entry in lines {
             let (key, value) = entry.map_err(|error| dotenv_error(&path, error))?;
-            reject_legacy(&key)?;
             entries.push((key, value));
         }
         Ok(Some(Self { path, entries }))

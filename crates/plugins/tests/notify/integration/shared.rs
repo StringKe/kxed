@@ -1,16 +1,10 @@
-//! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信的重放与删除、两个 relay 分工、无 guard 前缀收件人规整、255 列宽下的规整失败与加宽后重跑、规整被打断后重跑、子进程 relay 的崩溃与冻结。
+//! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信的重放与删除、两个 relay 分工、子进程 relay 的崩溃与冻结。
 //! `KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建通知的三张表。
 
-use crate::column_width::narrow_column_update_on;
 use crate::processes::relays_survive_kill_and_stop_on;
-use crate::recipients::{bare_user, interrupted_update_on};
 use crate::support::{manual, outbox_rows, serving, until_async, user, FakePush, Paid, Reply};
-use kxed_core::{CursorQuery, GuardName, Reject};
-use kxed_plugins::notify::{
-    AppCtxNotify, NotifyRelay, NotifyStore, RecipientUpdate, DEAD_LETTER_TABLE, MAX_REPLAY_ROWS,
-    NOTIFICATIONS_TABLE, OUTBOX_TABLE,
-};
-use kxed_plugins::seaorm::sea_orm::DatabaseConnection;
+use kxed_core::{CursorQuery, Reject};
+use kxed_plugins::notify::{AppCtxNotify, NotifyRelay, NotifyStore, MAX_REPLAY_ROWS};
 use kxed_plugins::seaorm::SeaOrmMigrations;
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
@@ -137,33 +131,7 @@ async fn shared_database_contract() {
     one.shutdown().await.unwrap();
     two.shutdown().await.unwrap();
 
-    // 无 guard 前缀的 `user` 记录：三张表各一行，在本方言上规整一次，重跑没有剩余。
-    let mut running = manual(&url, &FakePush::new()).await;
-    let store = running.require_state::<NotifyStore>().unwrap();
-    let connection = running.require_state::<DatabaseConnection>().unwrap();
-    for table in [NOTIFICATIONS_TABLE, OUTBOX_TABLE, DEAD_LETTER_TABLE] {
-        bare_user(&connection, table, 7).await;
-    }
-    let guard = GuardName::new("user").unwrap();
-    let first = store.update_legacy_recipients(&guard, 10).await;
-    assert_eq!(
-        (first.updated, first.more, first.interrupted),
-        (3, false, None)
-    );
-    let again = store.update_legacy_recipients(&guard, 10).await;
-    assert_eq!(again, RecipientUpdate::default());
-    let inbox = running.app().notifications(user("42"));
-    assert_eq!(inbox.unread_count().await.unwrap(), 1);
-    drop((store, connection));
-    running.shutdown().await.unwrap();
-
-    // 列宽为 VARCHAR(255) 时接近上限的 subject 加前缀后写不下，执行加宽迁移后重跑成功。
-    narrow_column_update_on(&url).await;
-    reset(&url).await;
-
-    // 改写被存储错误打断后重跑，与三个子进程 relay 的 SIGKILL 与 SIGSTOP，各从空表开始。
-    reset(&url).await;
-    interrupted_update_on(&url).await;
+    // 三个子进程 relay 的 SIGKILL 与 SIGSTOP，从空表开始。
     reset(&url).await;
     relays_survive_kill_and_stop_on(&url).await;
 }

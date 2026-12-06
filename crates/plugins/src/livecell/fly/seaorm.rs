@@ -91,11 +91,7 @@ pub(super) fn publish_migrations(
     }
 }
 
-/// `AppKey::derive` 的用途名；改动它等于换掉全部已保存 TOTP 密钥的加密密钥。
-const DERIVED_PURPOSE: &str = "fly totp";
-
 /// 预检与 start 同一个判定：显式 `totp_key` 优先，否则用 `app.key`；两者都没有时两处给出同一条报错。
-/// 显式的 32 字节 key 展开成 `AppKey` 加密，同时登记原 32 字节密钥用于解密 `hex(nonce || AES-256-GCM)` 格式密文。
 pub(super) fn totp_vault(config: &FlyAccountConfig, app: &AppConfig) -> PluginResult<TotpVault> {
     let Some(explicit) = &config.totp_key else {
         let mut keys = app.keys();
@@ -104,18 +100,14 @@ pub(super) fn totp_vault(config: &FlyAccountConfig, app: &AppConfig) -> PluginRe
                 "FlyAccountPlugin::seaorm needs a key to encrypt TOTP secrets: set app.key (KXED__APP__KEY) or fly.accounts.totp_key (KXED__FLY__ACCOUNTS__TOTP_KEY)",
             )
         })?;
-        let vault = TotpVault::new(current.clone()).with_legacy_key(derived(current));
-        return Ok(keys.fold(vault, |vault, key| {
-            vault
-                .with_previous(key.clone())
-                .with_legacy_key(derived(key))
-        }));
+        let vault = TotpVault::new(current.clone());
+        return Ok(keys.fold(vault, |vault, key| vault.with_previous(key.clone())));
     };
     let first = raw_key(explicit)?;
-    let mut vault = TotpVault::new(expanded(first)?).with_legacy_key(first);
+    let mut vault = TotpVault::new(expanded(first)?);
     for previous in &config.previous_totp_keys {
         let bytes = raw_key(previous)?;
-        vault = vault.with_previous(expanded(bytes)?).with_legacy_key(bytes);
+        vault = vault.with_previous(expanded(bytes)?);
     }
     Ok(vault)
 }
@@ -125,12 +117,6 @@ fn raw_key(secret: &SecretString) -> PluginResult<[u8; 32]> {
     const_hex::decode_to_slice(secret.expose_secret(), &mut bytes)
         .map_err(|_| PluginError::config(TOTP_KEY_RULE))?;
     Ok(bytes)
-}
-
-fn derived(key: &AppKey) -> [u8; 32] {
-    let mut bytes = [0u8; 32];
-    key.derive(DERIVED_PURPOSE, &mut bytes);
-    bytes
 }
 
 fn expanded(key: [u8; 32]) -> PluginResult<AppKey> {

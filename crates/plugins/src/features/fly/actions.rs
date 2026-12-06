@@ -35,7 +35,6 @@ impl FeaturesPage {
 
     pub(super) async fn save_scope(&mut self, ctx: &mut EventCtx<'_>, feature_arg: Option<&str>) {
         self.error = None;
-        let current_fields = self.form.current(ctx.fields());
         let schema = scope_form_schema(&ctx);
         let validator = Validator::from_schema(schema.clone());
         let Some(submitted) = self
@@ -47,13 +46,6 @@ impl FeaturesPage {
         let feature = feature_arg
             .map(str::trim)
             .filter(|name| !name.is_empty())
-            .or_else(|| {
-                current_fields
-                    .get("feature")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|name| !name.is_empty())
-            })
             .or(self.expanded.as_deref())
             .unwrap_or("")
             .to_owned();

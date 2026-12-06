@@ -18,7 +18,7 @@ fn money_errors(field: &MoneyInput, value: serde_json::Value) -> Vec<String> {
 fn money_input_renders_decimal_inputmode_tabular_nums_right_align_and_currency() {
     let html = MoneyInput::make("amount")
         .label("结算金额")
-        .currency("¥")
+        .currency(Currency::from_static("CNY"))
         .scale(2)
         .min("0.00")
         .max("999999.99")
@@ -42,6 +42,7 @@ fn money_input_renders_decimal_inputmode_tabular_nums_right_align_and_currency()
 #[test]
 fn money_input_validates_fixed_point_scale_and_bounds_without_float_loss() {
     let field = MoneyInput::make("amount")
+        .major_units()
         .scale(2)
         .min("0.00")
         .max("9007199254740993.99");
@@ -115,7 +116,7 @@ fn hint_action_mounts_server_actions_in_label_slot_across_common_fields() {
 
     let money_html = MoneyInput::make("price")
         .label("单价")
-        .currency("¥")
+        .currency(Currency::from_static("CNY"))
         .hint_actions([
             Action::make("genRandom").label("生成随机值"),
             Action::make("hiddenAction").label("隐藏").visible(false),
@@ -131,9 +132,9 @@ fn hint_action_mounts_server_actions_in_label_slot_across_common_fields() {
 
 
 #[test]
-fn money_input_iso_currency_prefix_suffix_and_scale() {
+fn money_input_currency_prefix_suffix_and_scale() {
     let usd = MoneyInput::make("amount")
-        .iso_currency(Currency::USD)
+        .currency(Currency::from_static("USD"))
         .value("12.5")
         .render()
         .into_string();
@@ -145,7 +146,7 @@ fn money_input_iso_currency_prefix_suffix_and_scale() {
     assert!(usd.contains("value=\"12.50\""), "{usd}");
 
     let usdt = MoneyInput::make("amount")
-        .iso_currency(Currency::USDT)
+        .currency(Currency::from_static("USDT"))
         .value("99.5")
         .render()
         .into_string();
@@ -154,14 +155,13 @@ fn money_input_iso_currency_prefix_suffix_and_scale() {
     assert!(suffix_pos > usdt_input_pos, "USDT 符号应在后缀: {usdt}");
     assert!(usdt.contains(">USDT<"), "{usdt}");
 
-    let jpy = MoneyInput::make("amount").iso_currency(Currency::JPY);
+    let jpy = MoneyInput::make("amount").currency(Currency::from_static("JPY"));
     assert!(money_errors(&jpy, json!("1500")).is_empty());
     assert!(!money_errors(&jpy, json!("1500.5")).is_empty());
 
     // 3 位小数币种（KWD）支持渲染补零、3 位校验与最小货币单位往返
     let kwd = MoneyInput::make("amount")
-        .iso_currency(Currency::KWD)
-        .submit_minor_units()
+        .currency(Currency::from_static("KWD"))
         .min("0.000")
         .max("500.000");
     let kwd_html = kwd.value("12.3").render().into_string();
@@ -169,9 +169,7 @@ fn money_input_iso_currency_prefix_suffix_and_scale() {
     assert!(kwd_html.contains("data-kxed-money-scale=\"3\""), "{kwd_html}");
     assert!(kwd_html.contains("value=\"12.300\""), "{kwd_html}");
 
-    let kwd_field = MoneyInput::make("amount")
-        .iso_currency(Currency::KWD)
-        .submit_minor_units();
+    let kwd_field = MoneyInput::make("amount").currency(Currency::from_static("KWD"));
     assert!(money_errors(&kwd_field, json!("12.345")).is_empty());
     assert!(!money_errors(&kwd_field, json!("12.3456")).is_empty());
     let base = ClosureCtx::empty();
@@ -186,7 +184,7 @@ fn money_input_iso_currency_prefix_suffix_and_scale() {
 
     // 自定义币种与 PKR 前缀展示
     let pkr_html = MoneyInput::make("amount")
-        .iso_currency(Currency::PKR)
+        .currency(Currency::from_static("PKR"))
         .value("100")
         .render()
         .into_string();
@@ -195,10 +193,9 @@ fn money_input_iso_currency_prefix_suffix_and_scale() {
 }
 
 #[test]
-fn money_input_submit_minor_units_round_trip_without_double_scaling() {
+fn money_input_minor_units_round_trip_without_double_scaling() {
     let field = MoneyInput::make("amount")
-        .iso_currency(Currency::USD)
-        .submit_minor_units()
+        .currency(Currency::from_static("USD"))
         .min("0.00")
         .max("5000.00");
 
@@ -243,7 +240,7 @@ fn money_input_submit_minor_units_round_trip_without_double_scaling() {
 
     // initial_money 直接同步币种与主单位回显
     let init_html = MoneyInput::make("price")
-        .initial_money(Money::from_minor(98765, Currency::BRL))
+        .initial_money(Money::from_minor(98765, Currency::from_static("BRL")))
         .render()
         .into_string();
     assert!(init_html.contains(">R$<"), "{init_html}");

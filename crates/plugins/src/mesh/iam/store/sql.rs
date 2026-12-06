@@ -1,6 +1,6 @@
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::store::schema::{
-    bind_statement, db_err, decode_grant_row, ensure_hierarchy_columns, now_ms, IAM_GRANTS_TABLE,
+    bind_statement, db_err, decode_grant_row, now_ms, IAM_GRANTS_TABLE,
 };
 use crate::mesh::iam::store::{
     compute_resolved_access, next_version, sql_query, validate_grant, validate_non_empty,
@@ -28,7 +28,7 @@ impl SqlIamStore {
         Self { db: Arc::new(db) }
     }
 
-    /// 幂等创建 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants` 表及索引，并补齐分类/层级列（兼容 SQLite、PostgreSQL、MySQL 与 TiDB）。
+    /// 幂等创建 `kxed_mesh_iam_apps` 与 `kxed_mesh_iam_grants` 表及索引（兼容 SQLite、PostgreSQL、MySQL 与 TiDB）。
     pub async fn migrate(db: &DatabaseConnection) -> Result<(), IamError> {
         let dialect = crate::seaorm::dialect(db)
             .await
@@ -38,9 +38,6 @@ impl SqlIamStore {
                 .await
                 .map_err(db_err("migrate iam schema"))?;
         }
-        ensure_hierarchy_columns(db, dialect)
-            .await
-            .map_err(db_err("migrate iam hierarchy columns"))?;
         Ok(())
     }
 

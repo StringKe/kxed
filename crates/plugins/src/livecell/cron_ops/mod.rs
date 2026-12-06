@@ -146,10 +146,6 @@ impl ResourceContract for CronSchedulesResource {
         "Cron Schedule".to_owned()
     }
 
-    fn plural_label() -> String {
-        "Cron Schedules".to_owned()
-    }
-
     fn localized_label(page: &impl PageLanguage) -> String {
         text(page, "fly-cron-label")
     }

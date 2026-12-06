@@ -3,7 +3,7 @@
 
 mod schema;
 
-pub(crate) use schema::{FeaturesScopeWidth, FeaturesTables, FeaturesWriteLock};
+pub(crate) use schema::{FeaturesTables, FeaturesWriteLock};
 
 use crate::features::FeaturesError;
 use crate::seaorm::audit;

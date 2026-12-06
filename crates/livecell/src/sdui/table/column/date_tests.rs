@@ -156,7 +156,7 @@ fn calendar_date_never_emits_browser_timezone_rewrite_attributes() {
     let html = cell(
         &DateColumn::make("bill_date")
             .calendar_date()
-            .business_time_zone(),
+            .viewer_time_zone(),
         json!({"bill_date": "2026-09-05"}),
     );
     assert!(html.contains("datetime=\"2026-09-05\""), "{html}");

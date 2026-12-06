@@ -125,7 +125,8 @@ fn compact_table_renders_dense_grid_headers_and_inline_editable_cells() {
                         .align(ColumnAlign::End)
                         .mark_as_required()
                         .component(
-                            crate::sdui::fields::MoneyInput::make("threshold").currency("¥"),
+                            crate::sdui::fields::MoneyInput::make("threshold")
+                                .currency(kxed_utils::money::Currency::from_static("CNY")),
                         ),
                     RepeaterColumn::new("返佣比例")
                         .width_percent(30)

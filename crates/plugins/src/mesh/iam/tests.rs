@@ -164,7 +164,7 @@ fn sql_ddl_covers_all_dialects() {
         SqlDialect::TiDb,
     ] {
         let stmts = crate::mesh::iam::store::iam_migrations();
-        assert_eq!(stmts.len(), 2);
+        assert_eq!(stmts.len(), 1);
         assert!(!IAM_APPS_TABLE.is_empty());
         assert!(!IAM_GRANTS_TABLE.is_empty());
         let _ = dialect;
@@ -344,56 +344,4 @@ async fn hub_spoke_register_preserves_operator_hierarchy_metadata() {
     assert_eq!(apps[0].sort_order, 50);
     assert_eq!(apps[0].icon.as_deref(), Some("sparkles"));
     assert_eq!(apps[0].roles, vec!["editor"]);
-}
-
-#[cfg(all(feature = "mesh-iam-sql", feature = "seaorm-sqlite"))]
-#[tokio::test]
-async fn sql_store_upgrades_legacy_v1_table_idempotently() {
-    use crate::mesh::iam::store::{iam_migrations, SqlIamStore, IAM_APPS_TABLE};
-    use sea_orm::{ConnectionTrait, Database};
-    use sea_orm_migration::SchemaManager;
-
-    let db = Database::connect("sqlite::memory:")
-        .await
-        .expect("connect sqlite");
-    // 仅跑第一个旧版建表迁移，模拟存量线上表。
-    let manager = SchemaManager::new(&db);
-    iam_migrations()[0]
-        .up(&manager)
-        .await
-        .expect("v1 migration");
-    db.execute_unprepared(&format!(
-        "INSERT INTO {IAM_APPS_TABLE} \
-         (app_slug, display_name, admin_url, description, icon, roles_json, permissions_json, updated_at) \
-         VALUES ('legacy_app', 'Legacy', 'https://legacy.local/admin', NULL, NULL, '[]', '[]', 1)"
-    ))
-    .await
-    .expect("seed legacy row");
-
-    // 幂等执行新版全量迁移与 SqlIamStore::migrate 两次。
-    for migration in iam_migrations() {
-        migration.up(&manager).await.expect("upgrade up");
-    }
-    SqlIamStore::migrate(&db).await.expect("idempotent migrate");
-
-    let store = SqlIamStore::from_connection(db);
-    store
-        .register_app(
-            AppManifest::new("mini_a", "Mini A", "https://mini-a.local/admin")
-                .with_category("增长核心")
-                .with_parent("MiniApp 裂变站")
-                .with_sort_order(-5),
-        )
-        .await
-        .expect("register mini_a");
-
-    let apps = store.list_apps().await.expect("list apps");
-    assert_eq!(apps.len(), 2);
-    assert_eq!(apps[0].app_slug, "mini_a");
-    assert_eq!(apps[0].category.as_deref(), Some("增长核心"));
-    assert_eq!(apps[0].parent.as_deref(), Some("MiniApp 裂变站"));
-    assert_eq!(apps[0].sort_order, -5);
-    assert_eq!(apps[1].app_slug, "legacy_app");
-    assert_eq!(apps[1].category, None);
-    assert_eq!(apps[1].sort_order, 0);
 }

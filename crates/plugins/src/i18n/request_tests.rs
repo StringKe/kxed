@@ -54,7 +54,7 @@ fn site_policy_multi_locale_bounds_supported_set_and_default() {
 }
 
 #[test]
-fn custom_cookie_name_reads_prefixed_cookie_and_falls_back_to_legacy_kxed_locale() {
+fn custom_cookie_name_reads_only_configured_cookie_without_cross_app_leakage() {
     let mut both = HeaderMap::new();
     both.insert(COOKIE, "kxed_locale=en; acme_locale=zh-CN".parse().unwrap());
     let lang = RequestLanguage::negotiate_with_policy(setup(Some("acme_locale")), &both, None);
@@ -66,11 +66,11 @@ fn custom_cookie_name_reads_prefixed_cookie_and_falls_back_to_legacy_kxed_locale
         .unwrap()
         .starts_with("acme_locale=zh-CN;"));
 
-    let mut legacy_only = HeaderMap::new();
-    legacy_only.insert(COOKIE, "kxed_locale=zh-CN".parse().unwrap());
-    let fallback =
-        RequestLanguage::negotiate_with_policy(setup(Some("acme_locale")), &legacy_only, None);
-    assert_eq!(fallback.locale().as_str(), "zh-CN");
+    let mut other_app_cookie = HeaderMap::new();
+    other_app_cookie.insert(COOKIE, "kxed_locale=zh-CN".parse().unwrap());
+    let isolated =
+        RequestLanguage::negotiate_with_policy(setup(Some("acme_locale")), &other_app_cookie, None);
+    assert_eq!(isolated.locale().as_str(), "en");
 }
 
 #[tokio::test]

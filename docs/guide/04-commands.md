@@ -180,7 +180,6 @@ order  7
 | `search outbox list`、`search outbox purge` | `SearchPlugin` | 查看待同步积压，或清理已下线旧索引的残留记录（见 [SYNC.md 的改字段类型](../../crates/plugins/docs/SEARCH-SYNC.md#改字段类型)） |
 | `notify status` | `NotifyPlugin` | 查看各通知通道的待推送数量、最长等待秒数与失败死信数 |
 | `notify dead list`、`notify dead retry`、`notify dead purge` | `NotifyPlugin` | 查看、重投或清理通知推送死信（支持 `--channel` 按通道筛选） |
-| `notify recipient update` | `NotifyPlugin` | 带 `--guard <name>` 将缺少 guard 前缀的通知接收人字段批量升级为 `<guard>:<subject>` 格式 |
 | `feature enable`、`feature disable` | `FeaturesPlugin` | `<FEATURE> [--scope <SCOPE>]` 强制打开或关闭某个功能开关，优先级见 [features README](../../crates/plugins/docs/FEATURES.md#覆盖与命令) |
 | `feature reset` | `FeaturesPlugin` | `<FEATURE> [--scope <SCOPE>]` 清除人工开关覆盖，恢复代码里声明的灰度规则 |
 | `auth session list`、`auth session revoke`、`auth session prune` | `AuthPlugin` | 查看有效登录会话、强制踢下线或清理已过期的历史会话记录 |

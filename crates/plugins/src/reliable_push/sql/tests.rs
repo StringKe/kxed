@@ -251,14 +251,8 @@ async fn sqlite_single_expired_event_in_middle_reports_lagged_without_skipping()
 }
 
 #[tokio::test]
-async fn sqlite_epoch_change_after_clear_and_legacy_table_upgrade() {
+async fn sqlite_epoch_change_after_clear_forces_lagged_replay() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
-    // 模拟旧版无 epoch 列的表，验证 migrate 自动补列。
-    db.execute_unprepared(&format!(
-        "CREATE TABLE {TOPICS_TABLE} (topic TEXT NOT NULL PRIMARY KEY, latest_seq BIGINT NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL)"
-    ))
-    .await
-    .unwrap();
     SqlPush::migrate(&db).await.unwrap();
 
     let push = SqlPush::new(db.clone(), 10, Duration::from_secs(60)).with_namespace("app");

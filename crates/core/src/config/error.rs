@@ -57,11 +57,6 @@ pub enum ConfigError {
     Sources { message: String },
     #[error("environment variable {0} must contain valid UTF-8")]
     NonUnicodeEnvironment(String),
-    #[error("legacy environment variable {name} is unsupported; use {replacement}")]
-    LegacyEnvironment {
-        name: &'static str,
-        replacement: &'static str,
-    },
     #[error("config section {namespace}: {message}")]
     Section {
         namespace: &'static str,

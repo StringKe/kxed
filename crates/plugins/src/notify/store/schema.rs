@@ -41,10 +41,10 @@ fn recipient_columns() -> String {
 }
 
 impl NotifyStore {
-    /// 站内信、outbox 与死信三张表的迁移，后加宽的收件人 id 列另占一条。应用把它们并进自己的 `Migrator::migrations()` 最前面，与业务表在同一把迁移锁下执行：`SeaOrmPlugin::new().migrate::<Migrator>(lock)`。
-    /// `down` 不收窄已加宽的列，再删除三张表连同其中的通知，只在这些数据可以丢弃的库上回滚。
+    /// 站内信、outbox 与死信三张表的迁移。应用把它们并进自己的 `Migrator::migrations()` 最前面，与业务表在同一把迁移锁下执行：`SeaOrmPlugin::new().migrate::<Migrator>(lock)`。
+    /// `down` 删除三张表连同其中的通知，只在这些数据可以丢弃的库上回滚。
     pub fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(NotifyTables), Box::new(RecipientIdWidth)]
+        vec![Box::new(NotifyTables)]
     }
 }
 
@@ -72,48 +72,6 @@ impl MigrationTrait for NotifyTables {
         }
         Ok(())
     }
-}
-
-/// 建表迁移只在表不存在时建表：收件人 id 列按 `VARCHAR(255)` 建出的库由这一条加宽到 `MAX_RECIPIENT_ID_BYTES`，新库上宽度已经相同。SQLite 不检查 VARCHAR 长度，不需要改。
-struct RecipientIdWidth;
-
-impl MigrationName for RecipientIdWidth {
-    fn name(&self) -> &str {
-        "m20261018_000001_kxed_notify_recipient_id_width"
-    }
-}
-
-#[async_trait]
-impl MigrationTrait for RecipientIdWidth {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let db = manager.get_connection();
-        let dialect = crate::seaorm::dialect(db).await?;
-        for statement in widen_statements(dialect) {
-            db.execute_unprepared(&statement).await?;
-        }
-        Ok(())
-    }
-
-    /// 收窄会截断已写入的长 id，回滚保留加宽后的列。
-    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
-        Ok(())
-    }
-}
-
-fn widen_statements(dialect: SqlDialect) -> Vec<String> {
-    let width = MAX_RECIPIENT_ID_BYTES;
-    TABLES
-        .iter()
-        .filter_map(|table| match dialect {
-            SqlDialect::Postgres => Some(format!(
-                "ALTER TABLE {table} ALTER COLUMN recipient_id TYPE VARCHAR({width})"
-            )),
-            SqlDialect::MySql | SqlDialect::TiDb => Some(format!(
-                "ALTER TABLE {table} MODIFY recipient_id VARCHAR({width}) NOT NULL"
-            )),
-            SqlDialect::Sqlite => None,
-        })
-        .collect()
 }
 
 /// MySQL 与 TiDB 没有 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其余方言单独建。
@@ -192,11 +150,11 @@ pub(crate) fn probes() -> [String; 3] {
 
 #[cfg(test)]
 mod tests {
-    use super::{create_statements, widen_statements};
+    use super::create_statements;
     use crate::notify::MAX_RECIPIENT_ID_BYTES;
     use crate::seaorm::SqlDialect;
 
-    /// 新建的表与加宽迁移给出同一个收件人 id 列宽；SQLite 不检查长度，没有加宽语句。
+    /// 新建的表给出完整收件人 id 列宽。
     #[test]
     fn the_recipient_id_column_holds_the_longest_recipient() {
         let width = format!("recipient_id VARCHAR({MAX_RECIPIENT_ID_BYTES}) NOT NULL");
@@ -207,11 +165,6 @@ mod tests {
                 "{dialect:?}"
             );
         }
-        assert_eq!(widen_statements(SqlDialect::Postgres).len(), 3);
-        assert!(widen_statements(SqlDialect::TiDb)
-            .iter()
-            .all(|statement| statement.ends_with(&width)));
-        assert!(widen_statements(SqlDialect::Sqlite).is_empty());
     }
 
     /// MySQL 族把索引内联进建表语句，其余方言各用一条可重复执行的 `CREATE INDEX IF NOT EXISTS`。

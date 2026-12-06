@@ -146,18 +146,12 @@ impl FeaturesPage {
                 self.expanded = None;
             }
         }
-        let default_feature = self
-            .expanded
-            .clone()
-            .or_else(|| self.items.first().map(|item| item.name.clone()))
-            .unwrap_or_default();
-        self.reset_scope_form(&default_feature);
+        self.reset_scope_form();
         Ok(())
     }
 
-    fn reset_scope_form(&mut self, feature: &str) {
+    fn reset_scope_form(&mut self) {
         self.form.fill(json!({
-            "feature": feature,
             "scope": "",
             "active": true,
         }));
@@ -168,7 +162,7 @@ impl FeaturesPage {
             self.expanded = None;
         } else if self.items.iter().any(|item| item.name == feature) {
             self.expanded = Some(feature.to_owned());
-            self.reset_scope_form(feature);
+            self.reset_scope_form();
         }
     }
 }

@@ -42,17 +42,6 @@ impl RedisIamStore {
         if remaining > 0 {
             return Ok(());
         }
-        let legacy_key = super::scripts::legacy_user_tenants_key(&self.prefix, user_id);
-        if legacy_key != tenants_key {
-            let legacy_remaining: i64 = self
-                .pool
-                .scard(&legacy_key)
-                .await
-                .map_err(redis_err("scard legacy user_tenants"))?;
-            if legacy_remaining > 0 {
-                return Ok(());
-            }
-        }
         self.unindex_grant_user(user_id).await
     }
 
@@ -79,22 +68,13 @@ impl RedisIamStore {
 
     async fn load_user_all_tenants(&self, user_id: &str) -> Result<Vec<String>, IamError> {
         let key = self.user_tenants_key(user_id);
-        let mut tenants: BTreeSet<String> = self
+        let tenants: BTreeSet<String> = self
             .pool
             .smembers::<Vec<String>, _>(&key)
             .await
             .map_err(redis_err("smembers user_tenants"))?
             .into_iter()
             .collect();
-        let legacy_key = super::scripts::legacy_user_tenants_key(&self.prefix, user_id);
-        if legacy_key != key {
-            let legacy: Vec<String> = self
-                .pool
-                .smembers(&legacy_key)
-                .await
-                .map_err(redis_err("smembers legacy user_tenants"))?;
-            tenants.extend(legacy);
-        }
         Ok(tenants.into_iter().collect())
     }
 

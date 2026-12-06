@@ -17,7 +17,7 @@ fn date_entry_supports_iso_unix_timestamps_relative_and_utc_title() {
             infolist
                 .entry(
                     DateEntry::make("iso")
-                        .business_time_zone()
+                        .viewer_time_zone()
                         .prefix("at ")
                         .suffix("."),
                 )
@@ -68,7 +68,7 @@ fn date_entry_calendar_date_never_emits_browser_timezone_rewrite() {
         infolist.entry(
             DateEntry::make("bill_date")
                 .calendar_date()
-                .business_time_zone(),
+                .viewer_time_zone(),
         )
     });
     assert!(html.contains("datetime=\"2026-09-05\""), "{html}");
@@ -106,7 +106,7 @@ async fn date_entry_emits_data_livecell_tz_from_viewer_timezone_context() {
     impl LiveComponent for EntryProbe {
         fn render(&self, _ctx: RenderCtx<'_>) -> Html {
             Infolist::make(json!({"created_at": 1_788_607_353_i64}))
-                .entry(DateEntry::make("created_at").business_time_zone())
+                .entry(DateEntry::make("created_at").viewer_time_zone())
                 .render()
         }
     }

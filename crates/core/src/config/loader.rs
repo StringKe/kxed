@@ -307,19 +307,3 @@ pub(super) fn kxed_environment(source: Option<config::Map<String, String>>) -> E
         .separator("__")
         .source(source)
 }
-
-// 无前缀的通用名（`ROLE`、`POD_IP`）常被 compose 插值、sidecar 或基础镜像占用，框架从不读取，只检查自身命名空间。
-pub(super) fn reject_legacy(name: &str) -> Result<(), ConfigError> {
-    if let Some((name, replacement)) = LEGACY_ENVIRONMENT
-        .iter()
-        .find(|(legacy, _)| *legacy == name)
-    {
-        return Err(ConfigError::LegacyEnvironment { name, replacement });
-    }
-    Ok(())
-}
-
-const LEGACY_ENVIRONMENT: &[(&str, &str)] = &[(
-    "KXED__FABRIC__ROLE",
-    "KXED__SERVER__PUBLIC__ENABLED plus tasks.execution.enabled and tasks.scheduling.enabled",
-)];

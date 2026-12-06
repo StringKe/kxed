@@ -94,15 +94,6 @@ async fn execute_create(
     for statement in create_statements(sql_dialect) {
         connection.execute_unprepared(&statement).await?;
     }
-    let epoch_probe = format!("SELECT epoch FROM {TOPICS_TABLE} WHERE 1 = 0");
-    if connection.execute_unprepared(&epoch_probe).await.is_err() {
-        let alter = if sql_dialect.is_mysql_family() {
-            format!("ALTER TABLE {TOPICS_TABLE} ADD COLUMN epoch VARCHAR(64) NOT NULL DEFAULT ''")
-        } else {
-            format!("ALTER TABLE {TOPICS_TABLE} ADD COLUMN epoch TEXT NOT NULL DEFAULT ''")
-        };
-        connection.execute_unprepared(&alter).await?;
-    }
     Ok(())
 }
 

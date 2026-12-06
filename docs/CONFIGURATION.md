@@ -986,7 +986,7 @@ Livecell 前端静态资产在插件构建阶段一次性解析，本地覆盖�
 
 配置加载与校验全程遵循「有问题立即报错停机（fail-closed）」原则，绝不带着错误配置静默回退运行：
 
-- 只认 `KXED__*` 环境变量：不带前缀的普通环境变量（如 `PORT`、`POD_IP`、`NODE_ID`）一律忽略；若检测到不支持的变量 `KXED__FABRIC__ROLE`，会直接报错并提示有效配置键。
+- 只认 `KXED__*` 环境变量：不带前缀的普通环境变量（如 `PORT`、`POD_IP`、`NODE_ID`）一律忽略。
 - 拒绝未知字段与空密钥：任何被读取的配置段中出现拼错的未知字段、越界数值或空的必填密钥，立即拦截启动；错误提示只打印配置键名、文件来源与期望类型，绝不把用户填错的敏感值原样打印到日志里。
 - 自定义内部标签枚举的注意事项：Rust 的 `#[serde(tag = "...")]` 枚举反序列化时会绕过外层未知字段检查，业务自定义此类配置枚举时请加上 `#[serde(deny_unknown_fields)]`，防止枚举内部拼错字段被悄悄忽略。
 - 通配监听地址强制要求单播宣告：多实例下若 `fabric.cluster.bind` 填了 `0.0.0.0`，必须配套提供 `fabric.cluster.advertise`、`fabric.pod_ip` 或 `fabric.advertise_cidr` 之一，否则报 `fabric.cluster.bind is a wildcard address; set fabric.cluster.advertise (KXED__FABRIC__CLUSTER__ADVERTISE), fabric.pod_ip (KXED__FABRIC__POD_IP), or fabric.advertise_cidr (KXED__FABRIC__ADVERTISE_CIDR) to the unicast address peers dial`（`gossip` 同理）。

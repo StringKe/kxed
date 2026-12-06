@@ -1,7 +1,5 @@
 //! 通知投递的运维命令。命令进程不运行 relay 也没有连接，outbox 由服务进程消费。
 
-mod recipient;
-
 use crate::notify::store::{
     ChannelStatus, DeadLetterReplay, NotifyStore, MAX_PURGE_IDS, MAX_REPLAY_ROWS,
 };

@@ -280,7 +280,7 @@ App::new()
 接入只需两步：
 
 1. **合入迁移**：将 `SeaOrmAccountService::migrations()` 放入应用 `Migrator::migrations()` 最前面，并在 `SeaOrmPlugin` 上调用 `.migrate::<Migrator>(lock)`（服务启动或执行 `migrate up` 时自动建表；并发启动依靠迁移锁串行化）。
-2. **注册插件与密钥**：注册 `FlyAccountPlugin::seaorm(base, home)`，按需配置 `fly.accounts.totp_key`（不配则从 `app.key` 派生，显式旧密钥配 `previous_totp_keys`）与 `fly.accounts.totp_issuer`（默认 `kxed`）。底层调用 `SeaOrmAccountService::new(connection, sealer, issuer).await`（`sealer` 实现 `TotpSealer`，宿主由 `kxed::plugins::livecell::TotpVault::new(app_key)` 提供，支持 `.with_previous` 与 `.with_legacy_key`）。
+2. **注册插件与密钥**：注册 `FlyAccountPlugin::seaorm(base, home)`，按需配置 `fly.accounts.totp_key`（不配则从 `app.key` 派生，显式旧密钥配 `previous_totp_keys`）与 `fly.accounts.totp_issuer`（默认 `kxed`）。底层调用 `SeaOrmAccountService::new(connection, sealer, issuer).await`（`sealer` 实现 `TotpSealer`，宿主由 `kxed::plugins::livecell::TotpVault::new(app_key)` 提供，支持 `.with_previous` 密钥轮换）。
 
 #### 数据表与密码安全参数
 

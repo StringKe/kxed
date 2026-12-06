@@ -18,7 +18,9 @@ fn backdrop_tag(html: &str, class_marker: &str) -> String {
 fn form_modal_disables_backdrop_close_by_default_while_confirmation_allows_it() {
     let form_html = Action::make("adjustFee")
         .label("调费")
-        .modal_schema(Schema::new().component(MoneyInput::make("fee").currency("¥")))
+        .modal_schema(Schema::new().component(
+            MoneyInput::make("fee").currency(kxed_utils::money::Currency::from_static("CNY")),
+        ))
         .render()
         .into_string();
     let form_backdrop = backdrop_tag(&form_html, "class=\"kxed-modal-backdrop\"");

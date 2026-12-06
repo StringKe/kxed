@@ -37,11 +37,6 @@ impl DatePicker {
         self
     }
 
-    /// 按业务时区双向换算，与 `viewer_time_zone` 一致。
-    pub fn business_time_zone(self) -> Self {
-        self.viewer_time_zone()
-    }
-
     /// 指定显式 IANA 时区执行双向换算（覆盖 `ViewerTimezone::current()`）。
     pub fn time_zone(mut self, iana: impl IntoClosure<String>) -> Self {
         self.temporal.timezone = Some(TemporalTimezoneSource::Explicit(iana.into_closure()));
@@ -93,11 +88,6 @@ impl DateTimePicker {
             kind: TemporalTimezoneKind::DateTime,
         });
         self
-    }
-
-    /// 按业务时区双向换算，与 `viewer_time_zone` 一致。
-    pub fn business_time_zone(self) -> Self {
-        self.viewer_time_zone()
     }
 
     /// 指定显式 IANA 时区执行双向换算（覆盖 `ViewerTimezone::current()`）。

@@ -10,9 +10,7 @@ use axum::Router;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::Json;
-use kxed_livecell::i18n::{
-    cookie_locale, cookie_locale_named, locale_set_cookie_named, LOCALE_COOKIE,
-};
+use kxed_livecell::i18n::{cookie_locale_named, locale_set_cookie_named, LOCALE_COOKIE};
 use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, NoticeCopy};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
@@ -116,24 +114,11 @@ pub(crate) fn from_wire(runtime: &LivecellRuntime, tag: Option<&str>) -> Locale 
 }
 
 fn cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Option<&'a str> {
-    let read = |name: &str| {
-        headers
-            .get_all(COOKIE)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .find_map(|raw| cookie_locale_named(raw, name))
-    };
-    read(cookie_name).or_else(|| {
-        (cookie_name != LOCALE_COOKIE)
-            .then(|| {
-                headers
-                    .get_all(COOKIE)
-                    .iter()
-                    .filter_map(|value| value.to_str().ok())
-                    .find_map(cookie_locale)
-            })
-            .flatten()
-    })
+    headers
+        .get_all(COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|raw| cookie_locale_named(raw, cookie_name))
 }
 
 #[derive(serde::Deserialize)]
@@ -237,7 +222,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn locale_cookie_prefers_custom_slug_and_falls_back_to_legacy() {
+    async fn locale_cookie_reads_only_configured_custom_cookie() {
         use super::negotiate;
         use axum::http::header::{COOKIE, SET_COOKIE};
         use axum::http::HeaderMap;
@@ -266,9 +251,9 @@ mod tests {
         both.insert(COOKIE, "kxed_locale=ar; acme_locale=zh-CN".parse().unwrap());
         assert_eq!(negotiate(&runtime, &both).as_str(), "zh-CN");
 
-        let mut legacy = HeaderMap::new();
-        legacy.insert(COOKIE, "kxed_locale=ar".parse().unwrap());
-        assert_eq!(negotiate(&runtime, &legacy).as_str(), "ar");
+        let mut other = HeaderMap::new();
+        other.insert(COOKIE, "kxed_locale=ar".parse().unwrap());
+        assert_eq!(negotiate(&runtime, &other).as_str(), "en");
 
         let app = switch_route(Router::new(), "/_livecell", runtime, false);
         let request = Request::post("/_livecell/locale")

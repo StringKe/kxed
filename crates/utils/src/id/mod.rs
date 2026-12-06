@@ -1,4 +1,4 @@
-//! 64 位时间有序数字 ID（[`SnowflakeId`]，默认零依赖可用）与传统兼容标识工具（`id` feature）。
+//! 64 位时间有序数字 ID（[`SnowflakeId`]，默认零依赖可用）与外部协议标识原语（`id` feature）。
 //! 位布局：`1 bit 符号位(0) | 41 bits 毫秒时间戳偏移（自 2025-01-01T00:00:00Z）| 10 bits 节点 ID | 12 bits 毫秒内序列号`。
 
 #[cfg(feature = "id")]

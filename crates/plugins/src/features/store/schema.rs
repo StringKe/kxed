@@ -77,43 +77,6 @@ impl MigrationTrait for FeaturesWriteLock {
     }
 }
 
-/// 将既有覆盖表 `scope` 列宽幂等扩展至 `VARCHAR(321)`，对齐 `<guard(<=64)>:<subject(<=256)>` 上界。
-pub(crate) struct FeaturesScopeWidth;
-
-impl MigrationName for FeaturesScopeWidth {
-    fn name(&self) -> &str {
-        "m20261127_000003_kxed_features_scope_width"
-    }
-}
-
-#[async_trait]
-impl MigrationTrait for FeaturesScopeWidth {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let db = manager.get_connection();
-        let dialect = crate::seaorm::dialect(db).await?;
-        if let Some(sql) = widen_scope_statement(dialect) {
-            db.execute_unprepared(&sql).await?;
-        }
-        Ok(())
-    }
-
-    async fn down(&self, _manager: &SchemaManager) -> Result<(), DbErr> {
-        Ok(())
-    }
-}
-
-pub(super) fn widen_scope_statement(dialect: SqlDialect) -> Option<String> {
-    match dialect {
-        SqlDialect::Postgres => Some(format!(
-            "ALTER TABLE {FEATURES_TABLE} ALTER COLUMN scope TYPE VARCHAR({MAX_SCOPE_BYTES})"
-        )),
-        SqlDialect::MySql | SqlDialect::TiDb => Some(format!(
-            "ALTER TABLE {FEATURES_TABLE} MODIFY COLUMN scope VARCHAR({MAX_SCOPE_BYTES}) COLLATE utf8mb4_bin NOT NULL"
-        )),
-        SqlDialect::Sqlite => None,
-    }
-}
-
 pub(super) fn create_statement(dialect: SqlDialect) -> String {
     let options = if dialect.is_mysql_family() {
         MYSQL_OPTIONS
@@ -129,7 +92,7 @@ pub(super) fn create_statement(dialect: SqlDialect) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{create_statement, widen_scope_statement};
+    use super::create_statement;
     use crate::seaorm::SqlDialect;
 
     /// 列宽与公开上限相同；只有 MySQL 族带字符集与按字节比较的排序规则。
@@ -156,12 +119,5 @@ mod tests {
                 "{dialect:?}"
             );
         }
-        assert!(widen_scope_statement(SqlDialect::Sqlite).is_none());
-        assert!(widen_scope_statement(SqlDialect::Postgres)
-            .unwrap()
-            .contains("VARCHAR(321)"));
-        assert!(widen_scope_statement(SqlDialect::MySql)
-            .unwrap()
-            .contains("VARCHAR(321) COLLATE utf8mb4_bin"));
     }
 }

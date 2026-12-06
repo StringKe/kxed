@@ -1,4 +1,4 @@
-//! 运维命令：`notify status` 看积压与死信，`notify dead list` 按 id 分页，`notify dead retry` 按 id 或 `--all` 放回 outbox，`notify dead purge` 删除死信；`notify recipient update` 见 `recipients` 模块。
+//! 运维命令：`notify status` 看积压与死信，`notify dead list` 按 id 分页，`notify dead retry` 按 id 或 `--all` 放回 outbox，`notify dead purge` 删除死信。
 
 use crate::support::{manual, manual_with, serving, FakePush, Paid, Reply};
 use kxed_core::command::{command_registrations, Output, ParsedArgs};
@@ -157,15 +157,11 @@ async fn purge_deletes_dead_letters_by_id_or_all_and_expired_ones_are_pruned() {
 async fn an_in_memory_database_refuses_the_notify_commands() {
     let harness = serving("sqlite::memory:", &FakePush::new());
     let mut running = manual_with(harness).await;
-    let paths: [(&[&str], ParsedArgs); 5] = [
+    let paths: [(&[&str], ParsedArgs); 4] = [
         (&["notify", "status"], ParsedArgs::new()),
         (&["notify", "dead", "list"], args(&[("limit", "2")])),
         (&["notify", "dead", "retry"], args(&[("ids", "1")])),
         (&["notify", "dead", "purge"], args(&[("ids", "1")])),
-        (
-            &["notify", "recipient", "update"],
-            args(&[("guard", "user")]),
-        ),
     ];
     for (path, parsed) in paths {
         let error = run(running.app(), path, &parsed)
