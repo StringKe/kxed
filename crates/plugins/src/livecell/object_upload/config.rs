@@ -16,7 +16,7 @@ const DERIVED_PURPOSE: &str = "livecell upload token";
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct ObjectStoreUploadConfig {
-    /// 对象 key 的前缀段，上传落在 `<prefix>/<page>/<uuid>-<name>`。
+    /// 对象 key 的前缀段，上传落在 `<prefix>/<page>/<snowflake-id>-<name>`。
     pub prefix: String,
     /// 单次存储请求的上限，超时按存储暂不可用回 503。
     #[serde(with = "kxed_duration")]

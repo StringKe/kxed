@@ -33,7 +33,7 @@ pub(crate) async fn insert<C: ConnectionTrait>(
     Ok(())
 }
 
-/// 新的在前。id 是按时间有序的 UUIDv7，所以游标就是上一页最后一条的 id。
+/// 新的在前。id 是按时间有序的 19 位补零 64 位 SnowflakeId，所以游标就是上一页最后一条的 id。
 pub(crate) async fn page<C: ConnectionTrait>(
     db: &C,
     of: &Recipient,

@@ -90,7 +90,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 多实例（`N>1`）部署下，`UploadHandler` 必须写入全集群共享存储并声明 `.locality(UploadLocality::Shared)`（声明 `ProcessLocal` 在集群启动时直接报错，运行期入网则置 `kxed_livecell_upload_store_degraded = 1`）。启用 `object-store` feature 后，`LivecellPlugin::with_object_store_uploads()` 复用 [`ObjectStorePlugin`](OBJECT-STORE.md) 的 S3 连接：
 
-- **对象路径与令牌密钥**：文件以 `PutMode::Create` 写入 `<prefix>/<page>/<uuid>-<清洗后文件名>`；返回的令牌格式为 `<对象 key>/<MAC>`，密钥默认从 `app.key` 派生（可用 `livecell.uploads.token_key` 与 `previous_token_keys` 独立管理）并绑定上传者租户。
+- **对象路径与令牌密钥**：文件以 `PutMode::Create` 写入 `<prefix>/<page>/<snowflake-id>-<清洗后文件名>`；返回的令牌格式为 `<对象 key>/<MAC>`，密钥默认从 `app.key` 派生（可用 `livecell.uploads.token_key` 与 `previous_token_keys` 独立管理）并绑定上传者租户。
 - **超时清理与镜像回滚**：存储超时或 5xx 返回带 `Retry-After` 的 503，并由托管任务 `livecell-upload-late-write` 回收迟到落盘的对象（见 [部署硬约束](../../livecell/docs/LIVECELL.md#84-部署硬约束)）；启用 `mirror_to` 且镜像写入失败时立即删除主存储对象并返回 500。
 - **浏览器直传**：`FileUpload::direct()` 通过 `/_livecell/upload/direct` 与 `/direct/complete` 先签发 `<prefix>/_staging/` 暂存 PUT 地址，上传完成后复制到正式路径并校验大小与魔数类型（详见 [直传对象存储](../../livecell/docs/LIVECELL.md#直传对象存储)）。
 

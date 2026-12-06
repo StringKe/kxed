@@ -287,7 +287,7 @@ livecell-fly-seaorm = [
 livecell-auth = ["livecell", "auth"]
 livecell-authz = ["livecell", "authz"]
 livecell-security = ["livecell", "security"]
-livecell-object-store = ["livecell", "object-store", "dep:object_store", "object_store/aws", "dep:uuid", "uuid/v4"]
+livecell-object-store = ["livecell", "object-store", "dep:object_store", "object_store/aws", "dep:kxed-utils"]
 
 mail = [
     "dep:bytes",
@@ -345,6 +345,7 @@ mesh = [
     "dep:getrandom",
     "dep:ipnet",
     "dep:kxed-duration",
+    "dep:kxed-utils",
     "dep:metrics",
     "dep:parking_lot",
     "dep:postcard",
@@ -386,8 +387,7 @@ notify = [
     "dep:serde_json",
     "dep:tokio",
     "dep:tracing",
-    "dep:uuid",
-    "uuid/v7",
+    "dep:kxed-utils",
 ]
 notify-http = ["notify", "http-client"]
 notify-webpush = [

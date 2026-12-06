@@ -42,7 +42,7 @@ impl UploadService for ObjectStoreUploads {
             };
             let path = self.prefix.clone().join(RPC_SEGMENT).join(format!(
                 "{}-{}",
-                uuid::Uuid::new_v4(),
+                kxed_utils::id::next_id(),
                 sanitize(name)
             ));
             let options = SignedUrlOptions::default()

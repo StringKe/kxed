@@ -28,7 +28,8 @@ struct Mirrored {
 
 /// `primary` 镜像到 `backup`，各用一个本机目录；镜像目录里的 `uploads` 是普通文件，上传前缀下的 key 在镜像里写不进去。
 async fn blocked_mirror() -> Mirrored {
-    let root = std::env::temp_dir().join(format!("kxed-upload-mirror-{}", uuid::Uuid::new_v4()));
+    let root =
+        std::env::temp_dir().join(format!("kxed-upload-mirror-{}", kxed_utils::id::next_id()));
     let (primary, backup) = (root.join("primary"), root.join("backup"));
     std::fs::create_dir_all(&primary).unwrap();
     std::fs::create_dir_all(&backup).unwrap();

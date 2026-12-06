@@ -1,49 +1,22 @@
-//! 时间有序唯一标识与规范 JSON 指纹（`id` feature）：UUIDv7、ULID、无偏差短码与 Canonical JSON BLAKE3。
-
+use super::IdError;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use std::fmt;
 
 /// URL 安全 64 字符集，适用于无模偏差的短 ID 与 Token 码生成。
 pub const DEFAULT_SHORT_ID_ALPHABET: &str =
     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_-";
 
-/// 标识生成或规范化失败错误。
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum IdError {
-    /// 操作系统安全随机源不可用。
-    RandomUnavailable(String),
-    /// 自定义字符集为空、包含非 ASCII 字符或超过 255 字节。
-    InvalidAlphabet(String),
-}
-
-impl fmt::Display for IdError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::RandomUnavailable(reason) => {
-                write!(formatter, "system csprng unavailable: {reason}")
-            }
-            Self::InvalidAlphabet(reason) => {
-                write!(formatter, "invalid short id alphabet: {reason}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for IdError {}
-
-/// 生成时间有序的 UUIDv7 标准连字符字符串。
+/// 生成时间有序的 UUIDv7 标准连字符字符串（仅用于外部协议互操作兼容；新建业务请优先使用 [`super::SnowflakeId`]）。
 pub fn new_uuid_v7() -> String {
     uuid::Uuid::now_v7().to_string()
 }
 
-/// 生成时间有序的 UUIDv7 原始 16 字节。
+/// 生成时间有序的 UUIDv7 原始 16 字节（仅用于外部协议互操作兼容；新建业务请优先使用 [`super::SnowflakeId`]）。
 pub fn new_uuid_v7_bytes() -> [u8; 16] {
     *uuid::Uuid::now_v7().as_bytes()
 }
 
-/// 生成时间有序的 Crockford Base32 ULID 字符串（26 字符）。
+/// 生成时间有序的 Crockford Base32 ULID 字符串（26 字符，仅用于外部协议互操作兼容）。
 pub fn new_ulid() -> String {
     ulid::Ulid::generate().to_string()
 }

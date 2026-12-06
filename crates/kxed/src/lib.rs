@@ -54,8 +54,10 @@ pub mod tokio;
 
 /// 与 [`http::extract::Valid`] 配套的 garde；它的 derive 展开引用 `::garde`，写 `#[derive(garde::Validate)]` 的应用要在 Cargo.toml 直接依赖同版本的 `garde`。
 pub use kxed_core::garde;
-/// 零运行时依赖的通用纯算法、编解码、时间分桶、文本清洗、网络判定与脱敏工具集；压缩、密码学、RSA、时间有序 ID 与图算法按 `utils-*` feature 开启。
+/// 零运行时依赖的通用纯算法、编解码、时间分桶、文本清洗、网络判定与脱敏工具集；压缩、密码学、RSA、图算法与传统 ID 兼容工具按 `utils-*` feature 开启。
 pub use kxed_utils as utils;
+/// 64 位时间有序数字 ID（[`id::SnowflakeId`]）与防 JS 精度丢失序列化模块，默认可用。
+pub use kxed_utils::id;
 
 pub use api::{AppErr, Result};
 pub use app::builder::App;

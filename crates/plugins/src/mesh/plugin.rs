@@ -185,7 +185,7 @@ impl Plugin for MeshPlugin {
             .instance_id
             .clone()
             .filter(|id| !id.trim().is_empty())
-            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+            .unwrap_or_else(|| kxed_utils::id::next_id().to_string());
 
         let runtime = MeshRuntime {
             local_slug: local_slug.clone(),
@@ -298,7 +298,7 @@ impl Plugin for MeshPlugin {
         let local_instance_id = self
             .local_instance_id
             .clone()
-            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+            .unwrap_or_else(|| kxed_utils::id::next_id().to_string());
         let handlers = Arc::new(self.handlers.clone());
         let app_ctx = AppCtx::new(ctx.app_state());
         spawn_peer_dialers(

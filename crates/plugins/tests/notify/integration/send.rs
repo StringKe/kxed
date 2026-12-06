@@ -24,7 +24,8 @@ async fn a_notification_lands_in_the_inbox_and_reaches_the_online_user() {
     let to = user("42");
 
     let sent = ctx.notify(&to, Paid::both(7)).await.unwrap();
-    assert_eq!(sent.id.len(), 32, "{}", sent.id);
+    assert_eq!(sent.id.len(), 19, "{}", sent.id);
+    assert!(sent.id.bytes().all(|b| b.is_ascii_digit()), "{}", sent.id);
     assert_eq!(sent.channels, Channels::new().database().push());
     // 站内信随发送提交，不等 relay。
     assert_eq!(bodies(&ctx, &to).await, [json!({ "invoice": 7 })]);

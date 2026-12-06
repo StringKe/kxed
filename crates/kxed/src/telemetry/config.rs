@@ -202,72 +202,21 @@ fn parse_instance_id(attributes: &str) -> Option<&str> {
 }
 
 fn process_instance_id() -> &'static str {
-    static ID: std::sync::LazyLock<String> = std::sync::LazyLock::new(generate_uuid_v4);
+    static ID: std::sync::LazyLock<String> =
+        std::sync::LazyLock::new(|| kxed_utils::id::next_id().to_string());
     ID.as_str()
-}
-
-fn generate_uuid_v4() -> String {
-    use std::hash::{BuildHasher, RandomState};
-    let mut hasher = blake3::Hasher::new_derive_key("kxed.telemetry.service.instance.id.v1");
-    hasher.update(
-        &RandomState::new()
-            .hash_one(std::process::id())
-            .to_le_bytes(),
-    );
-    hasher.update(&RandomState::new().hash_one(0_u8).to_le_bytes());
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
-    hasher.update(&now.as_nanos().to_le_bytes());
-    let mut bytes = [0_u8; 16];
-    bytes.copy_from_slice(&hasher.finalize().as_bytes()[..16]);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    format!(
-        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0],
-        bytes[1],
-        bytes[2],
-        bytes[3],
-        bytes[4],
-        bytes[5],
-        bytes[6],
-        bytes[7],
-        bytes[8],
-        bytes[9],
-        bytes[10],
-        bytes[11],
-        bytes[12],
-        bytes[13],
-        bytes[14],
-        bytes[15],
-    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn is_uuid_v4(s: &str) -> bool {
-        let b = s.as_bytes();
-        b.len() == 36
-            && b[8] == b'-'
-            && b[13] == b'-'
-            && b[18] == b'-'
-            && b[23] == b'-'
-            && b[14] == b'4'
-            && matches!(b[19], b'8' | b'9' | b'a' | b'b')
-            && b.iter()
-                .enumerate()
-                .all(|(i, c)| matches!(i, 8 | 13 | 18 | 23) || c.is_ascii_hexdigit())
-    }
-
     #[test]
-    fn proptest_service_instance_id_parses_env_or_falls_back_to_stable_uuid_v4() {
+    fn proptest_service_instance_id_parses_env_or_falls_back_to_stable_snowflake_id() {
         let fallback = resolve_service_instance_id_from(None);
         assert!(
-            is_uuid_v4(&fallback),
-            "fallback must be UUID v4: {fallback}"
+            fallback.parse::<kxed_utils::id::SnowflakeId>().is_ok(),
+            "fallback must be a valid SnowflakeId: {fallback}"
         );
 
         let mut state: u64 = 0x9549_7923_0001;

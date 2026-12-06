@@ -55,7 +55,7 @@ impl ObjectStoreUploads {
         };
         let path = self.staging().join(sanitize(request.page)).join(format!(
             "{}-{}",
-            uuid::Uuid::new_v4(),
+            kxed_utils::id::next_id(),
             sanitize(request.name)
         ));
         let options = SignedUrlOptions::default()

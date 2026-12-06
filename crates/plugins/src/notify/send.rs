@@ -146,8 +146,8 @@ fn prepare<N: Notification>(
         .then(|| encode_body(PUSH, &notification.to_push()))
         .transpose()?;
     Ok(Prepared {
-        // UUIDv7 的字符串按生成时间有序：站内信按 id 倒序就是新的在前，游标也只需要这一列。
-        id: uuid::Uuid::now_v7().simple().to_string(),
+        // 19 位前导补零的 64 位 SnowflakeId 字节序与时间数值序一致：站内信按 id 倒序就是新的在前，游标也只需要这一列。
+        id: kxed_utils::id::next_id().to_sortable_string(),
         to: to.clone(),
         name: N::NAME,
         channels,

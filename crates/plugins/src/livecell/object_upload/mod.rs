@@ -241,7 +241,7 @@ impl ObjectStoreUploads {
     }
 
     fn key(&self, page: &str, name: &str) -> Path {
-        let object = format!("{}-{}", uuid::Uuid::new_v4(), sanitize(name));
+        let object = format!("{}-{}", kxed_utils::id::next_id(), sanitize(name));
         self.prefix.clone().join(sanitize(page)).join(object)
     }
 
