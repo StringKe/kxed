@@ -41,6 +41,7 @@ impl ElementKind {
     pub const NAV_GROUP: Self = Self::new("kxed-nav-group");
     pub const NAV_GROUP_HEADER: Self = Self::new("kxed-nav-group-header");
     pub const NAV_GROUP_LABEL: Self = Self::new("kxed-nav-group-label");
+    pub const NAV_GROUP_BODY: Self = Self::new("kxed-nav-group-body");
     pub const NAV_GROUP_ITEMS: Self = Self::new("kxed-nav-group-items");
     pub const NAV_ITEM: Self = Self::new("kxed-nav-item");
     pub const NAV_ITEM_ICON: Self = Self::new("kxed-nav-item-icon");

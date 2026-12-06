@@ -1,0 +1,269 @@
+//! 单租户/单组织模式测试：覆盖配置开关、唯一租户自动隐藏、显式 `single_tenant = true` 隐藏（顶栏、账户页、登录/两步挑战/切换页与无状态 SSO Cookie 签发顺序）以及多租户保持显示。
+
+use super::support::Fixture;
+use crate::livecell::FlyAccountConfig;
+use axum::http::StatusCode;
+use kxed_core::ConfigSection;
+use kxed_livecell::fly::PanelAccess;
+
+#[test]
+fn single_tenant_config_defaults_false_and_accepts_true() {
+    let default: FlyAccountConfig = serde_json::from_value(FlyAccountConfig::defaults()).unwrap();
+    assert!(!default.single_tenant);
+    default.validate().unwrap();
+
+    let mut enabled_json = FlyAccountConfig::defaults();
+    enabled_json["single_tenant"] = serde_json::json!(true);
+    let enabled: FlyAccountConfig = serde_json::from_value(enabled_json).unwrap();
+    assert!(enabled.single_tenant);
+    enabled.validate().unwrap();
+}
+
+#[tokio::test]
+async fn sole_tenant_auto_hides_switcher_and_profile_tenants_card() {
+    let mut fixture = Fixture::boot().await;
+    fixture.directory.leave_second_tenant();
+
+    // 登录自动静默绑定唯一租户并直达后台，不落到 /account/profile 选择租户。
+    let login = fixture.browser.get("/account/login").await;
+    let signed_in = fixture
+        .browser
+        .post(
+            "/account/login",
+            &login.csrf(),
+            &[("username", "alice"), ("password", "correct-password")],
+        )
+        .await;
+    assert_eq!(signed_in.status, StatusCode::SEE_OTHER);
+    assert_eq!(signed_in.location.as_deref(), Some("/t/alpha/work"));
+    assert_eq!(fixture.viewer().await.tenant(), Some("alpha"));
+
+    // 顶栏自动隐藏租户切换下拉框。
+    let panel = fixture.browser.get("/t/alpha/work").await;
+    assert_eq!(panel.status, StatusCode::OK, "{}", panel.html);
+    assert!(!panel.html.contains("kxed-tenant-switcher"), "{}", panel.html);
+
+    // 个人账户页（含带 search 参数）自动隐藏 Tenants 卡片与 Current tenant 提示。
+    for url in ["/account/profile", "/account/profile?search=alpha"] {
+        let profile = fixture.browser.get(url).await;
+        assert_eq!(profile.status, StatusCode::OK, "{url}: {}", profile.html);
+        assert!(!profile.html.contains("kxed-account-tenants-heading"), "{url}: {}", profile.html);
+        assert!(!profile.html.contains(">Tenants</h2>"), "{url}: {}", profile.html);
+        assert!(!profile.html.contains("Switch to "), "{url}: {}", profile.html);
+        assert!(!profile.html.contains("Current tenant:"), "{url}: {}", profile.html);
+    }
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn explicit_single_tenant_hides_tenant_ui_even_with_multiple_tenants() {
+    let mut fixture = Fixture::single_tenant().await;
+
+    // 即使账户有两个成员租户，登录也静默绑定首个租户，绝不落到账户页选租户。
+    let login = fixture.browser.get("/account/login").await;
+    let signed_in = fixture
+        .browser
+        .post(
+            "/account/login",
+            &login.csrf(),
+            &[("username", "alice"), ("password", "correct-password")],
+        )
+        .await;
+    assert_eq!(signed_in.status, StatusCode::SEE_OTHER);
+    assert_eq!(signed_in.location.as_deref(), Some("/t/alpha/work"));
+    let viewer = fixture.viewer().await;
+    assert_eq!(viewer.tenant(), Some("alpha"));
+
+    // PanelAccess::profile 清空 menu_tenants，顶栏既无切换器也不暴露租户名。
+    let profile_data = fixture.accounts.profile(&viewer).await.unwrap();
+    assert!(profile_data.menu_tenants.is_empty());
+    let panel = fixture.browser.get("/t/alpha/work").await;
+    assert_eq!(panel.status, StatusCode::OK, "{}", panel.html);
+    assert!(!panel.html.contains("kxed-tenant-switcher"), "{}", panel.html);
+    assert!(!panel.html.contains("Alpha team"), "{}", panel.html);
+
+    // 个人账户页（含带 search 参数）隐藏 Tenants 卡片与切换表单。
+    for url in ["/account/profile", "/account/profile?search=gam"] {
+        let profile = fixture.browser.get(url).await;
+        assert_eq!(profile.status, StatusCode::OK, "{url}: {}", profile.html);
+        assert!(!profile.html.contains("kxed-account-tenants-heading"), "{url}: {}", profile.html);
+        assert!(!profile.html.contains(">Tenants</h2>"), "{url}: {}", profile.html);
+        assert!(!profile.html.contains("Switch to "), "{url}: {}", profile.html);
+        assert!(!profile.html.contains("Current tenant:"), "{url}: {}", profile.html);
+    }
+
+    // 直接访问租户切换确认页不弹出确认表单，直接重定向回后台。
+    let switch = fixture.browser.get("/account/tenant?tenant=gamma").await;
+    assert_eq!(switch.status, StatusCode::SEE_OTHER);
+    assert_eq!(switch.location.as_deref(), Some("/t/alpha/work"));
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn explicit_single_tenant_binds_tenant_after_two_factor_challenge() {
+    let mut fixture = Fixture::single_tenant().await;
+    fixture.directory.require_totp();
+
+    let login = fixture.browser.get("/account/login").await;
+    let first = fixture
+        .browser
+        .post(
+            "/account/login",
+            &login.csrf(),
+            &[("username", "alice"), ("password", "correct-password")],
+        )
+        .await;
+    assert_eq!(first.location.as_deref(), Some("/account/challenge"));
+
+    let challenge = fixture.browser.get("/account/challenge").await;
+    let done = fixture
+        .browser
+        .post(
+            "/account/challenge",
+            &challenge.csrf(),
+            &[("code", "recovery-code")],
+        )
+        .await;
+    assert_eq!(done.status, StatusCode::SEE_OTHER);
+    assert_eq!(done.location.as_deref(), Some("/t/alpha/work"));
+    assert_eq!(fixture.viewer().await.tenant(), Some("alpha"));
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn multi_tenant_still_shows_topbar_switcher_and_profile_tenants_card() {
+    let mut fixture = Fixture::boot().await;
+    fixture.browser.login().await;
+
+    // 个人账户页正常显示 Tenants 卡片与切换表单。
+    let profile = fixture.browser.get("/account/profile").await;
+    assert_eq!(profile.status, StatusCode::OK, "{}", profile.html);
+    assert!(profile.html.contains(">Tenants</h2>"), "{}", profile.html);
+    assert!(profile.html.contains("Switch to Alpha team"), "{}", profile.html);
+    assert!(profile.html.contains("Switch to Gamma team"), "{}", profile.html);
+
+    // 切入 alpha 后顶栏正常渲染租户切换下拉框。
+    let switched = fixture
+        .browser
+        .post("/account/tenant", &profile.csrf(), &[("tenant", "alpha")])
+        .await;
+    assert_eq!(switched.location.as_deref(), Some("/t/alpha/work"));
+    let panel = fixture.browser.get("/t/alpha/work").await;
+    assert_eq!(panel.status, StatusCode::OK, "{}", panel.html);
+    assert!(panel.html.contains("kxed-tenant-switcher-trigger"), "{}", panel.html);
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
+#[tokio::test]
+async fn single_tenant_mode_issues_stateless_sso_cookie_with_default_tenant() {
+    use super::seaorm::{Migrator, PASSWORD, TOTP_KEY};
+    use super::sso::{b64_key, cookie_pair, csrf_of, send};
+    use crate::livecell::fly::sso_stateless::StatelessSsoRuntime;
+    use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
+    use crate::seaorm::{MigrationLock, SeaOrmPlugin};
+    use axum::http::{header, HeaderMap, HeaderValue};
+    use axum::Router;
+    use kxed_core::testing::PluginHarness;
+    use kxed_core::{GuardName, SecretString};
+    use kxed_livecell::fly::account::NewAccount;
+    use kxed_livecell::fly::Panel;
+    use kxed_livecell::{Html, LiveComponent, RenderCtx};
+    use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+    use std::time::Duration;
+    use tempfile::NamedTempFile;
+
+    struct Work;
+    impl LiveComponent for Work {
+        fn render(&self, _: RenderCtx<'_>) -> Html {
+            Html::text("ok")
+        }
+    }
+
+    let db = NamedTempFile::new().unwrap();
+    let cookie_key = SecretString::from(b64_key(77));
+    let sso = FlySsoConfig::enabled()
+        .with_stateless(true)
+        .with_cookie_name("kxed_sso")
+        .with_cookie_domain(".example.com")
+        .with_cookie_key(cookie_key)
+        .with_allowed_redirect_hosts(["spoke.example.com"]);
+    let livecell = LivecellPlugin::new();
+    let runtime = livecell.runtime();
+    let fly = FlyAccountPlugin::seaorm("/account", "/admin/work")
+        .unwrap()
+        .with_sso(sso.clone())
+        .with_panels(move |panels| {
+            Panel::new("admin", "/admin", panels.accounts())
+                .page("work", "Workbench", || Work)
+                .register(&runtime)?;
+            Ok(())
+        });
+    let db_url = format!("sqlite://{}?mode=rwc", db.path().display());
+    let app_key = b64_key(78);
+    let mut running = PluginHarness::new()
+        .config_override("app.slug", "hub_single")
+        .config_override("app.key", app_key.as_str())
+        .config_override("database.url", db_url.as_str())
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .config_override("fly.accounts.single_tenant", true)
+        .config_override("session.cookie.secure", false)
+        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("sso.single")))
+        .plugin(fly)
+        .plugin(livecell)
+        .boot_http(Router::new(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let accounts = running.state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let user = admin
+        .create_user(NewAccount {
+            username: "alice",
+            display_name: "Alice",
+            password: PASSWORD,
+        })
+        .await
+        .unwrap();
+    admin.create_tenant("alpha", "Alpha").await.unwrap();
+    admin.create_tenant("default", "Default").await.unwrap();
+    admin.add_member(user, "alpha", "viewer").await.unwrap();
+    admin.add_member(user, "default", "admin").await.unwrap();
+
+    let next = utf8_percent_encode("https://spoke.example.com/admin/work", NON_ALPHANUMERIC);
+    let (s, cookies, _, html) = send(
+        &router,
+        "GET",
+        &format!("/account/login?next={next}"),
+        None,
+        &[],
+        String::new(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK);
+    let sess = cookie_pair(&cookies, "hub_single_session").unwrap();
+    let body = format!(
+        "csrf={}&username=alice&password={}",
+        utf8_percent_encode(&csrf_of(&html), NON_ALPHANUMERIC),
+        utf8_percent_encode(PASSWORD, NON_ALPHANUMERIC),
+    );
+    let (s, cookies, loc, _) = send(&router, "POST", "/account/login", Some(&sess), &[], body).await;
+    assert_eq!(s, StatusCode::SEE_OTHER);
+    assert_eq!(loc.as_deref(), Some("https://spoke.example.com/admin/work"));
+
+    let sso_cookie = cookie_pair(&cookies, "kxed_sso").expect("stateless sso cookie");
+    let rt = StatelessSsoRuntime::from_config(
+        &sso,
+        GuardName::new("user").unwrap(),
+        false,
+        Duration::from_secs(3600),
+    )
+    .unwrap();
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, HeaderValue::from_str(&sso_cookie).unwrap());
+    let claims = rt.verify_headers(&headers).await.expect("valid claims");
+    assert_eq!(claims.tenant.as_deref(), Some("default"));
+    assert_eq!(claims.roles, vec!["admin".to_string()]);
+
+    running.shutdown().await.unwrap();
+}

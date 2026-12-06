@@ -225,6 +225,12 @@ impl FlyAccounts {
             .unwrap_or_default()
     }
 
+    pub(in crate::livecell::fly) fn is_single_tenant(&self) -> bool {
+        self.installed()
+            .ok()
+            .is_some_and(|state| state.config.single_tenant)
+    }
+
     pub(in crate::livecell::fly) fn validate_sso_next(&self, raw: &str) -> Option<String> {
         let sso = self.effective_sso();
         if !sso.enabled {

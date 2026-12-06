@@ -64,9 +64,13 @@
     display: none;
   }
 
-  /* 分组标题没了，收起的分组无从展开，折叠态一律露出条目；important 压过 x-show 写的行内 display。 */
+  /* 分组标题没了，收起的分组无从展开，折叠态一律露出条目。 */
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-group[data-kxed-group-open='false'] > .kxed-nav-group-body {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-group-items {
-    display: flex !important;
     margin-top: 0;
   }
 }

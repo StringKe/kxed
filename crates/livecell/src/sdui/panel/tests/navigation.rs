@@ -37,30 +37,67 @@ fn a_child_declared_before_its_parent_still_nests_under_it() {
 }
 
 #[test]
-fn a_collapsible_group_opens_and_closes_with_the_dropdown_slide_pair() {
+fn a_collapsible_group_uses_grid_transition_and_inert_without_x_show() {
     let tree = Navigation::new()
         .group(
             NavigationGroup::make("Admin")
                 .collapsible()
                 .item(NavigationItem::make("Users", "/admin/users")),
         )
+        .group(
+            NavigationGroup::make("Settings")
+                .collapsed()
+                .item(NavigationItem::make("Keys", "/settings/keys")),
+        )
+        .group(NavigationGroup::make("Fixed").item(NavigationItem::make("Home", "/home")))
         .resolve_public("/");
     let html =
         crate::sdui::panel::navigation::render_navigation(&tree, &ClosureCtx::empty(), "Main")
             .into_string();
-    let list = html
+    assert!(!html.contains("x-show=\"expanded\""), "{html}");
+    assert!(
+        html.contains("x-bind:data-kxed-group-open=\"expanded ? &#39;true&#39; : &#39;false&#39;\""),
+        "{html}"
+    );
+    let bodies: Vec<&str> = html
         .split('<')
-        .find(|tag| tag.starts_with("ul ") && tag.contains("x-show=\"expanded\""))
-        .expect("collapsible group list");
-    assert!(
-        list.contains("x-transition:enter=\"kxed-motion-slide-enter\""),
-        "{list}"
-    );
-    assert!(
-        list.contains("x-transition:leave=\"kxed-motion-slide-leave\""),
-        "{list}"
-    );
+        .filter(|tag| tag.starts_with("div ") && tag.contains("kxed-nav-group-body"))
+        .collect();
+    assert_eq!(bodies.len(), 2, "only collapsible groups wrap a body: {html}");
+    assert!(bodies[0].contains("x-bind:inert=\"!expanded\""), "{}", bodies[0]);
+    assert!(!bodies[0].contains(" inert "), "expanded starts interactive: {}", bodies[0]);
+    assert!(bodies[1].contains("x-bind:inert=\"!expanded\""), "{}", bodies[1]);
+    assert!(bodies[1].contains(" inert "), "collapsed starts inert: {}", bodies[1]);
+    assert!(html.contains("aria-expanded=\"true\""), "{html}");
+    assert!(html.contains("aria-expanded=\"false\""), "{html}");
     crate::sdui::csp_subset::assert_csp_subset(&html);
+}
+
+#[test]
+fn nav_group_css_supports_smooth_grid_transition_collapsed_rail_and_reduced_motion() {
+    let nav_css = include_str!("../../../../assets/panel-navigation.css");
+    let group_css = include_str!("../../../../assets/panel-navigation-groups.css");
+    for needle in [
+        ".kxed-nav-group-body {",
+        "grid-template-rows: 1fr;",
+        "grid-template-rows: 0fr;",
+        "overflow: hidden;",
+        "min-height: 0;",
+        "opacity: 0;",
+        "rotate: -45deg;",
+        "@media (prefers-reduced-motion: reduce)",
+        "transition: none;",
+    ] {
+        assert!(nav_css.contains(needle), "missing `{needle}` in panel-navigation.css");
+    }
+    assert!(
+        group_css.contains(
+            ".kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-group[data-kxed-group-open='false'] > .kxed-nav-group-body"
+        ),
+        "collapsed rail must still reveal items of collapsed groups"
+    );
+    assert!(group_css.contains("grid-template-rows: 1fr;"));
+    assert!(group_css.contains("opacity: 1;"));
 }
 
 #[test]

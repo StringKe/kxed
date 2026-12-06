@@ -3,7 +3,6 @@
 use super::badge::{badge_name, navigation_badge_name_target, NavigationBadge};
 use super::initials::Initials;
 use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
-use crate::sdui::overlay::DROPDOWN_TRANSITION;
 use crate::sdui::panel::declare_skeleton;
 use crate::sdui::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::sdui::{Html, HtmlA, HtmlButton, HtmlDiv, HtmlLi, HtmlNav, HtmlSpan, HtmlUl, ToHtml};
@@ -44,26 +43,30 @@ pub(crate) fn render_navigation(
 fn render_group(group: &ResolvedGroup, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
     let expanded = group.is_expanded();
     // 状态名不叫 open：分组头外层的 Tooltip 自带 open，同名会让点击切换说明而不是分组。
-    let show = group.is_collapsible().then_some("expanded");
-    let items = render_items(
-        &group.items,
-        ctx,
-        initials,
-        ElementKind::NAV_GROUP_ITEMS,
-        show,
-    );
+    let items = render_items(&group.items, ctx, initials, ElementKind::NAV_GROUP_ITEMS);
     let mut block = HtmlDiv::new()
         .class(ElementKind::NAV_GROUP.default_classes())
         .data("kxed-group", group.group_key());
-    if group.is_collapsible() {
+    let content = if group.is_collapsible() {
         block = block
             .attr("x-data", "kxedNavGroup()")
-            .data("kxed-group-open", expanded.to_string());
-    }
+            .data("kxed-group-open", expanded.to_string())
+            .attr("x-bind:data-kxed-group-open", "expanded ? 'true' : 'false'");
+        let mut body = HtmlDiv::new()
+            .class(ElementKind::NAV_GROUP_BODY.default_classes())
+            .attr("x-bind:inert", "!expanded")
+            .child(items);
+        if !expanded {
+            body = body.attr("inert", "");
+        }
+        body.to_html()
+    } else {
+        items
+    };
     if let Some(header) = group_header(group, ctx, expanded) {
         block = block.child(header);
     }
-    block.child(items).to_html()
+    block.child(content).to_html()
 }
 
 /// 无标题分组不出分组头，条目直接平铺。分组头只有文字：分组图标只给顶栏一级入口用，侧栏里与组内条目的图标放在同一列会成对重复。
@@ -131,22 +134,16 @@ fn render_items(
     ctx: &ClosureCtx<'_>,
     initials: &Initials,
     kind: ElementKind,
-    show: Option<&str>,
 ) -> Html {
-    let mut list = HtmlUl::new().class(kind.default_classes());
-    if let Some(expression) = show {
-        list = list.attr("x-show", expression);
-        for (name, value) in DROPDOWN_TRANSITION {
-            list = list.attr(name, value);
-        }
-    }
-    list.children(
-        items
-            .iter()
-            .filter(|item| item.is_visible(ctx))
-            .map(|item| render_item(item, ctx, initials)),
-    )
-    .to_html()
+    HtmlUl::new()
+        .class(kind.default_classes())
+        .children(
+            items
+                .iter()
+                .filter(|item| item.is_visible(ctx))
+                .map(|item| render_item(item, ctx, initials)),
+        )
+        .to_html()
 }
 
 fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -> Html {
@@ -170,7 +167,6 @@ fn render_item(item: &ResolvedItem, ctx: &ClosureCtx<'_>, initials: &Initials) -
             ctx,
             initials,
             ElementKind::NAV_CHILDREN,
-            None,
         ));
     }
     entry.to_html()

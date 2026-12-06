@@ -65,39 +65,62 @@ impl PanelAccess for FlyAccounts {
 
     /// 显示名（没填时用主登录标识）与租户名取自账户 service，角色是当前租户里的成员角色；无状态或共享会话子站不依赖本地账户表。
     async fn profile(&self, viewer: &Viewer) -> Result<ViewerProfile, String> {
+        let single_tenant = self.is_single_tenant();
         if viewer.auth_session().is_none() {
             if let Some(claims) = self.stateless_claims(viewer) {
-                return Ok(claims.to_viewer_profile());
+                let mut profile = claims.to_viewer_profile();
+                if single_tenant {
+                    profile.menu_tenants.clear();
+                }
+                return Ok(profile);
             }
         }
         let service = self.service().map_err(|error| error.to_string())?;
         let user = self.account_of(viewer).map_err(|error| error.to_string())?;
         let joined = futures_util::try_join!(
             service.profile(viewer),
-            service.tenants_capped(viewer, None, MENU_TENANT_LIMIT + 1),
+            async {
+                if single_tenant {
+                    Ok(Vec::new())
+                } else {
+                    service
+                        .tenants_capped(viewer, None, MENU_TENANT_LIMIT + 1)
+                        .await
+                }
+            },
             self.role_in(user, viewer.tenant()),
         );
         let (profile, mut tenants, role) = match joined {
             Ok(values) => values,
             Err(_) if self.is_spoke_shared_store() => {
-                return Ok(spoke_fallback_profile(viewer));
+                let mut profile = spoke_fallback_profile(viewer);
+                if single_tenant {
+                    profile.menu_tenants.clear();
+                }
+                return Ok(profile);
             }
             Err(error) => return Err(error.to_string()),
         };
-        if let Some(current) = viewer.tenant() {
-            if !tenants.iter().any(|tenant| tenant.id == current) {
-                let found = service.find_member_tenant(viewer, current).await;
-                let found = found.map_err(|error| error.to_string())?;
-                tenants.extend(found);
+        if !single_tenant {
+            if let Some(current) = viewer.tenant() {
+                if !tenants.iter().any(|tenant| tenant.id == current) {
+                    let found = service.find_member_tenant(viewer, current).await;
+                    let found = found.map_err(|error| error.to_string())?;
+                    tenants.extend(found);
+                }
             }
         }
-        let tenants = tenants
-            .into_iter()
-            .map(|tenant| {
-                let current = viewer.tenant() == Some(tenant.id.as_str());
-                ViewerTenant::new(tenant.id, tenant.name).with_current(current)
-            })
-            .collect();
+        let tenants = if single_tenant {
+            Vec::new()
+        } else {
+            tenants
+                .into_iter()
+                .map(|tenant| {
+                    let current = viewer.tenant() == Some(tenant.id.as_str());
+                    ViewerTenant::new(tenant.id, tenant.name).with_current(current)
+                })
+                .collect()
+        };
         let name = if profile.display_name.trim().is_empty() {
             profile.identifier().to_owned()
         } else {

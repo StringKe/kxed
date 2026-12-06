@@ -21,15 +21,28 @@ pub(super) async fn tenant_group(
     mut page: AccountPage,
 ) -> Result<AccountPage, Failure> {
     let t = |key: &str| words.t(key);
+    let logout = || {
+        AccountForm::new(accounts.path("logout"), t("fly-account-sign-out"))
+            .heading(t("fly-account-session"))
+    };
+    if accounts.is_single_tenant() {
+        return Ok(page.form(logout()));
+    }
     let service = accounts.service()?;
     let search = query
         .search
         .as_deref()
         .map(str::trim)
         .filter(|search| !search.is_empty());
+    if search.is_some() && service.tenants_capped(viewer, None, 2).await?.len() <= 1 {
+        return Ok(page.form(logout()));
+    }
     let mut tenants = service
         .tenants_capped(viewer, search, ACCOUNT_TENANT_LIMIT + 1)
         .await?;
+    if search.is_none() && tenants.len() <= 1 {
+        return Ok(page.form(logout()));
+    }
     let capped = tenants.len() > ACCOUNT_TENANT_LIMIT;
     tenants.truncate(ACCOUNT_TENANT_LIMIT);
     let current: Option<AccountTenant> = match viewer.tenant() {
@@ -75,11 +88,9 @@ pub(super) async fn tenant_group(
             _ => form.continues(),
         });
     }
-    let logout = AccountForm::new(accounts.path("logout"), t("fly-account-sign-out"))
-        .heading(t("fly-account-session"));
     Ok(page.form(match current {
-        Some(line) => logout.note(line),
-        None => logout,
+        Some(line) => logout().note(line),
+        None => logout(),
     }))
 }
 

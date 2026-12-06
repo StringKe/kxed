@@ -70,6 +70,28 @@ button.kxed-nav-group-header[aria-expanded='false']::after {
   rotate: 135deg;
 }
 
+.kxed-nav-group-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows var(--kxed-duration-mid) var(--kxed-ease-out), opacity var(--kxed-duration-fast) var(--kxed-ease-out);
+}
+
+.kxed-nav-group-body > .kxed-nav-group-items {
+  overflow: hidden;
+  min-height: 0;
+  transition: margin-top var(--kxed-duration-mid) var(--kxed-ease-out);
+}
+
+.kxed-nav-group[data-kxed-group-open='false'] > .kxed-nav-group-body {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.kxed-nav-group[data-kxed-group-open='false'] > .kxed-nav-group-body > .kxed-nav-group-items {
+  margin-top: 0;
+}
+
 .kxed-nav-group-items,
 .kxed-nav-children {
   list-style: none;
@@ -302,5 +324,13 @@ a.kxed-nav-item:hover {
   /* 折叠后徽章只剩圆点，它自己的说明不再出现，带计数的条目名称说明代替它。 */
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item .kxed-tooltip-panel {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.kxed-nav-group-header::after,
+  .kxed-nav-group-body,
+  .kxed-nav-group-body > .kxed-nav-group-items {
+    transition: none;
   }
 }

@@ -44,6 +44,12 @@ impl Fixture {
         Self::with_auth_capacity(256).await
     }
 
+    pub async fn single_tenant() -> Self {
+        let store = Arc::new(MemoryAuthStore::new(256).unwrap());
+        let harness = PluginHarness::new().config_override("fly.accounts.single_tenant", true);
+        Self::assemble(store, LivecellPlugin::new(), harness, |auth| auth, |fly| fly).await
+    }
+
     pub async fn with_auth_capacity(capacity: usize) -> Self {
         Self::with_auth_store(Arc::new(MemoryAuthStore::new(capacity).unwrap())).await
     }

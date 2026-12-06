@@ -29,6 +29,11 @@ pub(super) async fn confirm(
     let Some(viewer) = accounts.current(&session).await? else {
         return Ok(pages::sign_in_again(&accounts, choice.return_to.as_deref()));
     };
+    if accounts.is_single_tenant() {
+        let entered = super::actions::ensure_session_tenant(&accounts, &session, None).await?;
+        let tenant = entered.as_deref().or_else(|| viewer.tenant());
+        return Ok(redirect(&accounts.home(tenant)));
+    }
     let service = accounts.service()?;
     let chosen = match choice.tenant.as_deref() {
         Some(id) => service.find_member_tenant(&viewer, id).await?,

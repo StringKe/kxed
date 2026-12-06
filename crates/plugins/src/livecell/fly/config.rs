@@ -54,6 +54,9 @@ pub struct FlyAccountConfig {
     /// 受保护的种子超管用户名列表，禁止在后台停用或删除。
     #[serde(default)]
     pub protected_usernames: Vec<String>,
+    /// 单租户模式：开启后隐藏顶栏租户切换器与个人账户页 Tenants 卡片，登录流静默绑定默认或唯一租户。
+    #[serde(default)]
+    pub single_tenant: bool,
     /// 跨应用统一登录态（SSO）配置段 `[fly.accounts.sso]`。
     #[serde(default)]
     pub sso: FlySsoConfig,
@@ -97,6 +100,7 @@ impl ConfigSection for FlyAccountConfig {
             "force_password_change_on_reset": false,
             "require_totp": false,
             "protected_usernames": [],
+            "single_tenant": false,
             "sso": {
                 "enabled": false,
                 "stateless": false,

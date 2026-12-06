@@ -35,7 +35,7 @@ pub(in crate::livecell::fly::http) async fn ensure_session_tenant(
         .filter(|tenant| is_enterable(tenant));
     let tenant = match named {
         Some(tenant) => Some(tenant),
-        None => sole_tenant(accounts, &viewer).await?,
+        None => auto_tenant(accounts, &viewer).await?,
     };
     match tenant {
         Some(tenant) if viewer.tenant() != Some(tenant.as_str()) => {
@@ -75,9 +75,21 @@ pub(super) async fn take_intended(
     Ok(auth.take_intended(session).await?)
 }
 
-/// 只取两个就能判定是否唯一，成员租户再多也不全量读取。
-async fn sole_tenant(accounts: &FlyAccounts, viewer: &Viewer) -> Result<Option<String>, Failure> {
-    let mut tenants = accounts.service()?.tenants_capped(viewer, None, 2).await?;
+/// 自动绑定租户：单租户模式优先选 `default`（若是成员），否则选首个成员租户；多租户模式下仅当成员租户唯一时自动进入。
+async fn auto_tenant(accounts: &FlyAccounts, viewer: &Viewer) -> Result<Option<String>, Failure> {
+    let service = accounts.service()?;
+    if accounts.is_single_tenant() {
+        if let Some(default) = service.find_member_tenant(viewer, "default").await? {
+            return Ok(Some(default.id));
+        }
+        return Ok(service
+            .tenants_capped(viewer, None, 1)
+            .await?
+            .into_iter()
+            .next()
+            .map(|tenant| tenant.id));
+    }
+    let mut tenants = service.tenants_capped(viewer, None, 2).await?;
     Ok(match (tenants.pop(), tenants.is_empty()) {
         (Some(only), true) => Some(only.id),
         _ => None,
