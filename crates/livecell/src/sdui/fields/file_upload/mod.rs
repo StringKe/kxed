@@ -1,39 +1,45 @@
-//! 文件上传字段。渲染的不只是一个 `<input type="file">`：字段值里的描述符先经 `descriptor` 判定，再由 `list` 还原成已上传文件列表，reorder、open、download、preview 与 delete 都挂在这张列表上。
+//! 文件与图片上传字段。渲染的不只是一个 `<input type="file">`：字段值里的描述符先经 `descriptor` 判定，再由 `list` 还原成已上传文件列表，reorder、open、download、preview 与 delete 都挂在这张列表上。
 
+mod accept;
 mod builders;
 mod descriptor;
+mod image;
 mod list;
+mod render;
 mod status;
 #[cfg(test)]
 mod tests;
 
+pub use accept::{IntoAccept, DEFAULT_IMAGE_MIME_TYPES};
+pub use image::ImageUpload;
 pub use list::FilePanelLayout;
 
 use descriptor::{FilePolicy, TokenCheck};
 use list::{FileLabels, FileList};
+use render::render_upload;
 
 use crate::sdui::schema::{
-    field::{Field, FieldChrome},
+    field::Field,
     field_api::field_builders,
-    nested::{register_direct_upload, register_rendered},
     validation::{is_empty_value, Rule},
-    Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
+    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
-use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{Html, HtmlDiv, HtmlInput, ToHtml};
+use crate::sdui::Html;
 
 /// 准入规则的 key，`validation_messages` 可按它覆盖被拒文案。
 const RULE_KEY: &str = "file_upload";
 
 /// 描述符的准入条件。`verify` 是应用自己的 token 签名校验；没有它且没有声明 `unverified` 时一律拒绝。
 #[derive(Clone, Default)]
-struct Limits {
-    token_prefix: Option<Closure<String>>,
-    min_size: Option<Closure<u64>>,
-    max_size: Option<Closure<u64>>,
-    images_only: Option<Closure<bool>>,
-    verify: Option<TokenCheck>,
-    unverified: bool,
+pub(super) struct Limits {
+    pub(super) token_prefix: Option<Closure<String>>,
+    pub(super) min_bytes: Option<Closure<u64>>,
+    pub(super) max_bytes: Option<Closure<u64>>,
+    pub(super) max_files: Option<Closure<usize>>,
+    pub(super) accept: Option<Closure<Vec<String>>>,
+    pub(super) images_only: Option<Closure<bool>>,
+    pub(super) verify: Option<TokenCheck>,
+    pub(super) unverified: bool,
 }
 
 impl Limits {
@@ -44,8 +50,14 @@ impl Limits {
                 .as_ref()
                 .map(|prefix| prefix.get(ctx))
                 .filter(|prefix| !prefix.is_empty()),
-            min_bytes: kilobytes(&self.min_size, ctx),
-            max_bytes: kilobytes(&self.max_size, ctx),
+            min_bytes: self.min_bytes.as_ref().map(|min| min.get(ctx)),
+            max_bytes: self.max_bytes.as_ref().map(|max| max.get(ctx)),
+            max_files: self.max_files.as_ref().map(|max| max.get(ctx)),
+            accepted_types: self
+                .accept
+                .as_ref()
+                .map(|accept| accept.get(ctx))
+                .unwrap_or_default(),
             images_only: self
                 .images_only
                 .as_ref()
@@ -57,29 +69,25 @@ impl Limits {
     }
 }
 
-fn kilobytes(value: &Option<Closure<u64>>, ctx: &ClosureCtx<'_>) -> Option<u64> {
-    Some(value.as_ref()?.get(ctx).saturating_mul(1024))
-}
-
 /// 列表的可见能力与文案。URL 闭包以单条描述符为求值根，字段本身不认识存储布局。
-struct View {
-    layout: FilePanelLayout,
-    avatar: bool,
-    reorderable: Closure<bool>,
-    openable: Closure<bool>,
-    downloadable: Closure<bool>,
-    previewable: Closure<bool>,
-    deletable: Closure<bool>,
-    file_url: Option<Closure<String>>,
-    preview_url: Option<Closure<String>>,
-    delete_label: Closure<String>,
-    download_label: Closure<String>,
-    move_up_label: Closure<String>,
-    move_down_label: Closure<String>,
+pub(super) struct View {
+    pub(super) layout: FilePanelLayout,
+    pub(super) avatar: bool,
+    pub(super) reorderable: Closure<bool>,
+    pub(super) openable: Closure<bool>,
+    pub(super) downloadable: Closure<bool>,
+    pub(super) previewable: Closure<bool>,
+    pub(super) deletable: Closure<bool>,
+    pub(super) file_url: Option<Closure<String>>,
+    pub(super) preview_url: Option<Closure<String>>,
+    pub(super) delete_label: Closure<String>,
+    pub(super) download_label: Closure<String>,
+    pub(super) move_up_label: Closure<String>,
+    pub(super) move_down_label: Closure<String>,
 }
 
 impl View {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             layout: FilePanelLayout::List,
             avatar: false,
@@ -98,7 +106,14 @@ impl View {
     }
 
     /// `interactive` 为假（字段禁用或只读）时不出重排与删除键，打开与下载照常。
-    fn list(&self, ctx: &ClosureCtx<'_>, name: &str, listed: bool, interactive: bool) -> FileList {
+    fn list(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        name: &str,
+        listed: bool,
+        interactive: bool,
+        aspect_ratio: Option<String>,
+    ) -> FileList {
         FileList {
             name: name.to_string(),
             target: ctx.item_path(name),
@@ -112,6 +127,7 @@ impl View {
             deletable: interactive && self.deletable.get(ctx),
             file_url: self.file_url.clone(),
             preview_url: self.preview_url.clone(),
+            aspect_ratio,
             labels: FileLabels {
                 delete: self.delete_label.get(ctx),
                 download: self.download_label.get(ctx),
@@ -122,126 +138,82 @@ impl View {
     }
 }
 
+/// `FileUpload` 与 `ImageUpload` 共享的上传配置与渲染内核。
+pub(super) struct UploadCore {
+    pub(super) multiple: Closure<bool>,
+    pub(super) append: Closure<bool>,
+    pub(super) direct: bool,
+    pub(super) upload_url: Option<Closure<String>>,
+    pub(super) presign_url: Option<Closure<String>>,
+    pub(super) local_preview: bool,
+    pub(super) limits: Limits,
+    pub(super) view: View,
+}
+
+impl UploadCore {
+    pub(super) fn new() -> Self {
+        Self {
+            multiple: Closure::value(false),
+            append: Closure::value(false),
+            direct: false,
+            upload_url: None,
+            presign_url: None,
+            local_preview: false,
+            limits: Limits::default(),
+            view: View::new(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ImageHints {
+    pub(super) aspect_ratio: Option<String>,
+    pub(super) dimensions_hint: Option<String>,
+}
+
+/// 渲染层只把被拒描述符画成说明，store 原值仍会进 Validator 与 dehydrated，所以准入条件同时登记成一条字段规则；准入条件或 multiple 变化后都要重登。
+pub(super) fn sync_upload_rule(field: &mut Field, core: &UploadCore) {
+    let limits = core.limits.clone();
+    let multiple = core.multiple.clone();
+    field.rules.retain(|rule| rule.key() != RULE_KEY);
+    field
+        .rules
+        .push(Rule::custom_with_key(RULE_KEY, move |value, ctx| {
+            let Some(value) = value.filter(|_| !is_empty_value(value)) else {
+                return Ok(());
+            };
+            match descriptor::violation(value, multiple.get(ctx), &limits.resolve(ctx)) {
+                Some(reason) => Err(ctx.sdui(descriptor::rule_message(reason))),
+                None => Ok(()),
+            }
+        }));
+}
+
 pub struct FileUpload {
     pub(super) field: Field,
-    accept: Option<Closure<String>>,
-    multiple: Closure<bool>,
-    append: Closure<bool>,
-    direct: bool,
-    limits: Limits,
-    view: View,
+    pub(super) core: UploadCore,
 }
 
 impl FileUpload {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
             field: Field::new(name, ElementKind::TEXT_INPUT),
-            accept: None,
-            multiple: Closure::value(false),
-            append: Closure::value(false),
-            direct: false,
-            limits: Limits::default(),
-            view: View::new(),
+            core: UploadCore::new(),
         }
         .sync_rule()
     }
 
-    /// 渲染层只把被拒描述符画成说明，store 原值仍会进 Validator 与 dehydrated，所以准入条件同时登记成一条字段规则；准入条件或 multiple 变化后都要重登。
-    fn sync_rule(mut self) -> Self {
-        let limits = self.limits.clone();
-        let multiple = self.multiple.clone();
-        self.field.rules.retain(|rule| rule.key() != RULE_KEY);
-        self.field
-            .rules
-            .push(Rule::custom_with_key(RULE_KEY, move |value, ctx| {
-                let Some(value) = value.filter(|_| !is_empty_value(value)) else {
-                    return Ok(());
-                };
-                match descriptor::violation(value, multiple.get(ctx), &limits.resolve(ctx)) {
-                    Some(reason) => Err(ctx.sdui(descriptor::rule_message(reason))),
-                    None => Ok(()),
-                }
-            }));
+    pub fn new(name: impl IntoClosure<String>) -> Self {
+        Self::make(name)
+    }
+
+    pub(super) fn sync_rule(mut self) -> Self {
+        sync_upload_rule(&mut self.field, &self.core);
         self
     }
 
     pub(crate) fn render_with_context(&self, parent_ctx: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(parent_ctx);
-        let ctx = prepared.ctx();
-        let multiple = self.multiple.get(&ctx);
-        let policy = self.limits.resolve(&ctx);
-        let current = ctx.get(&prepared.name);
-        let entries = descriptor::entries(current, multiple, &policy);
-        // 列表按合并视图渲染：登记后 `$field.append`、`remove`、`reorder` 才能从组件 state 里的已有文件起算。
-        let array = matches!(current, Some(serde_json::Value::Array(_)));
-        let visible = self.field.visible.get(&ctx);
-        if array && visible {
-            register_rendered(parent_ctx, &prepared.name, RenderedCollection::View);
-        }
-        let interactive = self.field.is_interactive(&ctx);
-        let target = prepared.wire_target(&prepared.name);
-        if self.direct && interactive && visible {
-            register_direct_upload(parent_ctx, &target);
-        }
-        let list = self
-            .view
-            .list(&ctx, &prepared.name, multiple && array, interactive);
-        let control = HtmlDiv::new()
-            .class(ElementKind::FILE_UPLOAD.default_classes())
-            .child(self.input(&prepared, &ctx, &policy, multiple, &target))
-            .child(status::progress(&target, &ctx))
-            .child(list.render(&ctx, &entries));
-        prepared
-            .wrap(control.to_html(), FieldChrome::Group, None)
-            .style(crate::sdui::style!(file: "assets/fileupload.css"))
-    }
-
-    fn input(
-        &self,
-        prepared: &PreparedField<'_>,
-        ctx: &ClosureCtx<'_>,
-        policy: &FilePolicy,
-        multiple: bool,
-        target: &str,
-    ) -> Html {
-        let mut input = HtmlInput::new()
-            .with_attributes(
-                prepared
-                    .control_attributes()
-                    .without("data-livecell-model")
-                    .without("data-livecell-events")
-                    .without("data-livecell-debounce")
-                    // file input 的 value 是文件名，没有恢复价值；descriptor 已进 store。
-                    .without("data-livecell-restore")
-                    .without("data-livecell-bind")
-                    // file input 不认 readonly，只读时同样禁用，否则仍能选文件上传。
-                    .boolean("disabled", !self.field.is_interactive(ctx))
-                    .data("livecell-upload", target),
-            )
-            .id(&prepared.name)
-            .r#type("file")
-            .name(&prepared.name);
-        if let Some(accept) = self.accept_attribute(ctx, policy) {
-            input = input.attr("accept", accept);
-        }
-        if self.direct {
-            input = input.data("livecell-upload-direct", "");
-        }
-        if multiple {
-            input = input.multiple();
-            if self.append.get(ctx) {
-                input = input.data("livecell-upload-mode", "append");
-            }
-        }
-        input.to_html()
-    }
-
-    /// 显式声明的 accept 永远优先；只声明 `image()` 时补一条 image/* 作为选择器提示。
-    fn accept_attribute(&self, ctx: &ClosureCtx<'_>, policy: &FilePolicy) -> Option<String> {
-        match &self.accept {
-            Some(accept) => Some(accept.get(ctx)),
-            None => policy.images_only.then(|| "image/*".to_string()),
-        }
+        render_upload(&self.field, &self.core, None, parent_ctx)
     }
 }
 

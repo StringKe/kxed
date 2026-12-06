@@ -194,3 +194,34 @@ a.kxed-file-name:hover {
   color: var(--kxed-danger-text);
   font-weight: var(--kxed-font-weight-medium);
 }
+
+.kxed-image-upload-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kxed-space-1);
+}
+
+.kxed-image-upload-hint {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--kxed-divider);
+  border-radius: var(--kxed-radius-xs);
+  padding: var(--kxed-space-half) var(--kxed-space-2);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: var(--kxed-font-size-xs);
+  line-height: var(--kxed-line-height-xs);
+}
+
+.kxed-upload-status {
+  display: grid;
+  gap: var(--kxed-space-2);
+}
+
+.kxed-upload-local-previews {
+  margin-top: 0;
+}
+
+.kxed-upload-local-thumb {
+  border: 1px dashed var(--kxed-border);
+}

@@ -1,6 +1,7 @@
 //! 上传描述符的解析与防篡改判定。字段值是浏览器可写的 JSON，restore 通道同样能覆盖它，因此渲染任何链接前必须在服务端确认 token 的形状与签发前缀。
 //! 判定 fail-closed：只要有一项不成立就整条拒绝，绝不把可疑 token 拼进 href 或 src。
 
+use super::accept;
 use crate::sdui::Viewer;
 use serde_json::Value;
 use std::sync::Arc;
@@ -10,6 +11,7 @@ pub(super) const INVALID: &str = "sdui-file-invalid";
 pub(super) const TOO_LARGE: &str = "sdui-file-too-large";
 pub(super) const TOO_SMALL: &str = "sdui-file-too-small";
 pub(super) const UNSUPPORTED: &str = "sdui-file-unsupported";
+pub(super) const TOO_MANY: &str = "sdui-file-too-many";
 
 /// 规则拒绝进字段错误，与同 crate 其它规则一样带 `:attribute`；列表里的被拒说明仍用上面的短文案。
 pub(super) fn rule_message(reason: &str) -> &'static str {
@@ -17,6 +19,7 @@ pub(super) fn rule_message(reason: &str) -> &'static str {
         TOO_LARGE => "sdui-rule-file-too-large",
         TOO_SMALL => "sdui-rule-file-too-small",
         UNSUPPORTED => "sdui-rule-file-unsupported",
+        TOO_MANY => "sdui-rule-file-too-many",
         _ => "sdui-rule-file-invalid",
     }
 }
@@ -31,6 +34,7 @@ pub(super) struct UploadedDescriptor {
     name: String,
     content_type: String,
     size: u64,
+    url: Option<String>,
 }
 
 impl UploadedDescriptor {
@@ -50,18 +54,28 @@ impl UploadedDescriptor {
         self.size
     }
 
+    pub(super) fn url(&self) -> Option<&str> {
+        self.url.as_deref()
+    }
+
     pub(super) fn is_image(&self) -> bool {
         self.content_type.starts_with("image/")
     }
 
     /// URL 闭包的求值根，同时也是回写 store 时的规范形态：写回去的 name 是消毒过的短名，因此一次重排或删除就能洗掉被篡改的路径片段。
     pub(super) fn record(&self) -> Value {
-        serde_json::json!({
-            "token": self.token,
-            "name": self.name,
-            "content_type": self.content_type,
-            "size": self.size,
-        })
+        let mut map = serde_json::Map::new();
+        map.insert("token".to_string(), Value::String(self.token.clone()));
+        map.insert("name".to_string(), Value::String(self.name.clone()));
+        map.insert(
+            "content_type".to_string(),
+            Value::String(self.content_type.clone()),
+        );
+        map.insert("size".to_string(), Value::from(self.size));
+        if let Some(url) = &self.url {
+            map.insert("url".to_string(), Value::String(url.clone()));
+        }
+        Value::Object(map)
     }
 }
 
@@ -77,6 +91,8 @@ pub(super) struct FilePolicy {
     pub(super) token_prefix: Option<String>,
     pub(super) min_bytes: Option<u64>,
     pub(super) max_bytes: Option<u64>,
+    pub(super) max_files: Option<usize>,
+    pub(super) accepted_types: Vec<String>,
     pub(super) images_only: bool,
     pub(super) verify: Option<TokenCheck>,
     /// 没有 `verify` 时是否接受只过结构检查的 token。
@@ -116,6 +132,9 @@ pub(super) fn violation(
     if !multiple && items.len() > 1 {
         return Some(INVALID);
     }
+    if multiple && policy.max_files.is_some_and(|max| items.len() > max) {
+        return Some(TOO_MANY);
+    }
     items
         .into_iter()
         .find_map(|item| match entry(item, policy) {
@@ -143,6 +162,12 @@ fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
     let label = display_name(name);
     let Some(size) = object.get("size").and_then(Value::as_u64) else {
         return rejected(label, INVALID);
+    };
+    let url = match object.get("url") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw)) if raw.is_empty() => None,
+        Some(Value::String(raw)) if crate::sdui::url::is_safe_href(raw) => Some(raw.clone()),
+        Some(_) => return rejected(label, INVALID),
     };
     if !safe_token(token) || name.is_empty() || !safe_content_type(content_type) {
         return rejected(label, INVALID);
@@ -174,6 +199,11 @@ fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
     if policy.images_only && !content_type.starts_with("image/") {
         return rejected(label, UNSUPPORTED);
     }
+    if !policy.accepted_types.is_empty()
+        && !accept::matches_accept(&policy.accepted_types, content_type, &label)
+    {
+        return rejected(label, UNSUPPORTED);
+    }
     if policy.max_bytes.is_some_and(|max| size > max) {
         return rejected(label, TOO_LARGE);
     }
@@ -185,6 +215,7 @@ fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
         name: label,
         content_type: content_type.to_string(),
         size,
+        url,
     })
 }
 

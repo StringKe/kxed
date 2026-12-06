@@ -46,7 +46,9 @@ pub use checkbox_list::{CheckboxGroup, CheckboxList, CheckboxOption};
 pub use chip::{Chip, ChipGroup, ChipOption};
 pub use choice::GridDirection;
 pub use code_editor::{CodeEditor, CodeSyntax};
-pub use file_upload::{FilePanelLayout, FileUpload};
+pub use file_upload::{
+    FilePanelLayout, FileUpload, ImageUpload, IntoAccept, DEFAULT_IMAGE_MIME_TYPES,
+};
 pub use hidden::Hidden;
 pub use key_value::{KeyValue, KeyValueEntry};
 pub use markdown::{MarkdownButton, MarkdownEditor};
@@ -101,6 +103,7 @@ crate::sdui::schema::impl_schema_render!(
     DateTimePicker,
     FileUpload,
     Hidden,
+    ImageUpload,
     KeyValue,
     MarkdownEditor,
     MaskInput,

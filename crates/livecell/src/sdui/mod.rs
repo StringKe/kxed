@@ -117,11 +117,12 @@ pub use fields::{
 pub use fields::{
     Builder, BuilderBlock, BuilderType, Checkbox, CheckboxGroup, CheckboxList, CheckboxOption,
     CodeEditor, CodeSyntax, ColorPicker, DatePicker, DateTimePicker, FilePanelLayout, FileUpload,
-    GridDirection, Hidden, KeyValue, KeyValueEntry, MarkdownButton, MarkdownEditor, MoneyInput,
-    NumberInput, Placeholder, Radio, RadioOption, Repeater, RepeaterColumn, RepeaterItem, RichText,
-    RichTextTool, RichTextToolGroup, SecretInput, Select, SelectOption, Slider, TagsInput,
-    TextInput, Textarea, TimePicker, Toggle, ToggleButtonOption, ToggleButtons, TreeSelect,
-    SECRET_EXISTING_SENTINEL, SECRET_MASK_PLACEHOLDER,
+    GridDirection, Hidden, ImageUpload, IntoAccept, KeyValue, KeyValueEntry, MarkdownButton,
+    MarkdownEditor, MoneyInput, NumberInput, Placeholder, Radio, RadioOption, Repeater,
+    RepeaterColumn, RepeaterItem, RichText, RichTextTool, RichTextToolGroup, SecretInput, Select,
+    SelectOption, Slider, TagsInput, TextInput, Textarea, TimePicker, Toggle, ToggleButtonOption,
+    ToggleButtons, TreeSelect, DEFAULT_IMAGE_MIME_TYPES, SECRET_EXISTING_SENTINEL,
+    SECRET_MASK_PLACEHOLDER,
 };
 pub use fields::{CalendarLevel, DateRange, RangePicker};
 pub use fields::{Chip, ChipGroup, ChipOption, Rating, SegmentedControl, SegmentedOption};

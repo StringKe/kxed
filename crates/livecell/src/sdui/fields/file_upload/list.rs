@@ -50,6 +50,7 @@ pub(super) struct FileList {
     pub(super) deletable: bool,
     pub(super) file_url: Option<Closure<String>>,
     pub(super) preview_url: Option<Closure<String>>,
+    pub(super) aspect_ratio: Option<String>,
     pub(super) labels: FileLabels,
 }
 
@@ -85,7 +86,8 @@ impl FileList {
     ) -> Html {
         let record = file.record();
         let scoped = ctx.for_record(&record);
-        let href = outbound(self.file_url.as_ref(), &scoped);
+        let href =
+            outbound(self.file_url.as_ref(), &scoped).or_else(|| file.url().map(str::to_string));
         let preview = outbound(self.preview_url.as_ref(), &scoped)
             .or_else(|| href.clone().filter(|_| file.is_image()));
         let mut item = HtmlLi::new()
@@ -96,13 +98,15 @@ impl FileList {
             );
         if self.previewable && file.is_image() {
             if let Some(source) = preview.filter(|source| !source.is_empty()) {
-                item = item.child(
-                    HtmlImg::new()
-                        .class(ElementKind::FILE_PREVIEW.default_classes())
-                        .src(source)
-                        .alt(file.name())
-                        .loading("lazy"),
-                );
+                let mut img = HtmlImg::new()
+                    .class(ElementKind::FILE_PREVIEW.default_classes())
+                    .src(source)
+                    .alt(file.name())
+                    .loading("lazy");
+                if let Some(ratio) = self.aspect_ratio.as_deref().filter(|r| !r.is_empty()) {
+                    img = img.data("aspect-ratio", ratio);
+                }
+                item = item.child(img);
             }
         }
         item = item.child(self.info(file, href.as_deref()));

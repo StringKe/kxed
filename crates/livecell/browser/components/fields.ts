@@ -87,38 +87,114 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
 
 export interface UploadStatusOptions {
   field: string
+  failedLabel?: string
+  tooLargeLabel?: string
+  unsupportedLabel?: string
+  tooManyLabel?: string
+}
+
+export interface LocalUploadPreview {
+  id: string
+  name: string
+  url: string
 }
 
 interface UploadStatusState {
   uploading: boolean
   failed: boolean
   progress: number
+  errorMessage: string
+  previews: LocalUploadPreview[]
+  hasPreviews: boolean
   init(): void
+  destroy(): void
   receive(event: Event): void
+  removePreview(id: string): void
+  clearPreviews(): void
 }
 
 interface UploadDetail {
   field?: unknown
   percent?: unknown
+  reason?: unknown
+  message?: unknown
+  files?: unknown
+}
+
+function createPreviewUrl(file: File): string {
+  return typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : ''
+}
+
+function revokePreviewUrl(url: string) {
+  if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url)
 }
 
 // 接 runtime 在 window 上派发的 kxed:upload.* 事件（模板里写 x-on:kxed:upload-started.dot.window），只认自己字段的那一份。
 export function uploadStatus(options: UploadStatusOptions): Component<UploadStatusState> {
   let self: UploadStatusState & AlpineMagics
+  let seq = 0
+  const label = (key: 'failedLabel' | 'tooLargeLabel' | 'unsupportedLabel' | 'tooManyLabel'): string => options[key] || self?.$el?.dataset?.[key] || ''
+  const resolveError = (detail: UploadDetail): string => {
+    if (detail.reason === 'too_large' && label('tooLargeLabel')) return label('tooLargeLabel')
+    if (detail.reason === 'unsupported' && label('unsupportedLabel')) return label('unsupportedLabel')
+    if (detail.reason === 'too_many' && label('tooManyLabel')) return label('tooManyLabel')
+    if (typeof detail.message === 'string' && detail.message) return detail.message
+    return label('failedLabel')
+  }
   return {
     uploading: false,
     failed: false,
     progress: 0,
+    errorMessage: options.failedLabel || '',
+    previews: [],
+    hasPreviews: false,
     init() {
       self = this
+      if (!self.errorMessage) self.errorMessage = label('failedLabel')
+    },
+    destroy() {
+      self.clearPreviews()
+    },
+    clearPreviews() {
+      for (const item of self.previews) revokePreviewUrl(item.url)
+      self.previews = []
+      self.hasPreviews = false
+    },
+    removePreview(id) {
+      const next: LocalUploadPreview[] = []
+      for (const item of self.previews) {
+        if (item.id === id) revokePreviewUrl(item.url)
+        else next.push(item)
+      }
+      self.previews = next
+      self.hasPreviews = next.length > 0
     },
     receive(event) {
       const detail = (event as CustomEvent<UploadDetail>).detail
       if (!detail || detail.field !== options.field) return
-      if (event.type === 'kxed:upload.started') Object.assign(self, { uploading: true, failed: false, progress: 0 })
-      else if (event.type === 'kxed:upload.progress' && typeof detail.percent === 'number') self.progress = detail.percent
-      else if (event.type === 'kxed:upload.completed') Object.assign(self, { uploading: false, failed: false, progress: 100 })
-      else if (event.type === 'kxed:upload.failed') Object.assign(self, { uploading: false, failed: true })
+      if (event.type === 'kxed:upload.preview' && Array.isArray(detail.files)) {
+        self.clearPreviews()
+        const items: LocalUploadPreview[] = []
+        for (const candidate of detail.files) {
+          if (candidate && typeof candidate === 'object' && 'name' in candidate) {
+            const file = candidate as File
+            const url = createPreviewUrl(file)
+            if (url) items.push({ id: String(++seq), name: file.name, url })
+          }
+        }
+        self.previews = items
+        self.hasPreviews = items.length > 0
+      } else if (event.type === 'kxed:upload.started') {
+        Object.assign(self, { uploading: true, failed: false, progress: 0, errorMessage: options.failedLabel || '' })
+      } else if (event.type === 'kxed:upload.progress' && typeof detail.percent === 'number') {
+        self.progress = detail.percent
+      } else if (event.type === 'kxed:upload.completed') {
+        self.clearPreviews()
+        Object.assign(self, { uploading: false, failed: false, progress: 100 })
+      } else if (event.type === 'kxed:upload.failed') {
+        self.clearPreviews()
+        Object.assign(self, { uploading: false, failed: true, errorMessage: resolveError(detail) })
+      }
     },
   }
 }

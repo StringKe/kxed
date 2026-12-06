@@ -47,6 +47,11 @@ class UploadRefusal {
   ) {}
 }
 
+export interface UploadEndpoints {
+  uploadUrl?: string
+  presignUrl?: string
+}
+
 export class UploadTransport {
   private readonly active = new Set<XMLHttpRequest>()
   private readonly replaced = new WeakSet<XMLHttpRequest>()
@@ -58,11 +63,17 @@ export class UploadTransport {
   ) {}
 
   // direct 时字节直接 PUT 到服务端签发的存储 URL：先申请授权，传完再回报 token，换回与中转上传同形的描述。
-  async upload(field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void, direct = false): Promise<KxedUploadedFile> {
+  async upload(field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void, direct = false, endpoints?: UploadEndpoints): Promise<KxedUploadedFile> {
+    if (!direct && endpoints?.uploadUrl) {
+      return decodeUploadedFile(await this.retrying(signal, () => this.attempt(endpoints.uploadUrl!, field, file, {}, signal, progress, true)))
+    }
     if (!direct) return decodeUploadedFile(await this.retrying(signal, () => this.attempt('/upload', field, file, {}, signal, progress)))
-    const grant = decodeDirectGrant(await this.retrying(signal, () => this.attempt('/upload/direct', field, file, { 'X-Kxed-Upload-Size': String(file.size) }, signal)))
+    const presignPath = endpoints?.presignUrl || '/upload/direct'
+    const grant = decodeDirectGrant(await this.retrying(signal, () => this.attempt(presignPath, field, file, { 'X-Kxed-Upload-Size': String(file.size) }, signal)))
     await this.put(grant, field, file, signal, progress)
-    return decodeUploadedFile(await this.retrying(signal, () => this.attempt('/upload/direct/complete', field, file, { 'X-Kxed-Upload-Token': grant.token }, signal)))
+    if (grant.complete_url === '') return { token: grant.token, name: file.name, content_type: grant.content_type || file.type, size: file.size }
+    const completePath = grant.complete_url || '/upload/direct/complete'
+    return decodeUploadedFile(await this.retrying(signal, () => this.attempt(completePath, field, file, { 'X-Kxed-Upload-Token': grant.token }, signal)))
   }
 
   private async retrying(signal: AbortSignal | undefined, send: () => Promise<string>): Promise<string> {
@@ -114,8 +125,8 @@ export class UploadTransport {
     })
   }
 
-  // 带 progress 时请求体是文件本身；直传的授权与回报没有请求体，只带凭据与 extra 头。
-  private attempt(path: string, field: string, file: File, extra: Record<string, string>, signal: AbortSignal | undefined, progress?: (detail: UploadProgress) => void): Promise<string> {
+  // 带 progress 时请求体是文件本身（或自定义 Multipart FormData）；直传的授权与回报没有请求体，只带凭据与 extra 头。
+  private attempt(path: string, field: string, file: File, extra: Record<string, string>, signal: AbortSignal | undefined, progress?: (detail: UploadProgress) => void, multipart = false): Promise<string> {
     return new Promise((resolve, reject) => {
       const root = document.querySelector<HTMLElement>('[data-livecell-page]')
       if (!root) return reject(new Error('Missing Livecell page root'))
@@ -126,6 +137,7 @@ export class UploadTransport {
       const revision = root.dataset.livecellRevision || '0'
       const guard = root.dataset.livecellGuard || ''
       if (!endpoint || !page || !connection || !csrf) return reject(new Error('Missing Livecell upload credentials'))
+      const targetUrl = path.startsWith('/upload') ? endpoint + path : path
       const request = new XMLHttpRequest()
       const abort = () => request.abort()
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -138,9 +150,9 @@ export class UploadTransport {
         }, ms)
       }
       this.active.add(request)
-      request.open('POST', endpoint + path)
+      request.open('POST', targetUrl)
       request.withCredentials = true
-      request.setRequestHeader('Content-Type', 'application/octet-stream')
+      if (!multipart) request.setRequestHeader('Content-Type', 'application/octet-stream')
       request.setRequestHeader('X-Kxed-Page', page)
       request.setRequestHeader('X-Kxed-Connection', connection)
       request.setRequestHeader('X-Kxed-Csrf', csrf)
@@ -180,7 +192,14 @@ export class UploadTransport {
       }
       signal?.addEventListener('abort', abort, { once: true })
       arm(progress ? this.deadlines().idleMs : this.deadlines().responseMs)
-      request.send(progress ? file : null)
+      if (multipart) {
+        const body = new FormData()
+        body.append('field', field)
+        body.append('file', file, file.name)
+        request.send(body)
+      } else {
+        request.send(progress ? file : null)
+      }
     })
   }
 
@@ -244,13 +263,15 @@ interface DirectGrant {
   url: string
   content_type: string
   token: string
+  complete_url?: string
 }
 
 function decodeDirectGrant(source: string): DirectGrant {
   const value: unknown = JSON.parse(source)
   const grant = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
   if (typeof grant.url !== 'string' || !/^https?:\/\//.test(grant.url) || typeof grant.content_type !== 'string' || typeof grant.token !== 'string' || !grant.token) throw new Error('Invalid Livecell direct upload grant')
-  return { url: grant.url, content_type: grant.content_type, token: grant.token }
+  const complete_url = typeof grant.complete_url === 'string' ? grant.complete_url : undefined
+  return { url: grant.url, content_type: grant.content_type, token: grant.token, complete_url }
 }
 
 function decodeUploadedFile(source: string): KxedUploadedFile {

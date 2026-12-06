@@ -57,6 +57,10 @@ export interface KxedUploadOptions {
   append?: boolean
   // 字节直接 PUT 到服务端签发的对象存储 URL，不经过 Livecell 上传端点；字段由 `FileUpload::direct()` 声明。
   direct?: boolean
+  // 自定义服务端 Multipart 上传端点；由 `FileUpload::upload_url()` 声明。
+  uploadUrl?: string
+  // 自定义直传签名 URL 获取端点；由 `FileUpload::presign_url()` 声明。
+  presignUrl?: string
   signal?: AbortSignal
 }
 

@@ -66,7 +66,8 @@ export class KxedRequests implements KxedRequestBrowser {
     const uploaded: KxedUploadedFile[] = []
     let committing = false
     try {
-      for (const file of selected) uploaded.push(await this.uploads.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail), options.direct))
+      const endpoints = options.uploadUrl || options.presignUrl ? { uploadUrl: options.uploadUrl, presignUrl: options.presignUrl } : undefined
+      for (const file of selected) uploaded.push(await this.uploads.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail), options.direct, endpoints))
       committing = true
       const result = await this.commitUploads(field, uploaded, options)
       this.hooks.emit('upload.completed', { field, files: uploaded, result })

@@ -6,6 +6,7 @@ use crate::sdui::{RenderOperation, SchemaComponent, Viewer};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+mod image_and_validation;
 mod tokens;
 
 const REJECTED: &str = "File is no longer available; upload it again";
