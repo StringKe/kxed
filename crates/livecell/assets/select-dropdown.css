@@ -118,6 +118,10 @@
   min-width: 100%;
 }
 
+.kxed-select-compact > .kxed-select-dropdown[data-kxed-floating="true"] {
+  min-width: auto;
+}
+
 .kxed-select-check {
   display: flex;
   align-items: center;

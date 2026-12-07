@@ -199,8 +199,14 @@ impl TenantSwitcher {
 
     /// `role="menu"` 的子树只放 menuitem 与分组：标题按 SDUI Menu 的分组写法成为 `role="group"` 的名字，空态是 `role="none"`。
     fn panel(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> HtmlDiv {
+        let placement = match self.alignment {
+            ActionGroupAlignment::Start => "bottom-start",
+            ActionGroupAlignment::End => "bottom-end",
+        };
         let mut panel = dropdown::panel(
-            HtmlDiv::new().class(ElementKind::TENANT_SWITCHER_PANEL.default_classes()),
+            HtmlDiv::new()
+                .class(ElementKind::TENANT_SWITCHER_PANEL.default_classes())
+                .data("placement", placement),
             ids,
         );
         let heading_id = format!("{}-heading", ids.panel);

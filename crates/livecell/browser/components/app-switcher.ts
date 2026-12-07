@@ -1,3 +1,4 @@
+import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import { finishLeaveIfStalled, focusWhenShown, type AlpineMagics, type Component } from './alpine'
 
 interface AppSwitcherState {
@@ -20,7 +21,6 @@ interface AppSwitcherState {
 }
 
 const NARROW_MEDIA = '(max-width: 48rem)'
-const VIEWPORT_MARGIN = 8
 const PANEL_GAP = 4
 
 function isNarrow(): boolean {
@@ -48,13 +48,11 @@ export function appSwitcher(): Component<AppSwitcherState> {
   let self: AppSwitcherState & AlpineMagics
   const manualFolders = new Map<string, boolean>()
   let positioned = false
+  let floating: FloatingHandle | null = null
 
-  const clearPosition = (panel: HTMLElement | undefined) => {
+  const clearNarrowPosition = (panel: HTMLElement | undefined) => {
     if (!panel) return
     panel.style.top = ''
-    panel.style.left = ''
-    panel.style.right = ''
-    panel.style.maxHeight = ''
   }
 
   const syncPosition = () => {
@@ -62,7 +60,9 @@ export function appSwitcher(): Component<AppSwitcherState> {
     const trigger = self.$refs.trigger
     if (!panel || !trigger || !self.open) return
     if (isNarrow()) {
-      clearPosition(panel)
+      floating?.stop(true)
+      floating = null
+      clearNarrowPosition(panel)
       const sidebar = panel.closest<HTMLElement>('.kxed-panel-sidebar')
       const header = sidebar?.querySelector<HTMLElement>(':scope > .kxed-panel-sidebar-header')
       if (sidebar && header && getComputedStyle(sidebar).position !== 'static') {
@@ -72,21 +72,9 @@ export function appSwitcher(): Component<AppSwitcherState> {
       }
       return
     }
-    const rect = trigger.getBoundingClientRect()
-    const top = Math.max(VIEWPORT_MARGIN, Math.round(rect.bottom + PANEL_GAP))
-    const availableHeight = Math.max(160, Math.floor(window.innerHeight - top - VIEWPORT_MARGIN * 2))
-    panel.style.top = `${top}px`
-    panel.style.maxHeight = `${availableHeight}px`
-    const rtl = getComputedStyle(trigger).direction === 'rtl'
-    if (rtl) {
-      panel.style.left = ''
-      panel.style.right = `${Math.max(VIEWPORT_MARGIN, Math.round(window.innerWidth - rect.right))}px`
-    } else {
-      panel.style.right = ''
-      const width = panel.offsetWidth || 280
-      const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - width - VIEWPORT_MARGIN)
-      panel.style.left = `${Math.min(Math.max(VIEWPORT_MARGIN, Math.round(rect.left)), maxLeft)}px`
-    }
+    clearNarrowPosition(panel)
+    if (!floating) floating = attachFloating(trigger, panel)
+    else floating.update()
   }
 
   const onViewport = () => {
@@ -97,14 +85,12 @@ export function appSwitcher(): Component<AppSwitcherState> {
     if (positioned || typeof window === 'undefined') return
     positioned = true
     window.addEventListener('resize', onViewport, { passive: true })
-    window.addEventListener('scroll', onViewport, { passive: true, capture: true })
   }
 
   const unbindViewport = () => {
     if (!positioned || typeof window === 'undefined') return
     positioned = false
     window.removeEventListener('resize', onViewport)
-    window.removeEventListener('scroll', onViewport, true)
   }
 
   const seedFolders = () => {
@@ -187,18 +173,24 @@ export function appSwitcher(): Component<AppSwitcherState> {
       self.$watch('open', (value) => {
         if (value) {
           bindViewport()
+          syncPosition()
           self.$nextTick(() => {
             syncPosition()
             requestAnimationFrame(syncPosition)
           })
         } else {
           unbindViewport()
+          floating?.stop()
+          floating = null
+          if (isNarrow()) clearNarrowPosition(self.$refs.panel)
           finishLeaveIfStalled(self.$refs.panel)
         }
       })
     },
     destroy() {
       unbindViewport()
+      floating?.stop(true)
+      floating = null
     },
     toggle() {
       if (self.open) self.close()

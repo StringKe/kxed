@@ -318,9 +318,9 @@
     box-shadow: var(--kxed-shadow-md);
   }
 
-  /* 抽屉开合写在 data-kxed-drawer 上，与桌面折叠偏好 data-kxed-sidebar 分开：视口跨过断点时桌面偏好不变。 */
+  /* 抽屉开合写在 data-kxed-drawer 上，与桌面折叠偏好 data-kxed-sidebar 分开：视口跨过断点时桌面偏好不变；打开态过渡结束后清除 transform，避免给内部 fixed 浮层建包含块。 */
   .kxed-panel[data-kxed-drawer='open'] .kxed-panel-sidebar {
-    transform: translateX(0);
+    transform: none;
     visibility: visible;
   }
 

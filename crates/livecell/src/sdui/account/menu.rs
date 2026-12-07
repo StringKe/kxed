@@ -143,8 +143,14 @@ impl UserMenu {
 
     /// 菜单头与条目容器都是 `role="none"`：`role="menu"` 的子树与 SDUI Menu 一样只剩 menuitem 与 separator。
     fn panel(&self, ctx: &ClosureCtx<'_>, ids: &DropdownIds) -> HtmlDiv {
+        let placement = match self.alignment {
+            ActionGroupAlignment::Start => "bottom-start",
+            ActionGroupAlignment::End => "bottom-end",
+        };
         let mut panel = dropdown::panel(
-            HtmlDiv::new().class(ElementKind::USER_MENU_PANEL.default_classes()),
+            HtmlDiv::new()
+                .class(ElementKind::USER_MENU_PANEL.default_classes())
+                .data("placement", placement),
             ids,
         );
         panel = panel.child(self.header(ctx)).child(

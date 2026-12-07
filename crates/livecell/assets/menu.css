@@ -122,7 +122,7 @@
       position: static;
     }
 
-    .kxed-menu-submenu {
+    .kxed-menu-submenu:not([data-kxed-floating="true"]) {
       top: -1px;
       inset-inline: -1px;
       min-width: 0;
@@ -286,8 +286,8 @@
 /* 与锚点浮层一致：不支持 anchor positioning 时窄屏贴视口底部展开，子菜单盖在父面板上，Escape 或左方向键回到父级。 */
 @supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
   @media (max-width: 40rem) {
-    .kxed-menu-panel[data-placement],
-    .kxed-menu-submenu {
+    .kxed-menu-panel[data-placement]:not([data-kxed-floating="true"]),
+    .kxed-menu-submenu:not([data-kxed-floating="true"]) {
       position: fixed;
       inset: auto var(--kxed-space-4) var(--kxed-space-4);
       max-width: none;

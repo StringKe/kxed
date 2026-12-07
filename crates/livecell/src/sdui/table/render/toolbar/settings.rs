@@ -52,6 +52,7 @@ pub(super) fn panel(frame: &Frame<'_>) -> Option<Html> {
             .child(
                 HtmlDiv::new()
                     .data("livecell-field", frame.state.columns_path())
+                    .data("placement", "bottom-end")
                     .children(entries),
             )
             .to_html(),

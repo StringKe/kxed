@@ -1,5 +1,6 @@
+import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import type { KxedBrowser } from '../extensions/hooks'
-import type { AlpineMagics, Component } from './alpine'
+import { finishLeaveIfStalled, type AlpineMagics, type Component } from './alpine'
 
 export interface HoverOptions {
   openDelay?: number
@@ -23,6 +24,12 @@ export function hover(options: HoverOptions = {}): Component<HoverState> {
   let self: HoverState & AlpineMagics
   let timer: ReturnType<typeof setTimeout> | undefined
   let tokens: { open: number; close: number } | undefined
+  let floating: FloatingHandle | null = null
+  const resolveHoverPanel = () => self.$el.querySelector<HTMLElement>(':scope > .kxed-tooltip-panel, :scope > .kxed-overlay-panel')
+  const resolveHoverTrigger = (panel: HTMLElement) => {
+    const first = self.$el.firstElementChild
+    return first instanceof HTMLElement && first !== panel ? first : self.$el
+  }
   const delays = () => {
     if (tokens) return tokens
     const style = options.openDelay === undefined || options.closeDelay === undefined ? getComputedStyle(self.$el) : null
@@ -41,9 +48,24 @@ export function hover(options: HoverOptions = {}): Component<HoverState> {
     open: false,
     init() {
       self = this
+      self.$watch('open', (value) => {
+        const panel = resolveHoverPanel()
+        if (!panel) return
+        if (value) {
+          floating?.stop(true)
+          floating = attachFloating(resolveHoverTrigger(panel), panel)
+          self.$nextTick(() => floating?.update())
+          return
+        }
+        floating?.stop()
+        floating = null
+        finishLeaveIfStalled(panel)
+      })
     },
     destroy() {
       clearTimeout(timer)
+      floating?.stop(true)
+      floating = null
     },
     enter() {
       schedule(true, delays().open)

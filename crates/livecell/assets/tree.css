@@ -291,3 +291,11 @@
   inset-inline-start: auto;
   inset-inline-end: 0;
 }
+
+.kxed-tree-select-panel[data-kxed-floating="true"] {
+  min-width: auto;
+}
+
+.kxed-tree-select-panel[data-kxed-placement="top"] {
+  transform-origin: bottom;
+}

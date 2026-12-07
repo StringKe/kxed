@@ -27,9 +27,36 @@ function stageFloating(panel: HTMLElement) {
 
 function parsePreferred(panel: HTMLElement, options: FloatingOptions): { placement: FloatingPlacement; align: FloatingAlign } {
   const attr = panel.getAttribute('data-placement') || ''
-  const placement: FloatingPlacement = options.preferPlacement ?? (attr.startsWith('top') ? 'top' : 'bottom')
-  const align: FloatingAlign = options.preferAlign ?? (attr.endsWith('end') ? 'end' : 'start')
+  let placement: FloatingPlacement
+  if (options.preferPlacement) {
+    placement = options.preferPlacement
+  } else if (attr === 'start' || attr === 'inline-start') {
+    placement = 'start'
+  } else if (attr === 'end' || attr === 'inline-end') {
+    placement = 'end'
+  } else if (attr.startsWith('top')) {
+    placement = 'top'
+  } else {
+    placement = 'bottom'
+  }
+  let align: FloatingAlign
+  if (options.preferAlign) {
+    align = options.preferAlign
+  } else if (placement === 'start' || placement === 'end') {
+    align = 'center'
+  } else if (attr.endsWith('end')) {
+    align = 'end'
+  } else {
+    align = 'start'
+  }
   return { placement, align }
+}
+
+function originFor(placement: FloatingPlacement, rtl: boolean): string {
+  if (placement === 'top') return 'bottom'
+  if (placement === 'start') return rtl ? 'center left' : 'center right'
+  if (placement === 'end') return rtl ? 'center right' : 'center left'
+  return 'top'
 }
 
 function shouldMatchTriggerWidth(panel: HTMLElement, options: FloatingOptions): boolean {
@@ -98,6 +125,7 @@ export function positionFloating(trigger: HTMLElement | null | undefined, panel:
   if (panelWidth <= 0 && panelHeight <= 0) return null
 
   const preferred = parsePreferred(panel, options)
+  const rtl = isRtl(panel)
   const layout = computeFloatingPosition({
     trigger: {
       top: triggerRect.top,
@@ -111,7 +139,7 @@ export function positionFloating(trigger: HTMLElement | null | undefined, panel:
     panelHeight,
     viewportWidth,
     viewportHeight,
-    rtl: isRtl(panel),
+    rtl,
     gap: options.gap,
     margin: options.margin,
     preferPlacement: preferred.placement,
@@ -130,13 +158,12 @@ export function positionFloating(trigger: HTMLElement | null | undefined, panel:
     const top = containing ? Math.round(layout.top - containing.top) : layout.top
     panel.style.top = `${top}px`
     panel.style.bottom = 'auto'
-    panel.style.transformOrigin = 'top'
   } else if (layout.bottom !== null) {
     const bottom = containing ? Math.round(containing.bottom - (viewportHeight - layout.bottom)) : layout.bottom
     panel.style.top = 'auto'
     panel.style.bottom = `${bottom}px`
-    panel.style.transformOrigin = 'bottom'
   }
+  panel.style.transformOrigin = originFor(layout.placement, rtl)
   panel.style.maxHeight = layout.maxHeight > 0 ? `${layout.maxHeight}px` : ''
   panel.style.overflowY = layout.clampScroll ? 'auto' : ''
 

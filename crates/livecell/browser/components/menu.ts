@@ -24,6 +24,7 @@ interface MenuState {
 interface SubmenuState {
   sub: boolean
   init(): void
+  destroy(): void
   expand(event: Event): void
   escape(event: KeyboardEvent): void
   back(event: KeyboardEvent): void
@@ -111,6 +112,12 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
 // 子菜单的触发项与面板是相邻兄弟；根菜单收起时子菜单一并复位，下次打开不会带着上次展开的子菜单。
 export function submenu(): Component<SubmenuState> {
   let self: SubmenuState & AlpineMagics & { open?: boolean }
+  let floating: FloatingHandle | null = null
+  const resolvePair = () => {
+    const trigger = self.$el.querySelector<HTMLElement>(':scope > [role="menuitem"]') || (self.$el.children[0] as HTMLElement | undefined)
+    const panel = self.$el.querySelector<HTMLElement>(':scope > [role="menu"]') || (self.$el.children[1] as HTMLElement | undefined)
+    return { trigger, panel: panel && panel !== trigger ? panel : undefined }
+  }
   const owned = (event: Event) => event.target instanceof Element && event.target.closest('[role=dialog],[role=alertdialog],[role=menu]') === event.currentTarget
   const leave = (event: Event) => {
     self.sub = false
@@ -123,6 +130,22 @@ export function submenu(): Component<SubmenuState> {
       self.$watch('open', (value) => {
         if (!value) self.sub = false
       })
+      self.$watch('sub', (value) => {
+        const { trigger, panel } = resolvePair()
+        if (value && trigger && panel) {
+          floating?.stop(true)
+          floating = attachFloating(trigger, panel, { preferPlacement: 'end', preferAlign: 'start' })
+          self.$nextTick(() => floating?.update())
+          return
+        }
+        floating?.stop()
+        floating = null
+        finishLeaveIfStalled(panel)
+      })
+    },
+    destroy() {
+      floating?.stop(true)
+      floating = null
     },
     expand(event) {
       const panel = (event.currentTarget as Element | null)?.nextElementSibling

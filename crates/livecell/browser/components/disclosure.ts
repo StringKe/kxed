@@ -4,12 +4,7 @@ import { completedFor, finishLeaveIfStalled, focusTarget, focusWhenShown, schedu
 
 function isFloatingDisclosure(panel: HTMLElement | undefined): boolean {
   if (!panel?.classList) return false
-  if (panel.classList.contains('kxed-light-filter-panel') || panel.classList.contains('kxed-topnav-panel')) return true
-  if (panel.classList.contains('kxed-overlay-panel')) {
-    const placement = panel.getAttribute('data-placement') || ''
-    return placement !== 'start' && placement !== 'end'
-  }
-  return false
+  return panel.classList.contains('kxed-light-filter-panel') || panel.classList.contains('kxed-topnav-panel') || panel.classList.contains('kxed-overlay-panel')
 }
 
 export interface DisclosureOptions {

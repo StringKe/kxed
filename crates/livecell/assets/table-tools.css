@@ -70,6 +70,7 @@
   top: calc(100% + var(--kxed-space-1));
   z-index: var(--kxed-z-dropdown);
   min-width: 15rem;
+  max-width: calc(100vw - 2 * var(--kxed-space-4));
   max-height: calc(var(--kxed-row-height-default) * 6);
   overflow-y: auto;
   display: grid;
@@ -79,6 +80,11 @@
   border-radius: var(--kxed-radius-md);
   background: var(--kxed-surface);
   box-shadow: var(--kxed-shadow-lg);
+  transform-origin: top;
+}
+
+.kxed-table-column-toggle > div[data-kxed-placement="top"] {
+  transform-origin: bottom;
 }
 
 .kxed-table-filter-panel > div {

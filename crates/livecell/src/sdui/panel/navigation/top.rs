@@ -75,6 +75,7 @@ fn more_entry(rows: Vec<Html>, ctx: &ClosureCtx<'_>) -> Html {
     let mut panel = HtmlUl::new()
         .id(panel_id)
         .class(ElementKind::TOPNAV_PANEL.default_classes())
+        .data("placement", "bottom-end")
         .attr("x-ref", "panel")
         .attr("x-show", "open")
         .attr("x-cloak", "")

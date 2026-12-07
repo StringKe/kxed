@@ -193,14 +193,21 @@ a.kxed-topnav-link:hover,
     anchor-scope: --kxed-topnav;
   }
 
-  .kxed-topnav-panel,
-  .kxed-topnav-more > .kxed-topnav-panel {
+  .kxed-topnav-panel:not([data-kxed-floating="true"]),
+  .kxed-topnav-more > .kxed-topnav-panel:not([data-kxed-floating="true"]) {
     position: fixed;
     position-anchor: --kxed-topnav;
     inset: auto;
     margin-block: var(--kxed-space-1);
     position-area: block-end span-inline-end;
     position-try-fallbacks: flip-inline;
+  }
+
+  .kxed-topnav-panel[data-kxed-floating="true"] {
+    position-anchor: auto;
+    position-area: none;
+    position-try-fallbacks: none;
+    position-visibility: always;
   }
 }
 

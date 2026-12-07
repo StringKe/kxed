@@ -1,5 +1,5 @@
-export type FloatingPlacement = 'top' | 'bottom'
-export type FloatingAlign = 'start' | 'end'
+export type FloatingPlacement = 'top' | 'bottom' | 'start' | 'end'
+export type FloatingAlign = 'start' | 'center' | 'end'
 
 export interface FloatingOptions {
   gap?: number
@@ -52,17 +52,65 @@ const DEFAULT_MARGIN = 8
 const CONTAIN_FIXED_RE = /\b(layout|paint|strict|content)\b/
 const WILL_CHANGE_FIXED_RE = /\b(transform|perspective|filter|backdrop-filter)\b/
 
+function computeSidePosition(input: FloatingLayoutInput, preferPlacement: 'start' | 'end', preferAlign: FloatingAlign, gap: number, margin: number): FloatingLayoutResult {
+  const { trigger, panelWidth, panelHeight, viewportWidth, viewportHeight, rtl } = input
+  const spaceRight = Math.max(0, viewportWidth - trigger.right - gap - margin)
+  const spaceLeft = Math.max(0, trigger.left - gap - margin)
+  const spaceEnd = rtl ? spaceLeft : spaceRight
+  const spaceStart = rtl ? spaceRight : spaceLeft
+
+  let placement: 'start' | 'end'
+  if (preferPlacement === 'start') {
+    placement = spaceStart >= panelWidth || spaceStart >= spaceEnd ? 'start' : 'end'
+  } else {
+    placement = spaceEnd < panelWidth && spaceStart > spaceEnd ? 'start' : 'end'
+  }
+
+  const placeRight = (!rtl && placement === 'end') || (rtl && placement === 'start')
+  const rawLeft = placeRight ? trigger.right + gap : trigger.left - gap - panelWidth
+  const maxLeft = Math.max(margin, viewportWidth - panelWidth - margin)
+  const left = Math.round(Math.min(Math.max(margin, rawLeft), maxLeft))
+
+  const maxHeight = Math.max(0, Math.floor(viewportHeight - margin * 2))
+  const clampScroll = maxHeight > 0 && panelHeight > maxHeight + 1
+  const effectiveHeight = clampScroll ? maxHeight : panelHeight
+
+  let rawTop: number
+  if (preferAlign === 'end') {
+    rawTop = trigger.bottom - effectiveHeight
+  } else if (preferAlign === 'center') {
+    rawTop = trigger.top + (trigger.height - effectiveHeight) / 2
+  } else {
+    rawTop = trigger.top
+  }
+  const maxTop = Math.max(margin, viewportHeight - effectiveHeight - margin)
+  const top = Math.round(Math.min(Math.max(margin, rawTop), maxTop))
+
+  return {
+    placement,
+    align: preferAlign,
+    top,
+    bottom: null,
+    left,
+    maxHeight,
+    clampScroll,
+  }
+}
+
 export function computeFloatingPosition(input: FloatingLayoutInput): FloatingLayoutResult {
   const gap = input.gap ?? DEFAULT_GAP
   const margin = input.margin ?? DEFAULT_MARGIN
   const preferPlacement = input.preferPlacement ?? 'bottom'
-  const preferAlign = input.preferAlign ?? 'start'
+  const preferAlign = input.preferAlign ?? (preferPlacement === 'start' || preferPlacement === 'end' ? 'center' : 'start')
+  if (preferPlacement === 'start' || preferPlacement === 'end') {
+    return computeSidePosition(input, preferPlacement, preferAlign, gap, margin)
+  }
   const { trigger, panelWidth, panelHeight, viewportWidth, viewportHeight, rtl } = input
 
   const spaceBelow = Math.max(0, viewportHeight - trigger.bottom - gap - margin)
   const spaceAbove = Math.max(0, trigger.top - gap - margin)
 
-  let placement: FloatingPlacement
+  let placement: 'top' | 'bottom'
   if (preferPlacement === 'top') {
     placement = spaceAbove >= panelHeight || spaceAbove >= spaceBelow ? 'top' : 'bottom'
   } else {
@@ -75,19 +123,22 @@ export function computeFloatingPosition(input: FloatingLayoutInput): FloatingLay
 
   const startLeft = rtl ? trigger.right - panelWidth : trigger.left
   const endLeft = rtl ? trigger.left : trigger.right - panelWidth
+  const centerLeft = trigger.left + (trigger.width - panelWidth) / 2
 
   let align: FloatingAlign = preferAlign
   if (preferAlign === 'end') {
     const overflowsStart = rtl ? endLeft + panelWidth > viewportWidth - margin : endLeft < margin
     const altFitsBetter = rtl ? startLeft >= margin : startLeft + panelWidth <= viewportWidth - margin
     if (overflowsStart && altFitsBetter) align = 'start'
-  } else if (rtl) {
-    if (startLeft < margin && viewportWidth - trigger.left > trigger.right) align = 'end'
-  } else if (startLeft + panelWidth > viewportWidth - margin && trigger.right > viewportWidth - trigger.left) {
-    align = 'end'
+  } else if (preferAlign === 'start') {
+    if (rtl) {
+      if (startLeft < margin && viewportWidth - trigger.left > trigger.right) align = 'end'
+    } else if (startLeft + panelWidth > viewportWidth - margin && trigger.right > viewportWidth - trigger.left) {
+      align = 'end'
+    }
   }
 
-  const rawLeft = align === 'end' ? endLeft : startLeft
+  const rawLeft = align === 'center' ? centerLeft : align === 'end' ? endLeft : startLeft
   const maxLeft = Math.max(margin, viewportWidth - panelWidth - margin)
   const left = Math.round(Math.min(Math.max(margin, rawLeft), maxLeft))
 
