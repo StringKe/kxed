@@ -1,9 +1,14 @@
-use super::{is_redis_scheme, url_scheme, StorageBackendKind, StorageSection, TaskStorageBackend};
-use kxed_core::{ConfigError, ExposeSecret, SecretString};
+#[cfg(any(feature = "task-redis", feature = "task-sql"))]
+use super::{is_redis_scheme, url_scheme};
+use super::{StorageBackendKind, StorageSection, TaskStorageBackend};
+#[cfg(any(feature = "task-redis", feature = "task-sql"))]
+use kxed_core::ExposeSecret;
+use kxed_core::{ConfigError, SecretString};
 #[cfg(feature = "task-sql")]
 use kxed_runtime::task::storage::SqlTaskStoreConfig;
 
 impl StorageSection {
+    #[cfg(any(feature = "task-redis", feature = "task-sql"))]
     fn explicit_url(
         &self,
         repository: &kxed_core::ConfigRepository,
@@ -101,33 +106,44 @@ impl StorageSection {
         repository: &kxed_core::ConfigRepository,
         namespace: &str,
     ) -> Result<TaskStorageBackend, ConfigError> {
-        if let Some(explicit) = self.explicit_url(repository)? {
-            if is_redis_scheme(url_scheme(explicit).as_deref()) {
-                return Err(super::super::config_error(
-                    "tasks",
-                    "storage.backend = \"sql\" cannot use a redis:// or valkey:// storage.url",
-                ));
-            }
-            let backend = self.backend_at_with_namespace(explicit, namespace)?;
-            Self::validate_backend(backend.clone())?;
-            return Ok(backend);
-        }
-        if let Some(url) = business_database(repository)? {
-            return self.resolve_business(&url, namespace);
-        }
-        if let Some(default_url) = self
-            .url
-            .as_ref()
-            .filter(|url| !url.expose_secret().trim().is_empty())
+        #[cfg(not(feature = "task-sql"))]
         {
-            let backend = self.backend_at_with_namespace(default_url, namespace)?;
-            Self::validate_backend(backend.clone())?;
-            return Ok(backend);
+            let _ = (repository, namespace);
+            Err(super::super::config_error(
+                "tasks",
+                "storage.backend = \"sql\" requires the task-sql feature",
+            ))
         }
-        Err(super::super::config_error(
-            "tasks",
-            "storage.backend = \"sql\" requires tasks.storage.url, database.url, or the task-sqlite feature",
-        ))
+        #[cfg(feature = "task-sql")]
+        {
+            if let Some(explicit) = self.explicit_url(repository)? {
+                if is_redis_scheme(url_scheme(explicit).as_deref()) {
+                    return Err(super::super::config_error(
+                        "tasks",
+                        "storage.backend = \"sql\" cannot use a redis:// or valkey:// storage.url",
+                    ));
+                }
+                let backend = self.backend_at_with_namespace(explicit, namespace)?;
+                Self::validate_backend(backend.clone())?;
+                return Ok(backend);
+            }
+            if let Some(url) = business_database(repository)? {
+                return self.resolve_business(&url, namespace);
+            }
+            if let Some(default_url) = self
+                .url
+                .as_ref()
+                .filter(|url| !url.expose_secret().trim().is_empty())
+            {
+                let backend = self.backend_at_with_namespace(default_url, namespace)?;
+                Self::validate_backend(backend.clone())?;
+                return Ok(backend);
+            }
+            Err(super::super::config_error(
+                "tasks",
+                "storage.backend = \"sql\" requires tasks.storage.url, database.url, or the task-sqlite feature",
+            ))
+        }
     }
 }
 

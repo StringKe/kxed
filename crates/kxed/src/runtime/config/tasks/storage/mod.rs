@@ -34,10 +34,21 @@ pub(super) struct StorageSection {
     poll_interval: Option<Duration>,
 }
 
+/// 轻量提取 RFC 3986 scheme 前缀，避免密码含未转义 `%` 等字符导致整条 URL 解析失败并误落 SQL 路由。
+pub(super) fn extract_scheme(raw: &str) -> Option<String> {
+    let (scheme, _) = raw.trim().split_once(':')?;
+    let mut bytes = scheme.bytes();
+    let first = bytes.next()?;
+    if !first.is_ascii_alphabetic()
+        || !bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    {
+        return None;
+    }
+    Some(scheme.to_ascii_lowercase())
+}
+
 fn url_scheme(url: &SecretString) -> Option<String> {
-    kxed_utils::url::UrlBuilder::parse(url.expose_secret())
-        .ok()
-        .and_then(|parsed| parsed.scheme_str().map(str::to_owned))
+    extract_scheme(url.expose_secret())
 }
 
 fn is_redis_scheme(scheme: Option<&str>) -> bool {
@@ -134,7 +145,16 @@ impl StorageSection {
         )
         .map_err(storage_error)?;
         match self.backend {
-            Some(StorageBackendKind::Memory | StorageBackendKind::Sql) => Ok(()),
+            Some(StorageBackendKind::Memory) => Ok(()),
+            Some(StorageBackendKind::Sql) => {
+                #[cfg(not(feature = "task-sql"))]
+                return Err(super::config_error(
+                    "tasks",
+                    "storage.backend = \"sql\" requires the task-sql feature",
+                ));
+                #[cfg(feature = "task-sql")]
+                Ok(())
+            }
             Some(StorageBackendKind::Redis) => {
                 #[cfg(not(feature = "task-redis"))]
                 return Err(super::config_error(

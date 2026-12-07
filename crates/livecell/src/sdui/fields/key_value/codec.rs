@@ -34,7 +34,7 @@ pub(super) struct KeyValueConfig {
 
 /// 键为合法币种代码时采用该币种小数位（如 JPY 为 0），否则回退字段默认小数位。
 pub(super) fn resolve_scale(key: &str, default_scale: u8) -> u8 {
-    Currency::custom(key)
+    Currency::custom(key.trim())
         .map(|currency| currency.decimals())
         .unwrap_or(default_scale)
 }
@@ -105,7 +105,7 @@ pub(super) fn validate_key_value(
     if value.is_null() {
         return Ok(());
     }
-    let pairs = extract_pairs(value)?;
+    let pairs = extract_pairs(value).ok_or_else(|| ctx.sdui("sdui-rule-in"))?;
     let check_unique = cfg.unique_keys || cfg.as_object;
     let allowed: Option<BTreeSet<String>> = cfg
         .key_options
@@ -119,11 +119,11 @@ pub(super) fn validate_key_value(
             continue;
         }
         if check_unique && !seen.insert(key.to_owned()) {
-            return Err(format!("Duplicate key: {key}"));
+            return Err(ctx.sdui("sdui-rule-distinct-tags"));
         }
         if let Some(allowed) = &allowed {
             if !allowed.contains(key) {
-                return Err(format!("Unsupported key: {key}"));
+                return Err(ctx.sdui_with("sdui-rule-unknown-item", &[("item", key.into())]));
             }
         }
         if let Some(money) = cfg.money {
@@ -145,16 +145,21 @@ pub(super) fn dehydrate_key_value(raw: Option<&Value>, cfg: &KeyValueConfig) -> 
         return raw.clone();
     }
     if cfg.as_object {
-        let Ok(pairs) = extract_pairs(raw) else {
+        let Some(pairs) = extract_pairs(raw) else {
             return raw.clone();
         };
+        let skip_null_money = cfg.money.is_some_and(|money| money.minor_units);
         let mut out = Map::new();
         for (raw_key, raw_val) in pairs {
             let key = raw_key.trim();
             if key.is_empty() {
                 continue;
             }
-            out.insert(key.to_owned(), dehydrate_cell(key, raw_val, cfg.money));
+            let dehydrated = dehydrate_cell(key, raw_val, cfg.money);
+            if skip_null_money && dehydrated.is_null() {
+                continue;
+            }
+            out.insert(key.to_owned(), dehydrated);
         }
         return Value::Object(out);
     }
@@ -170,7 +175,14 @@ pub(super) fn dehydrate_key_value(raw: Option<&Value>, cfg: &KeyValueConfig) -> 
                         return item.clone();
                     };
                     let mut next = obj.clone();
-                    let key = obj.get("key").and_then(Value::as_str).unwrap_or_default();
+                    let key = obj
+                        .get("key")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .trim();
+                    if obj.get("key").and_then(Value::as_str).is_some() {
+                        next.insert("key".to_owned(), Value::String(key.to_owned()));
+                    }
                     if let Some(val) = obj.get("value") {
                         next.insert("value".to_owned(), dehydrate_cell(key, val, Some(money)));
                     }
@@ -183,14 +195,12 @@ pub(super) fn dehydrate_key_value(raw: Option<&Value>, cfg: &KeyValueConfig) -> 
     }
 }
 
-fn extract_pairs(value: &Value) -> Result<Vec<(String, &Value)>, String> {
+fn extract_pairs(value: &Value) -> Option<Vec<(String, &Value)>> {
     match value {
         Value::Array(items) => {
             let mut pairs = Vec::with_capacity(items.len());
             for item in items {
-                let Some(obj) = item.as_object() else {
-                    return Err("Invalid key-value entry".to_owned());
-                };
+                let obj = item.as_object()?;
                 let key = obj
                     .get("key")
                     .and_then(Value::as_str)
@@ -199,10 +209,10 @@ fn extract_pairs(value: &Value) -> Result<Vec<(String, &Value)>, String> {
                 let val = obj.get("value").unwrap_or(&Value::Null);
                 pairs.push((key, val));
             }
-            Ok(pairs)
+            Some(pairs)
         }
-        Value::Object(map) => Ok(map.iter().map(|(k, v)| (k.clone(), v)).collect()),
-        _ => Err("Invalid key-value structure".to_owned()),
+        Value::Object(map) => Some(map.iter().map(|(k, v)| (k.clone(), v)).collect()),
+        _ => None,
     }
 }
 

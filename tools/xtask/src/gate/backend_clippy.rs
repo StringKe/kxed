@@ -43,6 +43,10 @@ pub(super) const BACKENDS: &[(&str, &str, &[&str])] = &[
             "task-postgres",
             "task-mysql",
             "task-redis",
+            "livecell-sdui",
+            "cache-http",
+            "redis",
+            "i18n",
         ],
     ),
 ];

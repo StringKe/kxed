@@ -246,7 +246,7 @@ fn render_key_control(
     plan: &RowPlan,
 ) -> Html {
     if let Some(options) = &plan.key_options {
-        if plan.editable_keys {
+        if plan.editable_keys && plan.interactive {
             let mut select = HtmlSelect::new()
                 .with_attributes(attrs)
                 .name(format!("{name}[{index}][key]"))

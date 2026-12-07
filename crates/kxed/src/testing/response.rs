@@ -253,19 +253,19 @@ impl TestResponse {
     #[track_caller]
     fn fail(&self, what: &str) -> ! {
         let text = self.text();
-        let mut end = text.len().min(BODY_EXCERPT);
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        let more = if end < text.len() { " ..." } else { "" };
+        let excerpt = kxed_utils::text::truncate_bytes(&text, BODY_EXCERPT);
+        let more = if excerpt.len() < text.len() {
+            " ..."
+        } else {
+            ""
+        };
         let hint = self
             .diagnosis()
             .map(|note| format!("\ndiagnosis: {note}"))
             .unwrap_or_default();
         panic!(
-            "{what}; the response was {} with body: {}{more}{hint}",
+            "{what}; the response was {} with body: {excerpt}{more}{hint}",
             self.status,
-            &text[..end]
         )
     }
 }

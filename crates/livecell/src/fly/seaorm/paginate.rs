@@ -8,6 +8,13 @@ use sea_orm::{
 };
 use serde::{de::DeserializeOwned, Serialize};
 
+pub(crate) fn pagination_bounds(page: u32, per_page: u32) -> (u64, u64, u64) {
+    let page = u64::from(page.max(1));
+    let per_page = u64::from(per_page.clamp(1, MAX_PER_PAGE));
+    let offset = (page - 1).saturating_mul(per_page);
+    (page, per_page, offset)
+}
+
 /// 对任意 SeaORM `Select<E>` 下推 `COUNT(*)` + `OFFSET/LIMIT` 返回 `(models, total)`。
 /// `page` 最小为 1，`per_page` 钳制在 `1..=MAX_PER_PAGE`；越过总数的页直接返回空列表，避免大 OFFSET 扫描。
 pub async fn paginate_select<E, C>(
@@ -21,9 +28,7 @@ where
     E::Model: Sync,
     C: ConnectionTrait,
 {
-    let page = u64::from(page.max(1));
-    let per_page = u64::from(per_page.clamp(1, MAX_PER_PAGE));
-    let offset = (page - 1).saturating_mul(per_page);
+    let (_, per_page, offset) = pagination_bounds(page, per_page);
     let total = select.clone().count(db).await?;
     if offset >= total {
         return Ok((Vec::new(), total));
@@ -34,6 +39,7 @@ where
 
 impl<E: EntityTrait> SeaOrmStore<E> {
     /// 对自定义 `Select<E>` 下推 `COUNT(*)` + `OFFSET/LIMIT` 并经闭包投影为 `RecordPage`，无需全量 `.all()` 内存分页。
+    /// 不自动套用 `scope` 或 `audit`，调用方须在传入的 `select` 中自行附加租户与权限过滤。
     pub async fn paginate_query<C, P>(
         db: &C,
         select: Select<E>,
@@ -71,5 +77,32 @@ where
             .with_per_page(per_page.clamp(1, MAX_PER_PAGE))
             .with_page(page.max(1));
         self.list(viewer, &query).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pagination_bounds;
+    use crate::sdui::{TableQuery, MAX_PER_PAGE};
+
+    proptest::proptest! {
+        #[test]
+        fn table_query_pagination_bounds_clamp_page_per_page_and_offset(
+            page in proptest::num::u32::ANY,
+            per_page in proptest::num::u32::ANY,
+            total in 0u64..=10_000,
+        ) {
+            let query = TableQuery::default().with_per_page(per_page).with_page(page);
+            let (norm_page, norm_per_page, offset) = pagination_bounds(query.page(), query.per_page());
+            proptest::prop_assert!(norm_page >= 1);
+            proptest::prop_assert!((1..=u64::from(MAX_PER_PAGE)).contains(&norm_per_page));
+            proptest::prop_assert_eq!(offset, (norm_page - 1).saturating_mul(norm_per_page));
+            if total == 0 {
+                proptest::prop_assert!(offset >= total);
+            }
+            if norm_page == 1 && total > 0 {
+                proptest::prop_assert!(offset < total);
+            }
+        }
     }
 }

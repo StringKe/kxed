@@ -23,6 +23,7 @@ mod tests;
 pub use crate::sdui::value::cell_text;
 pub use badge::BadgeColumn;
 pub use boolean::BooleanColumn;
+#[cfg(feature = "fly")]
 pub(crate) use boolean::{render_bool_badge, render_empty_cell};
 pub use builders::{
     column_builders, column_common_builders, column_edit_builders, column_link_builders,

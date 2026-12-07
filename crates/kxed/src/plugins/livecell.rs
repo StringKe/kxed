@@ -52,7 +52,7 @@ pub use kxed_plugins::livecell::{
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-pub use kxed_plugins::livecell::{FlyDatabaseAccountPlugin, FlyPanels, TotpVault};
+pub use kxed_plugins::livecell::{FlyDatabaseAccountPlugin, FlyPanels, SeaOrmAuditLog, TotpVault};
 #[cfg(feature = "livecell-object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
 pub use kxed_plugins::livecell::{ObjectStoreUploadConfig, ObjectStoreUploads};

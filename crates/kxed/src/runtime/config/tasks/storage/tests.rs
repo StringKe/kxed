@@ -384,3 +384,77 @@ fn check_config_accepts_redis_task_backend_reusing_redis_plugin_and_rejects_miss
         missing_report.errors
     );
 }
+
+#[test]
+fn sql_backend_validates_task_sql_feature_gate() {
+    let mut value = super::defaults();
+    value["backend"] = serde_json::json!("sql");
+    let section = serde_json::from_value::<super::StorageSection>(value).unwrap();
+    let result = section.validate();
+    #[cfg(feature = "task-sql")]
+    assert!(result.is_ok(), "{result:?}");
+    #[cfg(not(feature = "task-sql"))]
+    assert!(
+        result.unwrap_err().to_string().contains("task-sql"),
+        "expected task-sql feature error"
+    );
+}
+
+#[test]
+fn proptest_scheme_routing_keeps_redis_percent_passwords_out_of_sql_and_rejects_malformed() {
+    let mut state: u64 = 0x517c_c1b7_2722_0a95;
+    let mut next = || {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    };
+    let redis_schemes = ["redis", "rediss", "valkey", "valkeys", "REDIS", "Valkey"];
+    let sql_schemes = ["sqlite", "postgres", "postgresql", "mysql", "SQLITE"];
+    let bad_prefixes = ["1redis", "_redis", "!redis", "", "re_dis", "re dis"];
+
+    for _ in 0..200 {
+        let scheme = redis_schemes[(next() as usize) % redis_schemes.len()];
+        let raw = format!(
+            "{scheme}://u{:x}:p{:x}%{:x}@127.0.0.1:6379/{}",
+            next() & 0xffff,
+            next() & 0xff,
+            next() & 0xff,
+            next() % 16
+        );
+        let extracted = super::extract_scheme(&raw);
+        assert_eq!(
+            extracted.as_deref(),
+            Some(scheme.to_ascii_lowercase().as_str())
+        );
+        assert!(super::is_redis_scheme(extracted.as_deref()));
+
+        let mut value = super::defaults();
+        value["url"] = serde_json::json!(raw);
+        let section = serde_json::from_value::<super::StorageSection>(value).unwrap();
+        let backend = section.backend();
+        #[cfg(feature = "task-redis")]
+        assert!(matches!(backend, Ok(super::TaskStorageBackend::Redis(_))));
+        #[cfg(not(feature = "task-redis"))]
+        {
+            let err = backend
+                .err()
+                .expect("redis url without task-redis must fail")
+                .to_string();
+            assert!(err.contains("task-redis"), "{err}");
+        }
+
+        let sql_scheme = sql_schemes[(next() as usize) % sql_schemes.len()];
+        let sql_raw = format!("{sql_scheme}://user:p%ss@db/app");
+        let sql_extracted = super::extract_scheme(&sql_raw);
+        assert_eq!(
+            sql_extracted.as_deref(),
+            Some(sql_scheme.to_ascii_lowercase().as_str())
+        );
+        assert!(!super::is_redis_scheme(sql_extracted.as_deref()));
+
+        let bad = bad_prefixes[(next() as usize) % bad_prefixes.len()];
+        assert_eq!(super::extract_scheme(&format!("{bad}://host")), None);
+    }
+}

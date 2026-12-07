@@ -15,9 +15,17 @@ async fn create(Json(body): Json<Value>) -> Result<(StatusCode, Json<Value>), Ap
     Ok((StatusCode::CREATED, Json(order)))
 }
 
+fn check_email(value: &str, _: &()) -> kxed::garde::Result {
+    if value.contains('@') {
+        Ok(())
+    } else {
+        Err(kxed::garde::Error::new("invalid email"))
+    }
+}
+
 #[derive(Deserialize, Validate)]
 struct ValidatedOrder {
-    #[garde(email)]
+    #[garde(custom(check_email))]
     email: String,
 }
 

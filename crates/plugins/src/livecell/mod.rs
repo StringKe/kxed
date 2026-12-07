@@ -64,7 +64,7 @@ pub use fly::{
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, TotpVault};
+pub use fly::{FlyDatabaseAccountPlugin, FlyPanels, SeaOrmAuditLog, TotpVault};
 pub(crate) mod fanout;
 mod forward;
 #[cfg(feature = "fuzz")]

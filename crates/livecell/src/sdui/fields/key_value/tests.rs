@@ -229,3 +229,184 @@ fn json_object_round_trips_plain_strings_without_money_mode() {
         json!({"meta": {"region": "us-west-2"}})
     );
 }
+
+#[test]
+fn readonly_currency_money_does_not_render_interactive_select() {
+    use crate::sdui::Currency;
+
+    let field = KeyValue::make("limits")
+        .currency_money([
+            Currency::custom("USD").unwrap(),
+            Currency::custom("JPY").unwrap(),
+        ])
+        .readonly();
+    let state = json!({"limits": {"USD": 1250}});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = field.render_with_context(&ctx).into_string();
+
+    assert!(!html.contains("<select"), "{html}");
+    assert!(html.contains("readonly"), "{html}");
+    assert!(html.contains("value=\"USD\""), "{html}");
+    assert!(html.contains("value=\"12.50\""), "{html}");
+}
+
+#[test]
+fn currency_money_skips_blank_amounts_and_trims_currency_keys_in_array_mode() {
+    use crate::sdui::{Currency, Dehydrator, Schema, Validator};
+
+    let obj_schema = Schema::new().component(KeyValue::make("limits").currency_money([
+        Currency::custom("USD").unwrap(),
+        Currency::custom("JPY").unwrap(),
+    ]));
+    let payload = json!({
+        "limits": [
+            {"key": "\tJPY\t", "value": "500"},
+            {"key": "USD", "value": "   "}
+        ]
+    });
+    assert!(Validator::from_schema(obj_schema.clone())
+        .run(&payload)
+        .is_empty());
+    let dehydrated = Dehydrator::from_schema(obj_schema).apply(&payload);
+    assert_eq!(dehydrated, json!({"limits": {"JPY": 500}}));
+
+    let arr_schema = Schema::new().component(KeyValue::make("limits").value_money());
+    let arr_dehydrated = Dehydrator::from_schema(arr_schema).apply(&json!({
+        "limits": [{"key": "\tJPY\t", "value": "500"}]
+    }));
+    assert_eq!(
+        arr_dehydrated,
+        json!({"limits": [{"key": "JPY", "value": 500}]})
+    );
+}
+
+#[test]
+fn key_value_validation_errors_use_sdui_i18n_catalog() {
+    use crate::sdui::{Currency, Schema, Validator};
+
+    let schema = Schema::new().component(KeyValue::make("limits").currency_money([
+        Currency::custom("USD").unwrap(),
+        Currency::custom("JPY").unwrap(),
+    ]));
+    let validator = Validator::from_schema(schema);
+
+    let dup_err = validator.run(&json!({
+        "limits": [
+            {"key": "USD", "value": "1.00"},
+            {"key": " USD ", "value": "2.00"}
+        ]
+    }));
+    let dup_msg = &dup_err.get("limits").expect("duplicate error")[0];
+    assert!(!dup_msg.contains("Duplicate key:"), "{dup_msg}");
+
+    let unknown_err = validator.run(&json!({"limits": [{"key": "EUR", "value": "1.00"}]}));
+    let unknown_msg = &unknown_err.get("limits").expect("unknown error")[0];
+    assert!(!unknown_msg.contains("Unsupported key:"), "{unknown_msg}");
+    assert!(unknown_msg.contains("EUR"), "{unknown_msg}");
+
+    let bad_struct = validator.run(&json!({"limits": "not-an-array"}));
+    let struct_msg = &bad_struct.get("limits").expect("structure error")[0];
+    assert!(!struct_msg.contains("Invalid key-value"), "{struct_msg}");
+}
+
+proptest::proptest! {
+    #[test]
+    fn key_value_currency_money_validate_dehydrate_echo_round_trip(
+        usd_minor in 0i64..=10_000_000,
+        jpy_minor in 0i64..=10_000_000,
+        bhd_minor in 0i64..=10_000_000,
+        pad_left in "[ \t]{0,3}",
+        pad_right in "[ \t]{0,3}",
+    ) {
+        use crate::sdui::{Currency, Dehydrator, Schema, Validator};
+        use kxed_utils::money::format_minor_ungrouped_i64;
+
+        let field = KeyValue::make("limits").currency_money([
+            Currency::custom("USD").unwrap(),
+            Currency::custom("JPY").unwrap(),
+            Currency::custom("BHD").unwrap(),
+        ]);
+        let schema = Schema::new().component(field);
+        let validator = Validator::from_schema(schema.clone());
+        let dehydrator = Dehydrator::from_schema(schema);
+
+        let usd_text = format_minor_ungrouped_i64(usd_minor, 2);
+        let jpy_text = format_minor_ungrouped_i64(jpy_minor, 0);
+        let bhd_text = format_minor_ungrouped_i64(bhd_minor, 3);
+        let submitted = json!({
+            "limits": [
+                {"key": format!("{pad_left}USD{pad_right}"), "value": usd_text},
+                {"key": format!("{pad_left}JPY{pad_right}"), "value": jpy_text},
+                {"key": format!("{pad_left}BHD{pad_right}"), "value": bhd_text},
+                {"key": "   ", "value": "999"}
+            ]
+        });
+        proptest::prop_assert!(validator.run(&submitted).is_empty());
+
+        let dehydrated = dehydrator.apply(&submitted);
+        let expected = json!({
+            "limits": {"USD": usd_minor, "JPY": jpy_minor, "BHD": bhd_minor}
+        });
+        proptest::prop_assert_eq!(&dehydrated, &expected);
+
+        let errors = BTreeMap::new();
+        let viewer = Viewer::anonymous();
+        let ctx = ClosureCtx::for_render(&errors, &dehydrated, &viewer, RenderOperation::Direct, false);
+        let html = KeyValue::make("limits")
+            .currency_money([
+                Currency::custom("USD").unwrap(),
+                Currency::custom("JPY").unwrap(),
+                Currency::custom("BHD").unwrap(),
+            ])
+            .render_with_context(&ctx)
+            .into_string();
+        let usd_attr = format!("value=\"{usd_text}\"");
+        let jpy_attr = format!("value=\"{jpy_text}\"");
+        let bhd_attr = format!("value=\"{bhd_text}\"");
+        proptest::prop_assert!(html.contains(&usd_attr));
+        proptest::prop_assert!(html.contains(&jpy_attr));
+        proptest::prop_assert!(html.contains(&bhd_attr));
+
+        let array_schema = Schema::new().component(KeyValue::make("limits").value_money());
+        let array_out = Dehydrator::from_schema(array_schema).apply(&json!({
+            "limits": [{"key": format!("{pad_left}JPY{pad_right}"), "value": jpy_text}]
+        }));
+        proptest::prop_assert_eq!(array_out, json!({"limits": [{"key": "JPY", "value": jpy_minor}]}));
+    }
+
+    #[test]
+    fn key_value_rejects_duplicate_keys_and_illegal_amounts(
+        pad_left in "[ \t]{0,3}",
+        pad_right in "[ \t]{0,3}",
+        bad_frac in 1u8..=99,
+        garbage in "[a-zA-Z]{1,6}",
+    ) {
+        use crate::sdui::{Currency, Schema, Validator};
+
+        let schema = Schema::new().component(KeyValue::make("limits").currency_money([
+            Currency::custom("USD").unwrap(),
+            Currency::custom("JPY").unwrap(),
+        ]));
+        let validator = Validator::from_schema(schema);
+
+        let duplicate = json!({
+            "limits": [
+                {"key": "JPY", "value": "10"},
+                {"key": format!("{pad_left}JPY{pad_right}"), "value": "20"}
+            ]
+        });
+        proptest::prop_assert!(validator.run(&duplicate).contains_key("limits"));
+
+        let bad_scale = json!({
+            "limits": [{"key": format!("{pad_left}JPY{pad_right}"), "value": format!("10.{bad_frac}")}]
+        });
+        proptest::prop_assert!(validator.run(&bad_scale).contains_key("limits"));
+
+        let bad_text = json!({
+            "limits": [{"key": "USD", "value": garbage}]
+        });
+        proptest::prop_assert!(validator.run(&bad_text).contains_key("limits"));
+    }
+}
