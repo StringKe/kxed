@@ -172,6 +172,15 @@ fn proptest_decode_entry_handles_arbitrary_bytes_and_v1_compat() {
     });
 }
 
+fn post_req(uri: &str, key: &str, body: impl Into<Body>) -> Request<Body> {
+    Request::builder()
+        .method(Method::POST)
+        .uri(uri)
+        .header("idempotency-key", key)
+        .body(body.into())
+        .unwrap()
+}
+
 #[tokio::test]
 async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_bad_headers() {
     let (cache, mut running) = memory_cache().await;
@@ -213,77 +222,41 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
         let before_hits = hits.load(Ordering::SeqCst);
 
         // 1. 重复头与纯空白头必须返回 400 且不触发 handler。
-        let mut dup = Request::builder()
-            .method(Method::POST)
-            .uri("/ops")
-            .body(Body::from(payload_a.clone()))
-            .unwrap();
-        dup.headers_mut()
-            .append("idempotency-key", HeaderValue::from_str(&key).unwrap());
+        let mut dup = post_req("/ops", &key, payload_a.clone());
         dup.headers_mut()
             .append("idempotency-key", HeaderValue::from_str(&key).unwrap());
         let dup_resp = send_resp(&router, dup).await;
         assert_eq!(dup_resp.0, StatusCode::BAD_REQUEST, "seed={seed}");
         assert!(dup_resp.3.contains("task_invalid_idempotency_key"));
 
-        let blank_req = Request::builder()
-            .method(Method::POST)
-            .uri("/ops")
-            .header("idempotency-key", "   ")
-            .body(Body::from(payload_a.clone()))
-            .unwrap();
-        let blank_resp = send_resp(&router, blank_req).await;
+        let blank_resp = send_resp(&router, post_req("/ops", "   ", payload_a.clone())).await;
         assert_eq!(blank_resp.0, StatusCode::BAD_REQUEST, "seed={seed}");
         assert_eq!(hits.load(Ordering::SeqCst), before_hits, "seed={seed}");
 
         // 2. 5xx 旁路释放占坑，随后同键重试成功。
         if test_5xx {
             fail_next.store(true, Ordering::SeqCst);
-            let req = Request::builder()
-                .method(Method::POST)
-                .uri("/ops")
-                .header("idempotency-key", &key)
-                .body(Body::from(payload_a.clone()))
-                .unwrap();
-            let err_resp = send_resp(&router, req).await;
+            let err_resp = send_resp(&router, post_req("/ops", &key, payload_a.clone())).await;
             assert_eq!(err_resp.0, StatusCode::INTERNAL_SERVER_ERROR, "seed={seed}");
             assert_eq!(hits.load(Ordering::SeqCst), before_hits + 1, "seed={seed}");
         }
         let expected_after_first = hits.load(Ordering::SeqCst) + 1;
 
         // 3. 首次成功执行 + 完成重放 + 指纹冲突 409。
-        let first_req = Request::builder()
-            .method(Method::POST)
-            .uri("/ops")
-            .header("idempotency-key", &key)
-            .body(Body::from(payload_a.clone()))
-            .unwrap();
-        let first = send_resp(&router, first_req).await;
+        let first = send_resp(&router, post_req("/ops", &key, payload_a.clone())).await;
         assert_eq!(first.0, StatusCode::CREATED, "seed={seed}");
         assert_eq!(first.1.as_deref(), Some("false"), "seed={seed}");
         let op_id = first.2.clone().expect("operation_id must be emitted");
         assert_eq!(hits.load(Ordering::SeqCst), expected_after_first);
 
-        let replay_req = Request::builder()
-            .method(Method::POST)
-            .uri("/ops")
-            .header("idempotency-key", &key)
-            .body(Body::from(payload_a.clone()))
-            .unwrap();
-        let replay = send_resp(&router, replay_req).await;
+        let replay = send_resp(&router, post_req("/ops", &key, payload_a.clone())).await;
         assert_eq!(replay.0, StatusCode::CREATED, "seed={seed}");
         assert_eq!(replay.1.as_deref(), Some("true"), "seed={seed}");
         assert_eq!(replay.2.as_deref(), Some(op_id.as_str()), "seed={seed}");
         assert_eq!(replay.3, first.3, "seed={seed}");
         assert_eq!(hits.load(Ordering::SeqCst), expected_after_first);
 
-        let conflict_req = Request::builder()
-            .method(Method::POST)
-            .uri("/ops")
-            .header("idempotency-key", &key)
-            .body(Body::from(payload_b.clone()))
-            .unwrap();
-        let conflict = send_resp(&router, conflict_req).await;
+        let conflict = send_resp(&router, post_req("/ops", &key, payload_b.clone())).await;
         assert_eq!(conflict.0, StatusCode::CONFLICT, "seed={seed}");
         assert!(conflict.3.contains("idempotency_conflict"), "seed={seed}");
         assert_eq!(hits.load(Ordering::SeqCst), expected_after_first);
@@ -299,13 +272,11 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
             )
             .await
             .unwrap();
-        let v1_in_req = Request::builder()
-            .method(Method::POST)
-            .uri("/ops")
-            .header("idempotency-key", &v1_in_flight_key)
-            .body(Body::from(payload_a.clone()))
-            .unwrap();
-        let v1_in_resp = send_resp(&router, v1_in_req).await;
+        let v1_in_resp = send_resp(
+            &router,
+            post_req("/ops", &v1_in_flight_key, payload_a.clone()),
+        )
+        .await;
         assert_eq!(v1_in_resp.0, StatusCode::CONFLICT, "seed={seed}");
         assert!(v1_in_resp
             .3
@@ -330,13 +301,7 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
             )
             .await
             .unwrap();
-        let v1_done_req = Request::builder()
-            .method(Method::POST)
-            .uri("/ops")
-            .header("idempotency-key", &v1_done_key)
-            .body(Body::from(payload_a))
-            .unwrap();
-        let v1_done_resp = send_resp(&router, v1_done_req).await;
+        let v1_done_resp = send_resp(&router, post_req("/ops", &v1_done_key, payload_a)).await;
         assert_eq!(v1_done_resp.0, StatusCode::OK, "seed={seed}");
         assert_eq!(v1_done_resp.1.as_deref(), Some("true"), "seed={seed}");
         assert!(v1_done_resp.2.is_none(), "v1 done omits operation_id");
@@ -362,24 +327,11 @@ async fn proptest_idempotency_state_machine_covers_replay_conflict_5xx_v1_and_ba
         .layer(idempotency(cache, IdempotencyConfig::new()));
 
     let r1 = conc_router.clone();
-    let handle = tokio::spawn(async move {
-        let req = Request::builder()
-            .method(Method::POST)
-            .uri("/slow")
-            .header("idempotency-key", "conc-prop-1")
-            .body(Body::from("body"))
-            .unwrap();
-        send_resp(&r1, req).await
-    });
+    let handle =
+        tokio::spawn(async move { send_resp(&r1, post_req("/slow", "conc-prop-1", "body")).await });
     entered.notified().await;
 
-    let second_req = Request::builder()
-        .method(Method::POST)
-        .uri("/slow")
-        .header("idempotency-key", "conc-prop-1")
-        .body(Body::from("body"))
-        .unwrap();
-    let second = send_resp(&conc_router, second_req).await;
+    let second = send_resp(&conc_router, post_req("/slow", "conc-prop-1", "body")).await;
     assert_eq!(second.0, StatusCode::CONFLICT);
     let in_flight_op = second.2.expect("in-flight 409 carries operation_id");
 

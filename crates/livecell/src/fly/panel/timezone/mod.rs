@@ -190,7 +190,7 @@ mod roundtrip_proptest {
 
     proptest! {
         #[test]
-        fn utc_local_utc_roundtrip_is_idempotent_across_timezones(
+        fn utc_local_utc_round_trip_is_idempotent_across_timezones(
             zone_idx in 0usize..ZONES.len(),
             unix_secs in 1_577_836_800i64..1_924_992_000i64,
         ) {

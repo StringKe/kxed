@@ -181,4 +181,4 @@ fn dir_fingerprint(dir: &Path) -> Fingerprint {
 
 #[cfg(test)]
 #[path = "reload_tests.rs"]
-mod tests;
+mod reload_tests;
