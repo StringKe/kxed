@@ -41,7 +41,7 @@ pub use identity::{
 };
 pub use identity_set::{IdentitySet, IdentitySetError, MAX_REQUEST_GUARDS};
 pub use navigation::{accepts_html, accepts_markdown, local_return_path, MAX_RETURN_PATH_BYTES};
-pub use origin::RequestOrigin;
+pub use origin::{parse_authority, RequestOrigin};
 pub use origins::AllowedOrigins;
 pub use path::{
     canonical_path, decode_non_ascii_path, is_path_rule, matches_path_prefix, PathPrefixTable,

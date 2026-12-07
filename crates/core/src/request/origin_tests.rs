@@ -135,3 +135,152 @@ async fn rejects_invalid_missing_and_duplicate_host_headers_with_400() {
     let resp = router.oneshot(missing).await.unwrap();
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }
+
+#[test]
+fn normalizes_default_port_when_comparing_host_header_and_uri_authority() {
+    let mut https_req = Request::builder()
+        .uri("https://example.com/callback")
+        .header(HOST, "EXAMPLE.COM:443")
+        .body(())
+        .unwrap();
+    https_req.extensions_mut().insert(RequestScheme::Https);
+    let origin = RequestOrigin::from_parts(&https_req.into_parts().0).unwrap();
+    assert_eq!(origin.origin(), "https://example.com");
+
+    let mut https_implicit_header = Request::builder()
+        .uri("https://example.com:443/callback")
+        .header(HOST, "example.com")
+        .body(())
+        .unwrap();
+    https_implicit_header
+        .extensions_mut()
+        .insert(RequestScheme::Https);
+    let origin = RequestOrigin::from_parts(&https_implicit_header.into_parts().0).unwrap();
+    assert_eq!(origin.origin(), "https://example.com");
+
+    let mut https_mismatch = Request::builder()
+        .uri("https://example.com/callback")
+        .header(HOST, "example.com:80")
+        .body(())
+        .unwrap();
+    https_mismatch.extensions_mut().insert(RequestScheme::Https);
+    assert!(RequestOrigin::from_parts(&https_mismatch.into_parts().0).is_err());
+
+    assert!(parse_authority("example.com:0").is_err());
+    assert!(parse_authority("[::1]:0").is_err());
+}
+
+mod property {
+    use super::*;
+    use proptest::prelude::*;
+    use std::net::Ipv6Addr;
+
+    fn valid_hostname() -> impl Strategy<Value = String> {
+        prop::collection::vec("[a-zA-Z0-9]([a-zA-Z0-9_-]{0,8}[a-zA-Z0-9])?", 1..=3)
+            .prop_map(|labels| labels.join("."))
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(128))]
+
+        #[test]
+        fn parse_authority_never_panics_rejects_port_zero_and_is_idempotent(raw in ".{0,96}") {
+            if let Ok((host, port)) = parse_authority(&raw) {
+                prop_assert!(!host.is_empty());
+                prop_assert_ne!(port, Some(0));
+                prop_assert!(!host.bytes().any(|b| b <= 0x20 || b == 0x7f));
+                let canonical = match port {
+                    Some(p) => format!("{host}:{p}"),
+                    None => host.clone(),
+                };
+                prop_assert_eq!(parse_authority(&canonical).unwrap(), (host, port));
+            }
+        }
+
+        #[test]
+        fn valid_hosts_reject_port_zero_and_normalize_default_port(
+            host in valid_hostname(),
+            is_https in any::<bool>(),
+            explicit_on_header in any::<bool>(),
+            non_default_port in 1025u16..65535u16,
+        ) {
+            let port_zero = format!("{host}:0");
+            prop_assert!(parse_authority(&port_zero).is_err());
+            let (scheme, default_port) = if is_https {
+                (RequestScheme::Https, 443u16)
+            } else {
+                (RequestScheme::Http, 80u16)
+            };
+            let (header_val, uri_auth) = if explicit_on_header {
+                (format!("{host}:{default_port}"), host.clone())
+            } else {
+                (host.clone(), format!("{host}:{default_port}"))
+            };
+            let mut req = Request::builder()
+                .uri(format!("{}://{uri_auth}/path", scheme.as_str()))
+                .header(HOST, header_val)
+                .body(())
+                .unwrap();
+            req.extensions_mut().insert(scheme);
+            let origin = RequestOrigin::from_parts(&req.into_parts().0).unwrap();
+            prop_assert_eq!(origin.scheme(), scheme);
+            prop_assert_eq!(
+                origin.origin(),
+                format!("{}://{}", scheme.as_str(), host.to_ascii_lowercase())
+            );
+
+            let mut mismatch = Request::builder()
+                .uri(format!("{}://{host}/path", scheme.as_str()))
+                .header(HOST, format!("{host}:{non_default_port}"))
+                .body(())
+                .unwrap();
+            mismatch.extensions_mut().insert(scheme);
+            prop_assert!(RequestOrigin::from_parts(&mismatch.into_parts().0).is_err());
+        }
+
+        #[test]
+        fn duplicate_host_headers_are_always_rejected(
+            h1 in valid_hostname(),
+            h2 in valid_hostname(),
+        ) {
+            let mut req = Request::builder().uri("/").body(()).unwrap();
+            req.headers_mut().append(HOST, HeaderValue::from_str(&h1).unwrap());
+            req.headers_mut().append(HOST, HeaderValue::from_str(&h2).unwrap());
+            prop_assert!(RequestOrigin::from_parts(&req.into_parts().0).is_err());
+        }
+
+        #[test]
+        fn ipv6_requires_brackets_and_honors_proxy_trust(
+            segments in any::<[u16; 8]>(),
+            port in prop::option::of(1u16..=65535u16),
+            trusted_https in any::<bool>(),
+            spoofed_proto in prop_oneof![Just("https"), Just("http"), Just("wss")],
+        ) {
+            let addr = Ipv6Addr::from(segments);
+            prop_assert!(parse_authority(&addr.to_string()).is_err());
+            let v6_port_zero = format!("[{addr}]:0");
+            prop_assert!(parse_authority(&v6_port_zero).is_err());
+
+            let header = match port {
+                Some(p) => format!("[{addr}]:{p}"),
+                None => format!("[{addr}]"),
+            };
+            let mut req = Request::builder()
+                .uri("/v6")
+                .header(HOST, &header)
+                .header("x-forwarded-proto", spoofed_proto)
+                .body(())
+                .unwrap();
+            if trusted_https {
+                req.extensions_mut().insert(RequestScheme::Https);
+            }
+            let origin = RequestOrigin::from_parts(&req.into_parts().0).unwrap();
+            prop_assert_eq!(origin.host_without_port(), format!("[{addr}]"));
+            prop_assert_eq!(origin.port(), port);
+            prop_assert_eq!(
+                origin.scheme(),
+                if trusted_https { RequestScheme::Https } else { RequestScheme::Http }
+            );
+        }
+    }
+}

@@ -202,4 +202,79 @@ proptest! {
         prop_assert_eq!(&section.token, &body);
         prop_assert!(repo.sources().is_credential("secret_target.token"));
     }
+
+    #[test]
+    fn literal_file_path_vars_whitelist_never_reads_disk_for_arbitrary_values(
+        value in ".{0,64}",
+    ) {
+        let loaded = load_process_env(vec![(
+            OsString::from("KXED__SERVER__ADDR_FILE"),
+            OsString::from(&value),
+        )])
+        .unwrap();
+        prop_assert_eq!(
+            loaded.env_map.get("KXED__SERVER__ADDR_FILE").map(String::as_str),
+            Some(value.as_str())
+        );
+        prop_assert!(loaded.files.is_empty());
+        prop_assert!(loaded.keys.is_empty());
+    }
+
+    #[test]
+    fn env_file_suffix_boundaries_and_conflicts_behave_consistently(
+        section in "[A-Z][A-Z0-9]{1,8}",
+        key in "[A-Z][A-Z0-9]{1,8}",
+        secret in "[a-zA-Z0-9_-]{1,32}",
+        direct in "[a-zA-Z0-9_-]{1,16}",
+    ) {
+        prop_assume!(!(section == "SERVER" && key == "ADDR"));
+        let target_var = format!("KXED__{section}__{key}");
+        let file_var = format!("{target_var}_FILE");
+
+        // 空路径必须 fail-closed。
+        let empty_err = load_process_env(vec![(OsString::from(&file_var), OsString::from(""))])
+            .err()
+            .expect("empty _FILE path must fail");
+        let is_secret_file_err = matches!(empty_err, ConfigError::SecretFile { .. });
+        prop_assert!(is_secret_file_err, "unexpected error: {empty_err}");
+
+        // 非法边界键（target 为空或以 `__` 结尾）不按机密文件处理。
+        let boundary_key = format!("KXED__{section}___FILE");
+        let boundary = load_process_env(vec![(
+            OsString::from(&boundary_key),
+            OsString::from("/nonexistent/literal"),
+        )])
+        .unwrap();
+        prop_assert_eq!(
+            boundary.env_map.get(&boundary_key).map(String::as_str),
+            Some("/nonexistent/literal")
+        );
+        prop_assert!(boundary.files.is_empty());
+
+        // 正常 _FILE 读取、脱敏键路径映射与直接变量冲突拦截。
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("secret.txt");
+        fs::write(&file, format!("{secret}\n")).unwrap();
+
+        let ok = load_process_env(vec![(
+            OsString::from(&file_var),
+            file.as_os_str().to_os_string(),
+        )])
+        .unwrap();
+        prop_assert_eq!(ok.env_map.get(&target_var).map(String::as_str), Some(secret.as_str()));
+        prop_assert!(!ok.env_map.contains_key(&file_var));
+        prop_assert_eq!(
+            ok.keys,
+            vec![format!("{}.{}", section.to_ascii_lowercase(), key.to_ascii_lowercase())]
+        );
+
+        let conflict = load_process_env(vec![
+            (OsString::from(&target_var), OsString::from(&direct)),
+            (OsString::from(&file_var), file.as_os_str().to_os_string()),
+        ])
+        .err()
+        .expect("direct + _FILE conflict must fail");
+        let is_conflict = matches!(conflict, ConfigError::EnvFileConflict { .. });
+        prop_assert!(is_conflict, "unexpected error: {conflict}");
+    }
 }

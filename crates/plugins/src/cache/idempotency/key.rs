@@ -1,7 +1,11 @@
+use axum::extract::{FromRequestParts, OptionalFromRequestParts};
+use axum::http::request::Parts;
+use kxed_core::AppErr;
+use std::convert::Infallible;
 use std::fmt;
 
 /// 经 `IdempotencyLayer` 校验通过后写入 Axum `Request::extensions()` 的幂等上下文。
-/// 下游 handler 可直接通过 `Extension<IdempotencyKey>` 读取，无需业务中间件改写 JSON 请求体。
+/// 下游 handler 可直接提取 `IdempotencyKey`、`Option<IdempotencyKey>` 或 `Extension<IdempotencyKey>`，无需业务中间件改写 JSON 请求体。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdempotencyKey {
     raw: String,
@@ -42,5 +46,27 @@ impl IdempotencyKey {
 impl fmt::Display for IdempotencyKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.raw)
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for IdempotencyKey {
+    type Rejection = AppErr;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        parts.extensions.get::<Self>().cloned().ok_or_else(|| {
+            AppErr::bad_request("idempotency-key header is required")
+                .with_code("cache_idempotency_key_required")
+        })
+    }
+}
+
+impl<S: Send + Sync> OptionalFromRequestParts<S> for IdempotencyKey {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        Ok(parts.extensions.get::<Self>().cloned())
     }
 }

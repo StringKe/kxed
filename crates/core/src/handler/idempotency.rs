@@ -31,10 +31,15 @@ impl IdempotencyKeyHeader {
     }
 
     /// 请求头里的原始客户端键，不加作用域：`/_rpc` 读它交给 procedure 流水线的 `Caller`，作用域由流水线按调用方身份加。
-    /// 没有这个头返回 `None`；非可见 ASCII 或空值是 400 `task_invalid_idempotency_key`。
+    /// 没有这个头返回 `None`；重复头、非可见 ASCII、空值或纯空白是 400 `task_invalid_idempotency_key`。
     pub fn client_key(headers: &axum::http::HeaderMap) -> Result<Option<String>, AppErr> {
-        let Some(value) = headers.get(IDEMPOTENCY_KEY) else {
-            return Ok(None);
+        let mut values = headers.get_all(IDEMPOTENCY_KEY).iter();
+        let value = match (values.next(), values.next()) {
+            (None, _) => return Ok(None),
+            (Some(value), None) => value,
+            (Some(_), Some(_)) => {
+                return Err(invalid("duplicate idempotency-key headers are not allowed"));
+            }
         };
         let value = value
             .to_str()
@@ -44,8 +49,8 @@ impl IdempotencyKeyHeader {
 
     /// 与 [`IdempotencyKeyHeader::client_key`] 同一条规则，给没有 HTTP 头的入口（Tauri IPC）。
     pub fn check_client_key(value: &str) -> Result<&str, AppErr> {
-        if value.is_empty() {
-            return Err(invalid("idempotency-key must not be empty"));
+        if value.trim().is_empty() {
+            return Err(invalid("idempotency-key must not be empty or whitespace"));
         }
         if !value
             .bytes()
@@ -73,14 +78,10 @@ fn invalid(message: &'static str) -> AppErr {
 }
 
 fn read(parts: &Parts) -> Result<Option<IdempotencyKeyHeader>, AppErr> {
-    let Some(value) = parts.headers.get(IDEMPOTENCY_KEY) else {
+    let Some(value) = IdempotencyKeyHeader::client_key(&parts.headers)? else {
         return Ok(None);
     };
-    let value = value
-        .to_str()
-        .map_err(|_| invalid("idempotency-key must be visible ASCII"))?;
-    let value = IdempotencyKeyHeader::check_client_key(value)?;
-    IdempotencyKeyHeader::scope(parts.extensions.get::<RequestContext>(), value).map(Some)
+    IdempotencyKeyHeader::scope(parts.extensions.get::<RequestContext>(), &value).map(Some)
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for IdempotencyKeyHeader {
@@ -230,7 +231,7 @@ mod tests {
             };
             let mut headers = axum::http::HeaderMap::new();
             headers.insert(IDEMPOTENCY_KEY, hv.clone());
-            let expected_ok = byte.is_ascii_graphic() || byte == b' ';
+            let expected_ok = byte.is_ascii_graphic();
             assert_eq!(
                 IdempotencyKeyHeader::client_key(&headers).is_ok(),
                 expected_ok,
@@ -247,5 +248,32 @@ mod tests {
                 "FromRequestParts mismatch for byte 0x{byte:02x}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn duplicate_and_whitespace_only_headers_are_rejected_with_400() {
+        let mut headers = axum::http::HeaderMap::new();
+        headers.append(IDEMPOTENCY_KEY, HeaderValue::from_static("k1"));
+        headers.append(IDEMPOTENCY_KEY, HeaderValue::from_static("k2"));
+        let err = IdempotencyKeyHeader::client_key(&headers).unwrap_err();
+        assert_eq!(err.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(err.code(), Some(INVALID));
+
+        let mut req = Request::new(());
+        req.headers_mut()
+            .append(IDEMPOTENCY_KEY, HeaderValue::from_static("k1"));
+        req.headers_mut()
+            .append(IDEMPOTENCY_KEY, HeaderValue::from_static("k1"));
+        let err = extract(req.into_parts().0).await.unwrap_err();
+        assert_eq!(err.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(err.code(), Some(INVALID));
+
+        for blank in [" ", "   ", "\t"] {
+            assert!(IdempotencyKeyHeader::check_client_key(blank).is_err());
+        }
+        assert_eq!(
+            IdempotencyKeyHeader::check_client_key("order 42").unwrap(),
+            "order 42"
+        );
     }
 }

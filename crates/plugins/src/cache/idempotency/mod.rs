@@ -2,6 +2,7 @@
 
 mod config;
 mod key;
+mod outcome;
 mod service;
 mod store;
 
@@ -9,6 +10,8 @@ mod store;
 mod tests;
 #[cfg(test)]
 mod tests_enhancements;
+#[cfg(test)]
+mod tests_property;
 
 pub use config::{
     IdempotencyConfig, IdempotencyFingerprinter, DEFAULT_IDEMPOTENCY_TTL, DEFAULT_IN_FLIGHT_TTL,

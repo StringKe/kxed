@@ -6,7 +6,7 @@ use axum::http::{StatusCode, Uri};
 use axum::middleware::{from_fn, Next};
 use axum::response::IntoResponse;
 use axum::Router;
-use kxed_core::{claims_reserved_http_path, AppErr};
+use kxed_core::{claims_reserved_http_path, parse_authority, AppErr};
 use std::net::Ipv6Addr;
 use std::sync::Arc;
 
@@ -146,13 +146,15 @@ fn extract_request_host<B>(
     let header_auth = match (values.next(), values.next()) {
         (Some(value), None) => {
             let text = value.to_str().map_err(|_| HostHeaderError::Malformed)?;
-            Some(parse_authority(text)?)
+            Some(parse_authority(text).map_err(|_| HostHeaderError::Malformed)?)
         }
         (None, _) => None,
         (Some(_), Some(_)) => return Err(HostHeaderError::MultipleHeaders),
     };
     let uri_auth = match request.uri().authority() {
-        Some(authority) => Some(parse_authority(authority.as_str())?),
+        Some(authority) => {
+            Some(parse_authority(authority.as_str()).map_err(|_| HostHeaderError::Malformed)?)
+        }
         None => None,
     };
     match (header_auth, uri_auth) {
@@ -167,38 +169,6 @@ fn extract_request_host<B>(
         (None, Some((uri_host, _))) => Ok(Some(uri_host)),
         (None, None) => Ok(None),
     }
-}
-
-fn parse_authority(authority: &str) -> Result<(String, Option<u16>), HostHeaderError> {
-    if authority.is_empty() {
-        return Err(HostHeaderError::Malformed);
-    }
-    if authority.starts_with('[') {
-        let end = authority.find(']').ok_or(HostHeaderError::Malformed)? + 1;
-        let rest = &authority[end..];
-        let port = match rest {
-            "" => None,
-            _ => Some(parse_port(
-                rest.strip_prefix(':').ok_or(HostHeaderError::Malformed)?,
-            )?),
-        };
-        let host = parse_bracketed_ipv6(&authority[..end]).ok_or(HostHeaderError::Malformed)?;
-        return Ok((host, port));
-    }
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, digits)) => (host, Some(parse_port(digits)?)),
-        None => (authority, None),
-    };
-    let host = host.strip_suffix('.').unwrap_or(host);
-    let host = parse_hostname(host).ok_or(HostHeaderError::Malformed)?;
-    Ok((host, port))
-}
-
-fn parse_port(digits: &str) -> Result<u16, HostHeaderError> {
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(HostHeaderError::Malformed);
-    }
-    digits.parse().map_err(|_| HostHeaderError::Malformed)
 }
 
 fn parse_bracketed_ipv6(text: &str) -> Option<String> {

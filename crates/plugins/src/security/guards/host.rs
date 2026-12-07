@@ -6,7 +6,7 @@ use axum::extract::Request;
 use axum::http::header::HOST;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use kxed_core::AppErr;
+use kxed_core::{parse_authority, AppErr};
 use std::net::Ipv6Addr;
 use std::sync::Arc;
 
@@ -67,37 +67,14 @@ pub(crate) fn request_host<B>(request: &axum::http::Request<B>) -> Option<String
     let uri_auth = request.uri().authority().map(|auth| auth.as_str());
     match (header_auth, uri_auth) {
         (Some(header), Some(uri)) => {
-            let (host, port) = parse_authority(header)?;
-            let (uri_host, uri_port) = parse_authority(uri)?;
+            let (host, port) = parse_authority(header).ok()?;
+            let (uri_host, uri_port) = parse_authority(uri).ok()?;
             (host == uri_host && port == uri_port).then_some(host)
         }
-        (Some(header), None) => parse_authority(header).map(|(host, _)| host),
-        (None, Some(uri)) => parse_authority(uri).map(|(host, _)| host),
+        (Some(header), None) => parse_authority(header).ok().map(|(host, _)| host),
+        (None, Some(uri)) => parse_authority(uri).ok().map(|(host, _)| host),
         (None, None) => None,
     }
-}
-
-fn parse_authority(authority: &str) -> Option<(String, Option<u16>)> {
-    if authority.starts_with('[') {
-        let end = authority.find(']')? + 1;
-        let rest = &authority[end..];
-        let port = match rest {
-            "" => None,
-            _ => Some(parse_port(rest.strip_prefix(':')?)?),
-        };
-        return Some((bracketed(&authority[..end])?, port));
-    }
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, digits)) => (host, Some(parse_port(digits)?)),
-        None => (authority, None),
-    };
-    Some((name(host.strip_suffix('.').unwrap_or(host))?, port))
-}
-
-fn parse_port(digits: &str) -> Option<u16> {
-    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
-        .then(|| digits.parse().ok())
-        .flatten()
 }
 
 /// 位于限流层外侧的主机白名单守卫：被拒请求返回 400 `http_host_denied` 且不消耗限流配额。

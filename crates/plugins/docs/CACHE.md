@@ -138,6 +138,39 @@ async fn prevent_double_submit(cache: &Cache, user: &str, token: &str) -> Result
 
 - **支持方法**：`add`、`incr`、`top`、`rank`、`score`、`remove`、`expire` 与 `clear`（排行榜键不带代次号，不受 `Cache::invalidate_all` 清理影响，清空榜单请显式调用 `SortedSet::clear`）。
 
+### HTTP 路由级幂等中间件（`cache-http`）
+
+开启 `cache-http` 特性后，可通过 `IdempotencyLayer`（或便捷函数 `idempotency(cache, config)`）为写路由挂载基于 `Cache` 单键 CAS 状态机的声明式幂等保护（默认覆盖 `POST`/`PUT`/`PATCH`/`DELETE`，默认 fail-closed，存储故障返回 `503`）：
+
+- **透传 `IdempotencyKey`**：校验通过后中间件将 `IdempotencyKey` 写入请求扩展；下游 handler 可直接提取 `IdempotencyKey`、`Option<IdempotencyKey>` 或 `Extension<IdempotencyKey>`，读取原始键 `raw()`/`as_str()`、调用方作用域键 `scoped()` 与本次执行的 64 位时间有序 `operation_id()`。
+- **自定义业务指纹（`with_fingerprinter`）**：默认按 `method + path_and_query + body` 计算 BLAKE3 摘要；可通过 `IdempotencyConfig::with_fingerprinter(|req: &Request<Bytes>| ...)` 提取业务字段与关键头生成稳定指纹，同键不同指纹返回 `409 idempotency_conflict`。
+- **操作编号（`operation_id`）与冲突语义**：首次执行与命中重放均附带 `Idempotency-Operation-Id` 响应头（以及 `Idempotency-Replayed: false|true`）；并发在途冲突返回 `409 cache_idempotency_in_flight_conflict`、`Retry-After: 1`、响应头 `Idempotency-Operation-Id` 及响应体 `details.operation_id`；滚动升级期间兼容只读解码 `in_flight:v1:` / `done:v1:` 旧缓存条目（无 `operation_id` 时省略该头）。
+
+<!-- 不编译：参考手册片段，需结合完整应用上下文运行 -->
+```rust,ignore
+use axum::{routing::post, Router};
+use kxed_plugins::cache::{idempotency, Cache, IdempotencyConfig, IdempotencyKey};
+
+fn routes(cache: Cache) -> Router {
+    let config = IdempotencyConfig::new()
+        .with_namespace("payments")
+        .with_require_key(true)
+        .with_fingerprinter(|req| {
+            let tenant = req.headers().get("x-tenant").and_then(|v| v.to_str().ok()).unwrap_or("");
+            format!("{}:{tenant}:{}", req.uri().path(), req.body().len())
+        });
+
+    Router::new()
+        .route(
+            "/payments",
+            post(|key: IdempotencyKey| async move {
+                format!("key={} op={}", key.raw(), key.operation_id())
+            }),
+        )
+        .layer(idempotency(cache, config))
+}
+```
+
 ## Config
 
 | key | default | contract |

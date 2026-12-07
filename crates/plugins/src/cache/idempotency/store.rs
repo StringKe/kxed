@@ -14,6 +14,8 @@ pub const IDEMPOTENCY_OPERATION_ID_HEADER: &str = "idempotency-operation-id";
 pub(crate) const IDEMPOTENCY_REPLAYED: HeaderName = HeaderName::from_static("idempotency-replayed");
 pub(crate) const IDEMPOTENCY_OPERATION_ID: HeaderName =
     HeaderName::from_static(IDEMPOTENCY_OPERATION_ID_HEADER);
+const IN_FLIGHT_PREFIX_V1: &str = "in_flight:v1:";
+const COMPLETED_PREFIX_V1: &[u8] = b"done:v1:";
 const IN_FLIGHT_PREFIX: &str = "in_flight:v2:";
 const COMPLETED_PREFIX: &[u8] = b"done:v2:";
 
@@ -88,7 +90,8 @@ pub(crate) fn encode_in_flight(fingerprint: &str, operation_id: &str) -> String 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct CompletedRecord {
     pub(crate) fingerprint: String,
-    pub(crate) operation_id: String,
+    #[serde(default)]
+    pub(crate) operation_id: Option<String>,
     pub(crate) status: u16,
     pub(crate) headers: Vec<(String, Vec<u8>)>,
     pub(crate) body: Vec<u8>,
@@ -111,7 +114,7 @@ impl CompletedRecord {
         }
         Self {
             fingerprint,
-            operation_id,
+            operation_id: Some(operation_id),
             status: parts.status.as_u16(),
             headers,
             body: body.to_vec(),
@@ -143,8 +146,10 @@ impl CompletedRecord {
         if attach_header {
             builder = builder.header(IDEMPOTENCY_REPLAYED, HeaderValue::from_static("true"));
         }
-        if let Ok(op_id) = HeaderValue::from_str(&self.operation_id) {
-            builder = builder.header(IDEMPOTENCY_OPERATION_ID, op_id);
+        if let Some(op_id) = self.operation_id.as_deref().filter(|id| !id.is_empty()) {
+            if let Ok(header) = HeaderValue::from_str(op_id) {
+                builder = builder.header(IDEMPOTENCY_OPERATION_ID, header);
+            }
         }
         builder
             .body(Body::from(self.body.clone()))
@@ -155,14 +160,17 @@ impl CompletedRecord {
 pub(crate) enum StoredEntry {
     InFlight {
         fingerprint: String,
-        operation_id: String,
+        operation_id: Option<String>,
     },
     Completed(CompletedRecord),
     Corrupt,
 }
 
 pub(crate) fn decode_entry(raw: &[u8]) -> StoredEntry {
-    if let Some(rest) = raw.strip_prefix(COMPLETED_PREFIX) {
+    if let Some(rest) = raw
+        .strip_prefix(COMPLETED_PREFIX)
+        .or_else(|| raw.strip_prefix(COMPLETED_PREFIX_V1))
+    {
         return serde_json::from_slice::<CompletedRecord>(rest)
             .map(StoredEntry::Completed)
             .unwrap_or(StoredEntry::Corrupt);
@@ -172,9 +180,21 @@ pub(crate) fn decode_entry(raw: &[u8]) -> StoredEntry {
             return serde_json::from_str::<InFlightRecord>(rest)
                 .map(|record| StoredEntry::InFlight {
                     fingerprint: record.fingerprint,
-                    operation_id: record.operation_id,
+                    operation_id: Some(record.operation_id),
                 })
                 .unwrap_or(StoredEntry::Corrupt);
+        }
+        if let Some(rest) = text.strip_prefix(IN_FLIGHT_PREFIX_V1) {
+            let mut parts = rest.splitn(3, ':');
+            let _owner = parts.next();
+            if let Some(fingerprint) = parts.next() {
+                if !fingerprint.is_empty() && parts.next().is_some() {
+                    return StoredEntry::InFlight {
+                        fingerprint: fingerprint.to_owned(),
+                        operation_id: None,
+                    };
+                }
+            }
         }
     }
     StoredEntry::Corrupt

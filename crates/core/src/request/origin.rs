@@ -28,7 +28,7 @@ impl RequestOrigin {
     /// 从请求头、URI authority 与扩展中解析请求来源；缺失或非法 `Host` 返回 400 `http_invalid_host`。
     pub fn from_parts(parts: &Parts) -> Result<Self, AppErr> {
         let scheme = RequestScheme::from_extensions(&parts.extensions);
-        let (host_without_port, port) = extract_authority(parts)?;
+        let (host_without_port, port) = extract_authority(parts, scheme)?;
         let host = match port {
             Some(port) => format!("{host_without_port}:{port}"),
             None => host_without_port.clone(),
@@ -118,7 +118,10 @@ fn invalid_host(message: &'static str) -> AppErr {
     AppErr::bad_request(message).with_code(INVALID_HOST_CODE)
 }
 
-fn extract_authority(parts: &Parts) -> Result<(String, Option<u16>), AppErr> {
+fn extract_authority(
+    parts: &Parts,
+    scheme: RequestScheme,
+) -> Result<(String, Option<u16>), AppErr> {
     let mut values = parts.headers.get_all(HOST).iter();
     let header_auth = match (values.next(), values.next()) {
         (Some(value), None) => Some(
@@ -134,7 +137,10 @@ fn extract_authority(parts: &Parts) -> Result<(String, Option<u16>), AppErr> {
         (Some(header), Some(uri)) => {
             let parsed_header = parse_authority(header)?;
             let parsed_uri = parse_authority(uri)?;
-            if parsed_header != parsed_uri {
+            let default_port = default_port_for_scheme(scheme.as_str());
+            let header_port = parsed_header.1.or(default_port);
+            let uri_port = parsed_uri.1.or(default_port);
+            if parsed_header.0 != parsed_uri.0 || header_port != uri_port {
                 return Err(invalid_host("host header does not match request authority"));
             }
             Ok(parsed_header)
@@ -145,7 +151,8 @@ fn extract_authority(parts: &Parts) -> Result<(String, Option<u16>), AppErr> {
     }
 }
 
-fn parse_authority(authority: &str) -> Result<(String, Option<u16>), AppErr> {
+/// 解析并规范化 HTTP authority（`host[:port]` 或 `[ipv6][:port]`）：域名转小写并剥尾点，IPv6 规范化为 `[addr]`，拒绝非法字符、裸 IPv6 与 `:0` 端口。
+pub fn parse_authority(authority: &str) -> Result<(String, Option<u16>), AppErr> {
     if authority.is_empty()
         || authority
             .bytes()
@@ -213,9 +220,13 @@ fn parse_port(digits: &str) -> Result<u16, AppErr> {
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(invalid_host("invalid port in host header"));
     }
-    digits
+    let port = digits
         .parse::<u16>()
-        .map_err(|_| invalid_host("port out of range in host header"))
+        .map_err(|_| invalid_host("port out of range in host header"))?;
+    if port == 0 {
+        return Err(invalid_host("port 0 is not allowed in host header"));
+    }
+    Ok(port)
 }
 
 #[cfg(test)]

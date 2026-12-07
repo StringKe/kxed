@@ -56,9 +56,10 @@ fn location(request: &Request) -> Option<HeaderValue> {
         .path_and_query()
         .map_or("/", |path| path.as_str());
     let path = if path.starts_with('/') { path } else { "/" };
-    let target = kxed_utils::url::UrlBuilder::parse(&format!("https://{host}{path}"))
-        .ok()?
-        .build();
+    let mut target = String::with_capacity("https://".len() + host.len() + path.len());
+    target.push_str("https://");
+    target.push_str(&host);
+    target.push_str(path);
     HeaderValue::from_str(&target).ok()
 }
 
