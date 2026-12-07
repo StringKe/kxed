@@ -128,7 +128,29 @@ impl CookieProtection {
 }
 
 impl SessionCookieConfig {
-    pub(crate) fn effective_spec(&self, explicit_name: bool, app: &AppConfig) -> CookieSpec {
+    /// 计算生效的 `Secure` 标志：显式配置 `session.cookie.secure` 时严格遵从；未显式配置且存在 RFC 强制要求
+    ///（`SameSite=None`、`partitioned=true`、`__Secure-`/`__Host-` 前缀）时保持 `true`；其余跟随 `app.is_https()`。
+    pub(crate) fn effective_secure(&self, explicit_secure: bool, app: &AppConfig) -> bool {
+        if explicit_secure {
+            return self.secure;
+        }
+        let rfc_requires_secure = self.same_site == SameSiteConfig::None
+            || self.partitioned
+            || self.name.starts_with("__Secure-")
+            || self.name.starts_with("__Host-");
+        if rfc_requires_secure {
+            true
+        } else {
+            app.is_https()
+        }
+    }
+
+    pub(crate) fn effective_spec(
+        &self,
+        explicit_name: bool,
+        explicit_secure: bool,
+        app: &AppConfig,
+    ) -> CookieSpec {
         let name = if explicit_name {
             self.name.clone()
         } else if let Some(prefix) = app.cookie_prefix() {
@@ -136,12 +158,13 @@ impl SessionCookieConfig {
         } else {
             self.name.clone()
         };
+        let secure = self.effective_secure(explicit_secure, app);
         CookieSpec {
             name,
             domain: self.domain.clone(),
             path: self.path.clone(),
             same_site: self.same_site,
-            secure: self.secure,
+            secure,
             http_only: self.http_only,
             partitioned: self.partitioned,
         }

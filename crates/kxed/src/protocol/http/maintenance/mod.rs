@@ -188,14 +188,11 @@ pub(crate) fn guard(
     let app = state
         .get::<ConfigRepository>()
         .and_then(|repository| repository.config::<AppConfig>().ok());
-    let plain_http = app
-        .as_ref()
-        .is_some_and(|app| app.url().is_some_and(|url| url.starts_with("http://")));
+    let secure = app.as_ref().is_none_or(|app| app.is_https());
     let cookie_name = bypass_cookie_name(app.as_deref());
     let sources = Sources::new(state);
     let service = state.get::<TaskService>();
-    let Some(gate) = MaintenanceGate::spawn(service, page, !plain_http, cookie_name, sources)
-    else {
+    let Some(gate) = MaintenanceGate::spawn(service, page, secure, cookie_name, sources) else {
         return (router, separate);
     };
     let separate = separate.map(|separate| layer(separate, gate.clone()));

@@ -253,13 +253,19 @@ impl FlySsoConfig {
         )
     }
 
-    pub(crate) fn expand_next(&self, next: &str, headers: &HeaderMap) -> String {
+    pub(crate) fn expand_next(
+        &self,
+        next: &str,
+        headers: &HeaderMap,
+        request_scheme: Option<kxed_core::RequestScheme>,
+    ) -> String {
         match self.login_url.as_deref() {
             Some(login_url) => expand_next_with_request_host(
                 next,
                 login_url,
                 &self.allowed_redirect_hosts,
                 headers,
+                request_scheme,
                 self.is_strict_origin_check(),
             ),
             None => next.to_owned(),

@@ -65,3 +65,24 @@ async fn plain_http_deployments_can_drop_the_secure_attribute() {
         "{cookie}"
     );
 }
+
+#[tokio::test]
+async fn http_app_url_omits_secure_unless_explicitly_overridden() {
+    let auto_http = PluginHarness::new().config_override("app.url", "http://192.168.1.10:3000");
+    let cookie = issued_cookie(auto_http).await;
+    assert_eq!(
+        attributes(&cookie),
+        ["Path=/", "HttpOnly", "SameSite=Lax"],
+        "{cookie}"
+    );
+
+    let explicit_secure = PluginHarness::new()
+        .config_override("app.url", "http://192.168.1.10:3000")
+        .config_override("livecell.session_cookie.secure", true);
+    let cookie = issued_cookie(explicit_secure).await;
+    assert_eq!(
+        attributes(&cookie),
+        ["Path=/", "HttpOnly", "SameSite=Lax", "Secure"],
+        "{cookie}"
+    );
+}

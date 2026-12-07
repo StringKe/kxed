@@ -209,7 +209,14 @@ impl Plugin for LivecellPlugin {
             .map_err(PluginError::config)?;
         let endpoint = self.endpoint.clone();
         let layout = self.layout.clone();
-        let secure_cookie = section.session_cookie().secure;
+        let probe = ctx.process_local_probe()?;
+        let app_config = ctx.config::<kxed_core::crypto::AppConfig>()?;
+        let explicit_secure = probe.configured("livecell.session_cookie.secure")?;
+        let secure_cookie = if explicit_secure {
+            section.session_cookie().secure
+        } else {
+            app_config.is_https()
+        };
         let cache_max_age = self.cache_max_age;
         let sweep_runtime = runtime.clone();
         let sweep_interval = runtime.sweep_interval();

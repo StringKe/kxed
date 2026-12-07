@@ -56,7 +56,7 @@ async fn response_policy_overrides_handlers_and_marks_secrets() {
         "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
     );
     assert_eq!(response.headers()[XCTO], "nosniff");
-    assert_eq!(response.headers()[REFERRER], "no-referrer");
+    assert_eq!(response.headers()[REFERRER], "same-origin");
     assert!(response.headers()[SET_COOKIE].is_sensitive());
     assert_eq!(body_text(response.into_body()).await, "true");
     app.manager.shutdown().await.unwrap();

@@ -88,6 +88,43 @@ test('a copy button answers with a toast, brief copied state and polite live ann
   )
 }, 20_000)
 
+test('copy falls back to execCommand in non-secure contexts where navigator.clipboard is unavailable', async () => {
+  const body = '<button id="copy" type="button" data-livecell-copy="lan-http-token" data-kxed-copy-done="Copied!">copy</button>'
+  const insecureOk = () => {
+    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    document.execCommand = (command) => {
+      window.__execCopied = command === 'copy' ? (document.activeElement?.value ?? '') : ''
+      return command === 'copy'
+    }
+  }
+  const insecureFail = () => {
+    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+    document.execCommand = () => false
+  }
+  await within(
+    body,
+    async (page) => {
+      await page.click('#copy')
+      await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="success"]'))
+      assert.equal(await page.evaluate(() => window.__execCopied), 'lan-http-token')
+      assert.equal(await page.evaluate(() => document.querySelectorAll('textarea').length), 0)
+      assert.equal(await focused(page), 'copy')
+    },
+    { init: insecureOk },
+  )
+  await within(
+    body,
+    async (page) => {
+      await page.click('#copy')
+      await page.waitForFunction(() => document.querySelector('.kxed-notification[data-level="danger"]'))
+      assert.equal(await page.evaluate(() => document.getElementById('copy')?.getAttribute('data-kxed-copied')), 'false')
+    },
+    { init: insecureFail },
+  )
+}, 20_000)
+
 test('tabs directive roams focus with arrow keys, Home and End and Delete clicks the close control', async () => {
   const body = `
     <div role="tablist" data-livecell-tabs>

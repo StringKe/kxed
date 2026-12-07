@@ -76,14 +76,15 @@ pub(in crate::livecell::fly) fn install_sso(
     }
     let stateless_sso = if sso.enabled && sso.stateless {
         let default_ttl = auth_cfg.stateful_of(guard.as_str()).session_lifetime;
+        let app_cfg = context.config::<kxed_core::crypto::AppConfig>()?;
+        let probe = context.process_local_probe()?;
+        let explicit_secure = probe.configured("session.cookie.secure")?;
+        let cookie_secure = session_cfg
+            .cookie
+            .effective_secure(explicit_secure, &app_cfg);
         let runtime = Arc::new(
-            StatelessSsoRuntime::from_config(
-                sso,
-                guard.clone(),
-                session_cfg.cookie.secure,
-                default_ttl,
-            )
-            .map_err(PluginError::config)?,
+            StatelessSsoRuntime::from_config(sso, guard.clone(), cookie_secure, default_ttl)
+                .map_err(PluginError::config)?,
         );
         if let Some(fallback) = context.app_state().get::<StatelessCookieFallback>() {
             fallback.install(runtime.clone());

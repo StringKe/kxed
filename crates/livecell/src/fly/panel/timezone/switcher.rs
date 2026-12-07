@@ -253,7 +253,7 @@ impl TimezoneSwitcher {
 }
 
 const TIMEZONE_COOKIE_PATH: &str = "fly/timezone-cookie.js";
-const TIMEZONE_COOKIE_JS: &str = r#"(function(){if(window.__kxedTzCookieHook)return;window.__kxedTzCookieHook=true;function write(el){var v=el&&el.getAttribute('data-kxed-tz-set-cookie');if(v){document.cookie=v;}}document.addEventListener('click',function(e){var btn=e.target&&e.target.closest&&e.target.closest('[data-kxed-timezone-option]');if(!btn)return;var root=btn.closest('[data-kxed-tz-cookie]');var name=(root&&root.getAttribute('data-kxed-tz-cookie'))||'kxed_tz';var tz=btn.getAttribute('data-kxed-timezone-option');if(tz){document.cookie=encodeURIComponent(name)+'='+encodeURIComponent(tz)+'; Path=/; Max-Age=31536000; SameSite=Lax';}});var obs=new MutationObserver(function(){document.querySelectorAll('[data-kxed-tz-set-cookie]').forEach(write);});if(document.documentElement){obs.observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['data-kxed-tz-set-cookie']});}})();"#;
+const TIMEZONE_COOKIE_JS: &str = r#"(function(){if(window.__kxedTzCookieHook)return;window.__kxedTzCookieHook=true;function withSec(v){return location.protocol==='https:'&&!/;\s*secure\b/i.test(v)?v+'; Secure':v;}function write(el){var v=el&&el.getAttribute('data-kxed-tz-set-cookie');if(v){document.cookie=withSec(v);}}document.addEventListener('click',function(e){var btn=e.target&&e.target.closest&&e.target.closest('[data-kxed-timezone-option]');if(!btn)return;var root=btn.closest('[data-kxed-tz-cookie]');var name=(root&&root.getAttribute('data-kxed-tz-cookie'))||'kxed_tz';var tz=btn.getAttribute('data-kxed-timezone-option');if(tz){document.cookie=withSec(encodeURIComponent(name)+'='+encodeURIComponent(tz)+'; Path=/; Max-Age=31536000; SameSite=Lax');}});var obs=new MutationObserver(function(){document.querySelectorAll('[data-kxed-tz-set-cookie]').forEach(write);});if(document.documentElement){obs.observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['data-kxed-tz-set-cookie']});}})();"#;
 
 inventory::submit! {
     crate::__private::CompiledAsset {
@@ -305,7 +305,12 @@ mod tests {
         let switcher = TimezoneSwitcher::new();
         let tz = ViewerTimezone::new("Asia/Shanghai").unwrap();
         let html = switcher.render(&RenderCtx::new("p", 0), &tz);
-        assert!(html.assets().file(TIMEZONE_COOKIE_PATH).is_some());
+        let script = html
+            .assets()
+            .file(TIMEZONE_COOKIE_PATH)
+            .expect("timezone cookie script");
+        assert!(script.contains("location.protocol==='https:'"), "{script}");
+        assert!(script.contains("; Secure"), "{script}");
         let rendered = html.into_string();
         assert!(
             rendered.contains("data-kxed-tz-set-cookie=\"kxed_tz=Asia%2FShanghai"),

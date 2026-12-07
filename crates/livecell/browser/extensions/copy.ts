@@ -75,9 +75,48 @@ export function applyCopyFeedback(element: Element, ok: boolean) {
   feedbackTimers.set(element, timer)
 }
 
+function copyViaExecCommand(text: string): boolean {
+  const body = document.body
+  if (!body || typeof document.execCommand !== 'function') return false
+  const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const selection = document.getSelection?.() ?? null
+  const savedRanges: Range[] = []
+  if (selection) {
+    for (let i = 0; i < selection.rangeCount; i += 1) {
+      savedRanges.push(selection.getRangeAt(i))
+    }
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none;'
+  body.append(textarea)
+  try {
+    textarea.focus({ preventScroll: true })
+    textarea.select()
+    textarea.setSelectionRange(0, text.length)
+    return document.execCommand('copy') === true
+  } catch {
+    return false
+  } finally {
+    textarea.remove()
+    if (selection) {
+      selection.removeAllRanges()
+      for (const range of savedRanges) selection.addRange(range)
+    }
+    if (active && active.isConnected) active.focus({ preventScroll: true })
+  }
+}
+
+export function writeClipboardText(text: string): Promise<void> {
+  if (typeof navigator.clipboard?.writeText === 'function') {
+    return navigator.clipboard.writeText(text)
+  }
+  return copyViaExecCommand(text) ? Promise.resolve() : Promise.reject(new Error('Clipboard is unavailable'))
+}
+
 export function performCopy(element: Element, text: string) {
-  const written = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('Clipboard is unavailable'))
-  void written.then(
+  void writeClipboardText(text).then(
     () => applyCopyFeedback(element, true),
     (error) => {
       applyCopyFeedback(element, false)

@@ -23,6 +23,7 @@ pub(super) async fn login(
     words: Words,
     session: Session,
     headers: HeaderMap,
+    request_scheme: Option<axum::extract::Extension<kxed_core::RequestScheme>>,
     Query(back): Query<Back>,
 ) -> Result<Response, Failure> {
     let sso = accounts.effective_sso();
@@ -81,7 +82,7 @@ pub(super) async fn login(
                 None => Some(accounts.home(None)),
             },
         }
-        .map(|next| sso.expand_next(&next, &headers));
+        .map(|next| sso.expand_next(&next, &headers, request_scheme.map(|ext| ext.0)));
         if let Some(target) = sso.login_redirect_url(next_target.as_deref()) {
             return Ok(protected(Redirect::to(&target).into_response()));
         }

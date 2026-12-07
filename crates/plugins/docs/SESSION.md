@@ -209,7 +209,7 @@ backend = "cookie"
 | `session.cookie.path` | `/` | Cookie 绝对路径（最多 1024 字节） |
 | `session.cookie.same_site` | `strict` | `strict`、`lax` 或 `none`（选 `none` 时 `secure` 必须为 `true`） |
 | `session.cookie.partitioned` | `false` | 是否附加 CHIPS `Partitioned` 属性（为 `true` 时强制要求 `same_site = "none"` 且 `secure = true`） |
-| `session.cookie.secure` | `true` | 是否仅经 HTTPS 发送 Cookie |
+| `session.cookie.secure` | `true` | 是否仅经 HTTPS 发送 Cookie（未显式配置且 `app.url` 为 `http://` 时自动省略 `Secure`，`SameSite=None`/`partitioned`/`__Host-`/`__Secure-` 仍强制为 `true`） |
 | `session.cookie.http_only` | `true` | 是否禁止前端 JavaScript 读取 Cookie |
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`（仅传随机 ID）、`signed`（HMAC 签名）或 `private`（AEAD 加密） |
 | `session.cookie.protection.key` | `null` | 省略时自动从 `app.key` 派生；显式指定须为解码 >= 64 字节的标准 Base64 |

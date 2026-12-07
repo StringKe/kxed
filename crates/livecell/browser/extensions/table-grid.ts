@@ -1,4 +1,5 @@
 import { reportError } from '../client/errors'
+import { writeClipboardText } from './copy'
 import type { KxedPlugin } from './hooks'
 import { applyColumnWidth, buildLogicalGrid, measureAutoFitWidth, MIN_COL_WIDTH, restoreTableWidths, saveColumnWidth, updateSelectionStats } from './table-grid-helpers'
 
@@ -295,8 +296,7 @@ export const tableGridPlugin: KxedPlugin = {
         const text = (current.innerText ?? current.textContent ?? '').trim()
         if (!text) return
         event.preventDefault()
-        const written = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('Clipboard is unavailable'))
-        void written.then(
+        void writeClipboardText(text).then(
           () => {
             current.dispatchEvent(new CustomEvent('kxed:cell-copied', { bubbles: true, detail: { text } }))
           },

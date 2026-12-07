@@ -236,7 +236,7 @@ where
             .ok()
             .and_then(|ctx| super::app_config(&ctx).ok());
         let keys = config.as_ref().and_then(|config| config.keyring());
-        let secure = config.as_ref().is_none_or(|config| config.serves_https());
+        let secure = config.as_ref().is_none_or(|config| config.is_https());
         let prefix = config
             .as_ref()
             .and_then(|config| config.cookie_prefix())

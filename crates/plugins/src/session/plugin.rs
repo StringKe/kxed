@@ -32,8 +32,9 @@ fn resolve_effective_cookie(
     app: &AppConfig,
     overrides: &SessionOverrides,
 ) -> PluginResult<CookieSpec> {
-    let explicit_name = probe.configured("session.cookie.name")?;
-    let spec = overrides.apply_to_cookie(session.cookie.effective_spec(explicit_name, app));
+    let name = probe.configured("session.cookie.name")?;
+    let secure = probe.configured("session.cookie.secure")?;
+    let spec = overrides.apply_to_cookie(session.cookie.effective_spec(name, secure, app));
     spec.validate().map_err(PluginError::config)?;
     Ok(spec)
 }

@@ -132,8 +132,8 @@ impl AppConfig {
         self.key.is_some()
     }
 
-    /// 只有 `app.url` 写明 `http://` 时为 false，本地 http 开发的浏览器才收得下应用写的 cookie；与维护放行 cookie 同一口径。
-    pub(super) fn serves_https(&self) -> bool {
+    /// 只有 `app.url` 写明 `http://` 时为 false，本地/局域网明文 HTTP 开发的浏览器才收得下应用与插件写入的 Cookie；未配置或 `https://` 时恒为 true（fail-closed）。
+    pub fn is_https(&self) -> bool {
         !self.url().is_some_and(|url| url.starts_with("http://"))
     }
 

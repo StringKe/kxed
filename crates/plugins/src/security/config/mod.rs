@@ -96,7 +96,7 @@ impl ConfigSection for SecurityConfig {
                 "csp_preset": null,
                 "content_security_policy": null,
                 "x_content_type_options": "nosniff",
-                "referrer_policy": "no-referrer"
+                "referrer_policy": "same-origin"
             },
             "trusted_proxy": {
                 "policy": "unset",

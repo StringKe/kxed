@@ -146,3 +146,56 @@ async fn site_policy_override_inherits_or_replaces_derived_cookie_name() {
     assert_eq!(cookie_name_of(header), "tenant_sid");
     running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn session_cookie_secure_follows_http_app_url_unless_explicit_or_rfc_required() {
+    let mut http_app = PluginHarness::new()
+        .config_override("app.url", "http://192.168.1.10:3000")
+        .plugin(SessionPlugin::new())
+        .boot_http(Router::new().route("/", get(counter)), None)
+        .await
+        .unwrap();
+    let res = http_app
+        .http()
+        .unwrap()
+        .oneshot(request(None))
+        .await
+        .unwrap();
+    let header = res.headers()[SET_COOKIE].to_str().unwrap();
+    assert!(!header.contains("Secure"), "plain http app.url: {header}");
+    http_app.shutdown().await.unwrap();
+
+    let mut explicit = PluginHarness::new()
+        .config_override("app.url", "http://192.168.1.10:3000")
+        .config_override("session.cookie.secure", true)
+        .plugin(SessionPlugin::new())
+        .boot_http(Router::new().route("/", get(counter)), None)
+        .await
+        .unwrap();
+    let res = explicit
+        .http()
+        .unwrap()
+        .oneshot(request(None))
+        .await
+        .unwrap();
+    let header = res.headers()[SET_COOKIE].to_str().unwrap();
+    assert!(header.contains("Secure"), "explicit secure=true: {header}");
+    explicit.shutdown().await.unwrap();
+
+    let mut host_prefix = PluginHarness::new()
+        .config_override("app.url", "http://192.168.1.10:3000")
+        .config_override("session.cookie.name", "__Host-sid")
+        .plugin(SessionPlugin::new())
+        .boot_http(Router::new().route("/", get(counter)), None)
+        .await
+        .unwrap();
+    let res = host_prefix
+        .http()
+        .unwrap()
+        .oneshot(request(None))
+        .await
+        .unwrap();
+    let header = res.headers()[SET_COOKIE].to_str().unwrap();
+    assert!(header.contains("Secure"), "__Host- keeps Secure: {header}");
+    host_prefix.shutdown().await.unwrap();
+}
