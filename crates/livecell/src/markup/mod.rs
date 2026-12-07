@@ -23,11 +23,11 @@ macro_rules! html {
 macro_rules! __kxed_html_parts {
     ($output:ident, $assets:ident;) => {};
     ($output:ident, $assets:ident; @text $value:expr $(, $($rest:tt)*)?) => {{
-        $output.push_str(&$crate::escape_text(&$value.to_string()));
+        $crate::Html::__push_escaped_text(&mut $output, &($value));
         $crate::__kxed_html_parts!($output, $assets; $($($rest)*)?);
     }};
     ($output:ident, $assets:ident; @attr $value:expr $(, $($rest:tt)*)?) => {{
-        $output.push_str(&$crate::escape_attribute(&$value.to_string()));
+        $crate::Html::__push_escaped_attribute(&mut $output, &($value));
         $crate::__kxed_html_parts!($output, $assets; $($($rest)*)?);
     }};
     ($output:ident, $assets:ident; @html $value:expr $(, $($rest:tt)*)?) => {{

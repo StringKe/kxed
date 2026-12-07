@@ -102,13 +102,16 @@ pub(crate) fn find_mut<'a>(records: &'a mut [Record], key: &str) -> Option<&'a m
 /// 从根到目标节点（含）的一串 key，找不到时为空。
 pub(crate) fn lineage(records: &[Record], key: &str) -> Vec<String> {
     let mut path = Vec::new();
-    collect_lineage(records, key, &mut path);
-    path
+    if collect_lineage(records, key, &mut path) {
+        path.into_iter().map(str::to_owned).collect()
+    } else {
+        Vec::new()
+    }
 }
 
-fn collect_lineage(records: &[Record], key: &str, path: &mut Vec<String>) -> bool {
+fn collect_lineage<'a>(records: &'a [Record], key: &str, path: &mut Vec<&'a str>) -> bool {
     for record in records {
-        path.push(record.key().to_string());
+        path.push(record.key());
         if record.key() == key {
             return true;
         }

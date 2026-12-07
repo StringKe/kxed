@@ -1,6 +1,7 @@
 use super::names::validate_name;
-use crate::escape_attribute;
+use crate::html::push_escaped_attribute;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum AttributeValue {
@@ -220,22 +221,32 @@ impl HtmlAttributes {
 
     pub(crate) fn write(&self, output: &mut String) {
         write_text(output, "id", self.id.as_deref());
-        let classes = self.classes();
-        write_text(
-            output,
-            "class",
-            (!classes.is_empty()).then_some(classes.as_str()),
-        );
+        if !self.classes.is_empty() {
+            output.push_str(" class=\"");
+            for (index, class) in self.classes.iter().enumerate() {
+                if index > 0 {
+                    output.push(' ');
+                }
+                push_escaped_attribute(output, class);
+            }
+            output.push('"');
+        }
         write_text(output, "title", self.title.as_deref());
         write_text(output, "lang", self.lang.as_deref());
         write_text(output, "dir", self.dir.as_deref());
         write_boolean(output, "hidden", self.hidden);
         write_boolean(output, "autofocus", self.autofocus);
         write_boolean(output, "inert", self.inert);
-        let tabindex = self.tabindex.map(|value| value.to_string());
-        write_text(output, "tabindex", tabindex.as_deref());
-        let spellcheck = self.spellcheck.map(|value| value.to_string());
-        write_text(output, "spellcheck", spellcheck.as_deref());
+        if let Some(value) = self.tabindex {
+            let _ = write!(output, " tabindex=\"{value}\"");
+        }
+        if let Some(value) = self.spellcheck {
+            output.push_str(if value {
+                " spellcheck=\"true\""
+            } else {
+                " spellcheck=\"false\""
+            });
+        }
         write_text(output, "inputmode", self.inputmode.as_deref());
         write_text(output, "role", self.role.as_deref());
         for (name, value) in &self.extra {
@@ -262,7 +273,7 @@ fn write_text(output: &mut String, name: &str, value: Option<&str>) {
         output.push(' ');
         output.push_str(name);
         output.push_str("=\"");
-        output.push_str(&escape_attribute(value));
+        push_escaped_attribute(output, value);
         output.push('"');
     }
 }

@@ -66,12 +66,46 @@ impl Html {
     pub fn into_string(self) -> String {
         self.content
     }
+
+    #[doc(hidden)]
+    pub fn __push_escaped_text(output: &mut String, value: &(impl Display + ?Sized)) {
+        use std::fmt::Write;
+        struct Escaper<'a>(&'a mut String);
+        impl Write for Escaper<'_> {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                push_escaped_text(self.0, s);
+                Ok(())
+            }
+        }
+        let _ = write!(Escaper(output), "{value}");
+    }
+
+    #[doc(hidden)]
+    pub fn __push_escaped_attribute(output: &mut String, value: &(impl Display + ?Sized)) {
+        use std::fmt::Write;
+        struct Escaper<'a>(&'a mut String);
+        impl Write for Escaper<'_> {
+            fn write_str(&mut self, s: &str) -> std::fmt::Result {
+                push_escaped_attribute(self.0, s);
+                Ok(())
+            }
+        }
+        let _ = write!(Escaper(output), "{value}");
+    }
 }
 
 impl Display for Html {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.content)
     }
+}
+
+pub(crate) fn push_escaped_text(output: &mut String, value: &str) {
+    output.push_str(&kxed_utils::text::escape_html_text(value));
+}
+
+pub(crate) fn push_escaped_attribute(output: &mut String, value: &str) {
+    output.push_str(&kxed_utils::text::escape_html_attr(value));
 }
 
 pub fn escape_text(value: &str) -> String {

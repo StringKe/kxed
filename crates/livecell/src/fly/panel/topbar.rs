@@ -7,13 +7,7 @@ use crate::sdui::{
     Alert, Html, Link, MessageArg, RenderCtx, SchemaRender, TenantChoice, TenantSwitcher, UserMenu,
     Viewer, ViewerProfile, ViewerTenant,
 };
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
-
-const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
+use kxed_utils::codec::encode_url_component;
 
 /// 顶栏切换器最多列出的租户数，含当前租户；更多的租户经「查看全部」到账户页选择。
 /// `PanelAccess::profile` 只需给出当前租户与另外至多这么多个，多出的一个说明还有更多。
@@ -93,7 +87,7 @@ impl<'a> TopbarCtx<'a> {
             .clone()
             .or_else(|| self.viewer.subject().map(str::to_owned))
             .unwrap_or_default();
-        let back = utf8_percent_encode(self.return_to, QUERY_VALUE);
+        let back = encode_url_component(self.return_to);
         let stop = format!("{}?return_to={back}", links.stop_impersonating);
         let args = vec![("user", MessageArg::from(name))];
         let title = crate::fly::i18n::msg_with("fly-panel-impersonating", args);
@@ -110,7 +104,7 @@ impl AccountLinks {
         return_to: &str,
         api_tokens_url: Option<&str>,
     ) -> Vec<Html> {
-        let back = format!("return_to={}", utf8_percent_encode(return_to, QUERY_VALUE));
+        let back = format!("return_to={}", encode_url_component(return_to));
         let mut slots = Vec::new();
         let mut menu = UserMenu::from_profile(profile)
             .key("fly-account")
@@ -162,7 +156,7 @@ impl AccountLinks {
             .align_end()
             .external()
             .url_using(move |tenant| {
-                let tenant = utf8_percent_encode(tenant.id(), QUERY_VALUE);
+                let tenant = encode_url_component(tenant.id());
                 format!("{confirm}?tenant={tenant}&{back}")
             });
         if profile.menu_tenants.len() > MENU_TENANT_LIMIT {

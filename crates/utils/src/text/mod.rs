@@ -14,6 +14,8 @@ pub use escape::{
 };
 pub use mask::{mask_email, mask_phone, mask_token, mask_url_credentials};
 
+use std::net::Ipv6Addr;
+use std::str::FromStr;
 use unicode_normalization::UnicodeNormalization;
 
 /// 对文本执行 Unicode NFKC 兼容性规范化，消除全角字符与异形码位差异。
@@ -122,20 +124,13 @@ pub fn normalize_host(host: &str) -> Option<String> {
     }
     if let Some(rest) = trimmed.strip_prefix('[') {
         let (addr, tail) = rest.split_once(']')?;
-        if addr.is_empty()
-            || !addr
-                .bytes()
-                .all(|byte| byte.is_ascii_hexdigit() || byte == b':' || byte == b'.')
-        {
-            return None;
-        }
-        let addr_lower = addr.to_ascii_lowercase();
+        let parsed = Ipv6Addr::from_str(addr).ok()?;
         if tail.is_empty() {
-            return Some(format!("[{addr_lower}]"));
+            return Some(format!("[{parsed}]"));
         }
         let port = tail.strip_prefix(':')?;
         let port_num = port.parse::<u16>().ok()?;
-        return Some(format!("[{addr_lower}]:{port_num}"));
+        return Some(format!("[{parsed}]:{port_num}"));
     }
     let (name, port) = match trimmed.rsplit_once(':') {
         Some((left, right)) if !left.contains(':') => (left, Some(right.parse::<u16>().ok()?)),

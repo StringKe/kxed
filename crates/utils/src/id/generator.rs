@@ -134,8 +134,9 @@ impl SnowflakeGenerator {
         self.advance_state(now_offset, now_unix_ms)
     }
 
-    /// 生成下一个严格递增的 [`SnowflakeId`]，永不 panic 且绝不重复：
-    /// 若遇大幅时钟回拨，自动沿单调逻辑时钟继续推进兜底。
+    /// 生成下一个严格递增的 [`SnowflakeId`]，绝不重复：
+    /// 若遇大幅时钟回拨，自动沿单调逻辑时钟继续推进兜底；
+    /// 仅当 41 位时间戳与 12 位序列号空间 `(MAX_TIMESTAMP_OFFSET_MS, MAX_SEQUENCE)` 彻底耗尽时 panic，严禁回绕产生重复 ID。
     pub fn next_id(&self) -> SnowflakeId {
         match self.try_next_id() {
             Ok(id) => id,
@@ -287,6 +288,14 @@ impl SnowflakeGenerator {
     }
 
     fn advance_logical_fallback(&self) -> SnowflakeId {
+        self.try_advance_logical_fallback().unwrap_or_else(|err| {
+            panic!(
+                "snowflake logical clock exhausted at (MAX_TIMESTAMP_OFFSET_MS, MAX_SEQUENCE); refusing to wrap and emit duplicate ID: {err}"
+            )
+        })
+    }
+
+    fn try_advance_logical_fallback(&self) -> Result<SnowflakeId, IdError> {
         let mut state = self.state.load(Ordering::Acquire);
         loop {
             let (next_ts, next_seq) = if state == STATE_EMPTY {
@@ -295,11 +304,14 @@ impl SnowflakeGenerator {
                 let (last_ts, last_seq) = unpack_state(state);
                 if last_seq < MAX_SEQUENCE {
                     (last_ts, last_seq + 1)
+                } else if last_ts < MAX_TIMESTAMP_OFFSET_MS {
+                    (last_ts + 1, 0_u16)
                 } else {
-                    (
-                        last_ts.saturating_add(1).min(MAX_TIMESTAMP_OFFSET_MS),
-                        0_u16,
-                    )
+                    return Err(IdError::TimestampOutOfRange {
+                        timestamp_ms: self.epoch_ms.saturating_add(MAX_TIMESTAMP_OFFSET_MS),
+                        epoch_ms: self.epoch_ms,
+                        max_offset_ms: MAX_TIMESTAMP_OFFSET_MS,
+                    });
                 }
             };
             let packed = pack_state(next_ts, next_seq);
@@ -310,7 +322,11 @@ impl SnowflakeGenerator {
                 Ordering::Acquire,
             ) {
                 Ok(_) => {
-                    return SnowflakeId::from_parts_unchecked(next_ts, self.node_id, next_seq);
+                    return Ok(SnowflakeId::from_parts_unchecked(
+                        next_ts,
+                        self.node_id,
+                        next_seq,
+                    ));
                 }
                 Err(actual) => {
                     state = actual;

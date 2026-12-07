@@ -1,11 +1,12 @@
 //! 链式全协议 `UrlBuilder` 实现。
 
 use crate::url::encode::{
-    encode_path_segment, normalize_host, normalize_path_str, normalize_scheme, render_url,
+    normalize_host, normalize_path_str, normalize_scheme, push_path_segment, render_url,
     strip_control_chars,
 };
 use crate::url::parse::{parse_host_port, parse_url};
 use crate::url::{default_port_for_scheme, UrlError};
+use std::fmt::Write as _;
 
 /// 通用全协议 RFC 3986 URL 解析与链式构建器。
 /// 支持 `http`/`https`/`ws`/`wss`/`ftp`/`sftp`/`redis`/`postgres`/`mysql`/`file`、相对路径、IPv6 与 `{scheme}`/`{host}` 模板占位符；
@@ -151,11 +152,10 @@ impl UrlBuilder {
     /// 追加单个路径段：自动按 RFC 3986 转义段内 `/` 等特殊字符，并杜绝产生双斜杠 `//`。
     pub fn push_segment(mut self, segment: impl AsRef<str>) -> Self {
         let cleaned = strip_control_chars(segment.as_ref());
-        let encoded = encode_path_segment(&cleaned);
         if self.path.is_empty() || !self.path.ends_with('/') {
             self.path.push('/');
         }
-        self.path.push_str(&encoded);
+        push_path_segment(&mut self.path, &cleaned);
         self
     }
 
@@ -278,8 +278,7 @@ impl UrlBuilder {
         let mut out = format!("{scheme}://{host}");
         if let Some(port) = self.effective_port() {
             if default_port_for_scheme(scheme) != Some(port) {
-                out.push(':');
-                out.push_str(&port.to_string());
+                let _ = write!(out, ":{port}");
             }
         }
         Some(out)

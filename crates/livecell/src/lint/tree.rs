@@ -7,6 +7,7 @@ use html5ever::tokenizer::{
     Tokenizer, TokenizerOpts,
 };
 use std::cell::RefCell;
+use std::fmt::Write as _;
 use std::ops::Range;
 
 const VOID: [&str; 14] = [
@@ -202,12 +203,9 @@ impl TokenSink for Sink {
 fn render_snippet(tag: &str, attrs: &[(String, String)]) -> String {
     let mut out = format!("<{tag}");
     for (key, value) in attrs {
-        out.push_str(&format!(" {key}=\"{value}\""));
+        let _ = write!(out, " {key}=\"{value}\"");
         if out.len() > SNIPPET_BYTES {
-            let mut cut = SNIPPET_BYTES;
-            while !out.is_char_boundary(cut) {
-                cut -= 1;
-            }
+            let cut = kxed_utils::text::truncate_bytes(&out, SNIPPET_BYTES).len();
             out.truncate(cut);
             out.push_str("...");
             return out;

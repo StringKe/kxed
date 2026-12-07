@@ -1,4 +1,5 @@
-use crate::{elements::validate_name, escape_attribute, escape_text, Html, HtmlHtml};
+use crate::html::{push_escaped_attribute, push_escaped_text};
+use crate::{elements::validate_name, Html, HtmlHtml};
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
@@ -71,7 +72,7 @@ impl Document {
         let mut output = String::from("<!doctype html>");
         self.html.write_open(&mut output);
         output.push_str("<head><title>");
-        output.push_str(&escape_text(&self.title));
+        push_escaped_text(&mut output, &self.title);
         output.push_str("</title>");
         for tag in &self.head {
             tag.write(&mut output);
@@ -183,9 +184,9 @@ impl std::error::Error for DocumentError {}
 fn write_attributes(output: &mut String, attributes: &BTreeMap<String, String>) {
     for (name, value) in attributes {
         output.push(' ');
-        output.push_str(&escape_attribute(name));
+        push_escaped_attribute(output, name);
         output.push_str("=\"");
-        output.push_str(&escape_attribute(value));
+        push_escaped_attribute(output, value);
         output.push('"');
     }
 }

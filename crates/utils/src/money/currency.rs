@@ -79,9 +79,9 @@ impl Currency {
         lookup_meta(self.code()).is_some_and(|meta| !meta.symbol.is_empty())
     }
 
-    /// 按内置标准币种表查找（忽略前后空格与大小写）；未命中内置表返回 `UnknownCurrency`。
+    /// 按内置标准币种表查找（忽略前后空白与大小写）；未命中内置表返回 `UnknownCurrency`。
     pub fn from_code(code: &str) -> Result<Self, MoneyError> {
-        let trimmed = code.trim_matches(' ');
+        let trimmed = code.trim();
         let Some(candidate) = normalize_code(trimmed) else {
             return Err(MoneyError::UnknownCurrency {
                 code: trimmed.to_owned(),
@@ -103,9 +103,9 @@ impl Currency {
             .map(|meta| Self::from_static(meta.code))
     }
 
-    /// 构造合法自定义币种（忽略前后空格并转大写，严格校验 `[A-Z0-9]{2,8}`）；若命中内置表则自动具备标准元数据。
+    /// 构造合法自定义币种（忽略前后空白并转大写，严格校验 `[A-Z0-9]{2,8}`）；若命中内置表则自动具备标准元数据。
     pub fn custom(code: &str) -> Result<Self, MoneyError> {
-        let trimmed = code.trim_matches(' ');
+        let trimmed = code.trim();
         normalize_code(trimmed).ok_or_else(|| MoneyError::InvalidCurrencyCode {
             code: trimmed.to_owned(),
         })

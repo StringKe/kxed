@@ -51,16 +51,24 @@ impl std::error::Error for UrlError {}
 
 /// 返回常见网络与应用协议的默认端口（不区分大小写）。
 pub fn default_port_for_scheme(scheme: &str) -> Option<u16> {
-    match scheme.to_ascii_lowercase().as_str() {
-        "http" | "ws" => Some(80),
-        "https" | "wss" => Some(443),
-        "ftp" => Some(21),
-        "ftps" => Some(990),
-        "sftp" | "ssh" => Some(22),
-        "redis" | "rediss" => Some(6379),
-        "postgres" | "postgresql" => Some(5432),
-        "mysql" => Some(3306),
-        _ => None,
+    if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("ws") {
+        Some(80)
+    } else if scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("wss") {
+        Some(443)
+    } else if scheme.eq_ignore_ascii_case("ftp") {
+        Some(21)
+    } else if scheme.eq_ignore_ascii_case("ftps") {
+        Some(990)
+    } else if scheme.eq_ignore_ascii_case("sftp") || scheme.eq_ignore_ascii_case("ssh") {
+        Some(22)
+    } else if scheme.eq_ignore_ascii_case("redis") || scheme.eq_ignore_ascii_case("rediss") {
+        Some(6379)
+    } else if scheme.eq_ignore_ascii_case("postgres") || scheme.eq_ignore_ascii_case("postgresql") {
+        Some(5432)
+    } else if scheme.eq_ignore_ascii_case("mysql") {
+        Some(3306)
+    } else {
+        None
     }
 }
 

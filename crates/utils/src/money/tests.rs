@@ -143,6 +143,12 @@ fn custom_currency_retains_code_prefix_and_rejects_invalid_or_xss_codes() {
     let decoded: Money = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, Money::from_minor(500, pts));
 
+    let jpy_ws = Currency::custom("\tJPY\t").unwrap();
+    assert_eq!(jpy_ws, ccy("JPY"));
+    assert_eq!(jpy_ws.decimals(), 0);
+    assert_eq!(Currency::from_code("\t jpy \n"), Ok(ccy("JPY")));
+    assert_eq!(Currency::custom(" USD\r\n").unwrap(), ccy("USD"));
+
     // 传入内置标准码给 custom 时自动复用标准元数据
     let kwd = Currency::custom("kwd").unwrap();
     assert_eq!(kwd, ccy("KWD"));
@@ -156,7 +162,7 @@ fn custom_currency_retains_code_prefix_and_rejects_invalid_or_xss_codes() {
         "A",
         "ABCDEFGHI",
         "US D",
-        "USD\n",
+        "US\nD",
         "US\tD",
         "<script>",
         "USD<",

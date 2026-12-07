@@ -219,7 +219,8 @@ impl From<HtmlElement> for Html {
 }
 
 pub(crate) fn render_container(tag: &str, attributes: &HtmlAttributes, children: &[Html]) -> Html {
-    let mut output = String::new();
+    let children_len: usize = children.iter().map(|child| child.rendered().len()).sum();
+    let mut output = String::with_capacity(children_len + tag.len() * 2 + 5);
     let mut assets = crate::Assets::default();
     output.push('<');
     output.push_str(tag);

@@ -4,7 +4,7 @@ use crate::sdui::schema::ClosureCtx;
 use crate::sdui::value::cell_text;
 use crate::sdui::{Html, HtmlSpan, ToHtml};
 use kxed_utils::money::{
-    format_minor_grouped_i128, format_summary_i128, parse_minor_units_i128, Currency, Money,
+    format_minor_grouped_i128, format_summary_i128, parse_minor_units_i128, Currency,
 };
 use serde_json::Value;
 
@@ -169,15 +169,4 @@ fn render_money_span(minor: i128, text: &str, colored: bool, unknown_currency: b
         span = span.data("kxed-money-unknown-currency", "true");
     }
     span.to_html()
-}
-
-/// 由已知 `Money` 直接格式化并套用可选符号/代码策略（供测试与辅助调用）。
-#[allow(dead_code)]
-pub(crate) fn format_money(money: Money, show_code: bool, signed: bool) -> String {
-    match (show_code, signed) {
-        (true, true) => money.format_signed_with_code(),
-        (true, false) => money.format_with_code(),
-        (false, true) => money.format_signed(),
-        (false, false) => money.format_with_symbol(),
-    }
 }

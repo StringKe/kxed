@@ -15,6 +15,7 @@ pub use compression::{
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine;
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use std::borrow::Cow;
 use std::fmt;
 
 /// RFC 3986 非保留字符以外全部进行百分号编码。
@@ -191,10 +192,15 @@ pub fn decode_url_bytes(input: &str) -> Vec<u8> {
     percent_decode_str(input).collect()
 }
 
-fn strip_ascii_whitespace(input: &str) -> String {
-    input
-        .bytes()
-        .filter(|byte| !byte.is_ascii_whitespace())
-        .map(char::from)
-        .collect()
+fn strip_ascii_whitespace(input: &str) -> Cow<'_, str> {
+    if !input.bytes().any(|byte| byte.is_ascii_whitespace()) {
+        return Cow::Borrowed(input);
+    }
+    let mut cleaned = String::with_capacity(input.len());
+    for ch in input.chars() {
+        if !ch.is_ascii_whitespace() {
+            cleaned.push(ch);
+        }
+    }
+    Cow::Owned(cleaned)
 }

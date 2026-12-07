@@ -2,7 +2,7 @@
 
 use super::{hover_data, overlay_style, state_key, OverlayPlacement, ANCHORED_TRANSITION};
 use crate::sdui::schema::{Closure, ClosureCtx, IntoClosure, SchemaComponent, SchemaNode};
-use crate::sdui::{escape_attribute, Html, HtmlDiv, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlDiv, HtmlSpan, ToHtml};
 use std::time::Duration;
 
 /// 原生可聚焦的根元素。其他根元素只有调用 `focusable` 才补 `tabindex`，否则一个包着按钮的容器会在 Tab 序列里多出一站。
@@ -188,13 +188,23 @@ fn describe(target: Html, id: &str, focusable: bool) -> Html {
         }
         return span.child(target).to_html();
     };
-    let mut injected = format!(" aria-describedby=\"{}\"", escape_attribute(id));
-    if focusable && !FOCUSABLE_TAGS.contains(&tag.to_ascii_lowercase().as_str()) {
-        injected.push_str(" tabindex=\"0\"");
-    }
-    let mut output = String::with_capacity(markup.len() + injected.len());
+    let escaped_id = kxed_utils::text::escape_html_attr(id);
+    let needs_tabindex = focusable && !FOCUSABLE_TAGS.iter().any(|t| tag.eq_ignore_ascii_case(t));
+    let extra_len = " aria-describedby=\"\"".len()
+        + escaped_id.len()
+        + if needs_tabindex {
+            " tabindex=\"0\"".len()
+        } else {
+            0
+        };
+    let mut output = String::with_capacity(markup.len() + extra_len);
     output.push_str(&markup[..end]);
-    output.push_str(&injected);
+    output.push_str(" aria-describedby=\"");
+    output.push_str(&escaped_id);
+    output.push('"');
+    if needs_tabindex {
+        output.push_str(" tabindex=\"0\"");
+    }
     output.push_str(&markup[end..]);
     Html::dangerously_from_raw(output).with_assets(target.assets())
 }

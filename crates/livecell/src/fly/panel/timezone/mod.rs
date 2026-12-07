@@ -13,7 +13,7 @@ pub use config::TimezoneConfig;
 pub use switcher::{MemoryTimezoneStore, TimezoneStore, TimezoneSwitcher};
 
 use super::defaults::PanelDefaults;
-use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use kxed_utils::codec::{decode_url_component, encode_url_component};
 use std::cell::RefCell;
 use std::fmt;
 use std::future::Future;
@@ -27,12 +27,6 @@ pub const TIMEZONE_COOKIE_MAX_AGE: u64 = 60 * 60 * 24 * 365;
 
 /// 顶栏时区切换器触发的 Livecell 动作名。
 pub const ACTION_SET_TIMEZONE: &str = "$panel.set_timezone";
-
-const COOKIE_VALUE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
 
 tokio::task_local! {
     static TASK_TIMEZONE: ViewerTimezone;
@@ -104,8 +98,8 @@ impl ViewerTimezone {
                 continue;
             };
             if k.trim() == name {
-                let decoded = percent_decode_str(v.trim()).decode_utf8().ok()?;
-                return Self::new(decoded.as_ref()).ok();
+                let decoded = decode_url_component(v.trim()).ok()?;
+                return Self::new(decoded).ok();
             }
         }
         None
@@ -116,7 +110,7 @@ impl ViewerTimezone {
     }
 
     pub fn set_cookie_header_named(&self, name: &str) -> String {
-        let encoded = utf8_percent_encode(&self.iana, COOKIE_VALUE);
+        let encoded = encode_url_component(&self.iana);
         format!("{name}={encoded}; Path=/; Max-Age={TIMEZONE_COOKIE_MAX_AGE}; SameSite=Lax")
     }
 
@@ -160,4 +154,77 @@ pub(crate) fn scope_sync<R>(timezone: &ViewerTimezone, f: impl FnOnce() -> R) ->
         let _guard = Guard(prev);
         f()
     })
+}
+
+#[cfg(test)]
+mod roundtrip_proptest {
+    use super::ViewerTimezone;
+    use jiff::Timestamp;
+    use proptest::prelude::*;
+
+    const ZONES: &[&str] = &[
+        "UTC",
+        "Asia/Shanghai",
+        "Asia/Kolkata",
+        "Asia/Kathmandu",
+        "America/New_York",
+        "America/Los_Angeles",
+        "America/Sao_Paulo",
+        "America/Havana",
+        "Europe/London",
+        "Australia/Sydney",
+    ];
+
+    /// 已知 DST 春跳（Gap）与秋回（Fold）窗口：`(iana, date, hour)`。
+    const DST_WINDOWS: &[(&str, &str, u8)] = &[
+        ("America/New_York", "2026-03-08", 2),
+        ("America/New_York", "2026-11-01", 1),
+        ("Europe/London", "2026-03-29", 1),
+        ("Europe/London", "2026-10-25", 1),
+        ("Australia/Sydney", "2026-10-04", 2),
+        ("Australia/Sydney", "2026-04-05", 2),
+        ("America/Sao_Paulo", "2018-11-04", 0),
+        ("America/Havana", "2024-03-10", 0),
+        ("America/Havana", "2024-11-03", 0),
+    ];
+
+    proptest! {
+        #[test]
+        fn utc_local_utc_roundtrip_is_idempotent_across_timezones(
+            zone_idx in 0usize..ZONES.len(),
+            unix_secs in 1_577_836_800i64..1_924_992_000i64,
+        ) {
+            let tz = ViewerTimezone::new(ZONES[zone_idx]).unwrap();
+            let utc_iso = Timestamp::from_second(unix_secs).unwrap().to_string();
+            let local_1 = tz.utc_iso_to_local_datetime(&utc_iso, true).unwrap();
+            let utc_1 = tz.local_datetime_to_utc_iso(&local_1).unwrap();
+            let local_2 = tz.utc_iso_to_local_datetime(&utc_1, true).unwrap();
+            let utc_2 = tz.local_datetime_to_utc_iso(&local_2).unwrap();
+
+            // 经一次规范化（处理秋回歧义）后，后续本地<->UTC 往返严格幂等
+            prop_assert_eq!(local_1, local_2);
+            prop_assert_eq!(utc_1, utc_2);
+            // 传入已带 Z 的 UTC 时刻自身保持幂等
+            prop_assert_eq!(tz.local_datetime_to_utc_iso(&utc_iso).unwrap(), utc_iso);
+        }
+
+        #[test]
+        fn dst_gap_and_fold_local_to_utc_is_strictly_idempotent(
+            window_idx in 0usize..DST_WINDOWS.len(),
+            minute in 0u8..60u8,
+            second in 0u8..60u8,
+        ) {
+            let (iana, date, hour) = DST_WINDOWS[window_idx];
+            let tz = ViewerTimezone::new(iana).unwrap();
+            let raw_local = format!("{date}T{hour:02}:{minute:02}:{second:02}");
+
+            let utc_1 = tz.local_datetime_to_utc_iso(&raw_local).unwrap();
+            let normalized_local = tz.utc_iso_to_local_datetime(&utc_1, true).unwrap();
+            let utc_2 = tz.local_datetime_to_utc_iso(&normalized_local).unwrap();
+            let normalized_local_2 = tz.utc_iso_to_local_datetime(&utc_2, true).unwrap();
+
+            prop_assert_eq!(utc_1, utc_2);
+            prop_assert_eq!(normalized_local, normalized_local_2);
+        }
+    }
 }

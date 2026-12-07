@@ -16,7 +16,7 @@ pub fn to_camel_case(input: &str) -> String {
     let mut output = String::with_capacity(input.len());
     for (index, word) in words.iter().enumerate() {
         if index == 0 {
-            output.push_str(&word.to_ascii_lowercase());
+            push_ascii_lowercase(&mut output, word);
         } else {
             push_capitalized(&mut output, word);
         }
@@ -108,9 +108,15 @@ fn join_words(input: &str, separator: char) -> String {
         if index > 0 {
             output.push(separator);
         }
-        output.push_str(&word.to_ascii_lowercase());
+        push_ascii_lowercase(&mut output, word);
     }
     output
+}
+
+fn push_ascii_lowercase(output: &mut String, word: &str) {
+    for ch in word.chars() {
+        output.push(ch.to_ascii_lowercase());
+    }
 }
 
 fn push_capitalized(output: &mut String, word: &str) {

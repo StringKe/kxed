@@ -2,10 +2,12 @@
 
 use crate::url::builder::UrlBuilder;
 use crate::url::encode::{
-    contains_control_chars, decode_percent, is_valid_host, is_valid_ipv6_literal, is_valid_scheme,
-    normalize_host, normalize_scheme,
+    contains_control_chars, decode_percent, is_valid_host, is_valid_scheme, normalize_host,
+    normalize_scheme,
 };
 use crate::url::UrlError;
+use std::net::Ipv6Addr;
+use std::str::FromStr;
 
 pub(crate) fn parse_url(raw: &str) -> Result<UrlBuilder, UrlError> {
     if contains_control_chars(raw) {
@@ -136,13 +138,13 @@ pub(crate) fn parse_host_port(hostport: &str) -> Result<(String, Option<u16>), U
     }
 
     if let Some(rest) = hostport.strip_prefix('[') {
-        let Some((addr, tail)) = rest.split_once(']') else {
+        let Some((addr_str, tail)) = rest.split_once(']') else {
             return Err(UrlError::InvalidHost(hostport.to_owned()));
         };
-        if !is_valid_ipv6_literal(addr) {
+        let Ok(addr) = Ipv6Addr::from_str(addr_str) else {
             return Err(UrlError::InvalidHost(hostport.to_owned()));
-        }
-        let host = format!("[{}]", addr.to_ascii_lowercase());
+        };
+        let host = format!("[{addr}]");
         if tail.is_empty() {
             return Ok((host, None));
         }

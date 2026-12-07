@@ -4,6 +4,9 @@ use crate::url::UrlError;
 use percent_encoding::{
     percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS, NON_ALPHANUMERIC,
 };
+use std::fmt::Write as _;
+use std::net::Ipv6Addr;
+use std::str::FromStr;
 
 const USERINFO_SET: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'-')
@@ -79,11 +82,7 @@ pub(crate) fn normalize_scheme(scheme: &str) -> String {
 }
 
 pub(crate) fn is_valid_ipv6_literal(inner: &str) -> bool {
-    !inner.is_empty()
-        && inner.contains(':')
-        && inner
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.')
+    Ipv6Addr::from_str(inner).is_ok()
 }
 
 pub(crate) fn is_valid_host(host: &str) -> bool {
@@ -135,10 +134,15 @@ pub(crate) fn normalize_host(raw: &str) -> String {
         return String::new();
     }
     if let Some(inner) = cleaned.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        if let Ok(addr) = Ipv6Addr::from_str(inner) {
+            return format!("[{addr}]");
+        }
         return format!("[{}]", inner.to_ascii_lowercase());
     }
-    if !cleaned.contains('[') && !cleaned.contains(']') && is_valid_ipv6_literal(&cleaned) {
-        return format!("[{}]", cleaned.to_ascii_lowercase());
+    if !cleaned.contains('[') && !cleaned.contains(']') {
+        if let Ok(addr) = Ipv6Addr::from_str(&cleaned) {
+            return format!("[{addr}]");
+        }
     }
     let trimmed = cleaned.trim_end_matches('.');
     let mut out = String::with_capacity(trimmed.len());
@@ -160,20 +164,14 @@ pub(crate) fn normalize_host(raw: &str) -> String {
     out
 }
 
-pub(crate) fn encode_userinfo(input: &str) -> String {
-    utf8_percent_encode(input, USERINFO_SET).to_string()
+pub(crate) fn push_path_segment(out: &mut String, input: &str) {
+    push_percent_encoded(out, input, PATH_SEGMENT_SET);
 }
 
-pub(crate) fn encode_path_segment(input: &str) -> String {
-    utf8_percent_encode(input, PATH_SEGMENT_SET).to_string()
-}
-
-pub(crate) fn encode_query_component(input: &str) -> String {
-    utf8_percent_encode(input, QUERY_COMPONENT_SET).to_string()
-}
-
-pub(crate) fn encode_fragment(input: &str) -> String {
-    utf8_percent_encode(input, FRAGMENT_SET).to_string()
+fn push_percent_encoded(out: &mut String, input: &str, set: &'static AsciiSet) {
+    for chunk in utf8_percent_encode(input, set) {
+        out.push_str(chunk);
+    }
 }
 
 pub(crate) fn decode_percent(input: &str) -> Result<String, UrlError> {
@@ -226,7 +224,12 @@ pub(crate) fn normalize_path_str(path: &str) -> String {
     if leading_slash {
         normalized.push('/');
     }
-    normalized.push_str(&stack.join("/"));
+    for (idx, seg) in stack.iter().enumerate() {
+        if idx > 0 {
+            normalized.push('/');
+        }
+        normalized.push_str(seg);
+    }
     if trailing_slash && !normalized.ends_with('/') {
         normalized.push('/');
     }
@@ -251,14 +254,14 @@ pub(crate) fn render_url(builder: &crate::url::UrlBuilder, redact_password: bool
     if has_authority {
         if builder.has_credentials() {
             if let Some(user) = &builder.username {
-                out.push_str(&encode_userinfo(user));
+                push_percent_encoded(&mut out, user, USERINFO_SET);
             }
             if let Some(pass) = &builder.password {
                 out.push(':');
                 if redact_password {
                     out.push_str(REDACTED_PASSWORD);
                 } else {
-                    out.push_str(&encode_userinfo(pass));
+                    push_percent_encoded(&mut out, pass, USERINFO_SET);
                 }
             }
             out.push('@');
@@ -273,8 +276,7 @@ pub(crate) fn render_url(builder: &crate::url::UrlBuilder, redact_password: bool
                 .and_then(crate::url::default_port_for_scheme)
                 == Some(port);
             if !is_default {
-                out.push(':');
-                out.push_str(&port.to_string());
+                let _ = write!(out, ":{port}");
             }
         }
     }
@@ -292,15 +294,15 @@ pub(crate) fn render_url(builder: &crate::url::UrlBuilder, redact_password: bool
             if idx > 0 {
                 out.push('&');
             }
-            out.push_str(&encode_query_component(k));
+            push_percent_encoded(&mut out, k, QUERY_COMPONENT_SET);
             out.push('=');
-            out.push_str(&encode_query_component(v));
+            push_percent_encoded(&mut out, v, QUERY_COMPONENT_SET);
         }
     }
 
     if let Some(hash) = &builder.hash {
         out.push('#');
-        out.push_str(&encode_fragment(hash));
+        push_percent_encoded(&mut out, hash, FRAGMENT_SET);
     }
 
     out
