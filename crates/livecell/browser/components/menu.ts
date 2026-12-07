@@ -1,3 +1,4 @@
+import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import { menuItems } from '../extensions/menu'
 import { completedFor, finishLeaveIfStalled, focusWhenShown, type AlpineMagics, type Component } from './alpine'
 
@@ -9,6 +10,7 @@ export interface MenuOptions {
 interface MenuState {
   open: boolean
   init(): void
+  destroy(): void
   toggle(): void
   openAt(last: boolean): void
   close(): void
@@ -48,13 +50,27 @@ export function menu(options: MenuOptions = {}): Component<MenuState> {
   const trigger = options.trigger || 'trigger'
   const panel = options.panel || 'panel'
   let self: MenuState & AlpineMagics
+  let floating: FloatingHandle | null = null
   return {
     open: false,
     init() {
       self = this
       self.$watch('open', (value) => {
-        if (!value) finishLeaveIfStalled(self.$refs[panel])
+        const panelEl = self.$refs[panel]
+        if (value) {
+          floating?.stop(true)
+          floating = attachFloating(self.$refs[trigger] || self.$el, panelEl)
+          self.$nextTick(() => floating?.update())
+          return
+        }
+        floating?.stop()
+        floating = null
+        finishLeaveIfStalled(panelEl)
       })
+    },
+    destroy() {
+      floating?.stop(true)
+      floating = null
     },
     toggle() {
       if (self.open) self.open = false

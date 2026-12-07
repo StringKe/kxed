@@ -98,6 +98,11 @@
   transform-origin: top;
 }
 
+.kxed-motion-slide-enter[data-kxed-placement="top"],
+.kxed-motion-slide-leave[data-kxed-placement="top"] {
+  transform-origin: bottom;
+}
+
 .kxed-motion-slide-enter {
   animation: kxed-slide var(--kxed-duration-mid) var(--kxed-ease-out-quint) both;
 }

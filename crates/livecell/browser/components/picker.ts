@@ -1,3 +1,4 @@
+import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import { finishLeaveIfStalled, nextFrame, type AlpineMagics, type Component } from './alpine'
 
 export interface PickerOptions {
@@ -8,23 +9,18 @@ interface PickerState {
   open: boolean
   search: string
   init(): void
+  destroy(): void
   escape(event: KeyboardEvent): void
 }
 
 const POPUPS = '.kxed-picker-popup,.kxed-select-dropdown,.kxed-tree-select-panel,.kxed-calendar'
 const TRIGGERS = '.kxed-select-trigger,.kxed-tree-select-trigger,.kxed-date-trigger,.kxed-color-swatch-trigger,[role="combobox"]'
+const ANCHORS = '.kxed-input-wrap,.kxed-select-trigger,.kxed-tree-select-trigger,[role="combobox"],.kxed-input'
 
-function alignPopup(popup: HTMLElement) {
-  popup.removeAttribute('data-kxed-align')
-  const rect = popup.getBoundingClientRect()
-  const viewport = document.documentElement.clientWidth
-  if (rect.width <= 0) return
-  const rtl = typeof getComputedStyle === 'function' ? getComputedStyle(popup).direction === 'rtl' : typeof popup.closest === 'function' && popup.closest('[dir="rtl"]') !== null
-  if (rtl) {
-    if (rect.left < 8 && viewport - rect.right > -rect.left) popup.setAttribute('data-kxed-align', 'end')
-  } else if (rect.right > viewport - 8 && rect.left > viewport - rect.right) {
-    popup.setAttribute('data-kxed-align', 'end')
-  }
+function findAnchor(root: HTMLElement): HTMLElement {
+  const children = Array.from(root.children) as HTMLElement[]
+  const direct = children.find((child) => typeof child.matches === 'function' && child.matches(ANCHORS))
+  return direct || root.querySelector<HTMLElement>(ANCHORS) || root
 }
 
 function whenPopupShown(popup: HTMLElement | null, done: (element: HTMLElement) => void, frames = 4) {
@@ -35,6 +31,7 @@ function whenPopupShown(popup: HTMLElement | null, done: (element: HTMLElement) 
 
 export function picker(options: PickerOptions = {}): Component<PickerState> {
   let self: PickerState & AlpineMagics
+  let floating: FloatingHandle | null = null
   return {
     open: false,
     search: options.search ?? '',
@@ -44,11 +41,13 @@ export function picker(options: PickerOptions = {}): Component<PickerState> {
       self.$watch('open', (value) => {
         const popup = root.querySelector<HTMLElement>(POPUPS)
         if (value) {
+          floating?.stop(true)
+          floating = attachFloating(findAnchor(root), popup)
           const textInput = root.querySelector<HTMLElement>('.kxed-input-wrap > input.kxed-input')
           const fromTextInput = !!textInput && document.activeElement === textInput
           const enterPopup = (panel: HTMLElement) => {
             if (!self.open || panel.getClientRects().length === 0) return
-            alignPopup(panel)
+            floating?.update()
             const searchInput = panel.querySelector<HTMLInputElement>('.kxed-options-search')
             if (searchInput) return searchInput.focus()
             if (panel.classList.contains('kxed-select-dropdown')) {
@@ -73,7 +72,8 @@ export function picker(options: PickerOptions = {}): Component<PickerState> {
           })
           return
         }
-        popup?.removeAttribute('data-kxed-align')
+        floating?.stop()
+        floating = null
         for (const control of Array.from(root.querySelectorAll('[aria-activedescendant]'))) control.removeAttribute('aria-activedescendant')
         for (const item of Array.from(root.querySelectorAll('[data-kxed-active]'))) item.removeAttribute('data-kxed-active')
         const active = document.activeElement
@@ -82,6 +82,10 @@ export function picker(options: PickerOptions = {}): Component<PickerState> {
         }
         finishLeaveIfStalled(popup)
       })
+    },
+    destroy() {
+      floating?.stop(true)
+      floating = null
     },
     escape(event) {
       if (!self.open) return

@@ -61,9 +61,14 @@
   top: calc(100% + var(--kxed-space-1));
 }
 
-.kxed-menu-panel[data-placement^="top"] {
+.kxed-menu-panel[data-placement^="top"],
+.kxed-menu-panel[data-kxed-placement="top"] {
   bottom: calc(100% + var(--kxed-space-1));
   transform-origin: bottom;
+}
+
+.kxed-menu-panel[data-kxed-placement="bottom"] {
+  transform-origin: top;
 }
 
 .kxed-menu-panel[data-placement$="start"] {
@@ -74,19 +79,26 @@
   inset-inline-end: 0;
 }
 
-/* 与锚点浮层一致：支持 anchor positioning 时顶层面板在任何视口下都 fixed 并锚定 .kxed-menu，贴视口边时翻到触发器另一端或另一侧。子菜单贴父面板外侧；窄屏放不下外侧的子菜单，改以根面板为包含块盖在父面板上。 */
+/* 与锚点浮层一致：支持 anchor positioning 时顶层面板在任何视口下都 fixed 并锚定 .kxed-menu，贴视口边时翻到触发器另一端或另一侧。runtime floating 接管后交由视口坐标定位，不与 position-area 冲突。 */
 @supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
   .kxed-menu {
     anchor-name: --kxed-menu;
     anchor-scope: --kxed-menu;
   }
 
-  .kxed-menu-panel[data-placement] {
+  .kxed-menu-panel[data-placement]:not([data-kxed-floating="true"]) {
     position: fixed;
     position-anchor: --kxed-menu;
     inset: auto;
     margin-block: var(--kxed-space-1);
     position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+
+  .kxed-menu-panel[data-kxed-floating="true"] {
+    position-anchor: auto;
+    position-area: none;
+    position-try-fallbacks: none;
+    position-visibility: always;
   }
 
   .kxed-menu-panel[data-placement="bottom-start"] {

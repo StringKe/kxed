@@ -68,6 +68,10 @@
   inset-inline-end: 0;
 }
 
+.kxed-select-dropdown[data-kxed-placement="top"] {
+  transform-origin: bottom;
+}
+
 .kxed-select-panel .kxed-select-option {
   display: flex;
   align-items: center;
