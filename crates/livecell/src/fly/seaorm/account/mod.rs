@@ -99,6 +99,12 @@ impl SeaOrmAccountService {
         self
     }
 
+    /// 设置新密码最短字符数（缺省 [`MIN_PASSWORD_CHARS`]，即 12；传入 0 按 1 计）。
+    pub fn with_min_password_chars(mut self, min_chars: usize) -> Self {
+        self.passwords = self.passwords.with_min_chars(min_chars);
+        self
+    }
+
     async fn user(&self, id: i64) -> Result<tables::user::Model, AccountError> {
         tables::user::Entity::find_by_id(id)
             .one(&self.db)

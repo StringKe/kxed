@@ -38,6 +38,13 @@ impl PendingChallenge {
 }
 
 impl FlyAccounts {
+    /// 仅在合法的 `KXED_ENV=local` + debug 模式下返回预填凭据，其余情况恒为 `None`。
+    pub(in crate::livecell::fly) fn dev_login(&self) -> Option<super::super::FlyDevLoginConfig> {
+        self.installed()
+            .ok()
+            .and_then(|state| state.dev_login.clone())
+    }
+
     /// 凭证无关的后台会话签入：应用完成 OTP、邮件链接或 OIDC/SSO 验真后调用，自动完成会话轮换、`remember` 续期、安全戳绑定并清理 `intended` 回跳。
     pub async fn login_principal(
         &self,

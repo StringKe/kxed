@@ -175,6 +175,7 @@ fly-account-wrong-database = 操作未能完成，系统配置有误，请联系
 ## 账户页
 
 fly-account-sign-in = 登录
+fly-account-dev-login-banner = 本地开发模式：已自动预填默认登录凭据。
 fly-account-username = 用户名
 fly-account-password = 密码
 fly-account-password-show = 显示

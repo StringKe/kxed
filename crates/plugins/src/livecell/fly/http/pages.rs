@@ -94,7 +94,11 @@ pub(super) async fn login(
         Some(notice) => status::notice_page(&words, "fly-account-sign-in", notice),
         None => status::page(&words, "fly-account-sign-in", None),
     };
-    render(login_form(page, &accounts, &words, "", false), &session).await
+    render(
+        login_form(page, &accounts, &words, "", false, true),
+        &session,
+    )
+    .await
 }
 
 pub(super) async fn login_response(
@@ -106,7 +110,7 @@ pub(super) async fn login_response(
     error: Option<AccountError>,
 ) -> Result<Response, Failure> {
     let page = status::page(words, "fly-account-sign-in", error);
-    let page = login_form(page, accounts, words, username, remember);
+    let page = login_form(page, accounts, words, username, remember, false);
     response(page, session, error).await
 }
 
@@ -116,28 +120,50 @@ fn login_form(
     words: &Words,
     username: &str,
     remember: bool,
+    prefill: bool,
 ) -> AccountPage {
     let t = |key: &str| words.t(key);
     let page = match accounts.login_subheading() {
         Some(text) => page.subheading(words.resolve(text)),
         None => page,
     };
+    let dev_login = accounts.dev_login();
+    let page = if dev_login.is_some() {
+        let banner = kxed_livecell::sdui::Alert::warning(t("fly-account-dev-login-banner"))
+            .banner()
+            .render();
+        status::with(page, banner)
+    } else {
+        page
+    };
+    let prefill_username = if prefill && username.is_empty() {
+        dev_login
+            .as_ref()
+            .map(|dev| dev.username.as_str())
+            .unwrap_or(username)
+    } else {
+        username
+    };
+    let mut password_input = AccountInput::current_password("password", t("fly-account-password"))
+        .reveal_labels(
+            t("fly-account-password-show"),
+            t("fly-account-password-hide"),
+        )
+        .required();
+    if prefill {
+        if let Some(dev) = &dev_login {
+            password_input = password_input.prefilled_value(dev.password.as_str());
+        }
+    }
     let page = page.form(
         AccountForm::new(accounts.path("login"), t("fly-account-sign-in"))
             .primary()
             .input(
-                AccountInput::text("username", t("fly-account-username"), username)
+                AccountInput::text("username", t("fly-account-username"), prefill_username)
                     .autocomplete("username")
                     .required(),
             )
-            .input(
-                AccountInput::current_password("password", t("fly-account-password"))
-                    .reveal_labels(
-                        t("fly-account-password-show"),
-                        t("fly-account-password-hide"),
-                    )
-                    .required(),
-            )
+            .input(password_input)
             .input(AccountInput::checkbox(
                 "remember",
                 t("fly-account-remember"),

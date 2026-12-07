@@ -2,7 +2,6 @@
 //! 登录页之外的账户来源（初始化、从外部系统迁移、后台开户）都经管理面写入，密码哈希与密钥加密和登录路径用同一套实现。
 
 use super::limits::{self, MAX_SOURCE_FAILURES};
-use super::password::MIN_PASSWORD_CHARS;
 use super::tables::{login_limit, membership, recovery_code, tenant, user};
 use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
@@ -199,7 +198,7 @@ impl AccountAdmin for SeaOrmAccountService {
     }
 
     fn min_password_chars(&self) -> usize {
-        MIN_PASSWORD_CHARS
+        self.passwords.min_chars()
     }
 
     async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {

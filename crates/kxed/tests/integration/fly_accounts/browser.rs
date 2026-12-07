@@ -37,10 +37,34 @@ impl Browser {
         content_type: &str,
         body: &str,
     ) -> (u16, String, String) {
+        self.send_with_headers(
+            method,
+            path,
+            &self.address.to_string(),
+            &[],
+            content_type,
+            body,
+        )
+        .await
+    }
+
+    pub async fn send_with_headers(
+        &mut self,
+        method: &str,
+        path: &str,
+        host: &str,
+        extra_headers: &[(&str, &str)],
+        content_type: &str,
+        body: &str,
+    ) -> (u16, String, String) {
         let mut stream = tokio::net::TcpStream::connect(self.address).await.unwrap();
+        let mut extra = String::new();
+        for (name, value) in extra_headers {
+            extra.push_str(&format!("{name}: {value}\r\n"));
+        }
         let request = format!(
-            "{method} {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\nCookie: {}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\r\n{body}",
-            self.address, self.cookie(), body.len(),
+            "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nCookie: {}\r\n{extra}Content-Type: {content_type}\r\nContent-Length: {}\r\n\r\n{body}",
+            self.cookie(), body.len(),
         );
         // 服务端可能在请求体写完前就应答并关闭（413），写入失败时仍读取已到达的响应。
         let _ = stream.write_all(request.as_bytes()).await;
@@ -103,7 +127,7 @@ pub(super) fn attribute(html: &str, name: &str) -> String {
         .to_string()
 }
 
-fn csrf(html: &str) -> String {
+pub(super) fn csrf(html: &str) -> String {
     let input = html
         .split("<input")
         .filter_map(|part| part.split_once('>'))

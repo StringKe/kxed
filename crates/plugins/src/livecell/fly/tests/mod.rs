@@ -18,6 +18,7 @@ mod compliance_and_lifecycle;
 mod database;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod database_lifecycle;
+mod dev_login;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod export;
 mod external_auth;

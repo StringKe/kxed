@@ -67,6 +67,13 @@ impl PluginHarness {
         self
     }
 
+    pub fn environment(mut self, environment: impl Into<String>) -> Self {
+        self.config = self
+            .config
+            .and_then(|loader| loader.environment(environment));
+        self
+    }
+
     pub fn plugin<P>(mut self, plugin: P) -> Self
     where
         P: Plugin,

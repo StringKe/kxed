@@ -87,6 +87,11 @@ impl ProcessLocalProbe {
         self.config.config::<T>().map_err(PluginError::from)
     }
 
+    /// 当前进程选定的配置环境（`KXED_ENV`），例如 `local`、`test`、`production`。
+    pub fn environment(&self) -> &str {
+        self.config.environment()
+    }
+
     pub fn is_registered<P: Plugin>(&self) -> bool {
         self.plugins.contains(&PluginId::of::<P>())
     }

@@ -212,7 +212,7 @@ App::new()
 
 ### 网页端账户路由与会话流转
 
-所有账户路由均挂载在 `base` 前缀下，响应头固定带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`，POST 表单使用随机 session CSRF 令牌（敏感输入绝不写入 Livecell 快照）：
+所有账户路由均挂载在 `base` 前缀下，响应头固定带 `Cache-Control: no-store` 与 `Referrer-Policy: same-origin`（绝不向跨站泄露 referrer，同时保障局域网明文 HTTP 同源表单 POST 正常携带同源 `Origin`），POST 表单使用随机 session CSRF 令牌（敏感输入绝不写入 Livecell 快照）：
 
 | 相对路径 | 方法 | 职责与跳转规则 |
 | --- | --- | --- |
@@ -307,7 +307,7 @@ App::new()
 用户名与名称规整规则：
 
 - **统一规整**：`create_user`、`find_user_id`、`find_by_username` 与 `login` 均先对用户名做 NFKC 归一化、转小写并去首尾空白（如 `Alice`、全角 `Ａｌｉｃｅ` 与 ` alice ` 视为同一账户，重音字母如 `josé` 与 `jose` 保持区分；MySQL/TiDB 经迁移 `m20261015_000001_fly_usernames` 统一为 `utf8mb4_bin` 字节比较，PostgreSQL 前缀检索走 `idx_fly_users_username_bytes` 的 `COLLATE "C"` 索引）。若历史库存在规整冲突（如 `Alice` 与 `alice`），迁移会报错指出冲突行 ID，需用 `./app fly user show --id <ID>` 核对后删除或改名再跑 `migrate up`。
-- **字符与长度校验**：密码至少 `MIN_PASSWORD_CHARS`（12）个字符（不足返回 `PasswordRejected`）；用户名、显示名、租户名与角色名须非空、无首尾空白、`<= 80` 字符，且不含控制字符、双向控制符或 `Default_Ignorable_Code_Point`（如零宽空格与 emoji 变体选择符，违规返回 `InvalidName`）；租户 ID 还须满足路径段规则 `is_valid_tenant_id`（不含 `/`，不为 `.` 或 `..`）。
+- **字符与长度校验**：密码至少 `MIN_PASSWORD_CHARS`（默认 12，本地 `KXED_ENV=local` + debug 构建下可通过 `fly.accounts.min_password_chars` 调低至 ≥ 1；不足返回 `PasswordRejected`）；用户名、显示名、租户名与角色名须非空、无首尾空白、`<= 80` 字符，且不含控制字符、双向控制符或 `Default_Ignorable_Code_Point`（如零宽空格与 emoji 变体选择符，违规返回 `InvalidName`）；租户 ID 还须满足路径段规则 `is_valid_tenant_id`（不含 `/`，不为 `.` 或 `..`）。
 
 #### 管理面（`AccountAdmin` / `FlyAdmin`）与管理员守卫
 

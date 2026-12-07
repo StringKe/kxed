@@ -95,6 +95,12 @@ impl AccountInput {
         self
     }
 
+    /// 显式设置初始值（含密码框，用于本地开发登录页自动预填；未调用时密码框默认不输出 `value` 属性）。
+    pub fn prefilled_value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+
     fn kind(mut self, value: &'static str) -> Self {
         self.kind = value;
         self
@@ -122,7 +128,7 @@ impl AccountInput {
             if !self.value.is_empty() {
                 input = input.attr("checked", "");
             }
-        } else if self.kind != "password" {
+        } else if self.kind != "password" || !self.value.is_empty() {
             input = input.attr("value", self.value);
         }
         let helper_id = format!("{id}-helper");

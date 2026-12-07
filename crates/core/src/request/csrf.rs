@@ -197,4 +197,44 @@ mod tests {
         request.append(ORIGIN, HeaderValue::from_static("https://evil.example.com"));
         assert!(!accepts(&request, &Uri::from_static("/_rpc/x"), &[]));
     }
+
+    #[test]
+    fn lan_plain_http_same_origin_without_fetch_metadata_is_allowed_while_null_or_cross_site_is_refused(
+    ) {
+        let same_origin = headers(&[
+            (COOKIE, "kxed_session=abc"),
+            (HOST, "192.168.22.206:18000"),
+            (ORIGIN, "http://192.168.22.206:18000"),
+        ]);
+        assert!(super::accepts_with_scheme(
+            &same_origin,
+            &Uri::from_static("/account/login"),
+            &[],
+            Some(super::RequestScheme::Http)
+        ));
+
+        let null_origin = headers(&[
+            (COOKIE, "kxed_session=abc"),
+            (HOST, "192.168.22.206:18000"),
+            (ORIGIN, "null"),
+        ]);
+        assert!(!super::accepts_with_scheme(
+            &null_origin,
+            &Uri::from_static("/account/login"),
+            &[],
+            Some(super::RequestScheme::Http)
+        ));
+
+        let cross_site = headers(&[
+            (COOKIE, "kxed_session=abc"),
+            (HOST, "192.168.22.206:18000"),
+            (ORIGIN, "http://evil.example:18000"),
+        ]);
+        assert!(!super::accepts_with_scheme(
+            &cross_site,
+            &Uri::from_static("/account/login"),
+            &[],
+            Some(super::RequestScheme::Http)
+        ));
+    }
 }

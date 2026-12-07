@@ -17,6 +17,7 @@ pub(super) fn default_concurrency() -> usize {
 
 pub(super) struct Passwords {
     params: Params,
+    min_chars: usize,
     /// argon2 每次占几十 MiB 内存与一个阻塞线程，并发上限防止登录洪峰拖垮进程。
     permits: Arc<Semaphore>,
 }
@@ -26,6 +27,7 @@ impl Passwords {
     pub(super) fn new(params: Params, concurrency: usize) -> Self {
         Self {
             params,
+            min_chars: MIN_PASSWORD_CHARS,
             permits: Arc::new(Semaphore::new(concurrency.max(1))),
         }
     }
@@ -35,12 +37,24 @@ impl Passwords {
     }
 
     pub(super) fn with_concurrency(self, concurrency: usize) -> Self {
-        Self::new(self.params, concurrency)
+        Self {
+            permits: Arc::new(Semaphore::new(concurrency.max(1))),
+            ..self
+        }
+    }
+
+    pub(super) fn with_min_chars(mut self, min_chars: usize) -> Self {
+        self.min_chars = min_chars.max(1);
+        self
+    }
+
+    pub(super) fn min_chars(&self) -> usize {
+        self.min_chars
     }
 
     /// 长度不合要求的新密码按 `PasswordRejected` 拒绝，页面提示重新输入。
     pub(super) async fn hash(&self, password: &str) -> Result<String, AccountError> {
-        if password.chars().count() < MIN_PASSWORD_CHARS || password.len() > MAX_PASSWORD_BYTES {
+        if password.chars().count() < self.min_chars || password.len() > MAX_PASSWORD_BYTES {
             return Err(AccountError::PasswordRejected);
         }
         let (password, params) = (password.to_owned(), self.params.clone());

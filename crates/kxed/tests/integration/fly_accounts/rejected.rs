@@ -6,7 +6,7 @@ use kxed::plugins::session::SessionPlugin;
 use kxed::App;
 use std::sync::Arc;
 
-/// 提取器拒绝的账户表单仍是带恢复入口的账户失败页，带 no-store 与 no-referrer，状态码保留 413、415、422；
+/// 提取器拒绝的账户表单仍是带恢复入口的账户失败页，带 no-store 与 same-origin，状态码保留 413、415、422；
 /// 恢复入口重新打开提交表单的那一页，登录表单回登录页，其余回账户页。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn account_forms_rejected_by_the_extractor_still_get_the_protected_failure_page() {
@@ -66,7 +66,7 @@ async fn account_forms_rejected_by_the_extractor_still_get_the_protected_failure
             "{path}: {headers}"
         );
         assert!(
-            headers.contains("referrer-policy: no-referrer"),
+            headers.contains("referrer-policy: same-origin"),
             "{path}: {headers}"
         );
         assert!(

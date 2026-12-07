@@ -616,6 +616,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `fly.accounts.max_form_bytes` | `KXED__FLY__ACCOUNTS__MAX_FORM_BYTES` | `16384`，范围 `1024..=65536`；Fly 登录与账户表单请求体字节上限 |
 | `fly.accounts.max_credential_bytes` | `KXED__FLY__ACCOUNTS__MAX_CREDENTIAL_BYTES` | `1024`，范围 `64..=4096` 且不超过 `max_form_bytes / 10`；单个密码或用户名输入字节上限 |
 | `fly.accounts.tenancy` | `KXED__FLY__ACCOUNTS__TENANCY` | `"single"`；租户模式（`"single"` 或 `"multi"`）：默认单组织无租户感，隐藏顶栏租户切换器、个人账户页 Tenants 卡片、403 无权页切换租户按钮与多租户管理页，启动时自动确保默认组织存在并静默绑定；设为 `"multi"` 显式开启多租户 |
+| `fly.accounts.min_password_chars` | `KXED__FLY__ACCOUNTS__MIN_PASSWORD_CHARS` | 可选（默认 `12`，范围 `1..=256`）；Fly 账户开户、注册、改密与重置密码的最短字符数；低于 `12` 仅允许在 `KXED_ENV=local` 且 debug 构建中使用，非 `local` 环境或 release 构建在 `config check` 与启动期硬拦截报错 |
+| `fly.accounts.dev_login.username`、`fly.accounts.dev_login.password` | `KXED__FLY__ACCOUNTS__DEV_LOGIN__USERNAME`、`KXED__FLY__ACCOUNTS__DEV_LOGIN__PASSWORD` | 可选（默认关闭）；本地开发登录页自动预填凭据（`FlyDevLoginConfig`，`Debug` 脱敏 `[REDACTED]` 且 `password` 登记为 `secret_keys`）；仅允许在 `KXED_ENV=local` 且 debug 构建中启用，打开 `/account/login` 时自动预填用户名与密码并在表单上方显示本地开发警告提示条，非 `local` 或 release 构建硬拦截报错 |
 | `livecell.content_security_policy` | `KXED__LIVECELL__CONTENT_SECURITY_POLICY` | `REQUIRED_CSP`；Livecell 页面的默认安全头，禁止放开内联脚本或缺少 `base-uri` / `frame-ancestors` |
 | `livecell.assets.local_dir` | `KXED__LIVECELL__ASSETS__LOCAL_DIR` | 空串（使用内置前端资源）；指定本地目录覆盖前端资源时目录必须存在且为 UTF-8，多节点部署时目录内容须保持一致 |
 | `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串（不导出）；指定已存在目录后，启动时自动导出带内容哈希前缀的静态资源供 CDN 托管 |

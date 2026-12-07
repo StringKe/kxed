@@ -1,6 +1,8 @@
 mod browser;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
 mod database;
+#[cfg(feature = "security")]
+mod lan_http;
 #[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
 mod queue_admin;
 mod rejected;

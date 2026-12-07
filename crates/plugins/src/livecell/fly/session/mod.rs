@@ -36,6 +36,7 @@ pub(in crate::livecell::fly) const SSO_NEXT_KEY: &str = "fly.sso.next";
 pub(in crate::livecell::fly) struct Installed {
     pub auth: Arc<AuthSessions>,
     pub config: Arc<FlyAccountConfig>,
+    pub dev_login: Option<super::FlyDevLoginConfig>,
     pub fly_config: Arc<FlyConfig>,
     pub tenancy: Tenancy,
     pub sso: FlySsoConfig,

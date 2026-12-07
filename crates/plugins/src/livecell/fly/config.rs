@@ -1,3 +1,4 @@
+use super::dev_login::{validate_min_password_chars, FlyDevLoginConfig};
 use super::sso::FlySsoConfig;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
@@ -62,6 +63,12 @@ pub struct FlyAccountConfig {
     /// 跨应用统一登录态（SSO）配置段 `[fly.accounts.sso]`。
     #[serde(default)]
     pub sso: FlySsoConfig,
+    /// 最短密码字符数（缺省沿用安全基线 12）；低于 12 仅允许在 `KXED_ENV=local` 且 debug 构建中使用，下限为 1。
+    #[serde(default)]
+    pub min_password_chars: Option<usize>,
+    /// 本地开发登录页自动预填配置 `[fly.accounts.dev_login]`，仅允许在 `KXED_ENV=local` 且 debug 构建中启用。
+    #[serde(default)]
+    pub dev_login: Option<FlyDevLoginConfig>,
 }
 
 #[cfg(not(feature = "livecell-fly-seaorm"))]
@@ -72,7 +79,8 @@ kxed_core::config_section!(
         "totp_key",
         "previous_totp_keys",
         "sso.shared_key",
-        "sso.cookie_key"
+        "sso.cookie_key",
+        "dev_login.password"
     ]
 );
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -86,7 +94,8 @@ kxed_core::config_section!(
         "totp_key",
         "previous_totp_keys",
         "sso.shared_key",
-        "sso.cookie_key"
+        "sso.cookie_key",
+        "dev_login.password"
     ]
 );
 
@@ -163,6 +172,10 @@ impl ConfigSection for FlyAccountConfig {
             ));
         }
         self.sso.validate()?;
+        validate_min_password_chars(self.min_password_chars)?;
+        if let Some(dev_login) = &self.dev_login {
+            dev_login.validate()?;
+        }
         Ok(())
     }
 }
@@ -174,13 +187,13 @@ fn is_totp_key(key: &str) -> bool {
     key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
-/// Fly 账户总是走 session 认证，AuthPlugin 的 cookie 约束对任何 FlyAccountPlugin 都成立；只按类型声明时预检据此判定，报文与 AuthPlugin 启动时的相同。
-pub(crate) fn check_session_cookie(probe: &ProcessLocalProbe) -> PluginResult {
+/// Fly 账户总是走 session 认证，AuthPlugin 的 cookie 约束对任何 FlyAccountPlugin 都成立；同时在预检阶段拦截非 local 或 release 构建下的开发模式配置。
+pub(crate) fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
     let session = probe.config::<crate::session::SessionConfig>()?;
     if !session.cookie.http_only || session.cookie.path != "/" {
         return Err("authentication requires an HTTP-only session cookie with path=/".into());
     }
-    Ok(())
+    super::dev_login::check_probe(probe)
 }
 
 fn invalid(message: &str) -> ConfigError {

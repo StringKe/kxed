@@ -46,8 +46,9 @@ pub use kxed_plugins::livecell::{
 pub use kxed_plugins::livecell::{
     CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource, FlyAccountConfig,
     FlyAccountPlugin, FlyAccountResourceError, FlyAccounts, FlyActor, FlyAdmin, FlyConfig,
-    FlyRecordAudit, FlySsoConfig, FlyStatelessSpokePlugin, FlyTwoFactor, RequireTotpPolicy,
-    SsoRevocationCheck, SsoStrictOriginCheck, StatelessSsoClaims, Tenancy, USERNAME_TAKEN_CODE,
+    FlyDevLoginConfig, FlyRecordAudit, FlySsoConfig, FlyStatelessSpokePlugin, FlyTwoFactor,
+    RequireTotpPolicy, SsoRevocationCheck, SsoStrictOriginCheck, StatelessSsoClaims, Tenancy,
+    USERNAME_TAKEN_CODE,
 };
 #[cfg(feature = "livecell-fly-seaorm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]

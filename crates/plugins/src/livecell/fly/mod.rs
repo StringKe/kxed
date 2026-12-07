@@ -14,6 +14,7 @@ mod config;
 mod database;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod database_session;
+mod dev_login;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod export;
 mod grants;
@@ -54,6 +55,7 @@ pub use call_failure::into_resource_error;
 pub use config::{FlyAccountConfig, FlyConfig, RequireTotpPolicy};
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use database::FlyDatabaseAccountPlugin;
+pub use dev_login::FlyDevLoginConfig;
 /// `LivecellPlugin` 在 build 期按生效的 Layout 算出的 head 元素，导入页与账户中心页面据此加载 runtime 与 Alpine。
 pub(crate) struct LayoutHead(pub(crate) Vec<kxed_livecell::HeadTag>);
 pub use kxed_livecell::fly::account::Tenancy;
@@ -133,50 +135,44 @@ impl FlyAccountPlugin {
         FlyDatabaseAccountPlugin::new(Self::new(accounts), false)
     }
 
+    fn map_accounts(mut self, f: impl FnOnce(FlyAccounts) -> FlyAccounts) -> Self {
+        let accounts = Arc::make_mut(&mut self.accounts);
+        *accounts = f(accounts.clone());
+        self
+    }
+
     /// 打开 `{base}/register` 自助注册页，缺省关闭（没有这条路由）：用户名、密码与确认密码，提交经 [`FlyAccounts::register`] 占登录同一份来源额度、开户并登录，新账户不加入任何租户。
     /// 开户经 `AccountService::register`，没有覆写它的 service 上注册一律 403 `fly_account_denied`。
-    pub fn with_registration(mut self) -> Self {
-        let accounts = Arc::make_mut(&mut self.accounts);
-        *accounts = accounts.clone().open_registration();
-        self
+    pub fn with_registration(self) -> Self {
+        self.map_accounts(FlyAccounts::open_registration)
     }
 
     /// 启用账户中心 `{base}/tokens` 个人 API Token 自助管理页与服务端能力目录白名单，默认关闭。
     pub fn with_api_tokens(
-        mut self,
+        self,
         abilities: impl IntoIterator<Item = kxed_livecell::fly::account::AbilityOption>,
     ) -> Self {
-        let accounts = Arc::make_mut(&mut self.accounts);
-        *accounts = accounts.clone().with_api_tokens(abilities);
-        self
+        self.map_accounts(|a| a.with_api_tokens(abilities))
     }
 
     /// 登录页标题下的一段说明，例如演示账号或「忘记密码请联系管理员」；`Text::msg` 按登录页协商出的语言取应用目录。
-    pub fn with_login_subheading(mut self, text: impl Into<kxed_livecell::Text>) -> Self {
-        let accounts = Arc::make_mut(&mut self.accounts);
-        *accounts = accounts.clone().with_login_subheading(text.into());
-        self
+    pub fn with_login_subheading(self, text: impl Into<kxed_livecell::Text>) -> Self {
+        self.map_accounts(|a| a.with_login_subheading(text.into()))
     }
 
     /// 账户页与登录页的品牌标识：账户页写在顶栏左侧，登录页写在面板顶部。应用的品牌位用的什么，这里给同一份。
-    pub fn with_account_brand(mut self, brand: kxed_livecell::Html) -> Self {
-        let accounts = Arc::make_mut(&mut self.accounts);
-        *accounts = accounts.clone().with_account_brand(brand);
-        self
+    pub fn with_account_brand(self, brand: kxed_livecell::Html) -> Self {
+        self.map_accounts(|a| a.with_account_brand(brand))
     }
 
     /// 显式设置租户模式（覆盖 TOML `[fly.accounts].tenancy`，默认 `Tenancy::Single`）。
-    pub fn with_tenancy(mut self, tenancy: Tenancy) -> Self {
-        let accounts = Arc::make_mut(&mut self.accounts);
-        *accounts = accounts.clone().with_tenancy(tenancy);
-        self
+    pub fn with_tenancy(self, tenancy: Tenancy) -> Self {
+        self.map_accounts(|a| a.with_tenancy(tenancy))
     }
 
     /// 启用外部登录模式：校验 `login_url` 为合法站内路径，不挂载内置用户名+密码表单路由，未登录拦截与登出重定向到 `login_url`。
-    pub fn with_external_login(mut self, login_url: impl Into<String>) -> Self {
-        let accounts = Arc::make_mut(&mut self.accounts);
-        *accounts = accounts.clone().with_external_login(login_url);
-        self
+    pub fn with_external_login(self, login_url: impl Into<String>) -> Self {
+        self.map_accounts(|a| a.with_external_login(login_url))
     }
 
     /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。
@@ -218,7 +214,7 @@ impl Plugin for FlyAccountPlugin {
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
-        config::check_session_cookie(probe)
+        config::check_type_config(probe)
     }
 
     /// `with_roles` 与 `with_operators` 的核对不读配置，与 start 同一个判定，`config check` 不必执行 `with_panels` 回调就能报出。
@@ -238,6 +234,7 @@ impl Plugin for FlyAccountPlugin {
             .check_registration()
             .map_err(PluginError::config)?;
         let config = context.config::<FlyAccountConfig>()?;
+        let dev_login = dev_login::check_run(&context, &config)?;
         let fly_config = context.config::<FlyConfig>()?;
         let guards = context.require_state::<AuthGuards>()?;
         let guard = self
@@ -260,7 +257,6 @@ impl Plugin for FlyAccountPlugin {
         sso.validate().map_err(PluginError::config)?;
         let csp = sso_csp::csp_layer(&livecell, &sso)?;
         let form_action_origins = sso.form_action_origins();
-        // runtime 在 LivecellPlugin 的 build 里装进 app state，全部 build 先于任何 start。
         let runtime = context
             .app_state()
             .get::<crate::livecell::LivecellRuntime>();
@@ -280,6 +276,7 @@ impl Plugin for FlyAccountPlugin {
             auth: sessions,
             tenancy: self.accounts.resolve_tenancy(config.tenancy),
             config: config.clone(),
+            dev_login,
             fly_config,
             sso,
             stateless_sso,

@@ -187,6 +187,7 @@ fly-account-wrong-database = सिस्टम कॉन्फ़िगरे�
 ## खाता पेज
 
 fly-account-sign-in = साइन इन करें
+fly-account-dev-login-banner = स्थानीय विकास मोड: डिफ़ॉल्ट लॉगिन क्रेडेंशियल पहले से भरे हुए हैं।
 fly-account-username = उपयोगकर्ता नाम
 fly-account-password = पासवर्ड
 fly-account-password-show = दिखाएं

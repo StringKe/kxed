@@ -138,15 +138,19 @@ fn expanded(key: [u8; 32]) -> PluginResult<AppKey> {
 /// 连接只在 `SeaOrmPlugin` start 之后存在，所以 service 在这里才构造；JSON 两步登录的 `FlyTwoFactor` 每次从账户句柄取它，argon2 的并发名额（缺省至多 8）对网页登录与 JSON 登录合计。
 pub(super) async fn install_service(accounts: &FlyAccounts, context: &PluginRun) -> PluginResult {
     let config = context.config::<FlyAccountConfig>()?;
+    super::dev_login::check_run(context, &config)?;
     let vault = totp_vault(&config, &*context.config::<AppConfig>()?)?;
     let connection = context.require_state::<DatabaseConnection>()?;
-    let service = SeaOrmAccountService::new((*connection).clone(), vault, config.totp_issuer.clone())
+    let mut service = SeaOrmAccountService::new((*connection).clone(), vault, config.totp_issuer.clone())
         .await
         .map_err(|error| match error {
             AccountError::Unavailable => PluginError::message("Fly account service: the account table database could not be read; the warn log names the cause"),
             error => PluginError::config(format!("Fly account service: {error}")),
         })?
         .with_force_password_change_on_reset(config.force_password_change_on_reset);
+    if let Some(min_chars) = config.min_password_chars {
+        service = service.with_min_password_chars(min_chars);
+    }
     accounts
         .provide_service(service)
         .map_err(PluginError::config)

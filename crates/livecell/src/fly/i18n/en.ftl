@@ -187,6 +187,7 @@ fly-account-wrong-database = The operation could not be completed because of a s
 ## Account pages
 
 fly-account-sign-in = Sign in
+fly-account-dev-login-banner = Local development mode: default credentials have been prefilled.
 fly-account-username = Username
 fly-account-password = Password
 fly-account-password-show = Show
