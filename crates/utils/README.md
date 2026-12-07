@@ -38,6 +38,7 @@ assert_eq!(utc_day_range_secs(86_400 + 123), (86_400, 172_800));
 | `retry` | 默认 | 指数退避 + Full / Equal Jitter 纯函数计算、令牌桶纯状态机、错误可重试分类 trait |
 | `net` | 默认 | IPv4 / IPv6 CIDR 匹配、`is_private_ip`、`is_loopback_or_link_local`、`is_public_unicast` 与来源前缀聚合 |
 | `redact` | 默认 | 结构化 JSON 路径脱敏器与有界日志摘要裁剪 |
+| `url` | 默认 | 全协议 RFC 3986 URL 解析与链式构建工具（`UrlBuilder`、`UrlError`、`default_port_for_scheme`，另经 `kxed::url::*` 顶层导出）：支持 `http`/`https`/`ws`/`wss`/`ftp`/`ftps`/`sftp`/`ssh`/`redis`/`rediss`/`postgres`/`mysql`/`file`、相对路径、IPv6 与 `{scheme}`/`{host}` 模板展开，内置密码脱敏（`Debug` / `to_redacted_string`）、默认端口省略、RFC 3986 精确百分号编解码与 CRLF 控制字符拦截 |
 
 ## 统一 64 位时间有序数字 ID（`SnowflakeId`）
 

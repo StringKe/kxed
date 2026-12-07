@@ -13,3 +13,4 @@ pub mod redact;
 pub mod retry;
 pub mod text;
 pub mod time;
+pub mod url;
