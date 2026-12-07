@@ -90,10 +90,13 @@ fn process_local_acknowledgement_lives_only_under_fabric() {
 }
 
 /// 显式 `tasks.storage.url` 优先，其次是 SQL 业务库，都没有时才是缺省文件；内存库不算业务库。
-#[cfg(any(
-    feature = "seaorm-sqlite",
-    feature = "seaorm-postgres",
-    feature = "seaorm-mysql"
+#[cfg(all(
+    feature = "task-sql",
+    any(
+        feature = "seaorm-sqlite",
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql"
+    )
 ))]
 #[test]
 fn task_storage_follows_the_business_database_unless_it_is_set() {
@@ -211,5 +214,173 @@ fn storage_namespace_follows_app_slug_unless_explicitly_configured() {
             .effective_namespace(&explicit_repo)
             .unwrap(),
         "custom_ns"
+    );
+}
+
+#[test]
+fn redis_backend_reuses_redis_url_prefers_explicit_url_and_errors_when_both_missing() {
+    for backend in ["redis", "valkey"] {
+        // 1. 仅配 redis.url + tasks.storage.backend = "redis"/"valkey"，自动复用 redis.url（即使编入了 task-sqlite 默认文件）
+        let reused_repo = ConfigLoader::testing()
+            .with_override("tasks.storage.backend", backend)
+            .unwrap()
+            .with_override("redis.url", "redis://127.0.0.1:6379/2")
+            .unwrap()
+            .load()
+            .unwrap();
+        let reused = RuntimeConfig::from_repository(reused_repo);
+        #[cfg(feature = "task-redis")]
+        {
+            use kxed_core::ExposeSecret as _;
+            let parts = reused.unwrap().into_parts();
+            match parts.task_storage {
+                crate::runtime::TaskStorageBackend::Redis(config) => {
+                    assert_eq!(config.url.expose_secret(), "redis://127.0.0.1:6379/2");
+                }
+                _ => panic!("expected Redis task storage when tasks.storage.backend = {backend}"),
+            }
+        }
+        #[cfg(not(feature = "task-redis"))]
+        {
+            let error = reused.err().unwrap().to_string();
+            assert!(error.contains("task-redis"), "{error}");
+        }
+
+        // 2. tasks.storage.url 为空串时同样回退复用 redis.url
+        let empty_url_repo = ConfigLoader::testing()
+            .with_override("tasks.storage.backend", backend)
+            .unwrap()
+            .with_override("tasks.storage.url", "")
+            .unwrap()
+            .with_override("redis.url", "valkey://127.0.0.1:6379/3")
+            .unwrap()
+            .load()
+            .unwrap();
+        let empty_url_result = RuntimeConfig::from_repository(empty_url_repo);
+        #[cfg(feature = "task-redis")]
+        {
+            use kxed_core::ExposeSecret as _;
+            let parts = empty_url_result.unwrap().into_parts();
+            match parts.task_storage {
+                crate::runtime::TaskStorageBackend::Redis(config) => {
+                    assert_eq!(config.url.expose_secret(), "valkey://127.0.0.1:6379/3");
+                }
+                _ => panic!("expected Redis task storage when tasks.storage.url is empty"),
+            }
+        }
+        #[cfg(not(feature = "task-redis"))]
+        {
+            assert!(empty_url_result
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("task-redis"));
+        }
+
+        // 3. 显式 tasks.storage.url 优先于 redis.url（支持独立 Redis 实例）
+        let explicit_repo = ConfigLoader::testing()
+            .with_override("tasks.storage.backend", backend)
+            .unwrap()
+            .with_override("redis.url", "redis://127.0.0.1:6379/0")
+            .unwrap()
+            .with_override("tasks.storage.url", "redis://127.0.0.1:6380/9")
+            .unwrap()
+            .load()
+            .unwrap();
+        let explicit_result = RuntimeConfig::from_repository(explicit_repo);
+        #[cfg(feature = "task-redis")]
+        {
+            use kxed_core::ExposeSecret as _;
+            let parts = explicit_result.unwrap().into_parts();
+            match parts.task_storage {
+                crate::runtime::TaskStorageBackend::Redis(config) => {
+                    assert_eq!(config.url.expose_secret(), "redis://127.0.0.1:6380/9");
+                }
+                _ => panic!("expected explicit tasks.storage.url to take priority"),
+            }
+        }
+        #[cfg(not(feature = "task-redis"))]
+        {
+            assert!(explicit_result
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("task-redis"));
+        }
+
+        // 4. 两者均未配置（或为空）时报清晰校验错误
+        let missing_repo = ConfigLoader::testing()
+            .with_override("tasks.storage.backend", backend)
+            .unwrap()
+            .load()
+            .unwrap();
+        let missing_error = RuntimeConfig::from_repository(missing_repo)
+            .err()
+            .expect("missing both tasks.storage.url and redis.url must fail")
+            .to_string();
+        #[cfg(feature = "task-redis")]
+        {
+            assert!(
+                missing_error.contains("tasks.storage.url"),
+                "{missing_error}"
+            );
+            assert!(missing_error.contains("redis.url"), "{missing_error}");
+        }
+        #[cfg(not(feature = "task-redis"))]
+        {
+            assert!(missing_error.contains("task-redis"), "{missing_error}");
+        }
+    }
+
+    // 5. backend = "redis" 但显式 URL 是非 Redis 协议时拒绝
+    let mismatch_repo = ConfigLoader::testing()
+        .with_override("tasks.storage.backend", "redis")
+        .unwrap()
+        .with_override("tasks.storage.url", "sqlite://tasks.sqlite?mode=rwc")
+        .unwrap()
+        .load()
+        .unwrap();
+    let mismatch_error = RuntimeConfig::from_repository(mismatch_repo)
+        .err()
+        .expect("non-redis storage.url with backend = redis must fail")
+        .to_string();
+    assert!(
+        mismatch_error.contains("storage.backend"),
+        "{mismatch_error}"
+    );
+}
+
+#[cfg(all(feature = "redis", feature = "task-redis"))]
+#[test]
+fn check_config_accepts_redis_task_backend_reusing_redis_plugin_and_rejects_missing_url() {
+    let valid_loader = ConfigLoader::testing()
+        .with_override("tasks.storage.backend", "redis")
+        .unwrap()
+        .with_override("redis.url", "redis://127.0.0.1:6379/0")
+        .unwrap();
+    let valid_report = crate::App::new()
+        .plugin(crate::plugins::redis::RedisPlugin::new())
+        .config(valid_loader)
+        .check_config();
+    assert!(
+        valid_report.errors.is_empty(),
+        "expected clean config check: {:?}",
+        valid_report.errors
+    );
+
+    let missing_loader = ConfigLoader::testing()
+        .with_override("tasks.storage.backend", "redis")
+        .unwrap();
+    let missing_report = crate::App::new()
+        .plugin(crate::plugins::redis::RedisPlugin::new())
+        .config(missing_loader)
+        .check_config();
+    assert!(
+        missing_report
+            .errors
+            .iter()
+            .any(|error| error.contains("tasks.storage.url") && error.contains("redis.url")),
+        "expected missing url error in config check: {:?}",
+        missing_report.errors
     );
 }

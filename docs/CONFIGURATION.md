@@ -521,7 +521,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | 未设置时取 min(`1s`, `lease_duration` / 3)；后台续租、领取、结算与跨节点查询的单次超时（见 [Task 存储合同](../crates/runtime/docs/STORAGE.md)） |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，最大 `24h`（`MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`）；无显式 deadline 的任务转发到远端节点执行的默认时限 |
 | `tasks.slow_threshold` | `KXED__TASKS__SLOW_THRESHOLD` | `0s`（关闭），范围 `1ms..=24h`；单次任务执行超过该时长打印 WARN 慢任务日志（可用 `#[task(slow = "5s")]` 按任务覆盖） |
-| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 未写时优先复用非内存 SQL 的 `database.url`，其次在开启 `task-sqlite` 时用 `sqlite://kxed-tasks.sqlite?mode=rwc`，否则退回进程内存并打印 warn；支持 SQL 与 Redis/Valkey（见 [存储运行要求](../crates/runtime/docs/REDIS.md)） |
+| `tasks.storage.backend` | `KXED__TASKS__STORAGE__BACKEND` | `null`（自动按 `tasks.storage.url`、`database.url` 与 `task-sqlite` 推导）；可选 `"redis"`（别名 `"valkey"`，需 `task-redis`，未显式设 `tasks.storage.url` 时自动复用 `redis.url`）、`"sql"`（别名 `"database"`）或 `"memory"` |
+| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 未写时按 `tasks.storage.backend` 解析：`backend = "redis"` 时自动复用 `redis.url`；未设 `backend` 时优先复用非内存 SQL 的 `database.url`，其次在开启 `task-sqlite` 时用 `sqlite://kxed-tasks.sqlite?mode=rwc`，否则退回进程内存并打印 warn；显式设置始终优先，支持 SQL 与 Redis/Valkey（见 [存储运行要求](../crates/runtime/docs/REDIS.md)） |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`（配了 `app.name`/`app.slug` 且未显式设置时默认 `<slug>`；1..=128 个字母、数字或 `._-`）；多应用共用任务库时必须隔离；集群内必须一致 |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 `1..=256`；任务存储独立连接池上限 |
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，范围 `> 0` 且 `<= 300s`；启动时任务存储建连、健康检查与声明名称扫描的总时限 |

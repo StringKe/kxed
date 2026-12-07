@@ -128,29 +128,15 @@ fn share_business_file(
 }
 
 impl TasksConfig {
-    /// `tasks.storage.url` 没写而 `database.url` 指向 SQL 库时与业务库同库，其余情况取 `tasks.storage.url` 或缺省文件。
+    /// 按 `tasks.storage.backend` 与 `tasks.storage.url` 解析 Task 存储；缺省时沿用非内存 SQL `database.url` 或 `task-sqlite` 缺省文件。
     pub(crate) fn storage(
         &self,
         repository: &kxed_core::ConfigRepository,
     ) -> Result<TaskStorageBackend, ConfigError> {
-        let namespace = self.storage.effective_namespace(repository)?;
-        match storage::business_database(repository)? {
-            Some(url) => {
-                let backend = match self.storage.backend_at_with_namespace(&url, &namespace)? {
-                    #[cfg(feature = "task-sql")]
-                    TaskStorageBackend::Sql(config) => {
-                        TaskStorageBackend::Business(config.with_shared_file())
-                    }
-                    backend => backend,
-                };
-                StorageSection::validate_backend(backend.clone())?;
-                Ok(backend)
-            }
-            None => Ok(share_business_file(
-                self.storage.backend_with_namespace(&namespace)?,
-                repository,
-            )),
-        }
+        Ok(share_business_file(
+            self.storage.resolve(repository)?,
+            repository,
+        ))
     }
 
     pub(crate) fn execution_enabled(&self) -> bool {

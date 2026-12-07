@@ -3,8 +3,23 @@ use kxed_core::{ConfigError, ExposeSecret, SecretString};
 use kxed_runtime::task::storage::SqlTaskStoreConfig;
 use std::time::Duration;
 
+mod resolve;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum StorageBackendKind {
+    Memory,
+    #[serde(alias = "database")]
+    Sql,
+    #[serde(alias = "valkey")]
+    Redis,
+}
+
 #[derive(serde::Deserialize)]
 pub(super) struct StorageSection {
+    /// 显式指定后端种类：`redis`（别名 `valkey`）在未写 `url` 时自动复用 `redis.url`；`sql`（别名 `database`）与 `memory` 亦可显式指定。
+    #[serde(default)]
+    backend: Option<StorageBackendKind>,
     /// 只在 `task-sqlite` 编入时有缺省值（工作目录下的 SQLite 文件）；没有 URL 时 Task 在进程内存里运行。
     url: Option<SecretString>,
     namespace: String,
@@ -17,6 +32,16 @@ pub(super) struct StorageSection {
     pub lease_duration: Duration,
     #[serde(default, with = "kxed_duration")]
     poll_interval: Option<Duration>,
+}
+
+fn url_scheme(url: &SecretString) -> Option<&str> {
+    url.expose_secret()
+        .split_once("://")
+        .map(|(scheme, _)| scheme)
+}
+
+fn is_redis_scheme(scheme: Option<&str>) -> bool {
+    matches!(scheme, Some("redis" | "rediss" | "valkey" | "valkeys"))
 }
 
 impl StorageSection {
@@ -47,11 +72,8 @@ impl StorageSection {
     ) -> Result<TaskStorageBackend, ConfigError> {
         #[cfg(not(any(feature = "task-redis", feature = "task-sql")))]
         let _ = namespace;
-        let scheme = url
-            .expose_secret()
-            .split_once("://")
-            .map(|(scheme, _)| scheme);
-        if matches!(scheme, Some("redis" | "rediss" | "valkey" | "valkeys")) {
+        let scheme = url_scheme(url);
+        if is_redis_scheme(scheme) {
             #[cfg(feature = "task-redis")]
             {
                 return Ok(TaskStorageBackend::Redis(
@@ -111,7 +133,19 @@ impl StorageSection {
             self.connect_timeout,
         )
         .map_err(storage_error)?;
-        Self::validate_backend(self.backend()?)
+        match self.backend {
+            Some(StorageBackendKind::Memory | StorageBackendKind::Sql) => Ok(()),
+            Some(StorageBackendKind::Redis) => {
+                #[cfg(not(feature = "task-redis"))]
+                return Err(super::config_error(
+                    "tasks",
+                    "storage.backend = \"redis\" requires the task-redis feature",
+                ));
+                #[cfg(feature = "task-redis")]
+                Ok(())
+            }
+            None => Self::validate_backend(self.backend()?),
+        }
     }
 
     pub(super) fn validate_backend(backend: TaskStorageBackend) -> Result<(), ConfigError> {
@@ -135,41 +169,6 @@ fn storage_error(error: kxed_runtime::task::storage::TaskStoreError) -> ConfigEr
         error => format!("storage configuration is invalid: {error}"),
     };
     super::config_error("tasks", message)
-}
-
-/// 没编入 SQL Task 存储时没有业务库可沿用。
-#[cfg(not(feature = "task-sql"))]
-pub(super) fn business_database(
-    _: &kxed_core::ConfigRepository,
-) -> Result<Option<SecretString>, ConfigError> {
-    Ok(None)
-}
-
-/// 业务库是 SQL 库时 `.within(&txn)` 不必把同一个 URL 写两遍。
-#[cfg(feature = "task-sql")]
-pub(super) fn business_database(
-    repository: &kxed_core::ConfigRepository,
-) -> Result<Option<SecretString>, ConfigError> {
-    let seaorm = cfg!(any(
-        feature = "seaorm-sqlite",
-        feature = "seaorm-postgres",
-        feature = "seaorm-mysql"
-    ));
-    if !seaorm
-        || repository.contains("tasks.storage.url")?
-        || !repository.contains("database.url")?
-    {
-        return Ok(None);
-    }
-    let url: SecretString = repository.get("database.url")?;
-    let sql = ["sqlite:", "postgres:", "postgresql:", "mysql:"]
-        .iter()
-        .any(|scheme| url.expose_secret().starts_with(scheme));
-    // 内存 SQLite 每个连接池各是一个库，与业务库同 URL 也不是同一个库。
-    let memory = SqlTaskStoreConfig::default()
-        .with_url(url.clone())
-        .is_default_or_memory();
-    Ok((sql && !memory).then_some(url))
 }
 
 #[derive(Clone)]
@@ -235,6 +234,7 @@ pub(super) fn defaults() -> serde_json::Value {
     #[cfg(not(feature = "task-sqlite"))]
     let url: Option<String> = None;
     serde_json::json!({
+        "backend": null,
         "url": url,
         "namespace": "kxed",
         "max_connections": 4,

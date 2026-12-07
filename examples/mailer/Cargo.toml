@@ -13,7 +13,7 @@ readme = "README.md"
 description = "Transactional email example using durable Event, Task, and application-defined notification channels"
 
 [dependencies]
-kxed = { workspace = true, features = ["auth", "notify", "seaorm-sqlite", "seaorm-migration"] }
+kxed = { workspace = true, features = ["auth", "notify", "seaorm-sqlite", "seaorm-migration", "task-sqlite"] }
 lettre = { workspace = true }
 
 [dev-dependencies]

@@ -170,6 +170,44 @@ fn clock_rollback_small_and_large_are_handled_safely_without_duplicates() {
     assert_eq!(recovered.sequence(), 0);
 }
 
+#[test]
+fn burst_logical_borrow_and_stale_preempted_sample_do_not_trigger_rollback() {
+    let base_ms = DEFAULT_EPOCH_MS + 200_000;
+    let config = SnowflakeConfig::new(19)
+        .unwrap()
+        .with_max_backward_drift_ms(5);
+
+    // 固定墙钟突发生成 30,000 个 ID（逻辑时钟借位约 8ms > 5ms 阈值），绝不误报 ClockMovedBackwards
+    let burst_gen = SnowflakeGenerator::with_clock(config.clone(), move || base_ms).unwrap();
+    let mut prev: Option<SnowflakeId> = None;
+    for _ in 0..30_000 {
+        let id = burst_gen
+            .try_next_id()
+            .expect("burst logical borrow must not be misclassified as rollback");
+        if let Some(last) = prev {
+            assert!(id > last);
+        }
+        prev = Some(id);
+    }
+    let last_burst = prev.unwrap();
+    assert!(last_burst.created_at_unix_ms() > base_ms + 5);
+
+    // 模拟高并发下某线程读到旧样本（落后 max_observed_wall_offset 20ms）被抢占后重采样恢复
+    let step = Arc::new(AtomicU64::new(0));
+    let step_reader = Arc::clone(&step);
+    let samples = [base_ms + 20, base_ms, base_ms + 20];
+    let preempt_gen = SnowflakeGenerator::with_clock(config, move || {
+        let idx = step_reader.fetch_add(1, Ordering::SeqCst) as usize;
+        samples[idx.min(samples.len() - 1)]
+    })
+    .unwrap();
+    let first = preempt_gen.try_next_id().unwrap();
+    let second = preempt_gen
+        .try_next_id()
+        .expect("stale preempted wall-clock read must recover on resample");
+    assert!(second > first);
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct ApiPayload {
     #[serde(with = "serde_string")]

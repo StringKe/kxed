@@ -13,7 +13,7 @@ readme = "README.md"
 publish = false
 
 [dependencies]
-kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-migration"] }
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-migration", "task-sqlite"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

@@ -14,6 +14,7 @@ kxed = { version = "0.0.19-alpha", features = ["task-redis"] }
 
 ```toml
 [storage]
+backend = "redis" # 未写 url 时自动复用已配置的 redis.url；亦可显式写 url 指向独立 Redis/Valkey 实例
 url = "valkey://127.0.0.1:6379/0"
 namespace = "backend"
 max_connections = 4

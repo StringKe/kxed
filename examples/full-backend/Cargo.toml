@@ -13,7 +13,7 @@ readme = "README.md"
 publish = false
 
 [dependencies]
-kxed = { workspace = true, features = ["auth", "cache-redis", "http-client", "notify", "openapi", "redis", "seaorm-migration", "seaorm-mysql", "seaorm-postgres", "seaorm-sqlite", "security-redis", "session-redis", "task-redis"] }
+kxed = { workspace = true, features = ["auth", "cache-redis", "http-client", "notify", "openapi", "redis", "seaorm-migration", "seaorm-mysql", "seaorm-postgres", "seaorm-sqlite", "security-redis", "session-redis", "task-mysql", "task-postgres", "task-redis", "task-sqlite"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

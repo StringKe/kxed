@@ -106,7 +106,7 @@ kxed 明确不做以下类型的产品：
 
 | 能力 | 框架支持现状 | 接入方式与参考 |
 |---|---|---|
-| 后台队列存储 | 内置三级优先级：`tasks.storage.url` > SQL 业务库 `database.url` > `task-sqlite` 本地 `kxed-tasks.sqlite`（均无则内存运行并写 warn）；支持 Postgres、MySQL 与 Redis（`task-redis*`） | 单机零配置；多实例选共享 SQL（已开同名 `seaorm-*` 免重复开 `task-*`）或 Redis，需 `.within(&txn)` 时选同一 SQL 库；见 [Task 存储协议](../crates/runtime/docs/STORAGE.md) 与 [Redis 存储](../crates/runtime/docs/REDIS.md) |
+| 后台队列存储 | 内置优先级：显式 `tasks.storage.url` > `tasks.storage.backend = "redis"` 复用 `redis.url` > SQL 业务库 `database.url`（需开对应 `task-*`）> `task-sqlite` 本地 `kxed-tasks.sqlite`（均无则内存运行并写 warn）；支持 Postgres、MySQL 与 Redis（`task-redis*`） | 单机零配置；多实例选共享 SQL（显式开启对应 `task-postgres`/`task-mysql`/`task-sqlite`）或设 `tasks.storage.backend = "redis"` 复用 `RedisPlugin` 的 `redis.url`，需 `.within(&txn)` 时选同一 SQL 库；见 [Task 存储协议](../crates/runtime/docs/STORAGE.md) 与 [Redis 存储](../crates/runtime/docs/REDIS.md) |
 | Task 与业务事务同提交 | SQL 存储内置：`ctx.submit(task).within(&txn)` 在同一 SQL 库的 SeaORM 事务内原子写入，跨库报错 500 `task_transaction_database_mismatch`（[TASK 第 4 节](../crates/runtime/docs/TASK.md#4-deadlineretry-和幂等)） | 写事务须用 `db.begin_write()` 开启；Redis 与内存模式不支持，需事务一致时由业务自建 outbox |
 | 批量提交 Task | 内置：`ctx.submit_all(tasks).await?` 在单事务或单脚本内原子接纳至多 1000 条同类型 Task（超限回 `TooLarge`，幂等冲突整批回 `IdempotencyConflict`） | 提交确认丢失回 `Storage(CommitUnknown(id))`；需逐条设置 `.at`/`.key` 或并入业务事务 `.within(&txn)` 时改用单条 `ctx.submit` |
 | Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（[TASK 第 1 节](../crates/runtime/docs/TASK.md#1-封闭类型和声明)），配套 `TaskService` 接口与 `task dead list/retry/purge` 命令 | 行为见 [TASK 第 8 节](../crates/runtime/docs/TASK.md#8-死信优先级与队列分组)、命令见 [运维命令教程](guide/04-commands.md)、示例见 [task-queues](../examples/task-queues/README.md) |

@@ -130,7 +130,7 @@ impl SnowflakeGenerator {
     pub fn try_next_id(&self) -> Result<SnowflakeId, IdError> {
         let now_unix_ms = self.now_unix_ms();
         let now_offset = self.checked_offset(now_unix_ms)?;
-        self.check_wall_clock(now_unix_ms, now_offset)?;
+        let (now_unix_ms, now_offset) = self.check_wall_clock(now_unix_ms, now_offset)?;
         self.advance_state(now_offset, now_unix_ms)
     }
 
@@ -176,7 +176,13 @@ impl SnowflakeGenerator {
         Ok(offset)
     }
 
-    fn check_wall_clock(&self, now_unix_ms: u64, now_offset: u64) -> Result<(), IdError> {
+    fn check_wall_clock(
+        &self,
+        mut now_unix_ms: u64,
+        mut now_offset: u64,
+    ) -> Result<(u64, u64), IdError> {
+        const MAX_STALE_RESAMPLES: u8 = 4;
+        let mut resamples = 0_u8;
         let mut observed = self.max_observed_wall_offset.load(Ordering::Acquire);
         loop {
             if observed == WALL_EMPTY {
@@ -186,7 +192,7 @@ impl SnowflakeGenerator {
                     Ordering::AcqRel,
                     Ordering::Acquire,
                 ) {
-                    Ok(_) => return Ok(()),
+                    Ok(_) => return Ok((now_unix_ms, now_offset)),
                     Err(actual) => {
                         observed = actual;
                         continue;
@@ -195,7 +201,7 @@ impl SnowflakeGenerator {
             }
             if now_offset >= observed {
                 if now_offset == observed {
-                    return Ok(());
+                    return Ok((now_unix_ms, now_offset));
                 }
                 match self.max_observed_wall_offset.compare_exchange_weak(
                     observed,
@@ -203,7 +209,7 @@ impl SnowflakeGenerator {
                     Ordering::AcqRel,
                     Ordering::Acquire,
                 ) {
-                    Ok(_) => return Ok(()),
+                    Ok(_) => return Ok((now_unix_ms, now_offset)),
                     Err(actual) => {
                         observed = actual;
                         continue;
@@ -212,13 +218,26 @@ impl SnowflakeGenerator {
             }
             let drift_ms = observed - now_offset;
             if drift_ms > self.max_backward_drift_ms {
+                // 高并发下当前线程可能在采样 now_unix_ms 后被 OS 抢占，导致样本落后于其他线程推进的墙钟。
+                // 仅当重采样的真实墙钟未前进或仍落后超过阈值时才判定为系统时钟回拨。
+                if resamples < MAX_STALE_RESAMPLES {
+                    let fresh_unix_ms = self.now_unix_ms();
+                    let fresh_offset = self.checked_offset(fresh_unix_ms)?;
+                    if fresh_offset > now_offset {
+                        now_unix_ms = fresh_unix_ms;
+                        now_offset = fresh_offset;
+                        resamples += 1;
+                        observed = self.max_observed_wall_offset.load(Ordering::Acquire);
+                        continue;
+                    }
+                }
                 return Err(IdError::ClockMovedBackwards {
                     last_ms: self.epoch_ms.saturating_add(observed),
                     now_ms: now_unix_ms,
                     drift_ms,
                 });
             }
-            return Ok(());
+            return Ok((now_unix_ms, now_offset));
         }
     }
 
