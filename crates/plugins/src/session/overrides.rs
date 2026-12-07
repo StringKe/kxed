@@ -1,9 +1,11 @@
 use crate::session::config::cookie::CookieSpec;
 use crate::session::layer::HttpTransform;
 pub(crate) use crate::session::sso_url::{
-    build_sso_login_redirect, expand_next_with_request_host, extract_request_host, normalize_host,
-    resolve_sso_login_url, rewrite_url_host, validate_redirect_next,
+    build_sso_login_redirect, expand_next_with_request_host, resolve_sso_login_url,
+    validate_redirect_next,
 };
+#[cfg(any(feature = "livecell-fly", test))]
+pub(crate) use crate::session::sso_url::{extract_request_host, normalize_host, rewrite_url_host};
 use axum::extract::{Request, State};
 use axum::http::header::{CACHE_CONTROL, LOCATION, REFERRER_POLICY};
 use axum::http::{HeaderValue, StatusCode};

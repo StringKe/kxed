@@ -2,9 +2,11 @@ use axum::http::header::HOST;
 use axum::http::{HeaderMap, Uri};
 use kxed_core::RequestScheme;
 use kxed_utils::codec::encode_url_component;
+#[cfg(any(feature = "livecell-fly", test))]
+use kxed_utils::net::format_host_port;
 use kxed_utils::net::{
-    format_host_port, is_loopback_host, is_loopback_or_link_local, is_private_ip, matches_cidr,
-    parse_cidr_or_ip, strip_ipv6_brackets,
+    is_loopback_host, is_loopback_or_link_local, is_private_ip, matches_cidr, parse_cidr_or_ip,
+    strip_ipv6_brackets,
 };
 use std::net::{IpAddr, Ipv6Addr};
 
@@ -179,6 +181,7 @@ fn is_cidr_rule(value: &str) -> bool {
 }
 
 /// 判断规则项是否为仅限 `KXED_ENV=local` 的私网关键字（`"private"`）或 CIDR 规则。
+#[cfg(any(feature = "livecell-fly", test))]
 pub(crate) fn is_local_only_allowed_host(value: &str) -> bool {
     let trimmed = value.trim();
     trimmed.eq_ignore_ascii_case("private") || is_cidr_rule(trimmed)
@@ -236,6 +239,7 @@ pub(crate) fn extract_request_host(headers: &HeaderMap) -> Option<&str> {
 }
 
 /// 将绝对 `http(s)` URL 的 host 改写为 `new_host`，保留原 scheme、原端口与原 path/query。
+#[cfg(any(feature = "livecell-fly", test))]
 pub(crate) fn rewrite_url_host(url: &str, new_host: &str) -> Option<String> {
     let uri = Uri::try_from(url).ok()?;
     let scheme = uri.scheme_str()?;
