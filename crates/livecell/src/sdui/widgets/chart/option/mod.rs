@@ -318,19 +318,7 @@ fn series_names(series: &[ChartSeries]) -> String {
 }
 
 fn deep_merge(target: &mut Value, patch: &Value) {
-    match (target, patch) {
-        (Value::Object(t_map), Value::Object(p_map)) => {
-            for (k, v) in p_map {
-                match t_map.get_mut(k) {
-                    Some(existing) => deep_merge(existing, v),
-                    None => {
-                        t_map.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-        }
-        (target, patch) => *target = patch.clone(),
-    }
+    kxed_utils::col::json_deep_merge(target, patch);
 }
 
 pub(crate) fn stable_chart_id(prefix: &str, parts: &[&str]) -> String {

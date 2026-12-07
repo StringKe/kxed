@@ -1,7 +1,6 @@
 //! RFC 6238 TOTP：HMAC-SHA1、30 秒一步、6 位数字。恢复码 80 bit，只保存逐条加盐的 HMAC-SHA256 摘要，明文只在启用时显示一次；数据库泄露后也无法用一张预算表批量反查。
 
 use hmac::{Hmac, KeyInit, Mac};
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use sha1::Sha1;
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
@@ -45,16 +44,9 @@ pub(super) fn encoded_secret(secret: &[u8]) -> String {
     data_encoding::BASE32_NOPAD.encode(secret)
 }
 
-/// RFC 3986 的 unreserved 字符原样保留，其余按 UTF-8 百分号编码。
-const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
-
 pub(super) fn provisioning_uri(issuer: &str, username: &str, secret: &[u8]) -> String {
-    let issuer = utf8_percent_encode(issuer, URI_COMPONENT);
-    let label = utf8_percent_encode(username, URI_COMPONENT);
+    let issuer = kxed_utils::codec::encode_url_component(issuer);
+    let label = kxed_utils::codec::encode_url_component(username);
     format!(
         "otpauth://totp/{issuer}:{label}?secret={}&issuer={issuer}&digits=6&period=30",
         encoded_secret(secret)

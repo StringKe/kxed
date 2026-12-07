@@ -35,27 +35,9 @@ pub(crate) fn upload_credentials(headers: &HeaderMap) -> Result<UploadCredential
     })
 }
 
-/// header 里的百分号编码必须严格：`percent_decode_str` 会把 `%zz` 与孤立的 `%` 原样保留，先按 RFC 3986 校验转义形状，畸形输入整条拒绝。
+/// header 里的百分号编码必须严格：拒绝 `%zz`、孤立 `%` 及非 UTF-8 字节。
 fn percent_decode(value: &str) -> Result<String, ()> {
-    if !escapes_are_well_formed(value.as_bytes()) {
-        return Err(());
-    }
-    percent_encoding::percent_decode_str(value)
-        .decode_utf8()
-        .map(|decoded| decoded.into_owned())
-        .map_err(|_| ())
-}
-
-fn escapes_are_well_formed(bytes: &[u8]) -> bool {
-    let mut index = 0;
-    while let Some(offset) = bytes[index..].iter().position(|byte| *byte == b'%') {
-        let start = index + offset;
-        match bytes.get(start + 1..start + 3) {
-            Some(pair) if pair.iter().all(u8::is_ascii_hexdigit) => index = start + 3,
-            _ => return false,
-        }
-    }
-    true
+    kxed_utils::codec::decode_url_component_strict(value).map_err(|_| ())
 }
 
 #[cfg(test)]

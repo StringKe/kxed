@@ -1,7 +1,8 @@
 use super::{p256, WebPushError};
-use base64::engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD};
-use base64::Engine;
 use kxed_core::{ExposeSecret, SecretString};
+use kxed_utils::codec::{
+    decode_base64, decode_base64_flexible as decode_b64_flexible, encode_base64_url,
+};
 use ring::rand::SystemRandom;
 use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
 use serde::Deserialize;
@@ -114,7 +115,7 @@ impl WebPushConfig {
                 "derived VAPID public key is not an uncompressed P-256 point".to_owned(),
             ));
         }
-        let public_key_b64 = URL_SAFE_NO_PAD.encode(public_bytes);
+        let public_key_b64 = encode_base64_url(public_bytes);
         Ok(ParsedVapidKey {
             key_pair,
             public_key_b64,
@@ -230,17 +231,13 @@ fn decode_pem_body(pem: &str) -> Result<Zeroizing<Vec<u8>>, WebPushError> {
             "unterminated PEM block for VAPID private key".to_owned(),
         ));
     }
-    STANDARD
-        .decode(body.as_bytes())
+    decode_base64(&body)
         .map(Zeroizing::new)
         .map_err(|_| WebPushError::InvalidConfig("invalid base64 inside VAPID PEM key".to_owned()))
 }
 
 fn decode_base64_flexible(encoded: &str) -> Result<Zeroizing<Vec<u8>>, WebPushError> {
-    URL_SAFE_NO_PAD
-        .decode(encoded)
-        .or_else(|_| URL_SAFE.decode(encoded))
-        .or_else(|_| STANDARD.decode(encoded))
+    decode_b64_flexible(encoded)
         .map(Zeroizing::new)
         .map_err(|_| {
             WebPushError::InvalidConfig("VAPID private key is not valid base64 or PEM".to_owned())

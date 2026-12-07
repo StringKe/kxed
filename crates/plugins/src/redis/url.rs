@@ -49,10 +49,9 @@ pub(crate) fn validate(value: &str) -> Result<(), ConfigError> {
 }
 
 fn has_sentinel_credentials(url: &str) -> bool {
-    let query = url.split_once('?').map_or("", |(_, query)| query);
-    query.split('&').any(|pair| {
-        let name = pair.split_once('=').map_or(pair, |(name, _)| name);
-        matches!(name, "sentinelUsername" | "sentinelPassword")
+    kxed_utils::url::UrlBuilder::parse(url).is_ok_and(|parsed| {
+        parsed.query_param("sentinelUsername").is_some()
+            || parsed.query_param("sentinelPassword").is_some()
     })
 }
 

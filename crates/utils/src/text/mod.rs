@@ -1,7 +1,17 @@
-//! 文本规范化、安全截断、公式防注入清洗、敏感字段脱敏以及 URL / Host 规范化。
+//! 文本规范化、大小写转换、HTML/XML 转义、文件名清洗、安全截断、公式防注入清洗、敏感字段脱敏以及 URL / Host 规范化。
 
+mod case;
+mod escape;
 mod mask;
 
+pub use case::{
+    after, before, between, ends_with_any, join_non_empty, starts_with_any, to_camel_case,
+    to_kebab_case, to_pascal_case, to_snake_case, to_title_case,
+};
+pub use escape::{
+    escape_html, escape_html_attr, escape_html_text, escape_xml, sanitize_filename,
+    sanitize_filename_ascii,
+};
 pub use mask::{mask_email, mask_phone, mask_token, mask_url_credentials};
 
 use unicode_normalization::UnicodeNormalization;
@@ -148,75 +158,19 @@ pub fn normalize_host(host: &str) -> Option<String> {
     }
 }
 
-/// 规范化 HTTP(S) 或通用 URL：小写 scheme 与 host、去除 `http:80` / `https:443` 默认端口、空路径补 `/`。
+/// 规范化 HTTP(S) 或通用 URL：小写 scheme 与 host、去除默认端口、空路径补 `/` 并折叠双斜杠。
 pub fn normalize_url(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    let (scheme, rest) = trimmed.split_once("://")?;
-    if scheme.is_empty()
-        || !scheme
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.'))
-    {
+    if !trimmed.contains("://") {
         return None;
     }
-    let scheme_lower = scheme.to_ascii_lowercase();
-    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let (authority, suffix) = rest.split_at(authority_end);
-    let (userinfo, host_part) = match authority.rsplit_once('@') {
-        Some((user, host)) => (Some(user), host),
-        None => (None, authority),
+    let mut builder = crate::url::UrlBuilder::parse(trimmed).ok()?;
+    builder = if builder.path_str().is_empty() {
+        builder.path("/")
+    } else {
+        builder.normalize_path()
     };
-    let normalized_host = strip_default_port(&scheme_lower, &normalize_host(host_part)?);
-    let (path, tail) = match suffix.find(['?', '#']) {
-        Some(pos) => (&suffix[..pos], &suffix[pos..]),
-        None => (suffix, ""),
-    };
-    let normalized_path = normalize_path(path);
-    let mut output = String::with_capacity(trimmed.len() + 2);
-    output.push_str(&scheme_lower);
-    output.push_str("://");
-    if let Some(user) = userinfo {
-        output.push_str(user);
-        output.push('@');
-    }
-    output.push_str(&normalized_host);
-    output.push_str(&normalized_path);
-    output.push_str(tail);
-    Some(output)
-}
-
-fn strip_default_port(scheme: &str, host: &str) -> String {
-    let default_port = match scheme {
-        "http" | "ws" => Some(":80"),
-        "https" | "wss" => Some(":443"),
-        _ => None,
-    };
-    if let Some(suffix) = default_port {
-        if let Some(stripped) = host.strip_suffix(suffix) {
-            return stripped.to_owned();
-        }
-    }
-    host.to_owned()
-}
-
-fn normalize_path(path: &str) -> String {
-    if path.is_empty() {
-        return "/".to_owned();
-    }
-    let mut output = String::with_capacity(path.len());
-    let mut prev_slash = false;
-    for character in path.chars() {
-        if character == '/' {
-            if !prev_slash {
-                output.push('/');
-            }
-            prev_slash = true;
-        } else {
-            output.push(character);
-            prev_slash = false;
-        }
-    }
-    output
+    Some(builder.build())
 }
 
 fn is_plain_signed_decimal(text: &str) -> bool {

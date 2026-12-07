@@ -1,6 +1,5 @@
 use super::WebPushError;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE, URL_SAFE_NO_PAD};
-use base64::Engine;
+use kxed_utils::codec::{decode_base64_flexible, decode_base64_url, encode_base64_url};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
@@ -140,7 +139,7 @@ impl WebPushMessage {
 
     pub fn bytes(subscription: WebPushSubscription, body: impl AsRef<[u8]>) -> Self {
         Self {
-            payload_base64: Some(URL_SAFE_NO_PAD.encode(body.as_ref())),
+            payload_base64: Some(encode_base64_url(body.as_ref())),
             ..Self::new(subscription)
         }
     }
@@ -177,15 +176,11 @@ impl WebPushMessage {
             }
             (Some(text), None) => Some(text.as_bytes().to_vec()),
             (None, Some(encoded)) => {
-                let decoded = URL_SAFE_NO_PAD
-                    .decode(encoded)
-                    .or_else(|_| URL_SAFE.decode(encoded))
-                    .or_else(|_| STANDARD.decode(encoded))
-                    .map_err(|_| {
-                        WebPushError::InvalidRequest(
-                            "web push `payload_base64` is not valid base64".to_owned(),
-                        )
-                    })?;
+                let decoded = decode_base64_flexible(encoded).map_err(|_| {
+                    WebPushError::InvalidRequest(
+                        "web push `payload_base64` is not valid base64".to_owned(),
+                    )
+                })?;
                 Some(decoded)
             }
             (None, None) => None,
@@ -247,12 +242,7 @@ pub(super) fn validate_endpoint(
 }
 
 fn decode_url_base64(value: &str, field: &str) -> Result<Vec<u8>, WebPushError> {
-    URL_SAFE_NO_PAD
-        .decode(value)
-        .or_else(|_| URL_SAFE.decode(value))
-        .map_err(|_| {
-            WebPushError::InvalidSubscription(format!(
-                "subscription `{field}` is not valid base64url"
-            ))
-        })
+    decode_base64_url(value).map_err(|_| {
+        WebPushError::InvalidSubscription(format!("subscription `{field}` is not valid base64url"))
+    })
 }

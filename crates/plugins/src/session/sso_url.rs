@@ -1,25 +1,21 @@
 use axum::http::header::HOST;
 use axum::http::{HeaderMap, Uri};
 use kxed_core::RequestScheme;
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use kxed_utils::codec::encode_url_component;
+use kxed_utils::net::{
+    format_host_port, is_loopback_host, is_loopback_or_link_local, is_private_ip, matches_cidr,
+    parse_cidr_or_ip, strip_ipv6_brackets,
+};
 use std::net::{IpAddr, Ipv6Addr};
 
 const MAX_REDIRECT_BYTES: usize = 2_048;
-const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
 
 pub(crate) fn build_sso_login_redirect(login_url: &str, next: Option<&str>) -> String {
     let Some(next) = next else {
         return login_url.to_owned();
     };
     let sep = if login_url.contains('?') { '&' } else { '?' };
-    format!(
-        "{login_url}{sep}next={}",
-        utf8_percent_encode(next, QUERY_VALUE)
-    )
+    format!("{login_url}{sep}next={}", encode_url_component(next))
 }
 
 /// 解析 `login_url` 中的 `{host}` 与 `{scheme}` 占位符。
@@ -160,8 +156,10 @@ pub(crate) fn host_allowed(host: &str, allowed_hosts: &[String]) -> bool {
         if trimmed.eq_ignore_ascii_case("private") {
             return is_private_host(&host);
         }
-        if let Some((net, prefix_len)) = parse_cidr(trimmed) {
-            return ip_in_cidr(&host, net, prefix_len);
+        if is_cidr_rule(trimmed) {
+            return host
+                .parse::<IpAddr>()
+                .is_ok_and(|ip| matches_cidr(ip, trimmed).unwrap_or(false));
         }
         let pattern = normalize_host(trimmed).to_ascii_lowercase();
         if let Some(suffix) = pattern.strip_prefix('*') {
@@ -175,67 +173,24 @@ pub(crate) fn host_allowed(host: &str, allowed_hosts: &[String]) -> bool {
     })
 }
 
-/// 解析 IPv4 / IPv6 CIDR（如 `192.168.0.0/16`、`100.64.0.0/10`、`fc00::/7`），纯标准库零外部依赖。
-pub(crate) fn parse_cidr(value: &str) -> Option<(IpAddr, u8)> {
-    let (ip_str, prefix_str) = value.trim().split_once('/')?;
-    if ip_str.contains(':') && ip_str.contains('[') {
-        return None;
-    }
-    let net: IpAddr = ip_str.parse().ok()?;
-    let prefix_len: u8 = prefix_str.parse().ok()?;
-    let max_bits = match net {
-        IpAddr::V4(_) => 32,
-        IpAddr::V6(_) => 128,
-    };
-    (prefix_len <= max_bits).then_some((net, prefix_len))
+fn is_cidr_rule(value: &str) -> bool {
+    let trimmed = value.trim();
+    trimmed.contains('/') && !trimmed.contains('[') && parse_cidr_or_ip(trimmed).is_ok()
 }
 
 /// 判断规则项是否为仅限 `KXED_ENV=local` 的私网关键字（`"private"`）或 CIDR 规则。
 pub(crate) fn is_local_only_allowed_host(value: &str) -> bool {
     let trimmed = value.trim();
-    trimmed.eq_ignore_ascii_case("private") || parse_cidr(trimmed).is_some()
+    trimmed.eq_ignore_ascii_case("private") || is_cidr_rule(trimmed)
 }
 
 fn is_private_host(host: &str) -> bool {
-    if host == "localhost" {
+    if is_loopback_host(host) {
         return true;
     }
-    let Ok(ip) = host.parse::<IpAddr>() else {
-        return false;
-    };
-    match ip {
-        IpAddr::V4(v4) => {
-            let [a, b, _, _] = v4.octets();
-            let is_cgnat = a == 100 && (b & 0b1100_0000) == 64;
-            v4.is_loopback() || v4.is_private() || is_cgnat
-        }
-        IpAddr::V6(v6) => v6.is_loopback(),
-    }
-}
-
-fn ip_in_cidr(host: &str, net: IpAddr, prefix_len: u8) -> bool {
-    let Ok(addr) = host.parse::<IpAddr>() else {
-        return false;
-    };
-    match (addr, net) {
-        (IpAddr::V4(a), IpAddr::V4(n)) => {
-            let mask = if prefix_len == 0 {
-                0u32
-            } else {
-                u32::MAX << (32 - prefix_len)
-            };
-            (u32::from(a) & mask) == (u32::from(n) & mask)
-        }
-        (IpAddr::V6(a), IpAddr::V6(n)) => {
-            let mask = if prefix_len == 0 {
-                0u128
-            } else {
-                u128::MAX << (128 - prefix_len)
-            };
-            (u128::from(a) & mask) == (u128::from(n) & mask)
-        }
-        _ => false,
-    }
+    strip_ipv6_brackets(host)
+        .parse::<IpAddr>()
+        .is_ok_and(|ip| is_private_ip(ip) || is_loopback_or_link_local(ip))
 }
 
 /// 从请求 `Host` 头提取无端口主机名（域名、IPv4 或无方括号 IPv6）；非法或缺失时返回 `None`。
@@ -285,22 +240,22 @@ pub(crate) fn rewrite_url_host(url: &str, new_host: &str) -> Option<String> {
     let uri = Uri::try_from(url).ok()?;
     let scheme = uri.scheme_str()?;
     let authority = uri.authority()?;
-    let formatted_host = format_uri_host(normalize_host(new_host));
+    let normalized = normalize_host(new_host);
     let path_and_query = uri.path_and_query().map(|pq| pq.as_str()).unwrap_or("");
     match authority.port_u16() {
         Some(port) => Some(format!(
-            "{scheme}://{formatted_host}:{port}{path_and_query}"
+            "{scheme}://{}{path_and_query}",
+            format_host_port(normalized, port)
         )),
-        None => Some(format!("{scheme}://{formatted_host}{path_and_query}")),
+        None => Some(format!(
+            "{scheme}://{}{path_and_query}",
+            format_uri_host(normalized)
+        )),
     }
 }
 
 pub(crate) fn normalize_host(host: &str) -> &str {
-    let trimmed = host.trim();
-    trimmed
-        .strip_prefix('[')
-        .and_then(|rest| rest.strip_suffix(']'))
-        .unwrap_or(trimmed)
+    strip_ipv6_brackets(host)
 }
 
 fn format_uri_host(host: &str) -> String {

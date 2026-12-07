@@ -32,6 +32,8 @@ pub enum EncodingError {
     InvalidBase64(String),
     /// 十六进制字符串长度非法或含无效字符。
     InvalidHex(String),
+    /// 百分号编码序列不完整或包含非法十六进制字符。
+    InvalidPercentEncoding(String),
     /// 百分号解码结果不是合法 UTF-8。
     InvalidUtf8(String),
 }
@@ -41,6 +43,9 @@ impl fmt::Display for EncodingError {
         match self {
             Self::InvalidBase64(reason) => write!(formatter, "invalid base64 input: {reason}"),
             Self::InvalidHex(reason) => write!(formatter, "invalid hex input: {reason}"),
+            Self::InvalidPercentEncoding(reason) => {
+                write!(formatter, "invalid percent-encoding: {reason}")
+            }
             Self::InvalidUtf8(reason) => {
                 write!(formatter, "decoded bytes are not valid utf-8: {reason}")
             }
@@ -124,6 +129,61 @@ pub fn decode_url_component(input: &str) -> Result<String, EncodingError> {
         .decode_utf8()
         .map(|decoded| decoded.into_owned())
         .map_err(|error| EncodingError::InvalidUtf8(error.to_string()))
+}
+
+/// 判断文本中的所有百分号转义序列均完整且由合法十六进制字符构成。
+pub fn is_well_formed_percent_encoded(input: &str) -> bool {
+    let bytes = input.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        if bytes[index] == b'%' {
+            if index + 2 >= bytes.len()
+                || !bytes[index + 1].is_ascii_hexdigit()
+                || !bytes[index + 2].is_ascii_hexdigit()
+            {
+                return false;
+            }
+            index += 3;
+        } else {
+            index += 1;
+        }
+    }
+    true
+}
+
+/// 严格解码百分号编码的 URL 片段：拒绝孤立 `%`、不完整转义、非法十六进制及非 UTF-8 字节。
+pub fn decode_url_component_strict(input: &str) -> Result<String, EncodingError> {
+    if !is_well_formed_percent_encoded(input) {
+        return Err(EncodingError::InvalidPercentEncoding(
+            "malformed percent escape sequence".to_owned(),
+        ));
+    }
+    decode_url_component(input)
+}
+
+/// 按 `application/x-www-form-urlencoded` 规则解码单个表单字段（`+` 视为空格，严格校验 `%XX`）。
+pub fn decode_form_component(raw: &str) -> Result<String, EncodingError> {
+    if !raw.contains('+') {
+        return decode_url_component_strict(raw);
+    }
+    let replaced = raw.replace('+', " ");
+    decode_url_component_strict(&replaced)
+}
+
+/// 解析 `application/x-www-form-urlencoded` 请求体或查询串，返回保序键值对列表。
+pub fn parse_form_urlencoded(raw: &str) -> Result<Vec<(String, String)>, EncodingError> {
+    let mut pairs = Vec::new();
+    for pair in raw.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, value) = match pair.split_once('=') {
+            Some((k, v)) => (k, v),
+            None => (pair, ""),
+        };
+        pairs.push((decode_form_component(key)?, decode_form_component(value)?));
+    }
+    Ok(pairs)
 }
 
 /// 对百分号编码的文本解码为原始字节。

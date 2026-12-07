@@ -2,7 +2,7 @@ use super::config::FlyAccountConfig;
 use crate::session::overrides::{
     extract_request_host, normalize_host, rewrite_url_host, validate_redirect_next,
 };
-use crate::session::sso_url::{is_local_only_allowed_host, parse_cidr};
+use crate::session::sso_url::is_local_only_allowed_host;
 use axum::http::{HeaderMap, Uri};
 use kxed_core::{ConfigError, ConfigSection};
 use std::net::Ipv6Addr;
@@ -120,7 +120,7 @@ pub(super) fn valid_allowed_host(value: &str) -> bool {
     {
         return false;
     }
-    if trimmed.eq_ignore_ascii_case("private") || parse_cidr(trimmed).is_some() {
+    if is_local_only_allowed_host(trimmed) {
         return true;
     }
     if trimmed.contains('/') {

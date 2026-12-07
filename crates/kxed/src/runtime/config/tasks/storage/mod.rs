@@ -34,14 +34,17 @@ pub(super) struct StorageSection {
     poll_interval: Option<Duration>,
 }
 
-fn url_scheme(url: &SecretString) -> Option<&str> {
-    url.expose_secret()
-        .split_once("://")
-        .map(|(scheme, _)| scheme)
+fn url_scheme(url: &SecretString) -> Option<String> {
+    kxed_utils::url::UrlBuilder::parse(url.expose_secret())
+        .ok()
+        .and_then(|parsed| parsed.scheme_str().map(str::to_owned))
 }
 
-fn is_redis_scheme(scheme: Option<&str>) -> bool {
-    matches!(scheme, Some("redis" | "rediss" | "valkey" | "valkeys"))
+fn is_redis_scheme(scheme: Option<String>) -> bool {
+    matches!(
+        scheme.as_deref(),
+        Some("redis" | "rediss" | "valkey" | "valkeys")
+    )
 }
 
 impl StorageSection {

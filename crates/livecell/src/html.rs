@@ -75,42 +75,11 @@ impl Display for Html {
 }
 
 pub fn escape_text(value: &str) -> String {
-    escape(value, false)
+    kxed_utils::text::escape_html_text(value).into_owned()
 }
 
 pub fn escape_attribute(value: &str) -> String {
-    escape(value, true)
-}
-
-fn escape(value: &str, attribute: bool) -> String {
-    let bytes = value.as_bytes();
-    let mut last = 0;
-    let mut output: Option<String> = None;
-    for (index, &byte) in bytes.iter().enumerate() {
-        let replacement = match byte {
-            b'&' => "&amp;",
-            b'<' => "&lt;",
-            b'>' => "&gt;",
-            b'"' if attribute => "&quot;",
-            b'\'' if attribute => "&#39;",
-            _ => continue,
-        };
-        let buf = output.get_or_insert_with(|| String::with_capacity(value.len() + 16));
-        if index > last {
-            buf.push_str(&value[last..index]);
-        }
-        buf.push_str(replacement);
-        last = index + 1;
-    }
-    match output {
-        Some(mut buf) => {
-            if last < value.len() {
-                buf.push_str(&value[last..]);
-            }
-            buf
-        }
-        None => value.to_owned(),
-    }
+    kxed_utils::text::escape_html_attr(value).into_owned()
 }
 
 #[cfg(test)]

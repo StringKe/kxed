@@ -36,18 +36,14 @@ pub(super) fn exempt_sources(values: &[String]) -> Result<Vec<ipnet::IpNet>, Con
         .iter()
         .enumerate()
         .map(|(index, value)| {
-            let value = value.trim();
-            value
-                .parse::<ipnet::IpNet>()
-                .or_else(|_| value.parse::<std::net::IpAddr>().map(ipnet::IpNet::from))
-                .map_err(|_| {
-                    config_error(
-                        ServerConfig::NAMESPACE,
-                        format!(
-                            "connections.exempt_sources[{index}] must be an IP address or CIDR network"
-                        ),
-                    )
-                })
+            kxed_utils::net::parse_cidr_or_ip(value).map_err(|_| {
+                config_error(
+                    ServerConfig::NAMESPACE,
+                    format!(
+                        "connections.exempt_sources[{index}] must be an IP address or CIDR network"
+                    ),
+                )
+            })
         })
         .collect()
 }

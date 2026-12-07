@@ -112,10 +112,7 @@ pub fn default_tls_client_config() -> Result<Arc<ClientConfig>, MailError> {
 
 /// 将主机名或 IP（含 `[::1]` 形式）解析为 rustls `ServerName`。
 pub fn parse_server_name(host: &str) -> Result<ServerName<'static>, MailError> {
-    let stripped = host
-        .strip_prefix('[')
-        .and_then(|inner| inner.strip_suffix(']'))
-        .unwrap_or(host);
+    let stripped = kxed_utils::net::strip_ipv6_brackets(host);
     if let Ok(ip) = stripped.parse::<IpAddr>() {
         return Ok(ServerName::from(ip));
     }
@@ -126,7 +123,7 @@ pub fn parse_server_name(host: &str) -> Result<ServerName<'static>, MailError> {
 /// 建立原始 TCP 连接（用于 `None` 或 `StartTls` 握手前），并开启 `TCP_NODELAY`。
 pub async fn connect_tcp(host: &str, port: u16, timeout: Duration) -> Result<TcpStream, MailError> {
     check_host_and_port(host, port).map_err(MailError::invalid_request)?;
-    let addr = format_host_port(host, port);
+    let addr = kxed_utils::net::format_host_port(host, port);
     let stream = tokio::time::timeout(timeout, TcpStream::connect(addr))
         .await
         .map_err(|_| MailError::Timeout {
@@ -191,14 +188,6 @@ pub async fn connect_plain(
     check_transport_guard(host, port, MailTlsMode::None, allow_insecure_plaintext)?;
     let tcp = connect_tcp(host, port, timeout).await?;
     Ok(MailStream::Plain(tcp))
-}
-
-fn format_host_port(host: &str, port: u16) -> String {
-    if host.contains(':') && !host.starts_with('[') {
-        format!("[{host}]:{port}")
-    } else {
-        format!("{host}:{port}")
-    }
 }
 
 #[cfg(test)]

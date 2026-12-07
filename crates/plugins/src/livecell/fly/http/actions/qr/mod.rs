@@ -45,27 +45,13 @@ pub(super) fn render_svg(data: &str, label: &str) -> Option<Html> {
             }
         }
     }
-    let escaped = escape_attr(label);
+    let escaped = kxed_utils::text::escape_xml(label);
     let svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {total} {total}\" role=\"img\" aria-label=\"{escaped}\" shape-rendering=\"crispEdges\">\
 <rect width=\"{total}\" height=\"{total}\" fill=\"#ffffff\"/>\
 <path fill=\"#000000\" d=\"{path}\"/></svg>"
     );
     Some(Html::dangerously_from_raw(svg))
-}
-
-fn escape_attr(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for ch in value.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            _ => out.push(ch),
-        }
-    }
-    out
 }
 
 fn encode_matrix(data: &[u8]) -> Option<(usize, Vec<bool>)> {

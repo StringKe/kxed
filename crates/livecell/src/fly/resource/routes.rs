@@ -1,14 +1,7 @@
 //! Resource 的四条地址。页面之间只用 URL 跳转，列表到编辑带的是 id 而不是进程内句柄，因此浏览器回退、粘贴链接与换进程重挂都能重建同一页。
 
 use crate::sdui::MountCtx;
-use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
-
-/// 路径分量里只保留 URL 无需转义的四个符号。`/` 与 `%` 因此不会把一个 id 拆成两段，runtime 的路由匹配按 percent 解码取回原值。
-const PATH_ESCAPE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
+use percent_encoding::percent_decode_str;
 
 const CREATE_SEGMENT: &str = "create";
 const EDIT_SEGMENT: &str = "edit";
@@ -246,5 +239,5 @@ fn returned_list<'a>(candidate: &'a str, list: &str) -> Option<&'a str> {
 }
 
 fn encode(id: &str) -> String {
-    utf8_percent_encode(id, PATH_ESCAPE).to_string()
+    kxed_utils::codec::encode_url_component(id)
 }

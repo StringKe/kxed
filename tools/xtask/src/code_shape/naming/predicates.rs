@@ -13,7 +13,7 @@ const ACTIONS: &[&str] = &[
 /// 读作判定的第三人称动词首词。按词登记而不按 `s` 结尾放行，`options`、`fields_ready` 这类复数名词首词才会被拦住。
 #[rustfmt::skip]
 const THIRD_PERSON: &[&str] = &[
-    "accepts", "acknowledges", "allows", "applies", "awaits", "blocks", "claims", "contains", "covers", "defines", "exists", "fires", "holds", "matches", "needs", "opens", "reads", "requires", "shows", "skips", "starts", "supports", "uses",
+    "accepts", "acknowledges", "allows", "applies", "awaits", "blocks", "claims", "contains", "covers", "defines", "ends", "exists", "fires", "holds", "matches", "needs", "opens", "reads", "requires", "shows", "skips", "starts", "supports", "uses",
 ];
 /// fuzz 入口返回「这份输入是否解码成功」，不是谓词；内联的 `mod fuzz_entry` 之后同样不看。
 const FUZZ: &str = "fuzz";

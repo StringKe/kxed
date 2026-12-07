@@ -272,7 +272,7 @@ pub(super) fn secret_values(repository: &ConfigRepository) -> Vec<String> {
             if secret && !text.is_empty() {
                 values.push(text);
             } else {
-                values.extend(url_password(&text).map(str::to_owned));
+                values.extend(url_password(&text));
             }
         }
     }
@@ -283,14 +283,10 @@ pub(super) fn secret_values(repository: &ConfigRepository) -> Vec<String> {
 /// 短于这个长度的多是 `postgres:postgres` 这类本地缺省口令，按整词替换会把 scheme 与库名一起遮掉；它们在连接串里仍由 `strip_credentials` 遮掉。
 const MIN_BARE_PASSWORD: usize = 12;
 
-fn url_password(text: &str) -> Option<&str> {
-    let (_, rest) = text.split_once("://")?;
-    let userinfo = &rest[..rest.rfind('@')?];
-    if userinfo.contains(['/', '?', '#']) {
-        return None;
-    }
-    let (_, password) = userinfo.split_once(':')?;
-    (password.len() >= MIN_BARE_PASSWORD).then_some(password)
+fn url_password(text: &str) -> Option<String> {
+    let parsed = kxed_utils::url::UrlBuilder::parse(text).ok()?;
+    let password = parsed.password_str()?;
+    (password.len() >= MIN_BARE_PASSWORD).then(|| password.to_owned())
 }
 
 /// 给运维看的原文：先去掉连接串与键值对里的凭据，再遮掉配置里的 secret 值。

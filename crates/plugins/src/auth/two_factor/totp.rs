@@ -1,7 +1,6 @@
 //! RFC 6238 TOTP（HMAC-SHA1、30 秒步长、6 位数字）与一次性恢复码。
 //! 共享密钥落库前须加密存储；验证命中的时间步须持久化推进，确保同一验证码不可重放。
 
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use ring::hmac;
 use std::fmt;
 use subtle::ConstantTimeEq;
@@ -76,12 +75,6 @@ impl fmt::Debug for TotpSecret {
     }
 }
 
-const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
-
 impl TotpSecret {
     /// 使用系统随机源生成新的 20 字节 TOTP 密钥。
     pub fn generate() -> Result<Self, TotpError> {
@@ -123,8 +116,8 @@ impl TotpSecret {
 
     /// 生成二维码 `otpauth://totp/<issuer>:<account>?...` URI，`issuer` 与 `account` 按 RFC 3986 百分号编码。
     pub fn provisioning_uri(&self, issuer: &str, account: &str) -> String {
-        let issuer = utf8_percent_encode(issuer, URI_COMPONENT);
-        let label = utf8_percent_encode(account, URI_COMPONENT);
+        let issuer = kxed_utils::codec::encode_url_component(issuer);
+        let label = kxed_utils::codec::encode_url_component(account);
         format!(
             "otpauth://totp/{issuer}:{label}?secret={}&issuer={issuer}&digits=6&period=30",
             self.base32()

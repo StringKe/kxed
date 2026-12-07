@@ -3,15 +3,7 @@
 use super::AppCtx;
 use crate::command::RouteNames;
 use crate::handler::AppErr;
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use std::fmt::Display;
-
-/// RFC 3986 的 unreserved 字符原样保留，`?`、`#`、`%` 等全部编码；`/` 与 dot 段在编码前已被拒绝。
-const SEGMENT: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
 
 impl AppCtx {
     /// `MethodRoute::name` 登记的路由的相对路径：`ctx.route_url("orders.show", &[("id", "42")])?` 得到 `/orders/42`，绝对地址另拼 `app.url`。
@@ -94,5 +86,5 @@ fn fill(template: &str, params: &[(&str, &str)]) -> Result<String, String> {
 }
 
 fn segment(value: &str) -> String {
-    utf8_percent_encode(value, SEGMENT).to_string()
+    kxed_utils::codec::encode_url_component(value)
 }

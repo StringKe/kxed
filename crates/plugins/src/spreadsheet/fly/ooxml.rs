@@ -149,19 +149,8 @@ fn column_letters(mut index: usize) -> String {
     letters.into_iter().rev().collect()
 }
 
-fn xml_escape(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&apos;"),
-            other => out.push(other),
-        }
-    }
-    out
+fn xml_escape(input: &str) -> std::borrow::Cow<'_, str> {
+    kxed_utils::text::escape_xml(input)
 }
 
 fn unique_sheet_name(raw: &str, used: &mut BTreeSet<String>) -> String {

@@ -3,7 +3,6 @@ use crate::mail::auth::{MailAuth, MailAuthMechanism};
 use crate::mail::MailPlugin;
 use kxed_core::{ConfigSection, ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
-use std::net::IpAddr;
 use std::time::Duration;
 
 /// 默认单封邮件收件人总数上限（`to + cc + bcc`）。
@@ -320,14 +319,5 @@ pub(crate) fn check_limits_and_pool(
 }
 
 pub(crate) fn is_loopback_host(host: &str) -> bool {
-    let stripped = host
-        .strip_prefix('[')
-        .and_then(|inner| inner.strip_suffix(']'))
-        .unwrap_or(host);
-    if stripped.eq_ignore_ascii_case("localhost") || stripped.eq_ignore_ascii_case("localhost.") {
-        return true;
-    }
-    stripped
-        .parse::<IpAddr>()
-        .is_ok_and(|ip| ip.to_canonical().is_loopback())
+    kxed_utils::net::is_loopback_host(host)
 }

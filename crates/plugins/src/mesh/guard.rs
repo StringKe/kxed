@@ -4,58 +4,42 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use ipnet::{IpNet, Ipv4Net};
 use kxed_core::plugin::{HttpStage, PluginError, PluginResult, PluginRun};
 use kxed_core::{ClientIp, RequestScheme};
+use kxed_utils::net::CidrSet;
 use std::net::IpAddr;
 use std::sync::Arc;
 
 /// 解析后的来源 IP / CIDR 白名单。
 #[derive(Clone, Debug, Default)]
 pub(crate) struct IpAllowlist {
-    nets: Vec<IpNet>,
+    set: CidrSet,
 }
 
 impl IpAllowlist {
     /// 解析 IP 与 IPv4/IPv6 CIDR 字符串列表。
     pub(crate) fn parse(entries: &[String]) -> Result<Self, String> {
-        let mut nets = Vec::with_capacity(entries.len());
         for (idx, raw) in entries.iter().enumerate() {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
                 return Err(format!("allow_ips[{idx}] must not be empty"));
             }
-            if let Ok(ip) = trimmed.parse::<IpAddr>() {
-                nets.push(IpNet::from(ip.to_canonical()));
-            } else if let Ok(net) = trimmed.parse::<IpNet>() {
-                nets.push(canonicalize_net(net));
-            } else {
+            if kxed_utils::net::parse_cidr_or_ip(trimmed).is_err() {
                 return Err(format!(
                     "allow_ips[{idx}] (`{trimmed}`) is not a valid IP or CIDR"
                 ));
             }
         }
-        Ok(Self { nets })
+        let set = CidrSet::parse(entries).map_err(|err| err.to_string())?;
+        Ok(Self { set })
     }
 
     pub(crate) fn is_empty(&self) -> bool {
-        self.nets.is_empty()
+        self.set.is_empty()
     }
 
     pub(crate) fn allows(&self, ip: IpAddr) -> bool {
-        let ip = ip.to_canonical();
-        self.nets.is_empty() || self.nets.iter().any(|net| net.contains(&ip))
-    }
-}
-
-fn canonicalize_net(net: IpNet) -> IpNet {
-    match net {
-        IpNet::V6(v6) if v6.prefix_len() >= 96 => v6
-            .addr()
-            .to_ipv4_mapped()
-            .and_then(|v4| Ipv4Net::new(v4, v6.prefix_len() - 96).ok())
-            .map_or(IpNet::V6(v6), IpNet::V4),
-        other => other,
+        self.set.is_empty() || self.set.contains(ip)
     }
 }
 

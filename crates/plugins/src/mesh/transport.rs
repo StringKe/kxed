@@ -135,24 +135,13 @@ fn parse_ca_certs(ca_pem: &str) -> Result<Vec<CertificateDer<'static>>, String> 
 }
 
 fn parse_server_name(host: &str) -> Result<ServerName<'static>, MeshError> {
-    let stripped = host
-        .strip_prefix('[')
-        .and_then(|inner| inner.strip_suffix(']'))
-        .unwrap_or(host);
+    let stripped = kxed_utils::net::strip_ipv6_brackets(host);
     if let Ok(ip) = stripped.parse::<IpAddr>() {
         return Ok(ServerName::from(ip));
     }
     ServerName::try_from(stripped.to_owned()).map_err(|_| MeshError::Config {
         message: format!("invalid mesh TLS server name `{host}`"),
     })
-}
-
-fn format_host_port(host: &str, port: u16) -> String {
-    if host.contains(':') && !host.starts_with('[') {
-        format!("[{host}]:{port}")
-    } else {
-        format!("{host}:{port}")
-    }
 }
 
 /// 拨号连接远端 Mesh WebSocket 端点（支持 `ws://` 与真实 `wss://` TLS）并协商 `kxed-mesh-v1` 子协议。
@@ -191,7 +180,7 @@ pub(crate) async fn dial_outbound(
     );
 
     let started = Instant::now();
-    let addr = format_host_port(host, port);
+    let addr = kxed_utils::net::format_host_port(host, port);
     let tcp = tokio::time::timeout(dial_timeout, TcpStream::connect(&addr))
         .await
         .map_err(|_| MeshError::ConnectionLost {

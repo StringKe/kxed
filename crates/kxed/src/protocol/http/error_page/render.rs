@@ -116,19 +116,8 @@ fn copy_for(status: StatusCode, code: Option<&str>) -> (&'static str, &'static s
     }
 }
 
-fn escape_html(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
+fn escape_html(input: &str) -> std::borrow::Cow<'_, str> {
+    kxed_utils::text::escape_html(input)
 }
 
 const STYLE: &str = "\

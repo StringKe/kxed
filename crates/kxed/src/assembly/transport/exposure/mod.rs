@@ -172,10 +172,7 @@ fn exposure_notice(policy: &ExposurePolicy) -> Option<ExposureNotice> {
 }
 
 fn loopback_or_private(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
-        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
-    }
+    kxed_utils::net::is_private_ip(ip) || kxed_utils::net::is_loopback_or_link_local(ip)
 }
 
 /// `PUBLIC_CONNECTIONS` 关闭的进程只有运维 HTTP 面，不受这两条规则约束。

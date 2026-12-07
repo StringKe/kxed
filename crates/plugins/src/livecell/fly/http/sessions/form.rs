@@ -1,6 +1,5 @@
 use axum::body::Bytes;
 use axum::http::{header, HeaderMap, StatusCode};
-use percent_encoding::percent_decode_str;
 
 pub(super) struct RevokeSessionForm {
     pub csrf: String,
@@ -72,21 +71,5 @@ fn check_form_content_type(headers: &HeaderMap) -> Result<(), StatusCode> {
 
 fn parse_urlencoded(body: &Bytes) -> Result<Vec<(String, String)>, StatusCode> {
     let raw = std::str::from_utf8(body).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    let mut pairs = Vec::new();
-    for pair in raw.split('&') {
-        if pair.is_empty() {
-            continue;
-        }
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        pairs.push((decode_form_component(key)?, decode_form_component(value)?));
-    }
-    Ok(pairs)
-}
-
-fn decode_form_component(raw: &str) -> Result<String, StatusCode> {
-    let replaced = raw.replace('+', " ");
-    percent_decode_str(&replaced)
-        .decode_utf8()
-        .map(|decoded| decoded.into_owned())
-        .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)
+    kxed_utils::codec::parse_form_urlencoded(raw).map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)
 }

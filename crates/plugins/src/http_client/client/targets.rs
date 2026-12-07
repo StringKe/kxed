@@ -1,7 +1,8 @@
 //! `only_public_targets()` 与 `http_client.only_public_targets` 的地址判定：域名在建连用的 resolver 里判定，解析结果就是连接用的地址，两次解析之间改指内网的 DNS 记录因此无效；IP 字面量不经 resolver，由发出前判定。
 
+use kxed_utils::net::{is_public_unicast, strip_ipv6_brackets};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -37,8 +38,7 @@ fn only_public(host: String, addrs: Vec<SocketAddr>) -> Result<Addrs, BoxError> 
 
 /// URL 的 host 是 IP 字面量时判定它；域名留给 [`PublicOnly`]。
 pub(super) fn literal_is_public(url: &reqwest::Url) -> bool {
-    let host = url.host_str().unwrap_or_default();
-    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let host = strip_ipv6_brackets(url.host_str().unwrap_or_default());
     host.parse::<IpAddr>().ok().is_none_or(is_public)
 }
 
@@ -55,63 +55,7 @@ pub(super) fn rejected(error: &reqwest::Error) -> bool {
 }
 
 fn is_public(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(v4) => is_public_v4(v4),
-        IpAddr::V6(v6) => is_public_v6(v6),
-    }
-}
-
-/// 段表按 IANA special-purpose registry 不可全局路由的条目；100.64/10 是 CGNAT，含阿里云元数据 100.100.100.200，192.0.0/24 含 Oracle 云元数据 192.0.0.192；198.18/15 是基准测试段，240/4 是保留段（含广播）。
-fn is_public_v4(ip: Ipv4Addr) -> bool {
-    let [a, b, c, _] = ip.octets();
-    !(ip.is_loopback()
-        || ip.is_private()
-        || ip.is_link_local()
-        || ip.is_unspecified()
-        || ip.is_multicast()
-        || ip.is_documentation()
-        || a == 0
-        || a >= 240
-        || (a == 100 && (64..128).contains(&b))
-        || (a == 192 && b == 0 && c == 0)
-        || (a == 198 && (b == 18 || b == 19)))
-}
-
-/// NAT64（64:ff9b::/96）、SIIT IPv4-translated（::ffff:0:0:0/96）、6to4（2002::/16）与 ISATAP（*:0000:5efe:: / *:0200:5efe::）均校验内嵌 IPv4；其余内嵌段（::/96、64:ff9b:1::/48、Teredo 2001::/32）整段拒绝。
-fn is_public_v6(ip: Ipv6Addr) -> bool {
-    let segments = ip.segments();
-    if segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] || segments[..6] == [0, 0, 0, 0, 0xffff, 0] {
-        let [.., w, x, y, z] = ip.octets();
-        return is_public_v4(Ipv4Addr::new(w, x, y, z));
-    }
-    if segments[0] == 0x2002 {
-        let [w, x] = segments[1].to_be_bytes();
-        let [y, z] = segments[2].to_be_bytes();
-        return is_public_v4(Ipv4Addr::new(w, x, y, z));
-    }
-    if matches!(segments[4], 0x0000 | 0x0200) && segments[5] == 0x5efe {
-        let [.., w, x, y, z] = ip.octets();
-        if !is_public_v4(Ipv4Addr::new(w, x, y, z)) {
-            return false;
-        }
-    }
-    !(segments[..6] == [0; 6]
-        || ip.is_multicast()
-        || ip.is_unique_local()
-        || ip.is_unicast_link_local()
-        || not_globally_reachable_v6(segments))
-}
-
-/// IANA 标为不可全局路由的 IPv6 段：64:ff9b:1::/48、100::/64、2001::/23（含 Teredo 2001::/32 与基准测试段）、文档段 2001:db8::/32 与 3fff::/20、SRv6 5f00::/16，以及废弃的站点本地 fec0::/10。
-fn not_globally_reachable_v6(segments: [u16; 8]) -> bool {
-    let [first, second, third, fourth, ..] = segments;
-    (first == 0x64 && second == 0xff9b && third == 1)
-        || (first == 0x100 && second == 0 && third == 0 && fourth == 0)
-        || (first == 0x2001 && second < 0x200)
-        || (first == 0x2001 && second == 0xdb8)
-        || (first == 0x3fff && second < 0x1000)
-        || first == 0x5f00
-        || (first & 0xffc0) == 0xfec0
+    is_public_unicast(ip)
 }
 
 #[cfg(test)]

@@ -73,7 +73,6 @@ authz = [
 batch-ingest = [
     "dep:async-trait",
     "dep:kxed-duration",
-    "dep:kxed-utils",
     "dep:metrics",
     "dep:parking_lot",
     "dep:serde",
@@ -127,7 +126,6 @@ device = [
     "dep:arc-swap",
     "dep:axum",
     "dep:kxed-duration",
-    "dep:kxed-utils",
     "dep:metrics",
     "dep:parking_lot",
     "dep:regex",
@@ -287,7 +285,7 @@ livecell-fly-seaorm = [
 livecell-auth = ["livecell", "auth"]
 livecell-authz = ["livecell", "authz"]
 livecell-security = ["livecell", "security"]
-livecell-object-store = ["livecell", "object-store", "dep:object_store", "object_store/aws", "dep:kxed-utils"]
+livecell-object-store = ["livecell", "object-store", "dep:object_store", "object_store/aws"]
 
 mail = [
     "dep:bytes",
@@ -345,7 +343,6 @@ mesh = [
     "dep:getrandom",
     "dep:ipnet",
     "dep:kxed-duration",
-    "dep:kxed-utils",
     "dep:metrics",
     "dep:parking_lot",
     "dep:postcard",
@@ -387,7 +384,6 @@ notify = [
     "dep:serde_json",
     "dep:tokio",
     "dep:tracing",
-    "dep:kxed-utils",
 ]
 notify-http = ["notify", "http-client"]
 notify-webpush = [
@@ -487,7 +483,6 @@ reliable-push = [
     "dep:kxed-duration",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
-    "dep:kxed-utils",
     "dep:parking_lot",
     "dep:serde",
     "dep:serde_json",
@@ -508,7 +503,6 @@ rollups = [
     "dep:kxed-duration",
     "dep:kxed-macros",
     "kxed-macros/rollups",
-    "dep:kxed-utils",
     "dep:metrics",
     "dep:parking_lot",
     "dep:serde",
@@ -690,7 +684,6 @@ spreadsheet = [
     "dep:kxed-duration",
     "dep:kxed-runtime",
     "kxed-runtime/task",
-    "dep:kxed-utils",
     "dep:serde",
     "dep:serde_json",
     "dep:thiserror",
@@ -739,7 +732,7 @@ kxed-i18n = { workspace = true, optional = true }
 kxed-livecell = { workspace = true, optional = true }
 kxed-macros = { workspace = true, optional = true }
 kxed-runtime = { workspace = true, optional = true }
-kxed-utils = { workspace = true, optional = true }
+kxed-utils.workspace = true
 
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"], optional = true }
 arc-swap = { workspace = true, default-features = true, optional = true }

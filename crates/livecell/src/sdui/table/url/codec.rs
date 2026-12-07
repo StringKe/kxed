@@ -1,16 +1,8 @@
 //! query string 的字符编码与筛选值的形状回解。URL 上只有字符串，筛选值回解成 bool、数字还是数组由 defaults 里那一维的 JSON 形状决定。
 
 use crate::sdui::value::text_state;
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde_json::Value;
 use std::collections::BTreeMap;
-
-/// query 分量里只保留 URL 无需转义的四个符号，其余一律 percent 编码，`&`、`=`、`+` 与空格因此不会把一个值拆成两段。
-const QUERY_ESCAPE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
 
 /// 按 shape 的 JSON 形状回解一个筛选值。形状缺席时按字符串收下，解不出目标形状时返回 None，由调用方清掉这一维而不是塞进一个错类型。
 /// wire 事件与 URL 走同一条回解路径，同一个控件状态因此不会因为来路不同而产生两种筛选值。
@@ -71,7 +63,7 @@ pub(crate) fn pair(key: &str, value: &str) -> String {
 }
 
 fn encode_component(raw: &str) -> String {
-    utf8_percent_encode(raw, QUERY_ESCAPE).to_string()
+    kxed_utils::codec::encode_url_component(raw)
 }
 
 /// 重复键取最后一个：BTreeMap 的 insert 覆盖前值，浏览器与手写 URL 的行为一致。

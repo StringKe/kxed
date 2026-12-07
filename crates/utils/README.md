@@ -28,15 +28,16 @@ assert_eq!(utc_day_range_secs(86_400 + 123), (86_400, 172_800));
 
 | 模块 | 子包 feature / 主包 feature | 核心能力 |
 | --- | --- | --- |
-| `codec` | 默认 + `compression` / `utils-compression` | Base64 / Base64Url、Hex、URL 百分号编解码；有界流式 Gzip / Deflate / Zstd 解压与压缩 |
+| `codec` | 默认 + `compression` / `utils-compression` | Base64 / Base64Url、Hex、RFC 3986 URL 百分号编解码与严格解码（`decode_url_component_strict` / `is_well_formed_percent_encoded`）、`application/x-www-form-urlencoded` 解析（`parse_form_urlencoded` / `decode_form_component`）；有界流式 Gzip / Deflate / Zstd 解压与压缩 |
+| `col` | 默认 | 零开销切片、集合变换与 JSON 助手：`group_by`、`key_by`、`unique_by`、`pluck`、`partition_map`、`chunk_vec`、`json_get_path`、`json_deep_merge` |
 | `crypto` | `crypto` + `crypto-pq` + `crypto-rsa` / `utils-crypto` + `utils-crypto-pq` + `utils-crypto-rsa` | 安全随机、常量时间比对、BLAKE3/SHA-256/384/512/HMAC/HKDF、AES-128/256-GCM、(X)ChaCha20-Poly1305、`LaravelCrypt`、Python `Fernet`、遗留 `legacy_` SHA-1/MD5、纯 Rust FIPS 203/204（ML-KEM-768、ML-DSA-65、`pq_seal`/`pq_open`）与传统 RSA（>= 2048 位） |
 | `time` | 默认 | 复用 `kxed-duration` 的时长编解码、UTC 日边界、时间分桶对齐、`BucketIter` 刻度序列与事件时钟纠偏 |
 | `id` | 默认 + `id` / `utils-id` | 默认内置无锁 64 位时间有序数字 ID（`SnowflakeId`、`SnowflakeGenerator`、`SnowflakeConfig`、`next_id`/`next_id_i64`/`init_node_id`、按毫秒区间直查主键 `min_for_timestamp_ms`/`max_for_timestamp_ms`、防 JS 53 位精度丢失 `serde_string`/`serde_opt_string`）；开启 `id` feature 额外提供传统互操作兼容（UUIDv7、ULID、随机短码、Canonical JSON 指纹） |
 | `money` | 默认 | 零 `f64` 多币种整数金额体系（`Money`、`Currency`、`MoneyError`，另经 `kxed::money::*` 顶层导出）：完整内置活跃 ISO 4217 标准币种（0/2/3 位小数）与常见稳定币（`USDT`/`USDC`），并支持合法自定义币种码（`Currency::custom`，`[A-Z0-9]{2,8}`，无专属符号保留 `<code> <amount>` 前缀），提供纯按位十进制解析、千分位格式化、同币种 checked 算术与 `i128` 安全汇总 |
-| `text` | 默认 | NFKC 规范化、Slug、UTF-8 字符边界截断、电子表格公式防注入、敏感字段脱敏与 URL / Host 规范化 |
+| `text` | 默认 | NFKC 规范化、Slug、高频大小写转换（`to_snake_case`/`to_kebab_case`/`to_camel_case`/`to_pascal_case`/`to_title_case`）与切片/匹配原语（`join_non_empty`/`after`/`before`/`between`/`starts_with_any`/`ends_with_any`）、零分配 HTML/XML 转义（`escape_html`/`escape_html_text`/`escape_html_attr`/`escape_xml`）、文件名清洗（`sanitize_filename`/`sanitize_filename_ascii`）、UTF-8 字符/字节边界截断、电子表格公式防注入、敏感字段脱敏与 URL / Host 规范化 |
 | `algo` | 默认 + `algo-graph` / `utils-algo-graph` | 数量与字节分批、键值映射确定性 Diff、HRW 一致性哈希、稳定分桶、有界 LRU 微缓存、并查集与 DAG 拓扑排序 |
 | `retry` | 默认 | 指数退避 + Full / Equal Jitter 纯函数计算、令牌桶纯状态机、错误可重试分类 trait |
-| `net` | 默认 | IPv4 / IPv6 CIDR 匹配、`is_private_ip`、`is_loopback_or_link_local`、`is_public_unicast` 与来源前缀聚合 |
+| `net` | 默认 | IPv4 / IPv6 CIDR 匹配与规范化（`CidrSet` / `parse_cidr_or_ip` / `matches_cidr`）、`is_private_ip`、`is_loopback_or_link_local`、`is_public_unicast`（含 IPv4-mapped / NAT64 / SIIT / 6to4 / Teredo / ISATAP 等 SSRF 绕过段拦截）、`is_loopback_host`、`is_non_public_host`、`strip_ipv6_brackets`、`format_host_port` 与来源前缀聚合 |
 | `redact` | 默认 | 结构化 JSON 路径脱敏器与有界日志摘要裁剪 |
 | `url` | 默认 | 全协议 RFC 3986 URL 解析与链式构建工具（`UrlBuilder`、`UrlError`、`default_port_for_scheme`，另经 `kxed::url::*` 顶层导出）：支持 `http`/`https`/`ws`/`wss`/`ftp`/`ftps`/`sftp`/`ssh`/`redis`/`rediss`/`postgres`/`mysql`/`file`、相对路径、IPv6 与 `{scheme}`/`{host}` 模板展开，内置密码脱敏（`Debug` / `to_redacted_string`）、默认端口省略、RFC 3986 精确百分号编解码与 CRLF 控制字符拦截 |
 

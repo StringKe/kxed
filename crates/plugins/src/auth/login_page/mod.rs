@@ -8,15 +8,9 @@ use axum::http::header::LOCATION;
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kxed_core::AppErr;
-use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS, NON_ALPHANUMERIC};
+use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS};
 
 const RETURN_TO: &str = "return_to";
-
-const RETURN_TO_VALUE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
 
 /// 登录页按解码形式登记，写入 `Location` 前对 RFC 3986 path 非法字符与字面 `%` 做百分号编码，保证非 ASCII 路径输出合法 ASCII 头。
 const LOGIN_PATH: &AsciiSet = &CONTROLS
@@ -47,7 +41,7 @@ pub fn login_url(login: &str, target: &str) -> String {
     format!(
         "{}?{RETURN_TO}={}",
         utf8_percent_encode(login, LOGIN_PATH),
-        utf8_percent_encode(target, RETURN_TO_VALUE)
+        kxed_utils::codec::encode_url_component(target)
     )
 }
 

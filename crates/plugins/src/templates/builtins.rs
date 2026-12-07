@@ -33,25 +33,10 @@ fn csrf_field_fn(state: &State<'_, '_>) -> Value {
     let Some(token) = token else {
         return Value::from("");
     };
-    let escaped = escape_html_attr(&token);
+    let escaped = kxed_utils::text::escape_html_attr(&token);
     Value::from_safe_string(format!(
         r#"<input type="hidden" name="_csrf" value="{escaped}">"#
     ))
-}
-
-fn escape_html_attr(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for ch in value.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#x27;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            _ => out.push(ch),
-        }
-    }
-    out
 }
 
 /// 桥接 `AppCtx::route_url` 生成命名路由相对路径；未通过 `AppCtx` 渲染或路由/参数无效时返回清晰错误。

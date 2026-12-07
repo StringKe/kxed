@@ -55,6 +55,52 @@ impl CidrSet {
     }
 }
 
+/// 解析单个 IP 或 CIDR 字符串并规范化 IPv4-mapped IPv6（裸 IP 自动视为 `/32` 或 `/128`）。
+pub fn parse_cidr_or_ip(raw: &str) -> Result<IpNet, CidrError> {
+    parse_network(raw)
+}
+
+/// 剥离主机字符串首尾空白与成对的 IPv6 方括号（`[::1]` → `::1`）。
+pub fn strip_ipv6_brackets(host: &str) -> &str {
+    let trimmed = host.trim();
+    trimmed
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(trimmed)
+}
+
+/// 按 RFC 3986 拼接 `host:port`（裸 IPv6 地址自动补齐方括号，如 `::1` → `[::1]:8080`）。
+pub fn format_host_port(host: &str, port: u16) -> String {
+    let trimmed = host.trim();
+    if trimmed.contains(':') && !trimmed.starts_with('[') {
+        format!("[{trimmed}]:{port}")
+    } else {
+        format!("{trimmed}:{port}")
+    }
+}
+
+/// 判定主机字符串是否为回环地址：`localhost`、`localhost.`、`127/8`、`::1` 及 `[::ffff:127.0.0.1]` 等。
+pub fn is_loopback_host(host: &str) -> bool {
+    let stripped = strip_ipv6_brackets(host);
+    if stripped.eq_ignore_ascii_case("localhost") || stripped.eq_ignore_ascii_case("localhost.") {
+        return true;
+    }
+    stripped
+        .parse::<IpAddr>()
+        .is_ok_and(|ip| ip.to_canonical().is_loopback())
+}
+
+/// 判定主机字符串是否为非公网地址：`localhost`/`localhost.` 或任意非公网单播 IP（含 IPv4-mapped / NAT64 / 6to4 / Teredo / ISATAP）。
+pub fn is_non_public_host(host: &str) -> bool {
+    let stripped = strip_ipv6_brackets(host);
+    if stripped.eq_ignore_ascii_case("localhost") || stripped.eq_ignore_ascii_case("localhost.") {
+        return true;
+    }
+    stripped
+        .parse::<IpAddr>()
+        .is_ok_and(|ip| !is_public_unicast(ip))
+}
+
 /// 判断单个 IP 是否匹配指定 CIDR（或单 IP 字符串）。
 pub fn matches_cidr(ip: IpAddr, cidr: &str) -> Result<bool, CidrError> {
     let network = parse_network(cidr)?;
@@ -150,18 +196,42 @@ fn is_public_unicast_v4(v4: Ipv4Addr) -> bool {
 
 fn is_public_unicast_v6(v6: Ipv6Addr) -> bool {
     let segments = v6.segments();
-    let is_documentation = segments[0] == 0x2001 && segments[1] == 0x0db8;
-    let is_discard =
-        segments[0] == 0x0100 && segments[1] == 0 && segments[2] == 0 && segments[3] == 0;
-    let is_site_local = (segments[0] & 0xffc0) == 0xfec0;
-    !(v6.is_loopback()
+    // NAT64 (64:ff9b::/96) 与 SIIT IPv4-translated (::ffff:0:0:0/96) 递归校验内嵌 IPv4
+    if segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] || segments[..6] == [0, 0, 0, 0, 0xffff, 0] {
+        let [.., w, x, y, z] = v6.octets();
+        return is_public_unicast_v4(Ipv4Addr::new(w, x, y, z));
+    }
+    // 6to4 (2002::/16) 递归校验内嵌 IPv4
+    if segments[0] == 0x2002 {
+        let [w, x] = segments[1].to_be_bytes();
+        let [y, z] = segments[2].to_be_bytes();
+        return is_public_unicast_v4(Ipv4Addr::new(w, x, y, z));
+    }
+    // ISATAP (*:0000:5efe:: / *:0200:5efe::) 若内嵌 IPv4 非公网则拒绝
+    if matches!(segments[4], 0x0000 | 0x0200) && segments[5] == 0x5efe {
+        let [.., w, x, y, z] = v6.octets();
+        if !is_public_unicast_v4(Ipv4Addr::new(w, x, y, z)) {
+            return false;
+        }
+    }
+    !(segments[..6] == [0; 6]
+        || v6.is_loopback()
         || v6.is_unspecified()
         || v6.is_multicast()
         || is_ipv6_ula(v6)
         || is_ipv6_link_local(v6)
-        || is_documentation
-        || is_discard
-        || is_site_local)
+        || is_not_globally_reachable_v6(segments))
+}
+
+fn is_not_globally_reachable_v6(segments: [u16; 8]) -> bool {
+    let [first, second, third, fourth, ..] = segments;
+    (first == 0x64 && second == 0xff9b && third == 1)
+        || (first == 0x0100 && second == 0 && third == 0 && fourth == 0)
+        || (first == 0x2001 && second < 0x0200)
+        || (first == 0x2001 && second == 0x0db8)
+        || (first == 0x3fff && second < 0x1000)
+        || first == 0x5f00
+        || (first & 0xffc0) == 0xfec0
 }
 
 #[cfg(test)]

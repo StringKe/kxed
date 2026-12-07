@@ -124,30 +124,10 @@ fn write_meta_property(out: &mut String, property: &str, content: &str) {
     );
 }
 
-fn escape_html_text(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            _ => out.push(ch),
-        }
-    }
-    out
+fn escape_html_text(input: &str) -> std::borrow::Cow<'_, str> {
+    kxed_utils::text::escape_html_text(input)
 }
 
-fn escape_html_attr(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            _ => out.push(ch),
-        }
-    }
-    out
+fn escape_html_attr(input: &str) -> std::borrow::Cow<'_, str> {
+    kxed_utils::text::escape_html_attr(input)
 }

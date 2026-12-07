@@ -1,9 +1,8 @@
 use super::{section_error, SecurityConfig};
-use ipnet::{IpNet, Ipv4Net};
+use ipnet::IpNet;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use std::collections::HashSet;
-use std::net::IpAddr;
 use std::time::Duration;
 
 const MAX_RATE: u64 = 1_000_000;
@@ -197,34 +196,17 @@ impl TrustedProxyConfig {
 
     /// 解析已配置的代理 IP 与 CIDR 网段；报错仅包含数组下标，不回显原始配置字符串。
     pub fn networks(&self) -> Result<Vec<IpNet>, ConfigError> {
-        let network = |(index, value): (usize, &String)| {
-            let value = value.trim();
-            value
-                .parse::<IpNet>()
-                .map(canonicalize_net)
-                .or_else(|_| {
-                    value
-                        .parse::<IpAddr>()
-                        .map(|ip| IpNet::from(ip.to_canonical()))
-                })
-                .map_err(|_| {
+        self.cidrs
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                kxed_utils::net::parse_cidr_or_ip(value).map_err(|_| {
                     section_error(format!(
                         "trusted_proxy.cidrs[{index}] must be an IP address or CIDR network"
                     ))
                 })
-        };
-        self.cidrs.iter().enumerate().map(network).collect()
-    }
-}
-
-fn canonicalize_net(net: IpNet) -> IpNet {
-    match net {
-        IpNet::V6(v6) if v6.prefix_len() >= 96 => v6
-            .addr()
-            .to_ipv4_mapped()
-            .and_then(|v4| Ipv4Net::new(v4, v6.prefix_len() - 96).ok())
-            .map_or(IpNet::V6(v6), IpNet::V4),
-        other => other,
+            })
+            .collect()
     }
 }
 
