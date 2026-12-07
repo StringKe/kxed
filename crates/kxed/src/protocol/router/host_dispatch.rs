@@ -7,7 +7,7 @@ use axum::http::header::HOST;
 use axum::response::{IntoResponse, Response};
 use axum::Router as AxumRouter;
 use futures_util::future::BoxFuture;
-use kxed_core::{claims_reserved_http_path, HostCaptures};
+use kxed_core::{claims_reserved_http_path, parse_authority as parse_core_authority, HostCaptures};
 use parking_lot::Mutex;
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -19,7 +19,6 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use tower_service::Service;
 
-const MAX_HOST_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;
 
 /// 请求 `Host` 头或 HTTP/2 `:authority` 解析失败原因，均映射为 400 Bad Request。
@@ -70,11 +69,15 @@ pub(crate) fn normalize_host_binding(raw: &str) -> Result<String, String> {
         ));
     }
     if raw.starts_with('[') {
-        return parse_bracketed_ipv6(raw).ok_or_else(|| {
-            format!(
-                "host {raw:?} is not a valid IPv6 literal (do not include a port, for example \"[::1]\")"
-            )
-        });
+        return parse_core_authority(raw)
+            .ok()
+            .filter(|(_, port)| port.is_none())
+            .map(|(host, _)| host)
+            .ok_or_else(|| {
+                format!(
+                    "host {raw:?} is not a valid IPv6 literal (do not include a port, for example \"[::1]\")"
+                )
+            });
     }
     if let Ok(address) = raw.parse::<Ipv6Addr>() {
         return Ok(format!("[{address}]"));
@@ -84,11 +87,15 @@ pub(crate) fn normalize_host_binding(raw: &str) -> Result<String, String> {
             "host {raw:?} must not include a port (ports on incoming requests are stripped automatically)"
         ));
     }
-    parse_hostname(raw).ok_or_else(|| {
-        format!(
-            "host {raw:?} is not a valid host name (expected a bare host like \"ingest.example.com\")"
-        )
-    })
+    parse_core_authority(raw)
+        .ok()
+        .filter(|(_, port)| port.is_none())
+        .map(|(host, _)| host)
+        .ok_or_else(|| {
+            format!(
+                "host {raw:?} is not a valid host name (expected a bare host like \"ingest.example.com\")"
+            )
+        })
 }
 
 /// 提取并规范化入站请求的 Host：同时支持 HTTP/1.1 `Host` 头与 HTTP/2 `:authority`。
@@ -124,41 +131,7 @@ pub(crate) fn extract_request_host<B>(
 }
 
 fn parse_authority(authority: &str) -> Result<(String, Option<u16>), HostHeaderError> {
-    if authority.is_empty() {
-        return Err(HostHeaderError::Malformed);
-    }
-    if authority.starts_with('[') {
-        let end = authority.find(']').ok_or(HostHeaderError::Malformed)? + 1;
-        let rest = &authority[end..];
-        let port = match rest {
-            "" => None,
-            _ => Some(parse_port(
-                rest.strip_prefix(':').ok_or(HostHeaderError::Malformed)?,
-            )?),
-        };
-        let host = parse_bracketed_ipv6(&authority[..end]).ok_or(HostHeaderError::Malformed)?;
-        return Ok((host, port));
-    }
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, digits)) => (host, Some(parse_port(digits)?)),
-        None => (authority, None),
-    };
-    let host = host.strip_suffix('.').unwrap_or(host);
-    let host = parse_hostname(host).ok_or(HostHeaderError::Malformed)?;
-    Ok((host, port))
-}
-
-fn parse_port(digits: &str) -> Result<u16, HostHeaderError> {
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(HostHeaderError::Malformed);
-    }
-    digits.parse().map_err(|_| HostHeaderError::Malformed)
-}
-
-fn parse_bracketed_ipv6(text: &str) -> Option<String> {
-    let inner = text.strip_prefix('[')?.strip_suffix(']')?;
-    let address = inner.parse::<Ipv6Addr>().ok()?;
-    Some(format!("[{address}]"))
+    parse_core_authority(authority).map_err(|_| HostHeaderError::Malformed)
 }
 
 pub(super) fn parse_host_label(label: &str) -> Option<String> {
@@ -170,22 +143,6 @@ pub(super) fn parse_host_label(label: &str) -> Option<String> {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
     valid.then(|| label.to_ascii_lowercase())
-}
-
-fn parse_hostname(text: &str) -> Option<String> {
-    if text.is_empty() || text.len() > MAX_HOST_BYTES {
-        return None;
-    }
-    let valid = text.split('.').all(|label| {
-        !label.is_empty()
-            && label.len() <= MAX_LABEL_BYTES
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-            && label
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-    });
-    valid.then(|| text.to_ascii_lowercase())
 }
 
 /// 域名路由分发器：持有已固化状态（`with_state(())`）的精确 Host 映射表与有序泛域名模式表。

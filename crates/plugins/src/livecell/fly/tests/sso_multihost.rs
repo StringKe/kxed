@@ -90,13 +90,22 @@ fn placeholder_expansion_supports_ipv4_domain_ipv6_and_blocks_unauthorized_host(
             .as_deref(),
         Some("http://192.168.22.206:18000/account/login")
     );
+    // 仅当具备权威代理判定（RequestScheme::Https）时展开为 https；无权威方案时绝不盲信 x-forwarded-proto。
+    assert_eq!(
+        sso.resolve_login_url(
+            &make_headers(Some("app.corp.local:18100"), Some("https")),
+            Some(kxed_core::RequestScheme::Https)
+        )
+        .as_deref(),
+        Some("https://app.corp.local:18000/account/login")
+    );
     assert_eq!(
         sso.resolve_login_url(
             &make_headers(Some("app.corp.local:18100"), Some("https")),
             None
         )
         .as_deref(),
-        Some("https://app.corp.local:18000/account/login")
+        Some("http://app.corp.local:18000/account/login")
     );
     assert_eq!(
         sso.resolve_login_url(&make_headers(Some("[::1]:18100"), None), None)
