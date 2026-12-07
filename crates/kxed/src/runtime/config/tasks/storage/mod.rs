@@ -40,11 +40,8 @@ fn url_scheme(url: &SecretString) -> Option<String> {
         .and_then(|parsed| parsed.scheme_str().map(str::to_owned))
 }
 
-fn is_redis_scheme(scheme: Option<String>) -> bool {
-    matches!(
-        scheme.as_deref(),
-        Some("redis" | "rediss" | "valkey" | "valkeys")
-    )
+fn is_redis_scheme(scheme: Option<&str>) -> bool {
+    matches!(scheme, Some("redis" | "rediss" | "valkey" | "valkeys"))
 }
 
 impl StorageSection {
@@ -76,7 +73,7 @@ impl StorageSection {
         #[cfg(not(any(feature = "task-redis", feature = "task-sql")))]
         let _ = namespace;
         let scheme = url_scheme(url);
-        if is_redis_scheme(scheme) {
+        if is_redis_scheme(scheme.as_deref()) {
             #[cfg(feature = "task-redis")]
             {
                 return Ok(TaskStorageBackend::Redis(
@@ -106,7 +103,7 @@ impl StorageSection {
         #[cfg(not(feature = "task-sql"))]
         Err(super::config_error(
             "tasks",
-            match scheme {
+            match scheme.as_deref() {
                 Some("sqlite") => "storage.url requires the task-sqlite feature".to_owned(),
                 Some("postgres" | "postgresql") => {
                     "storage.url requires the task-postgres feature".to_owned()

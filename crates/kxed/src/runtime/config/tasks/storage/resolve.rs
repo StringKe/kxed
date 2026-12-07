@@ -69,7 +69,7 @@ impl StorageSection {
         #[cfg(feature = "task-redis")]
         {
             let url = if let Some(explicit) = self.explicit_url(repository)? {
-                if !is_redis_scheme(url_scheme(explicit)) {
+                if !is_redis_scheme(url_scheme(explicit).as_deref()) {
                     return Err(super::super::config_error(
                         "tasks",
                         "storage.backend = \"redis\" requires a redis://, rediss://, valkey://, or valkeys:// storage.url",
@@ -77,7 +77,7 @@ impl StorageSection {
                 }
                 explicit.clone()
             } else if let Some(shared) = shared_redis_url(repository)? {
-                if !is_redis_scheme(url_scheme(&shared)) {
+                if !is_redis_scheme(url_scheme(&shared).as_deref()) {
                     return Err(super::super::config_error(
                         "tasks",
                         "storage.backend = \"redis\" requires redis.url to use redis://, rediss://, valkey://, or valkeys://",
@@ -102,7 +102,7 @@ impl StorageSection {
         namespace: &str,
     ) -> Result<TaskStorageBackend, ConfigError> {
         if let Some(explicit) = self.explicit_url(repository)? {
-            if is_redis_scheme(url_scheme(explicit)) {
+            if is_redis_scheme(url_scheme(explicit).as_deref()) {
                 return Err(super::super::config_error(
                     "tasks",
                     "storage.backend = \"sql\" cannot use a redis:// or valkey:// storage.url",
