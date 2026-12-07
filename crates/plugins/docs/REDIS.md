@@ -89,6 +89,35 @@ async fn visits(ctx: AppCtx) -> Result<String, AppErr> {
 | `Rejected` | `InvalidCommand`、`InvalidArgument`（含 `WRONGTYPE`）、`Parse` | `Settled` | 500 `redis_rejected` |
 | `NotFound` | 将 `nil` 空回包解码为非 `Option` 目标类型 | `Settled` | 404 `not_found` |
 
+### 冷却去重与分布式租约锁
+
+`kxed::plugins::redis` 同时内置两项基于单键 Redis 命令与 Lua 脚本的轻量并发原语（100% 兼容 Redis Cluster，无 `CROSSSLOT` 风险），均支持通过 `for_app(pool, &app)` 复用 `AppConfig::redis_prefix` 命名空间隔离，并提供 `in_memory()` 内存后端便于无 Redis 环境的单元测试：
+
+- **`CooldownDeduper`**（告警/事件冷却去重，支持 6h 级窗口）：基于原子 `SET key 1 NX PX <ttl>`，提供 `try_acquire(key, cooldown)`、`remaining(key)` 与 `clear(key)`。
+- **`DistributedLock` 与 `LockLease`**（保护 Outbox / Cron 等多副本不重复投递）：基于 `SET key <random_token> NX PX <ttl>` 写入 128 位安全随机令牌；`LockLease::extend(ttl)` 与 `LockLease::release()` 均经单键 Lua 原子比对令牌后才执行 `PEXPIRE` / `DEL`，防止锁过期后误续或误删新持有者的锁；另提供 `with_lock(key, ttl, future)` 辅助方法在执行完成后自动安全释放。
+
+<!-- 不编译：参考手册片段，需结合应用上下文运行 -->
+```rust,ignore
+use kxed::plugins::redis::{AppCtxRedis, CooldownDeduper, DistributedLock};
+use kxed::prelude::*;
+use std::time::Duration;
+
+async fn notify_once(ctx: &AppCtx) -> Result<bool, AppErr> {
+    let pool = (*ctx.redis()?).clone();
+    let deduper = CooldownDeduper::new(pool).with_namespace("alerts");
+    Ok(deduper.try_acquire("disk-full", Duration::from_secs(6 * 3600)).await?)
+}
+
+async fn run_outbox_tick(ctx: &AppCtx) -> Result<(), AppErr> {
+    let pool = (*ctx.redis()?).clone();
+    let lock = DistributedLock::new(pool).with_namespace("outbox");
+    let _ = lock.with_lock("relay", Duration::from_secs(30), async {
+        // 仅由抢到租约的单个副本执行
+    }).await?;
+    Ok(())
+}
+```
+
 ### 拓扑、TLS 与细分 Feature
 
 | 主包 Feature | 解锁能力 | 使用约束 |

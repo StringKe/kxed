@@ -463,7 +463,10 @@ otp = [
 ]
 
 redis = [
+    "dep:const-hex",
     "dep:fred",
+    "fred/i-scripts",
+    "dep:getrandom",
     "dep:kxed-duration",
     "dep:serde",
     "dep:serde_json",
