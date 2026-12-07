@@ -1,6 +1,8 @@
-use axum::http::Uri;
 use kxed_core::{ConfigError, ConfigSection};
+use kxed_utils::net::strip_ipv6_brackets;
+use kxed_utils::url::UrlBuilder;
 use serde::Deserialize;
+use std::net::Ipv6Addr;
 
 /// `[mesh.iam]` 配置子节：声明本应用对外可访问的后台入口 `admin_url`，消除代码中硬编码地址。
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -37,39 +39,30 @@ fn valid_admin_url(value: &str) -> bool {
     if value.starts_with('/') {
         return !value.starts_with("//") && !value.contains('{') && !value.contains('}');
     }
-    let Some(rest) = value
-        .strip_prefix("http://")
-        .or_else(|| value.strip_prefix("https://"))
-        .or_else(|| value.strip_prefix("{scheme}://"))
-    else {
+    let Some((_, rest)) = value.split_once("://") else {
         return false;
     };
     let split_at = rest.find(['/', '?']).unwrap_or(rest.len());
-    let (authority, suffix) = rest.split_at(split_at);
-    if authority.is_empty() || authority.contains('@') {
+    let (raw_authority, suffix) = rest.split_at(split_at);
+    if raw_authority.contains('@') || suffix.contains('{') || suffix.contains('}') {
         return false;
     }
-    let normalized_authority = if authority.contains('{') || authority.contains('}') {
-        if authority == "{host}" {
-            "host.invalid".to_owned()
-        } else if let Some(port_part) = authority.strip_prefix("{host}:") {
-            if port_part.parse::<u16>().is_err() {
-                return false;
-            }
-            format!("host.invalid:{port_part}")
-        } else {
-            return false;
-        }
-    } else {
-        authority.to_owned()
+    let Ok(parsed) = UrlBuilder::parse(value) else {
+        return false;
     };
-    let probe = format!("http://{normalized_authority}{suffix}");
-    if probe.contains('{') || probe.contains('}') {
+    if !matches!(parsed.scheme_str(), Some("http" | "https" | "{scheme}"))
+        || parsed.has_credentials()
+    {
         return false;
     }
-    let Ok(uri) = Uri::try_from(probe.as_str()) else {
+    let Some(host) = parsed.host_str() else {
         return false;
     };
-    uri.authority()
-        .is_some_and(|auth| !auth.as_str().contains('@') && !auth.host().is_empty())
+    if (host.contains('{') || host.contains('}')) && host != "{host}" {
+        return false;
+    }
+    if host.starts_with('[') && strip_ipv6_brackets(host).parse::<Ipv6Addr>().is_err() {
+        return false;
+    }
+    !host.is_empty()
 }

@@ -22,6 +22,7 @@ mod partitioned;
 mod redis;
 mod rotation;
 mod site_policy;
+mod sso_url;
 mod stat;
 mod store;
 mod support;

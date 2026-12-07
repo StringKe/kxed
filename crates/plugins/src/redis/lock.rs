@@ -2,7 +2,8 @@
 
 use crate::redis::script::{
     acquire_redis_lock, build_key, format_namespace_prefix, generate_lock_token,
-    lock_ignoring_poison, normalize_prefix, release_redis_lock, ttl_px, EXTEND_LOCK,
+    lock_ignoring_poison, memory_deadline, normalize_prefix, release_redis_lock, ttl_px,
+    EXTEND_LOCK,
 };
 use crate::redis::{RedisError, RedisPool};
 use kxed_core::crypto::AppConfig;
@@ -126,7 +127,7 @@ impl DistributedLock {
         let token = generate_lock_token()?;
         let acquired = match &self.backend {
             LockBackend::Redis(pool) => acquire_redis_lock(pool, &full_key, &token, px).await?,
-            LockBackend::Memory(entries) => acquire_memory(entries, &full_key, &token, px),
+            LockBackend::Memory(entries) => acquire_memory(entries, &full_key, &token, px)?,
         };
         Ok(acquired.then(|| LockLease {
             backend: self.backend.clone(),
@@ -197,6 +198,7 @@ impl LockLease {
             }
             LockBackend::Memory(entries) => {
                 let now = Instant::now();
+                let deadline = memory_deadline(now, px)?;
                 let mut guard = lock_ignoring_poison(entries);
                 let Some(entry) = guard.get_mut(&self.full_key) else {
                     return Ok(false);
@@ -204,7 +206,7 @@ impl LockLease {
                 if entry.deadline <= now || entry.token != self.token {
                     return Ok(false);
                 }
-                entry.deadline = now + Duration::from_millis(u64::try_from(px).unwrap_or(u64::MAX));
+                entry.deadline = deadline;
                 Ok(true)
             }
         }
@@ -260,18 +262,18 @@ fn acquire_memory(
     full_key: &str,
     token: &str,
     px: i64,
-) -> bool {
+) -> Result<bool, RedisError> {
     let now = Instant::now();
+    let deadline = memory_deadline(now, px)?;
     let mut guard = lock_ignoring_poison(entries);
     if guard.len() >= MEMORY_PRUNE_THRESHOLD {
         guard.retain(|_, entry| entry.deadline > now);
     }
     if let Some(entry) = guard.get(full_key) {
         if entry.deadline > now {
-            return false;
+            return Ok(false);
         }
     }
-    let deadline = now + Duration::from_millis(u64::try_from(px).unwrap_or(u64::MAX));
     guard.insert(
         full_key.to_owned(),
         MemoryEntry {
@@ -279,7 +281,7 @@ fn acquire_memory(
             deadline,
         },
     );
-    true
+    Ok(true)
 }
 
 async fn release_backend(

@@ -225,11 +225,17 @@ impl Plugin for I18nPlugin {
                     name: "default".to_owned(),
                     dir,
                     catalog: i18n.shared_catalog(),
+                    bundles: self.source.bundles.clone(),
                 });
             }
             for (name, dir) in site_catalog_dirs(&config, &self.sites) {
                 if let Some(catalog) = registry.get(&name) {
-                    targets.push(WatchTarget { name, dir, catalog });
+                    targets.push(WatchTarget {
+                        name,
+                        dir,
+                        catalog,
+                        bundles: Vec::new(),
+                    });
                 }
             }
             if !targets.is_empty() {

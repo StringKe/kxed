@@ -77,7 +77,12 @@ impl PluginCatalogSource {
         }
         let catalog = builder.build();
         if catalog.is_empty() {
-            return Err(failed(&"the directory has no <locale>/*.ftl catalogs"));
+            let reason = if disk_dir.is_some() {
+                "the directory has no <locale>/*.ftl catalogs"
+            } else {
+                "no Fluent messages were loaded from declarative bundles"
+            };
+            return Err(failed(&reason));
         }
         I18n::new(catalog, default, supported).map_err(|error| failed(&error))
     }

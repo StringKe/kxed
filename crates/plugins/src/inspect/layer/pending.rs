@@ -220,12 +220,7 @@ fn milliseconds(value: f64) -> Duration {
 }
 
 fn bounded(mut text: String, max: usize) -> String {
-    if text.len() > max {
-        let mut end = max;
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        text.truncate(end);
-    }
+    let end = kxed_utils::text::truncate_bytes(&text, max).len();
+    text.truncate(end);
     text
 }

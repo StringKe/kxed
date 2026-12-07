@@ -249,10 +249,7 @@ fn skip_dollar_quoted(chars: &[char], body: usize, tag: &str) -> usize {
 }
 
 fn truncate(out: &mut String) {
-    let mut end = MAX_SQL_BYTES.min(out.len());
-    while !out.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = kxed_utils::text::truncate_bytes(out, MAX_SQL_BYTES).len();
     out.truncate(end);
     out.push_str(TRUNCATED);
 }

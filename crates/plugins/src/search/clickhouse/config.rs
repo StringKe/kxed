@@ -82,7 +82,8 @@ impl ClickHouseConfig {
         if url.is_empty() {
             return Ok(());
         }
-        let url_has_user = reqwest::Url::parse(url).is_ok_and(|url| !url.username().is_empty());
+        let url_has_user =
+            kxed_utils::url::UrlBuilder::parse(url).is_ok_and(|url| url.username_str().is_some());
         if !self.password.expose_secret().is_empty() && self.user.is_empty() && !url_has_user {
             return Err(section(
                 "clickhouse.password requires clickhouse.user or user:password in the URL",

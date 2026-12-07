@@ -68,14 +68,16 @@ pub(super) async fn send(
         let limit = crate::search::http::MAX_REPLY_BYTES.to_string();
         pairs.insert(0, ("max_result_bytes".to_owned(), limit));
     }
-    let mut url = reqwest::Url::parse("http://clickhouse.invalid/").map_err(|_| {
-        Failure::Rejected(
-            None,
-            SearchError::Engine("clickhouse url could not be built".into()),
-        )
-    })?;
-    url.query_pairs_mut().extend_pairs(pairs);
-    let path = format!("?{}", url.query().unwrap_or_default());
+    let mut query_url = kxed_utils::url::UrlBuilder::new();
+    for (key, value) in pairs {
+        query_url = query_url.query(key, value);
+    }
+    let built = query_url.build();
+    let path = if built.is_empty() {
+        "?".to_owned()
+    } else {
+        built
+    };
     let builder = http
         .request(Method::POST, &path)
         .map_err(|error| Failure::Rejected(None, error))?;

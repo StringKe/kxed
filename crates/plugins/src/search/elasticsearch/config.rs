@@ -4,7 +4,6 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-const MAX_URL_BYTES: usize = 8_192;
 const MAX_BATCH_DOCS: u64 = 100_000;
 const MAX_BATCH_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -86,25 +85,12 @@ impl ClusterConfig {
             .validate(section)
             .map_err(|invalid| error(invalid.to_string()))?;
         let url = self.url.expose_secret();
+        crate::search::http::validate_http_url(namespace, section, url, required)?;
         if url.is_empty() {
-            return if required {
-                Err(error(format!(
-                    "{section}.url is required when engine = {section}"
-                )))
-            } else {
-                Ok(())
-            };
+            return Ok(());
         }
-        let valid = url.len() <= MAX_URL_BYTES
-            && url.trim() == url
-            && !url.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
-            && (url.starts_with("http://") || url.starts_with("https://"));
-        if !valid {
-            return Err(error(format!(
-                "{section}.url must be an http or https URL of at most 8192 bytes"
-            )));
-        }
-        let url_has_user = reqwest::Url::parse(url).is_ok_and(|url| !url.username().is_empty());
+        let url_has_user =
+            kxed_utils::url::UrlBuilder::parse(url).is_ok_and(|url| url.username_str().is_some());
         let unused_password = !self.password.expose_secret().is_empty()
             && self.user.is_empty()
             && self.api_key.expose_secret().is_empty()

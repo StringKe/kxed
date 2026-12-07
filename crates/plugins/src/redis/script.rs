@@ -4,6 +4,7 @@ use crate::redis::{RedisError, RedisPool};
 use fred::prelude::{Error, Expiration, KeysInterface, LuaInterface, SetOptions};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tokio::time::Instant;
 
 pub(crate) struct SingleKeyScript {
     pub(crate) lua: &'static str,
@@ -57,8 +58,17 @@ pub(crate) fn ttl_px(ttl: Duration) -> Result<i64, RedisError> {
     if ttl.is_zero() {
         return Err(RedisError::Rejected);
     }
-    let millis = u64::try_from(ttl.as_millis()).unwrap_or(u64::MAX).max(1);
-    Ok(i64::try_from(millis).unwrap_or(i64::MAX))
+    let millis = ttl.as_millis();
+    if millis > i64::MAX as u128 {
+        return Err(RedisError::Rejected);
+    }
+    Ok((millis as i64).max(1))
+}
+
+pub(crate) fn memory_deadline(now: Instant, px: i64) -> Result<Instant, RedisError> {
+    let millis = u64::try_from(px).map_err(|_| RedisError::Rejected)?;
+    now.checked_add(Duration::from_millis(millis))
+        .ok_or(RedisError::Rejected)
 }
 
 pub(crate) fn format_namespace_prefix(namespace: &str, segment: &str) -> String {

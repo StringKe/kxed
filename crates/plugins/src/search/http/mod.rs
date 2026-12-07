@@ -269,6 +269,8 @@ impl<T> Reply<T> {
 
 #[cfg(any(
     feature = "search-clickhouse",
+    feature = "search-elasticsearch",
+    feature = "search-opensearch",
     feature = "search-meilisearch",
     feature = "search-typesense"
 ))]

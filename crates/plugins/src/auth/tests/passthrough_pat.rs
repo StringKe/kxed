@@ -3,7 +3,9 @@ use crate::auth::{
 };
 use axum::body::Body;
 use axum::http::header::AUTHORIZATION;
-use axum::http::{HeaderMap, Method, Request, StatusCode};
+#[cfg(feature = "auth-session")]
+use axum::http::Method;
+use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;

@@ -255,9 +255,5 @@ fn truncate_body(text: &str) -> String {
     if trimmed.is_empty() {
         return "empty response body".to_owned();
     }
-    let mut end = trimmed.len().min(200);
-    while end > 0 && !trimmed.is_char_boundary(end) {
-        end -= 1;
-    }
-    trimmed[..end].to_owned()
+    kxed_utils::text::truncate_bytes(trimmed, 200).to_owned()
 }

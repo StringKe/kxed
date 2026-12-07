@@ -1,7 +1,7 @@
 use crate::search::http::Auth;
 use crate::search::SearchError;
+use kxed_utils::url::UrlBuilder;
 use percent_encoding::percent_decode_str;
-use reqwest::Url;
 
 /// 控制台复制的连接串 `lake://user:password@host:443/database?warehouse=name`，解析为 HTTP 端点、认证与会话参数。错误消息不回显连接串与凭据。
 pub(crate) struct Endpoint {
@@ -14,8 +14,8 @@ pub(crate) struct Endpoint {
 }
 
 pub(crate) fn parse(dsn: &str) -> Result<Endpoint, SearchError> {
-    let url = Url::parse(dsn).map_err(|_| invalid("lake url is not a valid URL"))?;
-    if url.scheme() != "lake" {
+    let url = UrlBuilder::parse(dsn).map_err(|_| invalid("lake url is not a valid URL"))?;
+    if url.scheme_str() != Some("lake") {
         return Err(invalid("lake url must use the lake:// scheme"));
     }
     let host = url
@@ -30,18 +30,25 @@ pub(crate) fn parse(dsn: &str) -> Result<Endpoint, SearchError> {
         tenant: None,
         role: None,
     };
-    if !url.username().is_empty() {
+    if let Some(user) = url.username_str() {
         endpoint.auth = Some(Auth::Basic {
-            user: decode(url.username())?,
-            password: decode(url.password().unwrap_or_default())?,
+            user: user.to_owned(),
+            password: url.password_str().unwrap_or_default().to_owned(),
         });
     }
-    let database = decode(url.path().trim_start_matches('/'))?;
+    let database = decode(url.path_str().trim_start_matches('/'))?;
     endpoint.database = (!database.is_empty()).then_some(database);
     let mut scheme = "https";
-    for (key, value) in url.query_pairs() {
-        let value = value.into_owned();
-        match key.as_ref() {
+    let raw_query = dsn
+        .split_once('#')
+        .map_or(dsn, |(before, _)| before)
+        .split_once('?')
+        .map_or("", |(_, q)| q);
+    for part in raw_query.split('&').filter(|part| !part.is_empty()) {
+        let (raw_key, raw_value) = part.split_once('=').unwrap_or((part, ""));
+        let key = decode(raw_key)?;
+        let value = decode(raw_value)?;
+        match key.as_str() {
             "warehouse" => endpoint.warehouse = Some(value),
             "tenant" => endpoint.tenant = Some(value),
             "role" => endpoint.role = Some(value),
@@ -61,7 +68,7 @@ pub(crate) fn parse(dsn: &str) -> Result<Endpoint, SearchError> {
         }
     }
     let port = url
-        .port()
+        .port_number()
         .unwrap_or(if scheme == "http" { 80 } else { 443 });
     endpoint.base = format!("{scheme}://{host}:{port}/");
     Ok(endpoint)

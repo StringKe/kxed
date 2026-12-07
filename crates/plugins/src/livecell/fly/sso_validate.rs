@@ -1,16 +1,16 @@
 use super::config::FlyAccountConfig;
 use crate::session::overrides::{
-    extract_request_host, normalize_host, rewrite_url_host, validate_redirect_next,
+    canonical_host, extract_request_host, rewrite_url_host, validate_redirect_next,
 };
-use crate::session::sso_url::is_local_only_allowed_host;
+use crate::session::sso_url::{is_local_only_allowed_host, valid_template_url};
 use axum::http::{HeaderMap, Uri};
 use kxed_core::{ConfigError, ConfigSection};
+use kxed_utils::net::strip_ipv6_brackets;
 use std::net::Ipv6Addr;
 
 const MAX_COOKIE_NAME_BYTES: usize = 128;
 const MAX_COOKIE_DOMAIN_BYTES: usize = 253;
 const MAX_NAMESPACE_BYTES: usize = 64;
-const MAX_LOGIN_URL_BYTES: usize = 1_024;
 
 pub(super) fn invalid(message: &str) -> ConfigError {
     ConfigError::Section {
@@ -60,54 +60,7 @@ pub(super) fn valid_namespace(value: &str) -> bool {
 }
 
 pub(super) fn valid_login_url(value: &str) -> bool {
-    if value.is_empty()
-        || value.len() > MAX_LOGIN_URL_BYTES
-        || value
-            .bytes()
-            .any(|b| b.is_ascii_control() || b == b' ' || b == b'\\' || b == b'#')
-    {
-        return false;
-    }
-    if value.starts_with('/') {
-        return !value.starts_with("//") && !value.contains('{') && !value.contains('}');
-    }
-    let Some(rest) = value
-        .strip_prefix("http://")
-        .or_else(|| value.strip_prefix("https://"))
-        .or_else(|| value.strip_prefix("{scheme}://"))
-    else {
-        return false;
-    };
-    let split_at = rest.find(['/', '?']).unwrap_or(rest.len());
-    let (authority, suffix) = rest.split_at(split_at);
-    if authority.is_empty() || authority.contains('@') {
-        return false;
-    }
-    let normalized_authority = if authority.contains('{') || authority.contains('}') {
-        if authority == "{host}" {
-            "host.invalid".to_owned()
-        } else if let Some(port_part) = authority.strip_prefix("{host}:") {
-            if port_part.parse::<u16>().is_err() {
-                return false;
-            }
-            format!("host.invalid:{port_part}")
-        } else {
-            return false;
-        }
-    } else {
-        authority.to_owned()
-    };
-    let probe = format!("http://{normalized_authority}{suffix}");
-    if probe.contains('{') || probe.contains('}') {
-        return false;
-    }
-    let Ok(uri) = Uri::try_from(probe.as_str()) else {
-        return false;
-    };
-    let Some(parsed_authority) = uri.authority() else {
-        return false;
-    };
-    !parsed_authority.as_str().contains('@') && !parsed_authority.host().is_empty()
+    valid_template_url(value)
 }
 
 pub(super) fn valid_allowed_host(value: &str) -> bool {
@@ -127,11 +80,7 @@ pub(super) fn valid_allowed_host(value: &str) -> bool {
         return false;
     }
     if trimmed.contains(':') {
-        let bare = trimmed
-            .strip_prefix('[')
-            .and_then(|rest| rest.strip_suffix(']'))
-            .unwrap_or(trimmed);
-        return bare.parse::<Ipv6Addr>().is_ok();
+        return strip_ipv6_brackets(trimmed).parse::<Ipv6Addr>().is_ok();
     }
     if let Some(rest) = trimmed.strip_prefix("*.") {
         return valid_domain(rest);
@@ -178,8 +127,8 @@ pub(super) fn resolve_host_only_next(
         return Some(next.to_owned());
     };
     let uri = Uri::try_from(next).ok()?;
-    let next_host = normalize_host(uri.authority()?.host());
-    if next_host.eq_ignore_ascii_case(req_host) {
+    let next_host = canonical_host(uri.authority()?.host());
+    if next_host == canonical_host(req_host) {
         return Some(next.to_owned());
     }
     if let Some(rewritten) = rewrite_url_host(next, req_host) {

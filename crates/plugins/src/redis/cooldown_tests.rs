@@ -130,3 +130,75 @@ async fn real_redis_cooldown_deduper_end_to_end() {
 
     let _ = pool.quit().await;
 }
+
+#[tokio::test]
+async fn proptest_cooldown_arbitrary_durations_never_panic() {
+    use crate::proptest_support::Rng;
+
+    let deduper = CooldownDeduper::in_memory();
+    for (idx, duration) in [
+        Duration::ZERO,
+        Duration::from_nanos(1),
+        Duration::from_millis(1),
+        Duration::from_secs(60),
+        Duration::from_millis(i64::MAX as u64),
+        Duration::from_secs(u64::MAX),
+        Duration::MAX,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let key = format!("edge:{idx}");
+        let result = deduper.try_acquire(&key, duration).await;
+        match duration {
+            d if d.is_zero() || d == Duration::MAX || d.as_secs() == u64::MAX => {
+                assert_eq!(result, Err(RedisError::Rejected), "duration={duration:?}");
+            }
+            d if d == Duration::from_millis(i64::MAX as u64) => {
+                assert!(
+                    matches!(result, Ok(true) | Err(RedisError::Rejected)),
+                    "duration={duration:?} result={result:?}"
+                );
+                if result == Ok(true) {
+                    assert!(deduper.clear(&key).await.is_ok());
+                }
+            }
+            _ => {
+                assert_eq!(result, Ok(true), "duration={duration:?}");
+                assert!(deduper.clear(&key).await.is_ok());
+            }
+        }
+    }
+
+    for case in 0..128_u64 {
+        let seed = 0xc001_d00d_u64.wrapping_add(case.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        let mut rng = Rng::new(seed);
+        let duration = match rng.usize(5) {
+            0 => Duration::ZERO,
+            1 => Duration::from_nanos(rng.next_u64() % 1_000_000 + 1),
+            2 => Duration::from_millis(rng.next_u64() % 86_400_000 + 1),
+            3 => Duration::new(rng.next_u64(), (rng.next_u64() % 1_000_000_000) as u32),
+            _ => Duration::MAX,
+        };
+        let key = format!("prop:{case}");
+        match deduper.try_acquire(&key, duration).await {
+            Ok(true) => {
+                assert_eq!(
+                    deduper.try_acquire(&key, Duration::from_secs(10)).await,
+                    Ok(false),
+                    "seed={seed}"
+                );
+                assert!(
+                    deduper.remaining(&key).await.unwrap().is_some(),
+                    "seed={seed}"
+                );
+                deduper.clear(&key).await.unwrap();
+                assert_eq!(deduper.remaining(&key).await.unwrap(), None, "seed={seed}");
+            }
+            Err(RedisError::Rejected) => {
+                assert_eq!(deduper.remaining(&key).await.unwrap(), None, "seed={seed}");
+            }
+            other => panic!("unexpected result {other:?} for seed={seed} duration={duration:?}"),
+        }
+    }
+}

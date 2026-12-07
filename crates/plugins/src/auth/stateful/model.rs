@@ -159,10 +159,7 @@ pub(crate) const MAX_USER_AGENT_BYTES: usize = 256;
 
 pub(super) fn bounded_user_agent(raw: &str) -> Option<String> {
     let mut text: String = raw.chars().filter(|c| !c.is_control()).collect();
-    let mut end = text.len().min(MAX_USER_AGENT_BYTES);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = kxed_utils::text::truncate_bytes(&text, MAX_USER_AGENT_BYTES).len();
     text.truncate(end);
     (!text.is_empty()).then_some(text)
 }

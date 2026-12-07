@@ -1,7 +1,8 @@
 //! 告警与事件冷却去重原语：基于 Redis 单键 `SET key 1 NX PX <ttl>`，支持 6h 级冷却窗口与无 Redis 环境的内存测试后端。
 
 use crate::redis::script::{
-    build_key, format_namespace_prefix, lock_ignoring_poison, normalize_prefix, ttl_px,
+    build_key, format_namespace_prefix, lock_ignoring_poison, memory_deadline, normalize_prefix,
+    ttl_px,
 };
 use crate::redis::{RedisError, RedisPool};
 use fred::prelude::{Expiration, KeysInterface, SetOptions};
@@ -107,16 +108,16 @@ impl CooldownDeduper {
             }
             CooldownBackend::Memory(entries) => {
                 let now = Instant::now();
+                let deadline = memory_deadline(now, px)?;
                 let mut guard = lock_ignoring_poison(entries);
                 if guard.len() >= MEMORY_PRUNE_THRESHOLD {
-                    guard.retain(|_, deadline| *deadline > now);
+                    guard.retain(|_, existing| *existing > now);
                 }
-                if let Some(&deadline) = guard.get(&full_key) {
-                    if deadline > now {
+                if let Some(&existing) = guard.get(&full_key) {
+                    if existing > now {
                         return Ok(false);
                     }
                 }
-                let deadline = now + Duration::from_millis(u64::try_from(px).unwrap_or(u64::MAX));
                 guard.insert(full_key, deadline);
                 Ok(true)
             }
