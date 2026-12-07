@@ -280,6 +280,10 @@ fly-users-disable-done = 已停用用户
 fly-users-enable-done = 已启用用户
 fly-users-reset-password-done = 已重置密码
 fly-users-reset-two-factor-done = 已重置两步验证
+fly-users-revoke-sessions = 强制下线
+fly-users-revoke-sessions-heading = 强制这个用户在所有设备下线？
+fly-users-revoke-sessions-description = 将立即撤销这个用户的全部活跃会话与登录令牌，对方需要重新登录。
+fly-users-revoke-sessions-done = 已撤销该用户全部活跃会话
 fly-users-delete-done = 已删除用户
 fly-users-impersonate = 以此用户身份
 fly-users-current-password = 你的密码
@@ -468,6 +472,37 @@ fly-api-tokens-revoke-confirm-action = 确认吊销
 fly-api-tokens-manage = 管理 API 令牌
 fly-api-tokens-profile-note = 为 MCP 客户端与自动化集成创建最小权限的个人 API 令牌。
 fly-api-tokens-back-to-account = 返回账户页
+
+## 登录设备与活跃会话
+
+fly-sessions-title = 登录设备
+fly-sessions-subheading = 查看当前账户的所有活跃登录会话，并随时将陌生或不再使用的设备下线。
+fly-sessions-list-heading = 活跃会话
+fly-sessions-profile-note = 查看当前登录的设备与浏览器，随时撤销其他设备的活跃会话。
+fly-sessions-manage = 管理登录设备
+fly-sessions-back-to-account = 返回账户页
+fly-sessions-device = 设备与浏览器
+fly-sessions-device-unknown = 未知设备
+fly-sessions-ip = IP 地址
+fly-sessions-ip-unknown = 未知
+fly-sessions-created-at = 登录时间
+fly-sessions-last-seen-at = 最近活跃
+fly-sessions-expires-at = 过期时间
+fly-sessions-actions = 操作
+fly-sessions-current = 当前设备
+fly-sessions-current-note = 当前使用中
+fly-sessions-empty = 暂无活跃会话
+fly-sessions-empty-description = 当前账户没有正在生效的浏览器登录会话。
+fly-sessions-revoke = 踢下线
+fly-sessions-revoke-confirm = 将这个设备踢下线？
+fly-sessions-revoke-confirm-action = 确认下线
+fly-sessions-revoked = 已将该设备下线
+fly-sessions-revoke-others = 退出其他所有设备
+fly-sessions-revoke-others-confirm = 撤销除当前设备外的全部活跃会话？当前设备会保持登录。
+fly-sessions-revoke-others-confirm-action = 确认退出其他设备
+fly-sessions-revoked-others = 已退出其他所有设备
+fly-sessions-not-found = 该会话不存在或已下线
+fly-sessions-cannot-revoke-current = 当前设备无法在此踢下线，请使用退出登录
 
 ## 顶栏切换器、帮助与列表/操作体验
 

@@ -16,10 +16,17 @@ pub(super) const DISABLE: &str = "disable";
 pub(super) const ENABLE: &str = "enable";
 pub(super) const RESET_PASSWORD: &str = "reset_password";
 pub(super) const RESET_TWO_FACTOR: &str = "reset_two_factor";
+pub(super) const REVOKE_SESSIONS: &str = "revoke_sessions";
 pub(super) const DELETE: &str = "delete";
 
 /// 这几个动作接管或清掉别人的账户，执行前核对调用者自己的密码。
-pub(super) const CONFIRMED: [&str; 4] = [DISABLE, RESET_PASSWORD, RESET_TWO_FACTOR, DELETE];
+pub(super) const CONFIRMED: [&str; 5] = [
+    DISABLE,
+    RESET_PASSWORD,
+    RESET_TWO_FACTOR,
+    REVOKE_SESSIONS,
+    DELETE,
+];
 
 /// 记录投影只有页面要显示的字段；密码哈希、安全戳与密钥不在 `AccountRecord` 里，也就进不了 store。`you` 标出调用者自己那一行。
 /// `impersonate` 是模拟登录确认页的地址，只给别人且启用中的账户；最终准入在确认页提交时由 Policy 判定。
@@ -159,6 +166,13 @@ pub(super) fn actions() -> Vec<ResourceAction> {
     )
     .color(Color::Danger)
     .schema([current_password_field()]);
+    let revoke_sessions = modal(
+        "fly-users-revoke-sessions-heading",
+        "fly-users-revoke-sessions-description",
+        "fly-users-revoke-sessions",
+    )
+    .color(Color::Danger)
+    .schema([current_password_field()]);
     let delete = modal(
         "fly-users-delete-heading",
         "fly-users-delete-description",
@@ -192,6 +206,13 @@ pub(super) fn actions() -> Vec<ResourceAction> {
             two_factor,
         )
         .success_notification(Text::msg("fly-users-reset-two-factor-done")),
+        record_action(
+            REVOKE_SESSIONS,
+            "fly-users-revoke-sessions",
+            Color::Danger,
+            revoke_sessions,
+        )
+        .success_notification(Text::msg("fly-users-revoke-sessions-done")),
         record_action(DELETE, "fly-users-delete", Color::Danger, delete)
             .success_notification(Text::msg("fly-users-delete-done")),
     ]
@@ -228,6 +249,7 @@ mod tests {
                 "已启用用户",
                 "已重置密码",
                 "已重置两步验证",
+                "已撤销该用户全部活跃会话",
                 "已删除用户"
             ]
         );

@@ -208,6 +208,8 @@ async fn profile_page(
                 .input(password("current_password", current, "totp-start", false))
         });
     }
+    let sessions_card = super::sessions::profile_card(accounts, words, query.return_to.as_deref());
+    page = page.card(t("fly-sessions-title"), sessions_card);
     if accounts.api_tokens_enabled() {
         let card = super::tokens::profile_card(accounts, words, query.return_to.as_deref());
         page = page.card(t("fly-api-tokens-title"), card);

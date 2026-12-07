@@ -55,6 +55,8 @@ pub(super) fn record_decision_timeout(panel: &str, path: &str, limit: Duration) 
 pub struct AccountLinks {
     /// 账户页，菜单同样带 `?return_to=<当前页>`，会话失效转登录页时据此回到原页。
     pub profile: String,
+    /// 登录设备与活跃会话管理页，带 `?return_to=<当前页>`。
+    pub sessions: String,
     /// GET 是退出确认页，确认表单 POST 才退出。菜单带 `?return_to=<当前页>`，确认页的「返回」回到那里。
     pub logout: String,
     /// GET 加 `?tenant=<id>&return_to=<当前页>` 是切换确认页，确认表单 POST 才经账户 service 变更可信身份。

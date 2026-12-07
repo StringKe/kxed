@@ -4,6 +4,7 @@ pub(crate) mod forms;
 mod impersonate;
 mod pages;
 mod profile;
+mod sessions;
 mod source;
 mod status;
 mod switch;
@@ -50,6 +51,9 @@ const IMPERSONATION: [&str; 2] = ["impersonate", "stop-impersonating"];
 /// `with_api_tokens` 启用后的账户中心个人 API Token 管理与吊销路由。
 const API_TOKENS: [&str; 2] = ["tokens", "tokens/revoke"];
 
+/// 账户中心登录设备与活跃会话管理路由。
+const ACTIVE_SESSIONS: [&str; 3] = ["sessions", "sessions/revoke", "sessions/revoke-others"];
+
 /// 账户路由的唯一清单：路由表与匿名登记都从这里取，按精确路径登记，账户路由之下与前缀下应用自己挂的路由不随之放开。
 pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static str> {
     let tokens = accounts
@@ -60,6 +64,7 @@ pub(super) fn routes(accounts: &FlyAccounts) -> impl Iterator<Item = &'static st
     entry_pages(accounts)
         .chain(session_actions(accounts))
         .chain(IMPERSONATION)
+        .chain(ACTIVE_SESSIONS)
         .chain(tokens)
 }
 
@@ -90,9 +95,14 @@ pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
         .chain(token_page);
     let actions = session_actions(accounts)
         .filter(|action| !SESSION_PAGES.contains(action))
+        .chain(["sessions/revoke", "sessions/revoke-others"])
         .chain(token_revoke);
     pages
         .map(|page| RouteInfo::http([Method::GET, Method::POST], accounts.path(page)))
+        .chain(std::iter::once(RouteInfo::http(
+            [Method::GET],
+            accounts.path("sessions"),
+        )))
         .chain(actions.map(|action| RouteInfo::http([Method::POST], accounts.path(action))))
         .collect()
 }
@@ -113,6 +123,15 @@ pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {
         .route(
             &accounts.path("stop-impersonating"),
             get(impersonate::confirm_stop).post(impersonate::stop),
+        )
+        .route(&accounts.path("sessions"), get(sessions::page))
+        .route(
+            &accounts.path("sessions/revoke"),
+            axum::routing::post(sessions::revoke),
+        )
+        .route(
+            &accounts.path("sessions/revoke-others"),
+            axum::routing::post(sessions::revoke_others),
         );
     if !accounts.uses_external_login() {
         router = router.route(

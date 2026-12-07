@@ -44,6 +44,7 @@ impl PanelAccess for Accounts {
     fn account_links(&self) -> Option<AccountLinks> {
         Some(AccountLinks {
             profile: "/account/profile".to_string(),
+            sessions: "/account/sessions".to_string(),
             logout: "/account/logout".to_string(),
             tenant: "/account/tenant".to_string(),
             stop_impersonating: "/account/stop-impersonating".to_string(),

@@ -34,6 +34,8 @@ pub use resources::{
 pub use service::{cap_tenants, AccountService};
 pub use shared::SharedAccountService;
 pub use tenancy::{Tenancy, DEFAULT_TENANT, DEFAULT_TENANT_NAME};
+/// 账户中心登录设备与活跃会话管理页样式。
+pub const ACCOUNT_SESSIONS_STYLE: crate::Style = crate::style!(file: "assets/account-sessions.css");
 pub use tokens::{
     expiry_choices, format_timestamp, is_valid_ability_code, is_valid_api_token_name,
     validate_ability_catalog, validate_issue_request, AbilityOption, ApiTokenError,

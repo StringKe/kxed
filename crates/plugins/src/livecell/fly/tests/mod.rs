@@ -55,6 +55,7 @@ mod seaorm;
 mod service;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod service_guard;
+mod sessions;
 mod single_tenant;
 mod source;
 mod sso;

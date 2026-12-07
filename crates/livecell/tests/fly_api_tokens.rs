@@ -114,6 +114,7 @@ impl PanelAccess for TestAccess {
     fn account_links(&self) -> Option<AccountLinks> {
         Some(AccountLinks {
             profile: "/account/profile".into(),
+            sessions: "/account/sessions".into(),
             logout: "/account/logout".into(),
             tenant: "/account/tenant".into(),
             stop_impersonating: "/account/stop-impersonating".into(),

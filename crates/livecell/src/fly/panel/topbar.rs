@@ -124,6 +124,12 @@ impl AccountLinks {
             "fly-account-title",
             format!("{}?{back}", self.profile),
         ));
+        if !self.sessions.is_empty() {
+            menu = menu.link(link(
+                "fly-sessions-title",
+                format!("{}?{back}", self.sessions),
+            ));
+        }
         if let Some(tokens_url) = api_tokens_url {
             menu = menu.link(Link::make(
                 crate::fly::i18n::msg("fly-api-tokens-title"),

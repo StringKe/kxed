@@ -12,7 +12,7 @@ use crate::fly::account::{
 };
 use crate::fly::ResourceError;
 use crate::sdui::{cell_text, ComponentFuture, Viewer};
-use presentation::{DELETE, DISABLE, ENABLE, RESET_PASSWORD, RESET_TWO_FACTOR};
+use presentation::{DELETE, DISABLE, ENABLE, RESET_PASSWORD, RESET_TWO_FACTOR, REVOKE_SESSIONS};
 use serde_json::Value;
 use std::future::Future;
 use std::marker::PhantomData;
@@ -163,6 +163,7 @@ impl<R: TenantRoles> UsersResource<R> {
             ENABLE => account.disabled,
             RESET_TWO_FACTOR => account.totp_enabled,
             RESET_PASSWORD => true,
+            REVOKE_SESSIONS => true,
             DELETE => !protected,
             _ => false,
         })
@@ -190,6 +191,10 @@ impl<R: TenantRoles> UsersResource<R> {
                 self.emit(AccountLifecycleEvent::TotpReset { user_id: id })
                     .await;
                 Ok("totp.reset")
+            }
+            REVOKE_SESSIONS => {
+                (self.revoke)(id).await;
+                Ok("user.revoke_sessions")
             }
             DELETE => {
                 admin.delete_user(id).await.map_err(write_failure)?;

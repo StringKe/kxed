@@ -292,6 +292,10 @@ fly-users-disable-done = उपयोगकर्ता निष्क्रि
 fly-users-enable-done = उपयोगकर्ता सक्रिय किया गया
 fly-users-reset-password-done = पासवर्ड रीसेट हुआ
 fly-users-reset-two-factor-done = दो-चरणीय प्रमाणीकरण रीसेट हुआ
+fly-users-revoke-sessions = सभी सत्र साइन आउट करें
+fly-users-revoke-sessions-heading = इस उपयोगकर्ता को सभी डिवाइस से साइन आउट करें?
+fly-users-revoke-sessions-description = इस उपयोगकर्ता के सभी सक्रिय सत्र और टोकन तुरंत निरस्त हो जाते हैं; उन्हें फिर से साइन इन करना होगा।
+fly-users-revoke-sessions-done = उपयोगकर्ता के सभी सत्र निरस्त किए गए
 fly-users-delete-done = उपयोगकर्ता हटाया गया
 fly-users-impersonate = इस उपयोगकर्ता के रूप में कार्य करें
 fly-users-current-password = आपका पासवर्ड
@@ -480,6 +484,37 @@ fly-api-tokens-revoke-confirm-action = निरस्त करने की �
 fly-api-tokens-manage = API टोकन प्रबंधित करें
 fly-api-tokens-profile-note = MCP क्लाइंट और स्वचालित एकीकरण के लिए सीमित अनुमति वाले व्यक्तिगत API टोकन बनाएं।
 fly-api-tokens-back-to-account = खाते पर लौटें
+
+## साइन-इन डिवाइस और सक्रिय सत्र
+
+fly-sessions-title = सक्रिय सत्र
+fly-sessions-subheading = अपने खाते के सभी सक्रिय साइन-इन सत्र देखें और अनजान या अप्रयुक्त डिवाइस को तुरंत साइन आउट करें।
+fly-sessions-list-heading = सक्रिय सत्र
+fly-sessions-profile-note = साइन-इन किए गए डिवाइस और ब्राउज़र देखें तथा अन्य सक्रिय सत्र कभी भी निरस्त करें।
+fly-sessions-manage = सक्रिय सत्र प्रबंधित करें
+fly-sessions-back-to-account = खाते पर लौटें
+fly-sessions-device = डिवाइस और ब्राउज़र
+fly-sessions-device-unknown = अज्ञात डिवाइस
+fly-sessions-ip = IP पता
+fly-sessions-ip-unknown = अज्ञात
+fly-sessions-created-at = साइन-इन समय
+fly-sessions-last-seen-at = अंतिम सक्रियता
+fly-sessions-expires-at = समाप्ति समय
+fly-sessions-actions = क्रियाएँ
+fly-sessions-current = वर्तमान डिवाइस
+fly-sessions-current-note = अभी सक्रिय
+fly-sessions-empty = कोई सक्रिय सत्र नहीं
+fly-sessions-empty-description = इस खाते के लिए कोई सक्रिय ब्राउज़र साइन-इन सत्र नहीं है।
+fly-sessions-revoke = साइन आउट करें
+fly-sessions-revoke-confirm = इस डिवाइस को साइन आउट करें?
+fly-sessions-revoke-confirm-action = साइन आउट की पुष्टि करें
+fly-sessions-revoked = डिवाइस साइन आउट किया गया
+fly-sessions-revoke-others = अन्य सभी डिवाइस साइन आउट करें
+fly-sessions-revoke-others-confirm = इस डिवाइस को छोड़कर सभी सक्रिय सत्र निरस्त करें? आपका वर्तमान सत्र लॉग इन रहेगा।
+fly-sessions-revoke-others-confirm-action = अन्य डिवाइस साइन आउट करें
+fly-sessions-revoked-others = अन्य सभी डिवाइस साइन आउट किए गए
+fly-sessions-not-found = यह सत्र मौजूद नहीं है या पहले ही समाप्त हो चुका है
+fly-sessions-cannot-revoke-current = वर्तमान सत्र यहाँ से निरस्त नहीं किया जा सकता; इसके लिए साइन आउट का उपयोग करें
 
 ## शीर्ष पट्टी स्विचर, सहायता और तालिका/क्रिया UX
 

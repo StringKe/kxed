@@ -138,6 +138,7 @@ impl PanelAccess for FlyAccounts {
     fn account_links(&self) -> Option<AccountLinks> {
         Some(AccountLinks {
             profile: self.path("profile"),
+            sessions: self.path("sessions"),
             logout: self.path("logout"),
             tenant: self.path("tenant"),
             stop_impersonating: self.path("stop-impersonating"),

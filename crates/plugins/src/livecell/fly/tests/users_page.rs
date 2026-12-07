@@ -211,3 +211,58 @@ async fn a_failed_revocation_still_deletes_and_the_next_check_signs_out() {
     running.shutdown().await.unwrap();
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+/// 管理员在用户管理页执行 `revoke_sessions` 可强制撤销目标用户的全部活跃会话，且不删除账户、不影响管理员自身会话。
+#[tokio::test]
+async fn revoking_sessions_from_the_users_page_signs_out_target_without_deleting_user() {
+    let directory = scratch();
+    let mut running = booted(&directory).await;
+    let ctx = running.app().clone();
+    let accounts = running.require_state::<FlyAccounts>().unwrap();
+    let admin = accounts.admin().unwrap();
+    let sessions = ctx.auth_sessions().unwrap();
+
+    let olivia = signed_in(&ctx, &accounts, "olivia").await;
+    let operator: i64 = olivia.parse().unwrap();
+    admin
+        .add_member_in_tenant(operator, "ops", "operator")
+        .await
+        .unwrap();
+    let guard = sessions.sessions(&olivia).await.unwrap()[0].guard.clone();
+    let viewer = Viewer::authenticated(olivia.as_str())
+        .with_guard(guard.as_str())
+        .with_tenant("ops");
+    let erin = signed_in(&ctx, &accounts, "erin").await;
+    let erin_id: i64 = erin.parse().unwrap();
+    let target = ActionTarget::Record(erin_id);
+
+    let page = registered(&accounts, operators())
+        .users_resource::<Roles>()
+        .unwrap();
+    assert!(page
+        .authorize_action(&viewer, "revoke_sessions", Some(&erin_id))
+        .await
+        .unwrap());
+    assert!(!page
+        .authorize_action(&viewer, "revoke_sessions", Some(&operator))
+        .await
+        .unwrap());
+
+    let wrong = json!({"current_password": "not the password"});
+    assert!(page
+        .run_action(&viewer, "revoke_sessions", &target, &wrong)
+        .await
+        .is_err());
+    assert_eq!(sessions.sessions(&erin).await.unwrap().len(), 1);
+
+    let confirmed = json!({"current_password": PASSWORD});
+    page.run_action(&viewer, "revoke_sessions", &target, &confirmed)
+        .await
+        .unwrap();
+    assert!(sessions.sessions(&erin).await.unwrap().is_empty());
+    assert!(admin.find_user_id("erin").await.unwrap().is_some());
+    assert_eq!(sessions.sessions(&olivia).await.unwrap().len(), 1);
+
+    running.shutdown().await.unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}

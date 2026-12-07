@@ -157,8 +157,14 @@ pub(super) async fn recover(
     }
 }
 
-/// 登录、两步验证、注册与令牌页各自有 GET 页面，其余动作的表单都在账户页上。
+/// 登录、两步验证、注册、活跃会话与令牌页各自有 GET 页面，其余动作的表单都在账户页上。
 fn form_page(accounts: &FlyAccounts, path: &str) -> String {
+    if path == accounts.path("sessions")
+        || path == accounts.path("sessions/revoke")
+        || path == accounts.path("sessions/revoke-others")
+    {
+        return accounts.path("sessions");
+    }
     if accounts.api_tokens_enabled()
         && (path == accounts.path("tokens") || path == accounts.path("tokens/revoke"))
     {

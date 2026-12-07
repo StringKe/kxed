@@ -292,6 +292,10 @@ fly-users-disable-done = User disabled
 fly-users-enable-done = User enabled
 fly-users-reset-password-done = Password reset
 fly-users-reset-two-factor-done = Two-factor reset
+fly-users-revoke-sessions = Sign out all sessions
+fly-users-revoke-sessions-heading = Sign this user out on all devices?
+fly-users-revoke-sessions-description = Immediately revokes all active sessions and tokens for this user; they will need to sign in again.
+fly-users-revoke-sessions-done = All user sessions revoked
 fly-users-delete-done = User deleted
 fly-users-impersonate = Act as this user
 fly-users-current-password = Your password
@@ -480,6 +484,37 @@ fly-api-tokens-revoke-confirm-action = Confirm revoke
 fly-api-tokens-manage = Manage API tokens
 fly-api-tokens-profile-note = Create scoped personal API tokens for MCP clients and automated integrations.
 fly-api-tokens-back-to-account = Back to account
+
+## Signed-in devices and active sessions
+
+fly-sessions-title = Active sessions
+fly-sessions-subheading = Review all active sign-in sessions for your account and sign out unrecognized or unused devices.
+fly-sessions-list-heading = Active sessions
+fly-sessions-profile-note = Review signed-in devices and browsers, and revoke other active sessions anytime.
+fly-sessions-manage = Manage active sessions
+fly-sessions-back-to-account = Back to account
+fly-sessions-device = Device & browser
+fly-sessions-device-unknown = Unknown device
+fly-sessions-ip = IP address
+fly-sessions-ip-unknown = Unknown
+fly-sessions-created-at = Signed in
+fly-sessions-last-seen-at = Last active
+fly-sessions-expires-at = Expires
+fly-sessions-actions = Actions
+fly-sessions-current = Current device
+fly-sessions-current-note = Active now
+fly-sessions-empty = No active sessions
+fly-sessions-empty-description = There are no active browser sign-in sessions for this account.
+fly-sessions-revoke = Sign out
+fly-sessions-revoke-confirm = Sign out this device?
+fly-sessions-revoke-confirm-action = Confirm sign out
+fly-sessions-revoked = Device signed out
+fly-sessions-revoke-others = Sign out other devices
+fly-sessions-revoke-others-confirm = Revoke all active sessions except this device? Your current session stays signed in.
+fly-sessions-revoke-others-confirm-action = Confirm sign out others
+fly-sessions-revoked-others = Signed out all other devices
+fly-sessions-not-found = The session does not exist or has already ended
+fly-sessions-cannot-revoke-current = Cannot revoke the current session here; use sign out instead
 
 ## Topbar switchers, help and table/operation UX
 
