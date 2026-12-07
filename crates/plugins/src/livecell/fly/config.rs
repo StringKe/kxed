@@ -257,6 +257,11 @@ impl FlyConfig {
     pub fn timezone_switcher(&self) -> Result<TimezoneSwitcher, TimezoneError> {
         TimezoneSwitcher::from_config(self)
     }
+
+    /// 按 `[fly]` 配置构造 [`TimezoneSwitcher`]；配置非法时记录警告并优雅回退默认切换器。
+    pub fn timezone_switcher_or_default(&self) -> TimezoneSwitcher {
+        TimezoneSwitcher::from_config_or_default(Some(self))
+    }
 }
 
 impl From<&FlyConfig> for TimezoneConfig {

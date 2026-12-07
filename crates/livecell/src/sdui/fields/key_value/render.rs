@@ -1,10 +1,13 @@
 //! KeyValue 的渲染：表头、行、行内按钮与新增按钮。
 
+use super::codec::entries_from_store;
 use super::{KeyValue, KeyValueEntry, RowPlan};
 use crate::sdui::schema::{field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind};
 use crate::sdui::store::rendered::RenderedCollection;
-use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
+use crate::sdui::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlOption, HtmlSelect, HtmlSpan, ToHtml};
 use serde_json::{json, Value};
+
+const MONEY_VALUE_STYLE: &str = "font-variant-numeric:tabular-nums;text-align:right";
 
 impl KeyValue {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
@@ -85,25 +88,20 @@ impl KeyValue {
         prepared.wrap(control, FieldChrome::Group, None)
     }
 
-    /// store 里已有的数组优先，声明的 entries 只是 default；第二项表示本次用的是声明值。
+    /// store 里已有的数组或 JSON object 优先，声明的 entries 只是 default；第二项表示本次需由 runtime 物化为数组。
     fn resolve_entries(&self, ctx: &ClosureCtx<'_>, name: &str) -> (Vec<KeyValueEntry>, bool) {
-        let Some(Value::Array(stored)) = ctx.get(name) else {
-            let declared = self.declared_entries(ctx);
-            let used = !declared.is_empty();
-            return (declared, used);
-        };
-        let entries = stored
-            .iter()
-            .map(|item| {
-                KeyValueEntry::new(
-                    item.get("key").and_then(Value::as_str).unwrap_or_default(),
-                    item.get("value")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default(),
-                )
-            })
-            .collect();
-        (entries, false)
+        let cfg = self.snapshot_config();
+        if let Some(stored) = ctx.get(name) {
+            if let Some((entries, declared)) = entries_from_store(stored, cfg.money) {
+                if !declared || cfg.as_object {
+                    let used = declared && !entries.is_empty();
+                    return (entries, used);
+                }
+            }
+        }
+        let declared = self.declared_entries(ctx);
+        let used = !declared.is_empty();
+        (declared, used)
     }
 
     fn row(
@@ -120,29 +118,24 @@ impl KeyValue {
             prepared
                 .control_attributes_for_resolved(&ctx.item_path(&format!("{name}.{index}.{part}")))
         };
-        let mut key_input = HtmlInput::new()
-            .with_attributes(cell("key"))
+        let key_control = render_key_control(cell("key"), name, index, key, plan);
+        let mut value_input = HtmlInput::new()
+            .with_attributes(cell("value"))
             .r#type("text")
-            .name(format!("{name}[{index}][key]"))
-            .value(key)
-            .aria("label", &plan.key_aria_label)
-            .placeholder(&plan.key_placeholder);
-        if !plan.editable_keys {
-            key_input = key_input.readonly();
+            .name(format!("{name}[{index}][value]"))
+            .value(value)
+            .aria("label", &plan.value_aria_label)
+            .placeholder(&plan.value_placeholder);
+        if plan.value_money {
+            value_input = value_input
+                .attr("inputmode", "decimal")
+                .attr("style", MONEY_VALUE_STYLE);
         }
         let element = HtmlDiv::new()
             .class(ElementKind::KEY_VALUE_ROW.default_classes())
             .data("livecell-key", format!("key-value:{name}:{}", row.morph))
-            .child(key_input)
-            .child(
-                HtmlInput::new()
-                    .with_attributes(cell("value"))
-                    .r#type("text")
-                    .name(format!("{name}[{index}][value]"))
-                    .value(value)
-                    .aria("label", &plan.value_aria_label)
-                    .placeholder(&plan.value_placeholder),
-            );
+            .child(key_control)
+            .child(value_input);
         let target = row.target;
         let mut actions = HtmlDiv::new().class(KEY_VALUE_ACTIONS);
         if plan.reorderable {
@@ -243,4 +236,64 @@ fn declared_items(resolved: &[(String, String)]) -> Vec<Value> {
 
 fn encode(params: &Value) -> String {
     serde_json::to_string(params).expect("key value params serialize")
+}
+
+fn render_key_control(
+    attrs: crate::elements::HtmlAttributes,
+    name: &str,
+    index: usize,
+    key: &str,
+    plan: &RowPlan,
+) -> Html {
+    if let Some(options) = &plan.key_options {
+        if plan.editable_keys {
+            let mut select = HtmlSelect::new()
+                .with_attributes(attrs)
+                .name(format!("{name}[{index}][key]"))
+                .aria("label", &plan.key_aria_label);
+            if !plan.key_placeholder.is_empty() {
+                let mut placeholder = HtmlOption::new()
+                    .value("")
+                    .child(Html::text(&plan.key_placeholder));
+                if key.is_empty() {
+                    placeholder = placeholder.selected();
+                }
+                select = select.child(placeholder);
+            }
+            let mut matched = key.is_empty();
+            for (opt_val, opt_label, disabled) in options {
+                let mut option = HtmlOption::new()
+                    .value(opt_val)
+                    .child(Html::text(opt_label));
+                if opt_val == key {
+                    option = option.selected();
+                    matched = true;
+                }
+                if *disabled {
+                    option = option.disabled();
+                }
+                select = select.child(option);
+            }
+            if !matched {
+                select = select.child(
+                    HtmlOption::new()
+                        .value(key)
+                        .selected()
+                        .child(Html::text(key)),
+                );
+            }
+            return select.to_html();
+        }
+    }
+    let mut input = HtmlInput::new()
+        .with_attributes(attrs)
+        .r#type("text")
+        .name(format!("{name}[{index}][key]"))
+        .value(key)
+        .aria("label", &plan.key_aria_label)
+        .placeholder(&plan.key_placeholder);
+    if !plan.editable_keys {
+        input = input.readonly();
+    }
+    input.to_html()
 }

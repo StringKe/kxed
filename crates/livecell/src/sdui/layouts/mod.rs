@@ -5,6 +5,7 @@ mod collapse;
 mod containers;
 mod fused;
 mod group;
+mod localized_tabs;
 pub(crate) mod query;
 mod section;
 mod span;
@@ -18,6 +19,7 @@ pub use collapse::{Collapse, CollapseChange, CollapsePanel, COLLAPSE_FIELD_ROOT}
 pub use containers::{Fieldset, Grid};
 pub use fused::FusedGroup;
 pub use group::Group;
+pub use localized_tabs::{LocalizedLocale, LocalizedTabs};
 pub use section::{Section, SECTION_FIELD_ROOT};
 pub(crate) use span::token;
 pub use span::GridColumns;
@@ -30,5 +32,13 @@ pub use wizard::{
 pub use crate::sdui::infolist::Split;
 
 crate::sdui::schema::impl_schema_render!(
-    Collapse, Fieldset, FusedGroup, Grid, Group, Section, Tabs, Wizard
+    Collapse,
+    Fieldset,
+    FusedGroup,
+    Grid,
+    Group,
+    LocalizedTabs,
+    Section,
+    Tabs,
+    Wizard
 );

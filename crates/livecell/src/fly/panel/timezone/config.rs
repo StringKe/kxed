@@ -97,6 +97,27 @@ impl TimezoneSwitcher {
 
         Ok(Self::new().options(options).default_timezone(default_tz))
     }
+
+    /// 一步从可选配置构造业务时区切换器：缺省或含非法时区时记录警告并优雅回退默认切换器（UTC + 内置置顶列表）。
+    pub fn from_config_or_default<C>(config: Option<C>) -> Self
+    where
+        C: Into<TimezoneConfig>,
+    {
+        let Some(config) = config else {
+            return Self::new();
+        };
+        match Self::from_config(config) {
+            Ok(switcher) => switcher,
+            Err(error) => {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    error = %error,
+                    "Invalid timezone config; falling back to default TimezoneSwitcher"
+                );
+                Self::new()
+            }
+        }
+    }
 }
 
 fn builtin_default_choices() -> Vec<TimezoneChoice> {

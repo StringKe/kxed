@@ -231,6 +231,11 @@ impl Tabs {
     pub fn url_key(&self, ctx: &ClosureCtx<'_>) -> String {
         tab_url_key(&self.name.get(ctx))
     }
+
+    pub(super) fn with_span(mut self, span: ColumnSpan) -> Self {
+        self.span = span;
+        self
+    }
 }
 
 /// 一组页签在 URL 里占用的键名后缀，完整键形如 `settings_tab`。

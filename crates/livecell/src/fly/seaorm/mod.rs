@@ -13,6 +13,7 @@ mod has_many;
 mod key;
 mod lock;
 mod many_to_many;
+mod paginate;
 mod query;
 mod scope;
 #[cfg(test)]
@@ -26,6 +27,7 @@ pub use error::{StoreError, StoreResult};
 pub use has_many::HasMany;
 pub use key::{record_key, RecordKey};
 pub use many_to_many::ManyToMany;
+pub use paginate::paginate_select;
 pub use scope::DataScope;
 pub use sea_orm;
 

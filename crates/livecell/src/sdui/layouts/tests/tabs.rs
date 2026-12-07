@@ -202,3 +202,69 @@ fn editable_cards_send_close_and_add_actions_with_the_tab_slug() {
     assert!(!card.contains("kxed-tab-add"));
     assert!(!card.contains("kxed-tab-bar"));
 }
+
+#[test]
+fn localized_tabs_builds_locale_tabs_and_round_trips_nested_json_objects() {
+    use crate::sdui::{
+        ClosureCtx, Dehydrator, LocalizedTabs, RenderOperation, Schema, TextInput, Viewer,
+    };
+    use serde_json::{json, Map};
+    use std::collections::BTreeMap;
+
+    let tabs = LocalizedTabs::field(
+        "title",
+        [("zh-CN", "简体中文"), ("en", "English")],
+        |path, _| TextInput::make(path).live(),
+    )
+    .card();
+
+    let state = json!({"title": {"zh-CN": "首页", "en": "Home"}});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = tabs.render_with_context(&ctx).into_string();
+
+    assert!(html.contains("简体中文"), "{html}");
+    assert!(html.contains("English"), "{html}");
+    assert!(
+        html.contains("data-livecell-model=\"field:title.zh-CN\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-livecell-model=\"field:title.en\""),
+        "{html}"
+    );
+    assert!(html.contains("value=\"首页\""), "{html}");
+    assert!(html.contains("value=\"Home\""), "{html}");
+    crate::sdui::csp_subset::assert_csp_subset(&html);
+
+    let schema = Schema::new().component(tabs);
+    let dehydrated = Dehydrator::from_schema(schema).apply(&state);
+    assert_eq!(
+        dehydrated,
+        json!({"title": {"zh-CN": "首页", "en": "Home"}})
+    );
+
+    // JSON 字符串拆装与打包回写，忽略纯空白项。
+    let raw_record = json!({"title": "{\"zh-CN\":\"标题\"}"});
+    let unpacked = LocalizedTabs::unpack_object(&raw_record, "title", &["zh-CN", "en"]);
+    assert_eq!(unpacked.get("zh-CN"), Some(&json!("标题")));
+    assert_eq!(unpacked.get("en"), Some(&json!("")));
+
+    let mut form_state = Map::new();
+    LocalizedTabs::unpack_into(
+        &mut form_state,
+        "title",
+        &raw_record["title"],
+        &["zh-CN", "en"],
+    );
+    assert_eq!(form_state["title"], json!({"zh-CN": "标题", "en": ""}));
+
+    let packed = LocalizedTabs::pack_object(
+        &json!({"title": {"zh-CN": "新标题", "en": "   "}}),
+        "title",
+        &["zh-CN", "en"],
+    );
+    assert_eq!(packed.len(), 1);
+    assert_eq!(packed.get("zh-CN"), Some(&json!("新标题")));
+}

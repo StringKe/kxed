@@ -594,7 +594,7 @@ flowchart TD
 | `notify`、`notify-webpush`、`notify-fcm` | `NotifyPlugin::new()` | `notify` | 依赖 `SeaOrmPlugin`，统一编排站内信（支持 `.within(&txn)`）、在线推送与带租约重试的自定义通道 outbox（内置 HTTP/SMTP/Web Push VAPID/FCM HTTP v1 通道与失效退订 `ChannelOutcome::Dropped`） |
 | `features` | `FeaturesPlugin::new()` | `features` | 依赖 `SeaOrmPlugin`，按「作用域覆盖 -> 全局覆盖 -> 代码放量比例」判定功能开关，后台定时热刷新 `kxed_features` |
 | `settings` | `SettingsPlugin::new()` | `settings` | 依赖 `SeaOrmPlugin`，将 `#[derive(SettingsGroup)]` 结构化配置带乐观锁版本存入 `kxed_settings` 并定时热刷新 |
-| `i18n` | `I18nPlugin::new()` | `i18n` | 加载 Fluent 多语言目录，提供 `RequestLanguage` 自动协商与 ICU4X 本地化格式器 |
+| `i18n` | `I18nPlugin::new()` / `I18nPlugin::with_locales(..)` | `i18n` | 加载 Fluent 多语言目录或声明式内存 bundle（`with_bundle`/`with_bundles`/`with_dir`），提供 `RequestLanguage` 自动协商与 ICU4X 本地化格式器 |
 | `seaorm-postgres/mysql/sqlite`、`seaorm-migration` | `SeaOrmPlugin` | `database` | 数据库连接池、健康探针、跨节点串行迁移，以及自动带租户与软删除过滤的路由模型绑定 `Found<E>` / `FoundWithTrashed<E>` |
 | `reliable-push`、`reliable-push-sql`、`reliable-push-redis` | `ReliablePushPlugin::new()` | `reliable_push` | 为 `delivery = "reliable"` 订阅流分配单调序号并按 `retention` 与 `ttl` 保留事件（支持 `memory`、`database` / `sql` 与 `redis` / `valkey` 后端，含 `resume_from > latest` 重置保护），并提供通用持久化签名 Webhook Outbox（`SignedWebhookOutbox`、`WebhookSigner`、`mask_headers`、`SqlWebhookOutboxStore`） |
 | `state-machine`、`state-machine-redis` | `StateMachinePlugin::new()` | `state_machine` | 声明式持久化有限状态机，支持守卫、异步回调、CAS 并发控制与幂等重放（支持 `memory`、`database` 与 `redis` 后端） |

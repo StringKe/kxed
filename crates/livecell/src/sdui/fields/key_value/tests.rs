@@ -147,3 +147,85 @@ fn key_value_row_inputs_have_accessible_names_without_lint_warnings() {
         .collect();
     assert!(unlabeled.is_empty(), "{unlabeled:?}");
 }
+
+#[test]
+fn currency_money_renders_select_and_decimal_inputs_and_round_trips_json_object() {
+    use crate::sdui::{Currency, Dehydrator, Schema, Validator};
+
+    let field = KeyValue::make("limits").currency_money([
+        Currency::custom("USD").unwrap(),
+        Currency::custom("JPY").unwrap(),
+    ]);
+    let state = json!({"limits": {"USD": 1250, "JPY": 500}});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = field.render_with_context(&ctx).into_string();
+
+    assert!(html.contains("<select"), "{html}");
+    assert!(html.contains("selected value=\"USD\""), "{html}");
+    assert!(html.contains("selected value=\"JPY\""), "{html}");
+    assert!(html.contains("value=\"12.50\""), "{html}");
+    assert!(html.contains("value=\"500\""), "{html}");
+    assert!(html.contains("inputmode=\"decimal\""), "{html}");
+    assert!(html.contains("font-variant-numeric:tabular-nums"), "{html}");
+
+    let schema = Schema::new().component(field);
+    let validator = Validator::from_schema(schema.clone());
+    let valid_payload = json!({
+        "limits": [
+            {"key": "USD", "value": "19.95"},
+            {"key": "JPY", "value": "800"}
+        ]
+    });
+    assert!(validator.run(&valid_payload).is_empty());
+
+    let dehydrated = Dehydrator::from_schema(schema).apply(&valid_payload);
+    assert_eq!(dehydrated, json!({"limits": {"USD": 1995, "JPY": 800}}));
+
+    let bad_scale = json!({"limits": [{"key": "JPY", "value": "10.5"}]});
+    assert!(validator.run(&bad_scale).contains_key("limits"));
+
+    let duplicate = json!({
+        "limits": [
+            {"key": "USD", "value": "1.00"},
+            {"key": "USD", "value": "2.00"}
+        ]
+    });
+    assert!(validator.run(&duplicate).contains_key("limits"));
+
+    let unsupported = json!({"limits": [{"key": "EUR", "value": "1.00"}]});
+    assert!(validator.run(&unsupported).contains_key("limits"));
+}
+
+#[test]
+fn json_object_round_trips_plain_strings_without_money_mode() {
+    use crate::sdui::{Dehydrator, Schema, SelectOption};
+
+    let field = KeyValue::make("meta")
+        .key_options([
+            SelectOption::new("region", "Region"),
+            SelectOption::new("env", "Env"),
+        ])
+        .json_object();
+    let state = json!({"meta": {"region": "ap-east-1"}});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    let html = field.render_with_context(&ctx).into_string();
+    assert!(html.contains("selected value=\"region\""), "{html}");
+    assert!(html.contains("value=\"ap-east-1\""), "{html}");
+    assert!(!html.contains("inputmode=\"decimal\""), "{html}");
+
+    let schema = Schema::new().component(field);
+    let submitted = json!({
+        "meta": [
+            {"key": "region", "value": "us-west-2"},
+            {"key": "   ", "value": "ignored"}
+        ]
+    });
+    assert_eq!(
+        Dehydrator::from_schema(schema).apply(&submitted),
+        json!({"meta": {"region": "us-west-2"}})
+    );
+}

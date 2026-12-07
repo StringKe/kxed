@@ -135,8 +135,8 @@ pub use infolist::{
 pub use json_view::{render_json, JsonColumn, JsonEntry, JsonView};
 pub use kxed_utils::money::{Currency, Money, MoneyError};
 pub use layouts::{
-    observe_wizard, tab_url_key, Fieldset, FusedGroup, Grid, GridColumns, Group, Section, Step,
-    Tab, Tabs, Wizard, WizardPosition, SECTION_FIELD_ROOT, TAB_KEY,
+    observe_wizard, tab_url_key, Fieldset, FusedGroup, Grid, GridColumns, Group, LocalizedLocale,
+    LocalizedTabs, Section, Step, Tab, Tabs, Wizard, WizardPosition, SECTION_FIELD_ROOT, TAB_KEY,
 };
 pub use layouts::{
     Collapse, CollapseChange, CollapsePanel, FlowStep, FlowSteps, StepStatus, StepsVariant,

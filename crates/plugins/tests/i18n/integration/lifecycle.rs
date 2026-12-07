@@ -145,3 +145,31 @@ async fn a_cancelled_boot_rolls_back_through_the_shared_exit_path() {
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);
     assert_eq!(seen.lock().unwrap()[0], "start:Hello");
 }
+
+#[tokio::test]
+async fn declarative_bundles_boot_without_disk_directory_and_serve_all_locales() {
+    let config = ConfigLoader::testing()
+        .with_override("i18n.dir", "/nonexistent/i18n/dir")
+        .unwrap()
+        .load()
+        .unwrap();
+    let plugin = I18nPlugin::with_locales("zh-CN", ["zh-CN", "en"])
+        .with_bundle("zh-CN", "greeting = 你好")
+        .with_bundles([("en", "greeting = Hello"), ("zh-CN", "farewell = 再见")]);
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(config).unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::default())
+        .unwrap();
+    manager.register(plugin).unwrap();
+    manager
+        .boot()
+        .await
+        .expect("declarative bundles should boot without disk directory");
+    let i18n = manager.app_state().get::<I18n>().expect("I18n state");
+    assert_eq!(i18n.default_locale().as_str(), "zh-CN");
+    assert_eq!(i18n.t(&Locale::parse("zh-CN").unwrap(), "greeting"), "你好");
+    assert_eq!(i18n.t(&Locale::parse("zh-CN").unwrap(), "farewell"), "再见");
+    assert_eq!(i18n.t(&Locale::en(), "greeting"), "Hello");
+    manager.shutdown().await.unwrap();
+}

@@ -1,3 +1,4 @@
+use crate::i18n::loader::{load_from_dir, PluginCatalogSource};
 use crate::i18n::reload::{watch_catalogs, WatchTarget};
 use crate::i18n::sites::{
     load_site_catalogs, site_catalog_dirs, SiteCatalogRegistry, SiteCatalogSource,
@@ -7,13 +8,17 @@ use crate::i18n::{I18nConfig, LanguageSetup};
 use kxed_core::command::CommandProcess;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
-    ProcessLocalProbe,
+    Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun, ProcessLocalProbe,
 };
-use kxed_i18n::{load_dir, Catalog, I18n, LOCALE_COOKIE};
+use kxed_i18n::{Catalog, LOCALE_COOKIE};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+
+#[cfg(feature = "i18n-db")]
+use kxed_core::plugin::PluginError;
+#[cfg(feature = "i18n-db")]
+use kxed_i18n::I18n;
 
 #[cfg(feature = "i18n-db")]
 use crate::i18n::db::{refresh_loop, translations_migrations, DynamicTranslations};
@@ -34,9 +39,10 @@ impl PluginCapability for I18nCapability {
     );
 }
 
-/// 从 `i18n.dir` 加载 Fluent 目录，start 时提供 [`I18n`]、`RequestLanguage` 读的 [`LanguageSetup`] 与改写 `Valid<..>` 字段文案的 `ValidationMessages`；目录缺失或为空、FTL 有错、`i18n.supported` 里的语言缺目录都让启动失败。
+/// 从 `i18n.dir` 或声明式内存 bundle 加载 Fluent 词库，start 时提供 [`I18n`]、`RequestLanguage` 读的 [`LanguageSetup`] 与改写 `Valid<..>` 字段文案的 `ValidationMessages`。
 #[derive(Default)]
 pub struct I18nPlugin {
+    source: PluginCatalogSource,
     sites: BTreeMap<String, SiteCatalogSource>,
     #[cfg(feature = "i18n-db")]
     database_overrides: bool,
@@ -45,6 +51,77 @@ pub struct I18nPlugin {
 impl I18nPlugin {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 一步声明默认语言与支持语言列表，常配合 [`Self::with_bundle`] / [`Self::with_bundles`] 链式挂载。
+    #[must_use]
+    pub fn with_locales(
+        default_locale: impl Into<String>,
+        supported: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        Self::new()
+            .with_default_locale(default_locale)
+            .with_supported_locales(supported)
+    }
+
+    /// 覆盖配置中的默认语言（如 `"zh-CN"`）。
+    #[must_use]
+    pub fn with_default_locale(mut self, locale: impl Into<String>) -> Self {
+        let locale = locale.into();
+        if !locale.trim().is_empty() {
+            self.source.default_locale = Some(locale);
+        }
+        self
+    }
+
+    /// 覆盖配置中的支持语言列表。
+    #[must_use]
+    pub fn with_supported_locales(
+        mut self,
+        locales: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        let list: Vec<String> = locales
+            .into_iter()
+            .map(Into::into)
+            .filter(|tag| !tag.trim().is_empty())
+            .collect();
+        if !list.is_empty() {
+            self.source.supported = Some(list);
+        }
+        self
+    }
+
+    /// 显式指定 Fluent 词库目录（覆盖 `i18n.dir`）。
+    #[must_use]
+    pub fn with_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        let dir = dir.into();
+        if !dir.as_os_str().is_empty() {
+            self.source.dir = Some(dir);
+        }
+        self
+    }
+
+    /// 声明式挂载一条内嵌 FTL 词库（如 `include_str!`）；同语言多次调用会自动合并。
+    /// 仅挂载内存 bundle 且未调用 [`Self::with_dir`] 时，不再要求磁盘存在 `i18n.dir` 目录。
+    #[must_use]
+    pub fn with_bundle(mut self, locale: impl Into<String>, ftl: impl Into<String>) -> Self {
+        self.source.bundles.push((locale.into(), ftl.into()));
+        self
+    }
+
+    /// 批量声明式挂载 `(locale, ftl)` 内存词库。
+    #[must_use]
+    pub fn with_bundles<L, F>(mut self, bundles: impl IntoIterator<Item = (L, F)>) -> Self
+    where
+        L: Into<String>,
+        F: Into<String>,
+    {
+        self.source.bundles.extend(
+            bundles
+                .into_iter()
+                .map(|(locale, ftl)| (locale.into(), ftl.into())),
+        );
+        self
     }
 
     /// 为指定站点词库域绑定独立的 FTL 目录（覆盖配置文件中的 `[i18n.sites.<catalog_name>]`）；未命中 key 自动回退全局词库。
@@ -112,13 +189,13 @@ impl Plugin for I18nPlugin {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<I18nConfig>()?;
-        load(&config)?;
+        self.source.load(&config)?;
         load_site_catalogs(&config, &self.sites).map(drop)
     }
 
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<I18nConfig>()?;
-        load(&config)?;
+        load_from_dir(&config, &config.dir)?;
         load_site_catalogs(&config, &BTreeMap::new()).map(drop)
     }
 
@@ -126,7 +203,7 @@ impl Plugin for I18nPlugin {
         let config = ctx.config::<I18nConfig>()?;
         let app = ctx.config::<AppConfig>()?;
         let cookie_name = resolve_cookie_name(&config, &app);
-        let i18n = ctx.provide(load(&config)?)?;
+        let i18n = ctx.provide(self.source.load(&config)?)?;
         let site_catalogs = load_site_catalogs(&config, &self.sites)?;
         let registry = SiteCatalogRegistry::new(site_catalogs);
         ctx.provide(
@@ -142,20 +219,25 @@ impl Plugin for I18nPlugin {
             config.negotiation,
         ))?;
         if config.auto_reload && !CommandProcess::is_active(&ctx.app_state()) {
-            let mut targets = vec![WatchTarget {
-                name: "default".to_owned(),
-                dir: config.dir.clone(),
-                catalog: i18n.shared_catalog(),
-            }];
+            let mut targets = Vec::new();
+            if let Some(dir) = self.source.disk_dir(&config) {
+                targets.push(WatchTarget {
+                    name: "default".to_owned(),
+                    dir,
+                    catalog: i18n.shared_catalog(),
+                });
+            }
             for (name, dir) in site_catalog_dirs(&config, &self.sites) {
                 if let Some(catalog) = registry.get(&name) {
                     targets.push(WatchTarget { name, dir, catalog });
                 }
             }
-            ctx.spawn(
-                "i18n-auto-reload",
-                watch_catalogs(targets, ctx.stop_token()),
-            )?;
+            if !targets.is_empty() {
+                ctx.spawn(
+                    "i18n-auto-reload",
+                    watch_catalogs(targets, ctx.stop_token()),
+                )?;
+            }
         }
         #[cfg(feature = "i18n-db")]
         if self.database_overrides {
@@ -210,21 +292,4 @@ pub(crate) fn resolve_cookie_name(config: &I18nConfig, app: &AppConfig) -> Strin
                 LOCALE_COOKIE.to_owned()
             }
         })
-}
-
-fn load(config: &I18nConfig) -> PluginResult<I18n> {
-    let failed = |error: &dyn std::fmt::Display| {
-        PluginError::message(format!(
-            "i18n: catalog {} failed to load: {error}",
-            config.dir.display()
-        ))
-    };
-    let (default, supported) = config.locales().map_err(|error| error.to_string())?;
-    let catalog = load_dir(&config.dir)
-        .map_err(|error| failed(&error))?
-        .build();
-    if catalog.is_empty() {
-        return Err(failed(&"the directory has no <locale>/*.ftl catalogs"));
-    }
-    I18n::new(catalog, default, supported).map_err(|error| failed(&error))
 }

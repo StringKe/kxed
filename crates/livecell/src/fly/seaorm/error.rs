@@ -226,10 +226,21 @@ impl From<StoreError> for crate::sdui::table::RecordError {
     }
 }
 
-/// Resource service 里对 SeaORM 结果直接用 `?`：约束冲突是 `Conflict`，记录缺失是 `NotFound`，确定没有执行是 `Failed`，其余可能已经生效，按 `Unconfirmed` 提示先核对再重试。库错误原文只进日志。
-impl From<DbErr> for ResourceError {
-    fn from(error: DbErr) -> Self {
-        if error.sql_err().is_some() {
+impl ResourceError {
+    /// 将 SeaORM 数据库错误映射为面向前端的安全 `ResourceError`，底层 SQL 细节仅记入结构化日志。
+    /// 约束冲突归为 `Conflict`，记录缺失归为 `NotFound`，确定未执行归为 `Failed`，其余归为 `Unconfirmed`。
+    pub fn from_db(error: DbErr) -> Self {
+        if let Some(sql_err) = error.sql_err() {
+            let reason = match sql_err {
+                sea_orm::SqlErr::UniqueConstraintViolation(_) => "unique_constraint",
+                sea_orm::SqlErr::ForeignKeyConstraintViolation(_) => "foreign_key_constraint",
+                _ => "sql_constraint",
+            };
+            tracing::warn!(
+                target: "kxed::livecell",
+                reason,
+                "Fly database constraint violation"
+            );
             return Self::builtin(ResourceErrorKind::Conflict, "fly-error-data-conflict");
         }
         if matches!(error, DbErr::RecordNotFound(_) | DbErr::RecordNotUpdated) {
@@ -246,6 +257,13 @@ impl From<DbErr> for ResourceError {
             return Self::builtin(ResourceErrorKind::Failed, "fly-error-database-failed");
         }
         Self::operation(ResourceErrorKind::Unconfirmed)
+    }
+}
+
+/// Resource service 里对 SeaORM 结果直接用 `?`：委托 [`ResourceError::from_db`] 保持统一分类与日志脱敏。
+impl From<DbErr> for ResourceError {
+    fn from(error: DbErr) -> Self {
+        Self::from_db(error)
     }
 }
 

@@ -335,4 +335,59 @@ pub(super) async fn write_scope_rollback(db: &DatabaseConnection) {
         30
     );
     store.delete(&restricted, key.0).await.unwrap();
+
+    // 服务端分页助手：list_page、paginate_select 与 paginate_query 均下推 COUNT(*)+LIMIT/OFFSET。
+    let p1 = store
+        .create(&restricted, &json!({"displayName":"PageOne", "score":21}))
+        .await
+        .unwrap();
+    let p2 = store
+        .create(&restricted, &json!({"displayName":"PageTwo", "score":22}))
+        .await
+        .unwrap();
+    let listed = store.list_page(&restricted, 1, 1).await.unwrap();
+    assert_eq!(listed.records().len(), 1);
+    assert_eq!(listed.total(), Some(2));
+    let beyond = store.list_page(&restricted, 99, 10).await.unwrap();
+    assert!(beyond.records().is_empty());
+    assert_eq!(beyond.total(), Some(2));
+
+    let (models, total) = crate::fly::seaorm::paginate_select(
+        db,
+        note::Entity::find().filter(note::Column::TenantId.eq("restricted")),
+        1,
+        1,
+    )
+    .await
+    .unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(total, 2);
+
+    let custom_page = SeaOrmStore::paginate_query(
+        db,
+        note::Entity::find().filter(note::Column::TenantId.eq("restricted")),
+        &TableQuery::new().with_per_page(1).with_page(2),
+        |model| {
+            Ok(crate::sdui::Record::new(
+                model.id.to_string(),
+                json!({"score": model.score}),
+            ))
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(custom_page.records().len(), 1);
+    assert_eq!(custom_page.total(), Some(2));
+    store.delete(&restricted, p1.0).await.unwrap();
+    store.delete(&restricted, p2.0).await.unwrap();
+
+    // ResourceError::from_db 统一映射且不向前端泄露 SQL 细节。
+    let not_found = ResourceError::from_db(sea_orm::DbErr::RecordNotFound("secret sql".into()));
+    assert_eq!(not_found.kind(), ResourceErrorKind::NotFound);
+    assert!(!not_found.message().contains("secret sql"));
+
+    let failed = ResourceError::from_db(sea_orm::DbErr::ConnectionAcquire(
+        sea_orm::ConnAcquireErr::Timeout,
+    ));
+    assert_eq!(failed.kind(), ResourceErrorKind::Failed);
 }

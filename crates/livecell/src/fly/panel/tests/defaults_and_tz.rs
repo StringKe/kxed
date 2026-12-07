@@ -328,3 +328,24 @@ async fn panel_inherits_timezone_switcher_from_access_and_allows_override() {
         overridden.html()
     );
 }
+
+#[test]
+fn timezone_switcher_from_config_or_default_falls_back_gracefully() {
+    use crate::fly::panel::TimezoneConfig;
+
+    let none_switcher = TimezoneSwitcher::from_config_or_default::<TimezoneConfig>(None);
+    assert_eq!(none_switcher.current_default_timezone().as_str(), "UTC");
+
+    let valid = TimezoneConfig::new()
+        .default_timezone("Asia/Shanghai")
+        .pinned_timezones(["Asia/Shanghai", "UTC"]);
+    let configured = TimezoneSwitcher::from_config_or_default(Some(&valid));
+    assert_eq!(
+        configured.current_default_timezone().as_str(),
+        "Asia/Shanghai"
+    );
+
+    let invalid = TimezoneConfig::new().default_timezone("Invalid/Timezone");
+    let fallback = TimezoneSwitcher::from_config_or_default(Some(invalid));
+    assert_eq!(fallback.current_default_timezone().as_str(), "UTC");
+}

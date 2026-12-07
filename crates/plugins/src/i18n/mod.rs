@@ -17,6 +17,7 @@ mod config;
 mod ctx;
 #[cfg(feature = "i18n-db")]
 mod db;
+mod loader;
 mod metrics;
 mod plugin;
 mod reload;

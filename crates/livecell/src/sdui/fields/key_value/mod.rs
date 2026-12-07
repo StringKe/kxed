@@ -1,12 +1,18 @@
 //! KeyValue 字段：一张键值表。store 里是 `{key, value, id}` 的对象数组，键列与值列各绑一个 `field:<name>.<index>.<key|value>` 目标。
 
+mod codec;
 mod render;
 #[cfg(test)]
 mod tests;
 
+use crate::sdui::fields::SelectOption;
 use crate::sdui::schema::{
-    field::Field, field_api::field_builders, Closure, ClosureCtx, ElementKind, IntoClosure,
+    field::Field, field_api::field_builders, validation::Rule, Closure, ClosureCtx, ElementKind,
+    IntoClosure,
 };
+use codec::{dehydrate_key_value, validate_key_value, KeyValueConfig, KeyValueMoneyConfig};
+use kxed_utils::money::Currency;
+use std::sync::{Arc, RwLock};
 
 #[derive(Clone)]
 pub struct KeyValueEntry {
@@ -37,6 +43,8 @@ pub struct KeyValue {
     add_label: Closure<String>,
     editable_keys: Closure<bool>,
     reorderable: Closure<bool>,
+    config: Arc<RwLock<KeyValueConfig>>,
+    structured_hooks_installed: bool,
 }
 
 impl KeyValue {
@@ -55,7 +63,99 @@ impl KeyValue {
             add_label: crate::sdui::i18n::msg("sdui-key-value-add"),
             editable_keys: Closure::value(true),
             reorderable: Closure::value(false),
+            config: Arc::new(RwLock::new(KeyValueConfig::default())),
+            structured_hooks_installed: false,
         }
+    }
+
+    fn ensure_structured_hooks(&mut self) {
+        if self.structured_hooks_installed {
+            return;
+        }
+        self.structured_hooks_installed = true;
+        let rule_cfg = Arc::clone(&self.config);
+        self.field
+            .rules
+            .push(Rule::custom_with_key("key_value", move |value, ctx| {
+                let cfg = rule_cfg.read().expect("key value config lock").clone();
+                validate_key_value(ctx, value, &cfg)
+            }));
+        let dehydrate_cfg = Arc::clone(&self.config);
+        self.field.dehydrate.state_using = Some(Closure::new(move |ctx| {
+            let cfg = dehydrate_cfg.read().expect("key value config lock").clone();
+            dehydrate_key_value(ctx.get(ctx.name()), &cfg)
+        }));
+    }
+
+    /// 限定键列可选值，渲染为原生 `<select>` 并在提交时校验键在白名单内。
+    pub fn key_options(mut self, options: impl IntoIterator<Item = SelectOption>) -> Self {
+        let options: Vec<SelectOption> = options.into_iter().collect();
+        self.config
+            .write()
+            .expect("key value config lock")
+            .key_options = Some(options);
+        self.ensure_structured_hooks();
+        self
+    }
+
+    /// 启用定点数金额值列：输出 `inputmode="decimal"` 与 `tabular-nums`，自动识别币种键小数位并按最小货币单位整数读写。
+    pub fn value_money(mut self) -> Self {
+        let mut cfg = self.config.write().expect("key value config lock");
+        cfg.money.get_or_insert_with(KeyValueMoneyConfig::default);
+        drop(cfg);
+        self.ensure_structured_hooks();
+        self
+    }
+
+    /// 设置金额值列的默认小数位（键非已知币种代码时生效，默认 2）。
+    pub fn value_money_scale(mut self, scale: u8) -> Self {
+        let mut cfg = self.config.write().expect("key value config lock");
+        cfg.money
+            .get_or_insert_with(KeyValueMoneyConfig::default)
+            .scale = scale;
+        drop(cfg);
+        self.ensure_structured_hooks();
+        self
+    }
+
+    /// 关闭默认的最小货币单位整数读写，保留主单位定点数字符串（如 `"12.50"`）。
+    pub fn without_value_money_minor_units(mut self) -> Self {
+        let mut cfg = self.config.write().expect("key value config lock");
+        cfg.money
+            .get_or_insert_with(KeyValueMoneyConfig::default)
+            .minor_units = false;
+        drop(cfg);
+        self.ensure_structured_hooks();
+        self
+    }
+
+    /// 以 JSON object 双向读写：渲染时自动展开 `{"k": v}`，提交时归一为 JSON object 并校验键唯一。
+    pub fn json_object(mut self) -> Self {
+        self.config
+            .write()
+            .expect("key value config lock")
+            .as_object = true;
+        self.ensure_structured_hooks();
+        self
+    }
+
+    /// 禁止同一映射中出现重复的非空键。
+    pub fn unique_keys(mut self) -> Self {
+        self.config
+            .write()
+            .expect("key value config lock")
+            .unique_keys = true;
+        self.ensure_structured_hooks();
+        self
+    }
+
+    /// 币种金额映射快捷配置：按给定币种生成下拉键、启用定点数金额校验与最小单位转换，并以 JSON object 双向读写。
+    pub fn currency_money(self, currencies: impl IntoIterator<Item = Currency>) -> Self {
+        let options = currencies.into_iter().map(|currency| {
+            let code = currency.code();
+            SelectOption::new(code, code)
+        });
+        self.key_options(options).value_money().json_object()
     }
 
     pub fn entries(mut self, entries: impl IntoIterator<Item = KeyValueEntry>) -> Self {
@@ -143,7 +243,12 @@ impl KeyValue {
         entries
     }
 
+    fn snapshot_config(&self) -> KeyValueConfig {
+        self.config.read().expect("key value config lock").clone()
+    }
+
     pub(super) fn row_plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> RowPlan {
+        let cfg = self.snapshot_config();
         let interactive = self.field.is_interactive(ctx);
         let key_placeholder = self.key_placeholder.get(ctx);
         let value_placeholder = self.value_placeholder.get(ctx);
@@ -159,6 +264,18 @@ impl KeyValue {
             .map(|label| label.get(ctx))
             .filter(|text| !text.trim().is_empty())
             .unwrap_or_else(|| value_placeholder.clone());
+        let key_options = cfg.key_options.map(|options| {
+            options
+                .iter()
+                .map(|opt| {
+                    (
+                        opt.value.get(ctx),
+                        opt.label.get(ctx),
+                        opt.disabled.get(ctx),
+                    )
+                })
+                .collect()
+        });
         RowPlan {
             count,
             interactive,
@@ -168,6 +285,8 @@ impl KeyValue {
             value_placeholder,
             key_aria_label,
             value_aria_label,
+            key_options,
+            value_money: cfg.money.is_some(),
         }
     }
 
@@ -208,6 +327,8 @@ pub(super) struct RowPlan {
     pub value_placeholder: String,
     pub key_aria_label: String,
     pub value_aria_label: String,
+    pub key_options: Option<Vec<(String, String, bool)>>,
+    pub value_money: bool,
 }
 
 fn resolve(action: &Option<Closure<String>>, default: &str, ctx: &ClosureCtx<'_>) -> String {
