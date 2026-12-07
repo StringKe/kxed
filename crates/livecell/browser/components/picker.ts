@@ -49,21 +49,21 @@ export function picker(options: PickerOptions = {}): Component<PickerState> {
             if (!self.open || panel.getClientRects().length === 0) return
             floating?.update()
             const searchInput = panel.querySelector<HTMLInputElement>('.kxed-options-search')
-            if (searchInput) return searchInput.focus()
+            if (searchInput) return searchInput.focus({ preventScroll: true })
             if (panel.classList.contains('kxed-select-dropdown')) {
               const option = panel.querySelector<HTMLElement>('[role="option"][aria-selected="true"]:not(:disabled)') || panel.querySelector<HTMLElement>('[role="option"]:not(:disabled)')
               if (option) {
-                option.focus()
+                option.focus({ preventScroll: true })
                 if (typeof option.scrollIntoView === 'function') option.scrollIntoView({ block: 'nearest' })
                 return
               }
             }
             if (panel.classList.contains('kxed-tree-select-panel')) {
-              return (panel.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') || panel.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))?.focus()
+              return (panel.querySelector<HTMLElement>('[role="treeitem"][tabindex="0"]') || panel.querySelector<HTMLElement>('[role="treeitem"]:not([aria-disabled="true"])'))?.focus({ preventScroll: true })
             }
             if (!fromTextInput && panel.classList.contains('kxed-calendar')) {
               const day = panel.querySelector<HTMLElement>('.kxed-calendar-day[aria-selected="true"]:not(:disabled)') || panel.querySelector<HTMLElement>('.kxed-calendar-day:not(:disabled)')
-              day?.focus()
+              day?.focus({ preventScroll: true })
             }
           }
           queueMicrotask(() => {

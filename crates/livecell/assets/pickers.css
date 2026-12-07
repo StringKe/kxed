@@ -59,6 +59,7 @@
   inset-inline-start: auto;
   inset-inline-end: 0;
 }
+.kxed-picker-popup[data-kxed-floating="true"] { min-width: auto; }
 .kxed-picker-popup[data-kxed-placement="top"] { transform-origin: bottom; }
 
 /* Mentions 没有查询词时由服务端写 hidden，display: grid 会压过 UA 的 hidden 规则。 */

@@ -1,3 +1,4 @@
+import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import { emitInput, finishLeaveIfStalled, type AlpineMagics, type Component } from './alpine'
 
 export interface SearchOptions {
@@ -8,6 +9,7 @@ interface SearchState {
   open: boolean
   active: number
   init(): void
+  destroy(): void
   reset(): void
   next(): void
   previous(): void
@@ -25,7 +27,18 @@ const dismissed = new WeakSet<Element>()
 // 面板开着时 Escape 只收起面板：type=search 的默认行为会清空输入并派发 input，等于把面板重新打开。
 export function search(options: SearchOptions = {}): Component<SearchState> {
   let self: SearchState & AlpineMagics
+  let floating: FloatingHandle | null = null
   const optionsOf = () => Array.from(self.$refs.panel?.querySelectorAll<HTMLElement>('[role=option]') || [])
+  const syncFloating = (open: boolean) => {
+    const panel = self.$refs.panel
+    if (open && panel?.classList?.contains('kxed-global-search-panel')) {
+      floating?.stop(true)
+      floating = attachFloating(self.$el, panel, { matchTriggerWidth: true })
+      return
+    }
+    floating?.stop()
+    floating = null
+  }
   const reveal = () => {
     const item = optionsOf()[self.active]
     if (item && typeof item.scrollIntoView === 'function') item.scrollIntoView({ block: 'nearest' })
@@ -37,13 +50,21 @@ export function search(options: SearchOptions = {}): Component<SearchState> {
       self = this
       const root = this.$el
       if (dismissed.has(root)) self.open = false
+      if (self.open) syncFloating(true)
       self.$watch('open', (open) => {
-        if (open) dismissed.delete(root)
-        else {
+        if (open) {
+          dismissed.delete(root)
+          syncFloating(true)
+        } else {
           dismissed.add(root)
+          syncFloating(false)
           finishLeaveIfStalled(self.$refs.panel)
         }
       })
+    },
+    destroy() {
+      floating?.stop(true)
+      floating = null
     },
     reset() {
       self.active = -1

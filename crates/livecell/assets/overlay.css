@@ -76,11 +76,19 @@
     anchor-scope: --kxed-overlay-anchor;
   }
 
-  :is(.kxed-overlay-panel, .kxed-tooltip-panel)[data-placement] {
+  :is(.kxed-overlay-panel:not([data-kxed-floating="true"]), .kxed-tooltip-panel)[data-placement] {
     position: fixed;
     position-anchor: --kxed-overlay-anchor;
     inset: auto;
     margin: var(--kxed-space-2);
+    translate: none;
+  }
+
+  .kxed-overlay-panel[data-kxed-floating="true"] {
+    position-anchor: auto;
+    position-area: none;
+    position-try-fallbacks: none;
+    position-visibility: always;
     translate: none;
   }
 
@@ -103,6 +111,18 @@
     position-area: inline-end;
     position-try-fallbacks: inline-start, top, bottom;
   }
+}
+
+.kxed-overlay-panel[data-kxed-floating="true"] {
+  translate: none;
+}
+
+.kxed-overlay-panel[data-kxed-placement="top"] {
+  transform-origin: bottom center;
+}
+
+.kxed-overlay-panel[data-kxed-placement="bottom"] {
+  transform-origin: top center;
 }
 
 .kxed-overlay-panel {

@@ -123,6 +123,10 @@
   box-shadow: var(--kxed-shadow-md);
 }
 
+.kxed-global-search-panel[data-kxed-placement="top"] {
+  transform-origin: bottom;
+}
+
 /* 输入为空或还没有可显示的内容时面板没有子节点：聚焦就会弹出的只有内边距与描边，这时整块收起。 */
 .kxed-global-search-panel:empty {
   display: none !important;

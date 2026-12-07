@@ -68,6 +68,10 @@
   inset-inline-end: 0;
 }
 
+.kxed-select-dropdown[data-kxed-floating="true"] {
+  min-width: auto;
+}
+
 .kxed-select-dropdown[data-kxed-placement="top"] {
   transform-origin: bottom;
 }

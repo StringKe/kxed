@@ -303,6 +303,10 @@
   outline: none;
 }
 
+.kxed-light-filter-panel[data-kxed-placement="top"] {
+  transform-origin: bottom;
+}
+
 .kxed-light-filter-footer {
   display: flex;
   align-items: center;

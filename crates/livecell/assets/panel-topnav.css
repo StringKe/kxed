@@ -133,6 +133,10 @@ a.kxed-topnav-link:hover,
   transform-origin: top;
 }
 
+.kxed-topnav-panel[data-kxed-placement="top"] {
+  transform-origin: bottom;
+}
+
 .kxed-topnav-panel.kxed-motion-slide-enter {
   transition-duration: var(--kxed-duration-mid);
   animation-duration: var(--kxed-duration-mid);

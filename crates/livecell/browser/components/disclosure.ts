@@ -1,5 +1,16 @@
 import { modalStack, type StackEntry } from '../dom/stack-manager'
+import { attachFloating, type FloatingHandle } from '../extensions/floating'
 import { completedFor, finishLeaveIfStalled, focusTarget, focusWhenShown, scheduleScrollLock, trapTab, type AlpineMagics, type Component } from './alpine'
+
+function isFloatingDisclosure(panel: HTMLElement | undefined): boolean {
+  if (!panel?.classList) return false
+  if (panel.classList.contains('kxed-light-filter-panel') || panel.classList.contains('kxed-topnav-panel')) return true
+  if (panel.classList.contains('kxed-overlay-panel')) {
+    const placement = panel.getAttribute('data-placement') || ''
+    return placement !== 'start' && placement !== 'end'
+  }
+  return false
+}
 
 export interface DisclosureOptions {
   open?: boolean
@@ -32,8 +43,19 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
   let modalRoot: HTMLElement | null = null
   let stackEntry: StackEntry | null = null
   let returnFocus: HTMLElement | null = null
+  let floating: FloatingHandle | null = null
   const resolvePanel = () => self.$refs[panel] || panelEl || undefined
   const resolveModalRoot = () => modalRoot || resolvePanel()?.closest<HTMLElement>('.kxed-modal') || null
+  const syncFloating = (open: boolean) => {
+    const target = resolvePanel()
+    if (open && isFloatingDisclosure(target)) {
+      floating?.stop(true)
+      floating = attachFloating(self.$refs[trigger] || self.$el, target)
+      return
+    }
+    floating?.stop()
+    floating = null
+  }
   const enterStack = () => {
     panelEl = resolvePanel() ?? null
     modalRoot = resolveModalRoot()
@@ -63,11 +85,15 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
       modalRoot = resolveModalRoot()
       if (self.open) {
         enterStack()
+        syncFloating(true)
         queueMicrotask(scheduleScrollLock)
       }
       self.$watch('open', (value) => {
-        if (value) enterStack()
-        else {
+        if (value) {
+          enterStack()
+          syncFloating(true)
+        } else {
+          syncFloating(false)
           finishLeaveIfStalled(modalRoot || resolvePanel())
           leaveStack(true)
         }
@@ -75,6 +101,8 @@ export function disclosure(options: DisclosureOptions = {}): Component<Disclosur
       })
     },
     destroy() {
+      floating?.stop(true)
+      floating = null
       leaveStack(false)
       scheduleScrollLock()
     },

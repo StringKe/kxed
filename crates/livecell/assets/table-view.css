@@ -113,7 +113,7 @@ button.kxed-table-tree-toggle:hover {
 
 /* 滚动区（含窄屏横向滚动）里的菜单、确认弹窗与 Tooltip 按 menu.css 与 overlay.css 锚定触发器 fixed 定位，越过滚动区完整显示；触发器滚出可视区时一起隐藏。不支持 anchor positioning 的浏览器保留绝对定位，在滚动区内滚动可达。 */
 @supports (anchor-scope: all) and (position-try-fallbacks: flip-block) {
-  .kxed-table-scroll :is(.kxed-menu-panel:not(.kxed-menu-submenu, [data-kxed-floating="true"]), .kxed-overlay-panel, .kxed-tooltip-panel)[data-placement] {
+  .kxed-table-scroll :is(.kxed-menu-panel:not(.kxed-menu-submenu, [data-kxed-floating="true"]), .kxed-overlay-panel:not([data-kxed-floating="true"]), .kxed-tooltip-panel)[data-placement] {
     position-visibility: anchor-visible;
   }
 }
