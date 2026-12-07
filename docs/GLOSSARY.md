@@ -160,6 +160,7 @@
 | Msg、Topic、FromConn、EventCx、Conn | `Socket::relay` 处理函数的提取器参数：可提取消息体 `Msg<E>`、当前频道 `Topic`、`AppCtx` 与连接 `Conn`，也可实现 `FromConn` 从 `EventCx` 自定义提取 | [socket README](../crates/kxed/src/protocol/ws/socket/README.md) |
 | Route | `Socket::relay` 内部单条事件路由的处理函数封装（接收 `EventCx` 异步返回待广播消息体） | [socket README](../crates/kxed/src/protocol/ws/socket/README.md) |
 | ChannelParams | 从 `orders.{id}` 这类频道模板中提取出的路径参数容器（类似 HTTP 的 `Path`，仅作取参，不负责鉴权） | [SPEC 的订阅帧](SPEC.md#订阅帧) |
+| RequestOrigin | 提取请求规范化来源（`http(s)://host[:port]`）的 handler 参数：协议优先采信权威 `RequestScheme`（拒绝未授信 `X-Forwarded-Proto`），严格校验 `Host`（拒绝 CRLF、空白、非法主机名与双 `Host` 注入），提供 `scheme()`、`host()`、`host_without_port()`、`port()`、`origin()`、`url_builder()` 与 `resolve_path(&str)` | [SPEC HTTP 导出](SPEC.md) |
 | RequestScheme | 提取客户端真实访问协议（`Http` 或 `Https`）的 handler 参数，开启可信代理转发头时自动识别反向代理前端的 HTTPS 协议 | [请求协议与对端地址](guide/25-tls-grpc.md#请求协议与对端地址) |
 | PeerAddr | 提取直连当前进程网卡的对端 `SocketAddr`（经过反向代理时拿到的是代理服务器 IP；获取真实用户 IP 请用 `ClientIp`） | [请求协议与对端地址](guide/25-tls-grpc.md#请求协议与对端地址) |
 | ClientIp | 提取真实客户端 IP 的 handler 参数（或调 `ctx.client_ip()` 得 `Option<IpAddr>`），自动按 `security.trusted_proxy` 规则剥除可信代理还原用户真实地址 | [客户端 IP](guide/25-tls-grpc.md#客户端-ip) |
@@ -793,7 +794,7 @@
 ### 常用扩展入口速查
 
 - **HTTP 资产与路径归一化**：`EmbeddedAssets` 与 `EmbeddedAsset` 用于编译期内嵌静态资产并带强 ETag 响应；`TrailingSlashPolicy`、`TrailingSlashLayer` 与 `TrailingSlashService` 在路由匹配前统一处理尾斜杠。
-- **认证与幂等**：`PersonalAccessTokens` 与 `AlwaysValidSession` 用于无状态 PAT 守卫；`IdempotencyConfig`、`IdempotencyLayer` 与 `IdempotencyService` 为路由提供基于 `Idempotency-Key` 的并发去重与结果重放。
+- **认证与幂等**：`PersonalAccessTokens` 与 `AlwaysValidSession` 用于无状态 PAT 守卫；`IdempotencyConfig`、`IdempotencyFingerprinter`、`IdempotencyKey`、`IdempotencyLayer` 与 `IdempotencyService` 为路由提供基于 `Idempotency-Key` 的 `Extension<IdempotencyKey>` 透传、自定义业务指纹 409 `idempotency_conflict` 检测、在途并发 `operation_id`（响应体与 `Idempotency-Operation-Id` 响应头）追踪与结果重放。
 - **开关、国际化与表格导出**：`FeatureMeta`、`FeatureSummary` 与 `FeatureScopeOverride` 描述功能开关展示元数据、状态与作用域覆写；`LocaleNegotiation` 汇总请求语言协商结果；`MultiSheetExport` 支持多工作表流式导出。
 - **Fly 后台、无库 Spoke 与运维**：`FlyForm`、`FlyRecord` 与 `FlyResource` 派生宏减少表单、表格与资源样板代码；`ViewerGrants` 承载已验签角色与四元组权限快照；`FlyStatelessSpokePlugin`、`StatelessSsoClaims`、`SsoRevocationCheck`、`SsoStrictOriginCheck` 与 `MeshIamConfig` 支撑无数据库 Spoke 与配置化侧栏；`RequireTotpPolicy` 控制强制两步验证合规基线；`CronEntryBuilder`、`CronRegistrar`、`CronAdmin`、`CronScheduleView`、`CronSchedulePageView` 与 `CronSchedulesResource` 提供声明式 Cron 与 Fly 运维页；`PluginMigrations` 自动聚合官方插件数据库迁移。
 

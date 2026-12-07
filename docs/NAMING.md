@@ -122,7 +122,7 @@ SDUI 与 Fly 组件接收 `IntoClosure<bool>` 的条件开关固定两种正负�
 
 特例：出站上游 5xx 固定用 `http_client_server_error`；无域前缀 `invalid_<物>` 禁接域词，仅 `invalid_password` 例外。
 
-HTTP 通用白名单：`not_found`、`unauthorized`、`forbidden`、`conflict`、`rate_limited`、`validation_failed`、`unsupported_media_type`、`not_acceptable`、`file_too_large`、`too_many_fields`、`busy`、`source_busy`、`maintenance`、`closed`、`peer_dead`、`no_route`、`too_large`、`encode_failed`、`app_error`、`random_unavailable`、`request_context_unavailable`、`state_not_registered`、`app_key_missing`、`encrypt_failed`、`decrypt_failed`、`tenant_mismatch`。
+HTTP 通用白名单：`not_found`、`unauthorized`、`forbidden`、`conflict`、`idempotency_conflict`、`rate_limited`、`validation_failed`、`unsupported_media_type`、`not_acceptable`、`file_too_large`、`too_many_fields`、`busy`、`source_busy`、`maintenance`、`closed`、`peer_dead`、`no_route`、`too_large`、`encode_failed`、`app_error`、`random_unavailable`、`request_context_unavailable`、`state_not_registered`、`app_key_missing`、`encrypt_failed`、`decrypt_failed`、`tenant_mismatch`。
 
 账户白名单（auth 与 Fly 共用）：`username_taken`、`password_too_short`、`account_referenced`、`account_transaction_database_mismatch`。
 

@@ -121,24 +121,24 @@ async fn replays_completed_response_and_detects_payload_or_route_mismatch() {
     );
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    // 同 Key 不同 body -> 409 cache_idempotency_payload_mismatch。
+    // 同 Key 不同 body -> 409 idempotency_conflict。
     let diff_body = send(
         &router,
         post_req("/orders", Some("k1"), r#"{"a":2}"#, Some("alice")),
     )
     .await;
     assert_eq!(diff_body.0, StatusCode::CONFLICT);
-    assert!(diff_body.2.contains("cache_idempotency_payload_mismatch"));
+    assert!(diff_body.2.contains("idempotency_conflict"));
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
-    // 同 Key 不同路径 -> 409 cache_idempotency_payload_mismatch。
+    // 同 Key 不同路径 -> 409 idempotency_conflict。
     let diff_route = send(
         &router,
         post_req("/refunds", Some("k1"), r#"{"a":1}"#, Some("alice")),
     )
     .await;
     assert_eq!(diff_route.0, StatusCode::CONFLICT);
-    assert!(diff_route.2.contains("cache_idempotency_payload_mismatch"));
+    assert!(diff_route.2.contains("idempotency_conflict"));
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 
     // 不同用户使用相同 Key 互相隔离。
@@ -206,14 +206,14 @@ async fn concurrent_in_flight_returns_409_and_single_execution() {
     assert_eq!(in_flight.0, StatusCode::CONFLICT);
     assert!(in_flight.2.contains("cache_idempotency_in_flight_conflict"));
 
-    // 执行中同 Key 不同载荷立即返回 409 cache_idempotency_payload_mismatch。
+    // 执行中同 Key 不同载荷立即返回 409 idempotency_conflict。
     let mismatch = send(
         &router,
         post_req("/charge", Some("pay-1"), "{\"x\":1}", Some("alice")),
     )
     .await;
     assert_eq!(mismatch.0, StatusCode::CONFLICT);
-    assert!(mismatch.2.contains("cache_idempotency_payload_mismatch"));
+    assert!(mismatch.2.contains("idempotency_conflict"));
 
     release.notify_one();
     assert_eq!(

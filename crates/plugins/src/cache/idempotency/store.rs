@@ -8,9 +8,14 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
+/// 响应头名称：携带本次幂等执行对应的 64 位时间有序操作编号。
+pub const IDEMPOTENCY_OPERATION_ID_HEADER: &str = "idempotency-operation-id";
+
 pub(crate) const IDEMPOTENCY_REPLAYED: HeaderName = HeaderName::from_static("idempotency-replayed");
-const IN_FLIGHT_PREFIX: &str = "in_flight:v1:";
-const COMPLETED_PREFIX: &[u8] = b"done:v1:";
+pub(crate) const IDEMPOTENCY_OPERATION_ID: HeaderName =
+    HeaderName::from_static(IDEMPOTENCY_OPERATION_ID_HEADER);
+const IN_FLIGHT_PREFIX: &str = "in_flight:v2:";
+const COMPLETED_PREFIX: &[u8] = b"done:v2:";
 
 const SKIPPED_HEADERS: &[&str] = &[
     "connection",
@@ -22,6 +27,7 @@ const SKIPPED_HEADERS: &[&str] = &[
     "transfer-encoding",
     "upgrade",
     "idempotency-replayed",
+    IDEMPOTENCY_OPERATION_ID_HEADER,
 ];
 
 static OWNER_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -46,8 +52,21 @@ pub(crate) fn request_fingerprint(method: &Method, path_and_query: &str, body: &
     hasher.finalize().to_hex().to_string()
 }
 
+/// 将自定义业务指纹哈希为定长摘要，避免超长或含分隔符的业务键撑大缓存值。
+pub(crate) fn hash_custom_fingerprint(raw: &str) -> String {
+    blake3::hash(raw.as_bytes()).to_hex().to_string()
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct InFlightRecord {
+    owner: String,
+    operation_id: String,
+    fingerprint: String,
+    started_at_ms: u128,
+}
+
 /// 生成单次请求独占的 UTF-8 占坑标记，供 `insert_if_absent` / `compare_and_swap` / `remove_if_equal` 共用。
-pub(crate) fn encode_in_flight(fingerprint: &str) -> String {
+pub(crate) fn encode_in_flight(fingerprint: &str, operation_id: &str) -> String {
     let seq = OWNER_SEQ.fetch_add(1, Ordering::Relaxed);
     let now = now_ms();
     let mut hasher = blake3::Hasher::new();
@@ -55,20 +74,33 @@ pub(crate) fn encode_in_flight(fingerprint: &str) -> String {
     hasher.update(&seq.to_le_bytes());
     hasher.update(&now.to_le_bytes());
     let hex = hasher.finalize().to_hex();
-    let owner = &hex.as_str()[..32];
-    format!("{IN_FLIGHT_PREFIX}{owner}:{fingerprint}:{now}")
+    let record = InFlightRecord {
+        owner: hex.as_str()[..32].to_owned(),
+        operation_id: operation_id.to_owned(),
+        fingerprint: fingerprint.to_owned(),
+        started_at_ms: now,
+    };
+    let json =
+        serde_json::to_string(&record).expect("in-flight record serialization is infallible");
+    format!("{IN_FLIGHT_PREFIX}{json}")
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct CompletedRecord {
     pub(crate) fingerprint: String,
+    pub(crate) operation_id: String,
     pub(crate) status: u16,
     pub(crate) headers: Vec<(String, Vec<u8>)>,
     pub(crate) body: Vec<u8>,
 }
 
 impl CompletedRecord {
-    pub(crate) fn from_response(fingerprint: String, parts: &Parts, body: Bytes) -> Self {
+    pub(crate) fn from_response(
+        fingerprint: String,
+        operation_id: String,
+        parts: &Parts,
+        body: Bytes,
+    ) -> Self {
         let mut headers = Vec::new();
         for (name, value) in &parts.headers {
             let lower = name.as_str();
@@ -79,6 +111,7 @@ impl CompletedRecord {
         }
         Self {
             fingerprint,
+            operation_id,
             status: parts.status.as_u16(),
             headers,
             body: body.to_vec(),
@@ -110,6 +143,9 @@ impl CompletedRecord {
         if attach_header {
             builder = builder.header(IDEMPOTENCY_REPLAYED, HeaderValue::from_static("true"));
         }
+        if let Ok(op_id) = HeaderValue::from_str(&self.operation_id) {
+            builder = builder.header(IDEMPOTENCY_OPERATION_ID, op_id);
+        }
         builder
             .body(Body::from(self.body.clone()))
             .expect("replayed response headers are valid")
@@ -117,7 +153,10 @@ impl CompletedRecord {
 }
 
 pub(crate) enum StoredEntry {
-    InFlight { fingerprint: String },
+    InFlight {
+        fingerprint: String,
+        operation_id: String,
+    },
     Completed(CompletedRecord),
     Corrupt,
 }
@@ -130,13 +169,12 @@ pub(crate) fn decode_entry(raw: &[u8]) -> StoredEntry {
     }
     if let Ok(text) = std::str::from_utf8(raw) {
         if let Some(rest) = text.strip_prefix(IN_FLIGHT_PREFIX) {
-            let mut parts = rest.splitn(3, ':');
-            let _owner = parts.next();
-            if let Some(fingerprint) = parts.next() {
-                return StoredEntry::InFlight {
-                    fingerprint: fingerprint.to_owned(),
-                };
-            }
+            return serde_json::from_str::<InFlightRecord>(rest)
+                .map(|record| StoredEntry::InFlight {
+                    fingerprint: record.fingerprint,
+                    operation_id: record.operation_id,
+                })
+                .unwrap_or(StoredEntry::Corrupt);
         }
     }
     StoredEntry::Corrupt
@@ -151,8 +189,56 @@ pub(crate) fn attach_replay_header(response: &mut Response, enabled: bool, repla
     }
 }
 
+pub(crate) fn attach_operation_id_header(response: &mut Response, operation_id: &str) {
+    if let Ok(value) = HeaderValue::from_str(operation_id) {
+        response
+            .headers_mut()
+            .insert(IDEMPOTENCY_OPERATION_ID, value);
+    }
+}
+
 fn now_ms() -> u128 {
     kxed_core::clock::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis())
+}
+
+/// 保证 handler panic 或请求取消丢弃 future 时仅释放自己写入的占坑标记。
+pub(crate) struct InFlightGuard {
+    cache: crate::cache::Cache,
+    key: String,
+    marker: Option<String>,
+}
+
+impl InFlightGuard {
+    pub(crate) fn new(cache: crate::cache::Cache, key: String, marker: String) -> Self {
+        Self {
+            cache,
+            key,
+            marker: Some(marker),
+        }
+    }
+
+    pub(crate) fn disarm(&mut self) {
+        self.marker = None;
+    }
+
+    pub(crate) async fn release_now(&mut self) {
+        if let Some(marker) = self.marker.take() {
+            let _ = self.cache.remove_if_equal(&self.key, &marker).await;
+        }
+    }
+}
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        if let Some(marker) = self.marker.take() {
+            let (cache, key) = (self.cache.clone(), std::mem::take(&mut self.key));
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    let _ = cache.remove_if_equal(&key, &marker).await;
+                });
+            }
+        }
+    }
 }

@@ -134,9 +134,10 @@ pub mod http {
     pub use kxed_core::{
         accepts_html, accepts_markdown, escape_json_ld_raw, local_return_path, serialize_json_ld,
         source_prefix, ArticleJsonLd, Collection, Cursor, HeadAlternate, HeadPreload,
-        HttpDrainSignal, OpenGraph, PageHead, PageLinks, PageMeta, RequestContext, SiteCsrfPolicy,
-        SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride,
-        SiteSessionPolicy, SiteTemplatePolicy, SoftwareJsonLd, TwitterCard, MAX_RETURN_PATH_BYTES,
+        HttpDrainSignal, OpenGraph, PageHead, PageLinks, PageMeta, RequestContext, RequestOrigin,
+        SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy,
+        SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy, SoftwareJsonLd,
+        TwitterCard, MAX_RETURN_PATH_BYTES,
     };
 
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
@@ -147,7 +148,7 @@ pub mod http {
         pub use kxed_core::{validation_error, FieldViolation, Valid, ValidationRejection};
         pub use kxed_core::{
             Accepts, ClientIp, CursorQuery, Form, HostCaptures, IdempotencyKeyHeader, Json,
-            PageQuery, Path, PeerAddr, Query, RawRequestUri, RequestScheme,
+            PageQuery, Path, PeerAddr, Query, RawRequestUri, RequestOrigin, RequestScheme,
         };
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]

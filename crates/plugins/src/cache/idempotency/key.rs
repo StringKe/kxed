@@ -1,0 +1,46 @@
+use std::fmt;
+
+/// 经 `IdempotencyLayer` 校验通过后写入 Axum `Request::extensions()` 的幂等上下文。
+/// 下游 handler 可直接通过 `Extension<IdempotencyKey>` 读取，无需业务中间件改写 JSON 请求体。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdempotencyKey {
+    raw: String,
+    scoped: String,
+    operation_id: String,
+}
+
+impl IdempotencyKey {
+    pub(crate) fn new(raw: String, scoped: String, operation_id: String) -> Self {
+        Self {
+            raw,
+            scoped,
+            operation_id,
+        }
+    }
+
+    /// 客户端请求头 `Idempotency-Key` 的原始值。
+    pub fn raw(&self) -> &str {
+        &self.raw
+    }
+
+    /// [`Self::raw`] 的便捷别名。
+    pub fn as_str(&self) -> &str {
+        &self.raw
+    }
+
+    /// 按调用方 primary guard 身份隔离后的作用域键（同 `IdempotencyKeyHeader::as_str()`）。
+    pub fn scoped(&self) -> &str {
+        &self.scoped
+    }
+
+    /// 本次幂等执行对应的 64 位时间有序操作编号。
+    pub fn operation_id(&self) -> &str {
+        &self.operation_id
+    }
+}
+
+impl fmt::Display for IdempotencyKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.raw)
+    }
+}

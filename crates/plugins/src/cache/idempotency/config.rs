@@ -1,4 +1,7 @@
-use axum::http::Method;
+use axum::http::{Method, Request};
+use bytes::Bytes;
+use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// 已完成响应的默认幂等保留期（24 小时）。
@@ -16,8 +19,11 @@ pub const DEFAULT_MAX_IDEMPOTENCY_RESPONSE_BYTES: usize = 1024 * 1024;
 /// 单次请求头 `Idempotency-Key` 允许的最大字节数。
 pub(crate) const MAX_CLIENT_KEY_BYTES: usize = 256;
 
+/// 自定义业务指纹计算器：接收方法、URI、请求头、扩展与已缓冲请求体字节，返回稳定指纹文本。
+pub type IdempotencyFingerprinter = Arc<dyn Fn(&Request<Bytes>) -> String + Send + Sync>;
+
 /// HTTP 路由级幂等中间件配置。
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct IdempotencyConfig {
     pub(crate) namespace: String,
     pub(crate) ttl: Duration,
@@ -29,6 +35,26 @@ pub struct IdempotencyConfig {
     pub(crate) fail_open: bool,
     pub(crate) replay_header: bool,
     pub(crate) methods: Vec<Method>,
+    pub(crate) fingerprinter: Option<IdempotencyFingerprinter>,
+}
+
+impl fmt::Debug for IdempotencyConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("IdempotencyConfig")
+            .field("namespace", &self.namespace)
+            .field("ttl", &self.ttl)
+            .field("in_flight_ttl", &self.in_flight_ttl)
+            .field("require_key", &self.require_key)
+            .field("max_request_bytes", &self.max_request_bytes)
+            .field("max_response_bytes", &self.max_response_bytes)
+            .field("cache_5xx", &self.cache_5xx)
+            .field("fail_open", &self.fail_open)
+            .field("replay_header", &self.replay_header)
+            .field("methods", &self.methods)
+            .field("custom_fingerprinter", &self.fingerprinter.is_some())
+            .finish()
+    }
 }
 
 impl Default for IdempotencyConfig {
@@ -51,6 +77,7 @@ impl IdempotencyConfig {
             fail_open: false,
             replay_header: true,
             methods: vec![Method::POST, Method::PUT, Method::PATCH, Method::DELETE],
+            fingerprinter: None,
         }
     }
 
@@ -111,6 +138,15 @@ impl IdempotencyConfig {
     /// 自定义需要幂等保护的 HTTP 方法集合。
     pub fn with_methods<I: IntoIterator<Item = Method>>(mut self, methods: I) -> Self {
         self.methods = methods.into_iter().collect();
+        self
+    }
+
+    /// 配置自定义业务指纹计算器；指纹不一致时返回 409 `idempotency_conflict`。
+    pub fn with_fingerprinter<F>(mut self, fingerprinter: F) -> Self
+    where
+        F: Fn(&Request<Bytes>) -> String + Send + Sync + 'static,
+    {
+        self.fingerprinter = Some(Arc::new(fingerprinter));
         self
     }
 

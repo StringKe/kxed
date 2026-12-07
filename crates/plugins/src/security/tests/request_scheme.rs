@@ -4,7 +4,7 @@ use axum::http::uri::Scheme;
 use axum::http::Request;
 use axum::routing::get;
 use axum::Router;
-use kxed_core::{ClientIp, PeerAddr, RequestScheme};
+use kxed_core::{ClientIp, PeerAddr, RequestOrigin, RequestScheme};
 use serde_json::{json, Value};
 use std::net::IpAddr;
 use tower::ServiceExt;
@@ -155,4 +155,47 @@ async fn other_policies_ignore_the_forwarded_proto_header() {
         ];
         serve(security(policy, json!([])), &cases).await;
     }
+}
+
+/// `RequestOrigin` 在 `SecurityPlugin` 流水线中优先采信可信代理推导出的权威 `RequestScheme`，绝不盲信未授信对端伪造的 `X-Forwarded-Proto`。
+#[tokio::test]
+async fn request_origin_trusts_security_plugin_scheme_and_ignores_forged_proto() {
+    let router = Router::new().route(
+        "/",
+        get(|origin: RequestOrigin| async move { origin.resolve_path("/callback") }),
+    );
+    let mut app = secured(
+        security("forwarded_headers", json!(["10.0.0.0/8"])),
+        router,
+        None,
+    )
+    .await;
+
+    let trusted = request(
+        [10, 0, 0, 2],
+        &[
+            ("host", "shop.example.com"),
+            ("x-forwarded-for", "203.0.113.7"),
+            ("x-forwarded-proto", "https"),
+        ],
+        false,
+    );
+    let resp = app.http.clone().oneshot(trusted).await.unwrap();
+    assert_eq!(
+        body_text(resp.into_body()).await,
+        "https://shop.example.com/callback"
+    );
+
+    let forged = request(
+        [192, 0, 2, 9],
+        &[("host", "shop.example.com"), ("x-forwarded-proto", "https")],
+        false,
+    );
+    let resp = app.http.clone().oneshot(forged).await.unwrap();
+    assert_eq!(
+        body_text(resp.into_body()).await,
+        "http://shop.example.com/callback"
+    );
+
+    app.manager.shutdown().await.unwrap();
 }

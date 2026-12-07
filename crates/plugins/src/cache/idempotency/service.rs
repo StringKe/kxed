@@ -1,7 +1,9 @@
 use super::config::{IdempotencyConfig, MAX_CLIENT_KEY_BYTES};
+use super::key::IdempotencyKey;
 use super::store::{
-    attach_replay_header, decode_entry, encode_in_flight, request_fingerprint, storage_key,
-    CompletedRecord, StoredEntry,
+    attach_operation_id_header, attach_replay_header, decode_entry, encode_in_flight,
+    hash_custom_fingerprint, request_fingerprint, storage_key, CompletedRecord, InFlightGuard,
+    StoredEntry,
 };
 use crate::cache::Cache;
 use axum::body::Body;
@@ -81,6 +83,13 @@ where
     }
 }
 
+struct PendingExecution {
+    cache_key: String,
+    marker: String,
+    fingerprint: String,
+    operation_id: String,
+}
+
 async fn handle<S>(
     mut inner: S,
     cache: Cache,
@@ -128,13 +137,15 @@ where
             .into_response());
         }
     };
-    let path_and_query = parts
-        .uri
-        .path_and_query()
-        .map_or("/", axum::http::uri::PathAndQuery::as_str);
-    let fingerprint = request_fingerprint(&parts.method, path_and_query, &bytes);
-    let request = Request::from_parts(parts, Body::from(bytes));
-    let marker = encode_in_flight(&fingerprint);
+    let req_with_bytes = Request::from_parts(parts, bytes);
+    let fingerprint = compute_fingerprint(&config, &req_with_bytes);
+    let (parts, bytes) = req_with_bytes.into_parts();
+    let mut request = Request::from_parts(parts, Body::from(bytes));
+    let operation_id = kxed_utils::id::next_id().to_string();
+    let idempotency_key =
+        IdempotencyKey::new(raw_key, scoped.as_str().to_owned(), operation_id.clone());
+    request.extensions_mut().insert(idempotency_key);
+    let marker = encode_in_flight(&fingerprint, &operation_id);
 
     for attempt in 0..2 {
         match cache
@@ -146,44 +157,56 @@ where
             .await
         {
             Ok(true) => {
-                return execute_and_commit(
-                    inner,
-                    cache,
-                    &config,
+                let pending = PendingExecution {
                     cache_key,
                     marker,
                     fingerprint,
-                    request,
-                )
-                .await;
+                    operation_id,
+                };
+                return execute_and_commit(inner, cache, &config, pending, request).await;
             }
             Ok(false) => match cache.get(&cache_key).await {
                 Ok(Some(raw)) => {
                     return Ok(resolve_existing(&raw, &fingerprint, config.replay_header));
                 }
                 Ok(None) if attempt == 0 => continue,
-                Ok(None) => return Ok(conflict_in_flight()),
+                Ok(None) => return Ok(conflict_in_flight(None)),
                 Err(err) => return store_failure(inner, &config, err, request).await,
             },
             Err(err) => return store_failure(inner, &config, err, request).await,
         }
     }
-    Ok(conflict_in_flight())
+    Ok(conflict_in_flight(None))
+}
+
+fn compute_fingerprint(config: &IdempotencyConfig, request: &Request<bytes::Bytes>) -> String {
+    match &config.fingerprinter {
+        Some(custom) => hash_custom_fingerprint(&custom(request)),
+        None => {
+            let path_and_query = request
+                .uri()
+                .path_and_query()
+                .map_or("/", axum::http::uri::PathAndQuery::as_str);
+            request_fingerprint(request.method(), path_and_query, request.body())
+        }
+    }
 }
 
 async fn execute_and_commit<S>(
     mut inner: S,
     cache: Cache,
     config: &IdempotencyConfig,
-    cache_key: String,
-    marker: String,
-    fingerprint: String,
+    pending: PendingExecution,
     request: Request<Body>,
 ) -> Result<Response, S::Error>
 where
     S: Service<Request<Body>, Response = Response>,
 {
-    let mut guard = InFlightGuard::new(cache.clone(), cache_key.clone(), marker.clone());
+    let mut guard = InFlightGuard::new(
+        cache.clone(),
+        pending.cache_key.clone(),
+        pending.marker.clone(),
+    );
     let response = inner.call(request).await?;
     let status = response.status();
     if status.is_server_error() && !config.cache_5xx {
@@ -197,7 +220,7 @@ where
         .await
     else {
         guard.release_now().await;
-        tracing::warn!(key = %cache_key, "idempotency: response exceeds max_response_bytes; skipping cache");
+        tracing::warn!(key = %pending.cache_key, "idempotency: response exceeds max_response_bytes; skipping cache");
         record_outcome("bypass_large");
         return Ok(AppErr::new(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -207,12 +230,17 @@ where
         .into_response());
     };
     let bytes = collected.to_bytes();
-    let record = CompletedRecord::from_response(fingerprint, &parts, bytes.clone());
+    let record = CompletedRecord::from_response(
+        pending.fingerprint,
+        pending.operation_id.clone(),
+        &parts,
+        bytes.clone(),
+    );
     if let Some(encoded) = record.encode() {
         match cache
             .compare_and_swap(
-                cache_key.clone(),
-                Some(marker.as_bytes()),
+                pending.cache_key.clone(),
+                Some(pending.marker.as_bytes()),
                 encoded,
                 config.ttl,
             )
@@ -221,7 +249,7 @@ where
             Ok(_) => guard.disarm(),
             Err(error) => {
                 guard.disarm();
-                tracing::warn!(key = %cache_key, %error, "idempotency: failed to commit completed response");
+                tracing::warn!(key = %pending.cache_key, %error, "idempotency: failed to commit completed response");
             }
         }
     } else {
@@ -230,6 +258,7 @@ where
     record_outcome("executed");
     let mut rebuilt = Response::from_parts(parts, Body::from(bytes));
     attach_replay_header(&mut rebuilt, config.replay_header, false);
+    attach_operation_id_header(&mut rebuilt, &pending.operation_id);
     Ok(rebuilt)
 }
 
@@ -237,10 +266,11 @@ fn resolve_existing(raw: &[u8], fingerprint: &str, replay_header: bool) -> Respo
     match decode_entry(raw) {
         StoredEntry::InFlight {
             fingerprint: stored,
+            operation_id,
         } => {
             if stored == fingerprint {
                 record_outcome("conflict_in_flight");
-                conflict_in_flight()
+                conflict_in_flight(Some(&operation_id))
             } else {
                 record_outcome("conflict_mismatch");
                 conflict_mismatch()
@@ -267,25 +297,31 @@ fn resolve_existing(raw: &[u8], fingerprint: &str, replay_header: bool) -> Respo
     }
 }
 
-fn conflict_in_flight() -> Response {
-    let mut response = AppErr::new(
+fn conflict_in_flight(operation_id: Option<&str>) -> Response {
+    let mut conflict = AppErr::new(
         StatusCode::CONFLICT,
         "a request with this idempotency-key is currently in progress",
     )
-    .with_code("cache_idempotency_in_flight_conflict")
-    .into_response();
+    .with_code("cache_idempotency_in_flight_conflict");
+    if let Some(op_id) = operation_id {
+        conflict = conflict.with_detail("operation_id", op_id);
+    }
+    let mut response = conflict.into_response();
     response
         .headers_mut()
         .insert(RETRY_AFTER, HeaderValue::from_static("1"));
+    if let Some(op_id) = operation_id {
+        attach_operation_id_header(&mut response, op_id);
+    }
     response
 }
 
 fn conflict_mismatch() -> Response {
     AppErr::new(
         StatusCode::CONFLICT,
-        "idempotency-key was already used with a different request payload",
+        "idempotency-key was already used with a different request fingerprint",
     )
-    .with_code("cache_idempotency_payload_mismatch")
+    .with_code("idempotency_conflict")
     .into_response()
 }
 
@@ -310,41 +346,4 @@ where
     )
     .with_code("cache_idempotency_store_unavailable")
     .into_response())
-}
-
-/// 保证 handler panic 或请求取消丢弃 future 时仅释放自己写入的占坑标记。
-struct InFlightGuard {
-    cache: Cache,
-    key: String,
-    marker: Option<String>,
-}
-
-impl InFlightGuard {
-    fn new(cache: Cache, key: String, marker: String) -> Self {
-        let marker = Some(marker);
-        Self { cache, key, marker }
-    }
-
-    fn disarm(&mut self) {
-        self.marker = None;
-    }
-
-    async fn release_now(&mut self) {
-        if let Some(marker) = self.marker.take() {
-            let _ = self.cache.remove_if_equal(&self.key, &marker).await;
-        }
-    }
-}
-
-impl Drop for InFlightGuard {
-    fn drop(&mut self) {
-        if let Some(marker) = self.marker.take() {
-            let (cache, key) = (self.cache.clone(), std::mem::take(&mut self.key));
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    let _ = cache.remove_if_equal(&key, &marker).await;
-                });
-            }
-        }
-    }
 }

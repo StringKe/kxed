@@ -21,7 +21,7 @@ pub mod plugin;
 mod push_error;
 pub mod push_spi;
 pub mod report;
-mod request;
+pub mod request;
 pub mod server_version;
 pub mod stream_guard;
 mod sync;
@@ -101,13 +101,13 @@ pub use request::{
     AllowedOrigins, ArticleJsonLd, AssetManifest, ClientIp, CurrentTenant, GuardName,
     GuardNameError, HeadAlternate, HeadPreload, HostCaptures, Identity, IdentityError, IdentitySet,
     IdentitySetError, OpenGraph, PageHead, PathPrefixTable, PeerAddr, RawRequestUri,
-    RequestContext, RequestScheme, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite,
-    SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy,
-    SoftwareJsonLd, TaskIdentity, TenantId, TenantRoute, TenantRouteService, TenantSource,
-    TwitterCard, MAX_FORWARDED_HEADER_BYTES, MAX_GUARD_NAME_BYTES, MAX_IDENTITY_METADATA_ENTRIES,
-    MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES,
-    MAX_REQUEST_GUARDS, MAX_RETURN_PATH_BYTES, RESERVED_ACTOR_TYPES, TENANT_MISMATCH,
-    TENANT_REQUIRED,
+    RequestContext, RequestOrigin, RequestScheme, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,
+    SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
+    SiteTemplatePolicy, SoftwareJsonLd, TaskIdentity, TenantId, TenantRoute, TenantRouteService,
+    TenantSource, TwitterCard, MAX_FORWARDED_HEADER_BYTES, MAX_GUARD_NAME_BYTES,
+    MAX_IDENTITY_METADATA_ENTRIES, MAX_IDENTITY_METADATA_KEY_BYTES,
+    MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES, MAX_REQUEST_GUARDS,
+    MAX_RETURN_PATH_BYTES, RESERVED_ACTOR_TYPES, TENANT_MISMATCH, TENANT_REQUIRED,
 };
 #[doc(hidden)]
 pub use serde as __serde;
