@@ -1,21 +1,18 @@
 use crate::session::config::cookie::CookieSpec;
 use crate::session::layer::HttpTransform;
+pub(crate) use crate::session::sso_url::{
+    build_sso_login_redirect, expand_next_with_request_host, extract_request_host, normalize_host,
+    resolve_sso_login_url, rewrite_url_host, validate_redirect_next,
+};
 use axum::extract::{Request, State};
-use axum::http::header::{CACHE_CONTROL, HOST, LOCATION, REFERRER_POLICY};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
+use axum::http::header::{CACHE_CONTROL, LOCATION, REFERRER_POLICY};
+use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::{RequestScheme, SecretString};
-use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use percent_encoding::percent_decode_str;
 use std::sync::Arc;
-
-const MAX_REDIRECT_BYTES: usize = 2_048;
-const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
 
 /// 插件在 `declare` 阶段发布给 `SessionPlugin` 的显式 SSO 覆写。
 /// `Some(overrides)` 表示代码侧显式启用并覆写，`None` 表示代码侧显式关闭（优先于 TOML）。
@@ -121,6 +118,27 @@ async fn rewrite_login_redirect(
         .strict_origin_check
         .as_ref()
         .is_none_or(|check| check());
+    let Some(resolved_login_url) = resolve_sso_login_url(
+        &config.sso_login_url,
+        &config.allowed_redirect_hosts,
+        &headers,
+        request_scheme,
+        strict_origin,
+    ) else {
+        tracing::warn!(
+            target: "kxed::session",
+            login_url = %config.sso_login_url,
+            "rejecting SSO login redirect: request Host is missing, invalid, or not in allowed_redirect_hosts"
+        );
+        let mut rejected = (StatusCode::BAD_REQUEST, "invalid redirect host").into_response();
+        rejected
+            .headers_mut()
+            .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        rejected
+            .headers_mut()
+            .insert(REFERRER_POLICY, HeaderValue::from_static("same-origin"));
+        return rejected;
+    };
     let validated = return_to
         .as_deref()
         .and_then(|raw| {
@@ -134,14 +152,14 @@ async fn rewrite_login_redirect(
         .map(|path| {
             expand_next_with_request_host(
                 &path,
-                &config.sso_login_url,
+                &resolved_login_url,
                 &config.allowed_redirect_hosts,
                 &headers,
                 request_scheme,
                 strict_origin,
             )
         });
-    let target = build_sso_login_redirect(&config.sso_login_url, validated.as_deref());
+    let target = build_sso_login_redirect(&resolved_login_url, validated.as_deref());
     if let Ok(value) = HeaderValue::from_str(&target) {
         response.headers_mut().insert(LOCATION, value);
         response
@@ -167,143 +185,11 @@ fn extract_local_login_return_to(location: &str, local_login_path: &str) -> Opti
     }
     Some(None)
 }
-
-pub(crate) fn build_sso_login_redirect(login_url: &str, next: Option<&str>) -> String {
-    let Some(next) = next else {
-        return login_url.to_owned();
-    };
-    let sep = if login_url.contains('?') { '&' } else { '?' };
-    format!(
-        "{login_url}{sep}next={}",
-        utf8_percent_encode(next, QUERY_VALUE)
-    )
-}
-
-pub(crate) fn expand_next_with_request_host(
-    next: &str,
-    login_url: &str,
-    allowed_hosts: &[String],
-    headers: &HeaderMap,
-    request_scheme: Option<RequestScheme>,
-    strict_origin: bool,
-) -> String {
-    if !next.starts_with('/') || login_url.starts_with('/') {
-        return next.to_owned();
-    }
-    let Some(host_header) = headers
-        .get(HOST)
-        .and_then(|value| value.to_str().ok())
-        .map(str::trim)
-        .filter(|value| {
-            !value.is_empty()
-                && !value
-                    .bytes()
-                    .any(|b| b.is_ascii_control() || b == b' ' || b == b'/' || b == b'@')
-        })
-    else {
-        return next.to_owned();
-    };
-    let host_only = strip_port(host_header);
-    if strict_origin && !host_allowed(host_only, allowed_hosts) {
-        return next.to_owned();
-    }
-    let scheme = match request_scheme {
-        Some(RequestScheme::Https) => "https",
-        Some(RequestScheme::Http) => "http",
-        None => {
-            let forwarded_proto = headers
-                .get("x-forwarded-proto")
-                .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.split(',').next())
-                .map(str::trim);
-            match forwarded_proto {
-                Some(proto) if proto.eq_ignore_ascii_case("https") => "https",
-                Some(proto) if proto.eq_ignore_ascii_case("http") => "http",
-                _ if login_url.starts_with("https://") => "https",
-                _ => "http",
-            }
-        }
-    };
-    format!("{scheme}://{host_header}{next}")
-}
-
-/// 校验 SSO `next` 回跳地址：放行合法站内路径（排除账户路由）或 `http`/`https` 绝对地址；
-/// 当 `strict_origin == true` 时强制校验主机命中 `allowed_hosts` 白名单，防止开放重定向。
-pub(crate) fn validate_redirect_next(
-    raw: &str,
-    allowed_hosts: &[String],
-    excluded_routes: &[&str],
-    strict_origin: bool,
-) -> Option<String> {
-    if raw.is_empty()
-        || raw.len() > MAX_REDIRECT_BYTES
-        || raw
-            .bytes()
-            .any(|b| b.is_ascii_control() || b == b' ' || b == b'\\')
-    {
-        return None;
-    }
-    if raw.starts_with('/') {
-        let path = kxed_core::local_return_path(raw)?;
-        let route = path.split('?').next().unwrap_or(path);
-        let excluded = excluded_routes.iter().any(|prefix| {
-            route
-                .strip_prefix(*prefix)
-                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        });
-        return (!excluded).then(|| path.to_owned());
-    }
-    if !(raw.starts_with("http://") || raw.starts_with("https://")) {
-        return None;
-    }
-    let uri = Uri::try_from(raw).ok()?;
-    let scheme = uri.scheme_str()?;
-    if scheme != "http" && scheme != "https" {
-        return None;
-    }
-    let authority = uri.authority()?;
-    if authority.as_str().contains('@') {
-        return None;
-    }
-    let host = authority.host();
-    if host.is_empty() || (strict_origin && !host_allowed(host, allowed_hosts)) {
-        return None;
-    }
-    if uri.path().split('/').any(|seg| matches!(seg, "." | "..")) {
-        return None;
-    }
-    Some(raw.to_owned())
-}
-
-pub(crate) fn host_allowed(host: &str, allowed_hosts: &[String]) -> bool {
-    let host = host.to_ascii_lowercase();
-    allowed_hosts.iter().any(|entry| {
-        let pattern = entry.trim().to_ascii_lowercase();
-        if pattern.is_empty() {
-            return false;
-        }
-        if let Some(suffix) = pattern.strip_prefix('*') {
-            suffix.starts_with('.')
-                && suffix.len() > 1
-                && host.ends_with(suffix)
-                && host.len() > suffix.len()
-        } else {
-            host == pattern
-        }
-    })
-}
-
-fn strip_port(host_header: &str) -> &str {
-    if let Some(bracketed) = host_header.strip_prefix('[') {
-        bracketed.split(']').next().unwrap_or(host_header)
-    } else {
-        host_header.split(':').next().unwrap_or(host_header)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::header::HOST;
+    use axum::http::HeaderMap;
 
     #[test]
     fn expand_next_prefers_authoritative_request_scheme_over_spoofed_forwarded_proto() {
@@ -320,6 +206,18 @@ mod tests {
         );
         assert_eq!(http_next, "http://192.168.1.10:3000/dashboard");
 
+        let http_login = resolve_sso_login_url(
+            "{scheme}://{host}:18000/account/login",
+            &[],
+            &headers,
+            Some(RequestScheme::Http),
+            false,
+        );
+        assert_eq!(
+            http_login.as_deref(),
+            Some("http://192.168.1.10:18000/account/login")
+        );
+
         headers.insert("x-forwarded-proto", HeaderValue::from_static("http"));
         let https_next = expand_next_with_request_host(
             "/dashboard",
@@ -330,5 +228,17 @@ mod tests {
             false,
         );
         assert_eq!(https_next, "https://192.168.1.10:3000/dashboard");
+
+        let https_login = resolve_sso_login_url(
+            "{scheme}://{host}:18000/account/login",
+            &[],
+            &headers,
+            Some(RequestScheme::Https),
+            false,
+        );
+        assert_eq!(
+            https_login.as_deref(),
+            Some("https://192.168.1.10:18000/account/login")
+        );
     }
 }

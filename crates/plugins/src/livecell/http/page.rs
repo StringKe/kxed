@@ -74,6 +74,7 @@ pub(super) fn page_route(
                     let viewer = match crate::livecell::viewer_grants::ctx_enriched_viewer(
                         &ctx,
                         guard.as_deref(),
+                        &headers,
                     )
                     .await
                     {

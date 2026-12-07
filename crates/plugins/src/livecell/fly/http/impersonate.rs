@@ -29,10 +29,15 @@ pub(super) async fn confirm(
     ctx: AppCtx,
     words: Words,
     session: Session,
+    headers: axum::http::HeaderMap,
     Query(target): Query<Target>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {
-        return Ok(pages::sign_in_again(&accounts, target.return_to.as_deref()));
+        return Ok(pages::sign_in_again(
+            &accounts,
+            target.return_to.as_deref(),
+            &headers,
+        ));
     };
     let id = target_id(target.user.as_deref())?;
     if let Err(error) = admitted(&accounts, &ctx, &viewer, id).await {
@@ -99,10 +104,15 @@ pub(super) async fn confirm_stop(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
+    headers: axum::http::HeaderMap,
     Query(target): Query<Target>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {
-        return Ok(pages::sign_in_again(&accounts, target.return_to.as_deref()));
+        return Ok(pages::sign_in_again(
+            &accounts,
+            target.return_to.as_deref(),
+            &headers,
+        ));
     };
     if viewer.impersonator().is_none() {
         return Ok(redirect(&accounts.home(None)));

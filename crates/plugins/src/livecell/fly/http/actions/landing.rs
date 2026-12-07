@@ -66,6 +66,22 @@ pub(in crate::livecell::fly::http) fn url_path(raw: &str) -> Option<&str> {
     rest.find('/').map(|idx| &rest[idx..])
 }
 
+/// 校验并解析 SSO `next` 目标：当 `cookie_domain` 为空（host-only）且跨 Host 时尝试同 Host 改写，
+/// 不可改写时返回 `None` 交由调用方降级回 Hub 默认落点。
+pub(in crate::livecell::fly::http) fn resolve_sso_next(
+    accounts: &FlyAccounts,
+    raw: &str,
+    headers: &axum::http::HeaderMap,
+) -> Option<String> {
+    let sso = accounts.effective_sso();
+    if !sso.enabled {
+        return None;
+    }
+    let routes = accounts.account_routes();
+    let valid = sso.validate_next(raw, &routes)?;
+    sso.resolve_host_only_next(&valid, headers, &routes)
+}
+
 /// 账户所属 guard 的登录页存下的原地址，取出即删除；另一个 guard 的登录页存下的地址不在这里取出。
 pub(super) async fn take_intended(
     accounts: &FlyAccounts,

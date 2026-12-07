@@ -13,6 +13,9 @@ pub struct Viewer {
     impersonator: Option<Arc<str>>,
     /// 连接元信息，不参与比对：同一页面换了网络仍属于同一访问者。匿名调用按它限流。
     client_ip: Option<IpAddr>,
+    /// 当前请求的无端口主机名与协议，不参与比对；用于多 Host 场景下展开侧栏应用链接中的 `{host}` / `{scheme}`。
+    request_host: Option<Arc<str>>,
+    request_scheme: Option<Arc<str>>,
     /// 经宿主验签后注入的不可变角色与权限快照；不参与页面身份比对（避免权限刷新误触发 403 重载）。
     grants: Option<Arc<ViewerGrants>>,
 }
@@ -47,6 +50,8 @@ impl Viewer {
             auth_session: None,
             impersonator: None,
             client_ip: None,
+            request_host: None,
+            request_scheme: None,
             grants: None,
         }
     }
@@ -58,6 +63,26 @@ impl Viewer {
 
     pub fn client_ip(&self) -> Option<IpAddr> {
         self.client_ip
+    }
+
+    /// 记录当前请求的无端口主机名（用于多 Host 场景展开 `{host}` 应用链接，不参与身份比对）。
+    pub fn with_request_host(mut self, host: impl Into<Arc<str>>) -> Self {
+        self.request_host = Some(host.into());
+        self
+    }
+
+    pub fn request_host(&self) -> Option<&str> {
+        self.request_host.as_deref()
+    }
+
+    /// 记录当前请求的协议（`http` 或 `https`，不参与身份比对）。
+    pub fn with_request_scheme(mut self, scheme: impl Into<Arc<str>>) -> Self {
+        self.request_scheme = Some(scheme.into());
+        self
+    }
+
+    pub fn request_scheme(&self) -> Option<&str> {
+        self.request_scheme.as_deref()
     }
 
     /// guard 名只作比对标签，不按 `GuardName` 规则校验：Viewer 由宿主从已认证身份构造，engine 不依赖 kxed-core。

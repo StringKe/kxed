@@ -265,14 +265,6 @@ impl FlyAccounts {
             .unwrap_or_default()
     }
 
-    pub(in crate::livecell::fly) fn validate_sso_next(&self, raw: &str) -> Option<String> {
-        let sso = self.effective_sso();
-        if !sso.enabled {
-            return None;
-        }
-        sso.validate_next(raw, &self.account_routes())
-    }
-
     pub async fn is_session_valid(&self, viewer: &Viewer) -> Result<bool, AppErr> {
         self.session_matches(viewer)
             .await

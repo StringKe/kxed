@@ -24,10 +24,15 @@ pub(super) async fn confirm(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
+    headers: axum::http::HeaderMap,
     Query(choice): Query<Choice>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current(&session).await? else {
-        return Ok(pages::sign_in_again(&accounts, choice.return_to.as_deref()));
+        return Ok(pages::sign_in_again(
+            &accounts,
+            choice.return_to.as_deref(),
+            &headers,
+        ));
     };
     if accounts.tenancy().is_single() {
         let entered = super::actions::ensure_session_tenant(&accounts, &session, None).await?;

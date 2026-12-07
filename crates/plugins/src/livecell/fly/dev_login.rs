@@ -90,7 +90,11 @@ pub(crate) fn check_dev_only_options(
 pub(crate) fn check_probe(probe: &ProcessLocalProbe) -> PluginResult {
     let config = probe.config::<FlyAccountConfig>()?;
     check_dev_only_options(&config, probe.environment(), cfg!(debug_assertions))
-        .map_err(PluginError::from)
+        .map_err(PluginError::from)?;
+    config
+        .sso
+        .validate_for_environment(probe.environment())
+        .map_err(PluginError::config)
 }
 
 pub(crate) fn check_run(

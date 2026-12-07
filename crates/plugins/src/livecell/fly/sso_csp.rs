@@ -28,8 +28,15 @@ pub(crate) fn form_action_origins(sso: &FlySsoConfig) -> Vec<String> {
     }
     for host in &sso.allowed_redirect_hosts {
         let normalized = host.trim().to_ascii_lowercase();
+        if crate::session::sso_url::is_local_only_allowed_host(&normalized) {
+            continue;
+        }
         if valid_allowed_host(&normalized) {
-            let source = format!("{normalized}:*");
+            let source = if normalized.contains(':') && !normalized.starts_with('[') {
+                format!("[{normalized}]:*")
+            } else {
+                format!("{normalized}:*")
+            };
             if is_safe_form_action_source(&source) {
                 push_unique_ci(&mut origins, source);
             }

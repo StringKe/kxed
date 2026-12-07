@@ -100,7 +100,7 @@ async fn profile_page(
         mark(input, form, name)
     };
     let Some(viewer) = accounts.current_with_headers(session, headers).await? else {
-        return Ok(sign_in_again(accounts, query.return_to.as_deref()));
+        return Ok(sign_in_again(accounts, query.return_to.as_deref(), headers));
     };
     let service = accounts.service()?;
     let supports_password = service.supports_password();

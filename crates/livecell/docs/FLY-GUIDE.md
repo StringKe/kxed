@@ -1104,7 +1104,7 @@ stateless = true                  # 方案 A：无状态自包含 AEAD Cookie SS
 cookie_name = "kxed_sso"          # 覆盖各自 app.slug 前缀
 cookie_domain = ".example.com"    # 同根域共享；同域反代下留空走 host-only
 session_namespace = "corp_sso"    # 方案 B：共享 Redis / Valkey 时统一命名空间与键前缀
-login_url = "https://hub.example.com/account/login" # 子站未登录时 302 跳转总台并附带校验后的 next
+login_url = "https://hub.example.com/account/login" # 子站未登录时 302 跳转总台并附带校验后的 next；多入口地址（localhost/局域网/Tailscale）可用 http://{host}:18000/account/login 或 {scheme}://{host}:18000/account/login
 allowed_redirect_hosts = ["hub.example.com", "miniapp.example.com"]
 shared_key = "base64:..."         # AEAD 加密共享密钥（标准 Base64，>= 64 字节，与 app.key 同格式，别名 cookie_key），与各应用 app.key 解耦
 ```
@@ -1114,7 +1114,11 @@ shared_key = "base64:..."         # AEAD 加密共享密钥（标准 Base64，>=
 - **方案 A：无状态自包含 AEAD 签名 Cookie（零共享库、零额外中间件）**：在总台与子站开启 `FlySsoConfig::enabled().with_stateless(true).with_cookie_key(key)`（或 TOML `stateless = true` + `shared_key` / `cookie_key`）。总台登录、两步验证与切租户时自动签发 AEAD 加密 Cookie（携带 `user_id`/`email`/`name`/`tenant`/`roles`/`issued_at`/`exp` 与可选 `version`）；子站连接各自独立 SeaORM 业务库即可直接验签构建 `Viewer` 与 `ViewerProfile`，并完整支持 `login_url` 跨站回跳、跨子域登出清 Cookie 以及 `with_revocation_check` 撤销钩子。
 - **方案 B：共享 Redis / Valkey 会话池（独立业务库 + 即时全网撤销）**：启用 `auth-redis` 后，在 `FlyAccountPlugin::seaorm(..)` 上链式调用 `.with_redis_sessions()`，或在配置中设置 `auth.backend = "redis"`（配合 `session.backend = "redis"` 或 `"cookie"`）。各应用业务表保持完全独立、仅共享同一 Redis/Valkey 会话池（自动复用 `sso.session_namespace` 对齐键前缀），总台撤销或踢下线后全网即时失效。
 - **启动诊断**：若开启 `sso.enabled = true` 但既未启用 `stateless` 也未配置共享 Redis，启动日志会输出 `WARN` 提示当前仍要求共用同一 SeaORM 数据库，并给出上述两种免同库切换指引。
-- **防开放重定向**：子站跳转与总台登录回跳均只接受合法站内路径或命中 `allowed_redirect_hosts` 白名单（支持精确主机与 `*.example.com` 通配）的 `http`/`https` 地址，恶意外部 `next` 直接返回 `400 Bad Request`。
+- **多 Host 同域登录与防死循环**：
+  - Spoke `login_url` 与 `[mesh.iam].admin_url` 均支持 `{host}` 与可选 `{scheme}` 占位符（如 `http://{host}:18000/account/login`、`http://{host}:18100/admin`）。Spoke 重定向按请求 `Host`（域名、IPv4 或 IPv6 `[::1]`）经 `allowed_redirect_hosts` 校验后展开，Hub/Spoke 侧栏应用切换器同样按当前请求 `Host` 展开；
+  - `KXED_ENV=local` 下 `allowed_redirect_hosts` 支持 `"private"`（`localhost`、`127.0.0.0/8`、`::1`、RFC 1918 与 Tailscale `100.64.0.0/10`）及显式 CIDR（如 `192.168.0.0/16`），非 `local` 环境在 `config check` 与启动期硬拦截报错；
+  - Hub 侧在 `cookie_domain` 留空（host-only Cookie）且 `next` 指向异 Host 时，优先将 `next` 的 host 改写为当前 Hub 请求 host（保留原端口与路径）并复验 `allowed_redirect_hosts`，通过则跳往同 Host 目标应用，否则记 `WARN` 并安全降级回本 Hub 默认落点，杜绝跨 Host 无法携带 Cookie 导致的无限重定向。
+- **防开放重定向**：子站跳转与总台登录回跳均只接受合法站内路径或命中 `allowed_redirect_hosts` 白名单（支持精确主机、IPv6 与 `*.example.com` 通配）的 `http`/`https` 地址，恶意外部 `next` 直接返回 `400 Bad Request`。
 - 未开启 `sso.enabled`（默认 `false`）时行为与原有单应用完全一致。
 
 ### 侧栏多应用切换器与运维管理页

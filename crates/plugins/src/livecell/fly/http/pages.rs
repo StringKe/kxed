@@ -40,8 +40,11 @@ pub(super) async fn login(
     };
     let return_to = back.return_to.as_deref();
     if let Some(viewer) = accounts.current_with_headers(&session, &headers).await? {
+        let safe_next = validated_next.and_then(|next| {
+            sso.resolve_host_only_next(&next, &headers, &accounts.account_routes())
+        });
         let explicit_target =
-            validated_next.or_else(|| return_to.and_then(|path| accounts.return_path(path)));
+            safe_next.or_else(|| return_to.and_then(|path| accounts.return_path(path)));
         let mut target = explicit_target
             .clone()
             .unwrap_or_else(|| accounts.home(viewer.tenant()));
@@ -68,6 +71,7 @@ pub(super) async fn login(
         return Ok(protected(Redirect::to(&target).into_response()));
     }
     if sso.enabled && sso.login_url.is_some() {
+        let scheme = request_scheme.map(|ext| ext.0);
         let next_target = match validated_next.as_deref() {
             Some(valid) => Some(valid.to_owned()),
             None => match return_to {
@@ -82,10 +86,19 @@ pub(super) async fn login(
                 None => Some(accounts.home(None)),
             },
         }
-        .map(|next| sso.expand_next(&next, &headers, request_scheme.map(|ext| ext.0)));
-        if let Some(target) = sso.login_redirect_url(next_target.as_deref()) {
-            return Ok(protected(Redirect::to(&target).into_response()));
-        }
+        .map(|next| sso.expand_next(&next, &headers, scheme));
+        return match sso.login_redirect_url(next_target.as_deref(), &headers, scheme) {
+            Some(target) => Ok(protected(Redirect::to(&target).into_response())),
+            None => {
+                tracing::warn!(
+                    target: "kxed::livecell",
+                    "rejecting SSO login redirect: request Host is missing, invalid, or unauthorized"
+                );
+                Ok(protected(
+                    (StatusCode::BAD_REQUEST, "invalid redirect host").into_response(),
+                ))
+            }
+        };
     }
     if let Some(next) = validated_next {
         session.insert(super::session::SSO_NEXT_KEY, next).await?;
@@ -258,7 +271,11 @@ pub(super) async fn logout(
     Query(back): Query<Back>,
 ) -> Result<Response, Failure> {
     let Some(viewer) = accounts.current_with_headers(&session, &headers).await? else {
-        return Ok(sign_in_again(&accounts, back.return_to.as_deref()));
+        return Ok(sign_in_again(
+            &accounts,
+            back.return_to.as_deref(),
+            &headers,
+        ));
     };
     let back = back_link(&accounts, &words, &viewer, back.return_to.as_deref());
     let page = status::page(&words, "fly-account-sign-out", None)
@@ -268,13 +285,18 @@ pub(super) async fn logout(
 }
 
 /// 会话已不成立时转到登录页；确认页与账户页带来的原页地址通过校验时一并带上，登录后回到那一页。
-pub(super) fn sign_in_again(accounts: &FlyAccounts, return_to: Option<&str>) -> Response {
+pub(super) fn sign_in_again(
+    accounts: &FlyAccounts,
+    return_to: Option<&str>,
+    headers: &HeaderMap,
+) -> Response {
     let sso = accounts.effective_sso();
     if sso.enabled && sso.login_url.is_some() {
         let next = return_to.and_then(|path| sso.validate_next(path, &accounts.account_routes()));
-        if let Some(target) = sso.login_redirect_url(next.as_deref()) {
-            return protected(Redirect::to(&target).into_response());
-        }
+        return match sso.login_redirect_url(next.as_deref(), headers, None) {
+            Some(target) => protected(Redirect::to(&target).into_response()),
+            None => protected((StatusCode::BAD_REQUEST, "invalid redirect host").into_response()),
+        };
     }
     let target = match return_to.and_then(|path| accounts.return_path(path)) {
         Some(path) => accounts.sign_in_url(&path),

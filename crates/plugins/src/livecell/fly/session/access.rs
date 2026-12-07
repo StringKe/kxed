@@ -210,12 +210,12 @@ impl FlyAccounts {
             };
             if let Some((spoke, mesh)) = &installed.mesh_iam.spoke {
                 if let Ok(apps) = spoke.accessible_apps_in_tenant(mesh, subject, tenant).await {
-                    return to_app_links(apps, spoke.app_slug());
+                    return to_app_links(apps, spoke.app_slug(), viewer);
                 }
             } else if let Some(hub) = &installed.mesh_iam.hub {
                 let slug = &installed.mesh_iam.local_slug;
                 if let Ok(resolved) = hub.resolve_local_in_tenant(subject, tenant, slug).await {
-                    return to_app_links(resolved.accessible_apps, slug);
+                    return to_app_links(resolved.accessible_apps, slug, viewer);
                 }
             }
         }
@@ -254,12 +254,19 @@ fn spoke_fallback_profile(viewer: &Viewer) -> ViewerProfile {
 }
 
 #[cfg(feature = "mesh-iam")]
-fn to_app_links(apps: Vec<crate::mesh::iam::AccessibleApp>, current_slug: &str) -> Vec<AppLink> {
+fn to_app_links(
+    apps: Vec<crate::mesh::iam::AccessibleApp>,
+    current_slug: &str,
+    viewer: &Viewer,
+) -> Vec<AppLink> {
     apps.into_iter()
-        .filter(|app| kxed_livecell::url::is_safe_href(&app.admin_url))
-        .map(|app| {
+        .filter_map(|app| {
+            let url = expand_admin_url(&app.admin_url, viewer)?;
+            kxed_livecell::url::is_safe_href(&url).then_some((app, url))
+        })
+        .map(|(app, url)| {
             let is_current = app.app_slug == current_slug;
-            let mut link = AppLink::new(app.display_name, app.admin_url)
+            let mut link = AppLink::new(app.display_name, url)
                 .slug(app.app_slug)
                 .order(app.sort_order);
             if let Some(desc) = app.description {
@@ -282,4 +289,29 @@ fn to_app_links(apps: Vec<crate::mesh::iam::AccessibleApp>, current_slug: &str) 
             link
         })
         .collect()
+}
+
+#[cfg(feature = "mesh-iam")]
+fn expand_admin_url(raw: &str, viewer: &Viewer) -> Option<String> {
+    let needs_host = raw.contains("{host}");
+    let needs_scheme = raw.starts_with("{scheme}://");
+    if !needs_host && !needs_scheme {
+        return Some(raw.to_owned());
+    }
+    let mut expanded = if let Some(rest) = raw.strip_prefix("{scheme}://") {
+        let scheme = viewer.request_scheme().unwrap_or("http");
+        format!("{scheme}://{rest}")
+    } else {
+        raw.to_owned()
+    };
+    if needs_host {
+        let host = viewer.request_host()?;
+        let formatted = if host.contains(':') && !host.starts_with('[') {
+            format!("[{host}]")
+        } else {
+            host.to_owned()
+        };
+        expanded = expanded.replacen("{host}", &formatted, 1);
+    }
+    (!expanded.contains('{') && !expanded.contains('}')).then_some(expanded)
 }

@@ -63,12 +63,17 @@ pub(super) async fn page(
     State(accounts): State<Arc<FlyAccounts>>,
     words: Words,
     session: Session,
+    headers: axum::http::HeaderMap,
     Query(query): Query<SessionsQuery>,
 ) -> Result<Response, Failure> {
     let viewer = match authenticated(&accounts, &session).await {
         Ok(viewer) => viewer,
         Err(Failure(AccountError::SignedOut)) => {
-            return Ok(sign_in_again(&accounts, query.return_to.as_deref()));
+            return Ok(sign_in_again(
+                &accounts,
+                query.return_to.as_deref(),
+                &headers,
+            ));
         }
         Err(error) => return Err(error),
     };

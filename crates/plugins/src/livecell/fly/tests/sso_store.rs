@@ -69,8 +69,62 @@ fn sso_config_validation_rejects_invalid_inputs() {
         .with_login_url("//evil.com/login")
         .validate()
         .is_err());
+    for ok_url in [
+        "http://{host}:18000/account/login",
+        "https://{host}/account/login",
+        "{scheme}://{host}:18000/account/login",
+        "{scheme}://hub.example.com/account/login?from=spoke",
+    ] {
+        assert!(
+            FlySsoConfig::enabled()
+                .with_login_url(ok_url)
+                .validate()
+                .is_ok(),
+            "expected valid login_url: {ok_url}"
+        );
+    }
+    for bad_url in [
+        "http://{host}.evil.com/account/login",
+        "http://{unknown}:18000/account/login",
+        "http://hub.example.com/{host}",
+        "http://user@{host}:18000/account/login",
+        "/{host}/login",
+        "http://{host}:notaport/account/login",
+    ] {
+        assert!(
+            FlySsoConfig::enabled()
+                .with_login_url(bad_url)
+                .validate()
+                .is_err(),
+            "expected invalid login_url: {bad_url}"
+        );
+    }
+    assert!(FlySsoConfig::enabled()
+        .with_allowed_redirect_hosts([
+            "127.0.0.1",
+            "192.168.22.206",
+            "::1",
+            "[::1]",
+            "*.corp.local",
+            "private",
+            "192.168.0.0/16",
+            "10.0.0.0/8",
+            "172.16.0.0/12",
+            "100.64.0.0/10",
+            "fc00::/7",
+        ])
+        .validate()
+        .is_ok());
+    assert!(FlySsoConfig::enabled()
+        .with_allowed_redirect_hosts(["192.168.0.0/33"])
+        .validate()
+        .is_err());
     assert!(FlySsoConfig::enabled()
         .with_allowed_redirect_hosts(["https://a.com"])
+        .validate()
+        .is_err());
+    assert!(FlySsoConfig::enabled()
+        .with_allowed_redirect_hosts(["[::1]:18000"])
         .validate()
         .is_err());
     assert!(FlySsoConfig::enabled()

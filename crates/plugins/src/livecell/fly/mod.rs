@@ -222,7 +222,8 @@ impl Plugin for FlyAccountPlugin {
         Self::check_type_config(probe)?;
         public_paths::check(&self.accounts, probe)?;
         if let Some(sso) = &self.sso {
-            sso.validate().map_err(PluginError::config)?;
+            sso.validate_for_environment(probe.environment())
+                .map_err(PluginError::config)?;
         }
         self.accounts
             .check_registration()
@@ -254,7 +255,9 @@ impl Plugin for FlyAccountPlugin {
         proxy_notice::warn_if_login_source_is_undeclared(&context.app_state());
         let livecell = context.config::<crate::livecell::LivecellConfig>()?;
         let sso = self.sso.clone().unwrap_or_else(|| config.sso.clone());
-        sso.validate().map_err(PluginError::config)?;
+        let env_name = context.config_repository()?.environment().to_owned();
+        sso.validate_for_environment(&env_name)
+            .map_err(PluginError::config)?;
         let csp = sso_csp::csp_layer(&livecell, &sso)?;
         let form_action_origins = sso.form_action_origins();
         let runtime = context

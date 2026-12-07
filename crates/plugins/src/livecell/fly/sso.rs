@@ -1,16 +1,17 @@
 use super::sso_stateless::{RevocationHook, StatelessSsoClaims};
+pub(crate) use super::sso_validate::diagnose_topology;
 pub(super) use super::sso_validate::valid_allowed_host;
 use super::sso_validate::{
-    invalid, valid_cookie_name, valid_domain, valid_login_url, valid_namespace,
+    check_local_only_allowed_hosts, invalid, resolve_host_only_next, valid_cookie_name,
+    valid_domain, valid_login_url, valid_namespace,
 };
 use crate::session::overrides::{
-    build_sso_login_redirect, expand_next_with_request_host, validate_redirect_next,
-    SessionLoginRedirect, SessionOverrides,
+    build_sso_login_redirect, expand_next_with_request_host, resolve_sso_login_url,
+    validate_redirect_next, SessionLoginRedirect, SessionOverrides,
 };
-use crate::session::SessionBackendKind;
 use axum::http::HeaderMap;
 use kxed_core::crypto::AppKey;
-use kxed_core::{ConfigError, ExposeSecret, SecretString};
+use kxed_core::{ConfigError, ExposeSecret, RequestScheme, SecretString};
 use serde::Deserialize;
 use std::fmt;
 use std::future::Future;
@@ -161,37 +162,44 @@ impl FlySsoConfig {
     pub(crate) fn normalized_cookie_domain(&self) -> Option<String> {
         self.cookie_domain
             .as_deref()
-            .map(|domain| domain.strip_prefix('.').unwrap_or(domain).to_owned())
+            .map(|d| d.strip_prefix('.').unwrap_or(d).to_owned())
     }
 
     pub(crate) fn validate(&self) -> Result<(), ConfigError> {
         if !self.enabled {
             return Ok(());
         }
-        if let Some(name) = &self.cookie_name {
-            if !valid_cookie_name(name) {
-                return Err(invalid("sso.cookie_name is not a valid cookie name"));
-            }
+        if self
+            .cookie_name
+            .as_deref()
+            .is_some_and(|n| !valid_cookie_name(n))
+        {
+            return Err(invalid("sso.cookie_name is not a valid cookie name"));
         }
-        if let Some(domain) = &self.cookie_domain {
-            let normalized = domain.strip_prefix('.').unwrap_or(domain);
-            if !valid_domain(normalized) {
-                return Err(invalid("sso.cookie_domain is not a valid cookie domain"));
-            }
+        if self
+            .normalized_cookie_domain()
+            .as_deref()
+            .is_some_and(|d| !valid_domain(d))
+        {
+            return Err(invalid("sso.cookie_domain is not a valid cookie domain"));
         }
-        if let Some(ns) = &self.session_namespace {
-            if !valid_namespace(ns) {
-                return Err(invalid(
-                    "sso.session_namespace must be 1..=64 ASCII letters, digits, '_', '-', or '.'",
-                ));
-            }
+        if self
+            .session_namespace
+            .as_deref()
+            .is_some_and(|ns| !valid_namespace(ns))
+        {
+            return Err(invalid(
+                "sso.session_namespace must be 1..=64 ASCII letters, digits, '_', '-', or '.'",
+            ));
         }
-        if let Some(url) = &self.login_url {
-            if !valid_login_url(url) {
-                return Err(invalid(
-                    "sso.login_url must be a local absolute path or http(s) URL without userinfo or fragment",
-                ));
-            }
+        if self
+            .login_url
+            .as_deref()
+            .is_some_and(|u| !valid_login_url(u))
+        {
+            return Err(invalid(
+                "sso.login_url must be a local absolute path or http(s) URL (optionally with {scheme}/{host} placeholders) without userinfo or fragment",
+            ));
         }
         for host in &self.allowed_redirect_hosts {
             if !valid_allowed_host(host) {
@@ -209,6 +217,11 @@ impl FlySsoConfig {
             return Err(invalid("sso.stateless_ttl_secs must be greater than 0"));
         }
         Ok(())
+    }
+
+    pub(crate) fn validate_for_environment(&self, environment: &str) -> Result<(), ConfigError> {
+        self.validate()?;
+        check_local_only_allowed_hosts(self.enabled, &self.allowed_redirect_hosts, environment)
     }
 
     pub(crate) fn to_session_overrides(
@@ -257,24 +270,62 @@ impl FlySsoConfig {
         &self,
         next: &str,
         headers: &HeaderMap,
-        request_scheme: Option<kxed_core::RequestScheme>,
+        scheme: Option<RequestScheme>,
     ) -> String {
-        match self.login_url.as_deref() {
-            Some(login_url) => expand_next_with_request_host(
-                next,
-                login_url,
-                &self.allowed_redirect_hosts,
-                headers,
-                request_scheme,
-                self.is_strict_origin_check(),
-            ),
-            None => next.to_owned(),
-        }
+        let Some(login_url) = self.login_url.as_deref() else {
+            return next.to_owned();
+        };
+        let effective_url = self
+            .resolve_login_url(headers, scheme)
+            .unwrap_or_else(|| login_url.to_owned());
+        expand_next_with_request_host(
+            next,
+            &effective_url,
+            &self.allowed_redirect_hosts,
+            headers,
+            scheme,
+            self.is_strict_origin_check(),
+        )
     }
 
-    pub(crate) fn login_redirect_url(&self, next: Option<&str>) -> Option<String> {
-        let login_url = self.login_url.as_deref()?;
-        Some(build_sso_login_redirect(login_url, next))
+    pub(crate) fn resolve_login_url(
+        &self,
+        headers: &HeaderMap,
+        scheme: Option<RequestScheme>,
+    ) -> Option<String> {
+        resolve_sso_login_url(
+            self.login_url.as_deref()?,
+            &self.allowed_redirect_hosts,
+            headers,
+            scheme,
+            self.is_strict_origin_check(),
+        )
+    }
+
+    pub(crate) fn login_redirect_url(
+        &self,
+        next: Option<&str>,
+        headers: &HeaderMap,
+        scheme: Option<RequestScheme>,
+    ) -> Option<String> {
+        self.resolve_login_url(headers, scheme)
+            .map(|url| build_sso_login_redirect(&url, next))
+    }
+
+    pub(crate) fn resolve_host_only_next(
+        &self,
+        next: &str,
+        headers: &HeaderMap,
+        excluded_routes: &[&str],
+    ) -> Option<String> {
+        resolve_host_only_next(
+            self.cookie_domain.as_deref(),
+            &self.allowed_redirect_hosts,
+            self.is_strict_origin_check(),
+            next,
+            headers,
+            excluded_routes,
+        )
     }
 
     /// 返回应自动纳入 CSP `form-action` 的 SSO 来源列表（未启用时为空）。
@@ -286,22 +337,4 @@ impl FlySsoConfig {
     pub fn apply_form_action_csp(&self, policy: &str) -> String {
         super::sso_csp::extend_form_action(policy, &self.form_action_origins())
     }
-}
-
-/// 若启用了 Fly SSO 且既未开启无状态 Cookie 模式也未使用共享 Redis 会话，返回面向运维的切换提示。
-pub(crate) fn diagnose_topology(
-    sso: &FlySsoConfig,
-    uses_shared_redis: bool,
-    session_backend: SessionBackendKind,
-) -> Option<&'static str> {
-    if !sso.enabled
-        || sso.stateless
-        || uses_shared_redis
-        || session_backend == SessionBackendKind::Redis
-    {
-        return None;
-    }
-    Some(
-        "Fly SSO is enabled without stateless cookies or shared Redis sessions, which requires all apps to share the same SeaORM database; for independent business databases, enable FlySsoConfig::with_stateless(true).with_cookie_key(...) (or [fly.accounts.sso] stateless = true) or switch to shared Redis/Valkey via FlyDatabaseAccountPlugin::with_redis_sessions() / auth.backend = \"redis\"",
-    )
 }

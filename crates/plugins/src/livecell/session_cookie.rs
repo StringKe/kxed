@@ -247,7 +247,7 @@ async fn local_remount(
     };
     let retired = message.page.clone();
     let request_viewer = match ctx_viewer(&ctx, message.guard.as_deref()) {
-        Ok(viewer) => viewer,
+        Ok(viewer) => crate::livecell::viewer_grants::with_request_origin(viewer, headers),
         Err(error) => return error.into_response(),
     };
     let locale = crate::livecell::locale::negotiate(&runtime, headers);

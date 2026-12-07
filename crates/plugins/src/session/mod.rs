@@ -14,6 +14,7 @@ mod lock;
 mod metrics;
 pub(crate) mod overrides;
 mod plugin;
+pub(crate) mod sso_url;
 mod store;
 mod topology;
 

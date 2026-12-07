@@ -5,6 +5,7 @@ use crate::livecell::fly::FlyAccounts;
 use crate::session::Session;
 use axum::{
     extract::State,
+    http::HeaderMap,
     response::{IntoResponse, Redirect, Response},
 };
 use forms::PostedForm;
@@ -72,6 +73,7 @@ pub(super) async fn login(
     source: LoginSource,
     words: Words,
     session: Session,
+    headers: HeaderMap,
     PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
@@ -121,7 +123,7 @@ pub(super) async fn login(
                     let _ = session.remove_value(session::SSO_NEXT_KEY).await;
                     if let Some(target) = sso_next
                         .as_deref()
-                        .and_then(|raw| accounts.validate_sso_next(raw))
+                        .and_then(|raw| landing::resolve_sso_next(&accounts, raw, &headers))
                     {
                         landing::ensure_session_tenant(
                             &accounts,
@@ -160,6 +162,7 @@ pub(super) async fn challenge(
     source: LoginSource,
     words: Words,
     session: Session,
+    headers: HeaderMap,
     PostedForm(fields): PostedForm,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
@@ -240,7 +243,7 @@ pub(super) async fn challenge(
     let _ = session.remove_value(session::SSO_NEXT_KEY).await;
     if let Some(target) = sso_next
         .as_deref()
-        .and_then(|raw| accounts.validate_sso_next(raw))
+        .and_then(|raw| landing::resolve_sso_next(&accounts, raw, &headers))
     {
         landing::ensure_session_tenant(&accounts, &session, landing::url_path(&target)).await?;
         let sso_cookie = accounts.issue_stateless_cookie(&session).await;
