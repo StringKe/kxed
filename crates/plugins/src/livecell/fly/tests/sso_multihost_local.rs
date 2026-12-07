@@ -1,24 +1,33 @@
 use super::service::Directory;
-use super::sso::{b64_key, cookie_pair, csrf_of, send};
+use super::sso::b64_key;
+#[cfg(feature = "mesh-iam")]
+use super::sso::{cookie_pair, csrf_of, send};
 use crate::auth::{AuthPlugin, MemoryAuthStore};
 use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
 use crate::session::SessionPlugin;
+#[cfg(feature = "mesh-iam")]
 use axum::http::{header, StatusCode};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
+#[cfg(feature = "mesh-iam")]
 use kxed_livecell::fly::Panel;
+#[cfg(feature = "mesh-iam")]
 use kxed_livecell::{Html, LiveComponent, RenderCtx};
+#[cfg(feature = "mesh-iam")]
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use std::sync::Arc;
 
+#[cfg(feature = "mesh-iam")]
 struct LocalWorkPage;
 
+#[cfg(feature = "mesh-iam")]
 impl LiveComponent for LocalWorkPage {
     fn render(&self, _: RenderCtx<'_>) -> Html {
         Html::text("local-multihost-workbench")
     }
 }
 
+#[cfg(feature = "mesh-iam")]
 fn login_form(csrf: &str) -> String {
     let encoded = utf8_percent_encode(csrf, NON_ALPHANUMERIC);
     format!("csrf={encoded}&username=alice&password=correct-password")
