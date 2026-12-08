@@ -1,5 +1,8 @@
 //! `setup`、`install`/`uninstall` 与 `service` 命令组：初始化工作目录布局、单文件自部署与跨平台守护服务管理。
 
+mod dry_run;
+#[cfg(test)]
+mod dry_run_tests;
 mod install;
 #[cfg(test)]
 mod install_tests;
@@ -56,6 +59,7 @@ pub(super) const SETUP: Builtin = Builtin {
         service::ENV_FILE,
         service::MEMORY_MAX,
         service::FORCE,
+        service::DRY_RUN,
     ],
     optional_values: &[],
     tier: CommandTier::Offline,
@@ -68,6 +72,7 @@ fn run_setup(app: App, args: ParsedArgs) -> BuiltinFuture {
 
 fn setup(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     let startup = args.has_flag("startup");
+    let dry_run = args.has_flag("dry-run");
     if args.has_flag("keygen") {
         if startup {
             return Err(AppErr::new(
@@ -75,9 +80,18 @@ fn setup(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
                 "`setup --keygen` cannot be combined with `--startup`",
             ));
         }
+        if dry_run {
+            return Err(AppErr::new(
+                StatusCode::BAD_REQUEST,
+                "`setup --keygen` cannot be combined with `--dry-run`",
+            ));
+        }
         let key = kxed_core::crypto::AppKey::generate_base64()
             .map_err(|error| AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?;
         return Ok(Output::text(format!("KXED__APP__KEY={key}")));
+    }
+    if dry_run {
+        return dry_run::setup(app, args, startup);
     }
     let workdir = service::workdir(args)?;
     let user = args.has_flag("user");

@@ -18,6 +18,9 @@ pub(super) fn preflight_mutate(user: bool) -> Result<(), AppErr> {
 }
 
 pub(super) fn add(args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
+    if args.has_flag("dry-run") {
+        return super::dry_run::service_mutation(args, false);
+    }
     let workdir = workdir(args)?;
     if !workdir.is_dir() {
         return Err(usage_error(format!(
@@ -46,6 +49,9 @@ pub(super) fn add(args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
 }
 
 pub(super) fn update(args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
+    if args.has_flag("dry-run") {
+        return super::dry_run::service_mutation(args, true);
+    }
     let workdir = workdir(args)?;
     if !workdir.is_dir() {
         return Err(usage_error(format!(
@@ -155,7 +161,7 @@ pub(super) fn disable(args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
 }
 
 #[derive(Clone, Copy)]
-enum LifecycleAction {
+pub(super) enum LifecycleAction {
     Start,
     Stop,
     Restart,
@@ -164,6 +170,9 @@ enum LifecycleAction {
 }
 
 fn lifecycle(args: &ParsedArgs, action: LifecycleAction) -> Result<BuiltinOutcome, AppErr> {
+    if args.has_flag("dry-run") {
+        return super::dry_run::service_lifecycle(args, action);
+    }
     let name = resolve_name(args)?;
     let user = args.has_flag("user");
     match ServiceBackendKind::detect(user)? {
@@ -297,6 +306,9 @@ pub(super) fn status_for(name: &str, user: bool) -> Result<Record, AppErr> {
 }
 
 pub(super) fn remove(args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
+    if args.has_flag("dry-run") {
+        return super::dry_run::service_remove(args);
+    }
     let name = resolve_name(args)?;
     let (service, backend, unit, removed) = remove_service(&name, args.has_flag("user"))?;
     let record = Record::new()

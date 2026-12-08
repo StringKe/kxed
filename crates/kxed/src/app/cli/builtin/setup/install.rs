@@ -1,6 +1,7 @@
 //! 单文件自部署：`install`（原子安装/升级二进制、初始化目录与 `.env`、注册并重载守护服务）与 `uninstall`（卸载服务与二进制、保留工作目录）。
 
-use super::service::{resolve_name, ENV_FILE, FORCE, MEMORY_MAX, NAME, USER, WORKDIR};
+use super::dry_run;
+use super::service::{resolve_name, DRY_RUN, ENV_FILE, FORCE, MEMORY_MAX, NAME, USER, WORKDIR};
 use super::service_ops;
 use super::service_spec::{ServiceOptions, ServiceSpec};
 use super::systemd::{file_identity, home_dir, io_failure, unlink, Scope};
@@ -32,7 +33,9 @@ const WAIT: ArgSpec = flag(
 pub(in crate::app::cli::builtin) const INSTALL: Builtin = Builtin {
     path: &["install"],
     about: "Self-deploy this binary: atomically install/upgrade the executable, initialize the workdir layout and register the system/user daemon",
-    args: &[NAME, WORKDIR, BIN_DIR, USER, ENV_FILE, MEMORY_MAX, NO_START, FORCE, WAIT],
+    args: &[
+        NAME, WORKDIR, BIN_DIR, USER, ENV_FILE, MEMORY_MAX, NO_START, FORCE, WAIT, DRY_RUN,
+    ],
     optional_values: &[],
     tier: CommandTier::Offline,
     run: |app, args| ready(install(&app, &args)),
@@ -41,7 +44,7 @@ pub(in crate::app::cli::builtin) const INSTALL: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const UNINSTALL: Builtin = Builtin {
     path: &["uninstall"],
     about: "Stop and remove the daemon service and installed binary; the working directory and data are kept",
-    args: &[NAME, BIN_DIR, USER],
+    args: &[NAME, BIN_DIR, USER, DRY_RUN],
     optional_values: &[],
     tier: CommandTier::Offline,
     run: |_, args| ready(uninstall(&args)),
@@ -62,7 +65,7 @@ pub(super) fn default_paths(name: &str, user: bool) -> Result<(PathBuf, PathBuf)
     }
 }
 
-fn resolve_dir_arg(
+pub(super) fn resolve_dir_arg(
     args: &ParsedArgs,
     arg_name: &'static str,
     fallback: PathBuf,
@@ -80,6 +83,9 @@ fn resolve_dir_arg(
 }
 
 fn install(app: &App, args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
+    if args.has_flag("dry-run") {
+        return dry_run::install(app, args);
+    }
     let name = resolve_name(args)?;
     let user = args.has_flag("user");
     let no_start = args.has_flag("no-start");
@@ -213,7 +219,7 @@ fn atomic_copy_executable(source: &Path, target: &Path) -> Result<(), AppErr> {
     Ok(())
 }
 
-fn files_identical(left: &Path, right: &Path) -> Result<bool, AppErr> {
+pub(super) fn files_identical(left: &Path, right: &Path) -> Result<bool, AppErr> {
     let left_meta = std::fs::metadata(left).map_err(io_failure(left))?;
     let right_meta = std::fs::metadata(right).map_err(io_failure(right))?;
     if left_meta.len() != right_meta.len() {
@@ -252,6 +258,9 @@ fn wait_until_active(name: &str, user: bool, timeout: Duration) {
 }
 
 fn uninstall(args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
+    if args.has_flag("dry-run") {
+        return dry_run::uninstall(args);
+    }
     let name = resolve_name(args)?;
     let user = args.has_flag("user");
     let (default_bin, default_work) = default_paths(&name, user)?;

@@ -41,6 +41,10 @@ pub(super) const FORCE: ArgSpec = flag(
     "force",
     "Atomically overwrite an existing unit or plist when its content differs",
 );
+pub(super) const DRY_RUN: ArgSpec = flag(
+    "dry-run",
+    "Preview planned file changes and daemon commands without modifying disk or calling systemctl/launchctl",
+);
 const FORMAT: ArgSpec = optional(
     "format",
     ArgKind::Value,
@@ -53,7 +57,7 @@ const OFFLINE: CommandTier = CommandTier::Offline;
 pub(in crate::app::cli::builtin) const ADD: Builtin = Builtin {
     path: &["service", "add"],
     about: "Register this binary as a system/user daemon (Linux systemd or macOS launchd) and start it now",
-    args: &[WORKDIR, NAME, USER, ENV_FILE, MEMORY_MAX, FORCE],
+    args: &[WORKDIR, NAME, USER, ENV_FILE, MEMORY_MAX, FORCE, DRY_RUN],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::add(&args)),
@@ -61,7 +65,7 @@ pub(in crate::app::cli::builtin) const ADD: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const UPDATE: Builtin = Builtin {
     path: &["service", "update"],
     about: "Atomically update an existing service unit or plist, reload the daemon manager and restart the service",
-    args: &[WORKDIR, NAME, USER, ENV_FILE, MEMORY_MAX],
+    args: &[WORKDIR, NAME, USER, ENV_FILE, MEMORY_MAX, DRY_RUN],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::update(&args)),
@@ -77,7 +81,7 @@ pub(in crate::app::cli::builtin) const SHOW: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const START: Builtin = Builtin {
     path: &["service", "start"],
     about: "Start the registered service",
-    args: &[NAME, USER],
+    args: &[NAME, USER, DRY_RUN],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::start(&args)),
@@ -85,7 +89,7 @@ pub(in crate::app::cli::builtin) const START: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const STOP: Builtin = Builtin {
     path: &["service", "stop"],
     about: "Stop the registered service gracefully via SIGTERM",
-    args: &[NAME, USER],
+    args: &[NAME, USER, DRY_RUN],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::stop(&args)),
@@ -93,7 +97,7 @@ pub(in crate::app::cli::builtin) const STOP: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const RESTART: Builtin = Builtin {
     path: &["service", "restart"],
     about: "Restart the registered service to pick up a replaced binary or changed config",
-    args: &[NAME, USER],
+    args: &[NAME, USER, DRY_RUN],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::restart(&args)),
@@ -101,7 +105,7 @@ pub(in crate::app::cli::builtin) const RESTART: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const ENABLE: Builtin = Builtin {
     path: &["service", "enable"],
     about: "Start the registered service now and at boot or login",
-    args: &[NAME, USER],
+    args: &[NAME, USER, DRY_RUN],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::enable(&args)),
@@ -109,7 +113,7 @@ pub(in crate::app::cli::builtin) const ENABLE: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const DISABLE: Builtin = Builtin {
     path: &["service", "disable"],
     about: "Stop the registered service and keep it from starting automatically",
-    args: &[NAME, USER],
+    args: &[NAME, USER, DRY_RUN],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::disable(&args)),
@@ -125,7 +129,7 @@ pub(in crate::app::cli::builtin) const STATUS: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const REMOVE: Builtin = Builtin {
     path: &["service", "remove"],
     about: "Stop the service and remove its unit or plist; the working directory is kept",
-    args: &[NAME, USER],
+    args: &[NAME, USER, DRY_RUN],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::remove(&args)),
