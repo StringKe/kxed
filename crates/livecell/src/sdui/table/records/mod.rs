@@ -8,6 +8,7 @@ mod page;
 mod procedure;
 pub(crate) mod tree;
 
+pub(crate) use cursors::CursorToken;
 pub use cursors::PageCursors;
 pub use group::RecordGroup;
 pub use memory::MemoryRecords;

@@ -8,17 +8,11 @@ const SHARDS: usize = 64;
 
 /// IPv4 按单个地址计数；IPv6 按 /64 计数，一台主机通常独占一个 /64，按完整地址计会被随机后缀绕过。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum SourceKey {
-    V4(u32),
-    V6(u64),
-}
+pub(crate) struct SourceKey(IpAddr);
 
 impl SourceKey {
     pub(crate) fn of(ip: IpAddr) -> Self {
-        match ip.to_canonical() {
-            IpAddr::V4(ip) => Self::V4(u32::from(ip)),
-            IpAddr::V6(ip) => Self::V6((u128::from(ip) >> 64) as u64),
-        }
+        Self(kxed_core::source_prefix(ip))
     }
 }
 

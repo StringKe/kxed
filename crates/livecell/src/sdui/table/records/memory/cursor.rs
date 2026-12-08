@@ -3,6 +3,7 @@ use super::{
     order::{order, scalar_text, value_at},
     MemoryRecords,
 };
+use crate::sdui::table::records::CursorToken;
 use crate::sdui::table::{Record, RecordError, RecordPage, SortDirection, TableQuery};
 use serde_json::{json, Value};
 use std::{cmp::Ordering, collections::BTreeSet};
@@ -166,34 +167,16 @@ fn position(row: &Value, columns: &[(&str, SortDirection)], key: &str) -> Vec<Va
 }
 
 fn encode(before: bool, position: Vec<Value>, context: &Value) -> Result<String, RecordError> {
-    let token = json!({"v":1,"before":before,"position":position,"context":context}).to_string();
-    if token.len() > 16_384 {
-        return Err(RecordError::builtin_permanent(
-            "sdui-record-error-cursor-size",
-        ));
-    }
-    Ok(token)
+    CursorToken::encode(before, position, context)
+        .map_err(|_| RecordError::builtin_permanent("sdui-record-error-cursor-size"))
 }
 
 fn decode(token: &str, context: &Value, columns: usize) -> Result<(bool, Vec<Value>), RecordError> {
     let invalid = || RecordError::builtin_permanent("sdui-record-error-cursor-invalid");
-    if token.len() > 16_384 {
-        return Err(invalid());
-    }
-    let token: Value = serde_json::from_str(token).map_err(|_| invalid())?;
-    if token.get("v") != Some(&json!(1)) || token.get("context") != Some(context) {
-        return Err(invalid());
-    }
-    let before = token
-        .get("before")
-        .and_then(Value::as_bool)
-        .ok_or_else(invalid)?;
-    let position = token
-        .get("position")
-        .and_then(Value::as_array)
-        .ok_or_else(invalid)?;
+    let CursorToken { before, position } =
+        CursorToken::decode(token, context).map_err(|_| invalid())?;
     if position.len() != columns + 1 || position.last().and_then(Value::as_str).is_none() {
         return Err(invalid());
     }
-    Ok((before, position.clone()))
+    Ok((before, position))
 }

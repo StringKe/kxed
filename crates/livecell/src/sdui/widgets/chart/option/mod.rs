@@ -322,14 +322,12 @@ fn deep_merge(target: &mut Value, patch: &Value) {
 }
 
 pub(crate) fn stable_chart_id(prefix: &str, parts: &[&str]) -> String {
-    let mut hash: u64 = 0xcbf29ce484222325;
+    use std::hash::Hasher as _;
+
+    let mut hasher = fnv::FnvHasher::default();
     for part in parts {
-        for &b in part.as_bytes() {
-            hash ^= u64::from(b);
-            hash = hash.wrapping_mul(0x100000001b3);
-        }
-        hash ^= 0xff;
-        hash = hash.wrapping_mul(0x100000001b3);
+        hasher.write(part.as_bytes());
+        hasher.write(&[0xff]);
     }
-    format!("{prefix}-{hash:016x}")
+    format!("{prefix}-{:016x}", hasher.finish())
 }

@@ -78,7 +78,7 @@ impl UploadTokenKey {
         let digest = mac(&self.current, domain, reference, viewer).to_hex();
         format!(
             "{reference}/{FILE_SEAL_PREFIX}{size}.{}.{digest}",
-            hex_encode(content_type.as_bytes())
+            kxed_utils::codec::encode_hex(content_type.as_bytes())
         )
     }
 
@@ -128,9 +128,13 @@ enum Domain<'a> {
     File { size: u64, content_type: &'a str },
 }
 
+fn is_lower_hex(text: &str) -> bool {
+    text.bytes()
+        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
 fn parse_mac(mac_hex: &str) -> Option<blake3::Hash> {
-    let lower_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
-    if mac_hex.len() != MAC_HEX_LEN || !mac_hex.bytes().all(lower_hex) {
+    if mac_hex.len() != MAC_HEX_LEN || !is_lower_hex(mac_hex) {
         return None;
     }
     blake3::Hash::from_hex(mac_hex).ok()
@@ -153,34 +157,11 @@ fn split_file(token: &str) -> Option<(&str, u64, String, blake3::Hash)> {
     if size.to_string() != size_text {
         return None;
     }
-    let content_type = String::from_utf8(hex_decode(mime_hex)?).ok()?;
-    Some((reference, size, content_type, parse_mac(mac_hex)?))
-}
-
-fn hex_encode(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for &byte in bytes {
-        out.push(char::from(HEX[usize::from(byte >> 4)]));
-        out.push(char::from(HEX[usize::from(byte & 0x0f)]));
-    }
-    out
-}
-
-fn hex_decode(text: &str) -> Option<Vec<u8>> {
-    let (pairs, remainder) = text.as_bytes().as_chunks::<2>();
-    if !remainder.is_empty() {
+    if !is_lower_hex(mime_hex) {
         return None;
     }
-    let nibble = |byte: u8| match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        _ => None,
-    };
-    pairs
-        .iter()
-        .map(|&[hi, lo]| Some((nibble(hi)? << 4) | nibble(lo)?))
-        .collect()
+    let content_type = String::from_utf8(kxed_utils::codec::decode_hex(mime_hex).ok()?).ok()?;
+    Some((reference, size, content_type, parse_mac(mac_hex)?))
 }
 
 fn derive(secret: &[u8]) -> Option<Key> {

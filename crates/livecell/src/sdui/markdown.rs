@@ -55,15 +55,12 @@ fn namespaced_footnote(event: Event<'_>) -> Event<'_> {
 }
 
 fn footnote_id(label: &str) -> String {
-    let mut id = String::from(FOOTNOTE_ID_PREFIX);
-    for byte in unicase::UniCase::new(label).to_folded_case().bytes() {
-        id.push(char::from(HEX[usize::from(byte >> 4)]));
-        id.push(char::from(HEX[usize::from(byte & 0x0f)]));
-    }
-    id
+    let folded = unicase::UniCase::new(label).to_folded_case();
+    format!(
+        "{FOOTNOTE_ID_PREFIX}{}",
+        kxed_utils::codec::encode_hex(folded.as_bytes())
+    )
 }
-
-const HEX: &[u8; 16] = b"0123456789abcdef";
 
 /// 有状态的事件过滤器。`TagEnd` 不携带 URL，结束事件是否放行只能查开始时的判定，因此 Link 与 Image 的判定按嵌套顺序入栈，`HtmlBlock` 内的全部事件按深度整段丢弃。
 #[derive(Default)]

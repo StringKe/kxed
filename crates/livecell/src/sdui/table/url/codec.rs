@@ -58,13 +58,7 @@ pub(crate) fn encode_filter_value(value: &Value) -> String {
     }
 }
 
-pub(crate) fn pair(key: &str, value: &str) -> String {
-    format!("{}={}", encode_component(key), encode_component(value))
-}
-
-fn encode_component(raw: &str) -> String {
-    kxed_utils::codec::encode_url_component(raw)
-}
+pub(crate) use crate::sdui::layouts::query::{pair, raw_pairs, segment_key};
 
 /// 重复键取最后一个：BTreeMap 的 insert 覆盖前值，浏览器与手写 URL 的行为一致。
 pub(crate) fn parse_pairs(query: &str) -> BTreeMap<String, String> {
@@ -73,19 +67,4 @@ pub(crate) fn parse_pairs(query: &str) -> BTreeMap<String, String> {
         pairs.insert(key.into_owned(), value.into_owned());
     }
     pairs
-}
-
-/// 原样保留的 segment 只在比较归属时解码键名。
-pub(crate) fn segment_key(segment: &str) -> String {
-    form_urlencoded::parse(segment.as_bytes())
-        .next()
-        .map(|(key, _)| key.into_owned())
-        .unwrap_or_default()
-}
-
-pub(crate) fn raw_pairs(query: &str) -> impl Iterator<Item = &str> + '_ {
-    query
-        .trim_start_matches('?')
-        .split('&')
-        .filter(|segment| !segment.is_empty())
 }

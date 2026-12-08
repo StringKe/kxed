@@ -1,5 +1,6 @@
 use crate::fly::ResourceErrorKind::Invalid;
 use crate::fly::{seaorm::StoreResult, ResourceError};
+use crate::sdui::table::records::CursorToken;
 use crate::sdui::{SortDirection, TableQuery};
 use sea_orm::{
     sea_query::{DynIden, Expr, ExprTrait, NullOrdering, SelectStatement},
@@ -59,30 +60,17 @@ impl CursorPlan {
         let (before, boundary) = match query.cursor() {
             None => (false, None),
             Some(token) => {
-                if token.len() > 16_384 {
-                    return Err(invalid().into());
-                }
-                let token: Value = serde_json::from_str(token).map_err(|_| invalid())?;
-                if token.get("v") != Some(&json!(1)) || token.get("context") != Some(&context) {
-                    return Err(invalid().into());
-                }
-                let before = token
-                    .get("before")
-                    .and_then(Value::as_bool)
-                    .ok_or_else(invalid)?;
-                let boundary = token
-                    .get("position")
-                    .and_then(Value::as_array)
-                    .ok_or_else(invalid)?;
-                if boundary.len() != columns.len()
-                    || boundary
+                let CursorToken { before, position } =
+                    CursorToken::decode(token, &context).map_err(|_| invalid())?;
+                if position.len() != columns.len()
+                    || position
                         .iter()
                         .zip(&columns)
                         .any(|(value, column)| value.is_null() && !column.nullable)
                 {
                     return Err(invalid().into());
                 }
-                (before, Some(boundary.clone()))
+                (before, Some(position))
             }
         };
         Ok(Self {
@@ -188,12 +176,9 @@ impl CursorPlan {
         let Some(position) = position else {
             return Ok(None);
         };
-        let token =
-            json!({"v":1,"before":before,"position":position,"context":self.context}).to_string();
-        if token.len() > 16_384 {
-            return Err(ResourceError::builtin(Invalid, "fly-error-cursor-size").into());
-        }
-        Ok(Some(token))
+        CursorToken::encode(before, position, &self.context)
+            .map(Some)
+            .map_err(|_| ResourceError::builtin(Invalid, "fly-error-cursor-size").into())
     }
 }
 

@@ -79,7 +79,8 @@ impl ErrorEvent {
             code: None,
             location: None,
             request_id: None,
-            trace_id: crate::trace::current().map(|context| hex(&context.trace_id)),
+            trace_id: crate::trace::current()
+                .map(|context| kxed_utils::codec::encode_hex(&context.trace_id)),
         }
     }
 
@@ -97,16 +98,6 @@ impl ErrorEvent {
         self.request_id = request_id.map(str::to_owned);
         self
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes
-        .iter()
-        .fold(String::with_capacity(bytes.len() * 2), |mut text, byte| {
-            let _ = write!(text, "{byte:02x}");
-            text
-        })
 }
 
 #[cfg(test)]

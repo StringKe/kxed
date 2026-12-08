@@ -11,16 +11,12 @@ pub(crate) fn value(query: &str, key: &str) -> Option<String> {
 
 /// 把一个键写回 query string，其余键原样保留。空值表示删除该键。
 pub(crate) fn replace_value(query: &str, key: &str, value: &str) -> String {
-    let mut parts: Vec<String> = pairs(query)
-        .filter(|segment| {
-            form_urlencoded::parse(segment.as_bytes())
-                .next()
-                .is_none_or(|(name, _)| name != key)
-        })
+    let mut parts: Vec<String> = raw_pairs(query)
+        .filter(|segment| segment_key(segment) != key)
         .map(str::to_string)
         .collect();
     if !value.is_empty() {
-        parts.push(format!("{}={}", encode(key), encode(value)));
+        parts.push(pair(key, value));
     }
     parts.join("&")
 }
@@ -34,13 +30,25 @@ pub(crate) fn location(path: &str, query: &str) -> String {
     }
 }
 
-fn pairs(query: &str) -> impl Iterator<Item = &str> + '_ {
+pub(crate) fn pair(key: &str, value: &str) -> String {
+    format!(
+        "{}={}",
+        kxed_utils::codec::encode_url_component(key),
+        kxed_utils::codec::encode_url_component(value)
+    )
+}
+
+/// 原样保留的 segment 只在比较归属时解码键名。
+pub(crate) fn segment_key(segment: &str) -> String {
+    form_urlencoded::parse(segment.as_bytes())
+        .next()
+        .map(|(key, _)| key.into_owned())
+        .unwrap_or_default()
+}
+
+pub(crate) fn raw_pairs(query: &str) -> impl Iterator<Item = &str> + '_ {
     query
         .trim_start_matches('?')
         .split('&')
         .filter(|segment| !segment.is_empty())
-}
-
-fn encode(raw: &str) -> String {
-    kxed_utils::codec::encode_url_component(raw)
 }
