@@ -87,6 +87,11 @@ pub(crate) fn normalize_host_binding(raw: &str) -> Result<String, String> {
             "host {raw:?} must not include a port (ports on incoming requests are stripped automatically)"
         ));
     }
+    if raw.ends_with('.') {
+        return Err(format!(
+            "host {raw:?} is not a valid host name (expected a bare host like \"ingest.example.com\")"
+        ));
+    }
     parse_core_authority(raw)
         .ok()
         .filter(|(_, port)| port.is_none())
