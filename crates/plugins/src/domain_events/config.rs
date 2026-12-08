@@ -125,6 +125,11 @@ impl ConfigSection for DomainEventsConfig {
     }
 }
 
+kxed_core::config_section!(
+    DomainEventsConfig,
+    owners = [crate::domain_events::DomainEventsPlugin]
+);
+
 const fn default_enabled() -> bool {
     true
 }
