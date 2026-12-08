@@ -1,5 +1,6 @@
 use crate::domain_events::types::DomainEventRoute;
 use kxed_core::{ConfigError, ConfigSection};
+use kxed_utils::retry::BackoffPolicy;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -61,9 +62,12 @@ impl DomainEventsConfig {
     pub fn backoff_ms(&self, attempts: u32) -> i64 {
         let base_ms = crate::time::duration_ms_i64(self.base_backoff).max(1);
         let max_ms = crate::time::duration_ms_i64(self.max_backoff).max(base_ms);
-        let shift = attempts.saturating_sub(1).min(30);
-        let factor = 1_i64.checked_shl(shift).unwrap_or(i64::MAX);
-        base_ms.saturating_mul(factor).min(max_ms)
+        let delay = BackoffPolicy::new(
+            Duration::from_millis(base_ms as u64),
+            Duration::from_millis(max_ms as u64),
+        )
+        .raw_delay(attempts.saturating_sub(1));
+        crate::time::duration_ms_i64(delay).max(1)
     }
 
     pub fn lease_duration_ms(&self) -> i64 {

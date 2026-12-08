@@ -6,10 +6,16 @@ mod memory;
 mod signer;
 #[cfg(feature = "reliable-push-sql")]
 mod sql;
+#[cfg(feature = "reliable-push-sql")]
+mod sql_schema;
 mod types;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_prop;
+#[cfg(all(test, feature = "reliable-push-sql", feature = "seaorm-sqlite"))]
+mod tests_sql;
 
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]

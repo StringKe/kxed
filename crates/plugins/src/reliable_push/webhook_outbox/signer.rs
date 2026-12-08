@@ -2,12 +2,12 @@
 
 use axum::http::HeaderMap;
 use kxed_core::crypto::{SignatureError, Webhook, WebhookScheme, WebhookSecretError};
-use kxed_utils::text::mask_url_credentials;
+use kxed_utils::redact::{is_sensitive_header, mask_header_value, DEFAULT_REDACTED_PLACEHOLDER};
 use std::collections::BTreeMap;
 use std::fmt;
 
 /// 脱敏后的敏感请求头占位符。
-pub const REDACTED_HEADER_VALUE: &str = "[REDACTED]";
+pub const REDACTED_HEADER_VALUE: &str = DEFAULT_REDACTED_PLACEHOLDER;
 
 /// 出站 Webhook HMAC-SHA256 签名器，复用 `kxed_core::crypto::Webhook` 全部签名方案且 `Debug` 自动脱敏。
 #[derive(Clone)]
@@ -79,14 +79,14 @@ pub fn mask_headers(headers: &HeaderMap) -> BTreeMap<String, String> {
     let mut masked = BTreeMap::new();
     for name in headers.keys() {
         let lower = name.as_str().to_ascii_lowercase();
-        let value = if is_sensitive_header_name(&lower) {
+        let value = if is_sensitive_header(&lower) {
             REDACTED_HEADER_VALUE.to_owned()
         } else {
             let values: Vec<String> = headers
                 .get_all(name)
                 .iter()
                 .map(|raw| match raw.to_str() {
-                    Ok(text) => mask_url_credentials(text),
+                    Ok(text) => mask_header_value(&lower, text).into_owned(),
                     Err(_) => "[BINARY]".to_owned(),
                 })
                 .collect();
@@ -103,11 +103,7 @@ pub fn mask_header_map(headers: &BTreeMap<String, String>) -> BTreeMap<String, S
         .iter()
         .map(|(name, value)| {
             let lower = name.trim().to_ascii_lowercase();
-            let rendered = if is_sensitive_header_name(&lower) {
-                REDACTED_HEADER_VALUE.to_owned()
-            } else {
-                mask_url_credentials(value)
-            };
+            let rendered = mask_header_value(&lower, value).into_owned();
             (lower, rendered)
         })
         .collect()
@@ -115,23 +111,5 @@ pub fn mask_header_map(headers: &BTreeMap<String, String>) -> BTreeMap<String, S
 
 /// 判定请求头名是否承载认证凭据或密钥。
 pub fn is_sensitive_header_name(name: &str) -> bool {
-    let lower = name.trim().to_ascii_lowercase();
-    matches!(
-        lower.as_str(),
-        "authorization"
-            | "proxy-authorization"
-            | "cookie"
-            | "set-cookie"
-            | "x-api-key"
-            | "api-key"
-            | "apikey"
-            | "x-auth-token"
-    ) || lower.contains("secret")
-        || lower.contains("token")
-        || lower.contains("password")
-        || lower.contains("passwd")
-        || lower.contains("credential")
-        || lower.contains("api-key")
-        || lower.contains("apikey")
-        || lower.contains("auth")
+    is_sensitive_header(name)
 }

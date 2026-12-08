@@ -1,8 +1,7 @@
 use super::DEFAULT_REDIS_PREFIX;
 use crate::mesh::iam::error::IamError;
 use crate::mesh::iam::types::{AppManifest, IamRole};
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine as _;
+use kxed_utils::codec::{decode_base64_url, encode_base64_url};
 use serde::Serialize;
 
 pub(super) const REVOKE_ALL_CHUNK_SIZE: usize = 512;
@@ -147,15 +146,18 @@ pub(super) fn user_tenants_key(prefix: &str, user_id: &str) -> String {
 pub(super) fn encode_assignee(user_id: &str, tenant_id: &str) -> String {
     format!(
         "{}.{}",
-        URL_SAFE_NO_PAD.encode(user_id.as_bytes()),
-        URL_SAFE_NO_PAD.encode(tenant_id.as_bytes())
+        encode_base64_url(user_id.as_bytes()),
+        encode_base64_url(tenant_id.as_bytes())
     )
 }
 
 pub(super) fn decode_assignee(raw: &str) -> Option<(String, String)> {
     let (u, t) = raw.split_once('.')?;
-    let user_id = String::from_utf8(URL_SAFE_NO_PAD.decode(u).ok()?).ok()?;
-    let tenant_id = String::from_utf8(URL_SAFE_NO_PAD.decode(t).ok()?).ok()?;
+    if t.contains('.') {
+        return None;
+    }
+    let user_id = String::from_utf8(decode_base64_url(u).ok()?).ok()?;
+    let tenant_id = String::from_utf8(decode_base64_url(t).ok()?).ok()?;
     if user_id.is_empty() || tenant_id.is_empty() {
         return None;
     }

@@ -1,6 +1,4 @@
 use super::*;
-use crate::proptest_support::run_cases;
-use axum::http::{HeaderMap, HeaderName, HeaderValue};
 use futures_util::future::BoxFuture;
 use kxed_core::crypto::WebhookScheme;
 use parking_lot::Mutex;
@@ -14,14 +12,16 @@ const NOTIFY_WAIT_LIMIT: Duration = Duration::from_secs(2);
 const NOTIFY_IMMEDIATE_BUDGET: Duration = Duration::from_secs(1);
 const WORKER_SETTLE_DELAY: Duration = Duration::from_millis(20);
 
-struct ScriptedTransport {
+pub(super) struct ScriptedTransport {
     outcomes: Mutex<VecDeque<Result<WebhookDeliveryResponse, WebhookTransportError>>>,
     received: Mutex<Vec<WebhookDeliveryRequest>>,
     delivered_signal: Arc<Notify>,
 }
 
 impl ScriptedTransport {
-    fn new(outcomes: Vec<Result<WebhookDeliveryResponse, WebhookTransportError>>) -> Self {
+    pub(super) fn new(
+        outcomes: Vec<Result<WebhookDeliveryResponse, WebhookTransportError>>,
+    ) -> Self {
         Self {
             outcomes: Mutex::new(outcomes.into()),
             received: Mutex::new(Vec::new()),
@@ -187,15 +187,15 @@ async fn exponential_backoff_retry_and_dead_letter_transitions() {
         .unwrap()
         .unwrap()
         .created_at_ms;
-
     let first = outbox.drain_once_at(created).await.unwrap();
     assert_eq!(first.retried, 1);
     let after_first = outbox.store().get(&id).await.unwrap().unwrap();
     assert_eq!(after_first.attempts, 1);
     assert_eq!(after_first.next_attempt_at_ms, created + 1_000);
-
-    let too_early = outbox.drain_once_at(created + 999).await.unwrap();
-    assert_eq!(too_early.claimed, 0);
+    assert_eq!(
+        outbox.drain_once_at(created + 999).await.unwrap().claimed,
+        0
+    );
 
     let second = outbox.drain_once_at(created + 1_000).await.unwrap();
     assert_eq!(second.retried, 1);
@@ -224,10 +224,18 @@ async fn exponential_backoff_retry_and_dead_letter_transitions() {
         .unwrap()
         .unwrap()
         .created_at_ms;
-    let dead_report = outbox.drain_once_at(dead_created).await.unwrap();
-    assert_eq!(dead_report.dead_lettered, 1);
-    let dead_rec = outbox.store().get(&dead_id).await.unwrap().unwrap();
-    assert_eq!(dead_rec.status, WebhookDeliveryStatus::DeadLetter);
+    assert_eq!(
+        outbox
+            .drain_once_at(dead_created)
+            .await
+            .unwrap()
+            .dead_lettered,
+        1
+    );
+    assert_eq!(
+        outbox.store().get(&dead_id).await.unwrap().unwrap().status,
+        WebhookDeliveryStatus::DeadLetter
+    );
 }
 
 #[tokio::test]
@@ -293,119 +301,4 @@ async fn redacted_audit_trail_never_persists_plaintext_secrets_or_authorization(
     assert!(record.attempt_history[0]
         .request_headers_masked
         .contains_key("kxed-signature"));
-}
-
-#[cfg(all(feature = "reliable-push-sql", feature = "seaorm-sqlite"))]
-#[tokio::test]
-async fn sql_webhook_outbox_store_persists_and_delivers() {
-    let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
-    SqlWebhookOutboxStore::migrate(&db).await.unwrap();
-    let store = SqlWebhookOutboxStore::new(db);
-    let transport = Arc::new(ScriptedTransport::new(vec![
-        Err(WebhookTransportError::retryable(Some(503), "busy")),
-        Ok(WebhookDeliveryResponse { status: 200 }),
-    ]));
-    let signer = WebhookSigner::new("sql_webhook_secret").unwrap();
-    let outbox = SignedWebhookOutbox::new(store, transport, signer);
-
-    let id = outbox
-        .enqueue(
-            WebhookEnqueueRequest::new(
-                "https://hooks.example.com/sql",
-                "order.created",
-                br#"{"sql":true}"#.to_vec(),
-            )
-            .with_header("Authorization", "Bearer top_secret_value")
-            .with_header("X-Tenant", "t_01"),
-        )
-        .await
-        .unwrap();
-
-    let rec = outbox.store().get(&id).await.unwrap().unwrap();
-    assert_eq!(
-        rec.headers_masked.get("authorization").map(String::as_str),
-        Some(REDACTED_HEADER_VALUE)
-    );
-    outbox.drain_once_at(rec.created_at_ms).await.unwrap();
-    let retrying = outbox.store().get(&id).await.unwrap().unwrap();
-    assert_eq!(retrying.status, WebhookDeliveryStatus::Pending);
-    assert_eq!(retrying.attempts, 1);
-
-    outbox
-        .drain_once_at(retrying.next_attempt_at_ms)
-        .await
-        .unwrap();
-    let done = outbox.store().get(&id).await.unwrap().unwrap();
-    assert_eq!(done.status, WebhookDeliveryStatus::Delivered);
-    assert_eq!(done.attempts, 2);
-    assert_eq!(done.attempt_history.len(), 2);
-}
-
-#[test]
-fn prop_webhook_signer_round_trip() {
-    run_cases(256, 0x5748_5349_474e, |rng, seed| {
-        let secret = rng.ident(12, 48);
-        let body = rng.bytes(512);
-        let ts = 1_000_000_000u64 + (rng.next_u64() % 1_000_000_000u64);
-        let signer = WebhookSigner::new(&secret).expect("signer");
-        let headers = signer.sign_at(&body, ts, "msg_prop");
-        assert!(
-            signer.verify_at(&headers, &body, ts).is_ok(),
-            "signature verification failed for seed {seed}"
-        );
-    });
-}
-
-#[test]
-fn prop_mask_headers_redacts_sensitive_values() {
-    run_cases(256, 0x4d41_534b_4844, |rng, seed| {
-        let secret_val = rng.ident(12, 48);
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            HeaderName::from_static("authorization"),
-            HeaderValue::from_str(&format!("Bearer {secret_val}")).unwrap(),
-        );
-        headers.insert(
-            HeaderName::from_static("x-webhook-secret"),
-            HeaderValue::from_str(&secret_val).unwrap(),
-        );
-        headers.insert(
-            HeaderName::from_static("x-custom-id"),
-            HeaderValue::from_static("ok-value"),
-        );
-        let masked = mask_headers(&headers);
-        assert_eq!(
-            masked.get("authorization").map(String::as_str),
-            Some(REDACTED_HEADER_VALUE),
-            "authorization leaked for seed {seed}"
-        );
-        assert_eq!(
-            masked.get("x-webhook-secret").map(String::as_str),
-            Some(REDACTED_HEADER_VALUE),
-            "secret leaked for seed {seed}"
-        );
-        assert_eq!(
-            masked.get("x-custom-id").map(String::as_str),
-            Some("ok-value")
-        );
-    });
-}
-
-#[test]
-fn prop_backoff_is_monotonic_and_capped() {
-    run_cases(256, 0x4241_434b_4f46, |rng, seed| {
-        let base_ms = rng.range(1, 10_000) as u64;
-        let max_ms = rng.range(10_000, 120_000) as u64;
-        let attempt = rng.range(1, 16) as u32;
-        let policy = WebhookBackoffPolicy {
-            base_delay: Duration::from_millis(base_ms),
-            max_delay: Duration::from_millis(max_ms),
-            ..WebhookBackoffPolicy::default()
-        };
-        let current = policy.delay_for_attempt(attempt);
-        let next = policy.delay_for_attempt(attempt + 1);
-        assert!(current <= policy.max_delay, "seed {seed}");
-        assert!(next <= policy.max_delay, "seed {seed}");
-        assert!(current <= next, "seed {seed}");
-    });
 }

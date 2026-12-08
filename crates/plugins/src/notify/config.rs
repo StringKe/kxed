@@ -1,6 +1,7 @@
 //! `notify.*`：outbox relay 的批量、租约、轮询与重试参数，以及死信的保留期。站内信的读写没有可调项。
 
 use kxed_core::{ConfigError, ConfigSection};
+use kxed_utils::retry::BackoffPolicy;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -120,10 +121,8 @@ impl Default for NotifyConfig {
 impl NotifyConfig {
     /// 第 `attempts` 次失败后的等待：从轮询间隔起指数翻倍，封顶 `max_backoff`。
     pub fn backoff(&self, attempts: u32) -> Duration {
-        let exponent = attempts.saturating_sub(1).min(20);
-        self.poll_interval
-            .saturating_mul(1_u32 << exponent)
-            .min(self.max_backoff)
+        BackoffPolicy::new(self.poll_interval.min(self.max_backoff), self.max_backoff)
+            .raw_delay(attempts.saturating_sub(1))
     }
 
     /// 一轮领取可以用来投递的时长：四分之三租约，余下四分之一留作与接手者之间的间隔。

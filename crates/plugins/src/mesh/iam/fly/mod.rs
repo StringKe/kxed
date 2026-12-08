@@ -13,12 +13,11 @@ pub use user_roles::{IamUserOption, IamUserRolesResource};
 
 use crate::mesh::client::MeshClient;
 use crate::mesh::iam::error::IamError;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use base64::Engine as _;
 use kxed_livecell::fly::account::{Operators, OperatorsError};
 use kxed_livecell::fly::i18n::builtin;
 use kxed_livecell::fly::sdui::{Closure, ComponentFuture, PageLanguage, Viewer};
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
+use kxed_utils::codec::{decode_base64_url, encode_base64_url};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -88,8 +87,8 @@ pub(super) fn iam_error(error: IamError) -> ResourceError {
 pub(super) fn encode_user_tenant_id(user_id: &str, tenant_id: &str) -> String {
     format!(
         "{}.{}",
-        URL_SAFE_NO_PAD.encode(user_id.as_bytes()),
-        URL_SAFE_NO_PAD.encode(tenant_id.as_bytes()),
+        encode_base64_url(user_id.as_bytes()),
+        encode_base64_url(tenant_id.as_bytes()),
     )
 }
 
@@ -98,8 +97,8 @@ pub(super) fn decode_user_tenant_id(id: &str) -> Option<(String, String)> {
     if t.contains('.') {
         return None;
     }
-    let user_id = String::from_utf8(URL_SAFE_NO_PAD.decode(u).ok()?).ok()?;
-    let tenant_id = String::from_utf8(URL_SAFE_NO_PAD.decode(t).ok()?).ok()?;
+    let user_id = String::from_utf8(decode_base64_url(u).ok()?).ok()?;
+    let tenant_id = String::from_utf8(decode_base64_url(t).ok()?).ok()?;
     if user_id.is_empty() || tenant_id.is_empty() {
         return None;
     }

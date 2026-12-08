@@ -1,133 +1,66 @@
 //! 基于 SeaORM 的持久化 Signed Webhook Outbox 存储（开启 `reliable-push-sql` feature 可用）。
 
+use super::sql_schema::migrate_table;
+pub use super::sql_schema::{webhook_outbox_migrations, WEBHOOK_OUTBOX_TABLE};
 use super::types::{
     WebhookAttemptRecord, WebhookDeliveryStatus, WebhookOutboxError, WebhookOutboxRecord,
     WebhookOutboxStore,
 };
 use crate::seaorm::sql::statement;
-use crate::seaorm::{dialect, schema_current, SqlDialect};
 use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, QueryResult, Value};
-use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
-/// Webhook Outbox 持久化表名。
-pub const WEBHOOK_OUTBOX_TABLE: &str = "kxed_webhook_outbox";
-const OUTBOX_DUE_INDEX: &str = "kxed_webhook_outbox_due";
+const DEFAULT_LEASE_DURATION_MS: i64 = 30_000;
+const RECORD_COLUMNS: &str = "id, url, event_type, payload, headers_masked, status, attempts, \
+    next_attempt_at_ms, last_status_code, last_error, attempt_history, created_at_ms, updated_at_ms";
+
+static INSTANCE_SEQ: AtomicU64 = AtomicU64::new(1);
+static LEASE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// 基于 `SeaOrmPlugin` 的持久化 Webhook Outbox 存储；仅保存脱敏请求头与脱敏留痕，绝不落明文密钥。
 #[derive(Clone, Debug)]
 pub struct SqlWebhookOutboxStore {
     database: DatabaseConnection,
+    lease_owner: String,
+    lease_duration_ms: i64,
 }
 
 impl SqlWebhookOutboxStore {
+    /// 构造持久化存储实例，自动分配唯一租约拥有者标识与默认 30 秒租约时长。
     pub fn new(database: DatabaseConnection) -> Self {
-        Self { database }
+        let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
+        Self {
+            database,
+            lease_owner: format!("wh_outbox_{seq}"),
+            lease_duration_ms: DEFAULT_LEASE_DURATION_MS,
+        }
+    }
+
+    /// 显式指定多副本场景下的租约拥有者前缀。
+    #[must_use]
+    pub fn with_lease_owner(mut self, owner: impl Into<String>) -> Self {
+        let owner = owner.into();
+        if !owner.trim().is_empty() {
+            self.lease_owner = owner;
+        }
+        self
+    }
+
+    /// 配置单次认领的租约时长（最小 1 毫秒）；超时未结算的行将自动被其他副本回收。
+    #[must_use]
+    pub fn with_lease_duration(mut self, duration: Duration) -> Self {
+        let ms = duration.as_millis().min(i64::MAX as u128) as i64;
+        self.lease_duration_ms = ms.max(1);
+        self
     }
 
     /// 幂等建表与索引，适用于 SQLite、PostgreSQL、MySQL 与 TiDB。
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), DbErr> {
-        let probes = [
-            "SELECT id, url, event_type, payload, headers_masked, status, attempts, \
-             next_attempt_at_ms, last_status_code, last_error, attempt_history, \
-             created_at_ms, updated_at_ms FROM kxed_webhook_outbox WHERE 1 = 0",
-        ];
-        let sql_dialect = dialect(database).await?;
-        if schema_current(database, &probes, &[OUTBOX_DUE_INDEX]).await? {
-            return Ok(());
-        }
-        execute_create(database, sql_dialect).await
+        migrate_table(database).await
     }
-}
-
-/// 返回 Webhook Outbox 表的 SeaORM 迁移条目，可并入应用 `Migrator::migrations()`。
-pub fn webhook_outbox_migrations() -> Vec<Box<dyn MigrationTrait>> {
-    vec![Box::new(WebhookOutboxTable)]
-}
-
-struct WebhookOutboxTable;
-
-impl MigrationName for WebhookOutboxTable {
-    fn name(&self) -> &str {
-        "m20261206_000001_kxed_webhook_outbox"
-    }
-}
-
-#[sea_orm_migration::async_trait::async_trait]
-impl MigrationTrait for WebhookOutboxTable {
-    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        let db = manager.get_connection();
-        let sql_dialect = dialect(db).await?;
-        execute_create(db, sql_dialect).await
-    }
-
-    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        manager
-            .get_connection()
-            .execute_unprepared(&format!("DROP TABLE IF EXISTS {WEBHOOK_OUTBOX_TABLE}"))
-            .await?;
-        Ok(())
-    }
-}
-
-async fn execute_create(
-    connection: &impl ConnectionTrait,
-    sql_dialect: SqlDialect,
-) -> Result<(), DbErr> {
-    let mysql = sql_dialect.is_mysql_family();
-    let create = if mysql {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {WEBHOOK_OUTBOX_TABLE} (\
-                id VARCHAR(128) NOT NULL PRIMARY KEY, \
-                url VARCHAR(2048) NOT NULL, \
-                event_type VARCHAR(255) NOT NULL, \
-                payload MEDIUMBLOB NOT NULL, \
-                headers_masked TEXT NOT NULL, \
-                status VARCHAR(32) NOT NULL, \
-                attempts INT NOT NULL DEFAULT 0, \
-                next_attempt_at_ms BIGINT NOT NULL, \
-                last_status_code INT NULL, \
-                last_error TEXT NULL, \
-                attempt_history MEDIUMTEXT NOT NULL, \
-                created_at_ms BIGINT NOT NULL, \
-                updated_at_ms BIGINT NOT NULL, \
-                INDEX {OUTBOX_DUE_INDEX} (status, next_attempt_at_ms)\
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
-        )
-    } else {
-        format!(
-            "CREATE TABLE IF NOT EXISTS {WEBHOOK_OUTBOX_TABLE} (\
-                id TEXT NOT NULL PRIMARY KEY, \
-                url TEXT NOT NULL, \
-                event_type TEXT NOT NULL, \
-                payload BLOB NOT NULL, \
-                headers_masked TEXT NOT NULL, \
-                status TEXT NOT NULL, \
-                attempts INTEGER NOT NULL DEFAULT 0, \
-                next_attempt_at_ms BIGINT NOT NULL, \
-                last_status_code INTEGER NULL, \
-                last_error TEXT NULL, \
-                attempt_history TEXT NOT NULL, \
-                created_at_ms BIGINT NOT NULL, \
-                updated_at_ms BIGINT NOT NULL\
-            )"
-        )
-    };
-    let create = if sql_dialect == SqlDialect::Postgres {
-        create.replace("payload BLOB NOT NULL", "payload BYTEA NOT NULL")
-    } else {
-        create
-    };
-    connection.execute_unprepared(&create).await?;
-    if !mysql {
-        connection
-            .execute_unprepared(&format!(
-                "CREATE INDEX IF NOT EXISTS {OUTBOX_DUE_INDEX} ON {WEBHOOK_OUTBOX_TABLE} (status, next_attempt_at_ms)"
-            ))
-            .await?;
-    }
-    Ok(())
 }
 
 impl WebhookOutboxStore for SqlWebhookOutboxStore {
@@ -142,8 +75,9 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
             let sql = format!(
                 "INSERT INTO {WEBHOOK_OUTBOX_TABLE} \
                  (id, url, event_type, payload, headers_masked, status, attempts, next_attempt_at_ms, \
-                  last_status_code, last_error, attempt_history, created_at_ms, updated_at_ms) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                  lease_owner, lease_until_ms, last_status_code, last_error, attempt_history, \
+                  created_at_ms, updated_at_ms) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)"
             );
             let stmt = statement(
                 backend,
@@ -175,24 +109,86 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
         limit: usize,
     ) -> BoxFuture<'_, Result<Vec<WebhookOutboxRecord>, WebhookOutboxError>> {
         Box::pin(async move {
+            if limit == 0 {
+                return Ok(Vec::new());
+            }
             let backend = self.database.get_database_backend();
-            let sql = format!(
-                "SELECT id, url, event_type, payload, headers_masked, status, attempts, \
-                 next_attempt_at_ms, last_status_code, last_error, attempt_history, \
-                 created_at_ms, updated_at_ms FROM {WEBHOOK_OUTBOX_TABLE} \
+            let pending = WebhookDeliveryStatus::Pending.as_str();
+            let candidate_sql = format!(
+                "SELECT id FROM {WEBHOOK_OUTBOX_TABLE} \
                  WHERE status = ? AND next_attempt_at_ms <= ? \
+                   AND (lease_until_ms IS NULL OR lease_until_ms <= ?) \
                  ORDER BY next_attempt_at_ms ASC, created_at_ms ASC LIMIT ?"
             );
-            let stmt = statement(
+            let candidate_stmt = statement(
                 backend,
-                &sql,
+                &candidate_sql,
                 vec![
-                    WebhookDeliveryStatus::Pending.as_str().into(),
+                    pending.into(),
+                    now_ms.into(),
                     now_ms.into(),
                     (limit.min(i64::MAX as usize) as i64).into(),
                 ],
             );
-            let rows = self.database.query_all_raw(stmt).await.map_err(store_err)?;
+            let candidate_rows = self
+                .database
+                .query_all_raw(candidate_stmt)
+                .await
+                .map_err(store_err)?;
+            if candidate_rows.is_empty() {
+                return Ok(Vec::new());
+            }
+            let ids: Vec<String> = candidate_rows
+                .iter()
+                .map(|row| row.try_get("", "id").map_err(store_err))
+                .collect::<Result<_, _>>()?;
+
+            let claim_token = format!(
+                "{}:{}",
+                self.lease_owner,
+                LEASE_SEQ.fetch_add(1, Ordering::Relaxed)
+            );
+            let lease_until_ms = now_ms.saturating_add(self.lease_duration_ms);
+            let placeholders = vec!["?"; ids.len()].join(", ");
+            let update_sql = format!(
+                "UPDATE {WEBHOOK_OUTBOX_TABLE} \
+                 SET lease_owner = ?, lease_until_ms = ? \
+                 WHERE status = ? AND (lease_until_ms IS NULL OR lease_until_ms <= ?) \
+                   AND id IN ({placeholders})"
+            );
+            let mut update_values = Vec::with_capacity(4 + ids.len());
+            update_values.push(Value::from(claim_token.clone()));
+            update_values.push(Value::from(lease_until_ms));
+            update_values.push(Value::from(pending));
+            update_values.push(Value::from(now_ms));
+            for id in ids {
+                update_values.push(Value::from(id));
+            }
+            let update_stmt = statement(backend, &update_sql, update_values);
+            let updated = self
+                .database
+                .execute_raw(update_stmt)
+                .await
+                .map_err(store_err)?;
+            if updated.rows_affected() == 0 {
+                return Ok(Vec::new());
+            }
+
+            let fetch_sql = format!(
+                "SELECT {RECORD_COLUMNS} FROM {WEBHOOK_OUTBOX_TABLE} \
+                 WHERE status = ? AND lease_owner = ? \
+                 ORDER BY next_attempt_at_ms ASC, created_at_ms ASC"
+            );
+            let fetch_stmt = statement(
+                backend,
+                &fetch_sql,
+                vec![pending.into(), claim_token.into()],
+            );
+            let rows = self
+                .database
+                .query_all_raw(fetch_stmt)
+                .await
+                .map_err(store_err)?;
             rows.iter().map(decode_row).collect()
         })
     }
@@ -246,11 +242,7 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
         let id = id.to_owned();
         Box::pin(async move {
             let backend = self.database.get_database_backend();
-            let sql = format!(
-                "SELECT id, url, event_type, payload, headers_masked, status, attempts, \
-                 next_attempt_at_ms, last_status_code, last_error, attempt_history, \
-                 created_at_ms, updated_at_ms FROM {WEBHOOK_OUTBOX_TABLE} WHERE id = ?"
-            );
+            let sql = format!("SELECT {RECORD_COLUMNS} FROM {WEBHOOK_OUTBOX_TABLE} WHERE id = ?");
             let stmt = statement(backend, &sql, vec![id.into()]);
             let row = self.database.query_one_raw(stmt).await.map_err(store_err)?;
             row.as_ref().map(decode_row).transpose()
@@ -275,8 +267,9 @@ impl SqlWebhookOutboxStore {
         let next_ms = next_attempt_at_ms.unwrap_or(current.next_attempt_at_ms);
         let sql = format!(
             "UPDATE {WEBHOOK_OUTBOX_TABLE} \
-             SET status = ?, attempts = ?, next_attempt_at_ms = ?, last_status_code = ?, \
-                 last_error = ?, attempt_history = ?, updated_at_ms = ? \
+             SET status = ?, attempts = ?, next_attempt_at_ms = ?, \
+                 lease_owner = NULL, lease_until_ms = NULL, \
+                 last_status_code = ?, last_error = ?, attempt_history = ?, updated_at_ms = ? \
              WHERE id = ?"
         );
         let stmt = statement(

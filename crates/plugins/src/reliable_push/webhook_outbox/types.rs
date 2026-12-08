@@ -2,6 +2,7 @@
 
 use axum::http::HeaderMap;
 use futures_util::future::BoxFuture;
+use kxed_utils::retry::BackoffPolicy;
 use kxed_utils::text::{mask_url_credentials, truncate_chars_with_ellipsis};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -77,10 +78,8 @@ impl Default for WebhookBackoffPolicy {
 impl WebhookBackoffPolicy {
     /// 计算第 `attempt` 次失败后的指数退避时长：`base_delay * 2^(attempt - 1)`，封顶 `max_delay`。
     pub fn delay_for_attempt(&self, attempt: u32) -> Duration {
-        let shift = attempt.saturating_sub(1).min(30);
-        let factor = 1u32 << shift;
-        let delay = self.base_delay.saturating_mul(factor);
-        delay.min(self.max_delay)
+        BackoffPolicy::new(self.base_delay.min(self.max_delay), self.max_delay)
+            .raw_delay(attempt.saturating_sub(1))
     }
 }
 
