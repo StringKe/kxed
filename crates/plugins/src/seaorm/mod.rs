@@ -9,6 +9,8 @@ mod commands;
 mod config;
 mod connection;
 mod ctx;
+#[cfg(feature = "seaorm-migration")]
+mod dry_run;
 mod encrypted;
 pub mod fence;
 mod found;
@@ -74,6 +76,8 @@ pub use sea_orm_migration;
 pub use seed::{Seed, Seeder, Seeders};
 pub use translatable::Translatable;
 
+#[cfg(all(test, feature = "seaorm-migration"))]
+mod commands_tests;
 #[cfg(all(test, feature = "seaorm-sqlite"))]
 mod found_tests;
 #[cfg(test)]

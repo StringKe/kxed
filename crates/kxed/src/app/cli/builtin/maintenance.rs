@@ -41,6 +41,8 @@ pub(crate) struct Down {
     secret_stdin: bool,
     #[arg(long, value_name = "TEXT", help = "Message in the 503 response")]
     message: Option<String>,
+    #[arg(help = "Preview maintenance settings and target scope without writing state")]
+    dry_run: bool,
 }
 
 impl Down {
@@ -75,6 +77,25 @@ impl Command for Down {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let (service, file) = target(ctx)?;
+        if self.dry_run {
+            let bypass = if self.secret {
+                Some("<generated>".to_owned())
+            } else if self.secret_stdin {
+                Some("<stdin>".to_owned())
+            } else {
+                None
+            };
+            let record = Record::new()
+                .field("dry_run", true)
+                .field("action", "would_enable_maintenance")
+                .field("maintenance", true)
+                .field("retry_after_secs", self.retry.unwrap_or(DEFAULT_RETRY_SECS))
+                .field("message", Cell::opt(self.message))
+                .field("bypass", Cell::opt(bypass));
+            return Ok(
+                scoped_dry_run(record, file, "dry-run: maintenance state was not written").into(),
+            );
+        }
         let secret = self.secret().await?;
         let maintenance = match &secret {
             Some(secret) => self
@@ -99,7 +120,10 @@ impl Command for Down {
     about = "End the maintenance started by down; an app that is not in maintenance stays as it is",
     long_about = "Every process that shares the Task storage or the business database follows; without either, only processes on this machine in the same working directory follow, and a multi-process configuration is refused."
 )]
-pub(crate) struct Up {}
+pub(crate) struct Up {
+    #[arg(help = "Preview the maintenance scope that would be cleared without writing state")]
+    dry_run: bool,
+}
 
 impl Command for Up {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
@@ -108,6 +132,15 @@ impl Command for Up {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let (service, file) = target(ctx)?;
+        if self.dry_run {
+            let record = Record::new()
+                .field("dry_run", true)
+                .field("action", "would_disable_maintenance")
+                .field("maintenance", false);
+            return Ok(
+                scoped_dry_run(record, file, "dry-run: maintenance state was not cleared").into(),
+            );
+        }
         service.set_maintenance(None).await.map_err(refused)?;
         Ok(scoped(Record::new().field("maintenance", false), file).into())
     }
@@ -142,6 +175,19 @@ fn scoped(record: Record, file: Option<PathBuf>) -> Record {
                 .field("file", file)
                 .note(note)
         }
+    }
+}
+
+fn scoped_dry_run(record: Record, file: Option<PathBuf>, note: &'static str) -> Record {
+    match file {
+        None => record
+            .field("scope", "shared")
+            .field("file", Cell::opt(None::<String>))
+            .note(note),
+        Some(file) => record
+            .field("scope", "local")
+            .field("file", file.display().to_string())
+            .note(note),
     }
 }
 
@@ -214,5 +260,85 @@ mod tests {
         assert_eq!(text(&local, "scope"), "local");
         assert_eq!(text(&local, "file"), "/srv/app/kxed-maintenance");
         assert!(local.notes()[0].contains("only to serving processes on this machine"));
+    }
+
+    #[tokio::test]
+    async fn down_and_up_dry_run_preview_without_mutating_state() {
+        use kxed_core::plugin::PluginManager;
+        use kxed_core::ConfigLoader;
+        use kxed_runtime::task::TaskSettings;
+
+        let repository = ConfigLoader::testing().load().unwrap();
+        let mut manager = PluginManager::new();
+        manager.provide_framework_state(repository).unwrap();
+        manager
+            .register(TaskPlugin::new(TaskSettings::default()).with_local_maintenance())
+            .unwrap();
+        manager.boot().await.unwrap();
+        let ctx = AppCtx::new(manager.app_state());
+        let service = maintenance_service(&ctx).unwrap();
+        let file = service
+            .local_maintenance_file()
+            .expect("local maintenance file is configured");
+        let abs_file = std::path::absolute(&file).unwrap_or_else(|_| file.clone());
+        let _ = service.set_maintenance(None).await;
+
+        let down = Down {
+            retry: Some(45),
+            secret: true,
+            secret_stdin: false,
+            message: Some("scheduled upgrade".to_owned()),
+            dry_run: true,
+        };
+        let Output::Record(record) = down.run(&ctx).await.unwrap() else {
+            panic!("expected record output");
+        };
+        assert_eq!(text(&record, "dry_run"), "true");
+        assert_eq!(text(&record, "action"), "would_enable_maintenance");
+        assert_eq!(text(&record, "retry_after_secs"), "45");
+        assert_eq!(text(&record, "message"), "scheduled upgrade");
+        assert_eq!(text(&record, "bypass"), "<generated>");
+        assert_eq!(text(&record, "scope"), "local");
+        assert_eq!(text(&record, "file"), abs_file.display().to_string());
+        assert_eq!(
+            record.notes(),
+            &["dry-run: maintenance state was not written"]
+        );
+        assert!(!file.exists());
+        assert_eq!(service.maintenance().await.unwrap(), None);
+
+        // 先真实开启维护模式，再验证 up --dry-run 不清除文件与状态
+        let active = Maintenance::new().with_message("live maintenance");
+        service.set_maintenance(Some(active.clone())).await.unwrap();
+        assert!(file.is_file());
+
+        let up = Up { dry_run: true };
+        let Output::Record(record) = up.run(&ctx).await.unwrap() else {
+            panic!("expected record output");
+        };
+        assert_eq!(text(&record, "dry_run"), "true");
+        assert_eq!(text(&record, "action"), "would_disable_maintenance");
+        assert_eq!(text(&record, "maintenance"), "false");
+        assert_eq!(text(&record, "scope"), "local");
+        assert_eq!(
+            record.notes(),
+            &["dry-run: maintenance state was not cleared"]
+        );
+        assert!(file.is_file());
+        assert_eq!(service.maintenance().await.unwrap(), Some(active));
+
+        // 清理测试创建的本地维护文件
+        service.set_maintenance(None).await.unwrap();
+        assert!(!file.exists());
+
+        // 共享作用域的 dry-run 摘要检查
+        let shared = scoped_dry_run(
+            Record::new().field("dry_run", true),
+            None,
+            "dry-run: maintenance state was not written",
+        );
+        assert_eq!(text(&shared, "scope"), "shared");
+        assert_eq!(text(&shared, "file"), "-");
+        manager.shutdown().await.unwrap();
     }
 }

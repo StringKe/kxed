@@ -29,6 +29,8 @@ pub struct DbSeed {
         help = "Seed the database.connections.<NAME> database instead of the main one"
     )]
     connection: Option<String>,
+    #[arg(help = "Preview seeders that would run without modifying the database")]
+    dry_run: bool,
 }
 
 impl Command for DbSeed {
@@ -41,6 +43,10 @@ impl Command for DbSeed {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let seeders = seeders(ctx, self.connection.as_deref())?;
+        if self.dry_run {
+            let names = seeders.select_names(self.class.as_deref())?;
+            return Ok(planned(names).into());
+        }
         let names = seeders.run(ctx, self.class.as_deref()).await?;
         Ok(seeded(names).into())
     }
@@ -61,4 +67,13 @@ pub(crate) fn seeded(names: Vec<&'static str>) -> Table {
         .fold(Table::new(["seeder"]), |table, name| {
             table.row([Cell::from(name)])
         })
+}
+
+fn planned(names: Vec<&'static str>) -> Table {
+    names
+        .into_iter()
+        .fold(Table::new(["action", "seeder"]), |table, name| {
+            table.row([Cell::from("would_seed"), Cell::from(name)])
+        })
+        .note("dry-run: no seeders were executed")
 }

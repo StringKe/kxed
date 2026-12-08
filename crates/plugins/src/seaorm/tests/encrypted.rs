@@ -101,7 +101,7 @@ async fn boot(url: &str, current: &str, previous: &[&str]) -> PluginManager {
     manager
 }
 
-async fn rekey(ctx: &AppCtx, column: &str) -> Vec<(String, String)> {
+async fn rekey(ctx: &AppCtx, column: &str, dry_run: bool) -> (Vec<(String, String)>, Vec<String>) {
     let registration = command_registrations()
         .into_iter()
         .find(|registration| registration.path == ["db", "rekey"])
@@ -113,14 +113,20 @@ async fn rekey(ctx: &AppCtx, column: &str) -> Vec<(String, String)> {
     parsed.push("purpose", PURPOSE);
     // 命令行上的缺省值由 clap 填入，直接构造 ParsedArgs 时要自己给出。
     parsed.push("key", "id");
+    if dry_run {
+        parsed.set_flag("dry_run");
+    }
     let command = (registration.parse)(&parsed).expect("arguments parse");
     (registration.check)(&*command, ctx).await.unwrap();
     match (registration.run)(command, ctx.clone()).await.unwrap() {
-        Output::Record(record) => record
-            .fields()
-            .iter()
-            .map(|(name, value)| (name.to_string(), value.text().to_owned()))
-            .collect(),
+        Output::Record(record) => (
+            record
+                .fields()
+                .iter()
+                .map(|(name, value)| (name.to_string(), value.text().to_owned()))
+                .collect(),
+            record.notes().to_vec(),
+        ),
         other => panic!("expected a record, got {other:?}"),
     }
 }
@@ -167,9 +173,9 @@ async fn rekey_moves_every_value_to_the_current_key_and_runs_again_as_a_no_op() 
     let stored = stored.unwrap().unwrap();
     let both = ctx.crypto().unwrap();
     assert_eq!(stored.phone.open(&both, PURPOSE).unwrap(), phone("2"));
-    assert_eq!(rekey(&ctx, "phone").await, counts(3, 0));
-    assert_eq!(rekey(&ctx, "phone").await, counts(0, 0));
-    assert_eq!(rekey(&ctx, "backup").await, counts(0, 0));
+    assert_eq!(rekey(&ctx, "phone", false).await.0, counts(3, 0));
+    assert_eq!(rekey(&ctx, "phone", false).await.0, counts(0, 0));
+    assert_eq!(rekey(&ctx, "backup", false).await.0, counts(0, 0));
     rotated.shutdown().await.unwrap();
 
     let mut after = boot(&url, NEW_KEY, &[]).await;
@@ -183,4 +189,73 @@ async fn rekey_moves_every_value_to_the_current_key_and_runs_again_as_a_no_op() 
         );
     }
     after.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn rekey_dry_run_counts_rows_without_updating_ciphertext() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("rekey_dry_run.sqlite").display()
+    );
+
+    let mut rotated = boot(&url, NEW_KEY, &[OLD_KEY]).await;
+    let ctx = AppCtx::new(rotated.app_state());
+    let db = ctx.db().unwrap();
+    db.execute_unprepared(
+        "CREATE TABLE kxed_encrypted_people (id INTEGER PRIMARY KEY, phone TEXT NOT NULL, backup TEXT)",
+    )
+    .await
+    .unwrap();
+
+    let old = crypto(OLD_KEY, None);
+    let current = crypto(NEW_KEY, None);
+    let old_1 = Encrypted::seal(&old, PURPOSE, &phone("1")).unwrap();
+    let old_2 = Encrypted::seal(&old, PURPOSE, &phone("2")).unwrap();
+    let fresh_3 = Encrypted::seal(&current, PURPOSE, &phone("3")).unwrap();
+    for (id, value) in [(1_i64, old_1), (2, old_2), (3, fresh_3)] {
+        person::ActiveModel {
+            id: Set(id),
+            phone: Set(value),
+            backup: Set(None),
+        }
+        .insert(&*db)
+        .await
+        .unwrap();
+    }
+    db.execute_unprepared(
+        "INSERT INTO kxed_encrypted_people (id, phone, backup) VALUES (4, 'corrupted-ciphertext', NULL)",
+    )
+    .await
+    .unwrap();
+
+    let before: Vec<String> = person::Entity::find()
+        .all(&*db)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| sea_orm::Value::from(row.phone).to_string())
+        .collect();
+
+    let (fields, notes) = rekey(&ctx, "phone", true).await;
+    assert_eq!(
+        fields,
+        vec![
+            ("dry_run".to_owned(), "true".to_owned()),
+            ("would_rekey".to_owned(), "2".to_owned()),
+            ("up_to_date".to_owned(), "1".to_owned()),
+            ("unreadable".to_owned(), "1".to_owned()),
+        ]
+    );
+    assert_eq!(notes, vec!["dry-run: no rows were updated".to_owned()]);
+
+    let after: Vec<String> = person::Entity::find()
+        .all(&*db)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| sea_orm::Value::from(row.phone).to_string())
+        .collect();
+    assert_eq!(before, after);
+    rotated.shutdown().await.unwrap();
 }

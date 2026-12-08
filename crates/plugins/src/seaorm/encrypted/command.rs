@@ -37,6 +37,8 @@ pub struct DbRekey {
         help = "Primary key column the pages walk in order"
     )]
     key: String,
+    #[arg(help = "Scan encrypted values and report counts without updating any rows")]
+    dry_run: bool,
 }
 
 impl Command for DbRekey {
@@ -68,7 +70,7 @@ impl Command for DbRekey {
         let db = ctx.db()?;
         let keys = Keys::of(ctx)?;
         let purpose = self.purpose();
-        let (mut rekeyed, mut unreadable) = (0_u64, 0_u64);
+        let (mut rekeyed, mut up_to_date, mut unreadable) = (0_u64, 0_u64, 0_u64);
         let mut after = None;
         loop {
             let rows = db
@@ -82,12 +84,17 @@ impl Command for DbRekey {
             for row in &rows {
                 let sealed: String = row.try_get("", &self.column).map_err(failed)?;
                 if keys.current.decrypt(&purpose, &sealed).is_ok() {
+                    up_to_date += 1;
                     continue;
                 }
                 let Ok(plaintext) = keys.all.decrypt(&purpose, &sealed) else {
                     unreadable += 1;
                     continue;
                 };
+                if self.dry_run {
+                    rekeyed += 1;
+                    continue;
+                }
                 let fresh = keys.all.encrypt(&purpose, &plaintext)?;
                 let key = key_value(row, &self.key).map_err(failed)?;
                 let write = Query::update()
@@ -98,6 +105,15 @@ impl Command for DbRekey {
                     .to_owned();
                 rekeyed += db.execute(&write).await.map_err(failed)?.rows_affected();
             }
+        }
+        if self.dry_run {
+            return Ok(Record::new()
+                .field("dry_run", true)
+                .field("would_rekey", rekeyed)
+                .field("up_to_date", up_to_date)
+                .field("unreadable", unreadable)
+                .note("dry-run: no rows were updated")
+                .into());
         }
         Ok(Record::new()
             .field("rekeyed", rekeyed)

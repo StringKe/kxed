@@ -134,6 +134,15 @@ impl Seeders {
         self.registered.iter().map(|seeder| seeder.name).collect()
     }
 
+    /// `only` 为 `None` 时是全部 seeder 的名字，校验口径与 [`Self::select`] 一致。
+    pub(crate) fn select_names(&self, only: Option<&str>) -> Result<Vec<&'static str>, AppErr> {
+        Ok(self
+            .select(only)?
+            .into_iter()
+            .map(|seeder| seeder.name)
+            .collect())
+    }
+
     /// `only` 为 `None` 时是全部 seeder。没有登记任何 seeder 是 422 `seeder_not_registered`，名字不存在是 422 `seeder_not_found`。
     pub(crate) fn select(&self, only: Option<&str>) -> Result<Vec<Registered>, AppErr> {
         if self.registered.is_empty() {

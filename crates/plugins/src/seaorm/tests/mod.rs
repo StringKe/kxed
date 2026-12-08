@@ -11,6 +11,8 @@ use std::time::Duration;
 
 mod attachment;
 mod backend;
+#[cfg(all(feature = "seaorm-migration", feature = "seaorm-sqlite"))]
+mod dry_run;
 mod encrypted;
 mod error;
 mod history;
