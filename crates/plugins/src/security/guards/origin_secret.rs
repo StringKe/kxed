@@ -39,7 +39,9 @@ impl Guard for OriginSecretGuard {
         }
         let mut values = request.headers().get_all(&self.header).iter();
         let matched = match (values.next(), values.next()) {
-            (Some(value), None) => constant_time_eq(value.as_bytes(), &self.secret),
+            (Some(value), None) => {
+                kxed_utils::codec::is_constant_time_eq(value.as_bytes(), &self.secret)
+            }
             _ => false,
         };
         if matched {
@@ -52,15 +54,4 @@ impl Guard for OriginSecretGuard {
                 .into_response(),
         ))
     }
-}
-
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut diff = 0u8;
-    for (&lhs, &rhs) in left.iter().zip(right.iter()) {
-        diff |= lhs ^ rhs;
-    }
-    std::hint::black_box(diff) == 0
 }

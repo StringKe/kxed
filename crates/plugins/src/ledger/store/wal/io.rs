@@ -98,24 +98,7 @@ pub(super) fn append_and_sync(
 }
 
 pub(super) fn write_atomic_file(target: &Path, bytes: &[u8]) -> Result<(), StoreError> {
-    let tmp = target.with_extension(format!(
-        "{}.tmp",
-        target
-            .extension()
-            .and_then(|ext| ext.to_str())
-            .unwrap_or("bin")
-    ));
-    let mut file = OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .open(&tmp)
-        .map_err(io_err)?;
-    file.write_all(bytes).map_err(io_err)?;
-    file.sync_all().map_err(io_err)?;
-    drop(file);
-    fs::rename(&tmp, target).map_err(io_err)?;
-    Ok(())
+    kxed_utils::fs::atomic_write(target, bytes, None).map_err(io_err)
 }
 
 fn replay_record(groups: &mut HashMap<String, GroupProjection>, record: WalRecord) {

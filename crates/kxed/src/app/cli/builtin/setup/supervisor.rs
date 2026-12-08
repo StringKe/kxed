@@ -2,13 +2,12 @@
 
 use super::service::{executable, workdir, WORKDIR};
 use super::systemd::io_failure;
-use crate::app::cli::builtin::{flag, optional, Builtin, BuiltinOutcome};
+use crate::app::cli::builtin::{flag, optional, parse_duration_arg, Builtin, BuiltinOutcome};
 use crate::app::cli::exit::{CONFIG, SUCCESS};
 use crate::AppErr;
 use axum::http::StatusCode;
 use kxed_core::command::{usage_error, ArgKind, CommandTier, Output, ParsedArgs};
 use std::future::Future;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::process::{Child, Command};
@@ -124,21 +123,6 @@ fn parse_options(args: &ParsedArgs) -> Result<SupervisorOptions, AppErr> {
         max_restarts,
         skip_check: args.has_flag("skip-check"),
     })
-}
-
-fn parse_duration_arg(
-    args: &ParsedArgs,
-    name: &'static str,
-    default: Duration,
-) -> Result<Duration, AppErr> {
-    match args
-        .value::<String>(name)
-        .map_err(|error| usage_error(error.to_string()))?
-    {
-        Some(text) => kxed_duration::parse_duration(&text)
-            .map_err(|error| usage_error(format!("--{name} `{text}`: {error}"))),
-        None => Ok(default),
-    }
 }
 
 pub(crate) async fn run_with_shutdown<F>(
@@ -294,24 +278,7 @@ impl PidFileGuard {
         }
         let pid = std::process::id();
         let pid_text = format!("{pid}\n");
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "kxed.pid".to_owned());
-        let temporary = path.with_file_name(format!(".{name}.{pid}.tmp"));
-        let write_result = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temporary)
-            .and_then(|mut file| {
-                file.write_all(pid_text.as_bytes())
-                    .and_then(|()| file.sync_all())
-            })
-            .and_then(|()| std::fs::rename(&temporary, path));
-        if let Err(error) = write_result {
-            let _ = std::fs::remove_file(&temporary);
-            return Err(io_failure(path)(error));
-        }
+        kxed_utils::fs::atomic_write(path, pid_text.as_bytes(), None).map_err(io_failure(path))?;
         Ok(Self {
             path: path.to_path_buf(),
             pid_text,

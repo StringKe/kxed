@@ -1,6 +1,6 @@
 use super::config::validate_http_url;
 use super::jwks::{is_allowed_oidc_algorithm, JwksCache};
-use super::pkce::{constant_time_eq, now_unix_secs};
+use super::pkce::now_unix_secs;
 use super::{OAuthError, OAuthProviderConfig, OidcClaims, OidcDiscoveryDocument};
 use crate::auth::jwt::crypto::{install_crypto_provider, jsonwebtoken as jwt};
 use crate::http_client::HttpClient;
@@ -226,9 +226,11 @@ fn extract_and_validate_claims(
     }
     let nonce = optional_string(object, "nonce")?;
     if let Some(expected) = expected_nonce {
-        let matched = nonce
-            .as_deref()
-            .is_some_and(|actual| constant_time_eq(actual, expected));
+        let matched = nonce.as_deref().is_some_and(|actual| {
+            !actual.is_empty()
+                && !expected.is_empty()
+                && kxed_utils::codec::is_constant_time_eq(actual.as_bytes(), expected.as_bytes())
+        });
         if !matched {
             return Err(OAuthError::NonceMismatch);
         }

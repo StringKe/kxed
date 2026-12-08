@@ -20,9 +20,12 @@ pub(crate) use super::exit::config_failure as config_error;
 
 use crate::{App, AppErr};
 use futures_util::future::BoxFuture;
-use kxed_core::command::{ArgKind, ArgSpec, CommandTier, Output, ParsedArgs, RouteKind};
+use kxed_core::command::{
+    usage_error, ArgKind, ArgSpec, CommandTier, Output, ParsedArgs, RouteKind,
+};
 use kxed_core::ConfigRepository;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 pub(crate) type BuiltinFuture = BoxFuture<'static, Result<BuiltinOutcome, AppErr>>;
 
@@ -194,4 +197,20 @@ pub(crate) fn short_type_name(path: &str) -> &str {
     let outer = path.split('<').next().unwrap_or(path);
     let start = outer.rfind("::").map_or(0, |at| at + 2);
     &path[start..]
+}
+
+/// 解析 CLI 可选时长参数（如 `--timeout`、`--interval`、`--backoff`），未传时返回 `default`。
+pub(crate) fn parse_duration_arg(
+    args: &ParsedArgs,
+    name: &'static str,
+    default: Duration,
+) -> Result<Duration, AppErr> {
+    let Some(raw): Option<String> = args
+        .value(name)
+        .map_err(|error| usage_error(error.to_string()))?
+    else {
+        return Ok(default);
+    };
+    kxed_duration::parse_duration(&raw)
+        .map_err(|error| usage_error(format!("invalid --{name} value {raw:?}: {error}")))
 }

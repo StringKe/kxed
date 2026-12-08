@@ -192,6 +192,18 @@ pub fn decode_url_bytes(input: &str) -> Vec<u8> {
     percent_decode_str(input).collect()
 }
 
+/// 常量时间字节切片比对：先校验长度一致，再逐字节 XOR 累加并通过 `black_box` 阻止编译器短路优化。
+pub fn is_constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&lhs, &rhs) in left.iter().zip(right.iter()) {
+        diff |= lhs ^ rhs;
+    }
+    std::hint::black_box(diff) == 0
+}
+
 fn strip_ascii_whitespace(input: &str) -> Cow<'_, str> {
     if !input.bytes().any(|byte| byte.is_ascii_whitespace()) {
         return Cow::Borrowed(input);

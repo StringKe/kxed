@@ -1,6 +1,6 @@
 //! 内建运维命令 `./<app> probe ready` 与 `./<app> probe live`：免 `curl` 原生探测 `/readyz` 与 `/healthz`。
 
-use super::{flag, optional, Builtin, BuiltinFuture, BuiltinOutcome};
+use super::{flag, optional, parse_duration_arg, Builtin, BuiltinFuture, BuiltinOutcome};
 use crate::app::cli::local_http;
 use crate::app::App;
 use crate::AppErr;
@@ -77,8 +77,8 @@ async fn probe(app: App, args: ParsedArgs, path: &'static str) -> Result<Builtin
     } else {
         DEFAULT_TIMEOUT
     };
-    let timeout = parse_duration(&args, TIMEOUT, default_timeout)?;
-    let interval = parse_duration(&args, INTERVAL, DEFAULT_INTERVAL)?;
+    let timeout = parse_duration_arg(&args, TIMEOUT, default_timeout)?;
+    let interval = parse_duration_arg(&args, INTERVAL, DEFAULT_INTERVAL)?;
     if interval.is_zero() {
         return Err(usage_error("--interval must be greater than 0"));
     }
@@ -188,19 +188,4 @@ fn probe_error(addr: SocketAddr, path: &str, result: Result<ProbeAttempt, String
             format!("{path} on {addr} failed: {error}"),
         ),
     }
-}
-
-fn parse_duration(
-    args: &ParsedArgs,
-    name: &'static str,
-    default: Duration,
-) -> Result<Duration, AppErr> {
-    let Some(raw): Option<String> = args
-        .value(name)
-        .map_err(|error| usage_error(error.to_string()))?
-    else {
-        return Ok(default);
-    };
-    kxed_duration::parse_duration(&raw)
-        .map_err(|error| usage_error(format!("invalid --{name} value {raw:?}: {error}")))
 }

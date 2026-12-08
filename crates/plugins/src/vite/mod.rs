@@ -3,10 +3,8 @@
 
 use kxed_core::command::{usage_error, Command, Output};
 use kxed_core::{AppCtx, AppErr};
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
 kxed_core::command_group!("vite", "Emit and verify the Vite integration plugin");
 
@@ -15,8 +13,6 @@ pub const PLUGIN_SOURCE: &str = include_str!("../../assets/vite-plugin/dist/kxed
 
 /// 与当前 crate 版本一致的插件修订号，供插件运行期通过 `--rev` 核对版本漂移。
 pub const PLUGIN_REV: &str = env!("CARGO_PKG_VERSION");
-
-static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// 返回内嵌的单文件 Vite 插件源码。
 pub fn plugin_source() -> &'static str {
@@ -99,47 +95,22 @@ pub fn write_or_check_plugin(out: &Path, source: &str, check: bool) -> Result<Ou
 }
 
 fn atomic_write(out: &Path, bytes: &[u8]) -> Result<(), AppErr> {
-    let dir = match out.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => {
+    if let Some(parent) = out.parent() {
+        if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent).map_err(|error| {
                 usage_error(format!(
                     "cannot create directory {}: {error}",
                     parent.display()
                 ))
             })?;
-            parent
         }
-        _ => Path::new("."),
-    };
-    let file_name = out
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| usage_error(format!("invalid output path: {}", out.display())))?;
-    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp = dir.join(format!(".{file_name}.tmp-{}-{seq}", std::process::id()));
-
-    let write_result = (|| -> std::io::Result<()> {
-        let mut file = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        Ok(())
-    })();
-
-    if let Err(error) = write_result {
-        let _ = fs::remove_file(&tmp);
+    }
+    if out.file_name().and_then(|name| name.to_str()).is_none() {
         return Err(usage_error(format!(
-            "cannot write {}: {error}",
+            "invalid output path: {}",
             out.display()
         )));
     }
-
-    if let Err(error) = fs::rename(&tmp, out) {
-        let _ = fs::remove_file(&tmp);
-        return Err(usage_error(format!(
-            "cannot replace {}: {error}",
-            out.display()
-        )));
-    }
-
-    Ok(())
+    kxed_utils::fs::atomic_write(out, bytes, None)
+        .map_err(|error| usage_error(format!("cannot write {}: {error}", out.display())))
 }

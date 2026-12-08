@@ -3,7 +3,6 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::time::UNIX_EPOCH;
-use subtle::ConstantTimeEq;
 
 /// 32 字节（256 位）随机熵经 Base64URL 编码后为 43 字符，满足 RFC 7636 对 `code_verifier` 的最小长度与字符集要求。
 const ENTROPY_BYTES: usize = 32;
@@ -21,11 +20,6 @@ pub fn pkce_s256_challenge(code_verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(digest)
 }
 
-/// 对 `state` 与 `nonce` 执行常量时间字节比较，避免时序侧信道。
-pub(crate) fn constant_time_eq(left: &str, right: &str) -> bool {
-    !left.is_empty() && !right.is_empty() && bool::from(left.as_bytes().ct_eq(right.as_bytes()))
-}
-
 /// 校验回调携带的 `state`、提供商归属以及有效期；不匹配优先按 `StateMismatch` 拒绝，过期返回 `StateExpired`。
 pub(crate) fn validate_pending_state(
     provider: &str,
@@ -33,7 +27,14 @@ pub(crate) fn validate_pending_state(
     pending: &OAuthPendingState,
     now_unix: i64,
 ) -> Result<(), OAuthError> {
-    if pending.provider != provider || !constant_time_eq(returned_state, &pending.state) {
+    if pending.provider != provider
+        || returned_state.is_empty()
+        || pending.state.is_empty()
+        || !kxed_utils::codec::is_constant_time_eq(
+            returned_state.as_bytes(),
+            pending.state.as_bytes(),
+        )
+    {
         return Err(OAuthError::StateMismatch);
     }
     if pending.is_expired(now_unix) {

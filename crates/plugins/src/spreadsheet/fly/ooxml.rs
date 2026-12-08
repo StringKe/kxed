@@ -1,5 +1,5 @@
 use kxed_livecell::fly::resource::transfer::ExportSheetPayload;
-use kxed_utils::text::sanitize_spreadsheet_cell;
+use kxed_utils::text::{escape_xml, sanitize_spreadsheet_cell};
 use std::collections::BTreeSet;
 
 const EXCEL_MAX_SHEET_NAME_CHARS: usize = 31;
@@ -73,7 +73,7 @@ fn build_workbook_xml(sheet_names: &[String]) -> String {
         let id = idx + 1;
         out.push_str(&format!(
             r#"<sheet name="{}" sheetId="{id}" r:id="rId{id}"/>"#,
-            xml_escape(name)
+            escape_xml(name)
         ));
     }
     out.push_str("</sheets></workbook>");
@@ -130,7 +130,7 @@ fn append_row<'a>(
         };
         out.push_str(&format!(
             r#"<c r="{col_ref}{row_index}" t="inlineStr"><is><t>{}</t></is></c>"#,
-            xml_escape(&safe)
+            escape_xml(&safe)
         ));
     }
     out.push_str("</row>");
@@ -147,10 +147,6 @@ fn column_letters(mut index: usize) -> String {
         index = index / 26 - 1;
     }
     letters.into_iter().rev().collect()
-}
-
-fn xml_escape(input: &str) -> std::borrow::Cow<'_, str> {
-    kxed_utils::text::escape_xml(input)
 }
 
 fn unique_sheet_name(raw: &str, used: &mut BTreeSet<String>) -> String {

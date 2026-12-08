@@ -3,6 +3,7 @@
 use super::systemd::{home_dir, io_failure, place_unit, unavailable, unlink};
 use crate::AppErr;
 use axum::http::StatusCode;
+use kxed_utils::text::escape_xml;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -28,11 +29,14 @@ impl LaunchdPlist<'_> {
     }
 
     pub(crate) fn render(&self) -> String {
-        let label = escape_xml(&self.label());
+        let raw_label = self.label();
+        let raw_stdout = self.stdout_path();
+        let raw_stderr = self.stderr_path();
+        let label = escape_xml(&raw_label);
         let binary = escape_xml(self.binary);
         let workdir = escape_xml(self.working_directory);
-        let stdout = escape_xml(&self.stdout_path());
-        let stderr = escape_xml(&self.stderr_path());
+        let stdout = escape_xml(&raw_stdout);
+        let stderr = escape_xml(&raw_stderr);
         let mut out = String::new();
         out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         out.push_str("<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n");
@@ -42,11 +46,11 @@ impl LaunchdPlist<'_> {
         out.push_str("  <key>ProgramArguments</key>\n");
         out.push_str("  <array>\n");
         for arg in [
-            binary.as_str(),
+            binary.as_ref(),
             "service",
             "run",
             "--workdir",
-            workdir.as_str(),
+            workdir.as_ref(),
         ] {
             out.push_str(&format!("    <string>{arg}</string>\n"));
         }
@@ -93,21 +97,6 @@ impl LaunchdPlist<'_> {
 fn push_kv(out: &mut String, key: &str, value_xml: &str) {
     out.push_str(&format!("  <key>{key}</key>\n"));
     out.push_str(&format!("  {value_xml}\n"));
-}
-
-pub(crate) fn escape_xml(text: &str) -> String {
-    let mut escaped = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '"' => escaped.push_str("&quot;"),
-            '\'' => escaped.push_str("&apos;"),
-            _ => escaped.push(ch),
-        }
-    }
-    escaped
 }
 
 pub(super) fn label_of(name: &str) -> String {

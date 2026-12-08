@@ -49,16 +49,7 @@ pub(super) fn append_wal_frame(
 }
 
 pub(super) fn compact_wal(state: &mut WalState) -> Result<(), ConsensusError> {
-    let tmp_path = state.dir.join("wal.log.tmp");
-    let mut tmp = OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .read(true)
-        .write(true)
-        .open(&tmp_path)
-        .map_err(|err| ConsensusError::storage(format!("create compacted wal: {err}")))?;
-
-    let mut new_size: u64 = 0;
+    let mut compacted = Vec::new();
     if state.purged.index > 0 {
         let purge_payload = postcard::to_stdvec(&PurgeRecord {
             up_to_index: state.purged.index,
@@ -66,9 +57,7 @@ pub(super) fn compact_wal(state: &mut WalState) -> Result<(), ConsensusError> {
         })
         .map_err(|err| ConsensusError::codec(format!("encode compact purge: {err}")))?;
         let frame = encode_wal_frame(RecordKind::PurgeUpTo, &purge_payload)?;
-        tmp.write_all(&frame)
-            .map_err(|err| ConsensusError::storage(format!("write compacted purge: {err}")))?;
-        new_size += frame.len() as u64;
+        compacted.extend_from_slice(&frame);
     }
 
     if !state.entries.is_empty() {
@@ -76,17 +65,12 @@ pub(super) fn compact_wal(state: &mut WalState) -> Result<(), ConsensusError> {
         let payload = postcard::to_stdvec(&remaining)
             .map_err(|err| ConsensusError::codec(format!("encode compact entries: {err}")))?;
         let frame = encode_wal_frame(RecordKind::AppendBatch, &payload)?;
-        tmp.write_all(&frame)
-            .map_err(|err| ConsensusError::storage(format!("write compacted entries: {err}")))?;
-        new_size += frame.len() as u64;
+        compacted.extend_from_slice(&frame);
     }
 
-    tmp.sync_data()
-        .map_err(|err| ConsensusError::storage(format!("sync compacted wal: {err}")))?;
-    drop(tmp);
-
-    fs::rename(&tmp_path, &state.wal_path)
-        .map_err(|err| ConsensusError::storage(format!("rename compacted wal: {err}")))?;
+    let new_size = compacted.len() as u64;
+    kxed_utils::fs::atomic_write(&state.wal_path, &compacted, None)
+        .map_err(|err| ConsensusError::storage(format!("compact wal: {err}")))?;
     sync_dir(&state.dir)?;
 
     let mut reopened = OpenOptions::new()
@@ -197,29 +181,8 @@ pub(super) fn write_atomic_file<T: Serialize>(
     let hash = blake3::hash(&buf);
     buf.extend_from_slice(hash.as_bytes());
 
-    let tmp_path = path.with_extension("tmp");
-    let mut file = OpenOptions::new()
-        .create(true)
-        .truncate(true)
-        .write(true)
-        .open(&tmp_path)
-        .map_err(|err| {
-            ConsensusError::storage(format!("open tmp {}: {err}", tmp_path.display()))
-        })?;
-    file.write_all(&buf).map_err(|err| {
-        ConsensusError::storage(format!("write tmp {}: {err}", tmp_path.display()))
-    })?;
-    file.sync_data().map_err(|err| {
-        ConsensusError::storage(format!("sync tmp {}: {err}", tmp_path.display()))
-    })?;
-    drop(file);
-
-    fs::rename(&tmp_path, path).map_err(|err| {
-        ConsensusError::storage(format!(
-            "rename {} -> {}: {err}",
-            tmp_path.display(),
-            path.display()
-        ))
+    kxed_utils::fs::atomic_write(path, &buf, None).map_err(|err| {
+        ConsensusError::storage(format!("atomic write {}: {err}", path.display()))
     })?;
     if let Some(parent) = path.parent() {
         sync_dir(parent)?;

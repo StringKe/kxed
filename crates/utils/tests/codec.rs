@@ -1,7 +1,7 @@
 use kxed_utils::codec::{
     decode_base64, decode_base64_flexible, decode_base64_url, decode_hex, decode_url_bytes,
     decode_url_component, encode_base64, encode_base64_url, encode_base64_url_padded, encode_hex,
-    encode_hex_upper, encode_url_component, EncodingError,
+    encode_hex_upper, encode_url_component, is_constant_time_eq, EncodingError,
 };
 use proptest::prelude::*;
 
@@ -51,6 +51,25 @@ fn hex_and_url_percent_codecs_round_trip_and_reject_malformed_input() {
         decode_url_component("%FF%FE"),
         Err(EncodingError::InvalidUtf8(_))
     ));
+}
+
+#[test]
+fn is_constant_time_eq_handles_equal_diff_and_length_mismatch() {
+    assert!(is_constant_time_eq(b"", b""));
+    assert!(is_constant_time_eq(
+        b"kxed-secret-token",
+        b"kxed-secret-token"
+    ));
+    assert!(!is_constant_time_eq(
+        b"kxed-secret-token",
+        b"kxed-secret-tokeN"
+    ));
+    assert!(!is_constant_time_eq(
+        b"kxed-secret-token",
+        b"Kxed-secret-token"
+    ));
+    assert!(!is_constant_time_eq(b"short", b"longer"));
+    assert!(!is_constant_time_eq(b"", b"a"));
 }
 
 proptest! {

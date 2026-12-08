@@ -3915,6 +3915,7 @@ dependencies = [
  "kxed-fred",
  "kxed-macros",
  "kxed-sea-orm",
+ "kxed-utils",
  "libc",
  "loom",
  "matchit 0.9.2",

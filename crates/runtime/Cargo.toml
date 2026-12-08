@@ -50,6 +50,7 @@ procedure = [
     "dep:inventory",
     "dep:kxed-duration",
     "dep:kxed-macros",
+    "dep:kxed-utils",
     "dep:matchit",
     "dep:metrics",
     "dep:serde",
@@ -154,6 +155,7 @@ jiff = { workspace = true, features = ["std", "tzdb-bundle-always"], optional = 
 kxed-core.workspace = true
 kxed-duration = { workspace = true, default-features = true, optional = true }
 kxed-macros = { workspace = true, optional = true }
+kxed-utils = { workspace = true, optional = true }
 matchit = { workspace = true, default-features = true, optional = true }
 metrics = { workspace = true, default-features = true, optional = true }
 parking_lot = { workspace = true, default-features = true, optional = true }

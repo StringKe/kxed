@@ -49,17 +49,12 @@ pub(super) fn write(
 }
 
 fn write_atomic(path: &Path, bytes: Vec<u8>) -> crate::Result<AddrFileGuard> {
-    let temporary = path.with_extension(format!("tmp-{}", std::process::id()));
-    let written =
-        std::fs::write(&temporary, &bytes).and_then(|()| std::fs::rename(&temporary, path));
-    if let Err(error) = written {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(format!(
+    kxed_utils::fs::atomic_write(path, &bytes, None).map_err(|error| {
+        format!(
             "server.addr_file {} cannot be written: {error}",
             path.display()
         )
-        .into());
-    }
+    })?;
     Ok(AddrFileGuard {
         path: Some(path.to_path_buf()),
         content: bytes,

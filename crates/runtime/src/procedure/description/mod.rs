@@ -12,10 +12,8 @@ use kxed_core::command::{usage_error, Output};
 use kxed_core::AppErr;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::fs::OpenOptions;
-use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::io::{self, Read};
+use std::path::Path;
 
 /// 生成一个方法需要的全部信息；`input` 与 `output` 是规范化后的根 schema，`output` 在流式时是元素的 schema。
 #[derive(Clone, Debug, PartialEq)]
@@ -205,51 +203,9 @@ pub fn write_or_check(
         ))
         .failed());
     }
-    atomic_write(out, source.as_bytes())
+    kxed_utils::fs::atomic_write(out, source.as_bytes(), None)
         .map_err(|error| usage_error(format!("cannot write {}: {error}", out.display())))?;
     Ok(Output::text(format!("wrote {}", out.display())))
-}
-
-static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
-
-fn atomic_write(out: &Path, bytes: &[u8]) -> io::Result<()> {
-    let parent = match out.parent() {
-        Some(dir) if !dir.as_os_str().is_empty() => dir,
-        _ => Path::new("."),
-    };
-    let file_name = out
-        .file_name()
-        .map(|name| name.to_string_lossy())
-        .unwrap_or_else(|| "output".into());
-    let (temp_path, mut file) = create_temp_file(parent, &file_name)?;
-    let write_result = file.write_all(bytes).and_then(|()| file.flush());
-    drop(file);
-    if let Err(error) = write_result.and_then(|()| std::fs::rename(&temp_path, out)) {
-        let _ = std::fs::remove_file(&temp_path);
-        return Err(error);
-    }
-    Ok(())
-}
-
-fn create_temp_file(parent: &Path, file_name: &str) -> io::Result<(PathBuf, std::fs::File)> {
-    let pid = std::process::id();
-    for _ in 0..16 {
-        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let candidate = parent.join(format!(".{file_name}.tmp-{pid}-{seq}"));
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&candidate)
-        {
-            Ok(file) => return Ok((candidate, file)),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "could not allocate temporary file",
-    ))
 }
 
 #[cfg(test)]
@@ -294,26 +250,20 @@ mod tests {
         .expect_err("--check with `-` must be a usage error");
         assert_eq!(err.command_exit(), Some(CommandExit::Usage));
 
-        let dir = std::env::temp_dir().join(format!(
-            "kxed-desc-atomic-{}-{}",
-            std::process::id(),
-            super::TEMP_SEQ.fetch_add(1, super::Ordering::Relaxed)
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let target = dir.join("kxed-rpc.ts");
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("kxed-rpc.ts");
         write_or_check(&target, "v1\n", false, "rpc ts").unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "v1\n");
         write_or_check(&target, "v2\n", false, "rpc ts").unwrap();
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "v2\n");
-        let entries: Vec<_> = std::fs::read_dir(&dir)
+        let entries: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
             .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(entries, vec!["kxed-rpc.ts".to_owned()]);
-        let missing = dir.join("no-such-dir").join("kxed-rpc.ts");
+        let missing = dir.path().join("no-such-dir").join("kxed-rpc.ts");
         let err = write_or_check(&missing, "v3\n", false, "rpc ts")
             .expect_err("missing parent dir must fail");
         assert_eq!(err.command_exit(), Some(CommandExit::Usage));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

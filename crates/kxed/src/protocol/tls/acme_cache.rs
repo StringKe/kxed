@@ -5,16 +5,12 @@ use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::CertificateDer;
 use rustls::sign::CertifiedKey;
 use std::collections::BTreeSet;
-use std::io::Write as _;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub(super) const ACCOUNT_FILE: &str = "account.json";
 pub(super) const CERT_FILE: &str = "cert.pem";
 pub(super) const KEY_FILE: &str = "key.pem";
-
-static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub(super) struct CachedCert {
     pub(super) key: CertifiedKey,
@@ -81,41 +77,9 @@ fn cert_covers_domains(cert_pem: &[u8], expected: &[String]) -> bool {
 }
 
 pub(super) fn atomic_write(path: &Path, data: &[u8], secret: bool) -> Result<(), String> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let tmp = parent.join(format!(".kxed-acme-{}-{seq}.tmp", std::process::id()));
-    let mut file = open_temp_file(&tmp, secret)
-        .map_err(|error| format!("cannot create {}: {error}", tmp.display()))?;
-    file.write_all(data)
-        .and_then(|()| file.sync_all())
-        .map_err(|error| {
-            let _ = std::fs::remove_file(&tmp);
-            format!("cannot write {}: {error}", tmp.display())
-        })?;
-    drop(file);
-    std::fs::rename(&tmp, path).map_err(|error| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("cannot replace {}: {error}", path.display())
-    })
-}
-
-#[cfg(unix)]
-fn open_temp_file(path: &Path, secret: bool) -> std::io::Result<std::fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mode = if secret { 0o600 } else { 0o644 };
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
-        .open(path)
-}
-
-#[cfg(not(unix))]
-fn open_temp_file(path: &Path, _secret: bool) -> std::io::Result<std::fs::File> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
+    let mode = Some(if secret { 0o600 } else { 0o644 });
+    kxed_utils::fs::atomic_write(path, data, mode)
+        .map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
 pub(super) fn now_unix() -> i64 {
