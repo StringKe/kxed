@@ -1,11 +1,15 @@
+#[path = "tls_acme.rs"]
+mod tls_acme;
+
+pub(crate) use tls_acme::AcmeSettings;
+
 use super::{
     bounded_duration, config_error, optional_config_addr, ConfigError, ConfigSection, ServerConfig,
 };
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::time::Duration;
-
-const MAX_ACME_RENEW_BEFORE: Duration = Duration::from_secs(365 * 24 * 60 * 60);
+use tls_acme::AcmeSection;
 
 /// management 端口不在其中：kubelet 与本机探针始终走明文。
 #[derive(serde::Deserialize)]
@@ -31,17 +35,6 @@ struct TlsCertEntrySection {
     domains: Vec<String>,
     cert_path: PathBuf,
     key_path: PathBuf,
-}
-
-#[derive(serde::Deserialize)]
-struct AcmeSection {
-    enabled: bool,
-    domains: Vec<String>,
-    email: Option<String>,
-    directory: String,
-    cache_dir: PathBuf,
-    #[serde(with = "kxed_duration")]
-    renew_before: Duration,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
@@ -74,16 +67,6 @@ pub(crate) struct TlsCertEntry {
     pub(crate) domains: Vec<String>,
     pub(crate) cert_path: PathBuf,
     pub(crate) key_path: PathBuf,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(feature = "tls-acme"), allow(dead_code))]
-pub(crate) struct AcmeSettings {
-    pub(crate) domains: Vec<String>,
-    pub(crate) email: Option<String>,
-    pub(crate) directory: String,
-    pub(crate) cache_dir: PathBuf,
-    pub(crate) renew_before: Duration,
 }
 
 #[derive(Clone, Debug)]
@@ -127,14 +110,7 @@ pub(super) fn defaults() -> serde_json::Value {
         "certs": [],
         "client_ca_path": null,
         "http_redirect_bind": null,
-        "acme": {
-            "enabled": false,
-            "domains": [],
-            "email": null,
-            "directory": "letsencrypt",
-            "cache_dir": "acme-cache",
-            "renew_before": "30d"
-        },
+        "acme": tls_acme::defaults(),
         "reload_interval": "30s",
         "handshake_timeout": "10s",
         "min_version": "1.2",
@@ -143,7 +119,7 @@ pub(super) fn defaults() -> serde_json::Value {
     })
 }
 
-fn tls_err(msg: impl Into<String>) -> ConfigError {
+pub(super) fn tls_err(msg: impl Into<String>) -> ConfigError {
     config_error(ServerConfig::NAMESPACE, msg)
 }
 
@@ -214,62 +190,6 @@ impl TlsSection {
     }
 }
 
-impl AcmeSection {
-    fn settings(&self, redirect: Option<SocketAddr>) -> Result<Option<AcmeSettings>, ConfigError> {
-        if !self.enabled {
-            return Ok(None);
-        }
-        if !cfg!(feature = "tls-acme") {
-            return Err(tls_err(
-                "tls.acme.enabled requires kxed built with feature tls-acme",
-            ));
-        }
-        if self.domains.is_empty() {
-            return Err(tls_err(
-                "tls.acme.domains must not be empty when tls.acme.enabled = true",
-            ));
-        }
-        let domains = validate_domains(&self.domains, "tls.acme.domains", false)?;
-        if redirect.is_none() {
-            return Err(tls_err(
-                "tls.acme.enabled requires server.tls.http_redirect_bind for HTTP-01 challenges",
-            ));
-        }
-        let email = match &self.email {
-            Some(raw) if raw.trim().is_empty() => {
-                return Err(tls_err("tls.acme.email cannot be empty"))
-            }
-            Some(raw) => Some(raw.trim().to_owned()),
-            None => None,
-        };
-        let directory = self.directory.trim();
-        let valid_dir = matches!(directory, "letsencrypt" | "letsencrypt-staging" | "zerossl")
-            || directory.starts_with("https://")
-            || directory.starts_with("http://");
-        if !valid_dir {
-            return Err(tls_err(
-                "tls.acme.directory must be \"letsencrypt\", \"letsencrypt-staging\", \"zerossl\", or an http(s):// directory URL",
-            ));
-        }
-        if self.cache_dir.as_os_str().is_empty() {
-            return Err(tls_err("tls.acme.cache_dir cannot be empty"));
-        }
-        let renew_before = bounded_duration(
-            "tls.acme.renew_before",
-            self.renew_before,
-            Duration::from_secs(1),
-            MAX_ACME_RENEW_BEFORE,
-        )?;
-        Ok(Some(AcmeSettings {
-            domains,
-            email,
-            directory: directory.to_owned(),
-            cache_dir: self.cache_dir.clone(),
-            renew_before,
-        }))
-    }
-}
-
 fn parse_cert_entries(entries: &[TlsCertEntrySection]) -> Result<Vec<TlsCertEntry>, ConfigError> {
     let mut parsed = Vec::with_capacity(entries.len());
     for (i, entry) in entries.iter().enumerate() {
@@ -292,7 +212,7 @@ fn parse_cert_entries(entries: &[TlsCertEntrySection]) -> Result<Vec<TlsCertEntr
     Ok(parsed)
 }
 
-fn validate_domains(
+pub(super) fn validate_domains(
     raw: &[String],
     prefix: &str,
     allow_wildcard: bool,
@@ -318,7 +238,9 @@ fn validate_domain(raw: &str, allow_wildcard: bool) -> Result<String, &'static s
     let lowered = trimmed.to_ascii_lowercase();
     let host_part = if let Some(rest) = lowered.strip_prefix("*.") {
         if !allow_wildcard {
-            return Err("wildcard domains are not supported by ACME HTTP-01");
+            return Err(
+                "wildcard domains are not supported by ACME HTTP-01; set server.tls.acme.challenge = \"dns-01\"",
+            );
         }
         if rest.is_empty() || !rest.contains('.') {
             return Err("wildcard domain must have at least two labels after *.");

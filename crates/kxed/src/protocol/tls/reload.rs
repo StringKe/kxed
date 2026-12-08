@@ -199,12 +199,30 @@ pub(super) fn acceptors(settings: &TlsSettings, http2: bool) -> Result<TlsAccept
 
     #[cfg(feature = "tls-acme")]
     let acme_runner = settings.acme.as_ref().map(|acme| {
+        let dns = acme.dns.as_ref().map(|dns| super::acme_dns::Dns01Config {
+            provider: if dns.provider.is_cloudflare() {
+                super::acme_dns::DnsProvider::Cloudflare
+            } else {
+                super::acme_dns::DnsProvider::Webhook
+            },
+            api_token: dns.api_token.clone(),
+            zone_id: dns.zone_id.clone(),
+            api_base_url: dns.api_base_url.clone(),
+            webhook_url: dns.webhook_url.clone(),
+            propagation_wait: dns.propagation_wait,
+        });
         let config = super::acme::AcmeConfig {
             domains: acme.domains.clone(),
             email: acme.email.clone(),
             directory: acme.directory.clone(),
             cache_dir: acme.cache_dir.clone(),
             renew_before: acme.renew_before,
+            challenge: if acme.challenge.is_dns01() {
+                super::acme::AcmeChallengeMode::Dns01
+            } else {
+                super::acme::AcmeChallengeMode::Http01
+            },
+            dns,
         };
         let cached = super::acme_cache::load_cached_cert(
             &config.cache_dir,

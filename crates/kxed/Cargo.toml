@@ -30,7 +30,7 @@ testing = [
 ]
 fuzz = []
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
-tls-acme = ["tls", "dep:instant-acme", "dep:rcgen"]
+tls-acme = ["tls", "dep:instant-acme", "dep:rcgen", "dep:reqwest", "reqwest/rustls"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
 http2 = ["hyper/http2", "hyper-util/http2"]
 grpc = ["http2", "dep:tonic", "tonic/router"]

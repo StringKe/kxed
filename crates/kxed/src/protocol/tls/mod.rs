@@ -4,6 +4,10 @@
 mod acme;
 #[cfg(feature = "tls-acme")]
 mod acme_cache;
+#[cfg(feature = "tls-acme")]
+mod acme_dns;
+#[cfg(all(test, feature = "tls-acme"))]
+mod acme_dns_tests;
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod handshake;
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
