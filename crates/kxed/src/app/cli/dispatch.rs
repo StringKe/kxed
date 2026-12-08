@@ -198,9 +198,13 @@ pub(super) async fn run(
     };
     // 参数先于确认校验：写错的命令行以 64 结束，不会先让运维对一条跑不了的命令答 y。
     let command = (registration.parse)(&parsed).map_err(|error| usage_error(error.to_string()))?;
-    let confirming = registration.destructive && !force;
+    let dry_run = is_dry_run(entry, &parsed);
+    let confirming = registration.destructive && !force && !dry_run;
     if confirming {
         require_terminal(console, &name)?;
+    }
+    if dry_run {
+        console.dry_run_notice();
     }
     let loader = app.loader();
     let prompted = name.clone();
@@ -238,6 +242,16 @@ pub(super) async fn run(
         }
         _ => app.run_booted(&name, body).await,
     }
+}
+
+/// 演练参数无副作用：自动跳过破坏性确认与 `--force` 要求。
+fn is_dry_run(entry: Entry, parsed: &ParsedArgs) -> bool {
+    parsed.has_flag("dry-run")
+        || parsed.has_flag("dry_run")
+        || entry
+            .args()
+            .iter()
+            .any(|spec| spec.long == Some("dry-run") && parsed.has_flag(spec.name))
 }
 
 async fn catch<T>(

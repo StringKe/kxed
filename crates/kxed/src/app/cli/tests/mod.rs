@@ -5,6 +5,7 @@ use kxed_core::command::{Cell, Output, Record, Table};
 use std::ffi::OsString;
 
 mod check;
+mod render;
 
 fn scan(args: &[&str]) -> Scanned {
     let argv: Vec<OsString> = std::iter::once("app")

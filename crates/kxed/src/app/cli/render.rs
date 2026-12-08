@@ -1,8 +1,10 @@
+#[path = "style.rs"]
+pub(super) mod style;
+
 use super::exit;
 use super::globals::ColorMode;
-use super::text::{cell, grid, printable, printable_value};
+use super::text::{cell, printable, printable_value};
 use crate::AppErr;
-use anstyle::{AnsiColor, Style};
 use kxed_core::command::{CommandExit, Output, Record, Table};
 #[cfg(any(test, feature = "testing"))]
 use parking_lot::Mutex;
@@ -11,13 +13,8 @@ use std::io::{IsTerminal, Write};
 #[cfg(any(test, feature = "testing"))]
 use std::sync::Arc;
 
-const HEADING: Style = Style::new().bold();
-const ERROR: Style = Style::new()
-    .bold()
-    .fg_color(Some(anstyle::Color::Ansi(AnsiColor::Red)));
-
 /// 命令进程的 stdout 与 stderr：stdout 只放结果，错误、提示与日志都写 stderr。
-/// 进程里接真实终端，`App::call` 换成内存缓冲；表格单元格不着色，只给表头与错误前缀着色。
+/// 进程里接真实终端，`App::call` 换成内存缓冲；着色仅在终端或 `--color always` 时启用。
 pub(crate) struct Console {
     out: Box<dyn Write + Send>,
     err: Box<dyn Write + Send>,
@@ -175,7 +172,8 @@ impl Console {
             let text = styled(&rendered, self.err_ansi);
             let _ = write!(self.err, "{text}");
             if let Some(note) = note {
-                let _ = writeln!(self.err, "\nnote: {note}");
+                let prefix = style::paint(style::NOTE, "note:", self.err_ansi);
+                let _ = writeln!(self.err, "\n{prefix} {note}");
             }
         }
         exit::USAGE
@@ -236,7 +234,7 @@ impl Console {
         if error.command_exit() == Some(CommandExit::Cancelled) {
             let _ = writeln!(self.err, "{message}");
         } else {
-            let prefix = paint(ERROR, "error:", self.err_ansi);
+            let prefix = style::paint(style::ERROR, "error:", self.err_ansi);
             let _ = writeln!(self.err, "{prefix} {message}");
         }
         if let Some(note) = note {
@@ -248,7 +246,16 @@ impl Console {
     /// 结果之外的一行说明，写 stderr；`--json` 下不写，脚本从结果文档里读结构化字段。
     pub(super) fn note(&mut self, note: &str) {
         if !self.json {
-            let _ = writeln!(self.err, "note: {}", printable(note));
+            let prefix = style::paint(style::NOTE, "note:", self.err_ansi);
+            let _ = writeln!(self.err, "{prefix} {}", printable(note));
+        }
+    }
+
+    /// 演练模式下在着色终端提示不会写入变更；管道与 `--json` 下静默。
+    pub(super) fn dry_run_notice(&mut self) {
+        if !self.json && self.err_ansi {
+            let badge = style::dry_run_badge(true);
+            let _ = writeln!(self.err, "{badge} no changes will be applied");
         }
     }
 
@@ -267,37 +274,40 @@ impl Console {
 
     fn table(&mut self, table: &Table) {
         if table.rows().is_empty() {
-            let _ = writeln!(self.out, "{}", table.empty_message());
+            let empty = style::paint(style::RULE, table.empty_message(), self.out_ansi);
+            let _ = writeln!(self.out, "{empty}");
         } else {
-            let header = table.columns().iter().map(|column| column.to_uppercase());
-            let rows = table
+            let header: Vec<String> = table
+                .columns()
+                .iter()
+                .map(|column| column.to_uppercase())
+                .collect();
+            let rows: Vec<Vec<String>> = table
                 .rows()
                 .iter()
-                .map(|row| row.iter().map(|value| cell(&value.text())).collect());
-            let text = grid(Some(header.collect()), rows.collect());
-            let mut lines = text.lines();
-            if let Some(header) = lines.next() {
-                let _ = writeln!(self.out, "{}", paint(HEADING, header, self.out_ansi));
-            }
-            for line in lines {
-                let _ = writeln!(self.out, "{line}");
-            }
+                .map(|row| row.iter().map(|value| cell(&value.text())).collect())
+                .collect();
+            let text = style::format_table(header, rows, self.out_ansi);
+            let _ = writeln!(self.out, "{text}");
         }
         if let Some(next) = table.next() {
-            let _ = writeln!(self.out, "next: {}", cell(next));
+            let label = style::paint(style::RECORD_KEY, "next:", self.out_ansi);
+            let _ = writeln!(self.out, "{label} {}", cell(next));
         }
         for (key, value) in table.fields() {
-            let _ = writeln!(self.out, "{key}: {}", cell(&value.text()));
+            let label = style::paint(style::RECORD_KEY, &format!("{key}:"), self.out_ansi);
+            let value = style::paint_value(&cell(&value.text()), self.out_ansi);
+            let _ = writeln!(self.out, "{label} {value}");
         }
     }
 
     fn record(&mut self, record: &Record) {
-        let rows = record
+        let rows: Vec<Vec<String>> = record
             .fields()
             .iter()
             .map(|(key, value)| vec![(*key).to_owned(), cell(&value.text())])
             .collect();
-        let text = grid(None, rows);
+        let text = style::format_record(rows, self.out_ansi);
         if !text.is_empty() {
             let _ = writeln!(self.out, "{text}");
         }
@@ -309,13 +319,5 @@ fn styled(text: &clap::builder::StyledStr, ansi: bool) -> String {
         text.ansi().to_string()
     } else {
         text.to_string()
-    }
-}
-
-fn paint(style: Style, text: &str, ansi: bool) -> String {
-    if ansi {
-        format!("{style}{text}{style:#}")
-    } else {
-        text.to_owned()
     }
 }

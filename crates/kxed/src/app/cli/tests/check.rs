@@ -84,11 +84,20 @@ async fn dropped(
     console: (Console, super::super::render::Captured),
     force: bool,
 ) -> Attempt {
+    dropped_with(registration, console, ParsedArgs::new(), force).await
+}
+
+async fn dropped_with(
+    registration: &'static CommandRegistration,
+    console: (Console, super::super::render::Captured),
+    parsed: ParsedArgs,
+    force: bool,
+) -> Attempt {
     let (mut console, captured) = console;
     let (checked, ran) = (CHECKED.load(Ordering::SeqCst), RAN.load(Ordering::SeqCst));
     let invocation = Invocation {
         entry: Entry::Registration(registration),
-        parsed: ParsedArgs::new(),
+        parsed,
         globals: Globals::default(),
         force,
         line: registration.path.join(" "),
@@ -163,5 +172,15 @@ async fn check_runs_before_the_prompt_and_the_prompt_before_the_command() {
         let error = refused.outcome.expect_err("--force is required");
         assert_eq!(exit::code_of(&error), exit::USAGE, "{name}");
         assert_eq!((refused.checked, refused.ran), (0, 0), "{name}");
+
+        // 传入 --dry-run 时无副作用：即使无终端且未带 --force 也跳过确认直接运行。
+        for flag in ["dry-run", "dry_run"] {
+            let mut parsed = ParsedArgs::new();
+            parsed.set_flag(flag);
+            let dry = dropped_with(registration, Console::buffered(), parsed, false).await;
+            assert!(dry.outcome.is_ok(), "{name} ({flag})");
+            assert_eq!(dry.prompt, "", "{name} ({flag}): dry-run does not ask");
+            assert_eq!((dry.checked, dry.ran), (1, 1), "{name} ({flag})");
+        }
     }
 }
