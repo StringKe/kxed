@@ -28,6 +28,8 @@ const OPERATIONS_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(super) struct BoundSockets {
     pub(super) http_listener: TcpListener,
+    pub(super) http_port: u16,
+    pub(super) http_redirect_listener: Option<(TcpListener, SocketAddr)>,
     pub(super) ws_listener: Option<(TcpListener, SocketAddr)>,
     pub(super) tcp: Vec<BoundTcp>,
     pub(super) udp: Vec<BoundUdp>,
@@ -62,6 +64,8 @@ impl TransportPlugin {
         } = pending;
         let BoundSockets {
             http_listener,
+            http_port,
+            http_redirect_listener,
             ws_listener,
             tcp,
             udp,
@@ -123,6 +127,30 @@ impl TransportPlugin {
             public_kind,
             public_options,
         );
+        if let Some((redirect_listener, _)) = http_redirect_listener {
+            #[cfg(any(feature = "tls", feature = "tls-ring"))]
+            {
+                let router = bound_operations(crate::protocol::tls::redirect_router(
+                    http_port,
+                    tls.challenge_store(),
+                ));
+                let router = track_http_requests(
+                    router,
+                    runtime.clone(),
+                    self.grpc.clone(),
+                    HttpListener::Business,
+                );
+                spawn_http(
+                    &runtime,
+                    redirect_listener,
+                    router,
+                    HttpListener::Business,
+                    ServeOptions::default(),
+                );
+            }
+            #[cfg(not(any(feature = "tls", feature = "tls-ring")))]
+            let _ = (redirect_listener, http_port);
+        }
         if let Some((mgmt_listener, _)) = management_listener {
             let operations = super::super::node_stat::router(&runtime)?;
             let operations =

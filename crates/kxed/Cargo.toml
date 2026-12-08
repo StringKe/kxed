@@ -30,6 +30,7 @@ testing = [
 ]
 fuzz = []
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
+tls-acme = ["tls", "dep:instant-acme", "dep:rcgen"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
 http2 = ["hyper/http2", "hyper-util/http2"]
 grpc = ["http2", "dep:tonic", "tonic/router"]
@@ -170,6 +171,7 @@ kxed-duration = { workspace = true, default-features = true }
 kxed-utils.workspace = true
 hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["service", "tokio", "client-legacy", "http1"] }
+instant-acme = { workspace = true, features = ["aws-lc-rs", "hyper-rustls", "rcgen"], optional = true }
 ipnet = { workspace = true, default-features = true }
 matchit = { workspace = true, default-features = true }
 metrics = { workspace = true, default-features = true }
@@ -182,6 +184,7 @@ opentelemetry-proto = { version = "0.33", default-features = false, features = [
 parking_lot = { workspace = true, default-features = true }
 postcard.workspace = true
 prost = { workspace = true, optional = true }
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"], optional = true }
 reqwest = { workspace = true, optional = true }
 rustls = { workspace = true, features = ["std", "tls12", "logging"], optional = true }
 sea-orm = { workspace = true, optional = true }

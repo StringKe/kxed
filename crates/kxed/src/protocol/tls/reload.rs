@@ -1,144 +1,173 @@
-use super::{
-    record_handshake, record_handshake_failure, record_not_after, record_reload, TlsAcceptors,
-};
+use super::handshake::{load_client_verifier, provider, TlsHandshake};
+use super::redirect::AcmeChallengeStore;
+use super::sni::SniReloadingResolver;
+use super::{record_not_after, record_reload, TlsAcceptors};
 use crate::plugin::{PluginResult, PluginStopToken};
-use crate::runtime::{TlsKeyExchangePolicy, TlsSettings};
-use arc_swap::ArcSwap;
+use crate::runtime::TlsSettings;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncWrite};
-use tokio_rustls::server::TlsStream;
 use tokio_rustls::TlsAcceptor;
 
-/// 同一个 listener 的握手入口；握手在连接 task 里做，accept 循环不被慢握手阻塞。
 #[derive(Clone)]
-pub(crate) struct TlsHandshake {
-    acceptor: TlsAcceptor,
-    timeout: Duration,
-    listener: &'static str,
+struct WatchedCert {
+    domains: Vec<String>,
+    cert_path: PathBuf,
+    key_path: PathBuf,
+    cert_key_name: String,
+    key_key_name: String,
 }
 
-impl TlsHandshake {
-    pub(crate) fn timeout(&self) -> Duration {
-        self.timeout
-    }
-
-    /// 握手成功计入 `kxed_tls_handshakes_total{protocol,version,key_exchange}`，失败或超时计入 `kxed_tls_handshake_failure_total{protocol}`，调用方随即关闭连接。
-    pub(crate) async fn accept<IO>(&self, io: IO, timeout: Duration) -> Option<TlsStream<IO>>
-    where
-        IO: AsyncRead + AsyncWrite + Unpin,
-    {
-        match tokio::time::timeout(timeout, self.acceptor.accept(io)).await {
-            Ok(Ok(stream)) => {
-                let (_, connection) = stream.get_ref();
-                let version = match connection.protocol_version() {
-                    Some(rustls::ProtocolVersion::TLSv1_3) => "1.3",
-                    Some(rustls::ProtocolVersion::TLSv1_2) => "1.2",
-                    _ => "unknown",
-                };
-                let key_exchange = match connection.negotiated_key_exchange_group() {
-                    Some(group) if is_hybrid_pq(group.name()) => "hybrid_pq",
-                    _ => "classic",
-                };
-                record_handshake(self.listener, version, key_exchange);
-                Some(stream)
-            }
-            Ok(Err(error)) => {
-                tracing::debug!(category = "io", protocol = self.listener, lifecycle = "tls", error = %error, "TLS handshake failed");
-                record_handshake_failure(self.listener);
-                None
-            }
-            Err(_) => {
-                tracing::debug!(
-                    category = "io",
-                    protocol = self.listener,
-                    lifecycle = "tls",
-                    "TLS handshake timed out"
-                );
-                record_handshake_failure(self.listener);
-                None
-            }
-        }
-    }
-}
-
-pub(crate) fn negotiated_h2<IO>(stream: &TlsStream<IO>) -> bool {
-    stream.get_ref().1.alpn_protocol() == Some(b"h2")
-}
-
-#[derive(Debug)]
-struct ReloadingResolver {
-    current: ArcSwap<CertifiedKey>,
-}
-
-impl ResolvesServerCert for ReloadingResolver {
-    fn resolve(&self, _hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
-        Some(self.current.load_full())
-    }
+#[derive(PartialEq, Eq)]
+struct DiskSnapshot {
+    default: Option<(Vec<u8>, Vec<u8>)>,
+    entries: Vec<(Vec<u8>, Vec<u8>)>,
 }
 
 pub(super) struct Reloader {
-    settings: TlsSettings,
+    reload_interval: Duration,
+    default_pair: Option<(PathBuf, PathBuf)>,
+    watched: Vec<WatchedCert>,
     provider: Arc<CryptoProvider>,
-    resolver: Arc<ReloadingResolver>,
-    last: (Vec<u8>, Vec<u8>),
+    resolver: Arc<SniReloadingResolver>,
+    last: DiskSnapshot,
 }
 
 impl Reloader {
     /// k8s Secret 卷是 `..data` 符号链接的原子替换，按内容轮询比文件事件更可靠。
-    /// 新文件解析失败或密钥不匹配时继续使用在役证书，只计数并告警。
+    /// 任意新文件解析失败或密钥不匹配时继续使用在役证书，只计数并告警。
     pub(super) async fn run(mut self, stop: PluginStopToken) -> PluginResult {
         loop {
             tokio::select! {
                 biased;
                 () = stop.cancelled() => return Ok(()),
-                () = tokio::time::sleep(self.settings.reload_interval) => {}
+                () = tokio::time::sleep(self.reload_interval) => {}
             }
             self.poll().await;
         }
     }
 
     async fn poll(&mut self) {
-        let cert_path = self.settings.cert_path.clone();
-        let key_path = self.settings.key_path.clone();
-        let read = tokio::task::spawn_blocking(move || {
-            let cert = std::fs::read(&cert_path)?;
-            let key = std::fs::read(&key_path)?;
-            Ok::<_, std::io::Error>((cert, key))
-        })
-        .await;
-        let files = match read {
-            Ok(Ok(files)) => files,
-            Ok(Err(error)) => {
-                return reload_failed(&format!(
-                    "certificate files cannot be read: {}",
-                    error.kind()
-                ))
-            }
+        let default_pair = self.default_pair.clone();
+        let watched = self.watched.clone();
+        let read =
+            tokio::task::spawn_blocking(move || read_disk_snapshot(default_pair, &watched)).await;
+        let snapshot = match read {
+            Ok(Ok(snapshot)) => snapshot,
+            Ok(Err(error)) => return reload_failed(&error),
             Err(error) => {
                 return reload_failed(&format!("certificate reader task failed: {error}"))
             }
         };
-        if files == self.last {
+        if snapshot == self.last {
             record_reload("unchanged");
             return;
         }
-        match certified_key(&self.settings, &files, &self.provider) {
-            Ok(key) => {
-                self.resolver.current.store(Arc::new(key));
-                self.last = files;
+        match parse_disk_snapshot(&self.default_pair, &self.watched, &snapshot, &self.provider) {
+            Ok((default_key, entries, min_not_after)) => {
+                self.resolver.update_disk(default_key, entries);
+                if let Some(not_after) = min_not_after {
+                    record_not_after(not_after);
+                }
+                self.last = snapshot;
                 record_reload("ok");
-                tracing::info!(target: "kxed::runtime", category = "tls", "TLS certificate reloaded");
+                tracing::info!(target: "kxed::runtime", category = "tls", "TLS certificates reloaded");
             }
             Err(error) => reload_failed(&error),
         }
     }
+}
+
+fn read_disk_snapshot(
+    default_pair: Option<(PathBuf, PathBuf)>,
+    watched: &[WatchedCert],
+) -> Result<DiskSnapshot, String> {
+    let default = match default_pair {
+        Some((cert_path, key_path)) => Some((
+            read_file_err(&cert_path, "cert_path")?,
+            read_file_err(&key_path, "key_path")?,
+        )),
+        None => None,
+    };
+    let mut entries = Vec::with_capacity(watched.len());
+    for entry in watched {
+        entries.push((
+            read_file_err(&entry.cert_path, &entry.cert_key_name)?,
+            read_file_err(&entry.key_path, &entry.key_key_name)?,
+        ));
+    }
+    Ok(DiskSnapshot { default, entries })
+}
+
+fn read_file_err(path: &Path, key: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(path).map_err(|error| {
+        format!(
+            "server.tls.{key} {} cannot be read: {}",
+            path.display(),
+            error.kind()
+        )
+    })
+}
+
+type ParsedDiskCerts = (
+    Option<Arc<CertifiedKey>>,
+    Vec<(Vec<String>, Arc<CertifiedKey>)>,
+    Option<i64>,
+);
+
+fn parse_disk_snapshot(
+    default_pair: &Option<(PathBuf, PathBuf)>,
+    watched: &[WatchedCert],
+    snapshot: &DiskSnapshot,
+    provider: &CryptoProvider,
+) -> Result<ParsedDiskCerts, String> {
+    let mut min_not_after: Option<i64> = None;
+    let default_key = match (default_pair, &snapshot.default) {
+        (Some((cert_path, key_path)), Some((cert, key))) => {
+            let (certified, not_after) = parse_certified_key(
+                cert,
+                key,
+                &format!("server.tls.cert_path {}", cert_path.display()),
+                &format!("server.tls.key_path {}", key_path.display()),
+                provider,
+            )?;
+            update_min_expiry(&mut min_not_after, not_after);
+            Some(Arc::new(certified))
+        }
+        _ => None,
+    };
+    let mut parsed_entries = Vec::with_capacity(watched.len());
+    for (entry, (cert, key)) in watched.iter().zip(&snapshot.entries) {
+        let (certified, not_after) = parse_certified_key(
+            cert,
+            key,
+            &format!(
+                "server.tls.{} {}",
+                entry.cert_key_name,
+                entry.cert_path.display()
+            ),
+            &format!(
+                "server.tls.{} {}",
+                entry.key_key_name,
+                entry.key_path.display()
+            ),
+            provider,
+        )?;
+        update_min_expiry(&mut min_not_after, not_after);
+        parsed_entries.push((entry.domains.clone(), Arc::new(certified)));
+    }
+    Ok((default_key, parsed_entries, min_not_after))
+}
+
+fn update_min_expiry(target: &mut Option<i64>, candidate: i64) {
+    *target = Some(match *target {
+        Some(existing) => existing.min(candidate),
+        None => candidate,
+    });
 }
 
 fn reload_failed(error: &str) {
@@ -148,34 +177,81 @@ fn reload_failed(error: &str) {
 
 pub(super) fn acceptors(settings: &TlsSettings, http2: bool) -> Result<TlsAcceptors, String> {
     let provider = Arc::new(provider(settings.key_exchange_policy)?);
-    let read = |path: &PathBuf, key: &str| {
-        std::fs::read(path).map_err(|error| {
-            format!(
-                "server.tls.{key} {} cannot be read: {}",
-                path.display(),
-                error.kind()
-            )
+    let default_pair = settings.default_cert_pair();
+    let watched: Vec<WatchedCert> = settings
+        .certs
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| WatchedCert {
+            domains: entry.domains.clone(),
+            cert_path: entry.cert_path.clone(),
+            key_path: entry.key_path.clone(),
+            cert_key_name: format!("certs[{index}].cert_path"),
+            key_key_name: format!("certs[{index}].key_path"),
         })
-    };
-    let files = (
-        read(&settings.cert_path, "cert_path")?,
-        read(&settings.key_path, "key_path")?,
-    );
-    let key = certified_key(settings, &files, &provider)?;
-    let resolver = Arc::new(ReloadingResolver {
-        current: ArcSwap::from_pointee(key),
+        .collect();
+    let snapshot = read_disk_snapshot(default_pair.clone(), &watched)?;
+    #[cfg_attr(not(feature = "tls-acme"), allow(unused_mut))]
+    let (default_key, entries, mut min_not_after) =
+        parse_disk_snapshot(&default_pair, &watched, &snapshot, &provider)?;
+    let resolver = Arc::new(SniReloadingResolver::new(default_key, entries));
+    let challenges = AcmeChallengeStore::default();
+
+    #[cfg(feature = "tls-acme")]
+    let acme_runner = settings.acme.as_ref().map(|acme| {
+        let config = super::acme::AcmeConfig {
+            domains: acme.domains.clone(),
+            email: acme.email.clone(),
+            directory: acme.directory.clone(),
+            cache_dir: acme.cache_dir.clone(),
+            renew_before: acme.renew_before,
+        };
+        let cached = super::acme_cache::load_cached_cert(
+            &config.cache_dir,
+            &config.domains,
+            config.renew_before,
+            &provider,
+        );
+        if let Some(ref cert) = cached {
+            resolver.update_acme(config.domains.clone(), Arc::new(cert.key.clone()));
+            update_min_expiry(&mut min_not_after, cert.not_after);
+        }
+        super::acme::AcmeRunner::new(
+            config,
+            provider.clone(),
+            resolver.clone(),
+            challenges.clone(),
+            cached.as_ref(),
+        )
     });
+
+    if let Some(not_after) = min_not_after {
+        record_not_after(not_after);
+    }
+
+    let client_verifier = settings
+        .client_ca_path
+        .as_deref()
+        .map(|path| load_client_verifier(path, provider.clone()))
+        .transpose()?;
+
     let handshake = |alpn: &[&[u8]], listener: &'static str| -> Result<TlsHandshake, String> {
         let versions: &[&rustls::SupportedProtocolVersion] = if settings.tls13_only() {
             &[&rustls::version::TLS13]
         } else {
             &[&rustls::version::TLS13, &rustls::version::TLS12]
         };
-        let mut config = rustls::ServerConfig::builder_with_provider(provider.clone())
+        let builder = rustls::ServerConfig::builder_with_provider(provider.clone())
             .with_protocol_versions(versions)
-            .map_err(|error| format!("server.tls cannot be configured: {error}"))?
-            .with_no_client_auth()
-            .with_cert_resolver(resolver.clone());
+            .map_err(|error| format!("server.tls cannot be configured: {error}"))?;
+        let mut config = match &client_verifier {
+            Some(verifier) => builder
+                .with_client_cert_verifier(verifier.clone())
+                .with_cert_resolver(resolver.clone()),
+            None => builder
+                .with_no_client_auth()
+                .with_cert_resolver(resolver.clone()),
+        };
         config.alpn_protocols = alpn.iter().map(|protocol| protocol.to_vec()).collect();
         Ok(TlsHandshake {
             acceptor: TlsAcceptor::from(Arc::new(config)),
@@ -189,6 +265,7 @@ pub(super) fn acceptors(settings: &TlsSettings, http2: bool) -> Result<TlsAccept
         &[b"http/1.1"]
     };
     let listeners = settings.listeners;
+    let has_disk_certs = default_pair.is_some() || !watched.is_empty();
     Ok(TlsAcceptors {
         http: listeners
             .http
@@ -199,81 +276,40 @@ pub(super) fn acceptors(settings: &TlsSettings, http2: bool) -> Result<TlsAccept
             .then(|| handshake(&[b"http/1.1"], "websocket"))
             .transpose()?,
         tcp: listeners.tcp.then(|| handshake(&[], "tcp")).transpose()?,
-        reloader: Some(Reloader {
-            settings: settings.clone(),
+        reloader: has_disk_certs.then_some(Reloader {
+            reload_interval: settings.reload_interval,
+            default_pair,
+            watched,
             provider,
             resolver,
-            last: files,
+            last: snapshot,
         }),
+        challenges,
+        #[cfg(feature = "tls-acme")]
+        acme: acme_runner,
     })
 }
 
 /// 错误只给出键名与路径：PEM 内容与解析细节可能含私钥材料。
-fn certified_key(
-    settings: &TlsSettings,
-    (cert, key): &(Vec<u8>, Vec<u8>),
+pub(super) fn parse_certified_key(
+    cert: &[u8],
+    key: &[u8],
+    cert_label: &str,
+    key_label: &str,
     provider: &CryptoProvider,
-) -> Result<CertifiedKey, String> {
-    let cert_path = settings.cert_path.display();
-    let key_path = settings.key_path.display();
+) -> Result<(CertifiedKey, i64), String> {
     let chain = CertificateDer::pem_slice_iter(cert)
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| format!("server.tls.cert_path {cert_path} is not a PEM certificate chain"))?;
+        .map_err(|_| format!("{cert_label} is not a PEM certificate chain"))?;
     let Some(leaf) = chain.first() else {
-        return Err(format!(
-            "server.tls.cert_path {cert_path} contains no certificate"
-        ));
+        return Err(format!("{cert_label} contains no certificate"));
     };
     let not_after = x509_parser::parse_x509_certificate(leaf)
         .map(|(_, parsed)| parsed.validity().not_after.timestamp())
-        .map_err(|_| {
-            format!("server.tls.cert_path {cert_path} is not a valid X.509 certificate")
-        })?;
+        .map_err(|_| format!("{cert_label} is not a valid X.509 certificate"))?;
     let private = PrivateKeyDer::from_pem_slice(key)
-        .map_err(|_| format!("server.tls.key_path {key_path} is not a PEM private key"))?;
+        .map_err(|_| format!("{key_label} is not a PEM private key"))?;
     let certified = CertifiedKey::from_der(chain, private, provider)
-        .map_err(|_| format!("server.tls.key_path {key_path} does not match the certificate in server.tls.cert_path {cert_path}"))?;
-    record_not_after(not_after);
-    Ok(certified)
-}
-
-fn is_hybrid_pq(group: rustls::NamedGroup) -> bool {
-    matches!(
-        group,
-        rustls::NamedGroup::X25519MLKEM768 | rustls::NamedGroup::secp256r1MLKEM768
-    )
-}
-
-/// 同时编入两个 provider 时固定用 aws-lc-rs，不依赖进程级默认 provider。
-/// 按 `key_exchange_policy` 显式排列或筛选密钥交换组。
-#[cfg(feature = "tls")]
-fn provider(policy: TlsKeyExchangePolicy) -> Result<CryptoProvider, String> {
-    use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
-    let mut provider = default_provider();
-    provider.kx_groups = match policy {
-        TlsKeyExchangePolicy::HybridPreferred => vec![
-            kx_group::X25519MLKEM768,
-            kx_group::X25519,
-            kx_group::SECP256R1,
-            kx_group::SECP384R1,
-        ],
-        TlsKeyExchangePolicy::HybridOnly => {
-            vec![kx_group::X25519MLKEM768, kx_group::SECP256R1MLKEM768]
-        }
-        TlsKeyExchangePolicy::Classic => {
-            vec![kx_group::X25519, kx_group::SECP256R1, kx_group::SECP384R1]
-        }
-    };
-    Ok(provider)
-}
-
-#[cfg(all(feature = "tls-ring", not(feature = "tls")))]
-fn provider(policy: TlsKeyExchangePolicy) -> Result<CryptoProvider, String> {
-    if policy == TlsKeyExchangePolicy::HybridOnly {
-        return Err(
-            "server.tls.key_exchange_policy \"hybrid_only\" requires kxed built with feature tls (aws-lc-rs)"
-                .into(),
-        );
-    }
-    Ok(rustls::crypto::ring::default_provider())
+        .map_err(|_| format!("{key_label} does not match the certificate in {cert_label}"))?;
+    Ok((certified, not_after))
 }

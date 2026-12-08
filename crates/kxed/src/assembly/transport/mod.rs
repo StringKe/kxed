@@ -31,6 +31,7 @@ const GRPC_CANCEL_RESERVE: std::time::Duration = std::time::Duration::from_milli
 #[derive(Clone)]
 pub(crate) struct TransportState {
     pub(crate) http: SocketAddr,
+    pub(crate) http_redirect: Option<SocketAddr>,
     pub(crate) ws: Option<SocketAddr>,
     pub(crate) tcp: BTreeMap<String, SocketAddr>,
     pub(crate) udp: BTreeMap<String, SocketAddr>,
@@ -222,6 +223,9 @@ impl Plugin for TransportPlugin {
         if let Some(reload) = pending.tls.take_reload_task(ctx.stop_token()) {
             ctx.spawn("tls-reload", reload)?;
         }
+        if let Some(acme) = pending.tls.take_acme_task(ctx.stop_token()) {
+            ctx.spawn("tls-acme", acme)?;
+        }
         let pipeline = ctx.seal_http_pipeline()?;
         self.spawn_servers(pending, pipeline)?;
         if !transport_tasks_healthy(&runtime) {
@@ -230,11 +234,7 @@ impl Plugin for TransportPlugin {
         ctx.spawn("supervisor", supervise(runtime.clone(), ctx.stop_token()))?;
         runtime.ready.store(true, Ordering::SeqCst);
         exposure::log_exposure(&self.exposure());
-        let http_tls = self
-            .serve
-            .tls
-            .as_ref()
-            .is_some_and(|tls| tls.listeners.http);
+        let http_tls = self.serve.tls.as_ref().is_some_and(|t| t.listeners.http);
         if let Some(addresses) = &self.addresses {
             startup_log::log_ready(&runtime, addresses, http_tls);
         }

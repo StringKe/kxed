@@ -23,6 +23,15 @@ impl TransportPlugin {
             http: app.http_addr.unwrap_or(server.http),
             websocket: separate_ws(app, &config.repository, server.websocket, public),
             management: app.management_addr.or(server.management),
+            http_redirect: public
+                .then(|| {
+                    server
+                        .serve
+                        .tls
+                        .as_ref()
+                        .and_then(|tls| tls.http_redirect_bind)
+                })
+                .flatten(),
             tcp: public.then_some((&app.tcp, &server.tcp)),
             udp: public.then_some((&app.udp, &server.udp)),
         }
@@ -48,6 +57,7 @@ pub(super) struct ListenerPlan<'a> {
     pub(super) http: SocketAddr,
     pub(super) websocket: Option<SocketAddr>,
     pub(super) management: Option<SocketAddr>,
+    pub(super) http_redirect: Option<SocketAddr>,
     pub(super) tcp: Option<(&'a Listeners<TcpService>, &'a ListenerBinds)>,
     pub(super) udp: Option<(&'a Listeners<UdpService>, &'a ListenerBinds)>,
 }
@@ -106,6 +116,10 @@ impl ListenerPlan<'_> {
             self.management
                 .map(|addr| tcp("server.management.bind", addr)),
         );
+        planned.extend(
+            self.http_redirect
+                .map(|addr| tcp("server.tls.http_redirect_bind", addr)),
+        );
         planned
     }
 }
@@ -145,6 +159,7 @@ mod tests {
             http: addr(http),
             websocket: None,
             management: management.map(addr),
+            http_redirect: None,
             tcp: None,
             udp: None,
         }

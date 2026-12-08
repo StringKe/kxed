@@ -146,6 +146,7 @@ macro_rules! features {
 features!(
     "testing",
     "tls",
+    "tls-acme",
     "tls-ring",
     "http2",
     "grpc",

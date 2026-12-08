@@ -712,7 +712,16 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | Config key | 默认值或合同 |
 |---|---|
 | `server.tls.enabled` | `false` |
-| `server.tls.cert_path`、`server.tls.key_path` | `enabled = true` 时必填；PEM 格式证书链（首张为叶子证书）与私钥路径 |
+| `server.tls.cert_path`、`server.tls.key_path` | `enabled = true` 且未开启 `acme.enabled` 时必填；PEM 格式默认兜底证书链（首张为叶子证书）与私钥路径 |
+| `server.tls.certs` | `[]`；多域名 SNI 证书列表，每项包含 `domains`（精确域名或单层泛域名 `*.example.com`）、`cert_path` 与 `key_path`，按「精确 -> 泛域名 -> 默认证书」选证并随 `reload_interval` 热重载 |
+| `server.tls.client_ca_path` | `null`；可选 mTLS 客户端根 CA 证书束（PEM），配置后对 HTTP/WebSocket/TCP TLS 监听启用客户端证书双向认证（适用于外置 WAF/CDN 如 Cloudflare Authenticated Origin Pulls 回源，运维端口始终明文） |
+| `server.tls.http_redirect_bind` | `null`（如 `"0.0.0.0:80"`）；仅在 `enabled = true` 时生效，启动伴生明文 HTTP 监听：优先应答 `GET /.well-known/acme-challenge/<token>`，其余 `GET`/`HEAD` 严格校验 `Host` 后返回 `308` 跳转 HTTPS，非 `GET`/`HEAD` 返回 `400` |
+| `server.tls.acme.enabled` | `false`；需同时开启 `tls-acme` feature，启用内置 ACME（HTTP-01）自动签发与续期，允许省略手动 `cert_path`/`key_path` |
+| `server.tls.acme.domains` | `[]`；`acme.enabled = true` 时必填，待自动签发证书的精确域名列表（HTTP-01 不支持泛域名） |
+| `server.tls.acme.email` | `null`；可选 ACME 账户联系邮箱 |
+| `server.tls.acme.directory` | `"letsencrypt"`，可选 `"letsencrypt-staging"`、`"zerossl"` 或自定义 `http(s)://` ACME directory URL |
+| `server.tls.acme.cache_dir` | `"acme-cache"`；持久化 ACME 账户凭证与证书缓存的目录 |
+| `server.tls.acme.renew_before` | `"30d"`，范围 `1s..=365d`；证书距到期不足该时长时触发后台续期并无损热切换 |
 | `server.tls.reload_interval` | `30s`，范围 `1s..=1h`；后台轮询证书文件变更并无损热重载的间隔 |
 | `server.tls.handshake_timeout` | `10s`，范围 `100ms..=60s`；TLS 握手超时（业务 TCP 取它与 `first_frame_timeout` 的较小值） |
 | `server.tls.min_version` | `"1.2"`，可选 `"1.3"` |

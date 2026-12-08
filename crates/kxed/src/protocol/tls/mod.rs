@@ -1,8 +1,22 @@
-//! 进程内 TLS 终止：HTTP、独立 WebSocket 与业务 TCP 共用一份可热加载的证书；management 始终明文。
+//! 进程内 TLS 终止：HTTP、独立 WebSocket 与业务 TCP 共用一份可热加载的多域名 SNI 证书解析器；management 始终明文。
 
+#[cfg(feature = "tls-acme")]
+mod acme;
+#[cfg(feature = "tls-acme")]
+mod acme_cache;
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+mod handshake;
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+mod redirect;
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 mod reload;
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+mod sni;
 pub(crate) mod tcp_io;
+#[cfg(all(test, any(feature = "tls", feature = "tls-ring")))]
+mod tests;
+#[cfg(all(test, any(feature = "tls", feature = "tls-ring")))]
+mod tests_mtls;
 
 use crate::plugin::{PluginResult, PluginStopToken};
 use crate::runtime::TlsSettings;
@@ -10,14 +24,16 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
-pub(crate) use reload::{negotiated_h2, TlsHandshake};
+pub(crate) use handshake::{negotiated_h2, TlsHandshake};
+#[cfg(any(feature = "tls", feature = "tls-ring"))]
+pub(crate) use redirect::{router as redirect_router, AcmeChallengeStore};
 
 /// feature 关闭时配置层已拒绝 `server.tls.enabled = true`，这里不可能有值。
 #[cfg(not(any(feature = "tls", feature = "tls-ring")))]
 #[derive(Clone)]
 pub(crate) enum TlsHandshake {}
 
-/// 每个 listener 一个握手入口：ALPN 按 listener 不同，证书由同一个热加载 resolver 提供。
+/// 每个 listener 一个握手入口：ALPN 按 listener 不同，证书由同一个热加载 SNI resolver 提供。
 #[derive(Default)]
 pub(crate) struct TlsAcceptors {
     pub(crate) http: Option<TlsHandshake>,
@@ -25,6 +41,10 @@ pub(crate) struct TlsAcceptors {
     pub(crate) tcp: Option<TlsHandshake>,
     #[cfg(any(feature = "tls", feature = "tls-ring"))]
     reloader: Option<reload::Reloader>,
+    #[cfg(any(feature = "tls", feature = "tls-ring"))]
+    challenges: AcmeChallengeStore,
+    #[cfg(feature = "tls-acme")]
+    acme: Option<acme::AcmeRunner>,
 }
 
 impl TlsAcceptors {
@@ -47,7 +67,7 @@ impl TlsAcceptors {
         }
     }
 
-    /// 返回轮询证书文件的任务；未启用 TLS 时为 None。
+    /// 返回轮询证书文件的任务；未启用 TLS 或无磁盘证书时为 None。
     pub(crate) fn take_reload_task(
         &mut self,
         stop: PluginStopToken,
@@ -61,6 +81,27 @@ impl TlsAcceptors {
             drop(stop);
             None::<std::future::Ready<PluginResult>>
         }
+    }
+
+    /// 返回后台 ACME 签发与自动续期任务；未启用 ACME 时为 None。
+    pub(crate) fn take_acme_task(
+        &mut self,
+        stop: PluginStopToken,
+    ) -> Option<impl std::future::Future<Output = PluginResult> + Send + 'static> {
+        #[cfg(feature = "tls-acme")]
+        {
+            self.acme.take().map(|runner| runner.run(stop))
+        }
+        #[cfg(not(feature = "tls-acme"))]
+        {
+            drop(stop);
+            None::<std::future::Ready<PluginResult>>
+        }
+    }
+
+    #[cfg(any(feature = "tls", feature = "tls-ring"))]
+    pub(crate) fn challenge_store(&self) -> AcmeChallengeStore {
+        self.challenges.clone()
     }
 }
 

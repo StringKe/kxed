@@ -69,11 +69,28 @@ impl TransportPlugin {
         )
         .map_err(PluginError::config)?;
         router.inner = mounted_router;
-        self.listener_plan(http_addr, ws_addr.filter(|_| separate_ws))
-            .check_distinct()?;
+        let http_redirect_addr = self
+            .serve
+            .tls
+            .as_ref()
+            .filter(|_| self.public_enabled)
+            .and_then(|tls| tls.http_redirect_bind);
+        self.listener_plan(
+            http_addr,
+            ws_addr.filter(|_| separate_ws),
+            http_redirect_addr,
+        )
+        .check_distinct()?;
         let (http_listener, actual_http) = http_bind(http_addr)
             .await
             .map_err(bind_failed("server.http.bind".into(), http_addr))?;
+        let http_redirect_listener = match http_redirect_addr {
+            Some(addr) => {
+                let failed = bind_failed("server.tls.http_redirect_bind".into(), addr);
+                Some(http_bind(addr).await.map_err(failed)?)
+            }
+            None => None,
+        };
         let ws_listener = if separate_ws {
             let target = ws_addr.expect("separate WebSocket address was checked");
             let failed = bind_failed("server.websocket.bind".into(), target);
@@ -92,6 +109,7 @@ impl TransportPlugin {
         };
         let addresses = TransportState {
             http: actual_http,
+            http_redirect: http_redirect_listener.as_ref().map(|(_, addr)| *addr),
             ws: ws_listener
                 .as_ref()
                 .map(|(_, addr)| *addr)
@@ -118,6 +136,8 @@ impl TransportPlugin {
                 },
                 sockets: BoundSockets {
                     http_listener,
+                    http_port: actual_http.port(),
+                    http_redirect_listener,
                     ws_listener,
                     tcp,
                     udp,
@@ -130,12 +150,18 @@ impl TransportPlugin {
         ))
     }
 
-    fn listener_plan(&self, http: SocketAddr, websocket: Option<SocketAddr>) -> ListenerPlan<'_> {
+    fn listener_plan(
+        &self,
+        http: SocketAddr,
+        websocket: Option<SocketAddr>,
+        http_redirect: Option<SocketAddr>,
+    ) -> ListenerPlan<'_> {
         let public = self.public_enabled;
         ListenerPlan {
             http,
             websocket,
             management: self.management_addr,
+            http_redirect,
             tcp: self
                 .tcp_binds
                 .as_ref()
