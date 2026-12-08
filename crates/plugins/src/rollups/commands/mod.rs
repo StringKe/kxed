@@ -1,5 +1,7 @@
 //! 增量预聚合运维命令：路径严格遵循 `docs/NAMING.md` 第 8 节 `<域> [<子对象>] <动作>` 与动作词白名单。
 
+mod dry_run;
+
 use crate::rollups::clock::UtcDay;
 use crate::rollups::{Rollups, RollupsPlugin};
 use crate::seaorm::DatabaseCapability;
@@ -59,11 +61,18 @@ impl Command for RollupsStatus {
     owners = [RollupsPlugin],
     about = "Execute one incremental rollup tick and advance the published cutoff"
 )]
-struct RollupsRun {}
+struct RollupsRun {
+    #[arg(help = "Preview rollup tick parameters without advancing the cutoff")]
+    dry_run: bool,
+}
 
 impl Command for RollupsRun {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let report = handle(ctx)?.run_tick().await?;
+        let rollups = handle(ctx)?;
+        if self.dry_run {
+            return dry_run::preview_run(&rollups).await;
+        }
+        let report = rollups.run_tick().await?;
         let record = Record::new()
             .field(
                 "published_at",
@@ -91,11 +100,17 @@ struct RollupsWorkerRun {
         help = "Maximum number of days to process in this run"
     )]
     max_days: Option<usize>,
+    #[arg(help = "Preview pending rollup worker scope without modifying storage")]
+    dry_run: bool,
 }
 
 impl Command for RollupsWorkerRun {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let report = handle(ctx)?.run_work(self.max_days).await?;
+        let rollups = handle(ctx)?;
+        if self.dry_run {
+            return dry_run::preview_worker_run(&rollups, self.max_days).await;
+        }
+        let report = rollups.run_work(self.max_days).await?;
         let record = Record::new()
             .field("processed_days", report.processed_days as u64)
             .field("written_rows", report.written_rows)
@@ -187,13 +202,19 @@ struct RollupsRefresh {
     from: String,
     #[arg(long, value_name = "YYYY-MM-DD", help = "End UTC day (inclusive)")]
     to: String,
+    #[arg(help = "Preview merged rebuild range without scheduling or clearing done days")]
+    dry_run: bool,
 }
 
 impl Command for RollupsRefresh {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let from_day: UtcDay = self.from.parse()?;
         let to_day: UtcDay = self.to.parse()?;
-        let window = handle(ctx)?
+        let rollups = handle(ctx)?;
+        if self.dry_run {
+            return dry_run::preview_refresh(&rollups, &self.name, from_day, to_day).await;
+        }
+        let window = rollups
             .schedule_rebuild(&self.name, from_day, to_day)
             .await?;
         let record = Record::new()
@@ -223,12 +244,18 @@ struct RollupsCrashReset {
     name: String,
     #[arg(help = "Optional UTC day (YYYY-MM-DD) to match before resetting")]
     day: Option<String>,
+    #[arg(help = "Preview crash reset target without modifying storage")]
+    dry_run: bool,
 }
 
 impl Command for RollupsCrashReset {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let day = self.day.map(|text| text.parse::<UtcDay>()).transpose()?;
-        let reset = handle(ctx)?.reset_crash(&self.name, day).await?;
+        let rollups = handle(ctx)?;
+        if self.dry_run {
+            return dry_run::preview_crash_reset(&rollups, &self.name, day).await;
+        }
+        let reset = rollups.reset_crash(&self.name, day).await?;
         let record = Record::new()
             .field("rollup", self.name)
             .field("reset", reset);
@@ -236,7 +263,7 @@ impl Command for RollupsCrashReset {
     }
 }
 
-fn format_day_range(from: Option<UtcDay>, next: Option<UtcDay>) -> Option<String> {
+pub(super) fn format_day_range(from: Option<UtcDay>, next: Option<UtcDay>) -> Option<String> {
     match (from, next) {
         (Some(f), Some(n)) if f <= n => Some(format!("{f}..={n}")),
         _ => None,

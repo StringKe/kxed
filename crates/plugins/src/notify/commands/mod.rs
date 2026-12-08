@@ -1,5 +1,7 @@
 //! 通知投递的运维命令。命令进程不运行 relay 也没有连接，outbox 由服务进程消费。
 
+mod dry_run;
+
 use crate::notify::store::{
     ChannelStatus, DeadLetterReplay, NotifyStore, MAX_PURGE_IDS, MAX_REPLAY_ROWS,
 };
@@ -136,11 +138,23 @@ struct NotifyDeadRetry {
         help = "With --all, the next id printed by the previous run"
     )]
     after: Option<u64>,
+    #[arg(help = "Preview dead letters that would be requeued without modifying storage")]
+    dry_run: bool,
 }
 
 impl Command for NotifyDeadRetry {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let store = store(ctx)?;
+        if self.dry_run {
+            return dry_run::preview_retry(
+                &store,
+                &self.ids,
+                self.all,
+                self.channel.as_deref(),
+                self.after,
+            )
+            .await;
+        }
         let replay = if self.all {
             let channel = self.channel.as_deref();
             store
@@ -192,6 +206,8 @@ struct NotifyDeadPurge {
         help = "With --all, only purge dead letters of this channel"
     )]
     channel: Option<String>,
+    #[arg(help = "Preview dead letters that would be purged without modifying storage")]
+    dry_run: bool,
 }
 
 /// 一次运行删除的条数；`more` 是因上界停下时后面还有死信，`aborted` 是中途的存储错误。
@@ -205,6 +221,10 @@ struct Purged {
 impl Command for NotifyDeadPurge {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let store = store(ctx)?;
+        if self.dry_run {
+            return dry_run::preview_purge(&store, &self.ids, self.all, self.channel.as_deref())
+                .await;
+        }
         let mut done = Purged::default();
         for batch in self.ids.chunks(MAX_PURGE_IDS) {
             match store.purge_dead_letters(batch).await {

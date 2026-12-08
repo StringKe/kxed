@@ -11,6 +11,8 @@ use kxed_core::{AppCtx, StatusCode};
 use serde_json::json;
 
 #[cfg(feature = "task-sqlite")]
+mod dry_run;
+#[cfg(feature = "task-sqlite")]
 mod foreign;
 #[cfg(feature = "task-sqlite")]
 mod pending;

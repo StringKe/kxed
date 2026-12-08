@@ -104,11 +104,18 @@ pub(super) fn listed(page: CronSchedulePage, continued: bool) -> Table {
 struct CronRun {
     #[arg(help = "Schedule id, <task>/<name> or schedule name")]
     schedule: String,
+    #[arg(
+        help = "Resolve the target schedule and preview what would run without enqueuing a task"
+    )]
+    dry_run: bool,
 }
 
 impl Command for CronRun {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let service = service(ctx)?;
+        if self.dry_run {
+            return preview_cron_run(&service, &self.schedule).await;
+        }
         // 计划 id 直接按 id 读一条记录；只有名字才需要翻计划表。
         let id = match self.schedule.parse::<CronScheduleId>() {
             Ok(id) => id,
@@ -124,6 +131,63 @@ impl Command for CronRun {
             .field("task_id", task)
             .into())
     }
+}
+
+pub(super) async fn preview_cron_run(
+    service: &TaskService,
+    wanted: &str,
+) -> Result<Output, AppErr> {
+    let row = match wanted.parse::<CronScheduleId>() {
+        Ok(id) => read_bounded(service, by_id(service, id)).await?,
+        Err(_) => {
+            let owner = scope(wanted, &registry());
+            let found = read_bounded(service, named(service, owner, wanted)).await?;
+            let id = pick(&found, wanted)?;
+            found
+                .into_iter()
+                .find(|row| row.info.id == id)
+                .ok_or_else(|| not_found(wanted))?
+        }
+    };
+    Ok(cron_run_preview(row))
+}
+
+pub(super) fn cron_run_preview(row: CronScheduleRow) -> Output {
+    Record::new()
+        .field("dry_run", true)
+        .field("would_run", true)
+        .field("schedule", row.info.id)
+        .field("name", Cell::opt(row.info.name))
+        .field("task", row.task)
+        .field("declared", row.declared)
+        .field("expression", row.info.expression)
+        .field("next_due", row.info.next_due)
+        .note("dry-run: schedule was not triggered and no task was enqueued")
+        .into()
+}
+
+async fn by_id(service: &TaskService, id: CronScheduleId) -> Result<CronScheduleRow, AppErr> {
+    let mut after = None;
+    loop {
+        let page = service
+            .cron_schedule_page(None, after, MAX_CRON_SCHEDULE_PAGE)
+            .await?;
+        if let Some(row) = page.rows.into_iter().find(|row| row.info.id == id) {
+            return Ok(row);
+        }
+        after = page.next;
+        if after.is_none() {
+            return Err(not_found(&id.to_string()));
+        }
+    }
+}
+
+fn not_found(wanted: &str) -> AppErr {
+    AppErr::new(
+        StatusCode::NOT_FOUND,
+        format!("no Cron schedule is named {wanted}; run `cron list` to see the schedules"),
+    )
+    .with_code("task_not_found")
 }
 
 fn registry() -> Vec<&'static TaskRegistration> {

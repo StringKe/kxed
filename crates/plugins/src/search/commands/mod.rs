@@ -1,5 +1,6 @@
 //! 同步链路的运维命令。命令进程不运行后台 relay，`search relay run` 在这里手动推进一轮。
 
+mod dry_run;
 mod outbox;
 
 use crate::seaorm::DatabaseCapability;
@@ -139,12 +140,18 @@ struct SearchDeadRetry {
         help = "With --all, the next id printed by the previous run"
     )]
     after: Option<u64>,
+    #[arg(help = "Preview dead letters that would be requeued without modifying storage")]
+    dry_run: bool,
 }
 
 impl Command for SearchDeadRetry {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let relay = relay(ctx)?;
         let index = known(&relay, self.index)?;
+        if self.dry_run {
+            return dry_run::preview_dead_retry(&relay, index, &self.ids, self.all, self.after)
+                .await;
+        }
         let search = relay.search();
         let replay = if self.all {
             let read = search.replay_dead_letters(&index, self.after, MAX_REPLAY_ROWS);
@@ -219,11 +226,18 @@ mod tests {
     owners = [SearchPlugin],
     about = "Claim and process one batch of outbox changes; leases keep it from writing what a serving relay writes"
 )]
-struct SearchRelayRun {}
+struct SearchRelayRun {
+    #[arg(help = "Inspect pending outbox rows without claiming or syncing them")]
+    dry_run: bool,
+}
 
 impl Command for SearchRelayRun {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let report = relay(ctx)?.run_once().await?;
+        let relay = relay(ctx)?;
+        if self.dry_run {
+            return dry_run::preview_relay_run(&relay).await;
+        }
+        let report = relay.run_once().await?;
         Ok(report_record(report).into())
     }
 }

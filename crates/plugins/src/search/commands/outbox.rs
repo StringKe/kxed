@@ -62,6 +62,10 @@ fn row(index: String, registered: bool, backlog: NamedBacklog) -> [Cell; 5] {
 struct SearchOutboxPurge {
     #[arg(help = "Index name that no longer appears in SearchPlugin::with_sync")]
     index: String,
+    #[arg(
+        help = "Preview outbox rows and dead letters that would be purged without deleting them"
+    )]
+    dry_run: bool,
 }
 
 impl Command for SearchOutboxPurge {
@@ -72,6 +76,9 @@ impl Command for SearchOutboxPurge {
                 "search index {:?} is registered with SearchPlugin::with_sync; the relay syncs its rows",
                 self.index
             )));
+        }
+        if self.dry_run {
+            return super::dry_run::preview_outbox_purge(&relay, self.index).await;
         }
         let purged = purge(&**relay.search().database(), &self.index).await;
         purge_outcome(self.index, purged)

@@ -1,11 +1,12 @@
 use super::super::{check_dead_name, command_service as service};
 use super::{stopped_note, ALL_ROWS};
 use crate::task::{
-    DeadLetterCursor, DeadLetterQuery, DeadLetterReplay, TaskControlError, TaskId, TaskPlugin,
-    MAX_DEAD_LETTER_PAGE,
+    DeadLetterCursor, DeadLetterQuery, DeadLetterReplay, TaskControlError, TaskId, TaskLookupError,
+    TaskPlugin, TaskService, TaskStatus, MAX_DEAD_LETTER_PAGE,
 };
-use kxed_core::command::{Cell, Command, Output, Table};
+use kxed_core::command::{Cell, Command, Output, Record, Table};
 use kxed_core::{AppCtx, AppErr};
+use std::collections::BTreeSet;
 use std::future::Future;
 
 #[derive(Command)]
@@ -35,12 +36,17 @@ struct DeadRetry {
         help = "With --all, the next cursor printed by the previous run"
     )]
     after: Option<DeadLetterCursor>,
+    #[arg(help = "Preview dead letters that would be requeued without modifying storage")]
+    dry_run: bool,
 }
 
 impl Command for DeadRetry {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let service = service(ctx)?;
         check_dead_name(&service, self.name.as_deref()).await?;
+        if self.dry_run {
+            return preview_retry(&service, &self.ids, self.all, self.name, self.after).await;
+        }
         let mut replayed = Replayed::default();
         for id in self.ids {
             match service.requeue_dead(id).await {
@@ -145,4 +151,55 @@ pub(super) fn retry_outcome(replayed: Replayed, max_rows: usize) -> Result<Outpu
         None if partial => output.failed(),
         None => output,
     })
+}
+
+pub(in crate::task::commands) async fn preview_retry(
+    service: &TaskService,
+    ids: &[TaskId],
+    all: bool,
+    name: Option<String>,
+    after: Option<DeadLetterCursor>,
+) -> Result<Output, AppErr> {
+    let (would_retry, next) = if all {
+        let mut count = 0_u64;
+        let mut query = DeadLetterQuery {
+            name,
+            after,
+            limit: MAX_DEAD_LETTER_PAGE,
+        };
+        loop {
+            let remaining = ALL_ROWS.saturating_sub(count as usize);
+            query.limit = MAX_DEAD_LETTER_PAGE.min(remaining);
+            let page = service.dead_letters(query.clone()).await?;
+            count += page.letters.len() as u64;
+            query.after = page.next;
+            if query.after.is_none() || count as usize >= ALL_ROWS {
+                break;
+            }
+        }
+        (count, query.after)
+    } else {
+        let mut seen = BTreeSet::new();
+        let mut count = 0_u64;
+        for &id in ids {
+            if !seen.insert(id) {
+                continue;
+            }
+            match service.inspect_any(id).await {
+                Ok(info) if info.status == TaskStatus::Dead => count += 1,
+                Ok(_) | Err(TaskLookupError::NotFound) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        (count, None)
+    };
+    let mut record = Record::new()
+        .field("dry_run", true)
+        .field("would_retry", would_retry)
+        .field("next", Cell::opt(next.map(|cursor| cursor.to_string())))
+        .note("dry-run: no dead letters were requeued");
+    if next.is_some() {
+        record = record.note(stopped_note(ALL_ROWS));
+    }
+    Ok(record.into())
 }

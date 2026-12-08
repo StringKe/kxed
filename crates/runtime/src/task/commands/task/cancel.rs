@@ -2,11 +2,12 @@ use super::super::{command_service as service, unknown_task};
 use crate::task::service::MAX_PENDING_CANCEL;
 use crate::task::storage::MAX_FOREIGN_FORMAT_PAGE;
 use crate::task::{
-    CancelOutcome, PendingCancelReport, TaskControlError, TaskId, TaskPlugin, TaskRegistration,
-    TaskService,
+    CancelOutcome, PendingCancelReport, TaskBacklog, TaskControlError, TaskId, TaskMode,
+    TaskPlugin, TaskRegistration, TaskService,
 };
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
+use std::collections::BTreeMap;
 
 #[derive(Command)]
 #[command(
@@ -47,6 +48,8 @@ struct TaskCancel {
         help = "Cancel every unfinished record in an envelope format this binary cannot read"
     )]
     foreign_format: bool,
+    #[arg(help = "Preview tasks that would be cancelled without modifying storage")]
+    dry_run: bool,
 }
 
 impl Command for TaskCancel {
@@ -69,6 +72,17 @@ impl Command for TaskCancel {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let service = service(ctx)?;
+        if self.dry_run {
+            return preview_cancel(
+                &service,
+                self.id,
+                self.all,
+                self.name.as_deref(),
+                self.queue.as_deref(),
+                self.foreign_format,
+            )
+            .await;
+        }
         if self.all {
             let (name, queue) = (self.name.as_deref(), self.queue.as_deref());
             let report = service
@@ -143,4 +157,91 @@ pub(in crate::task::commands) async fn cancel_foreign(
             return Ok(cancelled);
         }
     }
+}
+
+pub(in crate::task::commands) async fn preview_cancel(
+    service: &TaskService,
+    id: Option<TaskId>,
+    all: bool,
+    name: Option<&str>,
+    queue: Option<&str>,
+    foreign_format: bool,
+) -> Result<Output, AppErr> {
+    if all {
+        let backlog = service.backlog().await?;
+        let declared: Vec<&'static TaskRegistration> = crate::task::validate_registry()
+            .map(|tasks| tasks.iter().collect())
+            .unwrap_or_default();
+        let total =
+            count_pending_matches(&declared, &service.settings().routes, &backlog, name, queue);
+        let limit = MAX_PENDING_CANCEL as u64;
+        let would_cancel = total.min(limit);
+        let more = total > limit;
+        let mut record = Record::new()
+            .field("dry_run", true)
+            .field("would_cancel", would_cancel)
+            .field("more", more)
+            .note("dry-run: no tasks were cancelled");
+        if more {
+            record = record.note(format!(
+                "stopped after {MAX_PENDING_CANCEL} Tasks; run the same command again to cancel the rest"
+            ));
+        }
+        return Ok(record.into());
+    }
+    let (Some(id), false) = (id, foreign_format) else {
+        let records = service
+            .foreign_format_records(MAX_FOREIGN_FORMAT_PAGE)
+            .await?;
+        return Ok(Record::new()
+            .field("dry_run", true)
+            .field("would_cancel", records.len() as u64)
+            .note("dry-run: no foreign-format tasks were cancelled")
+            .into());
+    };
+    let info = service.inspect_any(id).await?;
+    Ok(Record::new()
+        .field("dry_run", true)
+        .field("id", id)
+        .field("would_cancel", !info.status.is_terminal())
+        .field("status", info.status.as_str())
+        .note("dry-run: no tasks were cancelled")
+        .into())
+}
+
+pub(in crate::task::commands) fn count_pending_matches(
+    declared: &[&'static TaskRegistration],
+    routes: &BTreeMap<String, String>,
+    backlog: &[TaskBacklog],
+    name: Option<&str>,
+    queue: Option<&str>,
+) -> u64 {
+    let target_decl = name.and_then(|wanted| {
+        declared
+            .iter()
+            .copied()
+            .find(|decl| decl.names().any(|(_, known)| known == wanted))
+    });
+    backlog
+        .iter()
+        .filter(|row| {
+            let owner = declared
+                .iter()
+                .copied()
+                .find(|decl| decl.names().any(|(_, known)| known == row.name));
+            let name_ok = match (name, target_decl) {
+                (None, _) => true,
+                (Some(_), Some(decl)) => owner.is_some_and(|o| o.name == decl.name),
+                (Some(wanted), None) => row.name == wanted,
+            };
+            let queue_ok = queue.is_none_or(|wanted| {
+                owner.is_some_and(|decl| {
+                    decl.mode == TaskMode::Normal
+                        && routes.get(decl.name).map_or(decl.queue, String::as_str) == wanted
+                })
+            });
+            name_ok && queue_ok
+        })
+        .map(|row| row.scheduled + row.queued)
+        .sum()
 }

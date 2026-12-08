@@ -6,6 +6,11 @@ mod retry;
 #[cfg(test)]
 mod tests;
 
+#[cfg(all(test, feature = "task-sqlite"))]
+pub(super) use purge::preview_purge;
+#[cfg(all(test, feature = "task-sqlite"))]
+pub(super) use retry::preview_retry;
+
 use crate::task::MAX_DEAD_LETTER_PAGE;
 use kxed_core::command::{MAX_PAGE_LIMIT, MAX_RUN_ROWS};
 

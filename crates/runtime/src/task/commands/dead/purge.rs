@@ -1,10 +1,12 @@
 use super::super::{check_dead_name, command_service as service};
 use super::ALL_ROWS;
 use crate::task::{
-    DeadLetterPage, DeadLetterQuery, TaskControlError, TaskId, TaskPlugin, MAX_DEAD_LETTER_PAGE,
+    DeadLetterPage, DeadLetterQuery, TaskControlError, TaskId, TaskLookupError, TaskPlugin,
+    TaskService, TaskStatus, MAX_DEAD_LETTER_PAGE,
 };
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
+use std::collections::BTreeSet;
 use std::future::Future;
 
 #[derive(Command)]
@@ -29,6 +31,8 @@ struct DeadPurge {
         help = "With --all, only purge dead letters of this declaration"
     )]
     name: Option<String>,
+    #[arg(help = "Preview dead letters that would be purged without modifying storage")]
+    dry_run: bool,
 }
 
 impl Command for DeadPurge {
@@ -38,6 +42,9 @@ impl Command for DeadPurge {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let service = service(ctx)?;
+        if self.dry_run {
+            return preview_purge(&service, &self.ids, self.all, self.name).await;
+        }
         let mut done = Purged::default();
         for batch in self.ids.chunks(MAX_DEAD_LETTER_PAGE) {
             match service.purge_dead(batch.iter().copied()).await {
@@ -138,4 +145,61 @@ pub(super) fn purge_outcome(done: Purged, max_rows: usize) -> Result<Output, App
         Some(error) => Ok(output.interrupted(error)),
         None => Ok(output),
     }
+}
+
+pub(in crate::task::commands) async fn preview_purge(
+    service: &TaskService,
+    ids: &[TaskId],
+    all: bool,
+    name: Option<String>,
+) -> Result<Output, AppErr> {
+    let (would_purge, more) = if all {
+        let mut count = 0_u64;
+        let mut more = false;
+        let mut query = DeadLetterQuery {
+            name,
+            after: None,
+            limit: MAX_DEAD_LETTER_PAGE,
+        };
+        loop {
+            let remaining = ALL_ROWS.saturating_sub(count as usize);
+            query.limit = MAX_DEAD_LETTER_PAGE.min(remaining);
+            let page = service.dead_letters(query.clone()).await?;
+            count += page.letters.len() as u64;
+            query.after = page.next;
+            if query.after.is_none() {
+                break;
+            }
+            if count as usize >= ALL_ROWS {
+                more = true;
+                break;
+            }
+        }
+        (count, more)
+    } else {
+        let mut seen = BTreeSet::new();
+        let mut count = 0_u64;
+        for &id in ids {
+            if !seen.insert(id) {
+                continue;
+            }
+            match service.inspect_any(id).await {
+                Ok(info) if info.status == TaskStatus::Dead => count += 1,
+                Ok(_) | Err(TaskLookupError::NotFound) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        (count, false)
+    };
+    let mut record = Record::new()
+        .field("dry_run", true)
+        .field("would_purge", would_purge)
+        .field("more", more)
+        .note("dry-run: no dead letters were purged");
+    if more {
+        record = record.note(format!(
+            "stopped after {ALL_ROWS} dead letters; run the same command again to purge the rest"
+        ));
+    }
+    Ok(record.into())
 }
