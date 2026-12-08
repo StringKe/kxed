@@ -1,0 +1,196 @@
+use crate::domain_events::error::DomainEventError;
+use crate::domain_events::types::DomainEventEnvelope;
+#[cfg(feature = "domain-events-mesh")]
+use crate::domain_events::types::DomainEventRoute;
+#[cfg(feature = "domain-events-mesh")]
+use crate::domain_events::MESH_TOPIC_EVENT;
+#[cfg(feature = "domain-events-mesh")]
+use crate::mesh::{AppCtxMesh, MeshClient};
+use futures_util::future::BoxFuture;
+#[cfg(feature = "domain-events-mesh")]
+use kxed_core::AppCtx;
+#[cfg(feature = "domain-events-mesh")]
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Outbox Relay 的底层投递通道抽象。
+pub trait DomainEventTransport: Send + Sync {
+    fn deliver<'a>(
+        &'a self,
+        envelope: &'a DomainEventEnvelope,
+    ) -> BoxFuture<'a, Result<(), DomainEventError>>;
+}
+
+/// 可选的外部 Webhook 桥接回调，可直接对接 `SignedWebhookOutbox` 等外部投递设施。
+pub trait WebhookBridge: Send + Sync {
+    fn on_deliver<'a>(
+        &'a self,
+        envelope: &'a DomainEventEnvelope,
+    ) -> BoxFuture<'a, Result<(), DomainEventError>>;
+}
+
+impl<F, Fut> WebhookBridge for F
+where
+    F: Fn(&DomainEventEnvelope) -> Fut + Send + Sync,
+    Fut: std::future::Future<Output = Result<(), DomainEventError>> + Send + 'static,
+{
+    fn on_deliver<'a>(
+        &'a self,
+        envelope: &'a DomainEventEnvelope,
+    ) -> BoxFuture<'a, Result<(), DomainEventError>> {
+        Box::pin((self)(envelope))
+    }
+}
+
+/// 空投递通道（仅本地消费或未配置远端路由时使用）。
+#[derive(Default)]
+pub struct NoopTransport;
+
+impl DomainEventTransport for NoopTransport {
+    fn deliver<'a>(
+        &'a self,
+        _envelope: &'a DomainEventEnvelope,
+    ) -> BoxFuture<'a, Result<(), DomainEventError>> {
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// 在主投递通道成功后串行执行外部 Webhook 桥接回调的组合通道。
+pub struct BridgedTransport {
+    inner: Arc<dyn DomainEventTransport>,
+    bridges: Vec<Arc<dyn WebhookBridge>>,
+}
+
+impl BridgedTransport {
+    pub fn new(inner: Arc<dyn DomainEventTransport>, bridges: Vec<Arc<dyn WebhookBridge>>) -> Self {
+        Self { inner, bridges }
+    }
+}
+
+impl DomainEventTransport for BridgedTransport {
+    fn deliver<'a>(
+        &'a self,
+        envelope: &'a DomainEventEnvelope,
+    ) -> BoxFuture<'a, Result<(), DomainEventError>> {
+        Box::pin(async move {
+            self.inner.deliver(envelope).await?;
+            for bridge in &self.bridges {
+                bridge.on_deliver(envelope).await?;
+            }
+            Ok(())
+        })
+    }
+}
+
+/// 根据路由表筛选目标消费组与 Mesh peer；`"*"` 作为兜底通配路由。
+#[cfg(feature = "domain-events-mesh")]
+pub(crate) fn match_routes(
+    routes: &BTreeMap<String, Vec<DomainEventRoute>>,
+    event_name: &str,
+    target_consumer_group: Option<&str>,
+) -> Vec<DomainEventRoute> {
+    let mut matched = Vec::new();
+    if let Some(specific) = routes.get(event_name) {
+        matched.extend(specific.iter().cloned());
+    }
+    if let Some(wildcard) = routes.get("*") {
+        matched.extend(wildcard.iter().cloned());
+    }
+    if let Some(group) = target_consumer_group {
+        matched.retain(|route| route.consumer_group == group);
+    }
+    matched
+}
+
+/// 基于 `MeshPlugin` 的跨服务领域事件投递通道，走 `notify_ack("_kxed.domain_event.v1")` 扇出。
+#[cfg(feature = "domain-events-mesh")]
+#[derive(Clone)]
+pub struct MeshDomainEventTransport {
+    mesh: MeshClient,
+    routes: Arc<BTreeMap<String, Vec<DomainEventRoute>>>,
+}
+
+#[cfg(feature = "domain-events-mesh")]
+impl MeshDomainEventTransport {
+    pub fn new(mesh: MeshClient, routes: BTreeMap<String, Vec<DomainEventRoute>>) -> Self {
+        Self {
+            mesh,
+            routes: Arc::new(routes),
+        }
+    }
+
+    pub fn from_app_ctx(ctx: &AppCtx, routes: BTreeMap<String, Vec<DomainEventRoute>>) -> Self {
+        Self::new(ctx.mesh(), routes)
+    }
+
+    pub fn mesh(&self) -> &MeshClient {
+        &self.mesh
+    }
+}
+
+#[cfg(feature = "domain-events-mesh")]
+impl DomainEventTransport for MeshDomainEventTransport {
+    fn deliver<'a>(
+        &'a self,
+        envelope: &'a DomainEventEnvelope,
+    ) -> BoxFuture<'a, Result<(), DomainEventError>> {
+        Box::pin(async move {
+            let targets = match_routes(
+                &self.routes,
+                &envelope.event_name,
+                envelope.target_consumer_group.as_deref(),
+            );
+            if targets.is_empty() {
+                return Ok(());
+            }
+            for route in targets {
+                let mut outbound = envelope.clone();
+                outbound.target_consumer_group = Some(route.consumer_group.clone());
+                self.mesh
+                    .peer(&route.target_peer)
+                    .notify_ack(MESH_TOPIC_EVENT, &outbound)
+                    .await
+                    .map_err(|err| {
+                        DomainEventError::Transport(format!(
+                            "mesh notify_ack to peer `{}` (group `{}`) failed: {err}",
+                            route.target_peer, route.consumer_group
+                        ))
+                    })?;
+            }
+            Ok(())
+        })
+    }
+}
+
+#[cfg(feature = "domain-events-mesh")]
+pub(crate) fn install_mesh_handlers(
+    ctx: &kxed_core::plugin::PluginRun,
+    service: &crate::domain_events::DomainEvents,
+) {
+    use crate::domain_events::types::ReplayRequest;
+    use crate::domain_events::MESH_RPC_REPLAY;
+    use crate::mesh::plugin::MeshHandlerRegistrar;
+    use kxed_core::AppErr;
+
+    let Some(registrar) = ctx.app_state().get::<MeshHandlerRegistrar>() else {
+        return;
+    };
+    let inbound_svc = service.clone();
+    registrar.register_notify(
+        MESH_TOPIC_EVENT,
+        move |_caller, envelope: DomainEventEnvelope| {
+            let svc = inbound_svc.clone();
+            async move {
+                svc.dispatch_inbound(envelope)
+                    .await
+                    .map(|_| ())
+                    .map_err(AppErr::from)
+            }
+        },
+    );
+    let replay_svc = service.clone();
+    registrar.register_call(MESH_RPC_REPLAY, move |_caller, request: ReplayRequest| {
+        let svc = replay_svc.clone();
+        async move { svc.replay(request).await.map_err(AppErr::from) }
+    });
+}

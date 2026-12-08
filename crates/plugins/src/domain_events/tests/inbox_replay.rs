@@ -1,0 +1,221 @@
+use super::{build_service, MockTransport, OrderCreated, PaymentSettled};
+use crate::domain_events::config::DomainEventsConfig;
+use crate::domain_events::consumer::SubscriptionRegistry;
+use crate::domain_events::store::{DomainEventStore, MemoryDomainEventStore};
+use crate::domain_events::types::{
+    DomainEventEnvelope, InboxOutcome, OutboxMeta, ReplayRequest, VersionedKey,
+};
+use kxed_core::AppErr;
+use parking_lot::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+async fn assert_inbox_idempotency_and_out_of_order(store: Arc<dyn DomainEventStore>) {
+    let applied = Arc::new(Mutex::new(Vec::<(String, i64, bool)>::new()));
+    let fail_once = Arc::new(AtomicBool::new(true));
+
+    let mut subs = SubscriptionRegistry::new();
+    let applied_ref = Arc::clone(&applied);
+    let fail_ref = Arc::clone(&fail_once);
+    subs.subscribe_versioned::<OrderCreated, _, _, _>(
+        "analytics-orders",
+        |evt, env| {
+            Some(VersionedKey {
+                entity_key: evt.order_id.clone(),
+                schema_version: env.schema_version,
+                source_updated_at_ms: env.source_updated_at_ms,
+                force_override: evt.revoked || env.force_override,
+            })
+        },
+        move |evt, _env| {
+            let applied = Arc::clone(&applied_ref);
+            let fail = Arc::clone(&fail_ref);
+            async move {
+                if fail.swap(false, Ordering::SeqCst) {
+                    return Err(AppErr::internal("transient consumer failure"));
+                }
+                applied
+                    .lock()
+                    .push((evt.order_id, evt.amount_cents, evt.revoked));
+                Ok(())
+            }
+        },
+    );
+
+    let svc = build_service(
+        "gw-analytics",
+        Arc::clone(&store),
+        Arc::new(MockTransport::new(0)),
+        subs,
+        DomainEventsConfig::default(),
+    );
+
+    let make_env = |event_id: &str, amount: i64, version: u32, updated_at: i64, revoked: bool| {
+        DomainEventEnvelope {
+            event_id: event_id.to_owned(),
+            source_service: "gw-orders".to_owned(),
+            event_name: "orders.created".to_owned(),
+            schema_version: version,
+            idempotency_key: event_id.to_owned(),
+            partition_key: "ord-1".to_owned(),
+            entity_key: Some("ord-1".to_owned()),
+            payload_json: serde_json::to_string(&OrderCreated {
+                order_id: "ord-1".to_owned(),
+                amount_cents: amount,
+                revoked,
+            })
+            .unwrap(),
+            occurred_at_ms: updated_at,
+            source_updated_at_ms: updated_at,
+            target_consumer_group: Some("analytics-orders".to_owned()),
+            replay: false,
+            force_override: false,
+        }
+    };
+
+    // 首次消费报错不落 Inbox，重试可成功。
+    let env_v2 = make_env("e-v2", 200, 1, 2_000, false);
+    assert!(svc.dispatch_inbound(env_v2.clone()).await.is_err());
+    assert!(applied.lock().is_empty());
+
+    let out1 = svc.dispatch_inbound(env_v2.clone()).await.unwrap();
+    assert_eq!(out1, vec![InboxOutcome::Processed]);
+    assert_eq!(applied.lock().len(), 1);
+
+    // 重复投递同一 event_id 幂等跳过。
+    let out_dup = svc.dispatch_inbound(env_v2).await.unwrap();
+    assert_eq!(out_dup, vec![InboxOutcome::DuplicateSkipped]);
+    assert_eq!(applied.lock().len(), 1);
+
+    // 乱序旧包（source_updated_at_ms=1000 < 2000）被忽略。
+    let env_stale = make_env("e-v1-stale", 100, 1, 1_000, false);
+    let out_stale = svc.dispatch_inbound(env_stale).await.unwrap();
+    assert_eq!(out_stale, vec![InboxOutcome::StaleIgnored]);
+    assert_eq!(applied.lock().len(), 1);
+
+    // 更高 schema_version（v2）覆盖旧水位。
+    let env_newer = make_env("e-v3-newer", 300, 2, 1_500, false);
+    let out_newer = svc.dispatch_inbound(env_newer).await.unwrap();
+    assert_eq!(out_newer, vec![InboxOutcome::Processed]);
+    assert_eq!(applied.lock().len(), 2);
+
+    // 显式撤销标记即使版本更旧也强制覆盖水位并执行 handler。
+    let env_revoke = make_env("e-revoke", 0, 1, 500, true);
+    let out_revoke = svc.dispatch_inbound(env_revoke).await.unwrap();
+    assert_eq!(out_revoke, vec![InboxOutcome::Processed]);
+    assert_eq!(applied.lock().len(), 3);
+    assert!(applied.lock()[2].2);
+}
+
+#[tokio::test]
+async fn memory_inbox_idempotency_and_versioned_watermark() {
+    let store: Arc<dyn DomainEventStore> = Arc::new(MemoryDomainEventStore::new());
+    assert_inbox_idempotency_and_out_of_order(store).await;
+}
+
+#[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
+#[tokio::test]
+async fn sqlite_inbox_idempotency_and_versioned_watermark() {
+    use crate::domain_events::store::SqlDomainEventStore;
+    let db = super::sqlite_db().await;
+    let store: Arc<dyn DomainEventStore> = Arc::new(SqlDomainEventStore::new(db));
+    assert_inbox_idempotency_and_out_of_order(store).await;
+}
+
+#[cfg(all(feature = "domain-events-sql", feature = "seaorm-sqlite"))]
+#[tokio::test]
+async fn sqlite_replay_by_event_name_and_time_window_to_new_consumer_group() {
+    use crate::domain_events::store::SqlDomainEventStore;
+
+    let db = super::sqlite_db().await;
+    let store: Arc<dyn DomainEventStore> = Arc::new(SqlDomainEventStore::new(db));
+    let transport = Arc::new(MockTransport::new(0));
+    let replayed = Arc::new(Mutex::new(Vec::<(String, bool)>::new()));
+    let replayed_ref = Arc::clone(&replayed);
+
+    let mut subs = SubscriptionRegistry::new();
+    subs.subscribe::<OrderCreated, _, _>("backfill-bi", move |evt, env| {
+        let list = Arc::clone(&replayed_ref);
+        async move {
+            list.lock().push((evt.order_id, env.replay));
+            Ok(())
+        }
+    });
+
+    let svc = build_service(
+        "gw-orders",
+        Arc::clone(&store),
+        Arc::clone(&transport) as Arc<dyn crate::domain_events::DomainEventTransport>,
+        subs,
+        DomainEventsConfig::default(),
+    );
+
+    for (id, ts) in [("o-1000", 1_000), ("o-2000", 2_000), ("o-3000", 3_000)] {
+        svc.emit_with(
+            &OrderCreated {
+                order_id: id.to_owned(),
+                amount_cents: ts,
+                revoked: false,
+            },
+            OutboxMeta {
+                event_id: Some(format!("evt-{id}")),
+                occurred_at_ms: Some(ts),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    }
+    svc.emit_with(
+        &PaymentSettled {
+            payment_id: "pay-1".to_owned(),
+        },
+        OutboxMeta {
+            event_id: Some("evt-pay-1".to_owned()),
+            occurred_at_ms: Some(2_000),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    // 先全部投递进入 sent 状态。
+    let tick = svc
+        .drain_once_at(crate::time::now_unix_ms_i64() + 10_000)
+        .await
+        .unwrap();
+    assert_eq!(tick.sent, 4);
+
+    // 仅重放 orders.created 在 [1500, 3500] 窗口内的记录给新消费组 backfill-bi。
+    let report = svc
+        .replay(ReplayRequest {
+            event_name: "orders.created".to_owned(),
+            consumer_group: "backfill-bi".to_owned(),
+            from_occurred_at_ms: Some(1_500),
+            to_occurred_at_ms: Some(3_500),
+            limit: Some(10),
+        })
+        .await
+        .unwrap();
+    assert_eq!(report.matched, 2);
+    assert_eq!(report.delivered, 2);
+    assert_eq!(report.failed, 0);
+    assert_eq!(
+        *replayed.lock(),
+        vec![("o-2000".to_owned(), true), ("o-3000".to_owned(), true)]
+    );
+
+    // 同一消费组重复触发重放被 Inbox 幂等跳过，不会重复执行 handler。
+    let report2 = svc
+        .replay(ReplayRequest {
+            event_name: "orders.created".to_owned(),
+            consumer_group: "backfill-bi".to_owned(),
+            from_occurred_at_ms: Some(1_500),
+            to_occurred_at_ms: Some(3_500),
+            limit: Some(10),
+        })
+        .await
+        .unwrap();
+    assert_eq!(report2.delivered, 2);
+    assert_eq!(replayed.lock().len(), 2);
+}

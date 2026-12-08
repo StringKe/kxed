@@ -3,6 +3,9 @@ use crate::mesh::config::MeshConfig;
 #[cfg(feature = "mesh-iam")]
 use crate::mesh::ctx::AppCtxMesh;
 use crate::mesh::guard::mount_inbound_guard;
+#[cfg(test)]
+pub(crate) use crate::mesh::handlers::test_mesh_loopback_pair;
+pub(crate) use crate::mesh::handlers::MeshHandlerRegistrar;
 use crate::mesh::handlers::MeshHandlers;
 #[cfg(feature = "mesh-iam")]
 use crate::mesh::iam::hub_mount::IamHubMount;
@@ -85,11 +88,7 @@ impl MeshPlugin {
 
     /// 注册同步 RPC 处理器。
     #[must_use]
-    pub fn with_call_handler<Req, Resp, F, Fut>(
-        mut self,
-        method: impl Into<String>,
-        handler: F,
-    ) -> Self
+    pub fn with_call_handler<Req, Resp, F, Fut>(self, method: impl Into<String>, handler: F) -> Self
     where
         Req: DeserializeOwned + Send + 'static,
         Resp: Serialize + Send + 'static,
@@ -102,7 +101,7 @@ impl MeshPlugin {
 
     /// 注册异步通知处理器。
     #[must_use]
-    pub fn with_notify_handler<Evt, F, Fut>(mut self, topic: impl Into<String>, handler: F) -> Self
+    pub fn with_notify_handler<Evt, F, Fut>(self, topic: impl Into<String>, handler: F) -> Self
     where
         Evt: DeserializeOwned + Send + 'static,
         F: Fn(MeshCaller, Evt) -> Fut + Send + Sync + 'static,
@@ -114,7 +113,7 @@ impl MeshPlugin {
 
     /// 注册双向实时流处理器。
     #[must_use]
-    pub fn with_stream_handler<Req, F, Fut>(mut self, method: impl Into<String>, handler: F) -> Self
+    pub fn with_stream_handler<Req, F, Fut>(self, method: impl Into<String>, handler: F) -> Self
     where
         Req: DeserializeOwned + Send + 'static,
         F: Fn(MeshCaller, Req, MeshStream) -> Fut + Send + Sync + 'static,
@@ -190,6 +189,7 @@ impl Plugin for MeshPlugin {
             registry: Arc::clone(&self.registry),
         };
         ctx.provide(runtime)?;
+        ctx.provide(MeshHandlerRegistrar::new(self.handlers.clone()))?;
         #[cfg(any(feature = "security", feature = "auth"))]
         ctx.provide(MeshEndpointPath(config.path.clone()))?;
         #[cfg(feature = "mesh-iam")]

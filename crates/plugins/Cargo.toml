@@ -153,6 +153,29 @@ device-lease = [
     "dep:tracing",
 ]
 
+domain-events = [
+    "dep:futures-util",
+    "dep:kxed-duration",
+    "dep:kxed-runtime",
+    "kxed-runtime/event",
+    "dep:metrics",
+    "dep:parking_lot",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:tokio",
+    "dep:tokio-util",
+    "dep:tracing",
+]
+domain-events-sql = [
+    "domain-events",
+    "seaorm",
+    "seaorm-migration",
+    "dep:sea-orm",
+    "kxed-core/sea-orm",
+]
+domain-events-mesh = ["domain-events", "mesh"]
+
 draw = [
     "dep:blake3",
     "dep:const-hex",
