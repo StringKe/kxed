@@ -16,7 +16,7 @@ const CLUSTERED_HELP: &str =
 const FORWARDED_HEADER_IGNORE_METRIC: &str = "kxed_security_forwarded_header_ignore_total";
 const FORWARDED_HEADER_IGNORE_HELP: &str = "Requests carrying X-Forwarded-For, X-Real-IP or Forwarded that are keyed on the connecting peer: security.trusted_proxy.policy is unset or peer, or the peer is outside security.trusted_proxy.cidrs.";
 const RATE_LIMIT_AFTER: &str = "x-ratelimit-after";
-const REASONS: usize = 7;
+const REASONS: usize = 8;
 
 /// 安全层在进入业务 handler 前拒绝请求的原因分类，对应 `kxed_security_reject_total` 的 `reason` 标签。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +36,8 @@ pub enum SecurityRejectReason {
     RateBackend,
     /// 请求主机名未命中 `security.trusted_hosts` 白名单（400）。
     Host,
+    /// WAF/CDN 回源秘钥头缺失或不匹配（403）。
+    OriginSecret,
 }
 
 impl SecurityRejectReason {
@@ -47,6 +49,7 @@ impl SecurityRejectReason {
         Self::Csrf,
         Self::RateBackend,
         Self::Host,
+        Self::OriginSecret,
     ];
 
     /// 返回指标标签使用的英文短名。
@@ -59,6 +62,7 @@ impl SecurityRejectReason {
             Self::Csrf => "csrf",
             Self::RateBackend => "rate_backend",
             Self::Host => "host",
+            Self::OriginSecret => "origin_secret",
         }
     }
 }

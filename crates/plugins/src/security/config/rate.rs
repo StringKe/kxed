@@ -1,8 +1,10 @@
 use super::{section_error, SecurityConfig};
+use axum::http::{HeaderName, HeaderValue};
 use ipnet::IpNet;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 const MAX_RATE: u64 = 1_000_000;
@@ -11,6 +13,9 @@ const MAX_TRUSTED_CIDRS: usize = 64;
 const MAX_ROUTES: usize = 32;
 const MAX_PATH_PREFIX_BYTES: usize = 256;
 const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_HEADER_NAME_BYTES: usize = 128;
+const MIN_ORIGIN_SECRET_BYTES: usize = 16;
+const MAX_ORIGIN_SECRET_BYTES: usize = 1_024;
 
 /// `security.rate_limit` 配置：管理全局速率、突发容量、路径前缀分档与计数后端。
 #[derive(Clone, Deserialize)]
@@ -68,6 +73,15 @@ pub struct TrustedProxyConfig {
     pub rate_key_buckets: u32,
     /// 可信代理的 IP 或 CIDR 网段列表（仅在 `policy = "forwarded_headers"` 下允许配置，最多 64 项；为空时信任直连对端写入的最右项）。
     pub cidrs: Vec<String>,
+    /// 外置 WAF/CDN 写入真实客户端 IP 的自定义请求头名（如 `CF-Connecting-IP`、`Ali-CDN-Real-IP`；仅在 `policy = "forwarded_headers"` 下允许配置）。
+    #[serde(default)]
+    pub client_ip_header: Option<String>,
+    /// 外置 WAF/CDN 回源鉴权自定义请求头名（须与 `origin_secret` 成对配置）。
+    #[serde(default)]
+    pub origin_secret_header: Option<String>,
+    /// 外置 WAF/CDN 回源鉴权共享秘钥（至少 16 字节，须与 `origin_secret_header` 成对配置）。
+    #[serde(default)]
+    pub origin_secret: Option<String>,
 }
 
 /// `security.trusted_proxy.policy` 代理转发头采信策略。
@@ -191,7 +205,69 @@ impl TrustedProxyConfig {
                 "trusted_proxy.cidrs lists the proxies whose forwarded headers are trusted and requires trusted_proxy.policy = \"forwarded_headers\"",
             ));
         }
-        self.networks().map(drop)
+        self.networks()?;
+        self.validate_client_ip_header()?;
+        self.validate_origin_secret()
+    }
+
+    fn validate_client_ip_header(&self) -> Result<(), ConfigError> {
+        let Some(header) = self.client_ip_header.as_deref() else {
+            return Ok(());
+        };
+        if self.policy != TrustedProxyPolicy::ForwardedHeaders {
+            return Err(section_error(
+                "trusted_proxy.client_ip_header requires trusted_proxy.policy = \"forwarded_headers\"",
+            ));
+        }
+        parse_header_name(header, "trusted_proxy.client_ip_header").map(drop)
+    }
+
+    fn validate_origin_secret(&self) -> Result<(), ConfigError> {
+        match (
+            self.origin_secret_header.as_deref(),
+            self.origin_secret.as_deref(),
+        ) {
+            (None, None) => Ok(()),
+            (Some(_), None) | (None, Some(_)) => Err(section_error(
+                "trusted_proxy.origin_secret_header and trusted_proxy.origin_secret must be set together",
+            )),
+            (Some(header), Some(secret)) => {
+                parse_header_name(header, "trusted_proxy.origin_secret_header")?;
+                if secret.len() < MIN_ORIGIN_SECRET_BYTES {
+                    return Err(section_error(format!(
+                        "trusted_proxy.origin_secret must be at least {MIN_ORIGIN_SECRET_BYTES} bytes"
+                    )));
+                }
+                if secret.len() > MAX_ORIGIN_SECRET_BYTES || HeaderValue::from_str(secret).is_err()
+                {
+                    return Err(section_error(
+                        "trusted_proxy.origin_secret must be a valid bounded HTTP header value",
+                    ));
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// 返回已校验的自定义客户端 IP 请求头名。
+    pub(crate) fn client_ip_header_name(&self) -> Option<HeaderName> {
+        self.client_ip_header.as_deref().map(|header| {
+            HeaderName::from_bytes(header.as_bytes())
+                .expect("validated trusted_proxy.client_ip_header parses")
+        })
+    }
+
+    /// 返回已校验的回源秘钥请求头名与秘钥字节切片。
+    pub(crate) fn origin_secret_pair(&self) -> Option<(HeaderName, Arc<[u8]>)> {
+        let (Some(header), Some(secret)) = (
+            self.origin_secret_header.as_deref(),
+            self.origin_secret.as_deref(),
+        ) else {
+            return None;
+        };
+        let name = HeaderName::from_bytes(header.as_bytes())
+            .expect("validated trusted_proxy.origin_secret_header parses");
+        Some((name, Arc::from(secret.as_bytes())))
     }
 
     /// 解析已配置的代理 IP 与 CIDR 网段；报错仅包含数组下标，不回显原始配置字符串。
@@ -208,6 +284,16 @@ impl TrustedProxyConfig {
             })
             .collect()
     }
+}
+
+fn parse_header_name(raw: &str, field: &str) -> Result<HeaderName, ConfigError> {
+    if raw.is_empty() || raw.len() > MAX_HEADER_NAME_BYTES {
+        return Err(section_error(format!(
+            "{field} must be a valid HTTP header name"
+        )));
+    }
+    HeaderName::from_bytes(raw.as_bytes())
+        .map_err(|_| section_error(format!("{field} must be a valid HTTP header name")))
 }
 
 fn ensure_rate(name: &str, value: u32) -> Result<(), ConfigError> {

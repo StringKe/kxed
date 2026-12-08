@@ -8,6 +8,7 @@ pub(crate) mod forwarded;
 pub(crate) mod host;
 pub(crate) mod https_redirect;
 pub(crate) mod origin;
+pub(crate) mod origin_secret;
 pub(crate) mod preflight;
 pub(crate) mod warn_rate;
 

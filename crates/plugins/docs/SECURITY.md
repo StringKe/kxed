@@ -164,6 +164,23 @@ policy = "forwarded_headers"
 cidrs = ["10.0.0.0/16", "172.16.0.0/12"]
 ```
 
+### WAF + CDN 回源安全
+
+将应用部署在 Cloudflare、AWS CloudFront、阿里云 WAF/CDN 或腾讯云 EdgeOne 等外置 WAF/CDN 后方时，可以同时配置自定义真实客户端 IP 头与回源秘钥头校验，防止客户端伪造来源 IP 或绕过 WAF 直连源站 IP：
+
+```toml
+[security.trusted_proxy]
+policy = "forwarded_headers"
+cidrs = ["173.245.48.0/20", "103.21.244.0/22"]
+client_ip_header = "CF-Connecting-IP"
+origin_secret_header = "X-Origin-Verify"
+origin_secret = "replace-with-a-random-secret-at-least-16-bytes"
+```
+
+- **自定义客户端 IP 头（`client_ip_header`）**：支持 `CF-Connecting-IP`、`True-Client-IP`、`Ali-CDN-Real-IP`、`EO-Connecting-IP` 等由边缘节点覆盖写入的单 IP 请求头（仅在 `policy = "forwarded_headers"` 下允许配置）。仅当连接对端命中 `trusted_proxy.cidrs`（或未配置 `cidrs` 视作单跳可信代理）时，优先读取该头中的单个合法 IP；若该头不存在再回退到标准 `Forwarded` / `X-Forwarded-For` / `X-Real-IP`。若对端不在 `cidrs` 内，该头会被完全忽略并按对端 IP 限流与计数。
+- **回源秘钥头校验（`origin_secret_header` + `origin_secret`）**：须成对配置，且 `origin_secret` 长度至少 16 字节（建议通过环境变量或密钥管理系统注入，勿提交明文到仓库）。运行期在最外层以常量时间字节比对核验入站业务请求的自定义回源头，缺失、多值或不匹配直接返回 `403 Forbidden`（错误码 `security_origin_verification_failed`），不消耗限流额度；同时自动将该请求头标记为敏感位，错误消息与日志绝不输出秘钥原文。
+- **与 `trusted_proxy.cidrs` 配合**：建议同时启用回源秘钥头与 `trusted_proxy.cidrs`（或在网络层安全组仅放行 WAF/CDN 回源网段）形成纵深防御：即使回源网段变更或被同云租户共享，未携带有效回源秘钥的直连流量仍会被源站直接拦截。
+
 - **网段聚合与分档溢出保护**：IPv4 按单地址、IPv6 按 `/64` 前缀聚合（handler 内用 `ClientIp` 读取同一地址）。每个请求先扣全局速率，再扣最长前缀命中的一档 `rate_limit.routes`；进程内分档表满 65,536 项后新来源自动落入 `/48`（IPv6）或 `/24`（IPv4）溢出表隔离，避免攻击者拖垮其他网段正常用户。
 - **自定义网关标识**：若上游 API 网关已验签并注入可信客户端头，可调用 `SecurityPlugin::new().with_rate_limit_key(|headers| ...)` 改按该标识限流：
 
@@ -205,6 +222,9 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
 | `security.trusted_proxy.policy` | `unset` | `unset`、`peer` 或 `forwarded_headers`（非回环监听必须显式设为后两者之一） |
 | `security.trusted_proxy.rate_key_buckets` | `4096` | 进程内全局限流哈希桶数，范围 `1..=65536` |
 | `security.trusted_proxy.cidrs` | `[]` | 可信反向代理 IP/CIDR 列表（最多 64 项，仅配合 `forwarded_headers` 使用） |
+| `security.trusted_proxy.client_ip_header` | `null` | 外置 WAF/CDN 写入的自定义客户端 IP 头名（如 `CF-Connecting-IP`，仅配合 `forwarded_headers` 使用，缺失时回退标准转发头） |
+| `security.trusted_proxy.origin_secret_header` | `null` | WAF/CDN 回源鉴权自定义请求头名（须与 `origin_secret` 成对配置） |
+| `security.trusted_proxy.origin_secret` | `null` | WAF/CDN 回源鉴权共享秘钥（长度至少 16 字节，须与 `origin_secret_header` 成对配置） |
 | `security.trusted_hosts` | `[]` | 允许访问的主机名白名单（最多 64 项，空列表不检查），见 [Host 白名单](#host-白名单) |
 | `security.https_redirect.enabled` | `false` | 是否将明文请求 308 跳转至 HTTPS，见 [HTTPS 跳转](#https-跳转) |
 | `security.headers.hsts_on_http` | `false` | 是否允许在明文 HTTP 响应上也下发 `Strict-Transport-Security`（默认遵守 RFC 6797 仅在 HTTPS 响应下发） |
@@ -219,7 +239,7 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
 
 ### HTTP graph
 
-插件挂载在 `HttpStage::Security`，由外向内依次执行：敏感头脱敏 -> 安全响应头 -> Host 白名单 -> HTTPS 跳转 -> WebSocket Origin -> CORS（合法 `OPTIONS` 预检在此直接应答，不扣限流） -> CSRF -> 全局与分档限流 -> 流式请求体字节截断。被前序安全门禁拦截的非法请求不会消耗正常用户的限流配额。
+插件挂载在 `HttpStage::Security`，由外向内依次执行：敏感头脱敏 -> 安全响应头 -> 回源秘钥校验 -> Host 白名单 -> HTTPS 跳转 -> WebSocket Origin -> CORS（合法 `OPTIONS` 预检在此直接应答，不扣限流） -> CSRF -> 全局与分档限流 -> 流式请求体字节截断。被前序安全门禁拦截的非法请求不会消耗正常用户的限流配额。
 
 ### Metrics
 
@@ -228,6 +248,7 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
 | `kxed_security_reject_total{reason}` | HTTP 状态码 | 触发条件 |
 |---|---|---|
 | `host` | 400 `http_host_denied` | 请求 `Host` 未命中 `security.trusted_hosts` 或格式非法 |
+| `origin_secret` | 403 `security_origin_verification_failed` | 入站请求缺失或未匹配 `security.trusted_proxy.origin_secret_header` 回源秘钥 |
 | `csrf` | 403 | 浏览器跨站写请求被无状态 CSRF 拦截 |
 | `websocket_origin` | 403 | WebSocket 升级缺失 `Origin` 或跨源 |
 | `body_limit` | 413 | 读取请求体实际字节数超过 `security.max_body_bytes` |

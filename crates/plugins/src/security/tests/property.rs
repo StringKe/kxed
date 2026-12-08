@@ -162,6 +162,9 @@ fn proptest_hsts_plain_http_and_trusted_proxy_invariant() {
                 policy: TrustedProxyPolicy::ForwardedHeaders,
                 cidrs: vec![cidr_str.clone()],
                 rate_key_buckets: 1024,
+                client_ip_header: None,
+                origin_secret_header: None,
+                origin_secret: None,
             };
             ForwardedClient::new(&cfg)
         });

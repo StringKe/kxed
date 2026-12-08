@@ -101,7 +101,10 @@ impl ConfigSection for SecurityConfig {
             "trusted_proxy": {
                 "policy": "unset",
                 "rate_key_buckets": 4096,
-                "cidrs": []
+                "cidrs": [],
+                "client_ip_header": null,
+                "origin_secret_header": null,
+                "origin_secret": null
             },
             "trusted_hosts": [],
             "https_redirect": {

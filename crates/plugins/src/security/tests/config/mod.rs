@@ -1,4 +1,5 @@
 mod cors;
+mod waf_origin;
 
 use super::support::repository;
 use crate::security::{SecurityConfig, SecurityPlugin, TrustedProxyPolicy};

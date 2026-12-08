@@ -6,6 +6,7 @@ use crate::security::guards::forwarded::ObserveForwarded;
 use crate::security::guards::host::{HostGuard, TrustedHosts};
 use crate::security::guards::https_redirect::HttpsRedirect;
 use crate::security::guards::origin::WebsocketOrigin;
+use crate::security::guards::origin_secret::OriginSecretGuard;
 use crate::security::guards::preflight::PreflightLayer;
 use crate::security::guards::GuardLayer;
 use crate::security::rate::ClientKey;
@@ -45,7 +46,7 @@ pub(crate) enum RateStage {
     Shared(std::sync::Arc<crate::security::shared_rate::SharedLimits>),
 }
 
-/// 按由外至内的顺序叠装响应安全头、Host 白名单、HTTPS 重定向、WebSocket Origin、CORS、无状态 CSRF、可信代理识别、全局/分档限流与请求体上限。
+/// 按由外至内的顺序叠装响应安全头、回源秘钥校验、Host 白名单、HTTPS 重定向、WebSocket Origin、CORS、无状态 CSRF、可信代理识别、全局/分档限流与请求体上限。
 /// 被外层守卫拒绝的请求不消耗限流额度，且所有响应统一携带安全响应头。
 pub(crate) fn build_transform(
     config: &SecurityConfig,
@@ -78,6 +79,7 @@ pub(crate) fn build_transform(
         .enabled
         .then(|| HttpsRedirect::new(&config.trusted_proxy));
     let guard_metrics = || metrics.clone();
+    let origin_secret = OriginSecretGuard::new(&config.trusted_proxy, guard_metrics());
     let stack = ServiceBuilder::new()
         .layer(GuardLayer::new(Edge {
             overriding: prepared.response_headers,
@@ -86,6 +88,7 @@ pub(crate) fn build_transform(
             hsts_on_http: prepared.hsts_on_http,
             scheme_resolver: forwarded_client.clone(),
         }))
+        .option_layer(origin_secret.map(GuardLayer::new))
         .option_layer(prepared.trusted_hosts.map(|hosts| {
             GuardLayer::new(HostGuard {
                 hosts,
