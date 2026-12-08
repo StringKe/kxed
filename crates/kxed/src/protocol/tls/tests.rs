@@ -2,7 +2,6 @@ use super::handshake::provider;
 use super::redirect::{handle_request, AcmeChallengeStore};
 use super::reload::parse_certified_key;
 use super::sni::SniReloadingResolver;
-use super::TlsAcceptors;
 use crate::runtime::{RuntimeConfig, TlsKeyExchangePolicy};
 use axum::body::{to_bytes, Body};
 use axum::http::header::{CONTENT_TYPE, HOST, LOCATION};
@@ -255,6 +254,7 @@ fn tls_config_validates_sni_certs_and_acme_requirements() {
 #[test]
 fn acme_directory_resolution_and_cached_cert_loading() {
     use super::acme_cache::{atomic_write, load_cached_cert, resolve_directory_url};
+    use super::TlsAcceptors;
 
     assert!(resolve_directory_url("letsencrypt").contains("acme-v02.api.letsencrypt.org"));
     assert!(resolve_directory_url("letsencrypt-staging")
