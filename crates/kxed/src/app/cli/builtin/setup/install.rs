@@ -1,7 +1,9 @@
 //! 单文件自部署：`install`（原子安装/升级二进制、初始化目录与 `.env`、注册并重载守护服务）与 `uninstall`（卸载服务与二进制、保留工作目录）。
 
 use super::dry_run;
-use super::service::{resolve_name, DRY_RUN, ENV_FILE, FORCE, MEMORY_MAX, NAME, USER, WORKDIR};
+use super::service::{
+    resolve_name, DRY_RUN, ENV_FILE, FORCE, MEMORY_MAX, NAME, PRIVILEGED_PORTS, USER, WORKDIR,
+};
 use super::service_ops;
 use super::service_spec::{ServiceOptions, ServiceSpec};
 use super::systemd::{file_identity, home_dir, io_failure, unlink, Scope};
@@ -34,7 +36,17 @@ pub(in crate::app::cli::builtin) const INSTALL: Builtin = Builtin {
     path: &["install"],
     about: "Self-deploy this binary: atomically install/upgrade the executable, initialize the workdir layout and register the system/user daemon",
     args: &[
-        NAME, WORKDIR, BIN_DIR, USER, ENV_FILE, MEMORY_MAX, NO_START, FORCE, WAIT, DRY_RUN,
+        NAME,
+        WORKDIR,
+        BIN_DIR,
+        USER,
+        ENV_FILE,
+        MEMORY_MAX,
+        PRIVILEGED_PORTS,
+        NO_START,
+        FORCE,
+        WAIT,
+        DRY_RUN,
     ],
     optional_values: &[],
     tier: CommandTier::Offline,
@@ -120,6 +132,7 @@ fn install(app: &App, args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
         scope: Scope::from_user_flag(user),
         env_file,
         memory_max,
+        allow_privileged_ports: args.has_flag("privileged-ports"),
         force: args.has_flag("force") || binary_changed,
     };
     let spec = ServiceSpec::from_options(&options, target_binary)?;

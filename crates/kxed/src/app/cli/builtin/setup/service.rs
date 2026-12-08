@@ -37,6 +37,10 @@ pub(super) const MEMORY_MAX: ArgSpec = optional(
     "systemd MemoryMax limit (e.g. 512M, 2G)",
     "SIZE",
 );
+pub(super) const PRIVILEGED_PORTS: ArgSpec = flag(
+    "privileged-ports",
+    "Grant CAP_NET_BIND_SERVICE in Linux systemd system units so non-root services can bind ports 80/443",
+);
 pub(super) const FORCE: ArgSpec = flag(
     "force",
     "Atomically overwrite an existing unit or plist when its content differs",
@@ -57,7 +61,16 @@ const OFFLINE: CommandTier = CommandTier::Offline;
 pub(in crate::app::cli::builtin) const ADD: Builtin = Builtin {
     path: &["service", "add"],
     about: "Register this binary as a system/user daemon (Linux systemd or macOS launchd) and start it now",
-    args: &[WORKDIR, NAME, USER, ENV_FILE, MEMORY_MAX, FORCE, DRY_RUN],
+    args: &[
+        WORKDIR,
+        NAME,
+        USER,
+        ENV_FILE,
+        MEMORY_MAX,
+        PRIVILEGED_PORTS,
+        FORCE,
+        DRY_RUN,
+    ],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::add(&args)),
@@ -65,7 +78,15 @@ pub(in crate::app::cli::builtin) const ADD: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const UPDATE: Builtin = Builtin {
     path: &["service", "update"],
     about: "Atomically update an existing service unit or plist, reload the daemon manager and restart the service",
-    args: &[WORKDIR, NAME, USER, ENV_FILE, MEMORY_MAX, DRY_RUN],
+    args: &[
+        WORKDIR,
+        NAME,
+        USER,
+        ENV_FILE,
+        MEMORY_MAX,
+        PRIVILEGED_PORTS,
+        DRY_RUN,
+    ],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(service_ops::update(&args)),
@@ -73,7 +94,15 @@ pub(in crate::app::cli::builtin) const UPDATE: Builtin = Builtin {
 pub(in crate::app::cli::builtin) const SHOW: Builtin = Builtin {
     path: &["service", "show"],
     about: "Render the systemd unit or launchd plist to stdout without touching system files (no root required)",
-    args: &[WORKDIR, NAME, USER, ENV_FILE, MEMORY_MAX, FORMAT],
+    args: &[
+        WORKDIR,
+        NAME,
+        USER,
+        ENV_FILE,
+        MEMORY_MAX,
+        PRIVILEGED_PORTS,
+        FORMAT,
+    ],
     optional_values: &[],
     tier: OFFLINE,
     run: |_, args| ready(super::service_spec::show(&args)),
@@ -177,6 +206,7 @@ pub(super) fn parse_options(
         scope: Scope::from_user_flag(args.has_flag("user")),
         env_file,
         memory_max,
+        allow_privileged_ports: args.has_flag("privileged-ports"),
         force: force_override.unwrap_or_else(|| args.has_flag("force")),
     })
 }

@@ -58,6 +58,7 @@ pub(super) const SETUP: Builtin = Builtin {
         service::USER,
         service::ENV_FILE,
         service::MEMORY_MAX,
+        service::PRIVILEGED_PORTS,
         service::FORCE,
         service::DRY_RUN,
     ],

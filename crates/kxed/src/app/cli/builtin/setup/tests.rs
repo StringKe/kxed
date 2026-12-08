@@ -116,6 +116,7 @@ fn ec2() -> String {
         protect_home: "true",
         writable: None,
         user_mode: false,
+        allow_privileged_ports: false,
     }
     .render()
 }
@@ -143,6 +144,7 @@ fn user_mode_systemd_unit_omits_root_sandbox_and_targets_default() {
         protect_home: "read-only",
         writable: Some("/home/alice/.local/share/my-app"),
         user_mode: true,
+        allow_privileged_ports: true,
     }
     .render();
     for kept in [
@@ -177,6 +179,8 @@ fn user_mode_systemd_unit_omits_root_sandbox_and_targets_default() {
         "MemoryDenyWriteExecute=",
         "RestrictRealtime=",
         "SystemCallArchitectures=",
+        "AmbientCapabilities=",
+        "CapabilityBoundingSet=",
         "WantedBy=multi-user.target",
     ] {
         assert!(
@@ -213,7 +217,7 @@ fn unit_paths_with_shell_or_specifier_characters_are_refused() {
     for accepted in ["/srv/app", "/opt/kxed/bin/app-1.2_x+y@z"] {
         assert!(plain_path(accepted), "{accepted}");
     }
-    for refused in [
+    let refused = [
         "",
         "/srv/my app",
         "/srv/100%",
@@ -221,12 +225,11 @@ fn unit_paths_with_shell_or_specifier_characters_are_refused() {
         "/srv/a'b",
         "/srv/a\nb",
         "/srv/中",
-    ] {
-        assert!(!plain_path(refused), "{refused:?}");
+    ];
+    for bad in refused {
+        assert!(!plain_path(bad), "{bad:?}");
     }
-    assert!(plain_name("my-app_1.0"));
-    assert!(!plain_name("a/b"));
-    assert!(!plain_name(".."));
+    assert!(plain_name("my-app_1.0") && !plain_name("a/b") && !plain_name(".."));
 }
 
 #[test]
@@ -283,32 +286,44 @@ gui/501/io.kxed.demo = {
     );
 }
 
+async fn render_show(workdir: &Path, format: &str, flags: &[&'static str]) -> String {
+    let mut args = ParsedArgs::new();
+    args.push("workdir", workdir.display().to_string());
+    args.push("name", "demo");
+    args.push("format", format);
+    for flag in flags {
+        args.set_flag(flag);
+    }
+    let outcome = call(&SERVICE_SHOW, app("local"), args).await;
+    assert_eq!(outcome.code, 0);
+    match outcome.output {
+        Output::Text(text) => text,
+        _ => panic!("service show outputs text"),
+    }
+}
+
 #[tokio::test]
 async fn service_show_renders_systemd_and_launchd_without_touching_system() {
     let root = tempfile::tempdir().expect("tempdir");
-    let mut systemd_args = ParsedArgs::new();
-    systemd_args.push("workdir", root.path().display().to_string());
-    systemd_args.push("name", "demo");
-    systemd_args.push("format", "systemd");
-    systemd_args.set_flag("user");
-    let outcome = call(&SERVICE_SHOW, app("local"), systemd_args).await;
-    assert_eq!(outcome.code, 0);
-    let Output::Text(unit) = outcome.output else {
-        panic!("service show outputs text");
-    };
+    let unit = render_show(root.path(), "systemd", &["user"]).await;
     assert!(unit.contains("Description=demo"), "{unit}");
     assert!(unit.contains("WantedBy=default.target"), "{unit}");
-
-    let mut launchd_args = ParsedArgs::new();
-    launchd_args.push("workdir", root.path().display().to_string());
-    launchd_args.push("name", "demo");
-    launchd_args.push("format", "launchd");
-    let outcome = call(&SERVICE_SHOW, app("local"), launchd_args).await;
-    assert_eq!(outcome.code, 0);
-    let Output::Text(plist) = outcome.output else {
-        panic!("service show outputs text");
-    };
+    let plist = render_show(root.path(), "launchd", &[]).await;
     assert!(plist.contains("<string>io.kxed.demo</string>"), "{plist}");
+}
+
+#[tokio::test]
+async fn service_show_privileged_ports_adds_capabilities_only_in_system_unit() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let plain = render_show(root.path(), "systemd", &[]).await;
+    let user = render_show(root.path(), "systemd", &["user", "privileged-ports"]).await;
+    for unit in [plain, user] {
+        assert!(!unit.contains("AmbientCapabilities="), "{unit}");
+        assert!(!unit.contains("CapabilityBoundingSet="), "{unit}");
+    }
+    let privileged = render_show(root.path(), "systemd", &["privileged-ports"]).await;
+    let block = "NoNewPrivileges=true\nAmbientCapabilities=CAP_NET_BIND_SERVICE\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\nPrivateTmp=true";
+    assert!(privileged.contains(block), "{privileged}");
 }
 
 #[tokio::test]
@@ -320,20 +335,15 @@ async fn setup_keygen_prints_valid_env_line_and_rejects_startup_flag() {
     let Value::String(line) = outcome.output.to_json() else {
         panic!("setup --keygen returns a text line");
     };
-    let key = line
-        .strip_prefix("KXED__APP__KEY=")
-        .expect("KXED__APP__KEY= prefix");
-    assert!(
-        kxed_core::crypto::AppKey::from_base64(key).is_ok(),
-        "{line}"
-    );
+    let key = line.strip_prefix("KXED__APP__KEY=").expect("env prefix");
+    assert!(kxed_core::crypto::AppKey::from_base64(key).is_ok());
 
     let mut conflict = ParsedArgs::new();
     conflict.set_flag("keygen");
     conflict.set_flag("startup");
-    let error = (SETUP.run)(app("local"), conflict)
+    let err = (SETUP.run)(app("local"), conflict)
         .await
         .err()
-        .expect("--keygen + --startup must fail");
-    assert!(error.to_string().contains("--startup"), "{error}");
+        .expect("conflict");
+    assert!(err.to_string().contains("--startup"), "{err}");
 }

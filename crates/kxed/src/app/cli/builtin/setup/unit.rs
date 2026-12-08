@@ -16,6 +16,8 @@ pub(crate) struct ServiceUnit<'a> {
     pub(crate) writable: Option<&'a str>,
     /// `true` 时生成 `systemd --user` 单元：省略仅 root 可用的沙箱与身份字段，改用 `WantedBy=default.target`。
     pub(crate) user_mode: bool,
+    /// `true` 且非 user 模式时授予 `CAP_NET_BIND_SERVICE`，允许非 root 服务直接绑定 80/443 等特权端口。
+    pub(crate) allow_privileged_ports: bool,
 }
 
 impl ServiceUnit<'_> {
@@ -66,7 +68,17 @@ impl ServiceUnit<'_> {
         lines.extend(optional("MemoryMax", self.memory_max));
         lines.extend(["KillSignal=SIGTERM", "TimeoutStopSec=30s"].map(str::to_owned));
         if !self.user_mode {
-            lines.extend(["NoNewPrivileges=true", "PrivateTmp=true"].map(str::to_owned));
+            lines.push("NoNewPrivileges=true".to_owned());
+            if self.allow_privileged_ports {
+                lines.extend(
+                    [
+                        "AmbientCapabilities=CAP_NET_BIND_SERVICE",
+                        "CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
+                    ]
+                    .map(str::to_owned),
+                );
+            }
+            lines.push("PrivateTmp=true".to_owned());
             lines.push(format!("ProtectHome={}", self.protect_home));
             lines.push("ProtectSystem=strict".to_owned());
             lines.extend(optional("ReadWritePaths", self.writable));

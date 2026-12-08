@@ -157,11 +157,11 @@ order  7
 | `stat` | 汇总打印任务积压、死信数量与定时计划统计 |
 | `stat --remote [<host:port>]...` | 读取正在运行的服务节点管理端口 `/stat` 实时状态（默认连本机服务），加 `--json` 输出 `{nodes, total}` |
 | `stat --remote <host:port> --cluster` | 通过指定节点汇总整个集群全部成员的运行状态快照 |
-| `setup [--workdir <dir>] [--startup \| --keygen] [--dry-run]` | 初始化运行目录（`config/`、`environments/<env>/`、`data/`、`logs/` 与 `.env`）；加 `--startup` 注册守护服务；加 `--keygen` 生成随机 Base64 密钥；加 `--dry-run` 仅预演变更不写盘（不可与 `--keygen` 同用） |
-| `install [--name <name>] [--workdir <dir>] [--bin-dir <dir>] [--user] [--env-file <file>] [--memory-max <size>] [--no-start] [--force] [--wait] [--dry-run]` | 单二进制自部署与原子升级：安装二进制并备份旧版为 `.prev`，初始化目录与 `.env`（不覆盖已有文件），注册并启动或重启守护；加 `--dry-run` 免 root 只读预演全部文件变更与守护操作 |
+| `setup [--workdir <dir>] [--startup \| --keygen] [--privileged-ports] [--dry-run]` | 初始化运行目录（`config/`、`environments/<env>/`、`data/`、`logs/` 与 `.env`）；加 `--startup` 注册守护服务（Linux system unit 加 `--privileged-ports` 授予 `CAP_NET_BIND_SERVICE` 绑定 80/443）；加 `--keygen` 生成随机 Base64 密钥；加 `--dry-run` 仅预演变更不写盘（不可与 `--keygen` 同用） |
+| `install [--name <name>] [--workdir <dir>] [--bin-dir <dir>] [--user] [--env-file <file>] [--memory-max <size>] [--privileged-ports] [--no-start] [--force] [--wait] [--dry-run]` | 单二进制自部署与原子升级：安装二进制并备份旧版为 `.prev`，初始化目录与 `.env`（不覆盖已有文件），注册并启动或重启守护；加 `--privileged-ports` 为 Linux system unit 授予 `CAP_NET_BIND_SERVICE`；加 `--dry-run` 免 root 只读预演全部文件变更与守护操作 |
 | `uninstall [--name <name>] [--bin-dir <dir>] [--user] [--dry-run]` | 停止并卸载对应 systemd/launchd 服务，删除已安装的二进制与 `.prev` 备份，默认保留工作目录与业务数据；加 `--dry-run` 仅预演待删除项不实际执行 |
-| `service add [--workdir <dir>] [--user] [--dry-run]`、`service update [--workdir <dir>] [--user] [--dry-run]` | 注册或更新系统服务定义（Linux systemd system/`--user` 或 macOS launchd LaunchAgent）并重载生效；加 `--dry-run` 免 root 预演单元差异与启停动作 |
-| `service show [--workdir <dir>] [--user]` | 预览将要生成的 systemd unit 或 launchd plist 定义，不写入磁盘 |
+| `service add [--workdir <dir>] [--user] [--privileged-ports] [--dry-run]`、`service update [--workdir <dir>] [--user] [--privileged-ports] [--dry-run]` | 注册或更新系统服务定义（Linux systemd system/`--user` 或 macOS launchd LaunchAgent）并重载生效；`--privileged-ports` 授予 `CAP_NET_BIND_SERVICE` 以便非 root 绑定 80/443；加 `--dry-run` 免 root 预演单元差异与启停动作 |
+| `service show [--workdir <dir>] [--user] [--privileged-ports]` | 预览将要生成的 systemd unit 或 launchd plist 定义，不写入磁盘 |
 | `service start [--user] [--dry-run]`、`service stop [--user] [--dry-run]`、`service restart [--user] [--dry-run]` | 立即启动、优雅停机（走摘流与停机窗口）或平滑重启已注册服务；加 `--dry-run` 仅输出将执行的 `systemctl`/`launchctl` 命令 |
 | `service enable [--user] [--dry-run]`、`service disable [--user] [--dry-run]` | 开启开机或登录自启并启动服务，或停止服务并取消自启；加 `--dry-run` 仅输出待执行命令不调用守护管理器 |
 | `service status [--user]`、`service remove [--user] [--dry-run]` | 查看守护运行状态、PID 与工作目录（只读免 root）；`remove` 停机并卸载服务定义，保留工作目录与数据，加 `--dry-run` 仅预演卸载项 |

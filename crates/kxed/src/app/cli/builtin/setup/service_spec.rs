@@ -36,6 +36,7 @@ pub(super) struct ServiceOptions {
     pub(super) scope: Scope,
     pub(super) env_file: Option<PathBuf>,
     pub(super) memory_max: Option<String>,
+    pub(super) allow_privileged_ports: bool,
     pub(super) force: bool,
 }
 
@@ -46,6 +47,7 @@ pub(super) struct ServiceSpec {
     pub(super) scope: Scope,
     pub(super) env_file: Option<PathBuf>,
     pub(super) memory_max: Option<String>,
+    pub(super) allow_privileged_ports: bool,
     pub(super) user: Option<String>,
 }
 
@@ -66,6 +68,7 @@ impl ServiceSpec {
             scope: options.scope,
             env_file: options.env_file.clone(),
             memory_max: options.memory_max.clone(),
+            allow_privileged_ports: options.allow_privileged_ports,
             user,
         })
     }
@@ -93,6 +96,7 @@ impl ServiceSpec {
             protect_home: if under_home { "read-only" } else { "true" },
             writable: Some(&workdir),
             user_mode: self.scope == Scope::User,
+            allow_privileged_ports: self.allow_privileged_ports,
         }
         .render())
     }
