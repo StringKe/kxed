@@ -50,11 +50,19 @@ impl SdNotifier {
     }
 
     pub(super) fn notify_ready(&self) {
-        self.send("READY=1\n");
+        self.send("READY=1\nSTATUS=Ready\n");
+    }
+
+    pub(super) fn notify_status(&self, status: &str) {
+        let sanitized: String = status
+            .chars()
+            .map(|ch| if matches!(ch, '\r' | '\n') { ' ' } else { ch })
+            .collect();
+        self.send(&format!("STATUS={}\n", sanitized.trim()));
     }
 
     pub(super) fn notify_stopping(&self) {
-        self.send("STOPPING=1\n");
+        self.send("STOPPING=1\nSTATUS=Stopping\n");
     }
 
     pub(super) fn notify_watchdog(&self) {
@@ -181,12 +189,16 @@ mod tests {
         assert_eq!(notifier.watchdog_interval, Some(Duration::from_millis(100)));
 
         notifier.notify_ready();
+        notifier.notify_status("Draining");
+        notifier.notify_status("Draining\nREADY=1\r\n");
         notifier.notify_watchdog();
         notifier.notify_stopping();
 
-        assert_eq!(recv_text(&server), "READY=1\n");
+        assert_eq!(recv_text(&server), "READY=1\nSTATUS=Ready\n");
+        assert_eq!(recv_text(&server), "STATUS=Draining\n");
+        assert_eq!(recv_text(&server), "STATUS=Draining READY=1\n");
         assert_eq!(recv_text(&server), "WATCHDOG=1\n");
-        assert_eq!(recv_text(&server), "STOPPING=1\n");
+        assert_eq!(recv_text(&server), "STOPPING=1\nSTATUS=Stopping\n");
     }
 
     #[test]

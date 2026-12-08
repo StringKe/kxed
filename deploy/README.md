@@ -6,6 +6,7 @@
 
 | 部署场景 | 操作手册 | 交付内容 |
 | --- | --- | --- |
+| 本机 macOS / Linux 测试部署与免容器守护 | [运维概览](../docs/OPERATIONS.md#进程守护与测试部署选型) | 单文件自部署 `install`/`uninstall`、`setup` 与 `service add/update/show/start/stop/restart/status/run` |
 | 本机或单机快速拉起单实例与多实例 | [Compose](compose/README.md) | `n1`、`nginx`、`caddy`、`split`、`full-stack` 五套拓扑与一键启动命令 |
 | 云主机直接运行二进制，不用容器编排 | [EC2](ec2/README.md) | systemd 单元、环境预设、NGINX/Caddy 代理与私有 VPC 安全组 |
 | 部署到 Kubernetes 集群 | [Kubernetes](k8s/README.md) | Kustomize overlay、Gateway API、Traefik Ingress 与两阶段回滚 |
@@ -21,6 +22,12 @@
 3. 多实例上线前核对 [扩容指南](../docs/SCALING.md) 的容量放置规则，并在每次升级前对照下文[不能滚动的升级](#不能滚动的升级)。
 
 核心概念（N、Fabric、Resident、Task）见 [术语表](../docs/GLOSSARY.md)。本目录全部参考清单均运行 `examples/full-backend` 产出的同一份产物；`split` 拓扑仅靠配置开关把公网连接与后台执行拆到不同进程组，不引入独立 API 或节点角色代码。
+
+## 进程守护与状态观测
+
+裸机与单机免容器部署可直接走单二进制自部署闭环：上传产物后执行 `scp ./my-app server:/tmp/ && sudo /tmp/my-app install`（非 root 账号用 `./my-app install --user`，macOS 本机直接 `./my-app install`），即可原子落地可执行文件、初始化运行目录并托管给 systemd 或 launchd。后续重跑 `install` 会把旧版二进制自动备份为 `.prev` 并平滑重启，需要回退时换回 `.prev` 再执行 `service restart`，下线清理运行 `./my-app uninstall`（保留数据目录）；无系统服务管理器时改用 `service run` 前台守护（完整选型对照见 [进程守护与测试部署选型](../docs/OPERATIONS.md#进程守护与测试部署选型)）。
+
+自动化发布脚本可结合 `probe ready --wait` 等待新进程就绪、用 `drain --wait` 在停机前排空后台任务；在 systemd 环境中可直接通过 `systemctl status` 观察进程经 `sd_notify` 实时上报的 `Ready`、`Draining`、`Stopping` 阶段状态与 `WatchdogSec` 心跳，配合 [`ec2/kxed-liveness.sh`](ec2/kxed-liveness.sh) 补齐 `/healthz` HTTP 监听层探活。
 
 ## 不能滚动的升级
 

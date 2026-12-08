@@ -144,11 +144,11 @@ impl Supervised {
         let failed = tokio::select! {
             signal = signals.recv() => {
                 drop(watchdog.take());
+                if matches!(signal, Ok(ShutdownSignal::Terminate)) {
+                    retire(&mut running, &mut signals, sd_notify.as_ref()).await;
+                }
                 if let Some(notifier) = &sd_notify {
                     notifier.notify_stopping();
-                }
-                if matches!(signal, Ok(ShutdownSignal::Terminate)) {
-                    retire(&mut running, &mut signals).await;
                 }
                 tracing::info!(target: "kxed::plugin", "shutdown signal received, shutting down");
                 let shutdown = or_force_exit(&mut signals, true, running.shutdown()).await;
@@ -192,12 +192,19 @@ impl Supervised {
 
 /// Kubernetes 的 endpoint 摘除与 SIGTERM 并行发生，摘流段里 readyz 已是 503 但业务照常接纳，等 `server.shutdown.drain_delay` 让负载均衡停止转发；
 /// 期间收到第二个停机信号按 SPEC 合同立刻中止等待并以非零退出码终止进程。
-async fn retire(running: &mut Running, signals: &mut ShutdownSignals) {
+async fn retire(
+    running: &mut Running,
+    signals: &mut ShutdownSignals,
+    sd_notify: Option<&SdNotifier>,
+) {
     let delay = running.runtime.limits.shutdown.drain_delay;
     if delay.is_zero() {
         return;
     }
     running.runtime.begin_retiring();
+    if let Some(notifier) = sd_notify {
+        notifier.notify_status("Draining");
+    }
     tracing::info!(target: "kxed::plugin", drain_delay_ms = delay.as_millis() as u64, "SIGTERM received, readiness withdrawn before shutdown");
     if wait_drain_delay(delay, async {
         let _ = signals.recv().await;

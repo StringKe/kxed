@@ -9,6 +9,25 @@ flowchart LR
     s3 --> s4["4. 接入监控面板与线上排障<br/>Prometheus · 常见问题"]
 ```
 
+## 进程守护与测试部署选型
+
+从本机测试、单机裸跑演进到多节点生产编排，按下表选择对应的守护与部署方式：
+
+| 阶段与运行环境 | 推荐方式 | 核心命令与入口 |
+| --- | --- | --- |
+| Linux 服务器单二进制一键自部署 | 内建自部署与原子升级 | `scp ./my-app server:/tmp/ && sudo /tmp/my-app install`（免 root 加 `--user`，旧版自动留存 `.prev`，卸载用 `./my-app uninstall`） |
+| 本机 macOS / Linux 快速测试与常驻 | 内建初始化与跨平台服务管理 | `./my-app install`、`setup`、`service show/add/status/run` |
+| 无 systemd / launchd 的便携或跳板机常驻 | 内建便携式前台守护 | `service run [--workdir <dir>]`（退避拉起并转发停机信号） |
+| Linux 云主机 / 裸机单机与多机 | systemd system / `--user` 守护 | `install`、`service add/update/start/stop/restart/enable/disable`，详见 [EC2 部署](../deploy/ec2/README.md) |
+| 单机多组件联调与容器化部署 | Docker Compose 五套拓扑 | `docker compose up`，详见 [Docker Compose 部署](../deploy/compose/README.md) |
+| 弹性扩缩与多副本滚动发布 | Kubernetes + Kustomize | `kubectl apply -k`，详见 [Kubernetes 部署](../deploy/k8s/README.md) |
+
+发布、重启与值班观测可直接串联三条内建状态链路（完整参数见 [内建命令](guide/04-commands.md#内建命令)）：
+
+- **启动就绪等待**：启动后执行 `probe ready --wait` 轮询 `/readyz`（存活检查用 `probe live --wait`），免 `curl` 且未就绪时以退出码 `69` 失败。
+- **下线前任务排空**：停机或切流前执行 `drain --wait` 通知管理端口 `/drain/tasks` 并等待在途任务归零（`drain --status` 仅查询）。
+- **原生 `sd_notify` 状态与看门狗**：systemd 托管下进程自动上报 `READY=1` 与 `STATUS=Ready`，进入 `drain_delay` 摘流期切为 `STATUS=Draining`，进入停机阶段发送 `STOPPING=1` 与 `STATUS=Stopping`，并按 `WATCHDOG_USEC` 周期发送 `WATCHDOG=1` 喂狗。
+
 ## 按目标环境选手册
 
 | 你的部署环境或运维任务 | 操作手册 |

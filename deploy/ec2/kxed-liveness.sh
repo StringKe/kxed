@@ -1,5 +1,5 @@
 #!/bin/sh
-# 进程存活但不再应答 /healthz 时重启 kxed。应用不实现 sd_notify，systemd 的 WatchdogSec 无从喂狗。
+# 与进程内原生 `sd_notify` `WatchdogSec=30s` 互补：定时探测运维端口 `/healthz`，覆盖 HTTP 监听层假死场景。
 set -eu
 
 unit=kxed.service

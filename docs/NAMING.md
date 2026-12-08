@@ -167,7 +167,7 @@ WebSocket 事件白名单：`bad_body`、`missing_topic`、`not_subscribed`、`u
 | 必填目标用位置参数（`--id` 专指账户 ID），分页固定 `--limit` 加 `--after`，批量 retry/purge 强制 `<id>...` 与 `--all` 二选一 | `fly tenant create <TENANT> <NAME>`、`notify dead retry --all` | 无参默认操作全表、`--offset` | 防手误全表操作并统一翻页习惯 |
 | JSON 动作结果字段用过去分词（如 `retried`、`rekeyed`），单对象改状态回显状态字段；破坏性命令必须标 `destructive`。（机械） | `fly user delete`（标 `destructive`） | 未标 `destructive` 的 `purge` | 保障脚本解析与交互终端防误删提示 |
 
-允许的命令末段动作词：动词 `add`、`cancel`、`check`、`create`、`delete`、`describe`、`disable`、`down`、`enable`、`fresh`、`import`、`issue`、`list`、`pause`、`plan`、`prune`、`purge`、`refresh`、`rekey`、`remove`、`reset`、`restart`、`resume`、`retry`、`revoke`、`run`、`seed`、`show`、`touch`、`up`、`update`；名词动作 `status`、`stat`、`password`；客户端生成目标语言 `ts`、`java`、`php`。
+允许的命令末段动作词：动词 `add`、`cancel`、`check`、`create`、`delete`、`describe`、`disable`、`down`、`enable`、`fresh`、`import`、`issue`、`list`、`pause`、`plan`、`prune`、`purge`、`refresh`、`rekey`、`remove`、`reset`、`restart`、`resume`、`retry`、`revoke`、`run`、`seed`、`show`、`start`、`stop`、`touch`、`up`、`update`；名词动作 `status`、`stat`、`password`；客户端生成目标语言 `ts`、`java`、`php`。
 
 ## 9. 测试与文档文件
 
