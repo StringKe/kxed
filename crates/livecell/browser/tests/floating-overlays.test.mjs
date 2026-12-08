@@ -25,6 +25,7 @@ const STYLES = `<style>
   ${asset('../../assets/panel.css')}
   ${asset('../../assets/panel-topnav.css')}
   ${asset('../../assets/table-tools.css')}
+  ${asset('../../assets/table-view.css')}
   ${asset('../../assets/menu.css')}
   ${asset('../../assets/overlay.css')}
   ${asset('../../assets/app-switcher.css')}
@@ -327,5 +328,51 @@ test('RTL floating dropdown clamps horizontally inside viewport without clipping
       assert.ok(metrics.panel.right <= metrics.vw, `RTL panel clipped on right: ${metrics.panel.right} > ${metrics.vw}`)
     },
     { viewport: { width: 640, height: 400 } },
+  )
+})
+
+test('sticky fixed-end row menu paints above subsequent sticky action cells in modern Chromium', async () => {
+  const row = (i) => `
+    <tr class="kxed-table-row">
+      <td class="kxed-table-cell" style="min-width:640px">Row ${i}</td>
+      <td class="kxed-table-cell kxed-table-fixed-end" data-pin="end" style="min-width:140px">
+        <div class="kxed-menu" data-livecell-menu x-data="kxedMenu({trigger:'t', panel:'p'})">
+          <button id="more-${i}" type="button" class="kxed-menu-trigger" aria-haspopup="menu" x-bind:aria-expanded="open" x-ref="t" x-on:click="toggle()">更多</button>
+          <div id="menu-${i}" class="kxed-menu-panel" data-placement="bottom-end" role="menu" tabindex="-1" x-ref="p" x-show="open" x-cloak>
+            <div class="kxed-menu-row" role="none"><button type="button" class="kxed-menu-item" role="menuitem">编辑 ${i}</button></div>
+            <div class="kxed-menu-row" role="none"><button type="button" class="kxed-menu-item" role="menuitem">查看详情 ${i}</button></div>
+            <div class="kxed-menu-row" role="none"><button type="button" class="kxed-menu-item" role="menuitem">删除 ${i}</button></div>
+          </div>
+        </div>
+      </td>
+    </tr>`
+  const body = `
+    <div class="kxed-table-scroll" style="max-width:480px;overflow-x:auto">
+      <table class="kxed-table">
+        <tbody class="kxed-table-body">${[1, 2, 3, 4].map(row).join('')}</tbody>
+      </table>
+    </div>`
+
+  await within(
+    body,
+    async (page) => {
+      await page.click('#more-1')
+      await reaches(page, '#menu-1', true)
+      await page.waitForFunction(() => document.getElementById('menu-1').getAttribute('data-kxed-floating') === 'true')
+      await nextFrame(page)
+      const hit = await page.evaluate(() => {
+        const panel = document.getElementById('menu-1')
+        const rect = panel.getBoundingClientRect()
+        const centerX = rect.left + rect.width / 2
+        const lowerY = rect.bottom - 12
+        const topEl = document.elementFromPoint(centerX, lowerY)
+        const cell1Z = Number(getComputedStyle(document.getElementById('more-1').closest('td')).zIndex)
+        const cell2Z = Number(getComputedStyle(document.getElementById('more-2').closest('td')).zIndex)
+        return { inPanel: panel.contains(topEl), topTag: topEl?.tagName, cell1Z, cell2Z }
+      })
+      assert.ok(hit.cell1Z > hit.cell2Z, `open sticky cell z-index (${hit.cell1Z}) must exceed next row (${hit.cell2Z})`)
+      assert.ok(hit.inPanel, `menu lower area covered by ${hit.topTag} instead of #menu-1`)
+    },
+    { viewport: { width: 800, height: 600 } },
   )
 })

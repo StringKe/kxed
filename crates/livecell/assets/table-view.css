@@ -154,11 +154,12 @@ button.kxed-table-tree-toggle:hover {
   background: var(--kxed-table-head-bg);
 }
 
-/* 仅不支持 Anchor Positioning 时抬高固定格以免菜单被邻格压住，层级仍低于顶栏。 */
-@supports not ((anchor-scope: all) and (position-try-fallbacks: flip-block)) {
-  .kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has([aria-haspopup][aria-expanded="true"]) {
-    z-index: calc(var(--kxed-z-topbar) - 1);
-  }
+/* 展开浮层或菜单时始终抬高当前固定格，防止被 DOM 靠后行的 position: sticky 固定格层叠上下文压住，层级仍低于顶栏。 */
+.kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(
+  [aria-haspopup][aria-expanded="true"],
+  [data-kxed-floating="true"]
+) {
+  z-index: calc(var(--kxed-z-topbar) - 1);
 }
 
 .kxed-table-body :is(.kxed-table-fixed-start, .kxed-table-fixed-end, [data-pin]):has(.kxed-modal:not([x-cloak], [style*="display: none"])) {
