@@ -64,7 +64,8 @@ kxed_core::config_section!(
         "rate_limit.requests_per_second",
         "rate_limit.burst",
         "rate_limit.routes"
-    ]
+    ],
+    secret_keys = ["trusted_proxy.origin_secret"]
 );
 
 impl ConfigSection for SecurityConfig {

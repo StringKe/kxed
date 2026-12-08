@@ -11,7 +11,10 @@ pub struct WebhooksConfig {
     sources: BTreeMap<String, WebhookConfig>,
 }
 
-crate::config_section!(WebhooksConfig);
+crate::config_section!(
+    WebhooksConfig,
+    secret_keys = ["*.secret", "*.previous_secrets"]
+);
 
 impl ConfigSection for WebhooksConfig {
     const NAMESPACE: &'static str = "webhooks";
@@ -86,4 +89,30 @@ where
         .into_iter()
         .filter(|secret| !secret.expose_secret().is_empty())
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{section_checks, SectionCheck};
+
+    #[test]
+    fn webhooks_config_registers_wildcard_secret_keys() {
+        let check = section_checks()
+            .into_iter()
+            .find(|check| check.namespace == "webhooks")
+            .expect("webhooks section check registered");
+        assert_eq!(check.secret_keys, ["*.secret", "*.previous_secrets"]);
+        assert!(check
+            .secret_keys
+            .iter()
+            .any(|pattern| SectionCheck::matches_key(pattern, "stripe.secret")));
+        assert!(check
+            .secret_keys
+            .iter()
+            .any(|pattern| SectionCheck::matches_key(pattern, "stripe.previous_secrets")));
+        assert!(!check
+            .secret_keys
+            .iter()
+            .any(|pattern| SectionCheck::matches_key(pattern, "stripe.endpoint")));
+    }
 }

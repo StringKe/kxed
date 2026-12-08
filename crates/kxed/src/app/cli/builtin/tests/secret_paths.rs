@@ -63,3 +63,52 @@ async fn session_cookie_protection_keys_are_redacted_by_their_paths() {
         assert_eq!(previous["value"], "<redacted>", "{namespace:?}: {text}");
     }
 }
+
+/// `webhooks` 通配 `secret_keys`、`server.tls.acme.dns.api_token` 与 `security.trusted_proxy.origin_secret` 在 `config show` 均显示 `<redacted>`。
+#[tokio::test]
+async fn webhooks_server_acme_and_security_origin_secrets_are_redacted_in_config_show() {
+    let wh_secret = "whsec_sentinel_current_value";
+    let wh_prev = "whsec_sentinel_previous_value";
+    let acme_token = "cf_sentinel_acme_dns_token";
+    let overrides = [
+        ("webhooks.stripe.secret", json!(wh_secret)),
+        ("webhooks.stripe.previous_secrets", json!([wh_prev])),
+        ("server.tls.acme.dns.api_token", json!(acme_token)),
+    ];
+    let rows = super::show::shown(&overrides, Some("webhooks")).await;
+    let text = rows.to_string();
+    assert!(!text.contains(wh_secret), "{text}");
+    assert!(!text.contains(wh_prev), "{text}");
+    assert_eq!(
+        super::show::the_row(&rows, "webhooks.stripe.secret")["value"],
+        "<redacted>"
+    );
+    assert_eq!(
+        super::show::the_row(&rows, "webhooks.stripe.previous_secrets[0]")["value"],
+        "<redacted>"
+    );
+
+    let server_rows = super::show::shown(&overrides, Some("server")).await;
+    let server_text = server_rows.to_string();
+    assert!(!server_text.contains(acme_token), "{server_text}");
+    assert_eq!(
+        super::show::the_row(&server_rows, "server.tls.acme.dns.api_token")["value"],
+        "<redacted>"
+    );
+
+    #[cfg(feature = "security")]
+    {
+        let origin_secret = "origin_sentinel_shared_secret";
+        let sec_rows = super::show::shown(
+            &[("security.trusted_proxy.origin_secret", json!(origin_secret))],
+            Some("security"),
+        )
+        .await;
+        let sec_text = sec_rows.to_string();
+        assert!(!sec_text.contains(origin_secret), "{sec_text}");
+        assert_eq!(
+            super::show::the_row(&sec_rows, "security.trusted_proxy.origin_secret")["value"],
+            "<redacted>"
+        );
+    }
+}

@@ -224,7 +224,11 @@ impl ConsensusConfig {
     }
 }
 
-kxed_core::config_section!(ConsensusConfig, secret_keys = ["psk"]);
+kxed_core::config_section!(
+    ConsensusConfig,
+    owners = [crate::consensus::ConsensusCapability],
+    secret_keys = ["psk"]
+);
 
 impl ConfigSection for ConsensusConfig {
     const NAMESPACE: &'static str = "consensus";

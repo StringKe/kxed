@@ -197,7 +197,11 @@ impl Default for MeshConfig {
     }
 }
 
-kxed_core::config_section!(MeshConfig, secret_keys = ["psk", "previous_psks"]);
+kxed_core::config_section!(
+    MeshConfig,
+    owners = [crate::mesh::MeshPlugin],
+    secret_keys = ["psk", "previous_psks"]
+);
 
 impl ConfigSection for MeshConfig {
     const NAMESPACE: &'static str = "mesh";

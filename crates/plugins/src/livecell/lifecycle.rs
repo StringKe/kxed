@@ -44,7 +44,10 @@ impl Plugin for LivecellPlugin {
         dependencies.after::<crate::auth::AuthPlugin>();
         // Panel 的 access 经 FlyAccounts 校验：账户先于 page 装好，shutdown 时 page 先 drop 再卸载账户。
         #[cfg(feature = "livecell-fly")]
-        dependencies.after::<FlyAccountPlugin>();
+        {
+            dependencies.after::<FlyAccountPlugin>();
+            dependencies.after::<crate::livecell::FlyStatelessSpokePlugin>();
+        }
         #[cfg(feature = "livecell-fly-seaorm")]
         dependencies.after::<FlyDatabaseAccountPlugin>();
         #[cfg(feature = "livecell-object-store")]

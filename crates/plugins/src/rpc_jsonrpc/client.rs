@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -80,7 +81,7 @@ impl JsonRpcBatchOutcome {
 }
 
 /// 复用 `kxed_plugins::http_client::HttpClient` 的 JSON-RPC 2.0 客户端。
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct JsonRpcClient {
     http: HttpClient,
     endpoint: String,
@@ -88,6 +89,22 @@ pub struct JsonRpcClient {
     bearer_token: Option<String>,
     timeout: Option<Duration>,
     next_id: Arc<AtomicU64>,
+}
+
+impl fmt::Debug for JsonRpcClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("JsonRpcClient")
+            .field("http", &self.http)
+            .field("endpoint", &self.endpoint)
+            .field("headers", &self.headers)
+            .field(
+                "bearer_token",
+                &self.bearer_token.as_ref().map(|_| "[redacted]"),
+            )
+            .field("timeout", &self.timeout)
+            .field("next_id", &self.next_id)
+            .finish()
+    }
 }
 
 impl JsonRpcClient {
@@ -307,4 +324,20 @@ fn validate_response(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::JsonRpcClient;
+    use crate::http_client::{HttpClient, HttpClientConfig};
+
+    #[test]
+    fn debug_redacts_bearer_token() {
+        let token = "tok_live_super_secret_rpc_token";
+        let http = HttpClient::new(&HttpClientConfig::default()).expect("http client");
+        let client = JsonRpcClient::new(http, "https://rpc.example").with_bearer_token(token);
+        let debug = format!("{client:?}");
+        assert!(!debug.contains(token), "{debug}");
+        assert!(debug.contains("[redacted]"), "{debug}");
+    }
 }

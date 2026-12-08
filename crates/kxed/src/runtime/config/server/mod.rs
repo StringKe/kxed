@@ -121,7 +121,7 @@ struct OptionalListenerSection {
     bind: Option<String>,
 }
 
-kxed_core::config_section!(ServerConfig);
+kxed_core::config_section!(ServerConfig, secret_keys = ["tls.acme.dns.api_token"]);
 
 impl ConfigSection for ServerConfig {
     const NAMESPACE: &'static str = "server";
