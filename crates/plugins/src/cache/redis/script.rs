@@ -1,30 +1,17 @@
-//! Lua 脚本优先发送 `EVALSHA`，服务端未缓存脚本返回 `NOSCRIPT` 时自动回退发送一次 `EVAL` 并重新缓存。
+//! 缓存后端 Lua 脚本定义：复用 `crate::redis::script` 的统一 `LuaScript`、`EVALSHA` + `NOSCRIPT` 回退执行器与分布式锁脚本。
 
-use crate::redis::fred::prelude::{Error, LuaInterface};
+use crate::redis::fred::prelude::Error;
 use crate::redis::fred::types::Value;
+use crate::redis::script::eval_script;
+pub(crate) use crate::redis::script::{
+    LuaScript as Script, EXTEND_LOCK_SCRIPT as RENEW, RELEASE_LOCK_SCRIPT as UNLOCK,
+};
 use crate::redis::RedisPool;
-
-pub(crate) struct Script {
-    pub(crate) lua: &'static str,
-    pub(crate) sha1: &'static str,
-}
 
 /// 值 key：跳过值前的 9 字节头再比较；不看头里的期限，已到期的值删掉也不改变结论。
 pub(crate) const REMOVE_IF_EQUAL: Script = Script {
     lua: r#"local stored = redis.call("GET", KEYS[1]) if stored and string.byte(stored, 1) == 1 and string.sub(stored, 10) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#,
     sha1: "fb2a07d043b50b8b1b94edfa32d750e8306a5f15",
-};
-
-/// 锁 key 上只存持有者令牌，令牌相同才删。
-pub(crate) const UNLOCK: Script = Script {
-    lua: r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#,
-    sha1: "bb69021340f0876bd55888dfc77dd19b7caf5a78",
-};
-
-/// 锁 key 上令牌相同才延长毫秒 TTL 并返回 1，失配或已过期返回 0。
-pub(crate) const RENEW: Script = Script {
-    lua: r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("PEXPIRE", KEYS[1], ARGV[2]) end return 0"#,
-    sha1: "6d27bc457c9df84bca8d716661c4a679a1c7ae35",
 };
 
 /// 值 key 存在且未到期时，把头里的绝对期限改为 ARGV[2]（Unix 毫秒）并 `PEXPIRE` ARGV[3]，返回 1；ARGV[1] 是当前 Unix 毫秒，头里的期限不晚于它视为已到期。非值 key（计数、缺失）返回 0。读头、改头与续期在一次执行里完成。
@@ -50,23 +37,6 @@ impl Script {
         Ok(self.run(pool, key, vec![expected.to_owned()]).await? == 1)
     }
 
-    pub(crate) async fn run(
-        &self,
-        pool: &RedisPool,
-        key: String,
-        args: Vec<String>,
-    ) -> Result<i64, Error> {
-        match pool
-            .evalsha(self.sha1, vec![key.clone()], args.clone())
-            .await
-        {
-            Err(error) if error.details().starts_with("NOSCRIPT") => {
-                pool.eval(self.lua, vec![key], args).await
-            }
-            sent => sent,
-        }
-    }
-
     /// 二进制安全的参数：值本身可以含任意字节，不能经 `String` 传。
     pub(crate) async fn run_bytes(
         &self,
@@ -74,14 +44,6 @@ impl Script {
         key: String,
         args: Value,
     ) -> Result<i64, Error> {
-        match pool
-            .evalsha(self.sha1, vec![key.clone()], args.clone())
-            .await
-        {
-            Err(error) if error.details().starts_with("NOSCRIPT") => {
-                pool.eval(self.lua, vec![key], args).await
-            }
-            sent => sent,
-        }
+        eval_script(pool, self, vec![key], args).await
     }
 }

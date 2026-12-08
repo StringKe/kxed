@@ -1,11 +1,11 @@
 //! Redis 分布式租约锁原语：基于 `SET key <token> NX PX <ttl>` 与单键 Lua 原子校验续期/释放，保护 Outbox / Cron 等多副本不重复投递。
 
 use crate::redis::script::{
-    acquire_redis_lock, build_key, format_namespace_prefix, generate_lock_token,
-    lock_ignoring_poison, memory_deadline, normalize_prefix, release_redis_lock, ttl_px,
-    EXTEND_LOCK,
+    acquire_redis_lock, build_key, format_namespace_prefix, generate_lock_token, memory_deadline,
+    normalize_prefix, release_redis_lock, ttl_px, EXTEND_LOCK_SCRIPT,
 };
 use crate::redis::{RedisError, RedisPool};
+use crate::sync::lock_ignoring_poison;
 use kxed_core::crypto::AppConfig;
 use std::collections::HashMap;
 use std::fmt;
@@ -190,7 +190,7 @@ impl LockLease {
         match &self.backend {
             LockBackend::Redis(pool) => {
                 let args = vec![self.token.clone(), px.to_string()];
-                EXTEND_LOCK
+                EXTEND_LOCK_SCRIPT
                     .run(pool, self.full_key.clone(), args)
                     .await
                     .map(|extended| extended == 1)

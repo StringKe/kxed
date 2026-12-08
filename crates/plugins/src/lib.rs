@@ -7,8 +7,10 @@ mod announce;
 mod log_gate;
 #[cfg(any(
     feature = "auth",
+    feature = "cache",
     feature = "inspect",
     feature = "livecell",
+    feature = "redis",
     feature = "security",
     feature = "session",
     feature = "templates"

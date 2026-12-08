@@ -1,29 +1,53 @@
-//! 单键 Lua 脚本执行器（`EVALSHA` 优先，遇 `NOSCRIPT` 自动回退 `EVAL`）与原语共用校验工具。
+//! 统一 Redis Lua 脚本定义与执行器（`EVALSHA` 优先，遇 `NOSCRIPT` 自动回退 `EVAL`）及原语共用校验工具。
 
 use crate::redis::{RedisError, RedisPool};
 use fred::prelude::{Error, Expiration, KeysInterface, LuaInterface, SetOptions};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use fred::types::{FromValue, MultipleKeys, MultipleValues};
 use std::time::Duration;
 use tokio::time::Instant;
 
-pub(crate) struct SingleKeyScript {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LuaScript {
     pub(crate) lua: &'static str,
     pub(crate) sha1: &'static str,
 }
 
 /// 锁 key 值与持有者令牌一致时才删除，防止误删已过期的锁被他人接管后的新租约。
-pub(crate) const RELEASE_LOCK: SingleKeyScript = SingleKeyScript {
+pub(crate) const RELEASE_LOCK_SCRIPT: LuaScript = LuaScript {
     lua: r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#,
     sha1: "bb69021340f0876bd55888dfc77dd19b7caf5a78",
 };
 
 /// 锁 key 值与持有者令牌一致时才刷新毫秒 TTL，防止锁过期后误续他人租约。
-pub(crate) const EXTEND_LOCK: SingleKeyScript = SingleKeyScript {
+pub(crate) const EXTEND_LOCK_SCRIPT: LuaScript = LuaScript {
     lua: r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("PEXPIRE", KEYS[1], ARGV[2]) end return 0"#,
     sha1: "6d27bc457c9df84bca8d716661c4a679a1c7ae35",
 };
 
-impl SingleKeyScript {
+/// 优先执行 `EVALSHA`，服务端未缓存脚本返回 `NOSCRIPT` 时自动回退 `EVAL` 并重新缓存。
+pub(crate) async fn eval_script<R, K, V>(
+    pool: &RedisPool,
+    script: &LuaScript,
+    keys: K,
+    args: V,
+) -> Result<R, Error>
+where
+    R: FromValue,
+    K: Into<MultipleKeys> + Send,
+    V: TryInto<MultipleValues> + Send,
+    V::Error: Into<Error> + Send,
+{
+    let keys: MultipleKeys = keys.into();
+    let args: MultipleValues = args.try_into().map_err(Into::into)?;
+    match pool.evalsha(script.sha1, keys.clone(), args.clone()).await {
+        Err(error) if error.details().starts_with("NOSCRIPT") => {
+            pool.eval(script.lua, keys, args).await
+        }
+        outcome => outcome,
+    }
+}
+
+impl LuaScript {
     /// 严格单键执行（`KEYS` 长度恒为 1），100% 兼容 Redis Cluster 无 `CROSSSLOT` 风险。
     pub(crate) async fn run(
         &self,
@@ -31,20 +55,8 @@ impl SingleKeyScript {
         key: String,
         args: Vec<String>,
     ) -> Result<i64, Error> {
-        match pool
-            .evalsha(self.sha1, vec![key.clone()], args.clone())
-            .await
-        {
-            Err(error) if error.details().starts_with("NOSCRIPT") => {
-                pool.eval(self.lua, vec![key], args).await
-            }
-            outcome => outcome,
-        }
+        eval_script(pool, self, vec![key], args).await
     }
-}
-
-pub(crate) fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub(crate) fn build_key(prefix: &str, key: &str) -> Result<String, RedisError> {
@@ -125,7 +137,7 @@ pub(crate) async fn release_redis_lock(
     full_key: &str,
     token: &str,
 ) -> Result<bool, RedisError> {
-    RELEASE_LOCK
+    RELEASE_LOCK_SCRIPT
         .run(pool, full_key.to_owned(), vec![token.to_owned()])
         .await
         .map(|deleted| deleted == 1)

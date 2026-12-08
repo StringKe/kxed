@@ -2,13 +2,15 @@
 
 use super::codec::value_to_string;
 use super::RedisBatchAddOutcome;
-use crate::redis::fred::prelude::ClientLike;
-use crate::redis::fred::types::{ClusterHash, CustomCommand, Value as RedisValue};
+use crate::redis::fred::types::Value as RedisValue;
+use crate::redis::script::{eval_script, LuaScript};
 use crate::redis::RedisPool;
 
 // 在单次原子 Lua 执行中校验 `XLEN + count <= max_len`，避免并发超限时 `MAXLEN ~` 静默裁掉头部未消费记录。
-const BATCH_XADD_LUA: &str = "local len = redis.call('XLEN', KEYS[1]); local max_len = tonumber(ARGV[1]); local count = tonumber(ARGV[2]); if len + count > max_len then return {0, len} end; local out = {1}; local idx = 3; for i = 1, count do local n = tonumber(ARGV[idx]); idx = idx + 1; local last = idx + (n * 2) - 1; out[i + 1] = redis.call('XADD', KEYS[1], '*', unpack(ARGV, idx, last)); idx = last + 1 end; return out";
-const BATCH_XADD_SHA1: &str = "1b79997c78bd26e75f0861334cd8336baaf23fb2";
+const BATCH_XADD_SCRIPT: LuaScript = LuaScript {
+    lua: "local len = redis.call('XLEN', KEYS[1]); local max_len = tonumber(ARGV[1]); local count = tonumber(ARGV[2]); if len + count > max_len then return {0, len} end; local out = {1}; local idx = 3; for i = 1, count do local n = tonumber(ARGV[idx]); idx = idx + 1; local last = idx + (n * 2) - 1; out[i + 1] = redis.call('XADD', KEYS[1], '*', unpack(ARGV, idx, last)); idx = last + 1 end; return out",
+    sha1: "1b79997c78bd26e75f0861334cd8336baaf23fb2",
+};
 
 pub(super) async fn eval_batch_xadd(
     pool: &RedisPool,
@@ -19,37 +21,20 @@ pub(super) async fn eval_batch_xadd(
     if entries.is_empty() {
         return Ok(RedisBatchAddOutcome::Added(Vec::new()));
     }
-    let sha_args = build_batch_xadd_args(BATCH_XADD_SHA1, stream_key, max_len, entries)?;
-    let hash = ClusterHash::from(stream_key);
-    let evalsha_cmd = CustomCommand::new_static("EVALSHA", hash.clone(), false);
-    let reply: RedisValue = match pool
-        .custom::<RedisValue, String>(evalsha_cmd, sha_args)
-        .await
-    {
-        Ok(value) => value,
-        Err(error) if error.details().starts_with("NOSCRIPT") => {
-            let eval_args = build_batch_xadd_args(BATCH_XADD_LUA, stream_key, max_len, entries)?;
-            let eval_cmd = CustomCommand::new_static("EVAL", hash, false);
-            pool.custom::<RedisValue, String>(eval_cmd, eval_args)
-                .await
-                .map_err(|err| err.to_string())?
-        }
-        Err(error) => return Err(error.to_string()),
-    };
+    let args = build_batch_xadd_args(max_len, entries)?;
+    let reply: RedisValue =
+        eval_script(pool, &BATCH_XADD_SCRIPT, vec![stream_key.to_owned()], args)
+            .await
+            .map_err(|err| err.to_string())?;
     parse_batch_add_reply(reply, entries.len())
 }
 
 pub(super) fn build_batch_xadd_args(
-    script_or_sha: &str,
-    stream_key: &str,
     max_len: usize,
     entries: &[Vec<(String, String)>],
 ) -> Result<Vec<String>, String> {
     let field_args: usize = entries.iter().map(|fields| fields.len() * 2 + 1).sum();
-    let mut args = Vec::with_capacity(5 + field_args);
-    args.push(script_or_sha.to_owned());
-    args.push("1".to_owned());
-    args.push(stream_key.to_owned());
+    let mut args = Vec::with_capacity(2 + field_args);
     args.push(max_len.to_string());
     args.push(entries.len().to_string());
     for fields in entries {
@@ -123,15 +108,10 @@ mod tests {
             ],
             vec![("v".to_owned(), "1".to_owned())],
         ];
-        let args =
-            build_batch_xadd_args(BATCH_XADD_SHA1, "kxed:batch_ingest:orders", 100, &entries)
-                .unwrap();
+        let args = build_batch_xadd_args(100, &entries).unwrap();
         assert_eq!(
             args,
             vec![
-                BATCH_XADD_SHA1,
-                "1",
-                "kxed:batch_ingest:orders",
                 "100",
                 "2",
                 "2",
@@ -144,7 +124,7 @@ mod tests {
                 "1",
             ]
         );
-        assert!(build_batch_xadd_args(BATCH_XADD_SHA1, "k", 10, &[Vec::new()]).is_err());
+        assert!(build_batch_xadd_args(10, &[Vec::new()]).is_err());
     }
 
     #[test]

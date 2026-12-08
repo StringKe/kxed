@@ -1,10 +1,10 @@
 //! 告警与事件冷却去重原语：基于 Redis 单键 `SET key 1 NX PX <ttl>`，支持 6h 级冷却窗口与无 Redis 环境的内存测试后端。
 
 use crate::redis::script::{
-    build_key, format_namespace_prefix, lock_ignoring_poison, memory_deadline, normalize_prefix,
-    ttl_px,
+    build_key, format_namespace_prefix, memory_deadline, normalize_prefix, ttl_px,
 };
 use crate::redis::{RedisError, RedisPool};
+use crate::sync::lock_ignoring_poison;
 use fred::prelude::{Expiration, KeysInterface, SetOptions};
 use kxed_core::crypto::AppConfig;
 use std::collections::HashMap;

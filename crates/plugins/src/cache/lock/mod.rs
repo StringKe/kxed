@@ -11,14 +11,10 @@ pub(crate) use local::MAX_LOCAL_LOCKS;
 
 use crate::cache::handle::{check_key, clamp, Backend};
 use crate::cache::{Cache, CacheError, CacheKey};
+pub(crate) use crate::sync::lock_ignoring_poison;
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-pub(crate) fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 /// [`Cache::try_lock`] 获取的租约互斥锁；`release` 仅删除令牌匹配的锁，未显式释放即丢弃时自动触发释放或随 `ttl` 到期释放。
 #[must_use = "the lock is held until `release` or until its ttl ends"]

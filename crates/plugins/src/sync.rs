@@ -3,8 +3,10 @@
 
 #[cfg(any(
     feature = "auth",
+    feature = "cache",
     feature = "inspect",
     feature = "livecell",
+    feature = "redis",
     feature = "session",
     feature = "templates"
 ))]
@@ -12,10 +14,37 @@ use std::sync::PoisonError;
 #[cfg(feature = "templates")]
 use std::time::Duration;
 
-#[cfg(all(kxed_loom, test))]
+#[cfg(all(
+    any(
+        feature = "auth",
+        feature = "inspect",
+        feature = "livecell",
+        feature = "security",
+        feature = "session",
+        feature = "templates"
+    ),
+    kxed_loom,
+    test
+))]
 pub(crate) use loom::sync::atomic;
-#[cfg(not(all(kxed_loom, test)))]
+#[cfg(all(
+    any(
+        feature = "auth",
+        feature = "inspect",
+        feature = "livecell",
+        feature = "security",
+        feature = "session",
+        feature = "templates"
+    ),
+    not(all(kxed_loom, test))
+))]
 pub(crate) use std::sync::atomic;
+
+/// 获取 `std::sync::Mutex` 锁；若锁因持有线程 panic 而中毒，按未中毒恢复内部值。
+#[cfg(any(feature = "cache", feature = "redis"))]
+pub(crate) fn lock_ignoring_poison<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 #[cfg(any(
     feature = "auth",

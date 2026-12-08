@@ -1,9 +1,10 @@
 use crate::redis::config::{fred_error, redis_error};
+use crate::sync::lock_ignoring_poison;
 use fred::error::Error;
 use fred::types::ConnectHandle;
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::future::Future;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
@@ -13,7 +14,7 @@ pub(super) struct ConnectionTasks(Arc<Mutex<Vec<ConnectHandle>>>);
 
 impl ConnectionTasks {
     fn lock(&self) -> MutexGuard<'_, Vec<ConnectHandle>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        lock_ignoring_poison(&self.0)
     }
 
     pub(crate) fn hold(&self, tasks: Vec<ConnectHandle>) {

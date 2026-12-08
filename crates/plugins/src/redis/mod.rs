@@ -6,7 +6,7 @@ mod ctx;
 mod error;
 mod lock;
 mod plugin;
-mod script;
+pub(crate) mod script;
 mod tls;
 mod url;
 
