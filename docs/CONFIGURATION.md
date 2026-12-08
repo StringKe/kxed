@@ -693,6 +693,16 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `ledger.batch_wait` | `KXED__LEDGER__BATCH_WAIT` | `2ms`，范围 `0ms..=5s`；攒批等待窗口时长 |
 | `ledger.hot_window_limit` | `KXED__LEDGER__HOT_WINDOW_LIMIT` | `100000`，范围 `0..=10000000`；单分片热窗口保留单据上限，`0` 为不限 |
 | `ledger.max_linked_chain` | `KXED__LEDGER__MAX_LINKED_CHAIN` | `64`，范围 `1..=1024`；单条 `LINKED` 原子链最大笔数 |
+| `domain_events.enabled` | `KXED__DOMAIN_EVENTS__ENABLED` | `true`；是否启用后台 Outbox Relay 与事件投递 |
+| `domain_events.poll_interval` | `KXED__DOMAIN_EVENTS__POLL_INTERVAL` | `1s`，须大于 `0`；Outbox Relay 轮询兜底间隔 |
+| `domain_events.lease_duration` | `KXED__DOMAIN_EVENTS__LEASE_DURATION` | `30s`，须大于 `0`；Outbox 行多实例抢占租约时长 |
+| `domain_events.batch_size` | `KXED__DOMAIN_EVENTS__BATCH_SIZE` | `64`，须大于 `0`；单轮 Relay 抢占批大小 |
+| `domain_events.max_attempts` | `KXED__DOMAIN_EVENTS__MAX_ATTEMPTS` | `8`，须大于 `0`；投递失败进入死信前的最大尝试次数 |
+| `domain_events.base_backoff` | `KXED__DOMAIN_EVENTS__BASE_BACKOFF` | `500ms`；失败指数退避基数 |
+| `domain_events.max_backoff` | `KXED__DOMAIN_EVENTS__MAX_BACKOFF` | `60s`；失败指数退避上限 |
+| `domain_events.default_replay_limit` | `KXED__DOMAIN_EVENTS__DEFAULT_REPLAY_LIMIT` | `500`，须大于 `0`；历史事件重放单次默认条数上限 |
+| `domain_events.instance_id` | `KXED__DOMAIN_EVENTS__INSTANCE_ID` | 空（默认自动生成唯一租约持有者标识）；显式指定 Relay 租约持有者 ID |
+| `domain_events.routes.<event_name>` | — | `[]`；事件名（`"*"` 匹配全部事件）到目标 `consumer_group` 与 Mesh `target_peer` 的路由表，仅支持在 `.toml` 配置文件声明 |
 
 重点配置项补充说明：
 

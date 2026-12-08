@@ -22,7 +22,8 @@
 
 如需手工集成迁移或在测试中初始化：
 
-```rust
+<!-- 不编译：需在开启 domain-events-sql 与 SeaORM 数据库连接上下文中运行 -->
+```rust,ignore
 use kxed_plugins::domain_events::{domain_events_migrations, SqlDomainEventStore};
 
 // 并入应用 Migrator
@@ -56,7 +57,8 @@ target_peer = "gw-analytics"
 
 ### 1. 事务内发布 Outbox 事件
 
-```rust
+<!-- 不编译：需在业务请求处理器与已开启事务上下文中运行 -->
+```rust,ignore
 use kxed_plugins::domain_events::{AppCtxDomainEvents, OutboxMeta};
 use sea_orm::TransactionTrait;
 
@@ -80,7 +82,8 @@ ctx.domain_events().notify_relay();
 
 ### 2. 下游声明式订阅与版本裁决
 
-```rust
+<!-- 不编译：示意下游订阅回调与版本水位提取器注册 -->
+```rust,ignore
 use kxed_plugins::domain_events::{DomainEventsPlugin, VersionedKey};
 
 let plugin = DomainEventsPlugin::new("gw-analytics")
@@ -104,7 +107,8 @@ let plugin = DomainEventsPlugin::new("gw-analytics")
 
 ### 3. 死信重投与历史重放
 
-```rust
+<!-- 不编译：需在注册了 DomainEventsPlugin 与 MeshPlugin 的运行时上下文中执行 -->
+```rust,ignore
 use kxed_plugins::domain_events::ReplayRequest;
 
 // 死信查看与重投

@@ -25,7 +25,7 @@ const OUTBOX_INDEXES: [(&str, &str); 3] = [
 ];
 
 const INBOX_INDEXES: [(&str, &str); 1] = [(
-    "kxed_domain_inbox_processed",
+    "kxed_domain_inbox_processed_idx",
     "consumer_group, processed_at_ms",
 )];
 

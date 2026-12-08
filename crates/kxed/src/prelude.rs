@@ -24,6 +24,8 @@ pub use crate::plugins::cache::AppCtxCache as _;
 pub use crate::plugins::device::AppCtxDevice as _;
 #[cfg(feature = "device-lease")]
 pub use crate::plugins::device_lease::AppCtxDeviceLease as _;
+#[cfg(feature = "domain-events")]
+pub use crate::plugins::domain_events::AppCtxDomainEvents as _;
 #[cfg(feature = "features")]
 pub use crate::plugins::features::AppCtxFeatures as _;
 #[cfg(feature = "http-client")]

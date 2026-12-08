@@ -28,6 +28,10 @@ pub mod device;
 #[cfg_attr(docsrs, doc(cfg(feature = "device-lease")))]
 pub mod device_lease;
 
+#[cfg(feature = "domain-events")]
+#[cfg_attr(docsrs, doc(cfg(feature = "domain-events")))]
+pub mod domain_events;
+
 #[cfg(feature = "draw")]
 #[cfg_attr(docsrs, doc(cfg(feature = "draw")))]
 pub mod draw;
