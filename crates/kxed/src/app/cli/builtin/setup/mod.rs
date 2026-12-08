@@ -1,7 +1,15 @@
-//! `setup`：在工作目录下建好配置、环境与数据目录，写下选定环境的 `.env`，已有的目录和文件一律不动；
-//! `--startup` 再经 `service add` 的同一路径注册 systemd service。
+//! `setup`、`install`/`uninstall` 与 `service` 命令组：初始化工作目录布局、单文件自部署与跨平台守护服务管理。
 
+mod install;
+#[cfg(test)]
+mod install_tests;
+mod launchd;
 mod service;
+mod service_ops;
+mod service_spec;
+mod supervisor;
+#[cfg(test)]
+mod supervisor_tests;
 mod systemd;
 #[cfg(test)]
 mod tests;
@@ -16,16 +24,18 @@ use std::io::{ErrorKind, Write};
 use std::path::Path;
 use systemd::io_failure;
 
+pub(super) use install::{INSTALL, UNINSTALL};
 pub(super) use service::{
     ADD as SERVICE_ADD, DISABLE as SERVICE_DISABLE, ENABLE as SERVICE_ENABLE,
+    REMOVE as SERVICE_REMOVE, RESTART as SERVICE_RESTART, SHOW as SERVICE_SHOW,
+    START as SERVICE_START, STATUS as SERVICE_STATUS, STOP as SERVICE_STOP,
+    UPDATE as SERVICE_UPDATE,
 };
-pub(super) use service::{
-    REMOVE as SERVICE_REMOVE, RESTART as SERVICE_RESTART, STATUS as SERVICE_STATUS,
-};
+pub(super) use supervisor::RUN as SERVICE_RUN;
 
 pub(super) const SETUP: Builtin = Builtin {
     path: &["setup"],
-    about: "Create the config, environment and data directories and the .env under the working directory; existing files are kept",
+    about: "Create the config, environment, data and logs directories and the .env under the working directory; existing files are kept",
     args: &[
         optional(
             "workdir",
@@ -35,12 +45,17 @@ pub(super) const SETUP: Builtin = Builtin {
         ),
         flag(
             "startup",
-            "Also run `service add`: register a systemd service that starts at boot and start it now (Linux, root)",
+            "Also run `service add`: register a system/user daemon (Linux systemd or macOS launchd) and start it now",
         ),
         flag(
             "keygen",
             "Generate a random 64-byte base64 app key and print KXED__APP__KEY=... ready for .env",
         ),
+        service::NAME,
+        service::USER,
+        service::ENV_FILE,
+        service::MEMORY_MAX,
+        service::FORCE,
     ],
     optional_values: &[],
     tier: CommandTier::Offline,
@@ -65,34 +80,65 @@ fn setup(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         return Ok(Output::text(format!("KXED__APP__KEY={key}")));
     }
     let workdir = service::workdir(args)?;
+    let user = args.has_flag("user");
     if startup {
-        systemd::preflight(true)?;
+        service::preflight_register(user)?;
     }
-    let layout = app.loader().layout(&workdir).map_err(config_error)?;
+    let mut table = Table::new(["item", "path", "state"]);
+    create_layout(app, &workdir, false, &mut table)?;
+    if !startup {
+        return Ok(table.into());
+    }
+    Ok(match service::register(&workdir, args, &mut table) {
+        Ok(()) => {
+            if user && cfg!(target_os = "linux") {
+                if let Some(hint) = systemd::Scope::User.linger_hint() {
+                    table = table.note(hint);
+                }
+            }
+            table.into()
+        }
+        Err(error) => Output::from(table).interrupted(error),
+    })
+}
+
+pub(super) fn create_layout(
+    app: &App,
+    workdir: &Path,
+    generate_app_key: bool,
+    table: &mut Table,
+) -> Result<(), AppErr> {
+    let layout = app.loader().layout(workdir).map_err(config_error)?;
     let environment = layout
         .config_dir
         .join("environments")
         .join(&layout.environment);
     let data = workdir.join("data");
+    let logs = workdir.join("logs");
     let dotenv = layout.root.join(".env");
-    let mut table = Table::new(["item", "path", "state"]);
     for (item, path) in [
-        ("workdir", &workdir),
-        ("config", &layout.config_dir),
-        ("environment", &environment),
-        ("data", &data),
+        ("workdir", workdir),
+        ("config", layout.config_dir.as_path()),
+        ("environment", environment.as_path()),
+        ("data", data.as_path()),
+        ("logs", logs.as_path()),
     ] {
         table.push((item, display(path), directory(path)?));
     }
-    let content = format!("KXED_ENV={}\n", layout.environment);
-    table.push(("dotenv", display(&dotenv), new_file(&dotenv, &content)?));
-    if !startup {
-        return Ok(table.into());
-    }
-    Ok(match service::register(&workdir, &mut table) {
-        Ok(()) => table.into(),
-        Err(error) => Output::from(table).interrupted(error),
-    })
+    let state = if dotenv.exists() {
+        "exists"
+    } else {
+        let mut content = format!("KXED_ENV={}\n", layout.environment);
+        if generate_app_key {
+            let key = kxed_core::crypto::AppKey::generate_base64().map_err(|error| {
+                AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+            })?;
+            content.push_str(&format!("KXED__APP__KEY={key}\n"));
+        }
+        new_file(&dotenv, &content)?
+    };
+    table.push(("dotenv", display(&dotenv), state));
+    Ok(())
 }
 
 fn directory(path: &Path) -> Result<&'static str, AppErr> {
@@ -126,6 +172,6 @@ fn new_file(path: &Path, content: &str) -> Result<&'static str, AppErr> {
     }
 }
 
-fn display(path: &Path) -> String {
+pub(super) fn display(path: &Path) -> String {
     path.display().to_string()
 }

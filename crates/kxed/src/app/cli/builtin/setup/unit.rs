@@ -14,6 +14,8 @@ pub(crate) struct ServiceUnit<'a> {
     /// `ProtectHome=` 的值；工作目录在 `/home` 下时只能是 `read-only`，再由 `ReadWritePaths=` 放开工作目录。
     pub(crate) protect_home: &'a str,
     pub(crate) writable: Option<&'a str>,
+    /// `true` 时生成 `systemd --user` 单元：省略仅 root 可用的沙箱与身份字段，改用 `WantedBy=default.target`。
+    pub(crate) user_mode: bool,
 }
 
 impl ServiceUnit<'_> {
@@ -29,11 +31,13 @@ impl ServiceUnit<'_> {
             "WatchdogSec=30s".to_owned(),
         ];
         let optional = |key: &str, value: Option<&str>| value.map(|value| format!("{key}={value}"));
-        lines.extend(optional("User", self.user));
-        lines.extend(optional("Group", self.group));
-        if let Some(directory) = self.state_directory {
-            lines.push(format!("StateDirectory={directory}"));
-            lines.push("StateDirectoryMode=0700".to_owned());
+        if !self.user_mode {
+            lines.extend(optional("User", self.user));
+            lines.extend(optional("Group", self.group));
+            if let Some(directory) = self.state_directory {
+                lines.push(format!("StateDirectory={directory}"));
+                lines.push("StateDirectoryMode=0700".to_owned());
+            }
         }
         lines.push(format!("WorkingDirectory={}", self.working_directory));
         lines.push("Environment=MALLOC_ARENA_MAX=2".to_owned());
@@ -53,37 +57,43 @@ impl ServiceUnit<'_> {
                 "Restart=on-failure",
                 "RestartSec=2s",
                 "RestartPreventExitStatus=78",
-                "LimitNOFILE=65536",
             ]
             .map(str::to_owned),
         );
+        if !self.user_mode {
+            lines.push("LimitNOFILE=65536".to_owned());
+        }
         lines.extend(optional("MemoryMax", self.memory_max));
+        lines.extend(["KillSignal=SIGTERM", "TimeoutStopSec=30s"].map(str::to_owned));
+        if !self.user_mode {
+            lines.extend(["NoNewPrivileges=true", "PrivateTmp=true"].map(str::to_owned));
+            lines.push(format!("ProtectHome={}", self.protect_home));
+            lines.push("ProtectSystem=strict".to_owned());
+            lines.extend(optional("ReadWritePaths", self.writable));
+            lines.extend(
+                [
+                    "ProtectKernelTunables=true",
+                    "ProtectKernelModules=true",
+                    "ProtectControlGroups=true",
+                    "RestrictSUIDSGID=true",
+                    "LockPersonality=true",
+                    "MemoryDenyWriteExecute=true",
+                    "RestrictRealtime=true",
+                    "SystemCallArchitectures=native",
+                ]
+                .map(str::to_owned),
+            );
+        }
         lines.extend(
             [
-                "KillSignal=SIGTERM",
-                "TimeoutStopSec=30s",
-                "NoNewPrivileges=true",
-                "PrivateTmp=true",
-            ]
-            .map(str::to_owned),
-        );
-        lines.push(format!("ProtectHome={}", self.protect_home));
-        lines.push("ProtectSystem=strict".to_owned());
-        lines.extend(optional("ReadWritePaths", self.writable));
-        lines.extend(
-            [
-                "ProtectKernelTunables=true",
-                "ProtectKernelModules=true",
-                "ProtectControlGroups=true",
-                "RestrictSUIDSGID=true",
-                "LockPersonality=true",
-                "MemoryDenyWriteExecute=true",
-                "RestrictRealtime=true",
-                "SystemCallArchitectures=native",
                 "UMask=0027",
                 "",
                 "[Install]",
-                "WantedBy=multi-user.target",
+                if self.user_mode {
+                    "WantedBy=default.target"
+                } else {
+                    "WantedBy=multi-user.target"
+                },
                 "",
             ]
             .map(str::to_owned),
@@ -97,5 +107,15 @@ pub(crate) fn plain_path(text: &str) -> bool {
     !text.is_empty()
         && text.bytes().all(|byte| {
             byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'.' | b'_' | b'-' | b'+' | b'@')
+        })
+}
+
+/// service 名不能带路径分隔符或相对目录段。
+pub(crate) fn plain_name(text: &str) -> bool {
+    !text.is_empty()
+        && text != "."
+        && text != ".."
+        && text.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b'+' | b'@')
         })
 }

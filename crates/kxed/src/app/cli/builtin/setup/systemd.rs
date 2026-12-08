@@ -1,4 +1,4 @@
-//! 对 systemd 的全部操作：unit 写进 `/etc/systemd/system`，启停经 `systemctl`。已有 unit 内容不同时不覆盖。
+//! 对 systemd 的全部操作：支持系统级（`/etc/systemd/system`，需 root）与用户级（`~/.config/systemd/user`，无需 root）。
 
 use crate::AppErr;
 use axum::http::StatusCode;
@@ -6,63 +6,137 @@ use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const UNIT_DIR: &str = "/etc/systemd/system";
+const SYSTEM_UNIT_DIR: &str = "/etc/systemd/system";
 
-/// 平台与 systemd 不满足时任何写入之前就拒绝；改动 service 的命令另外要求 root，只读的 `status` 不要求。
-pub(super) fn preflight(root: bool) -> Result<(), AppErr> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Scope {
+    System,
+    User,
+}
+
+impl Scope {
+    pub(super) fn from_user_flag(user: bool) -> Self {
+        if user {
+            Self::User
+        } else {
+            Self::System
+        }
+    }
+
+    pub(super) fn backend_name(self) -> &'static str {
+        match self {
+            Self::System => "systemd-system",
+            Self::User => "systemd-user",
+        }
+    }
+
+    pub(super) fn logs_hint(self, name: &str) -> String {
+        match self {
+            Self::System => format!("logs: journalctl -u {name}.service"),
+            Self::User => format!("logs: journalctl --user -u {name}.service"),
+        }
+    }
+
+    pub(super) fn linger_hint(self) -> Option<&'static str> {
+        match self {
+            Self::System => None,
+            Self::User => Some(
+                "linger: run `loginctl enable-linger $USER` so user services start at boot without an active login session",
+            ),
+        }
+    }
+}
+
+/// 平台与 systemd 不满足时任何写入之前就拒绝；系统级改动另外要求 root，用户级与只读的 `status` 不要求。
+pub(super) fn preflight(scope: Scope, mutate: bool) -> Result<(), AppErr> {
     if !cfg!(target_os = "linux") {
         return Err(unavailable(
-            "systemd services are only managed on Linux; elsewhere start the binary directly",
+            "systemd services are only managed on Linux; elsewhere use macOS launchd or `service run`",
         ));
     }
     if !Path::new("/run/systemd/system").is_dir() {
-        return Err(unavailable("systemd is not running on this host (/run/systemd/system is missing); containers and Kubernetes start the binary themselves"));
+        return Err(unavailable(
+            "systemd is not running on this host (/run/systemd/system is missing); containers and Kubernetes can use `service run` or start the binary directly",
+        ));
     }
-    if !root {
+    if !mutate || scope == Scope::User {
         return Ok(());
     }
     if owner(Path::new("/proc/self"))? != 0 {
         return Err(AppErr::new(
             StatusCode::FORBIDDEN,
-            format!("changing the service writes {UNIT_DIR} and needs root; rerun it with sudo"),
+            format!(
+                "changing a system service writes {SYSTEM_UNIT_DIR} and needs root; rerun with sudo or pass `--user`"
+            ),
         ));
     }
     Ok(())
 }
 
-pub(super) fn unit_path(name: &str) -> PathBuf {
-    Path::new(UNIT_DIR).join(format!("{name}.service"))
+pub(super) fn unit_path(scope: Scope, name: &str) -> Result<PathBuf, AppErr> {
+    match scope {
+        Scope::System => Ok(Path::new(SYSTEM_UNIT_DIR).join(format!("{name}.service"))),
+        Scope::User => Ok(home_dir()?
+            .join(".config/systemd/user")
+            .join(format!("{name}.service"))),
+    }
 }
 
-/// 先写同目录临时文件再 `hard_link`：目标已存在时链接失败，并发的两次注册不会互相覆盖，也不会留下写了一半的 unit。
-pub(super) fn place(path: &Path, text: &str) -> Result<&'static str, AppErr> {
-    match std::fs::read_to_string(path) {
+/// 原子写入单元或 plist 文件：`force = false` 时已有不同内容报错拒绝覆盖；`force = true` 时经同目录临时文件 + `rename` 原子替换。
+pub(super) fn place_unit(path: &Path, text: &str, force: bool) -> Result<&'static str, AppErr> {
+    let existed = match std::fs::read_to_string(path) {
         Ok(existing) if existing == text => return Ok("exists"),
-        Ok(_) => {
+        Ok(_) if !force => {
             return Err(AppErr::new(
                 StatusCode::CONFLICT,
-                format!("{} already exists with other content; nothing was overwritten, run `service remove` first or edit it by hand", path.display()),
-            ))
+                format!(
+                    "{} already exists with other content; nothing was overwritten, pass `--force`, run `service update`, or `service remove` first",
+                    path.display()
+                ),
+            ));
         }
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Ok(_) => true,
+        Err(error) if error.kind() == ErrorKind::NotFound => false,
         Err(error) => return Err(io_failure(path)(error)),
+    };
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(io_failure(parent))?;
+        }
     }
-    let temporary = path.with_extension(format!("service.{}.tmp", std::process::id()));
+    let temporary = temp_path(path);
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o644);
-    let written = options
-        .open(&temporary)
-        .and_then(|mut file| {
-            file.write_all(text.as_bytes())
-                .and_then(|()| file.sync_all())
-        })
-        .and_then(|()| std::fs::hard_link(&temporary, path));
+    let written = options.open(&temporary).and_then(|mut file| {
+        file.write_all(text.as_bytes())
+            .and_then(|()| file.sync_all())
+    });
+    if let Err(error) = written {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(io_failure(path)(error));
+    }
+    if existed {
+        if let Err(error) = std::fs::rename(&temporary, path) {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(io_failure(path)(error));
+        }
+        return Ok("updated");
+    }
+    let linked = std::fs::hard_link(&temporary, path);
     let removed = std::fs::remove_file(&temporary);
-    written.map_err(io_failure(path))?;
+    linked.map_err(io_failure(path))?;
     removed.map_err(io_failure(&temporary))?;
     Ok("created")
+}
+
+fn temp_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "unit".to_owned());
+    path.with_file_name(format!(".{name}.{}.tmp", std::process::id()))
 }
 
 /// 删除 unit 文件；不存在时返回 `false`，`service remove` 因此可以重跑。
@@ -75,29 +149,39 @@ pub(super) fn unlink(path: &Path) -> Result<bool, AppErr> {
 }
 
 /// 未注册的 service 先报出来，不让 `systemctl` 给出 `Unit not found` 一类的原文。
-pub(super) fn registered(name: &str) -> Result<(), AppErr> {
-    if unit_path(name).is_file() {
-        return Ok(());
+pub(super) fn registered(scope: Scope, name: &str) -> Result<PathBuf, AppErr> {
+    let path = unit_path(scope, name)?;
+    if path.is_file() {
+        return Ok(path);
     }
     Err(AppErr::new(
         StatusCode::NOT_FOUND,
         format!(
             "{} does not exist; register the service with `service add` or `setup --startup`",
-            unit_path(name).display()
+            path.display()
         ),
     ))
 }
 
-pub(super) fn systemctl(args: &[&str]) -> Result<String, AppErr> {
-    let output = Command::new("systemctl")
-        .args(args)
+pub(super) fn systemctl(scope: Scope, args: &[&str]) -> Result<String, AppErr> {
+    let mut command = Command::new("systemctl");
+    if scope == Scope::User {
+        command.arg("--user");
+    }
+    command.args(args);
+    let output = command
         .output()
         .map_err(|error| unavailable(&format!("cannot run systemctl: {error}")))?;
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
+    let prefix = if scope == Scope::User {
+        "systemctl --user"
+    } else {
+        "systemctl"
+    };
     Err(unavailable(&format!(
-        "systemctl {} failed ({}): {}",
+        "{prefix} {} failed ({}): {}",
         args.join(" "),
         output.status,
         String::from_utf8_lossy(&output.stderr).trim()
@@ -105,9 +189,13 @@ pub(super) fn systemctl(args: &[&str]) -> Result<String, AppErr> {
 }
 
 /// `systemctl show` 的 `Key=value` 行，按请求的属性顺序返回；未加载的 service 也有这些属性。
-pub(super) fn properties(name: &str, keys: &[&str]) -> Result<Vec<(String, String)>, AppErr> {
+pub(super) fn properties(
+    scope: Scope,
+    name: &str,
+    keys: &[&str],
+) -> Result<Vec<(String, String)>, AppErr> {
     let unit = format!("{name}.service");
-    let output = systemctl(&["show", &unit, "--property", &keys.join(",")])?;
+    let output = systemctl(scope, &["show", &unit, "--property", &keys.join(",")])?;
     let lines: Vec<(String, String)> = output
         .lines()
         .filter_map(|line| line.split_once('='))
@@ -126,7 +214,14 @@ pub(super) fn properties(name: &str, keys: &[&str]) -> Result<Vec<(String, Strin
         .collect())
 }
 
-/// 文件属主的 uid。`preflight` 在 Linux 以外先拒绝，非 Unix 分支只为让 `setup` 的目录部分在 Windows 上照常编译。
+pub(super) fn home_dir() -> Result<PathBuf, AppErr> {
+    std::env::var_os("HOME")
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .ok_or_else(|| unavailable("HOME environment variable is not set"))
+}
+
+/// 文件属主的 uid。
 #[cfg(unix)]
 pub(super) fn owner(path: &Path) -> Result<u32, AppErr> {
     use std::os::unix::fs::MetadataExt;
@@ -136,7 +231,7 @@ pub(super) fn owner(path: &Path) -> Result<u32, AppErr> {
 #[cfg(not(unix))]
 pub(super) fn owner(_path: &Path) -> Result<u32, AppErr> {
     Err(unavailable(
-        "systemd services are only managed on Linux; elsewhere start the binary directly",
+        "file ownership lookup is only supported on Unix",
     ))
 }
 
@@ -156,7 +251,7 @@ pub(super) fn file_identity(path: &Path) -> Option<(u64, u64)> {
     }
 }
 
-fn unavailable(message: &str) -> AppErr {
+pub(super) fn unavailable(message: &str) -> AppErr {
     AppErr::new(StatusCode::SERVICE_UNAVAILABLE, message.to_owned())
 }
 
