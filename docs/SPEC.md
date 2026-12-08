@@ -718,6 +718,7 @@ flowchart LR
 | 非安全方法触发无状态 CSRF（`Sec-Fetch-Site` / `Origin` 跨站且不在白名单，或均缺但带 `Cookie`） | 返回 403（无 `Origin` 且不带 `Cookie` 的纯 API 请求放行） | `{reason="csrf"}` |
 | WebSocket 升级缺 `Origin` 或跨源不在白名单（按 `Origin` 与 `Host` 主机端口比对） | 返回 403 | `{reason="websocket_origin"}` |
 | `security.trusted_hosts` 非空且请求主机名不匹配、缺 `Host` 或带多个 `Host` 头 | 最先判定并返回 400 `http_host_denied`（配置超 64 项或格式非法在启动期拦截） | `{reason="host"}` |
+| `security.trusted_proxy.origin_secret_header` 与 `origin_secret` 成对配置但入站请求缺失、多值或不匹配 | 返回 403 `http_origin_verification_failed`（常量时间比对，不消耗限流额度，自动标记敏感头） | `{reason="origin_secret"}` |
 
 多节点部署（`N>1`）下，框架通过 `ProcessTopology` 自动拦截误用单机内存存储导致的跨进程状态分裂：
 

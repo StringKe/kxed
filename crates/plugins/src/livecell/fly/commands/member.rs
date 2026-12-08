@@ -1,3 +1,7 @@
+use super::dry_run::{
+    preview_member_add, preview_member_remove, preview_member_update, resolve_managers,
+    ROLE_CONFLICT_CODE,
+};
 use super::{account_command, account_target, accounts, require_user};
 use crate::livecell::fly::account_error::{LAST_MANAGER_CODE, MEMBER_NOT_FOUND_CODE};
 use crate::livecell::fly::admin::{check_names, check_tenant_id};
@@ -7,9 +11,6 @@ use kxed_core::command::{
 };
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_livecell::fly::account::{AccountRecord, ManagerGuard, MemberRecord};
-
-/// 账户已是成员而角色与请求的不同：与当前成员关系冲突的 409。
-const ROLE_CONFLICT_CODE: &str = "fly_role_conflict";
 
 fn not_a_member(username: &str, tenant: &str) -> AppErr {
     AppErr::new(
@@ -31,6 +32,8 @@ account_command! {
         tenant: String,
         #[arg(long, value_name = "ROLE", help = "Member role")]
         role: String,
+        #[arg(help = "Preview adding the member without modifying the database")]
+        dry_run: bool,
     }
 }
 
@@ -55,6 +58,9 @@ impl Command for MemberAdd {
         let admin = accounts.command_admin()?;
         admin.require_tenant(&self.tenant).await?;
         let before = admin.find_role_in_tenant(user.id, &self.tenant).await?;
+        if self.dry_run {
+            return preview_member_add(&user, self.tenant, self.role, before);
+        }
         let added = match before {
             None => {
                 admin
@@ -93,13 +99,7 @@ async fn change(
     (overrides, allow_no_manager): (&[String], bool),
 ) -> Result<(), AppErr> {
     let accounts = accounts(ctx)?;
-    let managers: Vec<&str> = match (allow_no_manager, overrides.is_empty()) {
-        (true, _) => Vec::new(),
-        (false, false) => overrides.iter().map(String::as_str).collect(),
-        (false, true) => accounts.manager_roles().map(<[_]>::to_vec).ok_or_else(|| {
-            usage_error("the application registers no TenantRoles (with_roles::<R>() on FlyAccounts or on FlyAccountPlugin::seaorm(..)/database(..)); pass --manager-role <ROLE> or --allow-no-manager")
-        })?,
-    };
+    let managers = resolve_managers(&accounts, overrides, allow_no_manager)?;
     // 登记的清单在预检与 start 里已确认非空，空清单只来自 `--allow-no-manager`。
     let guard = ManagerGuard::keep(&managers).unwrap_or(ManagerGuard::ALLOW_NONE);
     let admin = accounts.command_admin()?.with_manager_guard(guard);
@@ -138,6 +138,8 @@ account_command! {
         manager_roles: Vec<String>,
         #[arg(conflicts_with = "manager_roles", help = "Apply the change even when it leaves the tenant without a manager")]
         allow_no_manager: bool,
+        #[arg(help = "Preview updating the member role without modifying the database")]
+        dry_run: bool,
     }
 }
 
@@ -153,6 +155,11 @@ impl Command for MemberUpdate {
             .await?
             .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
         let updated = before != self.role;
+        if self.dry_run {
+            let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
+            return preview_member_update(&accounts, &user, self.tenant, before, self.role, guard)
+                .await;
+        }
         if updated {
             let role = Some(self.role.as_str());
             let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
@@ -181,6 +188,8 @@ account_command! {
         manager_roles: Vec<String>,
         #[arg(conflicts_with = "manager_roles", help = "Remove the member even when it leaves the tenant without a manager")]
         allow_no_manager: bool,
+        #[arg(help = "Preview removing the member without modifying the database")]
+        dry_run: bool,
     }
 }
 
@@ -203,6 +212,16 @@ impl Command for MemberRemove {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
+        if self.dry_run {
+            let accounts = accounts(ctx)?;
+            let before = accounts
+                .command_admin()?
+                .find_role_in_tenant(user.id, &self.tenant)
+                .await?
+                .ok_or_else(|| not_a_member(&user.username, &self.tenant))?;
+            let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
+            return preview_member_remove(&accounts, &user, self.tenant, before, guard).await;
+        }
         // `check` 之后成员关系可能已被另一条命令移除：这时报不是成员，不报 `removed`。
         let guard = (self.manager_roles.as_slice(), self.allow_no_manager);
         change(ctx, &user, &self.tenant, None, guard).await?;

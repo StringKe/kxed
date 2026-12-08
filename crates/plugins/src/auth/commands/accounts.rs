@@ -70,6 +70,10 @@ pub(super) async fn account_target(
 struct UserCreate {
     #[arg(help = "Login username")]
     username: String,
+    #[arg(
+        help = "Preview account creation without prompting for a password or writing to the database"
+    )]
+    dry_run: bool,
 }
 
 impl Command for UserCreate {
@@ -88,6 +92,15 @@ impl Command for UserCreate {
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        if self.dry_run {
+            self.check(ctx).await?;
+            return Ok(Record::new()
+                .field("dry_run", true)
+                .field("action", "would_create")
+                .field("username", self.username.trim().to_lowercase())
+                .note("dry-run: no account was created")
+                .into());
+        }
         let password = prompt_password(MIN_PASSWORD_CHARS).await?;
         let principal = accounts(ctx)?.register(&self.username, password).await?;
         let id = created_id(&principal.subject)?;
@@ -128,7 +141,10 @@ account_command! {
         about = "Reset the password of an account without its current password",
         long_about = "The tokens and sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app auth user password alice --force < password.txt."
     )]
-    struct UserPassword;
+    struct UserPassword {
+        #[arg(help = "Preview password reset without prompting for a password or modifying the database")]
+        dry_run: bool,
+    }
 }
 
 impl Command for UserPassword {
@@ -138,6 +154,15 @@ impl Command for UserPassword {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
+        if self.dry_run {
+            return Ok(Record::new()
+                .field("dry_run", true)
+                .field("action", "would_reset_password")
+                .field("user", user.id)
+                .field("username", user.username)
+                .note("dry-run: password was not changed and sessions remain valid")
+                .into());
+        }
         let password = prompt_password(MIN_PASSWORD_CHARS).await?;
         let changed = accounts(ctx)?.set_password(user.id, password).await?;
         Ok(Record::new()
@@ -214,7 +239,10 @@ account_command! {
         owners = [AuthPlugin],
         about = "Disable an account: it can no longer sign in and its tokens and sessions end at their next check; its data stays"
     )]
-    struct UserDisable;
+    struct UserDisable {
+        #[arg(help = "Preview disabling the account without modifying the database")]
+        dry_run: bool,
+    }
 }
 
 impl Command for UserDisable {
@@ -223,7 +251,7 @@ impl Command for UserDisable {
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        set_disabled(ctx, self.username.as_deref(), self.id, true).await
+        set_disabled(ctx, self.username.as_deref(), self.id, true, self.dry_run).await
     }
 }
 
@@ -233,12 +261,15 @@ account_command! {
         owners = [AuthPlugin],
         about = "Let a disabled account sign in again; tokens and sessions from before it was disabled stay ended"
     )]
-    struct UserEnable;
+    struct UserEnable {
+        #[arg(help = "Preview enabling the account without modifying the database")]
+        dry_run: bool,
+    }
 }
 
 impl Command for UserEnable {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        set_disabled(ctx, self.username.as_deref(), self.id, false).await
+        set_disabled(ctx, self.username.as_deref(), self.id, false, self.dry_run).await
     }
 }
 
@@ -251,7 +282,10 @@ account_command! {
         about = "Delete an account with its recovery codes and end its tokens and sessions; the username can be registered again",
         long_about = "When rows of your own tables still reference the account id through a foreign key, the command fails with account_referenced and changes nothing; delete those rows first."
     )]
-    struct UserDelete;
+    struct UserDelete {
+        #[arg(help = "Preview account deletion without modifying the database")]
+        dry_run: bool,
+    }
 }
 
 impl Command for UserDelete {
@@ -261,6 +295,16 @@ impl Command for UserDelete {
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let user = require_user(ctx, self.username.as_deref(), self.id).await?;
+        if self.dry_run {
+            return Ok(Record::new()
+                .field("dry_run", true)
+                .field("action", "would_delete")
+                .field("user", user.id)
+                .field("username", user.username)
+                .field("totp", user.totp_secret.is_some())
+                .note("dry-run: account was not deleted")
+                .into());
+        }
         let deleted = accounts(ctx)?.delete_user(user.id).await?;
         Ok(Record::new()
             .field("user", user.id)
@@ -274,8 +318,25 @@ async fn set_disabled(
     username: Option<&str>,
     id: Option<i64>,
     disabled: bool,
+    dry_run: bool,
 ) -> Result<Output, AppErr> {
     let user = require_user(ctx, username, id).await?;
+    if dry_run {
+        let action = if disabled {
+            "would_disable"
+        } else {
+            "would_enable"
+        };
+        return Ok(Record::new()
+            .field("dry_run", true)
+            .field("action", action)
+            .field("user", user.id)
+            .field("username", user.username)
+            .field("disabled", disabled)
+            .field("changed", user.disabled != disabled)
+            .note("dry-run: account status was not modified")
+            .into());
+    }
     accounts(ctx)?.set_disabled(user.id, disabled).await?;
     Ok(Record::new()
         .field("user", user.id)

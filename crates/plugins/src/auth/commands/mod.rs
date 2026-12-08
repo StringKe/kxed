@@ -104,6 +104,8 @@ struct SessionRevoke {
     except: Option<String>,
     #[arg(long, help = "Guard name; defaults to auth.default_guard")]
     guard: Option<String>,
+    #[arg(help = "Preview matching sessions without revoking any")]
+    dry_run: bool,
 }
 
 impl Command for SessionRevoke {
@@ -119,6 +121,19 @@ impl Command for SessionRevoke {
             (_, _, Some(id)) => RevokeScope::Except(id),
             _ => RevokeScope::All,
         };
+        if self.dry_run {
+            let active = sessions.sessions(&self.subject).await?;
+            let matched = count_matching_sessions(&active, &scope);
+            return Ok(Record::new()
+                .field("dry_run", true)
+                .field("action", "would_revoke")
+                .field("guard", sessions.guard().as_str())
+                .field("subject", self.subject)
+                .field("scope", scope_label(&scope))
+                .field("would_revoke", matched)
+                .note("dry-run: no sessions were revoked")
+                .into());
+        }
         let revoked = sessions.revoke(&self.subject, scope).await?;
         Ok(Record::new().field("revoked", revoked).into())
     }
@@ -134,6 +149,8 @@ impl Command for SessionRevoke {
 struct SessionPrune {
     #[arg(long, help = "Guard name; defaults to auth.default_guard")]
     guard: Option<String>,
+    #[arg(help = "Preview the prune target and batch limits without deleting any records")]
+    dry_run: bool,
 }
 
 impl Command for SessionPrune {
@@ -141,7 +158,38 @@ impl Command for SessionPrune {
         let sessions = guard_sessions(ctx, self.guard.as_deref())?;
         let config = ctx.config::<AuthConfig>()?;
         let batch = config.stateful_of(sessions.guard()).cleanup_batch_size;
+        if self.dry_run {
+            return Ok(Record::new()
+                .field("dry_run", true)
+                .field("action", "would_prune")
+                .field("guard", sessions.guard().as_str())
+                .field("batch_size", batch as u64)
+                .field("max_rows", MAX_RUN_ROWS as u64)
+                .note("dry-run: no expired or revoked sessions were deleted")
+                .into());
+        }
         Ok(pruned_outcome(prune_in_batches(&sessions, batch).await?).into())
+    }
+}
+
+fn count_matching_sessions(active: &[AuthSessionInfo], scope: &RevokeScope) -> u64 {
+    active
+        .iter()
+        .filter(|info| match scope {
+            RevokeScope::All => true,
+            RevokeScope::Session(id) => info.id == *id,
+            RevokeScope::Device(device) => info.device == *device,
+            RevokeScope::Except(id) => info.id != *id,
+        })
+        .count() as u64
+}
+
+fn scope_label(scope: &RevokeScope) -> &'static str {
+    match scope {
+        RevokeScope::All => "all",
+        RevokeScope::Session(_) => "session",
+        RevokeScope::Device(_) => "device",
+        RevokeScope::Except(_) => "except",
     }
 }
 

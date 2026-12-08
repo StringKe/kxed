@@ -1,5 +1,11 @@
 //! `auth user create` 建号之后读不回账户是 500 `Settled`：重试读到同一份账户表，`may_have_executed` 为真，因为账户已经提交。
 
+#[cfg(any(
+    feature = "auth-sqlite",
+    all(feature = "auth", feature = "seaorm-sqlite")
+))]
+mod dry_run;
+
 use super::accounts::{created_id, created_user};
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 

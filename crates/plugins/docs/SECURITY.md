@@ -178,7 +178,7 @@ origin_secret = "replace-with-a-random-secret-at-least-16-bytes"
 ```
 
 - **自定义客户端 IP 头（`client_ip_header`）**：支持 `CF-Connecting-IP`、`True-Client-IP`、`Ali-CDN-Real-IP`、`EO-Connecting-IP` 等由边缘节点覆盖写入的单 IP 请求头（仅在 `policy = "forwarded_headers"` 下允许配置）。仅当连接对端命中 `trusted_proxy.cidrs`（或未配置 `cidrs` 视作单跳可信代理）时，优先读取该头中的单个合法 IP；若该头不存在再回退到标准 `Forwarded` / `X-Forwarded-For` / `X-Real-IP`。若对端不在 `cidrs` 内，该头会被完全忽略并按对端 IP 限流与计数。
-- **回源秘钥头校验（`origin_secret_header` + `origin_secret`）**：须成对配置，且 `origin_secret` 长度至少 16 字节（建议通过环境变量或密钥管理系统注入，勿提交明文到仓库）。运行期在最外层以常量时间字节比对核验入站业务请求的自定义回源头，缺失、多值或不匹配直接返回 `403 Forbidden`（错误码 `security_origin_verification_failed`），不消耗限流额度；同时自动将该请求头标记为敏感位，错误消息与日志绝不输出秘钥原文。
+- **回源秘钥头校验（`origin_secret_header` + `origin_secret`）**：须成对配置，且 `origin_secret` 长度至少 16 字节（建议通过环境变量或密钥管理系统注入，勿提交明文到仓库）。运行期在最外层以常量时间字节比对核验入站业务请求的自定义回源头，缺失、多值或不匹配直接返回 `403 Forbidden`（错误码 `http_origin_verification_failed`），不消耗限流额度；同时自动将该请求头标记为敏感位，错误消息与日志绝不输出秘钥原文。
 - **与 `trusted_proxy.cidrs` 配合**：建议同时启用回源秘钥头与 `trusted_proxy.cidrs`（或在网络层安全组仅放行 WAF/CDN 回源网段）形成纵深防御：即使回源网段变更或被同云租户共享，未携带有效回源秘钥的直连流量仍会被源站直接拦截。
 
 - **网段聚合与分档溢出保护**：IPv4 按单地址、IPv6 按 `/64` 前缀聚合（handler 内用 `ClientIp` 读取同一地址）。每个请求先扣全局速率，再扣最长前缀命中的一档 `rate_limit.routes`；进程内分档表满 65,536 项后新来源自动落入 `/48`（IPv6）或 `/24`（IPv4）溢出表隔离，避免攻击者拖垮其他网段正常用户。
@@ -248,7 +248,7 @@ let security = SecurityPlugin::new().with_rate_limit_key(|headers| {
 | `kxed_security_reject_total{reason}` | HTTP 状态码 | 触发条件 |
 |---|---|---|
 | `host` | 400 `http_host_denied` | 请求 `Host` 未命中 `security.trusted_hosts` 或格式非法 |
-| `origin_secret` | 403 `security_origin_verification_failed` | 入站请求缺失或未匹配 `security.trusted_proxy.origin_secret_header` 回源秘钥 |
+| `origin_secret` | 403 `http_origin_verification_failed` | 入站请求缺失或未匹配 `security.trusted_proxy.origin_secret_header` 回源秘钥 |
 | `csrf` | 403 | 浏览器跨站写请求被无状态 CSRF 拦截 |
 | `websocket_origin` | 403 | WebSocket 升级缺失 `Origin` 或跨源 |
 | `body_limit` | 413 | 读取请求体实际字节数超过 `security.max_body_bytes` |

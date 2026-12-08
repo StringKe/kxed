@@ -48,7 +48,7 @@ impl Guard for OriginSecretGuard {
         self.metrics.record(SecurityRejectReason::OriginSecret);
         Err(Box::new(
             AppErr::new(StatusCode::FORBIDDEN, "origin verification failed")
-                .with_code("security_origin_verification_failed")
+                .with_code("http_origin_verification_failed")
                 .into_response(),
         ))
     }

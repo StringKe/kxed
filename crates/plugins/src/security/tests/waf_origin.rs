@@ -268,7 +268,7 @@ async fn origin_secret_allows_matching_header_and_rejects_missing_or_wrong_witho
         );
         let body = body_text(response.into_body()).await;
         assert!(
-            body.contains("\"security_origin_verification_failed\""),
+            body.contains("\"http_origin_verification_failed\""),
             "{label}: {body}"
         );
         assert!(
