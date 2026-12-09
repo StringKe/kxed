@@ -6,6 +6,7 @@ use crate::redis::RedisPool;
 use fred::prelude::Error;
 #[cfg(feature = "batch-ingest-redis")]
 use fred::types::{FromValue, MultipleKeys, MultipleValues};
+#[allow(unused_imports)]
 pub(crate) use kxed_core::redis_script::LuaScript;
 
 #[cfg(any(feature = "session-redis", feature = "cache-redis"))]
