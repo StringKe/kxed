@@ -188,6 +188,7 @@ crates/core/src/
   command/                 运维命令 Command 契约、参数规范、表格与键值输出及 /stat 段落接口
   config/                  ConfigSection、多源配置叠加、Secret 保护与加密配置文件解密
   crypto/                  app.key 派生、AES-256-GCM 加解密、签名 URL/token、Cookie 与入站 Webhook 验签
+  database/                SQL 表名与前缀校验基座（TableNameError、validate_table_name、derive_index_name）与 SeaORM 错误分类
   handler/                 AppCtx、Authenticated 提取器、AppErr、失败分类、分页、Multipart 与库身份核验
   plugin/                  Plugin 六阶段生命周期、依赖拓扑排序、健康状态、回滚与受管任务组
   report/                  ErrorReporter 异常上报契约、有界缓冲队列与后台串行上报线程

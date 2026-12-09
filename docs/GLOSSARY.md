@@ -802,3 +802,13 @@ Fly 后台账户表（`AccountAdmin::delete_user` 与 `SeaOrmAccountService::del
 - **开关、国际化与表格导出**：`FeatureMeta`、`FeatureScopeConfig`、`FeatureScopeLoader`、`ScopeOption`、`ScopeOptionsFuture`、`FeatureSummary` 与 `FeatureScopeOverride` 描述功能开关展示元数据、声明式范围覆写选项/异步加载器、状态与作用域覆写；`LocaleNegotiation` 汇总请求语言协商结果；`MultiSheetExport` 支持多工作表流式导出。
 - **Fly 后台、无库 Spoke 与运维**：`FlyForm`、`FlyRecord` 与 `FlyResource` 派生宏减少表单、表格与资源样板代码；`ViewerGrants` 承载已验签角色与四元组权限快照；`FlyStatelessSpokePlugin`、`StatelessSsoClaims`、`SsoRevocationCheck`、`SsoStrictOriginCheck` 与 `MeshIamConfig` 支撑无数据库 Spoke 与配置化侧栏；`RequireTotpPolicy` 控制强制两步验证合规基线；`CronEntryBuilder`、`CronRegistrar`、`CronAdmin`、`CronScheduleView`、`CronSchedulePageView` 与 `CronSchedulesResource` 提供声明式 Cron 与 Fly 运维页；`PluginMigrations` 自动聚合官方插件数据库迁移。
 
+### 统一持久化存储契约与动态表名
+
+全仓 15 个 SQL 持久化模块均遵循「`Store Trait` + 可选默认 SQL 实现 + `<Module>Tables` 动态表名配置 + 零历史兼容单条建表迁移」契约；共享表名与前缀校验由 `kxed_core::database` 提供，非法标识符、超长（超过 63 字节）或同组件表名重复时返回 `TableNameError`（或各模块对应的 `*TablesError`）：
+
+- **核心与基础存储**：`TaskTables` 配置任务队列与定时表名；`LedgerTables` 与 `LedgerTablesError` 配置复式账本 SQL 表名；`SessionTables` 配置 HTTP 会话表名；`StateMachineTables` 配置状态机实例与流转历史表名；`DomainEventTables` 配置领域事件 Outbox/Inbox/Watermark 表名；`ReliablePushTables` 与 `ReliablePushTablesError` 配置可靠推送事件与主题表名；`WebhookTables` 与 `WebhookTablesError` 配置签名 Webhook Outbox 表名。
+- **认证、授权与审计**：`AuthTables` 与 `AuthTablesError` 配置有状态认证记录与主体表名；`AuthzTables` 与 `AuthzTablesError` 配置 Cedar 授权实体/边/策略表名；`OAuthTables` 配置 OAuth2/OIDC 外部身份绑定表名；`AuditTables`、`AuditTablesError`、`AuditLogStore` 与 `SqlAuditLogStore` 负责审计日志表名配置与读写抽象。
+- **配置开关、通知与缓存**：`SettingsTables`、`SettingsTablesError`、`SettingsStore`、`SettingsStoreFuture`、`SettingsRow`、`SqlSettingsStore`、`FeatureFlagStore`、`FeatureStoreFuture`、`FeatureOverrideRow` 与 `SqlFeatureFlagStore` 解耦动态配置组与特性开关存储；`NotifyTables`、`NotifyStoreBackend`、`NotifyStoreFuture`、`SqlNotifyStore`、`NewNotification` 与 `OutboxDelivery` 解耦站内信与通知 Outbox/死信存储；`CacheTables`、`CacheBackend`、`CacheFuture` 与 `SqlCacheStore`（别名 `SqlCacheBackend`）解耦统一缓存与分布式锁后端。
+- **预聚合、检索同步与动态翻译**：`RollupTables` 与 `RollupLedgerStore` 解耦增量预聚合窗口与脏标记存储；`SearchSyncTables`、`SearchSyncStore` 与 `SqlSearchSyncStore` 解耦全文检索同步 Outbox/死信/导入进度存储；`I18nTables`、`TranslationStore`、`TranslationStoreFuture` 与 `SqlTranslationStore` 解耦数据库动态翻译覆盖存储。
+
+
