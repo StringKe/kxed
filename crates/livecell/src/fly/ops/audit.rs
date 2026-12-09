@@ -107,13 +107,27 @@ impl ResourceContract for AuditLogResource {
                 ("logout", msg("fly-audit-log-action-logout")),
                 ("export", msg("fly-audit-log-action-export")),
                 ("import", msg("fly-audit-log-action-import")),
+                ("policy_published", msg("fly-audit-log-action-policy-published")),
+                ("policy_deleted", msg("fly-audit-log-action-policy-deleted")),
+                ("entity_created", msg("fly-audit-log-action-entity-created")),
+                ("entity_updated", msg("fly-audit-log-action-entity-updated")),
+                ("entity_deleted", msg("fly-audit-log-action-entity-deleted")),
+                ("edge_granted", msg("fly-audit-log-action-edge-granted")),
+                ("edge_revoked", msg("fly-audit-log-action-edge-revoked")),
+                ("role_deprecated", msg("fly-audit-log-action-role-deprecated")),
+                ("role_migrated", msg("fly-audit-log-action-role-migrated")),
             ])
             .colors([
                 ("create", Color::Success),
                 ("enable", Color::Success),
                 ("restore", Color::Success),
                 ("allow", Color::Success),
+                ("entity_created", Color::Success),
+                ("edge_granted", Color::Success),
+                ("policy_published", Color::Success),
                 ("update", Color::Info),
+                ("entity_updated", Color::Info),
+                ("role_migrated", Color::Info),
                 ("export", Color::Info),
                 ("import", Color::Info),
                 ("login", Color::Info),
@@ -121,7 +135,11 @@ impl ResourceContract for AuditLogResource {
                 ("delete", Color::Danger),
                 ("disable", Color::Danger),
                 ("deny", Color::Danger),
+                ("entity_deleted", Color::Danger),
+                ("edge_revoked", Color::Danger),
+                ("policy_deleted", Color::Danger),
                 ("reset", Color::Warning),
+                ("role_deprecated", Color::Warning),
                 ("evaluation_error", Color::Warning),
             ])
             .tooltip(|ctx: &ClosureCtx<'_>| cell_text(ctx.get("action")));
@@ -284,6 +302,8 @@ fn summary_infolist(record: &Value) -> Infolist {
 fn localized_entity(ctx: &ClosureCtx<'_>, raw: &str) -> String {
     let key = match raw {
         "user" | "users" | "kxed_users" | "User" => Some("fly-audit-log-entity-user"),
+        "Employee" | "employee" => Some("fly-audit-log-entity-employee"),
+        "Policy" | "policy" => Some("fly-audit-log-entity-policy"),
         "Resource" | "resource" => Some("fly-audit-log-entity-resource"),
         "Role" | "role" => Some("fly-audit-log-entity-role"),
         "Group" | "group" => Some("fly-audit-log-entity-group"),
