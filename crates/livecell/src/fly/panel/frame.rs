@@ -9,6 +9,7 @@ use crate::sdui::{
     Brand, Breadcrumb, ComponentFuture, HeadTag, Html, Language, RenderCtx, RenderOperation,
     ResolvedNavigation, Viewer, ViewerProfile,
 };
+use crate::LivecellRuntime;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -93,7 +94,7 @@ pub fn collect_shells<T>(register: impl FnOnce() -> T) -> (T, Vec<PanelShellHand
     (result, shells.unwrap_or_default())
 }
 
-pub(super) fn offer_shell(shared: &Arc<Shared>) {
+pub(super) fn offer_shell(shared: &Arc<Shared>, runtime: &LivecellRuntime) {
     OFFERED_SHELLS.with(|slot| {
         if let Some(shells) = slot.borrow_mut().as_mut() {
             shells.push(PanelShellHandle {
@@ -101,7 +102,7 @@ pub(super) fn offer_shell(shared: &Arc<Shared>) {
                 base: shared.base.clone(),
                 tenant_parameter: shared.tenant_parameter.clone(),
                 brand: shared.brand.clone(),
-                framer: framer(shared.clone()),
+                framer: framer(shared.clone(), runtime.clone()),
             });
         }
     });
@@ -128,9 +129,10 @@ pub struct PanelFrame {
     head: Arc<[HeadTag]>,
 }
 
-pub(super) fn framer(shared: Arc<Shared>) -> PanelFramer {
+pub(super) fn framer(shared: Arc<Shared>, runtime: LivecellRuntime) -> PanelFramer {
     Arc::new(move |visit: FrameVisit| {
         let shared = shared.clone();
+        let runtime = runtime.clone();
         Box::pin(async move {
             let param = |name: &str| visit.params.get(name).map(String::as_str);
             if !tenant_admits(&shared, &visit.viewer, param) {
@@ -150,9 +152,18 @@ pub(super) fn framer(shared: Arc<Shared>) -> PanelFramer {
                     (bound, "")
                 }
             };
-            let Some(navigation) =
-                navigation::authorize_for(&shared, &entries, &visit.viewer, &access_path, active_path)
-                    .await?
+            let Some(navigation) = runtime
+                .within_procedures(
+                    &visit.viewer,
+                    navigation::authorize_for(
+                        &shared,
+                        &entries,
+                        &visit.viewer,
+                        &access_path,
+                        active_path,
+                    ),
+                )
+                .await?
             else {
                 return Ok(None);
             };

@@ -47,8 +47,20 @@ pub(super) fn bind_with<'a>(
         }
         let item = match &entry.visible {
             Some(visible) => {
-                let (visible, limit) = (visible.clone(), shared.deadlines.navigation);
-                item.authorize_with(move |viewer| visible(viewer, limit))
+                let (visible, limit, item_path) = (
+                    visible.clone(),
+                    shared.deadlines.navigation,
+                    entry.path.clone(),
+                );
+                item.authorize_with(move |viewer| {
+                    let visible = visible.clone();
+                    let item_path = item_path.clone();
+                    async move {
+                        visible(viewer, limit)
+                            .await
+                            .map_err(|err| format!("navigation item `{item_path}`: {err}"))
+                    }
+                })
             }
             None => item,
         };

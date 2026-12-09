@@ -70,8 +70,8 @@ impl Panel {
                 )
             })?;
         }
-        resource::offer_transfers(&shared, self.transfers);
-        super::frame::offer_shell(&shared);
+        resource::offer_transfers(&shared, self.transfers, runtime);
+        super::frame::offer_shell(&shared, runtime);
         Ok(())
     }
 }

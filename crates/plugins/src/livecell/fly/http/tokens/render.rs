@@ -224,10 +224,7 @@ fn issue_form(
             .class("kxed-fly-pat-inline-fields")
             .child(name_field)
             .child(expiry_field);
-        let hint = HtmlP::new()
-            .class("kxed-fly-pat-form-hint")
-            .child(Content::text(&t("fly-api-tokens-abilities-full-hint")));
-        form.child(fields).child(hint).child(submit).to_html()
+        form.child(fields).child(submit).to_html()
     } else {
         form.child(name_field)
             .child(abilities_block)

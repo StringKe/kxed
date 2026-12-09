@@ -205,9 +205,16 @@ impl ProcedureChecks {
 }
 
 /// host 不在收集时没有 `{list}/export` 与 `{list}/import` 路由，页头的导出与导入会落到 404，启动时说出来。
-pub(super) fn offer_transfers(shared: &Arc<Shared>, transfers: Vec<super::PendingTransfer>) {
+pub(super) fn offer_transfers(
+    shared: &Arc<Shared>,
+    transfers: Vec<super::PendingTransfer>,
+    runtime: &LivecellRuntime,
+) {
     for pending in transfers {
-        let route = pending(gate(shared.clone()), super::frame::framer(shared.clone()));
+        let route = pending(
+            gate(shared.clone()),
+            super::frame::framer(shared.clone(), runtime.clone()),
+        );
         let list = route.list_pattern().to_owned();
         if !transfer::offer(route) {
             tracing::warn!(target: "kxed::livecell", panel = %shared.id, list, "ExportAction and ImportAction need the Panel registered inside FlyAccountPlugin::with_panels; this Resource has no export or import route");

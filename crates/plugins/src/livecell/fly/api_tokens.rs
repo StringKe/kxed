@@ -90,6 +90,10 @@ impl FlyAccounts {
                 if let Some(tenant) = viewer.tenant() {
                     principal = principal.with_tenant(tenant.to_owned());
                 }
+                let stamp = self.resolve_security_stamp(&installed, subject).await?;
+                if let Some(stamp) = stamp {
+                    principal = principal.with_security_stamp(stamp);
+                }
                 return Ok((
                     installed,
                     VerifiedCookieSession {
@@ -100,6 +104,51 @@ impl FlyAccounts {
             }
         }
         Err(ApiTokenError::Denied)
+    }
+
+    /// 为仅凭无状态 SSO Cookie 鉴权的访客解析当前账户的 `security_stamp`：
+    /// 优先经 `AccountAdmin::find_security_stamp` 读权威安全戳（账号停用或删除时直接 fail-closed 返回 `SignedOut`）；
+    /// 若无 `AccountAdmin`（自定义 `AccountService`），回退从该主体活跃会话记录中读取。
+    async fn resolve_security_stamp(
+        &self,
+        installed: &Installed,
+        subject: &str,
+    ) -> Result<Option<String>, ApiTokenError> {
+        if let Ok(service) = self.service() {
+            if let Some(admin) = service.admin_ref() {
+                if let Some(user_id) = kxed_livecell::fly::account::account_id(subject) {
+                    let found = admin
+                        .find_security_stamp(user_id)
+                        .await
+                        .map_err(|_| ApiTokenError::Unavailable)?;
+                    return match found {
+                        Some(stamp) => Ok(Some(stamp)),
+                        None => Err(ApiTokenError::SignedOut),
+                    };
+                }
+            }
+        }
+        let sessions = installed
+            .auth
+            .sessions(subject)
+            .await
+            .map_err(map_auth_error)?;
+        for info in sessions
+            .into_iter()
+            .filter(|info| info.kind == AuthKind::Session && info.subject == subject)
+        {
+            if let Some(record) = installed
+                .auth
+                .load_record(&info.id)
+                .await
+                .map_err(map_auth_error)?
+            {
+                if let Some(stamp) = record.principal.security_stamp {
+                    return Ok(Some(stamp));
+                }
+            }
+        }
+        Ok(None)
     }
 
     fn max_token_days(&self) -> u32 {

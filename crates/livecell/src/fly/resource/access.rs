@@ -158,8 +158,14 @@ pub(crate) fn authz_error_to_resource_error(error: AuthzError) -> ResourceError 
         AuthzError::Unauthenticated | AuthzError::Forbidden { .. } => {
             ResourceError::builtin(ResourceErrorKind::Denied, "fly-operation-denied")
         }
-        AuthzError::Unavailable(_) => ResourceError::operation(ResourceErrorKind::Failed),
-        _ => ResourceError::operation(ResourceErrorKind::Failed),
+        other => {
+            tracing::warn!(
+                target: "kxed::livecell",
+                error = %other,
+                "Fly resource authorization check failed"
+            );
+            ResourceError::operation(ResourceErrorKind::Failed)
+        }
     }
 }
 

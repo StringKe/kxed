@@ -241,15 +241,63 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         logout.html
     );
 
+    // 在纯 SSO Cookie 状态下继续执行 POST /account/tokens 签发与 POST /account/tokens/revoke 吊销闭环
+    let tokens_get = browser.get("/account/tokens").await;
+    assert_eq!(tokens_get.status, StatusCode::OK, "{}", tokens_get.html);
+    let csrf = tokens_get.csrf();
+    let issued = browser
+        .post(
+            "/account/tokens",
+            &csrf,
+            &[("name", "SSO-Only CLI"), ("expires_in_days", "30")],
+        )
+        .await;
+    assert_eq!(
+        issued.status,
+        StatusCode::OK,
+        "POST /account/tokens under pure SSO cookie must succeed (not 401): {}",
+        issued.html
+    );
+    assert!(
+        issued.html.contains("kxt2_") && issued.html.contains("SSO-Only CLI"),
+        "POST /account/tokens under pure SSO cookie must reveal issued token: {}",
+        issued.html
+    );
+    let marker = "name=\"token_id\" type=\"hidden\" value=\"";
+    let start = issued
+        .html
+        .find(marker)
+        .map(|i| i + marker.len())
+        .expect("issued page must render revoke token_id");
+    let end = issued.html[start..]
+        .find('"')
+        .map(|i| start + i)
+        .expect("token_id closing quote");
+    let token_id = issued.html[start..end].to_owned();
+    let csrf2 = issued.csrf();
+    let revoked = browser
+        .post("/account/tokens/revoke", &csrf2, &[("token_id", token_id.as_str())])
+        .await;
+    assert!(
+        revoked.status.is_redirection(),
+        "POST /account/tokens/revoke under pure SSO cookie must redirect after revoke: {} {}",
+        revoked.status,
+        revoked.html
+    );
+
     running.shutdown().await.unwrap();
 }
 
-/// 回归验证：仅凭无状态 SSO Cookie（丢弃 session cookie，模拟服务端重启或跨站 SSO）访问
-/// `/account/profile`、`/account/sessions` 与 `/account/tokens` 均返回 200，不再 303 死跳转。
+/// 回归验证（对齐 gw-hub 真实装配）：仅凭无状态 SSO Cookie（丢弃 session cookie）+
+/// 宿主 Panel 含 procedure 驱动的 `AuditLogResource` 与 `viewer.can_action` 守卫页面，
+/// 访问 `/account/profile`、`/account/sessions` 与 `/account/tokens` 均返回 200，
+/// 且真实渲染出宿主 Panel 侧栏（含 Workbench / Secure Ops / Audit logs）与顶栏用户菜单，
+/// 同时无 abilities 令牌页不重复显示「完整访问权限」说明。
 #[tokio::test]
 async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() {
     use base64::Engine;
     use kxed_core::SecretString;
+    use kxed_livecell::fly::ops::AuditLogResource;
 
     let directory = Arc::new(Directory::default());
     let accounts =
@@ -265,6 +313,7 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
         ..FlySsoConfig::default()
     };
     let livecell = LivecellPlugin::new();
+    let runtime = livecell.runtime();
 
     let mut running = PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
@@ -281,7 +330,26 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
         .plugin(
             FlyAccountPlugin::new(accounts.clone())
                 .with_sso(sso)
-                .with_api_tokens(Vec::new()),
+                .with_api_tokens(Vec::new())
+                .with_panels_ctx(move |accounts, _ctx| {
+                    Panel::new("admin", "/admin", accounts)
+                        .brand(Brand::make("Growth Hub").url("/admin"))
+                        .page("", "Workbench", || Work)
+                        .authorized_page(
+                            "/secure",
+                            "Secure Ops",
+                            || Work,
+                            |viewer| async move {
+                                viewer
+                                    .can_action("ops.manage")
+                                    .await
+                                    .map_err(|err| err.to_string())
+                            },
+                        )
+                        .resource(AuditLogResource::new())
+                        .register(&runtime)?;
+                    Ok(())
+                }),
         )
         .plugin(livecell)
         .boot_http(axum::Router::new(), None)
@@ -315,7 +383,76 @@ async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() 
             "{path} with stateless SSO cookie only must return 200 (not redirect loop): {}",
             reply.html
         );
+        assert!(
+            reply.html.contains("id=\"kxed-panel-sidebar\""),
+            "{path} must render host Panel sidebar (not standalone top fallback): {}",
+            reply.html
+        );
+        assert!(
+            reply.html.contains("Workbench")
+                && reply.html.contains("Secure Ops")
+                && reply.html.contains("Audit logs"),
+            "{path} must render host Panel navigation items including procedure-backed AuditLogResource: {}",
+            reply.html
+        );
+        assert!(
+            reply.html.contains("kxed-user-menu"),
+            "{path} must render host Panel user menu in topbar: {}",
+            reply.html
+        );
+        if path == "/account/tokens" {
+            assert_eq!(
+                reply.html.matches("full access").count(),
+                1,
+                "/account/tokens must state full-access explanation only once: {}",
+                reply.html
+            );
+        }
     }
+
+    // 在纯 SSO Cookie 状态下继续执行 POST /account/tokens 签发与 POST /account/tokens/revoke 吊销闭环
+    let tokens_get = browser.get("/account/tokens").await;
+    assert_eq!(tokens_get.status, StatusCode::OK, "{}", tokens_get.html);
+    let csrf = tokens_get.csrf();
+    let issued = browser
+        .post(
+            "/account/tokens",
+            &csrf,
+            &[("name", "SSO-Only CLI"), ("expires_in_days", "30")],
+        )
+        .await;
+    assert_eq!(
+        issued.status,
+        StatusCode::OK,
+        "POST /account/tokens under pure SSO cookie must succeed (not 401): {}",
+        issued.html
+    );
+    assert!(
+        issued.html.contains("kxt2_") && issued.html.contains("SSO-Only CLI"),
+        "POST /account/tokens under pure SSO cookie must reveal issued token: {}",
+        issued.html
+    );
+    let marker = "name=\"token_id\" type=\"hidden\" value=\"";
+    let start = issued
+        .html
+        .find(marker)
+        .map(|i| i + marker.len())
+        .expect("issued page must render revoke token_id");
+    let end = issued.html[start..]
+        .find('"')
+        .map(|i| start + i)
+        .expect("token_id closing quote");
+    let token_id = issued.html[start..end].to_owned();
+    let csrf2 = issued.csrf();
+    let revoked = browser
+        .post("/account/tokens/revoke", &csrf2, &[("token_id", token_id.as_str())])
+        .await;
+    assert!(
+        revoked.status.is_redirection(),
+        "POST /account/tokens/revoke under pure SSO cookie must redirect after revoke: {} {}",
+        revoked.status,
+        revoked.html
+    );
 
     running.shutdown().await.unwrap();
 }
