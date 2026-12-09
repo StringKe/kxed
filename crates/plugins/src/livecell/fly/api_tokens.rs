@@ -4,7 +4,6 @@ use super::session::Installed;
 use super::FlyAccounts;
 use crate::auth::{
     AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, LoginOptions, LoginPolicy, RevokeScope,
-    StoredAuthSession,
 };
 use kxed_core::audit::{within_actor, Actor};
 use kxed_core::ExposeSecret;
@@ -18,6 +17,11 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 const SECONDS_PER_DAY: u64 = 86_400;
+
+struct VerifiedCookieSession {
+    principal: AuthPrincipal,
+    impersonator: Option<String>,
+}
 
 impl FlyAccounts {
     /// 启用账户中心 `{base}/tokens` 个人 API Token 自助管理页与服务端能力目录白名单；默认关闭。
@@ -38,41 +42,64 @@ impl FlyAccounts {
     async fn verify_cookie_session(
         &self,
         viewer: &Viewer,
-    ) -> Result<(Arc<Installed>, StoredAuthSession), ApiTokenError> {
+    ) -> Result<(Arc<Installed>, VerifiedCookieSession), ApiTokenError> {
         let Some(subject) = viewer.subject() else {
             return Err(ApiTokenError::SignedOut);
         };
-        let Some(session_id) = viewer.auth_session() else {
-            return Err(ApiTokenError::Denied);
-        };
         let installed = self.installed().map_err(|_| ApiTokenError::Unavailable)?;
         let auth = &installed.auth;
-        if viewer.guard() != Some(auth.guard().as_str()) {
-            return Err(ApiTokenError::Denied);
+        if let Some(session_id) = viewer.auth_session() {
+            if viewer.guard() != Some(auth.guard().as_str()) {
+                return Err(ApiTokenError::Denied);
+            }
+            let info = auth
+                .session(session_id)
+                .await
+                .map_err(map_auth_error)?
+                .ok_or(ApiTokenError::SignedOut)?;
+            if info.kind != AuthKind::Session
+                || info.subject != subject
+                || info.tenant.as_deref() != viewer.tenant()
+            {
+                return Err(ApiTokenError::Denied);
+            }
+            let record = auth
+                .load_record(session_id)
+                .await
+                .map_err(map_auth_error)?
+                .ok_or(ApiTokenError::SignedOut)?;
+            if record.info.kind != AuthKind::Session
+                || record.principal.subject != subject
+                || record.principal.tenant.as_deref() != viewer.tenant()
+            {
+                return Err(ApiTokenError::Denied);
+            }
+            return Ok((
+                installed,
+                VerifiedCookieSession {
+                    principal: record.principal,
+                    impersonator: record.info.impersonator,
+                },
+            ));
         }
-        let info = auth
-            .session(session_id)
-            .await
-            .map_err(map_auth_error)?
-            .ok_or(ApiTokenError::SignedOut)?;
-        if info.kind != AuthKind::Session
-            || info.subject != subject
-            || info.tenant.as_deref() != viewer.tenant()
-        {
-            return Err(ApiTokenError::Denied);
+        if let Some(rt) = installed.stateless_sso.as_ref() {
+            if viewer.guard() == Some(rt.guard().as_str())
+                && self.is_session_valid(viewer).await.unwrap_or(false)
+            {
+                let mut principal = AuthPrincipal::new(subject.to_owned());
+                if let Some(tenant) = viewer.tenant() {
+                    principal = principal.with_tenant(tenant.to_owned());
+                }
+                return Ok((
+                    installed,
+                    VerifiedCookieSession {
+                        principal,
+                        impersonator: viewer.impersonator().map(str::to_owned),
+                    },
+                ));
+            }
         }
-        let record = auth
-            .load_record(session_id)
-            .await
-            .map_err(map_auth_error)?
-            .ok_or(ApiTokenError::SignedOut)?;
-        if record.info.kind != AuthKind::Session
-            || record.principal.subject != subject
-            || record.principal.tenant.as_deref() != viewer.tenant()
-        {
-            return Err(ApiTokenError::Denied);
-        }
-        Ok((installed, record))
+        Err(ApiTokenError::Denied)
     }
 
     fn max_token_days(&self) -> u32 {
@@ -108,7 +135,7 @@ impl ApiTokenService for FlyAccounts {
     ) -> Result<IssuedApiToken, ApiTokenError> {
         let (installed, record) = self.verify_cookie_session(viewer).await?;
         if viewer.impersonator().is_some()
-            || record.info.impersonator.is_some()
+            || record.impersonator.is_some()
             || record.principal.impersonator().is_some()
         {
             return Err(ApiTokenError::ImpersonationForbidden);

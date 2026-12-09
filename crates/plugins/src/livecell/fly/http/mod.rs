@@ -217,3 +217,16 @@ async fn authenticated(
         .await?
         .ok_or(Failure(AccountError::SignedOut))
 }
+
+/// 兼容无状态 SSO Cookie 的账户中心身份提取：与 `/account/profile` 保持同一口径，避免仅持 SSO Cookie 时
+/// `/account/sessions` 与 `/account/tokens` 误判未登录并形成 `/account/login -> /admin` 死跳转。
+async fn authenticated_with_headers(
+    accounts: &FlyAccounts,
+    session: &Session,
+    headers: &axum::http::HeaderMap,
+) -> Result<kxed_livecell::Viewer, Failure> {
+    accounts
+        .current_with_headers(session, headers)
+        .await?
+        .ok_or(Failure(AccountError::SignedOut))
+}

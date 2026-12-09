@@ -8,7 +8,7 @@ mod ua;
 
 use super::pages::{render_workspace_with_csrf, sign_in_again};
 use super::words::Words;
-use super::{authenticated, forms, protected, rejected, session, status, Failure};
+use super::{authenticated_with_headers, forms, protected, rejected, session, status, Failure};
 use crate::auth::{AuthError, AuthKind, AuthSessionInfo, RevokeScope};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{CsrfError, Session};
@@ -64,7 +64,7 @@ pub(super) async fn page(
     headers: axum::http::HeaderMap,
     Query(query): Query<SessionsQuery>,
 ) -> Result<Response, Failure> {
-    let viewer = match authenticated(&accounts, &session).await {
+    let viewer = match authenticated_with_headers(&accounts, &session, &headers).await {
         Ok(viewer) => viewer,
         Err(Failure(AccountError::SignedOut)) => {
             return Ok(sign_in_again(
@@ -98,7 +98,7 @@ pub(super) async fn revoke(
         Err(status) => return Ok(rejected(status)),
     };
     verify_csrf(&session, &form.csrf).await?;
-    let viewer = authenticated(&accounts, &session).await?;
+    let viewer = authenticated_with_headers(&accounts, &session, &headers).await?;
     let return_to = form.return_to.as_deref();
     let (subject, current_id) = require_current_session(&accounts, &viewer)?;
     if form.session_id.is_empty() {
@@ -112,7 +112,7 @@ pub(super) async fn revoke(
         )
         .await;
     }
-    if form.session_id == current_id {
+    if !current_id.is_empty() && form.session_id == current_id {
         return render_error_view(
             &accounts,
             &words,
@@ -196,7 +196,7 @@ pub(super) async fn revoke_others(
         Err(status) => return Ok(rejected(status)),
     };
     verify_csrf(&session, &form.csrf).await?;
-    let viewer = authenticated(&accounts, &session).await?;
+    let viewer = authenticated_with_headers(&accounts, &session, &headers).await?;
     let return_to = form.return_to.as_deref();
     let (subject, current_id) = require_current_session(&accounts, &viewer)?;
     let installed = accounts.installed()?;
@@ -318,12 +318,20 @@ fn require_current_session<'a>(
     viewer: &'a Viewer,
 ) -> Result<(&'a str, &'a str), Failure> {
     let subject = viewer.subject().ok_or(Failure(AccountError::SignedOut))?;
-    let session_id = viewer.auth_session().ok_or(Failure(AccountError::Denied))?;
     let installed = accounts.installed()?;
-    if viewer.guard() != Some(installed.auth.guard().as_str()) {
-        return Err(Failure(AccountError::Denied));
+    if let Some(session_id) = viewer.auth_session() {
+        if viewer.guard() != Some(installed.auth.guard().as_str()) {
+            return Err(Failure(AccountError::Denied));
+        }
+        return Ok((subject, session_id));
     }
-    Ok((subject, session_id))
+    if let Some(rt) = installed.stateless_sso.as_ref() {
+        if viewer.guard() == Some(rt.guard().as_str()) && accounts.stateless_claims(viewer).is_some()
+        {
+            return Ok((subject, ""));
+        }
+    }
+    Err(Failure(AccountError::Denied))
 }
 
 fn map_auth_err(error: AuthError) -> Failure {

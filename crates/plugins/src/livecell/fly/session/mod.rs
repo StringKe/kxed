@@ -343,6 +343,43 @@ impl FlyAccounts {
         }
     }
 
+    /// 为 `FlyAccounts` 认证产出的 `Viewer` 挂载 `Authorizer`、`PrincipalUid` 与 `AuthContext`，
+    /// 使 `/account/*` 原生路由挂载宿主 `PanelFrame` 时，侧栏 Resource 权限判定（`viewer.can_action`）与 Livecell `/admin/*` 路由完全一致。
+    pub(super) fn enrich_viewer(
+        &self,
+        mut viewer: Viewer,
+        identity: Option<&kxed_core::Identity>,
+    ) -> Viewer {
+        if !viewer.is_authenticated() {
+            return viewer;
+        }
+        if let Ok(installed) = self.installed() {
+            if let Some(authorizer) = installed.authorizer.as_ref() {
+                viewer = viewer.with_authorizer(Arc::clone(authorizer));
+            }
+        }
+        if let Some(identity) = identity {
+            if let Ok(uid) =
+                kxed_core::auth::PrincipalUid::new(identity.guard().as_str(), identity.subject())
+            {
+                viewer = viewer.with_principal(uid);
+            }
+            viewer = viewer.with_auth_context(kxed_core::auth::AuthContext::from_identity(identity));
+        } else if viewer.principal().is_none() {
+            if let (Some(guard), Some(subject)) = (viewer.guard(), viewer.subject()) {
+                if let Ok(uid) = kxed_core::auth::PrincipalUid::new(guard, subject) {
+                    viewer = viewer.with_principal(uid);
+                }
+            }
+            let mut auth_ctx = viewer.auth_context().clone();
+            if auth_ctx.tenant.is_none() {
+                auth_ctx.tenant = viewer.tenant().map(str::to_owned);
+            }
+            viewer = viewer.with_auth_context(auth_ctx);
+        }
+        viewer
+    }
+
     pub(super) async fn current(&self, session: &Session) -> Result<Option<Viewer>, AccountError> {
         Ok(self
             .installed()?
@@ -351,7 +388,12 @@ impl FlyAccounts {
             .await
             .map_err(auth_error)?
             .as_ref()
-            .map(|identity| crate::livecell::assembly::viewer(Some(identity))))
+            .map(|identity| {
+                self.enrich_viewer(
+                    crate::livecell::assembly::viewer(Some(identity)),
+                    Some(identity),
+                )
+            }))
     }
 
     pub(in crate::livecell::fly) fn effective_sso(&self) -> FlySsoConfig {

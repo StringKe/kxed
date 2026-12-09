@@ -8,7 +8,7 @@ mod select;
 
 use super::pages::{render_workspace_with_csrf, sign_in_again};
 use super::words::Words;
-use super::{authenticated, forms, protected, rejected, session, status, Failure};
+use super::{authenticated_with_headers, forms, protected, rejected, session, status, Failure};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{CsrfError, Session};
 use axum::body::Bytes;
@@ -64,7 +64,7 @@ pub(super) async fn page(
     headers: axum::http::HeaderMap,
     Query(query): Query<TokensQuery>,
 ) -> Result<Response, Failure> {
-    let viewer = match authenticated(&accounts, &session).await {
+    let viewer = match authenticated_with_headers(&accounts, &session, &headers).await {
         Ok(viewer) => viewer,
         Err(Failure(AccountError::SignedOut)) => {
             return Ok(sign_in_again(
@@ -99,7 +99,7 @@ pub(super) async fn issue(
         Err(status) => return Ok(rejected(status)),
     };
     verify_csrf(&session, &form.csrf).await?;
-    let viewer = authenticated(&accounts, &session).await?;
+    let viewer = authenticated_with_headers(&accounts, &session, &headers).await?;
     let draft = FormDraft {
         name: form.name.clone(),
         abilities: form.abilities.iter().cloned().collect(),
@@ -168,7 +168,7 @@ pub(super) async fn revoke(
         Err(status) => return Ok(rejected(status)),
     };
     verify_csrf(&session, &form.csrf).await?;
-    let viewer = authenticated(&accounts, &session).await?;
+    let viewer = authenticated_with_headers(&accounts, &session, &headers).await?;
     let return_to = form.return_to.as_deref();
     let outcome = if form.token_id.is_empty() {
         Err(ApiTokenError::NotFound)

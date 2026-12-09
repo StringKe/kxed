@@ -1,10 +1,13 @@
 use super::service::Directory;
 use super::support::Browser;
 use crate::auth::{AuthPlugin, MemoryAuthStore};
-use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
+use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlySsoConfig, LivecellPlugin};
 use crate::session::SessionPlugin;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, FilterPlan, FilterRequest,
+};
 use kxed_core::testing::PluginHarness;
 use kxed_livecell::fly::Panel;
 use kxed_livecell::sdui::Brand;
@@ -18,6 +21,37 @@ struct Work;
 impl LiveComponent for Work {
     fn render(&self, _ctx: RenderCtx<'_>) -> Html {
         Html::text("work")
+    }
+}
+
+struct AllowAllAuthorizer;
+
+impl Authorizer for AllowAllAuthorizer {
+    fn authorize<'a>(
+        &'a self,
+        _req: &'a AuthzRequest,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<AuthzDecision, AuthzError>> + Send + 'a>,
+    > {
+        Box::pin(async { Ok(AuthzDecision::allow(vec![], 0)) })
+    }
+
+    fn inspect<'a>(
+        &'a self,
+        _req: &'a AuthzRequest,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<AuthzDecision, AuthzError>> + Send + 'a>,
+    > {
+        Box::pin(async { Ok(AuthzDecision::allow(vec![], 0)) })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _req: &'a FilterRequest,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<FilterPlan, AuthzError>> + Send + 'a>,
+    > {
+        Box::pin(async { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -50,6 +84,7 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         .plugin(
             AuthPlugin::new()
                 .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
+                .with_authorizer(Arc::new(AllowAllAuthorizer))
                 .with_sessions(),
         )
         .plugin(
@@ -59,6 +94,17 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
                     Panel::new("admin", "/admin", accounts)
                         .brand(Brand::make("Acme Admin").url("/admin"))
                         .page("", "Workbench", || Work)
+                        .authorized_page(
+                            "/secure",
+                            "Secure Ops",
+                            || Work,
+                            |viewer| async move {
+                                viewer
+                                    .can_action("ops.manage")
+                                    .await
+                                    .map_err(|err| err.to_string())
+                            },
+                        )
                         .register(&runtime)?;
                     Ok(())
                 }),
@@ -151,8 +197,8 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
             reply.html
         );
         assert!(
-            reply.html.contains("Workbench"),
-            "{path} must render inside host PanelFrame with sidebar navigation: {}",
+            reply.html.contains("Workbench") && reply.html.contains("Secure Ops"),
+            "{path} must render inside host PanelFrame with authorized sidebar navigation: {}",
             reply.html
         );
         assert!(
@@ -194,6 +240,82 @@ async fn account_pages_unify_shell_brand_head_and_root_redirect() {
         "logout must inherit host Panel brand: {}",
         logout.html
     );
+
+    running.shutdown().await.unwrap();
+}
+
+/// 回归验证：仅凭无状态 SSO Cookie（丢弃 session cookie，模拟服务端重启或跨站 SSO）访问
+/// `/account/profile`、`/account/sessions` 与 `/account/tokens` 均返回 200，不再 303 死跳转。
+#[tokio::test]
+async fn stateless_sso_cookie_opens_sessions_and_tokens_without_redirect_loop() {
+    use base64::Engine;
+    use kxed_core::SecretString;
+
+    let directory = Arc::new(Directory::default());
+    let accounts =
+        Arc::new(FlyAccounts::new("/account", "/admin", directory).expect("valid accounts"));
+    let raw_key: Vec<u8> = (0u8..64u8)
+        .map(|i| i.wrapping_mul(37).wrapping_add(11))
+        .collect();
+    let shared_key = base64::engine::general_purpose::STANDARD.encode(raw_key);
+    let sso = FlySsoConfig {
+        enabled: true,
+        cookie_name: Some("growth_admin_session".to_owned()),
+        shared_key: Some(SecretString::from(shared_key)),
+        ..FlySsoConfig::default()
+    };
+    let livecell = LivecellPlugin::new();
+
+    let mut running = PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .config_override("auth.default_policy", "required")
+        .config_override("auth.stateful.token_lifetime", "90d")
+        .config_override("i18n.supported", json!(["en", "zh-CN"]))
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
+                .with_authorizer(Arc::new(AllowAllAuthorizer))
+                .with_sessions(),
+        )
+        .plugin(
+            FlyAccountPlugin::new(accounts.clone())
+                .with_sso(sso)
+                .with_api_tokens(Vec::new()),
+        )
+        .plugin(livecell)
+        .boot_http(axum::Router::new(), None)
+        .await
+        .expect("boot sso app");
+
+    let router = running.http().expect("http router");
+    let mut browser = Browser {
+        router: router.clone(),
+        cookie: None,
+    };
+    browser.login().await;
+
+    // 仅保留无状态 SSO cookie（模拟重启后本地 session 失效，只剩 growth_admin_session）。
+    let sso_only = browser
+        .cookie
+        .as_deref()
+        .expect("login must set cookies")
+        .split(';')
+        .map(str::trim)
+        .find(|pair| pair.starts_with("growth_admin_session="))
+        .expect("login must set growth_admin_session cookie")
+        .to_owned();
+    browser.cookie = Some(sso_only);
+
+    for path in ["/account/profile", "/account/sessions", "/account/tokens"] {
+        let reply = browser.get(path).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::OK,
+            "{path} with stateless SSO cookie only must return 200 (not redirect loop): {}",
+            reply.html
+        );
+    }
 
     running.shutdown().await.unwrap();
 }

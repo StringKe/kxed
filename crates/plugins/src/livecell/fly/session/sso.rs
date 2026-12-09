@@ -110,7 +110,7 @@ impl FlyAccounts {
         Ok(rt
             .verify_headers(headers)
             .await
-            .map(|claims| claims.to_viewer(rt.guard().as_str())))
+            .map(|claims| self.enrich_viewer(claims.to_viewer(rt.guard().as_str()), None)))
     }
 
     pub(in crate::livecell) fn stateless_claims(
