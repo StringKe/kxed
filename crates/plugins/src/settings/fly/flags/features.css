@@ -126,6 +126,13 @@
   min-width: 0;
 }
 
+.kxed-features-scope-label {
+  color: var(--kxed-text);
+  font-size: var(--kxed-font-size-sm);
+  font-weight: var(--kxed-font-weight-medium, var(--kxed-font-weight-semibold));
+  line-height: var(--kxed-line-height-sm);
+}
+
 .kxed-features-scope-form {
   display: grid;
   gap: var(--kxed-space-3);

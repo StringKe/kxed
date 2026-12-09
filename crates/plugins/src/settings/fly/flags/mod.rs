@@ -7,7 +7,9 @@ mod scopes;
 #[cfg(test)]
 mod tests;
 
-use crate::settings::{AppCtxFeatures, FeatureMeta, FeatureSummary};
+use crate::settings::{
+    AppCtxFeatures, FeatureMeta, FeatureScopeConfig, FeatureSummary, ScopeOption,
+};
 use kxed_core::AppCtx;
 use kxed_livecell::fly::sdui::{
     ComponentEvent, ComponentOperation, EventCtx, FormState, Html, Language, LiveComponent,
@@ -15,6 +17,7 @@ use kxed_livecell::fly::sdui::{
 };
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use render::text;
+use scopes::ScopeInput;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::future::Future;
@@ -51,6 +54,9 @@ impl Shared {
 pub struct FeaturesPage {
     pub(super) shared: Arc<Shared>,
     pub(super) items: Vec<FeatureSummary>,
+    pub(super) declared_scopes: HashMap<String, FeatureScopeConfig>,
+    pub(super) loaded_scope_options: HashMap<String, Vec<ScopeOption>>,
+    pub(super) scope_load_errors: HashMap<String, String>,
     pub(super) expanded: Option<String>,
     pub(super) form: FormState,
     pub(super) error: Option<String>,
@@ -101,10 +107,64 @@ impl FeaturesPage {
         Self {
             shared,
             items: Vec::new(),
+            declared_scopes: HashMap::new(),
+            loaded_scope_options: HashMap::new(),
+            scope_load_errors: HashMap::new(),
             expanded: None,
             form: FormState::new(),
             error: None,
             language: Language::default(),
+        }
+    }
+
+    fn scope_config(&self, feature: &str) -> Option<&FeatureScopeConfig> {
+        self.shared
+            .metas
+            .get(feature)
+            .and_then(|meta| meta.scope.as_ref())
+            .or_else(|| self.declared_scopes.get(feature))
+    }
+
+    fn scope_input(&self, feature: &str) -> Option<ScopeInput<'_>> {
+        match self.scope_config(feature)? {
+            FeatureScopeConfig::Options(options) => Some(ScopeInput::Select(options.as_slice())),
+            FeatureScopeConfig::Loader(_) => {
+                let options = self
+                    .loaded_scope_options
+                    .get(feature)
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
+                Some(ScopeInput::Select(options))
+            }
+            FeatureScopeConfig::CustomInput => Some(ScopeInput::CustomInput),
+        }
+    }
+
+    async fn load_scope_options(&mut self, feature: &str) {
+        let Some(FeatureScopeConfig::Loader(loader)) = self.scope_config(feature).cloned() else {
+            return;
+        };
+        match loader.load().await {
+            Ok(options) => {
+                let normalized = options
+                    .into_iter()
+                    .map(|opt| ScopeOption::new(opt.value, opt.label))
+                    .filter(|opt| !opt.value.is_empty())
+                    .collect();
+                self.loaded_scope_options
+                    .insert(feature.to_owned(), normalized);
+                self.scope_load_errors.remove(feature);
+            }
+            Err(error) => {
+                tracing::warn!(%error, feature, "failed to load feature scope options");
+                self.scope_load_errors.insert(feature.to_owned(), error);
+            }
+        }
+    }
+
+    async fn ensure_scope_options(&mut self, feature: &str) {
+        if !self.loaded_scope_options.contains_key(feature) {
+            self.load_scope_options(feature).await;
         }
     }
 
@@ -132,10 +192,24 @@ impl FeaturesPage {
     pub(super) async fn load(&mut self) -> Result<(), LiveError> {
         let features = self.shared.app.features().map_err(LiveError::unavailable)?;
         self.items = features.list().await.map_err(LiveError::unavailable)?;
+        self.declared_scopes.clear();
+        for item in &self.items {
+            if let Some(scope) = features
+                .meta(&item.name)
+                .and_then(|meta| meta.scope.clone())
+            {
+                self.declared_scopes.insert(item.name.clone(), scope);
+            }
+        }
         if let Some(current) = &self.expanded {
-            if !self.items.iter().any(|item| item.name == *current) {
+            if !self.items.iter().any(|item| item.name == *current)
+                || self.scope_config(current).is_none()
+            {
                 self.expanded = None;
             }
+        }
+        if let Some(expanded) = self.expanded.clone() {
+            self.ensure_scope_options(&expanded).await;
         }
         self.reset_scope_form();
         Ok(())
@@ -148,12 +222,15 @@ impl FeaturesPage {
         }));
     }
 
-    fn toggle_scope_panel(&mut self, feature: &str) {
+    async fn toggle_scope_panel(&mut self, feature: &str) {
         if self.expanded.as_deref() == Some(feature) {
             self.expanded = None;
-        } else if self.items.iter().any(|item| item.name == feature) {
+        } else if self.items.iter().any(|item| item.name == feature)
+            && self.scope_config(feature).is_some()
+        {
             self.expanded = Some(feature.to_owned());
             self.reset_scope_form();
+            self.load_scope_options(feature).await;
         }
     }
 }
@@ -227,7 +304,7 @@ impl LiveComponent for FeaturesPage {
                 Ok(())
             }
             SCOPE_TOGGLE => {
-                self.toggle_scope_panel(arg(0));
+                self.toggle_scope_panel(arg(0)).await;
                 Ok(())
             }
             target => Err(LiveError::not_found(format!("unknown event {target}"))),
@@ -235,13 +312,7 @@ impl LiveComponent for FeaturesPage {
     }
 
     fn render(&self, ctx: RenderCtx<'_>) -> Html {
-        render::render_page(
-            &ctx,
-            &self.items,
-            &self.shared.metas,
-            self.expanded.as_deref(),
-            self.error.as_deref(),
-        )
+        render::render_page(&ctx, self)
     }
 
     fn schema_state(&self) -> Value {

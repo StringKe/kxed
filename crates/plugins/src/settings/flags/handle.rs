@@ -102,6 +102,11 @@ impl Features {
         self.global_snapshot.clone()
     }
 
+    /// 读取已声明开关的元数据（业务名称、用途说明与范围覆写配置）。
+    pub fn meta(&self, feature: &str) -> Option<&FeatureMeta> {
+        self.declared.get(feature).map(|entry| &entry.meta)
+    }
+
     /// `feature` 对 `scope` 是否打开。`scope` 是应用选定的放量对象，如 `user:42` 或 `tenant:acme`，1 到 `MAX_SCOPE_BYTES` 字节；同一个 scope 在全部进程上得到同一结论。
     pub async fn is_active(&self, feature: &str, scope: &str) -> Result<bool, FeaturesError> {
         check_scope(scope)?;

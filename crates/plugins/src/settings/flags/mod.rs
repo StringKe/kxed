@@ -16,6 +16,8 @@ pub use handle::{
     MAX_SCOPE_BYTES,
 };
 pub use layer::{require_feature, RequireFeature, RequireFeatureService};
-pub use meta::FeatureMeta;
+pub use meta::{
+    FeatureMeta, FeatureScopeConfig, FeatureScopeLoader, ScopeOption, ScopeOptionsFuture,
+};
 pub use rollout::FeatureRollout;
 pub use store::{FEATURES_TABLE, MAX_OVERRIDES};

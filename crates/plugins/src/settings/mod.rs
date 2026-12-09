@@ -49,9 +49,10 @@ pub mod __private {
 
 pub use config::SettingsConfig;
 pub use flags::{
-    require_feature, AppCtxFeatures, FeatureMeta, FeatureRollout, FeatureScopeOverride,
-    FeatureSnapshot, FeatureSummary, Features, FeaturesError, RequireFeature,
-    RequireFeatureService, FEATURES_TABLE, MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES, MAX_SCOPE_BYTES,
+    require_feature, AppCtxFeatures, FeatureMeta, FeatureRollout, FeatureScopeConfig,
+    FeatureScopeLoader, FeatureScopeOverride, FeatureSnapshot, FeatureSummary, Features,
+    FeaturesError, RequireFeature, RequireFeatureService, ScopeOption, ScopeOptionsFuture,
+    FEATURES_TABLE, MAX_FEATURE_NAME_BYTES, MAX_OVERRIDES, MAX_SCOPE_BYTES,
 };
 #[cfg(any(
     feature = "settings-fly",

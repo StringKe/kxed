@@ -1,7 +1,7 @@
 //! 功能开关管理页的 SDUI 渲染：全宽紧凑三列表格展示业务名称、放量与生效态、克制轻量操作组及范围覆写展开入口。
 
 use super::scopes::render_expanded_row;
-use super::{GLOBAL_DISABLE, GLOBAL_ENABLE, GLOBAL_RESET, SCOPE_TOGGLE};
+use super::{FeaturesPage, GLOBAL_DISABLE, GLOBAL_ENABLE, GLOBAL_RESET, SCOPE_TOGGLE};
 use crate::settings::{FeatureMeta, FeatureRollout, FeatureSummary};
 use kxed_core::audit::Actor;
 use kxed_livecell::elements::{
@@ -14,7 +14,6 @@ use kxed_livecell::fly::sdui::{
     SchemaRender, Size, Style, Viewer,
 };
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::sync::OnceLock;
 
 pub(super) const SOURCES: &[(&str, &str)] = &[
@@ -52,18 +51,12 @@ pub(super) fn viewer_actor(viewer: &Viewer) -> Actor {
         .unwrap_or_else(Actor::system)
 }
 
-pub(super) fn render_page(
-    ctx: &RenderCtx<'_>,
-    items: &[FeatureSummary],
-    metas: &HashMap<String, FeatureMeta>,
-    expanded: Option<&str>,
-    error: Option<&str>,
-) -> Html {
+pub(super) fn render_page(ctx: &RenderCtx<'_>, page: &FeaturesPage) -> Html {
     let mut body = Vec::new();
-    if let Some(error) = error {
+    if let Some(error) = page.error.as_deref() {
         body.push(ctx.render(Alert::error(error.to_owned())));
     }
-    if items.is_empty() {
+    if page.items.is_empty() {
         body.push(
             ctx.render(
                 EmptyState::make()
@@ -72,7 +65,7 @@ pub(super) fn render_page(
             ),
         );
     } else {
-        body.push(render_table(ctx, items, metas, expanded));
+        body.push(render_table(ctx, page));
     }
     let title = text(ctx, "features-title");
     ResourcePage::make(title.clone())
@@ -82,12 +75,16 @@ pub(super) fn render_page(
         .style(page_style())
 }
 
-fn render_table(
-    ctx: &RenderCtx<'_>,
-    items: &[FeatureSummary],
-    metas: &HashMap<String, FeatureMeta>,
-    expanded: Option<&str>,
-) -> Html {
+fn render_table(ctx: &RenderCtx<'_>, page: &FeaturesPage) -> Html {
+    let any_scoped = page
+        .items
+        .iter()
+        .any(|item| page.scope_config(&item.name).is_some());
+    let actions_col_key = if any_scoped {
+        "features-col-actions"
+    } else {
+        "features-col-actions-global"
+    };
     let head = HtmlThead::new().class("kxed-table-head").child(
         HtmlTr::new()
             .child(
@@ -106,17 +103,28 @@ fn render_table(
                 HtmlTh::new()
                     .class("kxed-table-header-cell kxed-features-col-actions")
                     .scope("col")
-                    .child(Html::text(&text(ctx, "features-col-actions"))),
+                    .child(Html::text(&text(ctx, actions_col_key))),
             ),
     );
 
-    let mut rows = Vec::with_capacity(items.len() + 1);
-    for item in items {
-        let is_expanded = expanded == Some(item.name.as_str());
-        let page_meta = metas.get(&item.name);
-        rows.push(render_feature_row(ctx, item, page_meta, is_expanded));
+    let mut rows = Vec::with_capacity(page.items.len() + 1);
+    for item in &page.items {
+        let scope_input = page.scope_input(&item.name);
+        let has_scope = scope_input.is_some();
+        let is_expanded = has_scope && page.expanded.as_deref() == Some(item.name.as_str());
+        let page_meta = page.shared.metas.get(&item.name);
+        rows.push(render_feature_row(
+            ctx,
+            item,
+            page_meta,
+            has_scope,
+            is_expanded,
+        ));
         if is_expanded {
-            rows.push(render_expanded_row(ctx, item));
+            if let Some(input) = scope_input {
+                let load_error = page.scope_load_errors.contains_key(&item.name);
+                rows.push(render_expanded_row(ctx, item, input, load_error));
+            }
         }
     }
 
@@ -135,6 +143,7 @@ fn render_feature_row(
     ctx: &RenderCtx<'_>,
     item: &FeatureSummary,
     page_meta: Option<&FeatureMeta>,
+    has_scope: bool,
     is_expanded: bool,
 ) -> Html {
     let label = page_meta
@@ -151,10 +160,9 @@ fn render_feature_row(
     let status_cell = HtmlTd::new()
         .class("kxed-table-cell")
         .child(render_status(ctx, item));
-    let actions_cell =
-        HtmlTd::new()
-            .class("kxed-table-cell")
-            .child(render_actions(ctx, item, is_expanded));
+    let actions_cell = HtmlTd::new()
+        .class("kxed-table-cell")
+        .child(render_actions(ctx, item, has_scope, is_expanded));
 
     HtmlTr::new()
         .class("kxed-table-row")
@@ -236,7 +244,12 @@ fn render_status(ctx: &RenderCtx<'_>, item: &FeatureSummary) -> Html {
         .to_html()
 }
 
-fn render_actions(ctx: &RenderCtx<'_>, item: &FeatureSummary, is_expanded: bool) -> Html {
+fn render_actions(
+    ctx: &RenderCtx<'_>,
+    item: &FeatureSummary,
+    has_scope: bool,
+    is_expanded: bool,
+) -> Html {
     let effective_all_on =
         item.global == Some(true) || (item.global.is_none() && item.rollout.is_all());
     let effective_all_off =
@@ -287,28 +300,31 @@ fn render_actions(ctx: &RenderCtx<'_>, item: &FeatureSummary, is_expanded: bool)
         );
     }
 
-    let scope_count = item.scopes.len();
-    let scope_label = messages().text_with(
-        ctx,
-        "features-scope-manage",
-        &[("count", (scope_count as i64).into())],
-    );
-    let mut toggle_btn = Button::make(scope_label)
-        .size(Size::Sm)
-        .class("kxed-features-scope-toggle")
-        .extra_attribute("aria-expanded", if is_expanded { "true" } else { "false" })
-        .action(SCOPE_TOGGLE.to_owned())
-        .arguments(vec![json!(item.name)]);
-    toggle_btn = if scope_count > 0 {
-        toggle_btn.light().color(Color::Info)
-    } else {
-        toggle_btn.ghost()
-    };
+    if has_scope {
+        let scope_count = item.scopes.len();
+        let scope_label = messages().text_with(
+            ctx,
+            "features-scope-manage",
+            &[("count", (scope_count as i64).into())],
+        );
+        let mut toggle_btn = Button::make(scope_label)
+            .size(Size::Sm)
+            .class("kxed-features-scope-toggle")
+            .extra_attribute("aria-expanded", if is_expanded { "true" } else { "false" })
+            .action(SCOPE_TOGGLE.to_owned())
+            .arguments(vec![json!(item.name)]);
+        toggle_btn = if scope_count > 0 {
+            toggle_btn.light().color(Color::Info)
+        } else {
+            toggle_btn.ghost()
+        };
 
-    group
-        .child(HtmlSpan::new().class("kxed-features-actions-divider"))
-        .child(ctx.render(toggle_btn))
-        .to_html()
+        group = group
+            .child(HtmlSpan::new().class("kxed-features-actions-divider"))
+            .child(ctx.render(toggle_btn));
+    }
+
+    group.to_html()
 }
 
 fn rollout_label(ctx: &RenderCtx<'_>, rollout: FeatureRollout) -> String {

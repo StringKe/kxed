@@ -1,9 +1,9 @@
 //! 功能开关管理页的写入事件处理：全局强制开启/关闭/恢复默认，以及范围覆写保存与清除，全部绑定当前 viewer 审计操作者。
 
 use super::render::{messages, parse_bool, text, viewer_actor};
-use super::scopes::scope_form_schema;
+use super::scopes::{scope_form_schema, ScopeInput};
 use super::{FeaturesPage, GlobalAction};
-use crate::settings::{AppCtxFeatures, FeaturesError, MAX_SCOPE_BYTES};
+use crate::settings::{AppCtxFeatures, FeatureScopeConfig, FeaturesError, MAX_SCOPE_BYTES};
 use kxed_core::audit::within_actor;
 use kxed_livecell::fly::sdui::{Dehydrator, EventCtx, Validator};
 use serde_json::Value;
@@ -35,14 +35,6 @@ impl FeaturesPage {
 
     pub(super) async fn save_scope(&mut self, ctx: &mut EventCtx<'_>, feature_arg: Option<&str>) {
         self.error = None;
-        let schema = scope_form_schema(&ctx);
-        let validator = Validator::from_schema(schema.clone());
-        let Some(submitted) = self
-            .form
-            .submit(&validator, &Dehydrator::from_schema(schema), ctx)
-        else {
-            return;
-        };
         let feature = feature_arg
             .map(str::trim)
             .filter(|name| !name.is_empty())
@@ -53,6 +45,25 @@ impl FeaturesPage {
             ctx.add_error("feature", text(&ctx, "features-invalid-feature"));
             return;
         }
+        let Some(config) = self.scope_config(&feature).cloned() else {
+            ctx.add_error("feature", text(&ctx, "features-scope-unsupported"));
+            return;
+        };
+        if matches!(config, FeatureScopeConfig::Loader(_)) {
+            self.ensure_scope_options(&feature).await;
+        }
+        let Some(input) = self.scope_input(&feature) else {
+            ctx.add_error("feature", text(&ctx, "features-scope-unsupported"));
+            return;
+        };
+        let schema = scope_form_schema(&ctx, input);
+        let validator = Validator::from_schema(schema.clone());
+        let Some(submitted) = self
+            .form
+            .submit(&validator, &Dehydrator::from_schema(schema), ctx)
+        else {
+            return;
+        };
         let scope = submitted
             .get("scope")
             .and_then(Value::as_str)
@@ -67,6 +78,12 @@ impl FeaturesPage {
             );
             ctx.add_error("scope", msg);
             return;
+        }
+        if let Some(ScopeInput::Select(options)) = self.scope_input(&feature) {
+            if !options.iter().any(|opt| opt.value == scope) {
+                ctx.add_error("scope", text(&ctx, "features-invalid-scope-option"));
+                return;
+            }
         }
         let active = parse_bool(submitted.get("active"));
         let Ok(features) = self.shared.app.features() else {

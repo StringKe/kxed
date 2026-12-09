@@ -2,31 +2,62 @@
 
 use super::render::text;
 use super::{SCOPE_RESET, SCOPE_SAVE};
-use crate::settings::FeatureSummary;
-use kxed_livecell::elements::{HtmlCode, HtmlDiv, HtmlP, HtmlTd, HtmlTr, ToHtml};
+use crate::settings::{FeatureSummary, ScopeOption};
+use kxed_livecell::elements::{HtmlCode, HtmlDiv, HtmlP, HtmlSpan, HtmlTd, HtmlTr, ToHtml};
 use kxed_livecell::fly::sdui::{
-    Badge, Button, Color, Html, PageLanguage, RenderCtx, Schema, SchemaRender, Size, TextInput,
-    Toggle,
+    Alert, Badge, Button, Color, Html, PageLanguage, RenderCtx, Schema, SchemaRender, Select,
+    SelectOption, Size, TextInput, Toggle,
 };
 use serde_json::json;
 
-pub(super) fn scope_form_schema(page: &impl PageLanguage) -> Schema {
-    Schema::new()
-        .component(
+#[derive(Clone, Copy)]
+pub(super) enum ScopeInput<'a> {
+    Select(&'a [ScopeOption]),
+    CustomInput,
+}
+
+pub(super) fn scope_form_schema(page: &impl PageLanguage, input: ScopeInput<'_>) -> Schema {
+    let schema = match input {
+        ScopeInput::Select(options) => Schema::new().component(
+            Select::make("scope")
+                .label(text(page, "features-field-scope"))
+                .placeholder(text(page, "features-field-scope-select-placeholder"))
+                .helper_text(text(page, "features-field-scope-select-help"))
+                .options(
+                    options
+                        .iter()
+                        .map(|opt| SelectOption::new(opt.value.clone(), opt.label.clone())),
+                )
+                .searchable()
+                .required(),
+        ),
+        ScopeInput::CustomInput => Schema::new().component(
             TextInput::make("scope")
                 .label(text(page, "features-field-scope"))
                 .helper_text(text(page, "features-field-scope-help"))
                 .required(),
-        )
-        .component(
-            Toggle::make("active")
-                .label(text(page, "features-field-active"))
-                .helper_text(text(page, "features-field-active-help")),
-        )
+        ),
+    };
+    schema.component(
+        Toggle::make("active")
+            .label(text(page, "features-field-active"))
+            .helper_text(text(page, "features-field-active-help")),
+    )
 }
 
-pub(super) fn render_expanded_row(ctx: &RenderCtx<'_>, item: &FeatureSummary) -> Html {
+pub(super) fn render_expanded_row(
+    ctx: &RenderCtx<'_>,
+    item: &FeatureSummary,
+    input: ScopeInput<'_>,
+    load_error: bool,
+) -> Html {
     let mut panel = HtmlDiv::new().class("kxed-features-scope-panel");
+    if load_error {
+        panel = panel.child(ctx.render(Alert::warning(text(
+            ctx,
+            "features-scope-options-load-failed",
+        ))));
+    }
     if !item.scopes.is_empty() {
         let mut list = HtmlDiv::new().class("kxed-features-scope-list");
         for entry in &item.scopes {
@@ -42,19 +73,33 @@ pub(super) fn render_expanded_row(ctx: &RenderCtx<'_>, item: &FeatureSummary) ->
                     .action(SCOPE_RESET.to_owned())
                     .arguments(vec![json!(item.name), json!(entry.scope)]),
             );
+            let matched_label = match input {
+                ScopeInput::Select(options) => options
+                    .iter()
+                    .find(|opt| opt.value == entry.scope)
+                    .map(|opt| opt.label.as_str())
+                    .filter(|label| *label != entry.scope),
+                ScopeInput::CustomInput => None,
+            };
+            let mut info = HtmlDiv::new().class("kxed-features-scope-row-info");
+            if let Some(label) = matched_label {
+                info = info.child(
+                    HtmlSpan::new()
+                        .class("kxed-features-scope-label")
+                        .child(Html::text(label)),
+                );
+            }
+            info = info
+                .child(
+                    HtmlCode::new()
+                        .class("kxed-features-key")
+                        .child(Html::text(&entry.scope)),
+                )
+                .child(badge);
             list = list.child(
                 HtmlDiv::new()
                     .class("kxed-features-scope-row")
-                    .child(
-                        HtmlDiv::new()
-                            .class("kxed-features-scope-row-info")
-                            .child(
-                                HtmlCode::new()
-                                    .class("kxed-features-key")
-                                    .child(Html::text(&entry.scope)),
-                            )
-                            .child(badge),
-                    )
+                    .child(info)
                     .child(reset),
             );
         }
@@ -80,7 +125,7 @@ pub(super) fn render_expanded_row(ctx: &RenderCtx<'_>, item: &FeatureSummary) ->
         .child(
             HtmlDiv::new()
                 .class("kxed-features-scope-form-fields")
-                .child(ctx.render(scope_form_schema(ctx))),
+                .child(ctx.render(scope_form_schema(ctx, input))),
         )
         .child(
             HtmlDiv::new()
