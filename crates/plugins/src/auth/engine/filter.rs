@@ -559,6 +559,9 @@ fn filter_expr_to_sea_query(
             Ok(Condition::all().add(Expr::col(Alias::new(column)).is_in(sea_values)))
         }
         FilterExpr::And(items) => {
+            if items.is_empty() {
+                return Ok(Condition::all().add(Expr::val(true)));
+            }
             let mut all = Condition::all();
             for item in items {
                 all = all.add(filter_expr_to_sea_query(item, nullable_cols)?);
@@ -566,23 +569,95 @@ fn filter_expr_to_sea_query(
             Ok(all)
         }
         FilterExpr::Or(items) => {
+            if items.is_empty() {
+                return Ok(Condition::all().add(Expr::val(false)));
+            }
             let mut any = Condition::any();
             for item in items {
                 any = any.add(filter_expr_to_sea_query(item, nullable_cols)?);
             }
             Ok(any)
         }
-        FilterExpr::Not(inner) => {
-            // 对 `NOT (col = v)` 若列可空，显式补 `col IS NULL OR NOT (...)` 防止 SQL 三值 NULL 吞掉不匹配行。
-            if let FilterExpr::Compare { column, .. } = inner.as_ref() {
-                if nullable_cols.get(column.as_str()).copied().unwrap_or(false) {
+        FilterExpr::Not(inner) => negate_filter_expr_to_sea_query(inner, nullable_cols),
+    }
+}
+
+/// 将 `NOT (expr)` 按德摩根定律下推到原子谓词，消除可空列在 SQL 三值逻辑（3VL）下
+/// `NOT (UNKNOWN) = UNKNOWN` 吞行及 `NOT (col != v)` 重复叠加 `IS NULL` 的语义偏差。
+#[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"), test))]
+fn negate_filter_expr_to_sea_query(
+    inner: &FilterExpr,
+    nullable_cols: &HashMap<&str, bool>,
+) -> Result<sea_orm::sea_query::Condition, AuthzError> {
+    use sea_orm::sea_query::{Alias, Condition, Expr, ExprTrait};
+
+    match inner {
+        FilterExpr::Const(b) => Ok(Condition::all().add(Expr::val(!b))),
+        FilterExpr::Not(double) => filter_expr_to_sea_query(double, nullable_cols),
+        FilterExpr::IsNotNull { column } => {
+            Ok(Condition::all().add(Expr::col(Alias::new(column)).is_null()))
+        }
+        FilterExpr::And(items) => {
+            if items.is_empty() {
+                return Ok(Condition::all().add(Expr::val(false)));
+            }
+            let mut any = Condition::any();
+            for item in items {
+                any = any.add(negate_filter_expr_to_sea_query(item, nullable_cols)?);
+            }
+            Ok(any)
+        }
+        FilterExpr::Or(items) => {
+            if items.is_empty() {
+                return Ok(Condition::all().add(Expr::val(true)));
+            }
+            let mut all = Condition::all();
+            for item in items {
+                all = all.add(negate_filter_expr_to_sea_query(item, nullable_cols)?);
+            }
+            Ok(all)
+        }
+        FilterExpr::Compare { column, op, value } => {
+            let is_nullable = nullable_cols.get(column.as_str()).copied().unwrap_or(false);
+            let sea_val = attr_value_to_sea_value(value)?;
+            let col = Expr::col(Alias::new(column));
+            match op {
+                FilterOp::Eq => {
+                    if is_nullable {
+                        Ok(Condition::any()
+                            .add(Expr::col(Alias::new(column)).is_null())
+                            .add(col.ne(sea_val)))
+                    } else {
+                        Ok(Condition::all().add(col.ne(sea_val)))
+                    }
+                }
+                // `col != v` 对可空列已含 `col IS NULL`，其逻辑取反为 `col IS NOT NULL AND col = v`（即 `col = v`）。
+                FilterOp::Ne => Ok(Condition::all().add(col.eq(sea_val))),
+                FilterOp::Lt | FilterOp::Lte | FilterOp::Gt | FilterOp::Gte => {
                     let inner_cond = filter_expr_to_sea_query(inner, nullable_cols)?;
-                    return Ok(Condition::any()
-                        .add(Expr::col(Alias::new(column)).is_null())
-                        .add(inner_cond.not()));
+                    if is_nullable {
+                        Ok(Condition::any()
+                            .add(Expr::col(Alias::new(column)).is_null())
+                            .add(inner_cond.not()))
+                    } else {
+                        Ok(inner_cond.not())
+                    }
                 }
             }
-            Ok(filter_expr_to_sea_query(inner, nullable_cols)?.not())
+        }
+        FilterExpr::In { column, values } => {
+            if values.is_empty() {
+                return Ok(Condition::all().add(Expr::val(true)));
+            }
+            let is_nullable = nullable_cols.get(column.as_str()).copied().unwrap_or(false);
+            let inner_cond = filter_expr_to_sea_query(inner, nullable_cols)?;
+            if is_nullable {
+                Ok(Condition::any()
+                    .add(Expr::col(Alias::new(column)).is_null())
+                    .add(inner_cond.not()))
+            } else {
+                Ok(inner_cond.not())
+            }
         }
     }
 }

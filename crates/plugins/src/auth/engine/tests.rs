@@ -522,11 +522,84 @@ async fn tpe_to_sea_query_parity_against_real_sqlite() {
         bob,
         "Record::Action::\"List\"",
         "Record",
-        mappings,
+        mappings.clone(),
         AuthContext::new(),
     );
     let bob_plan = authorizer.plan_filter(&bob_req).await.unwrap();
     assert_eq!(bob_plan, FilterPlan::DenyAll);
+
+    // 3. 可空列 NOT / != / IN / OR 三值逻辑与空集合回归（与 TiDB 保持 100% 一致）
+    use kxed_core::auth::FilterExpr;
+    let direct_cases: Vec<(&str, FilterExpr, BTreeSet<i64>)> = vec![
+        (
+            "not_nullable_eq_preserves_null",
+            FilterExpr::negate(FilterExpr::eq("reviewer_tag", "classified")),
+            rows.iter()
+                .filter(|r| r.reviewer_tag != Some("classified"))
+                .map(|r| r.id)
+                .collect(),
+        ),
+        (
+            "not_nullable_ne_excludes_null",
+            FilterExpr::negate(FilterExpr::ne("reviewer_tag", "ok")),
+            rows.iter()
+                .filter(|r| r.reviewer_tag == Some("ok"))
+                .map(|r| r.id)
+                .collect(),
+        ),
+        (
+            "not_nullable_in_preserves_null",
+            FilterExpr::negate(FilterExpr::in_values("reviewer_tag", vec!["classified", "ok"])),
+            rows.iter()
+                .filter(|r| !matches!(r.reviewer_tag, Some("classified" | "ok")))
+                .map(|r| r.id)
+                .collect(),
+        ),
+        (
+            "not_or_with_nullable_eq_preserves_null",
+            FilterExpr::negate(FilterExpr::or([
+                FilterExpr::eq("locked", true),
+                FilterExpr::eq("reviewer_tag", "classified"),
+            ])),
+            rows.iter()
+                .filter(|r| !r.locked && r.reviewer_tag != Some("classified"))
+                .map(|r| r.id)
+                .collect(),
+        ),
+        (
+            "raw_empty_in_returns_empty",
+            FilterExpr::In {
+                column: "visibility".to_owned(),
+                values: Vec::new(),
+            },
+            BTreeSet::new(),
+        ),
+    ];
+
+    for (label, expr, expected) in direct_cases {
+        let sql_plan = filter_plan_to_sea_query(&FilterPlan::Filter(expr), &mappings).unwrap();
+        let SqlFilterPlan::Condition(cond) = sql_plan else {
+            panic!("{label}: expected Condition");
+        };
+        let (sql, values) = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new("records"))
+            .cond_where(cond)
+            .build(SqliteQueryBuilder);
+        let qrows = db
+            .query_all_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                sql.clone(),
+                values.0,
+            ))
+            .await
+            .unwrap();
+        let actual: BTreeSet<i64> = qrows
+            .into_iter()
+            .map(|row| row.try_get::<i64>("", "id").unwrap())
+            .collect();
+        assert_eq!(actual, expected, "SQLite 3VL regression failed for {label}: {sql}");
+    }
 }
 
 #[tokio::test]

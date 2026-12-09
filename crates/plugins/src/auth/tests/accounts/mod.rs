@@ -12,7 +12,7 @@ mod prompted;
 mod rekey;
 #[cfg(feature = "auth-sqlite")]
 mod source;
-#[cfg(feature = "auth-sqlite")]
+#[cfg(all(feature = "auth-sqlite", feature = "auth-session"))]
 mod totp_transaction;
 mod two_factor;
 mod within;

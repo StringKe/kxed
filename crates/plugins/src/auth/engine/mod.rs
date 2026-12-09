@@ -18,6 +18,8 @@ pub mod store_sql;
 
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, feature = "seaorm-mysql"))]
+mod tests_tidb;
 
 pub use audit::{AuthzAuditSink, MemoryAuthzAuditSink, TracingAuthzAuditSink};
 pub use authorizer::CedarAuthorizer;
