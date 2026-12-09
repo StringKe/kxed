@@ -2,7 +2,7 @@ use super::{
     config_error, load, optional, ready, separate_ws, short_type_name, Builtin, BuiltinOutcome,
 };
 use crate::app::App;
-use crate::runtime::RuntimeConfig;
+use crate::server::RuntimeConfig;
 use axum::http::Method;
 use futures_util::future::BoxFuture;
 use kxed_core::command::{

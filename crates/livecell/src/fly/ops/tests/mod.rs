@@ -6,34 +6,59 @@ mod queues;
 mod requests;
 
 use super::{DeadLetter, DeadLetterPage, QueueAdmin, QueueStatus};
-use crate::fly::account::Operators;
 use crate::fly::{ResourceError, ResourceErrorKind};
 use crate::sdui::{ComponentFuture, Viewer};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
 use std::sync::{Arc, Mutex};
 
 const GUARD: &str = "web";
 
-/// subject 1 是运维，2 是运维租户里的普通成员，3 的角色读不出来。
+struct TestOpsAuthorizer;
+
+impl Authorizer for TestOpsAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        req: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            if req.principal.id() == "3" {
+                return Err(AuthzError::Unavailable("auth store down".to_owned()));
+            }
+            let allowed = req.principal.id() == "1"
+                && req.context.tenant.as_deref() == Some("ops");
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["ops-allow".to_owned()], 1))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    1,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _req: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::DenyAll) })
+    }
+}
+
+/// subject 1 是运维，2 是运维租户里的普通成员，3 触发授权引擎不可用错误。
 pub(super) fn viewer(subject: &str, tenant: &str) -> Viewer {
     Viewer::authenticated(subject)
         .with_guard(GUARD)
         .with_tenant(tenant)
+        .with_authorizer(Arc::new(TestOpsAuthorizer))
 }
 
 pub(super) fn operator() -> Viewer {
     viewer("1", "ops")
-}
-
-pub(super) fn operators() -> Operators {
-    Operators::in_tenant("ops", ["operator"])
-}
-
-pub(super) async fn role_of(viewer: Viewer) -> Result<Option<String>, ResourceError> {
-    match viewer.subject() {
-        Some("1") => Ok(Some("operator".to_owned())),
-        Some("2") => Ok(Some("member".to_owned())),
-        _ => Err(ResourceError::operation(ResourceErrorKind::Failed)),
-    }
 }
 
 #[derive(Default)]

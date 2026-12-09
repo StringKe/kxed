@@ -4,13 +4,13 @@ use super::roster::record;
 use super::tables::{membership, tenant, user};
 use super::{unavailable, SeaOrmAccountService};
 use crate::fly::account::{
-    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, FlyActor, ManagerFacts,
-    ManagerGuard, MemberRecord, DEFAULT_TENANT,
+    is_valid_account_name, is_valid_tenant_id, AccountError, AccountTenant, MemberRecord,
+    DEFAULT_TENANT,
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ColumnTrait, Condition, ConnectionTrait, DbBackend, EntityTrait, JoinType, QueryFilter,
-    QueryOrder, QuerySelect, RelationDef, Set, SqlErr, TransactionTrait,
+    ColumnTrait, Condition, EntityTrait, JoinType, QueryFilter, QueryOrder, QuerySelect,
+    RelationDef, Set, SqlErr, TransactionTrait,
 };
 
 impl SeaOrmAccountService {
@@ -132,132 +132,58 @@ impl SeaOrmAccountService {
     }
 
     /// 单组织默认入口：修改默认组织（`"default"`）成员角色。
-    pub async fn update_member(
-        &self,
-        user: i64,
-        role: &str,
-        manager_guard: ManagerGuard<'_>,
-    ) -> Result<(), AccountError> {
-        self.update_member_in_tenant(user, DEFAULT_TENANT, role, manager_guard)
+    pub async fn update_member(&self, user: i64, role: &str) -> Result<(), AccountError> {
+        self.update_member_in_tenant(user, DEFAULT_TENANT, role)
             .await
     }
 
-    /// 改角色，守卫与结局见 `AccountAdmin::update_member_in_tenant`。
+    /// 改成员角色（纯数据操作，权限校验由调用方经 `kxed_core::auth::Authorizer` 统一承担）。
     pub async fn update_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
         role: &str,
-        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
         if !is_valid_account_name(role) {
             return Err(AccountError::InvalidName);
         }
-        self.guarded_change(user, tenant, Some(role), manager_guard)
+        let row = Condition::all()
+            .add(membership::Column::UserId.eq(user))
+            .add(membership::Column::TenantId.eq(tenant));
+        let res = membership::Entity::update_many()
+            .col_expr(membership::Column::Role, Expr::val(role))
+            .filter(row)
+            .exec(&self.db)
             .await
+            .map_err(unavailable)?;
+        if res.rows_affected == 0 {
+            return Err(AccountError::NotMember);
+        }
+        Ok(())
     }
 
     /// 单组织默认入口：从默认组织（`"default"`）移出成员。
-    pub async fn remove_member(
-        &self,
-        user: i64,
-        manager_guard: ManagerGuard<'_>,
-    ) -> Result<(), AccountError> {
-        self.remove_member_in_tenant(user, DEFAULT_TENANT, manager_guard)
-            .await
+    pub async fn remove_member(&self, user: i64) -> Result<(), AccountError> {
+        self.remove_member_in_tenant(user, DEFAULT_TENANT).await
     }
 
-    /// 移出租户，守卫与结局见 `AccountAdmin::remove_member_in_tenant`。
+    /// 移出租户成员（纯数据操作，权限校验由调用方经 `kxed_core::auth::Authorizer` 统一承担）。
     pub async fn remove_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
-        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        self.guarded_change(user, tenant, None, manager_guard).await
-    }
-
-    /// `role` 为新角色，`None` 是移出。锁按同一顺序取：先按 user_id 锁至多两个管理员行，再按 user_id 锁目标行与调用者行，并发的改动不互相死锁，后到的一次读到前一次提交后的成员表。
-    /// 判定只要知道目标之外还有没有管理员，两行就够；SQLite 没有行锁，先用一条写语句取得库的写锁。
-    async fn guarded_change(
-        &self,
-        user: i64,
-        tenant: &str,
-        role: Option<&str>,
-        manager_guard: ManagerGuard<'_>,
-    ) -> Result<(), AccountError> {
-        let managers = manager_guard.managers();
         let row = Condition::all()
             .add(membership::Column::UserId.eq(user))
             .add(membership::Column::TenantId.eq(tenant));
-        let txn = self.db.begin().await.map_err(unavailable)?;
-        if txn.get_database_backend() == DbBackend::Sqlite {
-            membership::Entity::update_many()
-                .col_expr(
-                    membership::Column::Role,
-                    Expr::col(membership::Column::Role),
-                )
-                .filter(row.clone())
-                .exec(&txn)
-                .await
-                .map_err(unavailable)?;
-        }
-        let holders: Vec<i64> = match managers.is_empty() {
-            true => Vec::new(),
-            false => membership::Entity::find()
-                .select_only()
-                .column(membership::Column::UserId)
-                .filter(membership::Column::TenantId.eq(tenant))
-                .filter(membership::Column::Role.is_in(managers.iter().copied()))
-                .order_by_asc(membership::Column::UserId)
-                .limit(2)
-                .lock_exclusive()
-                .into_tuple::<i64>()
-                .all(&txn)
-                .await
-                .map_err(unavailable)?,
-        };
-        let actor = manager_guard.actor().map(FlyActor::id);
-        let ids = [Some(user), actor].into_iter().flatten();
-        let locked = membership::Entity::find()
-            .filter(membership::Column::TenantId.eq(tenant))
-            .filter(membership::Column::UserId.is_in(ids))
-            .order_by_asc(membership::Column::UserId)
-            .lock_exclusive()
-            .all(&txn)
+        let res = membership::Entity::delete_many()
+            .filter(row)
+            .exec(&self.db)
             .await
             .map_err(unavailable)?;
-        let role_of = |id: i64| {
-            locked
-                .iter()
-                .find(|row| row.user_id == id)
-                .map(|row| row.role.as_str())
-        };
-        let target = role_of(user).ok_or(AccountError::NotMember)?;
-        let facts = ManagerFacts {
-            target,
-            other_manager: holders.iter().any(|holder| *holder != user),
-            actor_role: actor.and_then(role_of),
-        };
-        if let Err(error) = manager_guard.check(user, role, facts) {
-            txn.rollback().await.map_err(unavailable)?;
-            return Err(error);
+        if res.rows_affected == 0 {
+            return Err(AccountError::NotMember);
         }
-        match role {
-            Some(role) => membership::Entity::update_many()
-                .col_expr(membership::Column::Role, Expr::val(role))
-                .filter(row)
-                .exec(&txn)
-                .await
-                .map(drop),
-            None => membership::Entity::delete_many()
-                .filter(row)
-                .exec(&txn)
-                .await
-                .map(drop),
-        }
-        .map_err(unavailable)?;
-        txn.commit().await.map_err(unavailable)?;
         Ok(())
     }
 

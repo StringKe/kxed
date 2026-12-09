@@ -1,4 +1,4 @@
-use crate::runtime::CompressionSettings;
+use crate::server::CompressionSettings;
 use axum::Router as AxumRouter;
 
 /// 挂在公网 router 上、准入计数之内与 operations 端点之外；未启用时原样返回。
@@ -14,7 +14,7 @@ pub(crate) fn layer(router: AxumRouter, settings: Option<&CompressionSettings>) 
 /// 挂在公网 router 上、准入计数之内与 operations 端点之外；未启用时原样返回。
 #[cfg(feature = "compression")]
 pub(crate) fn layer(router: AxumRouter, settings: Option<&CompressionSettings>) -> AxumRouter {
-    use crate::runtime::CompressionLevel;
+    use crate::server::CompressionLevel;
     use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
     use tower_http::compression::{CompressionLayer, CompressionLevel as Quality};
 

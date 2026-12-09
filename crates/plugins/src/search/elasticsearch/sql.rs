@@ -2,7 +2,7 @@ use super::{Cluster, Flavor};
 use crate::seaorm::SqlDialect;
 use crate::search::analytics::guard::read_only_statement;
 use crate::search::http::HttpClient;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::{
     AnalyticsRows, ColumnMeta, ColumnRole, FilterValue, RawQuery, SearchError, MAX_ANALYTICS_ROWS,
 };
@@ -211,8 +211,8 @@ async fn close_cursor(http: &HttpClient, path: &str, cursor: String) {
         Err(_) => false,
     };
     if !closed {
-        static GATE: LogGate = LogGate::new();
-        if let Some(suppressed) = GATE.admit() {
+        static GATE: LogWindow = LogWindow::default_window();
+        if let Some(suppressed) = GATE.admit_now() {
             tracing::warn!(
                 engine = http.engine(),
                 suppressed,

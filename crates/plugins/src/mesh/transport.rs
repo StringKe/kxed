@@ -3,19 +3,14 @@ use crate::mesh::protocol::MESH_SUBPROTOCOL;
 use bytes::Bytes;
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
+use kxed_core::tls_client::TlsStreamIo;
 use kxed_core::{ConnectionSink, Reject, Ws, WsFrame};
-use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, ServerName};
-use rustls::{ClientConfig, RootCertStore};
-use std::io;
+use rustls::pki_types::ServerName;
+use rustls::ClientConfig;
 use std::net::IpAddr;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
-use tokio_rustls::client::TlsStream;
 use tokio_rustls::TlsConnector;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
@@ -23,51 +18,8 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::WebSocketStream;
 use url::Url;
 
-/// 出站 WebSocket 底层传输流，统一包装明文 TCP 与 rustls TLS 流。
-pub(crate) enum MeshStreamIo {
-    Plain(TcpStream),
-    Tls(Box<TlsStream<TcpStream>>),
-}
-
-impl AsyncRead for MeshStreamIo {
-    fn poll_read(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &mut ReadBuf<'_>,
-    ) -> Poll<io::Result<()>> {
-        match self.get_mut() {
-            Self::Plain(stream) => Pin::new(stream).poll_read(cx, buf),
-            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_read(cx, buf),
-        }
-    }
-}
-
-impl AsyncWrite for MeshStreamIo {
-    fn poll_write(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-        buf: &[u8],
-    ) -> Poll<io::Result<usize>> {
-        match self.get_mut() {
-            Self::Plain(stream) => Pin::new(stream).poll_write(cx, buf),
-            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_write(cx, buf),
-        }
-    }
-
-    fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.get_mut() {
-            Self::Plain(stream) => Pin::new(stream).poll_flush(cx),
-            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_flush(cx),
-        }
-    }
-
-    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        match self.get_mut() {
-            Self::Plain(stream) => Pin::new(stream).poll_shutdown(cx),
-            Self::Tls(stream) => Pin::new(stream.as_mut()).poll_shutdown(cx),
-        }
-    }
-}
+/// 出站 WebSocket 底层传输流，复用 `kxed_core::tls_client::TlsStreamIo`。
+pub(crate) type MeshStreamIo = TlsStreamIo;
 
 type OutboundWs = WebSocketStream<MeshStreamIo>;
 
@@ -91,47 +43,16 @@ pub(crate) fn split_inbound(ws: Ws) -> (TransportReader, TransportWriter) {
 
 /// 校验自定义根证书 PEM 文本至少包含一张合法 X.509 证书。
 pub(crate) fn validate_tls_ca_pem(ca_pem: &str) -> Result<(), String> {
-    parse_ca_certs(ca_pem).map(|_| ())
+    kxed_core::tls_client::parse_ca_certs(ca_pem).map(|_| ())
 }
 
-/// 构造基于 `rustls + ring + webpki-roots` 的 TLS 客户端配置（不抢占全局 CryptoProvider）。
+/// 构造统一 TLS 客户端配置（合并系统根证书、`webpki-roots` 与可选自定义 CA PEM）。
 pub(crate) fn build_tls_client_config(
     ca_pem: Option<&str>,
 ) -> Result<Arc<ClientConfig>, MeshError> {
-    let mut roots = RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    if let Some(pem) = ca_pem {
-        let certs = parse_ca_certs(pem).map_err(|message| MeshError::Config { message })?;
-        for cert in certs {
-            roots.add(cert).map_err(|err| MeshError::Config {
-                message: format!("invalid tls_ca_pem certificate: {err}"),
-            })?;
-        }
-    }
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|err| MeshError::Config {
-            message: format!("mesh tls provider setup failed: {err}"),
-        })?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Ok(Arc::new(config))
-}
-
-fn parse_ca_certs(ca_pem: &str) -> Result<Vec<CertificateDer<'static>>, String> {
-    if ca_pem.trim().is_empty() {
-        return Err("tls_ca_pem must not be empty".to_owned());
-    }
-    let mut certs = Vec::new();
-    for item in CertificateDer::pem_slice_iter(ca_pem.as_bytes()) {
-        let cert = item.map_err(|err| format!("invalid tls_ca_pem PEM: {err}"))?;
-        certs.push(cert);
-    }
-    if certs.is_empty() {
-        return Err("tls_ca_pem contains no X.509 certificates".to_owned());
-    }
-    Ok(certs)
+    kxed_core::tls_client::build_client_config(ca_pem)
+        .map(Arc::new)
+        .map_err(|message| MeshError::Config { message })
 }
 
 fn parse_server_name(host: &str) -> Result<ServerName<'static>, MeshError> {

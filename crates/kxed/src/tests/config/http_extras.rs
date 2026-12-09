@@ -1,5 +1,5 @@
 use super::*;
-use crate::runtime::HttpServeConfig;
+use crate::server::HttpServeConfig;
 
 fn serve(repository: ConfigRepository) -> HttpServeConfig {
     RuntimeConfig::from_repository(repository)
@@ -63,7 +63,7 @@ fn compression_settings_layer_file_and_env() {
     assert!(file.gzip && !file.br && !file.zstd);
     let env = serve(load(true)).compression.expect("compression from env");
     assert_eq!(env.min_bytes, 4096);
-    assert_eq!(env.level, crate::runtime::CompressionLevel::Fastest);
+    assert_eq!(env.level, crate::server::CompressionLevel::Fastest);
 }
 
 #[cfg(feature = "compression")]

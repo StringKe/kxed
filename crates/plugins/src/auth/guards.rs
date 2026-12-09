@@ -5,17 +5,16 @@ use crate::auth::plugin::store_select::GuardStore;
 use crate::auth::plugin::LoginPage;
 use crate::auth::stateful::SharedValidator;
 use crate::auth::{AuthConfig, AuthSessionValidator, AuthSessions, AuthStore, SharedAuthStore};
-use kxed_core::access::{GuardAccess, IdentityRevalidation, Initiator, SharedGuardAccess};
+use kxed_core::auth::{IdentityRevalidation, Initiator};
 use kxed_core::{canonical_path, GuardName, GuardNameError, PathPrefixTable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-/// 独立用户身份体系守卫声明：定义守卫名称、认证记录存储、账户状态校验器、角色权限来源、Cookie 会话支持与登录页。
+/// 独立用户身份体系守卫声明：定义守卫名称、认证记录存储、账户状态校验器、Cookie 会话支持与登录页。
 #[derive(Clone, Default)]
 pub struct AuthGuard {
     pub(crate) name: Option<GuardName>,
     pub(crate) store: Option<(GuardStore, SharedValidator)>,
-    pub(crate) access: Option<SharedGuardAccess>,
     pub(crate) login_page: Option<String>,
     pub(crate) account_routes: Vec<String>,
     pub(crate) token_only: bool,
@@ -133,12 +132,6 @@ impl AuthGuard {
         )
     }
 
-    /// 配置角色与权限提供方，`require_role`、`require_permission` 与路径 RBAC 策略均通过该入口查询授权集合。
-    pub fn with_access(mut self, access: impl GuardAccess) -> Self {
-        self.access = Some(SharedGuardAccess::new(access));
-        self
-    }
-
     /// 允许该 guard 使用 HTTP-only 会话 Cookie 承载有状态登录记录。
     #[cfg(feature = "auth-session")]
     #[cfg_attr(docsrs, doc(cfg(feature = "auth-session")))]
@@ -168,7 +161,7 @@ impl AuthGuard {
         if self.sessions {
             return false;
         }
-        self.store.is_none() && self.access.is_none() && self.login_page.is_none()
+        self.store.is_none() && self.login_page.is_none()
     }
 }
 

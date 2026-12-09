@@ -1,6 +1,5 @@
-use crate::mail::imap::ImapPlugin;
 use crate::mail::tls::check_transport_guard;
-use crate::mail::{MailAuth, MailTlsMode, DEFAULT_MAX_INBOUND_MESSAGE_BYTES};
+use crate::mail::{MailAuth, MailPlugin, MailTlsMode, DEFAULT_MAX_INBOUND_MESSAGE_BYTES};
 use kxed_core::{ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
 use std::time::Duration;
@@ -20,11 +19,11 @@ const MAX_OPERATION_TIMEOUT: Duration = Duration::from_secs(600);
 const MIN_IDLE_TIMEOUT: Duration = Duration::from_secs(1);
 const MAX_IDLE_TIMEOUT: Duration = Duration::from_secs(29 * 60);
 
-/// `[mail_imap]` 强类型配置段，声明 IMAP4rev1 主机、凭据、TLS 护栏、超时与拉取上限。
+/// `[mail.imap]` 强类型配置段，声明 IMAP4rev1 主机、凭据、TLS 护栏、超时与拉取上限。
 #[non_exhaustive]
 #[derive(Clone, Debug, Deserialize, ConfigSection)]
 #[serde(deny_unknown_fields)]
-#[config(namespace = "mail_imap", owners = [ImapPlugin], check = check_config)]
+#[config(namespace = "mail.imap", owners = [MailPlugin], check = check_config)]
 pub struct ImapConfig {
     /// IMAP 服务器主机名或 IP 地址。
     #[config(default = "127.0.0.1")]
@@ -147,16 +146,16 @@ fn check_credentials(config: &ImapConfig) -> Result<(), String> {
         .as_ref()
         .is_some_and(|secret| !secret.expose_secret().is_empty());
     if has_pass && has_oauth {
-        return Err("mail_imap.password and mail_imap.oauth2_token cannot both be set".to_owned());
+        return Err("mail.imap.password and mail.imap.oauth2_token cannot both be set".to_owned());
     }
     if (has_pass || has_oauth) && !has_user {
         return Err(
-            "mail_imap.username is required when password or oauth2_token is set".to_owned(),
+            "mail.imap.username is required when password or oauth2_token is set".to_owned(),
         );
     }
     if has_user && !has_pass && !has_oauth {
         return Err(
-            "mail_imap.username requires either mail_imap.password or mail_imap.oauth2_token"
+            "mail.imap.username requires either mail.imap.password or mail.imap.oauth2_token"
                 .to_owned(),
         );
     }

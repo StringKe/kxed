@@ -5,7 +5,7 @@ use super::mailbox::MailboxRouter;
 use super::{RuntimeViewPlugin, RuntimeViewState};
 use crate::plugin::{PluginError, PluginId, PluginResult};
 use crate::protocol::http::stat::{node_stat, process_started, ClusterNode, ClusterStat, NodeStat};
-use crate::runtime::Runtime;
+use crate::server::Runtime;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -195,7 +195,7 @@ impl ReplyCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::boot_runtime;
+    use crate::server::boot_runtime;
     use kxed_core::testing::UNTESTED_DEADLINE;
     use kxed_runtime::fabric::FabricSettings as InternalFabricConfig;
 

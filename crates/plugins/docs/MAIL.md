@@ -116,8 +116,8 @@ async fn send_as_tenant(token: SecretString) -> Result<(), kxed::plugins::mail::
 kxed = { version = "0.0.19-alpha", features = ["mail", "mail-imap", "mail-pop3"] }
 ```
 
-- **IMAP（`kxed::plugins::mail::imap`）**：注册 `ImapPlugin::new()` 后通过 `ctx.imap()?` 获取句柄，或用 `ImapClient::connect(&ImapAccountConfig)` 动态建连多账号。支持 `list_mailboxes`、`select_mailbox`、`fetch_since_uid`（返回 `UIDVALIDITY` 变更标记）、`search`、`fetch_uid`、`set_seen`/`add_flags`/`remove_flags`、`move_uid`、`delete_uid` 与 `idle`（`ImapIdleCancel` 优雅 `DONE` 退出）；测试中使用 `ImapPlugin::fake(ImapFake::new())`。
-- **POP3（`kxed::plugins::mail::pop3`）**：注册 `Pop3Plugin::new()` 后通过 `ctx.pop3()?` 获取句柄，或用 `Pop3Client::connect(&Pop3AccountConfig)` 动态建连多账号。支持 `stat`、`list`、`uidl`、`top`、`retrieve`、`fetch_new_since`、`delete`、`reset` 与 `noop`；测试中使用 `Pop3Plugin::fake(Pop3Fake::new())`。
+- **IMAP（`kxed::plugins::mail::imap`）**：注册统一 `MailPlugin::new()` 后通过 `ctx.imap()?` 获取句柄，或用 `ImapClient::connect(&ImapAccountConfig)` 动态建连多账号。支持 `list_mailboxes`、`select_mailbox`、`fetch_since_uid`（返回 `UIDVALIDITY` 变更标记）、`search`、`fetch_uid`、`set_seen`/`add_flags`/`remove_flags`、`move_uid`、`delete_uid` 与 `idle`（`ImapIdleCancel` 优雅 `DONE` 退出）；测试中使用 `MailPlugin::new().with_imap_fake(ImapFake::new())`。
+- **POP3（`kxed::plugins::mail::pop3`）**：注册统一 `MailPlugin::new()` 后通过 `ctx.pop3()?` 获取句柄，或用 `Pop3Client::connect(&Pop3AccountConfig)` 动态建连多账号。支持 `stat`、`list`、`uidl`、`top`、`retrieve`、`fetch_new_since`、`delete`、`reset` 与 `noop`；测试中使用 `MailPlugin::new().with_pop3_fake(Pop3Fake::new())`。
 
 ### 与 NotifyPlugin 协同投递
 
@@ -177,7 +177,7 @@ async fn test_welcome_email() -> kxed::Result<()> {
 | `mail.verify_on_startup` | `false` | 是否在服务 `ready` 阶段向 SMTP 服务端发起 `NOOP` 连通性检查 |
 | `mail.helo_domain` | 空 | 可选自定义 EHLO/HELO 域名，1..=255 非空白字符 |
 
-`[mail_imap]`（feature `mail-imap`）与 `[mail_pop3]`（feature `mail-pop3`）配置段均复用 `tls_mode`（默认 `implicit`，端口默认 `993` / `995`）、`allow_insecure_plaintext`（默认 `false`）、`connect_timeout`（`5s`）、`operation_timeout`（`30s`）、`max_message_bytes`（IMAP 默认 `25 MiB` / POP3 默认 `20 MiB`）、`max_fetch_batch`（默认 `50`）、`verify_on_startup`（`false`）以及 `username` + `password` / `oauth2_token`（互斥），`[mail_imap]` 另含 `idle_timeout`（默认 `29m`）。完整键表见 [配置参考](../../../docs/CONFIGURATION.md)。
+`[mail.imap]`（feature `mail-imap`）与 `[mail.pop3]`（feature `mail-pop3`）子配置段与 `[mail.smtp]` 同属 `mail` 配置树，均复用 `tls_mode`（默认 `implicit`，端口默认 `993` / `995`）、`allow_insecure_plaintext`（默认 `false`）、`connect_timeout`（`5s`）、`operation_timeout`（`30s`）、`max_message_bytes`（IMAP 默认 `25 MiB` / POP3 默认 `20 MiB`）、`max_fetch_batch`（默认 `50`）、`verify_on_startup`（`false`）以及 `username` + `password` / `oauth2_token`（互斥），`[mail.imap]` 另含 `idle_timeout`（默认 `29m`）。完整键表见 [配置参考](../../../docs/CONFIGURATION.md)。
 
 ## 错误分类与 Prometheus 指标
 

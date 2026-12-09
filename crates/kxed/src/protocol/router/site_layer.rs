@@ -87,7 +87,7 @@ where
             request.extensions_mut().insert(params);
         }
         if let Some(policy) = policy {
-            request.extensions_mut().insert(policy);
+            kxed_web_site::SitePolicy::attach_to_extensions(request.extensions_mut(), policy);
         }
         SitePolicyFuture::Inner(self.inner.call(request))
     }

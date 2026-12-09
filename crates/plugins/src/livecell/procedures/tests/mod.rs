@@ -1,18 +1,19 @@
 use super::HostProcedures;
 use crate::livecell::app_ctx::LivecellAppCtx;
-use kxed_core::access::{
-    AccessError, Decision, Grants, GuardAccess, GuardAccessRegistry, Policy, PolicyRegistry,
-    SharedGuardAccess,
+use kxed_core::auth::{
+    AccessResource, AttrValue, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture,
+    DenyReason, FilterPlan, FilterRequest,
 };
 use kxed_core::plugin::AppState;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext, StatusCode};
 use kxed_livecell::{LiveErrorKind, ProcedureRunner, Viewer};
 use kxed_runtime::procedure::{
-    mutation, query, subscription, Credential, IdentityResolution, ProcedureBind, Streamed,
+    mutation, query, subscription, BoundResourceAdapters, Credential, IdentityResolution,
+    ProcedureBind, Streamed,
 };
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -81,28 +82,53 @@ async fn close_ticket(_ctx: &AppCtx, ticket: Found<Tickets>) -> Result<String, A
     Ok(ticket.0.owner)
 }
 
-struct Owners;
+impl AccessResource for Ticket {
+    const ENTITY_TYPE: &'static str = "Ticket";
 
-impl Policy<Ticket> for Owners {
-    async fn check(
-        &self,
-        who: &Identity,
-        _grants: &Grants,
-        _action: &str,
-        ticket: &Ticket,
-    ) -> Decision {
-        match who.subject() == ticket.owner {
-            true => Decision::Allow,
-            false => Decision::Deny,
-        }
+    fn resource_id(&self) -> String {
+        self.owner.clone()
+    }
+
+    fn resource_attrs(&self) -> BTreeMap<String, AttrValue> {
+        let mut attrs = BTreeMap::new();
+        attrs.insert("owner".to_owned(), AttrValue::String(self.owner.clone()));
+        attrs
     }
 }
 
-struct Writers;
+struct TicketAuthorizer;
 
-impl GuardAccess for Writers {
-    async fn grants(&self, _identity: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::new(std::iter::empty::<&str>(), ["ticket.write"]).unwrap())
+impl Authorizer for TicketAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let allowed = match request.action.as_str() {
+                "ticket.write" => true,
+                "close" => {
+                    request.resource_attrs.get("owner")
+                        == Some(&AttrValue::String(request.principal.id().to_owned()))
+                }
+                _ => false,
+            };
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["ticket-authz".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -154,14 +180,9 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
-    let mut policies = PolicyRegistry::new();
-    assert!(policies.register(Owners));
-    let mut access = GuardAccessRegistry::new();
-    assert!(access.register(
-        guard(),
-        SharedGuardAccess::new(Writers),
-        kxed_core::testing::UNTESTED_DEADLINE
-    ));
+    let authorizer: Arc<dyn Authorizer> = Arc::new(TicketAuthorizer);
+    let mut adapters = BoundResourceAdapters::new();
+    adapters.register::<Ticket>();
     let revoked = Arc::new(Mutex::new(HashSet::new()));
     let resolved = Arc::new(AtomicUsize::new(0));
     let unavailable = Arc::new(AtomicBool::new(false));
@@ -189,8 +210,8 @@ async fn fixture() -> Fixture {
         }
     });
     let running = PluginHarness::new()
-        .state(policies)
-        .state(access)
+        .state(authorizer)
+        .state(adapters)
         .state(resolution)
         .boot()
         .await

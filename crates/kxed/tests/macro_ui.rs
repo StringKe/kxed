@@ -9,7 +9,6 @@ fn macro_contract_diagnostics() {
 // 实现清单的前几项来自 auth、authz、batch-ingest、cache、i18n-db，`Future` 与 `Result` 路径在全特性下写全路径。
 #[cfg(all(
     feature = "auth",
-    feature = "authz",
     feature = "batch-ingest",
     feature = "cache",
     feature = "i18n-db",

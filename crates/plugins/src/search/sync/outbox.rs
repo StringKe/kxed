@@ -1,11 +1,20 @@
-use super::sql::{bounded, failed, int, now_ms, placeholders, statement, text, OUTBOX};
+use super::sql::{failed, int, now_ms, placeholders, statement, text, OUTBOX};
+use crate::outbox::sql::{bounded_error, SqlLeaseTable};
 use crate::seaorm::sea_orm::{ConnectionTrait, Value};
 use crate::search::SearchError;
 
 pub const MAX_INDEX_BYTES: usize = 128;
 pub const MAX_KEY_BYTES: usize = 255;
-const MAX_ERROR_BYTES: usize = 512;
 const INSERT_CHUNK: usize = 200;
+const LEASE_TABLE: SqlLeaseTable = SqlLeaseTable {
+    table: OUTBOX,
+    lease_until_col: "lease_until",
+    lease_until_nullable: false,
+    next_attempt_col: None,
+    pending_status: None,
+    increment_attempts_on_claim: true,
+    order_by: "id",
+};
 
 /// 被一次领取租走的 outbox 行。`attempts` 已含本次领取。
 pub(crate) struct Claimed {
@@ -120,21 +129,10 @@ pub(crate) async fn delete<C: ConnectionTrait>(
     token: &str,
     ids: &[i64],
 ) -> Result<u64, SearchError> {
-    if ids.is_empty() {
-        return Ok(0);
-    }
-    let backend = db.get_database_backend();
-    let sql = format!(
-        "DELETE FROM {OUTBOX} WHERE lease_owner = ? AND id IN ({})",
-        placeholders(ids.len())
-    );
-    let mut values = vec![Value::from(token)];
-    values.extend(ids.iter().copied().map(Value::from));
-    let result = db
-        .execute_raw(statement(backend, &sql, values))
+    LEASE_TABLE
+        .delete_owned_i64(db, token, ids)
         .await
-        .map_err(failed("search outbox delete"))?;
-    Ok(result.rows_affected())
+        .map_err(failed("search outbox delete"))
 }
 
 /// 释放租约并把下次可领取时间推到 `retry_at`。`refund` 为 true 时本次领取不计入尝试次数，用于引擎整体不可达：长时间故障不应把正常变更推进 dead letter。
@@ -157,7 +155,7 @@ pub(crate) async fn release<C: ConnectionTrait>(
     );
     let mut values = vec![
         Value::from(retry_at),
-        Value::from(bounded(error, MAX_ERROR_BYTES)),
+        Value::from(bounded_error(error)),
         Value::from(i32::from(refund)),
         Value::from(token),
     ];

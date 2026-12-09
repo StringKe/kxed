@@ -276,7 +276,7 @@ pages = [
 [[section.group]]
 title = "配置与调试"
 pages = [
-  { path = "crates/plugins/docs/FEATURES.md", slug = "features", summary = "按账号、租户或比例控制功能开放范围。", features = ["features"] },
+  { path = "crates/plugins/docs/FEATURES.md", slug = "features", summary = "按账号、租户或比例控制功能开放范围。", features = ["settings"] },
   { path = "crates/plugins/docs/SETTINGS.md", slug = "settings", summary = "在应用运行时修改业务设置，并在多个实例间刷新。", features = ["settings", "settings-fly", "livecell-fly"] },
   { path = "crates/plugins/docs/INSPECT.md", slug = "inspect", summary = "查看近期请求、SQL 耗时和应用事件。", features = ["inspect"] },
 ]

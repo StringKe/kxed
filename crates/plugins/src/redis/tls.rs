@@ -49,25 +49,12 @@ impl RedisConfig {
     }
 }
 
-/// 两个 provider 同时编入时 rustls 无法自选进程级默认值；显式传 provider，不改进程全局状态。
+/// 复用 `kxed_core::tls_client` 统一根证书策略（系统根证书 + `webpki-roots`）与显式 provider，不改进程全局状态。
 #[cfg(any(feature = "redis-tls", feature = "redis-tls-ring"))]
 pub(crate) fn rustls_connector() -> Result<TlsConnector, Error> {
-    let loaded = fred::rustls_native_certs::load_native_certs();
-    if let Some(error) = loaded.errors.last() {
-        return Err(Error::new(ErrorKind::Tls, format!("{error:?}")));
-    }
-    let mut roots = fred::rustls::RootCertStore::empty();
-    for certificate in loaded.certs {
-        roots
-            .add(certificate)
-            .map_err(|error| Error::new(ErrorKind::Tls, error.to_string()))?;
-    }
-    let config = fred::rustls::ClientConfig::builder_with_provider(Arc::new(provider()))
-        .with_safe_default_protocol_versions()
-        .map_err(|error| Error::new(ErrorKind::Tls, error.to_string()))?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    Ok(config.into())
+    kxed_core::tls_client::build_client_config_with_provider(Arc::new(provider()), None)
+        .map(Into::into)
+        .map_err(|error| Error::new(ErrorKind::Tls, error))
 }
 
 #[cfg(feature = "redis-tls-ring")]

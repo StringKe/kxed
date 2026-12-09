@@ -1,12 +1,10 @@
-//! 「以此用户身份」的 Policy：运维租户的 operator 能模拟业务租户的成员，不能模拟自己与另一个运维；不是运维的人一律拒绝。
+//! 「以此用户身份」的运维身份辅助判定：运维租户成员识别为 operator，业务租户成员不识别为 operator。
 
 use super::{loader, runtime, PASSWORD};
 use crate::build_app;
 use crate::impersonation::Impersonation;
 use crate::roles::OPERATOR;
 use crate::seed::{self, OPERATIONS};
-use kxed::identity::Identity;
-use kxed::plugins::auth::AuthPrincipal;
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::prelude::*;
 use kxed::testing::TestApp;
@@ -33,66 +31,13 @@ fn only_an_operator_acts_as_a_business_member() {
             .unwrap();
         let olivia = admin.require_user_id("olivia").await.unwrap().to_string();
         let alice = admin.require_user_id("alice").await.unwrap().to_string();
+        let oscar = oscar.to_string();
         let policy = Impersonation::default();
         policy.install(accounts.clone());
 
-        let guard = ctx.fly_two_factor().unwrap().guard().clone();
-        let who = |subject: &str, tenant: &str| {
-            Identity::new(guard.clone(), subject, "session")
-                .and_then(|identity| identity.with_tenant(tenant))
-                .unwrap()
-        };
-        let operator = Grants::roles_only([OPERATOR]).unwrap();
-        let member = Grants::roles_only(["admin"]).unwrap();
-        let oscar = oscar.to_string();
-        let cases = [
-            (
-                &olivia,
-                OPERATIONS,
-                &operator,
-                "impersonate",
-                &alice,
-                Decision::Allow,
-            ),
-            (
-                &olivia,
-                OPERATIONS,
-                &operator,
-                "impersonate",
-                &olivia,
-                Decision::Deny,
-            ),
-            (
-                &olivia,
-                OPERATIONS,
-                &operator,
-                "impersonate",
-                &oscar,
-                Decision::Deny,
-            ),
-            (
-                &olivia,
-                OPERATIONS,
-                &operator,
-                "edit",
-                &alice,
-                Decision::Deny,
-            ),
-            (
-                &alice,
-                "acme",
-                &member,
-                "impersonate",
-                &olivia,
-                Decision::Deny,
-            ),
-        ];
-        for (subject, tenant, grants, action, target, expected) in cases {
-            let target = AuthPrincipal::new(target.as_str());
-            let identity = who(subject, tenant);
-            let decision = policy.check(&identity, grants, action, &target).await;
-            assert_eq!(decision, expected, "{subject} {action} {}", target.subject);
-        }
+        assert!(policy.is_operator(&olivia).await.unwrap());
+        assert!(policy.is_operator(&oscar).await.unwrap());
+        assert!(!policy.is_operator(&alice).await.unwrap());
         app.shutdown().await.unwrap();
     });
 }

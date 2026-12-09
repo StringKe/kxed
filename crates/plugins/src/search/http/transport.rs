@@ -1,5 +1,5 @@
 use super::HttpClient;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::SearchError;
 use reqwest::{RequestBuilder, Response, StatusCode};
 
@@ -50,13 +50,13 @@ impl HttpClient {
     ))]
     /// 404 与 409 多是探测索引、别名是否存在的预期结果，由调用方判断，不记日志也不占限频窗口。
     fn log_status(&self, operation: &'static str, status: StatusCode) {
-        static AUTH_GATE: LogGate = LogGate::new();
-        static REJECT_GATE: LogGate = LogGate::new();
+        static AUTH_GATE: LogWindow = LogWindow::default_window();
+        static REJECT_GATE: LogWindow = LogWindow::default_window();
         if matches!(status, StatusCode::NOT_FOUND | StatusCode::CONFLICT) {
             return;
         }
         if super::is_auth_failure(status) {
-            if let Some(suppressed) = AUTH_GATE.admit() {
+            if let Some(suppressed) = AUTH_GATE.admit_now() {
                 tracing::error!(
                     engine = self.engine,
                     operation,
@@ -65,7 +65,7 @@ impl HttpClient {
                     "search engine rejected the credentials, check the engine auth configuration"
                 );
             }
-        } else if let Some(suppressed) = REJECT_GATE.admit() {
+        } else if let Some(suppressed) = REJECT_GATE.admit_now() {
             tracing::warn!(
                 engine = self.engine,
                 operation,
@@ -83,8 +83,8 @@ impl HttpClient {
         error: &reqwest::Error,
         body: bool,
     ) -> SearchError {
-        static GATE: LogGate = LogGate::new();
-        if let Some(suppressed) = GATE.admit() {
+        static GATE: LogWindow = LogWindow::default_window();
+        if let Some(suppressed) = GATE.admit_now() {
             tracing::warn!(
                 engine = self.engine,
                 operation,

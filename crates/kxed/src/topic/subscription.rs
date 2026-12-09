@@ -4,9 +4,9 @@
 use super::events::lagged;
 use super::TopicFanout;
 use crate::connection::{create_connection, ConnCtx, ConnectionWire};
-use crate::events::event_json_bytes;
+use crate::topic::event_json_bytes;
 use crate::outbound::{ClientFrameReceiver, ConnectionFrame};
-use crate::runtime::Runtime;
+use crate::server::Runtime;
 use crate::AppErr;
 use futures_util::task::AtomicWaker;
 use futures_util::Stream;

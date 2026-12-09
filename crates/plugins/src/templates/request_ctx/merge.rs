@@ -147,8 +147,10 @@ pub(super) fn resolve_i18n_runtime(
         }
     }
     if let Some(i18n) = ctx.state::<kxed_i18n::I18n>() {
-        let site_catalog = ctx
-            .site_policy()
+        use kxed_web_site::AppCtxSite as _;
+        let policy = ctx.site_policy();
+        let site_catalog = policy
+            .as_deref()
             .and_then(|policy| policy.locale.catalog.as_deref())
             .and_then(|name| {
                 ctx.state::<crate::i18n::sites::SiteCatalogRegistry>()

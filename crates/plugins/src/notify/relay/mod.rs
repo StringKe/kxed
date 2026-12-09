@@ -4,23 +4,23 @@ mod settle;
 mod stop;
 
 use crate::notify::channel::{self, Outcome};
-use crate::notify::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::notify::store::outbox::{self, Delivery};
 use crate::notify::store::sql::{millis, now_ms};
 use crate::notify::store::{NotifyStore, MAX_PURGE_IDS};
 use crate::notify::{NotifyConfig, NotifyError, Recipient};
+use crate::outbox::LeaseOwner;
 use futures_util::stream::{self, StreamExt};
 use kxed_core::plugin::AppState;
 use kxed_core::push_spi::InstalledUserPush;
 use settle::Settle;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use stop::{RoundClaim, StopBudget};
 use tokio::sync::watch;
 
-static RELAY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 const STATUS_INTERVAL: Duration = Duration::from_secs(5);
 const PRUNE_INTERVAL: Duration = Duration::from_secs(60);
 
@@ -50,8 +50,7 @@ pub struct NotifyRelay {
     store: Arc<NotifyStore>,
     push: Arc<InstalledUserPush>,
     settings: Arc<NotifyConfig>,
-    owner: String,
-    claims: AtomicU64,
+    owner: LeaseOwner,
     unavailable_rounds: AtomicU32,
     published: Mutex<Option<Instant>>,
     pruned: Mutex<Option<Instant>>,
@@ -64,16 +63,11 @@ impl NotifyRelay {
         push: Arc<InstalledUserPush>,
         settings: Arc<NotifyConfig>,
     ) -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_nanos());
-        let sequence = RELAY_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         Self {
             store,
             push,
             settings,
-            owner: format!("{:x}-{:x}-{sequence}", std::process::id(), nanos),
-            claims: AtomicU64::new(0),
+            owner: LeaseOwner::generated(""),
             unavailable_rounds: AtomicU32::new(0),
             published: Mutex::new(None),
             pruned: Mutex::new(None),
@@ -83,7 +77,7 @@ impl NotifyRelay {
 
     /// 租约令牌的前缀，每个 relay 实例唯一。
     pub fn owner(&self) -> &str {
-        &self.owner
+        self.owner.prefix()
     }
 
     /// 领取并处理一批。`state` 是调用方所在 App 的状态，在线推送按它找连接 runtime。
@@ -101,8 +95,7 @@ impl NotifyRelay {
     }
 
     fn next_token(&self) -> String {
-        let claim = self.claims.fetch_add(1, Ordering::Relaxed);
-        format!("{}:{claim}", self.owner)
+        self.owner.next_token()
     }
 
     /// 一轮投递的截止时间：租约开始后四分之三租约。
@@ -220,8 +213,8 @@ impl NotifyRelay {
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    static FAILED: LogGate = LogGate::new();
-                    if let Some(suppressed) = FAILED.admit() {
+                    static FAILED: LogWindow = LogWindow::default_window();
+                    if let Some(suppressed) = FAILED.admit_now() {
                         tracing::warn!(error = %error, suppressed, "deleting expired notify dead letters failed");
                     }
                 }

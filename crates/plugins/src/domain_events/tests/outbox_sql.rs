@@ -66,7 +66,7 @@ async fn tx_commit_makes_event_visible_and_rollback_discards_event() {
     .unwrap();
     tx_ok.commit().await.unwrap();
 
-    let now = crate::time::now_unix_ms_i64() + 10_000;
+    let now = kxed_utils::time::now_unix_ms_i64() + 10_000;
     let claimed = store
         .claim_outbox("relay-a", now, now + 30_000, 10)
         .await
@@ -105,7 +105,7 @@ async fn multi_instance_lease_is_exclusive_and_recovers_after_expiry_or_surrende
         .unwrap();
     }
 
-    let t0 = crate::time::now_unix_ms_i64() + 10_000;
+    let t0 = kxed_utils::time::now_unix_ms_i64() + 10_000;
     let a = store
         .claim_outbox("inst-a:1", t0, t0 + 5_000, 2)
         .await

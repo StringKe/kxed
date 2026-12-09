@@ -1,6 +1,6 @@
 use crate::assembly::DefaultAssembly;
 use crate::plugin::{Plugin, PluginId, ProcessLocalProbe};
-use crate::runtime::RuntimeConfigParts;
+use crate::server::RuntimeConfigParts;
 use crate::App;
 use kxed_core::ProcessTopology;
 

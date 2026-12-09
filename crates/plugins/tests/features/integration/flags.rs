@@ -2,7 +2,7 @@
 
 use crate::support::{serving, sqlite, until_async};
 use kxed_core::{AppErr, StatusCode};
-use kxed_plugins::features::{
+use kxed_plugins::settings::{
     AppCtxFeatures, Features, FeaturesError, FEATURES_TABLE, MAX_OVERRIDES, MAX_SCOPE_BYTES,
 };
 use kxed_plugins::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};

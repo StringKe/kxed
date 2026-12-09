@@ -1,4 +1,8 @@
-//! 跨服务事务 Outbox（`kxed_domain_outbox`）+ Mesh 事件总线 + 幂等 Inbox（`kxed_domain_inbox`）+ 历史重放官方插件。
+//! 跨服务持久化领域事件插件：基于共享 `crate::outbox` 底座（`kxed_domain_outbox`）+ Mesh 事件总线 + 幂等 Inbox（`kxed_domain_inbox`）+ 历史重放。
+//!
+//! 与进程内事件总线 `kxed_runtime::event` 构成清晰的两层事件体系：
+//! - 进程内发布/订阅（含同库 `#[on(E, durable)]` 持久化订阅）：使用 `kxed_runtime::event`；
+//! - 跨服务/跨实例事务 Outbox、幂等 Inbox、乱序水位裁决与历史重放：使用本插件。
 
 mod config;
 mod consumer;

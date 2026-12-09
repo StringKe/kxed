@@ -97,4 +97,4 @@ fn compute_mac(
     *hasher.finalize().as_bytes()
 }
 
-pub(crate) use crate::time::now_unix_ms_u64 as now_unix_ms;
+pub(crate) use kxed_utils::time::now_unix_ms_u64 as now_unix_ms;

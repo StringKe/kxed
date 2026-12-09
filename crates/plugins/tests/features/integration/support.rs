@@ -2,7 +2,7 @@ use kxed_core::command::{command_registrations, CommandProcess, Output, ParsedAr
 pub use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::features::{FeatureRollout, FeaturesPlugin};
+use kxed_plugins::settings::{FeatureRollout, SettingsPlugin};
 use kxed_plugins::seaorm::sea_orm::sea_query::{Alias, DynIden, IntoIden};
 use kxed_plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed_plugins::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
@@ -27,7 +27,7 @@ pub struct Migrator;
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
         let mut migrations = kxed_plugins::seaorm::audit::history_migrations();
-        migrations.extend(FeaturesPlugin::migrations());
+        migrations.extend(SettingsPlugin::migrations());
         migrations
     }
 
@@ -56,8 +56,8 @@ pub fn seaorm() -> SeaOrmPlugin {
 }
 
 /// 测试共用的三个开关：`beta` 按 10% 放量，`launched` 全部打开，`dark` 全部关闭。
-pub fn declared() -> FeaturesPlugin {
-    FeaturesPlugin::new()
+pub fn declared() -> SettingsPlugin {
+    SettingsPlugin::new()
         .with_feature("beta", FeatureRollout::percent(10))
         .with_feature("launched", FeatureRollout::all())
         .with_feature("dark", FeatureRollout::none())
@@ -67,7 +67,7 @@ pub fn declared() -> FeaturesPlugin {
 pub fn serving(url: &str) -> PluginHarness {
     PluginHarness::new()
         .config_override("database.url", url)
-        .config_override("features.refresh_interval", "10ms")
+        .config_override("settings.refresh_interval", "10ms")
         .plugin(seaorm())
         .plugin(declared())
 }
@@ -76,7 +76,7 @@ pub fn serving(url: &str) -> PluginHarness {
 pub fn audited(url: &str) -> PluginHarness {
     PluginHarness::new()
         .config_override("database.url", url)
-        .config_override("features.refresh_interval", "10ms")
+        .config_override("settings.refresh_interval", "10ms")
         .plugin(seaorm())
         .plugin(declared().with_audit_log())
 }

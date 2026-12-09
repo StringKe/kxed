@@ -1,5 +1,5 @@
 use super::EventService;
-use crate::event::log_gate::RejectLog;
+use crate::event::metrics::RejectLog;
 use crate::event::wire::decode_event_frame;
 use crate::event::{Bytes, Reject};
 use kxed_core::TraceContext;

@@ -76,7 +76,7 @@ fn metadata(packages: &[Fixture]) -> Value {
 type Fixture<'a> = (&'a str, &'a str, &'a [(&'a str, Option<&'a str>, bool)]);
 
 fn layered(extra: &[Fixture]) -> Vec<String> {
-    let base: [Fixture; 10] = [
+    let base: [Fixture; 12] = [
         ("kxed-duration", "crates/duration", &[]),
         ("kxed-i18n", "crates/i18n", &[("serde", None, false)]),
         (
@@ -97,6 +97,16 @@ fn layered(extra: &[Fixture]) -> Vec<String> {
                 ("kxed-macros", None, false),
                 ("kxed-utils", None, false),
             ],
+        ),
+        (
+            "kxed-web-site",
+            "crates/web-site",
+            &[("kxed-core", None, false), ("kxed-utils", None, false)],
+        ),
+        (
+            "kxed-cli-ops",
+            "crates/cli-ops",
+            &[("kxed-core", None, false), ("kxed-utils", None, false)],
         ),
         (
             "kxed-livecell",
@@ -175,7 +185,7 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
                 "crates/livecell",
                 &[("kxed-i18n", None, false), ("kxed-plugins", None, true)],
             ),
-            "kxed-livecell -> kxed-plugins: kxed-livecell may depend only on [kxed-i18n, kxed-utils]",
+            "kxed-livecell -> kxed-plugins: kxed-livecell may depend only on [kxed-core, kxed-i18n, kxed-utils]",
         ),
         (
             ("kxed-core", "crates/core", &[("kxed-runtime", None, false)]),
@@ -195,7 +205,7 @@ fn reversed_layer_edges_and_mandatory_facade_optional_crates_are_reported() {
                 "crates/plugins",
                 &[("kxed-core", None, false), ("kxed", None, true)],
             ),
-            "kxed-plugins -> kxed: kxed-plugins may depend only on [kxed-core, kxed-macros, kxed-duration, kxed-i18n, kxed-utils, kxed-livecell, kxed-runtime]",
+            "kxed-plugins -> kxed: kxed-plugins may depend only on [kxed-core, kxed-web-site, kxed-macros, kxed-duration, kxed-i18n, kxed-utils, kxed-livecell, kxed-runtime]",
         ),
         (
             ("kxed", "crates/kxed", &[("kxed-plugins", None, false)]),

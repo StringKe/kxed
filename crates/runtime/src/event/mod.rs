@@ -4,9 +4,11 @@ mod codec;
 mod config;
 mod contract;
 mod ctx;
+#[cfg(feature = "task")]
+#[cfg_attr(docsrs, doc(cfg(feature = "task")))]
+pub mod durable;
 mod fanout;
 mod handler;
-mod log_gate;
 mod metrics;
 mod plugin;
 mod registry;
@@ -21,6 +23,9 @@ pub use bytes::Bytes;
 pub use config::EventConfig;
 pub use contract::{EncodedEvent, Event, EventJsonError};
 pub use ctx::AppCtxEventFanout;
+#[cfg(feature = "task")]
+#[cfg_attr(docsrs, doc(cfg(feature = "task")))]
+pub use durable::{AppCtxEvent, Emit, EmitError};
 #[doc(hidden)]
 pub use handler::{invoke_durable, is_in_event_handler};
 pub use kxed_macros::{event, on};

@@ -1,6 +1,6 @@
 //! kernel 自己的扩展 trait：全部上下文共用的 [`AppCtxAccess`] 与取应用密钥句柄的 [`AppCtxCrypto`]。
 
-use crate::access::{Decision, Grants};
+use crate::auth::AuthHandle;
 use crate::crypto::{AppKey, AppKeyRing, Crypto, Signer, Webhook, WebhookSource};
 use crate::{AppCtx, AppErr, CallFailure, ConfigError, ConfigSection, HttpDrainSignal, Identity};
 use std::future::Future;
@@ -59,107 +59,9 @@ pub trait AppCtxAccess {
         self.app().require_identity_of(guard)
     }
 
-    /// primary guard 身份的角色与权限，来源是 `AuthPlugin::with_access` 注册的 `GuardAccess`。
-    fn grants(&self) -> impl Future<Output = Result<Grants, AppErr>> + Send {
-        self.app().grants()
-    }
-
-    fn grants_of(
-        &self,
-        guard: impl AsRef<str> + Send,
-    ) -> impl Future<Output = Result<Grants, AppErr>> + Send {
-        self.app().grants_of(guard)
-    }
-
-    /// 缺少角色 403；没有身份 401。
-    fn require_role(&self, role: &str) -> impl Future<Output = Result<(), AppErr>> + Send {
-        self.app().require_role(role)
-    }
-
-    fn require_permission(
-        &self,
-        permission: &str,
-    ) -> impl Future<Output = Result<(), AppErr>> + Send {
-        self.app().require_permission(permission)
-    }
-
-    /// 按 `App::policy` 登记的 Policy 判定请求身份：`Deny` 403，`NotFound` 404，`Unavailable` 503，未登记 500 `policy_not_registered`；
-    /// 没有请求的上下文 401，Task 与 Resident 用 [`AppCtxAccess::authorize_as`]。
-    #[track_caller]
-    fn authorize<'a, R>(
-        &'a self,
-        action: &'a str,
-        resource: &'a R,
-    ) -> impl Future<Output = Result<(), AppErr>> + Send + 'a
-    where
-        R: Send + Sync + 'static,
-    {
-        self.app().authorize(action, resource)
-    }
-
-    /// `Allow` 为 true，`Deny`、`NotFound` 与没有身份为 false；依赖故障与未登记仍是错误。
-    #[track_caller]
-    fn can<'a, R>(
-        &'a self,
-        action: &'a str,
-        resource: &'a R,
-    ) -> impl Future<Output = Result<bool, AppErr>> + Send + 'a
-    where
-        R: Send + Sync + 'static,
-    {
-        self.app().can(action, resource)
-    }
-
-    #[track_caller]
-    fn inspect<'a, R>(
-        &'a self,
-        action: &'a str,
-        resource: &'a R,
-    ) -> impl Future<Output = Result<Decision, AppErr>> + Send + 'a
-    where
-        R: Send + Sync + 'static,
-    {
-        self.app().inspect(action, resource)
-    }
-
-    /// 代 `who` 判定，响应映射同 [`AppCtxAccess::authorize`]；Task 与 Resident 传发起方经 `Identity::for_task` 放进 payload 的 `TaskIdentity`（按 `&Identity` 解引用，认证会话不随之写出），判定时不复查登出与撤销。
-    #[track_caller]
-    fn authorize_as<'a, R>(
-        &'a self,
-        who: &'a Identity,
-        action: &'a str,
-        resource: &'a R,
-    ) -> impl Future<Output = Result<(), AppErr>> + Send + 'a
-    where
-        R: Send + Sync + 'static,
-    {
-        self.app().authorize_as(who, action, resource)
-    }
-
-    #[track_caller]
-    fn can_as<'a, R>(
-        &'a self,
-        who: &'a Identity,
-        action: &'a str,
-        resource: &'a R,
-    ) -> impl Future<Output = Result<bool, AppErr>> + Send + 'a
-    where
-        R: Send + Sync + 'static,
-    {
-        self.app().can_as(who, action, resource)
-    }
-
-    #[track_caller]
-    fn inspect_as<'a, R>(
-        &'a self,
-        who: &'a Identity,
-        action: &'a str,
-        resource: &'a R,
-    ) -> impl Future<Output = Result<Decision, AppErr>> + Send + 'a
-    where
-        R: Send + Sync + 'static,
-    {
-        self.app().inspect_as(who, action, resource)
+    /// 统一授权判定与查询过滤入口（`authorize` / `inspect` / `plan_filter` / `authorize_as` / `authorize_system`）。
+    fn auth(&self) -> AuthHandle<'_> {
+        self.app().auth()
     }
 
     /// 上报业务自己处理掉的失败，见 [`AppCtx::report`]。

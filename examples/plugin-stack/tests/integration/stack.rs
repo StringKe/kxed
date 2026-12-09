@@ -1,12 +1,12 @@
 use crate::support;
 use kxed::app::Running;
+use kxed::auth::{AuthContext, Authorizer, AuthzError, AuthzRequest, PrincipalUid};
 use kxed::config::{ConfigError, SecretString};
 use kxed::identity::{GuardName, Identity};
 use kxed::plugin::Plugin;
 use kxed::prelude::*;
 use kxed_plugins::auth::argon2::{Argon2, PasswordHasher as _};
 use kxed_plugins::auth::{AuthPlugin, PasswordVerifier};
-use kxed_plugins::authz::{AuthorizationError, AuthorizationPlugin, AuthorizationService};
 use kxed_plugins::cache::{Cache, CachePlugin, CacheValue};
 use kxed_plugins::redis::{RedisConfig, RedisPlugin, RedisPool};
 use kxed_plugins::seaorm::{DatabaseConfig, DatabaseConnection, SeaOrmPlugin};
@@ -42,7 +42,6 @@ async fn stack_behavior() {
     assert_ready::<SecurityPlugin>(&running);
     assert_ready::<SessionPlugin>(&running);
     assert_ready::<AuthPlugin>(&running);
-    assert_ready::<AuthorizationPlugin>(&running);
     assert_ready::<CachePlugin>(&running);
     assert_ready::<SeaOrmPlugin>(&running);
     assert_ready::<RedisPlugin>(&running);
@@ -67,17 +66,16 @@ async fn stack_behavior() {
         .unwrap()
         .with_tenant("example")
         .unwrap();
-    let authorization = running.state::<AuthorizationService>().unwrap();
-    authorization
-        .authorize_path(&identity, "/private", "GET")
-        .await
-        .unwrap();
-    assert_eq!(
-        authorization
-            .authorize_path(&identity, "/private", "POST")
-            .await,
-        Err(AuthorizationError::Forbidden)
-    );
+    let authorizer = running.state::<Arc<dyn Authorizer>>().unwrap();
+    let request = AuthzRequest::new(
+        PrincipalUid::new("System", "1001").unwrap(),
+        "Auth::ChangePassword",
+    )
+    .with_context(AuthContext::from_identity(&identity));
+    assert!(matches!(
+        authorizer.authorize(&request).await,
+        Err(AuthzError::Forbidden { .. })
+    ));
 
     let hash = Argon2::default()
         .hash_password(b"correct horse")

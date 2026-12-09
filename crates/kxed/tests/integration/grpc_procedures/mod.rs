@@ -5,13 +5,15 @@ mod consistency;
 use super::grpc_codec::Raw;
 use axum::http::uri::PathAndQuery;
 use bytes::Bytes;
-use kxed::access::{AccessError, GuardAccess, GuardAccessRegistry, SharedGuardAccess};
+use kxed::auth::{
+    AccessResource, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason,
+    FilterPlan, FilterRequest,
+};
 use kxed::identity::{GuardName, Identity};
-use kxed::plugins::rpc_grpc::GrpcProceduresPlugin;
+use kxed::plugins::rpc::grpc::GrpcProceduresPlugin;
 use kxed::prelude::*;
 use kxed::procedure::{BearerResolution, IdentityResolution, ProcedureBind};
 use std::sync::Arc;
-use std::time::Duration;
 use tonic::client::Grpc;
 use tonic::transport::{Channel, Endpoint};
 use tonic::Request;
@@ -37,42 +39,62 @@ async fn ping(_ctx: &AppCtx) -> Result<String, AppErr> {
     Ok("pong".to_owned())
 }
 
-struct RoleGrants;
-impl GuardAccess for RoleGrants {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let roles: &[&str] = if identity.subject() == "admin" {
-            &["admin"]
-        } else {
-            &[]
-        };
-        Ok(Grants::new(roles.iter().copied(), std::iter::empty::<&str>()).unwrap())
+struct GrpcAuthorizer;
+
+impl Authorizer for GrpcAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let allowed = match request.action.as_str() {
+                "role:admin" => request.principal.id() == "admin",
+                "update" => true,
+                _ => false,
+            };
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["grpc-it".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
-struct Found<T>(i64, std::marker::PhantomData<T>);
+struct Record(i64);
+
+impl AccessResource for Record {
+    const ENTITY_TYPE: &'static str = "Record";
+
+    fn resource_id(&self) -> String {
+        self.0.to_string()
+    }
+}
+
+struct Found<T>(Record, std::marker::PhantomData<T>);
 struct RecordTable;
-struct RecordPolicy;
 
 impl ProcedureBind for Found<RecordTable> {
     type Key = i64;
-    type Resource = i64;
+    type Resource = Record;
     async fn bind(_ctx: &AppCtx, key: i64) -> Result<Self, AppErr> {
         (key == 0 || key == 7)
-            .then_some(Self(key, std::marker::PhantomData))
+            .then_some(Self(Record(key), std::marker::PhantomData))
             .ok_or_else(AppErr::not_found)
     }
-    fn resource(&self) -> &i64 {
+    fn resource(&self) -> &Record {
         &self.0
-    }
-}
-
-impl Policy<i64> for RecordPolicy {
-    async fn check(&self, _: &Identity, _: &Grants, action: &str, _: &i64) -> Decision {
-        if action == "update" {
-            Decision::Allow
-        } else {
-            Decision::Deny
-        }
     }
 }
 
@@ -88,7 +110,7 @@ async fn rename_record(
     rec: Found<RecordTable>,
     input: RenameRecord,
 ) -> Result<String, AppErr> {
-    Ok(format!("{}:{}", rec.0, input.title))
+    Ok(format!("{}:{}", rec.0 .0, input.title))
 }
 
 fn default_limit() -> i64 {
@@ -153,18 +175,12 @@ pub(super) async fn start() -> kxed::app::Running {
     let id_res = IdentityResolution::new(|c, _| async move {
         Identity::new(c.guard, c.subject.as_ref(), "bearer").map_err(AppErr::internal)
     });
-    let mut access = GuardAccessRegistry::new();
-    access.register(
-        GuardName::new("user").unwrap(),
-        SharedGuardAccess::new(RoleGrants),
-        Duration::from_secs(5),
-    );
+    let authorizer: Arc<dyn Authorizer> = Arc::new(GrpcAuthorizer);
     App::new()
         .config(loader)
-        .policy(RecordPolicy)
         .provide(bearer)
         .provide(id_res)
-        .provide(access)
+        .provide(authorizer)
         .plugin(GrpcProceduresPlugin::new())
         .start()
         .await

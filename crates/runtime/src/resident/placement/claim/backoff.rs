@@ -21,9 +21,8 @@ pub(super) fn backoff_ceiling(settings: &ResidentSettings) -> Duration {
 
 /// 指数增长加半程抖动，以接管跨度允许的 ceiling 为上限。
 pub(super) fn handshake_backoff(entropy: u64, attempt: u32, ceiling: Duration) -> Duration {
-    let base = RETRY_BACKOFF
-        .saturating_mul(1u32 << attempt.min(16))
-        .min(ceiling);
+    let base = kxed_utils::retry::BackoffPolicy::new(RETRY_BACKOFF.min(ceiling), ceiling)
+        .raw_delay(attempt);
     jitter::half_jitter(base, entropy, attempt)
 }
 

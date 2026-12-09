@@ -1,7 +1,7 @@
 #[cfg(feature = "ledger-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ledger-sql")))]
-pub use kxed_plugins::ledger::SqlLedgerStore;
-pub use kxed_plugins::ledger::{
+pub use kxed_ledger::SqlLedgerStore;
+pub use kxed_ledger::{
     Account, AccountFlags, AllowAllPolicy, AppCtxLedger, ColdTransferLookup, CommitReceipt,
     CommittedBatch, CommittedTransfer, CreateAccountResult, CreateTransferResult, GroupCommitter,
     GroupSnapshot, GroupState, InstalledLedgerPlacement, LedgerBackendKind, LedgerCapability,

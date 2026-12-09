@@ -2,7 +2,6 @@ use super::support::{config_values, text, IO_LIMIT, SECURED_OVERRIDES};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::http::{get, post};
 use kxed::plugins::auth::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
-use kxed::plugins::authz::AuthorizationPlugin;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::serde_json::json;
@@ -40,13 +39,10 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
                     AuthPlugin::new()
                         .with_store(store, Arc::new(authz::Accounts))
                         .with_sessions(),
-                )
-                .plugin(AuthorizationPlugin::new());
+                );
         }
         "jwt" => {
-            app = app
-                .plugin(AuthPlugin::new())
-                .plugin(AuthorizationPlugin::new())
+            app = app.plugin(AuthPlugin::new());
         }
         "plain" => overrides.clear(),
         other => return Err(format!("S4 has no mode {other}")),

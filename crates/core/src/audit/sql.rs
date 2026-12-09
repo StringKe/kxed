@@ -13,6 +13,10 @@ pub enum SqlDialect {
 /// 在 MySQL 协议连接上区分 MySQL 与 TiDB 的语句，结果列名为 `version`。
 pub const MYSQL_VERSION_QUERY: &str = "SELECT CAST(VERSION() AS CHAR) AS version";
 
+/// MySQL / TiDB 内部表统一的建表选项（InnoDB + utf8mb4_bin，避免大小写不敏感与 3 字节 utf8 截断）。
+pub const MYSQL_TABLE_OPTIONS: &str =
+    " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
+
 impl SqlDialect {
     /// MySQL 与 TiDB 共用列类型和值编码。
     pub fn is_mysql_family(self) -> bool {
@@ -25,6 +29,34 @@ impl SqlDialect {
             Self::TiDb
         } else {
             Self::MySql
+        }
+    }
+
+    /// 按后端名称（如 `"postgres"`、`"mysql"`、`"tidb"`、`"sqlite"`）解析方言。
+    pub fn from_backend_name(backend: &str) -> Option<Self> {
+        match backend {
+            "postgres" | "postgresql" => Some(Self::Postgres),
+            "mysql" => Some(Self::MySql),
+            "tidb" => Some(Self::TiDb),
+            "sqlite" => Some(Self::Sqlite),
+            _ => None,
+        }
+    }
+
+    /// 方言对应的建表尾缀选项：MySQL/TiDB 为 [`MYSQL_TABLE_OPTIONS`]，其余为空。
+    pub const fn table_options(self) -> &'static str {
+        match self {
+            Self::MySql | Self::TiDb => MYSQL_TABLE_OPTIONS,
+            Self::Postgres | Self::Sqlite => "",
+        }
+    }
+
+    /// 方言对应的自增 `id` 主键列定义。
+    pub const fn auto_increment_pk(self) -> &'static str {
+        match self {
+            Self::Postgres => "id BIGSERIAL PRIMARY KEY",
+            Self::Sqlite => "id INTEGER PRIMARY KEY AUTOINCREMENT",
+            Self::MySql | Self::TiDb => "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY",
         }
     }
 }

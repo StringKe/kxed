@@ -6,11 +6,11 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `authz` 特性（自动隐含 `auth`；独立组装时可直接依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["authz"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `auth` 特性（Cedar 统一授权引擎已合并入 `auth` 插件；独立组装时可直接依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["auth"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["authz", "seaorm-sqlite"] }
+kxed = { version = "0.0.19-alpha", features = ["auth", "seaorm-sqlite"] }
 ```
 
 在应用配置文件中编写路径授权策略：
@@ -114,7 +114,7 @@ effect = "allow"
 
 插件要求 `AuthCapability`，在 `HttpStage::Authorization` 同时守护 HTTP 与 WebSocket 升级图，运行时只读无锁索引（单次裁决仅查找当前主体与路径各级前缀，耗时与策略总数无关）：
 
-| 请求情形 | 响应与状态码 | `kxed_authz_decisions_total{guard,outcome}` |
+| 请求情形 | 响应与状态码 | 判定结果 |
 | --- | --- | --- |
 | 命中公开路径或未被收紧的 `public` Procedure | 直接放行 | 不计入非公开裁决指标 |
 | 命中 `allow` 策略且未被任何 `deny` 规则覆盖 | 放行 | `allow` |
@@ -124,4 +124,4 @@ effect = "allow"
 | 请求路径含编码 `/`、`.` / `..` 段或非法转义 | 400 `invalid_request_path` | `bad_request` |
 | 认证存储不可用，或 `GuardAccess` 报错/超出 `operation_timeout` | 503（带 `Retry-After: 1`，每 guard 10s 限频 warn） | `unavailable` |
 
-开启主包 `authz` feature 后，`AuthorizationMetrics::render_metrics()` 自动汇总进 `/metrics`，已知 guard 的全部 `outcome` 均从 0 初始化输出。
+开启主包 `auth` feature 后，认证与授权指标自动汇总进 `/metrics`。

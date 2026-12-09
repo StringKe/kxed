@@ -1,6 +1,8 @@
 use super::{ResourceContract, ResourceError, ResourceErrorKind};
 use crate::sdui::Viewer;
 use futures_util::{stream, StreamExt, TryStreamExt};
+use kxed_core::auth::{AttrValue, AuthzError, ColumnMapping, EntityUid, FilterPlan};
+use std::collections::BTreeMap;
 use std::future::Future;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,7 +16,44 @@ pub enum ResourceOperation {
     Restore,
 }
 
-/// 默认无权限，公开资源也必须由 service 显式授权。
+/// 将 6 项 [`ResourceOperation`] 映射到 Cedar 动作标识，供 [`ResourceAccess::from_actions`] 直接调用 `kxed_core::auth::Authorizer`。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResourceActionMap {
+    pub list: Option<String>,
+    pub create: Option<String>,
+    pub view: Option<String>,
+    pub update: Option<String>,
+    pub delete: Option<String>,
+    pub restore: Option<String>,
+}
+
+impl ResourceActionMap {
+    /// 按命名空间前缀生成标准 6 动作（`{prefix}::List` / `Create` / `View` / `Update` / `Delete` / `Restore`）。
+    pub fn with_prefix(prefix: &str) -> Self {
+        let prefix = prefix.trim_end_matches(':');
+        Self {
+            list: Some(format!("{prefix}::List")),
+            create: Some(format!("{prefix}::Create")),
+            view: Some(format!("{prefix}::View")),
+            update: Some(format!("{prefix}::Update")),
+            delete: Some(format!("{prefix}::Delete")),
+            restore: Some(format!("{prefix}::Restore")),
+        }
+    }
+
+    pub fn action_for(&self, operation: ResourceOperation) -> Option<&str> {
+        match operation {
+            ResourceOperation::List => self.list.as_deref(),
+            ResourceOperation::Create => self.create.as_deref(),
+            ResourceOperation::View => self.view.as_deref(),
+            ResourceOperation::Update => self.update.as_deref(),
+            ResourceOperation::Delete => self.delete.as_deref(),
+            ResourceOperation::Restore => self.restore.as_deref(),
+        }
+    }
+}
+
+/// 默认无权限，公开资源也必须由授权引擎显式放行。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ResourceAccess(u8);
 
@@ -45,6 +84,82 @@ impl ResourceAccess {
                 "fly-operation-denied",
             ))
         }
+    }
+
+    /// 通过挂载在 `Viewer` 上的 `kxed_core::auth::Authorizer` 按动作映射表逐项判定并投影为 [`ResourceAccess`]。
+    /// 未认证或未注册 `Authorizer` 时一律 fail-closed 返回 `ResourceAccess::none()`；引擎不可用返回可重试错误。
+    pub async fn from_actions(
+        viewer: &Viewer,
+        actions: &ResourceActionMap,
+        resource: Option<EntityUid>,
+        resource_attrs: BTreeMap<String, AttrValue>,
+    ) -> Result<Self, ResourceError> {
+        let mut access = Self::none();
+        let ops = [
+            ResourceOperation::List,
+            ResourceOperation::Create,
+            ResourceOperation::View,
+            ResourceOperation::Update,
+            ResourceOperation::Delete,
+            ResourceOperation::Restore,
+        ];
+        for op in ops {
+            let Some(action) = actions.action_for(op) else {
+                continue;
+            };
+            match viewer
+                .inspect_action(action, resource.clone(), resource_attrs.clone())
+                .await
+            {
+                Ok(decision) if decision.is_allowed() => {
+                    access = access.allow(op);
+                }
+                Ok(_)
+                | Err(AuthzError::Unauthenticated | AuthzError::AuthorizerNotRegistered) => {}
+                Err(error) => return Err(authz_error_to_resource_error(error)),
+            }
+        }
+        Ok(access)
+    }
+
+    /// 按动作命名空间前缀直接经 `kxed_core::auth::Authorizer` 判定 6 项操作。
+    pub async fn from_authorizer(
+        viewer: &Viewer,
+        action_prefix: &str,
+        resource: Option<EntityUid>,
+        resource_attrs: BTreeMap<String, AttrValue>,
+    ) -> Result<Self, ResourceError> {
+        let map = ResourceActionMap::with_prefix(action_prefix);
+        Self::from_actions(viewer, &map, resource, resource_attrs).await
+    }
+}
+
+/// 通过 `Viewer` 上的 `kxed_core::auth::Authorizer` 生成列表/查询三态 [`FilterPlan`]。
+pub async fn plan_list_filter(
+    viewer: &Viewer,
+    list_action: impl Into<String>,
+    resource_type: impl Into<String>,
+    column_mappings: Vec<ColumnMapping>,
+) -> Result<FilterPlan, ResourceError> {
+    match viewer
+        .plan_filter(list_action, resource_type, column_mappings)
+        .await
+    {
+        Ok(plan) => Ok(plan),
+        Err(AuthzError::Unauthenticated | AuthzError::AuthorizerNotRegistered) => {
+            Ok(FilterPlan::DenyAll)
+        }
+        Err(error) => Err(authz_error_to_resource_error(error)),
+    }
+}
+
+pub(crate) fn authz_error_to_resource_error(error: AuthzError) -> ResourceError {
+    match error {
+        AuthzError::Unauthenticated | AuthzError::Forbidden { .. } => {
+            ResourceError::builtin(ResourceErrorKind::Denied, "fly-operation-denied")
+        }
+        AuthzError::Unavailable(_) => ResourceError::operation(ResourceErrorKind::Failed),
+        _ => ResourceError::operation(ResourceErrorKind::Failed),
     }
 }
 

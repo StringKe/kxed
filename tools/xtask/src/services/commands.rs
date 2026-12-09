@@ -192,7 +192,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("search-sync", Target::Sql(Sql::Tidb)) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} shared_database_sync -- --ignored --skip shared_database_sync_triggers"))],
         ("search-sync", _) => vec![cargo(&format!("{SEARCH_ENGINES_TEST} shared_database_sync -- --ignored"))],
         ("notify", _) => vec![cargo("test --locked -p kxed-plugins --features notify-http,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test notify_integration shared_database_contract -- --ignored")],
-        ("features", _) => vec![cargo("test --locked -p kxed-plugins --features features,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test features_integration shared_database_contract -- --ignored")],
+        ("features", _) => vec![cargo("test --locked -p kxed-plugins --features settings,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test features_integration shared_database_contract -- --ignored")],
         ("settings", _) => vec![cargo("test --locked -p kxed-plugins --features settings-fly,seaorm-sqlite,seaorm-postgres,seaorm-mysql --test settings_integration shared_database_contract -- --ignored")],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
         ("cache", _) => vec![

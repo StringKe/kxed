@@ -1,6 +1,6 @@
 use crate::capacity::seed;
 use crate::support::{serving, sqlite, until_async, EVENT_LIMIT};
-use kxed_plugins::features::{AppCtxFeatures, FeaturesError, FEATURES_TABLE, MAX_OVERRIDES};
+use kxed_plugins::settings::{AppCtxFeatures, FeaturesError, FEATURES_TABLE, MAX_OVERRIDES};
 use kxed_plugins::seaorm::sea_orm::{
     ConnectionTrait, DatabaseConnection, SqliteTransactionMode, TransactionOptions,
     TransactionTrait,

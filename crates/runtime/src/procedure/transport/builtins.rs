@@ -19,17 +19,17 @@ pub struct SessionSnapshot {
     pub expires_at_unix_secs: Option<u64>,
 }
 
-/// 当前身份、租户、角色与权限。
+/// 当前身份、租户与令牌能力快照（不再依赖旧 `Grants` 静态快照）。
 #[query(name = "session.current")]
 async fn session_current(ctx: &AppCtx) -> Result<SessionSnapshot, AppErr> {
     let identity = ctx.require_identity().await?;
-    let grants = ctx.grants().await?;
+    let auth_ctx = ctx.auth().auth_context();
     Ok(SessionSnapshot {
         guard: identity.guard().as_str().to_owned(),
         subject: identity.subject().to_owned(),
         tenant: identity.tenant().map(ToOwned::to_owned),
-        roles: grants.roles().map(ToOwned::to_owned).collect(),
-        permissions: grants.permissions().map(ToOwned::to_owned).collect(),
+        roles: Vec::new(),
+        permissions: auth_ctx.token_abilities.into_iter().collect(),
         expires_at_unix_secs: identity
             .expires_at()
             .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())

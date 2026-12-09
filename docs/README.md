@@ -35,7 +35,7 @@
 | 九个标准审计列、操作者 `Actor` 传播、`kxed_audit_log` 历史与软删除清理 | [审计字段](AUDIT.md) |
 | Livecell 服务端组件、SDUI 通用组件与 Fly 多租户 CRUD 管理后台 | [Livecell](../crates/livecell/docs/LIVECELL.md)、[SDUI](../crates/livecell/docs/SDUI.md)、[Fly 应用层](../crates/livecell/docs/FLY.md) |
 | 全文检索、分析查询与业务表 Outbox 增量同步 | [检索与分析](../crates/plugins/docs/SEARCH.md)、[Search 同步](../crates/plugins/docs/SEARCH-SYNC.md) |
-| 持久化状态机、Sans-I/O 复式账本与 Raft 复制状态机 | [持久化状态机](../crates/plugins/docs/STATE-MACHINE.md)、[复式账本](../crates/plugins/docs/LEDGER.md)、[共识插件](../crates/plugins/docs/CONSENSUS.md)、[共识账本示例](../examples/consensus-ledger/README.md) |
+| 持久化状态机、Sans-I/O 复式账本与 Raft 复制状态机 | [持久化状态机](../crates/plugins/docs/STATE-MACHINE.md)、[复式账本](../crates/ledger/docs/LEDGER.md)、[共识插件](../crates/plugins/docs/CONSENSUS.md)、[共识账本示例](../examples/consensus-ledger/README.md) |
 | 系统队列、报文与生命周期硬上限清单 | [容量与期限上限](LIMITS.md) |
 | 安全防线、可信代理、密钥轮换、Webhook 验签与漏洞响应 | [安全说明](../SECURITY.md) |
 
@@ -55,6 +55,7 @@
 | 架构与扩展主题 | 文档入口 |
 | --- | --- |
 | 核心架构权衡与底层机制设计 | [设计与取舍](DESIGN.md) |
+| 身份与授权 Cedar 整体重设计方案及原型实测报告 | [身份与授权重设计](AUTHZ-CEDAR-REDESIGN.md)、[Cedar 原型实测报告](AUTHZ-CEDAR-PROTOTYPE.md) |
 | Workspace 目录职责、依赖方向与测试归属 | [仓库布局](LAYOUT.md) |
 | 类型、方法、配置键、错误码、指标与命令命名规范 | [命名规范](NAMING.md) |
 | Fabric 成员发现、全网状连接与内部帧传输设计 | [Fabric 实现设计](../crates/runtime/docs/FABRIC.md)、[Fabric 传输](../crates/runtime/docs/FABRIC-TRANSPORT.md) |

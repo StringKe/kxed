@@ -2,7 +2,7 @@ use crate::auth::{
     AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, MemoryAuthStore, RevokeScope,
     StatefulAuthConfig, StoredAuthSession,
 };
-use kxed_core::access::Initiator;
+use kxed_core::auth::Initiator;
 use kxed_core::StatusCode;
 use kxed_runtime::procedure::Credential;
 use std::sync::atomic::{AtomicU8, Ordering};

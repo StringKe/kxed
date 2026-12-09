@@ -27,7 +27,7 @@ const REDIS: &[&str] = &[
 const SEARCH: &[&str] = &["crates/plugins/src/search/", "crates/plugins/tests/search/"];
 const NOTIFY: &[&str] = &["crates/plugins/src/notify/", "crates/plugins/tests/notify/"];
 const FEATURES: &[&str] = &[
-    "crates/plugins/src/features/",
+    "crates/plugins/src/settings/flags/",
     "crates/plugins/tests/features/",
 ];
 const SETTINGS: &[&str] = &[

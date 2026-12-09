@@ -2,7 +2,7 @@ use super::handshake::provider;
 use super::redirect::{handle_request, AcmeChallengeStore};
 use super::reload::parse_certified_key;
 use super::sni::SniReloadingResolver;
-use crate::runtime::{RuntimeConfig, TlsKeyExchangePolicy};
+use crate::server::{RuntimeConfig, TlsKeyExchangePolicy};
 use axum::body::{to_bytes, Body};
 use axum::http::header::{CONTENT_TYPE, HOST, LOCATION};
 use axum::http::{Method, Request, StatusCode};

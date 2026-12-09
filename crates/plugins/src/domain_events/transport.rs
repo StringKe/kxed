@@ -21,7 +21,7 @@ pub trait DomainEventTransport: Send + Sync {
     ) -> BoxFuture<'a, Result<(), DomainEventError>>;
 }
 
-/// 可选的外部 Webhook 桥接回调，可直接对接 `SignedWebhookOutbox` 等外部投递设施。
+/// 可选的外部 Webhook 桥接回调，可直接对接 `kxed::plugins::webhook::SignedWebhookOutbox` 等外部投递设施。
 pub trait WebhookBridge: Send + Sync {
     fn on_deliver<'a>(
         &'a self,

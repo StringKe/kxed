@@ -1,5 +1,5 @@
 use super::*;
-use crate::runtime::HttpServeConfig;
+use crate::server::HttpServeConfig;
 
 fn serve(repository: ConfigRepository) -> HttpServeConfig {
     RuntimeConfig::from_repository(repository)
@@ -78,7 +78,7 @@ fn tls_without_paths_or_out_of_range_fails_closed_without_echoing_values() {
 #[cfg(any(feature = "tls", feature = "tls-ring"))]
 #[test]
 fn tls_key_exchange_policy_defaults_and_enforces_hybrid_only_constraints() {
-    use crate::runtime::TlsKeyExchangePolicy;
+    use crate::server::TlsKeyExchangePolicy;
 
     let with_tls = |extra: &[(&str, &str)]| {
         let mut loader = ConfigLoader::testing()

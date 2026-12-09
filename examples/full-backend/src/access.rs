@@ -1,9 +1,7 @@
 //! 推送、广播、Task 与 WebSocket uid 绑定只接受部署密钥 `auth.jwt.secret` 签发的 HS256 JWT。
 //! 其余校验规则写成最高优先级 override：只挂载部分文件的配置目录也无法关闭保护。
 
-use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::config::{ConfigError, ConfigRepository};
-use kxed::identity::Identity;
 use kxed::plugins::auth::jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
@@ -78,17 +76,8 @@ fn loopback(bind: &str) -> bool {
 }
 
 pub(super) fn install(app: App) -> App {
-    app.plugin(AuthPlugin::new().with_access(ClaimRoles))
+    app.plugin(AuthPlugin::new())
         .config_rule(|config| Ok(local_keys_on_loopback(config)?))
-}
-
-/// JWT 已由部署密钥签名，`role` claim 直接作为角色，不查库。
-struct ClaimRoles;
-
-impl GuardAccess for ClaimRoles {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::roles_only(identity.metadata(ROLE_CLAIM))?)
-    }
 }
 
 #[derive(Deserialize)]

@@ -1,0 +1,56 @@
+[package]
+name = "kxed-ledger"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["ledger", "accounting", "double-entry", "wal", "kxed"]
+categories = ["database", "asynchronous"]
+description = "Double-entry ledger engine, sharded batching runtime, and WAL/SQL storage plugin for kxed"
+documentation = "https://docs.rs/kxed-ledger"
+readme = "README.md"
+autotests = false
+exclude = ["docs/**", "tests/**"]
+
+[features]
+default = []
+storage-sql = ["dep:kxed-plugins", "kxed-plugins/seaorm"]
+
+[dependencies]
+blake3 = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-duration = { workspace = true, default-features = true }
+kxed-plugins = { workspace = true, optional = true }
+kxed-utils.workspace = true
+metrics = { workspace = true, default-features = true }
+parking_lot = { workspace = true, default-features = true }
+postcard.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugins = { workspace = true, features = ["seaorm-sqlite"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
+
+[[test]]
+name = "ledger_integration"
+path = "tests/integration/main.rs"
+required-features = ["storage-sql"]
+
+[[test]]
+name = "ledger_runtime_regression"
+path = "tests/runtime_regression.rs"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

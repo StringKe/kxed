@@ -1,14 +1,12 @@
-use super::doc::{doc_lines, split_doc};
+use crate::support::doc::{doc_lines, split_doc};
+use crate::support::ty::{last_unqualified_segment, single_type_arg};
 use super::range::{self, Range};
 use super::rules::kebab;
 use crate::support::{set_flag_once, set_once};
 use proc_macro2::Span;
 use syn::ext::IdentExt;
 use syn::punctuated::Punctuated;
-use syn::{
-    DeriveInput, Expr, Field, GenericArgument, Ident, Lit, LitChar, LitStr, PathArguments, Token,
-    Type, UnOp,
-};
+use syn::{DeriveInput, Expr, Field, Ident, Lit, LitChar, LitStr, Token, Type, UnOp};
 
 const COMMAND: &str = "command";
 const ARG: &str = "arg";
@@ -264,34 +262,21 @@ fn check_shape(shape: &Shape<'_>, attr: &ArgAttr, name: &str, span: Span) -> syn
 
 fn shape(ty: &Type) -> Shape<'_> {
     if let Type::Path(path) = ty {
-        if path.qself.is_none() {
-            if path.path.is_ident("bool") {
-                return Shape::Flag;
+        if path.qself.is_none() && path.path.is_ident("bool") {
+            return Shape::Flag;
+        }
+    }
+    if let Some(last) = last_unqualified_segment(ty) {
+        if let Some(inner) = single_type_arg(&last.arguments) {
+            if last.ident == "Option" {
+                return Shape::Optional(inner);
             }
-            if let Some(last) = path.path.segments.last() {
-                if let Some(inner) = single_type_argument(&last.arguments) {
-                    if last.ident == "Option" {
-                        return Shape::Optional(inner);
-                    }
-                    if last.ident == "Vec" {
-                        return Shape::Many(inner);
-                    }
-                }
+            if last.ident == "Vec" {
+                return Shape::Many(inner);
             }
         }
     }
     Shape::Single(ty)
-}
-
-fn single_type_argument(arguments: &PathArguments) -> Option<&Type> {
-    let PathArguments::AngleBracketed(angle) = arguments else {
-        return None;
-    };
-    let mut args = angle.args.iter();
-    match (args.next(), args.next()) {
-        (Some(GenericArgument::Type(ty)), None) => Some(ty),
-        _ => None,
-    }
 }
 
 /// 缺省值交给 clap 当作命令行文本，所以只收字面量：字符串去掉引号，数字取十进制文本。

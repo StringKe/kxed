@@ -5,11 +5,14 @@ use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::Router;
 use http_body_util::BodyExt;
-use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry, SharedGuardAccess};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
 use kxed_core::plugin::AppState;
-use kxed_core::testing::{PluginHarness, RunningPluginHarness, UNTESTED_DEADLINE};
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
-use kxed_plugins::rpc_mcp::McpPlugin;
+use kxed_plugins::rpc::mcp::McpPlugin;
 use kxed_plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed_plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Database, DatabaseConnection,
@@ -18,16 +21,35 @@ use serde_json::Value;
 use std::sync::Arc;
 use tower::ServiceExt;
 
-struct RoleAccess;
+struct RoleAuthorizer;
 
-impl GuardAccess for RoleAccess {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let roles: &[&str] = match identity.subject() {
-            "alice" => &["finance"],
-            "root" => &["finance", "admin"],
-            _ => &[],
-        };
-        Ok(Grants::new(roles.iter().copied(), std::iter::empty::<&str>()).unwrap())
+impl Authorizer for RoleAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let allowed = matches!(
+                (request.principal.id(), request.action.as_str()),
+                ("alice", "role:finance") | ("root", "role:finance" | "role:admin")
+            );
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["mcp-gov-role".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -58,12 +80,10 @@ pub(crate) async fn memory_db() -> DatabaseConnection {
 
 pub(crate) async fn boot(plugin: McpPlugin) -> (RunningPluginHarness, Router) {
     let db = memory_db().await;
-    let mut access = GuardAccessRegistry::new();
-    let guard = GuardName::new("user").unwrap();
-    assert!(access.register(guard, SharedGuardAccess::new(RoleAccess), UNTESTED_DEADLINE));
+    let authorizer: Arc<dyn Authorizer> = Arc::new(RoleAuthorizer);
 
     let running = PluginHarness::new()
-        .state(access)
+        .state(authorizer)
         .state(db)
         .state(RefundLedger::default())
         .plugin(plugin)

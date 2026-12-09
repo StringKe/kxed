@@ -1,7 +1,8 @@
 //! 集群一致键摘要的发布与比对。摘要不同的对端照常入网，只计数并写 warn：拒绝入网会让一次配置滚动把集群切成两半。
 
 use crate::fabric::handle::{FabricHandle, Inner, MembershipProjection};
-use crate::fabric::metrics::WarnWindow;
+use crate::fabric::metrics::WARN_INTERVAL;
+use kxed_utils::log_gate::WindowState;
 use parking_lot::Mutex;
 use std::sync::atomic::Ordering;
 use std::sync::OnceLock;
@@ -10,7 +11,7 @@ use std::time::Instant;
 #[derive(Default)]
 pub(in crate::fabric::handle) struct ClusterConsistent {
     digest: OnceLock<u64>,
-    warnings: Mutex<WarnWindow>,
+    warnings: Mutex<WindowState>,
 }
 
 impl FabricHandle {
@@ -50,7 +51,7 @@ pub(in crate::fabric::handle) fn compare(inner: &Inner, members: &MembershipProj
         .cluster_consistent
         .warnings
         .lock()
-        .permit(Instant::now(), false);
+        .admit(WARN_INTERVAL, Instant::now());
     if let Some(suppressed) = permit {
         mismatched.sort();
         tracing::warn!(

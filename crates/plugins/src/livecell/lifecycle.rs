@@ -34,12 +34,6 @@ impl Plugin for LivecellPlugin {
             all(feature = "livecell", feature = "security")
         ))]
         dependencies.after::<crate::security::SecurityPlugin>();
-        // navigate/remount 的目标路径要按 AuthorizationPlugin 的策略重新裁决，裁决入口必须在 Livecell start 之前进入 AppState。
-        #[cfg(any(
-            feature = "livecell-authz",
-            all(feature = "livecell", feature = "authz")
-        ))]
-        dependencies.after::<crate::authz::AuthorizationPlugin>();
         #[cfg(any(feature = "livecell-auth", all(feature = "livecell", feature = "auth")))]
         dependencies.after::<crate::auth::AuthPlugin>();
         // Panel 的 access 经 FlyAccounts 校验：账户先于 page 装好，shutdown 时 page 先 drop 再卸载账户。

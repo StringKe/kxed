@@ -1,7 +1,8 @@
 //! 一个请求 span 存活期间累积的摘要，span 关闭时变成一条 `InspectedRequest`。
 
 use super::{RESPONSE_TARGET, SQLX_QUERY_TARGET, STATEMENT_TARGET};
-use crate::inspect::shape::{statement_shape, Dialect};
+use crate::inspect::shape::statement_shape;
+use kxed_core::audit::SqlDialect;
 use crate::inspect::store::{InspectedLog, InspectedRequest, InspectedStatement};
 use std::fmt::{Debug, Write as _};
 use std::time::{Duration, SystemTime};
@@ -142,29 +143,19 @@ impl Visit for Response {
     fn record_debug(&mut self, _: &Field, _: &dyn Debug) {}
 }
 
+#[derive(Default)]
 struct Statement {
     sql: String,
-    dialect: Dialect,
+    dialect: Option<SqlDialect>,
     elapsed: Duration,
     failed: bool,
-}
-
-impl Default for Statement {
-    fn default() -> Self {
-        Self {
-            sql: String::new(),
-            dialect: Dialect::Unknown,
-            elapsed: Duration::ZERO,
-            failed: false,
-        }
-    }
 }
 
 impl Visit for Statement {
     fn record_str(&mut self, field: &Field, value: &str) {
         match field.name() {
             "sql" => value.clone_into(&mut self.sql),
-            "backend" => self.dialect = Dialect::of(value),
+            "backend" => self.dialect = SqlDialect::from_backend_name(value),
             _ => {}
         }
     }
@@ -199,7 +190,7 @@ impl Visit for Message {
             "message" => _ = write!(self.text, "{value:?}"),
             _ if self.fields.len() > MAX_LOG_BYTES => {}
             name @ ("summary" | "db.statement") if self.sql => {
-                let shape = statement_shape(&format!("{value:?}"), Dialect::Unknown);
+                let shape = statement_shape(&format!("{value:?}"), None);
                 _ = write!(self.fields, " {name}={shape}");
             }
             name => _ = write!(self.fields, " {name}={value:?}"),

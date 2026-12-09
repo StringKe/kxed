@@ -352,17 +352,32 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
     use crate::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Tenancy};
     use crate::seaorm::{MigrationLock, SeaOrmPlugin};
     use axum::Router;
+    use kxed_core::auth::{
+        Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, FilterPlan, FilterRequest,
+        PrincipalUid,
+    };
     use kxed_core::testing::PluginHarness;
-    use kxed_livecell::fly::account::{NewAccount, Operators, TenantRole, TenantRoles};
+    use kxed_livecell::fly::account::NewAccount;
     use kxed_livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
     use kxed_livecell::Viewer;
     use serde_json::json;
+    use std::sync::Arc;
     use tempfile::NamedTempFile;
 
-    struct AppRoles;
-    impl TenantRoles for AppRoles {
-        const ROLES: &'static [TenantRole] =
-            &[TenantRole::manager("admin"), TenantRole::new("member")];
+    struct AllowAllOps;
+    impl Authorizer for AllowAllOps {
+        fn inspect<'a>(
+            &'a self,
+            _request: &'a AuthzRequest,
+        ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+            Box::pin(async { Ok(AuthzDecision::allow(vec!["ops".to_owned()], 0)) })
+        }
+        fn plan_filter<'a>(
+            &'a self,
+            _request: &'a FilterRequest,
+        ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+            Box::pin(async { Ok(FilterPlan::AllowAll) })
+        }
     }
 
     async fn boot_app(tenancy: Tenancy) -> (kxed_core::testing::RunningPluginHarness, i64) {
@@ -371,9 +386,7 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
         let app_key = b64_key(if tenancy.is_single() { 81 } else { 82 });
         let fly = FlyAccountPlugin::seaorm("/account", "/admin")
             .unwrap()
-            .with_tenancy(tenancy)
-            .with_roles::<AppRoles>()
-            .with_operators(Operators::new(["operator"]));
+            .with_tenancy(tenancy);
         let running = PluginHarness::new()
             .config_override("app.slug", "users_single_test")
             .config_override("app.key", app_key.as_str())
@@ -408,11 +421,14 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
     // 1. Tenancy::Single：UsersResource 无 provision_tenant，TenantsResource 自动隐藏并拒绝。
     let (mut run_single, ops_single) = boot_app(Tenancy::Single).await;
     let accounts_single = run_single.state::<FlyAccounts>().unwrap();
-    let users_single = accounts_single.users_resource::<AppRoles>().unwrap();
-    let tenants_single = accounts_single.tenants_resource::<AppRoles>().unwrap();
+    let users_single = accounts_single.users_resource().unwrap();
+    let tenants_single = accounts_single.tenants_resource().unwrap();
+    let authorizer: Arc<dyn Authorizer> = Arc::new(AllowAllOps);
     let viewer_single = Viewer::authenticated(ops_single.to_string())
         .with_guard("user")
-        .with_tenant("default");
+        .with_tenant("default")
+        .with_principal(PrincipalUid::new("user", ops_single.to_string()).unwrap())
+        .with_authorizer(authorizer.clone());
     assert!(!users_single
         .authorize_action(&viewer_single, "provision_tenant", None)
         .await
@@ -433,10 +449,12 @@ async fn tenants_resource_is_multi_only_and_users_resource_has_no_provision_tena
     // 2. Tenancy::Multi：TenantsResource 正常允许列表与开通租户。
     let (mut run_multi, ops_multi) = boot_app(Tenancy::Multi).await;
     let accounts_multi = run_multi.state::<FlyAccounts>().unwrap();
-    let tenants_multi = accounts_multi.tenants_resource::<AppRoles>().unwrap();
+    let tenants_multi = accounts_multi.tenants_resource().unwrap();
     let viewer_multi = Viewer::authenticated(ops_multi.to_string())
         .with_guard("user")
-        .with_tenant("default");
+        .with_tenant("default")
+        .with_principal(PrincipalUid::new("user", ops_multi.to_string()).unwrap())
+        .with_authorizer(authorizer);
     let access_multi = tenants_multi.access(&viewer_multi, None).await.unwrap();
     assert!(access_multi.allows(ResourceOperation::List));
     assert!(access_multi.allows(ResourceOperation::Create));

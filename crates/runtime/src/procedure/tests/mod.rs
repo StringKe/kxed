@@ -14,19 +14,36 @@ mod stream_macro;
 mod streams;
 mod uploads;
 
-use crate::procedure::ProcedureBind;
-use kxed_core::access::{
-    AccessError, Decision, Grants, GuardAccess, GuardAccessRegistry, Policy, PolicyRegistry,
-    SharedGuardAccess,
+use crate::procedure::{BoundResourceAdapters, ProcedureBind};
+use kxed_core::auth::{
+    AccessResource, AttrValue, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture,
+    ColumnMapping, DenyReason, FilterPlan, FilterRequest,
 };
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr, GuardName, Identity, RequestContext};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Note {
     pub(super) id: u64,
     pub(super) owner: &'static str,
+}
+
+impl AccessResource for Note {
+    const ENTITY_TYPE: &'static str = "Note";
+
+    fn resource_id(&self) -> String {
+        self.id.to_string()
+    }
+
+    fn resource_attrs(&self) -> BTreeMap<String, AttrValue> {
+        BTreeMap::from([("owner".to_owned(), AttrValue::String(self.owner.to_owned()))])
+    }
+
+    fn column_mappings() -> Vec<ColumnMapping> {
+        Vec::new()
+    }
 }
 
 const NOTES: [Note; 2] = [
@@ -64,32 +81,54 @@ impl ProcedureBind for Found<NoteTable> {
     }
 }
 
-/// 作者可以 view 与 update；`staff` 角色可以 view 任何笔记但不能 update；`purge` 对任何人都是 `NotFound`。
-struct NotePolicy;
+/// 统一 `kxed_core::auth::Authorizer` 测试实现：
+/// - `ann`：允许 `note.write`、`view`、`update`
+/// - `sam`：允许 `role:staff`、`note.read`、`view`
+/// - `kim`：允许 `role:staff`、`role:editor`、`note.write`、`note.read`、`view`
+/// - `bob`：默认无权限（模拟非 owner）
+/// - `purge`：全员拒绝
+struct TestAuthorizer;
 
-impl Policy<Note> for NotePolicy {
-    async fn check(&self, who: &Identity, grants: &Grants, action: &str, note: &Note) -> Decision {
-        let owner = who.subject() == note.owner;
-        match action {
-            "view" if owner || grants.has_role("staff") => Decision::Allow,
-            "update" if owner => Decision::Allow,
-            "purge" => Decision::NotFound,
-            _ => Decision::Deny,
-        }
+impl Authorizer for TestAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        req: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let subject = req.principal.id();
+            let owner = req.resource_attrs.get("owner").and_then(|v| match v {
+                AttrValue::String(s) => Some(s.as_str()),
+                _ => None,
+            });
+            let is_owner = owner.is_some_and(|o| o == subject);
+            let is_staff = matches!(subject, "sam" | "kim");
+            let allowed = match req.action.as_str() {
+                "view" => is_owner || is_staff,
+                "update" => is_owner,
+                "purge" => false,
+                "role:staff" => is_staff,
+                "role:editor" => subject == "kim",
+                "note.write" => matches!(subject, "ann" | "kim"),
+                "note.read" => matches!(subject, "sam" | "kim"),
+                _ => false,
+            };
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["test-allow".to_owned()], 1))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    1,
+                ))
+            }
+        })
     }
-}
 
-struct Roles;
-
-impl GuardAccess for Roles {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let (roles, permissions): (&[&str], &[&str]) = match identity.subject() {
-            "ann" => (&[], &["note.write"]),
-            "sam" => (&["staff"], &["note.read"]),
-            "kim" => (&["staff", "editor"], &["note.write", "note.read"]),
-            _ => (&[], &[]),
-        };
-        Ok(Grants::new(roles.iter().copied(), permissions.iter().copied()).unwrap())
+    fn plan_filter<'a>(
+        &'a self,
+        _req: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::DenyAll) })
     }
 }
 
@@ -99,16 +138,11 @@ pub(super) fn guard() -> GuardName {
 
 pub(super) fn state() -> AppState {
     let state = AppState::default();
-    let mut policies = PolicyRegistry::new();
-    assert!(policies.register(NotePolicy));
-    state.insert("test", policies).unwrap();
-    let mut access = GuardAccessRegistry::new();
-    assert!(access.register(
-        guard(),
-        SharedGuardAccess::new(Roles),
-        kxed_core::testing::UNTESTED_DEADLINE
-    ));
-    state.insert("test", access).unwrap();
+    let authorizer: Arc<dyn Authorizer> = Arc::new(TestAuthorizer);
+    state.insert("test", authorizer).unwrap();
+    let mut adapters = BoundResourceAdapters::new();
+    adapters.register::<Note>();
+    state.insert("test", adapters).unwrap();
     state
 }
 

@@ -1,6 +1,6 @@
 //! 主流桌面/移动端、国产手机品牌、App WebView 与爬虫 Bot 识别契约测试。
 
-use kxed_plugins::device::{DeviceDetector, DeviceKind};
+use kxed_plugins::client_meta::{DeviceDetector, DeviceKind};
 
 #[test]
 fn detects_desktop_browsers_and_operating_systems() {

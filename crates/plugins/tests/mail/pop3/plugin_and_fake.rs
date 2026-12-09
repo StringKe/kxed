@@ -1,8 +1,8 @@
 use crate::mock_server::{MockMessage, MockPop3Config, MockPop3Server, MockTlsMode};
 use kxed_core::testing::PluginHarness;
 use kxed_core::AppCtx;
-use kxed_plugins::mail::pop3::{AppCtxPop3, Pop3Fake, Pop3Plugin};
-use kxed_plugins::mail::MailError;
+use kxed_plugins::mail::pop3::Pop3Fake;
+use kxed_plugins::mail::{AppCtxMail, MailError, MailPlugin};
 use metrics_exporter_prometheus::PrometheusBuilder;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
@@ -19,7 +19,7 @@ async fn pop3_plugin_provides_app_ctx_pop3_and_inherits_deadline() {
     );
 
     let mut running = PluginHarness::new()
-        .plugin(Pop3Plugin::fake(fake.clone()))
+        .plugin(MailPlugin::new().with_pop3_fake(fake.clone()))
         .boot()
         .await
         .unwrap();
@@ -57,12 +57,12 @@ async fn pop3_plugin_verify_on_startup_probes_real_loopback_server() {
     .await;
 
     let mut running = PluginHarness::new()
-        .config_override("mail_pop3.host", "127.0.0.1")
-        .config_override("mail_pop3.port", server.port)
-        .config_override("mail_pop3.tls_mode", "none")
-        .config_override("mail_pop3.username", "svc")
-        .config_override("mail_pop3.password", "pw")
-        .plugin(Pop3Plugin::new().with_verify_on_startup(true))
+        .config_override("mail.pop3.host", "127.0.0.1")
+        .config_override("mail.pop3.port", server.port)
+        .config_override("mail.pop3.tls_mode", "none")
+        .config_override("mail.pop3.username", "svc")
+        .config_override("mail.pop3.password", "pw")
+        .plugin(MailPlugin::new().with_pop3_verify_on_startup(true))
         .boot()
         .await
         .unwrap();
@@ -91,7 +91,7 @@ fn pop3_prometheus_metrics_record_ops_outcomes_and_message_bytes() {
                 reason: "-ERR denied".to_owned(),
             });
             let mut running = PluginHarness::new()
-                .plugin(Pop3Plugin::fake(fake))
+                .plugin(MailPlugin::new().with_pop3_fake(fake))
                 .boot()
                 .await
                 .unwrap();

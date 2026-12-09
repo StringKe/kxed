@@ -1,5 +1,5 @@
 use super::{AppErr, Failure};
-use crate::handler::log_gate::LogGate;
+use kxed_utils::log_gate::KeyedLogWindow;
 use crate::{CallFailure, FailureClass};
 use axum::http::StatusCode;
 use std::sync::LazyLock;
@@ -55,7 +55,7 @@ impl SideEffectFailure {
     }
 }
 
-static DISCARDED: LazyLock<LogGate<u16>> = LazyLock::new(LogGate::new);
+static DISCARDED: LazyLock<KeyedLogWindow<u16>> = LazyLock::new(KeyedLogWindow::default_window);
 
 impl From<SideEffectFailure> for AppErr {
     fn from(failure: SideEffectFailure) -> Self {

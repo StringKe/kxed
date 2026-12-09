@@ -17,6 +17,8 @@ pub enum CacheError {
     NotACounter,
     /// [`Cache::block`](crate::cache::Cache::block) 在 `wait` 内一直没取到锁：命令确定没有写入，锁仍在别人手里。
     LockTimeout,
+    /// 调用方传入了非法参数（例如空冷却键或零时长冷却窗口）。
+    InvalidArgument,
 }
 
 impl fmt::Display for CacheError {
@@ -28,6 +30,7 @@ impl fmt::Display for CacheError {
             Self::KeyTooLarge => "cache key exceeds the size limit",
             Self::NotACounter => "cache key does not hold a counter or the counter would overflow",
             Self::LockTimeout => "cache lock is still held by another owner after the wait",
+            Self::InvalidArgument => "cache operation received an invalid argument",
         })
     }
 }
@@ -44,6 +47,7 @@ impl CallFailure for CacheError {
             Self::KeyTooLarge => "cache_key_too_large",
             Self::NotACounter => "cache_type_mismatch",
             Self::LockTimeout => "cache_lock_timeout",
+            Self::InvalidArgument => "cache_invalid_argument",
         }
     }
 
@@ -51,7 +55,10 @@ impl CallFailure for CacheError {
         match self {
             Self::Unavailable | Self::LockTimeout => FailureClass::NotExecuted,
             Self::Indeterminate => FailureClass::Indeterminate,
-            Self::ValueTooLarge | Self::KeyTooLarge | Self::NotACounter => FailureClass::Settled,
+            Self::ValueTooLarge
+            | Self::KeyTooLarge
+            | Self::NotACounter
+            | Self::InvalidArgument => FailureClass::Settled,
         }
     }
 }
@@ -60,7 +67,7 @@ impl From<CacheError> for AppErr {
     fn from(error: CacheError) -> Self {
         let status = match error {
             CacheError::ValueTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            CacheError::KeyTooLarge => StatusCode::BAD_REQUEST,
+            CacheError::KeyTooLarge | CacheError::InvalidArgument => StatusCode::BAD_REQUEST,
             CacheError::NotACounter => StatusCode::CONFLICT,
             CacheError::Unavailable | CacheError::LockTimeout => StatusCode::SERVICE_UNAVAILABLE,
             CacheError::Indeterminate => StatusCode::GATEWAY_TIMEOUT,

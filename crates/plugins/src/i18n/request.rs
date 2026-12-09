@@ -6,7 +6,8 @@ use axum::http::request::Parts;
 use axum::http::uri::Scheme;
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::{IntoResponseParts, ResponseParts};
-use kxed_core::{AppCtx, AppErr, RequestScheme, SitePolicy};
+use kxed_core::{AppCtx, AppErr, RequestScheme};
+use kxed_web_site::SitePolicy;
 use kxed_i18n::{
     cookie_locale_named, locale_set_cookie_named, negotiate, Catalog, Language, Locale,
     LocaleInputs, MessageArg, PageLanguage, TextDirection,

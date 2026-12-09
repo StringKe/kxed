@@ -1,8 +1,8 @@
 use super::write_timeout::record_write_timeout;
 use crate::connection::{create_connection, ConnCtx, ConnectionWire};
-use crate::log_window::LogWindow;
+use kxed_utils::log_gate::LogWindow;
 use crate::outbound::ClientFrameReceiver;
-use crate::runtime::{ConnectionAdmission, Runtime};
+use crate::server::{ConnectionAdmission, Runtime};
 use crate::AppErr;
 use axum::http::StatusCode;
 use kxed_core::RequestContext;

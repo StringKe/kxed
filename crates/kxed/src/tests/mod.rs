@@ -3,7 +3,7 @@ use super::*;
 use ::tokio;
 
 use crate::connection::{create_connection, ConnInner, ConnectionWire};
-use crate::events::{
+use crate::topic::{
     broadcast_with_runtime, event_frame, event_json_bytes, event_websocket_text, fanout_local,
     websocket_event_frame, UTF8_PROBE_CODEC, UTF8_PROBE_VALIDATIONS,
 };
@@ -16,8 +16,8 @@ use crate::plugin::{Plugin, PluginError, PluginManager};
 use crate::protocol::http::serve as http_serve;
 use crate::protocol::Router;
 use crate::protocol::{mount_ws_routes, new_connection, new_ws_connection, track_http_requests};
-use crate::runtime::RuntimeConfig;
-use crate::runtime::{
+use crate::server::RuntimeConfig;
+use crate::server::{
     boot_runtime, boot_runtime_with, ConnectionProtocol, ConnectionReject, FabricKernel,
     FabricState, HttpTimeouts, Runtime, RuntimeOwner, RuntimeTask, TrackedChildTask,
     TransportLimits, APP_SLOT, HTTP_OPERATIONS_CAPACITY,
@@ -46,6 +46,7 @@ mod config;
 mod connections;
 mod deploy_window;
 mod dispatch;
+mod durable_event;
 mod events;
 mod fanout_budget;
 mod http;

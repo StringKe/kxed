@@ -116,7 +116,7 @@ async fn auth_plugin_without_accounts_hides_builtin_login_procedures_even_with_a
     #[cfg(feature = "openapi")]
     let builder = builder.plugin(kxed::plugins::openapi::OpenApiPlugin::new());
     #[cfg(feature = "rpc-mcp")]
-    let builder = builder.plugin(kxed::plugins::rpc_mcp::McpPlugin::new());
+    let builder = builder.plugin(kxed::plugins::rpc::mcp::McpPlugin::new());
 
     let app = TestApp::start(builder).await.expect("start");
     let user = app.acting_as(AuthPrincipal::new("42")).await;

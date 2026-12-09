@@ -22,7 +22,6 @@ mod streams;
 #[cfg(test)]
 mod tests;
 mod viewer;
-mod viewer_grants;
 pub use boxed::ComponentBox;
 pub use chrome::PageChrome;
 pub use component::LiveComponent;
@@ -37,7 +36,6 @@ pub use query::QueryCtx;
 pub(crate) use streams::StreamSource;
 pub use streams::{LiveStream, StreamItem, StreamSpec};
 pub use viewer::{Viewer, ViewerProfile, ViewerTenant};
-pub use viewer_grants::{matches_viewer_permission, ViewerGrants};
 
 pub type ComponentFuture<'a, T = LiveResult> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 

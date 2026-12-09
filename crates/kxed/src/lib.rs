@@ -9,16 +9,18 @@ mod assembly;
 mod connection;
 mod context;
 mod ctx;
-mod events;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
 #[cfg(feature = "grpc")]
 #[cfg_attr(docsrs, doc(cfg(feature = "grpc")))]
-pub mod grpc;
+pub mod grpc {
+    //! tonic service 的接入：`GrpcRoutes` 挂进应用路由表，`ctx` 取 `AppCtx`，`status` 把 `AppErr` 与能力错误转成 `tonic::Status`。
+    //! 底层实现与 `kxed-plugins::rpc::grpc` 统一共用。
+    pub use kxed_plugins::rpc::grpc::{ctx, grpc_code_of, status, GrpcRoutes};
+}
 mod jobs;
 pub mod limits;
-mod log_window;
 pub mod logging;
 mod mailbox;
 pub mod maintenance;
@@ -28,14 +30,13 @@ pub mod plugins;
 mod position;
 pub mod prelude;
 mod protocol;
-mod runtime;
+mod server;
 mod serialization;
-mod sync;
+pub(crate) use kxed_core::sync;
 mod telemetry;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
-mod throttle;
 mod topic;
 
 #[cfg(test)]
@@ -68,7 +69,7 @@ pub use app::builder::App;
     feature = "seaorm-sqlite"
 )))]
 pub use kxed_core::audit;
-pub use kxed_core::{access, crypto, report, AppCtx, CallFailure};
+pub use kxed_core::{auth, crypto, report, AppCtx, CallFailure};
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",
@@ -132,12 +133,14 @@ pub mod http {
     pub use axum::http::StatusCode;
     pub use axum::routing::MethodFilter;
     pub use kxed_core::{
-        accepts_html, accepts_markdown, escape_json_ld_raw, local_return_path, serialize_json_ld,
-        source_prefix, ArticleJsonLd, Collection, Cursor, HeadAlternate, HeadPreload,
-        HttpDrainSignal, OpenGraph, PageHead, PageLinks, PageMeta, RequestContext, RequestOrigin,
-        SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy,
-        SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy, SoftwareJsonLd,
-        TwitterCard, MAX_RETURN_PATH_BYTES,
+        accepts_html, accepts_markdown, local_return_path, source_prefix, Collection, Cursor,
+        HttpDrainSignal, PageLinks, PageMeta, RequestContext, RequestOrigin, MAX_RETURN_PATH_BYTES,
+    };
+    pub use kxed_web_site::{
+        escape_json_ld_raw, serialize_json_ld, AppCtxSite, ArticleJsonLd, HeadAlternate,
+        HeadPreload, OpenGraph, PageHead, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,
+        SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
+        SiteTemplatePolicy, SoftwareJsonLd, TwitterCard,
     };
 
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
@@ -147,9 +150,10 @@ pub mod http {
         pub use axum::extract::multipart::MultipartError;
         pub use kxed_core::{validation_error, FieldViolation, Valid, ValidationRejection};
         pub use kxed_core::{
-            Accepts, ClientIp, CursorQuery, Form, HostCaptures, IdempotencyKeyHeader, Json,
-            PageQuery, Path, PeerAddr, Query, RawRequestUri, RequestOrigin, RequestScheme,
+            Accepts, ClientIp, CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path,
+            PeerAddr, Query, RawRequestUri, RequestOrigin, RequestScheme,
         };
+        pub use kxed_web_site::HostCaptures;
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use kxed_core::{FilePart, FileRule, FormPart, Multipart};
@@ -218,8 +222,7 @@ pub mod presence {
 
 /// Event 能力：发布只有 `ctx.emit(event).await` 一个入口，这里是它的 future 与错误。
 pub mod event {
-    pub use crate::assembly::{Emit, EmitError};
-    pub use crate::ctx::AppCtxEvent;
+    pub use kxed_runtime::event::{AppCtxEvent, Emit, EmitError};
     pub use kxed_runtime::event::Event;
 }
 

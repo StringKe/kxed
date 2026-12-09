@@ -1,4 +1,5 @@
 use super::config_validate::{validate_guard_paths, validate_paths};
+use crate::auth::sync::AuthSyncConfig;
 use crate::auth::{JwtConfig, JwtKeyConfig, StatefulAuthConfig};
 use kxed_core::{ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
@@ -50,6 +51,19 @@ pub struct AuthConfig {
     pub stateful: StatefulAuthConfig,
     #[serde(default)]
     pub guards: BTreeMap<GuardName, AuthGuardConfig>,
+    /// Cedar 策略目录（可选，配置后启动期自动加载并执行 `ValidationMode::Strict` 校验）。
+    #[serde(default)]
+    pub policies_dir: Option<String>,
+    /// 是否默认 100% 全量记录授权决策审计（默认 `true`）。
+    #[serde(default = "default_audit_decisions")]
+    pub audit_decisions: bool,
+    /// 可选多实例 / Mesh 同步子配置（`[auth.sync]`）。
+    #[serde(default)]
+    pub sync: AuthSyncConfig,
+}
+
+fn default_audit_decisions() -> bool {
+    true
 }
 
 /// 路径前缀与主守卫映射规则，按最长前缀优先匹配；未命中前缀的路径落入 `default_guard`。
@@ -180,6 +194,13 @@ impl ConfigSection for AuthConfig {
                 "revoked_retention": "7d"
             },
             "guards": {},
+            "policies_dir": null,
+            "audit_decisions": true,
+            "sync": {
+                "mode": "standalone",
+                "hub_peer": null,
+                "reconcile_interval_secs": 30
+            },
             "password": {
                 "max_concurrency": 4,
                 "max_password_bytes": 1_024,

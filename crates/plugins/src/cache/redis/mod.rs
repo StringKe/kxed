@@ -64,7 +64,7 @@ fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-use crate::time::now_unix_ms_u64 as now_ms;
+use kxed_utils::time::now_unix_ms_u64 as now_ms;
 
 fn px(milliseconds: u64) -> i64 {
     i64::try_from(milliseconds.max(1)).unwrap_or(i64::MAX)

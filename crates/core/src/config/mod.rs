@@ -5,7 +5,6 @@ mod error;
 mod layer;
 mod loader;
 mod repository;
-mod secret;
 mod secret_files;
 mod selector;
 mod source;
@@ -27,7 +26,7 @@ pub use credentials::{CredentialsFile, MAX_CREDENTIALS_BYTES};
 pub use error::{config_schema_error, ConfigError};
 pub use loader::ConfigLoader;
 pub use repository::{ConfigRepository, ConfigSection};
-pub use secret::{ExposeSecret, Secret, SecretString};
+pub use secrecy::{ExposeSecret, SecretBox as Secret, SecretString};
 pub use selector::ConfigLayout;
 pub use sources::{ConfigSources, EnvironmentOrigin};
 

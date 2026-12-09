@@ -273,27 +273,27 @@ mod redis {
             .unwrap();
         let pool = running.require_state::<RedisPool>().unwrap();
         for script in [&REMOVE_IF_EQUAL, &UNLOCK, &RENEW] {
-            let sha1: String = pool.script_load(script.lua).await.unwrap();
-            assert_eq!(sha1, script.sha1);
+            let sha1: String = pool.script_load(script.source()).await.unwrap();
+            assert_eq!(sha1, script.sha1());
         }
         let cache = running.require_state::<crate::cache::Cache>().unwrap();
         let lock = cache.try_lock("job", kxed_core::testing::UNTESTED_LEASE);
         assert!(lock.await.unwrap().expect("free").release().await.unwrap());
-        let uncached = Script {
-            lua: UNLOCK.lua,
-            sha1: "0000000000000000000000000000000000000000",
-        };
+        let uncached = Script::new(
+            UNLOCK.source(),
+            "0000000000000000000000000000000000000000",
+        );
         let exists: Vec<i64> = pool
             .custom(
                 crate::redis::fred::cmd!("SCRIPT"),
-                vec!["EXISTS", uncached.sha1],
+                vec!["EXISTS", uncached.sha1()],
             )
             .await
             .unwrap();
         assert_eq!(exists, [0]);
         let key = format!("lib-scripts-{}:noscript", std::process::id());
         let _: () = pool.set(&key, "token", None, None, false).await.unwrap();
-        let deleted = uncached.delete_if_equal(&pool, key.clone(), "token").await;
+        let deleted = uncached.delete_if_equal(&*pool, key.clone(), "token").await;
         assert!(
             deleted.unwrap(),
             "NOSCRIPT fell back to EVAL and deleted the key"

@@ -1,9 +1,7 @@
 //! `task` 与 `resident` 位置的 procedure 跑在多个进程上：Task 存储与集群在进程间共享，执行进程崩溃后由别的进程接管。
 //! 认证走标准 `AuthPlugin`（HS256 JWT + `GuardAccess`），procedure 直接挂出 REST 路由与 `/_rpc`，不写裸路由外壳。
 
-use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::config::SecretString;
-use kxed::identity::Identity;
 use kxed::plugins::auth::install_crypto_provider;
 use kxed::plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed::plugins::auth::{AuthConfig, AuthPlugin};
@@ -34,15 +32,7 @@ fn app(mut loader: ConfigLoader) -> kxed::Result<App> {
     }
     Ok(App::new()
         .config(loader)
-        .plugin(AuthPlugin::new().with_access(Everyone)))
-}
-
-struct Everyone;
-
-impl GuardAccess for Everyone {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::permissions_only(["jobs.run"])?)
-    }
+        .plugin(AuthPlugin::new()))
 }
 
 /// 用 `auth.jwt.secret` 签发本机演示用的 10 分钟 Bearer JWT。

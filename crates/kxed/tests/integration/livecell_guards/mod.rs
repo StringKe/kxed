@@ -2,9 +2,6 @@ mod cross_site;
 mod required_paths;
 mod support;
 
-#[cfg(feature = "authz")]
-mod authz_events;
-
 use axum::{routing::get, Router};
 use kxed::audit::Actor;
 use kxed::plugins::auth::{

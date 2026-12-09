@@ -13,9 +13,8 @@ use axum::http::header::SET_COOKIE;
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::PublicHttpGraphs;
-use kxed_core::{
-    is_safe, AppErr, SiteCsrfPolicy, SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy,
-};
+use kxed_core::{is_safe, AppErr};
+use kxed_web_site::{SiteCsrfPolicy, SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy};
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::future::poll_fn;

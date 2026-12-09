@@ -1,7 +1,9 @@
 use futures_util::{SinkExt, StreamExt};
-use kxed::access::{AccessError, Decision, Grants, GuardAccess, Policy};
 use kxed::app::Running;
-use kxed::identity::Identity;
+use kxed::auth::{
+    AccessResource, ActionMeta, ActionSet, AttrValue, Authorizer, AuthzDecision, AuthzError,
+    AuthzRequest, BoxFuture, DenyReason, FilterPlan, FilterRequest,
+};
 use kxed::net::Ws;
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions,
@@ -9,6 +11,7 @@ use kxed::plugins::auth::{
 };
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio_tungstenite::tungstenite::Message;
 
@@ -20,35 +23,124 @@ impl AuthSessionValidator for Active {
     }
 }
 
-/// `7` 有 `posts.*`，`9` 是 super-admin 且无具体权限，其余账户无角色与权限。
-struct Staff;
-
-impl GuardAccess for Staff {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        match identity.subject() {
-            "7" => Ok(Grants::permissions_only(["posts.*"])?),
-            "9" => Ok(Grants::roles_only(["super-admin"])?),
-            _ => Ok(Grants::default()),
-        }
-    }
-}
-
 pub(super) struct Post {
+    id: u32,
     author: &'static str,
     hidden: bool,
 }
 
-/// 未登记 Policy 的资源类型。
-struct Draft;
+impl AccessResource for Post {
+    const ENTITY_TYPE: &'static str = "Post";
+
+    fn resource_id(&self) -> String {
+        self.id.to_string()
+    }
+
+    fn resource_attrs(&self) -> BTreeMap<String, AttrValue> {
+        let mut attrs = BTreeMap::new();
+        attrs.insert("author".to_owned(), AttrValue::String(self.author.to_owned()));
+        attrs.insert("hidden".to_owned(), AttrValue::Bool(self.hidden));
+        attrs
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PostAction {
+    View,
+    Update,
+    Export,
+}
+
+impl PostAction {
+    pub(super) fn parse(action: &str) -> Result<Self, AppErr> {
+        match action {
+            "view" => Ok(Self::View),
+            "update" => Ok(Self::Update),
+            "export" => Ok(Self::Export),
+            _ => Err(AppErr::bad_request("unknown action")),
+        }
+    }
+}
+
+impl ActionSet for PostAction {
+    const NAMESPACE: &'static str = "Post";
+    const RESOURCE_TYPE: Option<&'static str> = Some("Post");
+
+    fn action_meta(self) -> ActionMeta {
+        match self {
+            Self::View => ActionMeta {
+                id: "posts.view",
+                namespace: Self::NAMESPACE,
+                name: "View",
+                resource_type: Self::RESOURCE_TYPE,
+                read: true,
+                write: false,
+                sensitive: false,
+            },
+            Self::Update => ActionMeta {
+                id: "posts.update",
+                namespace: Self::NAMESPACE,
+                name: "Update",
+                resource_type: Self::RESOURCE_TYPE,
+                read: false,
+                write: true,
+                sensitive: false,
+            },
+            Self::Export => ActionMeta {
+                id: "posts.export",
+                namespace: Self::NAMESPACE,
+                name: "Export",
+                resource_type: Self::RESOURCE_TYPE,
+                read: true,
+                write: false,
+                sensitive: true,
+            },
+        }
+    }
+
+    fn all_actions() -> &'static [ActionMeta] {
+        &[
+            ActionMeta {
+                id: "posts.view",
+                namespace: Self::NAMESPACE,
+                name: "View",
+                resource_type: Self::RESOURCE_TYPE,
+                read: true,
+                write: false,
+                sensitive: false,
+            },
+            ActionMeta {
+                id: "posts.update",
+                namespace: Self::NAMESPACE,
+                name: "Update",
+                resource_type: Self::RESOURCE_TYPE,
+                read: false,
+                write: true,
+                sensitive: false,
+            },
+            ActionMeta {
+                id: "posts.export",
+                namespace: Self::NAMESPACE,
+                name: "Export",
+                resource_type: Self::RESOURCE_TYPE,
+                read: true,
+                write: false,
+                sensitive: true,
+            },
+        ]
+    }
+}
 
 /// 文章 1 属于 `7`，文章 2 属于 `7` 但对外隐藏，其余文章不存在。
 fn find_post(id: u32) -> Result<Post, AppErr> {
     match id {
         1 => Ok(Post {
+            id: 1,
             author: "7",
             hidden: false,
         }),
         2 => Ok(Post {
+            id: 2,
             author: "7",
             hidden: true,
         }),
@@ -56,44 +148,91 @@ fn find_post(id: u32) -> Result<Post, AppErr> {
     }
 }
 
-pub(super) struct PostPolicy;
+/// `7` 有 `posts.*`，`9` 是 super-admin（无受限 token 时全局放行），其余账户无权限。
+pub(super) struct PostAuthorizer;
 
-impl Policy<Post> for PostPolicy {
-    async fn check(&self, who: &Identity, grants: &Grants, action: &str, post: &Post) -> Decision {
-        match action {
-            "view" if post.hidden => Decision::NotFound,
-            "view" => Decision::Allow,
-            "update" => {
-                (grants.has_permission("posts.update") && post.author == who.subject()).into()
+impl Authorizer for PostAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let subject = request.principal.id();
+            let unrestricted = !request.context.is_restricted_token
+                || request.context.token_abilities.contains("*");
+            if subject == "9" && unrestricted {
+                return Ok(AuthzDecision::allow(vec!["super-admin".to_owned()], 0));
             }
-            "export" => Decision::Unavailable,
-            _ => Decision::Deny,
-        }
+            let hidden = matches!(
+                request.resource_attrs.get("hidden"),
+                Some(AttrValue::Bool(true))
+            );
+            let author = request.resource_attrs.get("author").and_then(|v| match v {
+                AttrValue::String(s) => Some(s.as_str()),
+                _ => None,
+            });
+            match request.action.as_str() {
+                "posts.view" if hidden => Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                )),
+                "posts.view" => Ok(AuthzDecision::allow(vec!["posts-view".to_owned()], 0)),
+                "posts.update" => {
+                    let scope_ok = unrestricted
+                        || request.context.token_abilities.contains("posts.update");
+                    if subject == "7" && author == Some("7") && scope_ok {
+                        Ok(AuthzDecision::allow(vec!["posts-update".to_owned()], 0))
+                    } else {
+                        Ok(AuthzDecision::deny(
+                            Vec::new(),
+                            DenyReason::NoMatchingPermit,
+                            0,
+                        ))
+                    }
+                }
+                "posts.export" => Err(AuthzError::Unavailable("export engine unavailable".into())),
+                _ => Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                )),
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
 async fn act(ctx: AppCtx, Path((id, action)): Path<(u32, String)>) -> Result<&'static str, AppErr> {
     let post = find_post(id)?;
-    ctx.authorize(&action, &post).await?;
+    let action = PostAction::parse(&action)?;
+    ctx.auth().authorize(action, &post).await?;
     Ok("done")
 }
 
 async fn can(ctx: AppCtx, Path((id, action)): Path<(u32, String)>) -> Result<String, AppErr> {
     let post = find_post(id)?;
-    Ok(ctx.can(&action, &post).await?.to_string())
-}
-
-async fn draft(ctx: AppCtx) -> Result<&'static str, AppErr> {
-    ctx.authorize("view", &Draft).await?;
-    Ok("done")
+    let action = PostAction::parse(&action)?;
+    let allowed = match ctx.auth().inspect(action, &post).await {
+        Ok(decision) => decision.is_allowed(),
+        Err(err) if err.status() == StatusCode::UNAUTHORIZED => false,
+        Err(err) => return Err(err),
+    };
+    Ok(allowed.to_string())
 }
 
 /// 每收一帧对文章 1 判定一次 `update`：放行回 `ok`，拒绝回状态码。
 async fn editor(mut socket: Ws) -> Result<(), AppErr> {
     while socket.recv().await?.is_some() {
         let post = find_post(1)?;
-        let reply = match socket.authorize("update", &post).await {
-            Ok(()) => "ok".to_owned(),
+        let reply = match socket.ctx().auth().authorize(PostAction::Update, &post).await {
+            Ok(_) => "ok".to_owned(),
             Err(error) => error.status().as_u16().to_string(),
         };
         socket.send_text_wait(reply).await?;
@@ -104,7 +243,7 @@ async fn editor(mut socket: Ws) -> Result<(), AppErr> {
 pub(super) fn app() -> App {
     let auth = AuthPlugin::new()
         .with_store(MemoryAuthStore::new(16).unwrap(), Active)
-        .with_access(Staff);
+        .with_authorizer(Arc::new(PostAuthorizer));
     // 全站认证层放行匿名请求，使 401 来自 `authorize` 本身。
     let config = crate::ephemeral::config()
         .with_override("auth.default_policy", kxed::serde_json::json!("anonymous"))
@@ -112,13 +251,10 @@ pub(super) fn app() -> App {
     App::new()
         .config(config)
         .plugin(auth)
-        .policy::<Post>(PostPolicy)
-        .gate_before(|_, grants| grants.has_role("super-admin").then_some(Decision::Allow))
         .routes(|router| {
             router
                 .get("/posts/{id}/{action}", act)
                 .get("/can/{id}/{action}", can)
-                .get("/draft", draft)
                 .ws("/editor", editor);
         })
 }

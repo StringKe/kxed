@@ -1,30 +1,20 @@
-//! 运维范围：调用者当前租户是 `Operators::tenant` 且角色属于 `Operators::roles`，内置运维页的 procedure 与页面放行统一在此判定。
+//! 运维范围：内置运维页的 procedure 统一交由 `core::auth::Authorizer` 按 `Ops::Action::"ManageOps"` 判定。
 
-use crate::livecell::ctx::AppCtxLivecell;
+use kxed_core::auth::AuthzRequest;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 
-/// 匿名或没有身份的调用返回 `false`，其余存储与账户故障照常冒泡。
+pub const DEFAULT_OPS_PROCEDURE_ACTION: &str = "Ops::Action::\"ManageOps\"";
+
+/// 匿名或无权返回 `false`，授权引擎未注册或存储故障照常冒泡。
 pub(crate) async fn allows(ctx: &AppCtx) -> Result<bool, AppErr> {
-    let viewer = match ctx.viewer() {
-        Ok(viewer) => viewer,
-        Err(error) if error.status() == StatusCode::UNAUTHORIZED => return Ok(false),
-        Err(error) => return Err(error),
-    };
-    let accounts = ctx.fly_accounts()?;
-    let Some(operators) = accounts.operators() else {
-        return Err(AppErr::internal("the operations tenant is not registered"));
-    };
-    if viewer.subject().is_none() || viewer.tenant() != Some(operators.tenant.as_str()) {
+    let Some(principal) = ctx.auth().principal() else {
         return Ok(false);
-    }
-    let role = accounts
-        .member_role_of(&viewer)
-        .await
-        .map_err(|error| AppErr::internal(error.to_string()))?;
-    Ok(role
-        .as_deref()
-        .is_some_and(|role| operators.roles.iter().any(|allowed| allowed == role)))
+    };
+    let req = AuthzRequest::new(principal, DEFAULT_OPS_PROCEDURE_ACTION)
+        .with_context(ctx.auth().auth_context());
+    let decision = ctx.auth().inspect_request(&req).await?;
+    Ok(decision.is_allowed())
 }
 
 pub(crate) async fn require_operator(ctx: &AppCtx) -> Result<(), AppErr> {

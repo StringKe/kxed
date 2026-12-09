@@ -21,6 +21,7 @@ flate2 = "1"
 getrandom = "0.4.3"
 hmac = "0.13.0"
 ipnet = { workspace = true, default-features = true }
+kxed-utils = { workspace = true }
 libc = { workspace = true, default-features = true }
 percent-encoding = { workspace = true, default-features = true }
 pulldown-cmark.workspace = true

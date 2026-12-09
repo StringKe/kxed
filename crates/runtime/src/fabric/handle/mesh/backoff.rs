@@ -1,6 +1,7 @@
 use super::MESH_TICK;
 use crate::fabric::membership::LivePeer;
-use crate::fabric::metrics::WarnWindow;
+use crate::fabric::metrics::WARN_INTERVAL;
+use kxed_utils::log_gate::WindowState;
 use crate::fabric::session::hello_version_mismatch;
 use crate::fabric::types::{NodeId, ProcessCapabilities};
 use parking_lot::Mutex;
@@ -36,7 +37,7 @@ struct PeerDial {
     failures: u32,
     retry_at: Instant,
     cause: Option<WarnCause>,
-    warnings: WarnWindow,
+    warnings: WindowState,
 }
 
 impl PeerDial {
@@ -47,7 +48,7 @@ impl PeerDial {
             failures: 0,
             retry_at: now,
             cause: None,
-            warnings: WarnWindow::default(),
+            warnings: WindowState::default(),
         }
     }
 
@@ -93,7 +94,7 @@ impl DialBackoff {
         state.retry_at = now + retry_delay(state.failures);
         let changed = state.cause != cause;
         state.cause = cause;
-        cause.and_then(|_| state.warnings.permit(now, changed))
+        cause.and_then(|_| state.warnings.admit_forced(WARN_INTERVAL, now, changed))
     }
 
     /// 接纳被拒只说明某一侧的成员视图还没收敛，下一个 tick 就可能成立：重拨间隔封顶 `ADMISSION_RETRY`，不按连续失败翻倍，否则 gossip 收敛后 session 还要多等数百毫秒。
@@ -131,8 +132,8 @@ pub(in crate::fabric::handle) fn retry_delay(failures: u32) -> Duration {
 /// 入站握手失败时尚无可信对端身份（源端口每次变化），按原因全进程共用 30 秒限频窗口，即使对端高频重拨也只产生有界 warn。
 #[derive(Default)]
 pub(in crate::fabric::handle) struct InboundWarnings {
-    auth: Mutex<WarnWindow>,
-    version: Mutex<WarnWindow>,
+    auth: Mutex<WindowState>,
+    version: Mutex<WindowState>,
 }
 
 impl InboundWarnings {
@@ -141,6 +142,6 @@ impl InboundWarnings {
             WarnCause::Auth => &self.auth,
             WarnCause::Version => &self.version,
         };
-        window.lock().permit(now, false)
+        window.lock().admit(WARN_INTERVAL, now)
     }
 }

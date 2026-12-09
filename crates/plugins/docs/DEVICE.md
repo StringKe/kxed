@@ -6,18 +6,18 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `device` 特性（需要后台定时拉取外部规则快照时改开 `device-update`，自动包含 `http-client`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `client-meta-device`（或聚合特性 `client-meta`；需要后台定时拉取外部规则快照时加开 `client-meta-update`，自动包含 `http-client`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["device"] }
+kxed = { version = "0.0.19-alpha", features = ["client-meta-device"] }
 ```
 
-注册 `DevicePlugin::new()` 后，可直接在原生路由 handler 中提取 `DeviceInfo` / `ClientHints`，或在 Procedure 中调用 `ctx.detect_headers(&headers)` / `ctx.detect_user_agent(ua)`：
+注册 `ClientMetaPlugin::new()` 后，可直接在原生路由 handler 中提取 `DeviceInfo` / `ClientHints`，或在 Procedure 中调用 `ctx.detect_headers(&headers)` / `ctx.detect_user_agent(ua)`：
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::plugins::device::{ClientHints, DeviceInfo, DevicePlugin};
+use kxed::plugins::client_meta::{ClientHints, ClientMetaPlugin, DeviceInfo};
 use kxed::prelude::*;
 
 async fn device_profile(info: DeviceInfo, hints: ClientHints) -> String {
@@ -39,7 +39,7 @@ pub async fn parse_ua(ctx: &AppCtx, ua: String) -> Result<DeviceInfo, AppErr> {
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .plugin(DevicePlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .routes(|router| {
             router.route("/api/device", get(device_profile));
         })
@@ -55,7 +55,7 @@ async fn main() -> kxed::Result<()> {
 随着主流浏览器冻结 `User-Agent` 中的机型与系统小版本，优先使用 `detect_headers(&headers)`（或 Axum 提取器 `DeviceInfo`）同时融合 `User-Agent` 与 RFC 8941 结构化 `Sec-CH-UA*` 请求头：
 
 - **提取的 Client Hints 字段**：`Sec-CH-UA`（品牌列表）、`Sec-CH-UA-Full-Version-List`（优先提供完整浏览器版本）、`Sec-CH-UA-Mobile`（`?1`/`?0` 移动态）、`Sec-CH-UA-Platform`、`Sec-CH-UA-Platform-Version` 与 `Sec-CH-UA-Model`（还原被冻结为 `K` 的 Android 真实机型）。
-- **独立提取器**：`ClientHints` 实现了无失败的 `FromRequestParts`，即使未注册 `DevicePlugin` 也可在 handler 中直接提取；`DeviceInfo` 提取器依赖已注册的 `DevicePlugin`。
+- **独立提取器**：`ClientHints` 实现了无失败的 `FromRequestParts`，即使未注册 `ClientMetaPlugin` 也可在 handler 中直接提取；`DeviceInfo` 提取器依赖已注册的 `ClientMetaPlugin`。
 - **离线纯内存调用**：单测或批处理脚本可直接构造 `DeviceDetector::builtin()`，调用 `detect(ua, &hints)`、`detect_user_agent(ua)`、`reload_from_json(bytes)`、`snapshot_version()`、`rule_count()` 与 `clear_cache()`。
 
 ### 输出字段说明

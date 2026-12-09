@@ -186,6 +186,7 @@ async fn sqlite_failures_among_concurrent_successes_stay_within_the_source_quota
 }
 
 /// `security.rate_limit.backend = "redis"` 时账户表登录使用 `SecurityPlugin` 发布的 Redis 限流器：失败扣减来源配额，成功仅退回本次占用（每次运行采用随机来源地址以隔离共享 Redis 状态）。
+#[cfg(feature = "redis")]
 #[tokio::test]
 #[ignore = "requires KXED_TEST_REDIS_URL pointing to a dedicated Redis or Valkey"]
 async fn shared_redis_account_login_counts_the_source_in_redis() {

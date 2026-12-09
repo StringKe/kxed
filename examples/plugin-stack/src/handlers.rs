@@ -152,7 +152,10 @@ pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr>
 }
 
 pub(crate) async fn admin_overview(ctx: AppCtx) -> Result<&'static str, AppErr> {
-    ctx.require_role("admin").await?;
+    let identity = ctx.require_identity().await?;
+    if identity.metadata("role") != Some("admin") {
+        return Err(AppErr::forbidden());
+    }
     Ok("admin\n")
 }
 

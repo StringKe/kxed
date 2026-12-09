@@ -1,13 +1,7 @@
-//! 纯算法工具：分批、键值映射确定性 Diff、HRW 一致性哈希、稳定分桶、有界 LRU 微缓存，以及 `algo-graph` 图算法。
+//! 纯算法工具：分批、键值映射确定性 Diff、HRW 一致性哈希、稳定分桶与有界 LRU 微缓存。
 
-#[cfg(feature = "algo-graph")]
-#[cfg_attr(docsrs, doc(cfg(feature = "algo-graph")))]
-mod graph;
 mod lru;
 
-#[cfg(feature = "algo-graph")]
-#[cfg_attr(docsrs, doc(cfg(feature = "algo-graph")))]
-pub use graph::{has_cycle, topological_sort, GraphError, UnionFind};
 pub use lru::LruCache;
 
 use std::collections::{BTreeMap, BTreeSet};

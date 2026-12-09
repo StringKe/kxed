@@ -6,25 +6,25 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `ip` 特性（需要后台自动下载热更新词库时改开 `ip-update`，自动包含 `http-client`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["ip"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `client-meta-ip`（或聚合特性 `client-meta`；需要后台自动下载热更新词库时加开 `client-meta-update`，自动包含 `http-client`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["client-meta-ip"] }`）：
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["ip", "security"] }
+kxed = { version = "0.0.19-alpha", features = ["client-meta-ip", "security"] }
 ```
 
 在应用配置文件中指定本地 `.mmdb` 库文件路径：
 
 ```toml
-[ip]
+[client_meta.ip]
 database = "data/GeoLite2-City.mmdb"
 ```
 
-在应用中注册 `IpPlugin::new()`，即可在业务 Procedure 中查询任意 IP，或在路由上挂载国家白名单门禁：
+在应用中注册 `ClientMetaPlugin::new()`，即可在业务 Procedure 中查询任意 IP，或在路由上挂载国家白名单门禁：
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::plugins::ip::{require_country, IpInfo, IpPlugin};
+use kxed::plugins::client_meta::{require_country, ClientMetaPlugin, IpInfo};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 
@@ -44,7 +44,7 @@ async fn region_banner(info: IpInfo) -> String {
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(SecurityPlugin::new())
-        .plugin(IpPlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .routes(|router| {
             router.route("/banner", get(region_banner));
             router.group("/in-only", |g| {
@@ -66,7 +66,7 @@ async fn main() -> kxed::Result<()> {
 use axum::routing::get;
 use axum::Router;
 use kxed_core::{AppCtx, AppErr, ClientIp};
-use kxed_plugins::ip::{require_country, AppCtxIp, IpInfo};
+use kxed_plugins::client_meta::{require_country, AppCtxIp, IpInfo};
 
 async fn welcome(ctx: AppCtx, ClientIp(ip): ClientIp) -> Result<String, AppErr> {
     let country = ctx.ip_info(ip)?.and_then(|info| info.country);

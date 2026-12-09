@@ -143,13 +143,15 @@ impl RedisTaskStoreConfig {
     }
 }
 
-/// 证书加载超时后立即按启动期限返回错误，无需等待后台阻塞线程结束。
+/// 证书加载超时后立即按启动期限返回错误，无需等待后台阻塞线程结束；复用 `kxed_core::tls_client` 统一根证书与显式 provider。
 #[cfg(feature = "task-redis-tls")]
 async fn root_certificates(
     deadline: tokio::time::Instant,
 ) -> Result<fred::types::config::TlsConfig, TaskStoreError> {
     use fred::types::config::TlsConnector;
-    let load = tokio::task::spawn_blocking(TlsConnector::default_rustls);
+    let load = tokio::task::spawn_blocking(|| {
+        kxed_core::tls_client::build_client_config(None).map(TlsConnector::from)
+    });
     match tokio::time::timeout_at(deadline, load).await {
         Ok(Ok(Ok(connector))) => Ok(connector.into()),
         Ok(Ok(Err(error))) => Err(crate::task::storage::backend::unavailable(error)),

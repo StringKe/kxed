@@ -48,6 +48,22 @@ pub async fn schema_current(
     Ok(found == indexes.len() as i64)
 }
 
+/// PostgreSQL advisory lock 命名空间前缀（ASCII `"kxed"`）。
+const KXED_DDL_LOCK_NAMESPACE: i32 = i32::from_be_bytes(*b"kxed");
+
+/// 按组件名稳定派生 PostgreSQL `pg_advisory_xact_lock(i32, i32)` 锁键，避免各插件手编魔法数碰撞。
+pub const fn ddl_lock_key(scope: &str) -> (i32, i32) {
+    let bytes = scope.as_bytes();
+    let mut hash: u32 = 0x811c_9dc5;
+    let mut i = 0;
+    while i < bytes.len() {
+        hash ^= bytes[i] as u32;
+        hash = hash.wrapping_mul(0x0100_0193);
+        i += 1;
+    }
+    (KXED_DDL_LOCK_NAMESPACE, hash as i32)
+}
+
 /// PostgreSQL 上执行 DDL 前在同一事务里调用：先设 `lock_timeout`，再取事务级 advisory lock 串行化同时启动的进程。
 pub async fn lock_for_ddl(transaction: &impl AsConnection, key: (i32, i32)) -> Result<(), DbErr> {
     let transaction = transaction.as_connection();
@@ -61,4 +77,32 @@ pub async fn lock_for_ddl(transaction: &impl AsConnection, key: (i32, i32)) -> R
         ))
         .await?;
     Ok(())
+}
+
+/// 同 [`lock_for_ddl`]，但按组件名稳定派生锁键。
+pub async fn lock_for_ddl_named(transaction: &impl AsConnection, scope: &str) -> Result<(), DbErr> {
+    lock_for_ddl(transaction, ddl_lock_key(scope)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ddl_lock_key;
+    use std::collections::HashSet;
+
+    #[test]
+    fn named_ddl_lock_keys_are_distinct_across_plugins() {
+        let scopes = [
+            "session",
+            "state_machine",
+            "search_sync",
+            "ledger",
+            "cache",
+            "auth_accounts",
+            "auth_oauth",
+            "auth_stateful",
+            "reliable_push",
+        ];
+        let keys: HashSet<_> = scopes.iter().map(|scope| ddl_lock_key(scope)).collect();
+        assert_eq!(keys.len(), scopes.len());
+    }
 }

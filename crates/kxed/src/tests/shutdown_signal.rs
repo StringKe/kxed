@@ -13,7 +13,7 @@ const DIRECTORY: &str = "KXED_TEST_SIGNAL_CHILD_DIRECTORY";
 #[ignore = "child process entry of the shutdown_signal tests"]
 async fn signal_entry() {
     let directory = PathBuf::from(std::env::var_os(DIRECTORY).expect("set by Child::spawn"));
-    let config = crate::runtime::RuntimeConfig::ephemeral()
+    let config = crate::server::RuntimeConfig::ephemeral()
         .expect("config")
         .with_override("server.shutdown.drain_delay", "60s")
         .expect("override");

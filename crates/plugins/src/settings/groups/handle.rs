@@ -1,0 +1,169 @@
+use crate::settings::groups::store::{Row, SettingsRows};
+use crate::settings::groups::{SettingsError, SettingsGroup, MAX_SETTINGS_BYTES};
+use serde_json::{Map, Value};
+use std::collections::HashMap;
+use std::sync::{Arc, PoisonError, RwLock};
+use tokio::sync::Mutex;
+
+/// 进程内的设置快照与写入口，经 `AppCtxSettings` 使用。读取看最近一次重读的快照，服务进程每 `settings.refresh_interval` 重读一次。
+pub(crate) struct Groups {
+    rows: SettingsRows,
+    snapshot: RwLock<Option<Arc<Snapshot>>>,
+    reload: Mutex<()>,
+}
+
+type Snapshot = HashMap<String, Stored>;
+
+struct Stored {
+    value: Value,
+    version: i64,
+}
+
+impl Groups {
+    pub(crate) fn new(rows: SettingsRows) -> Self {
+        Self {
+            rows,
+            snapshot: RwLock::new(None),
+            reload: Mutex::new(()),
+        }
+    }
+
+    pub(crate) async fn read<T: SettingsGroup>(&self) -> Result<(T, i64), SettingsError> {
+        let snapshot = self.current_or_load().await?;
+        let Some(stored) = snapshot.get(T::NAME) else {
+            return Ok((T::default(), 0));
+        };
+        Ok((decode::<T>(&stored.value), stored.version))
+    }
+
+    /// 写入以 `version` 为条件；重读失败不改变已确定的写入或冲突结果。
+    /// 新值叠在这一版本的存储值上，`T` 不认识的键（字段改名或删掉之前写下的）原样留着。
+    pub(crate) async fn save<T: SettingsGroup>(
+        &self,
+        value: Value,
+        version: i64,
+    ) -> Result<i64, SettingsError> {
+        let mut stored = self.stored_at(T::NAME, version).await?;
+        let mut changed = Vec::new();
+        if let Value::Object(fields) = value {
+            changed = fields
+                .iter()
+                .filter(|(key, value)| stored.get(*key) != Some(*value))
+                .map(|(key, _)| key.clone())
+                .collect();
+            changed.sort();
+            stored.extend(fields);
+        }
+        let payload = serde_json::to_string(&stored)
+            .map_err(|_| SettingsError::Storage("settings encoding failed".to_owned()))?;
+        if payload.len() > MAX_SETTINGS_BYTES {
+            return Err(SettingsError::TooLarge(T::NAME.to_owned()));
+        }
+        let saved = self.rows.save(T::NAME, payload, version, changed).await;
+        // 重读失败保留旧快照，不能覆盖已确定的写入或冲突结果。
+        if let Err(error) = self.refresh().await {
+            tracing::warn!(%error, group = T::NAME, "settings saved but not reloaded yet");
+        }
+        saved
+    }
+
+    /// 重读整张表并换上新快照；重读串行进行，后完成的一次读到的不比先完成的旧。
+    pub(crate) async fn refresh(&self) -> Result<(), SettingsError> {
+        let _serial = self.reload.lock().await;
+        let snapshot = from_rows(self.rows.load().await?);
+        *self
+            .snapshot
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(snapshot));
+        Ok(())
+    }
+
+    /// 版本 `version` 时存储的 JSON 对象；快照不是这一版时先重读，仍不是时条件写入必然冲突，返回空对象。
+    async fn stored_at(
+        &self,
+        name: &str,
+        version: i64,
+    ) -> Result<Map<String, Value>, SettingsError> {
+        if version == 0 {
+            return Ok(Map::new());
+        }
+        let at = |snapshot: &Snapshot| match snapshot.get(name) {
+            Some(Stored {
+                value: Value::Object(fields),
+                version: current,
+            }) if *current == version => Some(fields.clone()),
+            _ => None,
+        };
+        if let Some(fields) = self.current().as_deref().and_then(at) {
+            return Ok(fields);
+        }
+        self.refresh().await?;
+        Ok(self.current().as_deref().and_then(at).unwrap_or_default())
+    }
+
+    /// 命令进程启动时不读表，第一次读取时才读。
+    async fn current_or_load(&self) -> Result<Arc<Snapshot>, SettingsError> {
+        if let Some(current) = self.current() {
+            return Ok(current);
+        }
+        self.refresh().await?;
+        Ok(self.current().unwrap_or_default())
+    }
+
+    fn current(&self) -> Option<Arc<Snapshot>> {
+        self.snapshot
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// 解析失败的行保留版本、取值记为 `null`，读取时回到缺省值，下一次保存覆盖它。
+fn from_rows(rows: Vec<Row>) -> Snapshot {
+    rows.into_iter()
+        .map(|row| {
+            let value = serde_json::from_str(&row.payload).unwrap_or_else(|_| {
+                tracing::warn!(
+                    group = row.name,
+                    "stored settings are not JSON; reading the defaults until the next save"
+                );
+                Value::Null
+            });
+            let stored = Stored {
+                value,
+                version: row.version,
+            };
+            (row.name, stored)
+        })
+        .collect()
+}
+
+/// 存储的键叠在 `T::default()` 的 JSON 上再解析：新加的字段读到缺省值。整组解析不了时逐个键叠加，解析不了的键取缺省值并按字段告警，其余字段保留存储值，保存时不会被缺省值连带覆盖。
+pub(crate) fn decode<T: SettingsGroup>(stored: &Value) -> T {
+    let Value::Object(base) = serde_json::to_value(T::default()).unwrap_or(Value::Null) else {
+        return serde_json::from_value(stored.clone()).unwrap_or_default();
+    };
+    let Value::Object(stored) = stored else {
+        return T::default();
+    };
+    let mut merged = base.clone();
+    merged.extend(
+        stored
+            .iter()
+            .map(|(key, value)| (key.clone(), value.clone())),
+    );
+    if let Ok(value) = serde_json::from_value(Value::Object(merged)) {
+        return value;
+    }
+    let mut readable = base;
+    for (key, value) in stored {
+        let mut candidate = readable.clone();
+        candidate.insert(key.clone(), value.clone());
+        if serde_json::from_value::<T>(Value::Object(candidate.clone())).is_ok() {
+            readable = candidate;
+        } else {
+            tracing::warn!(group = T::NAME, field = key.as_str(), "a stored setting no longer matches its field; reading the default for it until the next save");
+        }
+    }
+    serde_json::from_value(Value::Object(readable)).unwrap_or_default()
+}

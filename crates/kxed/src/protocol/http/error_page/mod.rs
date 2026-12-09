@@ -4,15 +4,15 @@
 
 mod render;
 
-use super::trace::X_REQUEST_ID;
 use crate::protocol::ws::is_websocket_upgrade;
-use axum::body::Body;
 use axum::extract::Request;
-use axum::http::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, VARY};
-use axum::http::{HeaderMap, HeaderValue, Method};
+use axum::http::{HeaderMap, Method};
 use axum::response::Response;
 use axum::Router as AxumRouter;
-use kxed_core::{AppErrCode, RequestContext};
+use kxed_core::request::{
+    append_vary_accept, is_replaceable_error, prefers_html, replace_with_html_error,
+};
+use kxed_core::RequestContext;
 use std::convert::Infallible;
 use std::future::Future;
 use std::pin::Pin;
@@ -65,70 +65,26 @@ pub(crate) fn is_browser_navigation(method: &Method, path: &str, headers: &Heade
 
 /// 若响应是尚未渲染为 HTML 的 4xx/5xx 错误，按浏览器导航上下文替换为自包含 HTML 兜底页。
 pub(crate) fn negotiate_response(mut response: Response, nav: Option<&BrowserNav>) -> Response {
-    if !replaceable(&response) {
+    if !is_replaceable_error(&response) {
         return response;
     }
     let Some(nav) = nav else {
         return response;
     };
-    response
-        .headers_mut()
-        .append(VARY, HeaderValue::from_static("accept"));
-    replace(response, nav)
+    append_vary_accept(&mut response);
+    replace_with_html_error(response, nav.request_id.as_deref(), nav.head_only, |meta| {
+        Some(render::render_html(
+            meta.status,
+            meta.code,
+            &nav.retry_path,
+            meta.request_id,
+        ))
+    })
 }
 
 /// `HttpAdmission` 自身短路的错误响应（panic/超时/超限/准入拒绝）在返回前同样协商。
 pub(crate) fn negotiate_direct(response: Response, nav: Option<&BrowserNav>) -> Response {
     negotiate_response(response, nav)
-}
-
-fn replace(response: Response, nav: &BrowserNav) -> Response {
-    let status = response.status();
-    let code = response
-        .extensions()
-        .get::<AppErrCode>()
-        .map(AppErrCode::as_str);
-    let header_rid = response
-        .headers()
-        .get(X_REQUEST_ID)
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
-    let request_id = nav.request_id.as_deref().or(header_rid.as_deref());
-    let body = if nav.head_only {
-        Body::empty()
-    } else {
-        Body::from(render::render_html(
-            status,
-            code,
-            &nav.retry_path,
-            request_id,
-        ))
-    };
-    let (mut parts, _unsent) = response.into_parts();
-    parts.headers.remove(CONTENT_LENGTH);
-    parts.headers.insert(
-        CONTENT_TYPE,
-        HeaderValue::from_static("text/html; charset=utf-8"),
-    );
-    Response::from_parts(parts, body)
-}
-
-fn replaceable(response: &Response) -> bool {
-    let status = response.status();
-    if !status.is_client_error() && !status.is_server_error() {
-        return false;
-    }
-    !is_html_content_type(response.headers())
-}
-
-fn is_html_content_type(headers: &HeaderMap) -> bool {
-    headers
-        .get(CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| {
-            let media = value.split(';').next().unwrap_or_default().trim();
-            media.eq_ignore_ascii_case("text/html")
-        })
 }
 
 fn is_non_page_path(path: &str) -> bool {
@@ -141,33 +97,6 @@ fn is_non_page_path(path: &str) -> bool {
         || path.starts_with("/api/")
         || path == "/inspect"
         || path.starts_with("/inspect/")
-}
-
-/// `text/html` 的 q 值不低于其他任何具体媒体类型时才算首选；通配（`*/*`、`text/*`）不参与比较。
-pub(crate) fn prefers_html(headers: &HeaderMap) -> bool {
-    let (mut html, mut other) = (0.0_f32, 0.0_f32);
-    let items = headers
-        .get_all(ACCEPT)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','));
-    for item in items {
-        let mut parts = item.split(';');
-        let media = parts.next().unwrap_or_default().trim();
-        let quality = parts
-            .filter_map(|parameter| {
-                let (name, value) = parameter.split_once('=')?;
-                name.trim().eq_ignore_ascii_case("q").then(|| value.trim())
-            })
-            .find_map(|value| value.parse::<f32>().ok())
-            .unwrap_or(1.0);
-        if media.eq_ignore_ascii_case("text/html") {
-            html = html.max(quality);
-        } else if !media.is_empty() && !media.ends_with("/*") {
-            other = other.max(quality);
-        }
-    }
-    html > 0.0 && html >= other
 }
 
 #[derive(Clone)]

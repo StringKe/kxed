@@ -6,12 +6,12 @@
 
 ## 快速接入
 
-在 `Cargo.toml` 开启主包 `kxed` 的 `otp` 特性（生产多实例部署请同时开启 `cache-redis`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["otp"] }`）：
+在 `Cargo.toml` 开启主包 `kxed` 的 `auth-otp` 特性（生产多实例部署请同时开启 `cache-redis`；独立组装可依赖 `kxed-plugins = { version = "0.0.19-alpha", features = ["auth-otp"] }`）：
 
 ```toml
 [dependencies]
 kxed = { version = "0.0.19-alpha", features = [
-    "otp",
+    "auth-otp",
     "cache-redis",
 ] }
 ```

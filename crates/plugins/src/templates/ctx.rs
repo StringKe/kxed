@@ -3,6 +3,7 @@ use crate::templates::request_ctx::{
 };
 use crate::templates::{Rendered, Templates};
 use kxed_core::{AppCtx, AppErr};
+use kxed_web_site::AppCtxSite;
 use serde::Serialize;
 
 /// 从任何带 `AppCtx` 的上下文渲染模板；没有安装 `TemplatesPlugin` 时返回 500，code `state_not_registered`。

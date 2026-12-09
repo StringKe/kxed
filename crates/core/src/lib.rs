@@ -2,8 +2,8 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-pub mod access;
 pub mod audit;
+pub mod auth;
 mod capability;
 mod cbor;
 pub mod clock;
@@ -14,20 +14,31 @@ mod ctx;
 #[cfg(test)]
 mod ctx_tests;
 mod execution;
+pub mod fs_watch;
 mod handler;
+#[cfg(feature = "http-client")]
+#[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
+pub mod http_client;
 mod http_limit;
 mod kind;
 pub mod plugin;
 mod push_error;
 pub mod push_spi;
+#[cfg(feature = "redis-script")]
+#[cfg_attr(docsrs, doc(cfg(feature = "redis-script")))]
+pub mod redis_script;
 pub mod report;
 pub mod request;
 pub mod server_version;
 pub mod stream_guard;
-mod sync;
+#[doc(hidden)]
+pub mod sync;
 #[cfg(any(test, feature = "testing"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
+#[cfg(feature = "tls-client")]
+#[cfg_attr(docsrs, doc(cfg(feature = "tls-client")))]
+pub mod tls_client;
 mod topology;
 pub mod trace;
 mod transport;
@@ -95,16 +106,13 @@ pub use kind::key_of;
 pub use kxed_macros::ConfigSection;
 pub use request::{
     accepts, accepts_html, accepts_markdown, accepts_with_scheme, canonical_path,
-    decode_non_ascii_path, escape_json_ld_raw, forwarded_client, forwarded_client_through,
+    decode_non_ascii_path, forwarded_client, forwarded_client_through, resolve_forwarded_client,
     is_listed, is_path_rule, is_safe, is_same_origin, is_same_origin_with_scheme,
-    local_return_path, matches_path_prefix, parse_authority, serialize_json_ld, source_prefix,
-    tenant_route, AllowedOrigins, ArticleJsonLd, AssetManifest, ClientIp, CurrentTenant, GuardName,
-    GuardNameError, HeadAlternate, HeadPreload, HostCaptures, Identity, IdentityError, IdentitySet,
-    IdentitySetError, OpenGraph, PageHead, PathPrefixTable, PeerAddr, RawRequestUri,
-    RequestContext, RequestOrigin, RequestScheme, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,
-    SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
-    SiteTemplatePolicy, SoftwareJsonLd, TaskIdentity, TenantId, TenantRoute, TenantRouteService,
-    TenantSource, TwitterCard, MAX_FORWARDED_HEADER_BYTES, MAX_GUARD_NAME_BYTES,
+    local_return_path, matches_path_prefix, parse_authority, source_prefix, tenant_route,
+    AllowedOrigins, ClientIp, CurrentTenant, GuardName, GuardNameError, Identity, IdentityError,
+    IdentitySet, IdentitySetError, PathPrefixTable, PeerAddr, RawRequestUri, RequestContext,
+    RequestOrigin, RequestScheme, TaskIdentity, TenantId, TenantRoute, TenantRouteService,
+    TenantSource, MAX_FORWARDED_HEADER_BYTES, MAX_GUARD_NAME_BYTES,
     MAX_IDENTITY_METADATA_ENTRIES, MAX_IDENTITY_METADATA_KEY_BYTES,
     MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES, MAX_REQUEST_GUARDS,
     MAX_RETURN_PATH_BYTES, RESERVED_ACTOR_TYPES, TENANT_MISMATCH, TENANT_REQUIRED,

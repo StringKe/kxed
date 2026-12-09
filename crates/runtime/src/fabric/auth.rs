@@ -1,3 +1,5 @@
+pub use crate::cluster_transport::{HandshakeRole, KeySlot};
+use crate::cluster_transport::{PskKey, PskKeyring};
 use kxed_core::ExposeSecret;
 use kxed_core::SecretString;
 
@@ -9,12 +11,6 @@ const KEY_ID_CONTEXT: &str = "kxed-fabric-key-id-v8";
 const LOOPBACK_MATERIAL: &[u8] = b"kxed-fabric-loopback-only";
 pub const KEY_ID_LEN: usize = 8;
 pub const SALT_LEN: usize = 16;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HandshakeRole {
-    Initiator,
-    Responder,
-}
 
 /// Fabric 全部密钥材料的根。只保存 blake3 派生后的根，不保存 PSK 原文；
 /// 每种用途各用一个 context 派生，彼此独立。
@@ -67,24 +63,6 @@ impl Drop for FabricKey {
     }
 }
 
-/// 认证成功用的是哪把钥。指标按它分序列：轮换收尾前 `Accept` 必须停止增长。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum KeySlot {
-    Primary = 0,
-    Accept = 1,
-}
-
-impl KeySlot {
-    pub const ALL: [KeySlot; 2] = [KeySlot::Primary, KeySlot::Accept];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Primary => "primary",
-            Self::Accept => "accept",
-        }
-    }
-}
-
 /// 发送一律用 primary；接收按 primary、accept 的顺序试，任一把通过即认证成功。
 #[derive(Clone)]
 pub struct FabricKeyring {
@@ -111,6 +89,7 @@ impl FabricKeyring {
         }
     }
 
+    #[cfg(test)]
     pub fn primary(&self) -> &FabricKey {
         &self.primary
     }
@@ -127,6 +106,16 @@ impl FabricKeyring {
     pub fn candidates(&self) -> impl Iterator<Item = (KeySlot, &FabricKey)> {
         std::iter::once((KeySlot::Primary, &self.primary))
             .chain(self.accept.iter().map(|key| (KeySlot::Accept, key)))
+    }
+
+    /// 转换为共享 `cluster_transport` 使用的 Noise PSK 密钥环。
+    pub fn to_psk_keyring(&self) -> PskKeyring {
+        PskKeyring::with_rotation(
+            PskKey::from_raw(self.primary.noise_psk()),
+            self.accept
+                .as_ref()
+                .map(|key| PskKey::from_raw(key.noise_psk())),
+        )
     }
 }
 

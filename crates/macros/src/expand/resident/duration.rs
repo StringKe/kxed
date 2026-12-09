@@ -1,37 +1,12 @@
 //! 将 `idle = "10m"`、`tick = "5s"` 等属性字符串解析为 `Duration` 字面量 token。
 
-use quote::quote;
-use std::time::Duration;
 use syn::LitStr;
 
 /// 由 `kxed_duration` 解析时长文本（纯 `"0"` 单独映射为 `Duration::ZERO`），展开为标准库 `Duration` 构造字面量，调用方无需直接依赖 `kxed_duration`。
 pub(crate) fn parse(argument: &str, literal: &LitStr) -> syn::Result<proc_macro2::TokenStream> {
     let raw = literal.value();
-    let trimmed = raw.trim();
-    if trimmed == "0" {
-        return Ok(quote! { ::std::time::Duration::ZERO });
-    }
-    let duration =
-        kxed_duration::parse_duration(trimmed).map_err(|_| invalid(argument, literal, &raw))?;
-    literal_tokens(duration).ok_or_else(|| invalid(argument, literal, &raw))
-}
-
-/// 优先选择粒度最粗的整除构造器以保持展开代码可读；超出 `u64` 范围时返回 `None`。
-fn literal_tokens(duration: Duration) -> Option<proc_macro2::TokenStream> {
-    let nanos = duration.as_nanos();
-    if nanos == 0 {
-        return Some(quote! { ::std::time::Duration::ZERO });
-    }
-    if nanos.is_multiple_of(1_000_000) {
-        let millis = u64::try_from(nanos / 1_000_000).ok()?;
-        return Some(quote! { ::std::time::Duration::from_millis(#millis) });
-    }
-    if nanos.is_multiple_of(1_000) {
-        let micros = u64::try_from(nanos / 1_000).ok()?;
-        return Some(quote! { ::std::time::Duration::from_micros(#micros) });
-    }
-    let nanos = u64::try_from(nanos).ok()?;
-    Some(quote! { ::std::time::Duration::from_nanos(#nanos) })
+    crate::support::duration::parse_duration_tokens(&raw)
+        .ok_or_else(|| invalid(argument, literal, &raw))
 }
 
 fn invalid(argument: &str, literal: &LitStr, raw: &str) -> syn::Error {

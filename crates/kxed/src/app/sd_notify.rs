@@ -1,6 +1,6 @@
 //! 原生 systemd `sd_notify` 与 `WATCHDOG_USEC` 集成：零额外依赖、零 `unsafe`，非 systemd 环境静默 no-op。
 
-use crate::runtime::Runtime;
+use crate::server::Runtime;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::task::AbortOnDropHandle;

@@ -4,7 +4,7 @@ use crate::plugin::{
     PluginRun, PluginStopToken,
 };
 use crate::protocol::http::MetricsRenderer;
-use crate::runtime::{
+use crate::server::{
     compose_runtime, FabricState, ReceiverRejectMetrics, RuntimeComponents, RuntimeSettings,
     TransportLimits,
 };
@@ -80,7 +80,7 @@ impl Plugin for RuntimeViewPlugin {
         let app_state = ctx.app_state();
         // 进程里第一次安装 metrics recorder 要校准时钟源，同步耗时约 200ms；
         // 放到阻塞线程，`compose_runtime` 再取时已经就位，不占住 runtime 的工作线程。
-        tokio::task::spawn_blocking(|| crate::runtime::metrics::recorder::install().is_some())
+        tokio::task::spawn_blocking(|| crate::server::metrics::recorder::install().is_some())
             .await
             .map_err(|error| PluginError::message(error.to_string()))?;
         let topics =
@@ -129,7 +129,10 @@ impl Plugin for RuntimeViewPlugin {
                 }
                 ctx.spawn(
                     "durable-dead-letter-scan",
-                    super::durable_event::startup_scan::run(service.clone(), ctx.stop_token()),
+                    kxed_runtime::event::durable::startup_scan::run(
+                        service.clone(),
+                        ctx.stop_token(),
+                    ),
                 )?;
             }
             let stop = ctx.stop_token();

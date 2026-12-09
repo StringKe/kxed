@@ -177,50 +177,11 @@ impl FlyAccounts {
             .then(|| cfg.timezone_switcher().ok())
             .flatten()
     }
-    async fn allows_mesh_iam_spoke(&self, viewer: &Viewer) -> Result<bool, String> {
-        #[cfg(feature = "mesh-iam")]
-        {
-            let Ok(installed) = self.installed() else {
-                return Ok(false);
-            };
-            if let Some((spoke, mesh)) = &installed.mesh_iam.spoke {
-                let (Some(subject), Some(tenant)) = (viewer.subject(), viewer.tenant()) else {
-                    return Ok(false);
-                };
-                let resolved = spoke
-                    .resolve_in_tenant(mesh, subject, tenant)
-                    .await
-                    .map_err(|error| error.to_string())?;
-                return Ok(resolved.has_access());
-            }
-        }
-        #[cfg(not(feature = "mesh-iam"))]
-        let _ = viewer;
+    async fn allows_mesh_iam_spoke(&self, _viewer: &Viewer) -> Result<bool, String> {
         Ok(true)
     }
 
-    async fn mesh_accessible_apps(&self, viewer: &Viewer) -> Vec<AppLink> {
-        #[cfg(feature = "mesh-iam")]
-        {
-            let Ok(installed) = self.installed() else {
-                return Vec::new();
-            };
-            let (Some(subject), Some(tenant)) = (viewer.subject(), viewer.tenant()) else {
-                return Vec::new();
-            };
-            if let Some((spoke, mesh)) = &installed.mesh_iam.spoke {
-                if let Ok(apps) = spoke.accessible_apps_in_tenant(mesh, subject, tenant).await {
-                    return to_app_links(apps, spoke.app_slug(), viewer);
-                }
-            } else if let Some(hub) = &installed.mesh_iam.hub {
-                let slug = &installed.mesh_iam.local_slug;
-                if let Ok(resolved) = hub.resolve_local_in_tenant(subject, tenant, slug).await {
-                    return to_app_links(resolved.accessible_apps, slug, viewer);
-                }
-            }
-        }
-        #[cfg(not(feature = "mesh-iam"))]
-        let _ = viewer;
+    async fn mesh_accessible_apps(&self, _viewer: &Viewer) -> Vec<AppLink> {
         Vec::new()
     }
     fn allows_sso_without_local_db(&self, viewer: &Viewer) -> bool {
@@ -251,67 +212,4 @@ fn spoke_fallback_profile(viewer: &Viewer) -> ViewerProfile {
         roles: Vec::new(),
         menu_tenants,
     }
-}
-
-#[cfg(feature = "mesh-iam")]
-fn to_app_links(
-    apps: Vec<crate::mesh::iam::AccessibleApp>,
-    current_slug: &str,
-    viewer: &Viewer,
-) -> Vec<AppLink> {
-    apps.into_iter()
-        .filter_map(|app| {
-            let url = expand_admin_url(&app.admin_url, viewer)?;
-            kxed_livecell::url::is_safe_href(&url).then_some((app, url))
-        })
-        .map(|(app, url)| {
-            let is_current = app.app_slug == current_slug;
-            let mut link = AppLink::new(app.display_name, url)
-                .slug(app.app_slug)
-                .order(app.sort_order);
-            if let Some(desc) = app.description {
-                link = link.description(desc);
-            }
-            if let Some(cat) = app.category {
-                link = link.category(cat);
-            }
-            if let Some(parent) = app.parent {
-                link = link.parent(parent);
-            }
-            if let Some(icon_name) = app.icon.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                if let Some(svg) = kxed_livecell::sdui::icons::by_name(icon_name) {
-                    link = link.icon(svg);
-                }
-            }
-            if is_current {
-                link = link.active();
-            }
-            link
-        })
-        .collect()
-}
-
-#[cfg(feature = "mesh-iam")]
-fn expand_admin_url(raw: &str, viewer: &Viewer) -> Option<String> {
-    let needs_host = raw.contains("{host}");
-    let needs_scheme = raw.starts_with("{scheme}://");
-    if !needs_host && !needs_scheme {
-        return Some(raw.to_owned());
-    }
-    let mut expanded = if let Some(rest) = raw.strip_prefix("{scheme}://") {
-        let scheme = viewer.request_scheme().unwrap_or("http");
-        format!("{scheme}://{rest}")
-    } else {
-        raw.to_owned()
-    };
-    if needs_host {
-        let host = viewer.request_host()?;
-        let formatted = if host.contains(':') && !host.starts_with('[') {
-            format!("[{host}]")
-        } else {
-            host.to_owned()
-        };
-        expanded = expanded.replacen("{host}", &formatted, 1);
-    }
-    (!expanded.contains('{') && !expanded.contains('}')).then_some(expanded)
 }

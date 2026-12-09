@@ -181,7 +181,7 @@ async fn sqlite_replay_by_event_name_and_time_window_to_new_consumer_group() {
 
     // 先全部投递进入 sent 状态。
     let tick = svc
-        .drain_once_at(crate::time::now_unix_ms_i64() + 10_000)
+        .drain_once_at(kxed_utils::time::now_unix_ms_i64() + 10_000)
         .await
         .unwrap();
     assert_eq!(tick.sent, 4);

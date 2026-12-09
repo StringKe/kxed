@@ -1,9 +1,9 @@
 use super::sql::{begin, failed, DEAD_LETTER, OUTBOX, PROGRESS};
+use crate::outbox::sql::inline_indexes;
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
 use crate::seaorm::SqlDialect;
 use crate::search::SearchError;
 
-const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
 /// TiDB 默认按实例缓存自增区间，不同实例分配的 id 与分配顺序无关；outbox 的 id 是版本号，必须用 `AUTO_ID_CACHE=1` 取得全局单调。
 const TIDB_OPTIONS: &str =
     " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin AUTO_ID_CACHE=1";
@@ -27,7 +27,7 @@ pub async fn migrate(db: &DatabaseConnection) -> Result<(), SearchError> {
         .map_err(failed("search sync dialect detection"))?;
     if dialect == SqlDialect::Postgres {
         let transaction = begin(db).await?;
-        crate::seaorm::lock_for_ddl(&transaction, (1803052388, 1936028776))
+        crate::seaorm::lock_for_ddl_named(&transaction, "search_sync")
             .await
             .map_err(failed("search sync migration lock"))?;
         create(&transaction, dialect).await?;
@@ -42,27 +42,10 @@ pub async fn migrate(db: &DatabaseConnection) -> Result<(), SearchError> {
 
 async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), SearchError> {
     let (id, options) = match dialect {
-        SqlDialect::Postgres => ("id BIGSERIAL PRIMARY KEY", ""),
-        SqlDialect::Sqlite => ("id INTEGER PRIMARY KEY AUTOINCREMENT", ""),
-        SqlDialect::MySql => (
-            "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY",
-            MYSQL_OPTIONS,
-        ),
-        SqlDialect::TiDb => (
-            "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY",
-            TIDB_OPTIONS,
-        ),
+        SqlDialect::TiDb => (dialect.auto_increment_pk(), TIDB_OPTIONS),
+        other => (other.auto_increment_pk(), other.table_options()),
     };
     let mysql = dialect.is_mysql_family();
-    let inline = |indexes: &[(&str, &str)]| -> String {
-        if !mysql {
-            return String::new();
-        }
-        indexes
-            .iter()
-            .map(|(name, columns)| format!(", INDEX {name} ({columns})"))
-            .collect()
-    };
     let (outbox_indexes, dead_letter_indexes) = (OUTBOX_INDEXES, DEAD_LETTER_INDEXES);
     let statements = [
         format!(
@@ -70,13 +53,13 @@ async fn create(db: &impl ConnectionTrait, dialect: SqlDialect) -> Result<(), Se
              item_key VARCHAR(255) NOT NULL, created_at BIGINT NOT NULL, \
              lease_owner VARCHAR(96) NULL, lease_until BIGINT NOT NULL DEFAULT 0, \
              attempts INT NOT NULL DEFAULT 0, last_error VARCHAR(512) NULL{}){options}",
-            inline(&outbox_indexes)
+            inline_indexes(dialect, &outbox_indexes)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {DEAD_LETTER} ({id}, index_name VARCHAR(128) NOT NULL, \
              item_key VARCHAR(255) NOT NULL, seq BIGINT NOT NULL, reason VARCHAR(512) NOT NULL, \
              attempts INT NOT NULL, failed_at BIGINT NOT NULL{}){options}",
-            inline(&dead_letter_indexes)
+            inline_indexes(dialect, &dead_letter_indexes)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {PROGRESS} (target_index VARCHAR(160) NOT NULL PRIMARY KEY, \

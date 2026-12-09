@@ -1,5 +1,5 @@
 use super::SyncRelay;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::sync::sql::now_ms;
 use crate::search::sync::status;
 use crate::search::{IndexWriter, SearchError};
@@ -82,8 +82,8 @@ impl<E: IndexWriter> SyncRelay<E> {
                     .set(now_ms() as f64 / 1_000.0);
             }
             Err(error) => {
-                static GATE: LogGate = LogGate::new();
-                if let Some(suppressed) = GATE.admit() {
+                static GATE: LogWindow = LogWindow::default_window();
+                if let Some(suppressed) = GATE.admit_now() {
                     tracing::warn!(error = %error, suppressed, "search sync status refresh failed");
                 }
                 metrics::counter!("kxed_search_sync_status_failure_total").increment(1);

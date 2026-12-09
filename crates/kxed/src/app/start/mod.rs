@@ -3,8 +3,8 @@ mod lifecycle;
 use super::{App, Running};
 use crate::assembly::AssemblySettings;
 use crate::plugin::{PluginError, PluginManager, PluginRegistry};
-use crate::runtime::RuntimeConfig;
-use crate::runtime::{
+use crate::server::RuntimeConfig;
+use crate::server::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, FabricKernel,
     FabricKernelOptions, RuntimeConfigParts, RuntimeOwner, TransportLimits, APP_SLOT,
 };
@@ -99,7 +99,7 @@ impl App {
         )
         .map_err(PluginError::into_config)?;
         if !self.is_command_process {
-            crate::assembly::durable_event::check_configured(
+            crate::assembly::DefaultAssembly::check_durable_event_configured(
                 &task_storage,
                 self.task_store.is_some(),
             )
@@ -201,7 +201,7 @@ impl App {
         crate::telemetry::publish_metrics(&runtime);
         let rosters = std::mem::take(&mut self.resident_rosters);
         if !rosters.is_empty() {
-            crate::runtime::roster::spawn(
+            crate::server::roster::spawn(
                 rosters,
                 owner.plugins().app_state(),
                 runtime.shutdown_tx.subscribe(),
@@ -212,7 +212,7 @@ impl App {
         let scheduled = tokio::select! {
             biased;
             _ = &mut aborted => None,
-            result = schedule_crons(service, crons, &self.cron_names, cron_generation) => Some(result),
+            result = schedule_crons(service, crons, cron_generation) => Some(result),
         };
         match scheduled {
             Some(Ok(())) => {}

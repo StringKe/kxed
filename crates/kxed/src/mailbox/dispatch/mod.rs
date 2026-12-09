@@ -5,7 +5,7 @@ mod load;
 mod local;
 mod wire;
 
-use crate::runtime::Runtime;
+use crate::server::Runtime;
 use crate::AppCtx;
 #[cfg(test)]
 use crate::AppErr;

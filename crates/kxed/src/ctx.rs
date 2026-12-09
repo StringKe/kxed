@@ -1,9 +1,7 @@
 //! facade 的扩展 trait：推送、在线查询与事件发布依赖 facade 的连接 runtime 与 Task 存储，进不了 kernel 的 `AppCtx`。
 
-use crate::assembly::Emit;
 use crate::context::{delivering_runtime, presence_runtime, Broadcast};
-use crate::events::push_with_runtime;
-use crate::topic::TopicSubscription;
+use crate::topic::{push_with_runtime, TopicSubscription};
 use crate::AppCtx;
 use kxed_core::{CloseReason, PushError};
 use kxed_runtime::event::Event;
@@ -191,17 +189,4 @@ fn guarded(uid: Uid) -> Option<Uid> {
         tracing::warn!("is_online received a uid whose guard name is invalid, so it reports offline; check the guard passed to Uid::of");
     }
     None
-}
-
-/// 一次发布投递全部订阅者，发布写法与订阅者的种类无关：每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task，进程崩溃、重启或换进程执行都不丢；缺省与 `every_process` 订阅者不带 `.within` 时至多一次，带 `.within` 时在提交后至少一次（EVENT 第 1 节）。
-/// 不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。
-pub trait AppCtxEvent {
-    /// `ctx.emit(event).await?` 立即发布；`.key(..)` 与 `.within(..)` 见 [`Emit`]。
-    fn emit<E: Event>(&self, event: E) -> Emit<'_, E>;
-}
-
-impl<C: AsRef<AppCtx> + ?Sized> AppCtxEvent for C {
-    fn emit<E: Event>(&self, event: E) -> Emit<'_, E> {
-        Emit::new(self.as_ref(), event)
-    }
 }

@@ -1,6 +1,6 @@
 use super::TransportState;
 use crate::plugin::PluginId;
-use crate::runtime::Runtime;
+use crate::server::Runtime;
 use kxed_core::ConfigRepository;
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -26,9 +26,9 @@ pub(super) fn log_ready(runtime: &Runtime, addresses: &TransportState, http_tls:
         .map_or_else(|| "off".to_owned(), |addr| format!("http://{addr}"));
     tracing::info!(
         target: "kxed::runtime",
-        kxed_version = crate::runtime::metrics::build_info::KXED_VERSION,
+        kxed_version = crate::server::metrics::build_info::KXED_VERSION,
         app_version = &*runtime.app_version,
-        panic_strategy = crate::runtime::metrics::build_info::PANIC_STRATEGY,
+        panic_strategy = crate::server::metrics::build_info::PANIC_STRATEGY,
         node = %runtime.fabric.local_id().hex(),
         http = %addresses.http,
         http_url = %http_url,

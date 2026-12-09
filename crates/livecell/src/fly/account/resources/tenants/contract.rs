@@ -1,5 +1,4 @@
-use super::super::roles::TenantRoles;
-use super::super::{admin_log, Read};
+use super::super::admin_log;
 use super::{presentation, TenantsResource, SOURCE};
 use crate::fly::account::AccountError;
 use crate::fly::i18n::text;
@@ -12,7 +11,7 @@ use crate::sdui::{
 };
 use serde_json::Value;
 
-impl<R: TenantRoles> ResourceContract for TenantsResource<R> {
+impl ResourceContract for TenantsResource {
     type Record = Value;
     type Id = String;
 
@@ -74,7 +73,7 @@ impl<R: TenantRoles> ResourceContract for TenantsResource<R> {
         viewer: &Viewer,
         id: Option<&String>,
     ) -> Result<ResourceAccess, ResourceError> {
-        if self.operator(viewer, Read::Recent).await?.is_none() {
+        if self.authorized_actor(viewer).await?.is_none() {
             return Ok(ResourceAccess::none());
         }
         if let Some(id) = id {
@@ -84,15 +83,13 @@ impl<R: TenantRoles> ResourceContract for TenantsResource<R> {
             }
             return Ok(ResourceAccess::none().allow(ResourceOperation::View));
         }
-        let mut access = ResourceAccess::none().allow(ResourceOperation::List);
-        if Self::first_manager_role().is_some() {
-            access = access.allow(ResourceOperation::Create);
-        }
-        Ok(access)
+        Ok(ResourceAccess::none()
+            .allow(ResourceOperation::List)
+            .allow(ResourceOperation::Create))
     }
 
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
-        let _actor = self.require_operator(viewer, Read::Recent).await?;
+        let _actor = self.require_authorized_actor(viewer).await?;
         let per_page = query.per_page().max(1);
         let limit = u64::from(per_page) + 1;
         let mut rows = self
@@ -110,7 +107,7 @@ impl<R: TenantRoles> ResourceContract for TenantsResource<R> {
     }
 
     async fn find(&self, viewer: &Viewer, id: &String) -> Result<Value, ResourceError> {
-        let _actor = self.require_operator(viewer, Read::Recent).await?;
+        let _actor = self.require_authorized_actor(viewer).await?;
         let tenant = self
             .accounts
             .admin()?
@@ -121,17 +118,17 @@ impl<R: TenantRoles> ResourceContract for TenantsResource<R> {
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<String, ResourceError> {
-        let actor = self.require_operator(viewer, Read::Fresh).await?;
+        let actor = self.require_authorized_actor(viewer).await?;
+        let (tenant_id, first_user) = self.provision(data).await?;
         let by = admin_log::impersonator_of(viewer);
-        let (tenant_id, user) = self.provision(data).await?;
         admin_log::record(
             SOURCE,
             actor,
             by,
-            "tenant.provision",
-            user,
+            "tenant.create",
+            first_user,
             Some(tenant_id.as_str()),
-            Self::first_manager_role(),
+            Some(self.initial_role.as_ref()),
         );
         Ok(tenant_id)
     }

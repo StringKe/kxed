@@ -1,5 +1,9 @@
-use kxed_core::access::{AccessError, Decision, Grants, GuardAccess, Policy};
-use kxed_core::{AppCtx, AppErr, Identity};
+use kxed_core::auth::{
+    AccessResource, AttrValue, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture,
+    ColumnMapping, DenyReason, FilterPlan, FilterRequest,
+};
+use std::collections::BTreeMap;
+use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::ProcedureBind;
 use serde::{Deserialize, Serialize};
 
@@ -57,6 +61,22 @@ pub struct OwnedItem {
     pub owner: &'static str,
 }
 
+impl AccessResource for OwnedItem {
+    const ENTITY_TYPE: &'static str = "OwnedItem";
+
+    fn resource_id(&self) -> String {
+        self.id.to_string()
+    }
+
+    fn resource_attrs(&self) -> BTreeMap<String, AttrValue> {
+        BTreeMap::from([("owner".to_owned(), AttrValue::String(self.owner.to_owned()))])
+    }
+
+    fn column_mappings() -> Vec<ColumnMapping> {
+        Vec::new()
+    }
+}
+
 pub struct RestItemTable;
 
 #[derive(Debug)]
@@ -86,33 +106,42 @@ impl ProcedureBind for Found<RestItemTable> {
     }
 }
 
-pub struct RestItemPolicy;
+pub struct RestAuthorizer;
 
-impl Policy<OwnedItem> for RestItemPolicy {
-    async fn check(
-        &self,
-        who: &Identity,
-        grants: &Grants,
-        action: &str,
-        item: &OwnedItem,
-    ) -> Decision {
-        let is_owner = who.subject() == item.owner;
-        match action {
-            "view" if is_owner || grants.has_role("staff") => Decision::Allow,
-            "update" if is_owner => Decision::Allow,
-            _ => Decision::Deny,
-        }
+impl Authorizer for RestAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        req: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let subject = req.principal.id();
+            let owner = req.resource_attrs.get("owner").and_then(|v| match v {
+                AttrValue::String(s) => Some(s.as_str()),
+                _ => None,
+            });
+            let is_owner = owner.is_some_and(|o| o == subject);
+            let is_staff = subject == "sam";
+            let allowed = match req.action.as_str() {
+                "view" => is_owner || is_staff,
+                "update" => is_owner,
+                _ => false,
+            };
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["rest-allow".to_owned()], 1))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    1,
+                ))
+            }
+        })
     }
-}
 
-pub struct RestRoles;
-
-impl GuardAccess for RestRoles {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let roles: &[&str] = match identity.subject() {
-            "sam" => &["staff"],
-            _ => &[],
-        };
-        Ok(Grants::new(roles.iter().copied(), std::iter::empty::<&str>()).unwrap())
+    fn plan_filter<'a>(
+        &'a self,
+        _req: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::DenyAll) })
     }
 }

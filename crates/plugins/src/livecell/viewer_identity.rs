@@ -2,7 +2,7 @@
 //! 装了认证 plugin 时到认证存储核对凭据，得到真实 scheme 与当前成员资格；渲染后被撤销的会话在下一次回调里就是匿名。
 //! 一次组件回调（`as_viewer` 的作用域）内只核对一次：50 行列表逐行判权限也只读一次认证存储。
 
-use kxed_core::access::Initiator;
+use kxed_core::auth::Initiator;
 use kxed_core::plugin::AppState;
 use kxed_core::{AppErr, GuardName, Identity, StatusCode};
 use kxed_livecell::Viewer;

@@ -1,7 +1,7 @@
 use crate::support::{boot, mcp_post};
 use crate::RefundLedger;
 use axum::http::StatusCode;
-use kxed_plugins::rpc_mcp::{McpPlugin, EXECUTE_TOOLS_NAME};
+use kxed_plugins::rpc::mcp::{McpPlugin, EXECUTE_TOOLS_NAME};
 use serde_json::json;
 
 #[tokio::test]

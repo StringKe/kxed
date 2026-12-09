@@ -1,6 +1,6 @@
 //! procedure 的 MCP server：`tools/list` 由 describe 生成，`tools/call` 经同一个 `Session` 调用。
 
-use kxed::plugins::rpc_mcp::McpPlugin;
+use kxed::plugins::rpc::mcp::McpPlugin;
 use kxed::prelude::*;
 use kxed::testing::TestApp;
 use serde_json::{json, Value};

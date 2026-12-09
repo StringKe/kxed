@@ -1,10 +1,8 @@
 use super::support::{config, payload, text, WsMessage, WsSocket, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
-use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::app::AppCtxAccess as _;
 use kxed::audit::ActorIdKind;
 use kxed::config::ExposeSecret as _;
-use kxed::identity::Identity;
 use kxed::net::{Ws, WsFrame};
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
@@ -21,7 +19,6 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 const PAYLOAD_BYTES: usize = 64;
-const ROLE: &str = "operator";
 const REVALIDATE: Duration = Duration::from_secs(1);
 const ACCOUNTS: &str = "CREATE TABLE s28_accounts (id TEXT PRIMARY KEY, disabled INTEGER NOT NULL)";
 
@@ -30,14 +27,6 @@ struct Active;
 impl AuthSessionValidator for Active {
     async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
-    }
-}
-
-struct Operators;
-
-impl GuardAccess for Operators {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::roles_only([ROLE])?)
     }
 }
 
@@ -117,8 +106,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     match mode.as_str() {
         "kxed" => {
             let auth = AuthPlugin::new()
-                .with_store(MemoryAuthStore::new(64).map_err(text)?, Active)
-                .with_access(Operators);
+                .with_store(MemoryAuthStore::new(64).map_err(text)?, Active);
             app = app.plugin(auth);
         }
         "sqlite" | "paced" => {
@@ -189,9 +177,7 @@ async fn sqlite_auth(
     let store = SqlAuthStore::new(database.clone(), "s28")
         .await
         .map_err(text)?;
-    let auth = AuthPlugin::new()
-        .with_store(store, AccountRows(database.clone()))
-        .with_access(Operators);
+    let auth = AuthPlugin::new().with_store(store, AccountRows(database.clone()));
     Ok((auth, database, directory))
 }
 
@@ -235,7 +221,7 @@ async fn echo(mut ws: Ws, authenticated: bool, paced: bool) -> Result<(), AppErr
             return Err(AppErr::bad_request("S28 expects binary frames"));
         };
         if authenticated {
-            ws.require_role(ROLE).await?;
+            ws.require_identity().await?;
         }
         if ws.send_bytes(bytes).is_err() {
             break;

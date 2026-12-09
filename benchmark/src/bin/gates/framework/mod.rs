@@ -67,7 +67,6 @@ async fn start(storage_url: &str) -> Result<Running, String> {
         .plugin(kxed::plugins::security::SecurityPlugin::new())
         .plugin(kxed::plugins::session::SessionPlugin::new())
         .plugin(plugins::build_auth_plugin()?)
-        .plugin(kxed::plugins::authz::AuthorizationPlugin::new())
         .start()
         .await
         .map_err(|error| error.to_string())

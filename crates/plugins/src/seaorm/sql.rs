@@ -8,7 +8,7 @@ use crate::seaorm::SqlDialect;
 
 /// 语句统一用 `?` 书写，PostgreSQL 在这里改写为 `$1, $2, ...`；调用方字面量不含问号。
 #[allow(dead_code)]
-pub(crate) fn statement(backend: DbBackend, sql: &str, values: Vec<Value>) -> Statement {
+pub fn statement(backend: DbBackend, sql: &str, values: Vec<Value>) -> Statement {
     if backend != DbBackend::Postgres {
         return Statement::from_sql_and_values(backend, sql, values);
     }
@@ -40,20 +40,20 @@ pub(crate) fn bounded_text(message: &str, limit: usize) -> String {
     message[..message.floor_char_boundary(limit)].to_owned()
 }
 
-/// 各方言自增主键列定义与 MySQL 表选项。
+/// MySQL / TiDB 内部表统一的建表选项（与 `kxed_core::audit::MYSQL_TABLE_OPTIONS` 同一常量）。
 #[allow(dead_code)]
-pub(crate) fn auto_increment_pk(
-    dialect: SqlDialect,
-    mysql_options: &'static str,
-) -> (&'static str, &'static str) {
-    match dialect {
-        SqlDialect::Postgres => ("id BIGSERIAL PRIMARY KEY", ""),
-        SqlDialect::Sqlite => ("id INTEGER PRIMARY KEY AUTOINCREMENT", ""),
-        SqlDialect::MySql | SqlDialect::TiDb => (
-            "id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY",
-            mysql_options,
-        ),
-    }
+pub(crate) const MYSQL_OPTIONS: &str = kxed_core::audit::MYSQL_TABLE_OPTIONS;
+
+/// 各方言自增主键列定义与建表选项。
+#[allow(dead_code)]
+pub(crate) fn auto_increment_pk(dialect: SqlDialect) -> (&'static str, &'static str) {
+    (dialect.auto_increment_pk(), dialect.table_options())
+}
+
+/// 各方言建表尾缀选项（MySQL/TiDB 为 [`MYSQL_OPTIONS`]，PostgreSQL/SQLite 为空串）。
+#[allow(dead_code)]
+pub(crate) const fn table_options(dialect: SqlDialect) -> &'static str {
+    dialect.table_options()
 }
 
 #[allow(dead_code)]

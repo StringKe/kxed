@@ -109,7 +109,7 @@ mod paths {
         };
         use kxed::logging::{LogDropCounter, LogFormat, LogGuard, Logging, LoggingError};
         use kxed::plugin::{AppState, Plugin};
-        use kxed::{access, audit, plugins, tokio};
+        use kxed::{audit, auth, plugins, tokio};
     }
 }
 

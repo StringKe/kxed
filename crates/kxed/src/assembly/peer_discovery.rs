@@ -1,7 +1,7 @@
 //! `fabric.discovery.mode = "storage"` 的宿主循环：复用 `TaskService` 的共享 SQL / Redis 控制表登记本机 `gossip_advertise` 并拉取存活对端地址注入 `FabricHandle`。
 
 use crate::plugin::{PluginError, PluginResult, PluginRun, PluginStopToken};
-use crate::runtime::TaskStorageBackend;
+use crate::server::TaskStorageBackend;
 use kxed_runtime::fabric::{FabricDiscoveryMode, FabricHandle};
 use kxed_runtime::task::TaskService;
 use std::sync::Arc;

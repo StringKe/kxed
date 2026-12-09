@@ -121,7 +121,7 @@ async fn can_written_twice_needs_both_actions() {
 }
 
 #[tokio::test]
-async fn a_policy_not_found_is_a_404_even_when_view_is_allowed() {
+async fn a_denied_action_returns_403_when_view_is_allowed_and_404_otherwise() {
     let state = state();
     for user in ["ann", "sam"] {
         let error = as_user(&state, user)
@@ -129,15 +129,24 @@ async fn a_policy_not_found_is_a_404_even_when_view_is_allowed() {
             .await
             .unwrap_err();
         assert_eq!(
-            body(error).await,
-            body(AppErr::not_found()).await,
-            "{user} may view the note, but purge is hidden"
+            error.status(),
+            StatusCode::FORBIDDEN,
+            "{user} may view the note, so denied purge returns 403"
         );
     }
+    let error = as_user(&state, "bob")
+        .call(access_purge, Id::new(1))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        body(error).await,
+        body(AppErr::not_found()).await,
+        "bob cannot view the note, so denied purge conceals existence as 404"
+    );
 }
 
 #[tokio::test]
-async fn a_not_found_action_yields_to_an_allowed_one_in_the_same_list() {
+async fn a_denied_action_yields_to_an_allowed_one_in_the_same_list() {
     let state = state();
     let allowed = as_user(&state, "ann")
         .call(access_purge_or_update, Id::new(1))
@@ -147,7 +156,29 @@ async fn a_not_found_action_yields_to_an_allowed_one_in_the_same_list() {
         .call(access_purge_or_update, Id::new(1))
         .await
         .unwrap_err();
-    assert_eq!(body(error).await, body(AppErr::not_found()).await);
+    assert_eq!(error.status(), StatusCode::FORBIDDEN);
+}
+
+#[test]
+fn procedure_auth_registry_strictly_validates_missing_and_conflicting_decls() {
+    use crate::procedure::{find, ProcedureAuthRegistry};
+    use kxed_core::auth::RouteAuthDecl;
+
+    let desc = find("access_either_permission")
+        .expect("registered")
+        .descriptor;
+    let empty = ProcedureAuthRegistry::new();
+    let errors = empty.validate_descriptors([desc]).unwrap_err();
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].contains("missing RouteAuthDecl"));
+
+    let mut reg = ProcedureAuthRegistry::new();
+    reg.declare("access_either_permission", RouteAuthDecl::Action("note.write".to_owned()))
+        .unwrap();
+    assert!(reg.validate_descriptors([desc]).is_ok());
+
+    let conflict = reg.declare_public("access_either_permission", "health");
+    assert!(conflict.is_err());
 }
 
 #[tokio::test]

@@ -3,7 +3,7 @@ use std::fmt::{Debug, Display, Formatter};
 use std::str::FromStr;
 use std::sync::Arc;
 
-pub const MAX_GUARD_NAME_BYTES: usize = crate::audit::MAX_ACTOR_TYPE_BYTES;
+pub const MAX_GUARD_NAME_BYTES: usize = 32;
 
 /// 审计 `*_by_type` 用这些名字记录框架自身的操作者，guard 同名会让登录用户与框架操作无法区分。
 pub const RESERVED_ACTOR_TYPES: [&str; 6] = [

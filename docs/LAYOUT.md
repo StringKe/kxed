@@ -56,11 +56,13 @@ CHANGELOG.md               用户可见的行为变更记录
 CONTRIBUTING.md            代码规范、本地门禁与真实库验证指南
 SECURITY.md                信任边界、默认防线与漏洞报告流程
 
-crates/                    13-Crate 架构中的 9 个主包与冒烟测试
+crates/                    主包与冒烟测试
+  cli-ops/                 独立运维服务后端（systemd、launchd 单元生成与管理）
   core/                    Config、Plugin SPI、生命周期、请求流水线、加密与测试工具
   duration/                时长文本与时间戳解析格式化叶子包
   i18n/                    独立于 kxed-core 的 Fluent 目录与回退引擎（kxed-i18n）
   utils/                   零运行时依赖的通用纯算法、编解码、密码学、时间分桶与脱敏叶子包
+  web-site/                独立站群与前端 Web 层（HTML Head/SEO/PWA/Sitemap/SitePolicy/AssetManifest/ETag）
   macros/                  query/mutation/subscription、task、event、resident、Validate 及 seaorm/settings 过程宏
   livecell/                服务端驱动 UI 引擎、SDUI 组件库、Fly 后台与应用前端构建资产
     assets/                Livecell / SDUI / Fly 样式与浏览器运行时产物
@@ -74,11 +76,18 @@ crates/                    13-Crate 架构中的 9 个主包与冒烟测试
     docs/                  FABRIC、FABRIC-TRANSPORT、TASK、STORAGE、REDIS、EVENT、PRESENCE 与 RESIDENT 合同
     src/                   六大核心运行时能力子模块源码
     tests/                 六大核心运行时能力集成测试与 trybuild 契约测试
-  plugins/                 三十合一官方插件包（全量 feature + optional 隔离）
+  plugins/                 官方通用插件包（全量 feature + optional 隔离）
     assets/                i18n 内置校验文案、OpenAPI Scalar 离线脚本、rpc-ts 浏览器客户端与 vite-plugin（`crates/plugins/assets/vite-plugin/`）
     docs/                  官方插件总表、AUTH、SEARCH-SYNC 与各插件使用说明
-    src/                   30 个官方插件子模块源码
-    tests/                 30 个官方插件集成测试与契约测试
+    src/                   官方通用插件子模块源码
+    tests/                 官方通用插件集成测试与契约测试
+  ledger/                  独立垂直生态包（`kxed-ledger`）：Sans-I/O 复式记账引擎、分片运行时与 WAL/SQL 存储
+    docs/                  LEDGER 架构与合同说明
+    src/                   复式账本核心、运行时与存储实现
+    tests/                 复式账本集成与回归测试
+  spreadsheet/             独立垂直生态包（`kxed-spreadsheet`）：CSV/XLSX 导入导出、异步流式编排与 Fly 集成
+    src/                   表格解析、导出、异步任务与 SeaORM/Fly 适配器
+    tests/                 CSV、XLSX、SeaORM 异步流式与 Fly 集成测试
   kxed/                    App 宿主、默认装配、HTTP/WS/TCP/UDP 运行时、CLI 与 prelude
   smoke/                   真实进程协议与故障冒烟二进制及集成测试
 
@@ -173,8 +182,8 @@ docs/                      产品规格、运行模型、Procedure、配置、�
 
 ```text layout
 crates/core/src/
-  access/                  按 guard 组织的 Grants、GuardAccess 与对象级 Policy 注册表
   audit/                   审计 Actor、操作者 ID 类型配置、task-local 作用域与审计列 DDL
+  auth/                    Cedar 统一授权契约：Authorizer、AuthContext、FilterPlan 与 SchemaRegistry
   cbor/                    与 ciborium 兼容的原生 CBOR 编解码器与超大 bignum 预扫拦截
   command/                 运维命令 Command 契约、参数规范、表格与键值输出及 /stat 段落接口
   config/                  ConfigSection、多源配置叠加、Secret 保护与加密配置文件解密
@@ -191,12 +200,16 @@ crates/core/src/
   ctx.rs                   全上下文共用的 AppCtxAccess 与密码学扩展 AppCtxCrypto
   ctx_tests.rs             AppCtxAccess 在各类上下文上的行为测试
   execution.rs             防循环放大的执行来源标记 ExecutionOrigin
+  fs_watch.rs              文件变更防抖监听与热重载基础工具
+  http_client.rs           共享出站 HTTP 客户端构造与安全默认项
   http_limit.rs            宿主注入的核心 HTTP 请求体上限 HttpBodyLimit
   kind.rs                  基于 blake3 的跨进程声明 64 位标识派生工具
   push_error.rs            在线推送错误分类 PushError
   push_spi/                按 uid 在线推送与通知刷新的宿主反向注入接口
+  redis_script.rs          Redis Lua 脚本封装与 SHA 缓存执行助手
   server_version.rs        外部数据库与检索引擎最低服务端版本判定
   sync.rs                  支持 cfg(kxed_loom) 切换的原子量与同步原语入口
+  tls_client.rs            共享 TLS 客户端配置、自定义 CA 与协议版本辅助
   topology.rs              只升不降的集群拓扑锁存器 ProcessTopology（驱动进程内状态降级自检）
   trace.rs                 跨进程 TraceContext 与宿主 span 注入钩子
   wire.rs                  Uid 与投递拒绝基元 Reject
@@ -316,33 +329,28 @@ crates/kxed/src/
   assembly/                私有默认装配：启动 Fabric、组装插件图并将底座实现反向注入各能力 SPI
   connection/              TCP/WS 连接状态、线路长度校验、ConnectionSink 实现与出站过滤回调
   context/                 HTTP 请求守卫、AppCtx 重导出及命令进程内的投递拦截
-  grpc/                    grpc 特性下将 AppErr 与能力错误映射为保留重试分类的 tonic::Status
+  jobs.rs                  Task、Dispatch 与 Resident 跨注册表键冲突校验
+  limits.rs                经 kxed::limits 公开的框架容量与期限常量
   logging/                 RUST_LOG 与 KXED_LOG_FORMAT 驱动的有界非阻塞日志订阅器
   mailbox/                 #[dispatch] 注册表、本机直调与跨节点 Ask 路由选路
+  maintenance.rs           kxed::maintenance 维护模式公开类型重导出
   outbound/                连接帧与 UDP 报文出站队列、公平份额控制及字节许可
   plugin/                  kxed-core Plugin SPI 重导出
   plugins/                 按 feature 门控重导出的官方插件模块（每插件一文件）
   position/                Procedure 的 task 与 resident 执行位置桥接及内置 task.status/cancel
+  prelude.rs               日常业务开发精选导入集
   protocol/                HTTP/1、HTTP/2、TLS、WebSocket（含 Socket 通道）、TCP、UDP 运行循环与维护模式
-  runtime/                 内部 RuntimeConfig、连接配额、请求 ID、核心指标渲染器与停机协调器
-  telemetry/               telemetry 配置段与 otel 特性下的 OTLP 追踪及指标导出
+  serialization.rs         框架信封 postcard 与业务载荷 CBOR 编解码辅助函数
+  server/                  宿主服务器运行引擎：Server 配置、连接配额、请求 ID、统一指标采集器与停机协调器
+  telemetry/               telemetry 配置段与 otel 特性下的 OTLP 追踪、日志及可插拔 OTel 指标导出
   testing/                 PluginHarness 重导出、TestApp 全栈测试客户端、可控时钟与多进程 TestCluster
   tests/                   宿主层集成与回归测试
+  tokio.rs                 自动补齐 crate 路径的 kxed::tokio 包装模块
   topic/                   连接主题订阅表、广播快照与服务端 subscribe_topic 流
   __private.rs             供过程宏展开引用的隐藏实现桥
   api.rs                   框架 Result 别名与 AppErr 重导出
   ctx.rs                   宿主层扩展 trait：AppCtxPush、AppCtxPresence 与 AppCtxEvent
-  events/                  Event 跨节点帧封装、push/broadcast 适配与 Procedure 动态事件扇出
   fuzz_entry.rs            请求 ID、traceparent 与频道控制帧解码 fuzz 入口
-  jobs.rs                  Task、Dispatch 与 Resident 跨注册表键冲突校验
-  limits.rs                经 kxed::limits 公开的框架容量与期限常量
-  log_window.rs            过载拒绝日志的时间窗限频器
-  maintenance.rs           kxed::maintenance 维护模式公开类型重导出
-  prelude.rs               日常业务开发精选导入集
-  serialization.rs         框架信封 postcard 与业务载荷 CBOR 编解码辅助函数
-  sync.rs                  支持 loom 模型检查的同步原语入口
-  throttle.rs              进程级单条告警秒级限频器
-  tokio.rs                 自动补齐 crate 路径的 kxed::tokio 包装模块
   lib.rs                   facade 根命名空间与主题模块定义
 ```
 
@@ -376,7 +384,8 @@ crates/kxed/src/
 | `crates/plugins/src/domain_events` | `domain-events`、`domain-events-sql`、`domain-events-mesh` | `kxed::plugins::domain_events` | 跨服务事务 Outbox、多实例租约 Relay、Mesh 事件总线、幂等 Inbox、版本水位裁决与历史重放 |
 | `crates/plugins/src/http_client` | `http-client` | `kxed::plugins::http_client` | 同源重定向限制、公网目标 SSRF 拦截、在途回包预算与 `HttpFake` |
 | `crates/plugins/src/state_machine` | `state-machine`、`state-machine-redis`（SQL 随 `seaorm-*`） | `kxed::plugins::state_machine` | 声明式持久化有限状态机，支持守卫、异步回调、CAS 并发控制与幂等重放 |
-| `crates/plugins/src/ledger` | `ledger`、`ledger-sql` | `kxed::plugins::ledger` | Sans-I/O 复式账本引擎、按分片攒批运行时、两阶段预留与内存/WAL/SQL 存储 |
+| `crates/ledger` | `ledger`、`ledger-sql` | `kxed::plugins::ledger` | 独立垂直生态包 `kxed-ledger`：Sans-I/O 复式账本引擎、按分片攒批运行时、两阶段预留与内存/WAL/SQL 存储 |
+| `crates/spreadsheet` | `spreadsheet`、`spreadsheet-xlsx` | `kxed::plugins::spreadsheet` | 独立垂直生态包 `kxed-spreadsheet`：CSV/XLSX 表格导入导出、流式异步大表任务与 Fly 集成 |
 | `crates/plugins/src/consensus` | `consensus` | `kxed::plugins::consensus` | 可插拔 Raft 复制状态机插件：单机直通、多节点 Raft、WAL、快照压缩与 ReadIndex |
 
 ### 8.3 Procedure 传输与多端生成插件
@@ -384,11 +393,13 @@ crates/kxed/src/
 | 目录 | facade feature | facade 模块 | 核心职责与主要实现 |
 |---|---|---|---|
 | `crates/plugins/src/openapi` | `openapi` | `kxed::plugins::openapi` | utoipa OpenAPI 3.1 文档生成，自动合并 `Router::api` 与对外 Procedure REST/RPC 路由 |
-| `crates/plugins/src/rpc_grpc` | `rpc-grpc` | `kxed::plugins::rpc_grpc` | 从 `_describe` 动态构造 protobuf 描述符与 `.proto`，挂载 `POST /kxed.rpc.Kxed/{method}` |
-| `crates/plugins/src/rpc_mcp` | `rpc-mcp` | `kxed::plugins::rpc_mcp` | 在 `POST /mcp` 将对外 Procedure 暴露为 Streamable HTTP MCP `tools/list` 与 `tools/call` |
-| `crates/plugins/src/rpc_ts` | `rpc-ts` | `kxed::plugins::rpc_ts` | 登记 `rpc ts` 命令生成零依赖 `kxed-rpc.ts`，`client/` 提供浏览器与 Tauri 运行时 |
-| `crates/plugins/src/rpc_java` | `rpc-java` | `kxed::plugins::rpc_java` | 登记 `rpc java` 命令，生成基于 JDK 21 `HttpClient` 与 `Record` 的单文件客户端 |
-| `crates/plugins/src/rpc_php` | `rpc-php` | `kxed::plugins::rpc_php` | 登记 `rpc php` 命令，生成基于 PHP 8.2 与 PSR-18 的单文件客户端 |
+| `crates/plugins/src/rpc/grpc` | `rpc-grpc` | `kxed::plugins::rpc::grpc` | 从 `_describe` 动态构造 protobuf 描述符与 `.proto`，挂载 `POST /kxed.rpc.Kxed/{method}` |
+| `crates/plugins/src/rpc/jsonrpc` | `rpc-jsonrpc` | `kxed::plugins::rpc::jsonrpc` | 在 `POST /jsonrpc` 将对外 Procedure 暴露为 JSON-RPC 2.0 端点并提供 `JsonRpcClient` |
+| `crates/plugins/src/rpc/mcp` | `rpc-mcp` | `kxed::plugins::rpc::mcp` | 在 `POST /mcp` 将对外 Procedure 暴露为 Streamable HTTP MCP `tools/list` 与 `tools/call` |
+| `crates/plugins/src/rpc/codegen/ts` | `rpc-ts` | `kxed::plugins::rpc::codegen::ts` | 登记 `rpc ts` 命令生成零依赖 `kxed-rpc.ts`，`client/` 提供浏览器与 Tauri 运行时 |
+| `crates/plugins/src/rpc/codegen/java` | `rpc-java` | `kxed::plugins::rpc::codegen::java` | 登记 `rpc java` 命令，生成基于 JDK 21 `HttpClient` 与 `Record` 的单文件客户端 |
+| `crates/plugins/src/rpc/codegen/php` | `rpc-php` | `kxed::plugins::rpc::codegen::php` | 登记 `rpc php` 命令，生成基于 PHP 8.2 与 PSR-18 的单文件客户端 |
+| `crates/plugins/src/rpc/codegen/vite.rs` | `vite` | `kxed::plugins::rpc::codegen::vite` | 登记 `vite plugin` 命令，输出或校验内嵌的单文件 Vite 集成插件 `kxed-vite.ts` |
 
 ### 8.4 多语言、模板、诊断与 Livecell 插件
 
@@ -398,7 +409,7 @@ crates/kxed/src/
 | `crates/plugins/src/templates` | `templates`、`templates-autoreload` | `kxed::plugins::templates` | MiniJinja HTML/XML 自动转义模板渲染与开发态后台指纹热重载 |
 | `crates/plugins/src/features` | `features` | `kxed::plugins::features` | blake3 稳定分桶放量、`kxed_features` 覆盖表刷新、`require_feature` 层与命令 |
 | `crates/plugins/src/settings` | `settings`（同开 `livecell-fly` 时含 `SettingsPage`） | `kxed::plugins::settings` | `#[derive(SettingsGroup)]` 版本化运行期设置表、自动刷新与 Fly 配置界面 |
-| `crates/plugins/src/ip` | `ip`、`ip-update` | `kxed::plugins::ip` | 本地 MaxMind MMDB 地理与 ASN 查询、`require_country` 守卫及校验热更新 |
+| `crates/plugins/src/client_meta` | `client-meta`、`client-meta-ip`、`client-meta-device`、`client-meta-update` | `kxed::plugins::client_meta` | 统一请求画像插件：本地 MaxMind MMDB 地理/ASN 查询、`require_country` 守卫、User-Agent / Client Hints 设备识别及共享远程校验热更新 |
 | `crates/plugins/src/inspect` | `inspect` | `kxed::plugins::inspect` | 采集请求耗时、WARN 日志与参数脱敏 SQL 形状，经运维端口暴露 `/inspect/requests` 与开发态 MCP `/inspect/mcp` |
 | `crates/plugins/src/draw` | `draw` | `kxed::plugins::draw` | 纯算法工具包：拒绝采样均匀随机数、Fisher-Yates 洗牌与 blake3 承诺揭示见证 |
 | `crates/livecell` | `livecell` | `kxed::plugins::livecell` | 组件运行时 `kxed-livecell`（核心引擎）：生命周期、类型化 HTML、wire 协议、测试驱动 `LiveTest`/`LiveBrowser` |
@@ -410,14 +421,14 @@ crates/kxed/src/
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["auth", "authz", "seaorm-postgres"] }
+kxed = { version = "0.0.19-alpha", features = ["auth", "seaorm-postgres"] }
 ```
 
 ```toml
 [dependencies]
 kxed-core = "0.0.19-alpha"
 kxed-runtime = { version = "0.0.19-alpha", features = ["procedure"] }
-kxed-plugins = { version = "0.0.19-alpha", features = ["auth", "authz", "seaorm-postgres"] }
+kxed-plugins = { version = "0.0.19-alpha", features = ["auth", "seaorm-postgres"] }
 ```
 
 ### 两套账户表对照
@@ -496,7 +507,7 @@ kxed-plugins = { version = "0.0.19-alpha", features = ["auth", "authz", "seaorm-
 | 03 配置、16 多实例集群、25 TLS、HTTP/2 与 gRPC | `kxed` facade | [配置参考](CONFIGURATION.md)、[扩容指南](SCALING.md) |
 | 04 运维命令 | `kxed` facade 命令层 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | 05 关系数据库、06 迁移、09 全文检索 | `kxed-plugins`（`seaorm`、`search`） | [SeaORM](../crates/plugins/docs/SEAORM.md)、[检索与分析](../crates/plugins/docs/SEARCH.md) |
-| 07 认证、08 账户注册与登录接口 | `kxed-plugins`（`auth`、`authz`） | [认证](../crates/plugins/docs/AUTH.md) |
+| 07 认证、08 账户注册与登录接口 | `kxed-plugins`（`auth`） | [认证](../crates/plugins/docs/AUTH.md) |
 | 10 后台任务、11 定时任务 | `kxed-runtime` | [Task](../crates/runtime/docs/TASK.md) |
 | 12 事件 | `kxed-runtime` | [Event](../crates/runtime/docs/EVENT.md) |
 | 13 通知 | `kxed-plugins` | [通知](../crates/plugins/docs/NOTIFY.md) |
@@ -507,4 +518,4 @@ kxed-plugins = { version = "0.0.19-alpha", features = ["auth", "authz", "seaorm-
 | 22 分页、OpenAPI 与外部 HTTP | `kxed-plugins`（`openapi`、`http-client`） | [OpenAPI](../crates/plugins/docs/OPENAPI.md)、[出站 HTTP](../crates/plugins/docs/HTTP-CLIENT.md) |
 | 23 签名 URL 与 webhook | `kxed-core` 与 `kxed-plugins` | [安全说明](../SECURITY.md) |
 | 24 WebSocket | `kxed` facade 与 `kxed-runtime` | [SPEC 第 5.2 节](SPEC.md#52-websocket)、[Presence](../crates/runtime/docs/PRESENCE.md) |
-| 26 持久化状态机、27 复式账本、28 Raft 复制状态机与共识 | `kxed-plugins`（`state-machine`、`ledger`、`consensus`） | [持久化状态机](../crates/plugins/docs/STATE-MACHINE.md)、[复式账本](../crates/plugins/docs/LEDGER.md)、[共识插件](../crates/plugins/docs/CONSENSUS.md) |
+| 26 持久化状态机、27 复式账本、28 Raft 复制状态机与共识 | `kxed-plugins`（`state-machine`、`consensus`）与 `kxed-ledger` | [持久化状态机](../crates/plugins/docs/STATE-MACHINE.md)、[复式账本](../crates/ledger/docs/LEDGER.md)、[共识插件](../crates/plugins/docs/CONSENSUS.md) |

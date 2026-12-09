@@ -3,7 +3,7 @@
 use super::request_log::logging_runtime;
 use super::shutdown::{read_until, serve_http_as};
 use super::*;
-use crate::runtime::HttpListener;
+use crate::server::HttpListener;
 use kxed_plugins::inspect::{InspectPlugin, InspectedRequests};
 use tracing_subscriber::layer::SubscriberExt as _;
 

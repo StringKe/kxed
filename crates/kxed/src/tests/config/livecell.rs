@@ -154,7 +154,7 @@ mod typed_section_contract {
 #[cfg(not(feature = "livecell"))]
 mod feature_off_contract {
     use super::repository_with;
-    use crate::runtime::RuntimeConfig;
+    use crate::server::RuntimeConfig;
     use serde_json::json;
 
     #[test]

@@ -1,8 +1,8 @@
 use super::key::{AppKey, AppKeyRing, KEY_ID_BYTES};
 use crate::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
-use aes_gcm::aead::{Aead, Payload};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use kxed_utils::crypto::{aes256_gcm_decrypt, aes256_gcm_encrypt, fill_random_bytes};
 use secrecy::zeroize::Zeroizing;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -199,16 +199,10 @@ impl Crypto {
         }
         let key = self.keys.current();
         let mut nonce = [0; NONCE_BYTES];
-        getrandom::fill(&mut nonce).map_err(|_| CryptoError::Random)?;
+        fill_random_bytes(&mut nonce).map_err(|_| CryptoError::Random)?;
         let header = header(key);
         let aad = associated_data(&header, context);
-        let payload = Payload {
-            msg: plaintext,
-            aad: &aad,
-        };
-        let ciphertext = key
-            .cipher()
-            .encrypt(&nonce.into(), payload)
+        let ciphertext = aes256_gcm_encrypt(key.encryption_key(), &nonce, plaintext, &aad)
             .map_err(|_| CryptoError::Encode("plaintext is too long".to_owned()))?;
         let mut sealed = Vec::with_capacity(HEADER_BYTES + NONCE_BYTES + ciphertext.len());
         sealed.extend_from_slice(&header);
@@ -236,17 +230,7 @@ impl Crypto {
             .all()
             .iter()
             .filter(|key| key.id()[..] == header[1..])
-            .find_map(|key| {
-                key.cipher()
-                    .decrypt(
-                        &nonce.into(),
-                        Payload {
-                            msg: ciphertext,
-                            aad: &aad,
-                        },
-                    )
-                    .ok()
-            })
+            .find_map(|key| aes256_gcm_decrypt(key.encryption_key(), &nonce, ciphertext, &aad).ok())
             .ok_or(CryptoError::Invalid)
     }
 }

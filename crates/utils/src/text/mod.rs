@@ -1,13 +1,8 @@
-//! 文本规范化、大小写转换、HTML/XML 转义、文件名清洗、安全截断、公式防注入清洗、敏感字段脱敏以及 URL / Host 规范化。
+//! 文本规范化、HTML/XML 转义、文件名清洗、安全截断、公式防注入清洗、敏感字段脱敏以及 URL / Host 规范化。
 
-mod case;
 mod escape;
 mod mask;
 
-pub use case::{
-    after, before, between, ends_with_any, join_non_empty, starts_with_any, to_camel_case,
-    to_kebab_case, to_pascal_case, to_snake_case, to_title_case,
-};
 pub use escape::{
     escape_html, escape_html_attr, escape_html_text, escape_xml, sanitize_filename,
     sanitize_filename_ascii,

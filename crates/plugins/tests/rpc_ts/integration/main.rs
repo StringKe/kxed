@@ -8,7 +8,9 @@ mod procedures {
     include!("../../../../runtime/tests/procedure/fixtures/procedures.rs");
 }
 
-use kxed_plugins::rpc_ts::{generate, generate_with, RpcInt64Mode, RpcTarget, RpcTsOptions};
+use kxed_plugins::rpc::codegen::ts::{
+    generate, generate_with, RpcInt64Mode, RpcTarget, RpcTsOptions,
+};
 use kxed_runtime::procedure::description::write_or_check;
 use serde_json::{json, Value};
 use std::path::PathBuf;

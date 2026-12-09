@@ -2,7 +2,7 @@ use crate::seaorm::sea_orm::{DatabaseConnection, DatabaseTransaction, DbErr, Que
 use crate::search::SearchError;
 
 pub(crate) use crate::seaorm::sql::{bounded_text as bounded, placeholders, statement};
-pub(crate) use crate::time::{duration_ms_i64 as millis, now_unix_ms_i64 as now_ms};
+pub(crate) use kxed_utils::time::{duration_ms_i64 as millis, now_unix_ms_i64 as now_ms};
 
 pub const OUTBOX: &str = "kxed_search_outbox";
 pub const DEAD_LETTER: &str = "kxed_search_dead_letter";

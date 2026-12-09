@@ -1,6 +1,6 @@
 use super::{entry, UNSERIALIZABLE};
 use crate::seaorm::sea_orm::DatabaseConnection;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::sync::dead_letter::{self, Entry};
 use crate::search::sync::progress;
 use crate::search::sync::snapshot::Rows;
@@ -31,8 +31,8 @@ pub(super) async fn commit_page<E: IndexWriter, M: Searchable>(
     let target = page.target.clone();
     let committed = commit::<E, M>(search, rows, page).await;
     if let Err(error) = &committed {
-        static GATE: LogGate = LogGate::new();
-        if let Some(suppressed) = GATE.admit() {
+        static GATE: LogWindow = LogWindow::default_window();
+        if let Some(suppressed) = GATE.admit_now() {
             tracing::warn!(index = M::INDEX, target = %target, error = %error, suppressed, "search import page failed");
         }
     }

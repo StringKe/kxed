@@ -92,6 +92,15 @@ pub(super) async fn resolve(
             Err(Rejection::Conflict)
         };
     }
+    if let Some(primary) = identities.primary() {
+        if let Ok(uid) =
+            kxed_core::auth::PrincipalUid::new(primary.guard().as_str(), primary.subject())
+        {
+            let _ = context.set_principal(uid);
+        }
+        let auth_ctx = kxed_core::auth::AuthContext::from_identity(primary);
+        let _ = context.set_auth_context(auth_ctx);
+    }
     context
         .set_identities(identities)
         .map_err(|_| Rejection::Conflict)

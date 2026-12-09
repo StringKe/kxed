@@ -204,7 +204,7 @@ impl AsRef<AppCtx> for Tcp {
 
 use super::read_timeout::{record_read_timeout, ReadTimeout};
 use crate::connection::ConnCtx;
-use crate::runtime::wait_for_watch;
+use crate::server::wait_for_watch;
 use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
 use bytes::{Bytes, BytesMut};

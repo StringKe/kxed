@@ -1,6 +1,6 @@
 use crate::support::{boot, mcp_post};
 use crate::{PURGE_EXECUTIONS, REFUND_EXECUTIONS};
-use kxed_plugins::rpc_mcp::{McpPlugin, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME};
+use kxed_plugins::rpc::mcp::{McpPlugin, EXECUTE_TOOLS_NAME, SEARCH_TOOLS_NAME};
 use serde_json::json;
 use std::sync::atomic::Ordering;
 

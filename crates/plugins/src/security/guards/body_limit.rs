@@ -7,7 +7,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::BoxError;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
-use kxed_core::SitePolicy;
+use kxed_web_site::SitePolicy;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 

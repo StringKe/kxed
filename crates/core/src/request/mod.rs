@@ -1,11 +1,10 @@
-mod asset_manifest;
 mod client_ip;
 mod context;
 mod csrf;
 mod deferred;
+mod error_page;
 mod forwarded;
 mod guard;
-mod head;
 mod identity;
 mod identity_set;
 mod navigation;
@@ -16,22 +15,24 @@ mod peer_addr;
 mod pipeline;
 mod raw_uri;
 mod scheme;
-mod site;
 mod tenant;
 
-pub use asset_manifest::AssetManifest;
 pub use client_ip::ClientIp;
 pub use context::RequestContext;
 pub use csrf::{
     accepts, accepts_with_scheme, is_listed, is_safe, is_same_origin, is_same_origin_with_scheme,
 };
 pub(crate) use deferred::{AfterRefusal, MAX_AFTER_RESPONSE};
-pub use forwarded::{
-    forwarded_client, forwarded_client_through, source_prefix, MAX_FORWARDED_HEADER_BYTES,
+pub use error_page::{
+    append_vary_accept, is_replaceable_error, prefers_html, replace_with_html_error, ErrorPageMeta,
 };
-pub(crate) use guard::{is_type_name, validate_guard_name};
+pub use forwarded::{
+    forwarded_client, forwarded_client_through, resolve_forwarded_client, source_prefix,
+    MAX_FORWARDED_HEADER_BYTES,
+};
+pub(crate) use guard::validate_guard_name;
 pub use guard::{GuardName, GuardNameError, MAX_GUARD_NAME_BYTES, RESERVED_ACTOR_TYPES};
-pub use head::{
+pub use kxed_utils::head::{
     escape_json_ld_raw, serialize_json_ld, ArticleJsonLd, HeadAlternate, HeadPreload, OpenGraph,
     PageHead, SoftwareJsonLd, TwitterCard,
 };
@@ -52,10 +53,6 @@ pub(crate) use pipeline::HttpPipelineRegistry;
 pub use pipeline::{HttpStage, PublicHttpGraphs, SealedHttpPipeline};
 pub use raw_uri::RawRequestUri;
 pub use scheme::RequestScheme;
-pub use site::{
-    HostCaptures, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite, SiteSecurityPolicy,
-    SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy,
-};
 pub use tenant::{
     tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,
     TENANT_MISMATCH, TENANT_REQUIRED,

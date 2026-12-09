@@ -1,5 +1,5 @@
 use crate::plugin::PLUGIN_SHUTDOWN_DEADLINE;
-use crate::runtime::FABRIC_SHUTDOWN_DEADLINE;
+use crate::server::FABRIC_SHUTDOWN_DEADLINE;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -37,7 +37,7 @@ fn values(path: &Path, key: &str) -> Vec<u64> {
 /// 摘流等待由进程自身完成，无需在 Kubernetes 清单中额外配置 `preStop` sleep。
 #[test]
 fn deploy_stop_windows_cover_the_shutdown_deadlines() {
-    let drain_delay = crate::runtime::TransportLimits::default()
+    let drain_delay = crate::server::TransportLimits::default()
         .shutdown
         .drain_delay;
     let required = drain_delay + PLUGIN_SHUTDOWN_DEADLINE + FABRIC_SHUTDOWN_DEADLINE + EXIT_MARGIN;

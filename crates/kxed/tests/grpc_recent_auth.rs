@@ -4,7 +4,7 @@
 use axum::http::uri::PathAndQuery;
 use bytes::{Buf, BufMut, Bytes};
 use kxed::identity::{GuardName, Identity};
-use kxed::plugins::rpc_grpc::GrpcProceduresPlugin;
+use kxed::plugins::rpc::grpc::GrpcProceduresPlugin;
 use kxed::prelude::*;
 use kxed::procedure::{
     BearerResolution, IdentityResolution, RecentAuthVerifier, AUTH_PASSWORD_CONFIRMATION_REQUIRED,

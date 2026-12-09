@@ -14,7 +14,7 @@ publish = false
 
 [dependencies]
 kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-migration", "task-sqlite"] }
-kxed-plugins = { workspace = true, features = ["auth", "authz", "cache", "redis", "seaorm-migration", "seaorm-postgres", "seaorm-sqlite", "security", "session-redis"] }
+kxed-plugins = { workspace = true, features = ["auth", "cache", "redis", "seaorm-migration", "seaorm-postgres", "seaorm-sqlite", "security", "session-redis"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

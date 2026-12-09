@@ -37,7 +37,7 @@ pub(super) async fn sniff_h2c(stream: &TcpStream, timeout: Duration) -> Option<P
 #[cfg(feature = "http2")]
 pub(super) fn http2_builder(
     executor: super::executor::TrackedExecutor,
-    settings: &crate::runtime::H2Settings,
+    settings: &crate::server::H2Settings,
 ) -> hyper::server::conn::http2::Builder<super::executor::TrackedExecutor> {
     // Rapid Reset（CVE-2023-44487）与 MadeYouReset（CVE-2025-8671）靠这两个上限截断。
     const MAX_PENDING_ACCEPT_RESETS: usize = 20;

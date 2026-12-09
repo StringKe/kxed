@@ -1,7 +1,10 @@
 //! `ListSpec` 的显式开关：`group`、`after` 游标，以及 `trashed` 与 `parent` 要求对应槽的 permission。
 
 use super::*;
-use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry, SharedGuardAccess};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest, PrincipalUid,
+};
 use kxed_core::{GuardName, Identity, RequestContext};
 use std::sync::Arc;
 
@@ -25,13 +28,33 @@ async fn children(_ctx: &AppCtx) -> Result<(), kxed_core::AppErr> {
 struct Operator;
 
 /// ann 只能恢复，bob 另有取子行的权限。
-impl GuardAccess for Operator {
-    async fn grants(&self, identity: &kxed_core::Identity) -> Result<Grants, AccessError> {
-        let permissions: &[&str] = match identity.subject() {
-            "bob" => &["order.restore", "order.children"],
-            _ => &["order.restore"],
-        };
-        Ok(Grants::new(std::iter::empty::<&str>(), permissions.iter().copied()).unwrap())
+impl Authorizer for Operator {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let allowed = match request.principal.id() {
+                "bob" => matches!(request.action.as_str(), "order.restore" | "order.children"),
+                _ => request.action == "order.restore",
+            };
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["operator".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -45,20 +68,18 @@ fn signed_in(running: &kxed_core::testing::RunningPluginHarness, subject: &str) 
     request
         .set_identity(Arc::new(Identity::new(guard, subject, "s").unwrap()))
         .unwrap();
+    request
+        .set_principal(PrincipalUid::new("user", subject).unwrap())
+        .unwrap();
     AppCtx::with_request(request)
 }
 
 async fn created_with_access() -> (kxed_core::testing::RunningPluginHarness, AppCtx) {
-    let mut access = GuardAccessRegistry::new();
-    assert!(access.register(
-        GuardName::new("user").unwrap(),
-        SharedGuardAccess::new(Operator),
-        kxed_core::testing::UNTESTED_DEADLINE
-    ));
+    let authorizer: Arc<dyn Authorizer> = Arc::new(Operator);
     let running = PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(crate::seaorm::SeaOrmPlugin::new())
-        .state(access)
+        .state(authorizer)
         .boot()
         .await
         .unwrap();

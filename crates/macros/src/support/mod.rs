@@ -1,6 +1,9 @@
 pub(crate) mod context;
+pub(crate) mod doc;
+pub(crate) mod duration;
 mod paths;
 pub(crate) mod shape;
+pub(crate) mod ty;
 pub(crate) mod wire;
 
 pub(crate) use paths::*;

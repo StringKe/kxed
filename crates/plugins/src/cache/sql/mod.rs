@@ -299,7 +299,8 @@ pub(super) fn stale_condition(now: i64, generation: i64) -> Condition {
         )
 }
 
-pub(super) use crate::time::{clock_unix_ms_i64 as now_unix_ms, duration_ms_i64 as duration_ms};
+pub(super) use kxed_core::clock::now_unix_ms_i64 as now_unix_ms;
+pub(super) use kxed_utils::time::duration_ms_i64 as duration_ms;
 
 pub(super) fn unavailable(error: DbErr) -> CacheError {
     let kind = match error {

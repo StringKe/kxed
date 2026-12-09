@@ -1,4 +1,3 @@
-use crate::fly::account::{Operators, OperatorsError};
 use crate::fly::ops::AuditLogResource;
 use crate::fly::ResourceContract;
 use crate::sdui::{ClosureCtx, Language, MemoryRecords, SchemaComponent, TableState};
@@ -26,13 +25,8 @@ fn empty_state_and_procedures_are_readonly_and_localized() {
 }
 
 #[test]
-fn audit_log_scope_requires_valid_operator_roles() {
-    let none: [&str; 0] = [];
-    assert_eq!(
-        AuditLogResource::new(Operators::in_tenant("ops", none)).err(),
-        Some(OperatorsError::NoRoles)
-    );
-    assert!(AuditLogResource::new(Operators::in_tenant("ops", ["operator"])).is_ok());
+fn audit_log_resource_is_constructible_as_pure_caller() {
+    let _ = AuditLogResource::new();
 }
 
 #[test]

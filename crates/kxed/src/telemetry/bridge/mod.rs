@@ -1,14 +1,13 @@
 //! `telemetry.metrics.enabled` 时按 `telemetry.metrics.interval` 把 `/metrics` 同一份文本转成 OTLP 推到 `/v1/metrics`。
 //! 手写渲染的 `kxed_*` 与应用 `metrics::` 埋点只存在于这份文本里，OTel Meter 读不到，所以从文本转换。
 
-mod exposition;
 mod otlp;
 #[cfg(test)]
 mod tests;
 
 use super::config::{OtlpProtocol, TelemetrySettings};
-use crate::log_window::LogWindow;
-use crate::runtime::Runtime;
+use crate::server::Runtime;
+use kxed_utils::log_gate::LogWindow;
 use arc_swap::ArcSwapOption;
 use kxed_core::ExposeSecret;
 use prost::Message as _;
@@ -121,9 +120,8 @@ impl Target {
         let Some(runtime) = SOURCE.load_full().and_then(|source| source.0.upgrade()) else {
             return;
         };
-        let text = runtime.render_metrics();
+        let snapshot = runtime.collect_metrics();
         drop(runtime);
-        let families = exposition::parse(&text);
         let clock = otlp::Clock {
             start_unix_nano: self.start_unix_nano,
             now_unix_nano: unix_nanos(),
@@ -133,7 +131,7 @@ impl Target {
             &self.service_instance_id,
             self.service_namespace.as_deref(),
             SCOPE,
-            &families,
+            snapshot.families(),
             clock,
         );
         let (body, content_type) = match self.protocol {

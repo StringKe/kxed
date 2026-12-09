@@ -72,7 +72,7 @@ async fn assert_backoff_dlq_and_retry(store: Arc<dyn DomainEventStore>) {
 
     // 手动重投后成功送达
     assert!(svc.retry_dead_letter("evt-dlq-1").await.unwrap());
-    let after = crate::time::now_unix_ms_i64() + 1_000;
+    let after = kxed_utils::time::now_unix_ms_i64() + 1_000;
     let r4 = svc.drain_once_at(after).await.unwrap();
     assert_eq!(r4.claimed, 1);
     assert_eq!(r4.sent, 1);
@@ -161,7 +161,7 @@ async fn retry_all_dead_letters_and_webhook_bridge_invoked() {
     let reset = svc.retry_all_dead_letters().await.unwrap();
     assert_eq!(reset, 2);
     let tick2 = svc
-        .drain_once_at(crate::time::now_unix_ms_i64() + 1_000)
+        .drain_once_at(kxed_utils::time::now_unix_ms_i64() + 1_000)
         .await
         .unwrap();
     assert_eq!(tick2.sent, 2);

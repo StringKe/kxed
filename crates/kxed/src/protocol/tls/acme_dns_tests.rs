@@ -1,5 +1,5 @@
 use super::acme_dns::{candidate_zones, challenge_fqdn, Dns01Client, Dns01Config, DnsProvider};
-use crate::runtime::RuntimeConfig;
+use crate::server::RuntimeConfig;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post};

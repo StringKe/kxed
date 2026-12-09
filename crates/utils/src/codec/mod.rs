@@ -1,16 +1,8 @@
-//! 通用编解码模块：Base64 / Base64Url、Hex、URL 百分号编解码，以及 `compression` 特性下的有界流式解压与压缩。
+//! 通用编解码模块：Base64 / Base64Url、Hex、URL 百分号编解码与有界缓冲区。
 
-#[cfg(feature = "compression")]
-#[cfg_attr(docsrs, doc(cfg(feature = "compression")))]
-mod compression;
+mod bounded;
 
-#[cfg(feature = "compression")]
-#[cfg_attr(docsrs, doc(cfg(feature = "compression")))]
-pub use compression::{
-    deflate_compress, gunzip_bounded, gunzip_reader_bounded, gzip_compress, inflate_bounded,
-    inflate_reader_bounded, zstd_compress, zstd_decompress_bounded, zstd_decompress_reader_bounded,
-    DecompressError, DEFAULT_MAX_DECOMPRESSED_BYTES,
-};
+pub use bounded::{BoundedBuffer, LengthCounter};
 
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine;

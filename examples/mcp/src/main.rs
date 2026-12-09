@@ -6,7 +6,7 @@ mod orders;
 mod tests;
 
 use kxed::plugins::auth::AuthPlugin;
-use kxed::plugins::rpc_mcp::McpPlugin;
+use kxed::plugins::rpc::mcp::McpPlugin;
 use kxed::prelude::*;
 use orders::Orders;
 

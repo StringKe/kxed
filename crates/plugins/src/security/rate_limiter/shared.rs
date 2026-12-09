@@ -1,17 +1,16 @@
 use super::status::{emission_micros, status, RateStatus};
 use super::{RateLimitError, RateQuota};
+use crate::redis::script::LuaScript;
 use crate::redis::RedisPool;
 use fred::error::Error;
-use fred::interfaces::{KeysInterface, LuaInterface};
+use fred::interfaces::KeysInterface;
 use std::future::Future;
 use std::time::Duration;
-use tokio::sync::OnceCell;
 
-const SCRIPT: &str = include_str!("../shared_rate/quota.lua");
+static QUOTA_SCRIPT: LuaScript = LuaScript::from_source(include_str!("../shared_rate/quota.lua"));
 
 pub(super) struct SharedCounter {
     pool: RedisPool,
-    script: OnceCell<String>,
     key_prefix: String,
     timeout: Duration,
 }
@@ -20,7 +19,6 @@ impl SharedCounter {
     pub(super) fn new(pool: RedisPool, timeout: Duration, key_prefix: String) -> Self {
         Self {
             pool,
-            script: OnceCell::new(),
             key_prefix,
             timeout,
         }
@@ -87,20 +85,7 @@ impl SharedCounter {
             cost.to_string(),
         ];
         let connection = self.pool.next_connected();
-        let hash = self
-            .script
-            .get_or_try_init(|| connection.script_load::<String, _>(SCRIPT))
-            .await?;
-        match connection
-            .evalsha(hash.clone(), keys.clone(), args.clone())
-            .await
-        {
-            // NOSCRIPT 说明脚本没有执行；EVAL 按 key 的 slot 路由并把脚本缓存到该节点，Cluster 下 SCRIPT LOAD 只落到按脚本正文选出的节点。
-            Err(error) if error.details().starts_with("NOSCRIPT") => {
-                connection.eval(SCRIPT, keys, args).await
-            }
-            result => result,
-        }
+        QUOTA_SCRIPT.eval(connection, keys, args).await
     }
 }
 

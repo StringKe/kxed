@@ -6,7 +6,7 @@ use crate::protocol::http::bind as http_bind;
 use crate::protocol::http::static_files;
 use crate::protocol::tls::TlsAcceptors;
 use crate::protocol::{HostDispatch, Router};
-use crate::runtime::{HttpServeConfig, ListenerBinds, Runtime};
+use crate::server::{HttpServeConfig, ListenerBinds, Runtime};
 use axum::Router as AxumRouter;
 use kxed_core::ConfigRepository;
 use std::net::SocketAddr;
@@ -38,7 +38,7 @@ impl TransportPlugin {
         TransportState,
         PendingTransport,
         Option<HostDispatch>,
-        kxed_core::AssetManifest,
+        kxed_web_site::AssetManifest,
     )> {
         let http_addr = self
             .http_addr

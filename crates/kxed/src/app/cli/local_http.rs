@@ -2,7 +2,7 @@
 
 use super::exit;
 use crate::app::{AddrFile, App};
-use crate::runtime::RuntimeConfig;
+use crate::server::RuntimeConfig;
 use crate::AppErr;
 use axum::body::Body;
 use axum::http::{header, Method, Request, StatusCode};

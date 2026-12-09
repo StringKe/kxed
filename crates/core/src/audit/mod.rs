@@ -3,17 +3,22 @@
 mod actor;
 #[doc(hidden)]
 pub mod actor_wire;
+mod events;
 mod scope;
 mod sql;
 
 pub use actor::{Actor, ActorIdValue, Stamp, MAX_ACTOR_ID_BYTES, MAX_ACTOR_TYPE_BYTES};
+pub use events::{
+    AuthzChangeEvent, AuthzChangeKind, AuthzDecisionEvent, AuthzDecisionOutcome,
+    AUDIT_KIND_AUTHZ_CHANGE, AUDIT_KIND_AUTHZ_DECISION,
+};
 pub use scope::{
     current_actor, current_request_id, poll_within_request, within_actor, within_current_actor,
     within_request,
 };
 pub use sql::{
     actor_id_type, actor_id_zero, audit_column_definitions, now_expr, timestamp_type, SqlDialect,
-    AUDIT_COLUMNS, MYSQL_VERSION_QUERY,
+    AUDIT_COLUMNS, MYSQL_TABLE_OPTIONS, MYSQL_VERSION_QUERY,
 };
 
 use crate::{ConfigError, ConfigSection};
@@ -84,6 +89,7 @@ pub enum AuditError {
     InvalidActorType,
     InvalidActorId,
     ActorIdMismatch(ActorIdKind),
+    EmptyReason,
 }
 
 impl Display for AuditError {
@@ -91,13 +97,16 @@ impl Display for AuditError {
         match self {
             Self::InvalidActorType => write!(
                 formatter,
-                "actor type must be 1..={MAX_ACTOR_TYPE_BYTES} bytes of [a-z][a-z0-9_]*"
+                "actor entity type must be 1..={MAX_ACTOR_TYPE_BYTES} bytes of Cedar identifier segments"
             ),
             Self::InvalidActorId => {
                 write!(formatter, "actor id must be 1..={MAX_ACTOR_ID_BYTES} bytes")
             }
             Self::ActorIdMismatch(kind) => {
                 write!(formatter, "subject is not a canonical {kind:?} actor id")
+            }
+            Self::EmptyReason => {
+                write!(formatter, "audit change event reason must be non-empty")
             }
         }
     }

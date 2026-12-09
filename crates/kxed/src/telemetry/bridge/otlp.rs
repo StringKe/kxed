@@ -1,7 +1,9 @@
 //! family 到 OTLP 的映射：counter 为单调 cumulative Sum，gauge 与无类型为 Gauge，histogram 保留桶界，summary 保留分位数；
 //! 名字、标签与 HELP 原样写入，单位留空。
 
-use super::exposition::{Family, Kind, Sample};
+use crate::server::metrics::model::{
+    MetricFamily as Family, MetricKind as Kind, MetricSample as Sample,
+};
 use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
 use opentelemetry_proto::tonic::common::v1::{any_value, AnyValue, InstrumentationScope, KeyValue};
 use opentelemetry_proto::tonic::metrics::v1::{

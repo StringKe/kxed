@@ -28,7 +28,6 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .page(home::PATH, home::Home::default)?;
     let runtime = livecell.runtime();
     let accounts = FlyAccountPlugin::seaorm("/account", admin::HOME)?
-        .with_roles::<roles::Roles>()
         .with_account_brand(brand::account_brand())
         .with_login_subheading(format!(
             "演示账号 {}，密码 {}，演示数据每次重启重置",

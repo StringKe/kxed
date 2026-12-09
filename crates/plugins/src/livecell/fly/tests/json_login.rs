@@ -7,7 +7,6 @@ use crate::livecell::{AppCtxLivecell, FlyAccountPlugin, FlyAccounts};
 use crate::seaorm::sea_orm::Database;
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
 use axum::http::StatusCode;
-use kxed_core::access::GuardAccessRegistry;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, ExposeSecret, SecretString};
 use kxed_livecell::fly::account::NewAccount;
@@ -126,8 +125,6 @@ async fn json_login_runs_from_the_password_step_through_both_branches() {
         .await
         .unwrap();
     assert_eq!(identity.tenant(), Some("acme"));
-    let registry = running.require_state::<GuardAccessRegistry>().unwrap();
-    assert!(registry.grants(&identity).await.unwrap().has_role("admin"));
     let replay = factors.verify(&challenge, &code).await.unwrap_err();
     assert_eq!(replay.code(), Some("invalid_two_factor"));
 

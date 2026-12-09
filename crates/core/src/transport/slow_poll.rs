@@ -1,7 +1,7 @@
 //! 单次 poll 超过阈值说明 handler 在 async 上下文里做了阻塞 I/O 或长计算，会卡住同一 worker 上的其他连接。
 //! 计数进 `kxed_handler_slow_polls_total{surface}`，日志按 surface 每 60s 至多一条。
 
-use crate::handler::log_gate::LogGate;
+use kxed_utils::log_gate::KeyedLogWindow;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
@@ -11,8 +11,8 @@ pub const DEFAULT_SLOW_POLL_THRESHOLD: Duration = Duration::from_millis(100);
 const WARN_WINDOW: Duration = Duration::from_secs(60);
 
 static THRESHOLD_NANOS: AtomicU64 = AtomicU64::new(DEFAULT_SLOW_POLL_THRESHOLD.as_nanos() as u64);
-static WARNINGS: LazyLock<LogGate<&'static str>> =
-    LazyLock::new(|| LogGate::with_window(WARN_WINDOW));
+static WARNINGS: LazyLock<KeyedLogWindow<&'static str>> =
+    LazyLock::new(|| KeyedLogWindow::new(WARN_WINDOW));
 
 /// 进程级阈值，由 facade 按 `server.slow_poll_threshold` 在启动时写入；零表示关闭检测。
 #[doc(hidden)]

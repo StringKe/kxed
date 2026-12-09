@@ -4,6 +4,7 @@ use crate::i18n::DynamicTranslations;
 use crate::i18n::SiteI18n;
 use kxed_core::{AppCtx, AppErr};
 use kxed_i18n::I18n;
+use kxed_web_site::AppCtxSite;
 use std::sync::Arc;
 
 /// 后台任务与请求上下文取文案：支持全局 [`I18n`] 以及按当前请求 `SitePolicy.locale.catalog` 分层解析的 [`SiteI18n`]。
@@ -29,9 +30,9 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxI18n for C {
 
     #[track_caller]
     fn site_i18n(&self) -> Result<SiteI18n, AppErr> {
-        let catalog = self
-            .as_ref()
-            .site_policy()
+        let policy = self.as_ref().site_policy();
+        let catalog = policy
+            .as_deref()
             .and_then(|policy| policy.locale.catalog.as_deref());
         self.i18n_for_site(catalog)
     }

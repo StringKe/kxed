@@ -18,7 +18,7 @@ pub use response::error_body;
 pub use response::AppErrCode;
 pub use side_effect::{AfterSideEffect, SideEffectFailure};
 
-use super::log_gate::LogGate;
+use kxed_utils::log_gate::KeyedLogWindow;
 use super::{CallFailure, FailureClass, FieldViolation};
 use crate::Reject;
 use axum::http::StatusCode;
@@ -270,9 +270,9 @@ impl From<&str> for AppErr {
 
 const INTERNAL_MESSAGE: &str = "internal error";
 
-static IO_ERRORS: LazyLock<LogGate<ErrorKind>> = LazyLock::new(LogGate::new);
-static CONFIG_ERRORS: LazyLock<LogGate<Discriminant<crate::ConfigError>>> =
-    LazyLock::new(LogGate::new);
+static IO_ERRORS: LazyLock<KeyedLogWindow<ErrorKind>> = LazyLock::new(KeyedLogWindow::default_window);
+static CONFIG_ERRORS: LazyLock<KeyedLogWindow<Discriminant<crate::ConfigError>>> =
+    LazyLock::new(KeyedLogWindow::default_window);
 
 impl From<std::io::Error> for AppErr {
     #[track_caller]

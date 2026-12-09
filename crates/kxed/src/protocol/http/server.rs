@@ -3,7 +3,7 @@ use super::linger::LingeringClose;
 use super::negotiate::{sniff_h2c, Protocol};
 use super::trailing_slash::{TrailingSlashLayer, TrailingSlashPolicy};
 use crate::protocol::tls::TlsHandshake;
-use crate::runtime::{wait_for_watch, H2Settings, HttpConnectionLimit, HttpConnectionPermit};
+use crate::server::{wait_for_watch, H2Settings, HttpConnectionLimit, HttpConnectionPermit};
 use axum::extract::ConnectInfo;
 use axum::http::uri::Scheme;
 use axum::response::IntoResponse;

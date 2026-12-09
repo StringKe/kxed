@@ -1,7 +1,7 @@
 //! 官方 plugin 的 `kxed_*` family 由固定 renderer 输出：注册前后都稳定存在，零值不省略。
 
 use kxed::plugins::{
-    auth::AuthPlugin, authz::AuthorizationPlugin, security::SecurityPlugin, session::SessionPlugin,
+    auth::AuthPlugin, security::SecurityPlugin, session::SessionPlugin,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -58,7 +58,6 @@ async fn registered_plugins_render_decisions_evictions_and_rejects_from_zero() {
         .plugin(SecurityPlugin::new())
         .plugin(SessionPlugin::new())
         .plugin(AuthPlugin::new())
-        .plugin(AuthorizationPlugin::new())
         .routes(|router| {
             router.get("/api/hello", || async { "world" });
         })
@@ -73,9 +72,6 @@ async fn registered_plugins_render_decisions_evictions_and_rejects_from_zero() {
         &[
             "kxed_auth_decisions_total{guard=\"user\",outcome=\"anonymous\"} 0",
             "kxed_auth_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 0",
-            "kxed_authz_decisions_total{guard=\"user\",outcome=\"allow\"} 0",
-            "kxed_authz_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 0",
-            "kxed_authz_decisions_total{guard=\"user\",outcome=\"unavailable\"} 0",
             "kxed_session_evict_total 0",
             "kxed_session_anonymous_evict_total 0",
             "kxed_session_record_reject_total{operation=\"write\"} 0",
@@ -93,13 +89,10 @@ async fn registered_plugins_render_decisions_evictions_and_rejects_from_zero() {
         &[
             "kxed_auth_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 1",
             "kxed_auth_decisions_total{guard=\"user\",outcome=\"anonymous\"} 0",
-            "kxed_authz_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 0",
-            "kxed_authz_decisions_total{guard=\"user\",outcome=\"allow\"} 0",
         ],
     );
     for family in [
         "kxed_auth_decisions_total",
-        "kxed_authz_decisions_total",
         "kxed_session_evict_total",
         "kxed_session_anonymous_evict_total",
         "kxed_session_record_reject_total",
@@ -123,15 +116,12 @@ async fn families_are_declared_when_the_plugins_are_not_registered() {
         &metrics,
         &[
             "# TYPE kxed_auth_decisions_total counter",
-            "# TYPE kxed_authz_decisions_total counter",
             "kxed_session_evict_total 0",
             "kxed_session_anonymous_evict_total 0",
             "kxed_session_record_reject_total{operation=\"write\"} 0",
             "kxed_security_reject_total{reason=\"body_limit\"} 0",
         ],
     );
-    for family in ["kxed_auth_decisions_total{", "kxed_authz_decisions_total{"] {
-        assert!(!metrics.contains(family), "{metrics}");
-    }
+    assert!(!metrics.contains("kxed_auth_decisions_total{"), "{metrics}");
     running.shutdown().await.expect("shutdown");
 }

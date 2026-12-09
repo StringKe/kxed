@@ -1,6 +1,6 @@
 use super::{Pending, RelayReport};
 use crate::seaorm::sea_orm::DatabaseConnection;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::sync::dead_letter::{self, Entry};
 use crate::search::sync::outbox;
 use crate::search::sync::sql::{millis, now_ms};
@@ -76,8 +76,8 @@ impl Settle {
             self.unavailable(pending);
         }
         self.unregistered = true;
-        static GATE: LogGate = LogGate::new();
-        if let Some(suppressed) = GATE.admit() {
+        static GATE: LogWindow = LogWindow::default_window();
+        if let Some(suppressed) = GATE.admit_now() {
             tracing::warn!(
                 index,
                 keys = self.unavailable_keys - before,

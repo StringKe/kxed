@@ -36,8 +36,8 @@ impl RpcRouter {
             .remote
             .as_deref()
             .ok_or("rpc: RpcRouter needs rpc.remote")?;
-        let http = reqwest::Client::builder()
-            .build()
+        let options = kxed_core::http_client::OutboundHttpOptions::default();
+        let http = kxed_core::http_client::build_client(&options)
             .map_err(|error| format!("rpc: the HTTP client cannot start: {error}"))?;
         Ok(Self {
             remote: remote.trim_end_matches('/').to_owned(),

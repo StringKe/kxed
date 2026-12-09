@@ -100,11 +100,10 @@ impl HttpClient {
             .map_err(|_| {
                 SearchError::invalid(format!("{engine} credentials are not valid header text"))
             })?;
-        let client = reqwest::Client::builder()
-            .timeout(timeout)
-            .connect_timeout(timeout)
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
+        let options = kxed_core::http_client::OutboundHttpOptions::default()
+            .with_timeout(timeout)
+            .with_connect_timeout(timeout);
+        let client = kxed_core::http_client::build_client(&options)
             .map_err(|_| SearchError::Engine(format!("{engine} client could not be built")))?;
         Ok(Self {
             client,

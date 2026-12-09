@@ -1,5 +1,5 @@
 use super::codec::unavailable;
-use crate::seaorm::{lock_for_ddl, schema_current};
+use crate::seaorm::{lock_for_ddl_named, schema_current};
 use crate::state_machine::store::StoreError;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait};
 
@@ -21,7 +21,7 @@ pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), StoreEr
         return create(database, backend).await;
     }
     let transaction = database.begin().await.map_err(unavailable)?;
-    lock_for_ddl(&transaction, (1803052388, 1936549229))
+    lock_for_ddl_named(&transaction, "state_machine")
         .await
         .map_err(unavailable)?;
     create(&transaction, backend).await?;

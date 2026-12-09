@@ -245,7 +245,8 @@ impl ReliablePush for SqlPush {
 }
 
 use crate::seaorm::sql::statement as bind_statement;
-use crate::time::{clock_unix_ms_i64 as now_unix_ms, duration_ms_i64 as duration_ms};
+use kxed_core::clock::now_unix_ms_i64 as now_unix_ms;
+use kxed_utils::time::duration_ms_i64 as duration_ms;
 
 fn storage_error(error: DbErr) -> AppErr {
     tracing::debug!(error = %error, "sql reliable_push query failed");

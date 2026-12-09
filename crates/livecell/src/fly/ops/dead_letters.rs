@@ -1,7 +1,6 @@
 //! 死信页：按失败时间分页列出，单条与批量重放、清除。没有详情页，失败原因直接写在列表里。
 
 use super::gate::OperatorGate;
-use crate::fly::account::{Operators, OperatorsError};
 use crate::fly::i18n::{msg, text};
 use crate::fly::{
     ActionScope, ResourceAction, ResourceContract, ResourceError, ResourceProcedures,
@@ -11,7 +10,9 @@ use crate::sdui::{
     TableState, Text, TextColumn, Viewer,
 };
 use serde_json::Value;
-use std::future::Future;
+use std::sync::Arc;
+
+pub const ACTION_MANAGE_DEAD_LETTERS: &str = "Ops::Action::ManageDeadLetters";
 
 const REPLAY: &str = "replay";
 const PURGE: &str = "purge";
@@ -24,16 +25,23 @@ pub struct DeadLettersResource {
     gate: OperatorGate,
 }
 
+impl Default for DeadLettersResource {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl DeadLettersResource {
-    /// `role_of` 与 [`super::QueuesResource::new`] 同一约定；数据面只在宿主 procedure 里取。
-    pub fn new<F, Fut>(operators: Operators, role_of: F) -> Result<Self, OperatorsError>
-    where
-        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Option<String>, ResourceError>> + Send + 'static,
-    {
-        Ok(Self {
-            gate: OperatorGate::new(operators, role_of)?,
-        })
+    /// 创建死信运维资源页，默认按 `Ops::Action::ManageDeadLetters` 经 `kxed_core::auth::Authorizer` 判定。
+    pub fn new() -> Self {
+        Self {
+            gate: OperatorGate::new(ACTION_MANAGE_DEAD_LETTERS),
+        }
+    }
+
+    pub fn with_action(mut self, action: impl Into<Arc<str>>) -> Self {
+        self.gate = OperatorGate::new(action);
+        self
     }
 }
 

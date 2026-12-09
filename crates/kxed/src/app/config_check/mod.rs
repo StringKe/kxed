@@ -1,7 +1,7 @@
 use super::App;
 use crate::assembly::{DefaultAssembly, TransportPlugin};
 use crate::plugin::PluginId;
-use crate::runtime::RuntimeConfig;
+use crate::server::RuntimeConfig;
 use kxed_core::ConfigRepository;
 use serde::ser::{SerializeMap, SerializeStruct};
 use serde::{Serialize, Serializer};
@@ -127,14 +127,14 @@ fn resident_call_timeout_hint(
 }
 
 /// 启用进程内 TLS 但尚未就绪混合后量子密钥交换时给出非阻断提示。
-fn tls_pqc_readiness_hint(tls: &crate::runtime::TlsSettings) -> Option<String> {
+fn tls_pqc_readiness_hint(tls: &crate::server::TlsSettings) -> Option<String> {
     let mut reasons = Vec::new();
     if cfg!(all(feature = "tls-ring", not(feature = "tls"))) {
         reasons.push(
             "binary is built with feature `tls-ring` (switch to feature `tls` for X25519MLKEM768)",
         );
     }
-    if tls.key_exchange_policy == crate::runtime::TlsKeyExchangePolicy::Classic {
+    if tls.key_exchange_policy == crate::server::TlsKeyExchangePolicy::Classic {
         reasons.push("server.tls.key_exchange_policy is \"classic\"");
     }
     if !tls.tls13_only() {
@@ -230,7 +230,7 @@ impl App {
                 &parts.task_storage,
                 self.task_store.is_some(),
             ),
-            crate::assembly::durable_event::check_configured(
+            crate::assembly::DefaultAssembly::check_durable_event_configured(
                 &parts.task_storage,
                 self.task_store.is_some(),
             ),

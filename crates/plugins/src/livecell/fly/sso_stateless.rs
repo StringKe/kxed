@@ -2,9 +2,10 @@ use super::sso::FlySsoConfig;
 use crate::auth::StatelessCookieVerifier;
 use axum::http::header::COOKIE;
 use axum::http::{HeaderMap, HeaderValue};
+use kxed_core::auth::{AuthContext, PrincipalUid};
 use kxed_core::crypto::{AppKey, Crypto};
 use kxed_core::{ExposeSecret, GuardName, Identity};
-use kxed_livecell::{Viewer, ViewerGrants, ViewerProfile, ViewerTenant};
+use kxed_livecell::{Viewer, ViewerProfile, ViewerTenant};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fmt;
@@ -90,16 +91,16 @@ impl StatelessSsoClaims {
     }
 
     pub fn to_viewer(&self, guard: &str) -> Viewer {
-        let v = Viewer::authenticated(self.user_id.clone()).with_guard(guard);
-        let v = match self.tenant.as_deref() {
-            Some(t) => v.with_tenant(t),
-            None => v,
-        };
-        if self.roles.is_empty() {
-            v
-        } else {
-            v.with_grants(ViewerGrants::new().with_roles(self.roles.iter().cloned()))
+        let mut v = Viewer::authenticated(self.user_id.clone()).with_guard(guard);
+        if let Ok(uid) = PrincipalUid::new(guard, self.user_id.as_str()) {
+            v = v.with_principal(uid);
         }
+        let mut auth_ctx = AuthContext::new().with_auth_scheme("sso");
+        if let Some(t) = self.tenant.as_deref() {
+            v = v.with_tenant(t);
+            auth_ctx = auth_ctx.with_tenant(t);
+        }
+        v.with_auth_context(auth_ctx)
     }
 
     pub fn to_viewer_profile(&self) -> ViewerProfile {

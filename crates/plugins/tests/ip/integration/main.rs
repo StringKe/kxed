@@ -3,5 +3,5 @@ mod lifecycle;
 mod lookup;
 mod request;
 mod support;
-#[cfg(feature = "ip-update")]
+#[cfg(feature = "client-meta-update")]
 mod update;

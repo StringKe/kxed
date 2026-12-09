@@ -1,5 +1,8 @@
 use super::{AppCtx, AppCtxAccess};
-use crate::access::Grants;
+use crate::auth::{
+    ActionMeta, ActionSet, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture,
+    DenyReason, FilterPlan, FilterRequest,
+};
 use crate::plugin::AppState;
 use crate::{AppErr, ConfigError, ConfigLoader, ConfigSection, Identity};
 use axum::http::StatusCode;
@@ -59,24 +62,79 @@ fn any_context_reads_the_same_state_and_config_as_its_app_context() {
     assert!(!crate::CallFailure::may_have_executed(&missing));
 }
 
-struct Admins;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NoteAction {
+    Create,
+    Delete,
+}
 
-impl crate::access::GuardAccess for Admins {
-    async fn grants(&self, _: &Identity) -> Result<Grants, crate::access::AccessError> {
-        Ok(Grants::new(["admin"], ["notes.*"])?)
+impl ActionSet for NoteAction {
+    const NAMESPACE: &'static str = "Note";
+
+    fn action_meta(self) -> ActionMeta {
+        match self {
+            Self::Create => Self::all_actions()[0],
+            Self::Delete => Self::all_actions()[1],
+        }
+    }
+
+    fn all_actions() -> &'static [ActionMeta] {
+        &[
+            ActionMeta {
+                id: "Note::Create",
+                namespace: "Note",
+                name: "Create",
+                resource_type: None,
+                read: false,
+                write: true,
+                sensitive: false,
+            },
+            ActionMeta {
+                id: "Note::Delete",
+                namespace: "Note",
+                name: "Delete",
+                resource_type: None,
+                read: false,
+                write: true,
+                sensitive: true,
+            },
+        ]
+    }
+}
+
+struct StubAuthorizer;
+
+impl Authorizer for StubAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            if request.action == "Note::Create" {
+                Ok(AuthzDecision::allow(vec!["note-create".to_owned()], 5))
+            } else {
+                Ok(AuthzDecision::deny(
+                    vec![],
+                    DenyReason::NoMatchingPermit,
+                    5,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::AllowAll) })
     }
 }
 
 fn signed_in() -> Probe {
     let state = AppState::default();
-    let mut registry = crate::access::GuardAccessRegistry::new();
+    let authorizer: Arc<dyn Authorizer> = Arc::new(StubAuthorizer);
+    state.insert("test", authorizer).unwrap();
     let guard = crate::GuardName::new("user").unwrap();
-    assert!(registry.register(
-        guard.clone(),
-        crate::access::SharedGuardAccess::new(Admins),
-        crate::testing::UNTESTED_DEADLINE
-    ));
-    state.insert("test", registry).unwrap();
     let request = crate::RequestContext::new("request", state);
     let identity = Identity::new(guard, "7", "session").unwrap();
     request.set_identity(Arc::new(identity)).unwrap();
@@ -88,22 +146,29 @@ fn send<T: Send>(value: T) -> T {
 }
 
 #[tokio::test]
-async fn any_context_checks_roles_and_permissions_like_its_app_context() {
+async fn any_context_checks_auth_like_its_app_context() {
     let ctx = signed_in();
     assert_eq!(send(ctx.require_identity()).await.unwrap().subject(), "7");
     assert!(ctx.require_identity_of("api").await.is_err());
-    send(ctx.require_role("admin")).await.unwrap();
-    ctx.require_permission("notes.create").await.unwrap();
-    assert!(ctx.grants().await.unwrap().has_role("admin"));
-    assert!(ctx.grants_of("user").await.unwrap().has_role("admin"));
-    let denied = ctx.require_role("owner").await.unwrap_err();
+    assert!(send(ctx.auth().authorize_action(NoteAction::Create))
+        .await
+        .unwrap()
+        .is_allowed());
+    let denied = ctx
+        .auth()
+        .authorize_action(NoteAction::Delete)
+        .await
+        .unwrap_err();
     assert_eq!(denied, AppErr::forbidden());
-    let denied = ctx.require_permission("billing.read").await.unwrap_err();
     assert_eq!(denied.status(), StatusCode::FORBIDDEN);
 
     let detached = Probe(AppCtx::new(AppState::default()));
     assert_eq!(
-        detached.require_role("admin").await.unwrap_err(),
+        detached
+            .auth()
+            .authorize_action(NoteAction::Create)
+            .await
+            .unwrap_err(),
         AppErr::unauthorized()
     );
     assert_eq!(

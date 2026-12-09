@@ -3,7 +3,7 @@
 use crate::support::{args, command_process, run, serving, sqlite, until_async};
 use kxed_core::command::ParsedArgs;
 use kxed_core::StatusCode;
-use kxed_plugins::features::AppCtxFeatures;
+use kxed_plugins::settings::AppCtxFeatures;
 use serde_json::json;
 
 #[tokio::test]
@@ -88,7 +88,7 @@ async fn commands_write_overrides_that_serving_processes_pick_up() {
         (unknown.status(), unknown.code()),
         (StatusCode::BAD_REQUEST, Some("usage"))
     );
-    let long = "s".repeat(kxed_plugins::features::MAX_SCOPE_BYTES + 1);
+    let long = "s".repeat(kxed_plugins::settings::MAX_SCOPE_BYTES + 1);
     let scoped = args(&[("feature", "dark"), ("scope", long.as_str())]);
     let invalid = run(command.app(), &enable, &scoped).await.unwrap_err();
     assert_eq!(invalid.code(), Some("usage"));

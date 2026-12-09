@@ -5,7 +5,7 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{ACCEPT_LANGUAGE, LOCATION, VARY};
 use axum::http::{Method, StatusCode};
-use kxed_core::SitePolicy;
+use kxed_web_site::SitePolicy;
 
 async fn call(
     service: &mut axum::Router,

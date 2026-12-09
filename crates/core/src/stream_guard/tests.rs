@@ -1,5 +1,5 @@
 use super::{Guarded, GuardedStream, StreamEnd, REVALIDATE_INTERVAL, UNAVAILABLE_GRACE_CHECKS};
-use crate::access::IdentityRevalidation;
+use crate::auth::IdentityRevalidation;
 use crate::plugin::AppState;
 use crate::{AppCtx, GuardName, HttpDrainSignal, Identity, RequestContext};
 use futures_util::StreamExt;

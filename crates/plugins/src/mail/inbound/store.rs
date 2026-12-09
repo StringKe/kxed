@@ -55,16 +55,8 @@ impl InboundMail {
 }
 
 fn sanitize_filename(filename: Option<&str>, index: usize) -> String {
-    let raw = filename.unwrap_or("").trim();
-    let cleaned: String = raw
-        .chars()
-        .filter(|ch| !matches!(ch, '/' | '\\' | '\0' | '\r' | '\n'))
-        .collect();
-    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
-        format!("attachment-{index}.bin")
-    } else {
-        cleaned
-    }
+    let fallback = format!("attachment-{index}.bin");
+    kxed_utils::text::sanitize_filename(filename.unwrap_or(""), &fallback, 255)
 }
 
 async fn save_bytes_to_object_store(

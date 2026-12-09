@@ -8,7 +8,7 @@ mod app_crypto;
 mod app_logging;
 mod app_slot;
 #[cfg(all(
-    feature = "authz",
+    feature = "auth",
     feature = "auth-session",
     feature = "session",
     feature = "testing"
@@ -16,7 +16,7 @@ mod app_slot;
 mod auth_outage;
 #[cfg(feature = "auth")]
 mod auth_outage_streams;
-#[cfg(all(feature = "auth", feature = "authz", feature = "session"))]
+#[cfg(all(feature = "auth", feature = "session"))]
 mod authz_public_procedures;
 mod codec_rejection;
 #[cfg(feature = "compression")]
@@ -152,7 +152,7 @@ mod openapi_routes;
 mod operations_isolation;
 #[cfg(feature = "otel")]
 mod otel_export;
-#[cfg(all(feature = "authz", feature = "security", feature = "session"))]
+#[cfg(all(feature = "auth", feature = "security", feature = "session"))]
 mod plugin_metrics;
 mod plugin_registry;
 #[cfg(feature = "auth")]

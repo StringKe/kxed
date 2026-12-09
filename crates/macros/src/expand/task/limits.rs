@@ -25,11 +25,9 @@ pub(super) fn parse_rate(value: LitStr) -> syn::Result<Rate> {
     } else {
         format!("1{window}")
     };
-    let duration = kxed_duration::parse_duration(&window).map_err(|_| invalid())?;
-    let window_ms = u64::try_from(duration.as_millis()).map_err(|_| invalid())?;
-    if duration.subsec_nanos() % 1_000_000 != 0 || !(1..=86_400_000).contains(&window_ms) {
-        return Err(invalid());
-    }
+    let window_ms =
+        crate::support::duration::parse_whole_millis_in(&window, 1..=86_400_000, false)
+            .ok_or_else(invalid)?;
     Ok(Rate { limit, window_ms })
 }
 
@@ -43,15 +41,8 @@ pub(super) fn parse_global_concurrency(value: LitInt) -> syn::Result<u32> {
 
 /// 与 `tasks.slow_threshold` 同一范围；展开成毫秒常量。
 pub(super) fn parse_slow(value: LitStr) -> syn::Result<u64> {
-    let invalid = || syn::Error::new_spanned(&value, SLOW_FORM);
-    let duration = kxed_duration::parse_duration(value.value().trim()).map_err(|_| invalid())?;
-    let millis = u64::try_from(duration.as_millis()).map_err(|_| invalid())?;
-    let whole = duration.subsec_nanos() % 1_000_000 == 0;
-    if whole && (millis == 0 || (1..=86_400_000).contains(&millis)) {
-        Ok(millis)
-    } else {
-        Err(invalid())
-    }
+    crate::support::duration::parse_whole_millis_in(&value.value(), 1..=86_400_000, true)
+        .ok_or_else(|| syn::Error::new_spanned(&value, SLOW_FORM))
 }
 
 /// 死信与队列只属于 normal：图的根只跑一次，排队落在 child 上；报错指向具体参数。

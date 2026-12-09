@@ -1,4 +1,5 @@
-use crate::seaorm::{dialect, lock_for_ddl, schema_current, SqlDialect};
+use crate::seaorm::sql::MYSQL_OPTIONS;
+use crate::seaorm::{dialect, lock_for_ddl_named, schema_current, SqlDialect};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionTrait};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
@@ -7,11 +8,6 @@ pub(super) const EVENTS_TABLE: &str = "kxed_reliable_push_events";
 
 const EVENTS_EXPIRY_INDEX: &str = "kxed_reliable_push_events_expiry";
 const INDEXES: [&str; 1] = [EVENTS_EXPIRY_INDEX];
-
-/// MySQL 使用 `utf8mb4_bin` 保证 topic 按字节精确匹配且区分大小写。
-const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
-/// PostgreSQL 全局 DDL advisory lock 键（ASCII `"kxed"` + `"push"`）。
-const PG_DDL_LOCK_KEY: (i32, i32) = (1_803_052_388, 1_886_745_448);
 
 /// 结构完整时只读探测目录跳过 DDL；PostgreSQL 下通过 advisory lock 串行建表避免并发目录冲突。
 pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), DbErr> {
@@ -25,7 +21,7 @@ pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), DbErr> 
     }
     if sql_dialect == SqlDialect::Postgres {
         let transaction = database.begin().await?;
-        lock_for_ddl(&transaction, PG_DDL_LOCK_KEY).await?;
+        lock_for_ddl_named(&transaction, "reliable_push").await?;
         execute_create(&transaction, sql_dialect).await?;
         transaction.commit().await
     } else {

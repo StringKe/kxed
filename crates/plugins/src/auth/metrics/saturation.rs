@@ -1,7 +1,7 @@
 //! 登录与两步验证配额饱和计数：每次触顶累加指标，告警日志按进程每 60 秒限频至多一条并携带 `suppressed` 省略计数。
 
 use super::announce::Announce;
-use crate::auth::sync::atomic::{AtomicU64, Ordering};
+use crate::sync::atomic::{AtomicU64, Ordering};
 #[cfg(not(all(kxed_loom, test)))]
 use std::sync::OnceLock;
 #[cfg(not(all(kxed_loom, test)))]

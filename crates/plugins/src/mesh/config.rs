@@ -1,5 +1,4 @@
 use crate::mesh::guard::IpAllowlist;
-pub use crate::mesh::iam_config::MeshIamConfig;
 use crate::mesh::transport::validate_tls_ca_pem;
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
@@ -112,8 +111,6 @@ pub struct MeshConfig {
     pub instance_id: Option<String>,
     #[serde(default)]
     pub peers: BTreeMap<String, MeshPeerConfig>,
-    #[serde(default)]
-    pub iam: MeshIamConfig,
 }
 
 fn default_enabled() -> bool {
@@ -192,7 +189,6 @@ impl Default for MeshConfig {
             compression_threshold_bytes: default_compression_threshold_bytes(),
             instance_id: None,
             peers: BTreeMap::new(),
-            iam: MeshIamConfig::default(),
         }
     }
 }
@@ -225,13 +221,11 @@ impl ConfigSection for MeshConfig {
             "max_connections": DEFAULT_MAX_CONNECTIONS,
             "stream_initial_credits": DEFAULT_STREAM_INITIAL_CREDITS,
             "compression_threshold_bytes": DEFAULT_COMPRESSION_THRESHOLD_BYTES,
-            "peers": {},
-            "iam": {}
+            "peers": {}
         })
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        self.iam.validate()?;
         if !self.enabled {
             return Ok(());
         }

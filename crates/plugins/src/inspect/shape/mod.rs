@@ -1,31 +1,13 @@
 //! 语句形状：SeaORM 交来的 SQL 已是占位符形式，手写 SQL 里内联的字面量仍可能带用户数据，记录前一律换成 `?`。
 //! 反斜杠与双引号的含义随方言不同，判定不了的地方宁可多删：字面量的边界读不准时，其后整段都不记。
 
+use kxed_core::audit::SqlDialect;
+
 #[cfg(test)]
 mod tests;
 
 pub(crate) const MAX_SQL_BYTES: usize = 1024;
 const TRUNCATED: &str = " ...";
-
-/// 语句的方言，取自 `kxed-plugins::seaorm` 事件的 `backend` 字段；没有或不认识时是 `Unknown`。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Dialect {
-    Postgres,
-    MySql,
-    Sqlite,
-    Unknown,
-}
-
-impl Dialect {
-    pub(crate) fn of(backend: &str) -> Self {
-        match backend {
-            "postgres" => Self::Postgres,
-            "mysql" => Self::MySql,
-            "sqlite" => Self::Sqlite,
-            _ => Self::Unknown,
-        }
-    }
-}
 
 /// 字面量里的反斜杠：转义下一个字符、只是普通字符，或无法判定（方言未知时，两种读法会切出不同的字面量边界）。
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -37,7 +19,7 @@ enum Backslash {
 
 /// 单引号字符串（含 `E'..'`、`X'..'` 这类前缀）、`$$..$$` 与 `$tag$..$tag$`、MySQL 与未知方言的双引号内容、不属于标识符的数字换成 `?`；注释去掉；`$1`、`?` 占位符、反引号标识符与 PostgreSQL、SQLite 的双引号标识符保留；连续空白合并成一个空格。
 /// 字面量边界无法判定时写 `? ...` 并丢掉其余部分；结果超过 1024 字节时截到 1024 字节再接 ` ...`。
-pub(crate) fn statement_shape(sql: &str, dialect: Dialect) -> String {
+pub(crate) fn statement_shape(sql: &str, dialect: Option<SqlDialect>) -> String {
     let chars: Vec<char> = sql.chars().collect();
     let mut out = String::with_capacity(sql.len().min(MAX_SQL_BYTES + TRUNCATED.len()));
     let mut at = 0;
@@ -57,7 +39,7 @@ pub(crate) fn statement_shape(sql: &str, dialect: Dialect) -> String {
                     return out;
                 }
             }
-            '"' if matches!(dialect, Dialect::Postgres | Dialect::Sqlite) => {
+            '"' if matches!(dialect, Some(SqlDialect::Postgres | SqlDialect::Sqlite)) => {
                 at = copy_quoted(&chars, at, '"', &mut out);
             }
             '"' => {
@@ -81,7 +63,7 @@ pub(crate) fn statement_shape(sql: &str, dialect: Dialect) -> String {
                     }
                 }
             }
-            '#' if matches!(dialect, Dialect::MySql | Dialect::Unknown) => {
+            '#' if matches!(dialect, Some(SqlDialect::MySql | SqlDialect::TiDb) | None) => {
                 at = skip_line_comment(&chars, at);
                 space(&mut out);
             }
@@ -120,14 +102,14 @@ fn space(out: &mut String) {
     }
 }
 
-/// PostgreSQL 只在 `E'..'` 里转义反斜杠，SQLite 从不转义；MySQL 若开 `NO_BACKSLASH_ESCAPES` 则反斜杠不转义，与未知方言同样按歧义截断。
-fn single_quoted(dialect: Dialect, prefix: Option<char>) -> Backslash {
+/// PostgreSQL 只在 `E'..'` 里转义反斜杠，SQLite 从不转义；MySQL/TiDB 若开 `NO_BACKSLASH_ESCAPES` 则反斜杠不转义，与未知方言同样按歧义截断。
+fn single_quoted(dialect: Option<SqlDialect>, prefix: Option<char>) -> Backslash {
     let escaped = prefix.is_some_and(|c| c.eq_ignore_ascii_case(&'e'));
     match dialect {
-        Dialect::MySql => Backslash::Ambiguous,
+        Some(SqlDialect::MySql | SqlDialect::TiDb) => Backslash::Ambiguous,
         _ if escaped => Backslash::Escape,
-        Dialect::Postgres | Dialect::Sqlite => Backslash::Plain,
-        Dialect::Unknown => Backslash::Ambiguous,
+        Some(SqlDialect::Postgres | SqlDialect::Sqlite) => Backslash::Plain,
+        None => Backslash::Ambiguous,
     }
 }
 

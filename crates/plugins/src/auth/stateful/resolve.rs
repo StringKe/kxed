@@ -1,6 +1,6 @@
 use super::AuthSessions;
 use crate::auth::guards::AuthGuards;
-use kxed_core::access::Initiator;
+use kxed_core::auth::Initiator;
 use kxed_core::{AppErr, Identity};
 use kxed_runtime::procedure::{Credential, IdentityResolution};
 use std::sync::Arc;

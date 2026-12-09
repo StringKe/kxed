@@ -159,7 +159,8 @@ impl CredentialsFile {
 
     fn staged_path(&self) -> Result<PathBuf, ConfigError> {
         let mut nonce = [0; 8];
-        getrandom::fill(&mut nonce).map_err(|_| self.crypto_error(&CryptoError::Random))?;
+        kxed_utils::crypto::fill_random_bytes(&mut nonce)
+            .map_err(|_| self.crypto_error(&CryptoError::Random))?;
         let suffix: String = nonce.iter().map(|byte| format!("{byte:02x}")).collect();
         let name = format!(".{}.{EXTENSION}.{suffix}", self.environment);
         Ok(self.path.with_file_name(name))

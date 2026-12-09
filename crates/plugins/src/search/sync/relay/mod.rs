@@ -16,17 +16,16 @@ use super::outbox::{self, Claimed};
 use super::progress;
 use super::sql::{millis, now_ms};
 use super::{SyncRegistry, SyncSettings};
+use crate::outbox::LeaseOwner;
 use crate::search::{ConfiguredSearchEngine, IndexWriter, Search, SearchError};
 use apply::Round;
 use report::accumulate;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use stop::{RoundClaim, StopBudget};
 use tokio::sync::watch;
 
-static RELAY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 const STATUS_INTERVAL: Duration = Duration::from_secs(5);
 
 /// 同一 key 在一次领取里的全部行，合并后只写一次，版本取最大序号。
@@ -39,8 +38,7 @@ pub(crate) struct Pending {
 pub struct SyncRelay<E = ConfiguredSearchEngine> {
     pub(super) search: Arc<Search<E>>,
     pub(super) registry: Arc<SyncRegistry>,
-    owner: String,
-    claims: AtomicU64,
+    owner: LeaseOwner,
     unavailable: Mutex<HashMap<String, u32>>,
     prepared: Mutex<HashSet<String>>,
     published: Mutex<Option<Instant>>,
@@ -55,15 +53,10 @@ pub struct SyncRelay<E = ConfiguredSearchEngine> {
 impl<E: IndexWriter> SyncRelay<E> {
     /// 运行参数取自 `search.sync_settings()`。同一进程可以有多个 relay，各自持有独立的租约令牌。
     pub fn new(search: Arc<Search<E>>, registry: Arc<SyncRegistry>) -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_nanos());
-        let sequence = RELAY_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         Self {
             search,
             registry,
-            owner: format!("{:x}-{:x}-{sequence}", std::process::id(), nanos),
-            claims: AtomicU64::new(0),
+            owner: LeaseOwner::generated(""),
             unavailable: Mutex::new(HashMap::new()),
             prepared: Mutex::new(HashSet::new()),
             published: Mutex::new(None),
@@ -82,7 +75,7 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 
     pub fn owner(&self) -> &str {
-        &self.owner
+        self.owner.prefix()
     }
 
     pub fn search(&self) -> &Arc<Search<E>> {
@@ -119,8 +112,7 @@ impl<E: IndexWriter> SyncRelay<E> {
     }
 
     fn next_token(&self) -> String {
-        let claim = self.claims.fetch_add(1, Ordering::Relaxed);
-        format!("{}:{claim}", self.owner)
+        self.owner.next_token()
     }
 
     /// 一轮领取的截止时间：租约开始后四分之三租约。

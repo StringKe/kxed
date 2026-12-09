@@ -46,7 +46,10 @@ async fn first_error(wire: Vec<u8>, receiver: RecordKey, reads: usize) -> std::i
 
 fn assert_authentication_failed(error: std::io::Error) {
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
-    assert_eq!(error.to_string(), "fabric record authentication failed");
+    assert_eq!(
+        error.to_string(),
+        "cluster transport record authentication failed"
+    );
 }
 
 #[tokio::test]

@@ -1,6 +1,6 @@
 use crate::search::config::duration_text;
+use crate::outbox::BackoffSchedule;
 use kxed_core::ConfigError;
-use kxed_utils::retry::BackoffPolicy;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -57,8 +57,7 @@ impl Default for SyncSettings {
 impl SyncSettings {
     /// 第 `attempts` 次失败后的等待：从轮询间隔起指数翻倍，封顶 `max_backoff`。
     pub fn backoff(&self, attempts: u32) -> Duration {
-        BackoffPolicy::new(self.poll_interval.min(self.max_backoff), self.max_backoff)
-            .raw_delay(attempts.saturating_sub(1))
+        BackoffSchedule::new(self.poll_interval, self.max_backoff).delay_for_attempt(attempts)
     }
 
     /// 一轮领取可以向引擎提交的时长：四分之三租约，余下四分之一留作与接手者之间的间隔。

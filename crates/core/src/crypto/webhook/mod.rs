@@ -22,8 +22,7 @@ use super::signer::{unix_now, SignatureError};
 use super::AppConfig;
 use crate::{AppCtx, AppErr, CallFailure, ConfigError, ConfigRepository, FailureClass};
 use axum::http::{HeaderMap, HeaderValue};
-use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
+use kxed_utils::crypto::{fill_random_bytes, hmac_sha256, is_constant_time_eq, sha256_hex};
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
@@ -130,7 +129,7 @@ impl Webhook {
         }
         let timestamp = timestamp.to_string();
         let prefix = self.scheme.signed_prefix(&timestamp, id);
-        let tag = mac(&self.secrets[0], &prefix, body).finalize().into_bytes();
+        let tag = mac(&self.secrets[0], &prefix, body);
         self.scheme.signed_headers(&timestamp, id, &tag)
     }
 
@@ -156,11 +155,11 @@ impl Webhook {
         }
         let signed = self.scheme.parse(headers)?;
         let matched = self.secrets.iter().any(|secret| {
-            let mac = mac(secret, &signed.prefix, body);
+            let expected = mac(secret, &signed.prefix, body);
             signed
                 .tags
                 .iter()
-                .any(|tag| mac.clone().verify_slice(tag).is_ok())
+                .any(|tag| is_constant_time_eq(&expected, tag))
         });
         if !matched {
             return Err(SignatureError::Invalid);
@@ -193,12 +192,11 @@ impl Webhook {
         body: &[u8],
         header: &str,
     ) -> Result<Delivery, SignatureError> {
-        use subtle::ConstantTimeEq;
         let token = single(headers, header)?;
         let matched = self
             .secrets
             .iter()
-            .any(|secret| bool::from(secret.ct_eq(token.as_bytes())));
+            .any(|secret| is_constant_time_eq(secret, token.as_bytes()));
         if !matched {
             return Err(SignatureError::Invalid);
         }
@@ -287,25 +285,24 @@ fn derived_secrets(
     Ok(secrets)
 }
 
-fn mac(secret: &[u8], prefix: &str, body: &[u8]) -> Hmac<Sha256> {
-    Hmac::<Sha256>::new_from_slice(secret)
-        .expect("HMAC accepts keys of any length")
-        .chain_update(prefix.as_bytes())
-        .chain_update(body)
+fn mac(secret: &[u8], prefix: &str, body: &[u8]) -> [u8; 32] {
+    let mut input = Vec::with_capacity(prefix.len() + body.len());
+    input.extend_from_slice(prefix.as_bytes());
+    input.extend_from_slice(body);
+    hmac_sha256(secret, &input)
 }
 
 /// 只用签名覆盖的字节：未签名的头（例如 `X-GitHub-Delivery`）被改写时去重键不变。
 fn digest(prefix: &str, body: &[u8]) -> String {
-    use sha2::Digest;
-    let mut hasher = Sha256::new();
-    hasher.update(prefix.as_bytes());
-    hasher.update(body);
-    const_hex::encode(hasher.finalize())
+    let mut input = Vec::with_capacity(prefix.len() + body.len());
+    input.extend_from_slice(prefix.as_bytes());
+    input.extend_from_slice(body);
+    sha256_hex(&input)
 }
 
 fn message_id() -> String {
     let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes).expect("operating system random source");
+    fill_random_bytes(&mut bytes).expect("operating system random source");
     format!("msg_{}", const_hex::encode(bytes))
 }
 

@@ -1,6 +1,5 @@
 //! 只读操作审计日志页：直接读取框架已有的 `kxed_audit_log` 表，支持按 `kind`、`entity`、`actor_id` 筛选与游标分页，详情页展示变更前后 JSON 与脱敏字段列表。
 
-use crate::fly::account::{Operators, OperatorsError};
 use crate::fly::i18n::{msg, text};
 use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
@@ -11,14 +10,13 @@ use crate::sdui::{
 use serde_json::Value;
 
 /// 操作审计日志只读资源页。只对 `operators` 登记的运维开放，其他人在导航里看不到这一页，直接打开得到无权页。
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct AuditLogResource;
 
 impl AuditLogResource {
-    /// 审计日志页的判定在宿主 procedure 里，这里按 [`super::QueuesResource::new`] 的同一份 `Operators` 检查装配范围。
-    pub fn new(operators: Operators) -> Result<Self, OperatorsError> {
-        operators.check(&[])?;
-        Ok(Self)
+    /// 审计日志页的授权判定统一由宿主 `kxed_core::auth::Authorizer` 与 procedure 承担。
+    pub fn new() -> Self {
+        Self
     }
 }
 

@@ -51,16 +51,7 @@ fn generate(
         .unwrap_or_else(|| ident.to_string());
     name::check(&name).map_err(|message| syn::Error::new(ident.span(), message))?;
     let vis = &function.vis;
-    let docs: Vec<_> = function
-        .attrs
-        .iter()
-        .filter(|attr| attr.path().is_ident("doc"))
-        .collect();
-    let local: Vec<_> = function
-        .attrs
-        .iter()
-        .filter(|attr| !attr.path().is_ident("doc"))
-        .collect();
+    let (docs, local) = crate::support::doc::partition_doc_attrs(&function.attrs);
     let description = kind::description(function);
     let mut body_sig = function.sig.clone();
     body_sig.ident = format_ident!("__kxed_body");

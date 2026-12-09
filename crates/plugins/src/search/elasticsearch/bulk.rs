@@ -1,6 +1,6 @@
 use super::{missing_index, Cluster};
 use crate::search::http::Reply;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::{IndexOperation, OperationOutcome, SearchError};
 use reqwest::{header, Method};
 use serde::Deserialize;
@@ -148,8 +148,8 @@ impl Cluster {
                 .flat_map(HashMap::values)
                 .any(|item| matches!(item.status, 401 | 403));
             if denied {
-                static DENIED: LogGate = LogGate::new();
-                if let Some(suppressed) = DENIED.admit() {
+                static DENIED: LogWindow = LogWindow::default_window();
+                if let Some(suppressed) = DENIED.admit_now() {
                     tracing::error!(
                         engine = self.http.engine(),
                         suppressed,
@@ -177,8 +177,8 @@ impl Cluster {
                 .count()
                 == sent;
             if overloaded {
-                static OVERLOADED: LogGate = LogGate::new();
-                if let Some(suppressed) = OVERLOADED.admit() {
+                static OVERLOADED: LogWindow = LogWindow::default_window();
+                if let Some(suppressed) = OVERLOADED.admit_now() {
                     tracing::warn!(
                         engine = self.http.engine(),
                         items = sent,

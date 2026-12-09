@@ -3,10 +3,9 @@ use crate::tls_fixture::client_tls_config;
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, SecretString};
 use kxed_plugins::mail::imap::{
-    AppCtxImap, ImapAccountConfig, ImapClient, ImapFake, ImapIdleCancel, ImapIdleEvent, ImapPlugin,
-    ImapUidCursor,
+    ImapAccountConfig, ImapClient, ImapFake, ImapIdleCancel, ImapIdleEvent, ImapUidCursor,
 };
-use kxed_plugins::mail::{MailAuth, MailTlsMode};
+use kxed_plugins::mail::{AppCtxMail, MailAuth, MailPlugin, MailTlsMode};
 use std::time::Duration;
 
 fn utf8_mime_with_attachment() -> Vec<u8> {
@@ -201,7 +200,11 @@ async fn plugin_registers_app_ctx_imap_with_fake_and_startup_verify() {
     let fake = ImapFake::new();
     fake.inject_message("INBOX", utf8_mime_with_attachment(), &[]);
     let mut running = PluginHarness::new()
-        .plugin(ImapPlugin::fake(fake).with_verify_on_startup(true))
+        .plugin(
+            MailPlugin::new()
+                .with_imap_fake(fake)
+                .with_imap_verify_on_startup(true),
+        )
         .boot()
         .await
         .unwrap();
@@ -214,13 +217,13 @@ async fn plugin_registers_app_ctx_imap_with_fake_and_startup_verify() {
 
     let server = MockImapServer::start(MockTlsMode::Plain).await;
     let mut live = PluginHarness::new()
-        .config_override("mail_imap.host", "127.0.0.1")
-        .config_override("mail_imap.port", server.port)
-        .config_override("mail_imap.tls_mode", "none")
-        .config_override("mail_imap.username", "ada@example.com")
-        .config_override("mail_imap.password", "s3cr3t")
-        .config_override("mail_imap.verify_on_startup", true)
-        .plugin(ImapPlugin::new())
+        .config_override("mail.imap.host", "127.0.0.1")
+        .config_override("mail.imap.port", server.port)
+        .config_override("mail.imap.tls_mode", "none")
+        .config_override("mail.imap.username", "ada@example.com")
+        .config_override("mail.imap.password", "s3cr3t")
+        .config_override("mail.imap.verify_on_startup", true)
+        .plugin(MailPlugin::new())
         .boot()
         .await
         .unwrap();

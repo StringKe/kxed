@@ -69,15 +69,14 @@ fn a_task_partition_run_needs_its_pass_line_and_a_skip_is_unknown() {
 }
 
 #[test]
-fn the_freeze_check_compiles_lints_and_runs_both_copies() {
+fn the_freeze_check_compiles_lints_and_runs_shared_freeze_tests() {
     use super::freeze::CHECKS;
     let commands: Vec<String> = CHECKS.iter().map(|args| args.join(" ")).collect();
     assert_eq!(
         commands,
         [
-            "clippy --locked -p kxed --features testing --lib --tests -- -D warnings",
-            "nextest run --locked -p kxed --features testing --lib -E test(/testing::freeze/)",
-            "test --locked -p xtask freeze",
+            "clippy --locked -p kxed-utils --lib --tests -- -D warnings",
+            "nextest run --locked -p kxed-utils --lib -E test(/freeze/)",
         ]
     );
     if !cfg!(target_os = "linux") {

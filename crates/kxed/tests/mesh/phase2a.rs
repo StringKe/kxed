@@ -3,13 +3,13 @@
     feature = "livecell-fly",
     feature = "seaorm-migration",
     feature = "seaorm-sqlite",
-    feature = "features",
+    feature = "settings",
     feature = "security"
 ))]
 
 use super::support::{app_config, mesh_config, mesh_url, start_peer, wait_for_peers, PSK_PRIMARY};
 use kxed::config::ConfigLoader;
-use kxed::plugins::features::FeaturesPlugin;
+use kxed::plugins::settings::SettingsPlugin;
 use kxed::plugins::livecell::fly::account::Operators;
 use kxed::plugins::livecell::fly::sdui::{TableQuery, Viewer};
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceError, ResourceOperation};
@@ -434,7 +434,7 @@ async fn p1_4_seaorm_auto_migrate_aggregates_registered_plugin_migrations() {
         .config_override("database.url", db_url)
         .config_override("mesh.enabled", false)
         .plugin(SeaOrmPlugin::new().with_auto_migrate(lock))
-        .plugin(FeaturesPlugin::new().with_audit_log())
+        .plugin(SettingsPlugin::new().with_audit_log())
         .plugin(MeshPlugin::new().with_iam_hub_sql())
         .boot()
         .await
@@ -447,6 +447,7 @@ async fn p1_4_seaorm_auto_migrate_aggregates_registered_plugin_migrations() {
     assert!(states.iter().all(|s| s.applied), "all applied: {states:?}");
     assert!(states.iter().any(|s| s.name.contains("audit_log")));
     assert!(states.iter().any(|s| s.name.contains("mesh_iam")));
+    assert!(states.iter().any(|s| s.name.contains("settings")));
     assert!(states.iter().any(|s| s.name.contains("features")));
     harness.shutdown().await.unwrap();
 }

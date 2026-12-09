@@ -33,17 +33,7 @@ pub(super) fn named_root(ty: &Type) -> Option<&Type> {
 
 /// `Result<O, AppErr>` 里只取 `O`，`AppErr` 不实现 `ToSchema`。
 pub(super) fn ok_type(output: &Type) -> Option<&Type> {
-    let Type::Path(path) = output else {
-        return None;
-    };
-    let segment = path.path.segments.last()?;
-    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-        return None;
-    };
-    arguments.args.iter().find_map(|argument| match argument {
-        GenericArgument::Type(ty) => Some(ty),
-        _ => None,
-    })
+    crate::support::ty::first_generic_type(output)
 }
 
 fn walk_arguments(ty: &Type, found: &mut Vec<Tokens>) {

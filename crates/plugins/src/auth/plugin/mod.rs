@@ -10,12 +10,14 @@ use cleanup::Janitor;
 pub(crate) use login_pages::LoginPage;
 pub use login_pages::LoginPageRegistration;
 
+use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore, MemoryEntityStore};
 use crate::auth::layer::{transform, AuthRuntime};
 use crate::auth::{
     AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessions, AuthStore,
     PasswordVerifier,
 };
 use kxed_core::audit::{within_actor, Actor, AuditConfig};
+use kxed_core::auth::{Authorizer, SchemaFragment, SchemaRegistry};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, PluginStop, ProcessLocalProbe,
@@ -42,14 +44,20 @@ impl PluginCapability for BuiltinAccountsCapability {
     );
 }
 
-/// 认证插件入口：管理有状态令牌与会话、JWT 校验、Argon2id 密码运算、两步验证以及可选的内置 SeaORM 账户表。
-/// `with_*` 方法配置默认守卫（`auth.default_guard`），[`Self::guard`] 追加具名守卫。
+/// 统一安全插件入口（单段 `[auth]` 配置）：
+/// 整合认证（`authn`）、进程内 Cedar 授权引擎与 TPE 过滤（`engine`）、可选 Mesh 同步（`sync`）与 OTP（`otp`）。
 #[derive(Default)]
 pub struct AuthPlugin {
     password: Option<Arc<PasswordVerifier>>,
     pub(crate) default: AuthGuard,
     guards: Vec<AuthGuard>,
     observers: Vec<crate::auth::observer::SharedObserver>,
+    pub(crate) schema_fragments: Vec<SchemaFragment>,
+    pub(crate) inline_policies: Vec<String>,
+    pub(crate) entity_store: Option<Arc<dyn EntityStore>>,
+    pub(crate) authz_audit_sink: Option<Arc<dyn AuthzAuditSink>>,
+    pub(crate) custom_cedar: Option<Arc<CedarAuthorizer>>,
+    pub(crate) custom_authorizer: Option<Arc<dyn Authorizer>>,
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     audit_log: bool,
 }
@@ -161,10 +169,6 @@ impl Plugin for AuthPlugin {
         #[cfg(feature = "auth-session")]
         let retries = crate::auth::stateful::RetrySlots::default();
         let names: BTreeSet<GuardName> = declared.keys().cloned().collect();
-        let sources: Vec<_> = declared
-            .iter()
-            .filter_map(|(name, guard)| Some((name.clone(), guard.access.clone()?)))
-            .collect();
         let login_pages = self.resolve_login_pages(&config, &names, &probe)?;
         let observers = self.observers(&ctx).await?;
         let (events, queue) = crate::auth::observer::channel(&observers);
@@ -228,9 +232,46 @@ impl Plugin for AuthPlugin {
                 .into_iter()
                 .map(|(name, sessions)| (name, Arc::new(sessions))),
         );
-        ctx.provide(crate::auth::scope::access_registry(
-            sources, &guards, &config,
-        ))?;
+        // 装配唯一 Cedar 授权引擎并注册 `Arc<dyn Authorizer>` 到 `AppState`。
+        if let Some(custom) = self.custom_authorizer.clone() {
+            ctx.provide::<Arc<dyn Authorizer>>(custom)?;
+        } else if let Some(cedar) = self.custom_cedar.clone() {
+            let dyn_authz: Arc<dyn Authorizer> = cedar.clone();
+            ctx.provide(cedar)?;
+            ctx.provide::<Arc<dyn Authorizer>>(dyn_authz)?;
+        } else {
+            let mut registry = SchemaRegistry::new();
+            for fragment in &self.schema_fragments {
+                registry
+                    .register_fragment(fragment.clone())
+                    .map_err(|err| PluginError::config(err.to_string()))?;
+            }
+            let mut policy_src = String::new();
+            if let Some(dir) = &config.policies_dir {
+                let loaded = CedarAuthorizer::load_policies_dir(std::path::Path::new(dir))
+                    .map_err(|err| PluginError::config(err.to_string()))?;
+                policy_src.push_str(&loaded);
+                policy_src.push('\n');
+            }
+            for src in &self.inline_policies {
+                policy_src.push_str(src);
+                policy_src.push('\n');
+            }
+            let store: Arc<dyn EntityStore> = match self.entity_store.clone() {
+                Some(s) => s,
+                None => Arc::new(MemoryEntityStore::new()),
+            };
+            let mut cedar = CedarAuthorizer::build(&registry, &policy_src, store)
+                .map_err(|err| PluginError::config(err.to_string()))?
+                .with_audit_decisions(config.audit_decisions);
+            if let Some(sink) = self.authz_audit_sink.clone() {
+                cedar = cedar.with_audit_sink(sink);
+            }
+            let cedar = Arc::new(cedar);
+            let dyn_authz: Arc<dyn Authorizer> = cedar.clone();
+            ctx.provide(cedar)?;
+            ctx.provide::<Arc<dyn Authorizer>>(dyn_authz)?;
+        }
         ctx.provide(kxed_runtime::procedure::DelegationLifetimes::new(
             guards
                 .keys()

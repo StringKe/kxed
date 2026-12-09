@@ -7,13 +7,12 @@ use crate::auth::{
     AuthBackendKind, AuthCapability, AuthConfig, AuthGuard, AuthPlugin, AuthStore, SharedAuthStore,
 };
 use crate::session::SessionPlugin;
-use kxed_core::access::{GuardAccess, SharedGuardAccess};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun,
     PluginStop, ProcessLocalProbe,
 };
 use kxed_core::ProcessLocalUse;
-use kxed_livecell::fly::account::{Operators, Tenancy, TenantRoles};
+use kxed_livecell::fly::account::Tenancy;
 use std::sync::Arc;
 
 /// [`FlyAccountPlugin::seaorm`] 与 [`FlyAccountPlugin::database`] 返回的组合 plugin：账户路由加内嵌的 `SessionPlugin` 与 `AuthPlugin`。
@@ -22,7 +21,6 @@ pub struct FlyDatabaseAccountPlugin {
     pub(super) routes: FlyAccountPlugin,
     session: SessionPlugin,
     session_mode: SessionMode,
-    access: Option<SharedGuardAccess>,
     guards: Vec<AuthGuard>,
     auth: AuthPlugin,
     /// `seaorm` 入口在 start 时自建账户 service；`database` 入口的 service 由应用构造时给出。
@@ -38,7 +36,6 @@ impl FlyDatabaseAccountPlugin {
             routes,
             session: SessionPlugin::embedded_database(),
             session_mode: SessionMode::Database,
-            access: None,
             guards: Vec::new(),
             auth: AuthPlugin::new(),
             builds_service,
@@ -101,16 +98,6 @@ impl FlyDatabaseAccountPlugin {
         self
     }
 
-    /// 同 [`FlyAccounts::with_roles`]：登记应用的租户角色，`fly member` 命令缺省保住其中的管理员并只收其中的角色。
-    pub fn with_roles<R: TenantRoles>(self) -> Self {
-        self.with_accounts(FlyAccounts::with_roles::<R>)
-    }
-
-    /// 同 [`FlyAccounts::with_operators`]：登记用户管理页的开放范围，`config check` 与 start 用同一个判定核对。
-    pub fn with_operators(self, operators: Operators) -> Self {
-        self.with_accounts(|accounts| accounts.with_operators(operators))
-    }
-
     /// 同 [`FlyAccountPlugin::with_registration`]：打开 `{base}/register` 自助注册页。
     pub fn with_registration(self) -> Self {
         self.with_accounts(FlyAccounts::open_registration)
@@ -168,13 +155,6 @@ impl FlyDatabaseAccountPlugin {
         self
     }
 
-    /// 覆盖账户 guard 的角色与权限来源；缺省是当前租户的成员角色（`FlyAccounts` 自己的 `GuardAccess`）。
-    pub fn with_access(mut self, access: impl GuardAccess) -> Self {
-        self.access = Some(SharedGuardAccess::new(access));
-        self.assemble();
-        self
-    }
-
     /// 同 `AuthPlugin::guard`，追加 Fly 账户之外的用户体系，例如 `auth.jwt.guard` 指向的 API guard。
     pub fn guard(mut self, guard: AuthGuard) -> Self {
         self.guards.push(guard);
@@ -190,7 +170,6 @@ impl FlyDatabaseAccountPlugin {
     fn assemble(&mut self) {
         self.auth = self.session_mode.assemble_auth(
             self.accounts(),
-            self.access.as_ref(),
             &self.guards,
             self.audit_log,
         );

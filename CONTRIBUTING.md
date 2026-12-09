@@ -21,7 +21,7 @@
 |---|---|
 | 目录与锁文件 | `crates/` 为 8 个核心与聚合包（含 `runtime`、`livecell`、`plugins` 与主包 `kxed`），`third_party/` 含 4 个改名发布包与本地补丁；根 `Cargo.lock` 是唯一主锁，`fuzz/Cargo.lock` 与 `desktop/Cargo.lock` 分别用 `cargo xtask fuzz lock` 与 `cargo xtask desktop lock` 派生并同步提交 |
 | 行数与注释上限 | 每个代码或配置文件最多 350 个物理行，连续注释块最多 3 行（rustdoc fenced 代码块、`third_party/`、`*/assets/vendor/` 与 `*/tests/generated/` 除外）；临近 340..=350 行时按职责拆分语义模块，严禁数字编号分片 |
-| 模块与共享副本 | 禁止 `<module>.rs` 与同名目录并存，有子模块统一用 `<module>/mod.rs`；`#[path]` 仅用于多测试目标共享同名测试文件。xtask 与产品代码唯一共用的冻结检测登记在 `tools/xtask/src/code_shape/copies.rs` 并强制逐字节一致 |
+| 模块与共享副本 | 禁止 `<module>.rs` 与同名目录并存，有子模块统一用 `<module>/mod.rs`；`#[path]` 仅用于多测试目标共享同名测试文件 |
 | 测试期限与轮询 | `EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 只在 `crates/core/src/testing/limits.rs` 定义一次；测试文件禁止复制常量、禁止传秒级字面量给 `Instant::now() + ..` 或裸 `timeout`/`recv_timeout`/`connect_timeout`，禁止在 `while` 条件外比较 `.elapsed()` |
 | 声明重名与 CSS token | `code-shape` 静态扫描每个编译目标，拦截重复的 `#[task]` 名/别名或 `#[event]` 名；强制 Livecell/SDUI/Fly 的 CSS 只引用设计 token 且禁止无单位 token 与长度直接加减（见 [SDUI CSS token 检查](crates/livecell/docs/SDUI.md#css-token-检查)） |
 | 安全 lint 与提交 | 工作区统一 `unsafe_code = "deny"` 与 `broken_intra_doc_links = "deny"`（FFI 按最小范围 `#[allow(unsafe_code)]` 并写明原因）；代码注释用简体中文只写 WHY；提交格式 `type(scope): 简体中文说明`，每个提交单独检出均须通过 `docs-check` |

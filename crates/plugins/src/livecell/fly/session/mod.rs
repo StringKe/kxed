@@ -23,10 +23,7 @@ mod sso;
 pub use kxed_livecell::fly::account::FlyActor;
 pub(in crate::livecell::fly) use login::PendingChallenge;
 use paths::checked_account_paths;
-pub(super) use roles::ROLES_NOT_REGISTERED_CODE;
 pub(in crate::livecell::fly) use sso::{install_sso, publish_sso_surface};
-#[cfg(feature = "mesh-iam")]
-pub(in crate::livecell::fly) use sso::{resolve_mesh_iam, MeshIamRuntime};
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const PENDING_TOTP_KEY: &str = "fly.totp_enrollment";
@@ -48,11 +45,9 @@ pub(in crate::livecell::fly) struct Installed {
     pub runtime: Option<Arc<crate::livecell::LivecellRuntime>>,
     pub theme: Option<kxed_livecell::HeadTag>,
     pub layout_head: Vec<kxed_livecell::HeadTag>,
-    /// 应用登记了 `Policy<AuthPrincipal>`：用户管理页据此才给「以此用户身份」，没登记时它的确认页只会是 500。
+    /// 应用已注册统一 `Authorizer`：用户管理页据此提供「以此用户身份」模拟入口。
     #[cfg(feature = "livecell-fly-seaorm")]
     pub impersonation: bool,
-    #[cfg(feature = "mesh-iam")]
-    pub mesh_iam: MeshIamRuntime,
 }
 
 /// 账户句柄：账户路由的前缀与登录后的落点、所属 guard 与账户 service。克隆共享同一份状态。
@@ -63,7 +58,6 @@ pub struct FlyAccounts {
     external_login: Option<Arc<str>>,
     guard: Option<GuardName>,
     tenancy_override: Option<Tenancy>,
-    registered: roles::Registration,
     self_signup: bool,
     pub(in crate::livecell::fly) api_token_abilities: Option<Arc<[AbilityOption]>>,
     login_subheading: Option<Text>,
@@ -97,7 +91,6 @@ impl FlyAccounts {
             external_login: None,
             guard: None,
             tenancy_override: None,
-            registered: roles::Registration::default(),
             self_signup: false,
             api_token_abilities: None,
             login_subheading: None,

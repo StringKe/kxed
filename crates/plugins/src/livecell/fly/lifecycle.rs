@@ -1,4 +1,4 @@
-//! 账户生命周期统一派发与 `MeshIamHub` 自动联动适配器。
+//! 账户生命周期统一派发（本地会话撤销与无状态 SSO 缓存驱逐）。
 
 use super::{FlyAccountPlugin, FlyAccounts};
 use crate::auth::RevokeScope;
@@ -46,18 +46,7 @@ impl FlyAccounts {
         self
     }
 
-    pub(super) fn install_auto_mesh_iam(&self, state: &AppState) {
-        #[cfg(feature = "mesh-iam")]
-        {
-            use crate::mesh::AppCtxMesh as _;
-            if let Some(hub) = state.get::<crate::mesh::iam::MeshIamHub>() {
-                let mesh = kxed_core::AppCtx::new(state.clone()).mesh();
-                self.push_lifecycle_sink(mesh_iam_adapter((*hub).clone(), mesh));
-            }
-        }
-        #[cfg(not(feature = "mesh-iam"))]
-        let _ = state;
-    }
+    pub(super) fn install_auto_mesh_iam(&self, _state: &AppState) {}
 
     pub(super) fn lifecycle_sink(&self) -> AccountLifecycleSink {
         let accounts = self.clone();
@@ -69,8 +58,7 @@ impl FlyAccounts {
         })
     }
 
-    /// 派发账户生命周期事件：先完成本地会话撤销与无状态 SSO 缓存驱逐，再通知全部外部监听器（如 `MeshIamHub`）。
-    /// 外部广播失败仅记 `tracing::warn!`，不回滚已提交的安全写入。
+    /// 派发账户生命周期事件：先完成本地会话撤销与无状态 SSO 缓存驱逐，再通知全部外部监听器。
     pub async fn emit_lifecycle(&self, event: AccountLifecycleEvent) {
         let uid = event.user_id().to_string();
         if let Ok(installed) = self.installed() {
@@ -84,14 +72,6 @@ impl FlyAccounts {
                 if let Some(sso) = &installed.stateless_sso {
                     sso.evict_user(&uid);
                 }
-            }
-            if matches!(
-                event,
-                AccountLifecycleEvent::UserDisabled { .. }
-                    | AccountLifecycleEvent::UserDeleted { .. }
-                    | AccountLifecycleEvent::PasswordChanged { .. }
-                    | AccountLifecycleEvent::TotpReset { .. }
-            ) {
                 if let Err(error) = installed.auth.revoke(&uid, RevokeScope::All).await {
                     tracing::warn!(
                         target: "kxed::livecell",
@@ -107,44 +87,4 @@ impl FlyAccounts {
             sink(event.clone()).await;
         }
     }
-}
-
-/// 构造 `MeshIamHub` 联动适配器：停用/删除触发 `revoke_user_all`，改密/重置 TOTP/改角色/移出租户仅广播缓存失效。
-#[cfg(feature = "mesh-iam")]
-pub fn mesh_iam_adapter(
-    hub: crate::mesh::iam::MeshIamHub,
-    mesh: crate::mesh::MeshClient,
-) -> AccountLifecycleSink {
-    Arc::new(move |event: AccountLifecycleEvent| {
-        let hub = hub.clone();
-        let mesh = mesh.clone();
-        Box::pin(async move {
-            let uid = event.user_id().to_string();
-            match &event {
-                AccountLifecycleEvent::UserDisabled { .. }
-                | AccountLifecycleEvent::UserDeleted { .. } => {
-                    if let Err(error) = hub.revoke_user_all(Some(&mesh), &uid).await {
-                        tracing::warn!(
-                            target: "kxed::livecell",
-                            reason = event.reason(),
-                            user_id = event.user_id(),
-                            %error,
-                            "mesh iam revoke_user_all failed after account lifecycle mutation"
-                        );
-                    }
-                }
-                AccountLifecycleEvent::PasswordChanged { .. }
-                | AccountLifecycleEvent::TotpReset { .. } => {
-                    hub.broadcast_user_invalidation(&mesh, &uid, event.reason())
-                        .await;
-                }
-                AccountLifecycleEvent::MemberRoleChanged { tenant_id, .. }
-                | AccountLifecycleEvent::MemberRemoved { tenant_id, .. } => {
-                    hub.broadcast_user_tenant_invalidation(&mesh, &uid, tenant_id, event.reason())
-                        .await;
-                }
-                AccountLifecycleEvent::UserEnabled { .. } | _ => {}
-            }
-        })
-    })
 }

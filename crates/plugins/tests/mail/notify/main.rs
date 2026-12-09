@@ -65,7 +65,7 @@ fn smtp_harness(url: &str, fake: &MailFake) -> PluginHarness {
         .config_override("database.url", url)
         .config_override("notify.poll_interval", "10ms")
         .config_override("notify.max_backoff", "20ms")
-        .config_override("mail.from_address", "noreply@example.com")
+        .config_override("mail.smtp.from_address", "noreply@example.com")
         .state(FakePush::new().installed())
         .plugin(seaorm())
         .plugin(MailPlugin::fake(fake.clone()))

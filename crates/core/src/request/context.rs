@@ -1,9 +1,12 @@
 use super::deferred::{AfterRefusal, Deferred};
 use super::{Identity, IdentitySet, IdentitySetError};
+use crate::auth::{AuthContext, Authorizer, AuthzError, PrincipalUid};
 use crate::handler::AfterWork;
 use crate::plugin::AppState;
 use axum::http::HeaderValue;
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
+use std::any::{Any, TypeId};
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -18,7 +21,11 @@ struct RequestContextInner {
     cancellation: Option<Mutex<Cancellation>>,
     state: AppState,
     identities: OnceLock<IdentitySet>,
+    principal: OnceLock<PrincipalUid>,
+    auth_context: OnceLock<AuthContext>,
+    authorizer: OnceLock<Arc<dyn Authorizer>>,
     deferred: Deferred,
+    attachments: OnceLock<RwLock<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>>,
 }
 
 /// 多数请求没有人取 token：第一次 `cancellation()` 才分配，之前的 `cancel()` 只记下结果。
@@ -57,7 +64,11 @@ impl RequestContext {
             })),
             state,
             identities: OnceLock::new(),
+            principal: OnceLock::new(),
+            auth_context: OnceLock::new(),
+            authorizer: OnceLock::new(),
             deferred: Deferred::new(after_response),
+            attachments: OnceLock::new(),
         }))
     }
 
@@ -103,7 +114,11 @@ impl RequestContext {
             }),
             state,
             identities: OnceLock::new(),
+            principal: OnceLock::new(),
+            auth_context: OnceLock::new(),
+            authorizer: OnceLock::new(),
             deferred: Deferred::new(false),
+            attachments: OnceLock::new(),
         }))
     }
 
@@ -134,6 +149,23 @@ impl RequestContext {
 
     pub fn app_state(&self) -> AppState {
         self.0.state.clone()
+    }
+
+    /// 绑定当前请求作用域内的只读类型化附件（例如站群层的 `SitePolicy`），内核不耦合具体业务类型。
+    pub fn attach<T: Send + Sync + 'static>(&self, value: Arc<T>) {
+        let map = self
+            .0
+            .attachments
+            .get_or_init(|| RwLock::new(HashMap::new()));
+        map.write().insert(TypeId::of::<T>(), value);
+    }
+
+    /// 读取当前请求作用域内的类型化附件。
+    pub fn attachment<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
+        let map = self.0.attachments.get()?;
+        map.read()
+            .get(&TypeId::of::<T>())
+            .and_then(|value| Arc::clone(value).downcast::<T>().ok())
     }
 
     pub fn state<T>(&self) -> Option<Arc<T>>
@@ -185,6 +217,63 @@ impl RequestContext {
             .identities
             .set(identities)
             .map_err(|_| IdentitySetError::AlreadySet)
+    }
+
+    /// 设置当前请求的 Cedar 强类型 [`PrincipalUid`]（单次请求仅允许设置一次）。
+    pub fn set_principal(&self, principal: PrincipalUid) -> Result<(), AuthzError> {
+        self.0
+            .principal
+            .set(principal)
+            .map_err(|_| AuthzError::AlreadySet)
+    }
+
+    /// 读取当前请求的 [`PrincipalUid`]；若未显式设置，则回退由 primary [`Identity`] 派生。
+    pub fn principal(&self) -> Option<PrincipalUid> {
+        if let Some(principal) = self.0.principal.get() {
+            return Some(principal.clone());
+        }
+        let identity = self.identity()?;
+        PrincipalUid::new(identity.guard().as_str(), identity.subject()).ok()
+    }
+
+    /// 设置当前请求的 [`AuthContext`]（单次请求仅允许设置一次）。
+    pub fn set_auth_context(&self, context: AuthContext) -> Result<(), AuthzError> {
+        self.0
+            .auth_context
+            .set(context)
+            .map_err(|_| AuthzError::AlreadySet)
+    }
+
+    /// 读取当前请求的 [`AuthContext`]；若未显式设置，则由 primary [`Identity`] 派生，并补齐 `request_id`。
+    pub fn auth_context(&self) -> AuthContext {
+        let mut ctx = if let Some(existing) = self.0.auth_context.get() {
+            existing.clone()
+        } else if let Some(identity) = self.identity() {
+            AuthContext::from_identity(&identity)
+        } else {
+            AuthContext::default()
+        };
+        if ctx.request_id.is_none() {
+            ctx.request_id = Some(self.0.request_id.to_string());
+        }
+        ctx
+    }
+
+    /// 在当前请求上下文中绑定覆写的 [`Authorizer`] 实例（单次请求仅允许设置一次）。
+    pub fn set_authorizer(&self, authorizer: Arc<dyn Authorizer>) -> Result<(), AuthzError> {
+        self.0
+            .authorizer
+            .set(authorizer)
+            .map_err(|_| AuthzError::AlreadySet)
+    }
+
+    /// 读取当前请求绑定的 [`Authorizer`]，未显式绑定时回退读取 `AppState` 中注册的全局实例。
+    pub fn authorizer(&self) -> Option<Arc<dyn Authorizer>> {
+        if let Some(authorizer) = self.0.authorizer.get() {
+            return Some(Arc::clone(authorizer));
+        }
+        self.state::<Arc<dyn Authorizer>>()
+            .map(|installed| Arc::clone(&*installed))
     }
 
     /// 登记 handler 超过 `server.http.handler_timeout` 时仍须随 504 下发的 `Set-Cookie`，例如登录轮换出的新 session ID；

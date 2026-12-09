@@ -1,0 +1,83 @@
+[package]
+name = "kxed-spreadsheet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords = ["spreadsheet", "csv", "xlsx", "export", "kxed"]
+categories = ["encoding", "parser-implementations", "asynchronous"]
+description = "CSV/XLSX tabular import, streaming export, async job orchestration, and Fly integration for kxed"
+documentation = "https://docs.rs/kxed-spreadsheet"
+readme = "README.md"
+autotests = false
+exclude = ["tests/**"]
+
+[features]
+default = []
+xlsx = [
+    "dep:calamine",
+    "dep:rust_xlsxwriter",
+    "rust_xlsxwriter/constant_memory",
+    "dep:tempfile",
+]
+object-store = ["dep:kxed-plugins", "kxed-plugins/object-store"]
+notify = ["dep:kxed-plugins", "kxed-plugins/notify"]
+seaorm = ["dep:kxed-plugins", "kxed-plugins/seaorm"]
+fly = ["dep:kxed-livecell", "kxed-livecell/fly"]
+
+[dependencies]
+axum = { workspace = true, default-features = true }
+bytes = { workspace = true, default-features = true }
+calamine = { workspace = true, default-features = true, optional = true }
+futures-util = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-duration = { workspace = true, default-features = true }
+kxed-livecell = { workspace = true, optional = true }
+kxed-plugins = { workspace = true, optional = true }
+kxed-runtime = { workspace = true, features = ["task"] }
+kxed-utils.workspace = true
+rust_xlsxwriter = { workspace = true, default-features = true, optional = true }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tempfile = { workspace = true, default-features = true, optional = true }
+thiserror = { workspace = true, default-features = true }
+time = { workspace = true, default-features = true, features = ["formatting", "macros", "parsing"] }
+tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "rt", "sync", "time"] }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+http-body-util = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+kxed-plugins = { workspace = true, features = ["seaorm-sqlite", "seaorm-migration", "object-store", "notify", "livecell-fly-seaorm"] }
+sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
+
+[[test]]
+name = "spreadsheet_csv"
+path = "tests/csv/main.rs"
+
+[[test]]
+name = "spreadsheet_xlsx"
+path = "tests/xlsx/main.rs"
+required-features = ["xlsx"]
+
+[[test]]
+name = "spreadsheet_seaorm"
+path = "tests/seaorm/main.rs"
+required-features = ["xlsx", "seaorm", "object-store", "notify"]
+
+[[test]]
+name = "spreadsheet_fly"
+path = "tests/fly/main.rs"
+required-features = ["xlsx", "fly", "seaorm"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

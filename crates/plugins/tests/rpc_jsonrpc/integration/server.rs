@@ -1,7 +1,7 @@
 use crate::support::{boot, post_json, with_test_context};
 use crate::NOTIFY_HITS;
 use axum::http::StatusCode;
-use kxed_plugins::rpc_jsonrpc::{JsonRpcPlugin, INVALID_REQUEST};
+use kxed_plugins::rpc::jsonrpc::{JsonRpcPlugin, INVALID_REQUEST};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 

@@ -1,15 +1,15 @@
 //! LRU 缓存命中/淘汰/清空与外部 Matomo 兼容 JSON 规则快照加载校验测试。
 
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::device::{
-    ClientHints, DeviceDetector, DeviceError, DeviceKind, DevicePlugin, DEFAULT_MAX_RULES_BYTES,
+use kxed_plugins::client_meta::{
+    ClientHints, ClientMetaPlugin, DeviceDetector, DeviceError, DeviceKind, DEFAULT_MAX_RULES_BYTES,
 };
 
 #[tokio::test]
 async fn lru_cache_bounds_entries_separates_hints_and_clears_on_reload() {
     let mut running = PluginHarness::new()
-        .config_override("device.cache_capacity", "2")
-        .plugin(DevicePlugin::new())
+        .config_override("client_meta.device.cache_capacity", "2")
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();
@@ -83,8 +83,8 @@ async fn external_matomo_style_json_rules_load_on_startup_and_prioritize_over_bu
     std::fs::write(&rules_path, snapshot.to_string()).unwrap();
 
     let mut running = PluginHarness::new()
-        .config_override("device.rules_path", &rules_path)
-        .plugin(DevicePlugin::new())
+        .config_override("client_meta.device.rules_path", &rules_path)
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();
@@ -159,10 +159,10 @@ async fn zero_cache_capacity_disables_caching_and_builtin_fallback_can_be_disabl
     std::fs::write(&rules_path, snapshot.to_string()).unwrap();
 
     let mut running = PluginHarness::new()
-        .config_override("device.rules_path", &rules_path)
-        .config_override("device.cache_capacity", "0")
-        .config_override("device.builtin_fallback", "false")
-        .plugin(DevicePlugin::new())
+        .config_override("client_meta.device.rules_path", &rules_path)
+        .config_override("client_meta.device.cache_capacity", "0")
+        .config_override("client_meta.device.builtin_fallback", "false")
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();
@@ -189,10 +189,10 @@ async fn reload_from_json_honors_configured_max_rules_bytes_above_default() {
     let configured_limit = DEFAULT_MAX_RULES_BYTES + 4_096;
     let mut running = PluginHarness::new()
         .config_override(
-            "device.update.max_rules_bytes",
+            "client_meta.device.update.max_rules_bytes",
             configured_limit.to_string(),
         )
-        .plugin(DevicePlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();
@@ -228,8 +228,8 @@ async fn reload_from_json_honors_configured_max_rules_bytes_above_default() {
 #[tokio::test]
 async fn sharded_cache_handles_concurrent_lookups_within_capacity() {
     let mut running = PluginHarness::new()
-        .config_override("device.cache_capacity", "64")
-        .plugin(DevicePlugin::new())
+        .config_override("client_meta.device.cache_capacity", "64")
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();

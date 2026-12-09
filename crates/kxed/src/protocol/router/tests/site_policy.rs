@@ -8,10 +8,8 @@ use axum::extract::Request;
 use axum::http::header::{HOST, LOCATION};
 use axum::http::uri::Scheme;
 use axum::http::{Method, StatusCode};
-use kxed_core::{
-    ConfigLoader, RequestScheme, SiteCsrfPolicy, SitePolicy, SiteSessionCookieOverride,
-    SiteSessionPolicy,
-};
+use kxed_core::{ConfigLoader, RequestScheme};
+use kxed_web_site::{SiteCsrfPolicy, SitePolicy, SiteSessionCookieOverride, SiteSessionPolicy};
 use serde_json::json;
 
 #[test]

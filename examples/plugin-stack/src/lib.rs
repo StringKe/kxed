@@ -1,4 +1,3 @@
-mod access;
 pub mod cache_usage;
 mod handlers;
 pub mod notes;
@@ -6,7 +5,6 @@ mod settings;
 
 use kxed::prelude::*;
 use kxed_plugins::auth::AuthPlugin;
-use kxed_plugins::authz::AuthorizationPlugin;
 use kxed_plugins::cache::CachePlugin;
 use kxed_plugins::redis::RedisPlugin;
 use kxed_plugins::seaorm::SeaOrmPlugin;
@@ -43,8 +41,7 @@ pub fn compose() -> App {
         })
         .plugin(RedisPlugin::new())
         .plugin(SecurityPlugin::new())
-        .plugin(AuthPlugin::new().with_access(access::ClaimRoles))
-        .plugin(AuthorizationPlugin::new())
+        .plugin(AuthPlugin::new())
         .plugin(CachePlugin::new())
         .plugin(SessionPlugin::new())
         .plugin(SeaOrmPlugin::new().migrate::<notes::Migrator>(notes::migration_lock()))

@@ -25,6 +25,15 @@ pub fn now() -> SystemTime {
     }
 }
 
+/// 应用当前墙钟对应的 Unix 毫秒时间戳（`i64`），受 `testing::TestClock` 偏移影响。
+pub fn now_unix_ms_i64() -> i64 {
+    now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+        .unwrap_or(i64::MAX)
+}
+
 /// 与 [`now`] 同一偏移的单调时刻，进程内的限流计数用它。
 pub fn instant() -> Instant {
     match current() {

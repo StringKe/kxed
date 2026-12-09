@@ -1,5 +1,5 @@
 use crate::connection::{validate_binary_frame, ConnectionTermination};
-use crate::events::{event_json_category, event_websocket_text};
+use crate::topic::{event_json_category, event_websocket_text};
 use crate::outbound::{ClientFrameReceiver, ConnectionFrame};
 use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::log_writer_reject;

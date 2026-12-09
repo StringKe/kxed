@@ -1,10 +1,10 @@
-use super::{operator, operators, role_of, viewer};
+use super::{operator, viewer};
 use crate::fly::ops::DeadLettersResource;
 use crate::fly::{ResourceContract, ResourceErrorKind};
 use crate::sdui::Language;
 
 fn page() -> DeadLettersResource {
-    DeadLettersResource::new(operators(), role_of).unwrap()
+    DeadLettersResource::new()
 }
 
 #[test]

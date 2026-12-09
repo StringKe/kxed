@@ -1,7 +1,6 @@
-use aes_gcm::aead::KeyInit;
-use aes_gcm::Aes256Gcm;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use kxed_utils::crypto::fill_random_bytes;
 use secrecy::zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 use std::fmt;
 use std::sync::Arc;
@@ -16,7 +15,7 @@ const MAX_APP_KEY_BASE64_BYTES: usize = 4_096;
 #[derive(Clone)]
 pub struct AppKey {
     id: [u8; KEY_ID_BYTES],
-    cipher: Aes256Gcm,
+    encryption: Zeroizing<[u8; kxed_utils::crypto::AES256_KEY_BYTES]>,
     mac: Zeroizing<[u8; blake3::KEY_LEN]>,
     derivation: Zeroizing<[u8; blake3::KEY_LEN]>,
 }
@@ -24,6 +23,7 @@ pub struct AppKey {
 impl Drop for AppKey {
     fn drop(&mut self) {
         self.id.zeroize();
+        self.encryption.zeroize();
         self.mac.zeroize();
         self.derivation.zeroize();
     }
@@ -60,7 +60,7 @@ impl AppKey {
         id.copy_from_slice(&fingerprint[..KEY_ID_BYTES]);
         Ok(Self {
             id,
-            cipher: Aes256Gcm::new(&(*encryption).into()),
+            encryption,
             mac,
             derivation,
         })
@@ -78,7 +78,7 @@ impl AppKey {
     /// 生成 64 字节真随机主密钥并编码为标准 base64，可直接写入 `KXED__APP__KEY`。
     pub fn generate_base64() -> Result<String, AppKeyError> {
         let mut bytes = Zeroizing::new([0u8; MIN_APP_KEY_BYTES]);
-        getrandom::fill(bytes.as_mut()).map_err(|_| AppKeyError)?;
+        fill_random_bytes(bytes.as_mut()).map_err(|_| AppKeyError)?;
         Ok(STANDARD.encode(bytes.as_ref()))
     }
 
@@ -102,8 +102,8 @@ impl AppKey {
         self.id
     }
 
-    pub(super) fn cipher(&self) -> &Aes256Gcm {
-        &self.cipher
+    pub(super) fn encryption_key(&self) -> &[u8; kxed_utils::crypto::AES256_KEY_BYTES] {
+        &self.encryption
     }
 
     pub(super) fn mac(&self) -> &[u8; blake3::KEY_LEN] {

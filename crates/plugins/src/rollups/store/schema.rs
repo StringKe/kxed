@@ -4,8 +4,6 @@ use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::SqlDialect;
 
-const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
-
 pub(super) fn migrations(prefix: String) -> Vec<Box<dyn MigrationTrait>> {
     vec![Box::new(RollupLedgerTables { prefix })]
 }
@@ -51,7 +49,7 @@ pub(super) fn create_statements(
     marks_table: &str,
 ) -> Vec<String> {
     let mysql = dialect.is_mysql_family();
-    let (id_col, options) = crate::seaorm::sql::auto_increment_pk(dialect, MYSQL_OPTIONS);
+    let (id_col, options) = crate::seaorm::sql::auto_increment_pk(dialect);
     let idx_rollup_created = format!("idx_{marks_table}_rollup_created");
     let idx_created = format!("idx_{marks_table}_created");
     let inline_marks = if mysql {

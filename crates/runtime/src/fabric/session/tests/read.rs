@@ -24,7 +24,7 @@ proptest::proptest! {
         input.extend_from_slice(&tail);
         let error = read_frame_from_slice(&input).unwrap_err();
         proptest::prop_assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
-        proptest::prop_assert_eq!(error.to_string(), "fabric frame length");
+        proptest::prop_assert_eq!(error.to_string(), "cluster transport frame length");
     }
 
     #[test]
@@ -47,7 +47,7 @@ proptest::proptest! {
         let cut = cut_selector % frame.len();
         let error = read_frame_from_slice(&frame[..cut]).unwrap_err();
         proptest::prop_assert_eq!(error.kind(), std::io::ErrorKind::UnexpectedEof);
-        proptest::prop_assert_eq!(error.to_string(), "fabric session eof");
+        proptest::prop_assert_eq!(error.to_string(), "cluster transport eof");
     }
 
     #[test]

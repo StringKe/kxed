@@ -37,10 +37,10 @@ pub use crate::error_code;
 pub use auth::{
     admit_delegated, delegate, idempotency_key, precheck_bound, retry_idempotent,
     verify_recent_auth, BearerResolution, CallMeta, Caller, Credential, DelegatedCaller,
-    DelegatedScope, DelegationLifetimes, IdentityResolution, ProcedureAuthorizer,
-    RecentAuthVerifier, CONFIRMATION_HEADER,
+    DelegatedScope, DelegationLifetimes, IdentityResolution, ProcedureAuthRegistry,
+    ProcedureAuthorizer, RecentAuthVerifier, CONFIRMATION_HEADER,
 };
-pub use bind::{authorize_bound, ProcedureBind};
+pub use bind::{authorize_bound, authorize_bound_resource, BoundResourceAdapters, ProcedureBind};
 pub use call::{AppCtxProcedures, SystemCall};
 pub use descriptor::{
     component, event_name_of, name_root, schema_of, with_generics, Access, Delivery, EventName,

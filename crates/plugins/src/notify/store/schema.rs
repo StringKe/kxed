@@ -1,12 +1,10 @@
 use super::{NotifyStore, DEAD_LETTER_TABLE, NOTIFICATIONS_TABLE, OUTBOX_TABLE};
 use crate::notify::{MAX_RECIPIENT_ID_BYTES, MAX_RECIPIENT_KIND_BYTES};
+use crate::outbox::sql::{create_index_statements, inline_indexes};
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 use crate::seaorm::SqlDialect;
-
-/// 收件人与 id 按字节比较：分页游标是 id 的字节序，收件人 id 区分大小写。
-const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
 
 /// 应用按 `created_at` 删旧站内信；积压统计按通道计数并取最早一条；死信按通道分页、按移入时刻到期删除。
 /// outbox 领取按 id 序取到期行，claim 索引以 id 打头：沿索引跳过未到期项，取满 LIMIT 条到期行即停，不把全部到期行取出再排序；代价是 id 靠前的未到期行每轮都被扫过一遍，见 README「投递」。
@@ -76,17 +74,7 @@ impl MigrationTrait for NotifyTables {
 
 /// MySQL 与 TiDB 没有 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其余方言单独建。
 pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
-    let mysql = dialect.is_mysql_family();
-    let (id, options) = crate::seaorm::sql::auto_increment_pk(dialect, MYSQL_OPTIONS);
-    let inline = |indexes: &[(&str, &str)]| -> String {
-        if !mysql {
-            return String::new();
-        }
-        indexes
-            .iter()
-            .map(|(name, columns)| format!(", INDEX {name} ({columns})"))
-            .collect()
-    };
+    let (id, options) = crate::seaorm::sql::auto_increment_pk(dialect);
     let recipient = recipient_columns();
     let row = format!(
         "notification_id VARCHAR(32) NOT NULL, channel VARCHAR(32) NOT NULL, {recipient}, \
@@ -97,36 +85,35 @@ pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
             "CREATE TABLE IF NOT EXISTS {NOTIFICATIONS_TABLE} (id VARCHAR(32) NOT NULL PRIMARY KEY, \
              {recipient}, name VARCHAR(128) NOT NULL, body TEXT NOT NULL, read_at BIGINT NULL, \
              created_at BIGINT NOT NULL{}){options}",
-            inline(&NOTIFICATION_INDEXES)
+            inline_indexes(dialect, &NOTIFICATION_INDEXES)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {OUTBOX_TABLE} ({id}, {row}, created_at BIGINT NOT NULL, \
              lease_owner VARCHAR(96) NULL, lease_until BIGINT NOT NULL DEFAULT 0, \
              attempts INT NOT NULL DEFAULT 0, last_error VARCHAR(512) NULL{}){options}",
-            inline(&OUTBOX_INDEXES)
+            inline_indexes(dialect, &OUTBOX_INDEXES)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {DEAD_LETTER_TABLE} ({id}, outbox_id BIGINT NOT NULL, {row}, \
              reason VARCHAR(512) NOT NULL, attempts INT NOT NULL, failed_at BIGINT NOT NULL{}){options}",
-            inline(&DEAD_LETTER_INDEXES)
+            inline_indexes(dialect, &DEAD_LETTER_INDEXES)
         ),
     ];
-    if !mysql {
-        let separate = NOTIFICATION_INDEXES
-            .iter()
-            .map(|index| (NOTIFICATIONS_TABLE, index))
-            .chain(OUTBOX_INDEXES.iter().map(|index| (OUTBOX_TABLE, index)))
-            .chain(
-                DEAD_LETTER_INDEXES
-                    .iter()
-                    .map(|index| (DEAD_LETTER_TABLE, index)),
-            );
-        for (table, (name, columns)) in separate {
-            statements.push(format!(
-                "CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})"
-            ));
-        }
-    }
+    statements.extend(create_index_statements(
+        dialect,
+        NOTIFICATIONS_TABLE,
+        &NOTIFICATION_INDEXES,
+    ));
+    statements.extend(create_index_statements(
+        dialect,
+        OUTBOX_TABLE,
+        &OUTBOX_INDEXES,
+    ));
+    statements.extend(create_index_statements(
+        dialect,
+        DEAD_LETTER_TABLE,
+        &DEAD_LETTER_INDEXES,
+    ));
     statements
 }
 

@@ -1,27 +1,12 @@
 use super::{RedisTaskStore, TaskStoreError};
-use fred::interfaces::LuaInterface;
 use fred::types::Value;
+use kxed_core::redis_script::LuaScript as Script;
 use std::sync::atomic::Ordering;
-use tokio::sync::OnceCell;
-
-pub(super) struct Script {
-    source: &'static str,
-    hash: OnceCell<String>,
-}
-
-impl Script {
-    const fn new(source: &'static str) -> Self {
-        Self {
-            source,
-            hash: OnceCell::const_new(),
-        }
-    }
-}
 
 /// 将脚本操作体与公共辅助函数封装进 `__main` 并返回 `{nonce, reply}`，通过比对 nonce 拦截错位响应。
 macro_rules! enveloped {
     ($body:expr) => {
-        Script::new(concat!(
+        Script::from_source(concat!(
             "local request = cjson.decode(ARGV[2])\nlocal function __main()\n",
             include_str!("scripts/common.lua"),
             "\n",
@@ -55,34 +40,13 @@ impl RedisTaskStore {
         request["nonce"] = serde_json::Value::from(nonce.as_str());
         // 未连接的客户端只会把命令排进重连队列，先选已连接的；全部断开时才排队，等调用方期限决定去留。
         let client = self.inner.pool.next_connected();
-        let hash = script
-            .hash
-            .get_or_try_init(|| client.script_load::<String, _>(script.source))
-            .await
-            .map_err(error)?;
         let keys = vec![self.inner.base.clone()];
         let mut args = vec![
             Value::from(operation.to_owned()),
             Value::from(request.to_string()),
         ];
         args.extend(bytes.iter().cloned().map(Value::from));
-        let reply = match client
-            .evalsha(hash.clone(), keys.clone(), args.clone())
-            .await
-        {
-            // NOSCRIPT 明确证明脚本尚未执行，只有这个错误允许透明重发。
-            Err(failure) if failure.details().starts_with("NOSCRIPT") => {
-                let loaded: String = client.script_load(script.source).await.map_err(error)?;
-                if &loaded != hash {
-                    return Err(TaskStoreError::CorruptRecord);
-                }
-                client
-                    .evalsha(hash.clone(), keys, args)
-                    .await
-                    .map_err(error)?
-            }
-            result => result.map_err(error)?,
-        };
+        let reply: Value = script.eval(client, keys, args).await.map_err(error)?;
         opened(reply, &nonce).ok_or_else(|| {
             tracing::error!(operation, expected_nonce = nonce, "{REPLY_MISMATCH}");
             TaskStoreError::Unavailable

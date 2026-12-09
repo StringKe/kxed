@@ -82,7 +82,7 @@ cargo xtask services rounds --sql pg --only plugin-stack
 | 文件 | 职责 |
 | --- | --- |
 | [src/lib.rs](src/lib.rs)、[src/main.rs](src/main.rs) | 组装七个官方 plugin、基础路由与多环境配置加载 |
-| [src/access.rs](src/access.rs)、[src/settings.rs](src/settings.rs) | JWT `role` 提取器 `ClaimRoles` 与应用配置段 `StackConfig` |
+| [src/settings.rs](src/settings.rs) | 应用配置段 `StackConfig` |
 | [src/handlers.rs](src/handlers.rs)、[src/cache_usage.rs](src/cache_usage.rs) | 会话计数、缓存读写、双库探针、演示签发接口与固定窗口限额 |
 | [src/notes/mod.rs](src/notes/mod.rs)、[src/notes/edit.rs](src/notes/edit.rs) | 审计实体定义、增查改 procedure、乐观锁检查与事务批量导入 |
 | [src/notes/export.rs](src/notes/export.rs)、[src/notes/touch.rs](src/notes/touch.rs) | 声明式限流导出 procedure、`TouchNote` Task 与 `notes touch` 命令 |

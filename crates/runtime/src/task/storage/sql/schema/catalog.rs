@@ -231,7 +231,7 @@ pub(super) fn declared_type(dialect: SqlDialect, kind: ActorIdKind, column: &str
     } else if column.ends_with("_by_id") {
         actor_id_type(dialect, kind)
     } else {
-        "VARCHAR(32)".to_owned()
+        format!("VARCHAR({})", kxed_core::audit::MAX_ACTOR_TYPE_BYTES)
     }
 }
 

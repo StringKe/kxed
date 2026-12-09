@@ -56,6 +56,11 @@ impl CacheLock {
         &self.key
     }
 
+    /// 返回本租约持有的随机唯一令牌。
+    pub fn token(&self) -> &str {
+        &self.owner
+    }
+
     /// 锁仍归当前持有者且未过期时原子延长租约至 `ttl` 并返回 `true`；已过期或已被他人接管返回 `false`，不改动他人的锁。
     pub async fn renew(&self, ttl: Duration) -> Result<bool, CacheError> {
         if self.released {

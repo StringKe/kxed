@@ -17,7 +17,7 @@ kxed = { version = "0.0.19-alpha", features = ["rpc-grpc", "http2"] }
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::plugins::rpc_grpc::GrpcProceduresPlugin;
+use kxed::plugins::rpc::grpc::GrpcProceduresPlugin;
 use kxed::prelude::*;
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]

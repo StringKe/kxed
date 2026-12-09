@@ -1,0 +1,235 @@
+//! `kxed_core::auth::SchemaRegistry` 到 `cedar_policy::Schema` 的合成器。
+//!
+//! 负责将应用声明的实体、资源与动作片段合并为完整 Cedar JSON Schema，
+//! 并自动注入内置实体（`Group`、`Role`、`System`）、内置账户敏感动作（`Auth::Action::*`）
+//! 与标准 [`kxed_core::auth::AuthContext`] 字段声明，确保启动期 `ValidationMode::Strict` 一次通过。
+
+use cedar_policy::Schema;
+use kxed_core::auth::{ActionSchema, AttrSchema, AttrType, AuthzError, EntityTypeSchema, SchemaRegistry};
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// 构造 Cedar JSON Schema 所需的命名空间与标准上下文定义。
+pub fn build_cedar_schema(registry: &SchemaRegistry) -> Result<Schema, AuthzError> {
+    let json = build_cedar_schema_json(registry);
+    Schema::from_json_value(json)
+        .map_err(|err| AuthzError::Schema(format!("failed to compile Cedar schema: {err}")))
+}
+
+type NamespaceSchema = (Map<String, Value>, Map<String, Value>);
+
+/// 导出标准 Cedar JSON Schema（供调试、权限矩阵导出与启动期编译共用）。
+pub fn build_cedar_schema_json(registry: &SchemaRegistry) -> Value {
+    let mut namespaces: BTreeMap<String, NamespaceSchema> = BTreeMap::new();
+
+    // 1. 收集已注册实体类型，按 namespace 分组。
+    let mut principal_types: BTreeSet<String> = BTreeSet::new();
+    let mut resource_types: BTreeSet<String> = BTreeSet::new();
+    let mut all_entity_names: BTreeSet<String> = BTreeSet::new();
+
+    for entity in registry.entities() {
+        all_entity_names.insert(entity.name.clone());
+        let (ns, short_name) = split_namespace(&entity.name);
+        let entry = namespaces.entry(ns.to_owned()).or_default();
+        entry
+            .0
+            .insert(short_name.to_owned(), entity_to_cedar_json(entity));
+
+        if entity.table.is_some() || !entity.columns.is_empty() {
+            resource_types.insert(entity.name.clone());
+        } else {
+            principal_types.insert(entity.name.clone());
+        }
+    }
+
+    // 2. 自动补齐内置实体类型：Group、Role、System、Resource（兜底空资源类型）。
+    for builtin in ["Group", "Role", "System", "Resource"] {
+        if !all_entity_names.contains(builtin) {
+            let entry = namespaces.entry(String::new()).or_default();
+            entry.0.insert(builtin.to_owned(), json!({}));
+            all_entity_names.insert(builtin.to_owned());
+        }
+    }
+    principal_types.insert("System".to_owned());
+    resource_types.insert("Resource".to_owned());
+
+    // 过滤掉 Group / Role 作为直接 principal 的默认集合，保留显式主体与 System。
+    let effective_principals: Vec<String> = principal_types
+        .iter()
+        .filter(|name| name.as_str() != "Group" && name.as_str() != "Role")
+        .cloned()
+        .collect();
+    let effective_resources: Vec<String> = resource_types.iter().cloned().collect();
+
+    // 3. 标准 AuthContext 记录形状，注入到所有动作的 `appliesTo.context`。
+    let standard_context = standard_auth_context_json();
+
+    // 4. 注册业务动作。
+    for action in registry.actions() {
+        let ns = action.namespace.clone();
+        let entry = namespaces.entry(ns).or_default();
+        let p_types = if action.principal_types.is_empty() {
+            effective_principals.clone()
+        } else {
+            action.principal_types.clone()
+        };
+        let r_types = if action.resource_types.is_empty() {
+            effective_resources.clone()
+        } else {
+            action.resource_types.clone()
+        };
+        entry.1.insert(
+            action.name.clone(),
+            action_to_cedar_json(action, &p_types, &r_types, &standard_context),
+        );
+    }
+
+    // 5. 确保内置高危账户动作在 `Auth` 命名空间中存在，使内置 forbid 护栏能通过 Strict 校验。
+    {
+        let auth_ns = namespaces.entry("Auth".to_owned()).or_default();
+        for builtin_action in ["ChangePassword", "ManageTwoFactor", "DeleteAccount"] {
+            auth_ns
+                .1
+                .entry(builtin_action.to_owned())
+                .or_insert_with(|| {
+                    json!({
+                        "appliesTo": {
+                            "principalTypes": effective_principals,
+                            "resourceTypes": effective_resources,
+                            "context": standard_context,
+                        }
+                    })
+                });
+        }
+    }
+
+    let mut root = Map::new();
+    for (ns, (entity_types, actions)) in namespaces {
+        root.insert(
+            ns,
+            json!({
+                "entityTypes": Value::Object(entity_types),
+                "actions": Value::Object(actions),
+            }),
+        );
+    }
+    Value::Object(root)
+}
+
+fn split_namespace(full: &str) -> (&str, &str) {
+    match full.rsplit_once("::") {
+        Some((ns, name)) => (ns, name),
+        None => ("", full),
+    }
+}
+
+fn attr_type_to_cedar_json(ty: &AttrType) -> Value {
+    match ty {
+        AttrType::Bool => json!({ "type": "Boolean" }),
+        AttrType::Long => json!({ "type": "Long" }),
+        AttrType::String => json!({ "type": "String" }),
+        AttrType::Entity(name) => json!({ "type": "Entity", "name": name }),
+        AttrType::Set(elem) => json!({
+            "type": "Set",
+            "element": attr_type_to_cedar_json(elem),
+        }),
+        AttrType::Record(fields) => record_attrs_to_cedar_json(fields),
+    }
+}
+
+fn attr_schema_to_cedar_json(schema: &AttrSchema) -> Value {
+    let mut obj = match attr_type_to_cedar_json(&schema.attr_type) {
+        Value::Object(map) => map,
+        _ => unreachable!("attr_type_to_cedar_json always returns object"),
+    };
+    obj.insert("required".to_owned(), Value::Bool(schema.required));
+    Value::Object(obj)
+}
+
+fn record_attrs_to_cedar_json(attrs: &BTreeMap<String, AttrSchema>) -> Value {
+    let mut map = Map::new();
+    for (name, schema) in attrs {
+        map.insert(name.clone(), attr_schema_to_cedar_json(schema));
+    }
+    json!({
+        "type": "Record",
+        "attributes": Value::Object(map),
+    })
+}
+
+fn entity_to_cedar_json(entity: &EntityTypeSchema) -> Value {
+    let mut obj = Map::new();
+    if !entity.member_of.is_empty() {
+        obj.insert("memberOfTypes".to_owned(), json!(entity.member_of));
+    }
+    if !entity.attrs.is_empty() {
+        obj.insert("shape".to_owned(), record_attrs_to_cedar_json(&entity.attrs));
+    }
+    Value::Object(obj)
+}
+
+fn action_to_cedar_json(
+    _action: &ActionSchema,
+    principal_types: &[String],
+    resource_types: &[String],
+    standard_context: &Value,
+) -> Value {
+    json!({
+        "appliesTo": {
+            "principalTypes": principal_types,
+            "resourceTypes": resource_types,
+            "context": standard_context,
+        }
+    })
+}
+
+/// 生成标准 `AuthContext` 的 Cedar Record Schema。
+///
+/// 必填字段（由引擎每次求值前保证填充）：
+/// - `action_id`: String
+/// - `is_restricted_token`: Boolean
+/// - `token_abilities`: Set<String>
+/// - `is_cookie_session`: Boolean
+///
+/// 可选字段（按需注入，策略用 `context has <field>` 判断）：
+/// - `tenant`: String
+/// - `recent_auth`: Record { verified: Boolean, age_secs: Long, factor: String }
+/// - `impersonator`: String（格式 `EntityType::"id"`，便于任意主体类型模拟）
+/// - `on_behalf_of`: String（格式 `EntityType::"id"`）
+/// - `auth_scheme`: String
+/// - `client_ip`: String
+/// - `credential_id`: String
+/// - `request_id`: String
+/// - `system_call_reason`: String
+fn standard_auth_context_json() -> Value {
+    json!({
+        "type": "Record",
+        "attributes": {
+            "action_id": { "type": "String", "required": true },
+            "is_restricted_token": { "type": "Boolean", "required": true },
+            "token_abilities": {
+                "type": "Set",
+                "element": { "type": "String" },
+                "required": true
+            },
+            "is_cookie_session": { "type": "Boolean", "required": true },
+            "tenant": { "type": "String", "required": false },
+            "recent_auth": {
+                "type": "Record",
+                "required": false,
+                "attributes": {
+                    "verified": { "type": "Boolean", "required": true },
+                    "age_secs": { "type": "Long", "required": true },
+                    "factor": { "type": "String", "required": true }
+                }
+            },
+            "impersonator": { "type": "String", "required": false },
+            "on_behalf_of": { "type": "String", "required": false },
+            "auth_scheme": { "type": "String", "required": false },
+            "client_ip": { "type": "String", "required": false },
+            "credential_id": { "type": "String", "required": false },
+            "request_id": { "type": "String", "required": false },
+            "system_call_reason": { "type": "String", "required": false }
+        }
+    })
+}

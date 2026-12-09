@@ -1,5 +1,6 @@
 //! wire 形状指纹的规范输入与哈希。规范串的计入项与边界写在 crate README。
 
+use kxed_duration::fnv1a64;
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use quote::ToTokens;
 use syn::ext::IdentExt;
@@ -12,13 +13,6 @@ const SHAPE_FORMAT: &str = "kxed-shape-v1";
 
 pub(crate) fn fingerprint(surface: &str, body: &str) -> u64 {
     fnv1a64(format!("{SHAPE_FORMAT};{surface};{body}").as_bytes())
-}
-
-/// 与 `kxed_core::fnv1a64` 同一算法；proc-macro crate 不依赖 kernel，独立实现一份。
-fn fnv1a64(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(*byte)).wrapping_mul(0x0000_0100_0000_01b3)
-    })
 }
 
 /// 逐个 token 写出并以单空格分隔，避免 `TokenStream::to_string()` 的空白格式随编译器版本变化导致同一定义算出不同指纹。
@@ -120,7 +114,7 @@ fn serde_attributes(attrs: &[Attribute]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical, fnv1a64, struct_body};
+    use super::{canonical, struct_body};
     use quote::quote;
 
     #[test]
@@ -129,13 +123,6 @@ mod tests {
         assert_eq!(canonical(&quote!(Vec<u8>)), "Vec < u8 >");
         assert_eq!(canonical(&quote!(r#type)), "type");
         assert_eq!(canonical(&quote!([u8; 4])), "[ u8 ; 4 ]");
-    }
-
-    #[test]
-    fn fnv1a64_matches_reference_vectors() {
-        assert_eq!(fnv1a64(b""), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
-        assert_eq!(fnv1a64(b"foobar"), 0x8594_4171_f739_67e8);
     }
 
     #[test]

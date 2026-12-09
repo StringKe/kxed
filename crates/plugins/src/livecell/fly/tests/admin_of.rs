@@ -8,14 +8,8 @@ use axum::extract::Path;
 use axum::routing::get;
 use axum::Router;
 use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString, StatusCode};
-use kxed_livecell::fly::account::{NewAccount, TenantRole, TenantRoles};
+use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::Viewer;
-
-struct Roles;
-
-impl TenantRoles for Roles {
-    const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
-}
 
 /// 代登录者把 `user` 加进 acme；调用者取自这次请求的认证身份，不收请求里的调用者 id。
 async fn invite(ctx: AppCtx, Path(user): Path<i64>) -> Result<StatusCode, AppErr> {
@@ -35,7 +29,7 @@ async fn admin_of_refuses_anonymous_and_narrowed_tokens_and_serves_a_session() {
     let mut running = database()
         .config_override("app.key", app_key.as_str())
         .config_override("fly.accounts.totp_key", TOTP_KEY)
-        .plugin(plugin().with_roles::<Roles>())
+        .plugin(plugin())
         .boot_http(Router::new().route("/invite/{user}", get(invite)), None)
         .await
         .unwrap();

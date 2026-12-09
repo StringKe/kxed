@@ -1,5 +1,5 @@
 use super::{DispatchFuture, DispatchRemoteError};
-use crate::runtime::Runtime;
+use crate::server::Runtime;
 use bytes::Bytes;
 use futures_util::FutureExt;
 use kxed_runtime::fabric::AskHandlerError;

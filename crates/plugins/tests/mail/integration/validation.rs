@@ -120,9 +120,9 @@ fn header_crlf_injection_and_reserved_headers_are_blocked() {
 async fn recipient_count_and_attachment_size_limits_are_enforced_before_transport() {
     let fake = MailFake::new();
     let mut running = PluginHarness::new()
-        .config_override("mail.from_address", "noreply@example.com")
-        .config_override("mail.max_recipients", 3)
-        .config_override("mail.max_attachment_bytes", 16)
+        .config_override("mail.smtp.from_address", "noreply@example.com")
+        .config_override("mail.smtp.max_recipients", 3)
+        .config_override("mail.smtp.max_attachment_bytes", 16)
         .plugin(MailPlugin::fake(fake.clone()))
         .boot()
         .await

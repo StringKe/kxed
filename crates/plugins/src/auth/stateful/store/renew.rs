@@ -8,7 +8,7 @@
 ))]
 use crate::auth::metrics::announce::Announce;
 #[cfg(not(all(kxed_loom, test)))]
-use crate::auth::sync::atomic::{AtomicU64, Ordering};
+use crate::sync::atomic::{AtomicU64, Ordering};
 #[cfg(all(
     any(
         feature = "auth-redis",

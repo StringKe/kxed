@@ -1,7 +1,7 @@
 //! 页面连接的身份复查用 core 的 `stream_guard::Credential`，与 `/_rpc` 的 SSE、Tauri 流同一份判定：推送按 1 秒节流读认证存储，存储连续 3 次不可用才断开，登出与撤销以 401 结束。
 
 use super::rejection::Echo;
-use kxed_core::access::IdentityRevalidation;
+use kxed_core::auth::IdentityRevalidation;
 use kxed_core::stream_guard::Credential;
 use kxed_core::{AppCtxAccess, AppErr, Identity, Ws};
 use kxed_livecell::{LivecellRuntime, Viewer};

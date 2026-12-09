@@ -12,7 +12,7 @@ use axum::http::{Method, StatusCode};
 use axum::routing::{get, post};
 use axum::Router;
 use kxed_core::testing::PluginHarness;
-use kxed_core::{SiteCsrfPolicy, SitePolicy};
+use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use tower::ServiceExt;

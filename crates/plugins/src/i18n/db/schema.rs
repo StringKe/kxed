@@ -9,9 +9,6 @@ pub const TRANSLATIONS_TABLE: &str = "kxed_translations";
 pub(super) const LOCALE_BYTES: usize = 32;
 pub(super) const MESSAGE_KEY_BYTES: usize = 255;
 
-/// MySQL 族按字节排序比较 locale 与 key，与 BCP 47 规范化及 Fluent 大小写敏感键一致。
-const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
-
 /// `kxed_translations` 表的建表迁移，由 [`translations_migrations`] 交给应用 Migrator 执行。
 pub(crate) struct TranslationsTable;
 
@@ -44,11 +41,7 @@ pub fn translations_migrations() -> Vec<Box<dyn MigrationTrait>> {
 }
 
 pub(super) fn create_statement(dialect: SqlDialect) -> String {
-    let options = if dialect.is_mysql_family() {
-        MYSQL_OPTIONS
-    } else {
-        ""
-    };
+    let options = crate::seaorm::sql::table_options(dialect);
     format!(
         "CREATE TABLE IF NOT EXISTS {TRANSLATIONS_TABLE} (\
          locale VARCHAR({LOCALE_BYTES}) NOT NULL, \

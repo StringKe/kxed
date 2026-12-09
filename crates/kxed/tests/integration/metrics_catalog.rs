@@ -5,7 +5,6 @@
     feature = "session",
     feature = "cache",
     feature = "auth",
-    feature = "authz",
     feature = "livecell",
     feature = "tls"
 ))]

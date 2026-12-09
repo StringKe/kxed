@@ -23,7 +23,7 @@ pub(crate) struct Providers {
 impl Drop for Providers {
     fn drop(&mut self) {
         drop(self.bridge.take());
-        super::http_metrics::uninstall();
+        crate::server::metrics::uninstall_sink();
         if let Some(tracer) = self.tracer.take() {
             let _ = tracer.shutdown_with_timeout(SHUTDOWN_TIMEOUT);
         }
@@ -112,7 +112,9 @@ pub(crate) fn build(
         .transpose()?;
     if let Some(meter) = &meter_provider {
         use opentelemetry::metrics::MeterProvider as _;
-        super::http_metrics::install(&meter.meter(INSTRUMENTATION_SCOPE));
+        crate::server::metrics::install_sink(std::sync::Arc::new(
+            super::otel_sink::OtelMetricSink::new(&meter.meter(INSTRUMENTATION_SCOPE)),
+        ));
     }
     let service_namespace = extract_service_namespace(&resource);
     let bridge = settings

@@ -1,5 +1,6 @@
 //! 基于 Redis 的跨进程共享 HTTP 限流计数：单次 Lua 脚本同时核验全局档与命中的最长路径前缀档。
 
+use crate::redis::script::LuaScript;
 use crate::redis::RedisPool;
 use crate::security::rate::{Client, ClientKey};
 use crate::security::rate_limiter::emission_micros;
@@ -11,12 +12,10 @@ use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use fred::error::Error;
-use fred::interfaces::LuaInterface;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::OnceCell;
 
-const SCRIPT: &str = include_str!("gcra.lua");
+static GCRA_SCRIPT: LuaScript = LuaScript::from_source(include_str!("gcra.lua"));
 const RATE_KEY_SEGMENT: &str = "security:rate:";
 const GLOBAL_SCOPE: &str = "*";
 
@@ -47,7 +46,6 @@ impl Tier {
 
 pub(crate) struct SharedLimits {
     pool: RedisPool,
-    script: OnceCell<String>,
     key_prefix: String,
     global: Tier,
     routes: Vec<Tier>,
@@ -71,7 +69,6 @@ impl SharedLimits {
             .collect();
         Arc::new(Self {
             pool,
-            script: OnceCell::new(),
             key_prefix,
             global: Tier::new(GLOBAL_SCOPE, config.emission(), config.burst),
             routes,
@@ -95,19 +92,7 @@ impl SharedLimits {
             args.push(tier.burst.to_string());
         }
         let connection = self.pool.next_connected();
-        let hash = self
-            .script
-            .get_or_try_init(|| connection.script_load::<String, _>(SCRIPT))
-            .await?;
-        match connection
-            .evalsha(hash.clone(), keys.clone(), args.clone())
-            .await
-        {
-            Err(error) if error.details().starts_with("NOSCRIPT") => {
-                connection.eval(SCRIPT, keys, args).await
-            }
-            result => result,
-        }
+        GCRA_SCRIPT.eval(connection, keys, args).await
     }
 }
 

@@ -3,7 +3,7 @@
 use crate::support::{serving, ASN, COUNTRY, ENTERPRISE};
 use kxed_core::plugin::AppState;
 use kxed_core::AppCtx;
-use kxed_plugins::ip::{AppCtxIp, IpDatabase, IpInfo};
+use kxed_plugins::client_meta::{AppCtxIp, IpDatabase, IpInfo};
 
 fn info(country: Option<&str>, region: Option<&str>, asn: Option<u32>) -> Option<IpInfo> {
     let mut info = IpInfo::default();

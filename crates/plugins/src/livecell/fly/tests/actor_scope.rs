@@ -4,14 +4,8 @@ use super::commands::{booted_with, scratch, PASSWORD};
 use crate::auth::{AuthPrincipal, AuthSessions, LoginOptions, LoginStep, RevokeScope};
 use crate::livecell::{AppCtxLivecell, FlyAccounts};
 use kxed_core::{ExposeSecret, SecretString, StatusCode};
-use kxed_livecell::fly::account::{NewAccount, TenantRole, TenantRoles};
+use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::Viewer;
-
-struct Roles;
-
-impl TenantRoles for Roles {
-    const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
-}
 
 async fn token_viewer(
     sessions: &AuthSessions,
@@ -34,7 +28,7 @@ async fn token_viewer(
 #[tokio::test]
 async fn a_narrowed_token_is_no_actor_and_holds_no_tenant_role() {
     let directory = scratch();
-    let mut running = booted_with(&directory, |plugin| plugin.with_roles::<Roles>()).await;
+    let mut running = booted_with(&directory, |plugin| plugin).await;
     let accounts = running.require_state::<FlyAccounts>().unwrap();
     let admin = accounts.admin().unwrap();
     let mut ids = Vec::new();

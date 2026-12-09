@@ -146,7 +146,7 @@ async fn mesh_loopback_delivers_outbox_to_consumer_inbox_and_supports_remote_rep
         .unwrap();
 
     let tick = orders_svc
-        .drain_once_at(crate::time::now_unix_ms_i64() + 10_000)
+        .drain_once_at(kxed_utils::time::now_unix_ms_i64() + 10_000)
         .await
         .unwrap();
     assert_eq!(tick.sent, 1);

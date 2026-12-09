@@ -1,22 +1,25 @@
 //! Fly 设置页：一个设置组一页，按 `SettingsGroup::FIELDS` 渲染表单，以读到的版本保存。只对 `Operators` 登记的运维开放，判定与 Fly 运维页相同：当前租户是 `Operators::tenant`，且 `role_of` 给出的角色属于 `Operators::roles`。
 
+mod flags;
 mod form;
+
+pub use flags::FeaturesPage;
 
 use crate::settings::{AppCtxSettings, SettingsGroup};
 use kxed_core::AppCtx;
-use kxed_livecell::fly::account::{Operators, OperatorsError};
 use kxed_livecell::fly::sdui::i18n::Builtin;
 use kxed_livecell::fly::sdui::{
-    render_form, Alert, Button, Color, ComponentEvent, ComponentFuture, ComponentOperation,
-    Dehydrator, EventCtx, FormState, Html, Language, Link, LiveComponent, LiveError, LiveResult,
+    render_form, Alert, Button, Color, ComponentEvent, ComponentOperation, Dehydrator, EventCtx, FormState, Html, Language, Link, LiveComponent, LiveError, LiveResult,
     MountCtx, PageLanguage, RenderCtx, ResourcePage, Schema, SchemaRender, Style, Validator,
     Viewer,
 };
-use kxed_livecell::fly::ResourceError;
+use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use serde_json::Value;
 use std::future::Future;
 use std::marker::PhantomData;
 use std::sync::{Arc, OnceLock};
+
+pub const DEFAULT_SETTINGS_ACTION: &str = "Settings::Action::\"ManageSettings\"";
 
 const SAVE: &str = "$settings.save";
 const OPERATORS_ONLY: &str = "settings-operators-only";
@@ -29,10 +32,6 @@ const VERSION_CONFLICT: &str = "settings_version_conflict";
 const INDETERMINATE: &str = "settings_indeterminate";
 /// field store 里的基准版本：随 store 快照跨进程重挂，重挂后的保存仍以浏览器开始编辑时读到的版本为条件。
 const BASE_VERSION: &str = "_settings_version";
-
-type RoleOf = Arc<
-    dyn Fn(Viewer) -> ComponentFuture<'static, Result<Option<String>, ResourceError>> + Send + Sync,
->;
 
 fn messages() -> &'static Builtin {
     static MESSAGES: OnceLock<Builtin> = OnceLock::new();
@@ -52,18 +51,15 @@ fn group_label<T: SettingsGroup>(page: &impl PageLanguage) -> String {
 
 struct Shared {
     app: AppCtx,
-    operators: Operators,
-    role_of: RoleOf,
+    action: String,
 }
 
 impl Shared {
     async fn is_operator(&self, viewer: &Viewer) -> Result<bool, ResourceError> {
-        let operators = &self.operators;
-        if viewer.tenant() != Some(operators.tenant.as_str()) || viewer.subject().is_none() {
-            return Ok(false);
-        }
-        let role = (self.role_of)(viewer.clone()).await?;
-        Ok(role.is_some_and(|role| operators.roles.contains(&role)))
+        viewer
+            .can_action(&self.action)
+            .await
+            .map_err(|_| ResourceError::operation(ResourceErrorKind::Failed))
     }
 }
 
@@ -82,23 +78,22 @@ pub struct SettingsPage<T: SettingsGroup> {
 }
 
 impl<T: SettingsGroup> SettingsPage<T> {
-    /// `app` 是应用的 `AppCtx`（plugin 的 start 里写 `AppCtx::new(ctx.app_state())`）；`operators` 的 `roles` 为空或名字不合账户名规则时返回 [`OperatorsError`]，`role_of` 给出 viewer 在当前租户里的角色，与 `QueuesResource::new` 相同。
-    pub fn new<F, Fut>(
-        app: AppCtx,
-        operators: Operators,
-        role_of: F,
-    ) -> Result<Self, OperatorsError>
-    where
-        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Option<String>, ResourceError>> + Send + 'static,
-    {
-        operators.check(&[])?;
-        let role_of: RoleOf = Arc::new(move |viewer| Box::pin(role_of(viewer)));
-        Ok(Self::fresh(Arc::new(Shared {
+    /// `app` 是应用的 `AppCtx`；默认按 [`DEFAULT_SETTINGS_ACTION`] 交由 `core::auth::Authorizer` 判定。
+    pub fn new(app: AppCtx) -> Self {
+        Self::fresh(Arc::new(Shared {
             app,
-            operators,
-            role_of,
-        })))
+            action: DEFAULT_SETTINGS_ACTION.to_owned(),
+        }))
+    }
+
+    /// 覆盖运维准入动作 ID。
+    #[must_use]
+    pub fn with_action(mut self, action: impl Into<String>) -> Self {
+        self.shared = Arc::new(Shared {
+            app: self.shared.app.clone(),
+            action: action.into(),
+        });
+        self
     }
 
     fn fresh(shared: Arc<Shared>) -> Self {

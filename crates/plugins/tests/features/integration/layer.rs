@@ -7,7 +7,7 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::plugin::AppState;
 use kxed_core::{AppErrCode, GuardName, Identity, IdentitySet, RequestContext, StatusCode};
-use kxed_plugins::features::{require_feature, Features};
+use kxed_plugins::settings::{require_feature, Features};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -116,7 +116,7 @@ async fn full_width_321_byte_user_scope_round_trips_through_store_and_layer() {
     let features = running.require_state::<Features>().unwrap();
 
     let max_scope = format!("{}:{}", "g".repeat(64), "u".repeat(256));
-    assert_eq!(max_scope.len(), kxed_plugins::features::MAX_SCOPE_BYTES);
+    assert_eq!(max_scope.len(), kxed_plugins::settings::MAX_SCOPE_BYTES);
     features.enable("dark", Some(&max_scope)).await.unwrap();
     assert!(features.is_active("dark", &max_scope).await.unwrap());
     assert!(features.reset("dark", Some(&max_scope)).await.unwrap());

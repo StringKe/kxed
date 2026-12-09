@@ -3,7 +3,7 @@ use crate::IDEMPOTENT_EXECUTIONS;
 use axum::http::StatusCode;
 use kxed_core::plugin::Plugin;
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::rpc_jsonrpc::{
+use kxed_plugins::rpc::jsonrpc::{
     JsonRpcPlugin, INTERNAL_ERROR, INVALID_PARAMS, METHOD_NOT_FOUND, PARSE_ERROR,
 };
 use serde_json::{json, Value};

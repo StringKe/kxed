@@ -1,8 +1,6 @@
-//! 64 位时间有序数字 ID（[`SnowflakeId`]，默认零依赖可用）与外部协议标识原语（`id` feature）。
+//! 64 位时间有序数字 ID（[`SnowflakeId`]，默认零依赖可用）。
 //! 位布局：`1 bit 符号位(0) | 41 bits 毫秒时间戳偏移（自 2025-01-01T00:00:00Z）| 10 bits 节点 ID | 12 bits 毫秒内序列号`。
 
-#[cfg(feature = "id")]
-mod extra;
 mod generator;
 mod global;
 mod serde_fmt;
@@ -10,12 +8,6 @@ mod snowflake;
 
 use std::fmt;
 
-#[cfg(feature = "id")]
-#[cfg_attr(docsrs, doc(cfg(feature = "id")))]
-pub use extra::{
-    canonical_json_blake3, canonical_json_string, canonical_json_u64, new_ulid, new_uuid_v7,
-    new_uuid_v7_bytes, random_short_id, random_short_id_with_alphabet, DEFAULT_SHORT_ID_ALPHABET,
-};
 pub use generator::{SnowflakeConfig, SnowflakeGenerator, DEFAULT_MAX_BACKWARD_DRIFT_MS};
 pub use global::{global_generator, init_node_id, next_id, next_id_i64};
 pub use serde_fmt::{serde_opt_string, serde_string, SnowflakeSerdeTarget};
@@ -62,10 +54,6 @@ pub enum IdError {
         /// 本次尝试设置的节点编号。
         requested: u16,
     },
-    /// 操作系统安全随机源不可用。
-    RandomUnavailable(String),
-    /// 自定义字符集为空、包含非 ASCII 字符或超过 255 字节。
-    InvalidAlphabet(String),
 }
 
 impl fmt::Display for IdError {
@@ -100,12 +88,6 @@ impl fmt::Display for IdError {
                 formatter,
                 "global snowflake node_id already initialized to {existing}, cannot re-initialize to {requested}"
             ),
-            Self::RandomUnavailable(reason) => {
-                write!(formatter, "system csprng unavailable: {reason}")
-            }
-            Self::InvalidAlphabet(reason) => {
-                write!(formatter, "invalid short id alphabet: {reason}")
-            }
         }
     }
 }

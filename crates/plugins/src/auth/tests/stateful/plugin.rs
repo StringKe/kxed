@@ -7,8 +7,7 @@ use axum::{
     routing::get,
     Router,
 };
-use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
-use kxed_core::{AppCtx, ConfigLoader, ExposeSecret, RequestContext};
+use kxed_core::{ConfigLoader, ExposeSecret, RequestContext};
 use serde_json::json;
 use std::time::Duration;
 use tower::ServiceExt;
@@ -217,115 +216,4 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
         .unwrap();
     let error = repository.config::<AuthConfig>().err().unwrap().to_string();
     assert!(!error.contains(secret));
-}
-
-struct Reports;
-
-impl GuardAccess for Reports {
-    async fn grants(&self, identity: &kxed_core::Identity) -> Result<Grants, AccessError> {
-        let permissions = match identity.subject() {
-            "alice" => vec!["report.*"],
-            "hang" => return std::future::pending().await,
-            _ => Vec::new(),
-        };
-        Ok(Grants::permissions_only(permissions)?)
-    }
-}
-
-fn report_route() -> Router {
-    Router::new().route(
-        "/report",
-        get(
-            |ctx: AppCtx| async move { ctx.require_permission("report.view").await.map(|()| "ok") },
-        ),
-    )
-}
-
-#[tokio::test]
-async fn hanging_guard_access_fails_handler_checks_within_operation_timeout() {
-    let mut running = super::harness()
-        .config_override("auth.stateful.operation_timeout", "1s")
-        .plugin(
-            AuthPlugin::new()
-                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
-                .with_access(Reports),
-        )
-        .boot_http(report_route(), None)
-        .await
-        .unwrap();
-    let auth = running.state::<AuthSessions>().unwrap();
-    let issued = auth
-        .issue_token(AuthPrincipal::new("hang"), LoginOptions::default())
-        .await
-        .unwrap();
-    let request = Request::builder()
-        .uri("/report")
-        .header(
-            "Authorization",
-            format!("Bearer {}", issued.token.expose_secret()),
-        )
-        .body(Body::empty())
-        .unwrap();
-    let response = tokio::time::timeout(
-        kxed_core::testing::EVENT_LIMIT,
-        running.http().unwrap().oneshot(request),
-    )
-    .await
-    .expect("handler permission check must not wait on a hanging GuardAccess")
-    .unwrap();
-    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    running.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn guard_access_supplies_grants_to_handler_permission_checks() {
-    let mut running = super::harness()
-        .plugin(
-            AuthPlugin::new()
-                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
-                .with_access(Reports),
-        )
-        .boot_http(report_route(), None)
-        .await
-        .unwrap();
-    assert!(running
-        .state::<GuardAccessRegistry>()
-        .unwrap()
-        .contains("user"));
-    let auth = running.state::<AuthSessions>().unwrap();
-    let router = running.http().unwrap();
-    let mut statuses = Vec::new();
-    // 默认空 abilities 的 token 没有任何权限，`*` 等同账户权限。
-    for (subject, abilities) in [
-        (Some("alice"), vec!["*"]),
-        (Some("bob"), vec!["*"]),
-        (Some("alice"), Vec::new()),
-        (None, Vec::new()),
-    ] {
-        let mut request = Request::builder().uri("/report");
-        if let Some(subject) = subject {
-            let options = LoginOptions {
-                abilities: abilities.into_iter().map(String::from).collect(),
-                ..LoginOptions::default()
-            };
-            let issued = auth
-                .issue_token(AuthPrincipal::new(subject), options)
-                .await
-                .unwrap();
-            let bearer = format!("Bearer {}", issued.token.expose_secret());
-            request = request.header("Authorization", bearer);
-        }
-        let request = request.body(Body::empty()).unwrap();
-        statuses.push(router.clone().oneshot(request).await.unwrap().status());
-    }
-    assert_eq!(
-        statuses,
-        [
-            StatusCode::OK,
-            StatusCode::FORBIDDEN,
-            StatusCode::FORBIDDEN,
-            StatusCode::UNAUTHORIZED
-        ]
-    );
-    running.shutdown().await.unwrap();
 }

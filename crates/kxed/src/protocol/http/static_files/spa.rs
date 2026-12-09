@@ -7,7 +7,7 @@ use super::spa_match::{
     should_fallback, trailing_slash_redirect, SpaIndex,
 };
 use super::ConfinedBackend;
-use crate::runtime::StaticSpa;
+use crate::server::StaticSpa;
 use axum::extract::Request;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH,

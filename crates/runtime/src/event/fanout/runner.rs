@@ -50,7 +50,7 @@ impl SubscriberRunner {
                     self.metrics.record_handler_timeout(self.handler.event);
                     if let Some(suppressed) = self.metrics.admit_reject_log(
                         self.handler.event,
-                        crate::event::log_gate::RejectLog::Timeout,
+                        crate::event::metrics::RejectLog::Timeout,
                     ) {
                         tracing::warn!(
                             event_name = self.handler.event,

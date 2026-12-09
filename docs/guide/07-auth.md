@@ -275,7 +275,7 @@ async fn begin_totp(ctx: AppCtx) -> Result<Json<TotpEnrollment>, AppErr> {
 | 检查能否操作某条记录 | 参数用 `Found<E>` 并标 `can = "update"` | 查出数据后调 `ctx.authorize("update", &row).await?` | `403` 或 `404` |
 | 敏感操作二次密码确认 | `recent_auth = "15m"` | `.layer(require_recent_auth(..))` | `403` `auth_password_confirmation_required` |
 
-WebSocket 长连接内可用 `socket.require_role("admin").await?` 检查角色并用 `socket.revalidate_every(..)` 定期重验令牌是否被撤销（见 [Ws 的方法](../WEBSOCKET.md#ws-的方法) 与 [撤销与活动](../../crates/plugins/docs/AUTH.md#撤销与活动)）；想把所有 URL 与 HTTP 方法的角色表集中写在一处管理时，开启 `authz` feature 并挂载 `AuthorizationPlugin::new()`（见 [authz README](../../crates/plugins/docs/AUTHZ.md)）。
+WebSocket 长连接内可用 `socket.require_role("admin").await?` 检查角色并用 `socket.revalidate_every(..)` 定期重验令牌是否被撤销（见 [Ws 的方法](../WEBSOCKET.md#ws-的方法) 与 [撤销与活动](../../crates/plugins/docs/AUTH.md#撤销与活动)）；需要集中声明路由、资源与策略授权规则时，使用 `auth` feature 下的 Cedar 统一授权引擎（见 [AUTH 合同](../../crates/plugins/docs/AUTH.md) 与 [Cedar 授权设计](../AUTHZ-CEDAR-REDESIGN.md)）。
 
 ## 对象级授权
 

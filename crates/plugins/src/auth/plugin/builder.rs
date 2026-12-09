@@ -1,7 +1,8 @@
 use super::login_pages::{self, LoginPage, LoginPageRegistration};
 use super::AuthPlugin;
+use crate::auth::engine::{AuthzAuditSink, CedarAuthorizer, EntityStore};
 use crate::auth::{AuthConfig, AuthGuard, AuthObserver, AuthSessionValidator, AuthStore};
-use kxed_core::access::GuardAccess;
+use kxed_core::auth::{Authorizer, SchemaFragment};
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
 use kxed_core::GuardName;
 use std::collections::{BTreeMap, BTreeSet};
@@ -48,9 +49,39 @@ impl AuthPlugin {
         self
     }
 
-    /// 为默认 guard 配置角色与权限来源，详见 [`AuthGuard::with_access`]。
-    pub fn with_access(mut self, access: impl GuardAccess) -> Self {
-        self.default = std::mem::take(&mut self.default).with_access(access);
+    /// 注册 Cedar Schema 片段（主体、资源与动作声明），启动期汇总并严格校验。
+    pub fn with_schema_fragment(mut self, fragment: SchemaFragment) -> Self {
+        self.schema_fragments.push(fragment);
+        self
+    }
+
+    /// 追加内联 Cedar 策略源码（与 `auth.policies_dir` 中的 `*.cedar` 文件合并编译）。
+    pub fn with_policies(mut self, policies: impl Into<String>) -> Self {
+        self.inline_policies.push(policies.into());
+        self
+    }
+
+    /// 指定统一授权引擎使用的 `EntityStore`（默认按配置自动使用内存/SQL/Redis 后端）。
+    pub fn with_entity_store(mut self, store: Arc<dyn EntityStore>) -> Self {
+        self.entity_store = Some(store);
+        self
+    }
+
+    /// 指定授权决策与变更审计接收器（默认全量写入 `TracingAuthzAuditSink`）。
+    pub fn with_authz_audit_sink(mut self, sink: Arc<dyn AuthzAuditSink>) -> Self {
+        self.authz_audit_sink = Some(sink);
+        self
+    }
+
+    /// 直接注入外部预构建的 [`CedarAuthorizer`] 实例（覆盖默认自动构建流程）。
+    pub fn with_cedar_authorizer(mut self, authorizer: Arc<CedarAuthorizer>) -> Self {
+        self.custom_cedar = Some(authorizer);
+        self
+    }
+
+    /// 直接注入自定义 [`Authorizer`] 实现（如测试双或自定义引擎）。
+    pub fn with_authorizer(mut self, authorizer: Arc<dyn Authorizer>) -> Self {
+        self.custom_authorizer = Some(authorizer);
         self
     }
 

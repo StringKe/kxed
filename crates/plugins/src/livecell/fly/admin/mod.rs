@@ -12,7 +12,7 @@ use super::FlyAccounts;
 use kxed_core::{AppErr, ExposeSecret, SecretString, StatusCode};
 use kxed_livecell::fly::account::{
     AccountAdminRef, AccountError, AccountLifecycleEvent, AccountRecord, AccountTenant, FlyActor,
-    ManagerGuard, NewAccount, TotpRekey,
+    NewAccount, TotpRekey,
 };
 
 #[cfg(feature = "livecell-fly-seaorm")]
@@ -27,10 +27,9 @@ pub struct FlyAdmin<'a> {
     accounts: Option<&'a FlyAccounts>,
     source: &'static str,
     actor: Option<FlyActor>,
-    manager_guard: Option<ManagerGuard<'a>>,
 }
 
-/// 直接持有 `AccountService` 时的入口：没有 `FlyAccounts` 的登记，角色不核对，改角色与移出前要先 [`FlyAdmin::with_manager_guard`]。
+/// 直接持有 `AccountService` 时的入口。
 impl<'a> From<AccountAdminRef<'a>> for FlyAdmin<'a> {
     fn from(admin: AccountAdminRef<'a>) -> Self {
         Self {
@@ -38,7 +37,6 @@ impl<'a> From<AccountAdminRef<'a>> for FlyAdmin<'a> {
             accounts: None,
             source: audit::HANDLER,
             actor: None,
-            manager_guard: None,
         }
     }
 }
@@ -60,25 +58,11 @@ impl<'a> FlyAdmin<'a> {
         }
     }
 
-    /// `FlyAccounts::admin_for` 的调用者：审计日志的 `actor` 记为他，成员写入按他的上限判定。
+    /// `FlyAccounts::admin_for` 的调用者：审计日志的 `actor` 记为他。
     pub(in crate::livecell::fly) fn acting(self, actor: FlyActor) -> Self {
         Self {
             actor: Some(actor),
             ..self
-        }
-    }
-
-    /// 改角色与移出不用登记的管理员角色，改用 `manager_guard`：命令的 `--manager-role` 与 `--allow-no-manager`、有意清空管理员的 `ManagerGuard::ALLOW_NONE`；经 `admin_for` 取得时调用者的上限照样判定。
-    pub fn with_manager_guard<'g>(self, manager_guard: ManagerGuard<'g>) -> FlyAdmin<'g>
-    where
-        'a: 'g,
-    {
-        FlyAdmin {
-            admin: self.admin,
-            accounts: self.accounts,
-            source: self.source,
-            actor: self.actor,
-            manager_guard: Some(manager_guard),
         }
     }
 }

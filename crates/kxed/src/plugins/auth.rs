@@ -60,6 +60,15 @@ pub use kxed_plugins::auth::RedisAuthStore;
 )]
 pub use kxed_plugins::auth::SqlOAuthIdentityStore;
 pub use kxed_plugins::auth::{
+    authn, engine, sync, AppAuthzManifest, AuthSyncConfig, AuthSyncHub, AuthSyncMode,
+    AuthSyncSpoke, AuthzAuditSink, AuthzDeltaSnapshot, AuthzInvalidationEvent, CedarAuthorizer,
+    EntityStatus, EntityStore, MemoryAuthzAuditSink, MemoryEntityStore, StoredEdge, StoredEntity,
+    StoredPolicy, TracingAuthzAuditSink,
+};
+#[cfg(feature = "auth-otp")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth-otp")))]
+pub use kxed_plugins::auth::otp;
+pub use kxed_plugins::auth::{
     argon2, hash_recovery_code, install_crypto_provider, jsonwebtoken, login_url,
     matches_recovery_code, recovery_codes, return_path, AlwaysValidSession, AnonymousPaths,
     AnonymousRule, AppCtxAuth, AuthAudit, AuthBackendKind, AuthCapability, AuthConfig, AuthError,

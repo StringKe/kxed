@@ -166,7 +166,7 @@ fn exceeds_frame(identity: &'static str, part: &'static str, error: PayloadError
 
 pub(crate) fn render_dispatch_metrics(output: &mut String) {
     let name = "kxed_dispatch_schema_mismatch_total";
-    crate::runtime::metrics::write_family(
+    crate::server::metrics::write_family(
         output,
         name,
         "counter",

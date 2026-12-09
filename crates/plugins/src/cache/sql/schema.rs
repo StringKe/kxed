@@ -1,6 +1,7 @@
 use super::unavailable;
 use crate::cache::CacheError;
-use crate::seaorm::{dialect, lock_for_ddl, schema_current, SqlDialect};
+use crate::seaorm::sql::MYSQL_OPTIONS;
+use crate::seaorm::{dialect, lock_for_ddl_named, schema_current, SqlDialect};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionTrait};
 use sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
 
@@ -13,11 +14,6 @@ const ENTRIES_EXPIRY_INDEX: &str = "kxed_cache_entries_expiry";
 const LOCKS_EXPIRY_INDEX: &str = "kxed_cache_locks_expiry";
 const SORTED_RANK_INDEX: &str = "kxed_cache_sorted_sets_rank";
 const INDEXES: [&str; 3] = [ENTRIES_EXPIRY_INDEX, LOCKS_EXPIRY_INDEX, SORTED_RANK_INDEX];
-
-/// MySQL 使用 `utf8mb4_bin` 保证锁 owner 与命名空间按字节精确匹配且区分大小写。
-const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
-/// PostgreSQL 全局 DDL advisory lock 键（ASCII `"kxed"` + `"cach"`）。
-const PG_DDL_LOCK_KEY: (i32, i32) = (1_803_052_388, 1_667_326_824);
 
 /// 结构完整时只读探测目录跳过 DDL；PostgreSQL 下通过 advisory lock 串行建表避免并发目录冲突。
 pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), CacheError> {
@@ -47,7 +43,7 @@ pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), CacheEr
     }
     if sql_dialect == SqlDialect::Postgres {
         let transaction = database.begin().await.map_err(unavailable)?;
-        lock_for_ddl(&transaction, PG_DDL_LOCK_KEY)
+        lock_for_ddl_named(&transaction, "cache")
             .await
             .map_err(unavailable)?;
         execute_create(&transaction, sql_dialect)

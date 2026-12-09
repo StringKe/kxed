@@ -3,7 +3,7 @@
 use proc_macro2::TokenStream;
 use quote::quote_spanned;
 use syn::spanned::Spanned;
-use syn::{GenericArgument, ImplItem, ItemImpl, PathArguments, ReturnType, Type};
+use syn::{GenericArgument, ImplItem, ItemImpl, ReturnType, Type};
 
 pub(super) enum ActivateError {
     Concrete(Type),
@@ -70,19 +70,10 @@ pub(super) fn activate_error(input: &ItemImpl) -> ActivateError {
     let Some(ReturnType::Type(_, ty)) = activate.map(|function| &function.sig.output) else {
         return ActivateError::Default;
     };
-    let Type::Path(path) = &**ty else {
+    let Some(args) = crate::support::ty::result_args(ty) else {
         return ActivateError::Default;
     };
-    let Some(segment) = path.path.segments.last() else {
-        return ActivateError::Default;
-    };
-    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-        return ActivateError::Default;
-    };
-    if segment.ident != "Result" {
-        return ActivateError::Default;
-    }
-    match (arguments.args.len(), arguments.args.iter().nth(1)) {
+    match (args.len(), args.iter().nth(1)) {
         (1, _) => ActivateError::Alias((**ty).clone()),
         (2, Some(GenericArgument::Type(error))) if !refers_to_self(error) => {
             ActivateError::Concrete(error.clone())

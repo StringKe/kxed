@@ -1,4 +1,3 @@
-use super::super::roles::TenantRoles;
 use super::super::{admin_log, after, denied, id_cursor, input_failure, page, Cursor, Read};
 use super::presentation::{self, CONFIRMED};
 use super::{username_cursor, UsersResource, SOURCE};
@@ -14,7 +13,7 @@ use crate::sdui::{
 };
 use serde_json::Value;
 
-impl<R: TenantRoles> ResourceContract for UsersResource<R> {
+impl ResourceContract for UsersResource {
     type Record = Value;
     type Id = i64;
 
@@ -72,7 +71,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         viewer: &Viewer,
         id: Option<&i64>,
     ) -> Result<ResourceAccess, ResourceError> {
-        if self.operator(viewer, Read::Recent).await?.is_none() {
+        if self.authorized_actor(viewer).await?.is_none() {
             return Ok(ResourceAccess::none());
         }
         let Some(id) = id else {
@@ -84,10 +83,8 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         Ok(ResourceAccess::none().allow(ResourceOperation::View))
     }
 
-    /// 搜索框里的文字按用户名前缀筛选，与 `fly user list --prefix` 同一规则，按用户名翻页，游标是上一页最后一个用户名；
-    /// 不搜索时按 id 翻页。列出的行记进近期读数。
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
-        let actor = self.require_operator(viewer, Read::Recent).await?;
+        let actor = self.require_authorized_actor(viewer).await?;
         let limit = u64::from(query.per_page()) + 1;
         let admin = self.accounts.admin()?;
         let prefix = query.search().trim();
@@ -101,11 +98,10 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
                 (rows.await?, username_cursor as Cursor)
             }
         };
-        let operators = self.operator_ids().await?;
         let rows = rows
             .into_iter()
             .map(|account| {
-                let row = (account.id, self.value(&account, actor, &operators));
+                let row = (account.id, self.value(&account, actor));
                 self.rows.put(account.id, Some(account));
                 row
             })
@@ -114,14 +110,13 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
     }
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
-        let actor = self.require_operator(viewer, Read::Recent).await?;
-        let operators = self.operator_ids().await?;
+        let actor = self.require_authorized_actor(viewer).await?;
         let account = self.account(*id, Read::Recent).await?;
-        Ok(self.value(&account, actor, &operators))
+        Ok(self.value(&account, actor))
     }
 
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {
-        let actor = self.require_operator(viewer, Read::Fresh).await?;
+        let actor = self.require_authorized_actor(viewer).await?;
         let username = cell_text(data.get("username")).trim().to_owned();
         let display_name = cell_text(data.get("display_name")).trim().to_owned();
         let password = cell_text(data.get("password"));
@@ -152,7 +147,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         action: &str,
         id: Option<&i64>,
     ) -> Result<bool, ResourceError> {
-        let Some(actor) = self.operator(viewer, Read::Recent).await? else {
+        let Some(actor) = self.authorized_actor(viewer).await? else {
             return Ok(false);
         };
         match id {
@@ -161,7 +156,6 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         }
     }
 
-    /// 写入前重读调用者与目标账户；停用、重置密码、清除两步验证与删除另要调用者在弹窗里输入自己的密码。
     async fn run_action(
         &self,
         viewer: &Viewer,
@@ -169,7 +163,7 @@ impl<R: TenantRoles> ResourceContract for UsersResource<R> {
         target: &ActionTarget<i64>,
         data: &Value,
     ) -> Result<(), ResourceError> {
-        let actor = self.require_operator(viewer, Read::Fresh).await?;
+        let actor = self.require_authorized_actor(viewer).await?;
         let by = admin_log::impersonator_of(viewer);
         let id = match target {
             ActionTarget::Record(id) => *id,

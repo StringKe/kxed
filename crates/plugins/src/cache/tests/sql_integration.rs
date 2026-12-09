@@ -50,10 +50,10 @@ async fn cache_plugin_boots_with_sql_and_database_backends() {
     mem.shutdown().await.unwrap();
 }
 
-#[cfg(feature = "otp")]
+#[cfg(feature = "auth-otp")]
 #[tokio::test]
 async fn otp_plugin_works_end_to_end_with_sql_cache() {
-    use crate::otp::{OtpIssueOptions, OtpPlugin, OtpService};
+    use crate::auth::otp::{OtpIssueOptions, OtpPlugin, OtpService};
 
     let mut running = PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
@@ -73,10 +73,10 @@ async fn otp_plugin_works_end_to_end_with_sql_cache() {
     running.shutdown().await.unwrap();
 }
 
-#[cfg(feature = "device-lease")]
+#[cfg(feature = "session-lease")]
 #[tokio::test]
 async fn device_lease_plugin_works_end_to_end_with_sql_cache() {
-    use crate::device_lease::{DeviceLease, DeviceLeaseError, DeviceLeasePlugin};
+    use crate::session::lease::{DeviceLease, DeviceLeaseError, DeviceLeasePlugin};
     use kxed_core::Uid;
     use std::time::Duration;
 

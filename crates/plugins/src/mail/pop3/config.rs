@@ -1,6 +1,5 @@
 use crate::mail::config::{check_host_and_port, check_tls_guard_for};
-use crate::mail::pop3::Pop3Plugin;
-use crate::mail::{MailAuth, MailError, MailTlsMode};
+use crate::mail::{MailAuth, MailError, MailPlugin, MailTlsMode};
 use kxed_core::{ConfigSection, ExposeSecret, SecretString};
 use rustls::ClientConfig;
 use serde::Deserialize;
@@ -21,11 +20,11 @@ const MIN_TIMEOUT: Duration = Duration::from_millis(100);
 const MAX_CONNECT_TIMEOUT: Duration = Duration::from_secs(300);
 const MAX_OPERATION_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// `[mail_pop3]` 强类型配置段，声明 POP3 服务器、凭据、TLS 护栏、超时与单封体积上限。
+/// `[mail.pop3]` 强类型配置段，声明 POP3 服务器、凭据、TLS 护栏、超时与单封体积上限。
 #[non_exhaustive]
 #[derive(Clone, Debug, Deserialize, ConfigSection)]
 #[serde(deny_unknown_fields)]
-#[config(namespace = "mail_pop3", owners = [Pop3Plugin], check = check_config)]
+#[config(namespace = "mail.pop3", owners = [MailPlugin], check = check_config)]
 pub struct Pop3Config {
     /// POP3 服务器主机名或 IP 地址。
     #[config(default = "127.0.0.1")]

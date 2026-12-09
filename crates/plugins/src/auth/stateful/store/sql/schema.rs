@@ -1,6 +1,6 @@
 use super::{begin_detached, dialect, unavailable, AuthError, SUBJECTS, TABLE};
 use crate::auth::UnavailableCause;
-use crate::seaorm::{lock_for_ddl, schema_current};
+use crate::seaorm::{lock_for_ddl_named, schema_current};
 use kxed_core::audit::{audit_column_definitions, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
 use kxed_core::database::ErrorCause;
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionOptions};
@@ -100,7 +100,7 @@ pub(super) async fn migrate(
     let dialect = dialect(database).await?;
     if dialect == SqlDialect::Postgres {
         let transaction = begin_detached(database, TransactionOptions::default()).await?;
-        lock_for_ddl(&transaction, (1803052388, 1635087464))
+        lock_for_ddl_named(&transaction, "auth_stateful")
             .await
             .map_err(unavailable)?;
         create(&transaction, dialect, kind).await?;

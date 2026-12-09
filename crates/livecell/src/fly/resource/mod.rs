@@ -19,7 +19,11 @@ pub(crate) mod tests;
 #[doc(hidden)]
 pub mod transfer;
 
-pub use access::{authorize_bounded, ResourceAccess, ResourceOperation, AUTHORIZE_CONCURRENCY};
+pub(crate) use access::authz_error_to_resource_error;
+pub use access::{
+    authorize_bounded, plan_list_filter, ResourceAccess, ResourceActionMap, ResourceOperation,
+    AUTHORIZE_CONCURRENCY,
+};
 pub(crate) use actions::ActionKind;
 pub use actions::{
     ActionScope, ActionTarget, BulkItemFailure, BulkReport, ExportAction, ImportAction,

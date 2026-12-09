@@ -1,6 +1,6 @@
 use super::handshake::provider;
 use super::TlsAcceptors;
-use crate::runtime::{RuntimeConfig, TlsKeyExchangePolicy};
+use crate::server::{RuntimeConfig, TlsKeyExchangePolicy};
 use kxed_core::ConfigLoader;
 use rcgen::{
     BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,

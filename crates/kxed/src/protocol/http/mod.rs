@@ -9,7 +9,6 @@ mod drive;
 mod embedded;
 pub(crate) mod error_page;
 pub(crate) mod error_report;
-mod etag;
 #[cfg(feature = "http2")]
 mod executor;
 pub(crate) mod grpc_stream;
@@ -18,11 +17,8 @@ mod linger;
 mod long_response;
 pub(crate) mod maintenance;
 mod negotiate;
-pub mod pwa;
-pub mod seo;
 mod server;
 mod signals;
-pub mod sitemap;
 pub mod sse;
 pub(crate) mod stat;
 pub(crate) mod static_files;
@@ -30,11 +26,19 @@ pub(crate) mod trace;
 mod trailing_slash;
 mod write_deadline;
 
+pub use kxed_web_site::{etag, pwa, sitemap, AssetManifest, Etagged};
+
+pub mod seo {
+    pub use crate::protocol::http::static_files::{
+        inject_spa_html, SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER,
+        SPA_STATE_PLACEHOLDER,
+    };
+    pub use kxed_web_site::seo::*;
+}
+
 pub(crate) use admission::track_http_requests;
 pub(crate) use body_budget::BodyBudget;
 pub use embedded::{EmbeddedAsset, EmbeddedAssets};
-pub use etag::Etagged;
-pub use kxed_core::AssetManifest;
 pub(crate) use server::{serve, ConnectionScope, ServeOptions};
 #[cfg(feature = "otel")]
 pub(crate) use trace::TraceParent;

@@ -2,8 +2,6 @@ use crate::auth::{
     AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, MemoryAuthStore,
     StoredAuthSession, UnavailableCause,
 };
-use kxed_core::access::{AccessError, Grants, GuardAccess, SharedGuardAccess};
-use kxed_core::{ExposeSecret, Identity};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -175,44 +173,6 @@ async fn a_database_error_logs_its_category_and_the_sqlite_message() {
         )]
     );
     database.close().await.unwrap();
-}
-
-struct Staff;
-
-impl GuardAccess for Staff {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::new(["admin"], ["report.view"])?)
-    }
-}
-
-/// 缺省 `LoginOptions` 的 token 带整个账户；显式写空 abilities 才什么都不放行。
-#[tokio::test]
-async fn a_default_token_carries_the_account_and_only_explicitly_empty_abilities_grant_nothing() {
-    let store = MemoryAuthStore::new(16).unwrap();
-    let auth = super::sessions(store, crate::auth::StatefulAuthConfig::default());
-    let empty = LoginOptions {
-        abilities: Vec::new(),
-        ..LoginOptions::default()
-    };
-    let mut identities = Vec::new();
-    for options in [LoginOptions::default(), empty] {
-        let issued = auth
-            .issue_token(AuthPrincipal::new("alice"), options)
-            .await
-            .unwrap();
-        let token = issued.token.expose_secret();
-        identities.push(auth.authenticate_token(token).await.unwrap());
-    }
-    let access =
-        crate::auth::scope::ScopedAccess::new(SharedGuardAccess::new(Staff), Arc::new(auth));
-
-    let whole = access.grants(&identities[0]).await.unwrap();
-    assert!(whole.has_role("admin"));
-    assert!(whole.has_permission("report.view"));
-    assert_eq!(
-        access.grants(&identities[1]).await.unwrap(),
-        Grants::default()
-    );
 }
 
 /// 签发时已校验主体，存储交回的记录组不成身份只能是记录损坏。

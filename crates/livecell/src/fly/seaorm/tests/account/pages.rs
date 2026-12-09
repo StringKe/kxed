@@ -1,15 +1,16 @@
 //! 内置成员页经公开的 `ResourceContract` 方法驱动：只看见 viewer 所在租户的成员，没有管理角色的成员与别的租户的管理员什么都拿不到，列表按账户 id 用游标翻页；两页用例共用的角色、viewer 与页面构造也在这里。
 
 use super::{fixture, Fixture, PASSWORD};
-use crate::fly::account::{
-    ManagerGuard, MembersResource, Operators, SharedAccountService, TenantRole, TenantRoles,
-    UsersResource,
-};
+use crate::fly::account::{MembersResource, SharedAccountService, UsersResource};
 use crate::fly::seaorm::account::SeaOrmAccountService;
 use crate::fly::{
     ActionTarget, ResourceContract, ResourceError, ResourceErrorKind, ResourceOperation,
 };
 use crate::sdui::{cell_text, RecordPage, TableQuery, Viewer};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
 use sea_orm::DatabaseConnection;
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -18,51 +19,116 @@ pub(super) const GUARD: &str = "web";
 const OPERATIONS: &str = "ops";
 const OPERATOR: &str = "operator";
 
-/// 从高到低：`owner` 与 `admin` 管成员，`editor` 与 `member` 不管。
-pub(super) struct Roles;
+/// 供账户页测试使用的 `kxed_core::auth::Authorizer` 替身：
+/// 依据当前数据库中的成员角色执行判定。
+pub(super) struct TestAccountAuthorizer {
+    service: SharedAccountService,
+}
 
-impl TenantRoles for Roles {
-    const ROLES: &'static [TenantRole] = &[
-        TenantRole::manager("owner"),
-        TenantRole::manager("admin"),
-        TenantRole::new("editor"),
-        TenantRole::new("member"),
-    ];
+impl TestAccountAuthorizer {
+    pub(super) fn shared(service: &SharedAccountService) -> Arc<dyn Authorizer> {
+        Arc::new(Self {
+            service: service.clone(),
+        })
+    }
+}
+
+impl Authorizer for TestAccountAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        req: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let Ok(user_id) = req.principal.id().parse::<i64>() else {
+                return Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    1,
+                ));
+            };
+            let Some(tenant) = req.context.tenant.as_deref() else {
+                return Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    1,
+                ));
+            };
+            let Some(admin) = self.service.admin_ref() else {
+                return Err(AuthzError::Unavailable("missing admin".to_owned()));
+            };
+            let role = admin
+                .find_role_in_tenant(user_id, tenant)
+                .await
+                .map_err(|e| AuthzError::Unavailable(format!("{e:?}")))?;
+            let allowed = match req.action.as_str() {
+                "Account::Action::ManageUsers" | "Account::Action::ManageTenants" => {
+                    tenant == OPERATIONS && role.as_deref() == Some(OPERATOR)
+                }
+                "Account::Action::ManageMembers" => {
+                    matches!(role.as_deref(), Some("owner" | "admin"))
+                }
+                _ => false,
+            };
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["test-account-allow".to_owned()], 1))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    1,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _req: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::DenyAll) })
+    }
 }
 
 pub(super) fn member_of(id: i64, tenant: &str) -> Viewer {
     Fixture::viewer(id).with_guard(GUARD).with_tenant(tenant)
 }
 
-pub(super) fn members_page(shared: &SharedAccountService) -> MembersResource<Roles> {
+pub(super) fn member_with_auth(
+    shared: &SharedAccountService,
+    id: i64,
+    tenant: &str,
+) -> Viewer {
+    member_of(id, tenant).with_authorizer(TestAccountAuthorizer::shared(shared))
+}
+
+pub(super) fn members_page(shared: &SharedAccountService) -> MembersResource {
     MembersResource::new(shared.clone(), GUARD)
 }
 
-/// 用户管理页对运维租户 `ops` 里的 `operator` 开放；删除后撤销的账户 id 记进 `revoked`。
+/// 用户管理页；删除后撤销的账户 id 记进 `revoked`。
 pub(super) fn users_page_recording(
     shared: &SharedAccountService,
     revoked: Arc<Mutex<Vec<i64>>>,
-) -> UsersResource<Roles> {
-    let operators = Operators::in_tenant(OPERATIONS, [OPERATOR]);
+) -> UsersResource {
     let revoke = move |user| {
         revoked.lock().unwrap().push(user);
         std::future::ready(())
     };
-    UsersResource::new(shared.clone(), GUARD, operators, revoke).unwrap()
+    UsersResource::new(shared.clone(), GUARD, revoke)
 }
 
-pub(super) fn users_page(shared: &SharedAccountService) -> UsersResource<Roles> {
+pub(super) fn users_page(shared: &SharedAccountService) -> UsersResource {
     users_page_recording(shared, Arc::default())
 }
 
-/// 只用于布置测试数据：不经页面、不保留管理员，直接改成 `role`。
+/// 只用于布置测试数据：直接改成 `role`。
 pub(super) async fn grant_role(
     accounts: &SeaOrmAccountService,
     user: i64,
     tenant: &str,
     role: &str,
 ) {
-    let changed = accounts.update_member_in_tenant(user, tenant, role, ManagerGuard::ALLOW_NONE);
+    let changed = accounts.update_member_in_tenant(user, tenant, role);
     assert_eq!(changed.await, Ok(()));
 }
 
@@ -89,7 +155,7 @@ pub(super) fn next(page: &RecordPage) -> Option<String> {
 }
 
 pub(super) fn first_page(per_page: u32) -> TableQuery {
-    MembersResource::<Roles>::table_defaults().with_per_page(per_page)
+    MembersResource::table_defaults().with_per_page(per_page)
 }
 
 pub(super) fn after(page: &RecordPage, per_page: u32) -> TableQuery {
@@ -125,9 +191,16 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         ..
     } = fixture(db).await;
     let accounts = Arc::new(accounts);
-    let members = members_page(&SharedAccountService::new(accounts.clone()));
-    let (admin, plain) = (member_of(alice, "acme"), member_of(bob, "acme"));
-    let (outsider, globex) = (member_of(carol, "acme"), member_of(carol, "globex"));
+    let shared = SharedAccountService::new(accounts.clone());
+    let members = members_page(&shared);
+    let (admin, plain) = (
+        member_with_auth(&shared, alice, "acme"),
+        member_with_auth(&shared, bob, "acme"),
+    );
+    let (outsider, globex) = (
+        member_with_auth(&shared, carol, "acme"),
+        member_with_auth(&shared, carol, "globex"),
+    );
     let (list, create) = (ResourceOperation::List, ResourceOperation::Create);
 
     let access = members.access(&admin, None).await.unwrap();
@@ -246,52 +319,4 @@ pub(super) async fn members_page_is_scoped_to_the_viewer_tenant(db: &DatabaseCon
         failure(unknown),
         on(ResourceErrorKind::NotFound, "username")
     );
-}
-
-/// 运维租户里的租户管理员动不了运维：运维角色不在 `R` 里，成员页与事务里的守卫对不在 `R` 里的角色一律不放行，改角色、移出与授予都被拒，运维照旧。
-pub(super) async fn operators_are_not_managed_from_the_members_page(db: &DatabaseConnection) {
-    let Fixture {
-        accounts,
-        alice,
-        bob,
-        carol,
-        dave,
-        ..
-    } = fixture(db).await;
-    let accounts = Arc::new(accounts);
-    let shared = SharedAccountService::new(accounts.clone());
-    let members = members_page(&shared);
-    operator(&accounts, bob).await;
-    accounts
-        .add_member_in_tenant(alice, OPERATIONS, "owner")
-        .await
-        .unwrap();
-    let owner = member_of(alice, OPERATIONS);
-    let bob_row = ActionTarget::Record(bob);
-    let managed = members.authorize_action(&owner, "change_role", Some(&bob));
-    assert!(!managed.await.unwrap());
-    let demoted = json!({"role": "member"});
-    let refused = members
-        .run_action(&owner, "change_role", &bob_row, &demoted)
-        .await;
-    assert_eq!(failure(refused).0, ResourceErrorKind::Denied);
-    let refused = members.run_action(&owner, "remove", &bob_row, &Value::Null);
-    assert_eq!(failure(refused.await).0, ResourceErrorKind::Denied);
-    let granted = json!({"username": "carol", "role": OPERATOR});
-    let granted = members.create(&owner, &granted).await;
-    assert_eq!(failure(granted), on(ResourceErrorKind::Invalid, "role"));
-    // 清单外的角色同样不归租户管理员管，只能经运维命令或运维改走。
-    assert!(accounts
-        .add_member_in_tenant(dave, OPERATIONS, "auditor")
-        .await
-        .unwrap());
-    let legacy = members.authorize_action(&owner, "remove", Some(&dave));
-    assert!(!legacy.await.unwrap());
-    let dave_row = ActionTarget::Record(dave);
-    let refused = members.run_action(&owner, "remove", &dave_row, &Value::Null);
-    assert_eq!(failure(refused.await).0, ResourceErrorKind::Denied);
-    let role = |user| accounts.find_role_in_tenant(user, OPERATIONS);
-    assert_eq!(role(bob).await.unwrap().as_deref(), Some(OPERATOR));
-    assert_eq!(role(carol).await.unwrap(), None);
-    assert_eq!(role(dave).await.unwrap().as_deref(), Some("auditor"));
 }

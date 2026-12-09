@@ -16,6 +16,7 @@ const EXTENSIONS: &[&str] = &[
 ];
 /// 与配置键同形的 API 名与 wire 消息名，不是配置键。
 pub const NOT_CONFIG_KEYS: &[&str] = &[
+    "auth.eval_error",
     "auth.login",
     "auth.login_two_factor",
     "device.lease.taken",

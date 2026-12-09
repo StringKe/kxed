@@ -1,6 +1,5 @@
 //! 请求记录页：持有进程最近的业务请求，新的在前；详情页列出这个请求的 SQL 语句形状与 WARN 以上日志。只读，没有动作。
 
-use crate::fly::account::{Operators, OperatorsError};
 use crate::fly::i18n::{msg, text};
 use crate::fly::{ResourceContract, ResourceProcedures};
 use crate::sdui::{
@@ -11,14 +10,13 @@ use crate::sdui::{
 use serde_json::Value;
 
 /// 记录 id 是持有进程内的序号。只对 `operators` 登记的运维开放，其他人在导航里看不到这一页，直接打开得到无权页。
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct RequestsResource;
 
 impl RequestsResource {
-    /// 请求记录页的判定在宿主 procedure 里，这里只按 [`super::QueuesResource::new`] 的同一份 `Operators` 检查装配范围。
-    pub fn new(operators: Operators) -> Result<Self, OperatorsError> {
-        operators.check(&[])?;
-        Ok(Self)
+    /// 请求记录页的授权判定统一由宿主 `kxed_core::auth::Authorizer` 与 procedure 承担。
+    pub fn new() -> Self {
+        Self
     }
 }
 

@@ -14,12 +14,7 @@ pub(crate) fn install(env: &mut Environment<'static>) {
         env.add_function("is_authenticated", is_authenticated_fn);
         env.add_function("has_role", has_role_fn);
     }
-    #[cfg(feature = "authz")]
-    {
-        env.add_function("has_permission", has_permission_fn);
-        env.add_function("can", has_permission_fn);
-    }
-    #[cfg(feature = "features")]
+    #[cfg(feature = "settings")]
     env.add_function("feature_enabled", feature_enabled_fn);
 }
 
@@ -96,11 +91,11 @@ fn asset_url_fn(path: &str) -> String {
 
 pub(crate) fn asset_url_with_fallback(
     path: &str,
-    fallback: Option<&kxed_core::AssetManifest>,
+    fallback: Option<&kxed_web_site::AssetManifest>,
 ) -> String {
     let resolved = with_current_render(|runtime| {
         runtime
-            .and_then(|rt| rt.ctx.state::<kxed_core::AssetManifest>())
+            .and_then(|rt| rt.ctx.state::<kxed_web_site::AssetManifest>())
             .and_then(|manifest| manifest.fingerprint(path).map(|_| manifest.url(path)))
     });
     if let Some(url) = resolved {
@@ -195,13 +190,6 @@ fn is_authenticated_fn(state: &State<'_, '_>) -> bool {
 
 #[cfg(feature = "auth")]
 fn has_role_fn(state: &State<'_, '_>, role: &str) -> bool {
-    let from_grants = with_current_render(|rt| {
-        rt.and_then(|r| r.grants.as_ref())
-            .is_some_and(|grants| grants.has_role(role))
-    });
-    if from_grants {
-        return true;
-    }
     let Some(roles) = state
         .lookup("kxed")
         .and_then(|kxed| kxed.get_attr("user").ok())
@@ -216,22 +204,14 @@ fn has_role_fn(state: &State<'_, '_>, role: &str) -> bool {
         .any(|item| item.as_str().is_some_and(|name| name == role))
 }
 
-#[cfg(feature = "authz")]
-fn has_permission_fn(perm: &str) -> bool {
-    with_current_render(|rt| {
-        rt.and_then(|r| r.grants.as_ref())
-            .is_some_and(|grants| grants.has_permission(perm))
-    })
-}
-
-/// 基于 `Features` 内存快照执行无阻塞判定；快照尚未加载或未注册 `FeaturesPlugin` 时 fail-closed 返回 `false`。
-#[cfg(feature = "features")]
+/// 基于 `Features` 内存快照执行无阻塞判定；快照尚未加载或未注册 `SettingsPlugin` 时 fail-closed 返回 `false`。
+#[cfg(feature = "settings")]
 fn feature_enabled_fn(name: &str) -> bool {
     with_current_render(|rt| {
         let Some(rt) = rt else {
             return false;
         };
-        let Some(features) = rt.ctx.state::<crate::features::Features>() else {
+        let Some(features) = rt.ctx.state::<crate::settings::Features>() else {
             return false;
         };
         let scope = rt
@@ -244,7 +224,7 @@ fn feature_enabled_fn(name: &str) -> bool {
     })
 }
 
-#[cfg(feature = "features")]
+#[cfg(feature = "settings")]
 fn poll_ready_now<F: std::future::Future>(future: F) -> Option<F::Output> {
     let waker = std::task::Waker::noop();
     let mut cx = std::task::Context::from_waker(waker);

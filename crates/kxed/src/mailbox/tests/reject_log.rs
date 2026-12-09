@@ -1,5 +1,5 @@
 use super::super::log_tell_reject;
-use crate::log_window::LogWindow;
+use kxed_utils::log_gate::LogWindow;
 use crate::protocol::support::EventCount;
 use kxed_runtime::fabric::Reject;
 use std::sync::atomic::Ordering;

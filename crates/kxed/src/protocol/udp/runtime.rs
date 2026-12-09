@@ -2,7 +2,7 @@ use crate::outbound::datagram::{DatagramReceiver, QueuedDatagram};
 use crate::protocol::connection::log_protocol_error;
 use crate::protocol::Udp;
 use crate::protocol::MAX_UDP_PAYLOAD;
-use crate::runtime::{
+use crate::server::{
     wait_for_watch, Runtime, UdpDropReason, UdpFn, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH,
     UDP_HANDLER_CAPACITY,
 };
@@ -138,7 +138,7 @@ pub(crate) fn spawn_udp_receive(
                     if !runtime.is_accepting() {
                         runtime.udp_inbound.record_drop(UdpDropReason::NotAccepting);
                         if runtime.is_stopping() {
-                            runtime.shutdown_metrics.rejected(crate::runtime::metrics::shutdown::ShutdownSurface::Udp);
+                            runtime.shutdown_metrics.rejected(crate::server::metrics::shutdown::ShutdownSurface::Udp);
                         }
                         continue;
                     }

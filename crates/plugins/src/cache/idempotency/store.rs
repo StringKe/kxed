@@ -1,3 +1,5 @@
+use crate::cache::claim::now_ms;
+pub(crate) use crate::cache::claim::InFlightGuard;
 use axum::body::Body;
 use axum::http::header::{HeaderName, HeaderValue, CONTENT_LENGTH, SET_COOKIE};
 use axum::http::response::Parts;
@@ -6,7 +8,6 @@ use axum::response::Response;
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::UNIX_EPOCH;
 
 /// 响应头名称：携带本次幂等执行对应的 64 位时间有序操作编号。
 pub const IDEMPOTENCY_OPERATION_ID_HEADER: &str = "idempotency-operation-id";
@@ -214,51 +215,5 @@ pub(crate) fn attach_operation_id_header(response: &mut Response, operation_id: 
         response
             .headers_mut()
             .insert(IDEMPOTENCY_OPERATION_ID, value);
-    }
-}
-
-fn now_ms() -> u128 {
-    kxed_core::clock::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis())
-}
-
-/// 保证 handler panic 或请求取消丢弃 future 时仅释放自己写入的占坑标记。
-pub(crate) struct InFlightGuard {
-    cache: crate::cache::Cache,
-    key: String,
-    marker: Option<String>,
-}
-
-impl InFlightGuard {
-    pub(crate) fn new(cache: crate::cache::Cache, key: String, marker: String) -> Self {
-        Self {
-            cache,
-            key,
-            marker: Some(marker),
-        }
-    }
-
-    pub(crate) fn disarm(&mut self) {
-        self.marker = None;
-    }
-
-    pub(crate) async fn release_now(&mut self) {
-        if let Some(marker) = self.marker.take() {
-            let _ = self.cache.remove_if_equal(&self.key, &marker).await;
-        }
-    }
-}
-
-impl Drop for InFlightGuard {
-    fn drop(&mut self) {
-        if let Some(marker) = self.marker.take() {
-            let (cache, key) = (self.cache.clone(), std::mem::take(&mut self.key));
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    let _ = cache.remove_if_equal(&key, &marker).await;
-                });
-            }
-        }
     }
 }

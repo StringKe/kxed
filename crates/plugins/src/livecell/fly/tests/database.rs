@@ -6,9 +6,7 @@ use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use crate::seaorm::SeaOrmPlugin;
 use crate::session::{SessionReader, SessionStoreLocality, SessionStoreScope};
-use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::testing::PluginHarness;
-use kxed_core::Identity;
 use std::sync::Arc;
 
 fn accounts() -> Arc<FlyAccounts> {
@@ -24,14 +22,6 @@ fn harness_with(plugin: FlyDatabaseAccountPlugin) -> PluginHarness {
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
         .plugin(plugin)
-}
-
-struct NoGrants;
-
-impl GuardAccess for NoGrants {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::default())
-    }
 }
 
 #[tokio::test]
@@ -115,38 +105,6 @@ async fn the_database_session_backend_value_is_accepted() {
         .unwrap();
     assert!(running.state::<SessionReader>().is_some());
     running.shutdown().await.unwrap();
-}
-
-/// 账户 guard 是默认 guard 或具名 guard 时，`with_access` 都挂到 Fly 账户登录的那个 guard 上，与 builder 调用顺序无关。
-#[tokio::test]
-async fn with_access_attaches_to_the_guard_the_accounts_sign_into() {
-    let named = || {
-        let directory = Arc::new(Directory::default());
-        let accounts = FlyAccounts::new("/account", "/admin", directory).unwrap();
-        Arc::new(accounts.with_guard("admin").unwrap())
-    };
-    let cases = [
-        (
-            FlyAccountPlugin::database(accounts()).with_access(NoGrants),
-            "user",
-        ),
-        (
-            FlyAccountPlugin::database(named()).with_access(NoGrants),
-            "admin",
-        ),
-        (
-            FlyAccountPlugin::database(named())
-                .guard(AuthGuard::new("api").unwrap())
-                .with_access(Arc::new(NoGrants)),
-            "admin",
-        ),
-    ];
-    for (plugin, guard) in cases {
-        let mut running = harness_with(plugin).boot().await.unwrap();
-        let access = running.require_state::<GuardAccessRegistry>().unwrap();
-        assert!(access.contains(guard), "{guard}");
-        running.shutdown().await.unwrap();
-    }
 }
 
 #[tokio::test]

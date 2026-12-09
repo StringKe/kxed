@@ -7,10 +7,10 @@ use crate::redis::script::{eval_script, LuaScript};
 use crate::redis::RedisPool;
 
 // 在单次原子 Lua 执行中校验 `XLEN + count <= max_len`，避免并发超限时 `MAXLEN ~` 静默裁掉头部未消费记录。
-const BATCH_XADD_SCRIPT: LuaScript = LuaScript {
-    lua: "local len = redis.call('XLEN', KEYS[1]); local max_len = tonumber(ARGV[1]); local count = tonumber(ARGV[2]); if len + count > max_len then return {0, len} end; local out = {1}; local idx = 3; for i = 1, count do local n = tonumber(ARGV[idx]); idx = idx + 1; local last = idx + (n * 2) - 1; out[i + 1] = redis.call('XADD', KEYS[1], '*', unpack(ARGV, idx, last)); idx = last + 1 end; return out",
-    sha1: "1b79997c78bd26e75f0861334cd8336baaf23fb2",
-};
+static BATCH_XADD_SCRIPT: LuaScript = LuaScript::new(
+    "local len = redis.call('XLEN', KEYS[1]); local max_len = tonumber(ARGV[1]); local count = tonumber(ARGV[2]); if len + count > max_len then return {0, len} end; local out = {1}; local idx = 3; for i = 1, count do local n = tonumber(ARGV[idx]); idx = idx + 1; local last = idx + (n * 2) - 1; out[i + 1] = redis.call('XADD', KEYS[1], '*', unpack(ARGV, idx, last)); idx = last + 1 end; return out",
+    "1b79997c78bd26e75f0861334cd8336baaf23fb2",
+);
 
 pub(super) async fn eval_batch_xadd(
     pool: &RedisPool,

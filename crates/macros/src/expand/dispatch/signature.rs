@@ -1,6 +1,6 @@
 use crate::support::context::{context_mistake, rendered, ContextMistake};
 use crate::support::is_app_ctx;
-use syn::{FnArg, GenericArgument, Ident, Pat, PathArguments, ReturnType, Signature, Type};
+use syn::{FnArg, Ident, Pat, ReturnType, Signature, Type};
 
 const MISSING_CONTEXT: &str =
     "#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx";
@@ -19,20 +19,7 @@ pub(super) struct DispatchSignature<'a> {
 }
 
 fn ok_type(ty: &Type) -> Option<&Type> {
-    let Type::Path(path) = ty else {
-        return None;
-    };
-    let segment = path.path.segments.last()?;
-    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-        return None;
-    };
-    if segment.ident != "Result" || arguments.args.len() != 2 {
-        return None;
-    }
-    match arguments.args.first()? {
-        GenericArgument::Type(ok) => Some(ok),
-        _ => None,
-    }
+    crate::support::ty::result_ok_type(ty)
 }
 
 pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {

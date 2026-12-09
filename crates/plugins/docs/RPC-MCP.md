@@ -17,7 +17,7 @@ kxed = { version = "0.0.19-alpha", features = ["rpc-mcp"] }
 
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
-use kxed::plugins::rpc_mcp::McpPlugin;
+use kxed::plugins::rpc::mcp::McpPlugin;
 use kxed::prelude::*;
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
@@ -68,7 +68,7 @@ claude mcp add --transport http kxed https://example.com/mcp
 
 <!-- 不编译：应用侧启用 MCP 后台治理模式与声明治理属性示例 -->
 ```rust,ignore
-use kxed::plugins::rpc_mcp::{McpGovernanceConfig, McpPlugin};
+use kxed::plugins::rpc::mcp::{McpGovernanceConfig, McpPlugin};
 use kxed::prelude::*;
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]

@@ -1,7 +1,7 @@
 //! 可信代理写入的来源地址。SecurityPlugin 用它还原 `ClientIp`，handler 与其他 plugin 读 `ClientIp`，不直接调用这里。
 
-use axum::http::{HeaderMap, HeaderValue};
-use std::net::{IpAddr, SocketAddr};
+use axum::http::{HeaderMap, HeaderName, HeaderValue};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 
 /// `X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 三个 header 合计最多解析的字节数，超出按取不到处理。
 pub const MAX_FORWARDED_HEADER_BYTES: usize = 2_048;
@@ -52,6 +52,73 @@ pub fn forwarded_client_through(
         .ok()?
         .to_canonical();
     (!trusted_proxy(real)).then_some(real)
+}
+
+enum CustomHeaderIp {
+    Missing,
+    Valid(IpAddr),
+    Invalid,
+}
+
+/// 按 `security.trusted_proxy` 统一规则还原真实客户端地址，确保准入层、维护白名单与 `SecurityPlugin` 得出一致结论。
+///
+/// - `trusted_proxies_configured` 为 `false` 时将连接对端视作唯一可信代理；
+/// - 为 `true` 时要求 `peer` 存在且命中 `trusted_proxy`，否则直接返回规范化后的 `peer`；
+/// - 对端可信且配置了 `client_ip_header`（如 `CF-Connecting-IP`、`Ali-CDN-Real-IP`）时优先读取该头中的单个合法 IP；
+///   头缺失时回退到标准转发头（`X-Forwarded-For`、`Forwarded`、`X-Real-IP`）；
+///   头存在但重复或无法解析时直接返回 `None`，不回退标准转发头。
+pub fn resolve_forwarded_client(
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+    trusted_proxies_configured: bool,
+    trusted_proxy: impl Fn(IpAddr) -> bool,
+    client_ip_header: Option<&HeaderName>,
+) -> Option<IpAddr> {
+    if !trusted_proxies_configured {
+        if let Some(header) = client_ip_header {
+            match resolve_custom_header(headers, header) {
+                CustomHeaderIp::Valid(ip) => return Some(ip.to_canonical()),
+                CustomHeaderIp::Invalid => return None,
+                CustomHeaderIp::Missing => {}
+            }
+        }
+        return forwarded_client(headers);
+    }
+    let peer = peer?.to_canonical();
+    if !trusted_proxy(peer) {
+        return Some(peer);
+    }
+    if let Some(header) = client_ip_header {
+        match resolve_custom_header(headers, header) {
+            CustomHeaderIp::Valid(ip) => return Some(ip.to_canonical()),
+            CustomHeaderIp::Invalid => return None,
+            CustomHeaderIp::Missing => {}
+        }
+    }
+    forwarded_client_through(headers, trusted_proxy)
+}
+
+fn resolve_custom_header(headers: &HeaderMap, name: &HeaderName) -> CustomHeaderIp {
+    let mut values = headers.get_all(name).iter();
+    match (values.next(), values.next()) {
+        (None, _) => CustomHeaderIp::Missing,
+        (Some(value), None) => value
+            .to_str()
+            .ok()
+            .and_then(|raw| parse_single_ip(raw.trim()))
+            .map_or(CustomHeaderIp::Invalid, CustomHeaderIp::Valid),
+        (Some(_), Some(_)) => CustomHeaderIp::Invalid,
+    }
+}
+
+fn parse_single_ip(raw: &str) -> Option<IpAddr> {
+    if let Ok(ip) = raw.parse::<IpAddr>() {
+        return Some(ip);
+    }
+    raw.strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .and_then(|inner| inner.parse::<Ipv6Addr>().ok())
+        .map(IpAddr::V6)
 }
 
 fn rightmost_untrusted<'a>(
@@ -236,5 +303,54 @@ mod tests {
             ("forwarded", half.as_str()),
         ];
         assert_eq!(client(&split_budget), None);
+    }
+
+    #[test]
+    fn resolve_forwarded_client_prefers_custom_header_and_blocks_invalid_fallback() {
+        let cf = HeaderName::from_static("cf-connecting-ip");
+        let trusted = |addr: IpAddr| match addr {
+            IpAddr::V4(v4) => v4.octets()[0] == 10,
+            IpAddr::V6(_) => false,
+        };
+        let mut map = HeaderMap::new();
+        map.append(&cf, "203.0.113.42".parse().unwrap());
+        map.append("x-forwarded-for", "198.51.100.9".parse().unwrap());
+
+        assert_eq!(
+            resolve_forwarded_client(&map, Some("10.0.0.1".parse().unwrap()), true, trusted, Some(&cf)),
+            ip("203.0.113.42")
+        );
+        // 不可信对端忽略自定义头与 XFF，直接返回对端 IP
+        assert_eq!(
+            resolve_forwarded_client(&map, Some("198.51.100.2".parse().unwrap()), true, trusted, Some(&cf)),
+            ip("198.51.100.2")
+        );
+        // 未配置 cidrs 时同样优先自定义头
+        assert_eq!(
+            resolve_forwarded_client(&map, None, false, |_| false, Some(&cf)),
+            ip("203.0.113.42")
+        );
+        // 自定义头出现非法值或重复值时返回 None，不回退 XFF
+        let mut invalid = HeaderMap::new();
+        invalid.append(&cf, "not-an-ip".parse().unwrap());
+        invalid.append("x-forwarded-for", "198.51.100.9".parse().unwrap());
+        assert_eq!(
+            resolve_forwarded_client(&invalid, Some("10.0.0.1".parse().unwrap()), true, trusted, Some(&cf)),
+            None
+        );
+        let mut duplicate = HeaderMap::new();
+        duplicate.append(&cf, "203.0.113.1".parse().unwrap());
+        duplicate.append(&cf, "203.0.113.2".parse().unwrap());
+        assert_eq!(
+            resolve_forwarded_client(&duplicate, Some("10.0.0.1".parse().unwrap()), true, trusted, Some(&cf)),
+            None
+        );
+        // 自定义头缺失时回退标准转发头
+        let mut fallback = HeaderMap::new();
+        fallback.append("x-forwarded-for", "198.51.100.9, 10.0.0.5".parse().unwrap());
+        assert_eq!(
+            resolve_forwarded_client(&fallback, Some("10.0.0.1".parse().unwrap()), true, trusted, Some(&cf)),
+            ip("198.51.100.9")
+        );
     }
 }

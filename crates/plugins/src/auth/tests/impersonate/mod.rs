@@ -6,9 +6,11 @@ use crate::auth::{
 };
 use crate::session::{MemorySessionStore, Session, SessionPlugin, SessionRecords};
 use axum::http::Extensions;
-use kxed_core::access::{Decision, Grants, Policy, PolicyRegistry};
 use kxed_core::audit::{current_actor, within_request, Actor};
-use kxed_core::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
 use kxed_core::{AppCtx, AppErr, ClientIp, Identity, RequestContext};
 use std::collections::HashMap;
@@ -21,22 +23,31 @@ mod revocation;
 /// 只有 `root` 能模拟别人。
 struct OnlyRoot;
 
-impl Policy<AuthPrincipal> for OnlyRoot {
-    async fn check(&self, who: &Identity, _: &Grants, action: &str, _: &AuthPrincipal) -> Decision {
-        (action == "impersonate" && who.subject() == "root").into()
+impl Authorizer for OnlyRoot {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            if request.action == "Auth::Action::\"Impersonate\""
+                && request.principal.id() == "root"
+            {
+                Ok(AuthzDecision::allow(vec!["only-root".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
     }
-}
 
-struct Policies;
-
-impl Plugin for Policies {
-    fn declare(&self, _: &mut PluginDeclaration) {}
-
-    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let mut registry = PolicyRegistry::new();
-        assert!(registry.register::<AuthPrincipal>(OnlyRoot));
-        ctx.provide(registry)?;
-        Ok(())
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::DenyAll) })
     }
 }
 
@@ -101,9 +112,9 @@ impl Fixture {
                 AuthPlugin::new()
                     .with_store(store, stamps.clone())
                     .with_sessions()
-                    .with_observer(Events(sender)),
+                    .with_observer(Events(sender))
+                    .with_authorizer(Arc::new(OnlyRoot)),
             )
-            .plugin(Policies)
             .boot()
             .await
             .unwrap();
@@ -201,12 +212,18 @@ async fn impersonating_switches_the_cookie_and_records_the_real_operator() {
     assert_eq!((event.subject(), event.actor()), (Some("alice"), &operator));
     let request = fixture.request(&acting).await;
     let actor = within_request(request.clone(), async { current_actor() }).await;
-    assert_eq!(actor, operator);
+    assert_eq!(actor.entity_id(), Some("alice"));
+    assert_eq!(
+        actor.impersonator().map(|u| u.id()),
+        Some("root"),
+        "双主体审计保留被模拟目标与真实操作者"
+    );
 
     let stop = fixture.auth.stop_impersonating(&acting);
     let back = within_request(request, stop).await.unwrap();
     let event = fixture.logged_in().await;
-    assert_eq!((event.subject(), event.actor()), (Some("root"), &operator));
+    assert_eq!(event.subject(), Some("root"));
+    assert_eq!(event.actor().impersonator().map(|u| u.id()), Some("root"));
     // 活动续期只动 last_seen_at；记录、期限与「记住我」都是进入模拟之前那一条。
     let kept =
         |info: &crate::auth::AuthSessionInfo| (info.id.clone(), info.expires_at, info.remember);

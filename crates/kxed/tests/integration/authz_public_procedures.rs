@@ -1,7 +1,6 @@
 //! `authz` 自动登记 `public` procedure 的 `/_rpc/<name>`，不用在 `public_paths` 里再写一次。
 
 use kxed::plugins::auth::AuthPlugin;
-use kxed::plugins::authz::AuthorizationPlugin;
 use kxed::plugins::session::SessionPlugin;
 use kxed::prelude::*;
 use kxed::testing::TestApp;
@@ -55,8 +54,7 @@ async fn a_public_procedure_is_reachable_without_listing_its_path() {
     let app = TestApp::start(
         App::new()
             .plugin(SessionPlugin::new())
-            .plugin(AuthPlugin::new())
-            .plugin(AuthorizationPlugin::new()),
+            .plugin(AuthPlugin::new()),
     )
     .await
     .expect("start");

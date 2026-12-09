@@ -13,9 +13,8 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::{
-    ConfigLoader, SitePolicy, SiteSameSite, SiteSessionCookieOverride, SiteSessionPolicy,
-};
+use kxed_core::ConfigLoader;
+use kxed_web_site::{SitePolicy, SiteSameSite, SiteSessionCookieOverride, SiteSessionPolicy};
 use std::sync::Arc;
 use std::time::Duration;
 use tower::ServiceExt;

@@ -4,7 +4,8 @@ use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::{HeaderMap, Request};
 use kxed_core::plugin::AppState;
 use kxed_core::testing::PluginHarness;
-use kxed_core::{RequestContext, RequestScheme, SitePolicy};
+use kxed_core::{RequestContext, RequestScheme};
+use kxed_web_site::SitePolicy;
 use kxed_i18n::{Locale, TextDirection};
 use std::sync::Arc;
 

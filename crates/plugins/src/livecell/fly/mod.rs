@@ -1,8 +1,6 @@
 mod account_error;
 mod admin;
 mod api_tokens;
-#[allow(dead_code)]
-mod async_export;
 mod audit;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod audit_log;
@@ -17,7 +15,6 @@ mod database_session;
 mod dev_login;
 #[cfg(feature = "livecell-fly-seaorm")]
 mod export;
-mod grants;
 pub(crate) mod http;
 mod lifecycle;
 mod panels;
@@ -42,12 +39,6 @@ mod two_factor;
 pub(crate) use account_error::account_error_of;
 pub use account_error::USERNAME_TAKEN_CODE;
 pub use admin::FlyAdmin;
-#[allow(unused_imports)]
-pub use async_export::{
-    AsyncExportAction, AsyncExportAuditEvent, AsyncExportHandle, AsyncExportJob,
-    AsyncExportNotifier, AsyncExportRunner, AsyncExportSink, AsyncExportStatus, FlyExportInbox,
-    MemoryExportSink, StoredExport,
-};
 pub use audit::FlyRecordAudit;
 #[cfg(feature = "livecell-fly-seaorm")]
 pub use audit_log::SeaOrmAuditLog;
@@ -70,12 +61,10 @@ pub use stateless_spoke::FlyStatelessSpokePlugin;
 pub use totp_vault::TotpVault;
 pub use two_factor::FlyTwoFactor;
 
-#[cfg(feature = "livecell-fly-seaorm")]
-use crate::auth::AuthPrincipal;
 use crate::auth::{AnonymousPaths, AuthCapability, AuthGuards};
 use crate::session::SessionCapability;
 #[cfg(feature = "livecell-fly-seaorm")]
-use kxed_core::access::PolicyRegistry;
+use kxed_core::auth::Authorizer;
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
@@ -295,11 +284,7 @@ impl Plugin for FlyAccountPlugin {
                 .map(|h| h.0.clone())
                 .unwrap_or_default(),
             #[cfg(feature = "livecell-fly-seaorm")]
-            impersonation: state
-                .get::<PolicyRegistry>()
-                .is_some_and(|p| p.contains::<AuthPrincipal>()),
-            #[cfg(feature = "mesh-iam")]
-            mesh_iam: session::resolve_mesh_iam(&context),
+            impersonation: state.get::<Arc<dyn Authorizer>>().is_some(),
         })?;
         if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
             self.accounts.uninstall().map_err(|e| e.to_string())?;

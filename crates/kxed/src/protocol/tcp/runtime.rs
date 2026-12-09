@@ -10,7 +10,7 @@ use crate::protocol::linger::linger_close;
 use crate::protocol::tls::tcp_io::{PlainHalves, TcpHalves};
 use crate::protocol::tls::TlsHandshake;
 use crate::protocol::Tcp;
-use crate::runtime::{wait_for_watch, ConnectionProtocol, Runtime, TcpFn};
+use crate::server::{wait_for_watch, ConnectionProtocol, Runtime, TcpFn};
 use kxed_core::RequestContext;
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
@@ -240,7 +240,7 @@ async fn serve_halves<H: TcpHalves>(read: H::Read, write: H::Write, connection: 
     };
     if let Some(runtime) = runtime.upgrade() {
         runtime.shutdown_metrics.connection_closed(
-            crate::runtime::metrics::shutdown::ShutdownSurface::Tcp,
+            crate::server::metrics::shutdown::ShutdownSurface::Tcp,
             stopping,
             cut,
         );

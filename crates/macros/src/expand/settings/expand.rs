@@ -4,7 +4,7 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::ext::IdentExt;
 use syn::meta::ParseNestedMeta;
-use syn::{Attribute, Data, DeriveInput, Fields, GenericArgument, LitStr, PathArguments, Type};
+use syn::{Attribute, Data, DeriveInput, Fields, LitStr, Type};
 
 const ATTRIBUTE: &str = "settings";
 /// 组名是 `kxed_settings` 的主键，与该列宽度相同。
@@ -286,20 +286,11 @@ fn checked_name(value: String, name: &impl quote::ToTokens) -> syn::Result<Strin
 }
 
 fn kind_of(ty: &Type) -> Option<(Kind, bool)> {
-    let Type::Path(path) = ty else {
-        return None;
-    };
-    let last = path.path.segments.last()?;
-    if last.ident == "Option" {
-        let PathArguments::AngleBracketed(angle) = &last.arguments else {
-            return None;
-        };
-        let Some(GenericArgument::Type(inner)) = angle.args.first() else {
-            return None;
-        };
+    if let Some(inner) = crate::support::ty::unwrap_option(ty) {
         let (kind, optional) = kind_of(inner)?;
         return (!optional).then_some((kind, true));
     }
+    let last = crate::support::ty::last_segment(ty)?;
     if !last.arguments.is_empty() {
         return None;
     }

@@ -3,13 +3,20 @@
 
 use crate::plugin::AppState;
 use axum::extract::{ConnectInfo, Request};
+use axum::http::HeaderName;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Sources {
-    /// `forwarded_headers` 策略下的可信代理网段；为空时连接对端是唯一一层代理。`None` 是按连接对端计。
-    forwarded: Option<Arc<[ipnet::IpNet]>>,
+    /// `forwarded_headers` 策略下的可信代理配置。`None` 时按连接对端计。
+    forwarded: Option<TrustedProxySources>,
+}
+
+#[derive(Clone, Debug)]
+struct TrustedProxySources {
+    proxies: Arc<[ipnet::IpNet]>,
+    client_ip_header: Option<HeaderName>,
 }
 
 impl Sources {
@@ -22,7 +29,11 @@ impl Sources {
             if proxies.policy != TrustedProxyPolicy::ForwardedHeaders {
                 return None;
             }
-            proxies.networks().ok().map(Arc::from)
+            let networks = proxies.networks().ok()?;
+            Some(TrustedProxySources {
+                proxies: networks.into(),
+                client_ip_header: proxies.client_ip_header_name(),
+            })
         });
         Self { forwarded }
     }
@@ -35,33 +46,87 @@ impl Sources {
     #[cfg(test)]
     pub(super) fn forwarded_through(proxies: Vec<ipnet::IpNet>) -> Self {
         Self {
-            forwarded: Some(proxies.into()),
+            forwarded: Some(TrustedProxySources {
+                proxies: proxies.into(),
+                client_ip_header: None,
+            }),
         }
     }
 
-    /// 与 `ClientIp` 同一结论：转发头取不到时回落到连接对端，没有连接信息时为 `None`。
+    #[cfg(test)]
+    pub(super) fn forwarded_with_header(
+        proxies: Vec<ipnet::IpNet>,
+        client_ip_header: HeaderName,
+    ) -> Self {
+        Self {
+            forwarded: Some(TrustedProxySources {
+                proxies: proxies.into(),
+                client_ip_header: Some(client_ip_header),
+            }),
+        }
+    }
+
+    /// 与 `ClientIp` 同一结论：复用 `kxed_core::resolve_forwarded_client`，取不到时回落到连接对端，没有连接信息时为 `None`。
     pub(super) fn of(&self, request: &Request) -> Option<IpAddr> {
         let peer = request
             .extensions()
             .get::<ConnectInfo<SocketAddr>>()
             .map(|ConnectInfo(peer)| peer.ip());
-        let Some(proxies) = &self.forwarded else {
-            return peer;
+        let Some(forwarded) = &self.forwarded else {
+            return peer.map(|ip| ip.to_canonical());
         };
-        let headers = request.headers();
-        let trusts = |address: IpAddr| {
-            let address = address.to_canonical();
-            proxies.iter().any(|network| network.contains(&address))
-        };
-        let forwarded = if proxies.is_empty() {
-            kxed_core::forwarded_client(headers)
-        } else {
-            match peer {
-                Some(peer) if !trusts(peer) => return Some(peer),
-                Some(_) => kxed_core::forwarded_client_through(headers, trusts),
-                None => None,
-            }
-        };
-        forwarded.or(peer).map(|ip| ip.to_canonical())
+        let resolved = kxed_core::resolve_forwarded_client(
+            request.headers(),
+            peer,
+            !forwarded.proxies.is_empty(),
+            |address| {
+                let address = address.to_canonical();
+                forwarded
+                    .proxies
+                    .iter()
+                    .any(|network| network.contains(&address))
+            },
+            forwarded.client_ip_header.as_ref(),
+        );
+        resolved.or(peer).map(|ip| ip.to_canonical())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Sources;
+    use axum::body::Body;
+    use axum::extract::{ConnectInfo, Request};
+    use axum::http::HeaderName;
+    use std::net::{IpAddr, SocketAddr};
+
+    #[test]
+    fn sources_respects_custom_client_ip_header_for_trusted_cdn() {
+        let sources = Sources::forwarded_with_header(
+            vec!["10.0.0.0/8".parse().unwrap()],
+            HeaderName::from_static("cf-connecting-ip"),
+        );
+        let mut req = Request::builder()
+            .uri("/hello")
+            .header("cf-connecting-ip", "203.0.113.55")
+            .header("x-forwarded-for", "198.51.100.1")
+            .body(Body::empty())
+            .unwrap();
+        req.extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 5], 12345))));
+        assert_eq!(sources.of(&req), Some("203.0.113.55".parse::<IpAddr>().unwrap()));
+
+        let mut untrusted = Request::builder()
+            .uri("/hello")
+            .header("cf-connecting-ip", "203.0.113.55")
+            .body(Body::empty())
+            .unwrap();
+        untrusted
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([198, 51, 100, 9], 12345))));
+        assert_eq!(
+            sources.of(&untrusted),
+            Some("198.51.100.9".parse::<IpAddr>().unwrap())
+        );
     }
 }

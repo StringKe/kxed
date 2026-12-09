@@ -7,10 +7,10 @@ use crate::livecell::fly::account_error::{LAST_MANAGER_CODE, MEMBER_NOT_FOUND_CO
 use crate::livecell::fly::admin::{check_names, check_tenant_id};
 use crate::livecell::fly::{FlyAccountPlugin, FlyAccounts};
 use kxed_core::command::{
-    assert_page_limits, empty_page, page_of, usage_error, Command, Output, Record, Table,
+    assert_page_limits, empty_page, page_of, Command, Output, Record, Table,
 };
 use kxed_core::{AppCtx, AppErr, StatusCode};
-use kxed_livecell::fly::account::{AccountRecord, ManagerGuard, MemberRecord};
+use kxed_livecell::fly::account::{AccountRecord, MemberRecord};
 
 fn not_a_member(username: &str, tenant: &str) -> AppErr {
     AppErr::new(
@@ -37,15 +37,8 @@ account_command! {
     }
 }
 
-/// 登记了 `with_roles` 时 `--role` 只收登记的角色（运维租户另收运维角色）：写错大小写不会静默生成一个没有权限的角色。没有登记时不限。
-fn check_role(accounts: &FlyAccounts, tenant: &str, role: &str) -> Result<(), AppErr> {
-    let Some(allowed) = accounts.role_choices_rejecting(tenant, role) else {
-        return Ok(());
-    };
-    Err(usage_error(format!(
-        "--role {role} is not a role registered for tenant {tenant}; choose one of: {}",
-        allowed.join(", ")
-    )))
+fn check_role(_accounts: &FlyAccounts, _tenant: &str, _role: &str) -> Result<(), AppErr> {
+    Ok(())
 }
 
 impl Command for MemberAdd {
@@ -100,9 +93,7 @@ async fn change(
 ) -> Result<(), AppErr> {
     let accounts = accounts(ctx)?;
     let managers = resolve_managers(&accounts, overrides, allow_no_manager)?;
-    // 登记的清单在预检与 start 里已确认非空，空清单只来自 `--allow-no-manager`。
-    let guard = ManagerGuard::keep(&managers).unwrap_or(ManagerGuard::ALLOW_NONE);
-    let admin = accounts.command_admin()?.with_manager_guard(guard);
+    let admin = accounts.command_admin()?;
     let changed = match role {
         Some(role) => admin.update_member_in_tenant(user.id, tenant, role).await,
         None => admin.remove_member_in_tenant(user.id, tenant).await,

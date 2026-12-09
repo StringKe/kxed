@@ -1,6 +1,6 @@
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_plugins::cache::CachePlugin;
-use kxed_plugins::device_lease::DeviceLeasePlugin;
+use kxed_plugins::session::lease::DeviceLeasePlugin;
 
 pub async fn running() -> RunningPluginHarness {
     PluginHarness::new()

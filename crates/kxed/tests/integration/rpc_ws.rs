@@ -3,8 +3,6 @@
 #[path = "rpc_ws_versions.rs"]
 mod rpc_ws_versions;
 use futures_util::{SinkExt, StreamExt};
-use kxed::access::{AccessError, Grants, GuardAccess};
-use kxed::identity::Identity;
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
     MemoryAuthStore, StoredAuthSession,
@@ -19,14 +17,6 @@ struct Active;
 impl AuthSessionValidator for Active {
     async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
         Ok(true)
-    }
-}
-
-struct Everyone;
-
-impl GuardAccess for Everyone {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::permissions_only(["ws.read"])?)
     }
 }
 
@@ -88,9 +78,7 @@ async fn issue_for(running: &kxed::app::Running, subject: &str) -> String {
 }
 
 async fn started() -> (kxed::app::Running, SocketAddr, String) {
-    let auth = AuthPlugin::new()
-        .with_store(MemoryAuthStore::new(16).unwrap(), Active)
-        .with_access(Everyone);
+    let auth = AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), Active);
     let config = crate::ephemeral::config()
         .with_override("app.key", kxed::crypto::AppKey::generate_base64().unwrap())
         .expect("app key override");

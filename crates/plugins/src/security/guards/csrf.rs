@@ -5,7 +5,8 @@ use axum::extract::Request;
 use axum::http::header::ORIGIN;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use kxed_core::{RequestScheme, SiteCsrfPolicy, SitePolicy};
+use kxed_core::RequestScheme;
+use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
 use std::sync::Arc;
 
 /// 无状态跨站写请求拦截守卫，复用 `kxed_core` 的 `Sec-Fetch-Site` 与 `Origin` 判定逻辑并消费 [`SiteCsrfPolicy`]。

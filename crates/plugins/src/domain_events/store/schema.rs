@@ -1,3 +1,4 @@
+use crate::outbox::sql::{create_index_statements, inline_indexes, MYSQL_OPTIONS};
 use crate::seaorm::sea_orm::{ConnectionTrait, DbErr};
 use crate::seaorm::sea_orm_migration::async_trait::async_trait;
 use crate::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, SchemaManager};
@@ -9,8 +10,6 @@ pub const DOMAIN_OUTBOX_TABLE: &str = "kxed_domain_outbox";
 pub const DOMAIN_INBOX_TABLE: &str = "kxed_domain_inbox";
 /// 消费端乱序版本裁决水位表名。
 pub const DOMAIN_WATERMARK_TABLE: &str = "kxed_domain_watermark";
-
-const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
 
 const OUTBOX_INDEXES: [(&str, &str); 3] = [
     (
@@ -69,16 +68,7 @@ impl MigrationTrait for DomainEventsTables {
 /// MySQL 与 TiDB 不支持 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联。
 pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
     let mysql = dialect.is_mysql_family();
-    let (id, options) = crate::seaorm::sql::auto_increment_pk(dialect, MYSQL_OPTIONS);
-    let inline = |indexes: &[(&str, &str)]| -> String {
-        if !mysql {
-            return String::new();
-        }
-        indexes
-            .iter()
-            .map(|(name, cols)| format!(", INDEX {name} ({cols})"))
-            .collect()
-    };
+    let (id, options) = crate::seaorm::sql::auto_increment_pk(dialect);
     let payload_col = if mysql {
         "payload_json MEDIUMTEXT NOT NULL"
     } else {
@@ -119,7 +109,7 @@ pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
                 sent_at_ms BIGINT NULL\
                 {outbox_unique}{}\
             ){options}",
-            inline(&OUTBOX_INDEXES)
+            inline_indexes(dialect, &OUTBOX_INDEXES)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {DOMAIN_INBOX_TABLE} (\
@@ -132,7 +122,7 @@ pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
                 processed_at_ms BIGINT NOT NULL\
                 {inbox_unique}{}\
             ){options}",
-            inline(&INBOX_INDEXES)
+            inline_indexes(dialect, &INBOX_INDEXES)
         ),
         format!(
             "CREATE TABLE IF NOT EXISTS {DOMAIN_WATERMARK_TABLE} (\
@@ -145,17 +135,16 @@ pub(crate) fn create_statements(dialect: SqlDialect) -> Vec<String> {
             ){options}"
         ),
     ];
-    if !mysql {
-        for (table, (name, cols)) in OUTBOX_INDEXES
-            .iter()
-            .map(|idx| (DOMAIN_OUTBOX_TABLE, idx))
-            .chain(INBOX_INDEXES.iter().map(|idx| (DOMAIN_INBOX_TABLE, idx)))
-        {
-            statements.push(format!(
-                "CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols})"
-            ));
-        }
-    }
+    statements.extend(create_index_statements(
+        dialect,
+        DOMAIN_OUTBOX_TABLE,
+        &OUTBOX_INDEXES,
+    ));
+    statements.extend(create_index_statements(
+        dialect,
+        DOMAIN_INBOX_TABLE,
+        &INBOX_INDEXES,
+    ));
     statements
 }
 

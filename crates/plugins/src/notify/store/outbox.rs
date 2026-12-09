@@ -1,10 +1,19 @@
-use super::sql::{bounded, failed, int, int32, placeholders, statement, text};
+use super::sql::{failed, int, int32, placeholders, statement, text};
 use super::OUTBOX_TABLE;
 use crate::notify::{NotifyError, Recipient};
+use crate::outbox::sql::{bounded_error, SqlLeaseTable};
 use crate::seaorm::sea_orm::{ConnectionTrait, QueryResult, Value};
 
-const MAX_ERROR_BYTES: usize = 512;
 const COLUMNS: &str = "notification_id, channel, recipient_kind, recipient_id, name, body";
+const LEASE_TABLE: SqlLeaseTable = SqlLeaseTable {
+    table: OUTBOX_TABLE,
+    lease_until_col: "lease_until",
+    lease_until_nullable: false,
+    next_attempt_col: None,
+    pending_status: None,
+    increment_attempts_on_claim: true,
+    order_by: "id",
+};
 
 /// 待投递的一行：一条通知在一个通道上的投递。`id` 是 outbox 序号，同时是通道的幂等键。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,8 +73,7 @@ pub(crate) fn read_row(
     })
 }
 
-/// 租约领取：先挑候选，再用带 `lease_until <= now` 的条件 UPDATE 抢占，最后按令牌读回。
-/// 条件 UPDATE 在各方言都逐行原子，不依赖 SKIP LOCKED；两个 relay 抢同一行时只有一个改得动。
+/// 租约领取：复用共享 `outbox::sql::SqlLeaseTable` 的跨方言三步条件 UPDATE 原子认领。
 pub(crate) async fn claim<C: ConnectionTrait>(
     db: &C,
     token: &str,
@@ -73,34 +81,9 @@ pub(crate) async fn claim<C: ConnectionTrait>(
     lease_until: i64,
     limit: u32,
 ) -> Result<Vec<Delivery>, NotifyError> {
-    let backend = db.get_database_backend();
-    let values = vec![now.into(), i64::from(limit).into()];
-    let rows = db
-        .query_all_raw(statement(backend, &candidates(), values))
-        .await
-        .map_err(failed("notify outbox claim"))?;
-    let ids = rows
-        .iter()
-        .map(|row| int(row, 0))
-        .collect::<Result<Vec<_>, _>>()?;
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let update = format!(
-        "UPDATE {OUTBOX_TABLE} SET lease_owner = ?, lease_until = ?, attempts = attempts + 1 \
-         WHERE lease_until <= ? AND id IN ({})",
-        placeholders(ids.len())
-    );
-    let mut values = vec![token.into(), lease_until.into(), now.into()];
-    values.extend(ids.into_iter().map(Value::from));
-    db.execute_raw(statement(backend, &update, values))
-        .await
-        .map_err(failed("notify outbox claim"))?;
-    let read = format!(
-        "SELECT id, attempts, {COLUMNS} FROM {OUTBOX_TABLE} WHERE lease_owner = ? ORDER BY id"
-    );
-    let rows = db
-        .query_all_raw(statement(backend, &read, vec![token.into()]))
+    let select_cols = format!("id, attempts, {COLUMNS}");
+    let rows = LEASE_TABLE
+        .claim_i64(db, &select_cols, token, now, lease_until, limit)
         .await
         .map_err(failed("notify outbox claim"))?;
     rows.iter()
@@ -109,8 +92,9 @@ pub(crate) async fn claim<C: ConnectionTrait>(
 }
 
 /// 按 id 领取，一批里同一收件人的行按写入顺序逐条投递；按 `lease_until` 排序会让退避后的重试行排到新行后面。
+#[cfg(test)]
 fn candidates() -> String {
-    format!("SELECT id FROM {OUTBOX_TABLE} WHERE lease_until <= ? ORDER BY id LIMIT ?")
+    LEASE_TABLE.candidate_sql()
 }
 
 /// 只删除仍由本令牌持有的行：租约过期后被他人接手的行交给接手者处理。
@@ -119,20 +103,10 @@ pub(crate) async fn delete<C: ConnectionTrait>(
     token: &str,
     ids: &[i64],
 ) -> Result<u64, NotifyError> {
-    if ids.is_empty() {
-        return Ok(0);
-    }
-    let sql = format!(
-        "DELETE FROM {OUTBOX_TABLE} WHERE lease_owner = ? AND id IN ({})",
-        placeholders(ids.len())
-    );
-    let mut values = vec![Value::from(token)];
-    values.extend(ids.iter().copied().map(Value::from));
-    let result = db
-        .execute_raw(statement(db.get_database_backend(), &sql, values))
+    LEASE_TABLE
+        .delete_owned_i64(db, token, ids)
         .await
-        .map_err(failed("notify outbox delete"))?;
-    Ok(result.rows_affected())
+        .map_err(failed("notify outbox delete"))
 }
 
 /// 释放租约并把下次可领取时间推到 `retry_at`。`refund` 为 true 时本次领取不计入尝试次数，用于投递面整体不可用：长时间故障不应把正常通知推进死信。
@@ -154,7 +128,7 @@ pub(crate) async fn release<C: ConnectionTrait>(
     );
     let mut values = vec![
         Value::from(retry_at),
-        Value::from(bounded(error, MAX_ERROR_BYTES)),
+        Value::from(bounded_error(error)),
         Value::from(i32::from(refund)),
         Value::from(token),
     ];
@@ -172,17 +146,8 @@ pub(crate) async fn surrender<C: ConnectionTrait>(
     tokens: &[String],
     now: i64,
 ) -> Result<(), NotifyError> {
-    if tokens.is_empty() {
-        return Ok(());
-    }
-    let sql = format!(
-        "UPDATE {OUTBOX_TABLE} SET lease_owner = NULL, lease_until = ?, attempts = attempts - 1 \
-         WHERE lease_owner IN ({})",
-        placeholders(tokens.len())
-    );
-    let mut values = vec![Value::from(now)];
-    values.extend(tokens.iter().map(|token| Value::from(token.as_str())));
-    db.execute_raw(statement(db.get_database_backend(), &sql, values))
+    LEASE_TABLE
+        .surrender_leases(db, tokens, Value::from(now), true)
         .await
         .map_err(failed("notify outbox release"))?;
     Ok(())

@@ -5,14 +5,12 @@ use super::roster::ResidentRoster;
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
 use crate::protocol::http::MetricsRenderer;
 use crate::protocol::{Router, TcpService, UdpService, Ws};
-use crate::runtime::ListenerBinds;
+use crate::server::ListenerBinds;
 use crate::AppErr;
 use kxed_core::ConfigLoader;
-use kxed_runtime::task::TaskService;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::panic::Location;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -64,10 +62,8 @@ pub struct App {
     pub(crate) provided_types: Vec<ProvidedType>,
     pub(crate) configured: Vec<ConfiguredState>,
     pub(crate) webhook_sources: Vec<&'static str>,
-    pub(crate) policies: kxed_core::access::PolicyRegistry,
     pub(crate) health_checks: Vec<super::health_check::HealthCheck>,
-    pub(crate) crons: Vec<CronRegistration>,
-    pub(crate) cron_names: Vec<(&'static str, &'static str)>,
+    pub(crate) crons: kxed_runtime::task::CronDeclarations,
     pub(crate) resident_rosters: Vec<ResidentRoster>,
     pub(crate) startup_errors: Vec<String>,
     pub(crate) logging: super::log_setup::LogSetup,
@@ -79,10 +75,6 @@ pub struct App {
 }
 
 pub(crate) type StateProvider = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
-pub(crate) type CronRegistration = Box<
-    dyn FnOnce(Arc<TaskService>, u64) -> Pin<Box<dyn Future<Output = crate::Result<()>> + Send>>
-        + Send,
->;
 
 impl App {
     /// 创建自动组装 framework 默认能力的 backend composition root。
@@ -113,10 +105,8 @@ impl App {
             provided_types: Vec::new(),
             configured: Vec::new(),
             webhook_sources: Vec::new(),
-            policies: kxed_core::access::PolicyRegistry::new(),
             health_checks: Vec::new(),
-            crons: Vec::new(),
-            cron_names: Vec::new(),
+            crons: kxed_runtime::task::CronDeclarations::default(),
             resident_rosters: Vec::new(),
             startup_errors: Vec::new(),
             logging: super::log_setup::LogSetup::FromEnv,

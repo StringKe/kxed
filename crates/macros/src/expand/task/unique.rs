@@ -94,14 +94,8 @@ pub(super) fn parse_unique_on_conflict(value: LitStr) -> syn::Result<UniqueOnCon
 
 /// 与 `Unique::with_period` 同一范围；展开成毫秒常量。
 pub(super) fn parse_unique_period(value: LitStr) -> syn::Result<u64> {
-    let invalid = || syn::Error::new_spanned(&value, PERIOD_FORM);
-    let duration = kxed_duration::parse_duration(value.value().trim()).map_err(|_| invalid())?;
-    let millis = u64::try_from(duration.as_millis()).map_err(|_| invalid())?;
-    if duration.subsec_nanos() % 1_000_000 == 0 && (1..=MAX_PERIOD_MS).contains(&millis) {
-        Ok(millis)
-    } else {
-        Err(invalid())
-    }
+    crate::support::duration::parse_whole_millis_in(&value.value(), 1..=MAX_PERIOD_MS, false)
+        .ok_or_else(|| syn::Error::new_spanned(&value, PERIOD_FORM))
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use crate::domain_events::types::DomainEventRoute;
+use crate::outbox::BackoffSchedule;
 use kxed_core::{ConfigError, ConfigSection};
-use kxed_utils::retry::BackoffPolicy;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -60,18 +60,11 @@ impl Default for DomainEventsConfig {
 impl DomainEventsConfig {
     /// 计算第 `attempts` 次失败后的指数退避毫秒数（`attempts >= 1`）。
     pub fn backoff_ms(&self, attempts: u32) -> i64 {
-        let base_ms = crate::time::duration_ms_i64(self.base_backoff).max(1);
-        let max_ms = crate::time::duration_ms_i64(self.max_backoff).max(base_ms);
-        let delay = BackoffPolicy::new(
-            Duration::from_millis(base_ms as u64),
-            Duration::from_millis(max_ms as u64),
-        )
-        .raw_delay(attempts.saturating_sub(1));
-        crate::time::duration_ms_i64(delay).max(1)
+        BackoffSchedule::new(self.base_backoff, self.max_backoff).delay_ms_for_attempt(attempts)
     }
 
     pub fn lease_duration_ms(&self) -> i64 {
-        crate::time::duration_ms_i64(self.lease_duration).max(1)
+        kxed_utils::time::duration_ms_i64(self.lease_duration).max(1)
     }
 }
 

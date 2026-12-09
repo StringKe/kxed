@@ -2,8 +2,10 @@
 //! `Ws::revalidate_every` 定了间隔的连接在间隔内不读认证存储，撤销在间隔过后的第一次检查生效。
 
 use futures_util::{SinkExt, StreamExt};
-use kxed::access::{AccessError, Grants, GuardAccess};
-use kxed::identity::Identity;
+use kxed::auth::{
+    ActionMeta, ActionSet, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture,
+    DenyReason, FilterPlan, FilterRequest,
+};
 use kxed::net::{Ws, WsFrame};
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
@@ -27,19 +29,72 @@ impl AuthSessionValidator for Active {
     }
 }
 
-struct Operators;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OpsAction {
+    Operator,
+}
 
-impl GuardAccess for Operators {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::roles_only(["operator"])?)
+impl ActionSet for OpsAction {
+    const NAMESPACE: &'static str = "Ops";
+
+    fn action_meta(self) -> ActionMeta {
+        ActionMeta {
+            id: "ops.operator",
+            namespace: Self::NAMESPACE,
+            name: "Operator",
+            resource_type: None,
+            read: true,
+            write: false,
+            sensitive: false,
+        }
+    }
+
+    fn all_actions() -> &'static [ActionMeta] {
+        &[ActionMeta {
+            id: "ops.operator",
+            namespace: Self::NAMESPACE,
+            name: "Operator",
+            resource_type: None,
+            read: true,
+            write: false,
+            sensitive: false,
+        }]
+    }
+}
+
+struct OperatorsAuthorizer;
+
+impl Authorizer for OperatorsAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            if request.action == "ops.operator" {
+                Ok(AuthzDecision::allow(vec!["operator".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
 /// 每收一帧检查一次角色并回写结果：放行回 `ok`，拒绝回状态码。
 async fn guarded(mut socket: Ws) -> Result<(), AppErr> {
     while socket.recv().await?.is_some() {
-        let reply = match socket.require_role("operator").await {
-            Ok(()) => "ok".to_owned(),
+        let reply = match socket.ctx().auth().authorize_action(OpsAction::Operator).await {
+            Ok(_) => "ok".to_owned(),
             Err(error) => error.status().as_u16().to_string(),
         };
         socket.send_text_wait(reply).await?;
@@ -65,7 +120,7 @@ async fn check(
 async fn a_revoked_token_fails_the_next_role_check_on_an_upgraded_socket() {
     let auth = AuthPlugin::new()
         .with_store(MemoryAuthStore::new(16).unwrap(), Active)
-        .with_access(Operators);
+        .with_authorizer(Arc::new(OperatorsAuthorizer));
     let running = App::new()
         .config(crate::ephemeral::config())
         .plugin(auth)
@@ -130,8 +185,8 @@ async fn paced(mut socket: Ws) -> Result<(), AppErr> {
                 socket.revalidate_every(Duration::from_millis(millis));
                 "paced".to_owned()
             }
-            None => match socket.require_role("operator").await {
-                Ok(()) => "ok".to_owned(),
+            None => match socket.ctx().auth().authorize_action(OpsAction::Operator).await {
+                Ok(_) => "ok".to_owned(),
                 Err(error) => error.status().as_u16().to_string(),
             },
         };
@@ -156,7 +211,7 @@ async fn a_paced_socket_skips_the_auth_store_until_its_interval_ends() {
     let checks = Arc::new(AtomicUsize::new(0));
     let auth = AuthPlugin::new()
         .with_store(MemoryAuthStore::new(16).unwrap(), Counted(checks.clone()))
-        .with_access(Operators);
+        .with_authorizer(Arc::new(OperatorsAuthorizer));
     let running = App::new()
         .config(crate::ephemeral::config())
         .plugin(auth)

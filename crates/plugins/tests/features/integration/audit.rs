@@ -2,7 +2,7 @@
 
 use crate::support::{audited, declared, serving, sqlite};
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::features::{AppCtxFeatures, FeaturesPlugin};
+use kxed_plugins::settings::{AppCtxFeatures, SettingsPlugin};
 use kxed_plugins::seaorm::audit;
 use kxed_plugins::seaorm::sea_orm::sea_query::{Alias, DynIden, IntoIden};
 use kxed_plugins::seaorm::sea_orm::DatabaseConnection;
@@ -58,7 +58,7 @@ struct WithoutAuditLog;
 #[async_trait]
 impl MigratorTrait for WithoutAuditLog {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        FeaturesPlugin::migrations()
+        SettingsPlugin::migrations()
     }
 
     fn migration_table_name() -> DynIden {

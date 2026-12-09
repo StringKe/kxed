@@ -7,7 +7,7 @@ use kxed_core::plugin::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
-use kxed_plugins::features::{Features, FeaturesPlugin};
+use kxed_plugins::settings::{Features, SettingsPlugin};
 use kxed_plugins::seaorm::SeaOrmPlugin;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
@@ -48,7 +48,7 @@ impl Dependent {
 
 impl Plugin for Dependent {
     fn declare(&self, declaration: &mut PluginDeclaration) {
-        declaration.require::<FeaturesPlugin>();
+        declaration.require::<SettingsPlugin>();
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
@@ -107,7 +107,7 @@ async fn a_missing_table_fails_the_serving_start_and_names_the_migration() {
         .plugin(declared());
     let message = boot_error(harness).await;
     assert!(
-        message.contains("FeaturesPlugin::migrations()"),
+        message.contains("SettingsPlugin::migrations()"),
         "{message}"
     );
 }
@@ -121,7 +121,7 @@ async fn flags_stay_readable_through_both_drain_rounds_and_shutdown_stops_the_re
         .boot()
         .await
         .unwrap();
-    assert!(running.status::<FeaturesPlugin>().unwrap().ready);
+    assert!(running.status::<SettingsPlugin>().unwrap().ready);
     assert!(running.readiness().is_ready());
     let stopped = running.require_state::<Features>().unwrap();
     running.shutdown().await.unwrap();

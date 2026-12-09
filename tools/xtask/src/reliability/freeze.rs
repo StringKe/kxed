@@ -9,9 +9,7 @@ pub(super) const CHECKS: &[&[&str]] = &[
         "clippy",
         "--locked",
         "-p",
-        "kxed",
-        "--features",
-        "testing",
+        "kxed-utils",
         "--lib",
         "--tests",
         "--",
@@ -23,14 +21,11 @@ pub(super) const CHECKS: &[&[&str]] = &[
         "run",
         "--locked",
         "-p",
-        "kxed",
-        "--features",
-        "testing",
+        "kxed-utils",
         "--lib",
         "-E",
-        "test(/testing::freeze/)",
+        "test(/freeze/)",
     ],
-    &["test", "--locked", "-p", "xtask", "freeze"],
 ];
 
 pub fn evidence() -> Result<Evidence> {

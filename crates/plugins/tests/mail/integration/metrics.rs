@@ -13,11 +13,11 @@ async fn verify_on_startup_fails_boot_when_smtp_endpoint_is_unreachable() {
     drop(listener);
 
     let boot = PluginHarness::new()
-        .config_override("mail.smtp_host", "127.0.0.1")
-        .config_override("mail.smtp_port", unused_port)
-        .config_override("mail.tls_mode", "none")
-        .config_override("mail.connect_timeout", "300ms")
-        .config_override("mail.verify_on_startup", true)
+        .config_override("mail.smtp.smtp_host", "127.0.0.1")
+        .config_override("mail.smtp.smtp_port", unused_port)
+        .config_override("mail.smtp.tls_mode", "none")
+        .config_override("mail.smtp.connect_timeout", "300ms")
+        .config_override("mail.smtp.verify_on_startup", true)
         .plugin(MailPlugin::new())
         .boot()
         .await;
@@ -27,7 +27,7 @@ async fn verify_on_startup_fails_boot_when_smtp_endpoint_is_unreachable() {
             panic!("boot must fail when verify_on_startup cannot reach SMTP");
         }
         Err(error) => assert!(
-            error.to_string().contains("mail readiness check failed"),
+            error.to_string().contains("mail.smtp readiness check failed"),
             "{error}"
         ),
     }
@@ -50,7 +50,7 @@ fn mail_prometheus_metrics_record_outcomes_duration_attachments_and_zero_in_flig
                 reason: "rejected".to_owned(),
             });
             let mut running = PluginHarness::new()
-                .config_override("mail.from_address", "noreply@example.com")
+                .config_override("mail.smtp.from_address", "noreply@example.com")
                 .plugin(MailPlugin::fake(fake.clone()))
                 .boot()
                 .await

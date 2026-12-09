@@ -258,11 +258,12 @@ mod tests {
             "owner": {"age": "40"}
         });
         let coerced = coerce(&document(), input);
-        let paths: Vec<_> = coerced
+        let mut paths: Vec<_> = coerced
             .violations
             .iter()
             .map(FieldViolation::field)
             .collect();
+        paths.sort_unstable();
         assert_eq!(paths, ["lines[1].qty", "scores[1]"]);
         assert!(coerced
             .violations

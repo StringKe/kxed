@@ -1,4 +1,5 @@
-//! `settings.*`：设置表的重读间隔。各组的字段与缺省值写在代码里（`#[derive(SettingsGroup)]`）。
+//! `settings.*`：配置组表（`kxed_settings`）与特性开关覆盖表（`kxed_features`）共用的重读间隔。
+//! 各配置组的字段与缺省值写在代码里（`#[derive(SettingsGroup)]`），特性开关与缺省放量经 `SettingsPlugin::with_feature` 声明。
 
 use kxed_core::{ConfigError, ConfigSection};
 use serde::{Deserialize, Serialize};

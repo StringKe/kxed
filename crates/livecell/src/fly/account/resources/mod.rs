@@ -4,12 +4,10 @@
 mod admin_log;
 mod members;
 mod recent;
-mod roles;
 mod tenants;
 mod users;
 
 pub use members::MembersResource;
-pub use roles::{Operators, OperatorsError, TenantRole, TenantRoles};
 pub use tenants::TenantsResource;
 pub use users::UsersResource;
 
@@ -20,7 +18,6 @@ use crate::sdui::{
     cell_text, BadgeColumn, ClosureCtx, Color, Record, RecordPage, Rule, TableQuery, TextColumn,
     TextEntry, TextInput, Viewer,
 };
-use recent::Recent;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -34,12 +31,11 @@ enum Read {
     Fresh,
 }
 
-/// 两个 Resource 共用的账户 service、guard 与调用者角色的近期读数。
+/// 共用的账户 service 与 guard 句柄；授权统一走 `Viewer::can_action`（`kxed_core::auth::Authorizer`）。
 #[derive(Clone)]
 struct Accounts {
     service: SharedAccountService,
     guard: Arc<str>,
-    roles: Recent<(i64, String), Option<String>>,
 }
 
 impl Accounts {
@@ -47,7 +43,6 @@ impl Accounts {
         Self {
             service,
             guard: Arc::from(guard),
-            roles: Recent::default(),
         }
     }
 
@@ -64,23 +59,6 @@ impl Accounts {
         self.service
             .admin_ref()
             .ok_or_else(|| ResourceError::operation(ResourceErrorKind::Failed))
-    }
-
-    async fn find_role(
-        &self,
-        actor: i64,
-        tenant: &str,
-        read: Read,
-    ) -> Result<Option<String>, ResourceError> {
-        let key = (actor, tenant.to_owned());
-        if read == Read::Recent {
-            if let Some(role) = self.roles.get(&key) {
-                return Ok(role);
-            }
-        }
-        let role = self.admin()?.find_role_in_tenant(actor, tenant).await?;
-        self.roles.put(key, role.clone());
-        Ok(role)
     }
 
     /// 与改密、启用两步验证同一套复核与失败计数；Livecell 事件不经 HTTP 路由，挂不上 `require_recent_auth`，所以每次在弹窗里输入。

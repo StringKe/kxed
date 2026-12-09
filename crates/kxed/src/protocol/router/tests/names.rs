@@ -1,7 +1,7 @@
 //! 命名路由：名字随路由进路由表，重名是启动错误，handler 里 `ctx.route_url` 按名字生成编码后的路径。
 
 use crate::protocol::{get, Router};
-use crate::runtime::RuntimeConfig;
+use crate::server::RuntimeConfig;
 use crate::{App, AppCtx, AppErr};
 use axum::extract::Query;
 use std::collections::HashMap;

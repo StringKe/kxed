@@ -2,7 +2,7 @@
 //! 订阅把 topic 成员上的事件变成一条流。core 只认 `TopicBus`，不认识这两种传输。
 
 use crate::context::delivery::delivering_runtime;
-use crate::events::broadcast_named;
+use crate::topic::broadcast_named;
 use futures_util::future::BoxFuture;
 use futures_util::StreamExt;
 use kxed_core::{AppCtx, AppErr};

@@ -7,7 +7,7 @@ pub(crate) use wire::ResultSet;
 
 use super::dsn::Endpoint;
 use crate::search::http::{HttpClient, Reply};
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::SearchError;
 use kill::KillGuard;
 use reqwest::header::HeaderValue;
@@ -127,8 +127,8 @@ impl LakeClient {
             }
             if Instant::now() >= deadline {
                 guard.release(kill_uri.as_deref()).await;
-                static GATE: LogGate = LogGate::new();
-                if let Some(suppressed) = GATE.admit() {
+                static GATE: LogWindow = LogWindow::default_window();
+                if let Some(suppressed) = GATE.admit_now() {
                     tracing::warn!(
                         engine = ENGINE,
                         suppressed,
@@ -214,8 +214,8 @@ impl LakeClient {
 }
 
 fn query_failed(code: u32) -> SearchError {
-    static GATE: LogGate = LogGate::new();
-    if let Some(suppressed) = GATE.admit() {
+    static GATE: LogWindow = LogWindow::default_window();
+    if let Some(suppressed) = GATE.admit_now() {
         tracing::warn!(engine = ENGINE, code, suppressed, "lake rejected a query");
     }
     SearchError::Engine(format!("lake query failed with error code {code}"))

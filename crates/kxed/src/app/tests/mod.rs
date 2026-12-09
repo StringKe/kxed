@@ -1,6 +1,6 @@
 use crate::net::{Tcp, TcpService, Udp, UdpService, Ws};
 use crate::plugin::{Plugin, PluginResult, PluginRun};
-use crate::runtime::RuntimeConfig;
+use crate::server::RuntimeConfig;
 use crate::{App, AppErr};
 use kxed_core::ConfigLoader;
 use kxed_runtime::fabric::FabricHandle;

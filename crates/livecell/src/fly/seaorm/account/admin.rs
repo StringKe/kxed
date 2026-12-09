@@ -7,7 +7,7 @@ use super::username::normalized;
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::fly::account::{
     is_valid_account_name, is_valid_tenant_id, AccountAdmin, AccountError, AccountPrincipal,
-    AccountRecord, AccountTenant, ManagerGuard, MemberRecord, NewAccount, TotpRekey,
+    AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
 };
 use sea_orm::sea_query::Table;
 use sea_orm::{
@@ -276,18 +276,12 @@ impl AccountAdmin for SeaOrmAccountService {
         user: i64,
         tenant: &str,
         role: &str,
-        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        Self::update_member_in_tenant(self, user, tenant, role, manager_guard).await
+        Self::update_member_in_tenant(self, user, tenant, role).await
     }
 
-    async fn remove_member_in_tenant(
-        &self,
-        user: i64,
-        tenant: &str,
-        manager_guard: ManagerGuard<'_>,
-    ) -> Result<(), AccountError> {
-        Self::remove_member_in_tenant(self, user, tenant, manager_guard).await
+    async fn remove_member_in_tenant(&self, user: i64, tenant: &str) -> Result<(), AccountError> {
+        Self::remove_member_in_tenant(self, user, tenant).await
     }
 
     async fn find_role_in_tenant(

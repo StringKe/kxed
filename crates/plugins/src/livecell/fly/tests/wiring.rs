@@ -16,9 +16,6 @@ fn a_service_without_admin_operations_is_a_wiring_error() {
     let cause = error.internal_cause().unwrap_or_default();
     assert!(cause.contains("no admin operations"), "{cause}");
     assert_settled(&error);
-    let unregistered = accounts.manager_guard().unwrap_err();
-    assert_eq!(unregistered.code(), Some("fly_roles_not_registered"));
-    assert_settled(&unregistered);
 }
 
 /// 接线错误重发得到同样结果、什么都没执行：Task 不按幂等重试到死信，Fly 页面不说「可能已经生效」。
@@ -202,7 +199,6 @@ mod elsewhere {
             _: i64,
             _: &str,
             _: &str,
-            _: ManagerGuard<'_>,
         ) -> Result<(), AccountError> {
             Err(UNUSED)
         }
@@ -210,7 +206,6 @@ mod elsewhere {
             &self,
             _: i64,
             _: &str,
-            _: ManagerGuard<'_>,
         ) -> Result<(), AccountError> {
             Err(UNUSED)
         }

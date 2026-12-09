@@ -3,14 +3,11 @@
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
-mod keyset;
+pub(crate) mod keyset;
 
 use crate::seaorm::AsConnection;
 use kxed_core::{AppErr, Collection, CursorQuery, PageQuery};
-use sea_orm::sea_query::SeaRc;
-use sea_orm::{
-    ConnectionTrait, EntityTrait, IdenStatic, Identity, PaginatorTrait, QuerySelect, Select,
-};
+use sea_orm::{ConnectionTrait, EntityTrait, PaginatorTrait, QuerySelect, Select};
 use std::future::Future;
 
 /// `Entity::find()` 链的收尾：筛选、权限与租户条件照常写在前面，最后换成一页 [`Collection`]。
@@ -141,37 +138,11 @@ where
     E::Model: Sync + 'static,
     C: ConnectionTrait,
 {
-    let order = identity(&columns);
     let after = query
         .after()
         .map(|cursor| keyset::boundary::<E>(cursor, &columns))
         .transpose()?;
-    let mut cursor = select.cursor_by(order);
-    if descending {
-        cursor.desc();
-    }
-    if let Some(after) = after {
-        cursor.after(after);
-    }
-    // 多取一条只为判断还有没有下一页，不进响应。
-    let mut rows = cursor.first(query.limit() + 1).all(db).await?;
-    let limit = usize::try_from(query.limit()).unwrap_or(usize::MAX);
-    let more = rows.len() > limit;
-    rows.truncate(limit);
-    let next = rows
-        .last()
-        .filter(|_| more)
-        .map(|row| keyset::position::<E>(row, &columns));
+    let (rows, next) =
+        keyset::fetch_page::<E, C>(select, db, &columns, after, query.limit(), descending).await?;
     Ok(Collection::cursored(rows, next, query))
-}
-
-/// SeaORM 的 `Cursor` 要求列与边界值是同一形状：一、二、三列各有专用变体，其余用 `Many`；`SortColumns` 保证至少一列。
-fn identity<C: IdenStatic>(columns: &[C]) -> Identity {
-    let iden = |column: &C| SeaRc::new(*column);
-    match columns {
-        [one] => Identity::Unary(iden(one)),
-        [one, two] => Identity::Binary(iden(one), iden(two)),
-        [one, two, three] => Identity::Ternary(iden(one), iden(two), iden(three)),
-        many => Identity::Many(many.iter().map(iden).collect()),
-    }
 }

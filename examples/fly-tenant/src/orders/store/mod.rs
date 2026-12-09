@@ -3,9 +3,8 @@
 
 use super::entity::{self as order, Column};
 use crate::db::Db;
-use crate::roles::Roles;
+use crate::roles::BUSINESS_ROLES;
 use kxed::audit::ActorIdKind;
-use kxed::plugins::livecell::fly::account::TenantRoles;
 use kxed::plugins::livecell::fly::seaorm::account::tables::{membership, user};
 use kxed::plugins::livecell::fly::seaorm::{ColumnRule, DataScope, SeaOrmStore, StoreError};
 use kxed::plugins::livecell::fly::{
@@ -62,11 +61,7 @@ pub async fn scope(
         .member_role_of(viewer)
         .await
         .map_err(into_resource_error)?;
-    let business = role.filter(|role| {
-        Roles::ROLES
-            .iter()
-            .any(|known| known.name() == role.as_str())
-    });
+    let business = role.filter(|role| BUSINESS_ROLES.contains(&role.as_str()));
     let (Some(role), Some(tenant)) = (business, viewer.tenant()) else {
         return Ok(None);
     };

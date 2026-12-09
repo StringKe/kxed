@@ -193,18 +193,14 @@ impl Args {
 
 /// 近期认证按整秒判定，所以只收整秒、至少 1 秒的时长。
 fn recent_auth(label: &str, value: &LitStr) -> syn::Result<u64> {
-    kxed_duration::parse_duration(value.value().trim())
-        .ok()
-        .filter(|age| age.subsec_nanos() == 0 && age.as_secs() > 0)
-        .map(|age| age.as_secs())
-        .ok_or_else(|| {
-            syn::Error::new_spanned(
-                value,
-                format!(
-                    "#[{label}(recent_auth = ..)] takes whole seconds such as \"900s\" or \"15m\""
-                ),
-            )
-        })
+    crate::support::duration::parse_whole_secs_nonzero(&value.value()).ok_or_else(|| {
+        syn::Error::new_spanned(
+            value,
+            format!(
+                "#[{label}(recent_auth = ..)] takes whole seconds such as \"900s\" or \"15m\""
+            ),
+        )
+    })
 }
 
 fn place(

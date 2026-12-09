@@ -1,7 +1,7 @@
 //! `/metrics` 文本到 OTLP 的转换：counter 是单调 Sum，gauge 是 Gauge，histogram 保留桶界，summary 保留分位数，名字与标签不变。
 
-use super::exposition::{parse, Kind};
 use super::otlp::{request, Clock};
+use crate::server::metrics::model::{parse_families as parse, MetricKind as Kind};
 use opentelemetry_proto::tonic::common::v1::any_value;
 use opentelemetry_proto::tonic::metrics::v1::{metric, number_data_point, Metric};
 

@@ -1,6 +1,4 @@
-mod cron_placement;
 mod default;
-pub(crate) mod durable_event;
 #[cfg(all(feature = "livecell-fly", feature = "inspect"))]
 mod fly_inspect;
 #[cfg(all(feature = "livecell-fly", feature = "notify"))]
@@ -27,9 +25,7 @@ pub(crate) use default::DefaultAssembly;
 pub(crate) use kxed_runtime::event::EventPlugin;
 pub(crate) use kxed_runtime::presence::PresencePlugin;
 
-pub(crate) use cron_placement::FabricCronPlacement;
 pub(crate) use default::AssemblySettings;
-pub use durable_event::{Emit, EmitError};
 #[cfg(all(feature = "livecell-fly", feature = "inspect"))]
 pub(crate) use fly_inspect::FlyInspectPlugin;
 #[cfg(all(feature = "livecell-fly", feature = "notify"))]

@@ -1,54 +1,49 @@
-//! 多租户管理页（仅 `Tenancy::Multi` 生效）：列出租户、查看租户与开通新租户（单事务建租户并指派首位管理员）。
-//! `Tenancy::Single` 模式下该资源对所有人完全隐藏并拒绝全部读写操作。
+//! 多租户管理页（仅 `Tenancy::Multi` 生效）：列出租户、查看租户与开通新租户。
+//! 授权判定纯调用 `kxed_core::auth::Authorizer`（默认动作 `Account::Action::ManageTenants`）。
 
 mod contract;
 mod presentation;
 
-use super::roles::{Operators, OperatorsError, TenantRoles};
-use super::{denied, input_failure, Accounts, Read};
+use super::{denied, input_failure, Accounts};
 use crate::fly::account::{
     is_valid_account_name, is_valid_tenant_id, AccountError, SharedAccountService, Tenancy,
 };
+use crate::fly::resource::authz_error_to_resource_error;
 use crate::fly::{ResourceError, ResourceErrorKind};
 use crate::sdui::{cell_text, Viewer};
 use serde_json::Value;
-use std::marker::PhantomData;
 use std::sync::Arc;
 
 const SOURCE: &str = "tenants_page";
+pub const ACTION_MANAGE_TENANTS: &str = "Account::Action::ManageTenants";
 
-/// 多租户管理资源；`R` 是应用的租户角色，开通租户时把指定已有账户设为 `R` 的第一个管理员角色。
-pub struct TenantsResource<R> {
+/// 多租户管理资源（纯 `kxed_core::auth` 调用方）。
+#[derive(Clone)]
+pub struct TenantsResource {
     accounts: Accounts,
-    operators: Arc<Operators>,
+    action: Arc<str>,
+    initial_role: Arc<str>,
     tenancy: Tenancy,
-    roles: PhantomData<fn() -> R>,
 }
 
-impl<R> Clone for TenantsResource<R> {
-    fn clone(&self) -> Self {
+impl TenantsResource {
+    pub fn new(service: SharedAccountService, guard: impl AsRef<str>) -> Self {
         Self {
-            accounts: self.accounts.clone(),
-            operators: self.operators.clone(),
-            tenancy: self.tenancy,
-            roles: PhantomData,
+            accounts: Accounts::new(service, guard.as_ref()),
+            action: Arc::from(ACTION_MANAGE_TENANTS),
+            initial_role: Arc::from("admin"),
+            tenancy: Tenancy::Multi,
         }
     }
-}
 
-impl<R: TenantRoles> TenantsResource<R> {
-    /// 构造多租户管理资源（默认 `Tenancy::Multi`，经 `FlyAccounts::tenants_resource` 自动对齐宿主 `Tenancy`）。
-    pub fn new(
-        service: SharedAccountService,
-        guard: impl AsRef<str>,
-        operators: Operators,
-    ) -> Result<Self, OperatorsError> {
-        Ok(Self {
-            accounts: Accounts::new(service, guard.as_ref()),
-            operators: operators.shared::<R>()?,
-            tenancy: Tenancy::Multi,
-            roles: PhantomData,
-        })
+    pub fn with_action(mut self, action: impl Into<Arc<str>>) -> Self {
+        self.action = action.into();
+        self
+    }
+
+    pub fn with_initial_role(mut self, role: impl Into<Arc<str>>) -> Self {
+        self.initial_role = role.into();
+        self
     }
 
     /// 对齐宿主租户模式：`Tenancy::Single` 时对所有人隐藏并拒绝全部访问。
@@ -58,30 +53,26 @@ impl<R: TenantRoles> TenantsResource<R> {
         self
     }
 
-    pub(super) fn first_manager_role() -> Option<&'static str> {
-        R::managers().first().copied()
-    }
-
-    async fn operator(&self, viewer: &Viewer, read: Read) -> Result<Option<i64>, ResourceError> {
+    async fn authorized_actor(&self, viewer: &Viewer) -> Result<Option<i64>, ResourceError> {
         if self.tenancy.is_single() {
             return Ok(None);
         }
-        let tenant = self.operators.tenant.as_str();
-        let in_tenant = viewer.tenant() == Some(tenant);
-        let Some(actor) = self.accounts.actor(viewer).filter(|_| in_tenant) else {
+        let Some(actor) = self.accounts.actor(viewer) else {
             return Ok(None);
         };
-        let role = self.accounts.find_role(actor, tenant, read).await?;
-        let is_operator = role.is_some_and(|role| self.operators.roles.contains(&role));
-        Ok(is_operator.then_some(actor))
+        let allowed = viewer
+            .can_action(self.action.as_ref())
+            .await
+            .map_err(authz_error_to_resource_error)?;
+        Ok(allowed.then_some(actor))
     }
 
-    async fn require_operator(&self, viewer: &Viewer, read: Read) -> Result<i64, ResourceError> {
-        self.operator(viewer, read).await?.ok_or_else(denied)
+    async fn require_authorized_actor(&self, viewer: &Viewer) -> Result<i64, ResourceError> {
+        self.authorized_actor(viewer).await?.ok_or_else(denied)
     }
 
     async fn provision(&self, data: &Value) -> Result<(String, i64), ResourceError> {
-        let role = Self::first_manager_role().ok_or_else(denied)?;
+        let role = self.initial_role.as_ref();
         let id = field(data, "id");
         let name = field(data, "name");
         if !is_valid_tenant_id(&id) {

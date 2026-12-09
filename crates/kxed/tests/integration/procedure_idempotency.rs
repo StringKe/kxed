@@ -1,7 +1,10 @@
 //! 真实 HTTP 请求经 `/_rpc` 提交 task 位置的 procedure：同一个 `Idempotency-Key` 只提交一次，不同的键或不同的用户各提交各的；
 //! 跨源的 SPA 用 Bearer 不被 CSRF 判定拦下。cookie 身份的判定在 `crates/runtime/tests/procedure/integration/http.rs`。
 
-use kxed::access::{AccessError, Grants, GuardAccess};
+use kxed::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
 use kxed::identity::Identity;
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
@@ -10,6 +13,7 @@ use kxed::plugins::auth::{
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 static RUNS: AtomicU32 = AtomicU32::new(0);
 
@@ -21,11 +25,31 @@ impl AuthSessionValidator for Active {
     }
 }
 
-struct Everyone;
+struct EveryoneAuthorizer;
 
-impl GuardAccess for Everyone {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::permissions_only(["jobs.run"])?)
+impl Authorizer for EveryoneAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            if request.action == "jobs.run" {
+                Ok(AuthzDecision::allow(vec!["jobs-run".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -43,7 +67,7 @@ async fn cross_site_write(_ctx: &AppCtx) -> Result<(), AppErr> {
 async fn started() -> (kxed::app::Running, reqwest::Client, String) {
     let auth = AuthPlugin::new()
         .with_store(MemoryAuthStore::new(16).unwrap(), Active)
-        .with_access(Everyone);
+        .with_authorizer(Arc::new(EveryoneAuthorizer));
     let key = serde_json::json!(
         "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
     );

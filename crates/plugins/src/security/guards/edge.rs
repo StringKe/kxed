@@ -7,7 +7,8 @@ use axum::http::header::{
 };
 use axum::http::{header::Entry, HeaderMap, HeaderName, HeaderValue};
 use axum::response::Response;
-use kxed_core::{RequestScheme, SitePolicy};
+use kxed_core::RequestScheme;
+use kxed_web_site::SitePolicy;
 use std::sync::Arc;
 
 /// 最外层响应头与敏感凭据标记守卫：对所有响应（含被内层拦截的 308/400/403/429）注入安全响应头并标记凭据头敏感位。

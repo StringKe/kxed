@@ -2,7 +2,7 @@
 
 use crate::livecell::fly::account_error::LAST_MANAGER_CODE;
 use crate::livecell::fly::FlyAccounts;
-use kxed_core::command::{usage_error, Output, Record};
+use kxed_core::command::{Output, Record};
 use kxed_core::{AppErr, StatusCode};
 use kxed_livecell::fly::account::AccountRecord;
 
@@ -10,16 +10,13 @@ pub(super) const ROLE_CONFLICT_CODE: &str = "fly_role_conflict";
 
 /// 解析此次成员变更适用的管理员角色列表（与实际变更使用同一套 `with_roles` / `--manager-role` / `--allow-no-manager` 规则）。
 pub(super) fn resolve_managers<'a>(
-    accounts: &'a FlyAccounts,
+    _accounts: &'a FlyAccounts,
     overrides: &'a [String],
     allow_no_manager: bool,
 ) -> Result<Vec<&'a str>, AppErr> {
     match (allow_no_manager, overrides.is_empty()) {
-        (true, _) => Ok(Vec::new()),
+        (true, _) | (false, true) => Ok(Vec::new()),
         (false, false) => Ok(overrides.iter().map(String::as_str).collect()),
-        (false, true) => accounts.manager_roles().map(<[_]>::to_vec).ok_or_else(|| {
-            usage_error("the application registers no TenantRoles (with_roles::<R>() on FlyAccounts or on FlyAccountPlugin::seaorm(..)/database(..)); pass --manager-role <ROLE> or --allow-no-manager")
-        }),
     }
 }
 

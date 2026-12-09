@@ -1,0 +1,21 @@
+[package]
+name = "kxed-cli-ops"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "OS service installer and unit generators (systemd, launchd) for kxed CLI operations"
+documentation = "https://docs.rs/kxed-cli-ops"
+readme = "README.md"
+
+[dependencies]
+axum = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-utils.workspace = true
+
+[lints]
+workspace = true

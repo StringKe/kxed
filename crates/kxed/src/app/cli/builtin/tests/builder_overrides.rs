@@ -3,7 +3,7 @@ use super::show::the_row;
 use super::{call, json_of};
 use crate::app::config_check_tests::runtime_with;
 use crate::protocol::Ws;
-use crate::runtime::RuntimeConfig;
+use crate::server::RuntimeConfig;
 use crate::{App, AppErr};
 use kxed_core::command::{Output, ParsedArgs};
 use kxed_core::ConfigLoader;

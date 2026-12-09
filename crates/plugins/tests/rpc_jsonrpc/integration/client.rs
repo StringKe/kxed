@@ -3,7 +3,7 @@ use crate::{AddInput, EchoInput, NOTIFY_HITS};
 use kxed_plugins::http_client::{
     FakeResponse, HttpClient, HttpClientConfig, HttpClientError, HttpFake, Method,
 };
-use kxed_plugins::rpc_jsonrpc::{
+use kxed_plugins::rpc::jsonrpc::{
     JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient, JsonRpcClientError, JsonRpcPlugin,
 };
 use serde_json::{json, Value};

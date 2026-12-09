@@ -4,14 +4,6 @@ fn auth_is_constructible_through_the_facade() {
     let _app = kxed::App::new().plugin(kxed::plugins::auth::AuthPlugin::new());
 }
 
-#[cfg(feature = "authz")]
-#[test]
-fn authz_is_constructible_through_the_facade() {
-    let _app = kxed::App::new()
-        .plugin(kxed::plugins::auth::AuthPlugin::new())
-        .plugin(kxed::plugins::authz::AuthorizationPlugin::new());
-}
-
 #[cfg(feature = "cache")]
 #[test]
 fn cache_is_constructible_through_the_facade() {

@@ -4,7 +4,7 @@ use super::globals::{refused_by_serve, Globals, Scanned, FORCE};
 use super::render::Console;
 use super::tree::{self, Entry, Resolved, Tree};
 use super::{args, exit};
-use crate::runtime::metrics::build_info::{KXED_VERSION, UNKNOWN_VERSION};
+use crate::server::metrics::build_info::{KXED_VERSION, UNKNOWN_VERSION};
 use crate::{App, AppCtx, AppErr};
 use clap::error::ErrorKind;
 use kxed_core::command::{

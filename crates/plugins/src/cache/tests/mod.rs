@@ -11,6 +11,7 @@ mod backend;
 mod command_warning;
 mod compute;
 mod config;
+mod cooldown;
 mod exclusive;
 mod limits;
 mod lock;

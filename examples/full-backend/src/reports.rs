@@ -1,7 +1,6 @@
-//! 分页列表与对象级授权：报表目录写死在进程内，示例只演示 `PageQuery`、`Collection` 与 `Policy`，不连库。
+//! 分页列表与对象级可见性示例：演示 `PageQuery`、`Collection` 与基于身份的可见性过滤。
 
-use super::access::OPERATOR_ROLE;
-use kxed::identity::Identity;
+use super::access::{OPERATOR_ROLE, ROLE_CLAIM};
 use kxed::plugins::openapi::{routes, utoipa};
 use kxed::prelude::*;
 
@@ -28,32 +27,17 @@ fn catalog() -> impl Iterator<Item = Report> {
     })
 }
 
-/// operator 看全部报表，其他人只看自己名下的；别人的报表与不存在的 id 同样 404，调用方无法据此探测 id。
-struct ReportPolicy;
-
-impl Policy<Report> for ReportPolicy {
-    async fn check(
-        &self,
-        who: &Identity,
-        grants: &Grants,
-        action: &str,
-        report: &Report,
-    ) -> Decision {
-        match action {
-            "view" if grants.has_role(OPERATOR_ROLE) || report.owner == who.subject() => {
-                Decision::Allow
-            }
-            "view" => Decision::NotFound,
-            _ => Decision::Deny,
-        }
-    }
+fn can_view_report(ctx: &AppCtx, report: &Report) -> bool {
+    let Some(identity) = ctx.identity() else {
+        return false;
+    };
+    identity.metadata(ROLE_CLAIM) == Some(OPERATOR_ROLE) || report.owner == identity.subject()
 }
 
 pub(super) fn install(app: App) -> App {
     app.routes(|router| {
         router.api(routes!(list)).api(routes!(show));
     })
-    .policy::<Report>(ReportPolicy)
 }
 
 #[utoipa::path(
@@ -68,12 +52,9 @@ pub(super) fn install(app: App) -> App {
     ),
 )]
 pub(super) async fn list(ctx: AppCtx, page: PageQuery) -> Result<Collection<Report>, AppErr> {
-    let mut visible = Vec::new();
-    for report in catalog() {
-        if ctx.can("view", &report).await? {
-            visible.push(report);
-        }
-    }
+    let visible: Vec<_> = catalog()
+        .filter(|report| can_view_report(&ctx, report))
+        .collect();
     let total = u64::try_from(visible.len()).unwrap_or(u64::MAX);
     let skip = usize::try_from(page.offset()).unwrap_or(usize::MAX);
     let take = usize::try_from(page.per_page()).unwrap_or(usize::MAX);
@@ -91,8 +72,7 @@ pub(super) async fn list(ctx: AppCtx, page: PageQuery) -> Result<Collection<Repo
 )]
 pub(super) async fn show(ctx: AppCtx, Path(id): Path<u64>) -> Result<Json<Report>, AppErr> {
     let report = catalog()
-        .find(|report| report.id == id)
+        .find(|report| report.id == id && can_view_report(&ctx, report))
         .ok_or_else(AppErr::not_found)?;
-    ctx.authorize("view", &report).await?;
     Ok(Json(report))
 }

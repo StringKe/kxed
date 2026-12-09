@@ -15,9 +15,9 @@ mod tests;
 pub use inject::{
     inject_spa_html, SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER,
 };
-pub use kxed_core::AssetManifest;
+pub use kxed_web_site::AssetManifest;
 
-use crate::runtime::{StaticMount, StaticSpa};
+use crate::server::{StaticMount, StaticSpa};
 use axum::Router as AxumRouter;
 
 /// 在 HTTP pipeline 套用之前挂进应用 router，静态响应与普通路由经过同一组 Security、Auth 层；

@@ -1,0 +1,153 @@
+use super::{AttrValue, PrincipalUid};
+use crate::Identity;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
+
+/// 二级重认证（RecentAuth）解析结果，随 [`AuthContext`] 进入 Cedar 策略求值。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentAuth {
+    pub verified: bool,
+    pub age_secs: u64,
+    pub factor: String,
+}
+
+impl RecentAuth {
+    pub fn verified(age_secs: u64, factor: impl Into<String>) -> Self {
+        Self {
+            verified: true,
+            age_secs,
+            factor: factor.into(),
+        }
+    }
+
+    pub fn unverified() -> Self {
+        Self {
+            verified: false,
+            age_secs: u64::MAX,
+            factor: String::new(),
+        }
+    }
+}
+
+/// 统一的认证与请求安全上下文，由 `plugins::auth::authn` 注入并透传至 Cedar 引擎与审计。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuthContext {
+    pub tenant: Option<String>,
+    pub is_restricted_token: bool,
+    pub token_abilities: BTreeSet<String>,
+    pub recent_auth: Option<RecentAuth>,
+    pub impersonator: Option<PrincipalUid>,
+    pub on_behalf_of: Option<PrincipalUid>,
+    pub auth_scheme: Option<String>,
+    pub is_cookie_session: bool,
+    pub client_ip: Option<IpAddr>,
+    pub credential_id: Option<String>,
+    pub request_id: Option<String>,
+    pub extra: BTreeMap<String, AttrValue>,
+}
+
+impl AuthContext {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 从现有 [`Identity`] 派生基础 [`AuthContext`]，保留租户、受限 Token abilities、模拟者、凭据形态与凭据 ID。
+    pub fn from_identity(identity: &Identity) -> Self {
+        let (is_restricted_token, token_abilities) = match identity.abilities() {
+            Some(abilities) => (
+                true,
+                abilities.iter().map(|item| item.to_string()).collect(),
+            ),
+            None => (false, BTreeSet::new()),
+        };
+        let impersonator = identity.impersonator().and_then(|imp| {
+            PrincipalUid::new(imp.guard().as_str(), imp.subject()).ok()
+        });
+        Self {
+            tenant: identity.tenant().map(str::to_owned),
+            is_restricted_token,
+            token_abilities,
+            recent_auth: None,
+            impersonator,
+            on_behalf_of: None,
+            auth_scheme: Some(identity.scheme().to_owned()),
+            is_cookie_session: identity.is_cookie_session(),
+            client_ip: None,
+            credential_id: identity.credential_id().map(str::to_owned),
+            request_id: None,
+            extra: BTreeMap::new(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_tenant(mut self, tenant: impl Into<String>) -> Self {
+        self.tenant = Some(tenant.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_restricted_token<I, S>(mut self, abilities: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.is_restricted_token = true;
+        self.token_abilities = abilities.into_iter().map(Into::into).collect();
+        self
+    }
+
+    #[must_use]
+    pub fn with_recent_auth(mut self, recent_auth: RecentAuth) -> Self {
+        self.recent_auth = Some(recent_auth);
+        self
+    }
+
+    #[must_use]
+    pub fn with_impersonator(mut self, impersonator: PrincipalUid) -> Self {
+        self.impersonator = Some(impersonator);
+        self
+    }
+
+    #[must_use]
+    pub fn with_on_behalf_of(mut self, on_behalf_of: PrincipalUid) -> Self {
+        self.on_behalf_of = Some(on_behalf_of);
+        self
+    }
+
+    #[must_use]
+    pub fn with_auth_scheme(mut self, scheme: impl Into<String>) -> Self {
+        self.auth_scheme = Some(scheme.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_cookie_session(mut self, is_cookie_session: bool) -> Self {
+        self.is_cookie_session = is_cookie_session;
+        self
+    }
+
+    #[must_use]
+    pub fn with_client_ip(mut self, ip: IpAddr) -> Self {
+        self.client_ip = Some(ip);
+        self
+    }
+
+    #[must_use]
+    pub fn with_credential_id(mut self, credential_id: impl Into<String>) -> Self {
+        self.credential_id = Some(credential_id.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_request_id(mut self, request_id: impl Into<String>) -> Self {
+        self.request_id = Some(request_id.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_extra(mut self, key: impl Into<String>, value: impl Into<AttrValue>) -> Self {
+        self.extra.insert(key.into(), value.into());
+        self
+    }
+}

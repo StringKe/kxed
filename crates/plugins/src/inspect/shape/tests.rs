@@ -1,6 +1,7 @@
-use super::{statement_shape, Dialect, MAX_SQL_BYTES};
+use super::{statement_shape, MAX_SQL_BYTES};
+use kxed_core::audit::SqlDialect;
 
-fn shapes(dialect: Dialect, cases: &[(&str, &str)]) {
+fn shapes(dialect: Option<SqlDialect>, cases: &[(&str, &str)]) {
     for (sql, shape) in cases {
         assert_eq!(statement_shape(sql, dialect), *shape, "{dialect:?}: {sql}");
     }
@@ -9,7 +10,7 @@ fn shapes(dialect: Dialect, cases: &[(&str, &str)]) {
 #[test]
 fn literals_become_placeholders_and_identifiers_stay() {
     shapes(
-        Dialect::Postgres,
+        Some(SqlDialect::Postgres),
         &[
             (
                 "SELECT \"users\".\"id\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2",
@@ -35,11 +36,11 @@ fn literals_become_placeholders_and_identifiers_stay() {
 #[test]
 fn backslashes_follow_the_dialect() {
     let sql = "SELECT 'C:\\', 'secret value' FROM t";
-    for dialect in [Dialect::Postgres, Dialect::Sqlite] {
+    for dialect in [Some(SqlDialect::Postgres), Some(SqlDialect::Sqlite)] {
         shapes(dialect, &[(sql, "SELECT ?, ? FROM t")]);
     }
     shapes(
-        Dialect::MySql,
+        Some(SqlDialect::MySql),
         &[
             (
                 "SELECT * FROM t WHERE a = 'a\\'secret b' AND c = \"x\\\"secret y\"",
@@ -64,7 +65,7 @@ fn backslashes_follow_the_dialect() {
 /// MySQL 与 Unknown 识别 `#` 行注释；嵌套块注释 `/* /* */ */` 跟踪深度直至最外层闭合，不提前吐出内部秘密。
 #[test]
 fn hash_line_comments_and_nested_block_comments_drop_secrets() {
-    for dialect in [Dialect::MySql, Dialect::Unknown] {
+    for dialect in [Some(SqlDialect::MySql), Some(SqlDialect::TiDb), None] {
         shapes(
             dialect,
             &[
@@ -80,10 +81,11 @@ fn hash_line_comments_and_nested_block_comments_drop_secrets() {
         );
     }
     for dialect in [
-        Dialect::Postgres,
-        Dialect::MySql,
-        Dialect::Sqlite,
-        Dialect::Unknown,
+        Some(SqlDialect::Postgres),
+        Some(SqlDialect::MySql),
+        Some(SqlDialect::TiDb),
+        Some(SqlDialect::Sqlite),
+        None,
     ] {
         shapes(
             dialect,
@@ -105,7 +107,7 @@ fn hash_line_comments_and_nested_block_comments_drop_secrets() {
 #[test]
 fn an_unknown_dialect_redacts_what_it_cannot_delimit() {
     shapes(
-        Dialect::Unknown,
+        None,
         &[
             ("SELECT \"secret\" FROM t", "SELECT ? FROM t"),
             ("SELECT 'a\\'secret b' FROM t WHERE x = 'y'", "SELECT ? ..."),
@@ -116,14 +118,14 @@ fn an_unknown_dialect_redacts_what_it_cannot_delimit() {
             ),
         ],
     );
-    assert_eq!(Dialect::of("mysql"), Dialect::MySql);
-    assert_eq!(Dialect::of("oracle"), Dialect::Unknown);
+    assert_eq!(SqlDialect::from_backend_name("mysql"), Some(SqlDialect::MySql));
+    assert_eq!(SqlDialect::from_backend_name("oracle"), None);
 }
 
 #[test]
 fn long_statements_are_cut_on_a_character_boundary() {
     let sql = format!("SELECT {}", "列".repeat(MAX_SQL_BYTES));
-    let shape = statement_shape(&sql, Dialect::Postgres);
+    let shape = statement_shape(&sql, Some(SqlDialect::Postgres));
     assert!(shape.ends_with(" ..."), "{shape}");
     assert!(shape.len() <= MAX_SQL_BYTES + 4, "{}", shape.len());
 }

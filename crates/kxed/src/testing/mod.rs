@@ -41,7 +41,7 @@ pub use ws::{TestWs, TestWsError};
 pub(crate) use record::{record_broadcast, record_push};
 
 use crate::app::Running;
-use crate::runtime::RuntimeConfig;
+use crate::server::RuntimeConfig;
 use crate::{App, AppErr, Result};
 use kxed_core::ConfigLoader;
 use kxed_runtime::procedure::{CallRequest, Capabilities, Origin, Session, WireItem, WireOutput};

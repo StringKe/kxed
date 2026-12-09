@@ -104,7 +104,7 @@ pub(super) const DIALECT: Dialect = Dialect {
     integer: "SIGNED",
     binary: "LONGBLOB",
     graph_key: "VARBINARY(256)",
-    table_options: " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
+    table_options: kxed_core::audit::MYSQL_TABLE_OPTIONS,
     audit: SqlDialect::MySql,
 };
 

@@ -5,7 +5,7 @@ pub(crate) use delivery::{
     delivering_runtime, offline_command_process, operational, presence_runtime,
 };
 
-use crate::runtime::{HttpRequestAdmission, Runtime, UNMATCHED_ROUTE};
+use crate::server::{HttpRequestAdmission, Runtime, UNMATCHED_ROUTE};
 use bytes::Bytes;
 use kxed_core::RequestContext;
 use std::pin::Pin;
@@ -40,9 +40,8 @@ pub(crate) struct HttpRequestGuard {
     started: std::time::Instant,
     /// handler panic 已作为 panic 事件上报，抑制随后的 500 重复上报。
     panicked: std::sync::atomic::AtomicBool,
-    /// 计入了 OTel `http.server.active_requests`，析构时对称减回。
-    #[cfg(feature = "otel")]
-    otel_active: bool,
+    /// 计入了可插拔下游的活跃请求数，析构时对称减回。
+    sink_active: bool,
     _admission: HttpRequestAdmission,
 }
 
@@ -66,8 +65,7 @@ impl HttpRequestGuard {
             labels.business,
         );
         Self {
-            #[cfg(feature = "otel")]
-            otel_active: crate::telemetry::http_metrics::request_started(&labels.method),
+            sink_active: crate::server::metrics::record_http_started(&labels.method),
             runtime,
             request,
             span,
@@ -120,20 +118,16 @@ impl HttpRequestGuard {
         self.runtime.record_http_response(status);
         let route = self.labels.route();
         let elapsed = ended.saturating_duration_since(self.started);
-        self.runtime
-            .http_latency
-            .record(&self.labels.method, route, status, elapsed);
+        crate::server::metrics::record_http_duration(
+            &self.runtime.http_latency,
+            &self.labels.method,
+            route,
+            status,
+            elapsed,
+        );
         #[cfg(feature = "otel")]
-        {
-            self.span
-                .record("http.response.status_code", status.as_u16());
-            crate::telemetry::http_metrics::record_duration(
-                &self.labels.method,
-                route,
-                status,
-                elapsed,
-            );
-        }
+        self.span
+            .record("http.response.status_code", status.as_u16());
         if status.is_server_error() {
             self.server_error(response, ended);
         }
@@ -192,7 +186,7 @@ impl HttpRequestGuard {
                 self.request_id(),
             );
         }
-        if let Some(suppressed) = self.runtime.http_error_log.admit(route, ended) {
+        if let Some(suppressed) = self.runtime.http_error_log.admit_str(route, ended) {
             tracing::warn!(
                 category = "http",
                 status = status.as_u16(),
@@ -252,9 +246,8 @@ impl Drop for HttpRequestGuard {
     fn drop(&mut self) {
         self.request.cancel();
         self.runtime.connections_removed(1);
-        #[cfg(feature = "otel")]
-        if self.otel_active {
-            crate::telemetry::http_metrics::request_finished(&self.labels.method);
+        if self.sink_active {
+            crate::server::metrics::record_http_finished(&self.labels.method);
         }
     }
 }

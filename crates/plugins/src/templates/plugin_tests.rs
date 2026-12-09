@@ -134,7 +134,7 @@ async fn asset_url_builtin_resolves_fingerprints_and_preserves_unmatched_paths()
     use crate::templates::AppCtxTemplates;
     let assets = tempfile::tempdir().expect("assets dir");
     std::fs::write(assets.path().join("app.css"), "h1{color:red}").unwrap();
-    let manifest = kxed_core::AssetManifest::scan_dir("/static", assets.path()).expect("scan");
+    let manifest = kxed_web_site::AssetManifest::scan_dir("/static", assets.path()).expect("scan");
     let expected = manifest.url("/static/app.css");
 
     let mut running = kxed_core::testing::PluginHarness::new()

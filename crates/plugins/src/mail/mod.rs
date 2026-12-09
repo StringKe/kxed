@@ -1,5 +1,5 @@
-//! 为 kxed 提供通用 SMTP 邮件发送能力：`mail.*` 配置连接池、TLS 模式、超时与收件人/附件上限；
-//! 失败按 `CallFailure` 精确区分 4xx/网络超时（可重试）与 5xx/参数校验（不可重试），内置 `MailFake` 替身供测试零网络验证。
+//! 为 kxed 提供统一邮件收发能力：`mail.smtp.*`（SMTP 发信）、`mail.imap.*`（IMAP4rev1 收信，`mail-imap`）与 `mail.pop3.*`（POP3 收信，`mail-pop3`）统一由 [`MailPlugin`] 管理；
+//! 失败按 `CallFailure` 精确区分 4xx/网络超时（可重试）与 5xx/参数校验（不可重试），内置 `MailFake` / `ImapFake` / `Pop3Fake` 替身供测试零网络验证。
 //!
 //! ```
 //! use kxed_core::{AppCtx, AppErr};

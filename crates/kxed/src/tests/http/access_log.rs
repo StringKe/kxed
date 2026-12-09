@@ -4,7 +4,7 @@ use super::request_log::{get, logging_runtime};
 use super::shutdown::serve_http_as;
 use super::*;
 use crate::logging::{filtered_layers, LogFormat};
-use crate::runtime::HttpListener;
+use crate::server::HttpListener;
 use parking_lot::Mutex;
 use tracing_subscriber::layer::SubscriberExt as _;
 

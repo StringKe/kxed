@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use kxed_plugins::ledger::{InstalledLedgerPlacement, LedgerOwnership, LedgerPlacement};
+use kxed_ledger::{InstalledLedgerPlacement, LedgerOwnership, LedgerPlacement};
 use kxed_runtime::fabric::{placement, FabricHandle};
 use parking_lot::Mutex;
 
-/// facade 私有归属判定：把账本 `group_id` 喂给 Fabric HRW，`kxed-plugins::ledger` 全程不感知 `NodeId`。
+/// facade 私有归属判定：把账本 `group_id` 喂给 Fabric HRW，`kxed-ledger` 全程不感知 `NodeId`。
 pub(crate) struct FabricLedgerPlacement {
     fabric: FabricHandle,
     next_fence: AtomicU64,

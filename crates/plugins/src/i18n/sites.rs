@@ -1,6 +1,6 @@
 use crate::i18n::{I18nConfig, LanguageSetup};
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_core::SitePolicy;
+use kxed_web_site::SitePolicy;
 use kxed_i18n::{load_dir, Catalog, I18n, Locale, MessageArg};
 use std::collections::BTreeMap;
 use std::path::PathBuf;

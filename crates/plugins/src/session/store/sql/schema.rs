@@ -1,5 +1,5 @@
 use super::unavailable;
-use crate::seaorm::{lock_for_ddl, schema_current};
+use crate::seaorm::{lock_for_ddl_named, schema_current};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait};
 use tower_sessions::session_store;
 
@@ -22,7 +22,7 @@ pub(super) async fn migrate(database: &DatabaseConnection) -> session_store::Res
     }
     // PostgreSQL 并发执行 CREATE IF NOT EXISTS 仍可能触发系统目录唯一约束冲突，需先取全局 DDL 锁。
     let transaction = database.begin().await.map_err(unavailable)?;
-    lock_for_ddl(&transaction, (1803052388, 1936028526))
+    lock_for_ddl_named(&transaction, "session")
         .await
         .map_err(unavailable)?;
     create(&transaction, backend).await?;

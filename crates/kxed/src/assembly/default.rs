@@ -1,7 +1,7 @@
 use super::{EventPlugin, MailboxPlugin, PresencePlugin, RuntimeViewPlugin, TransportPlugin};
 use crate::jobs::check_kind_collision;
 use crate::plugin::{CleanupBarrier, PluginId, PluginManager, PluginRegistry, PluginResult};
-use crate::runtime::{TransportLimits, MAX_APP_VERSION_BYTES};
+use crate::server::{TransportLimits, MAX_APP_VERSION_BYTES};
 use crate::App;
 use std::sync::Arc;
 
@@ -11,9 +11,9 @@ pub(crate) struct DefaultAssembly;
 pub(crate) struct AssemblySettings {
     pub(crate) capabilities: kxed_core::ProcessCapabilities,
     pub(crate) transport: TransportLimits,
-    pub(crate) serve: crate::runtime::HttpServeConfig,
+    pub(crate) serve: crate::server::HttpServeConfig,
     pub(crate) task: kxed_runtime::task::TaskSettings,
-    pub(crate) task_storage: crate::runtime::TaskStorageBackend,
+    pub(crate) task_storage: crate::server::TaskStorageBackend,
     pub(crate) resident: kxed_runtime::resident::ResidentSettings,
     pub(crate) fabric: kxed_runtime::fabric::FabricHandle,
 }
@@ -37,17 +37,17 @@ impl DefaultAssembly {
 
     /// 没有 Task 声明与 durable 订阅者时只有 `.within` 与维护状态用得到存储：缺省 SQLite 文件和沿用的业务库都不作 Task 存储打开，显式 `tasks.storage.url` 指向别的 SQL 库或 Redis、Valkey 时打开。
     /// `about` 用同一判定显示存储，与命令实际看到的一致。
-    pub(crate) fn opens_task_storage(task_storage: &crate::runtime::TaskStorageBackend) -> bool {
+    pub(crate) fn opens_task_storage(task_storage: &crate::server::TaskStorageBackend) -> bool {
         let declared = kxed_runtime::task::validate_registry()
-            .is_ok_and(super::durable_event::needs_task_storage);
+            .is_ok_and(kxed_runtime::event::durable::needs_task_storage);
         let joinable = match task_storage {
-            crate::runtime::TaskStorageBackend::Memory => false,
+            crate::server::TaskStorageBackend::Memory => false,
             #[cfg(feature = "task-sql")]
-            crate::runtime::TaskStorageBackend::Sql(config) => !config.is_default_or_memory(),
+            crate::server::TaskStorageBackend::Sql(config) => !config.is_default_or_memory(),
             #[cfg(feature = "task-sql")]
-            crate::runtime::TaskStorageBackend::Business(_) => false,
+            crate::server::TaskStorageBackend::Business(_) => false,
             #[cfg(feature = "task-redis")]
-            crate::runtime::TaskStorageBackend::Redis(_) => true,
+            crate::server::TaskStorageBackend::Redis(_) => true,
         };
         declared || joinable
     }
@@ -56,13 +56,13 @@ impl DefaultAssembly {
     /// 没有打开 Task 存储时，沿用的业务库只承载维护状态的共享控制表，有 Task 声明与否都用 `database.url` 这一份配置；没有业务库时维护状态写本机文件。
     pub(crate) fn task_plugin(
         task: kxed_runtime::task::TaskSettings,
-        task_storage: crate::runtime::TaskStorageBackend,
+        task_storage: crate::server::TaskStorageBackend,
         store: Option<Arc<dyn kxed_runtime::task::storage::TaskStore>>,
     ) -> kxed_runtime::task::TaskPlugin {
         let plugin = kxed_runtime::task::TaskPlugin::new(task);
         if let Some(store) = store {
             plugin.with_storage(store)
-        } else if matches!(task_storage, crate::runtime::TaskStorageBackend::Memory) {
+        } else if matches!(task_storage, crate::server::TaskStorageBackend::Memory) {
             plugin.with_local_maintenance()
         } else if Self::opens_task_storage(&task_storage) {
             task_storage.configure(plugin)
@@ -73,12 +73,12 @@ impl DefaultAssembly {
 
     #[cfg(feature = "task-sql")]
     fn unopened_storage(
-        task_storage: crate::runtime::TaskStorageBackend,
+        task_storage: crate::server::TaskStorageBackend,
         plugin: kxed_runtime::task::TaskPlugin,
     ) -> kxed_runtime::task::TaskPlugin {
         if task_storage.is_memory() {
             plugin
-        } else if let crate::runtime::TaskStorageBackend::Business(config) = task_storage {
+        } else if let crate::server::TaskStorageBackend::Business(config) = task_storage {
             plugin.with_maintenance_storage(config)
         } else {
             plugin.with_local_maintenance()
@@ -87,7 +87,7 @@ impl DefaultAssembly {
 
     #[cfg(not(feature = "task-sql"))]
     fn unopened_storage(
-        _: crate::runtime::TaskStorageBackend,
+        _: crate::server::TaskStorageBackend,
         plugin: kxed_runtime::task::TaskPlugin,
     ) -> kxed_runtime::task::TaskPlugin {
         plugin.with_local_maintenance()
@@ -106,6 +106,33 @@ impl DefaultAssembly {
             .register(kxed_runtime::resident::ResidentPlugin::new(resident))
             .register(task);
         registry
+    }
+
+    /// 预检 `#[on(E, durable)]` 持久事件订阅是否具备持久 Task 存储：
+    /// 内存 Task 存储与内存 SQLite 无法在重启后保留 durable 投递，在 `config check` 与 `App::start` 阶段前置拦截。
+    pub(crate) fn check_durable_event_configured(
+        task_storage: &crate::server::TaskStorageBackend,
+        has_custom_task_store: bool,
+    ) -> PluginResult {
+        #[cfg(test)]
+        let subscribers: Vec<String> = Vec::new();
+        #[cfg(not(test))]
+        let subscribers = kxed_runtime::event::durable::declared_durable_subscribers();
+        Self::check_durable_event_configured_for(task_storage, has_custom_task_store, &subscribers)
+    }
+
+    pub(crate) fn check_durable_event_configured_for(
+        task_storage: &crate::server::TaskStorageBackend,
+        has_custom_task_store: bool,
+        subscribers: &[String],
+    ) -> PluginResult {
+        if subscribers.is_empty() || has_custom_task_store || !task_storage.is_ephemeral() {
+            return Ok(());
+        }
+        Err(crate::plugin::PluginError::config(format!(
+            "#[on(E, durable)] subscribers ({}) require persistent Task storage, but Task storage is configured in memory (or in-memory SQLite); enable feature task-sqlite, task-postgres, task-mysql or task-redis and set a persistent tasks.storage.url (or database.url, not sqlite::memory:), or inject a store with App::task_store",
+            subscribers.join(", ")
+        )))
     }
 
     pub(crate) fn validate(app: &App) -> PluginResult {
@@ -145,7 +172,6 @@ impl DefaultAssembly {
             resident,
             fabric,
         } = settings;
-        app.provide_policies();
         crate::topic::bus::install(plugins)?;
         for provide in std::mem::take(&mut app.provided) {
             provide(plugins)?;
@@ -165,9 +191,10 @@ impl DefaultAssembly {
         plugins
             .provide(super::installed_ledger_placement(fabric.clone()))
             .map(drop)?;
-        let cron_placement = std::sync::Arc::new(super::FabricCronPlacement::new(fabric));
+        let cron_placement =
+            std::sync::Arc::new(kxed_runtime::task::FabricCronPlacement::new(fabric));
         if app.task_store.is_none()
-            && matches!(task_storage, crate::runtime::TaskStorageBackend::Memory)
+            && matches!(task_storage, crate::server::TaskStorageBackend::Memory)
             && Self::opens_task_storage(&task_storage)
         {
             tracing::warn!("tasks: this binary declares #[task] handlers but no Task storage is configured, so Tasks run in memory and are lost on restart; enable the task-sqlite, task-postgres, task-mysql or task-redis feature and set tasks.storage.url, or inject a store with App::task_store");
@@ -176,7 +203,7 @@ impl DefaultAssembly {
         if app.task_store.is_none()
             && matches!(
                 task_storage,
-                crate::runtime::TaskStorageBackend::Business(_)
+                crate::server::TaskStorageBackend::Business(_)
             )
             && !Self::opens_task_storage(&task_storage)
         {
@@ -193,7 +220,7 @@ impl DefaultAssembly {
         let app_version = app
             .version
             .as_deref()
-            .unwrap_or(crate::runtime::metrics::build_info::UNKNOWN_VERSION);
+            .unwrap_or(crate::server::metrics::build_info::UNKNOWN_VERSION);
         plugins.register(RuntimeViewPlugin::new(
             app.metrics.clone(),
             readiness,

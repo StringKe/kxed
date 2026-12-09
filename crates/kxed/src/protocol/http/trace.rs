@@ -1,4 +1,4 @@
-use crate::log_window::KeyedLogWindow;
+use kxed_utils::log_gate::KeyedLogWindow;
 use axum::http::{HeaderMap, HeaderName, Method, StatusCode};
 use std::net::IpAddr;
 use std::sync::{Arc, LazyLock};
@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 const MAX_INBOUND_REQUEST_ID_BYTES: usize = 128;
 /// 与 5xx 日志同一窗口：持续变慢的路由每 10 秒一条，不挤掉其他路由的记录。
 const SLOW_REQUEST_LOG_WINDOW: Duration = Duration::from_secs(10);
-static SLOW_REQUEST_LOG: LazyLock<KeyedLogWindow> =
+static SLOW_REQUEST_LOG: LazyLock<KeyedLogWindow<Box<str>>> =
     LazyLock::new(|| KeyedLogWindow::new(SLOW_REQUEST_LOG_WINDOW));
 /// 预先构造的头名：按 `&str` 查找每次都要重新解析一遍名字。
 pub(crate) const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
@@ -165,7 +165,7 @@ pub(crate) fn response(span: &tracing::Span, status: StatusCode, elapsed: Durati
 #[cold]
 #[inline(never)]
 pub(crate) fn slow_request(finished: &Finished<'_>, ended: Instant) {
-    if let Some(suppressed) = SLOW_REQUEST_LOG.admit(finished.route, ended) {
+    if let Some(suppressed) = SLOW_REQUEST_LOG.admit_str(finished.route, ended) {
         tracing::warn!(
             category = "http",
             method = %finished.method,

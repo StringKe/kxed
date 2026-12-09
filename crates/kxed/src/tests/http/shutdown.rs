@@ -51,7 +51,7 @@ pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter)
     serve_http_as(
         runtime,
         router,
-        crate::runtime::HttpListener::BusinessWithProbes,
+        crate::server::HttpListener::BusinessWithProbes,
     )
     .await
 }
@@ -59,7 +59,7 @@ pub(super) async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter)
 pub(super) async fn serve_http_as(
     runtime: &Arc<Runtime>,
     router: AxumRouter,
-    kind: crate::runtime::HttpListener,
+    kind: crate::server::HttpListener,
 ) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await

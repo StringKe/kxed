@@ -3,19 +3,18 @@ use crate::domain_events::error::DomainEventError;
 use crate::domain_events::store::DomainEventStore;
 use crate::domain_events::transport::DomainEventTransport;
 use crate::domain_events::types::RelayTickReport;
+use crate::outbox::{run_relay_loop, LeaseOwner};
 use kxed_core::plugin::PluginStopToken;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::Notify;
 
-/// 跨实例安全的 Outbox Relay，负责租约抢占、投递、指数退避重试与死信流转。
+/// 跨实例安全的 Outbox Relay，复用 `crate::outbox` 统一租约令牌与后台循环底座。
 pub struct OutboxRelay {
     store: Arc<dyn DomainEventStore>,
     transport: Arc<dyn DomainEventTransport>,
     config: Arc<DomainEventsConfig>,
-    instance_id: String,
+    owner: LeaseOwner,
     wake: Arc<Notify>,
-    round_seq: AtomicU64,
 }
 
 impl OutboxRelay {
@@ -30,9 +29,8 @@ impl OutboxRelay {
             store,
             transport,
             config,
-            instance_id,
+            owner: LeaseOwner::with_prefix(instance_id),
             wake,
-            round_seq: AtomicU64::new(0),
         }
     }
 
@@ -42,42 +40,48 @@ impl OutboxRelay {
     }
 
     pub fn instance_id(&self) -> &str {
-        &self.instance_id
+        self.owner.prefix()
     }
 
     /// 在指定时刻执行一轮确定性 Outbox 认领与投递，供测试与手工驱动使用。
     pub async fn drain_once_at(&self, now_ms: i64) -> Result<RelayTickReport, DomainEventError> {
-        let seq = self.round_seq.fetch_add(1, Ordering::Relaxed) + 1;
-        let lease_token = format!("{}:{seq}", self.instance_id);
+        let lease_token = self.owner.next_token();
         self.run_single_round(&lease_token, now_ms).await
     }
 
     /// 后台主循环：支持 `Notify` 即时唤醒与 `poll_interval` 兜底，停机时主动交还租约。
     pub async fn run(self: Arc<Self>, stop: PluginStopToken) {
         let poll_interval = self.config.poll_interval;
-        loop {
-            let now_ms = crate::time::now_unix_ms_i64();
-            let seq = self.round_seq.fetch_add(1, Ordering::Relaxed) + 1;
-            let lease_token = format!("{}:{seq}", self.instance_id);
-            let run_round = self.run_single_round(&lease_token, now_ms);
-            tokio::select! {
-                () = stop.cancelled() => {
-                    let _ = self.store.surrender_leases(&lease_token, crate::time::now_unix_ms_i64()).await;
-                    return;
-                }
-                result = run_round => {
-                    if let Err(err) = result {
+        let current_token = parking_lot::Mutex::new(String::new());
+        run_relay_loop(
+            poll_interval,
+            Arc::clone(&self.wake),
+            stop.cancelled(),
+            || {
+                let lease_token = self.owner.next_token();
+                *current_token.lock() = lease_token.clone();
+                let this = Arc::clone(&self);
+                async move {
+                    let now_ms = kxed_utils::time::now_unix_ms_i64();
+                    if let Err(err) = this.run_single_round(&lease_token, now_ms).await {
                         tracing::warn!(error = %err, "domain events outbox relay tick failed");
                     }
                 }
-            }
-
-            tokio::select! {
-                () = stop.cancelled() => return,
-                () = self.wake.notified() => {}
-                () = tokio::time::sleep(poll_interval) => {}
-            }
-        }
+            },
+            || {
+                let lease_token = current_token.lock().clone();
+                let this = Arc::clone(&self);
+                async move {
+                    if !lease_token.is_empty() {
+                        let _ = this
+                            .store
+                            .surrender_leases(&lease_token, kxed_utils::time::now_unix_ms_i64())
+                            .await;
+                    }
+                }
+            },
+        )
+        .await;
     }
 
     async fn run_single_round(

@@ -6,35 +6,24 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-keywords = ["utilities", "algorithms", "crypto", "compression", "time"]
-categories = ["encoding", "cryptography", "date-and-time", "network-programming", "development-tools"]
-description = "Zero-runtime-dependency pure algorithms, codecs, cryptography, time bucketing, and text utilities for kxed"
+keywords = ["utilities", "algorithms", "codec", "time", "text"]
+categories = ["encoding", "date-and-time", "network-programming", "development-tools"]
+description = "Zero-runtime-dependency pure algorithms, codecs, time bucketing, and text utilities for kxed"
 documentation = "https://docs.rs/kxed-utils"
 readme = "README.md"
 
 [features]
 default = []
-compression = ["dep:flate2", "dep:zstd"]
 crypto = [
-    "dep:aes",
     "dep:aes-gcm",
-    "dep:blake3",
-    "dep:cbc",
-    "dep:chacha20poly1305",
     "dep:getrandom",
     "dep:hkdf",
     "dep:hmac",
-    "dep:md-5",
-    "dep:sha1",
     "dep:sha2",
     "dep:subtle",
     "dep:zeroize",
 ]
-crypto-rsa = ["crypto", "dep:rsa"]
-crypto-pq = ["crypto", "dep:fips203", "dep:fips204"]
-id = ["dep:blake3", "dep:getrandom", "dep:ulid", "dep:uuid"]
-algo-graph = []
-all = ["compression", "crypto", "crypto-rsa", "crypto-pq", "id", "algo-graph"]
+draw = ["dep:blake3", "dep:getrandom"]
 
 [dependencies]
 base64 = { workspace = true, default-features = true }
@@ -47,29 +36,23 @@ serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
 unicode-normalization = "0.1"
 
-aes = { version = "0.9.4", optional = true }
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"], optional = true }
 blake3 = { workspace = true, optional = true }
-cbc = { version = "0.2.1", default-features = false, features = ["block-padding", "alloc", "zeroize"], optional = true }
-chacha20poly1305 = { workspace = true, features = ["alloc", "zeroize"], optional = true }
-fips203 = { workspace = true, features = ["default-rng", "ml-kem-768"], optional = true }
-fips204 = { workspace = true, features = ["default-rng", "ml-dsa-65"], optional = true }
-flate2 = { version = "1.1", optional = true }
 getrandom = { version = "0.4.3", optional = true }
 hkdf = { version = "0.13.0", optional = true }
 hmac = { version = "0.13.0", optional = true }
-md-5 = { version = "0.11.0", optional = true }
-rsa = { version = "0.10.0", default-features = false, features = ["std", "encoding", "getrandom", "pkcs1v15"], optional = true }
-sha1 = { version = "0.11.0", optional = true }
 sha2 = { version = "0.11.1", optional = true }
 subtle = { workspace = true, optional = true }
-ulid = { version = "3.0.0", default-features = false, features = ["std"], optional = true }
-uuid = { workspace = true, features = ["v7", "std"], optional = true }
 zeroize = { workspace = true, features = ["alloc"], optional = true }
-zstd = { version = "0.14", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true, default-features = true }
 
 [dev-dependencies]
 proptest = { workspace = true, default-features = true }
+
+[target.'cfg(kxed_loom)'.dependencies]
+loom = { workspace = true }
 
 [package.metadata.docs.rs]
 all-features = true

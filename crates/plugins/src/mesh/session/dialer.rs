@@ -15,19 +15,15 @@ const MAX_RECONNECT_BACKOFF: Duration = Duration::from_secs(30);
 
 /// Equal Jitter 退避：`[backoff / 2, backoff]` 均匀随机抖动，防止公网断线重连风暴。
 pub(crate) fn jittered_backoff(backoff: Duration) -> Duration {
-    let total_ms = backoff.as_millis().min(u64::MAX as u128) as u64;
-    let half = total_ms / 2;
-    let span = total_ms.saturating_sub(half);
-    if span == 0 {
-        return backoff;
-    }
     let mut raw = [0u8; 8];
-    let jitter = if getrandom::fill(&mut raw).is_ok() {
-        u64::from_le_bytes(raw) % (span + 1)
+    let unit = if getrandom::fill(&mut raw).is_ok() {
+        (u64::from_le_bytes(raw) as f64) / (u64::MAX as f64)
     } else {
-        span
+        1.0
     };
-    Duration::from_millis(half.saturating_add(jitter))
+    kxed_utils::retry::BackoffPolicy::new(backoff, backoff)
+        .with_jitter(kxed_utils::retry::JitterMode::Equal)
+        .delay_for_attempt(0, unit)
 }
 
 #[allow(clippy::too_many_arguments)]

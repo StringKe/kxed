@@ -78,8 +78,7 @@ async fn fly_account_plugin_propagates_fly_config_timezone_to_panel() {
             Arc::new(MemoryAuthStore::new(64).unwrap()),
             accounts.clone(),
         )
-        .with_sessions()
-        .with_access(accounts.clone());
+        .with_sessions();
     let mut running = PluginHarness::new()
         .config_override("fly.default_timezone", "PRC")
         .config_override("fly.pinned_timezones", json!(["PRC", "GMT", "Asia/Tokyo"]))
@@ -112,8 +111,7 @@ async fn fly_account_plugin_propagates_fly_config_timezone_to_panel() {
             Arc::new(MemoryAuthStore::new(64).unwrap()),
             plain_accounts.clone(),
         )
-        .with_sessions()
-        .with_access(plain_accounts.clone());
+        .with_sessions();
     let mut plain_running = PluginHarness::new()
         .plugin(SessionPlugin::new())
         .plugin(plain_auth)

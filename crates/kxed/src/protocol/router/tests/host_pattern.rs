@@ -4,7 +4,7 @@ use super::super::host_pattern::HostPatternMatcher;
 use super::super::Router;
 use super::host::send;
 use axum::http::{Method, StatusCode};
-use kxed_core::HostCaptures;
+use kxed_web_site::HostCaptures;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 

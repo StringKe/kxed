@@ -1,7 +1,5 @@
 use super::*;
-use crate::access::{
-    AccessError, Grants, GuardAccess, GuardAccessRegistry, IdentityRevalidation, SharedGuardAccess,
-};
+use crate::auth::IdentityRevalidation;
 use crate::{ConfigLoader, Identity, IdentitySet};
 use axum::http::StatusCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -62,19 +60,6 @@ fn require_state_returns_the_shared_value_or_a_fixed_internal_error() {
     assert_eq!(error.to_string(), "internal error");
 }
 
-#[tokio::test]
-async fn grants_without_an_identity_answer_coded_rejections() {
-    let anonymous = AppCtx::with_request(RequestContext::new("request", AppState::default()));
-    let error = anonymous.require_role("admin").await.unwrap_err();
-    assert_eq!(error, AppErr::unauthorized());
-    assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
-
-    let unavailable = AppCtx::with_request(unavailable_user());
-    let error = unavailable.grants().await.unwrap_err();
-    assert_eq!(error, AppErr::authentication_unavailable());
-    assert_eq!(error.code(), Some("authentication_unavailable"));
-}
-
 /// primary guard 的认证存储不可用、身份因此缺席的请求。
 fn unavailable_user() -> RequestContext {
     let request = RequestContext::new("request", AppState::default());
@@ -85,11 +70,10 @@ fn unavailable_user() -> RequestContext {
 }
 
 #[tokio::test]
-async fn require_identity_answers_the_same_rejections_as_grants() {
+async fn require_identity_answers_coded_rejections() {
     let anonymous = AppCtx::with_request(RequestContext::new("request", AppState::default()));
     let error = anonymous.require_identity().await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
-    assert_eq!(error, anonymous.grants().await.unwrap_err());
     let detached = AppCtx::new(AppState::default());
     let error = detached.require_identity().await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
@@ -98,7 +82,6 @@ async fn require_identity_answers_the_same_rejections_as_grants() {
     let error = unavailable.require_identity().await.unwrap_err();
     assert_eq!(error, AppErr::authentication_unavailable());
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(error, unavailable.grants().await.unwrap_err());
     let error = unavailable.require_identity_of("user").await.unwrap_err();
     assert_eq!(error, AppErr::authentication_unavailable());
     let error = unavailable.require_identity_of("admin").await.unwrap_err();
@@ -117,19 +100,10 @@ async fn require_identity_answers_the_same_rejections_as_grants() {
     assert_eq!(error, AppErr::unauthorized());
 }
 
-struct Members(Arc<AtomicUsize>);
-
-impl GuardAccess for Members {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        self.0.fetch_add(1, Ordering::SeqCst);
-        Ok(Grants::roles_only(["member"])?)
-    }
-}
-
-/// 缺省每次检查都复查并读来源；定了间隔的连接在间隔内只用本地结果，克隆出去的上下文共用同一节奏。
+/// 缺省每次检查都复查；定了间隔的连接在间隔内只用本地结果，克隆出去的上下文共用同一节奏。
 #[tokio::test]
 async fn a_connection_revalidates_every_check_until_it_is_given_an_interval() {
-    let (revalidations, sources) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let revalidations = Arc::new(AtomicUsize::new(0));
     let valid = Arc::new(AtomicBool::new(true));
     let guard = || crate::GuardName::new("user").unwrap();
     let state = AppState::default();
@@ -140,39 +114,36 @@ async fn a_connection_revalidates_every_check_until_it_is_given_an_interval() {
         async move { Some(answer) }
     });
     state.insert("test", revalidation).unwrap();
-    let mut registry = GuardAccessRegistry::new();
-    let members = SharedGuardAccess::new(Arc::new(Members(sources.clone())));
-    assert!(registry.register(guard(), members, crate::testing::UNTESTED_DEADLINE));
-    state.insert("test", registry).unwrap();
     let request = RequestContext::new("request", state);
     let identity = Identity::new(guard(), "7", "token").unwrap();
     let identity = identity.with_auth_session("record-1").unwrap();
     request.set_identity(Arc::new(identity)).unwrap();
     let socket = AppCtx::with_request(request).on_connection();
-    let counted = || {
-        (
-            revalidations.load(Ordering::SeqCst),
-            sources.load(Ordering::SeqCst),
-        )
-    };
 
-    socket.require_role("member").await.unwrap();
-    socket.require_role("member").await.unwrap();
-    assert_eq!(counted(), (2, 2), "every check revalidates by default");
+    socket.require_identity().await.unwrap();
+    socket.require_identity().await.unwrap();
+    assert_eq!(
+        revalidations.load(Ordering::SeqCst),
+        2,
+        "every check revalidates by default"
+    );
 
     socket.revalidate_every(crate::testing::UNTESTED_LEASE);
     let helper = socket.clone();
-    socket.require_role("member").await.unwrap();
-    helper.require_role("member").await.unwrap();
+    socket.require_identity().await.unwrap();
     helper.require_identity().await.unwrap();
-    assert_eq!(counted(), (3, 3), "one revalidation covers the interval");
+    assert_eq!(
+        revalidations.load(Ordering::SeqCst),
+        3,
+        "one revalidation covers the interval"
+    );
 
     valid.store(false, Ordering::SeqCst);
     socket.require_identity().await.unwrap();
     socket.revalidate_every(Duration::ZERO);
-    let revoked = socket.require_role("member").await.unwrap_err();
+    let revoked = socket.require_identity().await.unwrap_err();
     assert_eq!(revoked, AppErr::unauthorized());
-    assert_eq!(counted(), (4, 3));
+    assert_eq!(revalidations.load(Ordering::SeqCst), 4);
 }
 
 #[test]
@@ -195,14 +166,8 @@ fn a_passed_check_stays_fresh_for_the_interval_only() {
         "each guard is checked on its own"
     );
 
-    let grants = Grants::roles_only(["member"]).unwrap();
-    checks.remember("user", start, &grants);
-    assert_eq!(checks.grants("user", start), Some(grants.clone()));
-    assert_eq!(checks.grants("user", later), None);
-    checks.remember("user", later, &grants);
-    assert_eq!(checks.grants("user", later), None, "grants follow a pass");
     checks.pass("user", later);
-    assert_eq!(checks.grants("user", later), None, "a new pass reads again");
+    assert!(checks.fresh("user", later));
     checks.fail("user");
     assert!(!checks.fresh("user", later));
 }

@@ -1,7 +1,7 @@
 //! 真实的第二个进程：子进程以同一个 SQLite 文件库启动服务进程，把 200 个 scope 的结论写进文件，再等到父进程写下的覆盖生效后写一行 `converged`。证明分桶与进程无关，重读不经 Event 也能收敛。
 
 use crate::support::{serving, sqlite, until_async};
-use kxed_plugins::features::{AppCtxFeatures, Features};
+use kxed_plugins::settings::{AppCtxFeatures, Features};
 use std::path::Path;
 use std::process::{Child, Command};
 

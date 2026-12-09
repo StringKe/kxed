@@ -71,6 +71,7 @@ async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
     ]);
     assert_eq!(logs.take(), [(Level::ERROR, expected)]);
 
+    kxed_runtime::task::storage::reset_warn_throttle();
     database
         .execute_unprepared("DROP TABLE kxed_task_records")
         .await

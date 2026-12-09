@@ -32,13 +32,8 @@ fn the_page_declares_its_request_procedures() {
 }
 
 #[test]
-fn the_request_scope_must_name_at_least_one_valid_role() {
-    let built = |operators| RequestsResource::new(operators).err();
-    let none: [&str; 0] = [];
-    assert_eq!(
-        built(crate::fly::account::Operators::in_tenant("ops", none)),
-        Some(crate::fly::account::OperatorsError::NoRoles)
-    );
+fn requests_resource_is_constructible_as_pure_caller() {
+    let _ = RequestsResource::new();
 }
 
 /// 详情与列表的失败种类由 procedure 转回来，页面按同一口径显示。

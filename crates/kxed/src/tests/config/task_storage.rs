@@ -170,14 +170,14 @@ fn task_storage_connection_settings_follow_sources_and_ephemeral_only_replaces_t
 }
 
 fn sql_storage(
-    storage: crate::runtime::TaskStorageBackend,
+    storage: crate::server::TaskStorageBackend,
 ) -> kxed_runtime::task::storage::SqlTaskStoreConfig {
     match storage {
-        crate::runtime::TaskStorageBackend::Sql(config)
-        | crate::runtime::TaskStorageBackend::Business(config) => config,
-        crate::runtime::TaskStorageBackend::Memory => panic!("expected SQLite storage"),
+        crate::server::TaskStorageBackend::Sql(config)
+        | crate::server::TaskStorageBackend::Business(config) => config,
+        crate::server::TaskStorageBackend::Memory => panic!("expected SQLite storage"),
         #[cfg(feature = "task-redis")]
-        crate::runtime::TaskStorageBackend::Redis(_) => panic!("expected SQLite storage"),
+        crate::server::TaskStorageBackend::Redis(_) => panic!("expected SQLite storage"),
     }
 }
 

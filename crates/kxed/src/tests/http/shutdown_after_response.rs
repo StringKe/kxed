@@ -1,6 +1,6 @@
 use super::shutdown::http_shutdown_runtime;
 use super::*;
-use crate::runtime::HttpConnectionDrain;
+use crate::server::HttpConnectionDrain;
 use kxed_core::testing::{EVENT_LIMIT, UNTESTED_DEADLINE};
 use tokio::sync::Semaphore;
 

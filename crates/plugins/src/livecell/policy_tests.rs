@@ -1,34 +1,64 @@
 use crate::livecell::{LiveError, LiveErrorKind, LivecellPlugin, Viewer};
-use kxed_core::access::{
-    AccessError, Decision, Grants, GuardAccess, GuardAccessRegistry, Policy, PolicyRegistry,
-    SharedGuardAccess,
+use kxed_core::auth::{
+    AccessResource, AttrValue, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture,
+    DenyReason, FilterPlan, FilterRequest,
 };
-use kxed_core::testing::{PluginHarness, UNTESTED_DEADLINE};
-use kxed_core::{GuardName, Identity};
+use kxed_core::testing::PluginHarness;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 struct Post {
+    id: &'static str,
     author: &'static str,
-    hidden: bool,
 }
 
-struct PostPolicy;
+impl AccessResource for Post {
+    const ENTITY_TYPE: &'static str = "Post";
 
-impl Policy<Post> for PostPolicy {
-    async fn check(&self, who: &Identity, _: &Grants, action: &str, post: &Post) -> Decision {
-        match action {
-            "view" if post.hidden => Decision::NotFound,
-            "view" => Decision::Allow,
-            "update" => (post.author == who.subject()).into(),
-            _ => Decision::Deny,
-        }
+    fn resource_id(&self) -> String {
+        self.id.to_owned()
+    }
+
+    fn resource_attrs(&self) -> BTreeMap<String, AttrValue> {
+        let mut attrs = BTreeMap::new();
+        attrs.insert("author".to_owned(), AttrValue::String(self.author.to_owned()));
+        attrs
     }
 }
 
-struct NoGrants;
+struct PostAuthorizer;
 
-impl GuardAccess for NoGrants {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::default())
+impl Authorizer for PostAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let allowed = match request.action.as_str() {
+                "view" => true,
+                "update" => {
+                    request.resource_attrs.get("author")
+                        == Some(&AttrValue::String(request.principal.id().to_owned()))
+                }
+                _ => false,
+            };
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["post-policy".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -40,17 +70,11 @@ async fn boot() -> (
     crate::livecell::LivecellAppCtx,
     kxed_core::testing::RunningPluginHarness,
 ) {
-    let mut policies = PolicyRegistry::new();
-    assert!(policies.register::<Post>(PostPolicy));
-    let mut access = GuardAccessRegistry::new();
-    let guard = GuardName::new("user").unwrap();
-    let source = SharedGuardAccess::new(NoGrants);
-    assert!(access.register(guard, source, UNTESTED_DEADLINE));
+    let authorizer: Arc<dyn Authorizer> = Arc::new(PostAuthorizer);
     let plugin = LivecellPlugin::new();
     let app = plugin.app_ctx();
     let running = PluginHarness::new()
-        .state(policies)
-        .state(access)
+        .state(authorizer)
         .plugin(plugin)
         .boot()
         .await
@@ -58,14 +82,13 @@ async fn boot() -> (
     (app, running)
 }
 
-/// 页面按 viewer 走应用登记的同一个 Policy：作者能改，别人不能，隐藏的文章对页面同样是不存在，匿名 viewer 不调用 Policy。
 #[tokio::test]
-async fn pages_decide_with_the_policy_registered_for_the_record_type() {
+async fn pages_decide_with_the_registered_authorizer() {
     let (app, mut running) = boot().await;
 
     let post = Post {
+        id: "1",
         author: "7",
-        hidden: false,
     };
     app.authorize(&user("7"), "update", &post).await.unwrap();
     assert!(app.can(&user("7"), "update", &post).await.unwrap());
@@ -77,52 +100,5 @@ async fn pages_decide_with_the_policy_registered_for_the_record_type() {
         LiveErrorKind::Forbidden
     );
 
-    let hidden = Post {
-        author: "7",
-        hidden: true,
-    };
-    let missing = app.authorize(&user("7"), "view", &hidden).await;
-    assert_eq!(
-        LiveError::from(missing.unwrap_err()).kind(),
-        LiveErrorKind::NotFound
-    );
-    let anonymous = app.authorize(&Viewer::anonymous(), "view", &post).await;
-    assert_eq!(
-        LiveError::from(anonymous.unwrap_err()).kind(),
-        LiveErrorKind::Forbidden
-    );
-    running.shutdown().await.unwrap();
-}
-
-/// Fly 的 `access` 直接取 Policy 的结论：`view`、`update`、`delete` 各自映射到一个操作，隐藏的记录是 NotFound。
-#[cfg(feature = "livecell-fly")]
-#[tokio::test]
-async fn fly_record_access_follows_the_policy() {
-    use kxed_livecell::fly::{ResourceAccess, ResourceErrorKind, ResourceOperation};
-
-    let (app, mut running) = boot().await;
-    let post = Post {
-        author: "7",
-        hidden: false,
-    };
-    let author = app.record_access(&user("7"), &post).await.unwrap();
-    let editable = ResourceAccess::none()
-        .allow(ResourceOperation::View)
-        .allow(ResourceOperation::Update);
-    assert_eq!(author, editable);
-    let reader = app.record_access(&user("8"), &post).await.unwrap();
-    assert_eq!(
-        reader,
-        ResourceAccess::none().allow(ResourceOperation::View)
-    );
-    let anonymous = app.record_access(&Viewer::anonymous(), &post).await;
-    assert_eq!(anonymous.unwrap(), ResourceAccess::none());
-
-    let hidden = Post {
-        author: "7",
-        hidden: true,
-    };
-    let missing = app.record_access(&user("7"), &hidden).await.unwrap_err();
-    assert_eq!(missing.kind(), ResourceErrorKind::NotFound);
     running.shutdown().await.unwrap();
 }

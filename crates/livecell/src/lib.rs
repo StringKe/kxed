@@ -25,11 +25,10 @@ mod runtime;
 #[cfg_attr(docsrs, doc(cfg(feature = "sdui")))]
 pub mod sdui;
 pub mod store;
-mod sync;
+pub(crate) use kxed_utils::sync;
 mod testing;
 mod upload;
 pub mod url;
-mod warn_window;
 
 pub use address::{AddressError, LocalAddressing, PageAddressing};
 pub use asset::{
@@ -44,11 +43,11 @@ pub use i18n::{
     Text, LOCALE_COOKIE,
 };
 pub use live::{
-    current_procedures, matches_viewer_permission, ComponentBox, ComponentEvent, ComponentFuture,
-    ComponentOperation, EventCtx, FieldErrors, LiveComponent, LiveError, LiveErrorKind, LiveResult,
-    LiveResultExt, LiveStream, MountCtx, MountReason, OwnedProcedures, PageChrome, ProcedureInfo,
-    ProcedureKind, ProcedureRunner, Procedures, QueryCtx, StreamItem, StreamSpec, Viewer,
-    ViewerGrants, ViewerProfile, ViewerTenant,
+    current_procedures, ComponentBox, ComponentEvent, ComponentFuture, ComponentOperation,
+    EventCtx, FieldErrors, LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt,
+    LiveStream, MountCtx, MountReason, OwnedProcedures, PageChrome, ProcedureInfo, ProcedureKind,
+    ProcedureRunner, Procedures, QueryCtx, StreamItem, StreamSpec, Viewer, ViewerProfile,
+    ViewerTenant,
 };
 #[doc(hidden)]
 pub use markup::append_html;
@@ -96,6 +95,6 @@ pub use testing::LiveBrowser;
 pub use testing::LiveTest;
 pub use upload::{UploadHandler, UploadLocality, UploadRequest, UploadedFile};
 #[doc(hidden)]
-pub use warn_window::WarnWindow;
+pub use kxed_utils::log_gate::WarnWindow;
 
 use elements::*;

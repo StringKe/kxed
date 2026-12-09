@@ -13,7 +13,7 @@ use crate::plugin::{PluginError, PluginId};
 use crate::protocol::http::grpc_stream::GrpcDrain;
 use crate::protocol::MAX_TCP_PAYLOAD;
 use crate::protocol::{Router, TcpService, UdpService};
-use crate::runtime::{HttpServeConfig, ListenerBinds, Runtime, RuntimeConfigParts, WsRoute};
+use crate::server::{HttpServeConfig, ListenerBinds, Runtime, RuntimeConfigParts, WsRoute};
 use crate::App;
 use bind::PendingTransport;
 use kxed_core::{ConfigRepository, WsRoutes};
@@ -201,7 +201,7 @@ impl Plugin for TransportPlugin {
         crate::protocol::http::grpc_stream::register_metrics();
         let (addresses, pending, host_dispatch, asset_manifest) =
             self.prepare_servers(runtime.clone(), &repository).await?;
-        if !asset_manifest.is_empty() && ctx.app_state().get::<kxed_core::AssetManifest>().is_none()
+        if !asset_manifest.is_empty() && ctx.app_state().get::<kxed_web_site::AssetManifest>().is_none()
         {
             ctx.provide(asset_manifest)?;
         }

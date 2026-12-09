@@ -34,7 +34,7 @@
 | --- | --- |
 | 登录认证、权限与安全 | [认证与会话令牌](../crates/plugins/docs/AUTH.md)、[URL 路径授权](../crates/plugins/docs/AUTHZ.md)、[跨站防护与限流](../crates/plugins/docs/SECURITY.md)、[Cookie Session](../crates/plugins/docs/SESSION.md) |
 | 数据库、缓存与文件存储 | [SeaORM 数据库](../crates/plugins/docs/SEAORM.md)、[Redis 连接池](../crates/plugins/docs/REDIS.md)、[统一缓存与分布式锁](../crates/plugins/docs/CACHE.md)、[S3 / 本地对象存储](../crates/plugins/docs/OBJECT-STORE.md)、[全文检索与聚合分析](../crates/plugins/docs/SEARCH.md) |
-| 领域引擎与共识 | [持久化状态机](../crates/plugins/docs/STATE-MACHINE.md)、[复式账本](../crates/plugins/docs/LEDGER.md)、[Raft 复制状态机与共识](../crates/plugins/docs/CONSENSUS.md) |
+| 领域引擎与共识 | [持久化状态机](../crates/plugins/docs/STATE-MACHINE.md)、[复式账本](../crates/ledger/docs/LEDGER.md)、[Raft 复制状态机与共识](../crates/plugins/docs/CONSENSUS.md) |
 | 多端 SDK 与协议桥接 | [OpenAPI 3.1 文档](../crates/plugins/docs/OPENAPI.md)、[TypeScript 客户端](../crates/plugins/docs/RPC-TS.md)、[Java 客户端](../crates/plugins/docs/RPC-JAVA.md)、[PHP 客户端](../crates/plugins/docs/RPC-PHP.md)、[gRPC 桥接](../crates/plugins/docs/RPC-GRPC.md)、[MCP 桥接](../crates/plugins/docs/RPC-MCP.md)、[出站 HTTP 客户端](../crates/plugins/docs/HTTP-CLIENT.md) |
 | 消息通知与多端互斥 | [站内信与多渠道通知](../crates/plugins/docs/NOTIFY.md)、[断线续传可靠推送](../crates/plugins/docs/RELIABLE-PUSH.md)、[单账号多设备租约](../crates/plugins/docs/DEVICE-LEASE.md) |
 | 模板渲染、国际化与工具 | [HTML 与邮件模板](../crates/plugins/docs/TEMPLATES.md)、[Fluent 多语言](../crates/plugins/docs/I18N.md)、[离线 IP 归属地查询](../crates/plugins/docs/IP.md)、[可验证公平随机抽取](../crates/plugins/docs/DRAW.md) |

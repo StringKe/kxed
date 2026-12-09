@@ -1,5 +1,4 @@
-use super::{operator, operators, role_of, viewer, FakeAdmin, Store};
-use crate::fly::account::{Operators, OperatorsError};
+use super::{operator, viewer, FakeAdmin, Store};
 use crate::fly::ops::{QueueStatus, QueuesResource};
 use crate::fly::{ResourceContract, ResourceErrorKind};
 use crate::sdui::{cell_text, Language};
@@ -21,7 +20,7 @@ fn seeded() -> (FakeAdmin, QueuesResource) {
         queues: vec![queue("default", false), queue("mail", true)],
         ..Store::default()
     });
-    let page = QueuesResource::new(admin.shared(), operators(), role_of).unwrap();
+    let page = QueuesResource::new(admin.shared());
     (admin, page)
 }
 
@@ -123,20 +122,6 @@ async fn a_write_drops_the_displayed_queue_state() {
         .authorize_action(&operator(), "pause", Some(&default))
         .await
         .unwrap());
-}
-
-#[test]
-fn the_operator_scope_must_name_at_least_one_valid_role() {
-    let built = |operators: Operators| {
-        QueuesResource::new(FakeAdmin::default().shared(), operators, role_of).err()
-    };
-    let none: [&str; 0] = [];
-    assert_eq!(
-        built(Operators::in_tenant("ops", none)),
-        Some(OperatorsError::NoRoles)
-    );
-    let invalid = Some(OperatorsError::InvalidName("a/b".to_owned()));
-    assert_eq!(built(Operators::in_tenant("a/b", ["operator"])), invalid);
 }
 
 /// 每个动作的成功通知写出对象与结果，三种内置语言都有文案。

@@ -1,7 +1,66 @@
-use crate::event::log_gate::{RejectLog, RejectLogGate};
+use kxed_utils::log_gate::LogWindow;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 use tokio::time::Instant;
+
+const REJECT_LOG_WINDOW: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RejectLog {
+    Frame,
+    Decode,
+    Failed,
+    DurableSkip,
+    Timeout,
+}
+
+impl RejectLog {
+    const fn index(self) -> usize {
+        match self {
+            Self::Frame => 0,
+            Self::Decode => 1,
+            Self::Failed => 2,
+            Self::DurableSkip => 3,
+            Self::Timeout => 4,
+        }
+    }
+}
+
+fn new_reject_windows() -> [LogWindow; 5] {
+    std::array::from_fn(|_| LogWindow::new(REJECT_LOG_WINDOW))
+}
+
+struct RejectLogGate {
+    registered: HashMap<&'static str, [LogWindow; 5]>,
+    unregistered: [LogWindow; 5],
+}
+
+impl Default for RejectLogGate {
+    fn default() -> Self {
+        Self {
+            registered: HashMap::new(),
+            unregistered: new_reject_windows(),
+        }
+    }
+}
+
+impl RejectLogGate {
+    fn with_names(names: &[&'static str]) -> Self {
+        Self {
+            registered: names
+                .iter()
+                .map(|name| (*name, new_reject_windows()))
+                .collect(),
+            unregistered: new_reject_windows(),
+        }
+    }
+
+    fn admit(&self, name: &str, kind: RejectLog, now: Instant) -> Option<u64> {
+        let windows = self.registered.get(name).unwrap_or(&self.unregistered);
+        windows[kind.index()].admit(now.into_std())
+    }
+}
 
 mod render;
 

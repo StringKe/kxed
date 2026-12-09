@@ -70,4 +70,4 @@ pub(super) fn authorization_header(jwt: &str, public_key_b64: &str) -> String {
     format!("vapid t={jwt}, k={public_key_b64}")
 }
 
-pub(super) use crate::time::now_unix_secs_u64 as current_unix_secs;
+pub(super) use kxed_utils::time::now_unix_secs_u64 as current_unix_secs;

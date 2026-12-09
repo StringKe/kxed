@@ -8,7 +8,7 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::plugin::AppState;
 use kxed_core::{AppErrCode, ClientIp, RequestContext, StatusCode};
-use kxed_plugins::ip::{require_country, IpInfo};
+use kxed_plugins::client_meta::{require_country, IpInfo};
 use std::net::SocketAddr;
 use tower::ServiceExt;
 

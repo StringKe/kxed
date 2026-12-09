@@ -1,6 +1,6 @@
 use super::{fixture, Fixture, PASSWORD};
 use crate::fly::account::{
-    decode_totp_secret, AccountError, AccountLogin, ManagerGuard, NewAccount, SharedAccountService,
+    decode_totp_secret, AccountError, AccountLogin, NewAccount, SharedAccountService,
 };
 use sea_orm::DatabaseConnection;
 
@@ -38,7 +38,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
             .as_deref(),
         Some("admin")
     );
-    // 再加一次不改角色并返回 false，改角色只走 update_member：最后一个管理员不被降级也不被移出，`ALLOW_NONE` 时有意放行；改成原角色也算成功。
+    // 再加一次不改角色并返回 false，改角色只走 update_member；改成原角色也算成功。
     assert_eq!(
         admin.add_member_in_tenant(erin, "initech", "member").await,
         Ok(false)
@@ -51,28 +51,8 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
             .as_deref(),
         Some("admin")
     );
-    let keep = ManagerGuard::keep(&["admin"]).unwrap();
-    assert_eq!(
-        admin
-            .update_member_in_tenant(erin, "initech", "member", keep)
-            .await,
-        Err(AccountError::LastManager)
-    );
-    assert_eq!(
-        admin.remove_member_in_tenant(erin, "initech", keep).await,
-        Err(AccountError::LastManager)
-    );
-    assert_eq!(
-        admin
-            .find_role_in_tenant(erin, "initech")
-            .await
-            .unwrap()
-            .as_deref(),
-        Some("admin")
-    );
     for role in ["member", "member"] {
-        let changed =
-            admin.update_member_in_tenant(erin, "initech", role, ManagerGuard::ALLOW_NONE);
+        let changed = admin.update_member_in_tenant(erin, "initech", role);
         assert_eq!(changed.await, Ok(()));
         assert_eq!(
             admin
@@ -84,9 +64,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         );
     }
     assert_eq!(
-        admin
-            .update_member_in_tenant(erin, "globex", "admin", ManagerGuard::ALLOW_NONE)
-            .await,
+        admin.update_member_in_tenant(erin, "globex", "admin").await,
         Err(AccountError::NotMember)
     );
     assert_eq!(
@@ -113,7 +91,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
                 .await
                 .map(drop),
             admin
-                .update_member_in_tenant(erin, "initech", rejected, ManagerGuard::ALLOW_NONE)
+                .update_member_in_tenant(erin, "initech", rejected)
                 .await,
             admin
                 .provision_tenant("umbrella", "Umbrella", erin, rejected)
@@ -147,7 +125,7 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         Some("member")
     );
     // 写错的租户与已经移出的成员都是不是成员，没有删掉任何行。
-    let remove = |tenant| admin.remove_member_in_tenant(erin, tenant, ManagerGuard::ALLOW_NONE);
+    let remove = |tenant| admin.remove_member_in_tenant(erin, tenant);
     assert_eq!(remove("initehc").await, Err(AccountError::NotMember));
     assert_eq!(remove("initech").await, Ok(()));
     assert_eq!(

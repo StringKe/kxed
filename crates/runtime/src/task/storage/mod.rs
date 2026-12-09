@@ -5,12 +5,13 @@ use std::time::Duration;
 
 mod error;
 pub use crate::task::durable::envelope::ENVELOPE_FORMAT;
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub use backend::reset_warn_throttle;
 pub use error::TaskStoreError;
 
 #[cfg(any(feature = "task-sql", kxed_loom))]
 mod admit_gate;
-#[cfg(any(feature = "task-sql", feature = "task-redis", kxed_loom))]
-mod throttle;
 
 mod census;
 pub use census::{DeadCount, NameCount, StatusCount};

@@ -7,7 +7,6 @@ pub mod board;
 pub mod entity;
 mod form;
 pub mod lines;
-mod policy;
 mod procedures;
 mod store;
 #[cfg(test)]
@@ -27,7 +26,6 @@ use kxed::plugins::livecell::sdui::{
 };
 use kxed::plugins::livecell::{FlyAccounts, Text};
 use kxed::serde_json::{json, Value};
-pub use policy::OrderPolicy;
 use procedures::{
     create_order, delete_order, find_order, list_orders, restore_order, update_order,
 };

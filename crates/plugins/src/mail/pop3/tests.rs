@@ -16,11 +16,11 @@ fn pop3_config_defaults_and_auth_validation() {
     assert!(cfg.mail_auth().is_none());
 
     let oauth_repo = ConfigLoader::testing()
-        .with_override("mail_pop3.host", json!("pop.example.com"))
+        .with_override("mail.pop3.host", json!("pop.example.com"))
         .unwrap()
-        .with_override("mail_pop3.username", json!("ada@example.com"))
+        .with_override("mail.pop3.username", json!("ada@example.com"))
         .unwrap()
-        .with_override("mail_pop3.oauth2_token", json!("ya29.tok-secret"))
+        .with_override("mail.pop3.oauth2_token", json!("ya29.tok-secret"))
         .unwrap()
         .load()
         .unwrap();
@@ -29,11 +29,11 @@ fn pop3_config_defaults_and_auth_validation() {
     assert!(!format!("{oauth_cfg:?}").contains("ya29.tok-secret"));
 
     let both_err = ConfigLoader::testing()
-        .with_override("mail_pop3.username", json!("ada@example.com"))
+        .with_override("mail.pop3.username", json!("ada@example.com"))
         .unwrap()
-        .with_override("mail_pop3.password", json!("p1"))
+        .with_override("mail.pop3.password", json!("p1"))
         .unwrap()
-        .with_override("mail_pop3.oauth2_token", json!("t1"))
+        .with_override("mail.pop3.oauth2_token", json!("t1"))
         .unwrap()
         .load()
         .unwrap()

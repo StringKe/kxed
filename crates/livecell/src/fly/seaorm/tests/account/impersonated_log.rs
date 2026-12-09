@@ -1,6 +1,8 @@
 //! 模拟期间成员页与用户管理页的 `kxed::livecell::admin` 日志：`actor` 是页面上被模拟的账户，`impersonator` 是真实操作者；不在模拟时没有 `impersonator`。
 
-use super::pages::{member_of, members_page, operator, users_page};
+use super::pages::{
+    member_with_auth, members_page, operator, users_page, TestAccountAuthorizer,
+};
 use super::{fixture, Fixture, PASSWORD};
 use crate::fly::account::SharedAccountService;
 use crate::fly::{ActionTarget, ResourceContract};
@@ -92,7 +94,8 @@ async fn sqlite_members_and_users_pages_log_the_impersonator() {
     let (alice_id, carol_id) = (alice.to_string(), carol.to_string());
 
     let members = members_page(&shared);
-    let impersonated = member_of(alice, "acme").with_impersonator(carol_id.as_str());
+    let impersonated =
+        member_with_auth(&shared, alice, "acme").with_impersonator(carol_id.as_str());
     let removed = members
         .run_action(
             &impersonated,
@@ -109,7 +112,7 @@ async fn sqlite_members_and_users_pages_log_the_impersonator() {
     );
     members
         .run_action(
-            &member_of(alice, "acme"),
+            &member_with_auth(&shared, alice, "acme"),
             "remove",
             &ActionTarget::Record(bob),
             &Value::Null,
@@ -126,7 +129,8 @@ async fn sqlite_members_and_users_pages_log_the_impersonator() {
     let users = users_page(&shared);
     let operator = operator(&accounts, alice)
         .await
-        .with_impersonator(carol_id.as_str());
+        .with_impersonator(carol_id.as_str())
+        .with_authorizer(TestAccountAuthorizer::shared(&shared));
     let erin = json!({"username": "erin", "password": PASSWORD});
     users.create(&operator, &erin).await.unwrap();
     let created = logs.of("user.create");

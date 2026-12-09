@@ -1,7 +1,7 @@
 use super::mapping::field_path;
 use super::{missing_index, Cluster};
 use crate::search::http::Reply;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::{
     Filter, FilterValue, IndexSchema, SearchError, SearchHits, SearchRequest, SortOrder, Total,
     MAX_LIMIT,
@@ -134,8 +134,8 @@ impl Cluster {
         if failed == 0 {
             return Ok(());
         }
-        static GATE: LogGate = LogGate::new();
-        if let Some(suppressed) = GATE.admit() {
+        static GATE: LogWindow = LogWindow::default_window();
+        if let Some(suppressed) = GATE.admit_now() {
             tracing::warn!(
                 engine = self.http.engine(),
                 operation,

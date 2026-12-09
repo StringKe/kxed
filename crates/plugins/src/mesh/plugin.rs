@@ -1,16 +1,11 @@
 use crate::mesh::client::MeshRuntime;
 use crate::mesh::config::MeshConfig;
-#[cfg(feature = "mesh-iam")]
-use crate::mesh::ctx::AppCtxMesh;
 use crate::mesh::guard::mount_inbound_guard;
 #[cfg(test)]
+#[allow(unused_imports)]
 pub(crate) use crate::mesh::handlers::test_mesh_loopback_pair;
 pub(crate) use crate::mesh::handlers::MeshHandlerRegistrar;
 use crate::mesh::handlers::MeshHandlers;
-#[cfg(feature = "mesh-iam")]
-use crate::mesh::iam::hub_mount::IamHubMount;
-#[cfg(feature = "mesh-iam")]
-use crate::mesh::iam::MeshIamSpoke;
 use crate::mesh::registry::MeshRegistry;
 use crate::mesh::session::spawn_peer_dialers;
 use crate::mesh::stream::MeshStream;
@@ -49,10 +44,6 @@ pub struct MeshPlugin {
     resolved_config: Option<Arc<MeshConfig>>,
     local_slug: Option<String>,
     local_instance_id: Option<String>,
-    #[cfg(feature = "mesh-iam")]
-    pub(crate) iam_hub: Option<IamHubMount>,
-    #[cfg(feature = "mesh-iam")]
-    pub(crate) iam_spoke: Option<MeshIamSpoke>,
 }
 
 impl Default for MeshPlugin {
@@ -72,10 +63,6 @@ impl MeshPlugin {
             resolved_config: None,
             local_slug: None,
             local_instance_id: None,
-            #[cfg(feature = "mesh-iam")]
-            iam_hub: None,
-            #[cfg(feature = "mesh-iam")]
-            iam_spoke: None,
         }
     }
 
@@ -147,10 +134,6 @@ impl MeshPlugin {
 impl Plugin for MeshPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
         declaration.provide_capability::<MeshCapability>();
-        #[cfg(feature = "mesh-iam")]
-        if let Some(hub) = &self.iam_hub {
-            hub.declare(declaration);
-        }
     }
 
     fn embedded_plugins() -> Vec<PluginId> {
@@ -159,20 +142,12 @@ impl Plugin for MeshPlugin {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         let _cfg = self.load_config(probe.config::<MeshConfig>())?;
-        #[cfg(feature = "mesh-iam")]
-        if let Some(hub) = &self.iam_hub {
-            hub.check_config(probe)?;
-        }
         Ok(())
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let config = Arc::new(self.load_config(ctx.config::<MeshConfig>())?);
         if !config.enabled {
-            #[cfg(feature = "mesh-iam")]
-            if let Some(hub) = &self.iam_hub {
-                hub.provide_on_build(ctx)?;
-            }
             return Ok(());
         }
         let local_slug = Self::resolve_slug(ctx.config::<AppConfig>());
@@ -192,25 +167,6 @@ impl Plugin for MeshPlugin {
         ctx.provide(MeshHandlerRegistrar::new(self.handlers.clone()))?;
         #[cfg(any(feature = "security", feature = "auth"))]
         ctx.provide(MeshEndpointPath(config.path.clone()))?;
-        #[cfg(feature = "mesh-iam")]
-        if let Some(hub) = &self.iam_hub {
-            hub.provide_on_build(ctx)?;
-        }
-        #[cfg(feature = "mesh-iam")]
-        if let Some(mut spoke) = self.iam_spoke.take() {
-            if let Some(url) = config
-                .iam
-                .admin_url
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                spoke = spoke.with_admin_url(url);
-                spoke.install_handlers(&mut self.handlers);
-            }
-            ctx.provide(spoke.clone())?;
-            self.iam_spoke = Some(spoke);
-        }
 
         crate::mesh::guard::mount_inbound_ws(
             ctx,
@@ -229,10 +185,6 @@ impl Plugin for MeshPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        #[cfg(feature = "mesh-iam")]
-        if let Some(hub) = &self.iam_hub {
-            hub.resolve_on_start(&ctx).await?;
-        }
         let Some(config) = self.resolved_config.clone() else {
             return Ok(());
         };
@@ -262,15 +214,6 @@ impl Plugin for MeshPlugin {
             &app_ctx,
             &self.stop,
         )?;
-        #[cfg(feature = "mesh-iam")]
-        if let Some(spoke) = self.iam_spoke.clone() {
-            let mesh = app_ctx.mesh();
-            let stop = self.stop.clone();
-            ctx.spawn("mesh-iam-spoke-register", async move {
-                spoke.run_auto_register(mesh, stop).await;
-                Ok(())
-            })?;
-        }
         Ok(())
     }
 

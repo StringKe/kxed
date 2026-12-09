@@ -1,5 +1,5 @@
 use crate::plugin::{LifecyclePhase, PluginLifecycle, PluginReadiness};
-use crate::runtime::{Runtime, RuntimeOwner};
+use crate::server::{Runtime, RuntimeOwner};
 use crate::{plugin, AppCtx, Result};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;

@@ -4,7 +4,7 @@ use super::start::{aborted_startup, spawn_startup, Startup};
 use super::supervised::or_force_exit;
 use super::{App, Running};
 use crate::plugin::PluginManager;
-use crate::runtime::ShutdownSignals;
+use crate::server::ShutdownSignals;
 use crate::{AppCtx, AppErr};
 use kxed_core::command::{CommandProcess, Output};
 use kxed_core::{ConfigError, ConfigLoader};
@@ -70,7 +70,7 @@ impl App {
         self.fabric_discoveries.clear();
         self.fabric_membership = None;
         // 计划按名字对账：命令进程排程会用它的声明替换服务进程正在用的同名计划。
-        self.crons.clear();
+        self.crons.clear_entries();
         self.is_command_process = true;
         self.provided.push(Box::new(|plugins: &mut PluginManager| {
             plugins.provide_framework_state(CommandProcess)

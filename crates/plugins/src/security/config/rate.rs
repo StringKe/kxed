@@ -250,7 +250,7 @@ impl TrustedProxyConfig {
     }
 
     /// 返回已校验的自定义客户端 IP 请求头名。
-    pub(crate) fn client_ip_header_name(&self) -> Option<HeaderName> {
+    pub fn client_ip_header_name(&self) -> Option<HeaderName> {
         self.client_ip_header.as_deref().map(|header| {
             HeaderName::from_bytes(header.as_bytes())
                 .expect("validated trusted_proxy.client_ip_header parses")

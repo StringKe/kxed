@@ -7,7 +7,7 @@ pub(super) use params::Params;
 pub(super) use wire::{decode, text_cell, Rows};
 
 use crate::search::http::HttpClient;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::SearchError;
 use reqwest::{Method, StatusCode};
 
@@ -101,10 +101,10 @@ pub(super) async fn send(
         return Ok(text);
     }
     let code = header_code.or_else(|| body_code(&text));
-    static AUTH_GATE: LogGate = LogGate::new();
-    static REJECT_GATE: LogGate = LogGate::new();
+    static AUTH_GATE: LogWindow = LogWindow::default_window();
+    static REJECT_GATE: LogWindow = LogWindow::default_window();
     if is_credentials(status, code, operation) {
-        if let Some(suppressed) = AUTH_GATE.admit() {
+        if let Some(suppressed) = AUTH_GATE.admit_now() {
             tracing::error!(
                 engine = http.engine(),
                 operation,
@@ -114,7 +114,7 @@ pub(super) async fn send(
                 "search engine rejected the credentials, check the engine auth configuration"
             );
         }
-    } else if let Some(suppressed) = REJECT_GATE.admit() {
+    } else if let Some(suppressed) = REJECT_GATE.admit_now() {
         tracing::warn!(
             engine = http.engine(),
             operation,

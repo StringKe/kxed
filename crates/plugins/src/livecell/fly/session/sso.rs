@@ -32,35 +32,6 @@ pub(in crate::livecell::fly) fn publish_sso_surface(
     }
 }
 
-#[cfg(feature = "mesh-iam")]
-pub(in crate::livecell::fly) struct MeshIamRuntime {
-    pub spoke: Option<(crate::mesh::iam::MeshIamSpoke, crate::mesh::MeshClient)>,
-    pub hub: Option<crate::mesh::iam::MeshIamHub>,
-    pub local_slug: String,
-}
-
-#[cfg(feature = "mesh-iam")]
-pub(in crate::livecell::fly) fn resolve_mesh_iam(context: &PluginRun) -> MeshIamRuntime {
-    use crate::mesh::AppCtxMesh as _;
-    let state = context.app_state();
-    let spoke = state
-        .get::<crate::mesh::iam::MeshIamSpoke>()
-        .map(|s| ((*s).clone(), kxed_core::AppCtx::new(state.clone()).mesh()));
-    let hub = state
-        .get::<crate::mesh::iam::MeshIamHub>()
-        .map(|h| (*h).clone());
-    let local_slug = context
-        .config::<kxed_core::crypto::AppConfig>()
-        .ok()
-        .and_then(|cfg| cfg.effective_slug())
-        .unwrap_or_else(|| "kxed".to_owned());
-    MeshIamRuntime {
-        spoke,
-        hub,
-        local_slug,
-    }
-}
-
 pub(in crate::livecell::fly) fn install_sso(
     context: &PluginRun,
     sso: &FlySsoConfig,

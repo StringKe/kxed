@@ -9,9 +9,8 @@ use kxed_utils::net::{
     format_host_port, is_loopback_host, is_non_public_host, is_public_unicast, strip_ipv6_brackets,
 };
 use kxed_utils::text::{
-    after, before, between, ends_with_any, escape_html, escape_html_text, escape_xml,
-    join_non_empty, sanitize_filename, sanitize_filename_ascii, starts_with_any, to_camel_case,
-    to_kebab_case, to_pascal_case, to_snake_case, to_title_case, truncate_chars,
+    escape_html, escape_html_text, escape_xml, sanitize_filename, sanitize_filename_ascii,
+    truncate_chars,
 };
 use proptest::prelude::*;
 use serde_json::json;
@@ -101,27 +100,6 @@ proptest! {
             prop_assert!(matches!(html, Cow::Borrowed(_)));
             prop_assert!(matches!(xml, Cow::Borrowed(_)));
         }
-    }
-
-    #[test]
-    fn text_case_conversions_are_closed_and_idempotent(input in ".*") {
-        let snake = to_snake_case(&input);
-        prop_assert!(snake.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'));
-        prop_assert_eq!(to_snake_case(&snake), snake);
-
-        let kebab = to_kebab_case(&input);
-        prop_assert!(kebab.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'));
-        prop_assert_eq!(to_kebab_case(&kebab), kebab);
-
-        let camel = to_camel_case(&input);
-        prop_assert!(camel.bytes().all(|b| b.is_ascii_alphanumeric()));
-        let camel_twice = to_camel_case(&camel);
-        prop_assert_eq!(to_camel_case(&camel_twice), camel_twice);
-
-        let pascal = to_pascal_case(&input);
-        prop_assert!(pascal.bytes().all(|b| b.is_ascii_alphanumeric()));
-        let pascal_twice = to_pascal_case(&pascal);
-        prop_assert_eq!(to_pascal_case(&pascal_twice), pascal_twice);
     }
 
     #[test]
@@ -237,21 +215,6 @@ fn net_text_codec_and_col_unit_examples() {
     assert_eq!(format_host_port("::1", 8080), "[::1]:8080");
     assert_eq!(format_host_port("[::1]", 8080), "[::1]:8080");
     assert_eq!(format_host_port("example.com", 443), "example.com:443");
-
-    assert_eq!(to_snake_case("HTTPServerConfig"), "http_server_config");
-    assert_eq!(to_kebab_case("userProfileID"), "user-profile-id");
-    assert_eq!(to_camel_case("user_profile_id"), "userProfileId");
-    assert_eq!(to_pascal_case("user-profile-id"), "UserProfileId");
-    assert_eq!(to_title_case("hello_world_api"), "Hello World Api");
-    assert_eq!(join_non_empty(["a", "", "  ", "b", "c"], ", "), "a, b, c");
-    assert_eq!(after("user@example.com", "@"), Some("example.com"));
-    assert_eq!(before("user@example.com", "@"), Some("user"));
-    assert_eq!(between("hello [kxed] world", "[", "]"), Some("kxed"));
-    assert!(starts_with_any(
-        "https://kxed.dev",
-        &["http://", "https://"]
-    ));
-    assert!(ends_with_any("report.tar.gz", &[".zip", ".tar.gz"]));
 
     assert_eq!(
         decode_form_component("hello+world%21").unwrap(),

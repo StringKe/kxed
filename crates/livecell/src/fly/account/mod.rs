@@ -1,7 +1,6 @@
 mod actor;
 mod admin;
 mod admin_ref;
-mod guard;
 mod guard_binding;
 mod lifecycle;
 mod model;
@@ -16,7 +15,6 @@ pub use crate::sdui::{AccountForm, AccountInput, AccountPage};
 pub use actor::FlyActor;
 pub use admin::{AccountAdmin, AccountRecord, MemberRecord, NewAccount, TotpRekey};
 pub use admin_ref::AccountAdminRef;
-pub use guard::{ManagerFacts, ManagerGuard};
 pub use guard_binding::GuardBinding;
 pub use lifecycle::{AccountLifecycleEvent, AccountLifecycleSink};
 pub use model::{
@@ -27,10 +25,7 @@ pub use names::{
     account_id, decode_totp_secret, is_valid_account_name, is_valid_tenant_id,
     MAX_ACCOUNT_NAME_CHARS,
 };
-pub use resources::{
-    MembersResource, Operators, OperatorsError, TenantRole, TenantRoles, TenantsResource,
-    UsersResource,
-};
+pub use resources::{MembersResource, TenantsResource, UsersResource};
 pub use service::{cap_tenants, AccountService};
 pub use shared::SharedAccountService;
 pub use tenancy::{Tenancy, DEFAULT_TENANT, DEFAULT_TENANT_NAME};

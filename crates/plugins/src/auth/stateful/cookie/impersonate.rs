@@ -6,13 +6,14 @@ use crate::auth::{
     AuthError, AuthEvent, AuthPrincipal, AuthSessionInfo, AuthSessions, LoginOptions, RevokeScope,
 };
 use crate::session::Session;
-use kxed_core::access::Decision;
+use kxed_core::auth::{AuthContext, AuthzRequest, EntityUid, PrincipalUid};
 use kxed_core::{AppCtx, AppErr, StatusCode};
+use std::collections::BTreeMap;
 
-const ACTION: &str = "impersonate";
+const ACTION: &str = "Auth::Action::\"Impersonate\"";
 
 impl AuthSessions {
-    /// 经 `Policy<AuthPrincipal>` 对 `"impersonate"` 动作授权后，将当前 Cookie 上的本 guard 登录切换为模拟 `target`，保留真实操作者审计关联；越权、嵌套模拟或模拟自身均返回 403 `auth_impersonation_denied`。
+    /// 经统一 `Authorizer` 对 `Auth::Action::"Impersonate"` 动作授权后，将当前 Cookie 上的本 guard 登录切换为模拟 `target`，保留真实操作者审计关联；越权、嵌套模拟或模拟自身均返回 403 `auth_impersonation_denied`。
     pub async fn impersonate(
         &self,
         ctx: &AppCtx,
@@ -36,11 +37,20 @@ impl AuthSessions {
         {
             return Err(denied());
         }
-        match ctx.inspect_as(&actor, ACTION, &target).await? {
-            Decision::Allow => {}
-            Decision::Deny => return Err(denied()),
-            Decision::NotFound => return Err(AppErr::not_found()),
-            Decision::Unavailable => return Err(AppErr::authorization_unavailable()),
+        let actor_uid = PrincipalUid::new(actor.guard().as_str(), actor.subject())
+            .map_err(|_| denied())?;
+        let target_uid = EntityUid::new(self.guard.as_str(), target.subject.as_str())
+            .map_err(|_| denied())?;
+        let mut auth_ctx = AuthContext::from_identity(&actor);
+        if auth_ctx.tenant.is_none() {
+            auth_ctx.tenant = target.tenant.clone();
+        }
+        let req = AuthzRequest::new(actor_uid, ACTION)
+            .with_resource(target_uid, BTreeMap::new())
+            .with_context(auth_ctx);
+        let decision = ctx.auth().inspect_request(&req).await?;
+        if !decision.is_allowed() {
+            return Err(denied());
         }
         let remaining = current.info.expires_at.saturating_sub(now()?).max(1) as u64;
         let options = LoginOptions {

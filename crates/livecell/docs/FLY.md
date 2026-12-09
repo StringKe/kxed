@@ -319,7 +319,7 @@ App::new()
 | `FlyAdmin`（无调用者上限） | CLI 命令、Seeder、后台任务 | 调 `ctx.fly_accounts()?.admin()?` 获取，不校验操作者角色上限，默认保住已登记的租户管理员 |
 | `FlyAdmin`（代登录者操作） | 业务 HTTP handler 或自定义页面 | 调 `accounts.admin_of(&viewer).await?`（等价于 `actor_of` + `admin_for`，`viewer` 在 HTTP 下取 `RequestViewer`；匿名返回 401 `unauthorized`，跨 guard 或收窄 token 返回 403 `fly_account_denied`；切勿在请求入口使用仅供内部命令/测试的 `FlyActor::trusted_unchecked`） |
 
-在 HTTP handler 中代当前登录者管理成员的写法（登记 `with_roles` 后非法角色返回 422 `fly_invalid_role`，未登记 `with_roles` 返回 500 `fly_roles_not_registered`，清空最后一名管理员返回 409 `fly_last_manager_conflict`，完整示例见 [`examples/fly-tenant/src/invite.rs`](../../../examples/fly-tenant/src/invite.rs)）：
+在 HTTP handler 中代当前登录者管理成员的写法（清空最后一名管理员返回 409 `fly_last_manager_conflict`，完整示例见 [`examples/fly-tenant/src/invite.rs`](../../../examples/fly-tenant/src/invite.rs)）：
 
 <!-- 不编译：片段在 handler 里，viewer 是参数 RequestViewer，user 是要改的目标账户 -->
 ```rust,ignore

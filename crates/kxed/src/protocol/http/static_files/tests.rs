@@ -1,5 +1,5 @@
 use super::spa;
-use crate::runtime::StaticSpa;
+use crate::server::StaticSpa;
 use axum::body::{to_bytes, Body};
 use axum::http::header::{ACCEPT, HOST, LOCATION};
 use axum::http::{HeaderValue, Request, StatusCode};
@@ -168,7 +168,7 @@ async fn spa_accepts_html_matches_exact_media_type_and_rejects_substring_spoofs(
 #[test]
 fn inject_spa_html_replaces_placeholders_falls_back_to_closing_head_and_escapes_script() {
     use super::{inject_spa_html, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER};
-    use kxed_core::PageHead;
+    use kxed_web_site::PageHead;
 
     let head = PageHead::new()
         .title("Doc <Page>")
@@ -203,7 +203,7 @@ fn inject_spa_html_replaces_placeholders_falls_back_to_closing_head_and_escapes_
 async fn spa_head_injector_emits_distinct_etags_per_route_and_revalidates_304() {
     use super::{SpaHeadInjector, SpaInjection, SPA_HEAD_PLACEHOLDER, SPA_STATE_PLACEHOLDER};
     use axum::http::header::{ETAG, IF_NONE_MATCH};
-    use kxed_core::PageHead;
+    use kxed_web_site::PageHead;
 
     let dir = tempfile::tempdir().expect("spa dir");
     std::fs::write(
@@ -280,7 +280,7 @@ async fn fingerprinted_static_assets_emit_immutable_cache_control_only_on_matchi
     use axum::http::header::CACHE_CONTROL;
     let dir = tempfile::tempdir().expect("static dir");
     std::fs::write(dir.path().join("app.css"), "body{margin:0}").unwrap();
-    let mount = crate::runtime::StaticMount {
+    let mount = crate::server::StaticMount {
         route: "/static".to_owned(),
         dir: dir.path().to_path_buf(),
         cache_control: Some(HeaderValue::from_static("public, max-age=3600")),

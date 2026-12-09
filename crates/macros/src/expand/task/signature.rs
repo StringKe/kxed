@@ -1,7 +1,5 @@
 use syn::ext::IdentExt;
-use syn::{
-    GenericArgument, Ident, ImplItem, ImplItemFn, ItemImpl, PathArguments, ReturnType, Type,
-};
+use syn::{GenericArgument, Ident, ImplItem, ImplItemFn, ItemImpl, ReturnType, Type};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -147,17 +145,8 @@ fn result_types(function: &ImplItemFn) -> syn::Result<(Type, Option<Type>, Type)
     let ReturnType::Type(_, ty) = &function.sig.output else {
         return Err(hint());
     };
-    let Type::Path(path) = &**ty else {
-        return Err(hint());
-    };
-    let segment = path.path.segments.last().ok_or_else(hint)?;
-    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-        return Err(hint());
-    };
-    if segment.ident != "Result" {
-        return Err(hint());
-    }
-    let mut types = arguments.args.iter().map(|argument| match argument {
+    let args = crate::support::ty::result_args(ty).ok_or_else(hint)?;
+    let mut types = args.iter().map(|argument| match argument {
         GenericArgument::Type(Type::Path(path)) if path.qself.is_none() && path.path.segments.first().is_some_and(|segment| segment.ident == "Self") => Err(syn::Error::new_spanned(
             path,
             "#[task] takes Output and Error from this signature; write the concrete types, for example `Result<u32, AppErr>`",

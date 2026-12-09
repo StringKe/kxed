@@ -3,6 +3,7 @@ use axum::handler::Handler;
 use axum::http::Method;
 use axum::response::IntoResponse;
 use axum::routing::{MethodFilter, MethodRouter, Route};
+use kxed_core::auth::{ActionSet, RouteAuthDecl};
 use std::convert::Infallible;
 use tower_layer::Layer;
 use tower_service::Service;
@@ -20,6 +21,7 @@ pub struct MethodRoute {
     /// 交给路由表时才套上：写在 `layer` 之后的方法同样被包住。
     layers: Vec<RouteLayer>,
     name: Option<String>,
+    auth_decl: Option<RouteAuthDecl>,
 }
 
 /// [`Router::route`](crate::http::Router::route) 的路由参数，只有 [`MethodRoute`] 实现它；把 axum 的 `MethodRouter` 传进来时，编译报错直接写出改法。
@@ -127,6 +129,7 @@ impl MethodRoute {
             any,
             layers: Vec::new(),
             name: None,
+            auth_decl: None,
         }
     }
 
@@ -158,6 +161,40 @@ impl MethodRoute {
 
     pub(crate) fn route_name(&self) -> Option<&str> {
         self.name.as_deref()
+    }
+
+    /// 绑定强类型动作枚举到该路由的 `RouteAuthDecl`。
+    #[must_use]
+    pub fn action<A: ActionSet>(mut self, action: A) -> Self {
+        self.auth_decl = Some(RouteAuthDecl::action(action));
+        self
+    }
+
+    /// 绑定动作 ID 到该路由的 `RouteAuthDecl`。
+    #[must_use]
+    pub fn action_id(mut self, action_id: impl Into<String>) -> Self {
+        self.auth_decl = Some(RouteAuthDecl::Action(action_id.into()));
+        self
+    }
+
+    /// 显式声明该路由为公开端点并给出代码评审可见的理由。
+    #[must_use]
+    pub fn public(mut self, reason: impl Into<String>) -> Self {
+        self.auth_decl = Some(RouteAuthDecl::Public {
+            reason: reason.into(),
+        });
+        self
+    }
+
+    /// 直接设置路由授权声明。
+    #[must_use]
+    pub fn with_auth_decl(mut self, decl: RouteAuthDecl) -> Self {
+        self.auth_decl = Some(decl);
+        self
+    }
+
+    pub fn auth_decl(&self) -> Option<&RouteAuthDecl> {
+        self.auth_decl.as_ref()
     }
 
     /// 链式追加几种方法共用的 handler，见 [`on`]。

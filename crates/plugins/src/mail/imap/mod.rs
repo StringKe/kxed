@@ -8,7 +8,6 @@ mod config;
 mod error;
 mod fake;
 mod metrics;
-mod plugin;
 #[cfg(test)]
 mod tests;
 mod transport;
@@ -21,7 +20,6 @@ pub use config::{
     MAX_IMAP_FETCH_BATCH_LIMIT, MAX_IMAP_MESSAGE_BYTES_LIMIT,
 };
 pub use fake::ImapFake;
-pub use plugin::{AppCtxImap, ImapCapability, ImapPlugin};
 pub use types::{
     is_uid_validity_changed, ImapFetchBatch, ImapFetchedMessage, ImapIdleCancel, ImapIdleEvent,
     ImapUidCursor, MailboxInfo, MailboxStatus,

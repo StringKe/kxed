@@ -15,12 +15,18 @@ exclude = ["docs/**", "tests/**"]
 
 [features]
 default = []
+cluster-transport = [
+    "dep:blake3",
+    "dep:bytes",
+    "dep:ring",
+    "dep:snow",
+    "dep:tokio",
+]
 fabric = [
+    "cluster-transport",
     "dep:anyhow",
     "dep:arc-swap",
     "dep:async-trait",
-    "dep:blake3",
-    "dep:bytes",
     "dep:chitchat",
     "dep:const-hex",
     "dep:constant_time_eq",
@@ -31,13 +37,10 @@ fabric = [
     "dep:kxed-duration",
     "dep:nix",
     "dep:parking_lot",
-    "dep:ring",
     "dep:serde",
     "dep:serde_json",
-    "dep:snow",
     "dep:socket2",
     "dep:thiserror",
-    "dep:tokio",
     "dep:tokio-util",
     "dep:tracing",
 ]
@@ -50,7 +53,6 @@ procedure = [
     "dep:inventory",
     "dep:kxed-duration",
     "dep:kxed-macros",
-    "dep:kxed-utils",
     "dep:matchit",
     "dep:metrics",
     "dep:serde",
@@ -62,7 +64,7 @@ procedure = [
 # 只给宿主 adapter 用：构造对外与凭据调用方。启用方受 manifest-check 限制。
 procedure-host = ["procedure"]
 # 混合部署与桌面场景经 `RpcRouter` 将远程 procedure 转发到 `rpc.remote`。
-procedure-client = ["procedure", "dep:reqwest", "dep:url"]
+procedure-client = ["procedure", "kxed-core/http-client", "dep:reqwest", "dep:url"]
 task = [
     "dep:blake3",
     "dep:bytes",
@@ -85,8 +87,8 @@ task-sql = ["task", "dep:sea-orm", "dep:kxed-duration", "dep:url", "kxed-core/se
 task-sqlite = ["task-sql", "sea-orm/sqlx-sqlite"]
 task-postgres = ["task-sql", "sea-orm/sqlx-postgres"]
 task-mysql = ["task-sql", "sea-orm/sqlx-mysql"]
-task-redis = ["task", "dep:fred", "dep:serde_json", "dep:kxed-duration", "dep:socket2"]
-task-redis-tls = ["task-redis", "fred/enable-rustls-ring"]
+task-redis = ["task", "kxed-core/redis-script", "dep:fred", "dep:serde_json", "dep:kxed-duration", "dep:socket2"]
+task-redis-tls = ["task-redis", "kxed-core/tls-client-ring", "fred/enable-rustls-ring"]
 event = [
     "fabric",
     "dep:bytes",
@@ -130,7 +132,6 @@ resident = [
 ]
 testing = ["kxed-core/testing"]
 fuzz = []
-loom = []
 
 [dependencies]
 anyhow = { workspace = true, default-features = true, optional = true }
@@ -155,7 +156,7 @@ jiff = { workspace = true, features = ["std", "tzdb-bundle-always"], optional = 
 kxed-core.workspace = true
 kxed-duration = { workspace = true, default-features = true, optional = true }
 kxed-macros = { workspace = true, optional = true }
-kxed-utils = { workspace = true, optional = true }
+kxed-utils.workspace = true
 matchit = { workspace = true, default-features = true, optional = true }
 metrics = { workspace = true, default-features = true, optional = true }
 parking_lot = { workspace = true, default-features = true, optional = true }

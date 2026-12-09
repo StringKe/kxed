@@ -77,7 +77,7 @@ impl<Scope> Router<Scope> {
 
 pub(super) struct FinalizedGroup {
     pub(super) inner: AxumRouter,
-    pub(super) ws: Vec<crate::runtime::WsRoute>,
+    pub(super) ws: Vec<crate::server::WsRoute>,
     pub(super) table: Vec<kxed_core::command::RouteInfo>,
     pub(super) site_policies: SitePolicyScope,
     #[cfg(feature = "openapi")]

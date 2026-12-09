@@ -74,19 +74,7 @@ fn resolve_formats(context: &PluginRun) -> TransferFormats {
     if let Some(formats) = context.app_state().get::<TransferFormats>() {
         return (*formats).clone();
     }
-    #[cfg(feature = "spreadsheet")]
-    {
-        let config = context
-            .app_state()
-            .get::<crate::spreadsheet::SpreadsheetConfig>()
-            .map(|cfg| (*cfg).clone())
-            .unwrap_or_default();
-        crate::spreadsheet::fly_transfer_formats(&config)
-    }
-    #[cfg(not(feature = "spreadsheet"))]
-    {
-        TransferFormats::csv_only()
-    }
+    TransferFormats::csv_only()
 }
 
 pub(super) type TransferSlot = Arc<Mutex<Option<Router>>>;

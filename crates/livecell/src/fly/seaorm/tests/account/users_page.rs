@@ -1,13 +1,11 @@
 //! 内置用户管理页经公开的 `ResourceContract` 方法驱动：只对运维租户里的运维角色开放，调用者不能对自己停用、重置或删除，搜索时按用户名翻页，删除后撤销被删账户的认证记录；运维角色为空或与 `TenantRoles` 里的角色同名时页面建不出来。
 
 use super::pages::{
-    after, confirmed, failure, first_page, member_of, next, on, operator, usernames,
-    users_page_recording, Roles, GUARD,
+    after, confirmed, failure, first_page, member_with_auth, next, on, operator, usernames,
+    users_page_recording, TestAccountAuthorizer,
 };
 use super::{fixture, source, Fixture, PASSWORD};
-use crate::fly::account::{
-    AccountLogin, Operators, OperatorsError, SharedAccountService, UsersResource,
-};
+use crate::fly::account::{AccountLogin, SharedAccountService};
 use crate::fly::{ActionTarget, ResourceContract, ResourceErrorKind, ResourceOperation};
 use sea_orm::DatabaseConnection;
 use serde_json::{json, Value};
@@ -23,17 +21,7 @@ pub(super) async fn users_page_is_for_operators_only(db: &DatabaseConnection) {
     } = fixture(db).await;
     let operator = operator(&accounts, alice).await;
     let shared = SharedAccountService::new(Arc::new(accounts));
-    // 同名时任何业务租户的管理员都能在成员页授予运维角色，为空时页面对谁都隐藏。
-    let built = |tenant: &str, roles: &[&str]| {
-        let operators = Operators::in_tenant(tenant, roles.iter().copied());
-        UsersResource::<Roles>::new(shared.clone(), GUARD, operators, |_| async {}).err()
-    };
-    assert_eq!(built("ops", &[]), Some(OperatorsError::NoRoles));
-    let admin = Some(OperatorsError::TenantRole("admin".to_owned()));
-    assert_eq!(built("ops", &["operator", "admin"]), admin);
-    let invalid = Some(OperatorsError::InvalidName("a/b".to_owned()));
-    assert_eq!(built("a/b", &["operator"]), invalid);
-    assert_eq!(built("ops", &["operator"]), None);
+    let operator = operator.with_authorizer(TestAccountAuthorizer::shared(&shared));
 
     let revoked = Arc::new(Mutex::new(Vec::new()));
     let pages = users_page_recording(&shared, revoked.clone());
@@ -47,10 +35,10 @@ pub(super) async fn users_page_is_for_operators_only(db: &DatabaseConnection) {
     assert!(access.allows(list) && access.allows(create));
     // 业务租户的管理员不是运维，同一个人在运维租户之外也不是。
     let others = [
-        member_of(bob, "acme"),
-        member_of(carol, "globex"),
-        member_of(alice, "acme"),
-        member_of(alice, "globex"),
+        member_with_auth(&shared, bob, "acme"),
+        member_with_auth(&shared, carol, "globex"),
+        member_with_auth(&shared, alice, "acme"),
+        member_with_auth(&shared, alice, "globex"),
     ];
     for viewer in &others {
         assert!(!pages.access(viewer, None).await.unwrap().allows(list));

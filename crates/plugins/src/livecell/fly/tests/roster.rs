@@ -226,7 +226,6 @@ impl AccountAdmin for Roster {
         _: i64,
         _: &str,
         _: &str,
-        _: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
         Err(UNSUPPORTED)
     }
@@ -234,7 +233,6 @@ impl AccountAdmin for Roster {
         &self,
         _: i64,
         _: &str,
-        _: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
         Err(UNSUPPORTED)
     }

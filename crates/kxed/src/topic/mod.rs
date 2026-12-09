@@ -10,6 +10,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock};
 
 pub(crate) mod bus;
+mod contract;
+pub(crate) mod dispatch;
 mod events;
 mod filtered;
 mod members;
@@ -17,6 +19,16 @@ mod pattern;
 mod state;
 mod subscription;
 
+pub(crate) use contract::broadcast_named;
+#[cfg(test)]
+pub(crate) use dispatch::{
+    broadcast_with_runtime, websocket_event_frame, UTF8_PROBE_CODEC, UTF8_PROBE_VALIDATIONS,
+};
+pub(crate) use dispatch::{
+    bounded_websocket_text, broadcast_except_with_runtime, event_frame, event_json_bytes,
+    event_json_category, event_json_reject, event_websocket_text, fanout_local,
+    push_with_runtime, validated_websocket_text,
+};
 pub use events::{TopicEvents, TOPIC_LAGGED};
 pub(crate) use filtered::{send_filtered, FilteredSend};
 pub(crate) use pattern::{path_of, route_of};

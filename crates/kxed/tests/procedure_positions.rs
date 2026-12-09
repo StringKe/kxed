@@ -1,27 +1,48 @@
 //! procedure 的 dispatch、task 与 resident 位置：执行进程按发起人重跑授权，任务只回给发起人，resident key 按租户隔离。
 #![cfg(feature = "testing")]
 
-use kxed::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry, SharedGuardAccess};
+use kxed::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
 use kxed::http::RequestContext;
 use kxed::identity::{GuardName, Identity};
 use kxed::prelude::*;
-use kxed::testing::{TestApp, UNTESTED_DEADLINE};
+use kxed::testing::TestApp;
 use kxed_runtime::procedure::{find, Caller, WireOutput};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 static REVOKED: AtomicBool = AtomicBool::new(false);
 
-struct Roles;
+struct PositionsAuthorizer;
 
-impl GuardAccess for Roles {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let granted = identity.subject() != "eve" && !REVOKED.load(Ordering::SeqCst);
-        let permissions: &[&str] = match granted {
-            true => &["order.import", "report.render"],
-            false => &[],
-        };
-        Ok(Grants::new([] as [&str; 0], permissions.iter().copied()).unwrap())
+impl Authorizer for PositionsAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let allowed = request.principal.id() != "eve"
+                && !REVOKED.load(Ordering::SeqCst)
+                && matches!(request.action.as_str(), "order.import" | "report.render");
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["positions".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -91,15 +112,14 @@ async fn visit(_ctx: &AppCtx, counter: &mut Counter, _input: Visit) -> Result<u6
 }
 
 async fn start() -> TestApp {
-    let mut access = GuardAccessRegistry::new();
-    assert!(access.register(guard(), SharedGuardAccess::new(Roles), UNTESTED_DEADLINE));
+    let authorizer: Arc<dyn Authorizer> = Arc::new(PositionsAuthorizer);
     let key = serde_json::json!(
         "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
     );
     let loader = kxed::testing::config()
         .with_override("app.key", key)
         .unwrap();
-    TestApp::start(App::new().config(loader).provide(access))
+    TestApp::start(App::new().config(loader).provide(authorizer))
         .await
         .unwrap()
 }

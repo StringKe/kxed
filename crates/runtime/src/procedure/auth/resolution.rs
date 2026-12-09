@@ -1,5 +1,5 @@
 use super::Credential;
-use kxed_core::access::Initiator;
+use kxed_core::auth::Initiator;
 use kxed_core::{AppErr, Identity};
 use std::future::Future;
 use std::pin::Pin;

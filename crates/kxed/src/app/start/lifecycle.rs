@@ -1,8 +1,7 @@
-use super::super::builder::CronRegistration;
 use super::super::App;
 use super::{BoxError, Startup};
 use crate::assembly::TransportState;
-use crate::runtime::{Runtime, RuntimeOwner};
+use crate::server::{Runtime, RuntimeOwner};
 use crate::Result;
 use kxed_runtime::task::TaskService;
 use std::future::Future;
@@ -50,30 +49,13 @@ pub(super) async fn abandon_with(owner: RuntimeOwner, error: BoxError) -> BoxErr
 /// 排程依赖已激活的 TaskService，在全部 plugin ready 后执行；未声明 `App::cron` 时同样执行对账以收敛本代次的计划集合。
 pub(super) async fn schedule_crons(
     service: Option<Arc<TaskService>>,
-    crons: Vec<CronRegistration>,
-    declared: &[(&'static str, &'static str)],
+    crons: kxed_runtime::task::CronDeclarations,
     generation: u64,
 ) -> Result<()> {
-    let Some(service) = service else {
-        if crons.is_empty() {
-            return Ok(());
-        }
-        return Err("App::cron requires the TaskService".into());
-    };
-    if !crons.is_empty() {
-        tracing::info!(
-            generation,
-            "declaring App::cron schedules; a process of a lower generation neither rewrites nor cancels them"
-        );
-    }
-    for schedule in crons {
-        schedule(service.clone(), generation).await?;
-    }
-    // 对账仅清理未再声明的计划，存储暂不可用时转入后台重试而不阻塞启动。
-    service
-        .reconcile_app_crons(declared.to_vec(), generation)
-        .await;
-    Ok(())
+    crons
+        .apply_to(service, generation)
+        .await
+        .map_err(Into::into)
 }
 
 pub(super) fn running_parts(owner: &RuntimeOwner) -> Result<(Arc<Runtime>, Arc<TransportState>)> {

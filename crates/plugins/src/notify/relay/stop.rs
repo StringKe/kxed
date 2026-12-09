@@ -1,7 +1,7 @@
 //! plugin 托管的 relay 循环与平滑停止：停机时给进行中的一轮一段宽限，随后交还它仍持有的行。
 
 use super::NotifyRelay;
-use crate::notify::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::notify::store::outbox;
 use crate::notify::store::sql::now_ms;
 use crate::seaorm::sea_orm::DatabaseConnection;
@@ -32,7 +32,7 @@ impl NotifyRelay {
         state: AppState,
         stop: PluginStopToken,
     ) -> PluginResult {
-        static FAILED: LogGate = LogGate::new();
+        static FAILED: LogWindow = LogWindow::default_window();
         let mut failures = 0_u32;
         while !stop.is_cancelled() {
             let token = self.next_token();
@@ -55,7 +55,7 @@ impl NotifyRelay {
                 }
                 Some(Err(error)) => {
                     failures = failures.saturating_add(1);
-                    if let Some(suppressed) = FAILED.admit() {
+                    if let Some(suppressed) = FAILED.admit_now() {
                         tracing::warn!(error = %error, suppressed, "notify relay round failed");
                     }
                     false
@@ -140,8 +140,8 @@ async fn surrender_by(
         },
         () = deadline => "release deadline elapsed".to_owned(),
     };
-    static GATE: LogGate = LogGate::new();
-    if let Some(suppressed) = GATE.admit() {
+    static GATE: LogWindow = LogWindow::default_window();
+    if let Some(suppressed) = GATE.admit_now() {
         tracing::warn!(error = %error, suppressed, "notify relay could not release its leases");
     }
 }

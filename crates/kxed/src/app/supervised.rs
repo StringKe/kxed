@@ -2,7 +2,7 @@ use super::sd_notify::SdNotifier;
 use super::start::{aborted_startup, spawn_startup, Startup};
 use super::{App, Running};
 use crate::logging::LogGuard;
-use crate::runtime::{ShutdownSignal, ShutdownSignals};
+use crate::server::{ShutdownSignal, ShutdownSignals};
 use crate::Result;
 use std::future::Future;
 use std::ops::Deref;

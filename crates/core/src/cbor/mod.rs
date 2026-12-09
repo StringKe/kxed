@@ -41,43 +41,15 @@ pub fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
     de::decode(bytes).or_else(|| reference_decode(bytes))
 }
 
-/// 限长写入器：超过上限立即失败，用来区分「超限」与「类型无法编码」。
-struct Limited {
-    bytes: Vec<u8>,
-    limit: usize,
-    exceeded: bool,
-}
-
-impl std::io::Write for Limited {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if bytes.len() > self.limit.saturating_sub(self.bytes.len()) {
-            self.exceeded = true;
-            return Err(std::io::Error::other(
-                "encoded value exceeds its wire limit",
-            ));
-        }
-        self.bytes.extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 fn reference_encode<T: Serialize + ?Sized>(
     value: &T,
     bytes: Vec<u8>,
     limit: usize,
 ) -> Result<Vec<u8>, EncodeFailure> {
-    let mut output = Limited {
-        bytes,
-        limit,
-        exceeded: false,
-    };
+    let mut output = kxed_utils::codec::BoundedBuffer::reusing(bytes, limit);
     match ciborium::ser::into_writer(value, &mut output) {
-        Ok(()) => Ok(output.bytes),
-        Err(_) if output.exceeded => Err(EncodeFailure::TooLarge),
+        Ok(()) => Ok(output.into_vec()),
+        Err(_) if output.exceeded() => Err(EncodeFailure::TooLarge),
         Err(error) => Err(EncodeFailure::Invalid(error.to_string())),
     }
 }

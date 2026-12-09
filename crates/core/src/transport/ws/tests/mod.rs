@@ -97,7 +97,7 @@ async fn require_identity_on_a_socket_answers_like_the_http_context() {
 
 #[tokio::test]
 async fn checks_on_a_socket_see_a_session_revoked_after_the_upgrade() {
-    use crate::access::IdentityRevalidation;
+    use crate::auth::IdentityRevalidation;
     let valid = Arc::new(std::sync::Mutex::new(Some(true)));
     let state = AppState::default();
     let answer = valid.clone();
@@ -120,16 +120,8 @@ async fn checks_on_a_socket_see_a_session_revoked_after_the_upgrade() {
         Some(crate::IdentitySet::single(Arc::new(session))),
     );
     assert_eq!(socket.require_identity().await.unwrap().subject(), "alice");
-    assert_eq!(
-        socket.grants().await.unwrap(),
-        crate::access::Grants::default()
-    );
 
     *valid.lock().unwrap() = Some(false);
-    assert_eq!(
-        socket.require_role("admin").await.unwrap_err(),
-        AppErr::unauthorized()
-    );
     assert_eq!(
         socket.require_identity().await.unwrap_err(),
         AppErr::unauthorized()
@@ -137,17 +129,13 @@ async fn checks_on_a_socket_see_a_session_revoked_after_the_upgrade() {
     let helper = socket.app().require_identity().await.unwrap_err();
     assert_eq!(helper, AppErr::unauthorized());
     *valid.lock().unwrap() = None;
-    let unavailable = socket.require_permission("report.view").await.unwrap_err();
+    let unavailable = socket.require_identity().await.unwrap_err();
     assert_eq!(unavailable, AppErr::authentication_unavailable());
 
     let expired = Identity::new(guard, "bob", "bearer")
         .unwrap()
         .with_expires_at(std::time::SystemTime::UNIX_EPOCH);
     let socket = upgraded_in(state, Some(crate::IdentitySet::single(Arc::new(expired))));
-    assert_eq!(
-        socket.require_role("admin").await.unwrap_err(),
-        AppErr::unauthorized()
-    );
     let error = socket.app().require_identity().await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
 }

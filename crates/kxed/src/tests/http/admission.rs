@@ -217,7 +217,7 @@ async fn serve_operations(runtime: &Arc<Runtime>) -> SocketAddr {
         .route("/stat", axum::routing::get(|| async { "stat" }))
         .route("/inspect/requests", axum::routing::get(|| async { "[]" }))
         .route("/readyz", axum::routing::get(|| async { "ready" }));
-    serve_http_as(runtime, router, crate::runtime::HttpListener::Operations).await
+    serve_http_as(runtime, router, crate::server::HttpListener::Operations).await
 }
 
 /// 运维端口上探针以外的路径与 `/metrics` 共用 scrape 通道：运维快照占满它时再来的请求被拒，留给探针的名额仍在，`/readyz` 照常回答。

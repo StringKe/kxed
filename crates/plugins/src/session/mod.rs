@@ -10,6 +10,9 @@ mod flash;
 mod handle;
 mod key;
 mod layer;
+#[cfg(feature = "session-lease")]
+#[cfg_attr(docsrs, doc(cfg(feature = "session-lease")))]
+pub mod lease;
 mod lock;
 mod metrics;
 pub(crate) mod overrides;
@@ -38,6 +41,12 @@ pub use layer::class::{
     PERSIST_UNTIL_KEY,
 };
 pub use layer::rotation::cycle_id_keep_old;
+#[cfg(feature = "session-lease")]
+#[cfg_attr(docsrs, doc(cfg(feature = "session-lease")))]
+pub use lease::{
+    AppCtxDeviceLease, DeviceLease, DeviceLeaseCapability, DeviceLeaseError, DeviceLeasePlugin,
+    Lease,
+};
 pub use lock::{session_block, SessionBlock, SessionBlockService};
 pub use metrics::{SessionBackendOperation, SessionMetrics};
 pub use plugin::{SessionCapability, SessionPlugin};

@@ -1,5 +1,5 @@
 use crate::plugin::{PluginResult, PluginStopToken};
-use crate::runtime::Runtime;
+use crate::server::Runtime;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -34,7 +34,7 @@ pub(super) fn transport_tasks_healthy(runtime: &Runtime) -> bool {
 mod tests {
     use super::*;
     use crate::plugin::PluginStopSignal;
-    use crate::runtime::{boot_runtime, RuntimeTask};
+    use crate::server::{boot_runtime, RuntimeTask};
     use kxed_runtime::fabric::FabricSettings as InternalFabricConfig;
 
     async fn runtime_with_finished_task() -> Arc<Runtime> {

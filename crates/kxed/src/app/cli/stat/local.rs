@@ -1,6 +1,6 @@
 use super::super::builtin::BuiltinOutcome;
 use crate::app::App;
-use crate::runtime::RuntimeConfig;
+use crate::server::RuntimeConfig;
 use crate::{AppCtx, AppErr};
 use axum::http::StatusCode;
 use kxed_core::command::{Cell, Output, Record};

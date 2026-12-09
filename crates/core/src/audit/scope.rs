@@ -13,15 +13,24 @@ enum ActorScope {
     Request(RequestContext),
 }
 
-/// 当前异步调用链的操作者。请求内取 primary guard 的身份，没有登录用户或不在任何作用域时为 `system`。
+/// 当前异步调用链的操作者。请求内优先取强类型 `PrincipalUid` 与 `AuthContext` 构造双主体操作者，
+/// 未设置时回退到 `Identity`，没有登录用户或不在任何作用域时为 `system`。
 /// `tokio::spawn` 出去的任务不继承作用域，需要先用 `within_current_actor` 包装。
 pub fn current_actor() -> Actor {
     ACTOR
         .try_with(|scope| match scope {
             ActorScope::Fixed(actor) => actor.clone(),
-            ActorScope::Request(context) => context
-                .identity()
-                .map_or_else(Actor::system, |identity| Actor::from_identity(&identity)),
+            ActorScope::Request(context) => {
+                if let Some(principal) = context.principal() {
+                    let auth_ctx = context.auth_context();
+                    if let Ok(actor) = Actor::from_principal_with_context(&principal, &auth_ctx) {
+                        return actor;
+                    }
+                }
+                context
+                    .identity()
+                    .map_or_else(Actor::system, |identity| Actor::from_identity(&identity))
+            }
         })
         .unwrap_or_else(|_| Actor::system())
 }

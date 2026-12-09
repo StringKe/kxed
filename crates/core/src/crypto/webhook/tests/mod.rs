@@ -55,16 +55,10 @@ fn header(headers: &HeaderMap, name: &str) -> String {
 #[test]
 fn kxed_signature_is_hmac_sha256_over_timestamp_dot_body_in_two_headers() {
     let headers = kxed("shared secret").sign_at(BODY, AT, ID);
-    let expected = Hmac::<Sha256>::new_from_slice(b"shared secret")
-        .unwrap()
-        .chain_update(format!("{AT}.").as_bytes())
-        .chain_update(BODY)
-        .finalize()
-        .into_bytes();
-    assert_eq!(
-        header(&headers, "kxed-signature"),
-        format!("sha256={}", const_hex::encode(expected))
-    );
+    let mut signed = format!("{AT}.").into_bytes();
+    signed.extend_from_slice(BODY);
+    let expected = kxed_utils::crypto::hmac_sha256_hex(b"shared secret", &signed);
+    assert_eq!(header(&headers, "kxed-signature"), format!("sha256={expected}"));
     assert_eq!(header(&headers, "kxed-timestamp"), AT.to_string());
     assert_eq!(headers.len(), 2);
 }

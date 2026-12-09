@@ -680,8 +680,8 @@ current="$(KXED_CREDENTIALS_KEY="$OLD_KEY" ./app --env production credentials sh
 | `notify.dead_letter_retention` | `KXED__NOTIFY__DEAD_LETTER_RETENTION` | `7d`，范围 `1m..=365d`；通知死信保留时长 |
 | `features.refresh_interval` | `KXED__FEATURES__REFRESH_INTERVAL` | `5s`，范围 `10ms..=10m`；各进程后台刷新数据库功能开关表 `kxed_features` 的周期 |
 | `settings.refresh_interval` | `KXED__SETTINGS__REFRESH_INTERVAL` | `5s`，范围 `10ms..=10m`；各进程后台刷新动态业务设置表 `kxed_settings` 的周期 |
-| `ip.database` | `KXED__IP__DATABASE` | 必填（开启 `ip` feature 时）；本地离线 GeoIP MMDB 数据库文件路径 |
-| `ip.update.url` | `KXED__IP__UPDATE__URL` | 空串（不自动更新，按 secret 脱敏）；开启 `ip-update` 并注册 `HttpClientPlugin` 时定时拉取新库的下载地址 |
+| `ip.database` | `KXED__IP__DATABASE` | 必填（开启 `client-meta-ip` feature 时）；本地离线 GeoIP MMDB 数据库文件路径 |
+| `ip.update.url` | `KXED__IP__UPDATE__URL` | 空串（不自动更新，按 secret 脱敏）；开启 `client-meta-update` 并注册 `HttpClientPlugin` 时定时拉取新库的下载地址 |
 | `ip.update.interval` | `KXED__IP__UPDATE__INTERVAL` | `24h`，范围 `10ms..=365d`；自动下载更新 IP 库的间隔 |
 | `reliable_push.backend` | `KXED__RELIABLE_PUSH__BACKEND` | `memory`（单机内存）、`database`（别名 `sql`，需 `reliable-push-sql` feature 与 `SeaOrmPlugin`）或 `redis`（别名 `valkey`，需 `reliable-push-redis` feature 与 `RedisPlugin`） |
 | `reliable_push.retention` | `KXED__RELIABLE_PUSH__RETENTION` | `1024`，范围 `1..=100000`；每个订阅主题缓存的最近事件条数，供客户端断线重连按序号补发 |

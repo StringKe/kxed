@@ -31,7 +31,6 @@ mod tests {
     use super::{invite_member, InviteMember};
     use crate::acting::acting;
     use crate::db;
-    use crate::roles::Roles;
     use kxed::plugins::livecell::fly::account::NewAccount;
     use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts};
     use kxed::plugins::seaorm::SeaOrmPlugin;
@@ -75,7 +74,7 @@ mod tests {
             .config_override("database.url", url.as_str())
             .config_override("fly.accounts.totp_key", TOTP_KEY)
             .plugin(SeaOrmPlugin::new().migrate::<db::Migrator>(db::lock()))
-            .plugin(plugin.with_roles::<Roles>());
+            .plugin(plugin);
         let runtime = kxed::tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .build()

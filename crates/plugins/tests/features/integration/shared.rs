@@ -2,7 +2,7 @@
 //! `KXED_TEST_FEATURES_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建覆盖表。
 
 use crate::support::{audited, command_process, serving, until_async};
-use kxed_plugins::features::AppCtxFeatures;
+use kxed_plugins::settings::AppCtxFeatures;
 use kxed_plugins::seaorm::sea_orm::DatabaseConnection;
 use kxed_plugins::seaorm::SeaOrmMigrations;
 

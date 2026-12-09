@@ -24,7 +24,7 @@ pub(crate) const HEADER_UPLOAD_METADATA: HeaderName = HeaderName::from_static("u
 pub(crate) const HEADER_UPLOAD_CHECKSUM: HeaderName = HeaderName::from_static("upload-checksum");
 pub(crate) const HEADER_UPLOAD_EXPIRES: HeaderName = HeaderName::from_static("upload-expires");
 
-pub(crate) use crate::time::now_unix_ms_u64 as now_unix_ms;
+pub(crate) use kxed_utils::time::now_unix_ms_u64 as now_unix_ms;
 
 /// 生成 128-bit 加密随机 upload_id（32 位小写十六进制），天然无路径分隔符。
 pub(crate) fn generate_upload_id() -> Result<String, TusError> {

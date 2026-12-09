@@ -5,7 +5,7 @@ use axum::http::header::{CONTENT_SECURITY_POLICY, HOST};
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::{get, post};
 use axum::Router;
-use kxed_core::{SiteCsrfPolicy, SitePolicy};
+use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
 use std::sync::Arc;
 use tower::ServiceExt;
 

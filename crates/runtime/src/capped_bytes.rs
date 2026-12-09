@@ -1,32 +1,18 @@
-//! 带定长字节上限的 postcard 序列化缓冲，超出 `limit` 时立即报错终止，不预先分配完整缓冲。
+//! 带定长字节上限的 postcard 序列化缓冲，底层复用 `kxed_utils::codec::BoundedBuffer`。
 
-use bytes::{Bytes, BytesMut};
+use bytes::Bytes;
+use kxed_utils::codec::BoundedBuffer;
 use postcard::ser_flavors::Flavor;
 
-pub(crate) struct CappedBytes {
-    bytes: BytesMut,
-    limit: usize,
-}
+pub struct CappedBytes(BoundedBuffer);
 
 impl CappedBytes {
-    pub(crate) fn new(limit: usize) -> Self {
-        Self {
-            bytes: BytesMut::with_capacity(limit.min(256)),
-            limit,
-        }
+    pub fn new(limit: usize) -> Self {
+        Self(BoundedBuffer::new(limit))
     }
 
-    fn ensure(&self, additional: usize) -> postcard::Result<()> {
-        if self
-            .bytes
-            .len()
-            .checked_add(additional)
-            .is_some_and(|length| length <= self.limit)
-        {
-            Ok(())
-        } else {
-            Err(postcard::Error::SerializeBufferFull)
-        }
+    pub fn with_prefix(prefix: &[u8], limit: usize) -> Option<Self> {
+        BoundedBuffer::with_prefix(prefix, limit).map(Self)
     }
 }
 
@@ -34,18 +20,20 @@ impl Flavor for CappedBytes {
     type Output = Bytes;
 
     fn try_push(&mut self, data: u8) -> postcard::Result<()> {
-        self.ensure(1)?;
-        self.bytes.extend_from_slice(&[data]);
-        Ok(())
+        self.0
+            .push(data)
+            .then_some(())
+            .ok_or(postcard::Error::SerializeBufferFull)
     }
 
     fn try_extend(&mut self, data: &[u8]) -> postcard::Result<()> {
-        self.ensure(data.len())?;
-        self.bytes.extend_from_slice(data);
-        Ok(())
+        self.0
+            .append(data)
+            .then_some(())
+            .ok_or(postcard::Error::SerializeBufferFull)
     }
 
     fn finalize(self) -> postcard::Result<Self::Output> {
-        Ok(self.bytes.freeze())
+        Ok(Bytes::from(self.0.into_vec()))
     }
 }

@@ -3,7 +3,7 @@
 use super::shutdown::{read_until, serve_http_as};
 use super::*;
 use crate::protocol::support::{Capture, CapturedEvent};
-use crate::runtime::HttpListener;
+use crate::server::HttpListener;
 
 const SLOW_MESSAGE: &str = "HTTP request exceeded server.http.slow_request_threshold";
 const THRESHOLD: Duration = Duration::from_millis(100);

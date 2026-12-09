@@ -6,7 +6,7 @@ use kxed_core::command::{
 };
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugins::vite::{plugin_rev, plugin_source, PLUGIN_REV, PLUGIN_SOURCE};
+use kxed_plugins::rpc::codegen::vite::{plugin_rev, plugin_source, PLUGIN_REV, PLUGIN_SOURCE};
 use std::path::PathBuf;
 
 fn golden_path() -> PathBuf {

@@ -1,14 +1,14 @@
-//! 应用级敏感字段加密（AES-256-GCM + HKDF-SHA256 独立子密钥）与脱敏原语。
+//! 应用级敏感字段加密（AES-256-GCM + HKDF-SHA256 独立子密钥）与脱敏原语，底层复用 `kxed-utils::crypto`。
 
 use super::cipher::{CryptoError, MAX_CIPHERTEXT_BYTES};
 use super::key::AppKey;
-use aes_gcm::aead::{Aead, KeyInit, Payload};
-use aes_gcm::Aes256Gcm;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use hmac::{Hmac, Mac};
+use kxed_utils::crypto::{
+    aes256_gcm_decrypt, aes256_gcm_encrypt, fill_random_bytes, hkdf_sha256, AES256_KEY_BYTES,
+    AES_GCM_NONCE_BYTES,
+};
 use secrecy::zeroize::Zeroizing;
-use sha2::Sha256;
 
 /// 应用级字段密文的版本前缀，便于识别密文版本与防误把明文当作密文解密。
 pub const SECRET_CIPHERTEXT_PREFIX: &str = "kxed:v1:";
@@ -17,11 +17,8 @@ const SUBKEY_PURPOSE: &str = "kxed secret field v1";
 const HKDF_SALT: &[u8] = b"kxed:secret-field:hkdf:v1";
 const HKDF_INFO: &[u8] = b"kxed:secret-field:aes-256-gcm:v1";
 const AAD_DOMAIN: &[u8] = b"kxed:v1:aad:";
-const NONCE_BYTES: usize = 12;
 const TAG_BYTES: usize = 16;
-const MIN_RAW_BYTES: usize = NONCE_BYTES + TAG_BYTES;
-
-type HmacSha256 = Hmac<Sha256>;
+const MIN_RAW_BYTES: usize = AES_GCM_NONCE_BYTES + TAG_BYTES;
 
 /// 使用 `AppKey` 经 HKDF-SHA256 派生的独立子密钥与随机 96-bit nonce 加密敏感字段，输出 `kxed:v1:<base64url>`。
 pub fn encrypt_secret(key: &AppKey, plaintext: &str) -> Result<String, CryptoError> {
@@ -43,20 +40,13 @@ pub fn encrypt_secret_with_aad(
     if SECRET_CIPHERTEXT_PREFIX.len() + encoded_len > MAX_CIPHERTEXT_BYTES {
         return Err(CryptoError::Encode("plaintext is too long".to_owned()));
     }
-    let mut nonce = [0u8; NONCE_BYTES];
-    getrandom::fill(&mut nonce).map_err(|_| CryptoError::Random)?;
-    let cipher = derive_field_cipher(key);
+    let mut nonce = [0u8; AES_GCM_NONCE_BYTES];
+    fill_random_bytes(&mut nonce).map_err(|_| CryptoError::Random)?;
+    let field_key = derive_field_key(key);
     let bound_aad = build_aad(aad);
-    let sealed = cipher
-        .encrypt(
-            &nonce.into(),
-            Payload {
-                msg: plaintext.as_bytes(),
-                aad: &bound_aad,
-            },
-        )
+    let sealed = aes256_gcm_encrypt(field_key.as_ref(), &nonce, plaintext.as_bytes(), &bound_aad)
         .map_err(|_| CryptoError::Encode("plaintext is too long".to_owned()))?;
-    let mut raw = Vec::with_capacity(NONCE_BYTES + sealed.len());
+    let mut raw = Vec::with_capacity(AES_GCM_NONCE_BYTES + sealed.len());
     raw.extend_from_slice(&nonce);
     raw.extend_from_slice(&sealed);
     let mut out = String::with_capacity(SECRET_CIPHERTEXT_PREFIX.len() + encoded_len);
@@ -100,7 +90,7 @@ pub(super) fn decrypt_secret_with_keys<'a>(
     Err(CryptoError::Invalid)
 }
 
-fn parse_ciphertext(ciphertext: &str) -> Result<([u8; NONCE_BYTES], Vec<u8>), CryptoError> {
+fn parse_ciphertext(ciphertext: &str) -> Result<([u8; AES_GCM_NONCE_BYTES], Vec<u8>), CryptoError> {
     if ciphertext.len() > MAX_CIPHERTEXT_BYTES {
         return Err(CryptoError::Malformed);
     }
@@ -113,50 +103,32 @@ fn parse_ciphertext(ciphertext: &str) -> Result<([u8; NONCE_BYTES], Vec<u8>), Cr
     if raw.len() < MIN_RAW_BYTES {
         return Err(CryptoError::Malformed);
     }
-    let mut nonce = [0u8; NONCE_BYTES];
-    nonce.copy_from_slice(&raw[..NONCE_BYTES]);
-    Ok((nonce, raw[NONCE_BYTES..].to_vec()))
+    let mut nonce = [0u8; AES_GCM_NONCE_BYTES];
+    nonce.copy_from_slice(&raw[..AES_GCM_NONCE_BYTES]);
+    Ok((nonce, raw[AES_GCM_NONCE_BYTES..].to_vec()))
 }
 
 fn open_with_key(
     key: &AppKey,
-    nonce: &[u8; NONCE_BYTES],
+    nonce: &[u8; AES_GCM_NONCE_BYTES],
     body: &[u8],
     aad: &[u8],
 ) -> Result<String, CryptoError> {
-    let cipher = derive_field_cipher(key);
+    let field_key = derive_field_key(key);
     let bound_aad = build_aad(aad);
     let plaintext = Zeroizing::new(
-        cipher
-            .decrypt(
-                nonce.into(),
-                Payload {
-                    msg: body,
-                    aad: &bound_aad,
-                },
-            )
+        aes256_gcm_decrypt(field_key.as_ref(), nonce, body, &bound_aad)
             .map_err(|_| CryptoError::Invalid)?,
     );
     String::from_utf8(plaintext.to_vec()).map_err(|error| CryptoError::Decode(error.to_string()))
 }
 
 /// 按 RFC 5869 HKDF-SHA256 从 `AppKey` 独立子密钥根派生 32 字节 AES-256-GCM 密钥，中间态自动清零。
-fn derive_field_cipher(key: &AppKey) -> Aes256Gcm {
+fn derive_field_key(key: &AppKey) -> Zeroizing<Vec<u8>> {
     let mut ikm = Zeroizing::new([0u8; 32]);
     key.derive(SUBKEY_PURPOSE, ikm.as_mut());
-
-    let mut extract = <HmacSha256 as hmac::KeyInit>::new_from_slice(HKDF_SALT)
-        .expect("HMAC-SHA256 accepts salt of any length");
-    extract.update(ikm.as_ref());
-    let prk = Zeroizing::new(<[u8; 32]>::from(extract.finalize().into_bytes()));
-
-    let mut expand = <HmacSha256 as hmac::KeyInit>::new_from_slice(prk.as_ref())
-        .expect("HMAC-SHA256 accepts 32-byte PRK");
-    expand.update(HKDF_INFO);
-    expand.update(&[1u8]);
-    let okm = Zeroizing::new(<[u8; 32]>::from(expand.finalize().into_bytes()));
-
-    Aes256Gcm::new(&(*okm).into())
+    hkdf_sha256(ikm.as_ref(), Some(HKDF_SALT), HKDF_INFO, AES256_KEY_BYTES)
+        .expect("32-byte HKDF-SHA256 output is always valid")
 }
 
 fn build_aad(aad: &[u8]) -> Vec<u8> {

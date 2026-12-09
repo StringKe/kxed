@@ -1,10 +1,9 @@
-//! `with_panels` 回调经 `FlyPanels::queue_admin()` 拿到 facade 发布的 `Arc<dyn QueueAdmin>`，在回调里注册的队列页与死信页对运维渲染出来。
-//! 页面与 procedure 用 `with_operators` 登记的同一份运维范围，成员角色读账户表。
+//! `with_panels` 回调经 `FlyPanels::queue_admin()` 拿到 facade 发布的 `Arc<dyn QueueAdmin>`，在回调里注册的队列页与死信页经统一 `Authorizer` 对运维渲染出来。
 
-use kxed::plugins::livecell::fly::account::{NewAccount, Operators, TenantRole, TenantRoles};
+use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::ops::{DeadLettersResource, QueuesResource};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
-use kxed::plugins::livecell::fly::{Panel, PanelAccess, ResourceError};
+use kxed::plugins::livecell::fly::{Panel, PanelAccess};
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, Viewer};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
 use kxed::plugins::seaorm::{async_trait, MigrationLock, SeaOrmPlugin};
@@ -12,12 +11,6 @@ use kxed::App;
 use kxed_core::AppCtxAccess;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
-
-struct Roles;
-
-impl TenantRoles for Roles {
-    const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin"), TenantRole::new("member")];
-}
 
 struct Accounts;
 
@@ -37,41 +30,45 @@ impl PanelAccess for Open {
     }
 }
 
-async fn role_of(viewer: Viewer) -> Result<Option<String>, ResourceError> {
-    Ok((viewer.subject() == Some("1")).then(|| "operator".to_owned()))
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_queue_admin_reaches_the_panels_callback_and_its_pages_render() {
+    let policy_dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        policy_dir.path().join("ops.cedar"),
+        r#"@id("allow-ops-tenant")
+permit(principal, action, resource)
+when { context has tenant && context.tenant == "ops" };
+"#,
+    )
+    .unwrap();
+
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
     let registered = runtime.clone();
     let reached = Arc::new(Mutex::new(false));
     let seen = reached.clone();
-    let operators = Operators::in_tenant("ops", ["operator"]);
     let plugin = FlyAccountPlugin::seaorm("/account", "/ops")
         .unwrap()
-        .with_roles::<Roles>()
-        .with_operators(operators.clone())
         .with_panels(move |ready| {
             let admin = ready
                 .queue_admin()
                 .ok_or("the facade publishes the queue admin")?;
             *seen.lock().unwrap() = true;
-            let operators = Operators::in_tenant("ops", ["operator"]);
             Panel::new("ops", "/ops", Arc::new(Open))
-                .resource(QueuesResource::new(
-                    admin.clone(),
-                    operators.clone(),
-                    role_of,
-                )?)
-                .resource(DeadLettersResource::new(operators, role_of)?)
+                .resource(QueuesResource::new(admin.clone()))
+                .resource(DeadLettersResource::new())
                 .register(&registered)?;
             Ok(())
         });
     let config =
         crate::transport_limits::transport_config(&[("session.cookie.secure", json!(false))])
             .with_override("database.url", json!("sqlite::memory:"))
+            .and_then(|loader| {
+                loader.with_override(
+                    "auth.policies_dir",
+                    json!(policy_dir.path().to_str().unwrap()),
+                )
+            })
             .and_then(|loader| {
                 loader.with_override(
                     "app.key",
@@ -96,10 +93,6 @@ async fn the_queue_admin_reaches_the_panels_callback_and_its_pages_render() {
     );
 
     let accounts = running.require_state::<FlyAccounts>().unwrap();
-    assert!(
-        accounts.operators().is_some(),
-        "the operators scope reaches the running accounts"
-    );
     let admin = accounts.admin().unwrap();
     admin
         .create_user(NewAccount {

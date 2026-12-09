@@ -3,20 +3,21 @@
 use super::roster::Roster;
 use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
 use super::support::Browser;
-use crate::auth::{AppCtxAuth, AuthPrincipal};
+use crate::auth::AppCtxAuth;
 use crate::livecell::{FlyAccountPlugin, FlyAccounts};
 use crate::seaorm::SeaOrmPlugin;
 use axum::extract::Extension;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
-use kxed_core::access::{Decision, Grants, Policy, PolicyRegistry};
 use kxed_core::audit::{current_actor, within_request};
-use kxed_core::testing::{PluginHarness, RunningPluginHarness};
-use kxed_core::{Identity, RequestContext};
-use kxed_livecell::fly::account::{
-    NewAccount, Operators as OperatorScope, TenantRole, TenantRoles,
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest, PrincipalUid,
 };
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use kxed_core::RequestContext;
+use kxed_livecell::fly::account::NewAccount;
 use kxed_livecell::fly::ResourceContract;
 use kxed_livecell::sdui::table::TableQuery;
 use kxed_livecell::Viewer as LiveViewer;
@@ -33,17 +34,33 @@ struct Operators {
     targets: Targets,
 }
 
-impl Policy<AuthPrincipal> for Operators {
-    async fn check(
-        &self,
-        who: &Identity,
-        _: &Grants,
-        action: &str,
-        target: &AuthPrincipal,
-    ) -> Decision {
-        let seen = (target.subject.clone(), target.security_stamp.clone());
-        self.targets.lock().unwrap().push(seen);
-        (action == "impersonate" && who.subject() == *self.operator.lock().unwrap()).into()
+impl Authorizer for Operators {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        let target_id = request
+            .resource
+            .as_ref()
+            .map(|r| r.id().to_owned())
+            .unwrap_or_default();
+        self.targets.lock().unwrap().push((target_id, None));
+        let allowed = request.action == "Auth::Action::\"Impersonate\""
+            && request.principal.id() == *self.operator.lock().unwrap();
+        Box::pin(async move {
+            Ok(if allowed {
+                AuthzDecision::allow(vec!["impersonate".to_owned()], 0)
+            } else {
+                AuthzDecision::deny(Vec::new(), DenyReason::NoMatchingPermit, 0)
+            })
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -87,11 +104,9 @@ impl Fixture {
             operator: Arc::default(),
             targets: Targets::default(),
         };
-        // 与 `App::policy` 一样在各 plugin 启动之前发布注册表。
-        let mut registry = PolicyRegistry::new();
-        assert!(registry.register::<AuthPrincipal>(policy.clone()));
+        let authorizer: Arc<dyn Authorizer> = Arc::new(policy.clone());
         let running = harness
-            .state(registry)
+            .state(authorizer)
             .boot_http(Router::new().route("/acting", get(acting)), None)
             .await
             .unwrap();
@@ -236,12 +251,6 @@ async fn acting_as_yourself_is_refused_on_the_confirmation_page() {
     fixture.running.shutdown().await.unwrap();
 }
 
-struct Roles;
-
-impl TenantRoles for Roles {
-    const ROLES: &'static [TenantRole] = &[TenantRole::manager("admin")];
-}
-
 /// 运维 `root` 打开用户管理页时 `alice` 那一行带不带「以此用户身份」的确认页地址。
 async fn offered_on_users_page(running: &RunningPluginHarness, root: i64, alice: i64) -> bool {
     let accounts = running.require_state::<FlyAccounts>().unwrap();
@@ -251,15 +260,15 @@ async fn offered_on_users_page(running: &RunningPluginHarness, root: i64, alice:
         .add_member_in_tenant(root, "ops", "operator")
         .await
         .unwrap();
-    let page = FlyAccounts::clone(&accounts)
-        .with_roles::<Roles>()
-        .with_operators(OperatorScope::in_tenant("ops", ["operator"]))
-        .users_resource::<Roles>()
-        .unwrap();
+    let page = accounts.users_resource().unwrap();
     let guard = running.app().default_guard().unwrap();
-    let viewer = LiveViewer::authenticated(root.to_string())
+    let mut viewer = LiveViewer::authenticated(root.to_string())
         .with_guard(guard.as_str())
-        .with_tenant("ops");
+        .with_tenant("ops")
+        .with_principal(PrincipalUid::new(guard.as_str(), root.to_string()).unwrap());
+    if let Some(authz) = running.state::<Arc<dyn Authorizer>>() {
+        viewer = viewer.with_authorizer(Arc::clone(&authz));
+    }
     let rows = page.list(&viewer, &TableQuery::default()).await.unwrap();
     let row = rows
         .records()

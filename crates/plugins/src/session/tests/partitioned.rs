@@ -12,7 +12,7 @@ use axum::Router;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use kxed_core::testing::PluginHarness;
-use kxed_core::{SitePolicy, SiteSessionCookieOverride};
+use kxed_web_site::{SitePolicy, SiteSessionCookieOverride};
 use std::sync::Arc;
 use tower::ServiceExt;
 

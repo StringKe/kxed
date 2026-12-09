@@ -210,6 +210,7 @@ impl MeshPlugin {
 }
 
 #[cfg(test)]
+#[allow(dead_code)]
 pub(crate) fn test_mesh_loopback_pair(
     slug_a: &str,
     slug_b: &str,

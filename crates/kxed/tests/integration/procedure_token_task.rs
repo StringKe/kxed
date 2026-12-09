@@ -1,7 +1,9 @@
 //! 受限 token 经真实 HTTP 与 `AuthPlugin` 调用 task 位置的 procedure：worker 里没有认证会话，权限仍按 token 的 abilities 收窄。
 
-use kxed::access::{AccessError, Grants, GuardAccess};
-use kxed::identity::Identity;
+use kxed::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
     MemoryAuthStore, StoredAuthSession,
@@ -9,6 +11,7 @@ use kxed::plugins::auth::{
 use kxed::prelude::*;
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_runtime::procedure::{find, Caller, WireOutput};
+use std::sync::Arc;
 
 struct Active;
 
@@ -18,19 +21,43 @@ impl AuthSessionValidator for Active {
     }
 }
 
-struct Editor;
+struct EditorAuthorizer;
 
-impl GuardAccess for Editor {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::permissions_only(["posts.*"])?)
+impl Authorizer for EditorAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let scope_ok = !request.context.is_restricted_token
+                || request.context.token_abilities.contains("*")
+                || request.context.token_abilities.contains(&request.action);
+            if request.action.starts_with("posts.") && scope_ok {
+                Ok(AuthzDecision::allow(vec!["editor".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
-/// 结果是 worker 里看到的权限。
+/// 结果是 worker 里看到的受限 token 权限集合。
 #[mutation(name = "it.token_task_grants", permission = "posts.view", task)]
 async fn token_task_grants(ctx: &AppCtx) -> Result<Vec<String>, AppErr> {
-    let grants = ctx.grants().await?;
-    Ok(grants.permissions().map(ToOwned::to_owned).collect())
+    let auth_ctx = ctx.auth().auth_context();
+    assert!(auth_ctx.is_restricted_token);
+    Ok(auth_ctx.token_abilities.into_iter().collect())
 }
 
 async fn status(ctx: &AppCtx, task: &str) -> serde_json::Value {
@@ -60,7 +87,7 @@ async fn start(ctx: AppCtx) -> Result<Json<serde_json::Value>, AppErr> {
 async fn a_restricted_token_stays_narrowed_inside_the_task_worker() {
     let auth = AuthPlugin::new()
         .with_store(MemoryAuthStore::new(16).unwrap(), Active)
-        .with_access(Editor);
+        .with_authorizer(Arc::new(EditorAuthorizer));
     let key = serde_json::json!(
         "ASdJc5G/2QMhR3mTse8JI0FnidPxHzlDYYfZ8xEvSWOB58kzEX9Zg+HHORNxr4njwScJU7Gf+cMhB1mzke/JIw=="
     );

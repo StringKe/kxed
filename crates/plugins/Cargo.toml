@@ -21,10 +21,12 @@ fuzz = []
 
 # 30 个官方插件主 feature 与细粒度子 feature
 auth = [
+    "dep:kxed-web-site",
     "security",
     "dep:argon2",
     "dep:axum",
     "dep:base64",
+    "dep:cedar-policy",
     "dep:const-hex",
     "dep:data-encoding",
     "dep:garde",
@@ -33,12 +35,14 @@ auth = [
     "dep:kxed-duration",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
+    "dep:parking_lot",
     "dep:percent-encoding",
     "dep:ring",
     "dep:serde",
     "dep:serde_json",
     "dep:sha2",
     "dep:subtle",
+    "dep:thiserror",
     "dep:tokio",
     "dep:tower",
     "dep:tracing",
@@ -53,22 +57,21 @@ auth-oauth = [
     "dep:form_urlencoded",
     "dep:url",
 ]
-auth-redis = ["auth", "redis"]
+auth-otp = [
+    "auth",
+    "cache",
+    "dep:metrics",
+]
+auth-sync = [
+    "auth",
+    "mesh",
+    "dep:moka",
+]
+auth-redis = ["auth", "redis", "dep:fred", "fred/i-scripts"]
 auth-sql = ["auth", "seaorm", "dep:sea-orm", "kxed-core/sea-orm"]
 auth-sqlite = ["auth-sql", "seaorm-sqlite"]
 auth-postgres = ["auth-sql", "seaorm-postgres"]
 auth-mysql = ["auth-sql", "seaorm-mysql"]
-
-authz = [
-    "auth",
-    "dep:axum",
-    "dep:kxed-runtime",
-    "kxed-runtime/procedure",
-    "dep:serde",
-    "dep:serde_json",
-    "dep:tower",
-    "dep:tracing",
-]
 
 batch-ingest = [
     "dep:async-trait",
@@ -95,6 +98,7 @@ cache = [
 cache-redis = ["cache", "redis", "dep:fred", "fred/i-scripts"]
 cache-sql = ["cache", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
 cache-http = [
+    "dep:kxed-web-site",
     "cache",
     "dep:axum",
     "dep:blake3",
@@ -110,19 +114,32 @@ consensus = [
     "dep:blake3",
     "dep:bytes",
     "dep:kxed-duration",
+    "dep:kxed-runtime",
+    "kxed-runtime/cluster-transport",
     "dep:metrics",
     "dep:parking_lot",
     "dep:postcard",
     "dep:serde",
     "dep:serde_json",
-    "dep:subtle",
     "dep:thiserror",
     "dep:tokio",
     "dep:tokio-util",
     "dep:tracing",
 ]
 
-device = [
+client-meta = ["client-meta-ip", "client-meta-device"]
+client-meta-ip = [
+    "dep:arc-swap",
+    "dep:axum",
+    "dep:kxed-duration",
+    "dep:maxminddb",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:tokio",
+    "dep:tower",
+    "dep:tracing",
+]
+client-meta-device = [
     "dep:arc-swap",
     "dep:axum",
     "dep:kxed-duration",
@@ -135,22 +152,12 @@ device = [
     "dep:tokio",
     "dep:tracing",
 ]
-device-update = [
-    "device",
+client-meta-update = [
     "http-client",
     "dep:const-hex",
     "dep:sha2",
     "dep:subtle",
     "dep:tempfile",
-]
-
-device-lease = [
-    "cache",
-    "dep:const-hex",
-    "dep:serde_json",
-    "dep:thiserror",
-    "dep:tokio",
-    "dep:tracing",
 ]
 
 domain-events = [
@@ -176,27 +183,8 @@ domain-events-sql = [
 ]
 domain-events-mesh = ["domain-events", "mesh"]
 
-draw = [
-    "dep:blake3",
-    "dep:const-hex",
-    "dep:getrandom",
-    "dep:thiserror",
-]
-
-features = [
-    "seaorm",
-    "seaorm-migration",
-    "dep:axum",
-    "dep:blake3",
-    "dep:kxed-duration",
-    "dep:serde",
-    "dep:serde_json",
-    "dep:tokio",
-    "dep:tower",
-    "dep:tracing",
-]
-
 http-client = [
+    "kxed-core/http-client",
     "dep:bytes",
     "dep:httpdate",
     "dep:kxed-duration",
@@ -210,6 +198,8 @@ http-client = [
 ]
 
 i18n = [
+    "kxed-core/file-watch",
+    "dep:kxed-web-site",
     "dep:axum",
     "dep:kxed-i18n",
     "dep:notify-fs",
@@ -239,34 +229,8 @@ inspect = [
     "dep:tracing-subscriber",
 ]
 
-ip = [
-    "dep:arc-swap",
-    "dep:axum",
-    "dep:kxed-duration",
-    "dep:maxminddb",
-    "dep:serde",
-    "dep:serde_json",
-    "dep:tokio",
-    "dep:tower",
-    "dep:tracing",
-]
-ip-update = ["ip", "http-client", "dep:tempfile"]
-
-ledger = [
-    "dep:blake3",
-    "dep:kxed-duration",
-    "dep:metrics",
-    "dep:parking_lot",
-    "dep:postcard",
-    "dep:serde",
-    "dep:serde_json",
-    "dep:thiserror",
-    "dep:tokio",
-    "dep:tracing",
-]
-ledger-sql = ["ledger", "seaorm"]
-
 livecell = [
+    "dep:kxed-web-site",
     "i18n",
     "kxed-core/multipart",
     "dep:axum",
@@ -306,9 +270,8 @@ livecell-fly-seaorm = [
     "dep:sea-schema",
 ]
 livecell-auth = ["livecell", "auth"]
-livecell-authz = ["livecell", "authz"]
 livecell-security = ["livecell", "security"]
-livecell-object-store = ["livecell", "object-store", "dep:object_store", "object_store/aws"]
+livecell-object-store = ["livecell", "object-store", "object-store-s3"]
 
 mail = [
     "dep:bytes",
@@ -324,6 +287,7 @@ mail = [
 ]
 mail-imap = [
     "mail",
+    "kxed-core/tls-client-ring",
     "dep:async-imap",
     "dep:futures-util",
     "dep:mail-parser",
@@ -340,6 +304,7 @@ mail-imap = [
 ]
 mail-pop3 = [
     "mail",
+    "kxed-core/tls-client-ring",
     "dep:async-pop",
     "dep:futures-util",
     "dep:mail-parser",
@@ -356,6 +321,7 @@ mail-pop3 = [
 ]
 
 mesh = [
+    "kxed-core/tls-client-ring",
     "dep:axum",
     "axum/ws",
     "dep:blake3",
@@ -391,9 +357,6 @@ mesh = [
     "uuid/v4",
     "dep:webpki-roots",
 ]
-mesh-iam = ["mesh", "dep:moka"]
-mesh-iam-sql = ["mesh-iam", "seaorm", "dep:sea-orm", "dep:sea-orm-migration"]
-mesh-iam-redis = ["mesh-iam", "redis", "dep:fred", "fred/i-scripts"]
 
 notify = [
     "seaorm",
@@ -469,27 +432,24 @@ openapi = [
     "dep:utoipa-axum",
 ]
 
-otp = [
-    "cache",
-    "dep:base64",
-    "dep:const-hex",
-    "dep:getrandom",
-    "dep:kxed-duration",
-    "dep:metrics",
+outbox = [
+    "dep:axum",
+    "dep:futures-util",
+    "dep:parking_lot",
     "dep:serde",
     "dep:serde_json",
-    "dep:sha2",
-    "dep:subtle",
     "dep:thiserror",
     "dep:tokio",
+    "dep:tokio-util",
     "dep:tracing",
 ]
+outbox-sql = ["outbox", "seaorm", "seaorm-migration", "dep:sea-orm", "kxed-core/sea-orm"]
 
 redis = [
+    "kxed-core/redis-script",
     "dep:const-hex",
     "dep:fred",
     "fred/i-scripts",
-    "dep:getrandom",
     "dep:kxed-duration",
     "dep:serde",
     "dep:serde_json",
@@ -497,14 +457,13 @@ redis = [
     "dep:tokio",
     "dep:tracing",
 ]
-redis-tls = ["redis", "fred/enable-rustls"]
-redis-tls-ring = ["redis", "fred/enable-rustls-ring"]
+redis-tls = ["redis", "kxed-core/tls-client-aws-lc-rs", "fred/enable-rustls"]
+redis-tls-ring = ["redis", "kxed-core/tls-client-ring", "fred/enable-rustls-ring"]
 redis-sentinel = ["redis", "fred/sentinel-auth", "fred/sentinel-client"]
 redis-replicas = ["redis", "fred/replicas"]
 redis-unix-sockets = ["redis", "fred/unix-sockets"]
 
 reliable-push = [
-    "dep:axum",
     "dep:futures-util",
     "dep:kxed-duration",
     "dep:kxed-runtime",
@@ -512,9 +471,7 @@ reliable-push = [
     "dep:parking_lot",
     "dep:serde",
     "dep:serde_json",
-    "dep:thiserror",
     "dep:tokio",
-    "dep:tokio-util",
     "dep:tracing",
 ]
 reliable-push-redis = ["reliable-push", "redis", "dep:fred", "fred/i-lists", "fred/i-scripts"]
@@ -537,6 +494,14 @@ rollups = [
     "dep:time",
     "dep:tokio",
     "dep:tracing",
+]
+
+grpc = [
+    "dep:axum",
+    "dep:serde_json",
+    "dep:tonic",
+    "tonic/router",
+    "dep:tower-service",
 ]
 
 rpc-grpc = [
@@ -563,20 +528,24 @@ rpc-java = [
 
 rpc-jsonrpc = [
     "dep:axum",
+    "dep:const-hex",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
     "dep:serde",
     "dep:serde_json",
+    "dep:sha2",
     "dep:thiserror",
     "dep:tracing",
 ]
 
 rpc-mcp = [
     "dep:axum",
+    "dep:const-hex",
     "dep:kxed-runtime",
     "kxed-runtime/procedure",
     "dep:serde",
     "dep:serde_json",
+    "dep:sha2",
     "dep:tracing",
 ]
 
@@ -638,7 +607,7 @@ search = [
     "dep:tokio",
     "dep:tracing",
 ]
-search-http = ["search", "dep:reqwest", "dep:base64", "dep:percent-encoding"]
+search-http = ["search", "kxed-core/http-client", "dep:reqwest", "dep:base64", "dep:percent-encoding"]
 search-elasticsearch = ["search-http"]
 search-opensearch = ["search-http"]
 search-clickhouse = ["search-http", "dep:form_urlencoded"]
@@ -647,6 +616,7 @@ search-typesense = ["search-http"]
 search-lake = ["search-http"]
 
 security = [
+    "dep:kxed-web-site",
     "dep:axum",
     "dep:governor",
     "dep:http-body-util",
@@ -665,6 +635,7 @@ security = [
 security-redis = ["security", "redis", "dep:blake3", "dep:fred", "fred/i-scripts", "dep:tokio"]
 
 session = [
+    "dep:kxed-web-site",
     "dep:async-trait",
     "dep:axum",
     "dep:base64",
@@ -687,43 +658,25 @@ session = [
     "dep:tracing",
     "dep:zeroize",
 ]
+session-lease = ["session", "cache", "dep:thiserror"]
 session-redis = ["session", "redis", "dep:futures-util"]
 session-sql = ["session", "seaorm", "dep:sea-orm", "kxed-core/sea-orm"]
 
 settings = [
     "seaorm",
     "seaorm-migration",
+    "dep:axum",
+    "dep:blake3",
     "dep:kxed-duration",
     "dep:kxed-macros",
     "kxed-macros/settings",
     "dep:serde",
     "dep:serde_json",
     "dep:tokio",
+    "dep:tower",
     "dep:tracing",
 ]
 settings-fly = ["settings", "dep:kxed-livecell", "kxed-livecell/fly"]
-
-spreadsheet = [
-    "dep:axum",
-    "dep:bytes",
-    "dep:futures-util",
-    "dep:kxed-duration",
-    "dep:kxed-runtime",
-    "kxed-runtime/task",
-    "dep:serde",
-    "dep:serde_json",
-    "dep:thiserror",
-    "dep:time",
-    "dep:tokio",
-    "dep:tracing",
-]
-spreadsheet-xlsx = [
-    "spreadsheet",
-    "dep:calamine",
-    "dep:rust_xlsxwriter",
-    "rust_xlsxwriter/constant_memory",
-    "dep:tempfile",
-]
 
 state-machine = [
     "dep:kxed-duration",
@@ -741,6 +694,7 @@ state-machine-postgres = ["state-machine-sql", "seaorm-postgres"]
 state-machine-mysql = ["state-machine-sql", "seaorm-mysql"]
 
 templates = [
+    "dep:kxed-web-site",
     "dep:axum",
     "dep:minijinja",
     "dep:serde",
@@ -751,6 +705,21 @@ templates-autoreload = ["templates", "dep:tokio"]
 
 vite = ["rpc-ts"]
 
+webhook = [
+    "outbox",
+    "dep:axum",
+    "dep:futures-util",
+    "dep:parking_lot",
+    "dep:serde",
+    "dep:serde_json",
+    "dep:thiserror",
+    "dep:tokio",
+    "dep:tokio-util",
+    "dep:tracing",
+]
+webhook-http = ["webhook", "http-client"]
+webhook-sql = ["webhook", "outbox-sql"]
+
 [dependencies]
 kxed-core.workspace = true
 kxed-duration = { workspace = true, default-features = true, optional = true }
@@ -759,6 +728,7 @@ kxed-livecell = { workspace = true, optional = true }
 kxed-macros = { workspace = true, optional = true }
 kxed-runtime = { workspace = true, optional = true }
 kxed-utils.workspace = true
+kxed-web-site = { workspace = true, optional = true }
 
 aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"], optional = true }
 arc-swap = { workspace = true, default-features = true, optional = true }
@@ -770,7 +740,7 @@ axum = { workspace = true, default-features = true, optional = true }
 base64 = { workspace = true, default-features = true, optional = true }
 blake3 = { workspace = true, default-features = true, optional = true }
 bytes = { workspace = true, default-features = true, optional = true }
-calamine = { workspace = true, default-features = true, optional = true }
+cedar-policy = { workspace = true, optional = true }
 chacha20poly1305 = { workspace = true, features = ["alloc", "zeroize"], optional = true }
 const-hex = { workspace = true, default-features = true, optional = true }
 data-encoding = { version = "2", optional = true }
@@ -808,7 +778,6 @@ prost-types = { workspace = true, default-features = true, optional = true }
 regex = { version = "1", default-features = false, features = ["std", "perf-dfa", "unicode-case", "unicode-perl"], optional = true }
 reqwest = { workspace = true, features = ["rustls", "http2", "query"], optional = true }
 ring = { workspace = true, default-features = true, optional = true }
-rust_xlsxwriter = { workspace = true, default-features = true, optional = true }
 rustls = { workspace = true, optional = true }
 sea-orm = { workspace = true, features = ["runtime-tokio-rustls"], optional = true }
 sea-orm-migration = { workspace = true, optional = true }
@@ -825,7 +794,9 @@ tokio = { workspace = true, default-features = true, features = ["io-util", "mac
 tokio-rustls = { workspace = true, optional = true }
 tokio-tungstenite = { workspace = true, default-features = true, optional = true }
 tokio-util = { workspace = true, default-features = true, optional = true }
+tonic = { workspace = true, optional = true }
 tower = { workspace = true, default-features = true, features = ["util"], optional = true }
+tower-service = { version = "0.3", optional = true }
 tower-cookies = { version = "0.11.0", default-features = false, features = ["private", "signed"], optional = true }
 tower-governor = { package = "tower_governor", version = "0.8", default-features = false, features = ["axum"], optional = true }
 tower-http = { workspace = true, default-features = true, features = ["cors", "sensitive-headers", "set-header"], optional = true }
@@ -929,32 +900,22 @@ required-features = ["consensus"]
 [[test]]
 name = "device_integration"
 path = "tests/device/integration/main.rs"
-required-features = ["device"]
+required-features = ["client-meta-device"]
 
 [[test]]
 name = "device_update"
 path = "tests/device/update/main.rs"
-required-features = ["device-update", "testing"]
+required-features = ["client-meta-device", "client-meta-update", "testing"]
 
 [[test]]
 name = "device_lease_integration"
 path = "tests/device_lease/integration/main.rs"
-required-features = ["device-lease"]
-
-[[test]]
-name = "draw_commitment"
-path = "tests/draw/commitment.rs"
-required-features = ["draw"]
-
-[[test]]
-name = "draw_fairness"
-path = "tests/draw/fairness.rs"
-required-features = ["draw"]
+required-features = ["session-lease"]
 
 [[test]]
 name = "features_integration"
 path = "tests/features/integration/main.rs"
-required-features = ["features", "seaorm-sqlite"]
+required-features = ["settings", "seaorm-sqlite"]
 
 [[test]]
 name = "http_client_integration"
@@ -974,17 +935,7 @@ required-features = ["inspect", "seaorm-sqlite"]
 [[test]]
 name = "ip_integration"
 path = "tests/ip/integration/main.rs"
-required-features = ["ip"]
-
-[[test]]
-name = "ledger_integration"
-path = "tests/ledger/integration/main.rs"
-required-features = ["ledger-sql", "seaorm-sqlite"]
-
-[[test]]
-name = "ledger_runtime_regression"
-path = "tests/ledger/runtime_regression.rs"
-required-features = ["ledger"]
+required-features = ["client-meta-ip"]
 
 [[test]]
 name = "livecell_direct_upload"
@@ -1260,26 +1211,6 @@ required-features = ["settings", "seaorm-sqlite"]
 name = "settings_integration"
 path = "tests/settings/integration/main.rs"
 required-features = ["settings-fly", "seaorm-sqlite"]
-
-[[test]]
-name = "spreadsheet_csv"
-path = "tests/spreadsheet/csv/main.rs"
-required-features = ["spreadsheet"]
-
-[[test]]
-name = "spreadsheet_xlsx"
-path = "tests/spreadsheet/xlsx/main.rs"
-required-features = ["spreadsheet-xlsx"]
-
-[[test]]
-name = "spreadsheet_seaorm"
-path = "tests/spreadsheet/seaorm/main.rs"
-required-features = ["spreadsheet-xlsx", "seaorm-sqlite", "object-store", "notify"]
-
-[[test]]
-name = "spreadsheet_fly"
-path = "tests/spreadsheet/fly/main.rs"
-required-features = ["spreadsheet-xlsx", "livecell-fly-seaorm", "seaorm-migration", "seaorm-sqlite"]
 
 [[test]]
 name = "templates_integration"

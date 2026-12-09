@@ -1,9 +1,13 @@
-use super::viewer_grants::ViewerGrants;
+use kxed_core::auth::{
+    AttrValue, AuthContext, Authorizer, AuthzDecision, AuthzError, AuthzRequest, ColumnMapping,
+    EntityUid, FilterPlan, FilterRequest, PrincipalUid,
+};
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::sync::Arc;
 
-/// 页面的访问者。`guard` 是页面所属的用户体系，未登录时同样保留：
-/// page 按整个 Viewer 比对，同一浏览器里其他 guard 的身份不能操作本页。
+/// 页面的访问者：纯 `kxed_core::auth` 调用方载体，携带轻量主体标识、`AuthContext` 与 `Authorizer` 句柄。
+/// page 按身份字段比对，同一浏览器里其他 guard 的身份不能操作本页。
 #[derive(Clone, Default)]
 pub struct Viewer {
     guard: Option<Arc<str>>,
@@ -16,8 +20,12 @@ pub struct Viewer {
     /// 当前请求的无端口主机名与协议，不参与比对；用于多 Host 场景下展开侧栏应用链接中的 `{host}` / `{scheme}`。
     request_host: Option<Arc<str>>,
     request_scheme: Option<Arc<str>>,
-    /// 经宿主验签后注入的不可变角色与权限快照；不参与页面身份比对（避免权限刷新误触发 403 重载）。
-    grants: Option<Arc<ViewerGrants>>,
+    /// 强类型主体标识（显式注入优先，缺省由 `(guard, subject)` 派生）。
+    principal: Option<PrincipalUid>,
+    /// 请求安全上下文（不参与页面身份比对）。
+    auth_context: Option<Arc<AuthContext>>,
+    /// 进程内唯一 `Authorizer` 句柄（不参与页面身份比对）。
+    authorizer: Option<Arc<dyn Authorizer>>,
 }
 
 impl PartialEq for Viewer {
@@ -29,6 +37,7 @@ impl PartialEq for Viewer {
                 viewer.tenant.clone(),
                 viewer.auth_session.clone(),
                 viewer.impersonator.clone(),
+                viewer.principal(),
             )
         };
         key(self) == key(other)
@@ -44,16 +53,140 @@ impl Viewer {
 
     pub fn authenticated(subject: impl Into<Arc<str>>) -> Self {
         Self {
-            guard: None,
             subject: Some(subject.into()),
-            tenant: None,
-            auth_session: None,
-            impersonator: None,
-            client_ip: None,
-            request_host: None,
-            request_scheme: None,
-            grants: None,
+            ..Self::default()
         }
+    }
+
+    /// 以强类型 Cedar [`PrincipalUid`] 构造已认证的 [`Viewer`]。
+    pub fn from_principal(principal: PrincipalUid) -> Self {
+        let guard = Arc::from(principal.entity_type());
+        let subject = Arc::from(principal.id());
+        Self {
+            guard: Some(guard),
+            subject: Some(subject),
+            principal: Some(principal),
+            ..Self::default()
+        }
+    }
+
+    pub fn with_principal(mut self, principal: PrincipalUid) -> Self {
+        if self.guard.is_none() {
+            self.guard = Some(Arc::from(principal.entity_type()));
+        }
+        if self.subject.is_none() {
+            self.subject = Some(Arc::from(principal.id()));
+        }
+        self.principal = Some(principal);
+        self
+    }
+
+    pub fn principal(&self) -> Option<PrincipalUid> {
+        if let Some(principal) = &self.principal {
+            return Some(principal.clone());
+        }
+        let subject = self.subject.as_deref()?;
+        let entity_type = self.guard.as_deref().unwrap_or("User");
+        PrincipalUid::new(entity_type, subject).ok()
+    }
+
+    pub fn with_auth_context(mut self, context: AuthContext) -> Self {
+        if self.tenant.is_none() {
+            if let Some(tenant) = &context.tenant {
+                self.tenant = Some(Arc::from(tenant.as_str()));
+            }
+        }
+        if self.client_ip.is_none() {
+            self.client_ip = context.client_ip;
+        }
+        if self.impersonator.is_none() {
+            if let Some(impersonator) = &context.impersonator {
+                self.impersonator = Some(Arc::from(impersonator.id()));
+            }
+        }
+        self.auth_context = Some(Arc::new(context));
+        self
+    }
+
+    pub fn auth_context(&self) -> AuthContext {
+        let mut ctx = self
+            .auth_context
+            .as_deref()
+            .cloned()
+            .unwrap_or_default();
+        if ctx.tenant.is_none() {
+            ctx.tenant = self.tenant.as_deref().map(str::to_owned);
+        }
+        if ctx.client_ip.is_none() {
+            ctx.client_ip = self.client_ip;
+        }
+        if ctx.impersonator.is_none() {
+            if let Some(imp) = self.impersonator.as_deref() {
+                let entity_type = self.guard.as_deref().unwrap_or("User");
+                ctx.impersonator = PrincipalUid::new(entity_type, imp).ok();
+            }
+        }
+        ctx
+    }
+
+    pub fn with_authorizer(mut self, authorizer: Arc<dyn Authorizer>) -> Self {
+        self.authorizer = Some(authorizer);
+        self
+    }
+
+    pub fn authorizer(&self) -> Option<&Arc<dyn Authorizer>> {
+        self.authorizer.as_ref()
+    }
+
+    /// 通过挂载在 `Viewer` 上的 `Authorizer` 执行单条动作判定（fail-closed）。
+    pub async fn inspect_action(
+        &self,
+        action: impl Into<String>,
+        resource: Option<EntityUid>,
+        resource_attrs: BTreeMap<String, AttrValue>,
+    ) -> Result<AuthzDecision, AuthzError> {
+        let principal = self.principal().ok_or(AuthzError::Unauthenticated)?;
+        let authorizer = self
+            .authorizer
+            .as_ref()
+            .ok_or(AuthzError::AuthorizerNotRegistered)?;
+        let mut request = AuthzRequest::new(principal, action).with_context(self.auth_context());
+        if let Some(uid) = resource {
+            request = request.with_resource(uid, resource_attrs);
+        }
+        let decision = authorizer.inspect(&request).await?;
+        Ok(decision.enforce_fail_closed())
+    }
+
+    /// 便捷布尔判定：未认证或未注册 `Authorizer` 时一律返回 `Ok(false)`（fail-closed）；引擎不可用时向上传播错误。
+    pub async fn can_action(&self, action: impl Into<String>) -> Result<bool, AuthzError> {
+        match self.inspect_action(action, None, BTreeMap::new()).await {
+            Ok(decision) => Ok(decision.is_allowed()),
+            Err(AuthzError::Unauthenticated | AuthzError::AuthorizerNotRegistered) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// 为列表/查询生成三态 [`FilterPlan`]，供资源层下推至 SQL 查询。
+    pub async fn plan_filter(
+        &self,
+        action: impl Into<String>,
+        resource_type: impl Into<String>,
+        column_mappings: Vec<ColumnMapping>,
+    ) -> Result<FilterPlan, AuthzError> {
+        let principal = self.principal().ok_or(AuthzError::Unauthenticated)?;
+        let authorizer = self
+            .authorizer
+            .as_ref()
+            .ok_or(AuthzError::AuthorizerNotRegistered)?;
+        let request = FilterRequest::new(
+            principal,
+            action,
+            resource_type,
+            column_mappings,
+            self.auth_context(),
+        );
+        authorizer.plan_filter(&request).await
     }
 
     pub fn with_client_ip(mut self, client_ip: Option<IpAddr>) -> Self {
@@ -85,7 +218,6 @@ impl Viewer {
         self.request_scheme.as_deref()
     }
 
-    /// guard 名只作比对标签，不按 `GuardName` 规则校验：Viewer 由宿主从已认证身份构造，engine 不依赖 kxed-core。
     pub fn with_guard(mut self, guard: impl AsRef<str>) -> Self {
         self.guard = Some(Arc::from(guard.as_ref()));
         self
@@ -128,49 +260,7 @@ impl Viewer {
     }
 
     pub fn is_authenticated(&self) -> bool {
-        self.subject.is_some()
-    }
-
-    /// 注入经宿主验签后的不可变角色与权限快照；不改变页面身份比对语义。
-    pub fn with_grants(mut self, grants: ViewerGrants) -> Self {
-        self.grants = (!grants.is_empty()).then(|| Arc::new(grants));
-        self
-    }
-
-    pub fn grants(&self) -> Option<&ViewerGrants> {
-        self.is_authenticated()
-            .then_some(self.grants.as_deref())
-            .flatten()
-    }
-
-    pub fn roles(&self) -> &[Arc<str>] {
-        self.grants().map(ViewerGrants::roles).unwrap_or(&[])
-    }
-
-    pub fn permissions(&self) -> &[Arc<str>] {
-        self.grants().map(ViewerGrants::permissions).unwrap_or(&[])
-    }
-
-    pub fn is_super_admin(&self) -> bool {
-        self.grants().is_some_and(ViewerGrants::is_super_admin)
-    }
-
-    pub fn has_role(&self, role: &str) -> bool {
-        self.grants().is_some_and(|grants| grants.has_role(role))
-    }
-
-    pub fn has_any_role(&self, roles: &[&str]) -> bool {
-        self.grants()
-            .is_some_and(|grants| grants.has_any_role(roles))
-    }
-
-    pub fn can(&self, permission: &str) -> bool {
-        self.grants().is_some_and(|grants| grants.can(permission))
-    }
-
-    pub fn can_quad(&self, app: &str, domain: &str, resource: &str, action: &str) -> bool {
-        self.grants()
-            .is_some_and(|grants| grants.can_quad(app, domain, resource, action))
+        self.subject.is_some() || self.principal.is_some()
     }
 }
 
@@ -186,12 +276,13 @@ impl std::fmt::Debug for Viewer {
                 &self.auth_session.as_ref().map(|_| "[REDACTED]"),
             )
             .field("impersonator", &self.impersonator)
-            .field("grants", &self.grants)
+            .field("principal", &self.principal)
+            .field("has_authorizer", &self.authorizer.is_some())
             .finish()
     }
 }
 
-/// 用户区与租户切换器要显示的资料。engine 不认识认证实现：宿主在 mount 里取数后经 `MountCtx::set_viewer_profile` 交给组件。它只决定显示什么，不能代替会话与权限检查。
+/// 用户区与租户切换器要显示的资料。宿主在 mount 里取数后经 `MountCtx::set_viewer_profile` 交给组件。它只决定显示什么，不能代替会话与权限检查。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ViewerProfile {
     pub display_name: Option<String>,
@@ -244,76 +335,73 @@ impl ViewerTenant {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kxed_core::auth::{BoxFuture, DenyReason};
+
+    struct StaticAuthorizer(bool);
+
+    impl Authorizer for StaticAuthorizer {
+        fn inspect<'a>(
+            &'a self,
+            _req: &'a AuthzRequest,
+        ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+            let allowed = self.0;
+            Box::pin(async move {
+                if allowed {
+                    Ok(AuthzDecision::allow(vec!["allow".to_owned()], 1))
+                } else {
+                    Ok(AuthzDecision::deny(
+                        Vec::new(),
+                        DenyReason::NoMatchingPermit,
+                        1,
+                    ))
+                }
+            })
+        }
+
+        fn plan_filter<'a>(
+            &'a self,
+            _req: &'a FilterRequest,
+        ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+            let allowed = self.0;
+            Box::pin(async move {
+                Ok(if allowed {
+                    FilterPlan::AllowAll
+                } else {
+                    FilterPlan::DenyAll
+                })
+            })
+        }
+    }
 
     #[test]
     fn rotated_authentication_sessions_are_distinct_and_debug_is_redacted() {
         let original = Viewer::authenticated("alice")
-            .with_tenant("alpha")
-            .with_auth_session("secret-one");
-        let rotated = original.clone().with_auth_session("secret-two");
+            .with_guard("admin")
+            .with_auth_session("secret-a");
+        let rotated = Viewer::authenticated("alice")
+            .with_guard("admin")
+            .with_auth_session("secret-b");
         assert_ne!(original, rotated);
-        assert_eq!(rotated.auth_session(), Some("secret-two"));
-        assert!(!format!("{rotated:?}").contains("secret-two"));
+        let debug = format!("{original:?}");
+        assert!(!debug.contains("secret-a"));
+        assert!(debug.contains("[REDACTED]"));
     }
 
-    #[test]
-    fn guard_distinguishes_viewers_even_when_anonymous() {
-        let user = Viewer::authenticated("7").with_guard("user");
-        assert_ne!(user, Viewer::authenticated("7").with_guard("admin"));
-        assert_eq!(user.guard(), Some("user"));
-        assert_ne!(Viewer::anonymous().with_guard("admin"), Viewer::anonymous());
-        assert!(!Viewer::anonymous().with_guard("admin").is_authenticated());
-    }
-
-    #[test]
-    fn empty_profile_reports_no_identity_and_no_tenant() {
-        let profile = ViewerProfile::default();
-        assert!(profile.is_empty());
-        assert!(!profile.has_role("admin"));
-        assert_eq!(profile.current_tenant(), None);
-    }
-
-    #[test]
-    fn profile_answers_role_and_current_tenant() {
-        let profile = ViewerProfile {
-            display_name: Some("Ada".to_string()),
-            avatar_url: None,
-            roles: vec!["admin".to_string()],
-            menu_tenants: vec![
-                ViewerTenant::new("acme", "Acme").with_current(true),
-                ViewerTenant::new("globex", "Globex"),
-            ],
-        };
-        assert!(!profile.is_empty());
-        assert!(profile.has_role("admin"));
+    #[tokio::test]
+    async fn viewer_delegates_authorization_and_filter_plan_to_authorizer() {
+        let allow_viewer = Viewer::from_principal(PrincipalUid::new("AdminUser", "7").unwrap())
+            .with_tenant("acme")
+            .with_authorizer(Arc::new(StaticAuthorizer(true)));
+        assert!(allow_viewer.can_action("Record::Action::View").await.unwrap());
         assert_eq!(
-            profile.current_tenant().map(|tenant| tenant.id.as_str()),
-            Some("acme")
+            allow_viewer
+                .plan_filter("Record::Action::List", "Record", Vec::new())
+                .await
+                .unwrap(),
+            FilterPlan::AllowAll
         );
-    }
 
-    #[test]
-    fn viewer_grants_do_not_affect_identity_equality_and_anonymous_never_passes() {
-        let base = Viewer::authenticated("alice").with_guard("admin");
-        let enriched = base.clone().with_grants(
-            ViewerGrants::new()
-                .with_role("operator")
-                .with_permission("orders:billing:*"),
-        );
-        assert_eq!(base, enriched);
-        assert!(enriched.has_role("operator"));
-        assert!(enriched.can("orders:billing:invoice:read"));
-        assert!(enriched.can_quad("orders", "billing", "invoice", "read"));
-        assert!(!enriched.can_quad("orders", "shipping", "parcel", "read"));
-
-        let anon = Viewer::anonymous().with_guard("admin").with_grants(
-            ViewerGrants::new()
-                .with_super_admin(true)
-                .with_role("admin"),
-        );
-        assert!(!anon.is_super_admin());
-        assert!(!anon.has_role("admin"));
-        assert!(!anon.can("anything"));
-        assert!(!anon.can_quad("a", "b", "c", "d"));
+        let unauth = Viewer::anonymous().with_authorizer(Arc::new(StaticAuthorizer(true)));
+        assert!(!unauth.can_action("Record::Action::View").await.unwrap());
     }
 }

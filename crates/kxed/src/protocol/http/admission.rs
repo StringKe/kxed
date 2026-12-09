@@ -9,7 +9,7 @@ use super::long_response::EventStreamGate;
 use super::trace::{http_span, inbound_request_id};
 use crate::context::{HttpRequestGuard, HttpRequestLabels};
 use crate::protocol::ws::{is_websocket_upgrade, websocket_admission_rejection};
-use crate::runtime::{ConnectionProtocol, ConnectionReject, HttpListener, HttpTimeouts, Runtime};
+use crate::server::{ConnectionProtocol, ConnectionReject, HttpListener, HttpTimeouts, Runtime};
 use crate::AppErr;
 use axum::body::{Body, HttpBody};
 use axum::extract::{DefaultBodyLimit, MatchedPath, Request};
@@ -122,7 +122,7 @@ where
                 if matches!(reject, kxed_runtime::fabric::Reject::Closed) && runtime.is_stopping() {
                     runtime
                         .shutdown_metrics
-                        .rejected(crate::runtime::metrics::shutdown::ShutdownSurface::Http);
+                        .rejected(crate::server::metrics::shutdown::ShutdownSurface::Http);
                 }
                 return AdmittedResponse::finished(negotiate_direct(
                     http_request_admission_rejection(),
@@ -215,7 +215,7 @@ impl Admission {
             if self.runtime.is_stopping() {
                 self.runtime
                     .shutdown_metrics
-                    .rejected(crate::runtime::metrics::shutdown::ShutdownSurface::Http);
+                    .rejected(crate::server::metrics::shutdown::ShutdownSurface::Http);
             }
             return Some(not_accepting_traffic());
         }
@@ -272,7 +272,7 @@ fn bound_request_body(
 fn request_bounds(runtime: &Runtime, request: &Request) -> RequestBounds {
     let limits = &runtime.limits;
     let mut timeouts = limits.http_timeouts;
-    if !crate::runtime::is_grpc(request.headers()) {
+    if !crate::server::is_grpc(request.headers()) {
         return RequestBounds {
             max_body: limits.http_max_body_bytes,
             timeouts,
@@ -286,8 +286,8 @@ fn request_bounds(runtime: &Runtime, request: &Request) -> RequestBounds {
             message_limit: None,
         };
     }
-    timeouts.body_total = crate::runtime::MAX_HTTP_TIMEOUT_LIMIT;
-    timeouts.handler = crate::runtime::MAX_HTTP_TIMEOUT_LIMIT;
+    timeouts.body_total = crate::server::MAX_HTTP_TIMEOUT_LIMIT;
+    timeouts.handler = crate::server::MAX_HTTP_TIMEOUT_LIMIT;
     RequestBounds {
         max_body: usize::MAX,
         timeouts,

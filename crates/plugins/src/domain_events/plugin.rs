@@ -85,7 +85,7 @@ impl DomainEventsPlugin {
         self
     }
 
-    /// 挂载外部 Webhook 桥接回调（如桥接至 `SignedWebhookOutbox`）。
+    /// 挂载外部 Webhook 桥接回调（如桥接至 `kxed::plugins::webhook::SignedWebhookOutbox`）。
     #[must_use]
     pub fn with_webhook_bridge<B: WebhookBridge + 'static>(mut self, bridge: B) -> Self {
         self.webhook_bridges.push(Arc::new(bridge));

@@ -1,39 +1,62 @@
 //! Fly 设置页经 `LiveTest` 走浏览器同一条 wire 路径：运维按字段保存，同一页连续保存不与自己冲突；打开页面后别人先保存时显示冲突提示、存储保持对方的值；非运维与角色读不出时不出页。
 
 use crate::support::{serving, sqlite, Billing};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest, PrincipalUid,
+};
 use kxed_core::testing::RunningPluginHarness;
-use kxed_livecell::fly::account::Operators;
 use kxed_livecell::fly::sdui::{
     Effect, LiveErrorKind, LivecellRuntime, MountError, ServerMessage, Viewer,
 };
-use kxed_livecell::fly::{ResourceError, ResourceErrorKind};
 use kxed_plugins::settings::{AppCtxSettings, SettingsPage};
+use std::sync::Arc;
 
 const PATH: &str = "/ops/settings/billing";
 const SAVE: &str = "$settings.save";
 
-fn viewer(subject: &str, tenant: &str) -> Viewer {
-    Viewer::authenticated(subject)
-        .with_guard("web")
-        .with_tenant(tenant)
-}
+/// subject 1 是运维，2 是运维租户里的普通成员，3 的权限判定故障。
+struct OpsAuthorizer;
 
-/// subject 1 是运维，2 是运维租户里的普通成员，3 的角色读不出来。
-async fn role_of(viewer: Viewer) -> Result<Option<String>, ResourceError> {
-    match viewer.subject() {
-        Some("1") => Ok(Some("operator".to_owned())),
-        Some("2") => Ok(Some("member".to_owned())),
-        _ => Err(ResourceError::operation(ResourceErrorKind::Failed)),
+impl Authorizer for OpsAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        let id = request.principal.id().to_owned();
+        let tenant = request.context.tenant.clone();
+        Box::pin(async move {
+            match (id.as_str(), tenant.as_deref()) {
+                ("1", Some("ops")) => Ok(AuthzDecision::allow(vec!["ops-settings".to_owned()], 0)),
+                ("2", _) | ("1", _) => Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                )),
+                _ => Err(AuthzError::Unavailable("role backend unavailable".to_owned())),
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::AllowAll) })
     }
 }
 
+fn viewer(subject: &str, tenant: &str) -> Viewer {
+    let authorizer: Arc<dyn Authorizer> = Arc::new(OpsAuthorizer);
+    Viewer::authenticated(subject)
+        .with_guard("web")
+        .with_tenant(tenant)
+        .with_principal(PrincipalUid::new("user", subject).unwrap())
+        .with_authorizer(authorizer)
+}
+
 fn runtime(running: &RunningPluginHarness) -> LivecellRuntime {
-    let page = SettingsPage::<Billing>::new(
-        running.app().clone(),
-        Operators::in_tenant("ops", ["operator"]),
-        role_of,
-    )
-    .unwrap();
+    let page = SettingsPage::<Billing>::new(running.app().clone());
     let runtime = LivecellRuntime::default();
     runtime.set_recovery_enabled(true);
     runtime.page(PATH, move || page.clone()).unwrap();
@@ -175,18 +198,5 @@ async fn members_get_a_403_and_an_unreadable_role_a_503() {
         };
         assert_eq!(error.kind(), expected);
     }
-    running.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn operators_without_roles_cannot_build_the_page() {
-    let db = sqlite();
-    let mut running = serving(&db.url).boot().await.unwrap();
-    let built = SettingsPage::<Billing>::new(
-        running.app().clone(),
-        Operators::in_tenant("ops", Vec::<String>::new()),
-        role_of,
-    );
-    assert!(built.is_err());
     running.shutdown().await.unwrap();
 }

@@ -9,10 +9,8 @@ use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
     MemoryAuthStore, StoredAuthSession,
 };
-use kxed::plugins::authz::AuthorizationPlugin;
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::testing::PluginHarness;
-use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -58,8 +56,6 @@ async fn auth_store_outage_answers_503_on_protected_paths_and_keeps_public_paths
     let auth = AuthPlugin::new()
         .with_store(MemoryAuthStore::new(16).unwrap(), outage.clone())
         .with_sessions();
-    let policy = json!({"principal": {"kind": "identity", "name": "alice"}, "domain": "*", "object": "/reports", "object_match": "exact", "action": "GET", "effect": "allow"});
-    let authorization = json!({"public_paths": ["/login", "/public"], "policies": [policy]});
     let routes = Router::new()
         .route("/login", get(login))
         .route("/public", get(|| async { "public" }))
@@ -67,10 +63,8 @@ async fn auth_store_outage_answers_503_on_protected_paths_and_keeps_public_paths
     let mut running = PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
         .config_override("auth.anonymous_paths", ["/login", "/public"])
-        .config_override("authorization", authorization)
         .plugin(SessionPlugin::new())
         .plugin(auth)
-        .plugin(AuthorizationPlugin::new())
         .boot_http(routes, None)
         .await
         .unwrap();

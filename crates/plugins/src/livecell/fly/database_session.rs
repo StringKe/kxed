@@ -1,7 +1,6 @@
 use crate::auth::{AuthBackendKind, AuthConfig, AuthGuard, AuthPlugin, SharedAuthStore};
 use crate::livecell::fly::FlyAccounts;
 use crate::session::{SessionBackendKind, SessionConfig, SessionPlugin};
-use kxed_core::access::SharedGuardAccess;
 use kxed_core::plugin::{Plugin, PluginError, PluginResult, ProcessLocalProbe};
 use std::sync::Arc;
 
@@ -20,14 +19,10 @@ impl SessionMode {
     pub(super) fn assemble_auth(
         &self,
         accounts: &Arc<FlyAccounts>,
-        access: Option<&SharedGuardAccess>,
         guards: &[AuthGuard],
         audit_log: bool,
     ) -> AuthPlugin {
         let validator = accounts.clone();
-        let access = access
-            .cloned()
-            .unwrap_or_else(|| SharedGuardAccess::new(validator.clone()));
         let with_store = |guard: AuthGuard| match self {
             Self::Database => guard.with_database(validator.clone()),
             #[cfg(feature = "auth-redis")]
@@ -37,16 +32,12 @@ impl SessionMode {
         let auth = match accounts.guard() {
             None => {
                 let mut auth = AuthPlugin::new();
-                auth.default = with_store(AuthGuard::default())
-                    .with_sessions()
-                    .with_access(access);
+                auth.default = with_store(AuthGuard::default()).with_sessions();
                 auth
             }
-            Some(name) => AuthPlugin::new().guard(
-                with_store(AuthGuard::from(name.clone()))
-                    .with_sessions()
-                    .with_access(access),
-            ),
+            Some(name) => {
+                AuthPlugin::new().guard(with_store(AuthGuard::from(name.clone())).with_sessions())
+            }
         };
         let auth = guards.iter().cloned().fold(auth, AuthPlugin::guard);
         if audit_log {

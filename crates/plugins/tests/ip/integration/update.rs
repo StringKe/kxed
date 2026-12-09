@@ -6,7 +6,7 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness, EVENT_LIMIT};
 use kxed_plugins::http_client::HttpClientPlugin;
-use kxed_plugins::ip::{IpDatabase, IpPlugin};
+use kxed_plugins::client_meta::{ClientMetaPlugin, IpDatabase};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -40,11 +40,11 @@ fn installed_copy(dir: &Path) -> PathBuf {
 
 async fn boot(path: &Path, url: &str) -> RunningPluginHarness {
     PluginHarness::new()
-        .config_override("ip.database", path)
-        .config_override("ip.update.url", url)
-        .config_override("ip.update.interval", "10ms")
+        .config_override("client_meta.ip.database", path)
+        .config_override("client_meta.ip.update.url", url)
+        .config_override("client_meta.ip.update.interval", "10ms")
         .plugin(HttpClientPlugin::new())
-        .plugin(IpPlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap()

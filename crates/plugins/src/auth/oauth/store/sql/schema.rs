@@ -4,15 +4,12 @@ use crate::auth::oauth::store::{
 };
 use crate::auth::oauth::{OAuthError, OAUTH_IDENTITIES_TABLE};
 use crate::auth::stateful::store::begin_detached;
-use crate::seaorm::{dialect, lock_for_ddl, schema_current, SqlDialect};
+use crate::seaorm::{dialect, lock_for_ddl_named, schema_current, SqlDialect};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, TransactionOptions};
 
 const EXTERNAL_INDEX: &str = "kxed_oauth_identities_external";
 const SUBJECT_INDEX: &str = "kxed_oauth_identities_subject";
 const INDEXES: [&str; 2] = [EXTERNAL_INDEX, SUBJECT_INDEX];
-/// MySQL 使用 `utf8mb4_bin` 保证 provider 与 external_sub 按字节精确判重且区分大小写。
-const MYSQL_OPTIONS: &str = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin";
-const PG_DDL_LOCK_KEY: (i32, i32) = (1803052388, 1868658024);
 
 /// 结构完整时只读探测目录跳过 DDL；PostgreSQL 下使用 advisory lock 串行建表避免与业务写入争锁。
 pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), OAuthError> {
@@ -27,7 +24,7 @@ pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), OAuthEr
         let transaction = begin_detached(database, TransactionOptions::default())
             .await
             .map_err(|error| OAuthError::storage_unavailable(error.to_string()))?;
-        lock_for_ddl(&transaction, PG_DDL_LOCK_KEY)
+        lock_for_ddl_named(&transaction, "auth_oauth")
             .await
             .map_err(unavailable)?;
         execute_create(&transaction, sql_dialect)
@@ -43,7 +40,7 @@ pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), OAuthEr
 
 pub(crate) fn create_statements(sql_dialect: SqlDialect) -> Vec<String> {
     let mysql = sql_dialect.is_mysql_family();
-    let (id_column, options) = crate::seaorm::sql::auto_increment_pk(sql_dialect, MYSQL_OPTIONS);
+    let (id_column, options) = crate::seaorm::sql::auto_increment_pk(sql_dialect);
     let inline_indexes = if mysql {
         format!(
             ", UNIQUE INDEX {EXTERNAL_INDEX} (provider, external_sub), INDEX {SUBJECT_INDEX} (subject)"

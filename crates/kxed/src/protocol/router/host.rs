@@ -7,7 +7,7 @@ use super::host_pattern::HostPatternMatcher;
 use super::site_layer::SitePolicyLayer;
 use super::site_policy::SitePolicyScope;
 use super::{RouteGroup, Router};
-use crate::runtime::WsRoute;
+use crate::server::WsRoute;
 use axum::Router as AxumRouter;
 use kxed_core::catch_route_conflict;
 use kxed_core::command::{RouteInfo, RouteKind};

@@ -30,7 +30,7 @@ pub struct ImapClient {
 }
 
 impl ImapClient {
-    /// 按 `[mail_imap]` 配置段构造客户端句柄。
+    /// 按 `[mail.imap]` 配置段构造客户端句柄。
     pub fn from_config(config: &ImapConfig) -> Result<Self, MailError> {
         let account = ImapAccountConfig::try_from(config)?;
         Self::connect(&account)

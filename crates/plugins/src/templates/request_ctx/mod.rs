@@ -41,8 +41,6 @@ pub(crate) struct RequestTemplateData {
     pub(crate) site_catalog: Option<Arc<kxed_i18n::Catalog>>,
     #[cfg(feature = "auth")]
     pub(crate) user: Option<TemplateUserView>,
-    #[cfg(feature = "auth")]
-    pub(crate) grants: Option<kxed_core::access::Grants>,
     #[cfg(feature = "session")]
     pub(crate) csrf_token: Option<String>,
     #[cfg(feature = "session")]
@@ -65,8 +63,6 @@ pub(crate) struct RenderRuntime {
     pub(crate) ctx: AppCtx,
     #[cfg(feature = "i18n")]
     pub(crate) i18n: Option<I18nRenderRuntime>,
-    #[cfg(feature = "auth")]
-    pub(crate) grants: Option<kxed_core::access::Grants>,
 }
 
 thread_local! {
@@ -137,18 +133,14 @@ pub(crate) fn with_current_render<R>(f: impl FnOnce(Option<&RenderRuntime>) -> R
 
 /// 在同步渲染期间绑定 [`RenderRuntime`]，离开作用域或 panic 时自动恢复原值。
 pub(crate) fn with_render_runtime<R>(ctx: &AppCtx, f: impl FnOnce() -> R) -> R {
-    #[cfg(any(feature = "i18n", feature = "auth"))]
+    #[cfg(feature = "i18n")]
     let request = current_request_data();
     #[cfg(feature = "i18n")]
     let i18n = merge::resolve_i18n_runtime(ctx, request.as_deref());
-    #[cfg(feature = "auth")]
-    let grants = request.as_deref().and_then(|data| data.grants.clone());
     let runtime = Arc::new(RenderRuntime {
         ctx: ctx.clone(),
         #[cfg(feature = "i18n")]
         i18n,
-        #[cfg(feature = "auth")]
-        grants,
     });
     let _guard = RenderRuntimeGuard::enter(runtime);
     f()
@@ -158,7 +150,7 @@ pub(crate) fn with_render_runtime<R>(ctx: &AppCtx, f: impl FnOnce() -> R) -> R {
 pub(crate) async fn middleware(request: Request, next: Next) -> Response {
     // `Request<Body>` 不是 `Sync`，借用它跨 `.await` 会导致 future 失去 `Send`；同步先提取所需句柄再执行异步读取。
     let path = request.uri().path().to_owned();
-    let template_namespace = kxed_core::SitePolicy::from_extensions(request.extensions())
+    let template_namespace = kxed_web_site::SitePolicy::from_extensions(request.extensions())
         .and_then(|policy| policy.template.namespace.clone());
     #[cfg(feature = "i18n")]
     let i18n_fields = extract_i18n_fields(&request);
@@ -200,7 +192,7 @@ struct ExtractedI18n {
 fn extract_i18n_fields(request: &Request) -> Option<ExtractedI18n> {
     let ctx = AppCtx::from_extensions(request.extensions()).ok()?;
     let setup = ctx.state::<crate::i18n::LanguageSetup>()?;
-    let policy = kxed_core::SitePolicy::from_extensions(request.extensions()).map(Arc::as_ref);
+    let policy = kxed_web_site::SitePolicy::from_extensions(request.extensions()).map(Arc::as_ref);
     let language =
         crate::i18n::RequestLanguage::negotiate_with_policy(setup, request.headers(), policy);
     let locales = language
@@ -248,24 +240,11 @@ async fn collect_request_data(
     #[cfg(feature = "auth")]
     if let Some(ctx) = auth_ctx {
         if let Some(identity) = ctx.identity() {
-            let grants = if ctx
-                .state::<kxed_core::access::GuardAccessRegistry>()
-                .is_some()
-            {
-                ctx.grants().await.ok()
-            } else {
-                None
-            };
-            let roles = grants
-                .as_ref()
-                .map(|g| g.roles().map(str::to_owned).collect())
-                .unwrap_or_default();
             data.user = Some(TemplateUserView {
                 id: identity.subject().to_owned(),
                 actor_type: identity.guard().as_str().to_owned(),
-                roles,
+                roles: Vec::new(),
             });
-            data.grants = grants;
         }
     }
 

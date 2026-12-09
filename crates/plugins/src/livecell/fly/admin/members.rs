@@ -81,9 +81,8 @@ impl FlyAdmin<'_> {
         role: &str,
     ) -> Result<(), AppErr> {
         self.check_role(tenant, role)?;
-        let guard = self.member_guard(tenant)?;
         self.admin
-            .update_member_in_tenant(user, tenant, role, guard)
+            .update_member_in_tenant(user, tenant, role)
             .await
             .map_err(|e| self.failure(e))?;
         self.emit(AccountLifecycleEvent::MemberRoleChanged {
@@ -103,9 +102,8 @@ impl FlyAdmin<'_> {
 
     /// 移出租户，见 `AccountAdmin::remove_member_in_tenant`。
     pub async fn remove_member_in_tenant(&self, user: i64, tenant: &str) -> Result<(), AppErr> {
-        let guard = self.member_guard(tenant)?;
         self.admin
-            .remove_member_in_tenant(user, tenant, guard)
+            .remove_member_in_tenant(user, tenant)
             .await
             .map_err(|e| self.failure(e))?;
         self.emit(AccountLifecycleEvent::MemberRemoved {

@@ -34,7 +34,7 @@ pub struct TemplatesPlugin {
     setup: Option<EnvSetup>,
     error_pages: Option<String>,
     embedded: Option<EmbeddedTemplates>,
-    asset_manifest: Option<Arc<kxed_core::AssetManifest>>,
+    asset_manifest: Option<Arc<kxed_web_site::AssetManifest>>,
     sites: BTreeMap<String, SiteTemplateOverride>,
     context_extenders: Vec<ContextExtender>,
     #[cfg(feature = "templates-autoreload")]
@@ -83,7 +83,7 @@ impl TemplatesPlugin {
 
     /// 注册静态资源指纹表，供内建函数 `asset_url(path)` 在未接入 HTTP 静态挂载时作为回退查表。
     #[must_use]
-    pub fn with_asset_manifest(mut self, manifest: kxed_core::AssetManifest) -> Self {
+    pub fn with_asset_manifest(mut self, manifest: kxed_web_site::AssetManifest) -> Self {
         self.asset_manifest = Some(Arc::new(manifest));
         self
     }
@@ -170,7 +170,7 @@ impl Plugin for TemplatesPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<TemplatesConfig>()?;
         if let Some(manifest) = &self.asset_manifest {
-            if ctx.app_state().get::<kxed_core::AssetManifest>().is_none() {
+            if ctx.app_state().get::<kxed_web_site::AssetManifest>().is_none() {
                 ctx.provide((**manifest).clone())?;
             }
         }
@@ -255,7 +255,7 @@ impl Plugin for TemplatesPlugin {
 
 fn compose_env_setup(
     user_setup: Option<EnvSetup>,
-    manifest: Option<Arc<kxed_core::AssetManifest>>,
+    manifest: Option<Arc<kxed_web_site::AssetManifest>>,
 ) -> Option<EnvSetup> {
     let Some(manifest) = manifest else {
         return user_setup;

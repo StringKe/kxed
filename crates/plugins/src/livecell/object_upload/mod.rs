@@ -1,4 +1,4 @@
-//! 对象存储上传：`UploadHandler` 把文件写进全集群共享的对象存储，locality 声明为 `Shared`。
+//! 对象存储上传：`UploadHandler` 经 [`ObjectStoreClient`] 把文件写进全集群共享的对象存储，locality 声明为 `Shared`。
 //! key 由本机生成，浏览器提供的文件名仅作清洗后的后缀；token 为对象 key 加绑定租户的 MAC，读取、签名与删除只接受本前缀下为当前 viewer 租户签发的 token。
 
 mod config;
@@ -10,7 +10,7 @@ mod tests;
 
 pub use config::ObjectStoreUploadConfig;
 
-use crate::object_store::ObjectStoreError;
+use crate::object_store::{ObjectPath, ObjectStoreClient, ObjectStoreError};
 use bytes::Bytes;
 use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
@@ -20,10 +20,8 @@ use kxed_livecell::{
     UploadedFile, Viewer,
 };
 use late_write::{LateWrites, PendingWrite};
-use object_store::path::Path;
 use object_store::signer::{SignedUrlOptions, Signer};
-use object_store::{ObjectStore, ObjectStoreExt, PutMode, PutOptions, PutPayload};
-use std::future::Future;
+use object_store::{ObjectStore, PutPayload};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -37,10 +35,8 @@ pub(crate) const DIRECT_MAX_BYTES_LIMIT: u64 = 5 * 1024 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct ObjectStoreUploads {
-    store: Arc<dyn ObjectStore>,
-    signer: Option<Arc<dyn Signer>>,
-    prefix: Path,
-    timeout: Duration,
+    client: ObjectStoreClient,
+    prefix: ObjectPath,
     token_key: UploadTokenKey,
     direct_max_bytes: u64,
     late: LateWrites,
@@ -51,7 +47,7 @@ impl std::fmt::Debug for ObjectStoreUploads {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("ObjectStoreUploads")
-            .field("store", &self.store.to_string())
+            .field("client", &self.client)
             .field("prefix", &self.prefix.as_ref())
             .finish_non_exhaustive()
     }
@@ -68,14 +64,14 @@ pub(crate) fn check(probe: &ProcessLocalProbe) -> PluginResult {
 pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime) -> PluginResult {
     let settings = ctx.config::<ObjectStoreUploadConfig>()?;
     let key = settings.signing_key(&*ctx.config::<AppConfig>()?)?;
-    let stores = ctx.require_state::<crate::object_store::ObjectStoreClient>()?;
-    let mut uploads = ObjectStoreUploads::new(stores.mirrored_store(), &settings.prefix, key)?
-        .with_timeout(settings.timeout);
+    let stores = ctx.require_state::<ObjectStoreClient>()?;
+    let mut uploads = ObjectStoreUploads::from_client(
+        (*stores).clone().with_timeout(settings.timeout),
+        &settings.prefix,
+        key,
+    )?;
     uploads.direct_max_bytes = settings.direct_max_bytes;
     uploads.late = LateWrites::tracked(ctx.tasks()?, runtime.config().max_in_flight_uploads);
-    if let Some(signer) = stores.signer() {
-        uploads = uploads.with_signer(signer.clone());
-    }
     runtime.set_upload_handler(uploads.handler());
     let service: Arc<dyn kxed_runtime::procedure::UploadService> = Arc::new(uploads.clone());
     ctx.provide(service)?;
@@ -83,8 +79,8 @@ pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime)
     Ok(())
 }
 
-pub(crate) fn prefix_path(prefix: &str) -> Result<Path, String> {
-    let path = Path::parse(prefix).map_err(|error| error.to_string())?;
+pub(crate) fn prefix_path(prefix: &str) -> Result<ObjectPath, String> {
+    let path = ObjectPath::parse(prefix).map_err(|error| error.to_string())?;
     if path.is_root() {
         return Err("object store upload prefix must not be empty".to_string());
     }
@@ -92,18 +88,15 @@ pub(crate) fn prefix_path(prefix: &str) -> Result<Path, String> {
 }
 
 impl ObjectStoreUploads {
-    /// 任意 `ObjectStore`；无签名能力的存储调用 `signed_url` 时返回 internal 错误。
-    /// `token_key` 负责签发与校验 token，多进程或重启前后须使用同一份 secret 构造；密钥轮换时经 `UploadTokenKey::with_previous` 附带轮换前的密钥。
-    pub fn new(
-        store: Arc<dyn ObjectStore>,
+    /// 复用已装配的 [`ObjectStoreClient`]（包含镜像、超时、签名与只读策略）。
+    pub fn from_client(
+        client: ObjectStoreClient,
         prefix: &str,
         token_key: UploadTokenKey,
     ) -> Result<Self, String> {
         Ok(Self {
-            store,
-            signer: None,
+            client,
             prefix: prefix_path(prefix)?,
-            timeout: DEFAULT_TIMEOUT,
             token_key,
             direct_max_bytes: DIRECT_MAX_BYTES,
             late: LateWrites::default(),
@@ -111,14 +104,28 @@ impl ObjectStoreUploads {
         })
     }
 
+    /// 便捷入口：将任意 `ObjectStore` 包装为 [`ObjectStoreClient`] 构造上传器；无签名能力的存储调用 `signed_url` 时返回 internal 错误。
+    /// `token_key` 负责签发与校验 token，多进程或重启前后须使用同一份 secret 构造；密钥轮换时经 `UploadTokenKey::with_previous` 附带轮换前的密钥。
+    pub fn new(
+        store: Arc<dyn ObjectStore>,
+        prefix: &str,
+        token_key: UploadTokenKey,
+    ) -> Result<Self, String> {
+        Self::from_client(
+            ObjectStoreClient::new(store).with_timeout(DEFAULT_TIMEOUT),
+            prefix,
+            token_key,
+        )
+    }
+
     /// 能签名的存储（S3 客户端本身就是 `Signer`）才支持 `signed_url`。
     pub fn with_signer(mut self, signer: Arc<dyn Signer>) -> Self {
-        self.signer = Some(signer);
+        self.client = self.client.with_signer(signer);
         self
     }
 
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
-        self.timeout = timeout;
+        self.client = self.client.with_timeout(timeout);
         self
     }
 
@@ -140,15 +147,15 @@ impl ObjectStoreUploads {
     /// `viewer` 是发起读取的可信身份，token 只对签发时同一 guard 与租户（或无租户时的同一主体）有效。
     pub async fn get(&self, token: &str, viewer: &Viewer) -> LiveResult<Bytes> {
         let path = self.locate(token, viewer)?;
-        let stored = self.bounded(self.store.head(&path)).await?;
+        let stored = self.client.head(&path).await.map_err(store_error)?;
         if stored.size > self.direct_max_bytes {
             return Err(LiveError::invalid("upload exceeds the maximum size"));
         }
-        let result = self.bounded(self.store.get(&path)).await?;
-        if result.meta.size > self.direct_max_bytes {
+        let bytes = self.client.get(&path).await.map_err(store_error)?;
+        if bytes.len() as u64 > self.direct_max_bytes {
             return Err(LiveError::invalid("upload exceeds the maximum size"));
         }
-        self.bounded(result.bytes()).await
+        Ok(bytes)
     }
 
     /// 让浏览器直接从存储下载的限时 URL，token 校验同 `get`；URL 签入 `attachment`，直接打开时触发下载，即使内容为 `text/html` 也不在存储域名下渲染，`<img>` 等子资源正常加载。
@@ -159,14 +166,13 @@ impl ObjectStoreUploads {
         expires_in: Duration,
     ) -> LiveResult<String> {
         let path = self.locate(token, viewer)?;
-        let Some(signer) = &self.signer else {
-            return Err(LiveError::internal("this object store cannot sign URLs"));
-        };
         let options = SignedUrlOptions::default()
             .with_query([("response-content-disposition", "attachment")]);
         let url = self
-            .bounded(signer.signed_url_opts(axum::http::Method::GET, &path, expires_in, &options))
-            .await?;
+            .client
+            .signed_url_opts(axum::http::Method::GET, &path, expires_in, &options)
+            .await
+            .map_err(store_error)?;
         Ok(url.to_string())
     }
 
@@ -174,13 +180,9 @@ impl ObjectStoreUploads {
         let path = self.key(&request.page, &request.name);
         let size = request.bytes.len() as u64;
         let content_type = kxed_core::detect_mime(&request.bytes).to_owned();
-        let options = PutOptions {
-            mode: PutMode::Create,
-            ..Default::default()
-        };
         let payload = PutPayload::from(request.bytes);
-        let (store, key) = (self.store.clone(), path.clone());
-        let put = async move { store.put_opts(&key, payload, options).await.map(drop) };
+        let (client, key) = (self.client.clone(), path.clone());
+        let put = async move { client.put_create_unbounded(&key, payload).await.map(drop) };
         if let Err(error) = self.write(&path, Box::pin(put)).await {
             if mirror_failed(&error) {
                 self.forget(&path).await;
@@ -212,15 +214,15 @@ impl ObjectStoreUploads {
 
     async fn discard(&self, file: UploadedFile, viewer: Viewer) -> LiveResult {
         let path = self.locate(&file.token, &viewer)?;
-        match self.bounded(self.store.delete(&path)).await {
+        match self.client.delete(&path).await.map_err(store_error) {
             Err(error) if error.kind() == kxed_livecell::LiveErrorKind::NotFound => Ok(()),
             outcome => outcome,
         }
     }
 
     /// 已写出却不会有 token 指向的对象（镜像写失败、回报中途失败）尽力删掉；删不掉只记 warn，原错误照常返回。
-    async fn forget(&self, path: &Path) {
-        match self.bounded(self.store.delete(path)).await {
+    async fn forget(&self, path: &ObjectPath) {
+        match self.client.delete(path).await.map_err(store_error) {
             Err(error) if error.kind() != kxed_livecell::LiveErrorKind::NotFound => {
                 tracing::warn!(error = %error, "livecell: removing an upload that no token points to failed");
             }
@@ -229,93 +231,59 @@ impl ObjectStoreUploads {
     }
 
     /// 写入 `path` 的请求超时后不丢弃：它已发给存储，交给 `late` 等结局后删除，本次照常回 503。
-    async fn write(&self, path: &Path, mut write: PendingWrite) -> LiveResult {
-        match tokio::time::timeout(self.timeout, &mut write).await {
+    async fn write(&self, path: &ObjectPath, mut write: PendingWrite) -> LiveResult {
+        match tokio::time::timeout(self.client.timeout(), &mut write).await {
             Ok(outcome) => outcome.map_err(store_error),
             Err(_) => {
-                self.late
-                    .adopt(self.store.clone(), path.clone(), write, self.timeout);
+                self.late.adopt(self.client.clone(), path.clone(), write);
                 Err(LiveError::unavailable("object store request timed out"))
             }
         }
     }
 
-    fn key(&self, page: &str, name: &str) -> Path {
+    fn key(&self, page: &str, name: &str) -> ObjectPath {
         let object = format!("{}-{}", kxed_utils::id::next_id(), sanitize(name));
         self.prefix.clone().join(sanitize(page)).join(object)
     }
 
     /// token 来自浏览器与业务存储：MAC 必须由本 key 为 viewer 租户签发，对象 key 必须通过路径规则解析（拒绝 `.`、`..` 与空段）且落在本前缀下，否则一律按不存在处理。
-    fn locate(&self, token: &str, viewer: &Viewer) -> LiveResult<Path> {
+    fn locate(&self, token: &str, viewer: &Viewer) -> LiveResult<ObjectPath> {
         self.token_key
             .open(token, viewer)
             .and_then(|reference| self.contained(reference))
             .ok_or_else(|| LiveError::not_found("upload not found"))
     }
 
-    fn contained(&self, reference: &str) -> Option<Path> {
-        let path = Path::parse(reference).ok()?;
+    fn contained(&self, reference: &str) -> Option<ObjectPath> {
+        let path = ObjectPath::parse(reference).ok()?;
         path.prefix_match(&self.prefix)?.next()?;
         Some(path)
     }
-
-    async fn bounded<T>(
-        &self,
-        operation: impl Future<Output = object_store::Result<T>>,
-    ) -> LiveResult<T> {
-        match tokio::time::timeout(self.timeout, operation).await {
-            Ok(outcome) => outcome.map_err(store_error),
-            Err(_) => Err(LiveError::unavailable("object store request timed out")),
-        }
-    }
 }
 
-/// 超时与 5xx、连接失败（重试后归为 Generic）是存储暂时不可用，浏览器得到 503 与 Retry-After；
-/// 镜像写失败同样是 Generic，但主存储已写入，是终局的 500，浏览器不重发，code 沿用对象存储的。其余是对这次请求的终局结论。
-pub(crate) fn store_error(error: object_store::Error) -> LiveError {
-    match error {
-        object_store::Error::NotFound { .. } => LiveError::not_found("upload not found"),
-        error => match mirror_failure(&error).map(CallFailure::code) {
-            Some(code) => LiveError::internal(error).with_code(code),
-            None if matches!(error, object_store::Error::Generic { .. }) => {
-                LiveError::unavailable(error)
-            }
-            None => LiveError::internal(error),
-        },
+/// 将 [`ObjectStoreError`] 映射为 Livecell 错误：NotFound 统一 404，镜像失败保留具体错误码并回 500，暂时不可用回 503，其余按终局 500。
+pub(crate) fn store_error(error: ObjectStoreError) -> LiveError {
+    if error.is_not_found() {
+        return LiveError::not_found("upload not found");
     }
+    if matches!(error, ObjectStoreError::Mirror { .. }) {
+        let code = error.code();
+        return LiveError::internal(error).with_code(code);
+    }
+    if error.is_unavailable() {
+        return LiveError::unavailable(error);
+    }
+    LiveError::internal(error)
 }
 
 /// `store_error` 把镜像失败归为 `Internal` 并留下原错误作 source。
 pub(crate) fn mirror_failed(error: &LiveError) -> bool {
     std::error::Error::source(error)
-        .and_then(|source| source.downcast_ref::<object_store::Error>())
-        .and_then(mirror_failure)
-        .is_some()
-}
-
-fn mirror_failure(error: &object_store::Error) -> Option<&ObjectStoreError> {
-    let object_store::Error::Generic { source, .. } = error else {
-        return None;
-    };
-    source
-        .downcast_ref::<ObjectStoreError>()
-        .filter(|error| matches!(error, ObjectStoreError::Mirror { .. }))
+        .and_then(|source| source.downcast_ref::<ObjectStoreError>())
+        .is_some_and(|error| matches!(error, ObjectStoreError::Mirror { .. }))
 }
 
 /// 只保留字母数字与 `.`、`_`、`-`，其余替换为 `_`；开头的点去掉，空名回落为 `file`。
 pub(crate) fn sanitize(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .map(|character| match character {
-            'a'..='z' | 'A'..='Z' | '0'..='9' | '.' | '_' | '-' => character,
-            _ => '_',
-        })
-        .take(MAX_NAME_CHARS)
-        .collect();
-    let trimmed = cleaned.trim_start_matches('.');
-    if trimmed.is_empty() {
-        "file".to_string()
-    } else {
-        trimmed.to_string()
-    }
+    kxed_utils::text::sanitize_filename_ascii(name, "file", MAX_NAME_CHARS)
 }

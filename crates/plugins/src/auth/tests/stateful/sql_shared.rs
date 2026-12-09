@@ -4,9 +4,8 @@ use crate::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore,
     StatefulAuthConfig, TokenScope, UnavailableCause,
 };
-use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_core::{ExposeSecret, Identity};
+use kxed_core::ExposeSecret;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, TransactionTrait};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -74,14 +73,6 @@ async fn shared_database_migrate_skips_ddl_while_a_writer_holds_the_table() {
     database.close().await.unwrap();
 }
 
-struct ReportAccess;
-
-impl GuardAccess for ReportAccess {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::new(["staff"], ["report.view", "report.edit"])?)
-    }
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires KXED_TEST_AUTH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn shared_database_abilities_cap_grants() {
@@ -91,16 +82,11 @@ async fn shared_database_abilities_cap_grants() {
         .await
         .unwrap();
     let mut running = super::harness()
-        .plugin(
-            AuthPlugin::new()
-                .with_store(store, super::accepting())
-                .with_access(ReportAccess),
-        )
+        .plugin(AuthPlugin::new().with_store(store, super::accepting()))
         .boot()
         .await
         .unwrap();
     let guards = running.require_state::<AuthGuards>().unwrap();
-    let registry = running.require_state::<GuardAccessRegistry>().unwrap();
     let sessions = guards.get("user").unwrap().clone();
     let options = LoginOptions {
         abilities: vec!["report.view".to_string()],
@@ -129,9 +115,6 @@ async fn shared_database_abilities_cap_grants() {
         guards.token_scope(&identity).await.unwrap(),
         TokenScope::Abilities(vec!["report.view".to_string()])
     );
-    let grants = registry.grants(&identity).await.unwrap();
-    assert_eq!(grants.roles().count(), 0);
-    assert_eq!(grants.permissions().collect::<Vec<_>>(), ["report.view"]);
 
     running.shutdown().await.unwrap();
     cleanup(&database, &namespace).await;

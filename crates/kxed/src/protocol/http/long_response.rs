@@ -1,6 +1,6 @@
 //! SSE 与流式 gRPC 的 request permit 一直占到流结束，`server.http.max_in_flight` 又是全站共享，所以它们另按来源取 `server.connections.*` 的名额，单个来源占不满全站的请求容量。来源与 `ClientIp` 同一结论。
 
-use crate::runtime::{ConnectionAdmission, ConnectionProtocol, ConnectionReject, Runtime};
+use crate::server::{ConnectionAdmission, ConnectionProtocol, ConnectionReject, Runtime};
 use crate::AppErr;
 use axum::body::{Body, HttpBody};
 use axum::http::{header, StatusCode};

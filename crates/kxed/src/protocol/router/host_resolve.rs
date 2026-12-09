@@ -7,7 +7,7 @@ use super::site_layer::SitePolicyLayer;
 use super::site_policy::{SitePolicyScope, SitePolicyTable};
 use super::Router;
 use crate::protocol::mount_ws_routes;
-use crate::runtime::{Runtime, WsRoute};
+use crate::server::{Runtime, WsRoute};
 use axum::Router as AxumRouter;
 use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, claims_reserved_http_path, ConfigRepository};

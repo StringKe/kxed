@@ -9,7 +9,7 @@ use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry, S
 use kxed_core::plugin::AppState;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness, UNTESTED_DEADLINE};
 use kxed_core::{AppCtx, AppErr, ClientIp, GuardName, Identity, RequestContext};
-use kxed_plugins::rpc_jsonrpc::JsonRpcPlugin;
+use kxed_plugins::rpc::jsonrpc::JsonRpcPlugin;
 use kxed_runtime::procedure::{LayerKey, ProcedureDescriptor, ProcedureLayer, ProcedureLayers};
 use serde_json::Value;
 use std::any::Any;

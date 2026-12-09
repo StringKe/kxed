@@ -1,6 +1,6 @@
 use super::settle::Settle;
 use super::Pending;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::sync::batch;
 use crate::search::sync::registry::Loaded;
 use crate::search::{EngineCapabilities, IndexOperation, SearchError};
@@ -28,8 +28,8 @@ pub(super) fn report_abandoned(index: &str, count: u64) {
         "outcome" => "abandoned"
     )
     .increment(count);
-    static GATE: LogGate = LogGate::new();
-    if let Some(suppressed) = GATE.admit() {
+    static GATE: LogWindow = LogWindow::default_window();
+    if let Some(suppressed) = GATE.admit_now() {
         tracing::warn!(
             index,
             keys = count,

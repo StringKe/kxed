@@ -7,7 +7,7 @@ use crate::app::cli::builtin::separate_ws;
 use crate::app::Listeners;
 use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::{TcpService, UdpService};
-use crate::runtime::{ListenerBinds, RuntimeConfigParts};
+use crate::server::{ListenerBinds, RuntimeConfigParts};
 use crate::App;
 use std::net::SocketAddr;
 
@@ -129,7 +129,7 @@ mod tests {
     use super::ListenerPlan;
     use crate::app::Listeners;
     use crate::protocol::{Tcp, TcpService, Udp, UdpService};
-    use crate::runtime::ListenerBinds;
+    use crate::server::ListenerBinds;
     use crate::AppErr;
     use std::collections::BTreeMap;
     use std::net::SocketAddr;

@@ -6,20 +6,14 @@ use axum::extract::{ConnectInfo, Request};
 use axum::http::{HeaderMap, HeaderName};
 use axum::response::Response;
 use ipnet::IpNet;
-use kxed_core::{forwarded_client, forwarded_client_through, ClientIp, RequestScheme};
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use kxed_core::{resolve_forwarded_client, ClientIp, RequestScheme};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
 #[derive(Clone)]
 pub(crate) struct ForwardedClient {
     proxies: Arc<[IpNet]>,
     client_ip_header: Option<HeaderName>,
-}
-
-enum CustomHeaderIp {
-    Missing,
-    Valid(IpAddr),
-    Invalid,
 }
 
 impl ForwardedClient {
@@ -36,29 +30,17 @@ impl ForwardedClient {
     /// 未配置 `cidrs` 时将连接对端视作唯一代理；配置 `cidrs` 时对端不在网段内直接取对端地址。
     /// 对端可信且配置了 `client_ip_header` 时优先读取该头中的单个合法 IP；头缺失时再回退标准转发头。
     pub(crate) fn resolve<T>(&self, request: &axum::http::Request<T>) -> Option<IpAddr> {
-        let headers = request.headers();
-        if self.proxies.is_empty() {
-            if let Some(header) = &self.client_ip_header {
-                match resolve_custom_header(headers, header) {
-                    CustomHeaderIp::Valid(ip) => return Some(ip),
-                    CustomHeaderIp::Invalid => return None,
-                    CustomHeaderIp::Missing => {}
-                }
-            }
-            return forwarded_client(headers);
-        }
-        let ConnectInfo(peer) = request.extensions().get::<ConnectInfo<SocketAddr>>()?;
-        if !self.trusts(peer.ip()) {
-            return Some(peer.ip());
-        }
-        if let Some(header) = &self.client_ip_header {
-            match resolve_custom_header(headers, header) {
-                CustomHeaderIp::Valid(ip) => return Some(ip),
-                CustomHeaderIp::Invalid => return None,
-                CustomHeaderIp::Missing => {}
-            }
-        }
-        forwarded_client_through(headers, |address| self.trusts(address))
+        let peer = request
+            .extensions()
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|ConnectInfo(peer)| peer.ip());
+        resolve_forwarded_client(
+            request.headers(),
+            peer,
+            !self.proxies.is_empty(),
+            |address| self.trusts(address),
+            self.client_ip_header.as_ref(),
+        )
     }
 
     pub(crate) fn carries_client_ip_header(&self, headers: &HeaderMap) -> bool {
@@ -127,27 +109,4 @@ impl Guard for AttachClient {
         request.extensions_mut().insert(scheme);
         Ok(())
     }
-}
-
-fn resolve_custom_header(headers: &HeaderMap, name: &HeaderName) -> CustomHeaderIp {
-    let mut values = headers.get_all(name).iter();
-    match (values.next(), values.next()) {
-        (None, _) => CustomHeaderIp::Missing,
-        (Some(value), None) => value
-            .to_str()
-            .ok()
-            .and_then(|raw| parse_single_ip(raw.trim()))
-            .map_or(CustomHeaderIp::Invalid, CustomHeaderIp::Valid),
-        (Some(_), Some(_)) => CustomHeaderIp::Invalid,
-    }
-}
-
-fn parse_single_ip(raw: &str) -> Option<IpAddr> {
-    if let Ok(ip) = raw.parse::<IpAddr>() {
-        return Some(ip);
-    }
-    raw.strip_prefix('[')
-        .and_then(|inner| inner.strip_suffix(']'))
-        .and_then(|inner| inner.parse::<Ipv6Addr>().ok())
-        .map(IpAddr::V6)
 }

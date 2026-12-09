@@ -9,7 +9,9 @@ use kxed_core::plugin::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, AppErrCode, RequestContext, StatusCode};
-use kxed_plugins::device::{AppCtxDevice, ClientHints, DeviceCapability, DeviceInfo, DevicePlugin};
+use kxed_plugins::client_meta::{
+    AppCtxDevice, ClientHints, ClientMetaCapability, ClientMetaPlugin, DeviceDetector, DeviceInfo,
+};
 use metrics_exporter_prometheus::PrometheusBuilder;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
@@ -67,7 +69,7 @@ async fn call(
 #[tokio::test]
 async fn http_extractor_and_app_ctx_detect_headers_and_hints() {
     let mut running = PluginHarness::new()
-        .plugin(DevicePlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();
@@ -121,11 +123,11 @@ struct DependentPlugin {
 
 impl Plugin for DependentPlugin {
     fn declare(&self, declaration: &mut PluginDeclaration) {
-        declaration.require_capability::<DeviceCapability>();
+        declaration.require_capability::<ClientMetaCapability>();
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let detector = ctx.require_state::<kxed_plugins::device::DeviceDetector>()?;
+        let detector = ctx.require_state::<DeviceDetector>()?;
         let info =
             detector.detect_user_agent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)");
         self.rounds
@@ -136,7 +138,7 @@ impl Plugin for DependentPlugin {
     }
 
     async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
-        let detector = ctx.require_state::<kxed_plugins::device::DeviceDetector>()?;
+        let detector = ctx.require_state::<DeviceDetector>()?;
         let info =
             detector.detect_user_agent("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X)");
         self.rounds
@@ -154,11 +156,11 @@ async fn detector_stays_available_across_plugin_startup_and_drain() {
         .plugin(DependentPlugin {
             rounds: rounds.clone(),
         })
-        .plugin(DevicePlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();
-    assert!(running.status::<DevicePlugin>().unwrap().ready);
+    assert!(running.status::<ClientMetaPlugin>().unwrap().ready);
     assert!(running.readiness().is_ready());
     running.shutdown().await.unwrap();
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
@@ -171,7 +173,7 @@ fn prometheus_metrics_record_lookups_cache_hits_misses_and_reloads() {
     let handle = recorder.handle();
 
     metrics::with_local_recorder(&recorder, || {
-        let detector = kxed_plugins::device::DeviceDetector::builtin();
+        let detector = DeviceDetector::builtin();
         let ua = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1";
         let _ = detector.detect_user_agent(ua);
         let _ = detector.detect_user_agent(ua);

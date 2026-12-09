@@ -6,7 +6,6 @@ mod error;
 mod extract;
 mod guard;
 mod idempotency;
-pub(crate) mod log_gate;
 #[cfg(feature = "multipart")]
 mod multipart;
 mod negotiate;

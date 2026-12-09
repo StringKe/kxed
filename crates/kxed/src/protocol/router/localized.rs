@@ -7,7 +7,8 @@ use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, LOCATION, VARY};
 use axum::http::{Extensions, HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;
 use kxed_core::crypto::{format_cookie_name, AppConfig};
-use kxed_core::{AppCtx, SitePolicy};
+use kxed_core::AppCtx;
+use kxed_web_site::SitePolicy;
 use std::collections::HashSet;
 use std::sync::Arc;
 

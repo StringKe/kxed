@@ -9,13 +9,12 @@ use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
-use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::plugin::{
     AppState, Plugin, PluginDeclaration, PluginResult, PluginRun, PublicHttpGraphs,
     SealedHttpPipeline,
 };
 use kxed_core::testing::PluginHarness;
-use kxed_core::{ConfigSection, ExposeSecret, Identity, RequestContext};
+use kxed_core::{ConfigSection, ExposeSecret, RequestContext};
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -182,20 +181,10 @@ fn passthrough_paths_validate_disjointness_and_percent_encoding_immunity() {
     });
 }
 
-struct StaticGrants;
-
-impl GuardAccess for StaticGrants {
-    async fn grants(&self, _identity: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::new(["admin"], ["orders.read", "orders.write", "billing.refund"]).unwrap())
-    }
-}
-
 #[tokio::test]
 async fn personal_access_token_guard_enforces_abilities_and_revocation() {
     let pipeline = PipelineSlot::default();
-    let pat_guard = AuthGuard::personal_access_token("pat")
-        .unwrap()
-        .with_access(StaticGrants);
+    let pat_guard = AuthGuard::personal_access_token("pat").unwrap();
     let mut running = PluginHarness::new()
         .config_override("audit.actor_id_type", "varchar")
         .config_override("auth.default_policy", "required")
@@ -258,11 +247,6 @@ async fn personal_access_token_guard_enforces_abilities_and_revocation() {
         guards.token_scope(&identity).await.unwrap(),
         TokenScope::Abilities(vec!["orders.read".to_owned()])
     );
-    let access = running.state::<GuardAccessRegistry>().unwrap();
-    let grants = access.grants(&identity).await.unwrap();
-    assert!(grants.has_permission("orders.read"));
-    assert!(!grants.has_permission("orders.write"));
-    assert!(!grants.has_role("admin"));
 
     // 撤销后立即 401。
     assert!(pat.revoke("svc-1", &issued.session.id).await.unwrap());

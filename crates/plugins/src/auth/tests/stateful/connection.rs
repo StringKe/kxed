@@ -4,17 +4,8 @@ use crate::auth::{
     AuthAudit, AuthError, AuthPlugin, AuthPrincipal, AuthSessions, AuthStore, LoginOptions,
     LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_core::access::{AccessError, Grants, GuardAccess};
-use kxed_core::{AppCtx, AppErr, ExposeSecret, Identity, RequestContext};
+use kxed_core::{AppCtx, AppErr, ExposeSecret, RequestContext};
 use std::sync::{Arc, Mutex};
-
-struct Admins;
-
-impl GuardAccess for Admins {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::roles_only(["admin"])?)
-    }
-}
 
 /// 记下每次 `load` 是否要求记录活动。
 struct TouchLog {
@@ -78,16 +69,11 @@ async fn a_connection_sees_a_revoked_session_at_the_next_role_check() {
         touches: Mutex::default(),
     });
     let mut running = super::harness()
-        .plugin(
-            AuthPlugin::new()
-                .with_store(store.clone(), super::accepting())
-                .with_access(Admins),
-        )
+        .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
         .await
         .unwrap();
     let auth = running.state::<AuthSessions>().unwrap();
-    // 空 abilities 的 token 没有任何角色与权限，`*` 才取到来源给出的全部 grants。
     let options = LoginOptions {
         abilities: vec!["*".to_owned()],
         ..LoginOptions::default()
@@ -105,15 +91,12 @@ async fn a_connection_sees_a_revoked_session_at_the_next_role_check() {
     request.set_identity(identity.clone()).unwrap();
     let socket = AppCtx::with_request(request).on_connection();
     store.touches.lock().unwrap().clear();
-    socket.require_role("admin").await.unwrap();
-    // token scope 只读不记活动，记录活动的只有复查；只用长连接的客户端靠它避开闲置期限。
+    socket.require_identity().await.unwrap();
     let touches = std::mem::take(&mut *store.touches.lock().unwrap());
     assert!(touches.contains(&true), "{touches:?}");
 
     assert!(auth.revoke_current(&identity).await.unwrap());
-    let error = socket.require_role("admin").await.unwrap_err();
-    assert_eq!(error, AppErr::unauthorized());
-    let error = socket.require_permission("report.view").await.unwrap_err();
+    let error = socket.require_identity().await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
     running.shutdown().await.unwrap();
 }

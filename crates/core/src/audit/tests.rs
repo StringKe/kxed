@@ -77,11 +77,15 @@ fn internal_and_declared_actors_write_the_zero_id() {
         Err(AuditError::InvalidActorType)
     );
     assert_eq!(
-        Actor::anonymous("x".repeat(33)),
+        Actor::anonymous("x".repeat(MAX_ACTOR_TYPE_BYTES + 1)),
         Err(AuditError::InvalidActorType)
     );
     assert_eq!(Actor::new("api", ""), Err(AuditError::InvalidActorId));
     assert_eq!(Actor::new("api", "7").unwrap().id(), Some("7"));
+    assert_eq!(
+        Actor::new("App::AdminUser", "7").unwrap().entity_type(),
+        "App::AdminUser"
+    );
 }
 
 #[test]
@@ -178,7 +182,8 @@ fn actor_of(actor_type: &str, id: &str) -> Result<Actor, crate::AppErr> {
 fn an_invalid_actor_is_a_settled_bad_request() {
     use crate::{CallFailure, FailureClass, StatusCode};
     assert!(actor_of("system", "importer").is_ok());
-    for (actor_type, id) in [("System", "importer"), ("system", "")] {
+    assert!(actor_of("System", "importer").is_ok());
+    for (actor_type, id) in [("Bad-Type", "importer"), ("system", "")] {
         let error = actor_of(actor_type, id).unwrap_err();
         assert_eq!(error.status(), StatusCode::BAD_REQUEST);
         assert_eq!(error.code(), Some("invalid_actor"));
@@ -190,7 +195,7 @@ fn an_invalid_actor_is_a_settled_bad_request() {
 }
 
 #[test]
-fn an_impersonated_identity_is_recorded_as_its_operator() {
+fn an_impersonated_identity_preserves_dual_principals_and_stamps_operator() {
     let user = GuardName::new("user").unwrap();
     let operator = Identity::new(user.clone(), "1", "session").unwrap();
     let target = Identity::new(user, "2", "session")
@@ -198,5 +203,78 @@ fn an_impersonated_identity_is_recorded_as_its_operator() {
         .with_impersonator(operator)
         .unwrap();
     let actor = Actor::from_identity(&target);
-    assert_eq!((actor.actor_type(), actor.id()), ("user", Some("1")));
+    assert_eq!((actor.entity_type(), actor.entity_id()), ("user", Some("2")));
+    let imp = actor.impersonator().expect("impersonator should be preserved");
+    assert_eq!((imp.entity_type(), imp.id()), ("user", "1"));
+    let stamp = actor.effective_stamp(ActorIdKind::BigInt).unwrap();
+    assert_eq!(stamp.actor_type.as_ref(), "user");
+    assert_eq!(stamp.id, ActorIdValue::Int(1));
+}
+
+#[test]
+fn dual_principal_actor_and_authz_audit_events_capture_full_chain() {
+    use crate::auth::{AuthContext, AuthzDecision, AuthzRequest, DenyReason, EntityUid, PrincipalUid};
+
+    let service = PrincipalUid::new("Service", "billing").unwrap();
+    let initiator = PrincipalUid::new("AdminUser", "42").unwrap();
+    let impersonator = PrincipalUid::new("AdminUser", "1").unwrap();
+    let ctx = AuthContext::new()
+        .with_tenant("t-1")
+        .with_on_behalf_of(initiator.clone())
+        .with_impersonator(impersonator.clone())
+        .with_credential_id("cred-9")
+        .with_request_id("req-99");
+
+    let actor = Actor::from_principal_with_context(&service, &ctx).unwrap();
+    assert_eq!(actor.entity_type(), "Service");
+    assert_eq!(actor.entity_id(), Some("billing"));
+    assert_eq!(actor.on_behalf_of(), Some(&initiator));
+    assert_eq!(actor.impersonator(), Some(&impersonator));
+    assert_eq!(actor.credential_id(), Some("cred-9"));
+
+    let record = EntityUid::new("Record", "100").unwrap();
+    let req = AuthzRequest::new(service.clone(), "Record::Delete")
+        .with_resource(record.clone(), Default::default())
+        .with_context(ctx);
+
+    let allow = AuthzDecision::allow(vec!["svc-del".to_owned()], 21);
+    let allow_evt = AuthzDecisionEvent::from_request_and_decision(&req, &allow);
+    assert_eq!(allow_evt.kind, AUDIT_KIND_AUTHZ_DECISION);
+    assert_eq!(allow_evt.outcome, AuthzDecisionOutcome::Allow);
+    assert_eq!(allow_evt.on_behalf_of, Some(initiator.clone()));
+    assert_eq!(allow_evt.impersonator, Some(impersonator.clone()));
+    assert_eq!(allow_evt.request_id.as_deref(), Some("req-99"));
+
+    let deny = AuthzDecision::deny(
+        vec!["forbid-1".to_owned()],
+        DenyReason::ExplicitForbid {
+            policy_ids: vec!["forbid-1".to_owned()],
+        },
+        19,
+    );
+    let deny_evt = AuthzDecisionEvent::from_request_and_decision(&req, &deny);
+    assert_eq!(deny_evt.outcome, AuthzDecisionOutcome::Deny);
+    assert_eq!(deny_evt.reason_code, "auth.explicit_forbid");
+
+    let err = AuthzDecision::eval_error(vec!["missing attr".to_owned()], 14);
+    let err_evt = AuthzDecisionEvent::from_request_and_decision(&req, &err);
+    assert_eq!(err_evt.outcome, AuthzDecisionOutcome::EvaluationError);
+    assert_eq!(err_evt.reason_code, "auth.eval_error");
+
+    assert_eq!(
+        AuthzChangeEvent::new(AuthzChangeKind::EdgeGranted, &actor, record.clone(), "   "),
+        Err(AuditError::EmptyReason)
+    );
+    let change = AuthzChangeEvent::new(
+        AuthzChangeKind::EdgeGranted,
+        &actor,
+        record,
+        "grant ops editor",
+    )
+    .unwrap()
+    .with_after(serde_json::json!({"role": "ops_editor"}));
+    assert_eq!(change.kind, AUDIT_KIND_AUTHZ_CHANGE);
+    assert_eq!(change.actor_type, "Service");
+    assert_eq!(change.impersonator, Some(impersonator));
+    assert_eq!(change.on_behalf_of, Some(initiator));
 }

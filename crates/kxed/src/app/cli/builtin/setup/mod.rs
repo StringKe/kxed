@@ -6,17 +6,15 @@ mod dry_run_tests;
 mod install;
 #[cfg(test)]
 mod install_tests;
-mod launchd;
+pub(super) use kxed_cli_ops::{launchd, systemd, unit};
 mod service;
 mod service_ops;
 mod service_spec;
 mod supervisor;
 #[cfg(test)]
 mod supervisor_tests;
-mod systemd;
 #[cfg(test)]
 mod tests;
-mod unit;
 
 use super::{config_error, flag, optional, ready, Builtin, BuiltinFuture, BuiltinOutcome};
 use crate::app::App;

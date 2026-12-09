@@ -1,6 +1,6 @@
 use crate::seaorm::sea_orm::DbErr;
 use crate::seaorm::ErrorCause;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use kxed_core::{call_failure_error_of, AppErr, CallFailure, FailureClass, StatusCode};
 use std::fmt;
 
@@ -26,9 +26,9 @@ impl SearchError {
 
     /// `DbErr` 的 Display 可能带连接串或 SQL，日志与返回值都只保留类别。连接层故障与语句超时、锁等待、BUSY 这类暂时性错误都归为 `Unavailable`，relay 不因数据库抖动或慢盘消耗重试次数。
     pub(crate) fn database(operation: &'static str, error: &DbErr) -> Self {
-        static GATE: LogGate = LogGate::new();
+        static GATE: LogWindow = LogWindow::default_window();
         let cause = ErrorCause::of(error);
-        if let Some(suppressed) = GATE.admit() {
+        if let Some(suppressed) = GATE.admit_now() {
             tracing::warn!(
                 kind = cause.kind,
                 code = cause.code.as_deref(),

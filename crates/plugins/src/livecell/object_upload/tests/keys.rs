@@ -75,7 +75,7 @@ async fn the_plugin_switch_installs_a_shared_handler_over_the_object_store_plugi
         token_key(b'k').open(&file.token, &anonymous()).is_some(),
         "an explicit token_key wins over app.key"
     );
-    assert_eq!(uploads.timeout, Duration::from_secs(2));
+    assert_eq!(uploads.client.timeout(), Duration::from_secs(2));
     running.shutdown().await.unwrap();
 }
 

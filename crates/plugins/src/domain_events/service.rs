@@ -132,7 +132,7 @@ impl DomainEvents {
     /// 将指定 `event_id` 的死信重置为待投递并唤醒 Relay。
     pub async fn retry_dead_letter(&self, event_id: &str) -> Result<bool, DomainEventError> {
         let inner = self.require()?;
-        let now_ms = crate::time::now_unix_ms_i64();
+        let now_ms = kxed_utils::time::now_unix_ms_i64();
         let retried = inner.store.retry_dead_letter(event_id, now_ms).await?;
         if retried {
             inner.wake.notify_one();
@@ -143,7 +143,7 @@ impl DomainEvents {
     /// 将全部死信批量重置为待投递并唤醒 Relay。
     pub async fn retry_all_dead_letters(&self) -> Result<u64, DomainEventError> {
         let inner = self.require()?;
-        let now_ms = crate::time::now_unix_ms_i64();
+        let now_ms = kxed_utils::time::now_unix_ms_i64();
         let count = inner.store.retry_all_dead_letters(now_ms).await?;
         if count > 0 {
             inner.wake.notify_one();
@@ -230,7 +230,7 @@ fn build_new_record<E: Event>(
 ) -> Result<NewOutboxRecord, DomainEventError> {
     let payload_json =
         serde_json::to_string(event).map_err(|err| DomainEventError::serialize(E::NAME, err))?;
-    let now_ms = crate::time::now_unix_ms_i64();
+    let now_ms = kxed_utils::time::now_unix_ms_i64();
     let event_id = meta
         .event_id
         .filter(|id| !id.trim().is_empty())

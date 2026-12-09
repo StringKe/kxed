@@ -74,7 +74,6 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
                     routes.route("/capacity", kxed::http::get(|| async { "ok" }));
                 })
                 .plugin(kxed::plugins::auth::AuthPlugin::new())
-                .plugin(kxed::plugins::authz::AuthorizationPlugin::new())
                 .start()
                 .await
                 .map_err(|error| error.to_string())?;

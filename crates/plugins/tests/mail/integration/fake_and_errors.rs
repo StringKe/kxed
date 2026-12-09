@@ -74,8 +74,8 @@ async fn mail_fake_records_messages_and_supports_fault_injection() {
         reason: "temporary congestion".to_owned(),
     });
     let mut running = PluginHarness::new()
-        .config_override("mail.from_address", "noreply@example.com")
-        .config_override("mail.from_name", "Acme")
+        .config_override("mail.smtp.from_address", "noreply@example.com")
+        .config_override("mail.smtp.from_name", "Acme")
         .plugin(MailPlugin::fake(fake.clone()))
         .boot()
         .await
@@ -213,11 +213,11 @@ fn mail_error_classification_and_app_err_mapping_match_contract() {
 async fn real_smtp_transport_delivers_verifies_on_startup_and_classifies_4xx_vs_5xx() {
     let (ok_port, hits) = spawn_mock_smtp("250 2.0.0 Queued").await;
     let mut running = PluginHarness::new()
-        .config_override("mail.smtp_host", "127.0.0.1")
-        .config_override("mail.smtp_port", ok_port)
-        .config_override("mail.tls_mode", "none")
-        .config_override("mail.from_address", "sender@example.com")
-        .config_override("mail.verify_on_startup", true)
+        .config_override("mail.smtp.smtp_host", "127.0.0.1")
+        .config_override("mail.smtp.smtp_port", ok_port)
+        .config_override("mail.smtp.tls_mode", "none")
+        .config_override("mail.smtp.from_address", "sender@example.com")
+        .config_override("mail.smtp.verify_on_startup", true)
         .plugin(MailPlugin::new())
         .boot()
         .await
@@ -239,10 +239,10 @@ async fn real_smtp_transport_delivers_verifies_on_startup_and_classifies_4xx_vs_
 
     let (transient_port, _) = spawn_mock_smtp("451 4.7.1 Try again later").await;
     let mut running = PluginHarness::new()
-        .config_override("mail.smtp_host", "127.0.0.1")
-        .config_override("mail.smtp_port", transient_port)
-        .config_override("mail.tls_mode", "none")
-        .config_override("mail.from_address", "sender@example.com")
+        .config_override("mail.smtp.smtp_host", "127.0.0.1")
+        .config_override("mail.smtp.smtp_port", transient_port)
+        .config_override("mail.smtp.tls_mode", "none")
+        .config_override("mail.smtp.from_address", "sender@example.com")
         .plugin(MailPlugin::new())
         .boot()
         .await
@@ -265,10 +265,10 @@ async fn real_smtp_transport_delivers_verifies_on_startup_and_classifies_4xx_vs_
 
     let (rejected_port, _) = spawn_mock_smtp("550 5.1.1 Mailbox unavailable").await;
     let mut running = PluginHarness::new()
-        .config_override("mail.smtp_host", "127.0.0.1")
-        .config_override("mail.smtp_port", rejected_port)
-        .config_override("mail.tls_mode", "none")
-        .config_override("mail.from_address", "sender@example.com")
+        .config_override("mail.smtp.smtp_host", "127.0.0.1")
+        .config_override("mail.smtp.smtp_port", rejected_port)
+        .config_override("mail.smtp.tls_mode", "none")
+        .config_override("mail.smtp.from_address", "sender@example.com")
         .plugin(MailPlugin::new())
         .boot()
         .await

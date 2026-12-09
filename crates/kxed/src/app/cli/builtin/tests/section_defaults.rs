@@ -2,7 +2,7 @@ use super::super::config::{CHECK, SHOW};
 use super::show::the_row;
 use super::{call, json_of};
 use crate::app::config_check_tests::runtime_with;
-use crate::runtime::{RuntimeConfig, TaskStorageBackend};
+use crate::server::{RuntimeConfig, TaskStorageBackend};
 use crate::App;
 use kxed_core::command::ParsedArgs;
 use kxed_core::ConfigLoader;

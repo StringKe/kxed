@@ -1,6 +1,5 @@
-use kxed_core::{serialize_json_ld, HeadAlternate, HeadPreload, OpenGraph, PageHead, TwitterCard};
+use kxed_utils::head::{serialize_json_ld, PageHead};
 use minijinja::{Environment, ErrorKind, Value};
-use serde::Deserialize;
 
 /// 在模板环境预装安全 JSON-LD 过滤器与 `PageHead` 渲染入口。
 pub(crate) fn install(env: &mut Environment<'static>) {
@@ -28,121 +27,19 @@ fn render_head_value(value: Value) -> Result<Value, minijinja::Error> {
             format!("render_head input serialization failed: {error}"),
         )
     })?;
-    let input: HeadInput = serde_json::from_value(raw).map_err(|error| {
+    let head: PageHead = serde_json::from_value(raw).map_err(|error| {
         minijinja::Error::new(
             ErrorKind::InvalidOperation,
             format!("render_head expects a PageHead-compatible mapping: {error}"),
         )
     })?;
-    let head = input.into_page_head().map_err(|error| {
-        minijinja::Error::new(
-            ErrorKind::InvalidOperation,
-            format!("render_head json_ld serialization failed: {error}"),
-        )
-    })?;
     Ok(Value::from_safe_string(head.render_html()))
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct OpenGraphInput {
-    title: Option<String>,
-    description: Option<String>,
-    #[serde(alias = "type")]
-    kind: Option<String>,
-    url: Option<String>,
-    image: Option<String>,
-    image_alt: Option<String>,
-    image_width: Option<u32>,
-    image_height: Option<u32>,
-    published_time: Option<String>,
-    modified_time: Option<String>,
-    site_name: Option<String>,
-    locale: Option<String>,
-}
-
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct TwitterCardInput {
-    card: Option<String>,
-    title: Option<String>,
-    description: Option<String>,
-    image: Option<String>,
-    site: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum JsonLdEntry {
-    Raw(String),
-    Structured(serde_json::Value),
-}
-
-/// 兼容完整 `PageHead` 序列化结果与模板内省略空集合字段的局部映射。
-#[derive(Default, Deserialize)]
-#[serde(default)]
-struct HeadInput {
-    title: Option<String>,
-    description: Option<String>,
-    canonical: Option<String>,
-    alternates: Vec<HeadAlternate>,
-    markdown_alternate: Option<String>,
-    preloads: Vec<HeadPreload>,
-    robots: Option<String>,
-    og: OpenGraphInput,
-    twitter: TwitterCardInput,
-    json_ld: Vec<JsonLdEntry>,
-    extra_meta: Vec<(String, String)>,
-}
-
-impl HeadInput {
-    fn into_page_head(self) -> Result<PageHead, serde_json::Error> {
-        let mut head = PageHead {
-            title: self.title,
-            description: self.description,
-            canonical: self.canonical,
-            alternates: self.alternates,
-            markdown_alternate: self.markdown_alternate,
-            preloads: self.preloads,
-            robots: self.robots,
-            og: OpenGraph {
-                title: self.og.title,
-                description: self.og.description,
-                kind: self.og.kind,
-                url: self.og.url,
-                image: self.og.image,
-                image_alt: self.og.image_alt,
-                image_width: self.og.image_width,
-                image_height: self.og.image_height,
-                published_time: self.og.published_time,
-                modified_time: self.og.modified_time,
-                site_name: self.og.site_name,
-                locale: self.og.locale,
-            },
-            twitter: TwitterCard {
-                card: self.twitter.card,
-                title: self.twitter.title,
-                description: self.twitter.description,
-                image: self.twitter.image,
-                site: self.twitter.site,
-            },
-            json_ld: Vec::with_capacity(self.json_ld.len()),
-            extra_meta: self.extra_meta,
-        };
-        for entry in self.json_ld {
-            match entry {
-                JsonLdEntry::Raw(raw) => head = head.json_ld_raw(raw),
-                JsonLdEntry::Structured(value) => head = head.json_ld(&value)?,
-            }
-        }
-        Ok(head)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::templates::Templates;
-    use kxed_core::{OpenGraph, PageHead, TwitterCard};
+    use kxed_web_site::{OpenGraph, PageHead, TwitterCard};
     use serde_json::json;
 
     #[test]

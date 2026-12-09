@@ -1,14 +1,14 @@
-//! 页面与 Fly Resource 复用应用经 `App::policy` 登记的 Policy：viewer 换回 kxed 身份后走 `AppCtx::authorize_as`，与 HTTP handler 的 `ctx.authorize` 共用同一条规则。
+//! 页面与 Fly Resource 复用统一 `core::auth::Authorizer`：viewer 换回 kxed 身份后走 `AppCtx::auth()`。
 
 use crate::livecell::app_ctx::PageCallFailure;
 use crate::livecell::{LivecellAppCtx, PageCallError};
+use kxed_core::auth::{AccessResource, AuthContext, AuthzRequest, PrincipalUid};
 use kxed_core::{AppCtx, AppErr, Identity};
 use kxed_livecell::Viewer;
 use std::sync::Arc;
 
 impl LivecellAppCtx {
-    /// 按 `R` 登记的 Policy 判定 viewer 能否对 `resource` 做 `action`。
-    /// `?` 在页面 `event` 里得到 `LiveError`、在 Fly service 里得到 `ResourceError`：拒绝与匿名 viewer 是 Denied，`Decision::NotFound` 是 NotFound，判定依赖故障可重试，未登记 Policy 是内部错误。
+    /// 经统一 `core::auth::Authorizer` 判定 viewer 能否对 `resource` 执行 `action`。
     pub async fn authorize<R>(
         &self,
         viewer: &Viewer,
@@ -16,18 +16,26 @@ impl LivecellAppCtx {
         resource: &R,
     ) -> Result<(), PageCallError>
     where
-        R: Send + Sync + 'static,
+        R: AccessResource,
     {
         let (app, who) = self.viewer_identity(viewer).await?;
         let Some(who) = who else {
             return Err(failed(AppErr::unauthorized()));
         };
-        app.authorize_as(&who, action, resource)
+        let principal =
+            PrincipalUid::new(who.guard().as_str(), who.subject()).map_err(|e| failed(e.into()))?;
+        let uid = resource.resource_uid().map_err(|e| failed(e.into()))?;
+        let req = AuthzRequest::new(principal, action)
+            .with_resource(uid, resource.resource_attrs())
+            .with_context(AuthContext::from_identity(&who));
+        app.auth()
+            .authorize_request(&req)
             .await
+            .map(|_| ())
             .map_err(failed)
     }
 
-    /// 决定页面上是否显示某个操作时用：`Allow` 为 true，拒绝、`NotFound` 与匿名 viewer 为 false；依赖故障与未登记仍是错误。
+    /// 决定页面上是否显示某个操作时用：允许返回 `true`，拒绝或匿名返回 `false`。
     pub async fn can<R>(
         &self,
         viewer: &Viewer,
@@ -35,13 +43,20 @@ impl LivecellAppCtx {
         resource: &R,
     ) -> Result<bool, PageCallError>
     where
-        R: Send + Sync + 'static,
+        R: AccessResource,
     {
         let (app, who) = self.viewer_identity(viewer).await?;
         let Some(who) = who else {
             return Ok(false);
         };
-        app.can_as(&who, action, resource).await.map_err(failed)
+        let principal =
+            PrincipalUid::new(who.guard().as_str(), who.subject()).map_err(|e| failed(e.into()))?;
+        let uid = resource.resource_uid().map_err(|e| failed(e.into()))?;
+        let req = AuthzRequest::new(principal, action)
+            .with_resource(uid, resource.resource_attrs())
+            .with_context(AuthContext::from_identity(&who));
+        let decision = app.auth().inspect_request(&req).await.map_err(failed)?;
+        Ok(decision.is_allowed())
     }
 
     /// 匿名或凭据已失效的 viewer 身份为 `None`；授权拒绝是预期结果，不像 [`LivecellAppCtx::call`] 那样记 warn。

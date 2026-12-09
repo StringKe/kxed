@@ -1,5 +1,5 @@
 use super::attrs::default_text;
-use super::doc::{doc_lines, split_doc};
+use crate::support::doc::{doc_lines, split_doc};
 use super::generate;
 use super::rules::{is_path_segment, kebab};
 use quote::quote;

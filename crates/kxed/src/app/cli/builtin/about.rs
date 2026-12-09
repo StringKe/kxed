@@ -1,10 +1,10 @@
 use super::{config_error, load, ready, separate_ws, short_type_name, Builtin, BuiltinOutcome};
 use crate::app::App;
 use crate::assembly::DefaultAssembly;
-use crate::runtime::metrics::build_info::{
+use crate::server::metrics::build_info::{
     build_revision, KXED_VERSION, PANIC_STRATEGY, UNKNOWN_VERSION,
 };
-use crate::runtime::{ListenerBinds, RuntimeConfig};
+use crate::server::{ListenerBinds, RuntimeConfig};
 use futures_util::future::BoxFuture;
 use kxed_core::command::{Cell, CommandTier, ParsedArgs, Record};
 use kxed_core::{AppErr, ProcessCapabilities};
@@ -162,34 +162,32 @@ features!(
     "task-redis-tls",
     "auth",
     "auth-oauth",
+    "auth-otp",
+    "auth-sync",
     "auth-redis",
     "auth-session",
     "auth-sql",
     "auth-sqlite",
     "auth-postgres",
     "auth-mysql",
-    "authz",
     "batch-ingest",
     "batch-ingest-redis",
     "cache",
     "cache-http",
     "cache-redis",
     "cache-sql",
+    "client-meta",
+    "client-meta-ip",
+    "client-meta-device",
+    "client-meta-update",
     "consensus",
-    "device",
-    "device-update",
-    "device-lease",
     "domain-events",
     "domain-events-sql",
     "domain-events-mesh",
-    "draw",
-    "features",
     "http-client",
     "i18n",
     "i18n-db",
     "inspect",
-    "ip",
-    "ip-update",
     "ledger",
     "ledger-sql",
     "cluster-backends",
@@ -202,16 +200,14 @@ features!(
     "mail-imap",
     "mail-pop3",
     "mesh",
-    "mesh-iam",
-    "mesh-iam-sql",
-    "mesh-iam-redis",
     "notify",
     "notify-fcm",
     "notify-webpush",
     "object-store",
     "object-store-tus",
     "openapi",
-    "otp",
+    "outbox",
+    "outbox-sql",
     "procedure-client",
     "reliable-push",
     "reliable-push-redis",
@@ -232,6 +228,7 @@ features!(
     "security",
     "security-redis",
     "session",
+    "session-lease",
     "session-redis",
     "session-sql",
     "settings",
@@ -258,13 +255,10 @@ features!(
     "templates",
     "templates-autoreload",
     "vite",
-    "utils-compression",
-    "utils-crypto",
-    "utils-crypto-rsa",
-    "utils-crypto-pq",
-    "utils-id",
-    "utils-algo-graph",
-    "utils-all",
+    "webhook",
+    "webhook-http",
+    "webhook-sql",
+    "utils-draw",
 );
 
 #[cfg(test)]
@@ -281,19 +275,15 @@ mod tests {
             assert!(seen.insert(*name), "duplicate feature `{name}` in FEATURES");
         }
         for expected in [
-            "utils-compression",
-            "utils-crypto",
-            "utils-crypto-rsa",
-            "utils-id",
-            "utils-algo-graph",
-            "utils-all",
             "rollups",
             "spreadsheet",
             "spreadsheet-xlsx",
             "mail",
             "rpc-jsonrpc",
-            "device",
-            "device-update",
+            "client-meta",
+            "client-meta-ip",
+            "client-meta-device",
+            "client-meta-update",
             "batch-ingest",
             "batch-ingest-redis",
         ] {

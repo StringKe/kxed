@@ -5,10 +5,9 @@ use crate::livecell::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use crate::seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
 use crate::seaorm::{MigrationLock, SeaOrmPlugin};
 use axum::http::StatusCode;
-use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::plugin::{Plugin, PluginError, PluginId, PluginResult, ProcessLocalProbe};
 use kxed_core::testing::PluginHarness;
-use kxed_core::{ConfigLoader, GuardName, Identity};
+use kxed_core::ConfigLoader;
 use kxed_livecell::fly::account::{AccountError, NewAccount};
 use kxed_livecell::fly::seaorm::SeaOrmAccountService;
 use kxed_livecell::Viewer;
@@ -165,21 +164,6 @@ async fn start_builds_the_service_and_member_roles_become_grants() {
         service.profile(&stranger).await.unwrap_err(),
         AccountError::Denied
     );
-    let registry = running.require_state::<GuardAccessRegistry>().unwrap();
-    let identity = |tenant: &str| {
-        Identity::new(
-            GuardName::new("user").unwrap(),
-            alice.to_string(),
-            "session",
-        )
-        .unwrap()
-        .with_tenant(tenant)
-        .unwrap()
-    };
-    let granted = registry.grants(&identity("acme")).await.unwrap();
-    assert!(granted.has_role("admin"));
-    let elsewhere = accounts.grants(&identity("globex")).await.unwrap();
-    assert!(!elsewhere.has_role("admin"));
     running.shutdown().await.unwrap();
 }
 

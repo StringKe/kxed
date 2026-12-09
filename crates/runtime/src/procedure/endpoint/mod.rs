@@ -12,7 +12,7 @@ use super::{
     WireOutput,
 };
 use futures_util::stream::{BoxStream, StreamExt};
-use kxed_core::access::Initiator;
+use kxed_core::auth::Initiator;
 use kxed_core::stream_guard::{Guarded, GuardedStream};
 use kxed_core::{AppCtx, AppErr, ConfigError};
 use serde::Serialize;

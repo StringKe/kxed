@@ -3,7 +3,7 @@ use super::redirect::AcmeChallengeStore;
 use super::sni::SniReloadingResolver;
 use super::{record_not_after, record_reload, TlsAcceptors};
 use crate::plugin::{PluginResult, PluginStopToken};
-use crate::runtime::TlsSettings;
+use crate::server::TlsSettings;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
@@ -41,14 +41,10 @@ impl Reloader {
     /// k8s Secret 卷是 `..data` 符号链接的原子替换，按内容轮询比文件事件更可靠。
     /// 任意新文件解析失败或密钥不匹配时继续使用在役证书，只计数并告警。
     pub(super) async fn run(mut self, stop: PluginStopToken) -> PluginResult {
-        loop {
-            tokio::select! {
-                biased;
-                () = stop.cancelled() => return Ok(()),
-                () = tokio::time::sleep(self.reload_interval) => {}
-            }
+        while kxed_core::fs_watch::wait_interval(self.reload_interval, &stop).await {
             self.poll().await;
         }
+        Ok(())
     }
 
     async fn poll(&mut self) {

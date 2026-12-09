@@ -7,6 +7,19 @@ mod timestamp;
 pub use duration::{format_duration, parse_duration, Error};
 pub use timestamp::format_rfc3339_seconds;
 
+/// FNV-1a 64：宏展开期与运行期共用的 wire 形状指纹哈希，保证两端完全一致。
+#[doc(hidden)]
+pub const fn fnv1a64(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    let mut offset = 0;
+    while offset < bytes.len() {
+        hash ^= bytes[offset] as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        offset += 1;
+    }
+    hash
+}
+
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 use std::ops::{Deref, DerefMut};
@@ -215,5 +228,12 @@ mod tests {
         let at = UNIX_EPOCH + Duration::new(1_790_000_000, 789_000_000);
         assert_eq!(format_timestamp(at), "2026-09-21T14:13:20Z");
         assert_eq!(format_timestamp(UNIX_EPOCH), "1970-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn fnv1a64_matches_reference_vectors() {
+        assert_eq!(crate::fnv1a64(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(crate::fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(crate::fnv1a64(b"foobar"), 0x8594_4171_f739_67e8);
     }
 }

@@ -1,5 +1,5 @@
 use crate::search::http::HttpClient;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::SearchError;
 use reqwest::Method;
 use serde::Deserialize;
@@ -193,8 +193,8 @@ async fn cancel(http: &HttpClient, task_uid: u64, operation: &'static str) {
         .await
         .and_then(|reply| reply.ok(http, operation));
     if let Err(error) = cancelled {
-        static GATE: LogGate = LogGate::new();
-        if let Some(suppressed) = GATE.admit() {
+        static GATE: LogWindow = LogWindow::default_window();
+        if let Some(suppressed) = GATE.admit_now() {
             tracing::warn!(
                 error = %error,
                 task_uid,

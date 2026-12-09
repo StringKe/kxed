@@ -94,9 +94,8 @@ receivers:
 27. **`KxedSearchSyncLagHigh`**：最旧未同步 outbox 行（`kxed_search_sync_lag_seconds`）超 5m 并持续 10m；结合 `kxed_search_sync_relay_round_failure_total`、`kxed_search_sync_relay_last_success_timestamp_seconds`、`kxed_search_sync_pending_rows` 及 `outcome="abandoned"` warn 日志排查检索引擎写入吞吐与 `timeout` 配置。
 28. **`KxedSearchSyncRelayStalled`**：relay 近 5m 有失败且超 5m 无成功轮次（持续 10m，lag 指标停滞低估积压）；排查 outbox 数据库连接、凭据与 relay warn 日志。
 29. **`KxedSearchDeadLettered`**：近 10m 有记录写入 `kxed_search_dead_letter`；读取死信错误修复 mapping 冲突或超限文档后重放（凭据错误不进死信，见 [`SYNC.md`](../../crates/plugins/docs/SEARCH-SYNC.md)）。
-30. **`KxedAuthSessionStoreFailing`（critical）**：认证、授权或会话后端连续 5m 报错返回 503，按以下三项指标分流修复 Redis/SQL 可达性与慢查询（恢复后 5m 自动熄灭）：
-    - **认证侧**：查 `kxed_auth_unavailable_total{reason}`、`kxed_auth_store_timeout_total{guard,source}` 与 warn 日志 `authentication unavailable`。
-    - **授权侧**：查 `kxed_authz_decisions_total{outcome="unavailable",guard}` 与 warn 日志 `authorization unavailable`。
+30. **`KxedAuthSessionStoreFailing`（critical）**：认证或会话后端连续 5m 报错返回 503，按以下两项指标分流修复 Redis/SQL 可达性与慢查询（恢复后 5m 自动熄灭）：
+    - **认证与授权侧**：查 `kxed_auth_unavailable_total{reason}`、`kxed_auth_store_timeout_total{guard,source}` 与 warn 日志 `authentication unavailable`。
     - **会话侧**：查 `kxed_session_backend_error_total{operation}` 与 warn 日志 `session backend call failed`（`encode`/`decode` 为格式异常，其余为存储不可用）。
 31. **`KxedLivecellAdmissionSaturated`**：对照 `kxed_livecell_mount_capacity_reject_total`、`kxed_livecell_command_busy_reject_total` 与 `kxed_livecell_upload_budget_reject_total` 找出连续 10m 打满的限额，扩容或调高对应预算。
 32. **`KxedResidentDeactivateForced`（critical）**：`kxed_resident_deactivate_force_total` 增长，表示 `deactivate` 超出 `residents.deactivate_timeout` 被强行取消，实体状态可能未落盘；查 warn 日志 `resident deactivate exceeded deactivate_timeout` 与 `kxed_resident_deactivate_seconds_total`，修复慢存储并核对业务状态。

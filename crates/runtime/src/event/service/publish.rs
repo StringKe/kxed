@@ -1,7 +1,7 @@
 use super::EventService;
 use crate::event::codec::encode_event;
 use crate::event::fanout::EventRoute;
-use crate::event::log_gate::RejectLog;
+use crate::event::metrics::RejectLog;
 use crate::event::wire::{encode_event_frame, event_frame_len, event_payload_limit};
 use crate::event::{Bytes, Event, Reject};
 use crate::fabric::{TopicId, KIND_EVENT};

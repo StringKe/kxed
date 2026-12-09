@@ -2,17 +2,26 @@ use crate::domain_events::error::DomainEventError;
 use crate::domain_events::store::schema::{create_statements, probes, DOMAIN_OUTBOX_TABLE};
 use crate::domain_events::store::sql_inbox::{commit_inbox_sql, get_watermark_sql, has_inbox_sql};
 use crate::domain_events::store::sql_query::{
-    col_i64, decode_outbox_row, list_dead_letters_sql, list_sent_for_replay_sql,
-    retry_all_dead_letters_sql, retry_dead_letter_sql, OUTBOX_SELECT_COLS,
+    decode_outbox_row, list_dead_letters_sql, list_sent_for_replay_sql, retry_all_dead_letters_sql,
+    retry_dead_letter_sql, OUTBOX_SELECT_COLS,
 };
 use crate::domain_events::store::{DomainEventStore, InboxCommit};
 use crate::domain_events::types::{NewOutboxRecord, OutboxRecord, WatermarkRecord};
-use crate::seaorm::sql::{bounded_text, execute_statements, placeholders, statement};
+use crate::outbox::sql::{bounded_error, SqlLeaseTable};
+use crate::seaorm::sql::{execute_statements, statement};
 use crate::seaorm::{dialect, schema_current};
 use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Value};
 
-const MAX_ERROR_BYTES: usize = 512;
+const LEASE_TABLE: SqlLeaseTable = SqlLeaseTable {
+    table: DOMAIN_OUTBOX_TABLE,
+    lease_until_col: "lease_until_ms",
+    lease_until_nullable: false,
+    next_attempt_col: Some("next_attempt_at_ms"),
+    pending_status: Some("pending"),
+    increment_attempts_on_claim: true,
+    order_by: "id",
+};
 
 /// 基于 SeaORM 的跨方言（SQLite / PG / MySQL / TiDB）领域事件存储。
 #[derive(Clone, Debug)]
@@ -116,60 +125,17 @@ impl DomainEventStore for SqlDomainEventStore {
     ) -> BoxFuture<'_, Result<Vec<OutboxRecord>, DomainEventError>> {
         let owner = owner.to_owned();
         Box::pin(async move {
-            let backend = self.db.get_database_backend();
-            let cand_sql = format!(
-                "SELECT id FROM {DOMAIN_OUTBOX_TABLE} \
-                 WHERE status = 'pending' AND next_attempt_at_ms <= ? AND lease_until_ms <= ? \
-                 ORDER BY id LIMIT ?"
-            );
-            let rows = self
-                .db
-                .query_all_raw(statement(
-                    backend,
-                    &cand_sql,
-                    vec![
-                        Value::from(now_ms),
-                        Value::from(now_ms),
-                        Value::from(i64::from(limit)),
-                    ],
-                ))
+            let claimed = LEASE_TABLE
+                .claim_i64(
+                    &self.db,
+                    OUTBOX_SELECT_COLS,
+                    &owner,
+                    now_ms,
+                    lease_until_ms,
+                    limit,
+                )
                 .await
-                .map_err(|err| DomainEventError::store("claim_candidates", err))?;
-            let ids = rows
-                .iter()
-                .map(|row| col_i64(row, 0))
-                .collect::<Result<Vec<_>, _>>()?;
-            if ids.is_empty() {
-                return Ok(Vec::new());
-            }
-            let upd_sql = format!(
-                "UPDATE {DOMAIN_OUTBOX_TABLE} \
-                 SET lease_owner = ?, lease_until_ms = ?, attempts = attempts + 1 \
-                 WHERE status = 'pending' AND next_attempt_at_ms <= ? AND lease_until_ms <= ? \
-                 AND id IN ({})",
-                placeholders(ids.len())
-            );
-            let mut vals = vec![
-                Value::from(owner.clone()),
-                Value::from(lease_until_ms),
-                Value::from(now_ms),
-                Value::from(now_ms),
-            ];
-            vals.extend(ids.into_iter().map(Value::from));
-            self.db
-                .execute_raw(statement(backend, &upd_sql, vals))
-                .await
-                .map_err(|err| DomainEventError::store("claim_update", err))?;
-
-            let read_sql = format!(
-                "SELECT {OUTBOX_SELECT_COLS} FROM {DOMAIN_OUTBOX_TABLE} \
-                 WHERE status = 'pending' AND lease_owner = ? ORDER BY id"
-            );
-            let claimed = self
-                .db
-                .query_all_raw(statement(backend, &read_sql, vec![Value::from(owner)]))
-                .await
-                .map_err(|err| DomainEventError::store("claim_read", err))?;
+                .map_err(|err| DomainEventError::store("claim_outbox", err))?;
             claimed.iter().map(decode_outbox_row).collect()
         })
     }
@@ -207,7 +173,7 @@ impl DomainEventStore for SqlDomainEventStore {
         );
         let vals = vec![
             Value::from(next_attempt_at_ms),
-            Value::from(bounded_text(error, MAX_ERROR_BYTES)),
+            Value::from(bounded_error(error)),
             Value::from(id),
             Value::from(owner.to_owned()),
         ];
@@ -226,7 +192,7 @@ impl DomainEventStore for SqlDomainEventStore {
              last_error = ? WHERE id = ? AND lease_owner = ?"
         );
         let vals = vec![
-            Value::from(bounded_text(error, MAX_ERROR_BYTES)),
+            Value::from(bounded_error(error)),
             Value::from(id),
             Value::from(owner.to_owned()),
         ];
@@ -240,22 +206,10 @@ impl DomainEventStore for SqlDomainEventStore {
     ) -> BoxFuture<'_, Result<u64, DomainEventError>> {
         let owner = owner.to_owned();
         Box::pin(async move {
-            let sql = format!(
-                "UPDATE {DOMAIN_OUTBOX_TABLE} \
-                 SET lease_owner = NULL, lease_until_ms = 0, \
-                 attempts = CASE WHEN attempts > 0 THEN attempts - 1 ELSE 0 END \
-                 WHERE status = 'pending' AND lease_owner = ?"
-            );
-            let res = self
-                .db
-                .execute_raw(statement(
-                    self.db.get_database_backend(),
-                    &sql,
-                    vec![Value::from(owner)],
-                ))
+            LEASE_TABLE
+                .surrender_leases(&self.db, &[owner], Value::from(0_i64), true)
                 .await
-                .map_err(|err| DomainEventError::store("surrender_leases", err))?;
-            Ok(res.rows_affected())
+                .map_err(|err| DomainEventError::store("surrender_leases", err))
         })
     }
 

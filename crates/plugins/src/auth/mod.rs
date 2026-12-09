@@ -1,13 +1,19 @@
-//! 认证插件：提供服务端可撤销令牌与 Cookie 会话、JWT 验签、Argon2id 密码运算、两步验证以及可选的内置 SeaORM 账户表，确保 HTTP 请求与长连接的身份状态和撤销语义一致。
+//! 统一安全插件（单段 `[auth]` 配置），内分四个清晰子模块：
+//! - [`authn`]：纯认证层（凭据验签、有状态会话、无状态账户能力与 `IdentityRevalidation`）
+//! - [`engine`]：单机原生 Cedar 授权引擎、TPE 列表过滤器、统一 `EntityStore` 与全量审计
+//! - [`sync`]：可选多实例 / Mesh 同步适配器（`AppAuthzManifest`、增量快照与失效广播）
+//! - [`otp`]（feature `auth-otp`）：一次性验证码签发与校验
 
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 mod account_api;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 mod accounts;
+pub mod authn;
 mod commands;
 mod config;
 mod config_validate;
 mod ctx;
+pub mod engine;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
@@ -19,6 +25,9 @@ mod metrics;
 #[cfg(feature = "auth-oauth")]
 mod oauth;
 mod observer;
+#[cfg(feature = "auth-otp")]
+#[cfg_attr(docsrs, doc(cfg(feature = "auth-otp")))]
+pub mod otp;
 mod password;
 mod pat;
 mod plugin;
@@ -28,7 +37,7 @@ mod recent_auth;
 mod redis;
 mod scope;
 mod stateful;
-pub(crate) use crate::sync;
+pub mod sync;
 mod two_factor;
 
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
@@ -129,6 +138,14 @@ pub use two_factor::{
     LOGIN_CHALLENGE_LIFETIME, TWO_FACTOR_QUOTA,
 };
 
+pub use engine::{
+    AuthzAuditSink, CedarAuthorizer, EntityStatus, EntityStore, MemoryAuthzAuditSink,
+    MemoryEntityStore, StoredEdge, StoredEntity, StoredPolicy, TracingAuthzAuditSink,
+};
+pub use sync::{
+    AppAuthzManifest, AuthSyncConfig, AuthSyncHub, AuthSyncMode, AuthSyncSpoke,
+    AuthzDeltaSnapshot, AuthzInvalidationEvent,
+};
 pub use argon2;
 #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
 #[cfg_attr(

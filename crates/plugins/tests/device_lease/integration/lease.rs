@@ -1,7 +1,7 @@
 use crate::support::running;
 use kxed_core::testing::STORAGE_SETTLE;
 use kxed_core::Uid;
-use kxed_plugins::device_lease::{DeviceLease, DeviceLeaseError};
+use kxed_plugins::session::lease::{DeviceLease, DeviceLeaseError};
 use std::time::Duration;
 
 fn uid(name: &'static str) -> Uid {

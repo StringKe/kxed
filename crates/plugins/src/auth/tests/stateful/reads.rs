@@ -1,9 +1,8 @@
 use crate::auth::{
-    AuthAudit, AuthError, AuthPrincipal, AuthSessionValidator, AuthStore, LoginOptions,
-    LoginPolicy, MemoryAuthStore, RevokeScope, StatefulAuthConfig, StoredAuthSession,
+    AuthAudit, AuthError, AuthPrincipal, AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore,
+    RevokeScope, StatefulAuthConfig, StoredAuthSession,
 };
-use kxed_core::access::{AccessError, Grants, GuardAccess, SharedGuardAccess};
-use kxed_core::{ExposeSecret, Identity};
+use kxed_core::ExposeSecret;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -94,88 +93,4 @@ async fn validator_keeps_the_post_validation_reread() {
         .await
         .is_ok());
     assert_eq!(store.loads.load(Ordering::SeqCst), 2);
-}
-
-#[derive(Default)]
-struct Checks(AtomicUsize);
-
-impl AuthSessionValidator for Checks {
-    async fn is_valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
-        self.0.fetch_add(1, Ordering::SeqCst);
-        Ok(true)
-    }
-}
-
-struct Reports;
-
-impl GuardAccess for Reports {
-    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
-        Ok(Grants::new(["staff"], ["report.view", "report.edit"])?)
-    }
-}
-
-/// `grants()` 调用前 `require_identity` 已完成身份校验：按令牌 `abilities` 收窄权限仅读取一次记录，跳过 `validator` 调用。
-#[tokio::test]
-async fn scoped_grants_read_the_record_once_without_the_validator() {
-    let store = counting(false);
-    let checks = Arc::new(Checks::default());
-    let auth = super::validated(store.clone(), StatefulAuthConfig::default(), checks.clone());
-    let options = LoginOptions {
-        abilities: vec!["report.view".to_owned()],
-        ..LoginOptions::default()
-    };
-    let token = auth
-        .issue_token(AuthPrincipal::new("alice"), options)
-        .await
-        .unwrap();
-    let identity = auth
-        .authenticate_token(token.token.expose_secret())
-        .await
-        .unwrap();
-    store.loads.store(0, Ordering::SeqCst);
-    checks.0.store(0, Ordering::SeqCst);
-    let access =
-        crate::auth::scope::ScopedAccess::new(SharedGuardAccess::new(Reports), Arc::new(auth));
-    let grants = access.grants(&identity).await.unwrap();
-    assert_eq!(grants.permissions().collect::<Vec<_>>(), ["report.view"]);
-    assert_eq!(grants.roles().count(), 0);
-    assert_eq!(store.loads.load(Ordering::SeqCst), 1);
-    assert_eq!(checks.0.load(Ordering::SeqCst), 0);
-}
-
-/// 长连接逐消息调用 `require_role` 时：`record_activity` 读取记录、调用 `validator` 并复读记录，后续授权直接复用身份上的 `abilities` 而无需第三次读取。
-#[tokio::test]
-async fn a_verified_connection_check_reads_the_record_twice_and_the_validator_once() {
-    let store = counting(false);
-    let checks = Arc::new(Checks::default());
-    let auth = Arc::new(super::validated(
-        store.clone(),
-        StatefulAuthConfig::default(),
-        checks.clone(),
-    ));
-    let options = LoginOptions {
-        abilities: vec!["report.view".to_owned()],
-        ..LoginOptions::default()
-    };
-    let token = auth
-        .issue_token(AuthPrincipal::new("alice"), options)
-        .await
-        .unwrap();
-    let identity = auth
-        .authenticate_token(token.token.expose_secret())
-        .await
-        .unwrap();
-    store.loads.store(0, Ordering::SeqCst);
-    checks.0.store(0, Ordering::SeqCst);
-    assert!(auth.record_activity(&identity).await.unwrap());
-    let access =
-        crate::auth::scope::ScopedAccess::new(SharedGuardAccess::new(Reports), auth.clone());
-    let grants = access.verified_grants(&identity).await.unwrap();
-    assert_eq!(grants.permissions().collect::<Vec<_>>(), ["report.view"]);
-    assert_eq!(grants.roles().count(), 0);
-    assert_eq!(store.loads.load(Ordering::SeqCst), 2);
-    assert_eq!(checks.0.load(Ordering::SeqCst), 1);
-
-    auth.revoke_current(&identity).await.unwrap();
-    assert!(!auth.record_activity(&identity).await.unwrap());
 }

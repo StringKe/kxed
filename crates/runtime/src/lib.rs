@@ -2,10 +2,15 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-#[cfg(any(feature = "resident", feature = "task"))]
-mod capped_bytes;
+#[cfg(any(feature = "event", feature = "resident", feature = "task"))]
+#[doc(hidden)]
+pub mod capped_bytes;
 #[cfg(any(feature = "fabric", feature = "presence", feature = "resident"))]
-mod sync;
+pub(crate) use kxed_core::sync;
+
+#[cfg(feature = "cluster-transport")]
+#[cfg_attr(docsrs, doc(cfg(feature = "cluster-transport")))]
+pub mod cluster_transport;
 
 #[cfg(feature = "fabric")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fabric")))]

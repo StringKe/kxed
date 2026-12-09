@@ -22,7 +22,7 @@ use axum::response::Response;
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
 #[cfg(feature = "auth-session")]
-use kxed_core::SitePolicy;
+use kxed_web_site::SitePolicy;
 use kxed_core::{canonical_path, AppErr, Identity, RequestContext};
 #[cfg(feature = "auth-session")]
 use resolve::SessionCredential;

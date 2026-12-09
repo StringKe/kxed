@@ -4,22 +4,31 @@ use crate::consensus::transport::{
 };
 use crate::consensus::types::NodeId;
 use async_trait::async_trait;
-use kxed_core::{ExposeSecret, SecretString};
+use kxed_core::SecretString;
+use kxed_runtime::cluster_transport::{
+    self, HandshakeProfile, HandshakeRole, PeerStreamPool, PskKey, PskKeyring,
+};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use subtle::ConstantTimeEq;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 const MAX_FRAME_BYTES: usize = 16 * 1024 * 1024;
-const AUTH_TAG_LEN: usize = 32;
-const PSK_CONTEXT: &str = "kxed-plugin-consensus-tcp-psk-v1";
+const CONSENSUS_MAGIC: [u8; 4] = *b"KXCN";
+const CONSENSUS_WIRE_VERSION: u8 = 1;
+const CONSENSUS_PROLOGUE_CONTEXT: &[u8] = b"kxed-consensus-noise";
+const CONSENSUS_PSK_CONTEXT: &str = "kxed-plugin-consensus-noise-psk-v1";
+const CONSENSUS_DEFAULT_PSK_MATERIAL: &[u8] = b"kxed-plugin-consensus-no-psk";
+
+const CONSENSUS_PROFILE: HandshakeProfile = HandshakeProfile::new(
+    CONSENSUS_MAGIC,
+    CONSENSUS_WIRE_VERSION,
+    CONSENSUS_PROLOGUE_CONTEXT,
+);
 
 #[derive(Serialize, Deserialize)]
 struct WireRequest {
@@ -27,16 +36,16 @@ struct WireRequest {
     rpc: ConsensusRpc,
 }
 
-/// 独立私网 TCP 共识传输实现。
-/// 采用长度前缀 + 可选 PSK（blake3 MAC）+ `postcard` 二进制帧，支持连接复用、断线重连与大快照分片。
+/// 基于 `kxed_runtime::cluster_transport` 的私网加密 TCP 共识传输实现。
+/// 复用统一 Noise NNpsk0 握手、AES-256-GCM 加密 record 层、长度前缀帧与对等连接池。
 pub struct TcpConsensusTransport {
     local_id: NodeId,
     listen_addr: SocketAddr,
     bound_addr: RwLock<Option<SocketAddr>>,
     peers: RwLock<HashMap<NodeId, SocketAddr>>,
-    psk_key: Option<[u8; 32]>,
+    keyring: PskKeyring,
     rpc_timeout: Duration,
-    connections: Mutex<HashMap<NodeId, Arc<Mutex<Option<TcpStream>>>>>,
+    pool: PeerStreamPool<NodeId>,
 }
 
 impl TcpConsensusTransport {
@@ -47,16 +56,20 @@ impl TcpConsensusTransport {
         psk: Option<&SecretString>,
         rpc_timeout: Duration,
     ) -> Self {
-        let psk_key =
-            psk.map(|secret| blake3::derive_key(PSK_CONTEXT, secret.expose_secret().as_bytes()));
+        let key = match psk {
+            Some(secret) => PskKey::from_secret(CONSENSUS_PSK_CONTEXT, secret),
+            None => PskKey::from_material(CONSENSUS_PSK_CONTEXT, CONSENSUS_DEFAULT_PSK_MATERIAL),
+        };
+        let keyring = PskKeyring::single(key);
+        let pool = PeerStreamPool::new(CONSENSUS_PROFILE, keyring.clone(), MAX_FRAME_BYTES);
         Self {
             local_id,
             listen_addr,
             bound_addr: RwLock::new(None),
             peers: RwLock::new(peers),
-            psk_key,
+            keyring,
             rpc_timeout,
-            connections: Mutex::new(HashMap::new()),
+            pool,
         }
     }
 
@@ -68,26 +81,6 @@ impl TcpConsensusTransport {
     /// 动态更新或补充对等节点地址（便于测试按端口 0 绑定后互注地址）。
     pub fn set_peer_addr(&self, node_id: NodeId, addr: SocketAddr) {
         self.peers.write().insert(node_id, addr);
-    }
-
-    async fn peer_slot(&self, target: NodeId) -> Arc<Mutex<Option<TcpStream>>> {
-        let mut map = self.connections.lock().await;
-        map.entry(target)
-            .or_insert_with(|| Arc::new(Mutex::new(None)))
-            .clone()
-    }
-
-    async fn send_once(
-        &self,
-        stream: &mut TcpStream,
-        request: &WireRequest,
-    ) -> Result<ConsensusRpcResponse, ConsensusError> {
-        let payload = postcard::to_stdvec(request)
-            .map_err(|err| ConsensusError::codec(format!("encode tcp rpc request: {err}")))?;
-        write_frame(stream, &payload, self.psk_key.as_ref()).await?;
-        let resp_bytes = read_frame(stream, self.psk_key.as_ref()).await?;
-        postcard::from_bytes(&resp_bytes)
-            .map_err(|err| ConsensusError::codec(format!("decode tcp rpc response: {err}")))
     }
 }
 
@@ -107,33 +100,19 @@ impl ConsensusTransport for TcpConsensusTransport {
             from: self.local_id,
             rpc: request,
         };
-        let slot = self.peer_slot(target).await;
+        let payload = postcard::to_stdvec(&wire)
+            .map_err(|err| ConsensusError::codec(format!("encode tcp rpc request: {err}")))?;
 
-        let fut = async {
-            let mut guard = slot.lock().await;
-            if let Some(stream) = guard.as_mut() {
-                match self.send_once(stream, &wire).await {
-                    Ok(resp) => return Ok(resp),
-                    Err(_) => {
-                        *guard = None;
-                    }
-                }
-            }
-
-            let mut stream = TcpStream::connect(addr).await.map_err(|err| {
-                ConsensusError::transport(format!("connect peer {target} ({addr}): {err}"))
-            })?;
-            let _ = stream.set_nodelay(true);
-            let result = self.send_once(&mut stream, &wire).await;
-            if result.is_ok() {
-                *guard = Some(stream);
-            }
-            result
-        };
-
-        tokio::time::timeout(self.rpc_timeout, fut)
+        let resp_bytes = self
+            .pool
+            .request(target, addr, &payload, self.rpc_timeout)
             .await
-            .map_err(|_| ConsensusError::transport(format!("rpc to peer {target} timed out")))?
+            .map_err(|err| {
+                ConsensusError::transport(format!("rpc to peer {target} ({addr}): {err}"))
+            })?;
+
+        postcard::from_bytes(&resp_bytes)
+            .map_err(|err| ConsensusError::codec(format!("decode tcp rpc response: {err}")))
     }
 
     async fn serve(
@@ -150,7 +129,8 @@ impl ConsensusTransport for TcpConsensusTransport {
         *self.bound_addr.write() = Some(local_addr);
         tracing::info!(node_id = self.local_id, %local_addr, "consensus tcp transport listening");
 
-        let psk_key = self.psk_key;
+        let keyring = self.keyring.clone();
+        let handshake_timeout = self.rpc_timeout;
         let conn_stop = stop.child_token();
         let mut handles = tokio::task::JoinSet::new();
 
@@ -159,18 +139,26 @@ impl ConsensusTransport for TcpConsensusTransport {
                 _ = stop.cancelled() => break,
                 Some(_) = handles.join_next(), if !handles.is_empty() => {}
                 accepted = listener.accept() => {
-                    let (mut stream, peer_addr) = match accepted {
+                    let (stream, peer_addr) = match accepted {
                         Ok(pair) => pair,
                         Err(err) => {
                             tracing::warn!(error = %err, "consensus tcp accept error");
                             continue;
                         }
                     };
-                    let _ = stream.set_nodelay(true);
                     let handler = Arc::clone(&handler);
+                    let keyring = keyring.clone();
                     let token = conn_stop.clone();
                     handles.spawn(async move {
-                        handle_connection(&mut stream, peer_addr, handler, psk_key, token).await;
+                        handle_connection(
+                            stream,
+                            peer_addr,
+                            handler,
+                            keyring,
+                            handshake_timeout,
+                            token,
+                        )
+                        .await;
                     });
                 }
             }
@@ -184,16 +172,35 @@ impl ConsensusTransport for TcpConsensusTransport {
 }
 
 async fn handle_connection(
-    stream: &mut TcpStream,
+    stream: TcpStream,
     peer_addr: SocketAddr,
     handler: Arc<dyn RpcHandler>,
-    psk_key: Option<[u8; 32]>,
+    keyring: PskKeyring,
+    handshake_timeout: Duration,
     stop: CancellationToken,
 ) {
+    let mut secure = match tokio::select! {
+        _ = stop.cancelled() => return,
+        res = tokio::time::timeout(
+            handshake_timeout,
+            cluster_transport::handshake(stream, &CONSENSUS_PROFILE, &keyring, HandshakeRole::Responder),
+        ) => res,
+    } {
+        Ok(Ok(stream)) => stream,
+        Ok(Err(err)) => {
+            tracing::debug!(%peer_addr, error = %err, "consensus tcp handshake rejected");
+            return;
+        }
+        Err(_) => {
+            tracing::debug!(%peer_addr, "consensus tcp handshake timed out");
+            return;
+        }
+    };
+
     loop {
         let frame = tokio::select! {
             _ = stop.cancelled() => return,
-            res = read_frame(stream, psk_key.as_ref()) => match res {
+            res = secure.recv_frame(MAX_FRAME_BYTES) => match res {
                 Ok(bytes) => bytes,
                 Err(err) => {
                     tracing::debug!(%peer_addr, error = %err, "consensus tcp peer connection closed");
@@ -218,82 +225,9 @@ async fn handle_connection(
                 return;
             }
         };
-        if let Err(err) = write_frame(stream, &encoded, psk_key.as_ref()).await {
+        if let Err(err) = secure.send_frame(&encoded, MAX_FRAME_BYTES).await {
             tracing::debug!(%peer_addr, error = %err, "failed to write consensus tcp response");
             return;
         }
     }
-}
-
-fn compute_auth_tag(payload: &[u8], psk_key: Option<&[u8; 32]>) -> [u8; AUTH_TAG_LEN] {
-    match psk_key {
-        Some(key) => *blake3::keyed_hash(key, payload).as_bytes(),
-        None => [0u8; AUTH_TAG_LEN],
-    }
-}
-
-async fn write_frame(
-    stream: &mut TcpStream,
-    payload: &[u8],
-    psk_key: Option<&[u8; 32]>,
-) -> Result<(), ConsensusError> {
-    if payload.len() > MAX_FRAME_BYTES {
-        return Err(ConsensusError::transport(format!(
-            "tcp frame size {} exceeds max {}",
-            payload.len(),
-            MAX_FRAME_BYTES
-        )));
-    }
-    let len_bytes = (payload.len() as u32).to_be_bytes();
-    let tag = compute_auth_tag(payload, psk_key);
-    stream
-        .write_all(&len_bytes)
-        .await
-        .map_err(|err| ConsensusError::transport(format!("tcp write len: {err}")))?;
-    stream
-        .write_all(&tag)
-        .await
-        .map_err(|err| ConsensusError::transport(format!("tcp write auth tag: {err}")))?;
-    stream
-        .write_all(payload)
-        .await
-        .map_err(|err| ConsensusError::transport(format!("tcp write payload: {err}")))?;
-    Ok(())
-}
-
-async fn read_frame(
-    stream: &mut TcpStream,
-    psk_key: Option<&[u8; 32]>,
-) -> Result<Vec<u8>, ConsensusError> {
-    let mut len_buf = [0u8; 4];
-    stream
-        .read_exact(&mut len_buf)
-        .await
-        .map_err(|err| ConsensusError::transport(format!("tcp read len: {err}")))?;
-    let len = u32::from_be_bytes(len_buf) as usize;
-    if len > MAX_FRAME_BYTES {
-        return Err(ConsensusError::transport(format!(
-            "incoming tcp frame size {len} exceeds max {MAX_FRAME_BYTES}"
-        )));
-    }
-    let mut received_tag = [0u8; AUTH_TAG_LEN];
-    stream
-        .read_exact(&mut received_tag)
-        .await
-        .map_err(|err| ConsensusError::transport(format!("tcp read auth tag: {err}")))?;
-    let mut payload = vec![0u8; len];
-    stream
-        .read_exact(&mut payload)
-        .await
-        .map_err(|err| ConsensusError::transport(format!("tcp read payload: {err}")))?;
-
-    if psk_key.is_some() {
-        let expected_tag = compute_auth_tag(&payload, psk_key);
-        if !bool::from(expected_tag.ct_eq(&received_tag)) {
-            return Err(ConsensusError::transport(
-                "consensus tcp psk authentication failed",
-            ));
-        }
-    }
-    Ok(payload)
 }

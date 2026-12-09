@@ -1,5 +1,6 @@
 use super::{ChannelDelivery, NotifyChannel};
 use crate::http_client::{AppCtxHttp, HttpClientCapability, HttpClientError};
+use crate::outbox::http::post_webhook_json_raw;
 use kxed_core::plugin::PluginDeclaration;
 use kxed_core::AppCtx;
 
@@ -36,15 +37,12 @@ impl NotifyChannel for HttpChannel {
             target: "POST".to_owned(),
             reason: "HttpClientPlugin is not registered".to_owned(),
         })?;
-        let sent = client
-            .post(&self.url)
-            .header("idempotency-key", &delivery.outbox_id.to_string())
-            .json(&delivery.body)
-            .receive_text()
-            .await;
-        match sent {
-            Ok(_) | Err(HttpClientError::TooLarge { .. }) => Ok(()),
-            Err(error) => Err(error),
-        }
+        post_webhook_json_raw(
+            &client,
+            &self.url,
+            &delivery.outbox_id.to_string(),
+            &delivery.body,
+        )
+        .await
     }
 }

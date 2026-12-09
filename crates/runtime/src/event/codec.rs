@@ -1,92 +1,18 @@
+use crate::capped_bytes::CappedBytes;
 use crate::event::{Bytes, Event, EventJsonError, Reject};
+use kxed_utils::codec::BoundedBuffer;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-
-/// 限长写入器：超过上限立即失败，不先编码出完整载荷再比长度。
-struct BoundedBuffer {
-    bytes: Vec<u8>,
-    limit: usize,
-    exceeded: bool,
-}
-
-impl BoundedBuffer {
-    fn new(limit: usize) -> Self {
-        Self {
-            bytes: Vec::with_capacity(limit.min(256)),
-            limit,
-            exceeded: false,
-        }
-    }
-
-    fn append(&mut self, bytes: &[u8]) -> bool {
-        let Some(required) = self.bytes.len().checked_add(bytes.len()) else {
-            self.exceeded = true;
-            return false;
-        };
-        if required > self.limit {
-            self.exceeded = true;
-            return false;
-        }
-        if required > self.bytes.capacity() {
-            let next = self
-                .bytes
-                .capacity()
-                .saturating_mul(2)
-                .max(required)
-                .min(self.limit);
-            self.bytes.reserve_exact(next - self.bytes.len());
-        }
-        self.bytes.extend_from_slice(bytes);
-        true
-    }
-
-    fn finish(self) -> Bytes {
-        Bytes::from(self.bytes)
-    }
-}
-
-impl postcard::ser_flavors::Flavor for BoundedBuffer {
-    type Output = Vec<u8>;
-
-    fn try_push(&mut self, byte: u8) -> postcard::Result<()> {
-        self.append(&[byte])
-            .then_some(())
-            .ok_or(postcard::Error::SerializeBufferFull)
-    }
-
-    fn try_extend(&mut self, bytes: &[u8]) -> postcard::Result<()> {
-        self.append(bytes)
-            .then_some(())
-            .ok_or(postcard::Error::SerializeBufferFull)
-    }
-
-    fn finalize(self) -> postcard::Result<Self::Output> {
-        Ok(self.bytes)
-    }
-}
-
-impl std::io::Write for BoundedBuffer {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.append(bytes)
-            .then_some(bytes.len())
-            .ok_or_else(|| std::io::Error::other("encoded value exceeds its wire limit"))
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
 
 /// 框架信封用的 postcard 编码；业务载荷走 [`payload_bytes`]。
 pub fn postcard_bytes<T>(value: &T) -> Result<Bytes, Reject>
 where
     T: Serialize + ?Sized,
 {
-    postcard::serialize_with_flavor::<T, _, Vec<u8>>(
+    postcard::serialize_with_flavor::<T, _, Bytes>(
         value,
-        BoundedBuffer::new(crate::fabric::MAX_PAYLOAD),
+        CappedBytes::new(crate::fabric::MAX_PAYLOAD),
     )
-    .map(Bytes::from)
     .map_err(|error| match error {
         postcard::Error::SerializeBufferFull => Reject::TooLarge,
         _ => Reject::Encode,
@@ -164,8 +90,8 @@ pub fn event_json_result<E: Serialize>(name: &str, event: &E) -> Result<Bytes, E
             body: event,
         },
     ) {
-        Ok(()) => Ok(output.finish()),
-        Err(_) if output.exceeded => Err(EventJsonError::TooLarge),
+        Ok(()) => Ok(Bytes::from(output.into_vec())),
+        Err(_) if output.exceeded() => Err(EventJsonError::TooLarge),
         Err(error) => {
             tracing::warn!(
                 category = "codec",

@@ -1,11 +1,12 @@
 use super::{AppErr, Failure};
-use crate::handler::log_gate::LogGate;
+use kxed_utils::log_gate::KeyedLogWindow;
 use crate::FailureClass;
 use std::panic::Location;
 use std::sync::LazyLock;
 use std::time::Instant;
 
-static INTERNAL_ERRORS: LazyLock<LogGate<&'static Location<'static>>> = LazyLock::new(LogGate::new);
+static INTERNAL_ERRORS: LazyLock<KeyedLogWindow<&'static Location<'static>>> =
+    LazyLock::new(KeyedLogWindow::default_window);
 
 /// 响应体都固定为 `internal error` 的 500：分类按服务端能确定的程度从 `Indeterminate` 到未执行的 `Settled`。
 impl AppErr {

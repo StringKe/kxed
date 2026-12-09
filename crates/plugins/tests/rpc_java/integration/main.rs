@@ -5,7 +5,7 @@ mod procedures {
     include!("../../../../runtime/tests/procedure/fixtures/procedures.rs");
 }
 
-use kxed_plugins::rpc_java::generate;
+use kxed_plugins::rpc::codegen::java::generate;
 use kxed_runtime::procedure::description::write_or_check;
 use serde_json::{json, Value};
 use std::path::PathBuf;

@@ -6,14 +6,16 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// 13-Crate 极简有向无环分层规则（Layer 0->5）：列出的 workspace crate 只能依赖右侧的 workspace 成员。
+/// 有向无环分层规则（Layer 0->5）：列出的 workspace crate 只能依赖右侧的 workspace 成员。
 const LAYERS: &[(&str, &[&str])] = &[
     ("kxed-duration", &[]),
     ("kxed-i18n", &[]),
     ("kxed-utils", &["kxed-duration"]),
     ("kxed-macros", &["kxed-duration", "kxed-utils"]),
     ("kxed-core", &["kxed-macros", "kxed-duration", "kxed-utils"]),
-    ("kxed-livecell", &["kxed-i18n", "kxed-utils"]),
+    ("kxed-web-site", &["kxed-core", "kxed-utils"]),
+    ("kxed-cli-ops", &["kxed-core", "kxed-utils"]),
+    ("kxed-livecell", &["kxed-core", "kxed-i18n", "kxed-utils"]),
     (
         "kxed-runtime",
         &["kxed-core", "kxed-macros", "kxed-duration", "kxed-utils"],
@@ -22,6 +24,7 @@ const LAYERS: &[(&str, &[&str])] = &[
         "kxed-plugins",
         &[
             "kxed-core",
+            "kxed-web-site",
             "kxed-macros",
             "kxed-duration",
             "kxed-i18n",
@@ -30,10 +33,35 @@ const LAYERS: &[(&str, &[&str])] = &[
             "kxed-runtime",
         ],
     ),
+    (
+        "kxed-ledger",
+        &[
+            "kxed-core",
+            "kxed-duration",
+            "kxed-utils",
+            "kxed-plugins",
+        ],
+    ),
+    (
+        "kxed-spreadsheet",
+        &[
+            "kxed-core",
+            "kxed-duration",
+            "kxed-utils",
+            "kxed-livecell",
+            "kxed-runtime",
+            "kxed-plugins",
+        ],
+    ),
 ];
 const FACADE: &str = "kxed";
-/// facade 只能经可选 feature 引入聚合插件包与 Livecell UI 包，绝不可强制带入默认依赖树。
-const OPTIONAL_IN_FACADE: &[&str] = &["kxed-plugins", "kxed-livecell"];
+/// facade 只能经可选 feature 引入聚合插件包、垂直生态包与 Livecell UI 包，绝不可强制带入默认依赖树。
+const OPTIONAL_IN_FACADE: &[&str] = &[
+    "kxed-plugins",
+    "kxed-livecell",
+    "kxed-ledger",
+    "kxed-spreadsheet",
+];
 
 pub(crate) struct Package {
     pub name: String,

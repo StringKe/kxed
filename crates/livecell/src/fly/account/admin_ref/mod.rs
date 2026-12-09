@@ -1,8 +1,8 @@
 mod erased;
 
 use super::{
-    AccountAdmin, AccountError, AccountRecord, AccountTenant, ManagerGuard, MemberRecord,
-    NewAccount, TotpRekey, DEFAULT_TENANT, DEFAULT_TENANT_NAME,
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
+    DEFAULT_TENANT, DEFAULT_TENANT_NAME,
 };
 use erased::ErasedAccountAdmin;
 
@@ -145,48 +145,34 @@ impl<'a> AccountAdminRef<'a> {
         self.0.add_member(user, tenant, role).await
     }
 
-    /// 会让组织里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::update_member`]。
-    pub async fn update_member(
-        &self,
-        user: i64,
-        role: &str,
-        manager_guard: ManagerGuard<'_>,
-    ) -> Result<(), AccountError> {
-        self.update_member_in_tenant(user, DEFAULT_TENANT, role, manager_guard)
+    /// 修改默认组织中成员角色，见 [`AccountAdmin::update_member`]。
+    pub async fn update_member(&self, user: i64, role: &str) -> Result<(), AccountError> {
+        self.update_member_in_tenant(user, DEFAULT_TENANT, role)
             .await
     }
 
-    /// 会让租户里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::update_member_in_tenant`]。
+    /// 修改租户中成员角色，见 [`AccountAdmin::update_member_in_tenant`]。
     pub async fn update_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
         role: &str,
-        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        self.0
-            .update_member(user, tenant, role, manager_guard)
-            .await
+        self.0.update_member(user, tenant, role).await
     }
 
-    /// 会让组织里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::remove_member`]。
-    pub async fn remove_member(
-        &self,
-        user: i64,
-        manager_guard: ManagerGuard<'_>,
-    ) -> Result<(), AccountError> {
-        self.remove_member_in_tenant(user, DEFAULT_TENANT, manager_guard)
-            .await
+    /// 从默认组织移出成员，见 [`AccountAdmin::remove_member`]。
+    pub async fn remove_member(&self, user: i64) -> Result<(), AccountError> {
+        self.remove_member_in_tenant(user, DEFAULT_TENANT).await
     }
 
-    /// 会让租户里不再有管理员时返回 `LastManager`，见 [`AccountAdmin::remove_member_in_tenant`]。
+    /// 从租户移出成员，见 [`AccountAdmin::remove_member_in_tenant`]。
     pub async fn remove_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
-        manager_guard: ManagerGuard<'_>,
     ) -> Result<(), AccountError> {
-        self.0.remove_member(user, tenant, manager_guard).await
+        self.0.remove_member(user, tenant).await
     }
 
     pub async fn find_role(&self, user: i64) -> Result<Option<String>, AccountError> {

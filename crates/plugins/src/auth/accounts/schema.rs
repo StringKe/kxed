@@ -2,7 +2,7 @@ use super::entity::{user_recovery_codes, users};
 use super::{unavailable, SeaOrmAccounts};
 use crate::auth::stateful::store::begin_detached;
 use crate::auth::AuthError;
-use crate::seaorm::{lock_for_ddl, schema_current};
+use crate::seaorm::{lock_for_ddl_named, schema_current};
 use kxed_core::database::table_identity;
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, EntityTrait,
@@ -156,7 +156,7 @@ impl SeaOrmAccounts {
             let handed = transaction.rollback().await;
             return migrated.and(restored).and(handed).map_err(unavailable);
         }
-        lock_for_ddl(&transaction, (1803052388, 1970496882))
+        lock_for_ddl_named(&transaction, "auth_accounts")
             .await
             .map_err(unavailable)?;
         create_all(&transaction).await.map_err(unavailable)?;

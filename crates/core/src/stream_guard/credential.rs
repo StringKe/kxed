@@ -1,6 +1,6 @@
 //! 服务端推送的长连接（带身份的 SSE、流式 procedure 与 `Socket` 连接）共用的身份复查：推送与空闲期间都按同一节奏经 `IdentityRevalidation` 以 `Initiator::Server` 复查，不延长闲置期限。
 
-use crate::access::{IdentityRevalidation, Initiator};
+use crate::auth::{IdentityRevalidation, Initiator};
 use crate::{AppCtx, AppErr, Identity};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, OnceLock};

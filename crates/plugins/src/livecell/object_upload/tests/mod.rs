@@ -6,6 +6,7 @@ mod mirror;
 use super::*;
 use kxed_livecell::LiveErrorKind;
 use object_store::memory::InMemory;
+use object_store::ObjectStoreExt;
 
 fn token_key(byte: u8) -> UploadTokenKey {
     UploadTokenKey::from_secret(&[byte; 32]).unwrap()
@@ -152,24 +153,26 @@ async fn tokens_bind_to_the_issuing_key_and_tenant() {
 async fn timeouts_and_server_failures_are_unavailable_and_the_rest_is_final() {
     let short = uploads().with_timeout(Duration::from_millis(10));
     let stalled = short
+        .client
         .bounded(std::future::pending::<object_store::Result<()>>())
         .await
+        .map_err(store_error)
         .unwrap_err();
     assert_eq!(stalled.kind(), LiveErrorKind::Unavailable);
-    let generic = object_store::Error::Generic {
+    let generic = ObjectStoreError::Store(object_store::Error::Generic {
         store: "S3",
         source: "HTTP 503 Service Unavailable".into(),
-    };
+    });
     assert_eq!(store_error(generic).kind(), LiveErrorKind::Unavailable);
-    let missing = object_store::Error::NotFound {
+    let missing = ObjectStoreError::Store(object_store::Error::NotFound {
         path: "uploads/x".to_string(),
         source: "404".into(),
-    };
+    });
     assert_eq!(store_error(missing).kind(), LiveErrorKind::NotFound);
-    let denied = object_store::Error::PermissionDenied {
+    let denied = ObjectStoreError::Store(object_store::Error::PermissionDenied {
         path: "uploads/x".to_string(),
         source: "403".into(),
-    };
+    });
     assert_eq!(store_error(denied).kind(), LiveErrorKind::Internal);
     let plain = uploads();
     let token = plain.token_key.sign("uploads/p/x", &anonymous());

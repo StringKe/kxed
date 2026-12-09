@@ -157,7 +157,7 @@ impl DomainEventDispatcher {
         entry: &SubscriptionEntry,
         envelope: &DomainEventEnvelope,
     ) -> Result<InboxOutcome, DomainEventError> {
-        let now_ms = crate::time::now_unix_ms_i64();
+        let now_ms = kxed_utils::time::now_unix_ms_i64();
         let seen = self
             .store
             .has_inbox_event(

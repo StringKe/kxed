@@ -1,8 +1,12 @@
 use crate::fabric::session::CloseReason;
 use crate::fabric::sync::atomic::{AtomicU64, Ordering};
 use crate::fabric::types::{AskError, Dest, Reject};
+use kxed_utils::log_gate::WindowState;
 use parking_lot::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// 同一类 warn 每 30 秒至多一条，其余降为 debug 并计入下一条的 `suppressed`。
+pub(crate) const WARN_INTERVAL: Duration = Duration::from_secs(30);
 
 const DESTS: [&str; 4] = ["local", "node", "user", "topic"];
 const DROP_REASONS: [&str; 6] = [
@@ -82,7 +86,7 @@ pub struct Metrics {
     pub(crate) gossip_auth_reject: AtomicU64,
     pub(crate) keys: KeyMetrics,
     pub(crate) foreign_settle: AtomicU64,
-    foreign_settle_warnings: Mutex<WarnWindow>,
+    foreign_settle_warnings: Mutex<WindowState>,
     pub(crate) placement_quorum_undersized: AtomicU64,
     /// membership 里 `PLACEMENT_PROBE_TTL` 内没有探针到达的对端数。
     pub(crate) placement_silent_peers: AtomicU64,
@@ -160,7 +164,7 @@ impl Default for Metrics {
             gossip_auth_reject: AtomicU64::new(0),
             keys: KeyMetrics::default(),
             foreign_settle: AtomicU64::new(0),
-            foreign_settle_warnings: Mutex::new(WarnWindow::default()),
+            foreign_settle_warnings: Mutex::new(WindowState::default()),
             placement_quorum_undersized: AtomicU64::new(0),
             placement_silent_peers: AtomicU64::new(0),
             placement_excluded_peers: AtomicU64::new(0),
@@ -288,16 +292,20 @@ impl Metrics {
     pub(crate) fn remote_ask_finished(&self) {
         self.remote_ask_in_flight.fetch_sub(1, Ordering::Relaxed);
     }
+
+    /// 每次丢弃都计数；warn 全进程共用一个窗口。
+    pub(crate) fn record_foreign_settle(&self, now: Instant) -> Option<u64> {
+        self.foreign_settle.fetch_add(1, Ordering::Relaxed);
+        self.foreign_settle_warnings
+            .lock()
+            .admit(WARN_INTERVAL, now)
+    }
 }
 
 mod keys;
 mod render;
-mod warn;
 
 use keys::KeyMetrics;
-pub(crate) use warn::WarnWindow;
-#[cfg(test)]
-pub(crate) use warn::WARN_INTERVAL;
 
 fn dest_index(dest: &Dest) -> usize {
     match dest {

@@ -1,6 +1,5 @@
 use crate::fly::account::{
-    AccountAdmin, AccountError, AccountRecord, AccountTenant, ManagerGuard, MemberRecord,
-    NewAccount, TotpRekey,
+    AccountAdmin, AccountError, AccountRecord, AccountTenant, MemberRecord, NewAccount, TotpRekey,
 };
 use crate::sdui::ComponentFuture;
 use std::any::Any;
@@ -48,19 +47,9 @@ pub(super) trait ErasedAccountAdmin: Send + Sync {
     fn delete_user(&self, user: i64) -> AdminFuture<'_, ()>;
     fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str)
         -> AdminFuture<'a, bool>;
-    fn update_member<'a>(
-        &'a self,
-        user: i64,
-        tenant: &'a str,
-        role: &'a str,
-        manager_guard: ManagerGuard<'a>,
-    ) -> AdminFuture<'a, ()>;
-    fn remove_member<'a>(
-        &'a self,
-        user: i64,
-        tenant: &'a str,
-        manager_guard: ManagerGuard<'a>,
-    ) -> AdminFuture<'a, ()>;
+    fn update_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str)
+        -> AdminFuture<'a, ()>;
+    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()>;
     fn find_role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;
     fn reset_totp(&self, user: i64) -> AdminFuture<'_, ()>;
@@ -174,29 +163,14 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         user: i64,
         tenant: &'a str,
         role: &'a str,
-        manager_guard: ManagerGuard<'a>,
     ) -> AdminFuture<'a, ()> {
         Box::pin(AccountAdmin::update_member_in_tenant(
-            self,
-            user,
-            tenant,
-            role,
-            manager_guard,
+            self, user, tenant, role,
         ))
     }
 
-    fn remove_member<'a>(
-        &'a self,
-        user: i64,
-        tenant: &'a str,
-        manager_guard: ManagerGuard<'a>,
-    ) -> AdminFuture<'a, ()> {
-        Box::pin(AccountAdmin::remove_member_in_tenant(
-            self,
-            user,
-            tenant,
-            manager_guard,
-        ))
+    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(AccountAdmin::remove_member_in_tenant(self, user, tenant))
     }
 
     fn find_role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {

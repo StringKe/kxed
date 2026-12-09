@@ -3,7 +3,7 @@
 use crate::text::{mask_url_credentials, truncate_chars_with_ellipsis};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// 默认脱敏占位文本。
 pub const DEFAULT_REDACTED_PLACEHOLDER: &str = "[REDACTED]";
@@ -260,6 +260,18 @@ pub fn mask_header_value<'a>(name: &str, value: &'a str) -> Cow<'a, str> {
     } else {
         Cow::Owned(masked)
     }
+}
+
+/// 批量脱敏键值表形式的 HTTP 头：头名归一化为小写，敏感头替换为 `[REDACTED]`，其余清洗 URL 凭据。
+pub fn mask_header_map(headers: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    headers
+        .iter()
+        .map(|(name, value)| {
+            let lower = name.trim().to_ascii_lowercase();
+            let rendered = mask_header_value(&lower, value).into_owned();
+            (lower, rendered)
+        })
+        .collect()
 }
 
 #[cfg(test)]

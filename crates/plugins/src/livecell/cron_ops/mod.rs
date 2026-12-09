@@ -5,7 +5,6 @@ mod presentation;
 #[cfg(test)]
 mod tests;
 
-use kxed_livecell::fly::account::{Operators, OperatorsError};
 use kxed_livecell::fly::sdui::{
     cell_text, Html, Infolist, PageLanguage, Record, RecordPage, Schema, Table, TableQuery,
     TableState, Viewer,
@@ -16,9 +15,11 @@ use kxed_livecell::fly::{
 };
 use presentation::{text, ACTION_TRIGGER};
 use serde_json::{json, Value};
-use std::future::Future;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// 默认 Cron 运维动作 ID。
+pub const DEFAULT_CRON_OPS_ACTION: &str = "Ops::Action::\"ManageCron\"";
 
 /// 单条 Cron 计划视图。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,62 +56,34 @@ pub trait CronAdmin: Send + Sync + 'static {
     ) -> kxed_livecell::ComponentFuture<'a, Result<String, ResourceError>>;
 }
 
-type RoleOf = Arc<
-    dyn Fn(Viewer) -> kxed_livecell::ComponentFuture<'static, Result<Option<String>, ResourceError>>
-        + Send
-        + Sync,
->;
-
-#[derive(Clone)]
-struct OperatorCheck {
-    operators: Operators,
-    role_of: RoleOf,
-}
-
-impl OperatorCheck {
-    fn new<F, Fut>(operators: Operators, role_of: F) -> Result<Self, OperatorsError>
-    where
-        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Option<String>, ResourceError>> + Send + 'static,
-    {
-        operators.check(&[])?;
-        Ok(Self {
-            operators,
-            role_of: Arc::new(move |viewer| Box::pin(role_of(viewer))),
-        })
-    }
-
-    async fn is_operator(&self, viewer: &Viewer) -> Result<bool, ResourceError> {
-        if viewer.tenant() != Some(self.operators.tenant.as_str()) || viewer.subject().is_none() {
-            return Ok(false);
-        }
-        let role = (self.role_of)(viewer.clone()).await?;
-        Ok(role.is_some_and(|role| self.operators.roles.contains(&role)))
-    }
-}
-
 /// Fly 后台 Cron 定时计划运维资源：展示全部计划、状态与下次触发时间，支持运维行内「立即触发」。
 #[derive(Clone)]
 pub struct CronSchedulesResource {
     admin: Arc<dyn CronAdmin>,
-    gate: OperatorCheck,
+    action: String,
 }
 
 impl CronSchedulesResource {
-    /// 构造 Cron 运维资源；`admin` 从 `ctx.state::<Arc<dyn CronAdmin>>()` 取得，仅对 `operators` 开放。
-    pub fn new<F, Fut>(
-        admin: Arc<dyn CronAdmin>,
-        operators: Operators,
-        role_of: F,
-    ) -> Result<Self, OperatorsError>
-    where
-        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Option<String>, ResourceError>> + Send + 'static,
-    {
-        Ok(Self {
+    /// 构造 Cron 运维资源；默认按 [`DEFAULT_CRON_OPS_ACTION`] 交由 `core::auth::Authorizer` 判定。
+    pub fn new(admin: Arc<dyn CronAdmin>) -> Self {
+        Self {
             admin,
-            gate: OperatorCheck::new(operators, role_of)?,
-        })
+            action: DEFAULT_CRON_OPS_ACTION.to_owned(),
+        }
+    }
+
+    /// 覆盖运维准入动作 ID。
+    #[must_use]
+    pub fn with_action(mut self, action: impl Into<String>) -> Self {
+        self.action = action.into();
+        self
+    }
+
+    async fn is_operator(&self, viewer: &Viewer) -> Result<bool, ResourceError> {
+        viewer
+            .can_action(&self.action)
+            .await
+            .map_err(|_| ResourceError::operation(ResourceErrorKind::Failed))
     }
 }
 
@@ -195,7 +168,7 @@ impl ResourceContract for CronSchedulesResource {
         viewer: &Viewer,
         _id: Option<&String>,
     ) -> Result<ResourceAccess, ResourceError> {
-        if self.gate.is_operator(viewer).await? {
+        if self.is_operator(viewer).await? {
             Ok(ResourceAccess::none()
                 .allow(ResourceOperation::List)
                 .allow(ResourceOperation::View))
@@ -213,7 +186,7 @@ impl ResourceContract for CronSchedulesResource {
         if action != ACTION_TRIGGER {
             return Ok(false);
         }
-        self.gate.is_operator(viewer).await
+        self.is_operator(viewer).await
     }
 
     async fn run_action(
@@ -226,7 +199,7 @@ impl ResourceContract for CronSchedulesResource {
         if action != ACTION_TRIGGER {
             return Err(ResourceError::operation(ResourceErrorKind::NotFound));
         }
-        if !self.gate.is_operator(viewer).await? {
+        if !self.is_operator(viewer).await? {
             return Err(ResourceError::operation(ResourceErrorKind::Denied));
         }
         let ActionTarget::Record(id) = target else {
@@ -237,7 +210,7 @@ impl ResourceContract for CronSchedulesResource {
     }
 
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
-        if !self.gate.is_operator(viewer).await? {
+        if !self.is_operator(viewer).await? {
             return Err(ResourceError::operation(ResourceErrorKind::Denied));
         }
         let task = query
@@ -267,7 +240,7 @@ impl ResourceContract for CronSchedulesResource {
     }
 
     async fn find(&self, viewer: &Viewer, id: &String) -> Result<Value, ResourceError> {
-        if !self.gate.is_operator(viewer).await? {
+        if !self.is_operator(viewer).await? {
             return Err(ResourceError::operation(ResourceErrorKind::Denied));
         }
         let mut after: Option<String> = None;

@@ -2,7 +2,7 @@
 //! 停机时连接先发 GOAWAY，drain 切片快到期仍未结束的流以 `grpc-status: 1` 收尾并计数，不算退出错误。
 
 use super::deadline::{BodyFault, BodyFaultCell};
-use crate::runtime::{ConnectionAdmission, ConnectionReject};
+use crate::server::{ConnectionAdmission, ConnectionReject};
 use axum::body::{Body, HttpBody};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::Response;

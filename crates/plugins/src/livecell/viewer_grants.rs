@@ -1,14 +1,15 @@
-//! 在首屏、WebSocket 复验与跨节点转发入口为 `Viewer` 填充最新已验签角色与权限快照。
+//! 在首屏、WebSocket 复验与跨节点转发入口为 `Viewer` 注入请求来源与统一 `core::auth` 句柄。
 
 use axum::http::header::HOST;
 use axum::http::HeaderMap;
-use kxed_core::access::GuardAccessRegistry;
+use kxed_core::auth::{AuthContext, Authorizer, PrincipalUid};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, AppErr, Identity};
 use kxed_livecell::Viewer;
 use std::net::Ipv6Addr;
+use std::sync::Arc;
 
-/// 从 `AppCtx` 构造 `Viewer`，注入请求主机/协议元信息并立即填充最新已验签角色与权限快照。
+/// 从 `AppCtx` 构造 `Viewer`，注入请求主机/协议元信息、强类型 `PrincipalUid`、`AuthContext` 与 `Authorizer`。
 pub(crate) async fn ctx_enriched_viewer(
     ctx: &AppCtx,
     guard: Option<&str>,
@@ -78,61 +79,37 @@ fn parse_request_host(headers: &HeaderMap) -> Option<&str> {
     Some(host)
 }
 
-/// 按当前运行时已注册的授权源（`GuardAccessRegistry`、`StatelessSsoClaims`、`MeshIamSpoke`）
-/// 为已认证 `Viewer` 刷新 `ViewerGrants`；匿名 viewer 原样返回。
+/// 为已认证 `Viewer` 挂载 `PrincipalUid`、`AuthContext` 与 `AppState` 中的统一 `Authorizer`。
 pub(crate) async fn enrich_viewer(
     state: &AppState,
-    viewer: Viewer,
+    mut viewer: Viewer,
     identity: Option<&Identity>,
 ) -> Viewer {
     if !viewer.is_authenticated() {
         return viewer;
     }
-    let mut grants = viewer.grants().cloned().unwrap_or_default();
+
+    if let Some(authorizer) = state.get::<Arc<dyn Authorizer>>() {
+        viewer = viewer.with_authorizer(Arc::clone(&authorizer));
+    }
 
     if let Some(identity) = identity {
-        if let Some(registry) = state.get::<GuardAccessRegistry>() {
-            if let Ok(resolved) = registry.grants(identity).await {
-                grants = grants
-                    .with_roles(resolved.roles().map(str::to_owned))
-                    .with_permissions(resolved.permissions().map(str::to_owned));
+        if let Ok(uid) = PrincipalUid::new(identity.guard().as_str(), identity.subject()) {
+            viewer = viewer.with_principal(uid);
+        }
+        viewer = viewer.with_auth_context(AuthContext::from_identity(identity));
+    } else if viewer.principal().is_none() {
+        if let (Some(guard), Some(subject)) = (viewer.guard(), viewer.subject()) {
+            if let Ok(uid) = PrincipalUid::new(guard, subject) {
+                viewer = viewer.with_principal(uid);
             }
         }
-    } else if let Ok(Some(resolved_id)) =
-        super::viewer_identity::resolve(state, &viewer, None).await
-    {
-        if let Some(registry) = state.get::<GuardAccessRegistry>() {
-            if let Ok(resolved) = registry.grants(&resolved_id).await {
-                grants = grants
-                    .with_roles(resolved.roles().map(str::to_owned))
-                    .with_permissions(resolved.permissions().map(str::to_owned));
-            }
+        let mut auth_ctx = viewer.auth_context().clone();
+        if auth_ctx.tenant.is_none() {
+            auth_ctx.tenant = viewer.tenant().map(str::to_owned);
         }
+        viewer = viewer.with_auth_context(auth_ctx);
     }
 
-    #[cfg(feature = "livecell-fly")]
-    if let Some(accounts) = state.get::<super::FlyAccounts>() {
-        if let Some(claims) = accounts.stateless_claims(&viewer) {
-            grants = grants.with_roles(claims.roles);
-        }
-    }
-
-    #[cfg(feature = "mesh-iam")]
-    if let (Some(spoke), Some(subject), Some(tenant)) = (
-        state.get::<crate::mesh::iam::MeshIamSpoke>(),
-        viewer.subject(),
-        viewer.tenant(),
-    ) {
-        use crate::mesh::AppCtxMesh as _;
-        let mesh = AppCtx::new(state.clone()).mesh();
-        if let Ok(resolved) = spoke.resolve_in_tenant(&mesh, subject, tenant).await {
-            let is_super = resolved.is_super_admin || grants.is_super_admin();
-            grants = grants
-                .with_roles(resolved.roles)
-                .with_permissions(resolved.permissions)
-                .with_super_admin(is_super);
-        }
-    }
-
-    viewer.with_grants(grants)
+    viewer
 }

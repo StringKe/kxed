@@ -7,7 +7,7 @@ use kxed_core::plugin::{
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
-use kxed_plugins::ip::{IpDatabase, IpPlugin};
+use kxed_plugins::client_meta::{ClientMetaPlugin, IpDatabase};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -47,7 +47,7 @@ impl Dependent {
 
 impl Plugin for Dependent {
     fn declare(&self, declaration: &mut PluginDeclaration) {
-        declaration.require::<IpPlugin>();
+        declaration.require::<ClientMetaPlugin>();
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
@@ -83,7 +83,7 @@ async fn a_dependent_without_the_plugin_fails_registration() {
         .await
         .err()
         .expect("the dependency is not registered");
-    assert!(error.to_string().contains("IpPlugin"), "{error}");
+    assert!(error.to_string().contains("ClientMetaPlugin"), "{error}");
     assert!(seen.lock().unwrap().is_empty());
 }
 
@@ -91,13 +91,13 @@ async fn a_dependent_without_the_plugin_fails_registration() {
 async fn lookups_stay_usable_through_both_drain_rounds_and_shutdown_stops_the_plugin() {
     let seen = seen();
     let mut running = PluginHarness::new()
-        .config_override("ip.database", fixture(ENTERPRISE))
+        .config_override("client_meta.ip.database", fixture(ENTERPRISE))
         .plugin(Dependent::new(&seen, Outcome::Succeed))
-        .plugin(IpPlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();
-    assert!(running.status::<IpPlugin>().unwrap().ready);
+    assert!(running.status::<ClientMetaPlugin>().unwrap().ready);
     assert!(running.readiness().is_ready());
     running.shutdown().await.unwrap();
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
@@ -108,9 +108,9 @@ async fn lookups_stay_usable_through_both_drain_rounds_and_shutdown_stops_the_pl
 async fn a_later_start_failure_rolls_back_the_started_plugin() {
     let seen = seen();
     let error = PluginHarness::new()
-        .config_override("ip.database", fixture(ENTERPRISE))
+        .config_override("client_meta.ip.database", fixture(ENTERPRISE))
         .plugin(Dependent::new(&seen, Outcome::Fail))
-        .plugin(IpPlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .err()
@@ -130,7 +130,7 @@ async fn a_later_start_failure_rolls_back_the_started_plugin() {
 async fn a_cancelled_boot_rolls_back_through_the_shared_exit_path() {
     let seen = seen();
     let config = ConfigLoader::testing()
-        .with_override("ip.database", fixture(ENTERPRISE))
+        .with_override("client_meta.ip.database", fixture(ENTERPRISE))
         .unwrap();
     let mut manager = PluginManager::new();
     manager
@@ -142,7 +142,7 @@ async fn a_cancelled_boot_rolls_back_through_the_shared_exit_path() {
     manager
         .register(Dependent::new(&seen, Outcome::Hang))
         .unwrap();
-    manager.register(IpPlugin::new()).unwrap();
+    manager.register(ClientMetaPlugin::new()).unwrap();
     let boot = tokio::time::timeout(BOOT_WINDOW, manager.boot()).await;
     assert!(boot.is_err(), "the hanging dependent never finishes start");
     manager.shutdown().await.unwrap();

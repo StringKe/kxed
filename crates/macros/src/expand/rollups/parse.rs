@@ -1,10 +1,7 @@
 //! 解析 `#[derive(RollupKey)]`、`#[derive(RollupSlice)]` 与 `#[derive(RollupMeasures)]` 的结构体与字段属性。
 
 use std::collections::BTreeSet;
-use syn::{
-    Attribute, Data, DeriveInput, Expr, Fields, GenericArgument, Ident, LitStr, Path,
-    PathArguments, Type,
-};
+use syn::{Attribute, Data, DeriveInput, Expr, Fields, Ident, LitStr, Path, Type};
 
 const ATTRIBUTE: &str = "rollup";
 
@@ -219,17 +216,5 @@ fn rollup_attrs(attrs: &[Attribute]) -> impl Iterator<Item = &Attribute> {
 }
 
 fn is_option_type(ty: &Type) -> bool {
-    let Type::Path(path) = ty else {
-        return false;
-    };
-    let Some(last) = path.path.segments.last() else {
-        return false;
-    };
-    if last.ident != "Option" {
-        return false;
-    }
-    let PathArguments::AngleBracketed(angle) = &last.arguments else {
-        return false;
-    };
-    angle.args.len() == 1 && matches!(angle.args.first(), Some(GenericArgument::Type(_)))
+    crate::support::ty::unwrap_option(ty).is_some()
 }

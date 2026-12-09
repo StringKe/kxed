@@ -2,8 +2,11 @@
 
 use kxed_core::{AppErr, Cursor, StatusCode, INVALID_PAGE};
 use sea_orm::prelude::Uuid;
-use sea_orm::sea_query::{sea_value_to_json_value, ValueTuple};
-use sea_orm::{ActiveModelTrait, ActiveValue, EntityTrait, ModelTrait, Value};
+use sea_orm::sea_query::{sea_value_to_json_value, SeaRc, ValueTuple};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue, ConnectionTrait, EntityTrait, IdenStatic, Identity, ModelTrait,
+    Select, Value,
+};
 use serde_json::Value as Json;
 use time::format_description::well_known::Rfc3339;
 use time::format_description::FormatItem;
@@ -12,7 +15,7 @@ use time::{Date, OffsetDateTime, PrimitiveDateTime, Time};
 
 /// 一行在排序列上的位置。时间值写成能原样解析回来的文本，其余按 SeaORM 的 JSON 表示。
 /// `DateTime<Local>` 字段不能做排序列：换算本地时区对越界时刻会 panic，游标不为它生成候选。
-pub(super) fn position<E: EntityTrait>(row: &E::Model, columns: &[E::Column]) -> Cursor {
+pub(crate) fn position<E: EntityTrait>(row: &E::Model, columns: &[E::Column]) -> Cursor {
     Cursor::new(
         columns
             .iter()
@@ -22,18 +25,27 @@ pub(super) fn position<E: EntityTrait>(row: &E::Model, columns: &[E::Column]) ->
 }
 
 /// 列数或任一列值与排序列不符时是 400 `invalid_page`；`NULL` 没有先后，同样拒绝。
-pub(super) fn boundary<E: EntityTrait>(
+pub(crate) fn boundary<E: EntityTrait>(
     cursor: &Cursor,
     columns: &[E::Column],
 ) -> Result<ValueTuple, AppErr> {
+    boundary_or::<E>(cursor, columns, mismatch)
+}
+
+/// 同 [`boundary`]，但允许调用方自定义不匹配时的错误（例如 procedure 列表沿用 422 `validation_failed`）。
+pub(crate) fn boundary_or<E: EntityTrait>(
+    cursor: &Cursor,
+    columns: &[E::Column],
+    on_mismatch: impl Fn() -> AppErr,
+) -> Result<ValueTuple, AppErr> {
     let values = cursor.values();
     if values.len() != columns.len() {
-        return Err(mismatch());
+        return Err(on_mismatch());
     }
     let mut typed = columns
         .iter()
         .zip(values)
-        .map(|(column, value)| typed::<E>(*column, value).ok_or_else(mismatch))
+        .map(|(column, value)| typed::<E>(*column, value).ok_or_else(&on_mismatch))
         .collect::<Result<Vec<_>, _>>()?;
     // SeaORM 的 `Cursor` 按列数匹配同一形状的 `ValueTuple`，形状不符时它 panic。
     Ok(match typed.len() {
@@ -49,6 +61,49 @@ pub(super) fn boundary<E: EntityTrait>(
         }
         _ => ValueTuple::Many(typed),
     })
+}
+
+/// SeaORM 的 `Cursor` 要求列与边界值是同一形状：一、二、三列各有专用变体，其余用 `Many`；调用方保证至少一列。
+pub(crate) fn identity<C: IdenStatic>(columns: &[C]) -> Identity {
+    let iden = |column: &C| SeaRc::new(*column);
+    match columns {
+        [one] => Identity::Unary(iden(one)),
+        [one, two] => Identity::Binary(iden(one), iden(two)),
+        [one, two, three] => Identity::Ternary(iden(one), iden(two), iden(three)),
+        many => Identity::Many(many.iter().map(iden).collect()),
+    }
+}
+
+/// 共享的 Keyset 游标分页执行：多取一行判断下一页并生成下一页 `Cursor`。
+pub(crate) async fn fetch_page<E, C>(
+    select: Select<E>,
+    db: &C,
+    columns: &[E::Column],
+    after: Option<ValueTuple>,
+    limit: u64,
+    descending: bool,
+) -> Result<(Vec<E::Model>, Option<Cursor>), AppErr>
+where
+    E: EntityTrait,
+    E::Model: Sync + 'static,
+    C: ConnectionTrait,
+{
+    let mut cursor = select.cursor_by(identity(columns));
+    if descending {
+        cursor.desc();
+    }
+    if let Some(after) = after {
+        cursor.after(after);
+    }
+    let mut rows = cursor.first(limit + 1).all(db).await?;
+    let cap = usize::try_from(limit).unwrap_or(usize::MAX);
+    let more = rows.len() > cap;
+    rows.truncate(cap);
+    let next = rows
+        .last()
+        .filter(|_| more)
+        .map(|row| position::<E>(row, columns));
+    Ok((rows, next))
 }
 
 fn mismatch() -> AppErr {

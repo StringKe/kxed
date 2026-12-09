@@ -6,7 +6,7 @@ mod config;
 #[cfg(feature = "otel")]
 mod export;
 #[cfg(feature = "otel")]
-pub(crate) mod http_metrics;
+mod otel_sink;
 #[cfg(feature = "otel")]
 mod span;
 #[cfg(feature = "otel")]

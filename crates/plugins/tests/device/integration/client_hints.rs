@@ -2,7 +2,7 @@
 
 use axum::http::{HeaderMap, HeaderValue};
 use kxed_core::testing::PluginHarness;
-use kxed_plugins::device::{ClientHints, DeviceDetector, DeviceKind, DevicePlugin};
+use kxed_plugins::client_meta::{ClientHints, ClientMetaPlugin, DeviceDetector, DeviceKind};
 
 #[test]
 fn client_hints_override_frozen_desktop_chrome_and_windows_11_version() {
@@ -131,8 +131,8 @@ fn client_hints_select_edge_over_chromium_and_ignore_grease() {
 #[tokio::test]
 async fn overlong_user_agent_is_truncated_safely_at_utf8_boundary() {
     let mut running = PluginHarness::new()
-        .config_override("device.max_ua_bytes", "64")
-        .plugin(DevicePlugin::new())
+        .config_override("client_meta.device.max_ua_bytes", "64")
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();

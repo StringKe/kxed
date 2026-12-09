@@ -1,13 +1,12 @@
 //! `FileUpload::direct()` 的浏览器直传：字节从浏览器直接 PUT 进暂存前缀，不经过本进程。
 //! 签名 PUT 不限制长度且有效期内可重复写入，暂存对象不直接写入字段：回报时先复制到服务端生成的最终 key，再按最终对象核对大小与上限。
 
-use super::{mirror_failed, sanitize, ObjectStoreUploads};
+use super::{mirror_failed, sanitize, store_error, ObjectStoreUploads};
+use crate::object_store::ObjectPath;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, Method};
 use kxed_livecell::{LiveError, LiveResult, UploadedFile, Viewer};
-use object_store::path::Path;
 use object_store::signer::SignedUrlOptions;
-use object_store::ObjectStoreExt;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -50,9 +49,6 @@ impl ObjectStoreUploads {
         if request.size == 0 || request.size > self.direct_max_bytes {
             return Err(LiveError::invalid("direct upload size is out of range"));
         }
-        let Some(signer) = &self.signer else {
-            return Err(LiveError::internal("this object store cannot sign URLs"));
-        };
         let path = self.staging().join(sanitize(request.page)).join(format!(
             "{}-{}",
             kxed_utils::id::next_id(),
@@ -61,8 +57,10 @@ impl ObjectStoreUploads {
         let options = SignedUrlOptions::default()
             .with_signed_header(CONTENT_TYPE, HeaderValue::from_static(DIRECT_CONTENT_TYPE));
         let url = self
-            .bounded(signer.signed_url_opts(Method::PUT, &path, DIRECT_URL_TTL, &options))
-            .await?;
+            .client
+            .signed_url_opts(Method::PUT, &path, DIRECT_URL_TTL, &options)
+            .await
+            .map_err(store_error)?;
         let reference = format!("{}/{}", path.as_ref(), request.size);
         Ok(DirectGrant {
             url: url.to_string(),
@@ -97,13 +95,13 @@ impl ObjectStoreUploads {
                 "uploaded object does not match the granted size",
             ));
         }
-        let staged = Path::parse(key).map_err(|_| not_found())?;
+        let staged = ObjectPath::parse(key).map_err(|_| not_found())?;
         staged
             .prefix_match(&self.staging())
             .and_then(|mut rest| rest.next())
             .ok_or_else(not_found)?;
         let claim = self.claims.claim(staged.as_ref()).ok_or_else(not_found)?;
-        let staged_meta = self.bounded(self.store.head(&staged)).await?;
+        let staged_meta = self.client.head(&staged).await.map_err(store_error)?;
         if staged_meta.size != size || staged_meta.size > self.direct_max_bytes {
             self.forget(&staged).await;
             claim.finish();
@@ -112,8 +110,8 @@ impl ObjectStoreUploads {
             ));
         }
         let path = self.key(page, name);
-        let (store, from, to) = (self.store.clone(), staged.clone(), path.clone());
-        let copy = async move { store.copy(&from, &to).await };
+        let (client, from, to) = (self.client.clone(), staged.clone(), path.clone());
+        let copy = async move { client.copy_unbounded(&from, &to).await };
         if let Err(error) = self.write(&path, Box::pin(copy)).await {
             if mirror_failed(&error) {
                 self.forget(&path).await;
@@ -122,7 +120,7 @@ impl ObjectStoreUploads {
             }
             return Err(error);
         }
-        let _ = self.bounded(self.store.delete(&staged)).await;
+        let _ = self.client.delete(&staged).await;
         claim.finish();
         let committed = self.inspect(&path, size, name, viewer).await;
         if committed.is_err() {
@@ -134,20 +132,22 @@ impl ObjectStoreUploads {
     /// 暂存对象已删，失败时浏览器无从重新回报，调用方删掉最终对象。
     async fn inspect(
         &self,
-        path: &Path,
+        path: &ObjectPath,
         size: u64,
         name: &str,
         viewer: &Viewer,
     ) -> LiveResult<UploadedFile> {
-        let stored = self.bounded(self.store.head(path)).await?;
+        let stored = self.client.head(path).await.map_err(store_error)?;
         if stored.size != size || stored.size > self.direct_max_bytes {
             return Err(LiveError::invalid(
                 "uploaded object does not match the granted size",
             ));
         }
         let head = self
-            .bounded(self.store.get_range(path, 0..size.min(SNIFF_BYTES)))
-            .await?;
+            .client
+            .get_range(path, 0..size.min(SNIFF_BYTES))
+            .await
+            .map_err(store_error)?;
         let content_type = kxed_core::detect_mime(&head).to_owned();
         Ok(UploadedFile {
             token: self
@@ -159,7 +159,7 @@ impl ObjectStoreUploads {
         })
     }
 
-    fn staging(&self) -> Path {
+    fn staging(&self) -> ObjectPath {
         self.prefix.clone().join(STAGING_SEGMENT)
     }
 }

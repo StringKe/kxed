@@ -2,7 +2,7 @@
 
 use super::SyncRelay;
 use crate::seaorm::sea_orm::DatabaseConnection;
-use crate::search::log_gate::LogGate;
+use kxed_utils::log_gate::LogWindow;
 use crate::search::sync::outbox;
 use crate::search::sync::sql::now_ms;
 use crate::search::IndexWriter;
@@ -30,7 +30,7 @@ impl<E: IndexWriter> SyncRelay<E> {
 
     /// plugin 托管的循环：批满时立即继续，空闲时等待轮询间隔，连续出错或没有批写成功且出现不可达或放弃时按 `backoff(连续失败轮数)` 等待；只在 stop 时返回。
     pub async fn run(self: Arc<Self>, stop: PluginStopToken) -> PluginResult {
-        static FAILED: LogGate = LogGate::new();
+        static FAILED: LogWindow = LogWindow::default_window();
         let mut failures = 0_u32;
         while !stop.is_cancelled() {
             let token = self.next_token();
@@ -58,7 +58,7 @@ impl<E: IndexWriter> SyncRelay<E> {
                 }
                 Some(Err(error)) => {
                     failures = failures.saturating_add(1);
-                    if let Some(suppressed) = FAILED.admit() {
+                    if let Some(suppressed) = FAILED.admit_now() {
                         tracing::warn!(error = %error, suppressed, "search sync relay round failed");
                     }
                     self.hold(token, started, kept);
@@ -169,8 +169,8 @@ async fn surrender_by(
         },
         () = deadline => "release deadline elapsed".to_owned(),
     };
-    static GATE: LogGate = LogGate::new();
-    if let Some(suppressed) = GATE.admit() {
+    static GATE: LogWindow = LogWindow::default_window();
+    if let Some(suppressed) = GATE.admit_now() {
         tracing::warn!(error = %error, suppressed, "search sync relay could not release its leases");
     }
 }

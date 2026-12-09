@@ -1,15 +1,18 @@
 //! 组级 `layer` 的中间件直接取 `AppCtx`：经真实 App 与 `AuthPlugin`，组内每条路由都先过角色检查，结局与在 handler 里调用 `require_role` 相同；组外路由与未匹配的路径不经过它。
 
-use kxed::access::{AccessError, Grants, GuardAccess};
+use kxed::auth::{
+    ActionMeta, ActionSet, Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture,
+    DenyReason, FilterPlan, FilterRequest,
+};
 use kxed::axum::extract::Request;
 use kxed::axum::middleware::{from_fn, Next};
 use kxed::axum::response::Response;
-use kxed::identity::Identity;
 use kxed::plugins::auth::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
     MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use kxed::prelude::*;
+use std::sync::Arc;
 
 struct Active;
 
@@ -19,22 +22,71 @@ impl AuthSessionValidator for Active {
     }
 }
 
-/// 账户 `7` 是 operator，其余账户没有角色。
-struct Operators;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OpsAction {
+    Operator,
+}
 
-impl GuardAccess for Operators {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let roles = if identity.subject() == "7" {
-            vec!["operator"]
-        } else {
-            Vec::new()
-        };
-        Ok(Grants::roles_only(roles)?)
+impl ActionSet for OpsAction {
+    const NAMESPACE: &'static str = "Ops";
+
+    fn action_meta(self) -> ActionMeta {
+        ActionMeta {
+            id: "ops.operator",
+            namespace: Self::NAMESPACE,
+            name: "Operator",
+            resource_type: None,
+            read: true,
+            write: false,
+            sensitive: false,
+        }
+    }
+
+    fn all_actions() -> &'static [ActionMeta] {
+        &[ActionMeta {
+            id: "ops.operator",
+            namespace: Self::NAMESPACE,
+            name: "Operator",
+            resource_type: None,
+            read: true,
+            write: false,
+            sensitive: false,
+        }]
+    }
+}
+
+/// 账户 `7` 是 operator，其余账户没有角色。
+struct OperatorsAuthorizer;
+
+impl Authorizer for OperatorsAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            let allowed = request.principal.id() == "7" && request.action == "ops.operator";
+            if allowed {
+                Ok(AuthzDecision::allow(vec!["operator".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
     }
 }
 
 async fn operators_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
-    ctx.require_role("operator").await?;
+    ctx.auth().authorize_action(OpsAction::Operator).await?;
     Ok(next.run(request).await)
 }
 
@@ -46,7 +98,7 @@ async fn whoami(ctx: AppCtx) -> Result<String, AppErr> {
 async fn a_group_layer_checks_the_role_through_app_ctx() {
     let auth = AuthPlugin::new()
         .with_store(MemoryAuthStore::new(16).unwrap(), Active)
-        .with_access(Operators);
+        .with_authorizer(Arc::new(OperatorsAuthorizer));
     // 全站认证层放行匿名请求，401 与 403 都出自组里的中间件。
     let config = crate::ephemeral::config()
         .with_override("auth.default_policy", kxed::serde_json::json!("anonymous"))

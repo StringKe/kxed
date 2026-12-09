@@ -1,5 +1,8 @@
 use super::{CronAdmin, CronSchedulePageView, CronScheduleView, CronSchedulesResource};
-use kxed_livecell::fly::account::Operators;
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest, PrincipalUid,
+};
 use kxed_livecell::fly::panel::{Panel, PanelAccess};
 use kxed_livecell::fly::sdui::{Language, LivecellRuntime, Locale, Viewer};
 use kxed_livecell::fly::{ResourceContract, ResourceError};
@@ -69,19 +72,41 @@ fn sample_rows() -> Vec<CronScheduleView> {
     ]
 }
 
+struct AliceCronAuthorizer;
+
+impl Authorizer for AliceCronAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            if request.principal.id() == "alice" {
+                Ok(AuthzDecision::allow(vec!["alice-cron".to_owned()], 0))
+            } else {
+                Ok(AuthzDecision::deny(
+                    Vec::new(),
+                    DenyReason::NoMatchingPermit,
+                    0,
+                ))
+            }
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async move { Ok(FilterPlan::AllowAll) })
+    }
+}
+
 fn setup_runtime(rows: Vec<CronScheduleView>) -> (LivecellRuntime, Viewer, Arc<AtomicUsize>) {
     let triggers = Arc::new(AtomicUsize::new(0));
     let admin: Arc<dyn CronAdmin> = Arc::new(StubCronAdmin {
         rows,
         triggers: triggers.clone(),
     });
-    let operators = Operators::in_tenant("ops", ["admin"]);
-    let role_of = |viewer: Viewer| async move {
-        Ok::<Option<String>, ResourceError>(
-            (viewer.subject() == Some("alice")).then(|| "admin".to_owned()),
-        )
-    };
-    let resource = CronSchedulesResource::new(admin, operators, role_of).unwrap();
+    let resource = CronSchedulesResource::new(admin);
     let runtime = LivecellRuntime::default();
     let catalog = kxed_livecell::fly::i18n::catalog_builder().unwrap().build();
     let supported = catalog.locales();
@@ -90,7 +115,11 @@ fn setup_runtime(rows: Vec<CronScheduleView>) -> (LivecellRuntime, Viewer, Arc<A
         .register(&runtime)
         .unwrap();
     runtime.i18n(catalog, Locale::en(), supported).unwrap();
-    let viewer = Viewer::authenticated("alice").with_tenant("ops");
+    let authorizer: Arc<dyn Authorizer> = Arc::new(AliceCronAuthorizer);
+    let viewer = Viewer::authenticated("alice")
+        .with_tenant("ops")
+        .with_principal(PrincipalUid::new("user", "alice").unwrap())
+        .with_authorizer(authorizer);
     (runtime, viewer, triggers)
 }
 

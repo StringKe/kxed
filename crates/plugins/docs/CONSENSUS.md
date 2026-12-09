@@ -7,7 +7,7 @@
 ## 四大公开正交抽象
 
 1. **`ConsensusEngine<SM>`**：共识协议内核抽象。内置纯 Rust 无 `unsafe` 的 `RaftEngine`（Leader 选举、Term/Vote 持久化、心跳、AppendEntries 批量日志复制与冲突回退、Quorum Commit、大快照流式安装、Leadership Transfer、Follower 写自动转发、幂等去重表、ReadIndex 线性一致读）与单机零配置直通的 `StandaloneEngine`。
-2. **`ConsensusTransport`**：节点间传输抽象（独立于 `kxed-runtime`）。内置 `TcpConsensusTransport`（独立私网 TCP 端口 + 长度前缀 `postcard` 帧 + 可选 PSK blake3 MAC 认证 + 连接复用），内存故障注入测试桩 `InMemoryTransport` 与 `FaultNetwork` 统一归入 `testing` 模块（可注入网络分区、节点宕机、丢包与延迟）。
+2. **`ConsensusTransport`**：节点间传输抽象。内置 `TcpConsensusTransport` 直接复用 `kxed-runtime::cluster_transport` 安全帧传输底座（Noise `NNpsk0_25519_AESGCM_SHA256` 双向 PSK 认证握手 + AES-256-GCM record 加密防重放 + `u32` LE 长度前缀 `postcard` 帧 + 对等连接池复用），与 `fabric` 共享同一套私网加密传输原语；内存故障注入测试桩 `InMemoryTransport` 与 `FaultNetwork` 统一归入 `testing` 模块（可注入网络分区、节点宕机、丢包与延迟）。
 3. **`LogStore`**：持久化日志、任期投票与快照存储抽象。内置 `FileWalLogStore`（顺序追加写 WAL + blake3 帧校验 + `sync_data` 组提交 + 崩溃后半写尾帧截断恢复），内存实现 `MemoryLogStore` 与 `log_store_contract_tests` 契约测试套件位于 `testing` 模块供自定义存储层验证。
 4. **`StateMachine`**：面向批量提交的确定性业务状态机抽象（`apply_batch`、`query`、`snapshot`、`install_snapshot`）。内置开箱即用的 `KvStateMachine`（`Put`、`Delete`、`CompareAndSwap`、线性一致 `Get`）。
 

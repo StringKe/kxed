@@ -2,6 +2,7 @@
 
 use super::direct::{DIRECT_CONTENT_TYPE, DIRECT_URL_TTL};
 use super::{sanitize, ObjectStoreUploads, DIRECT_MAX_BYTES_LIMIT};
+use crate::object_store::ObjectStoreError;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, Method};
 use kxed_core::{AppErr, Identity, StatusCode};
@@ -33,13 +34,6 @@ impl UploadService for ObjectStoreUploads {
                 return Err(AppErr::bad_request("upload size or name is invalid")
                     .with_code("rpc_upload_rejected"));
             }
-            let Some(signer) = &self.signer else {
-                return Err(AppErr::new(
-                    StatusCode::NOT_IMPLEMENTED,
-                    "this object store cannot sign upload URLs",
-                )
-                .with_code("rpc_upload_unsupported"));
-            };
             let path = self.prefix.clone().join(RPC_SEGMENT).join(format!(
                 "{}-{}",
                 kxed_utils::id::next_id(),
@@ -48,10 +42,16 @@ impl UploadService for ObjectStoreUploads {
             let options = SignedUrlOptions::default()
                 .with_signed_header(CONTENT_TYPE, HeaderValue::from_static(DIRECT_CONTENT_TYPE));
             let url = self
-                .bounded(signer.signed_url_opts(Method::PUT, &path, DIRECT_URL_TTL, &options))
+                .client
+                .signed_url_opts(Method::PUT, &path, DIRECT_URL_TTL, &options)
                 .await
-                .map_err(|error| {
-                    AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.message().to_owned())
+                .map_err(|error| match error {
+                    ObjectStoreError::Unsigned => AppErr::new(
+                        StatusCode::NOT_IMPLEMENTED,
+                        "this object store cannot sign upload URLs",
+                    )
+                    .with_code("rpc_upload_unsupported"),
+                    other => AppErr::new(StatusCode::SERVICE_UNAVAILABLE, other.to_string()),
                 })?;
             Ok(UploadTicket {
                 url: url.to_string(),

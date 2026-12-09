@@ -247,16 +247,13 @@ urls = ["ws://billing-1.internal:8080/_mesh/v1", "ws://billing-2.internal:8080/_
 | `kxed_mesh_drains_total` | Counter | `direction` | 本机发出与收到对端 `Drain` 排水通知次数 |
 | `kxed_mesh_rtt_seconds` | Histogram | `peer` | 心跳 `Ping`/`Pong` 测得的连接往返延迟分布（秒） |
 
-## 跨应用统一身份与 RBAC（`mesh-iam`）
+## 跨应用统一授权同步（`auth-sync`）
 
-启用可选 feature `mesh-iam`（按需叠加 `mesh-iam-sql` 或 `mesh-iam-redis`）可在 `MeshPlugin` 之上构建 **Hub-Spoke 跨应用统一身份、权限字典与 RBAC 体系**，未开启时零默认依赖与零运行开销。
+跨应用统一身份与授权同步已收敛至 `kxed::plugins::auth::sync`（开启 `auth-sync` 特性，底层基于 `MeshPlugin` 的双向通信与失效广播），详述见 [Cedar 授权统一设计](../../../docs/AUTHZ-CEDAR-REDESIGN.md)。
 
 ```toml
 [dependencies]
-kxed = { version = "0.0.19-alpha", features = ["mesh-iam"] }
-# 持久化后端按需二选一或同时启用（`mesh-iam-redis` 已纳入 `cluster-backends`）：
-# kxed = { version = "0.0.19-alpha", features = ["mesh-iam-sql", "seaorm-sqlite"] }
-# kxed = { version = "0.0.19-alpha", features = ["mesh-iam-redis"] }
+kxed = { version = "0.0.19-alpha", features = ["auth-sync"] }
 ```
 
 ### Hub（总台）与 Spoke（子站）装配

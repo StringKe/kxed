@@ -7,7 +7,6 @@ use crate::auth::{
     LoginPolicy, RevokeScope, StoredAuthSession,
 };
 use crate::session::SessionPlugin;
-use kxed_core::access::{GuardAccess, SharedGuardAccess};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun,
     PluginStop, ProcessLocalProbe,
@@ -31,7 +30,6 @@ impl FlyAccountPlugin {
             routes: FlyAccountPlugin::new(accounts),
             session: SessionPlugin::embedded_cookie(),
             auth: AuthPlugin::new(),
-            access: None,
             guards: Vec::new(),
         };
         plugin.assemble();
@@ -44,7 +42,6 @@ pub struct FlyStatelessSpokePlugin {
     routes: FlyAccountPlugin,
     session: SessionPlugin,
     auth: AuthPlugin,
-    access: Option<SharedGuardAccess>,
     guards: Vec<AuthGuard>,
 }
 
@@ -85,13 +82,6 @@ impl FlyStatelessSpokePlugin {
         Ok(self)
     }
 
-    /// 覆盖账户 guard 的角色与权限来源。
-    pub fn with_access(mut self, access: impl GuardAccess) -> Self {
-        self.access = Some(SharedGuardAccess::new(access));
-        self.assemble();
-        self
-    }
-
     /// 追加 Fly 账户之外的认证 guard（例如 API JWT / PAT guard）。
     pub fn guard(mut self, guard: AuthGuard) -> Self {
         self.guards.push(guard);
@@ -104,15 +94,10 @@ impl FlyStatelessSpokePlugin {
     }
 
     fn assemble(&mut self) {
-        let access = self
-            .access
-            .clone()
-            .unwrap_or_else(|| SharedGuardAccess::new(self.accounts().clone()));
         let make_guard = |guard: AuthGuard| {
             guard
                 .with_store(StatelessAuthStore, AlwaysValidSession)
                 .with_sessions()
-                .with_access(access)
         };
         let auth = match self.accounts().guard() {
             None => {
@@ -158,7 +143,7 @@ impl Plugin for FlyStatelessSpokePlugin {
         declaration.publish(super::public_paths::login_page(self.accounts()));
         self.routes.publish_sso_surface(declaration);
         FlyAccountPlugin::declare_after_security(declaration);
-        #[cfg(feature = "mesh-iam")]
+        #[cfg(feature = "auth-sync")]
         declaration.after::<crate::mesh::MeshPlugin>();
     }
 

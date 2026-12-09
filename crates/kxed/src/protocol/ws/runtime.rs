@@ -7,8 +7,8 @@ use crate::protocol::connection::{
 };
 use crate::protocol::read_timeout::{record_read_timeout, ReadTimeout};
 use crate::protocol::Ws;
-use crate::runtime::metrics::shutdown::ShutdownSurface;
-use crate::runtime::{wait_for_watch, ConnectionProtocol, ConnectionReject, Runtime, WsRoute};
+use crate::server::metrics::shutdown::ShutdownSurface;
+use crate::server::{wait_for_watch, ConnectionProtocol, ConnectionReject, Runtime, WsRoute};
 use crate::AppErr;
 use axum::extract::WebSocketUpgrade;
 use axum::http::StatusCode;

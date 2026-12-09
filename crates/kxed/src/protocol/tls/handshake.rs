@@ -1,5 +1,5 @@
 use super::{record_handshake, record_handshake_failure};
-use crate::runtime::TlsKeyExchangePolicy;
+use crate::server::TlsKeyExchangePolicy;
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::CertificateDer;

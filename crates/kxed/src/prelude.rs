@@ -1,7 +1,10 @@
 //! 写 handler、Task、Resident 与监听服务时常用的名字。其余公开名字按主题在 `kxed::task`、`kxed::event`、`kxed::resident`、`kxed::config`、`kxed::http`、`kxed::net` 等模块里，上限常量在 `kxed::limits`。
 
 // `Table`、`Record`、`Cell` 留在 `kxed::command`：这组通用名字进 prelude 会与 `sea_orm_migration::prelude::*` 的 `Table` 撞名。
-pub use crate::access::{require_permission, require_role, Decision, Grants, Policy};
+pub use crate::auth::{
+    AccessPrincipal, AccessResource, ActionSet, AuthContext, Authorizer, AuthzDecision, AuthzError,
+    FilterPlan, PrincipalUid, RouteAuthDecl,
+};
 pub use crate::command::{usage_error, Command, Output};
 pub use crate::config::{ConfigLoader, ConfigSection};
 pub use crate::crypto::{
@@ -14,26 +17,20 @@ pub use crate::http::{delete, get, head, options, patch, post, put};
 pub use crate::net::{CloseReason, Conn, Msg, Socket, Topic};
 #[cfg(feature = "auth")]
 pub use crate::plugins::auth::AppCtxAuth as _;
-#[cfg(feature = "authz")]
-pub use crate::plugins::authz::AppCtxAuthorization as _;
 #[cfg(feature = "batch-ingest")]
 pub use crate::plugins::batch_ingest::AppCtxBatchIngest as _;
 #[cfg(feature = "cache")]
 pub use crate::plugins::cache::AppCtxCache as _;
-#[cfg(feature = "device")]
-pub use crate::plugins::device::AppCtxDevice as _;
-#[cfg(feature = "device-lease")]
-pub use crate::plugins::device_lease::AppCtxDeviceLease as _;
+#[cfg(feature = "client-meta-device")]
+pub use crate::plugins::client_meta::AppCtxDevice as _;
+#[cfg(feature = "client-meta-ip")]
+pub use crate::plugins::client_meta::AppCtxIp as _;
 #[cfg(feature = "domain-events")]
 pub use crate::plugins::domain_events::AppCtxDomainEvents as _;
-#[cfg(feature = "features")]
-pub use crate::plugins::features::AppCtxFeatures as _;
 #[cfg(feature = "http-client")]
 pub use crate::plugins::http_client::AppCtxHttp as _;
 #[cfg(feature = "i18n")]
 pub use crate::plugins::i18n::AppCtxI18n as _;
-#[cfg(feature = "ip")]
-pub use crate::plugins::ip::AppCtxIp as _;
 #[cfg(feature = "ledger")]
 pub use crate::plugins::ledger::AppCtxLedger as _;
 #[cfg(feature = "livecell")]
@@ -46,8 +43,6 @@ pub use crate::plugins::notify::AppCtxNotify as _;
 pub use crate::plugins::object_store::AppCtxObjectStore as _;
 #[cfg(feature = "object-store")]
 pub use crate::plugins::object_store::FilePartStore as _;
-#[cfg(feature = "otp")]
-pub use crate::plugins::otp::AppCtxOtp as _;
 #[cfg(feature = "redis")]
 pub use crate::plugins::redis::AppCtxRedis as _;
 #[cfg(feature = "rollups")]
@@ -83,7 +78,7 @@ pub use crate::plugins::security::AppCtxRateLimiter as _;
 #[cfg(feature = "session")]
 pub use crate::plugins::session::AppCtxSession as _;
 #[cfg(feature = "settings")]
-pub use crate::plugins::settings::AppCtxSettings as _;
+pub use crate::plugins::settings::{AppCtxFeatures as _, AppCtxSettings as _};
 #[cfg(feature = "state-machine")]
 pub use crate::plugins::state_machine::AppCtxStateMachine as _;
 #[cfg(feature = "templates")]
@@ -116,10 +111,12 @@ pub use ::tokio;
 pub use axum::http::StatusCode;
 pub use bytes::Bytes;
 pub use kxed_core::{
-    ClientIp, Collection, CursorQuery, Form, HostCaptures, Json, PageQuery, Path, PeerAddr, Query,
-    RawRequestUri, RequestOrigin, RequestScheme, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy,
-    SiteSameSite, SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy,
-    SiteTemplatePolicy,
+    ClientIp, Collection, CursorQuery, Form, Json, PageQuery, Path, PeerAddr, Query, RawRequestUri,
+    RequestOrigin, RequestScheme,
+};
+pub use kxed_web_site::{
+    AppCtxSite as _, HostCaptures, SiteCsrfPolicy, SiteLocalePolicy, SitePolicy, SiteSameSite,
+    SiteSecurityPolicy, SiteSessionCookieOverride, SiteSessionPolicy, SiteTemplatePolicy,
 };
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。
 pub use kxed_macros::{

@@ -1,14 +1,13 @@
 //! Procedure 的原生 REST HTTP 路由投影：路径参数、Query 类型转换、JSON Body 合并、防枚举 `Found<E>`、无体 `DELETE` CSRF 保护与 `GET` SSE 订阅流。
 
 use crate::rest_support::{
-    CreateRestItem, Found, ItemFilter, PatchRestItem, RestItem, RestItemPolicy, RestItemTable,
-    RestRoles, SlugPath,
+    CreateRestItem, Found, ItemFilter, OwnedItem, PatchRestItem, RestAuthorizer, RestItem,
+    RestItemTable, SlugPath,
 };
 use crate::support::{as_user, body_json, boot, get, post, send, sse_frames};
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use kxed_core::access::{GuardAccessRegistry, PolicyRegistry, SharedGuardAccess};
-use kxed_core::testing::UNTESTED_DEADLINE;
+use kxed_core::auth::Authorizer;
 use kxed_core::{AppCtx, AppErr};
 use kxed_runtime::procedure::{mutation, query, subscription, Id, ProcedurePlugin, Streamed};
 
@@ -122,17 +121,12 @@ async fn query_string_coerces_numbers_booleans_and_repeated_arrays_and_validates
 
 #[tokio::test]
 async fn post_patch_and_bound_policy_enforce_path_precedence_and_anti_enumeration() {
-    let mut policies = PolicyRegistry::new();
-    assert!(policies.register(RestItemPolicy));
-    let mut access = GuardAccessRegistry::new();
-    assert!(access.register(
-        crate::support::guard(),
-        SharedGuardAccess::new(RestRoles),
-        UNTESTED_DEADLINE,
-    ));
+    let authorizer: std::sync::Arc<dyn Authorizer> = std::sync::Arc::new(RestAuthorizer);
+    let mut adapters = kxed_runtime::procedure::BoundResourceAdapters::new();
+    adapters.register::<OwnedItem>();
     let mut running = kxed_core::testing::PluginHarness::new()
-        .state(policies)
-        .state(access)
+        .state(authorizer)
+        .state(adapters)
         .plugin(ProcedurePlugin::new())
         .boot_http(axum::Router::new(), None)
         .await

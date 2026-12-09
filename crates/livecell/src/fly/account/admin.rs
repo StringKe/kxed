@@ -1,4 +1,4 @@
-use super::{AccountError, AccountTenant, ManagerGuard, DEFAULT_TENANT, DEFAULT_TENANT_NAME};
+use super::{AccountError, AccountTenant, DEFAULT_TENANT, DEFAULT_TENANT_NAME};
 use std::future::Future;
 
 /// 新账户。`password` 至少满足所用 service 的最短长度要求。
@@ -178,14 +178,13 @@ pub trait AccountAdmin: Send + Sync + 'static {
         self.add_member_in_tenant(user, DEFAULT_TENANT, role)
     }
 
-    /// 改成员角色：在一个事务里锁住这个租户里角色属于 `manager_guard.managers()` 的成员行、目标行与 `manager_guard.actor()` 的行，按 [`ManagerGuard::check`] 判定，不放行时什么都不改并返回它的 `LastManager` 或 `Denied`；两个管理员同时互相降级时只有一次生效。
-    /// 新角色在该账户的下一次校验时生效。不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
+    /// 改成员角色（权限判定由调用方经 `kxed_core::auth::Authorizer` 统一承担）。
+    /// 不是成员返回 `NotMember`，新角色不合 [`is_valid_account_name`] 返回 `InvalidName`。
     fn update_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
         role: &str,
-        manager_guard: ManagerGuard<'_>,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 单组织默认入口：修改默认组织（`"default"`）中成员的角色。
@@ -193,27 +192,23 @@ pub trait AccountAdmin: Send + Sync + 'static {
         &self,
         user: i64,
         role: &str,
-        manager_guard: ManagerGuard<'_>,
     ) -> impl Future<Output = Result<(), AccountError>> + Send {
-        self.update_member_in_tenant(user, DEFAULT_TENANT, role, manager_guard)
+        self.update_member_in_tenant(user, DEFAULT_TENANT, role)
     }
 
-    /// 移出租户，账户与它在其他租户的成员关系保留；它在这个租户下的 session 在下一次校验时失效。
-    /// 守卫、锁与被拒的结局同 [`Self::update_member_in_tenant`]，不是成员返回 `NotMember`。
+    /// 移出租户，账户与它在其他租户的成员关系保留；不是成员返回 `NotMember`。
     fn remove_member_in_tenant(
         &self,
         user: i64,
         tenant: &str,
-        manager_guard: ManagerGuard<'_>,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 单组织默认入口：从默认组织（`"default"`）移出成员。
     fn remove_member(
         &self,
         user: i64,
-        manager_guard: ManagerGuard<'_>,
     ) -> impl Future<Output = Result<(), AccountError>> + Send {
-        self.remove_member_in_tenant(user, DEFAULT_TENANT, manager_guard)
+        self.remove_member_in_tenant(user, DEFAULT_TENANT)
     }
 
     fn find_role_in_tenant(

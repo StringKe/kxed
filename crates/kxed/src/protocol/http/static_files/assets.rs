@@ -1,6 +1,6 @@
 use axum::http::header::CACHE_CONTROL;
 use axum::http::{HeaderValue, Request, Response, StatusCode};
-use kxed_core::AssetManifest;
+use kxed_web_site::AssetManifest;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;

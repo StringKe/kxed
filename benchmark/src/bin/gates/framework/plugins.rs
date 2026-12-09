@@ -1,9 +1,7 @@
 use super::http;
-use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::app::{AppCtxAccess as _, Running};
 use kxed::config::{ConfigLoader, ConfigRepository, ExposeSecret};
 use kxed::http::{RequestContext, Router};
-use kxed::identity::Identity;
 use kxed::plugin::LifecyclePhase;
 use kxed::plugins::auth::jsonwebtoken::{
     encode, get_current_timestamp, Algorithm, EncodingKey, Header,
@@ -34,25 +32,12 @@ pub(super) struct PluginMeasurement {
     ready_plugins: usize,
 }
 
-/// 两个 guard 的权限名不同：来源被调用到另一个 guard 的身份上时，持有者拿不到路径要求的权限，200 断言失败。
-struct SubjectAccess(&'static str);
-
-impl GuardAccess for SubjectAccess {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let permission = (identity.subject() == PERMITTED_SUBJECT).then_some(self.0);
-        Ok(Grants::permissions_only(permission)?)
-    }
-}
-
 /// 默认 guard 用内存 `AuthStore` 签发有状态 token，admin guard 只接受 JWT。
 pub(super) fn build_auth_plugin() -> Result<AuthPlugin, String> {
     let store = MemoryAuthStore::new(16).map_err(|error| error.to_string())?;
-    let admin = AuthGuard::new("admin")
-        .map_err(|error| error.to_string())?
-        .with_access(SubjectAccess(ADMIN_PERMISSION));
+    let admin = AuthGuard::new("admin").map_err(|error| error.to_string())?;
     Ok(AuthPlugin::new()
         .with_store(store, kxed_bench::authz::Accounts)
-        .with_access(SubjectAccess(USER_PERMISSION))
         .guard(admin))
 }
 
@@ -119,7 +104,6 @@ pub(super) async fn run(
         "SecurityPlugin",
         "SessionPlugin",
         "AuthPlugin",
-        "AuthorizationPlugin",
     ] {
         if !statuses
             .iter()

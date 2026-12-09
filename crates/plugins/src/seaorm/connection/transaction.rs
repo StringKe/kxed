@@ -74,10 +74,10 @@ where
 
 /// 实际等待落在 `backoff` 的 50% 到 100%：两个冲突事务按同一节奏重放会再次相撞。
 fn jittered(backoff: Duration, attempt: u32) -> Duration {
-    let entropy = RandomState::new().hash_one(attempt);
-    let nanos = u64::try_from(backoff.as_nanos()).unwrap_or(u64::MAX);
-    let half = nanos / 2;
-    Duration::from_nanos(nanos - half + entropy % (half + 1))
+    let unit = (RandomState::new().hash_one(attempt) as f64) / (u64::MAX as f64);
+    kxed_utils::retry::BackoffPolicy::new(backoff, backoff)
+        .with_jitter(kxed_utils::retry::JitterMode::Equal)
+        .delay_for_attempt(0, unit)
 }
 
 async fn once<T, F, Fut>(db: &DatabaseConnection, work: &mut F) -> Result<T, AppErr>

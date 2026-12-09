@@ -12,6 +12,34 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// 单个 UTC 自然日的秒数。
 pub const SECONDS_PER_DAY: i64 = 86_400;
 
+/// 将时长换算为毫秒（`i64`），溢出时饱和到 `i64::MAX`。
+pub fn duration_ms_i64(duration: Duration) -> i64 {
+    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
+}
+
+/// 返回当前系统时钟对应的 Unix 毫秒时间戳（`i64`），早于纪元时返回 `0`。
+pub fn now_unix_ms_i64() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, duration_ms_i64)
+}
+
+/// 返回当前系统时钟对应的 Unix 毫秒时间戳（`u64`），早于纪元时返回 `0`。
+pub fn now_unix_ms_u64() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
+}
+
+/// 返回当前系统时钟对应的 Unix 秒时间戳（`u64`），早于纪元时返回 `0`。
+pub fn now_unix_secs_u64() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
 /// 时间解析或分桶参数错误。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]

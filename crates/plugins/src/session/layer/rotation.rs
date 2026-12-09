@@ -5,7 +5,8 @@ use crate::session::{verify_csrf, CsrfError, Session, SessionError, CSRF_HEADER}
 use axum::extract::Request;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use kxed_core::{is_safe, AppErr, RequestContext, SiteCsrfPolicy, SitePolicy};
+use kxed_core::{is_safe, AppErr, RequestContext};
+use kxed_web_site::{SiteCsrfPolicy, SitePolicy};
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::future::Future;

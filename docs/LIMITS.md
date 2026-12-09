@@ -23,15 +23,15 @@
 
 | 资源项 | 固定上限 | 超限行为与源码位置 |
 |---|---:|---|
-| WebSocket 与业务 TCP 连接槽 | 默认 4096 个（`server.connections.max`） | WS 升级回 503，TCP 直接关闭连接；`crates/kxed/src/runtime/admission.rs` |
+| WebSocket 与业务 TCP 连接槽 | 默认 4096 个（`server.connections.max`） | WS 升级回 503，TCP 直接关闭连接；`crates/kxed/src/server/admission.rs` |
 | SSE 与流式 gRPC 长响应 | 共用 `server.connections.max` 与 `max_per_source` | 单客户端超额时 SSE 回 429 `source_busy`，流式 gRPC 回 `RESOURCE_EXHAUSTED`；`crates/kxed/src/protocol/http/long_response.rs` |
-| HTTP 底层连接与探针槽 | 业务与独立 WS 各 `2 × max_in_flight`（默认 8192）；运维端口 128 | 业务端口兼供探针时额外预留 16 槽；运维端口并发上限 64（48 给抓取/状态查询，16 给探针）；HTTP/1 请求头超 16KiB 回 431；`crates/kxed/src/runtime/http_connections.rs` |
+| HTTP 底层连接与探针槽 | 业务与独立 WS 各 `2 × max_in_flight`（默认 8192）；运维端口 128 | 业务端口兼供探针时额外预留 16 槽；运维端口并发上限 64（48 给抓取/状态查询，16 给探针）；HTTP/1 请求头超 16KiB 回 431；`crates/kxed/src/server/http_connections.rs` |
 | `/stat` 与 `stat --cluster` | 共用 48 槽抓取通道，单节点响应 1MiB | 集群状态汇总并发为 1、单节点超时 2s、成员快照缓存 1s，集群总响应上限 `MAX_NODES × 1MiB`；`crates/kxed/src/app/cli/stat/cluster.rs`、`crates/kxed/src/assembly/node_stat.rs` |
 | HTTP 在途请求体内存总预算 | 默认 `max(64MiB, max_body_bytes, server.http.grpc.max_message_bytes)` | `server.http.max_in_flight_body_bytes` 按 1KiB 计费直至 handler 结束，耗尽回 503（流式 gRPC 不计入）；`crates/kxed/src/protocol/http/body_budget.rs` |
 | `ctx.after_response` 回调 | 单次请求最多 16 个 | 注册第 17 个回 500 `http_after_response_exceeded`；按序串行执行并受停机排空窗口约束；`crates/core/src/handler/context/after_response.rs` |
 | JSON 列表分页参数 | `per_page` 与 `limit` 最大 100，游标最长 2048B | 越界回 400 `invalid_page`；`crates/core/src/handler/pagination/mod.rs` |
 | 单条 WS / 业务 TCP 出站队列 | 256 项，驻留内存 1MiB | 写满返回 `Busy`；`crates/runtime/src/presence/types.rs`、`crates/kxed/src/outbound/mod.rs` |
-| UDP 在线绑定与出站队列 | 绑定上限 4096（空闲默认 30s，最大 1h）；出站队列 256 项 | 直接回包与每个绑定各享 1MiB 内存预算；`crates/kxed/src/runtime/udp/bindings.rs`、`crates/kxed/src/outbound/datagram.rs` |
+| UDP 在线绑定与出站队列 | 绑定上限 4096（空闲默认 30s，最大 1h）；出站队列 256 项 | 直接回包与每个绑定各享 1MiB 内存预算；`crates/kxed/src/server/udp/bindings.rs`、`crates/kxed/src/outbound/datagram.rs` |
 | 全进程长连接出站总内存 | 64MiB | WS、业务 TCP 与 UDP 共享进程级出站字节配额；`crates/kxed/src/outbound/mod.rs` |
 
 ### 1.3 对象存储与出站 HTTP
@@ -98,7 +98,6 @@
 | 内置账户登录防爆破限流 | 占用 `RateLimiter` 的 5 种配额（每种最多 65536 键） | 每次登录按结果扣减对应配额，键表满回 503；`crates/plugins/src/auth/accounts/limits.rs` |
 | Session 存储容量与过期回收 | 单条会话上限 1MiB；内存模式已登录池与匿名池各最多 100 万条，总内存上限 256MiB | Redis 靠 `EXAT` 自动过期；SQL 每次新建会话顺带清理最多 64 条过期行（清理失败仅记 `kxed_session_sweep_failure_total`）；`crates/plugins/src/session` |
 | Argon2id 密码哈希并发名额 | Auth 插件最多 32 并发（峰值约 512MiB）；Fly 默认按 CPU 核数（`1..=8`，默认上限约 152MiB） | 并发占满时不排队，立即返回暂不可用错误防内存耗尽；`crates/plugins/src/auth/config.rs`、`crates/livecell/src/fly/seaorm/account/password.rs` |
-| URL 路径授权策略表（Authz） | 全系统策略与角色分组各最多 8192 条，路径规则最多 128 条 | 启动期一次性编译为只读内存索引；名称上限 256B、路径上限 512B、动作上限 32B；`crates/plugins/src/authz/config.rs` |
 | Cache 内存后端与本地互斥锁 | 内存缓存上限 `1GiB` 且 `1048576` 条；本地锁最多 65536 把 | 本地锁表满回 503 `cache_unavailable`，按最小堆自动淘汰过期锁；`crates/plugins/src/cache/config.rs`、`crates/plugins/src/cache/lock/local.rs` |
 | 数据库与 Redis 连接池 | 连接串最长 8192B；单个连接池最大 256 连接；Redis 命令缓冲上限 1048576 | `./app db seed` 在命令进程单事务内执行，框架不限播种行数；`crates/plugins/src/redis/config.rs`、`crates/plugins/src/seaorm` |
 

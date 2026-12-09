@@ -4,10 +4,6 @@
 #[cfg_attr(docsrs, doc(cfg(feature = "auth")))]
 pub mod auth;
 
-#[cfg(feature = "authz")]
-#[cfg_attr(docsrs, doc(cfg(feature = "authz")))]
-pub mod authz;
-
 #[cfg(feature = "batch-ingest")]
 #[cfg_attr(docsrs, doc(cfg(feature = "batch-ingest")))]
 pub mod batch_ingest;
@@ -16,29 +12,20 @@ pub mod batch_ingest;
 #[cfg_attr(docsrs, doc(cfg(feature = "cache")))]
 pub mod cache;
 
+#[cfg(any(feature = "client-meta-ip", feature = "client-meta-device"))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(feature = "client-meta-ip", feature = "client-meta-device")))
+)]
+pub mod client_meta;
+
 #[cfg(feature = "consensus")]
 #[cfg_attr(docsrs, doc(cfg(feature = "consensus")))]
 pub mod consensus;
 
-#[cfg(feature = "device")]
-#[cfg_attr(docsrs, doc(cfg(feature = "device")))]
-pub mod device;
-
-#[cfg(feature = "device-lease")]
-#[cfg_attr(docsrs, doc(cfg(feature = "device-lease")))]
-pub mod device_lease;
-
 #[cfg(feature = "domain-events")]
 #[cfg_attr(docsrs, doc(cfg(feature = "domain-events")))]
 pub mod domain_events;
-
-#[cfg(feature = "draw")]
-#[cfg_attr(docsrs, doc(cfg(feature = "draw")))]
-pub mod draw;
-
-#[cfg(feature = "features")]
-#[cfg_attr(docsrs, doc(cfg(feature = "features")))]
-pub mod features;
 
 #[cfg(feature = "http-client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
@@ -51,10 +38,6 @@ pub mod i18n;
 #[cfg(feature = "inspect")]
 #[cfg_attr(docsrs, doc(cfg(feature = "inspect")))]
 pub mod inspect;
-
-#[cfg(feature = "ip")]
-#[cfg_attr(docsrs, doc(cfg(feature = "ip")))]
-pub mod ip;
 
 #[cfg(feature = "ledger")]
 #[cfg_attr(docsrs, doc(cfg(feature = "ledger")))]
@@ -88,9 +71,9 @@ pub mod object_store;
 #[cfg_attr(docsrs, doc(cfg(feature = "openapi")))]
 pub mod openapi;
 
-#[cfg(feature = "otp")]
-#[cfg_attr(docsrs, doc(cfg(feature = "otp")))]
-pub mod otp;
+#[cfg(feature = "outbox")]
+#[cfg_attr(docsrs, doc(cfg(feature = "outbox")))]
+pub mod outbox;
 
 #[cfg(feature = "redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
@@ -100,24 +83,28 @@ pub mod redis;
 #[cfg_attr(docsrs, doc(cfg(feature = "rollups")))]
 pub mod rollups;
 
-#[cfg(feature = "rpc-grpc")]
-#[cfg_attr(docsrs, doc(cfg(feature = "rpc-grpc")))]
-pub mod rpc_grpc;
-#[cfg(feature = "rpc-java")]
-#[cfg_attr(docsrs, doc(cfg(feature = "rpc-java")))]
-pub mod rpc_java;
-#[cfg(feature = "rpc-jsonrpc")]
-#[cfg_attr(docsrs, doc(cfg(feature = "rpc-jsonrpc")))]
-pub mod rpc_jsonrpc;
-#[cfg(feature = "rpc-mcp")]
-#[cfg_attr(docsrs, doc(cfg(feature = "rpc-mcp")))]
-pub mod rpc_mcp;
-#[cfg(feature = "rpc-php")]
-#[cfg_attr(docsrs, doc(cfg(feature = "rpc-php")))]
-pub mod rpc_php;
-#[cfg(feature = "rpc-ts")]
-#[cfg_attr(docsrs, doc(cfg(feature = "rpc-ts")))]
-pub mod rpc_ts;
+#[cfg(any(
+    feature = "rpc-grpc",
+    feature = "rpc-java",
+    feature = "rpc-jsonrpc",
+    feature = "rpc-mcp",
+    feature = "rpc-php",
+    feature = "rpc-ts",
+    feature = "vite",
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(
+        feature = "rpc-grpc",
+        feature = "rpc-java",
+        feature = "rpc-jsonrpc",
+        feature = "rpc-mcp",
+        feature = "rpc-php",
+        feature = "rpc-ts",
+        feature = "vite",
+    )))
+)]
+pub mod rpc;
 
 #[cfg(feature = "search")]
 #[cfg_attr(docsrs, doc(cfg(feature = "search")))]
@@ -147,9 +134,9 @@ pub mod state_machine;
 #[cfg_attr(docsrs, doc(cfg(feature = "templates")))]
 pub mod templates;
 
-#[cfg(feature = "vite")]
-#[cfg_attr(docsrs, doc(cfg(feature = "vite")))]
-pub mod vite;
+#[cfg(feature = "webhook")]
+#[cfg_attr(docsrs, doc(cfg(feature = "webhook")))]
+pub mod webhook;
 
 #[cfg(any(
     feature = "seaorm-postgres",

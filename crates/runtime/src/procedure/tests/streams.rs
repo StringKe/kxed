@@ -6,9 +6,9 @@ use crate::procedure::{
     STREAM_BUFFER,
 };
 use futures_util::stream::{BoxStream, StreamExt};
-use kxed_core::access::{
-    AccessError, Decision, Grants, GuardAccess, GuardAccessRegistry, Policy, PolicyRegistry,
-    SharedGuardAccess,
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
 };
 use kxed_core::plugin::AppState;
 use kxed_core::stream_guard::REVALIDATE_INTERVAL;
@@ -48,26 +48,40 @@ impl ProcedureBind for Found<Doc> {
     }
 }
 
-struct DocPolicy;
+struct StreamAuthorizer;
 
-impl Policy<u64> for DocPolicy {
-    async fn check(&self, _: &Identity, _: &Grants, _: &str, _: &u64) -> Decision {
-        Decision::Allow
+impl Authorizer for StreamAuthorizer {
+    fn inspect<'a>(
+        &'a self,
+        req: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        Box::pin(async move {
+            *GRANT_READS
+                .lock()
+                .unwrap()
+                .entry(req.principal.id().to_owned())
+                .or_default() += 1;
+            if req.action == "doc.read" {
+                let revoked = REVOKED.lock().unwrap().contains(req.principal.id());
+                return if revoked {
+                    Ok(AuthzDecision::deny(
+                        Vec::new(),
+                        DenyReason::NoMatchingPermit,
+                        1,
+                    ))
+                } else {
+                    Ok(AuthzDecision::allow(vec!["doc-read".to_owned()], 1))
+                };
+            }
+            Ok(AuthzDecision::allow(vec!["doc-view".to_owned()], 1))
+        })
     }
-}
 
-struct Readers;
-
-impl GuardAccess for Readers {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        *GRANT_READS
-            .lock()
-            .unwrap()
-            .entry(identity.subject().to_owned())
-            .or_default() += 1;
-        let revoked = REVOKED.lock().unwrap().contains(identity.subject());
-        let permissions: &[&str] = if revoked { &[] } else { &["doc.read"] };
-        Ok(Grants::permissions_only(permissions.iter().copied()).unwrap())
+    fn plan_filter<'a>(
+        &'a self,
+        _req: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -92,16 +106,8 @@ async fn doc_import(_ctx: &AppCtx) -> Result<Streamed<u32>, AppErr> {
 
 fn ctx(subject: &'static str) -> AppCtx {
     let state = AppState::default();
-    let mut policies = PolicyRegistry::new();
-    assert!(policies.register(DocPolicy));
-    state.insert("test", policies).unwrap();
-    let mut access = GuardAccessRegistry::new();
-    assert!(access.register(
-        guard(),
-        SharedGuardAccess::new(Readers),
-        kxed_core::testing::UNTESTED_DEADLINE
-    ));
-    state.insert("test", access).unwrap();
+    let authorizer: Arc<dyn Authorizer> = Arc::new(StreamAuthorizer);
+    state.insert("test", authorizer).unwrap();
     let request = RequestContext::new("request", state);
     let identity = Identity::new(guard(), subject, "session").unwrap();
     request.set_identity(Arc::new(identity)).unwrap();

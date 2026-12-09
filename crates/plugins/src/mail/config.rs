@@ -35,11 +35,11 @@ pub enum MailTlsMode {
     None,
 }
 
-/// `[mail]` 强类型配置段，声明 SMTP 主机、凭据、默认发件人、TLS 护栏、连接池与体积上限。
+/// `[mail.smtp]` 强类型配置段，声明 SMTP 主机、凭据、默认发件人、TLS 护栏、连接池与体积上限。
 #[non_exhaustive]
 #[derive(Clone, Debug, Deserialize, ConfigSection)]
 #[serde(deny_unknown_fields)]
-#[config(namespace = "mail", owners = [MailPlugin], check = check_config)]
+#[config(namespace = "mail.smtp", owners = [MailPlugin], check = check_config)]
 pub struct MailConfig {
     /// SMTP 服务器主机名或 IP 地址。
     #[config(default = "127.0.0.1")]
@@ -155,7 +155,7 @@ impl MailConfig {
             }
             (Some(address), None) => Ok(Some(crate::mail::MailAddress::new(address)?)),
             (None, Some(_)) => Err(crate::mail::MailError::invalid_request(
-                "mail.from_name requires mail.from_address",
+                "mail.smtp.from_name requires mail.smtp.from_address",
             )),
             (None, None) => Ok(None),
         }
@@ -222,7 +222,7 @@ pub(crate) fn check_tls_guard_for(
 ) -> Result<(), String> {
     if tls_mode == MailTlsMode::None && !is_loopback_host(host) && !allow_insecure_plaintext {
         return Err(
-            "tls_mode = \"none\" is only allowed for loopback hosts; use \"starttls\" or \"implicit\", or explicitly set mail.allow_insecure_plaintext = true"
+            "tls_mode = \"none\" is only allowed for loopback hosts; use \"starttls\" or \"implicit\", or explicitly set mail.smtp.allow_insecure_plaintext = true"
                 .to_owned(),
         );
     }

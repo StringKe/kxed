@@ -1,5 +1,4 @@
 mod attrs;
-mod doc;
 mod range;
 mod rules;
 #[cfg(test)]
@@ -60,7 +59,8 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
     rules::check_args(&args, settings.destructive)?;
 
     let ident = &input.ident;
-    let (doc_about, doc_long_about) = doc::split_doc(&doc::doc_lines(&input.attrs));
+    let (doc_about, doc_long_about) =
+        crate::support::doc::split_doc(&crate::support::doc::doc_lines(&input.attrs));
     let about = settings.about.map_or(doc_about, |about| about.value());
     let long_about = settings
         .long_about

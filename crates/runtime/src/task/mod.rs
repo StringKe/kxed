@@ -43,11 +43,14 @@ mod trigger;
 pub use commands::{command_service, maintenance_service};
 pub use context::{CancellationToken, MapCtx, ReduceCtx, TaskCtx, TaskOrigin};
 pub use contract::{ChildOutcomeOf, MapReduceTask, MapTask, NormalTask, TaskFuture, TaskSpec};
+#[cfg(feature = "fabric")]
+pub use cron::FabricCronPlacement;
 pub use cron::{
-    CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronOccurrence,
-    CronOccurrenceCursor, CronOccurrenceId, CronReadError, CronReconcileError, CronScheduleError,
-    CronScheduleId, CronScheduleInfo, CronSchedulePage, CronScheduleRow, CronTriggerError,
-    ParseCronOccurrenceIdError, ParseCronScheduleIdError, MAX_CRON_NAME_BYTES,
+    effective_cron_generation, record_build_generation, CronCancelOutcome, CronControlError,
+    CronDeclarations, CronEntryBuilder, CronHandle, CronLookupError, CronOccurrence,
+    CronOccurrenceCursor, CronOccurrenceId, CronReadError, CronReconcileError, CronRegistrar,
+    CronScheduleError, CronScheduleId, CronScheduleInfo, CronSchedulePage, CronScheduleRow,
+    CronTriggerError, ParseCronOccurrenceIdError, ParseCronScheduleIdError, MAX_CRON_NAME_BYTES,
     MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
 };
 pub use ctx::{AppCtxTasks, IntoCronScheduleId, IntoTaskId};

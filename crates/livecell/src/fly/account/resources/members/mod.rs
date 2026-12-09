@@ -1,13 +1,16 @@
-//! 本租户成员页：列表、按用户名加入已有账户、改角色与移出租户。租户只取自 `Viewer::tenant()`，记录 id、表单与动作参数都不参与租户判定，写入一律带这个租户；别的租户的成员在这里不存在。
+//! 本租户成员页：列表、按用户名加入已有账户、改角色与移出租户。
+//! 授权判定纯调用 `kxed_core::auth::Authorizer`（默认动作 `Account::Action::ManageMembers`），不再内置 `TenantRoles` / `ManagerGuard`。
 
 mod ops;
 mod presentation;
 
 use super::recent::Recent;
-use super::roles::{self, TenantRoles};
 use super::{admin_log, after, denied, id_cursor, input_failure, page, Accounts, Read};
-use crate::fly::account::{AccountError, AccountLifecycleSink, MemberRecord, SharedAccountService};
+use crate::fly::account::{
+    is_valid_account_name, AccountError, AccountLifecycleSink, MemberRecord, SharedAccountService,
+};
 use crate::fly::i18n::text;
+use crate::fly::resource::authz_error_to_resource_error;
 use crate::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
     ResourceErrorKind, ResourceOperation,
@@ -18,73 +21,66 @@ use crate::sdui::{
 };
 use presentation::{value, CHANGE_ROLE, REMOVE};
 use serde_json::Value;
-use std::marker::PhantomData;
+use std::sync::Arc;
 
 const SOURCE: &str = "members_page";
+pub const ACTION_MANAGE_MEMBERS: &str = "Account::Action::ManageMembers";
 
-/// `R` 是应用的租户角色，见 [`TenantRoles`]；`R` 里的管理员角色能打开这一页，角色不在 `R` 里的成员（未登记角色与运维角色）不归这一页管。
-/// service 与 guard 用 `FlyAccounts::members_resource` 给出的那一份。
-pub struct MembersResource<R> {
+/// 本租户成员管理资源（纯 `kxed_core::auth` 调用方）。
+#[derive(Clone)]
+pub struct MembersResource {
     accounts: Accounts,
+    action: Arc<str>,
     members: Recent<(String, i64), Option<MemberRecord>>,
     lifecycle: Option<AccountLifecycleSink>,
-    roles: PhantomData<fn() -> R>,
 }
 
-impl<R> Clone for MembersResource<R> {
-    fn clone(&self) -> Self {
-        Self {
-            accounts: self.accounts.clone(),
-            members: self.members.clone(),
-            lifecycle: self.lifecycle.clone(),
-            roles: PhantomData,
-        }
-    }
-}
-
-/// 本次操作的可信范围：调用者、模拟期间的真实操作者、他当前所在的租户与他的角色在 `R::ROLES` 里的位置。
+/// 本次操作的可信范围：调用者、模拟期间的真实操作者与当前所在租户。
 pub(super) struct Scope {
     pub(super) actor: i64,
     pub(super) impersonator: Option<i64>,
     pub(super) tenant: String,
-    pub(super) rank: usize,
 }
 
-impl<R: TenantRoles> MembersResource<R> {
-    /// `guard` 是这套账户所属的 guard，viewer 属于别的 guard 时这一页对他不存在。
+impl MembersResource {
     pub fn new(service: SharedAccountService, guard: impl AsRef<str>) -> Self {
         Self {
             accounts: Accounts::new(service, guard.as_ref()),
+            action: Arc::from(ACTION_MANAGE_MEMBERS),
             members: Recent::default(),
             lifecycle: None,
-            roles: PhantomData,
         }
     }
+
+    pub fn with_action(mut self, action: impl Into<Arc<str>>) -> Self {
+        self.action = action.into();
+        self
+    }
+
     pub fn with_lifecycle(mut self, sink: AccountLifecycleSink) -> Self {
         self.lifecycle = Some(sink);
         self
     }
 
-    async fn scope(&self, viewer: &Viewer, read: Read) -> Result<Option<Scope>, ResourceError> {
+    async fn scope(&self, viewer: &Viewer) -> Result<Option<Scope>, ResourceError> {
         let (Some(actor), Some(tenant)) = (self.accounts.actor(viewer), viewer.tenant()) else {
             return Ok(None);
         };
-        let role = self.accounts.find_role(actor, tenant, read).await?;
-        Ok(role
-            .filter(|role| roles::is_manager::<R>(role))
-            .map(|role| Scope {
-                actor,
-                impersonator: admin_log::impersonator_of(viewer),
-                tenant: tenant.to_owned(),
-                rank: roles::rank::<R>(&role),
-            }))
+        let allowed = viewer
+            .can_action(self.action.as_ref())
+            .await
+            .map_err(authz_error_to_resource_error)?;
+        Ok(allowed.then(|| Scope {
+            actor,
+            impersonator: admin_log::impersonator_of(viewer),
+            tenant: tenant.to_owned(),
+        }))
     }
 
-    async fn require(&self, viewer: &Viewer, read: Read) -> Result<Scope, ResourceError> {
-        self.scope(viewer, read).await?.ok_or_else(denied)
+    async fn require(&self, viewer: &Viewer) -> Result<Scope, ResourceError> {
+        self.scope(viewer).await?.ok_or_else(denied)
     }
 
-    /// 不是这个租户的成员与账户不存在一样是找不到，不透露它在别的租户里。
     async fn member(
         &self,
         scope: &Scope,
@@ -116,29 +112,25 @@ impl<R: TenantRoles> MembersResource<R> {
         Ok(account.map(|account| MemberRecord { account, role }))
     }
 
-    /// 调用者自己的成员关系不在这里改；角色高于调用者或不在 `R` 里的成员也不归他管，与事务里的 `ManagerGuard::check` 同一个结论。
+    /// 调用者自己的成员关系不在这里改，其余交由 `Authorizer` 放行。
     async fn manages(&self, scope: &Scope, id: i64, read: Read) -> Result<bool, ResourceError> {
         if id == scope.actor {
             return Ok(false);
         }
-        let member = self.member(scope, id, read).await?;
-        let rank = roles::rank::<R>(&member.role);
-        Ok(rank != usize::MAX && rank >= scope.rank)
+        let _ = self.member(scope, id, read).await?;
+        Ok(true)
     }
 
-    /// 新角色要在 `R::ROLES` 里，且不高于调用者自己的角色；不合时错误落在角色字段上。
-    fn grantable(scope: &Scope, data: &Value) -> Result<String, ResourceError> {
+    fn parse_role(data: &Value) -> Result<String, ResourceError> {
         let role = cell_text(data.get("role")).trim().to_owned();
-        let key = match roles::rank::<R>(&role) {
-            usize::MAX => "fly-members-role-unknown",
-            rank if rank < scope.rank => "fly-members-role-above-yours",
-            _ => return Ok(role),
-        };
-        Err(ResourceError::builtin(ResourceErrorKind::Invalid, key).on_field("role"))
+        if !is_valid_account_name(&role) {
+            return Err(input_failure(AccountError::InvalidName, "role"));
+        }
+        Ok(role)
     }
 }
 
-impl<R: TenantRoles> ResourceContract for MembersResource<R> {
+impl ResourceContract for MembersResource {
     type Record = Value;
     type Id = i64;
 
@@ -167,7 +159,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
     }
 
     fn table(state: &TableState) -> Table {
-        presentation::table::<R>(state)
+        presentation::table(state)
     }
 
     fn table_defaults() -> TableQuery {
@@ -175,11 +167,11 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
     }
 
     fn form() -> Schema {
-        presentation::form::<R>()
+        presentation::form()
     }
 
     fn infolist(record: &Value) -> Infolist {
-        presentation::infolist::<R>(record)
+        presentation::infolist(record)
     }
 
     fn record_value(record: &Value) -> Value {
@@ -191,7 +183,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         viewer: &Viewer,
         id: Option<&i64>,
     ) -> Result<ResourceAccess, ResourceError> {
-        let Some(scope) = self.scope(viewer, Read::Recent).await? else {
+        let Some(scope) = self.scope(viewer).await? else {
             return Ok(ResourceAccess::none());
         };
         let none = ResourceAccess::none();
@@ -206,9 +198,8 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         }
     }
 
-    /// 列出的行记进近期读数，同一次 mount 里逐行的 `access` 与 `authorize_action` 不再查库。
     async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
-        let scope = self.require(viewer, Read::Recent).await?;
+        let scope = self.require(viewer).await?;
         let limit = u64::from(query.per_page()) + 1;
         let rows = self
             .accounts
@@ -228,15 +219,14 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
     }
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
-        let scope = self.require(viewer, Read::Recent).await?;
+        let scope = self.require(viewer).await?;
         let member = self.member(&scope, *id, Read::Recent).await?;
         Ok(value(&member, scope.actor))
     }
 
-    /// 已是成员时不改它的角色，提示改用「修改角色」；同时提交的两次加入只有一次成功，另一次同样是已是成员。
     async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {
-        let scope = self.require(viewer, Read::Fresh).await?;
-        let role = Self::grantable(&scope, data)?;
+        let scope = self.require(viewer).await?;
+        let role = Self::parse_role(data)?;
         let admin = self.accounts.admin()?;
         let username = cell_text(data.get("username"));
         let Some(user) = admin.find_user_id(username.trim()).await? else {
@@ -265,9 +255,8 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         Err(taken.on_field("username"))
     }
 
-    /// 改角色与移出是单独的动作，没有编辑表单与删除。
     fn actions() -> Vec<ResourceAction> {
-        presentation::actions::<R>()
+        presentation::actions()
     }
 
     async fn authorize_action(
@@ -276,13 +265,12 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         _action: &str,
         id: Option<&i64>,
     ) -> Result<bool, ResourceError> {
-        let (Some(scope), Some(id)) = (self.scope(viewer, Read::Recent).await?, id) else {
+        let (Some(scope), Some(id)) = (self.scope(viewer).await?, id) else {
             return Ok(false);
         };
         self.manages(&scope, *id, Read::Recent).await
     }
 
-    /// 写入前重读调用者与目标行，带着 viewer 的租户执行；确认之后成员关系已被别人移除时是找不到，不是成功。
     async fn run_action(
         &self,
         viewer: &Viewer,
@@ -290,7 +278,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         target: &ActionTarget<i64>,
         data: &Value,
     ) -> Result<(), ResourceError> {
-        let scope = self.require(viewer, Read::Fresh).await?;
+        let scope = self.require(viewer).await?;
         let ActionTarget::Record(id) = target else {
             return Err(denied());
         };
@@ -299,7 +287,7 @@ impl<R: TenantRoles> ResourceContract for MembersResource<R> {
         }
         match action {
             CHANGE_ROLE => {
-                let role = Self::grantable(&scope, data)?;
+                let role = Self::parse_role(data)?;
                 self.change(&scope, *id, Some(&role)).await
             }
             REMOVE => self.change(&scope, *id, None).await,

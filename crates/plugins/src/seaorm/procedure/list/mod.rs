@@ -1,14 +1,12 @@
-mod keyset;
-
 use crate::seaorm::found::RouteBinding;
-use kxed_core::{AppCtx, AppErr, Collection, FieldViolation, StatusCode};
+use crate::seaorm::paginate::keyset;
+use kxed_core::{AppCtx, AppErr, Collection, Cursor, FieldViolation, StatusCode};
 use kxed_runtime::procedure::{
     admit_many, Caller, FilterValue, ListInput, SortDirection, MAX_PER_PAGE,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, LikeExpr};
 use sea_orm::{
-    ColumnTrait, Condition, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder,
-    QuerySelect, Select,
+    ColumnTrait, Condition, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, Select,
 };
 use std::str::FromStr;
 
@@ -75,7 +73,7 @@ impl ListSpec {
         }
     }
 
-    /// 开启 `after` 游标翻页：按这些列升序，最后一列必须唯一（通常是主键），列只支持整数、浮点、布尔与文本。
+    /// 开启 `after` 游标翻页：按这些列升序，最后一列必须唯一（通常是主键），复用 `seaorm::paginate::keyset`（支持整数、浮点、布尔、文本、UUID 与时间列）。
     /// `after` 是空串取第一页；游标模式不接受 `sort` 与 `group`，响应是 `PageMeta::Cursor`。
     pub const fn after(self, columns: &'static [&'static str]) -> Self {
         Self {
@@ -141,10 +139,28 @@ impl AppCtxList for AppCtx {
         let db = E::binding_connection(self)?;
         if let Some(after) = input.after.as_deref() {
             let query = scoped::<E>(self, input, spec)?;
-            let after = keyset::parse(after, spec.cursor)?;
-            let query = keyset::apply::<E>(query, spec.cursor, after)?;
-            let mut rows = query.limit(u64::from(per_page) + 1).all(&*db).await?;
-            let next = keyset::next_of::<E>(&mut rows, per_page, spec.cursor)?;
+            let columns: Vec<E::Column> = spec
+                .cursor
+                .iter()
+                .map(|column| allowed::<E>(spec.cursor, column, "after"))
+                .collect::<Result<_, _>>()?;
+            let boundary = if after.is_empty() {
+                None
+            } else {
+                let cursor = Cursor::parse(after)?;
+                Some(keyset::boundary_or::<E>(&cursor, &columns, || {
+                    rejected("after", "cursor does not match the list columns")
+                })?)
+            };
+            let (rows, next) = keyset::fetch_page::<E, _>(
+                query,
+                &*db,
+                &columns,
+                boundary,
+                u64::from(per_page),
+                false,
+            )
+            .await?;
             return Ok(Collection::from_cursor(rows, next, per_page));
         }
         let query = scoped::<E>(self, input, spec)?;

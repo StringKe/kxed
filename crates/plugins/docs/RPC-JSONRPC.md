@@ -18,7 +18,7 @@ kxed = { version = "0.0.19-alpha", features = ["rpc-jsonrpc", "http-client"] }
 <!-- 不编译：应用侧经 kxed 主包接入示例 -->
 ```rust,ignore
 use kxed::plugins::http_client::HttpClientPlugin;
-use kxed::plugins::rpc_jsonrpc::{JsonRpcClient, JsonRpcPlugin};
+use kxed::plugins::rpc::jsonrpc::{JsonRpcClient, JsonRpcPlugin};
 use kxed::prelude::*;
 
 #[derive(Debug, Serialize, Deserialize, Validate, ToSchema)]
@@ -104,7 +104,7 @@ async fn main() -> kxed::Result<()> {
 
 <!-- 不编译：应用侧使用 JsonRpcClient 批量调用示例 -->
 ```rust,ignore
-use kxed::plugins::rpc_jsonrpc::{JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient};
+use kxed::plugins::rpc::jsonrpc::{JsonRpcBatchItem, JsonRpcBatchOutcome, JsonRpcClient};
 use kxed::prelude::*;
 use serde_json::json;
 use std::time::Duration;

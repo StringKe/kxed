@@ -1,7 +1,8 @@
+use crate::cache::claim::{now_ms, InFlightGuard};
 use crate::cache::{Cache, CacheError};
 use kxed_core::crypto::VerifiedWebhook;
 use std::future::Future;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 
 /// Webhook 处理中占坑标记的保护期，崩溃未完成时在此期限后允许重投再次处理。
 pub const WEBHOOK_PROCESSING_TTL: Duration = Duration::from_secs(60);
@@ -23,14 +24,10 @@ impl Cache {
         let Some(marker) = self.claim(key).await? else {
             return Ok(None);
         };
-        let mut claim = Claim {
-            cache: self,
-            key,
-            marker: Some(marker),
-        };
+        let mut guard = InFlightGuard::new(self.clone(), key.to_owned(), marker);
         match handle.await {
             Ok(value) => {
-                claim.marker = None;
+                guard.disarm();
                 let kept = self
                     .insert_with_ttl(key, PROCESSED, hook.replay_window())
                     .await;
@@ -44,9 +41,7 @@ impl Cache {
                 Ok(Some(value))
             }
             Err(error) => {
-                if let Some(marker) = claim.marker.take() {
-                    release(self, key, &marker).await;
-                }
+                guard.release_now().await;
                 Err(error)
             }
         }
@@ -76,51 +71,9 @@ impl Cache {
     }
 }
 
-fn now_ms() -> u128 {
-    kxed_core::clock::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_millis())
-}
-
 /// 超过 [`WEBHOOK_PROCESSING_TTL`] 的处理中标记原样返回，供比较后删除。
 fn abandoned(value: &[u8]) -> Option<&str> {
     let text = std::str::from_utf8(value).ok()?;
     let started = text.strip_prefix(PROCESSING)?.parse::<u128>().ok()?;
     (now_ms().saturating_sub(started) > WEBHOOK_PROCESSING_TTL.as_millis()).then_some(text)
-}
-
-/// 只撤销自己写的标记：处理超过 [`WEBHOOK_PROCESSING_TTL`] 后失败时，键可能已是后来者的标记或已处理记录。
-async fn release(cache: &Cache, key: &str, marker: &str) {
-    if let Err(error) = cache.remove_if_equal(key, marker).await {
-        tracing::warn!(
-            replay_key = key,
-            %error,
-            "webhook processing marker kept after failed processing; redeliveries count as replays until WEBHOOK_PROCESSING_TTL ends"
-        );
-    }
-}
-
-/// `handle` panic 或 future 被丢弃时 `once` 走不到撤销那一步，由 drop 补上。
-struct Claim<'a> {
-    cache: &'a Cache,
-    key: &'a str,
-    marker: Option<String>,
-}
-
-impl Drop for Claim<'_> {
-    fn drop(&mut self) {
-        let Some(marker) = self.marker.take() else {
-            return;
-        };
-        let (cache, key) = (self.cache.clone(), self.key.to_owned());
-        match tokio::runtime::Handle::try_current() {
-            Ok(runtime) => {
-                runtime.spawn(async move { release(&cache, &key, &marker).await });
-            }
-            Err(_) => tracing::warn!(
-                replay_key = self.key,
-                "webhook processing marker kept after unfinished processing: no tokio runtime to undo it; redeliveries count as replays until WEBHOOK_PROCESSING_TTL ends"
-            ),
-        }
-    }
 }

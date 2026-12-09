@@ -1,7 +1,7 @@
 //! `device-update` 后台热更新测试：使用 `HttpFake` 模拟正常热更新、ETag 304、SHA-256 校验与损坏规则回退保活。
 
 use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
-use kxed_plugins::device::{DeviceDetector, DeviceKind, DevicePlugin};
+use kxed_plugins::client_meta::{ClientMetaPlugin, DeviceDetector, DeviceKind};
 use kxed_plugins::http_client::{FakeResponse, HttpClientPlugin, HttpFake, Method};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -56,12 +56,12 @@ async fn valid_remote_snapshot_reloads_atomically_clears_cache_persists_and_hono
 
     let mut running = PluginHarness::new()
         .state(fake.clone())
-        .config_override("device.rules_path", &rules_path)
-        .config_override("device.update.url", MIRROR_URL)
-        .config_override("device.update.interval", "10ms")
-        .config_override("device.update.sha256", &expected_digest)
+        .config_override("client_meta.device.rules_path", &rules_path)
+        .config_override("client_meta.device.update.url", MIRROR_URL)
+        .config_override("client_meta.device.update.interval", "10ms")
+        .config_override("client_meta.device.update.sha256", &expected_digest)
         .plugin(HttpClientPlugin::new())
-        .plugin(DevicePlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();
@@ -168,14 +168,14 @@ async fn corrupted_remote_rules_or_digest_mismatch_keep_current_rules_alive() {
 
         let mut harness = PluginHarness::new()
             .state(fake)
-            .config_override("device.rules_path", &rules_path)
-            .config_override("device.update.url", MIRROR_URL)
-            .config_override("device.update.interval", "10ms")
-            .config_override("device.update.max_rules_bytes", "1024")
+            .config_override("client_meta.device.rules_path", &rules_path)
+            .config_override("client_meta.device.update.url", MIRROR_URL)
+            .config_override("client_meta.device.update.interval", "10ms")
+            .config_override("client_meta.device.update.max_rules_bytes", "1024")
             .plugin(HttpClientPlugin::new())
-            .plugin(DevicePlugin::new());
+            .plugin(ClientMetaPlugin::new());
         if let Some(digest) = digest_override {
-            harness = harness.config_override("device.update.sha256", digest);
+            harness = harness.config_override("client_meta.device.update.sha256", digest);
         }
 
         let mut running = harness.boot().await.unwrap();
@@ -223,10 +223,10 @@ async fn memory_only_update_reloads_without_local_rules_path() {
 
     let mut running = PluginHarness::new()
         .state(fake)
-        .config_override("device.update.url", MIRROR_URL)
-        .config_override("device.update.interval", "10ms")
+        .config_override("client_meta.device.update.url", MIRROR_URL)
+        .config_override("client_meta.device.update.interval", "10ms")
         .plugin(HttpClientPlugin::new())
-        .plugin(DevicePlugin::new())
+        .plugin(ClientMetaPlugin::new())
         .boot()
         .await
         .unwrap();

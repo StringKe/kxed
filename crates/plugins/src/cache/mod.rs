@@ -1,6 +1,8 @@
 //! 统一缓存与互斥锁插件：支持进程内有界 Moka 后端、基于 SeaORM 的 SQL 后端与基于 Redis/Valkey 连接池的跨进程共享后端。
 
+mod claim;
 mod config;
+mod cooldown;
 mod ctx;
 mod error;
 mod handle;
@@ -22,6 +24,7 @@ mod topology;
 use std::sync::Arc;
 
 pub use config::{CacheBackendKind, CacheConfig, CacheRedisConfig};
+pub use cooldown::CooldownDeduper;
 pub use ctx::AppCtxCache;
 pub use error::CacheError;
 pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL, WEBHOOK_PROCESSING_TTL};

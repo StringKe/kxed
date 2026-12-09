@@ -232,15 +232,7 @@ fn returns_unit(output: &syn::ReturnType, event: &str) -> syn::Result<bool> {
         syn::ReturnType::Default => Ok(true),
         syn::ReturnType::Type(_, output) => match &**output {
             Type::Tuple(tuple) if tuple.elems.is_empty() => Ok(true),
-            Type::Path(path)
-                if path
-                    .path
-                    .segments
-                    .last()
-                    .is_some_and(|segment| segment.ident == "Result") =>
-            {
-                Ok(false)
-            }
+            other if crate::support::ty::is_result(other) => Ok(false),
             other => Err(syn::Error::new_spanned(
                 other,
                 format!("#[on({event})] handler must return `()` or `Result<(), E>`"),

@@ -52,9 +52,6 @@ impl FlyAccounts {
                 if roles.is_empty() {
                     return Ok(false);
                 }
-                if roles.iter().any(|role| viewer.has_role(role)) {
-                    return Ok(true);
-                }
                 let role = self
                     .role_of_subject(viewer.subject(), viewer.tenant())
                     .await?;
@@ -89,25 +86,6 @@ impl FlyAccounts {
         };
         if self.is_protected_username(&account.username) {
             return Err(AccountError::ProtectedAccount);
-        }
-        if let Some(operators) = self.operators() {
-            let role = admin
-                .find_role_in_tenant(user_id, operators.tenant.as_str())
-                .await?;
-            let is_operator = role.is_some_and(|r| operators.roles.contains(&r));
-            if is_operator && !account.disabled {
-                let members = admin
-                    .list_members_in_tenant(operators.tenant.as_str(), None, 256)
-                    .await?;
-                let other_active = members.iter().any(|m| {
-                    m.account.id != user_id
-                        && !m.account.disabled
-                        && operators.roles.contains(&m.role)
-                });
-                if !other_active {
-                    return Err(AccountError::ProtectedAccount);
-                }
-            }
         }
         Ok(())
     }

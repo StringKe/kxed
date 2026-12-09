@@ -69,13 +69,13 @@ async fn spawn_mock_smtp_server(
 #[test]
 fn mail_config_supports_xoauth2_and_rejects_mismatched_credentials() {
     let repo = ConfigLoader::testing()
-        .with_override("mail.smtp_host", json!("smtp.example.com"))
+        .with_override("mail.smtp.smtp_host", json!("smtp.example.com"))
         .unwrap()
-        .with_override("mail.auth_mechanism", json!("xoauth2"))
+        .with_override("mail.smtp.auth_mechanism", json!("xoauth2"))
         .unwrap()
-        .with_override("mail.username", json!("bot@example.com"))
+        .with_override("mail.smtp.username", json!("bot@example.com"))
         .unwrap()
-        .with_override("mail.oauth2_access_token", json!("ya29.secret-token"))
+        .with_override("mail.smtp.oauth2_access_token", json!("ya29.secret-token"))
         .unwrap()
         .load()
         .unwrap();
@@ -90,11 +90,11 @@ fn mail_config_supports_xoauth2_and_rejects_mismatched_credentials() {
     assert!(matches!(cfg.mail_auth(), MailAuth::OAuth2 { .. }));
 
     let mixed = ConfigLoader::testing()
-        .with_override("mail.auth_mechanism", json!("xoauth2"))
+        .with_override("mail.smtp.auth_mechanism", json!("xoauth2"))
         .unwrap()
-        .with_override("mail.username", json!("bot@example.com"))
+        .with_override("mail.smtp.username", json!("bot@example.com"))
         .unwrap()
-        .with_override("mail.password", json!("legacy-pass"))
+        .with_override("mail.smtp.password", json!("legacy-pass"))
         .unwrap()
         .load()
         .unwrap()
@@ -104,7 +104,7 @@ fn mail_config_supports_xoauth2_and_rejects_mismatched_credentials() {
     assert!(!mixed.to_string().contains("legacy-pass"), "{mixed}");
 
     let stray_token = ConfigLoader::testing()
-        .with_override("mail.oauth2_access_token", json!("stray-tok"))
+        .with_override("mail.smtp.oauth2_access_token", json!("stray-tok"))
         .unwrap()
         .load()
         .unwrap()

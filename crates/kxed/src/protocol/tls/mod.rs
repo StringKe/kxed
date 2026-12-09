@@ -23,7 +23,7 @@ mod tests;
 mod tests_mtls;
 
 use crate::plugin::{PluginResult, PluginStopToken};
-use crate::runtime::TlsSettings;
+use crate::server::TlsSettings;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 

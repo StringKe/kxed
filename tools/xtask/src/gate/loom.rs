@@ -17,10 +17,11 @@ const DEADLINE: Duration = Duration::from_secs(900);
 
 /// 每个成员的 `loom_model` 用例数，增删模型时同步改这里：数字对不上说明某个模型没被选中、被整体注释掉或被改名。
 const BASELINE: &[(&str, usize)] = &[
-    ("kxed", 9),
+    ("kxed", 8),
     ("kxed-core", 6),
-    ("kxed-livecell", 5),
-    ("kxed-runtime", 24),
+    ("kxed-livecell", 4),
+    ("kxed-runtime", 23),
+    ("kxed-utils", 3),
 ];
 
 pub fn run() -> Result<()> {

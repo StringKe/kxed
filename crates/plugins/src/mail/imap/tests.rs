@@ -33,11 +33,11 @@ fn imap_config_defaults_and_credentials_validation() {
     assert!(cfg.mail_auth().is_none());
 
     let oauth_repo = ConfigLoader::testing()
-        .with_override("mail_imap.host", json!("imap.example.com"))
+        .with_override("mail.imap.host", json!("imap.example.com"))
         .unwrap()
-        .with_override("mail_imap.username", json!("ada@example.com"))
+        .with_override("mail.imap.username", json!("ada@example.com"))
         .unwrap()
-        .with_override("mail_imap.oauth2_token", json!("ya29.secret"))
+        .with_override("mail.imap.oauth2_token", json!("ya29.secret"))
         .unwrap()
         .load()
         .unwrap();
@@ -46,11 +46,11 @@ fn imap_config_defaults_and_credentials_validation() {
     assert!(!format!("{oauth_cfg:?}").contains("ya29.secret"));
 
     let both_err = ConfigLoader::testing()
-        .with_override("mail_imap.username", json!("ada@example.com"))
+        .with_override("mail.imap.username", json!("ada@example.com"))
         .unwrap()
-        .with_override("mail_imap.password", json!("p1"))
+        .with_override("mail.imap.password", json!("p1"))
         .unwrap()
-        .with_override("mail_imap.oauth2_token", json!("t1"))
+        .with_override("mail.imap.oauth2_token", json!("t1"))
         .unwrap()
         .load()
         .unwrap()

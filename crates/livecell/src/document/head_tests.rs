@@ -62,7 +62,7 @@ fn json_ld_escapes_all_dangerous_chars_and_round_trips_json_value() {
 
         let tag = HeadTag::json_ld(&value);
         let mut rendered = String::new();
-        tag.write(&mut rendered);
+        tag.write_html(&mut rendered);
 
         let prefix = "<script type=\"application/ld+json\">";
         let suffix = "</script>";
@@ -91,7 +91,7 @@ fn inline_script_and_style_never_leak_closing_raw_text_tags() {
         let raw = rng.adversarial_string(10);
 
         let mut js_out = String::new();
-        HeadTag::inline_script(raw.clone()).write(&mut js_out);
+        HeadTag::inline_script(raw.clone()).write_html(&mut js_out);
         let js_inner = &js_out["<script>".len()..js_out.len() - "</script>".len()];
         let js_lower = js_inner.to_ascii_lowercase();
         assert!(
@@ -104,7 +104,7 @@ fn inline_script_and_style_never_leak_closing_raw_text_tags() {
         );
 
         let mut css_out = String::new();
-        HeadTag::inline_style(raw).write(&mut css_out);
+        HeadTag::inline_style(raw).write_html(&mut css_out);
         let css_inner = &css_out["<style>".len()..css_out.len() - "</style>".len()];
         let css_lower = css_inner.to_ascii_lowercase();
         assert!(

@@ -22,12 +22,11 @@ mod tenants;
 #[cfg(test)]
 mod tests;
 
-use kxed::plugins::auth::AuthPrincipal;
 use kxed::plugins::inspect::InspectPlugin;
-use kxed::plugins::livecell::fly::account::{Operators, Tenancy};
+use kxed::plugins::livecell::fly::account::Tenancy;
 use kxed::plugins::livecell::fly::{Label, Panel};
 use kxed::plugins::livecell::sdui::Brand;
-use kxed::plugins::livecell::{FlyAccountPlugin, Layout, LivecellPlugin, Text};
+use kxed::plugins::livecell::{FlyAccountPlugin, Layout, LivecellPlugin};
 use kxed::plugins::notify::NotifyPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::security::SecurityPlugin;
@@ -48,18 +47,11 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .with_layout(Layout::new().with_head(brand::head_tags))
         .with_messages(&i18n::MESSAGES)?;
     let runtime = livecell.runtime();
-    // 租户 admin 管本租户成员；用户管理只给单独的运维租户 ops 里的 operator，停用与重置密码对账户的全部租户生效。
-    // 两项登记在 plugin 上：`fly member` 命令据此保住租户里的 admin，`config check` 不启动就能核对运维范围。
-    let operators = Operators::in_tenant(seed::OPERATIONS, [roles::OPERATOR])
-        .label(roles::OPERATOR, Text::msg("role-operator"));
-    // 「以此用户身份」的准入；用户管理页只在登记了 `Policy<AuthPrincipal>` 时给这个链接。
     let impersonation = impersonation::Impersonation::default();
     let staff = impersonation.clone();
     // 账户与订单都要连上库才能构造，回调在 start 时拿到账户句柄与 `SeaOrmPlugin` 的连接。
     let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?
         .with_tenancy(Tenancy::Multi)
-        .with_roles::<roles::Roles>()
-        .with_operators(operators)
         .with_registration()
         .with_account_brand(brand::account_brand("kxed"))
         .with_panels(move |ready| {
@@ -69,9 +61,9 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
             // 订单明细是订单下的 HasMany 关联页，挂进 Panel 后带后台外壳，面包屑链回所属订单。
             let lines = orders::lines::pages(&orders, &ready.connection())?;
             let overview = orders.clone();
-            let members = accounts.members_resource::<roles::Roles>()?;
-            let users = accounts.users_resource::<roles::Roles>()?;
-            let tenants = accounts.tenants_resource::<roles::Roles>()?;
+            let members = accounts.members_resource()?;
+            let users = accounts.users_resource()?;
+            let tenants = accounts.tenants_resource()?;
             // 通知中心读的是 `NotifyPlugin` 的站内信，facade 同时开了 `livecell-fly` 与 `notify` 才有。
             let notifications = ready
                 .notifications()
@@ -107,8 +99,6 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         });
     let app = App::new()
         .config(loader)
-        .policy::<AuthPrincipal>(impersonation)
-        .policy::<orders::entity::Model>(orders::OrderPolicy)
         .routes(|router| {
             brand::routes(router);
             router

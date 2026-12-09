@@ -156,49 +156,6 @@ async fn percent_encoded_paths_bind_the_guard_of_their_decoded_path() {
     fixture.running.shutdown().await.unwrap();
 }
 
-/// user guard 放行 subject 1 访问 `/admin/other`，admin guard 拒绝：按默认 guard 裁决会放错人。
-#[cfg(any(
-    feature = "livecell-authz",
-    all(feature = "livecell", feature = "authz")
-))]
-#[tokio::test]
-async fn navigation_is_authorized_by_the_policies_of_the_viewer_guard() {
-    let policy = |guard: Option<&str>, object: &str, object_match: &str, effect: &str| {
-        let mut policy = json!({"principal": {"kind": "identity", "name": "1"}, "domain": "*", "object": object, "object_match": object_match, "action": "GET", "effect": effect});
-        if let Some(guard) = guard {
-            policy["guard"] = json!(guard);
-        }
-        policy
-    };
-    let authorization = json!({
-        "public_paths": ["/_livecell", "/login"],
-        "policies": [
-            policy(Some("admin"), "/admin", "prefix", "allow"),
-            policy(Some("admin"), "/admin/other", "exact", "deny"),
-            policy(None, "/admin/other", "exact", "allow"),
-        ],
-    });
-    let harness = PluginHarness::new()
-        .config_override("authorization", authorization)
-        .plugin(crate::authz::AuthorizationPlugin::new());
-    let mut fixture = Fixture::boot(harness).await;
-    fixture.browser.login("user", "1").await;
-    fixture.browser.login("admin", "1").await;
-    let admin = fixture.browser.open("/admin").await;
-    let (status, body) = fixture
-        .browser
-        .command(&admin, Some("admin"), "navigate", "/admin/other", None)
-        .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    let (status, body) = fixture
-        .browser
-        .command(&admin, Some("admin"), "navigate", "/admin?tab=1", None)
-        .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_ne!(body["page"], json!(admin.page));
-    fixture.running.shutdown().await.unwrap();
-}
-
 /// admin 认证存储故障时 admin 身份缺席但被标为不可用：命令回可重试的 503 而不是 403，浏览器不整页重载，其他 guard 的页面照常执行。
 #[tokio::test]
 async fn commands_answer_503_while_the_page_guard_store_is_unavailable() {

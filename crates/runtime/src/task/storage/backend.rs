@@ -1,5 +1,5 @@
-use super::throttle::throttle;
 use super::TaskStoreError;
+use kxed_utils::log_gate::WarnWindow;
 use std::fmt::Display;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -8,6 +8,15 @@ use std::time::{Duration, Instant};
 const WARN_INTERVAL: Duration = Duration::from_secs(30);
 
 static EPOCH: OnceLock<Instant> = OnceLock::new();
+static THROTTLE: OnceLock<WarnWindow> = OnceLock::new();
+
+#[cfg(feature = "testing")]
+#[doc(hidden)]
+pub fn reset_warn_throttle() {
+    if let Some(throttle) = THROTTLE.get() {
+        throttle.reset();
+    }
+}
 
 /// 驱动错误在这里折叠为可重试的 `Unavailable`，认证、DNS、库不存在、只读副本或 OOM 只能从日志里的错误分类分辨。
 pub(super) fn unavailable(error: impl Display + 'static) -> TaskStoreError {
@@ -40,7 +49,10 @@ fn throttled(
 ) {
     let error = error.map(tracing::field::display);
     let now = millis(EPOCH.get_or_init(Instant::now).elapsed());
-    match throttle().record(now, millis(WARN_INTERVAL)) {
+    match THROTTLE
+        .get_or_init(WarnWindow::default)
+        .record(now, millis(WARN_INTERVAL))
+    {
         Some(suppressed) => {
             if write_unknown {
                 tracing::warn!(

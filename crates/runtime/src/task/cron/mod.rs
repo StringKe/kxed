@@ -2,14 +2,21 @@ use crate::task::{TaskFuture, TaskHandle, TaskId, TaskSpec};
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
 
+mod dsl;
 mod error;
 #[cfg(test)]
 mod golden;
 mod id;
+#[cfg(feature = "fabric")]
+mod placement;
 /// `runtime::cron` 与 `service` 共享的内部取消状态定义。
 pub(crate) mod protocol;
 pub(crate) mod schedule_id;
 
+pub use dsl::{
+    effective_cron_generation, record_build_generation, CronDeclarations, CronEntryBuilder,
+    CronRegistrar,
+};
 pub use error::{
     CronControlError, CronLookupError, CronReadError, CronReconcileError, CronScheduleError,
     CronTriggerError,
@@ -18,6 +25,8 @@ pub use id::{
     CronOccurrenceCursor, CronOccurrenceId, CronScheduleId, ParseCronOccurrenceIdError,
     ParseCronScheduleIdError,
 };
+#[cfg(feature = "fabric")]
+pub use placement::FabricCronPlacement;
 
 pub const MAX_CRON_OCCURRENCE_PAGE: usize = 32;
 pub const MAX_CRON_SCHEDULE_PAGE: usize = 256;

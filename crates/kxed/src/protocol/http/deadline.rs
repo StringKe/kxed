@@ -1,6 +1,6 @@
 use super::body_budget::BodyBudget;
 use super::handler_deadline::HandlerClock;
-use crate::runtime::{HttpTimeouts, HTTP_BODY_BUDGET_UNIT};
+use crate::server::{HttpTimeouts, HTTP_BODY_BUDGET_UNIT};
 use crate::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use axum::body::{Body, HttpBody};
 use bytes::Bytes;

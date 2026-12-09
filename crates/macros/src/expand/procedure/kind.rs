@@ -60,19 +60,5 @@ pub(super) fn fallback(function: &syn::ItemFn, error: syn::Error) -> TokenStream
 }
 
 pub(super) fn description(function: &syn::ItemFn) -> String {
-    function
-        .attrs
-        .iter()
-        .filter_map(|attr| match &attr.meta {
-            syn::Meta::NameValue(pair) if pair.path.is_ident("doc") => match &pair.value {
-                syn::Expr::Lit(syn::ExprLit {
-                    lit: syn::Lit::Str(text),
-                    ..
-                }) => Some(text.value().trim().to_owned()),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    crate::support::doc::doc_description(&function.attrs)
 }

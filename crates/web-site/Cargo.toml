@@ -1,0 +1,32 @@
+[package]
+name = "kxed-web-site"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Web site layer for kxed: HTML head/OpenGraph/JSON-LD, multi-site policies, asset manifest, PWA, SEO, sitemap, and ETag"
+documentation = "https://docs.rs/kxed-web-site"
+readme = "README.md"
+
+[dependencies]
+axum = { workspace = true, default-features = true }
+blake3 = { workspace = true, default-features = true }
+http-body = { workspace = true, default-features = true }
+kxed-core.workspace = true
+kxed-utils.workspace = true
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+tower-layer = "0.3"
+tower-service = "0.3"
+walkdir = { workspace = true, default-features = true }
+
+[dev-dependencies]
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

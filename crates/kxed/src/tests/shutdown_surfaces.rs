@@ -17,7 +17,7 @@ const HTTP_DRAIN: Duration = Duration::from_millis(100);
 const CONNECTION_DRAIN: Duration = Duration::from_secs(10);
 
 fn config(drains: &[(&str, &str)]) -> kxed_core::ConfigLoader {
-    let mut loader = crate::runtime::RuntimeConfig::ephemeral().expect("ephemeral config");
+    let mut loader = crate::server::RuntimeConfig::ephemeral().expect("ephemeral config");
     for (key, value) in drains {
         loader = loader.with_override(key, value).expect("override");
     }

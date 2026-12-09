@@ -2,7 +2,6 @@
 
 use super::gate::OperatorGate;
 use super::{QueueAdmin, QueueStatus};
-use crate::fly::account::{Operators, OperatorsError};
 use crate::fly::i18n::{builtin, msg, text};
 use crate::fly::{
     ActionScope, ActionTarget, ResourceAction, ResourceContract, ResourceError, ResourceErrorKind,
@@ -17,6 +16,8 @@ use serde_json::Value;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+pub const ACTION_MANAGE_QUEUES: &str = "Ops::Action::ManageQueues";
 
 const PAUSE: &str = "pause";
 const RESUME: &str = "resume";
@@ -44,22 +45,18 @@ impl Clone for QueuesResource {
 }
 
 impl QueuesResource {
-    /// `role_of` 给出 viewer 在当前租户里的角色，接 `FlyAccounts` 时写 `accounts.member_role_of(&viewer).await.map_err(into_resource_error)`。
-    /// `operators` 的 `roles` 为空或名字不合规则时返回 [`OperatorsError`]。
-    pub fn new<F, Fut>(
-        admin: Arc<dyn QueueAdmin>,
-        operators: Operators,
-        role_of: F,
-    ) -> Result<Self, OperatorsError>
-    where
-        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<Option<String>, ResourceError>> + Send + 'static,
-    {
-        Ok(Self {
+    /// 创建队列运维资源页，默认按 `Ops::Action::ManageQueues` 经 `kxed_core::auth::Authorizer` 判定。
+    pub fn new(admin: Arc<dyn QueueAdmin>) -> Self {
+        Self {
             admin,
-            gate: OperatorGate::new(operators, role_of)?,
+            gate: OperatorGate::new(ACTION_MANAGE_QUEUES),
             snapshot: Snapshot::default(),
-        })
+        }
+    }
+
+    pub fn with_action(mut self, action: impl Into<Arc<str>>) -> Self {
+        self.gate = OperatorGate::new(action);
+        self
     }
 
     async fn queues(&self) -> Result<Vec<QueueStatus>, ResourceError> {

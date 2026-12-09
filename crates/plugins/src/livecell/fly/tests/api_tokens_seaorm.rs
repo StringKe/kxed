@@ -2,7 +2,7 @@
 
 use super::seaorm::{database, plugin, PASSWORD, TOTP_KEY};
 use super::support::Browser;
-use crate::auth::{AuthPrincipal, AuthSessions};
+use crate::auth::AuthSessions;
 use crate::livecell::{FlyAccounts, LivecellPlugin};
 use crate::seaorm::sea_orm::{ConnectionTrait, DatabaseConnection, Statement};
 use axum::body::Body;
@@ -10,8 +10,11 @@ use axum::extract::Extension;
 use axum::http::{header, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
-use kxed_core::access::{Decision, Grants, Policy, PolicyRegistry};
-use kxed_core::{AppCtx, AppErr, Identity, RequestContext};
+use kxed_core::auth::{
+    Authorizer, AuthzDecision, AuthzError, AuthzRequest, BoxFuture, DenyReason, FilterPlan,
+    FilterRequest,
+};
+use kxed_core::{AppCtx, AppErr, RequestContext};
 use kxed_livecell::fly::account::{
     AbilityOption, ApiTokenError, ApiTokenService, IssueApiTokenRequest, NewAccount,
     ACTION_ASK_REVOKE, ACTION_CONFIRM_REVOKE, ACTION_ISSUE,
@@ -33,9 +36,27 @@ impl LiveComponent for Work {
 #[derive(Clone)]
 struct AllowOperator(Arc<Mutex<String>>);
 
-impl Policy<AuthPrincipal> for AllowOperator {
-    async fn check(&self, who: &Identity, _: &Grants, action: &str, _: &AuthPrincipal) -> Decision {
-        (action == "impersonate" && who.subject() == *self.0.lock().unwrap()).into()
+impl Authorizer for AllowOperator {
+    fn inspect<'a>(
+        &'a self,
+        request: &'a AuthzRequest,
+    ) -> BoxFuture<'a, Result<AuthzDecision, AuthzError>> {
+        let allowed = request.action == "Auth::Action::\"Impersonate\""
+            && request.principal.id() == *self.0.lock().unwrap();
+        Box::pin(async move {
+            Ok(if allowed {
+                AuthzDecision::allow(vec!["impersonate".to_owned()], 0)
+            } else {
+                AuthzDecision::deny(Vec::new(), DenyReason::NoMatchingPermit, 0)
+            })
+        })
+    }
+
+    fn plan_filter<'a>(
+        &'a self,
+        _request: &'a FilterRequest,
+    ) -> BoxFuture<'a, Result<FilterPlan, AuthzError>> {
+        Box::pin(async { Ok(FilterPlan::AllowAll) })
     }
 }
 
@@ -124,8 +145,7 @@ async fn audit_rows(db: &DatabaseConnection) -> Vec<(String, String, String, Str
 #[tokio::test]
 async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_panel_page() {
     let operator = Arc::new(Mutex::new(String::new()));
-    let mut policies = PolicyRegistry::new();
-    assert!(policies.register::<AuthPrincipal>(AllowOperator(operator.clone())));
+    let authorizer: Arc<dyn Authorizer> = Arc::new(AllowOperator(operator.clone()));
 
     let livecell = LivecellPlugin::new();
     let runtime = livecell.runtime();
@@ -146,7 +166,7 @@ async fn seaorm_pat_audit_log_cross_user_revoke_block_impersonation_block_and_pa
         .config_override("fly.accounts.totp_key", TOTP_KEY)
         .config_override("auth.default_policy", "required")
         .config_override("auth.stateful.token_lifetime", "365d")
-        .state(policies)
+        .state(authorizer)
         .plugin(livecell)
         .plugin(fly)
         .boot_http(Router::new().route("/api/check", get(api_check)), None)

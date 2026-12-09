@@ -143,3 +143,31 @@ fn a_top_level_layer_refuses_websocket_routes_and_an_empty_table() {
         grouped.startup_errors
     );
 }
+
+#[test]
+fn route_auth_decl_strict_validation_rejects_undeclared_and_empty_routes() {
+    let mut strict_router = Router::new();
+    strict_router
+        .require_route_auth_decls()
+        .get("/records", || async { "list" })
+        .action_id("Record::Action::List")
+        .get("/status", || async { "ok" })
+        .public("health_probe")
+        .delete("/records/{id}", || async { "deleted" });
+
+    let errors = strict_router
+        .validate_route_auth_decls()
+        .expect_err("undeclared DELETE route must fail strict validation");
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("/records/{id}"), "{errors:?}");
+    assert!(strict_router.into_axum().is_err());
+
+    let mut valid_router = Router::new();
+    valid_router
+        .require_route_auth_decls()
+        .get("/records", || async { "list" })
+        .action_id("Record::Action::List")
+        .route("/status", get(|| async { "ok" }).public("health_probe"));
+    assert!(valid_router.validate_route_auth_decls().is_ok());
+    assert!(valid_router.into_axum().is_ok());
+}

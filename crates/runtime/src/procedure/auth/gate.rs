@@ -1,10 +1,10 @@
 //! 流水线的 1 到 4 步：解析调用方身份、暴露检查、role 与 permission、入口层。
 
 use super::caller::{Origin, Source};
-use super::Caller;
+use super::{Caller, ProcedureAuthRegistry};
 use crate::procedure::{Access, Checks, LayerKey, ProcedureDescriptor, ProcedureLayers};
 use futures_util::future::BoxFuture;
-use kxed_core::access::{Grants, Initiator};
+use kxed_core::auth::{AuthzRequest, Initiator, RouteAuthDecl};
 use kxed_core::{AppCtx, AppErr, Identity, RequestContext, StatusCode, TaskIdentity, TenantId};
 use std::sync::Arc;
 
@@ -54,6 +54,18 @@ pub(crate) async fn admit_with(
         Source::Delegated { who } => scoped(ctx, Some(Arc::new(Identity::clone(who))), None, true)?,
     };
     if admitted.checks.policy {
+        if let Some(auth_registry) = ctx.state::<ProcedureAuthRegistry>() {
+            if let Some(RouteAuthDecl::Action(action_id)) = auth_registry.get(descriptor.name) {
+                let principal = admitted
+                    .scope
+                    .auth()
+                    .principal()
+                    .ok_or_else(AppErr::unauthorized)?;
+                let auth_ctx = admitted.scope.auth().auth_context();
+                let req = AuthzRequest::new(principal, action_id.clone()).with_context(auth_ctx);
+                admitted.scope.auth().authorize_request(&req).await?;
+            }
+        }
         if caller.is_external() && needs_transport_authz(caller.meta().transport) {
             if let Some(authorizer) = ctx.state::<Arc<dyn ProcedureAuthorizer>>() {
                 authorizer
@@ -154,23 +166,51 @@ pub(crate) fn scoped(
     })
 }
 
-/// 一次取全部授权再逐组判定，不逐项读多次来源；未授权的调用方拿不到字段错误，所以排在校验之前。
+/// 经统一 [`kxed_core::auth::Authorizer`] 逐组判定入口动作/角色约束；未授权的调用方拿不到字段错误，所以排在校验之前。
 pub(crate) async fn grant(admitted: &Admitted, access: &Access) -> Result<(), AppErr> {
     if !access.needs_grants() {
         return Ok(());
     }
-    let grants = admitted.scope.grants().await?;
-    let passes = |groups: &[&[&str]], has: fn(&Grants, &str) -> bool| {
-        groups
-            .iter()
-            .all(|group| group.iter().any(|name| has(&grants, name)))
-    };
-    if passes(access.roles, Grants::has_role) && passes(access.permissions, Grants::has_permission)
-    {
-        Ok(())
-    } else {
-        Err(AppErr::forbidden())
+    let principal = admitted
+        .scope
+        .auth()
+        .principal()
+        .ok_or_else(AppErr::unauthorized)?;
+    let auth_ctx = admitted.scope.auth().auth_context();
+
+    for group in access.roles {
+        let mut allowed = false;
+        for role in *group {
+            let req = AuthzRequest::new(principal.clone(), format!("role:{role}"))
+                .with_context(auth_ctx.clone());
+            let decision = admitted.scope.auth().inspect_request(&req).await?;
+            if decision.is_allowed() {
+                allowed = true;
+                break;
+            }
+        }
+        if !allowed {
+            return Err(AppErr::forbidden());
+        }
     }
+
+    for group in access.permissions {
+        let mut allowed = false;
+        for permission in *group {
+            let req = AuthzRequest::new(principal.clone(), (*permission).to_owned())
+                .with_context(auth_ctx.clone());
+            let decision = admitted.scope.auth().inspect_request(&req).await?;
+            if decision.is_allowed() {
+                allowed = true;
+                break;
+            }
+        }
+        if !allowed {
+            return Err(AppErr::forbidden());
+        }
+    }
+
+    Ok(())
 }
 
 fn recent_auth(

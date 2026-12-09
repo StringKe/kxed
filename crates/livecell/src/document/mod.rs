@@ -3,14 +3,13 @@ use crate::{elements::validate_name, Html, HtmlHtml};
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
-mod head;
 #[cfg(test)]
 mod head_tests;
 #[cfg(test)]
 mod tests;
 mod theme;
 
-pub use head::HeadTag;
+pub use kxed_utils::head::HeadTag;
 pub use theme::{THEME_ATTRIBUTE, THEME_STORAGE_KEY};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -75,7 +74,7 @@ impl Document {
         push_escaped_text(&mut output, &self.title);
         output.push_str("</title>");
         for tag in &self.head {
-            tag.write(&mut output);
+            tag.write_html(&mut output);
         }
         output.push_str("</head><body");
         write_attributes(&mut output, &self.body_attributes);

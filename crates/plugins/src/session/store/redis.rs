@@ -1,7 +1,9 @@
 use crate::redis::fred::prelude::{ClientLike, Expiration, KeysInterface, SetOptions};
 use crate::redis::fred::types::config::Options;
 use crate::redis::fred::types::scan::Scanner;
-use crate::redis::fred::types::{ClusterHash, CustomCommand};
+#[cfg(test)]
+use crate::redis::script::RELEASE_LOCK_LUA;
+use crate::redis::script::RELEASE_LOCK_SCRIPT;
 use crate::redis::RedisPool;
 use crate::session::{LoadedRecord, SessionBackend, SessionKey, StoredRecord};
 use futures_util::stream::{BoxStream, StreamExt};
@@ -10,7 +12,8 @@ use tower_sessions::session_store::{self, Error};
 
 const DEFAULT_NAMESPACE: &str = "kxed";
 const SCAN_PAGE: u32 = 1_000;
-pub(crate) const RELEASE: &str = r#"if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end return 0"#;
+#[cfg(test)]
+pub(crate) const RELEASE: &str = RELEASE_LOCK_LUA;
 /// `RELEASE` 脚本的预计算 SHA-1，由 Redis 集成测试核对。
 pub(crate) const RELEASE_SHA1: &str = "bb69021340f0876bd55888dfc77dd19b7caf5a78";
 
@@ -202,31 +205,11 @@ impl RedisSessionStore {
         owner: u128,
     ) -> session_store::Result<()> {
         let (key, owner) = (self.lease_key(session), owner_text(owner));
-        match self.release_script("EVALSHA", sha1, &key, &owner).await {
-            Err(error) if error.details().starts_with("NOSCRIPT") => {
-                self.release_script("EVAL", RELEASE, &key, &owner).await
-            }
-            sent => sent,
-        }
-        .map(|_| ())
-        .map_err(backend_error)
-    }
-
-    async fn release_script(
-        &self,
-        command: &'static str,
-        script: &str,
-        key: &str,
-        owner: &str,
-    ) -> Result<i64, crate::redis::fred::error::Error> {
-        let command = CustomCommand::new_static(command, ClusterHash::Offset(2), false);
-        let args = vec![
-            script.to_owned(),
-            "1".to_owned(),
-            key.to_owned(),
-            owner.to_owned(),
-        ];
-        self.pool.custom::<i64, _>(command, args).await
+        RELEASE_LOCK_SCRIPT
+            .eval_with_sha::<_, i64, _, _>(&self.pool, sha1, vec![key], vec![owner])
+            .await
+            .map(|_| ())
+            .map_err(backend_error)
     }
 }
 
