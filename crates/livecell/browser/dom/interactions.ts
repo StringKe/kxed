@@ -177,7 +177,7 @@ export class KxedInteractions {
   private send(trigger: HTMLElement, method: string, params: unknown[], metadata: Record<string, unknown>, op: OptimisticOp | null = null) {
     if (this.limitsLoad && !this.limitsTried) return this.afterLimits(trigger, method, params, metadata, op)
     this.loadLimits()
-    const scope = trigger.closest('form, [data-livecell-page]')
+    const scope = trigger.closest('form, [data-livecell-validate-scope], [data-livecell-page]')
     const values = this.deferred.collect(scope)
     for (const update of this.flushPendingTimers(true)) values.set(update.path, update.value)
     // 动作自带这次写入：再回传已乐观写好的控件值，服务端会在它上面把 toggle 切回去。
