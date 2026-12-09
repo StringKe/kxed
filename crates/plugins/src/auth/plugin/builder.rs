@@ -106,17 +106,31 @@ impl AuthPlugin {
         if self.sync_manifest.is_none() {
             self.sync_manifest = prev.sync_manifest.take();
         }
+        #[cfg(any(
+            feature = "auth-sql",
+            all(feature = "auth", feature = "seaorm"),
+            feature = "auth-oauth"
+        ))]
+        if self.table_prefix.is_none() {
+            self.table_prefix = prev.table_prefix.take();
+        }
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
         {
             self.audit_log = self.audit_log || prev.audit_log;
-            if self.table_prefix.is_none() {
-                self.table_prefix = prev.table_prefix.take();
-            }
             if self.auth_tables.is_none() {
                 self.auth_tables = prev.auth_tables.take();
             }
             if self.authz_tables.is_none() {
                 self.authz_tables = prev.authz_tables.take();
+            }
+        }
+        #[cfg(feature = "auth-oauth")]
+        {
+            if self.oauth_store.is_none() {
+                self.oauth_store = prev.oauth_store.take();
+            }
+            if self.oauth_tables.is_none() {
+                self.oauth_tables = prev.oauth_tables.take();
             }
         }
     }
@@ -162,11 +176,19 @@ impl AuthPlugin {
         self
     }
 
-    /// 为 SQL 有状态认证表（`AuthTables`）与 Cedar 授权表（`AuthzTables`）统一设置表名前缀（如 `"app"` -> `app_auth_subjects` / `app_auth_records` / `app_auth_entities` / `app_auth_edges` / `app_auth_policies`）。
-    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    /// 为 SQL 有状态认证表（`AuthTables`）、Cedar 授权表（`AuthzTables`）与 OAuth 绑定表（`OAuthTables`）统一设置表名前缀（如 `"app"` -> `app_auth_subjects` / `app_auth_records` / `app_auth_entities` / `app_auth_edges` / `app_auth_policies` / `app_oauth_identities`）。
+    #[cfg(any(
+        feature = "auth-sql",
+        all(feature = "auth", feature = "seaorm"),
+        feature = "auth-oauth"
+    ))]
     #[cfg_attr(
         docsrs,
-        doc(cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm"))))
+        doc(cfg(any(
+            feature = "auth-sql",
+            all(feature = "auth", feature = "seaorm"),
+            feature = "auth-oauth"
+        )))
     )]
     pub fn with_table_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.table_prefix = Some(prefix.into());
@@ -247,6 +269,40 @@ impl AuthPlugin {
     pub fn with_sync_manifest(mut self, manifest: crate::auth::AppAuthzManifest) -> Self {
         self.sync_manifest = Some(manifest);
         self
+    }
+
+    /// 直接注入自定义 OAuth 外部身份绑定存储（启动时优先使用，跳过默认 SQL/内存存储创建）。
+    #[cfg(feature = "auth-oauth")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth")))]
+    pub fn with_oauth_store(
+        mut self,
+        store: Arc<dyn crate::auth::oauth::OAuthIdentityStore>,
+    ) -> Self {
+        self.oauth_store = Some(store);
+        self
+    }
+
+    /// 指定 OAuth 外部身份绑定 SQL 表名配置（默认 `kxed_oauth_identities`，优先级高于 [`Self::with_table_prefix`]）。
+    #[cfg(feature = "auth-oauth")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "auth-oauth")))]
+    pub fn with_oauth_tables(mut self, tables: crate::auth::oauth::OAuthTables) -> Self {
+        self.oauth_tables = Some(tables);
+        self
+    }
+
+    #[cfg(feature = "auth-oauth")]
+    pub(super) fn resolved_oauth_tables(&self) -> PluginResult<crate::auth::oauth::OAuthTables> {
+        if let Some(tables) = &self.oauth_tables {
+            tables
+                .validate()
+                .map_err(|err| kxed_core::plugin::PluginError::config(err.to_string()))?;
+            return Ok(tables.clone());
+        }
+        if let Some(prefix) = &self.table_prefix {
+            return crate::auth::oauth::OAuthTables::with_prefix(prefix)
+                .map_err(|err| kxed_core::plugin::PluginError::config(err.to_string()));
+        }
+        Ok(crate::auth::oauth::OAuthTables::default())
     }
 
     pub(super) async fn observers(
@@ -402,5 +458,22 @@ mod table_prefix_tests {
         let invalid = AuthPlugin::new().with_table_prefix("1invalid");
         assert!(invalid.resolved_auth_tables().is_err());
         assert!(invalid.resolved_authz_tables().is_err());
+
+        #[cfg(feature = "auth-oauth")]
+        {
+            let oauth_tables = plugin.resolved_oauth_tables().unwrap();
+            assert_eq!(oauth_tables.identities, "acme_oauth_identities");
+
+            let custom_oauth =
+                crate::auth::oauth::OAuthTables::new("custom_oauth_identities").unwrap();
+            let overridden_oauth = AuthPlugin::new()
+                .with_table_prefix("acme")
+                .with_oauth_tables(custom_oauth.clone());
+            assert_eq!(
+                overridden_oauth.resolved_oauth_tables().unwrap(),
+                custom_oauth
+            );
+            assert!(invalid.resolved_oauth_tables().is_err());
+        }
     }
 }

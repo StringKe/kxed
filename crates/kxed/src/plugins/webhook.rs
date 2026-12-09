@@ -6,10 +6,12 @@ pub use kxed_plugins::webhook::{
     OutboxTickReport, SignedWebhookOutbox, WebhookAttemptRecord, WebhookBackoffPolicy,
     WebhookCapability, WebhookDeliveryRequest, WebhookDeliveryResponse, WebhookDeliveryStatus,
     WebhookEnqueueRequest, WebhookOutboxError, WebhookOutboxRecord, WebhookOutboxStore,
-    WebhookPlugin, WebhookSigner, WebhookTransport, WebhookTransportError, REDACTED_HEADER_VALUE,
+    WebhookPlugin, WebhookSigner, WebhookTables, WebhookTablesError, WebhookTransport,
+    WebhookTransportError, REDACTED_HEADER_VALUE,
 };
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
 pub use kxed_plugins::webhook::{
-    webhook_outbox_migrations, SqlWebhookOutboxStore, WEBHOOK_OUTBOX_TABLE,
+    webhook_outbox_migrations, webhook_outbox_migrations_with_tables, SqlWebhookOutboxStore,
+    WEBHOOK_OUTBOX_TABLE,
 };

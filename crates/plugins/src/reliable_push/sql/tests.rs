@@ -231,8 +231,10 @@ async fn sqlite_single_expired_event_in_middle_reports_lagged_without_skipping()
 
     // 手动将序号 2 设为过期：绝不能静默跳号返回 [3]，必须立即返回 events=[] 且 lagged=true。
     let storage_topic = push.scoped_topic("room.gap");
-    let expire_sql =
-        format!("UPDATE {EVENTS_TABLE} SET expires_at = ? WHERE topic = ? AND seq = 2");
+    let expire_sql = format!(
+        "UPDATE {} SET expires_at = ? WHERE topic = ? AND seq = 2",
+        push.tables().events
+    );
     push.database
         .execute_raw(bind_statement(
             DbBackend::Sqlite,
@@ -265,10 +267,10 @@ async fn sqlite_epoch_change_after_clear_forces_lagged_replay() {
         .unwrap();
 
     // 清表重建主题并重新写入 1、2（产生 epoch2）。
-    db.execute_unprepared(&format!("DELETE FROM {EVENTS_TABLE}"))
+    db.execute_unprepared(&format!("DELETE FROM {}", push.tables().events))
         .await
         .unwrap();
-    db.execute_unprepared(&format!("DELETE FROM {TOPICS_TABLE}"))
+    db.execute_unprepared(&format!("DELETE FROM {}", push.tables().topics))
         .await
         .unwrap();
     let (_, epoch2) = push
@@ -299,15 +301,146 @@ async fn sqlite_epoch_change_after_clear_forces_lagged_replay() {
 
 #[test]
 fn ddl_statements_cover_all_four_sql_dialects() {
+    let default_tables = ReliablePushTables::default();
     for dialect in [
         SqlDialect::Sqlite,
         SqlDialect::Postgres,
         SqlDialect::MySql,
         SqlDialect::TiDb,
     ] {
-        let statements = schema::create_statements(dialect);
-        assert!(statements.iter().any(|sql| sql.contains(TOPICS_TABLE)));
-        assert!(statements.iter().any(|sql| sql.contains(EVENTS_TABLE)));
+        let statements = schema::create_statements(dialect, &default_tables);
+        assert!(statements
+            .iter()
+            .any(|sql| sql.contains(&default_tables.topics)));
+        assert!(statements
+            .iter()
+            .any(|sql| sql.contains(&default_tables.events)));
     }
     assert_eq!(reliable_push_migrations().len(), 1);
+
+    let custom = ReliablePushTables::with_prefix("acme").unwrap();
+    for dialect in [
+        SqlDialect::Sqlite,
+        SqlDialect::Postgres,
+        SqlDialect::MySql,
+        SqlDialect::TiDb,
+    ] {
+        let statements = schema::create_statements(dialect, &custom);
+        assert!(statements
+            .iter()
+            .any(|sql| sql.contains("acme_reliable_push_topics")));
+        assert!(statements
+            .iter()
+            .any(|sql| sql.contains("acme_reliable_push_events")));
+        assert!(statements
+            .iter()
+            .any(|sql| sql.contains("acme_reliable_push_events_expiry")));
+    }
+    assert_eq!(reliable_push_migrations_with_tables(custom).len(), 1);
+}
+
+#[test]
+fn reliable_push_tables_validation_rejects_invalid_and_duplicate_names() {
+    assert_eq!(
+        ReliablePushTables::default(),
+        ReliablePushTables::with_prefix("kxed").unwrap()
+    );
+    assert_eq!(
+        ReliablePushTables::with_prefix("app").unwrap(),
+        ReliablePushTables::with_prefix("app_").unwrap()
+    );
+    assert!(ReliablePushTables::with_prefix("").is_err());
+    assert!(ReliablePushTables::new("1bad", "ok_events").is_err());
+    assert!(ReliablePushTables::new("ok_topics", "bad;drop").is_err());
+    assert!(ReliablePushTables::new("same_table", "same_table").is_err());
+    assert!(ReliablePushTables::new("a".repeat(64), "ok_events").is_err());
+}
+
+#[tokio::test]
+async fn sqlite_custom_table_prefix_isolates_from_default_tables() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let tables = ReliablePushTables::with_prefix("custom_app").unwrap();
+    SqlPush::migrate_with_tables(&db, &tables).await.unwrap();
+    SqlPush::migrate_with_tables(&db, &tables).await.unwrap();
+
+    assert!(db
+        .execute_unprepared("SELECT 1 FROM kxed_reliable_push_topics LIMIT 1")
+        .await
+        .is_err());
+    assert!(db
+        .execute_unprepared("SELECT 1 FROM custom_app_reliable_push_topics LIMIT 1")
+        .await
+        .is_ok());
+
+    let push = SqlPush::new(db, 10, Duration::from_secs(60))
+        .with_tables(tables.clone())
+        .unwrap();
+    assert_eq!(push.tables(), &tables);
+    let (seq, epoch) = push
+        .append_at("room.1".to_owned(), "Ping".to_owned(), json!({"v": 1}), 1000)
+        .await
+        .unwrap();
+    assert_eq!(seq, 1);
+    let replay = push
+        .replay_at("room.1", 0, Some(&epoch), 10, 1001)
+        .await
+        .unwrap();
+    assert!(!replay.lagged);
+    assert_eq!(replay.events.len(), 1);
+    assert_eq!(replay.events[0].seq, 1);
+}
+
+#[tokio::test]
+async fn plugin_with_custom_store_and_custom_table_prefix() {
+    use crate::reliable_push::memory::MemoryPush;
+    use crate::reliable_push::ReliablePushPlugin;
+    use kxed_core::plugin::{AppState, PluginManager};
+    use kxed_core::{AppCtx, ConfigLoader, ProcessTopology};
+    use kxed_runtime::procedure::SharedReliablePush;
+    use std::sync::Arc;
+
+    // 1) 自定义 store 优先使用，即使配置为 database 且未注册 SeaOrmPlugin。
+    let custom = Arc::new(MemoryPush::new(16, Duration::from_secs(60)));
+    let repo = ConfigLoader::testing()
+        .with_override("reliable_push.backend", "database")
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repo).unwrap();
+    manager
+        .provide_framework_state(ProcessTopology::single_process())
+        .unwrap();
+    manager
+        .register(ReliablePushPlugin::new().with_store(custom.clone()))
+        .unwrap();
+    manager.boot().await.unwrap();
+
+    let shared = manager
+        .app_state()
+        .get::<SharedReliablePush>()
+        .expect("ReliablePushPlugin must provide SharedReliablePush");
+    let ctx = AppCtx::new(AppState::default());
+    let seq = shared
+        .inner()
+        .append(ctx.clone(), "orders".to_owned(), "Created".to_owned(), json!({"id": 1}))
+        .await
+        .unwrap();
+    assert_eq!(seq, 1);
+    let from_custom = custom
+        .replay(ctx, "orders".to_owned(), 0, 10)
+        .await
+        .unwrap();
+    assert_eq!(from_custom.events.len(), 1);
+    manager.shutdown().await.unwrap();
+
+    // 2) 非法前缀在 check_config 阶段直接拒绝。
+    let invalid_repo = ConfigLoader::testing().load().unwrap();
+    let probe = kxed_core::plugin::ProcessLocalProbe::new(invalid_repo, Vec::new());
+    let err = kxed_core::plugin::Plugin::check_config(
+        &ReliablePushPlugin::new().with_table_prefix("1bad"),
+        &probe,
+    )
+    .expect_err("invalid table prefix must fail check_config");
+    assert!(err.to_string().contains("invalid SQL table identifier"));
 }

@@ -1,14 +1,14 @@
 //! 基于 SeaORM 与统一 `outbox::sql` 底座的持久化 Signed Webhook Outbox 存储（开启 `webhook-sql` feature 可用）。
 
 use super::sql_schema::migrate_table;
-pub use super::sql_schema::{webhook_outbox_migrations, WEBHOOK_OUTBOX_TABLE};
+pub use super::sql_schema::{webhook_outbox_migrations, webhook_outbox_migrations_with_tables};
+use super::tables::{WebhookTables, WebhookTablesError};
 use super::types::{
     WebhookAttemptRecord, WebhookDeliveryStatus, WebhookOutboxError, WebhookOutboxRecord,
     WebhookOutboxStore,
 };
-use crate::outbox::sql::SqlLeaseTable;
 use crate::outbox::LeaseOwner;
-use crate::seaorm::sql::statement;
+use crate::seaorm::sql::{placeholders, statement};
 use futures_util::future::BoxFuture;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, QueryResult, Value};
 use std::collections::BTreeMap;
@@ -18,16 +18,7 @@ const DEFAULT_LEASE_DURATION_MS: i64 = 30_000;
 const RECORD_COLUMNS: &str = "id, url, event_type, payload, headers_masked, status, attempts, \
     next_attempt_at_ms, last_status_code, last_error, attempt_history, created_at_ms, \
     updated_at_ms, request_id, traceparent";
-
-const LEASE_TABLE: SqlLeaseTable = SqlLeaseTable {
-    table: WEBHOOK_OUTBOX_TABLE,
-    lease_until_col: "lease_until_ms",
-    lease_until_nullable: true,
-    next_attempt_col: Some("next_attempt_at_ms"),
-    pending_status: Some("pending"),
-    increment_attempts_on_claim: false,
-    order_by: "next_attempt_at_ms ASC, created_at_ms ASC",
-};
+const ORDER_BY: &str = "next_attempt_at_ms ASC, created_at_ms ASC";
 
 /// 基于 `SeaOrmPlugin` 的持久化 Webhook Outbox 存储；仅保存脱敏请求头与脱敏留痕，绝不落明文密钥。
 #[derive(Clone, Debug)]
@@ -35,16 +26,30 @@ pub struct SqlWebhookOutboxStore {
     database: DatabaseConnection,
     lease_owner: LeaseOwner,
     lease_duration_ms: i64,
+    tables: WebhookTables,
 }
 
 impl SqlWebhookOutboxStore {
-    /// 构造持久化存储实例，自动分配唯一租约拥有者标识与默认 30 秒租约时长。
+    /// 构造持久化存储实例，自动分配唯一租约拥有者标识、默认 30 秒租约时长与默认 `kxed_webhook_outbox` 表名。
     pub fn new(database: DatabaseConnection) -> Self {
         Self {
             database,
             lease_owner: LeaseOwner::generated("wh_outbox"),
             lease_duration_ms: DEFAULT_LEASE_DURATION_MS,
+            tables: WebhookTables::default(),
         }
+    }
+
+    /// 配置自定义表名，严格校验标识符格式。
+    pub fn with_tables(mut self, tables: WebhookTables) -> Result<Self, WebhookTablesError> {
+        tables.validate()?;
+        self.tables = tables;
+        Ok(self)
+    }
+
+    /// 返回当前生效的表名配置。
+    pub fn tables(&self) -> &WebhookTables {
+        &self.tables
     }
 
     /// 显式指定多副本场景下的租约拥有者前缀。
@@ -65,9 +70,17 @@ impl SqlWebhookOutboxStore {
         self
     }
 
-    /// 幂等建表与索引，适用于 SQLite、PostgreSQL、MySQL 与 TiDB。
+    /// 幂等建表与索引（默认表名 `kxed_webhook_outbox`），适用于 SQLite、PostgreSQL、MySQL 与 TiDB。
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), DbErr> {
-        migrate_table(database).await
+        Self::migrate_with_tables(database, &WebhookTables::default()).await
+    }
+
+    /// 幂等建立自定义表名 [`WebhookTables`] 对应的表与索引。
+    pub async fn migrate_with_tables(
+        database: &DatabaseConnection,
+        tables: &WebhookTables,
+    ) -> Result<(), DbErr> {
+        migrate_table(database, tables).await
     }
 }
 
@@ -77,11 +90,12 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
         record: WebhookOutboxRecord,
     ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
         Box::pin(async move {
+            let table = &self.tables.outbox;
             let backend = self.database.get_database_backend();
             let headers_json = serde_json::to_string(&record.headers_masked).map_err(store_err)?;
             let history_json = serde_json::to_string(&record.attempt_history).map_err(store_err)?;
             let sql = format!(
-                "INSERT INTO {WEBHOOK_OUTBOX_TABLE} \
+                "INSERT INTO {table} \
                  (id, url, event_type, payload, headers_masked, status, attempts, next_attempt_at_ms, \
                   lease_owner, lease_until_ms, last_status_code, last_error, attempt_history, \
                   created_at_ms, updated_at_ms, request_id, traceparent) \
@@ -123,17 +137,72 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
             if limit == 0 {
                 return Ok(Vec::new());
             }
+            let table = &self.tables.outbox;
+            let backend = self.database.get_database_backend();
             let claim_token = self.lease_owner.next_token();
             let lease_until_ms = now_ms.saturating_add(self.lease_duration_ms);
-            let rows = LEASE_TABLE
-                .claim_str(
-                    &self.database,
-                    RECORD_COLUMNS,
-                    &claim_token,
-                    now_ms,
-                    lease_until_ms,
-                    limit,
-                )
+            let pending = WebhookDeliveryStatus::Pending.as_str();
+
+            let cand_sql = format!(
+                "SELECT id FROM {table} \
+                 WHERE status = ? AND next_attempt_at_ms <= ? AND (lease_until_ms IS NULL OR lease_until_ms <= ?) \
+                 ORDER BY {ORDER_BY} LIMIT ?"
+            );
+            let cand_rows = self
+                .database
+                .query_all_raw(statement(
+                    backend,
+                    &cand_sql,
+                    vec![
+                        Value::from(pending),
+                        Value::from(now_ms),
+                        Value::from(now_ms),
+                        Value::from(i64::from(limit)),
+                    ],
+                ))
+                .await
+                .map_err(store_err)?;
+            let ids: Vec<Value> = cand_rows
+                .iter()
+                .map(|row| row.try_get_by_index::<String>(0).map(Value::from))
+                .collect::<Result<_, _>>()
+                .map_err(store_err)?;
+            if ids.is_empty() {
+                return Ok(Vec::new());
+            }
+
+            let update_sql = format!(
+                "UPDATE {table} SET lease_owner = ?, lease_until_ms = ? \
+                 WHERE status = ? AND next_attempt_at_ms <= ? AND (lease_until_ms IS NULL OR lease_until_ms <= ?) \
+                 AND id IN ({})",
+                placeholders(ids.len())
+            );
+            let mut update_vals = Vec::with_capacity(5 + ids.len());
+            update_vals.push(Value::from(claim_token.as_str()));
+            update_vals.push(Value::from(lease_until_ms));
+            update_vals.push(Value::from(pending));
+            update_vals.push(Value::from(now_ms));
+            update_vals.push(Value::from(now_ms));
+            update_vals.extend(ids);
+            let updated = self
+                .database
+                .execute_raw(statement(backend, &update_sql, update_vals))
+                .await
+                .map_err(store_err)?;
+            if updated.rows_affected() == 0 {
+                return Ok(Vec::new());
+            }
+
+            let read_sql = format!(
+                "SELECT {RECORD_COLUMNS} FROM {table} WHERE status = ? AND lease_owner = ? ORDER BY {ORDER_BY}"
+            );
+            let rows = self
+                .database
+                .query_all_raw(statement(
+                    backend,
+                    &read_sql,
+                    vec![Value::from(pending), Value::from(claim_token.as_str())],
+                ))
                 .await
                 .map_err(store_err)?;
             rows.iter().map(decode_row).collect()
@@ -188,8 +257,9 @@ impl WebhookOutboxStore for SqlWebhookOutboxStore {
     ) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>> {
         let id = id.to_owned();
         Box::pin(async move {
+            let table = &self.tables.outbox;
             let backend = self.database.get_database_backend();
-            let sql = format!("SELECT {RECORD_COLUMNS} FROM {WEBHOOK_OUTBOX_TABLE} WHERE id = ?");
+            let sql = format!("SELECT {RECORD_COLUMNS} FROM {table} WHERE id = ?");
             let stmt = statement(backend, &sql, vec![id.into()]);
             let row = self.database.query_one_raw(stmt).await.map_err(store_err)?;
             row.as_ref().map(decode_row).transpose()
@@ -210,10 +280,11 @@ impl SqlWebhookOutboxStore {
         })?;
         current.attempt_history.push(attempt.clone());
         let history_json = serde_json::to_string(&current.attempt_history).map_err(store_err)?;
+        let table = &self.tables.outbox;
         let backend = self.database.get_database_backend();
         let next_ms = next_attempt_at_ms.unwrap_or(current.next_attempt_at_ms);
         let sql = format!(
-            "UPDATE {WEBHOOK_OUTBOX_TABLE} \
+            "UPDATE {table} \
              SET status = ?, attempts = ?, next_attempt_at_ms = ?, \
                  lease_owner = NULL, lease_until_ms = NULL, \
                  last_status_code = ?, last_error = ?, attempt_history = ?, updated_at_ms = ? \

@@ -1,4 +1,3 @@
-use super::schema::{EVENTS_TABLE, TOPICS_TABLE};
 use super::{bind_statement, storage_error, SqlPush};
 use kxed_core::AppErr;
 use kxed_runtime::procedure::{Replay, TopicEvent};
@@ -14,9 +13,11 @@ impl SqlPush {
         limit: usize,
         now_ms: i64,
     ) -> Result<Replay, AppErr> {
+        let topics_table = &self.tables.topics;
+        let events_table = &self.tables.events;
         let storage_topic = self.scoped_topic(topic);
         let backend = self.database.get_database_backend();
-        let topic_sql = format!("SELECT latest_seq, epoch FROM {TOPICS_TABLE} WHERE topic = ?");
+        let topic_sql = format!("SELECT latest_seq, epoch FROM {topics_table} WHERE topic = ?");
         let Some(topic_row) = self
             .database
             .query_one_raw(bind_statement(
@@ -78,7 +79,7 @@ impl SqlPush {
         let after_i64 = i64::try_from(after).unwrap_or(i64::MAX);
         let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
         let events_sql = format!(
-            "SELECT seq, name, payload FROM {EVENTS_TABLE} \
+            "SELECT seq, name, payload FROM {events_table} \
              WHERE topic = ? AND seq > ? AND seq <= ? AND expires_at > ? \
              ORDER BY seq ASC LIMIT ?"
         );

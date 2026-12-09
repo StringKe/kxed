@@ -57,12 +57,20 @@ pub struct AuthPlugin {
     pub(crate) sync_manifest: Option<AppAuthzManifest>,
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     audit_log: bool,
-    #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
+    #[cfg(any(
+        feature = "auth-sql",
+        all(feature = "auth", feature = "seaorm"),
+        feature = "auth-oauth"
+    ))]
     pub(super) table_prefix: Option<String>,
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     pub(super) auth_tables: Option<crate::auth::stateful::AuthTables>,
     #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
     pub(super) authz_tables: Option<crate::auth::engine::store_sql::AuthzTables>,
+    #[cfg(feature = "auth-oauth")]
+    pub(crate) oauth_store: Option<Arc<dyn crate::auth::oauth::OAuthIdentityStore>>,
+    #[cfg(feature = "auth-oauth")]
+    pub(crate) oauth_tables: Option<crate::auth::oauth::OAuthTables>,
 }
 
 /// 主体停用结果汇总（会话/PAT 撤销总数与可选 Mesh 失效广播事件）。
@@ -178,6 +186,8 @@ impl Plugin for AuthPlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        #[cfg(feature = "auth-oauth")]
+        self.resolved_oauth_tables()?;
         #[cfg(any(feature = "auth-sql", all(feature = "auth", feature = "seaorm")))]
         {
             self.resolved_auth_tables()?;
@@ -548,6 +558,46 @@ impl Plugin for AuthPlugin {
             },
         ))?;
         let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?)?)?;
+        #[cfg(feature = "auth-oauth")]
+        {
+            let oauth_store: Arc<dyn crate::auth::oauth::OAuthIdentityStore> =
+                if let Some(custom) = self.oauth_store.clone() {
+                    custom
+                } else {
+                    #[cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")))]
+                    {
+                        if let Some(db) = ctx.app_state().get::<sea_orm::DatabaseConnection>() {
+                            let oauth_tables = self.resolved_oauth_tables()?;
+                            crate::auth::oauth::SqlOAuthIdentityStore::migrate_with_tables(
+                                &db,
+                                &oauth_tables,
+                            )
+                            .await
+                            .map_err(|err| {
+                                PluginError::context("oauth identity table migration", err)
+                            })?;
+                            let sql_store =
+                                crate::auth::oauth::SqlOAuthIdentityStore::new_with_tables(
+                                    (*db).clone(),
+                                    oauth_tables,
+                                )
+                                .await
+                                .map_err(|err| PluginError::context("oauth identity store", err))?;
+                            Arc::new(sql_store)
+                        } else {
+                            Arc::new(crate::auth::oauth::MemoryOAuthIdentityStore::new())
+                        }
+                    }
+                    #[cfg(not(any(
+                        feature = "auth-sql",
+                        all(feature = "auth-oauth", feature = "seaorm")
+                    )))]
+                    {
+                        Arc::new(crate::auth::oauth::MemoryOAuthIdentityStore::new())
+                    }
+                };
+            ctx.provide::<Arc<dyn crate::auth::oauth::OAuthIdentityStore>>(oauth_store)?;
+        }
         if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {
             password.close();
             return Err(error);

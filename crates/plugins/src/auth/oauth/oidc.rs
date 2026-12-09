@@ -102,6 +102,7 @@ impl DiscoveryCache {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn verify_id_token(
     http: &HttpClient,
     jwks: &JwksCache,

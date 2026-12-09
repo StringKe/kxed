@@ -292,6 +292,54 @@ pub trait WebhookOutboxStore: Send + Sync {
     ) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>>;
 }
 
+impl<T: WebhookOutboxStore + ?Sized> WebhookOutboxStore for std::sync::Arc<T> {
+    fn enqueue(&self, record: WebhookOutboxRecord)
+        -> BoxFuture<'_, Result<(), WebhookOutboxError>>
+    {
+        (**self).enqueue(record)
+    }
+
+    fn claim_due(
+        &self,
+        now_ms: i64,
+        limit: usize,
+    ) -> BoxFuture<'_, Result<Vec<WebhookOutboxRecord>, WebhookOutboxError>> {
+        (**self).claim_due(now_ms, limit)
+    }
+
+    fn mark_delivered(
+        &self,
+        id: &str,
+        attempt: WebhookAttemptRecord,
+    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
+        (**self).mark_delivered(id, attempt)
+    }
+
+    fn schedule_retry(
+        &self,
+        id: &str,
+        next_attempt_at_ms: i64,
+        attempt: WebhookAttemptRecord,
+    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
+        (**self).schedule_retry(id, next_attempt_at_ms, attempt)
+    }
+
+    fn mark_dead_letter(
+        &self,
+        id: &str,
+        attempt: WebhookAttemptRecord,
+    ) -> BoxFuture<'_, Result<(), WebhookOutboxError>> {
+        (**self).mark_dead_letter(id, attempt)
+    }
+
+    fn get(
+        &self,
+        id: &str,
+    ) -> BoxFuture<'_, Result<Option<WebhookOutboxRecord>, WebhookOutboxError>> {
+        (**self).get(id)
+    }
+}
+
 pub(super) fn sanitize_error_text(raw: &str) -> String {
     let scrubbed = mask_url_credentials(raw);
     truncate_chars_with_ellipsis(&scrubbed, MAX_ERROR_CHARS)

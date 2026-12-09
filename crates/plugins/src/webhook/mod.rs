@@ -9,6 +9,7 @@ mod signer;
 mod sql;
 #[cfg(feature = "webhook-sql")]
 mod sql_schema;
+mod tables;
 mod types;
 
 #[cfg(test)]
@@ -28,7 +29,10 @@ pub use signer::{
 };
 #[cfg(feature = "webhook-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "webhook-sql")))]
-pub use sql::{webhook_outbox_migrations, SqlWebhookOutboxStore, WEBHOOK_OUTBOX_TABLE};
+pub use sql::{
+    webhook_outbox_migrations, webhook_outbox_migrations_with_tables, SqlWebhookOutboxStore,
+};
+pub use tables::{WebhookTables, WebhookTablesError, WEBHOOK_OUTBOX_TABLE};
 pub use types::{
     OutboxTickReport, WebhookAttemptRecord, WebhookBackoffPolicy, WebhookDeliveryRequest,
     WebhookDeliveryResponse, WebhookDeliveryStatus, WebhookEnqueueRequest, WebhookOutboxError,

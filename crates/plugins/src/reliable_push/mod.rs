@@ -7,11 +7,15 @@ mod memory;
 mod redis;
 #[cfg(feature = "reliable-push-sql")]
 mod sql;
+mod tables;
 
 pub use config::{ReliablePushBackendKind, ReliablePushConfig};
 #[cfg(feature = "reliable-push-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "reliable-push-sql")))]
-pub use sql::{reliable_push_migrations, SqlPush};
+pub use sql::{reliable_push_migrations, reliable_push_migrations_with_tables, SqlPush};
+pub use tables::{
+    ReliablePushTables, ReliablePushTablesError, DEFAULT_EVENTS_TABLE, DEFAULT_TOPICS_TABLE,
+};
 
 use kxed_core::plugin::{
     Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun, ProcessLocalProbe,
@@ -46,13 +50,54 @@ const PROCESS_LOCAL_DATABASE: &str = "reliable_push.backend = \"database\" point
 /// 可靠推送插件：默认使用进程内内存后端；配置 `reliable_push.backend = "redis"`（别名 `"valkey"`）或 `"database"`（别名 `"sql"`）时支持跨进程与重启后按序号补发。
 #[derive(Default)]
 pub struct ReliablePushPlugin {
-    _private: (),
+    custom_store: Option<Arc<dyn ReliablePush>>,
+    tables: ReliablePushTables,
+    table_error: Option<String>,
 }
 
 impl ReliablePushPlugin {
     /// 创建默认可靠推送插件实例。
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 直接注入自定义 [`ReliablePush`] 存储实现（启动时优先使用，跳过内置 Memory/Redis/SQL 装配）。
+    #[must_use]
+    pub fn with_store(mut self, store: Arc<dyn ReliablePush>) -> Self {
+        self.custom_store = Some(store);
+        self
+    }
+
+    /// 为 SQL 后端设置统一表名前缀（如 `"app"` 或 `"app_"` -> `app_reliable_push_topics` / `app_reliable_push_events`）。
+    #[must_use]
+    pub fn with_table_prefix(mut self, prefix: impl AsRef<str>) -> Self {
+        match ReliablePushTables::with_prefix(prefix.as_ref()) {
+            Ok(tables) => {
+                self.tables = tables;
+                self.table_error = None;
+            }
+            Err(err) => {
+                self.table_error = Some(err.to_string());
+            }
+        }
+        self
+    }
+
+    /// 为 SQL 后端逐表覆写表名配置（默认 `kxed_reliable_push_topics` / `kxed_reliable_push_events`）。
+    #[must_use]
+    pub fn with_tables(mut self, tables: ReliablePushTables) -> Self {
+        self.tables = tables;
+        self.table_error = None;
+        self
+    }
+
+    fn validate_tables(&self) -> PluginResult {
+        if let Some(err) = &self.table_error {
+            return Err(PluginError::config(err.clone()));
+        }
+        self.tables
+            .validate()
+            .map_err(|err| PluginError::config(err.to_string()))
     }
 }
 
@@ -116,22 +161,31 @@ fn database_choice(_: &ProcessLocalProbe) -> PluginResult<Choice> {
 
 impl Plugin for ReliablePushPlugin {
     fn declare(&self, _declaration: &mut PluginDeclaration) {
+        if self.custom_store.is_some() {
+            return;
+        }
         #[cfg(feature = "reliable-push-redis")]
         _declaration.after::<crate::redis::RedisPlugin>();
         #[cfg(feature = "reliable-push-sql")]
         _declaration.after::<crate::seaorm::SeaOrmPlugin>();
         #[cfg(all(feature = "reliable-push-sql", feature = "seaorm-migration"))]
-        _declaration.publish(crate::seaorm::PluginMigrations::new(
-            "reliable_push",
-            crate::seaorm::PRIORITY_PLUGIN,
-            reliable_push_migrations,
-        ));
+        if self.table_error.is_none() && self.tables.validate().is_ok() {
+            let tables = self.tables.clone();
+            _declaration.publish(crate::seaorm::PluginMigrations::new(
+                "reliable_push",
+                crate::seaorm::PRIORITY_PLUGIN,
+                move || reliable_push_migrations_with_tables(tables.clone()),
+            ));
+        }
     }
 
     fn process_local_surfaces(
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
+        if self.custom_store.is_some() {
+            return Ok(Vec::new());
+        }
         let config = probe.config::<ReliablePushConfig>()?;
         let detail = match choose(probe, config.backend)? {
             Choice::Memory => Some(PROCESS_LOCAL_MEMORY),
@@ -154,12 +208,25 @@ impl Plugin for ReliablePushPlugin {
             .collect())
     }
 
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        self.validate_tables()?;
+        if self.custom_store.is_some() {
+            return Ok(());
+        }
+        Self::check_type_config(probe)
+    }
+
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<ReliablePushConfig>()?;
         choose(probe, config.backend).map(drop)
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        self.validate_tables()?;
+        if let Some(store) = self.custom_store.clone() {
+            ctx.provide(SharedReliablePush::new(store))?;
+            return Ok(());
+        }
         let config = ctx.config::<ReliablePushConfig>()?;
         let probe = ctx.process_local_probe()?;
         let choice = choose(&probe, config.backend)?;
@@ -206,13 +273,17 @@ impl Plugin for ReliablePushPlugin {
                     let namespace = ctx
                         .config::<kxed_core::crypto::AppConfig>()?
                         .namespace("kxed");
-                    sql::SqlPush::migrate(&database).await.map_err(|error| {
-                        PluginError::context("reliable_push table migration", error)
-                    })?;
-                    Arc::new(
+                    sql::SqlPush::migrate_with_tables(&database, &self.tables)
+                        .await
+                        .map_err(|error| {
+                            PluginError::context("reliable_push table migration", error)
+                        })?;
+                    let sql_push =
                         sql::SqlPush::new((*database).clone(), config.retention, config.ttl)
-                            .with_namespace(namespace),
-                    )
+                            .with_tables(self.tables.clone())
+                            .map_err(|error| PluginError::config(error.to_string()))?
+                            .with_namespace(namespace);
+                    Arc::new(sql_push)
                 }
                 #[cfg(not(feature = "reliable-push-sql"))]
                 {

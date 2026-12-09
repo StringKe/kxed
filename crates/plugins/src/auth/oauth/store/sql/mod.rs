@@ -1,13 +1,13 @@
 mod schema;
 
 use super::{
-    validate_external_key, validate_link, validate_subject, OAuthIdentityStore,
-    OAUTH_IDENTITIES_TABLE,
+    validate_external_key, validate_link, validate_subject, OAuthIdentityStore, OAuthTables,
 };
 use crate::auth::oauth::{OAuthError, OAuthIdentityLink};
 use crate::auth::stateful::store::{begin_detached, db_error_cause};
 use crate::seaorm::{dialect, ErrorCause, SqlDialect};
-use sea_orm::sea_query::{Expr, ExprTrait, LockType, Order, Query};
+use kxed_core::auth::BoxFuture;
+use sea_orm::sea_query::{Alias, Expr, ExprTrait, LockType, Order, Query};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DatabaseTransaction, DbBackend,
     DbErr, IsolationLevel, QueryResult, SqliteTransactionMode, TransactionOptions,
@@ -16,7 +16,7 @@ use sea_orm::{
 #[cfg(test)]
 pub(crate) use schema::create_statements as sql_create_statements;
 #[cfg(feature = "seaorm-migration")]
-pub use schema::oauth_migrations;
+pub use schema::{oauth_migrations, oauth_migrations_with_tables};
 
 /// 基于 SQLite、PostgreSQL、MySQL 或 TiDB 的外部身份绑定持久化存储。
 #[derive(Clone)]
@@ -24,11 +24,21 @@ pub struct SqlOAuthIdentityStore {
     database: DatabaseConnection,
     dialect: SqlDialect,
     process_local: bool,
+    tables: OAuthTables,
 }
 
 impl SqlOAuthIdentityStore {
-    /// 基于已有数据库连接构造存储句柄；MySQL 协议连接会探测一次版本以区分 MySQL 与 TiDB。
+    /// 基于已有数据库连接构造默认表名（`kxed_oauth_identities`）存储句柄；MySQL 协议连接会探测一次版本以区分 MySQL 与 TiDB。
     pub async fn new(database: DatabaseConnection) -> Result<Self, OAuthError> {
+        Self::new_with_tables(database, OAuthTables::default()).await
+    }
+
+    /// 基于已有数据库连接与自定义表名配置构造存储句柄。
+    pub async fn new_with_tables(
+        database: DatabaseConnection,
+        tables: OAuthTables,
+    ) -> Result<Self, OAuthError> {
+        tables.validate()?;
         if matches!(database.inner, DatabaseConnectionType::Disconnected) {
             return Err(OAuthError::storage_unavailable(
                 "database connection is disconnected",
@@ -40,12 +50,30 @@ impl SqlOAuthIdentityStore {
             database,
             dialect: sql_dialect,
             process_local,
+            tables,
         })
     }
 
-    /// 幂等建立 `kxed_oauth_identities` 表与唯一索引 `(provider, external_sub)`、查询索引 `(subject)`。
+    /// 返回当前生效的表名配置。
+    pub fn tables(&self) -> &OAuthTables {
+        &self.tables
+    }
+
+    /// 幂等建立默认 `kxed_oauth_identities` 表与唯一索引 `(provider, external_sub)`、查询索引 `(subject)`。
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), OAuthError> {
-        schema::migrate(database).await
+        Self::migrate_with_tables(database, &OAuthTables::default()).await
+    }
+
+    /// 幂等建立自定义表名 [`OAuthTables`] 对应的表与索引。
+    pub async fn migrate_with_tables(
+        database: &DatabaseConnection,
+        tables: &OAuthTables,
+    ) -> Result<(), OAuthError> {
+        schema::migrate(database, tables).await
+    }
+
+    fn table_alias(&self) -> Alias {
+        Alias::new(&self.tables.identities)
     }
 
     async fn begin_write(&self) -> Result<DatabaseTransaction, OAuthError> {
@@ -67,157 +95,171 @@ impl SqlOAuthIdentityStore {
 }
 
 impl OAuthIdentityStore for SqlOAuthIdentityStore {
-    async fn find_by_external(
-        &self,
-        provider: &str,
-        external_sub: &str,
-    ) -> Result<Option<OAuthIdentityLink>, OAuthError> {
-        validate_external_key(provider, external_sub)?;
-        let query = Query::select()
-            .from(OAUTH_IDENTITIES_TABLE)
-            .columns([
-                "subject",
-                "provider",
-                "external_sub",
-                "email",
-                "email_verified",
-                "profile",
-                "linked_at",
-            ])
-            .and_where(Expr::col("provider").eq(provider))
-            .and_where(Expr::col("external_sub").eq(external_sub))
-            .to_owned();
-        let row = self.database.query_one(&query).await.map_err(unavailable)?;
-        row.map(decode_link).transpose()
+    fn find_by_external<'a>(
+        &'a self,
+        provider: &'a str,
+        external_sub: &'a str,
+    ) -> BoxFuture<'a, Result<Option<OAuthIdentityLink>, OAuthError>> {
+        Box::pin(async move {
+            validate_external_key(provider, external_sub)?;
+            let query = Query::select()
+                .from(self.table_alias())
+                .columns([
+                    "subject",
+                    "provider",
+                    "external_sub",
+                    "email",
+                    "email_verified",
+                    "profile",
+                    "linked_at",
+                ])
+                .and_where(Expr::col("provider").eq(provider))
+                .and_where(Expr::col("external_sub").eq(external_sub))
+                .to_owned();
+            let row = self.database.query_one(&query).await.map_err(unavailable)?;
+            row.map(decode_link).transpose()
+        })
     }
 
-    async fn list_by_subject(&self, subject: &str) -> Result<Vec<OAuthIdentityLink>, OAuthError> {
-        validate_subject(subject)?;
-        let query = Query::select()
-            .from(OAUTH_IDENTITIES_TABLE)
-            .columns([
-                "subject",
-                "provider",
-                "external_sub",
-                "email",
-                "email_verified",
-                "profile",
-                "linked_at",
-            ])
-            .and_where(Expr::col("subject").eq(subject))
-            .order_by("linked_at", Order::Asc)
-            .order_by("provider", Order::Asc)
-            .order_by("external_sub", Order::Asc)
-            .to_owned();
-        let rows = self.database.query_all(&query).await.map_err(unavailable)?;
-        rows.into_iter().map(decode_link).collect()
+    fn list_by_subject<'a>(
+        &'a self,
+        subject: &'a str,
+    ) -> BoxFuture<'a, Result<Vec<OAuthIdentityLink>, OAuthError>> {
+        Box::pin(async move {
+            validate_subject(subject)?;
+            let query = Query::select()
+                .from(self.table_alias())
+                .columns([
+                    "subject",
+                    "provider",
+                    "external_sub",
+                    "email",
+                    "email_verified",
+                    "profile",
+                    "linked_at",
+                ])
+                .and_where(Expr::col("subject").eq(subject))
+                .order_by("linked_at", Order::Asc)
+                .order_by("provider", Order::Asc)
+                .order_by("external_sub", Order::Asc)
+                .to_owned();
+            let rows = self.database.query_all(&query).await.map_err(unavailable)?;
+            rows.into_iter().map(decode_link).collect()
+        })
     }
 
-    async fn link(&self, link: OAuthIdentityLink) -> Result<(), OAuthError> {
-        let profile_json = validate_link(&link)?;
-        let verified_flag: i16 = i16::from(link.email_verified);
-        let transaction = self.begin_write().await?;
-        let mut select = Query::select()
-            .from(OAUTH_IDENTITIES_TABLE)
-            .column("subject")
-            .and_where(Expr::col("provider").eq(link.provider.as_str()))
-            .and_where(Expr::col("external_sub").eq(link.external_sub.as_str()))
-            .to_owned();
-        if self.dialect != SqlDialect::Sqlite {
-            select.lock(LockType::Update);
-        }
-        if let Some(existing) = transaction.query_one(&select).await.map_err(unavailable)? {
-            let owner: String = existing.try_get("", "subject").map_err(unavailable)?;
-            if owner != link.subject {
-                return Err(OAuthError::AlreadyLinked);
-            }
-            let update = Query::update()
-                .table(OAUTH_IDENTITIES_TABLE)
-                .value("email", link.email)
-                .value("email_verified", verified_flag)
-                .value("profile", profile_json)
-                .value("linked_at", link.linked_at)
+    fn link(&self, link: OAuthIdentityLink) -> BoxFuture<'_, Result<(), OAuthError>> {
+        Box::pin(async move {
+            let profile_json = validate_link(&link)?;
+            let verified_flag: i16 = i16::from(link.email_verified);
+            let table = self.table_alias();
+            let transaction = self.begin_write().await?;
+            let mut select = Query::select()
+                .from(table.clone())
+                .column("subject")
                 .and_where(Expr::col("provider").eq(link.provider.as_str()))
                 .and_where(Expr::col("external_sub").eq(link.external_sub.as_str()))
-                .and_where(Expr::col("subject").eq(link.subject.as_str()))
                 .to_owned();
-            transaction.execute(&update).await.map_err(unavailable)?;
-            return transaction.commit().await.map_err(unavailable);
-        }
-        let insert = Query::insert()
-            .into_table(OAUTH_IDENTITIES_TABLE)
-            .columns([
-                "id",
-                "provider",
-                "external_sub",
-                "subject",
-                "email",
-                "email_verified",
-                "profile",
-                "linked_at",
-            ])
-            .values_panic([
-                kxed_utils::id::next_id_i64().into(),
-                link.provider.into(),
-                link.external_sub.into(),
-                link.subject.into(),
-                link.email.into(),
-                verified_flag.into(),
-                profile_json.into(),
-                link.linked_at.into(),
-            ])
-            .to_owned();
-        if let Err(error) = transaction.execute(&insert).await {
-            if is_unique_violation(&error) {
-                return Err(OAuthError::AlreadyLinked);
+            if self.dialect != SqlDialect::Sqlite {
+                select.lock(LockType::Update);
             }
-            return Err(unavailable(error));
-        }
-        transaction.commit().await.map_err(unavailable)
+            if let Some(existing) = transaction.query_one(&select).await.map_err(unavailable)? {
+                let owner: String = existing.try_get("", "subject").map_err(unavailable)?;
+                if owner != link.subject {
+                    return Err(OAuthError::AlreadyLinked);
+                }
+                let update = Query::update()
+                    .table(table)
+                    .value("email", link.email)
+                    .value("email_verified", verified_flag)
+                    .value("profile", profile_json)
+                    .value("linked_at", link.linked_at)
+                    .and_where(Expr::col("provider").eq(link.provider.as_str()))
+                    .and_where(Expr::col("external_sub").eq(link.external_sub.as_str()))
+                    .and_where(Expr::col("subject").eq(link.subject.as_str()))
+                    .to_owned();
+                transaction.execute(&update).await.map_err(unavailable)?;
+                return transaction.commit().await.map_err(unavailable);
+            }
+            let insert = Query::insert()
+                .into_table(table)
+                .columns([
+                    "id",
+                    "provider",
+                    "external_sub",
+                    "subject",
+                    "email",
+                    "email_verified",
+                    "profile",
+                    "linked_at",
+                ])
+                .values_panic([
+                    kxed_utils::id::next_id_i64().into(),
+                    link.provider.into(),
+                    link.external_sub.into(),
+                    link.subject.into(),
+                    link.email.into(),
+                    verified_flag.into(),
+                    profile_json.into(),
+                    link.linked_at.into(),
+                ])
+                .to_owned();
+            if let Err(error) = transaction.execute(&insert).await {
+                if is_unique_violation(&error) {
+                    return Err(OAuthError::AlreadyLinked);
+                }
+                return Err(unavailable(error));
+            }
+            transaction.commit().await.map_err(unavailable)
+        })
     }
 
-    async fn unlink(
-        &self,
-        subject: &str,
-        provider: &str,
-        external_sub: &str,
+    fn unlink<'a>(
+        &'a self,
+        subject: &'a str,
+        provider: &'a str,
+        external_sub: &'a str,
         has_other_login_factor: bool,
-    ) -> Result<(), OAuthError> {
-        validate_subject(subject)?;
-        validate_external_key(provider, external_sub)?;
-        let transaction = self.begin_write().await?;
-        // 事务内锁定该主体全部绑定行，避免并发解绑绕过最后登录因子防自锁检查。
-        let mut select = Query::select()
-            .from(OAUTH_IDENTITIES_TABLE)
-            .columns(["provider", "external_sub"])
-            .and_where(Expr::col("subject").eq(subject))
-            .to_owned();
-        if self.dialect != SqlDialect::Sqlite {
-            select.lock(LockType::Update);
-        }
-        let rows = transaction.query_all(&select).await.map_err(unavailable)?;
-        let mut found = false;
-        for row in &rows {
-            let row_provider: String = row.try_get("", "provider").map_err(unavailable)?;
-            let row_external_sub: String = row.try_get("", "external_sub").map_err(unavailable)?;
-            if row_provider == provider && row_external_sub == external_sub {
-                found = true;
+    ) -> BoxFuture<'a, Result<(), OAuthError>> {
+        Box::pin(async move {
+            validate_subject(subject)?;
+            validate_external_key(provider, external_sub)?;
+            let table = self.table_alias();
+            let transaction = self.begin_write().await?;
+            // 事务内锁定该主体全部绑定行，避免并发解绑绕过最后登录因子防自锁检查。
+            let mut select = Query::select()
+                .from(table.clone())
+                .columns(["provider", "external_sub"])
+                .and_where(Expr::col("subject").eq(subject))
+                .to_owned();
+            if self.dialect != SqlDialect::Sqlite {
+                select.lock(LockType::Update);
             }
-        }
-        if !found {
-            return Err(OAuthError::NotFound);
-        }
-        if !has_other_login_factor && rows.len() <= 1 {
-            return Err(OAuthError::LastLoginFactor);
-        }
-        let delete = Query::delete()
-            .from_table(OAUTH_IDENTITIES_TABLE)
-            .and_where(Expr::col("subject").eq(subject))
-            .and_where(Expr::col("provider").eq(provider))
-            .and_where(Expr::col("external_sub").eq(external_sub))
-            .to_owned();
-        transaction.execute(&delete).await.map_err(unavailable)?;
-        transaction.commit().await.map_err(unavailable)
+            let rows = transaction.query_all(&select).await.map_err(unavailable)?;
+            let mut found = false;
+            for row in &rows {
+                let row_provider: String = row.try_get("", "provider").map_err(unavailable)?;
+                let row_external_sub: String =
+                    row.try_get("", "external_sub").map_err(unavailable)?;
+                if row_provider == provider && row_external_sub == external_sub {
+                    found = true;
+                }
+            }
+            if !found {
+                return Err(OAuthError::NotFound);
+            }
+            if !has_other_login_factor && rows.len() <= 1 {
+                return Err(OAuthError::LastLoginFactor);
+            }
+            let delete = Query::delete()
+                .from_table(table)
+                .and_where(Expr::col("subject").eq(subject))
+                .and_where(Expr::col("provider").eq(provider))
+                .and_where(Expr::col("external_sub").eq(external_sub))
+                .to_owned();
+            transaction.execute(&delete).await.map_err(unavailable)?;
+            transaction.commit().await.map_err(unavailable)
+        })
     }
 
     fn is_process_local(&self) -> bool {

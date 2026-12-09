@@ -61,7 +61,7 @@ pub use metrics::{AuthMetrics, AuthOutcome, AuthStoreOrigin};
         feature = "seaorm-migration"
     )))
 )]
-pub use oauth::oauth_migrations;
+pub use oauth::{oauth_migrations, oauth_migrations_with_tables};
 #[cfg(all(feature = "auth-oauth", any(feature = "auth-sql", feature = "seaorm")))]
 #[cfg_attr(
     docsrs,
@@ -74,7 +74,7 @@ pub use oauth::{
     can_auto_link_by_email, pkce_s256_challenge, resolve_email_match, verify_telegram_login,
     JwksCache, MemoryOAuthIdentityStore, OAuthAuthorizationOptions, OAuthAuthorizationStart,
     OAuthClient, OAuthClientConfig, OAuthEmailMatch, OAuthError, OAuthIdentityLink,
-    OAuthIdentityProfile, OAuthIdentityStore, OAuthPendingState, OAuthProviderConfig,
+    OAuthIdentityProfile, OAuthIdentityStore, OAuthPendingState, OAuthProviderConfig, OAuthTables,
     OAuthTokenResponse, OAuthUserInfo, OidcClaims, OidcDiscoveryDocument, TelegramLoginPayload,
     DEFAULT_CLOCK_SKEW, DEFAULT_DISCOVERY_TTL, DEFAULT_JWKS_MIN_REFRESH_INTERVAL, DEFAULT_JWKS_TTL,
     DEFAULT_STATE_LIFETIME, OAUTH_IDENTITIES_TABLE, TELEGRAM_MAX_FUTURE_SKEW,

@@ -37,13 +37,28 @@ pub use pkce::pkce_s256_challenge;
     )))
 )]
 pub use store::oauth_migrations;
+#[cfg(all(
+    any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")),
+    feature = "seaorm-migration"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(
+        any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")),
+        feature = "seaorm-migration"
+    )))
+)]
+#[allow(unused_imports)]
+pub use store::oauth_migrations_with_tables;
 #[cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm")))]
 #[cfg_attr(
     docsrs,
     doc(cfg(any(feature = "auth-sql", all(feature = "auth-oauth", feature = "seaorm"))))
 )]
 pub use store::SqlOAuthIdentityStore;
-pub use store::{MemoryOAuthIdentityStore, OAuthIdentityStore, OAUTH_IDENTITIES_TABLE};
+pub use store::{
+    MemoryOAuthIdentityStore, OAuthIdentityStore, OAuthTables, OAUTH_IDENTITIES_TABLE,
+};
 pub use telegram::{verify_telegram_login, TelegramLoginPayload, TELEGRAM_MAX_FUTURE_SKEW};
 
 #[cfg(test)]

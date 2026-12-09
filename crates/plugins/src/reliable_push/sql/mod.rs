@@ -3,12 +3,12 @@
 mod replay;
 mod schema;
 
-pub use schema::reliable_push_migrations;
+pub use schema::{reliable_push_migrations, reliable_push_migrations_with_tables};
 
+use super::tables::{ReliablePushTables, ReliablePushTablesError};
 use futures_util::future::BoxFuture;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use kxed_runtime::procedure::{ReliablePush, Replay};
-use schema::{EVENTS_TABLE, TOPICS_TABLE};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, DbErr, TransactionTrait};
 use serde_json::Value;
 use std::time::Duration;
@@ -20,6 +20,7 @@ pub struct SqlPush {
     namespace: String,
     retention: usize,
     ttl_ms: i64,
+    tables: ReliablePushTables,
 }
 
 impl std::fmt::Debug for SqlPush {
@@ -30,19 +31,36 @@ impl std::fmt::Debug for SqlPush {
             .field("namespace", &self.namespace)
             .field("retention", &self.retention)
             .field("ttl_ms", &self.ttl_ms)
+            .field("tables", &self.tables)
             .finish()
     }
 }
 
 impl SqlPush {
-    /// 基于已连接的 [`DatabaseConnection`] 构造 SQL 可靠推送存储，默认使用 `"kxed"` 命名空间。
+    /// 基于已连接的 [`DatabaseConnection`] 构造 SQL 可靠推送存储，默认使用 `"kxed"` 命名空间与默认 `kxed_reliable_push_*` 表名。
     pub fn new(database: DatabaseConnection, retention: usize, ttl: Duration) -> Self {
         Self {
             database,
             namespace: "kxed".to_owned(),
             retention: retention.max(1),
             ttl_ms: duration_ms(ttl).max(1),
+            tables: ReliablePushTables::default(),
         }
+    }
+
+    /// 配置自定义表名，严格校验标识符与唯一性。
+    pub fn with_tables(
+        mut self,
+        tables: ReliablePushTables,
+    ) -> Result<Self, ReliablePushTablesError> {
+        tables.validate()?;
+        self.tables = tables;
+        Ok(self)
+    }
+
+    /// 返回当前生效的表名配置。
+    pub fn tables(&self) -> &ReliablePushTables {
+        &self.tables
     }
 
     /// 设置应用级命名空间（通常来自 `AppConfig::namespace("kxed")`），使共享库中的不同应用互不串读。
@@ -58,9 +76,17 @@ impl SqlPush {
         self
     }
 
-    /// 幂等创建 `kxed_reliable_push_topics` 与 `kxed_reliable_push_events` 表及索引。
+    /// 幂等创建默认 `kxed_reliable_push_topics` 与 `kxed_reliable_push_events` 表及索引。
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), DbErr> {
-        schema::migrate(database).await
+        Self::migrate_with_tables(database, &ReliablePushTables::default()).await
+    }
+
+    /// 幂等创建自定义表名 [`ReliablePushTables`] 对应的表与索引。
+    pub async fn migrate_with_tables(
+        database: &DatabaseConnection,
+        tables: &ReliablePushTables,
+    ) -> Result<(), DbErr> {
+        schema::migrate(database, tables).await
     }
 
     fn scoped_topic(&self, topic: &str) -> String {
@@ -74,6 +100,8 @@ impl SqlPush {
         payload: Value,
         now_ms: i64,
     ) -> Result<(u64, String), AppErr> {
+        let topics_table = &self.tables.topics;
+        let events_table = &self.tables.events;
         let storage_topic = self.scoped_topic(&topic);
         let candidate_epoch = super::new_epoch();
         let payload_json = serde_json::to_string(&payload).map_err(AppErr::internal)?;
@@ -83,7 +111,7 @@ impl SqlPush {
 
         let (seq_i64, epoch): (i64, String) = if backend == DbBackend::MySql {
             let upsert_sql = format!(
-                "INSERT INTO {TOPICS_TABLE} (topic, latest_seq, epoch, updated_at) \
+                "INSERT INTO {topics_table} (topic, latest_seq, epoch, updated_at) \
                  VALUES (?, 1, ?, ?) \
                  ON DUPLICATE KEY UPDATE \
                  latest_seq = latest_seq + 1, \
@@ -105,7 +133,7 @@ impl SqlPush {
             .map_err(storage_error)?;
 
             let select_sql =
-                format!("SELECT latest_seq, epoch FROM {TOPICS_TABLE} WHERE topic = ?");
+                format!("SELECT latest_seq, epoch FROM {topics_table} WHERE topic = ?");
             let row = txn
                 .query_one_raw(bind_statement(
                     backend,
@@ -121,13 +149,13 @@ impl SqlPush {
             )
         } else {
             let upsert_sql = format!(
-                "INSERT INTO {TOPICS_TABLE} (topic, latest_seq, epoch, updated_at) \
+                "INSERT INTO {topics_table} (topic, latest_seq, epoch, updated_at) \
                  VALUES (?, 1, ?, ?) \
                  ON CONFLICT(topic) DO UPDATE \
-                 SET latest_seq = {TOPICS_TABLE}.latest_seq + 1, \
+                 SET latest_seq = {topics_table}.latest_seq + 1, \
                      epoch = CASE \
-                         WHEN {TOPICS_TABLE}.epoch = '' THEN excluded.epoch \
-                         ELSE {TOPICS_TABLE}.epoch \
+                         WHEN {topics_table}.epoch = '' THEN excluded.epoch \
+                         ELSE {topics_table}.epoch \
                      END, \
                      updated_at = excluded.updated_at \
                  RETURNING latest_seq, epoch"
@@ -152,7 +180,7 @@ impl SqlPush {
         };
 
         let insert_event_sql = format!(
-            "INSERT INTO {EVENTS_TABLE} (topic, seq, name, payload, expires_at) \
+            "INSERT INTO {events_table} (topic, seq, name, payload, expires_at) \
              VALUES (?, ?, ?, ?, ?)"
         );
         txn.execute_raw(bind_statement(
@@ -172,7 +200,7 @@ impl SqlPush {
         let seq = u64::try_from(seq_i64).unwrap_or(0);
         let cutoff = i64::try_from(seq.saturating_sub(self.retention as u64)).unwrap_or(i64::MAX);
         let prune_sql =
-            format!("DELETE FROM {EVENTS_TABLE} WHERE topic = ? AND (seq <= ? OR expires_at <= ?)");
+            format!("DELETE FROM {events_table} WHERE topic = ? AND (seq <= ? OR expires_at <= ?)");
         txn.execute_raw(bind_statement(
             backend,
             &prune_sql,
