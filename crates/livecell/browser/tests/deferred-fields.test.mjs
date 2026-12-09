@@ -305,3 +305,20 @@ test('a successful receipt stops resending a delivered hidden carrier unless it 
   fire('click', save)
   assert.deepEqual(calls[3][4], [{ path: 'field:body', value: '<p>Three</p>' }])
 })
+
+test('a save click inside a portaled validate-scope modal carries changed non-live fields', () => {
+  const { calls, fire } = setup()
+  const page = new Node({ livecellPage: 'page-a' })
+  new Control({ livecellBind: 'field:outside' }, page, { value: '' }).value = 'ignored'
+  const portal = new Node({ kxedPortal: '' })
+  const modal = new Node({ livecellValidateScope: '' }, portal)
+  const title = new Control({ livecellBind: 'field:title' }, modal, { value: '' })
+  new Control({ livecellBind: 'field:note' }, modal, { value: 'initial' })
+  const submit = new Node({ livecellClick: 'save_modal' }, modal, 'button')
+
+  title.value = 'New Group'
+  fire('click', submit)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0][0], 'save_modal')
+  assert.deepEqual(calls[0][4], [{ path: 'field:title', value: 'New Group' }])
+})
